@@ -1,0 +1,41 @@
+Name: xau_surge_short (Gold Surge → BTC Short)
+
+Hypothesis: >
+  黄金急涨 = 避险情绪升温。
+  风险资产 (BTC) 短期承压。
+  XAU 涨 1% 后 BTC 4-24h 内倾向下跌。
+
+Market: BTC/USDT (4H)
+Data: XAU 1H (2023-12 ~ 2026-07)
+Signal: XAU 1H ret > +1% → BTC 4H short, lag 1h, hold 5 bars
+
+Protocol_Results:
+  Layer 1: SKIP (cross-asset)
+  Layer 2: HIGH (E=+30.8%, WR=60%, N=30, PF=1.88)
+  Layer 3: PASS (2024-2026 consistent)
+  Layer 4: PASS (PF=1.88)
+  Layer 5: PASS (risk-off mechanism)
+  Layer 6: PASS (yearly stable except 2023 N=1)
+
+Year-by-Year:
+  2023: Ret=-2.9%, MDD=-6.3%, PF=0.00, N=1
+  2024: Ret=+2.2%, MDD=-4.5%, PF=4.12, N=4
+  2025: Ret=+9.2%, MDD=-13.1%, PF=2.23, N=12
+  2026: Ret=+20.7%, MDD=-27.8%, PF=1.80, N=13
+
+Threshold_Sensitivity:
+  XAU>+0.5%: E=+99.6%, N=102, PF=1.56
+  XAU>+1.0%: E=+30.8%, N=30, PF=1.88 ← BEST
+
+Mechanism: >
+  黄金是传统避险资产。XAU 急涨 = 市场恐慌。
+  恐慌时资金从风险资产 (BTC) 流向避险资产 (黄金)。
+  BTC 短期承压 → 做空。
+
+Caveat: >
+  2023 年仅 1 笔交易 (数据从 2023-12 开始)。
+  做空方向风险较高 (BTC 长期上涨趋势)。
+  建议配合其他因子确认。
+
+Status: Candidate
+Date: 2026-07-04

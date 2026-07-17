@@ -1,0 +1,315 @@
+{
+  "timestamp": "2026-07-13T18:41:22.298054",
+  "device": "cuda",
+  "universe": [
+    "BTC-USDT-SWAP",
+    "ETH-USDT-SWAP",
+    "SOL-USDT-SWAP",
+    "HYPE-USDT-SWAP",
+    "ZEC-USDT-SWAP",
+    "MU-USDT-SWAP",
+    "SKHYNIX-USDT-SWAP",
+    "SNDK-USDT-SWAP",
+    "SOXL-USDT-SWAP",
+    "SPCX-USDT-SWAP",
+    "XAU-USDT-SWAP"
+  ],
+  "tested": 693,
+  "passed": 41,
+  "fail_reasons": {
+    "IC": 354,
+    "Cost": 180,
+    "CrossSec": 51,
+    "Decay": 28,
+    "YearStab": 39
+  },
+  "passed_expressions": [
+    {
+      "expression": "mul(rank(rmean(vwap, 48)), rmin(log(vol_12), 24))",
+      "ic": 0.056896985535544654,
+      "year_stability": 1.0,
+      "cost_ls": "0.0046501555",
+      "cs_ic": 0.050907610163143366
+    },
+    {
+      "expression": "rank(div(clip(close), add(green_24, high)))",
+      "ic": 0.05312310667659704,
+      "year_stability": 0.875,
+      "cost_ls": "0.005854707",
+      "cs_ic": 0.06798754965107412
+    },
+    {
+      "expression": "vol_48",
+      "ic": 0.043231552858347115,
+      "year_stability": 0.75,
+      "cost_ls": "0.16456309",
+      "cs_ic": -0.01436944775162561
+    },
+    {
+      "expression": "square(vol_48)",
+      "ic": 0.043231552858347115,
+      "year_stability": 0.75,
+      "cost_ls": "0.11940132",
+      "cs_ic": -0.01436944775162561
+    },
+    {
+      "expression": "rstd(ret_3, 48)",
+      "ic": 0.04182185410684363,
+      "year_stability": 0.75,
+      "cost_ls": "0.099575005",
+      "cs_ic": -0.013016410887095015
+    },
+    {
+      "expression": "rsum(log(abs(ema50_dist)), 48)",
+      "ic": 0.03373085113687891,
+      "year_stability": 0.75,
+      "cost_ls": "0.016296547",
+      "cs_ic": -0.00939297467539878
+    },
+    {
+      "expression": "log(sqrt(sub(high, green_24)))",
+      "ic": -0.03210674092743527,
+      "year_stability": 1.0,
+      "cost_ls": "0.031046402",
+      "cs_ic": 0.009324753598987651
+    },
+    {
+      "expression": "sub(green_6, add(add(high, gain_6), square(gain_24)))",
+      "ic": 0.03210628596917997,
+      "year_stability": 1.0,
+      "cost_ls": "0.057180215",
+      "cs_ic": -0.009357367895790798
+    },
+    {
+      "expression": "rmax(sign(rmax(range_ratio_48, 24)), 12)",
+      "ic": 0.03191668013473972,
+      "year_stability": 0.5,
+      "cost_ls": "0.030728657",
+      "cs_ic": 0.13453156733796817
+    },
+    {
+      "expression": "div(clip(add(upper_wick, range)), open)",
+      "ic": 0.03146198449276412,
+      "year_stability": 0.875,
+      "cost_ls": "0.005344456",
+      "cs_ic": -0.01094259028210993
+    },
+    {
+      "expression": "rmin(div(div(vol_48, green_48), delay(open, 48)), 48)",
+      "ic": 0.031374725518441726,
+      "year_stability": 0.875,
+      "cost_ls": "0.30865988",
+      "cs_ic": -0.02813013419554959
+    },
+    {
+      "expression": "add(high, zscore(div(upper_wick, high), 3))",
+      "ic": -0.030845124026488834,
+      "year_stability": 0.875,
+      "cost_ls": "0.009450076",
+      "cs_ic": 0.010121539514968714
+    },
+    {
+      "expression": "mul(sub(sub(gain_24, low), div(gain_24, range_pos_50)), rmax(div(high, vratio_12), 48))",
+      "ic": 0.03027122835156468,
+      "year_stability": 1.0,
+      "cost_ls": "0.08901785",
+      "cs_ic": -0.024573633258024734
+    },
+    {
+      "expression": "div(abs(clip(ret_24)), add(add(ema10_dist, vratio_6), add(vratio_24, low)))",
+      "ic": 0.03024678970233867,
+      "year_stability": 0.875,
+      "cost_ls": "0.116402596",
+      "cs_ic": -0.023649162861491622
+    },
+    {
+      "expression": "sub(log(sqrt(close)), sub(abs(vratio_24), rank(gain_6)))",
+      "ic": -0.028959456063849892,
+      "year_stability": 0.875,
+      "cost_ls": "0.002952653",
+      "cs_ic": 0.011317921990950617
+    },
+    {
+      "expression": "sqrt(add(div(green_48, ema20_dist), rstd(mom_3_12, 48)))",
+      "ic": -0.028560253364576946,
+      "year_stability": 0.75,
+      "cost_ls": "0.0110304",
+      "cs_ic": -0.01249841909471912
+    },
+    {
+      "expression": "add(log(square(ret_6)), vratio_12)",
+      "ic": 0.027387601174619504,
+      "year_stability": 0.875,
+      "cost_ls": "0.0056086155",
+      "cs_ic": 0.010731540565177758
+    },
+    {
+      "expression": "mul(open, sub(range_ratio_6, delta(vratio_12, 24)))",
+      "ic": -0.02671440223064317,
+      "year_stability": 0.625,
+      "cost_ls": "0.017171502",
+      "cs_ic": 0.010159419816405864
+    },
+    {
+      "expression": "mul(add(delay(open, 12), mul(green_12, range_ratio_12)), square(add(dd_24, range_ratio_6)))",
+      "ic": -0.02666588745727395,
+      "year_stability": 0.625,
+      "cost_ls": "0.0834555",
+      "cs_ic": 0.015347744503947415
+    },
+    {
+      "expression": "square(mul(close, mul(body, green_48)))",
+      "ic": -0.02603239466042407,
+      "year_stability": 0.75,
+      "cost_ls": "0.01785377",
+      "cs_ic": 0.011851169894495318
+    },
+    {
+      "expression": "div(vwap, log(rsum(ret_3, 48)))",
+      "ic": 0.02498860214054058,
+      "year_stability": 0.875,
+      "cost_ls": "0.047301307",
+      "cs_ic": -0.010117139629915521
+    },
+    {
+      "expression": "add(add(mul(ret, vol_z), log(vol)), rmin(sub(ret_48, range), 3))",
+      "ic": 0.0232652284637274,
+      "year_stability": 0.75,
+      "cost_ls": "0.003577936",
+      "cs_ic": -0.03059956650486919
+    },
+    {
+      "expression": "add(rmin(div(range, ema50_dist), 48), clip(vwap))",
+      "ic": 0.023136432881470045,
+      "year_stability": 0.75,
+      "cost_ls": "0.096575834",
+      "cs_ic": -0.02115796405566531
+    },
+    {
+      "expression": "add(ema20_dist, add(green_48, vol))",
+      "ic": 0.022454967928504658,
+      "year_stability": 0.75,
+      "cost_ls": "0.062357757",
+      "cs_ic": -0.02144394436957859
+    },
+    {
+      "expression": "div(rank(sign(ret_3)), vwap)",
+      "ic": 0.022189028773101693,
+      "year_stability": 0.75,
+      "cost_ls": "0.13162439",
+      "cs_ic": -0.024242462433035038
+    },
+    {
+      "expression": "add(rmax(abs(vol), 3), rmin(add(vratio_48, range_pos_20), 24))",
+      "ic": 0.021916687604066735,
+      "year_stability": 0.875,
+      "cost_ls": "0.062425822",
+      "cs_ic": -0.01805841473808431
+    },
+    {
+      "expression": "div(add(vratio_3, square(mom_6_24)), add(log(close), ema20_dist))",
+      "ic": 0.021371287304316443,
+      "year_stability": 0.75,
+      "cost_ls": "0.0024235938",
+      "cs_ic": -0.009567038500875414
+    },
+    {
+      "expression": "rank(sqrt(abs(vol_6)))",
+      "ic": 0.021246666290630656,
+      "year_stability": 0.875,
+      "cost_ls": "0.0030590685",
+      "cs_ic": 0.008692550841495096
+    },
+    {
+      "expression": "rank(vol_6)",
+      "ic": 0.021246649672628674,
+      "year_stability": 0.875,
+      "cost_ls": "0.0030590685",
+      "cs_ic": 0.008692550841495096
+    },
+    {
+      "expression": "sqrt(sub(sign(gain_24), add(vol_z, range)))",
+      "ic": -0.020693262807248633,
+      "year_stability": 0.625,
+      "cost_ls": "0.019942291",
+      "cs_ic": 0.025079154291994293
+    },
+    {
+      "expression": "vol",
+      "ic": 0.02040358782944569,
+      "year_stability": 0.625,
+      "cost_ls": "0.06244307",
+      "cs_ic": -0.023748648916052068
+    },
+    {
+      "expression": "add(upper_wick, vol)",
+      "ic": 0.020403129773618724,
+      "year_stability": 0.625,
+      "cost_ls": "0.06244307",
+      "cs_ic": -0.02372645473764469
+    },
+    {
+      "expression": "sqrt(add(div(dd_3, range_ratio_3), rstd(vol, 3)))",
+      "ic": 0.019668204747370938,
+      "year_stability": 0.75,
+      "cost_ls": "0.07154491",
+      "cs_ic": -0.015047443608635953
+    },
+    {
+      "expression": "mul(mul(add(ema20_dist, vratio_24), log(close)), sub(square(green_12), rank(dd_12)))",
+      "ic": 0.019261820031787624,
+      "year_stability": 0.875,
+      "cost_ls": "0.01771738",
+      "cs_ic": 0.008991761628627526
+    },
+    {
+      "expression": "mul(div(rmin(ret_6, 48), delay(vwap, 24)), abs(div(gain_24, dd_48)))",
+      "ic": -0.018508207613392183,
+      "year_stability": 0.5,
+      "cost_ls": "0.01782663",
+      "cs_ic": 0.031867646713945236
+    },
+    {
+      "expression": "add(sub(delta(vratio_6, 6), mul(vol_6, vratio_6)), sub(square(vol_6), rank(close)))",
+      "ic": 0.018019391677154595,
+      "year_stability": 0.5,
+      "cost_ls": "0.0027423766",
+      "cs_ic": 0.019389460433216127
+    },
+    {
+      "expression": "rmax(sub(ret_12, vratio_24), 24)",
+      "ic": -0.015937162793234677,
+      "year_stability": 0.625,
+      "cost_ls": "0.024831668",
+      "cs_ic": 0.022964416535845106
+    },
+    {
+      "expression": "mul(sqrt(div(mom_6_24, vratio_24)), div(rmax(lower_wick, 24), sub(vol, mom_3_12)))",
+      "ic": -0.015544625352916636,
+      "year_stability": 0.5,
+      "cost_ls": "0.028913617",
+      "cs_ic": 0.015512772845771334
+    },
+    {
+      "expression": "mom_6_24",
+      "ic": 0.01228117833852864,
+      "year_stability": 0.875,
+      "cost_ls": "0.34156898",
+      "cs_ic": 0.011107102773769443
+    },
+    {
+      "expression": "abs(div(dd_24, div(ret_12, range_pos_20)))",
+      "ic": -0.012049032845099228,
+      "year_stability": 0.75,
+      "cost_ls": "0.027154852",
+      "cs_ic": -0.010818714521702428
+    },
+    {
+      "expression": "rmin(vratio_12, 48)",
+      "ic": 0.010370408944980807,
+      "year_stability": 0.875,
+      "cost_ls": "0.008302099",
+      "cs_ic": -0.03029723728491045
+    }
+  ]
+}

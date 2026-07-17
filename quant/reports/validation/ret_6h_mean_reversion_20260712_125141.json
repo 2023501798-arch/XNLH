@@ -1,0 +1,216 @@
+{
+  "name": "ret_6h_mean_reversion",
+  "timestamp": "2026-07-12T12:51:38.667814",
+  "data_rows": 14291,
+  "symbols": [
+    "BTC-USDT-SWAP"
+  ],
+  "tests": {
+    "ic": {
+      "ic": -0.043669,
+      "p_value": 0.0,
+      "n": 14279
+    },
+    "random_baseline": {
+      "real_ic": -0.043669,
+      "ci_low": -0.014871,
+      "ci_high": 0.01642,
+      "perm_p": 0.0,
+      "significant": true
+    },
+    "multi_horizon": [
+      {
+        "horizon_bars": 1,
+        "horizon_hours": 4,
+        "ic": -0.050858,
+        "p_value": 0.0,
+        "n": 14284,
+        "significant": "True"
+      },
+      {
+        "horizon_bars": 3,
+        "horizon_hours": 12,
+        "ic": -0.048284,
+        "p_value": 0.0,
+        "n": 14282,
+        "significant": "True"
+      },
+      {
+        "horizon_bars": 6,
+        "horizon_hours": 24,
+        "ic": -0.043669,
+        "p_value": 0.0,
+        "n": 14279,
+        "significant": "True"
+      },
+      {
+        "horizon_bars": 12,
+        "horizon_hours": 48,
+        "ic": -0.016284,
+        "p_value": 0.051729,
+        "n": 14273,
+        "significant": "False"
+      },
+      {
+        "horizon_bars": 24,
+        "horizon_hours": 96,
+        "ic": -0.011358,
+        "p_value": 0.175012,
+        "n": 14261,
+        "significant": "False"
+      }
+    ],
+    "decay": {
+      "half_life": 10,
+      "max_ic": 0.050858,
+      "decay_curve": [
+        {
+          "horizon": 1,
+          "hours": 4,
+          "ic": -0.050858,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 2,
+          "hours": 8,
+          "ic": -0.047803,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 3,
+          "hours": 12,
+          "ic": -0.048284,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 4,
+          "hours": 16,
+          "ic": -0.045289,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 5,
+          "hours": 20,
+          "ic": -0.04778,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 6,
+          "hours": 24,
+          "ic": -0.043669,
+          "p_value": 0.0
+        },
+        {
+          "horizon": 7,
+          "hours": 28,
+          "ic": -0.035742,
+          "p_value": 1.9e-05
+        },
+        {
+          "horizon": 8,
+          "hours": 32,
+          "ic": -0.029782,
+          "p_value": 0.000372
+        },
+        {
+          "horizon": 9,
+          "hours": 36,
+          "ic": -0.027925,
+          "p_value": 0.000847
+        },
+        {
+          "horizon": 10,
+          "hours": 40,
+          "ic": -0.02417,
+          "p_value": 0.003878
+        },
+        {
+          "horizon": 11,
+          "hours": 44,
+          "ic": -0.01941,
+          "p_value": 0.020397
+        },
+        {
+          "horizon": 12,
+          "hours": 48,
+          "ic": -0.016284,
+          "p_value": 0.051729
+        },
+        {
+          "horizon": 13,
+          "hours": 52,
+          "ic": -0.015878,
+          "p_value": 0.057855
+        },
+        {
+          "horizon": 14,
+          "hours": 56,
+          "ic": -0.013849,
+          "p_value": 0.098059
+        },
+        {
+          "horizon": 15,
+          "hours": 60,
+          "ic": -0.011207,
+          "p_value": 0.180689
+        },
+        {
+          "horizon": 16,
+          "hours": 64,
+          "ic": -0.010809,
+          "p_value": 0.196681
+        },
+        {
+          "horizon": 17,
+          "hours": 68,
+          "ic": -0.013211,
+          "p_value": 0.114561
+        },
+        {
+          "horizon": 18,
+          "hours": 72,
+          "ic": -0.013026,
+          "p_value": 0.119759
+        },
+        {
+          "horizon": 19,
+          "hours": 76,
+          "ic": -0.011032,
+          "p_value": 0.187621
+        },
+        {
+          "horizon": 20,
+          "hours": 80,
+          "ic": -0.010996,
+          "p_value": 0.189103
+        },
+        {
+          "horizon": 21,
+          "hours": 84,
+          "ic": -0.010555,
+          "p_value": 0.207462
+        },
+        {
+          "horizon": 22,
+          "hours": 88,
+          "ic": -0.010405,
+          "p_value": 0.214015
+        },
+        {
+          "horizon": 23,
+          "hours": 92,
+          "ic": -0.009437,
+          "p_value": 0.259774
+        },
+        {
+          "horizon": 24,
+          "hours": 96,
+          "ic": -0.011358,
+          "p_value": 0.175012
+        }
+      ]
+    }
+  },
+  "pass": false,
+  "decision": "REJECT"
+}

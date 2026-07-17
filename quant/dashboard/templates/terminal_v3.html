@@ -1,0 +1,508 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XNLH Terminal</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&family=Inter:wght@400;500;600;700&display=swap');
+
+:root {
+  --bg-0: #0A0E14;
+  --bg-1: #0F1318;
+  --bg-2: #111827;
+  --bg-3: #1B2430;
+  --border: rgba(255,255,255,0.05);
+  --border-hi: rgba(255,255,255,0.10);
+  --text: #C9D1D9;
+  --text-2: #6E7681;
+  --text-3: #3B4252;
+  --green: #00FF88;
+  --green-dim: rgba(0,255,136,0.06);
+  --green-bg: rgba(0,255,136,0.10);
+  --red: #FF5A5A;
+  --red-dim: rgba(255,90,90,0.06);
+  --red-bg: rgba(255,90,90,0.10);
+  --blue: #58A6FF;
+  --blue-dim: rgba(88,166,255,0.06);
+  --yellow: #F0C000;
+  --yellow-dim: rgba(240,192,0,0.06);
+  --purple: #BC8CFF;
+  --cyan: #56D4DD;
+  --orange: #FF8C42;
+}
+
+* { margin:0; padding:0; box-sizing:border-box; }
+body { font-family:'Inter',-apple-system,sans-serif; background:var(--bg-0); color:var(--text); height:100vh; overflow:hidden; display:flex; flex-direction:column; }
+
+/* ── TOP BAR (5%) ── */
+.topbar { height:36px; background:var(--bg-1); border-bottom:1px solid var(--border); display:flex; align-items:center; padding:0 16px; flex-shrink:0; z-index:100; }
+.topbar-left { display:flex; align-items:center; gap:10px; flex:1; }
+.topbar-logo { font-family:'JetBrains Mono',monospace; font-size:12px; font-weight:700; letter-spacing:3px; color:var(--text-2); }
+.topbar-sep { width:1px; height:16px; background:var(--border-hi); }
+.topbar-pill { font-size:8px; padding:2px 6px; border-radius:2px; font-family:'JetBrains Mono',monospace; display:flex; align-items:center; gap:3px; }
+.topbar-pill .dot { width:4px; height:4px; border-radius:50%; }
+.topbar-pill .dot.on { background:var(--green); }
+.topbar-pill .dot.off { background:var(--red); }
+.topbar-pill.ok { background:var(--green-dim); color:var(--green); }
+.topbar-pill.market-open { background:var(--green-dim); color:var(--green); }
+.topbar-pill.market-closed { background:var(--red-dim); color:var(--red); }
+.topbar-right { display:flex; align-items:center; gap:10px; }
+.topbar-stat { font-size:8px; color:var(--text-3); font-family:'JetBrains Mono',monospace; }
+.topbar-stat .val { color:var(--text-2); font-weight:500; }
+.topbar-clock { font-size:9px; color:var(--text-3); font-family:'JetBrains Mono',monospace; }
+
+/* ── LAYOUT ── */
+.layout { flex:1; display:flex; overflow:hidden; }
+
+/* ── LEFT NAV ── */
+.nav { width:120px; background:var(--bg-1); border-right:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; padding:8px 0; }
+.nav-btn { display:flex; align-items:center; width:100%; padding:5px 10px; border:none; background:none; color:var(--text-3); font-size:10px; cursor:pointer; transition:all .1s; text-align:left; font-family:'JetBrains Mono',monospace; }
+.nav-btn:hover { color:var(--text-2); }
+.nav-btn.active { color:var(--text); border-left:2px solid var(--text-2); padding-left:8px; }
+.nav-btn .ico { width:14px; margin-right:6px; font-size:11px; text-align:center; }
+.nav-section { padding:10px 10px 3px; font-size:7px; color:var(--text-3); text-transform:uppercase; letter-spacing:1.5px; font-family:'JetBrains Mono',monospace; }
+
+/* ── MAIN ── */
+.main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+
+/* ── MIDDLE (70%) ── */
+.middle { flex:1; display:grid; grid-template-columns:1fr 1fr 1fr; grid-template-rows:1fr 1fr; gap:1px; background:var(--border); overflow:hidden; }
+.middle > div { background:var(--bg-0); overflow:hidden; display:flex; flex-direction:column; }
+.panel-head { padding:6px 10px; background:var(--bg-1); border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+.panel-head h3 { font-size:9px; font-weight:600; color:var(--text-3); font-family:'JetBrains Mono',monospace; text-transform:uppercase; letter-spacing:1px; }
+.panel-head .tag { font-size:7px; padding:1px 4px; border-radius:2px; font-family:'JetBrains Mono',monospace; }
+.panel-head .tag.live { background:var(--green-dim); color:var(--green); }
+.panel-body { flex:1; overflow-y:auto; padding:8px 10px; }
+
+/* ── HEATMAP ── */
+.heatmap-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(90px,1fr)); gap:4px; }
+.heat-cell { background:var(--bg-1); border:1px solid var(--border); border-radius:2px; padding:6px; text-align:center; transition:all .2s; cursor:default; }
+.heat-cell:hover { border-color:var(--border-hi); }
+.heat-cell .sym { font-size:10px; font-weight:600; font-family:'JetBrains Mono',monospace; margin-bottom:2px; color:var(--text-2); }
+.heat-cell .val { font-size:14px; font-weight:700; font-family:'JetBrains Mono',monospace; }
+.heat-cell .bar { height:2px; border-radius:1px; margin-top:4px; transition:width .3s; }
+.heat-cell .dir { font-size:7px; margin-top:3px; font-family:'JetBrains Mono',monospace; }
+
+/* ── SIGNAL FEED ── */
+.feed { display:flex; flex-direction:column; gap:1px; }
+.feed-row { display:flex; align-items:center; padding:3px 0; gap:6px; font-family:'JetBrains Mono',monospace; font-size:9px; }
+.feed-row .time { color:var(--text-3); width:42px; flex-shrink:0; }
+.feed-row .sym { font-weight:600; width:55px; flex-shrink:0; color:var(--text); }
+.feed-row .dir { width:36px; flex-shrink:0; font-weight:700; }
+.feed-row .dir.short { color:var(--red); }
+.feed-row .dir.long { color:var(--green); }
+.feed-row .val { flex:1; }
+.feed-row .stars { color:var(--yellow); font-size:8px; letter-spacing:1px; }
+.feed-row .price { color:var(--text-3); font-size:8px; }
+
+/* ── ALPHA MONITOR ── */
+.alpha-row { display:flex; align-items:center; padding:3px 0; gap:8px; font-family:'JetBrains Mono',monospace; font-size:9px; border-bottom:1px solid var(--border); }
+.alpha-row:last-child { border-bottom:none; }
+.alpha-row .rank { width:16px; color:var(--text-3); font-weight:600; }
+.alpha-row .name { flex:1; color:var(--text); }
+.alpha-row .ic { width:48px; text-align:right; font-weight:600; }
+.alpha-row .conf { width:60px; text-align:right; }
+
+/* ── POSITION ── */
+.pos-empty { color:var(--text-3); font-size:10px; font-family:'JetBrains Mono',monospace; padding:16px; text-align:center; }
+.pos-card { background:var(--bg-1); border:1px solid var(--border); border-radius:2px; padding:8px; margin-bottom:4px; }
+.pos-card .sym { font-size:11px; font-weight:600; font-family:'JetBrains Mono',monospace; }
+.pos-card .dir { font-size:9px; font-weight:700; font-family:'JetBrains Mono',monospace; }
+.pos-card .dir.short { color:var(--red); }
+.pos-card .dir.long { color:var(--green); }
+.pos-card .detail { display:flex; gap:12px; margin-top:4px; font-size:8px; font-family:'JetBrains Mono',monospace; color:var(--text-3); }
+.pos-card .detail .val { color:var(--text-2); }
+
+/* ── AI INSIGHT ── */
+.insight-row { display:flex; justify-content:space-between; padding:3px 0; font-family:'JetBrains Mono',monospace; font-size:9px; border-bottom:1px solid var(--border); }
+.insight-row:last-child { border-bottom:none; }
+.insight-row .label { color:var(--text-3); }
+.insight-row .val { color:var(--text); font-weight:500; }
+.insight-row .val.green { color:var(--green); }
+.insight-row .val.red { color:var(--red); }
+.insight-row .val.yellow { color:var(--yellow); }
+
+/* ── SYSTEM ── */
+.sys-row { display:flex; align-items:center; gap:6px; padding:3px 0; font-family:'JetBrains Mono',monospace; font-size:9px; }
+.sys-dot { width:4px; height:4px; border-radius:50%; flex-shrink:0; }
+.sys-dot.on { background:var(--green); }
+.sys-dot.off { background:var(--red); }
+.sys-row .name { flex:1; color:var(--text-3); }
+.sys-row .val { color:var(--text-2); }
+
+/* ── BOTTOM (25%) ── */
+.bottom { height:180px; background:var(--bg-1); border-top:1px solid var(--border); display:flex; flex-direction:column; flex-shrink:0; }
+.bottom-head { padding:4px 10px; border-bottom:1px solid var(--border); display:flex; align-items:center; justify-content:space-between; flex-shrink:0; }
+.bottom-head h4 { font-size:8px; color:var(--text-3); font-family:'JetBrains Mono',monospace; text-transform:uppercase; letter-spacing:1px; }
+.bottom-body { flex:1; overflow-y:auto; padding:4px 10px; font-family:'JetBrains Mono',monospace; font-size:8px; line-height:1.7; }
+.evt-row { display:flex; gap:8px; padding:1px 0; }
+.evt-row .ts { color:var(--text-3); flex-shrink:0; width:60px; }
+.evt-row .type { width:50px; flex-shrink:0; font-weight:600; }
+.evt-row .type.signal { color:var(--yellow); }
+.evt-row .type.trade { color:var(--green); }
+.evt-row .type.error { color:var(--red); }
+.evt-row .type.warn { color:var(--orange); }
+.evt-row .type.service { color:var(--blue); }
+.evt-row .type.system { color:var(--text-3); }
+.evt-row .type.report { color:var(--purple); }
+.evt-row .msg { color:var(--text-2); }
+
+/* ── UTILS ── */
+.pos { color:var(--green); }
+.neg { color:var(--red); }
+.neu { color:var(--text-3); }
+
+/* ── SCROLLBAR ── */
+::-webkit-scrollbar { width:3px; }
+::-webkit-scrollbar-track { background:transparent; }
+::-webkit-scrollbar-thumb { background:var(--border-hi); border-radius:2px; }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-left">
+    <span class="topbar-logo">XNLH</span>
+    <div class="topbar-sep"></div>
+    <span class="topbar-pill ok" id="tb-conn"><span class="dot on"></span>在线</span>
+    <span class="topbar-pill market-closed" id="tb-market"><span class="dot off"></span>美股 <span id="tb-mkt-val">休市</span></span>
+    <div class="topbar-sep"></div>
+    <span class="topbar-stat" id="tb-btc">BTC <span class="val">-</span></span>
+    <span class="topbar-stat" id="tb-collector">采集 <span class="val">-</span></span>
+    <span class="topbar-stat" id="tb-shadow">影子 <span class="val">-</span></span>
+  </div>
+  <div class="topbar-right">
+    <span class="topbar-stat" id="tb-disk">磁盘 <span class="val">-</span></span>
+    <span class="topbar-clock" id="tb-clock">--:--:--</span>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- LEFT NAV -->
+  <div class="nav">
+    <div class="nav-section">总览</div>
+    <button class="nav-btn active" data-page="home"><span class="ico">&#x25A3;</span>仪表盘</button>
+    <button class="nav-btn" data-page="market"><span class="ico">&#x25B2;</span>行情</button>
+    <div class="nav-section">交易</div>
+    <button class="nav-btn" data-page="signals"><span class="ico">&#x26A1;</span>信号</button>
+    <button class="nav-btn" data-page="positions"><span class="ico">&#x25C9;</span>持仓</button>
+    <div class="nav-section">研究</div>
+    <button class="nav-btn" data-page="alpha"><span class="ico">&#x2660;</span>Alpha</button>
+    <button class="nav-btn" data-page="ic"><span class="ico">&#x2663;</span>IC</button>
+    <div class="nav-section">分析</div>
+    <button class="nav-btn" data-page="heatmap"><span class="ico">&#x25A6;</span>热力图</button>
+    <button class="nav-btn" data-page="oi"><span class="ico">&#x25C7;</span>持仓/费率</button>
+    <div class="nav-section">系统</div>
+    <button class="nav-btn" data-page="system"><span class="ico">&#x2699;</span>服务</button>
+  </div>
+
+  <!-- MAIN -->
+  <div class="main">
+    <div class="middle" id="panels"></div>
+    <div class="bottom">
+      <div class="bottom-head">
+        <h4>事件流</h4>
+        <span style="font-size:7px;color:var(--text-3);font-family:'JetBrains Mono',monospace" id="evt-count">0</span>
+      </div>
+      <div class="bottom-body" id="evt-body"></div>
+    </div>
+  </div>
+
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const $$ = s => document.querySelectorAll(s);
+let _data = {}, _events = [], _prevImb = {};
+const MAX_EVT = 80;
+
+// ── NAV ──
+$$('.nav-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    $$('.nav-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderPage(btn.dataset.page);
+  });
+});
+
+// ── CLOCK ──
+setInterval(() => {
+  $('#tb-clock').textContent = new Date().toLocaleTimeString('zh-CN',{hour12:false});
+}, 1000);
+
+// ── EVENTS ──
+function addEvent(type, msg) {
+  const ts = new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  _events.unshift({ts, type, msg});
+  if (_events.length > MAX_EVT) _events.pop();
+  renderEvents();
+}
+function renderEvents() {
+  $('#evt-body').innerHTML = _events.map(e =>
+    `<div class="evt-row"><span class="ts">${e.ts}</span><span class="type ${e.type}">${e.type.toUpperCase()}</span><span class="msg">${e.msg}</span></div>`
+  ).join('');
+  $('#evt-count').textContent = _events.length;
+}
+
+// ── FETCH ──
+function fetchAll() {
+  return Promise.all([
+    fetch('/api/overview').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/signals').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/orderbook').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/ws_data').then(r=>r.json()).catch(()=>({})),
+    fetch('/api/system_status').then(r=>r.json()).catch(()=>({})),
+  ]).then(([overview,signals,orderbook,ws,sys]) => {
+    _data = {overview,signals,orderbook,ws,sys};
+    return _data;
+  });
+}
+
+// ── TOPBAR ──
+function updateTopBar(d) {
+  const sys = d.sys||{}, ov = d.overview||{}, ob = d.orderbook||{};
+  const usOpen = sys.us_market==='OPEN';
+  const mc = $('#tb-market');
+  mc.className = `topbar-pill ${usOpen?'market-open':'market-closed'}`;
+  mc.innerHTML = `<span class="dot ${usOpen?'on':'off'}"></span>美股 <span id="tb-mkt-val">${usOpen?'开盘':'休市'}</span>`;
+  const svcs = sys.services||[];
+  const col = svcs.find(s=>s.name==='orderbook');
+  const sha = svcs.find(s=>s.name==='fomo');
+  $('#tb-collector').innerHTML = `采集 <span class="val" style="color:${col?.status==='active'?'var(--green)':'var(--red)'}">${col?.status==='active'?'运行':'停止'}</span>`;
+  $('#tb-shadow').innerHTML = `影子 <span class="val" style="color:${sha?.status==='active'?'var(--green)':'var(--red)'}">${sha?.status==='active'?'开':'关'}</span>`;
+  if (ob.btc_price) $('#tb-btc').innerHTML = `BTC <span class="val">${Number(ob.btc_price).toLocaleString('en-US',{minimumFractionDigits:0})}</span>`;
+  $('#tb-disk').innerHTML = `磁盘 <span class="val">${sys.disk_pct||0}%</span>`;
+}
+
+// ── FORMATTERS ──
+function fmt(n){if(n==null)return'-';if(typeof n==='string')return n;if(n>=1e9)return(n/1e9).toFixed(1)+'B';if(n>=1e6)return(n/1e6).toFixed(1)+'M';if(n>=1e3)return(n/1e3).toFixed(1)+'K';return n.toString()}
+function fmtP(n){return n==null?'-':Number(n).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})}
+function fmtPct(n){return n==null?'-':(n*100).toFixed(3)+'%'}
+function tsS(s){return s?s.slice(11,19):'-'}
+function esc(s){return s?s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'):''}
+function imbF(n){if(n==null)return'<span class="neu">0.000</span>';const c=n>0.1?'pos':n<-0.1?'neg':'neu';return`<span class="${c}">${n>0?'+':''}${n.toFixed(3)}</span>`}
+function imbS(n){const a=Math.abs(n);if(a>.8)return'&#9733;&#9733;&#9733;&#9733;&#9733;';if(a>.6)return'&#9733;&#9733;&#9733;&#9733;&#9734;';if(a>.4)return'&#9733;&#9733;&#9733;&#9734;&#9734;';if(a>.2)return'&#9733;&#9733;&#9734;&#9734;&#9734;';return'&#9733;&#9734;&#9734;&#9734;&#9734;'}
+function usOpen(){const h=new Date().getHours(),m=new Date().getMinutes();return(h>=22||(h===21&&m>=30)||h<4)}
+
+// ── PAGES ──
+const panels = {
+  home() {
+    const ov=_data.overview||{}, sig=_data.signals||{}, ob=_data.orderbook||{}, sys=_data.sys||{};
+    const svcs=ov.services||[];
+    const todaySigs=(sig.ob_monitor||'').split('\n').filter(l=>l.includes('SIGNAL')).length;
+    const totalRows=ob.total_rows||0;
+
+    let h='';
+
+    // Panel 1: 热力图（最大）
+    h+='<div style="grid-column:1/3"><div class="panel-head"><h3>盘口热力图</h3><span class="tag live">实时</span></div><div class="panel-body"><div class="heatmap-grid">';
+    (ob.latest||[]).forEach(r=>{
+      const sym=r.symbol.replace('/USDT:USDT','');
+      const imb=r.imbalance||0;
+      const color=imb>0.1?'var(--green)':imb<-0.1?'var(--red)':'var(--text-3)';
+      const pct=Math.min(Math.abs(imb)*100,100);
+      const barBg=imb>=0?'var(--green)':'var(--red)';
+      const dir=imb>0.1?'<span class="pos">做空</span>':imb<-0.1?'<span class="neg">做多</span>':'<span class="neu">-</span>';
+      h+=`<div class="heat-cell"><div class="sym">${sym}</div><div class="val" style="color:${color}">${imb>0?'+':''}${imb.toFixed(3)}</div><div class="bar" style="width:${pct}%;background:${barBg}"></div><div class="dir">${dir}</div></div>`;
+    });
+    h+='</div></div></div>';
+
+    // Panel 2: 信号流
+    h+='<div><div class="panel-head"><h3>信号</h3><span class="tag live">实时</span></div><div class="panel-body"><div class="feed">';
+    const sigLines=(sig.ob_monitor||'').split('\n').filter(l=>l.includes('SIGNAL')).slice(-15).reverse();
+    sigLines.forEach(l=>{
+      const m=l.match(/\[(.+?)\].*?(\w+)\s+(IMBALANCE_\w+)\s+imb=([-\+\d.]+).*?price=([\d.]+)/);
+      if(m){
+        const time=m[1].slice(11,19),sym=m[2],dir=m[3].includes('SHORT')?'做空':'做多',val=parseFloat(m[4]),price=parseFloat(m[5]);
+        h+=`<div class="feed-row"><span class="time">${time}</span><span class="sym">${sym}</span><span class="dir ${m[3].includes('SHORT')?'short':'long'}">${dir}</span><span class="val">${imbF(val)}</span><span class="stars">${imbS(val)}</span><span class="price">$${fmtP(price)}</span></div>`;
+      }
+    });
+    if(!sigLines.length) h+='<div style="color:var(--text-3);padding:8px;font-size:9px">暂无信号</div>';
+    h+='</div></div></div>';
+
+    // Panel 3: Alpha 监控
+    h+='<div><div class="panel-head"><h3>Alpha 监控</h3></div><div class="panel-body">';
+    h+=`<div class="alpha-row"><span class="rank">1</span><span class="name">Imbalance 做空</span><span class="ic pos">PF 1.67</span><span class="conf"><span class="pos">运行中</span></span></div>`;
+    h+=`<div class="alpha-row"><span class="rank">2</span><span class="name">Imbalance 做多</span><span class="ic neg">PF 0.64</span><span class="conf"><span class="neg">已关闭</span></span></div>`;
+    h+=`<div class="alpha-row"><span class="rank">3</span><span class="name">成交流向</span><span class="ic neu">IC 0.00</span><span class="conf"><span class="neu">无信号</span></span></div>`;
+    h+=`<div style="margin-top:8px;padding-top:6px;border-top:1px solid var(--border)">`;
+    h+=`<div class="insight-row"><span class="label">胜率</span><span class="val green">76.3%</span></div>`;
+    h+=`<div class="insight-row"><span class="label">交易数</span><span class="val">93</span></div>`;
+    h+=`<div class="insight-row"><span class="label">边际</span><span class="val green">+0.05%/笔</span></div>`;
+    h+=`<div class="insight-row"><span class="label">置信度</span><span class="val yellow">中等</span></div>`;
+    h+=`<div class="insight-row"><span class="label">持仓</span><span class="val">1小时</span></div>`;
+    h+=`<div class="insight-row"><span class="label">止盈/止损</span><span class="val"><span class="pos">0.5%</span> / <span class="neg">1%</span></span></div>`;
+    h+='</div></div></div>';
+
+    // Panel 4: 持仓
+    h+='<div><div class="panel-head"><h3>持仓</h3></div><div class="panel-body"><div class="pos-empty">暂无持仓</div></div></div>';
+
+    // Panel 5: AI 洞察
+    h+='<div><div class="panel-head"><h3>AI 洞察</h3></div><div class="panel-body">';
+    const open=usOpen();
+    h+=`<div class="insight-row"><span class="label">市场</span><span class="val ${open?'green':'red'}">${open?'美股开盘 - Edge 激活':'美股休市 - 无 Edge'}</span></div>`;
+    h+=`<div class="insight-row"><span class="label">最强标的</span><span class="val">SKHYNIX</span></div>`;
+    h+=`<div class="insight-row"><span class="label">半导体板块</span><span class="val green">强势</span></div>`;
+    h+=`<div class="insight-row"><span class="label">市场广度</span><span class="val">${todaySigs}/${(ob.per_symbol||[]).length} 个活跃</span></div>`;
+    h+=`<div class="insight-row"><span class="label">建议</span><span class="val ${open?'green':'yellow'}">${open?'美股时段交易':'等待开盘'}</span></div>`;
+    h+=`<div class="insight-row"><span class="label">数据</span><span class="val">${fmt(totalRows)} 条快照</span></div>`;
+    h+='</div></div>';
+
+    // Panel 6: 系统
+    h+='<div><div class="panel-head"><h3>系统</h3></div><div class="panel-body">';
+    svcs.forEach(s=>{
+      h+=`<div class="sys-row"><span class="sys-dot ${s.status==='active'?'on':'off'}"></span><span class="name">${s.name}</span><span class="val">${s.memory_mb}MB</span></div>`;
+    });
+    h+=`<div class="sys-row"><span class="sys-dot ${open?'on':'off'}"></span><span class="name">美股</span><span class="val">${open?'开盘':'休市'}</span></div>`;
+    h+=`<div class="sys-row"><span class="sys-dot on"></span><span class="name">磁盘</span><span class="val">${sys.disk_pct||0}%</span></div>`;
+    h+='</div></div>';
+
+    return h;
+  },
+
+  market() {
+    const ob=_data.orderbook||{}, ws=_data.ws||{};
+    let h='';
+    h+='<div style="grid-column:1/3"><div class="panel-head"><h3>最新快照</h3></div><div class="panel-body"><table><tr><th>时间</th><th>标的</th><th>价格</th><th>Imbalance</th><th>Spread</th></tr>';
+    (ob.latest||[]).slice(0,20).forEach(r=>{
+      h+=`<tr><td>${tsS(r.timestamp)}</td><td>${r.symbol}</td><td>${fmtP(r.last_price)}</td><td>${imbF(r.imbalance)}</td><td>${r.spread?.toFixed(2)||'-'}</td></tr>`;
+    });
+    h+='</table></div></div>';
+    if(ws.funding_rate?.length){
+      h+='<div><div class="panel-head"><h3>资金费率</h3><span class="tag live">实时</span></div><div class="panel-body"><table><tr><th>标的</th><th>费率</th><th>下一费率</th></tr>';
+      ws.funding_rate.forEach(r=>{
+        const cls=r.rate>0.0005?'pos':r.rate<-0.0005?'neg':'neu';
+        h+=`<tr><td>${r.symbol}</td><td class="${cls}">${fmtPct(r.rate)}</td><td>${fmtPct(r.next_rate)}</td></tr>`;
+      });
+      h+='</table></div></div>';
+    }
+    if(ws.oi?.length){
+      h+='<div><div class="panel-head"><h3>持仓量</h3><span class="tag live">实时</span></div><div class="panel-body"><table><tr><th>标的</th><th>OI</th><th>OI (币)</th></tr>';
+      ws.oi.forEach(r=>{
+        h+=`<tr><td>${r.symbol}</td><td>${fmt(r.oi)}</td><td>${fmt(r.oi_ccy)}</td></tr>`;
+      });
+      h+='</table></div></div>';
+    }
+    return h;
+  },
+
+  signals() {
+    const sig=_data.signals||{};
+    let h='<div style="grid-column:1/-1"><div class="panel-head"><h3>信号流</h3><span class="tag live">实时</span></div><div class="panel-body"><div class="feed">';
+    const lines=(sig.ob_monitor||'').split('\n').filter(l=>l.includes('SIGNAL')).slice(-30).reverse();
+    lines.forEach(l=>{
+      const m=l.match(/\[(.+?)\].*?(\w+)\s+(IMBALANCE_\w+)\s+imb=([-\+\d.]+).*?price=([\d.]+)/);
+      if(m){
+        const time=m[1].slice(11,19),sym=m[2],dir=m[3].includes('SHORT')?'做空':'做多',val=parseFloat(m[4]),price=parseFloat(m[5]);
+        h+=`<div class="feed-row"><span class="time">${time}</span><span class="sym">${sym}</span><span class="dir ${m[3].includes('SHORT')?'short':'long'}">${dir}</span><span class="val">${imbF(val)} ${imbS(val)}</span><span class="price">$${fmtP(price)}</span></div>`;
+      }
+    });
+    if(!lines.length) h+='<div style="color:var(--text-3);padding:8px">暂无信号</div>';
+    h+='</div></div></div>';
+    return h;
+  },
+
+  positions() {
+    return '<div style="grid-column:1/-1"><div class="panel-head"><h3>持仓</h3></div><div class="panel-body"><div class="pos-empty">暂无持仓<br><br><span style="font-size:8px;color:var(--text-3)">实盘交易后将在此显示</span></div></div></div>';
+  },
+
+  alpha() {
+    return `<div style="grid-column:1/-1"><div class="panel-head"><h3>Alpha 监控</h3></div><div class="panel-body">
+      <div class="alpha-row"><span class="rank">1</span><span class="name">Imbalance 做空</span><span class="ic pos">PF 1.67</span><span class="conf"><span class="pos">运行中</span></span></div>
+      <div class="alpha-row"><span class="rank">2</span><span class="name">Imbalance 做多</span><span class="ic neg">PF 0.64</span><span class="conf"><span class="neg">已关闭</span></span></div>
+      <div class="alpha-row"><span class="rank">3</span><span class="name">成交流向</span><span class="ic neu">IC 0.00</span><span class="conf"><span class="neu">无信号</span></span></div>
+      <div class="alpha-row"><span class="rank">4</span><span class="name">OI 变化</span><span class="ic neu">IC 0.03</span><span class="conf"><span class="neu">待验证</span></span></div>
+      <div class="alpha-row"><span class="rank">5</span><span class="name">资金费率</span><span class="ic neu">IC 0.02</span><span class="conf"><span class="neu">待验证</span></span></div>
+    </div></div>`;
+  },
+
+  ic() {
+    let h='<div style="grid-column:1/-1"><div class="panel-head"><h3>IC 扫描器</h3></div><div class="panel-body"><div class="skeleton" style="height:80px"></div></div></div>';
+    fetch('/api/ic_scanner').then(r=>r.json()).then(ic=>{
+      const el=document.querySelector('#panels .panel-body');
+      if(el) el.innerHTML=`<div style="font-size:9px;font-family:'JetBrains Mono',monospace;color:var(--text-2);white-space:pre-wrap;max-height:400px;overflow-y:auto">${esc(ic.latest_report||'暂无报告')}</div>`;
+    });
+    return h;
+  },
+
+  heatmap() {
+    const ob=_data.orderbook||{};
+    let h='<div style="grid-column:1/-1"><div class="panel-head"><h3>盘口热力图</h3><span class="tag live">实时</span></div><div class="panel-body"><div class="heatmap-grid">';
+    (ob.latest||[]).forEach(r=>{
+      const sym=r.symbol.replace('/USDT:USDT','');
+      const imb=r.imbalance||0;
+      const color=imb>0.1?'var(--green)':imb<-0.1?'var(--red)':'var(--text-3)';
+      const pct=Math.min(Math.abs(imb)*100,100);
+      const barBg=imb>=0?'var(--green)':'var(--red)';
+      const dir=imb>0.1?'<span class="pos">做空</span>':imb<-0.1?'<span class="neg">做多</span>':'<span class="neu">-</span>';
+      h+=`<div class="heat-cell"><div class="sym">${sym}</div><div class="val" style="color:${color}">${imb>0?'+':''}${imb.toFixed(3)}</div><div class="bar" style="width:${pct}%;background:${barBg}"></div><div class="dir">${dir}</div></div>`;
+    });
+    h+='</div></div></div>';
+    return h;
+  },
+
+  oi() {
+    const ws=_data.ws||{};
+    let h='';
+    if(ws.funding_rate?.length){
+      h+='<div style="grid-column:1/2"><div class="panel-head"><h3>资金费率</h3><span class="tag live">实时</span></div><div class="panel-body"><table><tr><th>标的</th><th>费率</th><th>下一费率</th></tr>';
+      ws.funding_rate.forEach(r=>{
+        const cls=r.rate>0.0005?'pos':r.rate<-0.0005?'neg':'neu';
+        h+=`<tr><td>${r.symbol}</td><td class="${cls}">${fmtPct(r.rate)}</td><td>${fmtPct(r.next_rate)}</td></tr>`;
+      });
+      h+='</table></div></div>';
+    }
+    if(ws.oi?.length){
+      h+='<div style="grid-column:2/3"><div class="panel-head"><h3>持仓量</h3><span class="tag live">实时</span></div><div class="panel-body"><table><tr><th>标的</th><th>OI</th><th>OI (币)</th></tr>';
+      ws.oi.forEach(r=>{
+        h+=`<tr><td>${r.symbol}</td><td>${fmt(r.oi)}</td><td>${fmt(r.oi_ccy)}</td></tr>`;
+      });
+      h+='</table></div></div>';
+    }
+    return h||'<div style="grid-column:1/-1"><div class="panel-head"><h3>持仓/费率</h3></div><div class="panel-body"><div style="color:var(--text-3);font-size:10px">暂无数据</div></div></div>';
+  },
+
+  system() {
+    const ov=_data.overview||{}, sys=_data.sys||{};
+    let h='';
+    h+='<div><div class="panel-head"><h3>服务</h3></div><div class="panel-body">';
+    (ov.services||[]).forEach(s=>{
+      h+=`<div class="sys-row"><span class="sys-dot ${s.status==='active'?'on':'off'}"></span><span class="name">${s.name}</span><span class="val">${s.memory_mb}MB</span></div>`;
+    });
+    h+='</div></div>';
+    h+='<div><div class="panel-head"><h3>数据库</h3></div><div class="panel-body"><table><tr><th>文件</th><th>大小</th></tr>';
+    (ov.databases||[]).forEach(db=>{
+      h+=`<tr><td>${db.name}</td><td>${db.size_mb} MB</td></tr>`;
+    });
+    h+='</table></div></div>';
+    h+='<div><div class="panel-head"><h3>系统</h3></div><div class="panel-body">';
+    h+=`<div class="sys-row"><span class="sys-dot on"></span><span class="name">磁盘</span><span class="val">${sys.disk_pct||0}%</span></div>`;
+    h+=`<div class="sys-row"><span class="sys-dot ${usOpen()?'on':'off'}"></span><span class="name">美股</span><span class="val">${usOpen()?'开盘':'休市'}</span></div>`;
+    h+='</div></div>';
+    return h;
+  },
+};
+
+function renderPage(page) {
+  if(panels[page]) $('#panels').innerHTML = panels[page]();
+}
+
+function refresh() {
+  fetchAll().then(d => {
+    updateTopBar(d);
+    renderPage(document.querySelector('.nav-btn.active')?.dataset.page || 'home');
+  });
+}
+
+// ── INIT ──
+refresh();
+setInterval(refresh, 10000);
+addEvent('system', 'XNLH 终端 v3 已启动');
+addEvent('system', '已连接服务器');
+</script>
+</body>
+</html>

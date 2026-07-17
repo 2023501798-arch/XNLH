@@ -1,0 +1,53 @@
+Name: spcx_ret (SPCX 短期均值回归 + 长期趋势)
+
+Hypothesis: >
+  SPCX (SpaceX 代币化股票) 短期过度波动存在均值回归，
+  长期存在趋势持续性。
+  新上市标的波动大，套利空间更明显。
+
+Market: SPCX/USDT:USDT (OKX Perpetual)
+Timeframe: 15m
+Data: 2026-06-02 ~ 2026-07-02 (30天)
+
+Features:
+  # 短期均值回归
+  ret_3h:
+    description: 过去 3h 收益率 (12 bars of 15m)
+    best_fwd: 3h (12 bars)
+    ic: -0.096
+    direction: negative (short-term reversion)
+
+  ret_1h:
+    description: 过去 1h 收益率 (4 bars of 15m)
+    best_fwd: 1h (4 bars)
+    ic: -0.041
+    direction: negative (short-term reversion)
+
+  # 长期趋势持续
+  ret_24h:
+    description: 过去 24h 收益率 (96 bars of 15m)
+    best_fwd: 12h (48 bars)
+    ic: +0.177
+    direction: positive (trend persistence)
+
+  ret_12h:
+    description: 过去 12h 收益率 (48 bars of 15m)
+    best_fwd: 12h (48 bars)
+    ic: +0.173
+    direction: positive (trend persistence)
+
+Status: Research (初步 IC 测试通过, 待完整 Pipeline)
+
+Next_Steps:
+  - Yearly Stability (数据只有 30 天, 无法做年度测试)
+  - Random Baseline
+  - Correlation
+  - Stable Plateau
+  - Prototype
+
+Notes: >
+  SPCX 2026-06-02 才上市，只有 30 天数据。
+  IC 显著但样本量小，需要持续收集数据后再做完整验证。
+  短期反转和长期趋势两个方向都值得研究。
+
+Date: 2026-07-02

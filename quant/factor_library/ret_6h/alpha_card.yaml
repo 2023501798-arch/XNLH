@@ -1,0 +1,92 @@
+Name: ret_6h
+
+Hypothesis: >
+  BTC 短期过度下跌存在均值回归。
+  过去 6h 跌得越多，未来 20h 反弹概率越高。
+
+Feature: close.pct_change(6)
+
+Market: BTC-USDT-SWAP (OKX Perpetual)
+Timeframe: 4H
+Holding: 20h (5 bars of 4H)
+
+Validation:
+  IC:
+    value: -0.043
+    p_value: 0.0000
+    result: PASS
+  Yearly_Stability:
+    value: 86% (6/7 years)
+    result: PASS
+  Information_Decay:
+    effective_window: 6h
+    decay_after: 24h
+    result: PASS
+  Random_Baseline:
+    perm_p: 0.0000
+    ci: [-0.0162, +0.0157]
+    result: PASS
+  Independence:
+    max_corr: 0.05 (vs vol/ATR/trend)
+    result: PASS
+  Stable_Plateau:
+    regions: 12
+    result: PASS
+  Prototype:
+    expectancy: +0.44%/trade
+    profit_factor: 1.38
+    win_rate: 57.5%
+    result: PASS
+  Walk_Forward:
+    oos_positive: 67% (6/9)
+    avg_return: +3.80%
+    result: PASS
+  Sensitivity:
+    combos_tested: 15
+    all_profitable: true
+    result: PASS
+
+Best_Params:
+  threshold: ret_6h < -0.03
+  hold_bars: 5
+  pos_size: 0.4
+  fee: 0.0002
+  slippage: 0.0005
+
+Performance:
+  total_return: +75.76% (6yr)
+  annual_return: ~10%
+  max_drawdown: -22.29%
+  sharpe: ~0.3
+  trades: ~450 (6yr)
+
+Audit_2026_07_04:
+  Re_Entry_Bug: 无 cooldown 时 47 次重入 (24%), 最惨 +0.15%→-30.51%
+  Fix: cooldown=5 bars, 重入降至 4 次
+  Yearly_With_Cooldown:
+    2020: -52.4% (MDD -72.7%)
+    2021: +14.1% (MDD -40.2%)
+    2022: +12.1% (MDD -30.8%)
+    2023: +23.3% (MDD -13.6%)
+    2024: +35.9% (MDD -18.5%)
+    2025: +30.0% (MDD -15.1%)
+    2026: -2.0% (MDD -21.8%)
+  Total_With_Cooldown: +125.1%, MDD -45.9%, PF 1.45, 156 trades
+  Conclusion: 2021-2025 连续五年正收益, 2020 亏损严重
+
+Status: Candidate
+
+Shadow_Config:
+  script: shadow/ret6h_shadow.py
+  mode: --remote (OKX 实时数据)
+  check_interval: 4h
+  threshold: ret_6h < -3%
+  hold: 20h (5 bars of 4H)
+  log: logs/ret6h_shadow.log
+
+Next_Steps:
+  - Shadow 7-30 天验证信号一致性
+  - 小资金实盘
+  - 长期 Alpha 衰减监控
+
+Date: 2026-07-02

@@ -1,0 +1,39 @@
+Name: ob_bid_surge_long (盘口买盘暴增做多)
+
+Hypothesis: >
+  买盘深度暴增（bid_wall > 2x 30秒均值）时做多。
+  买盘暴增 = 大资金进场挂买单 → 价格有支撑 → 短期上涨。
+  与 ask_pressure 做空相反：卖压做空，买压做多。
+  但不是简单的镜像——买盘暴增是事件型信号（突然出现），
+  而 ask_pressure 是持续型信号（卖压持续）。
+
+Mechanism: >
+  大资金在盘口挂大买单 → 深度暴增 → 价格有支撑 → 短期上涨。
+  与 depth_surge_ask（卖盘暴增→做空）对称。
+  需要 Regime 过滤：Normal Vol 下信号可信，High Vol 时挂单秒撤。
+
+Type: Event Alpha (盘口事件)
+
+Market: 全部11币 (BTC/ETH/SOL/SNDK/MU/HYPE/SKHYNIX/ZEC/SPCX/XAU/SOXL)
+Timeframe: 2s (orderbook snapshots)
+Data: orderbook.db (2026-07-05 ~ 2026-07-08, 3天)
+
+Feature: depth_surge_bid (bid_wall / bid_wall_rolling_30_mean > 2.0)
+Direction: LONG
+Hold: TBD (测试 10s/30s/1min/4h)
+
+IC: +0.161 (10s horizon, BTC only)
+Threshold: depth_surge_bid == 1 (二值信号)
+
+Status: Research
+
+Protocol_Results:
+  Layer 1: TODO (IC test across all symbols)
+  Layer 2: TODO
+  Layer 3: TODO
+  Layer 4: TODO
+  Layer 5: TODO (mechanism: 大资金进场 → 支撑 → 上涨)
+  Layer 6: TODO
+  Layer 7: TODO
+
+Date: 2026-07-08

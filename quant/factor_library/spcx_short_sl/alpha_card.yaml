@@ -1,0 +1,60 @@
+Name: spcx_short_sl (SPCX Short + 3% Stop Loss)
+
+Hypothesis: >
+  SPCX 高波动/强趋势时做空, 3% 止损控制风险。
+  vol_12 > q70 OR adx > q70 触发做空, 持有 24h。
+  止损是关键: 把 MDD 从 -49% 降到 -31%, Sharpe 从 0.24 提升到 2.29。
+
+Market: SPCX/USDT:USDT (OKX)
+Timeframe: 1H
+Data: 2026-06-03 ~ 2026-07-04 (31天, clean post-split)
+
+Trigger: vol_12 > q70 OR adx > q70
+Direction: SHORT
+Hold: 24h
+Stop Loss: 3% fixed
+Position: 50%
+Leverage: 4x
+
+Backtest_Results:
+  total_return: +45.44%
+  annual_return: +221.24%
+  max_drawdown: -30.52%
+  sharpe: 2.29
+  profit_factor: 1.88
+  win_rate: 46.2%
+  avg_win: +5.51%
+  avg_loss: -2.51%
+  win_loss_ratio: 2.2:1
+  trades: 26
+  $470 -> $684 (+$214)
+
+Stop_Loss_Analysis:
+  no_sl:   Ret=+8.4%   MDD=-48.7%  Sharpe=0.24
+  sl_3pct: Ret=+45.4%  MDD=-30.5%  Sharpe=2.29  ← BEST
+  sl_5pct: Ret=+10.6%  MDD=-34.5%  Sharpe=0.36
+  sl_8pct: Ret=+25.2%  MDD=-38.9%  Sharpe=1.00
+
+Exit_Types:
+  timeout: 10 (held full 24h)
+  fixed_sl: 10 (hit 3% stop loss)
+  signal_exit: 5 (exited early)
+  fixed_sl_same_bar: 1 (immediate SL)
+
+Monthly:
+  2026-06: +23.4%
+  2026-07: +17.8%
+
+Mechanism: >
+  SPCX 高波动/强趋势 → 做空 → 价格回归均值。
+  3% 止损防止单笔大亏。
+  盈亏比 2.2:1 + 胜率 46% = 正期望系统。
+
+Risk_Note: >
+  只有 30 天数据, 需要 90 天确认。
+  SPCX 是新上市标的, 市场结构可能变化。
+  2026 年 6-7 月 SPCX 整体下跌, 可能是熊市偏差。
+
+Status: Candidate
+
+Date: 2026-07-04

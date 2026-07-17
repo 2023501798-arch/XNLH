@@ -1,0 +1,73 @@
+Name: spcx_btc_flow (BTC Crash -> SPCX Rebound)
+
+Hypothesis: >
+  BTC 大跌时，资金从 BTC 流出，流入 SPCX（SpaceX IPO 热点新股）。
+  这是交易所内资金轮动，不是线性相关。
+
+Type: Conditional Alpha (条件触发，非线性)
+
+Mechanism: >
+  BTC 卖出 → OKX 交易者在同一平台内切换仓位 → SPCX 吸金 → SPCX 短期上涨
+
+Market: SPCX/USDT:USDT (OKX Perpetual)
+Timeframe: 1h
+Data: 2026-06-02 ~ 2026-07-02 (30天)
+
+Feature: BTC 1h return (条件: BTC ret < -2%)
+Forward: SPCX 2h cumulative return
+
+Pipeline_Result:
+  ic_test: FAIL (IC=+0.019, p=0.61 — 无条件线性关系弱)
+  random_baseline: FAIL (IC 在随机范围内)
+  correlation: N/A (条件 alpha, 不适用)
+  stable_plateau: PASS (3 个显著组合)
+  prototype: PASS (E=+1.36%, t=3.49, p=0.018, WR=100%)
+
+Note: >
+  标准 Pipeline 设计用于线性 alpha。
+  条件 alpha 需要不同的验证方式 (条件触发统计)。
+  虽然 IC 失败, 但条件信号统计显著。
+
+Prototype_Scan:
+  best_combo:
+    trigger: BTC 1h ret < -2.0%
+    hold: 2h
+    trades: 6 (30天)
+    win_rate: 100%
+    expectancy: +1.363%/trade
+    t_stat: 3.49
+    p_value: 0.018
+  cost: 0.14% round trip
+
+Capital_Flow_Analysis:
+  btc_to_spcx: PASS (BTC crash -> SPCX rebound, p<0.05)
+  spcx_to_btc: FAIL (SPCX crash -> BTC: random)
+  direction: ONE-WAY (BTC -> SPCX only)
+
+With_4x_Leverage:
+  position: 470 * 40% * 4 = $752
+  per_trade: $752 * 1.36% = $10.2
+  monthly: 6 trades * $10.2 = $61 (13%)
+  caveat: 30-day sample, may not persist
+
+Status: Research Candidate (条件 alpha, 待 N>50 后跑 Validation Pipeline)
+
+Mechanism_Confidence: 2/5
+  - ✓ 统计结果 (p=0.018)
+  - ✓ 经济直觉 (资金轮动合理)
+  - ✗ 长历史 (只有 30 天, N=6)
+  - ✗ 多周期验证
+  - ✗ 跨市场确认
+
+Alternative_Hypotheses:
+  - 两个资产共同受第三个因素影响
+  - SPCX 自身事件驱动刚好与 BTC 下跌重合
+  - 小样本巧合
+
+Next_Steps:
+  - 继续积累数据 (每天自动拉)
+  - 90 天后重新验证
+  - 监控 BTC 大跌频率
+  - 考虑组合: spcx_btc_flow + spcx_ret (独立 alpha)
+
+Date: 2026-07-02

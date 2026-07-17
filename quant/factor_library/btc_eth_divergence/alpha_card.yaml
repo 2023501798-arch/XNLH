@@ -1,0 +1,25 @@
+Name: btc_eth_divergence (BTC/ETH Divergence)
+
+Hypothesis: >
+  ETH 跑赢 BTC 后，BTC 后续表现差。
+  资金从 BTC 流向 ETH，BTC 短期承压。
+
+Market: BTC/USDT
+Timeframe: 1D
+Data: 365 days
+
+Feature: BTC 7d return - ETH 7d return (spread)
+Direction: SHORT BTC
+Hold: 7 days
+
+Signals:
+  eth_outperforms_btc:
+    condition: spread < -5%
+    expected: E=-1.71%, WR=32%, p=0.001, N=41
+  divergence_extreme:
+    condition: |spread| > 10%
+    expected: E=-2.66%, WR=30%, p=0.006, N=23
+
+Status: Research Candidate
+
+Date: 2026-07-03

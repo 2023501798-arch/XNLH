@@ -1,0 +1,52 @@
+name: moon_combined
+version: 1.0
+created: 2026-07-16
+status: validated
+
+description: |
+  月球组合因子 - 结合月球赤纬和月球距离
+  月球北+远地点时最佳，月球南+近地点时最差
+
+hypothesis: |
+  月球赤纬和距离共同影响潮汐力和人类情绪
+  组合使用可以提高信号质量
+
+formula: |
+  # Lunar declination
+  declination = 28.5 * sin(2π * days / 27.321661)
+
+  # Lunar distance
+  phase = (days % 27.554549) / 27.554549
+  distance = 0.5 + 0.5 * cos(2π * phase)
+
+  # Combined signal
+  if declination > 0 and distance > 0.5:
+      signal = 1  # Strong long
+  elif declination > 0:
+      signal = 1  # Long
+  elif distance > 0.5:
+      signal = 0  # Neutral
+  else:
+      signal = -1  # Short
+
+parameters:
+  tropical_month: 27.321661
+  anomalistic_month: 27.554549
+
+data_source:
+  type: calculated
+  inputs: [timestamp]
+  update_frequency: hourly
+
+validation:
+  combined_returns:
+    moon_north_perigee: +0.100%
+    moon_south_perigee: -0.440%
+    difference: 0.540%
+    t_statistic: 9.465
+    p_value: 0.0000
+
+notes: |
+  1. 组合因子比单独因子更强
+  2. 月球南+近地点是最差组合
+  3. 应作为方向过滤器使用

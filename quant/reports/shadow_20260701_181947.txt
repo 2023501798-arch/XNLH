@@ -1,0 +1,13 @@
+==================================================
+  BTCTrend Shadow Report
+==================================================
+Time: 2026-07-01T18:19:47.058878
+Mode: SHADOW
+Symbol: BTC-USDT-SWAP
+
+BTC Price: $60,735.40
+
+Signal: FLAT
+Reason: No signal (warmup or no entry condition)
+
+==================================================

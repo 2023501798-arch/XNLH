@@ -1,0 +1,35 @@
+[
+  {
+    "source": "github",
+    "title": "djienne/LIGHTER_Market_Making",
+    "hypothesis": "Explore: djienne/LIGHTER_Market_Making",
+    "mechanism": "Automated two-sided market maker for Lighter perpetual futures. Spread width is driven by realized volatility, and an order-book imbalance (OBI) signal computed from Binance's order book serves as the",
+    "data_needed": "TBD",
+    "priority": 5,
+    "url": "https://github.com/djienne/LIGHTER_Market_Making",
+    "added_at": "2026-07-05T18:18:03.582819",
+    "status": "pending"
+  },
+  {
+    "source": "github",
+    "title": "Nikolexx/AI-Trading-Bot-From-Data-to-Money",
+    "hypothesis": "Explore: Nikolexx/AI-Trading-Bot-From-Data-to-Money",
+    "mechanism": "An automated crypto trading system designed to operate on the Bitget exchange. It fetches real-time market data, applies predictive analytics using a pretrained neural forecast model, and executes buy",
+    "data_needed": "TBD",
+    "priority": 2,
+    "url": "https://github.com/Nikolexx/AI-Trading-Bot-From-Data-to-Money",
+    "added_at": "2026-07-05T18:18:03.582819",
+    "status": "pending"
+  },
+  {
+    "source": "github",
+    "title": "Alperen-Unal/Early-Detection-and-Prediction-of-Liquidation-Cascades-in-Cryptocurrency-Markets",
+    "hypothesis": "Explore: Alperen-Unal/Early-Detection-and-Prediction-of-Liquidation-Cascades-in-Cryptocurrency-Markets",
+    "mechanism": "This repository contains a master’s thesis focused on predicting Bitcoin futures liquidation cascades using machine learning models. The study combines GARCH, HAR, and LSTM models, leveraging hourly d",
+    "data_needed": "TBD",
+    "priority": 2,
+    "url": "https://github.com/Alperen-Unal/Early-Detection-and-Prediction-of-Liquidation-Cascades-in-Cryptocurrency-Markets",
+    "added_at": "2026-07-05T18:18:03.582819",
+    "status": "pending"
+  }
+]

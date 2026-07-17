@@ -1,0 +1,90 @@
+Name: aave_btc_flow (BTC Crash -> AAVE Recovery)
+
+Hypothesis: >
+  BTC 暴跌时整个加密市场被抽血，但 AAVE 最先恢复。
+  原因: DeFi 清算机制产生协议收入，支撑 AAVE 价格。
+  短期跟跌（恐慌），中期恢复最强（基本面）。
+
+Type: Conditional Alpha (超跌反弹 + DeFi 基本面)
+
+Mechanism: >
+  BTC 暴跌 → 链上仓位清算 → 清算手续费 → AAVE 协议收入增加
+  → 价格支撑 → 最先恢复 (4-8h)
+  不是"不跌"，是"跌了但恢复最快"。
+
+Market: AAVE/USDT:USDT (OKX Perpetual)
+Timeframe: 1h
+Data: 2021-12 ~ 2026-07 (4.5年, 38884 bars)
+
+Confirmed_Parameters:
+  trigger: BTC 1h return < -2.0%
+  entry: AAVE long
+  hold: 4h (最佳: 4-8h 恢复最强)
+  position: 50%
+  leverage: 4x
+  cost: 0.14% round trip
+
+Backtest_Results:
+  full_history (4.5yr, 236 trades):
+    total_return: +147%
+    annual_return: 26.9%
+    max_drawdown: -34.7%
+    sharpe: 0.200
+    win_rate: 55%
+    profit_factor: 1.46
+    avg_win: +2.70%
+    avg_loss: -2.22%
+
+  recent_6mo (2026, 16 trades):
+    total_return: +42.9%
+    max_drawdown: -12.2%
+    sharpe: 0.884
+    win_rate: 69%
+    profit_factor: 4.46
+
+  recent_3mo (Apr-Jun 2026, 7 trades):
+    total_return: +15.2%
+    max_drawdown: -9.8%
+    win_rate: 71%
+
+Filter_Analysis:
+  baseline (BTC<-2%, 4h): E=+0.44%, WR=55%, N=236, p=0.052
+  + high_volume: E=+0.43%, WR=53%, N=196 (no improvement)
+  + btc_4h_bearish: E=+0.50%, WR=50%, N=124 (no improvement)
+  + deeper_crash: E=+0.44%, WR=52%, N=69 (too few)
+  + consecutive_drop: E=+0.44%, WR=53%, N=146 (no improvement)
+  + aave_also_crashed: E=+1.68%, WR=73%, N=22 (best but too few)
+  conclusion: keep simple, no filters needed
+
+Recovery_Speed:
+  note: AAVE not fastest at +1h, but strongest at +4-8h
+  mechanism: DeFi liquidation revenue drives recovery
+  comparison: 6月全市场暴跌, AAVE唯一正收益 (+3.8%)
+
+Combo_Potential:
+  aave_only (50%, 4h): E=+2.42%, WR=83%, total=+15.1% (June)
+  spcx_only (50%, 2h): E=+1.37%, WR=100%, total=+8.4% (June)
+  time_combo (both): E=+3.79%, total=+24% (June)
+  note: 时间组合优于仓位组合
+
+Correlation_Trend:
+  2022-2025: corr ≈ 0 (independent)
+  2026: corr = 0.16 (correlation rising)
+  risk: alpha may be decaying
+  monitoring: track corr monthly
+
+Mechanism_Confidence: 4/5
+  - ✓ 统计结果 (PF=1.46, N=236, 5yr)
+  - ✓ 经济直觉 (DeFi 清算收入)
+  - ✓ 长历史 (4.5 年)
+  - ✓ 多周期验证 (2022-2025 持续)
+  - ⚠ 2026 年相关性上升
+
+Status: Candidate
+
+Next_Steps:
+  - Shadow 验证 (与 BTC ret_6h 并行)
+  - 每月监控 AAVE-BTC 相关性
+  - 组合: AAVE + SPCX 时间组合
+
+Date: 2026-07-02

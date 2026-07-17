@@ -1,0 +1,14 @@
+cluster,representative,ic,fwd,size,members
+11,vol_48,-0.2723,96,3,"vol_12, vol_24, vol_48"
+3,trend_20_100,0.2078,48,2,"ret_96, trend_20_100"
+4,ret_48,0.1727,48,10,"ret_24, ret_48, rsi_14, rsi_24, rsi_dev_14, rsi_dev_24, mfi_24, bb_pos_50, trend_10_50, dev_50"
+2,obv_chg_24,0.1559,48,1,obv_chg_24
+10,adx_24,-0.1558,48,2,"adx_14, adx_24"
+7,macd_hist,-0.1438,12,1,macd_hist
+1,obv_chg_12,0.1091,96,1,obv_chg_12
+6,mfi_14,-0.1007,12,1,mfi_14
+5,ret_12,-0.0963,12,12,"ret_12, rsi_6, stoch_k_14, stoch_d_14, stoch_k_24, stoch_d_24, cci_14, cci_24, willr_14, willr_24, bb_pos_20, dev_20"
+8,ret_6,-0.0927,12,1,ret_6
+12,atr_pct_24,-0.0801,96,4,"atr_pct_14, atr_pct_24, vol_z_24, vol_z_48"
+13,vol_exp_6_24,0.0468,24,1,vol_exp_6_24
+9,consec,0.0,0,1,consec

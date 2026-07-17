@@ -1,0 +1,76 @@
+Name: fomo_continuation (BTC 动量延续)
+
+Hypothesis: >
+  BTC 大涨 + 放量 = 新资金入场 → 趋势延续 24-48h。
+  不是 FOMO 反转，而是动量持续。
+  追风盘跟入后，市场继续涨。
+
+Type: Continuous Alpha (动量)
+
+Market: BTC/USDT:USDT (OKX Perpetual)
+Timeframe: 1h
+Data: 2020-01 ~ 2026-07 (5+年)
+
+Confirmed_Parameters:
+  trigger: BTC 1h return > 1.5% AND volume z-score > 1
+  entry: BTC long
+  hold: 24h
+  position: 50%
+  leverage: 4x
+  cost: 0.14% round trip
+
+Protocol_v1.1_Results:
+  Layer 1 (Predictive): PASS
+    conditional_ic: +0.044 (p=0.274)
+    event_positive_rate: 57.2%
+    yearly_stability: 86% (6/7 years)
+
+  Layer 2 (Statistical): PASS
+    lr_p: 0.004
+    wilcoxon_p: 0.001
+    mannwhitney_p: 0.0002
+    confidence: HIGH
+
+  Layer 3 (Probabilistic): PASS
+    p_up_cond: 55.8% (base 48.8%)
+    monte_carlo: 100%
+
+  Layer 4 (Economic): PASS
+    total_return: +55.6%
+    profit_factor: 1.32
+    trades: 503
+    win_rate: 53%
+
+  Layer 5 (Mechanism): PASS
+    hypothesis: BTC 动量延续
+
+  Layer 6 (Robustness): PASS
+    threshold: 1%-3% all significant
+    hold: 18h-48h all significant
+
+Backtest_Results:
+  4x_leverage_50pct:
+    total_return: +55.6%
+    annual_return: 1.7%
+    max_drawdown: -82.7%
+    profit_factor: 1.32
+    trades: 503
+    win_rate: 53%
+
+Threshold_Hold_Heatmap:
+  1.0%_24h: E=+0.315% p=0.005
+  1.5%_24h: E=+0.564% p=0.001
+  2.0%_24h: E=+0.748% p=0.001
+  2.5%_24h: E=+0.928% p=0.008
+
+Relation_To_Other_Alphas:
+  btc_ret_6h: 互补 (ret_6h 是反转, FOMO 是动量)
+  aave_btc_flow: 独立 (不同触发条件)
+
+Status: Candidate
+
+Next_Steps:
+  - Shadow 验证
+  - 组合: FOMO + ret_6h (动量 + 反转)
+
+Date: 2026-07-02

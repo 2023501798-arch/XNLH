@@ -1,0 +1,101 @@
+2026-06-24 20:40:15 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 20:46:24 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:35:21 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:35:37 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:35:37 [INFO] quant: === 开始检查 ===
+2026-06-24 22:35:40 [INFO] quant: 账户余额: $508.62
+2026-06-24 22:35:50 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-24 22:35:50 [INFO] quant: 开空仓...
+2026-06-24 22:35:50 [ERROR] quant: 开仓失败: 'OKXTrader' object has no attribute 'place_market_order'
+2026-06-24 22:35:50 [ERROR] quant: 运行错误: Constraint Error: NOT NULL constraint failed: signals.id
+Traceback (most recent call last):
+  File "D:\XNLH\quant\run.py", line 180, in run_once
+    self.db.insert_signal(
+  File "D:\XNLH\quant\data\database.py", line 115, in insert_signal
+    conn.execute("""
+_duckdb.ConstraintException: Constraint Error: NOT NULL constraint failed: signals.id
+2026-06-24 22:38:39 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:38:39 [INFO] quant: === 开始检查 ===
+2026-06-24 22:38:42 [INFO] quant: 账户余额: $508.59
+2026-06-24 22:38:51 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-24 22:38:51 [INFO] quant: 开空仓...
+2026-06-24 22:38:52 [ERROR] quant: 开仓失败: OKX API 错误：All operations failed
+2026-06-24 22:38:52 [INFO] quant: === 检查完成 ===
+2026-06-24 22:40:27 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:40:27 [INFO] quant: === 开始检查 ===
+2026-06-24 22:40:28 [INFO] quant: 账户余额: $508.46
+2026-06-24 22:40:38 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-24 22:40:38 [INFO] quant: 仓位计算: 39.8% = $202.34 = 0.32张
+2026-06-24 22:40:38 [INFO] quant: 开空仓...
+2026-06-24 22:40:39 [ERROR] quant: 开仓失败: OKX API 错误：All operations failed
+2026-06-24 22:40:39 [INFO] quant: === 检查完成 ===
+2026-06-24 22:42:35 [INFO] quant: 量化系统初始化完成 (dry_run=False)
+2026-06-24 22:42:35 [INFO] quant: === 开始检查 ===
+2026-06-24 22:42:35 [INFO] quant: 账户余额: $508.52
+2026-06-24 22:42:45 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-24 22:42:46 [INFO] quant: 仓位计算: 39.8% = $202.36 = 0.32张
+2026-06-24 22:42:46 [INFO] quant: 开空仓...
+2026-06-24 22:42:47 [INFO] quant: 开仓成功: 3684602504308711424
+2026-06-24 22:42:47 [INFO] quant: === 检查完成 ===
+2026-06-24 23:01:54 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-24 23:01:54 [INFO] quant: === 开始检查 ===
+2026-06-24 23:01:55 [INFO] quant: 账户余额: $0.00
+2026-06-24 23:01:55 [WARNING] quant: 余额为0，跳过
+2026-06-24 23:26:39 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:18:10 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:22:56 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:22:56 [INFO] quant: === 开始检查 ===
+2026-06-25 10:22:56 [INFO] quant: [DRY-RUN] 模拟余额: $500.00
+2026-06-25 10:23:04 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-25 10:23:14 [INFO] quant: 仓位计算: 39.8% = $198.98
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 信号方向: 做空
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 入场价: 64023.60
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 止损价: 64828.02
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 止盈价: 61462.66
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 下单金额: $198.98
+2026-06-25 10:23:14 [INFO] quant: [DRY-RUN] 跳过实际下单
+2026-06-25 10:23:15 [INFO] quant: === 检查完成 ===
+2026-06-25 10:38:46 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:45:24 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:46:47 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:50:17 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:50:51 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 10:50:51 [INFO] quant: === 开始检查 ===
+2026-06-25 10:50:51 [INFO] quant: [DRY-RUN] 模拟余额: $500.00
+2026-06-25 10:51:00 [INFO] quant: 信号: -1 | 入场: 64023.60 | 止损: 64828.02 | 止盈: 61462.66
+2026-06-25 10:51:05 [INFO] quant: 仓位计算: 39.8% = $198.98
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 信号方向: 做空
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 入场价: 64023.60
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 止损价: 64828.02
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 止盈价: 61462.66
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 下单金额: $198.98
+2026-06-25 10:51:05 [INFO] quant: [DRY-RUN] 跳过实际下单
+2026-06-25 10:51:05 [INFO] quant: === 检查完成 ===
+2026-06-25 11:18:37 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 11:18:37 [INFO] quant: === 开始检查 ===
+2026-06-25 11:18:37 [INFO] quant: [DRY-RUN] 模拟余额: $500.00
+2026-06-25 11:18:46 [INFO] quant: 信号: -1 | 入场: 60735.40 | 止损: 62737.24 | 止盈: 58305.98
+2026-06-25 11:18:51 [INFO] quant: 仓位计算: 15.2% = $75.85
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 信号方向: 做空
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 入场价: 60735.40
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 止损价: 62737.24
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 止盈价: 58305.98
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 下单金额: $75.85
+2026-06-25 11:18:51 [INFO] quant: [DRY-RUN] 跳过实际下单
+2026-06-25 11:18:51 [INFO] quant: === 检查完成 ===
+2026-06-25 12:43:38 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 12:44:22 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 13:41:11 [INFO] quant: 量化系统初始化完成 (dry_run=True)
+2026-06-25 13:41:11 [INFO] quant: === 开始检查 ===
+2026-06-25 13:41:11 [INFO] quant: [DRY-RUN] 模拟余额: $500.00
+2026-06-25 13:41:19 [INFO] quant: 信号: -1 | 入场: 60735.40 | 止损: 62737.24 | 止盈: 58305.98
+2026-06-25 13:41:28 [INFO] quant: 仓位计算: 50.0% = $250.00
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 信号方向: 做空
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 入场价: 60735.40
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 止损价: 62737.24
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 止盈价: 58305.98
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 下单金额: $250.00
+2026-06-25 13:41:28 [INFO] quant: [DRY-RUN] 跳过实际下单
+2026-06-25 13:41:28 [INFO] quant: === 检查完成 ===
+2026-07-01 11:10:01 [INFO] quant: 使用 OKX 交易所
+2026-07-01 11:10:01 [INFO] quant: 量化系统初始化完成 (dry_run=True, exchange=okx)

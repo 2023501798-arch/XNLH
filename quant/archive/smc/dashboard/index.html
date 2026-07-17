@@ -1,0 +1,499 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1.0">
+<title>SMC 量化交易</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js" defer></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+  :root{
+    --bg:#080c14;--surface:rgba(255,255,255,.04);--border:rgba(255,255,255,.09);
+    --text:#e8eaf0;--muted:rgba(255,255,255,.38);
+    --green:#22d472;--red:#f04f5e;--blue:#3d8ef0;--gold:#f5a623;--cyan:#06b6d4;
+    --card-blur:blur(24px);
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:url('微信图片_20260625140523_1860_150.png') no-repeat center center fixed;
+    background-size:cover;color:var(--text);
+    font-family:'Inter',system-ui,sans-serif;min-height:100vh;
+  }
+  .bg-overlay{position:fixed;inset:0;z-index:0;background:rgba(8,12,20,.78);}
+  .layout{position:relative;z-index:1;display:grid;grid-template-columns:220px 1fr;min-height:100vh;}
+
+  /* Sidebar */
+  .sidebar{padding:28px 20px;border-right:1px solid var(--border);display:flex;flex-direction:column;gap:6px;}
+  .brand{padding:12px 14px 24px;font-size:17px;font-weight:700;letter-spacing:2px;color:#fff;}
+  .brand span{color:var(--gold);}
+  .brand-sub{font-size:10px;color:var(--muted);margin-top:4px;letter-spacing:1px;}
+  .nav-section{font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;padding:16px 14px 6px;}
+  .nav-item{display:flex;align-items:center;gap:10px;padding:11px 14px;border-radius:10px;cursor:pointer;
+    font-size:13px;color:var(--muted);transition:.2s;border:1px solid transparent;}
+  .nav-item:hover{background:var(--surface);color:var(--text);}
+  .nav-item.active{background:rgba(245,166,35,.12);border-color:rgba(245,166,35,.25);color:var(--gold);}
+  .nav-icon{font-size:15px;width:20px;text-align:center;}
+  .sidebar-foot{margin-top:auto;padding:14px;border-radius:12px;background:var(--surface);border:1px solid var(--border);}
+  .sys-badge{display:flex;align-items:center;gap:8px;font-size:12px;}
+  .dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+  .dot.on{background:var(--green);box-shadow:0 0 10px rgba(34,212,114,.6);animation:blink 2s infinite;}
+  .dot.off{background:var(--muted);}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:.4;}}
+
+  /* Main */
+  .main{padding:32px;overflow-y:auto;display:flex;flex-direction:column;gap:20px;}
+  .topbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:12px;}
+  .page-title{font-size:22px;font-weight:600;}
+  .page-time{font-size:12px;color:var(--muted);}
+
+  /* Cards */
+  .card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;backdrop-filter:var(--card-blur);}
+  .card-title{font-size:11px;font-weight:600;letter-spacing:2px;text-transform:uppercase;color:var(--muted);margin-bottom:16px;}
+
+  /* Metrics */
+  .metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;}
+  .metric{background:var(--surface);border:1px solid var(--border);border-radius:14px;padding:18px 16px;transition:.2s;}
+  .metric:hover{border-color:rgba(255,255,255,.16);}
+  .metric-label{font-size:11px;color:var(--muted);letter-spacing:1px;margin-bottom:8px;}
+  .metric-val{font-size:24px;font-weight:700;line-height:1.2;}
+  .metric-sub{font-size:11px;color:var(--muted);margin-top:4px;}
+
+  /* Table */
+  .data-table{width:100%;border-collapse:collapse;font-size:12px;}
+  .data-table th{font-size:10px;color:var(--muted);font-weight:500;text-align:left;padding:8px 10px;
+    border-bottom:1px solid var(--border);letter-spacing:.5px;text-transform:uppercase;}
+  .data-table td{padding:10px;border-bottom:1px solid rgba(255,255,255,.04);}
+  .data-table tr:hover{background:rgba(255,255,255,.03);}
+  .pos{color:var(--green);} .neg{color:var(--red);}
+
+  /* Chart */
+  .chart-wrap{position:relative;height:220px;padding:8px;}
+  .chart-wrap canvas{width:100%!important;height:100%!important;}
+
+  /* Layout helpers */
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:14px;}
+  .empty{text-align:center;color:var(--muted);font-size:12px;padding:20px 0;}
+  .section{display:none;opacity:0;transition:opacity .2s ease;}
+  .section.active{display:block;opacity:1;}
+
+  /* Signal list */
+  .signal-item{padding:12px 0;border-bottom:1px solid var(--border);display:flex;justify-content:space-between;align-items:center;}
+  .signal-item:last-child{border-bottom:none;}
+  .signal-dir{font-weight:600;font-size:13px;}
+  .signal-info{font-size:11px;color:var(--muted);margin-top:4px;}
+
+  /* Log */
+  .log-box{background:#060a10;border:1px solid var(--border);border-radius:12px;padding:14px;
+    height:calc(100vh - 200px);min-height:300px;overflow-y:auto;font-family:'Courier New',monospace;font-size:11px;line-height:1.7;}
+  .log-line{color:rgba(255,255,255,.55);}
+  .log-line.err{color:var(--red);}
+  .log-line.warn{color:var(--gold);}
+  .log-line.ok{color:var(--green);}
+
+  /* Position cards */
+  .pos-card{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:22px;margin-bottom:14px;}
+  .pos-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;}
+  .pos-symbol{font-size:18px;font-weight:700;}
+  .pos-price{font-size:22px;font-weight:700;}
+  .pos-grid{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;}
+  .pos-field{padding:8px 0;}
+  .pos-field-label{font-size:10px;color:var(--muted);letter-spacing:.5px;text-transform:uppercase;margin-bottom:3px;}
+  .pos-field-val{font-size:14px;font-weight:600;}
+
+  /* Mobile Bottom Nav */
+  .mobile-nav{display:none;position:fixed;bottom:0;left:0;right:0;z-index:100;
+    background:rgba(8,12,20,.95);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border-top:1px solid var(--border);
+    padding:6px 0 env(safe-area-inset-bottom,8px);justify-content:space-around;}
+  .mnav-item{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;
+    font-size:10px;color:var(--muted);cursor:pointer;transition:.2s;min-width:48px;}
+  .mnav-item.active{color:var(--gold);}
+  .mnav-icon{font-size:18px;}
+
+  /* Responsive */
+  @media(max-width:1024px){
+    .layout{grid-template-columns:1fr;}
+    .sidebar{display:none;}
+    .mobile-nav{display:flex;}
+    .main{padding-bottom:72px;}
+    .row2{grid-template-columns:1fr;}
+    .pos-grid{grid-template-columns:1fr 1fr;}
+    .metrics{grid-template-columns:repeat(2,1fr);}
+  }
+  @media(max-width:640px){
+    .metrics{grid-template-columns:1fr;}
+    .main{padding:16px;padding-bottom:72px;}
+    .data-table{min-width:500px;}
+  }
+</style>
+</head>
+<body>
+<div class="bg-overlay"></div>
+<div class="layout">
+
+  <!-- Sidebar -->
+  <aside class="sidebar">
+    <div class="brand">SMC<span>量化</span><div class="brand-sub">BTC 4H</div></div>
+
+    <div class="nav-section">交易</div>
+    <div class="nav-item active" data-key="overview" onclick="nav('overview',this)"><span class="nav-icon">📊</span>总览</div>
+    <div class="nav-item" data-key="signals" onclick="nav('signals',this)"><span class="nav-icon">📡</span>信号</div>
+    <div class="nav-item" data-key="positions" onclick="nav('positions',this)"><span class="nav-icon">💰</span>持仓</div>
+    <div class="nav-item" data-key="trades" onclick="nav('trades',this)"><span class="nav-icon">📈</span>交易</div>
+
+    <div class="nav-section" style="margin-top:12px;">系统</div>
+    <div class="nav-item" data-key="risk" onclick="nav('risk',this)"><span class="nav-icon">🛡️</span>风控</div>
+    <div class="nav-item" data-key="logs" onclick="nav('logs',this)"><span class="nav-icon">📋</span>日志</div>
+
+    <div class="sidebar-foot">
+      <div class="sys-badge">
+        <div class="dot off" id="sb-dot"></div>
+        <span id="sb-status" style="font-size:12px;color:var(--muted)">连接中...</span>
+      </div>
+      <div style="font-size:11px;color:var(--muted);margin-top:6px;" id="sb-mode">--</div>
+      <div style="font-size:11px;color:var(--muted);margin-top:3px;" id="sb-params">--</div>
+      <div style="display:flex;gap:6px;margin-top:10px;">
+        <button id="btn-start" onclick="toggleEngine('start')" style="flex:1;padding:6px 0;border:1px solid rgba(34,211,114,.3);background:rgba(34,211,114,.12);color:var(--green);border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;transition:.2s;">启动</button>
+        <button id="btn-stop" onclick="toggleEngine('stop')" style="flex:1;padding:6px 0;border:1px solid rgba(240,79,94,.3);background:rgba(240,79,94,.12);color:var(--red);border-radius:8px;font-size:11px;font-weight:600;cursor:pointer;transition:.2s;">停止</button>
+      </div>
+    </div>
+  </aside>
+
+  <!-- Main -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="page-title" id="page-title">系统总览</div>
+        <div class="page-time" id="clock"></div>
+      </div>
+      <div id="mode-tag"><span style="display:inline-block;padding:4px 12px;border-radius:8px;font-size:11px;font-weight:700;letter-spacing:1px;background:rgba(61,142,240,.15);color:var(--blue);">DRY-RUN</span></div>
+    </div>
+
+    <!-- Overview -->
+    <div id="sec-overview" class="section active">
+      <div class="metrics" style="margin-bottom:14px;">
+        <div class="metric">
+          <div class="metric-label">账户余额</div>
+          <div class="metric-val" id="m-balance">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">持仓数量</div>
+          <div class="metric-val" id="m-positions">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">未实现盈亏</div>
+          <div class="metric-val" id="m-pnl">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">API 状态</div>
+          <div class="metric-val" id="m-api">
+            <span class="dot off" id="api-dot"></span>
+            <span id="api-status">--</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" style="margin-bottom:14px;">
+        <div class="card-title">权益曲线</div>
+        <div class="chart-wrap"><canvas id="equity-chart"></canvas></div>
+      </div>
+
+      <div class="row2">
+        <div class="card">
+          <div class="card-title">最新信号</div>
+          <div id="signal-list"><div class="empty">暂无信号</div></div>
+        </div>
+        <div class="card">
+          <div class="card-title">策略参数</div>
+          <div class="pos-grid" id="strategy-params">
+            <div class="pos-field"><div class="pos-field-label">标的</div><div class="pos-field-val" id="p-symbol">--</div></div>
+            <div class="pos-field"><div class="pos-field-label">杠杆</div><div class="pos-field-val" id="p-leverage">--</div></div>
+            <div class="pos-field"><div class="pos-field-label">止损</div><div class="pos-field-val" id="p-sl">--</div></div>
+            <div class="pos-field"><div class="pos-field-label">止盈</div><div class="pos-field-val" id="p-tp">--</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Signals -->
+    <div id="sec-signals" class="section">
+      <div class="card">
+        <div class="card-title">信号历史</div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr>
+              <th>时间</th><th>方向</th><th>入场价</th><th>止损</th><th>止盈</th><th>原因</th>
+            </tr></thead>
+            <tbody id="signals-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Positions -->
+    <div id="sec-positions" class="section">
+      <div class="card">
+        <div class="card-title">当前持仓</div>
+        <div id="positions-list"><div class="empty">暂无持仓</div></div>
+      </div>
+    </div>
+
+    <!-- Trades -->
+    <div id="sec-trades" class="section">
+      <div class="card">
+        <div class="card-title">交易记录</div>
+        <div style="overflow-x:auto;">
+          <table class="data-table">
+            <thead><tr>
+              <th>时间</th><th>方向</th><th>入场</th><th>出场</th><th>盈亏</th><th>盈亏%</th><th>类型</th>
+            </tr></thead>
+            <tbody id="trades-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- Risk -->
+    <div id="sec-risk" class="section">
+      <div class="metrics" style="margin-bottom:14px;">
+        <div class="metric">
+          <div class="metric-label">最大回撤限制</div>
+          <div class="metric-val" id="r-maxdd">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">最大连败</div>
+          <div class="metric-val" id="r-consec">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">当前回撤</div>
+          <div class="metric-val" id="r-dd">--</div>
+        </div>
+        <div class="metric">
+          <div class="metric-label">允许交易</div>
+          <div class="metric-val" id="r-allow">--</div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">仓位规则</div>
+        <div style="font-size:13px;line-height:2;">
+          <div>• 固定仓位: 50%</div>
+          <div>• 杠杆: 4x</div>
+          <div>• 暴露: 200%</div>
+          <div>• 单笔亏损: 4% (止损2% × 暴露200%)</div>
+          <div>• 连败3次: 仓位减少30%</div>
+          <div>• 连败5次: 仓位减半 + 停止交易</div>
+          <div>• 最大回撤: 25%</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Logs -->
+    <div id="sec-logs" class="section">
+      <div class="card">
+        <div class="card-title">系统日志</div>
+        <div class="log-box" id="log-box"><div class="log-line">等待数据...</div></div>
+      </div>
+    </div>
+
+  </main>
+</div>
+
+<!-- Mobile Bottom Nav -->
+<nav class="mobile-nav" id="mobile-nav">
+  <div class="mnav-item active" data-key="overview" onclick="nav('overview',this)">
+    <span class="mnav-icon">📊</span><span class="mnav-label">总览</span>
+  </div>
+  <div class="mnav-item" data-key="signals" onclick="nav('signals',this)">
+    <span class="mnav-icon">📡</span><span class="mnav-label">信号</span>
+  </div>
+  <div class="mnav-item" data-key="positions" onclick="nav('positions',this)">
+    <span class="mnav-icon">💰</span><span class="mnav-label">持仓</span>
+  </div>
+  <div class="mnav-item" data-key="trades" onclick="nav('trades',this)">
+    <span class="mnav-icon">📈</span><span class="mnav-label">交易</span>
+  </div>
+  <div class="mnav-item" data-key="logs" onclick="nav('logs',this)">
+    <span class="mnav-icon">📋</span><span class="mnav-label">日志</span>
+  </div>
+</nav>
+
+<script>
+// Toggle Engine
+async function toggleEngine(action){
+  const btn=document.getElementById('btn-'+action);
+  const orig=btn.textContent;
+  btn.textContent='...';btn.disabled=true;
+  try{
+    const r=await fetch('/api/'+action,{method:'POST'});
+    const d=await r.json();
+    btn.textContent=d.status==='ok'?'✓':'✗';
+    setTimeout(()=>{btn.textContent=orig;btn.disabled=false;},1500);
+    poll();
+  }catch(e){
+    btn.textContent='✗';
+    setTimeout(()=>{btn.textContent=orig;btn.disabled=false;},1500);
+  }
+}
+
+// Nav
+const SECTIONS={overview:'sec-overview',signals:'sec-signals',positions:'sec-positions',trades:'sec-trades',risk:'sec-risk',logs:'sec-logs'};
+const TITLES={overview:'系统总览',signals:'信号历史',positions:'当前持仓',trades:'交易记录',risk:'风控状态',logs:'系统日志'};
+
+function nav(key,el){
+  document.querySelectorAll('.nav-item,.mnav-item').forEach(n=>n.classList.remove('active'));
+  document.querySelectorAll(`[data-key="${key}"]`).forEach(n=>n.classList.add('active'));
+  const prev=document.querySelector('.section.active');
+  const next=document.getElementById(SECTIONS[key]);
+  if(prev===next)return;
+  if(prev){prev.style.opacity='0';setTimeout(()=>{prev.classList.remove('active');prev.style.opacity='';next.classList.add('active');requestAnimationFrame(()=>{next.style.opacity='1';});},150);}
+  else{next.classList.add('active');requestAnimationFrame(()=>{next.style.opacity='1';});}
+  document.getElementById('page-title').textContent=TITLES[key];
+}
+
+// Clock
+function tickClock(){document.getElementById('clock').textContent=new Date().toLocaleString('zh-CN',{hour12:false});}
+tickClock();setInterval(tickClock,1000);
+
+// Helpers
+const fmt$=v=>'$'+Number(v||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+const fmtPct=v=>(v>=0?'+':'')+Number(v||0).toFixed(2)+'%';
+function pnlCls(v){return v>0?'pos':v<0?'neg':'';}
+
+// Chart
+let eqChart=null;
+function fmtDate(ts){if(!ts)return'';const d=new Date(ts);return(d.getMonth()+1)+'/'+d.getDate()+' '+d.getHours()+':'+String(d.getMinutes()).padStart(2,'0');}
+
+function renderEquityChart(data){
+  const canvas=document.getElementById('equity-chart');
+  if(!canvas||!data||data.length<2){canvas.style.display='none';return;}
+  canvas.style.display='';
+  // 数据倒序（API返回最新在前，图表需要最老在前）
+  const sorted=[...data].reverse();
+  const labels=sorted.map(d=>fmtDate(d.timestamp));
+  const values=sorted.map(d=>d.equity);
+  if(eqChart){eqChart.data.labels=labels;eqChart.data.datasets[0].data=values;eqChart.update('none');return;}
+  eqChart=new Chart(canvas,{type:'line',data:{labels,datasets:[{data:values,borderColor:'#f5a623',backgroundColor:'rgba(245,166,35,.08)',fill:true,borderWidth:1.5,pointRadius:0,tension:0.3}]},options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},scales:{x:{grid:{color:'rgba(255,255,255,.06)'},ticks:{color:'rgba(255,255,255,.3)',font:{size:10},maxTicksLimit:8}},y:{grid:{color:'rgba(255,255,255,.06)'},ticks:{color:'rgba(255,255,255,.3)',font:{size:10},callback:v=>'$'+v.toLocaleString('en-US',{maximumFractionDigits:0})}}}}});
+}
+
+// Render functions
+function renderOverview(data){
+  document.getElementById('m-balance').textContent=fmt$(data.balance?.equity||0);
+  document.getElementById('m-positions').textContent=data.positions?.length||0;
+  const totalPnl=(data.positions||[]).reduce((s,p)=>s+(p.unrealized_pnl||0),0);
+  const pnlEl=document.getElementById('m-pnl');
+  pnlEl.textContent=fmt$(totalPnl);pnlEl.className='metric-val '+pnlCls(totalPnl);
+
+  const dot=document.getElementById('api-dot');
+  const status=document.getElementById('api-status');
+  if(data.status?.api_connected){dot.className='dot on';status.textContent='已连接';status.style.color='var(--green)';}
+  else{dot.className='dot off';status.textContent='未连接';status.style.color='var(--red)';}
+
+  document.getElementById('p-symbol').textContent=data.status?.symbol||'BTC-USDT-SWAP';
+  document.getElementById('p-leverage').textContent=(data.status?.leverage||4)+'x';
+  document.getElementById('p-sl').textContent=((data.status?.stop_loss||0.02)*100).toFixed(1)+'%';
+  document.getElementById('p-tp').textContent=((data.status?.take_profit||0.04)*100).toFixed(1)+'%';
+
+  document.getElementById('sb-dot').className=data.status?.api_connected?'dot on':'dot off';
+  document.getElementById('sb-status').textContent=data.status?.api_connected?'运行中':'未连接';
+  document.getElementById('sb-mode').textContent='BTC 4H | '+((data.status?.leverage||4)+'x');
+  document.getElementById('sb-params').textContent='止损'+((data.status?.stop_loss||0.02)*100).toFixed(0)+'% | 止盈'+((data.status?.take_profit||0.04)*100).toFixed(0)+'%';
+}
+
+function renderSignals(signals){
+  const list=document.getElementById('signal-list');
+  if(!signals||!signals.length){list.innerHTML='<div class="empty">暂无信号</div>';return;}
+  list.innerHTML=signals.slice(0,5).map(s=>{
+    const dir=s.direction==='buy'||s.direction==='long'?'做多':'做空';
+    const cls=s.direction==='buy'||s.direction==='long'?'pos':'neg';
+    const time=s.timestamp?new Date(s.timestamp).toLocaleString('zh-CN',{hour12:false}):'--';
+    return `<div class="signal-item"><div><div class="signal-dir ${cls}">${dir}</div><div class="signal-info">${time}</div></div><div style="text-align:right"><div>${fmt$(s.price)}</div><div class="signal-info">${s.reason||''}</div></div></div>`;
+  }).join('');
+
+  const tbody=document.getElementById('signals-body');
+  if(tbody){
+    tbody.innerHTML=signals.map(s=>{
+      const dir=s.direction==='buy'||s.direction==='long'?'做多':'做空';
+      const cls=s.direction==='buy'||s.direction==='long'?'pos':'neg';
+      const time=s.timestamp?new Date(s.timestamp).toLocaleString('zh-CN',{hour12:false}):'--';
+      return `<tr><td>${time}</td><td class="${cls}">${dir}</td><td>${fmt$(s.price)}</td><td>${fmt$(s.stop_loss)}</td><td>${fmt$(s.take_profit)}</td><td>${s.reason||'--'}</td></tr>`;
+    }).join('');
+  }
+}
+
+function renderPositions(positions){
+  const el=document.getElementById('positions-list');
+  if(!positions||!positions.length){el.innerHTML='<div class="empty">暂无持仓</div>';return;}
+  el.innerHTML=positions.map(p=>{
+    const cls=p.side==='long'?'pos':'neg';
+    const dir=p.side==='long'?'多':'空';
+    return `<div class="pos-card"><div class="pos-header"><span class="pos-symbol">${p.symbol||p.inst_id}</span><span class="pos-price ${cls}">${dir} ${p.size}张</span></div><div class="pos-grid"><div class="pos-field"><div class="pos-field-label">均价</div><div class="pos-field-val">${fmt$(p.avg_price)}</div></div><div class="pos-field"><div class="pos-field-label">杠杆</div><div class="pos-field-val">${p.leverage}x</div></div><div class="pos-field"><div class="pos-field-label">盈亏</div><div class="pos-field-val ${pnlCls(p.unrealized_pnl)}">${fmt$(p.unrealized_pnl)}</div></div><div class="pos-field"><div class="pos-field-label">强平价</div><div class="pos-field-val">${fmt$(p.liq_price)}</div></div></div></div>`;
+  }).join('');
+}
+
+function renderTrades(trades){
+  const tbody=document.getElementById('trades-body');
+  if(!tbody)return;
+  if(!trades||!trades.length){tbody.innerHTML='<tr><td colspan="7" class="empty">暂无交易</td></tr>';return;}
+  tbody.innerHTML=trades.map(t=>{
+    const dir=t.side==='buy'||t.direction==='buy'?'做多':'做空';
+    const cls=t.side==='buy'||t.direction==='buy'?'pos':'neg';
+    const time=t.timestamp?new Date(t.timestamp).toLocaleString('zh-CN',{hour12:false}):'--';
+    return `<tr><td>${time}</td><td class="${cls}">${dir}</td><td>${fmt$(t.entry_price)}</td><td>${fmt$(t.exit_price)}</td><td class="${pnlCls(t.pnl)}">${fmt$(t.pnl)}</td><td class="${pnlCls(t.pnl_pct)}">${fmtPct(t.pnl_pct||0)}</td><td>${t.exit_type||'--'}</td></tr>`;
+  }).join('');
+}
+
+function renderRisk(risk){
+  document.getElementById('r-maxdd').textContent=((risk?.max_drawdown||0.25)*100).toFixed(0)+'%';
+  document.getElementById('r-consec').textContent=risk?.consecutive_loss_limit||5;
+  document.getElementById('r-dd').textContent=((risk?.current_drawdown||0)*100).toFixed(1)+'%';
+  document.getElementById('r-allow').textContent=risk?.can_trade?'✅ 是':'❌ 否';
+}
+
+function renderLogs(lines){
+  const el=document.getElementById('log-box');
+  if(!el||!lines||!lines.length)return;
+  el.innerHTML=lines.map(l=>{
+    const cls=/ERROR|CRITICAL/.test(l)?'err':/WARNING|WARN/.test(l)?'warn':/\b开仓成功\b|\b止损设置成功\b|\b止盈设置成功\b/.test(l)?'ok':'';
+    return `<div class="log-line ${cls}">${l.replace(/</g,'&lt;')}</div>`;
+  }).join('');
+  el.scrollTop=el.scrollHeight;
+}
+
+// Poll
+async function poll(){
+  try{
+    const [statusR,balanceR,positionsR,signalsR,tradesR,equityR,riskR,logsR]=await Promise.all([
+      fetch('/api/status'),fetch('/api/balance'),fetch('/api/positions'),
+      fetch('/api/signals'),fetch('/api/trades'),fetch('/api/equity'),fetch('/api/risk'),
+      fetch('/api/logs')
+    ]);
+
+    const status=await statusR.json();
+    const balance=await balanceR.json();
+    const positions=await positionsR.json();
+    const signals=await signalsR.json();
+    const trades=await tradesR.json();
+    const equity=await equityR.json();
+    const risk=await riskR.json();
+    const logs=await logsR.json();
+
+    renderOverview({status:status.data,balance:balance.data,positions:positions.data});
+    renderSignals(signals.data);
+    renderPositions(positions.data);
+    renderTrades(trades.data);
+    renderEquityChart(equity.data);
+    renderRisk(risk.data);
+    renderLogs(logs.lines);
+
+  }catch(e){
+    document.getElementById('sb-dot').className='dot off';
+    document.getElementById('sb-status').textContent='连接失败';
+  }
+}
+
+// 延迟加载，先渲染页面
+setTimeout(poll, 500);
+setInterval(poll, 10000);
+</script>
+</body>
+</html>

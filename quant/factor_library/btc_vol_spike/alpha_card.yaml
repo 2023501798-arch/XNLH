@@ -1,0 +1,24 @@
+Name: btc_vol_spike (BTC Volume Spike Short)
+
+Hypothesis: >
+  BTC 成交量异常放大后，短期继续下跌。
+  放量 = 恐慌抛售，动量延续。
+
+Market: BTC/USDT
+Timeframe: 1D
+Data: 365 days (2025-07 ~ 2026-07)
+
+Feature: vol_z > 1 (成交量 z-score 超过 1σ)
+Direction: SHORT
+Hold: 7 days
+
+IC: -0.121 (fwd 3d)
+Protocol_Results:
+  Layer 1: PASS (IC significant)
+  Layer 2: MEDIUM (LR_p=0.013, W_p=0.99)
+  Layer 4: E=-2.71%, WR=41%, p=0.004
+  Note: 做空收益 = +2.71%
+
+Status: Research Candidate
+
+Date: 2026-07-03

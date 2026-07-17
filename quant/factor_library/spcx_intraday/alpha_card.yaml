@@ -1,0 +1,43 @@
+Name: spcx_intraday (SPCX 日内均值回归)
+
+Hypothesis: >
+  SPCX 新上市标的日内存在短期过度波动，
+  跌 2-3% 后 1-2 小时内存在反弹。
+
+Feature: ret_2h (5m bars, period=24)
+Market: SPCX/USDT:USDT (OKX Perpetual)
+Timeframe: 5m
+Data: 2026-06-02 ~ 2026-07-02 (30天)
+
+IC_Matrix:
+  ret_2h → fwd_15m: -0.049 (p<0.01)
+  ret_2h → fwd_30m: -0.055 (p<0.01)
+  ret_2h → fwd_1h:  -0.061 (p<0.01)
+  ret_2h → fwd_2h:  -0.083 (p<0.01)
+  ret_2h → fwd_3h:  -0.096 (p<0.01)
+
+Prototype_Scan:
+  best_combo:
+    feature: ret_2h
+    threshold: -3.0%
+    hold: 120m (24 bars of 5m)
+    trades: 38 (30天)
+    win_rate: 55.3%
+    expectancy: +0.230%/trade
+    profit_factor: 1.32
+    total_return: +8.14%
+  cost: 0.14% round trip (taker+taker+slip+funding)
+
+Status: Research (IC 显著, 样本偏小, 待更多数据)
+
+Constraints:
+  - 30 天数据只有 38-79 笔交易, 统计显著性待验证
+  - 需要持续积累数据 (3+ 个月)
+  - 需要跑完整 Pipeline (WF, Sensitivity)
+
+Next_Steps:
+  - 每天自动拉数据 (fetch_spcx.py 已配置)
+  - 积累 3 个月后做完整 Pipeline
+  - 考虑组合 ret_2h + vol_1h (波动率过滤)
+
+Date: 2026-07-02
