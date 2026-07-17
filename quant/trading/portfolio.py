@@ -26,7 +26,7 @@ class PortfolioManager:
         self.db_path = db_path
         self.ic_lookback = 168  # 7 days
 
-    def allocate(self, signals: List[AlphaSignal]) -> List[PortfolioTarget]:
+    def allocate(self, signals: List[AlphaSignal], universe: List[str] = None) -> List[PortfolioTarget]:
         """
         Convert AlphaSignals to PortfolioTargets with weights.
 
@@ -36,7 +36,7 @@ class PortfolioManager:
             return []
 
         # Get IC weights
-        weights = self._get_ic_weights([s.symbol for s in signals])
+        weights = self._get_ic_weights(universe or [s.symbol for s in signals])
 
         targets = []
         for signal in signals:

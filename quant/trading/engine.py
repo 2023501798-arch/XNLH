@@ -326,7 +326,7 @@ class TradingEngine:
 
         # 2. Portfolio Manager: Allocate weights
         print('  [2/6] Portfolio Manager...')
-        targets = self.portfolio.allocate(signals)
+        targets = self.portfolio.allocate(signals, universe=self.symbols)
         for t in targets:
             print(f'    {t.symbol}: {t.direction.name} weight={t.weight:.1%}')
 
