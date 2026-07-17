@@ -51,12 +51,13 @@ class RiskController:
                 if target.symbol not in current_positions:
                     continue
 
+            weight = min(target.weight, self.max_position_pct)
             intent = TradeIntent(
-                symbol=target.symbol, direction=target.direction, weight=target.weight,
+                symbol=target.symbol, direction=target.direction, weight=weight,
                 score=target.score, confidence=target.confidence, alpha_name=target.alpha_name,
                 stop_loss=self.default_sl, take_profit=self.default_tp,
                 trailing_sl=self.default_trailing, timeout_hours=self.default_timeout,
-                reason=f'Score={target.score:.4f}', risk_notes='Approved',
+                reason=f'Score={target.score:.4f}', risk_notes=f'Approved (weight capped at {weight:.2f})',
             )
             approved.append(intent)
         return approved
