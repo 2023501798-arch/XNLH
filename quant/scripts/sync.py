@@ -13,7 +13,7 @@ import sys
 import subprocess
 from pathlib import Path
 
-SERVER = 'root@43.160.193.84'
+SERVER = 'ubuntu@43.160.193.84'
 LOCAL_BASE = 'D:/XNLH/quant'
 REMOTE_BASE = '/opt/xnlh'
 
@@ -31,6 +31,8 @@ SYNC_FILES = [
     'trading/execution.py',
     'quant/dashboard/app.py',
     'quant/dashboard/templates/trading.html',
+    'quant/dashboard/templates/terminal_v3.html',
+    'quant/dashboard/templates/hub.html',
     'scripts/backup.py',
     'scripts/ic_monitor.py',
     'run_shadow.py',
@@ -54,7 +56,7 @@ def push():
             remote = f'{REMOTE_BASE}/{f}'
 
         if os.path.exists(local):
-            result = subprocess.run(['scp', local, f'{SERVER}:{remote}'],
+            result = subprocess.run(['scp', '-P', '2222', local, f'{SERVER}:{remote}'],
                                   capture_output=True, text=True)
             if result.returncode == 0:
                 print(f'  [OK] {f}')
@@ -79,7 +81,7 @@ def pull():
             remote = f'{REMOTE_BASE}/{f}'
 
         os.makedirs(os.path.dirname(local), exist_ok=True)
-        result = subprocess.run(['scp', f'{SERVER}:{remote}', local],
+        result = subprocess.run(['scp', '-P', '2222', f'{SERVER}:{remote}', local],
                               capture_output=True, text=True)
         if result.returncode == 0:
             print(f'  [OK] {f}')
