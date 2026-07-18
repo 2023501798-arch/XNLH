@@ -338,7 +338,7 @@ def api_system_status():
 
     # Services status
     services = []
-    for svc in ['xnlh-shadow', 'xnlh-data', 'xnlh-dashboard', 'dca']:
+    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
         status = get_service_status(f'{svc}.service')
         mem_mb = 0
         if status == 'active':
