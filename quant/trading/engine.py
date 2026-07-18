@@ -300,6 +300,8 @@ class TradingEngine:
                 
                 trade_info = self.exchange.submit_order(exit_order)
                 if exit_order.status.value == 'filled':
+                    if self.mode in ['real', 'paper']:
+                        self.exchange.cancel_all_orders(sig.symbol)
                     self.monitor.log_order(exit_order)
                     # Log Event ORDER_FILLED
                     event_log.order_filled(
@@ -477,6 +479,22 @@ class TradingEngine:
                                     order.filled_price,
                                     order.filled_quantity
                                 )
+                                
+                                # Submit exchange-hosted Stop Loss for real/paper modes
+                                if self.mode in ['real', 'paper']:
+                                    try:
+                                        sl_pct = order.intent.stop_loss if (order.intent and order.intent.stop_loss) else self.risk.default_sl
+                                        sl_side = 'sell' if order.direction == Direction.LONG else 'buy'
+                                        sl_price = order.filled_price * (1 - sl_pct) if order.direction == Direction.LONG else order.filled_price * (1 + sl_pct)
+                                        print(f"    [Engine] Submitting exchange-hosted Stop Loss for {order.symbol} at {sl_price:.4f}...")
+                                        sl_id = self.exchange.submit_stop_loss(order.symbol, sl_side, order.filled_quantity, sl_price)
+                                        if sl_id:
+                                            print(f"    [Engine] Exchange Stop Loss order set successfully: {sl_id}")
+                                        else:
+                                            print(f"    [Engine] CRITICAL: Failed to submit Exchange Stop Loss order for {order.symbol}!")
+                                            self.alert.error(f"🚨 交易所挂单止损失败！标的: {order.symbol}")
+                                    except Exception as e:
+                                        print(f"    [Engine] Exchange Stop Loss submission error: {e}")
                             
                             # Save DataSnapshot Position
                             try:
@@ -575,12 +593,178 @@ class TradingEngine:
             except Exception as e:
                 print(f'  [Monitor] Error syncing real positions to DB: {e}')
 
+    def _reconcile_fallback_exit(self, symbol: str):
+        """Fallback logging when we cannot fetch the exit trade from exchange."""
+        try:
+            active_id = self._get_active_trade_id(symbol)
+            entry_price = 0
+            entry_time_str = ''
+            pos_side = 'long'
+            with get_connection("trading_log.db") as conn:
+                row = conn.execute(
+                    "SELECT entry_price, created_at, direction FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                    (active_id,)
+                ).fetchone()
+                if row:
+                    entry_price = row[0]
+                    entry_time_str = row[1]
+                    pos_side = 'long' if row[2] == 'LONG' else 'short'
+
+            exit_price = entry_price if entry_price > 0 else 0
+            trade_record = TradeRecord(
+                id=str(uuid.uuid4())[:8],
+                symbol=symbol,
+                direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
+                alpha_name='oi_val_chg_24h',
+                entry_price=entry_price,
+                exit_price=exit_price,
+                quantity=0.0,
+                entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
+                exit_time=datetime.now(),
+                exit_type=ExitType.STOP_LOSS,
+                pnl=0.0,
+                pnl_pct=0.0,
+                fee_total=0.0,
+                score=0,
+                confidence=0,
+                reason='Closed externally (Fallback logged)',
+            )
+            trade_record.trade_id = active_id
+            self.monitor.log_trade(trade_record)
+            
+            event_log.position_closed(active_id, symbol, exit_price, 0.0, 0.0, 'external')
+            self.alert.trade_close(symbol, 0.0, 0.0, 'Closed externally (Fallback)')
+        except Exception as e:
+            print(f"  [Reconcile Fallback] Error: {e}")
+
+    def _reconcile_external_exit(self, symbol: str):
+        """Reconcile an external exit (like exchange-hosted Stop Loss) by fetching trades from exchange and logging to DB."""
+        try:
+            # 1. Fetch recent trades from exchange for this symbol
+            ccxt_symbol = self.exchange._ccxt_symbol(symbol)
+            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, limit=5)
+            if not trades:
+                print(f"  [Reconcile] No trades found on exchange for {symbol}. Using fallback logging.")
+                self._reconcile_fallback_exit(symbol)
+                return
+
+            # Sort trades by timestamp descending to find the last exit trade
+            trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
+            exit_trade = trades[0]
+
+            exit_price = exit_trade.get('price', 0)
+            qty = exit_trade.get('amount', 0)
+            fee = exit_trade.get('fee', {}).get('cost', 0)
+            exit_time_ms = exit_trade.get('timestamp')
+            exit_time = datetime.fromtimestamp(exit_time_ms / 1000) if exit_time_ms else datetime.now()
+
+            # Retrieve active trade metadata from database
+            active_id = self._get_active_trade_id(symbol)
+            entry_price = 0
+            entry_time_str = ''
+            pos_side = 'long'
+            
+            with get_connection("trading_log.db") as conn:
+                row = conn.execute(
+                    "SELECT entry_price, created_at, direction FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                    (active_id,)
+                ).fetchone()
+                if row:
+                    entry_price = row[0]
+                    entry_time_str = row[1]
+                    pos_side = 'long' if row[2] == 'LONG' else 'short'
+
+            # Calculate PnL
+            if entry_price > 0 and qty > 0:
+                if pos_side == 'long':
+                    pnl = (exit_price - entry_price) * qty
+                    pnl_pct = (exit_price / entry_price) - 1
+                else:
+                    pnl = (entry_price - exit_price) * qty
+                    pnl_pct = 1 - (exit_price / entry_price)
+            else:
+                pnl = 0
+                pnl_pct = 0
+
+            pnl -= fee
+
+            # Generate completed TradeRecord
+            trade_record = TradeRecord(
+                id=str(uuid.uuid4())[:8],
+                symbol=symbol,
+                direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
+                alpha_name='oi_val_chg_24h',
+                entry_price=entry_price if entry_price > 0 else exit_price,
+                exit_price=exit_price,
+                quantity=qty,
+                entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else exit_time,
+                exit_time=exit_time,
+                exit_type=ExitType.STOP_LOSS,
+                pnl=pnl,
+                pnl_pct=pnl_pct,
+                fee_total=fee,
+                score=0,
+                confidence=0,
+                reason='Exchange Stop Loss Triggered',
+            )
+            trade_record.trade_id = active_id
+
+            # Save to Database
+            self.monitor.log_trade(trade_record)
+
+            # Log events
+            event_log.log(EventType.STOP_LOSS_TRIGGERED, trade_id=active_id, symbol=symbol, data={'pnl': pnl, 'pnl_pct': pnl_pct})
+            event_log.position_closed(
+                active_id,
+                symbol,
+                exit_price,
+                pnl,
+                pnl_pct,
+                'fixed_sl'
+            )
+
+            # Save exit snapshot
+            try:
+                hold_hours = (exit_time - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
+                snapshot.save_exit_snapshot(
+                    trade_id=active_id,
+                    symbol=symbol,
+                    exit_price=exit_price,
+                    exit_type='fixed_sl',
+                    pnl=pnl,
+                    pnl_pct=pnl_pct,
+                    hold_hours=hold_hours
+                )
+            except Exception as e:
+                print(f"  [Reconcile] Snapshot exit error: {e}")
+
+            # Send Telegram Alert
+            self.alert.trade_close(symbol, pnl, pnl_pct, 'Exchange Stop Loss Triggered')
+            print(f"  [Reconcile] Success: Reconciled trade {active_id} for {symbol} (PnL: {pnl:+.2f} USDT, {pnl_pct:+.2%})")
+
+        except Exception as e:
+            print(f"  [Reconcile] Error during external trade reconciliation: {e}")
+            self._reconcile_fallback_exit(symbol)
+
+        finally:
+            # Clean up peak price tracker for this symbol
+            self.peak_prices.pop(symbol, None)
+
     def check_exits(self):
         """Check all positions for TP/SL/Trail/Timeout exits."""
         positions = self.exchange.get_positions()
         if positions is None:
             print('  [Engine] CRITICAL: Positions API returned None. Aborting exit check for safety.')
             return
+
+        # 1. Reconciliation: Check if any locally tracked position has been closed on the exchange
+        if self.mode in ['real', 'paper']:
+            for symbol in list(self.peak_prices.keys()):
+                if symbol not in positions:
+                    # Position was closed externally!
+                    print(f"  [Engine] Position {symbol} was closed externally (likely Stop Loss triggered on exchange). Reconciling...")
+                    self._reconcile_external_exit(symbol)
+
         if not positions:
             self.peak_prices.clear()
             return
@@ -672,6 +856,8 @@ class TradingEngine:
                 # Real / paper mode exit order submission
                 success = self.exchange.submit_order(order)
                 if order.status == OrderStatus.FILLED:
+                    if self.mode in ['real', 'paper']:
+                        self.exchange.cancel_all_orders(symbol)
                     exit_price = order.filled_price
                     if pos_side == 'long':
                         pnl = (exit_price - entry_price) * qty

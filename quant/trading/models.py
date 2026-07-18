@@ -270,3 +270,9 @@ class AlphaHealth:
             'is_healthy': self.is_healthy,
             'health_notes': self.health_notes,
         }
+
+def generate_trade_id(symbol: str, direction: Direction) -> str:
+    """Generate a unique trade ID using timestamp, symbol, direction, and uuid."""
+    import uuid
+    ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+    return f"T_{symbol}_{direction.name}_{ts}_{str(uuid.uuid4())[:6]}"
