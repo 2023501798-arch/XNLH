@@ -226,7 +226,7 @@ def api_position_monitor():
 
     return jsonify({
         'position_count': len(positions),
-        'base_capital': base_capital,
+        'base_capital': round(base_capital, 2),
         'total_pnl': round(total_pnl, 2),
         'total_value': round(total_value, 2),
         'equity': round(base_capital + total_pnl, 2),

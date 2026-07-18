@@ -34,7 +34,7 @@ def get_sync_files():
         for f in all_files:
             if f.startswith('quant/'):
                 # Exclude python cache, archived scripts, logs, databases, and venv files
-                if '__pycache__' in f or f.endswith(('.pyc', '.pyo')) or 'quant/archive/' in f:
+                if '__pycache__' in f or f.endswith(('.pyc', '.pyo', '.db')) or 'quant/archive/' in f or 'quant/data/' in f:
                     continue
                 sync_files.append(f)
         return sync_files

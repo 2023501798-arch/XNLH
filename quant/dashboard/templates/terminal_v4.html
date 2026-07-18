@@ -278,6 +278,8 @@ async function updateMain() {
   const d = await api('/api/position_monitor');
   if (!d) return;
 
+  const details = d.details || {};
+
   // Equity
   const eq = d.equity || d.base_capital || 500;
   const base = d.base_capital || 500;
