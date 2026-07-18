@@ -8,7 +8,7 @@ import time
 import sqlite3
 import uuid
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 from trading.models import TradeIntent, Direction, AlphaSignal, TradeRecord, ExitType, Order, OrderType, OrderStatus, generate_trade_id
 from trading.alpha_engine import AlphaEngine
@@ -131,6 +131,22 @@ class TradingEngine:
         except Exception as e:
             print(f"  Warning: Failed to fetch active trade_id for {symbol}: {e}")
         return f"EXIT_{symbol}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+
+    def _get_active_position_entry_time(self, symbol: str) -> Optional[str]:
+        """Get the entry time of the active trade for a symbol from the database."""
+        try:
+            active_id = self._get_active_trade_id(symbol)
+            if active_id and not active_id.startswith("EXIT_"):
+                with get_connection("trading_log.db") as conn:
+                    row = conn.execute(
+                        "SELECT created_at FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                        (active_id,)
+                    ).fetchone()
+                    if row:
+                        return row[0]
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to fetch entry time for {symbol}: {e}")
+        return None
 
     def _get_daily_pnl_pct(self) -> float:
         """Calculate daily PnL percentage based on equity since midnight."""
@@ -795,6 +811,12 @@ class TradingEngine:
             else:
                 pos['peak_price'] = pos.get('entry_price', current_prices.get(symbol, 0))
                 self.peak_prices[symbol] = pos['peak_price']
+            
+            # Feed entry time from database in real/paper modes to enable max hold time exits
+            if self.mode != 'shadow':
+                entry_time = self._get_active_position_entry_time(symbol)
+                if entry_time:
+                    pos['entry_time'] = entry_time
 
         exits = self.risk.check_position_exits(positions, current_prices)
         for exit_info in exits:
