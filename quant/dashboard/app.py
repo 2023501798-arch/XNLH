@@ -39,7 +39,7 @@ def get_service_status(name):
 
 @app.route('/')
 def index():
-    return render_template('terminal_v3.html')
+    return render_template('terminal_v4.html')
 
 
 @app.route('/api/overview')
@@ -123,14 +123,7 @@ def api_position_monitor():
     except:
         pass
 
-    # Get current positions
-    positions = query_db(DB_TRADING,
-        "SELECT symbol, side, quantity, entry_price, entry_time FROM shadow_positions WHERE quantity > 0")
-
-    if not positions:
-        return jsonify({'position_count': 0, 'total_pnl': 0, 'total_value': base_capital, 'base_capital': base_capital, 'details': {}})
-
-    # Get real-time prices from Binance
+    # Get real-time prices and 24h changes from Binance
     prices = {}
     try:
         exchange = ccxt.binance({
@@ -140,16 +133,56 @@ def api_position_monitor():
         for sym in ['BTC', 'HYPE', 'ZEC']:
             try:
                 ticker = exchange.fetch_ticker(f'{sym}/USDT:USDT')
-                prices[sym] = ticker['last']
+                last_val = ticker['last']
+                open_val = ticker.get('open')
+                pct_val = ticker.get('percentage')
+                if pct_val is None and open_val and open_val > 0:
+                    pct_val = ((last_val / open_val) - 1) * 100
+                elif pct_val is None:
+                    pct_val = 0.0
+                
+                prices[sym] = {
+                    'last': last_val,
+                    'change_24h': pct_val
+                }
             except:
                 pass
     except:
-        # Fallback to database prices
-        for sym in ['BTC', 'HYPE', 'ZEC']:
-            rows = query_db(DB_ALPHA,
-                f"SELECT close FROM ohlcv_1h WHERE symbol='{sym}' ORDER BY ts DESC LIMIT 1")
-            if rows and 'close' in rows[0]:
-                prices[sym] = rows[0]['close']
+        pass
+
+    # Fallback to database if some prices failed to fetch from Binance
+    for sym in ['BTC', 'HYPE', 'ZEC']:
+        if sym not in prices:
+            try:
+                rows = query_db(DB_ALPHA,
+                    f"SELECT close FROM ohlcv_1h WHERE symbol='{sym}' ORDER BY ts DESC LIMIT 25")
+                if rows and len(rows) >= 24:
+                    current_close = rows[0]['close']
+                    prev_24h_close = rows[24]['close'] if len(rows) > 24 else rows[-1]['close']
+                    pct_val = ((current_close / prev_24h_close) - 1) * 100
+                    prices[sym] = {
+                        'last': current_close,
+                        'change_24h': pct_val
+                    }
+                elif rows:
+                    prices[sym] = {
+                        'last': rows[0]['close'],
+                        'change_24h': 0.0
+                    }
+                else:
+                    prices[sym] = {
+                        'last': 0.0,
+                        'change_24h': 0.0
+                    }
+            except:
+                prices[sym] = {
+                    'last': 0.0,
+                    'change_24h': 0.0
+                }
+
+    # Get current positions
+    positions = query_db(DB_TRADING,
+        "SELECT symbol, side, quantity, entry_price, entry_time FROM shadow_positions WHERE quantity > 0")
 
     # Calculate PnL
     details = {}
@@ -161,7 +194,7 @@ def api_position_monitor():
         side = pos['side']
         qty = pos['quantity']
         entry_price = pos['entry_price']
-        current_price = prices.get(sym, 0)
+        current_price = prices[sym]['last']
 
         if current_price == 0:
             continue
@@ -198,6 +231,7 @@ def api_position_monitor():
         'total_value': round(total_value, 2),
         'equity': round(base_capital + total_pnl, 2),
         'details': details,
+        'prices': prices
     })
 
 
@@ -228,7 +262,7 @@ def api_health():
     """系统健康状态。"""
     import sys
     sys.path.insert(0, '/opt/xnlh')
-    from trading.monitors import AlphaHealthCenter
+    from trading.health import AlphaHealthCenter
 
     health = AlphaHealthCenter(db_path=DB_ALPHA)
     return jsonify(health.get_system_health())

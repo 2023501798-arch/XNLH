@@ -1,0 +1,568 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XNLH Terminal</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  --black:#000;--bg1:#060606;--dim:#1a1a1a;--dim2:#111;
+  --green:#00FF41;--green2:#00cc33;--green-dim:#0a3d0a;
+  --red:#FF073A;--red2:#cc052e;--red-dim:#3d0a0a;
+  --text:#888;--text2:#444;--text3:#2a2a2a;
+}
+html,body{height:100%;background:var(--black);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;overflow-x:hidden}
+a{color:var(--green);text-decoration:none}
+
+/* === TOP BAR === */
+#topbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:6px 16px;border-bottom:1px solid var(--dim2);
+  background:var(--bg1);position:sticky;top:0;z-index:100;
+}
+#topbar .logo{color:var(--green);font-weight:700;font-size:14px;letter-spacing:2px}
+#topbar .svc{display:flex;gap:14px;align-items:center}
+.svc-dot{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text2)}
+.svc-dot .dot{width:7px;height:7px;display:inline-block}
+.svc-dot.on .dot{background:var(--green)}
+.svc-dot.off .dot{background:var(--red)}
+#clock{color:var(--green);font-weight:500;font-size:13px;letter-spacing:1px}
+
+/* === GRID === */
+.grid{display:grid;gap:1px;padding:1px}
+.row1{grid-template-columns:1fr 1fr 1fr}
+.row2{grid-template-columns:1fr}
+.row3{grid-template-columns:1fr 1fr}
+.row4{grid-template-columns:1fr}
+
+/* === PANEL === */
+.panel{background:var(--bg1);border:1px solid var(--dim2);padding:12px 14px}
+.panel-title{
+  font-size:10px;font-weight:600;letter-spacing:2px;
+  color:var(--text2);text-transform:uppercase;margin-bottom:10px;
+  border-bottom:1px solid var(--dim2);padding-bottom:6px;
+}
+
+/* === EQUITY === */
+.equity-val{font-size:32px;font-weight:700;color:var(--green);line-height:1.1}
+.equity-val.neg{color:var(--red)}
+.equity-pct{font-size:16px;font-weight:500;margin-top:4px}
+.equity-pct.pos{color:var(--green)}
+.equity-pct.neg{color:var(--red)}
+.sparkline{margin-top:10px;font-size:11px;color:var(--green-dim);letter-spacing:1px;line-height:1.2;white-space:nowrap;overflow:hidden}
+.sparkline.neg{color:var(--red-dim)}
+.equity-base{font-size:10px;color:var(--text2);margin-top:4px;display:flex;justify-content:space-between}
+
+/* === TICKERS === */
+.ticker-row{
+  display:flex;justify-content:space-between;align-items:center;
+  padding:8px 0;border-bottom:1px solid var(--dim2);
+}
+.ticker-row:last-child{border-bottom:none}
+.ticker-sym{font-weight:600;color:#ccc;width:50px}
+.ticker-price{font-weight:500;color:#aaa;flex:1;text-align:right;margin-right:12px;font-size:14px}
+.ticker-chg{font-size:12px;font-weight:500;width:70px;text-align:right}
+.ticker-chg.pos{color:var(--green)}.ticker-chg.neg{color:var(--red)}
+@keyframes flash-g-fade {
+  0% { color: var(--green); text-shadow: 0 0 8px rgba(0, 255, 65, 0.8); }
+  100% { color: #aaa; text-shadow: none; }
+}
+@keyframes flash-r-fade {
+  0% { color: var(--red); text-shadow: 0 0 8px rgba(255, 7, 58, 0.8); }
+  100% { color: #aaa; text-shadow: none; }
+}
+.price-up{animation:flash-g-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+.price-down{animation:flash-r-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+
+@keyframes eq-g-fade {
+  0% { color: var(--green); text-shadow: 0 0 12px rgba(0, 255, 65, 0.8); }
+  100% { color: var(--green); text-shadow: none; }
+}
+@keyframes eq-r-fade {
+  0% { color: var(--red); text-shadow: 0 0 12px rgba(255, 7, 58, 0.8); }
+  100% { color: var(--red); text-shadow: none; }
+}
+.eq-up{animation:eq-g-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+.eq-down{animation:eq-r-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+
+/* === POSITION === */
+.pos-container{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
+.pos-col{border-right:1px solid var(--dim);padding-right:6px}
+.pos-col:last-child{border-right:none;padding-right:0}
+.pos-col-sym{font-weight:700;font-size:13px;color:#ccc;display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.pos-col-side{font-size:9px;font-weight:700;padding:1px 4px;border-radius:0px;line-height:1}
+.pos-col-side.long{color:var(--green);border:1px solid var(--green-dim);background:rgba(0, 255, 65, 0.05)}
+.pos-col-side.short{color:var(--red);border:1px solid var(--red-dim);background:rgba(255, 7, 58, 0.05)}
+.pos-col-side.flat{color:var(--text3);border:1px solid #1a1a1a}
+.pos-col-grid{display:grid;grid-template-columns:auto 1fr;gap:2px 6px;font-size:11px;color:#666}
+.pos-col-val{text-align:right;color:#aaa}
+.pos-col-pnl{margin-top:6px;font-size:12px;font-weight:700;text-align:center;padding:2px 4px;border:1px solid var(--dim2)}
+.pos-col-pnl.pos{color:var(--green);border-color:var(--green-dim);background:rgba(0,255,65,0.02)}
+.pos-col-pnl.neg{color:var(--red);border-color:var(--red-dim);background:rgba(255,7,58,0.02)}
+.pos-col-pnl.flat{color:var(--text3);border-color:var(--dim2)}
+
+
+/* === FACTOR BARS === */
+.factor-row{display:flex;align-items:center;padding:6px 0;gap:10px}
+.factor-sym{width:45px;font-weight:600;color:#aaa;font-size:12px}
+.factor-bar-wrap{flex:1;height:16px;background:var(--dim2);position:relative}
+.factor-bar{height:100%;position:absolute;left:0;top:0;transition:width .5s ease}
+.factor-bar.bullish{background:var(--green-dim)}
+.factor-bar.bearish{background:var(--red-dim)}
+.factor-bar.neutral{background:var(--dim)}
+.factor-threshold{position:absolute;top:0;height:100%;width:1px;background:var(--text3)}
+.factor-threshold.t20{left:20%}.factor-threshold.t80{left:80%}
+.factor-pct{width:50px;text-align:right;font-size:12px;color:#aaa}
+.factor-signal{width:55px;text-align:center;font-size:11px;font-weight:700;letter-spacing:1px}
+.factor-signal.LONG{color:var(--green)}.factor-signal.SHORT{color:var(--red)}.factor-signal.FLAT{color:var(--text3)}
+
+/* === TRADES TABLE === */
+.trades-table{width:100%;border-collapse:collapse;font-size:11px}
+.trades-table th{color:var(--text2);font-weight:500;text-align:left;padding:4px 6px;border-bottom:1px solid var(--dim2);font-size:10px;letter-spacing:1px}
+.trades-table td{padding:4px 6px;border-bottom:1px solid #0a0a0a;color:#777}
+.trades-table tr:hover td{background:#080808}
+.side-long{color:var(--green);font-weight:600}
+.side-short{color:var(--red);font-weight:600}
+.pnl-pos{color:var(--green)}.pnl-neg{color:var(--red)}
+.tag-open{color:var(--green);font-size:10px;border:1px solid var(--green-dim);padding:0 4px}
+
+/* === IC HEALTH === */
+.ic-row{display:flex;align-items:center;padding:6px 0;gap:8px;border-bottom:1px solid #0a0a0a}
+.ic-row:last-child{border-bottom:none}
+.ic-sym{width:45px;font-weight:600;color:#aaa;font-size:12px}
+.ic-label{width:35px;font-size:10px;color:var(--text2)}
+.ic-bar-wrap{flex:1;height:10px;background:var(--dim2);position:relative}
+.ic-bar-zero{position:absolute;left:50%;top:0;height:100%;width:1px;background:var(--text3)}
+.ic-bar{height:100%;position:absolute;top:0;transition:width .5s ease,left .5s ease}
+.ic-bar.pos{background:var(--green-dim);left:50%}
+.ic-bar.neg{background:var(--red-dim)}
+.ic-val{width:55px;text-align:right;font-size:11px;font-weight:500}
+.ic-val.pos{color:var(--green)}.ic-val.neg{color:var(--red)}
+.ic-group{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
+
+/* === SIGNAL LOG === */
+#siglog{
+  background:var(--bg1);border:1px solid var(--dim2);
+  padding:8px 14px;max-height:160px;overflow-y:auto;
+  font-size:11px;line-height:1.6;
+}
+#siglog::-webkit-scrollbar{width:4px}
+#siglog::-webkit-scrollbar-thumb{background:var(--dim)}
+.log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.log-ts{color:var(--text2)}.log-sym{color:#777;font-weight:600}
+.log-flat{color:var(--text3)}.log-long{color:var(--green)}.log-short{color:var(--red)}
+.log-trigger{color:var(--green);font-weight:700;font-size:10px;letter-spacing:1px;margin-left:6px}
+.log-trigger.short{color:var(--red)}
+
+/* === RESPONSIVE === */
+@media(max-width:900px){
+  .row1,.row3{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div id="topbar">
+  <span class="logo">XNLH REAL ENGINE</span>
+  <div class="svc" id="svc-status">
+    <span class="svc-dot off" id="svc-data"><span class="dot"></span> DATA</span>
+    <span class="svc-dot off" id="svc-shadow"><span class="dot"></span> REAL</span>
+    <span class="svc-dot off" id="svc-dash"><span class="dot"></span> DASH</span>
+  </div>
+  <span id="clock">--:--:-- UTC</span>
+</div>
+
+<!-- ROW 1: Equity | Market | Position -->
+<div class="grid row1">
+  <div class="panel" id="p-equity">
+    <div class="panel-title">EQUITY</div>
+    <div class="equity-val" id="eq-val">--</div>
+    <div class="equity-pct" id="eq-pct">--</div>
+    <div class="sparkline" id="eq-spark"></div>
+    <div class="equity-base"><span id="eq-base">Base: --</span><span id="eq-pos-count">Pos: 0</span></div>
+  </div>
+  <div class="panel" id="p-market">
+    <div class="panel-title">MARKET</div>
+    <div id="tickers"></div>
+  </div>
+  <div class="panel" id="p-position">
+    <div class="panel-title">POSITION</div>
+    <div id="pos-body"><div class="pos-empty">-- NO POSITION --</div></div>
+  </div>
+</div>
+
+<!-- ROW 2: Factor Bars -->
+<div class="grid row2">
+  <div class="panel" id="p-factors">
+    <div class="panel-title">OI FACTOR PERCENTILE ── oi_val_chg_24h</div>
+    <div id="factor-bars"></div>
+  </div>
+</div>
+
+<!-- ROW 3: Trades | IC Health -->
+<div class="grid row3">
+  <div class="panel" id="p-trades">
+    <div class="panel-title">TRADES</div>
+    <table class="trades-table">
+      <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>ENTRY</th><th>EXIT</th><th>PnL%</th></tr></thead>
+      <tbody id="trades-body"></tbody>
+    </table>
+  </div>
+  <div class="panel" id="p-ic">
+    <div class="panel-title">IC HEALTH</div>
+    <div id="ic-body"></div>
+  </div>
+</div>
+
+<!-- ROW 4: Signal Log -->
+<div class="grid row4">
+  <div id="siglog">
+    <div class="panel-title" style="margin-bottom:6px">SIGNAL LOG</div>
+    <div id="sig-lines"></div>
+  </div>
+</div>
+
+<script>
+// === GLOBALS ===
+let prevPrices = {};
+let prevEquity = null;
+const BLOCKS = '▁▂▃▄▅▆▇█';
+
+// === CLOCK ===
+setInterval(() => {
+  const d = new Date();
+  document.getElementById('clock').textContent =
+    d.toISOString().slice(11, 19) + ' UTC';
+}, 1000);
+
+// === FETCH HELPER ===
+async function api(url) {
+  try { const r = await fetch(url); return await r.json(); }
+  catch { return null; }
+}
+
+// === FORMAT ===
+function fmt(n, d=2) { return n != null ? Number(n).toFixed(d) : '--'; }
+function fmtPrice(n) {
+  if (n == null) return '--';
+  if (n >= 1000) return Number(n).toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  if (n >= 1) return Number(n).toFixed(3);
+  return Number(n).toFixed(6);
+}
+
+// === SPARKLINE ===
+function sparkline(arr) {
+  if (!arr || arr.length < 2) return '';
+  const mn = Math.min(...arr), mx = Math.max(...arr);
+  const range = mx - mn || 1;
+  return arr.map(v => BLOCKS[Math.round((v - mn) / range * 7)]).join('');
+}
+
+// === UPDATE: Services ===
+async function updateServices() {
+  const d = await api('/api/system_status');
+  if (!d || !d.services) return;
+  const map = {'xnlh-data':'svc-data','xnlh-real':'svc-shadow','xnlh-dashboard':'svc-dash'};
+  d.services.forEach(s => {
+    const el = document.getElementById(map[s.name]);
+    if (el) { el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off'); }
+  });
+}
+
+// === UPDATE: Equity + Prices + Position ===
+async function updateMain() {
+  const d = await api('/api/position_monitor');
+  if (!d) return;
+
+  // Equity
+  const eq = d.equity || d.base_capital || 500;
+  const base = d.base_capital || 500;
+  const pnlPct = ((eq / base - 1) * 100);
+  const isPos = pnlPct >= 0;
+
+  const eqEl = document.getElementById('eq-val');
+  eqEl.textContent = '$ ' + fmt(eq, 2);
+  
+  let eqFlash = '';
+  if (prevEquity !== null && prevEquity !== eq) {
+    eqFlash = eq > prevEquity ? 'eq-up' : 'eq-down';
+  }
+  eqEl.className = 'equity-val ' + eqFlash + (isPos ? '' : ' neg');
+  prevEquity = eq;
+
+  const pctEl = document.getElementById('eq-pct');
+  pctEl.textContent = (isPos ? '▲ +' : '▼ ') + fmt(pnlPct, 2) + '%';
+  pctEl.className = 'equity-pct ' + (isPos ? 'pos' : 'neg');
+
+  document.getElementById('eq-base').textContent = 'Base: $' + fmt(base, 2);
+  document.getElementById('eq-pos-count').textContent = 'Pos: ' + (d.position_count || 0);
+
+  // Equity sparkline from /api/equity
+  const eqHist = await api('/api/equity');
+  if (eqHist && eqHist.length > 1) {
+    const vals = eqHist.slice(-40).map(e => e.equity || e.value || 500);
+    const sp = document.getElementById('eq-spark');
+    sp.textContent = sparkline(vals);
+    sp.className = 'sparkline' + (isPos ? '' : ' neg');
+  }
+
+  // Prices
+  const symbols = ['BTC', 'HYPE', 'ZEC'];
+  let tickerHTML = '';
+  const apiPrices = d.prices || {};
+  symbols.forEach(sym => {
+    const item = apiPrices[sym] || { last: 0, change_24h: 0 };
+    const price = item.last;
+    const chg = item.change_24h;
+    const prev = prevPrices[sym] || price;
+    const isUp = chg >= 0;
+    const flashClass = price !== prev ? (price > prev ? 'price-up' : 'price-down') : '';
+
+    tickerHTML += `<div class="ticker-row">
+      <span class="ticker-sym">${sym}</span>
+      <span class="ticker-price ${flashClass}">${fmtPrice(price)}</span>
+      <span class="ticker-chg ${isUp ? 'pos' : 'neg'}">${isUp ? '+' : ''}${fmt(chg, 2)}%</span>
+    </div>`;
+    prevPrices[sym] = price;
+  });
+  document.getElementById('tickers').innerHTML = tickerHTML;
+
+  // Position (Option B: 3 columns side-by-side)
+  const posBody = document.getElementById('pos-body');
+  let posHTML = '<div class="pos-container">';
+
+  symbols.forEach(sym => {
+    const p = details[sym];
+    if (p && p.quantity > 0) {
+      const isLong = p.side === 'long';
+      const pnl = p.pnl || 0;
+      const pnlP = p.pnl_pct || 0;
+      const isPnlPos = pnl >= 0;
+
+      // Calculate hold time
+      let holdStr = '--';
+      if (p.entry_time) {
+        const diff = (Date.now() - new Date(p.entry_time).getTime()) / 1000;
+        const h = Math.floor(diff / 3600);
+        const m = Math.floor((diff % 3600) / 60);
+        holdStr = h + 'h ' + m + 'm';
+      }
+
+      posHTML += `<div class="pos-col">
+        <div class="pos-col-sym">
+          <span>${sym}</span>
+          <span class="pos-col-side ${isLong ? 'long' : 'short'}">${p.side.toUpperCase()}</span>
+        </div>
+        <div class="pos-col-grid">
+          <span>Qty</span><span class="pos-col-val">${fmt(p.quantity, 3)}</span>
+          <span>Entry</span><span class="pos-col-val">${fmtPrice(p.entry_price)}</span>
+          <span>Now</span><span class="pos-col-val">${fmtPrice(p.current_price)}</span>
+          <span>Hold</span><span class="pos-col-val">${holdStr}</span>
+        </div>
+        <div class="pos-col-pnl ${isPnlPos ? 'pos' : 'neg'}">
+          ${isPnlPos ? '+' : ''}$${fmt(pnl, 2)} (${isPnlPos ? '+' : ''}${fmt(pnlP, 1)}%)
+        </div>
+      </div>`;
+    } else {
+      // FLAT state
+      posHTML += `<div class="pos-col" style="opacity: 0.4">
+        <div class="pos-col-sym">
+          <span>${sym}</span>
+          <span class="pos-col-side flat">FLAT</span>
+        </div>
+        <div class="pos-col-grid">
+          <span>Qty</span><span class="pos-col-val">0.000</span>
+          <span>Entry</span><span class="pos-col-val">--</span>
+          <span>Now</span><span class="pos-col-val">--</span>
+          <span>Hold</span><span class="pos-col-val">--</span>
+        </div>
+        <div class="pos-col-pnl flat">
+          --
+        </div>
+      </div>`;
+    }
+  });
+
+  posHTML += '</div>';
+  posBody.innerHTML = posHTML;
+}
+
+// === UPDATE: Factor Bars ===
+async function updateFactors() {
+  const d = await api('/api/factors');
+  if (!d) return;
+  let html = '';
+  d.forEach(f => {
+    const pct = f.percentile || 50;
+    let barClass = 'neutral';
+    if (pct >= 80) barClass = 'bullish';
+    else if (pct <= 20) barClass = 'bearish';
+
+    html += `<div class="factor-row">
+      <span class="factor-sym">${f.symbol}</span>
+      <div class="factor-bar-wrap">
+        <div class="factor-threshold t20"></div>
+        <div class="factor-threshold t80"></div>
+        <div class="factor-bar ${barClass}" style="width:${pct}%"></div>
+      </div>
+      <span class="factor-pct">${fmt(pct, 1)}%</span>
+      <span class="factor-signal ${f.signal}">${f.signal}</span>
+    </div>`;
+  });
+  document.getElementById('factor-bars').innerHTML = html;
+}
+
+// === UPDATE: Trades ===
+async function updateTrades() {
+  const trades = await api('/api/trades');
+  const positions = await api('/api/positions');
+  if (!trades) return;
+
+  let html = '';
+
+  // Show current open positions first
+  if (positions && positions.length > 0) {
+    positions.forEach(p => {
+      const isLong = p.side === 'long';
+      const t = p.entry_time ? p.entry_time.slice(5, 16).replace('T', ' ') : '--';
+      html += `<tr>
+        <td>${t}</td>
+        <td>${p.symbol}</td>
+        <td class="${isLong ? 'side-long' : 'side-short'}">${p.side.toUpperCase()}</td>
+        <td>${fmtPrice(p.entry_price)}</td>
+        <td>--</td>
+        <td><span class="tag-open">OPEN</span></td>
+      </tr>`;
+    });
+  }
+
+  // Then recent closed trades
+  trades.slice(0, 8).forEach(t => {
+    const time = t.ts ? t.ts.slice(5, 16).replace('T', ' ') : '--';
+    const sym = t.symbol || '--';
+    const dir = t.direction || '--';
+    const isLong = dir === '1' || dir === 'LONG' || dir === 'long';
+    const entry = t.entry_price || 0;
+    const exit = t.exit_price || 0;
+    const pnlPct = t.pnl_pct != null ? (t.pnl_pct * 100) : 0;
+    const isPnlPos = pnlPct >= 0;
+
+    html += `<tr>
+      <td>${time}</td>
+      <td>${sym}</td>
+      <td class="${isLong ? 'side-long' : 'side-short'}">${isLong ? 'LONG' : 'SHORT'}</td>
+      <td>${fmtPrice(entry)}</td>
+      <td>${fmtPrice(exit)}</td>
+      <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${isPnlPos ? '+' : ''}${fmt(pnlPct, 2)}%</td>
+    </tr>`;
+  });
+
+  document.getElementById('trades-body').innerHTML = html;
+}
+
+// === UPDATE: IC Health ===
+async function updateIC() {
+  const d = await api('/api/health');
+  if (!d || !d.details || !d.details.alpha || !d.details.alpha.details) return;
+  const alphaDetails = d.details.alpha.details;
+
+  let html = '';
+  const symbols = ['BTC', 'HYPE', 'ZEC'];
+  symbols.forEach(sym => {
+    const ah = alphaDetails[sym];
+    if (!ah) return;
+
+    const ic7 = ah.ic_7d || 0;
+    const ic30 = ah.ic_30d || 0;
+
+    html += `<div class="ic-group">
+      <div class="ic-row">
+        <span class="ic-sym">${sym}</span>
+        <span class="ic-label">7D</span>
+        <div class="ic-bar-wrap">
+          <div class="ic-bar-zero"></div>
+          ${ic7 >= 0
+            ? `<div class="ic-bar pos" style="left:50%;width:${Math.min(Math.abs(ic7) * 500, 50)}%"></div>`
+            : `<div class="ic-bar neg" style="right:50%;width:${Math.min(Math.abs(ic7) * 500, 50)}%;left:${50 - Math.min(Math.abs(ic7) * 500, 50)}%"></div>`
+          }
+        </div>
+        <span class="ic-val ${ic7 >= 0 ? 'pos' : 'neg'}">${ic7 >= 0 ? '+' : ''}${fmt(ic7, 4)}</span>
+      </div>
+      <div class="ic-row" style="border-bottom:1px solid var(--dim2)">
+        <span class="ic-sym"></span>
+        <span class="ic-label">30D</span>
+        <div class="ic-bar-wrap">
+          <div class="ic-bar-zero"></div>
+          ${ic30 >= 0
+            ? `<div class="ic-bar pos" style="left:50%;width:${Math.min(Math.abs(ic30) * 500, 50)}%"></div>`
+            : `<div class="ic-bar neg" style="right:50%;width:${Math.min(Math.abs(ic30) * 500, 50)}%;left:${50 - Math.min(Math.abs(ic30) * 500, 50)}%"></div>`
+          }
+        </div>
+        <span class="ic-val ${ic30 >= 0 ? 'pos' : 'neg'}">${ic30 >= 0 ? '+' : ''}${fmt(ic30, 4)}</span>
+      </div>
+    </div>`;
+  });
+
+  document.getElementById('ic-body').innerHTML = html;
+}
+
+// === UPDATE: Signal Log ===
+async function updateSignals() {
+  const d = await api('/api/signals');
+  if (!d || d.length === 0) return;
+
+  let html = '';
+  d.slice(0, 20).forEach(s => {
+    const ts = s.ts ? s.ts.slice(11, 19) : '--:--:--';
+    const sym = s.symbol || '--';
+    const dir = s.direction || '0';
+    let dirName = 'FLAT', dirClass = 'log-flat';
+    if (dir === '1' || dir === 'LONG') { dirName = 'LONG'; dirClass = 'log-long'; }
+    else if (dir === '-1' || dir === 'SHORT' || dir === '2') { dirName = 'SHORT'; dirClass = 'log-short'; }
+
+    const score = s.score != null ? fmt(s.score, 4) : '--';
+    const conf = s.confidence != null ? fmt(s.confidence, 2) : '--';
+    const isTrigger = dirName !== 'FLAT';
+
+    html += `<div class="log-line">
+      <span class="log-ts">&gt; ${ts}</span>
+      <span class="log-sym"> [${sym}]</span>
+      <span class="${dirClass}"> ${dirName.padEnd(5)}</span>
+      <span class="log-ts"> score=${score}  conf=${conf}</span>
+      ${isTrigger ? `<span class="log-trigger ${dirName === 'SHORT' ? 'short' : ''}">&larr; TRIGGER</span>` : ''}
+    </div>`;
+  });
+
+  document.getElementById('sig-lines').innerHTML = html;
+}
+
+// === INIT ===
+async function init() {
+  await Promise.all([updateServices(), updateMain(), updateFactors(), updateTrades(), updateIC(), updateSignals()]);
+}
+
+// First load
+init();
+
+// 5-second polling for fast data
+setInterval(() => {
+  updateMain();
+  updateFactors();
+  updateSignals();
+}, 5000);
+
+// 10-second polling for trades
+setInterval(updateTrades, 10000);
+
+// 30-second polling for slow data
+setInterval(() => {
+  updateServices();
+  updateIC();
+}, 30000);
+</script>
+</body>
+</html>

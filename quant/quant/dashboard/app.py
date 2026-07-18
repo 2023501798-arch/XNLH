@@ -39,6 +39,11 @@ def get_service_status(name):
 
 @app.route('/')
 def index():
+    return render_template('terminal_v4.html')
+
+
+@app.route('/v3')
+def index_v3():
     return render_template('terminal_v3.html')
 
 
