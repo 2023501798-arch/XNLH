@@ -12,6 +12,8 @@
   --black:#000;--bg1:#060606;--dim:#1a1a1a;--dim2:#111;
   --green:#00FF41;--green2:#00cc33;--green-dim:#0a3d0a;
   --red:#FF073A;--red2:#cc052e;--red-dim:#3d0a0a;
+  --amber:#FFB800;--amber-dim:#3d2e00;
+  --cyan:#00E5FF;--cyan-dim:#003d44;
   --text:#888;--text2:#444;--text3:#2a2a2a;
 }
 html,body{height:100%;background:var(--black);color:var(--text);font-family:'JetBrains Mono',monospace;font-size:13px;overflow-x:hidden}
@@ -26,17 +28,29 @@ a{color:var(--green);text-decoration:none}
 #topbar .logo{color:var(--green);font-weight:700;font-size:14px;letter-spacing:2px}
 #topbar .svc{display:flex;gap:14px;align-items:center}
 .svc-dot{display:inline-flex;align-items:center;gap:4px;font-size:11px;color:var(--text2)}
-.svc-dot .dot{width:7px;height:7px;display:inline-block}
-.svc-dot.on .dot{background:var(--green)}
+.svc-dot .dot{width:7px;height:7px;display:inline-block;border-radius:50%}
+.svc-dot.on .dot{background:var(--green);animation:dot-breathe 2s ease-in-out infinite}
 .svc-dot.off .dot{background:var(--red)}
 #clock{color:var(--green);font-weight:500;font-size:13px;letter-spacing:1px}
+
+/* System mini bars in topbar */
+.sys-mini{display:flex;gap:10px;align-items:center;margin-right:14px}
+.sys-mini-item{display:flex;align-items:center;gap:4px;font-size:10px;color:var(--text2)}
+.sys-mini-bar{width:40px;height:5px;background:var(--dim2);position:relative;border-radius:1px;overflow:hidden}
+.sys-mini-fill{height:100%;position:absolute;left:0;top:0;border-radius:1px;transition:width .8s ease,background .5s ease}
+
+/* === DOT BREATHE ANIMATION === */
+@keyframes dot-breathe {
+  0%,100%{ box-shadow:0 0 2px var(--green); opacity:1; }
+  50%{ box-shadow:0 0 10px var(--green), 0 0 20px rgba(0,255,65,0.3); opacity:0.7; }
+}
 
 /* === GRID === */
 .grid{display:grid;gap:1px;padding:1px}
 .row1{grid-template-columns:1fr 1fr 1fr}
 .row2{grid-template-columns:1fr}
-.row3{grid-template-columns:1fr 1fr}
-.row4{grid-template-columns:1fr}
+.row3{grid-template-columns:1fr 1fr 1fr}
+.row4{grid-template-columns:1fr 1fr}
 
 /* === PANEL === */
 .panel{background:var(--bg1);border:1px solid var(--dim2);padding:12px 14px}
@@ -56,16 +70,31 @@ a{color:var(--green);text-decoration:none}
 .sparkline.neg{color:var(--red-dim)}
 .equity-base{font-size:10px;color:var(--text2);margin-top:4px;display:flex;justify-content:space-between}
 
+/* Equity glow pulse */
+@keyframes eq-glow-green {
+  0%{ text-shadow:0 0 20px rgba(0,255,65,0.9), 0 0 40px rgba(0,255,65,0.4); transform:scale(1.04); }
+  100%{ text-shadow:none; transform:scale(1); }
+}
+@keyframes eq-glow-red {
+  0%{ text-shadow:0 0 20px rgba(255,7,58,0.9), 0 0 40px rgba(255,7,58,0.4); transform:scale(1.04); }
+  100%{ text-shadow:none; transform:scale(1); }
+}
+.eq-up{animation:eq-glow-green 1.8s cubic-bezier(0.1,0.8,0.3,1) forwards;display:inline-block}
+.eq-down{animation:eq-glow-red 1.8s cubic-bezier(0.1,0.8,0.3,1) forwards;display:inline-block}
+
 /* === TICKERS === */
 .ticker-row{
   display:flex;justify-content:space-between;align-items:center;
-  padding:8px 0;border-bottom:1px solid var(--dim2);
+  padding:8px 4px;border-bottom:1px solid var(--dim2);
+  transition:background .3s ease;
 }
 .ticker-row:last-child{border-bottom:none}
 .ticker-sym{font-weight:600;color:#ccc;width:50px}
 .ticker-price{font-weight:500;color:#aaa;flex:1;text-align:right;margin-right:12px;font-size:14px}
 .ticker-chg{font-size:12px;font-weight:500;width:70px;text-align:right}
 .ticker-chg.pos{color:var(--green)}.ticker-chg.neg{color:var(--red)}
+
+/* Price flash — text glow */
 @keyframes flash-g-fade {
   0% { color: var(--green); text-shadow: 0 0 8px rgba(0, 255, 65, 0.8); }
   100% { color: #aaa; text-shadow: none; }
@@ -74,19 +103,20 @@ a{color:var(--green);text-decoration:none}
   0% { color: var(--red); text-shadow: 0 0 8px rgba(255, 7, 58, 0.8); }
   100% { color: #aaa; text-shadow: none; }
 }
-.price-up{animation:flash-g-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
-.price-down{animation:flash-r-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+.price-up{animation:flash-g-fade 1.5s cubic-bezier(0.1,0.8,0.3,1) forwards}
+.price-down{animation:flash-r-fade 1.5s cubic-bezier(0.1,0.8,0.3,1) forwards}
 
-@keyframes eq-g-fade {
-  0% { color: var(--green); text-shadow: 0 0 12px rgba(0, 255, 65, 0.8); }
-  100% { color: var(--green); text-shadow: none; }
+/* Price flash — row background pulse */
+@keyframes bg-pulse-green {
+  0%{background:rgba(0,255,65,0.12)}
+  100%{background:transparent}
 }
-@keyframes eq-r-fade {
-  0% { color: var(--red); text-shadow: 0 0 12px rgba(255, 7, 58, 0.8); }
-  100% { color: var(--red); text-shadow: none; }
+@keyframes bg-pulse-red {
+  0%{background:rgba(255,7,58,0.12)}
+  100%{background:transparent}
 }
-.eq-up{animation:eq-g-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
-.eq-down{animation:eq-r-fade 1.5s cubic-bezier(0.1, 0.8, 0.3, 1) forwards}
+.row-flash-up{animation:bg-pulse-green 1.2s ease-out forwards}
+.row-flash-down{animation:bg-pulse-red 1.2s ease-out forwards}
 
 /* === POSITION === */
 .pos-container{display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px}
@@ -103,7 +133,6 @@ a{color:var(--green);text-decoration:none}
 .pos-col-pnl.pos{color:var(--green);border-color:var(--green-dim);background:rgba(0,255,65,0.02)}
 .pos-col-pnl.neg{color:var(--red);border-color:var(--red-dim);background:rgba(255,7,58,0.02)}
 .pos-col-pnl.flat{color:var(--text3);border-color:var(--dim2)}
-
 
 /* === FACTOR BARS === */
 .factor-row{display:flex;align-items:center;padding:6px 0;gap:10px}
@@ -143,6 +172,34 @@ a{color:var(--green);text-decoration:none}
 .ic-val.pos{color:var(--green)}.ic-val.neg{color:var(--red)}
 .ic-group{display:flex;flex-direction:column;gap:2px;margin-bottom:4px}
 
+/* === RISK PANEL === */
+.risk-row{display:flex;align-items:center;padding:5px 0;gap:8px;border-bottom:1px solid #0a0a0a}
+.risk-row:last-child{border-bottom:none}
+.risk-label{width:70px;font-size:10px;color:var(--text2);letter-spacing:0.5px}
+.risk-bar-wrap{flex:1;height:10px;background:var(--dim2);position:relative;border-radius:1px;overflow:hidden}
+.risk-bar{height:100%;position:absolute;left:0;top:0;transition:width .6s ease;border-radius:1px}
+.risk-bar.safe{background:var(--green-dim)}
+.risk-bar.warn{background:var(--amber-dim)}
+.risk-bar.danger{background:var(--red-dim)}
+.risk-val{width:55px;text-align:right;font-size:11px;color:#aaa}
+.risk-status{margin-top:8px;padding:6px 8px;font-size:11px;font-weight:700;text-align:center;letter-spacing:2px;border:1px solid var(--dim2)}
+.risk-status.active{color:var(--green);border-color:var(--green-dim);background:rgba(0,255,65,0.03)}
+.risk-status.suspended{color:var(--red);border-color:var(--red-dim);background:rgba(255,7,58,0.05);animation:risk-blink 1s ease-in-out infinite}
+@keyframes risk-blink{
+  0%,100%{opacity:1}
+  50%{opacity:0.4}
+}
+
+/* === DATA FRESHNESS === */
+.fresh-row{display:flex;align-items:center;padding:6px 0;gap:8px;border-bottom:1px solid #0a0a0a;font-size:11px}
+.fresh-row:last-child{border-bottom:none}
+.fresh-sym{width:45px;font-weight:600;color:#aaa}
+.fresh-ts{flex:1;color:#666}
+.fresh-lag{width:50px;text-align:right;font-weight:500}
+.fresh-lag.ok{color:var(--green)}.fresh-lag.warn{color:var(--amber)}.fresh-lag.stale{color:var(--red)}
+.fresh-dot{width:7px;height:7px;border-radius:50%}
+.fresh-dot.ok{background:var(--green)}.fresh-dot.warn{background:var(--amber)}.fresh-dot.stale{background:var(--red)}
+
 /* === SIGNAL LOG === */
 #siglog{
   background:var(--bg1);border:1px solid var(--dim2);
@@ -154,12 +211,17 @@ a{color:var(--green);text-decoration:none}
 .log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .log-ts{color:var(--text2)}.log-sym{color:#777;font-weight:600}
 .log-flat{color:var(--text3)}.log-long{color:var(--green)}.log-short{color:var(--red)}
-.log-trigger{color:var(--green);font-weight:700;font-size:10px;letter-spacing:1px;margin-left:6px}
+.log-trigger{color:var(--green);font-weight:700;font-size:10px;letter-spacing:1px;margin-left:6px;animation:trigger-blink 1.2s ease-in-out infinite}
 .log-trigger.short{color:var(--red)}
+@keyframes trigger-blink{
+  0%,100%{opacity:1}
+  50%{opacity:0.3}
+}
 
 /* === RESPONSIVE === */
 @media(max-width:900px){
   .row1,.row3{grid-template-columns:1fr}
+  .row4{grid-template-columns:1fr}
 }
 </style>
 </head>
@@ -172,6 +234,11 @@ a{color:var(--green);text-decoration:none}
     <span class="svc-dot off" id="svc-data"><span class="dot"></span> DATA</span>
     <span class="svc-dot off" id="svc-shadow"><span class="dot"></span> REAL</span>
     <span class="svc-dot off" id="svc-dash"><span class="dot"></span> DASH</span>
+  </div>
+  <div class="sys-mini" id="sys-mini">
+    <div class="sys-mini-item">CPU <div class="sys-mini-bar"><div class="sys-mini-fill" id="sys-cpu" style="width:0%;background:var(--green)"></div></div> <span id="sys-cpu-val">--%</span></div>
+    <div class="sys-mini-item">MEM <div class="sys-mini-bar"><div class="sys-mini-fill" id="sys-mem" style="width:0%;background:var(--green)"></div></div> <span id="sys-mem-val">--%</span></div>
+    <div class="sys-mini-item">DISK <div class="sys-mini-bar"><div class="sys-mini-fill" id="sys-disk" style="width:0%;background:var(--green)"></div></div> <span id="sys-disk-val">--%</span></div>
   </div>
   <span id="clock">--:--:-- UTC</span>
 </div>
@@ -203,7 +270,7 @@ a{color:var(--green);text-decoration:none}
   </div>
 </div>
 
-<!-- ROW 3: Trades | IC Health -->
+<!-- ROW 3: Trades | IC Health | Risk -->
 <div class="grid row3">
   <div class="panel" id="p-trades">
     <div class="panel-title">TRADES</div>
@@ -216,13 +283,25 @@ a{color:var(--green);text-decoration:none}
     <div class="panel-title">IC HEALTH</div>
     <div id="ic-body"></div>
   </div>
+  <div class="panel" id="p-risk">
+    <div class="panel-title">RISK & CIRCUIT BREAKER</div>
+    <div id="risk-body">
+      <div style="color:var(--text3);font-size:11px">Loading...</div>
+    </div>
+  </div>
 </div>
 
-<!-- ROW 4: Signal Log -->
+<!-- ROW 4: Signal Log | Data Freshness -->
 <div class="grid row4">
   <div id="siglog">
     <div class="panel-title" style="margin-bottom:6px">SIGNAL LOG</div>
     <div id="sig-lines"></div>
+  </div>
+  <div class="panel" id="p-fresh">
+    <div class="panel-title">DATA FRESHNESS</div>
+    <div id="fresh-body">
+      <div style="color:var(--text3);font-size:11px">Loading...</div>
+    </div>
   </div>
 </div>
 
@@ -262,15 +341,34 @@ function sparkline(arr) {
   return arr.map(v => BLOCKS[Math.round((v - mn) / range * 7)]).join('');
 }
 
-// === UPDATE: Services ===
+// === UPDATE: Services + System Mini Bars ===
 async function updateServices() {
   const d = await api('/api/system_status');
-  if (!d || !d.services) return;
-  const map = {'xnlh-data':'svc-data','xnlh-real':'svc-shadow','xnlh-dashboard':'svc-dash'};
-  d.services.forEach(s => {
-    const el = document.getElementById(map[s.name]);
-    if (el) { el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off'); }
-  });
+  if (!d) return;
+  
+  // Services
+  if (d.services) {
+    const map = {'xnlh-data':'svc-data','xnlh-real':'svc-shadow','xnlh-dashboard':'svc-dash'};
+    d.services.forEach(s => {
+      const el = document.getElementById(map[s.name]);
+      if (el) { el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off'); }
+    });
+  }
+
+  // System mini bars
+  function updateMiniBar(id, valId, pct) {
+    const bar = document.getElementById(id);
+    const val = document.getElementById(valId);
+    if (!bar || !val) return;
+    bar.style.width = pct + '%';
+    val.textContent = pct + '%';
+    if (pct > 80) bar.style.background = 'var(--red)';
+    else if (pct > 60) bar.style.background = 'var(--amber)';
+    else bar.style.background = 'var(--green)';
+  }
+  if (d.cpu_pct != null) updateMiniBar('sys-cpu', 'sys-cpu-val', Math.round(d.cpu_pct));
+  if (d.mem_pct != null) updateMiniBar('sys-mem', 'sys-mem-val', Math.round(d.mem_pct));
+  if (d.disk_pct != null) updateMiniBar('sys-disk', 'sys-disk-val', Math.round(d.disk_pct));
 }
 
 // === UPDATE: Equity + Prices + Position ===
@@ -281,13 +379,13 @@ async function updateMain() {
   const details = d.details || {};
 
   // Equity
-  const eq = d.equity || d.base_capital || 500;
-  const base = d.base_capital || 500;
-  const pnlPct = ((eq / base - 1) * 100);
+  const eq = d.equity || d.base_capital || 0;
+  const base = d.base_capital || 0;
+  const pnlPct = base > 0 ? ((eq / base - 1) * 100) : 0;
   const isPos = pnlPct >= 0;
 
   const eqEl = document.getElementById('eq-val');
-  eqEl.textContent = '$ ' + fmt(eq, 2);
+  eqEl.textContent = '$ ' + fmt(eq, 4);
   
   let eqFlash = '';
   if (prevEquity !== null && prevEquity !== eq) {
@@ -300,13 +398,13 @@ async function updateMain() {
   pctEl.textContent = (isPos ? '▲ +' : '▼ ') + fmt(pnlPct, 2) + '%';
   pctEl.className = 'equity-pct ' + (isPos ? 'pos' : 'neg');
 
-  document.getElementById('eq-base').textContent = 'Base: $' + fmt(base, 2);
+  document.getElementById('eq-base').textContent = 'Base: $' + fmt(base, 4);
   document.getElementById('eq-pos-count').textContent = 'Pos: ' + (d.position_count || 0);
 
   // Equity sparkline from /api/equity
   const eqHist = await api('/api/equity');
   if (eqHist && eqHist.length > 1) {
-    const vals = eqHist.slice(-40).map(e => e.equity || e.value || 500);
+    const vals = eqHist.slice(-40).map(e => e.equity || e.value || 0);
     const sp = document.getElementById('eq-spark');
     sp.textContent = sparkline(vals);
     sp.className = 'sparkline' + (isPos ? '' : ' neg');
@@ -322,18 +420,19 @@ async function updateMain() {
     const chg = item.change_24h;
     const prev = prevPrices[sym] || price;
     const isUp = chg >= 0;
-    const flashClass = price !== prev ? (price > prev ? 'price-up' : 'price-down') : '';
+    const priceFlash = price !== prev ? (price > prev ? 'price-up' : 'price-down') : '';
+    const rowFlash = price !== prev ? (price > prev ? 'row-flash-up' : 'row-flash-down') : '';
 
-    tickerHTML += `<div class="ticker-row">
+    tickerHTML += `<div class="ticker-row ${rowFlash}">
       <span class="ticker-sym">${sym}</span>
-      <span class="ticker-price ${flashClass}">${fmtPrice(price)}</span>
+      <span class="ticker-price ${priceFlash}">${fmtPrice(price)}</span>
       <span class="ticker-chg ${isUp ? 'pos' : 'neg'}">${isUp ? '+' : ''}${fmt(chg, 2)}%</span>
     </div>`;
     prevPrices[sym] = price;
   });
   document.getElementById('tickers').innerHTML = tickerHTML;
 
-  // Position (Option B: 3 columns side-by-side)
+  // Position (3 columns side-by-side, always show all 3)
   const posBody = document.getElementById('pos-body');
   let posHTML = '<div class="pos-container">';
 
@@ -512,6 +611,110 @@ async function updateIC() {
   document.getElementById('ic-body').innerHTML = html;
 }
 
+// === UPDATE: Risk & Circuit Breaker ===
+async function updateRisk() {
+  const d = await api('/api/risk_status');
+  if (!d) return;
+
+  function riskBarClass(pct) {
+    if (pct >= 80) return 'danger';
+    if (pct >= 50) return 'warn';
+    return 'safe';
+  }
+
+  const ddPct = d.drawdown_pct || 0;
+  const ddMax = d.max_drawdown_pct || 10;
+  const ddFill = Math.min((ddPct / ddMax) * 100, 100);
+
+  const clCur = d.consecutive_losses || 0;
+  const clMax = d.max_consecutive_losses || 5;
+  const clFill = Math.min((clCur / clMax) * 100, 100);
+
+  const dlPct = Math.abs(d.daily_loss_pct || 0);
+  const dlMax = d.max_daily_loss_pct || 5;
+  const dlFill = Math.min((dlPct / dlMax) * 100, 100);
+
+  const isStopped = d.is_stopped;
+  const reason = d.stop_reason || '';
+
+  let html = `
+    <div class="risk-row">
+      <span class="risk-label">DRAWDOWN</span>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar ${riskBarClass(ddFill)}" style="width:${ddFill}%"></div>
+      </div>
+      <span class="risk-val">${fmt(ddPct,1)}%</span>
+    </div>
+    <div class="risk-row">
+      <span class="risk-label">CONSEC.L</span>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar ${riskBarClass(clFill)}" style="width:${clFill}%"></div>
+      </div>
+      <span class="risk-val">${clCur}/${clMax}</span>
+    </div>
+    <div class="risk-row">
+      <span class="risk-label">DAILY L</span>
+      <div class="risk-bar-wrap">
+        <div class="risk-bar ${riskBarClass(dlFill)}" style="width:${dlFill}%"></div>
+      </div>
+      <span class="risk-val">${fmt(dlPct,1)}%</span>
+    </div>
+    <div class="risk-status ${isStopped ? 'suspended' : 'active'}">
+      ${isStopped ? '⛔ SUSPENDED — ' + reason : '● ACTIVE — ALL CLEAR'}
+    </div>
+  `;
+
+  document.getElementById('risk-body').innerHTML = html;
+}
+
+// === UPDATE: Data Freshness ===
+async function updateFreshness() {
+  const d = await api('/api/data_status');
+  if (!d) return;
+
+  const now = Date.now();
+  const symbols = ['BTC', 'HYPE', 'ZEC'];
+  let html = '';
+
+  // Use ohlcv_1h data
+  const ohlcv = d.ohlcv_1h || [];
+
+  symbols.forEach(sym => {
+    const item = ohlcv.find(o => o.symbol === sym);
+    if (!item) {
+      html += `<div class="fresh-row">
+        <span class="fresh-sym">${sym}</span>
+        <span class="fresh-ts">--</span>
+        <span class="fresh-lag stale">N/A</span>
+        <span class="fresh-dot stale"></span>
+      </div>`;
+      return;
+    }
+
+    const lastTs = new Date(item.last_ts).getTime();
+    const lagMs = now - lastTs;
+    const lagMin = Math.floor(lagMs / 60000);
+    let lagStr = lagMin + 'm';
+    if (lagMin >= 60) lagStr = Math.floor(lagMin / 60) + 'h ' + (lagMin % 60) + 'm';
+
+    let cls = 'ok';
+    if (lagMin > 30) cls = 'stale';
+    else if (lagMin > 15) cls = 'warn';
+
+    const tsDisplay = item.last_ts ? item.last_ts.slice(11, 19) : '--';
+    const cnt = item.cnt || 0;
+
+    html += `<div class="fresh-row">
+      <span class="fresh-sym">${sym}</span>
+      <span class="fresh-ts">${tsDisplay} (${cnt} rows)</span>
+      <span class="fresh-lag ${cls}">${lagStr}</span>
+      <span class="fresh-dot ${cls}"></span>
+    </div>`;
+  });
+
+  document.getElementById('fresh-body').innerHTML = html;
+}
+
 // === UPDATE: Signal Log ===
 async function updateSignals() {
   const d = await api('/api/signals');
@@ -544,7 +747,7 @@ async function updateSignals() {
 
 // === INIT ===
 async function init() {
-  await Promise.all([updateServices(), updateMain(), updateFactors(), updateTrades(), updateIC(), updateSignals()]);
+  await Promise.all([updateServices(), updateMain(), updateFactors(), updateTrades(), updateIC(), updateSignals(), updateRisk(), updateFreshness()]);
 }
 
 // First load
@@ -564,6 +767,8 @@ setInterval(updateTrades, 10000);
 setInterval(() => {
   updateServices();
   updateIC();
+  updateRisk();
+  updateFreshness();
 }, 30000);
 </script>
 </body>

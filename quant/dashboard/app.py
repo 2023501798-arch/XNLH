@@ -226,10 +226,10 @@ def api_position_monitor():
 
     return jsonify({
         'position_count': len(positions),
-        'base_capital': round(base_capital, 2),
-        'total_pnl': round(total_pnl, 2),
-        'total_value': round(total_value, 2),
-        'equity': round(base_capital + total_pnl, 2),
+        'base_capital': base_capital,
+        'total_pnl': total_pnl,
+        'total_value': total_value,
+        'equity': base_capital + total_pnl,
         'details': details,
         'prices': prices
     })
@@ -542,6 +542,46 @@ def api_orderbook():
         })
     except Exception as e:
         return jsonify({'error': str(e)})
+
+
+@app.route('/api/risk_status')
+def api_risk_status():
+    """风控熔断状态 — 读取 DrawdownMonitor 状态。"""
+    import sys
+    sys.path.insert(0, '/opt/xnlh')
+    from trading.drawdown_monitor import drawdown_monitor
+
+    # Get current equity
+    base_capital = 500
+    try:
+        conn = sqlite3.connect(DB_TRADING, timeout=10)
+        row = conn.execute("SELECT value FROM shadow_state WHERE key='capital'").fetchone()
+        if row:
+            base_capital = row[0]
+        conn.close()
+    except:
+        pass
+
+    # Run drawdown check
+    state = drawdown_monitor.check_drawdown(base_capital)
+
+    # Get latest event_log entries for circuit breaker events
+    cb_events = query_db(DB_TRADING,
+        "SELECT timestamp as ts, event_type, data as detail FROM event_log WHERE event_type='circuit_breaker' ORDER BY timestamp DESC LIMIT 5")
+
+    return jsonify({
+        'is_stopped': state.should_stop,
+        'stop_reason': state.stop_reason,
+        'peak_equity': state.peak_equity,
+        'current_equity': state.current_equity,
+        'drawdown_pct': round(state.drawdown_pct * 100, 2),
+        'max_drawdown_pct': round(drawdown_monitor.max_drawdown_pct * 100, 2),
+        'consecutive_losses': state.consecutive_losses,
+        'max_consecutive_losses': drawdown_monitor.max_consecutive_losses,
+        'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
+        'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
+        'recent_cb_events': cb_events,
+    })
 
 
 if __name__ == '__main__':
