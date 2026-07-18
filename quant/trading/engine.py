@@ -364,193 +364,194 @@ class TradingEngine:
 
         # Filter to only non-FLAT signals for trading
         active_signals = [s for s in signals if s.direction != Direction.FLAT]
-        if not active_signals:
-            print('    No active signals')
-            return
-
-        signals = active_signals
-
-        # 2. Portfolio Manager: Allocate weights
-        print('  [2/6] Portfolio Manager...')
-        targets = self.portfolio.allocate(signals, universe=self.symbols)
-        for t in targets:
-            print(f'    {t.symbol}: {t.direction.name} weight={t.weight:.1%}')
-
-        # 3. Risk Controller: Approve/reject
-        print('  [3/6] Risk Controller...')
-        intents = self.risk.approve(targets, daily_pnl_pct=self.daily_pnl)
-        for intent in intents:
-            # Match trade_id from active signals
-            for sig in signals:
-                if sig.symbol == intent.symbol:
-                    intent.trade_id = sig.trade_id
-                    break
-                    
-            self.monitor.log_intent(intent)
-            self.monitor.log_decision(
-                alpha=intent.alpha_name,
-                score=intent.score,
-                weight=intent.weight,
-                regime='unknown',
-                risk='PASS',
-                portfolio=f'{intent.direction.name} {intent.symbol}',
-                reason=intent.reason,
-                confidence=intent.confidence,
-                mode=self.mode,
-            )
-            print(f'    {intent.symbol}: APPROVED weight={intent.weight:.1%}')
-            event_log.signal_approved(
-                intent.trade_id,
-                intent.symbol,
-                intent.weight
-            )
-
-        if not intents:
-            print('    All rejected')
-            return
-
-        # 4. Order Manager: Generate orders
-        print('  [4/6] Order Manager...')
-        current_prices = {}
-
-        # Load prices from database (for shadow mode)
-        if self.mode == 'shadow':
-            with get_connection("alpha_os.db") as conn:
-                for symbol in self.symbols:
-                    cur = conn.execute(
-                        'SELECT open FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1',
-                        (symbol,)
-                    )
-                    row = cur.fetchone()
-                    if row:
-                        current_prices[symbol] = row[0]
-                        if hasattr(self.exchange, 'set_price'):
-                            self.exchange.set_price(symbol, row[0])
-        else:
-            for symbol in self.symbols:
-                price = self.exchange.get_price(f'{symbol}/USDT:USDT')
-                if price:
-                    current_prices[symbol] = price
-
-        positions = self.exchange.get_positions()
-        orders = []
-        for intent in intents:
-            price = current_prices.get(intent.symbol)
-            if price:
-                order = self.order_mgr.process_intent(intent, price, self.capital, positions)
-                if order:
-                    orders.append(order)
-                    print(f'    {order.symbol}: {order.order_type.value} qty={order.quantity:.4f}')
-
-        # 5. Execution Engine: Submit orders
-        print('  [5/6] Execution Engine...')
-        for order in orders:
-            order.trade_id = order.intent.trade_id if order.intent else ''
-            # Log ORDER_SUBMITTED
-            event_log.order_submitted(
-                order.trade_id,
-                order.symbol,
-                order.id,
-                order.direction.name,
-                order.quantity,
-                order.price
-            )
+        if active_signals:
+            signals = active_signals
             
-            trade_info = self.exchange.submit_order(order)
-            if order.status.value == 'filled':
-                self.monitor.log_order(order)
-                self.order_mgr.on_order_filled(order)
-                print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
-                self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
-                
-                # Log ORDER_FILLED
-                event_log.order_filled(
-                    order.trade_id,
-                    order.symbol,
-                    order.id,
-                    order.filled_price,
-                    order.filled_quantity,
-                    order.fee
+            # 2. Portfolio Manager: Allocate weights
+            print('  [2/6] Portfolio Manager...')
+            targets = self.portfolio.allocate(signals, universe=self.symbols)
+            for t in targets:
+                print(f'    {t.symbol}: {t.direction.name} weight={t.weight:.1%}')
+
+            # 3. Risk Controller: Approve/reject
+            print('  [3/6] Risk Controller...')
+            intents = self.risk.approve(targets, daily_pnl_pct=self.daily_pnl)
+            for intent in intents:
+                # Match trade_id from active signals
+                for sig in signals:
+                    if sig.symbol == intent.symbol:
+                        intent.trade_id = sig.trade_id
+                        break
+                        
+                self.monitor.log_intent(intent)
+                self.monitor.log_decision(
+                    alpha=intent.alpha_name,
+                    score=intent.score,
+                    weight=intent.weight,
+                    regime='unknown',
+                    risk='PASS',
+                    portfolio=f'{intent.direction.name} {intent.symbol}',
+                    reason=intent.reason,
+                    confidence=intent.confidence,
+                    mode=self.mode,
                 )
-                
-                # Log Event POSITION_OPENED (if opening or reversing to a new position)
-                if order.direction != Direction.FLAT:
-                    event_log.position_opened(
-                        order.trade_id,
-                        order.symbol,
-                        order.direction.name,
-                        order.filled_price,
-                        order.filled_quantity
-                    )
-                
-                # Save DataSnapshot Position
-                try:
-                    snapshot.save_position_snapshot(
-                        trade_id=order.trade_id,
-                        symbol=order.symbol,
-                        direction=order.direction.name,
-                        entry_price=order.filled_price,
-                        quantity=order.filled_quantity,
-                        stop_loss=order.intent.stop_loss if order.intent else 0.05,
-                        take_profit=order.intent.take_profit if order.intent else 0.05,
-                        trailing_sl=order.intent.trailing_sl if order.intent else 0.04,
-                        max_hold_hours=order.intent.timeout_hours if order.intent else 24
-                    )
-                except Exception as e:
-                    print(f"  [Engine] Snapshot position error: {e}")
-                
-                # Log completed trade if position was closed
-                if trade_info:
-                    entry_time_str = trade_info.get('entry_time', '')
-                    trade_record = TradeRecord(
-                        id=str(uuid.uuid4())[:8],
-                        symbol=trade_info['symbol'],
-                        direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
-                        alpha_name='oi_val_chg_24h',
-                        entry_price=trade_info['entry_price'],
-                        exit_price=trade_info['exit_price'],
-                        quantity=trade_info['quantity'],
-                        entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
-                        exit_time=datetime.now(),
-                        exit_type=ExitType.SIGNAL,
-                        pnl=trade_info['pnl'],
-                        pnl_pct=trade_info['pnl_pct'],
-                        fee_total=trade_info['fee'],
-                        score=order.intent.score if order.intent else 0,
-                        confidence=order.intent.confidence if order.intent else 0,
-                        reason=order.intent.reason if order.intent else 'Closed',
-                    )
-                    trade_record.trade_id = order.trade_id
-                    self.monitor.log_trade(trade_record)
-                    print(f'    {trade_info["symbol"]}: TRADE CLOSED pnl={trade_info["pnl"]:+.2f} ({trade_info["pnl_pct"]:+.2%})')
-                    self.alert.trade_close(trade_info['symbol'], trade_info['pnl'], trade_info['pnl_pct'], 'signal')
-                    
-                    # Log POSITION_CLOSED
-                    event_log.position_closed(
-                        order.trade_id,
-                        trade_info['symbol'],
-                        trade_record.exit_price,
-                        trade_record.pnl,
-                        trade_record.pnl_pct,
-                        'signal'
-                    )
-                    
-                    # Save DataSnapshot Exit
-                    try:
-                        hold_hours = (datetime.now() - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
-                        snapshot.save_exit_snapshot(
-                            trade_id=order.trade_id,
-                            symbol=trade_info['symbol'],
-                            exit_price=trade_record.exit_price,
-                            exit_type='signal',
-                            pnl=trade_record.pnl,
-                            pnl_pct=trade_record.pnl_pct,
-                            hold_hours=hold_hours
+                print(f'    {intent.symbol}: APPROVED weight={intent.weight:.1%}')
+                event_log.signal_approved(
+                    intent.trade_id,
+                    intent.symbol,
+                    intent.weight
+                )
+
+            if intents:
+                # 4. Order Manager: Generate orders
+                print('  [4/6] Order Manager...')
+                current_prices = {}
+
+                # Load prices from database (for shadow mode)
+                if self.mode == 'shadow':
+                    with get_connection("alpha_os.db") as conn:
+                        for symbol in self.symbols:
+                            cur = conn.execute(
+                                'SELECT open FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1',
+                                (symbol,)
+                            )
+                            row = cur.fetchone()
+                            if row:
+                                current_prices[symbol] = row[0]
+                                if hasattr(self.exchange, 'set_price'):
+                                    self.exchange.set_price(symbol, row[0])
+                else:
+                    for symbol in self.symbols:
+                        price = self.exchange.get_price(f'{symbol}/USDT:USDT')
+                        if price:
+                            current_prices[symbol] = price
+
+                positions = self.exchange.get_positions()
+                orders = []
+                for intent in intents:
+                    price = current_prices.get(intent.symbol)
+                    if price:
+                        order = self.order_mgr.process_intent(intent, price, self.capital, positions)
+                        if order:
+                            orders.append(order)
+                            print(f'    {order.symbol}: {order.order_type.value} qty={order.quantity:.4f}')
+
+                if orders:
+                    # 5. Execution Engine: Submit orders
+                    print('  [5/6] Execution Engine...')
+                    for order in orders:
+                        order.trade_id = order.intent.trade_id if order.intent else ''
+                        # Log ORDER_SUBMITTED
+                        event_log.order_submitted(
+                            order.trade_id,
+                            order.symbol,
+                            order.id,
+                            order.direction.name,
+                            order.quantity,
+                            order.price
                         )
-                    except Exception as e:
-                        print(f"  [Engine] Snapshot exit error: {e}")
+                        
+                        trade_info = self.exchange.submit_order(order)
+                        if order.status.value == 'filled':
+                            self.monitor.log_order(order)
+                            self.order_mgr.on_order_filled(order)
+                            print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
+                            self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
+                            
+                            # Log ORDER_FILLED
+                            event_log.order_filled(
+                                order.trade_id,
+                                order.symbol,
+                                order.id,
+                                order.filled_price,
+                                order.filled_quantity,
+                                order.fee
+                            )
+                            
+                            # Log Event POSITION_OPENED (if opening or reversing to a new position)
+                            if order.direction != Direction.FLAT:
+                                event_log.position_opened(
+                                    order.trade_id,
+                                    order.symbol,
+                                    order.direction.name,
+                                    order.filled_price,
+                                    order.filled_quantity
+                                )
+                            
+                            # Save DataSnapshot Position
+                            try:
+                                snapshot.save_position_snapshot(
+                                    trade_id=order.trade_id,
+                                    symbol=order.symbol,
+                                    direction=order.direction.name,
+                                    entry_price=order.filled_price,
+                                    quantity=order.filled_quantity,
+                                    stop_loss=order.intent.stop_loss if order.intent else 0.05,
+                                    take_profit=order.intent.take_profit if order.intent else 0.05,
+                                    trailing_sl=order.intent.trailing_sl if order.intent else 0.04,
+                                    max_hold_hours=order.intent.timeout_hours if order.intent else 24
+                                )
+                            except Exception as e:
+                                print(f"  [Engine] Snapshot position error: {e}")
+                            
+                            # Log completed trade if position was closed
+                            if trade_info:
+                                entry_time_str = trade_info.get('entry_time', '')
+                                trade_record = TradeRecord(
+                                    id=str(uuid.uuid4())[:8],
+                                    symbol=trade_info['symbol'],
+                                    direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
+                                    alpha_name='oi_val_chg_24h',
+                                    entry_price=trade_info['entry_price'],
+                                    exit_price=trade_info['exit_price'],
+                                    quantity=trade_info['quantity'],
+                                    entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
+                                    exit_time=datetime.now(),
+                                    exit_type=ExitType.SIGNAL,
+                                    pnl=trade_info['pnl'],
+                                    pnl_pct=trade_info['pnl_pct'],
+                                    fee_total=trade_info['fee'],
+                                    score=order.intent.score if order.intent else 0,
+                                    confidence=order.intent.confidence if order.intent else 0,
+                                    reason=order.intent.reason if order.intent else 'Closed',
+                                )
+                                trade_record.trade_id = order.trade_id
+                                self.monitor.log_trade(trade_record)
+                                print(f'    {trade_info["symbol"]}: TRADE CLOSED pnl={trade_info["pnl"]:+.2f} ({trade_info["pnl_pct"]:+.2%})')
+                                self.alert.trade_close(trade_info['symbol'], trade_info['pnl'], trade_info['pnl_pct'], 'signal')
+                                
+                                # Log POSITION_CLOSED
+                                event_log.position_closed(
+                                    order.trade_id,
+                                    trade_info['symbol'],
+                                    trade_record.exit_price,
+                                    trade_record.pnl,
+                                    trade_record.pnl_pct,
+                                    'signal'
+                                )
+                                
+                                # Save DataSnapshot Exit
+                                try:
+                                    hold_hours = (datetime.now() - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
+                                    snapshot.save_exit_snapshot(
+                                        trade_id=order.trade_id,
+                                        symbol=trade_info['symbol'],
+                                        exit_price=trade_record.exit_price,
+                                        exit_type='signal',
+                                        pnl=trade_record.pnl,
+                                        pnl_pct=trade_record.pnl_pct,
+                                        hold_hours=hold_hours
+                                    )
+                                except Exception as e:
+                                    print(f"  [Engine] Snapshot exit error: {e}")
+                        else:
+                            event_log.order_failed(order.trade_id, order.symbol, 'Order execution failed on exchange')
+                else:
+                    print('    No orders generated')
             else:
-                event_log.order_failed(order.trade_id, order.symbol, 'Order execution failed on exchange')
+                print('    All signals rejected by risk manager')
+        else:
+            print('    No active signals')
 
         # 6. Monitor: Update equity
         print('  [6/6] Monitor...')
