@@ -584,5 +584,15 @@ def api_risk_status():
     })
 
 
+@app.route('/api/oi_history')
+def api_oi_history():
+    """获取各个标的的OI历史数据用于折线图"""
+    results = {}
+    for symbol in ['BTC', 'HYPE', 'ZEC']:
+        rows = query_db(DB_ALPHA, f"SELECT oi_value FROM open_interest WHERE symbol='{symbol}' ORDER BY ts DESC LIMIT 30")
+        results[symbol] = [r['oi_value'] for r in reversed(rows)] if (rows and not 'error' in rows[0]) else []
+    return jsonify(results)
+
+
 if __name__ == '__main__':
     app.run(host='0.0.0.0', port=5002, debug=False)
