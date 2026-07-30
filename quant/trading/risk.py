@@ -44,7 +44,7 @@ class RiskController:
                 continue
 
             # Daily loss limit
-            if daily_pnl_pct < -self.max_daily_loss_pct * 100:
+            if daily_pnl_pct < -self.max_daily_loss_pct:
                 continue
             # Max positions
             if len(current_positions) >= self.max_positions:
@@ -62,7 +62,18 @@ class RiskController:
             approved.append(intent)
         return approved
 
-    def check_position_exits(self, positions, current_prices):
+    def check_position_exits(self, positions, current_prices, mode='shadow'):
+        """
+        检查持仓是否应该退出。
+
+        Args:
+            positions: 持仓字典
+            current_prices: 当前价格字典
+            mode: 运行模式 ('shadow', 'paper', 'real')
+
+        Returns:
+            退出信号列表
+        """
         exits = []
         for symbol, pos in positions.items():
             if symbol not in current_prices:
@@ -91,13 +102,10 @@ class RiskController:
                 new_peak = min(peak, price)
             pos['peak_price'] = new_peak
 
-            # 1. Fixed SL
-            if pnl_pct < -self.default_sl:
-                exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
-                continue
-
-            # 2. Trailing SL (only when in profit)
-            if pnl_pct > 0:
+            # 实盘模式下，固定SL/TP由交易所条件单处理，软件层只检查trailing和timeout
+            if mode in ['real', 'paper']:
+                # 只检查 Trailing SL 和 Timeout
+                # 1. Trailing SL (4% pullback from peak price)
                 if direction == 1:
                     trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
                 else:
@@ -106,19 +114,50 @@ class RiskController:
                     exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
                     continue
 
-            # 3. Take Profit
-            if pnl_pct > self.default_tp:
-                exits.append({'symbol': symbol, 'reason': 'take_profit', 'pnl_pct': pnl_pct})
-                continue
+                # 2. Timeout
+                if entry_time:
+                    try:
+                        if isinstance(entry_time, datetime):
+                            entry_dt = entry_time
+                        else:
+                            entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
+                        hours_held = (datetime.now() - entry_dt).total_seconds() / 3600
+                        if hours_held > self.default_timeout:
+                            exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
+                    except Exception as e:
+                        print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
+            else:
+                # Shadow模式：检查所有退出条件
+                # 1. Fixed SL
+                if pnl_pct < -self.default_sl:
+                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
+                    continue
 
-            # 4. Max Hold Time
-            if entry_time:
-                try:
-                    entry_dt = datetime.fromisoformat(entry_time)
-                    hours_held = (datetime.now() - entry_dt).total_seconds() / 3600
-                    if hours_held > self.default_timeout:
-                        exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
-                except:
-                    pass
+                # 2. Trailing SL (4% pullback from peak price)
+                if direction == 1:
+                    trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
+                else:
+                    trail_pct = (price - new_peak) / new_peak if new_peak > 0 else 0
+                if trail_pct > self.default_trailing:
+                    exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
+                    continue
+
+                # 3. Take Profit
+                if pnl_pct > self.default_tp:
+                    exits.append({'symbol': symbol, 'reason': 'take_profit', 'pnl_pct': pnl_pct})
+                    continue
+
+                # 4. Timeout
+                if entry_time:
+                    try:
+                        if isinstance(entry_time, datetime):
+                            entry_dt = entry_time
+                        else:
+                            entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
+                        hours_held = (datetime.now() - entry_dt).total_seconds() / 3600
+                        if hours_held > self.default_timeout:
+                            exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
+                    except Exception as e:
+                        print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
 
         return exits

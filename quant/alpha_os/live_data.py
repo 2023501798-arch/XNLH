@@ -72,15 +72,18 @@ def init_db():
 
 
 def create_exchange():
-    """Create Binance futures exchange with proxy."""
-    return ccxt.binance({
+    """Create Binance futures exchange (with proxy only if run locally)."""
+    config = {
         'enableRateLimit': True,
-        'proxies': {
+        'options': {'defaultType': 'future'},
+    }
+    # Only use proxy when running locally on Windows
+    if os.name == 'nt':
+        config['proxies'] = {
             'http': 'http://127.0.0.1:10808',
             'https': 'http://127.0.0.1:10808',
-        },
-        'options': {'defaultType': 'future'},
-    })
+        }
+    return ccxt.binance(config)
 
 
 def log(conn, message, module='live_data'):

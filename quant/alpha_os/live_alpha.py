@@ -2,7 +2,7 @@
 Live Alpha Engine — Alpha Operating System
 ===========================================
 Generates trading signals from live features.
-Factor: oi_val_chg_24h
+Factor: oiv_chg_6h
 Signal: Pulse 20% threshold (168h rolling percentile)
 
 Usage:

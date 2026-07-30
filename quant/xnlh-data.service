@@ -1,0 +1,18 @@
+[Unit]
+Description=XNLH Data Collector Daemon (Binance Futures & OI)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/xnlh
+ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/run_datacollect.py
+Restart=always
+RestartSec=10
+MemoryMax=512M
+MemoryLimit=512M
+StandardOutput=append:/opt/xnlh/data/logs/datacollect.log
+StandardError=append:/opt/xnlh/data/logs/datacollect.log
+
+[Install]
+WantedBy=multi-user.target

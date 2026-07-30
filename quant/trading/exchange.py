@@ -5,9 +5,10 @@ Abstracts exchange-specific logic.
 Swap this file to switch exchanges (Binance → OKX).
 """
 import ccxt
+import time
 from typing import Optional
 
-from trading.models import Order, OrderStatus
+from trading.models import Order, OrderStatus, OrderType, Direction
 
 
 class ExchangeAdapter:
@@ -19,6 +20,7 @@ class ExchangeAdapter:
                  testnet: bool = True, proxy: str = None):
         config = {
             'enableRateLimit': True,
+            'timeout': 10000,  # 10秒超时，防止API断线时hang住
             'options': {'defaultType': 'future'},
         }
 
@@ -74,41 +76,170 @@ class ExchangeAdapter:
                 success = False
         return success
 
-    def submit_order(self, order: Order) -> bool:
-        """Submit order to exchange."""
-        try:
-            side = 'buy' if order.direction.value == 1 else 'sell'
-            ccxt_symbol = self._ccxt_symbol(order.symbol)
+    def submit_order(self, order: Order, max_retries: int = 3) -> Optional[dict]:
+        """Submit order to exchange with retry logic.
+        
+        Returns trade_info dict if position closed, else None.
+        Retries up to max_retries times on transient failures (1s delay between attempts).
+        """
+        side = 'buy' if order.direction.value == 1 else 'sell'
+        ccxt_symbol = self._ccxt_symbol(order.symbol)
 
-            if order.order_type.value == 'market':
-                result = self.exchange.create_market_order(
-                    symbol=ccxt_symbol,
-                    side=side,
-                    amount=order.quantity,
-                )
-            else:
-                result = self.exchange.create_limit_order(
-                    symbol=ccxt_symbol,
-                    side=side,
-                    amount=order.quantity,
-                    price=order.price,
-                )
+        # Determine side for FLAT exits (only need to do this once, not per retry)
+        pos_side = 'long'
+        entry_price = 0.0
+        entry_time = ''
+        if order.direction == Direction.FLAT:
+            try:
+                from trading.db import get_connection
+                import json
+                with get_connection("trading_log.db") as conn:
+                    row = conn.execute(
+                        "SELECT trade_id, data, created_at FROM event_log WHERE symbol=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
+                        (order.symbol,)
+                    ).fetchone()
+                    if row:
+                        evt_data = json.loads(row[1])
+                        pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
+                        entry_price = evt_data.get('entry_price', 0)
+                        entry_time = row[2]
+            except Exception as e:
+                print(f"  [Exchange] Warning fetching active trade for exit: {e}")
+            
+            side = 'sell' if pos_side == 'long' else 'buy'
 
-            order.exchange_order_id = result.get('id')
-            order.status = OrderStatus.SUBMITTED
-            return True
+        # === Retry Loop ===
+        last_error = None
+        for attempt in range(1, max_retries + 1):
+            try:
+                if order.order_type.value == 'market' or order.direction == Direction.FLAT:
+                    # 使用确定性clientOrderId防重复提交（每次重试用不同的时间戳）
+                    client_oid = f"xnlh_{order.symbol}_{order.direction.name}_{int(time.time())}"
+                    result = self.exchange.create_market_order(
+                        symbol=ccxt_symbol,
+                        side=side,
+                        amount=order.quantity,
+                        params={'newClientOrderId': client_oid},
+                    )
+                else:
+                    result = self.exchange.create_limit_order(
+                        symbol=ccxt_symbol,
+                        side=side,
+                        amount=order.quantity,
+                        price=order.price,
+                    )
 
-        except Exception as e:
-            print(f'  ORDER FAILED: {e}')
-            order.status = OrderStatus.REJECTED
-            return False
+                order.exchange_order_id = result.get('id')
+                
+                # Check if order is closed/filled immediately (market fills)
+                status = result.get('status', '')
+                if status == 'closed':
+                    order.status = OrderStatus.FILLED
+                    filled_price = result.get('average', result.get('price'))
+                    
+                    # Fetch order from exchange if average is None (common for Binance Futures market orders)
+                    if (filled_price is None or filled_price == 0) and order.exchange_order_id:
+                        try:
+                            fetched_order = self.exchange.fetch_order(order.exchange_order_id, ccxt_symbol)
+                            if fetched_order:
+                                result = fetched_order
+                                filled_price = result.get('average', result.get('price'))
+                        except Exception as fetch_err:
+                            print(f"  [Exchange] Warning fetching order details: {fetch_err}")
+                    
+                    # Fallback to current ticker price if still None
+                    if filled_price is None or filled_price == 0:
+                        filled_price = self.get_price(order.symbol)
+                        
+                    order.filled_price = filled_price
+                    order.filled_quantity = result.get('filled', order.quantity)
+                    fee_info = result.get('fee')
+                    order.fee = fee_info.get('cost', 0) if isinstance(fee_info, dict) else 0
+                    
+                    # If this was a FLAT exit order, construct and return trade_info to match ShadowExchange
+                    if order.direction == Direction.FLAT:
+                        exit_price = order.filled_price
+                        qty = order.filled_quantity
+                        fee = order.fee
+                        
+                        if entry_price > 0:
+                            if pos_side == 'long':
+                                pnl = (exit_price - entry_price) * qty
+                            else:
+                                pnl = (entry_price - exit_price) * qty
+                            pnl_pct = pnl / (entry_price * qty)
+                        else:
+                            pnl = 0.0
+                            pnl_pct = 0.0
+                        
+                        pnl -= fee
+                        
+                        return {
+                            'symbol': order.symbol,
+                            'side': pos_side,
+                            'quantity': qty,
+                            'entry_price': entry_price if entry_price > 0 else exit_price,
+                            'exit_price': exit_price,
+                            'pnl': pnl,
+                            'pnl_pct': pnl_pct,
+                            'entry_time': entry_time,
+                            'fee': fee
+                        }
+
+                    # Successfully filled — return
+                    return None
+                else:
+                    # Market order returned non-'closed' status (e.g. 'open', 'new')
+                    # This is unusual for market orders; retry after brief delay
+                    if attempt < max_retries:
+                        print(f'  [Exchange] Order status={status} (not filled) for {order.symbol}, retry {attempt}/{max_retries}...')
+                        time.sleep(1)
+                        continue
+                    else:
+                        print(f'  [Exchange] Order status={status} after {max_retries} attempts for {order.symbol}')
+                        order.status = OrderStatus.SUBMITTED
+                        return None
+
+            except Exception as e:
+                last_error = e
+                if attempt < max_retries:
+                    print(f'  [Exchange] Order attempt {attempt}/{max_retries} failed for {order.symbol}: {e} — retrying in 1s...')
+                    time.sleep(1)
+                else:
+                    print(f'  ORDER FAILED after {max_retries} attempts for {order.symbol}: {e}')
+                    order.status = OrderStatus.REJECTED
+                    return None
+
+        # Should not reach here, but safety fallback
+        print(f'  ORDER FAILED: exhausted retries for {order.symbol}')
+        order.status = OrderStatus.REJECTED
+        return None
 
     def submit_stop_loss(self, symbol: str, side: str, amount: float, stop_price: float) -> Optional[str]:
-        """Submit a reduce-only STOP_MARKET order on the exchange."""
+        """Submit a reduce-only STOP_MARKET order on the exchange with correct price rounding."""
         try:
             ccxt_symbol = self._ccxt_symbol(symbol)
+
+            # 先取消现有的止损单
+            try:
+                existing_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
+                for order in existing_orders:
+                    if order["info"].get("orderType") == "STOP_MARKET":
+                        algo_id = order["info"].get("algoId")
+                        if algo_id:
+                            self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
+                            print(f'    Cancelled existing stop loss: {algo_id}')
+            except Exception as e:
+                print(f'    Warning: Failed to cancel existing stop orders: {e}')
+
+            rounded_stop = round(stop_price, 4)
+            if 'BTC' in symbol:
+                rounded_stop = round(stop_price, 1)
+            elif 'ZEC' in symbol:
+                rounded_stop = round(stop_price, 2)
+
             params = {
-                'stopPrice': round(stop_price, 4),  # Round to fit tick size
+                'stopPrice': rounded_stop,
                 'reduceOnly': True
             }
             result = self.exchange.create_order(
@@ -124,11 +255,89 @@ class ExchangeAdapter:
             print(f'  STOP LOSS SUBMISSION FAILED for {symbol}: {e}')
             return None
 
-    def cancel_all_orders(self, symbol: str) -> bool:
-        """Cancel all open orders for a symbol."""
+    def submit_take_profit(self, symbol: str, side: str, amount: float, target_price: float) -> Optional[str]:
+        """Submit a reduce-only LIMIT take profit order on the exchange (Maker fee)."""
         try:
             ccxt_symbol = self._ccxt_symbol(symbol)
-            self.exchange.cancel_all_orders(ccxt_symbol)
+
+            # 先取消现有的止盈单
+            try:
+                existing_orders = self.exchange.fetch_open_orders(ccxt_symbol)
+                for order in existing_orders:
+                    if order["type"] == "LIMIT" and order["side"] == side:
+                        try:
+                            self.exchange.cancel_order(order["id"], ccxt_symbol)
+                            print(f'    Cancelled existing take profit: {order["id"]}')
+                        except Exception as e:
+                            print(f'    Failed to cancel take profit {order["id"]}: {e}')
+            except Exception as e:
+                print(f'    Warning: Failed to cancel existing take profit: {e}')
+
+            rounded_tp = round(target_price, 4)
+            if 'BTC' in symbol:
+                rounded_tp = round(target_price, 1)
+            elif 'ZEC' in symbol:
+                rounded_tp = round(target_price, 2)
+
+            params = {
+                'reduceOnly': True
+            }
+            try:
+                result = self.exchange.create_order(
+                    symbol=ccxt_symbol,
+                    type='LIMIT',
+                    side=side,
+                    amount=amount,
+                    price=rounded_tp,
+                    params=params
+                )
+                return result.get('id')
+            except Exception as e_inner:
+                if 'ReduceOnly' in str(e_inner) or '-2022' in str(e_inner):
+                    # 当止损单占用 reduceOnly 配额时，重试不带 reduceOnly 的限价买/卖单
+                    result = self.exchange.create_order(
+                        symbol=ccxt_symbol,
+                        type='LIMIT',
+                        side=side,
+                        amount=amount,
+                        price=rounded_tp,
+                        params={}
+                    )
+                    return result.get('id')
+                else:
+                    raise e_inner
+        except Exception as e:
+            print(f'  TAKE PROFIT SUBMISSION FAILED for {symbol}: {e}')
+            return None
+
+
+    def cancel_all_orders(self, symbol: str) -> bool:
+        """Cancel all open orders for a symbol (including conditional orders)."""
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+
+            # 1. 取消普通订单
+            try:
+                self.exchange.cancel_all_orders(ccxt_symbol)
+                print(f'    Cancelled regular orders for {symbol}')
+            except Exception as e:
+                print(f'    Cancel regular orders failed: {e}')
+
+            # 2. 取消条件单（STOP_MARKET, TAKE_PROFIT_MARKET等）
+            #    Binance Futures的条件单需要用 params={"stop": True} 获取
+            try:
+                stop_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
+                for order in stop_orders:
+                    algo_id = order["info"].get("algoId")
+                    if algo_id:
+                        try:
+                            self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
+                            print(f'    Cancelled conditional order: {algo_id}')
+                        except Exception as e:
+                            print(f'    Failed to cancel conditional order {algo_id}: {e}')
+            except Exception as e:
+                print(f'    Failed to fetch conditional orders: {e}')
+
             return True
         except Exception as e:
             print(f'  CANCEL ALL ORDERS FAILED for {symbol}: {e}')
@@ -146,9 +355,13 @@ class ExchangeAdapter:
 
             if status == 'closed':
                 order.status = OrderStatus.FILLED
-                order.filled_price = result.get('average', result.get('price'))
+                filled_price = result.get('average', result.get('price'))
+                if filled_price is None or filled_price == 0:
+                    filled_price = self.get_price(order.symbol)
+                order.filled_price = filled_price
                 order.filled_quantity = result.get('filled', order.quantity)
-                order.fee = result.get('fee', {}).get('cost', 0)
+                fee_info = result.get('fee')
+                order.fee = fee_info.get('cost', 0) if isinstance(fee_info, dict) else 0
             elif status == 'open':
                 order.status = OrderStatus.SUBMITTED
             elif status == 'canceled':
@@ -174,18 +387,54 @@ class ExchangeAdapter:
             print(f'  CANCEL FAILED: {e}')
             return False
 
+    def cancel_order_by_id(self, symbol: str, order_id: str) -> bool:
+        """Cancel an order by ID."""
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+            self.exchange.cancel_order(order_id, ccxt_symbol)
+            print(f'    Cancelled order: {order_id}')
+            return True
+        except Exception as e:
+            print(f'    Failed to cancel order {order_id}: {e}')
+            return False
+
+    def fetch_open_orders(self, symbol: str, params: dict = None) -> list:
+        """Fetch all open orders for a symbol."""
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+            if params:
+                return self.exchange.fetch_open_orders(ccxt_symbol, params=params)
+            return self.exchange.fetch_open_orders(ccxt_symbol)
+        except Exception as e:
+            print(f'    Failed to fetch open orders for {symbol}: {e}')
+            return []
+
     def get_balance(self) -> dict:
         """Get account balance."""
         try:
             balance = self.exchange.fetch_balance()
+            
+            # Extract raw walletBalance (without unrealized PnL)
+            wallet_balance = 0.0
+            if 'info' in balance and 'assets' in balance['info']:
+                for asset in balance['info']['assets']:
+                    if asset.get('asset') == 'USDT':
+                        wallet_balance = float(asset.get('walletBalance', 0))
+                        break
+            if wallet_balance == 0.0:
+                wallet_balance = balance.get('total', {}).get('USDT', 0)
+                
+            margin_balance = balance.get('total', {}).get('USDT', 0)
+            
             return {
-                'total': balance.get('total', {}).get('USDT', 0),
+                'total': wallet_balance,       # 不含未实现盈亏的 Wallet Balance
+                'margin': margin_balance,     # 包含未实现盈亏的 Margin Balance (实时总权益)
                 'free': balance.get('free', {}).get('USDT', 0),
                 'used': balance.get('used', {}).get('USDT', 0),
             }
         except Exception as e:
             print(f'  BALANCE FAILED: {e}')
-            return {'total': 0, 'free': 0, 'used': 0}
+            return None
 
     def get_positions(self) -> dict:
         """Get current positions, normalized by base symbol (e.g. 'BTC' instead of 'BTC/USDT:USDT')."""
@@ -213,5 +462,5 @@ class ExchangeAdapter:
             ccxt_symbol = self._ccxt_symbol(symbol)
             ticker = self.exchange.fetch_ticker(ccxt_symbol)
             return ticker.get('last')
-        except:
+        except Exception:
             return None

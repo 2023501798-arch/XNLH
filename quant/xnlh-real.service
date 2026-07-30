@@ -1,0 +1,18 @@
+[Unit]
+Description=XNLH Real-money Trading Engine (Binance Futures)
+After=network.target
+
+[Service]
+Type=simple
+User=ubuntu
+WorkingDirectory=/opt/xnlh
+ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/run_real.py
+Restart=always
+RestartSec=10
+MemoryMax=512M
+MemoryLimit=512M
+StandardOutput=append:/opt/xnlh/data/logs/trading.log
+StandardError=append:/opt/xnlh/data/logs/trading.log
+
+[Install]
+WantedBy=multi-user.target

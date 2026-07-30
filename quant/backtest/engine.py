@@ -33,7 +33,7 @@ class SLTPEngine:
     """
 
     def __init__(self, fixed_sl=0.04, trailing_sl=0.02, take_profit=0.08,
-                 pos_size=0.40, fee=0.0002, slippage=0.0005,
+                 pos_size=0.40, fee=0.0005, slippage=0.0001,
                  max_hold=0, min_hold=0, bars_per_year=2190, leverage=1.0,
                  chandelier_period=22, chandelier_mult=3.0,
                  adx_exit_threshold=0, max_drawdown_pct=0):
@@ -43,6 +43,7 @@ class SLTPEngine:
         self.pos_size = pos_size
         self.cost = fee + slippage
         self.max_hold = max_hold
+
         self.min_hold = min_hold
         self.chandelier_period = chandelier_period
         self.chandelier_mult = chandelier_mult
@@ -151,13 +152,12 @@ class SLTPEngine:
                                             for k in range(self.adx_exit_threshold))
                         adx_was_high = adx_vals[-1] > 25  # 最早的值曾高于 25
                         if adx_declining and adx_was_high:
-                            trade_ret = self._calc_trade_return(pos, entry_price, c)
-                            trades.append({
-                                'entry_idx': i - bars_held, 'exit_idx': i,
-                                'direction': pos, 'entry_price': entry_price,
-                                'exit_price': c, 'exit_type': 'adx_exhaustion',
-                                'return': trade_ret, 'bars_held': bars_held,
-                            })
+                            trades.append(self._make_trade_dict(
+                                entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                                entry_price=entry_price, exit_price=c,
+                                exit_type='adx_exhaustion', bars_held=bars_held,
+                                cur_pos_size=cur_pos_size
+                            ))
                             cost_events[i] += self.cost
                             pos = 0
                             bars_held = 0
@@ -168,14 +168,13 @@ class SLTPEngine:
                 if sl_active:
                     if pos == 1 and l <= stop_price:
                         exit_p = max(l, min(stop_price, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
                         exit_type = 'trailing_sl' if stop_price > initial_stop * 1.0001 else 'fixed_sl'
-                        trades.append({
-                            'entry_idx': i - bars_held, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': exit_type,
-                            'return': trade_ret, 'bars_held': bars_held,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type=exit_type, bars_held=bars_held,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -183,14 +182,13 @@ class SLTPEngine:
 
                     elif pos == -1 and h >= stop_price:
                         exit_p = min(h, max(stop_price, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
                         exit_type = 'trailing_sl' if stop_price < initial_stop * 0.9999 else 'fixed_sl'
-                        trades.append({
-                            'entry_idx': i - bars_held, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': exit_type,
-                            'return': trade_ret, 'bars_held': bars_held,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type=exit_type, bars_held=bars_held,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -201,13 +199,12 @@ class SLTPEngine:
                 if tp_active and not action_taken:
                     if pos == 1 and h >= tp_price:
                         exit_p = max(tp_price, min(h, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i - bars_held, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'take_profit',
-                            'return': trade_ret, 'bars_held': bars_held,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='take_profit', bars_held=bars_held,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -215,13 +212,12 @@ class SLTPEngine:
 
                     elif pos == -1 and l <= tp_price:
                         exit_p = min(tp_price, max(l, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i - bars_held, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'take_profit',
-                            'return': trade_ret, 'bars_held': bars_held,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='take_profit', bars_held=bars_held,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -229,13 +225,12 @@ class SLTPEngine:
 
                 # 4. 超时平仓
                 if not action_taken and self.max_hold > 0 and bars_held >= self.max_hold:
-                    trade_ret = self._calc_trade_return(pos, entry_price, c)
-                    trades.append({
-                        'entry_idx': i - bars_held, 'exit_idx': i,
-                        'direction': pos, 'entry_price': entry_price,
-                        'exit_price': c, 'exit_type': 'timeout',
-                        'return': trade_ret, 'bars_held': bars_held,
-                    })
+                    trades.append(self._make_trade_dict(
+                        entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                        entry_price=entry_price, exit_price=c,
+                        exit_type='timeout', bars_held=bars_held,
+                        cur_pos_size=cur_pos_size
+                    ))
                     cost_events[i] += self.cost
                     pos = 0
                     bars_held = 0
@@ -245,14 +240,13 @@ class SLTPEngine:
                 # new_sig == 0: 趋势衰竭，策略主动平仓
                 # new_sig == -pos: 信号反转，策略主动平仓
                 if not action_taken and pos != 0 and (new_sig == 0 or new_sig == -pos):
-                    trade_ret = self._calc_trade_return(pos, entry_price, c)
                     exit_type = 'signal_exit' if new_sig == 0 else 'signal_reversal'
-                    trades.append({
-                        'entry_idx': i - bars_held, 'exit_idx': i,
-                        'direction': pos, 'entry_price': entry_price,
-                        'exit_price': c, 'exit_type': exit_type,
-                        'return': trade_ret, 'bars_held': bars_held,
-                    })
+                    trades.append(self._make_trade_dict(
+                        entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                        entry_price=entry_price, exit_price=c,
+                        exit_type=exit_type, bars_held=bars_held,
+                        cur_pos_size=cur_pos_size
+                    ))
                     cost_events[i] += self.cost
                     pos = 0
                     bars_held = 0
@@ -319,13 +313,12 @@ class SLTPEngine:
                 if sl_active:
                     if pos == 1 and l <= stop_price:
                         exit_p = max(l, min(stop_price, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'fixed_sl_same_bar',
-                            'return': trade_ret, 'bars_held': 0,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='fixed_sl_same_bar', bars_held=0,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -333,13 +326,12 @@ class SLTPEngine:
 
                     elif pos == -1 and h >= stop_price:
                         exit_p = min(h, max(stop_price, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'fixed_sl_same_bar',
-                            'return': trade_ret, 'bars_held': 0,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='fixed_sl_same_bar', bars_held=0,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -349,26 +341,24 @@ class SLTPEngine:
                 if tp_active and not same_bar_exit:
                     if pos == 1 and h >= tp_price:
                         exit_p = max(tp_price, min(h, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'take_profit_same_bar',
-                            'return': trade_ret, 'bars_held': 0,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='take_profit_same_bar', bars_held=0,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
 
                     elif pos == -1 and l <= tp_price:
                         exit_p = min(tp_price, max(l, o))
-                        trade_ret = self._calc_trade_return(pos, entry_price, exit_p)
-                        trades.append({
-                            'entry_idx': i, 'exit_idx': i,
-                            'direction': pos, 'entry_price': entry_price,
-                            'exit_price': exit_p, 'exit_type': 'take_profit_same_bar',
-                            'return': trade_ret, 'bars_held': 0,
-                        })
+                        trades.append(self._make_trade_dict(
+                            entry_idx=i, exit_idx=i, pos=pos,
+                            entry_price=entry_price, exit_price=exit_p,
+                            exit_type='take_profit_same_bar', bars_held=0,
+                            cur_pos_size=cur_pos_size
+                        ))
                         cost_events[i] += self.cost
                         pos = 0
                         bars_held = 0
@@ -379,17 +369,12 @@ class SLTPEngine:
         # === 收尾：强制平仓 ===
         if pos != 0:
             exit_price = df['close'].iloc[-1]
-            trade_ret = self._calc_trade_return(pos, entry_price, exit_price)
-            trades.append({
-                'entry_idx': n - bars_held,
-                'exit_idx': n - 1,
-                'direction': pos,
-                'entry_price': entry_price,
-                'exit_price': exit_price,
-                'exit_type': 'force_close',
-                'return': trade_ret,
-                'bars_held': bars_held,
-            })
+            trades.append(self._make_trade_dict(
+                entry_idx=n - bars_held, exit_idx=n - 1, pos=pos,
+                entry_price=entry_price, exit_price=exit_price,
+                exit_type='force_close', bars_held=bars_held,
+                cur_pos_size=cur_pos_size
+            ))
             cost_events[-1] += self.cost
 
         # === 从 trades 驱动权益曲线 ===
@@ -408,7 +393,7 @@ class SLTPEngine:
             # 出场 bar: 记录出场价格 + 已实现 PnL
             if exit_idx < n:
                 bar_exit_price[exit_idx] = t['exit_price']
-                trade_exit_pnl[exit_idx] += t['return'] * entry_ps
+                trade_exit_pnl[exit_idx] += t['net_return'] * entry_ps
 
         # 持仓方向: [entry_idx, exit_idx) 左闭右开
         current_pos = np.zeros(n, dtype=int)
@@ -647,6 +632,26 @@ class SLTPEngine:
 
         return report
 
+    def _make_trade_dict(self, entry_idx, exit_idx, pos, entry_price, exit_price, exit_type, bars_held, cur_pos_size):
+        gross = (exit_price / entry_price - 1) if pos == 1 else -(exit_price / entry_price - 1)
+        net = gross - 2 * self.cost
+        cap = net * cur_pos_size * self.leverage
+        return {
+            'entry_idx': entry_idx,
+            'exit_idx': exit_idx,
+            'direction': pos,
+            'entry_price': entry_price,
+            'exit_price': exit_price,
+            'exit_type': exit_type,
+            'gross_return': gross,
+            'net_return': net,
+            'capital_return': cap,
+            'return': cap,  # 统一使用资金收益率 (Capital Return) 作为核心 return 字段
+            'pos_size': cur_pos_size,
+            'leverage': self.leverage,
+            'bars_held': bars_held,
+        }
+
     def _calc_trade_return(self, pos, entry_price, exit_price):
         if pos == 1:
             return exit_price / entry_price - 1
@@ -660,7 +665,12 @@ class SLTPEngine:
             return pd.DataFrame()
         df = pd.DataFrame(trades)
         df['direction'] = df['direction'].map({1: 'LONG', -1: 'SHORT'})
-        df['return_pct'] = (df['return'] * 100).round(2)
+        if 'capital_return' in df.columns:
+            df['capital_return_pct'] = (df['capital_return'] * 100).round(2)
+        if 'net_return' in df.columns:
+            df['net_return_pct'] = (df['net_return'] * 100).round(2)
+        if 'return' in df.columns:
+            df['return_pct'] = (df['return'] * 100).round(2)
         return df
 
     def _calc_stats(self, eq, trades):
@@ -678,16 +688,20 @@ class SLTPEngine:
         mdd = drawdown.min()
 
         n_trades = len(trades)
-        wins = [t for t in trades if t['return'] > 0]
-        losses = [t for t in trades if t['return'] <= 0]
+        # 审计要求：交易层与资金层彻底统一，WR / PF / Expectancy 使用账户实际资金收益率 (Capital Return)
+        cap_rets = [t.get('capital_return', t.get('net_return', t['return']) * self.pos_size * self.leverage) for t in trades]
+        net_price_rets = [t.get('net_return', t['return'] - 2 * self.cost) for t in trades]
+
+        wins = [r for r in cap_rets if r > 0]
+        losses = [r for r in cap_rets if r <= 0]
         wr = len(wins) / n_trades * 100 if n_trades else 0
 
-        total_win = sum(t['return'] for t in wins) if wins else 0
-        total_loss = sum(t['return'] for t in losses) if losses else 0
+        total_win = sum(wins) if wins else 0
+        total_loss = sum(losses) if losses else 0
         pf = abs(total_win / total_loss) if total_loss != 0 else float('inf')
 
-        avg_win = np.mean([t['return'] for t in wins]) * 100 if wins else 0
-        avg_loss = np.mean([t['return'] for t in losses]) * 100 if losses else 0
+        avg_win = np.mean(wins) * 100 if wins else 0
+        avg_loss = np.mean(losses) * 100 if losses else 0
         avg_hold = np.mean([t['bars_held'] for t in trades]) if trades else 0
 
         exit_types = {}
@@ -696,7 +710,6 @@ class SLTPEngine:
             exit_types[et] = exit_types.get(et, 0) + 1
 
         calmar = ann_ret / abs(mdd) if mdd != 0 else float('inf')
-        # 用对数收益计算波动率（避免复利曲线的简单收益被压缩）
         log_returns = np.log(eq / eq.shift(1)).dropna()
         vol = log_returns.std() * np.sqrt(bars_per_year)
         sharpe = (ann_ret - 0.02) / vol if vol > 0 else 0
@@ -710,6 +723,8 @@ class SLTPEngine:
             'Trades': n_trades,
             'WR%': round(wr, 1),
             'PF': round(pf, 2),
+            'Capital_Expectancy%': round(np.mean(cap_rets) * 100, 2) if cap_rets else 0,
+            'Price_Net_Expectancy%': round(np.mean(net_price_rets) * 100, 2) if net_price_rets else 0,
             'AvgWin%': round(avg_win, 2),
             'AvgLoss%': round(avg_loss, 2),
             'AvgHold': round(avg_hold, 1),
@@ -736,7 +751,7 @@ class SLTPEngine:
                 bar_entry_price[t['entry_idx']] = t['entry_price']
             if t['exit_idx'] < n:
                 bar_exit_price[t['exit_idx']] = t['exit_price']
-                trade_exit_pnl[t['exit_idx']] += t['return'] * entry_ps
+                trade_exit_pnl[t['exit_idx']] += t['net_return'] * entry_ps
 
         current_pos = np.zeros(n, dtype=int)
         for t in trades:

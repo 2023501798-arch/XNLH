@@ -2,7 +2,7 @@
 Live Feature Engine — Alpha Operating System
 =============================================
 Computes factors from live data every hour.
-Factor: oi_val_chg_24h (OI value 24h change)
+Factor: oiv_chg_6h (OI value 24h change)
 
 Usage:
     python alpha_os/live_feature.py              # Single compute
@@ -58,7 +58,7 @@ def compute_features(conn, symbol):
 
     # Compute factors
     merged['oi_val_chg_6h'] = merged['oi_value'].pct_change(6)
-    merged['oi_val_chg_24h'] = merged['oi_value'].pct_change(24)
+    merged['oiv_chg_6h'] = merged['oi_value'].pct_change(24)
     merged['oi_chg_6h'] = merged['oi_value'].pct_change(6)  # Same as oi_val_chg for now
     merged['fwd_6h'] = merged['close'].pct_change(6).shift(-6)
     merged['fwd_24h'] = merged['close'].pct_change(24).shift(-24)
@@ -70,7 +70,7 @@ def compute_features(conn, symbol):
     lookback = 168
     if len(merged) > lookback + 24:
         window = merged.iloc[-lookback-24:-24]  # Past data, not including recent
-        factor_vals = window['oi_val_chg_24h'].dropna()
+        factor_vals = window['oiv_chg_6h'].dropna()
         fwd_vals = window['fwd_6h'].dropna()
         common = factor_vals.index.intersection(fwd_vals.index)
         if len(common) > 50:
@@ -83,14 +83,14 @@ def compute_features(conn, symbol):
     # Rolling IC with past returns (for IC weighting)
     past_ret = merged['close'].pct_change(6)
     ic_past, _ = stats.spearmanr(
-        merged['oi_val_chg_24h'].iloc[-lookback:].dropna(),
+        merged['oiv_chg_6h'].iloc[-lookback:].dropna(),
         past_ret.iloc[-lookback:].dropna()
     ) if len(merged) > lookback else (0, 1)
 
     # Percentile position
-    window = merged['oi_val_chg_24h'].iloc[-lookback:].dropna()
+    window = merged['oiv_chg_6h'].iloc[-lookback:].dropna()
     if len(window) > 30:
-        current_val = latest['oi_val_chg_24h']
+        current_val = latest['oiv_chg_6h']
         p_rank = (window < current_val).mean()
     else:
         p_rank = 0.5
@@ -100,7 +100,7 @@ def compute_features(conn, symbol):
         'timestamp': str(latest.name),
         'close': latest['close'],
         'oi_value': latest['oi_value'],
-        'oi_val_chg_24h': latest['oi_val_chg_24h'],
+        'oiv_chg_6h': latest['oiv_chg_6h'],
         'oi_val_chg_6h': latest['oi_val_chg_6h'],
         'ic_24h': ic,
         'ic_p': p,
@@ -125,7 +125,7 @@ def save_features(conn, features):
     conn.execute('''
         CREATE TABLE IF NOT EXISTS feature_snapshots (
             ts TEXT, symbol TEXT,
-            oi_val_chg_24h REAL, oi_val_chg_6h REAL,
+            oiv_chg_6h REAL, oi_val_chg_6h REAL,
             ic_24h REAL, ic_p REAL, ic_past REAL,
             percentile_rank REAL, close REAL, oi_value REAL,
             PRIMARY KEY (ts, symbol)
@@ -138,7 +138,7 @@ def save_features(conn, features):
             INSERT OR REPLACE INTO feature_snapshots VALUES (?,?,?,?,?,?,?,?,?,?)
         ''', (
             ts, symbol,
-            feat['oi_val_chg_24h'], feat['oi_val_chg_6h'],
+            feat['oiv_chg_6h'], feat['oi_val_chg_6h'],
             feat['ic_24h'], feat['ic_p'], feat['ic_past'],
             feat['percentile_rank'], feat['close'], feat['oi_value'],
         ))
@@ -157,7 +157,7 @@ def print_features(features):
     for symbol in SYMBOLS:
         if symbol in features:
             f = features[symbol]
-            print(f'  {symbol:<6} {f["close"]:>10.2f} {f["oi_value"]:>15.0f} {f["oi_val_chg_24h"]:>+12.4f} {f["ic_24h"]:>+8.4f} {f["percentile_rank"]:>7.1%} {f["data_points"]:>6}')
+            print(f'  {symbol:<6} {f["close"]:>10.2f} {f["oi_value"]:>15.0f} {f["oiv_chg_6h"]:>+12.4f} {f["ic_24h"]:>+8.4f} {f["percentile_rank"]:>7.1%} {f["data_points"]:>6}')
 
 
 # ============================================================

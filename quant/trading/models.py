@@ -50,7 +50,7 @@ class AlphaSignal:
     """Output from Alpha Engine. Never contains position/money info."""
     symbol: str
     direction: Direction
-    score: float           # Factor value (e.g., oi_val_chg_24h)
+    score: float           # Factor value (e.g., oiv_chg_6h)
     confidence: float      # 0-1, based on IC, percentile, etc.
     reason: str            # Human-readable reason
     alpha_name: str        # Which alpha generated this

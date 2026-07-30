@@ -9,8 +9,29 @@ Usage:
     python alpha_os/run.py --status     # Show current status
 """
 import sys
+import os
 sys.path.insert(0, 'D:/XNLH/quant')
 sys.stdout.reconfigure(encoding='utf-8')
+
+# === 强规则：实盘代码的第一行永远是获取进程锁 ===
+def acquire_process_lock():
+    lock_file_path = os.path.join(os.path.dirname(__file__), 'alpha_os.lock')
+    try:
+        if os.name == 'posix':
+            import fcntl
+            f = open(lock_file_path, 'w')
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return f
+        else:
+            import msvcrt
+            f = open(lock_file_path, 'w')
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+            return f
+    except Exception as e:
+        print(f"[PROCESS LOCK ERROR] 无法获取进程锁，另一进程在运行中: {e}")
+        sys.exit(1)
+
+_process_lock = acquire_process_lock()
 
 import sqlite3
 import time

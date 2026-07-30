@@ -70,10 +70,10 @@ class TradingEngine:
         
         # Inject config values into state
         self.symbols = self.active_config.universe
-        self.capital = 500
+        self.capital = 547.41  # Initial deposit (531.5 + 15.91)
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
-        self.last_signal_hour = None  # 整点信号锁
+        self.last_signal_hour = self._load_last_signal_hour()  # 从数据库加载，防止重启重复处理
 
         # Inject Alpha Engine Parameters
         self.alpha.lookback = self.active_config.factor_params.get('lookback', 168)
@@ -100,12 +100,23 @@ class TradingEngine:
                 self.exchange.set_safe_leverage_and_margin_mode(self.symbols, leverage=1)
                 # Fetch actual account balance at startup to avoid drawdown false alarm
                 balance = self.exchange.get_balance()
-                if balance and balance.get('total') is not None and balance.get('total') > 0:
-                    self.capital = balance['total']
+                if balance and balance.get('margin') is not None and balance.get('margin') > 0:
+                    self.capital = balance['margin']
                     self.drawdown_monitor.peak_equity = self.capital
                     print(f"  [Engine] Initialized capital to actual Binance equity at startup: {self.capital:.2f} USDT")
             except Exception as e:
                 print(f"  [Engine] Warning: Startup balance check or leverage setup failed: {e}")
+                # BUG-011: Fallback to last known capital from database
+                try:
+                    with get_connection("trading_log.db") as conn:
+                        conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value REAL)")
+                        row = conn.execute("SELECT value FROM shadow_state WHERE key='capital'").fetchone()
+                        if row and row[0] > 0:
+                            self.capital = row[0]
+                            self.drawdown_monitor.peak_equity = self.capital
+                            print(f"  [Engine] Loaded last known capital from database as fallback: {self.capital:.2f} USDT")
+                except Exception as db_err:
+                    print(f"  [Engine] Warning: Failed to load fallback capital from database: {db_err}")
         else:
             # Shadow mode: load last saved capital from database to continue from previous state
             try:
@@ -116,14 +127,59 @@ class TradingEngine:
                         self.capital = row[0]
                         self.drawdown_monitor.peak_equity = self.capital
                         print(f"  [Engine] Loaded previous shadow capital from database at startup: {self.capital:.2f} USDT")
+
+                    # BUG-002: 恢复 peak_prices
+                    peak_rows = conn.execute("SELECT key, value FROM shadow_state WHERE key LIKE 'peak_%'").fetchall()
+                    for row in peak_rows:
+                        symbol = row[0].replace('peak_', '')
+                        self.peak_prices[symbol] = row[1]
+                    if peak_rows:
+                        print(f"  [Engine] Loaded peak_prices from database: {self.peak_prices}")
             except Exception as e:
                 print(f"  [Engine] Warning: Failed to load previous shadow capital at startup: {e}")
+
+        # 恢复条件单状态
+        self._reconcile_stop_orders_on_startup()
+
+    def _reconcile_stop_orders_on_startup(self):
+        """启动时对账：检查交易所上的条件单与本地记录是否一致"""
+        if self.mode not in ['real', 'paper']:
+            return
+
+        try:
+            active_stops = self._get_active_stop_orders()
+            if not active_stops:
+                print("  [Engine] No active stop orders to reconcile")
+                return
+
+            print(f"  [Engine] Reconciling {len(active_stops)} symbols with active stop orders...")
+
+            for symbol, stops in active_stops.items():
+                # 检查交易所上的条件单
+                try:
+                    exchange_stops = self.exchange.fetch_open_orders(symbol, params={'stop': True})
+                    exchange_stop_ids = {o['id'] for o in exchange_stops}
+
+                    # 检查本地记录的条件单是否还在交易所上
+                    for order_type, stop_info in stops.items():
+                        order_id = stop_info['order_id']
+                        if order_id not in exchange_stop_ids:
+                            print(f"  [Engine] Stop order {order_type} for {symbol} ({order_id}) not found on exchange, removing from local records")
+                            self._delete_active_stop_order(symbol, order_type)
+                        else:
+                            print(f"  [Engine] Stop order {order_type} for {symbol} ({order_id}) verified on exchange")
+
+                except Exception as e:
+                    print(f"  [Engine] Warning: Failed to reconcile stop orders for {symbol}: {e}")
+
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to reconcile stop orders on startup: {e}")
 
     def _get_active_trade_id(self, symbol: str) -> str:
         try:
             with get_connection("trading_log.db") as conn:
                 row = conn.execute(
-                    "SELECT trade_id FROM orders WHERE symbol=? ORDER BY created_at DESC LIMIT 1",
+                    "SELECT trade_id FROM event_log WHERE symbol=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
                     (symbol,)
                 ).fetchone()
             if row and row[0]:
@@ -139,7 +195,7 @@ class TradingEngine:
             if active_id and not active_id.startswith("EXIT_"):
                 with get_connection("trading_log.db") as conn:
                     row = conn.execute(
-                        "SELECT created_at FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                        "SELECT created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
                         (active_id,)
                     ).fetchone()
                     if row:
@@ -147,6 +203,295 @@ class TradingEngine:
         except Exception as e:
             print(f"  [Engine] Warning: Failed to fetch entry time for {symbol}: {e}")
         return None
+
+    def _load_last_signal_hour(self) -> str:
+        """从数据库加载last_signal_hour，防止重启后重复处理"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value REAL)")
+                row = conn.execute("SELECT value FROM shadow_state WHERE key='last_signal_hour'").fetchone()
+                if row and row[0]:
+                    return row[0]
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to load last_signal_hour: {e}")
+        return None
+
+    def _save_last_signal_hour(self, ts: str):
+        """保存last_signal_hour到数据库"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value REAL)")
+                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('last_signal_hour', ts))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to save last_signal_hour: {e}")
+
+    def _save_peak_price(self, symbol: str, price: float):
+        """BUG-002: 保存peak_price到数据库，防止进程重启后丢失"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value REAL)")
+                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (f'peak_{symbol}', price))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to save peak_price for {symbol}: {e}")
+
+    def _delete_peak_price(self, symbol: str):
+        """BUG-002: 删除peak_price记录"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("DELETE FROM shadow_state WHERE key = ?", (f'peak_{symbol}',))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to delete peak_price for {symbol}: {e}")
+
+    def _save_active_stop_order(self, symbol: str, order_type: str, order_id: str, price: float):
+        """保存活跃的条件单到数据库"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS active_stop_orders (
+                        symbol TEXT,
+                        order_type TEXT,
+                        order_id TEXT,
+                        price REAL,
+                        created_at TEXT,
+                        PRIMARY KEY (symbol, order_type)
+                    )
+                """)
+                conn.execute("""
+                    INSERT OR REPLACE INTO active_stop_orders (symbol, order_type, order_id, price, created_at)
+                    VALUES (?, ?, ?, ?, ?)
+                """, (symbol, order_type, order_id, price, datetime.now().isoformat()))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to save active stop order: {e}")
+
+    def _delete_active_stop_order(self, symbol: str, order_type: str = None):
+        """删除活跃的条件单记录"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                if order_type:
+                    conn.execute("DELETE FROM active_stop_orders WHERE symbol=? AND order_type=?", (symbol, order_type))
+                else:
+                    conn.execute("DELETE FROM active_stop_orders WHERE symbol=?", (symbol,))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to delete active stop order: {e}")
+
+    def _get_active_stop_orders(self) -> dict:
+        """获取所有活跃的条件单"""
+        result = {}
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("""
+                    CREATE TABLE IF NOT EXISTS active_stop_orders (
+                        symbol TEXT,
+                        order_type TEXT,
+                        order_id TEXT,
+                        price REAL,
+                        created_at TEXT,
+                        PRIMARY KEY (symbol, order_type)
+                    )
+                """)
+                rows = conn.execute("SELECT symbol, order_type, order_id, price FROM active_stop_orders").fetchall()
+                for row in rows:
+                    symbol, order_type, order_id, price = row
+                    if symbol not in result:
+                        result[symbol] = {}
+                    result[symbol][order_type] = {'order_id': order_id, 'price': price}
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to get active stop orders: {e}")
+        return result
+
+    def _cleanup_active_stop_orders(self, symbol: str):
+        """平仓后清理所有条件单（止损+止盈）"""
+        try:
+            # 获取数据库中保存的条件单ID
+            active_orders = self._get_active_stop_orders()
+            has_orders = False
+            if symbol in active_orders:
+                for order_type, order_info in active_orders[symbol].items():
+                    order_id = order_info.get('order_id')
+                    if order_id:
+                        has_orders = True
+                        try:
+                            self.exchange.cancel_order_by_id(symbol, order_id)
+                            print(f"  [Engine] Cancelled {order_type} order: {order_id}")
+                        except Exception as e:
+                            print(f"  [Engine] Warning: Failed to cancel {order_type} {order_id}: {e}")
+
+            # 只在有订单时才取消所有挂单
+            if has_orders:
+                self.exchange.cancel_all_orders(symbol)
+
+            # 删除本地记录
+            self._delete_active_stop_order(symbol)
+            if has_orders:
+                print(f"  [Engine] Cleaned up all orders for {symbol}")
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to cleanup orders for {symbol}: {e}")
+
+    def _execute_exit(self, symbol: str, reason: str, positions: dict) -> bool:
+        """
+        统一平仓入口 - 所有平仓逻辑走这个方法。
+
+        Args:
+            symbol: 交易对
+            reason: 退出原因 (signal/fixed_sl/trailing_sl/take_profit/timeout)
+            positions: 持仓字典
+
+        Returns:
+            是否成功平仓
+        """
+        if symbol not in positions:
+            return False
+
+        pos = positions[symbol]
+        pos_side = pos.get('side', 'long')
+        entry_price = pos.get('entry_price', 0)
+        qty = pos.get('quantity', 0)
+        entry_time = pos.get('entry_time', '')
+
+        if entry_price == 0 or qty == 0:
+            print(f"  [Engine] Cannot exit {symbol}: invalid entry_price or quantity")
+            return False
+
+        # 获取活跃交易ID
+        active_id = self._get_active_trade_id(symbol)
+
+        # 计算当前价格和PnL
+        current_price = self.exchange.get_price(symbol) or entry_price
+        if pos_side == 'long':
+            pnl_pct = current_price / entry_price - 1
+        else:
+            pnl_pct = -(current_price / entry_price - 1)
+
+        print(f'  EXIT {symbol}: {reason} (pnl={pnl_pct:+.2%})')
+
+        # 创建退出订单
+        exit_side = 'sell' if pos_side == 'long' else 'buy'
+        exit_order = Order(
+            id=str(uuid.uuid4())[:8],
+            symbol=symbol,
+            direction=Direction.FLAT,
+            order_type=OrderType.MARKET,
+            quantity=qty,
+            price=None,
+            intent=None,
+        )
+        exit_order.trade_id = active_id
+
+        # Log Event ORDER_SUBMITTED
+        event_log.order_submitted(
+            active_id,
+            symbol,
+            exit_order.id,
+            Direction.FLAT.name,
+            exit_order.quantity,
+            None
+        )
+
+        # 提交订单
+        if self.mode == 'shadow':
+            # Shadow模式：模拟成交
+            trade_info = self.exchange.positions.get(symbol, {})
+            exit_price = current_price
+            pnl = (exit_price - entry_price) * qty if pos_side == 'long' else (entry_price - exit_price) * qty
+            order_filled = True
+        else:
+            # Real/Paper模式：提交到交易所
+            trade_info = self.exchange.submit_order(exit_order)
+            if exit_order.status == OrderStatus.FILLED:
+                order_filled = True
+                exit_price = exit_order.filled_price
+                pnl = (exit_price - entry_price) * qty if pos_side == 'long' else (entry_price - exit_price) * qty
+            else:
+                print(f'    Failed to fill exit order for {symbol} on exchange!')
+                event_log.order_failed(active_id, symbol, 'Failed to fill exit order')
+                return False
+
+        # 取消条件单
+        if self.mode in ['real', 'paper']:
+            self._cleanup_active_stop_orders(symbol)
+
+        # Log ORDER_FILLED
+        event_log.order_filled(
+            active_id,
+            symbol,
+            exit_order.id,
+            exit_price,
+            qty,
+            exit_order.fee
+        )
+
+        # Log
+        self.monitor.log_order(exit_order)
+
+        # 创建交易记录
+        exit_type_map = {
+            'signal': ExitType.SIGNAL,
+            'fixed_sl': ExitType.STOP_LOSS,
+            'trailing_sl': ExitType.TRAILING_SL,
+            'take_profit': ExitType.TAKE_PROFIT,
+            'timeout': ExitType.TIMEOUT,
+        }
+
+        entry_dt = entry_time if isinstance(entry_time, datetime) else (
+            datetime.fromisoformat(entry_time.replace(' ', 'T')) if isinstance(entry_time, str) and entry_time else datetime.now()
+        )
+
+        trade_record = TradeRecord(
+            id=str(uuid.uuid4())[:8],
+            symbol=symbol,
+            direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
+            alpha_name="oiv_chg_6h",
+            entry_price=entry_price,
+            exit_price=exit_price,
+            quantity=qty,
+            entry_time=entry_dt,
+            exit_time=datetime.now(),
+            exit_type=exit_type_map.get(reason, ExitType.SIGNAL),
+            pnl=pnl,
+            pnl_pct=pnl_pct,
+            fee_total=exit_order.fee,
+            score=0,
+            confidence=0,
+            reason=reason,
+        )
+        trade_record.trade_id = active_id
+        self.monitor.log_trade(trade_record)
+
+        # Log POSITION_CLOSED
+        event_log.position_closed(
+            active_id,
+            symbol,
+            exit_price,
+            pnl,
+            pnl_pct,
+            reason
+        )
+
+        # Save DataSnapshot Exit
+        try:
+            hold_hours = (datetime.now() - entry_dt).total_seconds() / 3600
+            snapshot.save_exit_snapshot(
+                trade_id=active_id,
+                symbol=symbol,
+                exit_price=exit_price,
+                exit_type=reason,
+                pnl=pnl,
+                pnl_pct=pnl_pct,
+                hold_hours=hold_hours
+            )
+        except Exception as e:
+            print(f"  [Engine] Snapshot exit error: {e}")
+
+        print(f'    {symbol}: CLOSED pnl={pnl:+.2f} ({pnl_pct:+.2%})')
+        self.alert.trade_close(symbol, pnl, pnl_pct, reason)
+
+        # 清理状态与缓存，彻底避免重复记账与对账冲突
+        self.peak_prices.pop(symbol, None)
+        if hasattr(self.exchange, 'positions') and symbol in self.exchange.positions:
+            self.exchange.positions.pop(symbol, None)
+        positions.pop(symbol, None)
+
+        return True
 
     def _get_daily_pnl_pct(self) -> float:
         """Calculate daily PnL percentage based on equity since midnight."""
@@ -179,8 +524,17 @@ class TradingEngine:
             health_score = health_data.get('avg_health', 100)
         except Exception as e:
             print(f"  [Engine] Warning checking health score: {e}")
-            
-        dd_state = self.drawdown_monitor.check_drawdown(self.capital, daily_pnl_pct=daily_pnl_pct, health_score=health_score)
+
+        # Check drawdown with real margin balance (including unrealized pnl)
+        margin_equity = self.capital
+        try:
+            balance = self.exchange.get_balance()
+            if balance and balance.get('margin') is not None and balance.get('margin') > 0:
+                margin_equity = balance['margin']
+        except Exception as e:
+            print(f"  [Engine] Warning fetching margin balance for drawdown check: {e}")
+
+        dd_state = self.drawdown_monitor.check_drawdown(margin_equity, daily_pnl_pct=daily_pnl_pct, health_score=health_score)
         if dd_state.should_stop:
             print(f"🚨 KILL SWITCH ACTIVE: {dd_state.stop_reason}")
             self.alert.error(f"实盘交易熔断挂起！原因: {dd_state.stop_reason}")
@@ -190,39 +544,22 @@ class TradingEngine:
             # will still be monitored and exited for risk management (TP/SL) even under circuit breaker.
             return
 
-        # 0.1 Check hourly signal lock
-        latest_ts = None
-        try:
-            with get_connection("alpha_os.db") as conn:
-                row = conn.execute("SELECT MAX(ts) FROM ohlcv_1h").fetchone()
-            if row:
-                latest_ts = row[0]
-        except Exception as e:
-            print(f'  [Engine] Error checking latest K-line timestamp: {e}')
-
-        # If it's already processed, skip signal generation
-        if latest_ts and self.last_signal_hour == latest_ts:
-            print(f'  [Alpha Engine] Hour {latest_ts} already processed. Skipping signal generation (checking exits only).')
-            return
-
-        print(f'\n[{datetime.now().strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Processing New Hour: {latest_ts}')
+        # 0.1 Update capital and log cycle header
+        print(f'\n[{datetime.now().strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Polling Alpha Engine...')
 
         # Update capital from Binance balance before order sizing
         balance = self.exchange.get_balance()
-        if balance and balance.get('total') is not None and balance.get('total') > 0:
-            self.capital = balance['total']
+        if balance and balance.get('margin') is not None and balance.get('margin') > 0:
+            self.capital = balance['margin']
             print(f'  [Engine] Updated capital to actual Binance equity: {self.capital:.2f} USDT')
             event_log.log(EventType.CAPITAL_UPDATED, data={'capital': self.capital})
-
-        if latest_ts:
-            self.last_signal_hour = latest_ts
 
         # 1. Alpha Engine: Generate signals
         print('  [1/6] Alpha Engine...')
         raw_signals = self.alpha.generate_signals(self.symbols)
         signal_map = {s.symbol: s for s in raw_signals}
 
-        # Generate FLAT signals for symbols without signals
+        # Generate signals for all symbols
         positions = self.exchange.get_positions()
         if positions is None:
             print('  [Engine] CRITICAL: Positions API returned None. Aborting cycle for safety.')
@@ -243,17 +580,7 @@ class TradingEngine:
                         # Reversal - will be handled by OrderManager
                         pass
                 signals.append(sig)
-            else:
-                # No signal - generate FLAT
-                flat_signal = AlphaSignal(
-                    symbol=symbol,
-                    direction=Direction.FLAT,
-                    score=0,
-                    confidence=0,
-                    reason='No signal',
-                    alpha_name='oi_val_chg_24h',
-                )
-                signals.append(flat_signal)
+            # 如果Alpha Engine没有返回信号（信号锁），不生成FLAT，保持现有仓位
 
         # Log all signals
         for sig in signals:
@@ -270,7 +597,8 @@ class TradingEngine:
                     reason=sig.reason
                 )
             else:
-                print(f'    {sig.symbol}: FLAT')
+                if sig.symbol in positions:
+                    print(f'    {sig.symbol}: FLAT (Active Position Exit Signal)')
 
         # Load prices for FLAT signal handling
         if self.mode == 'shadow':
@@ -284,104 +612,25 @@ class TradingEngine:
                     if row:
                         self.exchange.set_price(symbol, row[0])
 
-        # Handle FLAT signals - close positions
+        # Handle FLAT signals - close positions (使用统一平仓方法)
         flat_signals = [s for s in signals if s.direction == Direction.FLAT]
         for sig in flat_signals:
             if sig.symbol in positions:
                 print(f'    Closing {sig.symbol} position (FLAT signal)')
-                # Create exit order
+                self._execute_exit(sig.symbol, 'signal', positions)
+
+        # Handle Reversal signals (反手信号：持多收空 / 持空收多) — 原子平掉旧持仓，为开出反向新仓铺平道路！
+        active_signals = [s for s in signals if s.direction != Direction.FLAT]
+        for sig in active_signals:
+            if sig.symbol in positions:
                 pos = positions[sig.symbol]
-                active_id = self._get_active_trade_id(sig.symbol)
-                
-                exit_order = Order(
-                    id=str(uuid.uuid4())[:8],
-                    symbol=sig.symbol,
-                    direction=Direction.FLAT,
-                    order_type=OrderType.MARKET,
-                    quantity=pos.get('quantity', 0),
-                    price=None,
-                    intent=None,
-                )
-                exit_order.trade_id = active_id
-                
-                # Log Event ORDER_SUBMITTED
-                event_log.order_submitted(
-                    active_id,
-                    sig.symbol,
-                    exit_order.id,
-                    Direction.FLAT.name,
-                    exit_order.quantity,
-                    None
-                )
-                
-                trade_info = self.exchange.submit_order(exit_order)
-                if exit_order.status.value == 'filled':
-                    if self.mode in ['real', 'paper']:
-                        self.exchange.cancel_all_orders(sig.symbol)
-                    self.monitor.log_order(exit_order)
-                    # Log Event ORDER_FILLED
-                    event_log.order_filled(
-                        active_id,
-                        sig.symbol,
-                        exit_order.id,
-                        exit_order.filled_price,
-                        exit_order.filled_quantity,
-                        exit_order.fee
-                    )
-                    
-                    if trade_info:
-                        entry_time_str = trade_info.get('entry_time', '')
-                        trade_record = TradeRecord(
-                            id=str(uuid.uuid4())[:8],
-                            symbol=trade_info['symbol'],
-                            direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
-                            alpha_name='oi_val_chg_24h',
-                            entry_price=trade_info['entry_price'],
-                            exit_price=trade_info['exit_price'],
-                            quantity=trade_info['quantity'],
-                            entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
-                            exit_time=datetime.now(),
-                            exit_type=ExitType.SIGNAL,
-                            pnl=trade_info['pnl'],
-                            pnl_pct=trade_info['pnl_pct'],
-                            fee_total=trade_info['fee'],
-                            score=0,
-                            confidence=0,
-                            reason='FLAT signal',
-                        )
-                        trade_record.trade_id = active_id
-                        self.monitor.log_trade(trade_record)
-                        
-                        # Log Event POSITION_CLOSED
-                        event_log.position_closed(
-                            active_id,
-                            sig.symbol,
-                            trade_record.exit_price,
-                            trade_record.pnl,
-                            trade_record.pnl_pct,
-                            'signal'
-                        )
-                        
-                        # Save DataSnapshot Exit
-                        try:
-                            hold_hours = (datetime.now() - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
-                            snapshot.save_exit_snapshot(
-                                trade_id=active_id,
-                                symbol=sig.symbol,
-                                exit_price=trade_record.exit_price,
-                                exit_type='signal',
-                                pnl=trade_record.pnl,
-                                pnl_pct=trade_record.pnl_pct,
-                                hold_hours=hold_hours
-                            )
-                        except Exception as e:
-                            print(f"  [Engine] Snapshot exit error: {e}")
-                            
-                        print(f'    {sig.symbol}: CLOSED pnl={trade_info["pnl"]:+.2f} ({trade_info["pnl_pct"]:+.2%})')
-                        self.alert.trade_close(sig.symbol, trade_info['pnl'], trade_info['pnl_pct'], 'FLAT signal')
+                pos_side = 'long' if pos.get('side') == 'long' else 'short'
+                if (pos_side == 'long' and sig.direction == Direction.SHORT) or \
+                   (pos_side == 'short' and sig.direction == Direction.LONG):
+                    print(f'    [Engine] Atomic Reversal for {sig.symbol}: Closing {pos_side.upper()} before opening {sig.direction.name}')
+                    self._execute_exit(sig.symbol, 'reversal_signal', positions)
 
         # Filter to only non-FLAT signals for trading
-        active_signals = [s for s in signals if s.direction != Direction.FLAT]
         if active_signals:
             signals = active_signals
             
@@ -440,19 +689,35 @@ class TradingEngine:
                                     self.exchange.set_price(symbol, row[0])
                 else:
                     for symbol in self.symbols:
-                        price = self.exchange.get_price(f'{symbol}/USDT:USDT')
+                        price = self.exchange.get_price(symbol)
                         if price:
                             current_prices[symbol] = price
 
                 positions = self.exchange.get_positions()
+                
+                # 获取实际可用自由保证金（开启第三仓/扫尾仓最大额度全开模式）
+                free_margin = None
+                if hasattr(self.exchange, 'get_balance'):
+                    try:
+                        bal = self.exchange.get_balance()
+                        if bal and 'free' in bal:
+                            free_margin = float(bal['free'])
+                    except Exception as e:
+                        print(f'    [Engine] Warning: Could not fetch free margin: {e}')
+
                 orders = []
                 for intent in intents:
                     price = current_prices.get(intent.symbol)
                     if price:
-                        order = self.order_mgr.process_intent(intent, price, self.capital, positions)
+                        order = self.order_mgr.process_intent(
+                            intent, price, self.capital, positions,
+                            available_free_margin=free_margin
+                        )
                         if order:
                             orders.append(order)
                             print(f'    {order.symbol}: {order.order_type.value} qty={order.quantity:.4f}')
+                            if free_margin is not None:
+                                free_margin = max(0.0, free_margin - (order.quantity * price))
 
                 if orders:
                     # 5. Execution Engine: Submit orders
@@ -470,34 +735,36 @@ class TradingEngine:
                         )
                         
                         trade_info = self.exchange.submit_order(order)
-                        if order.status.value == 'filled':
+                        if order.status == OrderStatus.FILLED:
                             self.monitor.log_order(order)
                             self.order_mgr.on_order_filled(order)
                             print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
                             self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
-                            
-                            # Log ORDER_FILLED
-                            event_log.order_filled(
-                                order.trade_id,
-                                order.symbol,
-                                order.id,
-                                order.filled_price,
-                                order.filled_quantity,
-                                order.fee
-                            )
-                            
-                            # Log Event POSITION_OPENED (if opening or reversing to a new position)
+
+                            # 批量写入关键事件（原子性）
                             if order.direction != Direction.FLAT:
-                                event_log.position_opened(
-                                    order.trade_id,
-                                    order.symbol,
-                                    order.direction.name,
-                                    order.filled_price,
-                                    order.filled_quantity
+                                event_log.log_batch([
+                                    (EventType.ORDER_FILLED, order.trade_id, order.symbol, {
+                                        'order_id': order.id,
+                                        'filled_price': order.filled_price,
+                                        'filled_quantity': order.filled_quantity,
+                                        'fee': order.fee,
+                                    }),
+                                    (EventType.POSITION_OPENED, order.trade_id, order.symbol, {
+                                        'direction': order.direction.name,
+                                        'entry_price': order.filled_price,
+                                        'quantity': order.filled_quantity,
+                                    }),
+                                ])
+                            else:
+                                event_log.order_filled(
+                                    order.trade_id, order.symbol, order.id,
+                                    order.filled_price, order.filled_quantity, order.fee
                                 )
                                 
                                 # Submit exchange-hosted Stop Loss for real/paper modes
                                 if self.mode in ['real', 'paper']:
+                                    # Submit exchange-hosted Stop Loss
                                     try:
                                         sl_pct = order.intent.stop_loss if (order.intent and order.intent.stop_loss) else self.risk.default_sl
                                         sl_side = 'sell' if order.direction == Direction.LONG else 'buy'
@@ -506,12 +773,43 @@ class TradingEngine:
                                         sl_id = self.exchange.submit_stop_loss(order.symbol, sl_side, order.filled_quantity, sl_price)
                                         if sl_id:
                                             print(f"    [Engine] Exchange Stop Loss order set successfully: {sl_id}")
+                                            event_log.log(EventType.ORDER_SUBMITTED, trade_id=order.trade_id, symbol=order.symbol, data={'order_id': sl_id, 'type': 'stop_loss_market', 'price': sl_price})
+                                            self._save_active_stop_order(order.symbol, 'sl', sl_id, sl_price)
                                         else:
                                             print(f"    [Engine] CRITICAL: Failed to submit Exchange Stop Loss order for {order.symbol}!")
                                             self.alert.error(f"🚨 交易所挂单止损失败！标的: {order.symbol}")
                                     except Exception as e:
                                         print(f"    [Engine] Exchange Stop Loss submission error: {e}")
+
+                                    # Submit exchange-hosted Take Profit
+                                    try:
+                                        tp_pct = order.intent.take_profit if (order.intent and order.intent.take_profit) else self.risk.default_tp
+                                        tp_side = 'sell' if order.direction == Direction.LONG else 'buy'
+                                        tp_price = order.filled_price * (1 + tp_pct) if order.direction == Direction.LONG else order.filled_price * (1 - tp_pct)
+                                        print(f"    [Engine] Submitting exchange-hosted Take Profit for {order.symbol} at {tp_price:.4f}...")
+                                        tp_id = self.exchange.submit_take_profit(order.symbol, tp_side, order.filled_quantity, tp_price)
+                                        if tp_id:
+                                            print(f"    [Engine] Exchange Take Profit order set successfully: {tp_id}")
+                                            event_log.log(EventType.ORDER_SUBMITTED, trade_id=order.trade_id, symbol=order.symbol, data={'order_id': tp_id, 'type': 'take_profit_limit', 'price': tp_price})
+                                            self._save_active_stop_order(order.symbol, 'tp', tp_id, tp_price)
+                                        else:
+                                            print(f"    [Engine] Failed to submit Exchange Take Profit order for {order.symbol}!")
+                                    except Exception as e:
+                                        print(f"    [Engine] Exchange Take Profit submission error: {e}")
                             
+                            # 更新processed_signals状态（开仓成功）
+                            if order.direction != Direction.FLAT:
+                                try:
+                                    with get_connection("trading_log.db") as conn:
+                                        current_hour = (datetime.utcnow().hour // 6) * 6
+                                        current_period = f"{datetime.utcnow().strftime('%Y-%m-%d')}-{str(current_hour).zfill(2)}"
+                                        conn.execute(
+                                            "UPDATE processed_signals SET executed=1, execution_result='opened', order_id=? WHERE symbol=? AND signal_period=? AND direction=? AND executed=0",
+                                            (order.exchange_order_id, order.symbol, current_period, order.direction.name)
+                                        )
+                                except Exception as e:
+                                    print(f"  [Engine] Warning: Failed to update processed_signals: {e}")
+
                             # Save DataSnapshot Position
                             try:
                                 snapshot.save_position_snapshot(
@@ -535,11 +833,11 @@ class TradingEngine:
                                     id=str(uuid.uuid4())[:8],
                                     symbol=trade_info['symbol'],
                                     direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
-                                    alpha_name='oi_val_chg_24h',
+                                    alpha_name="oiv_chg_6h",
                                     entry_price=trade_info['entry_price'],
                                     exit_price=trade_info['exit_price'],
                                     quantity=trade_info['quantity'],
-                                    entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
+                                    entry_time=entry_time_str if isinstance(entry_time_str, datetime) else (datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else datetime.now()),
                                     exit_time=datetime.now(),
                                     exit_type=ExitType.SIGNAL,
                                     pnl=trade_info['pnl'],
@@ -563,10 +861,23 @@ class TradingEngine:
                                     trade_record.pnl_pct,
                                     'signal'
                                 )
-                                
+
+                                # 更新processed_signals状态
+                                try:
+                                    with get_connection("trading_log.db") as conn:
+                                        # 根据symbol和period找到对应的processed_signal
+                                        current_hour = (datetime.utcnow().hour // 6) * 6
+                                        current_period = f"{datetime.utcnow().strftime('%Y-%m-%d')}-{str(current_hour).zfill(2)}"
+                                        conn.execute(
+                                            "UPDATE processed_signals SET executed=1, execution_result='closed' WHERE symbol=? AND signal_period=? AND executed=1",
+                                            (trade_info['symbol'], current_period)
+                                        )
+                                except Exception as e:
+                                    print(f"  [Engine] Warning: Failed to update processed_signals: {e}")
+
                                 # Save DataSnapshot Exit
                                 try:
-                                    hold_hours = (datetime.now() - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
+                                    hold_hours = (datetime.now() - (entry_time_str if isinstance(entry_time_str, datetime) else datetime.fromisoformat(entry_time_str.replace(' ', 'T')))).total_seconds() / 3600 if entry_time_str else 0
                                     snapshot.save_exit_snapshot(
                                         trade_id=order.trade_id,
                                         symbol=trade_info['symbol'],
@@ -580,6 +891,19 @@ class TradingEngine:
                                     print(f"  [Engine] Snapshot exit error: {e}")
                         else:
                             event_log.order_failed(order.trade_id, order.symbol, 'Order execution failed on exchange')
+                            self.order_mgr.on_order_cancelled(order)
+                            # 标记processed_signals为失败
+                            if order.direction != Direction.FLAT:
+                                try:
+                                    with get_connection("trading_log.db") as conn:
+                                        current_hour = (datetime.utcnow().hour // 6) * 6
+                                        current_period = f"{datetime.utcnow().strftime('%Y-%m-%d')}-{str(current_hour).zfill(2)}"
+                                        conn.execute(
+                                            "UPDATE processed_signals SET executed=-1, execution_result='failed' WHERE symbol=? AND signal_period=? AND direction=? AND executed=0",
+                                            (order.symbol, current_period, order.direction.name)
+                                        )
+                                except Exception as e:
+                                    print(f"  [Engine] Warning: Failed to update processed_signals: {e}")
                 else:
                     print('    No orders generated')
             else:
@@ -587,16 +911,24 @@ class TradingEngine:
         else:
             print('    No active signals')
 
-        # 6. Monitor: Update equity
-        print('  [6/6] Monitor...')
-        positions = self.exchange.get_positions()
-        balance = self.exchange.get_balance()
-        equity = balance.get('total', self.capital)
-        self.monitor.log_equity(equity, self.capital, len(positions))
+        # 6. Monitor: Update equity and sync state to DB
+        self.sync_dashboard_state()
 
-        # Sync real positions to shadow_positions table for dashboard display
-        if self.mode != 'shadow':
-            try:
+    def sync_dashboard_state(self):
+        """Update equity and positions database tables for dashboard display."""
+        try:
+            positions = self.exchange.get_positions()
+            if positions is None:
+                return
+            balance = self.exchange.get_balance()
+            if not balance:
+                return
+            equity = balance.get('margin', self.capital)
+            self.capital = equity
+            self.monitor.log_equity(equity, self.capital, len(positions))
+
+            # Sync real positions to shadow_positions table for dashboard display
+            if self.mode != 'shadow':
                 with get_connection("trading_log.db") as conn:
                     conn.execute('DELETE FROM shadow_positions')
                     for sym, pos in positions.items():
@@ -606,8 +938,8 @@ class TradingEngine:
                              pos.get('unrealized_pnl', 0)))
                     conn.execute('INSERT OR REPLACE INTO shadow_state VALUES (?,?)',
                         ('capital', equity))
-            except Exception as e:
-                print(f'  [Monitor] Error syncing real positions to DB: {e}')
+        except Exception as e:
+            print(f'  [Engine] Error syncing dashboard state: {e}')
 
     def _reconcile_fallback_exit(self, symbol: str):
         """Fallback logging when we cannot fetch the exit trade from exchange."""
@@ -618,24 +950,26 @@ class TradingEngine:
             pos_side = 'long'
             with get_connection("trading_log.db") as conn:
                 row = conn.execute(
-                    "SELECT entry_price, created_at, direction FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                    "SELECT data, created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
                     (active_id,)
                 ).fetchone()
                 if row:
-                    entry_price = row[0]
+                    import json
+                    evt_data = json.loads(row[0])
+                    entry_price = evt_data.get('entry_price', 0)
                     entry_time_str = row[1]
-                    pos_side = 'long' if row[2] == 'LONG' else 'short'
+                    pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
 
             exit_price = entry_price if entry_price > 0 else 0
             trade_record = TradeRecord(
                 id=str(uuid.uuid4())[:8],
                 symbol=symbol,
                 direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-                alpha_name='oi_val_chg_24h',
+                alpha_name="oiv_chg_6h",
                 entry_price=entry_price,
                 exit_price=exit_price,
                 quantity=0.0,
-                entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else datetime.now(),
+                entry_time=datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else datetime.now(),
                 exit_time=datetime.now(),
                 exit_type=ExitType.STOP_LOSS,
                 pnl=0.0,
@@ -682,13 +1016,15 @@ class TradingEngine:
             
             with get_connection("trading_log.db") as conn:
                 row = conn.execute(
-                    "SELECT entry_price, created_at, direction FROM orders WHERE trade_id=? AND direction != 'FLAT' ORDER BY created_at DESC LIMIT 1",
+                    "SELECT data, created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
                     (active_id,)
                 ).fetchone()
                 if row:
-                    entry_price = row[0]
+                    import json
+                    evt_data = json.loads(row[0])
+                    entry_price = evt_data.get('entry_price', 0)
                     entry_time_str = row[1]
-                    pos_side = 'long' if row[2] == 'LONG' else 'short'
+                    pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
 
             # Calculate PnL
             if entry_price > 0 and qty > 0:
@@ -704,24 +1040,36 @@ class TradingEngine:
 
             pnl -= fee
 
+            # Determine exit reason dynamically based on PnL
+            if pnl >= 0:
+                reconcile_reason = 'take_profit'
+                exit_type_val = ExitType.TAKE_PROFIT
+                evt_type_val = EventType.TAKE_PROFIT_TRIGGERED
+                readable_reason = 'Exchange Take Profit Triggered'
+            else:
+                reconcile_reason = 'fixed_sl'
+                exit_type_val = ExitType.STOP_LOSS
+                evt_type_val = EventType.STOP_LOSS_TRIGGERED
+                readable_reason = 'Exchange Stop Loss Triggered'
+
             # Generate completed TradeRecord
             trade_record = TradeRecord(
                 id=str(uuid.uuid4())[:8],
                 symbol=symbol,
                 direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-                alpha_name='oi_val_chg_24h',
+                alpha_name="oiv_chg_6h",
                 entry_price=entry_price if entry_price > 0 else exit_price,
                 exit_price=exit_price,
                 quantity=qty,
-                entry_time=datetime.fromisoformat(entry_time_str) if entry_time_str else exit_time,
+                entry_time=datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else exit_time,
                 exit_time=exit_time,
-                exit_type=ExitType.STOP_LOSS,
+                exit_type=exit_type_val,
                 pnl=pnl,
                 pnl_pct=pnl_pct,
                 fee_total=fee,
                 score=0,
                 confidence=0,
-                reason='Exchange Stop Loss Triggered',
+                reason=readable_reason,
             )
             trade_record.trade_id = active_id
 
@@ -729,24 +1077,24 @@ class TradingEngine:
             self.monitor.log_trade(trade_record)
 
             # Log events
-            event_log.log(EventType.STOP_LOSS_TRIGGERED, trade_id=active_id, symbol=symbol, data={'pnl': pnl, 'pnl_pct': pnl_pct})
+            event_log.log(evt_type_val, trade_id=active_id, symbol=symbol, data={'pnl': pnl, 'pnl_pct': pnl_pct})
             event_log.position_closed(
                 active_id,
                 symbol,
                 exit_price,
                 pnl,
                 pnl_pct,
-                'fixed_sl'
+                reconcile_reason
             )
 
             # Save exit snapshot
             try:
-                hold_hours = (exit_time - datetime.fromisoformat(entry_time_str)).total_seconds() / 3600 if entry_time_str else 0
+                hold_hours = (exit_time - (entry_time_str if isinstance(entry_time_str, datetime) else datetime.fromisoformat(entry_time_str.replace(' ', 'T')))).total_seconds() / 3600 if entry_time_str else 0
                 snapshot.save_exit_snapshot(
                     trade_id=active_id,
                     symbol=symbol,
                     exit_price=exit_price,
-                    exit_type='fixed_sl',
+                    exit_type=reconcile_reason,
                     pnl=pnl,
                     pnl_pct=pnl_pct,
                     hold_hours=hold_hours
@@ -755,8 +1103,16 @@ class TradingEngine:
                 print(f"  [Reconcile] Snapshot exit error: {e}")
 
             # Send Telegram Alert
-            self.alert.trade_close(symbol, pnl, pnl_pct, 'Exchange Stop Loss Triggered')
+            self.alert.trade_close(symbol, pnl, pnl_pct, readable_reason)
             print(f"  [Reconcile] Success: Reconciled trade {active_id} for {symbol} (PnL: {pnl:+.2f} USDT, {pnl_pct:+.2%})")
+            
+            # Cancel all other open orders on external exit
+            if self.mode in ['real', 'paper']:
+                try:
+                    self._cleanup_active_stop_orders(symbol)
+                    print(f"  [Reconcile] Cancelled remaining orders for {symbol} after external exit.")
+                except Exception as cancel_err:
+                    print(f"  [Reconcile] Error cancelling other orders on external exit: {cancel_err}")
 
         except Exception as e:
             print(f"  [Reconcile] Error during external trade reconciliation: {e}")
@@ -768,10 +1124,20 @@ class TradingEngine:
 
     def check_exits(self):
         """Check all positions for TP/SL/Trail/Timeout exits."""
+        reconciled_symbols = set()
         positions = self.exchange.get_positions()
         if positions is None:
             print('  [Engine] CRITICAL: Positions API returned None. Aborting exit check for safety.')
             return
+
+        # Double Check: Clean up any orphan orders for symbols with NO active positions on exchange to avoid reverse trade traps
+        if self.mode in ['real', 'paper']:
+            for symbol in self.symbols:
+                if symbol not in positions:
+                    try:
+                        self._cleanup_active_stop_orders(symbol)
+                    except Exception as e:
+                        pass
 
         # 1. Reconciliation: Check if any locally tracked position has been closed on the exchange
         if self.mode in ['real', 'paper']:
@@ -779,7 +1145,9 @@ class TradingEngine:
                 if symbol not in positions:
                     # Position was closed externally!
                     print(f"  [Engine] Position {symbol} was closed externally (likely Stop Loss triggered on exchange). Reconciling...")
+                    self.peak_prices.pop(symbol, None)
                     self._reconcile_external_exit(symbol)
+                    reconciled_symbols.add(symbol)
 
         if not positions:
             self.peak_prices.clear()
@@ -800,7 +1168,7 @@ class TradingEngine:
                         self.exchange.set_price(symbol, row[0])
         else:
             for symbol in positions:
-                price = self.exchange.get_price(f'{symbol}/USDT:USDT')
+                price = self.exchange.get_price(symbol)
                 if price:
                     current_prices[symbol] = price
 
@@ -811,6 +1179,7 @@ class TradingEngine:
             else:
                 pos['peak_price'] = pos.get('entry_price', current_prices.get(symbol, 0))
                 self.peak_prices[symbol] = pos['peak_price']
+                self._save_peak_price(symbol, pos['peak_price'])
             
             # Feed entry time from database in real/paper modes to enable max hold time exits
             if self.mode != 'shadow':
@@ -818,164 +1187,27 @@ class TradingEngine:
                 if entry_time:
                     pos['entry_time'] = entry_time
 
-        exits = self.risk.check_position_exits(positions, current_prices)
+        exits = self.risk.check_position_exits(positions, current_prices, mode=self.mode)
+        # Skip symbols already reconciled to avoid duplicate trades
         for exit_info in exits:
-            symbol = exit_info['symbol']
-            reason = exit_info['reason']
-            pnl_pct = exit_info['pnl_pct']
-            print(f'  EXIT {symbol}: {reason} (pnl={pnl_pct:+.2%})')
-
-            pos = positions[symbol]
-            pos_side = pos.get('side', 'long')
-            qty = pos.get('quantity', 0)
-            entry_price = pos.get('entry_price', 0)
-            entry_time = pos.get('entry_time', '')
-
-            # Create exit order
-            exit_dir = Direction.SHORT if pos_side == 'long' else Direction.LONG
-            active_id = self._get_active_trade_id(symbol)
-            
-            order = Order(
-                id=str(uuid.uuid4())[:8],
-                symbol=symbol,
-                direction=exit_dir,
-                order_type=OrderType.MARKET,
-                quantity=qty,
-                price=None,
-                intent=None,
-            )
-            order.trade_id = active_id
-
-            # Log ORDER_SUBMITTED
-            event_log.order_submitted(
-                active_id,
-                symbol,
-                order.id,
-                exit_dir.name,
-                qty,
-                None
-            )
-
-            if self.mode == 'shadow':
-                order.filled_price = current_prices.get(symbol, 0)
-                order.filled_quantity = qty
-                order.fee = qty * order.filled_price * 0.0007
-                order.status = OrderStatus.FILLED
-                order.exchange_order_id = f'shadow_exit_{len(self.exchange.orders)}'
-                self.exchange.orders.append(order)
-
-                # Remove position and update balance
-                self.exchange.positions.pop(symbol, None)
-                exit_price = order.filled_price
-                if pos_side == 'long':
-                    pnl = (exit_price - entry_price) * qty
-                else:
-                    pnl = (entry_price - exit_price) * qty
-                self.exchange.balance['total'] += pnl - order.fee
-                self.exchange.balance['free'] = self.exchange.balance['total']
-                self.exchange._save_positions()
+            symbol = exit_info["symbol"]
+            reason = exit_info["reason"]
+            if symbol in reconciled_symbols:
+                print(f"  [Engine] Skipping exit for {symbol}: already reconciled")
             else:
-                # Real / paper mode exit order submission
-                success = self.exchange.submit_order(order)
-                if order.status == OrderStatus.FILLED:
-                    if self.mode in ['real', 'paper']:
-                        self.exchange.cancel_all_orders(symbol)
-                    exit_price = order.filled_price
-                    if pos_side == 'long':
-                        pnl = (exit_price - entry_price) * qty
-                    else:
-                        pnl = (entry_price - exit_price) * qty
-                else:
-                    print(f'    Failed to fill exit order for {symbol} on exchange!')
-                    event_log.order_failed(active_id, symbol, 'Failed to fill exit order')
-                    continue
-
-            # Log ORDER_FILLED
-            event_log.order_filled(
-                active_id,
-                symbol,
-                order.id,
-                order.filled_price,
-                order.filled_quantity,
-                order.fee
-            )
-
-            # Log
-            self.monitor.log_order(order)
-            exit_type_map = {
-                'fixed_sl': ExitType.STOP_LOSS,
-                'trailing_sl': ExitType.TRAILING_SL,
-                'take_profit': ExitType.TAKE_PROFIT,
-                'timeout': ExitType.TIMEOUT,
-            }
-            
-            # Map EventType for structured log
-            event_type_map = {
-                'fixed_sl': EventType.STOP_LOSS_TRIGGERED,
-                'trailing_sl': EventType.TRAILING_SL_TRIGGERED,
-                'take_profit': EventType.TAKE_PROFIT_TRIGGERED,
-                'timeout': EventType.TIMEOUT_TRIGGERED,
-            }
-            evt_type = event_type_map.get(reason, EventType.SIGNAL_EXIT_TRIGGERED)
-            
-            trade_record = TradeRecord(
-                id=str(uuid.uuid4())[:8],
-                symbol=symbol,
-                direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-                alpha_name='oi_val_chg_24h',
-                entry_price=entry_price,
-                exit_price=exit_price,
-                quantity=qty,
-                entry_time=datetime.fromisoformat(entry_time) if entry_time else datetime.now(),
-                exit_time=datetime.now(),
-                exit_type=exit_type_map.get(reason, ExitType.SIGNAL),
-                pnl=pnl,
-                pnl_pct=pnl_pct,
-                fee_total=order.fee,
-                score=0,
-                confidence=0,
-                reason=reason,
-            )
-            trade_record.trade_id = active_id
-            self.monitor.log_trade(trade_record)
-            
-            # Log POSITION_CLOSED and trigger exit event
-            event_log.log(evt_type, trade_id=active_id, symbol=symbol, data={'pnl': pnl, 'pnl_pct': pnl_pct})
-            event_log.position_closed(
-                active_id,
-                symbol,
-                exit_price,
-                pnl,
-                pnl_pct,
-                reason
-            )
-            
-            # Save DataSnapshot Exit
-            try:
-                hold_hours = (datetime.now() - datetime.fromisoformat(entry_time)).total_seconds() / 3600 if entry_time else 0
-                snapshot.save_exit_snapshot(
-                    trade_id=active_id,
-                    symbol=symbol,
-                    exit_price=exit_price,
-                    exit_type=reason,
-                    pnl=pnl,
-                    pnl_pct=pnl_pct,
-                    hold_hours=hold_hours
-                )
-            except Exception as e:
-                print(f"  [Engine] Snapshot exit error: {e}")
-                
-            print(f'    {symbol}: CLOSED pnl={pnl:+.2f} ({pnl_pct:+.2%})')
-            self.alert.trade_close(symbol, pnl, pnl_pct, reason)
-
+                self._execute_exit(symbol, reason, positions)
         # Update peak prices in memory from positions modified in check_position_exits
         for symbol, pos in positions.items():
             if 'peak_price' in pos:
+                old_peak = self.peak_prices.get(symbol, 0)
                 self.peak_prices[symbol] = pos['peak_price']
-                
+                if pos['peak_price'] != old_peak:
+                    self._save_peak_price(symbol, pos['peak_price'])
+
         # Clean up exited positions
         for symbol in list(self.peak_prices.keys()):
             if symbol not in positions:
+                self._delete_peak_price(symbol)
                 del self.peak_prices[symbol]
 
     def send_daily_report(self):
@@ -989,6 +1221,165 @@ class TradingEngine:
         except Exception as e:
             print(f'  [Engine] Daily report error: {e}')
 
+    def _submit_stop_orders_for_existing_positions(self):
+        """Submit stop loss and take profit orders for existing positions on startup."""
+        if self.mode not in ['real', 'paper']:
+            return
+
+        positions = self.exchange.get_positions()
+        if not positions:
+            return
+
+        for symbol, pos in positions.items():
+            try:
+                # Check if we already have active stop orders
+                active_orders = self._get_active_stop_orders()
+                if symbol in active_orders:
+                    print(f"  [Engine] {symbol} already has active stop orders, skipping")
+                    continue
+
+                pos_side = pos.get('side', 'long')
+                entry_price = pos.get('entry_price', 0)
+                qty = pos.get('quantity', 0)
+
+                if entry_price == 0 or qty == 0:
+                    continue
+
+                # Submit stop loss
+                sl_pct = self.risk.default_sl
+                sl_side = 'sell' if pos_side == 'long' else 'buy'
+                sl_price = entry_price * (1 - sl_pct) if pos_side == 'long' else entry_price * (1 + sl_pct)
+                sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
+                if sl_id:
+                    print(f"  [Engine] Submitted stop loss for {symbol}: {sl_id} at {sl_price:.2f}")
+                    self._save_active_stop_order(symbol, 'sl', sl_id, sl_price)
+
+                # Submit take profit
+                tp_pct = self.risk.default_tp
+                tp_side = 'sell' if pos_side == 'long' else 'buy'
+                tp_price = entry_price * (1 + tp_pct) if pos_side == 'long' else entry_price * (1 - tp_pct)
+                tp_id = self.exchange.submit_take_profit(symbol, tp_side, qty, tp_price)
+                if tp_id:
+                    print(f"  [Engine] Submitted take profit for {symbol}: {tp_id} at {tp_price:.2f}")
+                    self._save_active_stop_order(symbol, 'tp', tp_id, tp_price)
+
+            except Exception as e:
+                print(f"  [Engine] Error submitting stop orders for {symbol}: {e}")
+
+    def _verify_stop_orders(self):
+        """定期检查止损止盈单是否存在，如果消失则重新提交"""
+        try:
+            positions = self.exchange.get_positions()
+            if not positions:
+                return
+
+            for symbol, pos in positions.items():
+                try:
+                    # 检查交易所上的条件单
+                    exchange_stops = self.exchange.fetch_open_orders(symbol, params={'stop': True})
+                    exchange_stop_ids = {o['id'] for o in exchange_stops}
+
+                    # 检查本地记录的条件单
+                    active_orders = self._get_active_stop_orders()
+                    if symbol not in active_orders:
+                        # 本地没有记录，需要提交止损止盈
+                        print(f"  [Engine] No stop orders for {symbol}, submitting...")
+                        self._submit_stop_orders_for_existing_positions()
+                        continue
+
+                    # 检查每个条件单是否还在交易所上
+                    for order_type, stop_info in active_orders[symbol].items():
+                        order_id = stop_info.get('order_id')
+                        if order_id and order_id not in exchange_stop_ids:
+                            # 先检查仓位是否存在
+                            positions = self.exchange.get_positions()
+                            if not positions or symbol not in positions:
+                                # 仓位已平，删除本地记录
+                                self._delete_active_stop_order(symbol, order_type)
+                                print(f"  [Engine] {order_type} order {order_id} for {symbol} disappeared, position closed, cleaned up local record")
+                                continue
+
+                            print(f"  [Engine] {order_type} order {order_id} for {symbol} disappeared, resubmitting...")
+                            # 重新提交
+                            pos = positions[symbol]
+                            if order_type == 'sl':
+                                sl_pct = self.risk.default_sl
+                                sl_side = 'sell' if pos.get('side') == 'long' else 'buy'
+                                entry_price = pos.get('entry_price', 0)
+                                qty = pos.get('quantity', 0)
+                                sl_price = entry_price * (1 - sl_pct) if pos.get('side') == 'long' else entry_price * (1 + sl_pct)
+                                sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
+                                if sl_id:
+                                    self._save_active_stop_order(symbol, 'sl', sl_id, sl_price)
+                                    print(f"  [Engine] Resubmitted stop loss for {symbol}: {sl_id}")
+                            elif order_type == 'tp':
+                                tp_pct = self.risk.default_tp
+                                tp_side = 'sell' if pos.get('side') == 'long' else 'buy'
+                                entry_price = pos.get('entry_price', 0)
+                                qty = pos.get('quantity', 0)
+                                tp_price = entry_price * (1 + tp_pct) if pos.get('side') == 'long' else entry_price * (1 - tp_pct)
+                                tp_id = self.exchange.submit_take_profit(symbol, tp_side, qty, tp_price)
+                                if tp_id:
+                                    self._save_active_stop_order(symbol, 'tp', tp_id, tp_price)
+                                    print(f"  [Engine] Resubmitted take profit for {symbol}: {tp_id}")
+
+                except Exception as e:
+                    print(f"  [Engine] Error verifying stop orders for {symbol}: {e}")
+
+        except Exception as e:
+            print(f"  [Engine] Error in _verify_stop_orders: {e}")
+
+    def _reconcile_positions_on_startup(self):
+        """启动时对账：检查本地状态与交易所是否一致"""
+        if self.mode not in ['real', 'paper']:
+            return
+
+        try:
+            positions = self.exchange.get_positions()
+            if positions is None:
+                print("  [Engine] Warning: Failed to get positions for reconciliation")
+                return
+
+            # 检查本地记录的仓位是否与交易所一致
+            with get_connection("trading_log.db") as conn:
+                # 获取本地未平仓的交易
+                local_trades = conn.execute(
+                    "SELECT symbol, direction, entry_price FROM trades WHERE exit_time IS NULL OR exit_price IS NULL"
+                ).fetchall()
+
+                for symbol, direction, entry_price in local_trades:
+                    if symbol not in positions:
+                        print(f"  [Engine] Reconciliation: {symbol} has local trade but no exchange position, marking as closed")
+                        # 本地有记录但交易所没有，标记为已平仓
+                        conn.execute(
+                            "UPDATE trades SET exit_price=?, exit_time=?, exit_type=? WHERE symbol=? AND (exit_time IS NULL OR exit_price IS NULL)",
+                            (entry_price, datetime.now().isoformat(), 'reconciliation', symbol)
+                        )
+
+                # 检查交易所有仓位但本地没有记录的情况
+                local_symbols = [t[0] for t in local_trades]
+                for symbol in positions:
+                    if symbol not in local_symbols:
+                        pos = positions[symbol]
+                        side = pos.get('side', 'long')
+                        entry_price = pos.get('entry_price', 0)
+                        quantity = pos.get('quantity', 0)
+                        print(f"  [Engine] Reconciliation: {symbol} has exchange position ({side} {quantity} @ {entry_price}) but no local trade record, creating recovery entry")
+                        direction = 'LONG' if side == 'long' else 'SHORT'
+                        trade_id = f"RECON_{symbol}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        real_entry_time = self._get_active_position_entry_time(symbol) or datetime.now().isoformat()
+                        conn.execute(
+                            "INSERT INTO trades (ts, trade_id, symbol, direction, alpha_name, entry_price, entry_time, signal_period) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (datetime.now().isoformat(), trade_id, symbol, direction, 'oiv_chg_6h',
+                             entry_price, real_entry_time,
+                             f"{datetime.utcnow().strftime('%Y-%m-%d')}-{str((datetime.utcnow().hour // 6) * 6).zfill(2)}")
+                        )
+
+            print("  [Engine] Position reconciliation completed")
+
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to reconcile positions: {e}")
+
     def run(self, interval=300):
         """Run trading loop."""
         print(f'Trading Engine starting (interval={interval}s)')
@@ -998,16 +1389,41 @@ class TradingEngine:
 
         event_log.log(EventType.ENGINE_STARTED, data={'interval': interval, 'capital': self.capital})
 
+        # 启动时对账（加超时保护）
+        try:
+            self._reconcile_positions_on_startup()
+        except Exception as e:
+            print(f"  [Engine] Warning: Startup reconciliation failed: {e}")
+
+        # Submit stop orders for existing positions（加超时保护）
+        if self.mode in ['real', 'paper']:
+            try:
+                self._submit_stop_orders_for_existing_positions()
+            except Exception as e:
+                print(f"  [Engine] Warning: Startup stop order submission failed: {e}")
+
         last_report_day = None
         last_health_check = None
+        last_stop_check = None
+
+        consecutive_errors = 0
+        max_consecutive_errors = 5  # 连续5次错误进入保护模式
 
         while True:
             try:
                 self.run_cycle()
                 self.check_exits()
+                self.sync_dashboard_state()
+                consecutive_errors = 0  # 成功则重置计数
+
+                # Check stop orders every 5 minutes
+                now = datetime.now()
+                if self.mode in ['real', 'paper']:
+                    if last_stop_check is None or (now - last_stop_check).seconds >= 300:
+                        self._verify_stop_orders()
+                        last_stop_check = now
 
                 # Health check every hour
-                now = datetime.now()
                 if last_health_check is None or (now - last_health_check).seconds >= 3600:
                     self.run_health_check()
                     last_health_check = now
@@ -1023,28 +1439,48 @@ class TradingEngine:
                 event_log.log(EventType.ENGINE_STOPPED)
                 break
             except Exception as e:
-                print(f'  Error: {e}')
+                consecutive_errors += 1
+                print(f'  Error ({consecutive_errors}/{max_consecutive_errors}): {e}')
                 self.alert.error(str(e))
                 event_log.log(EventType.API_FAILED, data={'error': str(e)})
-                time.sleep(60)
+                if consecutive_errors >= max_consecutive_errors:
+                    print(f'  [Engine] {consecutive_errors} consecutive errors, entering protection mode (sleep 5min)')
+                    self.alert.error(f'🚨 连续{consecutive_errors}次错误，进入保护模式5分钟')
+                    time.sleep(300)
+                    consecutive_errors = 0  # 重置后重试
+                else:
+                    time.sleep(60)
 
     def run_health_check(self):
-        """Run health checks and alert if issues found."""
+        """Run health checks and alert if issues found (with cooldown to prevent Telegram spam)."""
         try:
+            now = datetime.now()
+            if not hasattr(self, '_last_health_alert_ts'):
+                self._last_health_alert_ts = {}
+
             # Data freshness
             data_health = self.health.check_data_freshness()
             if data_health['overall'] != 'OK':
-                self.alert.send(f'⚠️ Data Stale: {data_health["stale_count"]} items outdated')
+                last_ts = self._last_health_alert_ts.get('data_stale')
+                if not last_ts or (now - last_ts).total_seconds() > 21600: # 6 Hours Cooldown
+                    self.alert.send(f'⚠️ Data Stale: {data_health["stale_count"]} items outdated')
+                    self._last_health_alert_ts['data_stale'] = now
 
             # Signal frequency
             freq_health = self.health.check_signal_frequency()
             if freq_health['overall'] != 'OK':
-                self.alert.send(f'⚠️ Signal Frequency Abnormal: {freq_health["abnormal_count"]} symbols')
+                last_ts = self._last_health_alert_ts.get('freq_abnormal')
+                if not last_ts or (now - last_ts).total_seconds() > 21600: # 6 Hours Cooldown
+                    self.alert.send(f'⚠️ Signal Frequency Abnormal: {freq_health["abnormal_count"]} symbols')
+                    self._last_health_alert_ts['freq_abnormal'] = now
 
             # Alpha health
             alpha_health = self.health.check_alpha_health()
             if alpha_health['overall'] != 'Healthy':
-                self.alert.send(f'⚠️ Alpha Health: {alpha_health["avg_health"]:.0f}/100 ({alpha_health["overall"]})')
+                last_ts = self._last_health_alert_ts.get('alpha_health')
+                if not last_ts or (now - last_ts).total_seconds() > 21600: # 6 Hours Cooldown
+                    self.alert.send(f'⚠️ Alpha Health: {alpha_health["avg_health"]:.0f}/100 ({alpha_health["overall"]})')
+                    self._last_health_alert_ts['alpha_health'] = now
 
             print(f'  Health check: Data={data_health["overall"]}, Freq={freq_health["overall"]}, Alpha={alpha_health["overall"]}')
 

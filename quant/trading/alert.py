@@ -5,6 +5,7 @@ Sends trading alerts via Telegram bot.
 """
 import os
 import requests
+import html
 from datetime import datetime
 
 
@@ -34,11 +35,11 @@ class TelegramAlert:
         dir_cn = '做多 (LONG)' if direction == 'LONG' else '做空 (SHORT)' if direction == 'SHORT' else '观望 (FLAT)'
         msg = (
             f'{emoji} <b>策略信号生成</b>\n'
-            f'标的: {symbol}\n'
+            f'标的: {html.escape(str(symbol))}\n'
             f'方向: {dir_cn}\n'
             f'因子值: {score:.4f}\n'
             f'置信度: {confidence:.2f}\n'
-            f'原因: {reason}\n'
+            f'原因: {html.escape(str(reason))}\n'
             f'时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}'
         )
         return self.send(msg)
@@ -48,7 +49,7 @@ class TelegramAlert:
         dir_cn = '做多 (LONG)' if direction == 'LONG' else '做空 (SHORT)'
         msg = (
             f'{emoji} <b>实盘开仓提醒</b>\n'
-            f'标的: {symbol}\n'
+            f'标的: {html.escape(str(symbol))}\n'
             f'方向: {dir_cn}\n'
             f'均价: {price:.4f}\n'
             f'数量: {quantity:.4f}\n'
@@ -71,9 +72,9 @@ class TelegramAlert:
 
         msg = (
             f'{emoji} <b>实盘平仓提醒</b>\n'
-            f'标的: {symbol}\n'
+            f'标的: {html.escape(str(symbol))}\n'
             f'盈亏: {pnl:+.2f} USDT ({pnl_pct:+.2%})\n'
-            f'原因: {reason_cn}\n'
+            f'原因: {html.escape(str(reason_cn))}\n'
             f'时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}'
         )
         return self.send(msg)
@@ -90,5 +91,5 @@ class TelegramAlert:
         return self.send(msg)
 
     def error(self, message):
-        msg = f'🚨 <b>系统异常报警</b>\n内容: {message}\n时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}'
+        msg = f'🚨 <b>系统异常报警</b>\n内容: {html.escape(str(message))}\n时间: {datetime.now().strftime("%Y-%m-%d %H:%M:%S")}'
         return self.send(msg)

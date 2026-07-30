@@ -25,14 +25,16 @@ class OrderManager:
     Order Manager v1.
     """
 
-    def __init__(self):
+    def __init__(self, max_history: int = 1000):
         self.pending_orders: Dict[str, Order] = {}  # {symbol: Order}
         self.order_history: List[Order] = []
+        self.max_history = max_history  # 最大历史记录数量
 
     def process_intent(self, intent: TradeIntent,
                        current_price: float,
                        capital: float,
-                       positions: Dict[str, Position]) -> Optional[Order]:
+                       positions: Dict[str, Position],
+                       available_free_margin: Optional[float] = None) -> Optional[Order]:
         """
         Process a TradeIntent into an Order.
 
@@ -71,10 +73,13 @@ class OrderManager:
                     intent=intent,
                 )
                 self.order_history.append(order)
+                # 限制历史记录数量，防止内存泄漏
+                if len(self.order_history) > self.max_history:
+                    self.order_history = self.order_history[-self.max_history:]
                 return order
             return None
 
-        # Check 3: Position conflict — reversal handling
+        # Check 3: Position conflict
         if symbol in positions:
             pos = positions[symbol]
             if hasattr(pos, 'direction'):
@@ -84,42 +89,53 @@ class OrderManager:
             if pos_dir == intent.direction:
                 print(f'  ORDER_MGR: Already {pos_dir.name} {symbol}, skipping')
                 return None
-            # Reversal: close existing position first, return FLAT order
-            # The new position will be opened on the next cycle
-            if hasattr(pos, 'quantity'):
-                qty = pos.quantity
-            else:
-                qty = pos.get('quantity', 0)
-            print(f'  ORDER_MGR: Reversal {pos_dir.name} -> {intent.direction.name} {symbol}, closing first')
-            order = Order(
-                id=str(uuid.uuid4())[:8],
-                symbol=symbol,
-                direction=Direction.FLAT,
-                order_type=OrderType.MARKET,
-                quantity=qty,
-                price=None,
-                intent=intent,
-            )
-            self.order_history.append(order)
-            return order
+            # Reversal: Engine has already executed exit for old position in _execute_exit.
+            # Continue to generate new direction order.
 
-        # Check 4: Calculate quantity
-        position_value = capital * intent.weight
-        quantity = position_value / current_price
+        # Check 4: Calculate quantity with Sweep Remaining Margin logic
+        import math
+        STEP_SIZE = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
+        MIN_QTY = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
+        MIN_COST = {'BTC': 5, 'HYPE': 5, 'ZEC': 5}
 
-        if quantity <= 0:
-            print(f'  ORDER_MGR: Zero quantity for {symbol}, skipping')
+        target_value = capital * intent.weight
+
+        # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金 (留 2% 手续费)
+        if available_free_margin is not None and available_free_margin > 0:
+            position_value = min(target_value, available_free_margin * 0.98)
+        else:
+            position_value = target_value
+
+        raw_quantity = position_value / current_price
+        step = STEP_SIZE.get(symbol, 0.001)
+        quantity = math.floor(raw_quantity / step) * step
+
+        if quantity < MIN_QTY.get(symbol, 0.001):
+            print(f'  ORDER_MGR: Quantity {quantity} below min quantity for {symbol}, skipping')
+            return None
+        MIN_COST = {'BTC': 5, 'HYPE': 5, 'ZEC': 5}
+
+        step = STEP_SIZE.get(symbol, 0.001)
+        min_qty = MIN_QTY.get(symbol, 0.001)
+        min_cost = MIN_COST.get(symbol, 5)
+
+        # 统一精度round
+        quantity = round(quantity / step) * step
+        quantity = round(quantity, 8)  # 浮点精度保护
+
+        # 最小数量检查
+        if quantity < min_qty:
+            print(f'  ORDER_MGR: Quantity {quantity} < minQty {min_qty} for {symbol}, skipping')
             return None
 
-        # Check 5: Determine order type
-        # Buy: Market (taker) for speed
-        # Sell: Limit (maker) for better price
-        if intent.direction == Direction.LONG:
-            order_type = OrderType.MARKET
-            price = None
-        else:
-            order_type = OrderType.LIMIT
-            price = current_price
+        # 最小金额检查
+        if quantity * current_price < min_cost:
+            print(f'  ORDER_MGR: Order value {quantity * current_price:.2f} < minCost {min_cost} for {symbol}, skipping')
+            return None
+
+        # Check 5: Determine order type - Market for both to ensure immediate execution and alignment
+        order_type = OrderType.MARKET
+        price = None
 
         # Generate order
         order = Order(
@@ -135,6 +151,9 @@ class OrderManager:
         # Track pending order
         self.pending_orders[symbol] = order
         self.order_history.append(order)
+        # 限制历史记录数量，防止内存泄漏
+        if len(self.order_history) > self.max_history:
+            self.order_history = self.order_history[-self.max_history:]
 
         return order
 
@@ -172,6 +191,9 @@ class OrderManager:
         )
 
         self.order_history.append(order)
+        # 限制历史记录数量，防止内存泄漏
+        if len(self.order_history) > self.max_history:
+            self.order_history = self.order_history[-self.max_history:]
         return order
 
     def on_order_filled(self, order: Order):

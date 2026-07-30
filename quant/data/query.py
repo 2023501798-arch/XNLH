@@ -14,12 +14,16 @@ import duckdb
 import pandas as pd
 from pathlib import Path
 
-# 数据库位置: 优先 XNLH/data, 否则本地, 否则 data_hub
-_xnlh_data = Path(r'D:\XNLH\data\market_data.duckdb')
-_local_db = Path(__file__).parent / 'market_data.duckdb'
-_data_hub_db = Path(r'D:\lianghua\data_hub\market_data.duckdb')
-_xnlh_db = Path(r'D:\XNLH\quant_data.duckdb')
-DB_PATH = _xnlh_data if _xnlh_data.exists() else (_local_db if _local_db.exists() else (_data_hub_db if _data_hub_db.exists() else _xnlh_db))
+# 数据库位置: 优先 config, 否则环境变量, 否则本地
+try:
+    from config.settings import DB_MARKET_DATA
+    DB_PATH = DB_MARKET_DATA
+except ImportError:
+    _xnlh_data = Path(r'D:\XNLH\data\market_data.duckdb')
+    _local_db = Path(__file__).parent / 'market_data.duckdb'
+    _data_hub_db = Path(r'D:\lianghua\data_hub\market_data.duckdb')
+    _xnlh_db = Path(r'D:\XNLH\quant_data.duckdb')
+    DB_PATH = _xnlh_data if _xnlh_data.exists() else (_local_db if _local_db.exists() else (_data_hub_db if _data_hub_db.exists() else _xnlh_db))
 
 
 def _detect_schema(db) -> str:

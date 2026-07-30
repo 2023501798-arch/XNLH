@@ -6,7 +6,7 @@ Every decision is traceable.
 """
 import sqlite3
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from trading.models import (
@@ -31,228 +31,260 @@ class Monitor:
     def _init_db(self):
         """Initialize logging database."""
         conn = sqlite3.connect(self.db_path)
+        try:
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS decision_log (
+                    ts TEXT PRIMARY KEY,
+                    alpha TEXT, score REAL, weight REAL,
+                    regime TEXT, risk TEXT, portfolio TEXT,
+                    reason TEXT, confidence REAL,
+                    mode TEXT
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS decision_log (
-                ts TEXT PRIMARY KEY,
-                alpha TEXT, score REAL, weight REAL,
-                regime TEXT, risk TEXT, portfolio TEXT,
-                reason TEXT, confidence REAL,
-                mode TEXT
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS signals (
+                    ts TEXT, symbol TEXT, direction TEXT,
+                    score REAL, confidence REAL, reason TEXT,
+                    alpha_name TEXT
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS signals (
-                ts TEXT, symbol TEXT, direction TEXT,
-                score REAL, confidence REAL, reason TEXT,
-                alpha_name TEXT
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS intents (
+                    ts TEXT, symbol TEXT, direction TEXT,
+                    weight REAL, score REAL, confidence REAL,
+                    alpha_name TEXT, stop_loss REAL, take_profit REAL,
+                    reason TEXT, risk_notes TEXT
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS intents (
-                ts TEXT, symbol TEXT, direction TEXT,
-                weight REAL, score REAL, confidence REAL,
-                alpha_name TEXT, stop_loss REAL, take_profit REAL,
-                reason TEXT, risk_notes TEXT
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS orders (
+                    ts TEXT, order_id TEXT, symbol TEXT,
+                    direction TEXT, order_type TEXT,
+                    quantity REAL, price REAL,
+                    status TEXT, exchange_order_id TEXT,
+                    filled_price REAL, filled_quantity REAL, fee REAL
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS orders (
-                ts TEXT, order_id TEXT, symbol TEXT,
-                direction TEXT, order_type TEXT,
-                quantity REAL, price REAL,
-                status TEXT, exchange_order_id TEXT,
-                filled_price REAL, filled_quantity REAL, fee REAL
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS trades (
+                    ts TEXT, trade_id TEXT, symbol TEXT,
+                    direction TEXT, alpha_name TEXT,
+                    entry_price REAL, exit_price REAL,
+                    entry_time TEXT, exit_time TEXT,
+                    exit_type TEXT, pnl REAL, pnl_pct REAL,
+                    fee_total REAL, score REAL, confidence REAL,
+                    reason TEXT, signal_period TEXT
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS trades (
-                ts TEXT, trade_id TEXT, symbol TEXT,
-                direction TEXT, alpha_name TEXT,
-                entry_price REAL, exit_price REAL,
-                entry_time TEXT, exit_time TEXT,
-                exit_type TEXT, pnl REAL, pnl_pct REAL,
-                fee_total REAL, score REAL, confidence REAL,
-                reason TEXT
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS equity (
+                    ts TEXT PRIMARY KEY, equity REAL,
+                    capital REAL, positions INTEGER
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS equity (
-                ts TEXT PRIMARY KEY, equity REAL,
-                capital REAL, positions INTEGER
-            )
-        ''')
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS alpha_health (
+                    ts TEXT, alpha_name TEXT,
+                    rolling_ic REAL, rolling_win_rate REAL,
+                    rolling_sharpe REAL, is_healthy INTEGER
+                )
+            ''')
 
-        conn.execute('''
-            CREATE TABLE IF NOT EXISTS alpha_health (
-                ts TEXT, alpha_name TEXT,
-                rolling_ic REAL, rolling_win_rate REAL,
-                rolling_sharpe REAL, is_healthy INTEGER
-            )
-        ''')
-
-        conn.commit()
-        conn.close()
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_decision(self, alpha, score, weight, regime, risk, portfolio, reason, confidence, mode='shadow'):
         """Log a trading decision — the most important log."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO decision_log VALUES (?,?,?,?,?,?,?,?,?,?)
-        ''', (
-            datetime.now().isoformat(),
-            alpha, score, weight,
-            regime, risk, portfolio,
-            reason, confidence, mode,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO decision_log VALUES (?,?,?,?,?,?,?,?,?,?)
+            ''', (
+                datetime.now(timezone.utc).isoformat(),
+                alpha, score, weight,
+                regime, risk, portfolio,
+                reason, confidence, mode,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_signal(self, signal: AlphaSignal):
         """Log an alpha signal."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO signals VALUES (?,?,?,?,?,?,?)
-        ''', (
-            signal.timestamp.isoformat(),
-            signal.symbol,
-            signal.direction.name,
-            signal.score,
-            signal.confidence,
-            signal.reason,
-            signal.alpha_name,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO signals VALUES (?,?,?,?,?,?,?)
+            ''', (
+                signal.timestamp.isoformat(),
+                signal.symbol,
+                signal.direction.name,
+                signal.score,
+                signal.confidence,
+                signal.reason,
+                signal.alpha_name,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_intent(self, intent: TradeIntent):
         """Log a trade intent."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO intents VALUES (?,?,?,?,?,?,?,?,?,?,?)
-        ''', (
-            intent.timestamp.isoformat(),
-            intent.symbol,
-            intent.direction.name,
-            intent.weight,
-            intent.score,
-            intent.confidence,
-            intent.alpha_name,
-            intent.stop_loss,
-            intent.take_profit,
-            intent.reason,
-            intent.risk_notes,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO intents VALUES (?,?,?,?,?,?,?,?,?,?,?)
+            ''', (
+                intent.timestamp.isoformat(),
+                intent.symbol,
+                intent.direction.name,
+                intent.weight,
+                intent.score,
+                intent.confidence,
+                intent.alpha_name,
+                intent.stop_loss,
+                intent.take_profit,
+                intent.reason,
+                intent.risk_notes,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_order(self, order: Order):
         """Log an order."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
-        ''', (
-            order.created_at.isoformat(),
-            order.id,
-            order.symbol,
-            order.direction.name,
-            order.order_type.value,
-            order.quantity,
-            order.price,
-            order.status.value,
-            order.exchange_order_id,
-            order.filled_price,
-            order.filled_quantity,
-            order.fee,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO orders VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+            ''', (
+                order.created_at.isoformat(),
+                order.id,
+                order.symbol,
+                order.direction.name,
+                order.order_type.value,
+                order.quantity,
+                order.price,
+                order.status.value,
+                order.exchange_order_id,
+                order.filled_price,
+                order.filled_quantity,
+                order.fee,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_trade(self, trade: TradeRecord):
         """Log a completed trade."""
+        # 计算signal_period：基于entry_time的6H时段（UTC时间）
+        from datetime import timezone
+        entry_dt = trade.entry_time.replace(tzinfo=timezone.utc) if trade.entry_time.tzinfo is None else trade.entry_time
+        # 转换为UTC
+        entry_utc = entry_dt.astimezone(timezone.utc)
+        hour = entry_utc.hour
+        # 向下取整到最近的6H时段
+        period_hour = (hour // 6) * 6
+        signal_period = f"{entry_utc.strftime('%Y-%m-%d')}-{str(period_hour).zfill(2)}"
+
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        ''', (
-            datetime.now().isoformat(),
-            trade.id,
-            trade.symbol,
-            trade.direction.name,
-            trade.alpha_name,
-            trade.entry_price,
-            trade.exit_price,
-            trade.entry_time.isoformat(),
-            trade.exit_time.isoformat(),
-            trade.exit_type.value,
-            trade.pnl,
-            trade.pnl_pct,
-            trade.fee_total,
-            trade.score,
-            trade.confidence,
-            trade.reason,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+            ''', (
+                datetime.now(timezone.utc).isoformat(),
+                trade.id,
+                trade.symbol,
+                trade.direction.name,
+                trade.alpha_name,
+                trade.entry_price,
+                trade.exit_price,
+                trade.entry_time.isoformat(),
+                trade.exit_time.isoformat(),
+                trade.exit_type.value,
+                trade.pnl,
+                trade.pnl_pct,
+                trade.fee_total,
+                trade.score,
+                trade.confidence,
+                trade.reason,
+                signal_period,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_equity(self, equity: float, capital: float, positions: int):
         """Log equity snapshot."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT OR REPLACE INTO equity VALUES (?,?,?,?)
-        ''', (datetime.now().isoformat(), equity, capital, positions))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT OR REPLACE INTO equity VALUES (?,?,?,?)
+            ''', (datetime.now().isoformat(), equity, capital, positions))
+            conn.commit()
+        finally:
+            conn.close()
 
     def log_alpha_health(self, health: AlphaHealth):
         """Log alpha health metrics."""
         conn = sqlite3.connect(self.db_path)
-        conn.execute('''
-            INSERT INTO alpha_health VALUES (?,?,?,?,?,?)
-        ''', (
-            datetime.now().isoformat(),
-            health.alpha_name,
-            health.rolling_ic,
-            health.rolling_win_rate,
-            health.rolling_sharpe,
-            1 if health.is_healthy else 0,
-        ))
-        conn.commit()
-        conn.close()
+        try:
+            conn.execute('''
+                INSERT INTO alpha_health VALUES (?,?,?,?,?,?)
+            ''', (
+                datetime.now(timezone.utc).isoformat(),
+                health.alpha_name,
+                health.rolling_ic,
+                health.rolling_win_rate,
+                health.rolling_sharpe,
+                1 if health.is_healthy else 0,
+            ))
+            conn.commit()
+        finally:
+            conn.close()
 
     def get_recent_signals(self, hours: int = 24) -> List[dict]:
         """Get recent signals."""
         conn = sqlite3.connect(self.db_path)
-        cutoff = (datetime.now() - pd.Timedelta(hours=hours)).isoformat()
-        rows = conn.execute(
-            'SELECT * FROM signals WHERE ts > ? ORDER BY ts DESC', (cutoff,)
-        ).fetchall()
-        conn.close()
-        return rows
+        try:
+            cutoff = (datetime.now() - timedelta(hours=hours)).isoformat()
+            rows = conn.execute(
+                'SELECT * FROM signals WHERE ts > ? ORDER BY ts DESC', (cutoff,)
+            ).fetchall()
+            return rows
+        finally:
+            conn.close()
 
     def get_recent_trades(self, days: int = 7) -> List[dict]:
         """Get recent trades."""
         conn = sqlite3.connect(self.db_path)
-        cutoff = (datetime.now() - pd.Timedelta(days=days)).isoformat()
-        rows = conn.execute(
-            'SELECT * FROM trades WHERE ts > ? ORDER BY ts DESC', (cutoff,)
-        ).fetchall()
-        conn.close()
-        return rows
+        try:
+            cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+            rows = conn.execute(
+                'SELECT * FROM trades WHERE ts > ? ORDER BY ts DESC', (cutoff,)
+            ).fetchall()
+            return rows
+        finally:
+            conn.close()
 
     def get_equity_curve(self, days: int = 30) -> List[dict]:
         """Get equity curve."""
         conn = sqlite3.connect(self.db_path)
-        cutoff = (datetime.now() - pd.Timedelta(days=days)).isoformat()
-        rows = conn.execute(
-            'SELECT * FROM equity WHERE ts > ? ORDER BY ts', (cutoff,)
-        ).fetchall()
-        conn.close()
-        return rows
+        try:
+            cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+            rows = conn.execute(
+                'SELECT * FROM equity WHERE ts > ? ORDER BY ts', (cutoff,)
+            ).fetchall()
+            return rows
+        finally:
+            conn.close()
 
     def replay_day(self, date: str) -> dict:
         """
@@ -264,35 +296,35 @@ class Monitor:
         Returns: dict with all activity for that day
         """
         conn = sqlite3.connect(self.db_path)
+        try:
+            signals = conn.execute(
+                "SELECT * FROM signals WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
+            ).fetchall()
 
-        signals = conn.execute(
-            "SELECT * FROM signals WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
-        ).fetchall()
+            intents = conn.execute(
+                "SELECT * FROM intents WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
+            ).fetchall()
 
-        intents = conn.execute(
-            "SELECT * FROM intents WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
-        ).fetchall()
+            orders = conn.execute(
+                "SELECT * FROM orders WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
+            ).fetchall()
 
-        orders = conn.execute(
-            "SELECT * FROM orders WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
-        ).fetchall()
+            trades = conn.execute(
+                "SELECT * FROM trades WHERE ts LIKE ? OR exit_time LIKE ? ORDER BY ts",
+                (f'{date}%', f'{date}%')
+            ).fetchall()
 
-        trades = conn.execute(
-            "SELECT * FROM trades WHERE ts LIKE ? OR exit_time LIKE ? ORDER BY ts",
-            (f'{date}%', f'{date}%')
-        ).fetchall()
+            equity = conn.execute(
+                "SELECT * FROM equity WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
+            ).fetchall()
 
-        equity = conn.execute(
-            "SELECT * FROM equity WHERE ts LIKE ? ORDER BY ts", (f'{date}%',)
-        ).fetchall()
-
-        conn.close()
-
-        return {
-            'date': date,
-            'signals': signals,
-            'intents': intents,
-            'orders': orders,
-            'trades': trades,
-            'equity': equity,
-        }
+            return {
+                'date': date,
+                'signals': signals,
+                'intents': intents,
+                'orders': orders,
+                'trades': trades,
+                'equity': equity,
+            }
+        finally:
+            conn.close()

@@ -266,7 +266,7 @@ a{color:var(--green);text-decoration:none}
 <!-- ROW 2: Factor Bars -->
 <div class="grid row2">
   <div class="panel" id="p-factors">
-    <div class="panel-title">OI FACTOR PERCENTILE ── oi_val_chg_24h</div>
+    <div class="panel-title">OI FACTOR PERCENTILE ── oiv_chg_6h</div>
     <div id="factor-bars"></div>
   </div>
 </div>
@@ -529,13 +529,21 @@ async function updateMain() {
       const pnlP = p.pnl_pct || 0;
       const isPnlPos = pnl >= 0;
 
-      // Calculate hold time
-      let holdStr = '--';
-      if (p.entry_time) {
-        const diff = (Date.now() - new Date(p.entry_time).getTime()) / 1000;
-        const h = Math.floor(diff / 3600);
-        const m = Math.floor((diff % 3600) / 60);
-        holdStr = h + 'h ' + m + 'm';
+      // Calculate hold time (prefer backend computed hold_str)
+      let holdStr = p.hold_str || '--';
+      if (holdStr === '--' && p.entry_time) {
+        try {
+          const cleanTs = p.entry_time.replace(' ', 'T');
+          const tTime = new Date(cleanTs).getTime();
+          if (!isNaN(tTime)) {
+            const diff = (Date.now() - tTime) / 1000;
+            if (diff > 0) {
+              const h = Math.floor(diff / 3600);
+              const m = Math.floor((diff % 3600) / 60);
+              holdStr = h + 'h ' + m + 'm';
+            }
+          }
+        } catch(e) {}
       }
 
       posHTML += `<div class="pos-col">

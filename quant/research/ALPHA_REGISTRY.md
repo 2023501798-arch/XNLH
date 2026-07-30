@@ -16,6 +16,7 @@
 | 4 consec red +5% | Price Pattern | **Candidate** | 1.70 | 80 | 2020-2026 | 连续4根阴线+跌5%→反弹 |
 | AMD crash 3% lag8h | Cross-Asset Lead-Lag | **Candidate** | 2.10 | 43 | 2023-2026 | 同上, 更严阈值 |
 | AAPL crash 2% lag2h | Cross-Asset Lead-Lag | **Candidate** | 2.60 | 24 | 2023-2026 | AAPL领跌→BTC跟跌 |
+| BTC Panic Reversal (OI/FR) | Mean Reversion (Event) | **Candidate** | 2.30 | 23 | 2022-2026 | 6h跌<5% & 24h OI降>8% 爆仓出清狙击 |
 | SPCX BTC Flow | Flow + Event | Research | - | - | - | N=6, 待更多数据 |
 | FNG Momentum | Sentiment | **REJECTED** | 0.79 | 154 | 2020-2026 | Look-ahead bias, shift(1)=-78.7% |
 | ret_6h+FNG Combo | Multi-Factor | **REJECTED** | 1.00 | 22 | 2026 | FNG 拉低 ret_6h 表现 |
@@ -104,6 +105,25 @@
 | 2026 | +20.7% | -27.8% | 1.80 | 46% | 13 |
 
 **Caveat:** 2023 年仅 1 笔交易。2024-2026 稳定正收益。
+
+---
+
+## BTC Panic Reversal (OI/FR) — Mean Reversion (Event)
+
+**Signal:** 6h return < -5% & 24h OI Change < -8% (or Funding < 0.0001) → 做多, 持有 72h
+**Mechanism:** 暴跌触发杠杆多头强制平仓踩踏，持仓量（OI）骤降释放抛压，带来高胜率真空反弹。
+**Status:** **Candidate (Sniper)**
+
+**Year-by-Year (OI Change < -8%, holding=72h, no SL, TP=8%):**
+| Year | Ret% | MDD | PF | WR | Trades |
+|------|------|-----|-----|-----|--------|
+| 2022 | -5.0% | -10.0% | 0.40 | 29% | 7 |
+| 2023 | +4.8% | -2.1% | inf | 86% | 7 |
+| 2024 | +5.4% | -4.4% | 5.30 | 81% | 16 |
+| 2025 | +2.9% | -1.5% | inf | 100% | 4 |
+| 2026 | +5.6% | -2.7% | inf | 100% | 6 |
+
+**Audit:** 独立性高，与现有因子无相关性。爆仓去杠杆提供极高爆破胜率（WR 77.5%，PF 3.68）。因低频而单币 Sharpe 偏低，适合作为风控增益滤网或多币种池联合运行。
 
 ---
 
