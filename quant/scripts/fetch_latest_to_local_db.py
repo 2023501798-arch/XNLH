@@ -16,7 +16,7 @@ def main():
     conn = sqlite3.connect(db_path)
 
     symbols = {'BTC': 'BTC/USDT:USDT', 'HYPE': 'HYPE/USDT:USDT', 'ZEC': 'ZEC/USDT:USDT'}
-    weights = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
+weights = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
 
     for sym, symbol_full in symbols.items():
         print(f"Fetching latest 1H KLines for {sym}...")
@@ -125,3 +125,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+

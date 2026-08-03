@@ -1,0 +1,8 @@
+schema_version: 1
+module_path: quant_platform
+title: XNLH AlphaOS 量化交易平台
+scope:
+    - quant/
+source_files: []
+depends_on: []
+related_to: []

@@ -51,6 +51,9 @@ class AlphaHealthCenter:
                         ).fetchone()
                         if row and row[0]:
                             latest = datetime.fromisoformat(row[0])
+                            # Ensure timezone-aware (data timestamps are UTC but may not have tzinfo)
+                            if latest.tzinfo is None:
+                                latest = latest.replace(tzinfo=timezone.utc)
                             delay = (now_utc - latest).total_seconds() / 60
                             status = 'OK' if delay <= max_delay_minutes else 'STALE'
                             results[f'{table}_{sym}'] = {
@@ -59,11 +62,13 @@ class AlphaHealthCenter:
                                 'status': status,
                             }
                 except Exception as e:
-                    results[table] = {'error': str(e)}
+                    # P1-4: 整表查询失败时应计为 stale，不能静默
+                    results[table] = {'error': str(e), 'status': 'STALE'}
 
         # Overall status
         stale_count = sum(1 for v in results.values() if v.get('status') == 'STALE')
-        overall = 'OK' if stale_count == 0 else 'WARNING'
+        error_count = sum(1 for v in results.values() if 'error' in v)
+        overall = 'OK' if stale_count == 0 and error_count == 0 else 'WARNING'
 
         return {
             'overall': overall,
@@ -78,7 +83,7 @@ class AlphaHealthCenter:
     def check_signal_frequency(self, expected_daily=2, tolerance=1.0) -> Dict:
         """检查信号频率是否异常。只统计非FLAT信号。适用于6H策略（每日4个6H棒，0-4笔信号均为正常范畴）。"""
         # Get today's non-FLAT signals
-        today = datetime.now().strftime('%Y-%m-%d')
+        today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         
         with get_connection(self.db_name_trading) as conn:
             rows = conn.execute(
@@ -95,10 +100,13 @@ class AlphaHealthCenter:
         results = {}
         for sym in ['BTC', 'HYPE', 'ZEC']:
             count = symbol_counts.get(sym, 0)
-            low = expected_daily * (1 - tolerance)
+            low = max(expected_daily * (1 - tolerance), 1)  # P1-4: 至少检查 1 笔信号存在
             high = expected_daily * (1 + tolerance)
 
-            if count < low:
+            # P1-4: 信号数为 0 时必须报警
+            if count == 0:
+                status = 'ZERO'  # 信号管道完全沉默
+            elif count < low:
                 status = 'LOW'
             elif count > high:
                 status = 'HIGH'
@@ -155,19 +163,23 @@ class AlphaHealthCenter:
                     data_6h['past_ret'] = data_6h['close'].pct_change(1)
                     data = data_6h.dropna()
 
-                    # 7-day IC
-                    ic_7d = data['oi_chg'].iloc[-168:].corr(data['past_ret'].iloc[-168:])
+                    # 7-day IC (P1-4: 6H数据 7天=28根，不是168根)
+                    ic_7d = data['oi_chg'].iloc[-28:].corr(data['past_ret'].iloc[-28:])
                     # 30-day IC
                     ic_30d = data['oi_chg'].corr(data['past_ret'])
 
                     # Health score
                     health = 100
-                    if abs(ic_7d) < ic_threshold:
-                        health -= 30
-                    if abs(ic_30d) < ic_threshold:
-                        health -= 20
-                    if abs(ic_7d) < abs(ic_30d) * 0.5:  # IC decay
-                        health -= 20
+                    # P1-4: IC 为 NaN 时（死 alpha）扣分
+                    if np.isnan(ic_7d) or np.isnan(ic_30d):
+                        health -= 50
+                    else:
+                        if abs(ic_7d) < ic_threshold:
+                            health -= 30
+                        if abs(ic_30d) < ic_threshold:
+                            health -= 20
+                        if abs(ic_7d) < abs(ic_30d) * 0.5:  # IC decay
+                            health -= 20
 
                     status = 'Healthy' if health >= 70 else 'Warning' if health >= 50 else 'Critical'
 
@@ -391,7 +403,10 @@ class AlphaHealthCenter:
 
         for ts, order_id, symbol, direction, status, filled_price in rows:
             order_time = datetime.fromisoformat(ts)
-            delay = (datetime.now() - order_time).total_seconds() / 60
+            # P1-8: 确保 order_time 是 timezone-aware (models.py 旧版本可能写入 naive datetime)
+            if order_time.tzinfo is None:
+                order_time = order_time.replace(tzinfo=timezone.utc)
+            delay = (datetime.now(timezone.utc) - order_time).total_seconds() / 60
 
             if status == 'pending':
                 if delay > max_pending_minutes:
@@ -430,7 +445,7 @@ class AlphaHealthCenter:
 
     def generate_daily_report(self) -> str:
         """生成每日报告。"""
-        today = datetime.now().strftime('%Y-%m-%d')
+        today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
 
         with get_connection(self.db_name_trading) as conn_trading:
             # Signal count

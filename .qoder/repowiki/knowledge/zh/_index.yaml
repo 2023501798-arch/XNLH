@@ -1,0 +1,37 @@
+# 知识卡导出索引文件
+schema_version: 1
+locale: zh-CN
+branch: main
+nodes_managed: true
+exported_at: "2026-08-03T21:05:04Z"
+modules:
+    "":
+        dir_name: XNLH 量化交易平台（根项目）
+        title: XNLH 量化交易平台（根项目）
+        scope:
+            - CLAUDE.md
+            - .gitignore
+        source_files: []
+        children:
+            - dca_service
+            - quant_platform
+        depends_on: []
+        related_to: []
+    dca_service:
+        dir_name: DCA 定投交易系统（SPY 永续合约）
+        title: DCA 定投交易系统（SPY 永续合约）
+        scope:
+            - dca/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []
+    quant_platform:
+        dir_name: XNLH AlphaOS 量化交易平台
+        title: XNLH AlphaOS 量化交易平台
+        scope:
+            - quant/
+        source_files: []
+        children: []
+        depends_on: []
+        related_to: []

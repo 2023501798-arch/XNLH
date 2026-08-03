@@ -6,7 +6,7 @@ Prevents recalculation issues and enables replay.
 """
 import sqlite3
 import json
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 
 
@@ -50,13 +50,13 @@ class DataSnapshot:
             'confidence': confidence,
             'health_score': health_score,
             'ic_values': ic_values or {},
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
         }
 
         with get_connection(self.db_name) as conn:
             conn.execute(
                 'INSERT INTO data_snapshots (trade_id, timestamp, snapshot_type, data) VALUES (?, ?, ?, ?)',
-                (trade_id, datetime.now().isoformat(), 'signal', json.dumps(snapshot))
+                (trade_id, datetime.now(timezone.utc).isoformat(), 'signal', json.dumps(snapshot))
             )
 
     def save_position_snapshot(self, trade_id: str, symbol: str,
@@ -74,13 +74,13 @@ class DataSnapshot:
             'take_profit': take_profit,
             'trailing_sl': trailing_sl,
             'max_hold_hours': max_hold_hours,
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
         }
 
         with get_connection(self.db_name) as conn:
             conn.execute(
                 'INSERT INTO data_snapshots (trade_id, timestamp, snapshot_type, data) VALUES (?, ?, ?, ?)',
-                (trade_id, datetime.now().isoformat(), 'position', json.dumps(snapshot))
+                (trade_id, datetime.now(timezone.utc).isoformat(), 'position', json.dumps(snapshot))
             )
 
     def save_exit_snapshot(self, trade_id: str, symbol: str,
@@ -95,13 +95,13 @@ class DataSnapshot:
             'pnl': pnl,
             'pnl_pct': pnl_pct,
             'hold_hours': hold_hours,
-            'timestamp': datetime.now().isoformat(),
+            'timestamp': datetime.now(timezone.utc).isoformat(),
         }
 
         with get_connection(self.db_name) as conn:
             conn.execute(
                 'INSERT INTO data_snapshots (trade_id, timestamp, snapshot_type, data) VALUES (?, ?, ?, ?)',
-                (trade_id, datetime.now().isoformat(), 'exit', json.dumps(snapshot))
+                (trade_id, datetime.now(timezone.utc).isoformat(), 'exit', json.dumps(snapshot))
             )
 
     def get_snapshot(self, trade_id: str, snapshot_type: str = None) -> Optional[Dict]:

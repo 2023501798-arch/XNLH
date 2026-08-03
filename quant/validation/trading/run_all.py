@@ -186,34 +186,73 @@ def gate_t3_decision_audit(n_samples=20):
 #  Gate T4: Replay
 # ============================================================
 
-def gate_t4_replay(date='2026-07-14'):
+def gate_t4_replay(date=None):
     """
-    Replay a specific day and verify consistency.
+    Replay a specific day and verify signal->intent->order->trade consistency.
+    Every signal that triggered should have a corresponding intent.
     """
     print(f'\n{"="*60}')
-    print(f'  Gate T4: Replay ({date})')
+    print(f'  Gate T4: Replay')
     print(f'{"="*60}')
 
     monitor = Monitor()
+    conn = sqlite3.connect(monitor.db_path)
+
+    # Auto-select most recent day with signals
+    if date is None:
+        try:
+            row = conn.execute('SELECT MAX(DATE(ts)) FROM signals').fetchone()
+            date = row[0] if row and row[0] else None
+        except:
+            date = None
+
+    if date is None:
+        print(f'    No data to replay')
+        print(f'    Result: SKIP (no data)')
+        conn.close()
+        return None, {}
+
     replay = monitor.replay_day(date)
 
-    signals = len(replay.get('signals', []))
-    intents = len(replay.get('intents', []))
-    orders = len(replay.get('orders', []))
-    trades = len(replay.get('trades', []))
-    equity = len(replay.get('equity', []))
+    signals = replay.get('signals', [])
+    intents = replay.get('intents', [])
+    orders = replay.get('orders', [])
+    trades = replay.get('trades', [])
+    equity = replay.get('equity', [])
+
+    # Consistency check: signal -> intent -> order
+    issues = []
+
+    # Check: non-FLAT signals should have matching intents
+    for sig in signals:
+        if len(sig) >= 3 and sig[2] in ('LONG', 'SHORT'):
+            sig_ts = sig[0]
+            sig_sym = sig[1]
+            matching = [i for i in intents if i[0] == sig_ts and (len(i) > 1 and sig_sym in str(i))]
+            if not matching:
+                issues.append(f'Signal {sig_ts} {sig_sym} {sig[2]} has no intent')
+
+    # Check: equity records should be continuous
+    if equity and len(equity) < 2:
+        issues.append(f'Only {len(equity)} equity points on {date}')
+
+    passed = len(issues) == 0
 
     print(f'\n  {date}:')
-    print(f'    Signals: {signals}')
-    print(f'    Intents: {intents}')
-    print(f'    Orders: {orders}')
-    print(f'    Trades: {trades}')
-    print(f'    Equity points: {equity}')
-
-    passed = True  # Always pass for now (data might not exist)
+    print(f'    Signals: {len(signals)}')
+    print(f'    Intents: {len(intents)}')
+    print(f'    Orders: {len(orders)}')
+    print(f'    Trades: {len(trades)}')
+    print(f'    Equity points: {len(equity)}')
+    print(f'    Issues: {len(issues)}')
+    for issue in issues[:5]:
+        print(f'      {issue}')
     print(f'    Result: {"PASS" if passed else "FAIL"}')
 
-    return passed, replay
+    conn.close()
+    return passed, {'signals': len(signals), 'intents': len(intents),
+                    'orders': len(orders), 'trades': len(trades),
+                    'equity': len(equity), 'issues': issues}
 
 
 # ============================================================
@@ -271,27 +310,67 @@ def gate_t5_state_machine(n_cycles=10):
 
 def gate_t6_crash_recovery():
     """
-    Simulate crash and verify recovery.
+    Simulate crash and verify recovery from database.
+    1. Run one cycle to establish state
+    2. Destroy in-memory state
+    3. Re-create engine and verify it loads state correctly
     """
     print(f'\n{"="*60}')
     print(f'  Gate T6: Crash Recovery')
     print(f'{"="*60}')
 
-    # Start engine
-    engine1 = TradingEngine(mode='shadow')
-    engine1.run_cycle()
+    issues = []
 
-    # Simulate crash (lose in-memory state)
-    del engine1
+    try:
+        # Step 1: Create engine and run one cycle
+        engine1 = TradingEngine(mode='shadow')
+        engine1.run_cycle()
+        state_after_cycle1 = {
+            'symbols': engine1.symbols,
+            'capital': engine1.capital,
+            'last_signal_hour': engine1.last_signal_hour,
+        }
 
-    # Restart
-    engine2 = TradingEngine(mode='shadow')
-    # TODO: Verify state recovery from database
+        # Step 2: Simulate crash (lose all in-memory state)
+        del engine1
 
-    passed = True
-    print(f'    Result: {"PASS" if passed else "FAIL"} (simplified)')
+        # Step 3: Restart and verify state recovery
+        engine2 = TradingEngine(mode='shadow')
+        state_after_recovery = {
+            'symbols': engine2.symbols,
+            'capital': engine2.capital,
+            'last_signal_hour': engine2.last_signal_hour,
+        }
 
-    return passed, {}
+        # Verify critical state was recovered
+        if state_after_cycle1['symbols'] != state_after_recovery['symbols']:
+            issues.append(f'Symbols mismatch: {state_after_cycle1["symbols"]} vs {state_after_recovery["symbols"]}')
+
+        if abs(state_after_cycle1['capital'] - state_after_recovery['capital']) > 0.01:
+            issues.append(f'Capital mismatch: {state_after_cycle1["capital"]} vs {state_after_recovery["capital"]}')
+
+        # Verify last_signal_hour was recovered from DB
+        if state_after_recovery['last_signal_hour'] is None:
+            issues.append('last_signal_hour not recovered from DB')
+
+        # Step 4: Verify engine can run a cycle after recovery
+        engine2.run_cycle()
+
+    except Exception as e:
+        issues.append(f'Exception during crash recovery: {str(e)}')
+
+    passed = len(issues) == 0
+    print(f'\n  State recovery:')
+    print(f'    Symbols: {"OK" if not any("Symbols" in i for i in issues) else "FAIL"}')
+    print(f'    Capital: {"OK" if not any("Capital" in i for i in issues) else "FAIL"}')
+    print(f'    Last signal hour: {"OK" if not any("last_signal" in i for i in issues) else "FAIL"}')
+    print(f'    Post-recovery cycle: {"OK" if not any("Exception" in i for i in issues) else "FAIL"}')
+    print(f'    Issues: {len(issues)}')
+    for issue in issues[:5]:
+        print(f'      {issue}')
+    print(f'    Result: {"PASS" if passed else "FAIL"}')
+
+    return passed, {'issues': issues}
 
 
 # ============================================================
@@ -335,8 +414,9 @@ def gate_t7_latency(n_cycles=5):
 
 def gate_t8_shadow_consistency():
     """
-    Compare shadow trades with backtest.
-    Requires at least 100 shadow trades.
+    Verify shadow trade data integrity and signal dedup lock.
+    Checks: direction validity, price sanity, exit type validity,
+    no duplicate trades per signal period.
     """
     print(f'\n{"="*60}')
     print(f'  Gate T8: Shadow Consistency')
@@ -350,19 +430,64 @@ def gate_t8_shadow_consistency():
     except:
         trades = 0
 
-    conn.close()
-
-    if trades < 100:
-        print(f'    Trades: {trades} (need 100)')
+    if trades < 10:
+        print(f'    Trades: {trades} (need at least 10)')
         print(f'    Result: SKIP (not enough data)')
+        conn.close()
         return None, {'trades': trades}
 
-    # TODO: Compare with backtest
-    passed = True
-    print(f'    Trades: {trades}')
-    print(f'    Result: {"PASS" if passed else "SKIP"}')
+    # Sample recent trades for integrity check
+    try:
+        recent_trades = conn.execute(
+            'SELECT ts, symbol, direction, entry_price, exit_price, exit_type '
+            'FROM trades ORDER BY ts DESC LIMIT 20'
+        ).fetchall()
+    except:
+        recent_trades = []
 
-    return passed, {'trades': trades}
+    issues = []
+    for t in recent_trades:
+        ts, symbol, direction, entry_price, exit_price, exit_type = t
+
+        # Check 1: direction must be LONG or SHORT
+        if direction not in ('LONG', 'SHORT'):
+            issues.append(f'{ts} {symbol}: invalid direction {direction}')
+
+        # Check 2: prices must be positive
+        if entry_price is not None and entry_price <= 0:
+            issues.append(f'{ts} {symbol}: invalid entry_price {entry_price}')
+        if exit_price is not None and exit_price <= 0:
+            issues.append(f'{ts} {symbol}: invalid exit_price {exit_price}')
+
+        # Check 3: exit_type must be known
+        valid_exit_types = {'take_profit', 'fixed_sl', 'trailing_sl', 'timeout',
+                            'signal_exit', 'signal_reversal', 'force_close',
+                            'reconciliation', None}
+        if exit_type not in valid_exit_types:
+            issues.append(f'{ts} {symbol}: unknown exit_type {exit_type}')
+
+    # Check 4: no duplicate trades per signal period per symbol
+    try:
+        sig_dups = conn.execute(
+            "SELECT signal_period, symbol, COUNT(*) as cnt FROM trades "
+            "WHERE signal_period IS NOT NULL "
+            "GROUP BY signal_period, symbol HAVING cnt > 1"
+        ).fetchall()
+        for d in sig_dups:
+            issues.append(f'Signal dedup violation: {d[0]} {d[1]} ({d[2]} trades)')
+    except:
+        pass
+
+    passed = len(issues) == 0
+    print(f'\n    Total trades: {trades}')
+    print(f'    Sampled: {len(recent_trades)}')
+    print(f'    Issues: {len(issues)}')
+    for issue in issues[:5]:
+        print(f'      {issue}')
+    print(f'    Result: {"PASS" if passed else "FAIL"}')
+
+    conn.close()
+    return passed, {'trades': trades, 'sampled': len(recent_trades), 'issues': issues}
 
 
 # ============================================================

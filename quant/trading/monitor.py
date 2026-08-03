@@ -46,9 +46,14 @@ class Monitor:
                 CREATE TABLE IF NOT EXISTS signals (
                     ts TEXT, symbol TEXT, direction TEXT,
                     score REAL, confidence REAL, reason TEXT,
-                    alpha_name TEXT
+                    alpha_name TEXT, status TEXT DEFAULT 'SIGNAL'
                 )
             ''')
+            # 向后兼容：为旧表添加 status 列
+            try:
+                conn.execute("ALTER TABLE signals ADD COLUMN status TEXT DEFAULT 'SIGNAL'")
+            except Exception:
+                pass  # 列已存在
 
             conn.execute('''
                 CREATE TABLE IF NOT EXISTS intents (
@@ -116,12 +121,21 @@ class Monitor:
         finally:
             conn.close()
 
-    def log_signal(self, signal: AlphaSignal):
-        """Log an alpha signal."""
+    def log_signal(self, signal: AlphaSignal, status: str = 'SIGNAL'):
+        """Log an alpha signal with execution status.
+
+        Status values:
+        - SIGNAL: Raw signal (deprecated, kept for backward compat)
+        - EXECUTED: Signal led to a new position order
+        - BLOCKED: Signal blocked by 6H dedup
+        - REVERSAL: Signal caused a reversal (close old + open new)
+        - HOLDING: Already holding same direction, no action needed
+        - FLAT: No signal (standby)
+        """
         conn = sqlite3.connect(self.db_path)
         try:
             conn.execute('''
-                INSERT INTO signals VALUES (?,?,?,?,?,?,?)
+                INSERT INTO signals VALUES (?,?,?,?,?,?,?,?)
             ''', (
                 signal.timestamp.isoformat(),
                 signal.symbol,
@@ -130,6 +144,7 @@ class Monitor:
                 signal.confidence,
                 signal.reason,
                 signal.alpha_name,
+                status,
             ))
             conn.commit()
         finally:
@@ -186,7 +201,16 @@ class Monitor:
         """Log a completed trade."""
         # 计算signal_period：基于entry_time的6H时段（UTC时间）
         from datetime import timezone
-        entry_dt = trade.entry_time.replace(tzinfo=timezone.utc) if trade.entry_time.tzinfo is None else trade.entry_time
+        # P1-4: 安全处理 entry_time — 可能是 str 或 datetime
+        if isinstance(trade.entry_time, str):
+            try:
+                entry_dt = datetime.fromisoformat(trade.entry_time.replace(' ', 'T'))
+            except Exception:
+                entry_dt = datetime.now(timezone.utc)
+        else:
+            entry_dt = trade.entry_time
+        if entry_dt.tzinfo is None:
+            entry_dt = entry_dt.replace(tzinfo=timezone.utc)
         # 转换为UTC
         entry_utc = entry_dt.astimezone(timezone.utc)
         hour = entry_utc.hour
@@ -227,7 +251,7 @@ class Monitor:
         try:
             conn.execute('''
                 INSERT OR REPLACE INTO equity VALUES (?,?,?,?)
-            ''', (datetime.now().isoformat(), equity, capital, positions))
+            ''', (datetime.now(timezone.utc).isoformat(), equity, capital, positions))
             conn.commit()
         finally:
             conn.close()
@@ -254,7 +278,7 @@ class Monitor:
         """Get recent signals."""
         conn = sqlite3.connect(self.db_path)
         try:
-            cutoff = (datetime.now() - timedelta(hours=hours)).isoformat()
+            cutoff = (datetime.now(timezone.utc) - timedelta(hours=hours)).isoformat()
             rows = conn.execute(
                 'SELECT * FROM signals WHERE ts > ? ORDER BY ts DESC', (cutoff,)
             ).fetchall()
@@ -266,7 +290,7 @@ class Monitor:
         """Get recent trades."""
         conn = sqlite3.connect(self.db_path)
         try:
-            cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
             rows = conn.execute(
                 'SELECT * FROM trades WHERE ts > ? ORDER BY ts DESC', (cutoff,)
             ).fetchall()
@@ -278,7 +302,7 @@ class Monitor:
         """Get equity curve."""
         conn = sqlite3.connect(self.db_path)
         try:
-            cutoff = (datetime.now() - timedelta(days=days)).isoformat()
+            cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()
             rows = conn.execute(
                 'SELECT * FROM equity WHERE ts > ? ORDER BY ts', (cutoff,)
             ).fetchall()

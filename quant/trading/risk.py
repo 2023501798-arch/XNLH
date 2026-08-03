@@ -3,7 +3,7 @@ Risk Controller
 """
 import sqlite3
 import os
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from trading.models import PortfolioTarget, TradeIntent, Direction, AlphaHealth
@@ -15,18 +15,25 @@ def _get_db_path(db_path):
     return db_path
 
 class RiskController:
-    def __init__(self, db_path=None, max_position_pct=0.40, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=3):
+    def __init__(self, db_path=None, max_position_pct=0.40, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=3, max_portfolio_exposure=1.0):
+        from trading.portfolio_manager import PortfolioRiskManager
         self.db_path = _get_db_path(db_path)
         self.max_position_pct = max_position_pct
         self.max_daily_loss_pct = max_daily_loss_pct
         self.min_rolling_ic = min_rolling_ic
         self.max_positions = max_positions
+        self.max_portfolio_exposure = max_portfolio_exposure
+        self.portfolio_manager = PortfolioRiskManager(
+            max_portfolio_exposure=max_portfolio_exposure,
+            max_concurrent_positions=max_positions,
+            max_single_pos_weight=max_position_pct
+        )
         self.default_sl = 0.05
         self.default_tp = 0.05
         self.default_trailing = 0.04
         self.default_timeout = 24
 
-    def approve(self, targets, current_positions=None, daily_pnl_pct=0):
+    def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
             current_positions = {}
         approved = []
@@ -46,18 +53,22 @@ class RiskController:
             # Daily loss limit
             if daily_pnl_pct < -self.max_daily_loss_pct:
                 continue
-            # Max positions
-            if len(current_positions) >= self.max_positions:
-                if target.symbol not in current_positions:
-                    continue
 
-            weight = min(target.weight, self.max_position_pct)
+            # Portfolio Exposure & Margin Check
+            ok, weight, risk_reason = self.portfolio_manager.evaluate_order(
+                target.symbol, target.direction.name, target.weight,
+                current_positions, total_capital, available_margin
+            )
+            if not ok:
+                print(f"  [RiskController] REJECT {target.symbol}: {risk_reason}")
+                continue
+
             intent = TradeIntent(
                 symbol=target.symbol, direction=target.direction, weight=weight,
                 score=target.score, confidence=target.confidence, alpha_name=target.alpha_name,
                 stop_loss=self.default_sl, take_profit=self.default_tp,
                 trailing_sl=self.default_trailing, timeout_hours=self.default_timeout,
-                reason=f'Score={target.score:.4f}', risk_notes=f'Approved (weight capped at {weight:.2f})',
+                reason=f'Score={target.score:.4f}', risk_notes=f'Approved ({risk_reason})',
             )
             approved.append(intent)
         return approved
@@ -77,6 +88,8 @@ class RiskController:
         exits = []
         for symbol, pos in positions.items():
             if symbol not in current_prices:
+                # P1-8: 价格缺失时不能静默跳过，必须记录警告
+                print(f'  [Risk] WARNING: No price for {symbol}, risk checks SKIPPED — position is unprotected!')
                 continue
             price = current_prices[symbol]
             entry_price = pos.get('entry_price', 0)
@@ -95,45 +108,65 @@ class RiskController:
             else:
                 pnl_pct = -(price / entry_price - 1)
 
-            # Update peak
-            if direction == 1:
-                new_peak = max(peak, price)
-            else:
-                new_peak = min(peak, price)
-            pos['peak_price'] = new_peak
-
-            # 实盘模式下，固定SL/TP由交易所条件单处理，软件层只检查trailing和timeout
+            # P0-14: 实盘模式 peak 由引擎在 6H bar 闭合时更新 (与回测 prev_h/prev_l 对齐)
+            #        不再用实时 tick 价格更新 peak，避免微观波动触发误 trailing
             if mode in ['real', 'paper']:
-                # 只检查 Trailing SL 和 Timeout
-                # 1. Trailing SL (4% pullback from peak price)
+                # 使用引擎设置的 bar-boundary peak，不在此处更新
+                # 1. Trailing SL (4% pullback from bar-boundary peak)
                 if direction == 1:
-                    trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
+                    trail_pct = (peak - price) / peak if peak > 0 else 0
                 else:
-                    trail_pct = (price - new_peak) / new_peak if new_peak > 0 else 0
+                    trail_pct = (price - peak) / peak if peak > 0 else 0
                 if trail_pct > self.default_trailing:
                     exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
+                    continue
+
+                # 1b. Fixed SL 后备检查 (交易所 STOP_MARKET 条件单应已先触发;
+                #     若因网络/API/gap 未触发, 引擎在此兜底, 防止无限亏损)
+                if pnl_pct < -self.default_sl:
+                    print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: pnl={pnl_pct:.2%} < -{self.default_sl:.0%} (exchange stop order may have failed!)')
+                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
+                    continue
+
+                # 1c. Take Profit 后备检查 (交易所 TAKE_PROFIT 条件单应已先触发;
+                #     若因网络/API 未触发, 引擎在此兜底, 锁定利润)
+                if pnl_pct > self.default_tp:
+                    print(f'  [Risk] ⚠️ BACKUP TP triggered for {symbol}: pnl={pnl_pct:.2%} > +{self.default_tp:.0%} (exchange TP order may have failed!)')
+                    exits.append({'symbol': symbol, 'reason': 'take_profit', 'pnl_pct': pnl_pct})
                     continue
 
                 # 2. Timeout
                 if entry_time:
                     try:
+                        now_utc = datetime.now(timezone.utc)
                         if isinstance(entry_time, datetime):
                             entry_dt = entry_time
+                        elif isinstance(entry_time, (int, float)):
+                            # P1-5: CCXT 返回毫秒时间戳
+                            entry_dt = datetime.fromtimestamp(entry_time / 1000, tz=timezone.utc)
                         else:
                             entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
-                        hours_held = (datetime.now() - entry_dt).total_seconds() / 3600
+                        if entry_dt.tzinfo is None:
+                            entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                        hours_held = (now_utc - entry_dt).total_seconds() / 3600
                         if hours_held > self.default_timeout:
                             exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
                     except Exception as e:
                         print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
             else:
-                # Shadow模式：检查所有退出条件
+                # Shadow模式：peak 用实时价格更新 (shadow 用 1H close 作为 price, 非真实 tick)
+                if direction == 1:
+                    new_peak = max(peak, price)
+                else:
+                    new_peak = min(peak, price)
+                pos['peak_price'] = new_peak
+
                 # 1. Fixed SL
                 if pnl_pct < -self.default_sl:
                     exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
 
-                # 2. Trailing SL (4% pullback from peak price)
+                # 2. Trailing SL
                 if direction == 1:
                     trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
                 else:
@@ -150,11 +183,17 @@ class RiskController:
                 # 4. Timeout
                 if entry_time:
                     try:
+                        now_utc = datetime.now(timezone.utc)
                         if isinstance(entry_time, datetime):
                             entry_dt = entry_time
+                        elif isinstance(entry_time, (int, float)):
+                            # P1-5: CCXT 返回毫秒时间戳
+                            entry_dt = datetime.fromtimestamp(entry_time / 1000, tz=timezone.utc)
                         else:
                             entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
-                        hours_held = (datetime.now() - entry_dt).total_seconds() / 3600
+                        if entry_dt.tzinfo is None:
+                            entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                        hours_held = (now_utc - entry_dt).total_seconds() / 3600
                         if hours_held > self.default_timeout:
                             exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
                     except Exception as e:

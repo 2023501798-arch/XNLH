@@ -4,7 +4,7 @@ Trading Models — Data structures for the trading system.
 All data flows through these models. No raw dicts.
 """
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional, List
 from enum import Enum
 
@@ -54,7 +54,7 @@ class AlphaSignal:
     confidence: float      # 0-1, based on IC, percentile, etc.
     reason: str            # Human-readable reason
     alpha_name: str        # Which alpha generated this
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self):
         return {
@@ -81,7 +81,7 @@ class PortfolioTarget:
     score: float           # From AlphaSignal
     confidence: float      # From AlphaSignal
     alpha_name: str        # From AlphaSignal
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
 
 # ============================================================
@@ -103,7 +103,7 @@ class TradeIntent:
     timeout_hours: int     # Max hold time
     reason: str            # Why this trade
     risk_notes: str = ''   # Risk controller notes
-    timestamp: datetime = field(default_factory=datetime.now)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self):
         return {
@@ -142,7 +142,7 @@ class Order:
     filled_price: Optional[float] = None
     filled_quantity: float = 0
     fee: float = 0
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     filled_at: Optional[datetime] = None
 
     def to_dict(self):
@@ -186,7 +186,20 @@ class Position:
         else:
             self.unrealized_pnl_pct = -(current_price / self.entry_price - 1)
         self.unrealized_pnl = self.unrealized_pnl_pct * self.quantity * self.entry_price
-        self.hours_held = (datetime.now() - self.entry_time).total_seconds() / 3600
+        now_utc = datetime.now(timezone.utc)
+        # P2-3: entry_time 类型校验 — 安全处理 str/datetime/naive/aware
+        entry_dt = self.entry_time
+        if isinstance(entry_dt, str):
+            try:
+                entry_dt = datetime.fromisoformat(entry_dt.replace(' ', 'T'))
+            except (ValueError, AttributeError):
+                entry_dt = now_utc  # fallback: 不报错，hold_hours=0
+        if isinstance(entry_dt, datetime):
+            if entry_dt.tzinfo is None:
+                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+        else:
+            entry_dt = now_utc  # fallback
+        self.hours_held = (now_utc - entry_dt).total_seconds() / 3600
 
         if self.direction == Direction.LONG:
             self.peak_price = max(self.peak_price or self.entry_price, current_price)
@@ -274,5 +287,5 @@ class AlphaHealth:
 def generate_trade_id(symbol: str, direction: Direction) -> str:
     """Generate a unique trade ID using timestamp, symbol, direction, and uuid."""
     import uuid
-    ts = datetime.now().strftime('%Y%m%d_%H%M%S')
+    ts = datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')
     return f"T_{symbol}_{direction.name}_{ts}_{str(uuid.uuid4())[:6]}"

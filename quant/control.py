@@ -274,11 +274,11 @@ def subsystem_3_robustness():
             run_submodule(os.path.join(BASE_DIR, 'backtest', 'vectorized_engine.py'), 'High-Speed Vectorized Engine')
         elif c == '3':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'edge_drift_and_freeze_audit.py'), 'Edge Drift Audit')
-        elif c == '3':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'walk_forward_window.py'), 'Walk Forward Window')
         elif c == '4':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'ablation_study.py'), 'Ablation Study')
+            run_submodule(os.path.join(BASE_DIR, 'backtest', 'walk_forward_window.py'), 'Walk Forward Window')
         elif c == '5':
+            run_submodule(os.path.join(BASE_DIR, 'backtest', 'ablation_study.py'), 'Ablation Study')
+        elif c == '6':
             run_submodule(os.path.join(BASE_DIR, 'scripts', 'analyze_historical_drawdowns.py'), 'Extreme Drawdown Analysis')
         elif c in ['b', '0', 'q']:
             break

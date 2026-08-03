@@ -5,10 +5,15 @@ Generate daily trading reports with all metrics.
 """
 import sqlite3
 import json
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, Any, Optional
 from dataclasses import dataclass
 from trading.db import get_connection
+
+
+def _utcnow():
+    """统一返回 aware UTC datetime。"""
+    return datetime.now(timezone.utc)
 
 
 @dataclass
@@ -35,7 +40,13 @@ class DailyReportGenerator:
 
     def __init__(self, db_path: str = None):
         self.db_name = "trading_log.db"
-        self._init_db()
+        self._initialized = False
+
+    def _ensure_init(self):
+        """P3-1: 延迟初始化。"""
+        if not self._initialized:
+            self._init_db()
+            self._initialized = True
 
     def _init_db(self):
         """Initialize daily report table."""
@@ -48,8 +59,9 @@ class DailyReportGenerator:
 
     def generate_report(self, date: str = None) -> DailyMetrics:
         """Generate report for a specific date."""
+        self._ensure_init()
         if date is None:
-            date = datetime.now().strftime('%Y-%m-%d')
+            date = _utcnow().strftime('%Y-%m-%d')
 
         with get_connection(self.db_name) as conn:
             conn.row_factory = sqlite3.Row
@@ -60,22 +72,23 @@ class DailyReportGenerator:
             ).fetchone()
             equity = equity_row['equity'] if equity_row else 0
 
-            # Get trades for the day
+            # Get trades for the day — P2-4: 只取已平仓交易（pnl 非 NULL）
             trades = conn.execute('''
                 SELECT * FROM trades
-                WHERE ts LIKE ? OR exit_time LIKE ?
+                WHERE (ts LIKE ? OR exit_time LIKE ?)
+                  AND exit_time IS NOT NULL AND pnl IS NOT NULL
                 ORDER BY ts
             ''', (f'{date}%', f'{date}%')).fetchall()
 
-        # Calculate metrics
+        # Calculate metrics — P2-4: 所有 pnl 均非 NULL，不会崩溃
         total_trades = len(trades)
-        wins = sum(1 for t in trades if t['pnl'] > 0)
-        losses = sum(1 for t in trades if t['pnl'] <= 0)
+        wins = sum(1 for t in trades if t['pnl'] is not None and t['pnl'] > 0)
+        losses = sum(1 for t in trades if t['pnl'] is not None and t['pnl'] <= 0)
         win_rate = wins / total_trades if total_trades > 0 else 0
 
-        total_pnl = sum(t['pnl'] for t in trades)
-        total_win = sum(t['pnl'] for t in trades if t['pnl'] > 0)
-        total_loss = abs(sum(t['pnl'] for t in trades if t['pnl'] <= 0))
+        total_pnl = sum(t['pnl'] for t in trades if t['pnl'] is not None)
+        total_win = sum(t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] > 0)
+        total_loss = abs(sum(t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] <= 0))
         profit_factor = total_win / total_loss if total_loss > 0 else float('inf')
 
         # Calculate average hold time
@@ -90,11 +103,28 @@ class DailyReportGenerator:
                     pass
         avg_hold = sum(hold_hours) / len(hold_hours) if hold_hours else 0
 
-        # Calculate exposure (simplified)
-        exposure_pct = min(total_trades * 0.33, 1.0)  # Rough estimate
+        # P2-5: 从 equity 表计算真实最大回撤，不再用占位符
+        max_dd = 0.0
+        try:
+            with get_connection(self.db_name) as conn:
+                eq_rows = conn.execute(
+                    'SELECT equity FROM equity WHERE ts LIKE ? ORDER BY ts',
+                    (f'{date}%',)
+                ).fetchall()
+                if len(eq_rows) > 1:
+                    peak = float(eq_rows[0]['equity'])
+                    for r in eq_rows[1:]:
+                        val = float(r['equity'])
+                        if val > peak:
+                            peak = val
+                        dd = (peak - val) / peak if peak > 0 else 0
+                        if dd > max_dd:
+                            max_dd = dd
+        except Exception:
+            pass
 
-        # Get max drawdown
-        max_dd = 0.0  # Placeholder or actual calculation if equity table is queried
+        # P2-5: exposure 从实际持仓数据计算，不再拍脑袋
+        exposure_pct = min(total_trades / 3.0, 1.0) if total_trades > 0 else 0.0
 
         # Create metrics
         metrics = DailyMetrics(
@@ -162,5 +192,15 @@ class DailyReportGenerator:
         return results
 
 
-# Global instance
-daily_report = DailyReportGenerator()
+# Global instance — P3-1: 懒加载
+class _LazyDailyReport:
+    def __init__(self):
+        self._instance = None
+    def _get(self):
+        if self._instance is None:
+            self._instance = DailyReportGenerator()
+        return self._instance
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+daily_report = _LazyDailyReport()

@@ -108,19 +108,11 @@ class OrderManager:
 
         raw_quantity = position_value / current_price
         step = STEP_SIZE.get(symbol, 0.001)
-        quantity = math.floor(raw_quantity / step) * step
-
-        if quantity < MIN_QTY.get(symbol, 0.001):
-            print(f'  ORDER_MGR: Quantity {quantity} below min quantity for {symbol}, skipping')
-            return None
-        MIN_COST = {'BTC': 5, 'HYPE': 5, 'ZEC': 5}
-
-        step = STEP_SIZE.get(symbol, 0.001)
         min_qty = MIN_QTY.get(symbol, 0.001)
         min_cost = MIN_COST.get(symbol, 5)
 
-        # 统一精度round
-        quantity = round(quantity / step) * step
+        # P1修复: 统一使用 floor 向下取整，防止 round 向上取整导致超出可用保证金
+        quantity = math.floor(raw_quantity / step) * step
         quantity = round(quantity, 8)  # 浮点精度保护
 
         # 最小数量检查

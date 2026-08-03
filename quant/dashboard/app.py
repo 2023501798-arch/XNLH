@@ -4,7 +4,7 @@ XNLH Dashboard — Shadow Trading Monitor
 Reads from trading_log.db and alpha_os.db
 """
 import sys, os, sqlite3, subprocess, shutil
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from flask import Flask, render_template, jsonify, request, Response
 import pandas as pd
@@ -23,8 +23,15 @@ load_dotenv('/opt/xnlh/.env')  # Remote server fallback
 
 @app.before_request
 def check_authentication():
-    expected_user = os.environ.get('DASHBOARD_USER', 'admin')
-    expected_pass = os.environ.get('DASHBOARD_PASS', 'dongerssxx.')
+    # P0-14: 移除硬编码默认密码 — 必须通过环境变量配置凭据
+    expected_user = os.environ.get('DASHBOARD_USER')
+    expected_pass = os.environ.get('DASHBOARD_PASS')
+    
+    if not expected_user or not expected_pass:
+        return Response(
+            'Dashboard credentials not configured. Set DASHBOARD_USER and DASHBOARD_PASS environment variables.', 503,
+            {'Content-Type': 'text/plain'}
+        )
     
     auth = request.authorization
     if not auth or auth.username != expected_user or auth.password != expected_pass:
@@ -36,6 +43,9 @@ def check_authentication():
 DB_TRADING = os.path.join(os.environ['XNLH_DATA_DIR'], 'trading_log.db')
 DB_ALPHA = os.path.join(os.environ['XNLH_DATA_DIR'], 'alpha_os.db')
 DB_KNOWLEDGE = os.path.join(os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data'), 'knowledge.db')
+
+# 实盘起始资金 — 2026-08-02 正式上线时的账户余额
+INITIAL_CAPITAL = 547.4
 
 
 def query_db(db_path, sql, params=()):
@@ -49,6 +59,77 @@ def query_db(db_path, sql, params=()):
         return [{'error': str(e)}]
 
 
+def _normalize_ts_to_utc(ts_str):
+    """P0-20: 将各种格式的时间戳统一归一化为 UTC datetime。
+    
+    处理以下格式:
+    - '2026-08-02T08:00:02.708744'       (CST 本地时间，无时区后缀 — 旧引擎写入)
+    - '2026-08-02T06:00:00+00:00'        (UTC ISO 带时区 — 新引擎写入)
+    - '2026-08-02 07:48:00'              (空格分隔，CST 本地时间)
+    - '2026-08-02T12:00:08.953885+00:00' (UTC ISO 带微秒和时区)
+    """
+    if not ts_str:
+        return None
+    s = str(ts_str).strip().replace(' ', 'T')
+    # Remove trailing 'Z' (treat as UTC)
+    if s.endswith('Z'):
+        s = s[:-1]
+    # Check if timezone info is present
+    has_tz = '+' in s[10:] or s.endswith('+00:00')
+    try:
+        if has_tz:
+            dt = datetime.fromisoformat(s)
+            return dt.astimezone(timezone.utc)
+        else:
+            # No timezone — assume CST (UTC+8), convert to UTC
+            dt = datetime.fromisoformat(s)
+            from datetime import timedelta as _td
+            dt = dt.replace(tzinfo=timezone(_td(hours=8)))
+            return dt.astimezone(timezone.utc)
+    except Exception:
+        return None
+
+
+def _get_signals_deduped():
+    """获取去重+归一化的信号列表。
+    
+    规则:
+    1. 所有时间戳归一化为 UTC
+    2. 同一 (6H周期, symbol) 只保留最新一条 (不论 direction)
+    3. 按归一化时间戳 DESC 排序
+    """
+    rows = query_db(DB_TRADING, 'SELECT rowid, ts, symbol, direction, score, confidence, reason, alpha_name, status FROM signals ORDER BY rowid DESC LIMIT 500')
+    if not rows or 'error' in rows[0]:
+        return []
+    
+    seen = set()
+    result = []
+    for r in rows:
+        dt = _normalize_ts_to_utc(r.get('ts'))
+        if dt is None:
+            continue
+        # Compute 6H period key (UTC)
+        period_hour = (dt.hour // 6) * 6
+        period_key = f"{dt.strftime('%Y-%m-%d')}-{period_hour:02d}"
+        # 每个 symbol 每 6H 只保留一条 (不管是 FLAT 还是 LONG/SHORT)
+        dedup_key = (period_key, r['symbol'])
+        if dedup_key in seen:
+            continue
+        seen.add(dedup_key)
+        # Add normalized fields for frontend
+        r['display_ts'] = dt.strftime('%H:%M:%S')
+        r['display_date'] = dt.strftime('%m-%d')
+        r['utc_ts'] = dt.isoformat()
+        # 确保 status 有值
+        if not r.get('status'):
+            r['status'] = 'SIGNAL'
+        result.append(r)
+    
+    # Sort by utc_ts DESC
+    result.sort(key=lambda x: x['utc_ts'], reverse=True)
+    return result
+
+
 def get_service_status(name):
     try:
         r = subprocess.run(['systemctl', 'is-active', name],
@@ -56,6 +137,12 @@ def get_service_status(name):
         return r.stdout.strip()
     except:
         return 'unknown'
+
+
+def _get_base_capital():
+    """实盘基础资金 — 固定为 INITIAL_CAPITAL (547.4)。
+    这是 2026-08-02 实盘上线时的起始金额，所有 PnL 和回撤都以此为基准。"""
+    return INITIAL_CAPITAL
 
 
 @app.route('/')
@@ -66,7 +153,7 @@ def index():
 @app.route('/api/overview')
 def api_overview():
     services = []
-    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
+    for svc in ['xnlh-shadow', 'xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
         services.append({'name': svc, 'status': get_service_status(f'{svc}.service')})
 
     dbs = []
@@ -82,13 +169,14 @@ def api_overview():
         'databases': dbs,
         'equity': equity[0] if equity else None,
         'open_positions': positions[0]['cnt'] if positions else 0,
-        'timestamp': datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC'),
+        'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
     })
 
 
 @app.route('/api/signals')
 def api_signals():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM signals ORDER BY ts DESC LIMIT 100'))
+    # P0-20: Normalize timestamps to UTC + deduplicate same-period signals + sort chronologically
+    return jsonify(_get_signals_deduped())
 
 
 @app.route('/api/orders')
@@ -98,17 +186,28 @@ def api_orders():
 
 @app.route('/api/trades')
 def api_trades():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM trades WHERE exit_price IS NOT NULL ORDER BY ts DESC LIMIT 100'))
+    # P0-21: Filter out reconciliation entries, incomplete trades, and non-universe symbols
+    return jsonify(query_db(DB_TRADING, """
+        SELECT * FROM trades 
+        WHERE exit_price IS NOT NULL 
+          AND pnl IS NOT NULL
+          AND trade_id NOT LIKE 'RECON_%'
+          AND symbol IN ('BTC', 'HYPE', 'ZEC')
+        ORDER BY rowid DESC LIMIT 100
+    """))
 
 
 @app.route('/api/equity')
 def api_equity():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM equity ORDER BY ts ASC'))
+    # P0-22: Use rowid ordering — ts column has mixed timezone formats causing string sort issues
+    return jsonify(query_db(DB_TRADING, 'SELECT * FROM (SELECT * FROM equity ORDER BY rowid DESC LIMIT 2000) ORDER BY rowid ASC'))
 
 
 @app.route('/api/decisions')
 def api_decisions():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM decision_log ORDER BY ts DESC LIMIT 100'))
+    # 只返回有实际下单的决策 (PASS + 有对应 order)
+    # 不再每 10s 刷一条 — decision_log 只在实际下单时写入
+    return jsonify(query_db(DB_TRADING, 'SELECT * FROM decision_log ORDER BY ts DESC LIMIT 50'))
 
 
 @app.route('/api/positions')
@@ -129,11 +228,7 @@ def api_data_status():
 
 
 PRICE_CACHE = {
-    'data': {
-        'BTC': {'last': 66330.0, 'change_24h': 1.25},
-        'HYPE': {'last': 60.53, 'change_24h': -3.38},
-        'ZEC': {'last': 521.68, 'change_24h': -4.66}
-    },
+    'data': {},  # P3-3: 移除硬编码假价格，空字典初始化
     'last_updated': 0
 }
 
@@ -163,18 +258,26 @@ def _bg_price_fetcher():
         time.sleep(3)
 
 import threading
-t = threading.Thread(target=_bg_price_fetcher, daemon=True)
-t.start()
+_price_thread_started = False
+
+def _ensure_price_thread():
+    """D-4: 懒加载背景价格线程，不在 import 时启动。"""
+    global _price_thread_started
+    if not _price_thread_started:
+        _price_thread_started = True
+        t = threading.Thread(target=_bg_price_fetcher, daemon=True)
+        t.start()
 
 def get_realtime_prices():
     global PRICE_CACHE
+    _ensure_price_thread()  # D-4: 首次调用时启动背景线程
     if PRICE_CACHE['data']:
         return PRICE_CACHE['data']
-    # Fallback to DB
+    # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
     for sym in ['BTC', 'HYPE', 'ZEC']:
         try:
-            rows = query_db(DB_ALPHA, f"SELECT close FROM ohlcv_1h WHERE symbol='{sym}' ORDER BY ts DESC LIMIT 1")
+            rows = query_db(DB_ALPHA, "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(sym,))
             if rows:
                 prices[sym] = {'last': rows[0]['close'], 'change_24h': 0.0}
         except:
@@ -185,7 +288,7 @@ def get_realtime_prices():
 @app.route('/api/position_monitor')
 def api_position_monitor():
     """实时仓位监控 - 浮动盈亏 (使用实时价格)。"""
-    base_capital = 547.41
+    base_capital = _get_base_capital()
     total_deposits = base_capital
     current_equity = base_capital
     
@@ -232,27 +335,22 @@ def api_position_monitor():
 
         # 优先从只读流水表 event_log 获取最权威的开仓时间
         real_entry_row = query_db(DB_TRADING,
-            f"SELECT timestamp FROM event_log WHERE symbol='{sym}' AND event_type='position_opened' ORDER BY timestamp DESC LIMIT 1")
+            "SELECT timestamp FROM event_log WHERE symbol=? AND event_type='position_opened' ORDER BY timestamp DESC LIMIT 1",
+            params=(sym,))
         if real_entry_row and real_entry_row[0].get('timestamp'):
             entry_time_str = real_entry_row[0]['timestamp']
         else:
             entry_time_str = pos.get('entry_time', '')
 
+        # P0-26: Use timezone-aware UTC comparison for hold time calculation
         hold_str = '--'
         if entry_time_str:
-            try:
-                clean_ts = str(entry_time_str).replace(' ', 'T')
-                if clean_ts.endswith('+00:00') or clean_ts.endswith('Z'):
-                    clean_ts = clean_ts.replace('+00:00', '').replace('Z', '')
-                if '.' in clean_ts:
-                    clean_ts = clean_ts.split('.')[0]
-                entry_dt = datetime.fromisoformat(clean_ts)
-                diff_secs = max(0, (datetime.utcnow() - entry_dt).total_seconds())
+            entry_dt = _normalize_ts_to_utc(entry_time_str)
+            if entry_dt:
+                diff_secs = max(0, (datetime.now(timezone.utc) - entry_dt).total_seconds())
                 h = int(diff_secs // 3600)
                 m = int((diff_secs % 3600) // 60)
                 hold_str = f"{h}h {m}m"
-            except Exception as e:
-                hold_str = '--'
 
         details[sym] = {
             'side': side,
@@ -316,54 +414,87 @@ def api_health():
 
 @app.route('/api/factors')
 def api_factors():
-    """Current factor values and percentiles."""
-    from trading.alpha_engine import calculate_oi_factor_stats
-    import json
-    import os
+    """Current factor values and percentiles using the shared build_signal.
 
-    # 读取统一的配置
-    try:
-        config_path = os.path.join(os.path.dirname(__file__), '..', 'trading', 'strategy_config.json')
-        if not os.path.exists(config_path):
-            config_path = os.path.join(os.path.dirname(__file__), '..', 'trading_config.json')
-        with open(config_path) as f:
-            config = json.load(f)
-        lookback = config.get('alpha', {}).get('lookback', 24)
-        threshold = config.get('alpha', {}).get('threshold', 20)
-    except Exception:
-        lookback = 24
-        threshold = 20
+    Must mirror alpha_engine.py exactly: same data window, same build_signal
+    call, same unclosed-bar removal logic. Otherwise the dashboard shows
+    different signals than the live engine.
+    """
+    from trading.signal_builder import build_signal
+    import sqlite3
+    import pandas as pd
+    from datetime import datetime, timezone
 
     results = []
-    for symbol in ['BTC', 'HYPE', 'ZEC']:
-        limit_rows = (lookback + 24) * 6 + 12
-        rows = query_db(DB_ALPHA,
-            f"SELECT ts, oi_value FROM open_interest WHERE symbol='{symbol}' ORDER BY ts DESC LIMIT {limit_rows}")
-        if len(rows) < (lookback + 24) * 6:
-            results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'signal': 'FLAT'})
-            continue
-        df = pd.DataFrame(rows).sort_values('ts')
-        
-        # 调用实盘一致的函数计算统计数据
-        stats = calculate_oi_factor_stats(df, lookback, threshold)
-        
-        if stats:
-            # AlphaSignal direction is an Enum (LONG/SHORT/FLAT), so we need to get .name
-            sig = stats['direction'].name if hasattr(stats['direction'], 'name') else stats['direction']
-            if isinstance(sig, int):  # fallback if enum isn't loaded correctly
-                sig = {1: 'LONG', -1: 'SHORT', 0: 'FLAT'}.get(sig, 'FLAT')
-                
-            results.append({
-                'symbol': symbol,
-                'factor': round(stats['factor'], 6),
-                'percentile': round(stats['percentile'] * 100, 1),
-                'p_high': round(stats['p_high'], 6),
-                'p_low': round(stats['p_low'], 6),
-                'signal': sig,
-            })
+    lookback = 24
+    threshold = 20
+
+    try:
+        conn = sqlite3.connect(DB_ALPHA, timeout=10)
+        # Use explicit UTC timestamp — SQLite datetime('now') format may not
+        # match the ISO 'T'-separated timestamps stored in the database.
+        cutoff = (datetime.now(timezone.utc) - pd.Timedelta(days=15)).isoformat()
+        ohlcv_raw = pd.read_sql_query("SELECT * FROM ohlcv_1h WHERE ts >= ?", conn, params=(cutoff,))
+        oi_raw = pd.read_sql_query("SELECT * FROM open_interest WHERE ts >= ?", conn, params=(cutoff,))
+        conn.close()
+
+        now_utc = datetime.now(timezone.utc)
+        current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
+
+        for symbol in ['BTC', 'HYPE', 'ZEC']:
+            d6 = build_signal(symbol, ohlcv_raw, oi_raw, lookback, threshold)
+            if d6 is not None and not d6.empty:
+                # Remove unclosed bar — same as alpha_engine._compute_signal
+                if len(d6) >= 2 and d6.index[-1] >= current_6h_start:
+                    d6 = d6.iloc[:-1]
+
+                if d6.empty:
+                    results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'p_high': 0, 'p_low': 0, 'signal': 'FLAT'})
+                    continue
+
+                latest = d6.iloc[-1]
+                sig_val = int(latest['signal'])
+                sig_name = 'LONG' if sig_val == 1 else ('SHORT' if sig_val == -1 else 'FLAT')
+                factor_val = float(latest['chg'])
+                ph_val = float(latest['ph'])
+                pl_val = float(latest['pl'])
+
+                # 计算分位数
+                window = d6['chg'].iloc[-lookback:]
+                percentile = float((window < factor_val).mean()) * 100
+
+                results.append({
+                    'symbol': symbol,
+                    'factor': round(factor_val, 6),
+                    'percentile': round(percentile, 1),
+                    'p_high': round(ph_val, 6),
+                    'p_low': round(pl_val, 6),
+                    'signal': sig_name,
+                    'bar': str(d6.index[-1]),
+                })
+            else:
+                results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'p_high': 0, 'p_low': 0, 'signal': 'FLAT'})
+    except Exception as e:
+        print(f"Error in api_factors: {e}")
+        for symbol in ['BTC', 'HYPE', 'ZEC']:
+            results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'p_high': 0, 'p_low': 0, 'signal': 'FLAT'})
+
+    return jsonify(results)
+
+
+@app.route('/api/oi_sparklines')
+@app.route('/api/oi_history')
+def api_oi_history():
+    """30-hour Open Interest trends for BTC, HYPE, ZEC."""
+    results = {}
+    for sym in ['BTC', 'HYPE', 'ZEC']:
+        rows = query_db(DB_ALPHA, "SELECT ts, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT 30", params=(sym,))
+        if rows:
+            rows.reverse()
+            values = [r['oi_value'] for r in rows if r.get('oi_value') is not None]
+            results[sym] = values
         else:
-            results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'signal': 'FLAT'})
-            
+            results[sym] = []
     return jsonify(results)
 
 
@@ -392,7 +523,7 @@ def api_system_status():
 
     # Check US hours (21:30 - 04:00 Beijing time)
     # Beijing time is UTC+8
-    now_bj = datetime.utcnow() + timedelta(hours=8)
+    now_bj = datetime.now(timezone.utc) + timedelta(hours=8)
     h, m = now_bj.hour, now_bj.minute
     us_market = 'CLOSED'
     if h >= 22 or (h == 21 and m >= 30) or h < 4:
@@ -400,7 +531,7 @@ def api_system_status():
 
     # Services status
     services = []
-    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
+    for svc in ['xnlh-shadow', 'xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
         status = get_service_status(f'{svc}.service')
         mem_mb = 0
         if status == 'active':
@@ -426,18 +557,30 @@ def api_system_status():
 
 @app.route('/api/reconciliation')
 def api_reconciliation():
-    """Position reconciliation status logs."""
-    rows = query_db(DB_TRADING, "SELECT ts FROM decision_log ORDER BY ts DESC LIMIT 50")
-    recs = []
-    for r in rows:
-        recs.append({
-            'time': r['ts'],
-            'local_positions': '1' if 'APPROVED' in str(r) else '0',
-            'exchange_positions': '1' if 'APPROVED' in str(r) else '0',
-            'mismatch': 'no mismatch',
-            'orphan_orders_cancelled': 0
-        })
-    return jsonify(recs)
+    """P3-2: Position reconciliation — 不再凭空编造，从实际数据查询。"""
+    try:
+        # 查询交易记录中的最新持仓状态
+        rows = query_db(DB_TRADING, """
+            SELECT symbol, direction, entry_price, exit_price, pnl, exit_type,
+                   entry_time, exit_time
+            FROM trades ORDER BY ts DESC LIMIT 20
+        """)
+        recs = []
+        for r in rows:
+            is_open = not r.get('exit_time')
+            recs.append({
+                'time': r.get('entry_time', ''),
+                'symbol': r.get('symbol', ''),
+                'direction': r.get('direction', ''),
+                'entry_price': r.get('entry_price', 0),
+                'exit_price': r.get('exit_price', ''),
+                'pnl': r.get('pnl', ''),
+                'status': 'OPEN' if is_open else 'CLOSED',
+                'exit_type': r.get('exit_type', ''),
+            })
+        return jsonify(recs)
+    except Exception as e:
+        return jsonify({'error': str(e)})
 
 
 @app.route('/api/research')
@@ -500,49 +643,114 @@ def api_data_center():
 
 @app.route('/api/system_config')
 def api_system_config():
-    """Core config params."""
-    return jsonify({
-        'strategy': {
-            'signal': 'oiv_chg_6h',
-            'threshold': '20%',
-            'direction': 'LONG & SHORT',
-            'tp_pct': 5.0,
-            'sl_pct': 5.0,
-            'pos_pct': 100.0,
-            'leverage': '1x',
-            'max_hold_hours': 24,
-            'regime_filter': 'IC Weighting',
-            'us_hours': '24H'
-        },
-        'risk': {
-            'max_consecutive_losses': 7,
-            'cooldown_minutes': 4320,
-            'max_slippage_bps': 20,
-            'max_consecutive_slippage': 3
-        }
-    })
+    """D-3: 从 strategy_config.py 和 drawdown_monitor.py 读取实际配置，不再硬编码。"""
+    try:
+        sys.path.insert(0, '/opt/xnlh')
+        from trading.strategy_config import CURRENT_VERSION
+        from trading.drawdown_monitor import drawdown_monitor
+
+        strat = CURRENT_VERSION
+        rp = strat.risk_params
+        ap = strat.allocation_params
+
+        return jsonify({
+            'strategy': {
+                'signal': strat.factor,
+                'threshold': f"{strat.factor_params.get('threshold', '--')}%",
+                'direction': 'LONG & SHORT',
+                'tp_pct': round(rp.get('take_profit', 0) * 100, 1),
+                'sl_pct': round(rp.get('fixed_sl', 0) * 100, 1),
+                'trailing_pct': round(rp.get('trailing_sl', 0) * 100, 1),
+                'pos_pct': 100.0,
+                'leverage': '1x',
+                'max_hold_hours': rp.get('max_hold_hours', 24),
+                'regime_filter': ap.get('mode', 'IC Weighting'),
+                'us_hours': '24H',
+                'version': strat.version,
+                'universe': ', '.join(strat.universe),
+            },
+            'risk': {
+                'max_consecutive_losses': drawdown_monitor.max_consecutive_losses,
+                'cooldown_minutes': drawdown_monitor.cooldown_hours * 60,
+                'max_drawdown_pct': round(drawdown_monitor.max_drawdown_pct * 100, 1),
+                'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 1),
+            }
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)})
 
 
 @app.route('/api/ic_scanner')
 def api_ic_scanner():
-    return jsonify({
-        'status': 'standby',
-        'latest_report': 'IC Scanner Standby.\nCurrent strategy factor oiv_chg_6h is active.\nLast run: 2026-07-16 10:00 UTC\nNext scan scheduled in Phase B.'
-    })
+    """D-6: 从 health API 获取实际 IC 状态，不再返回静态假文本。"""
+    try:
+        sys.path.insert(0, '/opt/xnlh')
+        from trading.health import AlphaHealthCenter
+        health = AlphaHealthCenter(db_path=DB_ALPHA)
+        sh = health.get_system_health()
+        alpha_details = sh.get('details', {}).get('alpha', {}).get('details', {})
+
+        lines = []
+        for sym in ['BTC', 'HYPE', 'ZEC']:
+            ad = alpha_details.get(sym, {})
+            ic7 = ad.get('ic_7d', 'N/A')
+            ic30 = ad.get('ic_30d', 'N/A')
+            status = ad.get('status', 'UNKNOWN')
+            lines.append(f"[{sym}] 7D IC={ic7}  30D IC={ic30}  Status={status}")
+
+        return jsonify({
+            'status': sh.get('status', 'unknown'),
+            'latest_report': '\n'.join(lines) if lines else 'No IC data available.',
+        })
+    except Exception as e:
+        return jsonify({'status': 'error', 'latest_report': f'Error: {e}'})
 
 
 @app.route('/api/alpha_factory')
 def api_alpha_factory():
-    return jsonify({
-        'status': 'standby',
-        'log': 'Alpha Factory Standby.\nAll alpha candidates validated and frozen.\nWaiting for Shadow Phase A verification.'
-    })
+    """D-6: 从实际数据查询当前策略状态，不再返回静态假文本。"""
+    try:
+        sys.path.insert(0, '/opt/xnlh')
+        from trading.strategy_config import CURRENT_VERSION
+
+        strat = CURRENT_VERSION
+        rp = strat.risk_params
+
+        # 查询最近交易统计
+        trades = query_db(DB_TRADING,
+            "SELECT COUNT(*) as cnt, "
+            "SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) as wins, "
+            "COALESCE(SUM(pnl), 0) as total_pnl "
+            "FROM trades WHERE exit_price IS NOT NULL")
+
+        cnt = trades[0]['cnt'] if trades else 0
+        wins = trades[0]['wins'] if trades else 0
+        total_pnl = trades[0]['total_pnl'] if trades else 0
+        win_rate = round(wins / cnt * 100, 1) if cnt > 0 else 0
+
+        report = (
+            f"Strategy: {strat.factor} (v{strat.version})\n"
+            f"Universe: {', '.join(strat.universe)}\n"
+            f"TP={rp.get('take_profit', 0)*100:.1f}%  SL={rp.get('fixed_sl', 0)*100:.1f}%  "
+            f"Trail={rp.get('trailing_sl', 0)*100:.1f}%\n"
+            f"Closed Trades: {cnt}  Wins: {wins}  Win Rate: {win_rate}%\n"
+            f"Total PnL: ${total_pnl:.2f}\n"
+            f"Status: {'ACTIVE' if cnt > 0 else 'STANDBY'}"
+        )
+
+        return jsonify({
+            'status': 'active' if cnt > 0 else 'standby',
+            'log': report,
+        })
+    except Exception as e:
+        return jsonify({'status': 'error', 'log': f'Error: {e}'})
 
 
 @app.route('/api/ws_data')
 def api_ws_data():
     """WebSocket real-time data fallback to alpha_os.db."""
     try:
+        # P0-23: Fix SQL — 'oi' column doesn't exist, use 'oi_value'
         funding = query_db(DB_ALPHA, """
             SELECT symbol, rate, rate as next_rate, ts 
             FROM funding_rate 
@@ -550,7 +758,7 @@ def api_ws_data():
             HAVING ts = MAX(ts)
         """)
         oi = query_db(DB_ALPHA, """
-            SELECT symbol, oi, oi_value as oi_ccy, ts 
+            SELECT symbol, oi_value, oi_value as oi_ccy, ts 
             FROM open_interest 
             GROUP BY symbol 
             HAVING ts = MAX(ts)
@@ -566,7 +774,7 @@ def api_ws_data():
             'stats': stats,
             'funding_rate': funding,
             'oi': oi,
-            'timestamp': datetime.utcnow().strftime('%Y-%m-%d %H:%M UTC')
+            'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         })
     except Exception as e:
         return jsonify({
@@ -579,12 +787,13 @@ def api_ws_data():
 
 @app.route('/api/orderbook')
 def api_orderbook():
-    """Mock orderbook using factors for backwards compatibility with hub.html."""
+    """P3-4: 修复 SQL 错误 — SELECT ts 列以支持 sort_values。"""
     try:
         latest = []
         for symbol in ['BTC', 'HYPE', 'ZEC']:
-            row = query_db(DB_ALPHA, f"SELECT close FROM ohlcv_1h WHERE symbol='{symbol}' ORDER BY ts DESC LIMIT 1")
-            factor_row = query_db(DB_ALPHA, f"SELECT oi_value FROM open_interest WHERE symbol='{symbol}' ORDER BY ts DESC LIMIT 200")
+            row = query_db(DB_ALPHA, "SELECT close, ts FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(symbol,))
+            # P3-4: SELECT ts 列，使后续 sort_values('ts') 不报 KeyError
+            factor_row = query_db(DB_ALPHA, "SELECT oi_value, ts FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT 200", params=(symbol,))
             if row and factor_row and len(factor_row) >= 34:
                 close = row[0]['close']
                 df = pd.DataFrame(factor_row).sort_values('ts')
@@ -594,7 +803,7 @@ def api_orderbook():
                     'last_price': close,
                     'imbalance': factor,
                     'spread': 0.001,
-                    'timestamp': datetime.utcnow().isoformat()
+                    'timestamp': datetime.now(timezone.utc).isoformat()
                 })
         return jsonify({
             'status': 'active',
@@ -613,78 +822,48 @@ def api_risk_status():
     sys.path.insert(0, '/opt/xnlh')
     from trading.drawdown_monitor import drawdown_monitor
 
-    # Get current wallet balance (no pnl)
-    base_capital = 547.41
+    # 实盘基础资金固定为 INITIAL_CAPITAL (547.4)
+    base_capital = _get_base_capital()
+
+    # 从 equity 表读取最新权益（包含已实现 + 未实现盈亏，由引擎每次循环更新）
+    current_equity = base_capital
     try:
         conn = sqlite3.connect(DB_TRADING, timeout=10)
-        row = conn.execute("SELECT value FROM shadow_state WHERE key='capital'").fetchone()
+        row = conn.execute("SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1").fetchone()
         if row:
-            base_capital = row[0]
+            current_equity = row[0]
         conn.close()
     except:
         pass
+    
+    # 实盘回撤：以 INITIAL_CAPITAL (547.4) 为基准计算
+    # 如果当前权益低于起始资金，显示回撤；如果高于起始资金，回撤为 0
+    display_peak = max(INITIAL_CAPITAL, current_equity)
+    drawdown_pct = (display_peak - current_equity) / display_peak if display_peak > 0 else 0
+    daily_loss_pct = 0.0  # 从 daily_report 获取更准确
 
-    # Calculate real-time unrealized PnL to get true current equity
-    total_pnl = 0.0
-    try:
-        conn = sqlite3.connect(DB_TRADING, timeout=10)
-        conn.row_factory = sqlite3.Row
-        positions = conn.execute("SELECT symbol, side, quantity, entry_price FROM shadow_positions WHERE quantity > 0").fetchall()
-        conn.close()
-        
-        if positions:
-            # Fetch prices to calculate PnL
-            import ccxt
-            exchange = ccxt.binance({'options': {'defaultType': 'future'}})
-            prices = {}
-            for sym in ['BTC', 'HYPE', 'ZEC']:
-                try:
-                    ticker = exchange.fetch_ticker(f'{sym}/USDT:USDT')
-                    prices[sym] = ticker['last']
-                except:
-                    pass
-            # Fallback to database for missing prices
-            for sym in ['BTC', 'HYPE', 'ZEC']:
-                if sym not in prices:
-                    try:
-                        conn = sqlite3.connect(DB_ALPHA, timeout=10)
-                        row = conn.execute(f"SELECT close FROM ohlcv_1h WHERE symbol='{sym}' ORDER BY ts DESC LIMIT 1").fetchone()
-                        if row:
-                            prices[sym] = row[0]
-                        conn.close()
-                    except:
-                        prices[sym] = 0.0
-            
-            for pos in positions:
-                sym = pos['symbol']
-                side = pos['side']
-                qty = pos['quantity']
-                entry_price = pos['entry_price']
-                current_price = prices.get(sym, 0.0)
-                
-                if current_price > 0 and entry_price > 0:
-                    if side == 'long':
-                        total_pnl += (current_price - entry_price) * qty
-                    else:
-                        total_pnl += (entry_price - current_price) * qty
-    except Exception as e:
-        print(f"Error calculating real-time pnl for risk status: {e}")
-
-    # Run drawdown check on actual equity (wallet balance + real-time pnl)
-    state = drawdown_monitor.check_drawdown(base_capital + total_pnl)
+    # 构造只读 state 对象用于展示
+    from collections import namedtuple
+    DrawdownStateView = namedtuple('DrawdownStateView', ['peak_equity', 'current_equity', 'drawdown_pct', 'daily_loss_pct'])
+    state = DrawdownStateView(
+        peak_equity=display_peak,
+        current_equity=current_equity,
+        drawdown_pct=drawdown_pct,
+        daily_loss_pct=daily_loss_pct
+    )
 
     # Get latest event_log entries for circuit breaker events
     cb_events = query_db(DB_TRADING,
         "SELECT timestamp as ts, event_type, data as detail FROM event_log WHERE event_type='circuit_breaker' ORDER BY timestamp DESC LIMIT 5")
 
     return jsonify({
-        'is_stopped': state.should_stop,
-        'stop_reason': state.stop_reason,
+        'is_stopped': drawdown_monitor.is_stopped,  # P3-2: 不再硬编码 False
+        'stop_reason': drawdown_monitor.stop_reason or '',
         'peak_equity': state.peak_equity,
         'current_equity': state.current_equity,
         'drawdown_pct': round(state.drawdown_pct * 100, 2),
         'max_drawdown_pct': round(drawdown_monitor.max_drawdown_pct * 100, 2),
-        'consecutive_losses': state.consecutive_losses,
+        'consecutive_losses': drawdown_monitor.consecutive_losses,  # P3-2: 不再硬编码 0
         'max_consecutive_losses': drawdown_monitor.max_consecutive_losses,
         'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),

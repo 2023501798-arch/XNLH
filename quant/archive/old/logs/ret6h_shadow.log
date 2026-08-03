@@ -1,9 +1,0 @@
-2026-07-02 15:35:54,502 [INFO] Checking BTC ret_6h signal...
-2026-07-02 15:35:54,970 [INFO] Signal recorded to DB: FLAT
-2026-07-02 15:35:54,970 [INFO] Signal: FLAT, ret_6h=-0.34%
-2026-07-02 15:36:08,147 [INFO] Checking BTC ret_6h signal...
-2026-07-02 15:36:11,672 [INFO] Signal recorded to DB: FLAT
-2026-07-02 15:36:11,673 [INFO] Signal: FLAT, ret_6h=2.36%
-2026-07-02 22:55:30,001 [INFO] Checking BTC ret_6h signal...
-2026-07-02 22:55:34,182 [INFO] Signal recorded to DB: FLAT
-2026-07-02 22:55:34,183 [INFO] Signal: FLAT, ret_6h=2.31%

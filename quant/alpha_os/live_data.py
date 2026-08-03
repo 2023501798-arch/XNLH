@@ -130,30 +130,64 @@ def fetch_funding(exchange, symbol, limit=100):
 # ============================================================
 
 def save_ohlcv(conn, data, symbol_name):
-    """Save OHLCV data."""
+    """Save OHLCV data.
+
+    Uses INSERT OR REPLACE (not IGNORE) because fetch_ohlcv returns the
+    latest state of each candle — the currently forming candle is incomplete
+    on first fetch and must be updated on subsequent fetches until it closes.
+    """
     if not data:
         return 0
     records = []
     for candle in data:
         ts = pd.to_datetime(candle[0], unit='ms').isoformat()
         records.append((ts, symbol_name, candle[1], candle[2], candle[3], candle[4], candle[5]))
-    conn.executemany('INSERT OR IGNORE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', records)
+    conn.executemany('INSERT OR REPLACE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', records)
     conn.commit()
     return len(records)
 
 
 def save_oi(conn, data, symbol_name):
-    """Save OI data."""
+    """Save OI data.
+
+    Field mapping (CCXT >= 4.x):
+        openInterestAmount = raw token amount (e.g. 109419 BTC)
+        openInterestValue  = USDT value (e.g. $6.87B)
+
+    Legacy field (CCXT < 4.x, pre-2026-07-13):
+        openInterest = USDT value (same as openInterestValue)
+
+    We store:
+        oi      = raw token amount (openInterestAmount)
+        oi_value = USDT value (openInterestValue, with fallback)
+
+    Bug history: before 2026-08-03, code used openInterestAmount for oi_value,
+    which stored raw token amount instead of USDT value after CCXT changed
+    its field semantics on 2026-07-13. This caused a 99.998% OI drop in the
+    database, corrupting factor signals from 2026-07-13 onward.
+    """
     if not data:
         return 0
     records = []
+    skipped = 0
     for item in data:
         ts = pd.to_datetime(item['timestamp'], unit='ms').isoformat()
-        oi = float(item.get('openInterest', 0))
-        oi_val = float(item.get('openInterestAmount', 0))
+        # oi = raw token amount (base currency)
+        oi = float(item.get('openInterestAmount', item.get('openInterest', 0)))
+        # oi_value = USDT value (quote currency) — this is what the factor uses
+        oi_val = float(item.get('openInterestValue',
+                                item.get('openInterest', oi)))
+        # Sanity check: skip records where oi_value is 0 or negative
+        # (API glitch or field mapping change would produce garbage)
+        if oi_val <= 0:
+            skipped += 1
+            continue
         records.append((ts, symbol_name, oi, oi_val))
-    conn.executemany('INSERT OR IGNORE INTO open_interest VALUES (?,?,?,?)', records)
-    conn.commit()
+    if records:
+        conn.executemany('INSERT OR REPLACE INTO open_interest VALUES (?,?,?,?)', records)
+        conn.commit()
+    if skipped > 0:
+        print(f'  [{symbol_name}] WARNING: Skipped {skipped} OI records with invalid oi_value (<=0)')
     return len(records)
 
 

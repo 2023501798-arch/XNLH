@@ -213,6 +213,12 @@ a{color:var(--green);text-decoration:none}
 .log-line{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .log-ts{color:var(--text2)}.log-sym{color:#777;font-weight:600}
 .log-flat{color:var(--text3)}.log-long{color:var(--green)}.log-short{color:var(--red)}
+.log-status{font-size:9px;font-weight:700;padding:1px 4px;border-radius:0px;margin-left:4px;letter-spacing:1px}
+.log-status.EXECUTED{color:var(--green);border:1px solid var(--green-dim);background:rgba(0,255,65,0.05)}
+.log-status.BLOCKED{color:var(--amber);border:1px solid var(--amber-dim);background:rgba(255,184,0,0.05)}
+.log-status.REVERSAL{color:var(--cyan);border:1px solid var(--cyan-dim);background:rgba(0,229,255,0.05)}
+.log-status.HOLDING{color:var(--text2);border:1px solid var(--dim)}
+.log-status.FLAT{color:var(--text3);border:1px solid #1a1a1a}
 .log-trigger{color:var(--green);font-weight:700;font-size:10px;letter-spacing:1px;margin-left:6px;animation:trigger-blink 1.2s ease-in-out infinite}
 .log-trigger.short{color:var(--red)}
 @keyframes trigger-blink{
@@ -223,6 +229,28 @@ a{color:var(--green);text-decoration:none}
 /* === RESPONSIVE === */
 @media(max-width:900px){
   .row1,.row3,.row4,.row5,.row6,.row7{grid-template-columns:1fr}
+}
+@media(max-width:600px){
+  body{font-size:12px}
+  #topbar{padding:4px 8px;flex-wrap:wrap;gap:4px}
+  #topbar .logo{font-size:12px;letter-spacing:1px}
+  .svc{gap:8px}
+  .svc-dot{font-size:10px}
+  .sys-mini{display:none}
+  #clock{font-size:11px}
+  .grid{padding:0 6px;gap:8px}
+  .panel{padding:8px 10px}
+  .equity-val{font-size:24px}
+  .equity-pct{font-size:14px}
+  .pos-container{grid-template-columns:1fr;gap:6px}
+  .pos-col{border-right:none;border-bottom:1px solid var(--dim);padding-bottom:6px}
+  .pos-col:last-child{border-bottom:none}
+  .trades-table{font-size:10px}
+  .trades-table th,.trades-table td{padding:3px 3px}
+  #siglog,#declog{max-height:120px;font-size:10px}
+  .factor-sym{width:35px;font-size:11px}
+  .factor-pct{width:40px;font-size:11px}
+  .factor-signal{width:45px;font-size:10px}
 }
 </style>
 </head>
@@ -591,7 +619,7 @@ async function updateFactors() {
   if (!d) return;
   let html = '';
   d.forEach(f => {
-    const pct = f.percentile || 50;
+    const pct = f.percentile != null ? f.percentile : 50;
     let barClass = 'neutral';
     if (pct >= 80) barClass = 'bullish';
     else if (pct <= 20) barClass = 'bearish';
@@ -640,7 +668,12 @@ async function updateTrades() {
     const isLong = dir === '1' || dir === 'LONG' || dir === 'long';
     const entry = t.entry_price || 0;
     const exit = t.exit_price || 0;
-    const pnlPct = t.pnl_pct != null ? (t.pnl_pct * 100) : 0;
+    let pnlPct = 0;
+    if (entry > 0 && exit > 0) {
+      pnlPct = isLong ? ((exit / entry - 1) * 100) : ((1 - exit / entry) * 100);
+    } else if (t.pnl_pct != null) {
+      pnlPct = t.pnl_pct * 100;
+    }
     const isPnlPos = pnlPct >= 0;
 
     html += `<tr>
@@ -854,8 +887,8 @@ async function updateOISparklines() {
     
     html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:50px">${sym}</span>
-      <span class="sparkline" style="flex:1;margin-top:0;font-size:12px;letter-spacing:1px">${sp}</span>
-      <span class="fresh-lag ok" style="width:110px;text-align:right">$ ${fmtPrice(latest)}</span>
+      <span class="sparkline" style="flex:1;margin-top:0;font-size:12px;letter-spacing:1px;overflow:hidden;text-overflow:ellipsis">${sp}</span>
+      <span class="fresh-lag ok" style="width:140px;text-align:right;white-space:nowrap">$${fmtPrice(latest)}</span>
     </div>`;
   });
   document.getElementById('oi-sparklines-body').innerHTML = html;
@@ -931,9 +964,10 @@ async function updateSignals() {
 
   let html = '';
   d.slice(0, 20).forEach(s => {
-    const ts = s.ts ? s.ts.slice(11, 19) : '--:--:--';
+    const ts = s.display_ts || (s.ts ? s.ts.slice(11, 19) : '--:--:--');
     const sym = s.symbol || '--';
     const dir = s.direction || '0';
+    const status = s.status || 'SIGNAL';
     let dirName = 'FLAT', dirClass = 'log-flat';
     if (dir === '1' || dir === 'LONG') { dirName = 'LONG'; dirClass = 'log-long'; }
     else if (dir === '-1' || dir === 'SHORT' || dir === '2') { dirName = 'SHORT'; dirClass = 'log-short'; }
@@ -941,13 +975,24 @@ async function updateSignals() {
     const score = s.score != null ? fmt(s.score, 4) : '--';
     const conf = s.confidence != null ? fmt(s.confidence, 2) : '--';
     const isTrigger = dirName !== 'FLAT';
+    const dateStr = s.display_date || '';
+
+    // 状态标签
+    let statusLabel = '';
+    if (status === 'EXECUTED') statusLabel = '<span class="log-status EXECUTED">EXECUTED</span>';
+    else if (status === 'BLOCKED') statusLabel = '<span class="log-status BLOCKED">BLOCKED</span>';
+    else if (status === 'REVERSAL') statusLabel = '<span class="log-status REVERSAL">REVERSAL</span>';
+    else if (status === 'HOLDING') statusLabel = '<span class="log-status HOLDING">HOLDING</span>';
+    else if (status === 'FLAT') statusLabel = '<span class="log-status FLAT">STANDBY</span>';
 
     html += `<div class="log-line">
-      <span class="log-ts">&gt; ${ts}</span>
+      <span class="log-ts">&gt; ${dateStr} ${ts}</span>
       <span class="log-sym"> [${sym}]</span>
       <span class="${dirClass}"> ${dirName.padEnd(5)}</span>
       <span class="log-ts"> score=${score}  conf=${conf}</span>
-      ${isTrigger ? `<span class="log-trigger ${dirName === 'SHORT' ? 'short' : ''}">&larr; TRIGGER</span>` : ''}
+      ${statusLabel}
+      ${isTrigger && status === 'EXECUTED' ? '<span class="log-trigger">&larr; TRIGGER</span>' : ''}
+      ${isTrigger && status === 'REVERSAL' ? '<span class="log-trigger">&larr; REVERSAL</span>' : ''}
     </div>`;
   });
 

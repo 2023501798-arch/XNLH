@@ -5,7 +5,7 @@ Track all parameter changes with timestamps.
 """
 import json
 import sqlite3
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
 
@@ -19,7 +19,7 @@ class StrategyVersion:
     risk_params: Dict[str, Any]
     allocation_params: Dict[str, Any]
     universe: list
-    created_at: datetime = field(default_factory=datetime.now)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     notes: str = ''
 
     def to_dict(self) -> dict:
@@ -73,8 +73,14 @@ class StrategyConfigManager:
 
     def __init__(self, db_path: str = None):
         self.db_name = 'trading_log.db'
-        self._init_db()
-        self._ensure_current_version()
+        self._initialized = False
+
+    def _ensure_init(self):
+        """P3-1: 延迟初始化，避免 import 时执行数据库写操作。"""
+        if not self._initialized:
+            self._init_db()
+            self._ensure_current_version()
+            self._initialized = True
 
     def _init_db(self):
         """Initialize strategy config table."""
@@ -87,21 +93,45 @@ class StrategyConfigManager:
             )''')
 
     def _ensure_current_version(self):
-        """Ensure current version exists in database."""
+        """Ensure current version exists in database and is up-to-date."""
+        import hashlib
+        # P2-3 修复: MD5 排除 created_at (每次启动 default_factory 都不同, 导致恒误报)
+        config_dict = CURRENT_VERSION.to_dict()
+        config_dict_for_hash = {k: v for k, v in config_dict.items() if k != 'created_at'}
+        current_config_json = json.dumps(config_dict_for_hash, sort_keys=True)
+        current_config_hash = hashlib.md5(current_config_json.encode()).hexdigest()
+
         with get_connection(self.db_name) as conn:
             existing = conn.execute(
-                'SELECT version FROM strategy_config WHERE version = ?',
+                'SELECT version, config FROM strategy_config WHERE version = ?',
                 (CURRENT_VERSION.version,)
             ).fetchone()
 
             if not existing:
+                # New version — insert (store full dict including created_at)
                 conn.execute(
                     'INSERT INTO strategy_config (version, config, is_active) VALUES (?, ?, 1)',
-                    (CURRENT_VERSION.version, json.dumps(CURRENT_VERSION.to_dict()))
+                    (CURRENT_VERSION.version, json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True))
                 )
+            else:
+                # P1-5: 检查配置内容是否变化 (版本号相同但参数不同时更新)
+                # P2-3: 对比时也排除 created_at
+                try:
+                    existing_dict = json.loads(existing[1])
+                    existing_dict_for_hash = {k: v for k, v in existing_dict.items() if k != 'created_at'}
+                    existing_hash = hashlib.md5(json.dumps(existing_dict_for_hash, sort_keys=True).encode()).hexdigest()
+                except (json.JSONDecodeError, TypeError):
+                    existing_hash = ''
+                if existing_hash != current_config_hash:
+                    conn.execute(
+                        'UPDATE strategy_config SET config=? WHERE version=?',
+                        (json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True), CURRENT_VERSION.version)
+                    )
+                    print(f"  [StrategyConfig] Updated config for version {CURRENT_VERSION.version} (content changed)")
 
     def get_active_config(self) -> Optional[StrategyVersion]:
         """Get currently active strategy configuration."""
+        self._ensure_init()
         with get_connection(self.db_name) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
@@ -117,6 +147,7 @@ class StrategyConfigManager:
 
     def get_config_by_version(self, version: str) -> Optional[StrategyVersion]:
         """Get strategy configuration by version."""
+        self._ensure_init()
         with get_connection(self.db_name) as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute(
@@ -157,5 +188,16 @@ class StrategyConfigManager:
         return results
 
 
-# Global instance
-config_manager = StrategyConfigManager()
+# Global instance — P3-1: 使用懒加载代理避免 import 副作用
+class _LazyConfigManager:
+    """Proxy that initializes StrategyConfigManager on first access."""
+    def __init__(self):
+        self._instance = None
+    def _get(self):
+        if self._instance is None:
+            self._instance = StrategyConfigManager()
+        return self._instance
+    def __getattr__(self, name):
+        return getattr(self._get(), name)
+
+config_manager = _LazyConfigManager()

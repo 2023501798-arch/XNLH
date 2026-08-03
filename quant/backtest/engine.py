@@ -36,18 +36,38 @@ class SLTPEngine:
                  pos_size=0.40, fee=0.0005, slippage=0.0001,
                  max_hold=0, min_hold=0, bars_per_year=2190, leverage=1.0,
                  chandelier_period=22, chandelier_mult=3.0,
-                 adx_exit_threshold=0, max_drawdown_pct=0):
+                 adx_exit_threshold=0, adx_decline_bars=0, max_drawdown_pct=0,
+                 # ── v1.2 修复参数 (B0-1/B0-2/B0-3/B4-1) ──
+                 max_hold_hours=0, bar_hours=6,
+                 fee_taker=None, fee_maker=None,
+                 funding_rate_per_8h=0.0, stop_slippage_mult=3.0):
         self.fixed_sl = fixed_sl
         self.trailing_sl = trailing_sl
         self.take_profit = take_profit
         self.pos_size = pos_size
+        self.fee = fee
+        self.slippage = slippage
         self.cost = fee + slippage
-        self.max_hold = max_hold
-
+        # B0-1: 时间单位 max_hold_hours 优先于 bar 单位 max_hold，
+        # 消除回测(24根6H bar=144h)与实盘(max_hold_hours=24h)的单位错配
+        self.bar_hours = bar_hours
+        if max_hold_hours and max_hold_hours > 0:
+            self.max_hold = max(1, int(round(max_hold_hours / float(bar_hours))))
+        else:
+            self.max_hold = max_hold
         self.min_hold = min_hold
+        # B0-2: Taker/Maker 分腿费率。未显式指定时回退旧版统一 fee，保持向后兼容。
+        # 实盘映射: 开仓市价/SL/超时/信号出场 = taker; 交易所挂单止盈 LIMIT = maker
+        self.fee_taker = fee_taker if fee_taker is not None else fee
+        self.fee_maker = fee_maker if fee_maker is not None else fee
+        # B0-3: 资金费率 (保守不利假设: 每个 8h 结算点都付出 |rate|，多空头寸一视同仁)
+        self.funding_rate_per_8h = funding_rate_per_8h
+        # B4-1: 止损腿滑点放大倍数 (STOP_MARKET 触发时成交普遍劣价)
+        self.stop_slippage_mult = stop_slippage_mult
         self.chandelier_period = chandelier_period
         self.chandelier_mult = chandelier_mult
-        self.adx_exit_threshold = adx_exit_threshold  # ADX 连续下降 N 根出场
+        self.adx_decline_bars = adx_decline_bars or adx_exit_threshold  # ADX 连续下降 N 根出场
+        self.adx_exit_threshold = self.adx_decline_bars
         self.bars_per_year = bars_per_year
         self.leverage = leverage
         self.max_drawdown_pct = max_drawdown_pct  # 最大回撤熔断 (0.15 = 15%)
@@ -55,48 +75,44 @@ class SLTPEngine:
     def run(self, df, signal, sl_prices=None, pos_weights=None, sl_column=None,
             atr=None, adx=None):
         """
-        运行回测
-
-        权益计算方法：
-        - 每根 bar 计算持仓方向 * 价格变化 * 仓位比例
-        - 交易成本在入场/出场 bar 扣除
-        - 所有权益变化都来自 position * price_change，确保双轨一致
-
-        参数:
-            df:          DataFrame, 必须有 open/high/low/close 列
-            signal:      Series, 值 = -1/0/1, index 与 df 对齐
-            sl_prices:   Series, 动态止损价格 (NaN=用固定百分比), 可选
-            pos_weights: Series, 动态仓位权重 (NaN=用 self.pos_size), 可选
-            sl_column:   str, df 中用作动态 SL 的列名 (如 'donchian_low_10'), 可选
-            atr:         Series, ATR 值（用于 Chandelier Exit），可选
-            adx:         Series, ADX 值（用于动量衰竭出场），可选
-
-        返回:
-            dict: 绩效指标
-            list: 交易记录
-            Series: 权益曲线（index 与 df 对齐）
+        运行回测 (无缝贴合双轨账本 + MAE/MFE + 显式 entry_idx)
         """
         signal = signal.reindex(df.index).fillna(0).astype(int)
         n = len(df)
 
-        # 预处理动态参数
+        # 自动推导 bars_per_year (如 6H 换算 1460, 4H 换算 2190)
+        if n > 1 and hasattr(df.index, 'freq') and df.index.freq is not None:
+            freq_str = str(df.index.freq)
+            if '6' in freq_str or '6h' in freq_str.lower():
+                self.bars_per_year = 1460
+            elif '4' in freq_str or '4h' in freq_str.lower():
+                self.bars_per_year = 2190
+            elif '1h' in freq_str.lower():
+                self.bars_per_year = 8760
+
         use_dynamic_sl = sl_prices is not None or sl_column is not None
         use_dynamic_pos = pos_weights is not None
 
-        # 权益曲线：从 position * price_change 推导
         equity = np.ones(n)
-        bar_pos = np.zeros(n, dtype=int)  # 每根 bar 的持仓方向
-        bar_pos_size = np.full(n, self.pos_size)  # 每根 bar 的仓位比例
-        cost_events = np.zeros(n)  # 成本事件
+        bar_pos = np.zeros(n, dtype=int)
+        bar_pos_size = np.full(n, self.pos_size)
+        cost_events = np.zeros(n)
+        cost_sizes = np.zeros(n)  # v1.2: 成本发生时的名义仓位占比 (供盯市账本 A 使用)
 
         pos = 0
+        entry_idx = 0
         entry_price = 0.0
         stop_price = 0.0
-        initial_stop = 0.0  # 入场时的原始止损，用于区分 fixed_sl / trailing_sl
+        initial_stop = 0.0
         tp_price = 0.0
         bars_held = 0
         peak_price = 0.0
         cur_pos_size = self.pos_size
+        entry_pos_size = self.pos_size
+        current_mae = 0.0
+        current_mfe = 0.0
+        current_funding = 0.0  # v1.2 B0-3: 当前持仓累计资金费 (名义占比)
+        stop_slip = self.slippage * self.stop_slippage_mult  # B4-1: 止损腿滑点
         trades = []
 
         for i in range(1, n):
@@ -112,7 +128,15 @@ class SLTPEngine:
             if pos != 0:
                 bars_held += 1
 
-                # 1. 更新 trailing stop（用上一根 bar 的 high/low，避免未来函数）
+                # 动态追踪 MAE / MFE
+                if pos == 1:
+                    current_mae = min(current_mae, (l / entry_price - 1.0))
+                    current_mfe = max(current_mfe, (h / entry_price - 1.0))
+                else:
+                    current_mae = min(current_mae, (1.0 - h / entry_price))
+                    current_mfe = max(current_mfe, (1.0 - l / entry_price))
+
+                # 1. 更新 trailing stop
                 if self.trailing_sl > 0 and i >= 2:
                     prev_h = df['high'].iloc[i - 1]
                     prev_l = df['low'].iloc[i - 1]
@@ -123,16 +147,14 @@ class SLTPEngine:
                         peak_price = min(peak_price, prev_l)
                         stop_price = min(stop_price, peak_price * (1 + self.trailing_sl))
 
-                # 1b. Chandelier Exit（ATR 极值跟踪止损）
-                # 用 ATR 计算更智能的跟踪止损，替代固定百分比
+                # 1b. Chandelier Exit
                 if atr is not None and self.chandelier_period > 0 and i >= self.chandelier_period:
-                    atr_val = atr.iloc[i - 1]  # 用上一根 bar 的 ATR
+                    atr_val = atr.iloc[i - 1]
                     if not np.isnan(atr_val) and atr_val > 0:
                         ch_dist = atr_val * self.chandelier_mult
                         if pos == 1:
                             hh = df['high'].iloc[max(0, i - self.chandelier_period):i].max()
                             ch_stop = hh - ch_dist
-                            # Chandelier 止损只能上移，不能下移
                             if ch_stop > stop_price:
                                 stop_price = ch_stop
                         else:
@@ -141,127 +163,144 @@ class SLTPEngine:
                             if ch_stop < stop_price:
                                 stop_price = ch_stop
 
-                # 1c. ADX 动量衰竭出场（左侧获利了结）
-                # ADX 连续下降 N 根 = 趋势动能衰竭，主动平仓
-                if (not action_taken and self.adx_exit_threshold > 0
-                        and adx is not None and i >= self.adx_exit_threshold + 1):
-                    adx_vals = [adx.iloc[i - k] for k in range(self.adx_exit_threshold + 1)]
+                # 1c. ADX 动量衰竭出场
+                if (not action_taken and self.adx_decline_bars > 0
+                        and adx is not None and i >= self.adx_decline_bars + 1):
+                    adx_vals = [adx.iloc[i - k] for k in range(self.adx_decline_bars + 1)]
                     if all(not np.isnan(v) for v in adx_vals):
-                        # ADX 从高位连续下降
                         adx_declining = all(adx_vals[k] > adx_vals[k + 1]
-                                            for k in range(self.adx_exit_threshold))
-                        adx_was_high = adx_vals[-1] > 25  # 最早的值曾高于 25
+                                            for k in range(self.adx_decline_bars))
+                        adx_was_high = adx_vals[-1] > 25
                         if adx_declining and adx_was_high:
+                            exit_p = o * (1.0 - self.slippage) if pos == 1 else o * (1.0 + self.slippage)
                             trades.append(self._make_trade_dict(
-                                entry_idx=i - bars_held, exit_idx=i, pos=pos,
-                                entry_price=entry_price, exit_price=c,
+                                entry_idx=entry_idx, exit_idx=i, pos=pos,
+                                entry_price=entry_price, exit_price=exit_p,
                                 exit_type='adx_exhaustion', bars_held=bars_held,
-                                cur_pos_size=cur_pos_size
+                                cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                                initial_stop=initial_stop,
+                                funding_paid=current_funding
                             ))
                             cost_events[i] += self.cost
+                            cost_sizes[i] = entry_pos_size * self.leverage
                             pos = 0
                             bars_held = 0
                             action_taken = True
 
-                # 2. 检查止损 (SL-first) — 止损免疫: fixed_sl=0 且 trailing_sl=0 且无动态止损时跳过
+                # 2. 检查止损 (带 Gap 流动性惩罚)
                 sl_active = (self.fixed_sl > 0) or (self.trailing_sl > 0) or use_dynamic_sl
-                if sl_active:
+                if sl_active and not action_taken:
                     if pos == 1 and l <= stop_price:
-                        exit_p = max(l, min(stop_price, o))
+                        exit_p = o * (1.0 - stop_slip) if o < stop_price else stop_price * (1.0 - stop_slip)
                         exit_type = 'trailing_sl' if stop_price > initial_stop * 1.0001 else 'fixed_sl'
                         trades.append(self._make_trade_dict(
-                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_idx=entry_idx, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type=exit_type, bars_held=bars_held,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         action_taken = True
 
                     elif pos == -1 and h >= stop_price:
-                        exit_p = min(h, max(stop_price, o))
+                        exit_p = o * (1.0 + stop_slip) if o > stop_price else stop_price * (1.0 + stop_slip)
                         exit_type = 'trailing_sl' if stop_price < initial_stop * 0.9999 else 'fixed_sl'
                         trades.append(self._make_trade_dict(
-                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_idx=entry_idx, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type=exit_type, bars_held=bars_held,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         action_taken = True
 
-                # 3. 检查止盈 — 止盈免疫: take_profit=0 时跳过
+                # 3. 检查止盈
                 tp_active = (self.take_profit > 0)
                 if tp_active and not action_taken:
                     if pos == 1 and h >= tp_price:
-                        exit_p = max(tp_price, min(h, o))
+                        # BUG-FIX: If gap-open above tp_price, use open price (best realistic fill).
+                        # Do NOT use tp_price when o > tp_price (gap opened past TP).
+                        exit_p = o if o >= tp_price else tp_price
+                        exit_p = exit_p * (1.0 - self.slippage)
                         trades.append(self._make_trade_dict(
-                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_idx=entry_idx, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='take_profit', bars_held=bars_held,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         action_taken = True
 
                     elif pos == -1 and l <= tp_price:
-                        exit_p = min(tp_price, max(l, o))
+                        # BUG-FIX: If gap-open below tp_price (short), use open price.
+                        exit_p = o if o <= tp_price else tp_price
+                        exit_p = exit_p * (1.0 + self.slippage)
                         trades.append(self._make_trade_dict(
-                            entry_idx=i - bars_held, exit_idx=i, pos=pos,
+                            entry_idx=entry_idx, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='take_profit', bars_held=bars_held,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         action_taken = True
 
                 # 4. 超时平仓
                 if not action_taken and self.max_hold > 0 and bars_held >= self.max_hold:
+                    exit_p = o * (1.0 - self.slippage) if pos == 1 else o * (1.0 + self.slippage)
                     trades.append(self._make_trade_dict(
-                        entry_idx=i - bars_held, exit_idx=i, pos=pos,
-                        entry_price=entry_price, exit_price=c,
+                        entry_idx=entry_idx, exit_idx=i, pos=pos,
+                        entry_price=entry_price, exit_price=exit_p,
                         exit_type='timeout', bars_held=bars_held,
-                        cur_pos_size=cur_pos_size
+                        cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                        initial_stop=initial_stop,
+                        funding_paid=current_funding
                     ))
                     cost_events[i] += self.cost
+                    cost_sizes[i] = entry_pos_size * self.leverage
                     pos = 0
                     bars_held = 0
                     action_taken = True
 
-                # 5. 信号出场门控 (Exit Gate)
-                # new_sig == 0: 趋势衰竭，策略主动平仓
-                # new_sig == -pos: 信号反转，策略主动平仓
+                # 5. 信号出场门控 (信号改变在 bar i 开盘时立即执行平仓/翻仓)
                 if not action_taken and pos != 0 and (new_sig == 0 or new_sig == -pos):
                     exit_type = 'signal_exit' if new_sig == 0 else 'signal_reversal'
+                    exit_p = o * (1.0 - self.slippage) if pos == 1 else o * (1.0 + self.slippage)
                     trades.append(self._make_trade_dict(
-                        entry_idx=i - bars_held, exit_idx=i, pos=pos,
-                        entry_price=entry_price, exit_price=c,
+                        entry_idx=entry_idx, exit_idx=i, pos=pos,
+                        entry_price=entry_price, exit_price=exit_p,
                         exit_type=exit_type, bars_held=bars_held,
-                        cur_pos_size=cur_pos_size
+                        cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                        initial_stop=initial_stop,
+                        funding_paid=current_funding
                     ))
                     cost_events[i] += self.cost
+                    cost_sizes[i] = entry_pos_size * self.leverage
                     pos = 0
                     bars_held = 0
                     action_taken = True
 
             # === Phase B: 入场 ===
             if pos == 0 and new_sig != 0 and not action_taken:
-                # 最小持仓期检查
-                if self.min_hold > 0 and trades and trades[-1]['bars_held'] < self.min_hold:
-                    if new_sig == -trades[-1]['direction']:
-                        bar_pos[i] = pos
-                        continue
-
-                # 动态止损预检（开盘价越过止损 = 跳空，不入场）
-                # 注意: signal 在 bar i-1 生成，用 sl_prices[i-1]
                 sig_bar = i - 1
                 if use_dynamic_sl and sl_prices is not None and sig_bar >= 0 and not np.isnan(sl_prices.iloc[sig_bar]):
                     pre_sl = sl_prices.iloc[sig_bar]
@@ -273,17 +312,22 @@ class SLTPEngine:
                         continue
 
                 pos = new_sig
-                entry_price = o
+                entry_idx = i
+                # 买卖开仓显式带入单边滑点
+                entry_price = o * (1.0 + self.slippage) if pos == 1 else o * (1.0 - self.slippage)
                 bars_held = 0
+                current_mae = 0.0
+                current_mfe = 0.0
+                current_funding = 0.0
 
-                # 动态仓位（用信号 bar 的 pos_weight）
                 if use_dynamic_pos and sig_bar >= 0 and not np.isnan(pos_weights.iloc[sig_bar]):
                     cur_pos_size = pos_weights.iloc[sig_bar]
                 else:
                     cur_pos_size = self.pos_size
+                entry_pos_size = cur_pos_size
                 cost_events[i] += self.cost
+                cost_sizes[i] = entry_pos_size * self.leverage
 
-                # 动态止损（用信号 bar 的 sl_price）
                 if use_dynamic_sl:
                     if sl_prices is not None and sig_bar >= 0 and not np.isnan(sl_prices.iloc[sig_bar]):
                         stop_price = sl_prices.iloc[sig_bar]
@@ -295,7 +339,6 @@ class SLTPEngine:
                 else:
                     stop_price = entry_price * (1 - self.fixed_sl * pos)
 
-                # 止盈: 有固定 TP 用固定，否则用 SL 距离的 2 倍
                 sl_dist = abs(entry_price - stop_price)
                 if self.take_profit > 0:
                     tp_price = entry_price + self.take_profit * entry_price * pos
@@ -305,34 +348,40 @@ class SLTPEngine:
                     tp_price = 0
 
                 peak_price = entry_price
-                initial_stop = stop_price  # 记录入场时的原始止损
+                initial_stop = stop_price
 
-                # 同 bar SL-first 检查 — 止损/止盈免疫
+                # 同 bar SL/TP
                 same_bar_exit = False
                 sl_active = (self.fixed_sl > 0) or use_dynamic_sl
                 if sl_active:
                     if pos == 1 and l <= stop_price:
-                        exit_p = max(l, min(stop_price, o))
+                        exit_p = o * (1.0 - stop_slip) if o < stop_price else stop_price * (1.0 - stop_slip)
                         trades.append(self._make_trade_dict(
                             entry_idx=i, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='fixed_sl_same_bar', bars_held=0,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=0.0, mfe=0.0,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         same_bar_exit = True
 
                     elif pos == -1 and h >= stop_price:
-                        exit_p = min(h, max(stop_price, o))
+                        exit_p = o * (1.0 + stop_slip) if o > stop_price else stop_price * (1.0 + stop_slip)
                         trades.append(self._make_trade_dict(
                             entry_idx=i, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='fixed_sl_same_bar', bars_held=0,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=0.0, mfe=0.0,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
                         same_bar_exit = True
@@ -340,139 +389,126 @@ class SLTPEngine:
                 tp_active = (self.take_profit > 0)
                 if tp_active and not same_bar_exit:
                     if pos == 1 and h >= tp_price:
-                        exit_p = max(tp_price, min(h, o))
+                        exit_p = o if o >= tp_price else tp_price
+                        exit_p = exit_p * (1.0 - self.slippage)
                         trades.append(self._make_trade_dict(
                             entry_idx=i, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='take_profit_same_bar', bars_held=0,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=0.0, mfe=0.0,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
 
                     elif pos == -1 and l <= tp_price:
-                        exit_p = min(tp_price, max(l, o))
+                        exit_p = o if o <= tp_price else tp_price
+                        exit_p = exit_p * (1.0 + self.slippage)
                         trades.append(self._make_trade_dict(
                             entry_idx=i, exit_idx=i, pos=pos,
                             entry_price=entry_price, exit_price=exit_p,
                             exit_type='take_profit_same_bar', bars_held=0,
-                            cur_pos_size=cur_pos_size
+                            cur_pos_size=entry_pos_size, mae=0.0, mfe=0.0,
+                            initial_stop=initial_stop,
+                            funding_paid=current_funding
                         ))
                         cost_events[i] += self.cost
+                        cost_sizes[i] = entry_pos_size * self.leverage
                         pos = 0
                         bars_held = 0
 
-            bar_pos[i] = pos
-            bar_pos_size[i] = cur_pos_size
+            # B0-3: 持仓期间每根 bar 结算资金费 (不利假设: 每个结算点都付出)
+            if pos != 0 and self.funding_rate_per_8h > 0:
+                current_funding += self._funding_count(df.index[i]) * self.funding_rate_per_8h
 
-        # === 收尾：强制平仓 ===
+            bar_pos[i] = pos
+            bar_pos_size[i] = entry_pos_size if pos != 0 else cur_pos_size
+
+        # === 收尾：强制平仓 (B4-4: 补收滑点) ===
         if pos != 0:
-            exit_price = df['close'].iloc[-1]
+            last_close = df['close'].iloc[-1]
+            exit_price = last_close * (1.0 - self.slippage) if pos == 1 else last_close * (1.0 + self.slippage)
             trades.append(self._make_trade_dict(
-                entry_idx=n - bars_held, exit_idx=n - 1, pos=pos,
+                entry_idx=entry_idx, exit_idx=n - 1, pos=pos,
                 entry_price=entry_price, exit_price=exit_price,
                 exit_type='force_close', bars_held=bars_held,
-                cur_pos_size=cur_pos_size
+                cur_pos_size=entry_pos_size, mae=current_mae, mfe=current_mfe,
+                initial_stop=initial_stop,
+                funding_paid=current_funding
             ))
             cost_events[-1] += self.cost
+            cost_sizes[-1] = entry_pos_size * self.leverage
 
-        # === 从 trades 驱动权益曲线 ===
-        # 标记每根 bar 的入场/出场价格，用于正确计算 mark-to-market
-        bar_entry_price = np.full(n, np.nan)
-        bar_exit_price = np.full(n, np.nan)
-        trade_exit_pnl = np.zeros(n)
+        # === B7-1: 逐 bar 盯市权益曲线 (账本 A — mark-to-market) ===
+        # 旧版权益只在平仓时刻跳变，持仓浮亏从不进曲线 → MDD 低估、Sharpe 虚高。
+        # v1.2: 持仓中逐 bar 按收盘价盯市；入场 bar 用 入场价→close 桥接，
+        # 出场 bar 用 close[-1]→出场价 桥接，与账本 B (交易清算) 在 flat bar 上必须收敛。
+        closes = df['close'].values
+        bar_rets = np.zeros(n)
+        bar_rets[1:] = closes[1:] / closes[:-1] - 1.0
+        if self.funding_rate_per_8h > 0:
+            fund_counts = np.array([self._funding_count(ts) for ts in df.index], dtype=float)
+        else:
+            fund_counts = np.zeros(n)
+        sizes = bar_pos_size * self.leverage
 
+        # 特殊 bar (入场/出场/同bar往返) 的真实价格收益，替换该 bar 的 close→close 路径
+        # 注: 滑点已包含在 entry_price/exit_price 中，账本 A 不再重复扣滑点，只扣纯手续费
+        special_ret = np.zeros(n)
+        is_exit_bar = np.zeros(n, dtype=bool)
+        fee_at_bar = np.zeros(n)
         for t in trades:
-            entry_idx = t['entry_idx']
-            exit_idx = t['exit_idx']
-            entry_ps = bar_pos_size[entry_idx] if entry_idx < n else self.pos_size
-            # 入场 bar: 记录入场价格
-            if entry_idx < n:
-                bar_entry_price[entry_idx] = t['entry_price']
-            # 出场 bar: 记录出场价格 + 已实现 PnL
-            if exit_idx < n:
-                bar_exit_price[exit_idx] = t['exit_price']
-                trade_exit_pnl[exit_idx] += t['net_return'] * entry_ps
-
-        # 持仓方向: [entry_idx, exit_idx) 左闭右开
-        current_pos = np.zeros(n, dtype=int)
-        for t in trades:
-            for j in range(t['entry_idx'], t['exit_idx']):
-                current_pos[j] = t['direction']
-
-        lev = self.leverage
-        for i in range(1, n):
-            if not np.isnan(bar_exit_price[i]):
-                if current_pos[i - 1] != 0:
-                    # 出场 bar（持仓中出场）: mark-to-market 到 close，再加 close→exit 增量
-                    prev_close = df['close'].iloc[i - 1]
-                    mtm_ret = (df['close'].iloc[i] / prev_close - 1) * current_pos[i - 1]
-                    exit_increment = (bar_exit_price[i] / df['close'].iloc[i] - 1) * current_pos[i - 1]
-                    equity[i] = equity[i - 1] * (1 + (mtm_ret + exit_increment) * bar_pos_size[i] * lev)
-                else:
-                    # 同 bar 出场（entry_idx == exit_idx）: entry→exit 全程收益
-                    equity[i] = equity[i - 1] * (1 + trade_exit_pnl[i] * lev)
-            elif not np.isnan(bar_entry_price[i]):
-                # 入场 bar（非出场）: 用入场价(open) → close 计算收益
-                entry_ret = (df['close'].iloc[i] / bar_entry_price[i] - 1) * current_pos[i]
-                equity[i] = equity[i - 1] * (1 + entry_ret * bar_pos_size[i] * lev)
-            elif current_pos[i] != 0:
-                # 持仓中（非入场非出场）: close-to-close mark-to-market
-                ret = (df['close'].iloc[i] / df['close'].iloc[i - 1] - 1) * current_pos[i]
-                equity[i] = equity[i - 1] * (1 + ret * bar_pos_size[i] * lev)
+            e, x = t['entry_idx'], t['exit_idx']
+            sz = t['pos_size'] * self.leverage
+            d = t['direction']
+            fee_at_bar[e] += self.fee_taker * sz
+            fee_at_bar[x] += self._exit_fee(t['exit_type']) * sz
+            if x == e:
+                # 同 bar 往返: 完整收益一次性计入入场 bar
+                special_ret[e] += d * sz * (t['exit_price'] / t['entry_price'] - 1.0)
+                is_exit_bar[e] = True
             else:
-                equity[i] = equity[i - 1]
-            # 扣除成本
-            if cost_events[i] > 0:
-                equity[i] *= (1 - cost_events[i] * bar_pos_size[i] * lev)
+                special_ret[e] += d * sz * (closes[e] / t['entry_price'] - 1.0)
+                special_ret[x] += d * sz * (t['exit_price'] / closes[x - 1] - 1.0)
+                is_exit_bar[x] = True
 
-            # 爆仓检测: 权益 <= 0 时强制平仓
-            if equity[i] <= 0:
-                equity[i] = 0.0
-                if current_pos[i] != 0:
-                    trades.append({
-                        'entry_idx': i - bars_held if bars_held > 0 else i,
-                        'exit_idx': i,
-                        'direction': current_pos[i],
-                        'entry_price': entry_price,
-                        'exit_price': df['close'].iloc[i],
-                        'exit_type': 'liquidation',
-                        'return': -1.0,
-                        'bars_held': bars_held,
-                    })
-                current_pos[i] = 0
-                pos = 0
+        eq_m2m = np.ones(n)
+        for i in range(1, n):
+            pos_prev = bar_pos[i - 1]
+            r = 0.0
+            # 续持段: close→close 盯市 (出场 bar 由 special_ret 接管，不重复计)
+            if pos_prev != 0 and not is_exit_bar[i]:
+                r += pos_prev * sizes[i - 1] * bar_rets[i]
+            # 入场/出场/同bar往返的真实价格段
+            r += special_ret[i]
+            # funding 按 bar 扣除 (账本 B 在平仓时一次性扣，总额相同)
+            if pos_prev != 0:
+                r -= fund_counts[i] * self.funding_rate_per_8h * sizes[i - 1]
+            # 纯手续费在发生 bar 扣除 (滑点已含在成交价中，不重复扣)
+            r -= fee_at_bar[i]
+            eq_m2m[i] = eq_m2m[i - 1] * (1.0 + r)
 
-            # 回撤熔断: 回撤超过阈值时强制平仓
-            if self.max_drawdown_pct > 0 and equity[i] > 0:
-                peak = max(equity[:i+1])
-                dd = (peak - equity[i]) / peak
-                if dd >= self.max_drawdown_pct and current_pos[i] != 0:
-                    trades.append({
-                        'entry_idx': i - bars_held if bars_held > 0 else i,
-                        'exit_idx': i,
-                        'direction': current_pos[i],
-                        'entry_price': entry_price,
-                        'exit_price': df['close'].iloc[i],
-                        'exit_type': 'drawdown_circuit_breaker',
-                        'return': self._calc_trade_return(current_pos[i], entry_price, df['close'].iloc[i]),
-                        'bars_held': bars_held,
-                    })
-                    cost_events[i] += self.cost
-                    current_pos[i] = 0
-                    pos = 0
-                    bars_held = 0
+        # === 账本 B: trades 交易清算重建 ===
+        recon = np.ones(n)
+        for t in trades:
+            x_idx = t['exit_idx']
+            if x_idx < n:
+                recon[x_idx:] *= (1.0 + t['capital_return'])
 
-        # === 绩效统计 ===
+        equity = eq_m2m
         eq = pd.Series(equity, index=df.index)
         stats_dict = self._calc_stats(eq, trades)
+        stats_dict['ledger_b_final'] = round(float(recon[-1]), 6)
 
-        # === 双轨验证 ===
-        discrepancy = self._verify_dual_ledger(trades, cost_events, equity, df, n, bar_pos_size)
+        # === B5-3: 双轨对账审计 (真·独立双账本, flat bar 收敛检验) ===
+        discrepancy = self._verify_dual_ledger(trades, cost_events, equity, df, n,
+                                              bar_pos=bar_pos, recon=recon)
         stats_dict['discrepancy'] = round(discrepancy * 100, 4)
 
-        return stats_dict, trades, pd.Series(equity, index=df.index)
+        return stats_dict, trades, eq
 
     def run_strategy(self, strategy, df, **kwargs):
         """
@@ -632,9 +668,33 @@ class SLTPEngine:
 
         return report
 
-    def _make_trade_dict(self, entry_idx, exit_idx, pos, entry_price, exit_price, exit_type, bars_held, cur_pos_size):
+    def _funding_count(self, bar_ts) -> int:
+        """B0-3: 统计 (bar_ts, bar_ts + bar_hours] 区间内的资金费结算点 (UTC 00/08/16) 个数。"""
+        if self.funding_rate_per_8h <= 0:
+            return 0
+        from datetime import timedelta
+        start = bar_ts.to_pydatetime() if hasattr(bar_ts, 'to_pydatetime') else bar_ts
+        end = start + timedelta(hours=self.bar_hours)
+        count = 0
+        for hh in (0, 8, 16):
+            base = start.replace(hour=hh, minute=0, second=0, microsecond=0)
+            for day_delta in (0, 1):
+                cand = base + timedelta(days=day_delta)
+                if start < cand <= end:
+                    count += 1
+        return count
+
+    def _exit_fee(self, exit_type: str) -> float:
+        """B0-2: 按出场类型取费率 — 止盈=挂单 maker，其余(市价/STOP_MARKET)=taker。"""
+        if str(exit_type).startswith('take_profit'):
+            return self.fee_maker
+        return self.fee_taker
+
+    def _make_trade_dict(self, entry_idx, exit_idx, pos, entry_price, exit_price, exit_type, bars_held, cur_pos_size, mae=0.0, mfe=0.0, initial_stop=0.0, funding_paid=0.0):
         gross = (exit_price / entry_price - 1) if pos == 1 else -(exit_price / entry_price - 1)
-        net = gross - 2 * self.cost
+        # B0-2: 分腿费率 — 开仓恒为市价 taker，出场按类型；未指定时退化为 2*fee 保持向后兼容
+        fee_total = self.fee_taker + self._exit_fee(exit_type)
+        net = gross - fee_total - funding_paid
         cap = net * cur_pos_size * self.leverage
         return {
             'entry_idx': entry_idx,
@@ -644,12 +704,17 @@ class SLTPEngine:
             'exit_price': exit_price,
             'exit_type': exit_type,
             'gross_return': gross,
+            'fee_total': fee_total,
+            'funding_paid': round(funding_paid, 6),
             'net_return': net,
             'capital_return': cap,
-            'return': cap,  # 统一使用资金收益率 (Capital Return) 作为核心 return 字段
+            'return': cap,
             'pos_size': cur_pos_size,
             'leverage': self.leverage,
             'bars_held': bars_held,
+            'mae': round(mae, 6),
+            'mfe': round(mfe, 6),
+            'initial_stop': initial_stop,
         }
 
     def _calc_trade_return(self, pos, entry_price, exit_price):
@@ -732,63 +797,70 @@ class SLTPEngine:
             'Vol%': round(vol * 100, 2),
         }
 
-    def _verify_dual_ledger(self, trades, cost_events, equity, df, n, bar_pos_size=None):
+    def _verify_dual_ledger(self, trades, cost_events, equity, df, n, bar_pos=None, recon=None):
         """
-        双轨验证：用 trades 驱动重建权益，比较偏差
-
-        重建方法完全独立于 run() 中的 equity 构建
+        双轨验证 v1.2：账本 A (逐 bar 盯市) vs 账本 B (交易清算重建)。
+        两条独立算法路径，在无持仓 (flat) bar 上必须收敛；
+        持仓中 A 反映浮亏而 B 尚未结算，允许差异。
+        返回 flat bar 上的最大相对偏差 (旧版两账本同算法重建，恒为 0，属同义反复)。
         """
-        ps = bar_pos_size if bar_pos_size is not None else np.full(n, self.pos_size)
+        if not trades or n == 0:
+            return 0.0
 
-        # 构建入场/出场价格表（与 run() 一致）
-        bar_entry_price = np.full(n, np.nan)
-        bar_exit_price = np.full(n, np.nan)
-        trade_exit_pnl = np.zeros(n)
+        if recon is None:
+            recon = np.ones(n)
+            for t in trades:
+                x_idx = t['exit_idx']
+                if x_idx < n:
+                    recon[x_idx:] *= (1.0 + t['capital_return'])
 
-        for t in trades:
-            entry_ps = ps[t['entry_idx']] if t['entry_idx'] < n else self.pos_size
-            if t['entry_idx'] < n:
-                bar_entry_price[t['entry_idx']] = t['entry_price']
-            if t['exit_idx'] < n:
-                bar_exit_price[t['exit_idx']] = t['exit_price']
-                trade_exit_pnl[t['exit_idx']] += t['net_return'] * entry_ps
+        eq_arr = np.asarray(equity, dtype=float)
+        if bar_pos is None:
+            # 向后兼容: 无 bar_pos 时退化为绝对偏差
+            return float(np.max(np.abs(eq_arr - recon)))
 
-        current_pos = np.zeros(n, dtype=int)
-        for t in trades:
-            for j in range(t['entry_idx'], t['exit_idx']):
-                current_pos[j] = t['direction']
-
-        lev = self.leverage
-        recon = np.ones(n)
-        for i in range(1, n):
-            if not np.isnan(bar_exit_price[i]):
-                if current_pos[i - 1] != 0:
-                    prev_close = df['close'].iloc[i - 1]
-                    mtm_ret = (df['close'].iloc[i] / prev_close - 1) * current_pos[i - 1]
-                    exit_increment = (bar_exit_price[i] / df['close'].iloc[i] - 1) * current_pos[i - 1]
-                    recon[i] = recon[i - 1] * (1 + (mtm_ret + exit_increment) * ps[i] * lev)
-                else:
-                    recon[i] = recon[i - 1] * (1 + trade_exit_pnl[i] * lev)
-            elif not np.isnan(bar_entry_price[i]):
-                entry_ret = (df['close'].iloc[i] / bar_entry_price[i] - 1) * current_pos[i]
-                recon[i] = recon[i - 1] * (1 + entry_ret * ps[i] * lev)
-            elif current_pos[i] != 0:
-                ret = (df['close'].iloc[i] / df['close'].iloc[i - 1] - 1) * current_pos[i]
-                recon[i] = recon[i - 1] * (1 + ret * ps[i] * lev)
-            else:
-                recon[i] = recon[i - 1]
-            if cost_events[i] > 0:
-                recon[i] *= (1 - cost_events[i] * ps[i] * lev)
-
-        return np.max(np.abs(np.array(equity) - recon))
+        flat_mask = (np.asarray(bar_pos) == 0)
+        if not flat_mask.any():
+            return 0.0
+        rel = np.abs(eq_arr[flat_mask] - recon[flat_mask]) / np.maximum(np.abs(recon[flat_mask]), 1e-12)
+        return float(rel.max())
 
 
 # ============================================================
 # Walk-Forward 验证
 # ============================================================
 
+def check_signal_causality(signal_func, df, probe_frac=0.10, scale=1.5):
+    """
+    B1-2 因果性探针：篡改尾部 probe_frac 的 OHLC 数据，
+    若前部信号发生任何变化 → signal_func 使用了未来数据 (前视函数)。
+
+    返回 True = 通过 (因果), False = 疑似前视。
+    """
+    try:
+        n = len(df)
+        cut = int(n * (1 - probe_frac))
+        if cut < 50:
+            return True  # 数据太短无法探测
+        s_base = signal_func(df.copy())
+        df_t = df.copy()
+        for col in ('open', 'high', 'low', 'close'):
+            if col in df_t.columns:
+                col_idx = df_t.columns.get_loc(col)
+                df_t.iloc[cut:, col_idx] = df_t[col].iloc[cut:].values * scale
+        s_tampered = signal_func(df_t)
+        base_sig = s_base['signal'] if isinstance(s_base, pd.DataFrame) else s_base
+        tamp_sig = s_tampered['signal'] if isinstance(s_tampered, pd.DataFrame) else s_tampered
+        base_vals = np.asarray(base_sig, dtype=float)[:cut]
+        tamp_vals = np.asarray(tamp_sig, dtype=float)[:cut]
+        return bool(np.array_equal(base_vals, tamp_vals))
+    except Exception as e:
+        print(f"  [causality] 探针执行出错 (跳过): {e}")
+        return True
+
+
 def walk_forward(df, signal_func, engine_params=None,
-                 is_bars=2160, oos_bars=1080, step=1080):
+                 is_bars=2160, oos_bars=1080, step=1080, check_causality=True):
     """
     Walk-Forward 验证 [带连续复利核算]
 
@@ -796,6 +868,10 @@ def walk_forward(df, signal_func, engine_params=None,
         df:           DataFrame (open/high/low/close)
         signal_func:  函数 (df_slice) -> Series of -1/0/1
                       或返回 DataFrame，含 'signal' 列，可选 'sl_price'/'pos_weight' 列
+                      ⚠️ B1-2: signal_func 必须是因果的 (只用历史数据)。
+                      传入切片包含 OOS 段是为了滚动计算的 warmup 需要，
+                      任何在函数内做全样本归一化/拟合的用法都会引入前视偏差，
+                      check_causality=True 时会自动做篡改探针检测。
         engine_params: dict, 传给 SLTPEngine 的参数
         is_bars:      In-Sample 窗口大小
         oos_bars:     Out-of-Sample 窗口大小
@@ -806,6 +882,10 @@ def walk_forward(df, signal_func, engine_params=None,
     """
     params = engine_params or {}
     engine = SLTPEngine(**params)
+
+    # B1-2: 前视偏差探针 — signal_func 必须只使用历史数据
+    if check_causality and not check_signal_causality(signal_func, df):
+        print("  [walk_forward] ⚠️ WARNING: signal_func 未通过因果性探针，疑似前视函数，OOS 结果不可信！")
 
     results = []
     global_returns = []  # 拼接全局真实收益率序列

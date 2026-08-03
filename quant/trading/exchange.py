@@ -89,37 +89,61 @@ class ExchangeAdapter:
         pos_side = 'long'
         entry_price = 0.0
         entry_time = ''
+        is_reduce_only = False
         if order.direction == Direction.FLAT:
+            is_reduce_only = True
+            # P0-6: Validate against actual exchange position first to prevent wrong-direction orders
             try:
-                from trading.db import get_connection
-                import json
-                with get_connection("trading_log.db") as conn:
-                    row = conn.execute(
-                        "SELECT trade_id, data, created_at FROM event_log WHERE symbol=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
-                        (order.symbol,)
-                    ).fetchone()
-                    if row:
-                        evt_data = json.loads(row[1])
-                        pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
-                        entry_price = evt_data.get('entry_price', 0)
-                        entry_time = row[2]
-            except Exception as e:
-                print(f"  [Exchange] Warning fetching active trade for exit: {e}")
+                exchange_positions = self.get_positions()
+                if order.symbol in exchange_positions:
+                    actual_pos = exchange_positions[order.symbol]
+                    pos_side = actual_pos.get('side', 'long')
+                    entry_price = actual_pos.get('entry_price', 0)
+                    # Use actual position quantity to avoid over-filling
+                    actual_qty = actual_pos.get('quantity', 0)
+                    if actual_qty > 0:
+                        order.quantity = actual_qty
+                else:
+                    # No position on exchange — reduceOnly order will be rejected, which is safe
+                    print(f"  [Exchange] No open position for {order.symbol} on exchange, FLAT order will be reduce-only (rejected if no position)")
+            except Exception as pos_err:
+                print(f"  [Exchange] Warning: Failed to verify exchange position for FLAT exit: {pos_err}")
+                # Fallback to event_log lookup — only use unclosed positions
+                try:
+                    from trading.db import get_connection
+                    import json
+                    with get_connection("trading_log.db") as conn:
+                        row = conn.execute(
+                            "SELECT trade_id, data, created_at FROM event_log WHERE symbol=? AND event_type='position_opened' AND trade_id NOT IN (SELECT trade_id FROM event_log WHERE event_type='position_closed') ORDER BY created_at DESC LIMIT 1",
+                            (order.symbol,)
+                        ).fetchone()
+                        if row:
+                            evt_data = json.loads(row[1])
+                            pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
+                            entry_price = evt_data.get('entry_price', 0)
+                            entry_time = row[2]
+                except Exception as e2:
+                    print(f"  [Exchange] Warning fetching active trade for exit: {e2}")
             
             side = 'sell' if pos_side == 'long' else 'buy'
+
+        # P0-5: Generate deterministic clientOrderId ONCE before retry loop (prevents duplicate orders on retry)
+        client_oid = f"xnlh_{order.symbol}_{order.direction.name}_{int(time.time())}_{order.id}"
 
         # === Retry Loop ===
         last_error = None
         for attempt in range(1, max_retries + 1):
             try:
                 if order.order_type.value == 'market' or order.direction == Direction.FLAT:
-                    # 使用确定性clientOrderId防重复提交（每次重试用不同的时间戳）
-                    client_oid = f"xnlh_{order.symbol}_{order.direction.name}_{int(time.time())}"
+                    # P0-4: FLAT orders must be reduceOnly to prevent opening reverse positions
+                    params = {'newClientOrderId': client_oid}
+                    if is_reduce_only:
+                        params['reduceOnly'] = True
                     result = self.exchange.create_market_order(
                         symbol=ccxt_symbol,
                         side=side,
                         amount=order.quantity,
-                        params={'newClientOrderId': client_oid},
+                        params=params,
                     )
                 else:
                     result = self.exchange.create_limit_order(
@@ -264,7 +288,7 @@ class ExchangeAdapter:
             try:
                 existing_orders = self.exchange.fetch_open_orders(ccxt_symbol)
                 for order in existing_orders:
-                    if order["type"] == "LIMIT" and order["side"] == side:
+                    if str(order.get("type", "")).lower() == "limit" and order["side"] == side:
                         try:
                             self.exchange.cancel_order(order["id"], ccxt_symbol)
                             print(f'    Cancelled existing take profit: {order["id"]}')
@@ -294,16 +318,10 @@ class ExchangeAdapter:
                 return result.get('id')
             except Exception as e_inner:
                 if 'ReduceOnly' in str(e_inner) or '-2022' in str(e_inner):
-                    # 当止损单占用 reduceOnly 配额时，重试不带 reduceOnly 的限价买/卖单
-                    result = self.exchange.create_order(
-                        symbol=ccxt_symbol,
-                        type='LIMIT',
-                        side=side,
-                        amount=amount,
-                        price=rounded_tp,
-                        params={}
-                    )
-                    return result.get('id')
+                    # P1-6: 不再降级为非 reduceOnly 限价单——仓位可能已被止损平掉，
+                    # 非 reduceOnly 挂单触及后会开立新头寸。返回 None，让引擎知道 TP 未挂上。
+                    print(f'  TAKE PROFIT ReduceOnly rejected for {symbol} (position may already be closed by SL). Not retrying without reduceOnly.')
+                    return None
                 else:
                     raise e_inner
         except Exception as e:
@@ -374,13 +392,18 @@ class ExchangeAdapter:
             return False
 
     def cancel_order(self, order: Order) -> bool:
-        """Cancel an order."""
+        """Cancel an order. Handles both regular (LIMIT) and stop (STOP_MARKET) orders."""
         if not order.exchange_order_id:
             return False
 
         try:
             ccxt_symbol = self._ccxt_symbol(order.symbol)
-            self.exchange.cancel_order(order.exchange_order_id, ccxt_symbol)
+            # Try regular cancel first (works for LIMIT orders)
+            try:
+                self.exchange.cancel_order(order.exchange_order_id, ccxt_symbol)
+            except Exception:
+                # If regular cancel fails, try with stop params (for STOP_MARKET orders)
+                self.exchange.cancel_order(order.exchange_order_id, ccxt_symbol, params={"stop": True})
             order.status = OrderStatus.CANCELLED
             return True
         except Exception as e:
@@ -388,12 +411,23 @@ class ExchangeAdapter:
             return False
 
     def cancel_order_by_id(self, symbol: str, order_id: str) -> bool:
-        """Cancel an order by ID."""
+        """Cancel an order by ID. Handles both regular (LIMIT) and stop (STOP_MARKET) orders."""
         try:
             ccxt_symbol = self._ccxt_symbol(symbol)
-            self.exchange.cancel_order(order_id, ccxt_symbol)
-            print(f'    Cancelled order: {order_id}')
-            return True
+            # Try regular cancel first (works for LIMIT orders)
+            try:
+                self.exchange.cancel_order(order_id, ccxt_symbol)
+                print(f'    Cancelled order: {order_id}')
+                return True
+            except Exception as regular_err:
+                # If regular cancel fails, try with stop params (for STOP_MARKET orders)
+                try:
+                    self.exchange.cancel_order(order_id, ccxt_symbol, params={"stop": True})
+                    print(f'    Cancelled stop order: {order_id}')
+                    return True
+                except Exception:
+                    # Both attempts failed — re-raise the original error
+                    raise regular_err
         except Exception as e:
             print(f'    Failed to cancel order {order_id}: {e}')
             return False
@@ -442,19 +476,32 @@ class ExchangeAdapter:
             positions = self.exchange.fetch_positions()
             result = {}
             for pos in positions:
-                if float(pos.get('contracts', 0)) > 0:
-                    ccxt_symbol = pos['symbol']
-                    base_symbol = ccxt_symbol.split('/')[0]
-                    result[base_symbol] = {
-                        'side': pos.get('side', ''),
-                        'quantity': float(pos.get('contracts', 0)),
-                        'entry_price': float(pos.get('entryPrice', 0)),
-                        'unrealized_pnl': float(pos.get('unrealizedPnl', 0)),
-                    }
+                # P1-5: 单条持仓异常不应导致全部持仓消失
+                try:
+                    contracts = pos.get('contracts')
+                    if contracts is None:
+                        continue
+                    qty = float(contracts)
+                    if qty > 0:
+                        ccxt_symbol = pos['symbol']
+                        base_symbol = ccxt_symbol.split('/')[0]
+                        result[base_symbol] = {
+                            'side': pos.get('side', ''),
+                            'quantity': qty,
+                            'entry_price': float(pos.get('entryPrice', 0)),
+                            'unrealized_pnl': float(pos.get('unrealizedPnl', 0)),
+                            # P1-5: 包含 entry_time 以便 risk.py timeout 检查 (CCXT 提供 timestamp)
+                            'entry_time': pos.get('timestamp'),
+                        }
+                except (ValueError, TypeError, KeyError) as pos_err:
+                    print(f'  [Exchange] Warning: Skipped malformed position entry: {pos_err}')
+                    continue
             return result
         except Exception as e:
             print(f'  POSITIONS FAILED: {e}')
-            return {}
+            # P0-12: 返回 None 而非 {}，使引擎的 `if positions is None` 保护生效
+            # {} 会被引擎误判为"空仓"→ 撤销所有 SL/TP → 重复开仓
+            return None
 
     def get_price(self, symbol: str) -> Optional[float]:
         """Get current price."""

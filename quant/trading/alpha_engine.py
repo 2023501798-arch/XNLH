@@ -1,75 +1,20 @@
 """
 Alpha Engine — oiv_chg_6h
-与回测完全一致：固定6H时段 (00:00, 06:00, 12:00, 18:00)
+与回测完全物理同一：直接调用 trading.signal_builder.build_signal
 """
 import sqlite3
 import os
 import pandas as pd
-import numpy as np
-from datetime import datetime
+from datetime import datetime, timezone
 from trading.models import AlphaSignal, Direction
 from trading.db import get_connection
+from trading.signal_builder import build_signal
 
 def _get_db_path(db_path):
     if db_path is None:
         base = os.environ.get('XNLH_DATA_DIR', os.path.join(os.path.dirname(__file__), '..', 'data'))
         return os.path.join(base, 'alpha_os.db')
     return db_path
-
-def calculate_oi_factor_stats(oi, lookback=24, threshold=20):
-    if len(oi) < (lookback + 24) * 6:
-        return None
-
-    oi = oi.copy()
-    # 强制将时区转为 UTC (兼容原有的 naive UTC string)
-    oi['ts'] = pd.to_datetime(oi['ts'], format='mixed', utc=True)
-    oi = oi.set_index('ts').sort_index()
-
-    # 聚合到固定6H时段 (先聚合为1H整点，再聚合为6H，消除分秒尾数与未闭合Bar干扰)
-    oi_1h = oi.resample('1h').last().dropna()
-    oi_6h = oi_1h.resample('6h').last().dropna()
-
-    # 检查最新bar是否完成，如果未完成则去掉
-    from datetime import timezone
-    now_utc = datetime.now(timezone.utc)
-    current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
-
-    # 绝对日期校验，确保如果是过去的过时数据，即使小时刚好也是整点，也不会被误剔除
-    if len(oi_6h) >= 2 and oi_6h.index[-1] >= current_6h_start:
-        oi_6h = oi_6h.iloc[:-1]
-
-    # 计算6H变化率
-    factor = oi_6h['oi_value'].pct_change(1).dropna()
-    if len(factor) < lookback:
-        return None
-
-    # 计算信号
-    current = float(factor.iloc[-1])
-    window = factor.iloc[-lookback-1:-1]
-
-    if len(window) < 10:
-        return None
-
-    p_high = float(np.percentile(window, 100 - threshold))
-    p_low = float(np.percentile(window, threshold))
-    percentile = float((window < current).mean())
-
-    # 生成信号方向
-    if current >= p_high:
-        direction = Direction.LONG
-    elif current <= p_low:
-        direction = Direction.SHORT
-    else:
-        direction = Direction.FLAT
-
-    return {
-        'factor': current,
-        'p_high': p_high,
-        'p_low': p_low,
-        'percentile': percentile,
-        'direction': direction,
-        'latest_ts': factor.index[-1]
-    }
 
 class AlphaEngine:
     def __init__(self, db_path=None):
@@ -91,71 +36,49 @@ class AlphaEngine:
             conn.close()
 
     def _compute_signal(self, conn, symbol):
-        # 获取1H数据
+        # 获取 1H OHLCV 与 OI 数据
         limit = (self.lookback + 48) * 6
-        oi = pd.read_sql('SELECT ts, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT ?', conn, params=(symbol, limit))
-        
-        stats = calculate_oi_factor_stats(oi, self.lookback, self.threshold)
-        if not stats:
+        ohlcv = pd.read_sql('SELECT ts, symbol, open, high, low, close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT ?', conn, params=(symbol, limit))
+        oi = pd.read_sql('SELECT ts, symbol, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT ?', conn, params=(symbol, limit))
+
+        if ohlcv.empty or oi.empty:
             return None
 
-        current = stats['factor']
-        percentile = stats['percentile']
-        direction = stats['direction']
-        
-        from datetime import timezone
+        # 【核心物理同一】直接调用公共 build_signal 函数
+        d6 = build_signal(symbol, ohlcv, oi, self.lookback, self.threshold)
+        if d6 is None or d6.empty:
+            return None
+
+        # 检查最新 6H Bar 如果未闭合则去掉
+        # resample('6h') 使用左标签，当前正在走的 bar 时间戳 == current_6h_start
         now_utc = datetime.now(timezone.utc)
+        current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
+        if len(d6) >= 2 and d6.index[-1] >= current_6h_start:
+            d6 = d6.iloc[:-1]
 
-        # 查数据库：如果是新开仓信号 (LONG/SHORT)，检查当前6H时段是否已有开仓
-        current_hour = (now_utc.hour // 6) * 6
-        current_period = f"{now_utc.strftime('%Y-%m-%d')}-{str(current_hour).zfill(2)}"
+        if d6.empty:
+            return None
 
-        if direction != Direction.FLAT:
-            try:
-                with get_connection('trading_log.db') as conn_db:
-                    row = conn_db.execute(
-                        "SELECT COUNT(*) FROM trades WHERE symbol=? AND signal_period=? AND (exit_time IS NULL OR exit_price IS NULL)",
-                        (symbol, current_period)
-                    ).fetchone()
-                    if row and row[0] > 0:
-                        return None  # 这个6H时段已有未平仓多/空单，跳过重复建仓
-            except Exception as e:
-                print(f"  [AlphaEngine] Warning: Failed to check signal lock for {symbol}: {e}")
+        latest_row = d6.iloc[-1]
+        sig_val = int(latest_row['signal'])
+        current = float(latest_row['chg'])
 
-        # 生成signal_id (包含 FLAT 信号防重)
-        signal_id = f"{symbol}_{direction.name}_{current_period}"
-
-        # 检查这个信号是否已经处理过
-        try:
-            with get_connection('trading_log.db') as conn_db:
-                row = conn_db.execute(
-                    "SELECT id FROM processed_signals WHERE id=?",
-                    (signal_id,)
-                ).fetchone()
-                if row:
-                    return None  # 信号在当前 6H 期间已处理过，跳过
-        except Exception as e:
-            print(f"  [AlphaEngine] Warning: Failed to check processed_signals for {signal_id}: {e}")
-
-        # 插入processed_signals记录（标记为已处理）
-        try:
-            with get_connection('trading_log.db') as conn_db:
-                conn_db.execute(
-                    "INSERT OR IGNORE INTO processed_signals (id, symbol, direction, factor_value, signal_period) VALUES (?, ?, ?, ?, ?)",
-                    (signal_id, symbol, direction.name, current, current_period)
-                )
-        except Exception as e:
-            print(f"  [AlphaEngine] Warning: Failed to insert processed_signal {signal_id}: {e}")
-
-        # 返回信号
-        if direction == Direction.LONG:
-            return AlphaSignal(symbol=symbol, direction=Direction.LONG, score=current,
-                confidence=min(0.5 + percentile * 0.5, 1.0),
-                reason=f'OI6h +{current*100:.1f}%', alpha_name=self.factor_name)
-        elif direction == Direction.SHORT:
-            return AlphaSignal(symbol=symbol, direction=Direction.SHORT, score=current,
-                confidence=min(0.5 + (1 - percentile) * 0.5, 1.0),
-                reason=f'OI6h {current*100:.1f}%', alpha_name=self.factor_name)
+        if sig_val == 1:
+            direction = Direction.LONG
+        elif sig_val == -1:
+            direction = Direction.SHORT
         else:
-            return AlphaSignal(symbol=symbol, direction=Direction.FLAT, score=current,
-                confidence=0, reason='Factor between thresholds', alpha_name=self.factor_name)
+            direction = Direction.FLAT
+
+        # P0-CRITICAL 修复: alpha_engine 永远返回真实信号 (FLAT/LONG/SHORT)，不做去重。
+        # 去重逻辑移到 engine.py 的开仓环节，确保 FLAT/反转信号能正常平仓。
+        # 旧逻辑: 去重锁 return None → 引擎收不到信号 → 持仓不平仓 → 资金裸奔
+        return AlphaSignal(
+            symbol=symbol,
+            direction=direction,
+            score=abs(current),
+            confidence=0.8,
+            reason=f'OIV_CHG={current:+.2%}',
+            alpha_name=self.factor_name,
+            timestamp=datetime.now(timezone.utc)  # 信号生成时刻（非 bar 标签）
+        )

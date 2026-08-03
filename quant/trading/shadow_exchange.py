@@ -1,6 +1,6 @@
 import os
 import uuid
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 from trading.models import Order, Direction, OrderStatus, OrderType
 from trading.db import get_connection
@@ -29,7 +29,7 @@ class ShadowExchange:
             )''')
             conn.execute('''CREATE TABLE IF NOT EXISTS shadow_state (
                 key TEXT PRIMARY KEY,
-                value REAL
+                value TEXT
             )''')
 
     def _load_positions(self):
@@ -45,8 +45,16 @@ class ShadowExchange:
             row = conn.execute(
                 "SELECT value FROM shadow_state WHERE key='capital'").fetchone()
             if row:
-                self.balance['total'] = row[0]
-                self.balance['free'] = row[0]
+                # P0-5: float() 转型 — shadow_state.value 是 TEXT 列，读出来是 str
+                capital_val = float(row[0])
+                self.balance['total'] = capital_val
+                # P0-6: free 应扣除持仓占用保证金，不能直接等于 total
+                used_margin = sum(
+                    p.get('quantity', 0) * p.get('entry_price', 0)
+                    for p in self.positions.values()
+                )
+                self.balance['free'] = capital_val - used_margin
+                self.balance['used'] = used_margin
         if self.positions:
             print(f'  [Shadow] Restored {len(self.positions)} positions from DB')
 
@@ -79,7 +87,7 @@ class ShadowExchange:
         order.status = OrderStatus.FILLED
         order.filled_price = price
         order.filled_quantity = order.quantity
-        order.fee = order.quantity * price * 0.0004
+        order.fee = order.quantity * price * 0.0005  # P2修复: 统一手续费为 0.05% per side (与 _execute_exit 和回测引擎一致)
         self.orders.append(order)
 
         print(f'  [Shadow] Filled: {order.direction.name} {order.quantity:.4f} {symbol} @ {price:.2f}')
@@ -91,24 +99,46 @@ class ShadowExchange:
             # Close position
             if symbol in self.positions:
                 pos = self.positions.pop(symbol)
-                pnl = (price - pos['entry_price']) * pos['quantity'] if pos['side'] == 'long' else (pos['entry_price'] - price) * pos['quantity']
-                pnl -= order.fee
-                self.balance['total'] += pnl
-                self.balance['free'] = self.balance['total']
+                # P2-2: 统一 PnL 口径 — 先算 pnl_pct 再扣 fee（与实盘 exchange.py 一致）
+                if pos['side'] == 'long':
+                    raw_pnl = (price - pos['entry_price']) * pos['quantity']
+                else:
+                    raw_pnl = (pos['entry_price'] - price) * pos['quantity']
+                pnl_pct = raw_pnl / (pos['entry_price'] * pos['quantity']) if pos['entry_price'] > 0 else 0.0
+                pnl = raw_pnl - order.fee
+                # 修复: 多仓位场景下 free 不能直接设为 total
+                # 正确做法: 返回已释放保证金 + 净盈亏到 free 余额
+                freed_margin = pos['entry_price'] * pos['quantity']
+                self.balance['free'] += freed_margin + pnl
+                # total 由 get_balance() 在下次调用时自动重算 (free + used + unrealized_pnl)
                 trade_info = {
                     'pnl': pnl,
-                    'pnl_pct': pnl / (pos['entry_price'] * pos['quantity']),
+                    'pnl_pct': pnl_pct,
                     'entry_price': pos['entry_price'],
                     'entry_time': datetime.fromisoformat(pos['entry_time']) if isinstance(pos['entry_time'], str) else pos['entry_time'],
                     'fee': order.fee,
                 }
         else:
             # Open position
+            # P1-7: 同方向重复开仓会覆盖旧仓位信息并重复扣费，拒绝并报警
+            if symbol in self.positions:
+                existing_side = self.positions[symbol].get('side', '')
+                new_side = 'long' if order.direction == Direction.LONG else 'short'
+                if existing_side == new_side:
+                    print(f'  [Shadow] WARNING: Rejecting duplicate {new_side} order for {symbol} — position already exists. Engine should close first.')
+                    return None
+                # Opposite direction without FLAT — shouldn't happen but handle gracefully
+                print(f'  [Shadow] WARNING: Opposite direction order for {symbol} without FLAT — closing old position first')
+                old_pos = self.positions.pop(symbol)
+                old_pnl = (price - old_pos['entry_price']) * old_pos['quantity'] if old_pos['side'] == 'long' else (old_pos['entry_price'] - price) * old_pos['quantity']
+                self.balance['total'] += old_pnl
+                self.balance['free'] += old_pos['entry_price'] * old_pos['quantity']
+            
             self.positions[symbol] = {
                 'side': 'long' if order.direction == Direction.LONG else 'short',
                 'quantity': order.quantity,
                 'entry_price': price,
-                'entry_time': datetime.now().isoformat(),
+                'entry_time': datetime.now(timezone.utc).isoformat(),
                 'unrealized_pnl': 0,
             }
             # Deduct margin/cost (1x leverage = full value)

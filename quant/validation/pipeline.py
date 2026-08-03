@@ -19,7 +19,8 @@ from typing import Dict, List, Optional, Callable
 from dataclasses import dataclass, field
 
 import sys
-sys.path.insert(0, 'D:/XNLH/quant')
+from pathlib import Path as _Path
+sys.path.insert(0, str(_Path(__file__).resolve().parents[1]))  # B8-2: 相对路径推导，不再硬编码盘符
 from backtest.engine import SLTPEngine
 
 
@@ -99,12 +100,15 @@ class UnifiedPipeline:
         max_half_life: int = 72,
         # Gate 5 thresholds
         max_corr: float = 0.3,
-        # Backtest params
+        # Backtest params — 与 strategy_config.py v1.1 物理同源 (v1.2 方法论修正)
         engine_params: Dict = None,
-        wf_is_bars: int = 2160,
-        wf_oos_bars: int = 1080,
-        wf_step: int = 1080,
-        signal_lookback: int = 168,
+        wf_is_bars: int = 960,      # B5-1: 960根6H = 240天 ≈ 8个月 IS
+        wf_oos_bars: int = 480,     # B5-1: 480根6H = 120天 ≈ 4个月 OOS
+        wf_step: int = 480,         # 滑动步长 = OOS窗口
+        wf_min_windows: int = 3,    # B5-1: 窗口数不足时判定"无法验证"而非降级放行
+        min_oos_trades: int = 100,  # B3-4: OOS 总交易数硬门槛
+        signal_lookback: int = 24,  # 与 signal_builder.py 一致
+        signal_threshold: int = 20, # 80/20 分位，与实盘一致
     ):
         self.ic_p_threshold = ic_p_threshold
         self.stability_threshold = stability_threshold
@@ -120,42 +124,69 @@ class UnifiedPipeline:
         self.wf_is_bars = wf_is_bars
         self.wf_oos_bars = wf_oos_bars
         self.wf_step = wf_step
+        self.wf_min_windows = wf_min_windows
+        self.min_oos_trades = min_oos_trades
         self.signal_lookback = signal_lookback
+        self.signal_threshold = signal_threshold
 
+        # 引擎参数 v1.2: 与实盘订单类型/时长/资金费物理对齐 (B0-1/B0-2/B0-3/B4-1)
         self.engine_params = engine_params or dict(
-            fixed_sl=0.05, trailing_sl=0.03, take_profit=0.08,
-            pos_size=0.30, fee=0.0002, slippage=0.0005,
-            max_hold=24, bars_per_year=2190, leverage=1.0,
+            fixed_sl=0.05, trailing_sl=0.04, take_profit=0.05,
+            pos_size=0.33,
+            fee_taker=0.0005,   # 实盘开仓/SL/超时/信号出场均为市价 taker
+            fee_maker=0.0002,   # 实盘 TP 为交易所 LIMIT reduceOnly maker
+            slippage=0.0005,
+            stop_slippage_mult=3.0,      # 止损腿劣价放大
+            funding_rate_per_8h=0.0001,  # 保守资金费假设 (后续接入真实历史数据)
+            max_hold_hours=24, bar_hours=6,  # B0-1: 与实盘 max_hold_hours=24 一致 (4根6H bar)
+            bars_per_year=1460, leverage=1.0,
         )
+
+        # B3-1: WF 参数寻优网格 (IS 段内搜索, OOS 段应用)
+        self.wf_param_grid = {
+            'threshold_pct': [15, 20, 25],
+            'lookback': [16, 24, 32],
+            'max_hold_hours': [12, 24, 48],
+            'trailing_sl': [0.03, 0.04, 0.05],
+        }
 
     # ----------------------------------------------------------
     #  Signal builder
     # ----------------------------------------------------------
 
-    def _build_signal(self, factor: pd.Series, lookback: int = None) -> pd.Series:
-        """Build continuous signal using rolling percentiles."""
+    def _build_signal(self, factor: pd.Series, lookback: int = None,
+                        threshold_pct: int = None) -> pd.Series:
+        """Build pulse signal — 与 signal_builder.build_signal 物理同源。
+
+        信号逻辑:
+          - chg >= (100-threshold) 分位 → 1 (LONG)
+          - chg <= threshold 分位 → -1 (SHORT)
+          - 其他 → 0 (FLAT)
+          - 退化检测: ph==pl 时强制 FLAT
+
+        B1-1: 分位窗口包含当前 bar (与实盘 rolling(lookback).quantile 语义一致，
+        旧版排除当前 bar，导致回测/实盘信号分叉)。
+        """
         lb = lookback or self.signal_lookback
+        thr = threshold_pct if threshold_pct is not None else self.signal_threshold
         n = len(factor)
         sig = np.zeros(n)
-        pos = 0
-        for i in range(lb, n):
-            window = factor.iloc[max(0, i-lb):i].dropna()
-            if len(window) < 30:
+        vals = factor.values
+        for i in range(lb - 1, n):
+            window = vals[max(0, i - lb + 1):i + 1]  # 包含当前 bar
+            window = window[np.isfinite(window)]
+            if len(window) < 10:
                 continue
-            val = factor.iloc[i]
-            if not np.isfinite(val):
+            val = vals[i]
+            ph = np.percentile(window, 100 - thr)
+            pl = np.percentile(window, thr)
+            # 退化检测: 分位数无区分度时 FLAT
+            if ph == pl:
                 continue
-            p75 = np.percentile(window, 75)
-            p25 = np.percentile(window, 25)
-            p50 = np.percentile(window, 50)
-            if pos == 0:
-                if val > p75: pos = 1
-                elif val < p25: pos = -1
-            elif pos == 1:
-                if val < p50: pos = 0
-            elif pos == -1:
-                if val > p50: pos = 0
-            sig[i] = pos
+            if val >= ph:
+                sig[i] = 1
+            elif val <= pl:
+                sig[i] = -1
         return pd.Series(sig, index=factor.index, dtype=int)
 
     # ----------------------------------------------------------
@@ -239,12 +270,13 @@ class UnifiedPipeline:
             mono = False
             q_ret = pd.Series(dtype=float)
 
-        # Profit Factor after costs
-        cost = self.engine_params['fee'] + self.engine_params['slippage']
-        p75 = v['f'].quantile(0.75)
-        p25 = v['f'].quantile(0.25)
-        longs = v[v['f'] > p75]['r'] - cost
-        shorts = -v[v['f'] < p25]['r'] - cost
+        # Profit Factor after costs — 使用与实盘一致的 80/20 分位
+        # v1.2: 成本按双边 taker 保守计 (信号层无法区分出场类型)
+        cost = 2 * self.engine_params.get('fee_taker', self.engine_params.get('fee', 0.0005))
+        p80 = v['f'].quantile(0.80)
+        p20 = v['f'].quantile(0.20)
+        longs = v[v['f'] >= p80]['r'] - cost
+        shorts = -v[v['f'] <= p20]['r'] - cost
         all_r = pd.concat([longs, shorts])
         wins = all_r[all_r > 0]
         losses = all_r[all_r <= 0]
@@ -269,38 +301,96 @@ class UnifiedPipeline:
     #  Gate 3: Robustness (Walk-Forward + Fee Sensitivity)
     # ----------------------------------------------------------
 
-    def _gate3(self, ohlcv: pd.DataFrame, factor: pd.Series) -> GateResult:
-        # Build signal on full dataset
-        signal = self._build_signal(factor)
+    def _grid_search_is(self, factor_is: pd.Series, ohlcv_is: pd.DataFrame) -> tuple:
+        """B3-1: 在 IS 段内网格寻优，返回 (best_params, best_stats)。
 
-        # Walk-Forward with warm-up buffer
+        目标函数: PF (要求至少 10 笔交易，否则视为无效)。
+        """
+        import itertools
+        g = self.wf_param_grid
+        keys = ['threshold_pct', 'lookback', 'max_hold_hours', 'trailing_sl']
+        best_pf, best_params, best_stats = -1.0, None, None
+        for combo in itertools.product(g['threshold_pct'], g['lookback'],
+                                       g['max_hold_hours'], g['trailing_sl']):
+            thr, lb, mh, trail = combo
+            sig = self._build_signal(factor_is, lookback=lb, threshold_pct=thr)
+            params = {**self.engine_params,
+                      'max_hold_hours': mh, 'trailing_sl': trail,
+                      'bar_hours': self.engine_params.get('bar_hours', 6)}
+            eng = SLTPEngine(**params)
+            s, t, _ = eng.run(ohlcv_is, sig)
+            if s['Trades'] < 10:
+                continue
+            if s['PF'] > best_pf:
+                best_pf = s['PF']
+                best_params = dict(zip(keys, combo))
+                best_stats = s
+        if best_params is None:
+            # 网格内无有效组合 → 回退默认参数
+            best_params = {'threshold_pct': self.signal_threshold,
+                           'lookback': self.signal_lookback,
+                           'max_hold_hours': self.engine_params.get('max_hold_hours', 24),
+                           'trailing_sl': self.engine_params.get('trailing_sl', 0.04)}
+        return best_params, best_stats
+
+    def _gate3(self, ohlcv: pd.DataFrame, factor: pd.Series) -> GateResult:
+        """Gate 3: Robustness — B3-1 真 Walk-Forward Optimization + 费用敏感性。
+
+        v1.2: IS 段内网格寻优 → 最优参数应用于 OOS (旧版 IS 段仅作 warmup，
+        对参数过拟合毫无检验力)。新增 IS→OOS Sharpe 衰减追踪与最小交易数硬门槛。
+        """
         wf_results = []
         global_returns = []
+        decay_ratios = []
+        param_history = []
         start = 0
-        lb = self.signal_lookback
 
         while start + self.wf_is_bars + self.wf_oos_bars <= len(ohlcv):
+            is_start = start
             oos_start = start + self.wf_is_bars
             oos_end = start + self.wf_is_bars + self.wf_oos_bars
 
-            # Warm-up: load extra history for signal generation
+            # ── IS 段网格寻优 ──
+            factor_is = factor.iloc[is_start:oos_start]
+            ohlcv_is = ohlcv.iloc[is_start:oos_start].copy().reset_index(drop=True)
+            best_params, is_stats = self._grid_search_is(factor_is, ohlcv_is)
+
+            # ── OOS 段应用 IS 最优参数 (带 warmup) ──
+            lb = best_params['lookback']
             warm_start = max(0, oos_start - lb)
             warm_factor = factor.iloc[warm_start:oos_end]
-            warm_signal = self._build_signal(warm_factor)
-
-            # Trim to OOS only
+            warm_signal = self._build_signal(warm_factor, lookback=lb,
+                                             threshold_pct=best_params['threshold_pct'])
             oos_sig = warm_signal.iloc[oos_start - warm_start:oos_end - warm_start].reset_index(drop=True)
             oos_ohlcv = ohlcv.iloc[oos_start:oos_end].copy().reset_index(drop=True)
 
-            engine = SLTPEngine(**self.engine_params)
+            oos_engine_params = {**self.engine_params,
+                                 'max_hold_hours': best_params['max_hold_hours'],
+                                 'trailing_sl': best_params['trailing_sl']}
+            engine = SLTPEngine(**oos_engine_params)
             s, t, e = engine.run(oos_ohlcv, oos_sig)
 
             eq = pd.Series(e)
             rets = eq.pct_change().fillna(0).values
             global_returns.extend(rets)
 
+            # IS→OOS 衰减追踪
+            if is_stats and is_stats.get('Sharpe', 0) > 0.5:
+                decay_ratios.append(s['Sharpe'] / is_stats['Sharpe'])
+            param_history.append(best_params)
+            s['is_sharpe'] = is_stats['Sharpe'] if is_stats else None
+            s['best_params'] = best_params
             wf_results.append(s)
             start += self.wf_step
+
+        total_windows = len(wf_results)
+        # B5-1: 窗口数不足 → 判定"无法验证"而非降级放行
+        if total_windows < self.wf_min_windows:
+            return GateResult('Gate3: Robustness', False, {
+                'wf_total': total_windows},
+                detail=f'数据仅够 {total_windows} 个 WF 窗口 (<{self.wf_min_windows})，无法验证')
+
+        total_oos_trades = sum(r['Trades'] for r in wf_results)
 
         # Global stats
         if global_returns:
@@ -316,34 +406,42 @@ class UnifiedPipeline:
             ann = g_sharpe = mdd = 0
 
         pos = sum(1 for r in wf_results if r['TotalRet%'] > 0)
-        total = len(wf_results)
-        wf_pct = pos / total if total > 0 else 0
+        wf_pct = pos / total_windows
+        avg_decay = float(np.mean(decay_ratios)) if decay_ratios else None
 
-        # Fee sensitivity: run full backtest at 1.5x and 3x fees
+        # Fee sensitivity: run full backtest at 1.5x and 3x fees (分腿同步放大)
+        signal_full = self._build_signal(factor)
         fee_results = {}
-        base_fee = self.engine_params['fee']
-        base_slip = self.engine_params['slippage']
+        base_taker = self.engine_params.get('fee_taker', 0.0005)
+        base_maker = self.engine_params.get('fee_maker', 0.0002)
         for mult in self.fee_multipliers:
-            params = {**self.engine_params, 'fee': base_fee * mult, 'slippage': base_slip * mult}
+            params = {**self.engine_params,
+                      'fee_taker': base_taker * mult, 'fee_maker': base_maker * mult}
             eng = SLTPEngine(**params)
-            s, t, e = eng.run(ohlcv, signal)
+            s, t, e = eng.run(ohlcv, signal_full)
             fee_results[f'{mult}x'] = {'pf': s['PF'], 'sharpe': s['Sharpe'], 'ann_ret': s['AnnRet%']}
 
         # Fee pass: 3x fee still positive PF
         fee_3x_pf = fee_results.get('3.0x', {}).get('pf', 0)
         fee_pass = fee_3x_pf > 1.0
 
-        # Pass/fail
+        # Pass/fail — B3-4: OOS 交易数硬门槛
+        trades_pass = total_oos_trades >= self.min_oos_trades
         wf_pass = wf_pct >= self.min_wf_positive
         sharpe_pass = g_sharpe >= self.min_global_sharpe
-        passed = wf_pass and sharpe_pass and fee_pass
+        passed = wf_pass and sharpe_pass and fee_pass and trades_pass
 
-        detail = (f'WF={pos}/{total}({wf_pct:.0%}) GSharpe={g_sharpe:.3f} '
-                  f'3xPF={fee_3x_pf:.2f}')
+        detail = (f'WF={pos}/{total_windows}({wf_pct:.0%}) GSharpe={g_sharpe:.3f} '
+                  f'3xPF={fee_3x_pf:.2f} OOS交易={total_oos_trades} '
+                  f'Decay={avg_decay:.2f}' if avg_decay is not None else
+                  f'WF={pos}/{total_windows}({wf_pct:.0%}) GSharpe={g_sharpe:.3f} '
+                  f'3xPF={fee_3x_pf:.2f} OOS交易={total_oos_trades}')
 
         return GateResult('Gate3: Robustness', passed, {
-            'wf_positive': pos, 'wf_total': total, 'wf_pct': wf_pct,
+            'wf_positive': pos, 'wf_total': total_windows, 'wf_pct': wf_pct,
             'global_sharpe': g_sharpe, 'global_ann_ret': ann, 'global_mdd': mdd,
+            'total_oos_trades': total_oos_trades, 'avg_is_oos_decay': avg_decay,
+            'param_history': param_history,
             'fee_results': fee_results, 'wf_results': wf_results,
         }, detail)
 
