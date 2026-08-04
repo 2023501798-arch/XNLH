@@ -9,17 +9,20 @@
 - [shadow_exchange.py](file://quant/trading/shadow_exchange.py)
 - [models.py](file://quant/trading/models.py)
 - [risk.py](file://quant/trading/risk.py)
+- [strategy_config.py](file://quant/trading/strategy_config.py)
 - [run_shadow.py](file://quant/run_shadow.py)
 - [run_real.py](file://quant/run_real.py)
 </cite>
 
 ## 更新摘要
 **所做更改**
-- 更新了信号去重机制的竞态条件修复说明
+- 更新了run_cycle()方法的增强架构，实现三种不同信号类型的处理逻辑
+- 完善了信号去重机制的竞态条件修复说明
 - 增强了异常处理隔离的详细分析
 - 添加了_pending_signal_symbols集合的使用说明
 - 更新了run_cycle()、check_exits()和sync_dashboard_state()方法的独立异常处理
 - 完善了last_signal_hour保存时机的详细说明
+- 新增了策略配置管理器的风险管理参数动态加载机制
 
 ## 目录
 1. [简介](#简介)
@@ -45,7 +48,7 @@
 - 错误处理与异常恢复机制
 - 性能优化建议与故障排查指南
 
-**最新更新**：系统已修复信号去重机制中的关键竞态条件问题，并增强了异常处理的隔离性，确保系统在复杂市场环境下的稳定性和可靠性。
+**最新更新**：系统已实现增强的run_cycle()方法，支持三种不同信号类型（FLAT平仓、反转信号、新仓位信号）的精细化处理，并配备了全面的去重机制和改进的风险管理参数动态加载功能。
 
 ## 项目结构
 TradingEngine位于trading模块，围绕"Alpha → Portfolio → Risk → Order → Execution → Monitor"的分层架构组织代码。关键入口脚本通过进程锁确保单实例运行，并按模式加载环境变量与API凭据。
@@ -63,6 +66,7 @@ PM["PortfolioManager(portfolio.py)"]
 RC["RiskController(risk.py)"]
 EXA["ExchangeAdapter(exchange.py)"]
 SE["ShadowExchange(shadow_exchange.py)"]
+SCM["StrategyConfigManager(strategy_config.py)"]
 MD["Models(models.py)"]
 end
 RS --> TE
@@ -72,6 +76,7 @@ TE --> PM
 TE --> RC
 TE --> EXA
 TE --> SE
+TE --> SCM
 TE --> MD
 ```
 
@@ -83,6 +88,7 @@ TE --> MD
 - [portfolio.py:16-108](file://quant/trading/portfolio.py#L16-L108)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 - [shadow_exchange.py:8-174](file://quant/trading/shadow_exchange.py#L8-L174)
+- [strategy_config.py:1-204](file://quant/trading/strategy_config.py#L1-L204)
 - [models.py:12-292](file://quant/trading/models.py#L12-L292)
 
 **章节来源**
@@ -97,6 +103,7 @@ TE --> MD
 - **RiskController**：组合级风险校验、止损止盈/移动止损/超时退出策略。
 - **ExchangeAdapter**：Binance Futures统一接口封装，含重试、reduceOnly保护、条件单提交。
 - **ShadowExchange**：影子账户模拟撮合与持久化，用于回测与离线验证。
+- **StrategyConfigManager**：策略配置版本管理，动态加载因子参数、风控参数、权重分配。
 - **Models**：系统内数据契约（Direction、Order、TradeIntent等）。
 
 **章节来源**
@@ -106,6 +113,7 @@ TE --> MD
 - [risk.py:17-203](file://quant/trading/risk.py#L17-L203)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 - [shadow_exchange.py:8-174](file://quant/trading/shadow_exchange.py#L8-L174)
+- [strategy_config.py:1-204](file://quant/trading/strategy_config.py#L1-L204)
 - [models.py:12-292](file://quant/trading/models.py#L12-L292)
 
 ## 架构总览
@@ -154,7 +162,7 @@ end
 - **初始化要点**
   - 注入Alpha/Portfolio/Risk/OrderManager/Exchange/Monitor/Alert/Health等组件
   - 根据mode选择ExchangeAdapter(paper/real)或ShadowExchange(shadow)
-  - 从配置管理器注入因子参数、风控参数、权重分配
+  - 从策略配置管理器注入因子参数、风控参数、权重分配
   - 启动时拉取真实余额并恢复peak_prices、last_signal_hour、活跃条件单状态
 - **运行模式差异**
   - shadow：虚拟撮合，价格来自DB，余额与持仓落库，不连接交易所
@@ -169,7 +177,9 @@ end
 - [engine.py:165-353](file://quant/trading/engine.py#L165-L353)
 - [exchange.py:48-77](file://quant/trading/exchange.py#L48-L77)
 
-### 交易循环：六步执行逻辑
+### 增强的交易循环：六种执行逻辑与三种信号类型处理
+**重要更新**：run_cycle()方法现已实现三种不同信号类型的精细化处理。
+
 1. **Alpha Engine**：生成信号，按6小时周期去重，记录信号日志与事件
 2. **Portfolio Manager**：按固定权重或动态IC计算目标权重
 3. **Risk Controller**：组合暴露、并发限制、可用保证金校验，输出TradeIntent
@@ -177,10 +187,18 @@ end
 5. **Execution Engine**：提交订单，处理成交与费用，批量写入事件，提交交易所条件单
 6. **Monitor**：同步权益与持仓到数据库，刷新看板
 
+**三种信号类型处理逻辑**：
+
 ```mermaid
 flowchart TD
 Start(["开始"]) --> S1["1. Alpha生成信号"]
-S1 --> S2["2. 组合权重分配"]
+S1 --> Check{"信号类型判断"}
+Check --> |FLAT平仓| FLAT["处理FLAT信号<br/>直接平仓现有仓位"]
+Check --> |反转信号| REVERSAL["处理反转信号<br/>原子平掉旧仓后开新仓"]
+Check --> |新仓位信号| NEWPOS["处理新仓位信号<br/>应用去重检查后开仓"]
+FLAT --> S2["2. 组合权重分配"]
+REVERSAL --> S2
+NEWPOS --> S2
 S2 --> S3["3. 风控审批"]
 S3 --> S4["4. 订单生成"]
 S4 --> S5["5. 执行与条件单"]
@@ -194,8 +212,8 @@ S6 --> End(["结束"])
 **章节来源**
 - [engine.py:579-1002](file://quant/trading/engine.py#L579-L1002)
 
-### 信号去重机制：竞态条件修复
-**重要更新**：系统已修复信号去重机制中的关键竞态条件问题。
+### 信号去重机制：竞态条件修复与全面去重
+**重要更新**：系统已修复信号去重机制中的关键竞态条件问题，并实现了全面的去重机制。
 
 **修复前的问题**：
 - last_signal_hour过早保存导致同一周期内的后续信号被错误阻止
@@ -205,6 +223,7 @@ S6 --> End(["结束"])
 - 引入`_pending_signal_symbols`集合跟踪待处理的信号符号
 - last_signal_hour仅在订单实际成交后才保存，防止下单失败时的锁死
 - 每个symbol每6H周期只写一条非FLAT信号，带EXECUTED/BLOCKED/REVERSAL/HOLDING状态
+- DB级别的去重检查，防止重启后重复处理
 
 **关键代码逻辑**：
 ```python
@@ -223,7 +242,7 @@ if order.symbol in _pending_signal_symbols:
 
 **章节来源**
 - [engine.py:784-787](file://quant/trading/engine.py#L784-L787)
-- [engine.py:966-969](file://quant/trading/engine.py#L966-L969)
+- [engine.py:966-969](file://quant/trading/engine.py#L966-969)
 - [engine.py:258-290](file://quant/trading/engine.py#L258-L290)
 
 ### 异常处理隔离：增强系统稳定性
@@ -368,19 +387,34 @@ class ExchangeAdapter {
 **章节来源**
 - [shadow_exchange.py:8-174](file://quant/trading/shadow_exchange.py#L8-L174)
 
-### 风控控制器：退出策略
+### 风控控制器：退出策略与风险管理参数
+**重要更新**：风控参数现在通过策略配置管理器动态加载。
+
 - **固定止损/止盈**、移动止损（基于bar-boundary peak）、超时退出
 - **实盘模式**使用交易所条件单为主，引擎作为兜底检查
 - **影子模式**实时维护peak并判断移动止损
+- **动态参数加载**：从StrategyConfigManager获取最新的risk_params配置
 
 **章节来源**
 - [risk.py:76-203](file://quant/trading/risk.py#L76-L203)
 
+### 策略配置管理器：风险管理参数动态加载
+**新增组件**：StrategyConfigManager提供策略配置的版本管理和动态加载功能。
+
+- **版本控制**：支持策略配置的版本化管理和切换
+- **参数注入**：动态加载factor_params、risk_params、allocation_params
+- **数据库持久化**：所有配置变更都保存到trading_log.db中
+- **懒加载机制**：避免import时的副作用，提高启动性能
+
+**章节来源**
+- [strategy_config.py:1-204](file://quant/trading/strategy_config.py#L1-L204)
+
 ## 依赖关系分析
-- **TradingEngine**依赖AlphaEngine、PortfolioManager、RiskController、OrderManager、ExchangeAdapter/ShadowExchange、Monitor、Alert、Health、DrawdownMonitor、Snapshot、EventLog、DailyReport、DB
+- **TradingEngine**依赖AlphaEngine、PortfolioManager、RiskController、OrderManager、ExchangeAdapter/ShadowExchange、Monitor、Alert、Health、DrawdownMonitor、Snapshot、EventLog、DailyReport、DB、StrategyConfigManager
 - **OrderManager**依赖models中的Direction、OrderType、OrderStatus、Position
 - **PortfolioManager**依赖SQLite与pandas/numpy进行IC计算
 - **ExchangeAdapter**依赖ccxt与Binance Futures API
+- **StrategyConfigManager**依赖SQLite数据库进行配置版本管理
 
 ```mermaid
 graph LR
@@ -388,20 +422,24 @@ TE["TradingEngine"] --> AM["OrderManager"]
 TE --> PM["PortfolioManager"]
 TE --> RC["RiskController"]
 TE --> EX["ExchangeAdapter/ShadowExchange"]
+TE --> SC["StrategyConfigManager"]
 TE --> MD["Models"]
 PM --> DB["alpha_os.db"]
 EX --> CCXT["ccxt.binance"]
+SC --> TDB["trading_log.db"]
 ```
 
 **图表来源**
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 - [portfolio.py:60-108](file://quant/trading/portfolio.py#L60-L108)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
+- [strategy_config.py:1-204](file://quant/trading/strategy_config.py#L1-L204)
 
 **章节来源**
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 - [portfolio.py:60-108](file://quant/trading/portfolio.py#L60-L108)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
+- [strategy_config.py:1-204](file://quant/trading/strategy_config.py#L1-L204)
 
 ## 性能考量
 - **减少不必要的数据库访问**：批量写入事件与快照，避免频繁IO
@@ -411,9 +449,11 @@ EX --> CCXT["ccxt.binance"]
 - **幂等与重试**：clientOrderId唯一、下单重试避免重复成交
 - **峰值更新对齐**：6H bar闭合更新peak，避免高频tick导致的误触发
 - **异常处理隔离**：各模块独立try/except，单个模块失败不影响整体运行
+- **懒加载优化**：StrategyConfigManager使用懒加载避免import时副作用
 
 **章节来源**
 - [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
+- [strategy_config.py:192-204](file://quant/trading/strategy_config.py#L192-L204)
 
 ## 故障排查指南
 - **常见错误定位**
@@ -430,17 +470,21 @@ EX --> CCXT["ccxt.binance"]
 - **异常处理诊断**
   - **连续错误保护**：连续5次错误进入保护模式休眠5分钟
   - **模块隔离**：check_exits和sync_dashboard_state独立异常处理，确保核心功能不受影响
+- **配置问题排查**
+  - **策略配置加载失败**：检查trading_log.db中的strategy_config表
+  - **参数不生效**：确认config_manager.get_active_config()返回正确的配置版本
 
 **章节来源**
 - [engine.py:1297-1388](file://quant/trading/engine.py#L1297-L1388)
 - [engine.py:1400-1564](file://quant/trading/engine.py#L1400-L1564)
 - [engine.py:1721-1757](file://quant/trading/engine.py#L1721-L1757)
 - [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
+- [strategy_config.py:132-146](file://quant/trading/strategy_config.py#L132-L146)
 
 ## 结论
 TradingEngine通过清晰的分层与严格的对账恢复机制，实现了从信号到执行的稳定闭环。其三种运行模式覆盖了从离线验证到实盘交易的完整场景；订单管理器与交易所适配器确保了下单的安全性与幂等性；投资组合与风控模块提供了机构级的风险控制能力。配合健康检查与熔断机制，系统在复杂市场环境下具备较强的鲁棒性。
 
-**最新改进**：信号去重机制的竞态条件修复和异常处理隔离的增强，进一步提升了系统的稳定性和可靠性，确保在高并发和异常情况下的正常运行。
+**最新改进**：增强的run_cycle()方法实现了三种不同信号类型的精细化处理，全面的去重机制修复了竞态条件问题，策略配置管理器的引入使得风险管理参数可以动态加载和版本管理，进一步提升了系统的稳定性和灵活性。
 
 ## 附录：配置与使用示例
 - **配置不同交易模式**
@@ -453,9 +497,14 @@ TradingEngine通过清晰的分层与严格的对账恢复机制，实现了从�
   - **下单异常**：捕获异常并记录event_log，必要时进入保护模式休眠
   - **外部平仓**：通过_reconcile_external_exit拉取成交并落库，保证一致性
   - **模块隔离**：各功能模块独立异常处理，单个失败不影响整体运行
+- **策略配置管理**
+  - **查看当前配置**：通过config_manager.get_active_config()获取
+  - **配置版本管理**：所有配置变更自动保存到trading_log.db
+  - **动态参数加载**：运行时从数据库加载最新的risk_params和allocation_params
 
 **章节来源**
 - [run_shadow.py:1-38](file://quant/run_shadow.py#L1-L38)
 - [run_real.py:1-47](file://quant/run_real.py#L1-L47)
 - [engine.py:1648-1769](file://quant/trading/engine.py#L1648-L1769)
 - [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
+- [strategy_config.py:132-146](file://quant/trading/strategy_config.py#L132-L146)

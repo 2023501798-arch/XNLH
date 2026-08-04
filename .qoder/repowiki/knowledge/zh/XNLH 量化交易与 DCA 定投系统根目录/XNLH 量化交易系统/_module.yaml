@@ -1,9 +1,0 @@
-schema_version: 1
-module_path: quant_platform
-title: XNLH 量化交易系统
-scope:
-    - quant/
-source_files: []
-depends_on: []
-related_to:
-    - path: dca_service
