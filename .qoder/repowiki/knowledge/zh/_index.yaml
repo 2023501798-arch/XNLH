@@ -3,11 +3,11 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-08-03T22:53:05Z"
+exported_at: "2026-08-04T06:55:02Z"
 modules:
     "":
-        dir_name: XNLH 量化交易平台（根目录聚合层）
-        title: XNLH 量化交易平台（根目录聚合层）
+        dir_name: XNLH 量化交易与 DCA 定投系统根目录
+        title: XNLH 量化交易与 DCA 定投系统根目录
         scope:
             - CLAUDE.md
             - .gitignore

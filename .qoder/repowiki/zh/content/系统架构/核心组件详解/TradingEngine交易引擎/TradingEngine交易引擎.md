@@ -13,6 +13,14 @@
 - [run_real.py](file://quant/run_real.py)
 </cite>
 
+## 更新摘要
+**所做更改**
+- 更新了信号去重机制的竞态条件修复说明
+- 增强了异常处理隔离的详细分析
+- 添加了_pending_signal_symbols集合的使用说明
+- 更新了run_cycle()、check_exits()和sync_dashboard_state()方法的独立异常处理
+- 完善了last_signal_hour保存时机的详细说明
+
 ## 目录
 1. [简介](#简介)
 2. [项目结构](#项目结构)
@@ -37,8 +45,10 @@
 - 错误处理与异常恢复机制
 - 性能优化建议与故障排查指南
 
+**最新更新**：系统已修复信号去重机制中的关键竞态条件问题，并增强了异常处理的隔离性，确保系统在复杂市场环境下的稳定性和可靠性。
+
 ## 项目结构
-TradingEngine位于trading模块，围绕“Alpha → Portfolio → Risk → Order → Execution → Monitor”的分层架构组织代码。关键入口脚本通过进程锁确保单实例运行，并按模式加载环境变量与API凭据。
+TradingEngine位于trading模块，围绕"Alpha → Portfolio → Risk → Order → Execution → Monitor"的分层架构组织代码。关键入口脚本通过进程锁确保单实例运行，并按模式加载环境变量与API凭据。
 
 ```mermaid
 graph TB
@@ -65,7 +75,7 @@ TE --> SE
 TE --> MD
 ```
 
-图表来源
+**图表来源**
 - [run_shadow.py:1-38](file://quant/run_shadow.py#L1-L38)
 - [run_real.py:1-47](file://quant/run_real.py#L1-L47)
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
@@ -75,21 +85,21 @@ TE --> MD
 - [shadow_exchange.py:8-174](file://quant/trading/shadow_exchange.py#L8-L174)
 - [models.py:12-292](file://quant/trading/models.py#L12-L292)
 
-章节来源
+**章节来源**
 - [run_shadow.py:1-38](file://quant/run_shadow.py#L1-L38)
 - [run_real.py:1-47](file://quant/run_real.py#L1-L47)
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 
 ## 核心组件
-- TradingEngine：主编排器，负责生命周期、模式切换、六步循环、风控与监控集成、对账与恢复。
-- OrderManager：订单生命周期管理，去重、冲突检查、数量计算、撤销与历史追踪。
-- PortfolioManager：基于IC或固定权重的仓位权重分配。
-- RiskController：组合级风险校验、止损止盈/移动止损/超时退出策略。
-- ExchangeAdapter：Binance Futures统一接口封装，含重试、reduceOnly保护、条件单提交。
-- ShadowExchange：影子账户模拟撮合与持久化，用于回测与离线验证。
-- Models：系统内数据契约（Direction、Order、TradeIntent等）。
+- **TradingEngine**：主编排器，负责生命周期、模式切换、六步循环、风控与监控集成、对账与恢复。
+- **OrderManager**：订单生命周期管理，去重、冲突检查、数量计算、撤销与历史追踪。
+- **PortfolioManager**：基于IC或固定权重的仓位权重分配。
+- **RiskController**：组合级风险校验、止损止盈/移动止损/超时退出策略。
+- **ExchangeAdapter**：Binance Futures统一接口封装，含重试、reduceOnly保护、条件单提交。
+- **ShadowExchange**：影子账户模拟撮合与持久化，用于回测与离线验证。
+- **Models**：系统内数据契约（Direction、Order、TradeIntent等）。
 
-章节来源
+**章节来源**
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 - [order_manager.py:23-150](file://quant/trading/order_manager.py#L23-L150)
 - [portfolio.py:16-108](file://quant/trading/portfolio.py#L16-L108)
@@ -99,7 +109,7 @@ TE --> MD
 - [models.py:12-292](file://quant/trading/models.py#L12-L292)
 
 ## 架构总览
-TradingEngine将Alpha信号转化为可执行的订单流，贯穿“信号→权重→风控→订单→执行→监控”的全链路，并在实盘/纸盘中通过交易所适配器完成下单与条件单管理；在影子模式下通过本地撮合与数据库持久化实现无网络交互的回测。
+TradingEngine将Alpha信号转化为可执行的订单流，贯穿"信号→权重→风控→订单→执行→监控"的全链路，并在实盘/纸盘中通过交易所适配器完成下单与条件单管理；在影子模式下通过本地撮合与数据库持久化实现无网络交互的回测。
 
 ```mermaid
 sequenceDiagram
@@ -129,7 +139,7 @@ E->>E : check_exits() (TP/SL/Trail/Timeout)
 end
 ```
 
-图表来源
+**图表来源**
 - [engine.py:579-1002](file://quant/trading/engine.py#L579-L1002)
 - [engine.py:1297-1388](file://quant/trading/engine.py#L1297-L1388)
 - [exchange.py:79-240](file://quant/trading/exchange.py#L79-L240)
@@ -141,31 +151,31 @@ end
 ## 详细组件分析
 
 ### TradingEngine类：初始化与运行模式
-- 初始化要点
+- **初始化要点**
   - 注入Alpha/Portfolio/Risk/OrderManager/Exchange/Monitor/Alert/Health等组件
   - 根据mode选择ExchangeAdapter(paper/real)或ShadowExchange(shadow)
   - 从配置管理器注入因子参数、风控参数、权重分配
   - 启动时拉取真实余额并恢复peak_prices、last_signal_hour、活跃条件单状态
-- 运行模式差异
+- **运行模式差异**
   - shadow：虚拟撮合，价格来自DB，余额与持仓落库，不连接交易所
   - paper：Binance测试网，启用安全杠杆与保证金模式，提交条件单
   - real：Binance主网，同上，但涉及真实资金
-- 启动对账与恢复
+- **启动对账与恢复**
   - 对账本地与交易所仓位、条件单，缺失则补挂或清理
   - 恢复peak_prices与last_signal_hour避免重复信号与误触发
 
-章节来源
+**章节来源**
 - [engine.py:44-164](file://quant/trading/engine.py#L44-L164)
 - [engine.py:165-353](file://quant/trading/engine.py#L165-L353)
 - [exchange.py:48-77](file://quant/trading/exchange.py#L48-L77)
 
 ### 交易循环：六步执行逻辑
-1. Alpha Engine：生成信号，按6小时周期去重，记录信号日志与事件
-2. Portfolio Manager：按固定权重或动态IC计算目标权重
-3. Risk Controller：组合暴露、并发限制、可用保证金校验，输出TradeIntent
-4. Order Manager：去重、冲突检查、数量计算（扫尾剩余保证金）、生成Order
-5. Execution Engine：提交订单，处理成交与费用，批量写入事件，提交交易所条件单
-6. Monitor：同步权益与持仓到数据库，刷新看板
+1. **Alpha Engine**：生成信号，按6小时周期去重，记录信号日志与事件
+2. **Portfolio Manager**：按固定权重或动态IC计算目标权重
+3. **Risk Controller**：组合暴露、并发限制、可用保证金校验，输出TradeIntent
+4. **Order Manager**：去重、冲突检查、数量计算（扫尾剩余保证金）、生成Order
+5. **Execution Engine**：提交订单，处理成交与费用，批量写入事件，提交交易所条件单
+6. **Monitor**：同步权益与持仓到数据库，刷新看板
 
 ```mermaid
 flowchart TD
@@ -178,18 +188,98 @@ S5 --> S6["6. 监控与对账"]
 S6 --> End(["结束"])
 ```
 
-图表来源
+**图表来源**
 - [engine.py:579-1002](file://quant/trading/engine.py#L579-L1002)
 
-章节来源
+**章节来源**
 - [engine.py:579-1002](file://quant/trading/engine.py#L579-L1002)
+
+### 信号去重机制：竞态条件修复
+**重要更新**：系统已修复信号去重机制中的关键竞态条件问题。
+
+**修复前的问题**：
+- last_signal_hour过早保存导致同一周期内的后续信号被错误阻止
+- 多个线程同时处理信号时可能出现重复下单
+
+**修复后的机制**：
+- 引入`_pending_signal_symbols`集合跟踪待处理的信号符号
+- last_signal_hour仅在订单实际成交后才保存，防止下单失败时的锁死
+- 每个symbol每6H周期只写一条非FLAT信号，带EXECUTED/BLOCKED/REVERSAL/HOLDING状态
+
+**关键代码逻辑**：
+```python
+# 第784行：创建待处理符号集合
+_pending_signal_symbols = set()
+for sig in active_signals:
+    if sig.direction != Direction.FLAT:
+        _pending_signal_symbols.add(sig.symbol)
+
+# 第966-969行：订单成交后才保存last_signal_hour
+if order.symbol in _pending_signal_symbols:
+    self._save_last_signal_hour(order.symbol, sig_period)
+    self.last_signal_hour[order.symbol] = sig_period
+    _pending_signal_symbols.discard(sig.symbol)
+```
+
+**章节来源**
+- [engine.py:784-787](file://quant/trading/engine.py#L784-L787)
+- [engine.py:966-969](file://quant/trading/engine.py#L966-L969)
+- [engine.py:258-290](file://quant/trading/engine.py#L258-L290)
+
+### 异常处理隔离：增强系统稳定性
+**重要更新**：系统实现了独立的try/except块处理run_cycle()、check_exits()和sync_dashboard_state()操作。
+
+**隔离策略**：
+- **run_cycle()**：主交易循环，包含完整的信号处理和订单执行
+- **check_exits()**：独立异常处理，即使主循环失败仍执行退出检查
+- **sync_dashboard_state()**：独立异常处理，确保监控数据同步不受影响
+
+**关键代码逻辑**：
+```python
+# 第1798-1817行：run_cycle异常处理
+try:
+    self.run_cycle()
+    _cycle_ok = True
+    consecutive_errors = 0
+except KeyboardInterrupt:
+    print('\nTrading Engine stopped.')
+    event_log.log(EventType.ENGINE_STOPPED)
+    break
+except Exception as e:
+    consecutive_errors += 1
+    print(f'  run_cycle error ({consecutive_errors}/{max_consecutive_errors}): {e}')
+    self.alert.error(str(e))
+    event_log.log(EventType.API_FAILED, data={'error': str(e), 'stage': 'run_cycle'})
+    # 连续错误保护模式
+    if consecutive_errors >= max_consecutive_errors:
+        time.sleep(300)
+        consecutive_errors = 0
+
+# 第1820-1824行：check_exits独立处理
+try:
+    self.check_exits()
+except Exception as exit_err:
+    print(f'  [Engine] check_exits error (non-fatal): {exit_err}')
+    event_log.log(EventType.API_FAILED, data={'error': str(exit_err), 'stage': 'check_exits'})
+
+# 第1827-1831行：sync_dashboard_state独立处理
+try:
+    self.sync_dashboard_state()
+except Exception as sync_err:
+    print(f'  [Engine] sync_dashboard_state error (non-fatal): {sync_err}')
+```
+
+**章节来源**
+- [engine.py:1798-1817](file://quant/trading/engine.py#L1798-L1817)
+- [engine.py:1820-1824](file://quant/trading/engine.py#L1820-L1824)
+- [engine.py:1827-1831](file://quant/trading/engine.py#L1827-L1831)
 
 ### 订单管理器：原子性反转处理
-- 去重与冲突检查：pending_orders防止重复下单；同方向重复开仓拒绝
-- FLAT平仓：直接生成市价平仓单，优先取消待成交订单
-- 反手信号：先由Engine调用_execute_exit原子平掉旧仓，再进入新方向下单
-- 数量计算：按权重×资金计算名义价值，结合STEP_SIZE/MIN_QTY/MIN_COST约束，向下取整防超买
-- 扫尾模式：传入available_free_margin时，最后一仓自动倾斜使用剩余保证金（留手续费缓冲）
+- **去重与冲突检查**：pending_orders防止重复下单；同方向重复开仓拒绝
+- **FLAT平仓**：直接生成市价平仓单，优先取消待成交订单
+- **反手信号**：先由Engine调用_execute_exit原子平掉旧仓，再进入新方向下单
+- **数量计算**：按权重×资金计算名义价值，结合STEP_SIZE/MIN_QTY/MIN_COST约束，向下取整防超买
+- **扫尾模式**：传入available_free_margin时，最后一仓自动倾斜使用剩余保证金（留手续费缓冲）
 
 ```mermaid
 classDiagram
@@ -207,18 +297,18 @@ class OrderManager {
 }
 ```
 
-图表来源
+**图表来源**
 - [order_manager.py:23-150](file://quant/trading/order_manager.py#L23-L150)
 - [order_manager.py:152-227](file://quant/trading/order_manager.py#L152-L227)
 
-章节来源
+**章节来源**
 - [order_manager.py:23-150](file://quant/trading/order_manager.py#L23-L150)
 - [order_manager.py:152-227](file://quant/trading/order_manager.py#L152-L227)
 
 ### 投资组合管理：权重分配算法
-- 固定权重：若注入FIXED_IC则直接使用，否则回退动态IC
-- 动态IC：读取OI与OHLCV数据，滚动相关系数计算IC，归一化为权重
-- 输出PortfolioTarget：包含symbol、direction、weight及alpha元信息
+- **固定权重**：若注入FIXED_IC则直接使用，否则回退动态IC
+- **动态IC**：读取OI与OHLCV数据，滚动相关系数计算IC，归一化为权重
+- **输出PortfolioTarget**：包含symbol、direction、weight及alpha元信息
 
 ```mermaid
 flowchart TD
@@ -230,19 +320,19 @@ C --> F["生成 PortfolioTarget[]"]
 E --> F
 ```
 
-图表来源
+**图表来源**
 - [portfolio.py:30-108](file://quant/trading/portfolio.py#L30-L108)
 
-章节来源
+**章节来源**
 - [portfolio.py:30-108](file://quant/trading/portfolio.py#L30-L108)
 
 ### 交易所适配器：统一接口设计
-- 统一符号映射：_ccxt_symbol将BTC转换为BTC/USDT:USDT
-- 安全设置：set_safe_leverage_and_margin_mode强制CROSS与低杠杆
-- 下单与重试：submit_order内置重试、clientOrderId幂等、FLAT强制reduceOnly
-- 条件单：submit_stop_loss(STOP_MARKET)、submit_take_profit(LIMIT reduceOnly)
-- 查询与撤销：fetch_open_orders、cancel_all_orders、cancel_order_by_id
-- 余额与持仓：get_balance返回wallet/margin/free/used；get_positions标准化base symbol
+- **统一符号映射**：_ccxt_symbol将BTC转换为BTC/USDT:USDT
+- **安全设置**：set_safe_leverage_and_margin_mode强制CROSS与低杠杆
+- **下单与重试**：submit_order内置重试、clientOrderId幂等、FLAT强制reduceOnly
+- **条件单**：submit_stop_loss(STOP_MARKET)、submit_take_profit(LIMIT reduceOnly)
+- **查询与撤销**：fetch_open_orders、cancel_all_orders、cancel_order_by_id
+- **余额与持仓**：get_balance返回wallet/margin/free/used；get_positions标准化base symbol
 
 ```mermaid
 classDiagram
@@ -263,34 +353,34 @@ class ExchangeAdapter {
 }
 ```
 
-图表来源
+**图表来源**
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 
-章节来源
+**章节来源**
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 
 ### 影子交易所：撮合与持久化
-- 虚拟撮合：按当前价格立即成交，记录费用与盈亏
-- 仓位管理：同方向重复开仓拒绝；反向需先平仓
-- 余额维护：free/used/total按持仓与未实现盈亏动态计算
-- 持久化：shadow_positions与shadow_state表保存状态
+- **虚拟撮合**：按当前价格立即成交，记录费用与盈亏
+- **仓位管理**：同方向重复开仓拒绝；反向需先平仓
+- **余额维护**：free/used/total按持仓与未实现盈亏动态计算
+- **持久化**：shadow_positions与shadow_state表保存状态
 
-章节来源
+**章节来源**
 - [shadow_exchange.py:8-174](file://quant/trading/shadow_exchange.py#L8-L174)
 
 ### 风控控制器：退出策略
-- 固定止损/止盈、移动止损（基于bar-boundary peak）、超时退出
-- 实盘模式使用交易所条件单为主，引擎作为兜底检查
-- 影子模式实时维护peak并判断移动止损
+- **固定止损/止盈**、移动止损（基于bar-boundary peak）、超时退出
+- **实盘模式**使用交易所条件单为主，引擎作为兜底检查
+- **影子模式**实时维护peak并判断移动止损
 
-章节来源
+**章节来源**
 - [risk.py:76-203](file://quant/trading/risk.py#L76-L203)
 
 ## 依赖关系分析
-- TradingEngine依赖AlphaEngine、PortfolioManager、RiskController、OrderManager、ExchangeAdapter/ShadowExchange、Monitor、Alert、Health、DrawdownMonitor、Snapshot、EventLog、DailyReport、DB
-- OrderManager依赖models中的Direction、OrderType、OrderStatus、Position
-- PortfolioManager依赖SQLite与pandas/numpy进行IC计算
-- ExchangeAdapter依赖ccxt与Binance Futures API
+- **TradingEngine**依赖AlphaEngine、PortfolioManager、RiskController、OrderManager、ExchangeAdapter/ShadowExchange、Monitor、Alert、Health、DrawdownMonitor、Snapshot、EventLog、DailyReport、DB
+- **OrderManager**依赖models中的Direction、OrderType、OrderStatus、Position
+- **PortfolioManager**依赖SQLite与pandas/numpy进行IC计算
+- **ExchangeAdapter**依赖ccxt与Binance Futures API
 
 ```mermaid
 graph LR
@@ -303,61 +393,69 @@ PM --> DB["alpha_os.db"]
 EX --> CCXT["ccxt.binance"]
 ```
 
-图表来源
+**图表来源**
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 - [portfolio.py:60-108](file://quant/trading/portfolio.py#L60-L108)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 
-章节来源
+**章节来源**
 - [engine.py:33-164](file://quant/trading/engine.py#L33-L164)
 - [portfolio.py:60-108](file://quant/trading/portfolio.py#L60-L108)
 - [exchange.py:14-514](file://quant/trading/exchange.py#L14-L514)
 
 ## 性能考量
-- 减少不必要的数据库访问：批量写入事件与快照，避免频繁IO
-- 合理轮询间隔：paper/real模式短间隔（如10s），shadow模式较长（如300s）
-- 条件单优先级：以交易所条件单为主，降低本地CPU与网络开销
-- 内存控制：订单历史限制最大长度，避免泄漏
-- 幂等与重试：clientOrderId唯一、下单重试避免重复成交
-- 峰值更新对齐：6H bar闭合更新peak，避免高频tick导致的误触发
+- **减少不必要的数据库访问**：批量写入事件与快照，避免频繁IO
+- **合理轮询间隔**：paper/real模式短间隔（如10s），shadow模式较长（如300s）
+- **条件单优先级**：以交易所条件单为主，降低本地CPU与网络开销
+- **内存控制**：订单历史限制最大长度，避免泄漏
+- **幂等与重试**：clientOrderId唯一、下单重试避免重复成交
+- **峰值更新对齐**：6H bar闭合更新peak，避免高频tick导致的误触发
+- **异常处理隔离**：各模块独立try/except，单个模块失败不影响整体运行
 
-[本节为通用指导，无需特定文件引用]
+**章节来源**
+- [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
 
 ## 故障排查指南
-- 常见错误定位
-  - 下单失败：查看ExchangeAdapter.submit_order重试与异常日志
-  - 条件单未生效：核对_submit_stop_orders_for_existing_positions与_verify_stop_orders
-  - 重复信号：检查_last_logged_signals与last_signal_hour持久化
-  - 余额不一致：核对_get_daily_pnl_pct与sync_dashboard_state
-- 恢复与对账
-  - 启动时对账仓位与条件单，缺失则补挂或清理
-  - 外部平仓（交易所触发）通过_reconcile_external_exit拉取成交并落库
-- 熔断与健康
-  - 回撤熔断触发后仅停止新开仓，仍会监控已持头寸的退出
-  - 健康检查每小时一次，数据陈旧/信号频率异常/Alpha健康度告警
+- **常见错误定位**
+  - **下单失败**：查看ExchangeAdapter.submit_order重试与异常日志
+  - **条件单未生效**：核对_submit_stop_orders_for_existing_positions与_verify_stop_orders
+  - **重复信号**：检查_last_logged_signals与last_signal_hour持久化
+  - **余额不一致**：核对_get_daily_pnl_pct与sync_dashboard_state
+- **恢复与对账**
+  - **启动时对账**仓位与条件单，缺失则补挂或清理
+  - **外部平仓**（交易所触发）通过_reconcile_external_exit拉取成交并落库
+- **熔断与健康**
+  - **回撤熔断触发后**仅停止新开仓，仍会监控已持头寸的退出
+  - **健康检查每小时一次**，数据陈旧/信号频率异常/Alpha健康度告警
+- **异常处理诊断**
+  - **连续错误保护**：连续5次错误进入保护模式休眠5分钟
+  - **模块隔离**：check_exits和sync_dashboard_state独立异常处理，确保核心功能不受影响
 
-章节来源
+**章节来源**
 - [engine.py:1297-1388](file://quant/trading/engine.py#L1297-L1388)
 - [engine.py:1400-1564](file://quant/trading/engine.py#L1400-L1564)
 - [engine.py:1721-1757](file://quant/trading/engine.py#L1721-L1757)
+- [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
 
 ## 结论
 TradingEngine通过清晰的分层与严格的对账恢复机制，实现了从信号到执行的稳定闭环。其三种运行模式覆盖了从离线验证到实盘交易的完整场景；订单管理器与交易所适配器确保了下单的安全性与幂等性；投资组合与风控模块提供了机构级的风险控制能力。配合健康检查与熔断机制，系统在复杂市场环境下具备较强的鲁棒性。
 
-[本节为总结，无需特定文件引用]
+**最新改进**：信号去重机制的竞态条件修复和异常处理隔离的增强，进一步提升了系统的稳定性和可靠性，确保在高并发和异常情况下的正常运行。
 
 ## 附录：配置与使用示例
-- 配置不同交易模式
-  - Shadow模式：运行run_shadow.py，无需API密钥，适合离线回测
-  - Paper模式：运行run_real.py并设置BINANCE_API_KEY/BINANCE_API_SECRET，testnet=True
-  - Real模式：同上，testnet=False，注意杠杆与保证金模式设置
-- 信号生成到订单执行流程
+- **配置不同交易模式**
+  - **Shadow模式**：运行run_shadow.py，无需API密钥，适合离线回测
+  - **Paper模式**：运行run_real.py并设置BINANCE_API_KEY/BINANCE_API_SECRET，testnet=True
+  - **Real模式**：同上，testnet=False，注意杠杆与保证金模式设置
+- **信号生成到订单执行流程**
   - AlphaEngine生成AlphaSignal → PortfolioManager分配权重 → RiskController审批 → OrderManager生成Order → ExchangeAdapter提交 → Monitor记录与通知
-- 错误处理与异常恢复
-  - 下单异常：捕获异常并记录event_log，必要时进入保护模式休眠
-  - 外部平仓：通过_reconcile_external_exit拉取成交并落库，保证一致性
+- **错误处理与异常恢复**
+  - **下单异常**：捕获异常并记录event_log，必要时进入保护模式休眠
+  - **外部平仓**：通过_reconcile_external_exit拉取成交并落库，保证一致性
+  - **模块隔离**：各功能模块独立异常处理，单个失败不影响整体运行
 
-章节来源
+**章节来源**
 - [run_shadow.py:1-38](file://quant/run_shadow.py#L1-L38)
 - [run_real.py:1-47](file://quant/run_real.py#L1-L47)
 - [engine.py:1648-1769](file://quant/trading/engine.py#L1648-L1769)
+- [engine.py:1798-1831](file://quant/trading/engine.py#L1798-L1831)
