@@ -1,82 +1,125 @@
-# XNLH AlphaOS — Institutional Quantitative Trading Platform
+# XNLH AlphaOS — Quantitative Trading Platform
 
-> Version: V4.0 (Locked & Validated Production Build)  
-> Timeframe: 6H Perpetual Futures (BTC, HYPE, ZEC)  
-> Operational Mode: Live Hands-Off Observation & Weekly Expectancy Audit
+> Version: V14 (Live Trading)  
+> Last Updated: 2026-08-04  
+> Factor: oiv_chg_6h (OI 6-Hour Change Rate)  
+> Universe: BTC, HYPE, ZEC  
+> Exchange: Binance Futures (1x Leverage, Cross Margin)  
 
 ---
 
-## 🏛️ 1. 项目架构图 (Repository Architecture)
+## 项目概述
+
+XNLH 是一个面向机构级加密货币永续合约交易的量化平台，提供从数据采集、因子计算、信号生成、订单执行到监控与回测的完整闭环。
+
+**当前状态:** 实盘运行中 (Real Mode), 起始资金 547.4 USDT (2026-08-02 上线)
+
+---
+
+## 项目结构
 
 ```text
-d:\XNLH\quant\
-├── README.md                           # 本项目主文档与目录指引
-├── SYSTEM_MANUAL.md                    # 系统补充操作说明书与日常运维规范
-├── requirements.txt                    # Python 依赖清单
-│
-├── alpha_os/                           # 核心编排调度器 (AlphaOS Orchestrator)
-│   ├── run.py                          # 主入口 (单进程 fcntl.flock 锁)
-│   └── heartbeat.py                    # 系统心跳与健康检查
-│
-├── backtest/                           # 离线回测引擎 (SLTPEngine)
-│   ├── engine.py                       # 核心 SL/TP 双轨回测匹配引擎
-│   └── compare_live_vs_backtest.py     # 实盘 vs 回测 1对1 自动化精度对账
-│
-├── analysis/                           # 机构级定量研究与工具库
-│   ├── generate_research_tearsheet.py  # Expectancy 期望与出场归因分析
-│   ├── rolling_expectancy_tracker.py   # Rolling 100/200 笔滚动期望追踪
-│   ├── market_regime_analysis.py       # 市场状态 (Regime) 矩阵分析
-│   ├── bootstrap_and_markov_analysis.py# Block Bootstrap 蒙特卡洛与马尔可夫矩阵
-│   ├── sensitivity_and_attack_suite.py # 主动攻击测试与 42 组敏感性高原矩阵
-│   └── edge_drift_and_freeze_audit.py  # 300 笔不重叠切片 Edge Drift 时间序列
-│
-├── research/                           # 机构级研究归档目录
-│   ├── EXPERIMENT_SOP.md               # 实验四步法 (Rule A ~ Rule D) 标准流程
-│   └── EXP_001_ALPHA_EDGE_AUDIT/       # 实验编号 001 归档报告
-│       ├── Decision.md                 # 研发锁仓决议 (手离参数承诺)
-│       ├── expectancy_and_bootstrap_report.md
-│       └── attack_and_sensitivity_report.md
-│
-├── tests/                              # 自动化单元测试集 (PyTest)
-│   └── test_regime_no_lookahead.py     # No-Lookahead 前视无泄漏单元测试 (Passed)
-│
-├── dashboard/                          # 实时全功能运维看板 (Flask / Terminal V4)
-│   ├── app.py                          # 看板后端 API (Basic Auth + WebSockets)
-│   └── templates/
-│       └── terminal_v4.html            # 前端 Terminal V4 交互界面
-│
-└── trading/                            # 实盘挂载与风控防护
-    ├── engine.py                       # 实盘下单与持仓挂载引擎
-    └── risk.py                         # 5% 硬止损 & 移动止损 & 熔断风控
+d:\XNLH\
+├── CLAUDE.md                           # 项目宪法 (V14)
+├── quant/
+│   ├── trading/                        # 实盘交易引擎
+│   │   ├── engine.py                   # 主循环 (mode='real'/'shadow')
+│   │   ├── alpha_engine.py             # 因子计算 (调用 build_signal)
+│   │   ├── signal_builder.py           # 信号生成 (物理同源, 唯一入口)
+│   │   ├── portfolio.py                # IC加权分配
+│   │   ├── risk.py                     # 风控 (TP/SL/Trail/MaxHold)
+│   │   ├── order_manager.py            # 订单管理
+│   │   ├── exchange.py                 # 实盘交易所适配 (Binance)
+│   │   ├── shadow_exchange.py          # Shadow模拟交易所
+│   │   ├── drawdown_monitor.py         # 回撤监控 + Kill Switch
+│   │   ├── monitor.py                  # 监控记录
+│   │   ├── strategy_config.py          # 策略参数配置
+│   │   └── alert.py                    # Telegram告警
+│   ├── alpha_os/                       # 数据采集与特征计算
+│   │   ├── run.py                      # 主入口
+│   │   ├── live_data.py                # OHLCV/OI/Funding 采集
+│   │   ├── live_feature.py             # 特征计算
+│   │   └── live_alpha.py               # Alpha信号
+│   ├── backtest/                       # 回测引擎
+│   │   ├── engine.py                   # SLTPEngine
+│   │   └── backtest_cli.py             # 标准回测CLI
+│   ├── dashboard/                      # Web面板 (Flask)
+│   │   ├── app.py                      # API
+│   │   └── templates/                  # HTML模板
+│   ├── config/settings.py              # 集中配置
+│   ├── agent_hub/                      # 多Agent通信系统
+│   ├── docs/                           # 文档
+│   └── control.py                      # 中央控制台
+├── dca/                                # DCA定投系统 (暂停)
+└── data/                               # 数据库 (服务器)
 ```
 
 ---
 
-## ⚡ 2. 中央控制台调度 (Central Control Hub: `python control.py`)
+## 核心参数
 
-系统提供了一键式交互中央控制台 [control.py](file:///d:/XNLH/quant/control.py)，无需记忆复杂脚本路径，直接在终端中运行：
+| 参数 | 值 |
+|------|-----|
+| 因子 | oiv_chg_6h (OI 6小时变化率) |
+| 信号阈值 | 20%分位 (80th=LONG, 20th=SHORT) |
+| TP | 5% |
+| SL | 5% |
+| Trail | 4% |
+| MaxHold | 24h |
+| 杠杆 | 1x (全仓) |
+| 轮询间隔 | 10秒 |
+| 信号周期 | 6H (UTC 00:00, 06:00, 12:00, 18:00) |
+
+---
+
+## 快速开始
 
 ```bash
-# 1. 启动交互式中央控制台菜单
-python control.py
+# 安装依赖
+cd quant && pip install -r requirements.txt
 
-# 2. 或直接带参数一键运行指定功能：
-python control.py audit        # 运行实盘 vs 回测 1对1 精度对账
-python control.py rolling      # 运行 Rolling 100/200 笔期望与 PF 追踪
-python control.py bootstrap    # 运行 Block Bootstrap 10,000 次抽样
-python control.py attack       # 运行 敏感性高原与主动攻击测试
-python control.py test         # 运行 No-Lookahead 单元测试
+# 准备 .env 文件
+# BINANCE_API_KEY=xxx
+# BINANCE_API_SECRET=xxx
+# DASHBOARD_USER=xxx
+# DASHBOARD_PASS=xxx
+
+# 全量回测
+python backtest/backtest_cli.py --start 2025-06-01 --end 2026-07-31 --mode both
+
+# 启动数据采集
+python alpha_os/run.py --live
+
+# 启动实盘引擎 (服务器)
+sudo systemctl start xnlh-real
+
+# 启动面板
+sudo systemctl start xnlh-dashboard
 ```
 
 ---
 
-## 📌 3. 研发锁仓与毕业标准 (Governance & Freeze Rules)
+## 关键文档
 
-根据 [Decision.md](file:///d:/XNLH/quant/research/EXP_001_ALPHA_EDGE_AUDIT/Decision.md) 决议：
-- **手离参数承诺**：在实盘运行满 300 ~ 500 笔之前，坚决不上调或下调策略参数。
-- **改参 SOP**：遵循 [EXPERIMENT_SOP.md](file:///d:/XNLH/quant/research/EXPERIMENT_SOP.md)，无 `Hypothesis.md` 严禁改动生产代码。
-- **系统补充说明书**：参见 [SYSTEM_MANUAL.md](file:///d:/XNLH/quant/SYSTEM_MANUAL.md)。
+- [CLAUDE.md](../../CLAUDE.md) — 项目宪法与工作原则
+- [docs/SYSTEM_REPORT.md](docs/SYSTEM_REPORT.md) — 系统状态报告
+- [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) — 架构设计
+- [docs/strategy_spec.md](docs/strategy_spec.md) — 策略规格
+- [docs/deployment.md](docs/deployment.md) — 部署指南
+- [docs/handoffs/](docs/handoffs/) — Agent交接文档
 
 ---
 
-> **Status**: ONLINE (LIVE) — Locked & Maintained by XNLH Quant Team
+## Bug 修复历程
+
+| 版本 | 数量 | 关键修复 |
+|------|------|----------|
+| V11 | 11 | 基础架构修复 |
+| V12 | 14 | API失败语义/熔断/peak_equity/UTC统一 |
+| V13 | 2+P0 | sync双写/乱码 + 信号/日志/面板全面检修 |
+| V14 | 2 | 去重锁时序 + check_exits异常隔离 |
+| **总计** | **29** | |
+
+---
+
+> **Status**: LIVE TRADING — xnlh-real active on 43.160.193.84
