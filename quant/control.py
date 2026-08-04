@@ -191,11 +191,11 @@ def subsystem_1_observer():
         show_header()
         print(section("SUB1: STATE OBSERVER & RESIDUAL AUDIT (状态观测与实盘对账)"))
         items = [
-            ('1', '1:1 Live vs Backtest Observer Audit', 'backtest/compare_live_vs_backtest.py'),
-            ('2', 'Live Trades PnL & Exit Attribution',  'scripts/audit_live_trades_pnl.py'),
-            ('3', 'Master 48h Actuator & Slippage Audit', 'scripts/master_audit_past_2days.py'),
-            ('4', 'OrderBook Imbalance (OBI) & Slippage', 'analysis/orderbook_slippage_analyzer.py'),
-            ('5', 'Long/Short Directional Bias Audit',   'scripts/analyze_direction_breakdown.py'),
+            ('1', 'OrderBook Imbalance (OBI) & Slippage', 'analysis/orderbook_slippage_analyzer.py'),
+            ('2', 'Full System Audit (Signals + DB)',     'scripts/full_system_audit.py'),
+            ('3', 'Check Current Live Signals',            'scripts/check_signals.py'),
+            ('4', 'Verify Signal Alignment (E2E)',        'scripts/verify_signals.py'),
+            ('5', 'Statistical Report (Trades/PnL)',      'scripts/stat_report.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -203,15 +203,15 @@ def subsystem_1_observer():
 
         c = input(f"\n  {C_CYAN}>{C_RESET} ").strip()
         if c == '1':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'compare_live_vs_backtest.py'), '1:1 Observer Audit')
-        elif c == '2':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'audit_live_trades_pnl.py'), 'Live Trades PnL Audit')
-        elif c == '3':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'master_audit_past_2days.py'), '48h Slippage & Actuator Audit')
-        elif c == '4':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'orderbook_slippage_analyzer.py'), 'OBI & Slippage Analyzer')
+        elif c == '2':
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'full_system_audit.py'), 'Full System Audit')
+        elif c == '3':
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'check_signals.py'), 'Check Current Signals')
+        elif c == '4':
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'verify_signals.py'), 'Verify Signal Alignment')
         elif c == '5':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'analyze_direction_breakdown.py'), 'Directional Bias Audit')
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'stat_report.py'), 'Statistical Report')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -226,8 +226,7 @@ def subsystem_2_dynamics():
             ('2', 'Rolling Expectancy State Dynamics',    'analysis/rolling_expectancy_tracker.py'),
             ('3', 'Bootstrap Monte Carlo & Markov Chain', 'analysis/bootstrap_and_markov_analysis.py'),
             ('4', 'Extreme Risk Metric (95%/99% VaR & CVaR)', 'analysis/risk_var_cvar.py'),
-            ('5', 'Monthly Historical Return & Compounding', 'scripts/calc_monthly_historical.py'),
-            ('6', 'Exit Type Frequency & Breakdown',       'scripts/exit_reasons_breakdown_2026.py'),
+            ('5', 'Compare Aug1 PnL (Real vs Backtest)',  'scripts/compare_aug1_pnl.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -243,9 +242,7 @@ def subsystem_2_dynamics():
         elif c == '4':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'risk_var_cvar.py'), 'VaR & CVaR Extreme Risk Engine')
         elif c == '5':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'calc_monthly_historical.py'), 'Monthly Return Analysis')
-        elif c == '6':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'exit_reasons_breakdown_2026.py'), 'Exit Type Breakdown')
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'compare_aug1_pnl.py'), 'Compare Aug1 PnL')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -257,11 +254,10 @@ def subsystem_3_robustness():
         print(section("SUB3: DISTURBANCE & ROBUSTNESS LAB (敏感性与攻击测试)"))
         items = [
             ('1', 'Dead-time Latency & Cost Attack Suite', 'analysis/sensitivity_and_attack_suite.py'),
-            ('2', 'High-Speed Vectorized Backtest Engine',  'backtest/vectorized_engine.py'),
-            ('3', 'Edge Drift & Alpha Decay Audit',        'analysis/edge_drift_and_freeze_audit.py'),
-            ('4', 'Walk-Forward Rolling Window Audit',     'backtest/walk_forward_window.py'),
-            ('5', 'Strategy Rule Ablation Study',          'backtest/ablation_study.py'),
-            ('6', 'Historical Extreme Drawdown Analysis',  'scripts/analyze_historical_drawdowns.py'),
+            ('2', 'Edge Drift & Alpha Decay Audit',        'analysis/edge_drift_and_freeze_audit.py'),
+            ('3', 'Monte Carlo Stress & Probability of Ruin', 'analysis/monte_carlo_stress_test.py'),
+            ('4', 'Historical Flash Crash (5 Black Swans)', 'analysis/historical_flash_crash_stress_test.py'),
+            ('5', 'Factor IC Decay & Alphalens Evaluation', 'analysis/factor_ic_decay_analyzer.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -271,15 +267,13 @@ def subsystem_3_robustness():
         if c == '1':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'sensitivity_and_attack_suite.py'), 'Latency & Attack Suite')
         elif c == '2':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'vectorized_engine.py'), 'High-Speed Vectorized Engine')
-        elif c == '3':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'edge_drift_and_freeze_audit.py'), 'Edge Drift Audit')
+        elif c == '3':
+            run_submodule(os.path.join(BASE_DIR, 'analysis', 'monte_carlo_stress_test.py'), 'Monte Carlo Stress Test')
         elif c == '4':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'walk_forward_window.py'), 'Walk Forward Window')
+            run_submodule(os.path.join(BASE_DIR, 'analysis', 'historical_flash_crash_stress_test.py'), 'Flash Crash Stress Test')
         elif c == '5':
-            run_submodule(os.path.join(BASE_DIR, 'backtest', 'ablation_study.py'), 'Ablation Study')
-        elif c == '6':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'analyze_historical_drawdowns.py'), 'Extreme Drawdown Analysis')
+            run_submodule(os.path.join(BASE_DIR, 'analysis', 'factor_ic_decay_analyzer.py'), 'Factor IC Decay')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -342,8 +336,6 @@ def subsystem_5_governance():
 
 # ── Direct CLI Aliases ────────────────────────────────────────────────────────
 CLI_MAP = {
-    'audit': ('backtest/compare_live_vs_backtest.py', '1:1 Observer Audit'),
-    'observer': ('backtest/compare_live_vs_backtest.py', '1:1 Observer Audit'),
     'tearsheet': ('analysis/generate_research_tearsheet.py', 'Expectancy Tearsheet'),
     'rolling': ('analysis/rolling_expectancy_tracker.py', 'Rolling Expectancy Dynamics'),
     'attack': ('analysis/sensitivity_and_attack_suite.py', 'Latency & Attack Suite'),
@@ -352,11 +344,8 @@ CLI_MAP = {
     'bootstrap': ('analysis/bootstrap_and_markov_analysis.py', 'Bootstrap & Markov Analysis'),
     'var': ('analysis/risk_var_cvar.py', 'VaR & CVaR Risk Engine'),
     'cvar': ('analysis/risk_var_cvar.py', 'VaR & CVaR Risk Engine'),
-    'vectorized': ('backtest/vectorized_engine.py', 'High-Speed Vectorized Engine'),
-    'fast': ('backtest/vectorized_engine.py', 'High-Speed Vectorized Engine'),
     'obi': ('analysis/orderbook_slippage_analyzer.py', 'OBI & Slippage Analyzer'),
     'slippage': ('analysis/orderbook_slippage_analyzer.py', 'OBI & Slippage Analyzer'),
-    'compare-engines': ('backtest/cross_engine_comparison.py', 'Cross-Engine Alignment & Bias Audit'),
     'crash': ('analysis/historical_flash_crash_stress_test.py', 'Historical 5 Black Swan Flash Crash Stress Test'),
     'blackswan': ('analysis/historical_flash_crash_stress_test.py', 'Historical 5 Black Swan Flash Crash Stress Test'),
     'portfolio': ('analysis/portfolio_correlation_analyzer.py', 'Multi-Asset Portfolio Correlation & Diversification'),
@@ -368,6 +357,10 @@ CLI_MAP = {
     'health': ('scripts/system_health_audit.py', 'Full System Health Audit'),
     'sync': ('scripts/fetch_latest_to_local_db.py', 'Sync Cloud Production DB'),
     'backup': ('scripts/backup.py', 'System State Backup'),
+    'signals': ('scripts/check_signals.py', 'Check Current Live Signals'),
+    'verify': ('scripts/verify_signals.py', 'Verify Signal Alignment E2E'),
+    'audit-full': ('scripts/full_system_audit.py', 'Full System Audit'),
+    'stat': ('scripts/stat_report.py', 'Statistical Report'),
 }
 
 # ── Main Control Loop ─────────────────────────────────────────────────────────
