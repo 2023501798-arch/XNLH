@@ -3,7 +3,7 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-08-04T06:55:02Z"
+exported_at: "2026-08-04T08:32:02Z"
 modules:
     "":
         dir_name: XNLH 量化交易与 DCA 定投系统根目录
@@ -28,8 +28,8 @@ modules:
         related_to:
             - path: quant_platform
     quant_platform:
-        dir_name: XNLH 量化交易平台
-        title: XNLH 量化交易平台
+        dir_name: XNLH 量化交易系统
+        title: XNLH 量化交易系统
         scope:
             - quant/
         source_files: []
