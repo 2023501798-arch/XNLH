@@ -3,11 +3,11 @@ schema_version: 1
 locale: zh-CN
 branch: main
 nodes_managed: true
-exported_at: "2026-08-03T21:05:04Z"
+exported_at: "2026-08-03T22:53:05Z"
 modules:
     "":
-        dir_name: XNLH 量化交易平台（根项目）
-        title: XNLH 量化交易平台（根项目）
+        dir_name: XNLH 量化交易平台（根目录聚合层）
+        title: XNLH 量化交易平台（根目录聚合层）
         scope:
             - CLAUDE.md
             - .gitignore
@@ -25,12 +25,25 @@ modules:
         source_files: []
         children: []
         depends_on: []
-        related_to: []
+        related_to:
+            - path: quant_platform
     quant_platform:
-        dir_name: XNLH AlphaOS 量化交易平台
-        title: XNLH AlphaOS 量化交易平台
+        dir_name: XNLH 量化交易平台
+        title: XNLH 量化交易平台
         scope:
             - quant/
+        source_files: []
+        children:
+            - quant_platform/agent_hub
+        depends_on: []
+        related_to:
+            - path: dca_service
+    quant_platform/agent_hub:
+        dir_name: Agent Hub 命令行工具
+        title: Agent Hub 命令行工具
+        scope:
+            - quant/agent_hub/
+            - quant/agent_hub_cli.py
         source_files: []
         children: []
         depends_on: []

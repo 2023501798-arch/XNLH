@@ -1,6 +1,6 @@
 schema_version: 1
 module_path: ""
-title: XNLH 量化交易平台（根项目）
+title: XNLH 量化交易平台（根目录聚合层）
 scope:
     - CLAUDE.md
     - .gitignore
