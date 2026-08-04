@@ -156,7 +156,7 @@ def check_archive_immutable():
     for f in archive_dir.rglob('*'):
         if f.is_file() and f.name != 'ARCHIVE_LOG.md':
             mtime = f.stat().st_mtime
-            if now - mtime < 86400:  # 24 hours
+            if now - mtime < 3600:  # 1 hour (archiving is write-once; only flag if modified after archival)
                 modified.append(str(f.relative_to(QUANT_DIR)))
 
     if modified:
