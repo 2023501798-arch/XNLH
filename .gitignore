@@ -25,6 +25,9 @@ cache/*.json
 data/*.json
 data/*.db
 data/*.csv
+quant/data/*.db
+quant/data/*.json
+quant/data/*.csv
 status.json
 risk_state.json
 trading_state.db
