@@ -4,6 +4,14 @@ XNLH 集中配置
 所有路径、符号、参数统一管理。
 优先使用环境变量，其次使用默认值。
 
+⚠️ 漂移提示 (2026-08-04 标注):
+  本文件是历史配置入口, 部分值与生产权威源存在差异:
+  - 策略参数权威源: trading/strategy_config.py (v1.1, CURRENT_VERSION)
+  - 回测参数权威源: backtest/engine.py SLTPEngine 构造函数
+  - 服务器SSH用户: 实际为 'ubuntu' (非本文件的 'root')
+  - DB_MARKET_DATA: 指向已删除的 duckdb 文件, 不再使用
+  本文件仅作路径/符号参考, 生产参数以 strategy_config.py 为准。
+
 用法:
     from config.settings import DB_ALPHA_OS, SYMBOLS, RISK_PARAMS
 """
@@ -26,6 +34,7 @@ DB_FEATURES = DATA_ROOT / 'features.db'
 DB_KNOWLEDGE = DATA_ROOT / 'knowledge.db'
 DB_ALPHA_REGISTRY = DATA_ROOT / 'alpha_registry.db'
 DB_BINANCE_METRICS = DATA_ROOT / 'binance_metrics.db'
+# ⚠️ 漂移: duckdb 文件已删除, 此路径不再有效
 DB_MARKET_DATA = DATA_ROOT / 'market_data.duckdb'
 
 # 日志目录
@@ -104,8 +113,10 @@ INITIAL_CAPITAL = 547.41  # USDT (531.5 + 15.91)
 # 回测参数
 # ============================================================
 
+# ⚠️ 漂移: 此处 fee=0.02% 为旧值; 实际回测引擎 SLTPEngine 使用 fee=0.05%
+# 权威源: backtest/engine.py SLTPEngine 构造函数 + CLAUDE.md
 BACKTEST_PARAMS = {
-    'fee': 0.0002,         # 0.02% Maker
+    'fee': 0.0002,         # 0.02% Maker (旧值, 回测引擎实际用 0.05%)
     'slippage': 0.0005,    # 0.05% 滑点
     'bars_per_year': 1460, # 6H K线
     'leverage': 1.0,
@@ -116,6 +127,8 @@ BACKTEST_PARAMS = {
 # ============================================================
 
 SERVER_HOST = '43.160.193.84'
+# ⚠️ 漂移: 实际 SSH 用户为 'ubuntu' (非 'root')
+# 权威源: CLAUDE.md → ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84
 SERVER_USER = 'root'
 SERVER_XNLH_DIR = '/opt/xnlh'
 
