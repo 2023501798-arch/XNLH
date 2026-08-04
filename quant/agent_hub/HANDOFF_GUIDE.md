@@ -80,6 +80,16 @@
 - **避坑**：`sync_dashboard_state()` 只能在 `run()` 循环中调用一次，不能在 `run_cycle()` 末尾也调用
 - **历史教训**: 旧代码在 `run_cycle()` 末尾和 `run()` 循环各调一次，每周期双写 equity/shadow_positions/shadow_state 表
 
+### 坑点 11：last_signal_hour 必须在订单成交后才保存 (P1-F)
+- **避坑**：`_save_last_signal_hour()` **必须在订单 FILLED 之后**调用，不能在去重检查通过后就预存
+- **原因**：如果预存后下单失败（风控拒绝、交易所报错、余额不足），信号锁已写入，本 6H 周期内无法重试
+- **正确逻辑**：用 `_pending_signal_symbols` 集合暂存通过去重的 symbol，在 `order.status == FILLED` 后才 `_save_last_signal_hour`
+
+### 坑点 12：check_exits 必须独立 try/except (P1-C)
+- **避坑**：`check_exits()` **必须与 `run_cycle()` 在不同的 try/except 块中**，确保 `run_cycle()` 抛异常时 `check_exits()` 仍执行
+- **原因**：如果两者在同一个 try 块内，`run_cycle()` 异常会导致 `check_exits()` 被跳过，持仓的 TP/SL/Trail 无人监控
+- **正确逻辑**：`run_cycle()` 独立 try/except + `check_exits()` 独立 try/except + `sync_dashboard_state()` 独立 try/except
+
 ---
 
 ## 🛠️ 运维与诊断工具箱 (Standard Command Chest)

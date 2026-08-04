@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> 最后更新: 2026-08-04 (V13)
+> 最后更新: 2026-08-04 (V14)
 
 ---
 
@@ -20,21 +20,24 @@
 - 信号: 20%分位阈值 (80th=LONG, 20th=SHORT)
 - 出场: TP=5%, Trail=4%, SL=5%, MaxHold=24h
 - 起始资金: 547.4 USDT (2026-08-02 上线)
-- 当前权益: ~531 USDT (回撤 ~3.0%)
+- 当前权益: ~528 USDT (回撤 ~0.8%)
 - 交易所: Binance Futures (1x杠杆, 全仓)
 
 **实盘统计 (截至 2026-08-04):**
-- 已平仓交易: ~70 笔
+- 已平仓交易: ~72 笔
 - 胜率: ~45% (bug磨损期 + 修复后正常交易)
-- 8/3 今日已实现 PnL: +3.91 USDT (数据修复后首日)
-- HYPE 多单持仓中 (entry=54.648, SL=51.92, TP=57.38)
+- 8/3 已实现 PnL: +3.91 USDT (数据修复后首日)
+- 8/4 已实现 PnL: -2.51 USDT (HYPE LONG 平仓亏损)
+- ZEC 空单持仓中 (entry=482.74, SL=506.88, TP=458.60)
 
 **深度审计 (2026-08-04):**
-- 累计修复 27 个 Bug (V11: 11个 + V12: 14个 + V13: 2个)
+- 累计修复 29 个 Bug (V11: 11个 + V12: 14个 + V13: 2个 + V14: 2个)
 - V12 修复: API失败语义/熔断可靠性/peak_equity覆盖/UTC统一/配置版本检测/对账准确性
 - V13 修复: sync_dashboard_state()双写DB/乱码注释修复
+- V14 修复: P1-F 去重锁移到下单后(防止下单失败锁死周期) + P1-C check_exits独立try/except(防止run_cycle失败时TP/SL无人监控)
 - 涉及文件: exchange.py, engine.py, drawdown_monitor.py, models.py, health.py, strategy_config.py, shadow_exchange.py
 - 信号去重/日志合理化/面板显示修复 (P0-CRITICAL 系列)
+- Agent Hub 清理: 重复 QUANT_ANALYST Agent 已退役, 每岗位保留1个 ACTIVE Agent
 
 **回测结果 (2025.06.01 → 2026.07.31, 标准CLI复利):**
 - 14个月复利终值: $174,730.96 (+31,843.50%)
