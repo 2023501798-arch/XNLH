@@ -1,0 +1,9 @@
+schema_version: 1
+module_path: ""
+title: XNLH 量化交易根项目（AlphaOS + DCA 双子系统）
+scope:
+    - CLAUDE.md
+    - .gitignore
+source_files: []
+depends_on: []
+related_to: []
