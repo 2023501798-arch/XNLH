@@ -4,7 +4,7 @@
 > **From**: QUANT_ANALYST (Gen5)  
 > **To**: QODER_LEADER  
 > **Date**: 2026-08-04  
-> **Status**: COMPLETED
+> **Status**: COMPLETED (含 spec 补全项)
 
 ---
 
@@ -108,3 +108,57 @@ Git: clean (所有改动已 commit)
 1. 运行 `python scripts/repo_hygiene.py` 确认仓库健康
 2. 继续 Phase E: 监控实盘运行, 等待 6H 信号窗口
 3. 考虑将 `repo_hygiene.py` 集成到 pre-commit hook
+
+---
+
+## 附录: Spec 补全项 (2026-08-04 追加)
+
+> 原始验收通过后, 对照 V14 spec 逐项复查, 发现以下细项遗漏并补齐。
+
+**Commit**: `3b05fb0`
+
+### B4: scripts/ 一次性脚本归档
+- 36 个 `_` 前缀一次性脚本移至 `scripts/archive20260804/`
+- 常驻 50 个工具脚本保持在 `scripts/` 原位
+
+### B5: quant/ 根临时脚本归档
+- `_check_events.py`, `_full_audit.py`, `_verify.py` → `archive/20260804_cleanup/`
+
+### B6: dashboard 死模板归档
+- `grep render_template` 确认仅 `terminal_v4.html` 被渲染
+- 6 个未使用模板 (hub/index/v2/v3/trading/v2_backup) → `templates/archive20260804/`
+
+### B7: data/README.md + docs/CLEANUP_PROPOSAL.md
+- `data/README.md`: 25 个数据库清单 (3 生产 / 8 研究 / 14 孤儿, 总计 2372 MB)
+- `docs/CLEANUP_PROPOSAL.md`: 孤儿 DB 清单 + 可释放 1783 MB 空间建议 (仅建议不执行)
+
+### B8: 孤儿 .pyc 登记
+- 扫描结果: 0 个孤儿 .pyc (所有 .pyc 均在 __pycache__/ 中)
+- 18 个 __pycache__ 目录, 无源码丢失
+
+### C2: settings.py 漂移标注
+- 3 处漂移标注 (仅注释, 不改值):
+  - `SERVER_USER = 'root'` → 标注实际为 `ubuntu`
+  - `BACKTEST_PARAMS.fee = 0.0002` → 标注回测引擎实际用 0.05%
+  - `DB_MARKET_DATA` → 标注 duckdb 文件已删除
+- 模块顶部添加权威源指引: strategy_config.py / backtest/engine.py
+
+### D2 补: HYGIENE.md 参数同步规则
+- 新增"参数变更三处同步规则": strategy_config.py → SYSTEM_MANUAL.md → DECISIONS.md
+- 新增"一次性脚本管理": `_` 前缀 + 每周清理规则
+- 新增"批量变更规则 (双 Agent 场景)": 认领→执行→handoff→验收
+
+### 最终统计
+
+| 项目 | 数量 |
+|------|------|
+| 总归档文件 | 54 (36 scripts + 3 root + 6 templates + 3 alpha_os + 2 reports + 4 cleanup) |
+| 新建文档 | 4 (data/README.md, CLEANUP_PROPOSAL.md, HYGIENE.md, handoff) |
+| 漂移标注 | 3 处 (settings.py) |
+| 总 commit | 8 |
+
+```
+Git: clean
+分支: main
+最新 commit: 3b05fb0
+```
