@@ -779,11 +779,12 @@ class TradingEngine:
         if _dedup_blocked:
             active_signals = [s for s in active_signals if s.symbol not in _dedup_blocked]
 
-        # 保存 last_signal_hour — 只对通过去重检查的非 FLAT 信号保存
+        # P1-F: last_signal_hour 保存移到订单成交后 (见下方 FILLED 处理)
+        # 旧逻辑在此处预存，若后续下单失败则本周期无法重试
+        _pending_signal_symbols = set()
         for sig in active_signals:
             if sig.direction != Direction.FLAT:
-                self._save_last_signal_hour(sig.symbol, sig_period)
-                self.last_signal_hour[sig.symbol] = sig_period
+                _pending_signal_symbols.add(sig.symbol)
 
         # === 信号 DB 日志：6H 去重 + 执行状态 ===
         # 每个 symbol 每 6H 周期只写一条，带 EXECUTED/BLOCKED/REVERSAL/HOLDING 状态
@@ -960,6 +961,12 @@ class TradingEngine:
                             self.order_mgr.on_order_filled(order)
                             print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
                             self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
+
+                            # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
+                            if order.symbol in _pending_signal_symbols:
+                                self._save_last_signal_hour(order.symbol, sig_period)
+                                self.last_signal_hour[order.symbol] = sig_period
+                                _pending_signal_symbols.discard(order.symbol)
 
                             # === P0-A 修复: 条件单优先于日志, 日志写入降级保护 ===
                             if order.direction != Direction.FLAT:
@@ -1787,41 +1794,20 @@ class TradingEngine:
         max_consecutive_errors = 5  # 连续5次错误进入保护模式
 
         while True:
+            _cycle_ok = False
             try:
                 self.run_cycle()
-                self.check_exits()
-                self.sync_dashboard_state()
+                _cycle_ok = True
                 consecutive_errors = 0  # 成功则重置计数
-
-                # Check stop orders every 5 minutes
-                now = datetime.now(timezone.utc)
-                if self.mode in ['real', 'paper']:
-                    # P3-3: 用 .total_seconds() 而非 .seconds (跨天边界语义正确)
-                    if last_stop_check is None or (now - last_stop_check).total_seconds() >= 300:
-                        self._verify_stop_orders()
-                        last_stop_check = now
-
-                # Health check every hour
-                # P3-3: 用 .total_seconds() 而非 .seconds
-                if last_health_check is None or (now - last_health_check).total_seconds() >= 3600:
-                    self.run_health_check()
-                    last_health_check = now
-
-                # Send daily report at 23:55
-                if now.hour == 23 and now.minute >= 55 and last_report_day != now.day:
-                    self.send_daily_report()
-                    last_report_day = now.day
-
-                time.sleep(interval)
             except KeyboardInterrupt:
                 print('\nTrading Engine stopped.')
                 event_log.log(EventType.ENGINE_STOPPED)
                 break
             except Exception as e:
                 consecutive_errors += 1
-                print(f'  Error ({consecutive_errors}/{max_consecutive_errors}): {e}')
+                print(f'  run_cycle error ({consecutive_errors}/{max_consecutive_errors}): {e}')
                 self.alert.error(str(e))
-                event_log.log(EventType.API_FAILED, data={'error': str(e)})
+                event_log.log(EventType.API_FAILED, data={'error': str(e), 'stage': 'run_cycle'})
                 if consecutive_errors >= max_consecutive_errors:
                     print(f'  [Engine] {consecutive_errors} consecutive errors, entering protection mode (sleep 5min)')
                     self.alert.error(f'🚨 连续{consecutive_errors}次错误，进入保护模式5分钟')
@@ -1829,6 +1815,50 @@ class TradingEngine:
                     consecutive_errors = 0  # 重置后重试
                 else:
                     time.sleep(60)
+
+            # P1-C: check_exits 独立 try/except — 即使 run_cycle 失败仍执行，确保 TP/SL/Trail 被监控
+            try:
+                self.check_exits()
+            except Exception as exit_err:
+                print(f'  [Engine] check_exits error (non-fatal): {exit_err}')
+                event_log.log(EventType.API_FAILED, data={'error': str(exit_err), 'stage': 'check_exits'})
+
+            # sync_dashboard_state 独立 try/except
+            try:
+                self.sync_dashboard_state()
+            except Exception as sync_err:
+                print(f'  [Engine] sync_dashboard_state error (non-fatal): {sync_err}')
+
+            # Check stop orders every 5 minutes
+            now = datetime.now(timezone.utc)
+            if self.mode in ['real', 'paper']:
+                # P3-3: 用 .total_seconds() 而非 .seconds (跨天边界语义正确)
+                if last_stop_check is None or (now - last_stop_check).total_seconds() >= 300:
+                    try:
+                        self._verify_stop_orders()
+                    except Exception as e:
+                        print(f'  [Engine] _verify_stop_orders error: {e}')
+                    last_stop_check = now
+
+            # Health check every hour
+            # P3-3: 用 .total_seconds() 而非 .seconds
+            if last_health_check is None or (now - last_health_check).total_seconds() >= 3600:
+                try:
+                    self.run_health_check()
+                except Exception as e:
+                    print(f'  [Engine] run_health_check error: {e}')
+                last_health_check = now
+
+            # Send daily report at 23:55
+            if now.hour == 23 and now.minute >= 55 and last_report_day != now.day:
+                try:
+                    self.send_daily_report()
+                except Exception as e:
+                    print(f'  [Engine] send_daily_report error: {e}')
+                last_report_day = now.day
+
+            if _cycle_ok:
+                time.sleep(interval)
 
     def run_health_check(self):
         """Run health checks and alert if issues found (with cooldown to prevent Telegram spam)."""
