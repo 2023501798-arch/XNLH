@@ -544,7 +544,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
       <span class="pill neg">-$19.26</span>
       <span id="eq-pos-count">Pos: 1</span>
     </div>
-    <svg class="svg-chart" id="eq-chart" height="48" style="margin-top:8px"></svg>
+    <svg class="svg-chart" id="eq-chart" height="60" style="margin-top:8px"></svg>
     <div id="eq-tooltip"></div>
   </div>
 
@@ -668,7 +668,7 @@ async function fetchPositionMonitor() {
 }
 
 async function fetchEquityHistory() {
-  const d = await api('/api/equity?limit=60');
+  const d = await api('/api/equity?limit=2000');
   if (!d || !Array.isArray(d)) return;
   DATA.equityHistory = d.map(e => e.equity || e.value || 0);
 }
@@ -776,11 +776,17 @@ function renderEquityChart() {
   const data = DATA.equityHistory;
   if (!data || data.length < 2) return;
   eqChartW = svg.clientWidth || 280;
-  eqChartH = 48;
-  const pad = 2;
-  const allVals = [...data, DATA.baseCapital];
-  eqChartMn = Math.min(...allVals) - 1;
-  const mx = Math.max(...allVals) + 1;
+  eqChartH = 60;
+  const pad = 3;
+  // Only use actual data for Y range — don't include baseCapital
+  // so small fluctuations are visible
+  const dataMin = Math.min(...data);
+  const dataMax = Math.max(...data);
+  const dataRange = dataMax - dataMin;
+  // Add 20% padding top/bottom, but at least 0.5 USDT
+  const padVal = Math.max(dataRange * 0.15, 0.5);
+  eqChartMn = dataMin - padVal;
+  const mx = dataMax + padVal;
   eqChartRange = mx - eqChartMn || 1;
 
   eqChartPoints = data.map((v, i) => {
