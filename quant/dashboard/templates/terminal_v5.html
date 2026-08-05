@@ -3,7 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>XNLH Terminal v5 — PREVIEW</title>
+<title>XNLH Quant Terminal</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
+<link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="theme-color" content="#000000">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
 <style>
@@ -409,14 +414,57 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   .stats-bar{grid-template-columns:repeat(2,1fr)}
   .countdown-val{font-size:16px}
   body{font-size:12px}
-  #topbar{padding:4px 10px;flex-wrap:wrap;gap:6px}
+  #topbar{padding:4px 8px;flex-wrap:wrap;gap:4px}
   .sys-mini{display:none}
-  .grid{padding:0 6px;gap:8px}
-  .panel{padding:10px 12px}
-  .equity-val{font-size:26px}
-  .equity-pct{font-size:13px}
+  .grid{padding:0 4px;gap:6px}
+  .panel{padding:8px 10px}
+  .equity-val{font-size:22px}
+  .equity-pct{font-size:12px}
   .trades-table{font-size:10px}
-  .log-box{max-height:140px;font-size:10px}
+  .log-box{max-height:120px;font-size:10px}
+  .countdown-bar{gap:8px;padding:6px 8px;margin:0 4px 8px}
+  .countdown-label{font-size:9px;letter-spacing:1px}
+  .countdown-sub{display:none}
+  .stats-bar{margin:0 4px 8px}
+  .stat-cell{padding:6px 8px}
+  .stat-cell-val{font-size:14px}
+  .stat-cell-label{font-size:8px}
+  .svc{gap:8px}
+  .svc-dot{font-size:9px}
+  .ticker-price{font-size:13px}
+  .ticker-chg{font-size:10px;width:60px}
+  .factor-sym{width:40px;font-size:12px}
+  .factor-pct{width:45px;font-size:12px}
+  .factor-signal{width:50px;font-size:10px}
+  .ic-sym{width:35px;font-size:11px}
+  .ic-val{width:50px;font-size:10px}
+  .risk-label{width:65px;font-size:9px}
+  .risk-val{width:50px;font-size:10px}
+  .fresh-sym{width:35px;font-size:10px}
+  .fresh-lag{width:45px;font-size:10px}
+  .panel-title{font-size:9px;letter-spacing:1.5px;margin-bottom:8px}
+  .panel-title .sub{font-size:8px}
+  .today-pnl{font-size:10px!important;padding:2px 6px!important}
+  #clock{font-size:11px}
+  .logo .tag{display:none}
+  .logo .txt{font-size:12px;letter-spacing:2px}
+  .equity-base{font-size:9px}
+  .pos-col{padding:8px}
+  .pos-col-sym{font-size:13px!important}
+  .pos-col-side{font-size:9px!important}
+  .pos-col-entry{font-size:10px!important}
+  .pos-col-pnl{font-size:12px!important}
+  .trades-table th{padding:4px 4px;font-size:9px}
+  .trades-table td{padding:3px 4px}
+}
+@media(max-width:400px){
+  .stats-bar{grid-template-columns:1fr}
+  .equity-val{font-size:18px}
+  .svc-dot{font-size:8px}
+  .svc{gap:6px}
+  .panel{padding:6px 8px}
+  .countdown-val{font-size:14px}
+  body{font-size:11px}
 }
 </style>
 </head>
