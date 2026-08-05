@@ -37,6 +37,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   padding:8px 20px;border-bottom:1px solid var(--border);
   background:linear-gradient(180deg,var(--bg2) 0%,var(--bg1) 100%);
   position:sticky;top:0;z-index:100;
+  max-width:1600px;margin:0 auto;
 }
 #topbar .logo{display:flex;align-items:center;gap:8px}
 #topbar .logo .dot{width:8px;height:8px;background:var(--green);border-radius:50%;box-shadow:0 0 8px var(--green);animation:dot-breathe 2s ease-in-out infinite}
@@ -58,13 +59,13 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 }
 
 /* === GRID === */
-.grid{display:grid;gap:10px;margin-bottom:10px;padding:0 12px}
+.grid{display:grid;gap:10px;margin-bottom:10px;padding:0 12px;max-width:1600px;margin-left:auto;margin-right:auto}
 .grid:first-of-type{margin-top:10px}
-.row1{grid-template-columns:1.1fr 1fr 1.3fr}
+.row1{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr)}
 .row2{grid-template-columns:1fr}
-.row3{grid-template-columns:1.2fr 1fr 1fr}
-.row4{grid-template-columns:1fr 1fr}
-.row5{grid-template-columns:1fr 1fr}
+.row3{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)}
+.row4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.row5{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 /* === PANEL === */
 .panel{
   background:var(--bg1);border:1px solid var(--border);
@@ -169,15 +170,19 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 /* === IC HEALTH === */
 .ic-group{margin-bottom:6px}
 .ic-row{display:flex;align-items:center;padding:5px 0;gap:8px}
-.ic-sym{width:45px;font-weight:600;color:#aaa;font-size:12px}
-.ic-label{width:30px;font-size:10px;color:var(--text2)}
-.ic-val{width:60px;text-align:right;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
+.ic-sym{width:45px;font-weight:600;color:#aaa;font-size:12px;flex-shrink:0}
+.ic-label{width:30px;font-size:10px;color:var(--text2);flex-shrink:0}
+.ic-bar{flex:1;min-width:0;height:14px;display:flex;align-items:center}
+.ic-bar svg{width:100%;height:14px;display:block}
+.ic-val{width:60px;text-align:right;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums;flex-shrink:0}
 .ic-val.pos{color:var(--green)}.ic-val.neg{color:var(--red)}
 
 /* === RISK PANEL === */
 .risk-row{display:flex;align-items:center;padding:6px 0;gap:8px}
-.risk-label{width:80px;font-size:10px;color:var(--text2);letter-spacing:0.5px}
-.risk-val{width:60px;text-align:right;font-size:11px;color:#aaa;font-variant-numeric:tabular-nums}
+.risk-label{width:80px;font-size:10px;color:var(--text2);letter-spacing:0.5px;flex-shrink:0}
+.risk-bar{flex:1;min-width:0;height:14px;display:flex;align-items:center}
+.risk-bar svg{width:100%;height:14px;display:block}
+.risk-val{width:70px;text-align:right;font-size:11px;color:#aaa;font-variant-numeric:tabular-nums;flex-shrink:0}
 .risk-status{margin-top:10px;padding:8px 10px;font-size:11px;font-weight:700;text-align:center;letter-spacing:2px;border-radius:2px}
 .risk-status.active{color:var(--green);background:var(--green-glow);border:1px solid var(--green-dim)}
 .risk-status.suspended{color:var(--red);background:var(--red-glow);border:1px solid var(--red-dim);animation:risk-blink 1s ease-in-out infinite}
@@ -268,7 +273,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 /* === COUNTDOWN BAR === */
 .countdown-bar{
   display:flex;align-items:center;justify-content:center;gap:20px;
-  padding:8px 16px;margin:0 12px 10px;
+  padding:8px 16px;margin:0 12px 10px;max-width:1576px;margin-left:auto;margin-right:auto;
   background:linear-gradient(90deg,var(--bg2),var(--bg1),var(--bg2));
   border:1px solid var(--border);border-radius:3px;
 }
@@ -281,7 +286,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 /* === STATS BAR === */
 .stats-bar{
   display:grid;grid-template-columns:repeat(5,1fr);gap:1px;
-  margin:0 12px 10px;
+  margin:0 12px 10px;max-width:1576px;margin-left:auto;margin-right:auto;
   background:var(--border);border:1px solid var(--border);border-radius:3px;
   overflow:hidden;
 }
@@ -1204,40 +1209,28 @@ function renderIC() {
     const ah = DATA.ic[sym];
     if (!ah) return;
     const ic7 = ah.ic_7d || 0, ic30 = ah.ic_30d || 0;
-    // Bidirectional bar
-    const w = document.getElementById('ic-body').clientWidth < 250 ? 20 : (document.getElementById('ic-body').clientWidth < 350 ? 30 : 100), half = w / 2, maxV = 0.1;
-    const fill7 = Math.max(-half, Math.min(half, Math.round((ic7 / maxV) * half)));
-    const fill30 = Math.max(-half, Math.min(half, Math.round((ic30 / maxV) * half)));
+    const maxV = 0.1;
 
-    function biBar(val) {
-      const filled = Math.max(-half, Math.min(half, Math.round((val / maxV) * half)));
-      let s = '';
-      for (let i = 0; i < w; i++) {
-        if (i === half) { s += '<span style="color:#444;font-weight:bold">│</span>'; continue; }
-        if (i < half) {
-          const dist = half - i;
-          if (filled < 0 && dist <= Math.abs(filled)) s += '<span style="color:#FF073A">█</span>';
-          else s += '<span style="color:#1a1a1a">░</span>';
-        } else {
-          const dist = i - half;
-          if (filled > 0 && dist <= filled) s += '<span style="color:#00FF41">█</span>';
-          else s += '<span style="color:#1a1a1a">░</span>';
-        }
-      }
-      return s;
+    function svgBar(val) {
+      const pct = Math.max(-1, Math.min(1, val / maxV));
+      const w = 100, h = 14, half = w / 2;
+      const barW = Math.abs(pct) * half;
+      const color = val >= 0 ? '#00FF41' : '#FF073A';
+      const x = pct >= 0 ? half : half - barW;
+      return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="0" y="0" width="${w}" height="${h}" fill="#0a0a0a" rx="1"/><line x1="${half}" y1="0" x2="${half}" y2="${h}" stroke="#333" stroke-width="0.5"/><rect x="${x.toFixed(1)}" y="1" width="${barW.toFixed(1)}" height="${h-2}" fill="${color}" rx="0.5" opacity="0.8"/></svg>`;
     }
 
     html += `<div class="ic-group">
       <div class="ic-row">
         <span class="ic-sym">${sym}</span>
         <span class="ic-label">7D</span>
-        <div style="flex:1;text-align:center;font-size:10px;font-family:monospace;white-space:nowrap;overflow:hidden">${biBar(ic7)}</div>
+        <div class="ic-bar">${svgBar(ic7)}</div>
         <span class="ic-val ${ic7 >= 0 ? 'pos' : 'neg'}">${ic7 >= 0 ? '+' : ''}${fmt(ic7, 4)}</span>
       </div>
       <div class="ic-row" style="border-bottom:1px solid var(--border)">
         <span class="ic-sym"></span>
         <span class="ic-label">30D</span>
-        <div style="flex:1;text-align:center;font-size:10px;font-family:monospace;white-space:nowrap;overflow:hidden">${biBar(ic30)}</div>
+        <div class="ic-bar">${svgBar(ic30)}</div>
         <span class="ic-val ${ic30 >= 0 ? 'pos' : 'neg'}">${ic30 >= 0 ? '+' : ''}${fmt(ic30, 4)}</span>
       </div>
     </div>`;
@@ -1252,11 +1245,12 @@ function renderRisk() {
   const d = DATA.risk;
   if (!d || !d.max_drawdown_pct) return;
   function barCls(pct) { return pct >= 80 ? 'danger' : pct >= 50 ? 'warn' : 'safe'; }
-  function pixBar(pct, w=20) {
-    const f = Math.round(pct/100*w);
+  function svgRiskBar(pct) {
+    const w = 100, h = 14;
+    const f = Math.max(0, Math.min(100, pct));
     const cls = barCls(pct);
     const color = cls === 'safe' ? '#00FF41' : cls === 'warn' ? '#FFB800' : '#FF073A';
-    return `<span style="color:${color};opacity:0.7">${'█'.repeat(f)}</span><span style="color:#1a1a1a">${'░'.repeat(w-f)}</span>`;
+    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="0" y="0" width="${w}" height="${h}" fill="#0a0a0a" rx="1"/><rect x="0" y="1" width="${(f).toFixed(1)}" height="${h-2}" fill="${color}" rx="0.5" opacity="0.8"/></svg>`;
   }
 
   const ddFill = Math.min((d.drawdown_pct / d.max_drawdown_pct) * 100, 100);
@@ -1266,17 +1260,17 @@ function renderRisk() {
   document.getElementById('risk-body').innerHTML = `
     <div class="risk-row">
       <span class="risk-label">DRAWDOWN</span>
-      <div style="flex:1;font-family:monospace;font-size:11px;white-space:nowrap">${pixBar(ddFill)}</div>
+      <div class="risk-bar">${svgRiskBar(ddFill)}</div>
       <span class="risk-val">${fmt(d.drawdown_pct,1)}% / ${fmt(d.max_drawdown_pct,0)}%</span>
     </div>
     <div class="risk-row">
       <span class="risk-label">CONSEC.L</span>
-      <div style="flex:1;font-family:monospace;font-size:11px;white-space:nowrap">${pixBar(clFill)}</div>
+      <div class="risk-bar">${svgRiskBar(clFill)}</div>
       <span class="risk-val">${d.consecutive_losses}/${d.max_consecutive_losses}</span>
     </div>
     <div class="risk-row">
       <span class="risk-label">DAILY L</span>
-      <div style="flex:1;font-family:monospace;font-size:11px;white-space:nowrap">${pixBar(dlFill)}</div>
+      <div class="risk-bar">${svgRiskBar(dlFill)}</div>
       <span class="risk-val">${fmt(d.daily_loss_pct,1)}% / ${fmt(d.max_daily_loss_pct,0)}%</span>
     </div>
     <div class="risk-status ${d.is_stopped ? 'suspended' : 'active'}">
