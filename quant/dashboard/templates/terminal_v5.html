@@ -156,7 +156,8 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 .factor-signal.FLAT{color:var(--text3)}
 
 /* === TRADES TABLE === */
-.trades-table{width:100%;border-collapse:collapse;font-size:11px;display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
+.table-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.trades-table{width:100%;border-collapse:collapse;font-size:11px;min-width:360px}
 .trades-table th{color:var(--text2);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-size:10px;letter-spacing:1px;white-space:nowrap}
 .trades-table td{padding:5px 8px;border-bottom:1px solid #0a0a0a;color:#777;font-variant-numeric:tabular-nums;white-space:nowrap}
 .trades-table tr:hover td{background:#080808}
@@ -570,10 +571,12 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 <div class="grid row3">
   <div class="panel">
     <div class="panel-title">TRADES <span class="sub">recent 8 + open</span></div>
+    <div class="table-wrap">
     <table class="trades-table">
       <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>ENTRY</th><th>EXIT</th><th>PnL%</th></tr></thead>
       <tbody id="trades-body"></tbody>
     </table>
+    </div>
   </div>
   <div class="panel">
     <div class="panel-title">IC HEALTH <span class="sub">7d / 30d</span></div>
@@ -1196,7 +1199,7 @@ function renderIC() {
     if (!ah) return;
     const ic7 = ah.ic_7d || 0, ic30 = ah.ic_30d || 0;
     // Bidirectional bar
-    const w = window.innerWidth < 600 ? 40 : 100, half = w / 2, maxV = 0.1;
+    const w = document.getElementById('ic-body').clientWidth < 250 ? 20 : (document.getElementById('ic-body').clientWidth < 350 ? 30 : 100), half = w / 2, maxV = 0.1;
     const fill7 = Math.max(-half, Math.min(half, Math.round((ic7 / maxV) * half)));
     const fill30 = Math.max(-half, Math.min(half, Math.round((ic30 / maxV) * half)));
 
