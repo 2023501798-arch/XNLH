@@ -147,7 +147,7 @@ def _get_base_capital():
 
 @app.route('/')
 def index():
-    return render_template('terminal_v4.html')
+    return render_template('terminal_v5.html')
 
 
 @app.route('/api/overview')
@@ -200,7 +200,10 @@ def api_trades():
 @app.route('/api/equity')
 def api_equity():
     # P0-22: Use rowid ordering — ts column has mixed timezone formats causing string sort issues
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM (SELECT * FROM equity ORDER BY rowid DESC LIMIT 2000) ORDER BY rowid ASC'))
+    # V5: Support ?limit=N to reduce payload for dashboard charts
+    limit = request.args.get('limit', 2000, type=int)
+    limit = max(1, min(limit, 2000))  # Clamp to safe range
+    return jsonify(query_db(DB_TRADING, f'SELECT * FROM (SELECT * FROM equity ORDER BY rowid DESC LIMIT {limit}) ORDER BY rowid ASC'))
 
 
 @app.route('/api/decisions')
@@ -308,6 +311,21 @@ def api_position_monitor():
     positions = query_db(DB_TRADING,
         "SELECT symbol, side, quantity, entry_price, entry_time FROM shadow_positions WHERE quantity > 0")
 
+    # Query active_stop_orders for TP/SL prices (one query for all symbols)
+    stop_orders = query_db(DB_TRADING,
+        "SELECT symbol, order_type, price FROM active_stop_orders")
+    stop_map = {}
+    for so in (stop_orders or []):
+        sym = so.get('symbol')
+        if not sym:
+            continue
+        if sym not in stop_map:
+            stop_map[sym] = {}
+        if so.get('order_type') == 'tp':
+            stop_map[sym]['tp_price'] = so.get('price', 0)
+        elif so.get('order_type') == 'sl':
+            stop_map[sym]['sl_price'] = so.get('price', 0)
+
     # Calculate PnL
     details = {}
     total_pnl = 0
@@ -363,6 +381,8 @@ def api_position_monitor():
             'pnl_pct': round(pnl_pct, 2),
             'entry_time': entry_time_str,
             'hold_str': hold_str,
+            'tp_price': stop_map.get(sym, {}).get('tp_price', 0),
+            'sl_price': stop_map.get(sym, {}).get('sl_price', 0),
         }
 
         total_pnl += pnl
@@ -377,6 +397,71 @@ def api_position_monitor():
         'details': details,
         'prices': prices
     })
+
+
+@app.route('/api/trade_stats')
+def api_trade_stats():
+    """聚合交易统计 — 用于 V5 面板 Stats Bar。"""
+    try:
+        # 全量已平仓交易统计
+        rows = query_db(DB_TRADING, """
+            SELECT 
+                COUNT(*) as total_trades,
+                SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) as wins,
+                SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END) as losses,
+                COALESCE(SUM(pnl), 0) as realized_pnl,
+                COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0) as avg_win,
+                COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0) as avg_loss
+            FROM trades 
+            WHERE exit_price IS NOT NULL 
+              AND pnl IS NOT NULL
+              AND trade_id NOT LIKE 'RECON_%'
+              AND symbol IN ('BTC', 'HYPE', 'ZEC')
+        """)
+        
+        if not rows or 'error' in rows[0]:
+            return jsonify({
+                'total_trades': 0, 'wins': 0, 'losses': 0,
+                'realized_pnl': 0, 'today_pnl': 0,
+                'avg_win': 0, 'avg_loss': 0,
+                'since_date': '08-02',
+            })
+        
+        r = rows[0]
+        total = r.get('total_trades', 0) or 0
+        wins = r.get('wins', 0) or 0
+        losses = r.get('losses', 0) or 0
+        
+        # 今日已实现 PnL (UTC 日期)
+        today_rows = query_db(DB_TRADING, """
+            SELECT COALESCE(SUM(pnl), 0) as today_pnl
+            FROM trades
+            WHERE exit_price IS NOT NULL
+              AND pnl IS NOT NULL
+              AND trade_id NOT LIKE 'RECON_%'
+              AND symbol IN ('BTC', 'HYPE', 'ZEC')
+              AND DATE(exit_time) = DATE('now')
+        """)
+        today_pnl = today_rows[0].get('today_pnl', 0) if today_rows and 'error' not in today_rows[0] else 0
+        
+        return jsonify({
+            'total_trades': total,
+            'wins': wins,
+            'losses': losses,
+            'realized_pnl': round(r.get('realized_pnl', 0), 2),
+            'today_pnl': round(today_pnl, 2),
+            'avg_win': round(r.get('avg_win', 0), 2),
+            'avg_loss': round(r.get('avg_loss', 0), 2),
+            'since_date': '08-02',
+        })
+    except Exception as e:
+        return jsonify({
+            'error': str(e),
+            'total_trades': 0, 'wins': 0, 'losses': 0,
+            'realized_pnl': 0, 'today_pnl': 0,
+            'avg_win': 0, 'avg_loss': 0,
+            'since_date': '08-02',
+        })
 
 
 @app.route('/api/order_execution')
@@ -420,6 +505,8 @@ def api_factors():
     call, same unclosed-bar removal logic. Otherwise the dashboard shows
     different signals than the live engine.
     """
+    import sys
+    sys.path.insert(0, '/opt/xnlh')
     from trading.signal_builder import build_signal
     import sqlite3
     import pandas as pd

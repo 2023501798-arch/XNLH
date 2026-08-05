@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> 最后更新: 2026-08-04 (V14)
+> 最后更新: 2026-08-05 (V15)
 
 ---
 
@@ -20,24 +20,32 @@
 - 信号: 20%分位阈值 (80th=LONG, 20th=SHORT)
 - 出场: TP=5%, Trail=4%, SL=5%, MaxHold=24h
 - 起始资金: 547.4 USDT (2026-08-02 上线)
-- 当前权益: ~528 USDT (回撤 ~0.8%)
+- 当前权益: ~532 USDT (回撤 ~2.8%)
 - 交易所: Binance Futures (1x杠杆, 全仓)
 
-**实盘统计 (截至 2026-08-04):**
-- 已平仓交易: ~72 笔
-- 胜率: ~45% (bug磨损期 + 修复后正常交易)
-- 8/3 已实现 PnL: +3.91 USDT (数据修复后首日)
-- 8/4 已实现 PnL: -2.51 USDT (HYPE LONG 平仓亏损)
-- ZEC 空单持仓中 (entry=482.74, SL=506.88, TP=458.60)
+**实盘统计 (截至 2026-08-05):**
+- 已平仓交易: 66 笔 (33胜/33负, 胜率 50%)
+- 累计已实现 PnL: -6.65 USDT (含早期bug磨损期)
+- 8/5 已实现 PnL: -2.72 USDT (ZEC SHORT 平仓后重新 LONG)
+- ZEC LONG 持仓中 (entry=499.74, TP=524.727, SL=474.753, 浮盈+2.62%)
 
-**深度审计 (2026-08-04):**
-- 累计修复 29 个 Bug (V11: 11个 + V12: 14个 + V13: 2个 + V14: 2个)
+**深度审计 (2026-08-05):**
+- 累计修复 30 个 Bug (V11: 11个 + V12: 14个 + V13: 2个 + V14: 2个 + V15: 1个)
 - V12 修复: API失败语义/熔断可靠性/peak_equity覆盖/UTC统一/配置版本检测/对账准确性
 - V13 修复: sync_dashboard_state()双写DB/乱码注释修复
 - V14 修复: P1-F 去重锁移到下单后(防止下单失败锁死周期) + P1-C check_exits独立try/except(防止run_cycle失败时TP/SL无人监控)
-- 涉及文件: exchange.py, engine.py, drawdown_monitor.py, models.py, health.py, strategy_config.py, shadow_exchange.py
+- V15 修复: /api/factors 缺少 sys.path.insert 导致重启后首次调用 500
+- 涉及文件: exchange.py, engine.py, drawdown_monitor.py, models.py, health.py, strategy_config.py, shadow_exchange.py, dashboard/app.py
 - 信号去重/日志合理化/面板显示修复 (P0-CRITICAL 系列)
 - Agent Hub 清理: 重复 QUANT_ANALYST Agent 已退役, 每岗位保留1个 ACTIVE Agent
+
+**面板 V5 (2026-08-05 上线):**
+- 终端风格深色面板, 替换 V4
+- 三级轮询: pollFast(5s) / pollMedium(10s) / pollSlow(60s)
+- Toast 通知中文化 (开仓/平仓/面板折叠)
+- 新增 API: /api/trade_stats (交易统计), /api/equity?limit=N (权益曲线)
+- /api/position_monitor 扩展: 返回 tp_price/sl_price
+- 模板: terminal_v5.html (同时部署到 /opt/xnlh/dashboard/ 和 /opt/xnlh/quant/dashboard/)
 
 **回测结果 (2025.06.01 → 2026.07.31, 标准CLI复利):**
 - 14个月复利终值: $174,730.96 (+31,843.50%)
@@ -172,8 +180,10 @@ XNLH/
 Phase E (当前): 实盘运行, 监控每个6H信号窗口
   - 验证实盘信号与回测一致性
   - 关注: 开仓/TP/SL/Trail 是否正常触发
+  - V5 面板已上线, 实盘+面板运行正常
+  - 8/5 起实盘运行3天, 66笔交易, 等待更多样本
 
-Phase F: 实盘跑2-4周后评估
+Phase F: 实盘跑1个月后评估 (目标: 9月初)
   - 对比实盘 vs 回测信号匹配率
   - 评估实际 PnL vs 预期 PnL
   - 一致 -> 增加资金; 不一致 -> 暂停排查
