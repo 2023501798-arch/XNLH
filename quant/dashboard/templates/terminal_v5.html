@@ -758,6 +758,14 @@ function fmtPrice(n) {
   if (n >= 1) return Number(n).toFixed(3);
   return Number(n).toFixed(6);
 }
+function fmtCompact(n) {
+  if (n == null) return '--';
+  const a = Math.abs(n);
+  if (a >= 1e9) return (n/1e9).toFixed(2)+'B';
+  if (a >= 1e6) return (n/1e6).toFixed(2)+'M';
+  if (a >= 1e3) return (n/1e3).toFixed(1)+'K';
+  return fmt(n, 2);
+}
 const BLOCKS = '▁▂▃▄▅▆▇█';
 function sparkline(arr) {
   if (!arr || arr.length < 2) return '';
@@ -901,8 +909,8 @@ function renderOICharts() {
             <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2" fill="${color}" class="oi-chart-dot" style="color:${color}"/>
           </svg>
         </div>
-        <span class="fresh-lag ${chgPct >= 0 ? 'ok' : 'stale'}" style="width:90px;text-align:right;white-space:nowrap">
-          $${fmtPrice(latestVal)} <span style="font-size:10px">(${chgPct >= 0 ? '+' : ''}${fmt(chgPct, 2)}%)</span>
+        <span class="fresh-lag ${chgPct >= 0 ? 'ok' : 'stale'}" style="width:auto;min-width:80px;text-align:right;white-space:nowrap;flex-shrink:0">
+          $${fmtCompact(latestVal)} <span style="font-size:10px">(${chgPct >= 0 ? '+' : ''}${fmt(chgPct, 2)}%)</span>
         </span>
       </div>
     `;
