@@ -156,9 +156,9 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 .factor-signal.FLAT{color:var(--text3)}
 
 /* === TRADES TABLE === */
-.trades-table{width:100%;border-collapse:collapse;font-size:11px}
-.trades-table th{color:var(--text2);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-size:10px;letter-spacing:1px}
-.trades-table td{padding:5px 8px;border-bottom:1px solid #0a0a0a;color:#777;font-variant-numeric:tabular-nums}
+.trades-table{width:100%;border-collapse:collapse;font-size:11px;display:block;overflow-x:auto;-webkit-overflow-scrolling:touch;white-space:nowrap}
+.trades-table th{color:var(--text2);font-weight:500;text-align:left;padding:6px 8px;border-bottom:1px solid var(--border);font-size:10px;letter-spacing:1px;white-space:nowrap}
+.trades-table td{padding:5px 8px;border-bottom:1px solid #0a0a0a;color:#777;font-variant-numeric:tabular-nums;white-space:nowrap}
 .trades-table tr:hover td{background:#080808}
 .side-long{color:var(--green);font-weight:600}
 .side-short{color:var(--red);font-weight:600}
@@ -1196,7 +1196,7 @@ function renderIC() {
     if (!ah) return;
     const ic7 = ah.ic_7d || 0, ic30 = ah.ic_30d || 0;
     // Bidirectional bar
-    const w = 100, half = 50, maxV = 0.1;
+    const w = window.innerWidth < 600 ? 40 : 100, half = w / 2, maxV = 0.1;
     const fill7 = Math.max(-half, Math.min(half, Math.round((ic7 / maxV) * half)));
     const fill30 = Math.max(-half, Math.min(half, Math.round((ic30 / maxV) * half)));
 
