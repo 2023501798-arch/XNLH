@@ -297,7 +297,10 @@ class SLTPEngine:
                     cost_sizes[i] = entry_pos_size * self.leverage
                     pos = 0
                     bars_held = 0
-                    action_taken = True
+                    # 原子反转: signal_reversal 不设 action_taken，
+                    # 让 Phase B 在同一 bar 立即开反向新仓 (与实盘行为一致)
+                    if exit_type == 'signal_exit':
+                        action_taken = True
 
             # === Phase B: 入场 ===
             if pos == 0 and new_sig != 0 and not action_taken:

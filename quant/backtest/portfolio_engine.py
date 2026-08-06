@@ -170,7 +170,9 @@ class PortfolioBacktestEngine:
                 if row is None:
                     continue  # 该标的本 bar 无数据, 跳过 (持仓保留)
                 bar = data[sym].iloc[row]
-                o, h, l, c, sig = bar['open'], bar['high'], bar['low'], bar['close'], int(bar['signal'])
+                o, h, l, c = bar['open'], bar['high'], bar['low'], bar['close']
+                # P0-FIX: 严格防前视 — 信号必须读取上一根已闭合 bar (与 SLTPEngine signal.iloc[i-1] 一致)
+                sig = int(data[sym]['signal'].iloc[row - 1]) if row > 0 else 0
                 p['bars_held'] += 1
                 p['last_close'] = c
 
@@ -215,8 +217,9 @@ class PortfolioBacktestEngine:
                     row = sym_rows[sym].get(ts)
                     if row is None:
                         continue
+                    # P0-FIX: 严格防前视 — 下单时必须读取上一根已闭合 bar 的信号 (row - 1)
                     bar = df.iloc[row]
-                    sig = int(bar['signal'])
+                    sig = int(df['signal'].iloc[row - 1]) if row > 0 else 0
                     if sig == 0:
                         continue
                     o = bar['open']

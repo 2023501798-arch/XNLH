@@ -1,4 +1,4 @@
-﻿"""
+"""
 Universal Backtest CLI
 ======================
 Single entry point for all backtests. Calls SLTPEngine internally.

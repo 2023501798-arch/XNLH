@@ -61,3 +61,92 @@ def build_signal(sym: str, ohlcv_raw, oi_raw, lookback: int = 24, threshold: int
     d6['ph'] = ph
     d6['pl'] = pl
     return d6
+
+
+def build_volume_signal(sym: str, ohlcv_raw, oi_raw=None,
+                        lookback: int = 24, threshold: int = 20):
+    """
+    Volume-Weighted Price Reversal Factor (vwpr_6h)
+
+    假设: 放量极端价格变动倾向于反转 (exhaustion reversal)
+      - VWR 极负 → 放量下跌 → 恐慌抛售耗尽 → LONG (反转向上)
+      - VWR 极正 → 放量上涨 → FOMO 追高耗尽 → SHORT (反转向下)
+
+    与 oiv_chg_6h (动量因子) 方向相反, 天然独立, 互为补充。
+
+    VWR = sum(vol_i * ret_i, i=1..6) / sum(vol_i, i=1..6)
+    即过去 6 根 6H bar (1.5 天) 的成交量加权平均收益率。
+
+    物理同源设计: 与 build_signal 使用完全相同的数据加载/去重/resample 逻辑。
+    """
+    df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
+
+    if df.empty:
+        return None
+
+    df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
+    df = df.set_index('ts').sort_index()
+
+    # 与 build_signal 完全相同的去重逻辑
+    if df.index.has_duplicates:
+        df = df.sort_values('close')
+        df = df[~df.index.duplicated(keep='last')]
+
+    # Resample to 6H — 增加 volume 聚合
+    agg_dict = {
+        'open': 'first', 'high': 'max',
+        'low': 'min', 'close': 'last'
+    }
+    if 'volume' in df.columns:
+        agg_dict['volume'] = 'sum'
+
+    d6 = df.resample('6h').agg(agg_dict).dropna()
+
+    if 'volume' not in d6.columns or d6['volume'].isna().all():
+        return None
+
+    # 如果有 OI 数据, join 上 (保持与 build_signal 的数据对齐)
+    if oi_raw is not None:
+        io = oi_raw[oi_raw['symbol'] == sym].copy()
+        if not io.empty:
+            io['ts'] = pd.to_datetime(io['ts'], format='mixed', utc=True)
+            io = io.set_index('ts').sort_index()
+            if io.index.has_duplicates:
+                oi_col_dedup = 'oi_value' if 'oi_value' in io.columns else 'oi'
+                io = io.sort_values(oi_col_dedup)
+                io = io[~io.index.duplicated(keep='last')]
+            oi_col = 'oi_value' if 'oi_value' in io.columns else 'oi'
+            o6 = io[oi_col].resample('6h').last().dropna()
+            o6 = o6[o6 > 0]
+            d6 = d6.join(o6.rename('oiv'), how='inner').dropna(subset=['oiv'])
+
+    if len(d6) < lookback + 6:
+        return None
+
+    # === 核心因子计算 ===
+    # 单根 6H bar 的收益率
+    ret = d6['close'].pct_change()
+    vol = d6['volume']
+
+    # Volume-Weighted Return (VWR): 过去6根bar的成交量加权平均收益率
+    # 正值 → 放量上涨 (买压主导)  → 超买 → SHORT
+    # 负值 → 放量下跌 (卖压主导)  → 超卖 → LONG
+    d6['vwr'] = (vol * ret).rolling(6).sum() / (vol.rolling(6).sum() + 1e-10)
+
+    # 滚动分位数计算 (与 build_signal 完全一致的框架)
+    ph = d6['vwr'].rolling(lookback).quantile((100 - threshold) / 100)
+    pl = d6['vwr'].rolling(lookback).quantile(threshold / 100)
+
+    sig = pd.Series(0, index=d6.index)
+    degenerate = (ph == pl) | ph.isna() | pl.isna()
+
+    # 反转信号 (与 OI 动量因子方向相反)
+    sig[d6['vwr'] <= pl] = 1    # 放量超卖 → LONG
+    sig[d6['vwr'] >= ph] = -1   # 放量超买 → SHORT
+    sig[degenerate] = 0
+
+    d6['signal'] = sig
+    d6['ph'] = ph
+    d6['pl'] = pl
+    d6['factor_val'] = d6['vwr']
+    return d6

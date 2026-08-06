@@ -201,9 +201,14 @@ def api_trades():
 def api_equity():
     # P0-22: Use rowid ordering — ts column has mixed timezone formats causing string sort issues
     # V5: Support ?limit=N to reduce payload for dashboard charts
+    # V16: Fix chart reversed — SQL subquery ORDER BY rowid ASC references subquery's own rowid
+    #      (assigned in DESC order from inner query), not the original table's rowid.
+    #      Fix: fetch DESC (newest first), then reverse in Python to get oldest-first for chart.
     limit = request.args.get('limit', 2000, type=int)
     limit = max(1, min(limit, 2000))  # Clamp to safe range
-    return jsonify(query_db(DB_TRADING, f'SELECT * FROM (SELECT * FROM equity ORDER BY rowid DESC LIMIT {limit}) ORDER BY rowid ASC'))
+    rows = query_db(DB_TRADING, f'SELECT * FROM equity ORDER BY rowid DESC LIMIT {limit}')
+    rows.reverse()  # oldest first → left side of chart
+    return jsonify(rows)
 
 
 @app.route('/api/decisions')
