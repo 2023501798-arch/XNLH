@@ -19,6 +19,7 @@ from trading.exchange import ExchangeAdapter
 from trading.monitor import Monitor
 from trading.alert import TelegramAlert
 from trading.health import AlphaHealthCenter
+from trading.regime_gate import regime_gate
 
 # New Safety and Reporting modules
 from trading.strategy_config import config_manager
@@ -167,6 +168,24 @@ class TradingEngine:
 
         # 恢复条件单状态
         self._reconcile_stop_orders_on_startup()
+
+        # Regime Gate 状态摘要
+        try:
+            gate_status = regime_gate.get_status()
+            print(f"\n  [RegimeGate] === 因子环境门控状态 ===")
+            for sym in self.symbols:
+                s = gate_status.get(sym, {})
+                state = s.get('state', 'UNKNOWN')
+                act = s.get('activity')
+                ic = s.get('ic_7d')
+                act_str = f"{act*100:.3f}%" if act else "N/A"
+                ic_str = f"{ic:.4f}" if ic else "N/A"
+                print(f"    {sym}: {state}  activity={act_str}  IC={ic_str}")
+            tradeable = [s for s in self.symbols if regime_gate.check(s)]
+            print(f"    可交易: {', '.join(tradeable) if tradeable else '无 (所有标的休眠)'}")
+            print(f"  [RegimeGate] ============================\n")
+        except Exception as e:
+            print(f"  [RegimeGate] Warning: Failed to get status: {e}")
 
     def _reconcile_stop_orders_on_startup(self):
         """启动时对账：检查交易所上的条件单与本地记录是否一致"""
@@ -745,8 +764,23 @@ class TradingEngine:
                 print(f'    Closing {sig.symbol} position (FLAT signal)')
                 self._execute_exit(sig.symbol, 'signal', positions)
 
-        # Handle Reversal signals (反手信号：持多收空 / 持空收多) — 原子平掉旧持仓，为开出反向新仓铺平道路！
         active_signals = [s for s in signals if s.direction != Direction.FLAT]
+
+        # === Regime Gate: IC + OI 活跃度双重门控 ===
+        # 在反转平仓之前检查! 不达标的 symbol 不允许新开仓/反转
+        # 已有仓位的 TP/SL/Trail 不受影响 (在 check_exits 中独立处理)
+        _regime_blocked = set()
+        for sig in active_signals:
+            if sig.direction != Direction.FLAT:
+                allowed = regime_gate.check(sig.symbol)
+                if not allowed:
+                    state = regime_gate.states.get(sig.symbol, {}).get('state', 'DORMANT')
+                    print(f'  [RegimeGate] {sig.symbol}: {sig.direction.name} BLOCKED (state={state})')
+                    _regime_blocked.add(sig.symbol)
+        if _regime_blocked:
+            active_signals = [s for s in active_signals if s.symbol not in _regime_blocked]
+
+        # Handle Reversal signals (反手信号：持多收空 / 持空收多) — 原子平掉旧持仓，为开出反向新仓铺平道路！
         _failed_reversals = set()
         _reversed_symbols = set()  # 追踪成功反转的 symbol，豁免去重
         for sig in active_signals:
@@ -795,6 +829,8 @@ class TradingEngine:
             # 确定执行状态
             if sig.symbol in _reversed_symbols:
                 sig_status = 'REVERSAL'
+            elif sig.symbol in _regime_blocked:
+                sig_status = 'GATE_BLOCKED'
             elif sig.symbol in _dedup_blocked:
                 sig_status = 'BLOCKED'
             elif sig.symbol in positions:
@@ -1893,6 +1929,19 @@ class TradingEngine:
                     self._last_health_alert_ts['alpha_health'] = now_utc
 
             print(f'  Health check: Data={data_health["overall"]}, Freq={freq_health["overall"]}, Alpha={alpha_health["overall"]}')
+
+            # Regime Gate status (every health check cycle)
+            try:
+                gate_status = regime_gate.get_status()
+                for sym in self.symbols:
+                    s = gate_status.get(sym, {})
+                    state = s.get('state', 'UNKNOWN')
+                    act = s.get('activity')
+                    ic = s.get('ic_7d', 0)
+                    act_str = f"{act*100:.3f}%" if act else "N/A"
+                    print(f'    [RegimeGate] {sym}: {state}  act={act_str}  IC={ic:.4f}')
+            except Exception as gate_err:
+                print(f'  [RegimeGate] Status error: {gate_err}')
 
         except Exception as e:
             print(f'  Health check error: {e}')

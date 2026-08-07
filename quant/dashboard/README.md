@@ -1,68 +1,37 @@
 # XNLH Dashboard
 
-## 项目结构
+> 当前版本: V5 (terminal_v5.html)
 
-```
-/opt/xnlh/quant/dashboard/
-├── app.py                 Flask 后端
-├── templates/
-│   └── hub.html           主页面（当前有问题，JS不渲染数据）
-└── static/                静态资源（空）
-```
+## 模板版本
 
-## 后端 API（全部正常）
+| 版本 | 文件 | 状态 |
+|------|------|------|
+| V5 (当前) | `templates/terminal_v5.html` | 活跃 |
+| V4 (回退) | `templates/terminal_v4.html` | 保留 |
+| V2/V3 | `templates/archive20260804/` | 已归档 |
 
-所有 API 返回 JSON，浏览器可直接访问 `http://43.160.193.84:5002/api/xxx`：
+## 后端 API
 
 | 端点 | 返回 | 说明 |
 |------|------|------|
-| `/api/overview` | 服务状态、数据库大小、BTC价格 | 系统总览 |
-| `/api/system_status` | CPU、内存、磁盘百分比 | 硬件状态 |
-| `/api/orderbook` | 11个标的的最新盘口快照 | 实时盘口 |
-| `/api/trades` | 交易记录（trading.db） | 交易历史 |
-| `/api/reconciliation` | 持仓核对日志 | 系统事件 |
-| `/api/research` | Alpha因子库（knowledge.db） | 研究数据 |
-| `/api/data_center` | 数据库统计 | 数据仓库 |
-| `/api/system_config` | 策略/风控/API配置 | 系统配置 |
+| `/api/overview` | 服务状态、数据库大小 | 系统总览 |
+| `/api/trade_stats` | 交易统计 | 胜率/PnL |
+| `/api/equity?limit=N` | 权益曲线 | 资金曲线图 |
+| `/api/position_monitor` | 持仓+TP/SL | 持仓监控 |
+| `/api/regime_gate` | RegimeGate 状态 | 门控状态 |
+| `/api/trades` | 交易记录 | 交易历史 |
 
-## 前端问题
+## 三级轮询
 
-后端 API 全部正常返回数据，但 `hub.html` 的 JS 渲染不出来。
+- pollFast (5s): 持仓/权益
+- pollMedium (10s): 交易/信号
+- pollSlow (60s): 服务状态/系统信息
 
-已尝试：
-- 逐个 fetch（不用 Promise.all）
-- 去掉 Google Fonts
-- 加 console.log → 浏览器无输出
-- 加可见 debug div → 用户看不到
+## 部署
 
-**可能原因：** 浏览器缓存 / JS语法错误 / fetch API不可用 / 网络超时
-
-## 设计参考
-
-有一个 React TSX 设计稿在本地：`D:\XNLH\xnlh (1).tsx`，暗色终端风格，需要转成纯 HTML。
-
-## 面板需求
-
-**大厅（已完成框架）：**
-- 系统状态（CPU/内存/磁盘/服务）
-- 实时盘口信号表（11标的 imbalance/价格/信号状态）
-- PnL 报表（交易记录汇总）
-- 事件日志（核对记录）
-- 策略参数显示
-
-**盘口实盘面板（待做）：**
-- 实时信号流
-- 持仓卡片
-- 交易记录表
-- 风控状态
-- Regime 指示器
-
-**DCA面板（待做）：**
-- 独立系统，与盘口策略无关
-
-## 服务器信息
-
-- IP: 43.160.193.84
-- SSH: `ssh -p 2222 -i ~/.ssh/xnlh-new ubuntu@43.160.193.84`
-- Flask: `http://43.160.193.84:5002`
-- 服务: `systemctl restart xnlh-dashboard.service`
+```
+修改代码后必须:
+  1. 同时更新 /opt/xnlh/dashboard/app.py 和 /opt/xnlh/quant/dashboard/app.py
+  2. rm -rf /opt/xnlh/dashboard/__pycache__
+  3. sudo systemctl restart xnlh-dashboard
+```

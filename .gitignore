@@ -48,3 +48,6 @@ config.json
 pids/
 node_modules/
 
+# 生成工具
+.qoder/
+

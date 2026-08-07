@@ -1,0 +1,10 @@
+[Unit]
+Description=OI Activity Monitor Timer
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target

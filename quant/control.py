@@ -192,10 +192,6 @@ def subsystem_1_observer():
         print(section("SUB1: STATE OBSERVER & RESIDUAL AUDIT (状态观测与实盘对账)"))
         items = [
             ('1', 'OrderBook Imbalance (OBI) & Slippage', 'analysis/orderbook_slippage_analyzer.py'),
-            ('2', 'Full System Audit (Signals + DB)',     'scripts/full_system_audit.py'),
-            ('3', 'Check Current Live Signals',            'scripts/check_signals.py'),
-            ('4', 'Verify Signal Alignment (E2E)',        'scripts/verify_signals.py'),
-            ('5', 'Statistical Report (Trades/PnL)',      'scripts/stat_report.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -204,14 +200,6 @@ def subsystem_1_observer():
         c = input(f"\n  {C_CYAN}>{C_RESET} ").strip()
         if c == '1':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'orderbook_slippage_analyzer.py'), 'OBI & Slippage Analyzer')
-        elif c == '2':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'full_system_audit.py'), 'Full System Audit')
-        elif c == '3':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'check_signals.py'), 'Check Current Signals')
-        elif c == '4':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'verify_signals.py'), 'Verify Signal Alignment')
-        elif c == '5':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'stat_report.py'), 'Statistical Report')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -226,7 +214,6 @@ def subsystem_2_dynamics():
             ('2', 'Rolling Expectancy State Dynamics',    'analysis/rolling_expectancy_tracker.py'),
             ('3', 'Bootstrap Monte Carlo & Markov Chain', 'analysis/bootstrap_and_markov_analysis.py'),
             ('4', 'Extreme Risk Metric (95%/99% VaR & CVaR)', 'analysis/risk_var_cvar.py'),
-            ('5', 'Compare Aug1 PnL (Real vs Backtest)',  'scripts/compare_aug1_pnl.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -241,8 +228,6 @@ def subsystem_2_dynamics():
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'bootstrap_and_markov_analysis.py'), 'Bootstrap & Markov Analysis')
         elif c == '4':
             run_submodule(os.path.join(BASE_DIR, 'analysis', 'risk_var_cvar.py'), 'VaR & CVaR Extreme Risk Engine')
-        elif c == '5':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'compare_aug1_pnl.py'), 'Compare Aug1 PnL')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -309,11 +294,9 @@ def subsystem_5_governance():
         show_header()
         print(section("SUB5: SYSTEM GOVERNANCE & OPS (运维管理与系统治理)"))
         items = [
-            ('1', 'Fetch & Sync Cloud Production DB',      'scripts/fetch_latest_to_local_db.py'),
-            ('2', 'Persistent System State Backup',        'scripts/backup.py'),
-            ('3', 'Full System Health Architecture Audit', 'scripts/system_health_audit.py'),
-            ('4', 'View Governance Decision.md (Locked)',  'research/EXP_001.../Decision.md'),
-            ('5', 'View Operational SYSTEM_MANUAL.md',      'SYSTEM_MANUAL.md'),
+            ('1', 'View Governance Decision.md (Locked)',  'research/EXP_001.../Decision.md'),
+            ('2', 'View Operational SYSTEM_MANUAL.md',      'docs/SYSTEM_MANUAL.md'),
+            ('3', 'Generate LIVING_STATE.md',                'scripts/generate_living_state.py'),
         ]
         for k, name, script in items:
             print(f"  {C_CYAN}[{k}]{C_RESET}  {name:<42} {C_DIM}{script}{C_RESET}")
@@ -321,15 +304,11 @@ def subsystem_5_governance():
 
         c = input(f"\n  {C_CYAN}>{C_RESET} ").strip()
         if c == '1':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'fetch_latest_to_local_db.py'), 'Sync Cloud DB')
-        elif c == '2':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'backup.py'), 'System Backup')
-        elif c == '3':
-            run_submodule(os.path.join(BASE_DIR, 'scripts', 'system_health_audit.py'), 'Health Architecture Audit')
-        elif c == '4':
             view_file(DECISION_PATH)
-        elif c == '5':
-            view_file(os.path.join(BASE_DIR, 'SYSTEM_MANUAL.md'))
+        elif c == '2':
+            view_file(os.path.join(BASE_DIR, 'docs', 'SYSTEM_MANUAL.md'))
+        elif c == '3':
+            run_submodule(os.path.join(BASE_DIR, 'scripts', 'generate_living_state.py'), 'Generate LIVING_STATE.md')
         elif c in ['b', '0', 'q']:
             break
         input(f"\n  {C_DIM}Press Enter to continue...{C_RESET}")
@@ -354,19 +333,25 @@ CLI_MAP = {
     'alphalens': ('analysis/factor_ic_decay_analyzer.py', 'Factor IC Decay & Alphalens Evaluation'),
     'montecarlo': ('analysis/monte_carlo_stress_test.py', 'Monte Carlo Stress Test & Probability of Ruin'),
     'ruin': ('analysis/monte_carlo_stress_test.py', 'Monte Carlo Stress Test & Probability of Ruin'),
-    'health': ('scripts/system_health_audit.py', 'Full System Health Audit'),
-    'sync': ('scripts/fetch_latest_to_local_db.py', 'Sync Cloud Production DB'),
-    'backup': ('scripts/backup.py', 'System State Backup'),
-    'signals': ('scripts/check_signals.py', 'Check Current Live Signals'),
-    'verify': ('scripts/verify_signals.py', 'Verify Signal Alignment E2E'),
-    'audit-full': ('scripts/full_system_audit.py', 'Full System Audit'),
-    'stat': ('scripts/stat_report.py', 'Statistical Report'),
+    'living-state': ('scripts/generate_living_state.py', 'Generate LIVING_STATE.md'),
 }
+
+def list_commands():
+    """List all available CLI commands and their status (exists/broken)."""
+    print(f"\n{C_BOLD}Available CLI Commands:{C_RESET}\n")
+    for alias, (rel_path, desc) in sorted(CLI_MAP.items()):
+        full_path = os.path.join(BASE_DIR, rel_path)
+        status = f"{C_GREEN}[OK]{C_RESET}" if os.path.exists(full_path) else f"{C_RED}[BROKEN]{C_RESET}"
+        print(f"  {C_CYAN}{alias:<16}{C_RESET} {status} {desc}")
+    print()
 
 # ── Main Control Loop ─────────────────────────────────────────────────────────
 def main():
     if len(sys.argv) > 1:
         cmd = sys.argv[1].lower()
+        if cmd == '--list':
+            list_commands()
+            return
         if cmd in CLI_MAP:
             rel_path, desc = CLI_MAP[cmd]
             run_submodule(os.path.join(BASE_DIR, rel_path), desc)
@@ -375,6 +360,7 @@ def main():
         else:
             print(f"Unknown CLI command: {cmd}")
             print(f"Available CLI aliases: {', '.join(sorted(CLI_MAP.keys()))}")
+            print(f"Use --list to see all commands with status.")
         return
 
     while True:

@@ -5,7 +5,7 @@ Dataset Registry — 数据版本管理
 回测时用 dataset ID 而不是文件路径，确保可复现。
 
 用法:
-    from data.registry import DatasetRegistry
+    from data.fetchers.registry import DatasetRegistry
 
     reg = DatasetRegistry()
     ds = reg.register("D:/XNLH/data/orderbook.db", name="OKX orderbook snapshots")
@@ -214,15 +214,15 @@ class DatasetRegistry:
 
 
 def main():
-    """CLI: python -m data.registry list|register <path>"""
+    """CLI: python -m data.fetchers.registry list|register <path>"""
     import sys
 
     reg = DatasetRegistry()
 
     if len(sys.argv) < 2:
         print("Usage:")
-        print("  python -m data.registry list")
-        print("  python -m data.registry register <path> [--name NAME] [--freq FREQ]")
+print("  python -m data.fetchers.registry list")
+print("  python -m data.fetchers.registry register <path> [--name NAME] [--freq FREQ]")
         return
 
     cmd = sys.argv[1]
@@ -240,7 +240,7 @@ def main():
 
     elif cmd == "register":
         if len(sys.argv) < 3:
-            print("Usage: python -m data.registry register <path> [--name NAME]")
+            print("Usage: python -m data.fetchers.registry register <path> [--name NAME]")
             return
         path = sys.argv[2]
         name = ""

@@ -134,24 +134,33 @@ class AlphaHealthCenter:
     # ============================================================
 
     def check_alpha_health(self, ic_threshold=0.03) -> Dict:
-        """检查Alpha健康状态。IC低于阈值则报警。"""
+        """检查Alpha健康状态。使用预测性IC (因子 vs 前瞻收益率)。
+
+        V16 修正 (2026-08-07):
+          - 旧版用 past_ret (同期收益率) 与 oi_chg 做相关，算的是同期相关性
+            这只能说明 OI 和价格是否同时动，不能说明因子有预测力
+          - 新版用 fwd_ret (36h前瞻收益率) 与 oi_chg 做 Spearman 秩相关
+            这才是真正的预测性IC，与因子验证体系一致
+          - 增加 p 值判断显著性
+        """
+        from scipy.stats import spearmanr
         results = {}
-        
+
         with get_connection(self.db_name_alpha) as conn:
             for sym in ['BTC', 'HYPE', 'ZEC']:
                 try:
                     # Get data for IC calculation
-                    # Parameterized query to prevent SQL injection
+                    # Need extra bars for forward return (shift -6 = 36h ahead)
                     data = pd.read_sql('''
                         SELECT oi.ts, oi.oi_value, p.close
                         FROM open_interest oi
                         JOIN ohlcv_1h p ON oi.ts = p.ts AND oi.symbol = p.symbol
                         WHERE oi.symbol=?
                         ORDER BY oi.ts DESC
-                        LIMIT 216
+                        LIMIT 250
                     ''', conn, params=(sym,))
 
-                    if len(data) < 192:
+                    if len(data) < 200:
                         results[sym] = {'error': 'Insufficient data'}
                         continue
 
@@ -160,23 +169,29 @@ class AlphaHealthCenter:
                     # Aggregate to 6h
                     data_6h = data.resample('6h').last().dropna()
                     data_6h['oi_chg'] = data_6h['oi_value'].pct_change(1)
-                    data_6h['past_ret'] = data_6h['close'].pct_change(1)
-                    data = data_6h.dropna()
+                    # V16: 前瞻收益率 (36h = 6 bars ahead) — 预测性IC的核心
+                    data_6h['fwd_ret'] = data_6h['close'].shift(-6) / data_6h['close'] - 1
+                    data = data_6h.dropna(subset=['oi_chg', 'fwd_ret'])
 
-                    # 7-day IC (P1-4: 6H数据 7天=28根，不是168根)
-                    ic_7d = data['oi_chg'].iloc[-28:].corr(data['past_ret'].iloc[-28:])
-                    # 30-day IC
-                    ic_30d = data['oi_chg'].corr(data['past_ret'])
+                    if len(data) < 28:
+                        results[sym] = {'error': 'Insufficient paired data'}
+                        continue
 
-                    # Health score
+                    # 7-day predictive IC (Spearman rank correlation)
+                    recent_7d = data.iloc[-28:]
+                    ic_7d, p_7d = spearmanr(recent_7d['oi_chg'], recent_7d['fwd_ret'])
+                    # 30-day predictive IC
+                    ic_30d, p_30d = spearmanr(data['oi_chg'], data['fwd_ret'])
+
+                    # Health score — 基于预测性IC的显著性和方向
                     health = 100
-                    # P1-4: IC 为 NaN 时（死 alpha）扣分
                     if np.isnan(ic_7d) or np.isnan(ic_30d):
                         health -= 50
                     else:
-                        if abs(ic_7d) < ic_threshold:
+                        # IC 必须为正且显著 (因子预测力方向)
+                        if ic_7d < ic_threshold or p_7d > 0.1:
                             health -= 30
-                        if abs(ic_30d) < ic_threshold:
+                        if ic_30d < ic_threshold or p_30d > 0.1:
                             health -= 20
                         if abs(ic_7d) < abs(ic_30d) * 0.5:  # IC decay
                             health -= 20
@@ -184,8 +199,10 @@ class AlphaHealthCenter:
                     status = 'Healthy' if health >= 70 else 'Warning' if health >= 50 else 'Critical'
 
                     results[sym] = {
-                        'ic_7d': round(ic_7d, 4),
-                        'ic_30d': round(ic_30d, 4),
+                        'ic_7d': round(ic_7d, 4) if not np.isnan(ic_7d) else 0,
+                        'ic_30d': round(ic_30d, 4) if not np.isnan(ic_30d) else 0,
+                        'p_7d': round(p_7d, 4) if not np.isnan(p_7d) else 1,
+                        'p_30d': round(p_30d, 4) if not np.isnan(p_30d) else 1,
                         'health': health,
                         'status': status,
                     }

@@ -787,8 +787,10 @@ def api_ic_scanner():
             ad = alpha_details.get(sym, {})
             ic7 = ad.get('ic_7d', 'N/A')
             ic30 = ad.get('ic_30d', 'N/A')
+            p7 = ad.get('p_7d', 'N/A')
+            p30 = ad.get('p_30d', 'N/A')
             status = ad.get('status', 'UNKNOWN')
-            lines.append(f"[{sym}] 7D IC={ic7}  30D IC={ic30}  Status={status}")
+            lines.append(f"[{sym}] 7D IC={ic7} (p={p7})  30D IC={ic30} (p={p30})  Status={status}")
 
         return jsonify({
             'status': sh.get('status', 'unknown'),
@@ -961,6 +963,42 @@ def api_risk_status():
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
         'recent_cb_events': cb_events,
     })
+
+
+@app.route('/api/regime_gate')
+def api_regime_gate():
+    """Regime Gate 状态 — IC + OI 活跃度门控"""
+    try:
+        sys.path.insert(0, '/opt/xnlh')
+        from trading.regime_gate import regime_gate
+        status = regime_gate.get_status()
+        result = {}
+        for sym, s in status.items():
+            act = s.get('activity')
+            ic = s.get('ic_7d')
+            ic_smooth = s.get('ic_smooth')
+            result[sym] = {
+                'state': s.get('state', 'UNKNOWN'),
+                'activity_pct': round(act * 100, 3) if act else None,
+                'ic_7d': round(ic, 4) if ic else None,
+                'ic_smooth': round(ic_smooth, 4) if ic_smooth else None,
+                'first_pass_ts': s.get('first_pass_ts'),
+                'last_check_ts': s.get('last_check_ts'),
+            }
+        tradeable = [s for s in status if status[s]['state'] == 'ACTIVE']
+        return jsonify({
+            'symbols': result,
+            'tradeable': tradeable,
+            'all_dormant': len(tradeable) == 0,
+            'thresholds': {
+                'activity': '1.452% (P30)',
+                'ic': 0.03,
+                'ic_p': 0.1,
+                'observation_hours': 48,
+            }
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 
 @app.route('/api/control/run/<action>')

@@ -6,7 +6,9 @@ Automatically fetches live system state (equity, positions, trade stats) from th
 and embeds it in the handoff document for seamless context transfer.
 """
 import os
+import re
 import json
+import shutil
 import sqlite3
 import subprocess
 from datetime import datetime, timezone
@@ -232,4 +234,40 @@ class HandoffGenerator:
         with open(doc_path, 'w', encoding='utf-8') as f:
             f.write(doc_text)
 
+        # ── 滚动归档: 保留最近2代, 更早的移入 archive/ ──
+        self._archive_old_handoffs(keep_generations=2)
+
         return doc_path
+
+    def _archive_old_handoffs(self, keep_generations: int = 2):
+        """
+        扫描 docs/handoffs/ 目录下所有 Gen*_to_Gen*.md 文件,
+        按代数排序, 保留最近 keep_generations 代, 更早的移入 docs/handoffs/archive/。
+        """
+        archive_dir = os.path.join(self.docs_dir, 'archive')
+        os.makedirs(archive_dir, exist_ok=True)
+
+        # 匹配格式: ROLE_ID_Gen{N}_to_Gen{M}.md
+        pattern = re.compile(r'Gen(\d+)_to_Gen(\d+)\.md$', re.IGNORECASE)
+        handoff_files = []
+        for fname in os.listdir(self.docs_dir):
+            if fname.endswith('.md') and not os.path.isdir(os.path.join(self.docs_dir, fname)):
+                m = pattern.search(fname)
+                if m:
+                    from_gen = int(m.group(1))
+                    to_gen = int(m.group(2))
+                    handoff_files.append((from_gen, to_gen, fname))
+
+        if len(handoff_files) <= keep_generations:
+            return  # 不需要归档
+
+        # 按 to_gen 降序排序 (最新的在前)
+        handoff_files.sort(key=lambda x: x[1], reverse=True)
+
+        # 保留前 keep_generations 个, 其余移入 archive/
+        for from_gen, to_gen, fname in handoff_files[keep_generations:]:
+            src = os.path.join(self.docs_dir, fname)
+            dst = os.path.join(archive_dir, fname)
+            if os.path.exists(src):
+                shutil.move(src, dst)
+                print(f'[handoff] Archived old handoff: {fname} → archive/')
