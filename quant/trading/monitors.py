@@ -16,6 +16,8 @@ import numpy as np
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 
+from trading.strategy_config import UNIVERSE
+
 
 class AlphaHealthCenter:
     """
@@ -46,7 +48,7 @@ class AlphaHealthCenter:
             ('ohlcv_1h', 'symbol', 'ts'),
         ]:
             try:
-                for sym in ['BTC', 'HYPE', 'ZEC']:
+                for sym in UNIVERSE:
                     row = conn.execute(
                         f'SELECT MAX({ts_col}) FROM {table} WHERE {symbol_col}=?',
                         (sym,)
@@ -99,7 +101,7 @@ class AlphaHealthCenter:
 
         # Check each symbol
         results = {}
-        for sym in ['BTC', 'HYPE', 'ZEC']:
+        for sym in UNIVERSE:
             count = symbol_counts.get(sym, 0)
             low = expected_daily * (1 - tolerance)
             high = expected_daily * (1 + tolerance)
@@ -136,7 +138,7 @@ class AlphaHealthCenter:
         conn = sqlite3.connect(self.db_path)
 
         results = {}
-        for sym in ['BTC', 'HYPE', 'ZEC']:
+        for sym in UNIVERSE:
             try:
                 # Get data for IC calculation
                 data = pd.read_sql(f'''
@@ -322,7 +324,7 @@ class AlphaHealthCenter:
 
         # Get current prices
         prices = {}
-        for sym in ['BTC', 'HYPE', 'ZEC']:
+        for sym in UNIVERSE:
             row = conn_alpha.execute(
                 "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", (sym,)
             ).fetchone()

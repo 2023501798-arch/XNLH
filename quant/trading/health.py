@@ -16,6 +16,7 @@ import numpy as np
 from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional
 from trading.db import get_connection
+from trading.strategy_config import UNIVERSE
 
 
 class AlphaHealthCenter:
@@ -44,7 +45,7 @@ class AlphaHealthCenter:
                 ('ohlcv_1h', 'symbol', 'ts'),
             ]:
                 try:
-                    for sym in ['BTC', 'HYPE', 'ZEC']:
+                    for sym in UNIVERSE:
                         row = conn.execute(
                             f'SELECT MAX({ts_col}) FROM {table} WHERE {symbol_col}=?',
                             (sym,)
@@ -98,7 +99,7 @@ class AlphaHealthCenter:
 
         # Check each symbol
         results = {}
-        for sym in ['BTC', 'HYPE', 'ZEC']:
+        for sym in UNIVERSE:
             count = symbol_counts.get(sym, 0)
             low = max(expected_daily * (1 - tolerance), 1)  # P1-4: 至少检查 1 笔信号存在
             high = expected_daily * (1 + tolerance)
@@ -147,7 +148,7 @@ class AlphaHealthCenter:
         results = {}
 
         with get_connection(self.db_name_alpha) as conn:
-            for sym in ['BTC', 'HYPE', 'ZEC']:
+            for sym in UNIVERSE:
                 try:
                     # Get data for IC calculation
                     # Need extra bars for forward return (shift -6 = 36h ahead)
@@ -342,7 +343,7 @@ class AlphaHealthCenter:
             # Get current prices
             prices = {}
             with get_connection(self.db_name_alpha) as conn_alpha:
-                for sym in ['BTC', 'HYPE', 'ZEC']:
+                for sym in UNIVERSE:
                     row = conn_alpha.execute(
                         "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", (sym,)
                     ).fetchone()

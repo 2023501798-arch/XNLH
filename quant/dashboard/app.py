@@ -12,6 +12,13 @@ import numpy as np
 
 # Set data directory default for both Flask app and imported modules
 os.environ['XNLH_DATA_DIR'] = os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data')
+# Add project root to sys.path so trading modules are importable
+_project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+if _project_root not in sys.path:
+    sys.path.insert(0, _project_root)
+
+# Symbol universe from central config (single source of truth)
+from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG
 
 app = Flask(__name__)
 
@@ -192,7 +199,7 @@ def api_trades():
         WHERE exit_price IS NOT NULL 
           AND pnl IS NOT NULL
           AND trade_id NOT LIKE 'RECON_%'
-          AND symbol IN ('BTC', 'HYPE', 'ZEC')
+          AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
         ORDER BY rowid DESC LIMIT 100
     """))
 
@@ -249,7 +256,7 @@ def _bg_price_fetcher():
                 'options': {'defaultType': 'future'},
                 'timeout': 4000,
             })
-            symbols = ['BTC/USDT:USDT', 'HYPE/USDT:USDT', 'ZEC/USDT:USDT']
+            symbols = [f'{s}/USDT:USDT' for s in UNIVERSE]
             tickers = exchange.fetch_tickers(symbols)
             prices = {}
             for sym_full, ticker in tickers.items():
@@ -283,7 +290,7 @@ def get_realtime_prices():
         return PRICE_CACHE['data']
     # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
-    for sym in ['BTC', 'HYPE', 'ZEC']:
+    for sym in UNIVERSE:
         try:
             rows = query_db(DB_ALPHA, "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(sym,))
             if rows:
@@ -421,7 +428,7 @@ def api_trade_stats():
             WHERE exit_price IS NOT NULL 
               AND pnl IS NOT NULL
               AND trade_id NOT LIKE 'RECON_%'
-              AND symbol IN ('BTC', 'HYPE', 'ZEC')
+              AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
         """)
         
         if not rows or 'error' in rows[0]:
@@ -444,7 +451,7 @@ def api_trade_stats():
             WHERE exit_price IS NOT NULL
               AND pnl IS NOT NULL
               AND trade_id NOT LIKE 'RECON_%'
-              AND symbol IN ('BTC', 'HYPE', 'ZEC')
+              AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
               AND DATE(exit_time) = DATE('now')
         """)
         today_pnl = today_rows[0].get('today_pnl', 0) if today_rows and 'error' not in today_rows[0] else 0
@@ -533,7 +540,7 @@ def api_factors():
         now_utc = datetime.now(timezone.utc)
         current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
 
-        for symbol in ['BTC', 'HYPE', 'ZEC']:
+        for symbol in UNIVERSE:
             d6 = build_signal(symbol, ohlcv_raw, oi_raw, lookback, threshold)
             if d6 is not None and not d6.empty:
                 # Remove unclosed bar — same as alpha_engine._compute_signal
@@ -568,7 +575,7 @@ def api_factors():
                 results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'p_high': 0, 'p_low': 0, 'signal': 'FLAT'})
     except Exception as e:
         print(f"Error in api_factors: {e}")
-        for symbol in ['BTC', 'HYPE', 'ZEC']:
+        for symbol in UNIVERSE:
             results.append({'symbol': symbol, 'factor': 0, 'percentile': 50, 'p_high': 0, 'p_low': 0, 'signal': 'FLAT'})
 
     return jsonify(results)
@@ -577,9 +584,9 @@ def api_factors():
 @app.route('/api/oi_sparklines')
 @app.route('/api/oi_history')
 def api_oi_history():
-    """30-hour Open Interest trends for BTC, HYPE, ZEC."""
+    """30-hour Open Interest trends for HYPE, ZEC, ETH."""
     results = {}
-    for sym in ['BTC', 'HYPE', 'ZEC']:
+    for sym in UNIVERSE:
         rows = query_db(DB_ALPHA, "SELECT ts, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT 30", params=(sym,))
         if rows:
             rows.reverse()
@@ -783,7 +790,7 @@ def api_ic_scanner():
         alpha_details = sh.get('details', {}).get('alpha', {}).get('details', {})
 
         lines = []
-        for sym in ['BTC', 'HYPE', 'ZEC']:
+        for sym in UNIVERSE:
             ad = alpha_details.get(sym, {})
             ic7 = ad.get('ic_7d', 'N/A')
             ic30 = ad.get('ic_30d', 'N/A')
@@ -884,7 +891,7 @@ def api_orderbook():
     """P3-4: 修复 SQL 错误 — SELECT ts 列以支持 sort_values。"""
     try:
         latest = []
-        for symbol in ['BTC', 'HYPE', 'ZEC']:
+        for symbol in UNIVERSE:
             row = query_db(DB_ALPHA, "SELECT close, ts FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(symbol,))
             # P3-4: SELECT ts 列，使后续 sort_values('ts') 不报 KeyError
             factor_row = query_db(DB_ALPHA, "SELECT oi_value, ts FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT 200", params=(symbol,))
@@ -903,7 +910,7 @@ def api_orderbook():
             'status': 'active',
             'total_rows': len(latest),
             'latest': latest,
-            'per_symbol': [{'symbol': f'{s}/USDT:USDT', 'cnt': 100} for s in ['BTC', 'HYPE', 'ZEC']]
+            'per_symbol': [{'symbol': f'{s}/USDT:USDT', 'cnt': 100} for s in UNIVERSE]
         })
     except Exception as e:
         return jsonify({'error': str(e)})

@@ -256,11 +256,8 @@ class ExchangeAdapter:
             except Exception as e:
                 print(f'    Warning: Failed to cancel existing stop orders: {e}')
 
-            rounded_stop = round(stop_price, 4)
-            if 'BTC' in symbol:
-                rounded_stop = round(stop_price, 1)
-            elif 'ZEC' in symbol:
-                rounded_stop = round(stop_price, 2)
+            from trading.strategy_config import get_price_precision
+            rounded_stop = round(stop_price, get_price_precision(symbol))
 
             params = {
                 'stopPrice': rounded_stop,
@@ -297,11 +294,8 @@ class ExchangeAdapter:
             except Exception as e:
                 print(f'    Warning: Failed to cancel existing take profit: {e}')
 
-            rounded_tp = round(target_price, 4)
-            if 'BTC' in symbol:
-                rounded_tp = round(target_price, 1)
-            elif 'ZEC' in symbol:
-                rounded_tp = round(target_price, 2)
+            from trading.strategy_config import get_price_precision
+            rounded_tp = round(target_price, get_price_precision(symbol))
 
             params = {
                 'reduceOnly': True

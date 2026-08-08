@@ -25,7 +25,8 @@ class PortfolioManager:
             db_path = os.path.join(base, "alpha_os.db")
         self.db_path = db_path
         self.ic_lookback = 168  # 7 days
-        self.FIXED_IC = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
+        from trading.strategy_config import WEIGHTS
+        self.FIXED_IC = WEIGHTS
 
     def allocate(self, signals: List[AlphaSignal], universe: List[str] = None) -> List[PortfolioTarget]:
         """

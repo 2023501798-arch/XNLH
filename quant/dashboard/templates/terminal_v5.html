@@ -705,7 +705,7 @@ async function fetchIC() {
   if (!d || !d.details || !d.details.alpha || !d.details.alpha.details) return;
   const alphaDetails = d.details.alpha.details;
   DATA.ic = {};
-  ['BTC','HYPE','ZEC'].forEach(sym => {
+  ['HYPE','ZEC','ETH'].forEach(sym => {
     const ah = alphaDetails[sym];
     if (ah) DATA.ic[sym] = { ic_7d: ah.ic_7d || 0, ic_30d: ah.ic_30d || 0, status: ah.status || 'UNKNOWN' };
   });
@@ -729,7 +729,7 @@ async function fetchFreshness() {
 async function fetchFunding() {
   const d = await api('/api/ws_data');
   if (d && d.funding_rate) {
-    DATA.funding = d.funding_rate.filter(f => ['BTC','HYPE','ZEC'].includes(f.symbol));
+    DATA.funding = d.funding_rate.filter(f => ['HYPE','ZEC','ETH'].includes(f.symbol));
   }
 }
 
@@ -865,8 +865,8 @@ function renderEquityChart() {
 // =====================
 function renderOICharts() {
   const container = document.getElementById('oi-chart-body');
-  const symbols = ['BTC', 'HYPE', 'ZEC'];
-  const colors = { BTC: '#FFB800', HYPE: '#00E5FF', ZEC: '#B388FF' };
+  const symbols = ['HYPE', 'ZEC', 'ETH'];
+  const colors = { HYPE: '#00E5FF', ZEC: '#B388FF', ETH: '#FFB800' };
   let html = '';
 
   symbols.forEach(sym => {
@@ -1049,7 +1049,7 @@ function renderEquity() {
 // RENDER: Market (with price flash)
 // =====================
 function renderTickers() {
-  const symbols = ['BTC', 'HYPE', 'ZEC'];
+  const symbols = ['HYPE', 'ZEC', 'ETH'];
   let html = '';
   symbols.forEach(sym => {
     const item = DATA.prices[sym] || { last: 0, change_24h: 0 };
@@ -1079,7 +1079,7 @@ function renderTickers() {
 // RENDER: Position (with PnL flash)
 // =====================
 function renderPositions() {
-  const symbols = ['BTC', 'HYPE', 'ZEC'];
+  const symbols = ['HYPE', 'ZEC', 'ETH'];
   let html = '<div class="pos-container">';
   symbols.forEach(sym => {
     const p = DATA.positions[sym];
@@ -1213,7 +1213,7 @@ function renderTrades() {
 // =====================
 function renderIC() {
   let html = '';
-  ['BTC', 'HYPE', 'ZEC'].forEach(sym => {
+  ['HYPE', 'ZEC', 'ETH'].forEach(sym => {
     const ah = DATA.ic[sym];
     if (!ah) return;
     const ic7 = ah.ic_7d || 0, ic30 = ah.ic_30d || 0;

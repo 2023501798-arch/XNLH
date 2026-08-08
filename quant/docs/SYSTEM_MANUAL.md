@@ -116,7 +116,7 @@ journalctl -u oi-monitor.service --no-pager -n 20
 | Trail | 4% | 移动止损 |
 | MaxHold | 24h | 最大持仓时长 |
 | 杠杆 | 1x | 全仓模式 |
-| Universe | BTC, HYPE, ZEC | |
+| Universe | HYPE, ZEC, ETH | 替换 BTC (回测 BTC TP 率仅 6.6%) |
 | 轮询间隔 | 10秒 | |
 | 信号周期 | 6H | UTC 00:00, 06:00, 12:00, 18:00 |
 

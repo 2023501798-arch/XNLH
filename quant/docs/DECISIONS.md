@@ -190,3 +190,10 @@
 - **修复**: RegimeGate 检查移到反转平仓之前 → 不达标标的保持旧仓位, 由 TP/SL/Trail 保护
 - **额外**: 信号 DB 日志新增 GATE_BLOCKED 状态, 被拦信号不再误记为 EXECUTED
 
+### [DEC-20260808-03] Universe 替换: BTC → ETH
+- **决策时间**: 2026-08-08
+- **背景**: BTC 回测 TP 率仅 6.6% (425 笔中只有 28 笔打到 5% 止盈), 平均盈利 0.45%, 波动率不足
+- **对比**: ETH 回测 TP 率 18.8%, 平均盈利 0.72%, PF 3.95, 数据 14 个月
+- **决策**: 用 ETH 替换 BTC, universe 改为 HYPE + ZEC + ETH, 等权 1/3
+- **影响**: strategy_config.py, regime_gate.py, portfolio.py, order_manager.py, monitors.py, health.py, dashboard/app.py, terminal_v5.html, oi_monitor.py, portfolio_engine.py 共 10 个文件
+

@@ -17,6 +17,8 @@ sys.path.insert(0, '/opt/xnlh')
 import os
 os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 
+from trading.strategy_config import UNIVERSE as SYMBOLS
+
 from dotenv import load_dotenv
 load_dotenv('/opt/xnlh/.env')
 
@@ -33,8 +35,6 @@ ACTIVITY_THRESHOLD = 0.014516  # P30 = 1.452%
 IC_THRESHOLD = 0.10            # IC 有效性阈值 (IC>0.10 截掉噪音交易)
 IC_P_THRESHOLD = 0.1           # p 值显著性阈值
 IC_RECOVERY_LINE = 0.08        # 平滑 IC 恢复线
-
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
 
 DB_ALPHA = '/opt/xnlh/data/alpha_os.db'
 DB_TRADING = '/opt/xnlh/data/trading_log.db'

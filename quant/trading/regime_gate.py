@@ -29,6 +29,8 @@ from scipy.stats import spearmanr
 from datetime import datetime, timezone
 from typing import Dict, Optional
 
+from trading.strategy_config import UNIVERSE as SYMBOLS
+
 
 # ===== 配置 =====
 ACTIVITY_THRESHOLD = 0.014516    # P30 = 1.452%
@@ -37,8 +39,6 @@ IC_SMOOTH_THRESHOLD = 0.08       # 平滑 IC 恢复线 (仅用于 oi_monitor 报
 
 DB_ALPHA = os.path.join(os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data'), 'alpha_os.db')
 DB_TRADING = os.path.join(os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data'), 'trading_log.db')
-
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
 
 
 class RegimeGate:

@@ -94,9 +94,7 @@ class OrderManager:
 
         # Check 4: Calculate quantity with Sweep Remaining Margin logic
         import math
-        STEP_SIZE = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
-        MIN_QTY = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
-        MIN_COST = {'BTC': 5, 'HYPE': 5, 'ZEC': 5}
+        from trading.strategy_config import get_step_size, get_min_qty, get_min_cost
 
         target_value = capital * intent.weight
 
@@ -107,9 +105,9 @@ class OrderManager:
             position_value = target_value
 
         raw_quantity = position_value / current_price
-        step = STEP_SIZE.get(symbol, 0.001)
-        min_qty = MIN_QTY.get(symbol, 0.001)
-        min_cost = MIN_COST.get(symbol, 5)
+        step = get_step_size(symbol)
+        min_qty = get_min_qty(symbol)
+        min_cost = get_min_cost(symbol)
 
         # P1修复: 统一使用 floor 向下取整，防止 round 向上取整导致超出可用保证金
         quantity = math.floor(raw_quantity / step) * step

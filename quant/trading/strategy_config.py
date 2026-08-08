@@ -2,12 +2,56 @@
 Strategy Configuration Versioning
 ==================================
 Track all parameter changes with timestamps.
+
+标的配置集中管理 — 换标的只改 SYMBOL_CONFIG 一个地方。
 """
 import json
 import sqlite3
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
+
+
+# ===== 标的配置 (唯一事实源 — 换标的只改这里) =====
+SYMBOL_CONFIG = {
+    'HYPE': {
+        'weight': 1/3,
+        'step_size': 0.01,
+        'min_qty': 0.01,
+        'min_cost': 5,
+        'price_precision': 4,   # 止损/止盈价格小数位
+    },
+    'ZEC': {
+        'weight': 1/3,
+        'step_size': 0.001,
+        'min_qty': 0.001,
+        'min_cost': 5,
+        'price_precision': 2,
+    },
+    'ETH': {
+        'weight': 1/3,
+        'step_size': 0.001,
+        'min_qty': 0.001,
+        'min_cost': 5,
+        'price_precision': 2,
+    },
+}
+
+# 派生变量
+UNIVERSE = list(SYMBOL_CONFIG.keys())
+WEIGHTS = {sym: cfg['weight'] for sym, cfg in SYMBOL_CONFIG.items()}
+
+def get_step_size(symbol):
+    return SYMBOL_CONFIG.get(symbol, {}).get('step_size', 0.001)
+
+def get_min_qty(symbol):
+    return SYMBOL_CONFIG.get(symbol, {}).get('min_qty', 0.001)
+
+def get_min_cost(symbol):
+    return SYMBOL_CONFIG.get(symbol, {}).get('min_cost', 5)
+
+def get_price_precision(symbol):
+    return SYMBOL_CONFIG.get(symbol, {}).get('price_precision', 4)
 
 
 @dataclass
@@ -54,14 +98,10 @@ CURRENT_VERSION = StrategyVersion(
     },
     allocation_params={
         'mode': 'sweep_remaining_free_margin',
-        'weights': {
-            'BTC': 0.30,
-            'HYPE': 0.334,
-            'ZEC': 0.366,
-        },
+        'weights': WEIGHTS,
         'sweep_last_position': True,  # 最后一仓自动倾斜扫尾全部剩余可用保证金
     },
-    universe=['BTC', 'HYPE', 'ZEC'],
+    universe=UNIVERSE,
     notes='oiv_chg_6h factor, 6h timeframe, validated 2026-07-21',
 )
 

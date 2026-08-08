@@ -1,7 +1,7 @@
 """
 Portfolio Backtest Engine v1.2 — 多标的组合回测 (与实盘物理一致)
 ==================================================================
-B6-1: 三标的 (BTC/HYPE/ZEC) 同时回测, 复刻实盘组合逻辑:
+B6-1: 三标的 (HYPE/ZEC/ETH) 同时回测, 复刻实盘组合逻辑:
   - 权重分配 (0.30 / 0.334 / 0.366) + 最后一仓"扫尾全开剩余保证金"
   - 共享保证金池, max_positions=3, 1x 杠杆全额占用
   - STEP_SIZE / MIN_QTY / MIN_COST 数量取整 (与 trading/order_manager.py 一致)
@@ -10,7 +10,7 @@ B6-2: 回撤 kill switch (10% MDD / 5% 日亏 / 12h 冷却, 与实盘 DrawdownMo
 
 用法:
     from backtest.portfolio_engine import PortfolioBacktestEngine
-    eng = PortfolioBacktestEngine(weights={'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366})
+    eng = PortfolioBacktestEngine(weights={'HYPE': 1/3, 'ZEC': 1/3, 'ETH': 1/3})
     result = eng.run({'BTC': d6_btc, 'HYPE': d6_hype, 'ZEC': d6_zec})
     # d6_* 需含 open/high/low/close/signal 列, index = 6H UTC
 """
@@ -21,12 +21,9 @@ import numpy as np
 import pandas as pd
 
 from backtest.engine import SLTPEngine
+from trading.strategy_config import get_step_size, get_min_qty, get_min_cost
 
-# ── 与 trading/order_manager.py 保持一致 (唯一事实源在实盘侧, 实盘变更必须同步) ──
-STEP_SIZE = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
-MIN_QTY = {'BTC': 0.001, 'HYPE': 0.01, 'ZEC': 0.001}
-MIN_COST = {'BTC': 5, 'HYPE': 5, 'ZEC': 5}
-
+# ── 与 trading/order_manager.py 保持一致 (唯一事实源: strategy_config.py) ──
 FUNDING_HOURS = (0, 8, 16)  # UTC 资金费结算点
 
 
@@ -236,10 +233,10 @@ class PortfolioBacktestEngine:
                         continue
 
                     entry_price = o * (1 + self.slippage) if sig == 1 else o * (1 - self.slippage)
-                    step = STEP_SIZE.get(sym, 0.001)
+                    step = get_step_size(sym)
                     qty = math.floor(value / entry_price / step) * step
                     qty = round(qty, 8)
-                    if qty < MIN_QTY.get(sym, 0.001) or qty * entry_price < MIN_COST.get(sym, 5):
+                    if qty < get_min_qty(sym) or qty * entry_price < get_min_cost(sym):
                         continue
                     cost = qty * entry_price
                     entry_fee = cost * self.fee_taker
@@ -290,7 +287,7 @@ if __name__ == '__main__':
     n = 600
     idx = pd.date_range('2025-01-01', periods=n, freq='6h', tz='UTC')
     frames = {}
-    for sym in ['BTC', 'HYPE', 'ZEC']:
+    for sym in ['HYPE', 'ZEC', 'ETH']:
         close = 100 * np.cumprod(1 + rng.normal(0.0005, 0.02, n))
         o = np.roll(close, 1); o[0] = close[0]
         h = np.maximum(o, close) * (1 + np.abs(rng.normal(0, 0.008, n)))
@@ -299,7 +296,7 @@ if __name__ == '__main__':
         sig.iloc[(hash(sym) % 20)::30] = rng.choice([-1, 1])
         frames[sym] = pd.DataFrame({'open': o, 'high': h, 'low': l, 'close': close, 'signal': sig}, index=idx)
 
-    eng = PortfolioBacktestEngine(weights={'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366})
+    eng = PortfolioBacktestEngine(weights={'HYPE': 1/3, 'ZEC': 1/3, 'ETH': 1/3})
     res = eng.run(frames)
     print(f"Trades={res['stats'].get('Trades')} TotalRet={res['stats'].get('TotalRet%')}% "
           f"MDD={res['stats'].get('MDD%')}% KillSwitch={res['kill_switch']}")
