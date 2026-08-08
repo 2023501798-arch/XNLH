@@ -2,14 +2,14 @@
 OI 活跃度 + 预测性 IC 监控
 每小时由 systemd timer 执行，发送 Telegram 报告。
 
-推送策略 (v3 — 2026-08-08 V17 无观察期):
+推送策略 (v3 — 2026-08-08 V18 无观察期):
   1. 日报: 每 24h 一次，完整状态概览
   2. 状态变更告警: 任意标的 status 变化时即时推送
      DORMANT→TRADE / TRADE→DORMANT 等
 
-衡量标准:
+衡量标准 (与 regime_gate.py 完全一致):
   1. OI 活跃度 (7日 |oi_chg| 均值) >= 1.452% (P30) — 环境条件
-  2. 预测性 IC (Spearman, 36h前瞻收益) > 0.10 且 p < 0.1 — 因子有效性
+  2. 预测性 IC (Spearman, 36h前瞻收益) > 0.10 — 因子有效性
   两个同时满足才可交易。
 """
 import sys
@@ -33,7 +33,7 @@ from datetime import datetime, timezone
 # ===== 配置 =====
 ACTIVITY_THRESHOLD = 0.014516  # P30 = 1.452%
 IC_THRESHOLD = 0.10            # IC 有效性阈值 (IC>0.10 截掉噪音交易)
-IC_P_THRESHOLD = 0.1           # p 值显著性阈值
+# IC_P_THRESHOLD 已移除 (V18: regime_gate 不检查 p 值)
 IC_RECOVERY_LINE = 0.08        # 平滑 IC 恢复线
 
 DB_ALPHA = '/opt/xnlh/data/alpha_os.db'
@@ -305,7 +305,7 @@ def build_daily_report(results, gate_states, now):
     """构建每日完整报告"""
     lines = []
     lines.append("📊 <b>XNLH 日报</b>")
-    lines.append(f"门槛: OI≥{ACTIVITY_THRESHOLD*100:.3f}% · IC>{IC_THRESHOLD} · p<{IC_P_THRESHOLD}")
+    lines.append(f"门槛: OI≥{ACTIVITY_THRESHOLD*100:.3f}% · IC>{IC_THRESHOLD}")
     lines.append("")
 
     tradeable = []
@@ -451,7 +451,7 @@ def build_change_alert(sym, old_status, new_status, r, now):
 def main():
     now = datetime.now(timezone.utc)
     print(f"[{now.strftime('%Y-%m-%d %H:%M:%S')} UTC] OI 活跃度 + IC 监控")
-    print(f"  标准: 活跃度 >= {ACTIVITY_THRESHOLD*100:.3f}%  AND  IC > {IC_THRESHOLD} (p < {IC_P_THRESHOLD})")
+    print(f"  标准: 活跃度 >= {ACTIVITY_THRESHOLD*100:.3f}%  AND  IC > {IC_THRESHOLD}")
     print("=" * 80)
 
     # ===== 计算所有标的指标 =====

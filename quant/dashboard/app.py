@@ -160,8 +160,8 @@ def index():
 @app.route('/api/overview')
 def api_overview():
     services = []
-    for svc in ['xnlh-shadow', 'xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
-        services.append({'name': svc, 'status': get_service_status(f'{svc}.service')})
+    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'oi-monitor.timer', 'dca']:
+        services.append({'name': svc, 'status': get_service_status(f'{svc}.service') if svc != 'oi-monitor.timer' else get_service_status(svc)})
 
     dbs = []
     for name, path in [('trading_log', DB_TRADING), ('alpha_os', DB_ALPHA)]:
@@ -194,12 +194,13 @@ def api_orders():
 @app.route('/api/trades')
 def api_trades():
     # P0-21: Filter out reconciliation entries, incomplete trades, and non-universe symbols
-    return jsonify(query_db(DB_TRADING, """
+    universe_list = ','.join(repr(s) for s in UNIVERSE)
+    return jsonify(query_db(DB_TRADING, f"""
         SELECT * FROM trades 
         WHERE exit_price IS NOT NULL 
           AND pnl IS NOT NULL
           AND trade_id NOT LIKE 'RECON_%'
-          AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
+          AND symbol IN ({universe_list})
         ORDER BY rowid DESC LIMIT 100
     """))
 
@@ -416,7 +417,8 @@ def api_trade_stats():
     """聚合交易统计 — 用于 V5 面板 Stats Bar。"""
     try:
         # 全量已平仓交易统计
-        rows = query_db(DB_TRADING, """
+        universe_list = ','.join(repr(s) for s in UNIVERSE)
+        rows = query_db(DB_TRADING, f"""
             SELECT 
                 COUNT(*) as total_trades,
                 SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) as wins,
@@ -428,7 +430,7 @@ def api_trade_stats():
             WHERE exit_price IS NOT NULL 
               AND pnl IS NOT NULL
               AND trade_id NOT LIKE 'RECON_%'
-              AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
+              AND symbol IN ({universe_list})
         """)
         
         if not rows or 'error' in rows[0]:
@@ -445,13 +447,13 @@ def api_trade_stats():
         losses = r.get('losses', 0) or 0
         
         # 今日已实现 PnL (UTC 日期)
-        today_rows = query_db(DB_TRADING, """
+        today_rows = query_db(DB_TRADING, f"""
             SELECT COALESCE(SUM(pnl), 0) as today_pnl
             FROM trades
             WHERE exit_price IS NOT NULL
               AND pnl IS NOT NULL
               AND trade_id NOT LIKE 'RECON_%'
-              AND symbol IN ({','.join(repr(s) for s in UNIVERSE)})
+              AND symbol IN ({universe_list})
               AND DATE(exit_time) = DATE('now')
         """)
         today_pnl = today_rows[0].get('today_pnl', 0) if today_rows and 'error' not in today_rows[0] else 0
@@ -630,8 +632,8 @@ def api_system_status():
 
     # Services status
     services = []
-    for svc in ['xnlh-shadow', 'xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'dca']:
-        status = get_service_status(f'{svc}.service')
+    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'oi-monitor.timer', 'dca']:
+        status = get_service_status(f'{svc}.service') if svc != 'oi-monitor.timer' else get_service_status(svc)
         mem_mb = 0
         if status == 'active':
             try:
@@ -999,9 +1001,8 @@ def api_regime_gate():
             'all_dormant': len(tradeable) == 0,
             'thresholds': {
                 'activity': '1.452% (P30)',
-                'ic': 0.03,
-                'ic_p': 0.1,
-                'observation_hours': 48,
+                'ic': 0.10,
+                'observation_hours': 0,
             }
         })
     except Exception as e:

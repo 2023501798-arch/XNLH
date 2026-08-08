@@ -25,10 +25,11 @@ DECISIONS_PATH = os.path.join(BASE_DIR, 'docs', 'DECISIONS.md')
 
 # ── SSH 辅助函数 ──────────────────────────────────────────────────────────────
 def _ssh_sql(query: str) -> str:
+    # Use double quotes for shell wrapper — SQL queries use single quotes for string literals
     cmd = [
         'ssh', '-i', SSH_KEY, '-o', 'ConnectTimeout=8', '-o', 'StrictHostKeyChecking=no',
         f'ubuntu@{SERVER_IP}',
-        f'sqlite3 {TRADING_DB} \'{query}\''
+        f'sqlite3 {TRADING_DB} "{query}"'
     ]
     try:
         result = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
@@ -51,12 +52,11 @@ def _ssh_cmd(cmd_str: str) -> str:
 
 # ── 数据抓取 ──────────────────────────────────────────────────────────────────
 def fetch_equity() -> dict:
-    raw = _ssh_sql('SELECT equity, capital FROM equity ORDER BY rowid DESC LIMIT 1;')
+    raw = _ssh_sql('SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1;')
     if not raw:
         return {'equity': None, 'capital': INITIAL_CAPITAL}
-    parts = raw.split('|')
     try:
-        return {'equity': float(parts[0]), 'capital': float(parts[1]) if len(parts) > 1 and parts[1] else INITIAL_CAPITAL}
+        return {'equity': float(raw), 'capital': INITIAL_CAPITAL}
     except (ValueError, IndexError):
         return {'equity': None, 'capital': INITIAL_CAPITAL}
 
@@ -66,7 +66,8 @@ def fetch_trade_stats() -> dict:
         "SELECT COUNT(*), SUM(CASE WHEN pnl>0 THEN 1 ELSE 0 END), "
         "SUM(CASE WHEN pnl<=0 THEN 1 ELSE 0 END), COALESCE(SUM(pnl),0) "
         "FROM trades WHERE exit_price IS NOT NULL AND pnl IS NOT NULL "
-        "AND trade_id NOT LIKE 'RECON_%';"
+        "AND trade_id NOT LIKE 'RECON_%' "
+        "AND symbol IN ('HYPE','ZEC','ETH');"
     )
     parts = raw.split('|') if raw else []
     if len(parts) == 4:
@@ -86,7 +87,7 @@ def fetch_trade_stats() -> dict:
 
 
 def fetch_positions() -> list:
-    raw = _ssh_sql('SELECT symbol,side,size,entry_price FROM shadow_positions;')
+    raw = _ssh_sql('SELECT symbol,side,quantity,entry_price FROM shadow_positions WHERE quantity > 0;')
     positions = []
     if raw:
         for line in raw.strip().split('\n'):
@@ -120,12 +121,12 @@ def fetch_recent_trades(limit=5) -> list:
 
 
 def fetch_services() -> str:
-    raw = _ssh_cmd('systemctl is-active xnlh-real xnlh-data xnlh-dashboard 2>/dev/null; echo "---"; systemctl is-active oi-monitor.timer 2>/dev/null')
+    raw = _ssh_cmd('systemctl is-active xnlh-real xnlh-data xnlh-dashboard 2>/dev/null; echo "---"; systemctl is-active xnlh-oi-monitor.timer 2>/dev/null')
     return raw if raw else 'unavailable'
 
 
 def fetch_regime_gate() -> str:
-    raw = _ssh_sql('SELECT symbol,state,oi_activity,oi_percentile,ic_value,ic_pvalue,observing_since FROM regime_gate_state;')
+    raw = _ssh_sql('SELECT symbol,state,activity,ic_7d,ic_smooth FROM regime_gate_state;')
     return raw if raw else '(no data)'
 
 

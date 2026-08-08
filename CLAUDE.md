@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V17 | 2026-08-08 | RegimeGate 门控优化 (IC>0.10+OI, 无观察期), 定时启动已设
+> V18 | 2026-08-08 | BTC→ETH 替换 + SYMBOL_CONFIG 集中化, RegimeGate 门控 (IC>0.10+OI, 无观察期), 定时启动已设
 
 ## 项目定位与当前状态
 

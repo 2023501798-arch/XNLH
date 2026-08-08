@@ -134,15 +134,13 @@ class AlphaHealthCenter:
     # Monitor 3: Rolling IC / Alpha Health
     # ============================================================
 
-    def check_alpha_health(self, ic_threshold=0.03) -> Dict:
+    def check_alpha_health(self, ic_threshold=0.10) -> Dict:
         """检查Alpha健康状态。使用预测性IC (因子 vs 前瞻收益率)。
 
-        V16 修正 (2026-08-07):
-          - 旧版用 past_ret (同期收益率) 与 oi_chg 做相关，算的是同期相关性
-            这只能说明 OI 和价格是否同时动，不能说明因子有预测力
-          - 新版用 fwd_ret (36h前瞻收益率) 与 oi_chg 做 Spearman 秩相关
-            这才是真正的预测性IC，与因子验证体系一致
-          - 增加 p 值判断显著性
+        V18 同步 (2026-08-08):
+          - IC 阈值从 0.03 提升至 0.10, 与 regime_gate.py 一致
+          - 移除 p 值判断 (regime_gate V17 已移除, 避免过拟合)
+          - IC 计算方式不变: fwd_ret (36h前瞻) Spearman 秩相关
         """
         from scipy.stats import spearmanr
         results = {}
@@ -184,15 +182,15 @@ class AlphaHealthCenter:
                     # 30-day predictive IC
                     ic_30d, p_30d = spearmanr(data['oi_chg'], data['fwd_ret'])
 
-                    # Health score — 基于预测性IC的显著性和方向
+                    # Health score — 基于预测性IC (V18: 不检查 p 值, 与 regime_gate 一致)
                     health = 100
                     if np.isnan(ic_7d) or np.isnan(ic_30d):
                         health -= 50
                     else:
-                        # IC 必须为正且显著 (因子预测力方向)
-                        if ic_7d < ic_threshold or p_7d > 0.1:
+                        # IC 必须为正且达标 (因子预测力方向)
+                        if ic_7d < ic_threshold:
                             health -= 30
-                        if ic_30d < ic_threshold or p_30d > 0.1:
+                        if ic_30d < 0:  # 30D 只看方向, 不强求达标
                             health -= 20
                         if abs(ic_7d) < abs(ic_30d) * 0.5:  # IC decay
                             health -= 20
