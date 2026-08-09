@@ -1,3 +1,6 @@
+# Secrets
+.env
+
 # IDE / Tools
 .qoder/
 .trae-html-share-packages/
