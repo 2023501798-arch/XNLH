@@ -21,7 +21,7 @@ def load_all_symbol_data():
         os_db_path = '/opt/xnlh/data/alpha_os.db'
 
     conn = sqlite3.connect(os_db_path)
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {}
 
     for sym in symbols:

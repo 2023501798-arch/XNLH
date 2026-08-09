@@ -18,6 +18,7 @@ ROOT = str(Path(__file__).resolve().parents[1])
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
 
+from trading.strategy_config import UNIVERSE, WEIGHTS
 from backtest.engine import SLTPEngine, check_signal_causality
 from backtest.portfolio_engine import PortfolioBacktestEngine
 
@@ -222,7 +223,7 @@ def test_b61_portfolio_engine_runs():
     n = 400
     idx = pd.date_range('2025-01-01', periods=n, freq='6h', tz='UTC')
     frames = {}
-    for i, sym in enumerate(['BTC', 'HYPE', 'ZEC']):
+    for i, sym in enumerate(UNIVERSE):
         close = 100 * np.cumprod(1 + rng.normal(0.0005, 0.02, n))
         o = np.roll(close, 1); o[0] = close[0]
         h = np.maximum(o, close) * (1 + np.abs(rng.normal(0, 0.008, n)))
@@ -232,7 +233,7 @@ def test_b61_portfolio_engine_runs():
         frames[sym] = pd.DataFrame({'open': o, 'high': h, 'low': l,
                                     'close': close, 'signal': sig}, index=idx)
 
-    eng = PortfolioBacktestEngine(weights={'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366})
+    eng = PortfolioBacktestEngine(weights=WEIGHTS)
     res = eng.run(frames)
     assert res['stats'].get('Trades', 0) > 0
     assert len(res['equity']) == n
@@ -248,14 +249,14 @@ def test_b62_kill_switch_triggers_on_deep_drawdown():
     close = 100 * np.cumprod(1 + np.full(n, -0.01))
     o = np.roll(close, 1) / (1 + np.full(n, -0.01)); o[0] = 100
     frames = {}
-    for sym in ['BTC', 'HYPE', 'ZEC']:
+    for sym in UNIVERSE:
         sig = pd.Series(1, index=idx, dtype=int)  # 一直做多
         frames[sym] = pd.DataFrame({
             'open': o, 'high': np.maximum(o, close) + 0.1,
             'low': np.minimum(o, close) - 0.1, 'close': close, 'signal': sig,
         }, index=idx)
 
-    eng = PortfolioBacktestEngine(weights={'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366},
+    eng = PortfolioBacktestEngine(weights=WEIGHTS,
                                   fixed_sl=0.5, trailing_sl=0, take_profit=0,
                                   max_hold_hours=24)
     res = eng.run(frames)

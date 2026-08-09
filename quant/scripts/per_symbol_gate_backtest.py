@@ -21,7 +21,7 @@ ohlcv = pd.read_sql("SELECT * FROM ohlcv_1h", conn)
 oi = pd.read_sql("SELECT * FROM open_interest", conn)
 conn.close()
 
-symbols = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as symbols
 
 print("=" * 90)
 print("PER-SYMBOL ACTIVITY GATE: Trade only symbols with sufficient activity")
@@ -249,7 +249,7 @@ for label, trades in [("A: 全部", trades_a), ("B: 逐标的P30", trades_b), ("
         continue
     
     print(f"\n  {label} (2026-06~08):")
-    for sym in ['BTC', 'HYPE', 'ZEC']:
+    for sym in UNIVERSE:
         sym_recent = recent[recent['symbol'] == sym]
         if len(sym_recent) > 0:
             n = len(sym_recent)

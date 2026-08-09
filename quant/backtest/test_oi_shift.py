@@ -11,8 +11,7 @@ from trading.signal_builder import build_signal
 from backtest.engine import SLTPEngine
 
 DB_PATH = 'd:/XNLH/data/alpha_os.db'
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
-WEIGHTS = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
+from trading.strategy_config import UNIVERSE as SYMBOLS, WEIGHTS
 
 V12_PARAMS = dict(
     fee_taker=0.0005, fee_maker=0.0002,

@@ -64,7 +64,7 @@ def find_alpha_db() -> str:
 def load_data(coins=None, start_date='2024-06-01'):
     """Load raw 1H OI + price data (与实盘数据源物理同源), 保留原始列供 build_signal 使用。"""
     if coins is None:
-        coins = ['BTC', 'HYPE', 'ZEC']
+        coins = ['HYPE', 'ZEC', 'ETH']
 
     db_path = find_alpha_db()
     conn = sqlite3.connect(db_path)
@@ -561,7 +561,7 @@ def gate10_wf_optimization(data, engine):
 
 def run_audit(coins=None, leverage=1.0, start_date='2024-06-01', with_wf=False):
     if coins is None:
-        coins = ['BTC', 'HYPE', 'ZEC']
+        coins = ['HYPE', 'ZEC', 'ETH']
 
     data = load_data(coins, start_date)
     engine = make_engine(leverage=leverage)

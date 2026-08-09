@@ -25,7 +25,7 @@ conn2 = sqlite3.connect('/opt/xnlh/data/funding_binance.db')
 funding = pd.read_sql("SELECT * FROM funding_rate", conn2)
 conn2.close()
 
-symbols = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as symbols
 
 print("=" * 90)
 print("DEEP ANALYSIS: What truly drives factor alpha?")

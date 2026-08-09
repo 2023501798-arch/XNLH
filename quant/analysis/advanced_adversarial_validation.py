@@ -81,7 +81,7 @@ def test_1_parameter_plateau():
     print("  【1/5 参数高原度网格扫描 (Parameter Plateau Audit)】")
     print("=========================================================================")
     
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {sym: load_6h_data(sym) for sym in symbols}
     data_dict = {k: v for k, v in data_dict.items() if v is not None and len(v) > 0}
 
@@ -166,7 +166,7 @@ def test_3_latency_perturbation():
     print("  【3/5 信号报单延迟扰动测试 (Execution Latency Perturbation Test)】")
     print("=========================================================================")
 
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {sym: load_6h_data(sym) for sym in symbols}
     data_dict = {k: v for k, v in data_dict.items() if v is not None and len(v) > 0}
 
@@ -207,7 +207,7 @@ def test_4_edge_death_boundary():
     print("  【4/5 成本与滑点死线边界测试 (Edge Death Boundary Heatmap)】")
     print("=========================================================================")
 
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {sym: load_6h_data(sym) for sym in symbols}
     data_dict = {k: v for k, v in data_dict.items() if v is not None and len(v) > 0}
 
@@ -244,7 +244,7 @@ def test_5_block_bootstrap():
     print("  【5/5 组合清洗 / 随机块重抽样测试 (Block Bootstrap 1,000 Sim)】")
     print("=========================================================================")
 
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {sym: load_6h_data(sym) for sym in symbols}
     data_dict = {k: v for k, v in data_dict.items() if v is not None and len(v) > 0}
 

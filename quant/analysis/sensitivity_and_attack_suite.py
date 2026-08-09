@@ -14,7 +14,7 @@ def run_sensitivity_and_attack_suite():
     os_db_path = 'd:/XNLH/data/alpha_os.db'
     conn = sqlite3.connect(os_db_path)
 
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    symbols = ['HYPE', 'ZEC', 'ETH']
     data_dict = {}
 
     for sym in symbols:

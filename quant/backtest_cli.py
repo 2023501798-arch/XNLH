@@ -11,10 +11,10 @@ Usage examples:
   python backtest.py --start 2025-06-01 --end 2025-12-31
 
   # Single symbol override
-  python backtest.py --start 2026-01-01 --end 2026-07-31 --symbols BTC
+  python backtest.py --start 2026-01-01 --end 2026-07-31 --symbols HYPE
 
   # Custom weights
-  python backtest.py --start 2026-01-01 --end 2026-07-31 --weights BTC:0.30 HYPE:0.334 ZEC:0.366
+  python backtest.py --start 2026-01-01 --end 2026-07-31 --weights HYPE:0.334 ZEC:0.333 ETH:0.333
 
   # Custom risk params
   python backtest.py --start 2026-06-01 --end 2026-07-31 --sl 0.05 --tp 0.05 --trail 0.04
@@ -51,10 +51,9 @@ from backtest.engine import SLTPEngine
 from trading.signal_builder import build_signal
 
 # ------------------------------------------------------------------ #
-# Default strategy config (mirrors trading/strategy_config.py)        #
+# Default strategy config — 从 strategy_config.py 导入 (唯一事实源)     #
 # ------------------------------------------------------------------ #
-DEFAULT_SYMBOLS  = ['BTC', 'HYPE', 'ZEC']
-DEFAULT_WEIGHTS  = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
+from trading.strategy_config import UNIVERSE as DEFAULT_SYMBOLS, WEIGHTS as DEFAULT_WEIGHTS
 DEFAULT_LOOKBACK = 24      # rolling percentile window (bars at 6H)
 DEFAULT_THRESHOLD= 20      # percentile cutoff (top/bottom 20%)
 DEFAULT_SL       = 0.05

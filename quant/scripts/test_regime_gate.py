@@ -3,6 +3,7 @@ sys.path.insert(0, '/opt/xnlh')
 import os
 os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 
+from trading.strategy_config import UNIVERSE
 from trading.regime_gate import regime_gate
 
 status = regime_gate.get_status()
@@ -19,6 +20,6 @@ for sym, s in status.items():
 tradeable = [s for s in status if status[s]['state'] == 'ACTIVE']
 print(f"\nTradeable: {tradeable if tradeable else 'None (all dormant)'}")
 
-for sym in ['BTC', 'HYPE', 'ZEC']:
+for sym in UNIVERSE:
     allowed = regime_gate.check(sym)
     print(f"  check({sym}) = {allowed}")

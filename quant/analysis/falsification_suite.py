@@ -43,8 +43,8 @@ from backtest.engine import SLTPEngine
 from trading.signal_builder import build_signal
 
 # ── Config ──────────────────────────────────────────────────────
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
-WEIGHTS = {'BTC': 0.30, 'HYPE': 0.334, 'ZEC': 0.366}
+SYMBOLS = ['HYPE', 'ZEC', 'ETH']
+WEIGHTS = {'HYPE': 1/3, 'ZEC': 1/3, 'ETH': 1/3}
 LOOKBACK = 24
 THRESHOLD = 20
 SL = 0.05

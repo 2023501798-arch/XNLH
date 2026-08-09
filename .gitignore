@@ -1,53 +1,17 @@
-# Python
-__pycache__/
-*.py[cod]
-*$py.class
-*.so
-.Python
-*.egg-info/
-.eggs/
-
-# 虚拟环境
-.venv/
-env/
-venv/
-
-# IDE
-.vscode/
-.idea/
-*.swp
-*.swo
-
-# 日志和数据
-logs/*.log
-logs/*.db
-cache/*.json
-data/*.json
-data/*.db
-data/*.csv
-quant/data/*.db
-quant/data/*.json
-quant/data/*.csv
-status.json
-risk_state.json
-trading_state.db
-*.duckdb
-
-# 敏感信息
-.env
-config.json
-*.key
-*.secret
-
-# Docker
-*.tar
-
-# 临时文件
-*.tmp
-*.bak
-pids/
-node_modules/
-
-# 生成工具
+# IDE / Tools
 .qoder/
+.trae-html-share-packages/
+__pycache__/
+*.pyc
+.pytest_cache/
 
+# Logs
+*.log
+
+# Data (large files)
+quant/data/*.db
+quant/data/*.db-journal
+
+# Temp
+_tmp_*
+deep_analysis_output.txt

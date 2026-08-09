@@ -23,7 +23,7 @@ ohlcv = pd.read_sql("SELECT * FROM ohlcv_1h", conn)
 oi = pd.read_sql("SELECT * FROM open_interest", conn)
 conn.close()
 
-symbols = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as symbols
 
 print("=" * 90)
 print("OI THRESHOLD ROBUSTNESS VALIDATION")

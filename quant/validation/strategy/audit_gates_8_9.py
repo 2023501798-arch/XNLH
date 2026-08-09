@@ -9,7 +9,7 @@ import sqlite3, pandas as pd, numpy as np
 from backtest.engine import SLTPEngine
 
 db_oi = sqlite3.connect('D:/XNLH/data/binance_metrics.db')
-coins = {'BTC': 'BTCUSDT', 'HYPE': 'HYPEUSDT', 'ZEC': 'ZECUSDT'}
+coins = {'HYPE': 'HYPEUSDT', 'ZEC': 'ZECUSDT', 'ETH': 'ETHUSDT'}
 oi_all = {}
 for name, sym in coins.items():
     df = pd.read_sql(f'SELECT ts, oi_value FROM metrics_5m WHERE symbol="{sym}" ORDER BY ts', db_oi)
@@ -19,7 +19,7 @@ for name, sym in coins.items():
 db_oi.close()
 
 db_p = sqlite3.connect('D:/XNLH/data/clean_data.db')
-price_map = {'BTC': 'BTC-USDT-SWAP', 'HYPE': 'HYPE-USDT-SWAP', 'ZEC': 'ZEC-USDT-SWAP'}
+price_map = {'HYPE': 'HYPE-USDT-SWAP', 'ZEC': 'ZEC-USDT-SWAP', 'ETH': 'ETH-USDT-SWAP'}
 price_all = {}
 for name, sym in price_map.items():
     df = pd.read_sql(f'SELECT ts, open, high, low, close FROM ohlc_1h WHERE symbol="{sym}" ORDER BY ts', db_p)
@@ -49,7 +49,7 @@ print('='*60)
 print('  GATE 8A: BENCHMARK AUDIT')
 print('='*60)
 
-for coin in ['BTC', 'HYPE', 'ZEC']:
+for coin in ['HYPE', 'ZEC', 'ETH']:
     merged = oi_all[coin].join(price_all[coin], how='inner')
     merged['factor'] = merged['oi_value'].pct_change(24)
     merged['factor'] = merged['factor'].replace([np.inf, -np.inf], np.nan)
@@ -94,7 +94,7 @@ print('  GATE 8B: MONTE CARLO (Bootstrap)')
 print(f'{"="*60}')
 
 all_returns = []
-for coin in ['BTC', 'HYPE', 'ZEC']:
+for coin in ['HYPE', 'ZEC', 'ETH']:
     merged = oi_all[coin].join(price_all[coin], how='inner')
     merged['factor'] = merged['oi_value'].pct_change(24)
     merged['factor'] = merged['factor'].replace([np.inf, -np.inf], np.nan)

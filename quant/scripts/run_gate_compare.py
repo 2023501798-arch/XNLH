@@ -9,7 +9,7 @@ from backtest.engine import SLTPEngine
 from trading.signal_builder import build_signal
 
 DB_ALPHA = '/opt/xnlh/data/alpha_os.db'
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as SYMBOLS
 ACT = 0.014516
 
 ENGINE_PARAMS = dict(

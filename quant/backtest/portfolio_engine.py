@@ -11,7 +11,7 @@ B6-2: 回撤 kill switch (10% MDD / 5% 日亏 / 12h 冷却, 与实盘 DrawdownMo
 用法:
     from backtest.portfolio_engine import PortfolioBacktestEngine
     eng = PortfolioBacktestEngine(weights={'HYPE': 1/3, 'ZEC': 1/3, 'ETH': 1/3})
-    result = eng.run({'BTC': d6_btc, 'HYPE': d6_hype, 'ZEC': d6_zec})
+    result = eng.run({'HYPE': d6_hype, 'ZEC': d6_zec, 'ETH': d6_eth})
     # d6_* 需含 open/high/low/close/signal 列, index = 6H UTC
 """
 import math

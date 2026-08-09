@@ -34,8 +34,7 @@ DB_FEATURES = DATA_ROOT / 'features.db'
 DB_KNOWLEDGE = DATA_ROOT / 'knowledge.db'
 DB_ALPHA_REGISTRY = DATA_ROOT / 'alpha_registry.db'
 DB_BINANCE_METRICS = DATA_ROOT / 'binance_metrics.db'
-# ⚠️ 漂移: duckdb 文件已删除, 此路径不再有效
-DB_MARKET_DATA = DATA_ROOT / 'market_data.duckdb'
+# DB_MARKET_DATA: duckdb 文件已删除, 不再使用
 
 # 日志目录
 LOG_DIR = PROJECT_ROOT / 'logs'
@@ -54,28 +53,20 @@ BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 # ============================================================
 
 # 交易标的
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as SYMBOLS
 
 # 符号映射 (本地名 → 交易所名)
 SYMBOL_MAP = {
-    'BTC': 'BTC/USDT:USDT',
-    'ETH': 'ETH/USDT:USDT',
     'HYPE': 'HYPE/USDT:USDT',
     'ZEC': 'ZEC/USDT:USDT',
+    'ETH': 'ETH/USDT:USDT',
 }
 
 # 价格符号映射 (用于回测数据)
 PRICE_MAP = {
-    'BTC': 'BTC-BINANCE',
     'HYPE': 'HYPE-BINANCE',
     'ZEC': 'ZEC-BINANCE',
-}
-
-# 交易所精度要求
-EXCHANGE_PRECISION = {
-    'BTC': {'step': 0.001, 'min_qty': 0.001, 'min_cost': 50},
-    'HYPE': {'step': 0.01, 'min_qty': 0.01, 'min_cost': 5},
-    'ZEC': {'step': 0.001, 'min_qty': 0.001, 'min_cost': 5},
+    'ETH': 'ETH-BINANCE',
 }
 
 # ============================================================
@@ -99,12 +90,8 @@ RISK_PARAMS = {
     'max_positions': 3,    # 最大3个同时持仓
 }
 
-# 仓位分配 (IC加权)
-ALLOCATION_WEIGHTS = {
-    'BTC': 0.30,
-    'HYPE': 0.334,
-    'ZEC': 0.366,
-}
+# 仓位分配 — 从 strategy_config 导入
+from trading.strategy_config import WEIGHTS as ALLOCATION_WEIGHTS
 
 # 初始资金
 INITIAL_CAPITAL = 547.41  # USDT (531.5 + 15.91)
@@ -127,9 +114,7 @@ BACKTEST_PARAMS = {
 # ============================================================
 
 SERVER_HOST = '43.160.193.84'
-# ⚠️ 漂移: 实际 SSH 用户为 'ubuntu' (非 'root')
-# 权威源: CLAUDE.md → ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84
-SERVER_USER = 'root'
+SERVER_USER = 'ubuntu'
 SERVER_XNLH_DIR = '/opt/xnlh'
 
 # ============================================================

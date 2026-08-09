@@ -14,7 +14,7 @@ from backtest.engine import SLTPEngine
 from trading.signal_builder import build_signal
 
 DB_ALPHA = '/opt/xnlh/data/alpha_os.db'
-SYMBOLS = ['BTC', 'HYPE', 'ZEC']
+from trading.strategy_config import UNIVERSE as SYMBOLS
 IC_THRESHOLD = 0.10
 IC_P_THRESHOLD = 0.1
 IC_30D_FLOOR = -0.05

@@ -3,7 +3,7 @@ import sqlite3
 
 conn = sqlite3.connect('/opt/xnlh/data/alpha_os.db')
 
-for sym in ['BTC', 'HYPE', 'ZEC']:
+for sym in UNIVERSE:
     rows = conn.execute(
         'SELECT ts, oi, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT 5',
         (sym,)

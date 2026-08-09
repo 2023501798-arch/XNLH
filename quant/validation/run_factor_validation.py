@@ -53,7 +53,7 @@ def load_factor_data(conn, symbol):
 def main():
     conn = sqlite3.connect('D:/XNLH/data/alpha_os.db')
 
-    symbols = ['BTC', 'HYPE', 'ZEC']
+    from trading.strategy_config import UNIVERSE as symbols
     all_results = []
 
     for symbol in symbols:
