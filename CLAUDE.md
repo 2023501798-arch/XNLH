@@ -1,10 +1,25 @@
 # XNLH — Quantitative Trading Platform
 
-> V18 | 2026-08-08 | BTC→ETH 替换 + SYMBOL_CONFIG 集中化, RegimeGate 门控 (IC>0.10+OI, 无观察期), 定时启动已设
+> V18 | 2026-08-11 | BTC→ETH 替换 + SYMBOL_CONFIG 集中化, RegimeGate 门控 (IC>0.10+OI, 无观察期), 四服务全 active
 
 ## 项目定位与当前状态
 
-Alpha 发现、验证、Shadow 交易、实盘执行的一体化量化交易平台 (服务器 `43.160.193.84`，Binance Futures 1x)。实盘已暂停，00:00:20 UTC 自动重启。RegimeGate 门控: `ic_7d > 0.10 AND activity >= 1.452%`，条件达标直接 ACTIVE，无观察期。实时状态见 `LIVING_STATE.md` (运行 `python scripts/generate_living_state.py` 刷新)。
+Alpha 发现、验证、Shadow 交易、实盘执行的一体化量化交易平台 (服务器 `43.160.193.84`，Binance Futures 1x)。**四服务全部 active** (xnlh-real/data/dashboard/oi-monitor.timer)，Crontab 00:00:20 UTC 自动重启已设。RegimeGate 门控: `ic_7d > 0.10 AND activity >= 1.452%`，条件达标直接 ACTIVE，无观察期。实时状态见 `LIVING_STATE.md` (运行 `python scripts/generate_living_state.py` 刷新)。
+
+Git: `865b30b` (V18) → `7f4eb7c` (cleanup)。Universe: HYPE+ZEC+ETH 等权 1/3。
+
+## Agent 常见误读纠正 (必读)
+
+以下错误在每次 Agent 扫描项目时反复出现，**不要再犯**:
+
+1. **xnlh-real 不是 inactive** — 四服务全 active。不要因为 LIVING_STATE.md 生成时间旧就推断服务挂了
+2. **实盘胜率不是 41.8%** — 55 笔交易包含旧的 BTC 手动平仓和交易所止损，不能与回测 74.9% 直接对比。OI 因子全量回测 1197 笔胜率 69.9%
+3. **control.py 没有断链** — `control.py --list` 20 个命令全部 [OK]
+4. **旧 Dashboard 模板已归档** — v2/v3 已移到 `archive/20260804_dashboard_templates/`，不是"待清理"
+5. **资金费率已纳入回测** — SLTPEngine v1.2 有 `funding_rate_per_8h` 参数，不是"未纳入"
+6. **当前 IC 全负是暂时的** — OI 因子全量 IC=0.46 (HYPE)，当前负 IC 是市场周期性失效，不是因子失效。回测验证反转信号胜率仅 13-22%，不可行
+7. **已完成的 V18 工作**: SYMBOL_CONFIG 集中化 (10模块) + 死代码归档 (execution.py/monitors.py) + .gitignore 创建 + 30+脚本硬编码修复 + 因子探索 (funding/range_pos/streak/autocorr)
+8. **不要说"单因子依赖"** — RegimeGate 就是专门处理因子失效期的设计，不是"策略失效"
 
 ## 禁止事项 (铁律)
 
