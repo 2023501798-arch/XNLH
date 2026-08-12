@@ -126,7 +126,10 @@ class PortfolioBacktestEngine:
             funding = self._funding_between(p['entry_ts'], ts) * self.funding_rate_per_8h
             net_pnl = upnl - p['locked'] * (fee_total + funding)
             cash += p['locked'] + net_pnl
-            cap_ret = net_pnl / self.initial_capital  # 相对初始资金的权益变动
+            # B-FIX: cap_ret 应除以入场时权益, 而非初始资金
+            # 旧代码 net_pnl / initial_capital 在复利下会严重夸大后期交易的 capital_return
+            entry_eq = p.get('entry_equity', self.initial_capital)
+            cap_ret = net_pnl / entry_eq if entry_eq > 0 else 0.0
             trades.append({
                 'symbol': sym, 'direction': p['dir'],
                 'entry_idx': p['entry_idx'], 'exit_idx': idx,
@@ -136,7 +139,7 @@ class PortfolioBacktestEngine:
                 'funding_paid': round(funding, 6),
                 'net_return': gross - fee_total - funding,
                 'capital_return': cap_ret, 'return': cap_ret,
-                'pos_size': p['locked'] / self.initial_capital, 'leverage': 1.0,
+                'pos_size': p['locked'] / p.get('entry_equity', self.initial_capital), 'leverage': 1.0,
                 'mae': 0.0, 'mfe': 0.0, 'initial_stop': p['initial_stop'],
             })
 
@@ -248,6 +251,7 @@ class PortfolioBacktestEngine:
                     positions[sym] = {
                         'dir': sig, 'qty': qty, 'locked': cost,
                         'entry_price': entry_price, 'entry_ts': ts, 'entry_idx': idx,
+                        'entry_equity': equity_now,  # B-FIX: 记录入场时权益, 供 cap_ret 正确计算
                         'stop': stop_price, 'initial_stop': stop_price,
                         'tp': entry_price + self.take_profit * entry_price * sig if self.take_profit > 0 else None,
                         'peak': entry_price, 'prev_h': None, 'prev_l': None,

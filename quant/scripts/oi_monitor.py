@@ -1,4 +1,4 @@
-﻿"""
+﻿﻿"""
 OI 活跃度 + 预测性 IC 监控
 每小时由 systemd timer 执行，发送 Telegram 报告。
 
@@ -144,7 +144,7 @@ def calc_predictive_ic(sym):
             JOIN ohlcv_1h p ON oi.ts = p.ts AND oi.symbol = p.symbol
             WHERE oi.symbol=?
             ORDER BY oi.ts DESC
-            LIMIT 250
+            LIMIT 800
         ''', conn, params=(sym,))
     finally:
         conn.close()

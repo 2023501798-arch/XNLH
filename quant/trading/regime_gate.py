@@ -156,7 +156,7 @@ class RegimeGate:
                     JOIN ohlcv_1h p ON oi.ts = p.ts AND oi.symbol = p.symbol
                     WHERE oi.symbol=?
                     ORDER BY oi.ts DESC
-                    LIMIT 250
+                    LIMIT 800
                 ''', conn, params=(sym,))
 
             if len(data) < 200:
