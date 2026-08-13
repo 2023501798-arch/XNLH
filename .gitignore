@@ -17,4 +17,5 @@ quant/data/*.db-journal
 
 # Temp
 _tmp_*
+_*.py
 deep_analysis_output.txt

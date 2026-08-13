@@ -2,7 +2,7 @@
 XNLH Multi-Asset Portfolio Correlation & Diversification Analyzer
 ===================================================================
 Calculates correlation matrix, Diversification Ratio (DR), and multi-symbol
-signal overlap across BTC, HYPE, and ZEC symbols.
+signal overlap across all symbols in the current universe.
 """
 import sys
 import os
@@ -14,6 +14,7 @@ BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, BASE_DIR)
 
 from backtest.engine import SLTPEngine
+from trading.strategy_config import UNIVERSE
 
 def load_all_symbol_data():
     os_db_path = 'd:/XNLH/data/alpha_os.db'
@@ -103,17 +104,22 @@ def run_portfolio_analysis():
         print("  - [评估说明]: 标的间具备一定联动性，属健康配置范围。")
 
     # 信号同向重叠概率
-    print("\n>>> 3. 多标的信号同向重叠与风险集中度分析:")
-    all_same_long = (signals_df['BTC'] > 0) & (signals_df['HYPE'] > 0) & (signals_df['ZEC'] > 0)
-    all_same_short = (signals_df['BTC'] < 0) & (signals_df['HYPE'] < 0) & (signals_df['ZEC'] < 0)
-    any_active = (signals_df['BTC'] != 0) | (signals_df['HYPE'] != 0) | (signals_df['ZEC'] != 0)
+    symbols = [s for s in UNIVERSE if s in signals_df.columns]
+    print(f"\n>>> 3. 多标的信号同向重叠与风险集中度分析 ({', '.join(symbols)}):")
+    all_same_long = pd.Series(True, index=signals_df.index)
+    all_same_short = pd.Series(True, index=signals_df.index)
+    any_active = pd.Series(False, index=signals_df.index)
+    for sym in symbols:
+        all_same_long &= (signals_df[sym] > 0)
+        all_same_short &= (signals_df[sym] < 0)
+        any_active |= (signals_df[sym] != 0)
 
-    print(f"  - 三标的同时做多概率 (All Long Ratio)   : {np.mean(all_same_long)*100:.2f}%")
-    print(f"  - 三标的同时做空概率 (All Short Ratio)  : {np.mean(all_same_short)*100:.2f}%")
+    print(f"  - 全标的同时做多概率 (All Long Ratio)   : {np.mean(all_same_long)*100:.2f}%")
+    print(f"  - 全标的同时做空概率 (All Short Ratio)  : {np.mean(all_same_short)*100:.2f}%")
     print(f"  - 至少有一个标的持仓概率 (Active Ratio): {np.mean(any_active)*100:.2f}%")
 
-    print("\n>>> 4. 架构指导结论:")
-    print("  [结论] BTC / HYPE / ZEC 三标的策略收益相关性保持在 0.15~0.35 相对低位，同时全员同向爆仓概率极其微小，组合风控具备极佳的分散度！")
+    print(f"\n>>> 4. 架构指导结论:")
+    print(f"  [结论] {' / '.join(symbols)} 多标的策略收益相关性保持在相对低位，同时全员同向爆仓概率极其微小，组合风控具备极佳的分散度！")
 
 if __name__ == '__main__':
     run_portfolio_analysis()

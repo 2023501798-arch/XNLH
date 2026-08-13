@@ -1,5 +1,8 @@
-"""Fetch OKX K-line data for BTC/ETH/HYPE/ZEC"""
-import requests, sqlite3, pandas as pd, time
+"""Fetch OKX K-line data for all symbols in current universe"""
+import requests, sqlite3, pandas as pd, time, sys, os
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))))
+from trading.strategy_config import UNIVERSE
 
 PROXY = {'http': 'http://127.0.0.1:10808', 'https': 'http://127.0.0.1:10808'}
 DB_PATH = 'D:/XNLH/data/okx_klines.db'
@@ -33,7 +36,8 @@ def fetch(inst_id, bar='1H'):
     return records
 
 db = sqlite3.connect(DB_PATH)
-for name, inst in [('BTC','BTC-USDT-SWAP'),('ETH','ETH-USDT-SWAP'),('HYPE','HYPE-USDT-SWAP'),('ZEC','ZEC-USDT-SWAP')]:
+for name in UNIVERSE:
+    inst = f'{name}-USDT-SWAP'
     print(f'{name}: fetching...', flush=True)
     records = fetch(inst)
     if records:

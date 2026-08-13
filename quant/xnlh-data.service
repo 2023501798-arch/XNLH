@@ -10,7 +10,6 @@ ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/run_datacollect.py
 Restart=always
 RestartSec=10
 MemoryMax=512M
-MemoryLimit=512M
 StandardOutput=append:/opt/xnlh/data/logs/datacollect.log
 StandardError=append:/opt/xnlh/data/logs/datacollect.log
 
