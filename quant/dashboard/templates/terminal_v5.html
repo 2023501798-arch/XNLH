@@ -933,104 +933,70 @@ function renderOICharts() {
 }
 
 // =====================
-// SVG: IC HISTORY CHART
+// SVG: IC HISTORY CHART (compact rows, matches OI Trends style)
 // =====================
 function renderICChart() {
   const container = document.getElementById('ic-chart-body');
   if (!container) return;
   const symbols = ['HYPE', 'ZEC', 'ETH'];
   const colors = { HYPE: '#00E5FF', ZEC: '#B388FF', ETH: '#FFB800' };
+  let html = '';
 
-  // Determine common X axis length
-  let maxLen = 0;
-  symbols.forEach(sym => {
-    const d = DATA.icHistory[sym];
-    if (d && d.length > maxLen) maxLen = d.length;
-  });
-  if (maxLen < 2) {
-    container.innerHTML = '<div style="color:var(--text3);font-size:11px;padding:8px 0">Loading IC history...</div>';
-    return;
-  }
-
-  const w = 800, h = 180;
-  const padL = 40, padR = 10, padT = 12, padB = 28;
-  const chartW = w - padL - padR;
-  const chartH = h - padT - padB;
-
-  // Y range: -0.5 to +0.5
-  const yMin = -0.5, yMax = 0.5;
-  const yScale = (v) => padT + (1 - (v - yMin) / (yMax - yMin)) * chartH;
-
-  let svg = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto">`;
-
-  // Background
-  svg += `<rect x="${padL}" y="${padT}" width="${chartW}" height="${chartH}" fill="#050505" rx="2"/>`;
-
-  // Y-axis grid lines and labels
-  const yTicks = [-0.5, -0.25, 0, 0.1, 0.25, 0.5];
-  yTicks.forEach(v => {
-    const y = yScale(v);
-    const isZero = v === 0;
-    const isThreshold = v === 0.1;
-    const strokeColor = isThreshold ? '#00FF41' : isZero ? '#333' : '#1a1a1a';
-    const strokeWidth = isThreshold ? 1 : isZero ? 0.8 : 0.4;
-    const dashArray = isThreshold ? '4,2' : 'none';
-    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w - padR}" y2="${y.toFixed(1)}" stroke="${strokeColor}" stroke-width="${strokeWidth}" stroke-dasharray="${dashArray}" opacity="${isThreshold ? 0.5 : 1}"/>`;
-    const labelColor = isThreshold ? '#00FF41' : v >= 0 ? '#555' : '#555';
-    svg += `<text x="${padL - 6}" y="${(y + 3).toFixed(1)}" fill="${labelColor}" font-size="9" text-anchor="end" font-family="JetBrains Mono">${v >= 0 ? '+' : ''}${v.toFixed(2)}</text>`;
-  });
-
-  // Threshold label
-  svg += `<text x="${w - padR}" y="${(yScale(0.1) - 3).toFixed(1)}" fill="#00FF41" font-size="8" text-anchor="end" opacity="0.6">IC threshold 0.10</text>`;
-
-  // X-axis: show first, middle, last timestamps
-  const xScale = (idx) => padL + (idx / (maxLen - 1)) * chartW;
-  const firstData = DATA.icHistory[symbols.find(s => DATA.icHistory[s] && DATA.icHistory[s].length === maxLen)] || [];
-  if (firstData.length >= 2) {
-    const xLabels = [0, Math.floor(maxLen / 2), maxLen - 1];
-    xLabels.forEach(i => {
-      const x = xScale(i);
-      const ts = firstData[i] ? firstData[i].ts : '';
-      svg += `<text x="${x.toFixed(1)}" y="${(h - padB + 14).toFixed(1)}" fill="#444" font-size="8" text-anchor="middle" font-family="JetBrains Mono">${ts}</text>`;
-    });
-  }
-
-  // Draw lines for each symbol
   symbols.forEach(sym => {
     const data = DATA.icHistory[sym];
     if (!data || data.length < 2) return;
     const color = colors[sym];
+    const w = 500, h = 36, pad = 3;
 
-    // Build path
+    // Y range centered on 0, auto-scale to data
+    const vals = data.map(d => d.ic);
+    const rawMax = Math.max(...vals, 0.1);
+    const rawMin = Math.min(...vals, -0.1);
+    const yMax = Math.max(rawMax, 0.15);
+    const yMin = Math.min(rawMin, -0.15);
+    const yRange = yMax - yMin || 1;
+    const yScale = v => pad + (1 - (v - yMin) / yRange) * (h - pad * 2);
+    const zeroY = yScale(0);
+    const threshY = yScale(0.1);
+
     const points = data.map((d, i) => {
-      const x = padL + (i / (maxLen - 1)) * chartW;
+      const x = pad + (i / (data.length - 1)) * (w - pad * 2);
       const y = yScale(d.ic);
       return [x, y];
     });
 
     const linePath = points.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-    svg += `<path d="${linePath}" fill="none" stroke="${color}" stroke-width="1.2" opacity="0.85"/>`;
-
-    // Last point dot
+    const areaPath = linePath + ` L${(w-pad).toFixed(1)},${h-pad} L${pad},${h-pad} Z`;
     const lastPt = points[points.length - 1];
-    svg += `<circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2.5" fill="${color}"/>`;
-
-    // Latest IC value label
     const lastIC = data[data.length - 1].ic;
-    svg += `<text x="${(lastPt[0] + 5).toFixed(1)}" y="${(lastPt[1] + 3).toFixed(1)}" fill="${color}" font-size="9" font-family="JetBrains Mono">${lastIC >= 0 ? '+' : ''}${lastIC.toFixed(3)}</text>`;
+    const prevIC = data[data.length - 2].ic;
+    const icChg = lastIC - prevIC;
+
+    html += `
+      <div class="fresh-row" style="padding:5px 0">
+        <span class="fresh-sym" style="width:50px">${sym}</span>
+        <div style="flex:1;min-width:0">
+          <svg class="svg-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:28px">
+            <defs>
+              <linearGradient id="icGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stop-color="${color}" stop-opacity="0.08"/>
+                <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
+              </linearGradient>
+            </defs>
+            <line x1="${pad}" y1="${zeroY.toFixed(1)}" x2="${w-pad}" y2="${zeroY.toFixed(1)}" stroke="#2a2a2a" stroke-width="0.4"/>
+            <line x1="${pad}" y1="${threshY.toFixed(1)}" x2="${w-pad}" y2="${threshY.toFixed(1)}" stroke="#00FF41" stroke-width="0.4" stroke-dasharray="2,1" opacity="0.3"/>
+            <path d="${areaPath}" fill="url(#icGrad_${sym})"/>
+            <path d="${linePath}" class="oi-chart-line" stroke="${color}"/>
+            <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="1.5" fill="${color}"/>
+          </svg>
+        </div>
+        <span class="fresh-lag ${lastIC >= 0.1 ? 'ok' : lastIC >= 0 ? 'ok' : 'stale'}" style="width:auto;min-width:70px;text-align:right;white-space:nowrap;flex-shrink:0">
+          ${lastIC >= 0 ? '+' : ''}${lastIC.toFixed(3)} <span style="font-size:10px;color:${icChg >= 0 ? '#00FF41' : '#FF073A'}">${icChg >= 0 ? '↑' : '↓'}${Math.abs(icChg).toFixed(3)}</span>
+        </span>
+      </div>`;
   });
 
-  // Legend
-  let legX = padL + 8;
-  symbols.forEach(sym => {
-    const color = colors[sym];
-    svg += `<rect x="${legX}" y="${padT + 4}" width="8" height="2" fill="${color}" opacity="0.85"/>`;
-    svg += `<text x="${legX + 12}" y="${padT + 8}" fill="${color}" font-size="9" font-family="JetBrains Mono">${sym}</text>`;
-    legX += 60;
-  });
-
-  svg += '</svg>';
-  container.innerHTML = svg;
+  container.innerHTML = html;
 }
 
 // =====================
