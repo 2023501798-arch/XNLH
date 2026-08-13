@@ -1009,6 +1009,72 @@ def api_regime_gate():
         return jsonify({'error': str(e)}), 500
 
 
+@app.route('/api/ic_history')
+def api_ic_history():
+    """IC 历史趋势 — 从原始 OI+OHLCV 数据实时计算滚动 IC 时间序列。
+    
+    与 regime_gate._calc_ic 使用相同的计算方法:
+    - 6H resample
+    - oi_chg = oi_value.pct_change(1)
+    - fwd_ret = close.shift(-6) / close - 1  (36h 前瞻收益)
+    - 滚动 28-bar 窗口 Spearman IC
+    
+    返回每个 symbol 最近 N 个 IC 数据点 (ts, ic) 供前端画趋势图。
+    """
+    from scipy.stats import spearmanr
+    try:
+        conn = sqlite3.connect(DB_ALPHA, timeout=10)
+        results = {}
+        for sym in UNIVERSE:
+            data = pd.read_sql('''
+                SELECT oi.ts, oi.oi_value, p.close
+                FROM open_interest oi
+                JOIN ohlcv_1h p ON oi.ts = p.ts AND oi.symbol = p.symbol
+                WHERE oi.symbol=?
+                ORDER BY oi.ts DESC
+                LIMIT 800
+            ''', conn, params=(sym,))
+            
+            if data.empty or len(data) < 200:
+                results[sym] = []
+                continue
+            
+            data['ts'] = pd.to_datetime(data['ts'], format='mixed', utc=True)
+            data = data.set_index('ts').sort_index()
+            if data.index.has_duplicates:
+                data = data[~data.index.duplicated(keep='last')]
+            
+            d6 = data.resample('6h').last().dropna()
+            d6['oi_chg'] = d6['oi_value'].pct_change(1)
+            d6['fwd_ret'] = d6['close'].shift(-6) / d6['close'] - 1
+            d6 = d6.dropna(subset=['oi_chg', 'fwd_ret'])
+            
+            if len(d6) < 28:
+                results[sym] = []
+                continue
+            
+            # 滚动 28-bar IC
+            ic_points = []
+            for i in range(28, len(d6)):
+                chunk = d6.iloc[i-28:i]
+                valid = chunk.dropna(subset=['oi_chg', 'fwd_ret'])
+                if len(valid) >= 15:
+                    ic, _ = spearmanr(valid['oi_chg'], valid['fwd_ret'])
+                    if not np.isnan(ic):
+                        ic_points.append({
+                            'ts': d6.index[i].strftime('%m-%d %H:%M'),
+                            'ic': round(float(ic), 4),
+                        })
+            
+            # 最近 80 个点 (约 20 天)
+            results[sym] = ic_points[-80:]
+        
+        conn.close()
+        return jsonify(results)
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
 @app.route('/api/control/run/<action>')
 def api_control_run(action):
     """中央控制台 API 接口"""
