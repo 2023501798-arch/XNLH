@@ -32,6 +32,7 @@ if 'XNLH_DATA_DIR' not in os.environ:
 
 from trading.engine import TradingEngine
 
-print("Starting SHADOW Trading Engine...")
-engine = TradingEngine(mode='shadow')
-engine.run(interval=300)
+if __name__ == '__main__':
+    print("Starting SHADOW Trading Engine...")
+    engine = TradingEngine(mode='shadow')
+    engine.run(interval=300)

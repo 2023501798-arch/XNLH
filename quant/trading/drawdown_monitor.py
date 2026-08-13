@@ -40,6 +40,7 @@ class DrawdownMonitor:
         self.peak_equity = 0
         self.consecutive_losses = 0
         self.is_stopped = False
+        self.alert = None  # 外部注入 (engine 创建后赋值), 未注入时 _save_state 异常路径不崩溃
         self.stop_reason = ''
         self.stopped_at = None
 
