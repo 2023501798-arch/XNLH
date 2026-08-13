@@ -4,6 +4,7 @@
 # IDE / Tools
 .qoder/
 .trae-html-share-packages/
+.workbuddy/
 __pycache__/
 *.pyc
 .pytest_cache/

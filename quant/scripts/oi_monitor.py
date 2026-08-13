@@ -1,4 +1,4 @@
-﻿﻿"""
+"""
 OI 活跃度 + 预测性 IC 监控
 每小时由 systemd timer 执行，发送 Telegram 报告。
 
@@ -183,7 +183,11 @@ def calc_predictive_ic(sym):
 
     if len(ic_series) >= 12:
         ic_smooth = np.mean(ic_series[-12:])
-        ic_7d_ago = np.mean(ic_series[-28:16]) if len(ic_series) >= 28 else ic_series[0]
+        # 7日变化: 当前平滑IC 减 7天前(28个6H bar前)的平滑IC
+        if len(ic_series) >= 40:
+            ic_7d_ago = np.mean(ic_series[-40:-28])
+        else:
+            ic_7d_ago = np.mean(ic_series[:12])
         ic_trend = ic_smooth - ic_7d_ago
     else:
         ic_smooth = ic_7d
