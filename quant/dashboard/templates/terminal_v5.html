@@ -735,8 +735,8 @@ async function api(url) {
 async function fetchPositionMonitor() {
   const d = await api('/api/position_monitor');
   if (!d) return;
-  DATA.equity = d.equity || DATA.baseCapital;
-  DATA.baseCapital = d.base_capital || 547.40;
+  DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
+  DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
   DATA.positions = d.details || {};
   // Detect position changes for Toast
@@ -1102,7 +1102,7 @@ let prevPnl = {};
 // =====================
 function renderStats() {
   const s = DATA.stats;
-  if (!s || !s.total_trades) return;
+  if (!s) return;
   const winRate = s.total_trades > 0 ? (s.wins / s.total_trades * 100) : 0;
 
   document.getElementById('stat-trades').textContent = s.total_trades;
@@ -1132,7 +1132,7 @@ function renderStats() {
 function renderEquity() {
   const eq = DATA.equity;
   const base = DATA.baseCapital;
-  if (!eq || !base) return;
+  if (eq == null || base == null) return;
   const pnlPct = base > 0 ? ((eq / base - 1) * 100) : 0;
   const isPos = pnlPct >= 0;
 
@@ -1672,7 +1672,7 @@ function updateTopbar() {
 // =====================
 function updateTodayPnl() {
   const s = DATA.stats;
-  if (!s || !s.today_pnl) return;
+  if (!s) return;
   const todayPnl = s.today_pnl;
   const todayEl = document.getElementById('today-pnl');
   todayEl.textContent = 'TODAY: ' + (todayPnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(todayPnl), 2);
