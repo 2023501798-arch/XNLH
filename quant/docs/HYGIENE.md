@@ -1,17 +1,19 @@
 # HYGIENE.md — 仓库卫生规范
 
-> 合并自: HYGIENE.md + CLEANUP_PROPOSAL.md
-> 最后更新: 2026-08-07
+> 最后更新: 2026-08-16 (V19.1)
 
 ---
 
 ## 检查命令
 
 ```bash
-python scripts/repo_hygiene.py          # 全量检查
-python scripts/repo_hygiene.py --quiet   # 仅输出错误
-python scripts/verify_doc_sync.py        # 文档同步校验
-python scripts/sweep_temp_scripts.py     # 临时脚本归档
+# 数据质量检查
+python data/data_cleaner.py status    # 数据状态摘要
+python data/data_cleaner.py check     # 质量检查
+python data/data_cleaner.py clean     # 清洗修复
+
+# 文档同步校验
+python scripts/verify_doc_sync.py
 ```
 
 ---
@@ -21,11 +23,11 @@ python scripts/sweep_temp_scripts.py     # 临时脚本归档
 1. **禁止修改 archive/** — 归档目录只读
 2. **禁止提交 .env** — API Key 等敏感信息
 3. **禁止提交大文件** — >10MB 文件用 .gitignore
-4. **禁止断链** — control.py 中引用的脚本必须存在
+4. **禁止恢复 OI/LLM 模块** — 已全面弃用, 不要从 archive 恢复
 5. **文档同步** — 代码改动后同步更新 docs/
-6. **嵌套目录** — 禁止 `quant/quant/` 等嵌套副本
-7. **畸形文件** — 禁止 `=`, `*.duckdb` 等无用文件
-8. **文档新鲜度** — docs/*.md 修改不超过 30 天
+6. **时间戳规范** — 所有 DB 时间戳必须为 UTC, 格式 `YYYY-MM-DD HH:MM:SS`
+7. **数据入库前检查** — 新数据必须过 `data_cleaner.py check` 才能使用
+8. **嵌套目录** — 禁止 `quant/quant/` 等嵌套副本
 
 ---
 
@@ -39,66 +41,65 @@ python scripts/sweep_temp_scripts.py     # 临时脚本归档
 
 ---
 
-## 孤儿数据库清理建议
+## 目录卫生
 
-> 状态: 仅建议, 不执行删除。删除前先备份。
+### data/ 目录
 
-### 高优先级 (大文件)
+只允许以下文件:
 
-| 数据库 | 大小 | 说明 | 建议 |
-|--------|------|------|------|
-| `server_pull/orderbook_20260712.db` | 525 MB | 一次性盘口快照 | 删除 |
-| `server_pull/ws_realtime_20260712.db` | 922 MB | 一次性实时数据 | 删除 |
-| `orderbook_local.db` | 333 MB | 本地盘口快照 | 归档 |
+| 文件 | 用途 |
+|------|------|
+| `alpha_os.db` | 生产数据库 |
+| `data_cleaner.py` | 数据清洗工具 |
+| `trading_log.db` | 交易日志 |
+| `shadow_ledger.db` | Shadow 账本 |
+| `README.md` | 目录说明 |
 
-### 低优先级 (小文件)
+其他文件必须移到 `archive_llm/` 或 `backup/`。
 
-| 数据库 | 说明 | 建议 |
-|--------|------|------|
-| `trading.db` | 旧交易数据库 | 删除 (已被 trading_log.db 替代) |
-| `binance_ls_ratio.db` | 大户多空比 | 删除 (已含在 binance_metrics.db) |
-| `binance_realtime.db` | 实时快照 | 删除 |
-| `clean_data.db` (空) | 空数据库 | 删除 |
-| 其他空 .db 文件 | 无数据 | 删除 |
+### quant/ 目录
 
-**可释放空间: ~1783 MB**
+只允许以下活跃子目录:
 
-### 不可删除
+| 目录 | 用途 |
+|------|------|
+| `trading/` | 核心交易引擎 |
+| `backtest/` | 回测引擎 |
+| `research/` | 策略研究 |
+| `dashboard/` | Web 面板 |
+| `scripts/` | 运维脚本 |
+| `data/` | 数据工具 |
+| `docs/` | 文档 |
+| `config/` | 配置 |
+| `tests/` | 测试 |
+| `archive/` | 历史归档 (只读) |
 
-- `alpha_os.db` — 生产必需
-- `trading_log.db` — 生产必需
-- `funding_binance.db` — 生产必需
-- `binance_metrics.db` — 研究活跃
-- `features.db` — 研究活跃
+废弃模块必须移到 `archive/` 下对应日期子目录。
 
 ---
 
 ## 一次性脚本管理
 
 - 一次性调试/分析脚本用 `_` 前缀命名 (如 `_check_pnl.py`)
-- 已归档的一次性脚本在 `scripts/archive20260804/`
-- **每周清理**: 运行 `python scripts/sweep_temp_scripts.py` 自动归档
+- 使用完毕后归档到 `quant/archive/20260815_scratch_cleanup/`
+- **不要在 `scripts/` 下堆积临时脚本**
 
 ---
 
-## 批量变更规则 (双 Agent 场景)
+## 归档规范
 
-1. 先认领: 在 agent_hub 发送 task 认领消息
-2. 再执行: 按里程碑推进, 每完成一档 commit 一次
-3. 留 handoff: 每个里程碑在 `docs/handoffs/` 生成简短交接文档
-4. 不并行: 避免两个 Agent 同时修改同一目录
-5. 验收触发: 完成后发 MSG 给 QODER_LEADER
+归档目录命名: `archive/YYYYMMDD_主题/`
 
----
+已有归档:
 
-## Pre-commit Hook (可选)
-
-```bash
-# .git/hooks/pre-commit
-#!/bin/bash
-cd quant && python scripts/repo_hygiene.py --quiet
-if [ $? -ne 0 ]; then
-    echo "Repository hygiene check failed. Fix errors before committing."
-    exit 1
-fi
-```
+| 目录 | 内容 |
+|------|------|
+| `20260804_btc_strategies/` | 早期 BTC 策略 |
+| `20260804_cleanup/` | 首次清理 |
+| `20260804_dashboard_templates/` | 旧面板模板 |
+| `20260808_dead_code/` | 死代码 |
+| `20260814_scratch/` | 数据调查脚本 |
+| `20260815_llm_abandoned/` | LLM 引擎全套 (已弃用) |
+| `20260815_oi_abandoned/` | OI 因子全套 (已弃用) |
+| `20260815_scratch_cleanup/` | 调试脚本清理 |
+| `202608_data_investigation/` | 时间戳偏移调查 |

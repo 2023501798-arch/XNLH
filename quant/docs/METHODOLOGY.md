@@ -1,152 +1,103 @@
 # METHODOLOGY.md — 方法论与设计规范
 
-> 合并自: backtest_methodology_v1.2.md + regime_feature_matrix.md + FEATURE_STORE_DESIGN.md
-> 最后更新: 2026-08-07
+> 最后更新: 2026-08-15 (V19, dual_mode_1h)
 
 ---
 
-## 一、回测方法论 v1.2 (2026-08-04)
+## 一、回测方法论
 
-> 旧版 (v1.1) 口径下的所有绩效数字作废, 不得作为实盘决策依据。新结论必须标注 `v1.2`。
+### dual_mode_1h 回测规范
 
-### 修复动因
+| 项目 | 要求 |
+|------|------|
+| 数据 | alpha_os.db ohlcv_1h 表, 时间戳格式 `YYYY-MM-DD HH:MM:SS` (UTC) |
+| 标的 | SNDK + SPCX (当前 Universe) |
+| 数据验证 | 回测前必须运行 `python data/data_cleaner.py check` 确认无异常 |
+| 信号函数 | `trading/signal_builder.build_dual_mode_opening_signal()` (物理同源) |
+| 费率 | Taker 0.05% (开仓+平仓均市价) |
+| 滑点 | 0.01% 保守假设 |
+| 杠杆 | 2.0x |
+| 初始资金 | 1000 USDT |
+| 持仓 | hold_hours=3 (信号持续 3 根 1H bar) |
+| EOD | 20:00 UTC 硬清仓 |
+| 去重 | 日桶: 每日每标的仅限一笔, 反转豁免 |
 
-审计发现回测系统与实盘存在多处"看似同源、实际不同参"的分叉, 构成系统性乐观偏差。
+### 关键审计点
 
-### 致命三项 (绩效虚高主因)
+| ID | 检查项 | 要求 |
+|----|--------|------|
+| M1 | 时间戳正确性 | 必须为 UTC, 不能有 +8h 偏移 (历史血坑) |
+| M2 | 信号因果性 | 不能用未来数据计算当前 bar 信号 |
+| M3 | 逐 bar 盯市 | 权益曲线按每根 1H bar 更新, 非仅平仓时刻 |
+| M4 | 费率分腿 | 开仓 Taker 0.05% + 平仓 Taker 0.05% |
+| M5 | EOD 执行 | 20:00 UTC 必须硬平仓, 不能跨夜 |
+| M6 | 动态 SL | 极值±0.3%, 不能用固定百分比替代 |
+| M7 | 日桶去重 | 同一日同一标的不能重复开仓 (反转除外) |
 
-| ID | 问题 | 修复 |
-|----|------|------|
-| B0-1 | `max_hold=24` 被解释为 24 根 6H bar (144h), 实盘为 24 小时 | 新增 `max_hold_hours` 时间单位参数, 自动换算 bar 数 |
-| B0-2 | 费率统一 0.02% (Maker), 实盘开仓/止损/超时均为市价 Taker 0.05% | `fee_taker=0.0005 / fee_maker=0.0002` 分腿计费, 按出场类型映射 |
-| B0-3 | 永续合约资金费完全缺失 | `funding_rate_per_8h=0.0001` 保守假设, 按 UTC 00/08/16 结算点逐 bar 计提 |
+### 历史教训: 时间戳偏移 (2026-08-14)
 
-### 方法论修正
-
-| ID | 问题 | 修复 |
-|----|------|------|
-| B7-1 | 权益只在平仓时刻跳变 → MDD 低估、Sharpe 虚高 | 逐 bar 盯市权益曲线 |
-| B5-3 | "双轨账本"两账本用同一算法, discrepancy 恒为 0 | 账本 A=盯市路径, B=交易清算, flat bar 收敛 <0.5% |
-| B3-1 | Walk-Forward IS 段仅作 warmup, 无检验力 | IS 网格寻优 → OOS 应用 + IS→OOS 衰减追踪 |
-| B3-4 | 无最小交易数门槛 | OOS 合计交易数 >= 100, 否则判"样本不足" |
-| B5-1 | WF 窗口 IS=480/OOS=240 过短 | 默认 IS=960/OOS=480; 窗口数 <3 判"无法验证" |
-| B7-3 | 基准只有 MA20/60 | Gate8 新增随机入场基准 (60次MC), 策略 Sharpe 须超过 95 分位 |
-
-### 信号与数据治理
-
-| ID | 问题 | 修复 |
-|----|------|------|
-| B1-1 | 信号三份实现分叉, 分位窗口排除当前 bar | 统一调用 `trading/signal_builder.build_signal`, 窗口含当前 bar |
-| B1-2 | walk_forward 把含 OOS 的切片交给 signal_func | 新增 `check_signal_causality()` 前视探针 |
-| B8-2 | 硬编码 `D:/XNLH/...` 路径 | 统一走 `db.get_db_path()` / `__file__` 相对推导 |
-
-### 向后兼容
-
-- `SLTPEngine` 旧构造签名 (`fee=`, `max_hold=` bar 单位) 行为完全保留
-- 新参数均为关键字可选参数, 默认回退旧行为
+> **血坑**: `live_data.py` 的 `pd.to_datetime` 未指定 `utc=True`, 导致 UTC+8 服务器时间被当作 UTC 存储, 所有 K 线时间戳偏移 +8 小时。
+>
+> **后果**: 用偏移数据回测 OI 策略得到 74.9% 胜率, 用正确数据重测只有 40.4%。所有基于错误数据的回测结论作废。
+>
+> **修复**: 指定 `utc=True`, 从 Binance Vision 重新下载全量数据, 运行 `data_cleaner.py clean` 统一时间戳格式。
 
 ---
 
 ## 二、验证体系
 
-### 因子验证 (5-Gate)
+### 策略验证流程
 
 ```
-Gate 1: 统计显著性 (IC, 置换检验, ICIR)
-Gate 2: 经济意义 (分位收益, PF, 胜率)
-Gate 3: 稳健性 (Walk-Forward, 费用敏感性)
-Gate 4: 衰减 (IC半衰期)
-Gate 5: 独立性 (相关性, 增量IC)
+假设 → 回测 (全量) → 参数扫描 (108组) → 交叉验证 (MU/BTC/ETH) → Shadow → 实盘
 ```
 
-### 回测审计 (9-Gate)
+### 参数稳健性扫描
 
-```
-Gate 1-4: 数据/信号/执行/PnL完整性
-Gate 5-6: 随机审计/压力测试
-Gate 7-9: 双轨回放/基准/参数稳定性
-```
+- 在冻结参数周围 ±20% 范围内网格扫描
+- 要求: 参数平原 (非尖峰), 邻近参数绩效不低于最优的 70%
+- 当前冻结参数: hold=3, wick=0.38, body=0.55 (108 组扫描确认平原中心)
 
-### 铁律 (回测侧)
+### 交叉验证
 
-1. 绩效数字必须标注方法论版本 (`v1.2` 或旧版)
-2. 新增因子必须过 `validation/pipeline.py` 全部 5 Gate, OOS 交易数 >= 100
-3. `walk_forward(signal_func)` 会自动跑因果性探针
-4. 组合级结论必须用 `backtest/portfolio_engine.py` (共享保证金 + 扫尾仓 + kill switch)
-5. 守护测试在 `tests/test_backtest_fixes.py` (CI 必跑)
+| 验证 | 方法 | 要求 |
+|------|------|------|
+| 标的泛化 | MU (同类美股代币) | PF > 1.5, 胜率 > 55% |
+| 负对照 | BTC/ETH (5 年数据) | 期望收益 ≤ 0 (证明策略非万能) |
+| 时段泛化 | 开盘外时段 | 期望收益 ≤ 0 (证明时段选择性) |
+
+### 铁律
+
+1. 回测前必须验证数据质量 (`data_cleaner.py check`)
+2. 信号必须走 `build_dual_mode_opening_signal()`, 不能另写一份
+3. 参数变更必须重新跑 108 组扫描
+4. 新标的必须独立回测 + 交叉验证
+5. Shadow 阶段不少于 30 笔交易才能评估
 
 ---
 
-## 三、Regime 特征空间设计
+## 三、数据治理
 
-> 设计原则: regime_features ∩ strategy_features ≈ ∅
+### 数据清洗 (data_cleaner.py)
 
-### 策略特征空间
+7 项质量检查:
+1. 重复时间戳 (DUP)
+2. 时间单调性 (ORDER)
+3. 缺口 >72h (GAP, 允许周末停盘)
+4. 零/负价格 (PRICE)
+5. 价格突变 >30% (SPLIT, 拆股预警)
+6. OHLC 逻辑 (high >= low >= open/close)
+7. 时间戳格式 (统一 `YYYY-MM-DD HH:MM:SS`)
 
-| 特征 | 时间框架 | 用途 |
-|------|---------|------|
-| oiv_chg_6h | 6H | OI变化率因子 |
-| 滚动分位数 | 24根6H | 信号阈值 |
+### 数据源
 
-### Regime 特征空间 (正交设计)
+| 数据 | 来源 | 频率 |
+|------|------|------|
+| OHLCV 1H | Binance Vision (月度+日度 zip) | 按需拉取 |
+| 实时行情 | Binance API (云端) | 每 5 分钟 |
 
-#### Trend Structure
-- `ma50_slope` / `ma200_slope` / `slope_divergence` / `trend_curvature`
-- 正交性: 使用 MA50/200 (非策略用的时间框架), 计算斜率/曲率
+### 时间戳规范
 
-#### Volatility State
-- `atr_percentile` / `realized_vol_zscore` / `vol_of_vol`
-- 正交性: 策略用因子值, regime 用 ATR 百分位判断状态
-
-#### Market Efficiency
-- `hurst_proxy` / `autocorr_decay` / `sign_flip_freq`
-- 正交性: 纯统计特征, 与价格无关
-
-#### Flow / Participation
-- `volume_zscore` / `range_expansion` / `breakout_freq`
-- 正交性: 策略不使用成交量数据
-
-### 关键约束
-
-1. 不使用策略已用的特征
-2. 优先使用派生特征 (斜率、曲率、百分位、z-score)
-3. 优先使用不同时间尺度
-
----
-
-## 四、Feature Store 设计
-
-### 数据流
-
-```
-Raw Data (OHLCV, Orderbook, FR, OI)
-    ↓
-Feature Pipeline (统一计算)
-    ↓
-Feature Store (SQLite)
-    ↓
-Consumers (Strategy, IC Scanner, Alpha Factory, Dashboard)
-```
-
-### 存储设计
-
-**表1: feature_values** (核心表)
-- ts, symbol, feature, value, timeframe
-- 索引: (symbol, feature, ts)
-
-**表2: feature_metadata** (特征定义)
-- name, category, description, formula, data_source, lookback
-
-**表3: feature_quality** (特征质量)
-- name, ts, ic_mean, ic_std, n_samples, p_value, status
-
-### 特征分类
-
-| 类别 | 特征示例 | 数据源 |
-|------|---------|--------|
-| Price | ret_3h/6h/12h/24h, vol_3h/6h, dd_6h | OHLCV |
-| Trend | ema_dist, ema_slope, rsi, streak | OHLCV |
-| Volume | vol_ratio, vol_z, vol_accel | OHLCV |
-| Orderbook | imbalance, spread_bps, depth_ratio | 盘口快照 |
-| Cross | eth_ret_1h, btc_vs_eth | 跨标的 |
-| Regime | trend_regime, vol_regime | 派生 |
+- 所有时间戳必须为 **UTC**
+- 格式: `YYYY-MM-DD HH:MM:SS` (空格分隔, 非 `T` 分隔)
+- `pd.to_datetime` 必须指定 `utc=True`

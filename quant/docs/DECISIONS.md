@@ -1,6 +1,87 @@
 ﻿# DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
+> 最后更新: 2026-08-16 (V19.1)
+
+---
+
+## 2026-08-16 (真实账户接入前审计修复 + Telegram + 面板重构)
+
+### 为什么修 SYMBOL_CONFIG 与交易所过滤器对齐？
+- 实测 fapiPublicGetExchangeInfo：SNDKUSDT/SPCXUSDT 均为 stepSize=0.01, minQty=0.01, minNotional=5, tickSize=0.01
+- SPCX 曾误配 step_size/min_qty=0.001 → 真实下单必然被交易所拒收
+- price_precision 曾配 4，tickSize=0.01 下 SL/TP 挂单 (4位小数) 必拒 → 两标的均改为 2
+- 影响文件: strategy_config.py → SYSTEM_MANUAL.md → 本条 (三处同步)
+
+### 为什么修 engine.py balance NameError (P0)？
+- f519593 重构移除 run_cycle 局部 balance 变量但保留引用 → 首个非空信号周期必 NameError，引擎活着但永远开不了仓
+- 修复: 就地安全获取 free margin，失败退回 capital
+
+### 为什么改 alpha_engine timestamp 语义 (P1)？
+- 旧代码传 datetime.now() → engine 迟到入场门 (>65min) bar_age 恒为 0，门禁从未生效
+- 修复: timestamp = 信号 bar 闭合时刻 (bar_close_ts = d.index[-1] + 1H)，迟到入场保护真正生效
+
+### 为什么 Telegram 告警必须配置才能注资？
+- 排查发现服务器全环境无 TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID，alert.py 静默 return False
+- 真实账户下，下单失败/熔断/裸奔补挂等关键告警全部失明 → 列为注资前置条件
+- 配置: @XNLH_bot, chat_id=7667731887, 写入 /opt/xnlh/.env
+- 验证: curl sendMessage 返回 ok=true，用户确认收到测试消息
+
+### 为什么改 alert.py timeout 文字 + 新增 exit reason？
+- 旧代码 timeout 显示 "24H超时强平" — 但 dual_mode_1h 持仓只有 3h，文字误导
+- 新增 `eod` (日内硬清仓) 和 `reversal_signal` (反转信号平仓) 两个缺失的 exit reason 映射
+- 确保所有出场原因在 Telegram 推送时正确翻译为中文
+
+### 为什么做面板 terminal_v5 重构？
+- 旧面板硬编码假数据 (equity $528, trades 72, winrate 45.8%) — 清零后面板显示陈旧数据
+- 旧面板无移动端适配 — 手机看面板横向滚动体验差
+- 服务灯硬编码 on — 服务挂了面板仍显示绿色
+- 重构关键改动:
+  - 空态统一: `emptyHTML()` 函数, 所有面板无数据时显示 `◌ 暂无...`
+  - 布局重排: Equity/Position/Risk 提到首屏 C 位 (作站三角)
+  - 移动端: <768px 交易表格→卡片视图, 底部 Tab Bar 导航, topbar 两行折叠
+  - 服务灯真实驱动: systemd 状态 + 数据新鲜度 30min 阈值
+  - 更新指示器: topbar `updated-ago` 实时显示数据延迟 (绿/黄/红 三级)
+  - 面板折叠: Signal Log / Decision Log / Data Center 默认 collapsed
+  - 无障碍: `prefers-reduced-motion` 支持, 触控目标 ≥40px
+
+---
+
+## 2026-08-15 (V19: OI/LLM 全面弃用 + 仓库大清理 + 文档更新)
+
+### 为什么全面弃用 OI 策略 (oiv_chg_6h)？
+- 2026-08-14 发现 alpha_os.db 中 K 线数据存在 +8 小时时间戳偏移 (live_data.py 的 pd.to_datetime 未指定 utc=True 导致 UTC+8 服务器时间被当作 UTC 存储)
+- 用正确数据重新回测 (2026-01~07, HYPE+ZEC+ETH 等权, RegimeGate 门控): 166 笔, 胜率 40.4%, PF 0.88, 区间复利 -11.32%
+- 之前报告的 74.9% 胜率是基于错误时间戳数据的回测结果，不可信
+- OI 因子在正确数据上表现不佳，决定全面弃用
+
+### 为什么全面弃用 LLM 交易引擎？
+- LLM 实验阶段 (phase0~phase1) 产出了大量 jsonl 结果文件但未能形成稳定可交易的策略
+- LLM 推理成本高、延迟大、不可复现，不适合高频交易场景
+- 双模态策略基于纯规则 (影线/实体/EMA)，可复现、可回测、低延迟
+
+### 为什么选择双模态 1H 开盘策略？
+- 美股开盘时段 (13:00-20:00 UTC) 流动性集中, 信号质量高
+- 双模态设计覆盖两种互补形态: 流动性扫荡 (反转) + 放量突破 (趋势)
+- 108 组参数稳健性扫描确认平原中心 (hold=3, wick=0.38, body=0.55), 不易过拟合
+- MU 交叉验证 + BTC/ETH 五年负对照通过, 证明策略非偶然
+
+### 为什么用动态止损而非固定百分比？
+- 双模态信号的入场点不同 (扫荡 vs 突破), 风险结构不同
+- 扫荡模式: SL = 极值点 ±0.3% (扫荡失败 = 突破成功, 需快速止损)
+- 突破模式: SL = 开盘价 ±0.3% (突破失败 = 回到区间内)
+- 固定 3% 后备兜底, 防止动态 SL 失效
+
+### 为什么用日桶去重而非周期去重？
+- 双模态信号在 14-16 UTC 窗口内触发, 每日最多一笔有意义
+- 日桶粒度比固定小时更灵活 (适应夏/冬令时差异)
+- 反转信号豁免去重 (已平旧仓, 必须开新仓)
+
+### 为什么做仓库大清理？
+- data/ 目录 50 个文件中 30+ 是 LLM 实验残留, 严重影响可读性
+- quant/ 下 12 个废弃模块 (llm/factor_library/features/validation/validators/alpha/alpha_os/engine/ashare 等) 仍在目录中, Agent 每次扫描都误判为"活跃"
+- 清理后: data/ 5 个文件, quant/ 6 个活跃目录 + archive/
+- 归档不删除: 所有废弃模块移到 quant/archive/20260815_*/ 下, 保留完整历史
 
 ---
 

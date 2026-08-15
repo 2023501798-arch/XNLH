@@ -1,7 +1,6 @@
 ﻿# SYSTEM_MANUAL.md — 系统运维手册
 
-> 合并自: server-guide.md + deployment.md + TRADING_SYSTEM_GUIDE.md
-> 最后更新: 2026-08-08 (V17)
+> 最后更新: 2026-08-16 (V19.1, dual_mode_1h + Telegram 告警 + 面板 v5 重构)
 
 ---
 
@@ -12,7 +11,7 @@
 | IP | 43.160.193.84 |
 | 系统 | Ubuntu 24.04 LTS |
 | CPU/内存 | 1 核 / 961 MB |
-| 磁盘 | 40 GB（已用 ~13 GB） |
+| 磁盘 | 40 GB |
 | 用户 | ubuntu |
 | SSH | `ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84` |
 | Python | 3.11 |
@@ -24,11 +23,13 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | inactive | 每10秒 | 实盘交易引擎 (00:00:20 UTC 自动重启) |
-| xnlh-data | active | 每5分钟 | 数据采集 (OHLCV/OI/Funding) |
-| xnlh-dashboard | active | 端口5002 | Web面板 |
-| oi-monitor.timer | active | 每小时 | OI活跃度+IC监控 |
-| dca | 暂停 | — | DCA定投 |
+| xnlh-real | Real 模式 (未注资待命) | 每300秒 | 交易引擎 (dual_mode_1h) |
+| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v5) |
+| oi-monitor | 已弃用 | — | OI 监控 (已归档) |
+| dca | 独立运行 | — | DCA 定投 |
+
+> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取 SNDK/SPCX 1H K线，不再需要独立数据服务。
+> Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常自动推送。
 
 ---
 
@@ -36,17 +37,19 @@
 
 ```
 本地 d:\XNLH\quant\trading\engine.py
-  → 服务器 /opt/xnlh/trading/engine.py (运行时路径, 非 /opt/xnlh/quant/trading/)
+  → 服务器 /opt/xnlh/quant/trading/engine.py (运行时路径)
 
-本地 d:\XNLH\quant\dashboard\app.py
-  → 服务器 /opt/xnlh/dashboard/app.py (服务加载路径)
-  → 服务器 /opt/xnlh/quant/dashboard/app.py (Git仓库路径, 需同步)
+本地 d:\XNLH\quant\dashboard\templates\terminal_v5.html
+  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v5.html
 
-本地 d:\XNLH\quant\scripts\oi_monitor.py
-  → 服务器 /opt/xnlh/quant/scripts/oi_monitor.py
+本地 d:\XNLH\data\alpha_os.db
+  → 服务器 /opt/xnlh/data/alpha_os.db
+
+本地 d:\XNLH\.env
+  → 服务器 /opt/xnlh/.env (含 BINANCE_API_KEY/SECRET + TELEGRAM_BOT_TOKEN/CHAT_ID)
 ```
 
-**关键**: 服务器运行时用 `/opt/xnlh/trading/`，不是 `/opt/xnlh/quant/trading/`。部署时两个路径都要更新。
+> **注意**: 服务器有两个 trading 目录 — `/opt/xnlh/quant/trading/` (源码，scp 目标) 和 `/opt/xnlh/trading/` (旧运行时副本)。`run_real.py` 的 `sys.path` 已修正为 `quant/` 优先，旧目录不再加载。scp 上传到 `quant/trading/` 即可。
 
 ---
 
@@ -54,150 +57,165 @@
 
 ```bash
 # 查看状态
-sudo systemctl status xnlh-real xnlh-data xnlh-dashboard
+sudo systemctl status xnlh-real xnlh-dashboard
 
 # 启动/停止/重启
 sudo systemctl start xnlh-real
 sudo systemctl stop xnlh-real
+sudo systemctl restart xnlh-real
 sudo systemctl restart xnlh-dashboard
 
 # 查看日志
 tail -f /opt/xnlh/data/logs/trading.log
 tail -f /opt/xnlh/data/logs/dashboard.log
-tail -f /opt/xnlh/data/logs/datacollect.log
 
-# OI监控日志
-journalctl -u oi-monitor.service --no-pager -n 20
+# Telegram 告警测试
+curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d chat_id=$TELEGRAM_CHAT_ID -d text=test
 ```
 
 ---
 
-## 五、面板部署 (重要)
-
-修改面板代码后必须:
-1. 同时更新 `/opt/xnlh/dashboard/app.py` 和 `/opt/xnlh/quant/dashboard/app.py`
-2. `rm -rf /opt/xnlh/dashboard/__pycache__`
-3. `sudo systemctl restart xnlh-dashboard`
-
----
-
-## 六、日志路径
-
-| 日志 | 路径 |
-|------|------|
-| 交易引擎 | /opt/xnlh/data/logs/trading.log |
-| 面板 | /opt/xnlh/data/logs/dashboard.log |
-| 数据采集 | /opt/xnlh/data/logs/datacollect.log |
-
-备份: 每天凌晨3点自动备份, 保留7天
-告警: Telegram (信号/开仓/平仓/错误/每日报告)
-
----
-
-## 七、数据库
+## 五、数据库
 
 | 数据库 | 内容 | 路径 |
 |--------|------|------|
-| alpha_os.db | OI + OHLCV (1H) | /opt/xnlh/data/ |
-| trading_log.db | 交易日志+状态+RegimeGate | /opt/xnlh/data/ |
-| funding_binance.db | 资金费率 | /opt/xnlh/data/ |
+| alpha_os.db | OHLCV 1H (6 标的) | `data/alpha_os.db` |
+| trading_log.db | 交易日志+信号+持仓+权益 | `data/trading_log.db` |
+| shadow_ledger.db | Shadow 账本 | `data/shadow_ledger.db` |
+
+数据清洗工具: `python data/data_cleaner.py status` / `check` / `clean` / `fetch SNDK`
 
 ---
 
-## 八、策略参数 (权威源: strategy_config.py)
+## 六、策略参数 (权威源: strategy_config.py)
+
+### 标的配置
+
+| 标的 | 权重 | step_size | min_qty | min_cost | tickSize | 说明 |
+|------|------|-----------|---------|----------|----------|------|
+| SNDK | 75% | 0.01 | 0.01 | 5 | 0.01 | 主仓 (干净窗口 PF 4.15 / WR 68%) |
+| SPCX | 25% | 0.01 | 0.01 | 5 | 0.01 | 次仓 |
+
+> 2026-08-16 与交易所过滤器实测对齐：SPCX stepSize/minQty 曾误配 0.001，price_precision 两标的均改为 2（tickSize=0.01，4 位小数挂单必拒）。
+
+### 策略参数 (v2.0, 冻结 2026-08-15)
 
 | 参数 | 值 | 说明 |
 |------|------|------|
-| 因子 | oiv_chg_6h | OI 6小时变化率 |
-| Lookback | 24根6H K线 | 约6天历史窗口 |
-| 阈值 | 20%分位 | 80th=LONG, 20th=SHORT |
-| TP | 5% | 止盈 |
-| SL | 5% | 固定止损 |
-| Trail | 4% | 移动止损 |
-| MaxHold | 24h | 最大持仓时长 |
-| 杠杆 | 1x | 全仓模式 |
-| Universe | HYPE, ZEC, ETH | 替换 BTC (回测 BTC TP 率仅 6.6%) |
-| 轮询间隔 | 10秒 | |
-| 信号周期 | 6H | UTC 00:00, 06:00, 12:00, 18:00 |
+| 因子 | dual_mode_1h | 双模态 1H 开盘策略 |
+| hold_hours | 3 | 持仓时长 (信号持续 3 根 1H bar) |
+| wick_threshold | 0.38 | 模态 A: 影线占比阈值 |
+| body_threshold | 0.55 | 模态 B: 实体占比阈值 |
+| timeframe | 1h | K 线频率 |
+| session | 13:00-20:00 UTC | 美股开盘时段 |
+| 入场窗 | 14-16 UTC | 信号触发窗口 |
+| EOD | 20:00 UTC | 日内硬清仓 |
+| 杠杆 | 2.0x | 全仓模式 |
+| 初始资金 | 1000 USDT | Shadow 起始 |
+| max_positions | 2 | 最大同时持仓 |
+
+### 风控参数
+
+| 参数 | 值 | 说明 |
+|------|------|------|
+| fixed_sl | 3% | 硬止损 (动态 SL 优先) |
+| trailing_sl | 1.5% | 移动止损 |
+| take_profit | 15% | 硬止盈 (2026-08-15 用户指令; 交易所TP单+引擎兜底, 日常出场靠 trailing) |
+| max_hold_hours | 3 | 持仓最长 3 小时 |
+| max_daily_loss | 5% | 日亏限额 |
+| max_position_pct | 80% | 单仓占比上限 |
 
 > 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
 
 ---
 
-## 九、信号生成流程
+## 七、信号生成流程 (dual_mode_1h)
 
 ```
-每10秒轮询
+每300秒轮询 (5分钟 cycle)
     ↓
-获取1H OI + OHLCV 数据
+cycle_hook: 直连 fapi.binance.com 拉取 SNDK/SPCX 各 40 根 1H K线
     ↓
-聚合到6H bar (resample('6h').last())
+从 alpha_os.db 取最近 200 根 1H K线
     ↓
-检查最新6H bar是否闭合 (左标签, 当前时间必须在下一6H期间内)
+调用 build_dual_mode_opening_signal() (物理同源)
     ↓
-未闭合 → 跳过
-已闭合 → 计算 oiv_chg_6h 因子值
+计算 EMA9/EMA21, 影线占比, 实体占比, 开盘区间
     ↓
-因子 >= 80th 分位 → LONG
-因子 <= 20th 分位 → SHORT
-中间区间 → FLAT (平仓信号)
+判断 14-16 UTC 窗口内是否触发:
+    模态 A (流动性扫荡): 影线 > 38% + 站回 EMA21
+    模态 B (放量突破): 实体 > 55% + 突破开盘区间 + 顺 EMA9
     ↓
-FLAT 信号处理 (平仓, 不受门控影响)
+触发 → 设置方向 (LONG/SHORT) + 动态 SL (极值±0.3%)
     ↓
-RegimeGate 检查 (反转之前! 不达标的标的不开仓/反转)
+信号 timestamp = bar 闭合时刻 (非生成时刻, P1-FIX)
     ↓
-反转平仓+开新仓 (只处理未被拦的标的)
+迟到入场门: bar_age > 65min → 拒入
     ↓
-去重锁检查 (per-symbol, 6H周期, 只拦新开仓)
+日桶去重: 每日每标的仅限一笔 (反转豁免)
     ↓
-信号DB日志 (EXECUTED/GATE_BLOCKED/REVERSAL/HOLDING)
+Risk Controller 审批 → Order Manager → Exchange
     ↓
-Risk Controller → Order Manager → Exchange
+Telegram 推送信号/开仓/平仓通知
+    ↓
+20:00 UTC: EOD 硬清仓 (信号归零)
 ```
 
 ---
 
-## 十、信号去重逻辑
+## 八、信号逻辑详解
 
-- `alpha_engine.py` 永远返回真实信号 (LONG/SHORT/FLAT), 不做去重
-- `engine.py` 的去重只拦全新开仓 (`symbol not in positions`)
-- FLAT 平仓信号不被去重
+### 模态 A: 流动性扫荡 (Liquidity Sweep)
+
+- **条件**: 当前或前一根 K 线的下影线 (做多) / 上影线 (做空) 占比 > 38%
+- **确认**: 收盘价站回 EMA21 上方 (做多) / 下方 (做空)
+- **方向**: 收盘 > 开盘 = 多; 收盘 < 开盘 = 空
+- **动态 SL**: 做多 = min(当前低, 前低) × 0.997; 做空 = max(当前高, 前高) × 1.003
+
+### 模态 B: 放量突破 (Clean Breakout)
+
+- **条件**: 收盘价突破首根 K 线的开盘区间 (Range High / Low)
+- **确认**: 实体占比 > 55% + 收盘在 EMA9 方向侧
+- **方向**: 突破 Range High 做多; 突破 Range Low 做空
+- **动态 SL**: 做多 = 开盘价 × 0.997; 做空 = 开盘价 × 1.003
+
+### 日桶去重
+
+- `alpha_engine.py` 永远返回真实信号，不做去重
+- `engine.py` 的日桶逻辑: 每日每标的仅限一笔新开仓
 - 反转信号豁免去重 (已平旧仓, 必须开新仓)
-- `last_signal_hour` 在订单 FILLED 后才保存 (防止下单失败锁死周期)
+- `last_signal_hour` 在订单 FILLED 后才保存
 
 ---
 
-## 十一、RegimeGate 自动门控 (V17)
-
-- 模块: `trading/regime_gate.py` (单例 `regime_gate`)
-- 双重门控: OI 活跃度 >= P30 (1.452%) + 预测性 IC 7D > 0.10
-- 无观察期: V17 移除 (避免过拟合), 条件达标直接 ACTIVE
-- 状态机: DORMANT → ACTIVE (双达标即放行) → DORMANT (任一恶化立即降级)
-- 持久化: `regime_gate_state` 表 (trading_log.db)
-- 集成: engine.py `run_cycle()` 反转平仓**之前**过滤 (不达标标的旧仓位保留, 由 TP/SL/Trail 保护)
-- 不影响平仓: FLAT/TP/SL/Trail 不受门控影响
-- 信号日志: GATE_BLOCKED 状态 (被拦信号不再误记为 EXECUTED)
-- 面板 API: `/api/regime_gate`
-
----
-
-## 十二、出场规则
+## 九、出场规则
 
 | 出场类型 | 触发条件 | 执行方式 |
 |----------|----------|----------|
-| 止盈 (TP) | 价格到达 +5% | 交易所条件单 STOP_MARKET |
-| 止损 (SL) | 价格到达 -5% | 交易所条件单 STOP_MARKET |
-| 移动止损 (Trail) | 从峰值回撤 4% | 引擎每10秒检查 (6H bar闭合时更新peak) |
-| 超时 (MaxHold) | 持仓 > 24h | 引擎市价平仓 |
-| 信号平仓 (FLAT) | 反转信号 | 引擎市价平仓 |
+| 动态 SL | 价格触及极值±0.3% | 引擎检查 (Shadow) / 交易所条件单 (Real) |
+| 固定 SL | PnL < -3% | 后备兜底 (防交易所条件单失效) |
+| Trailing | 从峰值回撤 1.5% | 引擎每10秒检查 (1H bar 闭合时更新 peak) |
+| 超时 | 持仓 > 3h | 引擎市价平仓 |
+| EOD | 20:00 UTC | 信号归零, 硬清仓 |
+
+> Shadow 模式: peak 在 1H bar 闭合时更新 (与回测口径一致)
+> Real 模式: peak 在 1H bar 闭合时更新, 交易所条件单同时挂出
 
 ---
 
-## 十三、部署流程
+## 十、RegimeGate (已弃用)
+
+OI 门控已随 OI 策略全面弃用。`trading/regime_gate.py` 保留为空壳 (始终返回 True)，防止 import 报错。
+
+dual_mode_1h 不需要门控 — 信号本身自带时序过滤 (14-16 UTC 窗口 + 日桶去重)。
+
+---
+
+## 十一、部署流程
 
 1. 本地修改代码并测试
 2. SCP 上传到服务器
-3. 同步到运行时路径 (`/opt/xnlh/trading/`) 和 Git路径 (`/opt/xnlh/quant/trading/`)
+3. 同步到运行时路径
 4. 重启 systemd 服务
 5. 检查日志确认运行正常
 6. MD5 校验本地与云端一致
@@ -213,51 +231,78 @@ ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84 "rm -rf /opt/xnlh/trading/__pycache_
 
 ---
 
-## 十四、DCA 定投系统 (暂停)
+## 十二、DCA 定投系统 (独立)
 
 面板地址: http://43.160.193.84:5001/
-代码目录: `/opt/xnlh/dca/`
+代码目录: `dca/`
 
 ```bash
-# 查看状态
 sudo systemctl status dca
-# 启动/停止
-sudo systemctl start dca
-sudo systemctl stop dca
-# 查看日志
 tail -50 /opt/xnlh/dca/logs/dca.log
 ```
 
 ---
 
-## 十五、6H K线时间映射
+## 十三、数据清洗工具
 
-| 6H Bar (UTC) | 运行区间 (UTC) | 闭合时刻 (UTC) | 北京时间触发 |
-|:---|:---|:---|:---|
-| 12:00 | 12:00~18:00 | 18:00 | 次日 02:00 |
-| 18:00 | 18:00~24:00 | 00:00 | 次日 08:00 |
-| 00:00 | 00:00~06:00 | 06:00 | 当日 14:00 |
-| 06:00 | 06:00~12:00 | 12:00 | 当日 20:00 |
+```bash
+# 数据状态摘要
+python data/data_cleaner.py status
+
+# 质量检查 (全部标的)
+python data/data_cleaner.py check
+
+# 清洗修复 (去重/排序/格式统一)
+python data/data_cleaner.py clean
+
+# 拉取最新数据
+python data/data_cleaner.py fetch SNDK
+python data/data_cleaner.py fetch SPCX
+
+# 全流程
+python data/data_cleaner.py all
+```
+
+7 项质量检查: 重复时间戳 / 时间单调性 / 缺口 >72h / 零负价格 / 价格突变 >30% / OHLC 逻辑 / 时间戳格式
 
 ---
 
-## 十六、回测绩效基准 (2025.06-2026.07)
+## 十四、Telegram 告警
 
-| 指标 | 值 |
-|------|-----|
-| 总交易笔数 | 1,197 |
-| 胜率 | 69.9% (835胜 362负) |
-| 总收益 | +570% |
-| 盈利因子 | 4.11 |
-| 引擎 | SLTPEngine (fee=0.05%, slippage=0.01%) |
-| 门控后 (IC>0.10+OI) | 513笔, 胜率74.9%, PF 4.91 |
+Bot: @XNLH_bot (量化报警)
+配置: `/opt/xnlh/.env` 中 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`
+
+| 事件 | 格式 | 触发时机 |
+|------|------|----------|
+| 信号生成 | 🟢/🔴 策略信号 | 信号方向非 FLAT 时 |
+| 开仓 | 🟢/🔴 实盘开仓 | 订单 FILLED 后 |
+| 平仓 | 💰/💸 实盘平仓 | 含盈亏+原因 (SL/Trail/TP/Timeout/EOD/Reversal) |
+| 异常 | 🚨 系统报警 | 引擎异常、熔断等 |
+
+> 未配置 token 时 `alert.py` 静默 `return False`，不阻塞交易流程。
 
 ---
 
-## 十七、已知限制
+## 十五、面板 (terminal_v5) 重构
 
-1. 单因子依赖 (oiv_chg_6h), 因子失效则策略失效
-2. 1x杠杆限制资金效率
-3. 移动止损由引擎轮询检查, 非交易所条件单 (有10秒延迟)
-4. 资金费率未纳入回测成本
+2026-08-16 面板全面重构，关键改进:
 
+| 改进 | 说明 |
+|------|------|
+| 布局重排 | Equity/Position/Risk 作战三角提到首屏 C 位; Market Radar/Session 下移 |
+| 空态统一 | 所有面板无数据时显示 `◌ 暂无...` 而非旧数据/假数据 |
+| 移动端适配 | <768px 交易表格→卡片; 底部 Tab Bar 导航; topbar 两行折叠 |
+| 服务灯真实驱动 | svc 灯全部由 systemd 状态+数据新鲜度驱动 (原硬编码 on) |
+| 更新指示器 | topbar 新增 `updated-ago` 实时显示数据更新延迟 |
+| 面板折叠 | Signal Log / Decision Log / Data Center 默认折叠减少干扰 |
+| 无障碍 | `prefers-reduced-motion` 支持; 触控目标 ≥40px |
+
+---
+
+## 十六、已知限制
+
+1. 冻结参数仅覆盖夏令时数据, 11 月冬令时切换前需用冬季数据重新评估
+2. Real 阶段样本不足, 健康评分基于交易胜率而非 IC
+3. Universe 仅 2 个标的 (SNDK/SPCX), 集中度风险
+4. 移动止损由引擎轮询检查 (5分钟延迟), 交易所 STOP_MARKET 条件单做兜底
+5. 美股节假日不过滤 (与回测口径一致)
