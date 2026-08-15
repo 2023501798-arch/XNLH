@@ -358,6 +358,45 @@ class TradingEngine:
         except Exception as e:
             print(f"  [Engine] Warning: Failed to delete peak_price for {symbol}: {e}")
 
+    def _save_peak_bar_ts(self, symbol: str, bar_ts: str):
+        """I-1: 持久化 peak 处理进度 (最后一根已处理的 1H bar ts)，重启后从断点续跑"""
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
+                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (f'peak_bar_{symbol}', bar_ts))
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to save peak_bar ts for {symbol}: {e}")
+
+    def _delete_peak_bar_ts(self, symbol: str):
+        try:
+            with get_connection("trading_log.db") as conn:
+                conn.execute("DELETE FROM shadow_state WHERE key = ?", (f'peak_bar_{symbol}',))
+        except Exception:
+            pass
+
+    def _load_peak_bar_cache(self, positions) -> dict:
+        """I-1: 重启后从 shadow_state 恢复各持仓的 peak 处理进度"""
+        cache = {}
+        try:
+            with get_connection("trading_log.db") as conn:
+                for symbol in positions:
+                    row = conn.execute(
+                        "SELECT value FROM shadow_state WHERE key=?",
+                        (f'peak_bar_{symbol}',)).fetchone()
+                    if row:
+                        cache[f"peak_bar_{symbol}"] = row[0]
+        except Exception:
+            pass
+        return cache
+
+    def _clear_peak_tracking(self, symbol: str):
+        """I-1: 清理 peak 跟踪三件套 — 内存 peak、处理进度缓存、DB 持久化记录"""
+        self.peak_prices.pop(symbol, None)
+        if hasattr(self, '_last_peak_bar'):
+            self._last_peak_bar.pop(f"peak_bar_{symbol}", None)
+        self._delete_peak_price(symbol)
+        self._delete_peak_bar_ts(symbol)
+
     def _save_active_stop_order(self, symbol: str, order_type: str, order_id: str, price: float):
         """保存活跃的条件单到数据库"""
         try:
@@ -651,8 +690,7 @@ class TradingEngine:
         self.alert.trade_close(symbol, pnl, pnl_pct, reason)
 
         # 清理状态与缓存，彻底避免重复记账与对账冲突
-        self.peak_prices.pop(symbol, None)
-        self._delete_peak_price(symbol)  # P1-2: 同步清理数据库中的 peak_price 记录
+        self._clear_peak_tracking(symbol)  # P1-2/I-1: 内存 peak + 处理进度 + DB 记录一起清
         if hasattr(self.exchange, 'positions') and symbol in self.exchange.positions:
             self.exchange.positions.pop(symbol, None)
         positions.pop(symbol, None)
@@ -1481,7 +1519,7 @@ class TradingEngine:
 
         finally:
             # Clean up peak price tracker for this symbol
-            self.peak_prices.pop(symbol, None)
+            self._clear_peak_tracking(symbol)
 
     def _update_peaks_from_1h_bar(self, positions):
         """dual_mode_1h: 在 1H bar 闭合时更新 trailing peak (与回测 1H 颗粒度对齐)。
@@ -1489,16 +1527,17 @@ class TradingEngine:
         回测逻辑: peak_price = max(peak, prev_bar.high)  for long
                   peak_price = min(peak, prev_bar.low)    for short
 
-        实盘逻辑: 每周期检查是否有新闭合的 1H bar，
-                  如果有，用该 bar 的 high/low 更新 peak。
-                  同一个 bar 只更新一次 (幂等)。
+        实盘逻辑 (I-1): 每周期处理"上次处理之后所有新闭合"的 1H bar，逐根按时间序
+        更新 peak — 引擎宕机跨多根 bar 也不漏。
+        首次处理 (无进度缓存) 只取最后一根闭合 bar = 信号 bar，与回测口径一致，
+        不回看入场前的历史高点。处理进度持久化到 shadow_state，重启后断点续跑。
         """
         import pandas as pd
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
 
         if not hasattr(self, '_last_peak_bar'):
-            self._last_peak_bar = {}
+            self._last_peak_bar = self._load_peak_bar_cache(positions)
 
         try:
             with get_connection("alpha_os.db") as conn:
@@ -1521,24 +1560,31 @@ class TradingEngine:
                     if closed_bars.empty:
                         continue
 
-                    last_closed_ts = closed_bars.index[-1]
                     cache_key = f"peak_bar_{symbol}"
-                    if self._last_peak_bar.get(cache_key) == str(last_closed_ts):
-                        continue  # 这个 bar 已经处理过了
-
-                    last_closed = closed_bars.iloc[-1]
-
-                    if side == 'long':
-                        new_peak = max(old_peak, last_closed['high'])
+                    last_processed = self._last_peak_bar.get(cache_key)
+                    if last_processed is not None:
+                        last_dt = pd.to_datetime(last_processed, utc=True)
+                        new_bars = closed_bars[closed_bars.index > last_dt]
                     else:
-                        new_peak = min(old_peak, last_closed['low'])
+                        new_bars = closed_bars.tail(1)
 
-                    if new_peak != old_peak:
-                        self.peak_prices[symbol] = new_peak
-                        self._save_peak_price(symbol, new_peak)
-                        print(f'  [Trailing] {symbol} peak: {old_peak:.4f} -> {new_peak:.4f} (1H bar {last_closed_ts})')
+                    if new_bars.empty:
+                        continue
 
-                    self._last_peak_bar[cache_key] = str(last_closed_ts)
+                    for bar_ts, bar in new_bars.iterrows():
+                        if side == 'long':
+                            new_peak = max(old_peak, bar['high'])
+                        else:
+                            new_peak = min(old_peak, bar['low'])
+
+                        if new_peak != old_peak:
+                            old_peak = new_peak
+                            self.peak_prices[symbol] = new_peak
+                            self._save_peak_price(symbol, new_peak)
+                            print(f'  [Trailing] {symbol} peak -> {new_peak:.4f} (1H bar {bar_ts})')
+
+                        self._last_peak_bar[cache_key] = str(bar_ts)
+                        self._save_peak_bar_ts(symbol, str(bar_ts))
 
         except Exception as e:
             print(f"  [Engine] Peak update from 1H bar error: {e}")
@@ -1565,18 +1611,19 @@ class TradingEngine:
             for symbol in list(self.peak_prices.keys()):
                 # 跳过非 universe symbol (防止 'equity' 等垃圾数据触发误对账)
                 if symbol not in self.symbols:
-                    self.peak_prices.pop(symbol, None)
-                    self._delete_peak_price(symbol)
+                    self._clear_peak_tracking(symbol)
                     continue
                 if symbol not in positions:
                     # Position was closed externally!
                     print(f"  [Engine] Position {symbol} was closed externally (likely Stop Loss triggered on exchange). Reconciling...")
-                    self.peak_prices.pop(symbol, None)
+                    self._clear_peak_tracking(symbol)
                     self._reconcile_external_exit(symbol)
                     reconciled_symbols.add(symbol)
 
         if not positions:
             self.peak_prices.clear()
+            if hasattr(self, '_last_peak_bar'):
+                self._last_peak_bar.clear()
             return
 
         # Load current prices
@@ -1661,8 +1708,7 @@ class TradingEngine:
         # Clean up exited positions
         for symbol in list(self.peak_prices.keys()):
             if symbol not in positions:
-                self._delete_peak_price(symbol)
-                del self.peak_prices[symbol]
+                self._clear_peak_tracking(symbol)
                 try:
                     with get_connection('trading_log.db') as conn:
                         conn.execute("DELETE FROM shadow_state WHERE key=?", (f'stop_{symbol}',))

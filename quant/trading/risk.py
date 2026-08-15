@@ -28,11 +28,18 @@ class RiskController:
             max_concurrent_positions=max_positions,
             max_single_pos_weight=max_position_pct
         )
-        # dual_mode_1h 冻结参数
-        self.default_sl = 0.03
-        self.default_tp = 0.99
-        self.default_trailing = 0.015
-        self.default_timeout = 3  # P1-3: 冻结约束 = 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
+        # dual_mode_1h 冻结参数 — I-2: 单一事实源 strategy_config (v2.0)。
+        # 之前硬编码与 config 双源漂移 (TP 曾 0.99 vs 0.15)，现统一从 config 读取；
+        # DB 不可用时退回与 v2.0 冻结值一致的兜底。engine init 仍会二次对齐。
+        try:
+            from trading.strategy_config import config_manager
+            _rp = config_manager.get_active_config().risk_params
+        except Exception:
+            _rp = {}
+        self.default_sl = _rp.get('fixed_sl', 0.03)
+        self.default_tp = _rp.get('take_profit', 0.15)
+        self.default_trailing = _rp.get('trailing_sl', 0.015)
+        self.default_timeout = _rp.get('max_hold_hours', 3)  # 冻结约束 = 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
@@ -142,9 +149,17 @@ class RiskController:
             if mode in ['real', 'paper']:
                 # 使用引擎设置的 bar-boundary peak，不在此处更新
                 # P1-FIX #6: 统一出场顺序为 fixed SL 先于 trailing SL (与 Shadow 一致)
+                # M-1: 策略级动态止损价优先 (与 Shadow 分支一致), 否则百分比兜底
                 # 1a. Fixed SL 后备检查 (交易所 STOP_MARKET 条件单应已先触发;
                 #     若因网络/API/gap 未触发, 引擎在此兜底, 防止无限亏损)
-                if pnl_pct < -self.default_sl:
+                stop_price = pos.get('stop_price')
+                if stop_price:
+                    if (direction == 1 and price <= stop_price) or \
+                       (direction == -1 and price >= stop_price):
+                        print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: price={price:.4f} hit dynamic SL={stop_price:.4f}')
+                        exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
+                        continue
+                elif pnl_pct < -self.default_sl:
                     print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: pnl={pnl_pct:.2%} < -{self.default_sl:.0%} (exchange stop order may have failed!)')
                     exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
