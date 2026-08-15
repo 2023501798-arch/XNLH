@@ -13,20 +13,22 @@ from dataclasses import dataclass, field
 
 
 # ===== 标的配置 (唯一事实源 — 换标的只改这里) =====
+# 2026-08-16 与币安交易所过滤器实测对齐 (fapiPublicGetExchangeInfo):
+#   SNDKUSDT/SPCXUSDT 均为 stepSize=0.01, minQty=0.01, minNotional=5, tickSize=0.01
 SYMBOL_CONFIG = {
     'SNDK': {
         'weight': 0.75,       # 主仓 (干净窗口 PF 4.15 / WR 68%)
         'step_size': 0.01,
         'min_qty': 0.01,
         'min_cost': 5,
-        'price_precision': 4,   # 止损/止盈价格小数位
+        'price_precision': 2,   # tickSize=0.01 — 4位小数会被交易所拒收
     },
     'SPCX': {
         'weight': 0.25,       # 次仓
-        'step_size': 0.001,
-        'min_qty': 0.001,
+        'step_size': 0.01,    # 实测 0.01 (曾误配 0.001, 下单必拒)
+        'min_qty': 0.01,      # 实测 0.01 (曾误配 0.001)
         'min_cost': 5,
-        'price_precision': 4,
+        'price_precision': 2,   # tickSize=0.01
     },
 }
 

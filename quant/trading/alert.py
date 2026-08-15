@@ -70,7 +70,9 @@ class TelegramAlert:
             'Exchange Stop Loss Triggered': '交易所止损触发 (Exchange SL)',
             'trailing_sl': '移动止损 (Trailing SL)',
             'take_profit': '止盈出场 (Take Profit)',
-            'timeout': '24H超时强平 (Timeout)',
+            'timeout': '3H超时强平 (Timeout)',
+            'eod': '日内硬清仓 (EOD 20:00 UTC)',
+            'reversal_signal': '反转信号平仓 (Reversal)',
             'FLAT signal': '策略信号出场 (Signal Exit)',
             'signal': '策略信号出场 (Signal Exit)'
         }.get(reason, reason)

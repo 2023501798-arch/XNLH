@@ -83,6 +83,10 @@ class AlphaEngine:
 
         # alpha_engine 永远返回真实信号 (FLAT/LONG/SHORT)，不做去重。
         # 去重逻辑在 engine.py 的开仓环节 (日桶)。
+        # P1-FIX (2026-08-16): timestamp 用信号 bar 的闭合时刻 (而非生成时刻) —
+        # engine 的迟到入场门 (P2-14, >65min 拒入) 依赖 bar 收线时间计算 bar_age,
+        # 旧代码传 datetime.now() 导致 bar_age 恒为 ~0, 该门禁从未生效。
+        bar_close_ts = (d.index[-1] + pd.Timedelta(hours=1)).to_pydatetime()
         sl_str = f' SL@{sl_price:.4f}' if (sig_val != 0 and pd.notna(sl_price)) else ''
         return AlphaSignal(
             symbol=symbol,
@@ -91,6 +95,6 @@ class AlphaEngine:
             confidence=0.8,
             reason=f'dual_mode_1h{sl_str} bar={d.index[-1]}',
             alpha_name=self.factor_name,
-            timestamp=datetime.now(timezone.utc),
+            timestamp=bar_close_ts,
             sl_price=float(sl_price) if (sig_val != 0 and pd.notna(sl_price)) else None
         )

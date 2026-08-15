@@ -83,7 +83,7 @@ class TradingEngine:
 
         # Inject Risk Controller Parameters
         self.risk.default_sl = self.active_config.risk_params.get('fixed_sl', 0.03)
-        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.99)
+        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.15)  # P0-FIX: fallback 对齐冻结值 0.15
         self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
         self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 3)
         self.risk.max_positions = self.active_config.risk_params.get('max_positions', 2)
@@ -978,7 +978,17 @@ class TradingEngine:
 
             # 3. Risk Controller: Approve/reject
             print('  [3/6] Risk Controller...')
-            intents = self.risk.approve(targets, current_positions=positions, daily_pnl_pct=self.daily_pnl, total_capital=self.capital, available_margin=balance.get('free', self.capital) if balance else self.capital)
+            # P0-FIX (2026-08-16): balance 在 run_cycle 作用域内从未赋值 (f519593 重构时
+            # 移除了局部 balance 变量但留下引用) — 首个非空信号周期必然 NameError 崩溃,
+            # 表现为引擎活着但永远开不了仓。就地安全获取可用保证金, 失败退回 capital。
+            _avail_margin = self.capital
+            try:
+                _bal = self.exchange.get_balance()
+                if _bal and _bal.get('free') is not None:
+                    _avail_margin = float(_bal['free'])
+            except Exception as _e:
+                print(f'  [Engine] Warning: free margin fetch failed, fallback to capital: {_e}')
+            intents = self.risk.approve(targets, current_positions=positions, daily_pnl_pct=self.daily_pnl, total_capital=self.capital, available_margin=_avail_margin)
             _sig_map = {s.symbol: s for s in signals}
             for intent in intents:
                 # Match trade_id from active signals
