@@ -1,0 +1,7 @@
+feat: dual-mode ledger reset + full adaptation
+
+- all OIV-era ledgers archived (local + cloud trading_log_oiv_archive_20260815.db), dual_mode_1h restarts from 1000 USDT since 08-15
+- run_dual_shadow: cycle_hook ledger sync to cloud dashboard (backup API snapshot + atomic mv + WAL cleanup)
+- cloud datacollect universe BTC/ETH/HYPE/ZEC -> SNDK/SPCX (factors panel now has live bars)
+- session panel DST-aware display (9:30 ET = 13:30/14:30 UTC), frozen UTC entry window untouched; winter warning added
+- DECISIONS.md: 2026-08-15 reset rationale

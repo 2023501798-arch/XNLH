@@ -142,6 +142,40 @@ def fetch_realtime_klines(limit=40):
     return ok
 
 
+def sync_ledger_to_cloud():
+    """账本同步: backup API 导出快照 -> scp 云端面板 DB (每周期上传上一状态)。
+    云端需 chown ubuntu 并清掉旧 WAL, 否则 dashboard 无法写 WAL 读取出错。"""
+    import subprocess
+    snap = LOG_DB + '.sync'
+    try:
+        src = sqlite3.connect(LOG_DB)
+        dst = sqlite3.connect(snap)
+        src.backup(dst)
+        dst.close()
+        src.close()
+        subprocess.run(
+            ['scp', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10',
+             snap, f'{SSH_SERVER}:/opt/xnlh/data/trading_log.db.incoming'],
+            capture_output=True, timeout=60, check=True)
+        subprocess.run(
+            ['ssh', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=10', SSH_SERVER,
+             'mv /opt/xnlh/data/trading_log.db.incoming /opt/xnlh/data/trading_log.db && '
+             'chown ubuntu:ubuntu /opt/xnlh/data/trading_log.db && '
+             'rm -f /opt/xnlh/data/trading_log.db-wal /opt/xnlh/data/trading_log.db-shm'],
+            capture_output=True, timeout=45, check=True)
+        print('[ledger-sync] cloud dashboard DB updated')
+    except Exception as e:
+        print(f'[ledger-sync] FAILED ({type(e).__name__}: {str(e)[:70]})')
+    finally:
+        if os.path.exists(snap):
+            os.remove(snap)
+
+
+def cycle_hook():
+    sync_ledger_to_cloud()      # 先上传上一周期账本
+    fetch_realtime_klines()     # 再拉本周期实时数据
+
+
 if __name__ == '__main__':
     args = sys.argv[1:]
 
@@ -163,5 +197,5 @@ if __name__ == '__main__':
     print(f"[{datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M')} UTC] "
           f"启动双模态 Shadow 引擎 (dual_mode_1h, SNDK 75% / SPCX 25%)...")
     engine = TradingEngine(mode='shadow')
-    engine.pre_cycle_hook = fetch_realtime_klines
+    engine.pre_cycle_hook = cycle_hook
     engine.run(interval=300)

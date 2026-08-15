@@ -22,10 +22,8 @@ from pathlib import Path
 
 DB_PATH = os.path.join(os.environ.get('XNLH_DATA_DIR', 'D:/XNLH/data'), 'alpha_os.db')
 SYMBOLS = {
-    'BTC': 'BTC/USDT:USDT',
-    'ETH': 'ETH/USDT:USDT',
-    'HYPE': 'HYPE/USDT:USDT',
-    'ZEC': 'ZEC/USDT:USDT',
+    'SNDK': 'SNDK/USDT:USDT',
+    'SPCX': 'SPCX/USDT:USDT',
 }
 
 

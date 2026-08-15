@@ -842,20 +842,34 @@ function renderSessionPanel() {
   const now = new Date();
   const h = now.getUTCHours(), m = now.getUTCMinutes();
 
+  // 美东时间 + 夏令时自适应 (仅显示层; 入场窗仍按冻结 UTC 小时 14/15/16)
+  let nyOffsetH = -4;
+  try {
+    const tzParts = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', timeZoneName: 'shortOffset'}).formatToParts(now);
+    const tzName = (tzParts.find(p => p.type === 'timeZoneName') || {}).value || 'GMT-4';
+    const off = parseInt(tzName.replace('GMT', ''), 10);
+    if (!isNaN(off)) nyOffsetH = off;
+  } catch (e) {}
+  const isDst = nyOffsetH === -4;
+  const openH = 9 + Math.abs(nyOffsetH) + 1;   // 9:30 ET -> 13:30 UTC 夏令时 / 14:30 UTC 冬令时
+  const nyNow = new Date(now.toLocaleString('en-US', {timeZone: 'America/New_York'}));
+  const nyH = nyNow.getHours(), nyM = nyNow.getMinutes();
+
   let state, pillClass, detail;
-  if (h < 13) {
+  if (h < openH || (h === openH && m < 30)) {
     state = 'PRE-MARKET';
     pillClass = 'dim';
-    detail = `美股未开盘 (13:30 UTC)。距开盘还有 ${h < 13 ? (13 - h - 1) : 0}h${(60 - m) % 60}m，入场窗 14:00-16:59 UTC 开启。`;
-  } else if (h < 14) {
+    detail = `美股未开盘 (9:30 ET = ${openH}:30 UTC, ${isDst ? '夏令时' : '冬令时'})。入场窗 14:00-16:59 UTC (冻结) 开启。`;
+  } else if (h < openH + 1) {
     state = 'OPENING BAR';
     pillClass = 'yellow';
-    detail = '开盘第一根 1H bar 走盘中 (13:00-13:59)，不入场 — 等待整小时收盘确认。';
+    detail = `开盘所在 1H bar (${openH}:00-${openH + 1}:00 UTC) 走盘中 — 不入场，等待整小时收盘确认。`;
   } else if (h < 17) {
     state = 'ENTRY WINDOW LIVE';
     pillClass = 'green';
     const bars = h === 14 ? '14:00 bar 信号评估中' : h === 15 ? '15:00 bar 信号评估中' : '16:00 bar 信号评估中 (最后一根)';
     detail = `入场窗口进行中 — ${bars}，信号在 bar 闭合后 5 分钟内确认。`;
+    if (!isDst) detail += `<br>⚠ 冬令时: 开盘为 14:30 UTC，14:00 bar 即开盘 bar，口径与夏令时回测不同 — 待冬季数据再验证。`;
   } else if (h < 20) {
     state = 'MANAGE ONLY';
     pillClass = 'yellow';
@@ -868,7 +882,7 @@ function renderSessionPanel() {
 
   if (pillEl) { pillEl.className = `guardian-badge-pill ${pillClass}`; pillEl.innerText = state; }
   if (badgeEl) badgeEl.innerText = state;
-  if (titleEl) titleEl.innerText = '美盘时段: ' + state;
+  if (titleEl) titleEl.innerText = '美盘时段: ' + state + ` · NY ${String(nyH).padStart(2,'0')}:${String(nyM).padStart(2,'0')}`;
   if (detailEl) detailEl.innerHTML = detail;
 }
 
