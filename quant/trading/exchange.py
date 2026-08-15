@@ -40,7 +40,7 @@ class ExchangeAdapter:
         self.exchange = ccxt.binance(config)
 
     def _ccxt_symbol(self, symbol: str) -> str:
-        """Convert a base symbol like 'BTC' to CCXT symbol format like 'BTC/USDT:USDT'."""
+        """Convert a base symbol to CCXT symbol format: 'SNDK' → 'SNDK/USDT:USDT'."""
         if '/' not in symbol:
             return f'{symbol}/USDT:USDT'
         return symbol
@@ -478,7 +478,7 @@ class ExchangeAdapter:
             return None
 
     def get_positions(self) -> dict:
-        """Get current positions, normalized by base symbol (e.g. 'BTC' instead of 'BTC/USDT:USDT')."""
+        """Get current positions, normalized by base symbol (e.g. 'SNDK' instead of 'SNDK/USDT:USDT')."""
         try:
             positions = self.exchange.fetch_positions()
             result = {}

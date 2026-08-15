@@ -640,10 +640,10 @@ def api_system_status():
     if h >= 22 or (h == 21 and m >= 30) or h < 4:
         us_market = 'OPEN'
 
-    # Services status
+    # Services status — dual_mode_1h 只跑 real + dashboard + dca
     services = []
-    for svc in ['xnlh-real', 'xnlh-data', 'xnlh-dashboard', 'oi-monitor.timer', 'dca']:
-        status = get_service_status(f'{svc}.service') if svc != 'oi-monitor.timer' else get_service_status(svc)
+    for svc in ['xnlh-real', 'xnlh-dashboard', 'dca']:
+        status = get_service_status(f'{svc}.service')
         mem_mb = 0
         if status == 'active':
             try:

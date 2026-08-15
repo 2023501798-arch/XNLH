@@ -98,8 +98,7 @@ CURRENT_VERSION = StrategyVersion(
         'weights': WEIGHTS,
     },
     universe=UNIVERSE,
-    notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心), '
-          'MU交叉验证+BTC/ETH五年负对照通过',
+    notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心)',
 )
 
 

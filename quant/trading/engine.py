@@ -879,9 +879,6 @@ class TradingEngine:
 
         active_signals = [s for s in signals if s.direction in (Direction.LONG, Direction.SHORT)]
 
-        # Regime Gate 已移除 — OI 活跃度门控是 oiv_chg_6h 专用的,
-        # dual_mode_1h 不依赖 OI, 且 SNDK/SPCX 无 OI 数据必被误挡
-
         # Handle Reversal signals (反手信号：持多收空 / 持空收多)
         # P2-10: dual_mode_1h 冻结约束 = 每标的每日一笔 → 反转信号只平仓不开反向新仓
         _failed_reversals = set()

@@ -32,33 +32,6 @@ class DataSnapshot:
             )''')
             conn.execute('CREATE INDEX IF NOT EXISTS idx_snapshot_trade_id ON data_snapshots(trade_id)')
 
-    def save_signal_snapshot(self, trade_id: str, symbol: str,
-                             oi_value: float, oi_chg: float,
-                             funding_rate: float, price: float,
-                             percentile: float, weight: float,
-                             confidence: float, health_score: float,
-                             ic_values: Dict[str, float] = None):
-        """Save complete snapshot when signal is generated."""
-        snapshot = {
-            'symbol': symbol,
-            'oi_value': oi_value,
-            'oi_chg': oi_chg,
-            'funding_rate': funding_rate,
-            'price': price,
-            'percentile': percentile,
-            'weight': weight,
-            'confidence': confidence,
-            'health_score': health_score,
-            'ic_values': ic_values or {},
-            'timestamp': datetime.now(timezone.utc).isoformat(),
-        }
-
-        with get_connection(self.db_name) as conn:
-            conn.execute(
-                'INSERT INTO data_snapshots (trade_id, timestamp, snapshot_type, data) VALUES (?, ?, ?, ?)',
-                (trade_id, datetime.now(timezone.utc).isoformat(), 'signal', json.dumps(snapshot))
-            )
-
     def save_position_snapshot(self, trade_id: str, symbol: str,
                                direction: str, entry_price: float,
                                quantity: float, stop_loss: float,

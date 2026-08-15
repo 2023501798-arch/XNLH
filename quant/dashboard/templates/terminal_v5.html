@@ -217,10 +217,10 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 @keyframes trigger-blink{0%,100%{opacity:1}50%{opacity:0.3}}
 
 /* === FUNDING === */
-.funding-row{display:flex;align-items:center;padding:7px 0;gap:8px}
-.funding-sym{width:45px;font-weight:600;color:#aaa;font-size:12px}
-.funding-val{width:80px;text-align:right;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
-.funding-val.pos{color:var(--green)}.funding-val.neg{color:var(--red)}
+.trade-row{display:flex;align-items:center;padding:7px 0;gap:8px}
+.trade-sym{width:45px;font-weight:600;color:#aaa;font-size:12px}
+.trade-val{width:80px;text-align:right;font-size:11px;font-weight:500;font-variant-numeric:tabular-nums}
+.trade-val.pos{color:var(--green)}.trade-val.neg{color:var(--red)}
 
 /* === DATA CENTER === */
 .dc-row{display:flex;align-items:center;padding:7px 0;gap:10px;font-size:11px}
@@ -237,9 +237,9 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 .eq-chart-dot{fill:var(--green);filter:drop-shadow(0 0 4px var(--green))}
 .eq-chart-dot.neg{fill:var(--red);filter:drop-shadow(0 0 4px var(--red))}
 
-.oi-chart-line{fill:none;stroke-width:1.2;opacity:0.9}
-.oi-chart-area{opacity:0.06}
-.oi-chart-dot{filter:drop-shadow(0 0 3px currentColor)}
+.price-chart-line{fill:none;stroke-width:1.2;opacity:0.9}
+.price-chart-area{opacity:0.06}
+.price-chart-dot{filter:drop-shadow(0 0 3px currentColor)}
 
 /* Factor gauge */
 .factor-gauge-bg{fill:none;stroke:var(--dim);stroke-width:6;stroke-linecap:round}
@@ -370,8 +370,8 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 .panel.collapsed #ic-body,
 .panel.collapsed #risk-body,
 .panel.collapsed #fresh-body,
-.panel.collapsed #funding-body,
-.panel.collapsed #oi-chart-body,
+.panel.collapsed #trade-body,
+.panel.collapsed #price-chart-body,
 .panel.collapsed #dc-body,
 .panel.collapsed #pos-body,
 .panel.collapsed #tickers,
@@ -676,7 +676,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   </div>
 </div>
 
-<!-- ROW 5: Decision Log | Funding Rate -->
+<!-- ROW 5: Decision Log | Trade P&L -->
 <div class="grid row5">
   <div>
     <div class="panel-title" style="margin-bottom:6px;padding:0 2px">DECISION LOG</div>
@@ -684,15 +684,15 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   </div>
   <div class="panel">
     <div class="panel-title">SIGNAL OUTCOME <span class="sub">recent 14 closed</span></div>
-    <div id="funding-body"></div>
+    <div id="trade-body"></div>
   </div>
 </div>
 
-<!-- ROW 6: OI Trends (SVG) -->
+<!-- ROW 6: Price Trends (SVG) -->
 <div class="grid row2">
   <div class="panel">
     <div class="panel-title">1H PRICE TREND <span class="sub">48h · close</span></div>
-    <div id="oi-chart-body"></div>
+    <div id="price-chart-body"></div>
   </div>
 </div>
 
@@ -999,10 +999,10 @@ function renderEquityChart() {
 }
 
 // =====================
-// SVG: OI TRENDS
+// SVG: PRICE TRENDS
 // =====================
 function renderOICharts() {
-  const container = document.getElementById('oi-chart-body');
+  const container = document.getElementById('price-chart-body');
   const symbols = ['SNDK', 'SPCX'];
   const colors = { SNDK: '#00E5FF', SPCX: '#B388FF' };
   let html = '';
@@ -1037,14 +1037,14 @@ function renderOICharts() {
         <div style="flex:1;min-width:0">
           <svg class="svg-chart" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" style="height:40px">
             <defs>
-              <linearGradient id="oiGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
+              <linearGradient id="priceGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
                 <stop offset="0%" stop-color="${color}" stop-opacity="0.12"/>
                 <stop offset="100%" stop-color="${color}" stop-opacity="0"/>
               </linearGradient>
             </defs>
-            <path d="${areaPath}" fill="url(#oiGrad_${sym})"/>
-            <path d="${linePath}" class="oi-chart-line" stroke="${color}"/>
-            <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2" fill="${color}" class="oi-chart-dot" style="color:${color}"/>
+            <path d="${areaPath}" fill="url(#priceGrad_${sym})"/>
+            <path d="${linePath}" class="price-chart-line" stroke="${color}"/>
+            <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2" fill="${color}" class="price-chart-dot" style="color:${color}"/>
           </svg>
         </div>
         <span class="fresh-lag ${chgPct >= 0 ? 'ok' : 'stale'}" style="width:auto;min-width:80px;text-align:right;white-space:nowrap;flex-shrink:0">
@@ -1487,13 +1487,13 @@ function renderFreshness() {
 }
 
 // =====================
-// RENDER: Funding Rate
+// RENDER: Trade P&L
 // =====================
 function renderOutcome() {
   let html = '';
   const trades = (DATA.trades || []).slice(0, 14).reverse();
   if (!trades.length) {
-    document.getElementById('funding-body').innerHTML = '<div style="color:var(--text3);font-size:11px;padding:6px 0">暂无已平仓交易 — shadow 账本 2026-08-15 启用</div>';
+    document.getElementById('trade-body').innerHTML = '<div style="color:var(--text3);font-size:11px;padding:6px 0">暂无已平仓交易 — shadow 账本 2026-08-15 启用</div>';
     return;
   }
   const w = 100, half = 50;
@@ -1519,13 +1519,13 @@ function renderOutcome() {
       }
     }
     const date = t.ts ? t.ts.slice(5, 10) : '--';
-    html += `<div class="funding-row">
-      <span class="funding-sym">${date} ${t.symbol || ''}</span>
+    html += `<div class="trade-row">
+      <span class="trade-sym">${date} ${t.symbol || ''}</span>
       <div style="flex:1;text-align:center;font-size:10px;white-space:nowrap;overflow:hidden">${bar}</div>
-      <span class="funding-val ${pnlPct >= 0 ? 'pos' : 'neg'}">${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct, 2)}%</span>
+      <span class="trade-val ${pnlPct >= 0 ? 'pos' : 'neg'}">${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct, 2)}%</span>
     </div>`;
   });
-  document.getElementById('funding-body').innerHTML = html;
+  document.getElementById('trade-body').innerHTML = html;
 }
 
 // =====================
@@ -1761,7 +1761,7 @@ async function pollMedium() {
   updateTodayPnl();
 }
 
-// 30s — slow data: IC, risk, freshness, decisions, funding, OI, data center, system
+// 30s — slow data: risk, freshness, decisions, trades, data center, system
 async function pollSlow() {
   await Promise.all([
 fetchRisk(),

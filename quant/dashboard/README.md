@@ -18,8 +18,13 @@
 | `/api/trade_stats` | 交易统计 | 胜率/PnL |
 | `/api/equity?limit=N` | 权益曲线 | 资金曲线图 |
 | `/api/position_monitor` | 持仓+TP/SL | 持仓监控 |
-| `/api/regime_gate` | RegimeGate 状态 | 门控状态 |
+| `/api/risk_status` | 风控熔断状态 | 回撤/连亏/日亏 |
 | `/api/trades` | 交易记录 | 交易历史 |
+| `/api/signals` | 信号记录 | 去重+归一化 |
+| `/api/factors` | 实时信号面板 | 镜像 alpha_engine |
+| `/api/market_radar` | 标的市场雷达 | SNDK/SPCX |
+| `/api/price_history` | 近 48 根 1H close | 价格趋势图 |
+| `/api/system_status` | 硬件+服务状态 | CPU/内存/磁盘 |
 
 ## 三级轮询
 
