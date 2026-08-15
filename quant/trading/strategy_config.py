@@ -89,7 +89,7 @@ CURRENT_VERSION = StrategyVersion(
     risk_params={
         'fixed_sl': 0.03,          # 硬止损 3% (动态SL=极值±0.3% 优先)
         'trailing_sl': 0.015,      # 移动止损 1.5%
-        'take_profit': 0.99,       # 无固定止盈, 靠 trailing 出场
+        'take_profit': 0.15,       # 硬止盈 15% (2026-08-15 用户指令; 交易所TP单+引擎兜底双执行, 日常出场仍靠 trailing)
         'max_hold_hours': 3,       # 冻结约束: 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
         'max_positions': 2,
     },
