@@ -410,6 +410,38 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   letter-spacing:1px;z-index:999;
 }
 
+/* === MARKET RADAR & SESSION PANEL === */
+.radar-card{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:8px 12px;background:var(--bg2);border:1px solid var(--dim);
+  border-radius:3px;transition:border-color .2s ease;
+}
+.radar-card:hover{border-color:#333}
+.radar-sym{font-size:13px;font-weight:700;color:#fff;width:55px}
+.radar-price{font-size:13px;font-weight:600;font-variant-numeric:tabular-nums;width:80px;text-align:right}
+.radar-chg{font-size:11px;font-weight:600;width:60px;text-align:right}
+.radar-surge{font-size:10px;color:var(--cyan);background:var(--cyan-glow);padding:2px 6px;border-radius:2px;border:1px solid var(--cyan-dim)}
+.radar-badge{font-size:11px;font-weight:600;padding:2px 8px;border-radius:2px}
+.radar-badge.bull{color:var(--green);background:var(--green-glow);border:1px solid var(--green-dim)}
+.radar-badge.bear{color:var(--red);background:var(--red-glow);border:1px solid var(--red-dim)}
+.radar-badge.chop{color:var(--amber);background:var(--amber-dim);border:1px solid #3d2e00}
+.radar-badge.neutral{color:var(--text2);background:var(--dim2);border:1px solid var(--dim)}
+
+.guardian-box{
+  background:var(--bg2);border:1px solid var(--dim);border-radius:3px;
+  padding:12px 14px;display:flex;flex-direction:column;gap:10px;
+}
+.guardian-status-bar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding-bottom:8px;border-bottom:1px solid var(--dim);
+}
+.guardian-badge-pill{font-size:11px;font-weight:700;padding:3px 10px;border-radius:3px}
+.guardian-badge-pill.green{color:var(--green);background:var(--green-glow);border:1px solid var(--green-dim)}
+.guardian-badge-pill.dim{color:var(--text2);background:var(--dim2);border:1px solid var(--dim)}
+.guardian-badge-pill.red{color:var(--red);background:var(--red-glow);border:1px solid var(--red-dim)}
+.guardian-thought{font-size:11px;color:#aaa;line-height:1.5;background:var(--bg0);padding:8px 10px;border-left:3px solid var(--cyan);border-radius:2px}
+
+
 /* === RESPONSIVE === */
 @media(max-width:1000px){
   .row1,.row3,.row4,.row5{grid-template-columns:1fr}
@@ -502,7 +534,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 
 <!-- COUNTDOWN BAR -->
 <div class="countdown-bar">
-  <span class="countdown-label">NEXT 6H SIGNAL</span>
+  <span class="countdown-label">NEXT ENTRY WINDOW (14:00 UTC)</span>
   <span class="countdown-val" id="countdown">--:--:--</span>
   <span class="countdown-sub" id="countdown-sub">--</span>
 </div>
@@ -536,6 +568,45 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
   </div>
 </div>
 
+<!-- ROW 0: MARKET RADAR & SESSION/PARAMS -->
+<div class="grid row4" style="margin-top:10px">
+  <!-- Panel 1: Multi-Asset Market Radar -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>📡 标的市场雷达 (MARKET RADAR)</span>
+      <span class="sub" id="radar-last-update">1H 实时</span>
+    </div>
+    <div id="market-radar-body" style="display:flex;flex-direction:column;gap:8px;">
+      <div style="color:var(--text3);font-size:11px;padding:8px">正在连接实时行情流...</div>
+    </div>
+  </div>
+
+  <!-- Panel 2: Session & Frozen Params -->
+  <div class="panel">
+    <div class="panel-title">
+      <span>🕐 美股时段与冻结参数 (SESSION & PARAMS)</span>
+      <span class="sub" id="session-badge">--</span>
+    </div>
+    <div id="session-body">
+      <div class="guardian-box">
+        <div class="guardian-status-bar">
+          <span style="font-size:12px;font-weight:600;color:#fff" id="session-title">时段状态</span>
+          <span class="guardian-badge-pill dim" id="session-pill">--</span>
+        </div>
+        <div id="session-detail" style="font-size:11px;color:var(--text2)">加载中...</div>
+        <div class="guardian-thought" id="params-box">
+          <div style="font-size:10px;color:var(--cyan);font-weight:700;margin-bottom:4px">冻结参数 (v2.0 · 2026-08-15 · 108组扫描平原中心):</div>
+          <div id="params-text" style="font-size:11px;line-height:1.7">
+            MODE A 流动性扫掠 (wick≥0.38) / MODE B 干净突破 (body≥0.55)<br>
+            HOLD 3h · 动态SL 前两根极值±0.3% / 硬止损 3.0% / 移动止损 1.5%<br>
+            杠杆 2.0x · SNDK 75% / SPCX 25% · 入场窗 14:00-16:59 UTC · EOD 20:00
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- ROW 1: Equity | Market | Position -->
 <div class="grid row1">
   <div class="panel" id="pnl-equity" style="position:relative">
@@ -545,7 +616,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
       <span class="equity-pct neg" id="eq-pct">▼ -3.52%</span>
     </div>
     <div class="equity-base">
-      <span>Base: $547.40</span>
+      <span>Base: $1000.00</span>
       <span class="pill neg">-$19.26</span>
       <span id="eq-pos-count">Pos: 1</span>
     </div>
@@ -567,7 +638,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 <!-- ROW 2: Factor Percentile -->
 <div class="grid row2">
   <div class="panel">
-    <div class="panel-title">OI FACTOR PERCENTILE <span class="sub">oiv_chg_6h · 24-bar lookback · 20% threshold</span></div>
+    <div class="panel-title">DUAL-MODE SIGNAL <span class="sub">mode A 流动性扫掠 / mode B 动量突破 · 1H bar close 确认</span></div>
     <div id="factor-bars"></div>
   </div>
 </div>
@@ -584,7 +655,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
     </div>
   </div>
   <div class="panel">
-    <div class="panel-title">IC HEALTH <span class="sub">7d / 30d</span></div>
+    <div class="panel-title">STRATEGY PARAMS <span class="sub">v2.0 frozen</span></div>
     <div id="ic-body"></div>
   </div>
   <div class="panel">
@@ -612,7 +683,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
     <div class="log-box" id="declog"></div>
   </div>
   <div class="panel">
-    <div class="panel-title">FUNDING RATE <span class="sub">bi-directional max 0.02%</span></div>
+    <div class="panel-title">SIGNAL OUTCOME <span class="sub">recent 14 closed</span></div>
     <div id="funding-body"></div>
   </div>
 </div>
@@ -620,16 +691,8 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 <!-- ROW 6: OI Trends (SVG) -->
 <div class="grid row2">
   <div class="panel">
-    <div class="panel-title">OPEN INTEREST TRENDS <span class="sub">30h · USDT value</span></div>
+    <div class="panel-title">1H PRICE TREND <span class="sub">48h · close</span></div>
     <div id="oi-chart-body"></div>
-  </div>
-</div>
-
-<!-- ROW 7: IC History Trend (SVG) -->
-<div class="grid row2">
-  <div class="panel">
-    <div class="panel-title">IC HISTORY TREND <span class="sub">28-bar rolling Spearman · 36h forward return</span></div>
-    <div id="ic-chart-body"></div>
   </div>
 </div>
 
@@ -648,11 +711,11 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 // DATA — live from server APIs
 // =====================
 let DATA = {
-  equity: 0, baseCapital: 547.40, equityHistory: [],
+  equity: 0, baseCapital: 1000.00, equityHistory: [],
   prices: {}, positions: {}, factors: [],
   trades: [], signals: [], decisions: [],
-  ic: {}, risk: {}, freshness: [],
-  funding: [], oiHistory: {}, icHistory: {},
+  risk: {}, freshness: [],
+  priceHistory: {},
   stats: {}, system: {}, dataCenter: [],
   openPositions: [],
 };
@@ -708,17 +771,6 @@ async function fetchStats() {
   if (d && !d.error) DATA.stats = d;
 }
 
-async function fetchIC() {
-  const d = await api('/api/health');
-  if (!d || !d.details || !d.details.alpha || !d.details.alpha.details) return;
-  const alphaDetails = d.details.alpha.details;
-  DATA.ic = {};
-  ['HYPE','ZEC','ETH'].forEach(sym => {
-    const ah = alphaDetails[sym];
-    if (ah) DATA.ic[sym] = { ic_7d: ah.ic_7d || 0, ic_30d: ah.ic_30d || 0, status: ah.status || 'UNKNOWN' };
-  });
-}
-
 async function fetchRisk() {
   const d = await api('/api/risk_status');
   if (d && !d.error) DATA.risk = d;
@@ -734,21 +786,9 @@ async function fetchFreshness() {
   if (d) DATA.freshness = d.ohlcv_1h || [];
 }
 
-async function fetchFunding() {
-  const d = await api('/api/ws_data');
-  if (d && d.funding_rate) {
-    DATA.funding = d.funding_rate.filter(f => ['HYPE','ZEC','ETH'].includes(f.symbol));
-  }
-}
-
-async function fetchOIHistory() {
-  const d = await api('/api/oi_history');
-  if (d) DATA.oiHistory = d;
-}
-
-async function fetchICHistory() {
-  const d = await api('/api/ic_history');
-  if (d && !d.error) DATA.icHistory = d;
+async function fetchPriceHistory() {
+  const d = await api('/api/price_history');
+  if (d) DATA.priceHistory = d;
 }
 
 async function fetchDataCenter() {
@@ -759,6 +799,77 @@ async function fetchDataCenter() {
 async function fetchSystemStatus() {
   const d = await api('/api/system_status');
   if (d) DATA.system = d;
+}
+
+let marketRadarData = [];
+
+async function fetchMarketRadar() {
+  const d = await api('/api/market_radar');
+  if (d && Array.isArray(d)) marketRadarData = d;
+}
+
+function renderMarketRadar() {
+  const el = document.getElementById('market-radar-body');
+  if (!el || !marketRadarData.length) return;
+  el.innerHTML = marketRadarData.map(item => {
+    const isPos = item.ret_24h >= 0;
+    const chgSign = isPos ? '+' : '';
+    return `
+      <div class="radar-card">
+        <div style="display:flex;align-items:center;gap:8px">
+          <span class="radar-sym">${item.symbol}</span>
+          <span class="radar-badge ${item.badge}">${item.market_state}</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:12px">
+          <span class="radar-price">$${item.price >= 1000 ? item.price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}) : item.price.toFixed(2)}</span>
+          <span class="radar-chg" style="color:${isPos ? 'var(--green)' : 'var(--red)'}">${chgSign}${item.ret_24h}%</span>
+          <span class="radar-surge">${item.vol_surge}x 量</span>
+        </div>
+      </div>
+    `;
+  }).join('');
+  const upEl = document.getElementById('radar-last-update');
+  if (upEl && marketRadarData[0]) {
+    upEl.innerText = `UPDATED: ${marketRadarData[0].last_update.slice(-8)} UTC`;
+  }
+}
+
+function renderSessionPanel() {
+  const pillEl = document.getElementById('session-pill');
+  const badgeEl = document.getElementById('session-badge');
+  const titleEl = document.getElementById('session-title');
+  const detailEl = document.getElementById('session-detail');
+  const now = new Date();
+  const h = now.getUTCHours(), m = now.getUTCMinutes();
+
+  let state, pillClass, detail;
+  if (h < 13) {
+    state = 'PRE-MARKET';
+    pillClass = 'dim';
+    detail = `美股未开盘 (13:30 UTC)。距开盘还有 ${h < 13 ? (13 - h - 1) : 0}h${(60 - m) % 60}m，入场窗 14:00-16:59 UTC 开启。`;
+  } else if (h < 14) {
+    state = 'OPENING BAR';
+    pillClass = 'yellow';
+    detail = '开盘第一根 1H bar 走盘中 (13:00-13:59)，不入场 — 等待整小时收盘确认。';
+  } else if (h < 17) {
+    state = 'ENTRY WINDOW LIVE';
+    pillClass = 'green';
+    const bars = h === 14 ? '14:00 bar 信号评估中' : h === 15 ? '15:00 bar 信号评估中' : '16:00 bar 信号评估中 (最后一根)';
+    detail = `入场窗口进行中 — ${bars}，信号在 bar 闭合后 5 分钟内确认。`;
+  } else if (h < 20) {
+    state = 'MANAGE ONLY';
+    pillClass = 'yellow';
+    detail = '入场窗已关闭 (17:00 UTC)。仅持仓管理：移动止损 / 超时出场。';
+  } else {
+    state = 'EOD FLAT';
+    pillClass = 'dim';
+    detail = '20:00 UTC 硬平仓线已过 — 所有持仓应已离场，等待明日 14:00 入场窗。';
+  }
+
+  if (pillEl) { pillEl.className = `guardian-badge-pill ${pillClass}`; pillEl.innerText = state; }
+  if (badgeEl) badgeEl.innerText = state;
+  if (titleEl) titleEl.innerText = '美盘时段: ' + state;
+  if (detailEl) detailEl.innerHTML = detail;
 }
 
 // =====================
@@ -878,12 +989,12 @@ function renderEquityChart() {
 // =====================
 function renderOICharts() {
   const container = document.getElementById('oi-chart-body');
-  const symbols = ['HYPE', 'ZEC', 'ETH'];
-  const colors = { HYPE: '#00E5FF', ZEC: '#B388FF', ETH: '#FFB800' };
+  const symbols = ['SNDK', 'SPCX'];
+  const colors = { SNDK: '#00E5FF', SPCX: '#B388FF' };
   let html = '';
 
   symbols.forEach(sym => {
-    const data = DATA.oiHistory[sym];
+    const data = DATA.priceHistory[sym];
     if (!data || data.length < 2) return;
     const w = 500;
     const h = 50;
@@ -933,136 +1044,31 @@ function renderOICharts() {
 }
 
 // =====================
-// SVG: IC HISTORY CHART (compact multi-line with axes)
-// =====================
-function renderICChart() {
-  const container = document.getElementById('ic-chart-body');
-  if (!container) return;
-  const symbols = ['HYPE', 'ZEC', 'ETH'];
-  const colors = { HYPE: '#00E5FF', ZEC: '#B388FF', ETH: '#FFB800' };
-
-  let maxLen = 0;
-  symbols.forEach(sym => {
-    const d = DATA.icHistory[sym];
-    if (d && d.length > maxLen) maxLen = d.length;
-  });
-  if (maxLen < 2) {
-    container.innerHTML = '<div style="color:var(--text3);font-size:11px;padding:8px 0">Loading IC history...</div>';
-    return;
-  }
-
-  const w = 760, h = 100;
-  const padL = 32, padR = 8, padT = 6, padB = 16;
-  const chartW = w - padL - padR;
-  const chartH = h - padT - padB;
-
-  // Y range: auto-scale to data with some padding
-  let allVals = [];
-  symbols.forEach(sym => {
-    const d = DATA.icHistory[sym];
-    if (d) d.forEach(p => allVals.push(p.ic));
-  });
-  const dataMax = Math.max(...allVals, 0.1);
-  const dataMin = Math.min(...allVals, -0.1);
-  const yMax = Math.max(dataMax + 0.05, 0.15);
-  const yMin = Math.min(dataMin - 0.05, -0.15);
-  const yScale = v => padT + (1 - (v - yMin) / (yMax - yMin)) * chartH;
-  const xScale = i => padL + (i / (maxLen - 1)) * chartW;
-
-  let svg = `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="xMidYMid meet" style="width:100%;height:auto">`;
-
-  // Y grid: zero line + threshold + min/max
-  const yTicks = [{v: 0, c: '#333', w: 0.6}, {v: 0.1, c: '#00FF41', w: 0.5, dash: '3,2'}, {v: yMin, c: '#1a1a1a', w: 0.3}, {v: yMax, c: '#1a1a1a', w: 0.3}];
-  yTicks.forEach(t => {
-    const y = yScale(t.v);
-    svg += `<line x1="${padL}" y1="${y.toFixed(1)}" x2="${w-padR}" y2="${y.toFixed(1)}" stroke="${t.c}" stroke-width="${t.w}" ${t.dash ? 'stroke-dasharray="'+t.dash+'"' : ''} opacity="${t.v === 0.1 ? 0.4 : 1}"/>`;
-  });
-
-  // Y labels
-  svg += `<text x="${padL-4}" y="${(yScale(0)+3).toFixed(1)}" fill="#444" font-size="8" text-anchor="end">0</text>`;
-  svg += `<text x="${padL-4}" y="${(yScale(0.1)+3).toFixed(1)}" fill="#00FF41" font-size="8" text-anchor="end" opacity="0.6">.10</text>`;
-  svg += `<text x="${padL-4}" y="${(yScale(yMax)+3).toFixed(1)}" fill="#333" font-size="8" text-anchor="end">${yMax >= 0 ? '+' : ''}${yMax.toFixed(2)}</text>`;
-  svg += `<text x="${padL-4}" y="${(yScale(yMin)+3).toFixed(1)}" fill="#333" font-size="8" text-anchor="end">${yMin.toFixed(2)}</text>`;
-
-  // X labels: first + last
-  const refSym = symbols.find(s => DATA.icHistory[s] && DATA.icHistory[s].length === maxLen);
-  const refData = refSym ? DATA.icHistory[refSym] : [];
-  if (refData.length >= 2) {
-    svg += `<text x="${padL.toFixed(1)}" y="${(h-4).toFixed(1)}" fill="#444" font-size="8" font-family="JetBrains Mono">${refData[0].ts}</text>`;
-    svg += `<text x="${(w-padR).toFixed(1)}" y="${(h-4).toFixed(1)}" fill="#444" font-size="8" font-family="JetBrains Mono" text-anchor="end">${refData[refData.length-1].ts}</text>`;
-  }
-
-  // Lines
-  symbols.forEach(sym => {
-    const data = DATA.icHistory[sym];
-    if (!data || data.length < 2) return;
-    const color = colors[sym];
-    const points = data.map((d, i) => [xScale(i), yScale(d.ic)]);
-    const path = points.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-    svg += `<path d="${path}" fill="none" stroke="${color}" stroke-width="1" opacity="0.85"/>`;
-    const last = points[points.length - 1];
-    const lastIC = data[data.length - 1].ic;
-    svg += `<circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.8" fill="${color}"/>`;
-    svg += `<text x="${(last[0]+4).toFixed(1)}" y="${(last[1]+2.5).toFixed(1)}" fill="${color}" font-size="8" font-family="JetBrains Mono">${lastIC >= 0 ? '+' : ''}${lastIC.toFixed(2)}</text>`;
-  });
-
-  // Legend (inline, top-right)
-  let lx = w - padR - 140;
-  symbols.forEach(sym => {
-    const color = colors[sym];
-    svg += `<rect x="${lx}" y="${padT+1}" width="6" height="2" fill="${color}" opacity="0.85"/>`;
-    svg += `<text x="${lx+9}" y="${padT+5}" fill="${color}" font-size="8" font-family="JetBrains Mono">${sym}</text>`;
-    lx += 45;
-  });
-
-  svg += '</svg>';
-  container.innerHTML = svg;
-}
-
-// =====================
 // SVG: FACTOR GAUGE
 // =====================
 function renderFactorGauges() {
   const container = document.getElementById('factor-bars');
   if (!DATA.factors || DATA.factors.length === 0) return;
   let html = '';
+  const weights = { SNDK: '75%', SPCX: '25%' };
 
   DATA.factors.forEach(f => {
-    const pct = f.percentile;
-    let barColor = '#333';
-    let signalClass = 'FLAT';
-    if (pct >= 80) { barColor = '#00FF41'; signalClass = 'LONG'; }
-    else if (pct <= 20) { barColor = '#FF073A'; signalClass = 'SHORT'; }
+    const sig = f.signal || 'FLAT';
+    let sigColor = '#555', glow = '';
+    if (sig === 'LONG') { sigColor = '#00FF41'; glow = 'filter:drop-shadow(0 0 6px #00FF41)'; }
+    else if (sig === 'SHORT') { sigColor = '#FF073A'; glow = 'filter:drop-shadow(0 0 6px #FF073A)'; }
 
-    // SVG gauge: 200px wide bar
     const barW = 200;
-    const fillW = (pct / 100) * barW;
-    // Threshold zones
-    const longZoneX = (80 / 100) * barW;
-    const shortZoneW = (20 / 100) * barW;
-
     html += `
       <div class="factor-row">
         <span class="factor-sym">${f.symbol}</span>
-        <div style="flex:1;display:flex;align-items:center;gap:8px">
-          <svg width="${barW}" height="14" style="flex:1;max-width:${barW}px">
-            <!-- Background -->
-            <rect x="0" y="3" width="${barW}" height="8" rx="1" fill="#0a0a0a" stroke="#1a1a1a" stroke-width="0.5"/>
-            <!-- Short zone (0-20%) -->
-            <rect x="0" y="3" width="${shortZoneW}" height="8" rx="1" fill="rgba(255,7,58,0.08)"/>
-            <!-- Long zone (80-100%) -->
-            <rect x="${longZoneX}" y="3" width="${barW - longZoneX}" height="8" rx="1" fill="rgba(0,255,65,0.08)"/>
-            <!-- Fill -->
-            <rect x="0" y="3" width="${fillW}" height="8" rx="1" fill="${barColor}" opacity="0.7"/>
-            <!-- Threshold lines -->
-            <line x1="${shortZoneW}" y1="1" x2="${shortZoneW}" y2="13" stroke="#333" stroke-width="0.8" stroke-dasharray="2,1"/>
-            <line x1="${longZoneX}" y1="1" x2="${longZoneX}" y2="13" stroke="#333" stroke-width="0.8" stroke-dasharray="2,1"/>
-            <!-- Marker -->
-            <circle cx="${fillW}" cy="7" r="3" fill="${barColor}" filter="drop-shadow(0 0 3px ${barColor})"/>
-          </svg>
+        <span style="font-size:10px;color:var(--text3);width:36px">${weights[f.symbol] || ''}</span>
+        <div style="flex:1;display:flex;align-items:center;gap:10px;font-size:10px;color:var(--text2)">
+          <span>bar ${String(f.bar).replace('T', ' ').slice(5, 16)}</span>
+          <span>SL@<span style="color:${sig === 'FLAT' ? 'var(--text3)' : 'var(--red)'}">${f.sl_price ? fmtPrice(f.sl_price) : '--'}</span></span>
+          <div style="flex:1;height:8px;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:1px"></div>
         </div>
-        <span class="factor-pct">${fmt(pct, 1)}%</span>
-        <span class="factor-signal ${signalClass}">${signalClass}</span>
+        <span class="factor-signal" style="color:${sigColor};${glow};font-weight:700">${sig}</span>
       </div>
     `;
   });
@@ -1149,7 +1155,7 @@ function renderEquity() {
 // RENDER: Market (with price flash)
 // =====================
 function renderTickers() {
-  const symbols = ['HYPE', 'ZEC', 'ETH'];
+  const symbols = ['SNDK', 'SPCX'];
   let html = '';
   symbols.forEach(sym => {
     const item = DATA.prices[sym] || { last: 0, change_24h: 0 };
@@ -1179,7 +1185,7 @@ function renderTickers() {
 // RENDER: Position (with PnL flash)
 // =====================
 function renderPositions() {
-  const symbols = ['HYPE', 'ZEC', 'ETH'];
+  const symbols = ['SNDK', 'SPCX'];
   let html = '<div class="pos-container">';
   symbols.forEach(sym => {
     const p = DATA.positions[sym];
@@ -1311,38 +1317,17 @@ function renderTrades() {
 // =====================
 // RENDER: IC Health
 // =====================
-function renderIC() {
-  let html = '';
-  ['HYPE', 'ZEC', 'ETH'].forEach(sym => {
-    const ah = DATA.ic[sym];
-    if (!ah) return;
-    const ic7 = ah.ic_7d || 0, ic30 = ah.ic_30d || 0;
-    const maxV = 0.1;
-
-    function svgBar(val) {
-      const pct = Math.max(-1, Math.min(1, val / maxV));
-      const w = 100, h = 14, half = w / 2;
-      const barW = Math.abs(pct) * half;
-      const color = val >= 0 ? '#00FF41' : '#FF073A';
-      const x = pct >= 0 ? half : half - barW;
-      return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="0" y="0" width="${w}" height="${h}" fill="#0a0a0a" rx="1"/><line x1="${half}" y1="0" x2="${half}" y2="${h}" stroke="#333" stroke-width="0.5"/><rect x="${x.toFixed(1)}" y="1" width="${barW.toFixed(1)}" height="${h-2}" fill="${color}" rx="0.5" opacity="0.8"/></svg>`;
-    }
-
-    html += `<div class="ic-group">
-      <div class="ic-row">
-        <span class="ic-sym">${sym}</span>
-        <span class="ic-label">7D</span>
-        <div class="ic-bar">${svgBar(ic7)}</div>
-        <span class="ic-val ${ic7 >= 0 ? 'pos' : 'neg'}">${ic7 >= 0 ? '+' : ''}${fmt(ic7, 4)}</span>
-      </div>
-      <div class="ic-row" style="border-bottom:1px solid var(--border)">
-        <span class="ic-sym"></span>
-        <span class="ic-label">30D</span>
-        <div class="ic-bar">${svgBar(ic30)}</div>
-        <span class="ic-val ${ic30 >= 0 ? 'pos' : 'neg'}">${ic30 >= 0 ? '+' : ''}${fmt(ic30, 4)}</span>
-      </div>
+function renderParams() {
+  const d = DATA.risk;
+  let html = `
+    <div class="ic-group">
+      <div class="ic-row"><span class="ic-sym" style="width:auto">WICK</span><span class="ic-label"></span><span class="ic-val" style="margin-left:auto">0.38</span></div>
+      <div class="ic-row"><span class="ic-sym" style="width:auto">BODY</span><span class="ic-label"></span><span class="ic-val" style="margin-left:auto">0.55</span></div>
+      <div class="ic-row"><span class="ic-sym" style="width:auto">HOLD</span><span class="ic-label"></span><span class="ic-val" style="margin-left:auto">3h</span></div>
+      <div class="ic-row"><span class="ic-sym" style="width:auto">SL/TS</span><span class="ic-label"></span><span class="ic-val" style="margin-left:auto">3.0% / 1.5%</span></div>
+      <div class="ic-row"><span class="ic-sym" style="width:auto">LEV</span><span class="ic-label"></span><span class="ic-val" style="margin-left:auto">2.0x</span></div>
+      <div class="ic-row"><span class="ic-sym" style="width:auto">DD</span><span class="ic-label"></span><span class="ic-val ${d && d.drawdown_pct > 0 ? 'neg' : 'pos'}" style="margin-left:auto">${d ? fmt(d.drawdown_pct, 1) : '0.0'}% / ${d ? fmt(d.max_drawdown_pct, 0) : '--'}%</span></div>
     </div>`;
-  });
   document.getElementById('ic-body').innerHTML = html;
 }
 
@@ -1362,7 +1347,7 @@ function renderRisk() {
   }
 
   const ddFill = Math.min((d.drawdown_pct / d.max_drawdown_pct) * 100, 100);
-  const clFill = Math.min((d.consecutive_losses / d.max_consecutive_losses) * 100, 100);
+  const clFill = 0;
   const dlFill = Math.min((Math.abs(d.daily_loss_pct) / d.max_daily_loss_pct) * 100, 100);
 
   document.getElementById('risk-body').innerHTML = `
@@ -1374,7 +1359,7 @@ function renderRisk() {
     <div class="risk-row">
       <span class="risk-label">CONSEC.L</span>
       <div class="risk-bar">${svgRiskBar(clFill)}</div>
-      <span class="risk-val">${d.consecutive_losses}/${d.max_consecutive_losses}</span>
+      <span class="risk-val">${d.max_consecutive_losses === 'disabled' ? 'OFF' : d.consecutive_losses + '/' + d.max_consecutive_losses}</span>
     </div>
     <div class="risk-row">
       <span class="risk-label">DAILY L</span>
@@ -1475,12 +1460,22 @@ function renderFreshness() {
 // =====================
 // RENDER: Funding Rate
 // =====================
-function renderFunding() {
+function renderOutcome() {
   let html = '';
-  (DATA.funding || []).forEach(f => {
-    const ratePct = f.rate * 100;
-    const w = 100, half = 50, maxV = 0.02;
-    const filled = Math.max(-half, Math.min(half, Math.round((ratePct / maxV) * half)));
+  const trades = (DATA.trades || []).slice(0, 14).reverse();
+  if (!trades.length) {
+    document.getElementById('funding-body').innerHTML = '<div style="color:var(--text3);font-size:11px;padding:6px 0">暂无已平仓交易 — shadow 账本 2026-08-15 启用</div>';
+    return;
+  }
+  const w = 100, half = 50;
+  trades.forEach(t => {
+    const entry = t.entry_price || 0, exit = t.exit_price || 0;
+    const isLong = t.direction === '1' || t.direction === 'LONG' || t.direction === 'long';
+    let pnlPct = 0;
+    if (entry > 0 && exit > 0) pnlPct = isLong ? (exit / entry - 1) * 100 : (1 - exit / entry) * 100;
+    else if (t.pnl_pct != null) pnlPct = t.pnl_pct * 100;
+    const maxV = 2.0;
+    const filled = Math.max(-half, Math.min(half, Math.round((pnlPct / maxV) * half)));
     let bar = '';
     for (let i = 0; i < w; i++) {
       if (i === half) { bar += '<span style="color:#444;font-weight:bold">│</span>'; continue; }
@@ -1494,11 +1489,11 @@ function renderFunding() {
         else bar += '<span style="color:#1a1a1a">░</span>';
       }
     }
-    const rateStr = (ratePct >= 0 ? '+' : '') + fmt(ratePct, 4) + '%';
+    const date = t.ts ? t.ts.slice(5, 10) : '--';
     html += `<div class="funding-row">
-      <span class="funding-sym">${f.symbol}</span>
+      <span class="funding-sym">${date} ${t.symbol || ''}</span>
       <div style="flex:1;text-align:center;font-size:10px;white-space:nowrap;overflow:hidden">${bar}</div>
-      <span class="funding-val ${ratePct >= 0 ? 'pos' : 'neg'}">${rateStr}</span>
+      <span class="funding-val ${pnlPct >= 0 ? 'pos' : 'neg'}">${pnlPct >= 0 ? '+' : ''}${fmt(pnlPct, 2)}%</span>
     </div>`;
   });
   document.getElementById('funding-body').innerHTML = html;
@@ -1542,31 +1537,32 @@ setInterval(updateClock, 1000);
 updateClock();
 
 // =====================
-// 6H COUNTDOWN
+// ENTRY WINDOW COUNTDOWN (dual_mode_1h: 窗口 14:00-16:59 UTC)
 // =====================
 function updateCountdown() {
   const now = new Date();
   const utcH = now.getUTCHours();
-  const utcM = now.getUTCMinutes();
-  const utcS = now.getUTCSeconds();
-  // Next 6H bar: 0, 6, 12, 18
-  const nextBar = Math.ceil((utcH + 1) / 6) * 6;
-  const targetH = nextBar >= 24 ? 0 : nextBar;
-  const isNextDay = nextBar >= 24;
-  let target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), isNextDay ? now.getUTCDate() + 1 : now.getUTCDate(), targetH, 0, 0));
-  const diff = target - now;
+  const el = document.getElementById('countdown');
+  const subEl = document.getElementById('countdown-sub');
+
+  // 计算下一个关键时点: 窗口内 -> 下一根评估 bar 闭合; 窗口后 -> 明日 14:00
+  let target, label;
+  if (utcH >= 14 && utcH < 17) {
+    target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcH + 1, 0, 0));
+    label = `bar ${String(utcH).padStart(2,'0')}:00 闭合确认`;
+  } else {
+    const tomorrow = utcH >= 17;
+    target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (tomorrow ? 1 : 0), 14, 0, 0));
+    label = '入场窗开启';
+  }
+  const diff = Math.max(0, target - now);
   const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);
   const s = Math.floor((diff % 60000) / 1000);
-  const el = document.getElementById('countdown');
   el.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-  // Urgent when < 10 min
   if (h === 0 && m < 10) el.className = 'countdown-val urgent';
   else el.className = 'countdown-val';
-  // Sub label
-  const subEl = document.getElementById('countdown-sub');
-  const barTime = `${String(targetH).padStart(2,'0')}:00 UTC`;
-  subEl.textContent = `bar close → ${barTime}`;
+  subEl.textContent = label;
 }
 setInterval(updateCountdown, 1000);
 updateCountdown();
@@ -1629,7 +1625,7 @@ function updateTopbar() {
   if (sys.mem_pct != null) document.getElementById('sys-mem').textContent = Math.round(sys.mem_pct) + '%';
   if (sys.disk_pct != null) document.getElementById('sys-disk').textContent = Math.round(sys.disk_pct) + '%';
   if (sys.services) {
-    const map = {'xnlh-data':'svc-data','xnlh-real':'svc-real','xnlh-dashboard':'svc-dash'};
+    const map = {'xnlh-dashboard':'svc-dash'};
     sys.services.forEach(s => {
       const el = document.getElementById(map[s.name]);
       if (el) el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off');
@@ -1700,18 +1696,21 @@ function checkPositionAlert() {
 // =====================
 // POLLING ARCHITECTURE
 // =====================
-// 5s — fast data: equity, prices, positions, factors, signals
+// 5s — fast data: equity, prices, positions, factors, signals, market radar, guardian
 async function pollFast() {
   await Promise.all([
     fetchPositionMonitor(),
     fetchFactors(),
     fetchSignals(),
+    fetchMarketRadar(),
   ]);
   renderEquity();
   renderTickers();
   renderPositions();
   renderFactorGauges();
   renderSignals();
+  renderMarketRadar();
+  renderSessionPanel();
   checkPositionAlert();
 }
 
@@ -1731,23 +1730,19 @@ async function pollMedium() {
 // 30s — slow data: IC, risk, freshness, decisions, funding, OI, data center, system
 async function pollSlow() {
   await Promise.all([
-fetchIC(),
 fetchRisk(),
 fetchFreshness(),
 fetchDecisions(),
-fetchFunding(),
-fetchOIHistory(),
-fetchICHistory(),
+fetchPriceHistory(),
 fetchDataCenter(),
 fetchSystemStatus(),
 ]);
-  renderIC();
+  renderParams();
   renderRisk();
   renderFreshness();
   renderDecisions();
-  renderFunding();
+  renderOutcome();
   renderOICharts();
-  renderICChart();
   renderDataCenter();
   updateTopbar();
 }
@@ -1764,15 +1759,13 @@ async function init() {
     fetchSignals(),
     fetchTrades(),
     fetchStats(),
-    fetchIC(),
     fetchRisk(),
     fetchFreshness(),
     fetchDecisions(),
-    fetchFunding(),
-    fetchOIHistory(),
-    fetchICHistory(),
+    fetchPriceHistory(),
     fetchDataCenter(),
     fetchSystemStatus(),
+    fetchMarketRadar(),
   ]);
 
   renderStats();
@@ -1780,18 +1773,20 @@ async function init() {
   renderTickers();
   renderPositions();
   renderTrades();
-  renderIC();
+  renderParams();
   renderRisk();
   renderSignals();
   renderDecisions();
   renderFreshness();
-  renderFunding();
+  renderOutcome();
   renderDataCenter();
   renderFactorGauges();
+  renderMarketRadar();
+  renderSessionPanel();
   updateTodayPnl();
   updateTopbar();
   // Slight delay for SVG sizing
-  setTimeout(() => { renderEquityChart(); renderOICharts(); renderICChart(); }, 50);
+  setTimeout(() => { renderEquityChart(); renderOICharts(); }, 50);
 }
 
 // Start

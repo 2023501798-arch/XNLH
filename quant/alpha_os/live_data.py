@@ -17,7 +17,7 @@ import ccxt
 import sqlite3
 import pandas as pd
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 DB_PATH = os.path.join(os.environ.get('XNLH_DATA_DIR', 'D:/XNLH/data'), 'alpha_os.db')
@@ -88,10 +88,10 @@ def create_exchange():
 
 def log(conn, message, module='live_data'):
     """Log a message to database and print."""
-    ts = datetime.now().isoformat()
+    ts = datetime.now(timezone.utc).isoformat()
     conn.execute('INSERT INTO data_log VALUES (?,?,?)', (ts, module, message))
     conn.commit()
-    print(f'[{datetime.now().strftime("%H:%M:%S")}] {message}')
+    print(f'[{datetime.now(timezone.utc).strftime("%H:%M:%S")} UTC] {message}')
 
 
 # ============================================================
@@ -140,7 +140,7 @@ def save_ohlcv(conn, data, symbol_name):
         return 0
     records = []
     for candle in data:
-        ts = pd.to_datetime(candle[0], unit='ms').isoformat()
+        ts = pd.to_datetime(candle[0], unit='ms', utc=True).strftime('%Y-%m-%dT%H:%M:%S')
         records.append((ts, symbol_name, candle[1], candle[2], candle[3], candle[4], candle[5]))
     conn.executemany('INSERT OR REPLACE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', records)
     conn.commit()
@@ -171,7 +171,7 @@ def save_oi(conn, data, symbol_name):
     records = []
     skipped = 0
     for item in data:
-        ts = pd.to_datetime(item['timestamp'], unit='ms').isoformat()
+        ts = pd.to_datetime(item['timestamp'], unit='ms', utc=True).strftime('%Y-%m-%dT%H:%M:%S')
         # oi = raw token amount (base currency)
         oi = float(item.get('openInterestAmount', item.get('openInterest', 0)))
         # oi_value = USDT value (quote currency) — this is what the factor uses
@@ -197,7 +197,7 @@ def save_funding(conn, data, symbol_name):
         return 0
     records = []
     for item in data:
-        ts = pd.to_datetime(item['timestamp'], unit='ms').isoformat()
+        ts = pd.to_datetime(item['timestamp'], unit='ms', utc=True).strftime('%Y-%m-%dT%H:%M:%S')
         rate = float(item.get('fundingRate', 0))
         records.append((ts, symbol_name, rate))
     conn.executemany('INSERT OR IGNORE INTO funding_rate VALUES (?,?,?)', records)

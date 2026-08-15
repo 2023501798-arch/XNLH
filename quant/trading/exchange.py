@@ -184,8 +184,13 @@ class ExchangeAdapter:
                     if order.direction == Direction.FLAT:
                         exit_price = order.filled_price
                         qty = order.filled_quantity
-                        fee = order.fee
-                        
+                        fee_exit = order.fee
+
+                        # P0-FIX #1: 补扣 entry 侧手续费
+                        # 旧代码只扣了 exit fee (pnl -= fee)，漏扣 entry fee
+                        fee_entry = entry_price * qty * 0.0005  # 0.05% taker fee
+                        fee_total = fee_entry + fee_exit
+
                         if entry_price > 0:
                             if pos_side == 'long':
                                 pnl = (exit_price - entry_price) * qty
@@ -195,9 +200,9 @@ class ExchangeAdapter:
                         else:
                             pnl = 0.0
                             pnl_pct = 0.0
-                        
-                        pnl -= fee
-                        
+
+                        pnl -= fee_total
+
                         return {
                             'symbol': order.symbol,
                             'side': pos_side,
@@ -207,7 +212,7 @@ class ExchangeAdapter:
                             'pnl': pnl,
                             'pnl_pct': pnl_pct,
                             'entry_time': entry_time,
-                            'fee': fee
+                            'fee': fee_total
                         }
 
                     # Successfully filled — return
@@ -244,21 +249,11 @@ class ExchangeAdapter:
         try:
             ccxt_symbol = self._ccxt_symbol(symbol)
 
-            # 先取消现有的止损单
-            try:
-                existing_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
-                for order in existing_orders:
-                    if order["info"].get("orderType") == "STOP_MARKET":
-                        algo_id = order["info"].get("algoId")
-                        if algo_id:
-                            self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
-                            print(f'    Cancelled existing stop loss: {algo_id}')
-            except Exception as e:
-                print(f'    Warning: Failed to cancel existing stop orders: {e}')
-
             from trading.strategy_config import get_price_precision
             rounded_stop = round(stop_price, get_price_precision(symbol))
 
+            # P0-FIX: make-before-break — 先挂新止损单，成功后再取消旧的
+            # 旧逻辑是先取消旧止损再挂新的，如果挂单失败则仓位裸奔无保护
             params = {
                 'stopPrice': rounded_stop,
                 'reduceOnly': True
@@ -271,7 +266,23 @@ class ExchangeAdapter:
                 price=None,
                 params=params
             )
-            return result.get('id')
+            new_order_id = result.get('id')
+
+            # 新止损单挂成功后，取消旧的止损单
+            if new_order_id:
+                try:
+                    existing_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
+                    for order in existing_orders:
+                        if order["info"].get("orderType") == "STOP_MARKET":
+                            algo_id = order["info"].get("algoId")
+                            # 跳过刚挂的新单
+                            if algo_id and algo_id != str(new_order_id):
+                                self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
+                                print(f'    Cancelled old stop loss: {algo_id}')
+                except Exception as e:
+                    print(f'    Warning: Failed to cancel old stop orders after new one placed: {e}')
+
+            return new_order_id
         except Exception as e:
             print(f'  STOP LOSS SUBMISSION FAILED for {symbol}: {e}')
             return None

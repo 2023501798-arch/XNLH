@@ -199,7 +199,7 @@ class Monitor:
 
     def log_trade(self, trade: TradeRecord):
         """Log a completed trade."""
-        # 计算signal_period：基于entry_time的6H时段（UTC时间）
+        # 计算signal_period：日桶 (dual_mode_1h 每日每标的一笔)
         from datetime import timezone
         # P1-4: 安全处理 entry_time — 可能是 str 或 datetime
         if isinstance(trade.entry_time, str):
@@ -213,10 +213,7 @@ class Monitor:
             entry_dt = entry_dt.replace(tzinfo=timezone.utc)
         # 转换为UTC
         entry_utc = entry_dt.astimezone(timezone.utc)
-        hour = entry_utc.hour
-        # 向下取整到最近的6H时段
-        period_hour = (hour // 6) * 6
-        signal_period = f"{entry_utc.strftime('%Y-%m-%d')}-{str(period_hour).zfill(2)}"
+        signal_period = f"{entry_utc.strftime('%Y-%m-%d')}-d"
 
         conn = sqlite3.connect(self.db_path)
         try:

@@ -3,24 +3,21 @@
 HYPE + ZEC + ETH, 等权, RegimeGate 门控, 1.1~7.31
 """
 import sys, os
-sys.path.insert(0, '/opt/xnlh')
-os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
+sys.path.insert(0, 'd:/XNLH/quant')
+os.environ['XNLH_DATA_DIR'] = 'd:/XNLH/data'
 
 import sqlite3, pandas as pd, numpy as np, math
 from scipy.stats import spearmanr
-from backtest.portfolio_engine import PortfolioBacktestEngine, STEP_SIZE, MIN_QTY, MIN_COST
+from backtest.portfolio_engine import PortfolioBacktestEngine
 from trading.signal_builder import build_signal
+from trading.strategy_config import get_step_size, get_min_qty, get_min_cost
 
-DB_ALPHA = '/opt/xnlh/data/alpha_os.db'
+DB_ALPHA = 'd:/XNLH/data/alpha_os.db'
 IC_THRESHOLD = 0.10
 ACTIVITY_THRESHOLD = 0.014516
 
 SYMBOLS = ['HYPE', 'ZEC', 'ETH']
 WEIGHTS = {'HYPE': 1/3, 'ZEC': 1/3, 'ETH': 1/3}
-
-STEP_SIZE['ETH'] = 0.001
-MIN_QTY['ETH'] = 0.001
-MIN_COST['ETH'] = 5
 
 conn = sqlite3.connect(DB_ALPHA)
 ohlcv_raw = pd.read_sql("SELECT * FROM ohlcv_1h", conn)
@@ -53,8 +50,11 @@ for sym in SYMBOLS:
                 signal_gated.iloc[i] = 0
     
     d6['signal'] = signal_gated
+    # 只保留 HYPE 有数据的时段（三标的同时存在）
+    mask = d6.index >= pd.Timestamp('2025-06-01', tz='UTC')
+    d6 = d6[mask].copy()
     data_dict[sym] = d6
-    print(f"  {sym}: {len(d6)} bars, 门控后 LONG={int((signal_gated==1).sum())} SHORT={int((signal_gated==-1).sum())}")
+    print(f"  {sym}: {len(d6)} bars, 门控后 LONG={int((signal_gated[mask]==1).sum())} SHORT={int((signal_gated[mask]==-1).sum())}")
 
 engine = PortfolioBacktestEngine(
     weights=WEIGHTS,

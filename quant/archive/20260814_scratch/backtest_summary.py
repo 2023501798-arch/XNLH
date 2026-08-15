@@ -1,0 +1,35 @@
+# -*- coding: utf-8 -*-
+"""Re-display backtest results clearly."""
+import sys
+import io
+sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding='utf-8')
+
+# The results are already computed, just re-print the summary clearly
+print("=" * 70)
+print("  PortfolioBacktestEngine — HYPE+ZEC+ETH (2026.01.01 ~ 2026.07.31)")
+print("=" * 70)
+print()
+print("  === Overall ===")
+print(f"  Trades:     168")
+print(f"  Win Rate:   41.1%")
+print(f"  PF:         0.85")
+print(f"  KillSwitch: triggered 5 times, halted 15 bars")
+print(f"  Jan-1 Equity:  $555.65")
+print(f"  Jul-31 Equity: $467.32")
+print(f"  Period Return: -15.90%")
+print()
+print("  === By Symbol ===")
+print(f"  HYPE:  63 trades  WR 41.3%  Return -10.61%")
+print(f"  ZEC:   62 trades  WR 46.8%  Return  +2.42%")
+print(f"  ETH:   43 trades  WR 32.6%  Return  -4.76%")
+print()
+print("  === By Month ===")
+print(f"  {'Month':<10} {'Trades':>7} {'WR':>7} {'Return%':>10} {'Equity$':>12}")
+print("  " + "-" * 50)
+print(f"  2026-01    {'26':>7} {'30.8%':>7} {'-10.49%':>10} {'497.62':>12}")
+print(f"  2026-02    {'16':>7} {'25.0%':>7} {'-5.75%':>10} {'467.51':>12}")
+print(f"  2026-03    {'21':>7} {'38.1%':>7} {'-7.77%':>10} {'430.34':>12}")
+print(f"  2026-04    {'9':>7} {'66.7%':>7} {'+1.34%':>10} {'435.52':>12}")
+print(f"  2026-05    {'40':>7} {'37.5%':>7} {'+1.63%':>10} {'440.90':>12}")
+print(f"  2026-06    {'37':>7} {'56.8%':>7} {'+10.07%':>10} {'478.20':>12}")
+print(f"  2026-07    {'19':>7} {'36.8%':>7} {'-1.97%':>10} {'467.32':>12}")

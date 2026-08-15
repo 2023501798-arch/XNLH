@@ -25,6 +25,11 @@
 | Regime Layer v1/v2 | Volatility | Archived | - | - | - | 信息重复 |
 | ETH/SOL/OP Rotation | Flow | Archived | - | - | - | 同步跌后小反弹, 不可交易 |
 | Vol_48 SPCX | Volatility | Archived | - | - | - | IC 高但 Prototype FAIL |
+| A_Reversal_5D | A-Share Cross-Sectional | **Candidate** | +2.16 IR | 875d | 2023-2026 | Rank IC: +0.0319, Win: 58.1%, LS Spread: +8.9% |
+| A_Range_Contraction_Reversal | A-Share Cross-Sectional | **Candidate** | +2.17 IR | 875d | 2023-2026 | Rank IC: +0.0309, Win: 57.9%, LS Spread: +7.5% |
+| A_Low_Volume_Reversal | A-Share Cross-Sectional | **Candidate** | +2.08 IR | 875d | 2023-2026 | Rank IC: +0.0279, Win: 59.0%, LS Spread: +19.0%, Mono: +0.80 |
+| A_Range_Stability_20D | A-Share Cross-Sectional | **Candidate** | +1.38 IR | 875d | 2023-2026 | Rank IC: +0.0283, Win: 52.8%, Mono: -1.00 (低波防守) |
+| A_Corr_Price_Vol_Reversal | A-Share Cross-Sectional | **Candidate** | +1.89 IR | 875d | 2023-2026 | Rank IC: +0.0229, Win: 55.8%, LS Spread: +8.8% |
 
 ---
 
@@ -123,7 +128,40 @@
 | 2025 | +2.9% | -1.5% | inf | 100% | 4 |
 | 2026 | +5.6% | -2.7% | inf | 100% | 6 |
 
-**Audit:** 独立性高，与现有因子无相关性。爆仓去杠杆提供极高爆破胜率（WR 77.5%，PF 3.68）。因低频而单币 Sharpe 偏低，适合作为风控增益滤网或多币种池联合运行。
+**Audit:** 独立发现，严格对齐爆仓清算链条。
+
+---
+
+## A-Share Multi-Factor Alpha Candidates (A 股大截面量化因子)
+
+### 1. A_Reversal_5D (5日短期反转)
+- **公式**: `sub(open, close)`
+- **金融机制**: A 股散户高换手下的羊群效应与过度反应，导致 5 日窗口内产生强烈的均值回归力量。
+- **实测质量**: **Rank IC = +0.0319 | Rank ICIR = +2.16 | IC 胜率 = 58.1% | 多空年化利差 = +8.9%**
+- **单调性**: +0.60 | **样本**: 2023-2026 (875个交易日，沪深300样本池)
+
+### 2. A_Range_Contraction_Reversal (真实波幅收缩超跌反转)
+- **公式**: `div(sub(open, close), add(hl_ratio, 0.001))`
+- **金融机制**: 在下跌过程中，真实波幅（振幅）急剧收窄意味着抛压衰竭、多空达到微观平衡，有效过滤了加速下跌的“飞刀”风险。
+- **实测质量**: **Rank IC = +0.0309 | Rank ICIR = +2.17 | IC 胜率 = 57.9% | 多空年化利差 = +7.5%**
+- **单调性**: +0.60
+
+### 3. A_Low_Volume_Reversal (缩量超跌反转)
+- **公式**: `mul(sub(open, close), sub(1.0, ts_rank(volume, 10)))`
+- **金融机制**: 价格下跌同时伴随成交量处于近 10 日绝对低位，代表机构与主力并未恐慌出逃，仅为无量阴跌，反弹胜率极高。
+- **实测质量**: **Rank IC = +0.0279 | Rank ICIR = +2.08 | IC 胜率 = 59.0% | 多空年化利差 = +19.0%**
+- **单调性**: **+0.80** (极强单调分层)
+
+### 4. A_Range_Stability_20D (20日振幅稳定性/低波防守)
+- **公式**: `neg(rmean(hl_ratio, 20))`
+- **金融机制**: 长期振幅平稳的股票受到机构资金长期配置，在熊市与震荡市中具备极强的 Alpha 防守属性，与反转类因子完全正交（相关系数 $\approx 0.02$）。
+- **实测质量**: **Rank IC = +0.0283 | Rank ICIR = +1.38 | IC 胜率 = 52.8%**
+- **单调性**: -1.00 (完全单调)
+
+### 5. A_Corr_Price_Vol_Reversal (价量负相关反弹)
+- **公式**: `neg(corr(close, volume, 10))`
+- **金融机制**: 短期价量呈现负相关（跌放量或涨缩量）往往是散户恐慌杀跌盘出清的标志，随后触发强烈的超跌修复。
+- **实测质量**: **Rank IC = +0.0229 | Rank ICIR = +1.89 | IC 胜率 = 55.8% | 多空年化利差 = +8.8%**
 
 ---
 

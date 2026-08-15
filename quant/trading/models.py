@@ -13,6 +13,7 @@ class Direction(Enum):
     LONG = 1
     SHORT = -1
     FLAT = 0
+    HOLD = 2
 
 
 class OrderType(Enum):
@@ -50,11 +51,12 @@ class AlphaSignal:
     """Output from Alpha Engine. Never contains position/money info."""
     symbol: str
     direction: Direction
-    score: float           # Factor value (e.g., oiv_chg_6h)
+    score: float           # Factor value (e.g., dual_mode_1h)
     confidence: float      # 0-1, based on IC, percentile, etc.
     reason: str            # Human-readable reason
     alpha_name: str        # Which alpha generated this
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
+    sl_price: Optional[float] = None  # 策略级动态止损绝对价 (极值±0.3%)
 
     def to_dict(self):
         return {
@@ -65,6 +67,7 @@ class AlphaSignal:
             'reason': self.reason,
             'alpha_name': self.alpha_name,
             'timestamp': self.timestamp.isoformat(),
+            'sl_price': self.sl_price,
         }
 
 

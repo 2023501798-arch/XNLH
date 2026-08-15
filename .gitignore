@@ -13,10 +13,22 @@ __pycache__/
 *.log
 
 # Data (large files)
-quant/data/*.db
-quant/data/*.db-journal
+*.db
+*.db-journal
+*.duckdb
+quant/data/oi_full/
+data/backup/
+shabi/
+
+# Locks / cache
+quant/*.lock
+tmp_cache/
+
+# Generated HTML deliverable packages
+llm-trading-phase01-review/
 
 # Temp
 _tmp_*
 _*.py
 deep_analysis_output.txt
+quant/scratch/

@@ -19,7 +19,6 @@ from trading.exchange import ExchangeAdapter
 from trading.monitor import Monitor
 from trading.alert import TelegramAlert
 from trading.health import AlphaHealthCenter
-from trading.regime_gate import regime_gate
 
 # New Safety and Reporting modules
 from trading.strategy_config import config_manager
@@ -71,22 +70,24 @@ class TradingEngine:
         
         # Inject config values into state
         self.symbols = self.active_config.universe
-        self.capital = 547.41  # Initial deposit (531.5 + 15.91)
+        self.capital = 1000.0  # dual_mode_1h shadow 初始资金
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
         self.last_signal_hour = self._load_last_signal_hour()  # 从数据库加载，防止重启重复处理
 
-        # Inject Alpha Engine Parameters
-        self.alpha.lookback = self.active_config.factor_params.get('lookback', 168)
-        self.alpha.threshold = self.active_config.factor_params.get('threshold', 20)
+        # Inject Alpha Engine Parameters (dual_mode_1h 冻结参数)
+        self.alpha.hold_hours = self.active_config.factor_params.get('hold_hours', 3)
+        self.alpha.wick_threshold = self.active_config.factor_params.get('wick_threshold', 0.38)
+        self.alpha.body_threshold = self.active_config.factor_params.get('body_threshold', 0.55)
         self.alpha.factor_name = self.active_config.factor
 
         # Inject Risk Controller Parameters
-        self.risk.default_sl = self.active_config.risk_params.get('fixed_sl', 0.05)
-        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.05)
-        self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.04)
-        self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 24)
-        self.risk.max_positions = self.active_config.risk_params.get('max_positions', 3)
+        self.risk.default_sl = self.active_config.risk_params.get('fixed_sl', 0.03)
+        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.99)
+        self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
+        self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 5)
+        self.risk.max_positions = self.active_config.risk_params.get('max_positions', 2)
+        self.risk.max_position_pct = 0.80  # SNDK 主仓 75% 需要
         
         # Inject Portfolio Weights
         if 'weights' in self.active_config.allocation_params:
@@ -168,24 +169,6 @@ class TradingEngine:
 
         # 恢复条件单状态
         self._reconcile_stop_orders_on_startup()
-
-        # Regime Gate 状态摘要
-        try:
-            gate_status = regime_gate.get_status()
-            print(f"\n  [RegimeGate] === 因子环境门控状态 ===")
-            for sym in self.symbols:
-                s = gate_status.get(sym, {})
-                state = s.get('state', 'UNKNOWN')
-                act = s.get('activity')
-                ic = s.get('ic_7d')
-                act_str = f"{act*100:.3f}%" if act else "N/A"
-                ic_str = f"{ic:.4f}" if ic else "N/A"
-                print(f"    {sym}: {state}  activity={act_str}  IC={ic_str}")
-            tradeable = [s for s in self.symbols if regime_gate.check(s)]
-            print(f"    可交易: {', '.join(tradeable) if tradeable else '无 (所有标的休眠)'}")
-            print(f"  [RegimeGate] ============================\n")
-        except Exception as e:
-            print(f"  [RegimeGate] Warning: Failed to get status: {e}")
 
     def _reconcile_stop_orders_on_startup(self):
         """启动时对账：检查交易所上的条件单与本地记录是否一致"""
@@ -275,7 +258,7 @@ class TradingEngine:
             print(f"  [Engine] Warning: Failed to save last_signal_hour for {symbol}: {e}")
 
     def _is_dedup_blocked(self, symbol: str, current_period: str) -> bool:
-        """P0-CRITICAL: 去重检查 — 当前 6H 周期是否已有交易记录。
+        """P0-CRITICAL: 去重检查 — 当前日桶是否已有交易记录 (dual_mode_1h 每标的每日一笔)。
         只拦新开仓，不拦 FLAT 平仓和反转 (反转在调用前已处理)。
         """
         try:
@@ -439,10 +422,10 @@ class TradingEngine:
 
         # 计算当前价格和PnL
         current_price = self.exchange.get_price(symbol) or entry_price
-        if pos_side == 'long':
-            pnl_pct = current_price / entry_price - 1
+        if entry_price and entry_price > 0:
+            pnl_pct = (current_price / entry_price - 1) if pos_side == 'long' else -(current_price / entry_price - 1)
         else:
-            pnl_pct = -(current_price / entry_price - 1)
+            pnl_pct = 0.0
 
         print(f'  EXIT {symbol}: {reason} (pnl={pnl_pct:+.2%})')
 
@@ -562,7 +545,7 @@ class TradingEngine:
             id=str(uuid.uuid4())[:8],
             symbol=symbol,
             direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-            alpha_name="oiv_chg_6h",
+            alpha_name=self.alpha.factor_name,
             entry_price=entry_price,
             exit_price=exit_price,
             quantity=qty,
@@ -684,9 +667,9 @@ class TradingEngine:
 
         # P0-CRITICAL: last_signal_hour 保存移到去重检查之后 (见下方)，
         # 否则去重检查会拦住自己 (保存了就拦住了)
+        # dual_mode_1h: 日桶去重 (每日每标的一笔, 与 reentry_block 语义一致)
         now_utc_sig = datetime.now(timezone.utc)
-        sig_hour = (now_utc_sig.hour // 6) * 6
-        sig_period = f"{now_utc_sig.strftime('%Y-%m-%d')}-{str(sig_hour).zfill(2)}"
+        sig_period = f"{now_utc_sig.strftime('%Y-%m-%d')}-d"
 
         # Generate signals for all symbols
         positions = self.exchange.get_positions()
@@ -711,10 +694,9 @@ class TradingEngine:
                 signals.append(sig)
             # 如果Alpha Engine没有返回信号（信号锁），不生成FLAT，保持现有仓位
 
-        # Log signals with deduplication (FLAT signals logged only once per 6H period to avoid spam)
+        # Log signals with deduplication (FLAT signals logged only once per day to avoid spam)
         now_utc = datetime.now(timezone.utc)
-        current_hour = (now_utc.hour // 6) * 6
-        current_period = f"{now_utc.strftime('%Y-%m-%d')}-{str(current_hour).zfill(2)}"
+        current_period = f"{now_utc.strftime('%Y-%m-%d')}-d"
 
         if not hasattr(self, '_last_logged_signals'):
             self._last_logged_signals = {}
@@ -732,7 +714,7 @@ class TradingEngine:
                         with get_connection('trading_log.db') as conn_db:
                             existing = conn_db.execute(
                                 "SELECT 1 FROM signals WHERE symbol=? AND direction='FLAT' AND ts LIKE ?",
-                                (sig.symbol, f"{now_utc.strftime('%Y-%m-%d')}T{str(current_hour).zfill(2)}%")
+                                (sig.symbol, f"{now_utc.strftime('%Y-%m-%d')}T%")
                             ).fetchone()
                         if existing:
                             self._last_logged_signals[sig.symbol] = current_period
@@ -764,21 +746,10 @@ class TradingEngine:
                 print(f'    Closing {sig.symbol} position (FLAT signal)')
                 self._execute_exit(sig.symbol, 'signal', positions)
 
-        active_signals = [s for s in signals if s.direction != Direction.FLAT]
+        active_signals = [s for s in signals if s.direction in (Direction.LONG, Direction.SHORT)]
 
-        # === Regime Gate: IC + OI 活跃度双重门控 ===
-        # 在反转平仓之前检查! 不达标的 symbol 不允许新开仓/反转
-        # 已有仓位的 TP/SL/Trail 不受影响 (在 check_exits 中独立处理)
-        _regime_blocked = set()
-        for sig in active_signals:
-            if sig.direction != Direction.FLAT:
-                allowed = regime_gate.check(sig.symbol)
-                if not allowed:
-                    state = regime_gate.states.get(sig.symbol, {}).get('state', 'DORMANT')
-                    print(f'  [RegimeGate] {sig.symbol}: {sig.direction.name} BLOCKED (state={state})')
-                    _regime_blocked.add(sig.symbol)
-        if _regime_blocked:
-            active_signals = [s for s in active_signals if s.symbol not in _regime_blocked]
+        # Regime Gate 已移除 — OI 活跃度门控是 oiv_chg_6h 专用的,
+        # dual_mode_1h 不依赖 OI, 且 SNDK/SPCX 无 OI 数据必被误挡
 
         # Handle Reversal signals (反手信号：持多收空 / 持空收多) — 原子平掉旧持仓，为开出反向新仓铺平道路！
         _failed_reversals = set()
@@ -820,8 +791,8 @@ class TradingEngine:
             if sig.direction != Direction.FLAT:
                 _pending_signal_symbols.add(sig.symbol)
 
-        # === 信号 DB 日志：6H 去重 + 执行状态 ===
-        # 每个 symbol 每 6H 周期只写一条，带 EXECUTED/BLOCKED/REVERSAL/HOLDING 状态
+        # === 信号 DB 日志：日桶去重 + 执行状态 ===
+        # 每个 symbol 每天只写一条，带 EXECUTED/BLOCKED/REVERSAL/HOLDING 状态
         for sig in signals:
             if sig.direction == Direction.FLAT:
                 continue
@@ -829,8 +800,6 @@ class TradingEngine:
             # 确定执行状态
             if sig.symbol in _reversed_symbols:
                 sig_status = 'REVERSAL'
-            elif sig.symbol in _regime_blocked:
-                sig_status = 'GATE_BLOCKED'
             elif sig.symbol in _dedup_blocked:
                 sig_status = 'BLOCKED'
             elif sig.symbol in positions:
@@ -838,25 +807,16 @@ class TradingEngine:
             else:
                 sig_status = 'EXECUTED'
 
-            # 6H 去重：每个 symbol 每 6H 只写一条非 FLAT 信号
+            # 日桶去重：每个 symbol 每天只写一条非 FLAT 信号
             dedup_key = f'nonflat_{sig.symbol}'
             if self._last_logged_signals.get(dedup_key) != sig_period:
-                # DB 级检查：防止重启后重复 — 匹配整个 6H 时段 (6 个小时)
-                from datetime import timedelta as _td
-                hour_patterns = []
-                for h in range(6):
-                    ph = current_hour + h
-                    if ph < 24:
-                        hour_patterns.append(f"{now_utc.strftime('%Y-%m-%d')}T{str(ph).zfill(2)}%")
-                    else:
-                        nd = now_utc + _td(days=1)
-                        hour_patterns.append(f"{nd.strftime('%Y-%m-%d')}T{str(ph - 24).zfill(2)}%")
-                where_clause = " OR ".join(["ts LIKE ?"] * len(hour_patterns))
+                # DB 级检查：防止重启后重复 — 匹配整天
+                day_pattern = f"{now_utc.strftime('%Y-%m-%d')}T%"
                 try:
                     with get_connection('trading_log.db') as conn_db:
                         existing = conn_db.execute(
-                            f"SELECT 1 FROM signals WHERE symbol=? AND direction!='FLAT' AND ({where_clause}) LIMIT 1",
-                            [sig.symbol] + hour_patterns
+                            "SELECT 1 FROM signals WHERE symbol=? AND direction!='FLAT' AND ts LIKE ? LIMIT 1",
+                            [sig.symbol, day_pattern]
                         ).fetchone()
                     if existing:
                         self._last_logged_signals[dedup_key] = sig_period
@@ -889,12 +849,12 @@ class TradingEngine:
             # 3. Risk Controller: Approve/reject
             print('  [3/6] Risk Controller...')
             intents = self.risk.approve(targets, current_positions=positions, daily_pnl_pct=self.daily_pnl, total_capital=self.capital, available_margin=balance.get('free', self.capital) if balance else self.capital)
+            _sig_map = {s.symbol: s for s in signals}
             for intent in intents:
                 # Match trade_id from active signals
-                for sig in signals:
-                    if sig.symbol == intent.symbol:
-                        intent.trade_id = sig.trade_id
-                        break
+                sig = _sig_map.get(intent.symbol)
+                if sig:
+                    intent.trade_id = sig.trade_id
                 # 决策日志延迟到实际下单时记录，避免 "Already LONG, skipping" 也写日志
 
             if intents:
@@ -940,6 +900,10 @@ class TradingEngine:
                 for intent in intents:
                     price = current_prices.get(intent.symbol)
                     if price:
+                        sig = _sig_map.get(intent.symbol)
+                        # 策略级动态止损绝对价 → 百分比 (取更紧者; 供实盘 STOP_MARKET 挂单)
+                        if sig and sig.sl_price:
+                            intent.stop_loss = min(intent.stop_loss, abs(1 - sig.sl_price / price))
                         order = self.order_mgr.process_intent(
                             intent, price, self.capital, positions,
                             available_free_margin=free_margin
@@ -1003,6 +967,23 @@ class TradingEngine:
                                 self._save_last_signal_hour(order.symbol, sig_period)
                                 self.last_signal_hour[order.symbol] = sig_period
                                 _pending_signal_symbols.discard(order.symbol)
+
+                            # 策略级动态止损绝对价: 写入 shadow 持仓 + 持久化 (重启恢复)
+                            if order.direction != Direction.FLAT:
+                                sig = _sig_map.get(order.symbol)
+                                if sig and sig.sl_price:
+                                    pos = self.exchange.positions.get(order.symbol)
+                                    if pos is not None:
+                                        pos['stop_price'] = sig.sl_price
+                                    try:
+                                        with get_connection('trading_log.db') as conn:
+                                            conn.execute(
+                                                "INSERT OR REPLACE INTO shadow_state VALUES ('stop_' || ?, ?)",
+                                                (order.symbol, str(sig.sl_price)))
+                                            conn.commit()
+                                    except Exception:
+                                        pass
+                                    print(f'    {order.symbol}: dynamic SL @ {sig.sl_price:.4f}')
 
                             # === P0-A 修复: 条件单优先于日志, 日志写入降级保护 ===
                             if order.direction != Direction.FLAT:
@@ -1087,7 +1068,7 @@ class TradingEngine:
                                     id=str(uuid.uuid4())[:8],
                                     symbol=trade_info['symbol'],
                                     direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
-                                    alpha_name="oiv_chg_6h",
+                                    alpha_name=self.alpha.factor_name,
                                     entry_price=trade_info['entry_price'],
                                     exit_price=trade_info['exit_price'],
                                     quantity=trade_info['quantity'],
@@ -1202,7 +1183,7 @@ class TradingEngine:
                 id=str(uuid.uuid4())[:8],
                 symbol=symbol,
                 direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-                alpha_name="oiv_chg_6h",
+                alpha_name=self.alpha.factor_name,
                 entry_price=entry_price,
                 exit_price=exit_price,
                 quantity=0.0,
@@ -1306,7 +1287,7 @@ class TradingEngine:
                 id=str(uuid.uuid4())[:8],
                 symbol=symbol,
                 direction=Direction.LONG if pos_side == 'long' else Direction.SHORT,
-                alpha_name="oiv_chg_6h",
+                alpha_name=self.alpha.factor_name,
                 entry_price=entry_price if entry_price > 0 else exit_price,
                 exit_price=exit_price,
                 quantity=qty,
@@ -1383,19 +1364,19 @@ class TradingEngine:
             # Clean up peak price tracker for this symbol
             self.peak_prices.pop(symbol, None)
 
-    def _update_peaks_from_6h_bar(self, positions):
-        """P0-14: 在 6H bar 闭合时更新 trailing peak，与回测 prev_h/prev_l 逻辑对齐。
+    def _update_peaks_from_1h_bar(self, positions):
+        """dual_mode_1h: 在 1H bar 闭合时更新 trailing peak (与回测 1H 颗粒度对齐)。
 
         回测逻辑: peak_price = max(peak, prev_bar.high)  for long
                   peak_price = min(peak, prev_bar.low)    for short
 
-        实盘逻辑: 每 10 秒轮询时检查是否有新闭合的 6H bar，
+        实盘逻辑: 每周期检查是否有新闭合的 1H bar，
                   如果有，用该 bar 的 high/low 更新 peak。
                   同一个 bar 只更新一次 (幂等)。
         """
         import pandas as pd
         now_utc = datetime.now(timezone.utc)
-        current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
+        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
 
         if not hasattr(self, '_last_peak_bar'):
             self._last_peak_bar = {}
@@ -1406,7 +1387,7 @@ class TradingEngine:
                     side = pos.get('side', 'long')
                     old_peak = self.peak_prices.get(symbol, pos.get('entry_price', 0))
 
-                    # 获取最近 30 根 1H K线，resample 成 6H
+                    # 获取最近 30 根 1H K线 (dual_mode_1h 不再 resample)
                     df = pd.read_sql(
                         'SELECT ts, high, low FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 30',
                         conn, params=(symbol,)
@@ -1415,10 +1396,9 @@ class TradingEngine:
                         continue
                     df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
                     df = df.set_index('ts').sort_index()
-                    d6 = df.resample('6h').agg({'high': 'max', 'low': 'min'}).dropna()
 
-                    # 去掉未闭合的 bar
-                    closed_bars = d6[d6.index < current_6h_start]
+                    # 去掉未闭合的 bar (当前小时还在走)
+                    closed_bars = df[df.index < current_1h_start]
                     if closed_bars.empty:
                         continue
 
@@ -1437,12 +1417,12 @@ class TradingEngine:
                     if new_peak != old_peak:
                         self.peak_prices[symbol] = new_peak
                         self._save_peak_price(symbol, new_peak)
-                        print(f'  [Trailing] {symbol} peak: {old_peak:.4f} -> {new_peak:.4f} (6H bar {last_closed_ts})')
+                        print(f'  [Trailing] {symbol} peak: {old_peak:.4f} -> {new_peak:.4f} (1H bar {last_closed_ts})')
 
                     self._last_peak_bar[cache_key] = str(last_closed_ts)
 
         except Exception as e:
-            print(f"  [Engine] Peak update from 6H bar error: {e}")
+            print(f"  [Engine] Peak update from 1H bar error: {e}")
 
     def check_exits(self):
         """Check all positions for TP/SL/Trail/Timeout exits."""
@@ -1499,9 +1479,9 @@ class TradingEngine:
                 if price:
                     current_prices[symbol] = price
 
-        # P0-14: 实盘模式 — 在 6H bar 闭合时更新 trailing peak (与回测 prev_h/prev_l 对齐)
-        if self.mode in ['real', 'paper'] and positions:
-            self._update_peaks_from_6h_bar(positions)
+        # dual_mode_1h: 在 1H bar 闭合时更新 trailing peak (所有模式, 与回测 1H 颗粒度对齐)
+        if positions:
+            self._update_peaks_from_1h_bar(positions)
 
         # Feed tracked peak prices to positions before checking exits
         for symbol, pos in positions.items():
@@ -1511,7 +1491,19 @@ class TradingEngine:
                 pos['peak_price'] = pos.get('entry_price', current_prices.get(symbol, 0))
                 self.peak_prices[symbol] = pos['peak_price']
                 self._save_peak_price(symbol, pos['peak_price'])
-            
+
+            # 恢复策略级动态止损价 (重启后从 shadow_state 读回)
+            if not pos.get('stop_price'):
+                try:
+                    with get_connection('trading_log.db') as conn:
+                        row = conn.execute(
+                            "SELECT value FROM shadow_state WHERE key=?",
+                            (f'stop_{symbol}',)).fetchone()
+                    if row:
+                        pos['stop_price'] = float(row[0])
+                except Exception:
+                    pass
+
             # Feed entry time from database in real/paper modes to enable max hold time exits
             if self.mode != 'shadow':
                 entry_time = self._get_active_position_entry_time(symbol)
@@ -1540,6 +1532,12 @@ class TradingEngine:
             if symbol not in positions:
                 self._delete_peak_price(symbol)
                 del self.peak_prices[symbol]
+                try:
+                    with get_connection('trading_log.db') as conn:
+                        conn.execute("DELETE FROM shadow_state WHERE key=?", (f'stop_{symbol}',))
+                        conn.commit()
+                except Exception:
+                    pass
 
     def send_daily_report(self):
         """Send daily performance report via Telegram using the new DailyReportGenerator."""
@@ -1776,7 +1774,7 @@ class TradingEngine:
                         quantity = pos.get('quantity', 0)
                         print(f"  [Engine] Reconciliation: {symbol} has exchange position ({side} {quantity} @ {entry_price}) but no local trade record, creating recovery entry")
                         direction = 'LONG' if side == 'long' else 'SHORT'
-                        trade_id = f"RECON_{symbol}_{datetime.now().strftime('%Y%m%d_%H%M%S')}"
+                        trade_id = f"RECON_{symbol}_{datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S')}"
                         real_entry_time = self._get_active_position_entry_time(symbol) or datetime.now(timezone.utc).isoformat()
                         # Compute signal_period from real_entry_time (not current time)
                         # to prevent blocking signals in the wrong 6H period
@@ -1785,12 +1783,12 @@ class TradingEngine:
                             if entry_dt.tzinfo is None:
                                 entry_dt = entry_dt.replace(tzinfo=timezone.utc)
                             entry_utc = entry_dt.astimezone(timezone.utc)
-                            recon_period = f"{entry_utc.strftime('%Y-%m-%d')}-{str((entry_utc.hour // 6) * 6).zfill(2)}"
+                            recon_period = f"{entry_utc.strftime('%Y-%m-%d')}-d"
                         except Exception:
-                            recon_period = f"{datetime.now(timezone.utc).strftime('%Y-%m-%d')}-{str((datetime.now(timezone.utc).hour // 6) * 6).zfill(2)}"
+                            recon_period = f"{datetime.now(timezone.utc).strftime('%Y-%m-%d')}-d"
                         conn.execute(
                             "INSERT INTO trades (ts, trade_id, symbol, direction, alpha_name, entry_price, entry_time, signal_period) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-                            (datetime.now(timezone.utc).isoformat(), trade_id, symbol, direction, 'oiv_chg_6h',
+                            (datetime.now(timezone.utc).isoformat(), trade_id, symbol, direction, self.alpha.factor_name,
                              entry_price, real_entry_time,
                              recon_period)
                         )
@@ -1832,6 +1830,12 @@ class TradingEngine:
         while True:
             _cycle_ok = False
             try:
+                # 前置钩子: 实时数据刷新 (runner 注入, 失败不阻断周期)
+                if getattr(self, 'pre_cycle_hook', None):
+                    try:
+                        self.pre_cycle_hook()
+                    except Exception as hook_err:
+                        print(f'  [Engine] pre_cycle_hook error (non-fatal): {hook_err}')
                 self.run_cycle()
                 _cycle_ok = True
                 consecutive_errors = 0  # 成功则重置计数
@@ -1929,19 +1933,6 @@ class TradingEngine:
                     self._last_health_alert_ts['alpha_health'] = now_utc
 
             print(f'  Health check: Data={data_health["overall"]}, Freq={freq_health["overall"]}, Alpha={alpha_health["overall"]}')
-
-            # Regime Gate status (every health check cycle)
-            try:
-                gate_status = regime_gate.get_status()
-                for sym in self.symbols:
-                    s = gate_status.get(sym, {})
-                    state = s.get('state', 'UNKNOWN')
-                    act = s.get('activity')
-                    ic = s.get('ic_7d', 0)
-                    act_str = f"{act*100:.3f}%" if act else "N/A"
-                    print(f'    [RegimeGate] {sym}: {state}  act={act_str}  IC={ic:.4f}')
-            except Exception as gate_err:
-                print(f'  [RegimeGate] Status error: {gate_err}')
 
         except Exception as e:
             print(f'  Health check error: {e}')

@@ -1,6 +1,11 @@
 """
-Alpha Engine — oiv_chg_6h
-与回测完全物理同一：直接调用 trading.signal_builder.build_signal
+Alpha Engine — dual_mode_1h（双模态 1H 开盘策略）
+与回测完全物理同一：直接调用 trading.signal_builder.build_dual_mode_opening_signal
+
+冻结参数 (2026-08-15 终审, 108组稳健性扫描确认平原中心):
+  hold_hours=3, wick_threshold=0.38, body_threshold=0.55
+逻辑: 美股开盘 13:00 UTC 起, 模态A(流动性扫荡回踩) / 模态B(放量真突破),
+      入场限 14-16 点, 20:00 EOD 信号归零, 动态SL=极值±0.3%
 """
 import sqlite3
 import os
@@ -8,7 +13,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from trading.models import AlphaSignal, Direction
 from trading.db import get_connection
-from trading.signal_builder import build_signal
+from trading.signal_builder import build_dual_mode_opening_signal
 
 def _get_db_path(db_path):
     if db_path is None:
@@ -19,9 +24,11 @@ def _get_db_path(db_path):
 class AlphaEngine:
     def __init__(self, db_path=None):
         self.db_path = _get_db_path(db_path)
-        self.factor_name = 'oiv_chg_6h'
-        self.lookback = 24  # 24根6H K线 = 6天
-        self.threshold = 20
+        self.factor_name = 'dual_mode_1h'
+        # 冻结参数 — 变更需重跑 108 组扫描并重新冻结
+        self.hold_hours = 3
+        self.wick_threshold = 0.38
+        self.body_threshold = 0.55
 
     def generate_signals(self, symbols):
         conn = sqlite3.connect(self.db_path)
@@ -36,32 +43,36 @@ class AlphaEngine:
             conn.close()
 
     def _compute_signal(self, conn, symbol):
-        # 获取 1H OHLCV 与 OI 数据
-        limit = (self.lookback + 48) * 6
-        ohlcv = pd.read_sql('SELECT ts, symbol, open, high, low, close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT ?', conn, params=(symbol, limit))
-        oi = pd.read_sql('SELECT ts, symbol, oi_value FROM open_interest WHERE symbol=? ORDER BY ts DESC LIMIT ?', conn, params=(symbol, limit))
+        # 取最近 8 天 1H (EMA21 + 开盘区间 + hold 缓冲)
+        ohlcv = pd.read_sql(
+            'SELECT ts, symbol, open, high, low, close FROM ohlcv_1h '
+            'WHERE symbol=? ORDER BY ts DESC LIMIT 200', conn, params=(symbol,))
 
-        if ohlcv.empty or oi.empty:
+        if len(ohlcv) < 72:
             return None
 
-        # 【核心物理同一】直接调用公共 build_signal 函数
-        d6 = build_signal(symbol, ohlcv, oi, self.lookback, self.threshold)
-        if d6 is None or d6.empty:
+        # 【核心物理同一】直接调用公共 build_dual_mode_opening_signal 函数
+        d = build_dual_mode_opening_signal(
+            symbol, ohlcv,
+            hold_hours=self.hold_hours,
+            wick_threshold=self.wick_threshold,
+            body_threshold=self.body_threshold)
+        if d is None or d.empty:
             return None
 
-        # 检查最新 6H Bar 如果未闭合则去掉
-        # resample('6h') 使用左标签，当前正在走的 bar 时间戳 == current_6h_start
+        d = d.set_index('ts')
+
+        # 砍掉未闭合的 1H bar (当前小时还在走)
         now_utc = datetime.now(timezone.utc)
-        current_6h_start = now_utc.replace(hour=(now_utc.hour // 6) * 6, minute=0, second=0, microsecond=0)
-        if len(d6) >= 2 and d6.index[-1] >= current_6h_start:
-            d6 = d6.iloc[:-1]
-
-        if d6.empty:
+        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
+        if len(d) >= 2 and d.index[-1] >= current_1h_start:
+            d = d.iloc[:-1]
+        if d.empty:
             return None
 
-        latest_row = d6.iloc[-1]
+        latest_row = d.iloc[-1]
         sig_val = int(latest_row['signal'])
-        current = float(latest_row['chg'])
+        sl_price = latest_row.get('sl_price')
 
         if sig_val == 1:
             direction = Direction.LONG
@@ -70,15 +81,16 @@ class AlphaEngine:
         else:
             direction = Direction.FLAT
 
-        # P0-CRITICAL 修复: alpha_engine 永远返回真实信号 (FLAT/LONG/SHORT)，不做去重。
-        # 去重逻辑移到 engine.py 的开仓环节，确保 FLAT/反转信号能正常平仓。
-        # 旧逻辑: 去重锁 return None → 引擎收不到信号 → 持仓不平仓 → 资金裸奔
+        # alpha_engine 永远返回真实信号 (FLAT/LONG/SHORT)，不做去重。
+        # 去重逻辑在 engine.py 的开仓环节 (日桶)。
+        sl_str = f' SL@{sl_price:.4f}' if (sig_val != 0 and pd.notna(sl_price)) else ''
         return AlphaSignal(
             symbol=symbol,
             direction=direction,
-            score=abs(current),
+            score=float(abs(sig_val)),
             confidence=0.8,
-            reason=f'OIV_CHG={current:+.2%}',
+            reason=f'dual_mode_1h{sl_str} bar={d.index[-1]}',
             alpha_name=self.factor_name,
-            timestamp=datetime.now(timezone.utc)  # 信号生成时刻（非 bar 标签）
+            timestamp=datetime.now(timezone.utc),
+            sl_price=float(sl_price) if (sig_val != 0 and pd.notna(sl_price)) else None
         )

@@ -32,16 +32,15 @@ class AlphaHealthCenter:
     # Monitor 1: Data Freshness
     # ============================================================
 
-    def check_data_freshness(self, max_delay_minutes=60) -> Dict:
-        """检查数据是否最新。超过max_delay_minutes分钟未更新则报警。"""
+    def check_data_freshness(self, max_delay_minutes=90) -> Dict:
+        """检查 OHLCV 数据是否最新。dual_mode_1h 只需要 1H K线, 不依赖 OI。
+        实时通道每 5min 刷新, 最新行为 forming bar (最长 60min) + 周期间隔 → 阈值 90min。"""
         results = {}
 
-        # Use UTC time for comparison (data timestamps are in UTC)
         now_utc = datetime.now(timezone.utc)
 
         with get_connection(self.db_name_alpha) as conn:
             for table, symbol_col, ts_col in [
-                ('open_interest', 'symbol', 'ts'),
                 ('ohlcv_1h', 'symbol', 'ts'),
             ]:
                 try:
@@ -52,7 +51,6 @@ class AlphaHealthCenter:
                         ).fetchone()
                         if row and row[0]:
                             latest = datetime.fromisoformat(row[0])
-                            # Ensure timezone-aware (data timestamps are UTC but may not have tzinfo)
                             if latest.tzinfo is None:
                                 latest = latest.replace(tzinfo=timezone.utc)
                             delay = (now_utc - latest).total_seconds() / 60
@@ -63,10 +61,8 @@ class AlphaHealthCenter:
                                 'status': status,
                             }
                 except Exception as e:
-                    # P1-4: 整表查询失败时应计为 stale，不能静默
                     results[table] = {'error': str(e), 'status': 'STALE'}
 
-        # Overall status
         stale_count = sum(1 for v in results.values() if v.get('status') == 'STALE')
         error_count = sum(1 for v in results.values() if 'error' in v)
         overall = 'OK' if stale_count == 0 and error_count == 0 else 'WARNING'
@@ -82,7 +78,7 @@ class AlphaHealthCenter:
     # ============================================================
 
     def check_signal_frequency(self, expected_daily=2, tolerance=1.0) -> Dict:
-        """检查信号频率是否异常。只统计非FLAT信号。适用于6H策略（每日4个6H棒，0-4笔信号均为正常范畴）。"""
+        """检查信号频率是否异常。只统计非FLAT信号。适用于 dual_mode_1h（每标的每日最多1笔信号）。"""
         # Get today's non-FLAT signals
         today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         
@@ -101,22 +97,17 @@ class AlphaHealthCenter:
         results = {}
         for sym in UNIVERSE:
             count = symbol_counts.get(sym, 0)
-            low = max(expected_daily * (1 - tolerance), 1)  # P1-4: 至少检查 1 笔信号存在
-            high = expected_daily * (1 + tolerance)
 
-            # P1-4: 信号数为 0 时必须报警
-            if count == 0:
-                status = 'ZERO'  # 信号管道完全沉默
-            elif count < low:
-                status = 'LOW'
-            elif count > high:
+            # dual_mode_1h: 每标的每日最多 1 笔 (日桶去重)。
+            # 0 笔 = 当日无形态, 正常; >1 笔 = 去重失效, 异常。
+            if count > 1:
                 status = 'HIGH'
             else:
                 status = 'OK'
 
             results[sym] = {
                 'count': count,
-                'expected': expected_daily,
+                'expected_max': 1,
                 'status': status,
             }
 
@@ -135,84 +126,62 @@ class AlphaHealthCenter:
     # ============================================================
 
     def check_alpha_health(self, ic_threshold=0.10) -> Dict:
-        """检查Alpha健康状态。使用预测性IC (因子 vs 前瞻收益率)。
-
-        V18 同步 (2026-08-08):
-          - IC 阈值从 0.03 提升至 0.10, 与 regime_gate.py 一致
-          - 移除 p 值判断 (regime_gate V17 已移除, 避免过拟合)
-          - IC 计算方式不变: fwd_ret (36h前瞻) Spearman 秩相关
+        """检查 Alpha 健康状态。
+        
+        V2.0: dual_mode_1h 不依赖 OI IC, 改为基于胜率和信号频率评估健康度。
         """
-        from scipy.stats import spearmanr
         results = {}
 
-        with get_connection(self.db_name_alpha) as conn:
+        with get_connection(self.db_name_trading) as conn:
             for sym in UNIVERSE:
                 try:
-                    # Get data for IC calculation
-                    # Need extra bars for forward return (shift -6 = 36h ahead)
-                    data = pd.read_sql('''
-                        SELECT oi.ts, oi.oi_value, p.close
-                        FROM open_interest oi
-                        JOIN ohlcv_1h p ON oi.ts = p.ts AND oi.symbol = p.symbol
-                        WHERE oi.symbol=?
-                        ORDER BY oi.ts DESC
-                        LIMIT 800
-                    ''', conn, params=(sym,))
+                    # 取最近 30 天交易记录计算胜率
+                    cutoff = (datetime.now(timezone.utc) - timedelta(days=30)).isoformat()
+                    rows = conn.execute(
+                        "SELECT pnl, pnl_pct FROM trades WHERE symbol=? AND ts > ? ORDER BY ts DESC LIMIT 30",
+                        (sym, cutoff)
+                    ).fetchall()
 
-                    if len(data) < 200:
-                        results[sym] = {'error': 'Insufficient data'}
+                    if len(rows) < 5:
+                        # 样本不足 ≠ 不健康 — shadow 新账本起步阶段属正常
+                        results[sym] = {'error': 'Insufficient trades (<5)', 'health': None, 'status': 'NoData'}
                         continue
 
-                    data['ts'] = pd.to_datetime(data['ts'])
-                    data = data.set_index('ts').sort_index()
-                    # Aggregate to 6h
-                    data_6h = data.resample('6h').last().dropna()
-                    data_6h['oi_chg'] = data_6h['oi_value'].pct_change(1)
-                    # V16: 前瞻收益率 (36h = 6 bars ahead) — 预测性IC的核心
-                    data_6h['fwd_ret'] = data_6h['close'].shift(-6) / data_6h['close'] - 1
-                    data = data_6h.dropna(subset=['oi_chg', 'fwd_ret'])
+                    wins = sum(1 for r in rows if r[0] > 0)
+                    win_rate = wins / len(rows)
+                    avg_pnl = np.mean([r[1] for r in rows])
 
-                    if len(data) < 28:
-                        results[sym] = {'error': 'Insufficient paired data'}
-                        continue
-
-                    # 7-day predictive IC (Spearman rank correlation)
-                    recent_7d = data.iloc[-28:]
-                    ic_7d, p_7d = spearmanr(recent_7d['oi_chg'], recent_7d['fwd_ret'])
-                    # 30-day predictive IC
-                    ic_30d, p_30d = spearmanr(data['oi_chg'], data['fwd_ret'])
-
-                    # Health score — 基于预测性IC (V18: 不检查 p 值, 与 regime_gate 一致)
                     health = 100
-                    if np.isnan(ic_7d) or np.isnan(ic_30d):
-                        health -= 50
-                    else:
-                        # IC 必须为正且达标 (因子预测力方向)
-                        if ic_7d < ic_threshold:
-                            health -= 30
-                        if ic_30d < 0:  # 30D 只看方向, 不强求达标
-                            health -= 20
-                        if abs(ic_7d) < abs(ic_30d) * 0.5:  # IC decay
-                            health -= 20
+                    if win_rate < 0.40:
+                        health -= 40
+                    elif win_rate < 0.50:
+                        health -= 20
+
+                    if avg_pnl < 0:
+                        health -= 20
 
                     status = 'Healthy' if health >= 70 else 'Warning' if health >= 50 else 'Critical'
 
                     results[sym] = {
-                        'ic_7d': round(ic_7d, 4) if not np.isnan(ic_7d) else 0,
-                        'ic_30d': round(ic_30d, 4) if not np.isnan(ic_30d) else 0,
-                        'p_7d': round(p_7d, 4) if not np.isnan(p_7d) else 1,
-                        'p_30d': round(p_30d, 4) if not np.isnan(p_30d) else 1,
+                        'win_rate': round(win_rate, 4),
+                        'avg_pnl_pct': round(avg_pnl, 4),
+                        'trade_count': len(rows),
                         'health': health,
                         'status': status,
                     }
 
                 except Exception as e:
-                    results[sym] = {'error': str(e)}
+                    results[sym] = {'error': str(e), 'health': 0, 'status': 'Critical'}
 
-        # Overall health
-        valid_healths = [v.get('health', 0) for v in results.values() if 'health' in v]
-        avg_health = np.mean(valid_healths) if valid_healths else 0.0
-        overall = 'Healthy' if avg_health >= 70 else 'Warning' if avg_health >= 50 else 'Critical'
+        # 只对有足量样本的标的取均值; 全部 NoData 时视为健康 (无判决数据 ≠ 异常)
+        valid_healths = [v.get('health') for v in results.values()
+                         if v.get('health') is not None]
+        if valid_healths:
+            avg_health = float(np.mean(valid_healths))
+            overall = 'Healthy' if avg_health >= 70 else 'Warning' if avg_health >= 50 else 'Critical'
+        else:
+            avg_health = 100.0
+            overall = 'Healthy'
 
         return {
             'overall': overall,

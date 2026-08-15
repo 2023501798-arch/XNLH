@@ -71,6 +71,9 @@ class PortfolioRiskManager:
                 return False, 0.0, f"Portfolio exposure limit exceeded: projected {projected_total_exposure:.2f} > max {max_allowed_nominal:.2f}"
 
         # 4. 可用保证金检查
+        # 注: 1.5x 缓冲是有意设计 — Binance Futures 1x 杠杆下 available_margin
+        # 可能因浮动盈亏暂时低于仓位名义价值，1.5x 允许在盈利时开新仓不被误拦
+        # 实际杠杆由 max_portfolio_exposure=1.0 控制，总暴露不超过总权益
         if new_position_nominal > available_margin * 1.5:  # 允许适当 1.5X 初始杠杆
             return False, 0.0, f"Insufficient free margin: required {new_position_nominal:.2f} > free {available_margin:.2f}"
 

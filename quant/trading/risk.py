@@ -15,7 +15,7 @@ def _get_db_path(db_path):
     return db_path
 
 class RiskController:
-    def __init__(self, db_path=None, max_position_pct=0.40, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=3, max_portfolio_exposure=1.0):
+    def __init__(self, db_path=None, max_position_pct=0.80, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=2, max_portfolio_exposure=1.0):
         from trading.portfolio_manager import PortfolioRiskManager
         self.db_path = _get_db_path(db_path)
         self.max_position_pct = max_position_pct
@@ -28,18 +28,23 @@ class RiskController:
             max_concurrent_positions=max_positions,
             max_single_pos_weight=max_position_pct
         )
-        self.default_sl = 0.05
-        self.default_tp = 0.05
-        self.default_trailing = 0.04
-        self.default_timeout = 24
+        # dual_mode_1h 冻结参数
+        self.default_sl = 0.03
+        self.default_tp = 0.99
+        self.default_trailing = 0.015
+        self.default_timeout = 5
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
             current_positions = {}
         approved = []
         for target in targets:
+            # HOLD = no-op, do not generate any intent
+            if target.direction == Direction.HOLD:
+                continue
+
             # FLAT = exit, always approve
-            if target.direction.value == 0:
+            if target.direction == Direction.FLAT:
                 intent = TradeIntent(
                     symbol=target.symbol, direction=target.direction, weight=0,
                     score=0, confidence=1.0, alpha_name=target.alpha_name,
@@ -52,6 +57,18 @@ class RiskController:
 
             # Daily loss limit
             if daily_pnl_pct < -self.max_daily_loss_pct:
+                print(f"  [RiskController] REJECT {target.symbol}: daily loss {daily_pnl_pct:.2%} < -{self.max_daily_loss_pct:.0%}")
+                try:
+                    from trading.event_log import event_log, EventType
+                    event_log.log(EventType.SIGNAL_REJECTED, data={
+                        'symbol': target.symbol,
+                        'direction': target.direction.name,
+                        'reason': f'daily loss {daily_pnl_pct:.2%} exceeds limit',
+                        'score': target.score,
+                        'daily_pnl': daily_pnl_pct,
+                    })
+                except Exception:
+                    pass
                 continue
 
             # Portfolio Exposure & Margin Check
@@ -61,6 +78,18 @@ class RiskController:
             )
             if not ok:
                 print(f"  [RiskController] REJECT {target.symbol}: {risk_reason}")
+                # P1-FIX #3: 记录风控拒绝事件到 event_log
+                try:
+                    from trading.event_log import event_log, EventType
+                    event_log.log(EventType.SIGNAL_REJECTED, data={
+                        'symbol': target.symbol,
+                        'direction': target.direction.name,
+                        'reason': risk_reason,
+                        'score': target.score,
+                        'daily_pnl': daily_pnl_pct,
+                    })
+                except Exception:
+                    pass  # event_log 不可用时不应阻断主流程
                 continue
 
             intent = TradeIntent(
@@ -108,24 +137,25 @@ class RiskController:
             else:
                 pnl_pct = -(price / entry_price - 1)
 
-            # P0-14: 实盘模式 peak 由引擎在 6H bar 闭合时更新 (与回测 prev_h/prev_l 对齐)
+            # dual_mode_1h: 实盘模式 peak 由引擎在 1H bar 闭合时更新 (与回测 1H 颗粒度对齐)
             #        不再用实时 tick 价格更新 peak，避免微观波动触发误 trailing
             if mode in ['real', 'paper']:
                 # 使用引擎设置的 bar-boundary peak，不在此处更新
-                # 1. Trailing SL (4% pullback from bar-boundary peak)
+                # P1-FIX #6: 统一出场顺序为 fixed SL 先于 trailing SL (与 Shadow 一致)
+                # 1a. Fixed SL 后备检查 (交易所 STOP_MARKET 条件单应已先触发;
+                #     若因网络/API/gap 未触发, 引擎在此兜底, 防止无限亏损)
+                if pnl_pct < -self.default_sl:
+                    print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: pnl={pnl_pct:.2%} < -{self.default_sl:.0%} (exchange stop order may have failed!)')
+                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
+                    continue
+
+                # 1b. Trailing SL (4% pullback from bar-boundary peak)
                 if direction == 1:
                     trail_pct = (peak - price) / peak if peak > 0 else 0
                 else:
                     trail_pct = (price - peak) / peak if peak > 0 else 0
                 if trail_pct > self.default_trailing:
                     exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 1b. Fixed SL 后备检查 (交易所 STOP_MARKET 条件单应已先触发;
-                #     若因网络/API/gap 未触发, 引擎在此兜底, 防止无限亏损)
-                if pnl_pct < -self.default_sl:
-                    print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: pnl={pnl_pct:.2%} < -{self.default_sl:.0%} (exchange stop order may have failed!)')
-                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
 
                 # 1c. Take Profit 后备检查 (交易所 TAKE_PROFIT 条件单应已先触发;
@@ -161,8 +191,14 @@ class RiskController:
                     new_peak = min(peak, price)
                 pos['peak_price'] = new_peak
 
-                # 1. Fixed SL
-                if pnl_pct < -self.default_sl:
+                # 1. Fixed SL — 逐仓动态止损价优先 (策略级), 否则全局百分比兜底
+                stop_price = pos.get('stop_price')
+                if stop_price:
+                    if (direction == 1 and price <= stop_price) or \
+                       (direction == -1 and price >= stop_price):
+                        exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
+                        continue
+                elif pnl_pct < -self.default_sl:
                     exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
 

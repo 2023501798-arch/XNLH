@@ -14,26 +14,19 @@ from dataclasses import dataclass, field
 
 # ===== 标的配置 (唯一事实源 — 换标的只改这里) =====
 SYMBOL_CONFIG = {
-    'HYPE': {
-        'weight': 1/3,
+    'SNDK': {
+        'weight': 0.75,       # 主仓 (干净窗口 PF 4.15 / WR 68%)
         'step_size': 0.01,
         'min_qty': 0.01,
         'min_cost': 5,
         'price_precision': 4,   # 止损/止盈价格小数位
     },
-    'ZEC': {
-        'weight': 1/3,
+    'SPCX': {
+        'weight': 0.25,       # 次仓
         'step_size': 0.001,
         'min_qty': 0.001,
         'min_cost': 5,
-        'price_precision': 2,
-    },
-    'ETH': {
-        'weight': 1/3,
-        'step_size': 0.001,
-        'min_qty': 0.001,
-        'min_cost': 5,
-        'price_precision': 2,
+        'price_precision': 4,
     },
 }
 
@@ -81,28 +74,29 @@ class StrategyVersion:
 
 # Current strategy version
 CURRENT_VERSION = StrategyVersion(
-    version='v1.1',
-    factor='oiv_chg_6h',
+    version='v2.0',
+    factor='dual_mode_1h',
     factor_params={
-        'lookback': 24,
-        'threshold': 20,
-        'formula': '(OI_value[t] - OI_value[t-6h]) / OI_value[t-6h]',
-        'timeframe': '6h',
+        'hold_hours': 3,
+        'wick_threshold': 0.38,
+        'body_threshold': 0.55,
+        'timeframe': '1h',
+        'session': '13:00-20:00 UTC (美股开盘), 入场窗 14-16 点',
     },
     risk_params={
-        'fixed_sl': 0.05,
-        'trailing_sl': 0.04,
-        'take_profit': 0.05,
-        'max_hold_hours': 24,
-        'max_positions': 3,
+        'fixed_sl': 0.03,          # 硬止损 3% (动态SL=极值±0.3% 优先)
+        'trailing_sl': 0.015,      # 移动止损 1.5%
+        'take_profit': 0.99,       # 无固定止盈, 靠 trailing 出场
+        'max_hold_hours': 5,       # entry+5h ≈ 20:00 EOD
+        'max_positions': 2,
     },
     allocation_params={
-        'mode': 'sweep_remaining_free_margin',
+        'mode': 'fixed_weights',
         'weights': WEIGHTS,
-        'sweep_last_position': True,  # 最后一仓自动倾斜扫尾全部剩余可用保证金
     },
     universe=UNIVERSE,
-    notes='oiv_chg_6h factor, 6h timeframe, validated 2026-07-21',
+    notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心), '
+          'MU交叉验证+BTC/ETH五年负对照通过',
 )
 
 

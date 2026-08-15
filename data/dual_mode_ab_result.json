@@ -1,0 +1,90 @@
+[
+  {
+    "sym": "SNDK",
+    "grain": "5m",
+    "days": 45,
+    "Trades": 99,
+    "WR%": 38.4,
+    "PF": 1.22,
+    "TotalRet%": 20.88,
+    "MDD%": -24.66,
+    "Sharpe": 4.188
+  },
+  {
+    "sym": "SNDK",
+    "grain": "1h",
+    "days": 45,
+    "Trades": 25,
+    "WR%": 60.0,
+    "PF": 3.09,
+    "TotalRet%": 25.53,
+    "MDD%": -4.5,
+    "Sharpe": 13.505
+  },
+  {
+    "sym": "MU",
+    "grain": "5m",
+    "days": 45,
+    "Trades": 80,
+    "WR%": 37.5,
+    "PF": 0.74,
+    "TotalRet%": -21.68,
+    "MDD%": -33.42,
+    "Sharpe": -1.398
+  },
+  {
+    "sym": "MU",
+    "grain": "1h",
+    "days": 45,
+    "Trades": 24,
+    "WR%": 62.5,
+    "PF": 2.37,
+    "TotalRet%": 16.38,
+    "MDD%": -3.87,
+    "Sharpe": 7.685
+  },
+  {
+    "sym": "SOXL",
+    "grain": "5m",
+    "days": 45,
+    "Trades": 129,
+    "WR%": 26.4,
+    "PF": 0.56,
+    "TotalRet%": -61.52,
+    "MDD%": -67.2,
+    "Sharpe": -1.022
+  },
+  {
+    "sym": "SOXL",
+    "grain": "1h",
+    "days": 43,
+    "Trades": 20,
+    "WR%": 50.0,
+    "PF": 1.08,
+    "TotalRet%": 1.16,
+    "MDD%": -10.78,
+    "Sharpe": 0.177
+  },
+  {
+    "sym": "SPCX",
+    "grain": "5m",
+    "days": 5,
+    "Trades": 13,
+    "WR%": 38.5,
+    "PF": 2.09,
+    "TotalRet%": 6.89,
+    "MDD%": -6.43,
+    "Sharpe": 250.802
+  },
+  {
+    "sym": "SPCX",
+    "grain": "1h",
+    "days": 5,
+    "Trades": 5,
+    "WR%": 40.0,
+    "PF": 1.74,
+    "TotalRet%": 5.72,
+    "MDD%": -7.91,
+    "Sharpe": 90.304
+  }
+]

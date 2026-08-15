@@ -132,6 +132,16 @@ def cov(x, y, w):
     return x.rolling(w).cov(y)
 
 
+def neg(x):
+    return -x
+
+def max_2(x, y):
+    return np.maximum(x, y)
+
+def min_2(x, y):
+    return np.minimum(x, y)
+
+
 # ============================================================
 # 算子注册表
 # ============================================================
@@ -142,12 +152,15 @@ OPERATORS = {
     'sub': {'fn': sub, 'arity': 2, 'category': 'arithmetic'},
     'mul': {'fn': mul, 'arity': 2, 'category': 'arithmetic'},
     'div': {'fn': div, 'arity': 2, 'category': 'arithmetic'},
+    'max': {'fn': max_2, 'arity': 2, 'category': 'arithmetic'},
+    'min': {'fn': min_2, 'arity': 2, 'category': 'arithmetic'},
 
     # 时序 (unary + window)
     'delay': {'fn': delay, 'arity': 1, 'category': 'temporal', 'has_window': True},
     'delta': {'fn': delta, 'arity': 1, 'category': 'temporal', 'has_window': True},
     'ts_rank': {'fn': ts_rank, 'arity': 1, 'category': 'temporal', 'has_window': True},
     'decay': {'fn': decay_linear, 'arity': 1, 'category': 'temporal', 'has_window': True},
+    'decay_linear': {'fn': decay_linear, 'arity': 1, 'category': 'temporal', 'has_window': True},
 
     # 滚动 (unary + window)
     'rmean': {'fn': rolling_mean, 'arity': 1, 'category': 'rolling', 'has_window': True},
@@ -163,6 +176,7 @@ OPERATORS = {
     'clip': {'fn': clip, 'arity': 1, 'category': 'cross_sectional'},
 
     # 变换 (unary)
+    'neg': {'fn': neg, 'arity': 1, 'category': 'transform'},
     'log': {'fn': log, 'arity': 1, 'category': 'transform'},
     'sign': {'fn': sign, 'arity': 1, 'category': 'transform'},
     'abs': {'fn': abs_, 'arity': 1, 'category': 'transform'},

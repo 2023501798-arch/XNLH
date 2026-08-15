@@ -1,152 +1,106 @@
 import pandas as pd
 import numpy as np
+from typing import Optional
 
-def build_signal(sym: str, ohlcv_raw, oi_raw, lookback: int = 24, threshold: int = 20):
+
+def build_dual_mode_opening_signal(
+    sym: str,
+    ohlcv_raw: pd.DataFrame,
+    hold_hours: int = 1,
+    wick_threshold: float = 0.38,
+    body_threshold: float = 0.55
+) -> Optional[pd.DataFrame]:
     """
-    全系统唯一的标准 6H OIV 信号生成函数 (实盘与回测 100% 物理同源共享)
-    """
-    df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
-    io = oi_raw[oi_raw['symbol'] == sym].copy()
-
-    if df.empty or io.empty:
-        return None
-
-    df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
-    df = df.set_index('ts').sort_index()
-    io['ts'] = pd.to_datetime(io['ts'], format='mixed', utc=True)
-    io = io.set_index('ts').sort_index()
-
-    # P0-13: 数据库存在双格式时间戳 (空格分隔 vs T分隔)，
-    # pd.to_datetime 解析后变为重复索引，导致 resample 不确定。
-    # 修复: 按关键列排序后去重，保留较大值 (确定性，不依赖 SQLite 返回顺序)
-    if df.index.has_duplicates:
-        df = df.sort_values('close')
-        df = df[~df.index.duplicated(keep='last')]
-    if io.index.has_duplicates:
-        oi_col_dedup = 'oi_value' if 'oi_value' in io.columns else 'oi'
-        io = io.sort_values(oi_col_dedup)
-        io = io[~io.index.duplicated(keep='last')]
-
-    d6 = df.resample('6h').agg({
-        'open': 'first', 'high': 'max',
-        'low': 'min', 'close': 'last'
-    }).dropna()
-
-    oi_col = 'oi_value' if 'oi_value' in io.columns else 'oi'
-    o6 = io[oi_col].resample('6h').last().dropna()
-
-    # P0-16: Filter out zero/negative OI values that would cause inf pct_change
-    o6 = o6[o6 > 0]
-
-    # 1. 价格与持仓量精确求交集 (how='inner')
-    d6 = d6.join(o6.rename('oiv'), how='inner').dropna(subset=['oiv'])
-    d6['chg'] = d6['oiv'].pct_change()
-
-    if len(d6) < lookback:
-        return None
-
-    # 2. 滚动分位数计算
-    ph = d6['chg'].rolling(lookback).quantile((100 - threshold) / 100)
-    pl = d6['chg'].rolling(lookback).quantile(threshold / 100)
-
-    sig = pd.Series(0, index=d6.index)
-    # P0-12: 数据停滞时 ph==pl==0, chg=0 同时满足两个条件导致虚假做空信号
-    # 退化检测: ph == pl 表示分位数无区分度（数据停滞或全零），信号应为 FLAT
-    degenerate = (ph == pl) | ph.isna() | pl.isna()
-    sig[d6['chg'] <= pl] = -1
-    sig[d6['chg'] >= ph] = 1
-    sig[degenerate] = 0  # 退化区间强制 FLAT
-
-    d6['signal'] = sig
-    d6['ph'] = ph
-    d6['pl'] = pl
-    return d6
-
-
-def build_volume_signal(sym: str, ohlcv_raw, oi_raw=None,
-                        lookback: int = 24, threshold: int = 20):
-    """
-    Volume-Weighted Price Reversal Factor (vwpr_6h)
-
-    假设: 放量极端价格变动倾向于反转 (exhaustion reversal)
-      - VWR 极负 → 放量下跌 → 恐慌抛售耗尽 → LONG (反转向上)
-      - VWR 极正 → 放量上涨 → FOMO 追高耗尽 → SHORT (反转向下)
-
-    与 oiv_chg_6h (动量因子) 方向相反, 天然独立, 互为补充。
-
-    VWR = sum(vol_i * ret_i, i=1..6) / sum(vol_i, i=1..6)
-    即过去 6 根 6H bar (1.5 天) 的成交量加权平均收益率。
-
-    物理同源设计: 与 build_signal 使用完全相同的数据加载/去重/resample 逻辑。
+    全系统标准开盘双模态信号生成函数 (实盘与回测 100% 物理同源共享)
+    ===============================================================
+    模态 A: 流动性掠夺 / 插针洗盘 (Pinbar lower/upper wick > 38%, 站回 EMA21)
+    模态 B: 放量真突破 (实体 > 55%, 站上首根开盘区间 Range High/Low, 顺 EMA9 方向)
+    
+    风控与出场:
+      - 动态止损 (sl_price): 极值点外侧 0.3%
+      - 持仓周期: hold_hours (默认 1~3 小时)
+      - 日内硬清仓: 20:00 UTC (北京时间 04:00) 强制归零 (EOD Hard Exit)
     """
     df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
-
     if df.empty:
         return None
 
     df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
-    df = df.set_index('ts').sort_index()
+    df = df.sort_values('ts').reset_index(drop=True)
+    # P0-13: 双格式时间戳会产生重复行, 必须按 ts 列去重 (reset_index 后 index 永不重复)
+    if df['ts'].duplicated().any():
+        df = df[~df['ts'].duplicated(keep='last')].reset_index(drop=True)
 
-    # 与 build_signal 完全相同的去重逻辑
-    if df.index.has_duplicates:
-        df = df.sort_values('close')
-        df = df[~df.index.duplicated(keep='last')]
+    df['hour_utc'] = df['ts'].dt.hour
+    df['date_utc'] = df['ts'].dt.date
+    
+    df['ema_9'] = df['close'].ewm(span=9).mean()
+    df['ema_21'] = df['close'].ewm(span=21).mean()
+    df['range_len'] = df['high'] - df['low'] + 1e-6
+    df['body_len'] = abs(df['close'] - df['open'])
+    df['body_ratio'] = df['body_len'] / df['range_len']
+    df['lower_wick_ratio'] = (df[['open', 'close']].min(axis=1) - df['low']) / df['range_len']
+    df['upper_wick_ratio'] = (df['high'] - df[['open', 'close']].max(axis=1)) / df['range_len']
+    
+    sig = pd.Series(0, index=df.index)
+    sl_prices = pd.Series(np.nan, index=df.index)
+    
+    unique_dates = sorted(df['date_utc'].unique())
+    US_SESSION_HOURS = set(range(13, 21))
+    
+    for cur_date in unique_dates:
+        if cur_date.weekday() >= 5:
+            continue
+        day_indices = df[df['date_utc'] == cur_date].index
+        us_indices = [i for i in day_indices if df.loc[i, 'hour_utc'] in US_SESSION_HOURS]
+        if len(us_indices) < 2:
+            continue
+            
+        open_idx = us_indices[0]
+        range_high = df.loc[open_idx, 'high']
+        range_low = df.loc[open_idx, 'low']
+        
+        has_entered_today = False
+        
+        for idx in us_indices[1:]:
+            hr = df.loc[idx, 'hour_utc']
+            
+            # EOD Hard Exit: close all at 20:00 UTC
+            if hr >= 20:
+                sig.loc[idx] = 0
+                continue
+                
+            if not has_entered_today and hr in [14, 15, 16]:
+                cur_bar = df.loc[idx]
+                prev_bar = df.loc[idx - 1]
+                
+                # Mode A: Liquidity Sweep
+                is_bull_sweep = (cur_bar['lower_wick_ratio'] > wick_threshold or prev_bar['lower_wick_ratio'] > wick_threshold) and (cur_bar['close'] > cur_bar['ema_21']) and (cur_bar['close'] > cur_bar['open'])
+                is_bear_sweep = (cur_bar['upper_wick_ratio'] > wick_threshold or prev_bar['upper_wick_ratio'] > wick_threshold) and (cur_bar['close'] < cur_bar['ema_21']) and (cur_bar['close'] < cur_bar['open'])
+                
+                # Mode B: Clean Breakout
+                is_bull_break = (cur_bar['close'] > range_high) and (cur_bar['body_ratio'] > body_threshold) and (cur_bar['close'] > cur_bar['ema_9']) and (cur_bar['close'] > cur_bar['open'])
+                is_bear_break = (cur_bar['close'] < range_low) and (cur_bar['body_ratio'] > body_threshold) and (cur_bar['close'] < cur_bar['ema_9']) and (cur_bar['close'] < cur_bar['open'])
+                
+                if is_bull_sweep or is_bull_break:
+                    dir_val = 1
+                    sl_val = min(cur_bar['low'], prev_bar['low']) * 0.997 if is_bull_sweep else cur_bar['open'] * 0.997
+                    has_entered_today = True
+                elif is_bear_sweep or is_bear_break:
+                    dir_val = -1
+                    sl_val = max(cur_bar['high'], prev_bar['high']) * 1.003 if is_bear_sweep else cur_bar['open'] * 1.003
+                    has_entered_today = True
+                else:
+                    continue
 
-    # Resample to 6H — 增加 volume 聚合
-    agg_dict = {
-        'open': 'first', 'high': 'max',
-        'low': 'min', 'close': 'last'
-    }
-    if 'volume' in df.columns:
-        agg_dict['volume'] = 'sum'
+                # Set signal for hold_hours
+                for h in range(hold_hours):
+                    target_idx = idx + h
+                    if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < 20:
+                        sig.loc[target_idx] = dir_val
+                        sl_prices.loc[target_idx] = sl_val
+                    
+    df['signal'] = sig
+    df['sl_price'] = sl_prices
+    return df
 
-    d6 = df.resample('6h').agg(agg_dict).dropna()
-
-    if 'volume' not in d6.columns or d6['volume'].isna().all():
-        return None
-
-    # 如果有 OI 数据, join 上 (保持与 build_signal 的数据对齐)
-    if oi_raw is not None:
-        io = oi_raw[oi_raw['symbol'] == sym].copy()
-        if not io.empty:
-            io['ts'] = pd.to_datetime(io['ts'], format='mixed', utc=True)
-            io = io.set_index('ts').sort_index()
-            if io.index.has_duplicates:
-                oi_col_dedup = 'oi_value' if 'oi_value' in io.columns else 'oi'
-                io = io.sort_values(oi_col_dedup)
-                io = io[~io.index.duplicated(keep='last')]
-            oi_col = 'oi_value' if 'oi_value' in io.columns else 'oi'
-            o6 = io[oi_col].resample('6h').last().dropna()
-            o6 = o6[o6 > 0]
-            d6 = d6.join(o6.rename('oiv'), how='inner').dropna(subset=['oiv'])
-
-    if len(d6) < lookback + 6:
-        return None
-
-    # === 核心因子计算 ===
-    # 单根 6H bar 的收益率
-    ret = d6['close'].pct_change()
-    vol = d6['volume']
-
-    # Volume-Weighted Return (VWR): 过去6根bar的成交量加权平均收益率
-    # 正值 → 放量上涨 (买压主导)  → 超买 → SHORT
-    # 负值 → 放量下跌 (卖压主导)  → 超卖 → LONG
-    d6['vwr'] = (vol * ret).rolling(6).sum() / (vol.rolling(6).sum() + 1e-10)
-
-    # 滚动分位数计算 (与 build_signal 完全一致的框架)
-    ph = d6['vwr'].rolling(lookback).quantile((100 - threshold) / 100)
-    pl = d6['vwr'].rolling(lookback).quantile(threshold / 100)
-
-    sig = pd.Series(0, index=d6.index)
-    degenerate = (ph == pl) | ph.isna() | pl.isna()
-
-    # 反转信号 (与 OI 动量因子方向相反)
-    sig[d6['vwr'] <= pl] = 1    # 放量超卖 → LONG
-    sig[d6['vwr'] >= ph] = -1   # 放量超买 → SHORT
-    sig[degenerate] = 0
-
-    d6['signal'] = sig
-    d6['ph'] = ph
-    d6['pl'] = pl
-    d6['factor_val'] = d6['vwr']
-    return d6

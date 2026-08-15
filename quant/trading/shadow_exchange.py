@@ -9,7 +9,7 @@ class ShadowExchange:
     """Virtual exchange for shadow trading — persists positions to SQLite."""
 
     def __init__(self, db_path=None):
-        self.balance = {'total': 500, 'free': 500, 'used': 0}
+        self.balance = {'total': 1000, 'free': 1000, 'used': 0}  # V2.0: 对齐 engine.py dual_mode_1h 初始资金
         self.positions = {}
         self.orders = []
         self.prices = {}
@@ -130,9 +130,14 @@ class ShadowExchange:
                 # Opposite direction without FLAT — shouldn't happen but handle gracefully
                 print(f'  [Shadow] WARNING: Opposite direction order for {symbol} without FLAT — closing old position first')
                 old_pos = self.positions.pop(symbol)
-                old_pnl = (price - old_pos['entry_price']) * old_pos['quantity'] if old_pos['side'] == 'long' else (old_pos['entry_price'] - price) * old_pos['quantity']
-                self.balance['total'] += old_pnl
-                self.balance['free'] += old_pos['entry_price'] * old_pos['quantity']
+                # P1-FIX #4: 补扣双边手续费 (entry + exit 各 0.05%)
+                old_raw_pnl = (price - old_pos['entry_price']) * old_pos['quantity'] if old_pos['side'] == 'long' else (old_pos['entry_price'] - price) * old_pos['quantity']
+                fee_entry = old_pos['entry_price'] * old_pos['quantity'] * 0.0005
+                fee_exit = price * old_pos['quantity'] * 0.0005
+                old_pnl = old_raw_pnl - fee_entry - fee_exit
+                freed_margin = old_pos['entry_price'] * old_pos['quantity']
+                self.balance['free'] += freed_margin + old_pnl
+                # total 由 get_balance() 在下次调用时自动重算
             
             self.positions[symbol] = {
                 'side': 'long' if order.direction == Direction.LONG else 'short',

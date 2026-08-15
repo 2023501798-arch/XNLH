@@ -17,7 +17,6 @@ class DrawdownState:
     drawdown_pct: float
     drawdown_amount: float
     is_in_drawdown: bool
-    consecutive_losses: int
     daily_loss_pct: float
     should_stop: bool
     stop_reason: str
@@ -31,14 +30,12 @@ class DrawdownMonitor:
 
         # Kill switch thresholds
         self.max_drawdown_pct = 0.10  # 10% max drawdown
-        self.max_consecutive_losses = 999  # 禁用连亏熔断告警 (设为 999)
         self.max_daily_loss_pct = 0.05  # 5% daily loss
         self.min_health_score = 40
         self.cooldown_hours = 12  # 熔断后 12 小时冷却期，期间禁止新开仓
 
         # State
         self.peak_equity = 0
-        self.consecutive_losses = 0
         self.is_stopped = False
         self.alert = None  # 外部注入 (engine 创建后赋值), 未注入时 _save_state 异常路径不崩溃
         self.stop_reason = ''
@@ -68,9 +65,6 @@ class DrawdownMonitor:
         drawdown_amount = self.peak_equity - current_equity
         drawdown_pct = drawdown_amount / self.peak_equity if self.peak_equity > 0 else 0
 
-        # Check consecutive losses from database
-        self._update_consecutive_losses()
-
         # Determine if should stop
         should_stop = False
         stop_reason = ''
@@ -79,11 +73,6 @@ class DrawdownMonitor:
         if drawdown_pct > self.max_drawdown_pct:
             should_stop = True
             stop_reason = f'最大回撤 {drawdown_pct:.1%} 超过限制 {self.max_drawdown_pct:.1%}'
-
-        # Check consecutive losses
-        if self.consecutive_losses >= self.max_consecutive_losses:
-            should_stop = True
-            stop_reason = f'连续亏损 {self.consecutive_losses} 笔，超过限制 {self.max_consecutive_losses}'
 
         # BUG-010: Check daily loss (使用 <= 包含边界值)
         if daily_pnl_pct <= -self.max_daily_loss_pct:
@@ -114,15 +103,10 @@ class DrawdownMonitor:
             drawdown_pct=drawdown_pct,
             drawdown_amount=drawdown_amount,
             is_in_drawdown=drawdown_pct > 0,
-            consecutive_losses=self.consecutive_losses,
             daily_loss_pct=daily_pnl_pct,
             should_stop=should_stop,
             stop_reason=stop_reason,
         )
-
-    def _update_consecutive_losses(self):
-        """Disable consecutive loss counter by keeping it 0."""
-        self.consecutive_losses = 0
 
     def get_status(self) -> Dict[str, Any]:
         """Get current monitor status."""
@@ -130,10 +114,8 @@ class DrawdownMonitor:
             'is_stopped': self.is_stopped,
             'stop_reason': self.stop_reason,
             'peak_equity': self.peak_equity,
-            'consecutive_losses': self.consecutive_losses,
             'thresholds': {
                 'max_drawdown': self.max_drawdown_pct,
-                'max_consecutive_losses': self.max_consecutive_losses,
                 'max_daily_loss': self.max_daily_loss_pct,
                 'min_health_score': self.min_health_score,
             },
@@ -143,7 +125,6 @@ class DrawdownMonitor:
         """Reset kill switch (manual override)."""
         self.is_stopped = False
         self.stop_reason = ''
-        self.consecutive_losses = 0
         self._save_state()
 
     def _load_state(self):
@@ -166,13 +147,6 @@ class DrawdownMonitor:
                         val = float(row[0])
                         if val > 0:
                             self.peak_equity = val
-                    except (ValueError, TypeError):
-                        pass
-                # 恢复 consecutive_losses
-                row = conn.execute("SELECT value FROM shadow_state WHERE key='consecutive_losses'").fetchone()
-                if row and row[0] is not None:
-                    try:
-                        self.consecutive_losses = int(float(row[0]))
                     except (ValueError, TypeError):
                         pass
                 # 恢复 stopped_at (HIGH: stopped_at 不持久化修复)
@@ -201,7 +175,6 @@ class DrawdownMonitor:
                 conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
                 conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('kill_switch_stopped', 1 if self.is_stopped else 0))
                 conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('kill_switch_reason', self.stop_reason or ''))
-                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('consecutive_losses', self.consecutive_losses))
                 conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('stopped_at', self.stopped_at.isoformat() if self.stopped_at else ''))
         except Exception as e:
             # P0-B 修复: 熔断状态写失败是致命问题 — 持续重试失败可能导致重启后绕过熔断

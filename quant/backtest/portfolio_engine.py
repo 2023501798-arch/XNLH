@@ -155,12 +155,14 @@ class PortfolioBacktestEngine:
             peak_equity = max(peak_equity, equity)
             dd = (peak_equity - equity) / peak_equity if peak_equity > 0 else 0.0
             daily_pnl = equity / day_start_equity - 1 if day_start_equity > 0 else 0.0
-            halted = idx <= halted_until_idx
-            if not halted and (dd > self.kill_switch_dd or daily_pnl <= -self.kill_switch_daily_loss):
+            was_halted = idx <= halted_until_idx
+            if not was_halted and (dd > self.kill_switch_dd or daily_pnl <= -self.kill_switch_daily_loss):
                 halted_until_idx = idx + self.kill_switch_cooldown_bars
-                halted = True
+                was_halted = True
                 ks_triggers += 1
-            if halted:
+                # B6-FIX: 触发后重置 peak 为当前权益，避免无限循环锁死
+                peak_equity = equity
+            if was_halted:
                 ks_halted_bars += 1
 
             # ── 持仓管理: trailing peak 更新 + 出场检查 ──
@@ -175,7 +177,16 @@ class PortfolioBacktestEngine:
                 sig = int(data[sym]['signal'].iloc[row - 1]) if row > 0 else 0
                 p['bars_held'] += 1
                 p['last_close'] = c
+                exit_price, exit_type, fee_exit = None, None, self.fee_taker
 
+                # 1. 信号出场 / 反转 (优先级最高: 开盘 t=0 时刻信号改变，立即以开盘价执行平仓/翻仓)
+                if sig == 0 or sig == -p['dir']:
+                    exit_price = o * (1 - self.slippage) if p['dir'] == 1 else o * (1 + self.slippage)
+                    exit_type = 'signal_exit' if sig == 0 else 'signal_reversal'
+                    close_position(sym, ts, idx, exit_price, exit_type, fee_exit)
+                    continue  # 已在开盘平仓，旧持仓不再参与后续盘中 High/Low 止损止盈
+
+                # 2. 如果未发生信号平仓 (继续持有相同方向)，才在盘中追踪 trailing stop、止损、止盈、超时
                 # trailing peak 用上一根已闭合 bar 的 high/low (与实盘 6H bar 边界对齐)
                 if p['bars_held'] >= 2 and p['prev_h'] is not None:
                     if p['dir'] == 1:
@@ -202,15 +213,12 @@ class PortfolioBacktestEngine:
                 elif p['bars_held'] >= self.max_hold:
                     exit_price = o * (1 - self.slippage) if p['dir'] == 1 else o * (1 + self.slippage)
                     exit_type = 'timeout'
-                elif sig == 0 or sig == -p['dir']:
-                    exit_price = o * (1 - self.slippage) if p['dir'] == 1 else o * (1 + self.slippage)
-                    exit_type = 'signal_exit' if sig == 0 else 'signal_reversal'
 
                 if exit_price is not None:
                     close_position(sym, ts, idx, exit_price, exit_type, fee_exit)
 
             # ── 入场 (kill switch 期间禁止新开仓, 已有仓位继续风控) ──
-            if not halted:
+            if not was_halted:
                 for sym, df in data.items():
                     if sym in positions or len(positions) >= self.max_positions:
                         continue

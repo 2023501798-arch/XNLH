@@ -179,13 +179,18 @@ class ExpressionEvaluator:
 # 表达式序列化
 # ============================================================
 
-def expr_to_str(expr: Dict) -> str:
+def expr_to_str(expr: Any) -> str:
     """将表达式树转为字符串。"""
-    if 'feature' in expr:
-        return expr['feature']
+    if isinstance(expr, (int, float, str)):
+        return str(expr)
+    if not isinstance(expr, dict):
+        return str(expr)
 
-    op = expr['op']
-    args = expr['args']
+    if 'feature' in expr:
+        return str(expr['feature'])
+
+    op = expr.get('op', 'unknown')
+    args = expr.get('args', [])
     window = expr.get('window')
 
     arg_strs = [expr_to_str(a) for a in args]
