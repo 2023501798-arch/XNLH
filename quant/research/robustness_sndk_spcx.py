@@ -33,13 +33,14 @@ for sym in ['SNDK', 'SPCX']:
                 sym, raw, hold_hours=hold,
                 wick_threshold=wick, body_threshold=body)
             d = df_sig.set_index('ts')
+            # P0-FIX (2026-08-16): 对齐实盘 strategy_config (TP=0.15, max_hold=3)
             engine = SLTPEngine(
-                fixed_sl=0.03, trailing_sl=0.015, take_profit=0.99,
+                fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
                 pos_size=1.0, leverage=2.0,
                 fee_taker=0.0005, fee_maker=0.0002,
                 slippage=0.0003, stop_slippage_mult=3.0,
                 funding_rate_per_8h=0.0001,
-                max_hold=hold + 2, bar_hours=1.0, bars_per_year=8760,
+                max_hold=hold, bar_hours=1.0, bars_per_year=8760,
                 reentry_block=True)
             stats, trades, eq = engine.run(d, d['signal'], sl_prices=d['sl_price'])
             rows.append(dict(sym=sym, win=wname, hold=hold, wick=wick, body=body,

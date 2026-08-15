@@ -17,13 +17,14 @@ from quant.backtest.engine import SLTPEngine
 from quant.trading.signal_builder import build_dual_mode_opening_signal
 
 FROZEN_SIG = dict(hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
+# P0-FIX (2026-08-16): take_profit/max_hold 对齐实盘 strategy_config
 FROZEN_ENGINE = dict(
-    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.99,
+    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
     pos_size=1.0, leverage=2.0,
     fee_taker=0.0005, fee_maker=0.0002,
     slippage=0.0003, stop_slippage_mult=3.0,
     funding_rate_per_8h=0.0001,
-    max_hold=5, bar_hours=1.0, bars_per_year=8760,
+    max_hold=3, bar_hours=1.0, bars_per_year=8760,
     reentry_block=True)
 
 

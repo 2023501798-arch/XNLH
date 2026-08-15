@@ -37,8 +37,11 @@ HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/
 
 # ── 冻结参数 (禁止调整; 变更需重跑 108 组扫描 + 重新冻结) ──
 FROZEN_SIG = dict(hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
+# P0-FIX (2026-08-16): take_profit/max_hold 对齐实盘 strategy_config
+# 旧值: take_profit=0.99 (等于关闭), max_hold=hold+2 (5h)
+# 实盘: take_profit=0.15 (15%), max_hold_hours=3 (3h)
 FROZEN_ENGINE = dict(
-    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.99,
+    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
     pos_size=1.0, leverage=2.0,
     fee_taker=0.0005, fee_maker=0.0002,
     slippage=0.0003, stop_slippage_mult=3.0,
