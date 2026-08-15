@@ -146,10 +146,32 @@ def get_service_status(name):
         return 'unknown'
 
 
+def _get_ledger_base_and_peak():
+    """账本感知的基准资金与峰值 (实盘口径)。
+    base = 账本首条 >0 的权益 (即入金时刻的实际余额);
+    未注资 (账本为空或全零) → base=0, 显示中性状态, 不虚构 1000 基线。
+    shadow 无权益记录时回退 INITIAL_CAPITAL。"""
+    try:
+        conn = sqlite3.connect(DB_TRADING, timeout=10)
+        first = conn.execute(
+            "SELECT equity FROM equity WHERE equity > 0 ORDER BY rowid ASC LIMIT 1").fetchone()
+        peak = conn.execute("SELECT MAX(equity) FROM equity").fetchone()
+        conn.close()
+        if first and first[0] is not None:
+            base = float(first[0])
+        elif peak and peak[0] is None:
+            base = INITIAL_CAPITAL  # 空表 (shadow 初启, 无任何记录)
+        else:
+            base = 0.0  # 有记录但全零 → 实盘未注资
+        peak_val = float(peak[0]) if (peak and peak[0] is not None) else 0.0
+        return base, max(base, peak_val)
+    except Exception:
+        return INITIAL_CAPITAL, INITIAL_CAPITAL
+
+
 def _get_base_capital():
-    """dual_mode_1h shadow 基础资金 — 固定为 INITIAL_CAPITAL (1000)。
-    2026-08-15 双模态账本重置时的起始金额。"""
-    return INITIAL_CAPITAL
+    """基准资金 — 账本感知 (见 _get_ledger_base_and_peak)。"""
+    return _get_ledger_base_and_peak()[0]
 
 
 @app.route('/')
@@ -791,8 +813,8 @@ def api_risk_status():
     sys.path.insert(0, '/opt/xnlh')
     from trading.drawdown_monitor import drawdown_monitor
 
-    # 基础资金固定为 INITIAL_CAPITAL (dual_mode_1h 起始 1000)
-    base_capital = _get_base_capital()
+    # 基础资金/峰值 — 账本感知 (未注资 → 0, 入金后以入金时刻权益为基准)
+    base_capital, display_peak = _get_ledger_base_and_peak()
 
     # 从 equity 表读取最新权益（包含已实现 + 未实现盈亏，由引擎每次循环更新）
     current_equity = base_capital
@@ -804,10 +826,9 @@ def api_risk_status():
         conn.close()
     except:
         pass
-    
-    # 回撤：以 INITIAL_CAPITAL 为基准计算
-    # 如果当前权益低于起始资金，显示回撤；如果高于起始资金，回撤为 0
-    display_peak = max(INITIAL_CAPITAL, current_equity)
+
+    # 回撤：以账本峰值计算; 未注资 (peak=0) 时显示 0
+    display_peak = max(display_peak, current_equity) if current_equity > 0 else max(display_peak, 0)
     drawdown_pct = (display_peak - current_equity) / display_peak if display_peak > 0 else 0
     # P2: 当日已实现盈亏 → daily_loss_pct (UTC 日, 双格式时间戳兼容)
     daily_pnl = 0.0

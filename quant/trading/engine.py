@@ -104,11 +104,16 @@ class TradingEngine:
                 self.exchange.set_safe_leverage_and_margin_mode(self.symbols, leverage=LEVERAGE)
                 # Fetch actual account balance at startup to avoid drawdown false alarm
                 balance = self.exchange.get_balance()
-                if balance and balance.get('margin') is not None and balance.get('margin') > 0:
+                if balance and balance.get('margin') is not None:
                     self.capital = balance['margin']
-                    # P0-13: 用 max() 不覆盖已恢复的 peak_equity，防止重启绕过回撤熔断
-                    self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
-                    print(f"  [Engine] Initialized capital to actual Binance equity at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
+                    if self.capital > 0:
+                        # P0-13: 用 max() 不覆盖已恢复的 peak_equity，防止重启绕过回撤熔断
+                        self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
+                        print(f"  [Engine] Initialized capital to actual Binance equity at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
+                    else:
+                        # 未注资账户 (margin=0): capital 归零, 不设 peak 基线 —
+                        # 否则 peak=1000 虚构值会把零余额误判为 -100% 回撤触发熔断
+                        print("  [Engine] WARNING: Account unfunded (equity=0) — capital=0, no peak baseline set. Fund the account to enable trading.")
             except Exception as e:
                 print(f"  [Engine] Warning: Startup balance check or leverage setup failed: {e}")
                 # BUG-011: Fallback to last known capital from database
@@ -727,6 +732,12 @@ class TradingEngine:
             # NOTE: Returning early here only skips signal generation and entry order submission.
             # check_exits() is called independently in the main run() loop, meaning active positions 
             # will still be monitored and exited for risk management (TP/SL) even under circuit breaker.
+            return
+
+        # 未注资守卫: real/paper 模式下账户权益为 0 时跳过信号与下单 (避免 0 资金算术
+        # 与无意义下单重试); check_exits 仍在主循环独立执行
+        if self.mode in ['real', 'paper'] and self.capital <= 0:
+            print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] — account unfunded (capital=0), skip signal generation')
             return
 
         # 0.1 Update capital and log cycle header

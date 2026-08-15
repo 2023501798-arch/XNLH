@@ -534,7 +534,7 @@ html,body{height:100%;background:var(--black);color:var(--text);font-family:'Jet
 
 <!-- COUNTDOWN BAR -->
 <div class="countdown-bar">
-  <span class="countdown-label">NEXT ENTRY WINDOW (14:00 UTC)</span>
+  <span class="countdown-label" id="countdown-label">NEXT ENTRY WINDOW (14:00 UTC)</span>
   <span class="countdown-val" id="countdown">--:--:--</span>
   <span class="countdown-sub" id="countdown-sub">--</span>
 </div>
@@ -1573,16 +1573,19 @@ function updateCountdown() {
   const utcH = now.getUTCHours();
   const el = document.getElementById('countdown');
   const subEl = document.getElementById('countdown-sub');
+  const labelEl = document.getElementById('countdown-label');
 
   // 计算下一个关键时点: 窗口内 -> 下一根评估 bar 闭合; 窗口后 -> 明日 14:00
   let target, label;
   if (utcH >= 14 && utcH < 17) {
     target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcH + 1, 0, 0));
     label = `bar ${String(utcH).padStart(2,'0')}:00 闭合确认`;
+    if (labelEl) labelEl.textContent = 'ENTRY WINDOW ACTIVE — BAR CLOSE IN';
   } else {
     const tomorrow = utcH >= 17;
     target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (tomorrow ? 1 : 0), 14, 0, 0));
     label = '入场窗开启';
+    if (labelEl) labelEl.textContent = 'NEXT ENTRY WINDOW (14:00 UTC)';
   }
   const diff = Math.max(0, target - now);
   const h = Math.floor(diff / 3600000);

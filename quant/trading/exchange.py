@@ -64,9 +64,11 @@ class ExchangeAdapter:
                         print(f'  {symbol}: Margin mode is already CROSS.')
 
                 # Set Leverage
+                # ccxt 4.5.x: float leverage 会被 binance 端丢弃 (-1102), 必须 int
                 try:
-                    self.exchange.set_leverage(leverage, ccxt_symbol)
-                    print(f'  {symbol}: Leverage set to {leverage}x successfully.')
+                    lev_int = int(leverage)
+                    self.exchange.set_leverage(lev_int, ccxt_symbol)
+                    print(f'  {symbol}: Leverage set to {lev_int}x successfully.')
                 except Exception as e:
                     print(f'  {symbol}: Leverage set failed: {e}')
                     success = False
