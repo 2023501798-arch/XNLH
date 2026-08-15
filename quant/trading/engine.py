@@ -21,7 +21,7 @@ from trading.alert import TelegramAlert
 from trading.health import AlphaHealthCenter
 
 # New Safety and Reporting modules
-from trading.strategy_config import config_manager
+from trading.strategy_config import config_manager, LEVERAGE
 from trading.drawdown_monitor import DrawdownMonitor
 from trading.snapshot import snapshot
 from trading.event_log import event_log, EventType
@@ -85,9 +85,11 @@ class TradingEngine:
         self.risk.default_sl = self.active_config.risk_params.get('fixed_sl', 0.03)
         self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.99)
         self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
-        self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 5)
+        self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 3)
         self.risk.max_positions = self.active_config.risk_params.get('max_positions', 2)
         self.risk.max_position_pct = 0.80  # SNDK 主仓 75% 需要
+        # P2: 同步 portfolio_manager 上限 — 否则其默认 0.40 会把 SNDK 0.75 砍半
+        self.risk.portfolio_manager.max_single_pos_weight = self.risk.max_position_pct
         
         # Inject Portfolio Weights
         if 'weights' in self.active_config.allocation_params:
@@ -99,7 +101,7 @@ class TradingEngine:
         # Set safety parameters on real/paper exchange and initialize capital
         if mode in ['real', 'paper']:
             try:
-                self.exchange.set_safe_leverage_and_margin_mode(self.symbols, leverage=1)
+                self.exchange.set_safe_leverage_and_margin_mode(self.symbols, leverage=LEVERAGE)
                 # Fetch actual account balance at startup to avoid drawdown false alarm
                 balance = self.exchange.get_balance()
                 if balance and balance.get('margin') is not None and balance.get('margin') > 0:
@@ -176,6 +178,10 @@ class TradingEngine:
             return
 
         try:
+            # P2-SL恢复: 持仓存在但止损单缺失 → 立即补挂 STOP_MARKET (裸奔保护)
+            # 必须在 active_stops 早退之前执行 — 崩溃场景下本地可能一条止损记录都没有
+            self._restore_missing_stop_orders()
+
             active_stops = self._get_active_stop_orders()
             if not active_stops:
                 print("  [Engine] No active stop orders to reconcile")
@@ -204,6 +210,46 @@ class TradingEngine:
 
         except Exception as e:
             print(f"  [Engine] Warning: Failed to reconcile stop orders on startup: {e}")
+
+    def _restore_missing_stop_orders(self):
+        """持仓在交易所上但没有有效 SL 单时补挂 (重启/断线后资金保护)。"""
+        try:
+            positions = self.exchange.get_positions()
+            if not positions:
+                return
+            active_stops = self._get_active_stop_orders()
+            for symbol, pos in positions.items():
+                qty = pos.get('quantity', 0) if isinstance(pos, dict) else getattr(pos, 'quantity', 0)
+                if not qty or qty <= 0:
+                    continue
+                if 'sl' in active_stops.get(symbol, {}):
+                    continue  # 已有本地 SL 记录 (上一轮已核实/补挂)
+                entry_price = pos.get('entry_price', 0) if isinstance(pos, dict) else getattr(pos, 'entry_price', 0)
+                if not entry_price:
+                    continue
+                side = pos.get('side', 'long') if isinstance(pos, dict) else getattr(pos, 'side', 'long')
+                # 优先用持久化的策略级动态 SL 绝对价
+                sl_price = None
+                try:
+                    with get_connection('trading_log.db') as conn:
+                        row = conn.execute("SELECT value FROM shadow_state WHERE key=?", (f'stop_{symbol}',)).fetchone()
+                    if row and row[0]:
+                        sl_price = float(row[0])
+                except Exception:
+                    pass
+                if sl_price is None:
+                    sl_pct = self.risk.default_sl
+                    sl_price = entry_price * (1 - sl_pct) if side == 'long' else entry_price * (1 + sl_pct)
+                sl_side = 'sell' if side == 'long' else 'buy'
+                print(f"  [Engine] RESTORING missing Stop Loss for {symbol} at {sl_price:.4f} (entry={entry_price:.4f})")
+                sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
+                if sl_id:
+                    self._save_active_stop_order(symbol, 'sl', sl_id, sl_price)
+                    self.alert.error(f'补挂止损成功: {symbol} @ {sl_price:.4f}')
+                else:
+                    self.alert.error(f'CRITICAL: 补挂止损失败, 持仓裸奔: {symbol}')
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to restore missing stop orders: {e}")
 
     def _get_active_trade_id(self, symbol: str) -> str:
         try:
@@ -465,12 +511,13 @@ class TradingEngine:
             pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
             order_filled = True
 
-            # P0修复: 将 PnL 和返还的仓位成本更新到 ShadowExchange 余额
+            # P0修复: 将 PnL 和返还的保证金更新到 ShadowExchange 余额
             # _execute_exit 绕过了 ShadowExchange.submit_order，必须手动更新余额
-            self.exchange.balance['free'] += entry_price * qty  # 返回仓位占用资金
-            self.exchange.balance['free'] += pnl  # 应用净盈亏
-            self.exchange.balance['total'] = self.exchange.balance['free']  # 无持仓时 total = free
+            # P1-4/P1-5: 返还保证金 = 名义/LEVERAGE; total 由 get_balance() 重算 (修复双持仓腐蚀)
+            self.exchange.balance['free'] += entry_price * qty / LEVERAGE
+            self.exchange.balance['free'] += pnl
             exit_order.fee = fee_exit  # P1修复: 设置 exit_order.fee 供 trade_record 使用
+            self.exchange.get_balance()  # 重算 total (free + used + unrealized)
             self.exchange._save_positions()  # 持久化更新后的余额到数据库
         else:
             # Real/Paper模式：提交到交易所
@@ -527,6 +574,8 @@ class TradingEngine:
             'trailing_sl': ExitType.TRAILING_SL,
             'take_profit': ExitType.TAKE_PROFIT,
             'timeout': ExitType.TIMEOUT,
+            'eod': ExitType.TIMEOUT,            # P1-3: 20:00 UTC EOD 硬平仓
+            'reversal_signal': ExitType.SIGNAL,  # P2-10: 反转平仓 (只平不开)
         }
 
         # P1-7: entry_time 可能是 datetime, str (ISO), 或 int/float (CCXT 毫秒时间戳)
@@ -561,6 +610,12 @@ class TradingEngine:
         )
         trade_record.trade_id = active_id
         self.monitor.log_trade(trade_record)
+
+        # P0-2: 连续亏损熔断 — 每笔平仓后更新计数 (3 连亏触发 kill switch)
+        try:
+            self.drawdown_monitor.record_trade_result(pnl_pct)
+        except Exception as e:
+            print(f'  [Engine] Warning updating consecutive-loss counter: {e}')
 
         # Log POSITION_CLOSED
         event_log.position_closed(
@@ -609,13 +664,43 @@ class TradingEngine:
                     "SELECT equity FROM equity WHERE ts >= ? ORDER BY ts ASC LIMIT 1",
                     (today_start,)
                 ).fetchone()
-            
+
             if row and row[0] > 0:
                 start_equity = row[0]
                 return (self.capital - start_equity) / start_equity
         except Exception as e:
             print(f"  [Engine] Warning calculating daily PnL: {e}")
         return 0.0
+
+    def _get_mark_equity(self) -> float:
+        """P1-1: 实时 mark-to-market 权益。
+        shadow = 虚拟交易所 total (free + 占用保证金 + 未实现盈亏);
+        real/paper = 交易所 margin。失败时回退 self.capital。"""
+        try:
+            balance = self.exchange.get_balance()
+            if self.mode == 'shadow' and balance and balance.get('total') is not None:
+                return float(balance['total'])
+            if balance and balance.get('margin') is not None and balance.get('margin') > 0:
+                return float(balance['margin'])
+        except Exception as e:
+            print(f'  [Engine] Warning fetching mark equity: {e}')
+        return self.capital
+
+    def _get_dynamic_sl_price(self, symbol, entry_price, pos_side):
+        """P2-18: 重启/重挂 SL 时优先恢复策略级动态止损绝对价 (shadow_state), 否则用默认百分比。"""
+        try:
+            with get_connection('trading_log.db') as conn:
+                row = conn.execute(
+                    "SELECT value FROM shadow_state WHERE key=?",
+                    (f'stop_{symbol}',)).fetchone()
+            if row:
+                dyn = float(row[0])
+                if dyn > 0:
+                    return dyn
+        except Exception:
+            pass
+        sl_pct = self.risk.default_sl
+        return entry_price * (1 - sl_pct) if pos_side == 'long' else entry_price * (1 + sl_pct)
 
     def run_cycle(self):
         """Run one complete trading cycle."""
@@ -632,13 +717,7 @@ class TradingEngine:
             print(f"  [Engine] Warning checking health score: {e}")
 
         # Check drawdown with real margin balance (including unrealized pnl)
-        margin_equity = self.capital
-        try:
-            balance = self.exchange.get_balance()
-            if balance and balance.get('margin') is not None and balance.get('margin') > 0:
-                margin_equity = balance['margin']
-        except Exception as e:
-            print(f"  [Engine] Warning fetching margin balance for drawdown check: {e}")
+        margin_equity = self._get_mark_equity()
 
         dd_state = self.drawdown_monitor.check_drawdown(margin_equity, daily_pnl_pct=daily_pnl_pct, health_score=health_score)
         if dd_state.should_stop:
@@ -653,11 +732,12 @@ class TradingEngine:
         # 0.1 Update capital and log cycle header
         print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Polling Alpha Engine...')
 
-        # Update capital from Binance balance before order sizing
-        balance = self.exchange.get_balance()
-        if balance and balance.get('margin') is not None and balance.get('margin') > 0:
-            self.capital = balance['margin']
-            print(f'  [Engine] Updated capital to actual Binance equity: {self.capital:.2f} USDT')
+        # Update capital from real mark-to-market equity before order sizing
+        # P1-1: shadow 模式下 equity = 虚拟交易所 total, capital 跟随 (复利/缩仓生效)
+        mark_equity = self._get_mark_equity()
+        if mark_equity > 0 and mark_equity != self.capital:
+            self.capital = mark_equity
+            print(f'  [Engine] Updated capital to mark equity: {self.capital:.2f} USDT')
             event_log.log(EventType.CAPITAL_UPDATED, data={'capital': self.capital})
 
         # 1. Alpha Engine: Generate signals
@@ -712,9 +792,11 @@ class TradingEngine:
                     # DB-level check: prevent duplicate FLAT across engine restarts
                     try:
                         with get_connection('trading_log.db') as conn_db:
+                            # P2: ts 可能是 ISO 'T' 或空格分隔两种历史格式, 双格式匹配防漏
+                            _day = now_utc.strftime('%Y-%m-%d')
                             existing = conn_db.execute(
-                                "SELECT 1 FROM signals WHERE symbol=? AND direction='FLAT' AND ts LIKE ?",
-                                (sig.symbol, f"{now_utc.strftime('%Y-%m-%d')}T%")
+                                "SELECT 1 FROM signals WHERE symbol=? AND direction='FLAT' AND (ts LIKE ? OR ts LIKE ?)",
+                                (sig.symbol, f"{_day}T%", f"{_day} %")
                             ).fetchone()
                         if existing:
                             self._last_logged_signals[sig.symbol] = current_period
@@ -751,27 +833,29 @@ class TradingEngine:
         # Regime Gate 已移除 — OI 活跃度门控是 oiv_chg_6h 专用的,
         # dual_mode_1h 不依赖 OI, 且 SNDK/SPCX 无 OI 数据必被误挡
 
-        # Handle Reversal signals (反手信号：持多收空 / 持空收多) — 原子平掉旧持仓，为开出反向新仓铺平道路！
+        # Handle Reversal signals (反手信号：持多收空 / 持空收多)
+        # P2-10: dual_mode_1h 冻结约束 = 每标的每日一笔 → 反转信号只平仓不开反向新仓
         _failed_reversals = set()
-        _reversed_symbols = set()  # 追踪成功反转的 symbol，豁免去重
+        _reversed_symbols = set()  # 已按反转平仓的 symbol — 本周期不再开反向仓
         for sig in active_signals:
             if sig.symbol in positions:
                 pos = positions[sig.symbol]
                 pos_side = 'long' if pos.get('side') == 'long' else 'short'
                 if (pos_side == 'long' and sig.direction == Direction.SHORT) or \
                    (pos_side == 'short' and sig.direction == Direction.LONG):
-                    print(f'    [Engine] Atomic Reversal for {sig.symbol}: Closing {pos_side.upper()} before opening {sig.direction.name}')
+                    print(f'    [Engine] Reversal signal for {sig.symbol}: closing {pos_side.upper()} only (close-only, no reverse open)')
                     exit_ok = self._execute_exit(sig.symbol, 'reversal_signal', positions)
                     if exit_ok:
                         _reversed_symbols.add(sig.symbol)
                     else:
-                        print(f'    [Engine] CRITICAL: Reversal exit failed for {sig.symbol}, skipping new position to avoid dual exposure')
-                        self.alert.error(f'反转平仓失败: {sig.symbol}, 跳过新开仓避免双向持仓')
+                        print(f'    [Engine] CRITICAL: Reversal exit failed for {sig.symbol}')
+                        self.alert.error(f'反转平仓失败: {sig.symbol}')
                         _failed_reversals.add(sig.symbol)
 
-        # Remove signals whose reversal exit failed
-        if _failed_reversals:
-            active_signals = [s for s in active_signals if s.symbol not in _failed_reversals]
+        # Remove signals whose reversal exit failed / succeeded (均不再开新仓)
+        if _failed_reversals or _reversed_symbols:
+            active_signals = [s for s in active_signals
+                              if s.symbol not in _failed_reversals and s.symbol not in _reversed_symbols]
 
         # P0-CRITICAL 修复: 去重逻辑从 alpha_engine 移到这里 — 只拦全新开仓，不拦 FLAT 平仓和反转。
         # 反转信号豁免去重 (已平旧仓，必须开新仓，否则裸奔 FLAT)
@@ -810,13 +894,13 @@ class TradingEngine:
             # 日桶去重：每个 symbol 每天只写一条非 FLAT 信号
             dedup_key = f'nonflat_{sig.symbol}'
             if self._last_logged_signals.get(dedup_key) != sig_period:
-                # DB 级检查：防止重启后重复 — 匹配整天
-                day_pattern = f"{now_utc.strftime('%Y-%m-%d')}T%"
+                # DB 级检查：防止重启后重复 — 匹配整天 (P2: 双格式兼容 'T'/空格分隔)
+                _day = now_utc.strftime('%Y-%m-%d')
                 try:
                     with get_connection('trading_log.db') as conn_db:
                         existing = conn_db.execute(
-                            "SELECT 1 FROM signals WHERE symbol=? AND direction!='FLAT' AND ts LIKE ? LIMIT 1",
-                            [sig.symbol, day_pattern]
+                            "SELECT 1 FROM signals WHERE symbol=? AND direction!='FLAT' AND (ts LIKE ? OR ts LIKE ?) LIMIT 1",
+                            [sig.symbol, f"{_day}T%", f"{_day} %"]
                         ).fetchone()
                     if existing:
                         self._last_logged_signals[dedup_key] = sig_period
@@ -901,6 +985,29 @@ class TradingEngine:
                     price = current_prices.get(intent.symbol)
                     if price:
                         sig = _sig_map.get(intent.symbol)
+                        # P2-14: 迟到入场门 — 信号 bar 收线超过 65 分钟不再追入
+                        # (回测口径 = 信号 bar 下一根开盘入场, 迟到会造成成交价失真)
+                        if sig and intent.direction != Direction.FLAT:
+                            bar_age_min = (datetime.now(timezone.utc) - sig.timestamp).total_seconds() / 60
+                            if bar_age_min > 65:
+                                print(f'    {intent.symbol}: STALE signal (bar closed {bar_age_min:.0f}min ago), skip entry')
+                                event_log.log(EventType.SIGNAL_REJECTED, data={
+                                    'symbol': intent.symbol, 'reason': f'stale signal {bar_age_min:.0f}min',
+                                })
+                                continue
+                        # P1-6: 跳空穿越动态 SL 门 — 开盘已越过 SL 则放弃入场 (与回测 317-324 对齐)
+                        if sig and sig.sl_price and intent.direction != Direction.FLAT:
+                            gap_through_sl = (
+                                (intent.direction == Direction.LONG and price <= sig.sl_price) or
+                                (intent.direction == Direction.SHORT and price >= sig.sl_price)
+                            )
+                            if gap_through_sl:
+                                print(f'    {intent.symbol}: GAP through dynamic SL (price={price:.4f} sl={sig.sl_price:.4f}), skip entry')
+                                event_log.log(EventType.SIGNAL_REJECTED, data={
+                                    'symbol': intent.symbol, 'reason': 'gap through dynamic SL',
+                                    'price': price, 'sl_price': sig.sl_price,
+                                })
+                                continue
                         # 策略级动态止损绝对价 → 百分比 (取更紧者; 供实盘 STOP_MARKET 挂单)
                         if sig and sig.sl_price:
                             intent.stop_loss = min(intent.stop_loss, abs(1 - sig.sl_price / price))
@@ -931,7 +1038,8 @@ class TradingEngine:
                             )
                             print(f'    {order.symbol}: {order.order_type.value} qty={order.quantity:.4f}')
                             if free_margin is not None:
-                                free_margin = max(0.0, free_margin - (order.quantity * price))
+                                # P1-4: 实际占用保证金 = 名义 / LEVERAGE
+                                free_margin = max(0.0, free_margin - (order.quantity * price / LEVERAGE))
 
                 if orders:
                     # 5. Execution Engine: Submit orders
@@ -1482,6 +1590,18 @@ class TradingEngine:
         # dual_mode_1h: 在 1H bar 闭合时更新 trailing peak (所有模式, 与回测 1H 颗粒度对齐)
         if positions:
             self._update_peaks_from_1h_bar(positions)
+
+        # P1-3: 20:00 UTC EOD 硬平仓 — 独立于 run_cycle/kill-switch, 无条件执行。
+        # 覆盖: kill-switch 提前 return 跳过 FLAT、数据断流 alpha 无信号、引擎宕机重启晚归等场景。
+        now_utc_eod = datetime.now(timezone.utc)
+        if positions and (now_utc_eod.hour >= 20 or now_utc_eod.hour < 13):
+            for symbol in list(positions.keys()):
+                print(f'  [EOD] Force closing {symbol} (past 20:00 UTC session end)')
+                try:
+                    self._execute_exit(symbol, 'eod', positions)
+                except Exception as e:
+                    print(f'  [EOD] Exit error for {symbol}: {e}')
+            return
 
         # Feed tracked peak prices to positions before checking exits
         for symbol, pos in positions.items():

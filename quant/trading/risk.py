@@ -32,7 +32,7 @@ class RiskController:
         self.default_sl = 0.03
         self.default_tp = 0.99
         self.default_trailing = 0.015
-        self.default_timeout = 5
+        self.default_timeout = 3  # P1-3: 冻结约束 = 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
@@ -184,12 +184,9 @@ class RiskController:
                     except Exception as e:
                         print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
             else:
-                # Shadow模式：peak 用实时价格更新 (shadow 用 1H close 作为 price, 非真实 tick)
-                if direction == 1:
-                    new_peak = max(peak, price)
-                else:
-                    new_peak = min(peak, price)
-                pos['peak_price'] = new_peak
+                # Shadow模式：P1-2 peak 不用实时价格抬升 — 只用引擎在 1H bar 闭合时更新的
+                # bar-boundary peak (与回测口径一致); 此处仅读取注入的 pos['peak_price']
+                new_peak = peak
 
                 # 1. Fixed SL — 逐仓动态止损价优先 (策略级), 否则全局百分比兜底
                 stop_price = pos.get('stop_price')

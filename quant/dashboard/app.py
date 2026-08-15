@@ -81,8 +81,9 @@ def _normalize_ts_to_utc(ts_str):
     # Remove trailing 'Z' (treat as UTC)
     if s.endswith('Z'):
         s = s[:-1]
-    # Check if timezone info is present
-    has_tz = '+' in s[10:] or s.endswith('+00:00')
+    # Check if timezone info is present (P2: 兼容负偏移 '-05:00', 原实现只认 '+')
+    tail = s[10:]  # 跳过日期部分 '2026-08-15'
+    has_tz = ('+' in tail) or ('-' in tail)
     try:
         if has_tz:
             dt = datetime.fromisoformat(s)
@@ -260,7 +261,10 @@ def _bg_price_fetcher():
             prices = {}
             for sym_full, ticker in tickers.items():
                 sym = sym_full.split('/')[0]
-                last_val = ticker['last']
+                # P2: 'last' 可能缺失或为 None — 用 .get 防单个 ticker 毁掉整批价格
+                last_val = ticker.get('last')
+                if last_val is None:
+                    continue
                 open_val = ticker.get('open')
                 pct_val = ticker.get('percentage') or 0.0
                 prices[sym] = {'last': last_val, 'change_24h': pct_val}
@@ -522,15 +526,15 @@ def api_factors():
 
     results = []
     try:
-        conn = sqlite3.connect(DB_ALPHA, timeout=10)
-        ohlcv_raw = pd.read_sql_query(
-            "SELECT ts, symbol, open, high, low, close FROM ohlcv_1h ORDER BY ts DESC LIMIT 400", conn)
-        conn.close()
-
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
 
+        conn = sqlite3.connect(DB_ALPHA, timeout=10)
         for symbol in UNIVERSE:
+            # P2: 镜像 alpha_engine — 每标的各取 200 根 (原实现全标的共享 400 行, 窗口不一致)
+            ohlcv_raw = pd.read_sql_query(
+                "SELECT ts, symbol, open, high, low, close FROM ohlcv_1h "
+                "WHERE symbol=? ORDER BY ts DESC LIMIT 200", conn, params=(symbol,))
             d = build_dual_mode_opening_signal(
                 symbol, ohlcv_raw, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
             if d is not None and not d.empty:
@@ -556,8 +560,13 @@ def api_factors():
                 })
             else:
                 results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
+        conn.close()
     except Exception as e:
         print(f"Error in api_factors: {e}")
+        try:
+            conn.close()
+        except Exception:
+            pass
         for symbol in UNIVERSE:
             results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
 
@@ -726,11 +735,18 @@ def api_market_radar():
     radar = []
     try:
         conn = sqlite3.connect(DB_ALPHA, timeout=5)
+        now_utc = datetime.now(timezone.utc)
+        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
         for s in UNIVERSE:
             df = pd.read_sql(f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol='{s}' ORDER BY ts DESC LIMIT 30", conn)
             if df.empty:
                 continue
             df = df.iloc[::-1].reset_index(drop=True)
+            # P2: 剔除未闭合的当小时 bar (forming) — 避免量能/涨跌幅被半根K线污染
+            df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
+            df = df[df['ts'] < current_1h_start].reset_index(drop=True)
+            if df.empty:
+                continue
             curr_p = float(df['close'].iloc[-1])
             ret_1h = (curr_p / df['close'].iloc[-2] - 1.0) * 100 if len(df) >= 2 else 0.0
             ret_24h = (curr_p / df['close'].iloc[-25] - 1.0) * 100 if len(df) >= 25 else 0.0
@@ -793,7 +809,20 @@ def api_risk_status():
     # 如果当前权益低于起始资金，显示回撤；如果高于起始资金，回撤为 0
     display_peak = max(INITIAL_CAPITAL, current_equity)
     drawdown_pct = (display_peak - current_equity) / display_peak if display_peak > 0 else 0
-    daily_loss_pct = 0.0  # 从 daily_report 获取更准确
+    # P2: 当日已实现盈亏 → daily_loss_pct (UTC 日, 双格式时间戳兼容)
+    daily_pnl = 0.0
+    try:
+        _day = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        conn = sqlite3.connect(DB_TRADING, timeout=10)
+        row = conn.execute(
+            "SELECT COALESCE(SUM(pnl), 0) FROM trades WHERE exit_time LIKE ? OR exit_time LIKE ?",
+            (f"{_day}T%", f"{_day} %")).fetchone()
+        if row:
+            daily_pnl = float(row[0] or 0)
+        conn.close()
+    except Exception:
+        pass
+    daily_loss_pct = (daily_pnl / base_capital) if base_capital > 0 else 0.0
 
     # 构造只读 state 对象用于展示
     from collections import namedtuple
@@ -816,8 +845,8 @@ def api_risk_status():
         'current_equity': state.current_equity,
         'drawdown_pct': round(state.drawdown_pct * 100, 2),
         'max_drawdown_pct': round(drawdown_monitor.max_drawdown_pct * 100, 2),
-        'consecutive_losses': 0,
-        'max_consecutive_losses': 'disabled',
+        'consecutive_losses': getattr(drawdown_monitor, 'consecutive_losses', 0),
+        'max_consecutive_losses': getattr(drawdown_monitor, 'max_consecutive_losses', 3),
         'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
         'recent_cb_events': cb_events,

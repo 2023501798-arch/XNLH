@@ -1452,8 +1452,23 @@ function renderDecisions() {
 function renderFreshness() {
   let html = '';
   const now = Date.now();
+  // P2: 后端时间戳可能无 'Z'/偏移后缀 — JS 会按本地时区解析导致延迟差 8h, 统一补 Z
+  const parseUtc = s => {
+    if (!s) return NaN;
+    s = String(s);
+    return /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(s.slice(10)) ? new Date(s).getTime() : new Date(s + 'Z').getTime();
+  };
   (DATA.freshness || []).forEach(item => {
-    const lastTs = new Date(item.last_ts).getTime();
+    const lastTs = parseUtc(item.last_ts);
+    if (isNaN(lastTs)) {
+      html += `<div class="fresh-row">
+        <span class="fresh-sym">${item.symbol}</span>
+        <span class="fresh-ts">--:--:-- (${item.cnt} rows)</span>
+        <span class="fresh-lag stale">N/A</span>
+        <span class="fresh-dot stale"></span>
+      </div>`;
+      return;
+    }
     const lagMin = Math.floor((now - lastTs) / 60000);
     let lagStr = lagMin + 'm';
     if (lagMin >= 60) lagStr = Math.floor(lagMin / 60) + 'h ' + (lagMin % 60) + 'm';
@@ -1608,7 +1623,8 @@ function showToast(type, title, detail, duration = 5000) {
 // =====================
 let prevPositions = {};
 function checkPositionChanges(newPositions) {
-  for (const sym in newPositions) {
+  const allSyms = new Set([...Object.keys(prevPositions), ...Object.keys(newPositions)]);
+  for (const sym of allSyms) {
     const old = prevPositions[sym];
     const now = newPositions[sym];
     if (!old && now && now.quantity > 0) {
@@ -1619,11 +1635,12 @@ function checkPositionChanges(newPositions) {
         (now.tp_price ? ' · 止盈: $' + fmtPrice(now.tp_price) : ''));
     }
     if (old && old.quantity > 0 && (!now || now.quantity === 0)) {
-      // Position closed
+      // Position closed (P2: 兼容持仓被删除而非清零的情况)
       const pnl = old.pnl || 0;
+      const pnlPct = old.pnl_pct != null ? old.pnl_pct : null;
       showToast('close', sym + ' 平仓',
         '盈亏: ' + (pnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(pnl), 2) +
-        (old.pnl_pct != null ? ' (' + (pnl >= 0 ? '+' : '') + fmt(Math.abs(old.pnl_pct), 1) + '%)' : ''));
+        (pnlPct != null ? ' (' + (pnlPct >= 0 ? '+' : '-') + fmt(Math.abs(pnlPct), 1) + '%)' : ''));
     }
   }
   prevPositions = JSON.parse(JSON.stringify(newPositions));

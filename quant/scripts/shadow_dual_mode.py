@@ -43,7 +43,7 @@ FROZEN_ENGINE = dict(
     fee_taker=0.0005, fee_maker=0.0002,
     slippage=0.0003, stop_slippage_mult=3.0,
     funding_rate_per_8h=0.0001,
-    max_hold=5, bar_hours=1.0, bars_per_year=8760,
+    max_hold=3, bar_hours=1.0, bars_per_year=8760,
     reentry_block=True)
 PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'  # 参数指纹
 
@@ -121,6 +121,11 @@ def run_day(day_str, verbose=True):
                 print(f'  {sym} {day_str}: 数据不足 ({len(raw)} bars), skip')
             continue
         df_sig = build_dual_mode_opening_signal(sym, raw, **FROZEN_SIG)
+        # P2: 空 df 守卫 — 信号函数可能返回 None/空 (如时间跨度不足)
+        if df_sig is None or df_sig.empty:
+            if verbose:
+                print(f'  {sym} {day_str}: 信号集为空, skip')
+            continue
         d = df_sig.set_index('ts')
         engine = SLTPEngine(**FROZEN_ENGINE)
         stats, trades, eq = engine.run(d, d['signal'], sl_prices=d['sl_price'])

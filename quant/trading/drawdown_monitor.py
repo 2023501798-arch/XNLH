@@ -33,6 +33,7 @@ class DrawdownMonitor:
         self.max_daily_loss_pct = 0.05  # 5% daily loss
         self.min_health_score = 40
         self.cooldown_hours = 12  # 熔断后 12 小时冷却期，期间禁止新开仓
+        self.max_consecutive_losses = 3  # P0-2: 连续亏损熔断阈值
 
         # State
         self.peak_equity = 0
@@ -40,6 +41,7 @@ class DrawdownMonitor:
         self.alert = None  # 外部注入 (engine 创建后赋值), 未注入时 _save_state 异常路径不崩溃
         self.stop_reason = ''
         self.stopped_at = None
+        self.consecutive_losses = 0
 
         # BUG-003: 从数据库恢复状态
         self._load_state()
@@ -84,6 +86,11 @@ class DrawdownMonitor:
             should_stop = True
             stop_reason = f'健康分数 {health_score:.0f} 低于限制 {self.min_health_score}'
 
+        # P0-2: 连续亏损熔断
+        if self.consecutive_losses >= self.max_consecutive_losses:
+            should_stop = True
+            stop_reason = f'连续亏损 {self.consecutive_losses} 笔达到限制 {self.max_consecutive_losses}'
+
         # Update state
         if should_stop and not self.is_stopped:
             self.is_stopped = True
@@ -108,12 +115,31 @@ class DrawdownMonitor:
             stop_reason=stop_reason,
         )
 
+    def record_trade_result(self, pnl_pct: float):
+        """P0-2: 连续亏损计数 — 3 连亏触发 kill switch。每笔平仓后由 engine 调用。"""
+        if pnl_pct < 0:
+            self.consecutive_losses += 1
+        elif pnl_pct > 0:
+            self.consecutive_losses = 0  # 盈利交易重置连亏计数
+
+        if self.consecutive_losses >= self.max_consecutive_losses:
+            if not self.is_stopped:
+                self.is_stopped = True
+                self.stop_reason = f'连续亏损 {self.consecutive_losses} 笔达到限制 {self.max_consecutive_losses}'
+                self.stopped_at = datetime.now(timezone.utc)
+                self._save_state()
+        self._save_consecutive_losses()
+
     def get_status(self) -> Dict[str, Any]:
         """Get current monitor status."""
         return {
             'is_stopped': self.is_stopped,
             'stop_reason': self.stop_reason,
             'peak_equity': self.peak_equity,
+            'consecutive_losses': self.consecutive_losses,
+            'max_consecutive_losses': self.max_consecutive_losses,
+            'stopped_at': self.stopped_at.isoformat() if self.stopped_at else None,
+            'cooldown_hours': self.cooldown_hours,
             'thresholds': {
                 'max_drawdown': self.max_drawdown_pct,
                 'max_daily_loss': self.max_daily_loss_pct,
@@ -125,7 +151,9 @@ class DrawdownMonitor:
         """Reset kill switch (manual override)."""
         self.is_stopped = False
         self.stop_reason = ''
+        self.consecutive_losses = 0
         self._save_state()
+        self._save_consecutive_losses()
 
     def _load_state(self):
         """BUG-003: 从数据库恢复熔断状态"""
@@ -160,6 +188,13 @@ class DrawdownMonitor:
                         self.stopped_at = parsed
                     except (ValueError, TypeError):
                         pass
+                # P0-2: 恢复连续亏损计数 (重启不重置, 3 连亏状态跨进程保留)
+                row = conn.execute("SELECT value FROM shadow_state WHERE key='consecutive_losses'").fetchone()
+                if row and row[0] is not None:
+                    try:
+                        self.consecutive_losses = int(float(str(row[0])))
+                    except (ValueError, TypeError):
+                        pass
                 if self.is_stopped:
                     print(f"  [DrawdownMonitor] Restored kill switch state: STOPPED - {self.stop_reason}")
         except Exception as e:
@@ -183,6 +218,16 @@ class DrawdownMonitor:
                 self.alert.error(f'熔断状态持久化失败! 状态: stopped={self.is_stopped}, reason={self.stop_reason}')
             except Exception:
                 pass
+
+    def _save_consecutive_losses(self):
+        """P0-2: 连亏计数持久化, 重启不丢失"""
+        try:
+            with get_connection(self.db_name) as conn:
+                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
+                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)",
+                             ('consecutive_losses', self.consecutive_losses))
+        except Exception as e:
+            print(f"  [DrawdownMonitor] Failed to save consecutive losses: {e}")
 
     def _save_peak_equity(self):
         """保存peak_equity到数据库"""

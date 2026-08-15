@@ -16,7 +16,6 @@
 import sys
 import os
 import time
-import shutil
 import sqlite3
 from datetime import datetime, timezone
 
@@ -48,7 +47,12 @@ def archive_old_ledger():
     if os.path.exists(LOG_DB):
         stamp = datetime.now().strftime('%Y%m%d')
         dst = f'{DATA_DIR}/trading_log_oiv_archive_{stamp}.db'
-        shutil.copy2(LOG_DB, dst)
+        # P2: 用 backup API 快照 — 自动 checkpoint WAL, 避免 copy2 拷出撕裂状态
+        src = sqlite3.connect(LOG_DB)
+        snap = sqlite3.connect(dst)
+        src.backup(snap)
+        snap.close()
+        src.close()
         os.remove(LOG_DB)
         print(f'[init] 旧账本已归档 -> {dst}')
     # 附带清理 WAL 残留
@@ -67,8 +71,16 @@ def sync_market_data():
         df = pd.read_sql(
             f"SELECT ts, symbol, open, high, low, close, volume FROM ohlcv_1h "
             f"WHERE symbol='{sym}' ORDER BY ts", src)
+        # P2: 空 df 守卫 — 源库无该标的数据时跳过, 不让 iloc[0] 崩掉启动
+        if df.empty:
+            print(f'[sync] WARNING: {sym} 在 semiconductor_data.db 无数据, 跳过')
+            continue
         frames.append(df)
     src.close()
+
+    if not frames:
+        print('[sync] 无数据! semiconductor_data.db 为空 — 先运行 --update 回填')
+        return
 
     dst = sqlite3.connect(ALPHA_DB)
     dst.execute('''CREATE TABLE IF NOT EXISTS ohlcv_1h (
@@ -82,7 +94,7 @@ def sync_market_data():
     dst.commit()
     dst.close()
     print(f'[sync] SNDK/SPCX -> alpha_os.db: {total} rows '
-          f'({frames[0]["ts"].iloc[0]} ~ {frames[-1]["ts"].iloc[-1]})' if frames else '[sync] 无数据!')
+          f'({frames[0]["ts"].iloc[0]} ~ {frames[-1]["ts"].iloc[-1]})')
 
 
 def update_from_vision():

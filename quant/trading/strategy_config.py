@@ -34,6 +34,9 @@ SYMBOL_CONFIG = {
 UNIVERSE = list(SYMBOL_CONFIG.keys())
 WEIGHTS = {sym: cfg['weight'] for sym, cfg in SYMBOL_CONFIG.items()}
 
+# 杠杆 (冻结参数: 所有标的固定 2.0x; weight 语义 = 保证金预算占比)
+LEVERAGE = 2.0
+
 def get_step_size(symbol):
     return SYMBOL_CONFIG.get(symbol, {}).get('step_size', 0.001)
 
@@ -87,7 +90,7 @@ CURRENT_VERSION = StrategyVersion(
         'fixed_sl': 0.03,          # 硬止损 3% (动态SL=极值±0.3% 优先)
         'trailing_sl': 0.015,      # 移动止损 1.5%
         'take_profit': 0.99,       # 无固定止盈, 靠 trailing 出场
-        'max_hold_hours': 5,       # entry+5h ≈ 20:00 EOD
+        'max_hold_hours': 3,       # 冻结约束: 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
         'max_positions': 2,
     },
     allocation_params={
@@ -143,6 +146,8 @@ class StrategyConfigManager:
 
             if not existing:
                 # New version — insert (store full dict including created_at)
+                # P2-8: 插入前清除所有旧 active, 保证任意时刻只有一个 active 版本
+                conn.execute('UPDATE strategy_config SET is_active = 0')
                 conn.execute(
                     'INSERT INTO strategy_config (version, config, is_active) VALUES (?, ?, 1)',
                     (CURRENT_VERSION.version, json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True))
@@ -162,6 +167,11 @@ class StrategyConfigManager:
                         (json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True), CURRENT_VERSION.version)
                     )
                     print(f"  [StrategyConfig] Updated config for version {CURRENT_VERSION.version} (content changed)")
+                # P2-8: 无论走哪个分支, 收口时强制"仅当前版本 active"
+                conn.execute(
+                    'UPDATE strategy_config SET is_active = CASE WHEN version = ? THEN 1 ELSE 0 END',
+                    (CURRENT_VERSION.version,)
+                )
 
     def get_active_config(self) -> Optional[StrategyVersion]:
         """Get currently active strategy configuration."""
