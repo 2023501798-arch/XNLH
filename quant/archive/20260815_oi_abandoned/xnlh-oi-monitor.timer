@@ -1,0 +1,11 @@
+[Unit]
+Description=XNLH OI Threshold Monitor (hourly timer)
+Requires=xnlh-oi-monitor.service
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Unit=xnlh-oi-monitor.service
+
+[Install]
+WantedBy=timers.target

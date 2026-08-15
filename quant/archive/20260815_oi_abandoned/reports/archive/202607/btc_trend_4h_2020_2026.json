@@ -1,0 +1,40 @@
+{
+  "strategy": "BTC_Trend_v1",
+  "generated_at": "2026-07-01T19:44:44.897769",
+  "params": {
+    "ma_fast": 20,
+    "ma_slow": 100,
+    "daily_ma": 200,
+    "atr_mult": 3.0
+  },
+  "performance": {
+    "total_return_pct": 12.16,
+    "annual_return_pct": 1.79,
+    "max_drawdown_pct": -24.52,
+    "sharpe": -0.026,
+    "calmar": 0.07,
+    "volatility_pct": 8.39
+  },
+  "trades": {
+    "total": 56,
+    "win_rate_pct": 57.1,
+    "profit_factor": 1.69,
+    "avg_win_pct": 1.12,
+    "avg_loss_pct": -0.88,
+    "avg_hold_bars": 1.0,
+    "max_loss_pct": -5.79,
+    "exit_types": {
+      "signal_exit": 54,
+      "fixed_sl": 1,
+      "force_close": 1
+    }
+  },
+  "data": {
+    "start": "2020-01-01 00:00:00",
+    "end": "2026-06-24 04:00:00",
+    "bars": 14198
+  },
+  "integrity": {
+    "dual_ledger_discrepancy_pct": 0.0
+  }
+}

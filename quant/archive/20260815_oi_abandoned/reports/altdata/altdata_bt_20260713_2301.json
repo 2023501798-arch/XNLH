@@ -1,0 +1,148 @@
+{
+  "timestamp": "2026-07-13T23:01:32.085339",
+  "engine_params": {
+    "fixed_sl": 0.05,
+    "trailing_sl": 0.03,
+    "take_profit": 0.1,
+    "pos_size": 0.3,
+    "fee": 0.0002,
+    "slippage": 0.0005,
+    "max_hold": 48,
+    "bars_per_year": 2190,
+    "leverage": 1.0
+  },
+  "results": [
+    {
+      "symbol": "SOL-USDT-SWAP",
+      "factor": "funding_z_48h",
+      "ic": 0.1179128666960331,
+      "pf": 1.6,
+      "sharpe": 0.809,
+      "mdd": -8.2,
+      "ann_ret": 12.68,
+      "trades": 136,
+      "wr": 47.8
+    },
+    {
+      "symbol": "SOL-USDT-SWAP",
+      "factor": "funding_rank_168h",
+      "ic": 0.167023107416607,
+      "pf": 1.46,
+      "sharpe": 0.526,
+      "mdd": -7.77,
+      "ann_ret": 6.39,
+      "trades": 107,
+      "wr": 49.5
+    },
+    {
+      "symbol": "SOL-USDT-SWAP",
+      "factor": "funding_mr_48h",
+      "ic": 0.09225845177053897,
+      "pf": 1.4,
+      "sharpe": 0.379,
+      "mdd": -11.25,
+      "ann_ret": 7.05,
+      "trades": 134,
+      "wr": 45.5
+    },
+    {
+      "symbol": "SOL-USDT-SWAP",
+      "factor": "funding_mr_168h",
+      "ic": 0.1824482142672711,
+      "pf": 1.23,
+      "sharpe": -0.051,
+      "mdd": -11.62,
+      "ann_ret": 1.56,
+      "trades": 103,
+      "wr": 43.7
+    },
+    {
+      "symbol": "ETH-USDT-SWAP",
+      "factor": "funding_vol_168h",
+      "ic": 0.04014102745929033,
+      "pf": 1.05,
+      "sharpe": -0.5,
+      "mdd": -54.01,
+      "ann_ret": -1.98,
+      "trades": 1937,
+      "wr": 39.0
+    },
+    {
+      "symbol": "ETH-USDT-SWAP",
+      "factor": "funding_vol_24h",
+      "ic": -0.005276561925538768,
+      "pf": 1.02,
+      "sharpe": -0.717,
+      "mdd": -70.71,
+      "ann_ret": -4.08,
+      "trades": 2480,
+      "wr": 39.5
+    },
+    {
+      "symbol": "ETH-USDT-SWAP",
+      "factor": "funding_mr_168h",
+      "ic": 0.20804717687285834,
+      "pf": 1.01,
+      "sharpe": -0.801,
+      "mdd": -72.82,
+      "ann_ret": -4.63,
+      "trades": 2957,
+      "wr": 43.4
+    },
+    {
+      "symbol": "ETH-USDT-SWAP",
+      "factor": "funding_cumsum_48h",
+      "ic": 0.04678148191228624,
+      "pf": 0.95,
+      "sharpe": -0.85,
+      "mdd": -78.57,
+      "ann_ret": -4.89,
+      "trades": 2097,
+      "wr": 38.4
+    },
+    {
+      "symbol": "BTC-USDT-SWAP",
+      "factor": "funding_z_72h",
+      "ic": 0.11623207877567941,
+      "pf": 0.97,
+      "sharpe": -1.154,
+      "mdd": -74.08,
+      "ann_ret": -4.83,
+      "trades": 2504,
+      "wr": 48.1
+    },
+    {
+      "symbol": "BTC-USDT-SWAP",
+      "factor": "funding_mr_168h",
+      "ic": 0.08499303887322952,
+      "pf": 0.91,
+      "sharpe": -1.208,
+      "mdd": -81.22,
+      "ann_ret": -6.08,
+      "trades": 2343,
+      "wr": 44.3
+    },
+    {
+      "symbol": "BTC-USDT-SWAP",
+      "factor": "funding_z_168h",
+      "ic": 0.08076798167349404,
+      "pf": 0.91,
+      "sharpe": -1.3,
+      "mdd": -78.97,
+      "ann_ret": -5.77,
+      "trades": 2277,
+      "wr": 46.8
+    },
+    {
+      "symbol": "BTC-USDT-SWAP",
+      "factor": "funding_mr_48h",
+      "ic": 0.12181175067589163,
+      "pf": 0.88,
+      "sharpe": -1.463,
+      "mdd": -87.27,
+      "ann_ret": -7.51,
+      "trades": 2707,
+      "wr": 46.1
+    }
+  ]
+}

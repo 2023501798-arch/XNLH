@@ -1,0 +1,316 @@
+{
+  "timestamp": "2026-07-13T22:53:30.252068",
+  "engine_params": {
+    "fixed_sl": 0.05,
+    "trailing_sl": 0.03,
+    "take_profit": 0.1,
+    "pos_size": 0.15,
+    "fee": 0.0002,
+    "slippage": 0.0005,
+    "max_hold": 48,
+    "bars_per_year": 2190,
+    "leverage": 1.0
+  },
+  "alphas_used": 14,
+  "symbols": [
+    "BTC-USDT-SWAP",
+    "ETH-USDT-SWAP",
+    "SOL-USDT-SWAP",
+    "HYPE-USDT-SWAP",
+    "ZEC-USDT-SWAP",
+    "MU-USDT-SWAP",
+    "SKHYNIX-USDT-SWAP",
+    "SNDK-USDT-SWAP",
+    "SOXL-USDT-SWAP",
+    "SPCX-USDT-SWAP",
+    "XAU-USDT-SWAP"
+  ],
+  "results": {
+    "BTC-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.16,
+        "sharpe": -1.939,
+        "mdd": -18.14,
+        "ann_ret": -0.73,
+        "trades": 1491,
+        "wr": 49.6
+      },
+      "ic_weighted": {
+        "pf": 0.98,
+        "sharpe": -2.3,
+        "mdd": -52.41,
+        "ann_ret": -2.74,
+        "trades": 3247,
+        "wr": 48.4
+      },
+      "sharpe_weighted": {
+        "pf": 0.97,
+        "sharpe": -2.278,
+        "mdd": -70.57,
+        "ann_ret": -4.57,
+        "trades": 5272,
+        "wr": 47.1
+      }
+    },
+    "ETH-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.07,
+        "sharpe": -1.588,
+        "mdd": -22.64,
+        "ann_ret": -0.95,
+        "trades": 1534,
+        "wr": 48.0
+      },
+      "ic_weighted": {
+        "pf": 1.1,
+        "sharpe": -1.36,
+        "mdd": -40.45,
+        "ann_ret": -1.8,
+        "trades": 3521,
+        "wr": 49.0
+      },
+      "sharpe_weighted": {
+        "pf": 1.04,
+        "sharpe": -1.627,
+        "mdd": -63.94,
+        "ann_ret": -3.77,
+        "trades": 5383,
+        "wr": 47.1
+      }
+    },
+    "SOL-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.65,
+        "sharpe": 0.121,
+        "mdd": -1.96,
+        "ann_ret": 2.29,
+        "trades": 89,
+        "wr": 50.6
+      },
+      "ic_weighted": {
+        "pf": 1.6,
+        "sharpe": 0.538,
+        "mdd": -4.23,
+        "ann_ret": 5.45,
+        "trades": 172,
+        "wr": 48.8
+      },
+      "sharpe_weighted": {
+        "pf": 1.12,
+        "sharpe": -1.102,
+        "mdd": -5.13,
+        "ann_ret": -2.52,
+        "trades": 241,
+        "wr": 43.6
+      }
+    },
+    "HYPE-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.25,
+        "sharpe": -0.778,
+        "mdd": -4.24,
+        "ann_ret": 0.08,
+        "trades": 341,
+        "wr": 54.3
+      },
+      "ic_weighted": {
+        "pf": 1.11,
+        "sharpe": -1.002,
+        "mdd": -11.86,
+        "ann_ret": -1.73,
+        "trades": 728,
+        "wr": 48.2
+      },
+      "sharpe_weighted": {
+        "pf": 1.02,
+        "sharpe": -1.511,
+        "mdd": -18.27,
+        "ann_ret": -4.28,
+        "trades": 990,
+        "wr": 48.5
+      }
+    },
+    "ZEC-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.17,
+        "sharpe": -0.939,
+        "mdd": -4.03,
+        "ann_ret": -0.23,
+        "trades": 128,
+        "wr": 43.8
+      },
+      "ic_weighted": {
+        "pf": 1.18,
+        "sharpe": -0.499,
+        "mdd": -8.31,
+        "ann_ret": -0.21,
+        "trades": 369,
+        "wr": 49.1
+      },
+      "sharpe_weighted": {
+        "pf": 1.22,
+        "sharpe": -0.291,
+        "mdd": -8.37,
+        "ann_ret": 0.4,
+        "trades": 531,
+        "wr": 48.8
+      }
+    },
+    "MU-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.62,
+        "sharpe": 0.673,
+        "mdd": -4.85,
+        "ann_ret": 5.52,
+        "trades": 218,
+        "wr": 48.6
+      },
+      "ic_weighted": {
+        "pf": 1.02,
+        "sharpe": -0.856,
+        "mdd": -18.84,
+        "ann_ret": -4.12,
+        "trades": 401,
+        "wr": 45.6
+      },
+      "sharpe_weighted": {
+        "pf": 1.19,
+        "sharpe": -0.288,
+        "mdd": -9.91,
+        "ann_ret": 0.19,
+        "trades": 445,
+        "wr": 48.5
+      }
+    },
+    "SKHYNIX-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.22,
+        "sharpe": -0.523,
+        "mdd": -3.86,
+        "ann_ret": 0.34,
+        "trades": 83,
+        "wr": 49.4
+      },
+      "ic_weighted": {
+        "pf": 1.0,
+        "sharpe": -1.059,
+        "mdd": -12.35,
+        "ann_ret": -3.53,
+        "trades": 202,
+        "wr": 47.0
+      },
+      "sharpe_weighted": {
+        "pf": 0.88,
+        "sharpe": -1.708,
+        "mdd": -13.04,
+        "ann_ret": -7.97,
+        "trades": 271,
+        "wr": 45.8
+      }
+    },
+    "SNDK-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 7.35,
+        "sharpe": 2.635,
+        "mdd": -4.08,
+        "ann_ret": 59.68,
+        "trades": 92,
+        "wr": 47.8
+      },
+      "ic_weighted": {
+        "pf": 3.37,
+        "sharpe": 1.842,
+        "mdd": -8.67,
+        "ann_ret": 36.99,
+        "trades": 217,
+        "wr": 48.4
+      },
+      "sharpe_weighted": {
+        "pf": 3.91,
+        "sharpe": 3.041,
+        "mdd": -7.6,
+        "ann_ret": 74.0,
+        "trades": 350,
+        "wr": 53.7
+      }
+    },
+    "SOXL-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.36,
+        "sharpe": 0.16,
+        "mdd": -4.77,
+        "ann_ret": 2.73,
+        "trades": 100,
+        "wr": 50.0
+      },
+      "ic_weighted": {
+        "pf": 0.99,
+        "sharpe": -0.798,
+        "mdd": -11.0,
+        "ann_ret": -4.04,
+        "trades": 301,
+        "wr": 42.9
+      },
+      "sharpe_weighted": {
+        "pf": 1.03,
+        "sharpe": -0.659,
+        "mdd": -20.03,
+        "ann_ret": -4.47,
+        "trades": 400,
+        "wr": 44.2
+      }
+    },
+    "SPCX-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.01,
+        "sharpe": -4.956,
+        "mdd": -1.43,
+        "ann_ret": -0.89,
+        "trades": 69,
+        "wr": 46.4
+      },
+      "ic_weighted": {
+        "pf": 1.04,
+        "sharpe": -3.256,
+        "mdd": -3.86,
+        "ann_ret": -2.44,
+        "trades": 200,
+        "wr": 47.0
+      },
+      "sharpe_weighted": {
+        "pf": 0.75,
+        "sharpe": -4.962,
+        "mdd": -9.17,
+        "ann_ret": -5.79,
+        "trades": 315,
+        "wr": 47.0
+      }
+    },
+    "XAU-USDT-SWAP": {
+      "equal_weight": {
+        "pf": 1.11,
+        "sharpe": -4.524,
+        "mdd": -7.32,
+        "ann_ret": -1.03,
+        "trades": 416,
+        "wr": 52.2
+      },
+      "ic_weighted": {
+        "pf": 1.39,
+        "sharpe": -3.189,
+        "mdd": -11.19,
+        "ann_ret": -1.56,
+        "trades": 920,
+        "wr": 53.2
+      },
+      "sharpe_weighted": {
+        "pf": 1.05,
+        "sharpe": -4.27,
+        "mdd": -25.49,
+        "ann_ret": -3.91,
+        "trades": 1481,
+        "wr": 48.4
+      }
+    }
+  }
+}

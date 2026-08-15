@@ -1,0 +1,37 @@
+{
+  "timestamp": "2026-07-13T23:36:47.730600",
+  "signal": "FNG > 65 + BTC/ETH 14d corr > 0.8",
+  "engine_params": {
+    "fixed_sl": 0.08,
+    "trailing_sl": 0.05,
+    "take_profit": 0.15,
+    "pos_size": 0.3,
+    "fee": 0.0002,
+    "slippage": 0.0005,
+    "max_hold": 336,
+    "bars_per_year": 2190,
+    "leverage": 1.0
+  },
+  "results": [
+    {
+      "symbol": "BTC-USDT-SWAP",
+      "pf": 1.11,
+      "sharpe": -0.707,
+      "mdd": -9.54,
+      "ann_ret": -0.01,
+      "trades": 123,
+      "wr": 43.9,
+      "n_triggered": 6048
+    },
+    {
+      "symbol": "ETH-USDT-SWAP",
+      "pf": 1.13,
+      "sharpe": -0.535,
+      "mdd": -16.31,
+      "ann_ret": 0.1,
+      "trades": 181,
+      "wr": 40.9,
+      "n_triggered": 6048
+    }
+  ]
+}
