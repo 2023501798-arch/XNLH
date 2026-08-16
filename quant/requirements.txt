@@ -1,19 +1,21 @@
-# SMC 量化交易系统依赖
+# XNLH 量化交易系统依赖 (2026-08-16 钉版)
+# 钉版原则: 交易系统依赖必须可复现。升级 (尤其 ccxt) 需先在 shadow 回放回归。
+# 版本 = 本机 .venv + 服务器已部署并通过验证的组合。
 
-# 核心
-duckdb>=0.10.0
-numpy>=1.24.0
-pandas>=2.0.0
-requests>=2.28.0
-python-dotenv>=1.0.0
-ccxt>=4.0.0
-scipy>=1.10.0
+# ── 核心交易链 (run_real.py / trading/*) ──
+ccxt==4.5.51            # 币安适配器; 注意 /fapi/v1/account 已 404 (引擎未用), 升级需 shadow 回归
+pandas==2.3.3
+numpy==2.2.6
+scipy==1.17.1
+requests==2.33.1        # K线摄取 (run_real.fetch_realtime_klines) + Telegram 告警
+python-dotenv==1.2.2    # .env 加载 (API key / Telegram)
 
-# API 服务 / Web Dashboard
-fastapi>=0.109.0
-uvicorn>=0.27.0
-flask>=3.0.0
-psutil>=5.9.0
+# ── 面板 (dashboard/app.py) ──
+Flask==3.1.3
+psutil==7.2.2           # scripts/status_check.py 服务状态
 
-# 开发
-# pytest>=7.0.0
+# ── 研究工具 (research/ 部分 legacy 脚本) ──
+duckdb==1.5.2           # 仅 research/alpha_factory 等历史脚本使用, 核心链路不依赖
+
+# ── 测试 (tests/ 27 项回归 = 上线门禁) ──
+pytest==9.0.3

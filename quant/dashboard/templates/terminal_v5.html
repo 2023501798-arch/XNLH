@@ -1800,7 +1800,8 @@ function updateTopbar() {
       if (el) el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off');
     });
   }
-  // DATA 灯由数据新鲜度驱动: 任一标的 1H 数据滞后 >30min 视为数据异常
+  // DATA 灯由数据新鲜度驱动: 1H bar ts 是 bar 开始时刻, 当前 forming bar 最多差 60min
+  // 真实 lag = 原始 lag - 60min (bar 时长), >30min 才算异常
   const dataEl = document.getElementById('svc-data');
   if (dataEl && DATA.freshness && DATA.freshness.length) {
     const parseUtc = s => {
@@ -1810,7 +1811,7 @@ function updateTopbar() {
     };
     const worstLag = Math.max(...DATA.freshness.map(item => {
       const t = parseUtc(item.last_ts);
-      return isNaN(t) ? Infinity : (Date.now() - t) / 60000;
+      return isNaN(t) ? Infinity : (Date.now() - t) / 60000 - 60;
     }));
     dataEl.className = 'svc-dot ' + (worstLag <= 30 ? 'on' : 'off');
   }

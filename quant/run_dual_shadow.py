@@ -19,6 +19,16 @@ import time
 import sqlite3
 from datetime import datetime, timezone
 
+# ── 操作红线物理硬门 (HANDOVER 红线 #1) ─────────────────────────────
+# 本脚本的 sync_ledger_to_cloud() 每 5 分钟整文件覆盖服务器账本, 会冲掉
+# 实盘引擎 (xnlh-real) 的全部写入。实盘上线后本机绝不能再启动本脚本。
+# 必须显式设置 XNLH_ALLOW_LOCAL_SHADOW=1 才能运行 (CI/回放不需要)。
+if os.environ.get('XNLH_ALLOW_LOCAL_SHADOW') != '1' and '--replay-only' not in sys.argv:
+    print('CRITICAL: 本机 Shadow 引擎已被禁用 (操作红线 #1: sync_ledger_to_cloud')
+    print('          会整文件覆盖服务器实盘账本)。如确需运行, 设置环境变量')
+    print('          XNLH_ALLOW_LOCAL_SHADOW=1 并确认服务器 xnlh-real 已停。')
+    sys.exit(1)
+
 # 进程锁 — 单例运行
 lock_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dual_shadow.lock')
 try:

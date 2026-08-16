@@ -106,4 +106,4 @@ if __name__ == '__main__':
     print("Starting REAL Trading Engine (Binance Futures, dual_mode_1h)...")
     engine = TradingEngine(mode='real', api_key=api_key, api_secret=api_secret)
     engine.pre_cycle_hook = cycle_hook
-    engine.run(interval=300)
+    engine.run(interval=10)  # 10秒轮询 — bar 闭合后尽快评估信号

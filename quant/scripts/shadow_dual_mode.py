@@ -40,15 +40,7 @@ FROZEN_SIG = dict(hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
 # P0-FIX (2026-08-16): take_profit/max_hold 对齐实盘 strategy_config
 # 旧值: take_profit=0.99 (等于关闭), max_hold=hold+2 (5h)
 # 实盘: take_profit=0.15 (15%), max_hold_hours=3 (3h)
-FROZEN_ENGINE = dict(
-    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
-    pos_size=1.0, leverage=2.0,
-    fee_taker=0.0005, fee_maker=0.0002,
-    slippage=0.0003, stop_slippage_mult=3.0,
-    funding_rate_per_8h=0.0001,
-    max_hold=3, bar_hours=1.0, bars_per_year=8760,
-    reentry_block=True)
-PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'  # 参数指纹
+from quant.backtest.presets import DUAL_MODE_V20 as FROZEN_ENGINE, PARAM_HASH
 
 
 def init_ledger():
@@ -97,6 +89,9 @@ def update_market_data(days_back=4):
                 df.insert(1, 'symbol', sym)
                 for c in ['open', 'high', 'low', 'close', 'volume']:
                     df[c] = pd.to_numeric(df[c])
+                # 修复 (2026-08-16): 裁掉 open_time 列 — to_sql append 8 列到 7 列表
+                # 必抛 OperationalError, 本地数据更新管道实际已断 (此前靠其他路径拉数)
+                df = df[['symbol', 'ts', 'open', 'high', 'low', 'close', 'volume']]
                 con.execute("DELETE FROM ohlcv_1h WHERE symbol=? AND ts>=? AND ts<?",
                             (sym, f'{d} 00:00:00', f'{d} 23:59:59'))
                 df.to_sql('ohlcv_1h', con, if_exists='append', index=False)

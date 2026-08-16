@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 SSH_KEY = os.path.expanduser('~/.ssh/xnlh-new')
 SERVER_IP = '43.160.193.84'
 TRADING_DB = '/opt/xnlh/data/trading_log.db'
-INITIAL_CAPITAL = 547.4
+INITIAL_CAPITAL = 1000.0  # dual_mode_1h v2.0 初始资金 (旧 547.4 为 OI 时代残留)
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 OUTPUT_PATH = os.path.join(BASE_DIR, 'LIVING_STATE.md')
 AGENT_DB = os.path.join(BASE_DIR, '..', 'data', 'agent_system.db')
