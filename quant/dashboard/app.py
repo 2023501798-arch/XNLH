@@ -176,7 +176,8 @@ def _get_base_capital():
 
 @app.route('/')
 def index():
-    return render_template('terminal_v5.html')
+    # v6: 三区制信息架构 (作战/历史/系统) + 手机真 Tab — 见 REDESIGN_PLAN_20260816.md
+    return render_template('terminal_v6.html')
 
 
 @app.route('/api/overview')
