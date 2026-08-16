@@ -8,20 +8,12 @@ sys.path.insert(0, str(PROJECT_ROOT))
 
 import pandas as pd
 from quant.backtest.engine import SLTPEngine
+from quant.backtest.presets import DUAL_MODE_V20 as ENGINE_KW
 from quant.trading.signal_builder import build_dual_mode_opening_signal
 
 con = sqlite3.connect('d:/XNLH/data/semiconductor_data.db')
 
-# P0-FIX (2026-08-16): take_profit 对齐实盘 strategy_config (0.15 = 15% 硬止盈)
-# 旧值 0.99 等于关闭, 与实盘 TP=0.15 口径不一致
-ENGINE_KW = dict(
-    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
-    pos_size=1.0, leverage=2.0,
-    fee_taker=0.0005, fee_maker=0.0002,
-    slippage=0.0003, stop_slippage_mult=3.0,
-    funding_rate_per_8h=0.0001,
-    max_hold=3, bar_hours=1.0, bars_per_year=8760,
-    reentry_block=True)
+# 冻结参数唯一事实源: backtest/presets.py (2026-08-16 起, 不再各自定义)
 
 WINDOWS = [('全量', None), ('干净窗口', '2026-07-01')]
 

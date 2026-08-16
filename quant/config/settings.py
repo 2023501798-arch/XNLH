@@ -7,7 +7,7 @@ XNLH 集中配置
 ⚠️ 漂移提示 (2026-08-04 标注):
   本文件是历史配置入口, 部分值与生产权威源存在差异:
   - 策略参数权威源: trading/strategy_config.py (v1.1, CURRENT_VERSION)
-  - 回测参数权威源: backtest/engine.py SLTPEngine 构造函数
+  - 回测参数权威源: backtest/presets.py (v2.0 冻结) / 调用方显式传参 (研究回测)
   - 服务器SSH用户: 实际为 'ubuntu' (非本文件的 'root')
   - DB_MARKET_DATA: 指向已删除的 duckdb 文件, 不再使用
   本文件仅作路径/符号参考, 生产参数以 strategy_config.py 为准。

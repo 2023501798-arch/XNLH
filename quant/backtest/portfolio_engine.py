@@ -20,7 +20,9 @@ from datetime import timedelta
 import numpy as np
 import pandas as pd
 
-from backtest.engine import SLTPEngine
+from .engine import SLTPEngine  # 包内相对导入 — 兼容 quant.backtest.* 寻径
+# 交易所过滤器 (step/minQty/minCost) 复用实盘 SYMBOL_CONFIG — 保证取整口径一致。
+# 约定: 本模块需要 quant/ 在 sys.path (trading 包内部为绝对自导入, 根寻径不适用)。
 from trading.strategy_config import get_step_size, get_min_qty, get_min_cost
 
 # ── 与 trading/order_manager.py 保持一致 (唯一事实源: strategy_config.py) ──

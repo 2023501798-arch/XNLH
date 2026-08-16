@@ -26,19 +26,9 @@ for sym, hold_h in [('SNDK', 1), ('SPCX', 3), ('NVDA', 3)]:
     assert df_sig is not None and not df_sig.empty, f"Failed to generate signal for {sym}"
     
     df_sig = df_sig.set_index('ts')
-    engine = SLTPEngine(
-        fixed_sl=0.03,
-        trailing_sl=0.015,
-        take_profit=0.08,
-        pos_size=1.0,
-        leverage=2.0,
-        fee_taker=0.0005,
-        fee_maker=0.0002,
-        slippage=0.0003,
-        max_hold=hold_h + 1,
-        bars_per_year=8760,
-        bar_hours=1.0
-    )
+    # v2.0 冻结参数 (唯一事实源 backtest/presets.py; 旧版本地 TP=0.08 已过时)
+    from backtest.presets import DUAL_MODE_V20
+    engine = SLTPEngine(**dict(DUAL_MODE_V20, max_hold=hold_h + 1))
     stats, trades, eq = engine.run(df=df_sig, signal=df_sig['signal'], sl_prices=df_sig['sl_price'])
     print(f"✅ {sym} ({hold_h}h hold, 2.0x lev): Trades={stats['Trades']} | WR={stats['WR%']:.1f}% | Ret={stats['TotalRet%']:+.2f}% | AnnRet={stats['AnnRet%']:+.2f}% | Sharpe={stats['Sharpe']:.2f}")
 

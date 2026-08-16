@@ -1,15 +1,24 @@
 """
-标准化回测引擎 — 带止损 + 止盈
+标准化回测引擎 — SLTPEngine
+============================
+所有回测必须走这个引擎 (CLAUDE.md 铁律; 架构地图见 docs/BACKTEST_ARCHITECTURE.md)。
 
-所有因子测试必须走这个引擎。
-- 固定止损 (Fixed Stop Loss)
-- 移动止损 (Trailing Stop)
-- 止盈 (Take Profit)
-- SL-first 逻辑（止损优先于止盈）
-- 双轨账本验证
-- Walk-Forward 内置
+核心机制:
+- 固定止损 / 动态止损价 / 移动止损 / 止盈 / 超时, SL-first 出场优先级
+- 双轨账本 (逐bar盯市 vs 交易清算) + flat-bar 收敛校验 (stats['discrepancy'])
+- 分腿费率 (taker/maker) / 滑点 / 止损腿滑点放大 / 资金费 / gap 流动性惩罚
+- 防前视时序: bar i 开盘执行的信号来自 signal.iloc[i-1] (上一根已闭合 bar)
 
-信号接口：pandas Series, 值 = -1/0/1 (空/平/多), index = datetime
+信号接口 (标准入口):
+    df:     DataFrame, index=DatetimeIndex(UTC), 含 open/high/low/close
+    signal: Series, 值 = -1/0/1 (空/平/多), 与 df.index 对齐 (信号 bar 上的值)
+    sl_prices: Series, 动态止损绝对价 (dual_mode 必传, 由信号函数产出)
+
+冻结参数 (v2.0 生产口径) 不在本文件 — 唯一事实源在 backtest/presets.py:
+    from backtest.presets import DUAL_MODE_V20
+    engine = SLTPEngine(**DUAL_MODE_V20)
+
+本文件构造函数的默认值是通用研究默认 (非 v2.0 冻结值), 生产回测必须显式传参或用 preset。
 """
 
 import pandas as pd
@@ -21,15 +30,17 @@ class SLTPEngine:
     """
     带止损+止盈的标准化回测引擎
 
-    参数:
-        fixed_sl:    固定止损比例 (0.04 = 4%)
-        trailing_sl: 移动止损比例 (0.02 = 2%)
-        take_profit: 止盈比例 (0.08 = 8%)
-        pos_size:    仓位比例 (0.40 = 40%)
-        fee:         手续费 (0.0002 = 0.02% Maker)
-        slippage:    滑点 (0.0005 = 0.05%)
-        max_hold:    最大持仓K线数 (0 = 不限)
-        min_hold:    最小持仓K线数
+    参数分组:
+        出场:   fixed_sl(硬止损%) / trailing_sl(移动止损%) / take_profit(止盈%)
+                / max_hold(最大持仓bar数, 0=不限) / max_hold_hours+bar_hours(时间口径)
+        仓位:   pos_size(名义占比) / leverage(账户杠杆)
+        成本:   fee_taker / fee_maker (分腿费率; 未指定时退回统一 fee)
+                / slippage(单边) / stop_slippage_mult(止损腿放大) / funding_rate_per_8h
+        动态:   sl_prices 参数传入时优先于 fixed_sl (策略级结构止损)
+        研究:   chandelier_*/adx_*(可选出场, 生产 v2.0 未用) / min_hold
+        去重:   reentry_block=True = 同向信号延续不重进 (与实盘日桶去重语义一致)
+
+    ⚠ 生产回测勿用默认值 — 默认值是通用研究口径。用 backtest.presets.DUAL_MODE_V20。
     """
 
     def __init__(self, fixed_sl=0.04, trailing_sl=0.02, take_profit=0.08,
@@ -522,101 +533,6 @@ class SLTPEngine:
 
         return stats_dict, trades, eq
 
-    def run_strategy(self, strategy, df, **kwargs):
-        """
-        统一回测 API — 传入策略对象，自动生成信号
-
-        支持两种接口:
-        - Signal 接口: generate_all(df) → Series of direction values
-        - Lifecycle 接口: should_long/should_short/go_long/go_short/update_position
-
-        Args:
-            strategy: BaseStrategy 实例
-            df:       OHLCV DataFrame
-            **kwargs: 传递给 run() 的额外参数 (atr, adx 等)
-
-        Returns:
-            dict: 绩效指标
-            list: 交易记录
-            Series: 权益曲线
-
-        用法:
-            from strategies.btc_trend import BTCTrendStrategy
-            engine = SLTPEngine(fixed_sl=0.04, trailing_sl=0.02)
-            stats, trades, equity = engine.run_strategy(BTCTrendStrategy(), df)
-        """
-        from strategies.base import Direction
-
-        if strategy.uses_lifecycle_interface():
-            return self.run_lifecycle(strategy, df, **kwargs)
-
-        # Signal 接口: 使用 generate_all (向量化)
-        signal = strategy.generate_all(df)
-
-        # 提取止损价（如果有）
-        sl_prices = pd.Series(np.nan, index=df.index)
-        warmup = strategy.warmup_bars()
-        for i in range(warmup, len(df)):
-            window = df.iloc[max(0, i - warmup + 1):i + 1]
-            sig = strategy.generate(window)
-            if sig is not None and sig.stop_loss > 0:
-                sl_prices.iloc[i] = sig.stop_loss
-
-        return self.run(df, signal, sl_prices=sl_prices, **kwargs)
-
-    def run_lifecycle(self, strategy, df, **kwargs):
-        """
-        Lifecycle 接口回测
-
-        逐 bar 调用 should_long/should_short/go_long/go_short/update_position。
-        """
-        from strategies.base import Direction, EntryOrder
-
-        n = len(df)
-        signal = pd.Series(0, index=df.index, dtype=int)
-        sl_prices = pd.Series(np.nan, index=df.index)
-
-        warmup = strategy.warmup_bars()
-        pos = 0  # 当前持仓方向
-        entry_price = 0.0
-
-        for i in range(warmup, n):
-            window = df.iloc[max(0, i - warmup + 1):i + 1]
-
-            if pos == 0:
-                # 无持仓: 检查入场
-                if strategy.should_long(window):
-                    order = strategy.go_long(window)
-                    if order is not None:
-                        signal.iloc[i] = 1
-                        sl_prices.iloc[i] = order.stop_loss
-                        pos = 1
-                        entry_price = df['open'].iloc[i]  # 下一根 open 成交
-                elif strategy.should_short(window):
-                    order = strategy.go_short(window)
-                    if order is not None:
-                        signal.iloc[i] = -1
-                        sl_prices.iloc[i] = order.stop_loss
-                        pos = -1
-                        entry_price = df['open'].iloc[i]
-            else:
-                # 有持仓: 检查出场 + 更新
-                if strategy.should_exit_position(window, Direction(pos)):
-                    signal.iloc[i] = 0
-                    pos = 0
-                else:
-                    pnl_pct = (df['close'].iloc[i] / entry_price - 1) * pos
-                    update = strategy.update_position(window, Direction(pos), entry_price, pnl_pct)
-                    if update is not None:
-                        if update.stop_loss is not None:
-                            sl_prices.iloc[i] = update.stop_loss
-                        if update.reduce_pct > 0:
-                            # 简化: 减仓视为平仓
-                            signal.iloc[i] = 0
-                            pos = 0
-
-        return self.run(df, signal, sl_prices=sl_prices, **kwargs)
-
     @staticmethod
     def generate_report(stats, trades, equity, strategy_name='unknown',
                         params=None, save_path=None):
@@ -1011,95 +927,3 @@ def print_wf_results(results, global_stats=None, title="Walk-Forward Results"):
 
     print(f"{'='*70}")
 
-
-# ============================================================
-# IC 分析工具
-# ============================================================
-
-def ic_analysis(signal, price, fwd_periods=[1, 3, 5, 10]):
-    """
-    因子 IC 分析
-
-    参数:
-        signal:      Series, 因子值
-        price:       Series, 价格
-        fwd_periods: list, 前瞻周期
-
-    返回:
-        DataFrame: IC/ICIR 结果
-    """
-    results = []
-    for fwd in fwd_periods:
-        fwd_ret = price.pct_change(fwd).shift(-fwd)
-        valid = signal.dropna().index.intersection(fwd_ret.dropna().index)
-
-        if len(valid) < 50:
-            continue
-        if signal.loc[valid].std() < 1e-10:
-            continue
-
-        ic, p_val = stats.spearmanr(signal.loc[valid], fwd_ret.loc[valid])
-
-        window = min(90, len(valid) // 3)
-        if window < 30:
-            icir = 0
-        else:
-            rolling_ics = []
-            for i in range(window, len(valid)):
-                chunk = valid[i - window:i]
-                r, _ = stats.spearmanr(signal.loc[chunk], fwd_ret.loc[chunk])
-                rolling_ics.append(r)
-            rolling_ics = np.array(rolling_ics)
-            icir = rolling_ics.mean() / (rolling_ics.std() + 1e-10) if len(rolling_ics) > 5 else 0
-
-        results.append({
-            'fwd': fwd,
-            'IC': round(ic, 4),
-            'ICIR': round(icir, 3),
-            'p_value': round(p_val, 4),
-            'n': len(valid),
-        })
-
-    return pd.DataFrame(results)
-
-
-# ============================================================
-# 使用示例
-# ============================================================
-
-if __name__ == '__main__':
-    import sys
-    from pathlib import Path
-
-    # 加载数据
-    data_dir = Path(__file__).parent.parent / 'data'
-    if str(data_dir) not in sys.path:
-        sys.path.insert(0, str(data_dir))
-    from query import load
-
-    df = load('BTC-USDT-SWAP', '4H')
-    df = df[df.index >= '2020-01-01'].copy()
-    print(f"数据: {len(df)} bars, {df.index[0]} ~ {df.index[-1]}")
-
-    # 简单双均线信号
-    ma_fast = df['close'].rolling(20).mean()
-    ma_slow = df['close'].rolling(60).mean()
-    signal = pd.Series(0, index=df.index)
-    signal[ma_fast > ma_slow] = 1
-    signal[ma_fast < ma_slow] = -1
-
-    engine = SLTPEngine(
-        fixed_sl=0.04,
-        trailing_sl=0.02,
-        take_profit=0.08,
-        pos_size=0.40,
-    )
-
-    stats_dict, trades, equity = engine.run(df, signal)
-
-    print("\n=== MA20/60 + SL/TP Test ===")
-    for k, v in stats_dict.items():
-        if k != 'ExitTypes':
-            print(f"  {k}: {v}")
-    print(f"  Exit Types: {stats_dict['ExitTypes']}")
-    print(f"\n  Dual-Ledger: {stats_dict['discrepancy']:.4f}%")

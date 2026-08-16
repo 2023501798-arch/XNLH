@@ -116,43 +116,41 @@ def test_b03_funding_boundary_count():
 
 
 # ────────────────────────────────────────────────────────────
-#  B1-1: 信号源物理同源 (实盘 build_signal 因果性)
+#  B1-1: 信号源物理同源 (实盘 build_dual_mode_opening_signal 因果性)
 # ────────────────────────────────────────────────────────────
 
 def test_b11_live_signal_builder_is_causal():
-    """实盘唯一信号函数必须通过因果性探针 (防止未来改动引入前视)。"""
-    from trading.signal_builder import build_signal
+    """实盘唯一信号函数必须通过因果性探针 (防止未来改动引入前视)。
+
+    2026-08-16 重写: 旧版针对已弃用的 OI 时代 build_signal(sym, ohlcv, oi)；
+    现改用冻结的 dual_mode 信号函数 + backtest.engine 的标准因果性探针。
+    """
+    from trading.signal_builder import build_dual_mode_opening_signal
+    from backtest.engine import check_signal_causality
 
     rng = np.random.default_rng(3)
     n = 400
     idx = pd.date_range('2025-01-01', periods=n, freq='1h', tz='UTC')
-    close = 100 * np.cumprod(1 + rng.normal(0, 0.01, n))
+    # OHLC 带随机上下影线 — 足以触发插针扫荡/放量突破两种模态 (seed=3 实测 27 根信号 bar)
+    ret = rng.normal(0, 0.012, n)
+    open_ = 100 * np.concatenate([[1.0], (1 + ret).cumprod()[:-1]])
+    close = open_ * (1 + ret)
+    high = np.maximum(open_, close) * (1 + rng.uniform(0, 0.015, n))
+    low = np.minimum(open_, close) * (1 - rng.uniform(0, 0.015, n))
     ohlcv = pd.DataFrame({
-        'ts': idx, 'symbol': 'BTC',
-        'open': close, 'high': close * 1.005, 'low': close * 0.995, 'close': close,
-    })
-    oi = pd.DataFrame({
-        'ts': idx, 'symbol': 'BTC',
-        'oi_value': 1000 * np.cumprod(1 + rng.normal(0, 0.02, n)),
+        'ts': idx, 'symbol': 'TEST',
+        'open': open_, 'high': high, 'low': low, 'close': close,
+        'volume': rng.uniform(1e3, 1e5, n),
     })
 
-    # 篡改尾部数据重建信号, 前部信号必须不变
-    cut = int(n * 0.9)
-    d6_base = build_signal('BTC', ohlcv, oi, 24, 20)
+    sig_fn = lambda d: build_dual_mode_opening_signal('TEST', d, hold_hours=3)
+    assert check_signal_causality(sig_fn, ohlcv), \
+        'build_dual_mode_opening_signal 出现前视行为!'
 
-    ohlcv_t = ohlcv.copy()
-    oi_t = oi.copy()
-    for col in ('open', 'high', 'low', 'close'):
-        ohlcv_t.iloc[cut:, ohlcv_t.columns.get_loc(col)] = ohlcv_t[col].iloc[cut:].values * 1.5
-    oi_t.iloc[cut:, oi_t.columns.get_loc('oi_value')] = oi_t['oi_value'].iloc[cut:].values * 2.0
-    d6_t = build_signal('BTC', ohlcv_t, oi_t, 24, 20)
-
-    m = min(len(d6_base), len(d6_t))
-    # 篡改点之前的 6H bar 信号必须完全一致 (留 1 根缓冲给 resample 边界)
-    safe = d6_base.index < ohlcv_t['ts'].iloc[cut] - pd.Timedelta(hours=6)
-    a = d6_base.loc[safe, 'signal']
-    b = d6_t.loc[safe, 'signal']
-    assert a.equals(b), 'live build_signal 出现前视行为!'
+    # 探针自身有效性: 篡改后前部信号必须真的可比 (信号函数在合成数据上应能出信号)
+    base = sig_fn(ohlcv.copy())
+    assert base is not None and (base['signal'] != 0).any(), \
+        '合成数据未产生任何信号 — 探针未真正覆盖信号路径, 测试无效'
 
 
 # ────────────────────────────────────────────────────────────

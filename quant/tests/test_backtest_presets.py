@@ -1,0 +1,64 @@
+# -*- coding: utf-8 -*-
+"""
+回测冻结参数单一事实源守卫 (2026-08-16 架构迭代)
+==================================================
+P-1: presets 值与 v2.0 冻结口径逐字段钉死 (漂移即测试失败)
+P-2: presets 零依赖 — 不 import trading.*, 回测层与实盘基础设施解耦
+P-3: 活跃消费方不得再各自定义冻结参数 (历史教训: 4 处重复, TP 0.99→0.15 只改了 2 处)
+P-4: 公共 API 从 backtest 包根可导入
+"""
+import sys
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL, PARAM_HASH  # noqa: E402
+
+
+def test_p1_frozen_values_pinned():
+    assert DUAL_MODE_V20 == dict(
+        fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
+        pos_size=1.0, leverage=2.0,
+        fee_taker=0.0005, fee_maker=0.0002,
+        slippage=0.0003, stop_slippage_mult=3.0,
+        funding_rate_per_8h=0.0001,
+        max_hold=3, bar_hours=1.0, bars_per_year=8760,
+        reentry_block=True), '引擎冻结参数被改动! 需重跑 108 组扫描 + shadow 全流程'
+    assert DUAL_MODE_V20_SIGNAL == dict(
+        hold_hours=3, wick_threshold=0.38, body_threshold=0.55), '信号冻结参数被改动!'
+    assert PARAM_HASH == 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
+
+
+def test_p2_presets_zero_dependency_on_trading():
+    import ast
+    src = (PROJECT_ROOT / 'backtest' / 'presets.py').read_text(encoding='utf-8')
+    for node in ast.walk(ast.parse(src)):
+        if isinstance(node, ast.Import):
+            for a in node.names:
+                assert not a.name.startswith('trading'), f'presets 不得依赖 trading.{a.name}'
+        elif isinstance(node, ast.ImportFrom):
+            assert not (node.module or '').startswith('trading'), \
+                f'presets 不得依赖 trading.{node.module}'
+
+
+def test_p3_active_consumers_use_presets_not_local_dicts():
+    consumers = [
+        PROJECT_ROOT / 'research' / 'backtest_top3_1h.py',
+        PROJECT_ROOT / 'research' / 'run_control_tests.py',
+        PROJECT_ROOT / 'scripts' / 'shadow_dual_mode.py',
+    ]
+    for f in consumers:
+        src = f.read_text(encoding='utf-8')
+        assert 'ENGINE_KW = dict(' not in src and 'FROZEN_ENGINE = dict(' not in src, \
+            f'{f.name} 仍在本地定义冻结参数 — 必须从 backtest.presets 导入'
+        assert 'backtest.presets' in src or 'backtest import' in src, \
+            f'{f.name} 未引用 presets'
+
+
+def test_p4_public_api_from_package_root():
+    from backtest import (SLTPEngine, PortfolioBacktestEngine,  # noqa: F401
+                          walk_forward, check_signal_causality,
+                          DUAL_MODE_V20 as _v, PARAM_HASH as _h)
+    eng = SLTPEngine(**DUAL_MODE_V20)
+    assert eng.fixed_sl == 0.03 and eng.take_profit == 0.15
