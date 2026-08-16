@@ -68,7 +68,7 @@
 ## 功能想法 (未排期)
 
 - [ ] 冬令时窗口验证 (11 月前必须完成)
-- [ ] 回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)
+- [x] ~~回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)~~ SLTPEngine 已与 dual_mode 完全兼容 (2026-08-16 验证: TP=15% 回测 + 27 项回归测试全绿)
 - [ ] Replay Engine (信号回放验证)
 - [ ] 扩展 Universe 稳健性测试
 - [ ] 留出集 (最近 30 天) 一次性验证

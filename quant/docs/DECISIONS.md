@@ -5,7 +5,147 @@
 
 ---
 
-## 2026-08-16 (真实账户接入前审计修复 + Telegram + 面板重构)
+## 2026-08-16 (回炉: 陷阱审计 12/12 + 废物归档 106 文件 + 轮动/OOS 两工具)
+
+### 陷阱审计 (test_backtest_traps.py, 12 微场景全过)
+- 经典: 前视/同bar双触/跳空/劣价/空头符号/费用足额/重进/超时 — 全部正确
+- 新型: trailing 只紧不松/peak 用前闭合bar/双轨收敛 0.027%/无幻影MFE — 全部正确
+- 结论: 引擎无陷阱实锤; 非引擎风险 (选择偏差/单 regime/样本内) 由 OOS 门禁覆盖
+
+### 废物归档 (research/archive/20260816_superseded/, git mv 历史保留)
+- 5M 时代 9 脚本 + LLM/MIMO 时代 19 脚本 + OI 时代 1 + 调试一次性 11 + 研究目录 13
+- research/ 从 49 脚本瘦身到 16 个 v2.0 活跃; 零破坏 (47/47 + 基线逐字节一致)
+
+### 新工具
+- research/candidate_screener.py: 冻结信号+置换检验+三档判定 (数字与 8-16 审计逐位复现)
+- scripts/oos_parity.py: 实盘 vs 回测反事实 + 30 笔预注册门禁 (GO/STOP/空头预警)
+
+### 工程教训 (第二次入库)
+- sqlite3.connect 静默建空壳的陷阱再现: 服务器上残留字面名 `D:\XNLH\...` 的
+  0 字节垃圾骗过 os.path.exists → 种子源必须"查表验证"而非"文件存在"
+
+### 验证基线
+- 本机 47/47, 服务器 33/33 (3 个测试文件全绿); backtest_top3 基线逐字节一致
+
+## 2026-08-16 (回测系统架构迭代: 5 轮, 死接口清除 + 参数单一事实源)
+
+> 目标: 模块可复用、接口清晰、看架构图知改处。全程以"回测数字字节级不变"为硬门禁。
+
+### 为什么删 run_strategy / run_lifecycle / ic_analysis / __main__ 演示 (迭代2)？
+- run_strategy 与 run_lifecycle import 已删除的 strategies.base → 调用即 ModuleNotFoundError;
+  ic_analysis 零调用方 (OI 工具); __main__ 演示引用已删的 duckdb 加载器
+- 1106 → 917 行 (-189), 引擎仅剩被实际使用的公共 API
+
+### 为什么建 backtest/presets.py (迭代3)？
+- v2.0 冻结参数曾在 4 处重复定义 (top3/control_tests/shadow_dual_mode/scratch) —
+  TP 0.99→015 时只改了 2 处的事故重演风险
+- presets 零依赖 (不 import trading.*), 回测层与实盘 DB 基础设施解耦
+- 3 个活跃消费方改为 import; test_backtest_presets.py 4 项守卫钉死 (P-1~P-4)
+
+### 为什么 __init__.py 用惰性导出 (PEP 562, 迭代4)？
+- 急切导入破坏了 `quant.backtest.engine` 根寻径用法 (触发 portfolio_engine 的
+  trading.* 依赖链, 而 trading 包内部绝对自导入在根寻径下断裂)
+- 惰性导出让三种寻径全部可用: quant/ 寻径包根导入 / 根寻径包根导入 / 根寻径子模块直导
+- 已知约定 (文档化): PortfolioBacktestEngine 依赖 trading.strategy_config,
+  需要 quant/ 在 sys.path — 本仓库全部入口的既定约定
+
+### 为什么修 run_control_tests.py 的 vision 库守卫 (迭代5)？
+- binance_vision_2021_2025.db 在数据大清理时已删, 但 sqlite3.connect 静默创建了
+  0 字节空壳 → "文件存在"检查被骗过 → C 段仍崩
+- 修复: 删空壳 + 守卫加 getsize>1024; A(MU交叉)/B(同期负对照) 段恢复可用
+- 工程教训入库: **对可能不存在的 sqlite 文件, connect 前必须 os.path.exists + 大小检查**
+
+### 验证基线 (架构迭代后)
+- 35/35 测试通过 (31 项 + presets 守卫 4 项)
+- backtest_top3_1h.py 输出与重构前基线**逐字节一致** (SNDK干净窗 +40.79%/25笔, 组合 +35.03%)
+- run_control_tests A/B 段出数, C/D 优雅跳过; 三种 import 寻径全通
+
+## 2026-08-16 (持续迭代体检战役: 4 轮深扫, 9 项修复, 26 项测试)
+
+> 覆盖范围: 全部 trading/ + backtest/ + scripts/ + dashboard/ + run_*.py 逐文件审读;
+> 方法: 逐条验证既有声称 → 区分误报/已修/真 bug → 修复并配回归测试 (tests/test_engine_fixes_20260816.py R-1~R-7)
+
+### 为什么对账路径必须补连亏计数 (R-1, P1)？
+- 交易所侧 STOP_MARKET 触发的平仓走 `_reconcile_external_exit`，该路径不调用 `record_trade_result`
+- 连续 3 次交易所止损——最典型的连亏场景——无法触发连亏熔断 (P0-2 缺口)
+
+### 为什么 equity 表写入要节流 (R-2, P1)？
+- run_real interval 300s→10s 后，`sync_dashboard_state` 每周期 INSERT = 8640 行/天 → 300 万行/年
+- 修复: DB 落盘 ≥60s 一次；capital 更新不受节流。日损基线/面板粒度不受影响
+
+### 为什么因果性回归测试重写 (test_b11)？
+- 旧测试 import OI 时代的 `build_signal` (已改名)，重命名时护栏失效——防前视的自动防线恰是死的
+- 重写为标准因果性探针 + 自检断言 (合成数据必须真的出信号，防探针空转假通过)
+
+### 为什么 run_dual_shadow.py 加环境变量硬门？
+- 红线 #1 (本机 shadow 会覆盖服务器账本) 原本只靠"记得别跑"——无物理载体
+- 未设 `XNLH_ALLOW_LOCAL_SHADOW=1` 时启动即拒
+
+### 为什么 SL 重挂改"先快照后撤" (R-3, P1)？
+- 旧 make-before-break: 挂新单后 fetch 列表，用 `algoId != new_id` 排除自己
+- Binance 条件单 create 返回 id 与列表 algoId 不保证同格式 → 可能自撤新 SL，仓位裸奔
+- 修复: 下单前快照旧单 ID，挂新后只撤快照内的——结构上排除自撤
+
+### 为什么 -4116 要按 clientOrderId 找回 (R-4, P2)？
+- 网络超时但交易所已受理时，重试同 clientOrderId 被拒 → 旧逻辑标 REJECTED
+- REJECTED 允许下周期新 order.id 重新下单 → 重复开仓风险
+- 修复: duplicate 错误按 clientOrderId 找回实际状态，找不到保守置 SUBMITTED 交对账
+
+### 为什么 log_trade 归一化 str entry_time (R-5, P1)？
+- 函数为算日桶转换了 str→datetime，但 INSERT 仍调 `.isoformat()` (str 无此方法) → AttributeError → 整笔平仓记录丢失
+
+### 为什么 db_cleanup 从行数裁剪改时间窗 (R-6, P1)？
+- 旧"保留最近1000行": 10s 写入节奏下 ≈ 2.8 小时——日损熔断的当日首行基线被裁掉，-5% 日损保护失真
+- event_log 1000 行 ≈ 数天，毁故障复盘审计链 (OI 事故教训)
+- 修复: 90 天时间窗保留 + 表/列存在守卫 (open_interest 等已删表旧版会崩) + --dry-run 模式
+
+### 为什么 trailing=0 语义对齐 (R-7 衍生, P2)？
+- risk.py 两分支中 `trail_pct > 0` 恒真 → trailing=0 退化为"任意回撤出场"的 hairtrigger
+- 回测 SLTPEngine 语义是 `trailing_sl > 0` 才启用——隐性回测/实盘分叉
+- 修复: 加 `> 0` 守卫。实盘 config 恒为 0.015，行为零变化；同时修正注释残留的"4%"
+- R-7 顺带钉死出场语义: SL 先于 trailing (P1-FIX #6 设计)、动态价优先、价格缺失跳过不崩溃
+
+### 记录不改的发现
+- 健康分熔断数学上不可达: health 最低扣至 40，熔断条件 < 40 → 永不触发 (仅 DB 异常路径给 0 可触发)。
+  属"防误报优先"取向; 真实防线是日损/回撤/连亏三个熔断。按红线 #3 不动风控硬约束，仅记录
+- M-3 澄清: 实盘其实有 signal_exit 等价物 (hold 窗结束 FLAT 平仓，与回测同 bar 时点)
+- portfolio_engine.py 为 OI 时代三标的 6H 组合回测工具，参数化+有测试，dual_mode 不依赖，保留
+
+### 为什么修 shadow_dual_mode 数据更新管道 (迭代8, P1)？
+- `update_market_data` 的 DataFrame 带着多余的 `open_time` 列去 to_sql append (8列→7列表)
+  → 每次必抛 OperationalError — 本地 Vision 拉数管道实际已断, 此前数据靠其他路径
+- 修复: 写库前裁剪列序。修复后实测补齐 8/12-8/15 四天×24根, 零重复
+
+### 为什么 log_trade 的 trade_id 列改写引擎 trade_id (迭代20, P1)？
+- 旧版 INSERT 写 `trade.id` (随机 uuid)，而引擎各路径均设置 `trade_record.trade_id = active_id`
+  → trades 表与 event_log 表的 trade_id 永不匹配，审计链 join 断裂 (OI 复盘教训)
+- 修复: `getattr(trade, 'trade_id', None) or trade.id` — 两表现在可按 trade_id 对账
+- R-11 顺带钉死交易所对账幂等 (同 exchange_trade_id 不重复记账)
+
+### 迭代9-20 其他事项
+- R-9: EOD 硬清仓测试 (14:30 开仓 → 20:05 无条件平仓, exit_type=timeout)
+- R-10: 连亏熔断全周期测试 (2笔不触发 → 3笔触发 → 12h冷却自动复位 → 盈利重置计数)
+- R-12: 面板 API 冒烟 (无凭据 503 / 无 Authorization 401 / 带凭据 200 JSON)
+- .env.example 创建 (变量清单: 必填 BINANCE_*/TELEGRAM_*, 可选 DASHBOARD_*/路径)
+- requirements.txt 钉版重写: 删除无引用的 fastapi/uvicorn, pytest 解注释,
+  duckdb 标注为研究专用, ccxt==4.5.51 带升级警示
+- generate_living_state.py INITIAL_CAPITAL 547.4 (OI残留) → 1000.0
+- 文档-代码一致性机检: SYSTEM_MANUAL 10/10 参数一致, HANDOVER 29 项全部有代码证据,
+  ROADMAP 已勾选已完成项 (回测引擎适配 dual_mode)
+- 安全面审计: 日志无密钥泄露 / innerHTML 数据源全为引擎写入 (XSS 低风险) /
+  @app.before_request 认证覆盖全部 23 路由 / SQL 全参数化
+- 循环 import 检查: 20/20 模块干净
+- 已知不改: 16 个文件的未用 import (装饰性, 避免 diff 噪音); LIVING_STATE.md 过期属
+  服务器侧任务 (工具需 SSH 生产库)
+
+### 验证基线 (修复后)
+- pytest 31/31 通过 (R-1~R-12: 单元+集成+面板冒烟); test_i1_peak_fix 5/5; 全模块 py_compile 通过
+- 数据管道修复后本地库补齐至 2026-08-15 23:00 (零重复), 预测力审计数字复核一致
+- M-5 关闭证据: TP=15% 口径回测出场统计中 take_profit=0 次 (干净窗口组合 +35%/MDD -4.3%)
+
+
+
+
 
 ### 为什么修 SYMBOL_CONFIG 与交易所过滤器对齐？
 - 实测 fapiPublicGetExchangeInfo：SNDKUSDT/SPCXUSDT 均为 stepSize=0.01, minQty=0.01, minNotional=5, tickSize=0.01

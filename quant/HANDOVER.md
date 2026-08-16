@@ -179,3 +179,16 @@ P1: alpha_engine timestamp + alert.py exit reason + default_tp fallback
 Telegram: @XNLH_bot 配置 + 验证
 面板: terminal_v5 重构 (移动端 + 空态 + 服务灯 + 更新指示器)
 ```
+
+
+---
+
+## 11. 2026-08-16 晚间增补 (体检战役 + 架构迭代 + 注资)
+
+1. **账户已注资 200 USDT** (原计划 1000) — 未注资守卫解除, 首笔交易最早周一 14:00 UTC
+2. **13 项真实缺陷修复** (对账连亏熔断缺口/SL自撤/-4116/trade_id审计链/db_cleanup基线/数据管道断链等), 详见 DECISIONS.md
+3. **回测系统架构迭代**: 死接口清除 189 行 / presets.py 参数单一事实源 / 惰性导出 / 106 废物归档 / 12 项陷阱审计全过 → docs/BACKTEST_ARCHITECTURE.md
+4. **新工具**: research/candidate_screener.py (轮动招募) + scripts/oos_parity.py (30笔预注册门禁)
+5. **logrotate 路径修复**: 原配置指向 /opt/xnlh/logs/ (实际在 data/logs/) — 已修正并激活轮转
+6. **测试**: 本机 47/47 + 服务器 33/33; 回测基线全程逐字节一致
+7. **待办**: git 提交 (~116 文件) / 首笔交易后跑 oos_parity / 满 30 笔看门禁判定

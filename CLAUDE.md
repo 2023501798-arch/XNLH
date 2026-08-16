@@ -31,9 +31,10 @@ XNLH/
 ├── quant/
 │   ├── trading/             ← 核心交易引擎 (23 个模块)
 │   ├── backtest/            ← 回测引擎
-│   ├── research/            ← 策略研究
+│   ├── research/            ← 策略研究 (16 个 v2.0 活跃脚本 + candidate_screener;
+│   │                          废弃 106 文件在 research/archive/)
 │   ├── dashboard/           ← Web 面板
-│   ├── scripts/             ← 运维脚本 (7 个)
+│   ├── scripts/             ← 运维脚本 (7 个: oos_parity 30笔门禁 / screener 等)
 │   ├── data/                ← 数据工具 + fetchers
 │   ├── docs/                ← 文档 (6 个活跃)
 │   ├── config/              ← 配置
@@ -62,9 +63,9 @@ XNLH/
 ## 上下文地图
 
 ```
-改交易参数 → strategy_config.py → SYSTEM_MANUAL.md → DECISIONS.md
+改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
-回测验证   → backtest/engine.py → research/ → DECISIONS.md
+回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/
 运维操作   → SYSTEM_MANUAL.md → scripts/
