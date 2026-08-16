@@ -1307,7 +1307,13 @@ class TradingEngine:
                 return
             equity = balance.get('margin', self.capital)
             self.capital = equity
-            self.monitor.log_equity(equity, self.capital, len(positions))
+            # equity 表写入节流 (2026-08-16): 10s 轮询下逐周期写入 = 8640 行/天 →
+            # 300 万行/年, DB 膨胀 + 日损基线查询变慢。资本更新仍每周期执行,
+            # DB 落盘至多 1 行/分钟 (面板图表粒度与日损基线不受影响)。
+            _now_ts = time.time()
+            if not hasattr(self, '_last_equity_write') or _now_ts - self._last_equity_write >= 60:
+                self.monitor.log_equity(equity, self.capital, len(positions))
+                self._last_equity_write = _now_ts
 
             # Sync real positions to shadow_positions table for dashboard display
             if self.mode != 'shadow':
@@ -1470,8 +1476,15 @@ class TradingEngine:
             # Save to Database
             self.monitor.log_trade(trade_record)
 
+            # P0-2 补全 (2026-08-16): 交易所侧触发的 SL/TP 平仓也必须更新连亏计数 —
+            # 否则连续 3 次交易所止损绕过连亏熔断 (内部 _execute_exit 有此调用, 对账路径曾缺失)
+            try:
+                self.drawdown_monitor.record_trade_result(pnl_pct)
+            except Exception as e:
+                print(f'  [Engine] Warning updating consecutive-loss counter (reconcile): {e}')
+
             # Log events
-            # P1-2: 在事件 data 中加入 exchange_trade_id，使幂等去重 (L1088-1094) 生效
+            # P1-2: 在事件 data 中加入 exchange_trade_id，使幂等去重生效
             event_log.log(evt_type_val, trade_id=active_id, symbol=symbol,
                           data={'pnl': pnl, 'pnl_pct': pnl_pct, 'exchange_trade_id': exchange_trade_id})
             event_log.position_closed(

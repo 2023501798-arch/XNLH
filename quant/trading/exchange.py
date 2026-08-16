@@ -233,6 +233,28 @@ class ExchangeAdapter:
 
             except Exception as e:
                 last_error = e
+                # P2 (2026-08-16): 网络超时但交易所已受理时, 重试同 clientOrderId
+                # 会被 -4116 (duplicate) 拒绝 — 说明首单大概率已落地, 不得标 REJECTED
+                # (否则下周期重新生成新 order.id → 新 clientOrderId → 重复开仓)。
+                # 按 clientOrderId 找回; 市价单通常瞬时成交不在挂单里, 保守置 SUBMITTED,
+                # 交给下一周期持仓对账 + _verify_stop_orders (5min) 补挂 SL 兜底。
+                if '-4116' in str(e) or 'duplicate' in str(e).lower():
+                    try:
+                        for o in self.exchange.fetch_open_orders(ccxt_symbol):
+                            if o.get('clientOrderId') == client_oid:
+                                order.exchange_order_id = o.get('id')
+                                o_status = o.get('status', 'open')
+                                order.status = OrderStatus.FILLED if o_status == 'closed' else OrderStatus.SUBMITTED
+                                if order.status == OrderStatus.FILLED:
+                                    order.filled_price = o.get('average') or o.get('price')
+                                    order.filled_quantity = o.get('filled', order.quantity)
+                                print(f'  [Exchange] Duplicate clientOrderId resolved: order {o.get("id")} found on exchange ({o_status})')
+                                return None
+                        order.status = OrderStatus.SUBMITTED
+                        print(f'  [Exchange] Duplicate clientOrderId {client_oid} not in open orders — assumed submitted, reconciliation will verify')
+                        return None
+                    except Exception as recover_err:
+                        print(f'  [Exchange] Duplicate-id recovery failed, falling back to retry: {recover_err}')
                 if attempt < max_retries:
                     print(f'  [Exchange] Order attempt {attempt}/{max_retries} failed for {order.symbol}: {e} — retrying in 1s...')
                     time.sleep(1)
@@ -254,8 +276,18 @@ class ExchangeAdapter:
             from trading.strategy_config import get_price_precision
             rounded_stop = round(stop_price, get_price_precision(symbol))
 
-            # P0-FIX: make-before-break — 先挂新止损单，成功后再取消旧的
-            # 旧逻辑是先取消旧止损再挂新的，如果挂单失败则仓位裸奔无保护
+            # P1 (2026-08-16): 下单前先快照旧条件单 ID, 新单挂成功后只撤快照内的旧单。
+            # 旧逻辑挂新单后才 fetch, 用 algoId != str(new_order_id) 排除自己 —
+            # 但 create 返回的 id 与列表里的 algoId 不保证同格式, 一旦不一致
+            # 会把刚挂的新 SL 自己撤掉 (仓位裸奔)。快照法在结构上排除该可能性。
+            old_algo_ids = []
+            try:
+                existing_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
+                old_algo_ids = [o["info"].get("algoId") for o in existing_orders
+                                if o["info"].get("orderType") == "STOP_MARKET"]
+            except Exception as snap_err:
+                print(f'    Warning: Failed to snapshot existing stop orders: {snap_err}')
+
             params = {
                 'stopPrice': rounded_stop,
                 'reduceOnly': True
@@ -270,19 +302,16 @@ class ExchangeAdapter:
             )
             new_order_id = result.get('id')
 
-            # 新止损单挂成功后，取消旧的止损单
+            # 新止损单挂成功后，取消快照里的旧止损单
             if new_order_id:
-                try:
-                    existing_orders = self.exchange.fetch_open_orders(ccxt_symbol, params={"stop": True})
-                    for order in existing_orders:
-                        if order["info"].get("orderType") == "STOP_MARKET":
-                            algo_id = order["info"].get("algoId")
-                            # 跳过刚挂的新单
-                            if algo_id and algo_id != str(new_order_id):
-                                self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
-                                print(f'    Cancelled old stop loss: {algo_id}')
-                except Exception as e:
-                    print(f'    Warning: Failed to cancel old stop orders after new one placed: {e}')
+                for algo_id in old_algo_ids:
+                    if not algo_id:
+                        continue
+                    try:
+                        self.exchange.cancel_order(algo_id, ccxt_symbol, params={"stop": True})
+                        print(f'    Cancelled old stop loss: {algo_id}')
+                    except Exception as e:
+                        print(f'    Warning: Failed to cancel old stop {algo_id}: {e}')
 
             return new_order_id
         except Exception as e:

@@ -164,12 +164,14 @@ class RiskController:
                     exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
 
-                # 1b. Trailing SL (4% pullback from bar-boundary peak)
+                # 1b. Trailing SL (1.5% pullback from bar-boundary peak)
+                # P2 (2026-08-16): 0 = 禁用 (与回测 SLTPEngine `trailing_sl > 0` 守卫语义对齐;
+                # 旧实现 0 会退化为"任意回撤出场"的 hairtrigger, 是隐性回测/实盘分叉)
                 if direction == 1:
                     trail_pct = (peak - price) / peak if peak > 0 else 0
                 else:
                     trail_pct = (price - peak) / peak if peak > 0 else 0
-                if trail_pct > self.default_trailing:
+                if self.default_trailing > 0 and trail_pct > self.default_trailing:
                     exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
                     continue
 
@@ -214,12 +216,12 @@ class RiskController:
                     exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
                     continue
 
-                # 2. Trailing SL
+                # 2. Trailing SL — 0 = 禁用 (P2 2026-08-16, 与 real 分支/回测语义对齐)
                 if direction == 1:
                     trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
                 else:
                     trail_pct = (price - new_peak) / new_peak if new_peak > 0 else 0
-                if trail_pct > self.default_trailing:
+                if self.default_trailing > 0 and trail_pct > self.default_trailing:
                     exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
                     continue
 

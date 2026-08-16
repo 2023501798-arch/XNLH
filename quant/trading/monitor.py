@@ -211,6 +211,9 @@ class Monitor:
             entry_dt = trade.entry_time
         if entry_dt.tzinfo is None:
             entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+        # P1 (2026-08-16): 归一化回 trade 对象 — 下方 INSERT 的 entry_time.isoformat()
+        # 只接受 datetime, str 输入会 AttributeError 使整笔平仓记录丢失
+        trade.entry_time = entry_dt
         # 转换为UTC
         entry_utc = entry_dt.astimezone(timezone.utc)
         signal_period = f"{entry_utc.strftime('%Y-%m-%d')}-d"
@@ -221,7 +224,9 @@ class Monitor:
                 INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ''', (
                 datetime.now(timezone.utc).isoformat(),
-                trade.id,
+                # P1 (2026-08-16): 优先写引擎设置的 trade_id (与 event_log 对齐,
+                # 审计链可 join); 旧版写 trade.id (随机 uuid) 导致两表 trade_id 永不匹配
+                getattr(trade, 'trade_id', None) or trade.id,
                 trade.symbol,
                 trade.direction.name,
                 trade.alpha_name,

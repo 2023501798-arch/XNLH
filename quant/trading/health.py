@@ -456,11 +456,20 @@ class AlphaHealthCenter:
                 "SELECT SUM(pnl) FROM trades WHERE ts LIKE ?", (f'{today}%',)
             ).fetchone()[0] or 0
 
-            # Equity
+            # Equity — 空表时账本感知兜底 (shadow_state capital), 不再用魔数 500 伪造
             equity = conn_trading.execute(
                 "SELECT equity FROM equity ORDER BY ts DESC LIMIT 1"
             ).fetchone()
-            equity_val = equity[0] if equity else 500
+            if equity:
+                equity_val = equity[0]
+            else:
+                cap_row = conn_trading.execute(
+                    "SELECT value FROM shadow_state WHERE key='capital'"
+                ).fetchone()
+                try:
+                    equity_val = float(cap_row[0]) if cap_row and cap_row[0] else 0.0
+                except (ValueError, TypeError):
+                    equity_val = 0.0
 
         # Health score
         health = self.get_system_health()
