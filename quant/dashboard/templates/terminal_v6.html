@@ -155,7 +155,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 .row-flash-down{animation:bg-pulse-red 1.2s ease-out forwards}
 
 /* === POSITION === */
-.pos-container{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.pos-container{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .pos-col{
   background:var(--bg2);border:1px solid var(--border);border-radius:3px;
   padding:10px 12px;transition:all .3s ease;
@@ -404,7 +404,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 /* v6: 折叠规则通用化 — 标题以外的直接子元素全部隐藏 (原白名单漏掉 .equity-main 等, 折叠了也不隐藏内容) */
 .panel.collapsed > :not(.panel-title){display:none}
 .panel.collapsed{padding-bottom:8px}
-.panel-title{cursor:pointer;user-select:none;-webkit-user-select:none}
+.panel-title{cursor:pointer;-webkit-user-select:none;user-select:none}
 .panel-title::before{content:'▾ ';font-size:9px;color:var(--text3)}
 .panel.collapsed .panel-title::before{content:'▸ '}
 
@@ -446,6 +446,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
   display:none;position:fixed;bottom:0;left:0;right:0;z-index:900;
   background:rgba(5,6,8,0.96);border-top:1px solid var(--border);
   padding:4px 0 calc(4px + env(safe-area-inset-bottom, 0px));
+  -webkit-backdrop-filter:blur(6px);
   backdrop-filter:blur(6px);
 }
 #mobile-tab a{
@@ -1525,7 +1526,7 @@ function renderDataCenter() {
     </div>`;
   });
   document.getElementById('dc-body').innerHTML = html || emptyHTML('暂无数据库信息');
-  const dcCnt = document.getElementById('dc-count');
+  const dcCnt = document.getElementById('sys-count');
   if (dcCnt) dcCnt.textContent = (DATA.dataCenter || []).length + ' databases';
 }
 

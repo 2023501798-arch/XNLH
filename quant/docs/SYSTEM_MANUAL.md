@@ -1,6 +1,6 @@
-﻿# SYSTEM_MANUAL.md — 系统运维手册
+﻿﻿# SYSTEM_MANUAL.md — 系统运维手册
 
-> 最后更新: 2026-08-16 (V19.1, dual_mode_1h + Telegram 告警 + 面板 v5 重构)
+> 最后更新: 2026-08-17 (V19.2, dual_mode_1h + Telegram 告警 + 面板 v6 重构)
 
 ---
 
@@ -23,8 +23,8 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | Real 模式 (未注资待命) | 每300秒 | 交易引擎 (dual_mode_1h) |
-| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v5) |
+| xnlh-real | Real 模式 (已注资 200U) | 10秒轮询 | 交易引擎 (dual_mode_1h) |
+| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
 | dca | 独立运行 | — | DCA 定投 |
 
@@ -39,8 +39,9 @@
 本地 d:\XNLH\quant\trading\engine.py
   → 服务器 /opt/xnlh/quant/trading/engine.py (运行时路径)
 
-本地 d:\XNLH\quant\dashboard\templates\terminal_v5.html
-  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v5.html
+本地 d:\XNLH\quant\dashboard\templates\terminal_v6.html
+  → 服务器 /opt/xnlh/dashboard/templates/terminal_v6.html (运行时路径)
+  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v6.html (镜像路径)
 
 本地 d:\XNLH\data\alpha_os.db
   → 服务器 /opt/xnlh/data/alpha_os.db
@@ -283,19 +284,23 @@ Bot: @XNLH_bot (量化报警)
 
 ---
 
-## 十五、面板 (terminal_v5) 重构
+## 十五、面板 (terminal_v6) 重构
 
-2026-08-16 面板全面重构，关键改进:
+2026-08-16/17 面板 v5 → v6 全面重构，关键改进:
 
 | 改进 | 说明 |
 |------|------|
-| 布局重排 | Equity/Position/Risk 作战三角提到首屏 C 位; Market Radar/Session 下移 |
+| 三区制布局 | 作战区 (Equity/Position/Risk/Signal) / 交易区 (Trades/Markets) / 系统区 (Session/System/Logs) |
+| 市场面板三合一 | 原 TICKERS + MARKET RADAR + 1H PRICE TREND 合并为 MARKETS 面板 (价格+涨跌+量能+徽章+sparkline) |
+| 真 Tab 切换 | 移动端不再锚点跳转，改为 Tab 显隐切换 (战况/交易/日志/系统) |
+| Stats Bar 升级 | REALIZED PnL 换为 PROFIT FACTOR (总盈利/总亏损)，信息密度更高 |
+| 交易表新增列 | PNL$ 绝对值 + EXIT 出场原因徽章 (SL/TP/TRL/TMO/EOD/SIG/RISK) |
+| Phase Bar 合一 | 时段状态 + 倒计时 + 纽约时间合并到顶部 Phase Bar |
+| 连亏进度条修复 | 原 v5 硬编码 0 永远空条，v6 按 consecutive_losses/maxCL 动态填充 |
 | 空态统一 | 所有面板无数据时显示 `◌ 暂无...` 而非旧数据/假数据 |
-| 移动端适配 | <768px 交易表格→卡片; 底部 Tab Bar 导航; topbar 两行折叠 |
 | 服务灯真实驱动 | svc 灯全部由 systemd 状态+数据新鲜度驱动 (原硬编码 on) |
-| 更新指示器 | topbar 新增 `updated-ago` 实时显示数据更新延迟 |
-| 面板折叠 | Signal Log / Decision Log / Data Center 默认折叠减少干扰 |
-| 无障碍 | `prefers-reduced-motion` 支持; 触控目标 ≥40px |
+| 无障碍 | `prefers-reduced-motion` 支持; 触控目标 ≥40px; `-webkit-` 前缀兼容 |
+| pos-container 2列 | 原 3 列但只有 2 标的，修正为 2 列布局 |
 
 ---
 

@@ -1,7 +1,7 @@
 ﻿# DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-16 (V19.1)
+> 最后更新: 2026-08-17 (V19.2)
 
 ---
 
@@ -172,17 +172,21 @@
 - 新增 `eod` (日内硬清仓) 和 `reversal_signal` (反转信号平仓) 两个缺失的 exit reason 映射
 - 确保所有出场原因在 Telegram 推送时正确翻译为中文
 
-### 为什么做面板 terminal_v5 重构？
-- 旧面板硬编码假数据 (equity $528, trades 72, winrate 45.8%) — 清零后面板显示陈旧数据
-- 旧面板无移动端适配 — 手机看面板横向滚动体验差
-- 服务灯硬编码 on — 服务挂了面板仍显示绿色
-- 重构关键改动:
+### 为什么做面板 terminal_v5 → v6 重构？
+- v5 问题: pos-container 3列但只有2标的 (第三格空白); dc-count ID 引用错误; 连亏进度条硬编码 0; 缺 -webkit- 前缀
+- v6 重构关键改动:
+  - 三区制布局: 作战区 (Equity/Position/Risk/Signal) / 交易区 (Trades/Markets) / 系统区 (Session/System/Logs)
+  - 市场面板三合一: TICKERS + MARKET RADAR + 1H PRICE TREND → 单一 MARKETS 面板 (价格+涨跌+量能+徽章+sparkline)
+  - 真 Tab 切换: 移动端不再锚点跳转，改为 Tab 显隐切换 (战况/交易/日志/系统)
+  - Stats Bar: REALIZED PnL → PROFIT FACTOR (总盈利/总亏损)
+  - 交易表新增: PNL$ 绝对值 + EXIT 出场原因徽章 (SL/TP/TRL/TMO/EOD/SIG/RISK)
+  - Phase Bar 合一: 时段状态 + 倒计时 + 纽约时间合并到顶部
+  - 连亏进度条: 按 consecutive_losses/maxCL 动态填充 (v5 硬编码 0)
+  - pos-container: 3列 → 2列 (匹配 SNDK+SPCX)
+  - dc-count → sys-count ID 修正
+  - CSS: -webkit-backdrop-filter / -webkit-user-select 前缀兼容
   - 空态统一: `emptyHTML()` 函数, 所有面板无数据时显示 `◌ 暂无...`
-  - 布局重排: Equity/Position/Risk 提到首屏 C 位 (作站三角)
-  - 移动端: <768px 交易表格→卡片视图, 底部 Tab Bar 导航, topbar 两行折叠
   - 服务灯真实驱动: systemd 状态 + 数据新鲜度 30min 阈值
-  - 更新指示器: topbar `updated-ago` 实时显示数据延迟 (绿/黄/红 三级)
-  - 面板折叠: Signal Log / Decision Log / Data Center 默认 collapsed
   - 无障碍: `prefers-reduced-motion` 支持, 触控目标 ≥40px
 
 ---
@@ -443,5 +447,5 @@
 - **背景**: BTC 回测 TP 率仅 6.6% (425 笔中只有 28 笔打到 5% 止盈), 平均盈利 0.45%, 波动率不足
 - **对比**: ETH 回测 TP 率 18.8%, 平均盈利 0.72%, PF 3.95, 数据 14 个月
 - **决策**: 用 ETH 替换 BTC, universe 改为 HYPE + ZEC + ETH, 等权 1/3
-- **影响**: strategy_config.py, regime_gate.py, portfolio.py, order_manager.py, monitors.py, health.py, dashboard/app.py, terminal_v5.html, oi_monitor.py, portfolio_engine.py 共 10 个文件
+- **影响**: strategy_config.py, regime_gate.py, portfolio.py, order_manager.py, monitors.py, health.py, dashboard/app.py, terminal_v6.html, oi_monitor.py, portfolio_engine.py 共 10 个文件
 

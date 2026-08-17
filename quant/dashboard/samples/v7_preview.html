@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>XNLH v7 PREVIEW — 视觉样品 (静态 mock, 非实盘)</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%230d1117'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* ============================================================
+   XNLH v7 VISUAL PREVIEW — GitHub Dark 色板 + 语义色解耦
+   本文件是静态样品: mock 数据, 无 API, 不接入实盘。
+   双击打开即可预览桌面/手机两种尺寸。
+   ============================================================ */
+*{margin:0;padding:0;box-sizing:border-box}
+:root{
+  /* v7 色彩系统 — GitHub Dark 工程 */
+  --canvas:#0d1117;         /* 页面底 */
+  --surface:#161b22;        /* 面板 */
+  --inset:#1c2129;          /* 嵌套底 (持仓卡/params 盒) */
+  --border:#30363d;         /* 面板边框 */
+  --border2:#21262d;        /* 内部分隔线 */
+  --text:#c9d1d9;           /* 主文字 ~11:1 */
+  --text2:#8b949e;          /* 次文字 ~5:1 */
+  --text3:#484f58;          /* 弱文字 — 仅装饰, 不承载信息 */
+  /* 语义色 — TradingView 红绿 */
+  --up:#26a641;   --up-bg:rgba(38,166,65,0.12);
+  --down:#f85149; --down-bg:rgba(248,81,73,0.12);
+  --warn:#d29922; --warn-bg:rgba(210,153,34,0.12);
+  --ok:#3fb950;             /* 状态绿 (服务灯/ACTIVE) — 与涨跌绿解耦 */
+  --brand:#00FF41;          /* 品牌绿 — 仅 logo 与 tab active 一处点缀 */
+  --spark-a:#00E5FF; --spark-b:#B388FF;   /* 仅 sparkline 功能色 */
+  /* 动效 */
+  --ease:cubic-bezier(0.1,0.8,0.3,1);
+}
+html,body{background:var(--canvas);color:var(--text);
+  font-family:'JetBrains Mono',ui-monospace,Consolas,monospace;font-size:13px;
+  overflow-x:hidden;touch-action:manipulation}
+/* 中文说明文字退出 mono — 消除 fallback 字形发虚 */
+.cn{font-family:'PingFang SC','Microsoft YaHei','JetBrains Mono',sans-serif}
+::-webkit-scrollbar{width:6px;height:6px}
+::-webkit-scrollbar-track{background:var(--canvas)}
+::-webkit-scrollbar-thumb{background:var(--border);border-radius:3px}
+
+/* ===== 顶栏 (v7: topbar+phase 合并一行, 全页只有两层横条) ===== */
+#topbar{display:flex;align-items:center;gap:16px;padding:10px 20px;
+  background:var(--surface);border-bottom:1px solid var(--border);
+  position:sticky;top:0;z-index:100;flex-wrap:wrap;row-gap:8px}
+.logo{display:flex;align-items:center;gap:8px}
+.logo .dot{width:8px;height:8px;background:var(--brand);border-radius:50%;
+  box-shadow:0 0 6px var(--brand)}   /* 品牌绿唯一亮相: 静态, 不呼吸 */
+.logo .txt{color:var(--brand);font-weight:700;font-size:14px;letter-spacing:3px}
+.logo .tag{color:var(--text2);font-size:9px;letter-spacing:1px;
+  padding:2px 6px;border:1px solid var(--border);border-radius:3px}
+.svc{display:flex;gap:12px}
+.svc-dot{display:inline-flex;align-items:center;gap:5px;font-size:10px;color:var(--text2)}
+.svc-dot .dot{width:6px;height:6px;border-radius:50%;background:var(--ok)}
+.svc-dot.off .dot{background:var(--down)}
+.spacer{flex:1}
+.phase-pill{font-size:10px;font-weight:600;letter-spacing:1.5px;padding:4px 10px;border-radius:3px}
+.phase-pill.green{color:var(--up);background:var(--up-bg)}
+.phase-pill.amber{color:var(--warn);background:var(--warn-bg)}
+.phase-pill.dim{color:var(--text2);background:var(--inset)}
+.countdown{font-size:20px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums;letter-spacing:1px}
+.countdown-sub{font-size:10px;color:var(--text3)}
+.ny{font-size:10px;color:var(--text2);font-variant-numeric:tabular-nums}
+.today{display:flex;align-items:center;gap:6px;padding:4px 10px;border-radius:3px;
+  font-size:11px;font-weight:600}
+.today.pos{color:var(--up);background:var(--up-bg)}
+#clock{color:var(--text2);font-size:12px;font-variant-numeric:tabular-nums}
+
+/* ===== 统计条 (v7: 左对齐仪表, 竖线分隔, 去拼缝表格感) ===== */
+.stats{display:grid;grid-template-columns:repeat(5,1fr);
+  margin:14px 20px 12px;max-width:2000px;margin-inline:auto}
+.stat{padding:10px 16px;border-left:1px solid var(--border2)}
+.stat:first-child{border-left:none;padding-left:4px}
+.stat-label{font-size:10px;color:var(--text2);letter-spacing:1.5px;margin-bottom:4px}
+.stat-val{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums;color:var(--text)}
+.stat-val.pos{color:var(--up)}.stat-val.neg{color:var(--down)}
+.stat-sub{font-size:10px;color:var(--text3);margin-top:2px}
+
+/* ===== 面板 ===== */
+.grid{display:grid;gap:12px;margin:0 20px 12px;max-width:2000px;margin-inline:auto}
+.row1{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr)}
+.row3{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr)}
+.row4{grid-template-columns:1fr 1fr}
+.panel{background:var(--surface);border:1px solid var(--border);
+  border-radius:6px;padding:14px 16px}
+/* v7: 只读面板无 hover 位移 — 安静 */
+.ptitle{font-size:12px;font-weight:600;letter-spacing:1.5px;color:var(--text2);
+  text-transform:uppercase;margin-bottom:12px;padding-bottom:8px;
+  border-bottom:1px solid var(--border2);display:flex;justify-content:space-between;align-items:center}
+.ptitle .sub{font-size:10px;color:var(--text3);font-weight:400;letter-spacing:0.5px}
+
+/* ===== EQUITY ===== */
+.eq-main{display:flex;align-items:baseline;gap:12px}
+.eq-val{font-size:34px;font-weight:700;line-height:1;font-variant-numeric:tabular-nums;letter-spacing:-0.5px}
+.eq-val.pos{color:var(--up)} .eq-val.neg{color:var(--down)}
+@keyframes eq-glow-up{0%{text-shadow:0 0 18px rgba(38,166,65,0.55)}100%{text-shadow:none}}
+@keyframes eq-glow-down{0%{text-shadow:0 0 18px rgba(248,81,73,0.55)}100%{text-shadow:none}}
+.eq-flash-up{animation:eq-glow-up 1.6s var(--ease) forwards}
+.eq-flash-down{animation:eq-glow-down 1.6s var(--ease) forwards}
+.eq-pct{font-size:13px;font-weight:600;color:var(--up);font-variant-numeric:tabular-nums}
+.eq-micro{display:flex;justify-content:space-between;margin-top:10px;
+  font-size:10px;color:var(--text2);font-variant-numeric:tabular-nums}
+/* v7: 平滑曲线 + crosshair */
+#eqchart{width:100%;height:72px;display:block;margin-top:8px;cursor:crosshair}
+.eq-line{fill:none;stroke:var(--up);stroke-width:1.6}
+.eq-area{fill:url(#eqg);opacity:0.9}
+.eq-base{stroke:var(--text3);stroke-width:0.8;stroke-dasharray:3,3;opacity:0.6}
+#crosshair{stroke:var(--text2);stroke-width:1;opacity:0}
+.eq-dot{fill:var(--up)}
+
+/* ===== POSITION ===== */
+.pos-wrap{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.pos-card{background:var(--inset);border:1px solid var(--border2);border-radius:4px;padding:10px 12px}
+.pos-card.short{border-color:rgba(248,81,73,0.35)}
+.pos-card.flat{opacity:0.45}
+.pos-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pos-sym{font-weight:700;font-size:13px}
+.pos-side{font-size:9px;font-weight:700;letter-spacing:1px;padding:2px 8px;border-radius:2px}
+.pos-side.short{color:var(--down);background:var(--down-bg)}
+.pos-side.long{color:var(--up);background:var(--up-bg)}
+.pos-side.flat{color:var(--text2);background:transparent}
+.pos-grid{display:grid;grid-template-columns:auto 1fr;gap:3px 8px;font-size:10px;color:var(--text2)}
+.pos-grid b{font-weight:500;color:var(--text);text-align:right;font-variant-numeric:tabular-nums}
+.pos-pnl{margin-top:8px;text-align:center;font-size:13px;font-weight:700;
+  padding:4px;border-radius:3px;font-variant-numeric:tabular-nums}
+.pos-pnl.neg{color:var(--down);background:var(--down-bg)}
+.pos-pnl.flat{color:var(--text3)}
+.tpsl{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:9px;color:var(--text2)}
+.tpsl .bar{flex:1;height:3px;background:var(--border2);border-radius:2px;overflow:hidden}
+.tpsl .fill{height:100%;border-radius:2px}
+
+/* ===== RISK ===== */
+.risk-row{display:flex;align-items:center;gap:8px;padding:7px 0}
+.risk-label{width:72px;font-size:10px;color:var(--text2)}
+.risk-bar{flex:1;height:10px;background:var(--inset);border-radius:2px;overflow:hidden}
+.risk-fill{height:100%;border-radius:2px}
+.risk-val{width:76px;text-align:right;font-size:10px;color:var(--text);font-variant-numeric:tabular-nums}
+.risk-state{margin-top:10px;padding:8px;text-align:center;font-size:11px;font-weight:700;
+  letter-spacing:2px;border-radius:3px;color:var(--ok);background:var(--up-bg)}
+@keyframes risk-blink{0%,100%{opacity:1}50%{opacity:0.4}}
+.risk-state.suspended{color:var(--down);background:var(--down-bg);animation:risk-blink 1s ease-in-out infinite}
+
+/* ===== SIGNAL ===== */
+.sig-row{display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--border2)}
+.sig-row:last-child{border-bottom:none}
+.sig-sym{width:52px;font-weight:700}
+.sig-w{font-size:10px;color:var(--text3);width:36px}
+.sig-bar{font-size:10px;color:var(--text2);flex:1}
+.sig-badge{width:64px;text-align:center;font-size:11px;font-weight:700;letter-spacing:1px;
+  padding:3px 0;border-radius:2px}
+.sig-badge.SHORT{color:var(--down);background:var(--down-bg)}
+.sig-badge.LONG{color:var(--up);background:var(--up-bg)}
+.sig-badge.FLAT{color:var(--text3)}
+
+/* ===== 徽章体系 (v7: 无 border, 语义色 12% 底) ===== */
+.ex{display:inline-block;font-size:9px;font-weight:700;letter-spacing:1px;
+  padding:2px 7px;border-radius:2px}
+.ex-TP{color:var(--up);background:var(--up-bg)}
+.ex-SL{color:var(--down);background:var(--down-bg)}
+.ex-TRL{color:var(--spark-a);background:rgba(0,229,255,0.10)}
+.ex-EOD,.ex-TMO{color:var(--warn);background:var(--warn-bg)}
+.ex-SIG{color:var(--text2);background:var(--inset)}
+
+/* ===== TRADES 表 ===== */
+table.tt{width:100%;border-collapse:collapse;font-size:11px}
+.tt th{color:var(--text2);font-weight:500;text-align:left;padding:6px 8px;
+  font-size:9px;letter-spacing:1px;border-bottom:1px solid var(--border2);white-space:nowrap}
+.tt td{padding:7px 8px;border-bottom:1px solid var(--border2);color:var(--text2);
+  font-variant-numeric:tabular-nums;white-space:nowrap}
+.tt tr:last-child td{border-bottom:none}
+.tt .sym{color:var(--text);font-weight:600}
+.pos{color:var(--up)} .neg{color:var(--down)}
+
+/* ===== MARKETS 三合一 ===== */
+.mkt-row{display:flex;align-items:center;gap:10px;padding:10px 2px;border-bottom:1px solid var(--border2)}
+.mkt-row:last-child{border-bottom:none}
+.mkt-sym{width:52px;font-weight:700}
+.mkt-price{width:84px;text-align:right;font-weight:600;font-size:13px;font-variant-numeric:tabular-nums}
+.mkt-chg{width:62px;text-align:right;font-size:11px;font-variant-numeric:tabular-nums}
+.mkt-vol{font-size:9px;color:var(--warn);background:var(--warn-bg);padding:2px 6px;border-radius:2px;white-space:nowrap}
+.mkt-state{font-size:9px;font-weight:600;letter-spacing:0.5px;padding:2px 8px;border-radius:2px;white-space:nowrap}
+.mkt-state.bull{color:var(--up);background:var(--up-bg)}
+.mkt-state.bear{color:var(--down);background:var(--down-bg)}
+.mkt-state.chop{color:var(--warn);background:var(--warn-bg)}
+.mkt-spark{flex:1;min-width:50px;height:34px}
+
+/* ===== 折叠区 ===== */
+details.zone{background:var(--surface);border:1px solid var(--border);border-radius:6px;
+  margin:0 20px 12px;max-width:2000px;margin-inline:auto}
+details.zone summary{cursor:pointer;list-style:none;padding:12px 16px;
+  font-size:12px;font-weight:600;letter-spacing:1.5px;color:var(--text2);text-transform:uppercase;
+  display:flex;justify-content:space-between;align-items:center}
+details.zone summary::-webkit-details-marker{display:none}
+details.zone summary::before{content:'▸ '}
+details.zone[open] summary::before{content:'▾ '}
+.zone-body{padding:0 16px 14px}
+.params{font-size:11px;line-height:1.9;color:var(--text2);
+  background:var(--inset);border-left:2px solid var(--warn);padding:10px 12px;border-radius:3px}
+.log{font-size:11px;line-height:1.8;color:var(--text2)}
+.log .t{color:var(--text3)} .log .g{color:var(--up)} .log .r{color:var(--down)}
+
+/* ===== 系统区 ===== */
+.sys-sub{font-size:9px;font-weight:600;letter-spacing:2px;color:var(--text3);
+  margin:12px 0 6px;padding-bottom:3px;border-bottom:1px solid var(--border2)}
+.sys-sub:first-child{margin-top:0}
+.sys-row{display:flex;align-items:center;gap:8px;padding:6px 0;font-size:11px;color:var(--text2)}
+.sys-row .name{width:104px;font-weight:600}
+.sys-row .meta{flex:1}
+.sys-dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.sys-dot.off{background:var(--down)}
+.sys-badge{font-size:9px;font-weight:600;letter-spacing:1px;color:var(--ok)}
+.sys-badge.off{color:var(--down)}
+
+/* ===== 预览水印 ===== */
+#ribbon{position:fixed;bottom:0;left:0;right:0;z-index:999;text-align:center;
+  padding:5px;font-size:10px;letter-spacing:2px;color:var(--warn);
+  background:rgba(13,17,23,0.92);border-top:1px solid var(--warn)}
+@media(max-width:768px){
+  /* 手机端水印上移到 Tab 栏之上, 不遮挡导航 */
+  #ribbon{bottom:calc(54px + env(safe-area-inset-bottom,0px))}
+  body{padding-bottom:calc(86px + env(safe-area-inset-bottom,0px))}
+}
+
+/* ===== 手机 Tab (v7: 文字变绿 + 短横线) ===== */
+#tabbar{display:none;position:fixed;bottom:0;left:0;right:0;z-index:900;
+  background:rgba(13,17,23,0.95);backdrop-filter:blur(8px);
+  border-top:1px solid var(--border);padding:4px 0 calc(6px + env(safe-area-inset-bottom,0px))}
+#tabbar a{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:44px;color:var(--text2);text-decoration:none;font-size:11px;letter-spacing:1px;
+  position:relative;gap:2px}
+#tabbar a::after{content:'';position:absolute;bottom:2px;width:0;height:2px;
+  background:var(--brand);border-radius:1px;transition:width .25s var(--ease)}
+#tabbar a.active{color:var(--brand)}
+#tabbar a.active::after{width:24px}
+
+/* ===== Toast (演示动效之一) ===== */
+#toasts{position:fixed;top:64px;right:20px;z-index:1000;display:flex;flex-direction:column;gap:8px}
+.toast{background:var(--surface);border:1px solid var(--border);border-left:3px solid var(--up);
+  border-radius:4px;padding:10px 14px;min-width:240px;max-width:320px;
+  box-shadow:0 8px 24px rgba(0,0,0,0.4);animation:tin .35s var(--ease)}
+@keyframes tin{0%{transform:translateX(360px);opacity:0}100%{transform:none;opacity:1}}
+.toast .tt1{font-size:12px;font-weight:700;margin-bottom:2px}
+.toast .tt2{font-size:10px;color:var(--text2);line-height:1.5}
+
+/* ===== 响应式 ===== */
+@media(max-width:1000px){
+  .row1,.row3,.row4{grid-template-columns:1fr}
+  .stats{grid-template-columns:repeat(3,1fr)}
+  .stat:nth-child(4){border-left:none;padding-left:4px}
+}
+@media(max-width:768px){
+  .tabsec{display:none}.tabsec.active{display:grid}
+  #tabbar{display:flex}
+  body{padding-bottom:54px}
+  .grid,.stats{margin-inline:10px}
+  details.zone{margin-inline:10px}
+  .pos-wrap{grid-template-columns:1fr}
+  .mkt-state{display:none}
+  .tt-wrap{display:none}
+  .tcards{display:flex;flex-direction:column;gap:6px}
+  table.tt{display:none}
+}
+@media(min-width:769px){.tcards{display:none}}
+@media(max-width:600px){
+  .stats{grid-template-columns:repeat(2,1fr)}
+  .stat{border-left:none;padding-left:4px}
+  .eq-val{font-size:26px}
+  .mkt-vol{display:none}
+  .countdown{font-size:15px}
+  .logo .tag{display:none}
+  .ny{display:none}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="toasts"></div>
+
+<!-- ============ 顶栏 + 阶段条合并 (v7 两层横条之一) ============ -->
+<div id="topbar">
+  <div class="logo"><span class="dot"></span><span class="txt">XNLH</span><span class="tag">REAL ENGINE</span></div>
+  <div class="svc">
+    <span class="svc-dot"><span class="dot"></span>DATA</span>
+    <span class="svc-dot"><span class="dot"></span>REAL</span>
+    <span class="svc-dot"><span class="dot"></span>DASH</span>
+  </div>
+  <span class="spacer"></span>
+  <span class="phase-pill green">ENTRY WINDOW</span>
+  <div>
+    <div class="countdown">01:23:45</div>
+    <div class="countdown-sub">bar 16:00 close · next eval</div>
+  </div>
+  <span class="ny">NY 12:05</span>
+  <span class="today pos">TODAY +$4.66</span>
+  <span id="clock">16:05:43 UTC</span>
+</div>
+
+<!-- ============ 统计条 (左对齐) ============ -->
+<div class="stats">
+  <div class="stat"><div class="stat-label">TRADES</div><div class="stat-val">3</div><div class="stat-sub">since 08-15</div></div>
+  <div class="stat"><div class="stat-label">WIN RATE</div><div class="stat-val">66.7%</div><div class="stat-sub">2W / 1L</div></div>
+  <div class="stat"><div class="stat-label">PROFIT FACTOR</div><div class="stat-val pos">2.41</div><div class="stat-sub">$6.31 / $2.62</div></div>
+  <div class="stat"><div class="stat-label">AVG WIN</div><div class="stat-val pos">+$3.16</div><div class="stat-sub">2 trades</div></div>
+  <div class="stat"><div class="stat-label">AVG LOSS</div><div class="stat-val neg">-$2.62</div><div class="stat-sub">1 trade</div></div>
+</div>
+
+<!-- ============ ZONE: DESK ============ -->
+<div class="grid row1 tabsec active" data-tab="desk">
+  <div class="panel">
+    <div class="ptitle">EQUITY <span class="sub">live account</span></div>
+    <div class="eq-main"><span class="eq-val pos" id="eqv">$ 204.66</span><span class="eq-pct">▲ +2.33%</span></div>
+    <svg id="eqchart" viewBox="0 0 400 72" preserveAspectRatio="none"></svg>
+    <div class="eq-micro"><span>BASE $200.00</span><span>PEAK $205.12</span><span>FEE TODAY $0.84</span></div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">POSITION <span class="sub">2x leverage</span></div>
+    <div class="pos-wrap">
+      <div class="pos-card short">
+        <div class="pos-head"><span class="pos-sym">SNDK</span><span class="pos-side short">SHORT</span></div>
+        <div class="pos-grid">
+          <span>QTY</span><b>0.058</b><span>ENTRY</span><b>1,661.4</b>
+          <span>NOW</span><b>1,653.07</b><span>HOLD</span><b>1h 23m</b>
+        </div>
+        <div class="pos-pnl neg">+$0.48 (+0.50%)</div>
+        <div class="tpsl"><span style="color:var(--up)">TP</span><span>2,478.5</span><div class="bar"><div class="fill" style="width:8%;background:var(--up)"></div></div><span>-49.6%</span></div>
+        <div class="tpsl"><span style="color:var(--down)">SL</span><span>1,711.1</span><div class="bar"><div class="fill" style="width:41%;background:var(--down)"></div></div><span>+3.5%</span></div>
+      </div>
+      <div class="pos-card flat">
+        <div class="pos-head"><span class="pos-sym">SPCX</span><span class="pos-side flat">FLAT</span></div>
+        <div class="pos-grid"><span>QTY</span><b>0.000</b><span>ENTRY</span><b>--</b><span>NOW</span><b>139.62</b><span>HOLD</span><b>--</b></div>
+        <div class="pos-pnl flat">--</div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">RISK &amp; CIRCUIT BREAKER</div>
+    <div class="risk-row"><span class="risk-label">DRAWDOWN</span><div class="risk-bar"><div class="risk-fill" style="width:12%;background:var(--ok)"></div></div><span class="risk-val">1.2% / 10%</span></div>
+    <div class="risk-row"><span class="risk-label">CONSEC.L</span><div class="risk-bar"><div class="risk-fill" style="width:33%;background:var(--warn)"></div></div><span class="risk-val">1 / 3</span></div>
+    <div class="risk-row"><span class="risk-label">DAILY L</span><div class="risk-bar"><div class="risk-fill" style="width:16%;background:var(--ok)"></div></div><span class="risk-val">0.8% / 5%</span></div>
+    <div class="risk-state">● ACTIVE — ALL CLEAR</div>
+  </div>
+</div>
+
+<div class="grid tabsec" data-tab="desk" style="grid-template-columns:1fr">
+  <div class="panel">
+    <div class="ptitle">DUAL-MODE SIGNAL <span class="sub">mode A 流动性扫掠 / mode B 动量突破 · 1H bar close 确认</span></div>
+    <div class="sig-row"><span class="sig-sym">SNDK</span><span class="sig-w">75%</span><span class="sig-bar">bar 08-16 15:00 · SL@1,711.1</span><span class="sig-badge SHORT">SHORT</span></div>
+    <div class="sig-row"><span class="sig-sym">SPCX</span><span class="sig-w">25%</span><span class="sig-bar">bar 08-16 15:00 · SL@--</span><span class="sig-badge FLAT">FLAT</span></div>
+  </div>
+</div>
+
+<!-- ============ ZONE: TRADES ============ -->
+<div class="grid row3 tabsec" data-tab="trades">
+  <div class="panel">
+    <div class="ptitle">TRADES <span class="sub">recent 8 + open · 出场原因</span></div>
+    <div class="tt-wrap">
+    <table class="tt">
+      <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>IN</th><th>OUT</th><th>PNL%</th><th>PNL$</th><th>EXIT</th></tr></thead>
+      <tbody>
+        <tr><td>08-16 15:00</td><td class="sym">SNDK</td><td><span class="neg">SHORT</span></td><td>--</td><td>--</td><td>--</td><td>--</td><td><span class="ex" style="color:var(--up);background:var(--up-bg)">OPEN</span></td></tr>
+        <tr><td>08-15 15:00</td><td class="sym">SNDK</td><td><span class="neg">SHORT</span></td><td>1,682.2</td><td>1,664.9</td><td class="pos">+1.03%</td><td class="pos">+$3.16</td><td><span class="ex ex-TP">TP</span></td></tr>
+        <tr><td>08-15 14:00</td><td class="sym">SNDK</td><td><span class="pos">LONG</span></td><td>1,655.0</td><td>1,605.3</td><td class="neg">-3.00%</td><td class="neg">-$2.62</td><td><span class="ex ex-SL">SL</span></td></tr>
+        <tr><td>08-15 16:00</td><td class="sym">SPCX</td><td><span class="neg">SHORT</span></td><td>141.80</td><td>139.90</td><td class="pos">+1.34%</td><td class="pos">+$3.15</td><td><span class="ex ex-EOD">EOD</span></td></tr>
+      </tbody>
+    </table>
+    </div>
+    <div class="tcards">
+      <div style="background:var(--inset);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;display:flex;justify-content:space-between;font-size:11px"><span><b>SNDK</b> <span class="neg">SHORT</span> 08-16 15:00</span><span class="ex" style="color:var(--up);background:var(--up-bg)">OPEN</span></div>
+      <div style="background:var(--inset);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;display:flex;justify-content:space-between;font-size:11px"><span><b>SNDK</b> <span class="neg">SHORT</span> 1,682.2→1,664.9</span><span><span class="pos">+$3.16</span> <span class="ex ex-TP">TP</span></span></div>
+      <div style="background:var(--inset);border:1px solid var(--border2);border-radius:4px;padding:8px 10px;display:flex;justify-content:space-between;font-size:11px"><span><b>SNDK</b> <span class="pos">LONG</span> 1,655.0→1,605.3</span><span><span class="neg">-$2.62</span> <span class="ex ex-SL">SL</span></span></div>
+    </div>
+  </div>
+  <div class="panel">
+    <div class="ptitle">MARKETS <span class="sub">binance futures · 三合一</span></div>
+    <div class="mkt-row"><span class="mkt-sym">SNDK</span><span class="mkt-price">1,653.07</span><span class="mkt-chg pos">+1.24%</span><span class="mkt-vol">2.1x VOL</span><span class="mkt-state bull">VOL BREAKDOWN</span><svg class="mkt-spark" viewBox="0 0 100 34" preserveAspectRatio="none" data-seed="down"></svg></div>
+    <div class="mkt-row"><span class="mkt-sym">SPCX</span><span class="mkt-price">139.620</span><span class="mkt-chg neg">-0.86%</span><span class="mkt-vol">0.9x VOL</span><span class="mkt-state chop">LOW VOL CHOP</span><svg class="mkt-spark" viewBox="0 0 100 34" preserveAspectRatio="none" data-seed="flat"></svg></div>
+  </div>
+</div>
+
+<!-- ============ ZONE: SYS (折叠) ============ -->
+<details class="zone tabsec" data-tab="sys">
+  <summary>SESSION &amp; PARAMS <span style="font-size:10px;color:var(--text3);letter-spacing:0.5px">v2.0 frozen · PARAM_HASH dm1h_h3_w38_b55_sl3_ts15_2x_rb1</span></summary>
+  <div class="zone-body">
+    <div class="cn" style="font-size:11px;color:var(--text2);line-height:1.8;margin-bottom:10px">入场窗口进行中 — 16:00 bar 信号评估中（最后一根），信号在 bar 闭合后 5 分钟内确认。</div>
+    <div class="params">MODE A liquidity sweep (wick≥0.38) / MODE B clean breakout (body≥0.55)<br>
+HOLD 3h · dynamic SL prior-2-bar extreme ±0.3% · hard SL 3.0% · trailing 1.5% · TP 15%<br>
+leverage 2.0x · SNDK 75% / SPCX 25% · entry 14:00-16:59 UTC · EOD 20:00 hard flat</div>
+  </div>
+</details>
+<details class="zone tabsec" data-tab="sys" open>
+  <summary>SYSTEM <span style="font-size:10px;color:var(--text3);letter-spacing:0.5px">services · data · storage</span></summary>
+  <div class="zone-body">
+    <div class="sys-sub">SERVICES &amp; RESOURCES</div>
+    <div class="sys-row"><span class="name">xnlh-real</span><span class="meta">182 MB</span><span class="sys-badge">ACTIVE</span><span class="sys-dot"></span></div>
+    <div class="sys-row"><span class="name">xnlh-dashboard</span><span class="meta">64 MB</span><span class="sys-badge">ACTIVE</span><span class="sys-dot"></span></div>
+    <div class="sys-row"><span class="name">host</span><span class="meta">cpu / mem / disk</span><span style="font-variant-numeric:tabular-nums">12% / 38% / 41%</span><span class="sys-dot"></span></div>
+    <div class="sys-sub">DATA FRESHNESS</div>
+    <div class="sys-row"><span class="name">SNDK</span><span class="meta">16:00 bar · 12,884 rows</span><span style="color:var(--ok)">4m</span><span class="sys-dot"></span></div>
+    <div class="sys-row"><span class="name">SPCX</span><span class="meta">16:00 bar · 12,884 rows</span><span style="color:var(--ok)">4m</span><span class="sys-dot"></span></div>
+    <div class="sys-sub">STORAGE</div>
+    <div class="sys-row"><span class="name">trading_log</span><span class="meta">18 tables</span><span style="font-variant-numeric:tabular-nums">1.8 MB</span></div>
+    <div class="sys-row"><span class="name">alpha_os</span><span class="meta">6 tables</span><span style="font-variant-numeric:tabular-nums">68.4 MB</span></div>
+  </div>
+</details>
+
+<!-- ============ ZONE: LOGS (折叠) ============ -->
+<details class="zone tabsec" data-tab="logs">
+  <summary>SIGNAL LOG <span style="font-size:10px;color:var(--text3)">recent 12</span></summary>
+  <div class="zone-body"><div class="log">
+    <div><span class="t">&gt; 08-16 15:05</span> <b>[SNDK]</b> <span class="r">SHORT</span> <span class="t">score=0.612 conf=0.71</span> <span class="ex ex-SIG" style="font-size:8px">EXECUTED</span></div>
+    <div><span class="t">&gt; 08-16 15:05</span> <b>[SPCX]</b> FLAT <span class="t">score=0.000 conf=0.00</span></div>
+    <div><span class="t">&gt; 08-16 14:05</span> <b>[SNDK]</b> FLAT <span class="t">score=0.000 conf=0.00</span></div>
+    <div><span class="t">&gt; 08-15 15:05</span> <b>[SNDK]</b> <span class="r">SHORT</span> <span class="t">score=0.584 conf=0.69</span> <span class="ex ex-SIG" style="font-size:8px">EXECUTED</span></div>
+  </div></div>
+</details>
+
+<div id="ribbon">V7 VISUAL PREVIEW · 静态样品 · MOCK DATA · 非实盘 — quant/dashboard/samples/v7_preview.html</div>
+
+<nav id="tabbar">
+  <a href="#" data-tab="desk" class="active">战况</a>
+  <a href="#" data-tab="trades">交易</a>
+  <a href="#" data-tab="logs">日志</a>
+  <a href="#" data-tab="sys">系统</a>
+</nav>
+
+<script>
+// ===== mock 平滑曲线 (Catmull-Rom → bezier, 零依赖) =====
+function smoothPath(pts){
+  if(pts.length<3) return pts.map((p,i)=>(i?'L':'M')+p[0]+','+p[1]).join('');
+  let d='M'+pts[0][0]+','+pts[0][1];
+  for(let i=0;i<pts.length-1;i++){
+    const p0=pts[Math.max(0,i-1)],p1=pts[i],p2=pts[i+1],p3=pts[Math.min(pts.length-1,i+2)];
+    const c1=[p1[0]+(p2[0]-p0[0])/6,p1[1]+(p2[1]-p0[1])/6];
+    const c2=[p2[0]-(p3[0]-p1[0])/6,p2[1]-(p3[1]-p1[1])/6];
+    d+=`C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+  }
+  return d;
+}
+function mockSeries(n,trend,jitter){ // trend=总漂移, jitter=波动
+  const arr=[0];
+  for(let i=1;i<n;i++) arr.push(arr[i-1]+(Math.sin(i*1.7)*jitter)+(trend/n)+((i%7===0)?jitter*1.6:0));
+  return arr;
+}
+function drawEq(){
+  const svg=document.getElementById('eqchart');
+  const W=400,H=72,P=4;
+  const data=mockSeries(64,14,2.2);
+  const mn=Math.min(...data),mx=Math.max(...data),rg=mx-mn||1;
+  const pts=data.map((v,i)=>[P+(i/(data.length-1))*(W-2*P),P+(1-(v-mn)/rg)*(H-2*P)]);
+  const line=smoothPath(pts);
+  const area=line+` L${W-P},${H-P} L${P},${H-P} Z`;
+  svg.innerHTML=`<defs><linearGradient id="eqg" x1="0" y1="0" x2="0" y2="1">
+    <stop offset="0%" stop-color="#26a641" stop-opacity="0.18"/><stop offset="100%" stop-color="#26a641" stop-opacity="0"/></linearGradient></defs>
+    <line class="eq-base" x1="0" y1="${(H*0.78).toFixed(0)}" x2="${W}" y2="${(H*0.78).toFixed(0)}"/>
+    <path class="eq-area" d="${area}"/><path class="eq-line" d="${line}"/>
+    <circle class="eq-dot" cx="${pts[pts.length-1][0]}" cy="${pts[pts.length-1][1]}" r="2.4"/>
+    <line id="crosshair" x1="0" y1="0" x2="0" y2="${H}"/>`;
+  // crosshair 跟随
+  svg.addEventListener('mousemove',e=>{
+    const r=svg.getBoundingClientRect();
+    const x=((e.clientX-r.left)/r.width*W).toFixed(0);
+    const ch=svg.querySelector('#crosshair');
+    ch.setAttribute('x1',x);ch.setAttribute('x2',x);ch.style.opacity=0.5;
+  });
+  svg.addEventListener('mouseleave',()=>{svg.querySelector('#crosshair').style.opacity=0});
+}
+function drawSparks(){
+  document.querySelectorAll('.mkt-spark').forEach((svg,idx)=>{
+    const seed=svg.dataset.seed;
+    const trend=seed==='down'?10:seed==='flat'?1:8;
+    const data=mockSeries(48,seed==='down'?-8:trend,3);
+    const W=100,H=34,P=2;
+    const mn=Math.min(...data),mx=Math.max(...data),rg=mx-mn||1;
+    const pts=data.map((v,i)=>[P+(i/(data.length-1))*(W-2*P),P+(1-(v-mn)/rg)*(H-2*P)]);
+    const c=seed==='flat'?'#B388FF':'#00E5FF';
+    const line=smoothPath(pts);
+    svg.innerHTML=`<path d="${line}" fill="none" stroke="${c}" stroke-width="1.2" opacity="0.85"/>
+      <circle cx="${pts[pts.length-1][0].toFixed(1)}" cy="${pts[pts.length-1][1].toFixed(1)}" r="1.8" fill="${c}"/>`;
+  });
+}
+// ===== 手机 Tab =====
+document.querySelectorAll('#tabbar a').forEach(a=>{
+  a.addEventListener('click',e=>{
+    e.preventDefault();
+    document.querySelectorAll('.tabsec').forEach(s=>s.classList.toggle('active',s.dataset.tab===a.dataset.tab));
+    document.querySelectorAll('#tabbar a').forEach(x=>x.classList.toggle('active',x===a));
+    window.scrollTo({top:0,behavior:'smooth'});
+  });
+});
+// ===== 演示: eq-glow 动效 (每 6s 权益微动) =====
+let eq=204.66;
+setInterval(()=>{
+  const delta=(Math.random()-0.45)*0.4;
+  eq=Math.max(200,eq+delta);
+  const el=document.getElementById('eqv');
+  el.textContent='$ '+eq.toFixed(2);
+  el.classList.remove('eq-flash-up','eq-flash-down');void el.offsetWidth;
+  el.classList.add(delta>=0?'eq-flash-up':'eq-flash-down');
+},6000);
+// ===== 演示: toast =====
+function toast(t1,t2){
+  const d=document.createElement('div');d.className='toast';
+  d.innerHTML=`<div class="tt1">${t1}</div><div class="tt2">${t2}</div>`;
+  document.getElementById('toasts').appendChild(d);
+  setTimeout(()=>d.remove(),5000);
+}
+setTimeout(()=>toast('SNDK SHORT 开仓','入场 $1,661.4 · SL $1,711.1 · TP $2,478.5 — 演示 toast'),1200);
+setTimeout(()=>toast('SNDK 平仓','+$3.16 (+1.03%) — TAKE PROFIT — 演示 toast'),4500);
+// ===== 时钟 =====
+setInterval(()=>{document.getElementById('clock').textContent=new Date().toISOString().slice(11,19)+' UTC'},1000);
+drawEq();drawSparks();
+</script>
+</body>
+</html>

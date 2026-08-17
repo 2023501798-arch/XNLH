@@ -27,6 +27,8 @@ import pandas as pd
 
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 from trading.signal_builder import build_dual_mode_opening_signal  # noqa: E402
 from backtest.presets import DUAL_MODE_V20_SIGNAL  # noqa: E402
