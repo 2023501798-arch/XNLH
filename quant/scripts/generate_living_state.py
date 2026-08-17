@@ -27,7 +27,7 @@ DECISIONS_PATH = os.path.join(BASE_DIR, 'docs', 'DECISIONS.md')
 # ── SSH 与本地 DB 辅助函数 ───────────────────────────────────────────────────
 def _ssh_sql(query: str) -> str:
     cmd = [
-        'ssh', '-i', SSH_KEY, '-o', 'ConnectTimeout=4', '-o', 'StrictHostKeyChecking=no',
+        'ssh', '-i', SSH_KEY, '-p', '2222', '-o', 'ConnectTimeout=4', '-o', 'StrictHostKeyChecking=no',
         f'ubuntu@{SERVER_IP}',
         f'sqlite3 {TRADING_DB} "{query}"'
     ]
@@ -40,7 +40,7 @@ def _ssh_sql(query: str) -> str:
 
 def _ssh_cmd(cmd_str: str) -> str:
     cmd = [
-        'ssh', '-i', SSH_KEY, '-o', 'ConnectTimeout=4', '-o', 'StrictHostKeyChecking=no',
+        'ssh', '-i', SSH_KEY, '-p', '2222', '-o', 'ConnectTimeout=4', '-o', 'StrictHostKeyChecking=no',
         f'ubuntu@{SERVER_IP}', cmd_str
     ]
     try:

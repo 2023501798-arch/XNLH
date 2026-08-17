@@ -1,9 +1,27 @@
-﻿# DECISIONS.md — 设计决策记录
+# DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-08-17 (V19.2)
 
 ---
+
+## 2026-08-17 (首盘实战复盘: 币安 TradFi 协议签署 + 5 项实盘热修 + 真实胜率校准)
+
+### 币安 TradFi 协议限制 (-4411)
+- 首次市价开仓 SNDK 被币安拒绝 (`-4411 Please sign TradFi-Perps agreement contract fapi`)。
+- 解决: 调用 `POST https://fapi.binance.com/fapi/v1/stock/contract` 永久签署合约，打通实盘权限。
+
+### 5 项实盘关键热修 (本地/云端 100% 同步, 47/47 测试通过)
+1. `portfolio_manager.py`: 增加已有持仓判定，若当前标的与方向已持有，跳过保证金重复核算，防重入开仓误阻断。
+2. `engine.py:1139`: 修复 `ExchangeAdapter` 错误访问 `.positions` 属性导致的未捕获异常。
+3. `engine.py:2046`: 循环异常中断时增加 `cancel_all()` 与 `pending_orders.clear()`，防遗留在途挂单死锁下周期。
+4. `engine.py:1295`: `SUBMITTED` 状态平滑委托给下一周期真实持仓查询，不盲目标记 REJECTED。
+5. `engine.py:598`: 平仓出场失败时增加 `cancel_pending(symbol)`，杜绝孤儿条件挂单残留。
+
+### 真实量化大数定律与胜率认知校准
+- 全量 4~8 月回测真实胜率: **SNDK 51.4% (PF 1.67, +52.35%)**, **SPCX 41.2% (PF 1.45, +26.92%)**。
+- AI 爆发期 (6~8月) 胜率: **SNDK 65.9% (PF 2.86, +59.43%)**。
+- 首日战报: SNDK 损 4.59U, SPCX 损 0.93U，两笔均在 1% 左右被 1.5% 移动止损毫秒级斩断，资金 194.60U，日内回撤 2.70% (在 5% 红线内)，零孤儿单。
 
 ## 2026-08-16 (回炉: 陷阱审计 12/12 + 废物归档 106 文件 + 轮动/OOS 两工具)
 

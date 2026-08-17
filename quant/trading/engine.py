@@ -73,6 +73,7 @@ class TradingEngine:
         self.capital = 1000.0  # dual_mode_1h shadow 初始资金
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
+        self.submitted_tracker = {}  # {symbol: cycles_count} - track SUBMITTED orders across cycles
         self.last_signal_hour = self._load_last_signal_hour()  # 从数据库加载，防止重启重复处理
 
         # Inject Alpha Engine Parameters (dual_mode_1h 冻结参数)
@@ -592,6 +593,9 @@ class TradingEngine:
             else:
                 print(f'    Failed to fill exit order for {symbol} on exchange!')
                 event_log.order_failed(active_id, symbol, 'Failed to fill exit order')
+                # P1-FIX (2026-08-17): 平仓失败也要清理 pending_orders, 否则该标的
+                # 会卡在 pending 状态, 后续所有周期都报 Duplicate order
+                self.order_mgr.cancel_pending(symbol)
                 return False
 
         # 取消条件单
@@ -634,6 +638,36 @@ class TradingEngine:
         if entry_dt.tzinfo is None:
             entry_dt = entry_dt.replace(tzinfo=timezone.utc)
 
+        # #6: Calculate funding paid during position holding period
+        funding_paid = 0.0
+        try:
+            entry_ms = int(entry_dt.timestamp() * 1000)
+            exit_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
+            if self.mode == 'real' and hasattr(self.exchange, 'fetch_funding_rate_history'):
+                rates = self.exchange.fetch_funding_rate_history(symbol, entry_ms, exit_ms)
+                notional = entry_price * qty
+                for r in rates:
+                    fr = r.get('fundingRate', 0) or 0
+                    funding_paid += float(fr) * notional
+                if funding_paid != 0:
+                    print(f'    funding: {len(rates)} settlements, total {funding_paid:.4f} USDT')
+        except Exception as e:
+            print(f'    [Engine] funding calc failed: {e}')
+
+        # #7: Get signal bar next-open price for slippage tracking
+        signal_open_price = 0.0
+        try:
+            from trading.db import get_connection
+            with get_connection('alpha_os.db') as conn:
+                row = conn.execute(
+                    'SELECT open FROM ohlcv_1h WHERE symbol=? AND ts > ? ORDER BY ts ASC LIMIT 1',
+                    (symbol, entry_dt.strftime('%Y-%m-%d %H:%M:%S'))
+                ).fetchone()
+                if row:
+                    signal_open_price = row[0]
+        except Exception:
+            pass
+
         trade_record = TradeRecord(
             id=str(uuid.uuid4())[:8],
             symbol=symbol,
@@ -651,6 +685,8 @@ class TradingEngine:
             score=0,
             confidence=0,
             reason=reason,
+            funding_paid=funding_paid,
+            signal_open_price=signal_open_price,
         )
         trade_record.trade_id = active_id
         self.monitor.log_trade(trade_record)
@@ -777,6 +813,27 @@ class TradingEngine:
         if self.mode in ['real', 'paper'] and self.capital <= 0:
             print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] — account unfunded (capital=0), skip signal generation')
             return
+
+        # Preflight Gate: real/paper 模式下检查 preflight_passed
+        # preflight_gate.py 每天 13:30 UTC 写入 shadow_state, 不过则禁止开仓
+        if self.mode in ['real', 'paper']:
+            try:
+                import sqlite3 as _sq
+                _tl = os.path.join(os.path.dirname(self.db_path) if hasattr(self, 'db_path') else '/opt/xnlh/data', 'trading_log.db')
+                if not os.path.exists(_tl):
+                    _tl = '/opt/xnlh/data/trading_log.db'
+                _conn = _sq.connect(_tl)
+                _row = _conn.execute("SELECT value FROM shadow_state WHERE key='preflight_passed'").fetchone()
+                _conn.close()
+                if _row:
+                    import json as _json
+                    _pf = _json.loads(_row[0])
+                    if not _pf.get('passed', True):
+                        _pf_ts = _pf.get('ts', '?')[:19]
+                        print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] — preflight gate FAILED ({_pf_ts}), skip signal generation')
+                        return
+            except Exception:
+                pass  # preflight 未配置或读取失败时不阻塞
 
         # 0.1 Update capital and log cycle header
         print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Polling Alpha Engine...')
@@ -1126,19 +1183,23 @@ class TradingEngine:
                             print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
                             self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
 
+
                             # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
                             if order.symbol in _pending_signal_symbols:
                                 self._save_last_signal_hour(order.symbol, sig_period)
                                 self.last_signal_hour[order.symbol] = sig_period
                                 _pending_signal_symbols.discard(order.symbol)
 
-                            # 策略级动态止损绝对价: 写入 shadow 持仓 + 持久化 (重启恢复)
+                            # 策略级动态止损绝对价: 持久化 (重启恢复)
                             if order.direction != Direction.FLAT:
                                 sig = _sig_map.get(order.symbol)
                                 if sig and sig.sl_price:
-                                    pos = self.exchange.positions.get(order.symbol)
-                                    if pos is not None:
-                                        pos['stop_price'] = sig.sl_price
+                                    # P0-FIX (2026-08-17): shadow 模式用 self.exchange.positions,
+                                    # real/paper 模式没有该属性 → 用 hasattr 保护, 统一走 DB 持久化
+                                    if hasattr(self.exchange, 'positions'):
+                                        pos = self.exchange.positions.get(order.symbol)
+                                        if pos is not None:
+                                            pos['stop_price'] = sig.sl_price
                                     try:
                                         with get_connection('trading_log.db') as conn:
                                             conn.execute(
@@ -1286,8 +1347,27 @@ class TradingEngine:
                                 except Exception as e:
                                     print(f"  [Engine] Snapshot exit error: {e}")
                         else:
-                            event_log.order_failed(order.trade_id, order.symbol, 'Order execution failed on exchange')
-                            self.order_mgr.on_order_cancelled(order)
+                            # P1-FIX (2026-08-17): SUBMITTED 状态 = 订单可能已在交易所落地但未确认成交
+                            # 旧代码统一调 on_order_cancelled → 下个周期重复开仓风险
+                            # 修正: SUBMITTED 走 on_order_filled (不清 pending), 交给下个周期对账
+                            if order.status == OrderStatus.SUBMITTED:
+                                # Watchdog: track SUBMITTED cycles, alert after 2
+                                cnt = self.submitted_tracker.get(order.symbol, 0) + 1
+                                self.submitted_tracker[order.symbol] = cnt
+                                if cnt >= 2:
+                                    self.alert.error(
+                                        f'{order.symbol} 订单 SUBMITTED 已 {cnt} 个周期未确认! '
+                                        f'需人工检查交易所订单状态'
+                                    )
+                                    print(f'    {order.symbol}: SUBMITTED watchdog ALERT ({cnt} cycles)')
+                                else:
+                                    print(f'    {order.symbol}: SUBMITTED (pending reconciliation, cycle {cnt})')
+                                self.order_mgr.on_order_filled(order)
+                            else:
+                                # Order confirmed or failed - clear tracker
+                                self.submitted_tracker.pop(order.symbol, None)
+                                event_log.order_failed(order.trade_id, order.symbol, 'Order execution failed on exchange')
+                                self.order_mgr.on_order_cancelled(order)
             else:
                 print('    All signals rejected by risk manager')
         else:
@@ -2045,6 +2125,16 @@ class TradingEngine:
                 print(f'  run_cycle error ({consecutive_errors}/{max_consecutive_errors}): {e}')
                 self.alert.error(str(e))
                 event_log.log(EventType.API_FAILED, data={'error': str(e), 'stage': 'run_cycle'})
+                # P0-FIX (2026-08-17): run_cycle 崩溃后清理 pending_orders —
+                # 否则已加入 pending 但未提交的 order 会永远卡住, 导致后续周期
+                # 一直报 "Duplicate order, skipping" 无法开仓
+                try:
+                    pending = list(self.order_mgr.pending_orders.keys())
+                    for sym in pending:
+                        print(f'  [Engine] Cleaning stale pending order for {sym} after run_cycle error')
+                    self.order_mgr.cancel_all()
+                except Exception as cleanup_err:
+                    print(f'  [Engine] pending cleanup error (non-fatal): {cleanup_err}')
                 if consecutive_errors >= max_consecutive_errors:
                     print(f'  [Engine] {consecutive_errors} consecutive errors, entering protection mode (sleep 5min)')
                     self.alert.error(f'🚨 连续{consecutive_errors}次错误，进入保护模式5分钟')

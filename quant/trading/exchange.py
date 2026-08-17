@@ -539,6 +539,27 @@ class ExchangeAdapter:
             # {} 会被引擎误判为"空仓"→ 撤销所有 SL/TP → 重复开仓
             return None
 
+    def fetch_funding_rate_history(self, symbol: str, start_ms: int, end_ms: int) -> list:
+        """Fetch funding rate history between start_ms and end_ms.
+        Binance USDT-M funding settles every 8h at 00:00/08:00/16:00 UTC.
+        Returns list of dicts with timestamp and fundingRate.
+        """
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+            all_rates = []
+            cur = start_ms
+            while cur < end_ms:
+                rates = self.exchange.fetch_funding_rate_history(ccxt_symbol, since=cur, limit=1000)
+                if not rates: break
+                all_rates.extend(rates)
+                last_ts = rates[-1].get('timestamp', cur)
+                if last_ts <= cur: break
+                cur = last_ts + 1
+            return all_rates
+        except Exception as e:
+            print(f'  FUNDING_RATE_FAILED: {e}')
+            return []
+
     def get_price(self, symbol: str) -> Optional[float]:
         """Get current price."""
         try:

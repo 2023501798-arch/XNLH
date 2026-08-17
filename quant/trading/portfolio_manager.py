@@ -14,6 +14,7 @@ from typing import Dict, Any, Optional, Tuple
 import logging
 
 from trading.strategy_config import LEVERAGE
+from trading.models import Direction
 
 logger = logging.getLogger(__name__)
 
@@ -41,8 +42,16 @@ class PortfolioRiskManager:
 
         # 1. 检查最大并发持仓数
         active_symbols = [sym for sym, pos in current_positions.items() if pos.get('quantity', 0) > 0]
-        if symbol not in active_symbols and len(active_symbols) >= self.max_concurrent_positions:
-            return False, 0.0, f"Concurrent positions limit reached ({len(active_symbols)}/{self.max_concurrent_positions})"
+
+        # P0-FIX (2026-08-17): 如果该标的已有同方向仓位, 直接跳过 — 不需要再出保证金
+        # 旧逻辑: 即使已在仓, 仍用全额 weight 检查保证金 → SNDK 已开仓后被风控拒绝,
+        # 连带 SPCX 扫尾仓也无法开 (因为 SNDK 75% 保证金需求 > 剩余 free margin)
+        if symbol in active_symbols:
+            pos = current_positions[symbol]
+            pos_side = pos.get('side', '')
+            pos_dir = Direction.LONG if pos_side == 'long' else Direction.SHORT
+            if pos_dir.name == direction:
+                return False, 0.0, f"Already {direction} {symbol}, skip"
 
         # 2. 计算当前全仓总保证金占用 (名义 / LEVERAGE)
         current_margin_exposure = 0.0

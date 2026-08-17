@@ -22,9 +22,24 @@ BASE = 'https://data.binance.vision/data/futures/um'
 DB_1H = 'd:/XNLH/data/semiconductor_data.db'
 DB_5M = 'd:/XNLH/data/semiconductor_5m_data.db'
 
-# 2026-01 起 404 自动跳过 (上市晚的标的拿不到更早月份)
-MONTHS = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07']
-DAYS = [f'2026-08-{d:02d}' for d in range(1, 15)]
+# 2026-01 起有数据; 404 自动跳过 (上市晚的标的拿不到更早月份)。
+# 2026-08-18 修复: 原写死到 2026-08-14 后永久断链, 改为从 START_MONTH 滚动到当前。
+START_MONTH = '2026-01'
+
+def _rolling_ranges():
+    """完整月份用 monthly zip, 当月用 daily zip 滚动到今天 (UTC)。"""
+    now = datetime.utcnow()
+    cur_month = f'{now.year}-{now.month:02d}'
+    months, y, m = [], int(START_MONTH[:4]), int(START_MONTH[5:])
+    while f'{y}-{m:02d}' < cur_month:
+        months.append(f'{y}-{m:02d}')
+        m += 1
+        if m > 12:
+            y, m = y + 1, 1
+    days = [f'{cur_month}-{d:02d}' for d in range(1, now.day + 1)]
+    return months, days
+
+MONTHS, DAYS = _rolling_ranges()
 
 
 def fetch_zip(url):

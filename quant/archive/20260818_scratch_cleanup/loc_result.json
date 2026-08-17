@@ -1,0 +1,222 @@
+{
+  "active_by_ext": {
+    ".example": {
+      "files": 1,
+      "lines": 36,
+      "code": 4,
+      "comment": 27,
+      "blank": 5,
+      "bytes": 3010,
+      "chars": 1420
+    },
+    "": {
+      "files": 1,
+      "lines": 34,
+      "code": 16,
+      "comment": 12,
+      "blank": 6,
+      "bytes": 383,
+      "chars": 383
+    },
+    ".md": {
+      "files": 34,
+      "lines": 4841,
+      "code": 2964,
+      "comment": 734,
+      "blank": 1143,
+      "bytes": 207211,
+      "chars": 136929
+    },
+    ".py": {
+      "files": 93,
+      "lines": 19254,
+      "code": 15262,
+      "comment": 1285,
+      "blank": 2707,
+      "bytes": 811394,
+      "chars": 749304
+    },
+    ".html": {
+      "files": 5,
+      "lines": 5796,
+      "code": 4858,
+      "comment": 527,
+      "blank": 411,
+      "bytes": 293852,
+      "chars": 282480
+    },
+    ".js": {
+      "files": 1,
+      "lines": 131,
+      "code": 73,
+      "comment": 57,
+      "blank": 1,
+      "bytes": 679795,
+      "chars": 679344
+    },
+    ".css": {
+      "files": 1,
+      "lines": 1,
+      "code": 0,
+      "comment": 1,
+      "blank": 0,
+      "bytes": 23026,
+      "chars": 23026
+    },
+    ".txt": {
+      "files": 4,
+      "lines": 356,
+      "code": 343,
+      "comment": 7,
+      "blank": 6,
+      "bytes": 18856,
+      "chars": 18093
+    },
+    ".service": {
+      "files": 3,
+      "lines": 51,
+      "code": 45,
+      "comment": 0,
+      "blank": 6,
+      "bytes": 1215,
+      "chars": 1215
+    },
+    ".json": {
+      "files": 1,
+      "lines": 12,
+      "code": 12,
+      "comment": 0,
+      "blank": 0,
+      "bytes": 328,
+      "chars": 328
+    },
+    ".sh": {
+      "files": 1,
+      "lines": 32,
+      "code": 28,
+      "comment": 1,
+      "blank": 3,
+      "bytes": 1065,
+      "chars": 1065
+    }
+  },
+  "archive_by_ext": {
+    ".md": {
+      "files": 80,
+      "lines": 8491,
+      "bytes": 321207
+    },
+    ".json": {
+      "files": 49,
+      "lines": 20561,
+      "bytes": 511870
+    },
+    ".html": {
+      "files": 8,
+      "lines": 4425,
+      "bytes": 217160
+    },
+    ".js": {
+      "files": 4,
+      "lines": 2531,
+      "bytes": 4638521
+    },
+    ".py": {
+      "files": 775,
+      "lines": 99749,
+      "bytes": 3861091
+    },
+    ".txt": {
+      "files": 23,
+      "lines": 2836,
+      "bytes": 137945
+    },
+    ".service": {
+      "files": 2,
+      "lines": 21,
+      "bytes": 588
+    },
+    ".yaml": {
+      "files": 2,
+      "lines": 138,
+      "bytes": 3485
+    },
+    ".sh": {
+      "files": 4,
+      "lines": 104,
+      "bytes": 3470
+    }
+  },
+  "active_by_mod": {
+    "root": {
+      "files": 3,
+      "lines": 150,
+      "bytes": 7187
+    },
+    "data": {
+      "files": 2,
+      "lines": 464,
+      "bytes": 16600
+    },
+    "dca": {
+      "files": 13,
+      "lines": 3386,
+      "bytes": 821300
+    },
+    "quant": {
+      "files": 10,
+      "lines": 794,
+      "bytes": 35373
+    },
+    "quant/backtest": {
+      "files": 7,
+      "lines": 1676,
+      "bytes": 78868
+    },
+    "quant/config": {
+      "files": 4,
+      "lines": 258,
+      "bytes": 8840
+    },
+    "quant/dashboard": {
+      "files": 11,
+      "lines": 6556,
+      "bytes": 330264
+    },
+    "quant/data": {
+      "files": 6,
+      "lines": 943,
+      "bytes": 30951
+    },
+    "quant/docs": {
+      "files": 10,
+      "lines": 2071,
+      "bytes": 95642
+    },
+    "quant/research": {
+      "files": 25,
+      "lines": 3758,
+      "bytes": 143295
+    },
+    "quant/scratch": {
+      "files": 20,
+      "lines": 1845,
+      "bytes": 82149
+    },
+    "quant/scripts": {
+      "files": 7,
+      "lines": 1284,
+      "bytes": 49103
+    },
+    "quant/tests": {
+      "files": 6,
+      "lines": 1240,
+      "bytes": 59908
+    },
+    "quant/trading": {
+      "files": 21,
+      "lines": 6119,
+      "bytes": 280655
+    }
+  }
+}

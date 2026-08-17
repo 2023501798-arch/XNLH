@@ -17,7 +17,10 @@ OOS 对照器 — 实盘 vs 回测反事实 + 30 笔门禁
 
 用法:
   python oos_parity.py [--db d:/XNLH/data/trading_log.db] [--market d:/XNLH/data/alpha_os.db]
+  python oos_parity.py --auto   # 服务器 cron 模式: <30 笔静默退出, 满 30 笔自动跑+Telegram 推送判定
+                                # (判定不变只推一次, 去重标记存 shadow_state.oos_gate_last_alert)
 """
+import os
 import sys
 import sqlite3
 import argparse
@@ -31,6 +34,7 @@ if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
 GATE_N = 30
+GATE_ALERT_KEY = 'oos_gate_last_alert'
 
 
 def load_trades(db):
@@ -74,11 +78,67 @@ def counterfactual(klines, entry_time, direction, hold=3):
     return d * (exit_ / entry - 1)
 
 
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--db', default='d:/XNLH/data/trading_log.db')
-    ap.add_argument('--market', default='d:/XNLH/data/alpha_os.db')
-    args = ap.parse_args()
+def load_env(path):
+    creds = {}
+    try:
+        with open(path, encoding='utf-8') as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith('#') and '=' in line:
+                    k, _, v = line.partition('=')
+                    creds[k.strip()] = v.strip().strip('"').strip("'")
+    except OSError:
+        pass
+    return creds
+
+
+def send_telegram(env_file, message):
+    import requests
+    env = load_env(env_file)
+    token = os.environ.get('TELEGRAM_BOT_TOKEN') or env.get('TELEGRAM_BOT_TOKEN', '')
+    chat_id = os.environ.get('TELEGRAM_CHAT_ID') or env.get('TELEGRAM_CHAT_ID', '')
+    if not token or not chat_id:
+        print('  (Telegram 未配置, 判定仅打印)')
+        return
+    try:
+        requests.post(f'https://api.telegram.org/bot{token}/sendMessage',
+                      json={'chat_id': chat_id, 'text': message}, timeout=10)
+    except Exception as e:
+        print(f'  (Telegram 发送失败: {e})')
+
+
+def gate_dedup(db, signature):
+    """判定签名去重: 与上次推送相同则返回 False, 不同则记录并返回 True。"""
+    con = sqlite3.connect(db)
+    try:
+        con.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
+        row = con.execute("SELECT value FROM shadow_state WHERE key=?", (GATE_ALERT_KEY,)).fetchone()
+        if row and row[0] == signature:
+            return False
+        con.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (GATE_ALERT_KEY, signature))
+        con.commit()
+        return True
+    finally:
+        con.close()
+
+
+def _default_db(name):
+    d = os.environ.get('XNLH_DATA_DIR', '')
+    if d:
+        return os.path.join(d, name)
+    for p in ['/opt/xnlh/data', 'd:/XNLH/data']:
+        if os.path.exists(os.path.join(p, name)):
+            return os.path.join(p, name)
+    return os.path.join('/opt/xnlh/data', name)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--db', default=_default_db('trading_log.db'))
+    ap.add_argument('--market', default=_default_db('alpha_os.db'))
+    ap.add_argument('--auto', action='store_true', help='cron mode: 30 trades auto gate+Telegram')
+    ap.add_argument('--env-file', default='/opt/xnlh/.env' if os.path.isdir('/opt/xnlh') else '.env')
+    args = ap.parse_args()
 
     trades = load_trades(args.db)
     if trades.empty:
@@ -110,18 +170,34 @@ def main():
               f"胜率 {(shorts['live'] > 0).mean():.0%}")
 
     print('-' * 78)
+    verdict, verdict_line = None, ''
     if len(cmp) < GATE_N:
         print(f'  ⏳ 样本 {len(cmp)}/{GATE_N} — 门禁未激活, 继续积累 (期间不动参数)')
         print(f'     预注册判据: GO = 均值>0 且 空头>-0.5% | STOP = 均值<0 (满 30 笔)')
     else:
         m, sm = cmp['live'].mean(), (shorts['live'].mean() if len(shorts) else 0)
         if m < 0:
-            print('  🛑 STOP — live 方向性均值 < 0: 停机重审 (预注册判据, 禁止事后加过滤器)')
+            verdict = 'STOP'
+            verdict_line = f'🛑 STOP — live 方向性均值 {m:+.3%} < 0: 停机重审 (预注册判据, 禁止事后加过滤器)'
         elif len(shorts) >= 10 and sm < -0.005:
-            print('  ⚠ 空头子集失效 (alpha 先死) — 减半仓位观察, 复核后决定')
+            verdict = 'SHORTS_WARN'
+            verdict_line = f'⚠ 空头子集失效 (alpha 先死, n={len(shorts)} 均值 {sm:+.3%}) — 减半仓位观察, 复核后决定'
         else:
-            print(f'  ✅ GO — 均值 {m:+.3%} > 0, 空头 {sm:+.3%}: 继续运行')
+            verdict = 'GO'
+            verdict_line = f'✅ GO — 均值 {m:+.3%} > 0, 空头 {sm:+.3%}: 继续运行'
+        print(f'  {verdict_line}')
     print('=' * 78)
+
+    if args.auto and verdict is not None:
+        signature = f'{verdict}|n={len(cmp)}'
+        if gate_dedup(args.db, signature):
+            msg = (f'🎯 XNLH 30笔门禁判定 ({len(cmp)} 笔已平仓)\n{verdict_line}\n'
+                   f'live 均值 {cmp["live"].mean():+.3%} | 胜率 {(cmp["live"] > 0).mean():.0%} | '
+                   f'完整报表: 服务器 /opt/xnlh/data/logs/oos_gate.log')
+            print('\n[auto] 推送 Telegram 判定...')
+            send_telegram(args.env_file, msg)
+        else:
+            print(f'\n[auto] 判定 {verdict} 与上次相同, 不重复推送')
 
 
 if __name__ == '__main__':

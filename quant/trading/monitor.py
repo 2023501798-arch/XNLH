@@ -82,7 +82,7 @@ class Monitor:
                     entry_time TEXT, exit_time TEXT,
                     exit_type TEXT, pnl REAL, pnl_pct REAL,
                     fee_total REAL, score REAL, confidence REAL,
-                    reason TEXT, signal_period TEXT
+                    reason TEXT, signal_period TEXT, funding_paid REAL DEFAULT 0, signal_open_price REAL DEFAULT 0
                 )
             ''')
 
@@ -221,7 +221,7 @@ class Monitor:
         conn = sqlite3.connect(self.db_path)
         try:
             conn.execute('''
-                INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
+                INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ''', (
                 datetime.now(timezone.utc).isoformat(),
                 # P1 (2026-08-16): 优先写引擎设置的 trade_id (与 event_log 对齐,
@@ -242,6 +242,8 @@ class Monitor:
                 trade.confidence,
                 trade.reason,
                 signal_period,
+                getattr(trade, 'funding_paid', 0.0),
+                getattr(trade, 'signal_open_price', 0.0),
             ))
             conn.commit()
         finally:

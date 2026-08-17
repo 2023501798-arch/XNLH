@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V19.2 | 2026-08-17 | 面板 v6 重构 (三区制+市场三合一+真Tab), 200U 已注资实盘待命
+> V19.3 | 2026-08-18 | 期权回测引擎完成 (Phase 2), 200U 已注资实盘运行中
 
 ## 项目定位与当前状态
 
@@ -28,9 +28,20 @@ XNLH/
 │   ├── shadow_ledger.db     ← Shadow 账本
 │   └── backup/              ← 旧 DB 备份
 ├── dca/                     ← DCA 定投系统 (独立项目)
+├── options/                 ← 币安欧式期权子项目 (Phase 2 完成)
+│   ├── client.py            ← 期权 API 客户端
+│   ├── pricing.py           ← Black-Scholes 定价 + Greeks
+│   ├── analysis.py          ← IV 分析 (Smile/Skew/Term/Rank)
+│   ├── backtest/            ← 期权回测引擎 (7 文件, 多腿组合)
+│   │   ├── engine.py        ← 逐日事件驱动引擎
+│   │   ├── strategies.py    ← 7 种策略信号 (回测/实盘共用)
+│   │   └── ...              ← position/iv_surface/margin/stats
+│   ├── data/                ← 数据存储
+│   ├── HANDOVER.md          ← 交接文档
+│   └── README.md            ← 模块导航
 ├── quant/
 │   ├── trading/             ← 核心交易引擎 (23 个模块)
-│   ├── backtest/            ← 回测引擎
+│   ├── backtest/            ← 永续合约回测引擎 (SLTPEngine)
 │   ├── research/            ← 策略研究 (16 个 v2.0 活跃脚本 + candidate_screener;
 │   │                          废弃 106 文件在 research/archive/)
 │   ├── dashboard/           ← Web 面板
@@ -48,11 +59,13 @@ XNLH/
 
 | 文档 | 内容 |
 |------|------|
-| `docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、信号逻辑 |
-| `docs/METHODOLOGY.md` | 回测方法论、验证体系 |
-| `docs/ROADMAP.md` | 路线图、需求池、技术债 |
-| `docs/DECISIONS.md` | 设计决策记录 + 故障复盘台账 |
-| `docs/HYGIENE.md` | 仓库卫生规范 |
+| `quant/docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、信号逻辑 |
+| `quant/docs/METHODOLOGY.md` | 回测方法论、验证体系 |
+| `quant/docs/ROADMAP.md` | 路线图、需求池、技术债 |
+| `quant/docs/DECISIONS.md` | 设计决策记录 + 故障复盘台账 |
+| `quant/docs/HYGIENE.md` | 仓库卫生规范 |
+| `options/README.md` | 期权子项目模块架构 + 快速上手 |
+| `options/HANDOVER.md` | 期权子项目交接文档 (完整状态) |
 
 ## Agent 快速上手
 
@@ -63,12 +76,21 @@ XNLH/
 ## 上下文地图
 
 ```
+=== quant (永续合约) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/
 运维操作   → SYSTEM_MANUAL.md → scripts/
+
+=== options (欧式期权) ===
+回测策略   → options/backtest/engine.py + strategies.py → verify.py
+写新策略   → options/backtest/strategies.py (遵循统一信号签名)
+改 IV 模型 → options/backtest/iv_surface.py (切换 IVMode)
+改定价公式 → options/pricing.py
+拉实时数据 → options/client.py
+分析 IV    → options/analysis.py
 ```
 
 ## 工作原则

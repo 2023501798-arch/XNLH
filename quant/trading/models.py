@@ -105,7 +105,9 @@ class TradeIntent:
     trailing_sl: float     # Trailing SL percentage
     timeout_hours: int     # Max hold time
     reason: str            # Why this trade
-    risk_notes: str = ''   # Risk controller notes
+    risk_notes: str = ''
+    funding_paid: float = 0.0
+    signal_open_price: float = 0.0   # Risk controller notes
     timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
 
     def to_dict(self):
@@ -122,6 +124,8 @@ class TradeIntent:
             'timeout_hours': self.timeout_hours,
             'reason': self.reason,
             'risk_notes': self.risk_notes,
+            'funding_paid': self.funding_paid,
+            'signal_open_price': self.signal_open_price,
             'timestamp': self.timestamp.isoformat(),
         }
 
