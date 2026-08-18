@@ -85,7 +85,13 @@ class PortfolioRiskManager:
 
         # 4. 可用保证金检查 (P1-4: 保证金口径 1:1 — 手续费缓冲由 order_manager 的
         #    0.98 扫尾收缩负责, 这里允许等额, 否则 SNDK 75% 后 SPCX 25% 会被误拒)
+        # P0-FIX (2026-08-18): 尾仓保护 — 保证金不足时缩减权重而非直接拒绝
+        # 让 order_manager 的 0.98 扫尾逻辑接管实际下单计算
         if new_position_margin > available_margin + 1e-6:
-            return False, 0.0, f"Insufficient free margin: required margin {new_position_margin:.2f} > free {available_margin:.2f}"
+            sweep_weight = available_margin / total_equity if total_equity > 0 else 0
+            if sweep_weight >= 0.10:
+                return True, sweep_weight, f"Tail sweep: weight scaled down from {target_weight:.2f} to {sweep_weight:.2f} (free margin {available_margin:.2f})"
+            else:
+                return False, 0.0, f"Insufficient free margin: required {new_position_margin:.2f} > free {available_margin:.2f} (sweep {sweep_weight:.1%} < 10% floor)"
 
         return True, target_weight, "Portfolio risk check PASSED"
