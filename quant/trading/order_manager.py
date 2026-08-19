@@ -102,7 +102,7 @@ class OrderManager:
         # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金 (留 2% 手续费)
         # free_margin 是保证金口径, 可支撑的名义 = free_margin × LEVERAGE
         if available_free_margin is not None and available_free_margin > 0:
-            position_value = min(target_value, available_free_margin * LEVERAGE * 0.98)
+            position_value = min(target_value, available_free_margin * LEVERAGE * 0.95)
         else:
             position_value = target_value
 

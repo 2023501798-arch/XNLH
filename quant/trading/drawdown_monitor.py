@@ -28,9 +28,9 @@ class DrawdownMonitor:
     def __init__(self, db_path: str = None):
         self.db_name = "trading_log.db"
 
-        # Kill switch thresholds
-        self.max_drawdown_pct = 0.10  # 10% max drawdown
-        self.max_daily_loss_pct = 0.05  # 5% daily loss
+        # Kill switch thresholds (190U 小账户: 20% 回撤=38U, 10% 日亏=19U)
+        self.max_drawdown_pct = 0.20  # 20% max drawdown
+        self.max_daily_loss_pct = 0.10  # 10% daily loss
         self.min_health_score = 40
         self.cooldown_hours = 12  # 熔断后 12 小时冷却期，期间禁止新开仓
         self.max_consecutive_losses = 3  # P0-2: 连续亏损熔断阈值

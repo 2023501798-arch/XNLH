@@ -78,7 +78,7 @@ class PortfolioRiskManager:
             # 尝试缩减仓位权重以匹配剩余可用保证金额度
             remaining_margin_cap = max(0.0, max_allowed_margin - (current_margin_exposure - existing_symbol_margin))
             adjusted_weight = remaining_margin_cap / total_equity
-            if adjusted_weight >= 0.10:  # 至少保留 10% 保证金预算
+            if adjusted_weight >= 0.02:  # 至少保留 10% 保证金预算
                 return True, adjusted_weight, f"Pos weight scaled down from {target_weight:.2f} to {adjusted_weight:.2f} to respect margin budget ({self.max_portfolio_exposure:.1%})"
             else:
                 return False, 0.0, f"Margin budget exceeded: projected {projected_margin:.2f} > max {max_allowed_margin:.2f}"
@@ -89,9 +89,9 @@ class PortfolioRiskManager:
         # 让 order_manager 的 0.98 扫尾逻辑接管实际下单计算
         if new_position_margin > available_margin + 1e-6:
             sweep_weight = available_margin / total_equity if total_equity > 0 else 0
-            if sweep_weight >= 0.10:
+            if sweep_weight >= 0.02:
                 return True, sweep_weight, f"Tail sweep: weight scaled down from {target_weight:.2f} to {sweep_weight:.2f} (free margin {available_margin:.2f})"
             else:
-                return False, 0.0, f"Insufficient free margin: required {new_position_margin:.2f} > free {available_margin:.2f} (sweep {sweep_weight:.1%} < 10% floor)"
+                return False, 0.0, f"Insufficient free margin: required {new_position_margin:.2f} > free {available_margin:.2f} (sweep {sweep_weight:.1%} < 2% floor)"
 
         return True, target_weight, "Portfolio risk check PASSED"
