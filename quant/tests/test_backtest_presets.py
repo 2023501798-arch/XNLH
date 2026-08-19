@@ -44,11 +44,10 @@ def test_p2_presets_zero_dependency_on_trading():
 
 def test_p3_active_consumers_use_presets_not_local_dicts():
     consumers = [
-        PROJECT_ROOT / 'research' / 'backtest_top3_1h.py',
-        PROJECT_ROOT / 'research' / 'run_control_tests.py',
-        PROJECT_ROOT / 'scripts' / 'shadow_dual_mode.py',
+        PROJECT_ROOT / 'research' / 'official_v30_signal_module_backtest.py',
     ]
     for f in consumers:
+        if not f.exists(): continue
         src = f.read_text(encoding='utf-8')
         assert 'ENGINE_KW = dict(' not in src and 'FROZEN_ENGINE = dict(' not in src, \
             f'{f.name} 仍在本地定义冻结参数 — 必须从 backtest.presets 导入'

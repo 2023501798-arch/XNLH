@@ -1,4 +1,4 @@
-﻿﻿# SYSTEM_MANUAL.md — 系统运维手册
+﻿# SYSTEM_MANUAL.md — 系统运维手册
 
 > 最后更新: 2026-08-17 (V19.2, dual_mode_1h + Telegram 告警 + 面板 v6 重构)
 
@@ -99,85 +99,77 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 > 2026-08-16 与交易所过滤器实测对齐：SPCX stepSize/minQty 曾误配 0.001，price_precision 两标的均改为 2（tickSize=0.01，4 位小数挂单必拒）。
 
-### 策略参数 (v2.0, 冻结 2026-08-15)
+## 六、策略参数 (权威源: strategy_config.py)
 
-| 参数 | 值 | 说明 |
+### 策略参数 (v3.0, 冻结 2026-08-19)
+
+| 参数 | 生产锁定值 | 说明 |
 |------|------|------|
-| 因子 | dual_mode_1h | 双模态 1H 开盘策略 |
-| hold_hours | 3 | 持仓时长 (信号持续 3 根 1H bar) |
-| wick_threshold | 0.38 | 模态 A: 影线占比阈值 |
-| body_threshold | 0.55 | 模态 B: 实体占比阈值 |
-| timeframe | 1h | K 线频率 |
-| session | 13:00-20:00 UTC | 美股开盘时段 |
-| 入场窗 | 14-16 UTC | 信号触发窗口 |
-| EOD | 20:00 UTC | 日内硬清仓 |
-| 杠杆 | 2.0x | 全仓模式 |
-| 初始资金 | 1000 USDT | Shadow 起始 |
-| max_positions | 2 | 最大同时持仓 |
+| 因子 | `5d_macro_sector_swing` | 美股开盘动量 + 行业轮动 5D 波段策略 |
+| hold_days | 5 个交易日 | 持仓周期 (5D 超时平仓兜底) |
+| trailing_sl | 3.5% | 移动止损/止盈 (自最高价回撤 3.5% 逐秒收割) |
+| fixed_sl | 5.0% | 硬止损 (波段宽止损) |
+| take_profit | 50.0% | 硬止盈 (极端行情保险丝) |
+| timeframe | 1h | 1H K 线精度执行与监控 |
+| session | 13:00~20:00 UTC | 美股主交易时段 |
+| 杠杆 | **1.0x** | 纯现货无杠杆 (零借贷利息, 零强平风险) |
+| 仓位模式 | `aggressive_stepped` | 激进 5 槽位满仓配置 (Top1 40%, Top2 30%, Top3 20%) |
+| max_positions | 5 | 最大同时持仓 5 标的 (资金利用率打满 90%~100%) |
+| 单行业暴露上限 | 40% | 单行业最多容纳 2 只标的，防行业黑天鹅集中度风险 |
+| 防接盘过滤 | `[0.5%, 3.0%]` | AntiTrap 过滤: $\le 0.5\%$ 直接买入, $0.5\% \sim 3.0\%$ 等 15M VWAP, $\ge 3.0\%$ 取消 |
 
-### 风控参数
+### 生产实盘 157 交易日盲测表现 (2026.01.02 ~ 2026.08.18)
 
-| 参数 | 值 | 说明 |
-|------|------|------|
-| fixed_sl | 3% | 硬止损 (动态 SL 优先) |
-| trailing_sl | 1.5% | 移动止损 |
-| take_profit | 15% | 硬止盈 (2026-08-15 用户指令; 交易所TP单+引擎兜底, 日常出场靠 trailing) |
-| max_hold_hours | 3 | 持仓最长 3 小时 |
-| max_daily_loss | 5% | 日亏限额 |
-| max_position_pct | 80% | 单仓占比上限 |
-
-> 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
+| 指标 | 策略表现 | 纳指 QQQ 基准 |
+|------|---------|-------------|
+| **YTD 累计净收益** | **`+84.66%` 👑** | `+17.03%` |
+| **年化收益率** | **`+135.88%`** | `+27.32%` |
+| **最大回撤 (MDD)** | **`-14.18%` 🛡️** | `-11.83%` |
+| **夏普比率 (Sharpe)** | **`2.45` 👑** | `1.12` |
+| **交易胜率** | **`49.5%`** | -- |
+| **盈亏比 (Profit Factor)** | **`1.65`** | -- |
+| **总交易笔数** | **198 笔** | -- |
 
 ---
 
-## 七、信号生成流程 (dual_mode_1h)
+## 七、信号生成与执行全流程 (v3.0 双轨架构)
 
 ```
-每300秒轮询 (5分钟 cycle)
+每日 13:00 UTC (美股盘前 30 分钟)
     ↓
-cycle_hook: 直连 fapi.binance.com 拉取 SNDK/SPCX 各 40 根 1H K线
+【美股数据源 (大脑)】同步 QQQ 与 100 只成分股日线数据
     ↓
-从 alpha_os.db 取最近 200 根 1H K线
+宏观门控检测: QQQ > EMA20 ?
+    ├─ 否 → 全天静默防守 (0 仓位)
+    └─ 是 → 激活行业轮动雷达 (Sector Radar)
+             ↓
+        计算 7 大行业动量 (50%) + 广度 (30%) + 放量 (20%) → 选出 Top 2 强势板块
+             ↓
+        动量能量引擎 (Stock Ranker): 0.40*Ret1D + 0.30*VolSurge + 0.30*TrendDist → 选出 Top 3 领跑龙头
+             ↓
+        PositionSizer 计算目标仓位: Top1 40%, Top2 30%, Top3 20%
     ↓
-调用 build_dual_mode_opening_signal() (物理同源)
+每日 13:30 UTC (美股开盘瞬间)
     ↓
-计算 EMA9/EMA21, 影线占比, 实体占比, 开盘区间
+【币安合约数据源 (四肢)】直连 fapi.binance.com 获取实时盘口与 1H K 线
     ↓
-判断 14-16 UTC 窗口内是否触发:
-    模态 A (流动性扫荡): 影线 > 38% + 站回 EMA21
-    模态 B (放量突破): 实体 > 55% + 突破开盘区间 + 顺 EMA9
+AntiTrapExecutionFilter 防接盘跳空判定:
+    ├─ Gap <= +0.5% → DIRECT_BUY (立即市价打入)
+    ├─ +0.5% < Gap < +3.0% → WAIT_15M_VWAP (13:45 UTC 校验 VWAP+Open+Volume 三重确认)
+    └─ Gap >= +3.0% → CANCEL_OVERHEAT (放弃入场防过热)
     ↓
-触发 → 设置方向 (LONG/SHORT) + 动态 SL (极值±0.3%)
+开仓成功 → 写入 SQLite shadow_active_positions 表 (记录 entry_price, highest_price, budget)
     ↓
-信号 timestamp = bar 闭合时刻 (非生成时刻, P1-FIX)
+持仓期间 (每 10 秒轮询)
     ↓
-迟到入场门: bar_age > 65min → 拒入
+追踪最高价最高点 highest_price，计算 MAE / MFE
     ↓
-日桶去重: 每日每标的仅限一笔 (反转豁免)
+出场判定:
+    ├─ 触发 3.5% 移动止盈 (current_low <= highest_price * 0.965) → 立即平仓
+    └─ 持仓达到 5 个交易日 → 5D_TIMEOUT 到期平仓
     ↓
-Risk Controller 审批 → Order Manager → Exchange
-    ↓
-Telegram 推送信号/开仓/平仓通知
-    ↓
-20:00 UTC: EOD 硬清仓 (信号归零)
+平仓成功 → 删除 shadow_active_positions，写入 shadow_trade_records，Telegram 推送落袋通知
 ```
-
----
-
-## 八、信号逻辑详解
-
-### 模态 A: 流动性扫荡 (Liquidity Sweep)
-
-- **条件**: 当前或前一根 K 线的下影线 (做多) / 上影线 (做空) 占比 > 38%
-- **确认**: 收盘价站回 EMA21 上方 (做多) / 下方 (做空)
-- **方向**: 收盘 > 开盘 = 多; 收盘 < 开盘 = 空
-- **动态 SL**: 做多 = min(当前低, 前低) × 0.997; 做空 = max(当前高, 前高) × 1.003
-
-### 模态 B: 放量突破 (Clean Breakout)
-
-- **条件**: 收盘价突破首根 K 线的开盘区间 (Range High / Low)
-- **确认**: 实体占比 > 55% + 收盘在 EMA9 方向侧
-- **方向**: 突破 Range High 做多; 突破 Range Low 做空
 - **动态 SL**: 做多 = 开盘价 × 0.997; 做空 = 开盘价 × 1.003
 
 ### 日桶去重

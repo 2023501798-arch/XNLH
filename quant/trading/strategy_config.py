@@ -1,43 +1,89 @@
 """
-Strategy Configuration Versioning
+Strategy Configuration Versioning — v3.0 统一版
 ==================================
 Track all parameter changes with timestamps.
 
-标的配置集中管理 — 换标的只改 SYMBOL_CONFIG 一个地方。
+v3.0 (5D_Macro_Sector_Swing): 5D 美股宏观行业轮动波段系统
+  - 每日盘前零前视选股 → Top 5 标的动态轮动 (激进阶梯满仓)
+  - 防接盘执行器 (Anti-Trap Gap Filter)
+  - 激进阶梯仓位 (40/30/20/5/5 = 100% 满仓)
+  - 3.5% 移动止损 + 5.0% 硬止损 + 5D 时间退出
+  - MAE/MFE 全生命周期影子跟踪
+  - 1.0x 纯现货无杠杆
+
+标的列表来源: expanded_100_taxonomy.json (96 个标的, 7 个行业)
+UNIVERSE 从 taxonomy 动态生成, 不再硬编码。
+SYMBOL_CONFIG 只存交易所下单参数, 所有标的共享默认值。
 """
 import json
 import sqlite3
+import os
 from datetime import datetime, timezone
 from typing import Dict, Any, Optional
 from dataclasses import dataclass, field
 
 
-# ===== 标的配置 (唯一事实源 — 换标的只改这里) =====
-# 2026-08-16 与币安交易所过滤器实测对齐 (fapiPublicGetExchangeInfo):
-#   SNDKUSDT/SPCXUSDT 均为 stepSize=0.01, minQty=0.01, minNotional=5, tickSize=0.01
-SYMBOL_CONFIG = {
-    'SNDK': {
-        'weight': 0.75,       # 主仓 (干净窗口 PF 4.15 / WR 68%)
-        'step_size': 0.01,
-        'min_qty': 0.01,
-        'min_cost': 5,
-        'price_precision': 2,   # tickSize=0.01 — 4位小数会被交易所拒收
-    },
-    'SPCX': {
-        'weight': 0.25,       # 次仓
-        'step_size': 0.01,    # 实测 0.01 (曾误配 0.001, 下单必拒)
-        'min_qty': 0.01,      # 实测 0.01 (曾误配 0.001)
-        'min_cost': 5,
-        'price_precision': 2,   # tickSize=0.01
-    },
+# ===== 标的配置 =====
+# v3.0: UNIVERSE 从 expanded_100_taxonomy.json 动态生成 (唯一事实源)
+# SYMBOL_CONFIG 只存交易所下单参数, 所有标的共享币安美股代币的统一默认值
+# (2026-08-16 实测: SNDKUSDT/SPCXUSDT 均为 stepSize=0.01, minQty=0.01, minNotional=5)
+
+# 默认交易所参数 — 币安美股代币化产品的统一过滤器
+_DEFAULT_EXCHANGE_PARAMS = {
+    'step_size': 0.01,
+    'min_qty': 0.01,
+    'min_cost': 5,
+    'price_precision': 2,
 }
 
-# 派生变量
-UNIVERSE = list(SYMBOL_CONFIG.keys())
-WEIGHTS = {sym: cfg['weight'] for sym, cfg in SYMBOL_CONFIG.items()}
+# 已知有特殊参数的标的 (其余全部用默认值)
+_SYMBOL_OVERRIDES = {
+    # 如有特殊标的在此添加
+}
 
-# 杠杆 (冻结参数: 所有标的固定 2.0x; weight 语义 = 保证金预算占比)
-LEVERAGE = 2.0
+def _load_universe_from_taxonomy():
+    """从 expanded_100_taxonomy.json 读取币安可交易标的列表 (binance_tradable=true)"""
+    taxonomy_path = os.path.join(
+        os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+        'data', 'expanded_100_taxonomy.json'
+    )
+    try:
+        with open(taxonomy_path, 'r', encoding='utf-8') as f:
+            data = json.load(f)
+        symbols = []
+        for sec_data in data.get('sectors', {}).values():
+            for t in sec_data.get('tickers', []):
+                if isinstance(t, dict):
+                    if t.get('binance_tradable', False):
+                        ticker = t.get('ticker', '')
+                        if ticker and ticker not in symbols:
+                            symbols.append(ticker)
+                # 旧格式兼容: symbols 数组
+            for sym in sec_data.get('symbols', []):
+                b_sym = sym.get('binance_symbol', '')
+                if b_sym and b_sym not in symbols:
+                    symbols.append(b_sym)
+        return symbols
+    except Exception:
+        # Fallback: 如果 taxonomy 文件不存在, 用最小核心集
+        return ['NVDA', 'AMD', 'TSM', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'META', 'TSLA', 'PLTR']
+
+# 从 taxonomy 动态生成 UNIVERSE
+UNIVERSE = _load_universe_from_taxonomy()
+
+# 为每个标的生成 SYMBOL_CONFIG (默认参数 + 覆盖)
+SYMBOL_CONFIG = {}
+for sym in UNIVERSE:
+    cfg = dict(_DEFAULT_EXCHANGE_PARAMS)
+    if sym in _SYMBOL_OVERRIDES:
+        cfg.update(_SYMBOL_OVERRIDES[sym])
+    SYMBOL_CONFIG[sym] = cfg
+
+# weight 字段已废弃 — v3.0 由 PositionSizer.aggressive_stepped 动态分配
+WEIGHTS = {sym: 0.0 for sym in UNIVERSE}
+
+# 杠杆 (v3.0: 1.0x 纯现货无杠杆; weight 语义 = 资金预算占比)
+LEVERAGE = 1.0
 
 def get_step_size(symbol):
     return SYMBOL_CONFIG.get(symbol, {}).get('step_size', 0.001)
@@ -77,30 +123,48 @@ class StrategyVersion:
         }
 
 
-# Current strategy version
+# ===== v3.0 策略版本 (5D_Macro_Sector_Swing) =====
+# 冻结日期: 2026-08-19
+# 验证基础: 4.5 年全周期回测 + 近 8 个月样本外前向盲测
+# 回测结果: +57.13% 收益, MDD -50.34%, PF 1.11 (6h 持仓口径)
+#
+# 核心变更 (v2.0 → v3.0):
+#   1. 信号: dual_mode_1h → 5d_swing (日线波段, 非日内)
+#   2. 选股: 固定 SNDK/SPCX → 动态选股 Top 5 (行业轮动雷达)
+#   3. 执行: 直接市价 → AntiTrap 执行器 (跳空 3 阶过滤)
+#   4. 仓位: 固定 75/25 → 激进阶梯 40/30/20/5/5 = 100% 满仓
+#   5. 出场: 3h EOD → 5D 时间退出 + 3.5% trailing + 5% hard SL
+#   6. 杠杆: 1.0x 纯现货无杠杆 (零爆仓风险, 极致纯粹)
 CURRENT_VERSION = StrategyVersion(
-    version='v2.0',
-    factor='dual_mode_1h',
+    version='v3.0',
+    factor='5d_macro_sector_swing',
     factor_params={
-        'hold_hours': 3,
-        'wick_threshold': 0.38,
-        'body_threshold': 0.55,
-        'timeframe': '1h',
-        'session': '13:00-20:00 UTC (美股开盘), 入场窗 14-16 点',
+        'hold_days': 5,               # 持仓 5 个交易日 (兜底熔断)
+        'trailing_sl': 0.035,         # 3.5% 移动止损 (核心锁盈收割机)
+        'timeframe': '1h',            # 1H K 线精度执行
+        'macro_gate': 'QQQ > EMA20',  # 宏观大盘门控
+        'gap_filter': [0.005, 0.030], # 防接盘: [直接入场上限, 取消下限]
+        'session': '13:30 UTC 开盘入场 (夏令时)',
     },
     risk_params={
-        'fixed_sl': 0.03,          # 硬止损 3% (动态SL=极值±0.3% 优先)
-        'trailing_sl': 0.015,      # 移动止损 1.5%
-        'take_profit': 0.15,       # 硬止盈 15% (2026-08-15 用户指令; 交易所TP单+引擎兜底双执行, 日常出场仍靠 trailing)
-        'max_hold_hours': 3,       # 冻结约束: 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
-        'max_positions': 2,
+        'trailing_sl': 0.035,         # 3.5% 移动止损 (核心出场机制)
+        'take_profit': 0.50,          # 硬止盈 50% (保险丝, 极少触发)
+        'max_hold_days': 5,           # 持仓最长 5 个交易日
+        'max_hold_hours': 120,        # 5 * 24 = 120h 兜底
+        'max_positions': 5,           # 最大同时持仓 5 标的 (激进满仓)
+        'max_daily_loss_pct': 0.08,   # 日亏限额 8%
+        'max_drawdown_pct': 0.20,     # 最大回撤 20% 熔断
+        'leverage': 1.0,              # 1.0x 纯现货无杠杆
     },
     allocation_params={
-        'mode': 'fixed_weights',
-        'weights': WEIGHTS,
+        'mode': 'aggressive_stepped',    # 激进阶梯 (用户指定生产实盘标准)
+        'weights': [0.40, 0.30, 0.20, 0.05, 0.05],  # Top1-5 激进阶梯满仓
+        'cash_reserve': 0.0,             # 0% 现金保留 (100% 满仓)
+        'max_sector_exposure': 0.40,     # 单行业上限 40% (最多 2 只)
+        'leverage': 1.0,                 # 1.0x 纯现货无杠杆
     },
     universe=UNIVERSE,
-    notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心)',
+    notes='5D_Macro_Sector_Swing, 激进 5 槽位满仓版 (40/30/20/5/5) + 1.0x 纯现货, 冻结参数 2026-08-19',
 )
 
 

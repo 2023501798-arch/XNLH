@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>全景核心逻辑指南 · 逐条真伪核验 — XNLH v3.0 · 2026-08-19</title>
+<link rel="stylesheet" href="_shared/css/report.css" onerror="this.remove()">
+<style>
+@font-face{font-family:'JetBrains Mono';src:url('_shared/fonts/JetBrainsMono-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'JetBrains Mono';src:url('_shared/fonts/JetBrainsMono-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+@font-face{font-family:'Instrument Sans';src:url('_shared/fonts/InstrumentSans-Regular.ttf') format('truetype');font-weight:400;font-display:swap}
+@font-face{font-family:'Instrument Sans';src:url('_shared/fonts/InstrumentSans-Bold.ttf') format('truetype');font-weight:700;font-display:swap}
+:root{
+  --bg:#0d1117;--panel:#161f2b;--panel2:#1b2634;
+  --ink:#e6edf3;--ink2:#9aa7b5;--ink3:#6b7a8c;
+  --accent:#4fd1c5;--accent2:#7ee3d8;
+  --red:#e5534b;--red-bg:rgba(229,83,75,.08);
+  --orange:#e8833a;--yellow:#d9a410;--yellow-bg:rgba(217,164,16,.08);
+  --green:#57ab5a;--green-bg:rgba(87,171,90,.08);
+  --blue:#539bf5;--blue-bg:rgba(83,155,245,.08);
+  --teal-bg:rgba(79,209,197,.08);
+  --line:#243040;--mono:'JetBrains Mono',Consolas,monospace;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{background:var(--bg);color:var(--ink);font-family:'Noto Sans SC',-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;font-size:15px;line-height:1.75}
+.page{max-width:1080px;margin:0 auto;padding:0 32px 120px}
+.hero{padding:84px 0 52px;border-bottom:1px solid var(--line);position:relative;overflow:hidden}
+.hero::before{content:'';position:absolute;top:-180px;right:-120px;width:560px;height:560px;border-radius:50%;background:radial-gradient(circle,rgba(79,209,197,.10) 0%,transparent 62%)}
+.hero::after{content:'';position:absolute;bottom:-220px;left:-140px;width:520px;height:520px;border-radius:50%;background:radial-gradient(circle,rgba(229,83,75,.07) 0%,transparent 60%)}
+.hero .kicker{display:inline-flex;align-items:center;gap:10px;font-family:var(--mono);font-size:12px;letter-spacing:.22em;color:var(--accent);text-transform:uppercase;margin-bottom:22px}
+.hero .kicker .dot{width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 12px var(--accent);animation:pulse 2s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.35}}
+.hero h1{font-size:clamp(30px,4.5vw,44px);font-weight:800;line-height:1.22;letter-spacing:-.01em;margin-bottom:18px;position:relative;z-index:1}
+.hero h1 em{font-style:normal;color:var(--accent);position:relative}
+.hero .lede{max-width:780px;color:var(--ink2);font-size:16.5px;position:relative;z-index:1}
+.hero .lede strong{color:var(--ink)}
+.verdict{margin-top:32px;display:flex;gap:14px;flex-wrap:wrap;position:relative;z-index:1}
+.verdict .v-item{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px 22px;min-width:140px}
+.verdict .v-item .n{font-family:var(--mono);font-size:30px;font-weight:700;line-height:1.1}
+.verdict .v-item .l{font-size:12px;color:var(--ink3);letter-spacing:.08em;margin-top:4px}
+.v-item.g .n{color:var(--green)}.v-item.r .n{color:var(--red)}.v-item.y .n{color:var(--yellow)}.v-item.na .n{color:var(--ink3)}
+.sec{padding:60px 0 8px}
+.sec-head{display:flex;align-items:baseline;gap:18px;margin-bottom:10px}
+.sec-head .idx{font-family:var(--mono);font-size:13px;color:var(--accent);letter-spacing:.2em}
+.sec-head h2{font-size:26px;font-weight:750;letter-spacing:-.01em}
+.sec-sub{color:var(--ink2);font-size:14.5px;margin-bottom:26px;max-width:840px}
+.toc{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin:26px 0 8px}
+.toc a{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:15px 18px;text-decoration:none;color:var(--ink);transition:.2s}
+.toc a:hover{border-color:var(--accent);transform:translateY(-2px)}
+.toc .t-idx{font-family:var(--mono);font-size:12px;color:var(--accent);flex-shrink:0}
+.toc .t-name{font-size:14.5px;font-weight:600}
+.toc .t-desc{font-size:12px;color:var(--ink3);margin-top:2px}
+/* verify table */
+.vtable{width:100%;border-collapse:collapse;font-size:13.5px;margin-top:8px;background:var(--panel);border-radius:12px;overflow:hidden;border:1px solid var(--line)}
+.vtable th{background:var(--panel2);padding:12px 14px;text-align:left;font-size:11.5px;letter-spacing:.08em;color:var(--ink3);text-transform:uppercase;font-family:var(--mono);border-bottom:1px solid var(--line)}
+.vtable td{padding:13px 14px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--ink2)}
+.vtable tr:last-child td{border-bottom:none}
+.vtable td:first-child{color:var(--ink);font-weight:600;width:220px}
+.vtable code{font-size:.86em}
+.tag{display:inline-block;font-family:var(--mono);font-size:11px;padding:2.5px 9px;border-radius:5px;font-weight:600;white-space:nowrap}
+.tag.ok{background:var(--green-bg);color:var(--green);border:1px solid rgba(87,171,90,.35)}
+.tag.bad{background:var(--red-bg);color:var(--red);border:1px solid rgba(229,83,75,.35)}
+.tag.part{background:var(--yellow-bg);color:var(--yellow);border:1px solid rgba(217,164,16,.35)}
+.tag.na{background:var(--panel2);color:var(--ink3);border:1px solid var(--line)}
+.group-head{background:linear-gradient(90deg,var(--teal-bg),transparent 60%)!important;padding:14px 16px!important}
+.group-head td{border-bottom:1px solid var(--line)!important;font-size:14px;font-weight:700;color:var(--accent)!important;font-family:inherit!important}
+code{font-family:var(--mono);font-size:.88em;background:var(--panel2);border:1px solid var(--line);border-radius:5px;padding:1.5px 6px;color:var(--accent2)}
+.callout{border-radius:14px;padding:24px 28px;margin:22px 0;position:relative}
+.callout.red{background:linear-gradient(135deg,rgba(229,83,75,.12),rgba(229,83,75,.04));border:1px solid rgba(229,83,75,.35)}
+.callout.amber{background:linear-gradient(135deg,rgba(245,166,35,.10),rgba(245,166,35,.03));border:1px solid rgba(245,166,35,.3)}
+.callout.blue{background:linear-gradient(135deg,rgba(83,155,245,.10),rgba(83,155,245,.03));border:1px solid rgba(83,155,245,.3)}
+.callout.teal{background:linear-gradient(135deg,rgba(79,209,197,.10),rgba(79,209,197,.03));border:1px solid rgba(79,209,197,.3)}
+.callout .c-tag{font-family:var(--mono);font-size:11px;letter-spacing:.2em;margin-bottom:10px;display:block}
+.callout.red .c-tag{color:var(--red)}.callout.amber .c-tag{color:#f5a623}.callout.blue .c-tag{color:var(--blue)}.callout.teal .c-tag{color:var(--accent)}
+.callout .c-title{font-size:18px;font-weight:700;margin-bottom:8px}
+.callout p{color:var(--ink2);font-size:14.5px}
+.callout p+p{margin-top:8px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:18px;margin-top:20px}
+@media(max-width:860px){.grid2{grid-template-columns:1fr}}
+.chart-card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:20px 22px}
+.chart-card h4{font-size:14px;font-weight:650;color:var(--ink2);margin-bottom:4px}
+.chart-card .c-note{font-size:12px;color:var(--ink3);margin-bottom:12px}
+#pieChart{height:240px}#numChart{height:240px}#fixChart{height:250px}
+/* number story */
+.numstory{display:flex;flex-direction:column;gap:14px;margin-top:8px}
+.num-row{display:flex;gap:18px;align-items:stretch;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 22px}
+.num-row .nv{font-family:var(--mono);font-size:26px;font-weight:700;min-width:150px;line-height:1.2}
+.num-row .nd{font-size:13.5px;color:var(--ink2)}
+.num-row .nd b{color:var(--ink)}
+.num-row .nd .src{font-family:var(--mono);font-size:11.5px;color:var(--ink3);display:block;margin-top:4px}
+.nv.a{color:var(--red)}.nv.b{color:var(--yellow)}.nv.c{color:var(--blue)}
+/* impl cards */
+.impl-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin-top:16px}
+.impl{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:18px 20px;position:relative}
+.impl .i-badge{position:absolute;top:18px;right:18px;font-family:var(--mono);font-size:10.5px;padding:3px 8px;border-radius:5px}
+.impl h4{font-size:14.5px;font-weight:700;margin-bottom:6px;padding-right:70px}
+.impl p{font-size:12.8px;color:var(--ink2)}
+.impl .i-file{font-family:var(--mono);font-size:11.5px;color:var(--ink3);margin-top:8px;display:block}
+/* fix status */
+.fix-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:12px;margin-top:16px}
+.fix-item{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px 16px;font-size:13.5px}
+.fix-item .fi-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:6px}
+.fix-item .fi-id{font-family:var(--mono);font-size:11.5px;font-weight:700;color:var(--ink2)}
+.fix-item p{color:var(--ink2);font-size:12.8px}
+.foot{margin-top:80px;padding-top:28px;border-top:1px solid var(--line);color:var(--ink3);font-size:12.5px;font-family:var(--mono);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.badge-row{display:flex;gap:10px;flex-wrap:wrap;margin:18px 0 6px}
+.badge{font-family:var(--mono);font-size:12px;padding:6px 14px;border-radius:8px;border:1px solid var(--line);color:var(--ink2);background:var(--panel)}
+.badge b{color:var(--accent)}
+ul.tight{margin:8px 0 0 18px;color:var(--ink2);font-size:14px}
+ul.tight li{margin-bottom:6px}
+ul.tight li b{color:var(--ink)}
+</style>
+</head>
+<body>
+<div class="page">
+
+<!-- ================= HERO ================= -->
+<header class="hero">
+  <div class="kicker"><span class="dot"></span>FACT-CHECK · CORE LOGIC GUIDE vs CODEBASE</div>
+  <h1>《全景核心逻辑指南》<br><em>逐条真伪核验报告</em></h1>
+  <p class="lede">把指南的 30 项可验证声明逐条对照<strong>今日 14:23 最新代码</strong>（重建后）。总体判定：这份指南是 <strong>1/3 真实代码 + 1/3 回测内联实现 + 1/3 设计愿景（含 v2.0 遗产）</strong>的三层混合体。按它理解系统会被三处严重误导：<strong>"100% 物理同源"（仍只导入不调用，且虚假声明已写进脚本 docstring）、"+148.76% YTD"（出自止损变体研究，非系统口径）、"币安合约当双手"（v3.0 real 模式实际不下任何单）</strong>。</p>
+  <div class="verdict">
+    <div class="v-item g"><div class="n">10</div><div class="l">属实</div></div>
+    <div class="v-item r"><div class="n">11</div><div class="l">失实</div></div>
+    <div class="v-item y"><div class="n">8</div><div class="l">部分属实</div></div>
+    <div class="v-item na"><div class="n">1</div><div class="l">无法验证</div></div>
+  </div>
+  <div class="badge-row">
+    <span class="badge">核验基准 <b>2026-08-19 14:23 代码快照</b></span>
+    <span class="badge">对照文件 <b>17 个</b></span>
+    <span class="badge">策略逻辑并行实现 <b>4 套</b></span>
+  </div>
+</header>
+
+<!-- ================= TOC ================= -->
+<nav class="toc">
+  <a href="#s1"><span class="t-idx">01</span><div><div class="t-name">绩效数字审计</div><div class="t-desc">三个互相冲突的 YTD</div></div></a>
+  <a href="#s2"><span class="t-idx">02</span><div><div class="t-name">逐条核验矩阵</div><div class="t-desc">30 项声明真伪判定</div></div></a>
+  <a href="#s3"><span class="t-idx">03</span><div><div class="t-name">同源断言终审</div><div class="t-desc">四套并行实现问题</div></div></a>
+  <a href="#s4"><span class="t-idx">04</span><div><div class="t-name">重建进展复检</div><div class="t-desc">昨日 30 项漏洞最新状态</div></div></a>
+  <a href="#s5"><span class="t-idx">05</span><div><div class="t-name">收敛建议</div><div class="t-desc">让指南成为真规格书</div></div></a>
+</nav>
+
+<!-- ================= S1 数字审计 ================= -->
+<section class="sec" id="s1">
+  <div class="sec-head"><span class="idx">01</span><h2>绩效数字审计：指南引用的是哪一份收益？</h2></div>
+  <p class="sec-sub">指南宣称"2026 年初至今 157 天实测：收益 +148.76%，夏普 2.73，盈亏比 2.26，最大回撤 -16.66%"。这组数字全部来自 <code>docs/DECISIONS.md</code> L18 —— 但那是<strong>止损方案对比研究</strong>（3.5% trailing vs 吊灯止损）里 3.5% 变体的数字，不是 v3.0 系统的口径。同一个 DECISIONS.md 里还躺着另外两组数字。</p>
+
+  <div class="numstory">
+    <div class="num-row">
+      <div class="nv a">+148.76%</div>
+      <div class="nd"><b>指南引用的数字</b> — 止损变体研究（3.5% trailing 组），夏普 2.73 / PF 2.26 / MDD -16.66% / 平均持仓 1.2 天。注意：PF（盈亏因子）在指南中被误标为"盈亏比"。<span class="src">docs/DECISIONS.md:18 · 变体对比口径 · 非系统冻结参数口径</span></div>
+    </div>
+    <div class="num-row">
+      <div class="nv b">+84.7%</div>
+      <div class="nd"><b>v3.0 参数对照表里的 1.0x 系统口径</b> — MDD -14.2%。与今早项目扫描记录的 +84.66% / 夏普 2.45 / MDD -14.18% 同源。<span class="src">docs/DECISIONS.md:41 参数变更对照表</span></div>
+    </div>
+    <div class="num-row">
+      <div class="nv c">+81.79%</div>
+      <div class="nd"><b>40/30/20 满仓 198 笔样本外口径</b> — MDD -14.48%，夏普 2.39。同文件第三组数字。<span class="src">docs/DECISIONS.md:28</span></div>
+    </div>
+  </div>
+
+  <div class="grid2">
+    <div class="chart-card">
+      <h4>同一策略库内的 YTD 数字漂移</h4>
+      <div class="c-note">三组数字来自不同脚本/不同口径，未经统一基线</div>
+      <div id="numChart"></div>
+    </div>
+    <div class="chart-card">
+      <h4>指南 30 项声明核验分布</h4>
+      <div class="c-note">对照 2026-08-19 14:23 代码快照</div>
+      <div id="pieChart"></div>
+    </div>
+  </div>
+
+  <div class="callout red">
+    <span class="c-tag">WHY THIS MATTERS</span>
+    <div class="c-title">回测摩擦口径同样在漂移</div>
+    <p>指南称"真实计提 0.05% Taker + 0.02% 滑点"。实测：<code>official_v30_signal_module_backtest.py</code> 收取的是 <strong>0.07% taker（L179），滑点完全没有实现</strong>；docstring 自己写的"0.05% + 0.02% 滑点"与代码不符；融资利息仅在 leverage&gt;1 时计提。也就是说，+148.76% 与 +84.7% 这些数字本身也是在不同摩擦假设下产出的——<strong>引用任何绩效数字前，必须绑定产出脚本 + PARAM_HASH</strong>。</p>
+  </div>
+</section>
+
+<!-- ================= S2 核验矩阵 ================= -->
+<section class="sec" id="s2">
+  <div class="sec-head"><span class="idx">02</span><h2>逐条核验矩阵 — 30 项声明</h2></div>
+  <p class="sec-sub">判定依据全部为今日代码快照的可执行证据（行号可复查）。<span class="tag ok">属实</span> = 代码与声明一致；<span class="tag bad">失实</span> = 声明描述的机制不存在或相反；<span class="tag part">部分属实</span> = 机制存在但口径/范围与声明有出入。</p>
+
+  <table class="vtable">
+    <tr><th style="width:225px">指南声明</th><th style="width:86px">判定</th><th>代码实况</th></tr>
+
+    <tr class="group-head"><td colspan="3">A · 数据架构（5 项）</td></tr>
+    <tr><td>双数据流：美股 DB 大脑 + 币安合约双手</td><td><span class="tag part">部分</span></td><td>数据架构属实（<code>us_market_100_universe.db</code> + <code>market_universe_4m.db</code>）；但"双手"侧 v3.0 引擎不下任何单（见 C 组）</td></tr>
+    <tr><td>94 只美股、7 大板块</td><td><span class="tag part">部分</span></td><td>taxonomy 实测 <strong>7 板块 / 93 只美股</strong>；指南自身另一处写"5 大高贝塔核心行业"，内部矛盾</td></tr>
+    <tr><td>25 只币安可交易合约池</td><td><span class="tag bad">失实</span></td><td>实测 <code>binance_tradable</code> 共 <strong>35 只</strong>，且混入 QQQ/SPY/SOXX/SOXL/TQQQ/EWY/KORU 等 <strong>ETF</strong>——含 3 倍杠杆 ETF（SOXL/TQQQ），与"1.0x 纯现货"叙事冲突；QQQ 本身（宏观门禁标的）也在候选池里</td></tr>
+    <tr><td>数据库 100% 纯 UTC</td><td><span class="tag ok">属实</span></td><td>币安侧 ts 为 UTC（<code>pd.to_datetime(..., utc=True)</code>）；美股侧为交易日日期，无时区混入</td></tr>
+    <tr><td>每日 13:00 UTC（盘前 30 分钟）输入数据</td><td><span class="tag ok">属实</span></td><td>run_real <code>hour_utc == 13</code> 触发选股；MarketCalendar cutoff 12:59 UTC 设计存在</td></tr>
+
+    <tr class="group-head"><td colspan="3">B · 选股漏斗（9 项）</td></tr>
+    <tr><td>QQQ &gt; EMA20 宏观门禁，破位全空仓</td><td><span class="tag ok">属实</span></td><td>回测 L79 与实盘 <code>universe_selector.py:91</code> 完全一致，<code>&lt; cur_ts</code> 零前视</td></tr>
+    <tr><td>Sector Score = 50×Ret3D + 60×(Breadth−0.5) + 20×min(VolExp,3)</td><td><span class="tag part">部分</span></td><td>公式骨架两侧一致（回测 L93 ≡ SectorRadar L83-87），但指南省略了 clip 截断（动量 ±125 / 量能 ±30）；实盘另有<strong>妖股排查降权 ×0.5</strong>与<strong>自适应行业扩展 Top2→4</strong>，指南未提且回测没有</td></tr>
+    <tr><td>选 Top 2 最强行业</td><td><span class="tag part">部分</span></td><td>回测固定 Top 2（L98）；实盘自适应扩展到最多 4 个行业凑够 5 只可交易标的</td></tr>
+    <tr><td>Breadth 必须 &gt; 50%</td><td><span class="tag bad">失实</span></td><td>无此硬门禁——广度只是打分项，breadth=30% 的板块照样可以靠动量分登顶</td></tr>
+    <tr><td>个股打分 = 0.40×Ret1D + 0.30×min(VolSurge,3)×5 + 0.30×TrendDist</td><td><span class="tag part">部分</span></td><td>这<strong>正是回测内联公式</strong>（official L117）；实盘 StockRanker 是另一套（gap×0.35 + vol×0.875 + trend×0.15，外加 gap≥0.2% 硬门禁）——指南把回测的公式当成了系统公式</td></tr>
+    <tr><td>Top 3 ~ Top 5 龙头</td><td><span class="tag part">部分</span></td><td>代码处处 Top 3（run_real L258 <code>top_k_stocks=3</code>、回测 L123 <code>candidates[:3]</code>）；PositionSizer 支持 5 槽但没有任何调用方使用</td></tr>
+    <tr><td>Top 4~5 各 5% 备选槽位；前三名被放弃时递补顶上</td><td><span class="tag bad">失实</span></td><td><strong>递补机制不存在</strong>：候选先截断为 Top 3 再执行，CANCEL_OVERHEAT 直接 <code>continue</code>，无任何第 4/5 名顶补逻辑（引擎 L352-354）。问答里"AMD/TSM 立即顶上"描述的是不存在的机制</td></tr>
+    <tr><td>单行业最大暴露 40%（最多 2 只）</td><td><span class="tag part">部分</span></td><td><strong>回测有</strong>（L209-220 单行业 ≤2 只约束）；<strong>实盘引擎无任何行业约束</strong>——同行业 Top1+Top2 可占 70%</td></tr>
+    <tr><td>达标不足 5 只 → 部分仓位 + 剩余现金</td><td><span class="tag ok">属实</span></td><td>阶梯截断语义两侧一致（40/30/20 = 90% + 10% 现金）</td></tr>
+
+    <tr class="group-head"><td colspan="3">C · 进场执行（4 项）</td></tr>
+    <tr><td>13:30 UTC 美股开盘真实跳空，Gap 三阶过滤（0.5% / 3.0%）</td><td><span class="tag part">部分</span></td><td>阈值属实（execution_filter 0.5/3.0）；但<strong>实盘触发在 13:00</strong>（非 13:30），gap 基准是"最新 1H bar open vs 倒数第二根 1H bar close"——即 <strong>13:00 对 12:00 的一小时盘前 gap，不是隔夜 gap</strong>（run_real L117-134）；<strong>回测完全没有 AntiTrap 建模</strong></td></tr>
+    <tr><td>13:45 三重确认：15M Close &gt; VWAP 且 &gt; Open 且量 ≥ 20 日均量</td><td><span class="tag bad">失实</span></td><td>三条件的代码实现确实与指南一字不差（execution_filter L130-152）——但 <strong>run_real 从不传入 15M 数据</strong>，所有 WAIT 档候选在引擎 L356-359 被直接丢弃（仅打印 PENDING）。该过滤器从未真正运行过一次</td></tr>
+    <tr><td>币安合约当双手：市价单秒进、STOP_MARKET 原生条件单</td><td><span class="tag bad">失实</span></td><td><strong>v3.0 引擎无任何下单调用</strong>：execute_premarket_signals 只写 SQLite 模拟成交；ExchangeAdapter 仅用作价格源（get_price）。挂 STOP_MARKET 的能力存在于 v2 遗产 exchange.py（L272-297）但零调用。<strong>"real" 模式 = 用实时价格的模拟盘，不会在币安产生任何订单</strong></td></tr>
+    <tr><td>每 10 秒盯盘、秒级动态棘轮、毫秒级触发</td><td><span class="tag bad">失实</span></td><td>默认轮询 <strong>60 秒</strong>（run_real L143-144），价格粒度是 <strong>1H K 线</strong>的 high/low/close（DB 读取），非 tick 级</td></tr>
+
+    <tr class="group-head"><td colspan="3">D · 出场体系（6 项）</td></tr>
+    <tr><td>3.5% 移动止损，Stop = highest × 0.965，只升不降</td><td><span class="tag ok">属实</span></td><td>参数在 strategy_config / presets / 引擎 / 回测四处处处一致（引擎 L61、回测 L164）</td></tr>
+    <tr><td>5.0% 交易所原生硬止损单（断网兜底）</td><td><span class="tag part">部分</span></td><td>5% 参数一致 ✓；但"交易所原生"不成立——止损是引擎 60s 轮询判定的（引擎 L252），服务器断网时<strong>无人防守</strong>；且实盘与回测的判定顺序相反（实盘先 hard 后 trailing，回测先 trailing 后 hard，同 bar 双触时回测高估收益）</td></tr>
+    <tr><td>5 个交易日超时强制平仓</td><td><span class="tag ok">属实</span></td><td>今日已对齐：回测 hold_count 与实盘 hold_days 均在第 5 个交易日触发（昨日的差一天问题已修复）</td></tr>
+    <tr><td>开仓第 1 小时由 5% 硬止损防守，1 小时后移动止损接管</td><td><span class="tag bad">失实</span></td><td>这是 <strong>v2.0 的生命周期概念</strong>（DECISIONS.md 08-18 条目）；v3.0 引擎双止损恒时生效（L252-260），无任何"首小时"门禁</td></tr>
+    <tr><td>take_profit 50% 保险丝</td><td><span class="tag bad">失实</span></td><td>存在于 strategy_config（L151）与 presets，<strong>引擎与回测均无实现</strong>——纯纸面参数</td></tr>
+    <tr><td>日亏限额 8% / 回撤熔断 20%</td><td><span class="tag part">部分</span></td><td>回撤 20% 已对齐（引擎 L440，今日修复）；日亏 8% <strong>仍无任何实现</strong>；且回撤判定基于 entry_price 估值（见 04 节 P0-04），浮亏不进账</td></tr>
+
+    <tr class="group-head"><td colspan="3">E · 绩效与元数据（6 项）</td></tr>
+    <tr><td>signal_builder.build_5d_swing_signal 回测实盘 100% 物理同源</td><td><span class="tag bad">失实</span></td><td>全仓唯一调用点是单测 test_05；官方回测 L32 导入后<strong>零调用</strong>；更糟的是脚本 docstring L5 白纸黑字写着"100% 物理调用"——<strong>虚假声明已写进代码注释</strong>（详见 03 节）</td></tr>
+    <tr><td>YTD +148.76% / 夏普 2.73 / 盈亏比 2.26 / MDD -16.66%</td><td><span class="tag bad">失实</span></td><td>出自止损变体研究（DECISIONS.md L18）；系统口径为 +84.7%（L41）；PF 2.26 被误标为"盈亏比"；详见 01 节</td></tr>
+    <tr><td>157 交易日样本外盲测</td><td><span class="tag ok">属实</span></td><td>与 2026.01.02~08.18 窗口一致（官方脚本 L11）</td></tr>
+    <tr><td>1.0x 纯现货无杠杆</td><td><span class="tag part">部分</span></td><td>参数已全面对齐 1.0x（今日修复：引擎 LEVERAGE=1.0、融资费分支删除）✓；但标的池含 SOXL/TQQQ <strong>3 倍杠杆 ETF</strong>，名义 1.0x 下实际暴露 ≠ 1.0x；且交易对象是永续合约而非现货</td></tr>
+    <tr><td>平均持仓周期 1.2 天</td><td><span class="tag na">待验证</span></td><td>来自变体研究口径；当前系统口径的实测均值需重跑官方回测确认</td></tr>
+    <tr><td>时区规范 / 参数冻结 2026-08-19</td><td><span class="tag ok">属实</span></td><td>strategy_config 冻结注释、presets PARAM_HASH_V30 均在</td></tr>
+  </table>
+</section>
+
+<!-- ================= S3 同源终审 ================= -->
+<section class="sec" id="s3">
+  <div class="sec-head"><span class="idx">03</span><h2>同源断言终审：一套策略，四处实现</h2></div>
+  <p class="sec-sub">"信号物理同源"是项目铁律。实测现状：v3.0 的策略逻辑同时活在四份代码里，彼此口径互有出入——而官方指定的那一份（signal_builder）恰恰是唯一没人用的。</p>
+
+  <div class="impl-grid">
+    <div class="impl">
+      <span class="i-badge" style="background:var(--red-bg);color:var(--red);border:1px solid rgba(229,83,75,.35)">唯一没人用</span>
+      <h4>① signal_builder.build_5d_swing_signal</h4>
+      <p>官方钦定的"唯一事实源"。全仓唯一调用点是一个单元测试（test_05，只验证能跑通）。回测不调、实盘引擎不调。</p>
+      <span class="i-file">quant/trading/signal_builder.py:111</span>
+    </div>
+    <div class="impl">
+      <span class="i-badge" style="background:var(--yellow-bg);color:var(--yellow);border:1px solid rgba(217,164,16,.35)">指南公式来源</span>
+      <h4>② 官方回测内联实现</h4>
+      <p>选股/出场/摩擦全部手写在脚本里；导入了 ① 和 SWING_V30 但都不用；docstring 声称"100% 物理调用 ①"。<strong>指南的个股打分公式就是这一套。</strong></p>
+      <span class="i-file">quant/research/official_v30_signal_module_backtest.py:136-250</span>
+    </div>
+    <div class="impl">
+      <span class="i-badge" style="background:var(--yellow-bg);color:var(--yellow);border:1px solid rgba(217,164,16,.35)">又一独立实现</span>
+      <h4>③ ytd_2026 回测内联实现</h4>
+      <p>今天 10:18 新增的生产级 YTD 回测，同样零依赖 quant 模块（不 import signal_builder / presets / selector）。+148.76% 一族数字的产出环境之一。</p>
+      <span class="i-file">quant/research/ytd_2026_production_backtest.py</span>
+    </div>
+    <div class="impl">
+      <span class="i-badge" style="background:var(--blue-bg);color:var(--blue);border:1px solid rgba(83,155,245,.35)">实盘将运行的</span>
+      <h4>④ ShadowPipelineEngine</h4>
+      <p>实盘/影子引擎，自研出场状态机 + AntiTrap 执行。与 ② 在止损判定顺序、入场时刻、gap 基准上口径不同；与 ② 的选股层完全是两套公式。</p>
+      <span class="i-file">quant/trading/shadow_pipeline_engine.py</span>
+    </div>
+  </div>
+
+  <div class="callout red" style="margin-top:26px">
+    <span class="c-tag">WORSE THAN YESTERDAY</span>
+    <div class="c-title">虚假同源声明已写入代码 docstring</div>
+    <p>昨日审计发现"导入了但没调用"；今天 11:24 的版本里，脚本开头第 5 行新增声明：<em>"信号生成: 100% 物理调用 quant.trading.signal_builder.build_5d_swing_signal"</em>——而调用依然不存在。这比沉默更危险：未来任何人（包括 AI 助手）读这份 docstring 都会信以为真，把它写进文档、讲给用户听。<strong>这份指南里最核心的同源断言，很可能正是这样被"生成"出来的。</strong></p>
+  </div>
+</section>
+
+<!-- ================= S4 重建进展 ================= -->
+<section class="sec" id="s4">
+  <div class="sec-head"><span class="idx">04</span><h2>重建进展复检 — 昨日 30 项漏洞的最新状态</h2></div>
+  <p class="sec-sub">今天 12:43-14:23 的密集重建修复了一批问题（进程锁、杠杆、5D 对齐等），值得肯定；但同源三支柱与账本类 P0 基本未动。以下为逐项状态。</p>
+
+  <div class="grid2">
+    <div class="chart-card">
+      <h4>30 项漏洞修复进度</h4>
+      <div class="c-note">对照昨日审计清单 · 今日 14:23 快照</div>
+      <div id="fixChart"></div>
+    </div>
+    <div class="chart-card">
+      <h4>P0 阻断级 11 项的去向</h4>
+      <div class="c-note">红色 = 仍开放；上实盘前必须清零</div>
+      <div class="fix-grid" style="margin-top:12px">
+        <div class="fix-item"><div class="fi-head"><span class="fi-id">已修复 2</span><span class="tag ok">DONE</span></div><p>P0-08 5D 天数对齐 · P0-11 进程锁（real_engine.lock + flock/msvcrt）</p></div>
+        <div class="fix-item"><div class="fi-head"><span class="fi-id">部分修复 2</span><span class="tag part">PART</span></div><p>P0-03 mode 隔离（读已隔离，DELETE/UPDATE 仍无 mode 过滤，主键仍是 symbol）· P0-10 回撤阈值 20% 对齐（日亏/TP 仍缺）</p></div>
+        <div class="fix-item"><div class="fi-head"><span class="fi-id">仍开放 7</span><span class="tag bad">OPEN</span></div><p>P0-01 同源（恶化）· P0-02 重启丢盈亏 · P0-04 NAV 入场价估值 · P0-05 两套选股 · P0-06 15M 死代码 · P0-07 13:00 入场 + gap 基准错 · P0-09 止损顺序反</p></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="callout teal" style="margin-top:24px">
+    <span class="c-tag">TODAY'S WINS</span>
+    <div class="c-title">今天真正修好的东西</div>
+    <ul class="tight">
+      <li><b>进程锁</b>：run_real 第一行 flock/msvcrt 排他锁（P0-11 ✓）</li>
+      <li><b>杠杆口径</b>：引擎 LEVERAGE=1.0、融资费分支删除、run_real 不再硬编码 2.0（P1-11 ✓）</li>
+      <li><b>5D 超时对齐</b>：回测 hold_count 与实盘 hold_days 语义统一为第 5 交易日触发（P0-08 ✓）</li>
+      <li><b>日终/选股幂等守卫</b>：last_eod_date / last_selection_date 防重复执行（P1-09 ✓）</li>
+      <li><b>presets 重设计</b>：SWING_V30 参数块与 strategy_config 逐字段对齐（P1-06 改善，但仍无人消费）</li>
+    </ul>
+  </div>
+
+  <div class="callout amber" style="margin-top:20px">
+    <span class="c-tag">NEW FINDINGS</span>
+    <div class="c-title">今天核验新增的 6 项发现</div>
+    <ul class="tight">
+      <li><b>N1 · 虚假 docstring</b>：官方回测声称"100% 物理调用"，实际零调用（见 03 节）</li>
+      <li><b>N2 · 行业上限单侧存在</b>：回测有单行业 ≤2 只约束，实盘引擎没有——又一处回测/实盘分叉</li>
+      <li><b>N3 · real 模式不下单</b>：v3.0 管道无任何交易所订单调用，real = 实时价模拟盘（若有意为之，应在文档明确标注）</li>
+      <li><b>N4 · 绩效数字三口径并存</b>：+148.76% / +84.7% / +81.79% 同处一份 DECISIONS.md，引用无绑定</li>
+      <li><b>N5 · ETF 混入标的池</b>：QQQ/SPY/SOXL/TQQQ/EWY/KORU 被标记 binance_tradable，含 3 倍杠杆 ETF，污染"1.0x 纯现货"与宏观门禁独立性</li>
+      <li><b>N6 · 引擎 docstring 陈旧</b>："190 USDT 2x 杠杆 / 保守阶梯 30/25/20"与实际 1.0x + 40/30/20 不符</li>
+    </ul>
+  </div>
+</section>
+
+<!-- ================= S5 建议 ================= -->
+<section class="sec" id="s5">
+  <div class="sec-head"><span class="idx">05</span><h2>收敛建议 — 让指南从"故事"变成"规格书"</h2></div>
+  <p class="sec-sub">这份指南的叙事结构很好（脑手分离、四级漏斗、三阶防接盘、三层出场），问题只在于它把"回测内联实现 + v2 遗产 + 尚未接线的愿景"当成了既成事实。三条收敛路径：</p>
+
+  <div class="callout blue">
+    <span class="c-tag">PATH 1 · 代码向指南收敛（推荐）</span>
+    <div class="c-title">以指南为目标规格，把代码补到配得上它</div>
+    <p>① 回测脚本删掉内联逻辑，改调 <code>UniverseSelector.select_for_date</code> + <code>build_5d_swing_signal</code>（消灭 4 套实现 → 1 套）；② 入场推迟到 13:30 开盘 bar，gap 改用真实隔夜口径；③ run_real 接入 15M 数据源激活 VWAP 确认档；④ 递补机制要么实现（Top3 被取消时取第 4 名）要么从指南删除；⑤ NAV 改市价估值 + cash 持久化 + 日亏限额落地。完成后重跑全量回测，以新数字重写指南第五节。</p>
+  </div>
+
+  <div class="callout teal">
+    <span class="c-tag">PATH 2 · 指南向代码收敛</span>
+    <div class="c-title">最小改动：把指南改成如实描述</div>
+    <p>删掉"100% 物理同源 / +148.76% / 10 秒盯盘 / STOP_MARKET 原生单 / Top4-5 递补 / 5 大板块"等失实表述，绩效改为"1.0x 系统口径 +84.7%（0.07% taker、无滑点假设）"，并明确标注"real 模式当前为实时价模拟，下单链路待 shadow 验证后接入"。半天的文档工作量，立刻消除所有误读风险。</p>
+  </div>
+
+  <div class="callout amber">
+    <span class="c-tag">DISCIPLINE · 无论走哪条路</span>
+    <div class="c-title">两条纪律，从今天起执行</div>
+    <p><strong>数字纪律</strong>：任何绩效数字必须绑定「产出脚本名 + PARAM_HASH + 摩擦假设」三要素，禁止跨口径引用。<strong>声明纪律</strong>：docstring 与文档只写已实现的行为——"100% 物理调用"这行字要么让代码做到，要么删掉。所有失实的根源都是同一个模式：<strong>把意图写成了事实</strong>。</p>
+  </div>
+</section>
+
+<footer class="foot">
+  <span>XNLH · GUIDE FACT-CHECK · 2026-08-19</span>
+  <span>BASELINE: code snapshot 14:23 · 17 files cross-referenced</span>
+</footer>
+</div>
+
+<script src="_shared/js/echarts.min.js"></script>
+<script>
+const ink2='#9aa7b5', line='#243040';
+const pie=echarts.init(document.getElementById('pieChart'));
+pie.setOption({
+  backgroundColor:'transparent',
+  tooltip:{trigger:'item',backgroundColor:'#1b2634',borderColor:line,textStyle:{color:'#e6edf3',fontSize:12},formatter:'{b}: {c} 项 ({d}%)'},
+  legend:{bottom:0,textStyle:{color:ink2,fontSize:12},itemWidth:10,itemHeight:10},
+  series:[{type:'pie',radius:['50%','72%'],center:['50%','42%'],
+    label:{show:true,position:'center',formatter:'30\n声明',color:'#e6edf3',fontSize:19,fontWeight:700,lineHeight:25},
+    data:[
+      {value:10,name:'属实',itemStyle:{color:'#57ab5a'}},
+      {value:11,name:'失实',itemStyle:{color:'#e5534b'}},
+      {value:8,name:'部分属实',itemStyle:{color:'#d9a410'}},
+      {value:1,name:'无法验证',itemStyle:{color:'#6b7a8c'}}
+    ]}]
+});
+const num=echarts.init(document.getElementById('numChart'));
+num.setOption({
+  backgroundColor:'transparent',
+  grid:{left:110,right:60,top:16,bottom:16},
+  xAxis:{type:'value',show:false,max:170},
+  yAxis:{type:'category',data:['+81.79% (198笔口径)','+84.7% (系统口径)','+148.76% (变体研究)'],axisLine:{show:false},axisTick:{show:false},axisLabel:{color:'#e6edf3',fontSize:12.5,fontWeight:600}},
+  series:[{type:'bar',barWidth:22,
+    label:{show:true,position:'right',color:'#e6edf3',fontFamily:'monospace',fontSize:12,formatter:p=>['+81.79%','+84.7%','+148.76%'][p.dataIndex]},
+    data:[
+      {value:81.79,itemStyle:{color:'rgba(83,155,245,.75)'}},
+      {value:84.7,itemStyle:{color:'rgba(217,164,16,.8)'}},
+      {value:148.76,itemStyle:{color:'rgba(229,83,75,.8)'}}
+    ],itemStyle:{borderRadius:[0,4,4,0]}}]
+});
+const fix=echarts.init(document.getElementById('fixChart'));
+fix.setOption({
+  backgroundColor:'transparent',
+  tooltip:{trigger:'item',backgroundColor:'#1b2634',borderColor:line,textStyle:{color:'#e6edf3',fontSize:12},formatter:'{b}: {c} 项'},
+  legend:{bottom:0,textStyle:{color:ink2,fontSize:12},itemWidth:10,itemHeight:10},
+  series:[{type:'pie',radius:['50%','72%'],center:['50%','42%'],
+    label:{show:true,position:'center',formatter:'6/30\n今日修复',color:'#57ab5a',fontSize:17,fontWeight:700,lineHeight:23},
+    data:[
+      {value:6,name:'已修复',itemStyle:{color:'#57ab5a'}},
+      {value:5,name:'部分修复',itemStyle:{color:'#d9a410'}},
+      {value:19,name:'仍开放',itemStyle:{color:'#e5534b'}}
+    ]}]
+});
+window.addEventListener('resize',()=>{pie.resize();num.resize();fix.resize()});
+</script>
+</body>
+</html>

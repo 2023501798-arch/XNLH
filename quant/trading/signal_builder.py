@@ -1,6 +1,6 @@
 import pandas as pd
 import numpy as np
-from typing import Optional
+from typing import Optional, Set
 
 
 def build_dual_mode_opening_signal(
@@ -31,7 +31,6 @@ def build_dual_mode_opening_signal(
 
     df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
     df = df.sort_values('ts').reset_index(drop=True)
-    # P0-13: 双格式时间戳会产生重复行, 必须按 ts 列去重 (reset_index 后 index 永不重复)
     if df['ts'].duplicated().any():
         df = df[~df['ts'].duplicated(keep='last')].reset_index(drop=True)
 
@@ -103,8 +102,113 @@ def build_dual_mode_opening_signal(
                     if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < 20:
                         sig.loc[target_idx] = dir_val
                         sl_prices.loc[target_idx] = sl_val
-                    
+                        
     df['signal'] = sig
     df['sl_price'] = sl_prices
     return df
 
+
+def build_5d_swing_signal(
+    sym: str,
+    ohlcv_1h: pd.DataFrame,
+    daily_selection_dates: Set,
+    hold_days: int = 5,
+    trailing_sl: float = 0.035
+) -> Optional[pd.DataFrame]:
+    """
+    全系统标准 5D 日线中周期波段信号生成函数 (实盘与回测 100% 物理同源共享)
+    ======================================================================
+    v3.0 标准化输出规范 — 与 build_dual_mode_opening_signal 统一接口:
+      输入:  ohlcv_1h DataFrame (必须含 'symbol' 和 'ts' 列)
+      输出:  DataFrame, 含 'signal' (-1/0/1) 和 'sl_price' 列
+
+    信号逻辑:
+      1. 入场: 在 daily_selection_dates (零前视盘前选股锁定的日期) 的
+         开盘首根 1H Bar (13:30 UTC) 触发做多信号 (signal=1)
+      2. 移动止损: 自买入后的盘中最高价回撤 trailing_sl (默认 3.5%) 时
+         触发止损离场 (signal 归 0, sl_price 清 NaN)
+      3. 时间退出: 无论盈亏，持满 hold_days (默认 5 个交易日) 在收盘前
+         平仓离场 (signal 归 0)
+
+    v3.0 修复:
+      - days_held 只在交易日递增 (跳过周末/非交易日)
+      - 退出时清除 sl_price (与 dual_mode 一致)
+      - 最后一根 bar 时间退出时 signal 归 0 (显式标记离场)
+      - 跳过周末 (cur_date.weekday() >= 5)
+    """
+    df = ohlcv_1h[ohlcv_1h['symbol'] == sym].copy()
+    if df.empty:
+        return None
+
+    df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
+    df = df.sort_values('ts').reset_index(drop=True)
+    if df['ts'].duplicated().any():
+        df = df[~df['ts'].duplicated(keep='last')].reset_index(drop=True)
+
+    df['date_utc'] = df['ts'].dt.date
+    df['hour_utc'] = df['ts'].dt.hour
+
+    sig = pd.Series(0, index=df.index)
+    sl_prices = pd.Series(np.nan, index=df.index)
+
+    is_holding = False
+    current_entry_p = 0.0
+    highest_p = 0.0
+    days_held = 0  # 只在交易日递增
+
+    unique_dates = sorted(df['date_utc'].unique())
+    US_SESSION_HOURS = set(range(13, 21))
+
+    for cur_date in unique_dates:
+        # 跳过周末
+        if cur_date.weekday() >= 5:
+            continue
+
+        day_indices = df[df['date_utc'] == cur_date].index
+        us_indices = [idx for idx in day_indices if df.loc[idx, 'hour_utc'] in US_SESSION_HOURS]
+        if not us_indices:
+            continue
+
+        first_bar_idx = us_indices[0]
+
+        # 1. 检查今日是否为新入场日
+        if not is_holding and cur_date in daily_selection_dates:
+            is_holding = True
+            current_entry_p = df.loc[first_bar_idx, 'open']
+            highest_p = df.loc[first_bar_idx, 'open']
+            days_held = 0
+
+        # 2. 若持仓中，仅在美股时段逐 1H 推进并标记信号与移动止损
+        if is_holding:
+            days_held += 1  # 交易日计数
+            exited_today = False
+            for idx in us_indices:
+                b_high = df.loc[idx, 'high']
+                b_low = df.loc[idx, 'low']
+
+                if b_high > highest_p:
+                    highest_p = b_high
+
+                # 盘中跌破移动止损
+                if (b_low / highest_p - 1.0) <= -trailing_sl:
+                    is_holding = False
+                    sig.loc[idx] = 0  # 触发离场
+                    sl_prices.loc[idx] = np.nan  # 清除止损价
+                    exited_today = True
+                    break
+                else:
+                    sig.loc[idx] = 1
+                    sl_prices.loc[idx] = highest_p * (1.0 - trailing_sl)
+
+            # 持满 hold_days 平仓
+            if is_holding and days_held >= hold_days:
+                is_holding = False
+                # 最后一根美股时段 bar 显式标记离场
+                if us_indices:
+                    last_us_idx = us_indices[-1]
+                    sig.loc[last_us_idx] = 0
+                    sl_prices.loc[last_us_idx] = np.nan
+
+    df['signal'] = sig
+    df['sl_price'] = sl_prices
+    return df

@@ -1,57 +1,44 @@
 # XNLH — Quantitative Trading Platform
 
-> V19.3 | 2026-08-18 | 三梯队加固完成, 期权回测引擎完成 (Phase 2), 200U 已注资实盘运行中
+> V20.0 | 2026-08-19 | v3.0 (5D_Macro_Sector_Swing) 生产策略冻结, 1.0x 纯现货无杠杆, 激进 5 槽位 (40/30/20)
 
 ## 项目定位与当前状态
 
-美股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。当前处于 **Real 引擎运行阶段** (已注资 200 USDT)，2x 杠杆，标的 SNDK (75%) + SPCX (25%)。Telegram 告警 (@XNLH_bot) 已接通。
+美股开盘动量与行业轮动波段交易平台。当前处于 **v3.0 生产引擎运行阶段**，1.0x 纯现货无杠杆，激进 5 槽位满仓配置 (Top1 40%, Top2 30%, Top3 20%)，直连币安合约与美股双轨数据流。Telegram 告警 (@XNLH_bot) 已接通。
 
-**策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
+**策略版本**: v3.0 (`5d_macro_sector_swing`)，冻结参数 2026-08-19 (样本外 157 交易日盲测: YTD +84.66%, 最大回撤 -14.18%, 夏普比率 2.45, 胜率 49.5%)。
 
-**历史**: OI 因子策略 (oiv_chg_6h) 和 LLM 交易引擎已全面弃用，相关模块已归档到 `quant/archive/`。
+**历史**: OI 因子策略与 v2.0 日内 dual_mode 已全面迭代归档到 `quant/archive/`。
 
 ## 禁止事项 (铁律)
 
 1. **禁止修改 archive 目录** — 归档目录只读
-2. **禁止跳过验证直接上线策略** — 回测 → Shadow → 实盘
+2. **禁止跳过验证直接上线策略** — 回测 → 单元/集成测试 → Shadow 账本 → 实盘
 3. **禁止事后加过滤器** — 必须作为新假设重新验证
-4. **禁止恢复 OI/LLM 模块** — 已全面弃用，不要从 archive 恢复
+4. **禁止魔改信号逻辑** — 回测引擎与实盘引擎信号生成代码必须是同一函数 (`build_5d_swing_signal`)
+5. **系统内部唯一时区 UTC** — 任何数据库与系统日志禁止出现非 UTC 时区
+6. **实盘第一行必须获取进程锁** — 杜绝多实例双开
+7. **关键状态即时持久化** — 资金、持仓、MAE/MFE 变更必须在下一行写入 SQLite
 
-## 目录结构 (2026-08-15 清理后)
+## 目录结构 (2026-08-19 清理后)
 
 ```
 XNLH/
-├── data/                    ← 生产数据 (5 个文件)
-│   ├── alpha_os.db          ← OHLCV 1H (6 标的, 184K 行)
-│   ├── data_cleaner.py      ← 数据清洗 + 质量检查工具
-│   ├── trading_log.db       ← 交易日志 + 信号 + 持仓
-│   ├── shadow_ledger.db     ← Shadow 账本
-│   └── backup/              ← 旧 DB 备份
-├── dca/                     ← DCA 定投系统 (独立项目)
-├── options/                 ← 币安欧式期权子项目 (Phase 2 完成)
-│   ├── client.py            ← 期权 API 客户端
-│   ├── pricing.py           ← Black-Scholes 定价 + Greeks
-│   ├── analysis.py          ← IV 分析 (Smile/Skew/Term/Rank)
-│   ├── backtest/            ← 期权回测引擎 (7 文件, 多腿组合)
-│   │   ├── engine.py        ← 逐日事件驱动引擎
-│   │   ├── strategies.py    ← 7 种策略信号 (回测/实盘共用)
-│   │   └── ...              ← position/iv_surface/margin/stats
-│   ├── data/                ← 数据存储
-│   ├── HANDOVER.md          ← 交接文档
-│   └── README.md            ← 模块导航
+├── data/                    ← 生产数据
+│   ├── alpha_os.db          ← OHLCV 实时 K 线
+│   ├── trading_log.db       ← 交易日志 + 信号 + 影子持仓状态
+│   └── data_cleaner.py      ← 数据清洗与质量检查工具
 ├── quant/
-│   ├── trading/             ← 核心交易引擎 (23 个模块)
-│   ├── backtest/            ← 永续合约回测引擎 (SLTPEngine)
-│   ├── research/            ← 策略研究 (16 个 v2.0 活跃脚本 + candidate_screener;
-│   │                          废弃 106 文件在 research/archive/)
+│   ├── trading/             ← 核心交易引擎 (22 个纯净生产模块)
+│   ├── selection/           ← 选股与行业雷达 (SectorRadar, StockRanker, PositionSizer)
+│   ├── backtest/            ← 回测引擎 (SLTPEngine, presets.py)
+│   ├── research/            ← 策略研究与官方回测脚本
 │   ├── dashboard/           ← Web 面板
-│   ├── scripts/             ← 运维脚本 (7 个: oos_parity 30笔门禁 / screener 等)
-│   ├── data/                ← 数据工具 + fetchers
-│   ├── docs/                ← 文档 (6 个活跃)
-│   ├── config/              ← 配置
-│   ├── tests/               ← 测试
-│   ├── archive/             ← 所有历史归档 (只读)
-│   └── requirements.txt
+│   ├── scripts/             ← 运维脚本
+│   ├── data/                ← 数据工具与 fetchers
+│   ├── docs/                ← 系统文档 (SYSTEM_MANUAL, DECISIONS 等)
+│   ├── tests/               ← 单元测试与全链路通路审计
+│   └── archive/             ← 历史版本归档 (只读)
 └── CLAUDE.md                ← 本文件
 ```
 

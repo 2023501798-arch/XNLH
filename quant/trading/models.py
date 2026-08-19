@@ -238,6 +238,8 @@ class TradeRecord:
     confidence: float
     reason: str
     risk_notes: str = ''
+    funding_paid: float = 0.0
+    signal_open_price: float = 0.0
 
     def to_dict(self):
         return {
@@ -248,8 +250,8 @@ class TradeRecord:
             'entry_price': self.entry_price,
             'exit_price': self.exit_price,
             'quantity': self.quantity,
-            'entry_time': self.entry_time.isoformat(),
-            'exit_time': self.exit_time.isoformat(),
+            'entry_time': self.entry_time.isoformat() if hasattr(self.entry_time, 'isoformat') else str(self.entry_time),
+            'exit_time': self.exit_time.isoformat() if hasattr(self.exit_time, 'isoformat') else str(self.exit_time),
             'exit_type': self.exit_type.value,
             'pnl': self.pnl,
             'pnl_pct': self.pnl_pct,
@@ -258,6 +260,8 @@ class TradeRecord:
             'confidence': self.confidence,
             'reason': self.reason,
             'risk_notes': self.risk_notes,
+            'funding_paid': self.funding_paid,
+            'signal_open_price': self.signal_open_price,
         }
 
 

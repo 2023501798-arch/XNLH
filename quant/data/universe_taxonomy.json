@@ -1,0 +1,216 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-08-19",
+  "sectors": {
+    "SEMICONDUCTORS_AI": {
+      "name": "半导体与 AI 算力硬件",
+      "benchmark_etf": "SOXX",
+      "macro_driver": "AI 资本开支 / 算力需求 / 晶圆代工与存储周期",
+      "symbols": [
+        {
+          "binance_symbol": "SOXL",
+          "us_cash_ticker": "SOXL",
+          "name": "Direxion Daily Semiconductor Bull 3X",
+          "asset_type": "3x_leveraged_etf",
+          "beta_to_qqq": 3.1
+        },
+        {
+          "binance_symbol": "SOXS",
+          "us_cash_ticker": "SOXS",
+          "name": "Direxion Daily Semiconductor Bear 3X",
+          "asset_type": "3x_inverse_etf",
+          "beta_to_qqq": -3.0
+        },
+        {
+          "binance_symbol": "SNDK",
+          "us_cash_ticker": "WDC",
+          "name": "SanDisk / Western Digital (NAND Memory)",
+          "asset_type": "memory_storage",
+          "beta_to_qqq": 1.85
+        },
+        {
+          "binance_symbol": "NVDA",
+          "us_cash_ticker": "NVDA",
+          "name": "NVIDIA Corporation (GPU / AI Compute)",
+          "asset_type": "megacap_ai_gpu",
+          "beta_to_qqq": 1.95
+        },
+        {
+          "binance_symbol": "MRVL",
+          "us_cash_ticker": "MRVL",
+          "name": "Marvell Technology (ASIC / Custom AI)",
+          "asset_type": "custom_silicon",
+          "beta_to_qqq": 1.70
+        },
+        {
+          "binance_symbol": "AXTI",
+          "us_cash_ticker": "AXTI",
+          "name": "AXT Inc (Compound Semiconductor Substrates)",
+          "asset_type": "materials_substrates",
+          "beta_to_qqq": 2.20
+        },
+        {
+          "binance_symbol": "MU",
+          "us_cash_ticker": "MU",
+          "name": "Micron Technology (DRAM / HBM3e)",
+          "asset_type": "hbm_memory",
+          "beta_to_qqq": 1.65
+        },
+        {
+          "binance_symbol": "MUU",
+          "us_cash_ticker": "MU",
+          "name": "Micron Leveraged Proxy",
+          "asset_type": "leveraged_proxy",
+          "beta_to_qqq": 2.10
+        },
+        {
+          "binance_symbol": "DRAM",
+          "us_cash_ticker": "MU",
+          "name": "DRAM Memory Proxy",
+          "asset_type": "memory_proxy",
+          "beta_to_qqq": 1.75
+        },
+        {
+          "binance_symbol": "INTC",
+          "us_cash_ticker": "INTC",
+          "name": "Intel Corporation",
+          "asset_type": "cpu_foundry",
+          "beta_to_qqq": 1.30
+        }
+      ]
+    },
+    "OPTICS_NETWORKING": {
+      "name": "光通信与 AI 数据中心互联",
+      "benchmark_etf": "IYW",
+      "macro_driver": "数据中心光模块 800G/1.6T 升级 / 光纤网络建设",
+      "symbols": [
+        {
+          "binance_symbol": "AAOI",
+          "us_cash_ticker": "AAOI",
+          "name": "Applied Optoelectronics (Optical Transceivers)",
+          "asset_type": "optical_networking",
+          "beta_to_qqq": 2.45
+        },
+        {
+          "binance_symbol": "CBRS",
+          "us_cash_ticker": "CIEN",
+          "name": "Ciena / Optical Telecom Proxy",
+          "asset_type": "networking_proxy",
+          "beta_to_qqq": 1.60
+        }
+      ]
+    },
+    "ASIA_TECH_EXPORT": {
+      "name": "亚洲半导体与高科技出口",
+      "benchmark_etf": "EWY",
+      "macro_driver": "韩国/亚太半导体出口数据 / 存储芯片出口周期",
+      "symbols": [
+        {
+          "binance_symbol": "EWY",
+          "us_cash_ticker": "EWY",
+          "name": "iShares MSCI South Korea ETF",
+          "asset_type": "country_tech_etf",
+          "beta_to_qqq": 1.35
+        },
+        {
+          "binance_symbol": "KORU",
+          "us_cash_ticker": "KORU",
+          "name": "Direxion Daily South Korea Bull 3X",
+          "asset_type": "3x_leveraged_country_etf",
+          "beta_to_qqq": 2.80
+        },
+        {
+          "binance_symbol": "SAMSUNG",
+          "us_cash_ticker": "005930.KS",
+          "name": "Samsung Electronics Proxy",
+          "asset_type": "global_conglomerate",
+          "beta_to_qqq": 1.20
+        },
+        {
+          "binance_symbol": "SKHY",
+          "us_cash_ticker": "000660.KS",
+          "name": "SK Hynix HBM Proxy",
+          "asset_type": "hbm_pureplay",
+          "beta_to_qqq": 1.90
+        },
+        {
+          "binance_symbol": "SKHYNIX",
+          "us_cash_ticker": "000660.KS",
+          "name": "SK Hynix Direct Proxy",
+          "asset_type": "hbm_pureplay",
+          "beta_to_qqq": 1.90
+        }
+      ]
+    },
+    "TECH_MEGACAP_CRYPTO_EQUITIES": {
+      "name": "科技巨头与加密影子股",
+      "benchmark_etf": "QQQ",
+      "macro_driver": "纳指核心权重 / 比特币机构流动性杠杆",
+      "symbols": [
+        {
+          "binance_symbol": "QQQ",
+          "us_cash_ticker": "QQQ",
+          "name": "Invesco QQQ Trust (Nasdaq-100 Benchmark)",
+          "asset_type": "index_benchmark",
+          "beta_to_qqq": 1.00
+        },
+        {
+          "binance_symbol": "SPCX",
+          "us_cash_ticker": "SPY",
+          "name": "S&P 500 Equity Index Proxy",
+          "asset_type": "index_proxy",
+          "beta_to_qqq": 0.85
+        },
+        {
+          "binance_symbol": "TSLA",
+          "us_cash_ticker": "TSLA",
+          "name": "Tesla Inc (EV / Autonomous Tech)",
+          "asset_type": "growth_consumer_tech",
+          "beta_to_qqq": 1.80
+        },
+        {
+          "binance_symbol": "MSTR",
+          "us_cash_ticker": "MSTR",
+          "name": "MicroStrategy (Bitcoin Treasury Proxy)",
+          "asset_type": "crypto_treasury_equity",
+          "beta_to_qqq": 2.90
+        }
+      ]
+    },
+    "COMMODITIES_MACRO": {
+      "name": "大宗商品与宏观避险",
+      "benchmark_etf": "GLD",
+      "macro_driver": "实际利率 / 美元流动性 / 地缘避险",
+      "symbols": [
+        {
+          "binance_symbol": "XAU",
+          "us_cash_ticker": "GLD",
+          "name": "Gold / SPDR Gold Shares",
+          "asset_type": "precious_metal",
+          "beta_to_qqq": -0.15
+        },
+        {
+          "binance_symbol": "XAG",
+          "us_cash_ticker": "SLV",
+          "name": "Silver / iShares Silver Trust",
+          "asset_type": "industrial_precious_metal",
+          "beta_to_qqq": 0.20
+        },
+        {
+          "binance_symbol": "CL",
+          "us_cash_ticker": "USO",
+          "name": "Crude Oil / United States Oil Fund",
+          "asset_type": "energy_commodity",
+          "beta_to_qqq": 0.10
+        },
+        {
+          "binance_symbol": "PAXG",
+          "us_cash_ticker": "GLD",
+          "name": "Pax Gold Token",
+          "asset_type": "tokenized_gold",
+          "beta_to_qqq": -0.15
+        }
+      ]
+    }
+  }
+}

@@ -15,10 +15,17 @@
 ```
 本机 d:\XNLH\options\        期权子项目（纯开发，无实盘）
 ├── config.py                 配置 (复用主项目 .env)
-├── client.py                 币安期权 API 客户端
-├── pricing.py                BS 定价 + Greeks
-├── analysis.py               IV 分析
+├── client/                   币安期权 API 客户端子包
+│   ├── __init__.py
+│   └── client.py
+├── pricing/                  BS 定价 + Greeks
+│   ├── __init__.py
+│   └── pricing.py
+├── analysis/                 IV 分析
+│   ├── __init__.py
+│   └── analysis.py
 ├── backtest/                 回测引擎 (7 文件, 本次新建)
+│   ├── __init__.py
 │   ├── engine.py             核心回测循环
 │   ├── position.py           多腿持仓
 │   ├── iv_surface.py         IV 曲面模拟
@@ -26,9 +33,9 @@
 │   ├── stats.py              统计报告
 │   ├── strategies.py         7 种策略信号
 │   └── verify.py             验证脚本
+├── scripts/                  演示与探索脚本 (demo.py 等)
 ├── data/options.db           数据库 (空, 待建数据管道)
-├── demo.py                   API 演示
-└── backtest.py               旧版回测 (已废弃)
+└── archive/                  历史归档 (backtest.py 旧原型)
 ```
 
 无服务器部署，无实盘。纯本地开发环境。

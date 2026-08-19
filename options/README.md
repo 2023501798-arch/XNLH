@@ -17,31 +17,39 @@ options/
 ├── __init__.py            # 版本号 (0.2.0)
 ├── config.py              # 全局配置 (API, 数据路径, 默认参数)
 │
-├── ① 数据管道 (现有)
-│   ├── client.py          # 币安期权 API 客户端 (公开+认证端点)
+├── ① 数据管道
+│   ├── client/            # 币安期权 API 客户端子包
+│   │   ├── __init__.py
+│   │   └── client.py      # BinanceOptionsClient (公开+认证端点)
 │   └── data/              # 数据存储 (options.db)
 │
-├── ② 定价分析 (现有)
-│   ├── pricing.py         # Black-Scholes 定价 + Greeks + IV 反推
-│   └── analysis.py        # IV 分析 (Smile/Skew/Term/Rank)
+├── ② 定价分析
+│   ├── pricing/           # Black-Scholes 定价 + Greeks + IV 反推
+│   │   ├── __init__.py
+│   │   └── pricing.py
+│   └── analysis/          # IV 分析 (Smile/Skew/Term/Rank)
+│       ├── __init__.py
+│       └── analysis.py
 │
 ├── ③ 回测引擎 (新建 ✓)
 │   └── backtest/
+│       ├── __init__.py
 │       ├── engine.py      # 逐日事件驱动回测引擎
 │       ├── position.py    # 多腿持仓管理 (OptionLeg + OptionPosition)
 │       ├── iv_surface.py  # IV 曲面模拟 (FLAT/HV_PREMIUM/SMILE)
 │       ├── margin.py      # 保证金计算 (币安规则)
 │       ├── stats.py       # 统计报告 (Sharpe/MaxDD/Greeks 分解)
-│       └── strategies.py  # 6 种内置策略信号 (回测/实盘共用)
+│       ├── strategies.py  # 内置策略信号 (回测/实盘共用)
+│       └── verify.py      # 引擎完整性验证脚本
 │
-├── ④ 策略研究 (Phase 2+, 待建)
-│   └── research/          # 实验脚本 + 参数扫描
+├── ④ 策略研究与运维
+│   ├── scripts/           # 演示与探索脚本 (demo.py, _explore_db.py)
+│   └── research/          # 实验脚本 + 参数扫描 (待建)
 │
 ├── ⑤ 实盘交易 (Phase 3, 待建)
 │   └── trading/           # 下单执行 + 风控 + 实盘入口
 │
-├── demo.py                # 数据拉取演示
-└── backtest.py            # ⚠ 旧版回测 (已废弃, 保留参考)
+└── archive/               # 归档历史代码 (backtest.py 旧原型)
 ```
 
 ## 快速上手

@@ -5,12 +5,14 @@ from pathlib import Path
 
 def get_db_path(db_name="trading_log.db") -> str:
     """Resolve absolute database path using config or environment variable."""
+    env_dir = os.environ.get('XNLH_DATA_DIR')
+    if env_dir:
+        return os.path.join(env_dir, db_name)
     try:
         from config.settings import DATA_ROOT
         return str(DATA_ROOT / db_name)
     except ImportError:
-        # Fallback for when config is not available (e.g., server deployment)
-        base = os.environ.get('XNLH_DATA_DIR', os.path.join(os.path.dirname(__file__), '..', 'data'))
+        base = os.path.join(os.path.dirname(__file__), '..', 'data')
         return os.path.join(base, db_name)
 
 @contextmanager
