@@ -880,9 +880,10 @@ class TradingEngine:
                 signals.append(sig)
             # 如果Alpha Engine没有返回信号（信号锁），不生成FLAT，保持现有仓位
 
-        # Log signals with deduplication (FLAT signals logged only once per day to avoid spam)
+        # Log signals with deduplication
         now_utc = datetime.now(timezone.utc)
-        current_period = f"{now_utc.strftime('%Y-%m-%d')}-d"
+        current_period = f"{now_utc.strftime('%Y-%m-%d')}-d"  # 日桶 (non-FLAT)
+        current_hour = f"{now_utc.strftime('%Y-%m-%dT%H:')}"  # 小时桶 (FLAT)
 
         if not hasattr(self, '_last_logged_signals'):
             self._last_logged_signals = {}
@@ -892,26 +893,26 @@ class TradingEngine:
                 # Non-FLAT: console only — DB/alert/event_log deferred to after dedup check with status
                 print(f'    {sig.symbol}: {sig.direction.name} score={sig.score:.4f} conf={sig.confidence:.2f}')
             else:
-                # FLAT: deduplicate BOTH console output AND database insert (P0-15 fix)
-                # P0-24: Also check DB for existing FLAT in this period (survives engine restart)
-                if self._last_logged_signals.get(sig.symbol) != current_period:
-                    # DB-level check: prevent duplicate FLAT across engine restarts
+                # FLAT: deduplicate per-hour (was per-day, changed for observability)
+                # 每小时 bar 闭合时 flag 一次，确认引擎在正常评估信号
+                flat_key = f'flat_{sig.symbol}'
+                if self._last_logged_signals.get(flat_key) != current_hour:
+                    # DB-level check: prevent duplicate FLAT across engine restarts (per-hour)
                     try:
                         with get_connection('trading_log.db') as conn_db:
-                            # P2: ts 可能是 ISO 'T' 或空格分隔两种历史格式, 双格式匹配防漏
-                            _day = now_utc.strftime('%Y-%m-%d')
+                            # 匹配当前小时前缀 (ts 格式: ISO T 或空格分隔)
                             existing = conn_db.execute(
                                 "SELECT 1 FROM signals WHERE symbol=? AND direction='FLAT' AND (ts LIKE ? OR ts LIKE ?)",
-                                (sig.symbol, f"{_day}T%", f"{_day} %")
+                                (sig.symbol, f"{current_hour}%", f"{current_hour.replace('T', ' ')}%")
                             ).fetchone()
                         if existing:
-                            self._last_logged_signals[sig.symbol] = current_period
+                            self._last_logged_signals[flat_key] = current_hour
                             continue
                     except Exception:
                         pass
-                    self._last_logged_signals[sig.symbol] = current_period
+                    self._last_logged_signals[flat_key] = current_hour
                     self.monitor.log_signal(sig, status='FLAT')
-                    print(f'    {sig.symbol}: FLAT (Standby for period {current_period})')
+                    print(f'    {sig.symbol}: FLAT (Standby for hour {current_hour})')
                 elif sig.symbol in positions:
                     print(f'    {sig.symbol}: FLAT (Active Position Exit Signal)')
 
