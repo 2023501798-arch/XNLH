@@ -261,7 +261,8 @@ def api_intents():
 
 @app.route('/api/data_status')
 def api_data_status():
-    ohlcv = query_db(DB_ALPHA, 'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h GROUP BY symbol')
+    placeholders = ','.join('?' for _ in UNIVERSE)
+    ohlcv = query_db(DB_ALPHA, f'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h WHERE symbol IN ({placeholders}) GROUP BY symbol', UNIVERSE)
     return jsonify({'ohlcv_1h': ohlcv})
 
 

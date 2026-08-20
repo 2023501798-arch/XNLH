@@ -1461,18 +1461,17 @@ class TradingEngine:
         try:
             # 1. Fetch recent trades from exchange for this symbol
             ccxt_symbol = self.exchange._ccxt_symbol(symbol)
-            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, limit=5)
+            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, limit=10)
             if not trades:
                 print(f"  [Reconcile] No trades found on exchange for {symbol}. Using fallback logging.")
                 self._reconcile_fallback_exit(symbol)
                 return
 
-            # Sort trades by timestamp descending to find the last exit trade
+            # Sort trades by timestamp descending
             trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
-            exit_trade = trades[0]
 
-            # P2-6: 幂等保护 — 用交易所 trade ID 去重，避免同一笔平仓重复记账
-            exchange_trade_id = exit_trade.get('id', '')
+            # P2-6: 幂等保护 — 检查最近一笔是否已记账
+            exchange_trade_id = trades[0].get('id', '')
             if exchange_trade_id:
                 with get_connection("trading_log.db") as check_conn:
                     existing = check_conn.execute(
@@ -1483,10 +1482,23 @@ class TradingEngine:
                         print(f"  [Reconcile] Exchange trade {exchange_trade_id} already recorded, skipping duplicate entry")
                         return
 
-            exit_price = exit_trade.get('price', 0)
-            qty = exit_trade.get('amount', 0)
-            fee = exit_trade.get('fee', {}).get('cost', 0)
-            exit_time_ms = exit_trade.get('timestamp')
+            # 聚合拆单成交: 币安可能把一笔 0.18 的平仓单拆成多笔 (0.01+0.01+0.01+0.15)
+            # 旧代码只取 trades[0] → pnl 算错。改为聚合同一秒内所有成交。
+            exit_ts = trades[0].get('timestamp', 0)
+            # 取同一秒（±2秒容差）内的所有成交
+            split_trades = [t for t in trades if abs(t.get('timestamp', 0) - exit_ts) <= 2000]
+            total_qty = sum(t.get('amount', 0) for t in split_trades)
+            total_fee = sum(t.get('fee', {}).get('cost', 0) for t in split_trades)
+            # 加权平均价
+            if total_qty > 0:
+                exit_price = sum(t.get('price', 0) * t.get('amount', 0) for t in split_trades) / total_qty
+            else:
+                exit_price = trades[0].get('price', 0)
+            qty = total_qty
+            fee = total_fee
+            all_trade_ids = [t.get('id', '') for t in split_trades]
+            print(f"  [Reconcile] Aggregated {len(split_trades)} fill(s): qty={qty} price={exit_price} fee={fee}")
+            exit_time_ms = trades[0].get('timestamp')
             exit_time = datetime.fromtimestamp(exit_time_ms / 1000, tz=timezone.utc) if exit_time_ms else datetime.now(timezone.utc)
 
             # Retrieve active trade metadata from database

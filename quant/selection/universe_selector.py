@@ -63,7 +63,7 @@ class UniverseSelector:
                 con_b
             )
         con_b.close()
-        df_all['ts'] = pd.to_datetime(df_all['ts'], utc=True)
+        df_all['ts'] = pd.to_datetime(df_all['ts'], format='mixed', utc=True)
 
         symbols = df_all['symbol'].unique().tolist()
         self.market_by_sym = {s: df_all[df_all['symbol'] == s].sort_values('ts').reset_index(drop=True) for s in symbols}

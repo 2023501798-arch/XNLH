@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V20.0 | 2026-08-19 | v2.0 纯净时代
+> V21.0 | 2026-08-20 | 面板 Freshness 过滤 + 拆单 PnL 修复 + 选股子项目
 
 ## 项目概述
 
@@ -9,6 +9,8 @@
 **当前状态:** Real 引擎运行中 (525 USDT, 2x 杠杆, SNDK 75% + SPCX 25%)
 
 **策略版本:** v2.0 (dual_mode_1h)，冻结参数 2026-08-15
+
+**选股子项目:** selection/ (板块轮动) + quant/selection/ (v3.0 选股雷达) — 独立于引擎，研究阶段，参数未冻结。
 
 ---
 
@@ -20,13 +22,15 @@ XNLH/
 │   ├── trading/               # 核心交易引擎 (21 模块)
 │   ├── backtest/              # 永续合约回测引擎 (SLTPEngine)
 │   ├── research/              # 策略研究 (2 个 v2.0 基准脚本)
-│   ├── dashboard/             # Web 面板 (Flask)
+│   ├── selection/             # v3.0 选股雷达模块 (研究阶段)
+│   ├── dashboard/             # Web 面板 (Flask + terminal_v6.html)
 │   ├── scripts/               # 运维脚本 (3 个)
 │   ├── data/                  # 数据工具 + DB
 │   ├── docs/                  # 文档 (6 个活跃)
 │   ├── config/                # 配置
 │   ├── tests/                 # 测试
 │   └── requirements.txt
+├── selection/                 # 板块轮动选股子项目 (研究阶段)
 ├── options/                   # 币安欧式期权子项目
 ├── dca/                       # DCA 定投系统 (独立项目)
 └── CLAUDE.md                  # 项目宪法
@@ -81,3 +85,4 @@ sudo systemctl start xnlh-dashboard
 ---
 
 > **Status**: LIVE TRADING — xnlh-real active on 43.160.193.84
+> **面板**: 旧版 terminal_v6.html, Data Freshness 只看交易标的 (SNDK/SPCX)
