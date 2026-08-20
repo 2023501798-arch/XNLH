@@ -1,7 +1,43 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-17 (V19.2)
+> 最后更新: 2026-08-20 (V20.0 Bug 扫描修复)
+
+---
+
+## 2026-08-20 (Bug 扫描修复: 25 条逐条验证, 17 误报 + 3 修复)
+
+> 覆盖范围: SLTPEngine / signal_builder / portfolio_engine / market_calendar / data_cleaner / shadow_dual_mode / alpha_engine / run_dual_shadow
+> 方法: 逐条交叉验证源码 → 区分误报/已修/真 bug → 修复并配冒烟测试
+
+### 为什么 take_profit=0 时不再自动生成 fallback TP (Bug 10, High)？
+- 旧代码: `if take_profit > 0: ... elif sl_dist > 0: tp_price = entry_price + 2.0 * sl_dist * pos`
+- 问题: 研究口径 `take_profit=0` 意为"明确禁用 TP"，但旧代码的 `elif` 分支会自动生成 `2x sl_dist` 的 fallback TP，导致研究场景产生非预期止盈出场
+- 修复: 移除 `elif sl_dist > 0` 分支，`take_profit=0` 时 `tp_price=0`（不生成 TP）
+- 影响范围: 仅研究场景; v2.0 生产口径 `take_profit=0.15 > 0` 不受影响
+
+### 为什么 signal_builder hold_hours 默认值从 1 改为 3 (Bug 20, Low)？
+- 旧值: `hold_hours: int = 1`
+- 问题: 所有生产路径 (alpha_engine / shadow_dual_mode / presets) 均显式传 `hold_hours=3`，但默认值是 1。若新脚本忘记传参，信号持续期会变为 1h 而非 3h
+- 修复: 默认值改为 3，与冻结参数口径一致
+
+### 为什么给 presets.py max_hold 参数加注释 (Bug 9, 低影响)？
+- 问题: `DUAL_MODE_V20` 同时传 `max_hold=3` 和 `bar_hours=1.0` 但不传 `max_hold_hours`，代码走 `else: self.max_hold = max_hold = 3`，行为正确但参数冗余易误读
+- 修复: 添加注释说明 `max_hold_hours` 未传是故意的（`max_hold=3 + bar_hours=1.0` 已正确表达 3h）
+
+### 为什么 17 条报告为误报？
+核心原因: 报告存在几个系统性理解偏差——
+1. **忽略 `action_taken` 门控** (Bug 4/5/6/7/13/14): 代码中每个出场分支执行后都设 `action_taken = True`，后续分支被 `not action_taken` 门控跳过。报告假设多个出场可"同时触发"，但代码设计上它们是互斥的
+2. **将安全门误判为 bug** (Bug 1/8): 入场前 `o <= pre_sl` 拦截与实盘 `engine.py:1112-1124` 的 `gap_through_sl` 逻辑物理一致——开盘价已穿过动态 SL 则拒绝入场
+3. **混淆不同系统** (Bug 2): `portfolio_engine.py` 是独立的 6H 三标的组合引擎 (HYPE/ZEC/ETH)，与 `dual_mode_1h` 1H 单标的引擎无关
+4. **忽略去重逻辑正确性** (Bug 3): `signal_builder.py:35-36` 已按 `ts` 完整去重，不可能有重复 bar
+5. **将设计选择误判为 bug** (Bug 11/15/22): `entry_price * (1 - fixed_sl * pos)` 符号数学正确; TP 成交价用开盘价优于 TP 价是正确模拟; `bars_per_year=8760` 在 preset 中显式传入
+
+### 验证基线
+- 本地+云端冒烟测试通过: `SLTPEngine(**DUAL_MODE_V20)` 20 笔交易, discrepancy=0.11%
+- `hold_hours` 默认值 = 3 ✓
+- `take_profit=0` 时 0 笔 TP 出场 ✓
+- 3 个文件本地/云端 MD5 一致, SCP 同步完成
 
 ---
 

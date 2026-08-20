@@ -27,6 +27,9 @@ DUAL_MODE_V20 = dict(
     slippage=0.0003,          # 单边滑点 0.03%
     stop_slippage_mult=3.0,   # 止损腿滑点放大 (STOP_MARKET 劣价成交)
     funding_rate_per_8h=0.0001,  # 资金费保守假设 0.01%/8h
+    # max_hold_hours 未传 → 代码走 else 分支: self.max_hold = max_hold = 3
+    # (max_hold_hours > 0 时会覆盖 max_hold; 此处不传 max_hold_hours 是故意的,
+    #  因为 max_hold=3 + bar_hours=1.0 已正确表达 "3 bar = 3h")
     max_hold=3,               # 超时 3 bar (= 3h @ bar_hours=1)
     bar_hours=1.0,            # 1H K线
     bars_per_year=8760,

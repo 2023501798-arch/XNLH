@@ -6,7 +6,7 @@ from typing import Optional
 def build_dual_mode_opening_signal(
     sym: str,
     ohlcv_raw: pd.DataFrame,
-    hold_hours: int = 1,
+    hold_hours: int = 3,
     wick_threshold: float = 0.38,
     body_threshold: float = 0.55
 ) -> Optional[pd.DataFrame]:

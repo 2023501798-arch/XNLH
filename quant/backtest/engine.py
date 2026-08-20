@@ -365,9 +365,8 @@ class SLTPEngine:
                 sl_dist = abs(entry_price - stop_price)
                 if self.take_profit > 0:
                     tp_price = entry_price + self.take_profit * entry_price * pos
-                elif sl_dist > 0:
-                    tp_price = entry_price + 2.0 * sl_dist * pos
                 else:
+                    # take_profit=0 = 研究口径明确禁用 TP, 不自动生成 fallback TP
                     tp_price = 0
 
                 peak_price = entry_price
