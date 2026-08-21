@@ -634,13 +634,21 @@ def api_system_status():
     total, used, free = shutil.disk_usage('/')
     disk_pct = round(used / total * 100, 1)
 
-    # Check US hours (21:30 - 04:00 Beijing time)
-    # Beijing time is UTC+8
-    now_bj = datetime.now(timezone.utc) + timedelta(hours=8)
-    h, m = now_bj.hour, now_bj.minute
-    us_market = 'CLOSED'
-    if h >= 22 or (h == 21 and m >= 30) or h < 4:
-        us_market = 'OPEN'
+    # P2 修复 (2026-08-22): 用 market_calendar 的 DST 自适应时段, 不再硬编码北京时间窗。
+    # 旧实现固定 21:30-04:00 BJT, 冬令时实际为 22:30-05:00 BJT, 错 1 小时。
+    try:
+        from data.market_calendar import MarketCalendar as _MC
+        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
+        _sess = _MC.get_session_times_utc(_dt.now(_tz.utc).date())
+        _now = datetime.now(timezone.utc)
+        _close = _sess['utc_open'] + _td(hours=6, minutes=30)  # NYSE 常规时段 6.5h
+        us_market = 'OPEN' if (_sess['utc_open'] <= _now < _close) else 'CLOSED'
+    except Exception:
+        now_bj = datetime.now(timezone.utc) + timedelta(hours=8)
+        h, m = now_bj.hour, now_bj.minute
+        us_market = 'CLOSED'
+        if h >= 22 or (h == 21 and m >= 30) or h < 4:
+            us_market = 'OPEN'
 
     # Services status — dual_mode_1h 只跑 real + dashboard + dca
     services = []

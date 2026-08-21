@@ -144,7 +144,9 @@ def select_pool_v2(eval_date, eval_df, pool_size=10, min_evals=2,
     
     # 使用 eval_date 严格 < T 的数据 (与旧版 select_pool 一致)
     # 但 context_features 用 eval_date = T 当日 (当日 ATR 是已知的)
-    results = compute_asset_scores(ed_str, db_path=db_path, pool_size=pool_size)
+    # U-4 修复: min_evals 真正透传 (此前 CLI --min-evals 在 v2 模式被静默忽略)
+    results = compute_asset_scores(ed_str, db_path=db_path, pool_size=pool_size,
+                                   min_evals=min_evals)
     
     # 转成与旧版兼容的格式
     pool = []
@@ -278,7 +280,8 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
 
 
 def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
-                         min_evals=2, verbose=True, selection_mode='momentum'):
+                         min_evals=2, verbose=True, selection_mode='momentum',
+                         rotation_days=None):
     """标准滚动回测主函数
     
     Args:
@@ -288,12 +291,37 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
         min_evals:       最少评估次数 (入选门槛)
         verbose:         打印详细日志
         selection_mode:  选股模式: 'momentum' (旧版) | 'v2' (三层架构) | 'atr' (纯ATR基线)
+        rotation_days:   轮换间隔天 (U-1 修复: 相邻期次间隔 < max(forward_days, rotation_days)
+                         时窗口重叠, 同批 bar 收益被重复计入并复利放大。
+                         None = 取 config ASSET_SCORE_V2['rotation_days']; 0 = 关闭去重(旧行为))
     
     Returns:
         dict: 完整回测结果 (权益曲线、各期明细、统计)
     """
     eval_df = load_eval_data()
-    eval_dates = sorted(eval_df['eval_date'].unique())
+    eval_dates_all = sorted(eval_df['eval_date'].unique())
+
+    # ===== U-1 修复: 轮换间隔去重叠 =====
+    # 旧行为把所有 eval_date 逐期回测 [T, T+forward_days) 并复利拼接,
+    # 当相邻评估日间隔 < forward_days 时窗口重叠 → 同一批 bar 的收益被重复计入。
+    # 实测 universe.db 间隔为 7/7/2/7/1 天 (14 天窗口) → +42.08% 等冻结数字被系统性放大。
+    # 现按 max(forward_days, rotation_days) 做贪心间隔过滤, 保证窗口互不重叠。
+    from quant.universe.config import ASSET_SCORE_V2 as _CFG
+    eff_rotation = rotation_days if rotation_days is not None else _CFG.get('rotation_days', 0)
+    min_gap_days = max(forward_days, eff_rotation) if eff_rotation and eff_rotation > 0 else forward_days
+    eval_dates = []
+    skipped_overlap = []
+    last_kept = None
+    for ed in eval_dates_all:
+        if last_kept is not None and (ed - last_kept).days < min_gap_days:
+            skipped_overlap.append(ed)
+            continue
+        eval_dates.append(ed)
+        last_kept = ed
+    if verbose and skipped_overlap:
+        print(f"  [U-1] overlap guard: kept {len(eval_dates)}/{len(eval_dates_all)} periods "
+              f"(min_gap={min_gap_days}d), skipped {len(skipped_overlap)}: "
+              + ", ".join(d.strftime('%m-%d') for d in skipped_overlap))
     
     conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
     
@@ -433,11 +461,18 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
     drawdown_bar = (bar_eq - peak_bar) / peak_bar
     mdd = float(drawdown_bar.min() * 100)
     
-    # Sharpe: 纯对数口径, ddof=1 样本标准差, 按实际 forward_days 年化
+    # Sharpe: 纯对数口径, ddof=1 样本标准差
+    # U-1 配套: 年化频率按实际期间间隔 (均值), 不再假设间隔恒等于 forward_days
     log_rets = np.log(total_eq[1:] / total_eq[:-1])
-    periods_per_year = 365.0 / forward_days
-    vol = float(np.std(log_rets, ddof=1) * np.sqrt(periods_per_year))
     n_periods = len(all_periods)
+    if n_periods >= 2:
+        gaps = [(all_periods[i+1]['eval_date'] - all_periods[i]['eval_date']).days
+                for i in range(n_periods - 1)]
+        mean_gap_days = float(np.mean(gaps))
+    else:
+        mean_gap_days = float(forward_days)
+    periods_per_year = 365.0 / max(mean_gap_days, 1e-9)
+    vol = float(np.std(log_rets, ddof=1) * np.sqrt(periods_per_year))
     ann_ret = float((final_equity / initial_capital) ** (periods_per_year / n_periods) - 1) if final_equity > 0 and n_periods > 0 else -1.0
     sharpe = float((ann_ret - 0.02) / vol) if vol > 0 else 0.0
     calmar = float(ann_ret / abs(mdd / 100)) if mdd != 0 else 0.0  # 修复: mdd=0 时返回 0 而非 inf
@@ -541,6 +576,8 @@ def main():
     parser.add_argument('--mode', type=str, default='momentum',
                         choices=['momentum', 'v2', 'atr'],
                         help='Selection mode: momentum (old), v2 (three-layer), or atr (pure ATR baseline)')
+    parser.add_argument('--rotation-days', type=int, default=None,
+                        help='Rotation spacing days for U-1 overlap guard (default: config rotation_days; 0=legacy no-dedup)')
     args = parser.parse_args()
     
     mode_label = {
@@ -565,6 +602,7 @@ def main():
         min_evals=args.min_evals,
         verbose=not args.quiet,
         selection_mode=args.mode,
+        rotation_days=args.rotation_days,
     )
     
     if summary is None:

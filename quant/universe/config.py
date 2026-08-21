@@ -270,7 +270,8 @@ ASSET_SCORE_V2 = {
     'min_evals': 2,
 
     # 生产池上限 + 轮换周期 (2026-08-22 冻结: Top 5, 14D 轮换)
-    # 链式重排 (恢复): +42.08%, MDD -8.73%, Sharpe 4.79, Calmar 11.71, 8/5 胜负
+    # 链式重排 (恢复): +27.57%, MDD -6.41%, Sharpe 5.842, Calmar 23.04, 5胜2负/7期
+    #   — U-1 去重叠口径 (2026-08-22); 旧数字 +42.08% 系窗口重叠复利高估, 作废
     # ATR 敏感性: reorder_range sweep std=4.2 — STABLE
     'pool_size': 5,
     'rotation_days': 14,  # 每 14 天轮换一次选股

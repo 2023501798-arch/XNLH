@@ -45,9 +45,9 @@ def test_p2_presets_zero_dependency_on_trading():
 def test_p3_active_consumers_use_presets_not_local_dicts():
     consumers = [
         PROJECT_ROOT / 'research' / 'backtest_top3_1h.py',
-        PROJECT_ROOT / 'research' / 'run_control_tests.py',
         PROJECT_ROOT / 'scripts' / 'shadow_dual_mode.py',
-    ]
+    ]  # P1 修复 (2026-08-22): 移除 run_control_tests.py — 已归档至
+       # research/archive/20260819_v30_cleanup/, 引用导致 FileNotFoundError 使守卫失效
     for f in consumers:
         src = f.read_text(encoding='utf-8')
         assert 'ENGINE_KW = dict(' not in src and 'FROZEN_ENGINE = dict(' not in src, \

@@ -100,17 +100,24 @@ def fetch_symbol(symbol, tf='1h'):
 
     urls = _build_urls(symbol_usdt, tf)
     frames = []
+    failed_urls = []  # E1 修复: 记录失败月份, 任一失败则放弃替换 (防删全表写残缺)
     for url in urls:
         tag = url.split('/')[-1]
         try:
             zf = _fetch_zip(url)
             if zf is None:
-                continue
+                continue  # 源文件不存在 (如当月 zip 未发布) — 常态, 不视为失败
             df = _parse_candles(zf)
             frames.append(df)
             print(f'  {tag:36s} {len(df):5d} bars')
         except Exception as e:
+            failed_urls.append(tag)
             print(f'  {tag:36s} ERROR {type(e).__name__}: {e}')
+
+    if failed_urls:
+        print(f'  ABORTED: {len(failed_urls)}/{len(urls)} source files failed '
+              f'({failed_urls[:3]}...) — keep existing DB data untouched')
+        return False
 
     if not frames:
         print(f'  WARNING: No data fetched for {symbol_usdt}')

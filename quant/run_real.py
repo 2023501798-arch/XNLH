@@ -64,7 +64,9 @@ def fetch_realtime_klines(limit=40):
             recs = []
             for k in rows:
                 ts = datetime.fromtimestamp(k[0] / 1000, tz=timezone.utc)
-                recs.append((ts.strftime('%Y-%m-%dT%H:%M:%S'), sym,
+                # P1 修复 (2026-08-22): 统一空格分隔格式 — 旧 T 格式与库内空格行混存,
+                # 字符串排序 'T' > ' ' 会导致 ORDER BY ts 取错最新 bar (METHODOLOGY 规范 = 空格)
+                recs.append((ts.strftime('%Y-%m-%d %H:%M:%S'), sym,
                              float(k[1]), float(k[2]), float(k[3]),
                              float(k[4]), float(k[5])))
 

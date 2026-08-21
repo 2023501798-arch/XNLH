@@ -546,20 +546,23 @@ class DCAEngine:
             if balance < 50:
                 low_balance = True
                 today = datetime.now().strftime('%Y-%m-%d')
-                if self.state.get('_last_low_balance_alert') != today:
-                    logger.warning(f"[余额不足] USDT 余额: {balance:.2f}")
-                    self.state['_last_low_balance_alert'] = today
-                    self._save_state()
-                else:
-                    logger.debug(f"[余额不足] USDT 余额: {balance:.2f} (今日已通知)")
+                # P1 修复 (2026-08-22): 旧逻辑在检测当天就预写"已通知"标记,
+                # 导致 559 行条件恒真 → low_balance 永远不进 results →
+                # run.py 的 Telegram CRITICAL 永远不发。现改为: 当天首次检测
+                # 只发 logger.warning, 标记由下方通知分支在结果被消费后写入。
+                logger.warning(f"[余额不足] USDT 余额: {balance:.2f}")
         except Exception as e:
             logger.error(f"余额查询失败: {e}")
 
         results = []
-        if low_balance and self.state.get('_last_low_balance_alert') == datetime.now().strftime('%Y-%m-%d'):
-            pass  # 今日已通知，不再重复
-        elif low_balance:
-            results.append({'success': False, 'asset': 'ALL', 'error': f'余额不足', 'low_balance': True})
+        if low_balance:
+            today = datetime.now().strftime('%Y-%m-%d')
+            if self.state.get('_last_low_balance_alert') == today:
+                pass  # 今日已通知过 (通知已成功进入 results 后才标记)
+            else:
+                results.append({'success': False, 'asset': 'ALL', 'error': f'余额不足', 'low_balance': True})
+                self.state['_last_low_balance_alert'] = today
+                self._save_state()
         for asset in ASSETS:
             try:
                 result = self.check_and_buy(asset)

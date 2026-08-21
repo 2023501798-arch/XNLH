@@ -34,7 +34,8 @@ from selection.universe_selector import UniverseSelector
 TRAIL_PCT = 0.05          # 移动止损 (修正: 3.5% → 5%)
 HARD_STOP_PCT = 0.05      # 交易所原生硬止损 (设计图原值)
 MAX_HOLD_DAYS = 5         # 5D 超时平仓 (设计图原值)
-FEE_PER_SIDE = 0.0005     # taker 单边
+FEE_PER_SIDE = 0.0010     # P1 修复 (2026-08-22): 与 daily/portfolio/std 统一口径 = 0.07% 费 + 0.03% 滑点
+FEE_STOP_SIDE = 0.0016    # 止损腿滑点×3 (同 daily/portfolio)
 FUNDING_RATE_8H = 0.0001  # 资金费率 (0.01%/8h, 保守估计)
 FUNDING_PER_DAY = FUNDING_RATE_8H * 3
 
@@ -93,7 +94,8 @@ def simulate_position(sym_df: pd.DataFrame, entry_ts: pd.Timestamp, weights_ret:
     if exit_price is None:
         exit_price, exit_reason = float(after['close'].iloc[-1]), 'data_end'
     gross = exit_price / entry - 1
-    costs = 2 * FEE_PER_SIDE + FUNDING_PER_DAY * (bars_held / 24.0)
+    _exit_fee = FEE_STOP_SIDE if exit_reason in ('hard_stop', 'trail_stop') else FEE_PER_SIDE
+    costs = FEE_PER_SIDE + _exit_fee + FUNDING_PER_DAY * (bars_held / 24.0)
     return {'ret': gross * weights_ret - costs * weights_ret, 'gross': gross,
             'reason': exit_reason, 'bars': bars_held, 'entry': entry, 'exit': exit_price}
 

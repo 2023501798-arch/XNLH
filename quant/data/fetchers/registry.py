@@ -221,8 +221,8 @@ def main():
 
     if len(sys.argv) < 2:
         print("Usage:")
-print("  python -m data.fetchers.registry list")
-print("  python -m data.fetchers.registry register <path> [--name NAME] [--freq FREQ]")
+        print("  python -m data.fetchers.registry list")
+        print("  python -m data.fetchers.registry register <path> [--name NAME] [--freq FREQ]")
         return
 
     cmd = sys.argv[1]

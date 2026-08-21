@@ -66,11 +66,13 @@ def check():
     try:
         r = requests.get(HEALTH_URL, timeout=TIMEOUT)
         data = r.json()
-        if data.get('status') == 'ok':
+        # P2 修复 (2026-08-22): 'paused' = 用户主动从面板停止引擎, 属正常运维状态,
+        # 不应计入 fail_count 触发"系统异常"连环误报。
+        if data.get('status') in ('ok', 'paused'):
             state['last_ok'] = now
             state['fail_count'] = 0
             save_state(state)
-            print(f"[OK] {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            print(f"[{data.get('status','ok').upper()}] {time.strftime('%Y-%m-%d %H:%M:%S')}")
             return
     except Exception as e:
         print(f"[FAIL] {e}")

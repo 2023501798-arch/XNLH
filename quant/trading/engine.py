@@ -646,9 +646,12 @@ class TradingEngine:
             if self.mode == 'real' and hasattr(self.exchange, 'fetch_funding_rate_history'):
                 rates = self.exchange.fetch_funding_rate_history(symbol, entry_ms, exit_ms)
                 notional = entry_price * qty
+                # P2 修复 (2026-08-22): 按持仓方向取号 — 正费率下多头付出/空头收入。
+                # 旧实现不分方向, 空头的资金费收入被系统性记成支出。
+                _dir_sign = 1 if pos_side == 'long' else -1
                 for r in rates:
                     fr = r.get('fundingRate', 0) or 0
-                    funding_paid += float(fr) * notional
+                    funding_paid += float(fr) * notional * _dir_sign
                 if funding_paid != 0:
                     print(f'    funding: {len(rates)} settlements, total {funding_paid:.4f} USDT')
         except Exception as e:
@@ -818,11 +821,11 @@ class TradingEngine:
         # preflight_gate.py 每天 13:30 UTC 写入 shadow_state, 不过则禁止开仓
         if self.mode in ['real', 'paper']:
             try:
-                import sqlite3 as _sq
-                _tl = os.path.join(os.path.dirname(self.db_path) if hasattr(self, 'db_path') else '/opt/xnlh/data', 'trading_log.db')
-                if not os.path.exists(_tl):
-                    _tl = '/opt/xnlh/data/trading_log.db'
-                _conn = _sq.connect(_tl)
+                # P1 修复 (2026-08-22): 旧实现引用不存在的 self.db_path 并硬编码 /opt/xnlh/data,
+                # 非服务器环境下异常被吞 → preflight 安全门静默失效。现统一走 get_db_path 解析器。
+                from trading.db import get_db_path as _gdbp
+                _tl = _gdbp('trading_log.db')
+                _conn = sqlite3.connect(_tl)
                 _row = _conn.execute("SELECT value FROM shadow_state WHERE key='preflight_passed'").fetchone()
                 _conn.close()
                 if _row:
@@ -1679,7 +1682,25 @@ class TradingEngine:
                         last_dt = pd.to_datetime(last_processed, utc=True)
                         new_bars = closed_bars[closed_bars.index > last_dt]
                     else:
-                        new_bars = closed_bars.tail(1)
+                        # P2 修复 (2026-08-22): 首次处理基线改为入场时刻, 不再取最后一根闭合 bar。
+                        # 旧行为会把信号 bar (入场前一根) 的 high/low 计入 peak → 实盘 trailing
+                        # 比回测更紧 (回测 peak 从 entry_price 起步, 之后才逐根并入 bar 极值)。
+                        entry_raw = pos.get('entry_time', '')
+                        try:
+                            if isinstance(entry_raw, datetime):
+                                entry_dt = entry_raw
+                            elif isinstance(entry_raw, (int, float)) and entry_raw > 0:
+                                entry_dt = datetime.fromtimestamp(entry_raw / 1000, tz=timezone.utc)
+                            else:
+                                entry_dt = pd.to_datetime(str(entry_raw), format='mixed', utc=True)
+                            if entry_dt.tzinfo is None:
+                                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                            entry_bar_start = entry_dt.replace(minute=0, second=0, microsecond=0)
+                            new_bars = closed_bars[closed_bars.index >= entry_bar_start]
+                            if new_bars.empty:
+                                new_bars = closed_bars.tail(1)
+                        except Exception:
+                            new_bars = closed_bars.tail(1)
 
                     if new_bars.empty:
                         continue
@@ -1764,15 +1785,29 @@ class TradingEngine:
 
         # P1-3: 20:00 UTC EOD 硬平仓 — 独立于 run_cycle/kill-switch, 无条件执行。
         # 覆盖: kill-switch 提前 return 跳过 FLAT、数据断流 alpha 无信号、引擎宕机重启晚归等场景。
+        # P2 修复 (2026-08-22): 按标的时段分别判断 — 旧实现 hour>=20 or hour<13 对全标的生效,
+        # 韩股持仓 (时段 UTC 0-6, EOD 06:00 UTC) 会在开盘后立即被误强平。
         now_utc_eod = datetime.now(timezone.utc)
-        if positions and (now_utc_eod.hour >= 20 or now_utc_eod.hour < 13):
+        if positions:
+            from trading.signal_builder import _is_korean_symbol as _is_kr
+            eod_targets = []
             for symbol in list(positions.keys()):
-                print(f'  [EOD] Force closing {symbol} (past 20:00 UTC session end)')
+                if _is_kr(symbol):
+                    kr_eod = now_utc_eod.hour >= 6  # 韩股 EOD 06:00 UTC (KST 15:00)
+                    if kr_eod:
+                        eod_targets.append((symbol, 'past 06:00 UTC KR session end'))
+                else:
+                    us_eod = (now_utc_eod.hour >= 20 or now_utc_eod.hour < 13)
+                    if us_eod:
+                        eod_targets.append((symbol, 'past 20:00 UTC session end'))
+            for symbol, why in eod_targets:
+                print(f'  [EOD] Force closing {symbol} ({why})')
                 try:
                     self._execute_exit(symbol, 'eod', positions)
                 except Exception as e:
                     print(f'  [EOD] Exit error for {symbol}: {e}')
-            return
+            if eod_targets:
+                return
 
         # Feed tracked peak prices to positions before checking exits
         for symbol, pos in positions.items():

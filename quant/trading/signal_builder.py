@@ -6,7 +6,8 @@ from typing import Optional
 # 韩股标的: 在韩国交易所交易时段 (KST 09:00-15:30 = UTC 00:00-06:30) 出信号
 #美股标的: 在美股交易时段 (UTC 13:00-20:00) 出信号
 KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
-                  'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI'}
+                  'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI',
+                  'SAMSUNGEM'}  # 2026-08-14 批量上市韩股, 此前漏网被当美股时段处理
 # EWY/EWJ 移至美股时段: ETF 在美股时段流动性更高, v2.0 信号表现更好 (90D Exp +0.56% vs +0.05%)
 
 def _is_korean_symbol(sym: str) -> bool:

@@ -96,7 +96,9 @@ class Notifier:
                 logger.error(f"Telegram 发送失败: {resp.status_code} {resp.text[:200]}")
                 return False
         except Exception as e:
-            logger.error(f"Telegram 发送异常: {e}")
+            # P2 修复 (2026-08-22): requests 异常文本可能携带含 bot token 的完整 URL,
+            # 该日志会经 /api/logs 对外暴露。只记异常类型, 不记原始消息。
+            logger.error(f"Telegram 发送异常: {type(e).__name__}")
             return False
 
     def send(self, level: AlertLevel, title: str, details: str = '') -> bool:

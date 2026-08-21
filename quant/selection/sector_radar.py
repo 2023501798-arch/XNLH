@@ -42,8 +42,10 @@ class SectorRadar:
         在指定目标日期前夕计算行业综合得分 (零前视)
         target_date: pd.Timestamp 或 datetime.date
         """
-        sub_close = self.piv_close[self.piv_close.index <= target_date]
-        sub_vol = self.piv_vol[self.piv_vol.index <= target_date]
+        # P0 修复 (2026-08-22): 严格 < — 旧实现 <= 会把 target_date 当天收盘包进
+        # "盘前"决策 (当日日线收盘 20:00 UTC 才存在), 构成前视。
+        sub_close = self.piv_close[self.piv_close.index < target_date]
+        sub_vol = self.piv_vol[self.piv_vol.index < target_date]
 
         if len(sub_close) < 6:
             return []

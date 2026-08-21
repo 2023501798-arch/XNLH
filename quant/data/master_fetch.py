@@ -20,6 +20,7 @@ def fetch_klines_paginated(symbol, interval, batch_size):
     all_rows = []
     end_time = None
     max_records = 50000
+    fetch_failed = False  # E1 修复: 分页中断 → 返回失败标记, 调用方放弃替换 (防静默截断)
     while len(all_rows) < max_records:
         url = FAPI_KLINES + '?symbol=' + pair + '&interval=' + interval + '&limit=' + str(batch_size)
         if end_time:
@@ -40,7 +41,11 @@ def fetch_klines_paginated(symbol, interval, batch_size):
             time.sleep(0.15)
         except Exception as e:
             print('    ' + symbol + ' ' + interval + ': ERROR ' + type(e).__name__ + ': ' + str(e)[:80])
+            fetch_failed = True
             break
+    if fetch_failed:
+        print('    ' + symbol + ' ' + interval + ': ABORTED (partial fetch, keep existing DB data)')
+        return []
     seen = set()
     unique = []
     for r in all_rows:

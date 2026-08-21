@@ -9,7 +9,7 @@
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
 **选股子项目**:
-- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 滚动盲测 +42.08%, MDD -8.73%, Sharpe 4.79, Calmar 11.71)
+- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 滚动盲测 +27.57%, MDD -6.41%, Sharpe 5.842, Calmar 23.04 — U-1 去重叠口径 2026-08-22; 对基线: momentum +4.66% / 纯ATR +0.58%)
 - `quant/selection/` (v3.0 选股雷达) — 研究回测阶段，参数未冻结
 
 **历史**: OI 因子策略 (oiv_chg_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。

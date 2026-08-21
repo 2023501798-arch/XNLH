@@ -201,24 +201,20 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict) -> dict:
     """
     thresholds = cfg['recent_health']
 
-    # 取最近的 rolling_eval (严格 < T, 防前视)
+    # 取最近的 30D rolling_eval (严格 < T, 防前视)
     rows = conn.execute('''
         SELECT window, expectancy, pf
         FROM rolling_eval
-        WHERE symbol=? AND eval_date < ?
+        WHERE symbol=? AND window='30D' AND eval_date < ?
         ORDER BY eval_date DESC
-        LIMIT 3
+        LIMIT 1
     ''', (symbol, eval_date)).fetchall()
 
-    exp_30d = 0.0
-    pf_30d = 0.0
+    exp_30d = None
+    pf_30d = None
     for r in rows:
-        w = r['window']
-        exp = float(r['expectancy']) if r['expectancy'] is not None else 0.0
-        pf = float(r['pf']) if r['pf'] is not None else 0.0
-        if w == '30D':
-            exp_30d = exp
-            pf_30d = pf
+        exp_30d = float(r['expectancy']) if r['expectancy'] is not None else None
+        pf_30d = float(r['pf']) if r['pf'] is not None else None
 
     # Trend: 历史 30D expectancy 序列斜率 (用最近 5 次, 不是最早 5 次)
     hist_rows = conn.execute('''
@@ -239,6 +235,17 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict) -> dict:
                 trend = float(np.polyfit(x, y, 1)[0])
 
     # 判断 PASS / FAIL
+    # U-2 修复: 无 30D 评估记录时 (exp/pf 为 None) 不做数值比较, 直接判 NEW/DATA-INSUFFICIENT,
+    # 既不静默误杀 (旧版 pf=0 恒 FAIL) 也不崩溃 (上一版 None<float TypeError)
+    if exp_30d is None or pf_30d is None:
+        return {
+            'pass': False,
+            'exp_30d': None,
+            'pf_30d': None,
+            'trend': round(trend, 4),
+            'reason': 'FAIL: no_30d_eval (insufficient history)',
+        }
+
     reasons = []
     if exp_30d < thresholds['min_exp_30d']:
         reasons.append(f"exp_30d={exp_30d:.3f}<{thresholds['min_exp_30d']}")
@@ -293,7 +300,8 @@ def _get_atr_info(symbol: str, eval_date: str, conn,
 def compute_asset_scores(eval_date: str,
                            symbols: List[str] = None,
                            db_path: str = None,
-                           pool_size: int = None) -> List[dict]:
+                           pool_size: int = None,
+                           min_evals: int = None) -> List[dict]:
     """计算所有标的的三层评估
 
     流程:
@@ -309,6 +317,8 @@ def compute_asset_scores(eval_date: str,
         List[dict], 按 L_score 降序, 只包含通过所有检查的标的
     """
     cfg = ASSET_SCORE_V2
+    # U-4 修复: 允许调用方覆盖最低评估次数门槛 (CLI --min-evals 此前被静默忽略)
+    effective_min_evals = min_evals if min_evals is not None else cfg['min_evals']
     conn = sqlite3.connect(db_path or _DB_PATH)
     conn.row_factory = sqlite3.Row
 
@@ -323,7 +333,7 @@ def compute_asset_scores(eval_date: str,
         lt = _compute_long_term_raw(sym, eval_date, conn)
         if lt is None:
             continue
-        if lt['n_evals'] < cfg['min_evals']:
+        if lt['n_evals'] < effective_min_evals:
             continue
         raw_list.append({
             'symbol': sym,
