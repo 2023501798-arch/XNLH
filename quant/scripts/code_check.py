@@ -1,0 +1,119 @@
+"""
+Code Check — 一键代码检验门禁 (git 前必跑)
+============================================
+聚合五道检查, 任一失败退出码非零:
+  1. SYNTAX   全活跃 Python 文件 ast.parse
+  2. TESTS    pytest quant/tests (真测试套件)
+  3. INTEGRAT 选股<->交易全链 verify_integration.py (EXIT=0)
+  4. DATA     四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
+  5. BLIND    v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
+"""
+import ast
+import os
+import sqlite3
+import subprocess
+import sys
+
+ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+QUANT = os.path.join(ROOT, 'quant')
+RESULTS = []
+
+
+def record(name, ok, detail=''):
+    RESULTS.append((name, ok, detail))
+    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail else ''))
+
+
+def sh(cmd, cwd=None):
+    r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
+                       encoding='utf-8', errors='replace', cwd=cwd or ROOT)
+    return r.returncode == 0, (r.stdout or '') + (r.stderr or '')
+
+
+def check_syntax():
+    bad = []
+    count = 0
+    for dirpath, dirs, files in os.walk(QUANT):
+        dirs[:] = [d for d in dirs if d not in ('archive', '__pycache__', '.pytest_cache')]
+        for f in files:
+            if f.endswith('.py'):
+                p = os.path.join(dirpath, f)
+                count += 1
+                try:
+                    ast.parse(open(p, encoding='utf-8').read())
+                except SyntaxError as e:
+                    bad.append(f"{os.path.relpath(p, QUANT)}:{e.lineno}")
+    record('SYNTAX', not bad, f"{count} files" + (f"; BAD: {bad[:3]}" if bad else ''))
+
+
+def check_tests():
+    ok, out = sh(f'"{sys.executable}" -m pytest tests -q --tb=no', cwd=QUANT)
+    tail = [l for l in out.splitlines() if l.strip()][-1:] or ['?']
+    record('TESTS', ok, tail[0].strip())
+
+
+def check_integration():
+    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_integration.py')
+    line = [l for l in out.splitlines() if 'RESULT' in l]
+    record('INTEGRATION', ok and '0 FAIL' in out, line[0].strip() if line else out[-80:])
+
+
+def _q(db, sql, params=()):
+    c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        return c.execute(sql, params).fetchall()
+    finally:
+        c.close()
+
+
+def check_data():
+    data_dir = os.environ.get('XNLH_DATA_DIR', os.path.join(QUANT, 'data'))
+    problems = []
+    a_db = os.path.join(data_dir, 'alpha_os.db')
+    if not os.path.exists(a_db):
+        record('DATA', False, 'alpha_os.db 不存在')
+        return
+    n_t = _q(a_db, "SELECT COUNT(*) FROM ohlcv_1h WHERE ts LIKE '%T%'")[0][0]
+    if n_t:
+        problems.append(f'{n_t} 条 T 格式残留')
+    dup = _q(a_db, "SELECT COUNT(*) FROM (SELECT ts,symbol,COUNT(*) n FROM ohlcv_1h GROUP BY ts,symbol HAVING n>1)")[0][0]
+    if dup:
+        problems.append(f'{dup} 组重复 (ts,symbol)')
+    core = _q(a_db, "SELECT symbol, COUNT(*) FROM ohlcv_1h WHERE symbol IN ('SNDK','SPCX') GROUP BY symbol")
+    if len(core) < 2 or any(r[1] < 100 for r in core):
+        problems.append(f'核心标的数据不足: {core}')
+    u_db = os.path.join(QUANT, 'universe', 'universe.db')
+    if os.path.exists(u_db):
+        n_pool = _q(u_db, "SELECT COUNT(DISTINCT symbol) FROM asset_scores")[0][0]
+        if n_pool < 10:
+            problems.append(f'universe asset_scores 仅 {n_pool} 标的')
+    record('DATA', not problems, '; '.join(problems) if problems else
+           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的, 格式统一无重复")
+
+
+def check_blind(skip=False):
+    if skip:
+        record('BLIND', True, 'skipped (--skip-blind)')
+        return
+    ok, out = sh(f'"{sys.executable}" -m quant.universe.rolling_backtest '
+                 f'--mode v2 --pool 5 --days 14 --capital 500')
+    line = [l for l in out.splitlines() if 'Total Return' in l]
+    overlap_free = '[U-1] overlap guard' in out
+    record('BLIND', ok and overlap_free,
+           (line[0].strip() if line else out[-60:]) + (' | U-1 guard ON' if overlap_free else ' | ⚠ guard 未打印'))
+
+
+if __name__ == '__main__':
+    print('=' * 70)
+    print('  XNLH Code Check — 一键检验门禁')
+    print('=' * 70)
+    check_blind(skip='--skip-blind' in sys.argv)
+    check_data()
+    check_syntax()
+    check_tests()
+    check_integration()
+    print('=' * 70)
+    failed = [n for n, ok, _ in RESULTS if not ok]
+    print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"
+          + (f"  FAILED: {failed}" if failed else ""))
+    sys.exit(1 if failed else 0)

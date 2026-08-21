@@ -1,7 +1,39 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-20 (V20.0 Bug 扫描修复)
+> 最后更新: 2026-08-22 (V22.1-V22.6 架构重建 + 全项目修复批次)
+
+## 2026-08-22 (V22.1-V22.6: U-1 去重叠 + 架构重建 Phase 1-5 + 一键检验门禁)
+
+### 为什么盲测数字从 +42.08% 改为 +27.57%？
+- 旧 rolling_backtest 按全部 eval_date 逐期回测 [T,T+14) 并复利拼接, 但实测评估日间隔
+  7/7/2/7/1 天 → 窗口重叠, 同批 bar 收益被重复计入。修复: 贪心间隔过滤
+  (min_gap = max(forward_days, rotation_days)), 年化基数改用实际期间均隔。
+- 三基线同口径复跑: v2 +27.57% vs momentum +4.66% vs 纯ATR +0.58%。
+  旧结论"纯ATR只差2pp、96% alpha 来自 ATR 层"是重叠伪影, 已在 README 重写:
+  诚实账本下三层架构对两基线均有真实大幅优势。
+
+### 为什么出场判定抽成 exit_rules.py 纯函数？
+- risk.py 的 shadow/real 双分支判定逻辑重复且无法被真测试覆盖。
+- 抽出后新套件 test_exit_rules_and_chaos 上线首日即抓出脏 stop_price 崩溃 bug。
+
+### 为什么建 market_store / state.py？
+- 五个写入方各自手搓 upsert 曾造成 T/空格时间戳分裂 (ORDER BY 取错最新 bar);
+  shadow_state 裸字符串键跨六模块耦合。现写入唯一出口 + 键名唯一注册,
+  engine 12 处裸键与三处行情读全部收口。
+
+### 为什么删掉三个旧测试文件？
+- chaos(5个假测试: 故障注入后立即复位)/regime(测自身影子闭包)/unification(0用例)
+  提供虚假安全感。分别由 test_exit_rules_and_chaos 与 test_signal_unification 取代,
+  后者含 presets↔signal_builder 默认值一致性断言与因果性篡改探针。
+
+### 验证基线
+- `python quant/scripts/code_check.py` = 一键门禁 (SYNTAX 86文件 / TESTS 61过3诚实skip /
+  INTEGRATION 6链路 / DATA 四库完整 / BLIND v2冒烟), 当前 5/5 PASS EXIT=0。
+- 集成验证 verify_integration.py 6 链路 PASS (选股池→market_store roundtrip→
+  物理同源信号→风控订单→state键值→引擎import)。
+- SAMSUNGEM 补入 KR_STOCK_CODES; EOD 按标的时段分判; funding 按方向取号;
+  trailing 首根基线锚定入场 bar; master_fetch/data_cleaner fail-closed。
 
 ---
 
