@@ -235,14 +235,8 @@ class TradingEngine:
                     continue
                 side = pos.get('side', 'long') if isinstance(pos, dict) else getattr(pos, 'side', 'long')
                 # 优先用持久化的策略级动态 SL 绝对价
-                sl_price = None
-                try:
-                    with get_connection('trading_log.db') as conn:
-                        row = conn.execute("SELECT value FROM shadow_state WHERE key=?", (f'stop_{symbol}',)).fetchone()
-                    if row and row[0]:
-                        sl_price = float(row[0])
-                except Exception:
-                    pass
+                from trading import state as _st
+                sl_price = _st.get_stop(symbol)
                 if sl_price is None:
                     sl_pct = self.risk.default_sl
                     sl_price = entry_price * (1 - sl_pct) if side == 'long' else entry_price * (1 + sl_pct)
@@ -301,11 +295,10 @@ class TradingEngine:
         return result
 
     def _save_last_signal_hour(self, symbol: str, ts: str):
-        """保存 per-symbol last_signal_hour 到数据库"""
+        """保存 per-symbol last_signal_hour 到数据库 (Phase 2: 键名收口)"""
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (f'last_signal_hour_{symbol}', ts))
+            from trading import state as _st
+            _st.set_last_signal_period(symbol, ts)
         except Exception as e:
             print(f"  [Engine] Warning: Failed to save last_signal_hour for {symbol}: {e}")
 
@@ -323,19 +316,13 @@ class TradingEngine:
                 if row and row[0] > 0:
                     return True
 
-                # last_signal_hour 二级保护
-                sig_row = conn_db.execute(
-                    "SELECT value FROM shadow_state WHERE key=?",
-                    (f'last_signal_hour_{symbol}',)
-                ).fetchone()
-                if sig_row and sig_row[0] and sig_row[0] == current_period:
+                # last_signal_hour 二级保护 (Phase 2: 键名收口)
+                from trading import state as _st
+                if _st.get_last_signal_period(symbol) == current_period:
                     return True
 
                 # 旧全局 key 向后兼容
-                global_row = conn_db.execute(
-                    "SELECT value FROM shadow_state WHERE key='last_signal_hour'"
-                ).fetchone()
-                if global_row and global_row[0] and global_row[0] == current_period:
+                if _st.get_value('trading_log.db', _st.K_LEGACY_LAST_SIGNAL) == current_period:
                     return True
             return False
         except Exception as e:
@@ -343,51 +330,44 @@ class TradingEngine:
             return True
 
     def _save_peak_price(self, symbol: str, price: float):
-        """BUG-002: 保存peak_price到数据库，防止进程重启后丢失"""
+        """BUG-002: 保存peak_price到数据库，防止进程重启后丢失 (Phase 2: 收口)"""
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (f'peak_{symbol}', price))
+            from trading import state as _st
+            _st.set_peak(symbol, price)
         except Exception as e:
             print(f"  [Engine] Warning: Failed to save peak_price for {symbol}: {e}")
 
     def _delete_peak_price(self, symbol: str):
-        """BUG-002: 删除peak_price记录"""
+        """BUG-002: 删除peak_price记录 (Phase 2: 收口)"""
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("DELETE FROM shadow_state WHERE key = ?", (f'peak_{symbol}',))
+            from trading import state as _st
+            _st.delete_peak(symbol)
         except Exception as e:
             print(f"  [Engine] Warning: Failed to delete peak_price for {symbol}: {e}")
 
     def _save_peak_bar_ts(self, symbol: str, bar_ts: str):
-        """I-1: 持久化 peak 处理进度 (最后一根已处理的 1H bar ts)，重启后从断点续跑"""
+        """I-1: 持久化 peak 处理进度 (最后一根已处理的 1H bar ts) (Phase 2: 收口)"""
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (f'peak_bar_{symbol}', bar_ts))
+            from trading import state as _st
+            _st.set_peak_bar(symbol, bar_ts)
         except Exception as e:
             print(f"  [Engine] Warning: Failed to save peak_bar ts for {symbol}: {e}")
 
     def _delete_peak_bar_ts(self, symbol: str):
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("DELETE FROM shadow_state WHERE key = ?", (f'peak_bar_{symbol}',))
+            from trading import state as _st
+            _st.delete_peak_bar(symbol)
         except Exception:
             pass
 
     def _load_peak_bar_cache(self, positions) -> dict:
-        """I-1: 重启后从 shadow_state 恢复各持仓的 peak 处理进度"""
+        """I-1: 重启后从 shadow_state 恢复各持仓的 peak 处理进度 (Phase 2: 收口)"""
+        from trading import state as _st
         cache = {}
-        try:
-            with get_connection("trading_log.db") as conn:
-                for symbol in positions:
-                    row = conn.execute(
-                        "SELECT value FROM shadow_state WHERE key=?",
-                        (f'peak_bar_{symbol}',)).fetchone()
-                    if row:
-                        cache[f"peak_bar_{symbol}"] = row[0]
-        except Exception:
-            pass
+        for symbol in positions:
+            v = _st.get_peak_bar(symbol)
+            if v:
+                cache[_st.peak_bar_key(symbol)] = v
         return cache
 
     def _clear_peak_tracking(self, symbol: str):
@@ -769,18 +749,11 @@ class TradingEngine:
         return self.capital
 
     def _get_dynamic_sl_price(self, symbol, entry_price, pos_side):
-        """P2-18: 重启/重挂 SL 时优先恢复策略级动态止损绝对价 (shadow_state), 否则用默认百分比。"""
-        try:
-            with get_connection('trading_log.db') as conn:
-                row = conn.execute(
-                    "SELECT value FROM shadow_state WHERE key=?",
-                    (f'stop_{symbol}',)).fetchone()
-            if row:
-                dyn = float(row[0])
-                if dyn > 0:
-                    return dyn
-        except Exception:
-            pass
+        """P2-18: 重启/重挂 SL 时优先恢复策略级动态止损绝对价 (Phase 2: 收口)。"""
+        from trading import state as _st
+        dyn = _st.get_stop(symbol)
+        if dyn is not None and dyn > 0:
+            return dyn
         sl_pct = self.risk.default_sl
         return entry_price * (1 - sl_pct) if pos_side == 'long' else entry_price * (1 + sl_pct)
 
@@ -823,11 +796,9 @@ class TradingEngine:
             try:
                 # P1 修复 (2026-08-22): 旧实现引用不存在的 self.db_path 并硬编码 /opt/xnlh/data,
                 # 非服务器环境下异常被吞 → preflight 安全门静默失效。现统一走 get_db_path 解析器。
-                from trading.db import get_db_path as _gdbp
-                _tl = _gdbp('trading_log.db')
-                _conn = sqlite3.connect(_tl)
-                _row = _conn.execute("SELECT value FROM shadow_state WHERE key='preflight_passed'").fetchone()
-                _conn.close()
+                from trading import state as _st
+                _raw = _st.get_value('trading_log.db', _st.K_PREFLIGHT_PASSED)
+                _row = (_raw,) if _raw is not None else None
                 if _row:
                     import json as _json
                     _pf = _json.loads(_row[0])
@@ -919,17 +890,15 @@ class TradingEngine:
                 elif sig.symbol in positions:
                     print(f'    {sig.symbol}: FLAT (Active Position Exit Signal)')
 
-        # Load prices for FLAT signal handling
+        # Load prices for FLAT signal handling (Phase 1b: 读取收口)
         if self.mode == 'shadow':
-            with get_connection("alpha_os.db") as conn:
-                for symbol in self.symbols:
-                    cur = conn.execute(
-                        'SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1',
-                        (symbol,)
-                    )
-                    row = cur.fetchone()
-                    if row:
-                        self.exchange.set_price(symbol, row[0])
+            from data.market_store import get_latest_close
+            from trading.db import get_db_path as _gdbp
+            _adb = _gdbp('alpha_os.db')
+            for symbol in self.symbols:
+                _px = get_latest_close(_adb, symbol)
+                if _px is not None:
+                    self.exchange.set_price(symbol, _px)
 
         # Handle FLAT signals - close positions (使用统一平仓方法)
         flat_signals = [s for s in signals if s.direction == Direction.FLAT]
@@ -1063,19 +1032,17 @@ class TradingEngine:
                 print('  [4/6] Order Manager...')
                 current_prices = {}
 
-                # Load prices from database (for shadow mode)
+                # Load prices from database (for shadow mode) — Phase 1b: 读取收口
                 if self.mode == 'shadow':
-                    with get_connection("alpha_os.db") as conn:
-                        for symbol in self.symbols:
-                            cur = conn.execute(
-                                'SELECT open FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1',
-                                (symbol,)
-                            )
-                            row = cur.fetchone()
-                            if row:
-                                current_prices[symbol] = row[0]
-                                if hasattr(self.exchange, 'set_price'):
-                                    self.exchange.set_price(symbol, row[0])
+                    from data.market_store import get_latest_open
+                    from trading.db import get_db_path as _gdbp
+                    _adb = _gdbp('alpha_os.db')
+                    for symbol in self.symbols:
+                        _px = get_latest_open(_adb, symbol)
+                        if _px is not None:
+                            current_prices[symbol] = _px
+                            if hasattr(self.exchange, 'set_price'):
+                                self.exchange.set_price(symbol, _px)
                 else:
                     for symbol in self.symbols:
                         price = self.exchange.get_price(symbol)
@@ -1205,11 +1172,8 @@ class TradingEngine:
                                         if pos is not None:
                                             pos['stop_price'] = sig.sl_price
                                     try:
-                                        with get_connection('trading_log.db') as conn:
-                                            conn.execute(
-                                                "INSERT OR REPLACE INTO shadow_state VALUES ('stop_' || ?, ?)",
-                                                (order.symbol, str(sig.sl_price)))
-                                            conn.commit()
+                                        from trading import state as _st
+                                        _st.set_stop(order.symbol, sig.sl_price)
                                     except Exception:
                                         pass
                                     print(f'    {order.symbol}: dynamic SL @ {sig.sl_price:.4f}')
@@ -1760,19 +1724,17 @@ class TradingEngine:
                 self._last_peak_bar.clear()
             return
 
-        # Load current prices
+        # Load current prices — Phase 1b: 读取收口
         current_prices = {}
         if self.mode == 'shadow':
-            with get_connection("alpha_os.db") as conn:
-                for symbol in positions:
-                    cur = conn.execute(
-                        'SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1',
-                        (symbol,)
-                    )
-                    row = cur.fetchone()
-                    if row:
-                        current_prices[symbol] = row[0]
-                        self.exchange.set_price(symbol, row[0])
+            from data.market_store import get_latest_close
+            from trading.db import get_db_path as _gdbp
+            _adb = _gdbp('alpha_os.db')
+            for symbol in positions:
+                _px = get_latest_close(_adb, symbol)
+                if _px is not None:
+                    current_prices[symbol] = _px
+                    self.exchange.set_price(symbol, _px)
         else:
             for symbol in positions:
                 price = self.exchange.get_price(symbol)
@@ -1818,17 +1780,12 @@ class TradingEngine:
                 self.peak_prices[symbol] = pos['peak_price']
                 self._save_peak_price(symbol, pos['peak_price'])
 
-            # 恢复策略级动态止损价 (重启后从 shadow_state 读回)
+            # 恢复策略级动态止损价 (重启后从 shadow_state 读回, Phase 2: 收口)
             if not pos.get('stop_price'):
-                try:
-                    with get_connection('trading_log.db') as conn:
-                        row = conn.execute(
-                            "SELECT value FROM shadow_state WHERE key=?",
-                            (f'stop_{symbol}',)).fetchone()
-                    if row:
-                        pos['stop_price'] = float(row[0])
-                except Exception:
-                    pass
+                from trading import state as _st
+                _sp = _st.get_stop(symbol)
+                if _sp:
+                    pos['stop_price'] = _sp
 
             # Feed entry time from database in real/paper modes to enable max hold time exits
             if self.mode != 'shadow':
@@ -1858,9 +1815,8 @@ class TradingEngine:
             if symbol not in positions:
                 self._clear_peak_tracking(symbol)
                 try:
-                    with get_connection('trading_log.db') as conn:
-                        conn.execute("DELETE FROM shadow_state WHERE key=?", (f'stop_{symbol}',))
-                        conn.commit()
+                    from trading import state as _st
+                    _st.delete_stop(symbol)
                 except Exception:
                     pass
 
