@@ -1,6 +1,6 @@
 # HYGIENE.md — 仓库卫生规范
 
-> 最后更新: 2026-08-21 (V22.0)
+> 最后更新: 2026-08-22 (V22.0)
 
 ---
 
@@ -23,7 +23,7 @@ python scripts/verify_doc_sync.py
 1. **禁止修改 archive/** — 归档目录只读
 2. **禁止提交 .env** — API Key 等敏感信息
 3. **禁止提交大文件** — >10MB 文件用 .gitignore
-4. **禁止恢复 OI/LLM 模块** — 已全面弃用, 不要从 archive 恢复
+4. **禁止恢复 OI/LLM/selection 模块** — 已全面弃用, 不要从 archive 恢复
 5. **文档同步** — 代码改动后同步更新 docs/
 6. **时间戳规范** — 所有 DB 时间戳必须为 UTC, 格式 `YYYY-MM-DD HH:MM:SS`
 7. **数据入库前检查** — 新数据必须过 `data_cleaner.py check` 才能使用
@@ -67,7 +67,7 @@ python scripts/verify_doc_sync.py
 | `trading/` | 核心交易引擎 (21 模块) |
 | `backtest/` | 回测引擎 (SLTPEngine + portfolio_engine) |
 | `research/` | 策略研究 (2 脚本) |
-| `universe/` | MomentumSelector 动量选股引擎 (17 文件) |
+| `universe/` | AssetScore v2 三层选股引擎 (15 文件 + universe.db, 已冻结) |
 | `selection/` | v3.0 选股雷达 (研究阶段) |
 | `dashboard/` | Web 面板 (Flask) |
 | `scripts/` | 运维脚本 (3 个) |
@@ -111,6 +111,7 @@ python scripts/verify_doc_sync.py
 | `20260819_research_and_scripts_cleanup/` | 研究和脚本清理 |
 | `20260821_universe_cleanup/` | Universe 一次性脚本清理 |
 | `20260821_system_cleanup/` | 系统级清理 (regime/data 杂项) |
+| `20260821_selection_cleanup/` | 板块轮动选股子项目清理 (selection/ 已删除) |
 | `202608_data_investigation/` | 时间戳偏移调查 |
 | `archive20260804/` | 早期归档 |
 | `archive_20260807/` | 早期归档 |
