@@ -128,13 +128,46 @@ def step3_score():
     run_scoring()
 
 
-def step4_rotate():
-    """状态机评估 + 滞后轮换"""
+def step4_rotate(force=False):
+    """状态机评估 + 滞后轮换 (Phase 5: 接线 rotation_days 节流)
+
+    冻结口径 Top5+14D 轮换 → 状态机评估每日期照跑(积累数据),
+    但池子实际轮换动作按 rotation_days 节流 (上次轮换距今不足则跳过)。
+    上次轮换日持久化在 universe.db:kv 表。
+    """
+    from .config import _DB_PATH, ASSET_SCORE_V2
+    rotation_days = ASSET_SCORE_V2.get('rotation_days', 14)
+    today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+
+    conn = sqlite3.connect(_DB_PATH)
+    conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
+    row = conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()
+    conn.commit()
+
+    due = True
+    if row and not force:
+        try:
+            last = datetime.strptime(row[0], '%Y-%m-%d')
+            elapsed = (datetime.strptime(today, '%Y-%m-%d') - last).days
+            if elapsed < rotation_days:
+                print(f"\n{'='*70}\n  Step 4: Registry — SKIPPED "
+                      f"(rotation_days={rotation_days}, last={row[0]}, elapsed={elapsed}d)\n{'='*70}")
+                due = False
+        except ValueError:
+            pass
+
+    if not due:
+        conn.close()
+        return
+
     print("\n" + "=" * 70)
     print("  Step 4: Registry — State Machine + Rotation")
     print("=" * 70)
     transitions = evaluate_transitions()
     print(f"\n  Transitions: {len(transitions)}")
+    conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (today,))
+    conn.commit()
+    conn.close()
 
 
 def step5_report():
@@ -151,6 +184,7 @@ def main():
     args = sys.argv[1:]
     scan_only = '--scan-only' in args
     eval_only = '--eval-only' in args
+    force_rotate = '--force-rotate' in args
 
     print("=" * 70)
     print(f"  Universe Engine — {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
@@ -166,7 +200,7 @@ def main():
 
     step2_evaluate()
     step3_score()
-    step4_rotate()
+    step4_rotate(force=force_rotate)
     step5_report()
 
     print("\n" + "=" * 70)

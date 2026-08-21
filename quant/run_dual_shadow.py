@@ -145,15 +145,10 @@ def fetch_realtime_klines(limit=40):
                              float(k[1]), float(k[2]), float(k[3]),
                              float(k[4]), float(k[5])))
 
+            # Phase 1 架构重建: 写入收口到 market_store
+            from data.market_store import upsert_klines
             for db in (SEMI_DB, ALPHA_DB):
-                conn = sqlite3.connect(db)
-                conn.execute('''CREATE TABLE IF NOT EXISTS ohlcv_1h (
-                    ts TEXT, symbol TEXT, open REAL, high REAL, low REAL,
-                    close REAL, volume REAL)''')
-                conn.executemany(
-                    'INSERT OR REPLACE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', recs)
-                conn.commit()
-                conn.close()
+                upsert_klines(db, '1h', recs)
             ok += 1
             updated.append(f'{sym}~{recs[-1][0][11:16]}UTC')
         except Exception as e:

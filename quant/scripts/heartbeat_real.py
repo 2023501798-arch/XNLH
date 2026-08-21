@@ -1,0 +1,111 @@
+"""
+Real Engine Heartbeat — xnlh-real 存活监控 (Phase 4)
+====================================================
+判定依据 (双信号, 任一过期即故障):
+  1. alpha_os.db: SNDK/SPCX 最新 1H bar 距今 <= 90 分钟 (数据管道活)
+  2. trading_log.db: equity 最新一行距今 <= 10 分钟 (引擎 sync 循环活, 60s 节流)
+
+用法: python scripts/heartbeat_real.py   (cron 每 5 分钟)
+告警: 连续 3 次故障且距上次告警 > 15 分钟 → Telegram
+"""
+import os
+import sys
+import json
+import time
+import sqlite3
+import requests
+from datetime import datetime, timezone
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(HERE, '..'))
+
+from trading.db import get_db_path  # noqa: E402
+
+STATE_FILE = os.path.join(os.path.dirname(get_db_path('t.db')), 'real_heartbeat_state.json')
+SYMBOLS = ['SNDK', 'SPCX']
+BAR_MAX_AGE_MIN = 90
+EQUITY_MAX_AGE_MIN = 10
+FAIL_THRESHOLD = 3
+ALERT_COOLDOWN_S = 900
+
+
+def _age_minutes(ts_str):
+    dt = datetime.fromisoformat(ts_str.replace('T', ' ').replace('Z', '+00:00'))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return (datetime.now(timezone.utc) - dt).total_seconds() / 60.0
+
+
+def check():
+    problems = []
+    conn = sqlite3.connect(get_db_path('alpha_os.db'))
+    for sym in SYMBOLS:
+        row = conn.execute(
+            "SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchone()
+        if not row or not row[0]:
+            problems.append(f'{sym}: no bars')
+            continue
+        age = _age_minutes(row[0])
+        if age > BAR_MAX_AGE_MIN:
+            problems.append(f'{sym}: bar stale {age:.0f}min')
+    conn.close()
+
+    conn = sqlite3.connect(get_db_path('trading_log.db'))
+    row = conn.execute("SELECT MAX(ts) FROM equity").fetchone()
+    conn.close()
+    if not row or not row[0]:
+        problems.append('equity: no rows')
+    else:
+        age = _age_minutes(row[0])
+        if age > EQUITY_MAX_AGE_MIN:
+            problems.append(f'engine equity stale {age:.0f}min')
+    return problems
+
+
+def load_state():
+    if os.path.exists(STATE_FILE):
+        with open(STATE_FILE, encoding='utf-8') as f:
+            return json.load(f)
+    return {'fail_count': 0, 'last_alert': 0, 'last_ok': 0}
+
+
+def send_telegram(text):
+    token = os.environ.get('TELEGRAM_BOT_TOKEN', '')
+    chat = os.environ.get('TELEGRAM_CHAT_ID', '')
+    if not token or not chat:
+        print('[WARN] telegram not configured, alert skipped')
+        return
+    try:
+        requests.post(
+            f'https://api.telegram.org/bot{token}/sendMessage',
+            json={'chat_id': chat, 'text': text, 'parse_mode': 'HTML'}, timeout=10)
+    except Exception as e:
+        print(f'[WARN] telegram send failed: {type(e).__name__}')
+
+
+def main():
+    state = load_state()
+    now = time.time()
+    problems = check()
+    if not problems:
+        state['fail_count'] = 0
+        state['last_ok'] = now
+        with open(STATE_FILE, 'w', encoding='utf-8') as f:
+            json.dump(state, f)
+        print(f"[OK] {time.strftime('%Y-%m-%d %H:%M:%S')}")
+        return
+    state['fail_count'] = state.get('fail_count', 0) + 1
+    downtime = int(now - state.get('last_ok', now)) // 60
+    if state['fail_count'] >= FAIL_THRESHOLD and now - state.get('last_alert', 0) > ALERT_COOLDOWN_S:
+        send_telegram(
+            "🚨 <b>xnlh-real 异常</b>\n"
+            + "\n".join(f'· {p}' for p in problems)
+            + f"\n连续失败 {state['fail_count']} 次 / 疑似宕机 {downtime} 分钟")
+        state['last_alert'] = now
+    with open(STATE_FILE, 'w', encoding='utf-8') as f:
+        json.dump(state, f)
+    print(f"[FAIL {state['fail_count']}] " + '; '.join(problems))
+
+
+if __name__ == '__main__':
+    main()

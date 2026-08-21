@@ -70,15 +70,9 @@ def fetch_realtime_klines(limit=40):
                              float(k[1]), float(k[2]), float(k[3]),
                              float(k[4]), float(k[5])))
 
-            conn = sqlite3.connect(db_path, timeout=30)
-            conn.execute('''CREATE TABLE IF NOT EXISTS ohlcv_1h (
-                ts TEXT, symbol TEXT, open REAL, high REAL, low REAL,
-                close REAL, volume REAL, PRIMARY KEY (ts, symbol))''')
-            conn.executemany(
-                'INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume) '
-                'VALUES (?,?,?,?,?,?,?)', recs)
-            conn.commit()
-            conn.close()
+            # Phase 1 架构重建: 写入收口到 market_store (格式/去重/索引统一管理)
+            from data.market_store import upsert_klines
+            upsert_klines(db_path, '1h', recs)
             ok += 1
         except Exception as e:
             print(f'[realtime] {sym} FAILED ({type(e).__name__}: {str(e)[:70]}) — fallback existing data')

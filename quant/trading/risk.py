@@ -7,6 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import List, Optional
 
 from trading.models import PortfolioTarget, TradeIntent, Direction, AlphaHealth
+from trading.exit_rules import evaluate_exit
 
 def _get_db_path(db_path):
     if db_path is None:
@@ -29,8 +30,6 @@ class RiskController:
             max_single_pos_weight=max_position_pct
         )
         # dual_mode_1h 冻结参数 — I-2: 单一事实源 strategy_config (v2.0)。
-        # 之前硬编码与 config 双源漂移 (TP 曾 0.99 vs 0.15)，现统一从 config 读取；
-        # DB 不可用时退回与 v2.0 冻结值一致的兜底。engine init 仍会二次对齐。
         try:
             from trading.strategy_config import config_manager
             _rp = config_manager.get_active_config().risk_params
@@ -39,18 +38,16 @@ class RiskController:
         self.default_sl = _rp.get('fixed_sl', 0.03)
         self.default_tp = _rp.get('take_profit', 0.15)
         self.default_trailing = _rp.get('trailing_sl', 0.015)
-        self.default_timeout = _rp.get('max_hold_hours', 3)  # 冻结约束 = 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
+        self.default_timeout = _rp.get('max_hold_hours', 3)
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
             current_positions = {}
         approved = []
         for target in targets:
-            # HOLD = no-op, do not generate any intent
             if target.direction == Direction.HOLD:
                 continue
 
-            # FLAT = exit, always approve
             if target.direction == Direction.FLAT:
                 intent = TradeIntent(
                     symbol=target.symbol, direction=target.direction, weight=0,
@@ -62,7 +59,6 @@ class RiskController:
                 approved.append(intent)
                 continue
 
-            # Daily loss limit
             if daily_pnl_pct < -self.max_daily_loss_pct:
                 print(f"  [RiskController] REJECT {target.symbol}: daily loss {daily_pnl_pct:.2%} < -{self.max_daily_loss_pct:.0%}")
                 try:
@@ -78,14 +74,12 @@ class RiskController:
                     pass
                 continue
 
-            # Portfolio Exposure & Margin Check
             ok, weight, risk_reason = self.portfolio_manager.evaluate_order(
                 target.symbol, target.direction.name, target.weight,
                 current_positions, total_capital, available_margin
             )
             if not ok:
                 print(f"  [RiskController] REJECT {target.symbol}: {risk_reason}")
-                # P1-FIX #3: 记录风控拒绝事件到 event_log
                 try:
                     from trading.event_log import event_log, EventType
                     event_log.log(EventType.SIGNAL_REJECTED, data={
@@ -96,7 +90,7 @@ class RiskController:
                         'daily_pnl': daily_pnl_pct,
                     })
                 except Exception:
-                    pass  # event_log 不可用时不应阻断主流程
+                    pass
                 continue
 
             intent = TradeIntent(
@@ -110,16 +104,12 @@ class RiskController:
         return approved
 
     def check_position_exits(self, positions, current_prices, mode='shadow'):
-        """
-        检查持仓是否应该退出。
+        """检查持仓是否应该退出。
 
-        Args:
-            positions: 持仓字典
-            current_prices: 当前价格字典
-            mode: 运行模式 ('shadow', 'paper', 'real')
-
-        Returns:
-            退出信号列表
+        Phase 3 重构 (2026-08-22): 判定核心委托给 exit_rules.evaluate_exit 纯函数,
+        shadow/real 共用同一套优先级 (SL > trail > TP > timeout), 差异仅在:
+          - real 模式有交易所条件单在先, 本函数是兜底 (打印 BACKUP 警示)
+          - entry_time 在 real 模式由引擎从 event_log 注入, shadow 用本地记录
         """
         exits = []
         for symbol, pos in positions.items():
@@ -132,121 +122,38 @@ class RiskController:
             if entry_price == 0:
                 continue
 
-            # Support raw dict from ShadowExchange
             side = pos.get('side', 'long')
             direction = 1 if side == 'long' else -1
             entry_time = pos.get('entry_time', '')
             peak = pos.get('peak_price', entry_price)
+            stop_price = pos.get('stop_price')
 
-            # PnL
-            if direction == 1:
-                pnl_pct = price / entry_price - 1
-            else:
-                pnl_pct = -(price / entry_price - 1)
+            # 无策略级动态止损价时, 用冻结百分比合成等效绝对价 (语义与旧版一致)
+            eff_stop = stop_price
+            if not eff_stop:
+                eff_stop = entry_price * (1 - self.default_sl) if direction == 1 \
+                           else entry_price * (1 + self.default_sl)
 
-            # dual_mode_1h: 实盘模式 peak 由引擎在 1H bar 闭合时更新 (与回测 1H 颗粒度对齐)
-            #        不再用实时 tick 价格更新 peak，避免微观波动触发误 trailing
-            if mode in ['real', 'paper']:
-                # 使用引擎设置的 bar-boundary peak，不在此处更新
-                # P1-FIX #6: 统一出场顺序为 fixed SL 先于 trailing SL (与 Shadow 一致)
-                # M-1: 策略级动态止损价优先 (与 Shadow 分支一致), 否则百分比兜底
-                # 1a. Fixed SL 后备检查 (交易所 STOP_MARKET 条件单应已先触发;
-                #     若因网络/API/gap 未触发, 引擎在此兜底, 防止无限亏损)
-                stop_price = pos.get('stop_price')
-                if stop_price:
-                    if (direction == 1 and price <= stop_price) or \
-                       (direction == -1 and price >= stop_price):
-                        print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: price={price:.4f} hit dynamic SL={stop_price:.4f}')
-                        exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
-                        continue
-                elif pnl_pct < -self.default_sl:
-                    print(f'  [Risk] ⚠️ BACKUP SL triggered for {symbol}: pnl={pnl_pct:.2%} < -{self.default_sl:.0%} (exchange stop order may have failed!)')
-                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
-                    continue
+            result = evaluate_exit(
+                direction=direction,
+                price=price,
+                entry_price=entry_price,
+                peak_price=peak,
+                stop_price=eff_stop,
+                trailing_pct=self.default_trailing,
+                take_profit_pct=self.default_tp,
+                entry_time=entry_time,
+                max_hold_hours=self.default_timeout,
+            )
 
-                # 1b. Trailing SL (1.5% pullback from bar-boundary peak)
-                # P2 (2026-08-16): 0 = 禁用 (与回测 SLTPEngine `trailing_sl > 0` 守卫语义对齐;
-                # 旧实现 0 会退化为"任意回撤出场"的 hairtrigger, 是隐性回测/实盘分叉)
-                if direction == 1:
-                    trail_pct = (peak - price) / peak if peak > 0 else 0
-                else:
-                    trail_pct = (price - peak) / peak if peak > 0 else 0
-                if self.default_trailing > 0 and trail_pct > self.default_trailing:
-                    exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 1c. Take Profit 后备检查 (交易所 TAKE_PROFIT 条件单应已先触发;
-                #     若因网络/API 未触发, 引擎在此兜底, 锁定利润)
-                if pnl_pct > self.default_tp:
-                    print(f'  [Risk] ⚠️ BACKUP TP triggered for {symbol}: pnl={pnl_pct:.2%} > +{self.default_tp:.0%} (exchange TP order may have failed!)')
-                    exits.append({'symbol': symbol, 'reason': 'take_profit', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 2. Timeout
-                if entry_time:
-                    try:
-                        now_utc = datetime.now(timezone.utc)
-                        if isinstance(entry_time, datetime):
-                            entry_dt = entry_time
-                        elif isinstance(entry_time, (int, float)):
-                            # P1-5: CCXT 返回毫秒时间戳
-                            entry_dt = datetime.fromtimestamp(entry_time / 1000, tz=timezone.utc)
-                        else:
-                            entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
-                        if entry_dt.tzinfo is None:
-                            entry_dt = entry_dt.replace(tzinfo=timezone.utc)
-                        hours_held = (now_utc - entry_dt).total_seconds() / 3600
-                        if hours_held > self.default_timeout:
-                            exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
-                    except Exception as e:
-                        print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
-            else:
-                # Shadow模式：P1-2 peak 不用实时价格抬升 — 只用引擎在 1H bar 闭合时更新的
-                # bar-boundary peak (与回测口径一致); 此处仅读取注入的 pos['peak_price']
-                new_peak = peak
-
-                # 1. Fixed SL — 逐仓动态止损价优先 (策略级), 否则全局百分比兜底
-                stop_price = pos.get('stop_price')
-                if stop_price:
-                    if (direction == 1 and price <= stop_price) or \
-                       (direction == -1 and price >= stop_price):
-                        exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
-                        continue
-                elif pnl_pct < -self.default_sl:
-                    exits.append({'symbol': symbol, 'reason': 'fixed_sl', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 2. Trailing SL — 0 = 禁用 (P2 2026-08-16, 与 real 分支/回测语义对齐)
-                if direction == 1:
-                    trail_pct = (new_peak - price) / new_peak if new_peak > 0 else 0
-                else:
-                    trail_pct = (price - new_peak) / new_peak if new_peak > 0 else 0
-                if self.default_trailing > 0 and trail_pct > self.default_trailing:
-                    exits.append({'symbol': symbol, 'reason': 'trailing_sl', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 3. Take Profit
-                if pnl_pct > self.default_tp:
-                    exits.append({'symbol': symbol, 'reason': 'take_profit', 'pnl_pct': pnl_pct})
-                    continue
-
-                # 4. Timeout
-                if entry_time:
-                    try:
-                        now_utc = datetime.now(timezone.utc)
-                        if isinstance(entry_time, datetime):
-                            entry_dt = entry_time
-                        elif isinstance(entry_time, (int, float)):
-                            # P1-5: CCXT 返回毫秒时间戳
-                            entry_dt = datetime.fromtimestamp(entry_time / 1000, tz=timezone.utc)
-                        else:
-                            entry_dt = datetime.fromisoformat(str(entry_time).replace(' ', 'T'))
-                        if entry_dt.tzinfo is None:
-                            entry_dt = entry_dt.replace(tzinfo=timezone.utc)
-                        hours_held = (now_utc - entry_dt).total_seconds() / 3600
-                        if hours_held > self.default_timeout:
-                            exits.append({'symbol': symbol, 'reason': 'timeout', 'pnl_pct': pnl_pct})
-                    except Exception as e:
-                        print(f"  [Risk] Error parsing entry time for {symbol}: {e}")
+            if result is not None:
+                reason, pnl_pct = result
+                if mode in ('real', 'paper'):
+                    tag = {'fixed_sl': 'BACKUP SL (exchange stop may have failed!)',
+                           'take_profit': 'BACKUP TP (exchange TP may have failed!)',
+                           'trailing_sl': 'Trailing SL',
+                           'timeout': 'Timeout'}.get(reason, reason)
+                    print(f'  [Risk] ⚠️ {tag} -> {symbol}: pnl={pnl_pct:.2%}')
+                exits.append({'symbol': symbol, 'reason': reason, 'pnl_pct': pnl_pct})
 
         return exits

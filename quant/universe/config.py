@@ -263,8 +263,8 @@ ASSET_SCORE_V2 = {
     'context_pct_diff': 20.0,
 
     # No-Trade: 不强制选满 N 个
-    'no_trade_gap': 15.0,        # LongTerm rank 下跌超过 15 分 → 断崖截断
-    'min_long_term_rank': 40.0,  # LongTerm rank < 40 的不选
+    'no_trade_gap': 15.0,        # U-5 语义澄清: 比较对象是 L_score (六因子加权百分位综合分, 0~100),
+    'min_long_term_rank': 40.0,  # 非"名次"。L_score < 40 = 综合百分位太低, 不选。键名保留冻结不改。
 
     # 最低样本量门槛
     'min_evals': 2,
