@@ -2,10 +2,12 @@
 Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流程)
 ==================================================================
 用法:
-  python scripts/deploy.py --dry-run      # 只打印计划
-  python scripts/deploy.py                # 执行: 上传→服务器DB迁移→清缓存→重启→MD5校验
+  python scripts/deploy.py --dry-run          # 只打印计划
+  python scripts/deploy.py                    # 上传→服务器DB迁移(含备份)→清缓存→重启→MD5
+  python scripts/deploy.py --skip-migrate     # 服务器时间戳已迁移过则跳过该步
 
 前提: ~/.ssh/xnlh-new 私钥; 目标 ubuntu@43.160.193.84
+⚠ 时序: 重启会中断轮询数秒, 避开 14:00-16:00 UTC 入场窗执行。
 """
 import argparse
 import hashlib
@@ -18,37 +20,41 @@ KEY = os.path.expanduser('~/.ssh/xnlh-new')
 REMOTE_ROOT = '/opt/xnlh'
 
 # (本地路径, 远程目录) — 实盘引擎相关文件; 新增部署文件在此登记
+# ⚠ 依赖闭环: engine → state.py + exit_rules.py; risk → exit_rules.py
+#    必须同批上传, 缺一服务器重启即 ImportError
 FILES = [
     ('quant/trading/engine.py',          'quant/trading/'),
     ('quant/trading/signal_builder.py',  'quant/trading/'),
+    ('quant/trading/state.py',           'quant/trading/'),
+    ('quant/trading/exit_rules.py',      'quant/trading/'),
+    ('quant/trading/risk.py',            'quant/trading/'),
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
+    ('quant/scripts/_server_migrate.py', 'quant/data/'),
     ('quant/dashboard/app.py',           'quant/dashboard/'),
 ]
 
-MIGRATE_SNIPPET = (
-    "import sqlite3;"
-    "c=sqlite3.connect('/opt/xnlh/data/alpha_os.db');"
-    "c.execute("DELETE FROM ohlcv_1h WHERE ts LIKE '%T%' AND EXISTS ""
-    "(SELECT 1 FROM ohlcv_1h o2 WHERE o2.ts = replace(ohlcv_1h.ts,'T',' ') AND o2.symbol=ohlcv_1h.symbol));"
-    "c.execute("UPDATE ohlcv_1h SET ts=replace(ts,'T',' ') WHERE ts LIKE '%T%'");"
-    "c.commit(); c.close(); print('server ts migration done')"
-)
+SERVICES = ['xnlh-real', 'xnlh-dashboard']
 
 
 def sh(cmd):
-    print('  $', cmd)
+    print('  $', cmd[:160])
     r = subprocess.run(cmd, shell=True, capture_output=True, text=True)
     if r.returncode != 0:
-        print('  !! FAILED:', r.stderr[:300])
+        print('  !! FAILED:', (r.stderr or r.stdout)[:300])
         return False
-    if r.stdout.strip():
-        print('  ', r.stdout.strip()[:200])
+    out = (r.stdout or '').strip()
+    if out:
+        print('   ', out[:200])
     return True
 
 
-def md5_local(path):
+def ssh(cmd_remote):
+    return sh(f'ssh -i "{KEY}" -o BatchMode=yes {HOST} "{cmd_remote}"')
+
+
+def md5sum(path):
     h = hashlib.md5()
     with open(path, 'rb') as f:
         for chunk in iter(lambda: f.read(65536), b''):
@@ -60,43 +66,58 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
     ap.add_argument('--skip-migrate', action='store_true',
-                    help='服务器 alpha_os.db 时间戳迁移已做过则跳过')
+                    help='服务器 alpha_os.db 时间戳已迁移过则跳过')
     args = ap.parse_args()
 
-    root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts->quant->XNLH
+
     print('=== XNLH Deploy Plan ===')
+    plan = []
     for local, remote_dir in FILES:
         lp = os.path.join(root, local.replace('/', os.sep))
         if not os.path.exists(lp):
             print(f'  [MISSING] {local}')
             return 1
-        print(f'  upload {local} -> {remote_dir}')
+        plan.append((lp, local, remote_dir))
+        print(f'  upload {local} -> {REMOTE_ROOT}/{remote_dir}')
+    if not args.skip_migrate:
+        print('  server: backup alpha_os.db -> alpha_os_db_pre_tsfix_server.db')
+        print('  server: run _server_migrate.py (T->space ts migration)')
+    print(f'  server: rm __pycache__, restart {" + ".join(SERVICES)}')
+    print('  verify: MD5 x' + str(len(plan)))
 
     if args.dry_run:
         print('(dry-run, 未执行)')
         return 0
 
-    base = ['ssh', '-i', KEY, '-o', 'BatchMode=yes', HOST]
     ok = True
-    for local, remote_dir in FILES:
-        lp = os.path.join(root, local.replace('/', os.sep))
+    for lp, local, remote_dir in plan:
         ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
+
     if not args.skip_migrate:
-        ok &= sh(' '.join(base) + f' "python3 -c \"{MIGRATE_SNIPPET}\""')
-    ok &= sh(' '.join(base) + ' "rm -rf /opt/xnlh/quant/trading/__pycache__"')
-    ok &= sh(' '.join(base) + ' "sudo systemctl restart xnlh-real xnlh-dashboard"')
+        mig_local = os.path.join(root, 'quant', 'scripts', '_server_migrate.py')
+        ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{mig_local}" {HOST}:{REMOTE_ROOT}/quant/data/')
+        ok &= ssh(f'cd {REMOTE_ROOT}/quant/data && python3 _server_migrate.py')
+
+    ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
+    ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
 
     print('=== MD5 校验 ===')
-    for local, remote_dir in FILES:
-        lm = md5_local(os.path.join(root, local.replace('/', os.sep)))
-        rm = subprocess.run(
-            ' '.join(base) + f' "md5sum {REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}"',
-            shell=True, capture_output=True, text=True).stdout.split()[0]             if subprocess.run('true').returncode == 0 else '?'
-        status = 'OK' if rm == lm else 'MISMATCH'
-        print(f'  [{status}] {local} {lm[:8]} vs {str(rm)[:8]}')
-        ok &= (status == 'OK')
+    for lp, local, remote_dir in plan:
+        lm = md5sum(lp)
+        remote_path = f'{REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}'
+        r = subprocess.run(
+            f'ssh -i "{KEY}" -o BatchMode=yes {HOST} "md5sum {remote_path}"',
+            shell=True, capture_output=True, text=True)
+        remote_hash = (r.stdout.split() or ['?'])[0]
+        match = 'OK' if remote_hash == lm else 'MISMATCH'
+        print(f'  [{match}] {local}')
+        ok &= (match == 'OK')
 
-    print('RESULT:', 'SUCCESS' if ok else 'FAILED (见上方 !! 行)')
+    # 冒烟: 引擎起来后 equity 循环应在 2 分钟内刷新 (人工确认日志亦可)
+    print('=== 完成 ===')
+    print('RESULT:', 'SUCCESS' if ok else 'FAILED — 检查上方 !! 行')
+    print('建议: tail -f /opt/xnlh/data/logs/trading.log 观察 1-2 个周期')
     return 0 if ok else 1
 
 
