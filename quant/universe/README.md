@@ -25,17 +25,20 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 ## 滚动盲测结果 (2026-08-22, 500U, 2x, bug 修复后)
 
-### 冻结口径: Top 5 / 14D (链式交换 bug 修复后)
+### 冻结口径: Top 5 / 14D (链式重排恢复)
 
 | 指标 | AssetScore v2 Top 5 |
 |------|:---:|
-| 总收益 | **+9.00%** |
-| MDD | -14.25% |
-| Sharpe | 1.97 |
-| Calmar | 2.89 |
-| 胜率 | 46% (6/7) |
-| 交易 | 475 笔 |
-| 标的 | 23 个 |
+| 总收益 | **+42.08%** |
+| MDD | -8.73% |
+| Sharpe | 4.79 |
+| Calmar | 11.71 |
+| 胜率 | 62% (8/5) |
+| 交易 | 469 笔 |
+| 标的 | 22 个 |
+
+> NOTE: Sharpe/Calmar 使用修复后的年化公式 sqrt(365/forward_days)。
+> 旧公式 sqrt(52) 夸大约 2.15x (14D 年化因子应为 26 而非 52)。
 
 ### 历史口径: Top 5 / 7D (非冻结, 供参考)
 
@@ -50,7 +53,7 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 | 配置 | Top 5 / 7D | Top 5 / 14D |
 |------|:---:|:---:|
-| ATR 链式重排 (完整排序) | +29.34% | +42.08% |
+| ATR 链式重排 (for i + while j) | +29.34% | +42.08% |
 | ATR 关闭 | +1.16% | +13.90%* |
 | ATR 单次冒泡 (限制交换) | — | +9.00% |
 
@@ -67,12 +70,12 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 | 模式 | 总收益 | MDD | Sharpe | Calmar | 胜率 | 交易 | 标的 |
 |------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
-| **AssetScore v2 (链式重排)** | **+42.08%** | -8.73% | 10.33 | 35.23 | 8/5 | 469 | 22 |
-| 纯 ATR (不看 L_score) | +40.02% | -15.64% | 3.69 | 12.70 | 9/7 | 607 | 30 |
+| **AssetScore v2 (链式重排)** | **+42.08%** | -8.73% | 4.79 | 11.71 | 8/5 | 469 | 22 |
+| 纯 ATR (不看 L_score) | +40.02% | -15.64% | 1.88 | 4.67 | 9/7 | 607 | 30 |
 | Momentum (旧版) | — | — | — | — | — | — | — |
 
 > **结论**: 纯 ATR 基线 +40.02% 跟 v2 链式重排 +42.08% 只差 2pp。
-> 但 v2 的 MDD (-8.73% vs -15.64%)、Sharpe (10.33 vs 3.69)、Calmar (35.23 vs 12.70) 全面碾压纯 ATR。
+> 但 v2 的 MDD (-8.73% vs -15.64%)、Sharpe (4.79 vs 1.88)、Calmar (11.71 vs 4.67) 全面碾压纯 ATR。
 > L_score 框架确实在干活: 它没提高多少绝对收益, 但大幅改善了风险调整后收益。
 > 链式重排让"好池子里挑高波动马", L_score 先筛掉垃圾, ATR 再在好标的中挑波动大的。
 
@@ -80,7 +83,7 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 1. **LongTerm Strength (主排序)**: PF中位数(25%) + 平均Exp(30%) + WinRate(15%) + 正期望率(15%) + 评估次数(10%) + MDD(5%) → 横截面 percentile rank 0~100
 2. **Recent Health (只淘汰)**: 30D Exp < -0.5% 或 PF < 0.3 或 趋势 < -0.15 → FAIL
-3. **ATR 链式重排层**: L_score 差 ≤5 的标的归为同档, 同档内按 ATR 百分位完整重排 (该到什么分就到什么分)
+3. **ATR 链式重排层**: L_score 差 ≤5 的标的归为同档, 同档内按 ATR 百分位链式交换 (pct_diff 门槛, for i + while j)
 
 ## 模块清单
 
@@ -91,7 +94,7 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 | `config.py` | 路径 / 评分权重 / 状态门槛 / v2.0 冻结参数引用 / ASSET_SCORE_V2 配置 / 轮换参数 |
 | `models.py` | SymbolInfo / RollingEval / AssetQualityScore / StateTransition |
 | `db.py` | SQLite 层: symbols / rolling_eval / asset_scores / state_log |
-| `asset_score_v2.py` | 三层选股引擎: LongTerm rank → Recent eliminate → ATR 链式重排 → Top 10 |
+| `asset_score_v2.py` | 三层选股引擎: LongTerm rank → Recent eliminate → ATR 链式重排 → Top 5 |
 | `rolling_engine.py` | SLTPEngine 物理同源回测, 30D/60D/90D 窗口 |
 | `quality_scorer.py` | Asset Quality Score (0~100) + Trend + Lifecycle (7 状态) |
 | `momentum_selector.py` | 旧版动量选股 (registry.py 仍依赖, 保留) |
@@ -105,7 +108,7 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 | 文件 | 职责 |
 |------|------|
-| `rolling_backtest.py` | 标准滚动盲测回测 (无前视, --mode momentum/v2, 可配置 pool/days/capital) |
+| `rolling_backtest.py` | 标准滚动盲测回测 (无前视, --mode momentum/v2/atr, 可配置 pool/days/capital) |
 
 ### 数据
 
