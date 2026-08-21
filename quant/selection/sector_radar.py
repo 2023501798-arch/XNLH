@@ -34,8 +34,11 @@ class SectorRadar:
         df_1d = pd.read_sql_query("SELECT date, ticker, open, high, low, close, volume FROM us_ohlcv_1d ORDER BY date ASC", con)
         con.close()
         df_1d['date'] = pd.to_datetime(df_1d['date'])
-        self.piv_close = df_1d.pivot(index='date', columns='ticker', values='close').dropna()
-        self.piv_vol = df_1d.pivot(index='date', columns='ticker', values='volume').dropna()
+        # Wave 2.1 修复 (2026-08-22): 不再全表 dropna — 旧实现任一标的缺数据就删除整行,
+        # 历史起点被最晚上市标的推后, 且最近几日缺数据时评估日静默漂移。
+        # 改为保留全部日期, 缺失值在使用处逐列容忍 (成员过滤 + dropna 局部处理)。
+        self.piv_close = df_1d.pivot(index='date', columns='ticker', values='close')
+        self.piv_vol = df_1d.pivot(index='date', columns='ticker', values='volume')
 
     def evaluate_at_date(self, target_date):
         """
@@ -62,7 +65,15 @@ class SectorRadar:
             if not tickers:
                 continue
 
-            sym_rets = [(sub_close[t].iloc[-1] / sub_close[t].iloc[-4] - 1.0) * 100.0 for t in tickers]
+            # Wave 2.1 配套: 逐成员局部容错, 缺数据成员剔除而非整行删除
+            sym_rets = []
+            for t in tickers:
+                series = sub_close[t].dropna()
+                if len(series) < 4:
+                    continue
+                sym_rets.append((series.iloc[-1] / series.iloc[-4] - 1.0) * 100.0)
+            if not sym_rets:
+                continue
             median_ret = float(np.median(sym_rets))
             max_ret = float(np.max(sym_rets))
 

@@ -26,7 +26,8 @@ def main():
     print(f"       XNLH UNIVERSE SELECTION ENGINE (DATE: {target_date})")
     print("=" * 100)
     
-    result = selector.select_for_date(target_date, top_k_stocks=3, sizing_mode='stepped')
+    # Wave 2.5 修复: sizing_mode 合法值 'aggressive_stepped' (旧 'stepped' 使 picks 无 weight 键)
+    result = selector.select_for_date(target_date, top_k_stocks=3, sizing_mode='aggressive_stepped')
     
     print(f"Decision Status : {result['status']}")
     if result.get('decision_time_bjt'):
@@ -42,7 +43,10 @@ def main():
         print(f"{'Rank':<4s} | {'Symbol':<10s} | {'US Ticker':<10s} | {'Score':<6s} | {'Gap %':<7s} | {'Vol Surge':<10s} | {'ATR %':<7s} | {'Alloc Weight'}")
         print("-" * 100)
         for idx, p in enumerate(picks, 1):
-            print(f"{idx:<4d} | {p['symbol']:<10s} | {p['us_ticker']:<10s} | {p['score']:>5.1f} | {p['gap_pct']:>+5.2f}% | {p['vol_surge']:>8.2f}x | {p['atr_pct']:>5.2f}% | {p['weight']*100:>6.1f}%")
+            # Wave 2.5 修复: pick 字典无 us_ticker 键 → 用 symbol; weight 缺失兜底 0.0
+            us_tk = p.get('us_ticker', p.get('symbol', '-'))
+            w = p.get('weight', 0.0) or 0.0
+            print(f"{idx:<4d} | {p['symbol']:<10s} | {us_tk:<10s} | {p.get('score', 0.0):>5.1f} | {p.get('gap_pct', 0.0):>+5.2f}% | {p.get('vol_surge', 0.0):>8.2f}x | {p.get('atr_pct', 0.0):>5.2f}% | {w*100:>6.1f}%")
     else:
         print("\nNo trade candidates selected for today (Standing down in cash).")
     print("=" * 100)

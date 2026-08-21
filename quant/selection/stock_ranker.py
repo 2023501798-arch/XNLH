@@ -21,7 +21,13 @@ class StockRanker:
         vol_s = premarket_info['vol_surge']
         trend_d = premarket_info['trend_dist_pct']
         atr = premarket_info['atr_pct']
-        
+
+        # Wave 2.2 修复: NaN 参与比较恒为 False 会静默通过全部门控 — 一票否决
+        import math
+        if any(isinstance(v, float) and math.isnan(v)
+               for v in (gap, vol_s, trend_d, atr)):
+            return 0.0
+
         # 1. 门控过滤
         if atr < 1.5 or atr > 9.5:
             return 0.0

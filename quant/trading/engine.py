@@ -729,7 +729,8 @@ class TradingEngine:
 
             if row and row[0] > 0:
                 start_equity = row[0]
-                return (self.capital - start_equity) / start_equity
+                # Wave 1.4: 实时 mark equity, 不吃半周期陈旧 capital
+                return (self._get_mark_equity() - start_equity) / start_equity
         except Exception as e:
             print(f"  [Engine] Warning calculating daily PnL: {e}")
         return 0.0
@@ -1353,7 +1354,11 @@ class TradingEngine:
             balance = self.exchange.get_balance()
             if not balance:
                 return
-            equity = balance.get('margin', self.capital)
+            # Wave 1.3: shadow(无 margin 键)与 real 显式分支, 不再静默回退
+            if self.mode == 'shadow':
+                equity = float(balance.get('total') or self.capital)
+            else:
+                equity = float(balance.get('margin') or self.capital)
             self.capital = equity
             # equity 表写入节流 (2026-08-16): 10s 轮询下逐周期写入 = 8640 行/天 →
             # 300 万行/年, DB 膨胀 + 日损基线查询变慢。资本更新仍每周期执行,
@@ -1625,13 +1630,13 @@ class TradingEngine:
                     side = pos.get('side', 'long')
                     old_peak = self.peak_prices.get(symbol, pos.get('entry_price', 0))
 
-                    # 获取最近 30 根 1H K线 (dual_mode_1h 不再 resample)
-                    df = pd.read_sql(
-                        'SELECT ts, high, low FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 30',
-                        conn, params=(symbol,)
-                    )
-                    if df.empty:
+                    # 获取最近 30 根 1H K线 — Wave 1.1: 读取收口 market_store
+                    from data.market_store import get_latest_bars as _glb
+                    from trading.db import get_db_path as _gdbp
+                    _rows = _glb(_gdbp('alpha_os.db'), '1h', symbol, 30, 'ts, high, low')
+                    if not _rows:
                         continue
+                    df = pd.DataFrame(_rows, columns=['ts', 'high', 'low'])
                     df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
                     df = df.set_index('ts').sort_index()
 

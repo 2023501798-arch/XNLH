@@ -15,6 +15,11 @@ import os
 import sys
 import tempfile
 
+# GBK 控制台自守卫: 中文/符号打印不再因编码崩 (假 FAIL 根因)
+if hasattr(sys.stdout, 'reconfigure'):
+    sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    sys.stderr.reconfigure(encoding='utf-8', errors='replace')
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 QUANT = os.path.dirname(HERE)
 PROJECT = os.path.dirname(QUANT)
