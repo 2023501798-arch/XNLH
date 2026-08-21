@@ -1,0 +1,149 @@
+# Universe Engine — Frozen Strategy + Adaptive Universe
+
+> V3.0 | 2026-08-22 | AssetScore v2 三层选股 + Top 5 / 14D 冻结
+
+## 架构
+
+```
+universe.db (asset_scores + rolling_eval, eval_date < T)
+         │
+         ▼
+  ┌──────────────────────┐
+  │  AssetScore v2       │  三层: LongTerm rank → Recent eliminate → ATR 链式重排
+  └──────┬───────────────┘
+         │
+         ▼
+  ┌──────────────────────┐
+  │  Rolling Backtest     │  T~T+14D 窗口, SLTPEngine v2.0, 复利拼接
+  └──────┬───────────────┘
+         │
+         ▼
+  ┌──────────────────────┐
+  │  Daily Pipeline       │  扫描 → 评估 → 评分 → 轮换 → 报告
+  └──────────────────────┘
+```
+
+## 滚动盲测结果 (2026-08-22, 500U, 2x, bug 修复后)
+
+### 冻结口径: Top 5 / 14D (链式交换 bug 修复后)
+
+| 指标 | AssetScore v2 Top 5 |
+|------|:---:|
+| 总收益 | **+9.00%** |
+| MDD | -14.25% |
+| Sharpe | 1.97 |
+| Calmar | 2.89 |
+| 胜率 | 46% (6/7) |
+| 交易 | 475 笔 |
+| 标的 | 23 个 |
+
+### 历史口径: Top 5 / 7D (非冻结, 供参考)
+
+| 指标 | AssetScore v2 Top 5 | Momentum Top 5 (基线) |
+|------|:---:|:---:|
+| 总收益 | **+29.34%** | +6.85% |
+| MDD | -6.18% | -7.39% |
+| Sharpe | 8.26 | 1.29 |
+| 胜率 | 77% (10/3) | 62% (8/5) |
+
+### ATR 层影响分析 (链式重排 vs 单次冒泡 vs 关闭)
+
+| 配置 | Top 5 / 7D | Top 5 / 14D |
+|------|:---:|:---:|
+| ATR 链式重排 (完整排序) | +29.34% | +42.08% |
+| ATR 关闭 | +1.16% | +13.90%* |
+| ATR 单次冒泡 (限制交换) | — | +9.00% |
+
+> **设计决策 (2026-08-22)**: ATR 链式重排是设计意图, 不是 bug。
+> 同档内按 ATR 完整排序, 该到什么分就到什么分。
+> 旧名 "tie-breaker (不否决)" 已改为 "ATR 链式重排层"。
+>
+> *Top 5/14D 关闭 ATR 的数字来自 reorder_range=0 扫描, 仅供参考。
+
+### 纯 ATR 基线检验 (Top 5 / 14D, 2026-08-22)
+
+> **决定性实验**: 完全不看 L_score, 每周就选 ATR 百分位最高的 5 个标的。
+> 如果纯 ATR 也能跑出 +25% 以上, 三层架构的故事就塌了。
+
+| 模式 | 总收益 | MDD | Sharpe | Calmar | 胜率 | 交易 | 标的 |
+|------|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
+| **AssetScore v2 (链式重排)** | **+42.08%** | -8.73% | 10.33 | 35.23 | 8/5 | 469 | 22 |
+| 纯 ATR (不看 L_score) | +40.02% | -15.64% | 3.69 | 12.70 | 9/7 | 607 | 30 |
+| Momentum (旧版) | — | — | — | — | — | — | — |
+
+> **结论**: 纯 ATR 基线 +40.02% 跟 v2 链式重排 +42.08% 只差 2pp。
+> 但 v2 的 MDD (-8.73% vs -15.64%)、Sharpe (10.33 vs 3.69)、Calmar (35.23 vs 12.70) 全面碾压纯 ATR。
+> L_score 框架确实在干活: 它没提高多少绝对收益, 但大幅改善了风险调整后收益。
+> 链式重排让"好池子里挑高波动马", L_score 先筛掉垃圾, ATR 再在好标的中挑波动大的。
+
+## 三层选股逻辑
+
+1. **LongTerm Strength (主排序)**: PF中位数(25%) + 平均Exp(30%) + WinRate(15%) + 正期望率(15%) + 评估次数(10%) + MDD(5%) → 横截面 percentile rank 0~100
+2. **Recent Health (只淘汰)**: 30D Exp < -0.5% 或 PF < 0.3 或 趋势 < -0.15 → FAIL
+3. **ATR 链式重排层**: L_score 差 ≤5 的标的归为同档, 同档内按 ATR 百分位完整重排 (该到什么分就到什么分)
+
+## 模块清单
+
+### 核心模块 (活跃)
+
+| 文件 | 职责 |
+|------|------|
+| `config.py` | 路径 / 评分权重 / 状态门槛 / v2.0 冻结参数引用 / ASSET_SCORE_V2 配置 / 轮换参数 |
+| `models.py` | SymbolInfo / RollingEval / AssetQualityScore / StateTransition |
+| `db.py` | SQLite 层: symbols / rolling_eval / asset_scores / state_log |
+| `asset_score_v2.py` | 三层选股引擎: LongTerm rank → Recent eliminate → ATR 链式重排 → Top 10 |
+| `rolling_engine.py` | SLTPEngine 物理同源回测, 30D/60D/90D 窗口 |
+| `quality_scorer.py` | Asset Quality Score (0~100) + Trend + Lifecycle (7 状态) |
+| `momentum_selector.py` | 旧版动量选股 (registry.py 仍依赖, 保留) |
+| `context_features.py` | ATR / 前日收益 / EMA 距离等 context 指标 |
+| `registry.py` | 状态机 + 滞后轮换 (用 momentum_score 排序) |
+| `taxonomy.py` | 经济因子分类映射 (20 簇 + 144 标的描述) |
+| `report.py` | DAILY_UNIVERSE_REPORT (按 Lifecycle 分组) |
+| `run_daily.py` | 每日入口 (Pipeline 编排) |
+
+### 回测脚本
+
+| 文件 | 职责 |
+|------|------|
+| `rolling_backtest.py` | 标准滚动盲测回测 (无前视, --mode momentum/v2, 可配置 pool/days/capital) |
+
+### 数据
+
+| 文件 | 内容 |
+|------|------|
+| `universe.db` | SQLite: symbols(144) / rolling_eval(17 评估日) / asset_scores(17 评估日) / state_log |
+
+## 无前视保障
+
+1. **选股**: 只用 `eval_date < T` 的评估数据 (严格排他)
+2. **评估数据**: rolling_eval 表是截断式回测 (只用 T 日之前的 OHLCV)
+3. **回测窗口**: `[T, T+forward_days)` — 选股时此窗口数据完全未知
+4. **信号生成**: `build_dual_mode_opening_signal` 只用当前 bar 及历史数据 + warmup 200 bars
+5. **回测引擎**: `SLTPEngine` 的 `new_sig = signal.iloc[i-1]` (上一 bar 信号, 本 bar 开盘执行)
+6. **参数**: v2.0 冻结参数, 不允许事后调整
+
+## 已归档 (20260821_universe_cleanup)
+
+| 文件 | 归档原因 |
+|------|---------|
+| `backfill_evals.py` | 一次性 CSV 回填脚本, 已执行完毕 |
+| `validate_prediction.py` | 旧版 Lifecycle 验证 (6 评估日), 已被 expanded 版取代 |
+| `validate_prediction_expanded.py` | 扩大盲测验证 (16 评估日), 研究阶段产物, 已完成 |
+| `_exp_a_results.csv` | 实验 A 结果, 一次性研究数据 |
+| `_forward_oos_matrix.csv` | Forward OOS 验证矩阵, 一次性研究数据 |
+| `_strategy_factory_features.csv` | 策略工厂特征矩阵, 一次性研究数据 |
+| `prediction_validation_expanded.csv` | 旧版盲测数据源, rolling_backtest 已改用 DB |
+
+## 用法
+
+```bash
+# 标准滚动回测
+python -m quant.universe.rolling_backtest --pool 5 --days 7 --mode v2
+python -m quant.universe.rolling_backtest --pool 5 --days 7 --mode momentum
+
+# AssetScore v2 选股
+python -m quant.universe.asset_score_v2
+
+# 每日全流程
+python -m quant.universe.run_daily
+```

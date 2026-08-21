@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V21.0 | 2026-08-20 | 面板 Data Freshness 过滤 + 拆单 PnL 修复 + 选股子项目
+> V22.0 | 2026-08-21 | MomentumSelector 选股 + 滚动盲测回测 + Universe 子项目整理
 
 ## 项目定位与当前状态
 
@@ -8,7 +8,9 @@
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
-**选股子项目**: `selection/` (板块轮动) + `quant/selection/` (v3.0 选股雷达) — 独立于引擎，处于研究回测阶段，参数未冻结。
+**选股子项目**:
+- `quant/universe/` — **MomentumSelector 动量选股引擎** (核心发现: 正期望次数 × 平均Exp 排序选 Top 10 有效, 滚动盲测 500U→757U +51.54%, MDD -5.24%, 13/15 周盈利)
+- `selection/` (板块轮动) + `quant/selection/` (v3.0 选股雷达) — 研究回测阶段，参数未冻结
 
 **历史**: OI 因子策略 (oiv_chg_6h)、LLM 交易引擎、v3.0 金字塔选股架构已全面弃用，相关模块已归档。
 
@@ -19,7 +21,7 @@
 3. **禁止事后加过滤器** — 必须作为新假设重新验证
 4. **禁止恢复 OI/LLM/v3.0 模块** — 已全面弃用，不要从 archive 恢复
 
-## 目录结构 (2026-08-20)
+## 目录结构 (2026-08-21)
 
 ```
 XNLH/
@@ -41,6 +43,7 @@ XNLH/
 │   ├── binance_filter.py    ← 币安可交易性过滤
 │   ├── rotation_engine.py   ← 轮动选股引擎
 │   ├── backtest.py           ← 双口径回测 (RAW/RISK + 敏感性扫描)
+│   ├── stock_perp.db         ← 币安股票永续 1H K线 (144 标的)
 │   └── run.py                ← 入口脚本
 ├── quant/
 │   ├── trading/              ← 核心交易引擎 (21 个模块)
@@ -48,6 +51,17 @@ XNLH/
 │   ├── research/             ← 策略研究 (2 个 v2.0 基准脚本)
 │   │   ├── backtest_top3_1h.py
 │   │   └── candidate_screener.py
+│   ├── universe/             ← MomentumSelector 动量选股引擎 (研究阶段)
+│   │   ├── config.py         ← 路径/评分权重/状态门槛/轮换参数
+│   │   ├── momentum_selector.py ← 动量选股: 正期望次数 × 平均Exp → Top N
+│   │   ├── rolling_backtest.py  ← 标准滚动盲测回测 (无前视)
+│   │   ├── rolling_engine.py    ← SLTPEngine 物理同源评估 (30D/60D/90D)
+│   │   ├── quality_scorer.py    ← Asset Quality Score (6因子) + Trend + Lifecycle
+│   │   ├── registry.py          ← 状态机 + 滞后轮换
+│   │   ├── taxonomy.py          ← 经济因子分类 (20 簇 + 144 标的描述)
+│   │   ├── validate_prediction_expanded.py ← 16 评估日扩大盲测
+│   │   ├── prediction_validation_expanded.csv ← 盲测数据源 (3793 行)
+│   │   └── ...                  ← db/models/scanner/report/run_daily
 │   ├── selection/            ← v3.0 选股雷达模块 (研究阶段)
 │   │   ├── sector_radar.py   ← 行业轮动雷达
 │   │   ├── stock_ranker.py   ← 动量能量打分
@@ -56,7 +70,7 @@ XNLH/
 │   │   └── ...               ← universe_selector/premarket_scanner/run_daily_selection
 │   ├── dashboard/            ← Web 面板 (Flask + terminal_v6.html)
 │   ├── scripts/              ← 运维脚本 (3 个: oos_parity / screener_weekly / shadow_dual_mode)
-│   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + fetchers)
+│   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_calendar)
 │   ├── docs/                 ← 文档 (6 个活跃)
 │   ├── config/               ← 配置
 │   ├── tests/                ← 测试
@@ -74,6 +88,8 @@ XNLH/
 | `quant/docs/ROADMAP.md` | 路线图、需求池、技术债 |
 | `quant/docs/DECISIONS.md` | 设计决策记录 + 故障复盘台账 |
 | `quant/docs/HYGIENE.md` | 仓库卫生规范 |
+| `quant/universe/README.md` | MomentumSelector 模块清单 + 滚动盲测结果 |
+| `selection/RESEARCH_NOTES.md` | MomentumSelector 发现 + 事前验证 + 工程化 + 滚动盲测 |
 | `options/README.md` | 期权子项目模块架构 + 快速上手 |
 | `options/HANDOVER.md` | 期权子项目交接文档 (完整状态) |
 | `selection/README.md` | 板块轮动选股子项目 (回测结论 + 已知局限) |
@@ -95,6 +111,16 @@ XNLH/
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (旧版, Data Freshness 只看 UNIVERSE)
 运维操作   → SYSTEM_MANUAL.md → scripts/
+
+=== quant/universe (动量选股, 研究阶段) ===
+选股逻辑   → momentum_selector.py (正期望次数 × 平均Exp → Top N)
+滚动盲测   → rolling_backtest.py (无前视, --pool 10 --days 7, 可配置)
+评估引擎   → rolling_engine.py (SLTPEngine 物理同源, 30D/60D/90D)
+评分体系   → quality_scorer.py (Q=6因子加权 + Trend=回归斜率 + Lifecycle=7状态)
+轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
+每日流水线 → run_daily.py (扫描→评估→评分→轮换→报告)
+盲测数据   → prediction_validation_expanded.csv (16 评估日, rolling_backtest.py 数据源)
+看结论     → selection/RESEARCH_NOTES.md (核心发现 + 完整对比表 + 滚动盲测结果)
 
 === selection (板块轮动选股, 研究阶段) ===
 跑选股     → selection/run.py (scan/select/backtest)

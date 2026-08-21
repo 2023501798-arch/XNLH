@@ -1,0 +1,178 @@
+"""
+Universe Engine — 每日运行入口
+================================
+Frozen Strategy + Adaptive Universe
+
+Pipeline:
+  1. Scanner: 扫描 Binance 股票永续合约 → 更新 symbols 表
+  2. Rolling Engine: 30D/60D/90D 滚动回测 → SLTPEngine 物理同源
+  3. Quality Scorer: 计算 Asset Quality Score (0~100)
+  4. Registry: 状态机评估 + 滞后轮换
+  5. Report: 生成 DAILY_UNIVERSE_REPORT
+
+Usage:
+    python -m quant.universe.run_daily              # 全流程
+    python -m quant.universe.run_daily --scan-only   # 只扫描
+    python -m quant.universe.run_daily --eval-only   # 只评估+评分+轮换+报告
+"""
+import sys
+import os
+from datetime import datetime, timezone
+
+# 确保 quant 在 path
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_QUANT_DIR = os.path.dirname(_HERE)
+_PROJECT_DIR = os.path.dirname(_QUANT_DIR)
+if _QUANT_DIR not in sys.path:
+    sys.path.insert(0, _QUANT_DIR)
+
+from .db import init_db, get_all_symbols, upsert_symbol, get_symbols_by_state
+from .models import SymbolInfo
+from .config import _STOCK_PERP_DB_PATH, KR_STOCK_CODES
+from .rolling_engine import run_daily_evaluation
+from .quality_scorer import run_scoring
+from .registry import evaluate_transitions
+from .report import generate_daily_report
+import sqlite3
+
+
+def step1_scan():
+    """扫描 Binance 股票永续合约，同步到 symbols 表"""
+    import requests
+    from .db import get_conn
+
+    print("=" * 70)
+    print("  Step 1: Universe Scanner")
+    print("=" * 70)
+
+    # 从 stock_perp.db 读取已下载的标的
+    if not os.path.exists(_STOCK_PERP_DB_PATH):
+        print(f"  ⚠ stock_perp.db not found at {_STOCK_PERP_DB_PATH}")
+        print(f"    Run selection/_download_perp_stocks.py first")
+        return 0
+
+    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+
+    # 从 Binance API 获取合约信息
+    print("  Fetching Binance perpetual exchange info...")
+    resp = requests.get('https://fapi.binance.com/fapi/v1/exchangeInfo', timeout=30)
+    data = resp.json()
+    binance_syms = {s['symbol']: s for s in data.get('symbols', [])}
+
+    # 从 stock_perp.db 获取已有标的
+    rows = conn.execute("SELECT symbol, base FROM symbols").fetchall()
+    conn.close()
+
+    added = 0
+    updated = 0
+
+    for row in rows:
+        symbol = row[0]  # e.g. SNDKUSDT
+        base = row[1]     # e.g. SNDK
+
+        # 从 API 获取更精确信息
+        bs = binance_syms.get(symbol, {})
+
+        # 判断 session
+        is_kr = base in KR_STOCK_CODES or bs.get('underlyingType') == 'KR_EQUITY'
+
+        # 判断 stock_code (base asset without USDT)
+        stock_code = base
+
+        # 修复: listing_date 从 Binance 毫秒时间戳转为 ISO 字符串
+        onboard = bs.get('onboardDate', 0)
+        if onboard and isinstance(onboard, int) and onboard > 0:
+            listing_date = datetime.fromtimestamp(onboard / 1000, tz=timezone.utc).strftime('%Y-%m-%d')
+        else:
+            listing_date = None
+
+        info = SymbolInfo(
+            symbol=symbol,
+            base_asset=base,
+            stock_code=stock_code,
+            market='perp',
+            listing_date=listing_date,
+            status=bs.get('status', 'TRADING'),
+        )
+
+        # 检查是否已存在
+        from .db import get_symbol_info
+        existing = get_symbol_info(symbol)
+        if existing:
+            # 已存在, 不改状态
+            upsert_symbol(info)
+            updated += 1
+        else:
+            # 新标的
+            info.state = 'UNSEEN'
+            upsert_symbol(info)
+            added += 1
+
+    print(f"  Added: {added}, Updated: {updated}, Total: {added + updated}")
+    return added + updated
+
+
+def step2_evaluate():
+    """滚动回测评估"""
+    print("\n" + "=" * 70)
+    print("  Step 2: Rolling Research Engine")
+    print("=" * 70)
+    run_daily_evaluation()
+
+
+def step3_score():
+    """计算 Asset Quality Score"""
+    print("\n" + "=" * 70)
+    print("  Step 3: Asset Quality Scorer")
+    print("=" * 70)
+    run_scoring()
+
+
+def step4_rotate():
+    """状态机评估 + 滞后轮换"""
+    print("\n" + "=" * 70)
+    print("  Step 4: Registry — State Machine + Rotation")
+    print("=" * 70)
+    transitions = evaluate_transitions()
+    print(f"\n  Transitions: {len(transitions)}")
+
+
+def step5_report():
+    """生成每日报告"""
+    print("\n" + "=" * 70)
+    print("  Step 5: Daily Universe Report")
+    print("=" * 70)
+    generate_daily_report()
+
+
+def main():
+    init_db()
+
+    args = sys.argv[1:]
+    scan_only = '--scan-only' in args
+    eval_only = '--eval-only' in args
+
+    print("=" * 70)
+    print(f"  Universe Engine — {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
+    print(f"  Frozen Strategy + Adaptive Universe")
+    print("=" * 70)
+
+    if scan_only:
+        step1_scan()
+        return
+
+    if not eval_only:
+        step1_scan()
+
+    step2_evaluate()
+    step3_score()
+    step4_rotate()
+    step5_report()
+
+    print("\n" + "=" * 70)
+    print("  Done!")
+    print("=" * 70)
+
+
+if __name__ == '__main__':
+    main()

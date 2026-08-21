@@ -3,6 +3,17 @@ import numpy as np
 from typing import Optional
 
 
+# 韩股标的: 在韩国交易所交易时段 (KST 09:00-15:30 = UTC 00:00-06:30) 出信号
+#美股标的: 在美股交易时段 (UTC 13:00-20:00) 出信号
+KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
+                  'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI'}
+# EWY/EWJ 移至美股时段: ETF 在美股时段流动性更高, v2.0 信号表现更好 (90D Exp +0.56% vs +0.05%)
+
+def _is_korean_symbol(sym: str) -> bool:
+    """判断是否为韩股标的"""
+    base = sym.replace('USDT', '')
+    return base in KR_STOCK_CODES
+
 def build_dual_mode_opening_signal(
     sym: str,
     ohlcv_raw: pd.DataFrame,
@@ -23,8 +34,27 @@ def build_dual_mode_opening_signal(
     风控与出场:
       - 动态止损 (sl_price): 极值点外侧 0.3%
       - 持仓周期: hold_hours (默认 1~3 小时)
-      - 日内硬清仓: 20:00 UTC (北京时间 04:00) 强制归零 (EOD Hard Exit)
+      - 日内硬清仓: EOD Hard Exit
+        美股: 20:00 UTC (北京时间 04:00)
+        韩股: 06:00 UTC (KST 15:00)
+
+    交易时段:
+      美股: UTC 13:00-20:00 (入场窗口 14/15/16)
+      韩股: UTC 00:00-06:00 (入场窗口 01/02/03)
     """
+    is_kr = _is_korean_symbol(sym)
+
+    if is_kr:
+        # 韩股: KST 09:00-15:30 = UTC 00:00-06:30
+        SESSION_HOURS = set(range(0, 7))   # UTC 0-6
+        ENTRY_HOURS = [1, 2, 3]            # 入场窗口: KST 10/11/12
+        EOD_HOUR = 6                        # KST 15:00 硬清仓
+    else:
+        # 美股: UTC 13:00-20:00
+        SESSION_HOURS = set(range(13, 21))  # UTC 13-20
+        ENTRY_HOURS = [14, 15, 16]          # 入场窗口
+        EOD_HOUR = 20                       # UTC 20:00 硬清仓
+
     df = ohlcv_raw[ohlcv_raw['symbol'] == sym].copy()
     if df.empty:
         return None
@@ -50,31 +80,30 @@ def build_dual_mode_opening_signal(
     sl_prices = pd.Series(np.nan, index=df.index)
     
     unique_dates = sorted(df['date_utc'].unique())
-    US_SESSION_HOURS = set(range(13, 21))
     
     for cur_date in unique_dates:
         if cur_date.weekday() >= 5:
             continue
         day_indices = df[df['date_utc'] == cur_date].index
-        us_indices = [i for i in day_indices if df.loc[i, 'hour_utc'] in US_SESSION_HOURS]
-        if len(us_indices) < 2:
+        session_indices = [i for i in day_indices if df.loc[i, 'hour_utc'] in SESSION_HOURS]
+        if len(session_indices) < 2:
             continue
             
-        open_idx = us_indices[0]
+        open_idx = session_indices[0]
         range_high = df.loc[open_idx, 'high']
         range_low = df.loc[open_idx, 'low']
         
         has_entered_today = False
         
-        for idx in us_indices[1:]:
+        for idx in session_indices[1:]:
             hr = df.loc[idx, 'hour_utc']
             
-            # EOD Hard Exit: close all at 20:00 UTC
-            if hr >= 20:
+            # EOD Hard Exit
+            if hr >= EOD_HOUR:
                 sig.loc[idx] = 0
                 continue
                 
-            if not has_entered_today and hr in [14, 15, 16]:
+            if not has_entered_today and hr in ENTRY_HOURS:
                 cur_bar = df.loc[idx]
                 prev_bar = df.loc[idx - 1]
                 
@@ -100,7 +129,7 @@ def build_dual_mode_opening_signal(
                 # Set signal for hold_hours
                 for h in range(hold_hours):
                     target_idx = idx + h
-                    if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < 20:
+                    if target_idx < len(df) and df.loc[target_idx, 'date_utc'] == cur_date and df.loc[target_idx, 'hour_utc'] < EOD_HOUR:
                         sig.loc[target_idx] = dir_val
                         sl_prices.loc[target_idx] = sl_val
                     

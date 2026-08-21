@@ -1,0 +1,578 @@
+"""
+标准滚动回测 — 无前视
+====================
+
+这个脚本模拟真实交易: 每期 T 日用截至 T 日的所有历史评估数据选 Top N,
+然后在 T~T+N 天的真实窗口里用 SLTPEngine v2.0 跑回测。
+标的随评估更新自动更换, 收益复利拼接。
+
+铁律 (无前视保障):
+  1. 选股只用 eval_date < T 的评估数据 (严格排他, T 当天不可见)
+  2. 回测窗口 [T, T+forward_days) — 选股时 T 日之后数据完全未知
+  3. 信号生成只用 bar i-1 及之前的数据 (SLTPEngine 防前视时序)
+  4. EMA/wick/body 指标都是当前 bar 及历史, 不涉及未来
+  5. 不允许任何形式的事后选股或参数调整
+
+数据流:
+  universe.db asset_scores (eval_date < T, 截断式回测期望值)
+    → [momentum] 按 eval_date < T 过滤 → 统计正期望次数 × 平均Exp → 排序 → Top N
+    → [v2]      按 eval_date < T → 三层架构 (LongTerm rank + Recent Health + ATR 链式重排) → Top N
+    → [atr]     context_features eval_date = T → 按 ATR 百分位排序 → Top N
+    → stock_perp.db OHLCV → T~T+N 窗口 → SLTPEngine v2.0 回测
+    → 逐 bar 收益率 → 等权组合 → 复利拼接 → 总账户曲线
+
+用法:
+  python -m quant.universe.rolling_backtest                              # 默认 Top 10, 7 天窗口 (旧版)
+  python -m quant.universe.rolling_backtest --pool 5 --days 14 --mode v2   # AssetScore v2, Top 5, 14D
+  python -m quant.universe.rolling_backtest --pool 5 --days 14 --mode atr   # 纯 ATR 基线
+"""
+import sys
+import os
+import sqlite3
+import argparse
+import numpy as np
+import pandas as pd
+from pathlib import Path
+from datetime import timedelta
+
+# 路径设置
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_QUANT_DIR = os.path.dirname(_HERE)
+_PROJECT_DIR = os.path.dirname(_QUANT_DIR)
+
+if _QUANT_DIR not in sys.path:
+    sys.path.insert(0, _QUANT_DIR)
+if _PROJECT_DIR not in sys.path:
+    sys.path.insert(0, _PROJECT_DIR)
+
+from quant.backtest.engine import SLTPEngine
+from quant.backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
+from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.universe.config import _STOCK_PERP_DB_PATH, _DB_PATH, ASSET_SCORE_V2
+
+
+def load_eval_data():
+    """加载历史评估数据 — 从 universe.db 读取 (与生产 momentum_selector 完全同源)
+    
+    数据来源: asset_scores 表
+    每行 = 一个标的在一个评估日的 30D 窗口截断式回测结果
+    expectancy_30d = 过去 30 天的 v2.0 回测期望值 (不是未来结果)
+    
+    这样选股用的信号 = 生产环境实际用的信号, 不再有口径差异
+    """
+    import sqlite3 as _sql
+    conn = _sql.connect(_DB_PATH)
+    conn.row_factory = _sql.Row
+    rows = conn.execute('''
+        SELECT symbol, eval_date, expectancy_30d, lifecycle, quality_score
+        FROM asset_scores
+        ORDER BY symbol, eval_date
+    ''').fetchall()
+    conn.close()
+    
+    df = pd.DataFrame([dict(r) for r in rows])
+    df['eval_date'] = pd.to_datetime(df['eval_date'], utc=True)
+    df['expectancy'] = pd.to_numeric(df['expectancy_30d'], errors='coerce')
+    return df
+
+
+def select_pool(eval_date, eval_df, pool_size=10, min_evals=2):
+    """选股 (旧版 Momentum): 用截至 eval_date 的所有历史评估数据选 Top N
+    
+    无前视: 只用 eval_date < T 的数据 (严格排他, T 当天不可见)
+    
+    选股信号: asset_scores.expectancy_30d = 过去 30 天截断式回测期望值
+    与生产 momentum_selector.py 完全同源
+    
+    排序逻辑:
+      momentum_score = n_positive × avg_expectancy
+    + Lifecycle 门禁: 只有 RISING/MATURE/EMERGING 可进生产池
+    """
+    hist = eval_df[eval_df['eval_date'] < eval_date].copy()  # 严格 < : 排除 T 当天 (防前视)
+    if hist.empty:
+        return []
+    
+    stats = []
+    for sym, g in hist.groupby('symbol'):
+        exps = g['expectancy'].values
+        n_evals = len(exps)
+        n_positive = sum(1 for e in exps if e > 0)
+        avg_exp = float(np.mean(exps))
+        momentum_score = n_positive * avg_exp
+        
+        # Lifecycle 门禁: 取最近一次的 lifecycle
+        latest_lc = g.iloc[-1]['lifecycle'] if 'lifecycle' in g.columns else 'UNKNOWN'
+        
+        stats.append({
+            'symbol': sym,
+            'n_evals': n_evals,
+            'n_positive': n_positive,
+            'avg_exp': avg_exp,
+            'momentum_score': momentum_score,
+            'lifecycle': latest_lc,
+        })
+    
+    # 过滤: 至少 min_evals 次评估
+    stats = [s for s in stats if s['n_evals'] >= min_evals]
+    
+    # Lifecycle 门禁: 只有 RISING/MATURE/EMERGING 可进生产池
+    stats = [s for s in stats if s['lifecycle'] in ('RISING', 'MATURE', 'EMERGING')]
+    
+    # 按 momentum_score 降序 (与 momentum_selector.py 一致)
+    stats.sort(key=lambda x: -x['momentum_score'])
+    
+    return stats[:pool_size]
+
+
+def select_pool_v2(eval_date, eval_df, pool_size=10, min_evals=2,
+                   db_path=None, atr_gate=True):
+    """选股 (AssetScore v2): 三层架构
+    
+    1. LongTerm Strength — 全历史主排序 (percentile rank 0~100)
+    2. Recent Health — 只淘汰坏掉的 (PASS/FAIL)
+    3. ATR 链式重排 — 同档内按 ATR 百分位链式重排
+    
+    最终按 LongTerm 排序, 不揉成神秘 Score。
+    No-Trade: 断崖自动截断, 不强制选满 N 个。
+    
+    无前视: eval_date < T 的数据用于选股, context 用 eval_date = T 当日。
+    """
+    from quant.universe.asset_score_v2 import compute_asset_scores
+    
+    # eval_date 是 pandas Timestamp, 转成 string
+    ed_str = eval_date.strftime('%Y-%m-%d') if hasattr(eval_date, 'strftime') else str(eval_date)[:10]
+    
+    # 使用 eval_date 严格 < T 的数据 (与旧版 select_pool 一致)
+    # 但 context_features 用 eval_date = T 当日 (当日 ATR 是已知的)
+    results = compute_asset_scores(ed_str, db_path=db_path, pool_size=pool_size)
+    
+    # 转成与旧版兼容的格式
+    pool = []
+    for r in results:
+        pool.append({
+            'symbol': r['symbol'],
+            'n_evals': r['lt_n_evals'],
+            'n_positive': r['lt_n_positive'],
+            'avg_exp': r['lt_exp'],  # 保持 % 口径 (与 asset_scores 表一致)
+            'momentum_score': r['L_score'],  # 用 L_score 作为排序键
+            'lifecycle': 'V2',  # 标记来源
+            'L_score': r['L_score'],
+            'recent_health': r['recent_health'],
+            'atr_percentile': r.get('atr_percentile', 50.0),
+        })
+    
+    if pool_size:
+        pool = pool[:pool_size]
+    return pool
+
+
+def select_pool_atr(eval_date, pool_size=10, min_evals=2, db_path=None):
+    """选股 (纯 ATR 基线): 完全不看 L_score, 每周选 ATR 百分位最高的 N 个
+    
+    这是对三层架构的决定性检验:
+    - 如果纯 ATR 基线也能跑出 +25% 以上, 三层架构的故事就塌了
+    - 如果纯 ATR 明显更差, 说明 L_score 框架真的在干活
+    
+    无前视: 用 eval_date = T 当日的 ATR (当日 ATR 是已知的)
+    """
+    import sqlite3 as _sql
+    _db = db_path or _DB_PATH
+    conn = _sql.connect(_db)
+    conn.row_factory = _sql.Row
+    
+    ed_str = eval_date.strftime('%Y-%m-%d') if hasattr(eval_date, 'strftime') else str(eval_date)[:10]
+    
+    # 取当日所有标的的 ATR
+    rows = conn.execute('''
+        SELECT symbol, atr_pct
+        FROM context_features
+        WHERE eval_date = ?
+        ORDER BY atr_pct DESC
+    ''', (ed_str,)).fetchall()
+    conn.close()
+    
+    if not rows:
+        return []
+    
+    # 按 ATR 降序选 Top N
+    pool = []
+    for i, r in enumerate(rows[:pool_size]):
+        pool.append({
+            'symbol': r['symbol'],
+            'n_evals': 0,
+            'n_positive': 0,
+            'avg_exp': 0.0,
+            'momentum_score': 0.0,
+            'lifecycle': 'ATR_ONLY',
+            'atr_pct': r['atr_pct'],
+        })
+    
+    return pool
+
+
+def load_ohlcv(symbol, conn):
+    """从 stock_perp.db 加载 1H OHLCV"""
+    df = pd.read_sql(
+        "SELECT ts, open, high, low, close, volume FROM ohlcv "
+        "WHERE symbol=? AND interval='1h' ORDER BY ts",
+        conn, params=(symbol,))
+    if df.empty:
+        return df
+    df['ts'] = df['ts'].astype('int64')
+    for col in ['open', 'high', 'low', 'close', 'volume']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    return df
+
+
+def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
+    """在 [start_ts, end_ts) 窗口跑 v2.0 SLTPEngine 回测
+    
+    无前视:
+      - 信号生成用 warmup (T 日之前的 200 bars) + 回测窗口数据
+      - SLTPEngine: new_sig = signal.iloc[i-1] (上一 bar 信号, 本 bar 开盘执行)
+      - build_dual_mode_opening_signal: 只用当前 bar 及历史数据
+    """
+    # 回测窗口数据
+    df = ohlcv[(ohlcv['ts'] >= start_ts_ms) & (ohlcv['ts'] < end_ts_ms)].copy()
+    if len(df) < 24:
+        return None
+    
+    # Warmup: T 日之前的 200 bars (信号生成需要 EMA warmup)
+    warmup = ohlcv[ohlcv['ts'] < start_ts_ms].tail(200)
+    if len(warmup) < 50:
+        return None
+    
+    # 拼接 warmup + 回测窗口
+    full = pd.concat([warmup, df]).reset_index(drop=True)
+    full['ts'] = pd.to_datetime(full['ts'].astype('int64'), unit='ms', utc=True).astype(str)
+    # signal_builder 需要 symbol 列
+    full['symbol'] = symbol
+    
+    # 生成信号 (全量, 包含 warmup — 但信号只在回测窗口内有效)
+    sig_df = build_dual_mode_opening_signal(symbol, full, **DUAL_MODE_V20_SIGNAL)
+    if sig_df is None or len(sig_df) < 10:
+        return None
+    
+    d = sig_df.set_index('ts')
+    start_dt = pd.Timestamp(start_ts_ms, unit='ms', tz='UTC')
+    end_dt = pd.Timestamp(end_ts_ms, unit='ms', tz='UTC')
+    
+    # 只取回测窗口 (warmup 信号被丢弃, 只用于 EMA 计算)
+    d = d[(d.index >= start_dt) & (d.index < end_dt)]
+    if len(d) < 10:
+        return None
+    
+    # SLTPEngine: 信号来自 signal.iloc[i-1], 不存在前视
+    engine = SLTPEngine(**DUAL_MODE_V20)
+    stats, trades, eq = engine.run(d, d['signal'], sl_prices=d.get('sl_price'))
+    
+    if len(eq) < 2:
+        return None
+    
+    return {
+        'stats': stats,
+        'trades': trades,
+        'eq': eq,
+        'n_trades': stats['Trades'],
+    }
+
+
+def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
+                         min_evals=2, verbose=True, selection_mode='momentum'):
+    """标准滚动回测主函数
+    
+    Args:
+        pool_size:       生产池大小 (Top N)
+        forward_days:    每期回测窗口天数
+        initial_capital: 起始本金 (U)
+        min_evals:       最少评估次数 (入选门槛)
+        verbose:         打印详细日志
+        selection_mode:  选股模式: 'momentum' (旧版) | 'v2' (三层架构) | 'atr' (纯ATR基线)
+    
+    Returns:
+        dict: 完整回测结果 (权益曲线、各期明细、统计)
+    """
+    eval_df = load_eval_data()
+    eval_dates = sorted(eval_df['eval_date'].unique())
+    
+    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    
+    # 预加载所有标的 OHLCV (避免重复查询)
+    all_symbols = eval_df['symbol'].unique()
+    ohlcv_cache = {}
+    for sym in all_symbols:
+        ohlcv_cache[sym] = load_ohlcv(sym, conn)
+    conn.close()
+    
+    all_periods = []
+    all_weekly_rets = []
+    all_bar_equity = []  # 逐 bar 绝对权益 (用于 bar 级 MDD)
+    portfolio_equity = initial_capital
+    
+    for i, ed in enumerate(eval_dates):
+        # === 选股 ===
+        if selection_mode == 'v2':
+            pool = select_pool_v2(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
+        elif selection_mode == 'atr':
+            pool = select_pool_atr(ed, pool_size=pool_size, min_evals=min_evals)
+        else:
+            pool = select_pool(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
+        
+        if len(pool) < 3:
+            if verbose:
+                print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}): "
+                      f"only {len(pool)} qualified (< 3 minimum pool), skip")
+            continue
+        
+        # === 回测窗口: [T, T+forward_days) ===
+        start_ts = int(ed.timestamp() * 1000)
+        end_ts = int((ed + timedelta(days=forward_days)).timestamp() * 1000)
+        
+        # 逐标的回测
+        sym_results = []
+        for s in pool:
+            sym = s['symbol']
+            if sym not in ohlcv_cache or len(ohlcv_cache[sym]) < 200:
+                continue
+            r = backtest_window(sym, ohlcv_cache[sym], start_ts, end_ts)
+            if r is not None:
+                r['symbol'] = sym
+                r['momentum_score'] = s['momentum_score']
+                r['n_positive'] = s['n_positive']
+                r['n_evals'] = s['n_evals']
+                sym_results.append(r)
+        
+        if not sym_results:
+            if verbose:
+                print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}): no valid backtest, skip")
+            continue
+        
+        # === 等权组合: 逐 bar 收益率 = avg(各标的 ret) ===
+        all_eq = {r['symbol']: r['eq'] for r in sym_results}
+        
+        all_idx = None
+        for eq in all_eq.values():
+            if all_idx is None:
+                all_idx = eq.index
+            else:
+                all_idx = all_idx.intersection(eq.index)
+        
+        if all_idx is None or len(all_idx) < 5:
+            continue
+        
+        n_assets = len(sym_results)
+        weight = 1.0 / n_assets
+        portfolio_rets = pd.Series(0.0, index=all_idx)
+        for eq in all_eq.values():
+            aligned = eq.reindex(all_idx).ffill()
+            rets = aligned.pct_change().fillna(0.0)
+            portfolio_rets += weight * rets
+        
+        # 本周权益 (复利)
+        week_eq = np.cumprod(1.0 + portfolio_rets.values)
+        week_ret = float(week_eq[-1] - 1.0)
+        all_weekly_rets.append(portfolio_rets.values)
+        # 保存逐 bar 绝对权益 (用于 bar 级 MDD)
+        period_start_equity = portfolio_equity
+        bar_level_equity = period_start_equity * week_eq
+        all_bar_equity.append(bar_level_equity)
+        portfolio_equity *= (1.0 + week_ret)
+        
+        total_trades = sum(r['n_trades'] for r in sym_results)
+        
+        # 标的变更
+        prev_syms = set(r['symbol'] for r in all_periods[-1]['results']) if all_periods else set()
+        curr_syms = set(r['symbol'] for r in sym_results)
+        new_in = curr_syms - prev_syms
+        dropped = prev_syms - curr_syms
+        
+        if verbose:
+            top5 = ', '.join(r['symbol'][:8] for r in sym_results[:5])
+            if len(sym_results) > 5:
+                top5 += f'...+{len(sym_results)-5}'
+            print(f"  P{i+1:2d} {ed.strftime('%Y-%m-%d')} "
+                  f"| {len(pool):2d} avail, {len(sym_results):2d} traded "
+                  f"| {top5}")
+            print(f"       week_ret={week_ret*100:+.2f}% trades={total_trades} "
+                  f"equity={portfolio_equity:.2f}U")
+            if new_in or dropped:
+                print(f"       change: +{sorted(new_in)[:3]} -{sorted(dropped)[:3]}")
+        
+        all_periods.append({
+            'period': i + 1,
+            'eval_date': ed,
+            'results': sym_results,
+            'week_ret': week_ret,
+            'portfolio_equity': portfolio_equity,
+            'n_assets': n_assets,
+            'new_in': new_in,
+            'dropped': dropped,
+            'total_trades': total_trades,
+        })
+    
+    # === 汇总统计 ===
+    if not all_periods:
+        return None
+    
+    # 权益曲线: 用各期复利权益拼接 (period 级)
+    equity_points = [initial_capital]
+    for p in all_periods:
+        equity_points.append(p['portfolio_equity'])
+    total_eq = np.array(equity_points)
+    
+    final_equity = float(total_eq[-1])
+    total_pnl = final_equity - initial_capital
+    total_ret = total_pnl / initial_capital * 100
+    
+    # MDD: 用逐 bar 权益曲线 (捕获期内回撤)
+    if all_bar_equity:
+        bar_eq = np.concatenate([np.array([initial_capital])] + all_bar_equity)
+    else:
+        bar_eq = total_eq
+    peak_bar = np.maximum.accumulate(bar_eq)
+    drawdown_bar = (bar_eq - peak_bar) / peak_bar
+    mdd = float(drawdown_bar.min() * 100)
+    
+    # Sharpe: 纯对数口径, ddof=1 样本标准差, 按实际 forward_days 年化
+    log_rets = np.log(total_eq[1:] / total_eq[:-1])
+    periods_per_year = 365.0 / forward_days
+    vol = float(np.std(log_rets, ddof=1) * np.sqrt(periods_per_year))
+    n_periods = len(all_periods)
+    ann_ret = float((final_equity / initial_capital) ** (periods_per_year / n_periods) - 1) if final_equity > 0 and n_periods > 0 else -1.0
+    sharpe = float((ann_ret - 0.02) / vol) if vol > 0 else 0.0
+    calmar = float(ann_ret / abs(mdd / 100)) if mdd != 0 else 0.0  # 修复: mdd=0 时返回 0 而非 inf
+    
+    n_pos = sum(1 for p in all_periods if p['week_ret'] > 0)
+    n_neg = sum(1 for p in all_periods if p['week_ret'] <= 0)
+    total_trades_all = sum(p['total_trades'] for p in all_periods)
+    
+    week_rets = [p['week_ret'] * 100 for p in all_periods]
+    
+    all_used = set()
+    for p in all_periods:
+        for r in p['results']:
+            all_used.add(r['symbol'])
+    
+    summary = {
+        'initial_capital': initial_capital,
+        'final_equity': final_equity,
+        'total_pnl': total_pnl,
+        'total_ret_pct': total_ret,
+        'ann_ret_pct': ann_ret * 100,
+        'mdd_pct': mdd,
+        'sharpe': sharpe,
+        'calmar': calmar,
+        'n_periods': len(all_periods),
+        'n_positive_periods': n_pos,
+        'n_negative_periods': n_neg,
+        'avg_week_ret_pct': float(np.mean(week_rets)),
+        'best_week_pct': float(max(week_rets)),
+        'worst_week_pct': float(min(week_rets)),
+        'total_trades': total_trades_all,
+        'n_symbols_used': len(all_used),
+        'equity_curve': total_eq,
+        'periods': all_periods,
+    }
+    
+    return summary
+
+
+def print_report(summary, pool_size=10, forward_days=7):
+    """打印标准回测报告"""
+    print()
+    print("=" * 100)
+    print(f"  Rolling Backtest Report")
+    print(f"  Pool: Top {pool_size} | Window: {forward_days}D | "
+          f"v2.0 (SL 3%, Trail 1.5%, TP 15%, 2x, reentry_block)")
+    print("=" * 100)
+    
+    print(f"\n  Initial Capital:     {summary['initial_capital']:.2f}U")
+    print(f"  Final Equity:        {summary['final_equity']:.2f}U")
+    print(f"  Total PnL:           {summary['total_pnl']:+.2f}U")
+    print(f"  Total Return:        {summary['total_ret_pct']:+.2f}%")
+    print(f"  Annualized Return:   {summary['ann_ret_pct']:+.2f}%")
+    print(f"  Max Drawdown:        {summary['mdd_pct']:.2f}%")
+    print(f"  Sharpe:              {summary['sharpe']:.3f}")
+    print(f"  Calmar:              {summary['calmar']:.2f}")
+    print(f"  Periods:             {summary['n_periods']}")
+    print(f"  Win/Lose Periods:    {summary['n_positive_periods']}/{summary['n_negative_periods']}")
+    print(f"  Avg Week Return:     {summary['avg_week_ret_pct']:+.2f}%")
+    print(f"  Best Week:           {summary['best_week_pct']:+.2f}%")
+    print(f"  Worst Week:          {summary['worst_week_pct']:+.2f}%")
+    print(f"  Total Trades:        {summary['total_trades']}")
+    print(f"  Symbols Used:        {summary['n_symbols_used']}")
+    
+    # 逐期明细
+    print(f"\n  Period Details:")
+    print(f"    {'P':>3} {'Date':12s} {'WeekRet':>8} {'Equity':>10} {'Assets':>6} {'Trades':>6} "
+          f"{'New':>20} {'Dropped':>20}")
+    print("    " + "-" * 95)
+    for p in summary['periods']:
+        new_str = ','.join(sorted(p['new_in'])[:3]) if p['new_in'] else '-'
+        drop_str = ','.join(sorted(p['dropped'])[:3]) if p['dropped'] else '-'
+        print(f"    {p['period']:3d} {p['eval_date'].strftime('%Y-%m-%d'):12s} "
+              f"{p['week_ret']*100:+7.2f}% {p['portfolio_equity']:10.2f}U "
+              f"{p['n_assets']:6d} {p['total_trades']:6d} {new_str:20s} {drop_str:20s}")
+    
+    # 标的使用频率
+    print(f"\n  Symbol Usage Frequency:")
+    sym_usage = {}
+    for p in summary['periods']:
+        for r in p['results']:
+            sym = r['symbol']
+            if sym not in sym_usage:
+                sym_usage[sym] = {'count': 0, 'total_ret': 0.0}
+            sym_usage[sym]['count'] += 1
+            sym_usage[sym]['total_ret'] += r['stats']['TotalRet%']
+    
+    print(f"    {'Symbol':14s} {'Used':>6} {'AvgRet%':>8}")
+    for sym, info in sorted(sym_usage.items(), key=lambda x: -x[1]['count'])[:15]:
+        avg_r = info['total_ret'] / info['count']
+        print(f"    {sym:14s} {info['count']:6d} {avg_r:+8.2f}%")
+
+
+def main():
+    parser = argparse.ArgumentParser(description='Standard Rolling Backtest (No Look-Ahead)')
+    parser.add_argument('--pool', type=int, default=10, help='Pool size (Top N)')
+    parser.add_argument('--days', type=int, default=7, help='Forward window days')
+    parser.add_argument('--capital', type=float, default=500.0, help='Initial capital (U)')
+    parser.add_argument('--min-evals', type=int, default=2, help='Min evaluations to qualify')
+    parser.add_argument('--quiet', action='store_true', help='Suppress per-period logs')
+    parser.add_argument('--mode', type=str, default='momentum',
+                        choices=['momentum', 'v2', 'atr'],
+                        help='Selection mode: momentum (old), v2 (three-layer), or atr (pure ATR baseline)')
+    args = parser.parse_args()
+    
+    mode_label = {
+        'momentum': 'Momentum (n_pos x avg_exp + Lifecycle gate)',
+        'v2': 'AssetScore v2 (LongTerm rank + Recent eliminate + ATR chain reorder)',
+        'atr': 'Pure ATR Baseline (no L_score, top ATR percentile only)',
+    }[args.mode]
+    
+    print("=" * 100)
+    print(f"  Standard Rolling Backtest (No Look-Ahead)")
+    print(f"  Selection: {mode_label}")
+    print(f"  Backtest:  SLTPEngine v2.0, T~T+{args.days}D, {args.capital}U, "
+          f"Top {args.pool}, 2x leverage, compound")
+    print(f"  Data:      universe.db asset_scores + context_features")
+    print(f"             stock_perp.db (1H OHLCV)")
+    print("=" * 100)
+    
+    summary = run_rolling_backtest(
+        pool_size=args.pool,
+        forward_days=args.days,
+        initial_capital=args.capital,
+        min_evals=args.min_evals,
+        verbose=not args.quiet,
+        selection_mode=args.mode,
+    )
+    
+    if summary is None:
+        print("No valid backtest results.")
+        return
+    
+    print_report(summary, pool_size=args.pool, forward_days=args.days)
+
+
+if __name__ == '__main__':
+    main()

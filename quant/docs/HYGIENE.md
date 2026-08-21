@@ -1,6 +1,6 @@
 # HYGIENE.md — 仓库卫生规范
 
-> 最后更新: 2026-08-16 (V19.1)
+> 最后更新: 2026-08-21 (V22.0)
 
 ---
 
@@ -51,9 +51,10 @@ python scripts/verify_doc_sync.py
 |------|------|
 | `alpha_os.db` | 生产数据库 |
 | `data_cleaner.py` | 数据清洗工具 |
+| `master_fetch.py` | 数据抓取工具 |
+| `market_calendar.py` | 交易日历 |
 | `trading_log.db` | 交易日志 |
-| `shadow_ledger.db` | Shadow 账本 |
-| `README.md` | 目录说明 |
+| `__init__.py` | 包初始化 |
 
 其他文件必须移到 `archive_llm/` 或 `backup/`。
 
@@ -63,13 +64,15 @@ python scripts/verify_doc_sync.py
 
 | 目录 | 用途 |
 |------|------|
-| `trading/` | 核心交易引擎 |
-| `backtest/` | 回测引擎 |
-| `research/` | 策略研究 |
-| `dashboard/` | Web 面板 |
-| `scripts/` | 运维脚本 |
-| `data/` | 数据工具 |
-| `docs/` | 文档 |
+| `trading/` | 核心交易引擎 (21 模块) |
+| `backtest/` | 回测引擎 (SLTPEngine + portfolio_engine) |
+| `research/` | 策略研究 (2 脚本) |
+| `universe/` | MomentumSelector 动量选股引擎 (17 文件) |
+| `selection/` | v3.0 选股雷达 (研究阶段) |
+| `dashboard/` | Web 面板 (Flask) |
+| `scripts/` | 运维脚本 (3 个) |
+| `data/` | 数据工具 (data_cleaner + master_fetch + market_calendar) |
+| `docs/` | 文档 (6 个) |
 | `config/` | 配置 |
 | `tests/` | 测试 |
 | `archive/` | 历史归档 (只读) |
@@ -102,4 +105,15 @@ python scripts/verify_doc_sync.py
 | `20260815_llm_abandoned/` | LLM 引擎全套 (已弃用) |
 | `20260815_oi_abandoned/` | OI 因子全套 (已弃用) |
 | `20260815_scratch_cleanup/` | 调试脚本清理 |
+| `20260818_llm_data/` | LLM 数据归档 |
+| `20260818_llm_review/` | LLM 交易引擎审查 |
+| `20260818_scratch_cleanup/` | 更多调试脚本清理 |
+| `20260819_research_and_scripts_cleanup/` | 研究和脚本清理 |
+| `20260821_universe_cleanup/` | Universe 一次性脚本清理 |
+| `20260821_system_cleanup/` | 系统级清理 (regime/data 杂项) |
 | `202608_data_investigation/` | 时间戳偏移调查 |
+| `archive20260804/` | 早期归档 |
+| `archive_20260807/` | 早期归档 |
+| `archive_20260812/` | 早期归档 |
+| `modules_20260812/` | 早期模块 |
+| `scratch_archive_20260815/` | 早期 scratch 归档 |
