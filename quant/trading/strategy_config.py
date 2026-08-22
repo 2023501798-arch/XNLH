@@ -75,6 +75,9 @@ def register_symbol(symbol: str, config: Dict[str, Any], weight: float = None,
         try:
             import json as _json
             from trading.db import get_connection
+            # V25.3 验收修复: 持久化键统一 base 名 — 旧实现先插 symbol 行又无条件
+            # 按 base 别名 DELETE, 调用方传 base 名时等于自删, 写入静默丢失。
+            _key = symbol[:-4] if symbol.endswith('USDT') else symbol
             with get_connection("trading_log.db") as conn:
                 conn.execute(
                     '''CREATE TABLE IF NOT EXISTS pool_symbols (
@@ -84,8 +87,7 @@ def register_symbol(symbol: str, config: Dict[str, Any], weight: float = None,
                     )''')
                 conn.execute(
                     'INSERT OR REPLACE INTO pool_symbols (symbol, config) VALUES (?, ?)',
-                    (symbol, _json.dumps(config, sort_keys=True)))
-                conn.execute("DELETE FROM pool_symbols WHERE symbol=?", (base,))
+                    (_key, _json.dumps(config, sort_keys=True)))
                 conn.commit()
         except Exception as e:
             # 持久化失败不阻断内存生效 — 但要喊出来, 重启后会回退旧池

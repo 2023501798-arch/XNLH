@@ -54,7 +54,10 @@ def fetch_realtime_klines(limit=40):
 
     db_path = os.path.join(os.environ['XNLH_DATA_DIR'], 'alpha_os.db')
     ok = 0
-    for sym in SYMBOLS:
+    # C-wire 修复 (2026-08-22 验收): 跟随活跃池动态拉数, 不再硬编码 SNDK/SPCX
+    from trading.strategy_config import UNIVERSE as _ACTIVE_POOL
+    syms = list(_ACTIVE_POOL) or list(SYMBOLS)
+    for sym in syms:
         url = f'{FAPI_KLINES}?symbol={sym}USDT&interval=1h&limit={limit}'
         try:
             resp = requests.get(url, timeout=15)
@@ -79,7 +82,7 @@ def fetch_realtime_klines(limit=40):
             print(f'[realtime] {sym} FAILED ({type(e).__name__}: {str(e)[:70]}) — fallback existing data')
 
     if ok:
-        print(f'[realtime] {ok}/{len(SYMBOLS)} symbols updated (limit={limit})')
+        print(f'[realtime] {ok}/{len(syms)} symbols updated (limit={limit})')
     return ok
 
 
@@ -96,6 +99,14 @@ if __name__ == '__main__':
     if not api_key or not api_secret:
         print("CRITICAL: BINANCE_API_KEY or BINANCE_API_SECRET not found in environment!")
         sys.exit(1)
+
+    # C-wire 修复 (2026-08-22 验收打回#1): 启动时装载桥接池配置 —
+    # 0 行 = 代码默认池 (SNDK/SPCX); N 行 = v2 桥接池。
+    # 打印生效池让运维看得见, 不允许静默不生效。
+    from trading.strategy_config import load_pool_overrides, UNIVERSE as _ACTIVE_POOL
+    _n_loaded = load_pool_overrides()
+    print(f"[pool] load_pool_overrides -> {_n_loaded} 标的 "
+          f"({'v2 桥接池' if _n_loaded else '代码默认池'}): {list(_ACTIVE_POOL)}")
 
     # 启动即回填 200 根 (~8天), 之后每周期增量刷新 40 根
     fetch_realtime_klines(limit=200)

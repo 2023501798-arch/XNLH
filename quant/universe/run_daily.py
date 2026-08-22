@@ -86,6 +86,17 @@ def step1_scan():
         else:
             listing_date = None
 
+        # 打回#3 根治 (2026-08-22 验收): 从 exchangeInfo filters 解析精度四件套 —
+        # 此前 symbols 表全部是 dataclass 默认值, 三级回退的第①级形同虚设。
+        _flt = {f.get('filterType'): f for f in bs.get('filters', [])}
+        _tick_s = str(_flt.get('PRICE_FILTER', {}).get('tickSize', '') or '')
+        _tick_f = float(_tick_s) if _tick_s else 0.0
+        _prec = (len(_tick_s.rstrip('0').split('.')[1])
+                 if ('.' in _tick_s.rstrip('0')) else 0) if _tick_f > 0 else 0
+        _step = float(_flt.get('LOT_SIZE', {}).get('stepSize', 0) or 0)
+        _mnq = float(_flt.get('LOT_SIZE', {}).get('minQty', 0) or 0)
+        _mnn = float(_flt.get('MIN_NOTIONAL', {}).get('notional', 0) or 0)
+
         info = SymbolInfo(
             symbol=symbol,
             base_asset=base,
@@ -93,6 +104,10 @@ def step1_scan():
             market='perp',
             listing_date=listing_date,
             status=bs.get('status', 'TRADING'),
+            step_size=_step or 0.01,
+            min_qty=_mnq or 0.01,
+            min_cost=_mnn or 5.0,
+            price_precision=_prec or 2,
         )
 
         # 检查是否已存在
@@ -220,7 +235,16 @@ def step45_bridge():
         if not pool:
             print("  生产池为空, 跳过桥接")
             return
-        report = sync_pool(pool, persist=True)
+        from quant.data import market_store
+        prices = {}
+        for b in pool:
+            try:
+                px = market_store.get_latest_close(_STOCK_PERP_DB_PATH, b)
+                if px:
+                    prices[b] = px
+            except Exception:
+                pass
+        report = sync_pool(pool, prices=prices, persist=True)
         print(f"  同步 {len(pool)} 标的: added={report['added']} "
               f"removed={report['removed']}")
         print("  引擎需在安全时段重启以装载新池 (避开 14-16UTC)")

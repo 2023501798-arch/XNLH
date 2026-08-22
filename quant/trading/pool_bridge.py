@@ -94,12 +94,15 @@ def sync_pool(pool_symbols, prices=None, persist=True):
     from trading.strategy_config import (
         SYMBOL_CONFIG, WEIGHTS, UNIVERSE, register_symbol,
     )
+    pool_symbols = list(dict.fromkeys(pool_symbols))
     prices = prices or {}
-    n = len(pool_symbols)
-    if n == 0:
-        return {'added': [], 'kept': [], 'removed': [], 'configs': {}}
+    prev = list(UNIVERSE)
+    added = [s for s in pool_symbols if s not in prev]
+    kept = [s for s in pool_symbols if s in prev]
+    removed = [s for s in prev if s not in pool_symbols]
 
     configs = {}
+    n = len(pool_symbols)
     for i, sym in enumerate(pool_symbols):
         cfg = provision_symbol(sym, prices.get(sym))
         if cfg is None:
@@ -112,18 +115,25 @@ def sync_pool(pool_symbols, prices=None, persist=True):
         register_symbol(sym, cfg, weight=w, persist=persist)
         configs[sym] = dict(cfg, weight=w)
 
-    # 池外旧标的: 移出活跃宇宙 (配置保留复用), 权重清零
-    kept, removed = [], []
-    for sym in list(UNIVERSE):
-        if sym in pool_symbols:
-            kept.append(sym)
-        else:
-            removed.append(sym)
-            WEIGHTS[sym] = 0.0
+    # V25.3 验收修复 (打回#2): 淘汰标的权重清零 + 同步 DELETE 持久化行,
+    # 否则下次重启 load_pool_overrides 会把旧池并集复活交易。
+    for sym in removed:
+        WEIGHTS[sym] = 0.0
     UNIVERSE[:] = list(pool_symbols)
 
-    return {'added': [s for s in pool_symbols if s not in kept],
-            'kept': kept, 'removed': removed, 'configs': configs}
+    if persist and removed:
+        try:
+            from trading.db import get_connection
+            with get_connection('trading_log.db') as conn:
+                for s in removed:
+                    conn.execute('DELETE FROM pool_symbols WHERE symbol IN (?, ?)',
+                                 (s, s + 'USDT'))
+                conn.commit()
+        except Exception as e:
+            print(f'  [PoolBridge] WARNING: 淘汰行清理失败 {removed}: {e}')
+
+    return {'added': added, 'kept': kept, 'removed': removed,
+            'configs': configs}
 
 
 def current_trading_pool():
