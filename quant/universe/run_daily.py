@@ -211,6 +211,7 @@ def step45_bridge():
     print("=" * 70)
     try:
         from trading.pool_bridge import sync_pool, to_base
+        from .config import _DB_PATH
         conn = sqlite3.connect(_DB_PATH)
         rows = conn.execute(
             "SELECT symbol FROM symbols WHERE state='PRODUCTION'").fetchall()
