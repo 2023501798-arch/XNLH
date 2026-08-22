@@ -1307,11 +1307,14 @@ class TradingEngine:
                                 except Exception as e:
                                     print(f"  [Engine] Snapshot exit error: {e}")
                         else:
-                            # P1-FIX (2026-08-17): SUBMITTED 状态 = 订单可能已在交易所落地但未确认成交
-                            # 旧代码统一调 on_order_cancelled → 下个周期重复开仓风险
-                            # 修正: SUBMITTED 走 on_order_filled (不清 pending), 交给下个周期对账
+                            # P1-FIX (2026-08-17) + C-pending 修复 (2026-08-22 验收):
+                            # SUBMITTED = 交易所状态未确认。旧修正注释说"不清 pending",
+                            # 实际却调 on_order_filled — 其实现就是删 pending, 去重键失效
+                            # 形成重复开仓窗口。现改为: 先向交易所查证终态,
+                            #   FILLED   → 清 pending 入对账流程
+                            #   CANCELLED→ 清 pending 允许重试
+                            #   仍挂单/查询失败 → pending 保留, 杜绝重复开仓窗口
                             if order.status == OrderStatus.SUBMITTED:
-                                # Watchdog: track SUBMITTED cycles, alert after 2
                                 cnt = self.submitted_tracker.get(order.symbol, 0) + 1
                                 self.submitted_tracker[order.symbol] = cnt
                                 if cnt >= 2:
@@ -1322,7 +1325,19 @@ class TradingEngine:
                                     print(f'    {order.symbol}: SUBMITTED watchdog ALERT ({cnt} cycles)')
                                 else:
                                     print(f'    {order.symbol}: SUBMITTED (pending reconciliation, cycle {cnt})')
-                                self.order_mgr.on_order_filled(order)
+                                _confirmed = False
+                                try:
+                                    _confirmed = self.exchange.update_order(order)
+                                except Exception as _uo_err:
+                                    print(f'    {order.symbol}: update_order error: {_uo_err}')
+                                if _confirmed and order.status == OrderStatus.FILLED:
+                                    self.submitted_tracker.pop(order.symbol, None)
+                                    self.order_mgr.on_order_filled(order)
+                                    print(f'    {order.symbol}: SUBMITTED → FILLED (exchange confirmed)')
+                                elif _confirmed and order.status == OrderStatus.CANCELLED:
+                                    self.submitted_tracker.pop(order.symbol, None)
+                                    event_log.order_failed(order.trade_id, order.symbol, 'SUBMITTED order confirmed cancelled on exchange')
+                                    self.order_mgr.on_order_cancelled(order)
                             else:
                                 # Order confirmed or failed - clear tracker
                                 self.submitted_tracker.pop(order.symbol, None)

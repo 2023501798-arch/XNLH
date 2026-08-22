@@ -115,9 +115,8 @@ def main():
             print('!! 服务器端迁移失败 — 中止: 不重启服务 (fail-closed)')
             return 1
 
-    ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
-    ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
-
+    # P# 修复 (2026-08-22 验收): MD5 前置到重启之前 — 先确认文件集完整一致,
+    # 才允许重启; 旧顺序"先重启后校验"把不一致变成线上事故。
     print('=== MD5 校验 ===')
     for lp, local, remote_dir in plan:
         lm = md5sum(lp)
@@ -128,7 +127,12 @@ def main():
         remote_hash = (r.stdout.split() or ['?'])[0]
         match = 'OK' if remote_hash == lm else 'MISMATCH'
         print(f'  [{match}] {local}')
-        ok &= (match == 'OK')
+        if match != 'OK':
+            print('!! MD5 MISMATCH — 中止: 不重启服务 (fail-closed)')
+            return 1
+
+    ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
+    ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
 
     # 冒烟: 引擎起来后 equity 循环应在 2 分钟内刷新 (人工确认日志亦可)
     print('=== 完成 ===')

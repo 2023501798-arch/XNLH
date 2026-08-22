@@ -526,8 +526,11 @@ class ExchangeAdapter:
                             'quantity': qty,
                             'entry_price': float(pos.get('entryPrice', 0)),
                             'unrealized_pnl': float(pos.get('unrealizedPnl', 0)),
-                            # P1-5: 包含 entry_time 以便 risk.py timeout 检查 (CCXT 提供 timestamp)
-                            'entry_time': pos.get('timestamp'),
+                            # C-ts 修复 (2026-08-22 验收): ccxt 'timestamp' 是 updateTime —
+                            # 资金费结算/部分成交都会刷新, 拿它当 entry_time 会低估持有时长,
+                            # 3h 超时被静默拉长。置 None 强制消费方走事实源
+                            # (event_log / 本地持仓表); EOD 20:00 UTC 硬平仓兜底无限持仓。
+                            'entry_time': None,
                         }
                 except (ValueError, TypeError, KeyError) as pos_err:
                     print(f'  [Exchange] Warning: Skipped malformed position entry: {pos_err}')
