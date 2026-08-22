@@ -95,17 +95,26 @@ class OrderManager:
         # Check 4: Calculate quantity with Sweep Remaining Margin logic
         import math
         from trading.strategy_config import get_step_size, get_min_qty, get_min_cost, LEVERAGE
+        # B3c 修复 (2026-08-22 回炉): sizing 入口 fail-closed — 未知标的禁止落到 get_step_size
+        # 的错误默认精度 (0.001/0.001/5) 上开出错误仓位, 直接抛错暴露配置缺口
+        from trading.strategy_config import SYMBOL_CONFIG
+        if symbol not in SYMBOL_CONFIG:
+            raise ValueError(f"{symbol} 不在 SYMBOL_CONFIG, 拒绝sizing (未知标的默认精度风险)")
 
         # P1-4: weight 语义 = 保证金预算占比 → 名义 = 保证金 × LEVERAGE (2x)
         target_value = capital * intent.weight * LEVERAGE
 
-        # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金 (留 2% 手续费)
+        # B3a 修复 (2026-08-22 回炉): 旧注释"留 2%"与下方 0.95 系数不符, 更正为预留 5% 余量
+        # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金 (×0.95 预留 5% 余量)
         # free_margin 是保证金口径, 可支撑的名义 = free_margin × LEVERAGE
         if available_free_margin is not None and available_free_margin > 0:
             position_value = min(target_value, available_free_margin * LEVERAGE * 0.95)
         else:
             position_value = target_value
 
+        # B3b 修复 (2026-08-22 回炉): 除法前校验 — current_price<=0 会 ZeroDivisionError 或算出负数量
+        if current_price <= 0:
+            raise ValueError(f"{symbol} 当前价非法: {current_price}")
         raw_quantity = position_value / current_price
         step = get_step_size(symbol)
         min_qty = get_min_qty(symbol)
@@ -149,44 +158,7 @@ class OrderManager:
 
         return order
 
-    def process_exit(self, symbol: str, direction: Direction,
-                     quantity: float, reason: str,
-                     current_price: float) -> Optional[Order]:
-        """
-        Process an exit order.
-
-        Args:
-            symbol: Symbol to exit
-            direction: Current position direction
-            quantity: Quantity to exit
-            reason: Exit reason
-            current_price: Current price
-
-        Returns: Exit order
-        """
-        # Check for pending orders
-        if symbol in self.pending_orders:
-            print(f'  ORDER_MGR: Pending order exists for {symbol}, cancelling first')
-            self.cancel_pending(symbol)
-
-        # Exit is always market order
-        exit_direction = Direction.SHORT if direction == Direction.LONG else Direction.LONG
-
-        order = Order(
-            id=str(uuid.uuid4())[:8],
-            symbol=symbol,
-            direction=exit_direction,
-            order_type=OrderType.MARKET,
-            quantity=quantity,
-            price=None,
-            intent=None,
-        )
-
-        self.order_history.append(order)
-        # 限制历史记录数量，防止内存泄漏
-        if len(self.order_history) > self.max_history:
-            self.order_history = self.order_history[-self.max_history:]
-        return order
+    # B3d 修复 (2026-08-22 回炉): 整删死方法 process_exit — 全仓 grep 零调用方 (引擎平仓统一走 _execute_exit)
 
     def on_order_filled(self, order: Order):
         """Called when an order is filled."""

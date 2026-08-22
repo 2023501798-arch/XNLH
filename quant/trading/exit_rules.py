@@ -10,6 +10,7 @@ Exit Rules — 出场判定纯函数 (Phase 3 架构重建)
 trailing_sl = 0 表示禁用 (P2 2026-08-16 语义)。
 """
 from datetime import datetime, timezone
+import math  # B1 修复 (2026-08-22 回炉): isnan 判定用
 
 
 def parse_entry_dt(entry_time):
@@ -60,8 +61,13 @@ def evaluate_exit(direction, price, entry_price, peak_price,
         stop_price = float(stop_price) if stop_price is not None else None
     except (TypeError, ValueError):
         stop_price = None
+    # B1 修复 (2026-08-22 回炉): float 成功但为 NaN 时置 None — NaN 比较恒 False 会绕过 SL 判定
+    if stop_price is not None and math.isnan(stop_price):
+        stop_price = None
 
-    if entry_price <= 0 or price <= 0 or peak_price <= 0:
+    # B1 修复 (2026-08-22 回炉): NaN 穿透防御 — 旧 'x <= 0' 形式对 NaN 恒 False 会放行脏值,
+    # 改为 not(x>0) 三连使 NaN 一并拦截
+    if not (entry_price > 0) or not (price > 0) or not (peak_price > 0):
         return None
 
     pnl_pct = (price / entry_price - 1.0) if direction == 1 else -(price / entry_price - 1.0)

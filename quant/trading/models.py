@@ -186,34 +186,8 @@ class Position:
     trailing_sl_price: Optional[float] = None
     peak_price: Optional[float] = None
 
-    def update_pnl(self, current_price: float):
-        """Update unrealized PnL."""
-        if self.direction == Direction.LONG:
-            self.unrealized_pnl_pct = current_price / self.entry_price - 1
-        else:
-            self.unrealized_pnl_pct = -(current_price / self.entry_price - 1)
-        self.unrealized_pnl = self.unrealized_pnl_pct * self.quantity * self.entry_price
-        now_utc = datetime.now(timezone.utc)
-        # P2-3: entry_time 类型校验 — 安全处理 str/datetime/naive/aware
-        entry_dt = self.entry_time
-        if isinstance(entry_dt, str):
-            try:
-                entry_dt = datetime.fromisoformat(entry_dt.replace(' ', 'T'))
-            except (ValueError, AttributeError):
-                entry_dt = now_utc  # fallback: 不报错，hold_hours=0
-        if isinstance(entry_dt, datetime):
-            if entry_dt.tzinfo is None:
-                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
-        else:
-            entry_dt = now_utc  # fallback
-        self.hours_held = (now_utc - entry_dt).total_seconds() / 3600
 
-        if self.direction == Direction.LONG:
-            self.peak_price = max(self.peak_price or self.entry_price, current_price)
-        else:
-            self.peak_price = min(self.peak_price or self.entry_price, current_price)
-
-
+# B4 修复 (2026-08-22 回炉): 整删 Position.update_pnl — 全仓 grep 零调用方 (死代码)
 # ============================================================
 #  Monitor Layer
 # ============================================================
@@ -238,6 +212,12 @@ class TradeRecord:
     confidence: float
     reason: str
     risk_notes: str = ''
+    # A4 前置修复 (2026-08-22 回炉): Phase 3 重构丢失 funding_paid/signal_open_price 字段 —
+    # engine._execute_exit 构造 TradeRecord 传参即 TypeError, 内部平仓路径整体崩溃
+    # (实测 __dataclass_fields__ 两字段皆缺)。补回字段, 默认值向后兼容旧构造;
+    # monitor.log_trade 的 getattr 兜底继续有效, A4 对账路径 funding_paid 依赖此字段。
+    funding_paid: float = 0.0
+    signal_open_price: float = 0.0
 
     def to_dict(self):
         return {

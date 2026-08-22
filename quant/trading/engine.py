@@ -3,12 +3,11 @@ Trading Engine — Main orchestrator.
 ====================================
 Connects all layers: Alpha → Portfolio → Risk → Execution → Monitor
 """
-import os
 import time
-import sqlite3
 import uuid
 from datetime import datetime, timezone
-from typing import List, Optional
+from typing import Optional
+# A8 修复 (2026-08-22 回炉): 删除未用 import os / import sqlite3 / List (全文件 grep 零引用)
 
 from trading.models import TradeIntent, Direction, AlphaSignal, TradeRecord, ExitType, Order, OrderType, OrderStatus, generate_trade_id
 from trading.alpha_engine import AlphaEngine
@@ -74,7 +73,8 @@ class TradingEngine:
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
         self.submitted_tracker = {}  # {symbol: cycles_count} - track SUBMITTED orders across cycles
-        self.last_signal_hour = self._load_last_signal_hour()  # 从数据库加载，防止重启重复处理
+        # A8 修复 (2026-08-22 回炉): 删除只写不读的 self.last_signal_hour 属性 (全仓 grep 无外部读取方,
+        # 去重事实源在 DB, 经 _is_dedup_blocked → trading.state 助手读取)
 
         # Inject Alpha Engine Parameters (dual_mode_1h 冻结参数)
         self.alpha.hold_hours = self.active_config.factor_params.get('hold_hours', 3)
@@ -119,59 +119,48 @@ class TradingEngine:
                 print(f"  [Engine] Warning: Startup balance check or leverage setup failed: {e}")
                 # BUG-011: Fallback to last known capital from database
                 try:
-                    with get_connection("trading_log.db") as conn:
-                        conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                        row = conn.execute("SELECT value FROM shadow_state WHERE key='capital'").fetchone()
-                        if row and row[0] is not None:
-                            try:
-                                cap_val = float(row[0])
-                                if cap_val > 0:
-                                    self.capital = cap_val
-                                    self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
-                                    print(f"  [Engine] Loaded last known capital from database as fallback: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
-                            except (ValueError, TypeError):
-                                pass
+                    # A7 修复 (2026-08-22 回炉): capital 裸键查询收口到 trading.state.get_capital (脏值/缺失返回 None)
+                    from trading import state as _st
+                    cap_val = _st.get_capital()
+                    if cap_val is not None and cap_val > 0:
+                        self.capital = cap_val
+                        self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
+                        print(f"  [Engine] Loaded last known capital from database as fallback: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
                 except Exception as db_err:
                     print(f"  [Engine] Warning: Failed to load fallback capital from database: {db_err}")
         else:
             # Shadow mode: load last saved capital from database to continue from previous state
             try:
-                with get_connection("trading_log.db") as conn:
-                    conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                    row = conn.execute("SELECT value FROM shadow_state WHERE key='capital'").fetchone()
-                    if row and row[0] is not None:
-                        try:
-                            cap_val = float(row[0])
-                            if cap_val > 0:
-                                self.capital = cap_val
-                                self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
-                                print(f"  [Engine] Loaded previous shadow capital from database at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
-                        except (ValueError, TypeError):
-                            pass
-
+                # A7 修复 (2026-08-22 回炉): capital 裸键查询收口到 trading.state.get_capital
+                from trading import state as _st
+                cap_val = _st.get_capital()
+                if cap_val is not None and cap_val > 0:
+                    self.capital = cap_val
+                    self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
+                    print(f"  [Engine] Loaded previous shadow capital from database at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
             except Exception as e:
                 print(f"  [Engine] Warning: Failed to load previous shadow capital at startup: {e}")
 
         # P0-15: 所有模式都从 DB 恢复 peak_prices (原来只在 shadow 分支内)
         # real/paper 模式重启后 trailing peak 退化为入场价 → 移动止损被实质性放宽
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                peak_rows = conn.execute("SELECT key, value FROM shadow_state WHERE key LIKE 'peak_%' AND key != 'peak_equity'").fetchall()
-                for pk_row in peak_rows:
-                    symbol = pk_row[0].replace('peak_', '')
-                    # 过滤非 universe symbol (防止 'equity' 等垃圾数据)
-                    if symbol not in self.symbols:
-                        conn.execute("DELETE FROM shadow_state WHERE key=?", (pk_row[0],))
-                        print(f"  [Engine] Deleted orphan peak_price: {pk_row[0]} (not in universe)")
-                        continue
-                    try:
-                        self.peak_prices[symbol] = float(pk_row[1])
-                    except (ValueError, TypeError):
-                        print(f"  [Engine] Warning: Invalid peak_price value for {symbol}: {pk_row[1]}")
-                if peak_rows:
-                    print(f"  [Engine] Loaded peak_prices from database: {self.peak_prices}")
-                conn.commit()
+            # A7 修复 (2026-08-22 回炉): peak 恢复裸 SQL 收口到 trading.state.load_peaks
+            # (键名/过滤条件/逐行容错行为等价; 孤儿键删除改走 del_value, 自带 commit)
+            from trading import state as _st
+            peak_rows = _st.load_peaks(exclude_peak_equity=True)
+            for pk_row in peak_rows:
+                symbol = pk_row[0].replace('peak_', '')
+                # 过滤非 universe symbol (防止 'equity' 等垃圾数据)
+                if symbol not in self.symbols:
+                    _st.del_value('trading_log.db', pk_row[0])
+                    print(f"  [Engine] Deleted orphan peak_price: {pk_row[0]} (not in universe)")
+                    continue
+                try:
+                    self.peak_prices[symbol] = float(pk_row[1])
+                except (ValueError, TypeError):
+                    print(f"  [Engine] Warning: Invalid peak_price value for {symbol}: {pk_row[1]}")
+            if peak_rows:
+                print(f"  [Engine] Loaded peak_prices from database: {self.peak_prices}")
         except Exception as e:
             print(f"  [Engine] Warning: Failed to load peak_prices at startup: {e}")
 
@@ -280,20 +269,8 @@ class TradingEngine:
             print(f"  [Engine] Warning: Failed to fetch entry time for {symbol}: {e}")
         return None
 
-    def _load_last_signal_hour(self) -> dict:
-        """从数据库加载所有 symbol 的 last_signal_hour，防止重启后重复处理"""
-        result = {}
-        try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-                rows = conn.execute("SELECT key, value FROM shadow_state WHERE key LIKE 'last_signal_hour_%'").fetchall()
-                for row in rows:
-                    symbol = row[0].replace('last_signal_hour_', '')
-                    result[symbol] = row[1]
-        except Exception as e:
-            print(f"  [Engine] Warning: Failed to load last_signal_hour: {e}")
-        return result
-
+    # A8 修复 (2026-08-22 回炉): 整删死方法 _load_last_signal_hour — 其唯一调用方 (:77 属性初始化)
+    # 已按 A8 删除后本方法成死代码且内含裸 shadow_state SQL; 加载需求由 trading.state.load_last_signal_periods 承接
     def _save_last_signal_hour(self, symbol: str, ts: str):
         """保存 per-symbol last_signal_hour 到数据库 (Phase 2: 键名收口)"""
         try:
@@ -372,11 +349,19 @@ class TradingEngine:
 
     def _clear_peak_tracking(self, symbol: str):
         """I-1: 清理 peak 跟踪三件套 — 内存 peak、处理进度缓存、DB 持久化记录"""
+        from trading import state as _st  # A7 修复 (2026-08-22 回炉): 键名收口, 勿手写 f-string 键
         self.peak_prices.pop(symbol, None)
         if hasattr(self, '_last_peak_bar'):
-            self._last_peak_bar.pop(f"peak_bar_{symbol}", None)
+            self._last_peak_bar.pop(_st.peak_bar_key(symbol), None)
         self._delete_peak_price(symbol)
         self._delete_peak_bar_ts(symbol)
+        # A2 修复 (2026-08-22 回炉): 平仓路径统一清掉 stop_{symbol} 残留键 — 旧唯一 delete_stop
+        # 调用在 check_exits 尾部清理环, 内部平仓 (_execute_exit→本函数) 后 peak 已被弹出,
+        # 该环永远扫不到该标的, stop_{symbol} 会残留并在重启补挂时复活旧止损价
+        try:
+            _st.delete_stop(symbol)
+        except Exception as e:
+            print(f"  [Engine] Warning: Failed to delete stop price for {symbol}: {e}")
 
     def _save_active_stop_order(self, symbol: str, order_type: str, order_id: str, price: float):
         """保存活跃的条件单到数据库"""

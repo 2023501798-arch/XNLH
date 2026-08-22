@@ -50,13 +50,22 @@ def last_signal_key(symbol: str) -> str:
 
 # ===== 底层访问器 =====
 
+def _ensure_table(conn) -> None:
+    # A7/B7 修复 (2026-08-22 回炉): 底层访问器自身保证 shadow_state 表存在,
+    # 引擎/熔断监控/健康报告等调用方才能安全删除各自散落的 CREATE TABLE DDL
+    conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
+
+
 def get_value(db_name: str, key: str) -> Optional[str]:
     conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
     try:
+        _ensure_table(conn)
         row = conn.execute(
             "SELECT value FROM shadow_state WHERE key=?", (key,)).fetchone()
         return row[0] if row and row[0] is not None else None
-    except sqlite3.Error:
+    except sqlite3.Error as e:
+        # B6 修复 (2026-08-22 回炉): 吞异常前先 print 告警 — 静默丢状态难排查 (保留返回 None 语义)
+        print(f"  [State] Warning: get_value('{key}') sqlite error: {e}")
         return None
     finally:
         conn.close()
@@ -65,6 +74,7 @@ def get_value(db_name: str, key: str) -> Optional[str]:
 def set_value(db_name: str, key: str, value) -> None:
     conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
     try:
+        _ensure_table(conn)  # A7/B7 修复 (2026-08-22 回炉): 写入前保证表存在
         conn.execute(
             "INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (key, str(value)))
         conn.commit()
@@ -75,6 +85,7 @@ def set_value(db_name: str, key: str, value) -> None:
 def del_value(db_name: str, key: str) -> None:
     conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
     try:
+        _ensure_table(conn)  # A7/B7 修复 (2026-08-22 回炉): 删除前保证表存在
         conn.execute("DELETE FROM shadow_state WHERE key=?", (key,))
         conn.commit()
     finally:
@@ -146,3 +157,49 @@ def get_last_signal_period(symbol: str) -> Optional[str]:
 
 def set_last_signal_period(symbol: str, period: str) -> None:
     set_value(_DB, last_signal_key(symbol), period)
+
+
+# --- capital (A7 修复 2026-08-22 回炉 新增收口助手) ---
+def get_capital() -> Optional[float]:
+    """读取 capital (float); 缺失/脏值返回 None。"""
+    return get_float(K_CAPITAL)
+
+
+def set_capital(value: float) -> None:
+    """写入 capital — 序列化与旧引擎直写一致 (TEXT 列存 str(float))。"""
+    set_float(K_CAPITAL, value)
+
+
+# --- 引擎批量加载助手 (A7 修复 2026-08-22 回炉 新增) ---
+def load_peaks(exclude_peak_equity: bool = True):
+    """加载全部 peak_* 行 [(key, value)]，供引擎启动恢复 trailing peak。
+
+    exclude_peak_equity=True 时排除 'peak_equity' (回撤监控的权益峰值键, 非 per-symbol peak),
+    与引擎旧 SQL 条件 LIKE 'peak_%' AND key != 'peak_equity' 等价。"""
+    conn = sqlite3.connect(get_db_path(_DB), timeout=30.0)
+    try:
+        _ensure_table(conn)
+        sql = "SELECT key, value FROM shadow_state WHERE key LIKE 'peak_%'"
+        if exclude_peak_equity:
+            sql += " AND key != 'peak_equity'"
+        return conn.execute(sql).fetchall()
+    finally:
+        conn.close()
+
+
+def load_last_signal_periods() -> dict:
+    """加载全部 last_signal_hour_{symbol} → {symbol: period_str} (引擎重启去重状态恢复)。"""
+    prefix_len = len(FMT_LAST_SIGNAL.format(symbol=''))
+    conn = sqlite3.connect(get_db_path(_DB), timeout=30.0)
+    try:
+        _ensure_table(conn)
+        rows = conn.execute(
+            "SELECT key, value FROM shadow_state WHERE key LIKE 'last_signal_hour_%'").fetchall()
+        return {row[0][prefix_len:]: row[1] for row in rows}
+    finally:
+        conn.close()
+
+
+def delete_last_signal_period(symbol: str) -> None:
+    # P# 修复 (2026-08-22 回炉): 仿 delete_stop 补齐 last_signal 族删除器, 供 verify_integration 清理测试残留键
+    del_value(_DB, last_signal_key(symbol))

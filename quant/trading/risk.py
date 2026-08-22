@@ -128,6 +128,14 @@ class RiskController:
             peak = pos.get('peak_price', entry_price)
             stop_price = pos.get('stop_price')
 
+            # B2 修复 (2026-08-22 回炉): 先 float 归一化 (失败置 None) 再判 falsy 合成兜底 —
+            # 杜绝脏真值 (非零字符串等) 绕过合成后又被 evaluate_exit 数值化丢弃, SL 形同虚设
+            if stop_price is not None:
+                try:
+                    stop_price = float(stop_price)
+                except (TypeError, ValueError):
+                    stop_price = None
+
             # 无策略级动态止损价时, 用冻结百分比合成等效绝对价 (语义与旧版一致)
             eff_stop = stop_price
             if not eff_stop:
