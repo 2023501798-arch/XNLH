@@ -155,6 +155,9 @@ ROTATION = {
     # 动量选股参数
     'momentum_min_evals': 2,         # 至少 2 次评估才能入选生产池
     'momentum_pool_size': 5,        # 动量选股 Top 5
+    # P# 修复 (2026-08-22 回炉): 显式补上缺失键 momentum_min_score — registry.py 引用该键但
+    #   ROTATION 段从未定义, 此前一直走 .get 兜底; 数值取原兜底默认 0.1, 行为不变。
+    'momentum_min_score': 0.1,
 }
 
 # ===== Cluster Exposure (经济因子簇分类) =====

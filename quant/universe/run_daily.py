@@ -100,6 +100,11 @@ def step1_scan():
         existing = get_symbol_info(symbol)
         if existing:
             # 已存在, 不改状态
+            # P# 修复 (2026-08-22 回炉): db.upsert_symbol 的 ON CONFLICT 更新列包含
+            #   state/state_since, 而 info 默认 state='UNSEEN' — 原样 upsert 每次扫描都会把
+            #   已有标的重置回 UNSEEN。先把 existing 的状态字段回填进 info 再 upsert。
+            info.state = existing.get('state') or 'UNSEEN'
+            info.state_since = existing.get('state_since')
             upsert_symbol(info)
             updated += 1
         else:
@@ -150,21 +155,25 @@ def step4_rotate(force=False):
             last = datetime.strptime(row[0], '%Y-%m-%d')
             elapsed = (datetime.strptime(today, '%Y-%m-%d') - last).days
             if elapsed < rotation_days:
-                print(f"\n{'='*70}\n  Step 4: Registry — SKIPPED "
+                print(f"\n{'='*70}\n  Step 4: Registry — ROTATION DEFERRED "
                       f"(rotation_days={rotation_days}, last={row[0]}, elapsed={elapsed}d)\n{'='*70}")
                 due = False
         except ValueError:
             pass
 
+    # P# 修复 (2026-08-22 回炉): 未到轮换日不再整体 return — 状态转换评估无条件执行,
+    #   仅池子轮换动作(evaluate_transitions 内部的 _check_rotation 循环)受 due 节流,
+    #   否则状态机最长 14 天不积累状态数据 (与 step4_rotate 文档声明的意图一致)。
+    print("\n" + "=" * 70)
+    print("  Step 4: Registry — State Machine + Rotation")
+    print("=" * 70)
+    transitions = evaluate_transitions(allow_rotation=due)
+    print(f"\n  Transitions: {len(transitions)}")
+
     if not due:
         conn.close()
         return
 
-    print("\n" + "=" * 70)
-    print("  Step 4: Registry — State Machine + Rotation")
-    print("=" * 70)
-    transitions = evaluate_transitions()
-    print(f"\n  Transitions: {len(transitions)}")
     conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (today,))
     conn.commit()
     conn.close()

@@ -71,6 +71,10 @@ def load_eval_data():
     conn.close()
     
     df = pd.DataFrame([dict(r) for r in rows])
+    # P# 修复 (2026-08-22 回炉): asset_scores 为空表时 df 无任何列, df['eval_date'] 直接 KeyError;
+    #   提前抛出明确错误引导先运行 run_daily。
+    if df.empty:
+        raise ValueError("universe.db asset_scores 为空, 先运行 run_daily")
     df['eval_date'] = pd.to_datetime(df['eval_date'], utc=True)
     df['expectancy'] = pd.to_numeric(df['expectancy_30d'], errors='coerce')
     return df

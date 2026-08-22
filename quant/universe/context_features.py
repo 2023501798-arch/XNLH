@@ -215,6 +215,12 @@ def backfill_context_features(eval_dates: list = None, db_path: str = None):
             'SELECT DISTINCT eval_date FROM asset_scores ORDER BY eval_date').fetchall()]
         conn.close()
 
+    # P# 修复 (2026-08-22 回炉): asset_scores 无记录时 eval_dates 为空列表,
+    #   下面 eval_dates[0] 会 IndexError; 空列表直接提前返回。
+    if not eval_dates:
+        print("Context Feature Store 回填: asset_scores 无评估日, 跳过")
+        return 0
+
     print(f"Context Feature Store 回填")
     print(f"  评估日: {len(eval_dates)} 个")
     print(f"  日期范围: {eval_dates[0]} ~ {eval_dates[-1]}")

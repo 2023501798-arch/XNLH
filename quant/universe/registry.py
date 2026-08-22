@@ -14,6 +14,8 @@ UNSEEN → QUALIFIED → SHADOW → PRODUCTION → DECAY → QUARANTINE → (bac
   - 新标的: 足够优秀 (Score > current_min + margin)
   - 老标的: 足够差 (Score < exit_floor, 连续 N 次)
 """
+# P# 修复 (2026-08-22 回炉): 引入 os 供 _count_1h_bars 检查 stock_perp.db 存在性 (修复清单 #10)
+import os
 from datetime import datetime, timezone
 from typing import Optional, List
 from .db import (
@@ -53,15 +55,40 @@ def _check_consecutive_low(symbol: str, max_score: float, n: int) -> bool:
 
 # ===== 入选转换 (快) =====
 
+# P# 修复 (2026-08-22 回炉): 首次让 GATES['unseen_to_qualified']['min_bars']=720 承诺生效 —
+#   此前晋级检查从不核对 K 线数量, 新标的可在数据不足时晋级。bar 数查询复用
+#   rolling_engine._load_1h_data 同源访问方式 (selection/stock_perp.db 的 ohlcv 表,
+#   interval='1h'), 只做 COUNT 不加载全量行。
+def _count_1h_bars(symbol: str) -> int:
+    """统计标的在 stock_perp.db 的 1H K线数量"""
+    import sqlite3
+    from .config import _STOCK_PERP_DB_PATH
+    if not os.path.exists(_STOCK_PERP_DB_PATH):
+        return 0
+    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    try:
+        n = conn.execute(
+            "SELECT COUNT(*) FROM ohlcv WHERE symbol=? AND interval='1h'",
+            (symbol,)
+        ).fetchone()[0]
+    finally:
+        conn.close()
+    return n
+
+
 def _check_unseen_to_qualified(symbol: str, evals: list) -> Optional[tuple]:
     """UNSEEN → QUALIFIED: 有足够数据就晋级"""
     g = GATES['unseen_to_qualified']
     e90 = next((e for e in evals if e['window'] == '90D'), None)
     if not e90:
         return None
+    # P# 修复 (2026-08-22 回炉): 数据量门槛首次生效 — 1H bar 数 < min_bars 不晋级
+    bars = _count_1h_bars(symbol)
+    if bars < g.get('min_bars', 0):
+        return None
     # 用 signal_count 作为 bar_count 的代理
     if e90['signal_count'] >= g['min_signals'] or (e90['trades'] > 0):
-        return 'QUALIFIED', f"signals={e90['signal_count']}, trades={e90['trades']}"
+        return 'QUALIFIED', f"signals={e90['signal_count']}, trades={e90['trades']}, bars={bars}"
     return None
 
 
@@ -116,8 +143,11 @@ def _check_production_to_decay(symbol: str) -> Optional[tuple]:
     return 'DECAY', f"Score={score_val:.1f} (<{g['quality_score_below']} 连续{g['consecutive_low_evals']}次, 30D+60D双恶化)"
 
 
-def _check_decay_to_quarantine(symbol: str, days_in_state: int) -> Optional[tuple]:
-    """DECAY → QUARANTINE: 持续恶化"""
+# P# 修复 (2026-08-22 回炉): 删除未使用形参 days_in_state (grep 全部调用点仅
+#   evaluate_transitions 一处传实参, 函数体从未读取); 如实说明现状:
+#   DECAY→QUARANTINE 无观察期(天数)门槛, 仅按连续 N 次评估仍低分判定。
+def _check_decay_to_quarantine(symbol: str) -> Optional[tuple]:
+    """DECAY → QUARANTINE: 持续恶化 (无观察期 — 不检查在 DECAY 状态停留的天数)"""
     g = GATES['decay_to_quarantine']
 
     # 连续 N 次评估仍在 decay 范围
@@ -171,7 +201,8 @@ def _check_rotation():
     1. 计算所有标的的 momentum_score = 正期望次数 × 平均Exp
     2. 生产池中找 momentum_score 最低的标的
     3. 非生产池中找 momentum_score 最高的候选
-    4. 候选 momentum_score > 当前最低 × replacement_margin 才换
+    4. 候选 momentum_score > 当前最低 + replacement_margin 才换
+       (P# 修复 2026-08-22 回炉: 原"×倍数"表述与 config.py 加性定义不符, 已改正)
     5. Lifecycle 过滤: 候选必须是 RISING/MATURE/EMERGING
     """
     from .momentum_selector import select_production_pool
@@ -203,10 +234,13 @@ def _check_rotation():
     # 非生产池: momentum_score 最高的
     cand_max = max(candidates, key=lambda x: x['momentum_score'])
 
-    # 滞后机制: 候选必须比当前最低高 margin 倍
+    # 滞后机制: 候选必须比当前最低高 margin 分
     margin = ROTATION['replacement_margin']
     if prod_min['momentum_score'] > 0:
-        required = prod_min['momentum_score'] * (1 + margin / 100)
+        # P# 修复 (2026-08-22 回炉): config.py 定义 replacement_margin=10 为加性分差
+        #   ("当前最低 + 10 才候选替换"), report.py 也按 "+N points" 展示;
+        #   原乘性 ×(1+margin/100) 抬高门槛且随分值放大, 口径错误, 改为加性。
+        required = prod_min['momentum_score'] + margin
     else:
         # 当前最低是负的, 候选需要正分且至少达到绝对门槛
         # 修复: 不能只要正分就换, 避免少数次幸运正期望替换多次正期望
@@ -246,8 +280,13 @@ def _check_rotation():
     }]
 
 
-def evaluate_transitions():
-    """评估所有标的状态转换 + 检查轮换"""
+def evaluate_transitions(allow_rotation: bool = True):
+    """评估所有标的状态转换 + 检查轮换
+
+    P# 修复 (2026-08-22 回炉): 新增 allow_rotation 形参 — False 时只做状态转换评估、
+      跳过池子轮换动作 (_check_rotation), 使 run_daily 可单独按 rotation_days 节流轮换
+      而状态机照常运转; 默认 True 保持原有调用方行为不变。
+    """
     all_symbols = get_all_symbols()
 
     transitions = []
@@ -284,7 +323,8 @@ def evaluate_transitions():
                 new_state, reason = result
 
         elif state == 'DECAY':
-            result = _check_decay_to_quarantine(symbol, days)
+            # P# 修复 (2026-08-22 回炉): 同步删除已移除形参 days_in_state 对应的实参
+            result = _check_decay_to_quarantine(symbol)
             if result:
                 new_state, reason = result
 
@@ -308,13 +348,15 @@ def evaluate_transitions():
     # 上限 production_pool_size 防止极端情况全部替换
     rotations = []
     max_rotations = ROTATION.get('production_pool_size', 10)
-    for _ in range(max_rotations):
-        r = _check_rotation()
-        if not r:
-            break
-        rotations.extend(r)
-        for item in r:
-            print(f"  ROTATION: {item['reason']}")
+    # P# 修复 (2026-08-22 回炉): 轮换动作受 allow_rotation 门控, 与状态转换评估解耦
+    if allow_rotation:
+        for _ in range(max_rotations):
+            r = _check_rotation()
+            if not r:
+                break
+            rotations.extend(r)
+            for item in r:
+                print(f"  ROTATION: {item['reason']}")
 
     return transitions + rotations
 

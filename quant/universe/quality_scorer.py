@@ -333,7 +333,15 @@ def compute_quality_score(
     decay = float(e30['decay_score']) if e30 else 0.0
 
     # 因子 1: PF
-    pf_primary = pf_30 if pf_30 > 0 and pf_30 < 999 else (pf_60 if pf_60 > 0 else 0)
+    # P# 修复 (2026-08-22 回炉): 区分"30D 有真实交易但 PF=0"(实测全亏, 必须尊重 0 分)
+    #   与"trades==0"(无数据, 才允许回退 pf_60); 原逻辑把前者也回退到 pf_60, 掩盖近期恶化。
+    e30_trades = int(e30.get('trades', 0) or 0) if e30 else 0
+    if e30_trades > 0 and pf_30 == 0:
+        pf_primary = 0  # 有交易且 PF 实测为 0 → 保持 0 分, 不回退 pf_60
+    else:
+        # 其余情形沿用原链: trades==0 时 pf_30 必为 0 缺数据, 经此回退 pf_60;
+        # pf_30>=999 视为 inf 哨兵仍回退 (行为不变)
+        pf_primary = pf_30 if pf_30 > 0 and pf_30 < 999 else (pf_60 if pf_60 > 0 else 0)
     pf_norm = _normalize(pf_primary, SCORE_RANGES['pf'][0], SCORE_RANGES['pf'][1])
 
     # 因子 2: Expectancy

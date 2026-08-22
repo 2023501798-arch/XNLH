@@ -321,106 +321,107 @@ def compute_asset_scores(eval_date: str,
     effective_min_evals = min_evals if min_evals is not None else cfg['min_evals']
     conn = sqlite3.connect(db_path or _DB_PATH)
     conn.row_factory = sqlite3.Row
+    # P# 修复 (2026-08-22 回炉): 主函数连接改由 try/finally 保证关闭 — 原实现仅在
+    #   空结果早退与正常收尾两处 close, 中途抛异常会泄漏 sqlite 连接。
+    try:
+        # 获取所有标的
+        if symbols is None:
+            symbols = [r[0] for r in conn.execute(
+                'SELECT symbol FROM symbols ORDER BY symbol').fetchall()]
 
-    # 获取所有标的
-    if symbols is None:
-        symbols = [r[0] for r in conn.execute(
-            'SELECT symbol FROM symbols ORDER BY symbol').fetchall()]
+        # ===== Step 1: 计算全历史原始指标 =====
+        raw_list = []
+        for sym in symbols:
+            lt = _compute_long_term_raw(sym, eval_date, conn)
+            if lt is None:
+                continue
+            if lt['n_evals'] < effective_min_evals:
+                continue
+            raw_list.append({
+                'symbol': sym,
+                'long_term': lt,
+            })
 
-    # ===== Step 1: 计算全历史原始指标 =====
-    raw_list = []
-    for sym in symbols:
-        lt = _compute_long_term_raw(sym, eval_date, conn)
-        if lt is None:
-            continue
-        if lt['n_evals'] < effective_min_evals:
-            continue
-        raw_list.append({
-            'symbol': sym,
-            'long_term': lt,
-        })
+        if not raw_list:
+            return []
 
-    if not raw_list:
+        # ===== Step 2: 横截面 percentile rank -> L_score =====
+        lt_raws = [r['long_term'] for r in raw_list]
+        l_scores = _compute_long_term_rank(lt_raws, cfg)
+
+        for i, r in enumerate(raw_list):
+            r['L_score'] = l_scores[i]
+
+        # 按 L_score 降序
+        raw_list.sort(key=lambda x: -x['L_score'])
+
+        # ===== Step 3: 取强者池 Top N =====
+        strong_pool = raw_list[:cfg['strong_pool_size']]
+
+        # ===== 计算 ATR 百分位映射 =====
+        # 当日所有标的的 ATR -> 百分位
+        atr_rows = conn.execute('''
+            SELECT symbol, atr_pct FROM context_features
+            WHERE eval_date=?
+        ''', (eval_date,)).fetchall()
+
+        atr_percentile_map = {}
+        if atr_rows:
+            atr_vals = sorted([(r['symbol'], float(r['atr_pct'])) for r in atr_rows if r['atr_pct'] is not None],
+                              key=lambda x: x[1])
+            n_atr = len(atr_vals)
+            if n_atr > 1:
+                for idx, (sym, val) in enumerate(atr_vals):
+                    atr_percentile_map[sym] = idx / (n_atr - 1) * 100.0
+
+        # ===== Step 4: Recent Health 淘汰 =====
+        survivors = []
+        for r in strong_pool:
+            sym = r['symbol']
+            health = _check_recent_health(sym, eval_date, conn, cfg)
+            r['recent_health'] = health
+            # 记录 ATR 信息 (不做门禁!)
+            atr_info = _get_atr_info(sym, eval_date, conn, atr_percentile_map)
+            r['atr_info'] = atr_info
+            if health['pass']:
+                survivors.append(r)
+            # else: 被淘汰, 不进入下一步
+
+        # ===== Step 5: 按 L_score 排序, ATR 链式重排 =====
+        # L_score 差 <= tie_range 的标的是"同档", 同档内做链式 ATR 重排
+        # i 是锚点, j 向下扫描所有同档标的, ATR 百分位差 > pct_diff 时交换到 i 位置
+        # 交换后 survivors[i] 变成新标的, 继续跟后面的比 (链式传播)
+        # 这保证: L_score 差 > tie_range 的标的永远不会被越过 (跨档不交换)
+        tie_range = cfg.get('context_reorder_range', 5.0)
+        pct_diff = cfg.get('context_pct_diff', 20.0)
+        survivors.sort(key=lambda x: -x['L_score'])
+
+        # 链式重排: i 是锚点, j 向下扫描同档标的
+        for i in range(len(survivors) - 1):
+            j = i + 1
+            while j < len(survivors) and survivors[i]['L_score'] - survivors[j]['L_score'] <= tie_range:
+                if survivors[j]['atr_info']['atr_percentile'] > survivors[i]['atr_info']['atr_percentile'] + pct_diff:
+                    survivors[i], survivors[j] = survivors[j], survivors[i]
+                j += 1
+
+        final_candidates = survivors
+
+        # ===== Step 6: No-Trade 断崖截断 =====
+        result = []
+        for i, r in enumerate(final_candidates):
+            if r['L_score'] < cfg['min_long_term_rank']:
+                break
+            if i > 0:
+                gap = result[-1]['L_score'] - r['L_score']
+                if gap > cfg['no_trade_gap']:
+                    break  # 断崖: 之后的都不选
+            result.append(r)
+
+        # 上限: pool_size (外部传参优先, 否则用 config 冻结值)
+        final_pool_size = pool_size if pool_size is not None else cfg['pool_size']
+        result = result[:final_pool_size]
+    finally:
         conn.close()
-        return []
-
-    # ===== Step 2: 横截面 percentile rank -> L_score =====
-    lt_raws = [r['long_term'] for r in raw_list]
-    l_scores = _compute_long_term_rank(lt_raws, cfg)
-
-    for i, r in enumerate(raw_list):
-        r['L_score'] = l_scores[i]
-
-    # 按 L_score 降序
-    raw_list.sort(key=lambda x: -x['L_score'])
-
-    # ===== Step 3: 取强者池 Top N =====
-    strong_pool = raw_list[:cfg['strong_pool_size']]
-
-    # ===== 计算 ATR 百分位映射 =====
-    # 当日所有标的的 ATR -> 百分位
-    atr_rows = conn.execute('''
-        SELECT symbol, atr_pct FROM context_features
-        WHERE eval_date=?
-    ''', (eval_date,)).fetchall()
-
-    atr_percentile_map = {}
-    if atr_rows:
-        atr_vals = sorted([(r['symbol'], float(r['atr_pct'])) for r in atr_rows if r['atr_pct'] is not None],
-                          key=lambda x: x[1])
-        n_atr = len(atr_vals)
-        if n_atr > 1:
-            for idx, (sym, val) in enumerate(atr_vals):
-                atr_percentile_map[sym] = idx / (n_atr - 1) * 100.0
-
-    # ===== Step 4: Recent Health 淘汰 =====
-    survivors = []
-    for r in strong_pool:
-        sym = r['symbol']
-        health = _check_recent_health(sym, eval_date, conn, cfg)
-        r['recent_health'] = health
-        # 记录 ATR 信息 (不做门禁!)
-        atr_info = _get_atr_info(sym, eval_date, conn, atr_percentile_map)
-        r['atr_info'] = atr_info
-        if health['pass']:
-            survivors.append(r)
-        # else: 被淘汰, 不进入下一步
-
-    # ===== Step 5: 按 L_score 排序, ATR 链式重排 =====
-    # L_score 差 <= tie_range 的标的是"同档", 同档内做链式 ATR 重排
-    # i 是锚点, j 向下扫描所有同档标的, ATR 百分位差 > pct_diff 时交换到 i 位置
-    # 交换后 survivors[i] 变成新标的, 继续跟后面的比 (链式传播)
-    # 这保证: L_score 差 > tie_range 的标的永远不会被越过 (跨档不交换)
-    tie_range = cfg.get('context_reorder_range', 5.0)
-    pct_diff = cfg.get('context_pct_diff', 20.0)
-    survivors.sort(key=lambda x: -x['L_score'])
-
-    # 链式重排: i 是锚点, j 向下扫描同档标的
-    for i in range(len(survivors) - 1):
-        j = i + 1
-        while j < len(survivors) and survivors[i]['L_score'] - survivors[j]['L_score'] <= tie_range:
-            if survivors[j]['atr_info']['atr_percentile'] > survivors[i]['atr_info']['atr_percentile'] + pct_diff:
-                survivors[i], survivors[j] = survivors[j], survivors[i]
-            j += 1
-
-    final_candidates = survivors
-
-    # ===== Step 6: No-Trade 断崖截断 =====
-    result = []
-    for i, r in enumerate(final_candidates):
-        if r['L_score'] < cfg['min_long_term_rank']:
-            break
-        if i > 0:
-            gap = result[-1]['L_score'] - r['L_score']
-            if gap > cfg['no_trade_gap']:
-                break  # 断崖: 之后的都不选
-        result.append(r)
-
-    # 上限: pool_size (外部传参优先, 否则用 config 冻结值)
-    final_pool_size = pool_size if pool_size is not None else cfg['pool_size']
-    result = result[:final_pool_size]
-
-    conn.close()
 
     # 格式化输出
     output = []
