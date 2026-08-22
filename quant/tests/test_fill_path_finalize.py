@@ -20,6 +20,19 @@ from trading.models import Direction, OrderStatus
 from trading import state as _st
 
 
+@pytest.fixture
+def isolated_db(tmp_path, monkeypatch):
+    """验收复核 note (2026-08-22): 测试写入重定向到 tmp 库, 不污染真实 trading_log.db
+    (event/snapshot 行此前会残留)。get_db_path 在 trading.db 与 trading.state 各有
+    一份引用, 两处都要打桩; 其余模块经 get_connection 调用时会查本模块全局, 自动生效。"""
+    import trading.db as _tdb
+    tmp_db = tmp_path / 'trading_log.db'
+    fake = lambda db_name='trading_log.db': str(tmp_db)
+    monkeypatch.setattr(_tdb, 'get_db_path', fake)
+    monkeypatch.setattr(_st, 'get_db_path', fake)
+    return tmp_db
+
+
 def _make_engine():
     eng = TradingEngine.__new__(TradingEngine)
     eng.mode = 'real'
@@ -46,7 +59,7 @@ def _make_order():
     return order
 
 
-def test_finalize_filled_entry_happy_path():
+def test_finalize_filled_entry_happy_path(isolated_db):
     eng = _make_engine()
     order = _make_order()
     sig = MagicMock(sl_price=97.0)
@@ -62,7 +75,7 @@ def test_finalize_filled_entry_happy_path():
     assert pending == set(), 'pending 未清理'
 
 
-def test_finalize_filled_entry_persists_state():
+def test_finalize_filled_entry_persists_state(isolated_db):
     eng = _make_engine()
     order = _make_order()
     sig = MagicMock(sl_price=97.0)
