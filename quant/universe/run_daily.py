@@ -133,6 +133,25 @@ def step3_score():
     run_scoring()
 
 
+def step35_v2_pipeline():
+    """v2 冻结口径当日数据管线 (2026-08-22 验收, U-C1/U-C2 接线)
+
+    1. 当日 Context 特征 (第三层 ATR 链式重排的数据源; 缺失时链式重排
+       静默退化 P50 no-op — 旧管线从不计算, 冻结口径的第三层形同虚设)。
+    2. 当日 compute_asset_scores → asset_scores 表, 供 select_pool 轮换取数。
+    模块内部自带零前视截断 (特征只用 ts < T00:00 的 bar), 无前视风险。
+    """
+    print("\n" + "=" * 70)
+    print("  Step 3.5: v2 Frozen Selector Pipeline (context + scores)")
+    print("=" * 70)
+    from .context_features import backfill_context_features
+    from .asset_score_v2 import compute_asset_scores
+    today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    backfill_context_features(eval_dates=[today])
+    results = compute_asset_scores(today)
+    print(f"  v2 scores computed: {len(results)} symbols (target date {today})")
+
+
 def step4_rotate(force=False):
     """状态机评估 + 滞后轮换 (Phase 5: 接线 rotation_days 节流)
 
@@ -209,6 +228,7 @@ def main():
 
     step2_evaluate()
     step3_score()
+    step35_v2_pipeline()
     step4_rotate(force=force_rotate)
     step5_report()
 

@@ -195,89 +195,59 @@ SHADOW_ELIGIBLE = {'RISING', 'MATURE', 'EMERGING', 'NEW'}
 
 
 def _check_rotation():
-    """检查是否需要替换生产池中的标的
+    """检查是否需要替换生产池中的标的 — v2 冻结口径 (2026-08-22 验收接线)
 
-    动量选股版轮换:
-    1. 计算所有标的的 momentum_score = 正期望次数 × 平均Exp
-    2. 生产池中找 momentum_score 最低的标的
-    3. 非生产池中找 momentum_score 最高的候选
-    4. 候选 momentum_score > 当前最低 + replacement_margin 才换
-       (P# 修复 2026-08-22 回炉: 原"×倍数"表述与 config.py 加性定义不符, 已改正)
-    5. Lifecycle 过滤: 候选必须是 RISING/MATURE/EMERGING
+    U-C1 修复: 冻结头条数字 (+26.92%/Sharpe 5.842) 验证的是 asset_score_v2
+    三层选股器 ("Top 5 + 14D 轮换"), 而旧动量版 (n_positive×avg_exp + 加性滞后)
+    只是盲测的基线对照组 (+4.66%)。生产轮换源自此切换为 select_pool:
+
+    1. 目标池 = select_pool(今天, production_pool_size)
+    2. 现生产 ∉ 目标池 → 降回 SHADOW
+       (退出防线 PRODUCTION→DECAY→QUARANTINE 的每日转换评估不受影响)
+    3. 目标池中尚非生产者 → 直接晋升 PRODUCTION;
+       QUARANTINE/DECAY 受隔离铁律保护绝不晋升。
+    动量版 "+10 分滞后" 机制随 momentum 口径退役 — 冻结定义只有 Top5+14D,
+    v2 自身的 14D 窗口与健康过滤承担稳定性。momentum_selector 保留作对照实验。
     """
-    from .momentum_selector import select_production_pool
+    from datetime import datetime as _dt, timezone as _tz
+    from .asset_score_v2 import select_pool
 
-    all_scores = get_latest_scores()
-    if not all_scores:
+    pool_size = ROTATION.get('production_pool_size', 5)
+    today = _dt.now(_tz.utc).strftime('%Y-%m-%d')
+    try:
+        target_rows = select_pool(today, pool_size=pool_size)
+    except Exception as e:
+        print(f"  [Rotation] v2 选股失败, 本期不轮换 (fail-safe): {e}")
         return []
-
-    # 用 momentum_score 排序所有标的
-    all_momentum = []
-    for s in all_scores:
-        sym = s['symbol']
-        ms = compute_momentum_score(sym)
-        ms['state'] = s.get('state', 'UNSEEN')
-        all_momentum.append(ms)
-
-    # 分生产池和非生产池
-    prod = [m for m in all_momentum if m['state'] == 'PRODUCTION' and m['qualified']]
-    candidates = [m for m in all_momentum if m['state'] != 'PRODUCTION' and m['qualified']]
-    # Lifecycle 过滤候选
-    candidates = [m for m in candidates if m['lifecycle'] in PRODUCTION_ELIGIBLE]
-
-    if not prod or not candidates:
+    if not target_rows:
         return []
+    target = [r['symbol'] for r in target_rows]
+    lscore = {r['symbol']: r.get('L_score') for r in target_rows}
 
-    # 生产池: momentum_score 最低的
-    prod_min = min(prod, key=lambda x: x['momentum_score'])
+    states = {s['symbol']: s.get('state', 'UNSEEN') for s in get_all_symbols()}
+    changes = []
 
-    # 非生产池: momentum_score 最高的
-    cand_max = max(candidates, key=lambda x: x['momentum_score'])
+    for sym, st in states.items():
+        if st == 'PRODUCTION' and sym not in target:
+            update_symbol_state(sym, 'SHADOW', f"v2轮换: 跌出目标池 Top{pool_size}")
+            changes.append({'action': 'replace', 'out': sym, 'in': None,
+                            'reason': f"v2轮换跌出 Top{pool_size}"})
+            print(f"  ROTATION: {sym} PRODUCTION → SHADOW (v2 跌出目标池)")
 
-    # 滞后机制: 候选必须比当前最低高 margin 分
-    margin = ROTATION['replacement_margin']
-    if prod_min['momentum_score'] > 0:
-        # P# 修复 (2026-08-22 回炉): config.py 定义 replacement_margin=10 为加性分差
-        #   ("当前最低 + 10 才候选替换"), report.py 也按 "+N points" 展示;
-        #   原乘性 ×(1+margin/100) 抬高门槛且随分值放大, 口径错误, 改为加性。
-        required = prod_min['momentum_score'] + margin
-    else:
-        # 当前最低是负的, 候选需要正分且至少达到绝对门槛
-        # 修复: 不能只要正分就换, 避免少数次幸运正期望替换多次正期望
-        required = max(0.0, ROTATION.get('momentum_min_score', 0.1))
+    promotable = ('UNSEEN', 'QUALIFIED', 'SHADOW')
+    for sym in target:
+        st = states.get(sym, 'UNSEEN')
+        if st in promotable:
+            update_symbol_state(sym, 'PRODUCTION',
+                f"v2轮换: 进入目标池 Top{pool_size} (L_score={lscore.get(sym)})")
+            changes.append({'action': 'replace', 'out': None, 'in': sym,
+                            'reason': f"v2轮换进入 Top{pool_size}"})
+            print(f"  ROTATION: {sym} {st} → PRODUCTION (v2 L_score={lscore.get(sym)})")
 
-    if cand_max['momentum_score'] < required:
-        return []
+    if not changes:
+        print(f"  ROTATION: 生产池已与 v2 目标池 Top{pool_size} 一致, 无动作")
 
-    # 连续确认: 候选最近 N 次评估的 final_score 必须都达到 momentum_min_score 门槛
-    confirm_n = ROTATION.get('consecutive_confirm', 2)
-    if confirm_n > 1:
-        cand_history = get_score_history(cand_max['symbol'], limit=confirm_n)
-        if len(cand_history) < confirm_n:
-            return []  # 候选历史不足, 不换
-        # 检查候选最近 N 次评估是否都达标 (final_score 优先, 回退到 quality_score)
-        min_confirm_score = ROTATION.get('exit_score_floor', 45)
-        for h in cand_history:
-            score_val = h.get('final_score', h.get('quality_score', 0))
-            if score_val < min_confirm_score:
-                return []  # 候选最近某次评估不达标, 不换
-    reason = (
-        f"动量轮换: {cand_max['symbol']}(动量分={cand_max['momentum_score']:+.2f} "
-        f"正{cand_max['n_positive']}/{cand_max['n_evals']}次) "
-        f"替换 {prod_min['symbol']}(动量分={prod_min['momentum_score']:+.2f})"
-    )
-
-    update_symbol_state(prod_min['symbol'], 'DECAY',
-        f"被替换: 动量分={prod_min['momentum_score']:+.2f}")
-    update_symbol_state(cand_max['symbol'], 'PRODUCTION',
-        f"动量晋升: 动量分={cand_max['momentum_score']:+.2f}")
-
-    return [{
-        'action': 'replace',
-        'out': prod_min['symbol'],
-        'in': cand_max['symbol'],
-        'reason': reason,
-    }]
+    return changes
 
 
 def evaluate_transitions(allow_rotation: bool = True):
