@@ -1,7 +1,9 @@
 import sys, os, json, sqlite3, time, urllib.request
 from datetime import datetime, timezone
 
-DB_PATH = os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data') + '/alpha_os.db'
+_DEFAULT_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(
+    os.path.dirname(os.path.abspath(__file__)))), 'data')
+DB_PATH = os.environ.get('XNLH_DATA_DIR', _DEFAULT_DATA_DIR) + '/alpha_os.db'
 FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
 FAPI_INFO = 'https://fapi.binance.com/fapi/v1/exchangeInfo'
 
@@ -43,6 +45,9 @@ def fetch_klines_paginated(symbol, interval, batch_size):
             print('    ' + symbol + ' ' + interval + ': ERROR ' + type(e).__name__ + ': ' + str(e)[:80])
             fetch_failed = True
             break
+    if len(all_rows) >= max_records:
+        print('    ' + symbol + ' ' + interval + ': WARNING hit max_records=' +
+              str(max_records) + ' - history beyond cap not fetched')
     if fetch_failed:
         print('    ' + symbol + ' ' + interval + ': ABORTED (partial fetch, keep existing DB data)')
         return []

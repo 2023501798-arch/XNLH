@@ -15,7 +15,7 @@ from datetime import datetime, timezone
 
 CANONICAL_TS_FMT = "%Y-%m-%d %H:%M:%S"   # METHODOLOGY 规范 (空格分隔, UTC)
 
-TABLES = {"1h": "ohlcv_1h", "15m": "ohlcv_15m", "1d": "ohlcv_1d"}
+TABLES = {"1h": "ohlcv_1h", "15m": "ohlcv_15m", "1d": "ohlcv_1d", "5m": "ohlcv_5m"}   # 5m: vision 补全通道 (2026-08-22 回炉纳入)
 
 
 def normalize_ts(ts):
@@ -38,8 +38,18 @@ def ensure_table(conn, table):
     conn.execute(
         "CREATE TABLE IF NOT EXISTS " + table + " ("
         "ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL)")
-    conn.execute(
-        "CREATE INDEX IF NOT EXISTS idx_" + table + "_sym_ts ON " + table + "(symbol, ts)")
+    # P0 修复 (2026-08-22 回炉): INSERT OR REPLACE 只有在唯一约束存在时才幂等;
+    # 旧 schema 只建非唯一索引, 同 (symbol, ts) 跨调用重复累积。
+    # 对无约束存量库: 先去重 (保留 MAX(rowid) = 最新快照价), 再补唯一索引。
+    uix = "uix_" + table + "_sym_ts"
+    have_uix = conn.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='index' AND name=?", (uix,)).fetchone()
+    if not have_uix:
+        conn.execute(
+            "DELETE FROM " + table + " WHERE rowid NOT IN "
+            "(SELECT MAX(rowid) FROM " + table + " GROUP BY symbol, ts)")
+        conn.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS " + uix + " ON " + table + "(symbol, ts)")
 
 
 def upsert_klines(db_path, interval, rows, commit=True):
@@ -58,6 +68,18 @@ def upsert_klines(db_path, interval, rows, commit=True):
         if commit:
             conn.commit()
         return len(payload)
+    finally:
+        conn.close()
+
+
+def delete_symbol(db_path, interval, symbol):
+    """删除某标的整段历史 (批量管道全量刷新用)。"""
+    table = TABLES[interval]
+    conn = sqlite3.connect(db_path, timeout=30.0)
+    try:
+        ensure_table(conn, table)
+        conn.execute("DELETE FROM " + table + " WHERE symbol=?", (symbol,))
+        conn.commit()
     finally:
         conn.close()
 
@@ -97,5 +119,10 @@ def assert_monotonic(db_path, symbol, interval="1h"):
             "SELECT ts FROM " + table + " WHERE symbol=? ORDER BY ts", (symbol,)).fetchall()
     finally:
         conn.close()
-    parsed = [datetime.strptime(r[0], CANONICAL_TS_FMT) for r in rows]
+    parsed = []
+    for r in rows:
+        try:
+            parsed.append(datetime.strptime(r[0], CANONICAL_TS_FMT))
+        except (ValueError, TypeError):
+            return False
     return all(parsed[i] <= parsed[i + 1] for i in range(len(parsed) - 1))

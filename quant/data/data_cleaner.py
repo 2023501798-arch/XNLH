@@ -26,12 +26,18 @@ from datetime import datetime, timezone
 import pandas as pd
 import requests
 
+try:
+    from data.market_store import ensure_table  # OHLCV schema 唯一事实源 (2026-08-22 回炉)
+except ImportError:  # 以脚本方式直接运行时的回退
+    from market_store import ensure_table
+
 sys.stdout.reconfigure(encoding='utf-8')
 
 # ============================================================
 # 配置
 # ============================================================
-DATA_DIR = os.environ.get('XNLH_DATA_DIR', 'D:/XNLH/data')
+_DEFAULT_DATA_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_DIR = os.environ.get('XNLH_DATA_DIR', _DEFAULT_DATA_DIR)
 DB_PATH = os.path.join(DATA_DIR, 'alpha_os.db')
 TABLE = 'ohlcv_1h'
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
@@ -130,14 +136,12 @@ def fetch_symbol(symbol, tf='1h'):
 
     conn = sqlite3.connect(DB_PATH)
     try:
-        conn.execute(f'''
-            CREATE TABLE IF NOT EXISTS {TABLE} (
-                ts TEXT, symbol TEXT,
-                open REAL, high REAL, low REAL, close REAL, volume REAL
-            )
-        ''')
-        conn.execute(f'CREATE INDEX IF NOT EXISTS idx_{TABLE}_sym_ts ON {TABLE}(symbol, ts)')
-        conn.execute(f"DELETE FROM {TABLE} WHERE symbol='{symbol_upper}'")
+        # P0 对齐 (2026-08-22 回炉): 建表走 market_store 唯一定义
+        ensure_table(conn, TABLE)
+        # P1 修复: 只删除本次回写窗口内的旧数据 — 旧实现 DELETE 全部历史,
+        # 会把 12 个月回写窗之外的存量静默截断。
+        conn.execute(f"DELETE FROM {TABLE} WHERE symbol=? AND ts >= ?",
+                     (symbol_upper, str(df_all['ts'].iloc[0])))
         df_all.to_sql(TABLE, conn, if_exists='append', index=False)
         conn.commit()
 

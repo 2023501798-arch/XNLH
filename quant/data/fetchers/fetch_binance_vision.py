@@ -6,6 +6,7 @@
     D:/XNLH/.venv/Scripts/python.exe D:/XNLH/quant/data/fetchers/fetch_binance_vision.py SNDK 1h
 """
 import io
+import os
 import sys
 import sqlite3
 import zipfile
@@ -13,6 +14,12 @@ from datetime import datetime
 
 import pandas as pd
 import requests
+
+try:
+    from data.market_store import ensure_table, upsert_klines
+except ImportError:
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from market_store import ensure_table, upsert_klines
 
 sys.stdout.reconfigure(encoding='utf-8')
 
@@ -70,17 +77,27 @@ def collect(symbol_upper, tf):
     frames = []
     urls = [f'{BASE}/monthly/klines/{symbol_upper}/{tf}/{symbol_upper}-{tf}-{m}.zip' for m in MONTHS]
     urls += [f'{BASE}/daily/klines/{symbol_upper}/{tf}/{symbol_upper}-{tf}-{d}.zip' for d in DAYS]
+    failed_urls = []  # P1 fail-closed: any non-missing failure aborts before DB write
+    missing = 0
     for url in urls:
         tag = url.split('/')[-1]
         try:
             zf = fetch_zip(url)
             if zf is None:
+                missing += 1
                 continue
             df = parse_candles(zf)
             frames.append(df)
             print(f'  {tag:32s} {len(df):5d} bars')
         except Exception as e:
+            failed_urls.append(tag)
             print(f'  {tag:32s} ERROR {type(e).__name__}: {e}')
+    if failed_urls:
+        raise SystemExit(
+            f'ABORTED: {len(failed_urls)}/{len(urls)} source files failed '
+            f'({failed_urls[:3]}...) - existing DB data left untouched')
+    if missing:
+        print(f'  NOTE: {missing} source files not published yet (treated as normal)')
     if not frames:
         raise SystemExit(f'no data fetched for {symbol_upper} {tf}')
     return pd.concat(frames).drop_duplicates(subset='ts').sort_values('ts').reset_index(drop=True)
@@ -101,6 +118,9 @@ def check_gaps(df, minutes):
 
 
 def main():
+    if len(sys.argv) < 2:
+        print('usage: python fetch_binance_vision.py SYMBOL [1h|5m]')
+        raise SystemExit(2)
     symbol = sys.argv[1]          # e.g. SOXL
     tf = sys.argv[2] if len(sys.argv) > 2 else '1h'
     symbol_upper = f'{symbol.upper()}USDT'
@@ -115,13 +135,17 @@ def main():
     out = df.copy()
     out.insert(1, 'symbol', symbol.upper())
     con = sqlite3.connect(db)
-    con.execute(f"DELETE FROM {table} WHERE symbol='{symbol.upper()}'")
-    out.to_sql(table, con, if_exists='append', index=False)
+    ensure_table(con, table)   # 先建表再删 — fresh DB 上旧实现 DELETE 直接报 no such table
+    con.execute("DELETE FROM " + table + " WHERE symbol=?", (symbol.upper(),))
     con.commit()
-    row = con.execute(
-        f"SELECT MIN(ts), MAX(ts), COUNT(*) FROM {table} WHERE symbol='{symbol.upper()}'").fetchone()
     con.close()
-    print(f'  已写入 {table}: {row[2]} bars  {row[0]} ~ {row[1]}')
+    rows = [tuple(r) for r in out.itertuples(index=False)]
+    n = upsert_klines(db, tf, rows)   # 写入收口到 market_store ('5m' 已纳入 TABLES)
+    con = sqlite3.connect(db)
+    span = con.execute("SELECT MIN(ts), MAX(ts) FROM " + table + " WHERE symbol=?",
+                       (symbol.upper(),)).fetchone()
+    con.close()
+    print(f'  已写入 {table}: {n} bars  {span[0]} ~ {span[1]}')
 
 
 if __name__ == '__main__':
