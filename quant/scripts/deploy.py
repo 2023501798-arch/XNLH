@@ -28,6 +28,9 @@ FILES = [
     ('quant/trading/state.py',           'quant/trading/'),
     ('quant/trading/exit_rules.py',      'quant/trading/'),
     ('quant/trading/risk.py',            'quant/trading/'),
+    ('quant/trading/models.py',          'quant/trading/'),
+    ('quant/trading/order_manager.py',   'quant/trading/'),
+    ('quant/trading/strategy_config.py', 'quant/trading/'),
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
@@ -106,6 +109,11 @@ def main():
             print('!! _server_migrate.py 上传失败 — 中止: 不执行迁移/重启')
             return 1
         ok &= ssh(f'cd {REMOTE_ROOT}/quant/data && python3 _server_migrate.py')
+        # P# 修复 (2026-08-22 验收): 远端迁移失败必须中止 — 半迁移库上 ORDER BY ts
+        # 会取错最新 bar, 带病重启等于让实盘在脏数据上跑
+        if not ok:
+            print('!! 服务器端迁移失败 — 中止: 不重启服务 (fail-closed)')
+            return 1
 
     ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
     ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))

@@ -28,9 +28,12 @@ class DrawdownMonitor:
     def __init__(self, db_path: str = None):
         self.db_name = "trading_log.db"
 
-        # Kill switch thresholds (190U 小账户: 20% 回撤=38U, 10% 日亏=19U)
-        self.max_drawdown_pct = 0.20  # 20% max drawdown
-        self.max_daily_loss_pct = 0.10  # 10% daily loss
+        # C-2 修复 (2026-08-22 验收, 方向A): 对齐回测已验证口径 10%/5% —
+        # 组合回测全部冻结数字在 kill_switch_dd=0.10 / daily=0.05 约束下得出,
+        # 实盘放宽到 20%/10% 意味着真实回撤敞口是已验证值的两倍。
+        # (旧注释"190U 小账户"为历史口径; 当前账户 525U。)
+        self.max_drawdown_pct = 0.10  # 10% max drawdown (= portfolio_engine.kill_switch_dd)
+        self.max_daily_loss_pct = 0.05  # 5% daily loss (= portfolio_engine.kill_switch_daily_loss)
         self.min_health_score = 40
         self.cooldown_hours = 12  # 熔断后 12 小时冷却期，期间禁止新开仓
         self.max_consecutive_losses = 3  # P0-2: 连续亏损熔断阈值
