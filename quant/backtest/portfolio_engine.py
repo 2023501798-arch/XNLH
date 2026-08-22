@@ -118,6 +118,26 @@ class PortfolioBacktestEngine:
                 eq += p['locked'] + upnl
             return eq
 
+        def mark_equity_known():
+            # P1 修复 (2026-08-22 回炉): 决策时点(开盘)只能用上一根已闭合 bar 的收盘计权益。
+            # 旧 mark_equity 用本 bar 收盘做熔断门禁/sizing/日亏基准 = 用当日收盘决策
+            # 当日开盘的成交, 构成前视。盯市曲线仍走 mark_equity()。
+            eq = cash
+            for sym, p in positions.items():
+                row = sym_rows[sym].get(ts)
+                if row is not None and row > 0:
+                    px = float(data[sym]['close'].iloc[row - 1])
+                elif row == 0:
+                    px = p.get('entry_price')
+                else:
+                    px = p['last_close']
+                if px is None:
+                    px = p['entry_price']
+                upnl = (px - p['entry_price']) * p['qty'] if p['dir'] == 1 \
+                    else (p['entry_price'] - px) * p['qty']
+                eq += p['locked'] + upnl
+            return eq
+
         def close_position(sym, ts, idx, exit_price, exit_type, fee_exit):
             nonlocal cash
             p = positions.pop(sym)
@@ -149,9 +169,9 @@ class PortfolioBacktestEngine:
             # ── 日期切换: 重置日亏基准 ──
             if current_day is None or ts.date() != current_day:
                 current_day = ts.date()
-                day_start_equity = mark_equity()
+                day_start_equity = mark_equity_known()
 
-            equity = mark_equity()
+            equity = mark_equity_known()
 
             # ── B6-2: Kill Switch (与实盘 DrawdownMonitor 一致) ──
             peak_equity = max(peak_equity, equity)
@@ -176,7 +196,8 @@ class PortfolioBacktestEngine:
                 bar = data[sym].iloc[row]
                 o, h, l, c = bar['open'], bar['high'], bar['low'], bar['close']
                 # P0-FIX: 严格防前视 — 信号必须读取上一根已闭合 bar (与 SLTPEngine signal.iloc[i-1] 一致)
-                sig = int(data[sym]['signal'].iloc[row - 1]) if row > 0 else 0
+                _raw_sig = data[sym]['signal'].iloc[row - 1] if row > 0 else 0
+                sig = int(_raw_sig) if _raw_sig == _raw_sig else 0  # NaN -> 0 (P2 修复)
                 p['bars_held'] += 1
                 p['last_close'] = c
                 exit_price, exit_type, fee_exit = None, None, self.fee_taker
@@ -190,7 +211,7 @@ class PortfolioBacktestEngine:
 
                 # 2. 如果未发生信号平仓 (继续持有相同方向)，才在盘中追踪 trailing stop、止损、止盈、超时
                 # trailing peak 用上一根已闭合 bar 的 high/low (与实盘 6H bar 边界对齐)
-                if p['bars_held'] >= 2 and p['prev_h'] is not None:
+                if p['prev_h'] is not None:
                     if p['dir'] == 1:
                         p['peak'] = max(p['peak'], p['prev_h'])
                         p['stop'] = max(p['stop'], p['peak'] * (1 - self.trailing_sl))
@@ -229,19 +250,18 @@ class PortfolioBacktestEngine:
                         continue
                     # P0-FIX: 严格防前视 — 下单时必须读取上一根已闭合 bar 的信号 (row - 1)
                     bar = df.iloc[row]
-                    sig = int(df['signal'].iloc[row - 1]) if row > 0 else 0
+                    _raw_sig = df['signal'].iloc[row - 1] if row > 0 else 0
+                    sig = int(_raw_sig) if _raw_sig == _raw_sig else 0  # NaN -> 0 (P2 修复)
                     if sig == 0:
                         continue
                     o = bar['open']
 
-                    equity_now = mark_equity()
+                    equity_now = mark_equity_known()
                     target_value = equity_now * self.weights.get(sym, 0)
                     free_margin = cash
-                    # 扫尾模式: 最后一仓倾斜使用全部剩余可用保证金 (留 2% 手续费缓冲)
-                    if self.sweep_last_position and len(positions) == self.max_positions - 1:
-                        value = min(target_value, free_margin * self.sweep_reserve)
-                    else:
-                        value = min(target_value, free_margin * self.sweep_reserve)
+                    # P2 修复 (2026-08-22 回炉): 原 if/else 两分支完全相同, "最后一仓扫尾
+                    # 倾斜"从未生效; 扫尾语义由实盘 order_manager 承担, 此处统一预留。
+                    value = min(target_value, free_margin * self.sweep_reserve)
                     if value <= 0:
                         continue
 
@@ -264,7 +284,11 @@ class PortfolioBacktestEngine:
                         'entry_equity': equity_now,  # B-FIX: 记录入场时权益, 供 cap_ret 正确计算
                         'stop': stop_price, 'initial_stop': stop_price,
                         'tp': entry_price + self.take_profit * entry_price * sig if self.take_profit > 0 else None,
-                        'peak': entry_price, 'prev_h': None, 'prev_l': None,
+                        'peak': entry_price,
+                        # P2 修复 (2026-08-22 回炉): 种子用入场 bar 高低价, 与 SLTPEngine
+                        # 首个持仓 bar 即纳入入场极值物理同源; 旧 None+bars>=2 门使组合
+                        # trailing 比 SLTPEngine 晚两根且松。
+                        'prev_h': bar['high'], 'prev_l': bar['low'],
                         'bars_held': 0, 'last_close': bar['close'],
                     }
 

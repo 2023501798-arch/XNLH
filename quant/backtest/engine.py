@@ -102,7 +102,9 @@ class SLTPEngine:
                 self.bars_per_year = 1460
             elif '4' in freq_str or '4h' in freq_str.lower():
                 self.bars_per_year = 2190
-            elif '1h' in freq_str.lower():
+            elif '1h' in freq_str.lower() or 'hour' in freq_str.lower():
+                # P2 修复 (2026-08-22 回炉): pandas 对 1H 的 str(freq) 是 '<Hour>',
+                # 不含子串 '1h' — 旧分支永不命中, walk_forward 未显式传参时年化错 4 倍。
                 self.bars_per_year = 8760
 
         use_dynamic_sl = sl_prices is not None or sl_column is not None
@@ -354,8 +356,10 @@ class SLTPEngine:
                 if use_dynamic_sl:
                     if sl_prices is not None and sig_bar >= 0 and not np.isnan(sl_prices.iloc[sig_bar]):
                         stop_price = sl_prices.iloc[sig_bar]
-                    elif sl_column is not None and sl_column in df.columns:
-                        sl_val = df[sl_column].iloc[i]
+                    elif sl_column is not None and sl_column in df.columns and sig_bar >= 0:
+                        # P2 修复 (2026-08-22 回炉): 与 sl_prices 路径对齐取信号 bar 的列值,
+                        # 旧写法读当前 bar i — 若该列含当根信息即构成前视。
+                        sl_val = df[sl_column].iloc[sig_bar]
                         stop_price = sl_val if not np.isnan(sl_val) else entry_price * (1 - self.fixed_sl * pos)
                     else:
                         stop_price = entry_price * (1 - self.fixed_sl * pos)
@@ -506,9 +510,11 @@ class SLTPEngine:
                 r += pos_prev * sizes[i - 1] * bar_rets[i]
             # 入场/出场/同bar往返的真实价格段
             r += special_ret[i]
-            # funding 按 bar 扣除 (账本 B 在平仓时一次性扣，总额相同)
-            if pos_prev != 0:
-                r -= fund_counts[i] * self.funding_rate_per_8h * sizes[i - 1]
+            # funding 按 bar 扣除 — 口径对齐账本 B: 持有本 bar (bar_pos[i]!=0) 才计提,
+            # 入场 bar 计入、出场 bar 不计。(P1 修复 2026-08-22 回炉: 旧 pos_prev 口径
+            # 漏掉入场 bar、多记出场后一根, 与账本 B 在 flat bar 上间歇发散。)
+            if bar_pos[i] != 0:
+                r -= fund_counts[i] * self.funding_rate_per_8h * sizes[i]
             # 纯手续费在发生 bar 扣除 (滑点已含在成交价中，不重复扣)
             r -= fee_at_bar[i]
             eq_m2m[i] = eq_m2m[i - 1] * (1.0 + r)
