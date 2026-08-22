@@ -4,7 +4,7 @@
 
 ## 项目定位与当前状态
 
-美股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。当前处于 **Real 引擎运行阶段** (525 USDT)，2x 杠杆，标的 SNDK (75%) + SPCX (25%)。Telegram 告警 (@XNLH_bot) 已接通。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 引擎重载)。Telegram 告警 (@XNLH_bot) 已接通。
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -32,7 +32,7 @@ XNLH/
 │   ├── analysis.py           ← IV 分析 (Smile/Skew/Term/Rank)
 │   ├── backtest/             ← 期权回测引擎 (7 文件, 多腿组合)
 │   │   ├── engine.py         ← 逐日事件驱动引擎
-│   │   ├── strategies.py     ← 7 种策略信号 (回测/实盘共用)
+│   │   ├── strategies.py     ← 11 种策略信号 (回测/实盘共用)
 │   │   └── ...               ← position/iv_surface/margin/stats
 │   ├── data/                 ← 数据存储
 │   ├── HANDOVER.md           ← 交接文档
@@ -85,6 +85,7 @@ XNLH/
 | `quant/docs/HYGIENE.md` | 仓库卫生规范 |
 | `quant/universe/README.md` | AssetScore v2 模块清单 + 滚动盲测结果 |
 | `options/README.md` | 期权子项目模块架构 + 快速上手 |
+| `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 |
 | `options/HANDOVER.md` | 期权子项目交接文档 (完整状态) |
 | `quant/selection/MODULE.md` | v3.0 选股雷达模块清单 |
 
@@ -102,7 +103,7 @@ XNLH/
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
-改面板     → dashboard/app.py → templates/terminal_v6.html (旧版, Data Freshness 只看 UNIVERSE)
+改面板     → dashboard/app.py → templates/terminal_v6.html (v6.2: 全面板随池轮换, 标的读 pool_symbols 表, 勿再硬编码标的)
 运维操作   → SYSTEM_MANUAL.md → scripts/
 
 === quant/universe (AssetScore v2 三层选股, 已冻结) ===

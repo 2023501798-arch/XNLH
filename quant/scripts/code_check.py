@@ -111,8 +111,27 @@ def check_data():
         n_pool = _q(u_db, "SELECT COUNT(DISTINCT symbol) FROM asset_scores")[0][0]
         if n_pool < 10:
             problems.append(f'universe asset_scores 仅 {n_pool} 标的')
+    # stock_perp 质检 (2026-08-23): universe 选股主源 — 曾零审计零更新器, 冻结在 08-20 无告警
+    sp_db = os.path.join(QUANT, 'data', 'stock_perp.db')
+    sp_note = ''
+    if os.path.exists(sp_db):
+        dup_sp = _q(sp_db, "SELECT COUNT(*) FROM (SELECT symbol, ts, COUNT(*) n FROM ohlcv "
+                           "WHERE interval='1h' GROUP BY symbol, ts HAVING n>1)")[0][0]
+        if dup_sp:
+            problems.append(f'stock_perp {dup_sp} 组重复 (symbol,ts)')
+        n_sp = _q(sp_db, "SELECT COUNT(DISTINCT symbol) FROM ohlcv WHERE interval='1h'")[0][0]
+        if n_sp < 50:
+            problems.append(f'stock_perp 仅 {n_sp} 标的有 1H 数据')
+        mx_sp = _q(sp_db, "SELECT MAX(ts) FROM ohlcv WHERE interval='1h'")[0][0]
+        if mx_sp:
+            import time as _t
+            age_d = (_t.time() * 1000 - mx_sp) / 86400_000
+            sp_note = f", stock_perp {n_sp} 标的 (最新 {age_d:.1f} 天前)"
+            if age_d > 7:
+                problems.append(f'stock_perp 1H 过期 {age_d:.1f} 天 (>7) — '
+                                f'跑 python -m quant.universe.data_refresh')
     record('DATA', not problems, '; '.join(problems) if problems else
-           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的, 格式统一无重复")
+           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的{sp_note}, 格式统一无重复")
 
 
 def check_blind(skip=False):

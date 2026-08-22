@@ -132,6 +132,20 @@ def step1_scan():
     return added + updated
 
 
+def step15_refresh_data():
+    """选股数据保鲜 (2026-08-23): 评估前增量拉新 stock_perp + 新鲜度断言。
+
+    fail-closed: 数据不新鲜 → 中止本次选股。宁可不选, 不吃旧数据 —
+    stock_perp 原更新器 (_download_perp_stocks.py) 已不存在, 数据曾冻结
+    在 2026-08-20 且无告警, 属 2026-07 事故起点模式。
+    """
+    from .data_refresh import refresh_stock_perp, assert_fresh
+    n, failed = refresh_stock_perp()
+    print(f'  新增 {n} 根 1H K线, 拉取失败标的 {len(failed)}')
+    assert_fresh()
+    print('  新鲜度断言通过: 全部标的 1H ≤36h')
+
+
 def step2_evaluate():
     """滚动回测评估"""
     print("\n" + "=" * 70)
@@ -267,6 +281,7 @@ def main():
     scan_only = '--scan-only' in args
     eval_only = '--eval-only' in args
     force_rotate = '--force-rotate' in args
+    skip_refresh = '--skip-refresh' in args  # 离线复盘/测试用: 跳过数据拉新
 
     print("=" * 70)
     print(f"  Universe Engine — {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}")
@@ -279,6 +294,18 @@ def main():
 
     if not eval_only:
         step1_scan()
+
+    if not skip_refresh:
+        print("\n" + "=" * 70)
+        print("  Step 1.5: Data Refresh (选股前数据保鲜, fail-closed)")
+        print("=" * 70)
+        try:
+            step15_refresh_data()
+        except SystemExit:
+            raise
+        except Exception as e:
+            print(f"\n  [FATAL] 选股数据保鲜失败 — 本次选股中止: {e}")
+            sys.exit(1)
 
     step2_evaluate()
     step3_score()

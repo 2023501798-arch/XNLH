@@ -6,13 +6,15 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
   python scripts/deploy.py                    # 上传→服务器DB迁移(含备份)→MD5校验→清缓存→重启
   python scripts/deploy.py --skip-migrate     # 服务器时间戳已迁移过则跳过该步
   python scripts/deploy.py --full --dry-run   # 清空重建预览 (2026-08-22 立项)
-  python scripts/deploy.py --full             # ⚠ 停服→清空远端 quant/+data→全量上传
-                                              #   (引擎批+universe批+pool_bridge+模板
-                                              #    +alpha_os/stock_perp/universe 三库)
-                                              #   →MD5→装cron(周二12:00UTC eval-only)→重启
-                                              # 保留 /opt/xnlh/.env; 不上传本地 trading_log.db
+  python scripts/deploy.py --full             # ⚠ 停服→备份下行(trading_log+alpha_os)→清空远端
+                                              #   quant/+data(保留 .env)→全量上传(引擎批+universe批
+                                              #   +pool_bridge+模板+alpha_os/stock_perp/universe 三库)
+                                              #   →MD5→服务器master_fetch全量补新→新鲜度门槛(池内
+                                              #   标的≤24h,不满足中止)→装cron(周二12:00UTC)→重启
+                                              # 不上传本地 trading_log.db — 引擎自建全新账本,
+                                              # 旧账本已先行 scp 下行备份到 backup/server-<ts>/
 
-前提: ~/.ssh/xnlh-new 私钥; 目标 ubuntu@43.160.193.84
+前提: ~/.ssh/xnlh-new 私钥; 目标 ubuntu@43.160.193.84, 端口 2222
 ⚠ 时序: 重启会中断轮询数秒, 避开 14:00-16:00 UTC 入场窗执行。
 """
 import argparse
@@ -20,10 +22,14 @@ import hashlib
 import subprocess
 import sys
 import os
+from datetime import datetime, timezone
 
 HOST = 'ubuntu@43.160.193.84'
 KEY = os.path.expanduser('~/.ssh/xnlh-new')
+PORT = 2222
 REMOTE_ROOT = '/opt/xnlh'
+SSH_OPTS = f'-i "{KEY}" -o BatchMode=yes -p {PORT}'
+SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -P {PORT}'
 
 # (本地路径, 远程目录) — 实盘引擎相关文件; 新增部署文件在此登记
 # ⚠ 依赖闭环: engine → state.py + exit_rules.py; risk → exit_rules.py
@@ -49,7 +55,14 @@ SERVICES = ['xnlh-real', 'xnlh-dashboard']
 # --full 追加: universe 生产管线 + 桥接 + 面板模板 + 门禁 (2026-08-22 立项)
 FULL_EXTRA_FILES = [
     ('quant/trading/pool_bridge.py',       'quant/trading/'),
+    # backtest 包 (2026-08-23 部署实测补): universe 的 config→backtest.presets、
+    # rolling_engine→SLTPEngine 依赖它, 此前清单从未包含 — universe 在服务器从未可运行
+    ('quant/backtest/__init__.py',         'quant/backtest/'),
+    ('quant/backtest/engine.py',           'quant/backtest/'),
+    ('quant/backtest/presets.py',          'quant/backtest/'),
+    ('quant/backtest/portfolio_engine.py', 'quant/backtest/'),
     ('quant/universe/run_daily.py',        'quant/universe/'),
+    ('quant/universe/data_refresh.py',     'quant/universe/'),
     ('quant/universe/registry.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py',   'quant/universe/'),
     ('quant/universe/quality_scorer.py',   'quant/universe/'),
@@ -63,6 +76,7 @@ FULL_EXTRA_FILES = [
     ('quant/universe/report.py',           'quant/universe/'),
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
     ('quant/scripts/code_check.py',        'quant/scripts/'),
+    ('quant/scripts/_server_freshness_gate.py', 'quant/scripts/'),
 ]
 # --full 数据上传 (本地为权威源; trading_log.db 明确不上传 — 引擎自建全新账本)
 FULL_DATA_UPLOADS = [
@@ -70,9 +84,14 @@ FULL_DATA_UPLOADS = [
     ('quant/data/stock_perp.db',          'quant/data/'),
     ('quant/universe/universe.db',        'quant/universe/'),
 ]
-CRON_EVAL_ONLY = ('0 12 * * 2 cd /opt/xnlh && /opt/xnlh/.venv/bin/python '
+CRON_EVAL_ONLY = ('0 12 * * 2 XNLH_DATA_DIR=/opt/xnlh/data cd /opt/xnlh && '
+                  '/opt/xnlh/.venv/bin/python '
                   '-m quant.universe.run_daily --eval-only '
                   '>> /opt/xnlh/data/logs/universe.log 2>&1')
+# 2026-08-23: 轮换周二自动重启装载新池 — 12:30 UTC 恒在双市场空仓安全窗内
+# (韩股 06:00 EOD 已清仓, 美股 14:00 才开窗), 30 秒停机零风险; 非轮换周二重启亦无害
+CRON_ENGINE_RELOAD = ('30 12 * * 2 sudo systemctl restart xnlh-real '
+                      '>> /opt/xnlh/data/logs/engine_restart.log 2>&1')
 
 
 def sh(cmd):
@@ -88,7 +107,7 @@ def sh(cmd):
 
 
 def ssh(cmd_remote):
-    return sh(f'ssh -i "{KEY}" -o BatchMode=yes {HOST} "{cmd_remote}"')
+    return sh(f'ssh {SSH_OPTS} {HOST} "{cmd_remote}"')
 
 
 def md5sum(path):
@@ -128,6 +147,9 @@ def main():
         print('  server: backup alpha_os.db -> alpha_os_db_pre_tsfix_server.db')
         print('  server: run _server_migrate.py (T->space ts migration)')
     print(f'  server: rm __pycache__, restart {" + ".join(SERVICES)}')
+    if args.full:
+        print('  [--full] 停服 → 备份下行 trading_log.db+alpha_os.db → 清空(保留 .env) → 全量上传')
+        print('  [--full] → MD5 → 服务器 master_fetch 全量补新 → 新鲜度门槛(≤24h) → cron → 重启')
     print('  verify: MD5 x' + str(len(plan)))
 
     if args.dry_run:
@@ -140,15 +162,81 @@ def main():
         if not ssh('sudo systemctl stop ' + ' '.join(SERVICES)):
             print('!! 停服失败 — 中止清空')
             return 1
+        # 打回项修复 (2026-08-23 验收): 清空前必须先备份下行服务器权威账本/K线库 —
+        # rm -rf /opt/xnlh/data 不可逆, trading_log.db(实盘账本)不上传也不备份=历史永久丢失
+        bdir = os.path.join(root, 'backup', 'server-' + datetime.now(timezone.utc).strftime('%Y%m%d-%H%M%S'))
+        os.makedirs(bdir, exist_ok=True)
+        print(f'  [--full] 备份下行服务器账本与K线库 -> {os.path.relpath(bdir, root)}/ ...')
+        got = 0
+        for rfile in ('data/trading_log.db', 'data/alpha_os.db'):
+            # 幂等重跑: 中断在清空后的重试, 远端文件可能已删 — 已有本地备份则以备份为准
+            chk = subprocess.run(f'ssh {SSH_OPTS} {HOST} "test -f {REMOTE_ROOT}/{rfile}"',
+                                 shell=True, capture_output=True)
+            if chk.returncode != 0:
+                print(f'  [--full] {rfile} 远端不存在 (可能已被上一轮清空), 跳过')
+                continue
+            lfile = os.path.join(bdir, os.path.basename(rfile))
+            if not sh(f'scp {SCP_OPTS} {HOST}:{REMOTE_ROOT}/{rfile} "{lfile}"'):
+                print(f'!! 备份下行失败: {rfile} — 中止清空 (fail-closed)')
+                return 1
+            if os.path.getsize(lfile) < 1024:
+                print(f'!! 备份文件异常偏小 ({os.path.getsize(lfile)}B): {lfile} — 中止')
+                return 1
+            got += 1
+        if got == 0:
+            import glob as _glob
+            prior = _glob.glob(os.path.join(root, 'backup', 'server-*', 'trading_log.db'))
+            if not prior:
+                print('!! 远端无可备份文件且本地无历史备份 — 拒绝在无账本备份下清空')
+                return 1
+            print(f'  [--full] 以既有备份为准: {prior[0]}')
+        else:
+            print('  [--full] 备份完成:', ', '.join(sorted(os.listdir(bdir))))
         print('  [--full] 清空远端 quant/ 与 data/ (保留 /opt/xnlh/.env)...')
-        if not ssh('rm -rf /opt/xnlh/quant /opt/xnlh/data && mkdir -p '
+        # 2026-08-23: universe/ 下有 root 属主残留 (曾以 root 运行), ubuntu 身份 rm 失败
+        # 留下中间态 — 必须 sudo 清空; mkdir 后 chown 归还 ubuntu, 否则 scp 上传写不进
+        if not ssh('sudo rm -rf /opt/xnlh/quant /opt/xnlh/data && sudo mkdir -p '
                    '/opt/xnlh/quant/trading /opt/xnlh/quant/data '
                    '/opt/xnlh/quant/universe /opt/xnlh/quant/scripts '
-                   '/opt/xnlh/quant/dashboard/templates /opt/xnlh/data/logs'):
+                   '/opt/xnlh/quant/dashboard/templates /opt/xnlh/data/logs '
+                   '&& sudo chown -R ubuntu:ubuntu /opt/xnlh/quant /opt/xnlh/data'):
             print('!! 远端清空失败 — 中止')
             return 1
-    for lp, local, remote_dir in plan:
-        ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
+    if args.full:
+        # 2026-08-23 部署实测教训: 精选清单对"清空重建"不完备 — 曾漏掉 backtest/ 整包
+        # 和 trading/ 大半文件 (alpha_engine 等), universe 在服务器从未可运行。
+        # --full 改为整树 tar 镜像; FILES/FULL_EXTRA 仅作 MD5 验证子集 + 增量模式用。
+        print('  [--full] 打包活跃代码树 (排除 __pycache__/*.db/*.md)...')
+        tarball = os.path.join(root, '_quant_tree.tgz')
+        tar_cmd = (f'cd "{root}{os.sep}quant" && tar czf "{tarball}" '
+                   "--exclude='__pycache__' --exclude='*.db' --exclude='*.md' "
+                   'run_real.py run_dual_shadow.py trading universe backtest '
+                   'config data scripts dashboard')
+        if subprocess.run(tar_cmd, shell=True).returncode != 0 or not os.path.exists(tarball):
+            print('!! 代码树打包失败 — 中止')
+            return 1
+        print(f'  [--full] 上传代码树 tarball ({os.path.getsize(tarball)//1024} KB, 压缩传输)...')
+        if not sh(f'scp -C {SCP_OPTS} "{tarball}" {HOST}:/tmp/xnlh_quant.tgz'):
+            print('!! 代码树上传失败 — 中止 (fail-closed)')
+            return 1
+        if not ssh(f'mkdir -p {REMOTE_ROOT}/quant && tar xzf /tmp/xnlh_quant.tgz -C {REMOTE_ROOT}/quant '
+                   f'&& chown -R ubuntu:ubuntu {REMOTE_ROOT}/quant'):
+            print('!! 远端解包失败 — 中止 (fail-closed)')
+            return 1
+        # 导入冒烟: 引擎/选股/回测全链在新树上必须可导入 (python 3.11, cwd=quant)
+        if not ssh(f'cd {REMOTE_ROOT}/quant && ../.venv/bin/python -c "'
+                   'import trading.engine; import universe.run_daily; '
+                   'import universe.data_refresh; import backtest.engine; '
+                   "print('SMOKE OK')\""):
+            print('!! 导入冒烟失败 (缺依赖/语法不兼容) — 中止: 不重启服务 (fail-closed)')
+            return 1
+        # 数据库单独上传 (tar 已排除 *.db)
+        for lp, local, remote_dir in plan:
+            if local.endswith('.db'):
+                ok &= sh(f'scp -C {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
+    else:
+        for lp, local, remote_dir in plan:
+            ok &= sh(f'scp {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
     # P# 修复 (2026-08-22 回炉): 任一 scp 失败立即中止返回 1 — 不带残缺文件集执行迁移/重启
     if not ok:
         print('!! 存在 scp 上传失败 — 中止: 不执行迁移/重启 (fail-closed)')
@@ -156,7 +244,7 @@ def main():
 
     if not args.skip_migrate:
         mig_local = os.path.join(root, 'quant', 'scripts', '_server_migrate.py')
-        ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{mig_local}" {HOST}:{REMOTE_ROOT}/quant/data/')
+        ok &= sh(f'scp {SCP_OPTS} "{mig_local}" {HOST}:{REMOTE_ROOT}/quant/data/')
         # P# 修复 (2026-08-22 回炉): 迁移脚本上传失败同样中止, 不在远端旧文件上跑迁移
         if not ok:
             print('!! _server_migrate.py 上传失败 — 中止: 不执行迁移/重启')
@@ -175,7 +263,7 @@ def main():
         lm = md5sum(lp)
         remote_path = f'{REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}'
         r = subprocess.run(
-            f'ssh -i "{KEY}" -o BatchMode=yes {HOST} "md5sum {remote_path}"',
+            f'ssh {SSH_OPTS} {HOST} "md5sum {remote_path}"',
             shell=True, capture_output=True, text=True)
         remote_hash = (r.stdout.split() or ['?'])[0]
         match = 'OK' if remote_hash == lm else 'MISMATCH'
@@ -187,10 +275,32 @@ def main():
     ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
 
     if args.full:
-        _cron_sh = ("(crontab -l 2>/dev/null | grep -vF 'run_daily --eval-only'; "
-                    "echo '" + CRON_EVAL_ONLY + "') | crontab -")
+        # 打回项修复 (2026-08-23 验收): 本地上传源 alpha_os 停在 08-18, 直接重启会让
+        # 200 根信号窗含 ~3 天空洞 (EMA/ATR 静默错)。上库后先在服务器全量补新再过门槛。
+        print('  [--full] 服务器 master_fetch 全量补新 alpha_os (全部 TRADIFI 标的 x 15m/1h/1d)...')
+        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python quant/data/master_fetch.py fetch'):
+            print('!! master_fetch 失败 — 中止: 不重启服务 (fail-closed)')
+            return 1
+        # 选股数据保鲜 (2026-08-23): 本地被币安地域屏蔽刷不了 stock_perp,
+        # 服务器可达 fapi — 部署时刷一次 + 断言, 之后每周二 cron 的 run_daily 自动续鲜
+        print('  [--full] 服务器 stock_perp 拉新 + 新鲜度断言 (选股数据主源)...')
+        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python -m quant.universe.data_refresh'):
+            print('!! stock_perp 拉新/断言失败 — 中止: 不重启服务 (fail-closed)')
+            return 1
+        print('  [--full] 新鲜度门槛: 交易池标的 1H 数据必须 ≤24h ...')
+        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python quant/scripts/_server_freshness_gate.py'):
+            print('!! 新鲜度门槛未通过 (上方 STALE 列表) — 中止: 不重启服务 (fail-closed)')
+            return 1
+
+    if args.full:
+        # 幂等安装两条 cron; 顺带剔除旧时代僵尸行 (preflight_gate 脚本已随清空重建消失)
+        _cron_sh = ("(crontab -l 2>/dev/null | grep -vF 'run_daily --eval-only' "
+                    "| grep -vF 'systemctl restart xnlh-real' "
+                    "| grep -vF 'preflight_gate'; "
+                    "echo '" + CRON_EVAL_ONLY + "'; "
+                    "echo '" + CRON_ENGINE_RELOAD + "') | crontab -")
         ok &= ssh(_cron_sh)
-        print('  [--full] cron 已安装: 每周二 12:00 UTC eval-only')
+        print('  [--full] cron 已安装: 周二 12:00 UTC 选股管线 + 12:30 UTC 引擎重载(装载新池)')
 
     ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
 

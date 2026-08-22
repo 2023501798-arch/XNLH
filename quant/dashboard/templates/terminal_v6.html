@@ -83,6 +83,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 .grid:first-of-type{margin-top:10px}
 .row1{grid-template-columns:minmax(0,1.1fr) minmax(0,1fr) minmax(0,1.3fr)}
 .row2{grid-template-columns:1fr}
+.row-pool{grid-template-columns:repeat(auto-fit,minmax(340px,1fr))}
 .row3{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)}
 .row4{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
 .row5{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
@@ -592,7 +593,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 <!-- PHASE BAR (v6: 时段状态 + 倒计时 + 纽约时间 合一) -->
 <div class="countdown-bar">
   <span class="phase-pill dim" id="phase-pill">--</span>
-  <span class="countdown-label" id="countdown-label">NEXT ENTRY WINDOW (14:00 UTC)</span>
+  <span class="countdown-label" id="countdown-label">NEXT ENTRY WINDOW</span>
   <span class="countdown-val" id="countdown">--:--:--</span>
   <span class="countdown-sub" id="countdown-sub">--</span>
   <span class="countdown-ny" id="phase-ny">NY --:--</span>
@@ -662,6 +663,24 @@ html{touch-action:manipulation;scroll-behavior:smooth}
   </div>
 </div>
 
+<!-- POOL & ROTATION (v6.1 2026-08-23: universe 桥接 · 14D 轮换 · 双库新鲜度) -->
+<div class="grid row-pool tab-sec active" data-tab="desk">
+  <div class="panel">
+    <div class="panel-title">TRADING POOL <span class="sub" id="pool-src">--</span></div>
+    <div class="table-wrap">
+    <table class="trades-table">
+      <thead><tr><th>SYM</th><th>W</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
+      <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
+    </table>
+    </div>
+    <div id="pool-meta" style="font-size:10px;color:var(--text2);margin-top:8px;line-height:1.6">--</div>
+  </div>
+  <div class="panel">
+    <div class="panel-title">ROTATION &amp; DATA <span class="sub">14D 轮换 · 双库新鲜度 · 自动重载</span></div>
+    <div id="rot-body" style="font-size:11px;line-height:1.9">--</div>
+  </div>
+</div>
+
 <!-- ZONE: TRADES (历史区 — 成交记录 + 合并市场面板) -->
 <div class="grid row3 tab-sec" data-tab="trades">
   <div class="panel">
@@ -690,7 +709,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
       <div id="params-text">
         MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)<br>
         HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%<br>
-        leverage 2.0x · SNDK 75% / SPCX 25% · entry 14:00-16:59 UTC · EOD 20:00 hard flat
+        leverage 2.0x · (标的权重/时段随池装载 — 见 TRADING POOL)
       </div>
     </div>
   </div>
@@ -802,9 +821,114 @@ async function fetchRisk() {
   if (d && !d.error) DATA.risk = d;
 }
 
+// v6.1 (2026-08-23): 选股桥接/轮换/双库新鲜度
+async function fetchPool() {
+  const d = await api('/api/pool');
+  if (d && !d.error) DATA.pool = d;
+}
+
+function renderPool() {
+  const d = DATA.pool;
+  if (!d) return;
+  const score = {};
+  (d.production || []).forEach(p => { score[p.sym] = p; });
+  const tb = document.getElementById('pool-body');
+  if (tb) {
+    const rows = (d.pool || []).map(p => {
+      const u = score[p.symbol] || {};
+      const w = p.weight != null ? (p.weight * 100).toFixed(0) + '%' : '--';
+      const exp = u.exp != null ? (u.exp >= 0 ? '+' : '') + Number(u.exp).toFixed(2) + '%' : '--';
+      const expCol = u.exp != null ? (u.exp >= 0 ? '#2ebd85' : '#f6465d') : '';
+      return '<tr><td><b>' + p.symbol + '</b></td><td>' + w + '</td><td>' + p.step_size +
+             '</td><td>' + p.min_qty + '</td><td style="opacity:.65">' + p.source +
+             '</td><td>' + (u.q != null ? u.q : '--') +
+             '</td><td style="color:' + expCol + '">' + exp +
+             '</td><td style="opacity:.8">' + (u.lc || '--') + '</td></tr>';
+    }).join('');
+    tb.innerHTML = rows || '<tr><td colspan="8" style="opacity:.6">未桥接 — 引擎运行代码默认池 SNDK/SPCX</td></tr>';
+  }
+  const src = document.getElementById('pool-src');
+  if (src) src.textContent = d.pool_source || '';
+  const meta = document.getElementById('pool-meta');
+  if (meta) {
+    const first = (d.pool || [])[0] || {};
+    meta.innerHTML = '桥接写入: ' + (first.bridged_at || '--') +
+                     ' · 引擎装载于上次重启: ' + (d.engine_restarted_at || '--');
+  }
+  const rb = document.getElementById('rot-body');
+  if (rb) {
+    const r = d.rotation || {};
+    const next = r.next ? '<b>' + r.next + '</b> (还有 ' + r.days_until + ' 天)' : '--';
+    const states = (d.universe_states || []).map(s => s.state + ': ' + s.n).join(' · ');
+    const fresh = (d.alpha_freshness || []).map(f => {
+      const ok = f.age_h != null && f.age_h < 24;
+      return '<span style="color:' + (ok ? '#2ebd85' : '#f6465d') + '">' +
+             f.symbol + ' ' + (f.age_h != null ? f.age_h + 'h' : '?') + '</span>';
+    }).join(' · ');
+    const sp = d.stock_perp || {};
+    const spOk = sp.max_age_h != null && sp.max_age_h < 36;
+    rb.innerHTML =
+      '<div>下次轮换: ' + next + ' <span style="opacity:.55">(间隔 ' + (r.interval_days || 14) +
+      'D · 上次 ' + (r.last || '--') + ')</span></div>' +
+      '<div style="opacity:.55;font-size:10px">' + (r.cron || '') + '</div>' +
+      '<div style="margin-top:6px">alpha_os 池内: ' + (fresh || '--') + '</div>' +
+      '<div>stock_perp 选股库: ' + (sp.max_age_h != null
+        ? '<span style="color:' + (spOk ? '#2ebd85' : '#f6465d') + '">' + sp.max_age_h + 'h 前</span>'
+        : '--') + ' (' + (sp.symbols || '?') + ' 标的)</div>' +
+      '<div style="margin-top:6px;opacity:.8">universe: ' + (states || '--') + '</div>' +
+      (d.last_reload_log ? '<div style="opacity:.45;font-size:10px;margin-top:4px">reload: ' + d.last_reload_log + '</div>' : '');
+  }
+}
+
 async function fetchDecisions() {
   const d = await api('/api/decisions');
   if (d && Array.isArray(d)) DATA.decisions = d;
+}
+
+// =====================
+// POOL HELPERS (v6.2: 全面板随池轮换 — 标的唯一来源 DATA.pool, 轮换后自动生效)
+// =====================
+const PALETTE = ['#00E5FF', '#B388FF', '#2EBD85', '#F0B90B', '#F6465D', '#7E57C2', '#FF7043'];
+function poolList() { // [{symbol, weight_pct, session}]
+  const p = (DATA.pool && Array.isArray(DATA.pool.pool)) ? DATA.pool.pool : [];
+  return p.length ? p : [{ symbol: 'SNDK' }, { symbol: 'SPCX' }]; // 与后端同回退 (未桥接)
+}
+function poolSyms() { return poolList().map(x => x.symbol); }
+function poolWeight(sym) {
+  const r = poolList().find(x => x.symbol === sym);
+  return (r && r.weight_pct != null) ? r.weight_pct + '%' : '--';
+}
+function poolColor(sym) {
+  const i = poolSyms().indexOf(sym);
+  return PALETTE[i >= 0 ? i % PALETTE.length : 0];
+}
+function sessOf(sym) {
+  const r = poolList().find(x => x.symbol === sym);
+  return (r && r.session) || 'US';
+}
+// 会话定义 = signal_builder 冻结口径: US 入场 14/15/16 时 EOD 20:00; KR 入场 1/2/3 时 EOD 06:00
+const SESSIONS = {
+  US: { entryHours: [14, 15, 16], entryText: '14:00-16:59', eodH: 20, eodText: '20:00' },
+  KR: { entryHours: [1, 2, 3],   entryText: '01:00-03:59', eodH: 6,  eodText: '06:00' },
+};
+function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
+  const g = { US: [], KR: [] };
+  poolSyms().forEach(s => g[sessOf(s)].push(s));
+  return g;
+}
+// FROZEN PARAMS 第 3 行 — 权重与时段随池/会话组动态生成
+function renderParams() {
+  const el = document.getElementById('params-text');
+  if (!el) return;
+  const g = poolGroups();
+  const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
+  const sess = ['US', 'KR'].filter(k => g[k].length)
+    .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · EOD ' + SESSIONS[k].eodText + ' hard flat')
+    .join(' · ');
+  el.innerHTML =
+    'MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)<br>' +
+    'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%<br>' +
+    'leverage 2.0x · ' + wtxt + ' · ' + (sess || '--');
 }
 
 async function fetchFreshness() {
@@ -842,8 +966,7 @@ const MKT_STATE = { bull: 'VOL BREAKOUT', bear: 'VOL BREAKDOWN', chop: 'LOW VOL 
 function renderMarkets() {
   const el = document.getElementById('markets-body');
   if (!el) return;
-  const symbols = ['SNDK', 'SPCX'];
-  const colors = { SNDK: '#00E5FF', SPCX: '#B388FF' };
+  const symbols = poolSyms(); // v6.2: 随池轮换
   let html = '';
 
   symbols.forEach(sym => {
@@ -876,7 +999,7 @@ function renderMarkets() {
       const line = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
       const area = line + ` L${w - pad},${h - pad} L${pad},${h - pad} Z`;
       const last = pts[pts.length - 1];
-      const c = colors[sym] || '#00E5FF';
+      const c = poolColor(sym);
       sparkHTML = `
         <svg class="mkt-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
           <defs><linearGradient id="mktGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
@@ -930,34 +1053,50 @@ function renderSessionPanel() {
   const openH = 9 + Math.abs(nyOffsetH) + 1;   // 9:30 ET -> 13:30 UTC 夏令时 / 14:30 UTC 冬令时
 
   let state, pillClass, detail;
-  if (h < openH || (h === openH && m < 30)) {
-    state = 'PRE-MARKET';
-    pillClass = 'dim';
-    detail = `美股未开盘 (9:30 ET = ${openH}:30 UTC, ${isDst ? '夏令时' : '冬令时'})。入场窗 14:00-16:59 UTC (冻结) 开启。`;
-  } else if (h < openH + 1) {
-    state = 'OPENING BAR';
-    pillClass = 'amber';
-    // P8 修复 (2026-08-22 回炉): 删除"不入场"断言 — 与冻结 ENTRY_HOURS=[14,15,16] 矛盾(开盘 bar 可落在入场窗内)
-    detail = `开盘所在 1H bar (${openH}:00-${openH + 1}:00 UTC) 走盘中，等待整小时收盘确认。`;
-  } else if (h < 17) {
-    state = 'ENTRY WINDOW';
-    pillClass = 'green';
-    const bars = h === 14 ? '14:00 bar 信号评估中' : h === 15 ? '15:00 bar 信号评估中' : '16:00 bar 信号评估中 (最后一根)';
-    detail = `入场窗口进行中 — ${bars}，信号在 bar 闭合后 5 分钟内确认。`;
-    if (!isDst) detail += `<br>⚠ 冬令时: 开盘为 14:30 UTC，14:00 bar 即开盘 bar，口径与夏令时回测不同 — 待冬季数据再验证。`;
-  } else if (h < 20) {
-    state = 'MANAGE ONLY';
-    pillClass = 'amber';
-    detail = '入场窗已关闭 (17:00 UTC)。仅持仓管理：移动止损 / 超时出场。';
-  } else {
-    state = 'EOD FLAT';
-    pillClass = 'dim';
-    detail = '20:00 UTC 硬平仓线已过 — 所有持仓应已离场，等待明日 14:00 入场窗。';
+  // v6.2: 双会话 — 每组独立判定 (KR 入场 01-03 时 EOD 06:00 / US 入场 14-16 时 EOD 20:00)
+  // 状态优先级: 入场窗 > 管理 > 盘前 > EOD (pill 取最活跃组)
+  const g = poolGroups();
+  const rank = { 'ENTRY WINDOW': 0, 'MANAGE ONLY': 1, 'PRE-SESSION': 2, 'EOD FLAT': 3 };
+  const lines = [];
+  let best = null;
+  ['KR', 'US'].forEach(k => {
+    if (!g[k].length) return;
+    const S = SESSIONS[k];
+    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
+    let st, pc;
+    if (h < e0) {
+      st = 'PRE-SESSION'; pc = 'dim';
+      detail = `未到入场窗 — ${S.entryText} UTC 开启。`;
+    } else if (h <= e1) {
+      st = 'ENTRY WINDOW'; pc = 'green';
+      detail = `入场窗进行中 — ${String(h).padStart(2, '0')}:00 bar 信号评估中${h === e1 ? ' (最后一根)' : ''}。`;
+    } else if (h < S.eodH) {
+      st = 'MANAGE ONLY'; pc = 'amber';
+      detail = `入场窗已关闭 — 仅持仓管理 (SL/TP/移动止损)。`;
+    } else {
+      st = 'EOD FLAT'; pc = 'dim';
+      detail = `${S.eodText}:00 UTC 硬平仓线已过 — 等待下轮 ${S.entryText} 入场窗。`;
+    }
+    lines.push(`<b>${k}</b> <span style="opacity:.6">(${g[k].join(' ')})</span>: ${detail}`);
+    if (!best || rank[st] < rank[best.state]) best = { state: st, pillClass: pc };
+  });
+  if (!lines.length) lines.push('池为空 — 未桥接');
+
+  // US 组附加显示层信息: 美东开盘换算 + 冬令时口径提醒 (仅显示, 不改冻结窗口)
+  if (g.US.length) {
+    const isDst = nyOffsetH === -4;
+    if (h < openH || (h === openH && m < 30)) {
+      lines.push(`<span style="opacity:.65">美股 9:30 ET = ${openH}:30 UTC (${isDst ? '夏令时' : '冬令时'})</span>`);
+    } else if (!isDst && h >= 14 && h < 17) {
+      lines.push('<span style="color:#f0b90b">⚠ 冬令时: 开盘为 14:30 UTC, 14:00 bar 即开盘 bar — 口径与夏令时回测不同</span>');
+    }
   }
+  state = best ? best.state : 'STANDBY';
+  pillClass = best ? best.pillClass : 'dim';
 
   if (pillEl) { pillEl.className = `phase-pill ${pillClass}`; pillEl.textContent = state; }
   if (nyEl) nyEl.textContent = `NY ${String(nyH).padStart(2, '0')}:${String(nyM).padStart(2, '0')}`;
-  if (detailEl) detailEl.innerHTML = detail;
+  if (detailEl) detailEl.innerHTML = lines.join('<br>');
 }
 
 // =====================
@@ -1080,11 +1219,10 @@ function renderEquityChart() {
 function renderFactorGauges() {
   const container = document.getElementById('factor-bars');
   if (!DATA.factors || DATA.factors.length === 0) {
-    container.innerHTML = emptyHTML('信号引擎待命中 — 入场窗 14:00-16:59 UTC');
+    container.innerHTML = emptyHTML('信号引擎待命中 — 入场窗 US 14:00-16:59 / KR 01:00-03:59 UTC');
     return;
   }
   let html = '';
-  const weights = { SNDK: '75%', SPCX: '25%' };
 
   DATA.factors.forEach(f => {
     const sig = f.signal || 'FLAT';
@@ -1096,7 +1234,7 @@ function renderFactorGauges() {
     html += `
       <div class="factor-row">
         <span class="factor-sym">${f.symbol}</span>
-        <span style="font-size:10px;color:var(--text3);width:36px">${weights[f.symbol] || ''}</span>
+        <span style="font-size:10px;color:var(--text3);width:36px">${poolWeight(f.symbol)}</span>
         <div style="flex:1;display:flex;align-items:center;gap:10px;font-size:10px;color:var(--text2)">
           <span>bar ${String(f.bar).replace('T', ' ').slice(5, 16)}</span>
           <span>SL@<span style="color:${sig === 'FLAT' ? 'var(--text3)' : 'var(--red)'}">${f.sl_price ? fmtPrice(f.sl_price) : '--'}</span></span>
@@ -1276,7 +1414,8 @@ function renderTrades() {
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
 }
 function renderPositions() {
-  const symbols = ['SNDK', 'SPCX'];
+  // v6.2: 池内标的 ∪ 实际持仓 (轮换切换期, 已出池标的的存量仓位仍显示)
+  const symbols = [...new Set([...poolSyms(), ...Object.keys(DATA.positions || {})])];
   let html = '<div class="pos-container">';
   symbols.forEach(sym => {
     const p = DATA.positions[sym];
@@ -1621,7 +1760,7 @@ setInterval(updateClock, 1000);
 updateClock();
 
 // =====================
-// ENTRY WINDOW COUNTDOWN (dual_mode_1h: 窗口 14:00-16:59 UTC)
+// ENTRY WINDOW COUNTDOWN (v6.2: 双会话 — 池内各组最近时点: 窗内→bar 闭合, 窗外→下次开启)
 // =====================
 function updateCountdown() {
   const now = new Date();
@@ -1630,26 +1769,39 @@ function updateCountdown() {
   const subEl = document.getElementById('countdown-sub');
   const labelEl = document.getElementById('countdown-label');
 
-  // 计算下一个关键时点: 窗口内 -> 下一根评估 bar 闭合; 窗口后 -> 明日 14:00
-  let target, label;
-  if (utcH >= 14 && utcH < 17) {
-    target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcH + 1, 0, 0));
-    label = `bar ${String(utcH).padStart(2,'0')}:00 闭合确认`;
-    if (labelEl) labelEl.textContent = 'ENTRY WINDOW ACTIVE — BAR CLOSE IN';
-  } else {
-    const tomorrow = utcH >= 17;
-    target = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (tomorrow ? 1 : 0), 14, 0, 0));
-    label = '入场窗开启';
-    if (labelEl) labelEl.textContent = 'NEXT ENTRY WINDOW (14:00 UTC)';
-  }
-  const diff = Math.max(0, target - now);
+  const g = poolGroups();
+  const cands = [];
+  ['KR', 'US'].forEach(k => {
+    if (!g[k].length) return;
+    const S = SESSIONS[k];
+    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
+    if (utcH >= e0 && utcH <= e1) {
+      cands.push({
+        t: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcH + 1, 0, 0),
+        label: `${k} bar ${String(utcH).padStart(2, '0')}:00 闭合确认`,
+        head: `ENTRY WINDOW ACTIVE (${k}) — BAR CLOSE IN`,
+      });
+    } else {
+      const passed = utcH > e1;
+      cands.push({
+        t: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (passed ? 1 : 0), e0, 0, 0),
+        label: `${k} 入场窗开启`,
+        head: `NEXT ENTRY WINDOW (${k} ${String(e0).padStart(2, '0')}:00 UTC)`,
+      });
+    }
+  });
+  if (!cands.length || !el) { if (labelEl) labelEl.textContent = 'NEXT ENTRY WINDOW'; return; }
+  cands.sort((a, b) => a.t - b.t);
+  const target = cands[0];
+
+  const diff = Math.max(0, target.t - now.getTime());
   const h = Math.floor(diff / 3600000);
   const m = Math.floor((diff % 3600000) / 60000);
   const s = Math.floor((diff % 60000) / 1000);
   el.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-  if (h === 0 && m < 10) el.className = 'countdown-val urgent';
-  else el.className = 'countdown-val';
-  subEl.textContent = label;
+  el.className = 'countdown-val' + (h === 0 && m < 10 ? ' urgent' : '');
+  if (labelEl) labelEl.textContent = target.head;
+  if (subEl) subEl.textContent = target.label;
 }
 setInterval(updateCountdown, 1000);
 updateCountdown();
@@ -1850,6 +2002,7 @@ async function pollSlow() {
     fetchPriceHistory(),
     fetchDataCenter(),
     fetchSystemStatus(),
+    fetchPool(),
   ]);
   renderRisk();
   renderFreshness();
@@ -1857,6 +2010,8 @@ async function pollSlow() {
   renderMarkets();
   renderDataCenter();
   renderSystemInfo();
+  renderPool();
+  renderParams();
   updateTopbar();
 }
 
@@ -1879,6 +2034,7 @@ async function init() {
     fetchDataCenter(),
     fetchSystemStatus(),
     fetchMarketRadar(),
+    fetchPool(),
   ]);
 
   renderStats();
@@ -1894,6 +2050,8 @@ async function init() {
   renderFactorGauges();
   renderMarkets();
   renderSessionPanel();
+  renderPool();
+  renderParams();
   updateTodayPnl();
   updateTopbar();
   markUpdated();

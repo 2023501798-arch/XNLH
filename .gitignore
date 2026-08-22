@@ -26,6 +26,7 @@ shabi/
 
 # Locks / cache
 quant/*.lock
+dca/*.lock
 tmp_cache/
 
 # Generated HTML deliverable packages

@@ -8,7 +8,7 @@ import json
 import time
 import threading
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 from config import EQUITY_LOG_FILE, EQUITY_LOG_INTERVAL, EQUITY_LOG_MAX_POINTS, STATE_DIR
@@ -65,7 +65,7 @@ class EquityTracker:
                 }
 
             entry = {
-                'time': datetime.now().isoformat(),
+                'time': datetime.now(timezone.utc).isoformat(),
                 'equity': total_value,
                 'assets': asset_data,
             }

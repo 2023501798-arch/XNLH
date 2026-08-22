@@ -1385,6 +1385,14 @@ class TradingEngine:
             # Sync real positions to shadow_positions table for dashboard display
             if self.mode != 'shadow':
                 with get_connection("trading_log.db") as conn:
+                    # 2026-08-23 部署实测: 全新账本不含 shadow 时代表, 每周期刷
+                    # no such table — 按需建表 (schema 与 state.py/旧库一致)
+                    conn.execute('''CREATE TABLE IF NOT EXISTS shadow_positions (
+                        symbol TEXT PRIMARY KEY, side TEXT, quantity REAL,
+                        entry_price REAL, entry_time TEXT,
+                        unrealized_pnl REAL DEFAULT 0)''')
+                    conn.execute('''CREATE TABLE IF NOT EXISTS shadow_state (
+                        key TEXT PRIMARY KEY, value TEXT)''')
                     conn.execute('DELETE FROM shadow_positions')
                     for sym, pos in positions.items():
                         conn.execute('INSERT OR REPLACE INTO shadow_positions VALUES (?,?,?,?,?,?)',

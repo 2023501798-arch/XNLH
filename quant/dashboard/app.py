@@ -1,9 +1,10 @@
 """
-XNLH Dashboard — Dual-Mode 1H Shadow Trading Monitor (SNDK/SPCX)
-=================================================================
+XNLH Dashboard — Dual-Mode 1H Trading Monitor (active pool)
+============================================================
 Reads from trading_log.db and alpha_os.db
+标的列表来自 pool_symbols 表 (引擎同一数据源), 轮换后面板自动跟随, 无需改代码。
 """
-import sys, os, sqlite3, subprocess, shutil
+import sys, os, sqlite3, subprocess, shutil, time, json
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from flask import Flask, render_template, jsonify, request, Response
@@ -19,6 +20,7 @@ if _project_root not in sys.path:
 
 # Symbol universe from central config (single source of truth)
 from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG
+from trading.signal_builder import _is_korean_symbol  # v6.2: KR/US 会话分组 (与引擎同一判定)
 
 app = Flask(__name__)
 
@@ -64,6 +66,47 @@ def query_db(db_path, sql, params=()):
         return [dict(r) for r in rows]
     except Exception as e:
         return [{'error': str(e)}]
+
+
+# ===== 活动交易池 (v6.2 2026-08-22: 面板随池轮换, 不再引用启动时固化的 UNIVERSE) =====
+# UNIVERSE 是模块级导入, 引擎周二重载换池后 dashboard 进程不会刷新 — 必须直读
+# pool_symbols 表 (引擎 load_pool_overrides 同一数据源), 60s 缓存 (轮换周期 14 天)。
+_POOL_CACHE = {'ts': 0.0, 'rows': None}
+_POOL_TTL = 60
+
+
+def active_pool():
+    """返回 [{'symbol':..., 'weight_pct':...}, ...]; 表空/异常回退代码默认池。"""
+    now = time.time()
+    if _POOL_CACHE['rows'] is not None and now - _POOL_CACHE['ts'] < _POOL_TTL:
+        return _POOL_CACHE['rows']
+    rows = []
+    for r in query_db(DB_TRADING, 'SELECT symbol, config FROM pool_symbols'):
+        if 'error' in r:
+            break  # 表不存在 = 未桥接, 走代码默认池
+        w = None
+        try:
+            w = round(float(json.loads(r['config']).get('weight', 0)) * 100)
+        except Exception:
+            pass
+        rows.append({'symbol': r['symbol'], 'weight_pct': w})
+    if not rows:
+        rows = [{'symbol': s, 'weight_pct': None} for s in UNIVERSE]
+    _POOL_CACHE.update(ts=now, rows=rows)
+    return rows
+
+
+def pool_symbols():
+    return [r['symbol'] for r in active_pool()]
+
+
+def trade_symbols():
+    """交易记录过滤集 = 当前池 ∪ 默认池 ∪ 历史成交过的标的 (轮换后旧标的记录不消失)。"""
+    syms = set(pool_symbols()) | set(UNIVERSE)
+    for r in query_db(DB_TRADING, 'SELECT DISTINCT symbol FROM trades'):
+        if 'error' not in r:
+            syms.add(r['symbol'])
+    return sorted(syms)
 
 
 def _normalize_ts_to_utc(ts_str):
@@ -216,8 +259,9 @@ def api_orders():
 
 @app.route('/api/trades')
 def api_trades():
-    # P0-21: Filter out reconciliation entries, incomplete trades, and non-universe symbols
-    universe_list = ','.join(repr(s) for s in UNIVERSE)
+    # P0-21: Filter out reconciliation entries and incomplete trades
+    # v6.2: 标的集 = 当前池 ∪ 默认池 ∪ 历史成交 (轮换后旧标的交易记录保留)
+    universe_list = ','.join(repr(s) for s in trade_symbols())
     return jsonify(query_db(DB_TRADING, f"""
         SELECT * FROM trades 
         WHERE exit_price IS NOT NULL 
@@ -261,8 +305,9 @@ def api_intents():
 
 @app.route('/api/data_status')
 def api_data_status():
-    placeholders = ','.join('?' for _ in UNIVERSE)
-    ohlcv = query_db(DB_ALPHA, f'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h WHERE symbol IN ({placeholders}) GROUP BY symbol', UNIVERSE)
+    syms = pool_symbols()
+    placeholders = ','.join('?' for _ in syms)
+    ohlcv = query_db(DB_ALPHA, f'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h WHERE symbol IN ({placeholders}) GROUP BY symbol', syms)
     return jsonify({'ohlcv_1h': ohlcv})
 
 
@@ -280,7 +325,7 @@ def _bg_price_fetcher():
                 'options': {'defaultType': 'future'},
                 'timeout': 4000,
             })
-            symbols = [f'{s}/USDT:USDT' for s in UNIVERSE]
+            symbols = [f'{s}/USDT:USDT' for s in pool_symbols()]  # v6.2: 随池轮换 (60s 缓存)
             tickers = exchange.fetch_tickers(symbols)
             prices = {}
             for sym_full, ticker in tickers.items():
@@ -317,7 +362,7 @@ def get_realtime_prices():
         return PRICE_CACHE['data']
     # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
-    for sym in UNIVERSE:
+    for sym in pool_symbols():
         try:
             rows = query_db(DB_ALPHA, "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(sym,))
             if rows:
@@ -444,8 +489,8 @@ def api_position_monitor():
 def api_trade_stats():
     """聚合交易统计 — 用于 V5 面板 Stats Bar。"""
     try:
-        # 全量已平仓交易统计
-        universe_list = ','.join(repr(s) for s in UNIVERSE)
+        # 全量已平仓交易统计 (v6.2: 标的集同 /api/trades — 历史记录不随轮换消失)
+        universe_list = ','.join(repr(s) for s in trade_symbols())
         rows = query_db(DB_TRADING, f"""
             SELECT 
                 COUNT(*) as total_trades,
@@ -554,7 +599,7 @@ def api_factors():
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
 
         conn = sqlite3.connect(DB_ALPHA, timeout=10)
-        for symbol in UNIVERSE:
+        for symbol in pool_symbols():  # v6.2: 信号面板随池轮换
             # P2: 镜像 alpha_engine — 每标的各取 200 根 (原实现全标的共享 400 行, 窗口不一致)
             ohlcv_raw = pd.read_sql_query(
                 "SELECT ts, symbol, open, high, low, close FROM ohlcv_1h "
@@ -593,7 +638,7 @@ def api_factors():
             pass
         # P2 修复 (2026-08-22 回炉): results 可能已部分填充, 先清空再追加占位, 避免重复行
         results.clear()
-        for symbol in UNIVERSE:
+        for symbol in pool_symbols():
             results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
 
     return jsonify(results)
@@ -603,7 +648,7 @@ def api_factors():
 def api_price_history():
     """近 48 根 1H close — dual_mode 面板价格趋势图。"""
     results = {}
-    for sym in UNIVERSE:
+    for sym in pool_symbols():
         rows = query_db(DB_ALPHA, "SELECT ts, close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", params=(sym,))
         if rows:
             rows.reverse()
@@ -770,13 +815,13 @@ def api_data_center():
 
 @app.route('/api/market_radar')
 def api_market_radar():
-    """dual_mode_1h 标的市场雷达 (SNDK, SPCX) — 读 alpha_os.db, 纯规则无 LLM。"""
+    """dual_mode_1h 标的市场雷达 (活动池) — 读 alpha_os.db, 纯规则无 LLM。"""
     radar = []
     try:
         conn = sqlite3.connect(DB_ALPHA, timeout=5)
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
-        for s in UNIVERSE:
+        for s in pool_symbols():
             df = pd.read_sql(f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol='{s}' ORDER BY ts DESC LIMIT 30", conn)
             if df.empty:
                 continue
@@ -888,6 +933,124 @@ def api_risk_status():
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
         'recent_cb_events': cb_events,
     })
+
+
+# ===== POOL / ROTATION / UNIVERSE (v6.1 2026-08-23: 选股桥接可视化) =====
+UNIVERSE_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'universe', 'universe.db')
+STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'stock_perp.db')
+
+
+def _age_hours(ts_str):
+    """'YYYY-MM-DD HH:MM:SS' / ISO'T' 格式 → 距今小时数; 失败 None"""
+    try:
+        s = str(ts_str).replace('T', ' ')[:19]
+        t = datetime.strptime(s, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        return round((datetime.now(timezone.utc) - t).total_seconds() / 3600, 1)
+    except Exception:
+        return None
+
+
+def _age_hours_ms(ts_ms):
+    try:
+        return round((datetime.now(timezone.utc).timestamp() - float(ts_ms) / 1000) / 3600, 1)
+    except Exception:
+        return None
+
+
+@app.route('/api/pool')
+def api_pool():
+    """交易池/桥接/轮换/双库新鲜度 — universe→trading 全链可视化 (2026-08-23)"""
+    import json as _json
+    from datetime import timedelta
+    out = {'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')}
+
+    # 1. 引擎交易池 (桥接写入 pool_symbols, 引擎重启时装载)
+    pool = []
+    for r in query_db(DB_TRADING, 'SELECT symbol, config, updated_at FROM pool_symbols'):
+        if 'error' in r:
+            break  # 表不存在 = 新账本未桥接, 走代码默认池
+        try:
+            d = _json.loads(r['config'])
+            w = d.get('weight')
+            pool.append({'symbol': r['symbol'], 'weight': w,
+                         'weight_pct': round(float(w) * 100) if w is not None else None,
+                         'session': 'KR' if _is_korean_symbol(r['symbol']) else 'US',
+                         'step_size': d.get('step_size'), 'min_qty': d.get('min_qty'),
+                         'price_precision': d.get('price_precision'),
+                         'source': d.get('_source', 'default'),
+                         'bridged_at': r['updated_at']})
+        except Exception:
+            continue
+    out['pool'] = pool
+    out['pool_source'] = f'bridge v2 Top{len(pool)}' if pool else 'default SNDK/SPCX (未桥接)'
+
+    # 2. 引擎上次重启时点 (= 池装载时点)
+    try:
+        r = subprocess.run(['systemctl', 'show', 'xnlh-real', '--property=ActiveEnterTimestamp'],
+                           capture_output=True, text=True, timeout=5)
+        out['engine_restarted_at'] = r.stdout.strip().split('=', 1)[-1].strip()
+    except Exception:
+        out['engine_restarted_at'] = ''
+
+    # 3. 轮换日程: next = 第一个 ≥ last+14d 的周二 (cron 只在周二跑)
+    rot = {'interval_days': 14, 'cron': '周二 12:00 UTC 选股管线 → 12:30 UTC 引擎自动重载'}
+    try:
+        kv = {r['k']: r['v'] for r in
+              query_db(UNIVERSE_DB, 'SELECT k AS k, v AS v FROM kv') if 'error' not in r}
+        rot['last'] = kv.get('last_rotation_date', '')
+        if rot['last']:
+            d0 = datetime.strptime(rot['last'], '%Y-%m-%d').date() + timedelta(days=14)
+            while d0.weekday() != 1:  # Tuesday
+                d0 += timedelta(days=1)
+            rot['next'] = d0.isoformat()
+            rot['days_until'] = (d0 - datetime.now(timezone.utc).date()).days
+    except Exception:
+        pass
+    out['rotation'] = rot
+
+    # 4. universe 状态分布 + 生产池最新评分
+    try:
+        out['universe_states'] = [r for r in query_db(
+            UNIVERSE_DB, 'SELECT state, COUNT(*) AS n FROM symbols GROUP BY state') if 'error' not in r]
+    except Exception:
+        out['universe_states'] = []
+    prod = []
+    for r in query_db(UNIVERSE_DB, '''
+            SELECT s.base_asset AS sym, a.eval_date AS ed, a.quality_score AS q,
+                   a.expectancy_30d AS exp, a.lifecycle AS lc
+            FROM symbols s
+            JOIN asset_scores a ON (a.symbol = s.symbol OR a.symbol = s.base_asset)
+            WHERE s.state='PRODUCTION'
+              AND a.eval_date = (SELECT MAX(eval_date) FROM asset_scores
+                                 WHERE symbol = s.symbol OR symbol = s.base_asset)'''):
+        if 'error' in r:
+            break
+        prod.append(r)
+    out['production'] = prod
+
+    # 5. 双库新鲜度 (alpha_os 池内标的 / stock_perp 选股库)
+    syms = [p['symbol'] for p in pool] or ['SNDK', 'SPCX']
+    fresh = []
+    for s in syms:
+        r = query_db(DB_ALPHA, 'SELECT MAX(ts) AS m FROM ohlcv_1h WHERE symbol=?', (s,))
+        m = r[0].get('m') if r and 'error' not in r[0] else None
+        fresh.append({'symbol': s, 'max_ts': m, 'age_h': _age_hours(m)})
+    out['alpha_freshness'] = fresh
+    sp = {}
+    r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv WHERE interval='1h'")
+    if r and 'error' not in r[0]:
+        sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n']}
+    out['stock_perp'] = sp
+
+    # 6. 上次引擎自动重载日志
+    try:
+        p = os.path.join(os.environ['XNLH_DATA_DIR'], 'logs', 'engine_restart.log')
+        if os.path.exists(p):
+            lines = open(p, encoding='utf-8', errors='replace').read().strip().splitlines()
+            out['last_reload_log'] = lines[-1][:120] if lines else ''
+    except Exception:
+        pass
+    return jsonify(out)
 
 
 if __name__ == '__main__':
