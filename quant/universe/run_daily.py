@@ -198,6 +198,35 @@ def step4_rotate(force=False):
     conn.close()
 
 
+def step45_bridge():
+    """选股池 → 交易模块 桥接 (2026-08-22 验收立项)
+
+    把当前 PRODUCTION 池同步进交易配置 (等权分配, 精度三级回退解析)。
+    失败不阻断管线, 但大声告警 — 配置不同步时交易侧继续按旧池运行,
+    属可容忍的降级而非数据风险。引擎为重启装载制: 换池后由运维在
+    安全时段(避开 14-16UTC)重启生效。
+    """
+    print("\n" + "=" * 70)
+    print("  Step 4.5: Pool Bridge (universe -> trading)")
+    print("=" * 70)
+    try:
+        from trading.pool_bridge import sync_pool, to_base
+        conn = sqlite3.connect(_DB_PATH)
+        rows = conn.execute(
+            "SELECT symbol FROM symbols WHERE state='PRODUCTION'").fetchall()
+        conn.close()
+        pool = sorted(to_base(r[0]) for r in rows)
+        if not pool:
+            print("  生产池为空, 跳过桥接")
+            return
+        report = sync_pool(pool, persist=True)
+        print(f"  同步 {len(pool)} 标的: added={report['added']} "
+              f"removed={report['removed']}")
+        print("  引擎需在安全时段重启以装载新池 (避开 14-16UTC)")
+    except Exception as e:
+        print(f"  [PoolBridge] FAILED (非阻断): {type(e).__name__}: {e}")
+
+
 def step5_report():
     """生成每日报告"""
     print("\n" + "=" * 70)
@@ -230,6 +259,7 @@ def main():
     step3_score()
     step35_v2_pipeline()
     step4_rotate(force=force_rotate)
+    step45_bridge()
     step5_report()
 
     print("\n" + "=" * 70)

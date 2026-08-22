@@ -55,7 +55,22 @@ def a_select_pool():
     if len(pool) < 3:
         raise RuntimeError(f'池子过小: {len(pool)}')
     syms = [p['symbol'] for p in pool]
-    return f'{len(pool)} 标的 @ {row[0]}: {",".join(syms[:5])}'
+
+    # 验收 note (2026-08-22): 自动为选出的标的装配交易配置 —
+    # 精度三级回退 (symbols 表 → 价格推导 → 冻结默认), persist=False
+    # 只更新内存, 让 [D] 执行层下单走正确 stepSize/precision。
+    from trading.pool_bridge import sync_pool, to_base
+    bases = [to_base(s) for s in syms]
+    report = sync_pool(bases, persist=False)
+
+    from trading.strategy_config import SYMBOL_CONFIG
+    for b in bases:
+        cfg = SYMBOL_CONFIG.get(b)
+        if not cfg or cfg.get('step_size', 0) <= 0:
+            raise RuntimeError(f'{b} 桥接装配失败: {cfg}')
+
+    src = {SYMBOL_CONFIG[b].get('_source', '?') for b in bases}
+    return f'{len(pool)} 标的 @ {row[0]}: {",".join(syms[:5])} | 精度来源 {sorted(src)}'
 # select_pool 内部用 sqlite3.connect(db_path) 直连, 依赖 _DB_PATH 存在
 
 

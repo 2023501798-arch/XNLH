@@ -51,6 +51,97 @@ def get_min_cost(symbol):
 def get_price_precision(symbol):
     return SYMBOL_CONFIG.get(symbol, {}).get('price_precision', 4)
 
+def register_symbol(symbol: str, config: Dict[str, Any], weight: float = None,
+                    persist: bool = True):
+    """注册或动态更新标的交易配置 (选股池桥接入口, 2026-08-22 验收立项)
+
+    - SYMBOL_CONFIG 原地更新 (USDT 全名与 base 双别名)
+    - weight 给定时: 原地更新 WEIGHTS (portfolio.FIXED_IC 是同一对象引用,
+      原地改才能让组合层当期生效) 并同步 UNIVERSE 活跃列表
+    - persist=True 时写入 trading_log.db pool_symbols 表, 引擎重启后自动装载
+    """
+    SYMBOL_CONFIG[symbol] = config
+    base = symbol.replace('USDT', '')
+    if base != symbol:
+        SYMBOL_CONFIG.setdefault(base, config)
+    if weight is not None:
+        config['weight'] = float(weight)
+        WEIGHTS[symbol] = float(weight)
+        if base != symbol:
+            WEIGHTS.setdefault(base, float(weight))
+        if symbol not in UNIVERSE:
+            UNIVERSE.append(symbol)
+    if persist:
+        try:
+            import json as _json
+            from trading.db import get_connection
+            with get_connection("trading_log.db") as conn:
+                conn.execute(
+                    '''CREATE TABLE IF NOT EXISTS pool_symbols (
+                        symbol TEXT PRIMARY KEY,
+                        config TEXT NOT NULL,
+                        updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                    )''')
+                conn.execute(
+                    'INSERT OR REPLACE INTO pool_symbols (symbol, config) VALUES (?, ?)',
+                    (symbol, _json.dumps(config, sort_keys=True)))
+                conn.execute("DELETE FROM pool_symbols WHERE symbol=?", (base,))
+                conn.commit()
+        except Exception as e:
+            # 持久化失败不阻断内存生效 — 但要喊出来, 重启后会回退旧池
+            print(f'  [PoolBridge] WARNING: {symbol} 配置持久化失败: {e}')
+
+
+def load_pool_overrides():
+    """启动时从 trading_log.db 装载桥接池配置 (2026-08-22 验收)
+
+    覆盖顺序: 代码字面量(引导默认) ← pool_symbols 表。任何数据库异常静默
+    回退字面量默认 (fail-open 到已知安全值 SNDK/SPCX)。引擎为资金安全采用
+    重启装载制, 不做热切换 — 换池后由运维在安全时段(避开 14-16UTC)重启。
+    """
+    try:
+        import json as _json
+        from trading.db import get_connection
+        with get_connection("trading_log.db") as conn:
+            conn.execute(
+                '''CREATE TABLE IF NOT EXISTS pool_symbols (
+                    symbol TEXT PRIMARY KEY,
+                    config TEXT NOT NULL,
+                    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+                )''')
+            rows = conn.execute('SELECT symbol, config FROM pool_symbols').fetchall()
+        if not rows:
+            return 0
+        for sym, cfg_json in rows:
+            cfg = _json.loads(cfg_json)
+            SYMBOL_CONFIG[sym] = cfg
+            base = sym.replace('USDT', '')
+            if base != sym:
+                SYMBOL_CONFIG.setdefault(base, cfg)
+        fresh = _active_pool_symbols(rows)
+        UNIVERSE[:] = fresh
+        WEIGHTS.clear()
+        for sym in fresh:
+            WEIGHTS[sym] = float(SYMBOL_CONFIG[sym].get('weight', 1.0 / len(fresh)))
+        return len(fresh)
+    except Exception as e:
+        print(f'  [PoolBridge] 池配置装载失败, 使用代码默认池: {e}')
+        return 0
+
+
+def _active_pool_symbols(rows):
+    seen = []
+    for sym, cfg_json in rows:
+        cfg = {}
+        try:
+            import json as _json2
+            cfg = _json2.loads(cfg_json)
+        except Exception:
+            pass
+        if cfg.get('active', True) and sym not in seen:
+            seen.append(sym)
+    return seen
+
 
 @dataclass
 class StrategyVersion:
