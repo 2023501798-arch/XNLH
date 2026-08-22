@@ -1,12 +1,14 @@
 """
 Code Check — 一键代码检验门禁 (git 前必跑)
 ============================================
-聚合五道检查, 任一失败退出码非零:
-  1. SYNTAX   全活跃 Python 文件 ast.parse
-  2. TESTS    pytest quant/tests (真测试套件)
-  3. INTEGRAT 选股<->交易全链 verify_integration.py (EXIT=0)
-  4. DATA     四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
-  5. BLIND    v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
+聚合六道检查, 任一失败退出码非零:
+  1. BLIND    v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
+  2. DATA     四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
+  3. SYNTAX   全活跃 Python 文件 ast.parse
+  4. F821     ruff 未定义名称扫描 (py_compile 查不出 NameError;
+              C-1 与 V24.2 两次成交路径漏网均属此类, 验收强制要求)
+  5. TESTS    pytest quant/tests (真测试套件)
+  6. INTEGRAT 选股<->交易全链 verify_integration.py (EXIT=0)
 """
 import ast
 import os
@@ -44,6 +46,28 @@ def check_syntax():
                 except SyntaxError as e:
                     bad.append(f"{os.path.relpath(p, QUANT)}:{e.lineno}")
     record('SYNTAX', not bad, f"{count} files" + (f"; BAD: {bad[:3]}" if bad else ''))
+
+
+def check_f821():
+    """F821 未定义名称扫描。ruff 优先用项目 .venv 内的二进制;
+    两处都不可用直接判 FAIL 并给出安装指引 — 本检查因两次实盘路径漏网而设,
+    静默跳过等于没有。"""
+    venv_ruff = os.path.join(ROOT, '.venv', 'Scripts', 'ruff.exe')
+    if not os.path.exists(venv_ruff):
+        venv_ruff = os.path.join(ROOT, '.venv', 'bin', 'ruff')
+    if os.path.exists(venv_ruff):
+        cmd = '"' + venv_ruff + '" check --select F821 --exclude archive,.venv,node_modules quant options dca'
+        ok, out = sh(cmd)
+        bad = [l for l in out.splitlines() if 'F821' in l]
+        detail = (str(len(bad)) + ' undefined' + ('; ' + str(bad[:2]) if bad else '')) if bad else 'all clean'
+        record('F821', ok and not bad, detail)
+        return
+    ok, out = sh(f'"{sys.executable}" -m ruff check --select F821 --exclude archive,.venv,node_modules quant options dca')
+    if 'No module named' in out:
+        record('F821', False, 'ruff 不可用 — 请 pip install ruff (本检查不允许静默跳过)')
+        return
+    bad = [l for l in out.splitlines() if 'F821' in l]
+    record('F821', ok and not bad, (str(len(bad)) + ' undefined') if bad else 'all clean')
 
 
 def check_tests():
@@ -110,6 +134,7 @@ if __name__ == '__main__':
     check_blind(skip='--skip-blind' in sys.argv)
     check_data()
     check_syntax()
+    check_f821()
     check_tests()
     check_integration()
     print('=' * 70)

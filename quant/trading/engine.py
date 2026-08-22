@@ -1197,17 +1197,17 @@ class TradingEngine:
 
 
         # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
-        if order.symbol in _pending_signal_symbols:
+        if order.symbol in pending_symbols:
             self._save_last_signal_hour(order.symbol, sig_period)
             # C-1 修复 (2026-08-22 验收): 删除对已移除属性
             # self.last_signal_hour 的写入 — A8 删了初始化但漏删此处,
             # 每次订单成交必抛 AttributeError, 致交易所 SL/TP 挂单段
             # 永远执行不到。DB 写入(上行)是唯一事实源。
-            _pending_signal_symbols.discard(order.symbol)
+            pending_symbols.discard(order.symbol)
 
         # 策略级动态止损绝对价: 持久化 (重启恢复)
         if order.direction != Direction.FLAT:
-            sig = _sig_map.get(order.symbol)
+            sig = sig_map.get(order.symbol)
             if sig and sig.sl_price:
                 # P0-FIX (2026-08-17): shadow 模式用 self.exchange.positions,
                 # real/paper 模式没有该属性 → 用 hasattr 保护, 统一走 DB 持久化
