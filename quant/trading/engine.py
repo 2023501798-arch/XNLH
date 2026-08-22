@@ -1138,174 +1138,8 @@ class TradingEngine:
                             self.alert.error(f'下单异常: {order.symbol} - {submit_err}')
                             continue
                         if order.status == OrderStatus.FILLED:
-                            self.monitor.log_order(order)
-                            self.order_mgr.on_order_filled(order)
-                            print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
-                            self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
-
-
-                            # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
-                            if order.symbol in _pending_signal_symbols:
-                                self._save_last_signal_hour(order.symbol, sig_period)
-                                # C-1 修复 (2026-08-22 验收): 删除对已移除属性
-                                # self.last_signal_hour 的写入 — A8 删了初始化但漏删此处,
-                                # 每次订单成交必抛 AttributeError, 致交易所 SL/TP 挂单段
-                                # 永远执行不到。DB 写入(上行)是唯一事实源。
-                                _pending_signal_symbols.discard(order.symbol)
-
-                            # 策略级动态止损绝对价: 持久化 (重启恢复)
-                            if order.direction != Direction.FLAT:
-                                sig = _sig_map.get(order.symbol)
-                                if sig and sig.sl_price:
-                                    # P0-FIX (2026-08-17): shadow 模式用 self.exchange.positions,
-                                    # real/paper 模式没有该属性 → 用 hasattr 保护, 统一走 DB 持久化
-                                    if hasattr(self.exchange, 'positions'):
-                                        pos = self.exchange.positions.get(order.symbol)
-                                        if pos is not None:
-                                            pos['stop_price'] = sig.sl_price
-                                    try:
-                                        from trading import state as _st
-                                        _st.set_stop(order.symbol, sig.sl_price)
-                                    except Exception:
-                                        pass
-                                    print(f'    {order.symbol}: dynamic SL @ {sig.sl_price:.4f}')
-
-                            # === P0-A 修复: 条件单优先于日志, 日志写入降级保护 ===
-                            if order.direction != Direction.FLAT:
-                                # 1. 先挂交易所条件单 (最高优先级, 保护资金)
-                                if self.mode in ['real', 'paper']:
-                                    try:
-                                        sl_pct = order.intent.stop_loss if (order.intent and order.intent.stop_loss) else self.risk.default_sl
-                                        sl_side = 'sell' if order.direction == Direction.LONG else 'buy'
-                                        sl_price = order.filled_price * (1 - sl_pct) if order.direction == Direction.LONG else order.filled_price * (1 + sl_pct)
-                                        print(f"    [Engine] Submitting exchange-hosted Stop Loss for {order.symbol} at {sl_price:.4f}...")
-                                        sl_id = self.exchange.submit_stop_loss(order.symbol, sl_side, order.filled_quantity, sl_price)
-                                        if sl_id:
-                                            print(f"    [Engine] Exchange Stop Loss order set successfully: {sl_id}")
-                                            self._save_active_stop_order(order.symbol, 'sl', sl_id, sl_price)
-                                        else:
-                                            print(f"    [Engine] CRITICAL: Failed to submit Exchange Stop Loss order for {order.symbol}!")
-                                            self.alert.error(f"交易所挂单止损失败! 标的: {order.symbol}")
-                                    except Exception as e:
-                                        print(f"    [Engine] Exchange Stop Loss submission error: {e}")
-
-                                    try:
-                                        tp_pct = order.intent.take_profit if (order.intent and order.intent.take_profit) else self.risk.default_tp
-                                        tp_side = 'sell' if order.direction == Direction.LONG else 'buy'
-                                        tp_price = order.filled_price * (1 + tp_pct) if order.direction == Direction.LONG else order.filled_price * (1 - tp_pct)
-                                        print(f"    [Engine] Submitting exchange-hosted Take Profit for {order.symbol} at {tp_price:.4f}...")
-                                        tp_id = self.exchange.submit_take_profit(order.symbol, tp_side, order.filled_quantity, tp_price)
-                                        if tp_id:
-                                            print(f"    [Engine] Exchange Take Profit order set successfully: {tp_id}")
-                                            self._save_active_stop_order(order.symbol, 'tp', tp_id, tp_price)
-                                        else:
-                                            print(f"    [Engine] Failed to submit Exchange Take Profit order for {order.symbol}!")
-                                    except Exception as e:
-                                        print(f"    [Engine] Exchange Take Profit submission error: {e}")
-
-                                # 2. 再写事件日志 (best effort, 失败不阻断后续流程)
-                                try:
-                                    event_log.log_batch([
-                                        (EventType.ORDER_FILLED, order.trade_id, order.symbol, {
-                                            'order_id': order.id,
-                                            'filled_price': order.filled_price,
-                                            'filled_quantity': order.filled_quantity,
-                                            'fee': order.fee,
-                                        }),
-                                        (EventType.POSITION_OPENED, order.trade_id, order.symbol, {
-                                            'direction': order.direction.name,
-                                            'entry_price': order.filled_price,
-                                            'quantity': order.filled_quantity,
-                                        }),
-                                    ])
-                                except Exception as log_err:
-                                    print(f'  [Engine] WARNING: event log write failed (non-fatal): {log_err}')
-                            else:
-                                # FLAT (平仓) - 仅记日志, 不需要挂条件单
-                                try:
-                                    event_log.order_filled(
-                                        order.trade_id, order.symbol, order.id,
-                                        order.filled_price, order.filled_quantity, order.fee
-                                    )
-                                except Exception as log_err:
-                                    print(f'  [Engine] WARNING: event log write failed (non-fatal): {log_err}')
-                            
-                            # Save DataSnapshot Position
-                            try:
-                                snapshot.save_position_snapshot(
-                                    trade_id=order.trade_id,
-                                    symbol=order.symbol,
-                                    direction=order.direction.name,
-                                    entry_price=order.filled_price,
-                                    quantity=order.filled_quantity,
-                                    stop_loss=order.intent.stop_loss if order.intent else 0.05,
-                                    take_profit=order.intent.take_profit if order.intent else 0.05,
-                                    trailing_sl=order.intent.trailing_sl if order.intent else 0.04,
-                                    max_hold_hours=order.intent.timeout_hours if order.intent else 24
-                                )
-                            except Exception as e:
-                                print(f"  [Engine] Snapshot position error: {e}")
-                            
-                            # Log completed trade if position was closed
-                            if trade_info:
-                                entry_time_str = trade_info.get('entry_time', '')
-                                trade_record = TradeRecord(
-                                    id=str(uuid.uuid4())[:8],
-                                    symbol=trade_info['symbol'],
-                                    direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
-                                    alpha_name=self.alpha.factor_name,
-                                    entry_price=trade_info['entry_price'],
-                                    exit_price=trade_info['exit_price'],
-                                    quantity=trade_info['quantity'],
-                                    entry_time=entry_time_str if isinstance(entry_time_str, datetime) else (datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else datetime.now(timezone.utc)),
-                                    exit_time=datetime.now(timezone.utc),
-                                    exit_type=ExitType.SIGNAL,
-                                    pnl=trade_info['pnl'],
-                                    pnl_pct=trade_info['pnl_pct'],
-                                    fee_total=trade_info['fee'],
-                                    score=order.intent.score if order.intent else 0,
-                                    confidence=order.intent.confidence if order.intent else 0,
-                                    reason=order.intent.reason if order.intent else 'Closed',
-                                )
-                                trade_record.trade_id = order.trade_id
-                                self.monitor.log_trade(trade_record)
-                                print(f'    {trade_info["symbol"]}: TRADE CLOSED pnl={trade_info["pnl"]:+.2f} ({trade_info["pnl_pct"]:+.2%})')
-                                self.alert.trade_close(trade_info['symbol'], trade_info['pnl'], trade_info['pnl_pct'], 'signal')
-                                
-                                # Log POSITION_CLOSED
-                                event_log.position_closed(
-                                    order.trade_id,
-                                    trade_info['symbol'],
-                                    trade_record.exit_price,
-                                    trade_record.pnl,
-                                    trade_record.pnl_pct,
-                                    'signal'
-                                )
-
-                        # Save DataSnapshot Exit
-                                try:
-                                    # P1-6: 安全计算 hold_hours — 统一 timezone 处理
-                                    if entry_time_str:
-                                        if isinstance(entry_time_str, datetime):
-                                            entry_dt_calc = entry_time_str
-                                        else:
-                                            entry_dt_calc = datetime.fromisoformat(entry_time_str.replace(' ', 'T'))
-                                        if entry_dt_calc.tzinfo is None:
-                                            entry_dt_calc = entry_dt_calc.replace(tzinfo=timezone.utc)
-                                        hold_hours = (datetime.now(timezone.utc) - entry_dt_calc).total_seconds() / 3600
-                                    else:
-                                        hold_hours = 0
-                                    snapshot.save_exit_snapshot(
-                                        trade_id=order.trade_id,
-                                        symbol=trade_info['symbol'],
-                                        exit_price=trade_record.exit_price,
-                                        exit_type='signal',
-                                        pnl=trade_record.pnl,
-                                        pnl_pct=trade_record.pnl_pct,
-                                        hold_hours=hold_hours
-                                    )
-                                except Exception as e:
-                                    print(f"  [Engine] Snapshot exit error: {e}")
+                            self._finalize_filled_entry(order, trade_info, sig_period,
+                                                        _pending_signal_symbols, _sig_map)
                         else:
                             # P1-FIX (2026-08-17) + C-pending 修复 (2026-08-22 验收):
                             # SUBMITTED = 交易所状态未确认。旧修正注释说"不清 pending",
@@ -1332,8 +1166,9 @@ class TradingEngine:
                                     print(f'    {order.symbol}: update_order error: {_uo_err}')
                                 if _confirmed and order.status == OrderStatus.FILLED:
                                     self.submitted_tracker.pop(order.symbol, None)
-                                    self.order_mgr.on_order_filled(order)
-                                    print(f'    {order.symbol}: SUBMITTED → FILLED (exchange confirmed)')
+                                    print(f'    {order.symbol}: SUBMITTED -> FILLED (exchange confirmed)')
+                                    self._finalize_filled_entry(order, None, sig_period,
+                                                                _pending_signal_symbols, _sig_map)
                                 elif _confirmed and order.status == OrderStatus.CANCELLED:
                                     self.submitted_tracker.pop(order.symbol, None)
                                     event_log.order_failed(order.trade_id, order.symbol, 'SUBMITTED order confirmed cancelled on exchange')
@@ -1350,6 +1185,179 @@ class TradingEngine:
 
         # NOTE: sync_dashboard_state() 由 run() 循环统一调用，此处不再重复调用
         # (旧代码在此处调用一次，run() 又调用一次 = 每周期双写 DB)
+
+    def _finalize_filled_entry(self, order, trade_info, sig_period, pending_symbols, sig_map):
+        """成交后统一收口 (2026-08-22 验收): 主提交路径与 SUBMITTED->FILLED 交易所
+        确认路径共用 - 去重持久化/动态SL持久化/交易所SL+TP条件单/事件日志/快照/
+        平仓记账。旧确认路径只清 pending, 仓位裸奔至巡检补挂且无事件可查。"""
+        self.monitor.log_order(order)
+        self.order_mgr.on_order_filled(order)
+        print(f'    {order.symbol}: FILLED @ {order.filled_price:.2f}')
+        self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
+
+
+        # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
+        if order.symbol in _pending_signal_symbols:
+            self._save_last_signal_hour(order.symbol, sig_period)
+            # C-1 修复 (2026-08-22 验收): 删除对已移除属性
+            # self.last_signal_hour 的写入 — A8 删了初始化但漏删此处,
+            # 每次订单成交必抛 AttributeError, 致交易所 SL/TP 挂单段
+            # 永远执行不到。DB 写入(上行)是唯一事实源。
+            _pending_signal_symbols.discard(order.symbol)
+
+        # 策略级动态止损绝对价: 持久化 (重启恢复)
+        if order.direction != Direction.FLAT:
+            sig = _sig_map.get(order.symbol)
+            if sig and sig.sl_price:
+                # P0-FIX (2026-08-17): shadow 模式用 self.exchange.positions,
+                # real/paper 模式没有该属性 → 用 hasattr 保护, 统一走 DB 持久化
+                if hasattr(self.exchange, 'positions'):
+                    pos = self.exchange.positions.get(order.symbol)
+                    if pos is not None:
+                        pos['stop_price'] = sig.sl_price
+                try:
+                    from trading import state as _st
+                    _st.set_stop(order.symbol, sig.sl_price)
+                except Exception:
+                    pass
+                print(f'    {order.symbol}: dynamic SL @ {sig.sl_price:.4f}')
+
+        # === P0-A 修复: 条件单优先于日志, 日志写入降级保护 ===
+        if order.direction != Direction.FLAT:
+            # 1. 先挂交易所条件单 (最高优先级, 保护资金)
+            if self.mode in ['real', 'paper']:
+                try:
+                    sl_pct = order.intent.stop_loss if (order.intent and order.intent.stop_loss) else self.risk.default_sl
+                    sl_side = 'sell' if order.direction == Direction.LONG else 'buy'
+                    sl_price = order.filled_price * (1 - sl_pct) if order.direction == Direction.LONG else order.filled_price * (1 + sl_pct)
+                    print(f"    [Engine] Submitting exchange-hosted Stop Loss for {order.symbol} at {sl_price:.4f}...")
+                    sl_id = self.exchange.submit_stop_loss(order.symbol, sl_side, order.filled_quantity, sl_price)
+                    if sl_id:
+                        print(f"    [Engine] Exchange Stop Loss order set successfully: {sl_id}")
+                        self._save_active_stop_order(order.symbol, 'sl', sl_id, sl_price)
+                    else:
+                        print(f"    [Engine] CRITICAL: Failed to submit Exchange Stop Loss order for {order.symbol}!")
+                        self.alert.error(f"交易所挂单止损失败! 标的: {order.symbol}")
+                except Exception as e:
+                    print(f"    [Engine] Exchange Stop Loss submission error: {e}")
+
+                try:
+                    tp_pct = order.intent.take_profit if (order.intent and order.intent.take_profit) else self.risk.default_tp
+                    tp_side = 'sell' if order.direction == Direction.LONG else 'buy'
+                    tp_price = order.filled_price * (1 + tp_pct) if order.direction == Direction.LONG else order.filled_price * (1 - tp_pct)
+                    print(f"    [Engine] Submitting exchange-hosted Take Profit for {order.symbol} at {tp_price:.4f}...")
+                    tp_id = self.exchange.submit_take_profit(order.symbol, tp_side, order.filled_quantity, tp_price)
+                    if tp_id:
+                        print(f"    [Engine] Exchange Take Profit order set successfully: {tp_id}")
+                        self._save_active_stop_order(order.symbol, 'tp', tp_id, tp_price)
+                    else:
+                        print(f"    [Engine] Failed to submit Exchange Take Profit order for {order.symbol}!")
+                except Exception as e:
+                    print(f"    [Engine] Exchange Take Profit submission error: {e}")
+
+            # 2. 再写事件日志 (best effort, 失败不阻断后续流程)
+            try:
+                event_log.log_batch([
+                    (EventType.ORDER_FILLED, order.trade_id, order.symbol, {
+                        'order_id': order.id,
+                        'filled_price': order.filled_price,
+                        'filled_quantity': order.filled_quantity,
+                        'fee': order.fee,
+                    }),
+                    (EventType.POSITION_OPENED, order.trade_id, order.symbol, {
+                        'direction': order.direction.name,
+                        'entry_price': order.filled_price,
+                        'quantity': order.filled_quantity,
+                    }),
+                ])
+            except Exception as log_err:
+                print(f'  [Engine] WARNING: event log write failed (non-fatal): {log_err}')
+        else:
+            # FLAT (平仓) - 仅记日志, 不需要挂条件单
+            try:
+                event_log.order_filled(
+                    order.trade_id, order.symbol, order.id,
+                    order.filled_price, order.filled_quantity, order.fee
+                )
+            except Exception as log_err:
+                print(f'  [Engine] WARNING: event log write failed (non-fatal): {log_err}')
+
+        # Save DataSnapshot Position
+        try:
+            snapshot.save_position_snapshot(
+                trade_id=order.trade_id,
+                symbol=order.symbol,
+                direction=order.direction.name,
+                entry_price=order.filled_price,
+                quantity=order.filled_quantity,
+                stop_loss=order.intent.stop_loss if order.intent else 0.05,
+                take_profit=order.intent.take_profit if order.intent else 0.05,
+                trailing_sl=order.intent.trailing_sl if order.intent else 0.04,
+                max_hold_hours=order.intent.timeout_hours if order.intent else 24
+            )
+        except Exception as e:
+            print(f"  [Engine] Snapshot position error: {e}")
+
+        # Log completed trade if position was closed
+        if trade_info:
+            entry_time_str = trade_info.get('entry_time', '')
+            trade_record = TradeRecord(
+                id=str(uuid.uuid4())[:8],
+                symbol=trade_info['symbol'],
+                direction=Direction.LONG if trade_info['side'] == 'long' else Direction.SHORT,
+                alpha_name=self.alpha.factor_name,
+                entry_price=trade_info['entry_price'],
+                exit_price=trade_info['exit_price'],
+                quantity=trade_info['quantity'],
+                entry_time=entry_time_str if isinstance(entry_time_str, datetime) else (datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else datetime.now(timezone.utc)),
+                exit_time=datetime.now(timezone.utc),
+                exit_type=ExitType.SIGNAL,
+                pnl=trade_info['pnl'],
+                pnl_pct=trade_info['pnl_pct'],
+                fee_total=trade_info['fee'],
+                score=order.intent.score if order.intent else 0,
+                confidence=order.intent.confidence if order.intent else 0,
+                reason=order.intent.reason if order.intent else 'Closed',
+            )
+            trade_record.trade_id = order.trade_id
+            self.monitor.log_trade(trade_record)
+            print(f'    {trade_info["symbol"]}: TRADE CLOSED pnl={trade_info["pnl"]:+.2f} ({trade_info["pnl_pct"]:+.2%})')
+            self.alert.trade_close(trade_info['symbol'], trade_info['pnl'], trade_info['pnl_pct'], 'signal')
+
+            # Log POSITION_CLOSED
+            event_log.position_closed(
+                order.trade_id,
+                trade_info['symbol'],
+                trade_record.exit_price,
+                trade_record.pnl,
+                trade_record.pnl_pct,
+                'signal'
+            )
+
+    # Save DataSnapshot Exit
+            try:
+                # P1-6: 安全计算 hold_hours — 统一 timezone 处理
+                if entry_time_str:
+                    if isinstance(entry_time_str, datetime):
+                        entry_dt_calc = entry_time_str
+                    else:
+                        entry_dt_calc = datetime.fromisoformat(entry_time_str.replace(' ', 'T'))
+                    if entry_dt_calc.tzinfo is None:
+                        entry_dt_calc = entry_dt_calc.replace(tzinfo=timezone.utc)
+                    hold_hours = (datetime.now(timezone.utc) - entry_dt_calc).total_seconds() / 3600
+                else:
+                    hold_hours = 0
+                snapshot.save_exit_snapshot(
+                    trade_id=order.trade_id,
+                    symbol=trade_info['symbol'],
+                    exit_price=trade_record.exit_price,
+                    exit_type='signal',
+                    pnl=trade_record.pnl,
+                    pnl_pct=trade_record.pnl_pct,
+                    hold_hours=hold_hours
+                )
+            except Exception as e:
+                print(f"  [Engine] Snapshot exit error: {e}")
 
     def sync_dashboard_state(self):
         """Update equity and positions database tables for dashboard display."""
@@ -1513,6 +1521,26 @@ class TradingEngine:
                 pnl_pct = 0
 
             pnl -= fee
+
+            # A4 真修 (2026-08-22 验收复核): 对账路径此前只扣出场费, 与内部平仓
+            # 双边费口径分叉 — 同一笔交易走引擎平仓 vs 交易所触发, 净盈亏与
+            # 连亏熔断输入不一致。入场费从 event_log 的 order_filled 事件取回,
+            # 取不到时按 taker 0.05% 估算兜底。
+            fee_entry_recon = 0.0
+            try:
+                import json as _json
+                with get_connection("trading_log.db") as _conn:
+                    _row = _conn.execute(
+                        "SELECT data FROM event_log WHERE trade_id=? AND event_type='order_filled' ORDER BY created_at ASC LIMIT 1",
+                        (active_id,)
+                    ).fetchone()
+                    if _row:
+                        fee_entry_recon = _json.loads(_row[0]).get('fee', 0.0) or 0.0
+            except Exception:
+                pass
+            if fee_entry_recon <= 0:
+                fee_entry_recon = entry_price * qty * 0.0005
+            pnl -= fee_entry_recon
 
             # Determine exit reason dynamically based on PnL
             if pnl >= 0:

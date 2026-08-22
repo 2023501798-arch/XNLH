@@ -3,7 +3,7 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
 ==================================================================
 用法:
   python scripts/deploy.py --dry-run          # 只打印计划
-  python scripts/deploy.py                    # 上传→服务器DB迁移(含备份)→清缓存→重启→MD5
+  python scripts/deploy.py                    # 上传→服务器DB迁移(含备份)→MD5校验→清缓存→重启
   python scripts/deploy.py --skip-migrate     # 服务器时间戳已迁移过则跳过该步
 
 前提: ~/.ssh/xnlh-new 私钥; 目标 ubuntu@43.160.193.84
