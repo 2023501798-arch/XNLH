@@ -76,8 +76,7 @@ def _load_bars(symbol, n=400):
 def b_data_layer():
     from quant.data import market_store
     from quant.universe.config import _STOCK_PERP_DB_PATH
-    pool = a_select_pool.__wrapped__() if hasattr(a_select_pool, '__wrapped__') else None
-    # 直接取池首标的做 roundtrip
+    # P# 修复 (2026-08-22 回炉): 删除原 __wrapped__ 死行 (普通函数无 __wrapped__, 恒为 None 且后续未使用)
     from quant.universe.asset_score_v2 import select_pool
     import sqlite3
     from quant.universe.config import _DB_PATH
@@ -132,10 +131,10 @@ def c_signal_layer():
 
 # ===== [D] 执行层 =====
 def d_execution_layer():
-    from quant.trading.risk import RiskController
-    from quant.trading.order_manager import OrderManager
-    from quant.trading.models import PortfolioTarget, Direction
-    from quant.trading.strategy_config import SYMBOL_CONFIG
+    from trading.risk import RiskController
+    from trading.order_manager import OrderManager
+    from trading.models import PortfolioTarget, Direction
+    from trading.strategy_config import register_symbol, SYMBOL_CONFIG
 
     rc = RiskController()
     om = OrderManager()
@@ -156,6 +155,35 @@ def d_execution_layer():
         pass
 
     for sym in test_syms:
+        # 若动态选股池标的未在静态 SYMBOL_CONFIG 中，从 symbols 注册表载入其真实精度并动态注册
+        if sym not in SYMBOL_CONFIG:
+            try:
+                import sqlite3
+                from quant.universe.config import _DB_PATH
+                conn = sqlite3.connect(_DB_PATH)
+                row = conn.execute(
+                    "SELECT step_size, min_qty, min_cost, price_precision FROM symbols WHERE symbol=?",
+                    (sym,)).fetchone()
+                conn.close()
+                if row:
+                    register_symbol(sym, {
+                        'weight': 0.2,
+                        'step_size': float(row[0]) if row[0] is not None else 0.01,
+                        'min_qty': float(row[1]) if row[1] is not None else 0.01,
+                        'min_cost': float(row[2]) if row[2] is not None else 5.0,
+                        'price_precision': int(row[3]) if row[3] is not None else 2,
+                    })
+                else:
+                    register_symbol(sym, {
+                        'weight': 0.2,
+                        'step_size': 0.01,
+                        'min_qty': 0.01,
+                        'min_cost': 5.0,
+                        'price_precision': 2,
+                    })
+            except Exception:
+                pass
+
         target = PortfolioTarget(symbol=sym, direction=Direction.LONG, weight=0.25,
                                  score=1.0, confidence=0.8, alpha_name='integration_test')
         intents = rc.approve([target], current_positions={}, daily_pnl_pct=0,
@@ -181,7 +209,10 @@ def e_state_layer():
     st.set_last_signal_period('TESTINT', '2026-08-22-d')
     assert st.get_last_signal_period('TESTINT') == '2026-08-22-d'
     st.delete_peak('TESTINT'); st.delete_stop('TESTINT')
-    assert st.get_peak('TESTINT') is None and st.get_stop('TESTINT') is None
+    # P# 修复 (2026-08-22 回炉): 清理段补删 last_signal 键 — 清除 TESTINT 残留 (含旧版本运行遗留)
+    st.delete_last_signal_period('TESTINT')
+    assert (st.get_peak('TESTINT') is None and st.get_stop('TESTINT') is None
+            and st.get_last_signal_period('TESTINT') is None)
     return 'peak/stop/last_signal 写读删 roundtrip ✓'
 
 

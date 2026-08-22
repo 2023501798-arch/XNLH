@@ -73,36 +73,51 @@ def archive_old_ledger():
 
 
 def sync_market_data():
-    """semiconductor_data.db -> alpha_os.db (SNDK/SPCX 1H, 全量覆盖式同步)"""
+    """semiconductor_data.db -> alpha_os.db (SNDK/SPCX 1H, 全量覆盖式同步)
+
+    P# 修复 (2026-08-22 回炉): 改为 fail-closed — 先在内存收集全部标的 frame 并校验
+    非空/列齐, 全部通过后才逐个 DELETE+market_store.upsert_klines 落库; 任一校验失败
+    整体中止 (不写库、不启动引擎), 不再跳过缺数标的做部分同步; 写入不再手写 to_sql。
+    """
     import pandas as pd
+    expected_cols = ['ts', 'symbol', 'open', 'high', 'low', 'close', 'volume']
     src = sqlite3.connect(SEMI_DB)
     frames = []
-    for sym in SYMBOLS:
-        df = pd.read_sql(
-            f"SELECT ts, symbol, open, high, low, close, volume FROM ohlcv_1h "
-            f"WHERE symbol='{sym}' ORDER BY ts", src)
-        # P2: 空 df 守卫 — 源库无该标的数据时跳过, 不让 iloc[0] 崩掉启动
-        if df.empty:
-            print(f'[sync] WARNING: {sym} 在 semiconductor_data.db 无数据, 跳过')
-            continue
-        frames.append(df)
-    src.close()
+    try:
+        for sym in SYMBOLS:
+            df = pd.read_sql(
+                f"SELECT ts, symbol, open, high, low, close, volume FROM ohlcv_1h "
+                f"WHERE symbol='{sym}' ORDER BY ts", src)
+            # P# 修复 (2026-08-22 回炉): 空 frame 不再跳过 — 任一标的无数据即整体中止 (fail-closed)
+            if df.empty:
+                print(f'[sync] ABORT: {sym} 在 semiconductor_data.db 无数据 — '
+                      f'不做部分同步, 不启动引擎 (先运行 --update 回填)')
+                sys.exit(1)
+            # P# 修复 (2026-08-22 回炉): 列齐校验 — 缺列/错序即整体中止
+            if list(df.columns) != expected_cols:
+                print(f'[sync] ABORT: {sym} 列不齐: {list(df.columns)} != {expected_cols}')
+                sys.exit(1)
+            frames.append(df)
+    finally:
+        src.close()
 
-    if not frames:
-        print('[sync] 无数据! semiconductor_data.db 为空 — 先运行 --update 回填')
-        return
-
-    dst = sqlite3.connect(ALPHA_DB)
-    dst.execute('''CREATE TABLE IF NOT EXISTS ohlcv_1h (
-        ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL)''')
+    # P# 修复 (2026-08-22 回炉): 校验全部通过才进入写入段; 建表收口 market_store.ensure_table
+    from data.market_store import ensure_table, upsert_klines
+    con0 = sqlite3.connect(ALPHA_DB)
+    ensure_table(con0, 'ohlcv_1h')   # 幂等建表+唯一索引 (含存量库去重), 保证后续 DELETE 不因缺表失败
+    con0.commit()
+    con0.close()
     total = 0
     for df in frames:
         sym = df['symbol'].iloc[0]
-        dst.execute('DELETE FROM ohlcv_1h WHERE symbol=?', (sym,))
-        df.to_sql('ohlcv_1h', dst, if_exists='append', index=False)
-        total += len(df)
-    dst.commit()
-    dst.close()
+        con = sqlite3.connect(ALPHA_DB)
+        con.execute('DELETE FROM ohlcv_1h WHERE symbol=?', (sym,))
+        con.commit()
+        con.close()
+        # P# 修复 (2026-08-22 回炉): 写入改调 market_store.upsert_klines (强制空格规范格式+幂等去重)
+        total += upsert_klines(
+            ALPHA_DB, '1h',
+            [tuple(r) for r in df[expected_cols].itertuples(index=False, name=None)])
     print(f'[sync] SNDK/SPCX -> alpha_os.db: {total} rows '
           f'({frames[0]["ts"].iloc[0]} ~ {frames[-1]["ts"].iloc[-1]})')
 

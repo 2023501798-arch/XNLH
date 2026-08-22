@@ -93,10 +93,18 @@ def main():
     ok = True
     for lp, local, remote_dir in plan:
         ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
+    # P# 修复 (2026-08-22 回炉): 任一 scp 失败立即中止返回 1 — 不带残缺文件集执行迁移/重启
+    if not ok:
+        print('!! 存在 scp 上传失败 — 中止: 不执行迁移/重启 (fail-closed)')
+        return 1
 
     if not args.skip_migrate:
         mig_local = os.path.join(root, 'quant', 'scripts', '_server_migrate.py')
         ok &= sh(f'scp -i "{KEY}" -o BatchMode=yes "{mig_local}" {HOST}:{REMOTE_ROOT}/quant/data/')
+        # P# 修复 (2026-08-22 回炉): 迁移脚本上传失败同样中止, 不在远端旧文件上跑迁移
+        if not ok:
+            print('!! _server_migrate.py 上传失败 — 中止: 不执行迁移/重启')
+            return 1
         ok &= ssh(f'cd {REMOTE_ROOT}/quant/data && python3 _server_migrate.py')
 
     ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')

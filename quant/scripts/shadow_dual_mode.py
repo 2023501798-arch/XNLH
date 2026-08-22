@@ -14,6 +14,7 @@
   拉最新数据: python quant/scripts/shadow_dual_mode.py update
 """
 import sys
+import os   # P# 修复 (2026-08-22 回炉): MARKET_DB/LEDGER_DB 数据目录环境变量回退所需
 import io
 import sqlite3
 import zipfile
@@ -28,10 +29,22 @@ import pandas as pd
 import requests
 from quant.backtest.engine import SLTPEngine
 from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.data.market_store import upsert_klines   # P# 修复 (2026-08-22 回炉): K线写入收口 market_store
 
 SYMBOLS = ['SNDK', 'SPCX']
-MARKET_DB = 'd:/XNLH/data/semiconductor_data.db'
-LEDGER_DB = 'd:/XNLH/data/shadow_ledger.db'
+
+
+def _default_db(name):
+    # P# 修复 (2026-08-22 回炉): 硬编码盘符路径改 XNLH_DATA_DIR 环境变量优先, 缺省回退仓库 data 目录
+    # (参照 scripts/oos_parity._default_db 风格; run_dual_shadow 先设 XNLH_DATA_DIR 再导入本模块, 行为不变)
+    d = os.environ.get('XNLH_DATA_DIR', '')
+    if d:
+        return os.path.join(d, name)
+    return str(PROJECT_ROOT / 'data' / name)
+
+
+MARKET_DB = _default_db('semiconductor_data.db')
+LEDGER_DB = _default_db('shadow_ledger.db')
 VISION_1H = 'https://data.binance.vision/data/futures/um/daily/klines/{s}USDT/1h/{s}USDT-1h-{d}.zip'
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 
@@ -89,13 +102,16 @@ def update_market_data(days_back=4):
                 df.insert(1, 'symbol', sym)
                 for c in ['open', 'high', 'low', 'close', 'volume']:
                     df[c] = pd.to_numeric(df[c])
-                # 修复 (2026-08-16): 裁掉 open_time 列 — to_sql append 8 列到 7 列表
-                # 必抛 OperationalError, 本地数据更新管道实际已断 (此前靠其他路径拉数)
+                # 修复 (2026-08-16): 裁掉 open_time 列 — 源 CSV 8 列裁成 7 列规范行
                 df = df[['symbol', 'ts', 'open', 'high', 'low', 'close', 'volume']]
                 con.execute("DELETE FROM ohlcv_1h WHERE symbol=? AND ts>=? AND ts<?",
                             (sym, f'{d} 00:00:00', f'{d} 23:59:59'))
-                df.to_sql('ohlcv_1h', con, if_exists='append', index=False)
                 con.commit()
+                # P# 修复 (2026-08-22 回炉): DELETE 后写入改调 market_store.upsert_klines
+                # (强制空格规范格式+幂等去重), 不再手写 to_sql; 行序按 upsert 约定 ts 在前
+                upsert_klines(MARKET_DB, '1h',
+                              list(df[['ts', 'symbol', 'open', 'high', 'low', 'close', 'volume']]
+                                   .itertuples(index=False, name=None)))
                 got.append(f'{sym}/{d}: {len(df)}')
             except Exception as e:
                 got.append(f'{sym}/{d}: ERR {type(e).__name__}')
@@ -204,7 +220,9 @@ def report():
     gross_l = -df.loc[df.ret_pct < 0, 'ret_pct'].sum()
     cum = df.groupby('symbol').ret_pct.sum()
     eq = (1 + df.ret_pct / 100).prod() - 1
-    print(f'  WR {win:.1f}% | PF {gross_w/gross_l:.2f} | 等权累计 {eq*100:+.2f}%')
+    # P# 修复 (2026-08-22 回炉): 无亏损交易时 gross_l=0 直接除会 ZeroDivisionError, 仅在 gross_l>0 时相除否则显示 inf
+    pf = gross_w / gross_l if gross_l > 0 else float('inf')
+    print(f'  WR {win:.1f}% | PF {pf:.2f} | 等权累计 {eq*100:+.2f}%')
     for sym, g in df.groupby('symbol'):
         e = (1 + g.ret_pct / 100).prod() - 1
         print(f'  {sym}: {len(g)} 笔, 累计 {e*100:+.2f}%, WR {(g.ret_pct>0).mean()*100:.0f}%')

@@ -20,6 +20,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, '..'))
 
 from trading.db import get_db_path  # noqa: E402
+from data.market_store import get_latest_bars  # noqa: E402  # P# 修复 (2026-08-22 回炉): OHLCV 读取收口 market_store
 
 STATE_FILE = os.path.join(os.path.dirname(get_db_path('t.db')), 'real_heartbeat_state.json')
 SYMBOLS = ['SNDK', 'SPCX']
@@ -38,17 +39,17 @@ def _age_minutes(ts_str):
 
 def check():
     problems = []
-    conn = sqlite3.connect(get_db_path('alpha_os.db'))
+    # P# 修复 (2026-08-22 回炉): 最新 bar 查询改用 market_store.get_latest_bars (OHLCV 只读走 market_store 规范通道)
+    db_path = get_db_path('alpha_os.db')
     for sym in SYMBOLS:
-        row = conn.execute(
-            "SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchone()
+        rows = get_latest_bars(db_path, "1h", sym, 1, "ts")
+        row = rows[0] if rows else None
         if not row or not row[0]:
             problems.append(f'{sym}: no bars')
             continue
         age = _age_minutes(row[0])
         if age > BAR_MAX_AGE_MIN:
             problems.append(f'{sym}: bar stale {age:.0f}min')
-    conn.close()
 
     conn = sqlite3.connect(get_db_path('trading_log.db'))
     row = conn.execute("SELECT MAX(ts) FROM equity").fetchone()

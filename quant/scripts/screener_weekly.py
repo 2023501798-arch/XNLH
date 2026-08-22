@@ -91,8 +91,9 @@ def main():
     msg = '\n'.join(msg_lines)
 
     if args.auto:
-        send_telegram(args.env_file, msg)
-        print('  [Telegram] Sent weekly screener report')
+        # P# 修复 (2026-08-22 回炉): 按 send_telegram 实际返回值打印 Sent/FAILED, 不再无条件报成功
+        sent = send_telegram(args.env_file, msg)
+        print('  [Telegram] ' + ('Sent weekly screener report' if sent else 'FAILED weekly screener report'))
 
     return 0
 

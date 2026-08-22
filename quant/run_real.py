@@ -44,7 +44,8 @@ FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
 
 def fetch_realtime_klines(limit=40):
     """直连 fapi 拉 SNDK/SPCX 1H K线 (含 forming bar), upsert 到 alpha_os.db。
-    ts 统一 T 格式 ('%Y-%m-%dT%H:%M:%S') 与库内现有行一致, 保证字符串排序正确。
+    ts 统一空格分隔规范格式 ('%Y-%m-%d %H:%M:%S', UTC) 与库内现有行一致, 保证字符串排序正确
+    (P# 修复 (2026-08-22 回炉): 原 docstring 误写"T 格式", 与实际代码相反)。
     失败不抛异常 — 引擎退回 alpha_os.db 现有数据继续运行。"""
     import json
     import sqlite3

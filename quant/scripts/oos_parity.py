@@ -6,8 +6,9 @@ OOS 对照器 — 实盘 vs 回测反事实 + 30 笔门禁
 
 机制:
   1. 从 trading_log.db 读全部已平仓实盘交易
-  2. 每笔交易定位其信号 bar, 用 K线构造"回测反事实" (信号 bar 下一根 open 入场,
-     3H 持有口径) — 与回测引擎同一时序契约
+  2. 每笔交易定位其信号 bar, 用 K线构造"回测反事实" (信号 bar open 入场, 3H 持有口径
+     — P# 修复 (2026-08-22 回炉): 库内 ts=bar 开盘时刻, 实盘 entry_time≈入场 bar 开盘, 原"下一根 open"系统性晚一根)
+     — 与回测引擎同一时序契约
   3. 逐笔对比 live pnl vs 反事实, 输出追踪偏差
   4. 满 30 笔后评估预注册门禁 (判据在跑出结果之前定义, 见 DECISIONS.md)
 
@@ -32,6 +33,9 @@ PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+
+# P# 修复 (2026-08-22 回炉): shadow_state 访问收口 trading/state.py (get/set_value), 禁止再直写
+from trading.state import get_value, set_value
 
 GATE_N = 30
 GATE_ALERT_KEY = 'oos_gate_last_alert'
@@ -63,13 +67,16 @@ def load_klines(market_db, symbols):
 
 
 def counterfactual(klines, entry_time, direction, hold=3):
-    """回测反事实: 信号 bar = entry_time 所在的前一根闭合 bar; 次根 open 入场, hold 根 close 出场。"""
+    """回测反事实: 入场 bar = entry_time 所在 bar (库内 ts=bar 开盘时刻, 实盘 entry_time≈该 bar 开盘),
+    该 bar open 入场, hold 根 close 出场。"""
     d = 1 if str(direction).upper() == 'LONG' else -1
     et = pd.to_datetime(entry_time, format='mixed', utc=True)
-    idx = klines['ts'].searchsorted(et, side='right') - 1   # entry 所在/最近的前一根
-    e_idx = idx + 1                                          # 反事实入场 bar
+    idx = klines['ts'].searchsorted(et, side='right') - 1   # entry_time 所在/最近的前一根 bar (ts=开盘时刻)
+    if idx < 0:                                              # P# 防御 (2026-08-22 回炉): entry_time 早于全部 K线时无入场 bar 可用
+        return None
+    e_idx = idx                                              # P# 修复 (2026-08-22 回炉): 反事实自信号 bar 本身 open 入场, 原 idx+1 系统性晚一根
     x_idx = min(e_idx + hold - 1, len(klines) - 1)
-    if e_idx >= len(klines) or x_idx <= idx:
+    if e_idx >= len(klines) or x_idx < e_idx:                # P# 修复 (2026-08-22 回炉): 守卫随 e_idx=idx 同步
         return None
     entry = klines.loc[e_idx, 'open']
     exit_ = klines.loc[x_idx, 'close']
@@ -108,37 +115,36 @@ def send_telegram(env_file, message):
 
 
 def gate_dedup(db, signature):
-    """判定签名去重: 与上次推送相同则返回 False, 不同则记录并返回 True。"""
-    con = sqlite3.connect(db)
-    try:
-        con.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-        row = con.execute("SELECT value FROM shadow_state WHERE key=?", (GATE_ALERT_KEY,)).fetchone()
-        if row and row[0] == signature:
-            return False
-        con.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", (GATE_ALERT_KEY, signature))
-        con.commit()
-        return True
-    finally:
-        con.close()
+    """判定签名去重: 与上次推送相同则返回 False, 不同则记录并返回 True。
+    签名只取判定本身 (GO/SHORTS_WARN/STOP), 不掺样本数 — 判定未变而样本数变化时不重复推送。
+    P# 修复 (2026-08-22 回炉): 同步说明 signature 语义。"""
+    # P# 修复 (2026-08-22 回炉): 直写 shadow_state 改经 trading/state.py 类型化访问器 (键常量 GATE_ALERT_KEY 不变);
+    # db 取 basename 交由 get_db_path 按标准布局解析 (与引擎写入同一 trading_log.db)
+    db_name = os.path.basename(db)
+    last = get_value(db_name, GATE_ALERT_KEY)
+    if last == signature:
+        return False
+    set_value(db_name, GATE_ALERT_KEY, signature)
+    return True
 
 
-def _default_db(name):
-    d = os.environ.get('XNLH_DATA_DIR', '')
-    if d:
-        return os.path.join(d, name)
-    for p in ['/opt/xnlh/data', 'd:/XNLH/data']:
-        if os.path.exists(os.path.join(p, name)):
-            return os.path.join(p, name)
-    return os.path.join('/opt/xnlh/data', name)
-
-
-def main():
-    ap = argparse.ArgumentParser()
-    ap.add_argument('--db', default=_default_db('trading_log.db'))
-    ap.add_argument('--market', default=_default_db('alpha_os.db'))
-    ap.add_argument('--auto', action='store_true', help='cron mode: 30 trades auto gate+Telegram')
-    ap.add_argument('--env-file', default='/opt/xnlh/.env' if os.path.isdir('/opt/xnlh') else '.env')
-    args = ap.parse_args()
+def _default_db(name):
+    d = os.environ.get('XNLH_DATA_DIR', '')
+    if d:
+        return os.path.join(d, name)
+    for p in ['/opt/xnlh/data', 'd:/XNLH/data']:
+        if os.path.exists(os.path.join(p, name)):
+            return os.path.join(p, name)
+    return os.path.join('/opt/xnlh/data', name)
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--db', default=_default_db('trading_log.db'))
+    ap.add_argument('--market', default=_default_db('alpha_os.db'))
+    ap.add_argument('--auto', action='store_true', help='cron mode: 30 trades auto gate+Telegram')
+    ap.add_argument('--env-file', default='/opt/xnlh/.env' if os.path.isdir('/opt/xnlh') else '.env')
+    args = ap.parse_args()
 
     trades = load_trades(args.db)
     if trades.empty:
@@ -189,7 +195,7 @@ def main():
     print('=' * 78)
 
     if args.auto and verdict is not None:
-        signature = f'{verdict}|n={len(cmp)}'
+        signature = verdict   # P# 修复 (2026-08-22 回炉): 签名不掺样本数 — 同一判定下 n 增长不再触发重复推送
         if gate_dedup(args.db, signature):
             msg = (f'🎯 XNLH 30笔门禁判定 ({len(cmp)} 笔已平仓)\n{verdict_line}\n'
                    f'live 均值 {cmp["live"].mean():+.3%} | 胜率 {(cmp["live"] > 0).mean():.0%} | '
