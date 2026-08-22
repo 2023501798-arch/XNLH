@@ -12,13 +12,13 @@ v3.0 (5D Macro Sector Swing) 日线长周期回测 — 严格按 v3.0 参数清�
 - 个股门控: 1.5%≤ATR≤9.5%, 价>EMA20(昨), gap≥0.2%
 - 个股得分: Gap×0.35 + min(量比,4)×0.875 + 乖离×0.15
 - 仓位: 40/30/20/5/5, 单行业上限 40%
-- AntiTrap: gap≤0.5% 开盘直买 / 0.5~3% 15M确认(日线代理) / ≥3% 放弃
+- AntiTrap: gap≤0.5% 开盘直买 / 0.5~3% 双界夹逼(midgap=enter/skip) / ≥3% 放弃   (P# 修复 (2026-08-22 回炉): 中档档位改 enter/skip 二值, 对齐 portfolio 无前视实现)
 - 摩擦: 单边 0.10% (费0.07+滑0.03), 止损腿滑点×3 (即 0.16%)
 
 零前视声明:
 - 选股全部特征用 D-1 收盘及更早; gap 用 D 开盘 vs D-1 收盘 (开盘可知)
 - 量比代理用 D-1 的放量倍率 (实盘是盘前实时量比, 日线无法预知当日量 — 诚实替代)
-- 15M 确认代理: 中档 gap 用当日收阳+放量确认后按开盘价入场 (含轻度乐观偏差, 已在报告标注)
+- 中档 gap 处理: 双界夹逼 midgap='enter'(全部进场)/'skip'(全部跳过), 不再看当日收盘   (P# 修复 (2026-08-22 回炉): 删除用当日收盘/全天量决定当日入场的前视)
 
 日线粒度局限 (诚实声明):
 - 1H 盘中切片退化为日 bar: 同日 high/low 顺序未知, 采用保守"先查止损后刷峰值"
@@ -125,7 +125,7 @@ def _net(entry, exit_price, reason, hold_days, is_stop_leg):
 
 
 def run(start='2024-08-01', end='2026-08-18', universe='binance',
-        mid_gap_confirm=True, label=''):
+        midgap='enter', label=''):   # P# 修复 (2026-08-22 回炉): mid_gap_confirm(依赖当日收盘确认=前视) 改为 portfolio 同款 midgap enter/skip 二值
     piv, sectors, tradable = load_all()
     dates = piv['close'].index
     dates = dates[(dates >= start) & (dates <= end)]
@@ -153,7 +153,7 @@ def run(start='2024-08-01', end='2026-08-18', universe='binance',
             continue
         prior = slice(idx - 1, idx)  # D-1 行
         prev_row_close = piv['close'].iloc[idx - 1]
-        prev_row_open = piv['open'].iloc[idx - 1]
+        # P# 修复 (2026-08-22 回炉): 删除死变量 prev_row_open (定义后从未使用)
 
         # 1. 宏观门禁 (D-1 收盘 vs EMA20)
         qqq_close = float(prev_row_close.get('QQQ', np.nan))
@@ -248,21 +248,15 @@ def run(start='2024-08-01', end='2026-08-18', universe='binance',
             sym = p['symbol']
             gap = p['gap']
             s_o, s_h, s_l, s_c = piv['open'][sym], piv['high'][sym], piv['low'][sym], piv['close'][sym]
-            if idx >= len(dates) + 200:  # 保险
-                continue
+            # P# 修复 (2026-08-22 回炉): 删除 idx>=len(dates)+200 错配守卫 (全局pivot索引误比本地窗口长度, 一旦成立静默跳过其后所有交易日; simulate_exit 内部自界不越界)
             sym_idx = piv['close'].index.get_loc(d)
             if gap >= GAP_CANCEL:
                 fills.append({'sym': sym, 'action': 'abandon'})
                 continue
-            if gap > GAP_DIRECT and mid_gap_confirm:
-                # 15M 确认日线代理: 当日收阳 + 放量 (轻乐观偏差, 报告标注)
-                c_today = float(s_c.iloc[sym_idx])
-                o_today = float(s_o.iloc[sym_idx])
-                v_today = float(piv['volume'][sym].iloc[sym_idx])
-                v20 = float(piv['volume'][sym].iloc[sym_idx - 20: sym_idx].mean())
-                if not (c_today > o_today and v_today >= v20):
-                    fills.append({'sym': sym, 'action': 'wait_reject'})
-                    continue
+            # P# 修复 (2026-08-22 回炉): 中档 gap 原用当日收盘/全天量确认当日开盘入场(前视) — 照搬 portfolio 双界夹逼, 改 enter/skip 二值不再看当日收盘
+            if gap > GAP_DIRECT and midgap == 'skip':
+                fills.append({'sym': sym, 'action': 'wait_reject'})
+                continue
             sim = simulate_exit(s_o, s_h, s_l, s_c, sym_idx, len(s_o))
             if sim:
                 day_pnl += w * sim['ret']
@@ -294,7 +288,7 @@ def run(start='2024-08-01', end='2026-08-18', universe='binance',
     n_signal_days = len(rec)
     print(f"\n{'='*76}")
     print(f"[{label}] {dates[0].date()} ~ {dates[-1].date()} | universe={universe} | "
-          f"mid-gap confirm={'on' if mid_gap_confirm else 'off'}")
+          f"midgap={midgap}")   # P# 修复 (2026-08-22 回炉): 输出随参数改名同步
     print(f"{'='*76}")
     print(f"  信号日: {n_signal_days} (宏观门开 {gate_open_days} 天) | 成交 {n_tr} 笔")
     print(f"  总收益:      {total:+.2%}")
@@ -315,6 +309,6 @@ if __name__ == '__main__':
     run(start='2024-08-01', end='2026-08-18', universe='full', label='对照: 2年 / 全94池')
     # 压力: 2022 熊市 + 2023 复苏
     run(start='2022-01-01', end='2023-12-31', universe='binance', label='压力: 2022熊市+2023复苏 / 币安池')
-    # 敏感: 中档 gap 不做确认 (全部开盘直买的下界)
+    # 敏感: 中档 gap 全部跳过 (保守界)
     run(start='2024-08-01', end='2026-08-18', universe='binance',
-        mid_gap_confirm=False, label='敏感: 2年 / 中档gap免确认')
+        midgap='skip', label='敏感: 2年 / 中档gap跳过(保守界)')   # P# 修复 (2026-08-22 回炉): 随参数改名 mid_gap_confirm=False -> midgap='skip'

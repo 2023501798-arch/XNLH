@@ -7,7 +7,7 @@
 1. 隔夜跳空幅度 (Overnight Gap %): (P_13:00 - Close_yesterday) / Close_yesterday
 2. 盘前放量倍率 (Premarket Volume Surge): 00:00~13:00 成交量 / 过去 5 天同时间段均量
 3. 均线顺势基准: P_13:00 > 昨日 EMA20
-4. 波动率健康区间: 1.5% <= ATR% <= 9.0%
+4. 波动率健康区间: 1.5% <= ATR% <= 9.5%   (P# 修复 (2026-08-22 回炉): 门控上界文档与 stock_ranker 代码门控 9.5 对齐)
 """
 
 import pandas as pd
@@ -53,12 +53,15 @@ class PremarketScanner:
         is_above_ema20 = bool(cur_price > ema20_yesterday)
         trend_dist_pct = float((cur_price / ema20_yesterday - 1.0) * 100.0)
         
-        # 计算 20 日日线级别 ATR%
-        h = df_yesterday['high']
-        l = df_yesterday['low']
-        c = df_yesterday['close']
+        # P# 修复 (2026-08-22 回炉): 原 rolling(20) 施于 1H 序列只是 20 小时而非 20 日 — 先重采样日线 (open=first/high=max/low=min/close=last) 再算 TR
+        df_1d = df_yesterday.set_index('ts').resample('1D').agg(
+            {'open': 'first', 'high': 'max', 'low': 'min', 'close': 'last'}).dropna()
+        h = df_1d['high']
+        l = df_1d['low']
+        c = df_1d['close']
         tr = pd.concat([h - l, (h - c.shift(1)).abs(), (l - c.shift(1)).abs()], axis=1).max(axis=1)
-        atr_pct = float((tr.rolling(20).mean().iloc[-1] / prev_close) * 100.0)
+        # P# 修复 (2026-08-22 回炉): 分母改为最近一根日线的 prev_close (即日线 close.shift(1) 末值)
+        atr_pct = float((tr.rolling(20).mean().iloc[-1] / c.shift(1).iloc[-1]) * 100.0)
         
         return {
             'cur_price': cur_price,

@@ -193,7 +193,9 @@ def run_v30_backtest():
     peak = cum.cummax()
     mdd = float(((cum - peak) / peak).min())
     std = float(rets['ret'].std())
-    ann = (1 + total) ** (252 / max(n_days, 1)) - 1 if total > -1 else float('nan')
+    # P# 修复 (2026-08-22 回炉): 年化分母改用信号首末日期自然日跨度 (原用有成交信号日数, 空仓日不计导致夸大)
+    days_span = (rets['date'].iloc[-1] - rets['date'].iloc[0]).days + 1
+    ann = ((1 + total) ** (252 / days_span) - 1) if (total > -1 and days_span > 0) else float('nan')
     per_pos = [f['ret'] for r in daily_records for f in r['fills'] if f['action'] == 'filled']
     # 账本口径回撤: 等权日收益序列 (日 PnL 为全组合口径, 不叠加上日盈亏)
     daily_pnl = pd.Series([r['pnl'] for r in daily_records])

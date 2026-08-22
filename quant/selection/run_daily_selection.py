@@ -8,6 +8,7 @@
 
 import sys
 import os
+import sqlite3   # P# 修复 (2026-08-22 回炉): 默认交易日需查询行情库
 from datetime import datetime
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -19,8 +20,28 @@ def main():
     if len(sys.argv) > 1:
         target_date = datetime.strptime(sys.argv[1], '%Y-%m-%d').date()
     else:
-        # 默认使用最新交易日
-        target_date = datetime(2026, 8, 18).date()
+        # P# 修复 (2026-08-22 回炉): 默认日期原写死 2026-08-18 — 改读 us_ohlcv_1d 的 MAX(date) 取其前一个不同 date, 无数据时报错退出
+        us_db = os.path.join(os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data'),
+                             'us_market_100_universe.db')
+        if not os.path.exists(us_db):
+            print(f"ERROR: 行情库不存在: {us_db} (可用环境变量 XNLH_DATA_DIR 指定数据目录)", file=sys.stderr)
+            sys.exit(1)
+        con = sqlite3.connect(us_db)
+        try:
+            rows = con.execute("SELECT DISTINCT date FROM us_ohlcv_1d ORDER BY date DESC LIMIT 2").fetchall()
+        except sqlite3.Error as _e:   # P# 修复 (2026-08-22 回炉): 库为空壳或缺表时报错退出而非裸 traceback
+            con.close()
+            print(f"ERROR: {us_db} 查询 us_ohlcv_1d 失败: {_e}", file=sys.stderr)
+            sys.exit(1)
+        con.close()
+        if len(rows) < 2:
+            print(f"ERROR: {us_db} 的 us_ohlcv_1d 不足 2 个不同日期, 无法推导前一交易日", file=sys.stderr)
+            sys.exit(1)
+        _prev_raw = str(rows[1][0]).strip()[:19]
+        try:
+            target_date = datetime.strptime(_prev_raw, '%Y-%m-%d %H:%M:%S').date()  # 项目铁律时间戳格式优先
+        except ValueError:
+            target_date = datetime.strptime(_prev_raw, '%Y-%m-%d').date()
         
     print("=" * 100)
     print(f"       XNLH UNIVERSE SELECTION ENGINE (DATE: {target_date})")
