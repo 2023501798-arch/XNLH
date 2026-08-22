@@ -4,7 +4,7 @@ import time
 import json
 import logging
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -140,8 +140,10 @@ class DrawdownMonitor:
                 continue
                 
             # 计算回撤百分比
-            dd_pct = (last_price - ath) / ath
-            dd_abs_pct = abs(dd_pct) * 100.0  # 绝对值，正数
+            # P3 修复 (2026-08-22 回炉): ticker 领先 K 线创新高瞬间 last>ath 使 dd_pct>0,
+            # 旧 abs() 会把它反转成"假回撤"误发抄底 CRITICAL。价格在高点上方 = 无回撤。
+            dd_pct = min((last_price - ath) / ath, 0.0)
+            dd_abs_pct = -dd_pct * 100.0  # 正数, 仅当低于 ATH 时非零
             
             logger.info(f"{name}: 当前价 ${last_price:.2f}, 1年高点 ${ath:.2f}, 当前回撤: -{dd_abs_pct:.2f}%")
             
@@ -188,15 +190,15 @@ class DrawdownMonitor:
         self._check_daily_report(current_results)
 
     def _check_daily_report(self, current_results):
-        """每天早上 9:00 发送一次当前回撤状况总结"""
-        now = datetime.now()
+        """每天 UTC 01:00 (美股收盘后/北京时间 09:00) 发送一次当前回撤状况总结"""
+        now = datetime.now(timezone.utc)
         today_str = now.strftime('%Y-%m-%d')
         
         if self.state.get("last_daily_report_date") != today_str:
             should_send = False
             
-            # 如果是 loop 模式，当前小时是 9 点
-            if now.hour == 9:
+            # 如果是 loop 模式，当前小时是 UTC 01:00 (美股盘后)
+            if now.hour == 1:
                 should_send = True
             # 如果是 once 模式
             elif getattr(self, '_is_once_mode', False):

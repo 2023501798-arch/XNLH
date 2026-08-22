@@ -19,6 +19,9 @@ from options.backtest.strategies import (
     signal_long_call, signal_long_put,
     signal_short_call, signal_short_put,
     signal_short_strangle, signal_bull_call_spread,
+    signal_iron_condor,
+    signal_bear_put_spread, signal_long_straddle,
+    signal_jade_lizard, signal_iron_butterfly,
 )
 
 
@@ -83,6 +86,17 @@ def main():
          {'dte': 7, 'otm_call': 0.05, 'otm_put': 0.05, 'capital_per_trade': 1000}),
         ('Bull Call Spread (14D)', signal_bull_call_spread,
          {'dte': 14, 'long_otm': 0.0, 'short_otm': 0.05, 'capital_per_trade': 1000}),
+        ('Bear Put Spread (14D)', signal_bear_put_spread,
+         {'dte': 14, 'long_otm': 0.0, 'short_otm': 0.05, 'capital_per_trade': 1000}),
+        ('Long Straddle (ATM, 7D)', signal_long_straddle,
+         {'dte': 7, 'capital_per_trade': 1000}),
+        ('Jade Lizard (5%/5%/3%, 14D)', signal_jade_lizard,
+         {'dte': 14, 'otm_put': 0.05, 'otm_call': 0.05, 'call_spread_width': 0.03, 'capital_per_trade': 1000}),
+        ('Iron Butterfly (5%, 14D)', signal_iron_butterfly,
+         {'dte': 14, 'wing_width': 0.05, 'capital_per_trade': 1000}),
+        ('Iron Condor (5%/5%/3%, 14D)', signal_iron_condor,
+         {'dte': 14, 'otm_call': 0.05, 'otm_put': 0.05, 'wing_width': 0.03,
+          'capital_per_trade': 1000}),
     ]
 
     print(f"\n{'策略':<35} {'交易':>5} {'胜率':>7} {'总PnL':>12} "

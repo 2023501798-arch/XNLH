@@ -375,9 +375,11 @@ def api_position_monitor():
         side = pos['side']
         qty = pos['quantity']
         entry_price = pos['entry_price']
-        current_price = prices[sym]['last']
+        # P1 修复 (2026-08-22 回炉): 换池后旧持仓 sym 可能不在 prices, 直接下标会 KeyError 500, 改安全取值
+        current_price = (prices.get(sym) or {}).get('last')
 
-        if current_price == 0:
+        # P1 修复 (2026-08-22 回炉): last 为 None/<=0 或 entry_price<=0 时跳过该行, 不做 pnl 计算也不崩端点
+        if not current_price or current_price <= 0 or not entry_price or entry_price <= 0:
             continue
 
         if side == 'long':
@@ -529,8 +531,7 @@ def api_order_execution():
 @app.route('/api/health')
 def api_health():
     """系统健康状态。"""
-    import sys
-    sys.path.insert(0, '/opt/xnlh')
+    # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
     from trading.health import AlphaHealthCenter
 
     health = AlphaHealthCenter(db_path=DB_ALPHA)
@@ -544,8 +545,7 @@ def api_factors():
     Must mirror alpha_engine.py exactly: same data window, same
     build_dual_mode_opening_signal call, same unclosed-bar removal logic.
     """
-    import sys
-    sys.path.insert(0, '/opt/xnlh')
+    # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
     from trading.signal_builder import build_dual_mode_opening_signal
 
     results = []
@@ -591,6 +591,8 @@ def api_factors():
             conn.close()
         except Exception:
             pass
+        # P2 修复 (2026-08-22 回炉): results 可能已部分填充, 先清空再追加占位, 避免重复行
+        results.clear()
         for symbol in UNIVERSE:
             results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
 
@@ -644,11 +646,16 @@ def api_system_status():
         _close = _sess['utc_open'] + _td(hours=6, minutes=30)  # NYSE 常规时段 6.5h
         us_market = 'OPEN' if (_sess['utc_open'] <= _now < _close) else 'CLOSED'
     except Exception:
-        now_bj = datetime.now(timezone.utc) + timedelta(hours=8)
-        h, m = now_bj.hour, now_bj.minute
-        us_market = 'CLOSED'
-        if h >= 22 or (h == 21 and m >= 30) or h < 4:
-            us_market = 'OPEN'
+        # P4 修复 (2026-08-22 回炉): fallback 内联美国 DST 判定(3月第2个周日~11月第1个周日), 替换固定北京时间窗
+        _now_fb = datetime.now(timezone.utc)
+        _mar1 = datetime(_now_fb.year, 3, 1, tzinfo=timezone.utc)
+        _dst_start = _mar1 + timedelta(days=(6 - _mar1.weekday()) % 7 + 7)
+        _nov1 = datetime(_now_fb.year, 11, 1, tzinfo=timezone.utc)
+        _dst_end = _nov1 + timedelta(days=(6 - _nov1.weekday()) % 7)
+        _is_dst = _dst_start <= _now_fb < _dst_end
+        _open_fb = _now_fb.replace(hour=13 if _is_dst else 14, minute=30, second=0, microsecond=0)
+        _close_fb = _now_fb.replace(hour=20 if _is_dst else 21, minute=0, second=0, microsecond=0)
+        us_market = 'OPEN' if (_open_fb <= _now_fb < _close_fb) else 'CLOSED'
 
     # Services status — dual_mode_1h 只跑 real + dashboard + dca
     services = []
@@ -819,8 +826,7 @@ def api_market_radar():
 @app.route('/api/risk_status')
 def api_risk_status():
     """风控熔断状态 — 读取 DrawdownMonitor 状态。"""
-    import sys
-    sys.path.insert(0, '/opt/xnlh')
+    # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
     from trading.drawdown_monitor import drawdown_monitor
 
     # 基础资金/峰值 — 账本感知 (未注资 → 0, 入金后以入金时刻权益为基准)

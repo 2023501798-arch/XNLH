@@ -32,7 +32,7 @@ options/
 │       ├── iv_surface.py  # IV 曲面模拟 (FLAT/HV_PREMIUM/SMILE)
 │       ├── margin.py      # 保证金计算 (币安规则)
 │       ├── stats.py       # 统计报告 (Sharpe/MaxDD/Greeks 分解)
-│       └── strategies.py  # 6 种内置策略信号 (回测/实盘共用)
+│       └── strategies.py  # 7 种内置策略信号 (回测/实盘共用) [P14 修复 2026-08-22 回炉: 策略数 6→7]
 │
 ├── ④ 策略研究 (Phase 2+, 待建)
 │   └── research/          # 实验脚本 + 参数扫描
@@ -79,17 +79,21 @@ summary = summarize_chain(chain, spot=chain['spot'].iloc[0])
 print(f"ATM IV: {summary['atm_iv']:.1%}")
 ```
 
-## 内置策略
+## 内置策略 (11 种)
 
-| 策略 | 函数 | 腿数 | 方向 |
+| 策略 | 函数 | 腿数 | 方向 / 核心特征 |
 |------|------|------|------|
-| Long Call | `signal_long_call` | 1 | 看涨 |
-| Long Put | `signal_long_put` | 1 | 看跌 |
-| Short Call | `signal_short_call` | 1 | 中性偏空 |
-| Short Put | `signal_short_put` | 1 | 中性偏多 |
-| Short Strangle | `signal_short_strangle` | 2 | 中性收租 |
-| Bull Call Spread | `signal_bull_call_spread` | 2 | 有限风险看涨 |
-| Iron Condor | `signal_iron_condor` | 4 | 中性收租 |
+| Long Call | `signal_long_call` | 1 | 强烈看涨 (买方) |
+| Long Put | `signal_long_put` | 1 | 强烈看跌 (买方) |
+| Short Call | `signal_short_call` | 1 | 中性偏空 (卖方) |
+| Short Put | `signal_short_put` | 1 | 中性偏多 (卖方) |
+| Short Strangle | `signal_short_strangle` | 2 | 宽幅中性收租 |
+| Bull Call Spread | `signal_bull_call_spread` | 2 | 有限风险温和看涨 |
+| Bear Put Spread | `signal_bear_put_spread` | 2 | 有限风险温和看跌 |
+| Long Straddle | `signal_long_straddle` | 2 | 纯多头波动率 (博弈大事件破位) |
+| Jade Lizard | `signal_jade_lizard` | 3 | 无上行风险中性收租 (消除暴涨爆仓) |
+| Iron Butterfly | `signal_iron_butterfly` | 4 | 窄幅震荡超高盈亏比收租 |
+| Iron Condor | `signal_iron_condor` | 4 | 经典铁秃鹰中性双向收租 |
 
 ## API 端点
 
@@ -123,6 +127,7 @@ print(f"ATM IV: {summary['atm_iv']:.1%}")
 
 | 想做什么 | 去哪里 |
 |----------|--------|
+| 策略指南与风控 | `STRATEGY_GUIDE.md` (前4核心策略缺陷、防范与状态机轮动) |
 | 回测策略 | `backtest/engine.py` + `backtest/strategies.py` |
 | 写新策略 | `backtest/strategies.py` (加函数，遵循统一签名) |
 | 改 IV 模型 | `backtest/iv_surface.py` (切换 IVMode) |

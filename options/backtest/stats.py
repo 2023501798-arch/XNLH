@@ -40,11 +40,31 @@ class BacktestStats:
     def compute(self) -> Dict:
         """计算所有统计指标"""
         if self.trades_df.empty or self.equity.empty:
+            # P4 修复 (2026-08-22 回炉): 零成交早退 dict 镜像正常路径全量键, 防消费方(verify.py:95)直接下标 KeyError
             self._stats = {
                 'total_trades': 0,
+                'wins': 0,
+                'losses': 0,
+                'win_rate': 0,
                 'total_pnl': 0,
-                'sharpe': 0,
+                'total_return_pct': 0,
+                'avg_pnl': 0,
+                'avg_win': 0,
+                'avg_loss': 0,
+                'max_win': 0,
+                'max_loss': 0,
+                'profit_factor': 0,
+                'payoff_ratio': 0,
                 'max_drawdown': 0,
+                'max_drawdown_pct': 0,
+                'sharpe': 0,
+                'sortino': 0,
+                'calmar': 0,
+                'initial_capital': self.initial_capital,
+                'final_equity': (
+                    self.equity.iloc[-1] if not self.equity.empty
+                    else self.initial_capital
+                ),
             }
             return self._stats
 
@@ -64,12 +84,12 @@ class BacktestStats:
         avg_loss = losses['pnl'].mean() if len(losses) else 0
         profit_factor = (
             abs(wins['pnl'].sum() / losses['pnl'].sum())
-            if len(losses) and losses['pnl'].sum() != 0
+            if len(losses) and abs(losses['pnl'].sum()) > 1e-12  # P13 修复 (2026-08-22 回炉): 除零判据加容差, 防浮点近似零
             else float('inf') if len(wins) else 0
         )
 
         # 盈亏比
-        payoff_ratio = abs(avg_win / avg_loss) if avg_loss != 0 else float('inf')
+        payoff_ratio = abs(avg_win / avg_loss) if abs(avg_loss) > 1e-12 else float('inf')  # P13 修复 (2026-08-22 回炉): 除零判据加容差, 同上
 
         # === 权益曲线指标 ===
         returns = self.equity.pct_change().dropna()

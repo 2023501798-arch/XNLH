@@ -15,7 +15,8 @@
 | 数据验证 | 回测前必须运行 `python data/data_cleaner.py check` 确认无异常 |
 | 信号函数 | `trading/signal_builder.build_dual_mode_opening_signal()` (物理同源) |
 | 费率 | Taker 0.05% (开仓+平仓均市价) |
-| 滑点 | 0.01% 保守假设 |
+| 滑点 | 0.03% 单边 (止损腿 ×3 劣价放大) — 与 backtest/presets.py 冻结值一致 |
+| 费用口径适用范围 | perp 主链 (presets/engine/exchange/shadow) = 0.0005 taker + 0.0003 滑点; selection 股票永续链 (backtest_v30*) = 0.0010/止损腿 0.0016。两套成本模型各自链内自洽, 勿跨链混用 |
 | 杠杆 | 2.0x |
 | 初始资金 | 1000 USDT |
 | 持仓 | hold_hours=3 (信号持续 3 根 1H bar) |

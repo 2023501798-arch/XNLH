@@ -128,7 +128,7 @@ class OptionsBacktestEngine:
                 return self.iv_surface.get_iv(s, strike, dte, _hv)
 
             # ATM IV (用于信号函数)
-            atm_iv = iv_func(spot, spot, 7)
+            atm_iv = iv_func(spot, spot, signal_kwargs.get("dte", 7))  # P7 修复 (2026-08-22 回炉): dte 不再硬编码 7, 与信号参数单一来源
 
             # ── Step 1: 检查出场 ──
             closed_positions = []
@@ -138,7 +138,7 @@ class OptionsBacktestEngine:
                     # 计算平仓 PnL
                     pnl = pos.pnl(spot, iv_func, self.r, current_date)
                     fee = self._calc_fee(pos, spot, iv_func, current_date)
-                    net_pnl = pnl - fee
+                    net_pnl = pnl - fee - getattr(pos, "entry_fee", 0.0)  # P1 修复 (2026-08-22 回炉): 平仓净盈亏补扣开仓费, 交易记录含全程费用
 
                     pos.close(current_date, close_reason)
                     capital += net_pnl
@@ -153,6 +153,7 @@ class OptionsBacktestEngine:
 
             # ── Step 2: 检查开仓信号 ──
             if len(positions) < self.max_positions:
+                signal_kwargs.setdefault("r", self.r)  # P8 修复 (2026-08-22 回炉): r 单源下发, 无风险利率统一由引擎传入
                 new_pos = signal_func(
                     spot=spot,
                     iv=atm_iv,
@@ -169,9 +170,12 @@ class OptionsBacktestEngine:
                     )
                     max_alloc = capital * self.max_position_pct
                     if required <= max_alloc and required <= capital:
-                        # 扣除入场费用
+                        # P1 修复 (2026-08-22 回炉): 入场费只在平仓 net_pnl 中扣一次并记入
+                        # 交易记录 — 此处不得再从 capital 预扣, 否则同一笔费双计。
+                        # 持仓期盯市不含该费(与不盯权利金成本的既有口径一致),
+                        # 平仓日资金账与 Σtrades.pnl 精确对账。
                         entry_fee = self._calc_entry_fee(new_pos)
-                        capital -= entry_fee
+                        new_pos.entry_fee = entry_fee
                         positions.append(new_pos)
 
             # ── Step 3: 盯市 + 权益 ──
@@ -222,6 +226,16 @@ class OptionsBacktestEngine:
                     pos, last_spot, iv_func_final, last_date, net_pnl, fee
                 ))
 
+            # P2 修复 (2026-08-22 回炉): 强平循环后补最终权益点, 权益曲线收尾反映平仓后资金
+            equity_records.append({
+                'date': last_date,
+                'equity': capital,
+                'capital': capital,
+                'unrealized': 0,
+                'positions_count': 0,
+                'spot': last_spot,  # 字段与 equity_records 既有结构一致
+            })
+
         # 构建结果
         equity_df = pd.DataFrame(equity_records)
         greeks_df = pd.DataFrame(greeks_records)
@@ -244,6 +258,11 @@ class OptionsBacktestEngine:
 
     def _prepare_df(self, df: pd.DataFrame) -> pd.DataFrame:
         """预处理价格 DataFrame"""
+        # P3 修复 (2026-08-22 回炉): 空表或缺 close/date 列早失败, 避免 iloc(0) 越界 (保留 DatetimeIndex 兼容)
+        if df.empty or 'close' not in df.columns or (
+            'date' not in df.columns and not isinstance(df.index, pd.DatetimeIndex)
+        ):
+            raise ValueError("价格 DataFrame 为空或缺少 close/date 列")
         df = df.copy()
 
         # 确保有 date 列
@@ -351,6 +370,7 @@ class OptionsBacktestEngine:
             'entry_cost': entry_cost,
             'pnl': net_pnl,
             'fee': fee,
+            'entry_fee': getattr(pos, 'entry_fee', 0.0),  # P1 修复 (2026-08-22 回炉): 交易记录补记开仓费字段
             'pnl_pct': (net_pnl / max_risk * 100) if max_risk > 0 else 0,
             'spot_entry': pos.legs[0].entry_spot,
             'spot_exit': spot,

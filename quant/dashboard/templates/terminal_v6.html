@@ -755,13 +755,14 @@ async function api(url) {
 // =====================
 async function fetchPositionMonitor() {
   const d = await api('/api/position_monitor');
-  if (!d) return;
+  if (!d) return false; // P7 修复 (2026-08-22 回炉): 失败返回 false, 供新鲜度指示聚合判断
   DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
   DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
   DATA.positions = d.details || {};
   // Detect position changes for Toast
   checkPositionChanges(DATA.positions);
+  return true; // P7 修复 (2026-08-22 回炉): 成功返回 true
 }
 
 async function fetchEquityHistory() {
@@ -772,12 +773,16 @@ async function fetchEquityHistory() {
 
 async function fetchFactors() {
   const d = await api('/api/factors');
-  if (d && Array.isArray(d)) DATA.factors = d;
+  // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
+  if (d && Array.isArray(d)) { DATA.factors = d; return true; }
+  return false;
 }
 
 async function fetchSignals() {
   const d = await api('/api/signals');
-  if (d && Array.isArray(d)) DATA.signals = d;
+  // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
+  if (d && Array.isArray(d)) { DATA.signals = d; return true; }
+  return false;
 }
 
 async function fetchTrades() {
@@ -826,7 +831,9 @@ let marketRadarData = [];
 
 async function fetchMarketRadar() {
   const d = await api('/api/market_radar');
-  if (d && Array.isArray(d)) marketRadarData = d;
+  // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
+  if (d && Array.isArray(d)) { marketRadarData = d; return true; }
+  return false;
 }
 
 // v6: 三合一市场面板 — 实时价(ccxt) + 24h% + 量能异动 + 状态徽章 + 48h sparkline
@@ -930,7 +937,8 @@ function renderSessionPanel() {
   } else if (h < openH + 1) {
     state = 'OPENING BAR';
     pillClass = 'amber';
-    detail = `开盘所在 1H bar (${openH}:00-${openH + 1}:00 UTC) 走盘中 — 不入场，等待整小时收盘确认。`;
+    // P8 修复 (2026-08-22 回炉): 删除"不入场"断言 — 与冻结 ENTRY_HOURS=[14,15,16] 矛盾(开盘 bar 可落在入场窗内)
+    detail = `开盘所在 1H bar (${openH}:00-${openH + 1}:00 UTC) 走盘中，等待整小时收盘确认。`;
   } else if (h < 17) {
     state = 'ENTRY WINDOW';
     pillClass = 'green';
@@ -1470,7 +1478,8 @@ function renderFreshness() {
   // P2: 后端时间戳可能无 'Z'/偏移后缀 — JS 会按本地时区解析导致延迟差 8h, 统一补 Z
   const parseUtc = s => {
     if (!s) return NaN;
-    s = String(s);
+    // P5 修复 (2026-08-22 回炉): 空格分隔时间戳先换 'T' 再判后缀/补 Z, 否则补 Z 后是非法 ISO 解析为 NaN
+    s = String(s).replace(' ', 'T');
     return /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(s.slice(10)) ? new Date(s).getTime() : new Date(s + 'Z').getTime();
   };
   (DATA.freshness || []).forEach(item => {
@@ -1671,7 +1680,14 @@ function showToast(type, title, detail, duration = 5000) {
 // POSITION CHANGE DETECTION (for Toast events)
 // =====================
 let prevPositions = {};
+// P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
+let positionsBaselineSet = false;
 function checkPositionChanges(newPositions) {
+  if (!positionsBaselineSet) {
+    prevPositions = JSON.parse(JSON.stringify(newPositions));
+    positionsBaselineSet = true;
+    return;
+  }
   const allSyms = new Set([...Object.keys(prevPositions), ...Object.keys(newPositions)]);
   for (const sym of allSyms) {
     const old = prevPositions[sym];
@@ -1794,7 +1810,8 @@ function checkPositionAlert() {
 // =====================
 // 5s — fast data: equity, prices, positions, factors, signals, markets, session
 async function pollFast() {
-  await Promise.all([
+  // P7 修复 (2026-08-22 回炉): 收集各 fetch 成功标志
+  const okFast = await Promise.all([
     fetchPositionMonitor(),
     fetchFactors(),
     fetchSignals(),
@@ -1807,7 +1824,8 @@ async function pollFast() {
   renderMarkets();
   renderSessionPanel();
   checkPositionAlert();
-  markUpdated();
+  // P7 修复 (2026-08-22 回炉): 仅当本轮至少一个 fetch 返回有效数据才刷新新鲜度指示
+  if (okFast.some(Boolean)) markUpdated();
 }
 
 // 10s — medium data: trades, equity history

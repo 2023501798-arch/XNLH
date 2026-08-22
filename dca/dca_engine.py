@@ -240,11 +240,16 @@ class DCAEngine:
                 with open(self.state_file, 'r') as f:
                     return json.load(f)
             except (json.JSONDecodeError, IOError) as e:
-                backup = self.state_file.with_suffix('.corrupted')
+                # P2 修复 (2026-08-22 回炉): 备份名加时间戳 — 固定名 .corrupted 已存在时
+                # rename 抛错被吞, 随后空状态覆盖原文件会永久丢账本且日志仍称"已备份"。
+                backup = self.state_file.with_suffix(
+                    '.' + datetime.now(timezone.utc).strftime('%Y%m%d_%H%M%S') + '.corrupted')
                 try:
                     self.state_file.rename(backup)
-                except Exception:
-                    pass
+                    logger.warning(f"损坏状态已备份到 {backup.name}")
+                except Exception as be:
+                    logger.error(f"状态文件备份失败 ({be}), 文件保留原位未覆盖: {e}")
+                    raise  # 宁可不启动也不能静默清掉账本
                 logger.warning(f"状态文件损坏，已备份并重置: {e}")
         return {
             'assets': {},
@@ -420,14 +425,29 @@ class DCAEngine:
                 self.client.cancel_order(inst_id, order_id)
                 logger.info(f"订单 {order_id} 未成交，已撤单")
             except Exception as e:
-                logger.warning(f"撤单失败 (可能已取消): {e}")
-            return {
-                'success': False,
-                'asset': asset,
-                'error': f'限价单未成交，已撤单 (price={limit_price})',
-                'price': limit_price,
-                'order_id': order_id,
-            }
+                # P1 修复 (2026-08-22 回炉): 撤单失败可能是"查询后、撤单到达前已全部成交"。
+                # 必须重查订单终态; 若已有成交量则更新 actual_fill_sz 走下方入账流程,
+                # 否则真实买入不入账 → 持仓低估 + 下周期重复买入。
+                logger.warning(f"订单 {order_id} 撤单失败, 重查终态: {e}")
+                try:
+                    info = self.client.get_order(inst_id, order_id)
+                    acc = float(str(info.get('accFillSz', '0') or '0'))
+                    state = str(info.get('state', ''))
+                    if acc > 0 and state in ('filled', 'partially_filled'):
+                        actual_fill_sz = min(acc, fill_size)
+                        logger.warning(f"订单 {order_id} 撤单时已成交 {actual_fill_sz}/{fill_size}, 按实际量入账")
+                    else:
+                        logger.warning(f"订单 {order_id} 终态 state={state}, 维持未成交结论")
+                except Exception as e2:
+                    logger.error(f"订单 {order_id} 终态确认失败 ({e2}) — 请人工核对 {inst_id}")
+            if actual_fill_sz == 0:
+                return {
+                    'success': False,
+                    'asset': asset,
+                    'error': f'限价单未成交，已撤单 (price={limit_price})',
+                    'price': limit_price,
+                    'order_id': order_id,
+                }
 
         # 部分成交：撤掉剩余，用实际成交量更新
         if actual_fill_sz < fill_size:
@@ -478,15 +498,27 @@ class DCAEngine:
         }
 
     def get_summary(self) -> dict:
-        """获取持仓摘要"""
+        """获取持仓摘要。
+        P2 修复 (2026-08-22 回炉): 锁内只拷贝状态快照, 价格/资金费网络请求移到锁外 —
+        旧实现持锁期间每资产最多 2 次 HTTP(timeout=10s), 网络劣化时会阻塞主循环
+        下单后的状态写入数十秒。"""
         with self._state_lock:
-            return self._get_summary_inner()
+            snapshots = {}
+            for asset in ASSETS:
+                st = self._get_asset_state(asset)
+                snapshots[asset] = {
+                    'total_size': st['total_size'],
+                    'total_cost_usdt': st['total_cost_usdt'],
+                    'buy_count': st['buy_count'],
+                    'ref_price': st.get('ref_price', 0),
+                    'buys': list(st.get('buys', [])),
+                    'total_funding_fee': st.get('total_funding_fee', 0),
+                }
 
-    def _get_summary_inner(self) -> dict:
         summary = {}
         for asset in ASSETS:
             cfg = ASSETS[asset]
-            asset_state = self._get_asset_state(asset)
+            asset_state = snapshots[asset]
 
             try:
                 current_price = self.client.get_price(cfg['inst_id'])
@@ -545,7 +577,7 @@ class DCAEngine:
             balance = self.client.get_balance('USDT')
             if balance < 50:
                 low_balance = True
-                today = datetime.now().strftime('%Y-%m-%d')
+                today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
                 # P1 修复 (2026-08-22): 旧逻辑在检测当天就预写"已通知"标记,
                 # 导致 559 行条件恒真 → low_balance 永远不进 results →
                 # run.py 的 Telegram CRITICAL 永远不发。现改为: 当天首次检测
@@ -556,7 +588,7 @@ class DCAEngine:
 
         results = []
         if low_balance:
-            today = datetime.now().strftime('%Y-%m-%d')
+            today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
             if self.state.get('_last_low_balance_alert') == today:
                 pass  # 今日已通知过 (通知已成功进入 results 后才标记)
             else:
@@ -630,7 +662,7 @@ class DCAEngine:
         """每日仓位校验，结果存入 state"""
         result = self.verify_position()
         self.state['last_verify'] = {
-            'time': datetime.now().isoformat(),
+            'time': datetime.now(timezone.utc).isoformat(),
             'result': result,
             'ok': len(result) == 0,
         }

@@ -13,7 +13,7 @@ import time
 import hashlib
 import logging
 import requests
-from datetime import datetime
+from datetime import datetime, timezone
 from enum import Enum
 
 logger = logging.getLogger('dca.notifier')
@@ -166,16 +166,19 @@ class Notifier:
         """系统启动通知"""
         from config import ASSETS
         self.send(AlertLevel.INFO, "DCA 系统启动",
-                  f"监控: {', '.join(ASSETS.keys())}\n时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+                  f"监控: {', '.join(ASSETS.keys())}\n时间: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
 
     def notify_system_stop(self):
         """系统停止通知"""
         self.send(AlertLevel.WARNING, "DCA 系统停止",
-                  f"时间: {datetime.now().strftime('%Y-%m-%d %H:%M')}")
+                  f"时间: {datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S UTC')}")
 
     def notify_error(self, error: str):
         """错误通知"""
-        self.send(AlertLevel.CRITICAL, "DCA 系统错误", f"<pre>{error[:500]}</pre>")
+        # P2 修复 (2026-08-22 回炉): parse_mode=HTML 下异常文本含 < > 会 400 解析失败,
+        # 最关键的 CRITICAL 通道恰在出错时失联 — 动态文本必须转义。
+        import html as _html
+        self.send(AlertLevel.CRITICAL, "DCA 系统错误", f"<pre>{_html.escape(error[:500])}</pre>")
 
 
 # 全局单例

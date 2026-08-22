@@ -14,6 +14,7 @@
 import time
 import hmac
 import hashlib
+import logging  # P10 修复 (2026-08-22 回炉): 静默 except 改为记录告警日志
 import requests
 import pandas as pd
 from datetime import datetime, timezone
@@ -216,13 +217,14 @@ class BinanceOptionsClient:
         """
         return self._get('/depth', {'symbol': symbol, 'limit': limit})
 
-    def get_klines(self, symbol: str, interval: str = '1D',
+    # P11 修复 (2026-08-22 回炉): 币安期权 K 线周期枚举为小写 1d/1h/4h/1w/1M, 默认值与 docstring 同步更正
+    def get_klines(self, symbol: str, interval: str = '1d',
                    limit: int = 100) -> pd.DataFrame:
         """获取历史 K 线
 
         Args:
             symbol: 期权合约符号
-            interval: K线周期 (1m, 5m, 15m, 30m, 1H, 4H, 1D, 1W, 1M)
+            interval: K线周期 (1m, 5m, 15m, 30m, 1h, 4h, 1d, 1w, 1M)
             limit: 条数 (最多 1000)
 
         Returns:
@@ -255,8 +257,8 @@ class BinanceOptionsClient:
                 return float(data[0].get('indexPrice', 0))
             elif isinstance(data, dict):
                 return float(data.get('indexPrice', 0))
-        except Exception:
-            pass
+        except Exception as e:
+            logging.warning("underlying price fetch failed: %s", type(e).__name__)  # P10 修复 (2026-08-22 回炉): 只记异常类型名, 不打完整异常文本(可能含带 token 的 URL)
         # Fallback: 从 ticker 推断
         try:
             tickers = self.get_tickers(underlying)
@@ -264,8 +266,8 @@ class BinanceOptionsClient:
                 val = tickers['exercisePrice'].dropna()
                 if not val.empty:
                     return float(val.iloc[0])
-        except Exception:
-            pass
+        except Exception as e:
+            logging.warning("underlying price fetch failed: %s", type(e).__name__)  # P10 修复 (2026-08-22 回炉): 只记异常类型名, 不打完整异常文本(可能含带 token 的 URL)
         return None
 
     # ─── 组合查询 (高层 API) ───

@@ -24,5 +24,8 @@ DEFAULT_RISK_FREE_RATE = 0.045  # 无风险利率 (美元短期国债近似)
 REQUEST_TIMEOUT = 15  # 秒
 REQUEST_RETRIES = 3
 
-# 确保数据目录存在
-os.makedirs(DATA_DIR, exist_ok=True)
+def ensure_dirs():
+    """惰性创建数据目录 (使用方在读写 DATA_DIR/DB_PATH 前调用)"""
+    os.makedirs(DATA_DIR, exist_ok=True)
+
+# P12 修复 (2026-08-22 回炉): 模块顶层 os.makedirs 移入 ensure_dirs(), 消除 import 期副作用, 使用方按需惰性调用

@@ -10,13 +10,30 @@ DCA 定投启动脚本 — SPY 永续合约
 
 import sys
 import os
+
+# ---------------------------------------------------------
+# 进程锁：确保 DCA 引擎单例运行，防止重复启动导致双重定投
+# ---------------------------------------------------------
+lock_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'dca_engine.lock')
+try:
+    lock_fd = open(lock_file_path, 'w')
+    if os.name == 'posix':
+        import fcntl
+        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    else:
+        import msvcrt
+        msvcrt.locking(lock_fd.fileno(), msvcrt.LK_NBLCK, 1)
+except Exception as e:
+    print(f"CRITICAL: 另一个 DCA 引擎进程正在运行中！获取进程锁失败: {e}")
+    sys.exit(1)
+
 import signal
 import argparse
 import time
 import logging
 import threading
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timezone
 from dotenv import load_dotenv
 from logging.handlers import RotatingFileHandler
 
@@ -123,7 +140,10 @@ def cmd_loop(engine: DCAEngine, notifier, tracker: EquityTracker):
         from dashboard_server import set_engine, set_tracker, run_dashboard
         set_engine(engine)
         set_tracker(tracker)
-        run_dashboard(host='0.0.0.0', port=DASHBOARD_PORT)
+        # P1 修复 (2026-08-22 回炉): 默认只绑本机回环; 公网暴露需显式
+        # DASHBOARD_PUBLIC=1 (且应同时配置 DASHBOARD_API_KEY, 否则接口零鉴权)。
+        _host = '0.0.0.0' if os.getenv('DASHBOARD_PUBLIC', '') == '1' else '127.0.0.1'
+        run_dashboard(host=_host, port=DASHBOARD_PORT)
 
     dashboard_thread = threading.Thread(target=start_dashboard, daemon=True, name='dashboard')
     dashboard_thread.start()
@@ -147,9 +167,10 @@ def cmd_loop(engine: DCAEngine, notifier, tracker: EquityTracker):
                 except Exception:
                     pass
 
-        # 每天早上 9 点发送一次持仓报告 + 资金费更新 + 仓位校验
-        today = datetime.now().strftime('%Y-%m-%d')
-        if today != last_daily_report_date and datetime.now().hour == 9:
+        # 每天 UTC 01:00 (美股收盘后/北京时间 09:00) 发送一次持仓报告 + 资金费更新 + 仓位校验
+        now_utc = datetime.now(timezone.utc)
+        today = now_utc.strftime('%Y-%m-%d')
+        if today != last_daily_report_date and now_utc.hour == 1:
             try:
                 # 更新资金费
                 engine.update_funding_fees()

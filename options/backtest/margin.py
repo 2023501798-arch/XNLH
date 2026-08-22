@@ -146,13 +146,28 @@ def position_margin(
         call_legs = [l for l in position.legs if l.is_call]
         put_legs = [l for l in position.legs if not l.is_call]
 
-        if len(call_legs) == 2 and len(put_legs) == 2:
-            call_strikes = sorted([l.strike for l in call_legs])
-            put_strikes = sorted([l.strike for l in put_legs])
-            call_width = call_strikes[1] - call_strikes[0]
-            put_width = put_strikes[1] - put_strikes[0]
-            qty = min(l.quantity for l in position.legs)
-            return max(call_width, put_width) * qty
+        # P6 修复 (2026-08-22 回炉): 四腿分支加形态校验(每侧恰一买一卖/call组与put组方向相反/同一到期日), 不满足落入逐腿兜底
+        if (
+            len(call_legs) == 2 and len(put_legs) == 2
+            and sum(1 for l in call_legs if l.is_long) == 1
+            and sum(1 for l in put_legs if l.is_long) == 1
+        ):
+            lc = next(l for l in call_legs if l.is_long)
+            sc = next(l for l in call_legs if not l.is_long)
+            lp = next(l for l in put_legs if l.is_long)
+            sp = next(l for l in put_legs if not l.is_long)
+
+            same_expiry = len({l.expiry_date for l in position.legs}) == 1
+            # 方向相反: call 组 long 在高行权价、put 组 long 在低行权价 (标准铁秃鹰), 两组符号相反
+            opposite_dir = (lc.strike - sc.strike) * (lp.strike - sp.strike) < 0
+
+            if same_expiry and opposite_dir:
+                call_strikes = sorted([l.strike for l in call_legs])
+                put_strikes = sorted([l.strike for l in put_legs])
+                call_width = call_strikes[1] - call_strikes[0]
+                put_width = put_strikes[1] - put_strikes[0]
+                qty = min(l.quantity for l in position.legs)
+                return max(call_width, put_width) * qty
 
     # 兜底: 各腿独立计算
     total = 0.0
