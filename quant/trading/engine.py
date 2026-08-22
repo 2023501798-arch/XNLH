@@ -521,6 +521,9 @@ class TradingEngine:
             pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
             order_filled = True
 
+            # C-shadow 修复 (2026-08-22 验收): 先弹仓再改余额并持久化 — 旧顺序在仓位
+            # 仍在册时 _save_positions(), 崩溃/重启后幻影仓复活、保证金二次入账腐蚀账本。
+            self.exchange.positions.pop(symbol, None)
             # P0修复: 将 PnL 和返还的保证金更新到 ShadowExchange 余额
             # _execute_exit 绕过了 ShadowExchange.submit_order，必须手动更新余额
             # P1-4/P1-5: 返还保证金 = 名义/LEVERAGE; total 由 get_balance() 重算 (修复双持仓腐蚀)
@@ -1144,7 +1147,10 @@ class TradingEngine:
                             # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
                             if order.symbol in _pending_signal_symbols:
                                 self._save_last_signal_hour(order.symbol, sig_period)
-                                self.last_signal_hour[order.symbol] = sig_period
+                                # C-1 修复 (2026-08-22 验收): 删除对已移除属性
+                                # self.last_signal_hour 的写入 — A8 删了初始化但漏删此处,
+                                # 每次订单成交必抛 AttributeError, 致交易所 SL/TP 挂单段
+                                # 永远执行不到。DB 写入(上行)是唯一事实源。
                                 _pending_signal_symbols.discard(order.symbol)
 
                             # 策略级动态止损绝对价: 持久化 (重启恢复)
@@ -1445,7 +1451,10 @@ class TradingEngine:
             # 取同一秒（±2秒容差）内的所有成交
             split_trades = [t for t in trades if abs(t.get('timestamp', 0) - exit_ts) <= 2000]
             total_qty = sum(t.get('amount', 0) for t in split_trades)
-            total_fee = sum(t.get('fee', {}).get('cost', 0) for t in split_trades)
+            # C-fee 修复 (2026-08-22 验收): ccxt 成交的 fee 可能为 null — 键存在值为 null
+            # 时 t.get('fee', {}) 返回 None 直接崩, 对账退化成 pnl=0 占位,
+            # 真实亏损丢失、连亏熔断少触发。
+            total_fee = sum((t.get('fee') or {}).get('cost', 0) for t in split_trades)
             # 加权平均价
             if total_qty > 0:
                 exit_price = sum(t.get('price', 0) * t.get('amount', 0) for t in split_trades) / total_qty
@@ -1866,9 +1875,10 @@ class TradingEngine:
                 # Submit SL only if NOT on exchange (exchange is source of truth).
                 # If on exchange but missing locally, _verify_stop_orders will sync the local record.
                 if not sl_on_exchange:
-                    sl_pct = self.risk.default_sl
+                    # A1 修复 (2026-08-22 验收): 优先恢复持久化的策略级动态止损价,
+                    # 无则回退冻结百分比 — 与软件侧退出锚点同一事实源。
                     sl_side = 'sell' if pos_side == 'long' else 'buy'
-                    sl_price = entry_price * (1 - sl_pct) if pos_side == 'long' else entry_price * (1 + sl_pct)
+                    sl_price = self._get_dynamic_sl_price(symbol, entry_price, pos_side)
                     sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
                     if sl_id:
                         print(f"  [Engine] Submitted stop loss for {symbol}: {sl_id} at {sl_price:.2f}")
@@ -1936,11 +1946,11 @@ class TradingEngine:
                             # 重新提交
                             pos = current_positions[symbol]
                             if order_type == 'sl':
-                                sl_pct = self.risk.default_sl
                                 sl_side = 'sell' if pos.get('side') == 'long' else 'buy'
                                 entry_price = pos.get('entry_price', 0)
                                 qty = pos.get('quantity', 0)
-                                sl_price = entry_price * (1 - sl_pct) if pos.get('side') == 'long' else entry_price * (1 + sl_pct)
+                                # A1 修复 (2026-08-22 验收): 同启动路径 — 重挂恢复动态止损价
+                                sl_price = self._get_dynamic_sl_price(symbol, entry_price, pos.get('side'))
                                 sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
                                 if sl_id:
                                     self._save_active_stop_order(symbol, 'sl', sl_id, sl_price)
