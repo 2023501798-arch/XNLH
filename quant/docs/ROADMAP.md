@@ -1,12 +1,12 @@
 # ROADMAP.md — 路线图与需求池
 
-> 最后更新: 2026-08-23 (V25.7, 选股桥接生产化 + 三路深审修复 + 面板v6.3适配)
+> 最后更新: 2026-08-24 (V26.3.1, 安全加固批 + 清零时代重置 + 开闸审计全绿)
 
 ---
 
 ## Phase A: Real 前向验证 (当前)
 
-**状态:** 账户已清零, P0 审计修复完成, **待重新入金开闸**
+**状态:** 账户已清零, P0 审计修复完成, **开闸审计 G1-G6 全 PASS + 测试网全链演练 10/10 (2026-08-24), 待重新入金开闸**
 - 策略: dual_mode_1h v2.0 (冻结参数) — 信号物理同源 + 确认链闭环 (2026-08-23)
 - 标的: 选股桥接驱动, 当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20%
         (v2 Top5, 14 天自动轮换: 周二 12:00 UTC 选股 → 12:30 握手守卫重载)
@@ -67,6 +67,11 @@
 - [x] 面板 v6.3 全动态适配: 熔断状态/策略参数读引擎运行真相 (V25.7)
 - [x] max_positions=5 信号全接 + 连亏熔断 6 笔 (用户指令, DECISIONS 2026-08-23)
 - [x] 一键体检工具 healthcheck.py (本地门禁/云服务/池完整性/数据新鲜度/MD5 一致性)
+- [x] 面板/终端安全加固批: 终端绑 127.0.0.1 + 去 CORS 通配 + 线程化, 认证恒时比较, 价格线程 ccxt 外提 + price_age_s, XSS 汇点收口 (V26.0-V26.2)
+- [x] 终端子系统复审 P0/P1: 双账本 mtime 探测 / limit 钳制 / 虚构持仓与资金曲线销毁改真数据 (V26.2.1-V26.2.2)
+- [x] terminal 定性休眠备件: 保留不删但零维护零新功能, 唯一作战面板 = :5002 (V26.2.3)
+- [x] 清零时代重置 apply_fresh_start + 开闸审计脚本 fresh_start_audit.py + 演练补 TP 环节 (V26.3)
+- [x] deploy 自动收编 trading/*.py (修手工清单漏文件静默部分部署) + 测试网全链演练 10/10 PASS (V26.3.1)
 - [x] 验证线①: 风险包络模拟器 risk_envelope_sim + 首份历史报告 (熔断6笔区间零触发零成本, 见 RISK_ENVELOPE_REPORT)
 - [x] P1 修复: alpha_engine timestamp 语义 + alert.py exit reason 补全 (2026-08-16)
 - [x] Telegram 告警 (@XNLH_bot) 配置 + 验证 (2026-08-16)
@@ -93,7 +98,8 @@
 - [x] research/ 精简: OI/LLM 时期脚本已归档至 research/archive (2026-08-16), 余 202 文件仍可再精简
 - [ ] config/paths.py 与 trading/db.py 双轨路径解析器合并 (审计 P2-7)
 - [ ] 引擎遗留 P2 观察项: preflight fail-open / entry_price=0 退出禁用 / peak_equity 写失败静默 / dashboard 熔断快照以外的对账边角 (见 BUG_AUDIT_20260823 第三节)
-- [ ] terminal/ 子系统 (terminal_server.py + run_terminal.bat) 未入库, 待决定去留
+- [x] ~~terminal/ 子系统 (terminal_server.py + run_terminal.bat) 未入库, 待决定去留~~ → **已定性 (V26.2.3)**: 休眠备件保留不删, 零维护零新功能; 安全/正确性缺陷波及全仓库时才顺手修
+- [ ] UI 栈遗留归档: TLS 收口 5002 / query_db 错误约定 + sqlite try/finally / market_radar N+1 / 死代码端点清理 / event_log CST 老化自愈 / 其余 innerHTML 汇点 (均非资金主闸, 见 BUG_AUDIT_20260823 第四节)
 
 ---
 

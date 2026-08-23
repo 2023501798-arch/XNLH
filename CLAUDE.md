@@ -1,10 +1,10 @@
 # XNLH — Quantitative Trading Platform
 
-> V25.7 | 2026-08-23 | 三路深审修复16项 + 引擎确认链P0闭环 + maxpos5/熔断6池驱动风控 + 面板v6.3全动态适配 + 数据保鲜fail-closed + 一键体检工具
+> V26.3.1 | 2026-08-24 | 面板/终端安全加固批(绑127.0.0.1/去CORS通配/恒时认证/XSS收口) + 终端定性休眠备件 + 清零时代重置防假熔断 + 开闸审计G1-G6全PASS + 测试网全链演练10/10 + deploy自动收编trading/*
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸前实测: 审计 G1-G6 全 PASS + 测试网全链演练 10/10 PASS, 云端与本地代码一致。
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -65,16 +65,16 @@ XNLH/
 │   │   ├── taxonomy.py       ← 行业分类映射
 │   │   └── ...               ← universe_selector/premarket_scanner/run_daily_selection
 │   ├── dashboard/            ← Web 面板 (Flask + terminal_v6.html)
-│   ├── scripts/              ← 运维脚本 (11 个: code_check 一键门禁 / deploy 一键部署 / healthcheck 一键体检 / risk_envelope_sim 风险包络模拟 / heartbeat_real 心跳 / verify_integration / oos_parity / screener_weekly / shadow_dual_mode / _server_freshness_gate / _server_rotation_guard)
+│   ├── scripts/              ← 运维脚本 (14 个: code_check 一键门禁 / deploy 一键部署, 自动收编 trading/*.py / healthcheck 一键体检 / fresh_start_audit 开闸闸门审计 / testnet_rehearsal 测试网全链演练 / risk_envelope_sim 风险包络模拟 / heartbeat_real 心跳 / verify_integration / oos_parity / screener_weekly / shadow_dual_mode / _server_freshness_gate / _server_rotation_guard / _server_migrate)
 │   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_store + market_calendar)
 │   ├── docs/                 ← 文档 (7 个活跃, 含 BUG_AUDIT_20260823 深审台账)
 │   ├── config/               ← 配置
 │   ├── tests/                ← 测试
 │   ├── archive/              ← 所有历史归档 (只读)
 │   └── requirements.txt
-├── terminal/                 ← Alpha Pro 本地量化终端前端 (只读复盘 UI)
+├── terminal/                 ← Alpha Pro 本地量化终端前端 (只读复盘 UI, 休眠备件: 零维护零新功能)
 │   └── index.html            ← 终端单页 (总览/144标的打分/K线通道/持仓/轮换/日志)
-├── terminal_server.py        ← 终端零依赖服务 (:8088, 只读三库 stock_perp/universe/trading_log)
+├── terminal_server.py        ← 终端零依赖服务 (:8088 绑 127.0.0.1, 只读三库 stock_perp/universe/trading_log)
 ├── run_terminal.bat          ← 本地一键启动器 (起服务+开浏览器)
 └── CLAUDE.md                 ← 本文件
 ```
