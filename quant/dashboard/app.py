@@ -264,14 +264,14 @@ def api_orders():
 
 @app.route('/api/trades')
 def api_trades():
-    # P0-21: Filter out reconciliation entries and incomplete trades
-    # v6.2: 标的集 = 当前池 ∪ 默认池 ∪ 历史成交 (轮换后旧标的交易记录保留)
+    # v6.3 复审修复 (2026-08-24): 移除 RECON_% 隐藏过滤 — 启动对账/外部触发恢复的
+    # 交易是真实盈亏, 隐藏会让面板少记交易并低估 PROFIT FACTOR (V25.6 起对账写入
+    # 真实净额口径, 不再是旧版 pnl=0 占位)。
     universe_list = ','.join(repr(s) for s in trade_symbols())
     return jsonify(query_db(DB_TRADING, f"""
-        SELECT * FROM trades 
-        WHERE exit_price IS NOT NULL 
+        SELECT * FROM trades
+        WHERE exit_price IS NOT NULL
           AND pnl IS NOT NULL
-          AND trade_id NOT LIKE 'RECON_%'
           AND symbol IN ({universe_list})
         ORDER BY rowid DESC LIMIT 100
     """))
@@ -495,19 +495,19 @@ def api_trade_stats():
     """聚合交易统计 — 用于 V5 面板 Stats Bar。"""
     try:
         # 全量已平仓交易统计 (v6.2: 标的集同 /api/trades — 历史记录不随轮换消失)
+        # v6.3: 同步移除 RECON_% 过滤, 与 /api/trades 口径完全一致
         universe_list = ','.join(repr(s) for s in trade_symbols())
         rows = query_db(DB_TRADING, f"""
-            SELECT 
+            SELECT
                 COUNT(*) as total_trades,
                 SUM(CASE WHEN pnl > 0 THEN 1 ELSE 0 END) as wins,
                 SUM(CASE WHEN pnl <= 0 THEN 1 ELSE 0 END) as losses,
                 COALESCE(SUM(pnl), 0) as realized_pnl,
                 COALESCE(AVG(CASE WHEN pnl > 0 THEN pnl END), 0) as avg_win,
                 COALESCE(AVG(CASE WHEN pnl <= 0 THEN pnl END), 0) as avg_loss
-            FROM trades 
-            WHERE exit_price IS NOT NULL 
+            FROM trades
+            WHERE exit_price IS NOT NULL
               AND pnl IS NOT NULL
-              AND trade_id NOT LIKE 'RECON_%'
               AND symbol IN ({universe_list})
         """)
         
@@ -524,13 +524,12 @@ def api_trade_stats():
         wins = r.get('wins', 0) or 0
         losses = r.get('losses', 0) or 0
         
-        # 今日已实现 PnL (UTC 日期)
+        # 今日已实现 PnL (UTC 日期) — 口径同上 (含对账恢复交易)
         today_rows = query_db(DB_TRADING, f"""
             SELECT COALESCE(SUM(pnl), 0) as today_pnl
             FROM trades
             WHERE exit_price IS NOT NULL
               AND pnl IS NOT NULL
-              AND trade_id NOT LIKE 'RECON_%'
               AND symbol IN ({universe_list})
               AND DATE(exit_time) = DATE('now')
         """)

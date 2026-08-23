@@ -591,7 +591,7 @@ class TradingEngine:
             'trailing_sl': ExitType.TRAILING_SL,
             'take_profit': ExitType.TAKE_PROFIT,
             'timeout': ExitType.TIMEOUT,
-            'eod': ExitType.TIMEOUT,            # P1-3: 20:00 UTC EOD 硬平仓
+            'eod': ExitType.EOD,                # P1-3: 20:00 UTC EOD 硬平仓 (2026-08-24 复审: 独立类型, 面板可区分 TMO/EOD)
             'reversal_signal': ExitType.SIGNAL,  # P2-10: 反转平仓 (只平不开)
         }
 

@@ -38,6 +38,7 @@ class ExitType(Enum):
     TRAILING_SL = 'trailing_sl'
     TAKE_PROFIT = 'take_profit'
     TIMEOUT = 'timeout'
+    EOD = 'eod'            # 2026-08-24 复审: EOD 硬平仓此前映射 TIMEOUT, 面板无法区分
     RISK_STOP = 'risk_stop'
     ALPHA_DECAY = 'alpha_decay'
 
