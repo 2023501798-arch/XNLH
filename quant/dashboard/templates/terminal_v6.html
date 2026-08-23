@@ -827,6 +827,12 @@ async function fetchPool() {
   if (d && !d.error) DATA.pool = d;
 }
 
+// v6.3 (2026-08-23): 引擎运行配置 — 策略参数/风控阈值随引擎装载真相
+async function fetchConfig() {
+  const d = await api('/api/engine_config');
+  if (d && !d.error) DATA.config = d;
+}
+
 function renderPool() {
   const d = DATA.pool;
   if (!d) return;
@@ -916,19 +922,34 @@ function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
   poolSyms().forEach(s => g[sessOf(s)].push(s));
   return g;
 }
-// FROZEN PARAMS 第 3 行 — 权重与时段随池/会话组动态生成
+// FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染
+// (引擎启动回写的运行真相), 无数据时回退冻结文案; 权重与时段随池/会话组动态生成
 function renderParams() {
   const el = document.getElementById('params-text');
   if (!el) return;
+  const c = DATA.config;
+  const rp = c ? (c.risk_params || {}) : {};
+  const fp = c ? (c.factor_params || {}) : {};
+  const pct = function(v) { return (v != null) ? Math.round(v * 1000) / 10 + '%' : '--'; };
+  const mode = c
+    ? 'MODE A liquidity sweep (wick&ge;' + pct(fp.wick_threshold) +
+      ') / MODE B clean breakout (body&ge;' + pct(fp.body_threshold) + ')'
+    : 'MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)';
+  const line2 = c
+    ? 'HOLD ' + (fp.hold_hours != null ? fp.hold_hours : '--') +
+      'h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL ' + pct(rp.fixed_sl) +
+      ' · trailing ' + pct(rp.trailing_sl) + ' · TP ' + pct(rp.take_profit) +
+      ' · maxpos ' + (rp.max_positions != null ? rp.max_positions : '--')
+    : 'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%';
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
     .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · EOD ' + SESSIONS[k].eodText + ' hard flat')
     .join(' · ');
   el.innerHTML =
-    'MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)<br>' +
-    'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%<br>' +
-    'leverage 2.0x · ' + wtxt + ' · ' + (sess || '--');
+    mode + '<br>' + line2 + '<br>' +
+    'leverage 2.0x · ' + wtxt + ' · ' + (sess || '--') +
+    (c && c.version ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + c.factor + '</span>' : '');
 }
 
 async function fetchFreshness() {
@@ -2003,6 +2024,7 @@ async function pollSlow() {
     fetchDataCenter(),
     fetchSystemStatus(),
     fetchPool(),
+    fetchConfig(),
   ]);
   renderRisk();
   renderFreshness();
@@ -2035,6 +2057,7 @@ async function init() {
     fetchSystemStatus(),
     fetchMarketRadar(),
     fetchPool(),
+    fetchConfig(),
   ]);
 
   renderStats();

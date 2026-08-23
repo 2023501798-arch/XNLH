@@ -877,7 +877,14 @@ def api_market_radar():
 def api_risk_status():
     """风控熔断状态 — 读取 DrawdownMonitor 状态。"""
     # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
-    from trading.drawdown_monitor import drawdown_monitor
+    # v6.3 面板适配 (2026-08-23 审计修复): 全局单例是 Flask 进程启动时的快照 —
+    # 引擎在自己进程里更新 shadow_state, 面板永远读不到 (熔断阈值改 6 后面板
+    # 仍显示 3 即此根因)。改为每请求新建实例, 从 DB 加载引擎落库的最新真相。
+    try:
+        from trading.drawdown_monitor import DrawdownMonitor
+        drawdown_monitor = DrawdownMonitor()
+    except Exception:
+        from trading.drawdown_monitor import drawdown_monitor
 
     # 基础资金/峰值 — 账本感知 (未注资 → 0, 入金后以入金时刻权益为基准)
     base_capital, display_peak = _get_ledger_base_and_peak()
@@ -938,6 +945,40 @@ def api_risk_status():
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
         'recent_cb_events': cb_events,
     })
+
+
+@app.route('/api/engine_config')
+def api_engine_config():
+    """引擎运行配置 (v6.3 面板适配 2026-08-23): strategy_config 表 is_active=1
+    是引擎启动时装载并回写的运行真相 (含桥接池覆盖后的 universe/权重),
+    面板参数卡据此渲染, 不再硬编码策略数值。"""
+    try:
+        conn = sqlite3.connect(DB_TRADING, timeout=10)
+        conn.row_factory = sqlite3.Row
+        row = conn.execute(
+            'SELECT config FROM strategy_config WHERE is_active = 1 '
+            'ORDER BY created_at DESC LIMIT 1').fetchone()
+        conn.close()
+        if not row:
+            return jsonify({'error': 'no active config'}), 503
+        cfg = json.loads(row['config'])
+        from trading.drawdown_monitor import DrawdownMonitor
+        dm = DrawdownMonitor()
+        return jsonify({
+            'version': cfg.get('version'),
+            'factor': cfg.get('factor'),
+            'factor_params': cfg.get('factor_params', {}),
+            'risk_params': cfg.get('risk_params', {}),
+            'universe': cfg.get('universe', []),
+            'breaker': {
+                'max_consecutive_losses': dm.max_consecutive_losses,
+                'cooldown_hours': dm.cooldown_hours,
+                'max_drawdown_pct': round(dm.max_drawdown_pct * 100, 2),
+                'max_daily_loss_pct': round(dm.max_daily_loss_pct * 100, 2),
+            },
+        })
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
 
 
 # ===== POOL / ROTATION / UNIVERSE (v6.1 2026-08-23: 选股桥接可视化) =====
