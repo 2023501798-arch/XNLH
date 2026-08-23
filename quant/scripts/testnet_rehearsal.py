@@ -182,14 +182,22 @@ def main():
     record('S3 止损条件单挂出', bool(sid) and len(stops) > 0,
            f'algo_id={sid}')
 
-    # ---- S3b: 止盈条件单 (2026-08-24 补) — 生产 _finalize_filled_entry 同时挂
-    # SL+TP; 只验 SL 不够, TP 挂失败同样属于"保护单缺失"型静默缺陷。
-    tp_price = float(order.filled_price) * 1.03  # +3% 处 TAKE_PROFIT_MARKET
+    # ---- S3b: 止盈单 (2026-08-24 补) — 生产 _finalize_filled_entry 同时挂双保护;
+    # 只验 SL 不够, TP 挂失败同属"保护单缺失"型静默缺陷。注意生产实现口径:
+    # TP = reduceOnly LIMIT 挂单 (Maker 费率, 触及即成交), 不是条件单 —
+    # 所以要在全部挂单里找 limit/sell 且价格 ≈ +3% 目标。
+    tp_price = float(order.filled_price) * 1.03
     tid = adapter.submit_take_profit(sym_unified, 'sell', order.filled_quantity or qty, tp_price)
-    stops2 = adapter.exchange.fetch_open_orders(market['symbol'], params={'stop': True})
-    n_cond = len(stops2)
-    record('S3b 止盈条件单挂出', bool(tid) and n_cond >= 2,
-           f'algo_id={tid} 条件单总数={n_cond}')
+    all_open = adapter.exchange.fetch_open_orders(market['symbol'])
+    tp_found = False
+    for o in all_open:
+        if str(o.get('type', '')).lower() == 'limit' and str(o.get('side', '')).lower() == 'sell':
+            op = float(o.get('price') or 0)
+            if tp_price > 0 and abs(op - tp_price) / tp_price < 0.002:
+                tp_found = True
+                break
+    record('S3b 止盈单挂出 (reduceOnly LIMIT)', bool(tid) and tp_found,
+           f'order_id={tid} 符号挂单总数={len(all_open)} (SL 条件单 + TP 限价单)')
 
     # ---- S4: 清场 (撤全部单 + reduceOnly 平掉本符号所有仓位) ----
     adapter.exchange.cancel_all_orders(market['symbol'])

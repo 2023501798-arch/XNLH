@@ -32,23 +32,20 @@ REMOTE_ROOT = '/opt/xnlh'
 SSH_OPTS = f'-i "{KEY}" -o BatchMode=yes -p {PORT}'
 SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -P {PORT}'
 
-# (本地路径, 远程目录) — 实盘引擎相关文件; 新增部署文件在此登记
-# ⚠ 依赖闭环: engine → state.py + exit_rules.py; risk → exit_rules.py
-#    必须同批上传, 缺一服务器重启即 ImportError
-FILES = [
-    ('quant/trading/engine.py',          'quant/trading/'),
-    ('quant/trading/signal_builder.py',  'quant/trading/'),
-    ('quant/trading/state.py',           'quant/trading/'),
-    ('quant/trading/exit_rules.py',      'quant/trading/'),
-    ('quant/trading/risk.py',            'quant/trading/'),
-    ('quant/trading/models.py',          'quant/trading/'),
-    ('quant/trading/alert.py',           'quant/trading/'),
-    ('quant/trading/order_manager.py',   'quant/trading/'),
-    ('quant/trading/strategy_config.py', 'quant/trading/'),
+# (本地路径, 远程目录) — 实盘引擎相关文件
+# P0 (2026-08-24): trading/ 不再手工登记 — 手工清单曾漏 drawdown_monitor.py,
+# 本地已修服务器永远旧版, 启动 AttributeError 被通用 except 吞掉还连带跳过杠杆设置。
+# 改为运行时自动收编全部 quant/trading/*.py, 新模块零登记零遗漏。
+import glob as _glob
+_TRADING_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', '*.py')))
+FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
     ('quant/scripts/_server_migrate.py', 'quant/data/'),
+    # 2026-08-24: 开闸审计 + 测试网演练工具随常规部署保鲜
+    ('quant/scripts/fresh_start_audit.py', 'quant/scripts/'),
+    ('quant/scripts/testnet_rehearsal.py', 'quant/scripts/'),
     ('quant/dashboard/app.py',           'quant/dashboard/'),
 ]
 
