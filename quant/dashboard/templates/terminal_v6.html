@@ -761,12 +761,26 @@ let DATA = {
 };
 
 // API fetch helper
+// v6.4 复审: 8s 超时 + 同端点防重入 — 后端 hang 不再占满浏览器连接池冻结全面板
+const _inflight = {};
 async function api(url) {
+  if (_inflight[url]) return null;
+  _inflight[url] = true;
   try {
-    const r = await fetch(url);
+    const opts = (typeof AbortSignal !== 'undefined' && AbortSignal.timeout)
+      ? { signal: AbortSignal.timeout(8000) } : {};
+    const r = await fetch(url, opts);
     if (!r.ok) return null;
     return await r.json();
   } catch { return null; }
+  finally { delete _inflight[url]; }
+}
+
+// v6.4 复审: HTML 转义 helper — innerHTML 注入面统一收口的第一步
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // =====================
@@ -882,7 +896,7 @@ function renderPool() {
         ? '<span style="color:' + (spOk ? '#2ebd85' : '#f6465d') + '">' + sp.max_age_h + 'h 前</span>'
         : '--') + ' (' + (sp.symbols || '?') + ' 标的)</div>' +
       '<div style="margin-top:6px;opacity:.8">universe: ' + (states || '--') + '</div>' +
-      (d.last_reload_log ? '<div style="opacity:.45;font-size:10px;margin-top:4px">reload: ' + d.last_reload_log + '</div>' : '');
+      (d.last_reload_log ? '<div style="opacity:.45;font-size:10px;margin-top:4px">reload: ' + esc(d.last_reload_log) + '</div>' : '');
   }
 }
 
@@ -1223,6 +1237,8 @@ function renderEquityChart() {
     const pt = eqChartPoints[Math.max(0, Math.min(eqChartPoints.length - 1, dataIdx))];
     if (!pt) return;
     const val = pt[2];
+    // v6.4: 未注资 (base=0/undefined) 时除零得 Infinity — 隐藏 tooltip 而非显示 +Infinity%
+    if (!DATA.baseCapital) { tooltip.style.display = 'none'; return; }
     const pct = ((val / DATA.baseCapital - 1) * 100);
     tooltip.style.display = 'block';
     tooltip.style.left = (pt[0] + 8) + 'px';
@@ -1281,7 +1297,8 @@ let prevPnl = {};
 // =====================
 function renderStats() {
   const s = DATA.stats;
-  if (!s) return;
+  // v6.4 复审: 接口失败一轮会返回 {} — 不设防则渲染 undefined/NaN
+  if (!s || typeof s.total_trades !== 'number') return;
   const winRate = s.total_trades > 0 ? (s.wins / s.total_trades * 100) : 0;
 
   document.getElementById('stat-trades').textContent = s.total_trades;
@@ -1560,7 +1577,7 @@ function renderRisk() {
       <span class="risk-val">${fmt(d.daily_loss_pct,1)}% / ${fmt(d.max_daily_loss_pct,0)}%</span>
     </div>
     <div class="risk-status ${d.is_stopped ? 'suspended' : 'active'}">
-      ${d.is_stopped ? '⛔ SUSPENDED — ' + d.stop_reason : '● ACTIVE — ALL CLEAR'}
+      ${d.is_stopped ? '⛔ SUSPENDED — ' + esc(d.stop_reason) : '● ACTIVE — ALL CLEAR'}
     </div>
   `;
 }
@@ -1621,7 +1638,7 @@ function renderDecisions() {
       <span class="log-ts">&gt; ${ts}</span>
       <span class="log-sym"> [${x.portfolio}]</span>
       <span class="${isPass ? 'log-long' : 'log-short'}"> ${x.risk}</span>
-      <span class="log-ts"> score=${scoreVal} conf=${confVal} reason=${x.reason || '--'}</span>
+      <span class="log-ts"> score=${scoreVal} conf=${confVal} reason=${esc(x.reason || '--')}</span>
     </div>`;
   });
   document.getElementById('declog').innerHTML = html || emptyHTML('暂无决策记录 — 下单后自动生成');
@@ -1907,7 +1924,9 @@ function updateTopbar() {
   if (dataEl && DATA.freshness && DATA.freshness.length) {
     const parseUtc = s => {
       if (!s) return NaN;
-      s = String(s);
+      // v6.4: 空格→T 替换与 L1642 版本对齐 (副本漂移修复 — Firefox 下空格分隔
+      // 时间戳解析为 Invalid Date 导致 DATA 灯误红)
+      s = String(s).replace(' ', 'T');
       return /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(s.slice(10)) ? new Date(s).getTime() : new Date(s + 'Z').getTime();
     };
     const worstLag = Math.max(...DATA.freshness.map(item => {
@@ -1923,7 +1942,8 @@ function updateTopbar() {
 // =====================
 function updateTodayPnl() {
   const s = DATA.stats;
-  if (!s) return;
+  // v6.4 复审: {} / NaN 防御 — stats 接口失败一轮不再显示 +$NaN
+  if (!s || typeof s.today_pnl !== 'number' || isNaN(s.today_pnl)) return;
   const todayPnl = s.today_pnl;
   const todayEl = document.getElementById('today-pnl');
   todayEl.textContent = 'TODAY: ' + (todayPnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(todayPnl), 2);

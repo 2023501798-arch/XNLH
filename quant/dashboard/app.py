@@ -12,7 +12,13 @@ import pandas as pd
 import numpy as np
 
 # Set data directory default for both Flask app and imported modules
-os.environ['XNLH_DATA_DIR'] = os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data')
+# 2026-08-24 复审修复 (P2-4): 此处曾无条件预置 XNLH_DATA_DIR, 架空了下方
+# _DATA_DIR 的模块相对回退 (本地开发机查询全部打到不存在的 /opt/xnlh/data)。
+# 现改为: 未设置时才注入服务器默认值 — setdefault 语义, 本地回退可达。
+if not os.environ.get('XNLH_DATA_DIR'):
+    _is_server = os.path.isdir('/opt/xnlh/data')
+    if _is_server:
+        os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 # Add project root to sys.path so trading modules are importable
 _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 if _project_root not in sys.path:
@@ -327,13 +333,18 @@ PRICE_CACHE = {
 
 def _bg_price_fetcher():
     import time, ccxt
+    # 2026-08-24 复审修复 (P1): 客户端移出循环 — 每轮重建会反复 load_markets
+    # 浪费 API 权重并自招限频; 连续失败改为可见日志 (此前 except pass 静默,
+    # 价格停更数小时运维无从察觉)。PRICE_CACHE['last_updated'] 同步暴露给
+    # /api/position_monitor 的 price_age_s, 前端 >60s 标红。
+    exchange = ccxt.binance({
+        'enableRateLimit': True,
+        'options': {'defaultType': 'future'},
+        'timeout': 4000,
+    })
+    fail_streak = 0
     while True:
         try:
-            exchange = ccxt.binance({
-                'enableRateLimit': True,
-                'options': {'defaultType': 'future'},
-                'timeout': 4000,
-            })
             symbols = [f'{s}/USDT:USDT' for s in pool_symbols()]  # v6.2: 随池轮换 (60s 缓存)
             tickers = exchange.fetch_tickers(symbols)
             prices = {}
@@ -349,8 +360,10 @@ def _bg_price_fetcher():
             if len(prices) >= 1:
                 PRICE_CACHE['data'] = prices
                 PRICE_CACHE['last_updated'] = time.time()
-        except Exception:
-            pass
+                fail_streak = 0
+        except Exception as e:
+            fail_streak += 1
+            print(f'  [PriceFetcher] FAIL #{fail_streak}: {type(e).__name__}: {str(e)[:100]}')
         time.sleep(3)
 
 import threading
@@ -490,7 +503,10 @@ def api_position_monitor():
         'total_value': total_value,
         'equity': current_equity,
         'details': details,
-        'prices': prices
+        'prices': prices,
+        # 2026-08-24 复审 (P1): 价格陈旧度可见化 — 秒龄, 前端 >60s 标红
+        'price_age_s': int(time.time() - PRICE_CACHE.get('last_updated', 0))
+                       if PRICE_CACHE.get('last_updated') else None,
     })
 
 
@@ -830,7 +846,10 @@ def api_market_radar():
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
         for s in pool_symbols():
-            df = pd.read_sql(f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol='{s}' ORDER BY ts DESC LIMIT 30", conn)
+            # 2026-08-24 复审 (P2-1): 参数化 — 消除裸 f-string 插值面
+            df = pd.read_sql(
+                "SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+                "WHERE symbol=? ORDER BY ts DESC LIMIT 30", conn, params=(s,))
             if df.empty:
                 continue
             df = df.iloc[::-1].reset_index(drop=True)
