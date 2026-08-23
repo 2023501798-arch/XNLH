@@ -470,6 +470,21 @@ class ExchangeAdapter:
             print(f'  [Exchange] fetch_order_by_client_id failed for {symbol} ({client_oid}): {e}')
             return None
 
+    def cancel_by_client_id(self, symbol: str, client_oid: str) -> bool:
+        """P0 复查超时兜底 (2026-08-24 复审): 按 origClientOrderId 向交易所真撤单。
+        本地盲删 pending 会造成"交易所已成交但引擎永久失明"。"""
+        if not client_oid:
+            return False
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+            raw_symbol = self.exchange.market(ccxt_symbol)['id']
+            self.exchange.fapiPrivateDeleteOrder(
+                {'symbol': raw_symbol, 'origClientOrderId': client_oid})
+            return True
+        except Exception as e:
+            print(f'  [Exchange] cancel_by_client_id failed for {symbol} ({client_oid}): {str(e)[:100]}')
+            return False
+
     def update_order(self, order: Order) -> bool:
         """Update order status from exchange."""
         if not order.exchange_order_id:

@@ -61,13 +61,18 @@ def _interval_ms(interval):
 
 
 def _fetch_listed_symbols(timeout=30):
-    """在市标的清单 (status=TRADING)。退市/结算豁免的唯一事实源。"""
+    """在市标的清单 (status=TRADING)。退市/结算豁免的唯一事实源。
+    2026-08-23 复审修复 (P1): 空/缺失清单视同获取失败抛异常 — 若放行空清单,
+    assert_fresh 对空集过滤永真, 选股会带病吃旧数据 (2026-07 事故复活口)。"""
     req = urllib.request.Request(
         FAPI_EXCHANGE_INFO, headers={'User-Agent': 'XNLH/2.0'})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = json.loads(r.read())
-    return [s['symbol'] for s in data.get('symbols', [])
-            if s.get('status') == 'TRADING']
+    listed = [s['symbol'] for s in data.get('symbols', [])
+              if s.get('status') == 'TRADING']
+    if not listed:
+        raise RuntimeError('exchangeInfo 成功但 TRADING 清单为空 — 视为获取失败 (fail-closed)')
+    return listed
 
 
 def _fetch_page(symbol_full, interval, start_ms=None, _retries=3):

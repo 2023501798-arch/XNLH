@@ -61,6 +61,23 @@ class RiskController:
                 approved.append(intent)
                 continue
 
+            # 2026-08-23 用户指令落地 (复审确认): max_positions 此前仅存储从未读取,
+            # 面板展示形同虚设 — 现真实执行并发上限。current_positions 为引擎当前持仓,
+            # 达上限拒绝新开仓 (FLAT 平仓已在上方 continue, 不受影响)。
+            if len(current_positions) >= self.max_positions:
+                print(f"  [RiskController] REJECT {target.symbol}: 并发持仓 {len(current_positions)} 已达上限 {self.max_positions}")
+                try:
+                    from trading.event_log import event_log, EventType
+                    event_log.log(EventType.SIGNAL_REJECTED, data={
+                        'symbol': target.symbol,
+                        'direction': target.direction.name,
+                        'reason': f'concurrent {len(current_positions)} >= max {self.max_positions}',
+                        'score': target.score,
+                    })
+                except Exception:
+                    pass
+                continue
+
             if daily_pnl_pct < -self.max_daily_loss_pct:
                 print(f"  [RiskController] REJECT {target.symbol}: daily loss {daily_pnl_pct:.2%} < -{self.max_daily_loss_pct:.0%}")
                 try:

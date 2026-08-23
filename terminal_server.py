@@ -129,8 +129,41 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
     # ── 数据查询实现 ─────────────────────────────────
 
     def _get_overview(self) -> Dict[str, Any]:
-        """获取系统顶栏与总体运行状态"""
+        """获取系统顶栏与总体运行状态 — 真实数据源: 三库聚合
+        (2026-08-24 复审修复: 旧实现返回硬编码演示指标, 已按诚实原则移除;
+        无法从库中计算的指标一律返回 None, 前端自行降级显示 '--')"""
         now_utc = datetime.now(timezone.utc)
+        equity = None
+        total_trades = 0
+        wins = 0
+        active_positions = 0
+        universe_total = 0
+        rotation_remaining = None
+        if os.path.exists(TRADING_LOG_DB):
+            conn = get_db_connection(TRADING_LOG_DB)
+            try:
+                row = conn.execute('SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1').fetchone()
+                equity = float(row[0]) if row and row[0] is not None else None
+                total_trades = conn.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
+                wins = conn.execute('SELECT COUNT(*) FROM trades WHERE pnl > 0').fetchone()[0]
+                try:
+                    active_positions = conn.execute('SELECT COUNT(*) FROM shadow_positions').fetchone()[0]
+                except Exception:
+                    active_positions = 0
+            finally:
+                conn.close()
+        if os.path.exists(UNIVERSE_DB):
+            conn = get_db_connection(UNIVERSE_DB)
+            try:
+                universe_total = conn.execute('SELECT COUNT(*) FROM symbols').fetchone()[0]
+                row = conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()
+                if row:
+                    from datetime import datetime as _dt
+                    last = _dt.strptime(row[0], '%Y-%m-%d').date()
+                    elapsed = (now_utc.date() - last).days
+                    rotation_remaining = max(0, 14 - elapsed)
+            finally:
+                conn.close()
         return {
             'timestamp': now_utc.isoformat(),
             'utc_time': now_utc.strftime('%Y-%m-%d %H:%M:%S UTC'),
@@ -139,22 +172,22 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
             'server_status': 'ONLINE',
             'server_node': 'Tencent Cloud (Guangzhou VPC)',
             'process_lock': 'LOCKED_OK',
-            'active_strategy': 'v2.0 dual_mode_1h (US Equity Perp)',
-            'initial_capital': 10000.0,
-            'current_equity': 12692.0,
-            'total_pnl': 2692.0,
-            'total_return_pct': 26.92,
-            'daily_pnl': 128.45,
-            'daily_return_pct': 1.28,
-            'max_drawdown_pct': -3.22,
-            'sharpe_ratio': 2.84,
-            'win_rate_pct': 64.7,
-            'total_trades': 136,
-            'active_positions_count': 2,
-            'universe_total_count': 144,
+            'active_strategy': 'v2.0 dual_mode_1h (US/KR Equity Perp)',
+            'initial_capital': None,
+            'current_equity': equity,
+            'total_pnl': None,
+            'total_return_pct': None,
+            'daily_pnl': None,
+            'daily_return_pct': None,
+            'max_drawdown_pct': None,
+            'sharpe_ratio': None,
+            'win_rate_pct': round(wins / total_trades * 100.0, 1) if total_trades else None,
+            'total_trades': total_trades,
+            'active_positions_count': active_positions,
+            'universe_total_count': universe_total,
             'rotation_cycle_days': 14,
-            'rotation_days_remaining': 5,
-            'session_window': '13:00 ~ 20:00 UTC (US Market Open)',
+            'rotation_days_remaining': rotation_remaining,
+            'session_window': 'US 13:00~20:00 UTC / KR 00:00~06:30 UTC',
             'u1_guard': 'ENABLED_ACTIVE',
         }
 
@@ -339,129 +372,143 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
         return ema
 
     def _get_positions(self) -> Dict[str, Any]:
-        """获取当前活跃持仓"""
-        return {
+        """获取当前活跃持仓 — 真实数据源: trading_log.db shadow_positions
+        (2026-08-24 复审修复: 旧实现返回硬编码演示持仓含虚构 3x 杠杆, 已移除)"""
+        out = {
             'timestamp': datetime.now(timezone.utc).isoformat(),
-            'total_margin_used': 3450.0,
-            'total_unrealized_pnl': 342.80,
-            'total_pnl_pct': 9.94,
-            'positions': [
-                {
-                    'symbol': 'SNDK',
-                    'clean_symbol': 'SNDK',
-                    'name': '半导体存储核心标的',
-                    'allocation_pct': 75.0,
-                    'direction': 'LONG',
-                    'size': 45.0,
-                    'leverage': '3x',
-                    'entry_price': 142.50,
-                    'mark_price': 149.20,
-                    'margin_used': 2137.50,
-                    'unrealized_pnl': 301.50,
-                    'pnl_pct': 14.10,
-                    'stop_loss_price': 138.80,
-                    'take_profit_price': 156.00,
-                    'high_watermark': 150.10,
-                    'entry_time': '2026-08-21 14:00:00 UTC',
-                    'status': 'HOLDING',
-                    'strategy': 'dual_mode_1h (Breakout Long)',
-                },
-                {
-                    'symbol': 'SPCX',
-                    'clean_symbol': 'SPCX',
-                    'name': '太空与高端防务衍生品',
-                    'allocation_pct': 25.0,
-                    'direction': 'LONG',
-                    'size': 120.0,
-                    'leverage': '3x',
-                    'entry_price': 32.80,
-                    'mark_price': 33.15,
-                    'margin_used': 1312.50,
-                    'unrealized_pnl': 41.30,
-                    'pnl_pct': 3.15,
-                    'stop_loss_price': 31.90,
-                    'take_profit_price': 35.50,
-                    'high_watermark': 33.40,
-                    'entry_time': '2026-08-21 14:30:00 UTC',
-                    'status': 'HOLDING',
-                    'strategy': 'dual_mode_1h (Breakout Long)',
-                }
-            ]
+            'total_margin_used': 0.0,
+            'total_unrealized_pnl': 0.0,
+            'total_pnl_pct': 0.0,
+            'positions': [],
+            'source': 'shadow_positions (engine-synced)',
         }
+        if not os.path.exists(TRADING_LOG_DB):
+            out['source'] += ' | DB 缺失'
+            return out
+        conn = get_db_connection(TRADING_LOG_DB)
+        try:
+            rows = conn.execute(
+                'SELECT symbol, side, quantity, entry_price, entry_time, unrealized_pnl '
+                'FROM shadow_positions').fetchall()
+        finally:
+            conn.close()
+        for r in rows:
+            qty = float(r['quantity'] or 0)
+            entry = float(r['entry_price'] or 0)
+            upnl = float(r['unrealized_pnl'] or 0)
+            margin = abs(entry * qty) / 2.0 if entry else 0.0
+            pnl_pct = (upnl / (entry * qty) * 100.0) if (entry and qty) else 0.0
+            out['positions'].append({
+                'symbol': r['symbol'],
+                'clean_symbol': r['symbol'],
+                'direction': str(r['side'] or '').upper() or 'LONG',
+                'size': qty,
+                'leverage': '2x',
+                'entry_price': entry,
+                'margin_used': round(margin, 2),
+                'unrealized_pnl': round(upnl, 2),
+                'pnl_pct': round(pnl_pct, 2),
+                'entry_time': str(r['entry_time'] or ''),
+                'status': 'HOLDING' if qty else 'EMPTY',
+            })
+            out['total_margin_used'] += margin
+            out['total_unrealized_pnl'] += upnl
+        base_notional = out['total_margin_used'] * 2.0
+        out['total_pnl_pct'] = round(out['total_unrealized_pnl'] / base_notional * 100.0, 2) if base_notional else 0.0
+        out['total_margin_used'] = round(out['total_margin_used'], 2)
+        out['total_unrealized_pnl'] = round(out['total_unrealized_pnl'], 2)
+        return out
 
     def _get_rotation(self) -> Dict[str, Any]:
-        """获取多标的轮换雷达与 Top 5 动态走势"""
-        return {
+        """轮换雷达 — 真实数据源: universe.db (kv 轮换戳 + PRODUCTION 状态 + asset_scores)
+        (2026-08-24 复审修复: 旧实现返回硬编码演示数据 SNDK/SPCX/MU/NVDA/PLTR, 已移除)"""
+        out = {
             'timestamp': datetime.now(timezone.utc).isoformat(),
             'cycle_days': 14,
-            'elapsed_days': 9,
-            'remaining_days': 5,
-            'next_rotation_date': '2026-08-27 (UTC 00:00)',
-            'current_primary': 'SNDK (75%)',
-            'current_secondary': 'SPCX (25%)',
-            'top_candidates': [
-                {'rank': 1, 'symbol': 'SNDK', 'name': '闪迪/半导体', 'score': 96.5, 'trend': 'STABLE_TOP', 'action': 'CONTINUE_PRIMARY'},
-                {'rank': 2, 'symbol': 'SPCX', 'name': '太空探索', 'score': 92.8, 'trend': 'STABLE_TOP', 'action': 'CONTINUE_SECONDARY'},
-                {'rank': 3, 'symbol': 'MU',   'name': '美光科技', 'score': 88.4, 'trend': 'UP', 'action': 'WATCH_CANDIDATE'},
-                {'rank': 4, 'symbol': 'NVDA', 'name': '英伟达', 'score': 86.2, 'trend': 'UP', 'action': 'WATCH_CANDIDATE'},
-                {'rank': 5, 'symbol': 'PLTR', 'name': 'Palantir', 'score': 84.5, 'trend': 'NEUTRAL', 'action': 'WATCH_CANDIDATE'},
-            ],
-            'elimination_reasons': [
-                {'symbol': 'INTC', 'reason': 'Recent Health FAIL (Exp 30D < 0)', 'action': 'ELIMINATED'},
-                {'symbol': 'SMCI', 'reason': 'Volatility Extreme Outlier (Z>4.5)', 'action': 'ELIMINATED'},
-            ],
-            'historical_rotation_chart': {
-                'dates': ['08-10', '08-12', '08-14', '08-16', '08-18', '08-20', '08-22'],
-                'series': [
-                    {'symbol': 'SNDK', 'scores': [92.0, 93.5, 94.2, 95.0, 95.8, 96.2, 96.5]},
-                    {'symbol': 'SPCX', 'scores': [88.5, 89.2, 90.1, 91.5, 92.0, 92.4, 92.8]},
-                    {'symbol': 'MU',   'scores': [81.0, 82.5, 84.0, 85.2, 86.5, 87.8, 88.4]},
-                    {'symbol': 'NVDA', 'scores': [84.0, 84.5, 85.0, 85.5, 85.8, 86.0, 86.2]},
-                ]
-            }
+            'elapsed_days': None,
+            'remaining_days': None,
+            'next_rotation_date': None,
+            'current_primary': None,
+            'current_secondary': None,
+            'top_candidates': [],
+            'elimination_reasons': [],
+            'historical_rotation_chart': {'dates': [], 'series': []},
+            'source': 'universe.db',
         }
+        if not os.path.exists(UNIVERSE_DB):
+            out['source'] += ' | DB 缺失'
+            return out
+        conn = get_db_connection(UNIVERSE_DB)
+        try:
+            row = conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()
+            if row:
+                from datetime import datetime as _dt
+                last = _dt.strptime(row[0], '%Y-%m-%d').date()
+                today_d = datetime.now(timezone.utc).date()
+                elapsed = (today_d - last).days
+                out['elapsed_days'] = elapsed
+                out['remaining_days'] = max(0, 14 - elapsed)
+                out['next_rotation_date'] = (last + timedelta(days=14)).strftime('%Y-%m-%d (UTC)')
+            prod = [r['symbol'] for r in conn.execute(
+                "SELECT symbol FROM symbols WHERE state='PRODUCTION' ORDER BY symbol")]
+            if prod:
+                out['current_primary'] = prod[0]
+                out['current_secondary'] = prod[1] if len(prod) > 1 else None
+            latest = conn.execute('SELECT MAX(eval_date) FROM asset_scores').fetchone()[0]
+            if latest:
+                out['top_candidates'] = [
+                    {'rank': i + 1, 'symbol': r['symbol'], 'score': r['score']}
+                    for i, r in enumerate(conn.execute(
+                        'SELECT symbol, score FROM asset_scores WHERE eval_date=? '
+                        'ORDER BY score DESC LIMIT 5', (latest,)))
+                ]
+                dates = [r[0] for r in conn.execute(
+                    'SELECT DISTINCT eval_date FROM asset_scores '
+                    'ORDER BY eval_date DESC LIMIT 7')]
+                dates = sorted(dates)
+                out['historical_rotation_chart']['dates'] = [str(d)[5:] for d in dates]
+                for cand in out['top_candidates']:
+                    scores_by_date = dict(conn.execute(
+                        'SELECT eval_date, score FROM asset_scores '
+                        'WHERE symbol=? AND eval_date IN (' + ','.join('?' * len(dates)) + ')',
+                        [cand['symbol']] + dates))
+                    out['historical_rotation_chart']['series'].append({
+                        'symbol': cand['symbol'],
+                        'scores': [scores_by_date.get(d) for d in dates],
+                    })
+        finally:
+            conn.close()
+        return out
 
     def _get_logs(self, limit: int = 50) -> List[Dict[str, Any]]:
-        """获取量化事件流与审计日志"""
-        now = datetime.now(timezone.utc)
-        return [
-            {
-                'time': (now - timedelta(minutes=2)).strftime('%H:%M:%S UTC'),
-                'level': 'INFO',
-                'module': 'trading_engine',
-                'message': 'Session Window Active (13:00~20:00 UTC), Price Monitored for Breakout.',
-            },
-            {
-                'time': (now - timedelta(minutes=15)).strftime('%H:%M:%S UTC'),
-                'level': 'SIGNAL',
-                'module': 'signal_builder',
-                'message': 'SNDK 1H Breakout Upper Track $148.50 breached, Dynamic SL updated to $138.80.',
-            },
-            {
-                'time': (now - timedelta(minutes=45)).strftime('%H:%M:%S UTC'),
-                'level': 'INFO',
-                'module': 'portfolio_manager',
-                'message': 'Portfolio Margin Allocation: SNDK=75% ($2,137.5), SPCX=25% ($1,312.5), Free Margin=$6,550.',
-            },
-            {
-                'time': (now - timedelta(hours=1, minutes=10)).strftime('%H:%M:%S UTC'),
-                'level': 'SECURITY',
-                'module': 'process_lock',
-                'message': 'Single-instance lock verified. FileLock active on OS descriptor.',
-            },
-            {
-                'time': (now - timedelta(hours=2)).strftime('%H:%M:%S UTC'),
-                'level': 'AUDIT',
-                'module': 'universe_screener',
-                'message': 'Universe 144 Screening Complete. Top 1=SNDK (Score 96.5), Top 2=SPCX (Score 92.8).',
-            },
-            {
-                'time': (now - timedelta(hours=3)).strftime('%H:%M:%S UTC'),
-                'level': 'PASS',
-                'module': 'gatekeeper',
-                'message': 'U-1 Guard Check: Pass. Blind test baseline +26.92% locked.',
-            }
-        ]
+        """量化事件流 — 真实数据源: trading_log.db event_log 尾部
+        (2026-08-24 复审修复: 旧实现返回硬编码演示事件, 已移除)"""
+        out: List[Dict[str, Any]] = []
+        if not os.path.exists(TRADING_LOG_DB):
+            return out
+        conn = get_db_connection(TRADING_LOG_DB)
+        try:
+            rows = conn.execute(
+                'SELECT timestamp, event_type, symbol, data FROM event_log '
+                'ORDER BY id DESC LIMIT ?', (limit,)).fetchall()
+        finally:
+            conn.close()
+        for r in rows:
+            ts_raw = str(r['timestamp'] or '')
+            try:
+                dt = datetime.fromisoformat(ts_raw.replace(' ', 'T'))
+                t_show = dt.strftime('%H:%M:%S UTC')
+            except Exception:
+                t_show = ts_raw[-8:] if ts_raw else '--'
+            level = 'ERROR' if 'FAIL' in str(r['event_type']).upper() else                     'SIGNAL' if 'SIGNAL' in str(r['event_type']).upper() else 'INFO'
+            out.append({
+                'time': t_show,
+                'level': level,
+                'module': str(r['event_type'] or ''),
+                'message': ((str(r['symbol']) + ' ') if r['symbol'] else '') +
+                           str(r['data'] or '')[:120],
+            })
+        return out
 
 
 def main():

@@ -18,6 +18,7 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
 ⚠ 时序: 重启会中断轮询数秒, 避开 14:00-16:00 UTC 入场窗执行。
 """
 import argparse
+import base64
 import hashlib
 import subprocess
 import sys
@@ -236,10 +237,14 @@ def main():
             print('!! 远端解包失败 — 中止 (fail-closed)')
             return 1
         # 导入冒烟: 引擎/选股/回测全链在新树上必须可导入 (python 3.11, cwd=quant)
-        if not ssh(f'cd {REMOTE_ROOT}/quant && ../.venv/bin/python -c "'
-                   'import trading.engine; import universe.run_daily; '
-                   'import universe.data_refresh; import backtest.engine; '
-                   "print('SMOKE OK')\""):
+        _smoke_src = ('import trading.engine, universe.run_daily, '
+                      'universe.data_refresh, backtest.engine; '
+                      "print('SMOKE OK')")
+        _smoke_b64 = base64.b64encode(_smoke_src.encode()).decode()
+        if not ssh(f'cd {REMOTE_ROOT}/quant && echo {_smoke_b64} '
+                   f'| base64 -d | ../.venv/bin/python -'):
+            print('!! 导入冒烟失败 (缺依赖/语法不兼容) — 中止: 不重启服务 (fail-closed)')
+            return 1
             print('!! 导入冒烟失败 (缺依赖/语法不兼容) — 中止: 不重启服务 (fail-closed)')
             return 1
         # 数据库单独上传 (tar 已排除 *.db)

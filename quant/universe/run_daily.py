@@ -229,8 +229,32 @@ def step4_rotate(force=False):
         conn.close()
         return
 
-    conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (today,))
-    conn.commit()
+    # 2026-08-24 复审修复 (P1): 轮换戳只在池子真实收敛到 v2 目标时才写 —
+    # 旧逻辑 due=True 无条件盖戳, registry 内部 fail-safe 吞掉选股失败也照盖,
+    # 池子最长静默冻结 28 天且无告警。未收敛 → 不盖章 + Telegram 告警, 次日重试。
+    prod_after = {s['symbol'] for s in get_all_symbols() if s.get('state') == 'PRODUCTION'}
+    try:
+        from .asset_score_v2 import select_pool
+        target = {r['symbol'] for r in select_pool(
+            today, pool_size=int(ASSET_SCORE_V2.get('production_pool_size', 5)))}
+    except Exception as sel_err:
+        target = None
+        print(f'  [rotate] 目标池复核失败 ({sel_err}) — 视为未收敛')
+
+    converged = (target is not None and prod_after == target)
+    if converged:
+        conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (today,))
+        conn.commit()
+        print(f"  轮换已收敛到 v2 目标池, 盖章 {today}")
+    else:
+        try:
+            from trading.alert import TelegramAlert
+            TelegramAlert().error(
+                f'[rotation] 周二轮换未收敛 (生产={sorted(prod_after)} vs 目标={sorted(target) if target is not None else "?"}) '
+                f'— 本期不盖章, 明日重试')
+        except Exception:
+            pass
+        print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram")
     conn.close()
 
 

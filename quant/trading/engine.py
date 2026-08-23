@@ -1426,18 +1426,46 @@ class TradingEngine:
                 misses = self._recheck_misses.get(symbol, 0) + 1
                 self._recheck_misses[symbol] = misses
                 if misses >= 5:
+                    # 2026-08-24 复审加固: 超时禁止本地盲清 — 先做最后一次终态查询;
+                    # 仍无终态则向交易所发起真撤单, 防"交易所已成交但引擎永久失明"。
+                    final_try = None
+                    cid2 = getattr(order, 'client_order_id', None)
+                    f2 = getattr(self.exchange, 'fetch_order_by_client_id', None)
+                    if callable(f2) and cid2:
+                        try:
+                            final_try = f2(symbol, cid2)
+                        except Exception:
+                            final_try = None
+                    if isinstance(final_try, dict) and final_try.get('status') == 'closed':
+                        self.submitted_tracker.pop(symbol, None)
+                        self._recheck_misses.pop(symbol, None)
+                        order.exchange_order_id = order.exchange_order_id or final_try.get('id')
+                        order.status = OrderStatus.FILLED
+                        fp2 = final_try.get('average') or getattr(order, 'price', None)
+                        if fp2:
+                            order.filled_price = float(fp2)
+                        print(f'    {symbol}: 超时前终态查询命中 FILLED — 迁移闭环')
+                        self._finalize_filled_entry(order, None, sig_period,
+                                                    pending_symbols if pending_symbols is not None else set(),
+                                                    sig_map or {})
+                        continue
+                    cancel_ok = False
+                    c2 = getattr(self.exchange, 'cancel_by_client_id', None)
+                    if callable(c2) and cid2:
+                        cancel_ok = bool(c2(symbol, cid2))
                     self.submitted_tracker.pop(symbol, None)
                     self._recheck_misses.pop(symbol, None)
                     self.order_mgr.cancel_pending(symbol)
                     msg = (f'{symbol} 订单连续 {misses} 个复查周期无终态 '
-                           f'(clientOrderId={client_oid}) — 已清理 pending 防止卡死开仓通道, 请人工核对交易所!')
+                           f'(clientOrderId={cid2}) — 真实撤单{"成功" if cancel_ok else "失败, 需人工核对交易所"}!')
                     self.alert.error(msg)
                     try:
                         event_log.log(EventType.API_FAILED, symbol=symbol,
-                                      data={'stage': 'submitted_recheck_timeout', 'cycles': misses})
+                                      data={'stage': 'submitted_recheck_timeout',
+                                            'cycles': misses, 'exchange_cancel': cancel_ok})
                     except Exception:
                         pass
-                    print(f'    {symbol}: SUBMITTED recheck timeout ({misses} cycles) — pending cleared')
+                    print(f'    {symbol}: SUBMITTED recheck timeout ({misses} cycles) — exchange_cancel={cancel_ok}')
                 else:
                     print(f'    {symbol}: SUBMITTED recheck: no terminal state yet ({misses}/5 cycles)')
 
@@ -1562,6 +1590,7 @@ class TradingEngine:
 
     def _reconcile_external_exit(self, symbol: str):
         """Reconcile an external exit (like exchange-hosted Stop Loss) by fetching trades from exchange and logging to DB."""
+        accounted = False  # 2026-08-24 复审: 记账完成标志 — 置位后后续异常不得再进 fallback 双计
         try:
             # 1. Fetch recent trades from exchange for this symbol
             ccxt_symbol = self.exchange._ccxt_symbol(symbol)
@@ -1706,19 +1735,23 @@ class TradingEngine:
                 self.drawdown_monitor.record_trade_result(pnl_pct)
             except Exception as e:
                 print(f'  [Engine] Warning updating consecutive-loss counter (reconcile): {e}')
+            accounted = True  # trades 行 + 连亏计数均已落库
 
-            # Log events
+            # Log events (2026-08-24 复审: 边角异常单独捕获 — 否则会跳进 fallback 双计)
             # P1-2: 在事件 data 中加入 exchange_trade_id，使幂等去重生效
-            event_log.log(evt_type_val, trade_id=active_id, symbol=symbol,
-                          data={'pnl': pnl, 'pnl_pct': pnl_pct, 'exchange_trade_id': exchange_trade_id})
-            event_log.position_closed(
-                active_id,
-                symbol,
-                exit_price,
-                pnl,
-                pnl_pct,
-                reconcile_reason
-            )
+            try:
+                event_log.log(evt_type_val, trade_id=active_id, symbol=symbol,
+                              data={'pnl': pnl, 'pnl_pct': pnl_pct, 'exchange_trade_id': exchange_trade_id})
+                event_log.position_closed(
+                    active_id,
+                    symbol,
+                    exit_price,
+                    pnl,
+                    pnl_pct,
+                    reconcile_reason
+                )
+            except Exception as evt_err:
+                print(f'  [Engine] Warning logging reconcile events (accounted, 非致命): {evt_err}')
 
             # Save exit snapshot
             try:
@@ -1746,7 +1779,10 @@ class TradingEngine:
                 print(f"  [Reconcile] Snapshot exit error: {e}")
 
             # Send Telegram Alert
-            self.alert.trade_close(symbol, pnl, pnl_pct, readable_reason)
+            try:
+                self.alert.trade_close(symbol, pnl, pnl_pct, readable_reason)
+            except Exception as alert_err:
+                print(f'  [Engine] Warning trade_close alert: {alert_err}')
             print(f"  [Reconcile] Success: Reconciled trade {active_id} for {symbol} (PnL: {pnl:+.2f} USDT, {pnl_pct:+.2%})")
             
             # Cancel all other open orders on external exit
@@ -1759,7 +1795,12 @@ class TradingEngine:
 
         except Exception as e:
             print(f"  [Reconcile] Error during external trade reconciliation: {e}")
-            self._reconcile_fallback_exit(symbol)
+            # 2026-08-24 复审修复 (P1): 记账已完成后到达此处的异常 (如收尾事件写库锁冲突)
+            # 绝不能再进 fallback — 否则同一笔亏损双计 trades 行 + 连亏计数翻倍。
+            if accounted:
+                print('  [Reconcile] 记账已完成, 跳过 fallback (防双计)')
+            else:
+                self._reconcile_fallback_exit(symbol)
 
         finally:
             # Clean up peak price tracker for this symbol
