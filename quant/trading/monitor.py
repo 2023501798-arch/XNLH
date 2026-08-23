@@ -22,9 +22,10 @@ class Monitor:
 
     def __init__(self, db_path=None):
         if db_path is None:
-            import os
-            base = os.environ.get('XNLH_DATA_DIR', os.path.join(os.path.dirname(__file__), '..', 'data'))
-            db_path = os.path.join(base, 'trading_log.db')
+            # 2026-08-23 审计修复: 自拼路径在无 env 的 Linux 进程会落到
+            # quant/data/ 歪库 (decision_log 静默写歪) — 统一委托 get_db_path
+            from trading.db import get_db_path
+            db_path = get_db_path('trading_log.db')
         self.db_path = db_path
         self._init_db()
 

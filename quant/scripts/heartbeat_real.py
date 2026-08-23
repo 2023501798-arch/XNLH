@@ -23,11 +23,51 @@ from trading.db import get_db_path  # noqa: E402
 from data.market_store import get_latest_bars  # noqa: E402  # P# 修复 (2026-08-22 回炉): OHLCV 读取收口 market_store
 
 STATE_FILE = os.path.join(os.path.dirname(get_db_path('t.db')), 'real_heartbeat_state.json')
-SYMBOLS = ['SNDK', 'SPCX']
 BAR_MAX_AGE_MIN = 90
 EQUITY_MAX_AGE_MIN = 10
 FAIL_THRESHOLD = 3
 ALERT_COOLDOWN_S = 900
+
+
+def _pool_symbols():
+    """活跃交易池动态解析 (2026-08-23 审计修复 P1: 硬编码 SNDK/SPCX 在换池后
+    监控永久失明/误报 — run_real 拉数已跟池, 心跳必须同口径)。
+    优先级: trading_log.db pool_symbols 表 → universe.db PRODUCTION → 代码默认。
+    返回 (标的列表, 来源标签)。"""
+    try:
+        conn = sqlite3.connect(get_db_path('trading_log.db'))
+        try:
+            rows = conn.execute('SELECT symbol, config FROM pool_symbols').fetchall()
+        finally:
+            conn.close()
+        out = []
+        for s, c in rows:
+            active = True
+            try:
+                active = (json.loads(c) or {}).get('active', True)
+            except Exception:
+                pass
+            if active and s not in out:
+                out.append(s)
+        if out:
+            return out, 'pool_symbols'
+    except Exception:
+        pass
+    try:
+        udb = os.path.join(os.path.dirname(os.path.dirname(
+            get_db_path('trading_log.db'))), 'quant', 'universe', 'universe.db')
+        conn = sqlite3.connect(udb)
+        try:
+            out = [r[0] for r in conn.execute(
+                'SELECT base_asset FROM symbols WHERE state = ?',
+                ('PRODUCTION',)).fetchall() if r[0]]
+        finally:
+            conn.close()
+        if out:
+            return out, 'PRODUCTION'
+    except Exception:
+        pass
+    return ['SNDK', 'SPCX'], 'code-default'
 
 
 def _age_minutes(ts_str):
@@ -39,9 +79,11 @@ def _age_minutes(ts_str):
 
 def check():
     problems = []
+    symbols, pool_src = _pool_symbols()
+    print(f"[heartbeat] 监控池 ({pool_src}): {symbols}")
     # P# 修复 (2026-08-22 回炉): 最新 bar 查询改用 market_store.get_latest_bars (OHLCV 只读走 market_store 规范通道)
     db_path = get_db_path('alpha_os.db')
-    for sym in SYMBOLS:
+    for sym in symbols:
         rows = get_latest_bars(db_path, "1h", sym, 1, "ts")
         row = rows[0] if rows else None
         if not row or not row[0]:

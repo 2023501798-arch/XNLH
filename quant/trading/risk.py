@@ -11,8 +11,10 @@ from trading.exit_rules import evaluate_exit
 
 def _get_db_path(db_path):
     if db_path is None:
-        base = os.environ.get('XNLH_DATA_DIR', os.path.join(os.path.dirname(__file__), '..', 'data'))
-        return os.path.join(base, 'alpha_os.db')
+        # 2026-08-23 审计修复: 统一委托 trading.db.get_db_path — 自拼路径
+        # 在无 env 的 Linux 进程会读 quant/data/ 歪库 (静默无信号)
+        from trading.db import get_db_path as _g
+        return _g('alpha_os.db')
     return db_path
 
 class RiskController:

@@ -49,9 +49,14 @@ def check_authentication():
             {'WWW-Authenticate': 'Basic realm="Login Required"'}
         )
 
-DB_TRADING = os.path.join(os.environ['XNLH_DATA_DIR'], 'trading_log.db')
-DB_ALPHA = os.path.join(os.environ['XNLH_DATA_DIR'], 'alpha_os.db')
-DB_KNOWLEDGE = os.path.join(os.environ.get('XNLH_DATA_DIR', '/opt/xnlh/data'), 'knowledge.db')
+# 2026-08-23 审计修复: environ[...] 直取在无 env 的开发机 import 即 KeyError —
+# 统一 getenv + 模块相对回退 (quant/dashboard → 项目根/data, 与服务器布局一致)
+_DATA_DIR = os.environ.get('XNLH_DATA_DIR') or os.path.join(
+    os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+    'data')
+DB_TRADING = os.path.join(_DATA_DIR, 'trading_log.db')
+DB_ALPHA = os.path.join(_DATA_DIR, 'alpha_os.db')
+DB_KNOWLEDGE = os.path.join(_DATA_DIR, 'knowledge.db')
 
 # dual_mode_1h shadow 起始资金 — 2026-08-15 双模态账本重置
 INITIAL_CAPITAL = 1000.0

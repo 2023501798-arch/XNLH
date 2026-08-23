@@ -41,6 +41,7 @@ FILES = [
     ('quant/trading/exit_rules.py',      'quant/trading/'),
     ('quant/trading/risk.py',            'quant/trading/'),
     ('quant/trading/models.py',          'quant/trading/'),
+    ('quant/trading/alert.py',           'quant/trading/'),
     ('quant/trading/order_manager.py',   'quant/trading/'),
     ('quant/trading/strategy_config.py', 'quant/trading/'),
     ('quant/run_real.py',                'quant/'),
@@ -77,6 +78,9 @@ FULL_EXTRA_FILES = [
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
     ('quant/scripts/code_check.py',        'quant/scripts/'),
     ('quant/scripts/_server_freshness_gate.py', 'quant/scripts/'),
+    # 2026-08-23 审计修复: 心跳跟池 + 轮换重启握手守卫
+    ('quant/scripts/heartbeat_real.py',    'quant/scripts/'),
+    ('quant/scripts/_server_rotation_guard.py', 'quant/scripts/'),
 ]
 # --full 数据上传 (本地为权威源; trading_log.db 明确不上传 — 引擎自建全新账本)
 FULL_DATA_UPLOADS = [
@@ -84,13 +88,21 @@ FULL_DATA_UPLOADS = [
     ('quant/data/stock_perp.db',          'quant/data/'),
     ('quant/universe/universe.db',        'quant/universe/'),
 ]
-CRON_EVAL_ONLY = ('0 12 * * 2 XNLH_DATA_DIR=/opt/xnlh/data cd /opt/xnlh && '
-                  '/opt/xnlh/.venv/bin/python '
-                  '-m quant.universe.run_daily --eval-only '
+# 2026-08-23 审计修复 (P1): ①env 前缀写法 'VAR=x cd ... && python' 只作用于
+#   cd, 后面的 python 拿不到变量 — 改为 cd 后再前缀; ②去掉 --eval-only:
+#   旧 cron 跳过 step1_scan, exchangeInfo 精度四件套与新上市标的永不更新,
+#   "14 天轮换"退化为冻结候选集内重排序 (state 重置问题已由 run_daily 修复)。
+CRON_EVAL_ONLY = ('0 12 * * 2 cd /opt/xnlh && '
+                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
+                  '-m quant.universe.run_daily '
                   '>> /opt/xnlh/data/logs/universe.log 2>&1')
 # 2026-08-23: 轮换周二自动重启装载新池 — 12:30 UTC 恒在双市场空仓安全窗内
 # (韩股 06:00 EOD 已清仓, 美股 14:00 才开窗), 30 秒停机零风险; 非轮换周二重启亦无害
-CRON_ENGINE_RELOAD = ('30 12 * * 2 sudo systemctl restart xnlh-real '
+# 2026-08-23 审计修复 (P2): 无条件重启改为握手守卫 — 选股管线失败/未完成时
+# 不重启 (引擎继续按旧池安全运行), 由 _server_rotation_guard 告警并推迟。
+CRON_ENGINE_RELOAD = ('30 12 * * 2 cd /opt/xnlh && '
+                      'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
+                      'quant/scripts/_server_rotation_guard.py '
                       '>> /opt/xnlh/data/logs/engine_restart.log 2>&1')
 
 

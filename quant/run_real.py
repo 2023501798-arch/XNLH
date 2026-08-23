@@ -108,6 +108,30 @@ if __name__ == '__main__':
     print(f"[pool] load_pool_overrides -> {_n_loaded} 标的 "
           f"({'v2 桥接池' if _n_loaded else '代码默认池'}): {list(_ACTIVE_POOL)}")
 
+    # 2026-08-23 审计修复 (P1): 装载结果推送 Telegram — 让"本进程实际交易哪个池"
+    # 成为推送可见事实, 不再只躺在日志里; 与面板 /api/pool 形成人工核对锚点。
+    try:
+        from trading.alert import TelegramAlert
+        TelegramAlert().send(
+            f"[pool] real 引擎装载 {_n_loaded} 标的: "
+            f"{', '.join(list(_ACTIVE_POOL)) or '默认'}")
+    except Exception:
+        pass
+
+    # 2026-08-23 审计修复 (P1 fail-closed): pool_symbols 空 = DB 重建/迁移丢失,
+    # 静默回退弃用池 SNDK/SPCX 属资金路径风险 — real 模式拒绝启动, 除非运维
+    # 显式导出 XNLH_ALLOW_DEFAULT_POOL=1 确认要用默认池。
+    if _n_loaded == 0 and os.environ.get('XNLH_ALLOW_DEFAULT_POOL', '') != '1':
+        print("CRITICAL: pool_symbols 表为空且未设 XNLH_ALLOW_DEFAULT_POOL=1 — "
+              "拒绝以弃用默认池 SNDK/SPCX 启动 real 引擎。"
+              "确认要用默认池请显式导出该环境变量后重启。")
+        try:
+            from trading.alert import TelegramAlert
+            TelegramAlert().error('[pool] real 引擎拒绝启动: 无桥接池 (fail-closed)')
+        except Exception:
+            pass
+        sys.exit(1)
+
     # 启动即回填 200 根 (~8天), 之后每周期增量刷新 40 根
     fetch_realtime_klines(limit=200)
 

@@ -89,3 +89,54 @@ def test_assert_fresh_pass_and_fail(sp_db):
     c.commit()
     c.close()
     assert dr.assert_fresh(db_path=db, max_age_hours=36) is True
+
+
+# ===== 2026-08-23 审计修复回归 =====
+
+def test_assert_fresh_listed_exemption(sp_db):
+    """退市豁免 (P1): 不在市标的冻结时间线不参与断言 — 防 fail-dead 死锁。"""
+    db, now = sp_db
+    # BBB 无数据但不在白名单 → 豁免; AAA 新鲜 → 整体通过
+    assert dr.assert_fresh(db_path=db, max_age_hours=36,
+                           listed=['AAAUSDT']) is True
+
+
+def test_truncation_detected_and_partial_discarded(sp_db):
+    """分页截断显式检出 (P2): 页数用满且探测仍有数据 → 记'断档'失败,
+    且部分行不得落库 (防断言通过但尾部静默缺根)。"""
+    db, now = sp_db
+
+    def fetch(sym, interval, start=None):
+        if sym == 'BBBUSDT':
+            # 恒返满页 (1500 行, 多数为 forming 被过滤, 但页满即触发截断判定)
+            return [[now - 5 * H + j * H, '1', '2', '0.5', '1.5', '9']
+                    for j in range(dr.BATCH)]
+        return []
+
+    n, failed = dr.refresh_stock_perp(db_path=db, verbose=False,
+                                      fetch_page=fetch)
+    assert any(s == 'BBBUSDT' and '断档' in msg for s, msg in failed), failed
+    c = sqlite3.connect(db)
+    cnt = c.execute('SELECT COUNT(*) FROM ohlcv WHERE symbol=?',
+                    ('BBBUSDT',)).fetchone()[0]
+    c.close()
+    assert cnt == 0, '截断标的部分行不得落库'
+
+
+def test_metadata_all_interval_semantics(sp_db):
+    """元数据全周期口径 (P2): bar_count/last_bar_ts 与原更新器契约一致
+    (含存量 15m 行), 不得被 1h-only 口径静默改写。"""
+    db, now = sp_db
+    c = sqlite3.connect(db)
+    c.execute('INSERT INTO ohlcv VALUES (?,?,?,?,?,?,?,?)',
+              ('AAAUSDT', '15m', now - 1800_000, 10, 10.5, 9.8, 10.2, 5))
+    c.commit()
+    c.close()
+    dr.refresh_stock_perp(db_path=db, verbose=False,
+                          fetch_page=_mock_fetch(now))
+    c = sqlite3.connect(db)
+    meta = c.execute('SELECT last_bar_ts, bar_count FROM symbols '
+                     "WHERE symbol='AAAUSDT'").fetchone()
+    c.close()
+    assert meta[1] == 3   # 1h×2 (旧+新) + 15m×1
+    assert meta[0] == max(now - 2 * H, now - 1800_000)  # 全周期 MAX

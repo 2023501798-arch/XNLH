@@ -90,6 +90,13 @@ def sync_pool(pool_symbols, prices=None, persist=True):
 
     返回报告 dict: {added, kept, removed, configs}。
     persist=False 时只更新内存 (verify_integration 测试路径用)。
+
+    2026-08-23 审计修复 (P1): 持久化改单事务整体重写 — 同一事务内
+    DELETE 全表 + 重插 N 行 + 计数校验。旧实现逐标的 commit 后才执行
+    淘汰 DELETE 且失败被吞: 注册后崩溃/DELETE 抛错 → 表内残留新旧并集,
+    下次重启 load_pool_overrides 全表信任 → 已淘汰标的带旧权重复活交易
+    (WEIGHTS 总和可超 2.0)。现改为 all-or-nothing, 任一步失败抛异常,
+    由 step45 FAILED 分支接管并发 Telegram 告警。
     """
     from trading.strategy_config import (
         SYMBOL_CONFIG, WEIGHTS, UNIVERSE, register_symbol,
@@ -112,25 +119,37 @@ def sync_pool(pool_symbols, prices=None, persist=True):
         w = round(1.0 / n, 4)
         if i == n - 1:
             w = round(1.0 - sum(round(1.0 / n, 4) for _ in pool_symbols[:-1]), 4)
-        register_symbol(sym, cfg, weight=w, persist=persist)
+        register_symbol(sym, cfg, weight=w, persist=False)
         configs[sym] = dict(cfg, weight=w)
 
-    # V25.3 验收修复 (打回#2): 淘汰标的权重清零 + 同步 DELETE 持久化行,
-    # 否则下次重启 load_pool_overrides 会把旧池并集复活交易。
+    # 淘汰标的权重清零 (V25.3 打回#2 语义保留; 行级清理由下面的整体重写覆盖)
     for sym in removed:
         WEIGHTS[sym] = 0.0
     UNIVERSE[:] = list(pool_symbols)
 
-    if persist and removed:
-        try:
-            from trading.db import get_connection
-            with get_connection('trading_log.db') as conn:
-                for s in removed:
-                    conn.execute('DELETE FROM pool_symbols WHERE symbol IN (?, ?)',
-                                 (s, s + 'USDT'))
-                conn.commit()
-        except Exception as e:
-            print(f'  [PoolBridge] WARNING: 淘汰行清理失败 {removed}: {e}')
+    if persist:
+        import json as _json
+        from trading.db import get_connection
+        with get_connection('trading_log.db') as conn:
+            conn.execute('''CREATE TABLE IF NOT EXISTS pool_symbols (
+                symbol TEXT PRIMARY KEY,
+                config TEXT NOT NULL,
+                updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+            )''')
+            conn.execute('DELETE FROM pool_symbols')
+            for sym in pool_symbols:
+                cfg = {k: v for k, v in configs[sym].items()
+                       if not k.startswith('_')}
+                _key = sym[:-4] if sym.endswith('USDT') else sym
+                conn.execute(
+                    'INSERT INTO pool_symbols (symbol, config) VALUES (?, ?)',
+                    (_key, _json.dumps(cfg, sort_keys=True)))
+            n_rows = conn.execute(
+                'SELECT COUNT(*) FROM pool_symbols').fetchone()[0]
+            if n_rows != len(pool_symbols):
+                raise RuntimeError(
+                    f'pool_symbols 原子写校验失败: {n_rows} != {len(pool_symbols)}')
+        # get_connection 正常退出时 commit; 异常时 rollback 并向上抛出
 
     return {'added': added, 'kept': kept, 'removed': removed,
             'configs': configs}

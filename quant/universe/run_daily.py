@@ -139,11 +139,18 @@ def step15_refresh_data():
     stock_perp 原更新器 (_download_perp_stocks.py) 已不存在, 数据曾冻结
     在 2026-08-20 且无告警, 属 2026-07 事故起点模式。
     """
-    from .data_refresh import refresh_stock_perp, assert_fresh
-    n, failed = refresh_stock_perp()
+    from .data_refresh import refresh_stock_perp, assert_fresh, _fetch_listed_symbols
+    listed = None
+    try:
+        listed = _fetch_listed_symbols()
+        print(f'  在市标的 (TRADING): {len(listed)}')
+    except Exception as e:
+        # 获取失败不豁免任何人 (保守方向), 但要说明本次断言口径
+        print(f'  WARNING: exchangeInfo 获取失败, 本次无退市豁免: {e}')
+    n, failed = refresh_stock_perp(listed=listed)
     print(f'  新增 {n} 根 1H K线, 拉取失败标的 {len(failed)}')
-    assert_fresh()
-    print('  新鲜度断言通过: 全部标的 1H ≤36h')
+    assert_fresh(listed=listed)
+    print('  新鲜度断言通过: 全部在市标的 1H ≤36h')
 
 
 def step2_evaluate():
@@ -228,12 +235,17 @@ def step4_rotate(force=False):
 
 
 def step45_bridge():
-    """选股池 → 交易模块 桥接 (2026-08-22 验收立项)
+    """选股池 → 交易模块 桥接 (2026-08-22 验收立项; 2026-08-23 审计修复)
 
     把当前 PRODUCTION 池同步进交易配置 (等权分配, 精度三级回退解析)。
-    失败不阻断管线, 但大声告警 — 配置不同步时交易侧继续按旧池运行,
-    属可容忍的降级而非数据风险。引擎为重启装载制: 换池后由运维在
-    安全时段(避开 14-16UTC)重启生效。
+    返回 True/False — main() 据此写轮换握手标记 (_server_rotation_guard
+    只在当日标记存在时才重启引擎装载新池)。
+
+    2026-08-23 审计修复:
+      1. 价格提示直查 stock_perp.ohlcv (FULL 名键): 旧 market_store 路径
+         表名/键名双错位恒空转, 二级精度回退生产不可达;
+      2. sync_pool 原子化后失败向上抛 — 本函数捕获并推 Telegram,
+         不再只 print (stdout 无人订阅)。
     """
     print("\n" + "=" * 70)
     print("  Step 4.5: Pool Bridge (universe -> trading)")
@@ -247,23 +259,42 @@ def step45_bridge():
         conn.close()
         pool = sorted(to_base(r[0]) for r in rows)
         if not pool:
-            print("  生产池为空, 跳过桥接")
-            return
-        from quant.data import market_store
+            print("  生产池为空 — 不写握手标记 (守卫将推迟重启)")
+            _alert_bridge_fail('PRODUCTION 池为空')
+            return False
+        # 价格提示: stock_perp 以 FULL 名 ('AAOIUSDT') 为键, 1H 最新收盘价
         prices = {}
         for b in pool:
             try:
-                px = market_store.get_latest_close(_STOCK_PERP_DB_PATH, b)
-                if px:
-                    prices[b] = px
+                c2 = sqlite3.connect(_STOCK_PERP_DB_PATH)
+                row2 = c2.execute(
+                    'SELECT close FROM ohlcv WHERE symbol=? AND interval=? '
+                    'ORDER BY ts DESC LIMIT 1',
+                    (b.upper() + 'USDT', '1h')).fetchone()
+                c2.close()
+                if row2 and row2[0]:
+                    prices[b] = float(row2[0])
             except Exception:
                 pass
         report = sync_pool(pool, prices=prices, persist=True)
         print(f"  同步 {len(pool)} 标的: added={report['added']} "
               f"removed={report['removed']}")
         print("  引擎需在安全时段重启以装载新池 (避开 14-16UTC)")
+        return True
     except Exception as e:
         print(f"  [PoolBridge] FAILED (非阻断): {type(e).__name__}: {e}")
+        _alert_bridge_fail(f'{type(e).__name__}: {str(e)[:150]}')
+        return False
+
+
+def _alert_bridge_fail(reason):
+    """桥接失败推送 Telegram (2026-08-23 审计修复): 引擎将继续按旧池运行,
+    若不吭声, 换池日静默滞留旧池两周无人知。"""
+    try:
+        from trading.alert import TelegramAlert
+        TelegramAlert().error(f'[pool] 周二选股桥接失败, 引擎将维持旧池: {reason}')
+    except Exception:
+        pass
 
 
 def step5_report():
@@ -311,8 +342,24 @@ def main():
     step3_score()
     step35_v2_pipeline()
     step4_rotate(force=force_rotate)
-    step45_bridge()
+    _bridge_ok = step45_bridge()
     step5_report()
+
+    # 2026-08-23 审计修复: 轮换握手标记 — _server_rotation_guard 只在
+    # 当日标记存在时才重启引擎装载新池; 选股管线失败/超时 → 不重启
+    # (引擎继续按旧池安全运行) 并由守卫推送 Telegram, 消灭"12:30 盲切旧池"窗。
+    if _bridge_ok:
+        try:
+            from .config import _DB_PATH as _udb
+            _conn = sqlite3.connect(_udb)
+            _conn.execute(
+                'INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)',
+                ('last_bridge_ok', datetime.now(timezone.utc).isoformat()))
+            _conn.commit()
+            _conn.close()
+            print("  轮换握手标记已写入 (kv.last_bridge_ok)")
+        except Exception as e:
+            print(f"  WARNING: 轮换握手标记写入失败 (守卫将推迟重启): {e}")
 
     print("\n" + "=" * 70)
     print("  Done!")

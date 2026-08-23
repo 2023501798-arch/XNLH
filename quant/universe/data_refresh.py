@@ -1,5 +1,5 @@
 """Stock Perp 数据保鲜 — 每次选股前增量拉新 (2026-08-23 立项)
-==============================================================
+=============================================================
 背景: stock_perp.db 是 universe 选股评估的数据主源 (rolling_engine /
 context_features / registry 全从它读), 但原更新器 (_download_perp_stocks.py)
 已不存在, 数据冻结在 2026-08-20 且无任何告警 — 选股器每次评估都在吃
@@ -8,8 +8,19 @@ context_features / registry 全从它读), 但原更新器 (_download_perp_stock
 本模块把"选股前数据必须新鲜"做进 run_daily 管线:
   1. refresh_stock_perp(): 对 symbols 表全部标的, 从 fapi 增量拉 1H K线,
      未闭合 forming bar 不入库 (与回测口径一致)
-  2. assert_fresh(): 全部标的 1H MAX(ts) 必须 ≤ max_age_hours,
+  2. assert_fresh(): 全部在市标的 1H MAX(ts) 必须 ≤ max_age_hours,
      否则抛异常让 run_daily 中止 — 宁可不选股, 不吃旧数据 (fail-closed)
+
+2026-08-23 审计修复:
+  - 退市豁免 (P1): TRADIFI_PERPETUAL 定期退市, 冻结的 MAX(ts) 曾会让
+    fail-closed 永久死锁成 fail-dead。现对照 exchangeInfo 只对在市标的断言。
+  - 分页截断显式检出 (P2): 页数用满且仍有数据 → 该标的记失败并丢弃部分行,
+    杜绝"断言通过但尾部静默缺根"; 边界情况用探测页消除误报。
+  - 限频退避 (P2): sleep 移入页间; 429/418 按 Retry-After 退避重试。
+  - 按标的提交 + busy timeout + WAL (P2): 单事务不再横跨全程网络 IO,
+    与 dashboard 并发读互不锁死。
+  - symbols 元数据恢复全周期口径 (P2): bar_count/last_bar_ts 与原更新器
+    一致 (含 15m/1d 存量行), 不再静默改写共享表语义。
 
 用法 (一般由 run_daily 自动调用, 无需手动):
   python -m quant.universe.data_refresh            # 刷新 + 断言
@@ -19,6 +30,7 @@ import json
 import sqlite3
 import sys
 import time
+import urllib.error
 import urllib.request
 import os
 from datetime import datetime, timezone
@@ -33,101 +45,185 @@ if _QUANT_DIR not in sys.path:
 from .config import _STOCK_PERP_DB_PATH
 
 FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
+FAPI_EXCHANGE_INFO = 'https://fapi.binance.com/fapi/v1/exchangeInfo'
 BATCH = 1500
-PAGE_SLEEP = 0.08          # 尊重 fapi 限频 (权重 ~5/页, 240/min 上限内)
-MAX_PAGES_PER_SYMBOL = 4   # 单次最多补 6000 根 (250天) — 断档超过此数需人工重建
-INTERVAL_MS = 3600_000
+PAGE_SLEEP = 0.25          # 尊重 fapi 限频: 页间/标的间均间隔 (limit=1500 权重约 10)
+MAX_PAGES_PER_SYMBOL = 4   # 单次最多补 ~6000 根 (~250天) — 超过则显式报"需人工重建"
+INTERVAL_MS_MAP = {'15m': 900_000, '30m': 1_800_000, '1h': 3_600_000,
+                   '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000}
 
 
-def _fetch_page(symbol_full, interval, start_ms=None):
+def _interval_ms(interval):
+    if interval not in INTERVAL_MS_MAP:
+        raise ValueError(
+            f'不支持的 interval: {interval} (支持 {sorted(INTERVAL_MS_MAP)})')
+    return INTERVAL_MS_MAP[interval]
+
+
+def _fetch_listed_symbols(timeout=30):
+    """在市标的清单 (status=TRADING)。退市/结算豁免的唯一事实源。"""
+    req = urllib.request.Request(
+        FAPI_EXCHANGE_INFO, headers={'User-Agent': 'XNLH/2.0'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    return [s['symbol'] for s in data.get('symbols', [])
+            if s.get('status') == 'TRADING']
+
+
+def _fetch_page(symbol_full, interval, start_ms=None, _retries=3):
     url = (f'{FAPI_KLINES}?symbol={symbol_full}&interval={interval}'
            f'&limit={BATCH}')
     if start_ms:
         url += f'&startTime={start_ms}'
-    req = urllib.request.Request(url, headers={'User-Agent': 'XNLH/2.0'})
-    with urllib.request.urlopen(req, timeout=30) as r:
-        return json.loads(r.read())
+    for attempt in range(_retries):
+        req = urllib.request.Request(url, headers={'User-Agent': 'XNLH/2.0'})
+        try:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                return json.loads(r.read())
+        except urllib.error.HTTPError as e:
+            # 2026-08-23 审计修复 (P2): 限频按 Retry-After 退避, 防回填突发
+            # 触发批量 429 → 整轮失败。
+            if e.code in (429, 418) and attempt < _retries - 1:
+                ra = (e.headers or {}).get('Retry-After', '')
+                wait = float(ra) if str(ra).isdigit() else 30.0 * (attempt + 1)
+                print(f'  [refresh] {symbol_full} HTTP {e.code}, 退避 {wait:.0f}s')
+                time.sleep(wait)
+                continue
+            raise
 
 
 def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
-                       fetch_page=None):
+                       fetch_page=None, listed=None):
     """增量拉新 stock_perp.db 全部标的。返回 (新增根数, 失败标的列表)。
 
     幂等: INSERT OR REPLACE + 跳过 ≤ 已有 MAX(ts) 的 bar。
     db_path/fetch_page 参数供单测注入 (本地被币安地域屏蔽, 无法真连 fapi)。
+    listed: 在市标的白名单 (None = 不过滤)。传入时非在市标的全跳过 +
+    断言豁免 — 退市标的的冻结时间线不再参与任何判定。
+
+    2026-08-23 审计修复: 按标的粒度 commit (崩溃只丢当个标的, 幂等可续);
+    分页用满且探测仍有数据 = 显式截断失败, 丢弃该标的部分行 — 宁可报错
+    人工重建, 不可让 rolling_engine 把带洞窗口当新鲜数据。
     """
-    conn = sqlite3.connect(db_path or _STOCK_PERP_DB_PATH)
+    iv_ms = _interval_ms(interval)
+    conn = sqlite3.connect(db_path or _STOCK_PERP_DB_PATH, timeout=30)
     _fetch = fetch_page or _fetch_page
-    symbols = [r[0] for r in conn.execute(
-        'SELECT symbol FROM symbols ORDER BY symbol')]
-    now_ms = int(time.time() * 1000)
     total_new, failed = 0, []
-
-    for i, sym in enumerate(symbols, 1):
+    try:
         try:
-            row = conn.execute(
-                'SELECT MAX(ts) FROM ohlcv WHERE symbol=? AND interval=?',
-                (sym, interval)).fetchone()
-            last = row[0] if row and row[0] else None
-            start = last + 1 if last else None
-            new_rows = []
-            for _page in range(MAX_PAGES_PER_SYMBOL):
-                rows = _fetch(sym, interval, start)
-                if not isinstance(rows, list) or not rows:
-                    break
-                for k in rows:
-                    ot = int(k[0])
-                    if ot + INTERVAL_MS > now_ms:   # forming bar 不入库
-                        continue
-                    if last and ot <= last:
-                        continue
-                    new_rows.append((sym, interval, ot, float(k[1]),
-                                     float(k[2]), float(k[3]), float(k[4]),
-                                     float(k[5])))
-                if len(rows) < BATCH:
-                    break
-                start = int(rows[-1][0]) + 1
-            if new_rows:
-                conn.executemany(
-                    'INSERT OR REPLACE INTO ohlcv (symbol, interval, ts, '
-                    'open, high, low, close, volume) VALUES (?,?,?,?,?,?,?,?)',
-                    new_rows)
-                conn.execute(
-                    'UPDATE symbols SET last_bar_ts=?, bar_count=?, '
-                    'updated_at=? WHERE symbol=?',
-                    (max(r[2] for r in new_rows),
-                     conn.execute('SELECT COUNT(*) FROM ohlcv WHERE symbol=? '
-                                  'AND interval=?', (sym, interval)).fetchone()[0],
-                     datetime.now(timezone.utc).isoformat(), sym))
-                total_new += len(new_rows)
-            if verbose and (i % 30 == 0 or i == len(symbols)):
-                print(f'  [refresh] {i}/{len(symbols)} 标的, 累计新增 {total_new} 根')
-            time.sleep(PAGE_SLEEP)
-        except Exception as e:
-            failed.append((sym, f'{type(e).__name__}: {str(e)[:50]}'))
+            conn.execute('PRAGMA journal_mode=WAL')
+        except Exception:
+            pass
+        all_syms = [r[0] for r in conn.execute(
+            'SELECT symbol FROM symbols ORDER BY symbol')]
+        symbols = [s for s in all_syms if listed is None or s in listed]
+        if verbose and listed is not None:
+            skipped = len(all_syms) - len(symbols)
+            if skipped:
+                print(f'  [refresh] 豁免非在市/未上市标的 {skipped} 个 (exchangeInfo)')
+        now_ms = int(time.time() * 1000)
 
-    conn.commit()
-    conn.close()
+        for i, sym in enumerate(symbols, 1):
+            try:
+                row = conn.execute(
+                    'SELECT MAX(ts) FROM ohlcv WHERE symbol=? AND interval=?',
+                    (sym, interval)).fetchone()
+                last = row[0] if row and row[0] else None
+                start = last + 1 if last else None
+                new_rows = []
+                pages_used = 0
+                last_page_full = False
+                for _page in range(MAX_PAGES_PER_SYMBOL):
+                    rows = _fetch(sym, interval, start)
+                    if not isinstance(rows, list) or not rows:
+                        break
+                    pages_used += 1
+                    last_page_full = len(rows) >= BATCH
+                    for k in rows:
+                        ot = int(k[0])
+                        if ot + iv_ms > now_ms:   # forming bar 不入库
+                            continue
+                        if last and ot <= last:
+                            continue
+                        new_rows.append((sym, interval, ot, float(k[1]),
+                                         float(k[2]), float(k[3]), float(k[4]),
+                                         float(k[5])))
+                    if not last_page_full:
+                        break
+                    start = int(rows[-1][0]) + 1
+                    if _page < MAX_PAGES_PER_SYMBOL - 1:
+                        time.sleep(PAGE_SLEEP)
+
+                truncated = False
+                if pages_used == MAX_PAGES_PER_SYMBOL and last_page_full:
+                    # 边界消歧: 再探一页 — 有数据才算真截断 (恰好在上限处
+                    # 补齐的正常情况不误报)
+                    probe = _fetch(sym, interval, start)
+                    if isinstance(probe, list) and probe:
+                        truncated = True
+
+                if truncated:
+                    # 显式失败且不落库: 部分回填会让断言通过但尾部缺根
+                    failed.append((sym, f'断档超限 (> {MAX_PAGES_PER_SYMBOL * BATCH} 根), 需人工重建'))
+                elif new_rows:
+                    conn.executemany(
+                        'INSERT OR REPLACE INTO ohlcv (symbol, interval, ts, '
+                        'open, high, low, close, volume) VALUES (?,?,?,?,?,?,?,?)',
+                        new_rows)
+                    # 元数据全周期口径 (与原更新器契约一致, 含存量 15m/1d 行)
+                    max_all = conn.execute(
+                        'SELECT MAX(ts) FROM ohlcv WHERE symbol=?',
+                        (sym,)).fetchone()[0]
+                    cnt_all = conn.execute(
+                        'SELECT COUNT(*) FROM ohlcv WHERE symbol=?',
+                        (sym,)).fetchone()[0]
+                    conn.execute(
+                        'UPDATE symbols SET last_bar_ts=?, bar_count=?, '
+                        'updated_at=? WHERE symbol=?',
+                        (max_all, cnt_all,
+                         datetime.now(timezone.utc).isoformat(), sym))
+                    conn.commit()   # 按标的提交 — 崩溃只丢当标的, 幂等可续
+                    total_new += len(new_rows)
+                if verbose and (i % 30 == 0 or i == len(symbols)):
+                    print(f'  [refresh] {i}/{len(symbols)} 标的, 累计新增 {total_new} 根')
+            except Exception as e:
+                # 回滚本标的未提交行 — 防止搭后续标的 commit 的顺风车
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                failed.append((sym, f'{type(e).__name__}: {str(e)[:50]}'))
+            time.sleep(PAGE_SLEEP)
+    finally:
+        conn.close()
     if failed:
         print(f'  [refresh] WARNING: {len(failed)} 标的拉取失败: {failed[:5]}')
     return total_new, failed
 
 
-def assert_fresh(max_age_hours=36, db_path=None):
-    """全部标的 1H 数据必须 ≤ max_age_hours, 否则抛异常 (调用方中止选股)。
+def assert_fresh(max_age_hours=36, db_path=None, listed=None, interval='1h'):
+    """全部在市标的 1H 数据必须 ≤ max_age_hours, 否则抛异常 (调用方中止选股)。
 
-    门槛宽于交易线 freshness gate (24h): 选股周频, 隔周末 48h+ 停市后
-    36h 仍可能全部陈旧 — 但 run_daily 刚 refresh 过, 正常路径必然通过;
-    此断言防的是 refresh 静默失败后的带病选股。
+    门槛宽于交易线 freshness gate (24h): 选股周频, 刚 refresh 过正常路径必然
+    通过; 此断言防的是 refresh 静默失败后的带病选股。
+    2026-08-23 审计修复 (P1): listed 白名单豁免退市/结算标的 — 否则任一
+    退市留下的永久冻结 MAX(ts) 会把 fail-closed 死锁成 fail-dead, 选股管线
+    从此全面停摆。listed=None 时不过滤 (保守方向不变)。
     """
-    conn = sqlite3.connect(db_path or _STOCK_PERP_DB_PATH)
-    cutoff_ms = int(time.time() * 1000) - max_age_hours * 3600_000
-    stale = conn.execute(
-        "SELECT s.symbol, MAX(o.ts) FROM symbols s LEFT JOIN ohlcv o "
-        "ON o.symbol = s.symbol AND o.interval = '1h' "
-        "GROUP BY s.symbol HAVING COALESCE(MAX(o.ts), 0) < ?",
-        (cutoff_ms,)).fetchall()
-    conn.close()
+    iv_ms = _interval_ms(interval)
+    conn = sqlite3.connect(db_path or _STOCK_PERP_DB_PATH, timeout=30)
+    cutoff_ms = int(time.time() * 1000) - max_age_hours * iv_ms
+    try:
+        stale = conn.execute(
+            "SELECT s.symbol, MAX(o.ts) FROM symbols s LEFT JOIN ohlcv o "
+            "ON o.symbol = s.symbol AND o.interval = ? "
+            "GROUP BY s.symbol HAVING COALESCE(MAX(o.ts), 0) < ?",
+            (interval, cutoff_ms)).fetchall()
+    finally:
+        conn.close()
+    if listed is not None:
+        listed_set = set(listed)
+        stale = [x for x in stale if x[0] in listed_set]
     if stale:
         parts = []
         for s, t in stale[:8]:
@@ -135,18 +231,25 @@ def assert_fresh(max_age_hours=36, db_path=None):
                       .strftime('%m-%d %H:%M')) if t else '无数据'
             parts.append(f'{s}({ts_str})')
         raise RuntimeError(
-            f'stock_perp 1H 数据陈旧: {len(stale)} 标的 > {max_age_hours}h '
+            f'stock_perp {interval} 数据陈旧: {len(stale)} 标的 > {max_age_hours}h '
             f'— 中止选股 (fail-closed): {", ".join(parts)}')
     return True
 
 
 def main():
     check_only = '--check' in sys.argv
+    listed = None
+    try:
+        listed = _fetch_listed_symbols()
+        print(f'fapi TRADING 标的: {len(listed)}')
+    except Exception as e:
+        # 获取失败不豁免任何人 — 保守方向 (宁可多报陈旧, 不可漏报)
+        print(f'WARNING: exchangeInfo 获取失败, 本次无退市豁免: {e}')
     if not check_only:
-        n, failed = refresh_stock_perp()
+        n, failed = refresh_stock_perp(listed=listed)
         print(f'refresh 完成: 新增 {n} 根, 失败 {len(failed)} 标的')
-    assert_fresh()
-    print('FRESH: 全部标的 1H 数据新鲜, 可以选股')
+    assert_fresh(listed=listed)
+    print('FRESH: 全部在市标的 1H 数据新鲜, 可以选股')
 
 
 if __name__ == '__main__':

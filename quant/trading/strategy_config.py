@@ -91,7 +91,15 @@ def register_symbol(symbol: str, config: Dict[str, Any], weight: float = None,
                 conn.commit()
         except Exception as e:
             # 持久化失败不阻断内存生效 — 但要喊出来, 重启后会回退旧池
+            # (2026-08-23 审计修复: stdout 无人订阅, 接 Telegram 告警通道)
             print(f'  [PoolBridge] WARNING: {symbol} 配置持久化失败: {e}')
+            try:
+                from trading.alert import TelegramAlert
+                TelegramAlert().error(
+                    f'[pool] {symbol} 配置持久化失败, 引擎重启将回退旧池: '
+                    f'{type(e).__name__}: {str(e)[:120]}')
+            except Exception:
+                pass
 
 
 def load_pool_overrides():
@@ -127,7 +135,16 @@ def load_pool_overrides():
             WEIGHTS[sym] = float(SYMBOL_CONFIG[sym].get('weight', 1.0 / len(fresh)))
         return len(fresh)
     except Exception as e:
+        # 2026-08-23 审计修复 (P1): fail-open 到字面量默认池是静默分叉点 —
+        # 面板直读表显示新池 / 引擎交易旧池。必须推送 Telegram 让运维可见。
         print(f'  [PoolBridge] 池配置装载失败, 使用代码默认池: {e}')
+        try:
+            from trading.alert import TelegramAlert
+            TelegramAlert().error(
+                f'[pool] 装载失败, 引擎回退代码默认池 SNDK/SPCX (面板可能显示新池 — 立即核对): '
+                f'{type(e).__name__}: {str(e)[:150]}')
+        except Exception:
+            pass
         return 0
 
 
