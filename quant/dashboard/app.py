@@ -984,6 +984,13 @@ def api_engine_config():
         if not row:
             return jsonify({'error': 'no active config'}), 503
         cfg = json.loads(row['config'])
+        # v6.5 面板适配: 杠杆单一事实源 strategy_config.LEVERAGE — 前端 POSITION
+        # 面板/参数卡不再硬编码 2x, 引擎改杠杆时面板自动跟随
+        try:
+            from trading.strategy_config import LEVERAGE as _LEV
+            leverage = float(_LEV)
+        except Exception:
+            leverage = None
         from trading.drawdown_monitor import DrawdownMonitor
         dm = DrawdownMonitor()
         return jsonify({
@@ -992,6 +999,7 @@ def api_engine_config():
             'factor_params': cfg.get('factor_params', {}),
             'risk_params': cfg.get('risk_params', {}),
             'universe': cfg.get('universe', []),
+            'leverage': leverage,
             'breaker': {
                 'max_consecutive_losses': dm.max_consecutive_losses,
                 'cooldown_hours': dm.cooldown_hours,

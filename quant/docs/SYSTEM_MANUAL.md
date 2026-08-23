@@ -41,8 +41,9 @@
   → 服务器 /opt/xnlh/quant/trading/engine.py (运行时路径)
 
 本地 d:\XNLH\quant\dashboard\templates\terminal_v6.html
-  → 服务器 /opt/xnlh/dashboard/templates/terminal_v6.html (运行时路径)
-  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v6.html (镜像路径)
+  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v6.html
+    (唯一运行时路径, Flask 模板目录相对 app.py; 2026-08-24 实测确认,
+    旧 /opt/xnlh/dashboard/ 双路径布局已不存在; 模板已进 deploy.py 增量清单)
 
 本地 d:\XNLH\data\alpha_os.db
   → 服务器 /opt/xnlh/data/alpha_os.db

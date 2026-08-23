@@ -42,6 +42,8 @@ PARITY_FILES = [
     'quant/universe/run_daily.py',
     'quant/universe/data_refresh.py',
     'quant/dashboard/app.py',
+    # 2026-08-24: 模板纳入漂移巡检 — 增量部署漏传模板时体检不再沉默
+    'quant/dashboard/templates/terminal_v6.html',
     'quant/scripts/deploy.py',
     'quant/scripts/heartbeat_real.py',
     'quant/scripts/_server_freshness_gate.py',
@@ -296,6 +298,12 @@ def main():
     n_fail = sum(1 for _, ok in RESULTS if not ok)
     print()
     print('=' * 70)
+    # 2026-08-24: Windows GBK 控制台打不出 ✅ 会在收尾行 UnicodeEncodeError 崩掉退出码 —
+    # 输出流强制 UTF-8 替换模式, 检查结论不再因终端编码丢字
+    try:
+        sys.stdout.reconfigure(encoding='utf-8', errors='replace')
+    except Exception:
+        pass
     print(f'  RESULT: {len(RESULTS) - n_fail}/{len(RESULTS)} PASS'
           + (f'  FAILED: {[n for n, ok in RESULTS if not ok]}' if n_fail else '  ✅ 放心'))
     print('=' * 70)

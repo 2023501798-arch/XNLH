@@ -646,7 +646,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
   </div>
 
   <div class="panel" id="pnl-position">
-    <div class="panel-title">POSITION <span class="sub">2x leverage</span></div>
+    <div class="panel-title">POSITION <span class="sub" id="pos-lev-sub">--</span></div>
     <div id="pos-body"></div>
   </div>
   <div class="panel">
@@ -676,7 +676,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
     <div id="pool-meta" style="font-size:10px;color:var(--text2);margin-top:8px;line-height:1.6">--</div>
   </div>
   <div class="panel">
-    <div class="panel-title">ROTATION &amp; DATA <span class="sub">14D 轮换 · 双库新鲜度 · 自动重载</span></div>
+    <div class="panel-title">ROTATION &amp; DATA <span class="sub">universe 桥接 · 自动轮换 · 双库新鲜度</span></div>
     <div id="rot-body" style="font-size:11px;line-height:1.9">--</div>
   </div>
 </div>
@@ -684,7 +684,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 <!-- ZONE: TRADES (历史区 — 成交记录 + 合并市场面板) -->
 <div class="grid row3 tab-sec" data-tab="trades">
   <div class="panel">
-    <div class="panel-title">TRADES <span class="sub">recent 8 + open · v6 新增出场原因</span></div>
+    <div class="panel-title">TRADES <span class="sub" id="trades-sub">--</span></div>
     <div class="table-wrap">
     <table class="trades-table">
       <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>IN</th><th>OUT</th><th>PNL%</th><th>PNL$</th><th>EXIT</th></tr></thead>
@@ -694,7 +694,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
     <div class="trades-cards" id="trades-cards"></div>
   </div>
   <div class="panel">
-    <div class="panel-title">MARKETS <span class="sub">binance futures · 24h chg · vol surge · 48h trend 三合一</span></div>
+    <div class="panel-title">MARKETS <span class="sub">实时价 · 24h · 量能异动 · 趋势 (随池)</span></div>
     <div id="markets-body"></div>
   </div>
 </div>
@@ -702,10 +702,10 @@ html{touch-action:manipulation;scroll-behavior:smooth}
 <!-- ZONE: SYS (系统区 — 参数参考 + 服务/数据/存储, 默认折叠) -->
 <div class="grid row4 tab-sec" data-tab="sys">
   <div class="panel collapsed">
-    <div class="panel-title">SESSION &amp; PARAMS <span class="sub">v2.0 frozen · 2026-08-15</span></div>
+    <div class="panel-title">SESSION &amp; PARAMS <span class="sub" id="params-ver-sub">--</span></div>
     <div id="session-detail" style="font-size:11px;color:var(--text2);line-height:1.7;margin-bottom:10px">--</div>
     <div class="params-box">
-      <div style="font-size:9px;color:var(--cyan);font-weight:700;letter-spacing:1.5px;margin-bottom:4px">FROZEN PARAMS · PARAM_HASH dm1h_h3_w38_b55_sl3_ts15_2x_rb1</div>
+      <div id="param-hash-line" style="font-size:9px;color:var(--cyan);font-weight:700;letter-spacing:1.5px;margin-bottom:4px">FROZEN PARAMS</div>
       <div id="params-text">
         MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)<br>
         HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%<br>
@@ -872,8 +872,15 @@ function renderPool() {
   const meta = document.getElementById('pool-meta');
   if (meta) {
     const first = (d.pool || [])[0] || {};
+    // v6.5: Σw 完整性自检 — 权重和偏离 100% 立即变色 (桥接半写/脏数据一眼可见)
+    const wSum = (d.pool || []).reduce((acc, p) => acc + (p.weight || 0), 0);
+    const wOk = Math.abs(wSum - 1) < 0.001;
+    const wChip = (d.pool || []).length
+      ? ' · <span style="color:' + (wOk ? '#2ebd85' : '#f6465d') + '">Σw=' +
+        (wSum * 100).toFixed(1) + '%' + (wOk ? '' : ' ⚠ 偏离100%') + '</span>'
+      : '';
     meta.innerHTML = '桥接写入: ' + (first.bridged_at || '--') +
-                     ' · 引擎装载于上次重启: ' + (d.engine_restarted_at || '--');
+                     ' · 引擎装载于上次重启: ' + (d.engine_restarted_at || '--') + wChip;
   }
   const rb = document.getElementById('rot-body');
   if (rb) {
@@ -938,6 +945,7 @@ function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
 }
 // FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染
 // (引擎启动回写的运行真相), 无数据时回退冻结文案; 权重与时段随池/会话组动态生成
+// v6.5 面板适配: PARAM_HASH 与杠杆同样改为运行真相派生 — 参数卡全要素零手工维护
 function renderParams() {
   const el = document.getElementById('params-text');
   if (!el) return;
@@ -955,6 +963,9 @@ function renderParams() {
       ' · trailing ' + pct(rp.trailing_sl) + ' · TP ' + pct(rp.take_profit) +
       ' · maxpos ' + (rp.max_positions != null ? rp.max_positions : '--')
     : 'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%';
+  // 杠杆单一事实源 = engine_config.leverage (strategy_config.LEVERAGE 回写)
+  const lev = (c && c.leverage != null && !isNaN(parseFloat(c.leverage))) ? parseFloat(c.leverage) : 2.0;
+  const levTxt = (Math.round(lev * 10) / 10) + 'x';
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
@@ -962,8 +973,25 @@ function renderParams() {
     .join(' · ');
   el.innerHTML =
     mode + '<br>' + line2 + '<br>' +
-    'leverage 2.0x · ' + wtxt + ' · ' + (sess || '--') +
+    'leverage ' + levTxt + ' · ' + wtxt + ' · ' + (sess || '--') +
     (c && c.version ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + c.factor + '</span>' : '');
+  // PARAM_HASH 行 — 由运行参数拼装, 参数变更自动跟随 (无 config 时回退冻结哈希文案)
+  const hashEl = document.getElementById('param-hash-line');
+  if (hashEl) {
+    hashEl.textContent = c
+      ? 'FROZEN PARAMS · PARAM_HASH dm1h_h' + (fp.hold_hours != null ? fp.hold_hours : '?') +
+        '_w' + Math.round((fp.wick_threshold || 0) * 100) +
+        '_b' + Math.round((fp.body_threshold || 0) * 100) +
+        '_sl' + Math.round((rp.fixed_sl || 0) * 100) +
+        '_ts' + Math.round((rp.trailing_sl || 0) * 1000) +
+        '_' + levTxt.replace('.0', '') + '_rb1'
+      : 'FROZEN PARAMS · PARAM_HASH dm1h_h3_w38_b55_sl3_ts15_2x_rb1';
+  }
+  // 面板标题副标 — 版本随 config 走, 不再写死日期
+  const verSub = document.getElementById('params-ver-sub');
+  if (verSub) verSub.textContent = c ? ((c.version || '--') + ' frozen · ' + (c.factor || '')) : '--';
+  const posSub = document.getElementById('pos-lev-sub');
+  if (posSub) posSub.textContent = levTxt + ' leverage';
 }
 
 async function fetchFreshness() {
@@ -1119,7 +1147,6 @@ function renderSessionPanel() {
 
   // US 组附加显示层信息: 美东开盘换算 + 冬令时口径提醒 (仅显示, 不改冻结窗口)
   if (g.US.length) {
-    const isDst = nyOffsetH === -4;
     if (h < openH || (h === openH && m < 30)) {
       lines.push(`<span style="opacity:.65">美股 9:30 ET = ${openH}:30 UTC (${isDst ? '夏令时' : '冬令时'})</span>`);
     } else if (!isDst && h >= 14 && h < 17) {
@@ -1256,7 +1283,9 @@ function renderEquityChart() {
 function renderFactorGauges() {
   const container = document.getElementById('factor-bars');
   if (!DATA.factors || DATA.factors.length === 0) {
-    container.innerHTML = emptyHTML('信号引擎待命中 — 入场窗 US 14:00-16:59 / KR 01:00-03:59 UTC');
+    // v6.5: 空态入场窗文案从 SESSIONS 派生 — 会话定义变更自动跟随
+    container.innerHTML = emptyHTML('信号引擎待命中 — 入场窗 ' +
+      ['US', 'KR'].map(k => k + ' ' + SESSIONS[k].entryText).join(' / ') + ' UTC');
     return;
   }
   let html = '';
@@ -1389,6 +1418,10 @@ function exitBadge(t) {
   return code ? `<span class="exit-badge exit-${code}">${code}</span>` : '<span style="color:var(--text3)">--</span>';
 }
 function renderTrades() {
+  // v6.5: 副标随数据走 — open 持仓数与展示的 closed 条数自动更新
+  const subEl = document.getElementById('trades-sub');
+  if (subEl) subEl.textContent = (DATA.openPositions || []).length + ' OPEN · recent ' +
+    Math.min(8, (DATA.trades || []).length) + ' CLOSED';
   let html = '';
   let cards = '';
   // Open positions first
@@ -1673,9 +1706,11 @@ function renderFreshness() {
     const lagMin = Math.floor((now - lastTs) / 60000);
     let lagStr = lagMin + 'm';
     if (lagMin >= 60) lagStr = Math.floor(lagMin / 60) + 'h ' + (lagMin % 60) + 'm';
-    let cls = 'ok';
-    if (lagMin > 30) cls = 'stale';
-    else if (lagMin > 15) cls = 'warn';
+    // v6.5 显示修正: 1H bar 时间戳是 bar 开始时刻 — forming bar 天然"落后"至多 60 分钟,
+    // 原始阈值 (>30m 即红) 让面板每小时大半时间误红。判色改扣 bar 时长的有效延迟
+    // (与 topbar DATA 灯同口径), 展示文本仍为真实数据龄
+    const effLag = Math.max(0, lagMin - 60);
+    let cls = effLag <= 30 ? 'ok' : effLag <= 90 ? 'warn' : 'stale';
     const tsDisplay = item.last_ts.slice(11, 19);
     html += `<div class="fresh-row">
       <span class="fresh-sym">${item.symbol}</span>
@@ -1692,7 +1727,9 @@ function renderFreshness() {
 // =====================
 function renderDataCenter() {
   let html = '';
-  const maxMb = 50;
+  // v6.5: 量程自适应 — 基准 = max(50MB, 当前最大库), 库长大时条形不会恒饱和
+  const sizes = (DATA.dataCenter || []).map(db => db.size_mb || 0);
+  const maxMb = Math.max(50, ...sizes, 1);
   (DATA.dataCenter || []).forEach(db => {
     const fillPct = Math.min((db.size_mb / maxMb) * 100, 100);
     const fillW = Math.round(fillPct / 100 * 20);
