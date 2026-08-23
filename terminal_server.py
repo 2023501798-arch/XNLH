@@ -22,8 +22,27 @@ from typing import Dict, Any, List
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 STOCK_PERP_DB = os.path.join(BASE_DIR, 'quant', 'data', 'stock_perp.db')
 UNIVERSE_DB = os.path.join(BASE_DIR, 'quant', 'universe', 'universe.db')
-TRADING_LOG_DB = os.path.join(BASE_DIR, 'data', 'trading_log.db')
 TERMINAL_DIR = os.path.join(BASE_DIR, 'terminal')
+
+# 2026-08-24 复审修复 (P0-1 双账本漂移): 本地存在两份 trading_log.db —
+# 根 data/ 是旧残本(仅 6 张表), quant/data/ 才含全套 v2 表。按 mtime 取较新者,
+# 每次调用重探(引擎运行中会持续写)。缺表时由各端点降级为空数据而非 500。
+_TRADING_CANDIDATES = [
+    os.path.join(BASE_DIR, 'quant', 'data', 'trading_log.db'),
+    os.path.join(BASE_DIR, 'data', 'trading_log.db'),
+]
+
+
+def TRADING_LOG_DB():
+    best, best_mtime = None, -1.0
+    for p in _TRADING_CANDIDATES:
+        try:
+            mt = os.path.getmtime(p)
+        except OSError:
+            continue
+        if mt > best_mtime:
+            best, best_mtime = p, mt
+    return best
 
 DEFAULT_PORT = 8088
 
@@ -100,14 +119,14 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
             elif path == '/api/klines':
                 symbol = query.get('symbol', ['SNDK'])[0].upper()
                 interval = query.get('interval', ['1h'])[0]
-                limit = int(query.get('limit', ['120'])[0])
+                limit = max(1, min(int(query.get('limit', ['120'])[0]), 1000))
                 data = self._get_klines(symbol, interval, limit)
             elif path == '/api/positions':
                 data = self._get_positions()
             elif path == '/api/rotation':
                 data = self._get_rotation()
             elif path == '/api/logs':
-                limit = int(query.get('limit', ['50'])[0])
+                limit = max(1, min(int(query.get('limit', ['50'])[0]), 1000))
                 data = self._get_logs(limit)
             else:
                 self._send_json({'error': 'Not Found', 'path': path}, status=404)
@@ -138,8 +157,8 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
         active_positions = 0
         universe_total = 0
         rotation_remaining = None
-        if os.path.exists(TRADING_LOG_DB):
-            conn = get_db_connection(TRADING_LOG_DB)
+        if os.path.exists(TRADING_LOG_DB()):
+            conn = get_db_connection(TRADING_LOG_DB())
             try:
                 row = conn.execute('SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1').fetchone()
                 equity = float(row[0]) if row and row[0] is not None else None
@@ -381,10 +400,10 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
             'positions': [],
             'source': 'shadow_positions (engine-synced)',
         }
-        if not os.path.exists(TRADING_LOG_DB):
+        if not os.path.exists(TRADING_LOG_DB()):
             out['source'] += ' | DB 缺失'
             return out
-        conn = get_db_connection(TRADING_LOG_DB)
+        conn = get_db_connection(TRADING_LOG_DB())
         try:
             rows = conn.execute(
                 'SELECT symbol, side, quantity, entry_price, entry_time, unrealized_pnl '
@@ -458,8 +477,8 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
                 out['top_candidates'] = [
                     {'rank': i + 1, 'symbol': r['symbol'], 'score': r['score']}
                     for i, r in enumerate(conn.execute(
-                        'SELECT symbol, score FROM asset_scores WHERE eval_date=? '
-                        'ORDER BY score DESC LIMIT 5', (latest,)))
+                        'SELECT symbol, final_score FROM asset_scores WHERE eval_date=? '
+                        'ORDER BY final_score DESC LIMIT 5', (latest,)))
                 ]
                 dates = [r[0] for r in conn.execute(
                     'SELECT DISTINCT eval_date FROM asset_scores '
@@ -468,7 +487,7 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
                 out['historical_rotation_chart']['dates'] = [str(d)[5:] for d in dates]
                 for cand in out['top_candidates']:
                     scores_by_date = dict(conn.execute(
-                        'SELECT eval_date, score FROM asset_scores '
+                        'SELECT eval_date, final_score FROM asset_scores '
                         'WHERE symbol=? AND eval_date IN (' + ','.join('?' * len(dates)) + ')',
                         [cand['symbol']] + dates))
                     out['historical_rotation_chart']['series'].append({
@@ -483,9 +502,9 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
         """量化事件流 — 真实数据源: trading_log.db event_log 尾部
         (2026-08-24 复审修复: 旧实现返回硬编码演示事件, 已移除)"""
         out: List[Dict[str, Any]] = []
-        if not os.path.exists(TRADING_LOG_DB):
+        if not os.path.exists(TRADING_LOG_DB()):
             return out
-        conn = get_db_connection(TRADING_LOG_DB)
+        conn = get_db_connection(TRADING_LOG_DB())
         try:
             rows = conn.execute(
                 'SELECT timestamp, event_type, symbol, data FROM event_log '

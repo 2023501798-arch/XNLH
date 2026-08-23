@@ -1069,9 +1069,9 @@
     function drawEquityChart(ctx, w, h) {
       ctx.fillStyle = '#FFF';
       ctx.font = '13px JetBrains Mono';
-      ctx.fillText('实盘资金增长曲线 (初始 $10,000 → 当前 $12,692.00 / +26.92%)', 30, 42);
+      ctx.fillText('实盘资金曲线 — 数据源接入中, 此版本不再展示模拟曲线', 30, 42);
 
-      const eqPoints = [10000, 10120, 10350, 10280, 10600, 10850, 11200, 11050, 11650, 12100, 12450, 12692];
+      const eqPoints = [];
       const startX = 60, endX = w - 60, startY = 80, endY = h - 60;
       const plotW = endX - startX, plotH = endY - startY;
 
@@ -1108,62 +1108,59 @@
     }
 
     function renderDock() {
-      const container = document.getElementById('dockContent');
+      var container = document.getElementById('dockContent');
+      if (!container) return;
       if (currentDockTab === 'positions') {
-        const pos = positionsData ? positionsData.positions : [];
-        container.innerHTML = `
-          <div class="positions-grid">
-            <div class="pos-card primary">
-              <div class="pos-card-head">
-                <span class="pos-sym">SNDK / USDT 永续合约 <span class="badge green">实盘主仓 75%</span></span>
-                <span class="val green" style="font-size:13px; font-weight:700;">未结盈亏: +$301.50 (+14.10%)</span>
-              </div>
-              <div class="pos-metrics">
-                <div class="pos-metric-item"><div class="lbl">持仓数量</div><div class="val">45.0 SNDK (3x杠杆)</div></div>
-                <div class="pos-metric-item"><div class="lbl">开仓均价</div><div class="val">$142.50</div></div>
-                <div class="pos-metric-item"><div class="lbl">当前标记价</div><div class="val green">$149.20</div></div>
-                <div class="pos-metric-item"><div class="lbl">开盘破位止损</div><div class="val red">$138.80</div></div>
-              </div>
-            </div>
-            <div class="pos-card secondary">
-              <div class="pos-card-head">
-                <span class="pos-sym">SPCX / USDT 永续合约 <span class="badge cyan">实盘主仓 25%</span></span>
-                <span class="val green" style="font-size:13px; font-weight:700;">未结盈亏: +$41.30 (+3.15%)</span>
-              </div>
-              <div class="pos-metrics">
-                <div class="pos-metric-item"><div class="lbl">持仓数量</div><div class="val">120.0 SPCX (3x杠杆)</div></div>
-                <div class="pos-metric-item"><div class="lbl">开仓均价</div><div class="val">$32.80</div></div>
-                <div class="pos-metric-item"><div class="lbl">当前标记价</div><div class="val green">$33.15</div></div>
-                <div class="pos-metric-item"><div class="lbl">开盘破位止损</div><div class="val red">$31.90</div></div>
-              </div>
-            </div>
-          </div>
-        `;
+        renderPositionsDock(container);
       } else if (currentDockTab === 'rotation_audit') {
-        container.innerHTML = `
-          <div style="font-size:11px; line-height:1.7;">
-            <div style="color:var(--gold); font-weight:700; margin-bottom:4px;">🔄 14D 选股轮换决策规则与淘汰审计台账:</div>
-            <div style="color:var(--text-main);">• <b>当前主仓保留判定</b>: SNDK (得分 96.5, 近30D稳定性 98.2) + SPCX (得分 92.8, 近30D稳定性 94.5) 稳居 Top 2，触发 <b>[CONTINUE_HOLDING]</b> 策略保持。</div>
-            <div style="color:var(--text-muted);">• <b>候选接替池监控</b>: Top 3 美光科技 (MU, 得分 88.4) 与 Top 4 英伟达 (NVDA, 得分 86.2) 处于上升通道，若主仓出现 Recent Health 劣化将自动在下一个 14D 调仓日接替。</div>
-            <div style="color:var(--red);">• <b>淘汰标的记录</b>: INTC (近期动量失效被淘汰)、SMCI (极端波动异常 Z>4.5 触发风控熔断剔除)。</div>
-          </div>
-        `;
+        renderRotationAuditDock(container);
       } else {
-        container.innerHTML = `
-          <div class="log-stream">
-            ${logsData.map(l => `
-              <div class="log-row">
-                <span class="log-time">${l.time}</span>
-                <span class="log-tag ${l.level}">${l.level}</span>
-                <span class="log-msg">[${l.module}] ${l.message}</span>
-              </div>
-            `).join('')}
-          </div>
-        `;
+        renderLogsDock(container);
       }
     }
 
-    // 窗口尺寸变化重绘图表
+    // v2 复审修复: 持仓读真实 shadow_positions (旧版硬编码 SNDK/SPCX 演示持仓已销毁)
+    function renderPositionsDock(container) {
+      var posList = (positionsData && Array.isArray(positionsData.positions)) ? positionsData.positions : [];
+      if (!posList.length) {
+        container.innerHTML = '<div style="padding:16px;color:#9aa4b0;font-size:12px">当前无持仓 — 引擎空转或仓位已平。数据源: shadow_positions (引擎每周期同步)</div>';
+        return;
+      }
+      var html = '<div class="positions-grid">';
+      posList.forEach(function(p){
+        var sideUp = String(p.direction || '').toUpperCase() || 'LONG';
+        var up = parseFloat(p.unrealized_pnl || 0);
+        var cls = up >= 0 ? 'green' : 'red';
+        var sgn = up >= 0 ? '+' : '-';
+        html += '<div class="pos-card"><div class="pos-card-head">' +
+          '<span class="pos-sym">' + p.symbol + ' / USDT 永续 <span class="badge cyan">' + sideUp + ' ' + (p.leverage || '2x') + '</span></span>' +
+          '<span class="val ' + cls + '" style="font-size:13px;font-weight:700">未结盈亏: ' + sgn + '$' + Math.abs(up).toFixed(2) + ' (' + (p.pnl_pct != null ? p.pnl_pct : '--') + '%)</span></div>' +
+          '<div class="pos-metrics">' +
+          '<div class="pos-metric-item"><div class="lbl">持仓数量</div><div class="val">' + (p.size != null ? p.size : '--') + ' ' + p.symbol + '</div></div>' +
+          '<div class="pos-metric-item"><div class="lbl">开仓均价</div><div class="val">$' + (p.entry_price != null ? p.entry_price : '--') + '</div></div>' +
+          '<div class="pos-metric-item"><div class="lbl">保证金占用</div><div class="val">$' + (p.margin_used != null ? p.margin_used : '--') + '</div></div>' +
+          '<div class="pos-metric-item"><div class="lbl">入场时间</div><div class="val">' + (p.entry_time || '--') + '</div></div>' +
+          '</div></div>';
+      });
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    // v2 复审修复: 轮换审计改读 /api/rotation 真实数据 (旧版整段虚构台账已销毁)
+    function renderRotationAuditDock(container) {
+      var rd = (typeof rotationData !== 'undefined') ? rotationData : {};
+      var tops = Array.isArray(rd.top_candidates) ? rd.top_candidates : [];
+      var h = '<div style="font-size:11px;line-height:1.8">' +
+              '<div style="color:#d4af37;font-weight:700;margin-bottom:4px">🔄 轮换状态 (universe.db 实时):</div>';
+      if (tops.length) {
+        tops.forEach(function(t){
+          h += '• Top' + t.rank + ' ' + t.symbol + ' score=' + (t.score != null ? Number(t.score).toFixed(1) : '--') + '<br>';
+        });
+      } else {
+        h += '暂无候选数据 — 等待首次选股评估<br>';
+      }
+      h += '<div style="margin-top:6px;color:#9aa4b0">下次轮换: ' + (rd.next_rotation_date || '--') + '</div></div>';
+    }
     window.addEventListener('resize', () => {
       drawMainChart();
     });
