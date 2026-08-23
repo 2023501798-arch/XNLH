@@ -102,6 +102,12 @@ CRON_ENGINE_RELOAD = ('30 12 * * 2 cd /opt/xnlh && '
                       'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
                       'quant/scripts/_server_rotation_guard.py '
                       '>> /opt/xnlh/data/logs/engine_restart.log 2>&1')
+# 2026-08-24 修复: 心跳曾不在装配器里 — cron 安装用整表替换, 每次部署都把
+# 手工加的心跳行裁掉, 监控静默熄火 (故障告警+报平安全灭)。装配器必须自带。
+CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
+                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
+                  'quant/scripts/heartbeat_real.py '
+                  '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
 
 
 def sh(cmd):
@@ -307,14 +313,16 @@ def main():
             return 1
 
     if args.full:
-        # 幂等安装两条 cron; 顺带剔除旧时代僵尸行 (preflight_gate 脚本已随清空重建消失)
+        # 幂等安装三条 cron; 顺带剔除旧时代僵尸行 (preflight_gate 脚本已随清空重建消失)
         _cron_sh = ("(crontab -l 2>/dev/null | grep -vF 'run_daily --eval-only' "
                     "| grep -vF 'systemctl restart xnlh-real' "
-                    "| grep -vF 'preflight_gate'; "
+                    "| grep -vF 'preflight_gate' "
+                    "| grep -vF 'heartbeat_real'; "
                     "echo '" + CRON_EVAL_ONLY + "'; "
-                    "echo '" + CRON_ENGINE_RELOAD + "') | crontab -")
+                    "echo '" + CRON_ENGINE_RELOAD + "'; "
+                    "echo '" + CRON_HEARTBEAT + "') | crontab -")
         ok &= ssh(_cron_sh)
-        print('  [--full] cron 已安装: 周二 12:00 UTC 选股管线 + 12:30 UTC 引擎重载(装载新池)')
+        print('  [--full] cron 已安装: 周二选股管线 + 周二引擎重载 + 心跳每5分钟')
 
     ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
 

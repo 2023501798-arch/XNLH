@@ -2,11 +2,14 @@
 Real Engine Heartbeat — xnlh-real 存活监控 (Phase 4)
 ====================================================
 判定依据 (双信号, 任一过期即故障):
-  1. alpha_os.db: SNDK/SPCX 最新 1H bar 距今 <= 90 分钟 (数据管道活)
+  1. alpha_os.db: 池内标的最新 1H bar 距今 <= 90 分钟 (数据管道活)
   2. trading_log.db: equity 最新一行距今 <= 10 分钟 (引擎 sync 循环活, 60s 节流)
 
 用法: python scripts/heartbeat_real.py   (cron 每 5 分钟)
 告警: 连续 3 次故障且距上次告警 > 15 分钟 → Telegram
+报平安: 每个 UTC 日首次检查成功 → 发一条日报 (2026-08-24)。
+  告警通道自身静默死 (token 吊销/出网被墙/bot 被删) 无任何机制可自检,
+  唯一防线 = 这条每日必到消息, 收不到即视为告警体系故障。
 """
 import os
 import sys
@@ -102,7 +105,7 @@ def check():
         age = _age_minutes(row[0])
         if age > EQUITY_MAX_AGE_MIN:
             problems.append(f'engine equity stale {age:.0f}min')
-    return problems
+    return problems, symbols, pool_src
 
 
 def load_state():
@@ -112,27 +115,61 @@ def load_state():
     return {'fail_count': 0, 'last_alert': 0, 'last_ok': 0}
 
 
+def _load_dotenv():
+    """cron 环境无 TELEGRAM_* 变量 — 从 /opt/xnlh/.env 自加载 (2026-08-24)。
+    手动 KEY=VALUE 解析, 不引依赖; 已存在的环境变量不覆盖。"""
+    if os.environ.get('TELEGRAM_BOT_TOKEN'):
+        return
+    for path in ('/opt/xnlh/.env', os.path.join(HERE, '..', '..', '.env')):
+        try:
+            with open(path, encoding='utf-8') as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith('#') and '=' in line:
+                        k, v = line.split('=', 1)
+                        os.environ.setdefault(k.strip(), v.strip())
+            if os.environ.get('TELEGRAM_BOT_TOKEN'):
+                return
+        except Exception:
+            continue
+
+
 def send_telegram(text):
     token = os.environ.get('TELEGRAM_BOT_TOKEN', '')
     chat = os.environ.get('TELEGRAM_CHAT_ID', '')
     if not token or not chat:
         print('[WARN] telegram not configured, alert skipped')
-        return
+        return False
     try:
-        requests.post(
+        r = requests.post(
             f'https://api.telegram.org/bot{token}/sendMessage',
             json={'chat_id': chat, 'text': text, 'parse_mode': 'HTML'}, timeout=10)
+        ok = bool(r.ok and (r.json().get('ok')))
+        if not ok:
+            print(f'[WARN] telegram rejected: HTTP {r.status_code} {r.text[:150]}')
+        return ok
     except Exception as e:
         print(f'[WARN] telegram send failed: {type(e).__name__}')
+        return False
 
 
 def main():
+    _load_dotenv()
     state = load_state()
     now = time.time()
-    problems = check()
+    problems, symbols, pool_src = check()
     if not problems:
         state['fail_count'] = 0
         state['last_ok'] = now
+        today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        if state.get('last_daily_ping') != today:
+            # 每日报平安 (2026-08-24): 每个 UTC 日首次成功检查发一条 —
+            # 这条没到 = 告警通道本身挂了, 主动可察觉。发送失败不记日期, 下轮重试。
+            if send_telegram(
+                    f"✅ <b>xnlh 每日报平安</b> {today} UTC\n"
+                    f"引擎存活 · 数据新鲜 · 监控池({pool_src}): {', '.join(symbols)}"):
+                state['last_daily_ping'] = today
+                print('[telegram] daily ping sent')
         with open(STATE_FILE, 'w', encoding='utf-8') as f:
             json.dump(state, f)
         print(f"[OK] {time.strftime('%Y-%m-%d %H:%M:%S')}")
