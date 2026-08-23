@@ -251,10 +251,11 @@ def step4_rotate(force=False):
             from trading.alert import TelegramAlert
             TelegramAlert().error(
                 f'[rotation] 周二轮换未收敛 (生产={sorted(prod_after)} vs 目标={sorted(target) if target is not None else "?"}) '
-                f'— 本期不盖章, 明日重试')
+                f'— 已跳过盖章; 选股 cron 为周频, 下次自动尝试=下周二 12:00 UTC, '
+                f'如需立即重试请手动运行 python -m quant.universe.run_daily')
         except Exception:
             pass
-        print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram")
+        print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram; 下次自动尝试=下周二")
     conn.close()
 
 
