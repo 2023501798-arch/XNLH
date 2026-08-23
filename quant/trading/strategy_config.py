@@ -203,7 +203,11 @@ CURRENT_VERSION = StrategyVersion(
         'trailing_sl': 0.015,      # 移动止损 1.5%
         'take_profit': 0.15,       # 硬止盈 15% (2026-08-15 用户指令; 交易所TP单+引擎兜底双执行, 日常出场仍靠 trailing)
         'max_hold_hours': 3,       # 冻结约束: 持仓最长 3 小时 (20:00 UTC EOD 硬平仓由引擎独立执行)
-        'max_positions': 2,
+        # 2026-08-23 用户指令: 池驱动并发 — 有几个信号交易几个 (Top5 池全接)。
+        # 旧值 2 是 SNDK/SPCX 双标的时代遗留, 5 标的池下会静默丢弃第 3+ 个信号。
+        # 风险包络不变: weight=保证金预算占比, Σw≡1.0 → 满池保证金仍=100% 资金;
+        # 单仓缩小至 20%, 集中度下降。韩股窗 3 标的相关性风险已在 DECISIONS 记录。
+        'max_positions': 5,
     },
     allocation_params={
         'mode': 'fixed_weights',

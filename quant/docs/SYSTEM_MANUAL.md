@@ -1,4 +1,4 @@
-﻿﻿# SYSTEM_MANUAL.md — 系统运维手册
+﻿# SYSTEM_MANUAL.md — 系统运维手册
 
 > 最后更新: 2026-08-17 (V19.2, dual_mode_1h + Telegram 告警 + 面板 v6 重构)
 
@@ -113,7 +113,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | EOD | 20:00 UTC | 日内硬清仓 |
 | 杠杆 | 2.0x | 全仓模式 |
 | 初始资金 | 1000 USDT | Shadow 起始 |
-| max_positions | 2 | 最大同时持仓 |
+| max_positions | 5 | 最大同时持仓 (= Top5 池容量; 2026-08-23 用户指令: 池内信号全接, 不再静默丢弃) |
 
 ### 风控参数
 
