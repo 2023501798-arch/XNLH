@@ -34,6 +34,16 @@
    ```
 5. 全绿后 Windows 侧 harness 退役; 仓库路径不变 (/mnt/d/XNLH), GUI 代理零感知
 
+## 二点五、首次启动实战教训 (2026-08-24 实测)
+
+1. 裸命令 dsh 会报 --profile required → 正确启动 = **dsh web** (profile 名)
+2. 从 /mnt/c 拷贝的文件经 DrvFs 映射为 755 → 凭证安全检查拒绝启动,
+   必须: chmod 600 ~/.dsh/.credentials.yaml (+ 全目录 chmod -R go-rwx)
+3. profiles/web/node_modules 是 Windows 抄来的, 只含 win32 原生二进制 →
+   在 Linux 侧 cd ~/.dsh/profiles/web && npm install 重装 (取 linux-x64 版)
+4. 以上修复后实测: 插件树加载通过, 进程长跑不崩; 真实端口绑定验证
+   需 Windows 侧 harness 关闭让出 3080 后进行 (mirrored 回环共享)
+
 ## 三、注意事项
 
 - **sqlite 双开禁令**: 同一 .db 不要两侧进程同时写 (本地库以测试用途隔离)
