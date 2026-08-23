@@ -14,7 +14,7 @@ import time
 import sqlite3
 import math
 from datetime import datetime, timezone, timedelta
-from http.server import HTTPServer, SimpleHTTPRequestHandler
+from http.server import ThreadingHTTPServer, SimpleHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 from typing import Dict, Any, List
 
@@ -65,10 +65,9 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
         super().__init__(*args, directory=TERMINAL_DIR, **kwargs)
 
     def end_headers(self):
-        # 允许跨域与防缓存
-        self.send_header('Access-Control-Allow-Origin', '*')
-        self.send_header('Access-Control-Allow-Methods', 'GET, OPTIONS')
-        self.send_header('Access-Control-Allow-Headers', 'Content-Type')
+        # 防缓存。2026-08-24 复审: 移除 Access-Control-Allow-Origin:* —
+        # 本服务无认证且含真实持仓/权益, ACAO:* 等于允许任意网页跨域
+        # 读取本机 8088 响应 (浏览器驱动式数据外泄)。同源 UI 无需 CORS。
         self.send_header('Cache-Control', 'no-cache, no-store, must-revalidate')
         super().end_headers()
 
@@ -514,8 +513,10 @@ class QuantTerminalHandler(SimpleHTTPRequestHandler):
 def main():
     port = int(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_PORT
     os.makedirs(TERMINAL_DIR, exist_ok=True)
-    server_address = ('', port)
-    httpd = HTTPServer(server_address, QuantTerminalHandler)
+    # 2026-08-24 复审: 绑定 127.0.0.1 而非全部网卡 — 无认证服务不得暴露到网络;
+    # ThreadingHTTPServer: 大 K线查询不再阻塞其他请求。
+    server_address = ('127.0.0.1', port)
+    httpd = ThreadingHTTPServer(server_address, QuantTerminalHandler)
     print("=" * 70)
     print(f"  [XNLH] Quant Pro Terminal Server Started")
     print(f"  [URL]  http://127.0.0.1:{port}")
