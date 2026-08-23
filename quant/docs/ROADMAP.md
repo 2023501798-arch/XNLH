@@ -67,6 +67,7 @@
 - [x] 面板 v6.3 全动态适配: 熔断状态/策略参数读引擎运行真相 (V25.7)
 - [x] max_positions=5 信号全接 + 连亏熔断 6 笔 (用户指令, DECISIONS 2026-08-23)
 - [x] 一键体检工具 healthcheck.py (本地门禁/云服务/池完整性/数据新鲜度/MD5 一致性)
+- [x] 验证线①: 风险包络模拟器 risk_envelope_sim + 首份历史报告 (熔断6笔区间零触发零成本, 见 RISK_ENVELOPE_REPORT)
 - [x] P1 修复: alpha_engine timestamp 语义 + alert.py exit reason 补全 (2026-08-16)
 - [x] Telegram 告警 (@XNLH_bot) 配置 + 验证 (2026-08-16)
 - [x] 面板 terminal_v5 重构: 移动端适配 + 空态统一 + 服务灯真实驱动 (2026-08-16)
