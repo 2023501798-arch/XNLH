@@ -130,7 +130,15 @@ class ExchangeAdapter:
             side = 'sell' if pos_side == 'long' else 'buy'
 
         # P0-5: Generate deterministic clientOrderId ONCE before retry loop (prevents duplicate orders on retry)
-        client_oid = f"xnlh_{order.symbol}_{order.direction.name}_{int(time.time())}_{order.id}"
+        # P0-补强 (2026-08-24 测试网演练发现): 官方限制 clientOrderId ≤36 字符且仅允许
+        # [A-Za-z0-9_-]; 旧格式含符号路径(AAOI/USDT:USDT 的 / 与 :)必超限被 -4015 拒收。
+        # 改为确定性摘要式: 同订单重试恒同值 (幂等语义不变), 长度恒 ≤32。
+        import hashlib as _hashlib
+        import re as _re
+        _oid_raw = f'{order.symbol}|{order.direction.name}|{int(time.time())}|{order.id}'
+        _oid_digest = _hashlib.md5(_oid_raw.encode()).hexdigest()[:12]
+        _oid_tail = _re.sub(r'[^A-Za-z0-9]', '', str(order.id))[-18:]
+        client_oid = f'x{_oid_digest}{_oid_tail}'
         order.client_order_id = client_oid  # P0 (2026-08-24): 暴露给 engine 复查链路按 clientOrderId 重查终态
 
         # === Retry Loop ===
@@ -428,19 +436,36 @@ class ExchangeAdapter:
         """P0 (2026-08-24): 按 clientOrderId 查询订单(含终态)。
         市价单通常瞬时成交, 终态订单不在挂单列表里 — fetch_open_orders 找不到
         不代表未成交; 而 update_order 依赖 exchange_order_id, -4116 恢复分支
-        可能没有该单号。返回 ccxt 订单 dict, 查询失败/查不到返回 None。"""
+        可能没有该单号。返回归一化订单 dict, 查询失败/查不到返回 None。
+
+        2026-08-24 演练修正: 走原生 fapiPrivateGetOrder(origClientOrderId) —
+        ccxt 的 fetch_order 会把非数字 id 塞进 orderId 必被 -1102 拒。
+        返回统一键: id/status/average/filled/fee (调用方迁移逻辑零改动)。"""
         if not client_oid:
             return None
         try:
             ccxt_symbol = self._ccxt_symbol(symbol)
+            # 原生端点要求交易所原始 id (BTCUSDT), 非 ccxt 统一符号 (BTC/USDT:USDT)
+            raw_symbol = self.exchange.market(ccxt_symbol)['id']
             try:
-                return self.exchange.fetch_order(
-                    client_oid, ccxt_symbol,
-                    params={'symbol': ccxt_symbol, 'origClientOrderId': client_oid}
-                )
-            except Exception:
-                # 部分 ccxt 版本不支持 origClientOrderId 参数 — 退化为按 id 直查
-                return self.exchange.fetch_order(client_oid, ccxt_symbol)
+                raw = self.exchange.fapiPrivateGetOrder(
+                    {'symbol': raw_symbol, 'origClientOrderId': client_oid})
+                if isinstance(raw, dict) and raw.get('orderId'):
+                    status = str(raw.get('status', '')).lower()
+                    avg = raw.get('avgPrice')
+                    return {
+                        'id': str(raw.get('orderId')),
+                        'status': 'closed' if status == 'filled'
+                                  else ('canceled' if status in ('canceled', 'cancelled', 'expired', 'rejected')
+                                        else status),
+                        'average': float(avg) if avg and float(avg) > 0 else None,
+                        'filled': float(raw.get('executedQty') or 0),
+                        'fee': None,
+                    }
+                return None
+            except Exception as inner_err:
+                print(f'  [Exchange] client-id query miss ({client_oid[:24]}...): {str(inner_err)[:80]}')
+                return None
         except Exception as e:
             print(f'  [Exchange] fetch_order_by_client_id failed for {symbol} ({client_oid}): {e}')
             return None
