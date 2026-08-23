@@ -1,10 +1,10 @@
 # XNLH — Quantitative Trading Platform
 
-> V22.0 | 2026-08-22 | AssetScore v2 三层选股冻结 + 链式重排恢复 + Sharpe年化修复 + 系统清理
+> V25.7 | 2026-08-23 | 三路深审修复16项 + 引擎确认链P0闭环 + maxpos5/熔断6池驱动风控 + 面板v6.3全动态适配 + 数据保鲜fail-closed + 一键体检工具
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 引擎重载)。Telegram 告警 (@XNLH_bot) 已接通。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -21,7 +21,7 @@
 3. **禁止事后加过滤器** — 必须作为新假设重新验证
 4. **禁止恢复 OI/LLM/v3.0/selection 模块** — 已全面弃用，不要从 archive 恢复
 
-## 目录结构 (2026-08-22)
+## 目录结构 (2026-08-23)
 
 ```
 XNLH/
@@ -38,7 +38,7 @@ XNLH/
 │   ├── HANDOVER.md           ← 交接文档
 │   └── README.md             ← 模块导航
 ├── quant/
-│   ├── trading/              ← 核心交易引擎 (21 个模块)
+│   ├── trading/              ← 核心交易引擎 (23 个模块, 含 pool_bridge/exit_rules/state)
 │   ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
 │   ├── research/             ← 策略研究 (2 个 v2.0 基准脚本)
 │   │   ├── backtest_top3_1h.py
@@ -55,6 +55,7 @@ XNLH/
 │   │   ├── taxonomy.py       ← 经济因子分类 (20 簇 + 144 标的描述)
 │   │   ├── db.py / models.py  ← 数据库层 + 数据模型
 │   │   ├── report.py / run_daily.py ← 报告 + 每日流水线
+│   │   ├── data_refresh.py    ← 选股前数据保鲜 (fapi增量拉新+assert_fresh fail-closed)
 │   │   ├── universe.db       ← 选股引擎数据库
 │   │   └── README.md          ← 模块清单 + 滚动盲测结果
 │   ├── selection/            ← v3.0 选股雷达模块 (研究阶段)
@@ -64,9 +65,9 @@ XNLH/
 │   │   ├── taxonomy.py       ← 行业分类映射
 │   │   └── ...               ← universe_selector/premarket_scanner/run_daily_selection
 │   ├── dashboard/            ← Web 面板 (Flask + terminal_v6.html)
-│   ├── scripts/              ← 运维脚本 (3 个: oos_parity / screener_weekly / shadow_dual_mode)
-│   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_calendar)
-│   ├── docs/                 ← 文档 (6 个活跃)
+│   ├── scripts/              ← 运维脚本 (10 个: code_check 一键门禁 / deploy 一键部署 / healthcheck 一键体检 / heartbeat_real 心跳 / verify_integration / oos_parity / screener_weekly / shadow_dual_mode / _server_freshness_gate / _server_rotation_guard)
+│   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_store + market_calendar)
+│   ├── docs/                 ← 文档 (7 个活跃, 含 BUG_AUDIT_20260823 深审台账)
 │   ├── config/               ← 配置
 │   ├── tests/                ← 测试
 │   ├── archive/              ← 所有历史归档 (只读)
@@ -83,6 +84,7 @@ XNLH/
 | `quant/docs/ROADMAP.md` | 路线图、需求池、技术债 |
 | `quant/docs/DECISIONS.md` | 设计决策记录 + 故障复盘台账 |
 | `quant/docs/HYGIENE.md` | 仓库卫生规范 |
+| `quant/docs/BUG_AUDIT_20260823.md` | 三路深审发现台账与处置 (P0/P1 全闭环记录) |
 | `quant/universe/README.md` | AssetScore v2 模块清单 + 滚动盲测结果 |
 | `options/README.md` | 期权子项目模块架构 + 快速上手 |
 | `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 |
@@ -94,6 +96,7 @@ XNLH/
 1. 读 `docs/SYSTEM_MANUAL.md` 了解策略参数和信号逻辑
 2. 读 `docs/DECISIONS.md` 了解设计决策历史
 3. 运行 `python data/data_cleaner.py status` 查看数据状态
+4. 运行 `python quant/scripts/healthcheck.py --quick` 秒级全系统体检 (云端服务/池/数据/代码一致性)
 
 ## 上下文地图
 
@@ -103,8 +106,8 @@ XNLH/
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
-改面板     → dashboard/app.py → templates/terminal_v6.html (v6.2: 全面板随池轮换, 标的读 pool_symbols 表, 勿再硬编码标的)
-运维操作   → SYSTEM_MANUAL.md → scripts/
+改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)
+运维操作   → SYSTEM_MANUAL.md → scripts/ (deploy.py 一键部署 / healthcheck.py 一键体检)
 
 === quant/universe (AssetScore v2 三层选股, 已冻结) ===
 选股逻辑   → asset_score_v2.py (三层: LongTerm rank → Recent Health → ATR 链式重排 → Top 5)
@@ -113,7 +116,8 @@ XNLH/
 评分体系   → quality_scorer.py (Q=6因子加权 + Trend=回归斜率 + Lifecycle=7状态)
 当日特征   → context_features.py (ATR/EMA/Vol 等 5 因子, OOS 验证后只用 ATR)
 轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
-每日流水线 → run_daily.py (扫描→评估→评分→轮换→报告)
+每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → 评估 → 评分 → 轮换 → 桥接 → 报告)
+数据保鲜   → data_refresh.py (选股前 fapi 增量拉新 + assert_fresh 退市豁免, 宁可不选股不吃旧数据)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
 === quant/selection (v3.0 选股雷达, 研究阶段) ===

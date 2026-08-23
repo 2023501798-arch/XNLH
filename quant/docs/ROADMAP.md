@@ -1,18 +1,19 @@
 # ROADMAP.md — 路线图与需求池
 
-> 最后更新: 2026-08-16 (V19.1, dual_mode_1h + Telegram + 面板重构)
+> 最后更新: 2026-08-23 (V25.7, 选股桥接生产化 + 三路深审修复 + 面板v6.3适配)
 
 ---
 
 ## Phase A: Real 前向验证 (当前)
 
-**状态:** Real 引擎运行中 (未注资待命)
-- 策略: dual_mode_1h v2.0 (冻结参数)
-- 标的: SNDK (75%) + SPCX (25%)
-- 初始资金: 1000 USDT, 2x 杠杆
-- Telegram 告警: @XNLH_bot 已配置
+**状态:** 账户已清零, P0 审计修复完成, **待重新入金开闸**
+- 策略: dual_mode_1h v2.0 (冻结参数) — 信号物理同源 + 确认链闭环 (2026-08-23)
+- 标的: 选股桥接驱动, 当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20%
+        (v2 Top5, 14 天自动轮换: 周二 12:00 UTC 选股 → 12:30 握手守卫重载)
+- 风控: max_positions=5 (信号全接) / 连亏熔断 6 笔 / 10% MDD + 5% 日亏双闸
+- Telegram 告警: @XNLH_bot 已配置 (含池装载/桥接失败/轮换推迟推送)
 - 目标: 入金后验证实盘信号与回测一致性, 积累 30+ 交易样本
-- 评估指标: 胜率 / PF / 信号频率 / 数据新鲜度
+- 评估指标: 胜率 / PF / 信号频率 / 数据新鲜度 / healthcheck 全绿
 - 一致 → 进入 Phase B (增资); 不一致 → 暂停排查
 
 ---
@@ -59,6 +60,13 @@
 - [x] Real Engine 冷启动测试通过
 - [x] 文档全面更新 (V19)
 - [x] P0 修复: engine.py balance NameError + strategy_config 交易所对齐 (2026-08-16)
+- [x] AssetScore v2 三层选股冻结 + U-1 去重叠口径 (+27.57%, 2026-08-22)
+- [x] universe→交易桥接生产化: pool_bridge 原子换池 + 重启装载制 + 精度三级回退 (V25.1-V25.3)
+- [x] 三路深审修复 16 项 + 引擎确认链 P0 闭环 (V25.5-V25.6, 见 BUG_AUDIT_20260823)
+- [x] 数据保鲜 fail-closed 进管线: data_refresh 增量拉新 + 退市豁免 + 断档检出 (V25.4/V25.5)
+- [x] 面板 v6.3 全动态适配: 熔断状态/策略参数读引擎运行真相 (V25.7)
+- [x] max_positions=5 信号全接 + 连亏熔断 6 笔 (用户指令, DECISIONS 2026-08-23)
+- [x] 一键体检工具 healthcheck.py (本地门禁/云服务/池完整性/数据新鲜度/MD5 一致性)
 - [x] P1 修复: alpha_engine timestamp 语义 + alert.py exit reason 补全 (2026-08-16)
 - [x] Telegram 告警 (@XNLH_bot) 配置 + 验证 (2026-08-16)
 - [x] 面板 terminal_v5 重构: 移动端适配 + 空态统一 + 服务灯真实驱动 (2026-08-16)
@@ -79,10 +87,12 @@
 
 ## 已知技术债
 
-- [ ] `backtest/engine.py` 仍为 OI 回测逻辑, 需适配双模态
-- [ ] `regime_gate.py` 空壳, 待确认无外部引用后可删除
-- [ ] `research/` 仍有 76 个文件 (大部分是 OI/LLM 时期探索脚本, 可进一步精简)
-- [ ] 云端服务器仍可能运行旧 OI 服务, 需清理
+- [x] ~~backtest/engine.py 需适配双模态~~ SLTPEngine 已完全兼容 dual_mode (2026-08-16)
+- [ ] regime_gate.py 空壳, 待确认无外部引用后可删除
+- [x] research/ 精简: OI/LLM 时期脚本已归档至 research/archive (2026-08-16), 余 202 文件仍可再精简
+- [ ] config/paths.py 与 trading/db.py 双轨路径解析器合并 (审计 P2-7)
+- [ ] 引擎遗留 P2 观察项: preflight fail-open / entry_price=0 退出禁用 / peak_equity 写失败静默 / dashboard 熔断快照以外的对账边角 (见 BUG_AUDIT_20260823 第三节)
+- [ ] terminal/ 子系统 (terminal_server.py + run_terminal.bat) 未入库, 待决定去留
 
 ---
 

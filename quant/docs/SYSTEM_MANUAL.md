@@ -13,7 +13,7 @@
 | CPU/内存 | 1 核 / 961 MB |
 | 磁盘 | 40 GB |
 | 用户 | ubuntu |
-| SSH | `ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84` |
+| SSH | `ssh -i ~/.ssh/xnlh-new -p 2222 ubuntu@43.160.193.84` (2026-08-23 起端口 2222) |
 | Python | 3.11 |
 | venv | `/opt/xnlh/.venv/bin/python` |
 
@@ -23,13 +23,14 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | Real 模式 (已注资 200U) | 10秒轮询 | 交易引擎 (dual_mode_1h) |
-| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6) |
+| xnlh-real | **账户待重新入金** (capital=0 空转, 入金自动恢复) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
+| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
 | dca | 独立运行 | — | DCA 定投 |
 
-> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取 SNDK/SPCX 1H K线，不再需要独立数据服务。
-> Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常自动推送。
+> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取**活跃池**标的 1H K线（跟随 pool_symbols 表），不再需要独立数据服务。
+> Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/**池装载**自动推送。
+> **周二自动轮换**: 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后才重启引擎装载新池，否则推迟 + Telegram 告警。
 
 ---
 
@@ -215,21 +216,23 @@ dual_mode_1h 不需要门控 — 信号本身自带时序过滤 (14-16 UTC 窗�
 
 ## 十一、部署流程
 
-1. 本地修改代码并测试
-2. SCP 上传到服务器
-3. 同步到运行时路径
-4. 重启 systemd 服务
-5. 检查日志确认运行正常
-6. MD5 校验本地与云端一致
+**首选: 一键脚本** (2026-08-23 起, 端口 2222):
 
 ```bash
-# 上传
-scp -i ~/.ssh/xnlh-new d:/XNLH/quant/trading/xxx.py ubuntu@43.160.193.84:/opt/xnlh/quant/trading/
-# 同步到运行时
-ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84 "cp /opt/xnlh/quant/trading/xxx.py /opt/xnlh/trading/xxx.py"
-# 清缓存重启
-ssh -i ~/.ssh/xnlh-new ubuntu@43.160.193.84 "rm -rf /opt/xnlh/trading/__pycache__; sudo systemctl restart xnlh-real"
+python quant/scripts/deploy.py                # 增量: 上传→迁移→MD5→清缓存→重启
+python quant/scripts/deploy.py --full --dry-run  # 清空重建预览
+python quant/scripts/deploy.py --full         # 停服→备份下行账本→清空→tar整树上传→冒烟→新鲜度门槛→cron→重启
+python quant/scripts/healthcheck.py           # 部署后一键体检 (15项, 含云端 MD5 一致性)
 ```
+
+手动 SCP 备用 (单文件热修, 注意 -p 2222):
+
+```bash
+scp -i ~/.ssh/xnlh-new -P 2222 d:/XNLH/quant/trading/xxx.py ubuntu@43.160.193.84:/opt/xnlh/quant/trading/
+ssh -i ~/.ssh/xnlh-new -p 2222 ubuntu@43.160.193.84 "sudo systemctl restart xnlh-real"
+```
+
+> 引擎为重启装载制: strategy_config/universe 配置改动在下次重启生效 (周二 12:30 守卫自动重启, 或安全时段手动)。
 
 ---
 
@@ -309,6 +312,10 @@ Bot: @XNLH_bot (量化报警)
 
 1. 冻结参数仅覆盖夏令时数据, 11 月冬令时切换前需用冬季数据重新评估
 2. Real 阶段样本不足, 健康评分基于交易胜率而非 IC
-3. Universe 仅 2 个标的 (SNDK/SPCX), 集中度风险
-4. 移动止损由引擎轮询检查 (5分钟延迟), 交易所 STOP_MARKET 条件单做兜底
+3. 选股池 Top5 轮换已缓解单标的集中度; 残余风险 = 韩股窗 3 标的相关性
+   (SAMSUNG/SKHYNIX/KORU 同向全接时单时段方向敞口最大 60% 预算, 用户知情接受)
+4. 移动止损由引擎轮询检查 (5分钟延迟), 交易所 STOP_MARKET 条件单做兜底;
+   SUBMITTED 确认链已闭环 (2026-08-24 P0: clientOrderId 终态复查 + 5 周期超时清理)
 5. 美股节假日不过滤 (与回测口径一致)
+6. 引擎遗留 P2 观察项见 docs/BUG_AUDIT_20260823.md 第三节 (preflight fail-open /
+   entry_price=0 退出禁用 / peak_equity 写失败静默等, 均非资金路径主闸)
