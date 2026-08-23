@@ -55,7 +55,7 @@ def _seed_open_position_event(trade_id='T_R1', symbol='SNDK', entry_price=100.0,
 
 def test_r1_reconcile_external_loss_triggers_consecutive_breaker():
     eng = _make_engine()
-    eng.drawdown_monitor.consecutive_losses = 2   # 已连亏 2 笔 (含历史持久化语义)
+    eng.drawdown_monitor.consecutive_losses = 5   # 已连亏 5 笔 (2026-08-23 阈值 3→6 后的临界态)
     eng.drawdown_monitor.is_stopped = False
     eng.drawdown_monitor.stop_reason = ''
 
@@ -72,10 +72,10 @@ def test_r1_reconcile_external_loss_triggers_consecutive_breaker():
 
     eng._reconcile_external_exit('SNDK')
 
-    assert eng.drawdown_monitor.consecutive_losses >= 3, \
+    assert eng.drawdown_monitor.consecutive_losses >= 6, \
         '对账路径的亏损平仓必须累计连亏计数'
     assert eng.drawdown_monitor.is_stopped, \
-        '交易所侧第 3 笔连续亏损必须触发连亏熔断 (P0-2)'
+        '交易所侧第 6 笔连续亏损必须触发连亏熔断 (P0-2, 2026-08-23 阈值 3→6)'
 
 
 def test_r2_equity_write_throttled_to_one_per_minute():
@@ -512,7 +512,7 @@ def test_r9_eod_force_close():
 
 
 # ────────────────────────────────────────────────────────────
-#  R-10: 连亏 3 笔后熔断 + 12h 冷却自动复位
+#  R-10: 连亏 6 笔后熔断 + 12h 冷却自动复位 (2026-08-23 阈值 3→6)
 # ────────────────────────────────────────────────────────────
 
 def test_r10_consecutive_loss_breaker_and_cooldown():
@@ -525,15 +525,15 @@ def test_r10_consecutive_loss_breaker_and_cooldown():
     # 60%+ 回撤 → 冷却复位后立即被回撤条件重新熔断 (引擎正确的 fail-safe 行为)
     dm.peak_equity = 1000.0
 
-    # 模拟 3 笔连续亏损
-    dm.record_trade_result(-0.01)
-    dm.record_trade_result(-0.02)
-    assert dm.consecutive_losses == 2
-    assert not dm.is_stopped, '第 2 笔亏损不应触发熔断'
+    # 模拟 6 笔连续亏损 — 第 5 笔不触发, 第 6 笔触发
+    for i in range(5):
+        dm.record_trade_result(-0.01)
+        assert not dm.is_stopped, f'第 {i + 1} 笔亏损不应触发熔断 (阈值 6)'
+    assert dm.consecutive_losses == 5
 
     dm.record_trade_result(-0.03)
-    assert dm.consecutive_losses == 3
-    assert dm.is_stopped, '第 3 笔连续亏损必须触发熔断'
+    assert dm.consecutive_losses == 6
+    assert dm.is_stopped, '第 6 笔连续亏损必须触发熔断'
     assert '连续亏损' in dm.stop_reason
 
     # 熔断状态下 check_drawdown 应返回 should_stop=True

@@ -1,4 +1,4 @@
-﻿# SYSTEM_MANUAL.md — 系统运维手册
+# SYSTEM_MANUAL.md — 系统运维手册
 
 > 最后更新: 2026-08-17 (V19.2, dual_mode_1h + Telegram 告警 + 面板 v6 重构)
 
@@ -125,6 +125,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | max_hold_hours | 3 | 持仓最长 3 小时 |
 | max_daily_loss | 5% | 日亏限额 |
 | max_position_pct | 80% | 单仓占比上限 |
+| 连亏熔断 | 6 笔 | 连续亏损达限触发 kill switch, 12h 冷却自动复位 (2026-08-23 由 3 调整, 用户指令) |
 
 > 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
 

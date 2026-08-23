@@ -36,7 +36,10 @@ class DrawdownMonitor:
         self.max_daily_loss_pct = 0.05  # 5% daily loss (= portfolio_engine.kill_switch_daily_loss)
         self.min_health_score = 40
         self.cooldown_hours = 12  # 熔断后 12 小时冷却期，期间禁止新开仓
-        self.max_consecutive_losses = 3  # P0-2: 连续亏损熔断阈值
+        # P0-2: 连续亏损熔断阈值 — 2026-08-23 用户指令 3→6: 池驱动后单日
+        # 信号数增多 (Top5 全接), 3 笔在正常波动下过敏感易频繁锁机;
+        # 全局风险包络仍由 10% MDD / 5% 日亏双闸兜底。
+        self.max_consecutive_losses = 6
 
         # State
         self.peak_equity = 0
@@ -119,7 +122,7 @@ class DrawdownMonitor:
         )
 
     def record_trade_result(self, pnl_pct: float):
-        """P0-2: 连续亏损计数 — 3 连亏触发 kill switch。每笔平仓后由 engine 调用。"""
+        """P0-2: 连续亏损计数 — 6 连亏触发 kill switch (2026-08-23 由 3 调整)。每笔平仓后由 engine 调用。"""
         if pnl_pct < 0:
             self.consecutive_losses += 1
         elif pnl_pct > 0:
