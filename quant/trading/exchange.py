@@ -131,6 +131,7 @@ class ExchangeAdapter:
 
         # P0-5: Generate deterministic clientOrderId ONCE before retry loop (prevents duplicate orders on retry)
         client_oid = f"xnlh_{order.symbol}_{order.direction.name}_{int(time.time())}_{order.id}"
+        order.client_order_id = client_oid  # P0 (2026-08-24): 暴露给 engine 复查链路按 clientOrderId 重查终态
 
         # === Retry Loop ===
         last_error = None
@@ -250,6 +251,32 @@ class ExchangeAdapter:
                                     order.filled_quantity = o.get('filled', order.quantity)
                                 print(f'  [Exchange] Duplicate clientOrderId resolved: order {o.get("id")} found on exchange ({o_status})')
                                 return None
+                        # P0 (2026-08-24): 不在挂单列表 ≠ 未成交 — 已成交市价单
+                        # 立即离开 open orders。置 SUBMITTED 前先按 clientOrderId
+                        # 查终态: FILLED 则完成迁移并赋 exchange_order_id, 让 engine
+                        # 的 SUBMITTED→FILLED 确认链路 (update_order 前置校验) 可用;
+                        # 查不到保留 SUBMITTED 但尽力带上 exchange_order_id。
+                        final_state = self.fetch_order_by_client_id(order.symbol, client_oid)
+                        if isinstance(final_state, dict):
+                            final_status = final_state.get('status', '')
+                            if final_status == 'closed':
+                                order.status = OrderStatus.FILLED
+                                order.exchange_order_id = final_state.get('id') or order.exchange_order_id
+                                recovered_price = final_state.get('average') or final_state.get('price')
+                                if not recovered_price:
+                                    try:
+                                        recovered_price = self.get_price(order.symbol)
+                                    except Exception:
+                                        recovered_price = None
+                                if recovered_price:
+                                    order.filled_price = recovered_price
+                                order.filled_quantity = final_state.get('filled', order.quantity)
+                                recovered_fee = final_state.get('fee')
+                                order.fee = recovered_fee.get('cost', 0) if isinstance(recovered_fee, dict) else 0
+                                print(f'  [Exchange] Duplicate clientOrderId {client_oid} resolved via terminal-state query: FILLED @ {order.filled_price}')
+                                return None
+                            if final_state.get('id'):
+                                order.exchange_order_id = final_state.get('id')
                         order.status = OrderStatus.SUBMITTED
                         print(f'  [Exchange] Duplicate clientOrderId {client_oid} not in open orders — assumed submitted, reconciliation will verify')
                         return None
@@ -396,6 +423,27 @@ class ExchangeAdapter:
         except Exception as e:
             print(f'  CANCEL ALL ORDERS FAILED for {symbol}: {e}')
             return False
+
+    def fetch_order_by_client_id(self, symbol: str, client_oid: str) -> Optional[dict]:
+        """P0 (2026-08-24): 按 clientOrderId 查询订单(含终态)。
+        市价单通常瞬时成交, 终态订单不在挂单列表里 — fetch_open_orders 找不到
+        不代表未成交; 而 update_order 依赖 exchange_order_id, -4116 恢复分支
+        可能没有该单号。返回 ccxt 订单 dict, 查询失败/查不到返回 None。"""
+        if not client_oid:
+            return None
+        try:
+            ccxt_symbol = self._ccxt_symbol(symbol)
+            try:
+                return self.exchange.fetch_order(
+                    client_oid, ccxt_symbol,
+                    params={'symbol': ccxt_symbol, 'origClientOrderId': client_oid}
+                )
+            except Exception:
+                # 部分 ccxt 版本不支持 origClientOrderId 参数 — 退化为按 id 直查
+                return self.exchange.fetch_order(client_oid, ccxt_symbol)
+        except Exception as e:
+            print(f'  [Exchange] fetch_order_by_client_id failed for {symbol} ({client_oid}): {e}')
+            return None
 
     def update_order(self, order: Order) -> bool:
         """Update order status from exchange."""

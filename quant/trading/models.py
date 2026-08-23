@@ -146,6 +146,7 @@ class Order:
     intent: TradeIntent        # Link back to intent
     status: OrderStatus = OrderStatus.PENDING
     exchange_order_id: Optional[str] = None
+    client_order_id: Optional[str] = None  # P0 (2026-08-24): 交易所 clientOrderId, 复查链路按此重查终态
     filled_price: Optional[float] = None
     filled_quantity: float = 0
     fee: float = 0

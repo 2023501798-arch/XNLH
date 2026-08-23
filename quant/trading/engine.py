@@ -73,6 +73,7 @@ class TradingEngine:
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
         self.submitted_tracker = {}  # {symbol: cycles_count} - track SUBMITTED orders across cycles
+        self._recheck_misses = {}  # P0 (2026-08-24): SUBMITTED 复查连续无终态计数 {symbol: misses}
         # A8 修复 (2026-08-22 回炉): 删除只写不读的 self.last_signal_hour 属性 (全仓 grep 无外部读取方,
         # 去重事实源在 DB, 经 _is_dedup_blocked → trading.state 助手读取)
 
@@ -1183,6 +1184,19 @@ class TradingEngine:
         else:
             print('    No active signals')
 
+        # P0 (2026-08-24): SUBMITTED 开仓单周期性复查 — -4116 恢复分支留下的无
+        # exchange_order_id 的 SUBMITTED 单会让 update_order 前置校验永不通过。
+        # 按 clientOrderId 重查终态闭环: FILLED→_finalize_filled_entry /
+        # 终态拒绝→清 pending / 连续 5 个复查周期无终态→cancel_pending+CRITICAL。
+        if self.submitted_tracker:
+            try:
+                self._recheck_submitted_entries(
+                    sig_period, _pending_signal_symbols,
+                    _sig_map if active_signals else {}
+                )
+            except Exception as recheck_err:
+                print(f'  [Engine] submitted-entry recheck error (non-fatal): {recheck_err}')
+
         # NOTE: sync_dashboard_state() 由 run() 循环统一调用，此处不再重复调用
         # (旧代码在此处调用一次，run() 又调用一次 = 每周期双写 DB)
 
@@ -1359,6 +1373,74 @@ class TradingEngine:
             except Exception as e:
                 print(f"  [Engine] Snapshot exit error: {e}")
 
+    def _recheck_submitted_entries(self, sig_period=None, pending_symbols=None, sig_map=None):
+        """P0 (2026-08-24): SUBMITTED 开仓单周期性复查 (run_cycle 每周期调用)。
+        背景: -4116 恢复分支可能只留下 SUBMITTED 且无 exchange_order_id,
+        update_order 前置校验永不通过 → SL/TP 条件单与 stop 键持久化全跳过,
+        只能等 _verify_stop_orders 300 秒巡检按 default_sl 补挂 (设计止损 ~0.3%,
+        2x 下敞口 ~10 倍)。此处按 clientOrderId 重查终态:
+          FILLED             → 走既有 _finalize_filled_entry 闭环
+          REJECTED/CANCELED  → 清 pending + 告警
+          连续 5 个复查周期无终态 → cancel_pending + CRITICAL 告警 (不永久卡死开仓通道)
+        """
+        if pending_symbols is None:
+            pending_symbols = set()
+        if sig_map is None:
+            sig_map = {}
+        for symbol in list(self.submitted_tracker.keys()):
+            order = self.order_mgr.pending_orders.get(symbol)
+            if order is None:
+                self.submitted_tracker.pop(symbol, None)
+                self._recheck_misses.pop(symbol, None)
+                continue
+            client_oid = getattr(order, 'client_order_id', None)
+            fetch_by_client = getattr(self.exchange, 'fetch_order_by_client_id', None)
+            final_state = None
+            if callable(fetch_by_client) and client_oid:
+                try:
+                    final_state = fetch_by_client(symbol, client_oid)
+                except Exception as q_err:
+                    print(f'    {symbol}: submitted recheck query error: {q_err}')
+            status = (final_state or {}).get('status', '')
+            if status == 'closed':
+                self.submitted_tracker.pop(symbol, None)
+                self._recheck_misses.pop(symbol, None)
+                order.exchange_order_id = order.exchange_order_id or final_state.get('id')
+                order.status = OrderStatus.FILLED
+                rechecked_price = final_state.get('average') or final_state.get('price') or getattr(order, 'price', 0) or 0
+                order.filled_price = float(rechecked_price)
+                order.filled_quantity = final_state.get('filled', getattr(order, 'quantity', 0))
+                rechecked_fee = final_state.get('fee')
+                order.fee = rechecked_fee.get('cost', 0) if isinstance(rechecked_fee, dict) else 0
+                print(f'    {symbol}: SUBMITTED -> FILLED (terminal-state recheck by clientOrderId)')
+                self._finalize_filled_entry(order, None, sig_period, pending_symbols, sig_map)
+            elif status in ('canceled', 'rejected'):
+                self.submitted_tracker.pop(symbol, None)
+                self._recheck_misses.pop(symbol, None)
+                event_log.order_failed(getattr(order, 'trade_id', '') or '', symbol,
+                                       f'SUBMITTED order terminal on exchange: {status} (recheck)')
+                self.order_mgr.on_order_cancelled(order)
+                self.alert.error(f'{symbol} 订单在交易所终态 {status.upper()}, pending 已清理允许重试')
+                print(f'    {symbol}: SUBMITTED -> {status.upper()} (terminal-state recheck)')
+            else:
+                misses = self._recheck_misses.get(symbol, 0) + 1
+                self._recheck_misses[symbol] = misses
+                if misses >= 5:
+                    self.submitted_tracker.pop(symbol, None)
+                    self._recheck_misses.pop(symbol, None)
+                    self.order_mgr.cancel_pending(symbol)
+                    msg = (f'{symbol} 订单连续 {misses} 个复查周期无终态 '
+                           f'(clientOrderId={client_oid}) — 已清理 pending 防止卡死开仓通道, 请人工核对交易所!')
+                    self.alert.error(msg)
+                    try:
+                        event_log.log(EventType.API_FAILED, symbol=symbol,
+                                      data={'stage': 'submitted_recheck_timeout', 'cycles': misses})
+                    except Exception:
+                        pass
+                    print(f'    {symbol}: SUBMITTED recheck timeout ({misses} cycles) — pending cleared')
+                else:
+                    print(f'    {symbol}: SUBMITTED recheck: no terminal state yet ({misses}/5 cycles)')
+
     def sync_dashboard_state(self):
         """Update equity and positions database tables for dashboard display."""
         try:
@@ -1411,6 +1493,7 @@ class TradingEngine:
             entry_price = 0
             entry_time_str = ''
             pos_side = 'long'
+            qty_est = 0.0
             with get_connection("trading_log.db") as conn:
                 row = conn.execute(
                     "SELECT data, created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
@@ -1422,8 +1505,27 @@ class TradingEngine:
                     entry_price = evt_data.get('entry_price', 0)
                     entry_time_str = row[1]
                     pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
+                    # P1-B: 数量从 position_opened 事件取回 (旧实现固定 quantity=0.0)
+                    qty_est = float(evt_data.get('quantity', 0) or 0)
 
-            exit_price = entry_price if entry_price > 0 else 0
+            # P1-B (2026-08-24): 旧实现固定 pnl=0/pnl_pct=0 且不调 record_trade_result —
+            # 交易所侧真实亏损被记成打平并绕过连亏熔断。用本地 entry_price 与标记价
+            # 估算净额 pnl (双边 taker 0.05%), 记录带 estimated 标记并喂熔断。
+            mark_price = 0.0
+            try:
+                mark_price = float(self.exchange.get_price(symbol) or 0.0)
+            except Exception as mark_err:
+                print(f'  [Reconcile Fallback] Mark price unavailable: {mark_err}')
+            est_exit = mark_price if mark_price > 0 else (entry_price if entry_price > 0 else 0.0)
+            est_fee = ((entry_price * qty_est + est_exit * qty_est) * 0.0005
+                       if (entry_price > 0 and est_exit > 0 and qty_est > 0) else 0.0)
+            if pos_side == 'long':
+                est_pnl = (est_exit - entry_price) * qty_est - est_fee
+            else:
+                est_pnl = (entry_price - est_exit) * qty_est - est_fee
+            est_pnl_pct = (est_pnl / (entry_price * qty_est)) if (entry_price > 0 and qty_est > 0) else 0.0
+
+            exit_price = est_exit
             trade_record = TradeRecord(
                 id=str(uuid.uuid4())[:8],
                 symbol=symbol,
@@ -1431,22 +1533,30 @@ class TradingEngine:
                 alpha_name=self.alpha.factor_name,
                 entry_price=entry_price,
                 exit_price=exit_price,
-                quantity=0.0,
+                quantity=qty_est,
                 entry_time=datetime.fromisoformat(entry_time_str.replace(' ', 'T')) if (entry_time_str and isinstance(entry_time_str, str)) else datetime.now(timezone.utc),
                 exit_time=datetime.now(timezone.utc),
                 exit_type=ExitType.STOP_LOSS,
-                pnl=0.0,
-                pnl_pct=0.0,
-                fee_total=0.0,
+                pnl=est_pnl,
+                pnl_pct=est_pnl_pct,
+                fee_total=est_fee,
                 score=0,
                 confidence=0,
-                reason='Closed externally (Fallback logged)',
+                reason='Closed externally (Fallback logged, estimated)',
             )
             trade_record.trade_id = active_id
+            trade_record.estimated = True  # P1-B: 标记估算口径
             self.monitor.log_trade(trade_record)
+
+            # P1-B: fallback 对账同样入连亏熔断计数 — 旧路径绕过 record_trade_result,
+            # 连续交易所止损会少触发。
+            try:
+                self.drawdown_monitor.record_trade_result(est_pnl_pct)
+            except Exception as dd_err:
+                print(f'  [Engine] Warning updating consecutive-loss counter (fallback reconcile): {dd_err}')
             
-            event_log.position_closed(active_id, symbol, exit_price, 0.0, 0.0, 'external')
-            self.alert.trade_close(symbol, 0.0, 0.0, 'Closed externally (Fallback)')
+            event_log.position_closed(active_id, symbol, exit_price, est_pnl, est_pnl_pct, 'external')
+            self.alert.trade_close(symbol, est_pnl, est_pnl_pct, 'Closed externally (Fallback, estimated)')
         except Exception as e:
             print(f"  [Reconcile Fallback] Error: {e}")
 
@@ -1549,6 +1659,10 @@ class TradingEngine:
             if fee_entry_recon <= 0:
                 fee_entry_recon = entry_price * qty * 0.0005
             pnl -= fee_entry_recon
+
+            # P1-A (2026-08-24): 扣完双边费后按净额重算 pnl_pct 再入账 — 旧代码
+            # record_trade_result 吃 gross pct, 与内部平仓路径 (净额口径) 分叉且喂错熔断。
+            pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
 
             # Determine exit reason dynamically based on PnL
             if pnl >= 0:
