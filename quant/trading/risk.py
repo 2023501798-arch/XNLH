@@ -46,6 +46,7 @@ class RiskController:
         if current_positions is None:
             current_positions = {}
         approved = []
+        approved_count = 0  # 本批已批准的新开仓数 (与现有持仓合并计算并发上限)
         for target in targets:
             if target.direction == Direction.HOLD:
                 continue
@@ -64,7 +65,8 @@ class RiskController:
             # 2026-08-23 用户指令落地 (复审确认): max_positions 此前仅存储从未读取,
             # 面板展示形同虚设 — 现真实执行并发上限。current_positions 为引擎当前持仓,
             # 达上限拒绝新开仓 (FLAT 平仓已在上方 continue, 不受影响)。
-            if len(current_positions) >= self.max_positions:
+            # approved_count 计入同批已批准数 — 防同一周期突发 6+ 信号全部绕过闸门。
+            if len(current_positions) + approved_count >= self.max_positions:
                 print(f"  [RiskController] REJECT {target.symbol}: 并发持仓 {len(current_positions)} 已达上限 {self.max_positions}")
                 try:
                     from trading.event_log import event_log, EventType
@@ -120,6 +122,7 @@ class RiskController:
                 reason=f'Score={target.score:.4f}', risk_notes=f'Approved ({risk_reason})',
             )
             approved.append(intent)
+            approved_count += 1
         return approved
 
     def check_position_exits(self, positions, current_prices, mode='shadow'):
