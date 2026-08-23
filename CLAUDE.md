@@ -72,6 +72,10 @@ XNLH/
 │   ├── tests/                ← 测试
 │   ├── archive/              ← 所有历史归档 (只读)
 │   └── requirements.txt
+├── terminal/                 ← Alpha Pro 本地量化终端前端 (只读复盘 UI)
+│   └── index.html            ← 终端单页 (总览/144标的打分/K线通道/持仓/轮换/日志)
+├── terminal_server.py        ← 终端零依赖服务 (:8088, 只读三库 stock_perp/universe/trading_log)
+├── run_terminal.bat          ← 本地一键启动器 (起服务+开浏览器)
 └── CLAUDE.md                 ← 本文件
 ```
 
@@ -108,6 +112,7 @@ XNLH/
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)
 运维操作   → SYSTEM_MANUAL.md → scripts/ (deploy.py 一键部署 / healthcheck.py 一键体检)
+本地终端   → python run_terminal.bat → http://127.0.0.1:8088 (Alpha Pro 只读复盘 UI, 与 :5002 作战面板互补)
 
 === quant/universe (AssetScore v2 三层选股, 已冻结) ===
 选股逻辑   → asset_score_v2.py (三层: LongTerm rank → Recent Health → ATR 链式重排 → Top 5)
