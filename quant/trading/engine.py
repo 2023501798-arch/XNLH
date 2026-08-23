@@ -799,8 +799,14 @@ class TradingEngine:
                         _pf_ts = _pf.get('ts', '?')[:19]
                         print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] — preflight gate FAILED ({_pf_ts}), skip signal generation')
                         return
-            except Exception:
-                pass  # preflight 未配置或读取失败时不阻塞
+            except Exception as _pf_err:
+                # P2 修复 (2026-08-24): fail-open 语义保留 (键未写入不得永久阻塞交易),
+                # 但读取异常不可再静默 — 安全门失效必须留痕+推送 (对齐 F2 先例)
+                print(f'  [Engine] WARNING: preflight gate read failed ({_pf_err}), gate INERT this cycle')
+                try:
+                    self.alert.error(f'🚨 preflight 门读取失败, 本周期失效(不阻塞): {_pf_err}')
+                except Exception:
+                    pass
 
         # 0.1 Update capital and log cycle header
         print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Polling Alpha Engine...')

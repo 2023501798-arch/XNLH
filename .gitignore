@@ -5,6 +5,7 @@
 .qoder/
 .trae-html-share-packages/
 .workbuddy/
+.mimosa/
 __pycache__/
 *.pyc
 .pytest_cache/

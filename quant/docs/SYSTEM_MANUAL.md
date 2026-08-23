@@ -93,12 +93,13 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ### 标的配置
 
-| 标的 | 权重 | step_size | min_qty | min_cost | tickSize | 说明 |
-|------|------|-----------|---------|----------|----------|------|
-| SNDK | 75% | 0.01 | 0.01 | 5 | 0.01 | 主仓 (干净窗口 PF 4.15 / WR 68%) |
-| SPCX | 25% | 0.01 | 0.01 | 5 | 0.01 | 次仓 |
-
-> 2026-08-16 与交易所过滤器实测对齐：SPCX stepSize/minQty 曾误配 0.001，price_precision 两标的均改为 2（tickSize=0.01，4 位小数挂单必拒）。
+> **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX
+> 各 20% (v2 Top5, 14 天自动轮换)。权威源 = universe.db `pool_symbols` 表 (pool_bridge 单事务
+> 同步至 strategy_config)；精度四件套 (step_size/min_qty/min_cost/tickSize) 由桥接三级回退
+> 自动对齐交易所过滤器。本表随池轮换自动演进，勿再手工维护标的行。
+>
+> 历史存档: SNDK 75%/SPCX 25% 双标的时代 (2026-08-16 曾修 SPCX stepSize/minQty 0.001 误配,
+> price_precision 统一 tickSize=0.01)。
 
 ### 策略参数 (v2.0, 冻结 2026-08-15)
 

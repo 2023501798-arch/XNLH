@@ -1,6 +1,7 @@
 """
 Risk Controller
 """
+import math
 import sqlite3
 import os
 from datetime import datetime, timedelta, timezone
@@ -141,8 +142,18 @@ class RiskController:
                 continue
             price = current_prices[symbol]
             entry_price = pos.get('entry_price', 0)
-            if entry_price == 0:
+            # P2 修复 (2026-08-24): 旧 '==0' 判定对 NaN 恒 False 会放行脏值;
+            # entry 无效时本地四类退出 (SL/trail/TP/timeout) 全部失效,
+            # 持仓裸奔必须可见而非静默跳过 (对齐 P1-8 无价告警先例)
+            try:
+                _ep = float(entry_price)
+            except (TypeError, ValueError):
+                _ep = float('nan')
+            if not (_ep > 0):
+                print(f'  [Risk] WARNING: {symbol} entry_price invalid ({entry_price!r}), '
+                      f'local exits DISABLED — position UNPROTECTED!')
                 continue
+            entry_price = _ep
 
             side = pos.get('side', 'long')
             direction = 1 if side == 'long' else -1
@@ -156,6 +167,12 @@ class RiskController:
                 try:
                     stop_price = float(stop_price)
                 except (TypeError, ValueError):
+                    stop_price = None
+                # P2 修复 (2026-08-24): float('nan') 不抛异常且 NaN 为真值,
+                # 下方 'not eff_stop' 拦不住会绕过合成兜底链使 SL 形同虚设
+                # (残余路径: DB 手改); 非有限值归一 None 让冻结百分比合成接管
+                if stop_price is not None and not math.isfinite(stop_price):
+                    print(f'  [Risk] WARNING: {symbol} stop_price non-finite ({stop_price!r}), synthesized fallback engaged')
                     stop_price = None
 
             # 无策略级动态止损价时, 用冻结百分比合成等效绝对价 (语义与旧版一致)

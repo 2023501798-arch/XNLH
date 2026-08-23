@@ -268,7 +268,10 @@ class DrawdownMonitor:
                 conn.execute("CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT)")
                 conn.execute("INSERT OR REPLACE INTO shadow_state VALUES (?, ?)", ('peak_equity', self.peak_equity))
         except Exception as e:
-            pass  # 非关键操作，静默失败
+            # P2 修复 (2026-08-24): peak_equity 是 MDD 回撤基准, 写失败静默会让
+            # 重启后峰值回退、回撤计算失真 — 至少留痕 (与 _save_consecutive_losses
+            # 同风格; 不走 Telegram, 此写每周期触发防告警轰炸)
+            print(f"  [DrawdownMonitor] Failed to save peak equity: {e}")
 
 
 # Global instance
