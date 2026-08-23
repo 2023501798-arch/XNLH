@@ -43,7 +43,11 @@ def check_authentication():
         )
     
     auth = request.authorization
-    if not auth or auth.username != expected_user or auth.password != expected_pass:
+    # 2026-08-24 加固: 恒时比较防时序侧信道 (面板暴露公网)
+    import hmac as _hmac
+    if (not auth
+            or not _hmac.compare_digest(str(auth.username or ''), str(expected_user))
+            or not _hmac.compare_digest(str(auth.password or ''), str(expected_pass))):
         return Response(
             'Unauthorized access. Please login.', 401,
             {'WWW-Authenticate': 'Basic realm="Login Required"'}
