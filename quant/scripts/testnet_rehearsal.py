@@ -182,6 +182,15 @@ def main():
     record('S3 止损条件单挂出', bool(sid) and len(stops) > 0,
            f'algo_id={sid}')
 
+    # ---- S3b: 止盈条件单 (2026-08-24 补) — 生产 _finalize_filled_entry 同时挂
+    # SL+TP; 只验 SL 不够, TP 挂失败同样属于"保护单缺失"型静默缺陷。
+    tp_price = float(order.filled_price) * 1.03  # +3% 处 TAKE_PROFIT_MARKET
+    tid = adapter.submit_take_profit(sym_unified, 'sell', order.filled_quantity or qty, tp_price)
+    stops2 = adapter.exchange.fetch_open_orders(market['symbol'], params={'stop': True})
+    n_cond = len(stops2)
+    record('S3b 止盈条件单挂出', bool(tid) and n_cond >= 2,
+           f'algo_id={tid} 条件单总数={n_cond}')
+
     # ---- S4: 清场 (撤全部单 + reduceOnly 平掉本符号所有仓位) ----
     adapter.exchange.cancel_all_orders(market['symbol'])
     positions = adapter.get_positions()

@@ -65,6 +65,12 @@ class DrawdownMonitor:
                     print(f"  [DrawdownMonitor] Cooldown of {self.cooldown_hours}h expired. Auto-resetting kill switch.")
                     self.reset()
 
+        # P0 (2026-08-24): 权益归零 = 清零/重入金时代边界 — 先做时代重置,
+        # 否则旧时代峰值把零权益算成 -100% 回撤, 未注资期间就误挂熔断,
+        # 入金后继续拦截开仓 ("信号出现但交易所一点动静没有")。
+        if current_equity <= 0:
+            self.apply_fresh_start('equity<=0 observed in cycle')
+
         # Update peak equity
         if current_equity > self.peak_equity:
             self.peak_equity = current_equity
@@ -160,6 +166,26 @@ class DrawdownMonitor:
         self.consecutive_losses = 0
         self._save_state()
         self._save_consecutive_losses()
+
+    def apply_fresh_start(self, reason: str = 'equity-zero boundary') -> bool:
+        """P0 (2026-08-24): 账户清零 → 重入金的时代边界处理。
+
+        旧资金时代的 peak_equity 若跨清零残留, 会造成两类"信号出现但永不下单":
+          a) 零权益周期: drawdown_pct = peak/peak = 100% > 10% → 当场熔断;
+          b) 重入金后: 新资金 < 旧峰值×90% → 每周期秒触发熔断 (12h 冷却一过即复发)。
+        权益为 0 时无仓可护, 重置 peak/连亏计数/熔断闩锁不放松任何在险约束;
+        新资金到账后 peak 从新权益重新起算, P0-13 的防重启绕过语义保持不变
+        (权益 > 0 的正常运行中本方法永远不会被调用)。"""
+        if self.peak_equity <= 0 and not self.is_stopped and self.consecutive_losses <= 0:
+            return False
+        print(f'  [DrawdownMonitor] FRESH-START reset ({reason}): '
+              f'peak_equity {self.peak_equity:.2f}->0, consecutive_losses '
+              f'{self.consecutive_losses}->0, kill_switch {self.is_stopped}->False')
+        self.peak_equity = 0
+        self.consecutive_losses = 0
+        self.reset()  # 清闩锁+持久化 (含 kill_switch_stopped/reason/stopped_at)
+        self._save_peak_equity()
+        return True
 
     def _load_state(self):
         """BUG-003: 从数据库恢复熔断状态"""

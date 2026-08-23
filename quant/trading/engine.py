@@ -115,6 +115,9 @@ class TradingEngine:
                     else:
                         # 未注资账户 (margin=0): capital 归零, 不设 peak 基线 —
                         # 否则 peak=1000 虚构值会把零余额误判为 -100% 回撤触发熔断
+                        # P0 (2026-08-24): 同步做时代重置 — 清掉旧资金时代残留的
+                        # peak/连亏计数/熔断闩锁, 重启后首周期不再吃 -100% 假回撤
+                        self.drawdown_monitor.apply_fresh_start('unfunded at startup')
                         print("  [Engine] WARNING: Account unfunded (equity=0) — capital=0, no peak baseline set. Fund the account to enable trading.")
             except Exception as e:
                 print(f"  [Engine] Warning: Startup balance check or leverage setup failed: {e}")
