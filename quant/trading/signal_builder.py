@@ -3,17 +3,31 @@ import numpy as np
 from typing import Optional
 
 
-# 韩股标的: 在韩国交易所交易时段 (KST 09:00-15:30 = UTC 00:00-06:30) 出信号
-#美股标的: 在美股交易时段 (UTC 13:00-20:00) 出信号
+# 韩股标的种子清单: 历史人工确认的保底集合 (2026-08-14 批量上市韩股曾漏网)
+# 2026-08-24 执行线: 判定升级为三级 — 种子清单 → 美盘例外 → 成交量时段指纹
+# (config/session_detect.py), 新上市韩股不再依赖手工补录。
 KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
                   'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI',
-                  'SAMSUNGEM'}  # 2026-08-14 批量上市韩股, 此前漏网被当美股时段处理
-# EWY/EWJ 移至美股时段: ETF 在美股时段流动性更高, v2.0 信号表现更好 (90D Exp +0.56% vs +0.05%)
+                  'SAMSUNGEM'}
+# 冻结决策覆盖 (优先级高于指纹): EWY/EWJ 原生韩盘但流动性在美盘,
+# v2.0 实测美盘信号表现更优 (90D Exp +0.56% vs +0.05%) — 维持美股时段。
+US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
+
 
 def _is_korean_symbol(sym: str) -> bool:
-    """判断是否为韩股标的"""
+    """判断是否为韩股标的 (三级判定, 2026-08-24 执行线)"""
     base = sym.replace('USDT', '')
-    return base in KR_STOCK_CODES
+    if base in KR_STOCK_CODES:
+        return True
+    if base in US_SESSION_OVERRIDE:
+        return False
+    try:
+        from config.session_detect import detect_by_volume
+        if detect_by_volume(base) == 'KR':
+            return True
+    except Exception:
+        pass
+    return False
 
 def build_dual_mode_opening_signal(
     sym: str,

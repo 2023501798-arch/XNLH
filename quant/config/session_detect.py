@@ -1,0 +1,75 @@
+"""交易时段自动识别 — 成交量指纹 (2026-08-24 执行线)
+====================================================
+背景: KR 股识别曾靠手写代码集合, 不随池更新 (2026-08-14 批量上市韩股
+漏网被当美股时段处理的事故模式)。本模块用量价时段指纹自动判定:
+
+  韩股 (KRX) 小时成交量集中于 KST 盘 = UTC 00-06;
+  美股集中于 UTC 13-20。取近 30 天两窗口量能占比, 优势方 ≥60% 即判定。
+
+判定优先级 (调用方 _is_korean_symbol 负责):
+  1. 种子清单 (历史人工确认, 零回归保底)
+  2. 美盘例外覆盖 (如 EWY: 原生韩盘但 v2.0 实测美盘表现更优, 冻结决策)
+  3. 本模块成交量指纹 (新上市标的自动归类)
+
+数据源: quant/data/stock_perp.db ohlcv 1H (只读)。任何异常返回 None,
+由调用方保守回退 — 本模块绝不抛断交易链路。
+"""
+import os
+import sqlite3
+
+_KR_WIN = set(range(0, 7))      # UTC 0-6   (KST 09:00-15:30)
+_US_WIN = set(range(13, 21))    # UTC 13-20 (US regular)
+_DOMINANCE = 0.60               # 优势方占比门槛
+_LOOKBACK_DAYS = 30
+_MIN_VOLUME = 0.0               # 总量下限 (0 = 仅要求窗口和为正)
+
+_cache = {}
+
+
+def _default_db():
+    here = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(os.path.dirname(here), 'data', 'stock_perp.db')
+
+
+def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
+    """按小时成交量时段指纹判定原生市场。返回 'KR' / 'US' / None(不确定)。
+
+    base_symbol: base 名 (如 'SAMSUNG')。内部补 USDT 后缀查 stock_perp。
+    结果按 (标的, 库路径) 进程内缓存。
+    """
+    key = (base_symbol, db_path)
+    if key in _cache:
+        return _cache[key]
+
+    result = None
+    path = db_path or _default_db()
+    try:
+        if not os.path.exists(path):
+            raise FileNotFoundError(path)
+        conn = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+        try:
+            since_ms = int(__import__('time').time()) - lookback_days * 86400
+            rows = conn.execute(
+                "SELECT CAST(strftime('%H', ts / 1000.0, 'unixepoch') AS INT) AS h, "
+                "SUM(volume) AS v FROM ohlcv "
+                "WHERE symbol = ? AND interval = '1h' AND ts >= ? "
+                "GROUP BY h", (base_symbol + 'USDT', since_ms * 1000)).fetchall()
+            vol_by_hour = {int(h): float(v or 0) for h, v in rows}
+            kr_v = sum(vol_by_hour.get(h, 0.0) for h in _KR_WIN)
+            us_v = sum(vol_by_hour.get(h, 0.0) for h in _US_WIN)
+            total = kr_v + us_v
+            if total > _MIN_VOLUME:
+                if kr_v / total >= _DOMINANCE:
+                    result = 'KR'
+                elif us_v / total >= _DOMINANCE:
+                    result = 'US'
+        finally:
+            conn.close()
+    except Exception:
+        result = None
+    _cache[key] = result
+    return result
+
+
+def clear_cache():
+    _cache.clear()
