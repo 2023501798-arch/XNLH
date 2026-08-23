@@ -43,6 +43,11 @@
    在 Linux 侧 cd ~/.dsh/profiles/web && npm install 重装 (取 linux-x64 版)
 4. 以上修复后实测: 插件树加载通过, 进程长跑不崩; 真实端口绑定验证
    需 Windows 侧 harness 关闭让出 3080 后进行 (mirrored 回环共享)
+5. **EADDRINUSE 127.0.0.1:3080 = 预期信号而非故障**: 说明旧实例还活着。
+   切换序列 = 关闭 Windows harness → WSL 再启 dsh web
+6. **铁律: 路径修复后禁止整目录重拷 .dsh**: 会把已改写的 storages
+   (session_projcache/workspace 的 /mnt/d/XNLH) 覆盖回 D:\XNLH 旧态,
+   历史加载再度全灭。若确需重拷, 拷后必须重跑路径替换
 
 ## 三、注意事项
 
