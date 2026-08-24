@@ -81,6 +81,14 @@
 
 ## 功能想法 (未排期)
 
+- [ ] **三层纯解耦 (Strangler Fig, 仅限策略换代期执行, 实盘观察期禁动)**
+  触发条件: dual_mode_1h 跑满周期复盘 或 策略换代。外部评审+主力代理联合裁定 (2026-08-24):
+  - StrategyAdapter 包裹 signal_builder, 输出现有 TradeIntent (勿重造 OrderIntent,
+    models.py 已有同构结构流经 risk-order_manager 全链)
+  - 时段策略抽取为 ScheduleProvider: EOD 窗口(KR 06:00 US 20:00)/开仓窗/_is_korean_symbol
+    移出 engine.py, 消除执行引擎对策略细节越权
+  - 可选升级: pool 热消费权重向量替代重启换池 (现方案为空仓窗安全设计, 非缺陷)
+  - 回测实盘纪律已机制化 (物理同源信号 + exit_rules 纯函数共用 + oos_parity 校验)
 - [ ] 冬令时窗口验证 (11 月前必须完成)
 - [x] ~~回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)~~ SLTPEngine 已与 dual_mode 完全兼容 (2026-08-16 验证: TP=15% 回测 + 27 项回归测试全绿)
 - [ ] Replay Engine (信号回放验证)
