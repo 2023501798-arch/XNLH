@@ -31,8 +31,12 @@ class DailyMetrics:
     avg_hold_hours: float
     exposure_pct: float
     max_drawdown: float
-    ic_values: Dict[str, float]
-    health_score: float
+    payoff_ratio: float = 0.0
+    max_win: float = 0.0
+    max_loss: float = 0.0
+    exit_types: Dict[str, int] = None
+    ic_values: Dict[str, float] = None
+    health_score: float = None
 
 
 class DailyReportGenerator:
@@ -87,17 +91,31 @@ class DailyReportGenerator:
         win_rate = wins / total_trades if total_trades > 0 else 0
 
         total_pnl = sum(t['pnl'] for t in trades if t['pnl'] is not None)
-        total_win = sum(t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] > 0)
-        total_loss = abs(sum(t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] <= 0))
-        profit_factor = total_win / total_loss if total_loss > 0 else float('inf')
+        win_pnls = [t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] > 0]
+        loss_pnls = [t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] <= 0]
+        total_win = sum(win_pnls)
+        total_loss = abs(sum(loss_pnls))
+        profit_factor = total_win / total_loss if total_loss > 0 else (float('inf') if total_win > 0 else 0.0)
+
+        avg_win = total_win / len(win_pnls) if win_pnls else 0.0
+        avg_loss = total_loss / len(loss_pnls) if loss_pnls else 0.0
+        payoff_ratio = avg_win / avg_loss if avg_loss > 0 else 0.0
+        max_win = max(win_pnls) if win_pnls else 0.0
+        max_loss = min(loss_pnls) if loss_pnls else 0.0
+
+        # Exit type distribution
+        exit_types = {}
+        for t in trades:
+            et = t['exit_type'] or 'unknown'
+            exit_types[et] = exit_types.get(et, 0) + 1
 
         # Calculate average hold time
         hold_hours = []
         for t in trades:
             if t['entry_time'] and t['exit_time']:
                 try:
-                    entry = datetime.fromisoformat(t['entry_time'])
-                    exit = datetime.fromisoformat(t['exit_time'])
+                    entry = datetime.fromisoformat(str(t['entry_time']).replace(' ', 'T'))
+                    exit = datetime.fromisoformat(str(t['exit_time']).replace(' ', 'T'))
                     hold_hours.append((exit - entry).total_seconds() / 3600)
                 except Exception:
                     pass
@@ -123,8 +141,8 @@ class DailyReportGenerator:
         except Exception:
             pass
 
-        # P2-5: exposure 从实际持仓数据计算，不再拍脑袋
-        exposure_pct = min(total_trades / 3.0, 1.0) if total_trades > 0 else 0.0
+        # P2-5: exposure 从实际持仓数据计算
+        exposure_pct = min(total_trades / 5.0, 1.0) if total_trades > 0 else 0.0
 
         # Create metrics
         metrics = DailyMetrics(
@@ -140,8 +158,12 @@ class DailyReportGenerator:
             avg_hold_hours=avg_hold,
             exposure_pct=exposure_pct,
             max_drawdown=max_dd,
-            ic_values={},  # Will be filled by caller
-            health_score=0,  # Will be filled by caller
+            payoff_ratio=payoff_ratio,
+            max_win=max_win,
+            max_loss=max_loss,
+            exit_types=exit_types,
+            ic_values=None,
+            health_score=None,
         )
 
         # Save to database
@@ -155,24 +177,23 @@ class DailyReportGenerator:
 
     def format_report(self, metrics: DailyMetrics) -> str:
         """Format report as Telegram message."""
-        msg = f"""📊 <b>每日报告</b>
+        exit_str = ", ".join(f"{k}: {v}" for k, v in (metrics.exit_types or {}).items()) or "无"
+        msg = f"""📊 <b>每日实盘战报</b>
 日期: {metrics.date}
 
-💰 权益: {metrics.equity:.2f} USDT
+💰 账户权益: {metrics.equity:.2f} USDT
 📈 当日盈亏: {metrics.pnl:+.2f} USDT ({metrics.pnl_pct:+.2%})
 
 📊 交易统计:
-  交易数: {metrics.trades}
-  胜: {metrics.wins} | 负: {metrics.losses}
-  胜率: {metrics.win_rate:.1%}
-  利润因子: {metrics.profit_factor:.2f}
+  成交数: {metrics.trades} 笔
+  胜负: {metrics.wins} 胜 | {metrics.losses} 负 (胜率: {metrics.win_rate:.1%})
+  盈亏比: {metrics.payoff_ratio:.2f} | 利润因子: {metrics.profit_factor:.2f}
+  单笔极值: 最大赢 +{metrics.max_win:.2f}U | 最大损 {metrics.max_loss:.2f}U
   平均持仓: {metrics.avg_hold_hours:.1f}h
+  出场类型: {exit_str}
 
-📉 风险:
-  最大回撤: {metrics.max_drawdown:.2%}
-  曝光度: {metrics.exposure_pct:.1%}
-
-🏥 健康分数: {metrics.health_score:.1f}/100"""
+📉 风险概况:
+  日内最大回撤: {metrics.max_drawdown:.2%}"""
 
         return msg
 

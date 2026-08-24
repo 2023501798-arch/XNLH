@@ -15,20 +15,22 @@ class TelegramAlert:
         self.chat_id = os.environ.get('TELEGRAM_CHAT_ID', '')
         self.base_url = f'https://api.telegram.org/bot{self.token}'
 
-    def send(self, message: str) -> bool:
+    def send(self, message: str, parse_mode: str = 'HTML') -> bool:
         if not self.token or not self.chat_id:
             return False
         try:
-            r = requests.post(
-                f'{self.base_url}/sendMessage',
-                json={
-                    'chat_id': self.chat_id,
-                    'text': message,
-                    'parse_mode': 'HTML'
-                },
-                timeout=10
-            )
-            return r.status_code == 200
+            payload = {'chat_id': self.chat_id, 'text': message}
+            if parse_mode:
+                payload['parse_mode'] = parse_mode
+            r = requests.post(f'{self.base_url}/sendMessage', json=payload, timeout=10)
+            if r.status_code == 200:
+                return True
+            # P3: 若 HTML 解析失败，自动降级为无格式纯文本重试发送，确保消息必达
+            if parse_mode:
+                payload.pop('parse_mode', None)
+                r2 = requests.post(f'{self.base_url}/sendMessage', json=payload, timeout=10)
+                return r2.status_code == 200
+            return False
         except Exception as e:
             print(f'  ALERT FAIL: {e}')
             return False
