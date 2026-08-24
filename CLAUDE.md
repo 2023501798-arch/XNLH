@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.0 | 2026-08-24 | WSL原生执行基建与AGENTS铁律确立 + DSH 71个历史会话跨平台无损恢复 + 账户注资524.29U解除空转开闸运行 + 门禁/体检14/14全PASS
+> V26.4.1 | 2026-08-24 | SAMSUNG entry_time记账bug本地修复(待空仓窗口deploy) + trailing双口径7330样本核验(期望中性维持现状) + 当日4笔实战全复盘(净-1.59U) + 本地技能库重建(DSH skills x9)
 
 ## 项目定位与当前状态
 

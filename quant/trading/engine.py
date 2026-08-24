@@ -606,7 +606,25 @@ class TradingEngine:
         elif isinstance(entry_time, str) and entry_time:
             entry_dt = datetime.fromisoformat(entry_time.replace(' ', 'T'))
         else:
-            entry_dt = datetime.now(timezone.utc)
+            # P1-X (2026-08-24): exchange.get_positions() 不携带 entry_time —
+            # 旧兜底直接写 now() 导致 signal 出场路径的 entry_time == exit_time
+            # (SAMSUNG 2026-08-24 案例: 02:00 开仓被记成 05:00)。先从 event_log
+            # 的 position_opened 事件恢复真实开仓时刻, 恢复失败才退回 now()。
+            entry_dt = None
+            try:
+                from trading.db import get_connection as _gc
+                with _gc("trading_log.db") as _conn:
+                    _row = _conn.execute(
+                        "SELECT created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
+                        (active_id,)
+                    ).fetchone()
+                if _row and _row[0]:
+                    entry_dt = datetime.fromisoformat(str(_row[0]).replace(' ', 'T'))
+                    print(f'    [P1-X] {symbol}: entry_time recovered from event_log -> {entry_dt.isoformat()}')
+            except Exception as _e:
+                print(f'    [Engine] Warning: entry_time recovery failed for {symbol}: {_e}')
+            if entry_dt is None:
+                entry_dt = datetime.now(timezone.utc)
         if entry_dt.tzinfo is None:
             entry_dt = entry_dt.replace(tzinfo=timezone.utc)
 

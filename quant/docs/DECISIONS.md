@@ -1,7 +1,37 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-24 (V26.4: WSL 原生执行基建 + DSH 历史会话迁移 + 524.29U 注资开闸)
+> 最后更新: 2026-08-24 (V26.4.1: SAMSUNG entry_time 记账修复待部署 + trailing 双口径核验)
+
+## 2026-08-24 (V26.4.1: SAMSUNG entry_time 记账修复(本地就绪待部署) + trailing 双口径核验维持现状)
+
+### [BUG] signal 出场路径 entry_time 被兜底覆盖为出场时刻 (已修, 待部署)
+- **现象**: trades 表 SAMSUNG 条目 entry_time == exit_time == 05:00:06, 但 orders 表与
+  trade_id 内嵌戳 (`020004`) 自证实际 02:00:07 开仓。trailing_sl 出场三笔均正常, 仅 signal 出场中招。
+- **根因**: `_execute_exit` 的 positions 来自 `exchange.get_positions()` (交易所查询不携带 entry_time),
+  P1-7 兜底分支直接 `entry_dt = now()`; 而 trailing 出场走 check_exits 的本地持仓结构故无此问题。
+- **修复** (engine.py 一处, py_compile 通过): 兜底前先查 event_log 的 position_opened 事件恢复
+  真实开仓时刻 (与 _reconcile_fallback_exit 同款模式), 恢复失败才退回 now()。
+  云端数据源已验证: SAMSUNG position_opened @ 02:00:11 可正确恢复。
+- **部署约束**: 需重启实盘引擎, 按用户指令等待空仓/不开单窗口执行 deploy。
+
+### [DEC] trailing 初始峰值是否含信号bar极值 — 定量核验后维持现状
+- **起疑**: AAOI 15:00 开多仅 3分38秒 即被 trailing_sl 扫出 (-1.02%), 疑峰值初始化 bug。
+- **机制还原**: 引擎峰值基准 = 开仓时最新**已闭合**bar (14:00 H=111.05, 止损线 109.385);
+  触发时 15:00 bar 才走 3 分钟 (其 L=107.47 尚不可见)。当日四笔全部按此机制自洽。
+- **弯路警示**: 曾因回测重演 force_close/bars_held=0 推断"两口径不一致构成同源破坏",
+  该结论被后续全量实验推翻 — 单笔个例不能外推为系统性偏差。
+- **定量实验** (7330 样本 = 5标的 x 30天 x 双方向):
+  两口径触发率差仅 3/7330 (0.04%); 同向触发样本出场价差期望 +0.000%
+  (P10 -0.89% / P90 +0.99%, 对称无偏); 实盘口径平均早 1 根 bar (~1h) 离场。
+- **结论**: 差异本质是出场时机分布不同 (实盘更快落袋/切断), 期望中性, 属设计选择而非缺陷。
+  结合"实盘观察期禁动"铁律, 维持现状不统一口径。若未来改判, 修改点在
+  engine.py _update_peak_from_1h_bar 的 `new_bars.empty -> tail(1)` 兜底分支。
+
+### 附: 当日实盘复盘 (4 笔全平, 净 -1.59U, 连亏 1/6)
+- KORU SHORT 20.30->20.57 trailing -3.00 | SKHYNIX SHORT 1240.89->1230.06 trailing +1.54
+- SAMSUNG SHORT 188.67->186.73 signal +1.95 | AAOI LONG 110.29->109.27 trailing -2.15
+- 权益轨迹 524.29 (注资) -> 峰值 529.31 -> 收 522.70; 全程引擎/面板 active, 体检 13/13 PASS。
 
 ## 2026-08-24 (V26.4: WSL 原生执行基建 + DSH 历史会话无损迁移 + 账户注资开闸)
 
