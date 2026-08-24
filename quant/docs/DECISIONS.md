@@ -1,7 +1,46 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-24 (V26.4.1: SAMSUNG entry_time 记账修复待部署 + trailing 双口径核验)
+> 最后更新: 2026-08-25 (V26.4.2: entry_time 修复部署闭环 + Antigravity 接入即裁撤 + 双端大扫除)
+
+## 2026-08-25 (V26.4.2: entry_time 修复部署上云 + Antigravity 日报层接入即裁撤 + 双端大扫除)
+
+### [OPS] P1-X entry_time 修复完成部署闭环
+- 空仓窗口(持仓=0)执行 deploy.py 增量上传。插曲: deploy 输出被静默吞掉, 经「本地↔云端 MD5 对比 +
+  ExecMainStartTimestamp」双证据核查, 文件已传但重启步骤未执行 — 补 systemctl restart 后
+  13/13 体检全 PASS, 引擎循环恢复正常。
+- **教训**: 长耗时 SSH/deploy 输出被吞 ≠ 未执行。生效判定必须双证据: (1) 关键文件 MD5 一致;
+  (2) 服务进程启动时间戳刷新。二者缺一不可。
+
+### [DEC] Antigravity 智能体通道(Google Interactions API)接入即裁撤
+- **通道核验方法论**: AI Studio 配额面板计数变化(0/100 -> 6/100)是通道真实性的铁证;
+  `status='in_progress'` 只是请求被接受, 不见到完整回复文本与配额跳动不算闭环验证。
+- **实测事件形状** (google-genai 2.19.0): 正文增量在 StepDelta.delta.text; 思考块 delta 无 .text
+  自然跳过; 完成事件 InteractionCompletedEvent.interaction.output_text 可整段取回(增量缺失时兜底);
+  Agent 输出存在非确定性 flake(偶发全部内容留在思考块) — 提取器必须带完成事件兜底。
+- **接入**: 外部 Antigravity Agent 重写日报脚本并升级 daily_report.py 确定性指标
+  (盈亏比/单笔极值/出场类型分布, 全部带默认值向后兼容旧 JSON) 与 alert.py 发送韧性
+  (HTML 解析失败自动纯文本重发); cron 挂载 21:05 UTC。
+- **裁撤裁定**: 用户评定 AI 点评层不采用("太low"), 回归引擎原生 send_daily_report
+  (23:55 UTC 电报日报)。裁撤动作(commit 0b4bcc9): 删 cron/脚本/GOOGLE_API_KEY
+  (key 曾在聊天与外部平台流转, 一并废弃), **保留 daily_report.py/alert.py 确定性增强**。
+- **留存价值**: Interactions API 调用范式与事件形状已摸清并存档于本文档;
+  未来若需"每周深度复盘自动跑"类多步自主任务, 配额(100/天)与方法随时可用。
+- **双 Agent 协作规程**(本次沉淀): 外部 Agent 直接改动生产库后, 必须逐项核验其声明 —
+  git commit 实证 / 改动文件 diff 向后兼容审查 / 云端同步 MD5 / 在途修复健在性 /
+  服务健康五步, 不可照单全收汇报文本。
+
+### [OPS] 双端大扫除
+- 本地: __pycache__ x36 全清; .pytest_cache/.ruff_cache/.mimosa(8.3M)/tmp 实验件清;
+  backup/(234M) 经用户裁定保留不动。
+- 云端: __pycache__ x613 清零; /tmp 历史运维残留清(旧 db 快照/弃用 OI 单元/yf 实验件/
+  xnlh_upload 暂存 — 含账户数据副本躺 tmp 的安全隐患一并消除);
+  google-genai 卸载(15M); 服务单元副本确认 /etc 正本后删。
+
+### 附: 当日实盘终态 (2026-08-24)
+- 4 笔全平 净 -1.59U: KORU -3.00 / SKHYNIX +1.54 / SAMSUNG +1.95 / AAOI -2.15;
+- 权益 524.29 -> 峰值 529.31 -> 收 522.70; 连亏 1/6; 引擎空仓轮询;
+- 体检 13/13 PASS x 多轮, 本地↔云端 MD5 持续一致。
 
 ## 2026-08-24 (V26.4.1: SAMSUNG entry_time 记账修复(本地就绪待部署) + trailing 双口径核验维持现状)
 

@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.1 | 2026-08-24 | SAMSUNG entry_time记账bug本地修复(待空仓窗口deploy) + trailing双口径7330样本核验(期望中性维持现状) + 当日4笔实战全复盘(净-1.59U) + 本地技能库重建(DSH skills x9)
+> V26.4.2 | 2026-08-25 | entry_time修复已部署上云(空仓窗口deploy+13/13验证) + Antigravity日报层接入即裁撤(回归原生23:55 UTC电报日报, 确定性指标增强保留) + 双端大扫除(pycache x649/历史tmp残留/genai卸载) + 本地技能库x9
 
 ## 项目定位与当前状态
 
