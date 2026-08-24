@@ -1,7 +1,30 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-24 (terminal 休眠备件定位 + V26.3 时代重置/部署收编)
+> 最后更新: 2026-08-24 (V26.4: WSL 原生执行基建 + DSH 历史会话迁移 + 524.29U 注资开闸)
+
+## 2026-08-24 (V26.4: WSL 原生执行基建 + DSH 历史会话无损迁移 + 账户注资开闸)
+
+### 为什么确立 WSL (Ubuntu-24.04) 为唯一执行与命令基准？
+- Windows PowerShell / CMD 的引号嵌套转义规则、管道处理机制、路径反斜杠以及 GBK 编码，
+  导致开发和 AI Agent 调度命令时频繁触发伪语法错误；且 Windows 多进程缺少 `fork` 支持。
+- 确立环境铁律 (写入 CLAUDE.md 与 AGENTS.md): 所有测试、体检、回测与 Python 脚本
+  必须在 WSL (Ubuntu-24.04) 原生环境执行 (`wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "..."`)。
+- 配套就位: WSL 专属虚拟环境 `~/xnlh-venv` (钉版依赖)、清华源加速、`sudo NOPASSWD` 免密、
+  以及极客工具箱 (`uv`, `btop`, `ripgrep`, `fzf`, `tmux`, `build-essential`)。
+
+### 为什么 DSH 历史会话迁移不能直接复制文件？
+- DSH 持久化层 (`dsh-session-persistence-jsonl`) 拥有 `assertStoredIdentity` 强校验：
+  工作目录编码从 Windows `D:\XNLH` (`--D-XNLH--`) 变为 Linux `/mnt/d/XNLH` (`--mnt-d-XNLH--`)，
+  且每个 `session.jsonl.zstd` 的第 0 帧硬编码了 `cwd`。如果未重写 `cwd` 直接移动，
+  DSH 会以路径不匹配为由全部按损坏丢弃。
+- 处置方案: 编写流式解压/重构脚本，将第 0 帧 `cwd` 映射为 Linux 路径并重新压缩，
+  成功恢复 71 个历史会话 (61 个 XNLH + 10 个 dsh)，经官方持久化模块校验 100% 通过。
+
+### 实盘注资与开闸状态
+- 2026-08-23 18:56:33 UTC (北京时间 02:56) 账户重新入金 **$524.29 USDT**。
+- 引擎 10s 轮询自动捕获资金并退出未注资空转状态，G1-G6 开闸审计与 14 项系统体检全 PASS，
+  韩股开盘正常执行双模态信号轮询，系统运行平稳。
 
 ## 2026-08-24 (V26.3: 清零时代重置语义 + 部署自动收编)
 

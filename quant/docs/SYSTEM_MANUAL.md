@@ -23,7 +23,7 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | **账户待重新入金** (capital=0 空转, 入金自动恢复) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
+| xnlh-real | **active** (实盘运行, 资金 524.29 USDT) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
 | xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
 | dca | 独立运行 | — | DCA 定投 |

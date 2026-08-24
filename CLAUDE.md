@@ -1,10 +1,10 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.3.1 | 2026-08-24 | 面板/终端安全加固批(绑127.0.0.1/去CORS通配/恒时认证/XSS收口) + 终端定性休眠备件 + 清零时代重置防假熔断 + 开闸审计G1-G6全PASS + 测试网全链演练10/10 + deploy自动收编trading/*
+> V26.4.0 | 2026-08-24 | WSL原生执行基建与AGENTS铁律确立 + DSH 71个历史会话跨平台无损恢复 + 账户注资524.29U解除空转开闸运行 + 门禁/体检14/14全PASS
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**账户已清零，待重新入金** (引擎空转，入金后自动恢复交易，无需重启)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸前实测: 审计 G1-G6 全 PASS + 测试网全链演练 10/10 PASS, 云端与本地代码一致。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -20,6 +20,24 @@
 2. **禁止跳过验证直接上线策略** — 回测 → Shadow → 实盘
 3. **禁止事后加过滤器** — 必须作为新假设重新验证
 4. **禁止恢复 OI/LLM/v3.0/selection 模块** — 已全面弃用，不要从 archive 恢复
+5. **禁止在 Windows PowerShell/CMD 裸跑命令** — 所有测试、体检、回测与 Python 脚本必须在 WSL (Ubuntu-24.04) 环境下执行
+
+## 运行与执行环境规范 (WSL 原生标准)
+
+> **环境铁律**: 本项目运行在 Linux (Ubuntu-24.04) 原生环境。Windows 路径 `D:\XNLH` 实时映射为 WSL 路径 `/mnt/d/XNLH`。
+
+- **AI Agent 执行指令规范**:
+  - 如果 Agent 运行在 Windows 宿主环境，执行终端命令必须通过 WSL 桥接：
+    ```bash
+    wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<命令>"
+    ```
+  - WSL 内部已配置就绪 Python 虚拟环境 `~/xnlh-venv`，`python` / `pytest` / `pip` 均已在全局 `PATH` 中就绪。
+- **系统核心原则**:
+  - 量化系统内部只有一个时区：**UTC**。
+  - 回测引擎与实盘引擎信号生成代码必须是同一函数、同一文件。
+  - 实盘代码第一行永远是获取进程锁 (`flock`)。
+  - 关键状态（资金、持仓、峰值价格）变更后必须立即写入数据库持久化。
+  - 云上服务器跟本地保持平行：先在本地完成后，再上传云端。
 
 ## 目录结构 (2026-08-23)
 
