@@ -792,6 +792,13 @@ async function fetchPositionMonitor() {
   DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
   DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
+  // P-realtime (2026-08-25): 浏览器直连币安 WS 的实时价优先覆盖 —
+  //   aggTrade 逐笔级推送, 数字真·实时跳动; 连不上时此对象为空, 自动回退轮询价。
+  //   只接管 last (aggTrade 无 change_24h), 其余字段保留轮询源值。
+  for (const k in LIVE_WS_PRICES) {
+    if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
+    DATA.prices[k].last = LIVE_WS_PRICES[k].last;
+  }
   DATA.positions = d.details || {};
   // Detect position changes for Toast
   checkPositionChanges(DATA.positions);
@@ -869,6 +876,7 @@ function renderPool() {
   }
   const src = document.getElementById('pool-src');
   if (src) src.textContent = d.pool_source || '';
+  startLiveWS();   // P-realtime: 池就绪后启动浏览器直连实时价 (幂等)
   const meta = document.getElementById('pool-meta');
   if (meta) {
     const first = (d.pool || [])[0] || {};
@@ -1907,6 +1915,35 @@ function showToast(type, title, detail, duration = 5000) {
 // POSITION CHANGE DETECTION (for Toast events)
 // =====================
 let prevPositions = {};
+// P-realtime (2026-08-25): 浏览器直连币安 fapi aggTrade 流 — 逐笔级实时价。
+// 走用户本地网络直连币安(不经云服务器), 云端 fstream 数据面阻断不影响此路径。
+// 失败自动静默回退轮询价 (8s 无消息判定), 不重试避免刷屏。
+let LIVE_WS_PRICES = {};
+let _liveWsStarted = false;
+function startLiveWS() {
+  if (_liveWsStarted) return;
+  const syms = poolSyms();
+  if (!syms || !syms.length) return;
+  _liveWsStarted = true;
+  const streams = syms.map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
+  let ws = null;
+  let got = false;
+  try {
+    ws = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
+  } catch (e) { return; }
+  setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
+  ws.onmessage = function (ev) {
+    try {
+      got = true;
+      const d = JSON.parse(ev.data).data;
+      if (d && d.s && d.p) {
+        LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), change_24h: (LIVE_WS_PRICES[d.s.replace('USDT', '')] || {}).change_24h || 0 };
+      }
+    } catch (e) { /* 单条坏消息忽略 */ }
+  };
+  ws.onerror = function () { /* 静默回退轮询 */ };
+  ws.onclose = function () { /* 静默回退轮询 */ };
+}
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
 let positionsBaselineSet = false;
 
