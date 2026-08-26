@@ -247,8 +247,8 @@ ASSET_SCORE_V2 = {
         'mdd': 0.05,           # 全历史 MDD (越小越好 → 取反)
     },
 
-    # 强者池大小: 先取 LongTerm Top N 作为候选
-    'strong_pool_size': 30,
+    # 强者池大小: 先取 LongTerm Top N 作为候选 (扩大至 50 确保不漏掉近期爆发的黑马如 DRAM)
+    'strong_pool_size': 50,
 
     # ② Recent Health & Liquidity 淘汰门槛
     # 只踢人, 不抬人。低于这些门槛 = FAIL
@@ -261,9 +261,9 @@ ASSET_SCORE_V2 = {
 
     # ③ Context: ATR 链式重排层
     # L_score 差 <= tie_range 的标的归为同档, 同档内按 ATR 百分位链式交换
-    # context_reorder_range: LongTerm 分差 <= 此值时, 归为同档
+    # context_reorder_range: LongTerm 分差 <= 此值时, 归为同档 (设为 8.0 允许高弹性且 30D 暴利资产自动逆袭)
     # context_pct_diff: 同档内 ATR 百分位差 > 此值才交换 (避免 trivial 换位)
-    'context_reorder_range': 5.0,
+    'context_reorder_range': 8.0,
     'context_pct_diff': 20.0,
 
     # No-Trade: 不强制选满 N 个
