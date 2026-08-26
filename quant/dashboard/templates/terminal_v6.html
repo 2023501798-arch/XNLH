@@ -1789,16 +1789,34 @@ function renderSystemInfo() {
   el.innerHTML = html || emptyHTML('系统信息待接入');
 }
 
-// =====================
-// MOBILE TAB SWITCHING (v6: 真 Tab, 不再锚点跳转)
-// =====================
+let CURRENT_TAB = 'desk';
 function setTab(name) {
+  CURRENT_TAB = name;
   document.querySelectorAll('.tab-sec').forEach(s => {
     s.classList.toggle('active', s.dataset.tab === name);
   });
   document.querySelectorAll('#mobile-tab a').forEach(a => {
     a.classList.toggle('active', a.dataset.tab === name);
   });
+  // 性能优化: 切换 Tab 时立即按需重绘目标视图
+  if (name === 'trades') {
+    renderTrades();
+    renderMarkets();
+  } else if (name === 'logs') {
+    renderSignals();
+    renderDecisions();
+  } else if (name === 'sys') {
+    renderSystemInfo();
+    renderFreshness();
+    renderDataCenter();
+    renderParams();
+    renderRisk();
+  } else if (name === 'desk') {
+    renderEquity();
+    renderPositions();
+    renderFactorGauges();
+    renderPool();
+  }
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
 document.querySelectorAll('#mobile-tab a').forEach(a => {
@@ -2106,26 +2124,62 @@ function checkPositionAlert() {
 }
 
 // =====================
-// POLLING ARCHITECTURE
+// POLLING ARCHITECTURE (高性能聚合轮询 + 视图按需渲染)
 // =====================
-// 5s — fast data: equity, prices, positions, factors, signals, markets, session
+// 2s — fast data: equity, prices, positions, factors, signals, markets, session
 async function pollFast() {
-  // P7 修复 (2026-08-22 回炉): 收集各 fetch 成功标志
-  const okFast = await Promise.all([
-    fetchPositionMonitor(),
-    fetchFactors(),
-    fetchSignals(),
-    fetchMarketRadar(),
-  ]);
-  renderEquity();
-  renderPositions();
-  renderFactorGauges();
-  renderSignals();
-  renderMarkets();
-  renderSessionPanel();
-  checkPositionAlert();
-  // P7 修复 (2026-08-22 回炉): 仅当本轮至少一个 fetch 返回有效数据才刷新新鲜度指示
-  if (okFast.some(Boolean)) markUpdated();
+  const d = await api('/api/fast_poll');
+  if (d && !d.error) {
+    if (d.position_monitor) {
+      const pm = d.position_monitor;
+      DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
+      DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
+      DATA.prices = pm.prices || {};
+      for (const k in LIVE_WS_PRICES) {
+        if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
+        DATA.prices[k].last = LIVE_WS_PRICES[k].last;
+      }
+      DATA.positions = pm.details || {};
+      checkPositionChanges(DATA.positions);
+    }
+    if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
+    if (d.signals && Array.isArray(d.signals)) DATA.signals = d.signals;
+    if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
+
+    // 核心作战区渲染
+    renderEquity();
+    renderPositions();
+    renderFactorGauges();
+    renderSessionPanel();
+    checkPositionAlert();
+
+    // 性能优化: 仅在相关 Tab 可见时才重绘对应子面板
+    const isMobile = window.innerWidth <= 768;
+    if (!isMobile || CURRENT_TAB === 'trades') {
+      renderMarkets();
+    }
+    if (!isMobile || CURRENT_TAB === 'logs') {
+      renderSignals();
+    }
+
+    markUpdated();
+  } else {
+    // 兼容回退: 若聚合接口异常则回退到独立接口
+    const okFast = await Promise.all([
+      fetchPositionMonitor(),
+      fetchFactors(),
+      fetchSignals(),
+      fetchMarketRadar(),
+    ]);
+    renderEquity();
+    renderPositions();
+    renderFactorGauges();
+    renderSignals();
+    renderMarkets();
+    renderSessionPanel();
+    checkPositionAlert();
+    if (okFast.some(Boolean)) markUpdated();
+  }
 }
 
 // 10s — medium data: trades, equity history
@@ -2135,7 +2189,10 @@ async function pollMedium() {
     fetchEquityHistory(),
     fetchStats(),
   ]);
-  renderTrades();
+  const isMobile = window.innerWidth <= 768;
+  if (!isMobile || CURRENT_TAB === 'trades') {
+    renderTrades();
+  }
   renderEquityChart();
   renderStats();
   updateTodayPnl();
@@ -2153,14 +2210,23 @@ async function pollSlow() {
     fetchPool(),
     fetchConfig(),
   ]);
-  renderRisk();
-  renderFreshness();
-  renderDecisions();
-  renderMarkets();
-  renderDataCenter();
-  renderSystemInfo();
-  renderPool();
-  renderParams();
+  const isMobile = window.innerWidth <= 768;
+  if (!isMobile || CURRENT_TAB === 'desk') {
+    renderPool();
+    renderParams();
+  }
+  if (!isMobile || CURRENT_TAB === 'trades') {
+    renderMarkets();
+  }
+  if (!isMobile || CURRENT_TAB === 'logs') {
+    renderDecisions();
+  }
+  if (!isMobile || CURRENT_TAB === 'sys') {
+    renderRisk();
+    renderFreshness();
+    renderDataCenter();
+    renderSystemInfo();
+  }
   updateTopbar();
 }
 
