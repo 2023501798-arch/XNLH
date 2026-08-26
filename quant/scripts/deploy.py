@@ -50,6 +50,9 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     # 2026-08-24: 面板模板进增量清单 — 此前只在 --full 的 FULL_EXTRA 里,
     # 增量部署改模板永不生效 (与 drawdown_monitor 漏文件同类静默部分部署)
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
+    ('quant/universe/config.py',         'quant/universe/'),
+    ('quant/universe/asset_score_v2.py', 'quant/universe/'),
+    ('quant/universe/rolling_backtest.py', 'quant/universe/'),
 ]
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']

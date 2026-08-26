@@ -261,9 +261,8 @@ ASSET_SCORE_V2 = {
 
     # ③ Context: ATR 链式重排层
     # L_score 差 <= tie_range 的标的归为同档, 同档内按 ATR 百分位链式交换
-    # context_reorder_range: LongTerm 分差 <= 此值时, 归为同档 (设为 8.0 允许高弹性且 30D 暴利资产自动逆袭)
-    # context_pct_diff: 同档内 ATR 百分位差 > 此值才交换 (避免 trivial 换位)
-    'context_reorder_range': 8.0,
+    # context_reorder_range: LongTerm 分差 <= 此值时, 归为同档 (严格设为 5.0, 杜绝垃圾小盘股跨档逆袭挤掉稳健龙头)
+    'context_reorder_range': 5.0,
     'context_pct_diff': 20.0,
 
     # No-Trade: 不强制选满 N 个
