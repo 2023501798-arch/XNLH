@@ -669,7 +669,7 @@ html{touch-action:manipulation;scroll-behavior:smooth}
     <div class="panel-title">TRADING POOL <span class="sub" id="pool-src">--</span></div>
     <div class="table-wrap">
     <table class="trades-table">
-      <thead><tr><th>SYM</th><th>W</th><th>24H VOL</th><th>TICK</th><th>MINQTY</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
+      <thead><tr><th>SYM</th><th>W</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
       <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
     </table>
     </div>
@@ -864,12 +864,10 @@ function renderPool() {
     const rows = (d.pool || []).map(p => {
       const u = score[p.symbol] || {};
       const w = p.weight != null ? (p.weight * 100).toFixed(0) + '%' : '--';
-      const flag = p.flag || (sessOf(p.symbol) === 'KR' ? '🇰🇷' : '🇺🇸');
-      const volStr = p.vol_24h ? '$' + fmtCompact(p.vol_24h) + ' <span style="font-size:8px;color:#2ebd85;background:rgba(46,189,133,0.12);padding:1px 4px;border-radius:2px;border:1px solid rgba(46,189,133,0.25)">PASS</span>' : '--';
       const exp = u.exp != null ? (u.exp >= 0 ? '+' : '') + Number(u.exp).toFixed(2) + '%' : '--';
       const expCol = u.exp != null ? (u.exp >= 0 ? '#2ebd85' : '#f6465d') : '';
-      return '<tr><td><b>' + flag + ' ' + p.symbol + '</b></td><td>' + w + '</td><td>' + volStr +
-             '</td><td>' + p.step_size + '</td><td>' + p.min_qty +
+      return '<tr><td><b>' + p.symbol + '</b></td><td>' + w + '</td><td>' + p.step_size +
+             '</td><td>' + p.min_qty + '</td><td style="opacity:.65">' + p.source +
              '</td><td>' + (u.q != null ? u.q : '--') +
              '</td><td style="color:' + expCol + '">' + exp +
              '</td><td style="opacity:.8">' + (u.lc || '--') + '</td></tr>';
@@ -907,7 +905,6 @@ function renderPool() {
     rb.innerHTML =
       '<div>下次轮换: ' + next + ' <span style="opacity:.55">(间隔 ' + (r.interval_days || 14) +
       'D · 上次 ' + (r.last || '--') + ')</span></div>' +
-      '<div style="color:var(--cyan);font-size:10px;margin:2px 0 4px">🛡️ ' + esc(r.liquidity_filter || '已启用流动性硬门禁 (排除后 50% 标的)') + '</div>' +
       '<div style="opacity:.55;font-size:10px">' + (r.cron || '') + '</div>' +
       '<div style="margin-top:6px">alpha_os 池内: ' + (fresh || '--') + '</div>' +
       '<div>stock_perp 选股库: ' + (sp.max_age_h != null
@@ -1044,8 +1041,8 @@ function renderMarkets() {
   let html = '';
 
   symbols.forEach(sym => {
-    // 实时价优先 WebSocket 直连, 其次 ccxt 轮询缓存, 无则退回 radar 的收盘价
-    const live = LIVE_WS_PRICES[sym] || DATA.prices[sym];
+    // 实时价优先 ccxt 缓存, 无则退回 radar 的收盘价
+    const live = DATA.prices[sym];
     const rad = marketRadarData.find(r => r.symbol === sym) || {};
     const price = (live && live.last) || rad.price || 0;
     const chg24 = live ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : 0);
@@ -1300,33 +1297,22 @@ function renderFactorGauges() {
     return;
   }
   let html = '';
-  const nowH = new Date().getUTCHours();
 
   DATA.factors.forEach(f => {
-    const sym = f.symbol;
-    const sess = sessOf(sym);
-    const poolItem = (DATA.pool && DATA.pool.pool) ? (DATA.pool.pool.find(x => x.symbol === sym) || {}) : {};
-    const flag = poolItem.flag || (sess === 'KR' ? '🇰🇷' : '🇺🇸');
-    const sessDef = SESSIONS[sess] || SESSIONS.US;
-    const inWindow = sessDef.entryHours.includes(nowH);
-
     const sig = f.signal || 'FLAT';
-    let sigColor = '#666', glow = '';
+    let sigColor = '#555', glow = '';
     if (sig === 'LONG') { sigColor = '#00FF41'; glow = 'filter:drop-shadow(0 0 6px #00FF41)'; }
     else if (sig === 'SHORT') { sigColor = '#FF073A'; glow = 'filter:drop-shadow(0 0 6px #FF073A)'; }
 
-    const sessBadge = inWindow
-      ? `<span style="font-size:9px;color:#00FF41;background:rgba(0,255,65,0.1);padding:1px 6px;border-radius:2px;border:1px solid rgba(0,255,65,0.25)">🟢 IN WINDOW</span>`
-      : `<span style="font-size:9px;color:var(--text2);background:var(--dim2);padding:1px 6px;border-radius:2px;border:1px solid var(--dim)">⚪ STANDBY (${sessDef.entryText})</span>`;
-
+    const barW = 200;
     html += `
       <div class="factor-row">
-        <span class="factor-sym">${flag} ${sym}</span>
-        <span style="font-size:10px;color:var(--cyan);width:40px;font-weight:600">${poolWeight(sym)}</span>
-        <div style="flex:1;display:flex;align-items:center;gap:12px;font-size:10px;color:var(--text2)">
+        <span class="factor-sym">${f.symbol}</span>
+        <span style="font-size:10px;color:var(--text3);width:36px">${poolWeight(f.symbol)}</span>
+        <div style="flex:1;display:flex;align-items:center;gap:10px;font-size:10px;color:var(--text2)">
           <span>bar ${String(f.bar).replace('T', ' ').slice(5, 16)}</span>
-          ${sessBadge}
           <span>SL@<span style="color:${sig === 'FLAT' ? 'var(--text3)' : 'var(--red)'}">${f.sl_price ? fmtPrice(f.sl_price) : '--'}</span></span>
+          <div style="flex:1;height:8px;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:1px"></div>
         </div>
         <span class="factor-signal" style="color:${sigColor};${glow};font-weight:700">${sig}</span>
       </div>
@@ -1934,8 +1920,6 @@ let prevPositions = {};
 // 失败自动静默回退轮询价 (8s 无消息判定), 不重试避免刷屏。
 let LIVE_WS_PRICES = {};
 let _liveWsStarted = false;
-let _rafPending = false;
-
 function startLiveWS() {
   if (_liveWsStarted) return;
   const syms = poolSyms();
@@ -1953,40 +1937,7 @@ function startLiveWS() {
       got = true;
       const d = JSON.parse(ev.data).data;
       if (d && d.s && d.p) {
-        const sym = d.s.replace('USDT', '');
-        const pVal = parseFloat(d.p);
-        LIVE_WS_PRICES[sym] = { last: pVal, change_24h: (LIVE_WS_PRICES[sym] || {}).change_24h || 0 };
-        
-        // 实时浮盈与权益推算
-        let hasActivePos = false;
-        if (DATA.positions && DATA.positions[sym] && DATA.positions[sym].quantity > 0) {
-          const p = DATA.positions[sym];
-          p.current_price = pVal;
-          const isLong = p.side === 'long';
-          p.pnl = isLong ? (pVal - p.entry_price) * p.quantity : (p.entry_price - pVal) * p.quantity;
-          p.pnl_pct = (p.entry_price > 0 && p.quantity > 0) ? (p.pnl / (p.entry_price * p.quantity) * 100) : 0;
-          hasActivePos = true;
-        }
-
-        if (!_rafPending) {
-          _rafPending = true;
-          requestAnimationFrame(() => {
-            _rafPending = false;
-            renderMarkets();
-            if (hasActivePos) {
-              renderPositions();
-              // 动态合计总未实现浮盈
-              let totalUnrealized = 0;
-              Object.values(DATA.positions || {}).forEach(pos => {
-                if (pos && pos.pnl != null) totalUnrealized += Number(pos.pnl);
-              });
-              if (DATA.baseCapital != null) {
-                DATA.equity = (DATA.realizedCapital || DATA.baseCapital) + totalUnrealized;
-                renderEquity();
-              }
-            }
-          });
-        }
+        LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), change_24h: (LIVE_WS_PRICES[d.s.replace('USDT', '')] || {}).change_24h || 0 };
       }
     } catch (e) { /* 单条坏消息忽略 */ }
   };
