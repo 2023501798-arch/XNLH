@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档
+> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws_feed删/pool_bridge确权) + BarWatch自动部署哨兵
 
 ## 项目定位与当前状态
 

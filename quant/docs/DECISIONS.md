@@ -29,6 +29,20 @@
   StepDelta.delta.text 提取/output_text 兜底), AI 研报层经用户裁定裁撤,
   回归引擎原生 23:55 UTC 电报日报。
 
+### [OPS] BarWatch 上线自动化 + 交易模块死码考古
+- 自动部署哨兵: 后台盯云端持仓, 空仓双确认(90s间隔两次)即自动 deploy + 重启引擎,
+  失败不重试交人工, 最长值守6h — 部署不再依赖人肉等窗口。
+- AST import 链扫描(修正包内引用误归外部依赖的解析bug): trading/ 25模块中
+  23个入口可达, 孤儿仅2:
+  - ws_feed.py (本轮产生, fstream数据面不可达被BarWatch替代) -> 已删除,
+    git c5870d7 可随时找回; fstream 对本服务器数据面阻断疑风控/链路QoS,
+    若未来解除可从历史恢复即插即用。
+  - pool_bridge.py -> 核实为池管理写接口(pool_symbols表唯一写入方),
+    strategy_config 读其产出, 非死码保留。
+- .env 死配置清理: MiMo LLM 三键(MIMO_API_KEY/BASE_URL/MODEL, 服务已过期)
+  连同注释行移除; GOOGLE_API_KEY 前轮已随 Antigravity 裁撤清除。
+- 云端 alpha_os_db_pre_tsfix_server.db (383MB tsfix前备份) 待裁定去留。
+
 ## 2026-08-25 (V26.4.2: entry_time 修复部署上云 + Antigravity 日报层接入即裁撤 + 双端大扫除)
 
 ### [OPS] P1-X entry_time 修复完成部署闭环
