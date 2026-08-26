@@ -253,8 +253,8 @@ ASSET_SCORE_V2 = {
     # ② Recent Health & Liquidity 淘汰门槛
     # 只踢人, 不抬人。低于这些门槛 = FAIL
     'recent_health': {
-        'min_exp_30d': -0.5,       # 近 30D 期望不能太差 (< -0.5% = 坏了)
-        'min_pf_30d': 0.3,         # 近 30D PF 不能太低 (< 0.3 = 严重恶化)
+        'min_exp_30d': 0.0,        # 近 30D 期望必须 >= 0 (绝不选亏钱标的)
+        'min_pf_30d': 1.0,         # 近 30D PF 必须 >= 1.0 (总盈利必须大于总亏损)
         'max_decay_trend': -0.15,  # 近期趋势斜率 (< -0.15 = 持续恶化)
         'min_volume_percentile': 50.0, # 排除 24H 成交额后 50% 标的 (保留前 50% 活跃资产，消灭僵尸标的与滑点陷阱)
     },
