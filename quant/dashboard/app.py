@@ -1076,7 +1076,10 @@ def api_pool():
               query_db(UNIVERSE_DB, 'SELECT k AS k, v AS v FROM kv') if 'error' not in r}
         rot['last'] = kv.get('last_rotation_date', '')
         if rot['last']:
-            d0 = datetime.strptime(rot['last'], '%Y-%m-%d').date() + timedelta(days=14)
+            last_date = datetime.strptime(rot['last'], '%Y-%m-%d').date()
+            # 如果上次轮换不是周二(例如周三手动轮换), 向前回溯到当周周二作为轮换基准原点
+            base_tue = last_date - timedelta(days=(last_date.weekday() - 1) % 7)
+            d0 = base_tue + timedelta(days=14)
             while d0.weekday() != 1:  # Tuesday
                 d0 += timedelta(days=1)
             rot['next'] = d0.isoformat()
