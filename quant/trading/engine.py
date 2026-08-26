@@ -2422,7 +2422,18 @@ class TradingEngine:
                 last_report_day = now.day
 
             if _cycle_ok:
-                time.sleep(interval)
+                # P-perf (2026-08-25): runner 注入 bar_gate (ws_feed.wait_any_closed)
+                # 时, 用「新闭合bar事件唤醒」替代固定盲睡 — bar闭合后秒级进入信号判定;
+                # 未注入(shadow/testnet/旧入口)或 ws 不可用时超时返回, 行为等价原轮询。
+                gate = getattr(self, 'bar_gate', None)
+                if gate is not None:
+                    try:
+                        gate(timeout=interval)
+                    except Exception as gate_err:
+                        print(f'  [Engine] bar_gate error (fallback sleep): {gate_err}')
+                        time.sleep(interval)
+                else:
+                    time.sleep(interval)
 
     def run_health_check(self):
         """Run health checks and alert if issues found (with cooldown to prevent Telegram spam)."""

@@ -135,7 +135,20 @@ if __name__ == '__main__':
     # 启动即回填 200 根 (~8天), 之后每周期增量刷新 40 根
     fetch_realtime_klines(limit=200)
 
+    # P-perf (2026-08-25): BarWatch in-flight 流水线哨兵 —
+    #   哨兵标的持续在途轻量查询(limit=2, weight≈2), 新闭合bar出现在返回
+    #   payload 的瞬间置位唤醒主循环 — 延迟下限=单次RTT(~100ms),
+    #   替代「10秒盲睡相位差 + REST串行拉取」的 1~10s 随机延迟。
+    #   注: fapi WebSocket(fstream.binance.com) 数据面在本服务器实测不可达
+    #   (三种订阅姿势x四类流全零推送, spot对照正常), 故采用 REST 流水线方案。
+    #   异常短退避不崩; gate 带 timeout 兜底, 行为退化等价旧轮询。
+    from trading.bar_watch import BarWatch
+    _bar_watch = BarWatch(sentinel_symbol=list(_ACTIVE_POOL)[0])
+    _bar_watch.start()
+    print(f"[bar-watch] started: sentinel={_bar_watch.sentinel}")
+
     print("Starting REAL Trading Engine (Binance Futures, dual_mode_1h)...")
     engine = TradingEngine(mode='real', api_key=api_key, api_secret=api_secret)
     engine.pre_cycle_hook = cycle_hook
-    engine.run(interval=10)  # 10秒轮询 — bar 闭合后尽快评估信号
+    engine.bar_gate = _bar_watch.wait_gate
+    engine.run(interval=10)  # 兜底轮询周期 — 哨兵见新闭合bar时被提前唤醒
