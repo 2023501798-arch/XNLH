@@ -1,42 +1,68 @@
-# XNLH Dashboard
+# XNLH Web Dashboard (terminal_v6)
 
-> 当前版本: V5 (terminal_v5.html)
+> 当前版本: **V6.4** (`templates/terminal_v6.html`)  
+> 运行端口: **5002** (Systemd: `xnlh-dashboard.service`)
 
-## 模板版本
+---
 
-| 版本 | 文件 | 状态 |
-|------|------|------|
-| V5 (当前) | `templates/terminal_v5.html` | 活跃 |
-| V4 (回退) | `templates/terminal_v4.html` | 保留 |
-| V2/V3 | `templates/archive20260804/` | 已归档 |
+## 一、架构与核心改进
 
-## 后端 API
+### 1. 浏览器直连 WebSocket 真·实时价格跳动 (`V6.4`)
+* **直连通道**：前端自动根据当前活跃池，在浏览器端直接连接币安行情流：
+  `wss://fstream.binance.com/ws/<symbol>@aggTrade`
+* **零延迟更新**：逐笔成交价格直写前端 `LIVE_WS_PRICES` 缓存，并在 `fetchPositionMonitor` 数据入口优先覆盖服务端价格，实现持仓盈亏、行情表格的**亚秒级实时跳动**；
+* **断线自动兜底**：8 秒无心跳自动断开并平滑回退到后端 REST 轮询价，永不掉线。
 
-| 端点 | 返回 | 说明 |
-|------|------|------|
-| `/api/overview` | 服务状态、数据库大小 | 系统总览 |
-| `/api/trade_stats` | 交易统计 | 胜率/PnL |
-| `/api/equity?limit=N` | 权益曲线 | 资金曲线图 |
-| `/api/position_monitor` | 持仓+TP/SL | 持仓监控 |
-| `/api/risk_status` | 风控熔断状态 | 回撤/连亏/日亏 |
-| `/api/trades` | 交易记录 | 交易历史 |
-| `/api/signals` | 信号记录 | 去重+归一化 |
-| `/api/factors` | 实时信号面板 | 镜像 alpha_engine |
-| `/api/market_radar` | 标的市场雷达 | SNDK/SPCX |
-| `/api/price_history` | 近 48 根 1H close | 价格趋势图 |
-| `/api/system_status` | 硬件+服务状态 | CPU/内存/磁盘 |
+### 2. 响应时延全面提速
+* **`pollFast` (2s)**：持仓、权益、未平仓实时盈亏（从 5s 提速至 2s）；
+* **后台价格抓取线程 (1.5s)**：`app.py` 中 `_fetch_prices_loop` 线程以 1.5s 频率批量查询 ccxt tickers，最坏延迟由 8s 压至 3.5s 以内；
+* **`pollMedium` (10s)**：交易历史表、最新信号记录、市场雷达；
+* **`pollSlow` (60s)**：系统硬件资源、服务运行状态。
 
-## 三级轮询
+### 3. 随标的池动态自适应 (Adaptive Pool)
+* **零硬编码**：标的完全跟随 `trading_log.db: pool_symbols` 表（60s 缓存），换池后前端与后端自动装载新标的（当前为 `KODEX200, KORU, MRVL, SAMSUNG, SKHYNIX`），无需手工修改前端代码。
 
-- pollFast (5s): 持仓/权益
-- pollMedium (10s): 交易/信号
-- pollSlow (60s): 服务状态/系统信息
+### 4. 收益口径与账本 100% 对齐 (`V6.4.3`)
+* **Toast 弹窗净额口径**：平仓卡片收益与账本完全对齐为**扣除手续费后的净收益**（含费净额），消灭卡片与战报的显示口径失真。
 
-## 部署
+---
 
-```
-修改代码后必须:
-  1. 同时更新 /opt/xnlh/dashboard/app.py 和 /opt/xnlh/quant/dashboard/app.py
-  2. rm -rf /opt/xnlh/dashboard/__pycache__
-  3. sudo systemctl restart xnlh-dashboard
-```
+## 二、三区制 UI 布局
+
+| 区域 | 包含组件 | 功能 |
+|:---|:---|:---|
+| **作战区** | Top Bar / Phase Bar / Stats Bar / Equity Chart / Position Cards / Risk Badges | 实时战况、持仓盈亏、风控熔断进度条、连亏计数 |
+| **交易区** | Trades History / Signal Matrix / MARKETS Table (价格+涨跌+量能+Sparkline) | 逐笔账单、出场原因徽章、实时跳价行情 |
+| **系统区** | System Overview / Service Status Lights / Log Viewer / Universe Pool Info | 硬件负载、服务守护灯（真实状态驱动）、日志流 |
+
+---
+
+## 三、后端核心 API 列表
+
+| 端点 | 方法 | 说明 |
+|:---|:---|:---|
+| `/api/overview` | GET | 标的池、系统状态、当前时间 |
+| `/api/position_monitor` | GET | 实时在场持仓、未平仓盈亏、开仓时间与 TP/SL |
+| `/api/equity?limit=N` | GET | 历史权益曲线数据点 |
+| `/api/trade_stats` | GET | 胜率、总盈亏、利润因子 (Profit Factor)、总交易数 |
+| `/api/risk_status` | GET | 日内回撤、连亏计数、风控熔断状态 |
+| `/api/trades` | GET | 逐笔实盘成交记录（含出场类型与真实持仓时间） |
+| `/api/signals` | GET | 去重后的有效策略信号 |
+| `/api/factors` | GET | 实时 1H 因子值镜像 |
+| `/api/market_radar` | GET | 活跃标的市场雷达与 1H 趋势数据 |
+| `/api/system_status` | GET | CPU / 内存 / 磁盘 / Systemd 服务真实活性 |
+
+---
+
+## 四、运维与部署
+
+* **唯一运行时路径**：`/opt/xnlh/quant/dashboard/`
+* **模板文件**：`/opt/xnlh/quant/dashboard/templates/terminal_v6.html`
+* **部署规范**：
+  ```bash
+  # 本地修改后执行部署
+  python quant/scripts/deploy.py
+  # 重启服务
+  sudo systemctl restart xnlh-dashboard
+  ```
+
