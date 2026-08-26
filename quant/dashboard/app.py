@@ -1049,9 +1049,29 @@ def api_pool():
         try:
             d = _json.loads(r['config'])
             w = d.get('weight')
-            pool.append({'symbol': r['symbol'], 'weight': w,
+            sym = r['symbol']
+            is_kr = _is_korean_symbol(sym)
+            
+            # 24H 真实成交额
+            vol_24h = None
+            try:
+                r_vol = query_db(STOCK_PERP_DB, """
+                    SELECT sum(close * volume) as vol_24h FROM (
+                        SELECT close, volume FROM ohlcv 
+                        WHERE symbol=? AND interval='1h' 
+                        ORDER BY ts DESC LIMIT 24
+                    )
+                """, (sym + 'USDT',))
+                if r_vol and r_vol[0].get('vol_24h') is not None:
+                    vol_24h = float(r_vol[0]['vol_24h'])
+            except Exception:
+                pass
+
+            pool.append({'symbol': sym, 'weight': w,
                          'weight_pct': round(float(w) * 100) if w is not None else None,
-                         'session': 'KR' if _is_korean_symbol(r['symbol']) else 'US',
+                         'session': 'KR' if is_kr else 'US',
+                         'flag': '🇰🇷' if is_kr else '🇺🇸',
+                         'vol_24h': vol_24h,
                          'step_size': d.get('step_size'), 'min_qty': d.get('min_qty'),
                          'price_precision': d.get('price_precision'),
                          'source': d.get('_source', 'default'),
@@ -1070,7 +1090,11 @@ def api_pool():
         out['engine_restarted_at'] = ''
 
     # 3. 轮换日程: next = 第一个 ≥ last+14d 的周二 (cron 只在周二跑)
-    rot = {'interval_days': 14, 'cron': '周二 12:00 UTC 选股管线 → 12:30 UTC 引擎自动重载'}
+    rot = {
+        'interval_days': 14,
+        'cron': '周二 12:00 UTC 选股管线 → 12:30 UTC 引擎自动重载',
+        'liquidity_filter': '已启用流动性硬门禁 (排除后 50% 标的 · 杜绝滑点)'
+    }
     try:
         kv = {r['k']: r['v'] for r in
               query_db(UNIVERSE_DB, 'SELECT k AS k, v AS v FROM kv') if 'error' not in r}
