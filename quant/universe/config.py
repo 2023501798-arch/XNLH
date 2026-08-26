@@ -250,12 +250,13 @@ ASSET_SCORE_V2 = {
     # 强者池大小: 先取 LongTerm Top N 作为候选
     'strong_pool_size': 30,
 
-    # ② Recent Health 淘汰门槛
+    # ② Recent Health & Liquidity 淘汰门槛
     # 只踢人, 不抬人。低于这些门槛 = FAIL
     'recent_health': {
         'min_exp_30d': -0.5,       # 近 30D 期望不能太差 (< -0.5% = 坏了)
         'min_pf_30d': 0.3,         # 近 30D PF 不能太低 (< 0.3 = 严重恶化)
         'max_decay_trend': -0.15,  # 近期趋势斜率 (< -0.15 = 持续恶化)
+        'min_volume_percentile': 50.0, # 排除 24H 成交额后 50% 标的 (保留前 50% 活跃资产，消灭僵尸标的与滑点陷阱)
     },
 
     # ③ Context: ATR 链式重排层

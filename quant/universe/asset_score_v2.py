@@ -180,8 +180,9 @@ def _compute_long_term_rank(raw_list: List[dict], cfg: dict) -> List[float]:
 
 # ===== 第二层: Recent Health (只淘汰) =====
 
-def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict) -> dict:
-    """检查近期健康度: PASS / FAIL
+def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
+                         vol_percentile_map: dict = None) -> dict:
+    """检查近期健康度与流动性门禁: PASS / FAIL
 
     只踢人, 不抬人。不能因为最近牛就把平庸标的扶成冠军。
 
@@ -253,6 +254,12 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict) -> dict:
         reasons.append(f"pf_30d={pf_30d:.2f}<{thresholds['min_pf_30d']}")
     if trend < thresholds['max_decay_trend']:
         reasons.append(f"trend={trend:.4f}<{thresholds['max_decay_trend']}")
+
+    min_vol_pctile = thresholds.get('min_volume_percentile', 0.0)
+    if min_vol_pctile > 0 and vol_percentile_map and symbol in vol_percentile_map:
+        sym_vol_pct = vol_percentile_map[symbol]
+        if sym_vol_pct < min_vol_pctile:
+            reasons.append(f"vol_pctile={sym_vol_pct:.1f}<{min_vol_pctile} (流动性不足)")
 
     passed = len(reasons) == 0
     reason_str = "PASS" if passed else "FAIL: " + "; ".join(reasons)
@@ -374,11 +381,42 @@ def compute_asset_scores(eval_date: str,
                 for idx, (sym, val) in enumerate(atr_vals):
                     atr_percentile_map[sym] = idx / (n_atr - 1) * 100.0
 
-        # ===== Step 4: Recent Health 淘汰 =====
+        # ===== 计算 24H 成交额百分位映射 (用于流动性门禁) =====
+        vol_percentile_map = {}
+        min_vol_pctile = cfg.get('recent_health', {}).get('min_volume_percentile', 0.0)
+        if min_vol_pctile > 0:
+            try:
+                import pandas as pd
+                ed_dt = pd.to_datetime(eval_date, utc=True)
+                eval_ts_ms = int(ed_dt.timestamp() * 1000)
+                conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
+                df_vol = pd.read_sql("""
+                    SELECT symbol, sum(close * volume) as vol_24h
+                    FROM (
+                        SELECT symbol, close, volume,
+                               row_number() over (partition by symbol order by ts desc) as rn
+                        FROM ohlcv 
+                        WHERE interval='1h' AND ts <= ?
+                    )
+                    WHERE rn <= 24
+                    GROUP BY symbol
+                """, conn_sp, params=(eval_ts_ms,))
+                conn_sp.close()
+                if not df_vol.empty:
+                    v_vals = sorted([(r['symbol'], float(r['vol_24h'])) for _, r in df_vol.iterrows()],
+                                    key=lambda x: x[1])
+                    n_vol = len(v_vals)
+                    if n_vol > 1:
+                        for idx, (sym, val) in enumerate(v_vals):
+                            vol_percentile_map[sym] = idx / (n_vol - 1) * 100.0
+            except Exception:
+                pass
+
+        # ===== Step 4: Recent Health & Liquidity 淘汰 =====
         survivors = []
         for r in strong_pool:
             sym = r['symbol']
-            health = _check_recent_health(sym, eval_date, conn, cfg)
+            health = _check_recent_health(sym, eval_date, conn, cfg, vol_percentile_map)
             r['recent_health'] = health
             # 记录 ATR 信息 (不做门禁!)
             atr_info = _get_atr_info(sym, eval_date, conn, atr_percentile_map)
