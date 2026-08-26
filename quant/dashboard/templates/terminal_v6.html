@@ -1909,6 +1909,43 @@ function showToast(type, title, detail, duration = 5000) {
 let prevPositions = {};
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
 let positionsBaselineSet = false;
+
+// P-fix (2026-08-25): 平仓 Toast 收益口径修正 —
+//   旧实现直接用 position_monitor 浮盈快照(old.pnl), 存在两个失真源:
+//   (1) 不含双边手续费; (2) 轮询快照价 vs 实际成交价的时序滑点。
+//   新实现优先取 /api/trades 引擎已实现净盈亏(含手续费), 快照仅作兜底。
+//   口径注意: trades.pnl_pct 为小数需 x100; position_monitor.pnl_pct 已是百分数。
+function _parseTsUTC(s) {
+  if (!s) return NaN;
+  s = String(s).replace(' ', 'T');
+  if (!/[Zz]|[+-]\d\d:?\d\d$/.test(s)) s += 'Z';
+  const ms = new Date(s).getTime();
+  return isNaN(ms) ? NaN : ms;
+}
+
+async function finalizeCloseToast(sym, old) {
+  let pnl = old.pnl || 0;
+  let pnlPct = old.pnl_pct != null ? old.pnl_pct : null;
+  try {
+    // 引擎平仓写入 trades 表与面板慢循环拉取有时序差 — 主动刷一次
+    await fetchTrades();
+    const t = (DATA.trades || []).filter(x => x.symbol === sym && (x.exit_time || x.ts))
+      .sort((a, b) => _parseTsUTC(b.exit_time || b.ts) - _parseTsUTC(a.exit_time || a.ts))[0];
+    if (t && t.pnl != null) {
+      const tsMs = _parseTsUTC(t.exit_time || t.ts);
+      const ageMin = (Date.now() - tsMs) / 60000;
+      // 新鲜度窗口15分钟(允许时钟偏差-5): 防止历史旧单串台冒充本次平仓
+      if (!isNaN(ageMin) && ageMin >= -5 && ageMin <= 15) {
+        pnl = Number(t.pnl);
+        if (t.pnl_pct != null) pnlPct = Number(t.pnl_pct) * 100;
+      }
+    }
+  } catch (e) { /* 任何异常退回浮盈快照兜底 */ }
+  showToast('close', sym + ' 平仓',
+    '盈亏: ' + (pnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(pnl), 2) +
+    (pnlPct != null ? ' (' + (pnlPct >= 0 ? '+' : '-') + fmt(Math.abs(pnlPct), 1) + '%)' : ''));
+}
+
 function checkPositionChanges(newPositions) {
   if (!positionsBaselineSet) {
     prevPositions = JSON.parse(JSON.stringify(newPositions));
@@ -1928,11 +1965,7 @@ function checkPositionChanges(newPositions) {
     }
     if (old && old.quantity > 0 && (!now || now.quantity === 0)) {
       // Position closed (P2: 兼容持仓被删除而非清零的情况)
-      const pnl = old.pnl || 0;
-      const pnlPct = old.pnl_pct != null ? old.pnl_pct : null;
-      showToast('close', sym + ' 平仓',
-        '盈亏: ' + (pnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(pnl), 2) +
-        (pnlPct != null ? ' (' + (pnlPct >= 0 ? '+' : '-') + fmt(Math.abs(pnlPct), 1) + '%)' : ''));
+      finalizeCloseToast(sym, old);
     }
   }
   prevPositions = JSON.parse(JSON.stringify(newPositions));
