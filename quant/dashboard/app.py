@@ -364,7 +364,8 @@ def _bg_price_fetcher():
         except Exception as e:
             fail_streak += 1
             print(f'  [PriceFetcher] FAIL #{fail_streak}: {type(e).__name__}: {str(e)[:100]}')
-        time.sleep(3)
+        # P-perf (2026-08-25): 3s->1.5s — 配合前端2s轮询, 价格最坏延迟从8s压至3.5s
+        time.sleep(1.5)
 
 import threading
 _price_thread_started = False

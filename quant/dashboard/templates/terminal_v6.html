@@ -2176,7 +2176,9 @@ async function init() {
 init();
 
 // Polling intervals
-setInterval(pollFast, 5000);
+// P-perf (2026-08-25): fast 轮询 5s->2s (单用户系统 Flask 毫无压力,
+// 价格/盈亏/权益最坏延迟从 8s 砍半; medium/slow 保持不变)
+setInterval(pollFast, 2000);
 setInterval(pollMedium, 10000);
 setInterval(pollSlow, 30000);
 </script>
