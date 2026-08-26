@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.2 | 2026-08-25 | entry_time修复已部署上云(空仓窗口deploy+13/13验证) + Antigravity日报层接入即裁撤(回归原生23:55 UTC电报日报, 确定性指标增强保留) + 双端大扫除(pycache x649/历史tmp残留/genai卸载) + 本地技能库x9
+> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档
 
 ## 项目定位与当前状态
 
