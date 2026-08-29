@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.4 | 2026-08-29 | run_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
 > V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws_feed删/pool_bridge确权) + BarWatch自动部署哨兵
 
 ## 项目定位与当前状态

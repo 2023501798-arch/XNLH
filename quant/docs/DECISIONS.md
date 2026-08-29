@@ -786,3 +786,10 @@
 - **决策**: 用 ETH 替换 BTC, universe 改为 HYPE + ZEC + ETH, 等权 1/3
 - **影响**: strategy_config.py, regime_gate.py, portfolio.py, order_manager.py, monitors.py, health.py, dashboard/app.py, terminal_v6.html, oi_monitor.py, portfolio_engine.py 共 10 个文件
 
+### [DEC-20260829-01] 拉K线失败 fail-open 保留 + Telegram 可见性加固
+- **决策时间**: 2026-08-29
+- **背景**: run_real.fetch_realtime_klines 拉取失败时退回 alpha_os.db 旧数据继续运行 (fail-open, 可用性优先)。审计指出这是静默降级入口 — 2026-07 事故模式 (数据错→无人知) 的交易侧残留。
+- **权衡**: 改 fail-closed (拉取失败跳过信号) 会动资金路径行为且牺牲可用性; 而迟到门 (bar_age>65min 拒入) 已在数学上封死敞口 — 数据停更后最迟 1h05m 该标的入场必被拒; real 模式出场用交易所实时价, 不依赖 DB。实盘全量日志 0 次 FAILED / 0 次 STALE 拒入, 风险纯理论。
+- **决策**: 保留 fail-open 行为不变, 只加观测 — 连续 3 周期未满额推 Telegram 一次 (持续失败不刷屏), 满额自动复位。不加第二道陈旧数据入场闸 (与迟到门冗余, 徒增复杂度)。
+- **影响**: run_real.py (_FETCH_FAIL_ALERT_AFTER=3, 只加观测不改信号/下单/出场), SYSTEM_MANUAL.md 第七节流程图对齐 BarWatch/桥接池实盘 + 第十四节告警表; 纯观测增量, 无需重走策略验证
+

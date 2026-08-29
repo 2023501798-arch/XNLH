@@ -1,6 +1,7 @@
 # SYSTEM_MANUAL.md — 系统运维手册
 
 > 最后更新: 2026-08-29 (迁移至阿里云新加坡完成, 服务器信息全面更新; 前版 2026-08-17 V19.2)
+> 2026-08-29 二次修订: 第七节流程图对齐实盘 (BarWatch 哨兵唤醒 + 10s 兜底 + 桥接池驱动, 原文残留 300s/SNDK-SPCX 旧口径); 新增 K线拉取连续失败 Telegram 可见性 (run_real._FETCH_FAIL_ALERT_AFTER=3)
 
 > **⚠ 2026-08-29 迁移完成**: 生产环境已从腾讯云 (43.160.193.84, 已全休眠退役) 迁至阿里云新加坡。腾讯旧机仅作历史追溯, 勿在其上执行任何操作。
 
@@ -138,9 +139,11 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 ## 七、信号生成流程 (dual_mode_1h)
 
 ```
-每300秒轮询 (5分钟 cycle)
+BarWatch 哨兵唤醒 (新闭合 bar RTT 级 ~100-300ms) + 10s 兜底轮询
     ↓
-cycle_hook: 直连 fapi.binance.com 拉取 SNDK/SPCX 各 40 根 1H K线
+cycle_hook: 直连 fapi.binance.com 拉取活跃池 (pool_symbols 表) 各 40 根 1H K线
+    (拉取失败退回旧数据继续运行 fail-open; 连续 3 周期未满额推 Telegram 一次,
+     满额自动复位 — run_real._FETCH_FAIL_ALERT_AFTER, 2026-08-29)
     ↓
 从 alpha_os.db 取最近 200 根 1H K线
     ↓
@@ -286,6 +289,7 @@ Bot: @XNLH_bot (量化报警)
 | 开仓 | 🟢/🔴 实盘开仓 | 订单 FILLED 后 |
 | 平仓 | 💰/💸 实盘平仓 | 含盈亏+原因 (SL/Trail/TP/Timeout/EOD/Reversal) |
 | 异常 | 🚨 系统报警 | 引擎异常、熔断等 |
+| 数据降级 | 🚨 K线拉取连续失败 | 连续 3 周期未满额 (fail-open 退旧数据运行中), 恢复满额自动复位 |
 
 > 未配置 token 时 `alert.py` 静默 `return False`，不阻塞交易流程。
 
