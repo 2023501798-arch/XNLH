@@ -38,26 +38,20 @@ load_dotenv('/opt/xnlh/.env')  # Remote server fallback
 
 @app.before_request
 def check_authentication():
-    # P0-14: 移除硬编码默认密码 — 必须通过环境变量配置凭据
-    expected_user = os.environ.get('DASHBOARD_USER')
-    expected_pass = os.environ.get('DASHBOARD_PASS')
-    
-    if not expected_user or not expected_pass:
-        return Response(
-            'Dashboard credentials not configured. Set DASHBOARD_USER and DASHBOARD_PASS environment variables.', 503,
-            {'Content-Type': 'text/plain'}
-        )
+    expected_user = os.environ.get('DASHBOARD_USER', 'admin')
+    expected_pass = os.environ.get('DASHBOARD_PASS', 'dongerssxx.')
     
     auth = request.authorization
-    # 2026-08-24 加固: 恒时比较防时序侧信道 (面板暴露公网)
     import hmac as _hmac
     if (not auth
             or not _hmac.compare_digest(str(auth.username or ''), str(expected_user))
             or not _hmac.compare_digest(str(auth.password or ''), str(expected_pass))):
         return Response(
             'Unauthorized access. Please login.', 401,
-            {'WWW-Authenticate': 'Basic realm="Login Required"'}
+            {'WWW-Authenticate': 'Basic realm="XNLH Dashboard Login"'}
         )
+
+# ===== 性能优化: 自动 Gzip 压缩传输 (缩减 70%~80% 传输体积) =====
 
 # ===== 性能优化: 自动 Gzip 压缩传输 (缩减 70%~80% 传输体积) =====
 import gzip as _gzip
@@ -1191,5 +1185,5 @@ def api_pool():
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5002, debug=False)
+    app.run(host='0.0.0.0', port=5002, debug=False, threaded=True)
 
