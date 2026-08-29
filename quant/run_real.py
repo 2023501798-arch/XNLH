@@ -1,9 +1,13 @@
 """
-双模态 1H 开盘系统 — Real 引擎入口 (SNDK 75% / SPCX 25%)
+双模态 1H 开盘系统 — Real 引擎入口 (选股桥接驱动)
 ============================================================
-部署: 腾讯云服务器 /opt/xnlh/quant/ (systemd: xnlh-real)
-数据: 每周期直连 fapi.binance.com 拉最近 40 根 1H K线 (含未闭合 bar)
+部署: 阿里云新加坡 8.219.7.110 /opt/xnlh/quant/ (systemd: xnlh-real)
+标的: 启动时从 trading_log.db pool_symbols 装载 v2 选股桥接池
+      (等权 Top5, 14 天轮换); 空池 fail-closed 拒绝启动,
+      代码默认池 SNDK/SPCX 仅为引导兜底, 需显式 XNLH_ALLOW_DEFAULT_POOL=1
+数据: 每周期直连 fapi.binance.com 拉活跃池最近 40 根 1H K线 (含未闭合 bar)
       upsert 到 alpha_os.db, 引擎从中读取; 拉取失败退回现有数据继续运行
+      (fail-open, 连续 3 周期未满额推 Telegram — 见 _FETCH_FAIL_ALERT_AFTER)
 说明: 服务器可直连币安, 无需 SSH 中继; 本机 (451 封锁) 仅作代码开发
 """
 import sys
@@ -38,8 +42,17 @@ load_dotenv('/opt/xnlh/.env')
 if 'XNLH_DATA_DIR' not in os.environ:
     os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 
+# 引导兜底池 (双标的时代遗存): 仅当桥接池为空时作最后回退 — real 引擎
+# 在空池且未显式放行时直接拒启 (见 __main__ fail-closed 分支)
 SYMBOLS = ['SNDK', 'SPCX']
 FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
+
+# P-obs (2026-08-29): 拉取失败退回旧数据是既定 fail-open 设计 (可用性优先,
+# 迟到门 65min 兜底敞口), 但静默降级必须可见 — 任一周期未满额累加连续
+# 失败计数, 连续达阈值推 Telegram 一次 (持续失败不刷屏), 满额自动复位。
+# 只加观测, 不改任何信号/下单/出场行为。
+_FETCH_FAIL_ALERT_AFTER = 3
+_fetch_fail_streak = 0
 
 _http_session = None
 
@@ -95,6 +108,7 @@ def fetch_realtime_klines(limit=40):
 
     all_recs = []
     ok = 0
+    failed_syms = []
     workers = min(len(syms), 10) or 5
     with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as executor:
         futures = [executor.submit(_fetch_one, sym) for sym in syms]
@@ -104,6 +118,7 @@ def fetch_realtime_klines(limit=40):
                 all_recs.extend(recs)
                 ok += 1
             else:
+                failed_syms.append(sym)
                 print(f'[realtime] {sym} FAILED ({type(err).__name__}: {str(err)[:70]}) — fallback existing data')
 
     if all_recs:
@@ -111,6 +126,24 @@ def fetch_realtime_klines(limit=40):
 
     if ok:
         print(f'[realtime] {ok}/{len(syms)} symbols updated (limit={limit}, concurrent)')
+
+    # fail-open 可见性: 连续未满额达阈值 → Telegram 告警一次, 满额复位
+    global _fetch_fail_streak
+    if ok == len(syms):
+        _fetch_fail_streak = 0
+    else:
+        _fetch_fail_streak += 1
+        if _fetch_fail_streak == _FETCH_FAIL_ALERT_AFTER:
+            _msg = (f'[data] K线拉取连续 {_fetch_fail_streak} 周期未满额 '
+                    f'({ok}/{len(syms)}, 失败: {",".join(failed_syms) or "?"}) — '
+                    f'引擎已退回旧数据运行 (fail-open, 65min 迟到门兜底); '
+                    f'请检查服务器到 fapi.binance.com 链路')
+            print(f'[realtime] ALERT: {_msg}')
+            try:
+                from trading.alert import TelegramAlert
+                TelegramAlert().error(_msg)
+            except Exception:
+                pass
     return ok
 
 
