@@ -82,7 +82,7 @@ XNLH/
 │   │   ├── position_sizer.py ← 动态仓位配置
 │   │   ├── taxonomy.py       ← 行业分类映射
 │   │   └── ...               ← universe_selector/premarket_scanner/run_daily_selection
-│   ├── dashboard/            ← Web 面板 (Flask + terminal_v6.html)
+│   ├── dashboard/            ← Web 面板 (Flask; 2026-08-29 解耦: templates/terminal_v6.html 208行骨架 + static/css/panel.css 外观 + static/js/panel.js 逻辑)
 │   ├── scripts/              ← 运维脚本 (14 个: code_check 一键门禁 / deploy 一键部署, 自动收编 trading/*.py / healthcheck 一键体检 / fresh_start_audit 开闸闸门审计 / testnet_rehearsal 测试网全链演练 / risk_envelope_sim 风险包络模拟 / heartbeat_real 心跳 / verify_integration / oos_parity / screener_weekly / shadow_dual_mode / _server_freshness_gate / _server_rotation_guard / _server_migrate)
 │   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_store + market_calendar)
 │   ├── docs/                 ← 文档 (7 个活跃, 含 BUG_AUDIT_20260823 深审台账)

@@ -50,6 +50,9 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     # 2026-08-24: 面板模板进增量清单 — 此前只在 --full 的 FULL_EXTRA 里,
     # 增量部署改模板永不生效 (与 drawdown_monitor 漏文件同类静默部分部署)
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
+    # 2026-08-29: 面板解耦拆出的静态文件 (css/js), Flask 默认 static 目录伺服
+    ('quant/dashboard/static/css/panel.css', 'quant/dashboard/static/css/'),
+    ('quant/dashboard/static/js/panel.js',  'quant/dashboard/static/js/'),
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
