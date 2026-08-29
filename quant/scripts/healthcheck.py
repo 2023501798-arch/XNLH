@@ -30,7 +30,7 @@ from datetime import datetime, timezone
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.dirname(os.path.dirname(HERE))
 
-HOST = 'ubuntu@43.160.193.84'
+HOST = 'admin@8.219.7.110'
 PORT = '2222'
 KEY = os.path.expanduser('~/.ssh/xnlh-new')
 

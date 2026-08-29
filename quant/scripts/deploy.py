@@ -25,12 +25,12 @@ import sys
 import os
 from datetime import datetime, timezone
 
-HOST = 'ubuntu@43.160.193.84'
+HOST = 'admin@8.219.7.110'
 KEY = os.path.expanduser('~/.ssh/xnlh-new')
 PORT = 2222
 REMOTE_ROOT = '/opt/xnlh'
-SSH_OPTS = f'-i "{KEY}" -o BatchMode=yes -p {PORT}'
-SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -P {PORT}'
+SSH_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -p {PORT}'
+SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -P {PORT}'
 
 # (本地路径, 远程目录) — 实盘引擎相关文件
 # P0 (2026-08-24): trading/ 不再手工登记 — 手工清单曾漏 drawdown_monitor.py,
@@ -42,7 +42,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
-    ('quant/scripts/_server_migrate.py', 'quant/data/'),
+    ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
     # 2026-08-24: 开闸审计 + 测试网演练工具随常规部署保鲜
     ('quant/scripts/fresh_start_audit.py', 'quant/scripts/'),
     ('quant/scripts/testnet_rehearsal.py', 'quant/scripts/'),
@@ -86,8 +86,9 @@ FULL_EXTRA_FILES = [
     ('quant/scripts/heartbeat_real.py',    'quant/scripts/'),
     ('quant/scripts/_server_rotation_guard.py', 'quant/scripts/'),
 ]
-# --full 数据上传 (本地为权威源; trading_log.db 明确不上传 — 引擎自建全新账本)
+# --full 数据上传 (本地为权威源; 迁移日包含当前权威账本 trading_log.db)
 FULL_DATA_UPLOADS = [
+    ('quant/data/trading_log.db',         'data/'),
     ('quant/data/alpha_os.db',            'data/'),
     ('quant/data/stock_perp.db',          'quant/data/'),
     ('quant/universe/universe.db',        'quant/universe/'),
@@ -221,7 +222,7 @@ def main():
                    '/opt/xnlh/quant/trading /opt/xnlh/quant/data '
                    '/opt/xnlh/quant/universe /opt/xnlh/quant/scripts '
                    '/opt/xnlh/quant/dashboard/templates /opt/xnlh/data/logs '
-                   '&& sudo chown -R ubuntu:ubuntu /opt/xnlh/quant /opt/xnlh/data'):
+                   '&& sudo chown -R admin:admin /opt/xnlh/quant /opt/xnlh/data'):
             print('!! 远端清空失败 — 中止')
             return 1
     if args.full:
@@ -242,7 +243,7 @@ def main():
             print('!! 代码树上传失败 — 中止 (fail-closed)')
             return 1
         if not ssh(f'mkdir -p {REMOTE_ROOT}/quant && tar xzf /tmp/xnlh_quant.tgz -C {REMOTE_ROOT}/quant '
-                   f'&& chown -R ubuntu:ubuntu {REMOTE_ROOT}/quant'):
+                   f'&& chown -R admin:admin {REMOTE_ROOT}/quant'):
             print('!! 远端解包失败 — 中止 (fail-closed)')
             return 1
         # 导入冒烟: 引擎/选股/回测全链在新树上必须可导入 (python 3.11, cwd=quant)

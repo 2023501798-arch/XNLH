@@ -4,9 +4,10 @@ After=network.target
 
 [Service]
 Type=simple
-User=ubuntu
-WorkingDirectory=/opt/xnlh
-ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/dashboard/app.py
+User=admin
+WorkingDirectory=/opt/xnlh/quant
+Environment=XNLH_DATA_DIR=/opt/xnlh/data
+ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/quant/dashboard/app.py
 Restart=always
 RestartSec=10
 MemoryMax=512M

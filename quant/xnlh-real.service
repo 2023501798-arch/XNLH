@@ -1,12 +1,13 @@
 [Unit]
-Description=XNLH Real-money Trading Engine (Binance Futures)
+Description=XNLH v2.0 Real Trading Engine (Binance Futures, dual_mode_1h)
 After=network.target
 
 [Service]
 Type=simple
-User=ubuntu
-WorkingDirectory=/opt/xnlh
-ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/run_real.py
+User=admin
+WorkingDirectory=/opt/xnlh/quant
+Environment=XNLH_DATA_DIR=/opt/xnlh/data
+ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/quant/run_real.py
 Restart=always
 RestartSec=10
 MemoryMax=512M
