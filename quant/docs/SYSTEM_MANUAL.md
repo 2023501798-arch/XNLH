@@ -1,6 +1,8 @@
 # SYSTEM_MANUAL.md — 系统运维手册
 
-> 最后更新: 2026-08-17 (V19.2, dual_mode_1h + Telegram 告警 + 面板 v6 重构)
+> 最后更新: 2026-08-29 (迁移至阿里云新加坡完成, 服务器信息全面更新; 前版 2026-08-17 V19.2)
+
+> **⚠ 2026-08-29 迁移完成**: 生产环境已从腾讯云 (43.160.193.84, 已全休眠退役) 迁至阿里云新加坡。腾讯旧机仅作历史追溯, 勿在其上执行任何操作。
 
 ---
 
@@ -8,13 +10,12 @@
 
 | 项目 | 值 |
 |------|-----|
-| IP | 43.160.193.84 |
-| 系统 | Ubuntu 24.04 LTS |
-| CPU/内存 | 1 核 / 961 MB |
+| IP | 8.219.7.110 (阿里云轻量, 新加坡, 到期 2027-02-27) |
+| 系统 | Ubuntu 24.04.2 LTS (2 核 / 2 GB + 2G swap) |
 | 磁盘 | 40 GB |
-| 用户 | ubuntu |
-| SSH | `ssh -i ~/.ssh/xnlh-new -p 2222 ubuntu@43.160.193.84` (2026-08-23 起端口 2222) |
-| Python | 3.11 |
+| 用户 | admin (免密 sudo) |
+| SSH | `ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110` (**永远走 2222**; 22 端口跨境不可靠; 家宽整 IP 间歇被掐时开梯子即恢复) |
+| Python | 3.12.3 |
 | venv | `/opt/xnlh/.venv/bin/python` |
 
 ---
@@ -26,7 +27,7 @@
 | xnlh-real | **active** (实盘运行, 资金 524.29 USDT) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
 | xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
-| dca | 独立运行 | — | DCA 定投 |
+| dca | 已停 (随腾讯机退役, 未迁移) | — | DCA 定投 |
 
 > 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取**活跃池**标的 1H K线（跟随 pool_symbols 表），不再需要独立数据服务。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/**池装载**自动推送。
@@ -230,8 +231,8 @@ python quant/scripts/healthcheck.py           # 部署后一键体检 (15项, �
 手动 SCP 备用 (单文件热修, 注意 -p 2222):
 
 ```bash
-scp -i ~/.ssh/xnlh-new -P 2222 d:/XNLH/quant/trading/xxx.py ubuntu@43.160.193.84:/opt/xnlh/quant/trading/
-ssh -i ~/.ssh/xnlh-new -p 2222 ubuntu@43.160.193.84 "sudo systemctl restart xnlh-real"
+scp -i ~/.ssh/xnlh-new -P 2222 d:/XNLH/quant/trading/xxx.py admin@8.219.7.110:/opt/xnlh/quant/trading/
+ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110 "sudo systemctl restart xnlh-real"
 ```
 
 > 引擎为重启装载制: strategy_config/universe 配置改动在下次重启生效 (周二 12:30 守卫自动重启, 或安全时段手动)。
@@ -240,7 +241,7 @@ ssh -i ~/.ssh/xnlh-new -p 2222 ubuntu@43.160.193.84 "sudo systemctl restart xnlh
 
 ## 十二、DCA 定投系统 (独立)
 
-面板地址: http://43.160.193.84:5001/
+面板地址: http://43.160.193.84:5001/ (⚠ 已随腾讯机停机; DCA 未迁移, 去留待用户拍板)
 代码目录: `dca/`
 
 ```bash

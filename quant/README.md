@@ -84,5 +84,5 @@ sudo systemctl start xnlh-dashboard
 
 ---
 
-> **Status**: LIVE TRADING — xnlh-real active on 43.160.193.84
+> **Status**: LIVE TRADING — xnlh-real active on 8.219.7.110 (阿里云新加坡, 2026-08-29 迁入; 腾讯旧机已退役)
 > **面板**: 旧版 terminal_v6.html, Data Freshness 只看交易标的 (SNDK/SPCX)

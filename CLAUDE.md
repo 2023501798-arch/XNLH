@@ -4,7 +4,7 @@
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。2x 杠杆，标的由选股桥接驱动：当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX 各 20% (v2 Top5, 2026-08-22 切换)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -90,10 +90,6 @@ XNLH/
 │   ├── tests/                ← 测试
 │   ├── archive/              ← 所有历史归档 (只读)
 │   └── requirements.txt
-├── terminal/                 ← Alpha Pro 本地量化终端前端 (只读复盘 UI, 休眠备件: 零维护零新功能)
-│   └── index.html            ← 终端单页 (总览/144标的打分/K线通道/持仓/轮换/日志)
-├── terminal_server.py        ← 终端零依赖服务 (:8088 绑 127.0.0.1, 只读三库 stock_perp/universe/trading_log)
-├── run_terminal.bat          ← 本地一键启动器 (起服务+开浏览器)
 └── CLAUDE.md                 ← 本文件
 ```
 
