@@ -11,7 +11,7 @@
   2. `config/paths.py` 与 `config/settings.py` 此前未纳入 `deploy.py` 增量同步清单与 `healthcheck.py` MD5 巡检，处于“部署无通道、体检无监控”盲区；
   3. `deploy.py` 本地清理了废弃的 `character.webp` 与独立 `snow.js` 后，云端副本未同步，导致 MD5 出现历史遗留漂移。
 - **实施对策**:
-  1. `paths.py` 与 `settings.py` 统一定义并采用 `and any(dir.glob('*.db'))` 真实存在性探测，确保云端精准定位 `/opt/xnlh/data/`，本地精准定位 `quant/data/`；
+  1. `paths.py` 与 `settings.py` 统一定义并采用 `_has_valid_db()` 函数：验证目录存在且包含 `st_size > 1024` 的真实 `.db` 文件，彻底杜绝 0 字节空壳假库触发误判；云端精准定位 `/opt/xnlh/data/`，本地精准定位 `quant/data/`；
   2. 将 `config/paths.py` 与 `config/settings.py` 纳入 `deploy.py` 增量同步清单；
   3. 将 `config/paths.py`、`config/settings.py`、`panel.css`、`panel.js` 纳入 `healthcheck.py` PARITY 校验闭环；
   4. 部署 `deploy.py` 与 `config/*` 至云端，消除 MD5 漂移，体检恢复 100% 绿色。

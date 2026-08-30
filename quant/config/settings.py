@@ -33,11 +33,17 @@ elif os.name == 'posix':
 else:
     PROJECT_ROOT = Path('D:/XNLH/quant')
 
+def _has_valid_db(p: Path) -> bool:
+    try:
+        return p.exists() and any(f.is_file() and f.stat().st_size > 1024 for f in p.glob('*.db'))
+    except Exception:
+        return False
+
 if os.environ.get('XNLH_DATA_DIR'):
     DATA_ROOT = Path(os.environ['XNLH_DATA_DIR'])
-elif (PROJECT_ROOT / 'data').exists() and any((PROJECT_ROOT / 'data').glob('*.db')):
+elif _has_valid_db(PROJECT_ROOT / 'data'):
     DATA_ROOT = (PROJECT_ROOT / 'data').resolve()
-elif (PROJECT_ROOT / 'quant' / 'data').exists():
+elif _has_valid_db(PROJECT_ROOT / 'quant' / 'data'):
     DATA_ROOT = (PROJECT_ROOT / 'quant' / 'data').resolve()
 elif os.name == 'posix':
     DATA_ROOT = Path(__file__).resolve().parents[2] / 'data'
