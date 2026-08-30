@@ -41,75 +41,63 @@
   - 关键状态（资金、持仓、峰值价格）变更后必须立即写入数据库持久化。
   - 云上服务器跟本地保持平行：先在本地完成后，再上传云端。
 
-## 目录结构 (2026-08-23)
+## 目录结构 (2026-08-30 精简收口版)
 
-```
+```text
 XNLH/
-├── dca/                     ← DCA 定投系统 (独立项目)
-├── options/                 ← 币安欧式期权子项目
-│   ├── client.py            ← 期权 API 客户端
-│   ├── pricing.py            ← Black-Scholes 定价 + Greeks
-│   ├── analysis.py           ← IV 分析 (Smile/Skew/Term/Rank)
-│   ├── backtest/             ← 期权回测引擎 (7 文件, 多腿组合)
-│   │   ├── engine.py         ← 逐日事件驱动引擎
-│   │   ├── strategies.py     ← 11 种策略信号 (回测/实盘共用)
-│   │   └── ...               ← position/iv_surface/margin/stats
-│   ├── data/                 ← 数据存储
-│   ├── HANDOVER.md           ← 交接文档
-│   └── README.md             ← 模块导航
-├── quant/
-│   ├── trading/              ← 核心交易引擎 (23 个模块, 含 pool_bridge/exit_rules/state)
-│   ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
-│   ├── research/             ← 策略研究 (2 个 v2.0 基准脚本)
-│   │   ├── backtest_top3_1h.py
-│   │   └── candidate_screener.py
-│   ├── universe/             ← AssetScore v2 三层选股引擎 (已冻结)
-│   │   ├── config.py         ← 路径/评分权重/状态门槛/轮换参数/ASSET_SCORE_V2
-│   │   ├── asset_score_v2.py ← 三层选股: LongTerm rank + Recent Health + ATR 链式重排
-│   │   ├── rolling_backtest.py ← 标准滚动盲测回测 (无前视, --mode momentum/v2/atr)
-│   │   ├── rolling_engine.py  ← SLTPEngine 物理同源评估 (30D/60D/90D)
-│   │   ├── momentum_selector.py ← 旧版动量选股: 正期望次数 × 平均Exp → Top N
-│   │   ├── quality_scorer.py  ← Asset Quality Score (6因子) + Trend + Lifecycle
-│   │   ├── context_features.py ← 当日特征存储 (ATR/EMA/Vol 等 5 因子)
-│   │   ├── registry.py        ← 状态机 + 滞后轮换
-│   │   ├── taxonomy.py       ← 经济因子分类 (20 簇 + 144 标的描述)
-│   │   ├── db.py / models.py  ← 数据库层 + 数据模型
-│   │   ├── report.py / run_daily.py ← 报告 + 每日流水线
-│   │   ├── data_refresh.py    ← 选股前数据保鲜 (fapi增量拉新+assert_fresh fail-closed)
-│   │   ├── universe.db       ← 选股引擎数据库
-│   │   └── README.md          ← 模块清单 + 滚动盲测结果
-│   ├── selection/            ← v3.0 选股雷达模块 (研究阶段)
-│   │   ├── sector_radar.py   ← 行业轮动雷达
-│   │   ├── stock_ranker.py   ← 动量能量打分
-│   │   ├── position_sizer.py ← 动态仓位配置
-│   │   ├── taxonomy.py       ← 行业分类映射
-│   │   └── ...               ← universe_selector/premarket_scanner/run_daily_selection
-│   ├── dashboard/            ← Web 面板 (Flask; 2026-08-29 解耦: templates/terminal_v6.html 208行骨架 + static/css/panel.css 外观 + static/js/panel.js 逻辑)
-│   ├── scripts/              ← 运维脚本 (14 个: code_check 一键门禁 / deploy 一键部署, 自动收编 trading/*.py / healthcheck 一键体检 / fresh_start_audit 开闸闸门审计 / testnet_rehearsal 测试网全链演练 / risk_envelope_sim 风险包络模拟 / heartbeat_real 心跳 / verify_integration / oos_parity / screener_weekly / shadow_dual_mode / _server_freshness_gate / _server_rotation_guard / _server_migrate)
-│   ├── data/                 ← 数据工具 (data_cleaner + master_fetch + market_store + market_calendar)
-│   ├── docs/                 ← 文档 (7 个活跃, 含 BUG_AUDIT_20260823 深审台账)
-│   ├── config/               ← 配置
-│   ├── tests/                ← 测试
-│   ├── archive/              ← 所有历史归档 (只读)
-│   └── requirements.txt
-└── CLAUDE.md                 ← 本文件
+├── AGENTS.md                 ← WSL 原生执行铁律与核心量化准则
+├── CLAUDE.md                 ← 项目全局总览、架构地图与更新日志
+├── data/                     ← 核心 SQLite 数据库资产 (alpha_os / universe / stock_perp / trading_log)
+├── options/                  ← 币安欧式期权子项目 (标准 Package 架构, 纯本地开发)
+│   ├── config.py             ← 期权配置
+│   ├── client/               ← API 客户端
+│   ├── pricing/              ← BS 定价 + Greeks
+│   ├── analysis/             ← IV 分析 (Smile/Skew/Term/Rank)
+│   ├── backtest/             ← 逐日事件驱动回测引擎 (7 种策略)
+│   ├── data/                 ← 期权数据库
+│   ├── scripts/              ← 辅助脚本
+│   ├── archive/              ← 历史归档
+│   ├── README.md             ← 期权子项目总览与架构
+│   └── STRATEGY_GUIDE.md     ← 期权策略与状态机指南
+├── dca/                      ← DCA 定投系统 (独立项目, 当前休眠)
+└── quant/
+    ├── run_real.py           ← 实盘交易引擎入口 (阿里云生产主进程)
+    ├── trading/              ← 核心实盘交易引擎 (23 个活跃模块, 含 pool_bridge/exit_rules/state)
+    ├── universe/             ← AssetScore v2 三层选股引擎 (已冻结, 生产库 universe.db, 14D 轮换)
+    ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
+    ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
+    ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
+    ├── scripts/              ← 13 个标准化运维与检验脚本 (code_check / deploy / healthcheck ...)
+    ├── data/                 ← 数据清洗与抓取工具 (data_cleaner / master_fetch / market_store ...)
+    ├── config/               ← 配置目录
+    ├── tests/                ← 单元与集成测试套件 (86 tests)
+    ├── docs/                 ← 5 份核心活文档 + reports 历史报告库:
+    │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
+    │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
+    │   ├── ROADMAP.md        ← 路线图与需求池
+    │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
+    │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则
+    │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟、标签台账)
+    ├── archive/              ← 统一历史弃用归档 (只读: selection_v30, oi_factor 等)
+    ├── xnlh-real.service     ← systemd 实盘引擎服务单元
+    ├── xnlh-dashboard.service← systemd Web 面板服务单元
+    └── requirements.txt
 ```
 
 ## 导航地图
 
 | 文档 | 内容 |
 |------|------|
-| `quant/docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、信号逻辑 |
-| `quant/docs/METHODOLOGY.md` | 回测方法论、验证体系 |
-| `quant/docs/ROADMAP.md` | 路线图、需求池、技术债 |
-| `quant/docs/DECISIONS.md` | 设计决策记录 + 故障复盘台账 |
-| `quant/docs/HYGIENE.md` | 仓库卫生规范 |
-| `quant/docs/BUG_AUDIT_20260823.md` | 三路深审发现台账与处置 (P0/P1 全闭环记录) |
-| `quant/universe/README.md` | AssetScore v2 模块清单 + 滚动盲测结果 |
-| `options/README.md` | 期权子项目模块架构 + 快速上手 |
+| `quant/docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、实盘流程、应急排查 |
+| `quant/docs/METHODOLOGY.md` | 回测方法论、策略验证体系、数据清洗与工程卫生准则 |
+| `quant/docs/ROADMAP.md` | 演进路线图、需求池、技术债与观察期评审点 |
+| `quant/docs/DECISIONS.md` | 架构设计决策记录 (DEC-001 ~ 最新) + 故障复盘台账 |
+| `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范 |
+| `quant/docs/reports/` | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
+| `quant/universe/README.md` | AssetScore v2 选股引擎清单 + 滚动盲测回测结果 |
+| `options/README.md` | 期权子项目架构、多腿策略、接口定义与快速上手 |
 | `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 |
-| `options/HANDOVER.md` | 期权子项目交接文档 (完整状态) |
-| `quant/selection/MODULE.md` | v3.0 选股雷达模块清单 |
+| `quant/README.md` | quant 核心永续量化模块总览 |
 
 ## Agent 快速上手
 
