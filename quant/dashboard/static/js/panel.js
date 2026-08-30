@@ -1536,3 +1536,90 @@ init();
 setInterval(pollFast, 2000);
 setInterval(pollMedium, 10000);
 setInterval(pollSlow, 30000);
+
+// ===== REAL-TIME SNOW PARTICLE ENGINE (2026-08-30) =====
+(function initSnowEngine() {
+  const canvas = document.getElementById('snow-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return;
+
+  let width = 0;
+  let height = 0;
+  let dpr = 1;
+  const flakes = [];
+  const FLAKE_COUNT = 85;
+
+  function resize() {
+    dpr = window.devicePixelRatio || 1;
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    canvas.style.width = width + 'px';
+    canvas.style.height = height + 'px';
+    ctx.scale(dpr, dpr);
+  }
+
+  function createFlake(randomY = true) {
+    return {
+      x: Math.random() * (width || window.innerWidth),
+      y: randomY ? Math.random() * (height || window.innerHeight) : -10,
+      r: Math.random() * 2.2 + 0.8,
+      alpha: Math.random() * 0.55 + 0.35,
+      speedY: Math.random() * 1.2 + 0.7,
+      speedX: Math.random() * 0.6 - 0.3,
+      angle: Math.random() * Math.PI * 2,
+      swaySpeed: Math.random() * 0.02 + 0.01,
+      swayRange: Math.random() * 1.2 + 0.4
+    };
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+
+  for (let i = 0; i < FLAKE_COUNT; i++) {
+    flakes.push(createFlake(true));
+  }
+
+  let animFrameId = null;
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    for (let i = 0; i < flakes.length; i++) {
+      const f = flakes[i];
+      f.angle += f.swaySpeed;
+      f.y += f.speedY;
+      f.x += f.speedX + Math.sin(f.angle) * f.swayRange;
+
+      if (f.y > height + 10) {
+        flakes[i] = createFlake(false);
+      }
+      if (f.x > width + 10) f.x = -10;
+      if (f.x < -10) f.x = width + 10;
+
+      ctx.beginPath();
+      ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2, false);
+      ctx.fillStyle = `rgba(235, 245, 255, ${f.alpha})`;
+      ctx.shadowBlur = f.r > 2.0 ? 3 : 0;
+      ctx.shadowColor = 'rgba(200, 230, 255, 0.7)';
+      ctx.fill();
+    }
+
+    if (!document.hidden) {
+      animFrameId = requestAnimationFrame(draw);
+    } else {
+      animFrameId = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && !animFrameId) {
+      animFrameId = requestAnimationFrame(draw);
+    }
+  });
+
+  animFrameId = requestAnimationFrame(draw);
+})();
+
