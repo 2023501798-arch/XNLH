@@ -56,6 +56,9 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     # 2026-08-29: 面板解耦拆出的静态文件 (css/js), Flask 默认 static 目录伺服
     ('quant/dashboard/static/css/panel.css', 'quant/dashboard/static/css/'),
     ('quant/dashboard/static/js/panel.js',  'quant/dashboard/static/js/'),
+    # 2026-08-30: 长安雪 2.5K 动态壁纸资源
+    ('quant/dashboard/static/img/wallpaper.jpg', 'quant/dashboard/static/img/'),
+    ('quant/dashboard/static/video/wallpaper.mp4', 'quant/dashboard/static/video/'),
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
