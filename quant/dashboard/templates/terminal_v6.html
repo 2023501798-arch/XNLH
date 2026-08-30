@@ -2,7 +2,7 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>XNLH Quant Terminal</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
 <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
@@ -12,7 +12,7 @@
 <link rel="manifest" href="/static/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260830g">
+<link rel="stylesheet" href="/static/css/panel.css?v=20260830h">
 </head>
 <body>
 
@@ -25,7 +25,7 @@
 <!-- TOAST CONTAINER -->
 <div id="toast-container"></div>
 
-<!-- TOP BAR -->
+<!-- TOP BAR (超透玻璃顶栏) -->
 <div id="topbar">
   <div class="tb-left">
     <div class="logo">
@@ -53,7 +53,7 @@
   </div>
 </div>
 
-<!-- PHASE BAR -->
+<!-- PHASE BAR (时段与入场倒计时) -->
 <div class="countdown-bar">
   <span class="phase-pill dim" id="phase-pill">--</span>
   <span class="countdown-label" id="countdown-label">NEXT WINDOW</span>
@@ -62,7 +62,7 @@
   <span class="countdown-ny" id="phase-ny">NY --:--</span>
 </div>
 
-<!-- STATS BAR -->
+<!-- STATS BAR (全局指标概览) -->
 <div class="stats-bar-wrapper">
   <div class="stats-bar">
     <div class="stat-cell">
@@ -93,8 +93,8 @@
   </div>
 </div>
 
-<!-- ROW 1: 核心作战主窗 (EQUITY / POSITION / RISK) -->
-<div class="grid row1 tab-sec active" data-tab="desk">
+<!-- 1. 核心作战区 (EQUITY / POSITIONS / RISK) -->
+<div class="grid row1">
   <!-- EQUITY -->
   <div class="panel" id="pnl-equity" style="position:relative">
     <div class="panel-title">EQUITY <span class="sub">实盘总资产</span></div>
@@ -124,8 +124,8 @@
   </div>
 </div>
 
-<!-- ROW 2: 市场行情与双模态策略信号矩阵 -->
-<div class="grid row-full tab-sec active" data-tab="markets">
+<!-- 2. 市场行情与双模态策略信号矩阵 (MARKETS & SIGNALS) -->
+<div class="grid row-full">
   <div class="panel" id="pnl-market-signals">
     <div class="panel-title">
       <span>MARKETS &amp; SIGNALS</span>
@@ -139,8 +139,8 @@
   </div>
 </div>
 
-<!-- ROW 3: 最近成交记录 (TRADES) -->
-<div class="grid row-full tab-sec" data-tab="trades">
+<!-- 3. 最近成交记录 (TRADE HISTORY) -->
+<div class="grid row-full">
   <div class="panel">
     <div class="panel-title">TRADE HISTORY <span class="sub" id="trades-sub">--</span></div>
     <div class="table-wrap">
@@ -152,109 +152,113 @@
   </div>
 </div>
 
-<!-- ROW 4: 统一策略规范与审计控制中心 -->
-<div class="grid row-full tab-sec active" data-tab="audit">
-  <div class="panel" id="pnl-audit-center">
-    <div class="audit-tabs-header">
-      <div class="audit-tabs">
-        <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
-        <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">5</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
-      </div>
-      <span class="audit-meta" id="params-ver-sub">--</span>
+<!-- 4. 策略执行规范 (STRATEGY SPECS) -->
+<div class="grid row-full">
+  <div class="panel">
+    <div class="panel-title">
+      <span>STRATEGY SPECIFICATION</span>
+      <span class="sub" id="params-ver-sub">dual_mode_1h v2.0 冻结参数</span>
     </div>
-
-    <!-- TAB 1: 策略执行规范 -->
-    <div class="audit-tab-content active" id="audit-tab-specs">
-      <div class="specs-grid">
-        <div class="spec-card">
-          <div class="spec-label">核心策略模型</div>
-          <div class="spec-val highlight" id="spec-factor">dual_mode_1h (双模态 1H 开盘系统)</div>
-          <div class="spec-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
-        </div>
-        <div class="spec-card">
-          <div class="spec-label">开盘入场窗口</div>
-          <div class="spec-val" id="spec-entry-windows">美股 14:00~16:59 UTC / 韩股 01:00~03:59 UTC</div>
-          <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
-        </div>
-        <div class="spec-card">
-          <div class="spec-label">双模态触发规则</div>
-          <div class="spec-val">模态A (下影扫荡 Wick≥0.38) · 模态B (动量突破 Body≥0.55)</div>
-          <div class="spec-desc">EMA21 均线顺势过滤，假突破回踩过滤</div>
-        </div>
-        <div class="spec-card">
-          <div class="spec-label">出场与止盈止损</div>
-          <div class="spec-val">持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3% · 止盈 15%</div>
-          <div class="spec-desc">追踪止损 1.5% · 每日 20:00 UTC EOD 强制平仓</div>
-        </div>
-        <div class="spec-card">
-          <div class="spec-label">资金管理与杠杆</div>
-          <div class="spec-val highlight">2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分 (各 20%)</div>
-          <div class="spec-desc">持仓上限 5 标的 · 动态风控熔断保护</div>
-        </div>
+    <div class="specs-grid">
+      <div class="spec-card">
+        <div class="spec-label">核心策略模型</div>
+        <div class="spec-val highlight" id="spec-factor">dual_mode_1h (双模态 1H 开盘系统)</div>
+        <div class="spec-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
       </div>
-      <div class="params-box" style="display:none">
-        <div id="param-hash-line"></div>
-        <div id="params-text"></div>
+      <div class="spec-card">
+        <div class="spec-label">开盘入场窗口</div>
+        <div class="spec-val" id="spec-entry-windows">美股 14:00~16:59 UTC / 韩股 01:00~03:59 UTC</div>
+        <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-label">双模态触发规则</div>
+        <div class="spec-val">模态A (下影扫荡 Wick≥0.38) · 模态B (动量突破 Body≥0.55)</div>
+        <div class="spec-desc">EMA21 均线顺势过滤，假突破回踩过滤</div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-label">出场与止盈止损</div>
+        <div class="spec-val">持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3% · 止盈 15%</div>
+        <div class="spec-desc">追踪止损 1.5% · 每日 20:00 UTC EOD 强制平仓</div>
+      </div>
+      <div class="spec-card">
+        <div class="spec-label">资金管理与杠杆</div>
+        <div class="spec-val highlight">2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分 (各 20%)</div>
+        <div class="spec-desc">持仓上限 5 标的 · 动态风控熔断保护</div>
       </div>
     </div>
+    <div class="params-box" style="display:none">
+      <div id="param-hash-line"></div>
+      <div id="params-text"></div>
+    </div>
+  </div>
+</div>
 
-    <!-- TAB 2: 系统与存储监控 -->
-    <div class="audit-tab-content" id="audit-tab-system">
-      <div class="sys-dashboard-grid">
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">服务进程与宿主机 (SERVICES &amp; HOST)</div>
-          <div id="sysinfo-body"></div>
-        </div>
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">K线数据新鲜度 (DATA FRESHNESS · alpha_os.db)</div>
-          <div id="fresh-body"></div>
-        </div>
-        <div class="sys-sub-panel">
-          <div class="sys-sub-title">SQLite 数据库资产 (STORAGE)</div>
-          <div id="dc-body"></div>
-        </div>
+<!-- 5. 系统健康与存储监控 (SYSTEM & STORAGE) -->
+<div class="grid row-full">
+  <div class="panel">
+    <div class="panel-title">
+      <span>SYSTEM &amp; STORAGE MONITOR</span>
+      <span class="sub">服务进程 · 数据新鲜度 · SQLite 存储</span>
+    </div>
+    <div class="sys-dashboard-grid">
+      <div class="sys-sub-panel">
+        <div class="sys-sub-title">服务进程与宿主机 (SERVICES &amp; HOST)</div>
+        <div id="sysinfo-body"></div>
+      </div>
+      <div class="sys-sub-panel">
+        <div class="sys-sub-title">K线数据新鲜度 (DATA FRESHNESS · alpha_os.db)</div>
+        <div id="fresh-body"></div>
+      </div>
+      <div class="sys-sub-panel">
+        <div class="sys-sub-title">SQLite 数据库资产 (STORAGE)</div>
+        <div id="dc-body"></div>
       </div>
     </div>
+  </div>
+</div>
 
-    <!-- TAB 3: 14D 轮换池 -->
-    <div class="audit-tab-content" id="audit-tab-pool">
-      <div class="table-wrap">
-        <table class="trades-table">
-          <thead><tr><th>SYM</th><th>WEIGHT</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
-          <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
-        </table>
-      </div>
-      <div class="pool-footer-meta">
-        <div id="pool-meta">--</div>
-        <div id="rot-body">--</div>
-      </div>
+<!-- 6. 14D 轮换池 (TRADING POOL) -->
+<div class="grid row-full">
+  <div class="panel">
+    <div class="panel-title">
+      <span>TRADING POOL &amp; ROTATION</span>
+      <span class="sub">universe 桥接 · 14D 自动轮换调度</span>
     </div>
-
-    <!-- TAB 4: 信号流水 -->
-    <div class="audit-tab-content" id="audit-tab-siglog">
-      <div class="log-box" id="siglog"></div>
+    <div class="table-wrap">
+      <table class="trades-table">
+        <thead><tr><th>SYM</th><th>WEIGHT</th><th>TICK</th><th>MINQTY</th><th>SRC</th><th>Q分</th><th>EXP30D</th><th>LC</th></tr></thead>
+        <tbody id="pool-body"><tr><td colspan="8">--</td></tr></tbody>
+      </table>
     </div>
+    <div class="pool-footer-meta" style="margin-top:8px;font-size:10px;color:var(--text3);display:flex;justify-content:space-between;flex-wrap:wrap;gap:6px">
+      <div id="pool-meta">--</div>
+      <div id="rot-body">--</div>
+    </div>
+  </div>
+</div>
 
-    <!-- TAB 5: 决策日志 -->
-    <div class="audit-tab-content" id="audit-tab-declog">
-      <div class="log-box" id="declog"></div>
+<!-- 7. 实时审计流 (LOGS) -->
+<div class="grid row-full">
+  <div class="panel">
+    <div class="panel-title">
+      <span>REAL-TIME AUDIT STREAM</span>
+      <span class="sub">信号生成历史 · 实盘决策执行流水</span>
+    </div>
+    <div class="sys-dashboard-grid">
+      <div class="sys-sub-panel">
+        <div class="sys-sub-title">信号流水 (SIGNAL LOG · <span id="siglog-count">0</span>)</div>
+        <div class="log-box" id="siglog"></div>
+      </div>
+      <div class="sys-sub-panel">
+        <div class="sys-sub-title">决策流水 (DECISION LOG · <span id="declog-count">0</span>)</div>
+        <div class="log-box" id="declog"></div>
+      </div>
     </div>
   </div>
 </div>
 
 <div class="preview-banner" style="display:none"></div>
 
-<!-- MOBILE DOCK NAVIGATION BAR (纯净毛玻璃底部导航) -->
-<nav id="mobile-tab">
-  <a href="#" data-tab="desk" class="active">战况</a>
-  <a href="#" data-tab="markets">行情</a>
-  <a href="#" data-tab="trades">交易</a>
-  <a href="#" data-tab="audit">规范</a>
-</nav>
-
-<script src="/static/js/panel.js?v=20260830g"></script>
+<script src="/static/js/panel.js?v=20260830h"></script>
 </body>
 </html>

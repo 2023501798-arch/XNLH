@@ -1,5 +1,5 @@
-/* XNLH Quant Terminal — 2.5K Ultra-Clear Glass Theme + Full Mobile Adaptation
- * 2026-08-30 重构: 桌面超透晶体 + 移动端全响应式触控架构
+/* XNLH Quant Terminal — 2.5K Ultra-Clear Unified Glass Dashboard
+ * 2026-08-30 重构: 纯粹连续超透长面板流 + 移动端自适应 (无底部悬浮条与分类折叠)
  */
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root {
@@ -44,6 +44,7 @@ body {
   touch-action: manipulation;
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
+  padding-bottom: 24px;
 }
 
 /* === 背景层: 2.5K 视频 + 实时落雪画布 + 柔和暗化 === */
@@ -78,7 +79,7 @@ body::before {
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
 
-/* === TOP BAR === */
+/* === TOP BAR (超透玻璃顶栏) === */
 #topbar {
   display: flex;
   align-items: center;
@@ -208,7 +209,7 @@ body::before {
   -webkit-backdrop-filter: blur(8px) saturate(1.1);
   backdrop-filter: blur(8px) saturate(1.1);
   border: 1px solid var(--glass-border);
-  padding: 10px 14px;
+  padding: 12px 14px;
   border-radius: 10px;
   position: relative;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.05);
@@ -434,50 +435,6 @@ body::before {
 .matrix-signal-pill.short { background: var(--red-dim); color: var(--red-soft); border: 1px solid var(--red); }
 .matrix-meta-sub { font-size: 9px; color: var(--text4); }
 
-/* === 5. AUDIT & CONTROL TABS === */
-.audit-tabs-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid var(--glass-line);
-  padding-bottom: 6px;
-  margin-bottom: 10px;
-}
-.audit-tabs {
-  display: flex;
-  gap: 6px;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-  scrollbar-width: none;
-}
-.audit-tabs::-webkit-scrollbar { display: none; }
-.audit-tab-btn {
-  background: var(--glass-inner);
-  border: 1px solid var(--glass-border);
-  color: var(--text3);
-  padding: 4px 10px;
-  border-radius: 4px;
-  font-size: 11px;
-  font-family: inherit;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-  transition: all .15s ease;
-}
-.audit-tab-btn:hover {
-  background: rgba(255, 255, 255, 0.05);
-  color: var(--text2);
-}
-.audit-tab-btn.active {
-  background: var(--cyan-dim);
-  border-color: var(--cyan);
-  color: var(--cyan);
-}
-.audit-meta { font-size: 9px; color: var(--text4); white-space: nowrap; }
-
-.audit-tab-content { display: none; }
-.audit-tab-content.active { display: block; }
-
 /* Specs Grid */
 .specs-grid {
   display: grid;
@@ -536,7 +493,6 @@ body::before {
 .trades-table th { text-align: left; padding: 5px 6px; color: var(--text3); font-size: 9px; border-bottom: 1px solid var(--glass-line); font-weight: 400; }
 .trades-table td { padding: 5px 6px; border-bottom: 1px solid var(--glass-line); font-variant-numeric: tabular-nums; }
 .trades-table tr:hover { background: rgba(255, 255, 255, 0.02); }
-.trades-cards { display: none !important; }
 .side-long { color: var(--green-soft); }
 .side-short { color: var(--red-soft); }
 .pnl-pos { color: var(--green-soft); }
@@ -557,110 +513,28 @@ body::before {
 .dc-meta { font-size: 9px; color: var(--text4); display: flex; gap: 6px; }
 
 /* =================================================== */
-/* === MOBILE FULL RESPONSIVE ADAPTATION (≤ 768px) === */
+/* === MOBILE RESPONSIVE RULES (≤ 768px) ============= */
 /* =================================================== */
-#mobile-tab { display: none; }
-
 @media (max-width: 768px) {
-  body { padding-bottom: 68px; }
-  
-  /* Topbar Mobile */
-  #topbar {
-    padding: 6px 12px;
-  }
+  #topbar { padding: 6px 12px; }
   .sys-mini { display: none; }
   .tb-mid .svc-txt { display: none; }
   .tb-mid .svc { gap: 8px; }
   #clock { font-size: 11px; }
   #today-pnl { font-size: 10px; }
   
-  /* Stats Bar Mobile: Horizontal Swipe / Compact Grid */
-  .stats-bar-wrapper {
-    padding: 4px 10px 0 10px;
-  }
-  .stats-bar {
-    grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
-  }
-  .stat-cell {
-    padding: 4px 6px;
-  }
-  .stat-cell-val {
-    font-size: 12px;
-  }
+  .stats-bar-wrapper { padding: 4px 10px 0 10px; }
+  .stats-bar { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .stat-cell { padding: 4px 6px; }
+  .stat-cell-val { font-size: 12px; }
   
-  /* Grid Rows Mobile */
-  .grid {
-    padding: 0 10px;
-    gap: 6px;
-    margin-bottom: 6px;
-  }
-  .row1 {
-    grid-template-columns: 1fr;
-  }
-  
-  /* Positions on mobile: 2-column compact grid */
-  .pos-container {
-    grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
-  }
-  .pos-col {
-    padding: 5px 6px;
-  }
-  
-  /* Tab Section Visibility on Mobile */
-  .tab-sec {
-    display: none !important;
-  }
-  .tab-sec.active {
-    display: grid !important;
-  }
-  
-  /* Mobile Bottom Floating Dock */
-  #mobile-tab {
-    display: flex;
-    position: fixed;
-    bottom: 0;
-    left: 0;
-    right: 0;
-    z-index: 999;
-    background: rgba(6, 12, 22, 0.92);
-    -webkit-backdrop-filter: blur(16px);
-    backdrop-filter: blur(16px);
-    border-top: 1px solid rgba(255, 255, 255, 0.08);
-    justify-content: space-around;
-    align-items: center;
-    padding: 6px 10px;
-    padding-bottom: max(8px, env(safe-area-inset-bottom));
-    box-shadow: 0 -4px 20px rgba(0, 0, 0, 0.4);
-  }
-  #mobile-tab a {
-    color: var(--text3);
-    text-decoration: none;
-    font-size: 11px;
-    font-weight: 400;
-    padding: 6px 14px;
-    border-radius: 6px;
-    transition: all .2s ease;
-  }
-  #mobile-tab a.active {
-    color: var(--cyan);
-    background: var(--cyan-dim);
-    font-weight: 500;
-  }
+  .grid { padding: 0 10px; gap: 6px; margin-bottom: 6px; }
+  .row1 { grid-template-columns: 1fr; }
+  .pos-container { grid-template-columns: repeat(2, 1fr); gap: 6px; }
+  .pos-col { padding: 5px 6px; }
 }
 
 @media (max-width: 420px) {
-  .pos-container {
-    grid-template-columns: 1fr;
-  }
-  .stats-bar {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (min-width: 769px) {
-  .tab-sec {
-    display: grid !important;
-  }
+  .pos-container { grid-template-columns: 1fr; }
+  .stats-bar { grid-template-columns: repeat(2, 1fr); }
 }
