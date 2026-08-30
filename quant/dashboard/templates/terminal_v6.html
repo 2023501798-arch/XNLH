@@ -2,17 +2,17 @@
 <html lang="zh">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
 <title>XNLH Quant Terminal</title>
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
 <link rel="apple-touch-icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='4' fill='%23000'/><text x='16' y='23' font-family='monospace' font-size='20' font-weight='bold' fill='%2300FF41' text-anchor='middle'>X</text></svg>">
 <meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
-<meta name="theme-color" content="#0b1322">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="theme-color" content="#060b14">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260830f">
+<link rel="stylesheet" href="/static/css/panel.css?v=20260830g">
 </head>
 <body>
 
@@ -31,14 +31,14 @@
     <div class="logo">
       <span class="dot"></span>
       <span class="txt">XNLH</span>
-      <span class="tag">REAL ENGINE</span>
+      <span class="tag">REAL</span>
     </div>
   </div>
   <div class="tb-mid">
     <div class="svc">
-      <span class="svc-dot" id="svc-data"><span class="dot"></span> DATA</span>
-      <span class="svc-dot" id="svc-real"><span class="dot"></span> REAL</span>
-      <span class="svc-dot" id="svc-dash"><span class="dot"></span> DASH</span>
+      <span class="svc-dot" id="svc-data"><span class="dot"></span> <span class="svc-txt">DATA</span></span>
+      <span class="svc-dot" id="svc-real"><span class="dot"></span> <span class="svc-txt">REAL</span></span>
+      <span class="svc-dot" id="svc-dash"><span class="dot"></span> <span class="svc-txt">DASH</span></span>
     </div>
     <div class="sys-mini">
       <div class="sys-mini-item">CPU <span id="sys-cpu">--</span></div>
@@ -56,38 +56,40 @@
 <!-- PHASE BAR -->
 <div class="countdown-bar">
   <span class="phase-pill dim" id="phase-pill">--</span>
-  <span class="countdown-label" id="countdown-label">NEXT ENTRY WINDOW</span>
+  <span class="countdown-label" id="countdown-label">NEXT WINDOW</span>
   <span class="countdown-val" id="countdown">--:--:--</span>
   <span class="countdown-sub" id="countdown-sub">--</span>
   <span class="countdown-ny" id="phase-ny">NY --:--</span>
 </div>
 
 <!-- STATS BAR -->
-<div class="stats-bar">
-  <div class="stat-cell">
-    <span class="stat-cell-label">TRADES</span>
-    <span class="stat-cell-val neutral" id="stat-trades">--</span>
-    <span class="stat-cell-sub">closed</span>
-  </div>
-  <div class="stat-cell">
-    <span class="stat-cell-label">WIN RATE</span>
-    <span class="stat-cell-val neutral" id="stat-winrate">--</span>
-    <span class="stat-cell-sub">--</span>
-  </div>
-  <div class="stat-cell">
-    <span class="stat-cell-label">PROFIT FACTOR</span>
-    <span class="stat-cell-val neutral" id="stat-pf">--</span>
-    <span class="stat-cell-sub">gross w / gross l</span>
-  </div>
-  <div class="stat-cell">
-    <span class="stat-cell-label">AVG WIN</span>
-    <span class="stat-cell-val neutral" id="stat-avgwin">--</span>
-    <span class="stat-cell-sub">--</span>
-  </div>
-  <div class="stat-cell">
-    <span class="stat-cell-label">AVG LOSS</span>
-    <span class="stat-cell-val neutral" id="stat-avgloss">--</span>
-    <span class="stat-cell-sub">--</span>
+<div class="stats-bar-wrapper">
+  <div class="stats-bar">
+    <div class="stat-cell">
+      <span class="stat-cell-label">TRADES</span>
+      <span class="stat-cell-val neutral" id="stat-trades">--</span>
+      <span class="stat-cell-sub">closed</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-cell-label">WIN RATE</span>
+      <span class="stat-cell-val neutral" id="stat-winrate">--</span>
+      <span class="stat-cell-sub">--</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-cell-label">PROFIT FACTOR</span>
+      <span class="stat-cell-val neutral" id="stat-pf">--</span>
+      <span class="stat-cell-sub">w / l</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-cell-label">AVG WIN</span>
+      <span class="stat-cell-val neutral" id="stat-avgwin">--</span>
+      <span class="stat-cell-sub">--</span>
+    </div>
+    <div class="stat-cell">
+      <span class="stat-cell-label">AVG LOSS</span>
+      <span class="stat-cell-val neutral" id="stat-avgloss">--</span>
+      <span class="stat-cell-sub">--</span>
+    </div>
   </div>
 </div>
 
@@ -105,7 +107,7 @@
       <span class="pill">--</span>
       <span id="eq-pos-count">Pos: 0</span>
     </div>
-    <svg class="svg-chart" id="eq-chart" height="52" style="margin-top:6px"></svg>
+    <svg class="svg-chart" id="eq-chart" height="48" style="margin-top:4px"></svg>
     <div id="eq-tooltip"></div>
   </div>
 
@@ -123,19 +125,21 @@
 </div>
 
 <!-- ROW 2: 市场行情与双模态策略信号矩阵 -->
-<div class="grid row-full tab-sec active" data-tab="desk">
+<div class="grid row-full tab-sec active" data-tab="markets">
   <div class="panel" id="pnl-market-signals">
     <div class="panel-title">
       <span>MARKETS &amp; SIGNALS</span>
       <span class="sub">实时行情 · 24H 走势 · 1H 双模态开盘信号</span>
     </div>
-    <div id="markets-signals-body"></div>
+    <div class="table-wrap">
+      <div id="markets-signals-body"></div>
+    </div>
     <div id="factor-bars" style="display:none"></div>
     <div id="markets-body" style="display:none"></div>
   </div>
 </div>
 
-<!-- ROW 3: 最近成交记录 (TRADES - 纯表格, 隐藏冗余重复行) -->
+<!-- ROW 3: 最近成交记录 (TRADES) -->
 <div class="grid row-full tab-sec" data-tab="trades">
   <div class="panel">
     <div class="panel-title">TRADE HISTORY <span class="sub" id="trades-sub">--</span></div>
@@ -148,8 +152,8 @@
   </div>
 </div>
 
-<!-- ROW 4: 统一策略规范与审计控制中心 (纯文本 Tab, 无多余 Emoji) -->
-<div class="grid row-full tab-sec active" data-tab="desk">
+<!-- ROW 4: 统一策略规范与审计控制中心 -->
+<div class="grid row-full tab-sec active" data-tab="audit">
   <div class="panel" id="pnl-audit-center">
     <div class="audit-tabs-header">
       <div class="audit-tabs">
@@ -243,14 +247,14 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<!-- MOBILE TAB BAR -->
+<!-- MOBILE DOCK NAVIGATION BAR (纯净毛玻璃底部导航) -->
 <nav id="mobile-tab">
   <a href="#" data-tab="desk" class="active">战况</a>
+  <a href="#" data-tab="markets">行情</a>
   <a href="#" data-tab="trades">交易</a>
-  <a href="#" data-tab="logs">日志</a>
-  <a href="#" data-tab="sys">系统</a>
+  <a href="#" data-tab="audit">规范</a>
 </nav>
 
-<script src="/static/js/panel.js?v=20260830e"></script>
+<script src="/static/js/panel.js?v=20260830g"></script>
 </body>
 </html>

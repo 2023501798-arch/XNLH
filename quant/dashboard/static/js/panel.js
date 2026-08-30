@@ -1041,24 +1041,23 @@ function setTab(name) {
   document.querySelectorAll('#mobile-tab a').forEach(a => {
     a.classList.toggle('active', a.dataset.tab === name);
   });
-  // 性能优化: 切换 Tab 时立即按需重绘目标视图
   if (name === 'trades') {
     renderTrades();
+  } else if (name === 'markets') {
     renderMarkets();
-  } else if (name === 'logs') {
-    renderSignals();
-    renderDecisions();
-  } else if (name === 'sys') {
+  } else if (name === 'audit') {
     renderSystemInfo();
     renderFreshness();
     renderDataCenter();
     renderParams();
-    renderRisk();
+    renderPool();
+    renderSignals();
+    renderDecisions();
   } else if (name === 'desk') {
     renderEquity();
     renderPositions();
-    renderFactorGauges();
-    renderPool();
+    renderRisk();
+    renderMarkets();
   }
   window.scrollTo({top: 0, behavior: 'smooth'});
 }
