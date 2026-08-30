@@ -1537,6 +1537,44 @@ setInterval(pollFast, 2000);
 setInterval(pollMedium, 10000);
 setInterval(pollSlow, 30000);
 
+// ===== BACKGROUND VIDEO CONTROLLER (2026-08-30) =====
+(function initVideoBg() {
+  const v = document.getElementById('bg-video');
+  if (!v) return;
+  v.muted = true;
+  v.defaultMuted = true;
+  v.playsInline = true;
+
+  function ensurePlay() {
+    if (v.paused) {
+      const p = v.play();
+      if (p && typeof p.catch === 'function') {
+        p.catch(() => {
+          const unlock = () => {
+            v.play().catch(() => {});
+            ['click', 'touchstart', 'keydown'].forEach(e => document.removeEventListener(e, unlock));
+          };
+          ['click', 'touchstart', 'keydown'].forEach(e => document.addEventListener(e, unlock, { once: true }));
+        });
+      }
+    }
+  }
+
+  ensurePlay();
+  window.addEventListener('load', ensurePlay);
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden && v.paused) {
+      v.play().catch(() => {});
+    }
+  });
+
+  v.addEventListener('ended', () => {
+    v.currentTime = 0;
+    v.play().catch(() => {});
+  });
+})();
+
 // ===== REAL-TIME SNOW PARTICLE ENGINE (2026-08-30) =====
 (function initSnowEngine() {
   const canvas = document.getElementById('snow-canvas');
