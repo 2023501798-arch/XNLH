@@ -1,5 +1,5 @@
-/* XNLH Quant Terminal — 2.5K Ultra-Clear Unified Glass Dashboard
- * 2026-08-30 重构: 纯粹连续超透长面板流 + 移动端自适应 (无底部悬浮条与分类折叠)
+/* XNLH Quant Terminal — 2.5K Ultra-Clear Glass Theme
+ * 2026-08-30 重构: 电脑端抽屉模式 + 手机端全展开 (100% 满宽自适应, 彻底解决缩放错位)
  */
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root {
@@ -32,15 +32,23 @@
   --text4: #64748B;
 }
 
-html { height: 100%; background: var(--bg-page); }
+html {
+  height: 100%;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
+  background: var(--bg-page);
+}
 body {
   min-height: 100%;
+  width: 100%;
+  max-width: 100vw;
+  overflow-x: hidden;
   background: transparent;
   color: var(--text);
   font-family: 'JetBrains Mono', 'Plus Jakarta Sans', ui-monospace, sans-serif;
   font-size: 13px;
   font-weight: 400;
-  overflow-x: hidden;
   touch-action: manipulation;
   scroll-behavior: smooth;
   -webkit-font-smoothing: antialiased;
@@ -53,8 +61,8 @@ body {
   inset: 0;
   z-index: -3;
   pointer-events: none;
-  width: 100%;
-  height: 100%;
+  width: 100vw;
+  height: 100vh;
   object-fit: cover;
   will-change: transform;
 }
@@ -63,6 +71,8 @@ body {
   inset: 0;
   z-index: 0;
   pointer-events: none;
+  width: 100vw;
+  height: 100vh;
 }
 body::before {
   content: '';
@@ -79,7 +89,7 @@ body::before {
 ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.12); border-radius: 2px; }
 ::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, 0.25); }
 
-/* === TOP BAR (超透玻璃顶栏) === */
+/* === TOP BAR (超透玻璃顶栏 · 满宽自适应) === */
 #topbar {
   display: flex;
   align-items: center;
@@ -92,6 +102,7 @@ body::before {
   position: sticky;
   top: 0;
   z-index: 100;
+  width: 100%;
   max-width: 2200px;
   margin: 0 auto;
 }
@@ -145,6 +156,7 @@ body::before {
   border-bottom: 1px solid var(--glass-line);
   font-size: 11px;
   color: var(--text3);
+  width: 100%;
   flex-wrap: wrap;
 }
 .phase-pill {
@@ -162,6 +174,7 @@ body::before {
 
 /* === STATS BAR === */
 .stats-bar-wrapper {
+  width: 100%;
   max-width: 2200px;
   margin: 0 auto 4px auto;
   padding: 6px 14px 0 14px;
@@ -170,6 +183,7 @@ body::before {
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   gap: 8px;
+  width: 100%;
 }
 .stat-cell {
   background: var(--glass);
@@ -182,6 +196,7 @@ body::before {
   flex-direction: column;
   align-items: center;
   text-align: center;
+  min-width: 0;
 }
 .stat-cell-label { font-size: 9px; color: var(--text3); letter-spacing: 0.5px; margin-bottom: 2px; }
 .stat-cell-val { font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
@@ -196,6 +211,7 @@ body::before {
   gap: 8px;
   margin-bottom: 8px;
   padding: 0 14px;
+  width: 100%;
   max-width: 2200px;
   margin-left: auto;
   margin-right: auto;
@@ -203,7 +219,7 @@ body::before {
 .row1 { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1.3fr) minmax(0, 1.1fr); }
 .row-full { grid-template-columns: 1fr; }
 
-/* === PANEL (超透毛玻璃) === */
+/* === PANEL (超透毛玻璃 · 满宽自适应) === */
 .panel {
   background: var(--glass);
   -webkit-backdrop-filter: blur(8px) saturate(1.1);
@@ -214,6 +230,10 @@ body::before {
   position: relative;
   box-shadow: 0 4px 20px rgba(0, 0, 0, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.05);
   transition: border-color .2s ease;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
 }
 .panel:hover {
   border-color: var(--glass-border-bright);
@@ -278,6 +298,7 @@ body::before {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
   gap: 6px;
+  width: 100%;
 }
 .pos-col {
   background: var(--glass-inner);
@@ -287,6 +308,7 @@ body::before {
   display: flex;
   flex-direction: column;
   gap: 3px;
+  min-width: 0;
 }
 .pos-col.active-long { border-color: var(--green); background: var(--green-dim); }
 .pos-col.active-short { border-color: var(--red); background: var(--red-dim); }
@@ -331,6 +353,7 @@ body::before {
   display: flex;
   flex-direction: column;
   gap: 6px;
+  width: 100%;
 }
 .risk-row {
   display: flex;
@@ -339,13 +362,14 @@ body::before {
   gap: 8px;
   font-size: 10px;
 }
-.risk-label { width: 85px; color: var(--text3); font-size: 10px; }
+.risk-label { width: 85px; color: var(--text3); font-size: 10px; flex-shrink: 0; }
 .risk-bar-wrap {
   flex: 1;
   height: 5px;
   background: rgba(255, 255, 255, 0.05);
   border-radius: 3px;
   overflow: hidden;
+  min-width: 40px;
 }
 .risk-bar-fill {
   height: 100%;
@@ -355,7 +379,7 @@ body::before {
 .risk-bar-fill.safe { background: var(--green-soft); }
 .risk-bar-fill.warn { background: var(--amber); }
 .risk-bar-fill.danger { background: var(--red-soft); }
-.risk-val { width: 85px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text2); }
+.risk-val { width: 85px; text-align: right; font-size: 10px; font-variant-numeric: tabular-nums; color: var(--text2); flex-shrink: 0; }
 .risk-status-pill {
   margin-top: 2px;
   padding: 4px 8px;
@@ -365,16 +389,23 @@ body::before {
   align-items: center;
   justify-content: center;
   gap: 4px;
+  width: 100%;
 }
 .risk-status-pill.active { background: var(--green-dim); color: var(--green-soft); border: 1px solid var(--green); }
 .risk-status-pill.suspended { background: var(--red-dim); color: var(--red-soft); border: 1px solid var(--red); }
 
-/* === 4. MARKETS & SIGNALS UNIFIED MATRIX === */
+/* === 4. MARKETS & SIGNALS === */
+.table-wrap {
+  width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
 .matrix-table {
   width: 100%;
   border-collapse: collapse;
   font-size: 11px;
-  min-width: 620px;
+  min-width: 600px;
 }
 .matrix-table th {
   text-align: left;
@@ -435,17 +466,48 @@ body::before {
 .matrix-signal-pill.short { background: var(--red-dim); color: var(--red-soft); border: 1px solid var(--red); }
 .matrix-meta-sub { font-size: 9px; color: var(--text4); }
 
+/* Mobile Market Cards */
+.matrix-cards-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 100%;
+}
+.mkt-card-mobile {
+  background: var(--glass-inner);
+  border: 1px solid var(--glass-border);
+  border-radius: 8px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+.mkt-card-row1 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.mkt-card-row2 {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+
 /* Specs Grid */
 .specs-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px;
+  width: 100%;
 }
 .spec-card {
   background: var(--glass-inner);
   border: 1px solid var(--glass-border);
   border-radius: 6px;
   padding: 8px 10px;
+  min-width: 0;
 }
 .spec-label { font-size: 9px; color: var(--text3); margin-bottom: 3px; }
 .spec-val { font-size: 11px; color: var(--text); line-height: 1.4; }
@@ -455,14 +517,16 @@ body::before {
 /* System Dashboard Grid */
 .sys-dashboard-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
   gap: 8px;
+  width: 100%;
 }
 .sys-sub-panel {
   background: var(--glass-inner);
   border: 1px solid var(--glass-border);
   border-radius: 6px;
   padding: 8px 10px;
+  min-width: 0;
 }
 .sys-sub-title { font-size: 9px; color: var(--cyan); letter-spacing: 0.5px; margin-bottom: 6px; }
 
@@ -488,11 +552,11 @@ body::before {
 .log-status.FLAT { background: rgba(255,255,255,0.04); color: var(--text4); }
 
 /* Trades Table */
-.table-wrap { overflow-x: auto; max-height: 320px; -webkit-overflow-scrolling: touch; }
-.trades-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 500px; }
+.trades-table { width: 100%; border-collapse: collapse; font-size: 11px; min-width: 480px; }
 .trades-table th { text-align: left; padding: 5px 6px; color: var(--text3); font-size: 9px; border-bottom: 1px solid var(--glass-line); font-weight: 400; }
 .trades-table td { padding: 5px 6px; border-bottom: 1px solid var(--glass-line); font-variant-numeric: tabular-nums; }
 .trades-table tr:hover { background: rgba(255, 255, 255, 0.02); }
+.trades-cards { display: none !important; }
 .side-long { color: var(--green-soft); }
 .side-short { color: var(--red-soft); }
 .pnl-pos { color: var(--green-soft); }
@@ -513,25 +577,93 @@ body::before {
 .dc-meta { font-size: 9px; color: var(--text4); display: flex; gap: 6px; }
 
 /* =================================================== */
-/* === MOBILE RESPONSIVE RULES (≤ 768px) ============= */
+/* === 电脑端抽屉模式 vs 手机端全展开规则 ============= */
 /* =================================================== */
+
+/* 电脑端 (> 768px): 保留 Tab 抽屉模式 */
+@media (min-width: 769px) {
+  .desktop-only { display: flex !important; }
+  .mobile-only { display: none !important; }
+  .audit-tabs-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    border-bottom: 1px solid var(--glass-line);
+    padding-bottom: 6px;
+    margin-bottom: 10px;
+  }
+  .audit-tabs {
+    display: flex;
+    gap: 6px;
+  }
+  .audit-tab-btn {
+    background: var(--glass-inner);
+    border: 1px solid var(--glass-border);
+    color: var(--text3);
+    padding: 4px 10px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-family: inherit;
+    cursor: pointer;
+    white-space: nowrap;
+    transition: all .15s ease;
+  }
+  .audit-tab-btn:hover {
+    background: rgba(255, 255, 255, 0.05);
+    color: var(--text2);
+  }
+  .audit-tab-btn.active {
+    background: var(--cyan-dim);
+    border-color: var(--cyan);
+    color: var(--cyan);
+  }
+  .audit-tab-content { display: none; }
+  .audit-tab-content.active { display: block; }
+}
+
+/* 手机端 (≤ 768px): 100% 满宽 + 直接全部展开平铺 */
 @media (max-width: 768px) {
-  #topbar { padding: 6px 12px; }
+  .desktop-only { display: none !important; }
+  .mobile-only { display: block !important; }
+  
+  #topbar { padding: 6px 10px; }
   .sys-mini { display: none; }
   .tb-mid .svc-txt { display: none; }
-  .tb-mid .svc { gap: 8px; }
+  .tb-mid .svc { gap: 6px; }
   #clock { font-size: 11px; }
   #today-pnl { font-size: 10px; }
   
-  .stats-bar-wrapper { padding: 4px 10px 0 10px; }
+  .stats-bar-wrapper { padding: 4px 8px 0 8px; }
   .stats-bar { grid-template-columns: repeat(3, 1fr); gap: 6px; }
   .stat-cell { padding: 4px 6px; }
   .stat-cell-val { font-size: 12px; }
   
-  .grid { padding: 0 10px; gap: 6px; margin-bottom: 6px; }
+  .grid { padding: 0 8px; gap: 6px; margin-bottom: 6px; }
   .row1 { grid-template-columns: 1fr; }
   .pos-container { grid-template-columns: repeat(2, 1fr); gap: 6px; }
   .pos-col { padding: 5px 6px; }
+  
+  /* 手机端审计面板: 自动平铺全展开 */
+  .audit-tab-content {
+    display: block !important;
+    margin-bottom: 12px;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--glass-line);
+  }
+  .audit-tab-content:last-child {
+    border-bottom: none;
+    margin-bottom: 0;
+    padding-bottom: 0;
+  }
+  .panel-section-title {
+    font-size: 11px;
+    color: var(--cyan);
+    font-weight: 500;
+    letter-spacing: 0.5px;
+    margin-bottom: 6px;
+    padding-bottom: 3px;
+    border-bottom: 1px dashed var(--glass-line);
+  }
 }
 
 @media (max-width: 420px) {

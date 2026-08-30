@@ -288,26 +288,33 @@ async function fetchMarketRadar() {
 // =====================
 // RENDER: Markets & Dual-Mode Signals Unified Matrix (2026-08-30)
 // =====================
+// =====================
+// RENDER: Markets & Dual-Mode Signals (电脑端表格 · 手机端自适应卡片)
+// =====================
 const MKT_STATE = { bull: 'VOL BREAKOUT', bear: 'VOL BREAKDOWN', chop: 'LOW VOL CHOP', neutral: 'RANGE' };
 function renderMarkets() {
   const el = document.getElementById('markets-signals-body');
   if (!el) return;
   const symbols = poolSyms();
-  let html = `
-    <table class="matrix-table">
-      <thead>
-        <tr>
-          <th>标的与权重</th>
-          <th>最新标记价</th>
-          <th>24H 涨跌</th>
-          <th>量能异动</th>
-          <th>24H 迷你走势</th>
-          <th>1H 双模态开盘信号</th>
-          <th>止损预测参考</th>
-        </tr>
-      </thead>
-      <tbody>
+
+  let tableHTML = `
+    <div class="desktop-only table-wrap">
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th>标的与权重</th>
+            <th>最新标记价</th>
+            <th>24H 涨跌</th>
+            <th>量能异动</th>
+            <th>24H 迷你走势</th>
+            <th>1H 双模态开盘信号</th>
+            <th>止损预测参考</th>
+          </tr>
+        </thead>
+        <tbody>
   `;
+
+  let cardsHTML = `<div class="mobile-only matrix-cards-wrap">`;
 
   symbols.forEach(sym => {
     const live = DATA.prices[sym];
@@ -364,7 +371,8 @@ function renderMarkets() {
     const badge = rad.badge || 'neutral';
     const surgeHTML = rad.vol_surge ? `<span class="matrix-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : '';
 
-    html += `
+    // Desktop table row
+    tableHTML += `
       <tr>
         <td>
           <span class="matrix-sym">${sym}</span>
@@ -388,10 +396,37 @@ function renderMarkets() {
         </td>
       </tr>
     `;
+
+    // Mobile responsive card (100% width, no overflow)
+    cardsHTML += `
+      <div class="mkt-card-mobile">
+        <div class="mkt-card-row1">
+          <div style="display:flex;align-items:center;gap:6px">
+            <span class="matrix-sym">${sym}</span>
+            <span class="matrix-w">${poolWeight(sym)}</span>
+            ${surgeHTML}
+          </div>
+          <div style="text-align:right">
+            <span class="matrix-price ${priceFlash}">${price > 0 ? fmtPrice(price) : '--'}</span>
+            <span class="matrix-chg ${chg24 >= 0 ? 'pos' : 'neg'}" style="margin-left:4px">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span>
+          </div>
+        </div>
+        <div class="mkt-card-row2">
+          <div style="width:90px;height:24px">${sparkHTML}</div>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span class="matrix-signal-pill ${sigPillCls}">${sigText}</span>
+            <span style="font-size:9px;color:${factor.sl_price ? 'var(--red)' : 'var(--text4)'}">
+              ${factor.sl_price ? 'SL@' + slText : 'bar ' + barTime}
+            </span>
+          </div>
+        </div>
+      </div>
+    `;
   });
 
-  html += `</tbody></table>`;
-  el.innerHTML = html;
+  tableHTML += `</tbody></table></div>`;
+  cardsHTML += `</div>`;
+  el.innerHTML = tableHTML + cardsHTML;
 }
 function renderFactorGauges() {
   renderMarkets();
@@ -823,18 +858,26 @@ function renderPositions() {
 // =====================
 // RENDER: Risk
 // =====================
+// =====================
+// RENDER: Risk (防 NaN / undefined 兜底)
+// =====================
 function renderRisk() {
-  const d = DATA.risk;
+  const d = DATA.risk || {};
   const el = document.getElementById('risk-body');
-  if (!d || !el) return;
+  if (!el) return;
 
   function barCls(pct) { return pct >= 80 ? 'danger' : pct >= 50 ? 'warn' : 'safe'; }
   const ddMax = (typeof d.max_drawdown_pct === 'number' && d.max_drawdown_pct > 0) ? d.max_drawdown_pct : 10;
-  const ddFill = Math.min((d.drawdown_pct / ddMax) * 100, 100);
+  const ddVal = (typeof d.drawdown_pct === 'number' && !isNaN(d.drawdown_pct)) ? d.drawdown_pct : 0;
+  const ddFill = Math.min((ddVal / ddMax) * 100, 100);
+
   const maxCL = (typeof d.max_consecutive_losses === 'number' && d.max_consecutive_losses > 0) ? d.max_consecutive_losses : 6;
-  const clFill = Math.min((d.consecutive_losses / maxCL) * 100, 100);
+  const clVal = (typeof d.consecutive_losses === 'number' && !isNaN(d.consecutive_losses)) ? d.consecutive_losses : 0;
+  const clFill = Math.min((clVal / maxCL) * 100, 100);
+
   const dlMax = (typeof d.max_daily_loss_pct === 'number' && d.max_daily_loss_pct > 0) ? d.max_daily_loss_pct : 5;
-  const dlFill = Math.min((Math.abs(d.daily_loss_pct) / dlMax) * 100, 100);
+  const dlVal = (typeof d.daily_loss_pct === 'number' && !isNaN(d.daily_loss_pct)) ? d.daily_loss_pct : 0;
+  const dlFill = Math.min((Math.abs(dlVal) / dlMax) * 100, 100);
 
   el.innerHTML = `
     <div class="risk-grid">
@@ -843,21 +886,21 @@ function renderRisk() {
         <div class="risk-bar-wrap">
           <div class="risk-bar-fill ${barCls(ddFill)}" style="width: ${ddFill.toFixed(1)}%"></div>
         </div>
-        <span class="risk-val">${fmt(d.drawdown_pct, 1)}% / ${fmt(ddMax, 0)}%</span>
+        <span class="risk-val">${fmt(ddVal, 1)}% / ${fmt(ddMax, 0)}%</span>
       </div>
       <div class="risk-row">
         <span class="risk-label">连亏熔断 (CL)</span>
         <div class="risk-bar-wrap">
           <div class="risk-bar-fill ${barCls(clFill)}" style="width: ${clFill.toFixed(1)}%"></div>
         </div>
-        <span class="risk-val">${d.consecutive_losses} / ${maxCL} 连亏</span>
+        <span class="risk-val">${clVal} / ${maxCL} 连亏</span>
       </div>
       <div class="risk-row">
         <span class="risk-label">日内止损 (DL)</span>
         <div class="risk-bar-wrap">
           <div class="risk-bar-fill ${barCls(dlFill)}" style="width: ${dlFill.toFixed(1)}%"></div>
         </div>
-        <span class="risk-val">${fmt(Math.abs(d.daily_loss_pct), 1)}% / ${fmt(dlMax, 0)}%</span>
+        <span class="risk-val">${fmt(Math.abs(dlVal), 1)}% / ${fmt(dlMax, 0)}%</span>
       </div>
       <div class="risk-status-pill ${d.is_stopped ? 'suspended' : 'active'}">
         ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● ACTIVE — 风控全部通过 (2x CROSS)'}
