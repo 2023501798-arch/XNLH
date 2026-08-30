@@ -11,8 +11,8 @@
 <meta name="theme-color" content="#0b1322">
 <link rel="manifest" href="/static/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260830d">
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/static/css/panel.css?v=20260830e">
 </head>
 <body>
 
@@ -122,7 +122,7 @@
   </div>
 </div>
 
-<!-- ROW 2: 市场行情与双模态策略信号矩阵 (MARKETS & SIGNALS 深度融合, 消灭黑长条) -->
+<!-- ROW 2: 市场行情与双模态策略信号矩阵 -->
 <div class="grid row-full tab-sec active" data-tab="desk">
   <div class="panel" id="pnl-market-signals">
     <div class="panel-title">
@@ -135,7 +135,7 @@
   </div>
 </div>
 
-<!-- ROW 3: 最近成交记录 (TRADES) -->
+<!-- ROW 3: 最近成交记录 (TRADES - 纯表格, 隐藏冗余重复行) -->
 <div class="grid row-full tab-sec" data-tab="trades">
   <div class="panel">
     <div class="panel-title">TRADE HISTORY <span class="sub" id="trades-sub">--</span></div>
@@ -145,20 +145,19 @@
         <tbody id="trades-body"></tbody>
       </table>
     </div>
-    <div class="trades-cards" id="trades-cards"></div>
   </div>
 </div>
 
-<!-- ROW 4: 统一策略规范与审计控制中心 (TAB 切换, 彻底消灭散乱黑块与大留白) -->
+<!-- ROW 4: 统一策略规范与审计控制中心 (纯文本 Tab, 无多余 Emoji) -->
 <div class="grid row-full tab-sec active" data-tab="desk">
   <div class="panel" id="pnl-audit-center">
     <div class="audit-tabs-header">
       <div class="audit-tabs">
-        <button class="audit-tab-btn active" data-audit-tab="specs">🎯 策略执行规范</button>
-        <button class="audit-tab-btn" data-audit-tab="system">🖥️ 系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="pool">🔄 14D 轮换池 (<span id="audit-pool-count">5</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="siglog">📜 信号流水 (<span id="siglog-count">0</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="declog">⚡ 决策日志 (<span id="declog-count">0</span>)</button>
+        <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
+        <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
+        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">5</span>)</button>
+        <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
+        <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
       </div>
       <span class="audit-meta" id="params-ver-sub">--</span>
     </div>
@@ -252,6 +251,6 @@
   <a href="#" data-tab="sys">系统</a>
 </nav>
 
-<script src="/static/js/panel.js?v=20260830d"></script>
+<script src="/static/js/panel.js?v=20260830e"></script>
 </body>
 </html>
