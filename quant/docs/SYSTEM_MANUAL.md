@@ -47,8 +47,11 @@
     (唯一运行时路径, Flask 模板目录相对 app.py; 2026-08-24 实测确认,
     旧 /opt/xnlh/dashboard/ 双路径布局已不存在; 模板已进 deploy.py 增量清单)
 
-本地 d:\XNLH\data\alpha_os.db
+本地 d:\XNLH\quant\data\alpha_os.db
   → 服务器 /opt/xnlh/data/alpha_os.db
+
+本地 d:\XNLH\quant\data\trading_log.db
+  → 服务器 /opt/xnlh/data/trading_log.db
 
 本地 d:\XNLH\.env
   → 服务器 /opt/xnlh/.env (含 BINANCE_API_KEY/SECRET + TELEGRAM_BOT_TOKEN/CHAT_ID)

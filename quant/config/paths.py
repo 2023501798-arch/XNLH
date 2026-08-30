@@ -13,10 +13,12 @@ CURRENT_FILE_DIR = Path(__file__).resolve().parent
 QUANT_DIR = CURRENT_FILE_DIR.parent
 PROJECT_ROOT = QUANT_DIR.parent
 
-# 2. 核心数据目录 (优先读取环境变量 XNLH_DATA_DIR，缺省自动对齐 PROJECT_ROOT/data)
+# 2. 核心数据目录 (优先环境变量 XNLH_DATA_DIR，其次探测实际存在的 data 路径)
 _ENV_DATA_DIR = os.environ.get('XNLH_DATA_DIR')
 if _ENV_DATA_DIR:
     DATA_DIR = Path(_ENV_DATA_DIR).resolve()
+elif (QUANT_DIR / 'data').exists():
+    DATA_DIR = (QUANT_DIR / 'data').resolve()
 else:
     DATA_DIR = (PROJECT_ROOT / 'data').resolve()
 

@@ -35,10 +35,14 @@ else:
 
 if os.environ.get('XNLH_DATA_DIR'):
     DATA_ROOT = Path(os.environ['XNLH_DATA_DIR'])
+elif (PROJECT_ROOT / 'data').exists() and any((PROJECT_ROOT / 'data').glob('*.db')):
+    DATA_ROOT = (PROJECT_ROOT / 'data').resolve()
+elif (PROJECT_ROOT / 'quant' / 'data').exists():
+    DATA_ROOT = (PROJECT_ROOT / 'quant' / 'data').resolve()
 elif os.name == 'posix':
     DATA_ROOT = Path(__file__).resolve().parents[2] / 'data'
 else:
-    DATA_ROOT = Path('D:/XNLH/data')
+    DATA_ROOT = Path('D:/XNLH/quant/data')
 
 # 数据库路径
 DB_ALPHA_OS = DATA_ROOT / 'alpha_os.db'

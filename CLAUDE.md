@@ -47,7 +47,6 @@
 XNLH/
 ├── AGENTS.md                 ← WSL 原生执行铁律与核心量化准则
 ├── CLAUDE.md                 ← 项目全局总览、架构地图与更新日志
-├── data/                     ← 核心 SQLite 数据库资产 (alpha_os / universe / stock_perp / trading_log)
 ├── options/                  ← 币安欧式期权子项目 (标准 Package 架构, 纯本地开发)
 │   ├── config.py             ← 期权配置
 │   ├── client/               ← API 客户端
@@ -62,23 +61,24 @@ XNLH/
 ├── dca/                      ← DCA 定投系统 (独立项目, 当前休眠)
 └── quant/
     ├── run_real.py           ← 实盘交易引擎入口 (阿里云生产主进程)
-    ├── trading/              ← 核心实盘交易引擎 (23 个活跃模块, 含 pool_bridge/exit_rules/state)
+    ├── trading/              ← 核心实盘交易引擎 (23 个活跃模块, 含 pool_bridge/exit_rules/state/alert)
     ├── universe/             ← AssetScore v2 三层选股引擎 (已冻结, 生产库 universe.db, 14D 轮换)
     ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
-    ├── scripts/              ← 13 个标准化运维与检验脚本 (code_check / deploy / healthcheck ...)
-    ├── data/                 ← 数据清洗与抓取工具 (data_cleaner / master_fetch / market_store ...)
-    ├── config/               ← 配置目录
+    ├── scripts/              ← 14 个标准化运维与检验脚本 (code_check / deploy / healthcheck ...)
+    ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
+    ├── config/               ← 配置目录 (paths / settings)
     ├── tests/                ← 单元与集成测试套件 (86 tests)
-    ├── docs/                 ← 5 份核心活文档 + reports 历史报告库:
+    ├── docs/                 ← 6 份核心活文档 + reports 历史报告库:
     │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
     │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
     │   ├── ROADMAP.md        ← 路线图与需求池
+    │   ├── MARKET_TAGS_202608.md ← 每日行情状态与观察期评审标签活台账
     │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
     │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则
-    │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟、标签台账)
-    ├── archive/              ← 统一历史弃用归档 (只读: selection_v30, oi_factor 等)
+    │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟)
+    ├── archive/              ← 统一历史弃用归档 (只读: selection_v30, oi_factor, xnlh-data 等)
     ├── xnlh-real.service     ← systemd 实盘引擎服务单元
     ├── xnlh-dashboard.service← systemd Web 面板服务单元
     └── requirements.txt
@@ -91,6 +91,7 @@ XNLH/
 | `quant/docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、实盘流程、应急排查 |
 | `quant/docs/METHODOLOGY.md` | 回测方法论、策略验证体系、数据清洗与工程卫生准则 |
 | `quant/docs/ROADMAP.md` | 演进路线图、需求池、技术债与观察期评审点 |
+| `quant/docs/MARKET_TAGS_202608.md` | 每日行情状态与观察期评审标签活台账 (9/23 评审点必备) |
 | `quant/docs/DECISIONS.md` | 架构设计决策记录 (DEC-001 ~ 最新) + 故障复盘台账 |
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范 |
 | `quant/docs/reports/` | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
