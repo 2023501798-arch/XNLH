@@ -117,53 +117,65 @@ function renderPool() {
       const u = score[p.symbol] || {};
       const w = p.weight != null ? (p.weight * 100).toFixed(0) + '%' : '--';
       const exp = u.exp != null ? (u.exp >= 0 ? '+' : '') + Number(u.exp).toFixed(2) + '%' : '--';
-      const expCol = u.exp != null ? (u.exp >= 0 ? '#2ebd85' : '#f6465d') : '';
-      return '<tr><td><b>' + p.symbol + '</b></td><td>' + w + '</td><td>' + p.step_size +
-             '</td><td>' + p.min_qty + '</td><td style="opacity:.65">' + p.source +
-             '</td><td>' + (u.q != null ? u.q : '--') +
-             '</td><td style="color:' + expCol + '">' + exp +
-             '</td><td style="opacity:.8">' + (u.lc || '--') + '</td></tr>';
+      const expCol = u.exp != null ? (u.exp >= 0 ? 'var(--green-soft)' : 'var(--red-soft)') : '';
+      return `<tr>
+        <td><b style="color:var(--text)">${p.symbol}</b></td>
+        <td><span style="color:var(--cyan)">${w}</span></td>
+        <td>${p.step_size || '--'}</td>
+        <td>${p.min_qty || '--'}</td>
+        <td style="color:var(--text3)">${p.source || '--'}</td>
+        <td>${u.q != null ? u.q : '--'}</td>
+        <td style="color:${expCol}">${exp}</td>
+        <td style="color:var(--text3)">${u.lc || '--'}</td>
+      </tr>`;
     }).join('');
     tb.innerHTML = rows || '<tr><td colspan="8" style="opacity:.6">未桥接 — 引擎运行代码默认池 SNDK/SPCX</td></tr>';
   }
-  const src = document.getElementById('pool-src');
-  if (src) src.textContent = d.pool_source || '';
-  startLiveWS();   // P-realtime: 池就绪后启动浏览器直连实时价 (幂等)
-  const meta = document.getElementById('pool-meta');
-  if (meta) {
+  startLiveWS();
+
+  // 渲染居中规整的三联元信息卡片
+  const gridEl = document.getElementById('pool-meta-grid');
+  if (gridEl) {
     const first = (d.pool || [])[0] || {};
-    // v6.5: Σw 完整性自检 — 权重和偏离 100% 立即变色 (桥接半写/脏数据一眼可见)
     const wSum = (d.pool || []).reduce((acc, p) => acc + (p.weight || 0), 0);
     const wOk = Math.abs(wSum - 1) < 0.001;
-    const wChip = (d.pool || []).length
-      ? ' · <span style="color:' + (wOk ? '#2ebd85' : '#f6465d') + '">Σw=' +
-        (wSum * 100).toFixed(1) + '%' + (wOk ? '' : ' ⚠ 偏离100%') + '</span>'
-      : '';
-    meta.innerHTML = '桥接写入: ' + (first.bridged_at || '--') +
-                     ' · 引擎装载于上次重启: ' + (d.engine_restarted_at || '--') + wChip;
-  }
-  const rb = document.getElementById('rot-body');
-  if (rb) {
+    const wChip = `<span style="color:${wOk ? 'var(--green-soft)' : 'var(--red-soft)'}">Σw=${(wSum * 100).toFixed(1)}% ${wOk ? '(正常)' : '⚠ 偏离'}</span>`;
+
     const r = d.rotation || {};
-    const next = r.next ? '<b>' + r.next + '</b> (还有 ' + r.days_until + ' 天)' : '--';
-    const states = (d.universe_states || []).map(s => s.state + ': ' + s.n).join(' · ');
-    const fresh = (d.alpha_freshness || []).map(f => {
-      const ok = f.age_h != null && f.age_h < 24;
-      return '<span style="color:' + (ok ? '#2ebd85' : '#f6465d') + '">' +
-             f.symbol + ' ' + (f.age_h != null ? f.age_h + 'h' : '?') + '</span>';
-    }).join(' · ');
+    const nextStr = r.next ? `${r.next} (还有 ${r.days_until} 天)` : '--';
+
     const sp = d.stock_perp || {};
     const spOk = sp.max_age_h != null && sp.max_age_h < 36;
-    rb.innerHTML =
-      '<div>下次轮换: ' + next + ' <span style="opacity:.55">(间隔 ' + (r.interval_days || 14) +
-      'D · 上次 ' + (r.last || '--') + ')</span></div>' +
-      '<div style="opacity:.55;font-size:10px">' + (r.cron || '') + '</div>' +
-      '<div style="margin-top:6px">alpha_os 池内: ' + (fresh || '--') + '</div>' +
-      '<div>stock_perp 选股库: ' + (sp.max_age_h != null
-        ? '<span style="color:' + (spOk ? '#2ebd85' : '#f6465d') + '">' + sp.max_age_h + 'h 前</span>'
-        : '--') + ' (' + (sp.symbols || '?') + ' 标的)</div>' +
-      '<div style="margin-top:6px;opacity:.8">universe: ' + (states || '--') + '</div>' +
-      (d.last_reload_log ? '<div style="opacity:.45;font-size:10px;margin-top:4px">reload: ' + esc(d.last_reload_log) + '</div>' : '');
+    const states = (d.universe_states || []).map(s => s.state + ': ' + s.n).join(' · ');
+
+    const fresh = (d.alpha_freshness || []).map(f => {
+      const ok = f.age_h != null && f.age_h < 24;
+      return `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'}">${f.symbol} ${f.age_h != null ? f.age_h + 'h' : '?'}</span>`;
+    }).join(' ');
+
+    const bridgedTime = first.bridged_at ? String(first.bridged_at).replace('T', ' ').slice(0, 19) : '--';
+    const restartTime = d.engine_restarted_at ? String(d.engine_restarted_at).replace('T', ' ').slice(0, 19) : '--';
+
+    gridEl.innerHTML = `
+      <div class="pool-meta-card">
+        <div class="pool-meta-card-title">14D 轮换调度</div>
+        <div class="pool-meta-card-row"><span>下次轮换:</span> <span class="highlight">${nextStr}</span></div>
+        <div class="pool-meta-card-row"><span>轮换周期:</span> <span>${r.interval_days || 14} 天 (${r.cron || '隔周一 00:00 UTC'})</span></div>
+        <div class="pool-meta-card-row"><span>上次轮换:</span> <span>${r.last || '--'}</span></div>
+      </div>
+      <div class="pool-meta-card">
+        <div class="pool-meta-card-title">桥接与权重完整性</div>
+        <div class="pool-meta-card-row"><span>权重分配:</span> <span>${wChip}</span></div>
+        <div class="pool-meta-card-row"><span>桥接写入:</span> <span>${bridgedTime}</span></div>
+        <div class="pool-meta-card-row"><span>引擎装载:</span> <span>${restartTime}</span></div>
+      </div>
+      <div class="pool-meta-card">
+        <div class="pool-meta-card-title">数据新鲜度与选股库</div>
+        <div class="pool-meta-card-row"><span>alpha_os 数据:</span> <span>${fresh || '--'}</span></div>
+        <div class="pool-meta-card-row"><span>stock_perp 选股:</span> <span style="color:${spOk ? 'var(--green-soft)' : 'var(--red-soft)'}">${sp.max_age_h != null ? sp.max_age_h + 'h 前' : '--'} (${sp.symbols || '?'} 标的)</span></div>
+        <div class="pool-meta-card-row"><span>universe 状态:</span> <span style="font-size:9px;color:var(--text3)">${states || '--'}</span></div>
+      </div>
+    `;
   }
 }
 

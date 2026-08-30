@@ -670,3 +670,41 @@ body::before {
   .pos-container { grid-template-columns: 1fr; }
   .stats-bar { grid-template-columns: repeat(2, 1fr); }
 }
+
+/* Pool Meta Grid (居中规整 3 列卡片流) */
+.pool-grid-meta {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+  width: 100%;
+}
+.pool-meta-card {
+  background: var(--glass-inner);
+  border: 1px solid var(--glass-border);
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.pool-meta-card-title {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--cyan);
+  letter-spacing: 0.5px;
+  margin-bottom: 2px;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--glass-line);
+}
+.pool-meta-card-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 10px;
+  color: var(--text3);
+}
+.pool-meta-card-row span.highlight {
+  color: var(--text);
+  font-weight: 500;
+}
