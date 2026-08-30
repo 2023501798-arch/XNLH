@@ -285,34 +285,48 @@ async function fetchMarketRadar() {
 
 // v6: 三合一市场面板 — 实时价(ccxt) + 24h% + 量能异动 + 状态徽章 + 48h sparkline
 // 取代原 TICKERS / MARKET RADAR / 1H PRICE TREND 三个独立面板
+// =====================
+// RENDER: Markets & Dual-Mode Signals Unified Matrix (2026-08-30)
+// =====================
 const MKT_STATE = { bull: 'VOL BREAKOUT', bear: 'VOL BREAKDOWN', chop: 'LOW VOL CHOP', neutral: 'RANGE' };
 function renderMarkets() {
-  const el = document.getElementById('markets-body');
+  const el = document.getElementById('markets-signals-body');
   if (!el) return;
-  const symbols = poolSyms(); // v6.2: 随池轮换
-  let html = '';
+  const symbols = poolSyms();
+  let html = `
+    <table class="matrix-table">
+      <thead>
+        <tr>
+          <th>标的与权重</th>
+          <th>最新标记价</th>
+          <th>24H 涨跌</th>
+          <th>量能异动</th>
+          <th>24H 迷你走势</th>
+          <th>1H 双模态开盘信号</th>
+          <th>止损预测参考</th>
+        </tr>
+      </thead>
+      <tbody>
+  `;
 
   symbols.forEach(sym => {
-    // 实时价优先 ccxt 缓存, 无则退回 radar 的收盘价
     const live = DATA.prices[sym];
     const rad = marketRadarData.find(r => r.symbol === sym) || {};
     const price = (live && live.last) || rad.price || 0;
     const chg24 = live ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : 0);
 
-    // 价格闪动 (沿袭 ticker 的 flash 语义)
-    let priceFlash = '', rowFlash = '';
+    let priceFlash = '';
     const prev = prevPrices[sym];
     if (prev !== undefined && prev !== price && price > 0) {
       priceFlash = price > prev ? 'price-up' : 'price-down';
-      rowFlash = price > prev ? 'row-flash-up' : 'row-flash-down';
     }
     if (price > 0) prevPrices[sym] = price;
 
-    // 48h sparkline (viewBox 缩放, 不依赖 clientWidth)
+    // Sparkline
     let sparkHTML = '';
     const data = DATA.priceHistory[sym];
     if (data && data.length >= 2) {
-      const w = 100, h = 36, pad = 2;
+      const w = 90, h = 24, pad = 1;
       const mn = Math.min(...data), mx = Math.max(...data);
       const range = mx - mn || 1;
       const pts = data.map((v, i) => [
@@ -324,32 +338,63 @@ function renderMarkets() {
       const last = pts[pts.length - 1];
       const c = poolColor(sym);
       sparkHTML = `
-        <svg class="mkt-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+        <svg class="matrix-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
           <defs><linearGradient id="mktGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c}" stop-opacity="0.12"/>
+            <stop offset="0%" stop-color="${c}" stop-opacity="0.22"/>
             <stop offset="100%" stop-color="${c}" stop-opacity="0"/>
           </linearGradient></defs>
           <path d="${area}" fill="url(#mktGrad_${sym})"/>
-          <path d="${line}" class="price-chart-line" stroke="${c}"/>
-          <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.6" fill="${c}" class="price-chart-dot" style="color:${c}"/>
+          <path d="${line}" stroke="${c}" stroke-width="1.5" fill="none"/>
+          <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.6" fill="${c}"/>
         </svg>`;
     } else {
-      sparkHTML = '<div class="mkt-spark"></div>';
+      sparkHTML = '<div class="matrix-spark"></div>';
     }
 
+    // Factor / Signal
+    const factor = (DATA.factors || []).find(f => f.symbol === sym) || {};
+    const sig = factor.signal || 'FLAT';
+    let sigPillCls = 'flat', sigText = '⚪ FLAT (待命)';
+    if (sig === 'LONG') { sigPillCls = 'long'; sigText = '🟢 LONG (多头)'; }
+    else if (sig === 'SHORT') { sigPillCls = 'short'; sigText = '🔴 SHORT (空头)'; }
+
+    const barTime = factor.bar ? String(factor.bar).replace('T', ' ').slice(5, 16) : '--';
+    const slText = factor.sl_price ? fmtPrice(factor.sl_price) : '--';
+
     const badge = rad.badge || 'neutral';
+    const surgeHTML = rad.vol_surge ? `<span class="matrix-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : '';
+
     html += `
-      <div class="mkt-row ${rowFlash}">
-        <span class="mkt-sym">${sym}</span>
-        <span class="mkt-price ${priceFlash}">${price > 0 ? fmtPrice(price) : '--'}</span>
-        <span class="mkt-chg ${chg24 >= 0 ? 'pos' : 'neg'}">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span>
-        ${rad.vol_surge ? `<span class="mkt-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : ''}
-        <span class="mkt-badge ${badge}">${MKT_STATE[badge]}</span>
-        ${sparkHTML}
-      </div>`;
+      <tr>
+        <td>
+          <span class="matrix-sym">${sym}</span>
+          <span class="matrix-w">${poolWeight(sym)}</span>
+        </td>
+        <td><span class="matrix-price ${priceFlash}">${price > 0 ? fmtPrice(price) : '--'}</span></td>
+        <td><span class="matrix-chg ${chg24 >= 0 ? 'pos' : 'neg'}">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span></td>
+        <td>
+          ${surgeHTML}
+          <span class="matrix-badge ${badge}">${MKT_STATE[badge]}</span>
+        </td>
+        <td>${sparkHTML}</td>
+        <td>
+          <span class="matrix-signal-pill ${sigPillCls}">${sigText}</span>
+          <span class="matrix-meta-sub" style="margin-left:6px">bar ${barTime}</span>
+        </td>
+        <td>
+          <span style="font-size: 11px; color: ${factor.sl_price ? 'var(--red)' : 'var(--text3)'}">
+            ${factor.sl_price ? 'SL@' + slText : '待触发'}
+          </span>
+        </td>
+      </tr>
+    `;
   });
 
-  el.innerHTML = html || emptyHTML('行情待接入');
+  html += `</tbody></table>`;
+  el.innerHTML = html;
+}
+function renderFactorGauges() {
+  renderMarkets();
 }
 
 // v6: 阶段条 + SESSION 详情 (原 SESSION & PARAMS 面板的状态逻辑, 输出到 phase bar)
@@ -540,39 +585,7 @@ function renderEquityChart() {
 // =====================
 // SVG: FACTOR GAUGE
 // =====================
-function renderFactorGauges() {
-  const container = document.getElementById('factor-bars');
-  if (!DATA.factors || DATA.factors.length === 0) {
-    // v6.5: 空态入场窗文案从 SESSIONS 派生 — 会话定义变更自动跟随
-    container.innerHTML = emptyHTML('信号引擎待命中 — 入场窗 ' +
-      ['US', 'KR'].map(k => k + ' ' + SESSIONS[k].entryText).join(' / ') + ' UTC');
-    return;
-  }
-  let html = '';
 
-  DATA.factors.forEach(f => {
-    const sig = f.signal || 'FLAT';
-    let sigColor = '#555', glow = '';
-    if (sig === 'LONG') { sigColor = '#00FF41'; glow = 'filter:drop-shadow(0 0 6px #00FF41)'; }
-    else if (sig === 'SHORT') { sigColor = '#FF073A'; glow = 'filter:drop-shadow(0 0 6px #FF073A)'; }
-
-    const barW = 200;
-    html += `
-      <div class="factor-row">
-        <span class="factor-sym">${f.symbol}</span>
-        <span style="font-size:10px;color:var(--text3);width:36px">${poolWeight(f.symbol)}</span>
-        <div style="flex:1;display:flex;align-items:center;gap:10px;font-size:10px;color:var(--text2)">
-          <span>bar ${String(f.bar).replace('T', ' ').slice(5, 16)}</span>
-          <span>SL@<span style="color:${sig === 'FLAT' ? 'var(--text3)' : 'var(--red)'}">${f.sl_price ? fmtPrice(f.sl_price) : '--'}</span></span>
-          <div style="flex:1;height:8px;background:#0a0a0a;border:1px solid #1a1a1a;border-radius:1px"></div>
-        </div>
-        <span class="factor-signal" style="color:${sigColor};${glow};font-weight:700">${sig}</span>
-      </div>
-    `;
-  });
-
-  container.innerHTML = html;
-}
 
 // =====================
 // STATE — track previous values for flash animation
@@ -745,67 +758,40 @@ function renderTrades() {
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
 }
 function renderPositions() {
-  // v6.2: 池内标的 ∪ 实际持仓 (轮换切换期, 已出池标的的存量仓位仍显示)
   const symbols = [...new Set([...poolSyms(), ...Object.keys(DATA.positions || {})])];
   let html = '<div class="pos-container">';
   symbols.forEach(sym => {
     const p = DATA.positions[sym];
+    const live = DATA.prices[sym];
+    const curPrice = (live && live.last) || (p && p.current_price) || 0;
     if (p && p.quantity > 0) {
       const sideClass = p.side === 'long' ? 'long' : 'short';
       const isPnlPos = p.pnl >= 0;
-
-      // PnL flash
       let pnlFlash = '';
       const prevP = prevPnl[sym];
       if (prevP !== undefined && Math.abs(prevP - p.pnl) > 0.001) {
-        pnlFlash = p.pnl > prevP ? 'pnl-flash-up' : 'pnl-flash-down';
+        pnlFlash = p.pnl > prevP ? 'flash-up' : 'flash-down';
       }
       prevPnl[sym] = p.pnl;
 
-      // TP/SL progress
       let tpslHTML = '';
       if (p.tp_price && p.sl_price) {
-        const isLong = p.side === 'long';
-        const tpDist = isLong ? (p.tp_price - p.current_price) / p.current_price * 100 : (p.current_price - p.tp_price) / p.current_price * 100;
-        const slDist = isLong ? (p.current_price - p.sl_price) / p.current_price * 100 : (p.sl_price - p.current_price) / p.current_price * 100;
-        // Progress: how close to TP (0-100%)
-        const totalRange = Math.abs(p.tp_price - p.sl_price);
-        const tpProgress = isLong
-          ? Math.max(0, Math.min(100, ((p.current_price - p.sl_price) / totalRange) * 100))
-          : Math.max(0, Math.min(100, ((p.sl_price - p.current_price) / totalRange) * 100));
-        const slProgress = 100 - tpProgress;
-
-        tpslHTML = `
-          <div class="tpsl-row">
-            <span class="tpsl-label" style="color:var(--green)">TP</span>
-            <span class="tpsl-price">${fmtPrice(p.tp_price)}</span>
-            <div class="tpsl-bar">
-              <div class="tpsl-bar-fill tp" style="width:${tpProgress.toFixed(0)}%"></div>
-              <div class="tpsl-bar-mid"></div>
-            </div>
-            <span class="tpsl-dist" style="color:var(--green-dim)">${tpDist >= 0 ? '-' : '+'}${fmt(Math.abs(tpDist), 1)}%</span>
-          </div>
-          <div class="tpsl-row">
-            <span class="tpsl-label" style="color:var(--red)">SL</span>
-            <span class="tpsl-price">${fmtPrice(p.sl_price)}</span>
-            <div class="tpsl-bar">
-              <div class="tpsl-bar-fill sl" style="width:${slProgress.toFixed(0)}%"></div>
-              <div class="tpsl-bar-mid"></div>
-            </div>
-            <span class="tpsl-dist" style="color:var(--red-dim)">${slDist >= 0 ? '-' : '+'}${fmt(Math.abs(slDist), 1)}%</span>
-          </div>`;
+        tpslHTML = `<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);margin-top:2px">
+          <span>SL: ${fmtPrice(p.sl_price)}</span>
+          <span>TP: ${fmtPrice(p.tp_price)}</span>
+        </div>`;
       }
 
-      html += `<div class="pos-col active ${sideClass}">
+      html += `<div class="pos-col active-${sideClass}">
         <div class="pos-col-sym">
           <span>${sym}</span>
           <span class="pos-col-side ${sideClass}">${p.side.toUpperCase()}</span>
         </div>
         <div class="pos-col-grid">
-          <span>Qty</span><span class="pos-col-val">${fmt(p.quantity, 3)}</span>
-          <span>Entry</span><span class="pos-col-val">${fmtPrice(p.entry_price)}</span>
-          <span>Now</span><span class="pos-col-val">${fmtPrice(p.current_price)}</span>
-          <span>Hold</span><span class="pos-col-val">${p.hold_str}</span>
+          <span>数量</span><span class="pos-col-val">${fmt(p.quantity, 3)}</span>
+          <span>开仓</span><span class="pos-col-val">${fmtPrice(p.entry_price)}</span>
+          <span>现价</span><span class="pos-col-val">${fmtPrice(curPrice)}</span>
+          <span>持仓</span><span class="pos-col-val">${p.hold_str}</span>
         </div>
         <div class="pos-col-pnl ${isPnlPos ? 'pos' : 'neg'} ${pnlFlash}">
           ${isPnlPos ? '+' : ''}$${fmt(p.pnl, 2)} (${isPnlPos ? '+' : ''}${fmt(p.pnl_pct, 1)}%)
@@ -813,64 +799,69 @@ function renderPositions() {
         ${tpslHTML}
       </div>`;
     } else {
-      html += `<div class="pos-col flat">
+      html += `<div class="pos-col">
         <div class="pos-col-sym">
           <span>${sym}</span>
           <span class="pos-col-side flat">FLAT</span>
         </div>
         <div class="pos-col-grid">
-          <span>Qty</span><span class="pos-col-val">0.000</span>
-          <span>Entry</span><span class="pos-col-val">--</span>
-          <span>Now</span><span class="pos-col-val">--</span>
-          <span>Hold</span><span class="pos-col-val">--</span>
+          <span>现价</span><span class="pos-col-val">${curPrice > 0 ? fmtPrice(curPrice) : '--'}</span>
+          <span>状态</span><span class="pos-col-val" style="color:var(--text3)">空仓待命</span>
         </div>
         <div class="pos-col-pnl flat">--</div>
       </div>`;
     }
   });
   html += '</div>';
-  document.getElementById('pos-body').innerHTML = html;
+  const el = document.getElementById('pos-body');
+  if (el) el.innerHTML = html;
 }
 
 // =====================
 // RENDER: Risk
 // =====================
+// =====================
+// RENDER: Risk
+// =====================
 function renderRisk() {
   const d = DATA.risk;
-  if (!d || !d.max_drawdown_pct) return;
+  const el = document.getElementById('risk-body');
+  if (!d || !el) return;
+
   function barCls(pct) { return pct >= 80 ? 'danger' : pct >= 50 ? 'warn' : 'safe'; }
-  function svgRiskBar(pct) {
-    const w = 100, h = 14;
-    const f = Math.max(0, Math.min(100, pct));
-    const cls = barCls(pct);
-    const color = cls === 'safe' ? '#00FF41' : cls === 'warn' ? '#FFB800' : '#FF073A';
-    return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><rect x="0" y="0" width="${w}" height="${h}" fill="#0a0a0a" rx="1"/><rect x="0" y="1" width="${(f).toFixed(1)}" height="${h-2}" fill="${color}" rx="0.5" opacity="0.8"/></svg>`;
-  }
+  const ddMax = (typeof d.max_drawdown_pct === 'number' && d.max_drawdown_pct > 0) ? d.max_drawdown_pct : 10;
+  const ddFill = Math.min((d.drawdown_pct / ddMax) * 100, 100);
+  const maxCL = (typeof d.max_consecutive_losses === 'number' && d.max_consecutive_losses > 0) ? d.max_consecutive_losses : 6;
+  const clFill = Math.min((d.consecutive_losses / maxCL) * 100, 100);
+  const dlMax = (typeof d.max_daily_loss_pct === 'number' && d.max_daily_loss_pct > 0) ? d.max_daily_loss_pct : 5;
+  const dlFill = Math.min((Math.abs(d.daily_loss_pct) / dlMax) * 100, 100);
 
-  const ddFill = Math.min((d.drawdown_pct / d.max_drawdown_pct) * 100, 100);
-  // v6 fix: 连亏进度条原先硬编码 0 — 永远显示空条, 2/3 连亏也看不出临近熔断
-  const maxCL = (typeof d.max_consecutive_losses === 'number' && d.max_consecutive_losses > 0) ? d.max_consecutive_losses : null;
-  const clFill = maxCL ? Math.min((d.consecutive_losses / maxCL) * 100, 100) : 0;
-  const dlFill = Math.min((Math.abs(d.daily_loss_pct) / d.max_daily_loss_pct) * 100, 100);
-
-  document.getElementById('risk-body').innerHTML = `
-    <div class="risk-row">
-      <span class="risk-label">DRAWDOWN</span>
-      <div class="risk-bar">${svgRiskBar(ddFill)}</div>
-      <span class="risk-val">${fmt(d.drawdown_pct,1)}% / ${fmt(d.max_drawdown_pct,0)}%</span>
-    </div>
-    <div class="risk-row">
-      <span class="risk-label">CONSEC.L</span>
-      <div class="risk-bar">${svgRiskBar(clFill)}</div>
-      <span class="risk-val">${maxCL ? d.consecutive_losses + '/' + maxCL : 'OFF'}</span>
-    </div>
-    <div class="risk-row">
-      <span class="risk-label">DAILY L</span>
-      <div class="risk-bar">${svgRiskBar(dlFill)}</div>
-      <span class="risk-val">${fmt(d.daily_loss_pct,1)}% / ${fmt(d.max_daily_loss_pct,0)}%</span>
-    </div>
-    <div class="risk-status ${d.is_stopped ? 'suspended' : 'active'}">
-      ${d.is_stopped ? '⛔ SUSPENDED — ' + esc(d.stop_reason) : '● ACTIVE — ALL CLEAR'}
+  el.innerHTML = `
+    <div class="risk-grid">
+      <div class="risk-row">
+        <span class="risk-label">最大回撤 (DD)</span>
+        <div class="risk-bar-wrap">
+          <div class="risk-bar-fill ${barCls(ddFill)}" style="width: ${ddFill.toFixed(1)}%"></div>
+        </div>
+        <span class="risk-val">${fmt(d.drawdown_pct, 1)}% / ${fmt(ddMax, 0)}%</span>
+      </div>
+      <div class="risk-row">
+        <span class="risk-label">连亏熔断 (CL)</span>
+        <div class="risk-bar-wrap">
+          <div class="risk-bar-fill ${barCls(clFill)}" style="width: ${clFill.toFixed(1)}%"></div>
+        </div>
+        <span class="risk-val">${d.consecutive_losses} / ${maxCL} 连亏</span>
+      </div>
+      <div class="risk-row">
+        <span class="risk-label">日内止损 (DL)</span>
+        <div class="risk-bar-wrap">
+          <div class="risk-bar-fill ${barCls(dlFill)}" style="width: ${dlFill.toFixed(1)}%"></div>
+        </div>
+        <span class="risk-val">${fmt(Math.abs(d.daily_loss_pct), 1)}% / ${fmt(dlMax, 0)}%</span>
+      </div>
+      <div class="risk-status-pill ${d.is_stopped ? 'suspended' : 'active'}">
+        ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● ACTIVE — 风控全部通过 (2x CROSS)'}
+      </div>
     </div>
   `;
 }
@@ -1528,6 +1519,18 @@ async function init() {
 }
 
 // Start
+
+  // Audit Center Tabs
+  document.querySelectorAll('.audit-tab-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const tabName = btn.dataset.auditTab;
+      document.querySelectorAll('.audit-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.audit-tab-content').forEach(c => {
+        c.classList.toggle('active', c.id === 'audit-tab-' + tabName);
+      });
+    });
+  });
+
 init();
 
 // Polling intervals
