@@ -1,8 +1,0 @@
-schema_version: 1
-module_path: dca_service
-title: DCA 定投交易系统（SPY 永续合约）
-scope:
-    - dca/
-source_files: []
-depends_on: []
-related_to: []
