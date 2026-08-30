@@ -4,8 +4,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; }
 :root {
   --bg-page: #040812;
-  --glass: rgba(10, 16, 28, 0.08);
-  --glass-strong: rgba(8, 14, 24, 0.18);
+  --glass: rgba(10, 16, 28, 0.10);
+  --glass-strong: rgba(8, 14, 24, 0.22);
   --glass-inner: rgba(255, 255, 255, 0.03);
   --glass-border: rgba(255, 255, 255, 0.07);
   --glass-border-bright: rgba(255, 255, 255, 0.18);
@@ -85,8 +85,8 @@ body::before {
   padding: 8px 20px;
   border-bottom: 1px solid var(--glass-line);
   background: var(--glass-strong);
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -138,8 +138,8 @@ body::before {
   gap: 10px;
   padding: 5px 16px;
   background: var(--glass);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
   border-bottom: 1px solid var(--glass-line);
   font-size: 11px;
   color: var(--text3);
@@ -168,8 +168,8 @@ body::before {
 }
 .stat-cell {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
   border: 1px solid var(--glass-border);
   border-radius: 8px;
   padding: 6px 8px;
@@ -201,8 +201,8 @@ body::before {
 /* === PANEL (超高透晶体毛玻璃) === */
 .panel {
   background: var(--glass);
-  -webkit-backdrop-filter: blur(6px) saturate(1.1);
-  backdrop-filter: blur(6px) saturate(1.1);
+  -webkit-backdrop-filter: blur(8px) saturate(1.15);
+  backdrop-filter: blur(8px) saturate(1.15);
   border: 1px solid var(--glass-border);
   padding: 10px 14px;
   border-radius: 10px;
