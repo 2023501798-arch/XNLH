@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET_TAGS活台账归位) + 路径解析器统一排雷(_has_valid_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
 > V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构(2.5K 60fps 长安雪无缝动态背景 + Canvas落雪粒子 + 10% 超透晶体毛玻璃 + 扁平雪系排版 + 行情/双模态信号矩阵合一 + 电脑端抽屉Tab/手机端100%满宽自适应全展开 + 14D轮换池三联卡片化 + renderRisk防NaN防御)
 > V26.4.4 | 2026-08-29 | run_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
 > V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws_feed删/pool_bridge确权) + BarWatch自动部署哨兵
