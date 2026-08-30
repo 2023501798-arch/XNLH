@@ -3,6 +3,19 @@
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-08-29 (补记 08-26~08-29: 选股参数两阶段调整 + DRAM 入池正规化 + 阿里云迁移 + 面板凭据)
 
+## 2026-08-30 (路径解析排雷 + 部署体检盲区收口 + 活文档归位)
+
+### [DEC-20260830-01] 统一路径解析器排雷与部署盲区收口 (2026-08-30)
+- **背景与根因**:
+  1. `paths.py` 原采用 `elif (QUANT_DIR / 'data').exists():` 粗暴判断目录存在性，在云端 `/opt/xnlh/quant/data/` 存在但主账本在 `/opt/xnlh/data/` 时存在潜在读库漂移风险；
+  2. `config/paths.py` 与 `config/settings.py` 此前未纳入 `deploy.py` 增量同步清单与 `healthcheck.py` MD5 巡检，处于“部署无通道、体检无监控”盲区；
+  3. `deploy.py` 本地清理了废弃的 `character.webp` 与独立 `snow.js` 后，云端副本未同步，导致 MD5 出现历史遗留漂移。
+- **实施对策**:
+  1. `paths.py` 与 `settings.py` 统一定义并采用 `and any(dir.glob('*.db'))` 真实存在性探测，确保云端精准定位 `/opt/xnlh/data/`，本地精准定位 `quant/data/`；
+  2. 将 `config/paths.py` 与 `config/settings.py` 纳入 `deploy.py` 增量同步清单；
+  3. 将 `config/paths.py`、`config/settings.py`、`panel.css`、`panel.js` 纳入 `healthcheck.py` PARITY 校验闭环；
+  4. 部署 `deploy.py` 与 `config/*` 至云端，消除 MD5 漂移，体检恢复 100% 绿色。
+
 ## 2026-08-26 ~ 08-29 (选股参数调整 + 迁移 + 面板安全)
 
 ### [DEC] 选股海选放宽: strong_pool_size 30 → 50 (2026-08-26, 用户拍板保留)

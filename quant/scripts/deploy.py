@@ -62,6 +62,9 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
+    # 2026-08-30: 统一路径与环境配置解析器进增量清单 (消除部署盲区)
+    ('quant/config/paths.py',            'quant/config/'),
+    ('quant/config/settings.py',         'quant/config/'),
 ]
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']

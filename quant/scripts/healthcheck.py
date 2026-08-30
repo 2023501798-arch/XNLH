@@ -44,6 +44,11 @@ PARITY_FILES = [
     'quant/dashboard/app.py',
     # 2026-08-24: 模板纳入漂移巡检 — 增量部署漏传模板时体检不再沉默
     'quant/dashboard/templates/terminal_v6.html',
+    # 2026-08-30: 面板静态件与配置解析器纳入全量一致性巡检
+    'quant/dashboard/static/css/panel.css',
+    'quant/dashboard/static/js/panel.js',
+    'quant/config/paths.py',
+    'quant/config/settings.py',
     'quant/scripts/deploy.py',
     'quant/scripts/heartbeat_real.py',
     'quant/scripts/_server_freshness_gate.py',
