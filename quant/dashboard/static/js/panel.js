@@ -587,19 +587,19 @@ function renderEquityChart() {
   svg.innerHTML = `
     <defs>
       <linearGradient id="eqGradGreen" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#00FF41" stop-opacity="0.15"/>
-        <stop offset="100%" stop-color="#00FF41" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#34D399" stop-opacity="0.25"/>
+        <stop offset="100%" stop-color="#34D399" stop-opacity="0"/>
       </linearGradient>
       <linearGradient id="eqGradRed" x1="0" y1="0" x2="0" y2="1">
-        <stop offset="0%" stop-color="#FF073A" stop-opacity="0.15"/>
-        <stop offset="100%" stop-color="#FF073A" stop-opacity="0"/>
+        <stop offset="0%" stop-color="#FB7185" stop-opacity="0.25"/>
+        <stop offset="100%" stop-color="#FB7185" stop-opacity="0"/>
       </linearGradient>
     </defs>
-    <line x1="0" y1="${baseY.toFixed(1)}" x2="${eqChartW}" y2="${baseY.toFixed(1)}" class="eq-baseline"/>
-    <text x="${(eqChartW-2)}" y="${(baseY-3).toFixed(1)}" class="eq-baseline-label" text-anchor="end">$${fmt(DATA.baseCapital, 0)}</text>
-    <path d="${areaPath}" fill="url(#${gradId})"/>
-    <path d="${linePath}" class="eq-chart-line ${isNeg ? 'neg' : ''}"/>
-    <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2.5" class="eq-chart-dot ${isNeg ? 'neg' : ''}"/>
+    <line x1="0" y1="${baseY.toFixed(1)}" x2="${eqChartW}" y2="${baseY.toFixed(1)}" class="eq-baseline" stroke="rgba(255,255,255,0.12)" stroke-dasharray="2 2" stroke-width="1"/>
+    <text x="${(eqChartW-2)}" y="${(baseY-3).toFixed(1)}" class="eq-baseline-label" fill="#94A3B8" font-size="8" text-anchor="end">$${fmt(DATA.baseCapital, 0)}</text>
+    <path d="${areaPath}" fill="url(#${gradId})" stroke="none"/>
+    <path d="${linePath}" class="eq-chart-line ${isNeg ? 'neg' : ''}" fill="none" stroke="${isNeg ? '#FB7185' : '#34D399'}" stroke-width="1.5"/>
+    <circle cx="${lastPt[0].toFixed(1)}" cy="${lastPt[1].toFixed(1)}" r="2.5" class="eq-chart-dot ${isNeg ? 'neg' : ''}" fill="${isNeg ? '#FB7185' : '#34D399'}"/>
     <rect x="0" y="0" width="${eqChartW}" height="${eqChartH}" fill="transparent" id="eq-hover-zone"/>
   `;
 

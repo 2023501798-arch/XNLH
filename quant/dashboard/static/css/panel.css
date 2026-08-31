@@ -279,8 +279,12 @@ body::before {
   border: 1px solid var(--glass-border);
 }
 .svg-chart { width: 100%; overflow: visible; }
-.eq-line { stroke: var(--green-soft); stroke-width: 1.5; fill: none; }
-.eq-line.neg { stroke: var(--red-soft); }
+.eq-baseline { stroke: rgba(255, 255, 255, 0.12); stroke-dasharray: 2 2; stroke-width: 1; }
+.eq-baseline-label { fill: var(--text3); font-size: 8px; font-variant-numeric: tabular-nums; }
+.eq-chart-line, .eq-line { stroke: var(--green-soft); stroke-width: 1.5; fill: none; }
+.eq-chart-line.neg, .eq-line.neg { stroke: var(--red-soft); fill: none; }
+.eq-chart-dot { fill: var(--green-soft); }
+.eq-chart-dot.neg { fill: var(--red-soft); }
 #eq-tooltip {
   position: absolute;
   display: none;
