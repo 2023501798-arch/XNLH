@@ -133,6 +133,17 @@ class AlphaHealthCenter:
         results = {}
 
         with get_connection(self.db_name_trading) as conn:
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS trades (
+                    ts TEXT, trade_id TEXT, symbol TEXT,
+                    direction TEXT, alpha_name TEXT,
+                    entry_price REAL, exit_price REAL,
+                    entry_time TEXT, exit_time TEXT,
+                    exit_type TEXT, pnl REAL, pnl_pct REAL,
+                    fee_total REAL, score REAL, confidence REAL,
+                    reason TEXT, signal_period TEXT, funding_paid REAL DEFAULT 0, signal_open_price REAL DEFAULT 0
+                )
+            ''')
             for sym in UNIVERSE:
                 try:
                     # 取最近 30 天交易记录计算胜率
@@ -171,7 +182,7 @@ class AlphaHealthCenter:
                     }
 
                 except Exception as e:
-                    results[sym] = {'error': str(e), 'health': 0, 'status': 'Critical'}
+                    results[sym] = {'error': str(e), 'health': None, 'status': 'Error'}
 
         # 只对有足量样本的标的取均值; 全部 NoData 时视为健康 (无判决数据 ≠ 异常)
         valid_healths = [v.get('health') for v in results.values()

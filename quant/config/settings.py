@@ -22,16 +22,9 @@ from pathlib import Path
 # 路径配置
 # ============================================================
 
-# 项目根目录
-# 2026-08-23 服务器实测: 硬编码 Win 盘符默认值在无 env 的 Linux 进程 (cron/手动
-# run_daily) 里被当相对路径处理, 在 cwd 下建出 "D:" 目录树 (桥接静默写歪) —
-# posix 且无 env 时回退模块相对路径 (config/settings.py → quant / XNLH根/data)
-if os.environ.get('XNLH_ROOT'):
-    PROJECT_ROOT = Path(os.environ['XNLH_ROOT'])
-elif os.name == 'posix':
-    PROJECT_ROOT = Path(__file__).resolve().parents[1]
-else:
-    PROJECT_ROOT = Path('D:/XNLH/quant')
+CURRENT_FILE_DIR = Path(__file__).resolve().parent
+QUANT_DIR = CURRENT_FILE_DIR.parent
+PROJECT_ROOT = QUANT_DIR.parent
 
 def _has_valid_db(p: Path) -> bool:
     try:
@@ -40,15 +33,13 @@ def _has_valid_db(p: Path) -> bool:
         return False
 
 if os.environ.get('XNLH_DATA_DIR'):
-    DATA_ROOT = Path(os.environ['XNLH_DATA_DIR'])
+    DATA_ROOT = Path(os.environ['XNLH_DATA_DIR']).resolve()
 elif _has_valid_db(PROJECT_ROOT / 'data'):
     DATA_ROOT = (PROJECT_ROOT / 'data').resolve()
-elif _has_valid_db(PROJECT_ROOT / 'quant' / 'data'):
-    DATA_ROOT = (PROJECT_ROOT / 'quant' / 'data').resolve()
-elif os.name == 'posix':
-    DATA_ROOT = Path(__file__).resolve().parents[2] / 'data'
+elif _has_valid_db(QUANT_DIR / 'data'):
+    DATA_ROOT = (QUANT_DIR / 'data').resolve()
 else:
-    DATA_ROOT = Path('D:/XNLH/quant/data')
+    DATA_ROOT = (PROJECT_ROOT / 'data').resolve()
 
 # 数据库路径
 DB_ALPHA_OS = DATA_ROOT / 'alpha_os.db'

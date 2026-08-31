@@ -3,6 +3,21 @@
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-08-30 (补记 08-30: 仓库卫生三轮审计闭环 + stable-live 重钉 + .qoder 退追踪 + git identity 修正)
 
+## 2026-08-31 (健康分数误熔断排查 + settings.py 根路径与 db.py 解析器彻底归一)
+
+### [DEC-20260831-01] settings.py 根路径校准与 health_score 假熔断彻底排雷 (2026-08-31)
+- **现象**: 面板风控区报 `⛔ 触发熔断 — 健康分数 0 低于限制 40`，引擎处于 `KILL SWITCH ACTIVE` 停止开仓状态。
+- **根因**:
+  1. `config/settings.py` 在 posix 下误用了 `Path(__file__).resolve().parents[1]`（指向 `quant/` 目录而非项目顶层根目录 `parents[2]`），导致 `PROJECT_ROOT / 'data'` 变为 `/opt/xnlh/quant/data`；
+  2. 云端 `/opt/xnlh/quant/data` 作为 Python 模块目录存放了 `stock_perp.db` (183MB)，命中 `_has_valid_db()`，导致 `DATA_ROOT` 被锁定在 `/opt/xnlh/quant/data` 而非真实的 `/opt/xnlh/data`；
+  3. `trading/db.py` 内部引入 `config.settings`，导致 `get_db_path('trading_log.db')` 打开了空壳数据库 `/opt/xnlh/quant/data/trading_log.db`；
+  4. `health.py` 查询 `trades` 表报 `no such table: trades`，异常分支将标的健康度赋为 0，导致全局 `health_score = 0`，进而触发 `DrawdownMonitor` 熔断；
+- **治理与加固**:
+  1. `settings.py`：对齐 `paths.py` 的绝对根路径解析（`parents[2]`）；
+  2. `trading/db.py`：优先调用 `config.paths.get_db_path()` 作为唯一事实源；
+  3. `health.py`：在 `check_alpha_health()` 查询前确保 `CREATE TABLE IF NOT EXISTS trades`，且非结构性异常采用 fail-open（设为 `None` 不拉低全局健康度），防止误触发全局熔断；
+  4. 云端清理：删除 `/opt/xnlh/quant/data/trading_log.db` 空壳假库，复位 `shadow_state` 中的熔断闩锁，引擎恢复正常运作。
+
 ## 2026-08-30 (路径解析排雷 + 部署体检盲区收口 + 仓库卫生三轮闭环)
 
 ### [DEC-20260830-01] 统一路径解析器排雷与部署盲区收口 (2026-08-30)
