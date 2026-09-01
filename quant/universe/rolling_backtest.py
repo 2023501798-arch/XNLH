@@ -217,17 +217,38 @@ def select_pool_atr(eval_date, pool_size=10, min_evals=2, db_path=None):
 
 
 def load_ohlcv(symbol, conn):
-    """从 stock_perp.db 加载 1H OHLCV"""
-    df = pd.read_sql(
-        "SELECT ts, open, high, low, close, volume FROM ohlcv "
-        "WHERE symbol=? AND interval='1h' ORDER BY ts",
-        conn, params=(symbol,))
-    if df.empty:
-        return df
-    df['ts'] = df['ts'].astype('int64')
-    for col in ['open', 'high', 'low', 'close', 'volume']:
-        df[col] = pd.to_numeric(df[col], errors='coerce')
-    return df
+    """从 alpha_os.db (ohlcv_1h) 或 stock_perp.db (ohlcv) 加载 1H OHLCV"""
+    # 优先查 ohlcv_1h (alpha_os.db 统一架构)
+    try:
+        df = pd.read_sql(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+            "WHERE symbol IN (?, ?, ?) ORDER BY ts",
+            conn, params=(symbol, symbol + 'USDT', symbol.replace('USDT', '')))
+        if not df.empty:
+            df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
+            for col in ['open', 'high', 'low', 'close', 'volume']:
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            return df
+    except Exception:
+        pass
+
+    # 兜底旧版 stock_perp.db ohlcv 表
+    try:
+        df = pd.read_sql(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv "
+            "WHERE symbol=? AND interval='1h' ORDER BY ts",
+            conn, params=(symbol,))
+        if not df.empty:
+            df['ts'] = df['ts'].astype('int64')
+            for col in ['open', 'high', 'low', 'close', 'volume']:
+                df[col] = pd.to_numeric(df[col], errors='coerce')
+            return df
+    except Exception:
+        pass
+
+    # 2026-09-01: 双源均无数据必须可见 — 静默蒸发会让"这期为什么少一只"变成考古
+    print(f"[load_ohlcv] WARN: {symbol} 双源均无 1H 数据, 该标的将缺席回测")
+    return pd.DataFrame()
 
 
 def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
@@ -251,11 +272,12 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
     # 拼接 warmup + 回测窗口
     full = pd.concat([warmup, df]).reset_index(drop=True)
     full['ts'] = pd.to_datetime(full['ts'].astype('int64'), unit='ms', utc=True).astype(str)
-    # signal_builder 需要 symbol 列
-    full['symbol'] = symbol
+    # signal_builder 需要 base symbol 列
+    base_symbol = symbol.replace('USDT', '')
+    full['symbol'] = base_symbol
     
     # 生成信号 (全量, 包含 warmup — 但信号只在回测窗口内有效)
-    sig_df = build_dual_mode_opening_signal(symbol, full, **DUAL_MODE_V20_SIGNAL)
+    sig_df = build_dual_mode_opening_signal(base_symbol, full, **DUAL_MODE_V20_SIGNAL)
     if sig_df is None or len(sig_df) < 10:
         return None
     
@@ -327,13 +349,36 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
               f"(min_gap={min_gap_days}d), skipped {len(skipped_overlap)}: "
               + ", ".join(d.strftime('%m-%d') for d in skipped_overlap))
     
-    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    from quant.config.paths import get_db_path
+    alpha_db = get_db_path('alpha_os.db')
+    active_db = alpha_db if os.path.exists(alpha_db) else _STOCK_PERP_DB_PATH
+    conn = sqlite3.connect(active_db)
+
+    # 2026-09-01: 数据截止必须显式出现在每次回测输出头 — 静默截短是数字漂移主因
+    try:
+        if active_db == alpha_db:
+            _mx = conn.execute('SELECT MAX(ts) FROM ohlcv_1h').fetchone()[0]
+        else:
+            _mx = conn.execute('SELECT MAX(ts) FROM ohlcv').fetchone()[0]
+        if isinstance(_mx, str):
+            _cut = _mx
+        elif _mx:
+            _cut = pd.to_datetime(_mx, unit='ms', utc=True).strftime('%Y-%m-%d %H:%M')
+        else:
+            _cut = 'EMPTY'
+        print(f'[data] 回测数据源: {active_db} | 最新 bar: {_cut}')
+    except Exception as _e:
+        print(f'[data] 数据截止探查失败: {_e}')
     
     # 预加载所有标的 OHLCV (避免重复查询)
-    all_symbols = eval_df['symbol'].unique()
+    all_symbols = list(eval_df['symbol'].unique())
     ohlcv_cache = {}
     for sym in all_symbols:
-        ohlcv_cache[sym] = load_ohlcv(sym, conn)
+        df_sym = load_ohlcv(sym, conn)
+        if not df_sym.empty:
+            ohlcv_cache[sym] = df_sym
+            ohlcv_cache[sym + 'USDT'] = df_sym
+            ohlcv_cache[sym.replace('USDT', '')] = df_sym
     conn.close()
     
     all_periods = []
@@ -364,9 +409,17 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
         sym_results = []
         for s in pool:
             sym = s['symbol']
-            if sym not in ohlcv_cache or len(ohlcv_cache[sym]) < 200:
+            ohlcv = ohlcv_cache.get(sym)
+            if ohlcv is None or len(ohlcv) < 200:
+                with sqlite3.connect(active_db) as conn_dyn:
+                    ohlcv = load_ohlcv(sym, conn_dyn)
+                    if not ohlcv.empty:
+                        ohlcv_cache[sym] = ohlcv
+                        ohlcv_cache[sym + 'USDT'] = ohlcv
+                        ohlcv_cache[sym.replace('USDT', '')] = ohlcv
+            if ohlcv is None or len(ohlcv) < 200:
                 continue
-            r = backtest_window(sym, ohlcv_cache[sym], start_ts, end_ts)
+            r = backtest_window(sym, ohlcv, start_ts, end_ts)
             if r is not None:
                 r['symbol'] = sym
                 r['momentum_score'] = s['momentum_score']

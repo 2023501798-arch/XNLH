@@ -382,35 +382,75 @@ def compute_asset_scores(eval_date: str,
                     atr_percentile_map[sym] = idx / (n_atr - 1) * 100.0
 
         # ===== 计算 24H 成交额百分位映射 (用于流动性门禁) =====
+        # fail-closed (2026-09-01): 门禁无法计算 = 宁可不选股, 不带病放行。
+        # 旧版 except:pass 静默吞错 → 门禁空转 (SOXL/AAOI 类标的无差别放行),
+        # 现改为 alpha_os 主源 + stock_perp 兜底, 双双失败则告警并中止选股。
         vol_percentile_map = {}
         min_vol_pctile = cfg.get('recent_health', {}).get('min_volume_percentile', 0.0)
         if min_vol_pctile > 0:
+            import pandas as pd
+            df_vol = None
+            errors = []
             try:
-                import pandas as pd
-                ed_dt = pd.to_datetime(eval_date, utc=True)
-                eval_ts_ms = int(ed_dt.timestamp() * 1000)
-                conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
+                from quant.config.paths import get_db_path
+                alpha_db = get_db_path('alpha_os.db')
+                ed_str = f"{eval_date} 23:59:59"
+                conn_alpha = sqlite3.connect(alpha_db)
                 df_vol = pd.read_sql("""
                     SELECT symbol, sum(close * volume) as vol_24h
                     FROM (
                         SELECT symbol, close, volume,
                                row_number() over (partition by symbol order by ts desc) as rn
-                        FROM ohlcv 
-                        WHERE interval='1h' AND ts <= ?
+                        FROM ohlcv_1h
+                        WHERE ts <= ?
                     )
                     WHERE rn <= 24
                     GROUP BY symbol
-                """, conn_sp, params=(eval_ts_ms,))
-                conn_sp.close()
-                if not df_vol.empty:
-                    v_vals = sorted([(r['symbol'], float(r['vol_24h'])) for _, r in df_vol.iterrows()],
-                                    key=lambda x: x[1])
-                    n_vol = len(v_vals)
-                    if n_vol > 1:
-                        for idx, (sym, val) in enumerate(v_vals):
-                            vol_percentile_map[sym] = idx / (n_vol - 1) * 100.0
-            except Exception:
-                pass
+                """, conn_alpha, params=(ed_str,))
+                conn_alpha.close()
+            except Exception as e1:
+                errors.append(f'alpha_os: {type(e1).__name__}: {str(e1)[:120]}')
+                df_vol = None
+            if df_vol is None or df_vol.empty:
+                try:
+                    ed_dt = pd.to_datetime(eval_date, utc=True)
+                    eval_ts_ms = int(ed_dt.timestamp() * 1000)
+                    conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
+                    df_vol = pd.read_sql("""
+                        SELECT symbol, sum(close * volume) as vol_24h
+                        FROM (
+                            SELECT symbol, close, volume,
+                                   row_number() over (partition by symbol order by ts desc) as rn
+                            FROM ohlcv
+                            WHERE interval='1h' AND ts <= ?
+                        )
+                        WHERE rn <= 24
+                        GROUP BY symbol
+                    """, conn_sp, params=(eval_ts_ms,))
+                    conn_sp.close()
+                except Exception as e2:
+                    errors.append(f'stock_perp: {type(e2).__name__}: {str(e2)[:120]}')
+                    df_vol = None
+            if df_vol is None or df_vol.empty:
+                _msg = (f'[volume-gate] 24H 成交额查询双源失败, 流动性门禁不可用 — '
+                        f'中止选股 (fail-closed): {"; ".join(errors) or "两源均返回空"}')
+                print(f'CRITICAL: {_msg}')
+                try:
+                    from trading.alert import TelegramAlert
+                    TelegramAlert().error(_msg)
+                except Exception:
+                    pass
+                raise RuntimeError(_msg)
+            if not df_vol.empty:
+                v_vals = sorted([(r['symbol'], float(r['vol_24h'])) for _, r in df_vol.iterrows()],
+                                key=lambda x: x[1])
+                n_vol = len(v_vals)
+                if n_vol > 1:
+                    for idx, (sym, val) in enumerate(v_vals):
+                        pct = idx / (n_vol - 1) * 100.0
+                        vol_percentile_map[sym] = pct
+                        vol_percentile_map[sym + 'USDT'] = pct
+                        vol_percentile_map[sym.replace('USDT', '')] = pct
 
         # ===== Step 4: Recent Health & Liquidity 淘汰 =====
         survivors = []
