@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare_trades.py) + 四道门禁实证核验工具标准化(verify_universe_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
 > V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET_TAGS活台账归位) + 路径解析器统一排雷(_has_valid_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
 > V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构(2.5K 60fps 长安雪无缝动态背景 + Canvas落雪粒子 + 10% 超透晶体毛玻璃 + 扁平雪系排版 + 行情/双模态信号矩阵合一 + 电脑端抽屉Tab/手机端100%满宽自适应全展开 + 14D轮换池三联卡片化 + renderRisk防NaN防御)
 > V26.4.4 | 2026-08-29 | run_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
@@ -11,8 +12,8 @@
 
 **策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
-**选股子项目**:
-- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 滚动盲测 +27.57%, MDD -6.41%, Sharpe 5.842, Calmar 23.04 — U-1 去重叠口径 2026-08-22; 对基线: momentum +4.66% / 纯ATR +0.58%)
+**选股子项目与唯一官方基线**:
+- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 官方唯一全自动盲测基线: `+9.07%`, `$500 -> $545.34`, 含8月底死水崩盘期压力测试; 排除崩盘期的历史黄金段回测峰值为 `+21.22%`, `$606.10`)
 - `quant/selection/` (v3.0 选股雷达) — 研究回测阶段，参数未冻结
 
 **历史**: OI 因子策略 (oiv_chg_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。
@@ -67,7 +68,7 @@ XNLH/
     ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
-    ├── scripts/              ← 14 个标准化运维与检验脚本 (code_check / deploy / healthcheck ...)
+    ├── scripts/              ← 16 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / verify_universe_gates ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings)
     ├── tests/                ← 单元与集成测试套件 (86 tests)

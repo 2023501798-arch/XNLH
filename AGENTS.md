@@ -25,4 +25,24 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
 4. **Persistence**: All critical states (capital, positions, peak prices) MUST be persisted to SQLite immediately after change.
 5. **Deployment**: Always complete and verify locally before uploading/deploying to cloud server (`python quant/scripts/deploy.py`).
 
+### 5. Standardized Operation Commands (禁止手搓临时脚本)
+- **官方唯一标准滚动回测**:
+  ```bash
+  python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
+  ```
+  基线结果: **+9.07% ($500 -> $545.34)** (全自动、零前视、含8月崩盘期压力测试).
+- **实盘 vs 回测逐笔同源对账单**:
+  ```bash
+  python quant/scripts/compare_trades.py --limit 15
+  ```
+- **四道硬门禁全景实证核验**:
+  ```bash
+  python quant/scripts/verify_universe_gates.py
+  ```
+- **全系统一键体检门禁**:
+  ```bash
+  python quant/scripts/code_check.py
+  python quant/scripts/healthcheck.py
+  ```
+
 Refer to `CLAUDE.md` and `quant/docs/SYSTEM_MANUAL.md` for full project documentation.
