@@ -39,6 +39,7 @@ llm-trading-phase01-review/
 # Temp
 _tmp_*
 _*.py
+!quant/scripts/_server_*.py
 !__init__.py
 deep_analysis_output.txt
 quant/scratch/
