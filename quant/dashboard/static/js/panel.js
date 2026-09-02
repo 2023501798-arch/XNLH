@@ -1070,7 +1070,7 @@ function renderSystemInfo() {
   (sys.services || []).forEach(s => {
     const on = s.status === 'active';
     html += `<div class="fresh-row">
-      <span class="fresh-sym" style="width:100px">${s.name}</span>
+      <span class="fresh-sym" style="width:140px">${s.name}</span>
       <span class="fresh-ts">${s.memory_mb ? s.memory_mb + ' MB' : ''}</span>
       <span class="fresh-lag ${on ? 'ok' : 'stale'}">${s.status.toUpperCase()}</span>
       <span class="fresh-dot ${on ? 'ok' : 'stale'}"></span>
@@ -1078,7 +1078,7 @@ function renderSystemInfo() {
   });
   if (sys.cpu_pct != null) {
     html += `<div class="fresh-row">
-      <span class="fresh-sym" style="width:100px">HOST</span>
+      <span class="fresh-sym" style="width:140px">HOST</span>
       <span class="fresh-ts">cpu / mem / disk</span>
       <span class="fresh-lag">${Math.round(sys.cpu_pct)}% / ${Math.round(sys.mem_pct)}% / ${Math.round(sys.disk_pct)}%</span>
       <span class="fresh-dot ${sys.disk_pct > 85 ? 'stale' : 'ok'}"></span>
@@ -1334,7 +1334,11 @@ function updateTopbar() {
   if (sys.disk_pct != null) document.getElementById('sys-disk').textContent = Math.round(sys.disk_pct) + '%';
   if (sys.services) {
     // P0-1: svc 灯全部由真实数据驱动 (原来硬编码 on)
-    const map = {'xnlh-dashboard':'svc-dash', 'xnlh-real':'svc-real'};
+    const map = {
+      'xnlh-dashboard': 'svc-dash',
+      'xnlh-real': 'svc-real',
+      'xnlh-market-collector': 'svc-opt'
+    };
     sys.services.forEach(s => {
       const el = document.getElementById(map[s.name]);
       if (el) el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off');
@@ -1625,14 +1629,9 @@ setInterval(pollSlow, 30000);
       v.play().catch(() => {});
     }
   });
-
-  v.addEventListener('ended', () => {
-    v.currentTime = 0;
-    v.play().catch(() => {});
-  });
 })();
 
-// ===== REAL-TIME SNOW PARTICLE ENGINE (2026-08-30) =====
+// ===== REAL-TIME SNOW PARTICLE ENGINE (2026-08-30 · 极致轻量 60fps) =====
 (function initSnowEngine() {
   const canvas = document.getElementById('snow-canvas');
   if (!canvas) return;
@@ -1643,30 +1642,31 @@ setInterval(pollSlow, 30000);
   let height = 0;
   let dpr = 1;
   const flakes = [];
-  const FLAKE_COUNT = 85;
+  const isMobile = window.innerWidth <= 768;
+  const FLAKE_COUNT = isMobile ? 25 : 45;
 
   function resize() {
-    dpr = window.devicePixelRatio || 1;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
     width = window.innerWidth;
     height = window.innerHeight;
     canvas.width = width * dpr;
     canvas.height = height * dpr;
     canvas.style.width = width + 'px';
     canvas.style.height = height + 'px';
-    ctx.scale(dpr, dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   }
 
   function createFlake(randomY = true) {
     return {
       x: Math.random() * (width || window.innerWidth),
       y: randomY ? Math.random() * (height || window.innerHeight) : -10,
-      r: Math.random() * 2.2 + 0.8,
-      alpha: Math.random() * 0.55 + 0.35,
-      speedY: Math.random() * 1.2 + 0.7,
-      speedX: Math.random() * 0.6 - 0.3,
+      r: Math.random() * 2.0 + 0.8,
+      alpha: Math.random() * 0.45 + 0.25,
+      speedY: Math.random() * 0.9 + 0.5,
+      speedX: Math.random() * 0.4 - 0.2,
       angle: Math.random() * Math.PI * 2,
-      swaySpeed: Math.random() * 0.02 + 0.01,
-      swayRange: Math.random() * 1.2 + 0.4
+      swaySpeed: Math.random() * 0.015 + 0.008,
+      swayRange: Math.random() * 1.0 + 0.3
     };
   }
 
@@ -1697,8 +1697,6 @@ setInterval(pollSlow, 30000);
       ctx.beginPath();
       ctx.arc(f.x, f.y, f.r, 0, Math.PI * 2, false);
       ctx.fillStyle = `rgba(235, 245, 255, ${f.alpha})`;
-      ctx.shadowBlur = f.r > 2.0 ? 3 : 0;
-      ctx.shadowColor = 'rgba(200, 230, 255, 0.7)';
       ctx.fill();
     }
 

@@ -55,7 +55,7 @@ body {
   padding-bottom: 24px;
 }
 
-/* === 背景层: 2.5K 视频 + 实时落雪画布 + 柔和暗化 === */
+/* === 背景层: 高清视频 + 实时落雪画布 + 柔和暗化 (GPU 硬件加速) === */
 #bg-video {
   position: fixed;
   inset: 0;
@@ -64,7 +64,9 @@ body {
   width: 100vw;
   height: 100vh;
   object-fit: cover;
-  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
+  backface-visibility: hidden;
 }
 #snow-canvas {
   position: fixed;
@@ -73,6 +75,8 @@ body {
   pointer-events: none;
   width: 100vw;
   height: 100vh;
+  transform: translate3d(0, 0, 0);
+  -webkit-transform: translate3d(0, 0, 0);
 }
 body::before {
   content: '';

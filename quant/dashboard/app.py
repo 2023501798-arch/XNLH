@@ -774,9 +774,9 @@ def api_system_status():
         _close_fb = _now_fb.replace(hour=20 if _is_dst else 21, minute=0, second=0, microsecond=0)
         us_market = 'OPEN' if (_open_fb <= _now_fb < _close_fb) else 'CLOSED'
 
-    # Services status — dual_mode_1h 只跑 real + dashboard + dca
+    # Services status — real + dashboard + market-collector + dca
     services = []
-    for svc in ['xnlh-real', 'xnlh-dashboard', 'dca']:
+    for svc in ['xnlh-real', 'xnlh-dashboard', 'xnlh-market-collector', 'dca']:
         status = get_service_status(f'{svc}.service')
         mem_mb = 0
         if status == 'active':

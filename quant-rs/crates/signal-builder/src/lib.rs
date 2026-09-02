@@ -1,0 +1,190 @@
+use chrono::{Datelike, Timelike};
+use quant_core::Bar;
+use std::collections::HashSet;
+
+pub const KR_STOCK_CODES: &[&str] = &[
+    "SAMSUNG", "SKHYNIX", "SKHY", "KORU", "DRAM",
+    "HANMI", "LGELECTRONICS", "NAVER", "KODEX200", "HYUNDAI", "SAMSUNGEM"
+];
+
+pub fn is_korean_symbol(sym: &str) -> bool {
+    let base = sym.replace("USDT", "").to_uppercase();
+    if base == "EWY" || base == "EWJ" {
+        return false;
+    }
+    KR_STOCK_CODES.iter().any(|&k| k == base)
+}
+
+/// 计算 Pandas ewm(span=span).mean() (默认 adjust=True)
+pub fn calc_pandas_ewm(values: &[f64], span: usize) -> Vec<f64> {
+    let n = values.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    let alpha = 2.0 / (span as f64 + 1.0);
+    let mut ewm = vec![0.0; n];
+    let mut weighted_sum = 0.0;
+    let mut sum_weights = 0.0;
+
+    for i in 0..n {
+        weighted_sum = weighted_sum * (1.0 - alpha) + values[i];
+        sum_weights = sum_weights * (1.0 - alpha) + 1.0;
+        ewm[i] = weighted_sum / sum_weights;
+    }
+    ewm
+}
+
+pub struct SignalResult {
+    pub signals: Vec<i32>,
+    pub sl_prices: Vec<Option<f64>>,
+}
+
+pub fn build_dual_mode_opening_signal(
+    sym: &str,
+    bars: &[Bar],
+    hold_hours: usize,
+    wick_threshold: f64,
+    body_threshold: f64,
+) -> SignalResult {
+    let n = bars.len();
+    if n == 0 {
+        return SignalResult {
+            signals: Vec::new(),
+            sl_prices: Vec::new(),
+        };
+    }
+
+    let is_kr = is_korean_symbol(sym);
+    let session_hours: HashSet<u32> = if is_kr {
+        (0..=6).collect()
+    } else {
+        (13..=20).collect()
+    };
+    let entry_hours: HashSet<u32> = if is_kr {
+        [1, 2, 3].into_iter().collect()
+    } else {
+        [14, 15, 16].into_iter().collect()
+    };
+    let eod_hour = if is_kr { 6 } else { 20 };
+
+    let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
+    let ema_9 = calc_pandas_ewm(&closes, 9);
+    let ema_21 = calc_pandas_ewm(&closes, 21);
+
+    let mut signals = vec![0; n];
+    let mut sl_prices = vec![None; n];
+
+    // 收集所有日期
+    let mut date_indices_map = std::collections::BTreeMap::new();
+    for (i, bar) in bars.iter().enumerate() {
+        let d = bar.timestamp.date_naive();
+        date_indices_map.entry(d).or_insert_with(Vec::new).push(i);
+    }
+
+    for (cur_date, day_indices) in date_indices_map {
+        // 跳过周末 (5=Sat, 6=Sun)
+        if cur_date.weekday().num_days_from_monday() >= 5 {
+            continue;
+        }
+
+        let session_indices: Vec<usize> = day_indices
+            .into_iter()
+            .filter(|&i| session_hours.contains(&bars[i].timestamp.hour()))
+            .collect();
+
+        if session_indices.len() < 2 {
+            continue;
+        }
+
+        let open_idx = session_indices[0];
+        let range_high = bars[open_idx].high;
+        let range_low = bars[open_idx].low;
+        let mut has_entered_today = false;
+
+        for &idx in &session_indices[1..] {
+            let hr = bars[idx].timestamp.hour();
+
+            if hr >= eod_hour {
+                signals[idx] = 0;
+                continue;
+            }
+
+            if !has_entered_today && entry_hours.contains(&hr) {
+                let cur_bar = &bars[idx];
+                let prev_bar = &bars[idx - 1];
+
+                let cur_range = cur_bar.high - cur_bar.low + 1e-6;
+                let cur_body = (cur_bar.close - cur_bar.open).abs();
+                let cur_body_ratio = cur_body / cur_range;
+                let cur_lower_wick_ratio = (cur_bar.open.min(cur_bar.close) - cur_bar.low) / cur_range;
+                let cur_upper_wick_ratio = (cur_bar.high - cur_bar.open.max(cur_bar.close)) / cur_range;
+
+                let prev_range = prev_bar.high - prev_bar.low + 1e-6;
+                let prev_lower_wick_ratio = (prev_bar.open.min(prev_bar.close) - prev_bar.low) / prev_range;
+                let prev_upper_wick_ratio = (prev_bar.high - prev_bar.open.max(prev_bar.close)) / prev_range;
+
+                // Mode A: Liquidity Sweep
+                let is_bull_sweep = (cur_lower_wick_ratio > wick_threshold || prev_lower_wick_ratio > wick_threshold)
+                    && (cur_bar.close > ema_21[idx])
+                    && (cur_bar.close > cur_bar.open);
+
+                let is_bear_sweep = (cur_upper_wick_ratio > wick_threshold || prev_upper_wick_ratio > wick_threshold)
+                    && (cur_bar.close < ema_21[idx])
+                    && (cur_bar.close < cur_bar.open);
+
+                // Mode B: Clean Breakout
+                let is_bull_break = (cur_bar.close > range_high)
+                    && (cur_body_ratio > body_threshold)
+                    && (cur_bar.close > ema_9[idx])
+                    && (cur_bar.close > cur_bar.open);
+
+                let is_bear_break = (cur_bar.close < range_low)
+                    && (cur_body_ratio > body_threshold)
+                    && (cur_bar.close < ema_9[idx])
+                    && (cur_bar.close < cur_bar.open);
+
+                if is_bull_sweep || is_bull_break {
+                    let dir_val = 1;
+                    let sl_val = if is_bull_sweep {
+                        cur_bar.low.min(prev_bar.low) * 0.997
+                    } else {
+                        cur_bar.open * 0.997
+                    };
+                    has_entered_today = true;
+
+                    for h in 0..hold_hours {
+                        let target_idx = idx + h;
+                        if target_idx < n
+                            && bars[target_idx].timestamp.date_naive() == cur_date
+                            && bars[target_idx].timestamp.hour() < eod_hour
+                        {
+                            signals[target_idx] = dir_val;
+                            sl_prices[target_idx] = Some(sl_val);
+                        }
+                    }
+                } else if is_bear_sweep || is_bear_break {
+                    let dir_val = -1;
+                    let sl_val = if is_bear_sweep {
+                        cur_bar.high.max(prev_bar.high) * 1.003
+                    } else {
+                        cur_bar.open * 1.003
+                    };
+                    has_entered_today = true;
+
+                    for h in 0..hold_hours {
+                        let target_idx = idx + h;
+                        if target_idx < n
+                            && bars[target_idx].timestamp.date_naive() == cur_date
+                            && bars[target_idx].timestamp.hour() < eod_hour
+                        {
+                            signals[target_idx] = dir_val;
+                            sl_prices[target_idx] = Some(sl_val);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    SignalResult { signals, sl_prices }
+}

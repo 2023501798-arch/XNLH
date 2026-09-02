@@ -12,13 +12,13 @@
 <link rel="manifest" href="/static/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260830i">
+<link rel="stylesheet" href="/static/css/panel.css?v=20260902a">
 </head>
 <body>
 
-<!-- 背景层: 长安雪 2.5K 无缝循环视频 + 实时落雪粒子 (2026-08-30) -->
+<!-- 背景层: 长安雪高清无缝循环视频 + 实时落雪粒子 (GPU 硬件加速) -->
 <video id="bg-video" autoplay muted loop playsinline poster="/static/img/wallpaper.jpg">
-  <source src="/static/video/wallpaper.mp4?v=20260830c" type="video/mp4">
+  <source src="/static/video/wallpaper.mp4?v=20260902a" type="video/mp4">
 </video>
 <canvas id="snow-canvas"></canvas>
 
@@ -38,6 +38,7 @@
     <div class="svc">
       <span class="svc-dot" id="svc-data"><span class="dot"></span> <span class="svc-txt">DATA</span></span>
       <span class="svc-dot" id="svc-real"><span class="dot"></span> <span class="svc-txt">REAL</span></span>
+      <span class="svc-dot" id="svc-opt"><span class="dot"></span> <span class="svc-txt">OPT</span></span>
       <span class="svc-dot" id="svc-dash"><span class="dot"></span> <span class="svc-txt">DASH</span></span>
     </div>
     <div class="sys-mini">
@@ -248,6 +249,6 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20260830i"></script>
+<script src="/static/js/panel.js?v=20260902a"></script>
 </body>
 </html>
