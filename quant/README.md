@@ -31,7 +31,7 @@ XNLH/
 │   ├── tests/                 # 测试
 │   └── requirements.txt
 ├── selection/                 # 板块轮动选股子项目 (研究阶段)
-├── options/                   # 币安欧式期权子项目
+├── options/                   # 币安欧式期权子项目 (已封存)
 ├── dca/                       # DCA 定投系统 (独立项目)
 └── CLAUDE.md                  # 项目宪法
 ```

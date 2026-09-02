@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare_rust_py.py 验证闭环)
 > V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare_trades.py) + 四道门禁实证核验工具标准化(verify_universe_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
 > V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET_TAGS活台账归位) + 路径解析器统一排雷(_has_valid_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
 > V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构(2.5K 60fps 长安雪无缝动态背景 + Canvas落雪粒子 + 10% 超透晶体毛玻璃 + 扁平雪系排版 + 行情/双模态信号矩阵合一 + 电脑端抽屉Tab/手机端100%满宽自适应全展开 + 14D轮换池三联卡片化 + renderRisk防NaN防御)
@@ -49,17 +50,8 @@
 XNLH/
 ├── AGENTS.md                 ← WSL 原生执行铁律与核心量化准则
 ├── CLAUDE.md                 ← 项目全局总览、架构地图与更新日志
-├── options/                  ← 币安欧式期权子项目 (标准 Package 架构, 纯本地开发)
-│   ├── config.py             ← 期权配置
-│   ├── client/               ← API 客户端
-│   ├── pricing/              ← BS 定价 + Greeks
-│   ├── analysis/             ← IV 分析 (Smile/Skew/Term/Rank)
-│   ├── backtest/             ← 逐日事件驱动回测引擎 (7 种策略)
-│   ├── data/                 ← 期权数据库
-│   ├── scripts/              ← 辅助脚本
-│   ├── archive/              ← 历史归档
-│   ├── README.md             ← 期权子项目总览与架构
-│   └── STRATEGY_GUIDE.md     ← 期权策略与状态机指南
+├── options-rs/               ← 期权 Rust 子系统 (已封存: 代码未验收未提交, 其能力宣称与回测结论一律不引用)
+├── options/                  ← 期权 Python 原型与历史研究脚本库 (已封存, 参考/数据归档)
 ├── dca/                      ← DCA 定投系统 (独立项目, 当前休眠)
 └── quant/
     ├── run_real.py           ← 实盘交易引擎入口 (阿里云生产主进程)
@@ -98,8 +90,8 @@ XNLH/
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范 |
 | `quant/docs/reports/` | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
 | `quant/universe/README.md` | AssetScore v2 选股引擎清单 + 滚动盲测回测结果 |
-| `options/README.md` | 期权子项目架构、多腿策略、接口定义与快速上手 |
-| `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 |
+| `options/README.md` | 期权子项目架构、多腿策略、接口定义与快速上手 (已封存) |
+| `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 (已封存) |
 | `quant/README.md` | quant 核心永续量化模块总览 |
 
 ## Agent 快速上手
@@ -137,13 +129,9 @@ XNLH/
 个股打分   → stock_ranker.py (Ret1D/VolSurge/TrendDist)
 仓位配置   → position_sizer.py (aggressive_stepped)
 
-=== options (欧式期权) ===
-回测策略   → options/backtest/engine.py + strategies.py → verify.py
-写新策略   → options/backtest/strategies.py (遵循统一信号签名)
-改 IV 模型 → options/backtest/iv_surface.py (切换 IVMode)
-改定价公式 → options/pricing.py
-拉实时数据 → options/client.py
-分析 IV    → options/analysis.py
+=== options-rs / options (期权子系统, 已封存) ===
+封存范围   → options-rs/ (Rust) + options/ (Python 原型): 代码保留在库但未验收、未提交
+使用规则   → 勿引用其回测结论与能力描述, 勿投入实盘; 重启前提 = 先解决真实期权历史数据源
 ```
 
 ## 工作原则

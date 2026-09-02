@@ -30,6 +30,9 @@ quant/*.lock
 dca/*.lock
 tmp_cache/
 
+# Rust build artifacts
+target/
+
 # Generated HTML deliverable packages
 llm-trading-phase01-review/
 

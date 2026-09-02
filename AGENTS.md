@@ -35,6 +35,10 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
   ```bash
   python quant/scripts/compare_trades.py --limit 15
   ```
+- **Python vs Rust 双引擎物理同源对账**:
+  ```bash
+  python quant/scripts/compare_rust_py.py
+  ```
 - **四道硬门禁全景实证核验**:
   ```bash
   python quant/scripts/verify_universe_gates.py
