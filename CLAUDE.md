@@ -1,23 +1,26 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare_rust_py.py 验证闭环)
-> V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare_trades.py) + 四道门禁实证核验工具标准化(verify_universe_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
-> V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET_TAGS活台账归位) + 路径解析器统一排雷(_has_valid_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
+> V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
+> V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare\_rust\_py.py 验证闭环)
+> V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha\_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare\_trades.py) + 四道门禁实证核验工具标准化(verify\_universe\_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
+> V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET\_TAGS活台账归位) + 路径解析器统一排雷(\_has\_valid\_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
 > V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构(2.5K 60fps 长安雪无缝动态背景 + Canvas落雪粒子 + 10% 超透晶体毛玻璃 + 扁平雪系排版 + 行情/双模态信号矩阵合一 + 电脑端抽屉Tab/手机端100%满宽自适应全展开 + 14D轮换池三联卡片化 + renderRisk防NaN防御)
-> V26.4.4 | 2026-08-29 | run_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
-> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws_feed删/pool_bridge确权) + BarWatch自动部署哨兵
+> V26.4.4 | 2026-08-29 | run\_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM\_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
+> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry\_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws\_feed删/pool\_bridge确权) + BarWatch自动部署哨兵
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH_bot) 已接通。风控并发: max_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
 
-**策略版本**: v2.0 (dual_mode_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
+**策略版本**: v2.0 (dual\_mode\_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
 **选股子项目与唯一官方基线**:
+
 - `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 官方唯一全自动盲测基线: `+9.07%`, `$500 -> $545.34`, 含8月底死水崩盘期压力测试; 排除崩盘期的历史黄金段回测峰值为 `+21.22%`, `$606.10`)
+
 - `quant/selection/` (v3.0 选股雷达) — 研究回测阶段，参数未冻结
 
-**历史**: OI 因子策略 (oiv_chg_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。
+**历史**: OI 因子策略 (oiv\_chg\_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。
 
 ## 禁止事项 (铁律)
 
@@ -32,16 +35,25 @@
 > **环境铁律**: 本项目运行在 Linux (Ubuntu-24.04) 原生环境。Windows 路径 `D:\XNLH` 实时映射为 WSL 路径 `/mnt/d/XNLH`。
 
 - **AI Agent 执行指令规范**:
+
   - 如果 Agent 运行在 Windows 宿主环境，执行终端命令必须通过 WSL 桥接：
+
     ```bash
     wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<命令>"
     ```
+
   - WSL 内部已配置就绪 Python 虚拟环境 `~/xnlh-venv`，`python` / `pytest` / `pip` 均已在全局 `PATH` 中就绪。
+
 - **系统核心原则**:
+
   - 量化系统内部只有一个时区：**UTC**。
+
   - 回测引擎与实盘引擎信号生成代码必须是同一函数、同一文件。
+
   - 实盘代码第一行永远是获取进程锁 (`flock`)。
+
   - 关键状态（资金、持仓、峰值价格）变更后必须立即写入数据库持久化。
+
   - 云上服务器跟本地保持平行：先在本地完成后，再上传云端。
 
 ## 目录结构 (2026-08-30 精简收口版)
@@ -80,19 +92,19 @@ XNLH/
 
 ## 导航地图
 
-| 文档 | 内容 |
-|------|------|
-| `quant/docs/SYSTEM_MANUAL.md` | 服务器信息、服务管理、策略参数、实盘流程、应急排查 |
-| `quant/docs/METHODOLOGY.md` | 回测方法论、策略验证体系、数据清洗与工程卫生准则 |
-| `quant/docs/ROADMAP.md` | 演进路线图、需求池、技术债与观察期评审点 |
-| `quant/docs/MARKET_TAGS_202608.md` | 每日行情状态与观察期评审标签活台账 (9/23 评审点必备) |
-| `quant/docs/DECISIONS.md` | 架构设计决策记录 (DEC-001 ~ 最新) + 故障复盘台账 |
-| `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范 |
-| `quant/docs/reports/` | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
-| `quant/universe/README.md` | AssetScore v2 选股引擎清单 + 滚动盲测回测结果 |
-| `options/README.md` | 期权子项目架构、多腿策略、接口定义与快速上手 (已封存) |
-| `options/STRATEGY_GUIDE.md` | 期权核心策略缺陷、有效防范与状态机轮动指南 (已封存) |
-| `quant/README.md` | quant 核心永续量化模块总览 |
+| 文档                                    | 内容                                 |
+| ------------------------------------- | ---------------------------------- |
+| `quant/docs/SYSTEM_MANUAL.md`         | 服务器信息、服务管理、策略参数、实盘流程、应急排查          |
+| `quant/docs/METHODOLOGY.md`           | 回测方法论、策略验证体系、数据清洗与工程卫生准则           |
+| `quant/docs/ROADMAP.md`               | 演进路线图、需求池、技术债与观察期评审点               |
+| `quant/docs/MARKET_TAGS_202608.md`    | 每日行情状态与观察期评审标签活台账 (9/23 评审点必备)     |
+| `quant/docs/DECISIONS.md`             | 架构设计决策记录 (DEC-001 \~ 最新) + 故障复盘台账  |
+| `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范                    |
+| `quant/docs/reports/`                 | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
+| `quant/universe/README.md`            | AssetScore v2 选股引擎清单 + 滚动盲测回测结果    |
+| `options/README.md`                   | 期权子项目架构、多腿策略、接口定义与快速上手 (已封存)       |
+| `options/STRATEGY_GUIDE.md`           | 期权核心策略缺陷、有效防范与状态机轮动指南 (已封存)        |
+| `quant/README.md`                     | quant 核心永续量化模块总览                   |
 
 ## Agent 快速上手
 
@@ -107,6 +119,7 @@ XNLH/
 === quant (永续合约) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
+市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) → 底稿 docs/reports/BREADTH_GATE_20260903.md; 周二step46自动判定写kv+镜像trading_log.shadow_state, 引擎run_cycle读取; 08-20周期ON生效中, 09-08 needs_human重判, 09-23判决会
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)
@@ -120,8 +133,8 @@ XNLH/
 评分体系   → quality_scorer.py (Q=6因子加权 + Trend=回归斜率 + Lifecycle=7状态)
 当日特征   → context_features.py (ATR/EMA/Vol 等 5 因子, OOS 验证后只用 ATR)
 轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
-每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → 评估 → 评分 → 轮换 → 桥接 → 报告)
-数据保鲜   → data_refresh.py (选股前 fapi 增量拉新 + assert_fresh 退市豁免, 宁可不选股不吃旧数据)
+每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙206标的alpha_os增量 → 评估 → 评分 → 轮换 → 桥接 → Step46 面包度判定+引擎镜像+Telegram)
+数据保鲜   → data_refresh.py (选股前 fapi 增量拉新: stock_perp 144股票型 + alpha_os 206全宇宙; assert_fresh 退市豁免, 宁可不选股不吃旧数据)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
 === quant/selection (v3.0 选股雷达, 研究阶段) ===
@@ -141,3 +154,4 @@ XNLH/
 3. **简单优于复杂** — 清晰规则 > 复杂逻辑
 4. **信号物理同源** — 回测与实盘共享 `build_dual_mode_opening_signal()`
 5. **先本地后云端** — 先本地测试，再 SCP 上传，最后 MD5 校验
+

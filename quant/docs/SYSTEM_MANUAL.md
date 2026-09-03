@@ -134,6 +134,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | max_daily_loss | 5% | 日亏限额 |
 | max_position_pct | 80% | 单仓占比上限 |
 | 连亏熔断 | 6 笔 | 连续亏损达限触发 kill switch, 12h 冷却自动复位 (2026-08-23 由 3 调整, 用户指令) |
+| Breadth Gate | 三规则 | 市场广度门禁: B≥45% 且 7d≤-10pp 且 B≤55% → ON 拦新开仓 (2026-09-03 接线, 只拦开仓持仓照管; 详情见下) |
 
 > 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
 
@@ -143,6 +144,13 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ```
 BarWatch 哨兵唤醒 (新闭合 bar RTT 级 ~100-300ms) + 10s 兜底轮询
+    ↓
+run_cycle 前置守卫链 (任一命中 → 跳过信号生成, 持仓管理照常):
+    ① 连亏熔断挂起 (kill switch)
+    ② 未注资守卫 (capital ≤ 0)
+    ③ Preflight Gate (每日 13:30 UTC 体检)
+    ③b Breadth Gate ON (市场高位急坠周期, 2026-09-03 接线;
+       状态源: run_daily step46 周二判定 → trading_log.shadow_state)
     ↓
 cycle_hook: 直连 fapi.binance.com 拉取活跃池 (pool_symbols 表) 各 40 根 1H K线
     (拉取失败退回旧数据继续运行 fail-open; 连续 3 周期未满额推 Telegram 一次,

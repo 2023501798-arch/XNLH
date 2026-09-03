@@ -1,7 +1,32 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-08-30 (补记 08-30: 仓库卫生三轮审计闭环 + stable-live 重钉 + .qoder 退追踪 + git identity 修正)
+> 最后更新: 2026-09-03 (Breadth Gate 引擎接线 + 判定自动化 + 全宇宙数据保鲜)
+
+## 2026-09-03 (Breadth Gate 引擎接线 + 判定自动化 + 对账幽灵单修复闭环)
+
+### [DEC-20260903-02] Breadth Gate 引擎接线 — ON 拦新开仓 (commit 9980dda)
+- **决策时间**: 2026-09-03, 用户指令 (中断等待后明确 "现在就接线")
+- **背景**: 判定侧 (step46) 已上线但引擎不读状态, 门禁形同情报不执法。用户复盘 08-20 周期 ON 期间实盘持续开仓 (09-01 期 CTA -10.02% 即底稿反事实中门禁本应躲掉的一期), 决定立即接线。
+- **实现**: engine.py run_cycle 在 preflight gate 之后加同构守卫 — 读 `trading_log.shadow_state.breadth_gate_state` (step46 周二判定时镜像写入), ON 时跳过信号生成直接 return。语义与 kill switch/连亏熔断一致: **只拦新开仓, 持仓止损/止盈/移动止损/EOD 在主循环独立照管**。
+- **失效语义**:
+  - 判定 FAIL → step46 不覆盖镜像 (fail-closed, 引擎沿用上次状态);
+  - 引擎读状态异常 → 不拦 + Telegram 告警 (fail-open, 与 preflight 一致) — 拦截逻辑坏掉不能把交易系统也弄瘫。
+- **验证**: 云端双向实测 — ON 时每周期打 "breadth gate ON, skip signal generation"; 切 OFF 立即恢复 "Polling Alpha Engine"; 切回 ON 恢复拦截。单测 5 用例 (JSON 语义 ON/OFF/损坏/缺失 + 源码静态断言守卫位置), 全套 97 passed。
+- **状态键**: `trading/state.py` K_BREADTH_GATE_STATE (唯一注册处, 勿手写字符串键)。
+
+### [DEC-20260903-01] Breadth Gate 判定自动化 + 全宇宙数据保鲜 (commit fff5aaa/9097a34)
+- **决策**:
+  1. B 值口径定案 **全宇宙 206 标的** (stock_perp 144 股票型弃用: 缺 05-15~06-27 历史段无 5 月校准样本, 且 8 月多 2 个踏空假触发; 全宇宙 55% depth 线天然滤掉 08-18 类高位回踩);
+  2. `data_refresh.py` 新增 `refresh_alpha_os()` 挂 run_daily step15 — 周二选股前顺手刷 206 全宇宙 (此前 alpha_os 只有引擎 5 标的实时写, 宇宙冻结在 09-01, B 周中永远是假数);
+  3. check_breadth.py 修两个 bug: ts 秒级漂移按小时整点对齐 (B=0% 假读数根因) + 当日覆盖率 <80% fail-closed 拒判 (不吃半冻结日数据);
+  4. step46 判定自动化: 周二 12:00 UTC 判定 → universe.db kv + 引擎镜像 + Telegram 周报 (needs_human 提示周期超 7 天未恢复)。
+- **排期**: 09-08 (下周二) 首次自动判定 + 08-20 周期 needs_human 重判; 09-23 判决会正式裁决 (n=1 样本期)。
+
+### [DEC-20260903-00] 引擎对账幽灵单 + NULL pnl 根因修复 (commit 92a43e5)
+- **根因**: 启动对账 "本地有单、交易所无仓" 时按模糊匹配 (symbol+direction+entry_time 前 19 字符) 匹配成交, 且只写 exit_price/time/type 不算 pnl → 产生 RECON_ 幽灵双记账 (5 笔) + NULL pnl 空账 (喂连亏熔断的输入也被污染)。
+- **修复**: 按 trade_id 精确 UPDATE; 取成交加入场时间过滤 + 拆单聚合 (±2s 窗) 算加权均价; 方向感知 pnl + 双边费率估算; 结果喂 drawdown_monitor。云端实测: 幽灵单清零、NULL pnl 清零、两次重启对账日志干净。
+
 
 ## 2026-08-31 (健康分数误熔断排查 + settings.py 根路径与 db.py 解析器彻底归一)
 
