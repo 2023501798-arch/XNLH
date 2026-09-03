@@ -791,6 +791,24 @@ def api_system_status():
                 pass
         services.append({'name': svc, 'status': status, 'memory_mb': mem_mb})
 
+    # Breadth gate 状态行 (读引擎同一镜像键 — 面板显示 = 引擎实际执行)
+    try:
+        from trading import state as _tst
+        _bg = _tst.get_breadth_gate()
+        if _bg is not None:
+            _b_pct = _bg.get('b_now')
+            services.append({
+                'name': 'breadth-gate',
+                'status': 'on' if _bg.get('state') == 'ON' else 'off',
+                'memory_mb': 0,
+                'gate_b': f"{_b_pct * 100:.0f}%" if isinstance(_b_pct, (int, float)) else '',
+                'gate_day': str(_bg.get('day', '')),
+            })
+        else:
+            services.append({'name': 'breadth-gate', 'status': 'none', 'memory_mb': 0})
+    except Exception:
+        services.append({'name': 'breadth-gate', 'status': 'none', 'memory_mb': 0})
+
     return jsonify({
         'cpu_pct': cpu,
         'mem_pct': mem,

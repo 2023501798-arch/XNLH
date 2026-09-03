@@ -1068,6 +1068,18 @@ function renderSystemInfo() {
   if (!sys || !el) return;
   let html = '';
   (sys.services || []).forEach(s => {
+    if (s.name === 'breadth-gate') {
+      const gateOn = s.status === 'on';
+      const mid = s.gate_b ? ('B ' + s.gate_b + ' · 判定 ' + s.gate_day) : '无状态';
+      const lbl = s.status === 'none' ? 'N/A' : (gateOn ? 'ON' : 'OFF');
+      html += `<div class="fresh-row">
+      <span class="fresh-sym" style="width:140px">breadth-gate</span>
+      <span class="fresh-ts">${mid}</span>
+      <span class="fresh-lag ${gateOn ? 'stale' : 'ok'}">${lbl}</span>
+      <span class="fresh-dot ${gateOn ? 'stale' : 'ok'}"></span>
+    </div>`;
+      return;
+    }
     const on = s.status === 'active';
     html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:140px">${s.name}</span>
