@@ -1619,9 +1619,67 @@ class TradingEngine:
         """Reconcile an external exit (like exchange-hosted Stop Loss) by fetching trades from exchange and logging to DB."""
         accounted = False  # 2026-08-24 复审: 记账完成标志 — 置位后后续异常不得再进 fallback 双计
         try:
-            # 1. Fetch recent trades from exchange for this symbol
+            # 0. 先取入场元数据 (SAMSUNG 幽灵止损账修复 2026-09-03):
+            #    后续 fetch/聚合都需要 entry 时间戳做过滤与护栏。
             ccxt_symbol = self.exchange._ccxt_symbol(symbol)
-            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, limit=10)
+            active_id = self._get_active_trade_id(symbol)
+            entry_price = 0
+            entry_time_str = ''
+            pos_side = 'long'
+
+            with get_connection("trading_log.db") as conn:
+                row = conn.execute(
+                    "SELECT data, created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
+                    (active_id,)
+                ).fetchone()
+                if row:
+                    import json
+                    evt_data = json.loads(row[0])
+                    entry_price = evt_data.get('entry_price', 0)
+                    entry_time_str = row[1]
+                    pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
+
+            # NULL-pnl 姊妹修复 (2026-09-03): RECON_ 恢复单 (启动对账 INSERT) 没有
+            # event_log position_opened 事件 — 上面查不到时 entry_price=0, pnl 被记成
+            # 打平。元数据从 trades 行兜底, 保证外部平仓对账两路都有真实入场数据。
+            if entry_price <= 0 or not entry_time_str:
+                try:
+                    with get_connection("trading_log.db") as conn:
+                        row2 = conn.execute(
+                            "SELECT entry_price, entry_time, direction FROM trades WHERE trade_id=?",
+                            (active_id,)
+                        ).fetchone()
+                        if row2:
+                            if entry_price <= 0:
+                                entry_price = row2[0] or 0
+                            if not entry_time_str:
+                                entry_time_str = row2[1] or ''
+                            if row2[2]:
+                                pos_side = 'long' if str(row2[2]).upper() == 'LONG' else 'short'
+                except Exception:
+                    pass
+
+            # 入场确认时间 (position_opened 落库时刻, 毫秒)。交易所侧任何
+            # 早于它的成交都是入场单自己的 fill, 绝不能当平仓成交。
+            entry_ms = 0
+            if entry_time_str and isinstance(entry_time_str, str):
+                try:
+                    entry_dt = datetime.fromisoformat(entry_time_str.replace(' ', 'T'))
+                    if entry_dt.tzinfo is None:
+                        entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                    entry_ms = int(entry_dt.timestamp() * 1000)
+                except Exception:
+                    entry_ms = 0
+
+            # 1. Fetch recent trades from exchange for this symbol
+            #    since=入场确认时间: 原版不带 since 的 limit=10 在 "平仓与开仓间隔
+    #    >10 笔成交" 时, 返回集里根本没有止损 fill, trades[0] 退化成
+            #    入场成交 (exit=entry=开仓价, pnl 只剩手续费, exit_time 早于
+            #    entry_time) — SAMSUNG 2026-09-03 实损 $2.15 记成 $0.18 即此因。
+            fetch_kwargs = {'limit': 50}
+            if entry_ms > 0:
+                fetch_kwargs['since'] = entry_ms - 2000  # 2s 容差, 但入场 fill 仍被步骤 2 过滤
+            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
             if not trades:
                 print(f"  [Reconcile] No trades found on exchange for {symbol}. Using fallback logging.")
                 self._reconcile_fallback_exit(symbol)
@@ -1629,6 +1687,15 @@ class TradingEngine:
 
             # Sort trades by timestamp descending
             trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
+
+            # 2. 强制过滤: 平仓成交必须不早于入场确认时间 (护栏, 防交易所返回集异常)
+            if entry_ms > 0:
+                filtered = [t for t in trades if t.get('timestamp', 0) >= entry_ms]
+                if not filtered:
+                    print(f"  [Reconcile] No closing fill found after entry for {symbol}. Using fallback logging.")
+                    self._reconcile_fallback_exit(symbol)
+                    return
+                trades = filtered
 
             # P2-6: 幂等保护 — 检查最近一笔是否已记账
             exchange_trade_id = trades[0].get('id', '')
@@ -1664,23 +1731,12 @@ class TradingEngine:
             exit_time_ms = trades[0].get('timestamp')
             exit_time = datetime.fromtimestamp(exit_time_ms / 1000, tz=timezone.utc) if exit_time_ms else datetime.now(timezone.utc)
 
-            # Retrieve active trade metadata from database
-            active_id = self._get_active_trade_id(symbol)
-            entry_price = 0
-            entry_time_str = ''
-            pos_side = 'long'
-            
-            with get_connection("trading_log.db") as conn:
-                row = conn.execute(
-                    "SELECT data, created_at FROM event_log WHERE trade_id=? AND event_type='position_opened' ORDER BY created_at DESC LIMIT 1",
-                    (active_id,)
-                ).fetchone()
-                if row:
-                    import json
-                    evt_data = json.loads(row[0])
-                    entry_price = evt_data.get('entry_price', 0)
-                    entry_time_str = row[1]
-                    pos_side = 'long' if evt_data.get('direction', 'LONG').upper() == 'LONG' else 'short'
+            # SAMSUNG 幽灵止损账护栏 (2026-09-03): 平仓成交必须晚于入场确认,
+            # 且不得与入场价完全相同 (同价+同毫秒 = 拿错了成交, 走 fallback)。
+            if entry_ms > 0 and exit_time_ms and exit_time_ms < entry_ms:
+                print(f"  [Reconcile] GUARD: exit_ts {exit_time_ms} < entry_ts {entry_ms} — wrong fill selected, fallback.")
+                self._reconcile_fallback_exit(symbol)
+                return
 
             # Calculate PnL
             if entry_price > 0 and qty > 0:
@@ -2243,29 +2299,86 @@ class TradingEngine:
 
             # 检查本地记录的仓位是否与交易所一致
             with get_connection("trading_log.db") as conn:
-                # 获取本地未平仓的交易
+                # 获取本地未平仓的交易 (NULL-pnl 修复 2026-09-03: 带上 trade_id/entry_time,
+                # UPDATE 按 trade_id 精确落行, 成交过滤需要入场时间戳)
                 local_trades = conn.execute(
-                    "SELECT symbol, direction, entry_price FROM trades WHERE exit_time IS NULL OR exit_price IS NULL"
+                    "SELECT trade_id, symbol, direction, entry_price, entry_time FROM trades WHERE exit_time IS NULL OR exit_price IS NULL"
                 ).fetchall()
 
-                for symbol, direction, entry_price in local_trades:
+                for trade_id, symbol, direction, entry_price, entry_time in local_trades:
                     if symbol not in positions:
                         print(f"  [Engine] Reconciliation: {symbol} has local trade but no exchange position. Attempting to fetch exit trade...")
-                        # P1-1: 不再直接写 exit_price=entry_price (PnL=0 平账)
-                        # 改为尝试从交易所获取真实成交记录，获取不到则标记为 pending
+                        # NULL-pnl 修复 (2026-09-03): 停机期间被交易所平掉的仓位, 旧版
+                        # UPDATE 只写 exit_price/exit_time/exit_type 从不算 pnl → 账本出现
+                        # exit_type='reconciliation' 且 pnl=NULL 的空账 (RECON_ 5 笔, 真实
+                        # 盈亏被吞掉, 不进胜率/不喂连亏熔断)。修复: 按 SAMSUNG 幽灵账同款
+                        # 防护取成交 (since=入场时间 + 过滤入场 fill + ±2s 聚合拆单),
+                        # 方向感知计算净额 pnl (双边费, 入场腿 0.05% 估算兜底) 并入账。
                         exit_fetched = False
                         try:
                             ccxt_symbol = self.exchange._ccxt_symbol(symbol)
-                            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, limit=5)
+
+                            entry_ms = 0
+                            if entry_time and isinstance(entry_time, str):
+                                try:
+                                    entry_dt = datetime.fromisoformat(entry_time.replace(' ', 'T'))
+                                    if entry_dt.tzinfo is None:
+                                        entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+                                    entry_ms = int(entry_dt.timestamp() * 1000)
+                                except Exception:
+                                    entry_ms = 0
+
+                            fetch_kwargs = {'limit': 50}
+                            if entry_ms > 0:
+                                fetch_kwargs['since'] = entry_ms - 2000  # 2s 容差, 入场 fill 仍被下方过滤
+                            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
                             if trades:
                                 trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
-                                exit_trade = trades[0]
-                                real_exit_price = exit_trade.get('price', entry_price)
+                                # 护栏: 平仓成交必须不早于入场确认 — 排除入场 fill 本身
+                                if entry_ms > 0:
+                                    trades = [t for t in trades if t.get('timestamp', 0) >= entry_ms]
+                            if trades:
+                                exit_ts = trades[0].get('timestamp', 0)
+                                # 聚合拆单成交 (±2s 容差), 加权均价
+                                split_trades = [t for t in trades if abs(t.get('timestamp', 0) - exit_ts) <= 2000]
+                                total_qty = sum(t.get('amount', 0) or 0 for t in split_trades)
+                                if total_qty > 0:
+                                    real_exit_price = sum((t.get('price', 0) or 0) * (t.get('amount', 0) or 0) for t in split_trades) / total_qty
+                                else:
+                                    real_exit_price = trades[0].get('price', entry_price) or entry_price
+                                exit_fee = sum((t.get('fee') or {}).get('cost', 0) or 0 for t in split_trades)
+                                exit_time_str = (datetime.fromtimestamp(exit_ts / 1000, tz=timezone.utc).isoformat()
+                                                 if exit_ts else datetime.now(timezone.utc).isoformat())
+
+                                # 方向感知净额 pnl + 双边费
+                                pnl = None
+                                pnl_pct = None
+                                if entry_price and entry_price > 0 and total_qty > 0:
+                                    sign = 1 if str(direction).upper() == 'LONG' else -1
+                                    fee_est = entry_price * total_qty * 0.0005 + exit_fee
+                                    pnl = sign * (real_exit_price - entry_price) * total_qty - fee_est
+                                    pnl_pct = pnl / (entry_price * total_qty)
+
                                 conn.execute(
-                                    "UPDATE trades SET exit_price=?, exit_time=?, exit_type=? WHERE symbol=? AND (exit_time IS NULL OR exit_price IS NULL)",
-                                    (real_exit_price, datetime.now(timezone.utc).isoformat(), 'reconciliation', symbol)
+                                    "UPDATE trades SET exit_price=?, exit_time=?, exit_type=?, pnl=?, pnl_pct=? WHERE trade_id=?",
+                                    (real_exit_price, exit_time_str, 'reconciliation', pnl, pnl_pct, trade_id)
                                 )
-                                print(f"  [Engine] Reconciliation: {symbol} exit price updated to {real_exit_price} from exchange trades")
+                                print(f"  [Engine] Reconciliation: {symbol} exit updated to {real_exit_price} (qty={total_qty:.4f}) pnl={pnl}")
+
+                                # 空账修复: 结果喂连亏熔断 + 事件日志 + 告警 (对齐标准平仓路径)
+                                if pnl is not None and pnl_pct is not None:
+                                    try:
+                                        self.drawdown_monitor.record_trade_result(pnl_pct)
+                                    except Exception as dd_err:
+                                        print(f'  [Engine] Warning updating consecutive-loss counter (startup reconcile): {dd_err}')
+                                    try:
+                                        event_log.position_closed(trade_id, symbol, real_exit_price, pnl, pnl_pct, 'reconciliation')
+                                    except Exception as evt_err:
+                                        print(f'  [Engine] Warning logging position_closed (startup reconcile): {evt_err}')
+                                    try:
+                                        self.alert.trade_close(symbol, pnl, pnl_pct, 'Closed while engine offline (startup reconciliation)')
+                                    except Exception as alert_err:
+                                        print(f'  [Engine] Warning sending close alert (startup reconcile): {alert_err}')
                                 exit_fetched = True
                         except Exception as fetch_err:
                             print(f"  [Engine] Reconciliation: Failed to fetch exit trade for {symbol}: {fetch_err}")
@@ -2273,13 +2386,13 @@ class TradingEngine:
                         if not exit_fetched:
                             # 标记为 pending_reconciliation，后续 check_exits 会通过 _reconcile_external_exit 获取真实价格
                             conn.execute(
-                                "UPDATE trades SET exit_type=? WHERE symbol=? AND (exit_time IS NULL OR exit_price IS NULL)",
-                                ('pending_reconciliation', symbol)
+                                "UPDATE trades SET exit_type=? WHERE trade_id=?",
+                                ('pending_reconciliation', trade_id)
                             )
                             print(f"  [Engine] Reconciliation: {symbol} marked as pending_reconciliation (exit price not yet available)")
 
                 # 检查交易所有仓位但本地没有记录的情况
-                local_symbols = [t[0] for t in local_trades]
+                local_symbols = [t[1] for t in local_trades]
                 for symbol in positions:
                     if symbol not in local_symbols:
                         pos = positions[symbol]
