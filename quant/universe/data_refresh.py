@@ -257,5 +257,132 @@ def main():
     print('FRESH: 全部在市标的 1H 数据新鲜, 可以选股')
 
 
+# ===== alpha_os 全宇宙增量拉新 (2026-09-03, BREADTH_GATE 部署缺口) =====
+# alpha_os.db 是面包度门禁的数据源 (206 全 TRADIFI 宇宙, 含币/商品/杠杆基,
+# 与选股 stock_perp 的 144 股票型口径互补)。原建设者 master_fetch.py 为手动
+# 全量脚本, 无调度 — 宇宙数据曾冻结 9 天 + 被引擎 5 标的实时写入污染。
+# 本函数挂入 run_daily step15, 每周二选股前顺手保鲜, 与 stock_perp 同一套
+# 分页/限频/forming-bar/按标的提交纪律。ts 存 TEXT 秒级 (与既有表对齐)。
+# 路径统一走 config.paths (本地 quant/data/ 与云端 /data/ 布局不同, 自拼会踩空)。
+
+
+def _alpha_os_db_path():
+    try:
+        from config.paths import DB_ALPHA_OS
+        return DB_ALPHA_OS
+    except Exception:
+        return os.path.join(_QUANT_DIR, 'data', 'alpha_os.db')
+
+
+def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
+                     fetch_page=None, max_pages=8):
+    """增量拉新 alpha_os.db ohlcv_1h 全宇宙。返回 (新增根数, 失败标的列表)。
+
+    与 refresh_stock_perp 的差异:
+      - 宇宙 = 库内既有 symbol (首次空库退化为 master_fetch 全量拉, 走
+        exchangeInfo TRADIFI_PERPETUAL 清单建宇宙, 不会把 BTC 币本位等
+        非 TRADIFI 合约拉进来);
+      - ts = TEXT '%Y-%m-%d %H:%M:%S' (表既有格式), forming bar 不入库;
+      - 只拉 1h (门禁只需日频 20 日线, 15m/1d 无人消费)。
+    """
+    conn = sqlite3.connect(db_path or _alpha_os_db_path(), timeout=30)
+    _fetch = fetch_page or _fetch_page
+    iv_ms = _interval_ms(interval)
+    total_new, failed = 0, []
+    try:
+        try:
+            conn.execute('PRAGMA journal_mode=WAL')
+        except Exception:
+            pass
+        conn.execute(
+            'CREATE TABLE IF NOT EXISTS ohlcv_1h ('
+            'ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, '
+            'close REAL, volume REAL, PRIMARY KEY (ts, symbol))')
+        conn.execute(
+            'CREATE INDEX IF NOT EXISTS idx_ohlcv_1h_sym_ts '
+            'ON ohlcv_1h(symbol, ts)')
+        conn.commit()
+
+        syms = [r[0] for r in conn.execute(
+            'SELECT DISTINCT symbol FROM ohlcv_1h ORDER BY symbol')]
+        if not syms:
+            tradifi = get_tradifi_listed()
+            syms = sorted(tradifi)
+            if verbose:
+                print(f'  [alpha_os] 空库首建: exchangeInfo TRADIFI {len(syms)} 标的')
+        now_ms = int(time.time() * 1000)
+
+        for i, sym in enumerate(syms, 1):
+            try:
+                last_row = conn.execute(
+                    'SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?',
+                    (sym,)).fetchone()
+                last_str = last_row[0] if last_row and last_row[0] else None
+                if last_str:
+                    last_ms = int(datetime.strptime(
+                        last_str, '%Y-%m-%d %H:%M:%S')
+                        .replace(tzinfo=timezone.utc).timestamp() * 1000)
+                else:
+                    last_ms = None
+                start = last_ms + 1 if last_ms else None
+                new_rows = []
+                for _page in range(max_pages):
+                    rows = _fetch(sym + 'USDT', interval, start)
+                    if not isinstance(rows, list) or not rows:
+                        break
+                    for k in rows:
+                        ot = int(k[0])
+                        if ot + iv_ms > now_ms:   # forming bar 不入库
+                            continue
+                        if last_ms and ot <= last_ms:
+                            continue
+                        ts_str = datetime.fromtimestamp(
+                            ot / 1000, tz=timezone.utc).strftime(
+                            '%Y-%m-%d %H:%M:%S')
+                        new_rows.append((ts_str, sym, float(k[1]),
+                                         float(k[2]), float(k[3]),
+                                         float(k[4]), float(k[5])))
+                    if len(rows) < BATCH:
+                        break
+                    start = int(rows[-1][0]) + 1
+                    time.sleep(PAGE_SLEEP)
+                if new_rows:
+                    conn.executemany(
+                        'INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, '
+                        'high, low, close, volume) VALUES (?,?,?,?,?,?,?)',
+                        new_rows)
+                    conn.commit()   # 按标的提交 — 崩溃只丢当标的, 幂等可续
+                    total_new += len(new_rows)
+                if verbose and (i % 30 == 0 or i == len(syms)):
+                    print(f'  [alpha_os] {i}/{len(syms)} 标的, 累计新增 {total_new} 根')
+            except Exception as e:
+                try:
+                    conn.rollback()
+                except Exception:
+                    pass
+                failed.append((sym, f'{type(e).__name__}: {str(e)[:50]}'))
+            time.sleep(PAGE_SLEEP)
+    finally:
+        conn.close()
+    if failed:
+        print(f'  [alpha_os] WARNING: {len(failed)} 标的拉取失败: {failed[:5]}')
+    return total_new, failed
+
+
+def get_tradifi_listed(timeout=30):
+    """exchangeInfo 在市 TRADIFI_PERPETUAL 清单 (master_fetch 同口径)。"""
+    req = urllib.request.Request(
+        FAPI_EXCHANGE_INFO, headers={'User-Agent': 'XNLH/2.0'})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        data = json.loads(r.read())
+    listed = [s['symbol'].replace('USDT', '') for s in data.get('symbols', [])
+              if s.get('quoteAsset') == 'USDT'
+              and s.get('status') == 'TRADING'
+              and s.get('contractType') == 'TRADIFI_PERPETUAL']
+    if not listed:
+        raise RuntimeError('exchangeInfo TRADIFI 清单为空 — 视为获取失败')
+    return listed
+
+
 if __name__ == '__main__':
     main()

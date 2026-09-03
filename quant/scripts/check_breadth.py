@@ -1,0 +1,248 @@
+"""
+quant/scripts/check_breadth.py — 面包度门禁人工检查工具 (BREADTH_GATE_20260903)
+================================================================================
+
+用途: 每周二 12:00-12:30 UTC 空窗 (选股管线完成与引擎重启之间) 执行,
+     判定本周是否触发"见顶拐点"——触发则本周 13:00 UTC 开仓窗关闭 (日频语义,
+     恢复 = B<30% 后首升, 见 quant/docs/reports/BREADTH_GATE_20260903.md)。
+
+规则 v2 (2026-09-03 用户定案: lookback=7 天, 与数据新鲜度对齐, 早 6 天暴露):
+  B = 全市场站上 20 日线标的占比 (上市满 30 交易日才计入)
+  触发跳过: B_now >= 45% 且 B_now - B_7d <= -10pp 且 B_now <= 55%
+  恢复: 触发后 B 跌破 30%, 其后首次回升 → 次日恢复开仓 (不等轮换日)
+
+口径与底稿同源: 当日 B 需宇宙成熟 (n_elig >= 50, 排除 04-28/05-01 幼年假触发,
+当时 n_elig 仅 19-22, B 在 0~100% 间摆动); 7 天前参照允许用原始序列 (n_elig > 10),
+与研究底稿的 05-15 / 08-20 停止点逐日复现一致。实盘期 n_elig=174+ 不受影响。
+
+数据防护 (2026-09-03 部署实证):
+  - ts 按小时整点对齐后拼表 (各标的秒级漂移 01:00:00/01:00:12 混存, 直接
+    concat 会碎片化成稀疏矩阵);
+  - 覆盖率 fail-closed: 当日有效 bar 标的占合格宇宙 < 80% 的日子从 B 序列
+    剔除 (引擎只实时更新池内 5 标的, 周中宇宙冻结日的 B 是假数 — 2026-09-03
+    实测冻结日 B 被压到 ~2%, 状态机会被假崩盘信号污染);
+  - 须在管线刷新后运行 (step15 已挂 refresh_alpha_os, 周二全宇宙保鲜)。
+
+用法:
+  python quant/scripts/check_breadth.py                    # 以最新 bar 为"当日"
+  python quant/scripts/check_breadth.py --date 2026-09-08  # 指定检查日
+  python quant/scripts/check_breadth.py --history          # 打印历史触发/恢复周期 (验证用)
+"""
+import sys
+import sqlite3
+import argparse
+import os
+from datetime import timedelta
+
+import pandas as pd
+
+_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+# 不走 quant.config (其包内导入要求特殊 sys.path); 直接定位 alpha_os.db:
+# env 覆盖 > 本地布局 quant/data > 服务器布局 <root>/data (与 dashboard app.py 同款回退)
+
+
+def _find_db():
+    env = os.environ.get('XNLH_ALPHA_DB')
+    if env:
+        return env
+    data_dir = os.environ.get('XNLH_DATA_DIR')
+    if data_dir:
+        return os.path.join(data_dir, 'alpha_os.db')
+    for cand in (os.path.join(_ROOT, 'quant', 'data', 'alpha_os.db'),
+                 os.path.join(_ROOT, 'data', 'alpha_os.db')):
+        if os.path.exists(cand):
+            return cand
+    return os.path.join(_ROOT, 'quant', 'data', 'alpha_os.db')
+
+
+DB_PATH = _find_db()
+
+B_TREND = 0.45   # 条件①: 高位分界 (趋势态)
+B_DEEP = 0.55    # 条件③: depth 确认上限 (排除 45~55% 横跳噪音)
+DROP_PP = 0.10   # 条件②: 7 天急坠定义 (pp)
+LOOKBACK_DAYS = 7
+MIN_HISTORY = 30
+B_COLD = 0.30    # 恢复前置: 真崩盘确认线
+MIN_SYMBOLS = 50 # 当日有效性地板: 幼年宇宙 (n_elig<50) 的 B 不作触发判定
+MIN_COVERAGE = 0.80  # 覆盖率地板: 有效 bar 标的 / 合格宇宙 (防半冻结日假 B)
+
+
+def load_breadth(db_path=DB_PATH):
+    """面包度序列 (研究底稿同源口径 + 部署防护)。
+
+    返回 (b, ref, n_elig, data_end):
+      b     — 日频 B, 仅保留宇宙成熟且覆盖合格日 (n_elig >= 50 且 cov >= 80%),
+              触发判定/状态机用;
+      ref   — 对齐到 b 索引的 7 天前参照 (原始序列 n_elig > 10, 允许幼年参照;
+              7 天位移按日历天, 参照槽必为上一判定日, 不受中间冻结日影响);
+      n_elig— 每日合格标的数 (上市满 30 交易日)。
+    """
+    conn = sqlite3.connect(db_path)
+    try:
+        data_end = conn.execute("SELECT max(ts) FROM ohlcv_1h").fetchone()[0]
+        close_frames = []
+        for (sym,) in conn.execute("SELECT DISTINCT symbol FROM ohlcv_1h"):
+            rows = conn.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchall()
+            if len(rows) < 200:
+                continue
+            s = pd.Series({pd.Timestamp(ts): c for ts, c in rows}).rename(sym)
+            # ts 秒级漂移对齐: 归整到小时整点, 同小时去重保留最后
+            s.index = s.index.floor('h')
+            s = s[~s.index.duplicated(keep='last')]
+            close_frames.append(s)
+    finally:
+        conn.close()
+    close = pd.concat(close_frames, axis=1)
+    daily = close.resample('1D').last()
+    ma20 = daily.rolling(20, min_periods=20).mean()
+    above = daily > ma20
+    hist_days = daily.notna().cumsum()
+    elig = hist_days >= MIN_HISTORY
+    n_elig = elig.sum(axis=1)
+    cov = daily.notna().sum(axis=1) / n_elig.clip(lower=1)
+    raw = ((above & elig).sum(axis=1) / n_elig.clip(lower=1)).where(n_elig > 10)
+    b = raw.where((n_elig >= MIN_SYMBOLS) & (cov >= MIN_COVERAGE)).dropna()
+    ref = raw.shift(LOOKBACK_DAYS).reindex(b.index)
+    return b, ref, n_elig, data_end
+
+
+def _resolve(post):
+    """B 路径的恢复判定: 首次跌破 30% → 其后首次回升 → 次日恢复。
+
+    返回 (below_day, rise_day, min_b); below/rise 为 None 表示该段尚未走到。
+    """
+    if post.empty:
+        return None, None, None
+    min_b = float(post.min())
+    below = post[post < B_COLD]
+    if below.empty:
+        return None, None, min_b
+    b0 = below.index[0]
+    rose = (post > post.shift(1)) & (post.index > b0)
+    if rose.any():
+        return b0, rose.idxmax(), min_b
+    return b0, None, min_b
+
+
+def scan_cycles(b, ref):
+    """门禁状态机: 触发 → (B 跌破 30%) → 首升 → 次日恢复。
+
+    每个触发日独立解算恢复点 (只依赖其后 B 路径), 再顺序合并:
+    落在上一活跃周期内的延续触发 = 同一轮灾难, 不另开周期 (周期起点取首触发日)。
+    返回周期列表 [{trigger, below, rise, resume, min_b}]; resume=None 即持续中。
+    """
+    drop = b - ref
+    trig = (b >= B_TREND) & (drop <= -DROP_PP) & (b <= B_DEEP)
+    trigger_days = list(b.index[trig.fillna(False)])
+
+    cycles = []
+    for t in trigger_days:
+        if cycles:
+            prev = cycles[-1]
+            if prev['resume'] is None or t < prev['resume']:
+                continue  # 门禁仍活跃: 同一轮灾难的延续触发
+        below, rise, min_b = _resolve(b[b.index >= t])
+        cycles.append({
+            'trigger': t,
+            'below': below,
+            'rise': rise,
+            'resume': rise + timedelta(days=1) if rise is not None else None,
+            'min_b': min_b,
+        })
+    return cycles
+
+
+def state_asof(cycles, day):
+    """以 day 为检查日的活跃门禁周期 (无则 None)。"""
+    active = [c for c in cycles if c['trigger'] <= day and (c['resume'] is None or c['resume'] > day)]
+    return active[-1] if active else None
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('--date', type=str, default=None, help='检查日 YYYY-MM-DD (默认=最新bar日期)')
+    ap.add_argument('--history', action='store_true', help='打印历史触发/恢复周期 (验证用)')
+    args = ap.parse_args()
+
+    b, ref, n_elig, data_end = load_breadth()
+    if b.empty:
+        print('[FAIL] 面包度数据不足 (合格标的未达 50 或覆盖 < 80%)')
+        return
+
+    cycles = scan_cycles(b, ref)
+
+    if args.history:
+        print("=" * 64)
+        print("  面包度门禁历史周期 (触发 → 恢复)")
+        print("=" * 64)
+        if not cycles:
+            print("  历史无触发")
+        for c in cycles:
+            trig = c['trigger'].date()
+            below = c['below'].date() if c['below'] is not None else '未跌破30%'
+            resume = c['resume'].date() if c['resume'] is not None else '— (持续中)'
+            print(f"  触发 {trig}  |  跌破30%: {below}  |  恢复开仓: {resume}  |  周期最低 B={c['min_b'] * 100:.0f}%")
+        print("=" * 64)
+        return
+
+    if args.date:
+        day = pd.Timestamp(args.date)
+        if day not in b.index:
+            day = b.index.asof(day)
+            print(f"  [NOTE] 指定日无有效 B (宇宙未成熟/覆盖不足), 回退至 {day.date()}")
+    else:
+        day = pd.Timestamp(data_end).normalize()
+        if day not in b.index:
+            # 实盘模式 fail-closed: 当日 B 无效 (覆盖不足 = 宇宙数据冻结),
+            # 退回旧日判定会把陈旧 B 当今朝读数 — 拒绝判定
+            last_valid = b.index[-1]
+            print("[FAIL] 当日面包度不可判: 宇宙数据覆盖不足 (数据未刷新?)")
+            print(f"       最新 bar: {data_end} | 最近有效判定日: {last_valid.date()}")
+            print("       → 先跑 step15/refresh_alpha_os 保全宇宙保鲜, 再判定")
+            return
+
+    # ---- [1] 当日触发检查 (周二空窗用) ----
+    b_now = b.get(day)
+    b_past = ref.get(day)
+
+    print("=" * 64)
+    print("  面包度见顶拐点门禁 — 周二 12:00-12:30 UTC 空窗检查")
+    print("=" * 64)
+    print(f"  数据截止: {data_end} | 检查日: {day.date()} | 合格标的: {int(n_elig.get(day, 0))}")
+    if pd.isna(b_now) or pd.isna(b_past):
+        print("  [FAIL] 面包度数据不足 (需当日与 7 天前均有有效值)")
+        return
+    drop = b_now - b_past
+    print(f"  B_now  = {b_now * 100:.0f}%   (7 天前 {b_past * 100:.0f}%, 变化 {drop * 100:+.0f}pp)")
+    print(f"  条件①  B_now >= 45%        : {'✓' if b_now >= B_TREND else '✗'}")
+    print(f"  条件②  7d 变化 <= -10pp    : {'✓' if drop <= -DROP_PP else '✗'}")
+    print(f"  条件③  B_now <= 55% (depth): {'✓' if b_now <= B_DEEP else '✗'}")
+    trigger = b_now >= B_TREND and drop <= -DROP_PP and b_now <= B_DEEP
+    print("-" * 64)
+    if trigger:
+        print("  🚨 [TRIGGERED] 高位急坠 → 本周 13:00 UTC 开仓窗【关闭】")
+    else:
+        print("  ✅ [PASS] 未触发 → 本周开仓窗正常")
+
+    # ---- [2] 门禁状态机 (活跃周期 + 恢复进度, 触发后每日加查用; 进度按检查日截断) ----
+    print("-" * 64)
+    cyc = state_asof(cycles, day)
+    if cyc is None:
+        print("  门禁状态: 【OFF】 检查日不在任何活跃周期内")
+    else:
+        print(f"  门禁状态: 【ON】 自 {cyc['trigger'].date()} 触发起生效")
+        post = b[(b.index >= cyc['trigger']) & (b.index <= day)]
+        below, rise, min_b = _resolve(post)
+        if rise is not None:
+            print(f"    恢复: B 于 {below.date()} 跌破 30%, {rise.date()} 首升 → 次日恢复开仓")
+        elif below is None:
+            print(f"    恢复进度: 尚未跌破 30% (至今最低 B={min_b * 100:.0f}%) — 等待真崩盘确认")
+        else:
+            print(f"    恢复进度: 已于 {below.date()} 跌破 30%, 等待首升")
+        if (day - cyc['trigger']).days > 7:
+            print("    ⚠ 活跃已超 7 天无恢复 — 下个轮换日人工重判 (门禁只保一次)")
+    print("=" * 64)
+
+
+if __name__ == '__main__':
+    main()

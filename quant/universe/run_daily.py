@@ -139,7 +139,7 @@ def step15_refresh_data():
     stock_perp 原更新器 (_download_perp_stocks.py) 已不存在, 数据曾冻结
     在 2026-08-20 且无告警, 属 2026-07 事故起点模式。
     """
-    from .data_refresh import refresh_stock_perp, assert_fresh, _fetch_listed_symbols
+    from .data_refresh import refresh_stock_perp, assert_fresh, _fetch_listed_symbols, refresh_alpha_os
     listed = None
     try:
         listed = _fetch_listed_symbols()
@@ -151,6 +151,14 @@ def step15_refresh_data():
     print(f'  新增 {n} 根 1H K线, 拉取失败标的 {len(failed)}')
     assert_fresh(listed=listed)
     print('  新鲜度断言通过: 全部在市标的 1H ≤36h')
+
+    # alpha_os 全宇宙保鲜 (2026-09-03, 面包度门禁数据源): 失败不中止选股
+    # (选股不依赖此库), 但必须告警 — 门禁周二判定依赖它的新鲜度。
+    try:
+        n_ao, failed_ao = refresh_alpha_os()
+        print(f'  alpha_os 全宇宙新增 {n_ao} 根 1H K线, 失败 {len(failed_ao)} 标的')
+    except Exception as e:
+        print(f'  WARNING: alpha_os 全宇宙拉新失败 (门禁数据将陈旧): {e}')
 
 
 def step2_evaluate():
