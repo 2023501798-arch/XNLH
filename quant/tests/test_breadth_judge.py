@@ -1,0 +1,78 @@
+"""check_breadth.judge() 单元测试 — 合成宇宙验证状态机语义。
+
+构造: 60 标的 × 60 天 (日频价格, 写成 24 根/小时的 1H bar):
+  - 30 个稳健标的 (100 + 0.01*day, 恒在 20 日线上方)
+  - 30 个崩盘标的 (day<38: 100 + 0.5*day 上方; day>=38: 50 崩至下方)
+已知解: day38 起崩盘标的跌破 20 日线 (B 100%→50%), 7d 前参照 100% →
+day38 唯一触发日 (2026-07-09); day59 判定 = ON + needs_human (38→59 超 7
+天无恢复); day34 判定 = OFF (崩盘前)。
+"""
+import sqlite3
+import sys
+import os
+from datetime import datetime, timedelta, timezone
+
+import pytest
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_HERE, '..', '..'))
+
+import importlib.util
+_CB = os.path.abspath(os.path.join(_HERE, '..', 'scripts', 'check_breadth.py'))
+_spec = importlib.util.spec_from_file_location('check_breadth_test_mod', _CB)
+cb = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(cb)
+
+BASE = datetime(2026, 6, 1, tzinfo=timezone.utc)
+
+
+def _mk_db(path, n_sym=60, n_days=60, crash_day=38):
+    conn = sqlite3.connect(path)
+    conn.execute(
+        'CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, open REAL, high REAL, '
+        'low REAL, close REAL, volume REAL, PRIMARY KEY (ts, symbol))')
+    rows = []
+    for si in range(n_sym):
+        sym = f'SYM{si:03d}'
+        crasher = si >= n_sym // 2
+        for d in range(n_days):
+            price = 50.0 if (crasher and d >= crash_day) else 100.0 + d * (0.5 if crasher else 0.01)
+            for h in range(24):
+                ts = (BASE + timedelta(days=d, hours=h)).strftime('%Y-%m-%d %H:%M:%S')
+                rows.append((ts, sym, price, price, price, price, 100.0))
+    conn.executemany('INSERT OR REPLACE INTO ohlcv_1h VALUES (?,?,?,?,?,?,?)', rows)
+    conn.commit()
+    conn.close()
+    return str(path)
+
+
+def test_judge_off_before_crash(tmp_path):
+    db = _mk_db(tmp_path / 'b.db')
+    res = cb.judge(db_path=db, day='2026-07-05')   # day 34, 崩盘前
+    assert res['state'] == 'OFF'
+    assert res['new_trigger'] is False
+    assert res['cycle'] is None
+    assert abs(res['b_now'] - 1.0) < 0.01          # 全员在线上方
+
+
+def test_judge_on_after_crash(tmp_path):
+    db = _mk_db(tmp_path / 'b.db')
+    res = cb.judge(db_path=db)                     # 默认 = 最新日 (day 59)
+    assert res['state'] == 'ON'
+    assert res['new_trigger'] is False             # 当日无新触发 (drop 已归零)
+    assert res['needs_human'] is True              # 38→59 超 7 天无恢复
+    assert res['cycle']['trigger'] == '2026-07-09'  # day 38 唯一触发日
+    assert res['cycle']['below_30'] is None        # B 恒 50%, 未跌破 30%
+    assert abs(res['b_now'] - 0.5) < 0.01
+    assert res['n_elig'] == 60
+
+
+def test_judge_fail_on_empty(tmp_path):
+    p = str(tmp_path / 'empty.db')
+    conn = sqlite3.connect(p)
+    conn.execute('CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, close REAL)')
+    conn.commit()
+    conn.close()
+    res = cb.judge(db_path=p)
+    assert res['state'] == 'FAIL'
+    assert res['reason']

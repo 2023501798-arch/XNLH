@@ -92,6 +92,9 @@ def load_breadth(db_path=DB_PATH):
             close_frames.append(s)
     finally:
         conn.close()
+    if not close_frames:
+        empty = pd.Series(dtype=float)
+        return empty, empty, empty, data_end
     close = pd.concat(close_frames, axis=1)
     daily = close.resample('1D').last()
     ma20 = daily.rolling(20, min_periods=20).mean()
@@ -156,6 +159,54 @@ def state_asof(cycles, day):
     """以 day 为检查日的活跃门禁周期 (无则 None)。"""
     active = [c for c in cycles if c['trigger'] <= day and (c['resume'] is None or c['resume'] > day)]
     return active[-1] if active else None
+
+
+def judge(db_path=None, day=None):
+    """程序化判定 (run_daily 周二管线 step46 调用): 返回状态 dict, 不打印。
+
+    状态语义与 CLI main() 完全同源 (共用 load_breadth/scan_cycles/state_asof):
+      state: 'ON'  — 检查日落在活跃门禁周期内 (本周开仓窗应关)
+             'OFF' — 无活跃周期
+             'FAIL' — 数据不足/覆盖率不够, 本次不可判 (fail-closed, 保留上周状态)
+      new_trigger: 检查日当日是否新触发 (三条规则全中)
+      needs_human: 活跃周期超 7 天无恢复 ("门禁只保一次" 条款, 需人工重判)
+    """
+    res = {'asof': None, 'day': None, 'n_elig': 0, 'b_now': None,
+           'b_ref_7d': None, 'drop_pp': None, 'new_trigger': False,
+           'state': 'FAIL', 'cycle': None, 'needs_human': False,
+           'reason': None}
+    b, ref, n_elig, data_end = load_breadth(db_path or DB_PATH)
+    res['asof'] = str(data_end)
+    if b.empty:
+        res['reason'] = '面包度数据不足 (合格标的 <50 或覆盖 <80%)'
+        return res
+    d = pd.Timestamp(day).normalize() if day else pd.Timestamp(data_end).normalize()
+    res['day'] = str(d.date())
+    if d not in b.index:
+        res['reason'] = f'{d.date()} 当日不可判 (宇宙未成熟/覆盖不足, 数据未刷新?)'
+        return res
+    cycles = scan_cycles(b, ref)
+    b_now = float(b.get(d))
+    b_past = float(ref.get(d))
+    drop = b_now - b_past
+    res.update({'n_elig': int(n_elig.get(d, 0)), 'b_now': round(b_now, 4),
+                'b_ref_7d': round(b_past, 4), 'drop_pp': round(drop * 100, 1),
+                'new_trigger': bool(b_now >= B_TREND and drop <= -DROP_PP
+                                    and b_now <= B_DEEP)})
+    cyc = state_asof(cycles, d)
+    if cyc is None:
+        res['state'] = 'OFF'
+    else:
+        res['state'] = 'ON'
+        res['cycle'] = {
+            'trigger': str(cyc['trigger'].date()),
+            'below_30': str(cyc['below'].date()) if cyc['below'] is not None else None,
+            'rise': str(cyc['rise'].date()) if cyc['rise'] is not None else None,
+            'resume': str(cyc['resume'].date()) if cyc['resume'] is not None else None,
+            'min_b': round(float(cyc['min_b']), 4),
+        }
+        res['needs_human'] = (d - cyc['trigger']).days > 7 and cyc['resume'] is None
+    return res
 
 
 def main():

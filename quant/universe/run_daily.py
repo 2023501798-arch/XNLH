@@ -330,6 +330,99 @@ def _alert_bridge_fail(reason):
         pass
 
 
+def _load_env_for_alert():
+    """cron 环境无 TELEGRAM_* 变量 — 从 .env 自加载 (heartbeat_real 同款)。
+
+    手动 KEY=VALUE 解析, 不引依赖; 已存在的环境变量不覆盖。
+    """
+    if os.environ.get('TELEGRAM_BOT_TOKEN'):
+        return
+    for path in (os.path.join(_PROJECT_DIR, '.env'),
+                 '/opt/xnlh/.env'):
+        try:
+            with open(path, encoding='utf-8') as f:
+                for line in f:
+                    line = line.strip()
+                    if line and not line.startswith('#') and '=' in line:
+                        k, v = line.split('=', 1)
+                        os.environ.setdefault(k.strip(), v.strip())
+            if os.environ.get('TELEGRAM_BOT_TOKEN'):
+                return
+        except Exception:
+            continue
+
+
+def step46_breadth_gate():
+    """Step 4.6: 面包度门禁周二自动判定 (2026-09-03 上线, BREADTH_GATE_20260903)
+
+    选股完成后 (step15 已保全宇宙) 判定见顶拐点门禁, 结果写 universe.db
+    kv.breadth_gate_state + Telegram 周报; 新触发 / "门禁只保一次"到期 /
+    判定 FAIL 均推送告警。
+
+    判定自动化 ≠ 执行自动化: 引擎是否读此状态拦截开仓待 09-23 判决会裁决
+    (底稿 §六) — 当前为判定+记录+告警, 引擎行为不变。fail-closed: 判定
+    FAIL (数据/覆盖不足) 不覆盖上周状态。
+    """
+    import json
+    import importlib.util
+    print("\n" + "=" * 70)
+    print("  Step 4.6: Breadth Gate Judgment (周二空窗自动判定)")
+    print("=" * 70)
+    cb_path = os.path.join(_QUANT_DIR, 'scripts', 'check_breadth.py')
+    spec = importlib.util.spec_from_file_location('check_breadth_mod', cb_path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    res = mod.judge()
+    state = res['state']
+
+    try:
+        from .config import _DB_PATH
+        conn = sqlite3.connect(_DB_PATH)
+        if state != 'FAIL':
+            conn.execute(
+                'INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)',
+                ('breadth_gate_state', json.dumps(res, ensure_ascii=False)))
+            conn.execute(
+                'INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)',
+                ('breadth_gate_judged_at',
+                 datetime.now(timezone.utc).isoformat()))
+            conn.commit()
+        conn.close()
+    except Exception as e:
+        print(f'  WARNING: breadth_gate 状态写 kv 失败: {e}')
+
+    # 管线日志摘要
+    if state == 'FAIL':
+        print(f"  [FAIL] 面包度不可判: {res['reason']} — 保留上周状态")
+    else:
+        print(f"  B_now={res['b_now'] * 100:.0f}% (7d {res['b_ref_7d'] * 100:.0f}%, "
+              f"{res['drop_pp']:+.0f}pp) | 状态: {state} | 当日新触发: {res['new_trigger']}")
+        if state == 'ON' and res['cycle']:
+            c = res['cycle']
+            print(f"    活跃周期: 自 {c['trigger']} 触发, 周期最低 B={c['min_b'] * 100:.0f}%")
+
+    # Telegram 周报 (判定自动化上线后唯一的例行推送渠道)
+    try:
+        _load_env_for_alert()
+        from trading.alert import TelegramAlert
+        if state == 'FAIL':
+            TelegramAlert().error(f'[breadth] 周二门禁判定 FAIL: {res["reason"]} — 状态保留上周, 人工介入')
+        else:
+            lines = [f'📊 <b>面包度门禁周二判定</b>',
+                     f'检查日: {res["day"]} (数据截止 {res["asof"]})',
+                     f'B_now = {res["b_now"] * 100:.0f}% (7天前 {res["b_ref_7d"] * 100:.0f}%, 变化 {res["drop_pp"]:+.0f}pp)',
+                     f'状态: <b>{"🚨 ON (开仓窗关)" if state == "ON" else "✅ OFF (开仓窗正常)"}</b>']
+            if state == 'ON' and res['cycle']:
+                c = res['cycle']
+                lines.append(f'活跃周期: 自 {c["trigger"]} 触发 (周期最低 B={c["min_b"] * 100:.0f}%)')
+                if res['needs_human']:
+                    lines.append('⚠ <b>活跃超 7 天无恢复 — "门禁只保一次" 到期, 需人工重判</b>')
+            TelegramAlert().send('\n'.join(lines))
+    except Exception as e:
+        print(f'  WARNING: breadth_gate Telegram 推送失败: {e}')
+
+
 def step5_report():
     """生成每日报告"""
     print("\n" + "=" * 70)
@@ -376,6 +469,7 @@ def main():
     step35_v2_pipeline()
     step4_rotate(force=force_rotate)
     _bridge_ok = step45_bridge()
+    step46_breadth_gate()
     step5_report()
 
     # 2026-08-23 审计修复: 轮换握手标记 — _server_rotation_guard 只在
