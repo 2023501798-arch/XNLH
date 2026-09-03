@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
+> V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27\~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
 > V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
 > V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare\_rust\_py.py 验证闭环)
 > V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha\_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare\_trades.py) + 四道门禁实证核验工具标准化(verify\_universe\_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
@@ -17,9 +17,7 @@
 
 **选股子项目与唯一官方基线**:
 
-- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 官方唯一全自动盲测基线: `+9.07%`, `$500 -> $545.34`, 含8月底死水崩盘期压力测试; 排除崩盘期的历史黄金段回测峰值为 `+21.22%`, `$606.10`)
-
-- `quant/selection/` (v3.0 选股雷达) — 研究回测阶段，参数未冻结
+- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 官方唯一全自动盲测基线: `+9.07%`, `$500 -> $545.34`, 含8月底死水崩盘期压力测试; 基线叠加 Breadth Gate 反事实过滤的系统级回测为 `+21.22%`, `$606.10` (样本内推演, 引用须标注口径, 见 reports/BREADTH_GATE_20260903.md §四))
 
 **历史**: OI 因子策略 (oiv\_chg\_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。
 
@@ -73,10 +71,10 @@ XNLH/
     ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
-    ├── scripts/              ← 16 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / verify_universe_gates ...)
+    ├── scripts/              ← 18 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings)
-    ├── tests/                ← 单元与集成测试套件 (86 tests)
+    ├── tests/                ← 单元与集成测试套件 (97 tests, 2026-09-03 全绿)
     ├── docs/                 ← 6 份核心活文档 + reports 历史报告库:
     │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
     │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
@@ -138,10 +136,9 @@ XNLH/
 数据保鲜   → data_refresh.py (选股前 fapi 增量拉新: stock_perp 144股票型 + alpha_os 206全宇宙; assert_fresh 退市豁免, 宁可不选股不吃旧数据)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
-=== quant/selection (v3.0 选股雷达, 研究阶段) ===
-行业雷达   → sector_radar.py (50%动量 + 30%广度 + 20%放量)
-个股打分   → stock_ranker.py (Ret1D/VolSurge/TrendDist)
-仓位配置   → position_sizer.py (aggressive_stepped)
+=== quant/scripts (运维与检验标准化脚本) ===
+四道门禁核验 → verify_universe_gates.py | 实盘vs回测逐笔 → compare_trades.py | Py vs Rust 对账 → compare_rust_py.py
+体检/部署 → healthcheck.py / deploy.py / code_check.py | 面包度复判 → check_breadth.py
 
 === options-rs / options (期权子系统, 已封存) ===
 封存范围   → options-rs/ (Rust) + options/ (Python 原型): 代码保留在库但未验收、未提交

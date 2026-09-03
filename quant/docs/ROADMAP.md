@@ -36,7 +36,7 @@
 触发条件: 自然日满 30 天 (2026-09-23) 或 累计满50笔平仓交易, 先到为准
 
 评审输入:
-1. 完整胜率/PF/payoff_ratio 分布 vs 回测基准 (滚动盲测 +27.57%, Sharpe 5.84)
+1. 完整胜率/PF/payoff_ratio 分布 vs 回测基准 (官方唯一基线 +9.07%, $500→$545.34, 2026-09-01 排雷口径)
 2. 每日行情标签序列 与逐笔盈亏的交叉表 -> 定位失效市况
 3. 回撤轨迹 vs 设计预算 (MDD -6.41%)
 4. 机制健康度: entry_time 记账 / EOD 平仓准时性 / 熔断触发次数
@@ -138,7 +138,7 @@
 ## 已知技术债
 
 - [x] ~~backtest/engine.py 需适配双模态~~ SLTPEngine 已完全兼容 dual_mode (2026-08-16)
-- [ ] regime_gate.py 空壳, 待确认无外部引用后可删除
+- [x] regime_gate.py 空壳已删除 (2026-09-03 核验: 文件不存在, 全仓零引用)
 - [x] research/ 精简: OI/LLM 时期脚本已归档至 research/archive (2026-08-16), 余 202 文件仍可再精简
 - [ ] config/paths.py 与 trading/db.py 双轨路径解析器合并 (审计 P2-7)
 - [ ] 引擎遗留 P2 观察项: preflight fail-open / entry_price=0 退出禁用 / peak_equity 写失败静默 / dashboard 熔断快照以外的对账边角 (见 BUG_AUDIT_20260823 第三节)

@@ -14,7 +14,7 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
                                               # 不上传本地 trading_log.db — 引擎自建全新账本,
                                               # 旧账本已先行 scp 下行备份到 backup/server-<ts>/
 
-前提: ~/.ssh/xnlh-new 私钥; 目标 ubuntu@43.160.193.84, 端口 2222
+前提: ~/.ssh/xnlh-new 私钥; 目标 admin@8.219.7.110, 端口 2222
 ⚠ 时序: 重启会中断轮询数秒, 避开 14:00-16:00 UTC 入场窗执行。
 """
 import argparse

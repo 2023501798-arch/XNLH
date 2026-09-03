@@ -1,16 +1,18 @@
 # XNLH — Quantitative Trading Platform
 
-> V21.0 | 2026-08-20 | 面板 Freshness 过滤 + 拆单 PnL 修复 + 选股子项目
+> V26.4.10 | 2026-09-03 | Breadth Gate 全链路上线收口（周频定案 + 引擎接线 + 判定自动化 + 面板门禁状态行）
 
 ## 项目概述
 
-美股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。
 
-**当前状态:** Real 引擎运行中 (525 USDT, 2x 杠杆, SNDK 75% + SPCX 25%)
+**当前状态:** Real 引擎运行中 (阿里云新加坡 8.219.7.110, 权益 507.97 USDT, 2x 杠杆, Breadth Gate ON 拦新开仓中)
 
 **策略版本:** v2.0 (dual_mode_1h)，冻结参数 2026-08-15
 
-**选股子项目:** selection/ (板块轮动) + quant/selection/ (v3.0 选股雷达) — 独立于引擎，研究阶段，参数未冻结。
+**选股子项目:** `quant/universe/` (AssetScore v2 三层选股, 已冻结: Top 5 + 14D 轮换)。官方唯一全自动盲测基线: **+9.07% ($500 → $545.34)**。
+
+**历史弃用 (勿恢复):** OI 因子策略、LLM 交易引擎、v3.0 金字塔选股、板块轮动选股、terminal 终端 — 均已归档/删除。
 
 ---
 
@@ -19,70 +21,74 @@
 ```text
 XNLH/
 ├── quant/
-│   ├── trading/               # 核心交易引擎 (21 模块)
-│   ├── backtest/              # 永续合约回测引擎 (SLTPEngine)
-│   ├── research/              # 策略研究 (2 个 v2.0 基准脚本)
-│   ├── selection/             # v3.0 选股雷达模块 (研究阶段)
-│   ├── dashboard/             # Web 面板 (Flask + terminal_v6.html)
-│   ├── scripts/               # 运维脚本 (3 个)
-│   ├── data/                  # 数据工具 + DB
-│   ├── docs/                  # 文档 (6 个活跃)
-│   ├── config/                # 配置
-│   ├── tests/                 # 测试
-│   └── requirements.txt
-├── selection/                 # 板块轮动选股子项目 (研究阶段)
-├── options/                   # 币安欧式期权子项目 (已封存)
-├── dca/                       # DCA 定投系统 (独立项目)
-└── CLAUDE.md                  # 项目宪法
+│   ├── run_real.py            # 实盘引擎入口 (flock 锁 + 池 fail-closed 装载 + BarWatch 哨兵)
+│   ├── trading/               # 核心交易引擎 (24 模块: engine/signal_builder/alpha_engine/
+│   │                          #   risk/order_manager/pool_bridge/state/drawdown_monitor/exit_rules ...)
+│   ├── universe/              # AssetScore v2 选股引擎 (已冻结, universe.db, 14D 轮换)
+│   ├── backtest/              # SLTPEngine 回测引擎 + presets.py (冻结参数唯一事实源)
+│   ├── research/              # 策略研究基准脚本
+│   ├── dashboard/             # Web 面板 (Flask :5002, terminal_v6.html)
+│   ├── scripts/               # 18 个标准化运维与检验脚本 (deploy/healthcheck/compare_trades ...)
+│   ├── data/                  # 数据工具 + 生产库 (alpha_os 206标的 / stock_perp / trading_log)
+│   ├── config/                # paths / settings / session_detect / symbol_pool
+│   ├── tests/                 # 单元与集成测试套件 (97 tests, 2026-09-03 全绿)
+│   ├── docs/                  # 6 份核心活文档 + reports/ 历史报告归档
+│   └── archive/               # 弃用归档 (只读)
+├── quant-rs/                  # Rust 孪生引擎 (signal-builder + sltp-engine, 80x 提速, 逐笔同源对账)
+├── options/ + options-rs/     # 期权子系统 (已封存, 未验收, 勿引用其结论)
+├── dca/                       # DCA 定投系统 (独立项目, 休眠, 未随腾讯机迁移)
+├── CLAUDE.md / AGENTS.md      # 项目宪法 + WSL 执行铁律
 ```
 
 ---
 
-## 核心参数
+## 核心参数 (权威源: trading/strategy_config.py + backtest/presets.py)
 
 | 参数 | 值 |
 |------|-----|
-| 策略 | dual_mode_1h (Mode A: 扫荡 + Mode B: 突破) |
-| 标的 | SNDK (75%) + SPCX (25%) |
-| 杠杆 | 2x (全仓) |
-| 资金 | 525 USDT |
-| 轮询间隔 | 10 秒 |
-| 入场窗口 | UTC 14:00-16:00 (美股开盘) |
-| 日桶去重 | 每标的每日一笔 |
+| 策略 | dual_mode_1h v2.0 (模态A: 影线扫荡>38% / 模态B: 实体突破>55%) |
+| 标的 | 选股桥接驱动, 当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (14D 轮换) |
+| 杠杆 | 2x (CROSS 全仓) |
+| 出场 | 动态SL=极值±0.3% (优先) / 固定SL 3% / Trail 1.5% / TP 15% / 超时 3h / EOD 硬清仓 |
+| 时段 | 美股 13-20 UTC (入场窗 14-16) / 韩股 0-6 UTC (入场窗 1-3, EOD 06:00) |
+| 去重 | 日桶: 每标的每日一笔, 反转豁免 |
+| 并发 | max_positions=5 (池内信号全接) |
+| 熔断 | MDD 10% / 日亏 5% / 连亏 6 笔 / 健康分<40, 冷却 12h |
+| 门禁 | Preflight (每日 13:30) + Breadth Gate (周二判定, ON 拦新开仓) |
 
 ---
 
-## 快速开始
+## 运行环境 (铁律)
+
+所有测试/回测/脚本必须在 **WSL (Ubuntu-24.04)** 执行，禁止 Windows PowerShell/CMD 裸跑：
 
 ```bash
-# 安装依赖
-cd quant && pip install -r requirements.txt
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<命令>"
+```
 
-# 准备 .env 文件
-# BINANCE_API_KEY=xxx
-# BINANCE_API_SECRET=xxx
-# TELEGRAM_BOT_TOKEN=xxx
-# TELEGRAM_CHAT_ID=xxx
+```bash
+# 官方唯一标准滚动回测
+python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 
-# 启动实盘引擎 (服务器)
-sudo systemctl start xnlh-real
-
-# 启动面板
-sudo systemctl start xnlh-dashboard
+# 全系统体检 / 代码门禁
+python quant/scripts/healthcheck.py
+python quant/scripts/code_check.py
 ```
 
 ---
 
 ## 关键文档
 
-- [CLAUDE.md](../CLAUDE.md) — 项目宪法与工作原则
-- [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 策略参数、信号逻辑、服务管理
-- [docs/DECISIONS.md](docs/DECISIONS.md) — 设计决策记录
-- [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 回测方法论
-- [docs/ROADMAP.md](docs/ROADMAP.md) — 路线图
-- [docs/HYGIENE.md](docs/HYGIENE.md) — 仓库卫生规范
+- [CLAUDE.md](../CLAUDE.md) — 项目宪法、更新日志、上下文地图
+- [AGENTS.md](../AGENTS.md) — WSL 执行铁律与标准命令
+- [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 服务器、服务管理、策略参数、信号流程、应急
+- [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策台账 (DEC-001 ~) + 故障复盘
+- [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 回测方法论、验证体系、工程卫生
+- [docs/ROADMAP.md](docs/ROADMAP.md) — 路线图、观察期评审点 (09-23)
+- [docs/BACKTEST_ARCHITECTURE.md](docs/BACKTEST_ARCHITECTURE.md) — 回测架构与物理同源规范
+- [universe/README.md](universe/README.md) — AssetScore v2 模块清单 + 盲测基线
 
 ---
 
 > **Status**: LIVE TRADING — xnlh-real active on 8.219.7.110 (阿里云新加坡, 2026-08-29 迁入; 腾讯旧机已退役)
-> **面板**: 旧版 terminal_v6.html, Data Freshness 只看交易标的 (SNDK/SPCX)
+> **面板**: terminal_v6 @ :5002 (唯一作战面板; 含服务区 Breadth Gate 状态行)

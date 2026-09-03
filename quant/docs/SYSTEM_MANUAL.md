@@ -1,6 +1,7 @@
 # SYSTEM_MANUAL.md — 系统运维手册
 
-> 最后更新: 2026-08-30 (Dashboard 面板 2.5K 动态背景与超透毛玻璃全量重构上线; 电脑端抽屉Tab + 手机端全展开自适应; 14D 轮换池三联卡片化; 2026-08-29 迁至阿里云新加坡完成)
+> 最后更新: 2026-09-03 (文档排雷: 当前池更正为 DRAM/KORU/LITE/ORCL/SAMSUNG、alpha_os 206 全宇宙、regime_gate 空壳已删除、
+> 权益口径注资 524.29U → 当前 507.97U; 2026-08-30 Dashboard 全量重构与 08-29 阿里云迁移记录见下)
 > 2026-08-29 二次修订: 第七节流程图对齐实盘 (BarWatch 哨兵唤醒 + 10s 兜底 + 桥接池驱动, 原文残留 300s/SNDK-SPCX 旧口径); 新增 K线拉取连续失败 Telegram 可见性 (run_real._FETCH_FAIL_ALERT_AFTER=3)
 
 > **⚠ 2026-08-29 迁移完成**: 生产环境已从腾讯云 (43.160.193.84, 已全休眠退役) 迁至阿里云新加坡。腾讯旧机仅作历史追溯, 勿在其上执行任何操作。
@@ -25,7 +26,7 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | **active** (实盘运行, 资金 524.29 USDT) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
+| xnlh-real | **active** (实盘运行; 08-24 注资 524.29 USDT, 09-03 权益 507.97U, Breadth Gate ON 拦新开仓) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
 | xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
 | dca | 已停 (随腾讯机退役, 未迁移) | — | DCA 定投 |
@@ -87,7 +88,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 | 数据库 | 内容 | 路径 |
 |--------|------|------|
-| alpha_os.db | OHLCV 1H (6 标的) | `data/alpha_os.db` |
+| alpha_os.db | OHLCV 1H (206 全宇宙标的, step15 周二保鲜 + 活跃池每周期实时写) | `data/alpha_os.db` |
 | trading_log.db | 交易日志+信号+持仓+权益 | `data/trading_log.db` |
 | shadow_ledger.db | Shadow 账本 | `data/shadow_ledger.db` |
 
@@ -99,9 +100,10 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ### 标的配置
 
-> **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 当前池 AAOI/KORU/NBIS/SAMSUNG/SKHYNIX
-> 各 20% (v2 Top5, 14 天自动轮换)。权威源 = universe.db `pool_symbols` 表 (pool_bridge 单事务
-> 同步至 strategy_config)；精度四件套 (step_size/min_qty/min_cost/tickSize) 由桥接三级回退
+> **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 当前池 DRAM/KORU/LITE/ORCL/SAMSUNG
+> 各 20% (v2 Top5, 14 天自动轮换; 08-26 轮换生效, 首次全自动轮换 2026-09-08)。权威源 = universe.db
+> `symbols` 表 PRODUCTION 状态 → pool_bridge 单事务同步至 strategy_config + trading_log.db
+> `pool_symbols` 表；精度四件套 (step_size/min_qty/min_cost/tickSize) 由桥接三级回退
 > 自动对齐交易所过滤器。本表随池轮换自动演进，勿再手工维护标的行。
 >
 > 历史存档: SNDK 75%/SPCX 25% 双标的时代 (2026-08-16 曾修 SPCX stepSize/minQty 0.001 误配,
@@ -239,11 +241,11 @@ Telegram 推送信号/开仓/平仓通知
 
 ---
 
-## 十、RegimeGate (已弃用)
+## 十、RegimeGate (已删除)
 
-OI 门控已随 OI 策略全面弃用。`trading/regime_gate.py` 保留为空壳 (始终返回 True)，防止 import 报错。
+OI 门控随 OI 策略全面弃用，`trading/regime_gate.py` 空壳已删除 (仓库中已不存在)。
 
-dual_mode_1h 不需要门控 — 信号本身自带时序过滤 (14-16 UTC 窗口 + 日桶去重)。
+dual_mode_1h 不需要门控 — 信号本身自带时序过滤 (14-16 UTC 窗口 + 日桶去重)。市场级拦截由 Breadth Gate (第六节) 承担。
 
 ---
 

@@ -172,6 +172,95 @@ def select_pool_v2(eval_date, eval_df, pool_size=10, min_evals=2,
     return pool
 
 
+def select_pool_mr(eval_df, ohlcv_cache, pool_size=5, asof_ts_ms=None,
+                   min_bars=200, fresh_hours=48):
+    """弱周期均值回归选池 (实验, 配合 weak_regime_mr 使用): 全市场近 7 日跌幅最大的 N 个标的。
+
+    无前视: 只用 asof_ts_ms (T 日窗口起点) 之前的 bar 计算过去 7 日收益。
+    只选真正下跌的标的 (ret_7d < 0); 不足 pool_size 时按实际数量返回。
+    要求标的仍活跃交易 (48h 内有新 bar), 防止选中早已停更的"假跌幅"。
+
+    返回与 v2 池兼容的 dict 结构 (avg_exp/momentum_score 携带 ret_7d, 供日志)。
+    """
+    if asof_ts_ms is None:
+        return []
+    window_ms = 7 * 24 * 3600 * 1000
+    fresh_ms = fresh_hours * 3600 * 1000
+    seen_ids = set()
+    cands = []
+    for sym in eval_df['symbol'].unique():
+        df = ohlcv_cache.get(sym)
+        if df is None or len(df) < min_bars or id(df) in seen_ids:
+            continue
+        seen_ids.add(id(df))
+        ts = df['ts'].values
+        close = df['close'].values
+        # T 之前最后一根 bar
+        j = int(np.searchsorted(ts, asof_ts_ms, side='left'))
+        if j < 1:
+            continue
+        if asof_ts_ms - ts[j - 1] > fresh_ms:
+            continue
+        # T-7d 之前的最后一根 bar
+        k = int(np.searchsorted(ts, asof_ts_ms - window_ms, side='left'))
+        if k < 1 or j - k < 5:
+            continue
+        base = close[k - 1]
+        if base <= 0:
+            continue
+        ret_7d = close[j - 1] / base - 1.0
+        if ret_7d >= 0:
+            continue  # 均值回归只做真正下跌的
+        cands.append((sym, ret_7d))
+
+    cands.sort(key=lambda x: x[1])  # 最跌的在前
+    pool = []
+    for sym, ret_7d in cands[:pool_size]:
+        pool.append({
+            'symbol': sym,
+            'n_evals': 0,
+            'n_positive': 0,
+            'avg_exp': ret_7d * 100.0,  # % 口径, 供日志
+            'momentum_score': ret_7d,
+            'lifecycle': 'MR',
+            'L_score': 0.0,
+            'recent_health': None,
+            'atr_percentile': 50.0,
+        })
+    return pool
+
+
+def _breadth_above_ma20(ohlcv_cache, asof_ts_ms, min_bars=480):
+    """无前视: 截至 asof_ts_ms, 全市场收盘价站上 20 日(480 根 1H)均线标的的占比。
+
+    只统计数据长度 >= min_bars 的标的; 返回 (占比, 样本数)。
+    """
+    above = 0
+    total = 0
+    seen = set()
+    win = 480
+    for df in ohlcv_cache.values():
+        if id(df) in seen:
+            continue
+        seen.add(id(df))
+        if len(df) < min_bars:
+            continue
+        ts = df['ts'].values
+        close = df['close'].values
+        j = int(np.searchsorted(ts, asof_ts_ms, side='left'))
+        if j < win:
+            continue
+        ma = float(np.mean(close[j - win:j]))
+        if ma <= 0:
+            continue
+        if close[j - 1] >= ma:
+            above += 1
+        total += 1
+    if total == 0:
+        return float('nan'), 0
+    return above / total, total
+
+
 def select_pool_atr(eval_date, pool_size=10, min_evals=2, db_path=None):
     """选股 (纯 ATR 基线): 完全不看 L_score, 每周选 ATR 百分位最高的 N 个
     
@@ -307,9 +396,10 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
 
 def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
                          min_evals=2, verbose=True, selection_mode='momentum',
-                         rotation_days=None):
+                         rotation_days=None, weak_regime_mr=False,
+                         mr_ret_threshold=0.0, mr_detector='prev_ret'):
     """标准滚动回测主函数
-    
+
     Args:
         pool_size:       生产池大小 (Top N)
         forward_days:    每期回测窗口天数
@@ -320,7 +410,12 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
         rotation_days:   轮换间隔天 (U-1 修复: 相邻期次间隔 < max(forward_days, rotation_days)
                          时窗口重叠, 同批 bar 收益被重复计入并复利放大。
                          None = 取 config ASSET_SCORE_V2['rotation_days']; 0 = 关闭去重(旧行为))
-    
+        weak_regime_mr:  实验开关 (默认关闭): 探测器判定弱周期时, 本期切均值回归选池
+                         (select_pool_mr, 全市场近7日跌幅最大 N 个)。
+        mr_ret_threshold: 'prev_ret' 探测器阈值 (小数, 0.0 = 上期亏损即切)
+        mr_detector:     'prev_ret' (上期收益 < 阈值) | 'breadth' (轮换日面包度 < 45%
+                         且不低于 5 日前 = 震荡企稳态才切; 破位下行中不切)
+
     Returns:
         dict: 完整回测结果 (权益曲线、各期明细、统计)
     """
@@ -385,19 +480,38 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
     all_weekly_rets = []
     all_bar_equity = []  # 逐 bar 绝对权益 (用于 bar 级 MDD)
     portfolio_equity = initial_capital
-    
+    prev_week_ret = None  # 弱周期探测器输入: 上一期已结算收益
+
     for i, ed in enumerate(eval_dates):
-        # === 选股 ===
-        if selection_mode == 'v2':
+        # === 选股 (weak_regime_mr: 探测器判定弱周期 → 本期切均值回归) ===
+        use_mr = False
+        if weak_regime_mr and selection_mode == 'v2':
+            if mr_detector == 'breadth':
+                # 震荡企稳态探测: 轮换日面包度 < 45% 且不低于 5 日前 (止跌走平)。
+                # 破位下行中 (breadth 仍在新低) 不切 — 日频状态机实证 B 态 MR 价差 -16pp。
+                probe_ts = int(ed.timestamp() * 1000)
+                b_now, n_now = _breadth_above_ma20(ohlcv_cache, probe_ts)
+                b_5ago, _ = _breadth_above_ma20(ohlcv_cache, probe_ts - 5 * 24 * 3600 * 1000)
+                use_mr = (not np.isnan(b_now) and b_now < 0.45
+                          and not np.isnan(b_5ago) and b_now >= b_5ago)
+            else:
+                use_mr = (prev_week_ret is not None
+                          and prev_week_ret < mr_ret_threshold)
+        if use_mr:
+            start_ts_probe = int(ed.timestamp() * 1000)
+            pool = select_pool_mr(eval_df, ohlcv_cache, pool_size=pool_size,
+                                  asof_ts_ms=start_ts_probe)
+        elif selection_mode == 'v2':
             pool = select_pool_v2(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
         elif selection_mode == 'atr':
             pool = select_pool_atr(ed, pool_size=pool_size, min_evals=min_evals)
         else:
             pool = select_pool(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
-        
+        mode_used = 'MR' if use_mr else selection_mode.upper()
+
         if len(pool) < 3:
             if verbose:
-                print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}): "
+                print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}) [{mode_used}]: "
                       f"only {len(pool)} qualified (< 3 minimum pool), skip")
             continue
         
@@ -456,26 +570,27 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
         # 本周权益 (复利)
         week_eq = np.cumprod(1.0 + portfolio_rets.values)
         week_ret = float(week_eq[-1] - 1.0)
+        prev_week_ret = week_ret  # 弱周期探测器: 传递给下一期
         all_weekly_rets.append(portfolio_rets.values)
         # 保存逐 bar 绝对权益 (用于 bar 级 MDD)
         period_start_equity = portfolio_equity
         bar_level_equity = period_start_equity * week_eq
         all_bar_equity.append(bar_level_equity)
         portfolio_equity *= (1.0 + week_ret)
-        
+
         total_trades = sum(r['n_trades'] for r in sym_results)
-        
+
         # 标的变更
         prev_syms = set(r['symbol'] for r in all_periods[-1]['results']) if all_periods else set()
         curr_syms = set(r['symbol'] for r in sym_results)
         new_in = curr_syms - prev_syms
         dropped = prev_syms - curr_syms
-        
+
         if verbose:
             top5 = ', '.join(r['symbol'][:8] for r in sym_results[:5])
             if len(sym_results) > 5:
                 top5 += f'...+{len(sym_results)-5}'
-            print(f"  P{i+1:2d} {ed.strftime('%Y-%m-%d')} "
+            print(f"  P{i+1:2d} {ed.strftime('%Y-%m-%d')} [{mode_used}] "
                   f"| {len(pool):2d} avail, {len(sym_results):2d} traded "
                   f"| {top5}")
             print(f"       week_ret={week_ret*100:+.2f}% trades={total_trades} "
@@ -488,6 +603,7 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             'eval_date': ed,
             'results': sym_results,
             'week_ret': week_ret,
+            'mode': mode_used,
             'portfolio_equity': portfolio_equity,
             'n_assets': n_assets,
             'new_in': new_in,
@@ -635,6 +751,13 @@ def main():
                         help='Selection mode: momentum (old), v2 (three-layer), or atr (pure ATR baseline)')
     parser.add_argument('--rotation-days', type=int, default=None,
                         help='Rotation spacing days for U-1 overlap guard (default: config rotation_days; 0=legacy no-dedup)')
+    parser.add_argument('--weak-regime-mr', action='store_true',
+                        help='EXPERIMENT (v2 mode): detector-triggered mean-reversion pool in weak regimes')
+    parser.add_argument('--mr-threshold', type=float, default=0.0,
+                        help='prev_ret detector threshold as decimal (default 0.0 = previous period loss triggers MR)')
+    parser.add_argument('--mr-detector', type=str, default='prev_ret',
+                        choices=['prev_ret', 'breadth'],
+                        help='MR trigger: prev_ret (last period ret < threshold) or breadth (breadth<45%% and stabilizing at rotation date)')
     args = parser.parse_args()
     
     mode_label = {
@@ -648,6 +771,10 @@ def main():
     print(f"  Selection: {mode_label}")
     print(f"  Backtest:  SLTPEngine v2.0, T~T+{args.days}D, {args.capital}U, "
           f"Top {args.pool}, 2x leverage, compound")
+    if args.weak_regime_mr:
+        print(f"  Experiment: weak_regime_mr=ON — detector={args.mr_detector}"
+              + (f"(threshold {args.mr_threshold:.1%})" if args.mr_detector == 'prev_ret'
+                 else "(breadth<45% & stabilizing)"))
     print(f"  Data:      universe.db asset_scores + context_features")
     print(f"             stock_perp.db (1H OHLCV)")
     print("=" * 100)
@@ -660,6 +787,9 @@ def main():
         verbose=not args.quiet,
         selection_mode=args.mode,
         rotation_days=args.rotation_days,
+        weak_regime_mr=args.weak_regime_mr,
+        mr_ret_threshold=args.mr_threshold,
+        mr_detector=args.mr_detector,
     )
     
     if summary is None:

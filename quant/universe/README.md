@@ -1,6 +1,6 @@
 # Universe Engine — Frozen Strategy + Adaptive Universe
 
-> V3.0 | 2026-08-22 | AssetScore v2 三层选股 + Top 5 / 14D 冻结
+> V3.1 | 2026-09-03 | AssetScore v2 三层选股 + Top 5 / 14D 冻结；官方唯一基线 +9.07%（08-27 硬门禁锁死 + 09-01 全域排雷后口径）
 
 ## 架构
 
@@ -23,13 +23,29 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
   └──────────────────────┘
 ```
 
-## 滚动盲测结果 (2026-08-22 去重叠口径 U-1 修复后, 500U, 2x)
+## 滚动盲测结果
 
-### 冻结口径: Top 5 / 14D (链式重排 + 窗口去重叠)
+### 官方唯一标准基线 (2026-09-01 排雷收口后锁定)
+
+```bash
+python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
+```
+
+| 指标 | 值 |
+|------|-----|
+| 总收益 | **+9.07%** |
+| 资金 | $500 → $545.34 |
+| 口径 | 全自动、零前视、含 8 月底死水崩盘期压力测试 |
+| 含门禁系统级回测 | +21.22% ($606.10)（= 基线叠加 Breadth Gate 反事实过滤，零误伤；样本内推演——55% depth 线见于 8 月数据后加固，非官方基线，引用须带此标注；见 reports/BREADTH_GATE_20260903.md §四） |
+
+> 09-01 排雷: 成交量门禁 fail-closed 化 + 直连真实 alpha_os.db + 双源断言（DECISIONS/CLAUDE V26.4.7）。
+> 任何低于此口径的旧表格数字不得再被引用为"基线"；改门禁/参数必须重跑并更新本表。
+
+### 历史口径: Top 5 / 14D 去重叠 (2026-08-22, 08-27 四道硬门禁锁死前 — 仅存档参考, 非基线)
 
 | 指标 | AssetScore v2 Top 5 | Momentum 基线 | 纯 ATR 基线 |
 |------|:---:|:---:|:---:|
-| 总收益 | **+27.57%** | +4.66% | +0.58% |
+| 总收益 | ~~+27.57%~~ | +4.66% | +0.58% |
 | MDD | -6.41% | -9.81% | -20.88% |
 | Sharpe | 5.842 | 0.795 | -0.003 |
 | Calmar | 23.04 | 2.23 | 0.09 |
@@ -119,7 +135,7 @@ universe.db (asset_scores + rolling_eval, eval_date < T)
 
 | 文件 | 内容 |
 |------|------|
-| `universe.db` | SQLite: symbols(144) / rolling_eval(17 评估日) / asset_scores(17 评估日) / state_log |
+| `universe.db` | SQLite: symbols(144, PRODUCTION=当前池 5) / rolling_eval(23 评估日) / asset_scores(20 评估日) / state_log / kv (轮换戳+桥接握手+门禁状态) |
 
 ## 无前视保障
 
