@@ -24,6 +24,8 @@ K_KILL_SWITCH_REASON   = 'kill_switch_reason'
 K_KILL_SWITCH_TS       = 'stopped_at'
 K_CONSEC_LOSSES        = 'consecutive_losses'
 K_PREFLIGHT_PASSED     = 'preflight_passed'
+K_BREADTH_GATE_STATE   = 'breadth_gate_state'        # BREADTH_GATE_20260903: ON=高位急坠, 禁开新仓
+K_BREADTH_GATE_JUDGED  = 'breadth_gate_judged_at'    # 判定时间戳 (step46 周二写入)
 K_LEGACY_LAST_SIGNAL   = 'last_signal_hour'          # 旧全局去重键 (只读兼容)
 
 FMT_PEAK        = 'peak_{symbol}'            # trailing 峰值 (float)
@@ -168,6 +170,21 @@ def get_capital() -> Optional[float]:
 def set_capital(value: float) -> None:
     """写入 capital — 序列化与旧引擎直写一致 (TEXT 列存 str(float))。"""
     set_float(K_CAPITAL, value)
+
+
+# --- 面包度门禁 (BREADTH_GATE_20260903, run_daily step46 周二写入 universe.db kv;
+# 引擎每周期读 trading_log.db 的镜像键 — 由 step46 同步写入, 见下) ---
+def get_breadth_gate() -> Optional[dict]:
+    """读取门禁状态 JSON; 缺失/损坏返回 None (fail-open: 无状态 = 不拦)."""
+    import json
+    raw = get_value(_DB, K_BREADTH_GATE_STATE)
+    if raw is None:
+        return None
+    try:
+        d = json.loads(raw)
+        return d if isinstance(d, dict) else None
+    except (ValueError, TypeError):
+        return None
 
 
 # --- 引擎批量加载助手 (A7 修复 2026-08-22 回炉 新增) ---

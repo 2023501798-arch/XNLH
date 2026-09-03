@@ -392,6 +392,28 @@ def step46_breadth_gate():
     except Exception as e:
         print(f'  WARNING: breadth_gate 状态写 kv 失败: {e}')
 
+    # 引擎镜像: 同步写入 trading_log.db shadow_state (引擎每周期读的位置)。
+    # 引擎接线 (2026-09-03 用户指令): ON → 引擎跳过信号生成, 持仓/风控照管。
+    if state != 'FAIL':
+        try:
+            from trading import state as _tst
+            _tst.set_value(
+                'trading_log.db', _tst.K_BREADTH_GATE_STATE,
+                json.dumps(res, ensure_ascii=False))
+            print('  引擎镜像已同步 (trading_log.shadow_state)')
+        except Exception as e:
+            print(f'  WARNING: 引擎镜像同步失败 (引擎将继续用上周状态): {e}')
+            try:
+                _load_env_for_alert()
+                from trading.alert import TelegramAlert
+                TelegramAlert().error(
+                    f'[breadth] 门禁状态镜像到引擎失败: {e} — 引擎将沿用上次写入状态, 人工检查')
+            except Exception:
+                pass
+    elif state == 'FAIL':
+        # fail-closed: 判定失败不覆盖镜像 — 引擎沿用上次写入的状态
+        print('  判定 FAIL — 引擎镜像保留上次写入 (fail-closed)')
+
     # 管线日志摘要
     if state == 'FAIL':
         print(f"  [FAIL] 面包度不可判: {res['reason']} — 保留上周状态")

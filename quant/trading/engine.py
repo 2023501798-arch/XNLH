@@ -826,6 +826,27 @@ class TradingEngine:
                 except Exception:
                     pass
 
+        # Breadth Gate (BREADTH_GATE_20260903, 2026-09-03 接线): ON = 市场高位
+        # 急坠周期活跃, 跳过信号生成 (同 kill switch 语义: 只拦新开仓,
+        # check_exits 在主循环独立执行, 持仓止损/止盈/EOD 照管)。
+        # 状态由 run_daily step46 周二写入 (判定 FAIL 时不覆盖 — fail-closed)。
+        if self.mode in ['real', 'paper']:
+            try:
+                from trading import state as _st
+                _bg = _st.get_breadth_gate()
+                if _bg is not None and _bg.get('state') == 'ON':
+                    _bg_day = str(_bg.get('day', '?'))
+                    _bg_trig = str((_bg.get('cycle') or {}).get('trigger', '?'))
+                    print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] — breadth gate ON (周期 {_bg_trig}, 判定 {_bg_day}), skip signal generation')
+                    return
+            except Exception as _bg_err:
+                # 读失败不拦 (与 preflight fail-open 语义一致), 但必须留痕+告警
+                print(f'  [Engine] WARNING: breadth gate read failed ({_bg_err}), gate INERT this cycle')
+                try:
+                    self.alert.error(f'🚨 breadth gate 读取失败, 本周期失效(不阻塞): {_bg_err}')
+                except Exception:
+                    pass
+
         # 0.1 Update capital and log cycle header
         print(f'\n[{datetime.now(timezone.utc).strftime("%H:%M:%S")}] Trading cycle [{self.mode}] - Polling Alpha Engine...')
 
