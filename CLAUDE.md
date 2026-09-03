@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
 > V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
 > V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare\_rust\_py.py 验证闭环)
 > V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha\_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare\_trades.py) + 四道门禁实证核验工具标准化(verify\_universe\_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
@@ -10,7 +11,7 @@
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。**2026-09-03 起 Breadth Gate ON (08-20 周期) 生效拦截新开仓, 当前权益 507.97U (峰值 529.31U, 连亏 3/6)。**
 
 **策略版本**: v2.0 (dual\_mode\_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -119,7 +120,7 @@ XNLH/
 === quant (永续合约) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
-市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) → 底稿 docs/reports/BREADTH_GATE_20260903.md; 周二step46自动判定写kv+镜像trading_log.shadow_state, 引擎run_cycle读取; 08-20周期ON生效中, 09-08 needs_human重判, 09-23判决会
+市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) → 底稿 docs/reports/BREADTH_GATE_20260903.md; 周频定案: 判定+恢复唯一周二窗(step46, 12:00 UTC, 日检已否决)写kv+镜像trading_log.shadow_state, 引擎run_cycle读取(9980dda), 面板服务区有状态行; 08-20周期ON生效中(B=40.3%, needs_human), 09-08首判+重判, 09-23判决会
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)

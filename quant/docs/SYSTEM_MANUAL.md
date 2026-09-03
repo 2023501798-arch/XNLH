@@ -138,6 +138,22 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 > 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
 
+### Breadth Gate 运维要点 (2026-09-03 全链路上线)
+
+- **判定节奏 (周频定案)**: 每周二 12:00 UTC run_daily step46 自动判定 (判定+恢复唯一周二窗,
+  日检已否决, 见 DEC-20260903-03); 结果写 universe.db kv + 镜像 trading_log.shadow_state
+  (键 `breadth_gate_state`, 常量 K_BREADTH_GATE_STATE) + Telegram 周报;
+- **引擎行为**: run_cycle 读镜像, ON → 每周期日志 `breadth gate ON, skip signal generation`,
+  只拦新开仓 (持仓/止损/止盈/EOD 照常); 读状态异常 → fail-open 放行 + Telegram 告警;
+  判定 FAIL → 镜像不覆盖, 沿用上周状态 (fail-closed);
+- **看状态**: 面板服务区门禁状态行 / `ssh xnlh-aliyun` 后
+  `sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='breadth_gate_state'"`
+  / CLI 复判 `python quant/scripts/check_breadth.py`;
+- **当前生效**: 08-20 周期 ON (B=40.3%, 周期最低 33.2%, needs_human=true) — 09-08 周二
+  step46 将首次自动重判 (按"门禁只保一次"条款处置), 09-23 判决会凭实盘数据终裁;
+- **数据依赖**: step15 周二全宇宙 206 标的 alpha_os 保鲜; 若告警"门禁数据将陈旧"→ 先跑
+  `python -m quant.universe.data_refresh` 再 `check_breadth.py` 复判。
+
 ---
 
 ## 七、信号生成流程 (dual_mode_1h)
@@ -150,7 +166,7 @@ run_cycle 前置守卫链 (任一命中 → 跳过信号生成, 持仓管理照�
     ② 未注资守卫 (capital ≤ 0)
     ③ Preflight Gate (每日 13:30 UTC 体检)
     ③b Breadth Gate ON (市场高位急坠周期, 2026-09-03 接线;
-       状态源: run_daily step46 周二判定 → trading_log.shadow_state)
+       状态源: run_daily step46 周二判定 → trading_log.shadow_state, 周频唯一判定窗)
     ↓
 cycle_hook: 直连 fapi.binance.com 拉取活跃池 (pool_symbols 表) 各 40 根 1H K线
     (拉取失败退回旧数据继续运行 fail-open; 连续 3 周期未满额推 Telegram 一次,
