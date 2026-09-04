@@ -23,7 +23,14 @@ quant/data/oi_full/
 data/backup/
 data/backups/
 options/data/
+options-rs/
+options/execution/
+options/research/
+options/scripts/
+options/backtest/adaptive.py
+options/client/okx_client.py
 shabi/
+
 
 # Locks / cache
 quant/*.lock
