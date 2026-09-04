@@ -1,9 +1,0 @@
-[Unit]
-Description=XNLH OI Threshold Monitor (hourly check)
-
-[Service]
-Type=oneshot
-User=ubuntu
-ExecStart=/opt/xnlh/.venv/bin/python /opt/xnlh/scripts/oi_monitor.py
-StandardOutput=append:/opt/xnlh/data/logs/oi_monitor.log
-StandardError=append:/opt/xnlh/data/logs/oi_monitor.log

@@ -982,6 +982,21 @@ class TradingEngine:
         if _dedup_blocked:
             active_signals = [s for s in active_signals if s.symbol not in _dedup_blocked]
 
+        # Holiday Guard (2026-09-04): 正股市场法定休市日拦截全新开仓 (存量持仓与止盈止损不受影响)
+        _holiday_blocked = set()
+        try:
+            from config.market_calendar import is_market_holiday
+            for sig in active_signals:
+                if sig.symbol not in positions and sig.symbol not in _reversed_symbols:
+                    is_hol, hol_name = is_market_holiday(sig.symbol, now_utc.date())
+                    if is_hol:
+                        print(f"    {sig.symbol}: {sig.direction.name} signal BLOCKED by holiday guard ({hol_name})")
+                        _holiday_blocked.add(sig.symbol)
+            if _holiday_blocked:
+                active_signals = [s for s in active_signals if s.symbol not in _holiday_blocked]
+        except Exception as _hol_err:
+            print(f"  [Engine] WARNING: holiday guard check failed ({_hol_err})")
+
         # P1-F: last_signal_hour 保存移到订单成交后 (见下方 FILLED 处理)
         # 旧逻辑在此处预存，若后续下单失败则本周期无法重试
         _pending_signal_symbols = set()
@@ -1000,6 +1015,8 @@ class TradingEngine:
                 sig_status = 'REVERSAL'
             elif sig.symbol in _dedup_blocked:
                 sig_status = 'BLOCKED'
+            elif sig.symbol in _holiday_blocked:
+                sig_status = 'BLOCKED_HOLIDAY'
             elif sig.symbol in positions:
                 sig_status = 'HOLDING'
             else:

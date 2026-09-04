@@ -137,6 +137,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | max_position_pct | 80% | 单仓占比上限 |
 | 连亏熔断 | 6 笔 | 连续亏损达限触发 kill switch, 12h 冷却自动复位 (2026-08-23 由 3 调整, 用户指令) |
 | Breadth Gate | 三规则 | 市场广度门禁: B≥45% 且 7d≤-10pp 且 B≤55% → ON 拦新开仓 (2026-09-03 接线, 只拦开仓持仓照管; 详情见下) |
+| Holiday Guard | 日历匹配 | 官方休市日历门禁: NYSE/NASDAQ 与 KRX 法定休市日拦截全新开仓 (2026-09-04 接线, 只拦开仓持仓照管, 零外部依赖) |
 
 > 参数变更需同步三处: strategy_config.py → 本表 → DECISIONS.md
 
@@ -155,6 +156,12 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
   step46 将首次自动重判 (按"门禁只保一次"条款处置), 09-23 判决会凭实盘数据终裁;
 - **数据依赖**: step15 周二全宇宙 206 标的 alpha_os 保鲜; 若告警"门禁数据将陈旧"→ 先跑
   `python -m quant.universe.data_refresh` 再 `check_breadth.py` 复判。
+
+### Holiday Guard 运维要点 (2026-09-04 上线)
+
+- **职责**: 针对美股 (NYSE/NASDAQ) 与韩股 (KRX) 正股法定休市日 (如下周一 2026-09-07 美国劳动节), 拦截全新信号开仓, 规避加密股票永续在底层闭市死水期的异常插针与滑点;
+- **引擎行为**: `quant/config/market_calendar.py` 静态存储休市日历, `engine.py` 在去重后执行过滤, 命中休市的标的标记为 `BLOCKED_HOLIDAY` 并跳过开仓, 存量持仓的移动止损与硬止损不受影响;
+- **市场物理隔离**: 美股休市仅拦截美股标的 (如 LITE, ORCL), 韩股标的 (如 SAMSUNG, KORU) 照常交易; 反之亦然。零网络调用, 毫秒级确定性。
 
 ---
 

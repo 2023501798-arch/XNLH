@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
 > V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27\~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
 > V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
 > V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare\_rust\_py.py 验证闭环)
@@ -23,10 +24,10 @@
 
 ## 禁止事项 (铁律)
 
-1. **禁止修改 archive 目录** — 归档目录只读
+1. **禁止在工作区复活已弃用模块** — 历史废弃代码已移出工作树全量封存于 Git 提交历史中 (不再占用工作区目录)
 2. **禁止跳过验证直接上线策略** — 回测 → Shadow → 实盘
 3. **禁止事后加过滤器** — 必须作为新假设重新验证
-4. **禁止恢复 OI/LLM/v3.0/selection 模块** — 已全面弃用，不要从 archive 恢复
+4. **禁止恢复 OI/LLM/v3.0/selection 模块** — 已全面弃用
 5. **禁止在 Windows PowerShell/CMD 裸跑命令** — 所有测试、体检、回测与 Python 脚本必须在 WSL (Ubuntu-24.04) 环境下执行
 
 ## 运行与执行环境规范 (WSL 原生标准)
@@ -73,8 +74,8 @@ XNLH/
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
     ├── scripts/              ← 18 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
-    ├── config/               ← 配置目录 (paths / settings)
-    ├── tests/                ← 单元与集成测试套件 (97 tests, 2026-09-03 全绿)
+    ├── config/               ← 配置目录 (paths / settings / market_calendar)
+    ├── tests/                ← 单元与集成测试套件 (101 tests, 2026-09-04 全绿)
     ├── docs/                 ← 6 份核心活文档 + reports 历史报告库:
     │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
     │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
@@ -83,7 +84,6 @@ XNLH/
     │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
     │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则
     │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟)
-    ├── archive/              ← 统一历史弃用归档 (只读: selection_v30, oi_factor, xnlh-data 等)
     ├── xnlh-real.service     ← systemd 实盘引擎服务单元
     ├── xnlh-dashboard.service← systemd Web 面板服务单元
     └── requirements.txt
@@ -118,7 +118,7 @@ XNLH/
 === quant (永续合约) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
 修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
-市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) → 底稿 docs/reports/BREADTH_GATE_20260903.md; 周频定案: 判定+恢复唯一周二窗(step46, 12:00 UTC, 日检已否决)写kv+镜像trading_log.shadow_state, 引擎run_cycle读取(9980dda), 面板服务区有状态行; 08-20周期ON生效中(B=40.3%, needs_human), 09-08首判+重判, 09-23判决会
+市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) + config/market_calendar.py (Holiday Guard: 09-07 美股劳动节等法定休市日开仓拦截, 存量止损止盈照跑); 周频定案: 判定+恢复唯一周二窗(step46, 12:00 UTC, 日检已否决)写kv+镜像trading_log.shadow_state, 引擎run_cycle读取(9980dda), 面板服务区有状态行; 08-20周期ON生效中(B=40.3%, needs_human), 09-08首判+重判, 09-23判决会
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
 数据清洗   → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)

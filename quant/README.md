@@ -1,6 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
-> V26.4.10 | 2026-09-03 | Breadth Gate 全链路上线收口（周频定案 + 引擎接线 + 判定自动化 + 面板门禁状态行）
+> V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止盈止损照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
 
 ## 项目概述
 
@@ -12,7 +12,7 @@
 
 **选股子项目:** `quant/universe/` (AssetScore v2 三层选股, 已冻结: Top 5 + 14D 轮换)。官方唯一全自动盲测基线: **+9.07% ($500 → $545.34)**。
 
-**历史弃用 (勿恢复):** OI 因子策略、LLM 交易引擎、v3.0 金字塔选股、板块轮动选股、terminal 终端 — 均已归档/删除。
+**历史弃用 (勿恢复):** OI 因子策略、LLM 交易引擎、v3.0 金字塔选股、板块轮动选股、terminal 终端 — 均已永久封存于 Git 历史提交。
 
 ---
 
@@ -30,10 +30,9 @@ XNLH/
 │   ├── dashboard/             # Web 面板 (Flask :5002, terminal_v6.html)
 │   ├── scripts/               # 18 个标准化运维与检验脚本 (deploy/healthcheck/compare_trades ...)
 │   ├── data/                  # 数据工具 + 生产库 (alpha_os 206标的 / stock_perp / trading_log)
-│   ├── config/                # paths / settings / session_detect / symbol_pool
-│   ├── tests/                 # 单元与集成测试套件 (97 tests, 2026-09-03 全绿)
-│   ├── docs/                  # 6 份核心活文档 + reports/ 历史报告归档
-│   └── archive/               # 弃用归档 (只读)
+│   ├── config/                # paths / settings / session_detect / symbol_pool / market_calendar
+│   ├── tests/                 # 单元与集成测试套件 (101 tests, 2026-09-04 全绿)
+│   └── docs/                  # 6 份核心活文档 + reports/ 历史报告归档
 ├── quant-rs/                  # Rust 孪生引擎 (signal-builder + sltp-engine, 80x 提速, 逐笔同源对账)
 ├── options/ + options-rs/     # 期权子系统 (已封存, 未验收, 勿引用其结论)
 ├── dca/                       # DCA 定投系统 (独立项目, 休眠, 未随腾讯机迁移)
@@ -54,7 +53,7 @@ XNLH/
 | 去重 | 日桶: 每标的每日一笔, 反转豁免 |
 | 并发 | max_positions=5 (池内信号全接) |
 | 熔断 | MDD 10% / 日亏 5% / 连亏 6 笔 / 健康分<40, 冷却 12h |
-| 门禁 | Preflight (每日 13:30) + Breadth Gate (周二判定, ON 拦新开仓) |
+| 门禁 | Preflight (每日 13:30) + Breadth Gate (周二判定) + Holiday Guard (法定休市拦截) |
 
 ---
 

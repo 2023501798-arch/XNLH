@@ -1,1 +1,0 @@
-from .event.event_bootstrap import EventBootstrapValidator
