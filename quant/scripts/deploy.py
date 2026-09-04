@@ -35,10 +35,11 @@ SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliv
 # (本地路径, 远程目录) — 实盘引擎相关文件
 # P0 (2026-08-24): trading/ 不再手工登记 — 手工清单曾漏 drawdown_monitor.py,
 # 本地已修服务器永远旧版, 启动 AttributeError 被通用 except 吞掉还连带跳过杠杆设置。
-# 改为运行时自动收编全部 quant/trading/*.py, 新模块零登记零遗漏。
+# 改为运行时自动收编全部 quant/trading/*.py 与 quant/config/*.py, 新模块零登记零遗漏。
 import glob as _glob
 _TRADING_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', '*.py')))
-FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
+_CONFIG_GLOB = sorted(_glob.glob(os.path.join('quant', 'config', '*.py')))
+FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
@@ -62,9 +63,6 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
-    # 2026-08-30: 统一路径与环境配置解析器进增量清单 (消除部署盲区)
-    ('quant/config/paths.py',            'quant/config/'),
-    ('quant/config/settings.py',         'quant/config/'),
 ]
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']
