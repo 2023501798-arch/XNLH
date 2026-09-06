@@ -47,6 +47,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/config/') f
     # 2026-08-29: deploy.py 自同步 — 此前不在自身清单, 云端副本漂移
     # (c646f76 本地加 static 清单后 PARITY 门禁恒红), 上传中覆盖远端副本无害
     ('quant/scripts/deploy.py',          'quant/scripts/'),
+    ('quant/scripts/check_breadth.py',   'quant/scripts/'),
     # 2026-08-24: 开闸审计 + 测试网演练工具随常规部署保鲜
     ('quant/scripts/fresh_start_audit.py', 'quant/scripts/'),
     ('quant/scripts/testnet_rehearsal.py', 'quant/scripts/'),

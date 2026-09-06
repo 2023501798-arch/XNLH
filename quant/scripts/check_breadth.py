@@ -65,16 +65,23 @@ MIN_HISTORY = 30
 B_COLD = 0.30    # 恢复前置: 真崩盘确认线
 MIN_SYMBOLS = 50 # 当日有效性地板: 幼年宇宙 (n_elig<50) 的 B 不作触发判定
 MIN_COVERAGE = 0.80  # 覆盖率地板: 有效 bar 标的 / 合格宇宙 (防半冻结日假 B)
+EXCLUDE_LOW_VOL_PCT = 0.30  # 剔除全市场后 30% 低波防御标的 (防蓝筹托盘钝化雷达)
+
+# 纯 Crypto 排除清单 (策略做的是美股与韩股 Perp, 排除加密货币与 Meme 土狗对股票雷达的污染)
+CRYPTO_EXCLUSIONS = {
+    'BTC', 'ETH', 'SOL', 'BNB', 'DOGE', 'XRP', '1000PEPE', 'NEAR', 'LINK',
+    'ZEC', 'PUMP', 'HYPE', 'RED', 'EDEN', 'CYS', 'CLO', 'BTW', 'BSP', 'FWDI',
+    'VVV', 'CRCL', 'BMNR', 'BNC', 'AVAX', 'SUI', 'APT', 'FET', 'TAO', 'RENDER',
+    'BITO', '1000SHIB', '1000BONK', 'WIF', 'PEPE', 'FLOKI', 'SATS'
+}
 
 
-def load_breadth(db_path=DB_PATH):
-    """面包度序列 (研究底稿同源口径 + 部署防护)。
+def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True):
+    """面包度序列 (美股/韩股同源口径 + 部署防护 + 低波过滤 + 纯股票雷达)。
 
     返回 (b, ref, n_elig, data_end):
-      b     — 日频 B, 仅保留宇宙成熟且覆盖合格日 (n_elig >= 50 且 cov >= 80%),
-              触发判定/状态机用;
-      ref   — 对齐到 b 索引的 7 天前参照 (原始序列 n_elig > 10, 允许幼年参照;
-              7 天位移按日历天, 参照槽必为上一判定日, 不受中间冻结日影响);
+      b     — 日频 B, 仅保留宇宙成熟且覆盖合格日, 触发判定/状态机用;
+      ref   — 对齐到 b 索引的 7 天前参照;
       n_elig— 每日合格标的数 (上市满 30 交易日)。
     """
     conn = sqlite3.connect(db_path)
@@ -82,6 +89,9 @@ def load_breadth(db_path=DB_PATH):
         data_end = conn.execute("SELECT max(ts) FROM ohlcv_1h").fetchone()[0]
         close_frames = []
         for (sym,) in conn.execute("SELECT DISTINCT symbol FROM ohlcv_1h"):
+            base = sym.replace('USDT', '')
+            if exclude_crypto and (base in CRYPTO_EXCLUSIONS or sym in CRYPTO_EXCLUSIONS):
+                continue
             rows = conn.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchall()
             if len(rows) < 200:
                 continue
@@ -101,10 +111,28 @@ def load_breadth(db_path=DB_PATH):
     above = daily > ma20
     hist_days = daily.notna().cumsum()
     elig = hist_days >= MIN_HISTORY
-    n_elig = elig.sum(axis=1)
-    cov = daily.notna().sum(axis=1) / n_elig.clip(lower=1)
-    raw = ((above & elig).sum(axis=1) / n_elig.clip(lower=1)).where(n_elig > 10)
-    b = raw.where((n_elig >= MIN_SYMBOLS) & (cov >= MIN_COVERAGE)).dropna()
+    n_raw_elig = elig.sum(axis=1)
+    cov = daily.notna().sum(axis=1) / n_raw_elig.clip(lower=1)
+
+    min_sym_gate = 35 if exclude_crypto else MIN_SYMBOLS
+    if exclude_low_vol_pct > 0:
+        returns = daily.pct_change()
+        vol20 = returns.rolling(20, min_periods=15).std()
+        vol_elig = vol20.where(elig)
+        # 用 rank(pct=True) 精确剔除后 exclude_low_vol_pct, 自带平局处理 (防多标的相同低波动/停牌失效)
+        rank_pct = vol_elig.rank(axis=1, pct=True, method='first')
+        should_filter = n_raw_elig >= min_sym_gate
+        is_low_vol = rank_pct.le(exclude_low_vol_pct) & should_filter.values[:, None]
+        keep_mask = elig & (~is_low_vol)
+        eff_min_symbols = int(min_sym_gate * (1.0 - exclude_low_vol_pct))
+    else:
+        keep_mask = elig
+        eff_min_symbols = min_sym_gate
+
+    n_elig = keep_mask.sum(axis=1)
+    above_kept = above & keep_mask
+    raw = ((above_kept.sum(axis=1) / n_elig.clip(lower=1))).where(n_elig > 10)
+    b = raw.where((n_raw_elig >= min_sym_gate) & (n_elig >= eff_min_symbols) & (cov >= MIN_COVERAGE)).dropna()
     ref = raw.shift(LOOKBACK_DAYS).reindex(b.index)
     return b, ref, n_elig, data_end
 
@@ -161,7 +189,7 @@ def state_asof(cycles, day):
     return active[-1] if active else None
 
 
-def judge(db_path=None, day=None):
+def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True):
     """程序化判定 (run_daily 周二管线 step46 调用): 返回状态 dict, 不打印。
 
     状态语义与 CLI main() 完全同源 (共用 load_breadth/scan_cycles/state_asof):
@@ -175,10 +203,12 @@ def judge(db_path=None, day=None):
            'b_ref_7d': None, 'drop_pp': None, 'new_trigger': False,
            'state': 'FAIL', 'cycle': None, 'needs_human': False,
            'reason': None}
-    b, ref, n_elig, data_end = load_breadth(db_path or DB_PATH)
+    b, ref, n_elig, data_end = load_breadth(db_path or DB_PATH,
+                                            exclude_low_vol_pct=exclude_low_vol_pct,
+                                            exclude_crypto=exclude_crypto)
     res['asof'] = str(data_end)
     if b.empty:
-        res['reason'] = '面包度数据不足 (合格标的 <50 或覆盖 <80%)'
+        res['reason'] = '面包度数据不足 (合格标的 <35 或覆盖 <80%)'
         return res
     d = pd.Timestamp(day).normalize() if day else pd.Timestamp(data_end).normalize()
     res['day'] = str(d.date())
@@ -213,9 +243,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--date', type=str, default=None, help='检查日 YYYY-MM-DD (默认=最新bar日期)')
     ap.add_argument('--history', action='store_true', help='打印历史触发/恢复周期 (验证用)')
+    ap.add_argument('--exclude-low-vol', type=float, default=EXCLUDE_LOW_VOL_PCT,
+                    help=f'排除波动率后百分比 (默认={EXCLUDE_LOW_VOL_PCT}, 0=不排除)')
+    ap.add_argument('--include-crypto', action='store_true', help='包含纯 Crypto 标的 (默认排除)')
     args = ap.parse_args()
 
-    b, ref, n_elig, data_end = load_breadth()
+    b, ref, n_elig, data_end = load_breadth(exclude_low_vol_pct=args.exclude_low_vol,
+                                            exclude_crypto=not args.include_crypto)
     if b.empty:
         print('[FAIL] 面包度数据不足 (合格标的未达 50 或覆盖 < 80%)')
         return

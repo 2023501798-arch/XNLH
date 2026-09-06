@@ -8,7 +8,7 @@ from typing import Optional
 # (config/session_detect.py), 新上市韩股不再依赖手工补录。
 KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
                   'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI',
-                  'SAMSUNGEM'}
+                  'SAMSUNGEM', 'SMSN', 'SKHX', 'KR200'}
 # 冻结决策覆盖 (优先级高于指纹): EWY/EWJ 原生韩盘但流动性在美盘,
 # v2.0 实测美盘信号表现更优 (90D Exp +0.56% vs +0.05%) — 维持美股时段。
 US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
@@ -16,7 +16,7 @@ US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
 
 def _is_korean_symbol(sym: str) -> bool:
     """判断是否为韩股标的 (三级判定, 2026-08-24 执行线)"""
-    base = sym.replace('USDT', '')
+    base = sym.replace('XYZ-', '').replace('USDT', '')
     if base in KR_STOCK_CODES:
         return True
     if base in US_SESSION_OVERRIDE:

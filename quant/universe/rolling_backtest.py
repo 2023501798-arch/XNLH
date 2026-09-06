@@ -509,10 +509,11 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             pool = select_pool(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
         mode_used = 'MR' if use_mr else selection_mode.upper()
 
-        if len(pool) < 3:
+        min_pool_required = pool_size if pool_size is not None else 5
+        if len(pool) < min_pool_required:
             if verbose:
                 print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}) [{mode_used}]: "
-                      f"only {len(pool)} qualified (< 3 minimum pool), skip")
+                      f"only {len(pool)} qualified (< {min_pool_required} full pool required), skip")
             continue
         
         # === 回测窗口: [T, T+forward_days) ===
@@ -560,7 +561,7 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             continue
         
         n_assets = len(sym_results)
-        weight = 1.0 / n_assets
+        weight = 1.0 / (pool_size if pool_size is not None else 5)
         portfolio_rets = pd.Series(0.0, index=all_idx)
         for eq in all_eq.values():
             aligned = eq.reindex(all_idx).ffill()
