@@ -72,6 +72,7 @@ XNLH/
     ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
+    ├── hyperliquid/          ← Hyperliquid 去中心化 L1 子系统 (冷钱包自托管/Agent 签名/XYZ-美韩股标的/长久化模块, [DEC-20260906-01])
     ├── scripts/              ← 18 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings / market_calendar)
@@ -101,6 +102,7 @@ XNLH/
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范                    |
 | `quant/docs/reports/`                 | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
 | `quant/universe/README.md`            | AssetScore v2 选股引擎清单 + 滚动盲测回测结果    |
+| `quant/hyperliquid/README.md`         | Hyperliquid 去中心化 L1 子系统架构手册、安全规范与演进路线图 |
 | `options/README.md`                   | 期权子项目架构、多腿策略、接口定义与快速上手 (已封存)       |
 | `options/STRATEGY_GUIDE.md`           | 期权核心策略缺陷、有效防范与状态机轮动指南 (已封存)        |
 | `quant/README.md`                     | quant 核心永续量化模块总览                   |
