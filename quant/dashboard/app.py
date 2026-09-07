@@ -234,14 +234,22 @@ def get_service_status(name):
 
 def _get_ledger_base_and_peak():
     """账本感知的基准资金与峰值 (实盘口径)。
-    base = 账本首条 >0 的权益 (即入金时刻的实际余额);
+    base 优先读取 shadow_state 中的 base_capital (支持动态/追加入金配置);
+    未配置时回退账本首条 >0 的权益 (即入金时刻的实际余额);
     未注资 (账本为空或全零) → base=0, 显示中性状态, 不虚构 1000 基线。
     shadow 无权益记录时回退 INITIAL_CAPITAL。"""
     try:
         conn = sqlite3.connect(DB_TRADING, timeout=10)
+        custom_base = conn.execute(
+            "SELECT value FROM shadow_state WHERE key='base_capital'").fetchone()
+        peak = conn.execute("SELECT MAX(equity) FROM equity").fetchone()
+        peak_val = float(peak[0]) if (peak and peak[0] is not None) else 0.0
+        if custom_base and custom_base[0]:
+            conn.close()
+            base = float(custom_base[0])
+            return base, max(base, peak_val)
         first = conn.execute(
             "SELECT equity FROM equity WHERE equity > 0 ORDER BY rowid ASC LIMIT 1").fetchone()
-        peak = conn.execute("SELECT MAX(equity) FROM equity").fetchone()
         conn.close()
         if first and first[0] is not None:
             base = float(first[0])
@@ -249,7 +257,6 @@ def _get_ledger_base_and_peak():
             base = INITIAL_CAPITAL  # 空表 (shadow 初启, 无任何记录)
         else:
             base = 0.0  # 有记录但全零 → 实盘未注资
-        peak_val = float(peak[0]) if (peak and peak[0] is not None) else 0.0
         return base, max(base, peak_val)
     except Exception:
         return INITIAL_CAPITAL, INITIAL_CAPITAL

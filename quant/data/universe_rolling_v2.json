@@ -1,0 +1,1514 @@
+{
+  "2026-04-28": [],
+  "2026-05-05": [],
+  "2026-05-12": [
+    {
+      "symbol": "TSLAUSDT",
+      "n_evals": 2,
+      "n_positive": 1,
+      "avg_exp": -0.06,
+      "momentum_score": 80.7,
+      "lifecycle": "V2",
+      "L_score": 80.7,
+      "recent_health": "PASS",
+      "atr_percentile": 56.0
+    }
+  ],
+  "2026-05-19": [
+    {
+      "symbol": "TSLAUSDT",
+      "n_evals": 3,
+      "n_positive": 2,
+      "avg_exp": -0.0067,
+      "momentum_score": 92.7,
+      "lifecycle": "V2",
+      "L_score": 92.7,
+      "recent_health": "PASS",
+      "atr_percentile": 45.5
+    }
+  ],
+  "2026-05-26": [
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 0.61,
+      "momentum_score": 80.8,
+      "lifecycle": "V2",
+      "L_score": 80.8,
+      "recent_health": "PASS",
+      "atr_percentile": 54.8
+    }
+  ],
+  "2026-06-02": [
+    {
+      "symbol": "FLNCUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 2.89,
+      "momentum_score": 88.1,
+      "lifecycle": "V2",
+      "L_score": 88.1,
+      "recent_health": "PASS",
+      "atr_percentile": 100.0
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 0.42,
+      "momentum_score": 82.1,
+      "lifecycle": "V2",
+      "L_score": 82.1,
+      "recent_health": "PASS",
+      "atr_percentile": 81.2
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 2,
+      "n_positive": 1,
+      "avg_exp": -0.165,
+      "momentum_score": 72.2,
+      "lifecycle": "V2",
+      "L_score": 72.2,
+      "recent_health": "PASS",
+      "atr_percentile": 89.6
+    }
+  ],
+  "2026-06-09": [
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 3,
+      "n_positive": 2,
+      "avg_exp": -0.0367,
+      "momentum_score": 72.7,
+      "lifecycle": "V2",
+      "L_score": 72.7,
+      "recent_health": "PASS",
+      "atr_percentile": 87.3
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.2725,
+      "momentum_score": 76.2,
+      "lifecycle": "V2",
+      "L_score": 76.2,
+      "recent_health": "PASS",
+      "atr_percentile": 46.0
+    },
+    {
+      "symbol": "AVGOUSDT",
+      "n_evals": 6,
+      "n_positive": 3,
+      "avg_exp": -0.0633,
+      "momentum_score": 73.7,
+      "lifecycle": "V2",
+      "L_score": 73.7,
+      "recent_health": "PASS",
+      "atr_percentile": 38.1
+    },
+    {
+      "symbol": "COINUSDT",
+      "n_evals": 6,
+      "n_positive": 3,
+      "avg_exp": -0.0233,
+      "momentum_score": 77.4,
+      "lifecycle": "V2",
+      "L_score": 77.4,
+      "recent_health": "PASS",
+      "atr_percentile": 47.6
+    },
+    {
+      "symbol": "HOODUSDT",
+      "n_evals": 6,
+      "n_positive": 3,
+      "avg_exp": -0.23,
+      "momentum_score": 66.1,
+      "lifecycle": "V2",
+      "L_score": 66.1,
+      "recent_health": "PASS",
+      "atr_percentile": 44.4
+    }
+  ],
+  "2026-06-16": [
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 2,
+      "n_positive": 1,
+      "avg_exp": 0.41,
+      "momentum_score": 75.4,
+      "lifecycle": "V2",
+      "L_score": 75.4,
+      "recent_health": "PASS",
+      "atr_percentile": 89.7
+    },
+    {
+      "symbol": "COINUSDT",
+      "n_evals": 7,
+      "n_positive": 4,
+      "avg_exp": 0.1757,
+      "momentum_score": 79.3,
+      "lifecycle": "V2",
+      "L_score": 79.3,
+      "recent_health": "PASS",
+      "atr_percentile": 50.6
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 0.35,
+      "momentum_score": 74.0,
+      "lifecycle": "V2",
+      "L_score": 74.0,
+      "recent_health": "PASS",
+      "atr_percentile": 96.6
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.0275,
+      "momentum_score": 69.6,
+      "lifecycle": "V2",
+      "L_score": 69.6,
+      "recent_health": "PASS",
+      "atr_percentile": 85.1
+    },
+    {
+      "symbol": "NOKUSDT",
+      "n_evals": 2,
+      "n_positive": 1,
+      "avg_exp": 0.82,
+      "momentum_score": 71.8,
+      "lifecycle": "V2",
+      "L_score": 71.8,
+      "recent_health": "PASS",
+      "atr_percentile": 62.1
+    },
+    {
+      "symbol": "HOODUSDT",
+      "n_evals": 7,
+      "n_positive": 4,
+      "avg_exp": 0.0386,
+      "momentum_score": 70.7,
+      "lifecycle": "V2",
+      "L_score": 70.7,
+      "recent_health": "PASS",
+      "atr_percentile": 59.8
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 0.302,
+      "momentum_score": 74.4,
+      "lifecycle": "V2",
+      "L_score": 74.4,
+      "recent_health": "PASS",
+      "atr_percentile": 51.7
+    }
+  ],
+  "2026-06-23": [
+    {
+      "symbol": "USARUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 1.6067,
+      "momentum_score": 93.0,
+      "lifecycle": "V2",
+      "L_score": 93.0,
+      "recent_health": "PASS",
+      "atr_percentile": 94.3
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 3,
+      "n_positive": 3,
+      "avg_exp": 0.9167,
+      "momentum_score": 83.0,
+      "lifecycle": "V2",
+      "L_score": 83.0,
+      "recent_health": "PASS",
+      "atr_percentile": 65.9
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 3,
+      "n_positive": 2,
+      "avg_exp": 0.73,
+      "momentum_score": 81.0,
+      "lifecycle": "V2",
+      "L_score": 81.0,
+      "recent_health": "PASS",
+      "atr_percentile": 71.6
+    },
+    {
+      "symbol": "NOKUSDT",
+      "n_evals": 3,
+      "n_positive": 2,
+      "avg_exp": 0.92,
+      "momentum_score": 81.0,
+      "lifecycle": "V2",
+      "L_score": 81.0,
+      "recent_health": "PASS",
+      "atr_percentile": 59.1
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 5,
+      "n_positive": 5,
+      "avg_exp": 0.584,
+      "momentum_score": 83.1,
+      "lifecycle": "V2",
+      "L_score": 83.1,
+      "recent_health": "PASS",
+      "atr_percentile": 40.9
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 3,
+      "n_positive": 2,
+      "avg_exp": 0.2833,
+      "momentum_score": 73.5,
+      "lifecycle": "V2",
+      "L_score": 73.5,
+      "recent_health": "PASS",
+      "atr_percentile": 84.1
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 0.202,
+      "momentum_score": 73.2,
+      "lifecycle": "V2",
+      "L_score": 73.2,
+      "recent_health": "PASS",
+      "atr_percentile": 76.1
+    },
+    {
+      "symbol": "HOODUSDT",
+      "n_evals": 8,
+      "n_positive": 5,
+      "avg_exp": 0.1262,
+      "momentum_score": 71.3,
+      "lifecycle": "V2",
+      "L_score": 71.3,
+      "recent_health": "PASS",
+      "atr_percentile": 77.3
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 6,
+      "n_positive": 5,
+      "avg_exp": 0.2733,
+      "momentum_score": 73.2,
+      "lifecycle": "V2",
+      "L_score": 73.2,
+      "recent_health": "PASS",
+      "atr_percentile": 54.5
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 0.415,
+      "momentum_score": 66.8,
+      "lifecycle": "V2",
+      "L_score": 66.8,
+      "recent_health": "PASS",
+      "atr_percentile": 56.8
+    }
+  ],
+  "2026-06-30": [
+    {
+      "symbol": "SOXLUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 1.5017,
+      "momentum_score": 91.8,
+      "lifecycle": "V2",
+      "L_score": 91.8,
+      "recent_health": "PASS",
+      "atr_percentile": 97.9
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 4,
+      "n_positive": 4,
+      "avg_exp": 1.065,
+      "momentum_score": 87.2,
+      "lifecycle": "V2",
+      "L_score": 87.2,
+      "recent_health": "PASS",
+      "atr_percentile": 74.7
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.8625,
+      "momentum_score": 84.3,
+      "lifecycle": "V2",
+      "L_score": 84.3,
+      "recent_health": "PASS",
+      "atr_percentile": 78.9
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.5875,
+      "momentum_score": 80.2,
+      "lifecycle": "V2",
+      "L_score": 80.2,
+      "recent_health": "PASS",
+      "atr_percentile": 80.0
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.74,
+      "momentum_score": 82.0,
+      "lifecycle": "V2",
+      "L_score": 82.0,
+      "recent_health": "PASS",
+      "atr_percentile": 69.5
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 0.5933,
+      "momentum_score": 85.1,
+      "lifecycle": "V2",
+      "L_score": 85.1,
+      "recent_health": "PASS",
+      "atr_percentile": 49.5
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 7,
+      "n_positive": 6,
+      "avg_exp": 0.3457,
+      "momentum_score": 79.5,
+      "lifecycle": "V2",
+      "L_score": 79.5,
+      "recent_health": "PASS",
+      "atr_percentile": 55.8
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 6,
+      "n_positive": 5,
+      "avg_exp": 0.195,
+      "momentum_score": 77.1,
+      "lifecycle": "V2",
+      "L_score": 77.1,
+      "recent_health": "PASS",
+      "atr_percentile": 71.6
+    },
+    {
+      "symbol": "HOODUSDT",
+      "n_evals": 9,
+      "n_positive": 6,
+      "avg_exp": 0.2167,
+      "momentum_score": 77.6,
+      "lifecycle": "V2",
+      "L_score": 77.6,
+      "recent_health": "PASS",
+      "atr_percentile": 46.3
+    },
+    {
+      "symbol": "ASTSUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 0.56,
+      "momentum_score": 71.9,
+      "lifecycle": "V2",
+      "L_score": 71.9,
+      "recent_health": "PASS",
+      "atr_percentile": 86.3
+    }
+  ],
+  "2026-07-07": [
+    {
+      "symbol": "SOXLUSDT",
+      "n_evals": 7,
+      "n_positive": 7,
+      "avg_exp": 1.6357,
+      "momentum_score": 90.8,
+      "lifecycle": "V2",
+      "L_score": 90.8,
+      "recent_health": "PASS",
+      "atr_percentile": 98.1
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 1.05,
+      "momentum_score": 85.1,
+      "lifecycle": "V2",
+      "L_score": 85.1,
+      "recent_health": "PASS",
+      "atr_percentile": 83.0
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 0.81,
+      "momentum_score": 83.5,
+      "lifecycle": "V2",
+      "L_score": 83.5,
+      "recent_health": "PASS",
+      "atr_percentile": 84.9
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 4,
+      "n_positive": 4,
+      "avg_exp": 0.9075,
+      "momentum_score": 82.3,
+      "lifecycle": "V2",
+      "L_score": 82.3,
+      "recent_health": "PASS",
+      "atr_percentile": 79.2
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 0.654,
+      "momentum_score": 81.4,
+      "lifecycle": "V2",
+      "L_score": 81.4,
+      "recent_health": "PASS",
+      "atr_percentile": 85.8
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 5,
+      "n_positive": 5,
+      "avg_exp": 1.18,
+      "momentum_score": 86.7,
+      "lifecycle": "V2",
+      "L_score": 86.7,
+      "recent_health": "PASS",
+      "atr_percentile": 54.7
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 7,
+      "n_positive": 7,
+      "avg_exp": 0.6414,
+      "momentum_score": 84.5,
+      "lifecycle": "V2",
+      "L_score": 84.5,
+      "recent_health": "PASS",
+      "atr_percentile": 37.7
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 8,
+      "n_positive": 7,
+      "avg_exp": 0.3488,
+      "momentum_score": 78.7,
+      "lifecycle": "V2",
+      "L_score": 78.7,
+      "recent_health": "PASS",
+      "atr_percentile": 63.2
+    },
+    {
+      "symbol": "NOKUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 0.91,
+      "momentum_score": 83.6,
+      "lifecycle": "V2",
+      "L_score": 83.6,
+      "recent_health": "PASS",
+      "atr_percentile": 40.6
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 7,
+      "n_positive": 6,
+      "avg_exp": 0.2614,
+      "momentum_score": 78.5,
+      "lifecycle": "V2",
+      "L_score": 78.5,
+      "recent_health": "PASS",
+      "atr_percentile": 59.4
+    }
+  ],
+  "2026-07-14": [
+    {
+      "symbol": "SOXLUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 1.7612,
+      "momentum_score": 89.7,
+      "lifecycle": "V2",
+      "L_score": 89.7,
+      "recent_health": "PASS",
+      "atr_percentile": 97.5
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 1.34,
+      "momentum_score": 85.7,
+      "lifecycle": "V2",
+      "L_score": 85.7,
+      "recent_health": "PASS",
+      "atr_percentile": 78.0
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 6,
+      "n_positive": 5,
+      "avg_exp": 1.32,
+      "momentum_score": 83.9,
+      "lifecycle": "V2",
+      "L_score": 83.9,
+      "recent_health": "PASS",
+      "atr_percentile": 78.8
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 6,
+      "n_positive": 5,
+      "avg_exp": 0.97,
+      "momentum_score": 82.7,
+      "lifecycle": "V2",
+      "L_score": 82.7,
+      "recent_health": "PASS",
+      "atr_percentile": 83.9
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 5,
+      "n_positive": 5,
+      "avg_exp": 0.876,
+      "momentum_score": 80.7,
+      "lifecycle": "V2",
+      "L_score": 80.7,
+      "recent_health": "PASS",
+      "atr_percentile": 69.5
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 6,
+      "n_positive": 5,
+      "avg_exp": 0.6933,
+      "momentum_score": 79.8,
+      "lifecycle": "V2",
+      "L_score": 79.8,
+      "recent_health": "PASS",
+      "atr_percentile": 88.1
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 8,
+      "n_positive": 7,
+      "avg_exp": 0.4075,
+      "momentum_score": 79.1,
+      "lifecycle": "V2",
+      "L_score": 79.1,
+      "recent_health": "PASS",
+      "atr_percentile": 76.3
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 0.595,
+      "momentum_score": 82.4,
+      "lifecycle": "V2",
+      "L_score": 82.4,
+      "recent_health": "PASS",
+      "atr_percentile": 46.6
+    },
+    {
+      "symbol": "SNDKUSDT",
+      "n_evals": 11,
+      "n_positive": 6,
+      "avg_exp": 0.1882,
+      "momentum_score": 72.6,
+      "lifecycle": "V2",
+      "L_score": 72.6,
+      "recent_health": "PASS",
+      "atr_percentile": 94.1
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 5,
+      "n_positive": 5,
+      "avg_exp": 0.52,
+      "momentum_score": 70.6,
+      "lifecycle": "V2",
+      "L_score": 70.6,
+      "recent_health": "PASS",
+      "atr_percentile": 86.4
+    }
+  ],
+  "2026-07-21": [
+    {
+      "symbol": "SOXLUSDT",
+      "n_evals": 9,
+      "n_positive": 9,
+      "avg_exp": 1.7356,
+      "momentum_score": 89.0,
+      "lifecycle": "V2",
+      "L_score": 89.0,
+      "recent_health": "PASS",
+      "atr_percentile": 94.2
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 7,
+      "n_positive": 6,
+      "avg_exp": 0.9886,
+      "momentum_score": 82.4,
+      "lifecycle": "V2",
+      "L_score": 82.4,
+      "recent_health": "PASS",
+      "atr_percentile": 95.0
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 7,
+      "n_positive": 6,
+      "avg_exp": 1.3414,
+      "momentum_score": 83.7,
+      "lifecycle": "V2",
+      "L_score": 83.7,
+      "recent_health": "PASS",
+      "atr_percentile": 69.4
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 1.0233,
+      "momentum_score": 81.3,
+      "lifecycle": "V2",
+      "L_score": 81.3,
+      "recent_health": "PASS",
+      "atr_percentile": 59.5
+    },
+    {
+      "symbol": "KORUUSDT",
+      "n_evals": 4,
+      "n_positive": 3,
+      "avg_exp": 1.63,
+      "momentum_score": 75.1,
+      "lifecycle": "V2",
+      "L_score": 75.1,
+      "recent_health": "PASS",
+      "atr_percentile": 99.2
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 9,
+      "n_positive": 8,
+      "avg_exp": 0.45,
+      "momentum_score": 79.4,
+      "lifecycle": "V2",
+      "L_score": 79.4,
+      "recent_health": "PASS",
+      "atr_percentile": 75.2
+    },
+    {
+      "symbol": "SNDKUSDT",
+      "n_evals": 12,
+      "n_positive": 7,
+      "avg_exp": 0.2733,
+      "momentum_score": 72.9,
+      "lifecycle": "V2",
+      "L_score": 72.9,
+      "recent_health": "PASS",
+      "atr_percentile": 87.6
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 6,
+      "n_positive": 6,
+      "avg_exp": 0.51,
+      "momentum_score": 71.0,
+      "lifecycle": "V2",
+      "L_score": 71.0,
+      "recent_health": "PASS",
+      "atr_percentile": 72.7
+    },
+    {
+      "symbol": "TSLAUSDT",
+      "n_evals": 12,
+      "n_positive": 4,
+      "avg_exp": -0.1067,
+      "momentum_score": 66.4,
+      "lifecycle": "V2",
+      "L_score": 66.4,
+      "recent_health": "PASS",
+      "atr_percentile": 29.8
+    },
+    {
+      "symbol": "AAOIUSDT",
+      "n_evals": 6,
+      "n_positive": 3,
+      "avg_exp": -0.7567,
+      "momentum_score": 52.5,
+      "lifecycle": "V2",
+      "L_score": 52.5,
+      "recent_health": "PASS",
+      "atr_percentile": 83.5
+    }
+  ],
+  "2026-07-28": [
+    {
+      "symbol": "SNXXUSDT",
+      "n_evals": 2,
+      "n_positive": 2,
+      "avg_exp": 2.94,
+      "momentum_score": 85.8,
+      "lifecycle": "V2",
+      "L_score": 85.8,
+      "recent_health": "PASS",
+      "atr_percentile": 100.0
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 8,
+      "n_positive": 7,
+      "avg_exp": 1.56,
+      "momentum_score": 85.6,
+      "lifecycle": "V2",
+      "L_score": 85.6,
+      "recent_health": "PASS",
+      "atr_percentile": 82.4
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 8,
+      "n_positive": 7,
+      "avg_exp": 1.085,
+      "momentum_score": 83.4,
+      "lifecycle": "V2",
+      "L_score": 83.4,
+      "recent_health": "PASS",
+      "atr_percentile": 91.2
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 8,
+      "n_positive": 7,
+      "avg_exp": 0.765,
+      "momentum_score": 80.3,
+      "lifecycle": "V2",
+      "L_score": 80.3,
+      "recent_health": "PASS",
+      "atr_percentile": 90.4
+    },
+    {
+      "symbol": "KORUUSDT",
+      "n_evals": 5,
+      "n_positive": 4,
+      "avg_exp": 1.584,
+      "momentum_score": 77.6,
+      "lifecycle": "V2",
+      "L_score": 77.6,
+      "recent_health": "PASS",
+      "atr_percentile": 98.4
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 10,
+      "n_positive": 9,
+      "avg_exp": 0.528,
+      "momentum_score": 80.3,
+      "lifecycle": "V2",
+      "L_score": 80.3,
+      "recent_health": "PASS",
+      "atr_percentile": 65.6
+    },
+    {
+      "symbol": "ARMUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 1.2975,
+      "momentum_score": 84.8,
+      "lifecycle": "V2",
+      "L_score": 84.8,
+      "recent_health": "PASS",
+      "atr_percentile": 64.8
+    },
+    {
+      "symbol": "SNDKUSDT",
+      "n_evals": 13,
+      "n_positive": 8,
+      "avg_exp": 0.3754,
+      "momentum_score": 74.8,
+      "lifecycle": "V2",
+      "L_score": 74.8,
+      "recent_health": "PASS",
+      "atr_percentile": 95.2
+    },
+    {
+      "symbol": "DELLUSDT",
+      "n_evals": 7,
+      "n_positive": 7,
+      "avg_exp": 0.5543,
+      "momentum_score": 79.5,
+      "lifecycle": "V2",
+      "L_score": 79.5,
+      "recent_health": "PASS",
+      "atr_percentile": 57.6
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 7,
+      "n_positive": 7,
+      "avg_exp": 1.1214,
+      "momentum_score": 82.3,
+      "lifecycle": "V2",
+      "L_score": 82.3,
+      "recent_health": "PASS",
+      "atr_percentile": 55.2
+    }
+  ],
+  "2026-08-04": [
+    {
+      "symbol": "SNXXUSDT",
+      "n_evals": 3,
+      "n_positive": 3,
+      "avg_exp": 2.9333,
+      "momentum_score": 85.6,
+      "lifecycle": "V2",
+      "L_score": 85.6,
+      "recent_health": "PASS",
+      "atr_percentile": 100.0
+    },
+    {
+      "symbol": "WDCUSDT",
+      "n_evals": 9,
+      "n_positive": 8,
+      "avg_exp": 1.5722,
+      "momentum_score": 85.5,
+      "lifecycle": "V2",
+      "L_score": 85.5,
+      "recent_health": "PASS",
+      "atr_percentile": 82.4
+    },
+    {
+      "symbol": "BEUSDT",
+      "n_evals": 9,
+      "n_positive": 8,
+      "avg_exp": 1.1189,
+      "momentum_score": 83.7,
+      "lifecycle": "V2",
+      "L_score": 83.7,
+      "recent_health": "PASS",
+      "atr_percentile": 89.3
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 9,
+      "n_positive": 8,
+      "avg_exp": 0.8867,
+      "momentum_score": 81.3,
+      "lifecycle": "V2",
+      "L_score": 81.3,
+      "recent_health": "PASS",
+      "atr_percentile": 93.9
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 1.125,
+      "momentum_score": 82.9,
+      "lifecycle": "V2",
+      "L_score": 82.9,
+      "recent_health": "PASS",
+      "atr_percentile": 67.9
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 11,
+      "n_positive": 10,
+      "avg_exp": 0.6227,
+      "momentum_score": 80.7,
+      "lifecycle": "V2",
+      "L_score": 80.7,
+      "recent_health": "PASS",
+      "atr_percentile": 74.0
+    },
+    {
+      "symbol": "SNDKUSDT",
+      "n_evals": 14,
+      "n_positive": 9,
+      "avg_exp": 0.4593,
+      "momentum_score": 76.3,
+      "lifecycle": "V2",
+      "L_score": 76.3,
+      "recent_health": "PASS",
+      "atr_percentile": 92.4
+    },
+    {
+      "symbol": "AAOIUSDT",
+      "n_evals": 8,
+      "n_positive": 5,
+      "avg_exp": 0.0763,
+      "momentum_score": 73.8,
+      "lifecycle": "V2",
+      "L_score": 73.8,
+      "recent_health": "PASS",
+      "atr_percentile": 91.6
+    },
+    {
+      "symbol": "DELLUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 0.5737,
+      "momentum_score": 80.4,
+      "lifecycle": "V2",
+      "L_score": 80.4,
+      "recent_health": "PASS",
+      "atr_percentile": 56.5
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 8,
+      "n_positive": 8,
+      "avg_exp": 0.5388,
+      "momentum_score": 74.5,
+      "lifecycle": "V2",
+      "L_score": 74.5,
+      "recent_health": "PASS",
+      "atr_percentile": 69.5
+    }
+  ],
+  "2026-08-11": [
+    {
+      "symbol": "SNXXUSDT",
+      "n_evals": 4,
+      "n_positive": 4,
+      "avg_exp": 2.9075,
+      "momentum_score": 86.4,
+      "lifecycle": "V2",
+      "L_score": 86.4,
+      "recent_health": "PASS",
+      "atr_percentile": 96.2
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 10,
+      "n_positive": 9,
+      "avg_exp": 0.941,
+      "momentum_score": 83.6,
+      "lifecycle": "V2",
+      "L_score": 83.6,
+      "recent_health": "PASS",
+      "atr_percentile": 83.5
+    },
+    {
+      "symbol": "MRVLUSDT",
+      "n_evals": 12,
+      "n_positive": 11,
+      "avg_exp": 0.6233,
+      "momentum_score": 82.7,
+      "lifecycle": "V2",
+      "L_score": 82.7,
+      "recent_health": "PASS",
+      "atr_percentile": 81.2
+    },
+    {
+      "symbol": "DELLUSDT",
+      "n_evals": 9,
+      "n_positive": 9,
+      "avg_exp": 0.6011,
+      "momentum_score": 82.1,
+      "lifecycle": "V2",
+      "L_score": 82.1,
+      "recent_health": "PASS",
+      "atr_percentile": 70.7
+    },
+    {
+      "symbol": "SNDKUSDT",
+      "n_evals": 15,
+      "n_positive": 10,
+      "avg_exp": 0.5753,
+      "momentum_score": 79.4,
+      "lifecycle": "V2",
+      "L_score": 79.4,
+      "recent_health": "PASS",
+      "atr_percentile": 77.4
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 12,
+      "n_positive": 10,
+      "avg_exp": 0.3908,
+      "momentum_score": 77.5,
+      "lifecycle": "V2",
+      "L_score": 77.5,
+      "recent_health": "PASS",
+      "atr_percentile": 48.9
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 13,
+      "n_positive": 9,
+      "avg_exp": 0.1431,
+      "momentum_score": 74.0,
+      "lifecycle": "V2",
+      "L_score": 74.0,
+      "recent_health": "PASS",
+      "atr_percentile": 43.6
+    },
+    {
+      "symbol": "AXTIUSDT",
+      "n_evals": 9,
+      "n_positive": 6,
+      "avg_exp": -0.1067,
+      "momentum_score": 64.7,
+      "lifecycle": "V2",
+      "L_score": 64.7,
+      "recent_health": "PASS",
+      "atr_percentile": 99.2
+    },
+    {
+      "symbol": "INTCUSDT",
+      "n_evals": 15,
+      "n_positive": 7,
+      "avg_exp": -0.1733,
+      "momentum_score": 64.0,
+      "lifecycle": "V2",
+      "L_score": 64.0,
+      "recent_health": "PASS",
+      "atr_percentile": 82.7
+    },
+    {
+      "symbol": "LITEUSDT",
+      "n_evals": 12,
+      "n_positive": 5,
+      "avg_exp": -0.105,
+      "momentum_score": 63.6,
+      "lifecycle": "V2",
+      "L_score": 63.6,
+      "recent_health": "PASS",
+      "atr_percentile": 90.2
+    }
+  ],
+  "2026-08-21": [
+    {
+      "symbol": "SOXLUSDT",
+      "n_evals": 13,
+      "n_positive": 13,
+      "avg_exp": 1.4438,
+      "momentum_score": 90.6,
+      "lifecycle": "V2",
+      "L_score": 90.6,
+      "recent_health": "PASS",
+      "atr_percentile": 95.8
+    },
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 11,
+      "n_positive": 10,
+      "avg_exp": 0.9555,
+      "momentum_score": 86.3,
+      "lifecycle": "V2",
+      "L_score": 86.3,
+      "recent_health": "PASS",
+      "atr_percentile": 84.6
+    },
+    {
+      "symbol": "AAOIUSDT",
+      "n_evals": 10,
+      "n_positive": 7,
+      "avg_exp": 0.125,
+      "momentum_score": 77.0,
+      "lifecycle": "V2",
+      "L_score": 77.0,
+      "recent_health": "PASS",
+      "atr_percentile": 90.9
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 13,
+      "n_positive": 11,
+      "avg_exp": 0.4085,
+      "momentum_score": 78.9,
+      "lifecycle": "V2",
+      "L_score": 78.9,
+      "recent_health": "PASS",
+      "atr_percentile": 39.9
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 14,
+      "n_positive": 10,
+      "avg_exp": 0.1543,
+      "momentum_score": 74.9,
+      "lifecycle": "V2",
+      "L_score": 74.9,
+      "recent_health": "PASS",
+      "atr_percentile": 49.0
+    },
+    {
+      "symbol": "AXTIUSDT",
+      "n_evals": 10,
+      "n_positive": 7,
+      "avg_exp": 0.015,
+      "momentum_score": 68.0,
+      "lifecycle": "V2",
+      "L_score": 68.0,
+      "recent_health": "PASS",
+      "atr_percentile": 96.5
+    },
+    {
+      "symbol": "LITEUSDT",
+      "n_evals": 13,
+      "n_positive": 6,
+      "avg_exp": -0.0723,
+      "momentum_score": 65.9,
+      "lifecycle": "V2",
+      "L_score": 65.9,
+      "recent_health": "PASS",
+      "atr_percentile": 76.9
+    },
+    {
+      "symbol": "SPCXUSDT",
+      "n_evals": 12,
+      "n_positive": 6,
+      "avg_exp": 0.0742,
+      "momentum_score": 63.4,
+      "lifecycle": "V2",
+      "L_score": 63.4,
+      "recent_health": "PASS",
+      "atr_percentile": 49.7
+    }
+  ],
+  "2026-08-22": [
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 12,
+      "n_positive": 11,
+      "avg_exp": 0.9792,
+      "momentum_score": 88.0,
+      "lifecycle": "V2",
+      "L_score": 88.0,
+      "recent_health": "PASS",
+      "atr_percentile": 86.0
+    },
+    {
+      "symbol": "KORUUSDT",
+      "n_evals": 9,
+      "n_positive": 8,
+      "avg_exp": 1.6444,
+      "momentum_score": 85.0,
+      "lifecycle": "V2",
+      "L_score": 85.0,
+      "recent_health": "PASS",
+      "atr_percentile": 86.7
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 11,
+      "n_positive": 11,
+      "avg_exp": 1.0864,
+      "momentum_score": 86.8,
+      "lifecycle": "V2",
+      "L_score": 86.8,
+      "recent_health": "PASS",
+      "atr_percentile": 32.9
+    },
+    {
+      "symbol": "AAOIUSDT",
+      "n_evals": 11,
+      "n_positive": 8,
+      "avg_exp": 0.1582,
+      "momentum_score": 77.9,
+      "lifecycle": "V2",
+      "L_score": 77.9,
+      "recent_health": "PASS",
+      "atr_percentile": 100.0
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 11,
+      "n_positive": 10,
+      "avg_exp": 0.43,
+      "momentum_score": 79.4,
+      "lifecycle": "V2",
+      "L_score": 79.4,
+      "recent_health": "PASS",
+      "atr_percentile": 44.8
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 14,
+      "n_positive": 12,
+      "avg_exp": 0.4293,
+      "momentum_score": 81.1,
+      "lifecycle": "V2",
+      "L_score": 81.1,
+      "recent_health": "PASS",
+      "atr_percentile": 48.3
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 15,
+      "n_positive": 11,
+      "avg_exp": 0.1653,
+      "momentum_score": 77.0,
+      "lifecycle": "V2",
+      "L_score": 77.0,
+      "recent_health": "PASS",
+      "atr_percentile": 35.0
+    },
+    {
+      "symbol": "AXTIUSDT",
+      "n_evals": 11,
+      "n_positive": 8,
+      "avg_exp": 0.0291,
+      "momentum_score": 70.8,
+      "lifecycle": "V2",
+      "L_score": 70.8,
+      "recent_health": "PASS",
+      "atr_percentile": 97.2
+    },
+    {
+      "symbol": "LITEUSDT",
+      "n_evals": 14,
+      "n_positive": 7,
+      "avg_exp": -0.0429,
+      "momentum_score": 69.1,
+      "lifecycle": "V2",
+      "L_score": 69.1,
+      "recent_health": "PASS",
+      "atr_percentile": 81.1
+    },
+    {
+      "symbol": "SPCXUSDT",
+      "n_evals": 13,
+      "n_positive": 7,
+      "avg_exp": 0.0823,
+      "momentum_score": 66.7,
+      "lifecycle": "V2",
+      "L_score": 66.7,
+      "recent_health": "PASS",
+      "atr_percentile": 62.2
+    }
+  ],
+  "2026-08-25": [
+    {
+      "symbol": "NBISUSDT",
+      "n_evals": 13,
+      "n_positive": 12,
+      "avg_exp": 0.9562,
+      "momentum_score": 88.0,
+      "lifecycle": "V2",
+      "L_score": 88.0,
+      "recent_health": "PASS",
+      "atr_percentile": 84.6
+    },
+    {
+      "symbol": "KORUUSDT",
+      "n_evals": 10,
+      "n_positive": 9,
+      "avg_exp": 1.593,
+      "momentum_score": 85.2,
+      "lifecycle": "V2",
+      "L_score": 85.2,
+      "recent_health": "PASS",
+      "atr_percentile": 99.3
+    },
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 12,
+      "n_positive": 12,
+      "avg_exp": 1.0783,
+      "momentum_score": 87.3,
+      "lifecycle": "V2",
+      "L_score": 87.3,
+      "recent_health": "PASS",
+      "atr_percentile": 70.6
+    },
+    {
+      "symbol": "SKHYNIXUSDT",
+      "n_evals": 12,
+      "n_positive": 10,
+      "avg_exp": 0.3942,
+      "momentum_score": 79.4,
+      "lifecycle": "V2",
+      "L_score": 79.4,
+      "recent_health": "PASS",
+      "atr_percentile": 74.1
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 15,
+      "n_positive": 13,
+      "avg_exp": 0.426,
+      "momentum_score": 82.1,
+      "lifecycle": "V2",
+      "L_score": 82.1,
+      "recent_health": "PASS",
+      "atr_percentile": 35.7
+    },
+    {
+      "symbol": "AMDUSDT",
+      "n_evals": 16,
+      "n_positive": 12,
+      "avg_exp": 0.1613,
+      "momentum_score": 77.1,
+      "lifecycle": "V2",
+      "L_score": 77.1,
+      "recent_health": "PASS",
+      "atr_percentile": 46.2
+    },
+    {
+      "symbol": "LITEUSDT",
+      "n_evals": 15,
+      "n_positive": 8,
+      "avg_exp": -0.014,
+      "momentum_score": 72.0,
+      "lifecycle": "V2",
+      "L_score": 72.0,
+      "recent_health": "PASS",
+      "atr_percentile": 81.1
+    },
+    {
+      "symbol": "DRAMUSDT",
+      "n_evals": 15,
+      "n_positive": 8,
+      "avg_exp": 0.0793,
+      "momentum_score": 70.3,
+      "lifecycle": "V2",
+      "L_score": 70.3,
+      "recent_health": "PASS",
+      "atr_percentile": 65.7
+    },
+    {
+      "symbol": "SPCXUSDT",
+      "n_evals": 14,
+      "n_positive": 8,
+      "avg_exp": 0.1257,
+      "momentum_score": 68.1,
+      "lifecycle": "V2",
+      "L_score": 68.1,
+      "recent_health": "PASS",
+      "atr_percentile": 55.9
+    },
+    {
+      "symbol": "SKHYUSDT",
+      "n_evals": 7,
+      "n_positive": 4,
+      "avg_exp": 0.12,
+      "momentum_score": 66.5,
+      "lifecycle": "V2",
+      "L_score": 66.5,
+      "recent_health": "PASS",
+      "atr_percentile": 68.5
+    }
+  ],
+  "2026-08-26": [
+    {
+      "symbol": "SAMSUNGUSDT",
+      "n_evals": 13,
+      "n_positive": 13,
+      "avg_exp": 1.0654,
+      "momentum_score": 88.6,
+      "lifecycle": "V2",
+      "L_score": 88.6,
+      "recent_health": "PASS",
+      "atr_percentile": 86.7
+    },
+    {
+      "symbol": "KORUUSDT",
+      "n_evals": 11,
+      "n_positive": 10,
+      "avg_exp": 1.4855,
+      "momentum_score": 86.5,
+      "lifecycle": "V2",
+      "L_score": 86.5,
+      "recent_health": "PASS",
+      "atr_percentile": 99.3
+    },
+    {
+      "symbol": "ORCLUSDT",
+      "n_evals": 16,
+      "n_positive": 14,
+      "avg_exp": 0.4188,
+      "momentum_score": 83.8,
+      "lifecycle": "V2",
+      "L_score": 83.8,
+      "recent_health": "PASS",
+      "atr_percentile": 22.4
+    },
+    {
+      "symbol": "LITEUSDT",
+      "n_evals": 16,
+      "n_positive": 9,
+      "avg_exp": 0.0094,
+      "momentum_score": 75.1,
+      "lifecycle": "V2",
+      "L_score": 75.1,
+      "recent_health": "PASS",
+      "atr_percentile": 74.1
+    },
+    {
+      "symbol": "DRAMUSDT",
+      "n_evals": 16,
+      "n_positive": 9,
+      "avg_exp": 0.1431,
+      "momentum_score": 74.6,
+      "lifecycle": "V2",
+      "L_score": 74.6,
+      "recent_health": "PASS",
+      "atr_percentile": 80.4
+    },
+    {
+      "symbol": "SKHYUSDT",
+      "n_evals": 8,
+      "n_positive": 5,
+      "avg_exp": 0.1663,
+      "momentum_score": 70.8,
+      "lifecycle": "V2",
+      "L_score": 70.8,
+      "recent_health": "PASS",
+      "atr_percentile": 86.0
+    },
+    {
+      "symbol": "SPCXUSDT",
+      "n_evals": 15,
+      "n_positive": 9,
+      "avg_exp": 0.156,
+      "momentum_score": 69.8,
+      "lifecycle": "V2",
+      "L_score": 69.8,
+      "recent_health": "PASS",
+      "atr_percentile": 27.3
+    },
+    {
+      "symbol": "NVDAUSDT",
+      "n_evals": 19,
+      "n_positive": 8,
+      "avg_exp": -0.1784,
+      "momentum_score": 64.0,
+      "lifecycle": "V2",
+      "L_score": 64.0,
+      "recent_health": "PASS",
+      "atr_percentile": 11.2
+    }
+  ]
+}

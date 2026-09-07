@@ -43,7 +43,7 @@ class PortfolioBacktestEngine:
                  max_positions=3, sweep_last_position=True, sweep_reserve=0.98,
                  kill_switch_dd=0.10, kill_switch_daily_loss=0.05,
                  kill_switch_cooldown_bars=2, bars_per_year=1460,
-                 initial_capital=547.4):
+                 initial_capital=547.4, leverage=2.0, daily_bucket=False):
         self.weights = weights
         self.fixed_sl = fixed_sl
         self.trailing_sl = trailing_sl
@@ -63,6 +63,8 @@ class PortfolioBacktestEngine:
         self.kill_switch_cooldown_bars = kill_switch_cooldown_bars
         self.bars_per_year = bars_per_year
         self.initial_capital = float(initial_capital)
+        self.leverage = float(leverage)
+        self.daily_bucket = bool(daily_bucket)
 
     # ----------------------------------------------------------
     #  Funding
@@ -107,6 +109,7 @@ class PortfolioBacktestEngine:
         current_day = None
         halted_until_idx = -1
         ks_triggers, ks_halted_bars = 0, 0
+        daily_bucket_seen = set()
 
         def mark_equity():
             eq = cash
@@ -143,25 +146,31 @@ class PortfolioBacktestEngine:
             p = positions.pop(sym)
             upnl = (exit_price - p['entry_price']) * p['qty'] if p['dir'] == 1 \
                 else (p['entry_price'] - exit_price) * p['qty']
-            gross = upnl / p['locked']
-            fee_total = self.fee_taker + fee_exit
-            funding = self._funding_between(p['entry_ts'], ts) * self.funding_rate_per_8h
-            net_pnl = upnl - p['locked'] * (fee_total + funding)
-            cash += p['locked'] + net_pnl
-            # B-FIX: cap_ret 应除以入场时权益, 而非初始资金
-            # 旧代码 net_pnl / initial_capital 在复利下会严重夸大后期交易的 capital_return
+            notional = p.get('notional', p['locked'] * self.leverage)
+            exit_notional = p['qty'] * exit_price
+            fee_exit_val = exit_notional * fee_exit
+            funding_count = self._funding_between(p['entry_ts'], ts)
+            funding_val = notional * (funding_count * self.funding_rate_per_8h)
+            entry_fee = p.get('entry_fee', notional * self.fee_taker)
+            net_pnl = upnl - entry_fee - fee_exit_val - funding_val
+            cash += p['locked'] + upnl - fee_exit_val - funding_val
+
             entry_eq = p.get('entry_equity', self.initial_capital)
             cap_ret = net_pnl / entry_eq if entry_eq > 0 else 0.0
+            fee_total = self.fee_taker + fee_exit
+            gross = upnl / notional if notional > 0 else 0.0
+            net_ret = net_pnl / notional if notional > 0 else 0.0
             trades.append({
                 'symbol': sym, 'direction': p['dir'],
                 'entry_idx': p['entry_idx'], 'exit_idx': idx,
                 'entry_price': p['entry_price'], 'exit_price': exit_price,
                 'exit_type': exit_type, 'bars_held': p['bars_held'],
                 'gross_return': gross, 'fee_total': fee_total,
-                'funding_paid': round(funding, 6),
-                'net_return': gross - fee_total - funding,
+                'funding_paid': round(funding_val, 6),
+                'net_return': net_ret,
                 'capital_return': cap_ret, 'return': cap_ret,
-                'pos_size': p['locked'] / p.get('entry_equity', self.initial_capital), 'leverage': 1.0,
+                'pos_size': notional / entry_eq if entry_eq > 0 else 0.0,
+                'leverage': self.leverage,
                 'mae': 0.0, 'mfe': 0.0, 'initial_stop': p['initial_stop'],
             })
 
@@ -254,14 +263,22 @@ class PortfolioBacktestEngine:
                     sig = int(_raw_sig) if _raw_sig == _raw_sig else 0  # NaN -> 0 (P2 修复)
                     if sig == 0:
                         continue
+
+                    # 日桶去重: 每标的单日仅限一笔开仓
+                    bucket_key = None
+                    if self.daily_bucket:
+                        date_str = ts.strftime('%Y-%m-%d') if hasattr(ts, 'strftime') else str(ts)[:10]
+                        bucket_key = (sym, date_str)
+                        if bucket_key in daily_bucket_seen:
+                            continue
+
                     o = bar['open']
 
                     equity_now = mark_equity_known()
-                    target_value = equity_now * self.weights.get(sym, 0)
+                    target_value = equity_now * self.weights.get(sym, 0) * self.leverage
                     free_margin = cash
-                    # P2 修复 (2026-08-22 回炉): 原 if/else 两分支完全相同, "最后一仓扫尾
-                    # 倾斜"从未生效; 扫尾语义由实盘 order_manager 承担, 此处统一预留。
-                    value = min(target_value, free_margin * self.sweep_reserve)
+                    max_notional = free_margin * self.leverage * self.sweep_reserve
+                    value = min(target_value, max_notional)
                     if value <= 0:
                         continue
 
@@ -272,14 +289,19 @@ class PortfolioBacktestEngine:
                     if qty < get_min_qty(sym) or qty * entry_price < get_min_cost(sym):
                         continue
                     cost = qty * entry_price
+                    margin = cost / self.leverage
                     entry_fee = cost * self.fee_taker
-                    if cost + entry_fee > cash:
+                    if margin + entry_fee > cash:
                         continue
 
-                    cash -= cost + entry_fee
+                    cash -= margin + entry_fee
+                    if bucket_key:
+                        daily_bucket_seen.add(bucket_key)
+
                     stop_price = entry_price * (1 - self.fixed_sl * sig)
                     positions[sym] = {
-                        'dir': sig, 'qty': qty, 'locked': cost,
+                        'dir': sig, 'qty': qty, 'locked': margin, 'notional': cost,
+                        'entry_fee': entry_fee,
                         'entry_price': entry_price, 'entry_ts': ts, 'entry_idx': idx,
                         'entry_equity': equity_now,  # B-FIX: 记录入场时权益, 供 cap_ret 正确计算
                         'stop': stop_price, 'initial_stop': stop_price,

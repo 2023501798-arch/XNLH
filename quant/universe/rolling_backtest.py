@@ -397,7 +397,8 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
 def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
                          min_evals=2, verbose=True, selection_mode='momentum',
                          rotation_days=None, weak_regime_mr=False,
-                         mr_ret_threshold=0.0, mr_detector='prev_ret'):
+                         mr_ret_threshold=0.0, mr_detector='prev_ret',
+                         breadth_gate=False):
     """标准滚动回测主函数
 
     Args:
@@ -415,6 +416,7 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
         mr_ret_threshold: 'prev_ret' 探测器阈值 (小数, 0.0 = 上期亏损即切)
         mr_detector:     'prev_ret' (上期收益 < 阈值) | 'breadth' (轮换日面包度 < 45%
                          且不低于 5 日前 = 震荡企稳态才切; 破位下行中不切)
+        breadth_gate:    实盘同源面包度见顶拐点门禁 (触发急坠态在轮换日跳过新开仓)
 
     Returns:
         dict: 完整回测结果 (权益曲线、各期明细、统计)
@@ -476,6 +478,19 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             ohlcv_cache[sym.replace('USDT', '')] = df_sym
     conn.close()
     
+    breadth_cycles = None
+    if breadth_gate:
+        try:
+            from quant.scripts.check_breadth import load_breadth, scan_cycles
+            b_seq, ref_seq, _, _ = load_breadth(active_db)
+            if not b_seq.empty:
+                breadth_cycles = scan_cycles(b_seq, ref_seq)
+                if verbose:
+                    print(f"  [Breadth Gate] 面包度门禁已就绪, 识别历史周期数: {len(breadth_cycles)}")
+        except Exception as _e:
+            if verbose:
+                print(f"  [Breadth Gate] 无法加载面包度数据: {_e}")
+
     all_periods = []
     all_weekly_rets = []
     all_bar_equity = []  # 逐 bar 绝对权益 (用于 bar 级 MDD)
@@ -515,6 +530,32 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
                 print(f"  Period {i+1} ({ed.strftime('%Y-%m-%d')}) [{mode_used}]: "
                       f"only {len(pool)} qualified (< {min_pool_required} full pool required), skip")
             continue
+        
+        # === 面包度门禁检测 (Breadth Gate: 见顶急坠态在轮换日空仓拦截) ===
+        if breadth_gate and breadth_cycles:
+            from quant.scripts.check_breadth import state_asof
+            ed_naive = pd.Timestamp(ed).tz_localize(None).normalize()
+            st = state_asof(breadth_cycles, ed_naive)
+            if st is not None:
+                trig_date = st['trigger'].strftime('%Y-%m-%d')
+                if verbose:
+                    print(f"  P{i+1:2d} {ed.strftime('%Y-%m-%d')} [{mode_used}] "
+                          f"| [BREADTH GATE] 门禁生效拦截 (Trigger {trig_date}) "
+                          f"| 0 traded | week_ret=+0.00% trades=0 equity={portfolio_equity:.2f}U")
+                all_periods.append({
+                    'period': i + 1,
+                    'eval_date': ed,
+                    'results': [],
+                    'week_ret': 0.0,
+                    'mode': 'GATE_SKIP',
+                    'portfolio_equity': portfolio_equity,
+                    'n_assets': 0,
+                    'new_in': set(),
+                    'dropped': set(),
+                    'total_trades': 0,
+                })
+                all_bar_equity.append(np.array([portfolio_equity]))
+                continue
         
         # === 回测窗口: [T, T+forward_days) ===
         start_ts = int(ed.timestamp() * 1000)
@@ -759,6 +800,8 @@ def main():
     parser.add_argument('--mr-detector', type=str, default='prev_ret',
                         choices=['prev_ret', 'breadth'],
                         help='MR trigger: prev_ret (last period ret < threshold) or breadth (breadth<45%% and stabilizing at rotation date)')
+    parser.add_argument('--breadth-gate', action='store_true',
+                        help='Enable Breadth Avalanche Gate filter (skip periods during market collapse)')
     args = parser.parse_args()
     
     mode_label = {
@@ -772,6 +815,8 @@ def main():
     print(f"  Selection: {mode_label}")
     print(f"  Backtest:  SLTPEngine v2.0, T~T+{args.days}D, {args.capital}U, "
           f"Top {args.pool}, 2x leverage, compound")
+    if args.breadth_gate:
+        print("  Gate:      Breadth Gate ON (Avalanche intercept)")
     if args.weak_regime_mr:
         print(f"  Experiment: weak_regime_mr=ON — detector={args.mr_detector}"
               + (f"(threshold {args.mr_threshold:.1%})" if args.mr_detector == 'prev_ret'
@@ -791,6 +836,7 @@ def main():
         weak_regime_mr=args.weak_regime_mr,
         mr_ret_threshold=args.mr_threshold,
         mr_detector=args.mr_detector,
+        breadth_gate=args.breadth_gate,
     )
     
     if summary is None:
