@@ -6,6 +6,7 @@ members = [
     "crates/signal-builder",
     "crates/universe-engine",
     "crates/portfolio-engine",
+    "crates/quant-pyo3",
     "bins/backtest-cli",
     "bins/hl-sync",
     "bins/portfolio-cli",

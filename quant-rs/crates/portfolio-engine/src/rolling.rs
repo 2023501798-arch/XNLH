@@ -296,6 +296,32 @@ pub fn run_rolling_backtest(
     daily_bucket: bool,
     breadth_gate: bool,
 ) -> Result<RollingSummary> {
+    run_rolling_backtest_with_config(
+        db_path,
+        pools_map,
+        pool_size,
+        forward_days,
+        initial_capital,
+        mode,
+        daily_bucket,
+        breadth_gate,
+        None,
+        None,
+    )
+}
+
+pub fn run_rolling_backtest_with_config(
+    db_path: &Path,
+    pools_map: &BTreeMap<String, Vec<String>>,
+    pool_size: usize,
+    forward_days: i64,
+    initial_capital: f64,
+    mode: &str,
+    daily_bucket: bool,
+    breadth_gate: bool,
+    fee_taker: Option<f64>,
+    fee_maker: Option<f64>,
+) -> Result<RollingSummary> {
     let conn = Connection::open(db_path)
         .with_context(|| format!("无法打开 SQLite 数据库: {:?}", db_path))?;
 
@@ -358,8 +384,8 @@ pub fn run_rolling_backtest(
         take_profit: 0.15,
         pos_size: 1.0,
         leverage: 2.0,
-        fee_taker: 0.0005,
-        fee_maker: 0.0002,
+        fee_taker: fee_taker.unwrap_or(0.0005),
+        fee_maker: fee_maker.unwrap_or(0.0002),
         slippage: 0.0003,
         stop_slippage_mult: 3.0,
         funding_rate_per_8h: 0.0001,

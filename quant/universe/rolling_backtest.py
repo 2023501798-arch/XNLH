@@ -802,8 +802,43 @@ def main():
                         help='MR trigger: prev_ret (last period ret < threshold) or breadth (breadth<45%% and stabilizing at rotation date)')
     parser.add_argument('--breadth-gate', action='store_true',
                         help='Enable Breadth Avalanche Gate filter (skip periods during market collapse)')
+    parser.add_argument('--engine', type=str, default='py',
+                        choices=['py', 'rust'],
+                        help='Backtest engine: py (Python SLTPEngine) or rust (Rust PyO3 supercomputing core)')
     args = parser.parse_args()
     
+    if args.engine == 'rust':
+        import time
+        from quant.core.rust_accel import is_rust_available, run_rust_rolling_backtest
+        if not is_rust_available():
+            print("⚠️ Rust quant_rs 扩展不可用，回退至 Python 引擎。")
+        else:
+            db_path = "quant/data/alpha_os.db"
+            pools_path = "quant/data/universe_rolling_v2.json"
+            print("=" * 100)
+            print("  Standard Rolling Backtest (Rust PyO3 Engine — Supercomputing Core)")
+            print(f"  Backtest:  Rust SLTP + Portfolio Engine, T~T+{args.days}D, {args.capital}U, Top {args.pool}")
+            if args.breadth_gate:
+                print("  Gate:      Breadth Gate ON (Avalanche intercept)")
+            print(f"  Data:      {db_path}")
+            print(f"             {pools_path}")
+            print("=" * 100)
+            t0 = time.perf_counter()
+            summary = run_rust_rolling_backtest(
+                db_path=db_path,
+                pools_json_path=pools_path,
+                pool_size=args.pool,
+                days=args.days,
+                capital=args.capital,
+                mode='benchmark',
+                daily_bucket=False,
+                breadth_gate=args.breadth_gate,
+            )
+            t_ms = (time.perf_counter() - t0) * 1000.0
+            print_report(summary, pool_size=args.pool, forward_days=args.days)
+            print(f"  [性能] Rust PyO3 全流程耗时: {t_ms:.2f}ms\n")
+            return
+
     mode_label = {
         'momentum': 'Momentum (n_pos x avg_exp + Lifecycle gate)',
         'v2': 'AssetScore v2 (LongTerm rank + Recent eliminate + ATR chain reorder)',
@@ -848,3 +883,4 @@ def main():
 
 if __name__ == '__main__':
     main()
+
