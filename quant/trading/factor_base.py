@@ -51,9 +51,24 @@ class FactorRegistry:
     _registry: Dict[str, BaseFactor] = {}
 
     @classmethod
-    def register(cls, factor: BaseFactor) -> None:
-        """注册一个因子实例"""
-        cls._registry[factor.name] = factor
+    def register(cls, factor_or_cls: Any) -> Any:
+        """
+        注册一个因子实例，或直接作为类装饰器使用。
+        用法 1 (实例): FactorRegistry.register(MyFactor())
+        用法 2 (类装饰器):
+            @FactorRegistry.register
+            class MyFactor(BaseFactor):
+                ...
+        """
+        if isinstance(factor_or_cls, type) and issubclass(factor_or_cls, BaseFactor):
+            instance = factor_or_cls()
+            cls._registry[instance.name] = instance
+            return factor_or_cls
+        elif isinstance(factor_or_cls, BaseFactor):
+            cls._registry[factor_or_cls.name] = factor_or_cls
+            return factor_or_cls
+        else:
+            raise TypeError(f"Cannot register {factor_or_cls}: must be BaseFactor subclass or instance")
 
     @classmethod
     def get(cls, name: str) -> Optional[BaseFactor]:

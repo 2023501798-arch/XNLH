@@ -67,14 +67,18 @@ def _make_mock_ohlcv(symbol='BTC', num_bars=100, base_price=100.0):
 
 
 def test_factor_registry_lifecycle():
-    FactorRegistry.clear()
-    assert FactorRegistry.list_factors() == []
+    saved = dict(FactorRegistry._registry)
+    try:
+        FactorRegistry.clear()
+        assert FactorRegistry.list_factors() == []
 
-    dual = DualModeFactor()
-    FactorRegistry.register(dual)
-    assert 'dual_mode_1h' in FactorRegistry.list_factors()
-    assert FactorRegistry.get('dual_mode_1h') is dual
-    assert FactorRegistry.get('non_existent') is None
+        dual = DualModeFactor()
+        FactorRegistry.register(dual)
+        assert 'dual_mode_1h' in FactorRegistry.list_factors()
+        assert FactorRegistry.get('dual_mode_1h') is dual
+        assert FactorRegistry.get('non_existent') is None
+    finally:
+        FactorRegistry._registry.update(saved)
 
 
 def test_custom_factor_plug_and_play():
