@@ -1,0 +1,168 @@
+"""
+Hyperliquid 标的与精度映射器 (Symbols & Precision Resolver)
+============================================================
+负责 XNLH 内部标准化标的代码 (如 AAPL, TSLA, BTC) 与 Hyperliquid L1 标的代号
+(如 XYZ-AAPL, XYZ-TSLA, BTC) 之间的双向映射与精度格式化。
+
+核心规范 (基于 Hyperliquid 官方 L1 规则与 hl_meta.json):
+  1. HIP-2 创新区标的 (美股/韩股/外汇) 统一以 'XYZ-' 为前缀; 原生 Crypto (BTC, ETH) 无前缀。
+  2. 数量精度 (szDecimals): 最小数量 step_size = 10^(-szDecimals), min_sz = step_size。
+  3. 价格精度: 官方规则 price_decimals = max(0, 6 - szDecimals)。
+  4. 最小下单金额: 交易所硬门禁 min_cost = 10.0 USD。
+"""
+
+import os
+import json
+import math
+from typing import Dict, Any, Optional
+from pathlib import Path
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_QUANT_DIR = os.path.dirname(_HERE)
+_DEFAULT_META_PATH = os.path.join(_QUANT_DIR, 'data', 'hl_meta.json')
+
+
+class SymbolResolver:
+    """Hyperliquid 标的与精度转换器"""
+
+    def __init__(self, meta_path: Optional[str] = None):
+        self.meta_path = meta_path or _DEFAULT_META_PATH
+        self._meta_cache: Dict[str, Dict[str, Any]] = {}
+        self._alias_map: Dict[str, str] = {}
+        self.load_meta()
+
+    def load_meta(self, path: Optional[str] = None) -> bool:
+        """从 JSON 文件装载元数据快照"""
+        target = path or self.meta_path
+        if not os.path.exists(target):
+            return False
+
+        try:
+            with open(target, 'r', encoding='utf-8') as f:
+                data = json.load(f)
+            raw_symbols = data.get('symbols', {})
+            if isinstance(raw_symbols, dict) and raw_symbols:
+                records = list(raw_symbols.values())
+            else:
+                records = data.get('records', [])
+
+            self._meta_cache.clear()
+            self._alias_map.clear()
+
+            for rec in records:
+                name = rec.get('name', '')
+                if not name:
+                    continue
+                sz_dec = int(rec.get('sz_decimals', rec.get('szDecimals', 0)))
+                price_dec = int(rec.get('price_decimals', max(0, 6 - sz_dec)))
+                max_lev = float(rec.get('max_leverage', rec.get('maxLeverage', 20.0)))
+                step = 10.0 ** (-sz_dec)
+                tick = 10.0 ** (-price_dec)
+                api_name = rec.get('api_name', name)
+                dex = rec.get('dex', 'main')
+
+                info = {
+                    'name': name,
+                    'api_name': api_name,
+                    'dex': dex,
+                    'szDecimals': sz_dec,
+                    'price_decimals': price_dec,
+                    'step_size': step,
+                    'tick_size': tick,
+                    'min_sz': step,
+                    'min_cost': 10.0,
+                    'max_leverage': max_lev,
+                    'is_hip2': rec.get('is_hip2', name.startswith('XYZ-') or dex != 'main'),
+                }
+                self._meta_cache[name] = info
+
+                # 建立别名映射: AAPL -> XYZ-AAPL, AAPLUSDT -> XYZ-AAPL, XYZ-AAPL -> XYZ-AAPL
+                clean = name.replace('XYZ-', '').replace('USDT', '')
+                self._alias_map[name.upper()] = name
+                self._alias_map[clean.upper()] = name
+                self._alias_map[f"{clean}USDT".upper()] = name
+                if api_name:
+                    self._alias_map[api_name.upper()] = name
+
+            return True
+        except Exception:
+            return False
+
+    def to_hl_symbol(self, symbol: str) -> str:
+        """内部符号 -> Hyperliquid 官方标的代码"""
+        sym_clean = symbol.strip().upper()
+        if sym_clean in self._alias_map:
+            return self._alias_map[sym_clean]
+        if sym_clean.startswith('XYZ-'):
+            return sym_clean
+        # 默认假设美股/TradFi 走 HIP-2 前缀
+        return f"XYZ-{sym_clean.replace('USDT', '')}"
+
+    def from_hl_symbol(self, hl_symbol: str) -> str:
+        """Hyperliquid 官方标的代码 -> 内部统一清洁代码"""
+        return hl_symbol.replace('XYZ-', '').replace('USDT', '').strip().upper()
+
+    def to_api_name(self, symbol: str) -> str:
+        """获取 Hyperliquid SDK / API 识别的 coin 名称 (如 xyz:AAPL 或 BTC)"""
+        info = self.get_info(symbol)
+        return info.get('api_name', info['name'])
+
+    def get_info(self, symbol: str) -> Dict[str, Any]:
+        """获取标的精度与交易规则"""
+        hl_sym = self.to_hl_symbol(symbol)
+        if hl_sym in self._meta_cache:
+            return self._meta_cache[hl_sym]
+
+        # 未收录标的的防御性默认值
+        return {
+            'name': hl_sym,
+            'szDecimals': 2,
+            'price_decimals': 4,
+            'step_size': 0.01,
+            'tick_size': 0.0001,
+            'min_sz': 0.01,
+            'min_cost': 10.0,
+            'max_leverage': 20.0,
+            'is_hip2': hl_sym.startswith('XYZ-'),
+        }
+
+    def round_sz(self, symbol: str, sz: float) -> float:
+        """根据 szDecimals 向下截断订单数量 (floor 语义防穿仓)"""
+        info = self.get_info(symbol)
+        step = info['step_size']
+        sz_dec = info['szDecimals']
+        if step <= 0:
+            return sz
+        floored = math.floor(sz / step) * step
+        return round(floored, sz_dec)
+
+    def round_px(self, symbol: str, px: float) -> float:
+        """根据 price_decimals 四舍五入订单价格"""
+        info = self.get_info(symbol)
+        p_dec = info['price_decimals']
+        return round(px, p_dec)
+
+    def format_sz(self, symbol: str, sz: float) -> str:
+        """输出交易所标准字符串格式的订单数量"""
+        info = self.get_info(symbol)
+        rounded = self.round_sz(symbol, sz)
+        sz_dec = info['szDecimals']
+        if sz_dec == 0:
+            return str(int(rounded))
+        return f"{rounded:.{sz_dec}f}"
+
+    def format_px(self, symbol: str, px: float) -> str:
+        """输出交易所标准字符串格式的订单价格"""
+        info = self.get_info(symbol)
+        p_dec = info['price_decimals']
+        rounded = self.round_px(symbol, px)
+        if p_dec == 0:
+            return str(int(rounded))
+        return f"{rounded:.{p_dec}f}"
+
+
+# 单例实例
+_GLOBAL_RESOLVER = SymbolResolver()
+
+def get_symbol_resolver() -> SymbolResolver:
+    return _GLOBAL_RESOLVER

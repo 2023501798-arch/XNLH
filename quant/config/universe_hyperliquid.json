@@ -1,0 +1,50 @@
+{
+  "exchange": "hyperliquid",
+  "update_time_utc": "2026-09-07T04:30:04Z",
+  "pool_size": 5,
+  "max_active_positions": 5,
+  "symbols": [
+    "BTC",
+    "ETH",
+    "SOL",
+    "0G",
+    "2Z"
+  ],
+  "metadata": {
+    "BTC": {
+      "category": "crypto",
+      "avg_hourly_vol": 510.9538,
+      "avg_price_24h": 79856.6087,
+      "est_daily_usd_vol": 938558619.2,
+      "atr_pct": 0.283
+    },
+    "ETH": {
+      "category": "crypto",
+      "avg_hourly_vol": 11041.3152,
+      "avg_price_24h": 2492.7652,
+      "est_daily_usd_vol": 633444493.18,
+      "atr_pct": 0.557
+    },
+    "SOL": {
+      "category": "crypto",
+      "avg_hourly_vol": 75442.9321,
+      "avg_price_24h": 104.9162,
+      "est_daily_usd_vol": 190565615.56,
+      "atr_pct": 1.086
+    },
+    "0G": {
+      "category": "crypto",
+      "avg_hourly_vol": 30773.5217,
+      "avg_price_24h": 0.1968,
+      "est_daily_usd_vol": 139250.48,
+      "atr_pct": 1.307
+    },
+    "2Z": {
+      "category": "crypto",
+      "avg_hourly_vol": 286881.8261,
+      "avg_price_24h": 0.0519,
+      "est_daily_usd_vol": 339972.49,
+      "atr_pct": 1.085
+    }
+  }
+}

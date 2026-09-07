@@ -116,8 +116,8 @@ def main():
 
     test_symbols = ['SAMSUNG', 'KORU', 'ORCL', 'LITE', 'DRAM']
 
-    print(f"\n>>> 逐标的对比 Python vs Rust 交易笔数与盈亏一致性:")
-    print(f"  {'标的代码':<12} {'Python 笔数':<14} {'Rust 笔数':<14} {'一致率 (Match)':<18} {'Python 胜率':<14} {'Rust 胜率':<14}")
+    print(f"\n>>> 逐标的对比 Python vs Rust 交易笔数、胜率、PF 与净收益率一致性:")
+    print(f"  {'标的代码':<10} {'笔数(Py/Rs)':<14} {'胜率(Py/Rs)':<16} {'PF(Py/Rs)':<16} {'MDD%(Py/Rs)':<16} {'净收益率%(Py/Rs)':<18}")
     print(f"  {'-'*95}")
 
     for sym in test_symbols:
@@ -126,14 +126,39 @@ def main():
 
         py_count = len(py_trades)
         rust_count = len(rust_trades)
-        diff = abs(py_count - rust_count)
-        match_rate = max(0.0, (1.0 - diff / max(py_count, 1)) * 100.0)
 
         py_wr = py_stats.get('WR%', 0.0)
         rust_wins = sum(1 for t in rust_trades if t['net_pnl_pct'] > 0)
         rust_wr = (rust_wins / rust_count * 100.0) if rust_count > 0 else 0.0
 
-        print(f"  {sym:<12} {py_count:<14} {rust_count:<14} {match_rate:<18.1f}% {py_wr:<14.1f}% {rust_wr:<14.1f}%")
+        py_pf = py_stats.get('PF', 0.0)
+        r_gross_win = sum(t['net_pnl_pct'] for t in rust_trades if t['net_pnl_pct'] > 0)
+        r_gross_loss = abs(sum(t['net_pnl_pct'] for t in rust_trades if t['net_pnl_pct'] <= 0))
+        rust_pf = (r_gross_win / r_gross_loss) if r_gross_loss > 0 else 99.0
+
+        py_ret = py_stats.get('TotalRet%', 0.0)
+        # 逐笔复利累计资本净收益
+        r_eq = 1.0
+        r_peak = 1.0
+        r_mdd = 0.0
+        for t in rust_trades:
+            cap_ret = t['net_pnl_pct'] * cfg['pos_size'] * cfg['leverage']
+            r_eq *= (1.0 + cap_ret)
+            if r_eq > r_peak:
+                r_peak = r_eq
+            dd = (r_eq - r_peak) / r_peak
+            if dd < r_mdd:
+                r_mdd = dd
+        rust_ret = (r_eq - 1.0) * 100.0
+        py_mdd = py_stats.get('MDD%', 0.0)
+
+        p_cnt_str = f"{py_count}/{rust_count}"
+        wr_str = f"{py_wr:.1f}%/{rust_wr:.1f}%"
+        pf_str = f"{py_pf:.2f}/{rust_pf:.2f}"
+        mdd_str = f"{py_mdd:.2f}%/{r_mdd*100:.2f}%"
+        ret_str = f"{py_ret:+.2f}%/{rust_ret:+.2f}%"
+
+        print(f"  {sym:<10} {p_cnt_str:<14} {wr_str:<16} {pf_str:<16} {mdd_str:<16} {ret_str:<18}")
 
     conn.close()
 

@@ -1,0 +1,767 @@
+"""
+Hyperliquid 生产级 Broker 适配层 (Hyperliquid Production Broker)
+===================================================================
+直接对接 Hyperliquid L1 永续合约引擎，提供与交易引擎 (trading.engine)
+及订单管理器 (trading.order_manager) 100% 兼容的标准交易所接口。
+
+核心安全与工程准则:
+  1. 最高等级冷热私钥隔离:
+     - Master 钱包主私钥绝不上服务器、不联网。
+     - 仅在环境变量 HL_AGENT_PRIVATE_KEY 注入授权后的 Agent 签名私钥。
+     - 资产查询 (get_balance, get_positions, get_open_orders) 统一面向 Master 钱包。
+     - Agent 钱包物理权限仅限开平仓，在协议层无提现权限。
+  2. 幂等性与重试安全:
+     - 每一笔订单由 HyperliquidSigner 分配确定性 128-bit Cloid (0x + 32-hex)。
+     - 遇到网络超时或丢包重试时，先按 Cloid 反查终态，严禁未确认状态下盲目重开。
+  3. 物理精度向下取整与门禁防护:
+     - 严格遵循 SymbolResolver 与交易所元数据 szDecimals / price_decimals。
+     - 严防未满足 10 USD 最小名义价值导致的交易所废单。
+"""
+
+import os
+import sys
+import time
+import logging
+from typing import Optional, Dict, Any, List, Union
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_QUANT_DIR = os.path.dirname(_HERE)
+_PROJECT_ROOT = os.path.dirname(_QUANT_DIR)
+for _p in [_QUANT_DIR, _PROJECT_ROOT]:
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from trading.models import Order, OrderStatus, OrderType, Direction
+try:
+    from quant.hl.symbols import SymbolResolver, get_symbol_resolver
+    from quant.hl.signer import HyperliquidSigner
+except ModuleNotFoundError:
+    from hl.symbols import SymbolResolver, get_symbol_resolver
+    from hl.signer import HyperliquidSigner
+
+from hyperliquid.info import Info
+from hyperliquid.exchange import Exchange
+from hyperliquid.utils.types import Cloid
+from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
+
+logger = logging.getLogger(__name__)
+
+# 默认加载的 Perp DEX 创新区列表 (覆盖美股/外汇/大宗 HIP-2 标的)
+_DEFAULT_PERP_DEXS = ["", "xyz", "km", "abcd", "cash", "para", "mkts", "io"]
+
+
+class HyperliquidBroker:
+    """
+    Hyperliquid 生产级 Broker / ExchangeAdapter。
+    接口签名完全对齐 trading/exchange.py:ExchangeAdapter。
+    """
+
+    def __init__(
+        self,
+        agent_private_key: Optional[str] = None,
+        account_address: Optional[str] = None,
+        testnet: bool = False,
+        base_url: Optional[str] = None,
+        vault_address: Optional[str] = None,
+        perp_dexs: Optional[List[str]] = None,
+        timeout: float = 10.0,
+        skip_ws: bool = True,
+        info_client: Optional[Any] = None,
+        exchange_client: Optional[Any] = None,
+    ):
+        """
+        初始化 Broker 实例。
+        
+        :param agent_private_key: Agent 钱包私钥 (未传则自动读取 HL_AGENT_PRIVATE_KEY)
+        :param account_address: Master 主钱包以太坊地址 (未传则读取 HL_ACCOUNT_ADDRESS)
+        :param testnet: 是否连接 Hyperliquid 测试网
+        :param base_url: 显式 API URL (默认根据 testnet 自动选择)
+        :param vault_address: 金库/Subaccount 地址 (若有)
+        :param perp_dexs: 注册的 Perp DEX 列表 (默认覆盖 TradFi / HIP-2 创新区)
+        :param timeout: HTTP 请求超时秒数
+        :param info_client: 可选显式注入 Info 客户端 (用于测试 Mock)
+        :param exchange_client: 可选显式注入 Exchange 客户端 (用于测试 Mock)
+        """
+        self.is_testnet = testnet or bool(os.getenv("HL_TESTNET", ""))
+        self.base_url = base_url or (TESTNET_API_URL if self.is_testnet else MAINNET_API_URL)
+        self.vault_address = vault_address
+        self.timeout = timeout
+
+        # 1. 标的映射器与签名器
+        self.resolver: SymbolResolver = get_symbol_resolver()
+        self.signer = HyperliquidSigner(
+            agent_private_key=agent_private_key,
+            master_address=account_address,
+            is_testnet=self.is_testnet,
+        )
+
+        # 2. 主钱包与 Agent 钱包地址
+        self.agent_address: str = self.signer.agent_address
+        self.account_address: str = self.signer.master_address
+
+        # 3. 初始化 SDK Info 与 Exchange 客户端
+        self.perp_dexs = perp_dexs if perp_dexs is not None else list(_DEFAULT_PERP_DEXS)
+
+        if info_client is not None:
+            self.info = info_client
+        else:
+            try:
+                self.info = Info(
+                    base_url=self.base_url,
+                    skip_ws=skip_ws,
+                    perp_dexs=self.perp_dexs,
+                    timeout=self.timeout,
+                )
+            except Exception as e:
+                logger.warning(f"[HL Broker] Info initialization warning: {e}")
+                self.info = None
+
+        if exchange_client is not None:
+            self.exchange = exchange_client
+        else:
+            try:
+                # 若 Master 钱包与 Agent 钱包不同，传入 account_address 实现链下代理交易
+                effective_account = (
+                    self.account_address if self.account_address.lower() != self.agent_address.lower() else None
+                )
+                self.exchange = Exchange(
+                    wallet=self.signer.account,
+                    base_url=self.base_url,
+                    vault_address=self.vault_address,
+                    account_address=effective_account,
+                    perp_dexs=self.perp_dexs,
+                    timeout=self.timeout,
+                )
+                if self.info is None:
+                    self.info = self.exchange.info
+            except Exception as e:
+                logger.warning(f"[HL Broker] Exchange initialization warning: {e}")
+                self.exchange = None
+
+        logger.info(
+            f"[HL Broker] Initialized. Agent={self.agent_address}, Master={self.account_address}, "
+            f"Testnet={self.is_testnet}, BaseURL={self.base_url}"
+        )
+
+    # -------------------------------------------------------------------------
+    # 标的与精度转换辅助
+    # -------------------------------------------------------------------------
+    def _to_api_name(self, symbol: str) -> str:
+        """内部符号 -> Hyperliquid API 识别名称 (如 AAPL -> xyz:AAPL, BTC -> BTC)"""
+        return self.resolver.to_api_name(symbol)
+
+    def _from_api_name(self, coin: str) -> str:
+        """Hyperliquid API 名称 -> 内部符号 (如 xyz:AAPL -> AAPL, XYZ-AAPL -> AAPL)"""
+        clean = coin.split(":")[-1] if ":" in coin else coin
+        return self.resolver.from_hl_symbol(clean)
+
+    # -------------------------------------------------------------------------
+    # 核心查询: 余额与保证金状态机
+    # -------------------------------------------------------------------------
+    def get_balance(self) -> Optional[Dict[str, float]]:
+        """
+        获取主账户资产与保证金状态。
+        返回格式与 Binance ExchangeAdapter 保持 100% 相同:
+          {
+             'total': 账户总价值 (不含浮动盈亏的参考基准或纯本金),
+             'margin': 实时总权益 (包含未实现盈亏的 Margin Balance / accountValue),
+             'free': 可提取 / 可用下单资金 (withdrawable),
+             'used': 当前持仓已占用保证金 (totalMarginUsed)
+          }
+        失败返回 None (触发引擎的防御保护，禁止空字典误判)。
+        """
+        if self.info is None:
+            logger.error("[HL Broker] Info client not available for get_balance")
+            return None
+
+        try:
+            state = self.info.user_state(self.account_address)
+            if not state or not isinstance(state, dict):
+                logger.error(f"[HL Broker] Empty state returned for {self.account_address}")
+                return None
+
+            margin_summary = state.get("marginSummary", {})
+            account_val = float(margin_summary.get("accountValue", 0.0))
+            margin_used = float(margin_summary.get("totalMarginUsed", 0.0))
+            withdrawable = float(state.get("withdrawable", 0.0))
+
+            return {
+                "total": account_val,
+                "margin": account_val,
+                "free": withdrawable,
+                "used": margin_used,
+            }
+        except Exception as e:
+            logger.error(f"[HL Broker] get_balance failed: {e}", exc_info=True)
+            return None
+
+    # -------------------------------------------------------------------------
+    # 核心查询: 持仓状态机
+    # -------------------------------------------------------------------------
+    def get_positions(self) -> Optional[Dict[str, Dict[str, Any]]]:
+        """
+        获取当前主账户所有活跃头寸，按内部统一标准符号 (如 AAPL, TSLA, BTC) 归一化。
+        返回格式:
+          {
+             'AAPL': {
+                 'side': 'long' | 'short',
+                 'quantity': 10.0,
+                 'entry_price': 150.25,
+                 'unrealized_pnl': 12.50,
+                 'leverage': 2.0,
+                 'liquidation_px': 75.0,
+                 'entry_time': None   # 强制消费方走 event_log / SQLite 事实源
+             }
+          }
+        失败返回 None (保护引擎不误删止损单)。
+        """
+        if self.info is None:
+            logger.error("[HL Broker] Info client not available for get_positions")
+            return None
+
+        try:
+            state = self.info.user_state(self.account_address)
+            if not state or not isinstance(state, dict):
+                return None
+
+            raw_positions = state.get("assetPositions", [])
+            result: Dict[str, Dict[str, Any]] = {}
+
+            for item in raw_positions:
+                try:
+                    pos = item.get("position", {})
+                    coin = pos.get("coin", "")
+                    szi_str = pos.get("szi", "0")
+                    szi = float(szi_str)
+                    if abs(szi) < 1e-8:
+                        continue
+
+                    base_symbol = self._from_api_name(coin)
+                    entry_px = float(pos.get("entryPx") or 0.0)
+                    upnl = float(pos.get("unrealizedPnl") or 0.0)
+                    liq_px = float(pos.get("liquidationPx") or 0.0)
+
+                    lev_info = pos.get("leverage", {})
+                    lev_val = float(lev_info.get("value", 2.0)) if isinstance(lev_info, dict) else 2.0
+
+                    result[base_symbol] = {
+                        "side": "long" if szi > 0 else "short",
+                        "quantity": abs(szi),
+                        "entry_price": entry_px,
+                        "unrealized_pnl": upnl,
+                        "leverage": lev_val,
+                        "liquidation_px": liq_px,
+                        "entry_time": None,
+                    }
+                except (ValueError, TypeError, KeyError) as parse_err:
+                    logger.warning(f"[HL Broker] Skipped malformed position entry: {parse_err}")
+                    continue
+
+            return result
+        except Exception as e:
+            logger.error(f"[HL Broker] get_positions failed: {e}", exc_info=True)
+            return None
+
+    # -------------------------------------------------------------------------
+    # 行情与杠杆设置
+    # -------------------------------------------------------------------------
+    def get_price(self, symbol: str) -> float:
+        """获取标的当前中间价或标记价"""
+        if self.info is None:
+            raise RuntimeError("Info client not available")
+
+        api_name = self._to_api_name(symbol)
+        dex = api_name.split(":")[0] if ":" in api_name else ""
+        mids = self.info.all_mids(dex=dex)
+        if api_name in mids:
+            return float(mids[api_name])
+        # 若直接找不到，尝试去前后缀匹配
+        for k, v in mids.items():
+            if self._from_api_name(k) == self.resolver.from_hl_symbol(symbol):
+                return float(v)
+        raise ValueError(f"Price for {symbol} ({api_name}) not found on Hyperliquid")
+
+    def set_safe_leverage_and_margin_mode(self, symbols: List[str], leverage: int = 2) -> bool:
+        """将标的杠杆统一设置为 2x 全仓模式 (Cross 2x)"""
+        if self.exchange is None:
+            logger.error("[HL Broker] Exchange client not available for set_leverage")
+            return False
+
+        success = True
+        for sym in symbols:
+            api_name = self._to_api_name(sym)
+            try:
+                res = self.exchange.update_leverage(int(leverage), api_name, is_cross=True)
+                status = res.get("status", "")
+                if status == "ok":
+                    logger.info(f"  [HL Broker] {sym} ({api_name}) leverage set to {leverage}x Cross successfully.")
+                else:
+                    logger.warning(f"  [HL Broker] {sym} ({api_name}) leverage update returned: {res}")
+                    success = False
+            except Exception as e:
+                logger.error(f"  [HL Broker] Failed to set leverage for {sym}: {e}")
+                success = False
+        return success
+
+    # -------------------------------------------------------------------------
+    # 核心交易执行: 订单提交 (submit_order)
+    # -------------------------------------------------------------------------
+    def submit_order(self, order: Order, max_retries: int = 3) -> Optional[Dict[str, Any]]:
+        """
+        提交订单至 Hyperliquid L1。
+        包含:
+          1. 幂等 Cloid 分配与网络重试前终态防重查。
+          2. 平仓单 (FLAT) 自动转 reduce_only 及真实持仓量对齐。
+          3. 订单成交后自动更新 Order 状态 (FILLED / SUBMITTED / REJECTED)。
+          4. 若为 FLAT 平仓单，返回与 ExchangeAdapter 一致的 trade_info 字典。
+        """
+        if self.exchange is None:
+            logger.error("[HL Broker] Exchange client not available for submit_order")
+            order.status = OrderStatus.REJECTED
+            return None
+
+        # 1. 确定方向与平仓属性
+        pos_side = "long"
+        entry_price = 0.0
+        entry_time = ""
+        is_reduce_only = False
+
+        if order.direction == Direction.FLAT:
+            is_reduce_only = True
+            # 平仓时先核对真实持仓方向与实际数量，防止空头反向开单
+            try:
+                positions = self.get_positions()
+                if positions and order.symbol in positions:
+                    actual_pos = positions[order.symbol]
+                    pos_side = actual_pos.get("side", "long")
+                    entry_price = actual_pos.get("entry_price", 0.0)
+                    actual_qty = actual_pos.get("quantity", 0.0)
+                    if actual_qty > 0:
+                        order.quantity = actual_qty
+                else:
+                    logger.warning(
+                        f"  [HL Broker] No open position for {order.symbol} on exchange, FLAT order set to reduce-only"
+                    )
+            except Exception as pos_err:
+                logger.warning(f"  [HL Broker] Warning fetching position for FLAT: {pos_err}")
+
+            is_buy = False if pos_side == "long" else True
+        else:
+            is_buy = True if order.direction.value == 1 else False
+
+        # 2. 生成确定性 128-bit Cloid (0x + 32-hex)
+        raw_cloid = order.client_order_id or self.signer.generate_cloid()
+        if not raw_cloid.startswith("0x"):
+            raw_cloid = f"0x{raw_cloid}"
+        cloid_obj = Cloid(raw_cloid)
+        order.client_order_id = raw_cloid
+
+        # 3. 标的精度与下单量向下取整
+        api_name = self._to_api_name(order.symbol)
+        rounded_qty = self.resolver.round_sz(order.symbol, order.quantity)
+        if rounded_qty <= 0:
+            logger.error(f"  [HL Broker] Order quantity rounded to 0 for {order.symbol}. Order rejected.")
+            order.status = OrderStatus.REJECTED
+            return None
+        order.quantity = rounded_qty
+
+        # 4. 重试循环 (含幂等反查)
+        for attempt in range(1, max_retries + 1):
+            try:
+                # 针对市价单或平仓单: 走 IOC 激进滑点单
+                if order.order_type.value == "market" or order.direction == Direction.FLAT:
+                    # 计算可成交滑点限价 (默认 5% 激进滑点，保证 IOC 立即吃单)
+                    try:
+                        cur_px = self.get_price(order.symbol)
+                    except Exception:
+                        cur_px = order.price or 100.0
+
+                    slippage_rate = 0.05
+                    limit_px = cur_px * (1.0 + slippage_rate) if is_buy else cur_px * (1.0 - slippage_rate)
+                    limit_px = self.resolver.round_px(order.symbol, limit_px)
+
+                    res = self.exchange.order(
+                        name=api_name,
+                        is_buy=is_buy,
+                        sz=rounded_qty,
+                        limit_px=limit_px,
+                        order_type={"limit": {"tif": "Ioc"}},
+                        reduce_only=is_reduce_only,
+                        cloid=cloid_obj,
+                    )
+                else:
+                    # 普通限价单
+                    px = self.resolver.round_px(order.symbol, order.price or 0.0)
+                    res = self.exchange.order(
+                        name=api_name,
+                        is_buy=is_buy,
+                        sz=rounded_qty,
+                        limit_px=px,
+                        order_type={"limit": {"tif": "Gtc"}},
+                        reduce_only=is_reduce_only,
+                        cloid=cloid_obj,
+                    )
+
+                # 解析 L1 响应
+                status = res.get("status", "")
+                if status == "ok":
+                    data = res.get("response", {}).get("data", {})
+                    statuses = data.get("statuses", [])
+                    if not statuses:
+                        order.status = OrderStatus.SUBMITTED
+                        return None
+
+                    st = statuses[0]
+                    if "filled" in st:
+                        fill_info = st["filled"]
+                        order.status = OrderStatus.FILLED
+                        order.exchange_order_id = str(fill_info.get("oid", ""))
+                        order.filled_price = float(fill_info.get("avgPx") or cur_px)
+                        order.filled_quantity = float(fill_info.get("totalSz") or rounded_qty)
+                        # Hyperliquid 永续吃单手续费率约 0.035% (0.00035)
+                        order.fee = order.filled_price * order.filled_quantity * 0.00035
+
+                        # 若为 FLAT 平仓单，返回与 ShadowExchange/Binance 一致的对账字典
+                        if order.direction == Direction.FLAT:
+                            exit_price = order.filled_price
+                            qty = order.filled_quantity
+                            fee_exit = order.fee
+                            fee_entry = entry_price * qty * 0.00035
+                            fee_total = fee_entry + fee_exit
+
+                            if entry_price > 0:
+                                if pos_side == "long":
+                                    pnl = (exit_price - entry_price) * qty
+                                else:
+                                    pnl = (entry_price - exit_price) * qty
+                                pnl_pct = pnl / (entry_price * qty)
+                            else:
+                                pnl = 0.0
+                                pnl_pct = 0.0
+
+                            pnl -= fee_total
+
+                            return {
+                                "symbol": order.symbol,
+                                "side": pos_side,
+                                "quantity": qty,
+                                "entry_price": entry_price if entry_price > 0 else exit_price,
+                                "exit_price": exit_price,
+                                "pnl": pnl,
+                                "pnl_pct": pnl_pct,
+                                "entry_time": entry_time,
+                                "fee": fee_total,
+                            }
+                        return None
+
+                    elif "resting" in st:
+                        resting_info = st["resting"]
+                        order.status = OrderStatus.SUBMITTED
+                        order.exchange_order_id = str(resting_info.get("oid", ""))
+                        return None
+
+                    elif "error" in st:
+                        err_msg = st.get("error", "")
+                        logger.error(f"  [HL Broker] Order error from L1 for {order.symbol}: {err_msg}")
+                        # 若为 reduceOnly 触发错误 (比如仓位已被平)，直接标记取消
+                        if "reduce" in err_msg.lower():
+                            order.status = OrderStatus.CANCELLED
+                            return None
+                        order.status = OrderStatus.REJECTED
+                        return None
+
+                else:
+                    logger.warning(f"  [HL Broker] Submit order non-ok status: {res}")
+
+            except Exception as e:
+                err_str = str(e)
+                logger.warning(f"  [HL Broker] Order attempt {attempt}/{max_retries} failed for {order.symbol}: {e}")
+
+                # 遇到异常或超时，先按 Cloid 反查交易所终态，防止重复扣款与双重下单
+                try:
+                    query_res = self.fetch_order_by_client_id(order.symbol, raw_cloid)
+                    if query_res and isinstance(query_res, dict):
+                        q_status = query_res.get("status", "")
+                        if q_status == "closed":
+                            order.status = OrderStatus.FILLED
+                            order.exchange_order_id = query_res.get("id") or order.exchange_order_id
+                            order.filled_price = query_res.get("average") or order.price
+                            order.filled_quantity = query_res.get("filled", order.quantity)
+                            logger.info(
+                                f"  [HL Broker] Duplicate/Timeout resolved via Cloid query: FILLED @ {order.filled_price}"
+                            )
+                            return None
+                        elif q_status == "open":
+                            order.status = OrderStatus.SUBMITTED
+                            order.exchange_order_id = query_res.get("id") or order.exchange_order_id
+                            logger.info(f"  [HL Broker] Order confirmed open on exchange (OID={order.exchange_order_id})")
+                            return None
+                except Exception as check_err:
+                    logger.warning(f"  [HL Broker] Cloid recovery query error: {check_err}")
+
+                if attempt < max_retries:
+                    time.sleep(1.0)
+                else:
+                    logger.error(f"  [HL Broker] Exhausted retries for {order.symbol}: {e}")
+                    order.status = OrderStatus.REJECTED
+                    return None
+
+        order.status = OrderStatus.REJECTED
+        return None
+
+    # -------------------------------------------------------------------------
+    # 条件单: 止损单与止盈单
+    # -------------------------------------------------------------------------
+    def submit_stop_loss(self, symbol: str, side: str, amount: float, stop_price: float) -> Optional[str]:
+        """
+        提交 Reduce-Only 条件止损市价单 (STOP_MARKET)。
+        执行策略:
+          1. 快照并取消当前标的已存在的旧止损条件单 (防重复止损或仓位裸奔)。
+          2. 向 Hyperliquid 挂入 Trigger Market Order (tpsl='sl')。
+        """
+        if self.exchange is None:
+            return None
+
+        try:
+            api_name = self._to_api_name(symbol)
+            is_buy = True if side.lower() == "buy" else False
+            rounded_amount = self.resolver.round_sz(symbol, amount)
+            rounded_stop = self.resolver.round_px(symbol, stop_price)
+
+            # 1. 撤销旧条件单快照
+            self._cancel_existing_trigger_orders(symbol, is_tp=False)
+
+            # 2. 挂入全新止损单 (Trigger Market Order)
+            order_type = {
+                "trigger": {
+                    "isMarket": True,
+                    "triggerPx": rounded_stop,
+                    "tpsl": "sl",
+                }
+            }
+
+            res = self.exchange.order(
+                name=api_name,
+                is_buy=is_buy,
+                sz=rounded_amount,
+                limit_px=rounded_stop,
+                order_type=order_type,
+                reduce_only=True,
+            )
+
+            if res.get("status") == "ok":
+                statuses = res.get("response", {}).get("data", {}).get("statuses", [])
+                if statuses and "resting" in statuses[0]:
+                    oid = str(statuses[0]["resting"].get("oid", ""))
+                    logger.info(f"  [HL Broker] Stop Loss submitted for {symbol}: OID={oid} @ {rounded_stop}")
+                    return oid
+            logger.warning(f"  [HL Broker] Stop Loss submission returned non-resting status: {res}")
+            return None
+        except Exception as e:
+            logger.error(f"  [HL Broker] STOP LOSS SUBMISSION FAILED for {symbol}: {e}")
+            return None
+
+    def submit_take_profit(self, symbol: str, side: str, amount: float, target_price: float) -> Optional[str]:
+        """
+        提交 Reduce-Only 限价止盈单 (LIMIT)。
+        执行策略:
+          1. 取消旧止盈单。
+          2. 挂入全新 Reduce-Only 限价挂单 (Gtc Maker 费率)。
+        """
+        if self.exchange is None:
+            return None
+
+        try:
+            api_name = self._to_api_name(symbol)
+            is_buy = True if side.lower() == "buy" else False
+            rounded_amount = self.resolver.round_sz(symbol, amount)
+            rounded_tp = self.resolver.round_px(symbol, target_price)
+
+            # 1. 撤销旧止盈单
+            self._cancel_existing_trigger_orders(symbol, is_tp=True)
+
+            # 2. 提交 Reduce-Only Limit 订单
+            res = self.exchange.order(
+                name=api_name,
+                is_buy=is_buy,
+                sz=rounded_amount,
+                limit_px=rounded_tp,
+                order_type={"limit": {"tif": "Gtc"}},
+                reduce_only=True,
+            )
+
+            if res.get("status") == "ok":
+                statuses = res.get("response", {}).get("data", {}).get("statuses", [])
+                if statuses and "resting" in statuses[0]:
+                    oid = str(statuses[0]["resting"].get("oid", ""))
+                    logger.info(f"  [HL Broker] Take Profit submitted for {symbol}: OID={oid} @ {rounded_tp}")
+                    return oid
+            return None
+        except Exception as e:
+            logger.error(f"  [HL Broker] TAKE PROFIT SUBMISSION FAILED for {symbol}: {e}")
+            return None
+
+    def _cancel_existing_trigger_orders(self, symbol: str, is_tp: bool = False) -> None:
+        """撤销当前标的对应的旧条件单 (SL 或 TP)"""
+        try:
+            open_orders = self.fetch_open_orders(symbol)
+            for o in open_orders:
+                oid = o.get("oid")
+                if not oid:
+                    continue
+                ot = str(o.get("orderType", "")).lower()
+                if is_tp and ("tp" in ot or "limit" in ot):
+                    self.cancel_order_by_id(symbol, str(oid))
+                elif not is_tp and ("sl" in ot or "stop" in ot or "trigger" in ot):
+                    self.cancel_order_by_id(symbol, str(oid))
+        except Exception as e:
+            logger.warning(f"  [HL Broker] Failed to clean existing trigger orders for {symbol}: {e}")
+
+    # -------------------------------------------------------------------------
+    # 撤单与查询接口
+    # -------------------------------------------------------------------------
+    def cancel_order(self, order: Order) -> bool:
+        """按 Order 实例撤单"""
+        if not order.exchange_order_id and not order.client_order_id:
+            return False
+
+        if order.exchange_order_id:
+            return self.cancel_order_by_id(order.symbol, str(order.exchange_order_id))
+        elif order.client_order_id:
+            return self.cancel_by_client_id(order.symbol, order.client_order_id)
+        return False
+
+    def cancel_order_by_id(self, symbol: str, order_id: str) -> bool:
+        """按数字 order_id 撤单"""
+        if self.exchange is None:
+            return False
+
+        try:
+            api_name = self._to_api_name(symbol)
+            res = self.exchange.cancel(name=api_name, oid=int(order_id))
+            if res.get("status") == "ok":
+                logger.info(f"  [HL Broker] Cancelled order {order_id} for {symbol}")
+                return True
+            return False
+        except Exception as e:
+            logger.error(f"  [HL Broker] Cancel order {order_id} failed: {e}")
+            return False
+
+    def cancel_by_client_id(self, symbol: str, client_oid: str) -> bool:
+        """按 128-bit Cloid 撤单"""
+        if self.exchange is None:
+            return False
+
+        try:
+            api_name = self._to_api_name(symbol)
+            raw = client_oid if client_oid.startswith("0x") else f"0x{client_oid}"
+            res = self.exchange.cancel_by_cloid(name=api_name, cloid=Cloid(raw))
+            if res.get("status") == "ok":
+                logger.info(f"  [HL Broker] Cancelled by cloid {client_oid} for {symbol}")
+                return True
+            return False
+        except Exception as e:
+            logger.error(f"  [HL Broker] Cancel by cloid {client_oid} failed: {e}")
+            return False
+
+    def cancel_all_orders(self, symbol: str) -> bool:
+        """撤销指定标的的所有挂单 (含条件单)"""
+        try:
+            open_orders = self.fetch_open_orders(symbol)
+            all_ok = True
+            for o in open_orders:
+                oid = o.get("oid")
+                if oid:
+                    ok = self.cancel_order_by_id(symbol, str(oid))
+                    if not ok:
+                        all_ok = False
+            return all_ok
+        except Exception as e:
+            logger.error(f"  [HL Broker] cancel_all_orders failed for {symbol}: {e}")
+            return False
+
+    def fetch_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
+        """获取主账户当前所有挂单，可选过滤 symbol"""
+        if self.info is None:
+            return []
+
+        try:
+            raw_orders = self.info.open_orders(self.account_address)
+            if not isinstance(raw_orders, list):
+                return []
+
+            filtered = []
+            target_api = self._to_api_name(symbol) if symbol else None
+
+            for o in raw_orders:
+                coin = o.get("coin", "")
+                if target_api and coin != target_api and self._from_api_name(coin) != symbol:
+                    continue
+                filtered.append(o)
+            return filtered
+        except Exception as e:
+            logger.error(f"  [HL Broker] fetch_open_orders failed: {e}")
+            return []
+
+    def fetch_order_by_client_id(self, symbol: str, client_oid: str) -> Optional[Dict[str, Any]]:
+        """按 128-bit Cloid 查询订单终态"""
+        if self.info is None:
+            return None
+
+        try:
+            raw = client_oid if client_oid.startswith("0x") else f"0x{client_oid}"
+            res = self.info.query_order_by_cloid(self.account_address, Cloid(raw))
+            if not res or not isinstance(res, dict):
+                return None
+
+            order_data = res.get("order", {}).get("order", {})
+            status_str = str(res.get("status", "")).lower()
+
+            # 状态映射归一化: closed (filled) | open | canceled
+            normalized_status = (
+                "closed"
+                if status_str in ("filled", "closed")
+                else ("canceled" if status_str in ("canceled", "cancelled", "rejected") else "open")
+            )
+
+            return {
+                "id": str(order_data.get("oid", "")),
+                "status": normalized_status,
+                "average": float(order_data.get("limitPx", 0.0)) if order_data.get("limitPx") else None,
+                "filled": float(order_data.get("origSz", 0.0)) if normalized_status == "closed" else 0.0,
+                "fee": None,
+            }
+        except Exception as e:
+            logger.warning(f"  [HL Broker] fetch_order_by_client_id failed for {client_oid}: {e}")
+            return None
+
+    def update_order(self, order: Order) -> bool:
+        """同步并更新本地 Order 状态"""
+        if not order.exchange_order_id and not order.client_order_id:
+            return False
+
+        try:
+            info = None
+            if order.client_order_id:
+                info = self.fetch_order_by_client_id(order.symbol, order.client_order_id)
+
+            if info:
+                st = info.get("status")
+                if st == "closed":
+                    order.status = OrderStatus.FILLED
+                    order.filled_price = info.get("average") or order.filled_price
+                    order.filled_quantity = info.get("filled") or order.quantity
+                elif st == "open":
+                    order.status = OrderStatus.SUBMITTED
+                elif st == "canceled":
+                    order.status = OrderStatus.CANCELLED
+                return True
+
+            return False
+        except Exception as e:
+            logger.error(f"  [HL Broker] update_order failed: {e}")
+            return False
+
+
+# 导出别名，以与现有架构完全兼容
+HyperliquidExchangeAdapter = HyperliquidBroker

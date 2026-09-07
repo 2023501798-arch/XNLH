@@ -4,11 +4,12 @@ use std::collections::HashSet;
 
 pub const KR_STOCK_CODES: &[&str] = &[
     "SAMSUNG", "SKHYNIX", "SKHY", "KORU", "DRAM",
-    "HANMI", "LGELECTRONICS", "NAVER", "KODEX200", "HYUNDAI", "SAMSUNGEM"
+    "HANMI", "LGELECTRONICS", "NAVER", "KODEX200", "HYUNDAI", "SAMSUNGEM",
+    "SMSN", "SKHX", "KR200"
 ];
 
 pub fn is_korean_symbol(sym: &str) -> bool {
-    let base = sym.replace("USDT", "").to_uppercase();
+    let base = sym.replace("XYZ-", "").replace("USDT", "").to_uppercase();
     if base == "EWY" || base == "EWJ" {
         return false;
     }

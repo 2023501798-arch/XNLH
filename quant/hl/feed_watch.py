@@ -1,0 +1,228 @@
+"""
+Hyperliquid 真实行情数据流保鲜守护器 (Feed Watch & Sync)
+==========================================================
+负责直接从 Hyperliquid L1 官方节点 (POST /info) 增量拉取 1H 完结 K 线，
+落地写入本地 SQLite (alpha_os.db / hyperliquid_1h.db)，为实盘信号中枢
+提供零前视、零缺失的实时行情喂送。
+
+核心安全规范:
+  1. 纯只读网络请求: 仅访问 POST /info (candleSnapshot)，绝无出站写权限；
+  2. 精度与符号对齐: 自动经由 SymbolResolver 将内部符号转为 API 原生名 (如 AAPL -> xyz:AAPL)；
+  3. 幂等增量写入: 采用 INSERT OR REPLACE INTO ohlcv_1h 严格防重；
+  4. 全程 UTC: 时间戳统一格式化为 'YYYY-MM-DD HH:MM:SS'。
+"""
+
+import os
+import sys
+import time
+import sqlite3
+import logging
+import argparse
+from datetime import datetime, timezone
+from typing import List, Dict, Any, Optional
+
+import requests
+
+from quant.hl.symbols import get_symbol_resolver
+
+logger = logging.getLogger(__name__)
+
+_DEFAULT_API_URL = "https://api.hyperliquid.xyz/info"
+_DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "alpha_os.db")
+
+
+class FeedWatcher:
+    """Hyperliquid 实时 K 线同步与保鲜检查器"""
+
+    def __init__(self, api_url: str = _DEFAULT_API_URL, db_path: str = _DEFAULT_DB_PATH):
+        self.api_url = api_url
+        self.db_path = db_path
+        self.resolver = get_symbol_resolver()
+
+    def fetch_candles(self, symbol: str, hours: int = 72) -> List[Dict[str, Any]]:
+        """
+        从 Hyperliquid L1 实时抓取指定标的的 1H 历史 K 线。
+        
+        :param symbol: 内部符号 (如 AAPL, TSLA, BTC)
+        :param hours: 回溯小时数 (默认 72 小时)
+        :return: 包含 ts, symbol, open, high, low, close, volume 的标准列表
+        """
+        api_name = self.resolver.to_api_name(symbol)
+        clean_symbol = self.resolver.from_hl_symbol(symbol)
+
+        now_ms = int(time.time() * 1000)
+        start_ms = now_ms - (hours * 3600 * 1000)
+
+        payload = {
+            "type": "candleSnapshot",
+            "req": {
+                "coin": api_name,
+                "interval": "1h",
+                "startTime": start_ms,
+                "endTime": now_ms,
+            },
+        }
+
+        resp = requests.post(self.api_url, json=payload, timeout=10.0)
+        if resp.status_code != 200:
+            raise RuntimeError(f"Failed to fetch candles for {symbol} ({api_name}): HTTP {resp.status_code}")
+
+        raw_data = resp.json()
+        if not isinstance(raw_data, list):
+            logger.warning(f"[Feed Watch] Unexpected candle response format for {symbol}: {raw_data}")
+            return []
+
+        candles = []
+        for c in raw_data:
+            open_time_ms = int(c.get("t", 0))
+            dt = datetime.fromtimestamp(open_time_ms / 1000, tz=timezone.utc)
+            ts_str = dt.strftime("%Y-%m-%d %H:%M:%S")
+
+            candles.append({
+                "ts": ts_str,
+                "symbol": clean_symbol,
+                "open": float(c.get("o", 0.0)),
+                "high": float(c.get("h", 0.0)),
+                "low": float(c.get("l", 0.0)),
+                "close": float(c.get("c", 0.0)),
+                "volume": float(c.get("v", 0.0)),
+            })
+
+        candles.sort(key=lambda x: x["ts"])
+        return candles
+
+    def sync_candles_to_db(self, symbols: List[str], hours: int = 72, target_db: Optional[str] = None) -> int:
+        """
+        将指定标的的最新 K 线增量同步落库。
+        
+        :param symbols: 标的列表
+        :param hours: 同步回溯时长
+        :param target_db: 可选指定目标数据库路径
+        :return: 成功写入的总行数
+        """
+        db_file = target_db or self.db_path
+        os.makedirs(os.path.dirname(os.path.abspath(db_file)), exist_ok=True)
+
+        total_inserted = 0
+        with sqlite3.connect(db_file) as conn:
+            # 确保 ohlcv_1h 表存在
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS ohlcv_1h (
+                    ts TEXT,
+                    symbol TEXT,
+                    open REAL,
+                    high REAL,
+                    low REAL,
+                    close REAL,
+                    volume REAL,
+                    PRIMARY KEY (ts, symbol)
+                )
+            """)
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_ohlcv_1h_sym_ts ON ohlcv_1h (symbol, ts)")
+
+            for sym in symbols:
+                try:
+                    candles = self.fetch_candles(sym, hours=hours)
+                    if not candles:
+                        continue
+
+                    # 批量 upsert
+                    rows = [(c["ts"], c["symbol"], c["open"], c["high"], c["low"], c["close"], c["volume"]) for c in candles]
+                    conn.executemany("""
+                        INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume)
+                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                    """, rows)
+
+                    total_inserted += len(rows)
+                    logger.info(f"[Feed Watch] Synced {len(rows)} bars for {sym} (Latest: {candles[-1]['ts']})")
+                except Exception as e:
+                    logger.error(f"[Feed Watch] Failed to sync candles for {sym}: {e}")
+
+            conn.commit()
+
+        return total_inserted
+
+    def check_candles_freshness(
+        self, symbols: List[str], max_lag_hours: float = 2.0, target_db: Optional[str] = None
+    ) -> Dict[str, Any]:
+        """
+        核验数据库内标的 K 线的保鲜度。
+        
+        :param symbols: 待检查标的列表
+        :param max_lag_hours: 允许的最大滞后小时数 (默认 2 小时)
+        :param target_db: 数据库路径
+        :return: 保鲜状态字典
+        """
+        db_file = target_db or self.db_path
+        if not os.path.exists(db_file):
+            return {"is_fresh": False, "error": f"Database file not found: {db_file}", "details": {}}
+
+        now_utc = datetime.now(timezone.utc)
+        all_fresh = True
+        details = {}
+
+        with sqlite3.connect(db_file) as conn:
+            for sym in symbols:
+                clean_sym = self.resolver.from_hl_symbol(sym)
+                # 支持查询 AAPL / XYZ-AAPL / AAPLUSDT
+                row = conn.execute("""
+                    SELECT MAX(ts) FROM ohlcv_1h WHERE symbol = ? OR symbol = ? OR symbol = ?
+                """, (clean_sym, f"XYZ-{clean_sym}", f"{clean_sym}USDT")).fetchone()
+
+                last_ts_str = row[0] if row else None
+                if not last_ts_str:
+                    all_fresh = False
+                    details[clean_sym] = {"last_ts": None, "lag_hours": 9999.0, "status": "NO_DATA"}
+                    continue
+
+                try:
+                    last_dt = datetime.strptime(last_ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                    lag_hours = (now_utc - last_dt).total_seconds() / 3600.0
+                    is_sym_fresh = lag_hours <= max_lag_hours
+                    if not is_sym_fresh:
+                        all_fresh = False
+
+                    details[clean_sym] = {
+                        "last_ts": last_ts_str,
+                        "lag_hours": round(lag_hours, 2),
+                        "status": "FRESH" if is_sym_fresh else f"STALE (lag={lag_hours:.1f}h > {max_lag_hours}h)",
+                    }
+                except Exception as parse_err:
+                    all_fresh = False
+                    details[clean_sym] = {"last_ts": last_ts_str, "lag_hours": 9999.0, "status": f"PARSE_ERR: {parse_err}"}
+
+        return {
+            "is_fresh": all_fresh,
+            "checked_at": now_utc.strftime("%Y-%m-%d %H:%M:%S"),
+            "details": details,
+        }
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Hyperliquid 行情保鲜与同步守护工具")
+    parser.add_argument("--symbols", type=str, default="AAPL,TSLA,BTC,ETH,SOXL", help="标的列表 (逗号分隔)")
+    parser.add_argument("--sync", action="store_true", help="执行同步并入库")
+    parser.add_argument("--check", action="store_true", help="仅检查保鲜度")
+    parser.add_argument("--hours", type=int, default=72, help="回溯小时数 (默认 72)")
+    parser.add_argument("--db", type=str, default=_DEFAULT_DB_PATH, help="目标数据库路径")
+    args = parser.parse_args()
+
+    symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
+    watcher = FeedWatcher(db_path=args.db)
+
+    if args.sync:
+        print(f"[Feed Watch] 同步标的 {symbols} 到 {args.db} (最近 {args.hours} 小时)...")
+        inserted = watcher.sync_candles_to_db(symbols, hours=args.hours)
+        print(f"[Feed Watch] 同步完成: 成功写入/更新 {inserted} 根 Bar.")
+
+    if args.check or not args.sync:
+        res = watcher.check_candles_freshness(symbols, target_db=args.db)
+        print("\n=== 行情保鲜状态报告 ===")
+        print(f"检查时间 (UTC): {res.get('checked_at')}")
+        print(f"整体保鲜合格: {'[PASS]' if res.get('is_fresh') else '[FAIL]'}")
+        for sym, d in res.get("details", {}).items():
+            print(f"  - {sym:<10}: 最新Bar = {d.get('last_ts') or 'None'} | 滞后 = {d.get('lag_hours')}h | 状态 = {d.get('status')}")
+
+
+if __name__ == "__main__":
+    main()

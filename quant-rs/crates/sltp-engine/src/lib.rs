@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use quant_core::{BacktestStats, Bar, Trade};
 use serde::{Deserialize, Serialize};
 
@@ -13,8 +13,10 @@ pub struct EngineConfig {
     pub fee_maker: f64,
     pub slippage: f64,
     pub stop_slippage_mult: f64,
+    pub funding_rate_per_8h: f64,
     pub max_hold: usize,
     pub reentry_block: bool,
+    pub bars_per_year: f64,
 }
 
 impl Default for EngineConfig {
@@ -23,14 +25,16 @@ impl Default for EngineConfig {
             fixed_sl: 0.03,
             trailing_sl: 0.015,
             take_profit: 0.15,
-            pos_size: 0.20,
+            pos_size: 1.0,
             leverage: 2.0,
             fee_taker: 0.0005,
             fee_maker: 0.0002,
             slippage: 0.0001,
             stop_slippage_mult: 3.0,
+            funding_rate_per_8h: 0.0,
             max_hold: 3,
             reentry_block: true,
+            bars_per_year: 8760.0,
         }
     }
 }
@@ -44,10 +48,18 @@ impl RustSLTPEngine {
         Self { config }
     }
 
-    /// 运行严格物理撮合回测
-    /// bars: 历史 K 线
-    /// signals: 信号列表 (0, 1, -1)，在 bar i 产生的信号于 bar i+1 开盘执行 (零前视)
-    /// sl_prices: 对应的策略动态结构止损价
+    /// 资金费结算点判断: UTC 00:00, 08:00, 16:00
+    /// 1H K 线代表 (bar_ts, bar_ts + 1h]，若结束点小时在 {0, 8, 16}，则结算 1 次
+    fn funding_count(ts: DateTime<Utc>) -> f64 {
+        let end_hour = (ts.hour() + 1) % 24;
+        if end_hour == 0 || end_hour == 8 || end_hour == 16 {
+            1.0
+        } else {
+            0.0
+        }
+    }
+
+    /// 运行严格物理撮合回测 (100% 物理映射 quant/backtest/engine.py 蓝本)
     pub fn run(
         &self,
         bars: &[Bar],
@@ -60,53 +72,42 @@ impl RustSLTPEngine {
         }
 
         let mut trades = Vec::new();
-        let mut equity_curve = vec![1.0; n];
+        let mut bar_pos = vec![0i32; n];
+        let mut bar_pos_size = vec![self.config.pos_size; n];
 
-        let mut pos = 0; // 当前持仓方向 (1, -1, 0)
-        let mut entry_idx = 0;
-        let mut entry_price = 0.0;
-        let mut entry_time = Utc::now();
-        let mut stop_price = 0.0;
-        let mut peak_price = 0.0;
-        let mut initial_stop = 0.0;
-        let mut bars_held = 0;
+        let mut pos = 0i32;
+        let mut entry_idx = 0usize;
+        let mut entry_price = 0.0f64;
+        let mut entry_time = bars[0].timestamp;
+        let mut stop_price = 0.0f64;
+        let mut peak_price = 0.0f64;
+        let mut initial_stop = 0.0f64;
+        let mut tp_price = 0.0f64;
+        let mut bars_held = 0usize;
+        let mut current_funding = 0.0f64;
 
         let stop_slip = self.config.slippage * self.config.stop_slippage_mult;
+        let sl_active = self.config.fixed_sl > 0.0 || self.config.trailing_sl > 0.0;
+        let tp_active = self.config.take_profit > 0.0;
 
         for i in 1..n {
             let o = bars[i].open;
             let h = bars[i].high;
             let l = bars[i].low;
-            let c = bars[i].close;
             let bar_ts = bars[i].timestamp;
 
             // 防前视时序: bar i 开盘执行的信号来自 signal[i - 1]
             let new_sig = signals[i - 1];
             let mut action_taken = false;
 
-            // === Phase A: 持仓管理与出场 ===
+            // === Phase A: 持仓中 ===
             if pos != 0 {
                 bars_held += 1;
 
-                // 1. 更新移动止损
-                if self.config.trailing_sl > 0.0 {
-                    if pos == 1 && h > peak_price {
-                        peak_price = h;
-                        let new_trailing_stop = peak_price * (1.0 - self.config.trailing_sl);
-                        if new_trailing_stop > stop_price {
-                            stop_price = new_trailing_stop;
-                        }
-                    } else if pos == -1 && l < peak_price {
-                        peak_price = l;
-                        let new_trailing_stop = peak_price * (1.0 + self.config.trailing_sl);
-                        if new_trailing_stop < stop_price {
-                            stop_price = new_trailing_stop;
-                        }
-                    }
-                }
-
-                // 2. 检查反向信号强平 (Signal Flip)
-                if new_sig != 0 && new_sig != pos && !action_taken {
+                // 1. 信号平仓 (Signal Exit) / 反向平仓 (Signal Reversal)
+                // Python 蓝本 line 150: if new_sig == 0 or (new_sig != 0 and new_sig != pos):
+                if new_sig == 0 || (new_sig != 0 && new_sig != pos) {
+                    let exit_type = if new_sig == 0 { "signal_exit" } else { "signal_reversal" };
                     let exit_p = if pos == 1 {
                         o * (1.0 - self.config.slippage)
                     } else {
@@ -122,27 +123,159 @@ impl RustSLTPEngine {
                         bar_ts,
                         entry_price,
                         exit_p,
-                        "signal_flip",
+                        exit_type,
                         bars_held,
                         self.config.fee_taker,
+                        current_funding,
                     );
                     pos = 0;
                     bars_held = 0;
-                    action_taken = true;
+                    // 原子反转: signal_reversal 不设 action_taken, 让 Phase B 在同一 bar 开新仓
+                    if exit_type == "signal_exit" {
+                        action_taken = true;
+                    }
                 }
 
-                // 3. 检查止损 (SL-first 优先级)
-                if pos != 0 && !action_taken {
-                    if pos == 1 && l <= stop_price {
-                        let exit_p = if o < stop_price {
-                            o * (1.0 - stop_slip)
+                // 2. 如果未发生信号平仓，盘中检查止损 / 止盈 / 超时
+                if !action_taken && pos != 0 {
+                    // 2a. 更新 trailing stop (Python 蓝本 line 179: i >= 2 时取 bars[i-1] 闭合 bar 极值, 零前视)
+                    if self.config.trailing_sl > 0.0 && i >= 2 {
+                        let prev_h = bars[i - 1].high;
+                        let prev_l = bars[i - 1].low;
+                        if pos == 1 {
+                            if prev_h > peak_price {
+                                peak_price = prev_h;
+                            }
+                            let new_stop = peak_price * (1.0 - self.config.trailing_sl);
+                            if new_stop > stop_price {
+                                stop_price = new_stop;
+                            }
                         } else {
-                            stop_price * (1.0 - stop_slip)
-                        };
-                        let exit_type = if stop_price > initial_stop * 1.0001 {
-                            "trailing_sl"
+                            if prev_l < peak_price {
+                                peak_price = prev_l;
+                            }
+                            let new_stop = peak_price * (1.0 + self.config.trailing_sl);
+                            if new_stop < stop_price {
+                                stop_price = new_stop;
+                            }
+                        }
+                    }
+
+                    // 2d. 检查止损 (带 Gap 流动性惩罚)
+                    let check_sl = sl_active || sl_prices.get(entry_idx.saturating_sub(1)).copied().flatten().is_some();
+                    if check_sl && !action_taken {
+                        if pos == 1 && l <= stop_price {
+                            let exit_p = if o < stop_price {
+                                o * (1.0 - stop_slip)
+                            } else {
+                                stop_price * (1.0 - stop_slip)
+                            };
+                            let exit_type = if stop_price > initial_stop * 1.0001 {
+                                "trailing_sl"
+                            } else {
+                                "fixed_sl"
+                            };
+                            self.record_trade(
+                                &mut trades,
+                                &bars[0].symbol,
+                                pos,
+                                entry_idx,
+                                i,
+                                entry_time,
+                                bar_ts,
+                                entry_price,
+                                exit_p,
+                                exit_type,
+                                bars_held,
+                                self.config.fee_taker,
+                                current_funding,
+                            );
+                            pos = 0;
+                            bars_held = 0;
+                            action_taken = true;
+                        } else if pos == -1 && h >= stop_price {
+                            let exit_p = if o > stop_price {
+                                o * (1.0 + stop_slip)
+                            } else {
+                                stop_price * (1.0 + stop_slip)
+                            };
+                            let exit_type = if stop_price < initial_stop * 0.9999 {
+                                "trailing_sl"
+                            } else {
+                                "fixed_sl"
+                            };
+                            self.record_trade(
+                                &mut trades,
+                                &bars[0].symbol,
+                                pos,
+                                entry_idx,
+                                i,
+                                entry_time,
+                                bar_ts,
+                                entry_price,
+                                exit_p,
+                                exit_type,
+                                bars_held,
+                                self.config.fee_taker,
+                                current_funding,
+                            );
+                            pos = 0;
+                            bars_held = 0;
+                            action_taken = true;
+                        }
+                    }
+
+                    // 2e. 检查止盈 (Take Profit - 挂单 Maker 费率)
+                    if tp_active && !action_taken {
+                        if pos == 1 && h >= tp_price {
+                            let exit_p = (if o >= tp_price { o } else { tp_price }) * (1.0 - self.config.slippage);
+                            self.record_trade(
+                                &mut trades,
+                                &bars[0].symbol,
+                                pos,
+                                entry_idx,
+                                i,
+                                entry_time,
+                                bar_ts,
+                                entry_price,
+                                exit_p,
+                                "take_profit",
+                                bars_held,
+                                self.config.fee_maker,
+                                current_funding,
+                            );
+                            pos = 0;
+                            bars_held = 0;
+                            action_taken = true;
+                        } else if pos == -1 && l <= tp_price {
+                            let exit_p = (if o <= tp_price { o } else { tp_price }) * (1.0 + self.config.slippage);
+                            self.record_trade(
+                                &mut trades,
+                                &bars[0].symbol,
+                                pos,
+                                entry_idx,
+                                i,
+                                entry_time,
+                                bar_ts,
+                                entry_price,
+                                exit_p,
+                                "take_profit",
+                                bars_held,
+                                self.config.fee_maker,
+                                current_funding,
+                            );
+                            pos = 0;
+                            bars_held = 0;
+                            action_taken = true;
+                        }
+                    }
+
+                    // 2f. 检查超时 (Timeout)
+                    if !action_taken && self.config.max_hold > 0 && bars_held >= self.config.max_hold {
+                        let exit_p = if pos == 1 {
+                            o * (1.0 - self.config.slippage)
                         } else {
-                            "fixed_sl"
+                            o * (1.0 + self.config.slippage)
                         };
                         self.record_trade(
                             &mut trades,
@@ -154,131 +287,31 @@ impl RustSLTPEngine {
                             bar_ts,
                             entry_price,
                             exit_p,
-                            exit_type,
+                            "timeout",
                             bars_held,
                             self.config.fee_taker,
-                        );
-                        pos = 0;
-                        bars_held = 0;
-                        action_taken = true;
-                    } else if pos == -1 && h >= stop_price {
-                        let exit_p = if o > stop_price {
-                            o * (1.0 + stop_slip)
-                        } else {
-                            stop_price * (1.0 + stop_slip)
-                        };
-                        let exit_type = if stop_price < initial_stop * 0.9999 {
-                            "trailing_sl"
-                        } else {
-                            "fixed_sl"
-                        };
-                        self.record_trade(
-                            &mut trades,
-                            &bars[0].symbol,
-                            pos,
-                            entry_idx,
-                            i,
-                            entry_time,
-                            bar_ts,
-                            entry_price,
-                            exit_p,
-                            exit_type,
-                            bars_held,
-                            self.config.fee_taker,
+                            current_funding,
                         );
                         pos = 0;
                         bars_held = 0;
                         action_taken = true;
                     }
-                }
-
-                // 4. 检查止盈 (Take Profit)
-                if pos != 0 && !action_taken && self.config.take_profit > 0.0 {
-                    let tp_price = if pos == 1 {
-                        entry_price * (1.0 + self.config.take_profit)
-                    } else {
-                        entry_price * (1.0 - self.config.take_profit)
-                    };
-
-                    if pos == 1 && h >= tp_price {
-                        let exit_p = if o >= tp_price { o } else { tp_price } * (1.0 - self.config.slippage);
-                        self.record_trade(
-                            &mut trades,
-                            &bars[0].symbol,
-                            pos,
-                            entry_idx,
-                            i,
-                            entry_time,
-                            bar_ts,
-                            entry_price,
-                            exit_p,
-                            "take_profit",
-                            bars_held,
-                            self.config.fee_maker,
-                        );
-                        pos = 0;
-                        bars_held = 0;
-                        action_taken = true;
-                    } else if pos == -1 && l <= tp_price {
-                        let exit_p = if o <= tp_price { o } else { tp_price } * (1.0 + self.config.slippage);
-                        self.record_trade(
-                            &mut trades,
-                            &bars[0].symbol,
-                            pos,
-                            entry_idx,
-                            i,
-                            entry_time,
-                            bar_ts,
-                            entry_price,
-                            exit_p,
-                            "take_profit",
-                            bars_held,
-                            self.config.fee_maker,
-                        );
-                        pos = 0;
-                        bars_held = 0;
-                        action_taken = true;
-                    }
-                }
-
-                // 5. 检查超时平仓 (Timeout)
-                if pos != 0 && !action_taken && self.config.max_hold > 0 && bars_held >= self.config.max_hold {
-                    let exit_p = if pos == 1 {
-                        o * (1.0 - self.config.slippage)
-                    } else {
-                        o * (1.0 + self.config.slippage)
-                    };
-                    self.record_trade(
-                        &mut trades,
-                        &bars[0].symbol,
-                        pos,
-                        entry_idx,
-                        i,
-                        entry_time,
-                        bar_ts,
-                        entry_price,
-                        exit_p,
-                        "timeout",
-                        bars_held,
-                        self.config.fee_taker,
-                    );
-                    pos = 0;
-                    bars_held = 0;
-                    action_taken = true;
                 }
             }
 
             // === Phase B: 开仓入场 ===
             if pos == 0 && new_sig != 0 && !action_taken {
-                // reentry_block: 阻断同向信号中段延续
+                // reentry_block: 阻断同向信号中段延续 (Python line 326: new_sig == signal.iloc[i-2])
                 if self.config.reentry_block && i >= 2 && new_sig == signals[i - 2] {
+                    bar_pos[i] = pos;
                     continue;
                 }
 
                 let sig_bar = i - 1;
-                // 校验动态止损有效性
-                if let Some(pre_sl) = sl_prices[sig_bar] {
-                    if (new_sig == 1 && o <= pre_sl) || (new_sig == -1 && o >= pre_sl) {
+                // 校验动态止损有效性 (买入价不可低于止损线, 做空价不可高于止损线)
+                if let Some(Some(pre_sl)) = sl_prices.get(sig_bar) {
+                    if (new_sig == 1 && o <= *pre_sl) || (new_sig == -1 && o >= *pre_sl) {
+                        bar_pos[i] = pos;
                         continue;
                     }
                 }
@@ -292,40 +325,249 @@ impl RustSLTPEngine {
                     o * (1.0 - self.config.slippage)
                 };
                 bars_held = 0;
+                current_funding = 0.0;
 
-                // 计算止损价
-                stop_price = if let Some(sl) = sl_prices[sig_bar] {
-                    sl
+                // 止损价初始化 (优先取动态结构止损)
+                stop_price = if let Some(Some(sl)) = sl_prices.get(sig_bar) {
+                    *sl
                 } else {
                     entry_price * (1.0 - self.config.fixed_sl * pos as f64)
                 };
-
-                peak_price = entry_price;
                 initial_stop = stop_price;
+
+                tp_price = if self.config.take_profit > 0.0 {
+                    entry_price + self.config.take_profit * entry_price * pos as f64
+                } else {
+                    0.0
+                };
+                peak_price = entry_price;
+
+                // 同 bar SL / TP 检查 (Python 蓝本 line 380-448)
+                let mut same_bar_exit = false;
+                let check_sl = sl_active || sl_prices.get(sig_bar).copied().flatten().is_some();
+                if check_sl {
+                    if pos == 1 && l <= stop_price {
+                        let exit_p = if o < stop_price {
+                            o * (1.0 - stop_slip)
+                        } else {
+                            stop_price * (1.0 - stop_slip)
+                        };
+                        self.record_trade(
+                            &mut trades,
+                            &bars[0].symbol,
+                            pos,
+                            i,
+                            i,
+                            bar_ts,
+                            bar_ts,
+                            entry_price,
+                            exit_p,
+                            "fixed_sl_same_bar",
+                            0,
+                            self.config.fee_taker,
+                            current_funding,
+                        );
+                        pos = 0;
+                        bars_held = 0;
+                        same_bar_exit = true;
+                    } else if pos == -1 && h >= stop_price {
+                        let exit_p = if o > stop_price {
+                            o * (1.0 + stop_slip)
+                        } else {
+                            stop_price * (1.0 + stop_slip)
+                        };
+                        self.record_trade(
+                            &mut trades,
+                            &bars[0].symbol,
+                            pos,
+                            i,
+                            i,
+                            bar_ts,
+                            bar_ts,
+                            entry_price,
+                            exit_p,
+                            "fixed_sl_same_bar",
+                            0,
+                            self.config.fee_taker,
+                            current_funding,
+                        );
+                        pos = 0;
+                        bars_held = 0;
+                        same_bar_exit = true;
+                    }
+                }
+
+                if tp_active && !same_bar_exit {
+                    if pos == 1 && h >= tp_price {
+                        let exit_p = (if o >= tp_price { o } else { tp_price }) * (1.0 - self.config.slippage);
+                        self.record_trade(
+                            &mut trades,
+                            &bars[0].symbol,
+                            pos,
+                            i,
+                            i,
+                            bar_ts,
+                            bar_ts,
+                            entry_price,
+                            exit_p,
+                            "take_profit_same_bar",
+                            0,
+                            self.config.fee_maker,
+                            current_funding,
+                        );
+                        pos = 0;
+                        bars_held = 0;
+                    } else if pos == -1 && l <= tp_price {
+                        let exit_p = (if o <= tp_price { o } else { tp_price }) * (1.0 + self.config.slippage);
+                        self.record_trade(
+                            &mut trades,
+                            &bars[0].symbol,
+                            pos,
+                            i,
+                            i,
+                            bar_ts,
+                            bar_ts,
+                            entry_price,
+                            exit_p,
+                            "take_profit_same_bar",
+                            0,
+                            self.config.fee_maker,
+                            current_funding,
+                        );
+                        pos = 0;
+                        bars_held = 0;
+                    }
+                }
             }
+
+            // 资金费结算 (Python 蓝本 line 450: 持仓经过 00/08/16 UTC 时扣除)
+            if pos != 0 && self.config.funding_rate_per_8h > 0.0 {
+                current_funding += Self::funding_count(bar_ts) * self.config.funding_rate_per_8h;
+            }
+
+            bar_pos[i] = pos;
+            bar_pos_size[i] = self.config.pos_size;
         }
 
-        // 计算总净值曲线 (复利拼接)
-        let mut eq = 1.0;
-        let mut peak_eq = 1.0;
-        let mut mdd = 0.0;
-
-        for t in &trades {
-            let cap_ret = t.net_pnl_pct * self.config.pos_size * self.config.leverage;
-            eq *= 1.0 + cap_ret;
-            if eq > peak_eq {
-                peak_eq = eq;
-            }
-            let dd = (eq - peak_eq) / peak_eq;
-            if dd < mdd {
-                mdd = dd;
-            }
+        // === 收尾: 最后一根 bar 强制平仓 (Python line 457) ===
+        if pos != 0 {
+            let last_close = bars[n - 1].close;
+            let exit_p = if pos == 1 {
+                last_close * (1.0 - self.config.slippage)
+            } else {
+                last_close * (1.0 + self.config.slippage)
+            };
+            self.record_trade(
+                &mut trades,
+                &bars[0].symbol,
+                pos,
+                entry_idx,
+                n - 1,
+                entry_time,
+                bars[n - 1].timestamp,
+                entry_price,
+                exit_p,
+                "force_close",
+                bars_held,
+                self.config.fee_taker,
+                current_funding,
+            );
         }
 
-        let stats = self.calculate_stats(&trades, eq, mdd);
+        // === 账本 A: 逐 bar 盯市权益曲线 (Mark-to-Market Equity) ===
+        let equity_curve = self.calculate_mark_to_market_equity(bars, &trades, &bar_pos, &bar_pos_size);
+
+        // 计算全景统计指标
+        let stats = self.calculate_stats(&trades, &equity_curve);
         (stats, trades, equity_curve)
     }
 
+    /// 严格复刻 Python SLTPEngine line 471-520: 逐 bar 盯市资金曲线
+    fn calculate_mark_to_market_equity(
+        &self,
+        bars: &[Bar],
+        trades: &[Trade],
+        bar_pos: &[i32],
+        bar_pos_size: &[f64],
+    ) -> Vec<f64> {
+        let n = bars.len();
+        let mut closes = Vec::with_capacity(n);
+        for b in bars {
+            closes.push(b.close);
+        }
+
+        let mut bar_rets = vec![0.0f64; n];
+        for i in 1..n {
+            if closes[i - 1] > 0.0 {
+                bar_rets[i] = closes[i] / closes[i - 1] - 1.0;
+            }
+        }
+
+        let mut special_ret = vec![0.0f64; n];
+        let mut is_exit_bar = vec![false; n];
+        let mut fee_at_bar = vec![0.0f64; n];
+
+        for t in trades {
+            // 通过时间戳定位 entry_idx 和 exit_idx
+            let e = bars.iter().position(|b| b.timestamp == t.entry_time).unwrap_or(0);
+            let x = bars.iter().position(|b| b.timestamp == t.exit_time).unwrap_or(n - 1);
+            let sz = self.config.pos_size * self.config.leverage;
+            let d = t.direction as f64;
+
+            let exit_fee = if t.exit_reason.starts_with("take_profit") {
+                self.config.fee_maker
+            } else {
+                self.config.fee_taker
+            };
+
+            fee_at_bar[e] += self.config.fee_taker * sz;
+            fee_at_bar[x] += exit_fee * sz;
+
+            if x == e {
+                // 同 bar 往返
+                special_ret[e] += d * sz * (t.exit_price / t.entry_price - 1.0);
+                is_exit_bar[e] = true;
+            } else {
+                special_ret[e] += d * sz * (closes[e] / t.entry_price - 1.0);
+                if x >= 1 {
+                    special_ret[x] += d * sz * (t.exit_price / closes[x - 1] - 1.0);
+                }
+                is_exit_bar[x] = true;
+            }
+        }
+
+        let mut eq_m2m = vec![1.0f64; n];
+        let lev = self.config.leverage;
+
+        for i in 1..n {
+            let pos_prev = bar_pos[i - 1];
+            let sz_prev = bar_pos_size[i - 1] * lev;
+            let mut r = 0.0f64;
+
+            // 续持段: close -> close 盯市
+            if pos_prev != 0 && !is_exit_bar[i] {
+                r += pos_prev as f64 * sz_prev * bar_rets[i];
+            }
+
+            // 入场 / 出场桥接段
+            r += special_ret[i];
+
+            // 资金费按 bar 扣除
+            if bar_pos[i] != 0 && self.config.funding_rate_per_8h > 0.0 {
+                let fund_cnt = Self::funding_count(bars[i].timestamp);
+                r -= fund_cnt * self.config.funding_rate_per_8h * (bar_pos_size[i] * lev);
+            }
+
+            // 纯手续费在发生 bar 扣除
+            r -= fee_at_bar[i];
+
+            eq_m2m[i] = eq_m2m[i - 1] * (1.0 + r);
+        }
+
+        eq_m2m
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn record_trade(
         &self,
         trades: &mut Vec<Trade>,
@@ -340,6 +582,7 @@ impl RustSLTPEngine {
         exit_reason: &str,
         bars_held: usize,
         exit_fee: f64,
+        funding_paid: f64,
     ) {
         let gross_pnl = if pos == 1 {
             (exit_price - entry_price) / entry_price
@@ -348,7 +591,7 @@ impl RustSLTPEngine {
         };
 
         let total_fee = self.config.fee_taker + exit_fee;
-        let net_pnl = gross_pnl - total_fee;
+        let net_pnl = gross_pnl - total_fee - funding_paid;
 
         trades.push(Trade {
             symbol: symbol.to_string(),
@@ -365,7 +608,7 @@ impl RustSLTPEngine {
         });
     }
 
-    fn calculate_stats(&self, trades: &[Trade], final_eq: f64, mdd: f64) -> BacktestStats {
+    fn calculate_stats(&self, trades: &[Trade], eq_curve: &[f64]) -> BacktestStats {
         if trades.is_empty() {
             return BacktestStats::default();
         }
@@ -386,7 +629,21 @@ impl RustSLTPEngine {
             0.0
         };
 
+        let final_eq = eq_curve.last().copied().unwrap_or(1.0);
         let total_return_pct = (final_eq - 1.0) * 100.0;
+
+        // 计算最大回撤 (MDD)
+        let mut peak = 1.0f64;
+        let mut mdd = 0.0f64;
+        for &e in eq_curve {
+            if e > peak {
+                peak = e;
+            }
+            let dd = (e - peak) / peak;
+            if dd < mdd {
+                mdd = dd;
+            }
+        }
 
         BacktestStats {
             total_trades,
@@ -396,7 +653,7 @@ impl RustSLTPEngine {
             profit_factor,
             total_return_pct,
             max_drawdown_pct: mdd * 100.0,
-            sharpe_ratio: 0.0, // 由外层结合年化收益计算
+            sharpe_ratio: 0.0,
         }
     }
 }

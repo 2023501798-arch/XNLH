@@ -32,7 +32,7 @@
 quant/hyperliquid/
 ├── __init__.py           ← 包初始化与版本定义
 ├── README.md             ← 本手册: 架构哲学、安全规程与接口规范
-├── api.py                ← Hyperliquid 官方 Info 与 Exchange API 统一封装 (支持公共行情与 Agent 签名)
+├── client.py             ← Hyperliquid 官方 Info API 统一交互客户端 (元数据/账户/资金费/盘口/授权检查桩)
 ├── symbols.py            ← 标的映射器: XYZ-* 与平台内部标准代码对齐 (AAPL, SMSN, SKHX 等)
 ├── data.py               ← 行情数据管道: hyperliquid_1h.db 增量刷新与保鲜机制
 ├── backtest.py           ← 策略验证跑道: 适配 Hyperliquid 费率体系的同源滚动回测
@@ -54,7 +54,7 @@ quant/hyperliquid/
 - **目标**: 走通非托管签名执行流程。
 - **任务**:
   1. 规范 Master Wallet 与 Agent Wallet 的交互规范；
-  2. 在 `api.py` 中实现 EIP-712 标准订单哈希计算与 ECDSA 签名；
+  2. 在 `signer.py` 中实现 EIP-712 标准订单哈希计算与 ECDSA 签名；
   3. 在 Hyperliquid Testnet 完成限价单、止盈止损单全生命周期验证。
 
 ### Phase 3: 生产 Broker 拔插与全自动接管

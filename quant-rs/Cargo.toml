@@ -4,7 +4,12 @@ members = [
     "crates/quant-core",
     "crates/sltp-engine",
     "crates/signal-builder",
+    "crates/universe-engine",
+    "crates/portfolio-engine",
     "bins/backtest-cli",
+    "bins/hl-sync",
+    "bins/portfolio-cli",
+    "bins/rolling-cli",
 ]
 
 [workspace.package]
@@ -22,6 +27,8 @@ thiserror = "1.0"
 anyhow = "1.0"
 clap = { version = "4.5", features = ["derive"] }
 rayon = "1.10"
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1.38", features = ["full"] }
 
 [profile.release]
 opt-level = 3

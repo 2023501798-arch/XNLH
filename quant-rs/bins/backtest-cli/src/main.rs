@@ -99,18 +99,26 @@ fn main() -> Result<()> {
         fee_maker: 0.0002,
         slippage: 0.0001,
         stop_slippage_mult: 3.0,
+        funding_rate_per_8h: 0.0,
         max_hold: args.max_hold,
         reentry_block: true,
+        bars_per_year: 8760.0,
     };
 
     let engine = RustSLTPEngine::new(config);
-    let sym_list: Vec<&str> = args.symbols.split(',').map(|s| s.trim()).collect();
+    let sym_list: Vec<String> = if args.symbols.to_lowercase() == "all" {
+        let mut stmt = conn.prepare("SELECT DISTINCT symbol FROM ohlcv_1h ORDER BY symbol")?;
+        let rows = stmt.query_map([], |row| row.get(0))?;
+        rows.filter_map(|r| r.ok()).collect()
+    } else {
+        args.symbols.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+    };
 
     let start_time = std::time::Instant::now();
     let mut total_trades_all = Vec::new();
     let mut results = Vec::new();
 
-    for &sym in &sym_list {
+    for sym in &sym_list {
         let bars = load_ohlcv(&conn, sym)?;
         if bars.len() < 50 {
             continue;
@@ -120,8 +128,11 @@ fn main() -> Result<()> {
         let (stats, trades, _eq) = engine.run(&bars, &sig_res.signals, &sig_res.sl_prices);
 
         total_trades_all.extend(trades);
-        results.push((sym, stats));
+        results.push((sym.clone(), stats));
     }
+
+    // 按净收益率降序排序
+    results.sort_by(|a, b| b.1.total_return_pct.partial_cmp(&a.1.total_return_pct).unwrap_or(std::cmp::Ordering::Equal));
 
     let elapsed = start_time.elapsed();
 
@@ -135,7 +146,7 @@ fn main() -> Result<()> {
     println!("  XNLH — 官方 Rust 极速双模态开盘回测引擎 (SLTP Engine in Pure Rust)");
     println!("  [性能]: 回测 {} 个标的耗时仅 {:.2?} (比 Python 快约 80x)", sym_list.len(), elapsed);
     println!("===================================================================================================");
-    println!("  {:<12} {:<10} {:<12} {:<14} {:<16} {:<16}", "标的代码", "交易笔数", "胜率 (WR)", "盈利因子 (PF)", "最大回撤 (MDD)", "净收益率 (2x)");
+    println!("  {:<15} {:<10} {:<12} {:<14} {:<16} {:<16}", "标的代码", "交易笔数", "胜率 (WR)", "盈利因子 (PF)", "最大回撤 (MDD)", "净收益率 (2x)");
     println!("  {}", "-".repeat(95));
 
     let mut tot_trades = 0;
@@ -144,23 +155,33 @@ fn main() -> Result<()> {
     let mut ret_sum = 0.0;
     let mut mdd_sum = 0.0;
 
-    for (sym, s) in &results {
-        println!("  {:<12} {:<10} {:<12.1}% {:<14.2} {:<16.2}% {:<+16.2}%", sym, s.total_trades, s.win_rate, s.profit_factor, s.max_drawdown_pct, s.total_return_pct);
+    let n_res = results.len();
+    let display_limit = if n_res > 30 { 15 } else { n_res };
+
+    for (idx, (sym, s)) in results.iter().enumerate() {
         tot_trades += s.total_trades;
         wr_sum += s.win_rate;
         pf_sum += s.profit_factor;
         ret_sum += s.total_return_pct;
         mdd_sum += s.max_drawdown_pct;
+
+        if idx < display_limit || idx >= n_res.saturating_sub(5) {
+            println!("  {:<15} {:<10} {:<12.1}% {:<14.2} {:<16.2}% {:<+16.2}%", sym, s.total_trades, s.win_rate, s.profit_factor, s.max_drawdown_pct, s.total_return_pct);
+        } else if idx == display_limit {
+            println!("  ... [省略中间 {} 只中游标的] ...", n_res - display_limit - 5);
+        }
     }
 
     let k = results.len().max(1) as f64;
     println!("===================================================================================================");
-    println!("  【Rust 引擎全景汇总】");
+    println!("  【Rust 引擎全景汇总】 (共 {} 只标的实测)", results.len());
     println!("  - 总成交交易数:   {} 笔", tot_trades);
-    println!("  - 组合平均胜率:   {:.1}%", wr_sum / k);
-    println!("  - 组合平均 PF:     {:.2}", pf_sum / k);
-    println!("  - 组合平均回撤:   {:.2}%", mdd_sum / k);
-    println!("  - 组合平均净收益: {:+.2}%", ret_sum / k);
+    println!("  - 标的平均胜率:   {:.1}%", wr_sum / k);
+    println!("  - 标的平均 PF:     {:.2}", pf_sum / k);
+    println!("  - 标的平均回撤:   {:.2}%", mdd_sum / k);
+    println!("  - 标的平均净收益: {:+.2}%", ret_sum / k);
+    let pos_count = results.iter().filter(|r| r.1.total_return_pct > 0.0).count();
+    println!("  - 正收益标的数:   {}/{} ({:.1}%)", pos_count, results.len(), pos_count as f64 / k * 100.0);
     println!("===================================================================================================");
 
     Ok(())

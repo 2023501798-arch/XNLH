@@ -1,0 +1,470 @@
+"""
+Unit Tests for Hyperliquid Production Broker Layer
+===================================================
+全面验证 HyperliquidBroker 状态机与生产级交易契约:
+  1. 钱包冷热私钥隔离 (Master Address vs Agent Signer)
+  2. 资产与保证金状态机解析 (get_balance) 及其异常防御 (返回 None)
+  3. 持仓状态机清洗与多 DEX 标的归一化 (get_positions)
+  4. 市价开仓与确定性 128-bit Cloid 生成 (submit_order LONG/SHORT)
+  5. 平仓单 (FLAT) 自动 reduce_only 与同源对账单生成 (trade_info)
+  6. 网络超时与 Cloid 终态幂等反查恢复机制 (防止双重下单)
+  7. 条件止损与止盈挂单快照防御 (submit_stop_loss / submit_take_profit)
+  8. 标的 2x 全仓杠杆配置 (set_safe_leverage_and_margin_mode)
+"""
+
+import os
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+_HERE = Path(__file__).resolve().parent
+_QUANT_DIR = str(_HERE.parent)
+_PROJECT_ROOT = str(_HERE.parent.parent)
+for p in [_QUANT_DIR, _PROJECT_ROOT]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+import pytest
+from eth_account import Account
+
+from trading.models import Order, OrderStatus, OrderType, Direction, TradeIntent
+try:
+    from quant.hl.broker import HyperliquidBroker
+except ModuleNotFoundError:
+    from hl.broker import HyperliquidBroker
+from hyperliquid.utils.types import Cloid
+
+
+def _create_mock_order(symbol: str = "AAPL", direction: Direction = Direction.LONG, qty: float = 10.0, price: float = 150.0) -> Order:
+    intent = TradeIntent(
+        symbol=symbol,
+        direction=direction,
+        weight=0.2,
+        score=0.85,
+        confidence=0.9,
+        alpha_name="dual_mode_1h",
+        stop_loss=0.03,
+        take_profit=0.06,
+        trailing_sl=0.02,
+        timeout_hours=24,
+        reason="Breakout signal",
+    )
+    return Order(
+        id=f"ord_test_{int(qty)}",
+        symbol=symbol,
+        direction=direction,
+        order_type=OrderType.MARKET,
+        quantity=qty,
+        price=price,
+        intent=intent,
+    )
+
+
+def test_broker_initialization_and_isolation():
+    """验证主从私钥隔离: Agent 钱包持有签名私钥，Master 钱包仅暴露公钥地址"""
+    agent_acc = Account.create()
+    master_acc = Account.create()
+
+    broker = HyperliquidBroker(
+        agent_private_key=agent_acc.key.hex(),
+        account_address=master_acc.address,
+        testnet=True,
+        info_client=MagicMock(),
+        exchange_client=MagicMock(),
+    )
+
+    assert broker.agent_address.lower() == agent_acc.address.lower()
+    assert broker.account_address.lower() == master_acc.address.lower()
+    assert broker.agent_address.lower() != broker.account_address.lower()
+    assert broker.is_testnet is True
+    assert broker.signer.address.lower() == agent_acc.address.lower()
+
+
+def test_broker_get_balance_success():
+    """验证账户资产状态解析: 必须精确匹配 Binance ExchangeAdapter 规范"""
+    mock_info = MagicMock()
+    mock_info.user_state.return_value = {
+        "marginSummary": {
+            "accountValue": "1050.75",
+            "totalMarginUsed": "210.15",
+            "totalNtlPos": "420.30",
+            "totalRawUsd": "840.60",
+        },
+        "withdrawable": "840.60",
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=MagicMock(),
+    )
+
+    balance = broker.get_balance()
+    assert balance is not None
+    assert pytest.approx(balance["total"]) == 1050.75
+    assert pytest.approx(balance["margin"]) == 1050.75
+    assert pytest.approx(balance["used"]) == 210.15
+    assert pytest.approx(balance["free"]) == 840.60
+
+
+def test_broker_get_balance_failure_returns_none():
+    """验证查询异常时返回 None 而非 {}，防止引擎误判为空账户"""
+    mock_info = MagicMock()
+    mock_info.user_state.side_effect = RuntimeError("Network timeout to Hyperliquid L1")
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=MagicMock(),
+    )
+
+    balance = broker.get_balance()
+    assert balance is None
+
+
+def test_broker_get_positions_parsing():
+    """验证多 DEX 持仓归一化清洗: 自动映射 HIP-2 股票与原生 Crypto"""
+    mock_info = MagicMock()
+    mock_info.user_state.return_value = {
+        "assetPositions": [
+            {
+                "position": {
+                    "coin": "xyz:AAPL",
+                    "szi": "5.0",
+                    "entryPx": "180.50",
+                    "unrealizedPnl": "25.0",
+                    "liquidationPx": "90.0",
+                    "leverage": {"type": "cross", "value": 2},
+                }
+            },
+            {
+                "position": {
+                    "coin": "BTC",
+                    "szi": "-0.05",
+                    "entryPx": "80000.0",
+                    "unrealizedPnl": "-15.0",
+                    "liquidationPx": "120000.0",
+                    "leverage": {"type": "cross", "value": 2},
+                }
+            },
+            {
+                # 零持仓条目应被忽略
+                "position": {
+                    "coin": "ETH",
+                    "szi": "0.0",
+                    "entryPx": "0.0",
+                }
+            }
+        ]
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=MagicMock(),
+    )
+
+    positions = broker.get_positions()
+    assert positions is not None
+    assert "AAPL" in positions
+    assert "BTC" in positions
+    assert "ETH" not in positions
+
+    pos_aapl = positions["AAPL"]
+    assert pos_aapl["side"] == "long"
+    assert pytest.approx(pos_aapl["quantity"]) == 5.0
+    assert pytest.approx(pos_aapl["entry_price"]) == 180.50
+    assert pytest.approx(pos_aapl["unrealized_pnl"]) == 25.0
+    assert pos_aapl["entry_time"] is None  # 强制要求消费方走事实源
+
+    pos_btc = positions["BTC"]
+    assert pos_btc["side"] == "short"
+    assert pytest.approx(pos_btc["quantity"]) == 0.05
+
+
+def test_broker_submit_order_market_open():
+    """验证市价开多单: 必须带 128-bit Cloid，且订单成交后准确更新 Order 状态"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.all_mids.return_value = {"xyz:AAPL": "200.0"}
+
+    mock_exchange.order.return_value = {
+        "status": "ok",
+        "response": {
+            "type": "order",
+            "data": {
+                "statuses": [
+                    {
+                        "filled": {
+                            "oid": 987654321,
+                            "totalSz": "10.0",
+                            "avgPx": "200.10",
+                        }
+                    }
+                ]
+            }
+        }
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    order = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=10.0)
+    res = broker.submit_order(order)
+
+    assert res is None  # 开仓单返回 None
+    assert order.status == OrderStatus.FILLED
+    assert order.exchange_order_id == "987654321"
+    assert pytest.approx(order.filled_price) == 200.10
+    assert pytest.approx(order.filled_quantity) == 10.0
+    assert order.client_order_id.startswith("0x")
+    assert len(order.client_order_id) == 34
+
+    # 验证底层 exchange.order 的调用参数
+    mock_exchange.order.assert_called_once()
+    kwargs = mock_exchange.order.call_args[1]
+    assert kwargs["name"] == "xyz:AAPL"
+    assert kwargs["is_buy"] is True
+    assert kwargs["reduce_only"] is False
+    assert kwargs["order_type"] == {"limit": {"tif": "Ioc"}}
+
+
+def test_broker_submit_order_flat_exit():
+    """验证平仓单 (FLAT): 必须为 reduce_only，方向相反，并返回完整的 trade_info 对账字典"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.all_mids.return_value = {"xyz:AAPL": "210.0"}
+
+    # 模拟链上存在 10.0 股多头持仓，开仓价 200.0
+    mock_info.user_state.return_value = {
+        "assetPositions": [
+            {
+                "position": {
+                    "coin": "xyz:AAPL",
+                    "szi": "10.0",
+                    "entryPx": "200.0",
+                    "unrealizedPnl": "100.0",
+                }
+            }
+        ]
+    }
+
+    mock_exchange.order.return_value = {
+        "status": "ok",
+        "response": {
+            "type": "order",
+            "data": {
+                "statuses": [
+                    {
+                        "filled": {
+                            "oid": 11223344,
+                            "totalSz": "10.0",
+                            "avgPx": "210.0",
+                        }
+                    }
+                ]
+            }
+        }
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    exit_order = _create_mock_order(symbol="AAPL", direction=Direction.FLAT, qty=10.0)
+    trade_info = broker.submit_order(exit_order)
+
+    assert trade_info is not None
+    assert trade_info["symbol"] == "AAPL"
+    assert trade_info["side"] == "long"
+    assert pytest.approx(trade_info["quantity"]) == 10.0
+    assert pytest.approx(trade_info["entry_price"]) == 200.0
+    assert pytest.approx(trade_info["exit_price"]) == 210.0
+    # 毛利 10 * (210 - 200) = 100.0, 扣除双边手续费 (2000*0.00035 + 2100*0.00035 = 0.70 + 0.735 = 1.435)
+    assert pytest.approx(trade_info["pnl"], rel=1e-3) == (100.0 - 1.435)
+
+    # 检查调用参数: 多头平仓必须是卖出 (is_buy=False)，且 reduce_only=True
+    kwargs = mock_exchange.order.call_args[1]
+    assert kwargs["is_buy"] is False
+    assert kwargs["reduce_only"] is True
+
+
+def test_broker_cloid_recovery_on_timeout():
+    """验证极端行情网络超时防重发机制: 发生异常后，先按 Cloid 反查终态避免重复扣款"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.all_mids.return_value = {"xyz:AAPL": "200.0"}
+
+    # 首次提交触发网络超时异常
+    mock_exchange.order.side_effect = TimeoutError("HTTP 504 Gateway Timeout")
+
+    # 查询 Cloid 发现订单其实已在 L1 落地并成交
+    mock_info.query_order_by_cloid.return_value = {
+        "status": "filled",
+        "order": {
+            "order": {
+                "oid": 777888999,
+                "origSz": "10.0",
+                "limitPx": "200.0",
+            }
+        }
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    order = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=10.0)
+    broker.submit_order(order, max_retries=1)
+
+    # 验证订单状态被成功拯救为 FILLED，且未被标记为 REJECTED
+    assert order.status == OrderStatus.FILLED
+    assert order.exchange_order_id == "777888999"
+    assert pytest.approx(order.filled_price) == 200.0
+
+
+def test_broker_stop_loss_trigger_submission():
+    """验证条件止损单提交: 使用 trigger market 订单，且自动清理旧止损单"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    # 模拟存在旧挂单
+    mock_info.open_orders.return_value = [
+        {"coin": "xyz:AAPL", "oid": 555111, "orderType": "Stop Market"}
+    ]
+    mock_exchange.cancel.return_value = {"status": "ok"}
+    mock_exchange.order.return_value = {
+        "status": "ok",
+        "response": {
+            "type": "order",
+            "data": {
+                "statuses": [
+                    {"resting": {"oid": 999222}}
+                ]
+            }
+        }
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    oid = broker.submit_stop_loss(symbol="AAPL", side="sell", amount=10.0, stop_price=190.0)
+    assert oid == "999222"
+
+    # 检查旧止损单被撤销
+    mock_exchange.cancel.assert_called_once_with(name="xyz:AAPL", oid=555111)
+
+    # 检查新止损单参数
+    kwargs = mock_exchange.order.call_args[1]
+    assert kwargs["reduce_only"] is True
+    assert kwargs["order_type"]["trigger"]["isMarket"] is True
+    assert kwargs["order_type"]["trigger"]["tpsl"] == "sl"
+    assert pytest.approx(kwargs["order_type"]["trigger"]["triggerPx"]) == 190.0
+
+
+def test_broker_set_safe_leverage():
+    """验证一键设置 2x 全仓杠杆"""
+    mock_exchange = MagicMock()
+    mock_exchange.update_leverage.return_value = {"status": "ok"}
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=MagicMock(),
+        exchange_client=mock_exchange,
+    )
+
+    ok = broker.set_safe_leverage_and_margin_mode(["AAPL", "TSLA"], leverage=2)
+    assert ok is True
+    assert mock_exchange.update_leverage.call_count == 2
+    mock_exchange.update_leverage.assert_any_call(2, "xyz:AAPL", is_cross=True)
+    mock_exchange.update_leverage.assert_any_call(2, "xyz:TSLA", is_cross=True)
+
+
+def test_broker_take_profit_submission():
+    """验证止盈限价单提交与旧止盈单清理"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.open_orders.return_value = [
+        {"coin": "xyz:AAPL", "oid": 333444, "orderType": "Limit"}
+    ]
+    mock_exchange.cancel.return_value = {"status": "ok"}
+    mock_exchange.order.return_value = {
+        "status": "ok",
+        "response": {
+            "type": "order",
+            "data": {
+                "statuses": [
+                    {"resting": {"oid": 666777}}
+                ]
+            }
+        }
+    }
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    oid = broker.submit_take_profit(symbol="AAPL", side="sell", amount=10.0, target_price=220.0)
+    assert oid == "666777"
+    mock_exchange.cancel.assert_called_once_with(name="xyz:AAPL", oid=333444)
+
+    kwargs = mock_exchange.order.call_args[1]
+    assert kwargs["reduce_only"] is True
+    assert kwargs["order_type"] == {"limit": {"tif": "Gtc"}}
+    assert pytest.approx(kwargs["limit_px"]) == 220.0
+
+
+def test_broker_cancel_and_update_methods():
+    """验证按 ID 撤单、按 Cloid 撤单与本地 Order 状态同步更新"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_exchange.cancel.return_value = {"status": "ok"}
+    mock_exchange.cancel_by_cloid.return_value = {"status": "ok"}
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    # 1. Cancel by ID
+    assert broker.cancel_order_by_id("AAPL", "123456") is True
+    mock_exchange.cancel.assert_called_with(name="xyz:AAPL", oid=123456)
+
+    # 2. Cancel by Cloid
+    test_cloid = "0x" + "a" * 32
+    assert broker.cancel_by_client_id("AAPL", test_cloid) is True
+    mock_exchange.cancel_by_cloid.assert_called_once()
+
+    # 3. Update Order state from exchange query
+    mock_info.query_order_by_cloid.return_value = {
+        "status": "closed",
+        "order": {
+            "order": {
+                "oid": 888999,
+                "origSz": "10.0",
+                "limitPx": "199.5",
+            }
+        }
+    }
+
+    order = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=10.0)
+    order.client_order_id = test_cloid
+    order.status = OrderStatus.SUBMITTED
+
+    success = broker.update_order(order)
+    assert success is True
+    assert order.status == OrderStatus.FILLED
+    assert pytest.approx(order.filled_price) == 199.5
+
