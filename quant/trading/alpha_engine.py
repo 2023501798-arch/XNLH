@@ -31,6 +31,7 @@ class AlphaEngine:
         self.hold_hours = 3
         self.wick_threshold = 0.38
         self.body_threshold = 0.55
+        self.min_history_bars = 72
 
     def generate_signals(self, symbols):
         conn = sqlite3.connect(self.db_path)
@@ -50,7 +51,7 @@ class AlphaEngine:
             'SELECT ts, symbol, open, high, low, close FROM ohlcv_1h '
             'WHERE symbol=? ORDER BY ts DESC LIMIT 200', conn, params=(symbol,))
 
-        if len(ohlcv) < 72:
+        if len(ohlcv) < self.min_history_bars:
             return None
 
         # 【核心物理同一】直接调用公共 build_dual_mode_opening_signal 函数

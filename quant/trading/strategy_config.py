@@ -162,6 +162,19 @@ def _active_pool_symbols(rows):
     return seen
 
 
+# 策略执行行为协议 (Strategy Behavior Protocol)
+# 将原先散落在引擎各处的时序假设施加解耦收敛, 使得换策略时仅需提供自定义行为参数
+DEFAULT_BEHAVIOR_PARAMS = {
+    'dedup_bucket': 'day',               # 信号去重口径: 'day'=每日每标的一笔, 'hour'=每小时一笔, None=不去重
+    'reversal_mode': 'close_only',       # 反转信号行为: 'close_only'=平仓不开新仓, 'full_reverse'=平仓并反手开仓
+    'late_entry_max_min': 65,            # 迟到入场门限 (分钟): 超过则拒入, None=不拦截
+    'eod': {'US': 20, 'KR': 6},          # EOD 强制平仓清盘时刻 (UTC hour)
+    'session_start': {'US': 13, 'KR': 0},# 会话启动时刻 (UTC hour)
+    'holiday_guard': True,               # 是否启用美股休市/假日拦截
+    'min_history_bars': 72,              # 信号评估所需最小历史 bar 数量
+}
+
+
 @dataclass
 class StrategyVersion:
     """Strategy configuration version."""
@@ -171,6 +184,7 @@ class StrategyVersion:
     risk_params: Dict[str, Any]
     allocation_params: Dict[str, Any]
     universe: list
+    behavior_params: Dict[str, Any] = field(default_factory=lambda: dict(DEFAULT_BEHAVIOR_PARAMS))
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     notes: str = ''
 
@@ -182,6 +196,7 @@ class StrategyVersion:
             'risk_params': self.risk_params,
             'allocation_params': self.allocation_params,
             'universe': self.universe,
+            'behavior_params': self.behavior_params,
             'created_at': self.created_at.isoformat(),
             'notes': self.notes,
         }
@@ -191,6 +206,7 @@ class StrategyVersion:
 CURRENT_VERSION = StrategyVersion(
     version='v2.0',
     factor='dual_mode_1h',
+    behavior_params=dict(DEFAULT_BEHAVIOR_PARAMS),
     factor_params={
         'hold_hours': 3,
         'wick_threshold': 0.38,

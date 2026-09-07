@@ -49,7 +49,7 @@ def build_dual_mode_opening_signal(
     风控与出场:
       - 动态止损 (sl_price): 极值点外侧 0.3%
       - 持仓周期: hold_hours (默认 1~3 小时)
-      - 日内硬清仓: EOD Hard Exit
+      - 日内硬清仓: EOD Hard Exit (与 strategy_config.DEFAULT_BEHAVIOR_PARAMS['eod'] 保持双源同源)
         美股: 20:00 UTC (北京时间 04:00)
         韩股: 06:00 UTC (KST 15:00)
 

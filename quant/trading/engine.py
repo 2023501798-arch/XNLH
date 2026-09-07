@@ -6,7 +6,7 @@ Connects all layers: Alpha → Portfolio → Risk → Execution → Monitor
 import time
 import uuid
 from datetime import datetime, timezone
-from typing import Optional
+from typing import Optional, Any
 # A8 修复 (2026-08-22 回炉): 删除未用 import os / import sqlite3 / List (全文件 grep 零引用)
 
 from trading.models import TradeIntent, Direction, AlphaSignal, TradeRecord, ExitType, Order, OrderType, OrderStatus, generate_trade_id
@@ -96,6 +96,11 @@ class TradingEngine:
         # Inject Portfolio Weights
         if 'weights' in self.active_config.allocation_params:
             self.portfolio.FIXED_IC = self.active_config.allocation_params['weights']
+
+        # Inject Behavior Parameters (策略执行行为协议 StrategyProfile)
+        self.behavior_params = getattr(self.active_config, 'behavior_params', None) or {}
+        if hasattr(self.alpha, 'min_history_bars'):
+            self.alpha.min_history_bars = self._behavior('min_history_bars', 72)
 
         # Instantiate Drawdown Monitor
         self.drawdown_monitor = DrawdownMonitor()
@@ -273,6 +278,16 @@ class TradingEngine:
             print(f"  [Engine] Warning: Failed to fetch entry time for {symbol}: {e}")
         return None
 
+    def _behavior(self, key: str, default: Any = None) -> Any:
+        """读取策略执行行为协议参数 (优先 active_config.behavior_params -> DEFAULT_BEHAVIOR_PARAMS -> default)"""
+        if hasattr(self, 'behavior_params') and isinstance(self.behavior_params, dict) and key in self.behavior_params:
+            return self.behavior_params[key]
+        try:
+            from trading.strategy_config import DEFAULT_BEHAVIOR_PARAMS
+            return DEFAULT_BEHAVIOR_PARAMS.get(key, default)
+        except Exception:
+            return default
+
     # A8 修复 (2026-08-22 回炉): 整删死方法 _load_last_signal_hour — 其唯一调用方 (:77 属性初始化)
     # 已按 A8 删除后本方法成死代码且内含裸 shadow_state SQL; 加载需求由 trading.state.load_last_signal_periods 承接
     def _save_last_signal_hour(self, symbol: str, ts: str):
@@ -284,9 +299,11 @@ class TradingEngine:
             print(f"  [Engine] Warning: Failed to save last_signal_hour for {symbol}: {e}")
 
     def _is_dedup_blocked(self, symbol: str, current_period: str) -> bool:
-        """P0-CRITICAL: 去重检查 — 当前日桶是否已有交易记录 (dual_mode_1h 每标的每日一笔)。
+        """P0-CRITICAL: 去重检查 — 当前周期桶是否已有交易记录 (受行为协议 dedup_bucket 约束)。
         只拦新开仓，不拦 FLAT 平仓和反转 (反转在调用前已处理)。
         """
+        if self._behavior('dedup_bucket', 'day') is None:
+            return False
         try:
             with get_connection("trading_log.db") as conn_db:
                 # 检查 trades 表: 当前周期已有交易 (排除 reconciliation)
@@ -863,11 +880,15 @@ class TradingEngine:
         raw_signals = self.alpha.generate_signals(self.symbols)
         signal_map = {s.symbol: s for s in raw_signals}
 
-        # P0-CRITICAL: last_signal_hour 保存移到去重检查之后 (见下方)，
-        # 否则去重检查会拦住自己 (保存了就拦住了)
-        # dual_mode_1h: 日桶去重 (每日每标的一笔, 与 reentry_block 语义一致)
+        # 周期去重: 依据行为协议 dedup_bucket 设定周期标识
+        dedup_bucket = self._behavior('dedup_bucket', 'day')
         now_utc_sig = datetime.now(timezone.utc)
-        sig_period = f"{now_utc_sig.strftime('%Y-%m-%d')}-d"
+        if dedup_bucket == 'hour':
+            sig_period = f"{now_utc_sig.strftime('%Y-%m-%d-%H')}-h"
+        elif dedup_bucket == 'day':
+            sig_period = f"{now_utc_sig.strftime('%Y-%m-%d')}-d"
+        else:
+            sig_period = f"{now_utc_sig.strftime('%Y-%m-%d-%H-%M-%S')}-none"
 
         # Generate signals for all symbols
         positions = self.exchange.get_positions()
@@ -947,26 +968,28 @@ class TradingEngine:
 
         active_signals = [s for s in signals if s.direction in (Direction.LONG, Direction.SHORT)]
 
-        # Handle Reversal signals (反手信号：持多收空 / 持空收多)
-        # P2-10: dual_mode_1h 冻结约束 = 每标的每日一笔 → 反转信号只平仓不开反向新仓
+        # Handle Reversal signals (反手信号：持多收空 / 持空收多, 依据 reversal_mode 行为协议)
+        reversal_mode = self._behavior('reversal_mode', 'close_only')
         _failed_reversals = set()
-        _reversed_symbols = set()  # 已按反转平仓的 symbol — 本周期不再开反向仓
+        _reversed_symbols = set()  # 已按反转平仓的 symbol
         for sig in active_signals:
             if sig.symbol in positions:
                 pos = positions[sig.symbol]
                 pos_side = 'long' if pos.get('side') == 'long' else 'short'
                 if (pos_side == 'long' and sig.direction == Direction.SHORT) or \
                    (pos_side == 'short' and sig.direction == Direction.LONG):
-                    print(f'    [Engine] Reversal signal for {sig.symbol}: closing {pos_side.upper()} only (close-only, no reverse open)')
+                    msg = 'close-only, no reverse open' if reversal_mode == 'close_only' else 'full reverse'
+                    print(f'    [Engine] Reversal signal for {sig.symbol}: closing {pos_side.upper()} ({msg})')
                     exit_ok = self._execute_exit(sig.symbol, 'reversal_signal', positions)
                     if exit_ok:
-                        _reversed_symbols.add(sig.symbol)
+                        if reversal_mode == 'close_only':
+                            _reversed_symbols.add(sig.symbol)
                     else:
                         print(f'    [Engine] CRITICAL: Reversal exit failed for {sig.symbol}')
                         self.alert.error(f'反转平仓失败: {sig.symbol}')
                         _failed_reversals.add(sig.symbol)
 
-        # Remove signals whose reversal exit failed / succeeded (均不再开新仓)
+        # Remove signals whose reversal exit failed / in close_only succeeded (不再开新仓)
         if _failed_reversals or _reversed_symbols:
             active_signals = [s for s in active_signals
                               if s.symbol not in _failed_reversals and s.symbol not in _reversed_symbols]
@@ -982,20 +1005,21 @@ class TradingEngine:
         if _dedup_blocked:
             active_signals = [s for s in active_signals if s.symbol not in _dedup_blocked]
 
-        # Holiday Guard (2026-09-04): 正股市场法定休市日拦截全新开仓 (存量持仓与止盈止损不受影响)
+        # Holiday Guard (2026-09-04): 正股市场法定休市日拦截全新开仓 (受 holiday_guard 协议约束)
         _holiday_blocked = set()
-        try:
-            from config.market_calendar import is_market_holiday
-            for sig in active_signals:
-                if sig.symbol not in positions and sig.symbol not in _reversed_symbols:
-                    is_hol, hol_name = is_market_holiday(sig.symbol, now_utc.date())
-                    if is_hol:
-                        print(f"    {sig.symbol}: {sig.direction.name} signal BLOCKED by holiday guard ({hol_name})")
-                        _holiday_blocked.add(sig.symbol)
-            if _holiday_blocked:
-                active_signals = [s for s in active_signals if s.symbol not in _holiday_blocked]
-        except Exception as _hol_err:
-            print(f"  [Engine] WARNING: holiday guard check failed ({_hol_err})")
+        if self._behavior('holiday_guard', True):
+            try:
+                from config.market_calendar import is_market_holiday
+                for sig in active_signals:
+                    if sig.symbol not in positions and sig.symbol not in _reversed_symbols:
+                        is_hol, hol_name = is_market_holiday(sig.symbol, now_utc.date())
+                        if is_hol:
+                            print(f"    {sig.symbol}: {sig.direction.name} signal BLOCKED by holiday guard ({hol_name})")
+                            _holiday_blocked.add(sig.symbol)
+                if _holiday_blocked:
+                    active_signals = [s for s in active_signals if s.symbol not in _holiday_blocked]
+            except Exception as _hol_err:
+                print(f"  [Engine] WARNING: holiday guard check failed ({_hol_err})")
 
         # P1-F: last_signal_hour 保存移到订单成交后 (见下方 FILLED 处理)
         # 旧逻辑在此处预存，若后续下单失败则本周期无法重试
@@ -1124,12 +1148,13 @@ class TradingEngine:
                     price = current_prices.get(intent.symbol)
                     if price:
                         sig = _sig_map.get(intent.symbol)
-                        # P2-14: 迟到入场门 — 信号 bar 收线超过 65 分钟不再追入
+                        # P2-14: 迟到入场门 — 信号 bar 收线超过门限不再追入 (受 late_entry_max_min 约束)
                         # (回测口径 = 信号 bar 下一根开盘入场, 迟到会造成成交价失真)
-                        if sig and intent.direction != Direction.FLAT:
+                        late_max = self._behavior('late_entry_max_min', 65)
+                        if late_max is not None and sig and intent.direction != Direction.FLAT:
                             bar_age_min = (datetime.now(timezone.utc) - sig.timestamp).total_seconds() / 60
-                            if bar_age_min > 65:
-                                print(f'    {intent.symbol}: STALE signal (bar closed {bar_age_min:.0f}min ago), skip entry')
+                            if bar_age_min > late_max:
+                                print(f'    {intent.symbol}: STALE signal (bar closed {bar_age_min:.0f}min ago > {late_max}min), skip entry')
                                 event_log.log(EventType.SIGNAL_REJECTED, data={
                                     'symbol': intent.symbol, 'reason': f'stale signal {bar_age_min:.0f}min',
                                 })
@@ -1275,9 +1300,10 @@ class TradingEngine:
         self.alert.trade_open(order.symbol, order.direction.name, order.filled_price, order.filled_quantity)
 
 
-        # P1-F: 订单成交后才保存 last_signal_hour — 防止下单失败时锁死本周期
+        # P1-F: 订单成交后才保存 last_signal_hour (受 dedup_bucket 行为协议约束) — 防止下单失败时锁死本周期
         if order.symbol in pending_symbols:
-            self._save_last_signal_hour(order.symbol, sig_period)
+            if self._behavior('dedup_bucket', 'day') is not None:
+                self._save_last_signal_hour(order.symbol, sig_period)
             # C-1 修复 (2026-08-22 验收): 删除对已移除属性
             # self.last_signal_hour 的写入 — A8 删了初始化但漏删此处,
             # 每次订单成交必抛 AttributeError, 致交易所 SL/TP 挂单段
@@ -1369,10 +1395,10 @@ class TradingEngine:
                 direction=order.direction.name,
                 entry_price=order.filled_price,
                 quantity=order.filled_quantity,
-                stop_loss=order.intent.stop_loss if order.intent else 0.05,
-                take_profit=order.intent.take_profit if order.intent else 0.05,
-                trailing_sl=order.intent.trailing_sl if order.intent else 0.04,
-                max_hold_hours=order.intent.timeout_hours if order.intent else 24
+                stop_loss=order.intent.stop_loss if order.intent else self.risk.default_sl,
+                take_profit=order.intent.take_profit if order.intent else self.risk.default_tp,
+                trailing_sl=order.intent.trailing_sl if order.intent else self.risk.default_trailing,
+                max_hold_hours=order.intent.timeout_hours if order.intent else self.risk.default_timeout
             )
         except Exception as e:
             print(f"  [Engine] Snapshot position error: {e}")
@@ -2078,16 +2104,21 @@ class TradingEngine:
         now_utc_eod = datetime.now(timezone.utc)
         if positions:
             from trading.signal_builder import _is_korean_symbol as _is_kr
+            eod_cfg = self._behavior('eod', {'US': 20, 'KR': 6})
+            sess_cfg = self._behavior('session_start', {'US': 13, 'KR': 0})
+            kr_eod_h = eod_cfg.get('KR', 6) if isinstance(eod_cfg, dict) else 6
+            us_eod_h = eod_cfg.get('US', 20) if isinstance(eod_cfg, dict) else 20
+            us_start_h = sess_cfg.get('US', 13) if isinstance(sess_cfg, dict) else 13
             eod_targets = []
             for symbol in list(positions.keys()):
                 if _is_kr(symbol):
-                    kr_eod = now_utc_eod.hour >= 6  # 韩股 EOD 06:00 UTC (KST 15:00)
+                    kr_eod = now_utc_eod.hour >= kr_eod_h  # 韩股 EOD
                     if kr_eod:
-                        eod_targets.append((symbol, 'past 06:00 UTC KR session end'))
+                        eod_targets.append((symbol, f'past {kr_eod_h:02d}:00 UTC KR session end'))
                 else:
-                    us_eod = (now_utc_eod.hour >= 20 or now_utc_eod.hour < 13)
+                    us_eod = (now_utc_eod.hour >= us_eod_h or now_utc_eod.hour < us_start_h)
                     if us_eod:
-                        eod_targets.append((symbol, 'past 20:00 UTC session end'))
+                        eod_targets.append((symbol, f'past {us_eod_h:02d}:00 UTC session end'))
             for symbol, why in eod_targets:
                 print(f'  [EOD] Force closing {symbol} ({why})')
                 try:
