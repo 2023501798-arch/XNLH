@@ -62,10 +62,12 @@ def test_r1_reconcile_external_loss_triggers_consecutive_breaker():
     _seed_open_position_event(entry_price=100.0, direction='LONG')
 
     # 交易所侧已被止损打掉: fetch_my_trades 返回亏损平仓 (100 -> 90, 多头 -10%)
+    import uuid
+    unique_tx = f'r1_tx_{uuid.uuid4().hex[:8]}'
     eng.exchange = MagicMock()
     eng.exchange._ccxt_symbol.return_value = 'SNDK/USDT:USDT'
     eng.exchange.exchange.fetch_my_trades.return_value = [{
-        'id': 'r1_tx_999', 'price': 90.0, 'amount': 1.0,
+        'id': unique_tx, 'price': 90.0, 'amount': 1.0,
         'timestamp': int(datetime.now(timezone.utc).timestamp() * 1000),
         'fee': {'cost': 0.05, 'currency': 'USDT'},
     }]

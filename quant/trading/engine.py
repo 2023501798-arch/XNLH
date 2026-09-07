@@ -40,8 +40,10 @@ class TradingEngine:
         real    — Binance mainnet
     """
 
-    def __init__(self, mode='shadow', api_key='', api_secret='', proxy=None):
+    def __init__(self, mode='shadow', api_key='', api_secret='', proxy=None, exchange=None):
         self.mode = mode
+        import os
+        self.exchange_name = (exchange or os.getenv('EXCHANGE_TYPE') or 'binance').lower()
 
         # Initialize layers
         self.alpha = AlphaEngine()
@@ -49,9 +51,15 @@ class TradingEngine:
         self.risk = RiskController()
         self.order_mgr = OrderManager()
 
-        # Exchange adapter depends on mode
+        # Exchange adapter depends on mode and exchange_name
         if mode == 'shadow':
             self.exchange = ShadowExchange()
+        elif self.exchange_name in ('hyperliquid', 'hl'):
+            try:
+                from quant.hl.broker import HyperliquidBroker
+            except ModuleNotFoundError:
+                from hl.broker import HyperliquidBroker
+            self.exchange = HyperliquidBroker(testnet=(mode == 'paper'))
         elif mode == 'paper':
             self.exchange = ExchangeAdapter(api_key, api_secret, testnet=True, proxy=proxy)
         elif mode == 'real':
@@ -1569,11 +1577,11 @@ class TradingEngine:
             balance = self.exchange.get_balance()
             if not balance:
                 return
-            # Wave 1.3: shadow(无 margin 键)与 real 显式分支, 不再静默回退
+            # Wave 1.3: shadow(通常为 total 键)与 real(通常为 margin 键)自适应
             if self.mode == 'shadow':
-                equity = float(balance.get('total') or self.capital)
+                equity = float(balance.get('total') or balance.get('margin') or self.capital)
             else:
-                equity = float(balance.get('margin') or self.capital)
+                equity = float(balance.get('margin') or balance.get('total') or self.capital)
             self.capital = equity
             # equity 表写入节流 (2026-08-16): 10s 轮询下逐周期写入 = 8640 行/天 →
             # 300 万行/年, DB 膨胀 + 日损基线查询变慢。资本更新仍每周期执行,

@@ -14,6 +14,8 @@ from datetime import datetime, timezone
 from trading.models import AlphaSignal, Direction
 from trading.db import get_connection
 from trading.signal_builder import build_dual_mode_opening_signal
+from trading.factor_base import FactorRegistry
+import trading.factors  # 触发内置因子自动注册
 
 def _get_db_path(db_path):
     if db_path is None:
@@ -24,14 +26,22 @@ def _get_db_path(db_path):
     return db_path
 
 class AlphaEngine:
-    def __init__(self, db_path=None):
+    def __init__(self, db_path=None, factor_name=None, factor_params=None):
         self.db_path = _get_db_path(db_path)
-        self.factor_name = 'dual_mode_1h'
-        # 冻结参数 — 变更需重跑 108 组扫描并重新冻结
-        self.hold_hours = 3
-        self.wick_threshold = 0.38
-        self.body_threshold = 0.55
-        self.min_history_bars = 72
+        from trading.strategy_config import CURRENT_VERSION
+        self.factor_name = factor_name or getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h')
+        self.factor_params = factor_params or getattr(CURRENT_VERSION, 'factor_params', {})
+        # 冻结参数基线
+        self.hold_hours = self.factor_params.get('hold_hours', 3)
+        self.wick_threshold = self.factor_params.get('wick_threshold', 0.38)
+        self.body_threshold = self.factor_params.get('body_threshold', 0.55)
+
+        # 最小历史 bar 数量
+        factor = FactorRegistry.get(self.factor_name)
+        if factor:
+            self.min_history_bars = factor.min_history_bars
+        else:
+            self.min_history_bars = CURRENT_VERSION.behavior_params.get('min_history_bars', 72)
 
     def generate_signals(self, symbols):
         conn = sqlite3.connect(self.db_path)
@@ -51,6 +61,21 @@ class AlphaEngine:
             'SELECT ts, symbol, open, high, low, close FROM ohlcv_1h '
             'WHERE symbol=? ORDER BY ts DESC LIMIT 200', conn, params=(symbol,))
 
+        if ohlcv is not None and not ohlcv.empty:
+            ohlcv = ohlcv.sort_values('ts').reset_index(drop=True)
+
+        # 1. 优先委托可插拔因子架构 (Pluggable Factor)
+        factor = FactorRegistry.get(self.factor_name)
+        if factor:
+            params = {
+                'hold_hours': self.hold_hours,
+                'wick_threshold': self.wick_threshold,
+                'body_threshold': self.body_threshold,
+                **(self.factor_params or {})
+            }
+            return factor.compute_signal(symbol, ohlcv, params=params)
+
+        # 2. 兜底旧版硬编码链路 (保证 100% 向后兼容)
         if len(ohlcv) < self.min_history_bars:
             return None
 

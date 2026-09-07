@@ -25,8 +25,10 @@ if _project_root not in sys.path:
     sys.path.insert(0, _project_root)
 
 # Symbol universe from central config (single source of truth)
-from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG
+from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG, CURRENT_VERSION
 from trading.signal_builder import _is_korean_symbol  # v6.2: KR/US 会话分组 (与引擎同一判定)
+from trading.factor_base import FactorRegistry
+import trading.factors  # 确保自动注册因子库
 
 app = Flask(__name__)
 
@@ -287,11 +289,16 @@ def api_overview():
     equity = query_db(DB_TRADING, 'SELECT * FROM equity ORDER BY ts DESC LIMIT 1')
     positions = query_db(DB_TRADING, 'SELECT COUNT(*) as cnt FROM shadow_positions')
 
+    exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
+    exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
     return jsonify({
         'services': services,
         'databases': dbs,
-        'equity': equity[0] if equity else None,
-        'open_positions': positions[0]['cnt'] if positions else 0,
+        'equity': equity[0] if (equity and 'error' not in equity[0]) else None,
+        'open_positions': positions[0]['cnt'] if (positions and 'cnt' in positions[0]) else 0,
+        'exchange': exchange_type,
+        'exchange_badge': exchange_label,
+        'factor': getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h'),
         'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
     })
 
@@ -674,10 +681,28 @@ def _get_factors_data():
 
         conn = sqlite3.connect(DB_ALPHA, timeout=5)
         conn.execute("PRAGMA query_only = ON")
+        factor = FactorRegistry.get(CURRENT_VERSION.factor)
         for symbol in pool_symbols():  # v6.2: 信号面板随池轮换
             ohlcv_raw = pd.read_sql_query(
                 "SELECT ts, symbol, open, high, low, close FROM ohlcv_1h "
                 "WHERE symbol=? ORDER BY ts DESC LIMIT 200", conn, params=(symbol,))
+
+            if factor:
+                if ohlcv_raw is not None and not ohlcv_raw.empty:
+                    ohlcv_raw = ohlcv_raw.sort_values('ts').reset_index(drop=True)
+                sig = factor.compute_signal(symbol, ohlcv_raw, params=CURRENT_VERSION.factor_params)
+                if sig:
+                    results.append({
+                        'symbol': symbol,
+                        'signal': sig.direction.name,
+                        'sl_price': round(sig.sl_price or 0, 4),
+                        'bar': str(sig.timestamp)[:16],
+                        'factor': factor.name,
+                    })
+                else:
+                    results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--', 'factor': factor.name})
+                continue
+
             d = build_dual_mode_opening_signal(
                 symbol, ohlcv_raw, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
             if d is not None and not d.empty:
@@ -1070,9 +1095,13 @@ def api_engine_config():
             leverage = None
         from trading.drawdown_monitor import DrawdownMonitor
         dm = DrawdownMonitor()
+        exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
+        exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
         return jsonify({
             'version': cfg.get('version'),
-            'factor': cfg.get('factor'),
+            'factor': cfg.get('factor', 'dual_mode_1h'),
+            'exchange': exchange_type,
+            'exchange_badge': exchange_label,
             'factor_params': cfg.get('factor_params', {}),
             'risk_params': cfg.get('risk_params', {}),
             'universe': cfg.get('universe', []),

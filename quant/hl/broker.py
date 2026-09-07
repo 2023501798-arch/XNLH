@@ -100,7 +100,12 @@ class HyperliquidBroker:
         self.account_address: str = self.signer.master_address
 
         # 3. 初始化 SDK Info 与 Exchange 客户端
-        self.perp_dexs = perp_dexs if perp_dexs is not None else list(_DEFAULT_PERP_DEXS)
+        if perp_dexs is not None:
+            self.perp_dexs = perp_dexs
+        elif self.is_testnet:
+            self.perp_dexs = [""]
+        else:
+            self.perp_dexs = list(_DEFAULT_PERP_DEXS)
 
         if info_client is not None:
             self.info = info_client
@@ -113,14 +118,23 @@ class HyperliquidBroker:
                     timeout=self.timeout,
                 )
             except Exception as e:
-                logger.warning(f"[HL Broker] Info initialization warning: {e}")
-                self.info = None
+                # 若指定的 perp_dexs 在当前网络 (如 Testnet) 不存在，降级到默认 DEX
+                logger.warning(f"[HL Broker] Info initialization warning with {self.perp_dexs}: {e}, falling back to default")
+                try:
+                    self.perp_dexs = [""]
+                    self.info = Info(
+                        base_url=self.base_url,
+                        skip_ws=skip_ws,
+                        timeout=self.timeout,
+                    )
+                except Exception as _e2:
+                    logger.error(f"[HL Broker] Info initialization failed completely: {_e2}")
+                    self.info = None
 
         if exchange_client is not None:
             self.exchange = exchange_client
         else:
             try:
-                # 若 Master 钱包与 Agent 钱包不同，传入 account_address 实现链下代理交易
                 effective_account = (
                     self.account_address if self.account_address.lower() != self.agent_address.lower() else None
                 )
@@ -135,8 +149,21 @@ class HyperliquidBroker:
                 if self.info is None:
                     self.info = self.exchange.info
             except Exception as e:
-                logger.warning(f"[HL Broker] Exchange initialization warning: {e}")
-                self.exchange = None
+                logger.warning(f"[HL Broker] Exchange initialization warning with {self.perp_dexs}: {e}, falling back to default")
+                try:
+                    self.perp_dexs = [""]
+                    self.exchange = Exchange(
+                        wallet=self.signer.account,
+                        base_url=self.base_url,
+                        vault_address=self.vault_address,
+                        account_address=effective_account,
+                        timeout=self.timeout,
+                    )
+                    if self.info is None:
+                        self.info = self.exchange.info
+                except Exception as _e2:
+                    logger.error(f"[HL Broker] Exchange initialization failed completely: {_e2}")
+                    self.exchange = None
 
         logger.info(
             f"[HL Broker] Initialized. Agent={self.agent_address}, Master={self.account_address}, "
@@ -680,8 +707,8 @@ class HyperliquidBroker:
             logger.error(f"  [HL Broker] cancel_all_orders failed for {symbol}: {e}")
             return False
 
-    def fetch_open_orders(self, symbol: Optional[str] = None) -> List[Dict[str, Any]]:
-        """获取主账户当前所有挂单，可选过滤 symbol"""
+    def fetch_open_orders(self, symbol: Optional[str] = None, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
+        """获取主账户当前所有挂单，可选过滤 symbol 与 params"""
         if self.info is None:
             return []
 
@@ -697,6 +724,14 @@ class HyperliquidBroker:
                 coin = o.get("coin", "")
                 if target_api and coin != target_api and self._from_api_name(coin) != symbol:
                     continue
+                # 兼容 CCXT 字典访问规范
+                if "oid" in o and "id" not in o:
+                    o["id"] = str(o["oid"])
+                # 若请求条件单过滤
+                if params and params.get("stop"):
+                    ot = str(o.get("orderType", "")).lower()
+                    if not ("stop" in ot or "trigger" in ot or "sl" in ot):
+                        continue
                 filtered.append(o)
             return filtered
         except Exception as e:
