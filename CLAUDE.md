@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.12 | 2026-09-07 | Hyperliquid 基础设施加固(多DEX聚合/统一账户解析/股票代币物理隔离) + 可插拔因子标准模板(@FactorRegistry.register) + Rust PyO3 原生超算加速桥(quant_rs 编译落地, 滚动回测提速 56x 至 358ms, 逐比特物理同源) + 周六实盘换轨全链路闭环
 > V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
 > V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27\~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
 > V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
