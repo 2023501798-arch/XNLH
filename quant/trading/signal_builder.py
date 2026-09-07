@@ -14,20 +14,59 @@ KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
 US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
 
 
-def _is_korean_symbol(sym: str) -> bool:
-    """判断是否为韩股标的 (三级判定, 2026-08-24 执行线)"""
+# 纯 Crypto 标的集合 (24/7 全天候交易，无 EOD 强制平仓)
+CRYPTO_SYMBOLS = {
+    'BTC', 'ETH', 'SOL', 'BNB', 'DOGE', 'XRP', '1000PEPE', 'NEAR', 'LINK',
+    'ZEC', 'PUMP', 'HYPE', 'RED', 'EDEN', 'CYS', 'CLO', 'BTW', 'BSP', 'FWDI',
+    'VVV', 'CRCL', 'BMNR', 'BNC', 'AVAX', 'SUI', 'APT', 'FET', 'TAO', 'RENDER',
+    'BITO', '1000SHIB', '1000BONK', 'WIF', 'PEPE', 'FLOKI', 'SATS', 'PURR'
+}
+
+
+def classify_session(sym: str) -> str:
+    """分类标的交易时段属性 (解耦非韩即美二元假设):
+    - 'KR': 韩国股票 (KST 09:00-15:30 = UTC 00:00-06:00, 06:00 UTC EOD)
+    - 'CRYPTO': 24/7 全天候加密货币 (全天候交易，豁免 EOD 强制清仓)
+    - 'US': 美股股票代币 (UTC 13:00-20:00, 20:00 UTC EOD)
+    """
     base = sym.replace('XYZ-', '').replace('USDT', '')
     if base in KR_STOCK_CODES:
-        return True
+        return 'KR'
     if base in US_SESSION_OVERRIDE:
-        return False
+        return 'US'
+    if base in CRYPTO_SYMBOLS:
+        return 'CRYPTO'
     try:
-        from config.session_detect import detect_by_volume
-        if detect_by_volume(base) == 'KR':
-            return True
+        from config.symbol_pool import SYMBOL_MAP
+        if base in SYMBOL_MAP:
+            info = SYMBOL_MAP[base]
+            if info.get('type') == 'CRYPTO_PERP' or info.get('sessions') == '24_7':
+                return 'CRYPTO'
+            elif info.get('sessions') == 'US_MARKET':
+                return 'US'
     except Exception:
         pass
-    return False
+    try:
+        from config.session_detect import detect_by_volume
+        v_res = detect_by_volume(base)
+        if v_res == 'KR':
+            return 'KR'
+        elif v_res == 'US':
+            return 'US'
+    except Exception:
+        pass
+    return 'US'
+
+
+def _is_korean_symbol(sym: str) -> bool:
+    """判断是否为韩股标的 (向后兼容委托 classify_session)"""
+    return classify_session(sym) == 'KR'
+
+
+def is_crypto_symbol(sym: str) -> bool:
+    """判断是否为 24/7 全天候加密资产"""
+    return classify_session(sym) == 'CRYPTO'
+
 
 def build_dual_mode_opening_signal(
     sym: str,

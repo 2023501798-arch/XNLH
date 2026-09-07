@@ -15,6 +15,8 @@ class ShadowExchange:
 
     def __init__(self, db_path=None):
         self.balance = {'total': 1000, 'free': 1000, 'used': 0}  # V2.0: 对齐 engine.py dual_mode_1h 初始资金
+        self.fee_taker = 0.0005
+        self.fee_maker = 0.0002
         self.positions = {}
         self.orders = []
         self.prices = {}

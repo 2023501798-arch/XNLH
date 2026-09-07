@@ -23,6 +23,14 @@ _DOMINANCE = 0.60               # 优势方占比门槛
 _LOOKBACK_DAYS = 30
 _MIN_VOLUME = 0.0               # 总量下限 (0 = 仅要求窗口和为正)
 
+# 纯 Crypto 标的集合 (24/7 全天候交易，无 EOD 强制平仓)
+CRYPTO_SYMBOLS = {
+    'BTC', 'ETH', 'SOL', 'BNB', 'DOGE', 'XRP', '1000PEPE', 'NEAR', 'LINK',
+    'ZEC', 'PUMP', 'HYPE', 'RED', 'EDEN', 'CYS', 'CLO', 'BTW', 'BSP', 'FWDI',
+    'VVV', 'CRCL', 'BMNR', 'BNC', 'AVAX', 'SUI', 'APT', 'FET', 'TAO', 'RENDER',
+    'BITO', '1000SHIB', '1000BONK', 'WIF', 'PEPE', 'FLOKI', 'SATS', 'PURR'
+}
+
 _cache = {}
 
 

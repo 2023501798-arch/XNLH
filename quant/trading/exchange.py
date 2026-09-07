@@ -38,6 +38,8 @@ class ExchangeAdapter:
             }
 
         self.exchange = ccxt.binance(config)
+        self.fee_taker = 0.0005  # Binance USDT-M VIP0 taker fee (0.05%)
+        self.fee_maker = 0.0002  # Binance USDT-M VIP0 maker fee (0.02%)
 
     def _ccxt_symbol(self, symbol: str) -> str:
         """Convert a base symbol to CCXT symbol format: 'SNDK' → 'SNDK/USDT:USDT'."""

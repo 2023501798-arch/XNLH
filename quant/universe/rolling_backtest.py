@@ -48,6 +48,8 @@ if _PROJECT_DIR not in sys.path:
 from quant.backtest.engine import SLTPEngine
 from quant.backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
 from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.trading.factor_base import FactorRegistry
+import quant.trading.factors  # 自动注册所有可用因子
 from quant.universe.config import _STOCK_PERP_DB_PATH, _DB_PATH, ASSET_SCORE_V2
 
 
@@ -340,13 +342,13 @@ def load_ohlcv(symbol, conn):
     return pd.DataFrame()
 
 
-def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
+def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mode_1h'):
     """在 [start_ts, end_ts) 窗口跑 v2.0 SLTPEngine 回测
     
     无前视:
       - 信号生成用 warmup (T 日之前的 200 bars) + 回测窗口数据
       - SLTPEngine: new_sig = signal.iloc[i-1] (上一 bar 信号, 本 bar 开盘执行)
-      - build_dual_mode_opening_signal: 只用当前 bar 及历史数据
+      - build_dual_mode_opening_signal / FactorRegistry: 只用当前 bar 及历史数据
     """
     # 回测窗口数据
     df = ohlcv[(ohlcv['ts'] >= start_ts_ms) & (ohlcv['ts'] < end_ts_ms)].copy()
@@ -366,7 +368,11 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms):
     full['symbol'] = base_symbol
     
     # 生成信号 (全量, 包含 warmup — 但信号只在回测窗口内有效)
-    sig_df = build_dual_mode_opening_signal(base_symbol, full, **DUAL_MODE_V20_SIGNAL)
+    factor = FactorRegistry.get(factor_name)
+    if factor is not None and hasattr(factor, 'compute_signals_df'):
+        sig_df = factor.compute_signals_df(base_symbol, full, params=DUAL_MODE_V20_SIGNAL)
+    else:
+        sig_df = build_dual_mode_opening_signal(base_symbol, full, **DUAL_MODE_V20_SIGNAL)
     if sig_df is None or len(sig_df) < 10:
         return None
     
@@ -398,7 +404,7 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
                          min_evals=2, verbose=True, selection_mode='momentum',
                          rotation_days=None, weak_regime_mr=False,
                          mr_ret_threshold=0.0, mr_detector='prev_ret',
-                         breadth_gate=False):
+                         breadth_gate=False, factor='dual_mode_1h'):
     """标准滚动回测主函数
 
     Args:
@@ -575,7 +581,7 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
                         ohlcv_cache[sym.replace('USDT', '')] = ohlcv
             if ohlcv is None or len(ohlcv) < 200:
                 continue
-            r = backtest_window(sym, ohlcv, start_ts, end_ts)
+            r = backtest_window(sym, ohlcv, start_ts, end_ts, factor_name=factor)
             if r is not None:
                 r['symbol'] = sym
                 r['momentum_score'] = s['momentum_score']
@@ -802,6 +808,8 @@ def main():
                         help='MR trigger: prev_ret (last period ret < threshold) or breadth (breadth<45%% and stabilizing at rotation date)')
     parser.add_argument('--breadth-gate', action='store_true',
                         help='Enable Breadth Avalanche Gate filter (skip periods during market collapse)')
+    parser.add_argument('--factor', type=str, default='dual_mode_1h',
+                        help='Alpha factor name (registered in FactorRegistry, default: dual_mode_1h)')
     parser.add_argument('--engine', type=str, default='py',
                         choices=['py', 'rust'],
                         help='Backtest engine: py (Python SLTPEngine) or rust (Rust PyO3 supercomputing core)')
@@ -872,6 +880,7 @@ def main():
         mr_ret_threshold=args.mr_threshold,
         mr_detector=args.mr_detector,
         breadth_gate=args.breadth_gate,
+        factor=args.factor,
     )
     
     if summary is None:

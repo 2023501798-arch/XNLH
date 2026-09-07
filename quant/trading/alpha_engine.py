@@ -90,10 +90,19 @@ class AlphaEngine:
 
         d = d.set_index('ts')
 
-        # 砍掉未闭合的 1H bar (当前小时还在走)
+        # 砍掉未闭合的 bar (当前周期还在走)
         now_utc = datetime.now(timezone.utc)
-        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
-        if len(d) >= 2 and d.index[-1] >= current_1h_start:
+        tf_str = getattr(self, 'timeframe', '1h') or '1h'
+        tf_delta = pd.Timedelta(tf_str)
+        if tf_str == '1h':
+            current_bar_start = now_utc.replace(minute=0, second=0, microsecond=0)
+        else:
+            try:
+                current_bar_start = pd.Timestamp(now_utc).floor(tf_str).to_pydatetime()
+            except Exception:
+                current_bar_start = now_utc.replace(minute=0, second=0, microsecond=0)
+
+        if len(d) >= 2 and d.index[-1] >= current_bar_start:
             d = d.iloc[:-1]
         if d.empty:
             return None
@@ -114,7 +123,7 @@ class AlphaEngine:
         # P1-FIX (2026-08-16): timestamp 用信号 bar 的闭合时刻 (而非生成时刻) —
         # engine 的迟到入场门 (P2-14, >65min 拒入) 依赖 bar 收线时间计算 bar_age,
         # 旧代码传 datetime.now() 导致 bar_age 恒为 ~0, 该门禁从未生效。
-        bar_close_ts = (d.index[-1] + pd.Timedelta(hours=1)).to_pydatetime()
+        bar_close_ts = (d.index[-1] + tf_delta).to_pydatetime()
         sl_str = f' SL@{sl_price:.4f}' if (sig_val != 0 and pd.notna(sl_price)) else ''
         return AlphaSignal(
             symbol=symbol,

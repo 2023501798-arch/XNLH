@@ -101,14 +101,27 @@ class OrderManager:
         if symbol not in SYMBOL_CONFIG:
             raise ValueError(f"{symbol} 不在 SYMBOL_CONFIG, 拒绝sizing (未知标的默认精度风险)")
 
-        # P1-4: weight 语义 = 保证金预算占比 → 名义 = 保证金 × LEVERAGE (2x)
-        target_value = capital * intent.weight * LEVERAGE
+        # P1-4: weight 语义 = 保证金预算占比 → 名义 = 保证金 × leverage
+        leverage = LEVERAGE
+        sweep_mult = 0.95
+        entry_type_str = 'market'
+        try:
+            from trading.strategy_config import config_manager
+            cfg = config_manager.get_active_config()
+            leverage = cfg.allocation_params.get('leverage', LEVERAGE)
+            reserve_pct = cfg.behavior_params.get('sweep_reserve_pct', 0.05)
+            sweep_mult = max(0.5, 1.0 - reserve_pct)
+            entry_type_str = cfg.behavior_params.get('entry_order_type', 'market')
+        except Exception:
+            pass
 
-        # B3a 修复 (2026-08-22 回炉): 旧注释"留 2%"与下方 0.95 系数不符, 更正为预留 5% 余量
-        # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金 (×0.95 预留 5% 余量)
-        # free_margin 是保证金口径, 可支撑的名义 = free_margin × LEVERAGE
+        target_value = capital * intent.weight * leverage
+
+        # B3a 修复 (2026-08-22 回炉): 预留余量由 sweep_reserve_pct 控制 (默认 5%)
+        # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金
+        # free_margin 是保证金口径, 可支撑的名义 = free_margin × leverage
         if available_free_margin is not None and available_free_margin > 0:
-            position_value = min(target_value, available_free_margin * LEVERAGE * 0.95)
+            position_value = min(target_value, available_free_margin * leverage * sweep_mult)
         else:
             position_value = target_value
 
@@ -134,9 +147,9 @@ class OrderManager:
             print(f'  ORDER_MGR: Order value {quantity * current_price:.2f} < minCost {min_cost} for {symbol}, skipping')
             return None
 
-        # Check 5: Determine order type - Market for both to ensure immediate execution and alignment
-        order_type = OrderType.MARKET
-        price = None
+        # Check 5: Determine order type (受 entry_order_type 行为协议约束)
+        order_type = OrderType.LIMIT if entry_type_str == 'limit' else OrderType.MARKET
+        price = current_price if order_type == OrderType.LIMIT else None
 
         # Generate order
         order = Order(

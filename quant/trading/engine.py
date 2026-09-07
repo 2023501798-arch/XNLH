@@ -96,9 +96,8 @@ class TradingEngine:
         self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.15)  # P0-FIX: fallback 对齐冻结值 0.15
         self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
         self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 3)
-        self.risk.max_positions = self.active_config.risk_params.get('max_positions', 2)
-        self.risk.max_position_pct = 0.80  # SNDK 主仓 75% 需要
-        # P2: 同步 portfolio_manager 上限 — 否则其默认 0.40 会把 SNDK 0.75 砍半
+        self.risk.max_position_pct = self.active_config.allocation_params.get('max_position_pct', 0.80)
+        # P2: 同步 portfolio_manager 上限 — 否则其默认 0.40 会把单仓砍半
         self.risk.portfolio_manager.max_single_pos_weight = self.risk.max_position_pct
         
         # Inject Portfolio Weights
@@ -295,6 +294,24 @@ class TradingEngine:
             return DEFAULT_BEHAVIOR_PARAMS.get(key, default)
         except Exception:
             return default
+
+    @property
+    def fee_rate_taker(self) -> float:
+        """动态 Taker 手续费率 (优先从交易所适配器获取, 默认 0.0005)"""
+        if hasattr(self, 'exchange'):
+            val = getattr(self.exchange, 'fee_taker', None)
+            if isinstance(val, (int, float)):
+                return float(val)
+        return 0.0005
+
+    @property
+    def fee_rate_maker(self) -> float:
+        """动态 Maker 手续费率 (优先从交易所适配器获取, 默认 0.0002)"""
+        if hasattr(self, 'exchange'):
+            val = getattr(self.exchange, 'fee_maker', None)
+            if isinstance(val, (int, float)):
+                return float(val)
+        return 0.0002
 
     # A8 修复 (2026-08-22 回炉): 整删死方法 _load_last_signal_hour — 其唯一调用方 (:77 属性初始化)
     # 已按 A8 删除后本方法成死代码且内含裸 shadow_state SQL; 加载需求由 trading.state.load_last_signal_periods 承接
@@ -543,8 +560,8 @@ class TradingEngine:
             trade_info = self.exchange.positions.get(symbol, {})
             exit_price = current_price
             gross_pnl = (exit_price - entry_price) * qty if pos_side == 'long' else (entry_price - exit_price) * qty
-            fee_entry = entry_price * qty * 0.0005
-            fee_exit = exit_price * qty * 0.0005
+            fee_entry = entry_price * qty * self.fee_rate_taker
+            fee_exit = exit_price * qty * self.fee_rate_taker
             fee_total = fee_entry + fee_exit
             pnl = gross_pnl - fee_total
             pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
@@ -582,8 +599,8 @@ class TradingEngine:
                 except Exception:
                     pass
                 if fee_entry <= 0:
-                    fee_entry = (entry_price * qty * 0.0005)
-                fee_exit = exit_order.fee if (exit_order.fee is not None and exit_order.fee > 0) else (exit_price * qty * 0.0005)
+                    fee_entry = (entry_price * qty * self.fee_rate_taker)
+                fee_exit = exit_order.fee if (exit_order.fee is not None and exit_order.fee > 0) else (exit_price * qty * self.fee_rate_taker)
                 fee_total = fee_entry + fee_exit
                 pnl = gross_pnl - fee_total
                 pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
@@ -1644,7 +1661,7 @@ class TradingEngine:
             except Exception as mark_err:
                 print(f'  [Reconcile Fallback] Mark price unavailable: {mark_err}')
             est_exit = mark_price if mark_price > 0 else (entry_price if entry_price > 0 else 0.0)
-            est_fee = ((entry_price * qty_est + est_exit * qty_est) * 0.0005
+            est_fee = ((entry_price * qty_est + est_exit * qty_est) * self.fee_rate_taker
                        if (entry_price > 0 and est_exit > 0 and qty_est > 0) else 0.0)
             if pos_side == 'long':
                 est_pnl = (est_exit - entry_price) * qty_est - est_fee
@@ -1841,7 +1858,7 @@ class TradingEngine:
             except Exception:
                 pass
             if fee_entry_recon <= 0:
-                fee_entry_recon = entry_price * qty * 0.0005
+                fee_entry_recon = entry_price * qty * self.fee_rate_taker
             pnl -= fee_entry_recon
 
             # P1-A (2026-08-24): 扣完双边费后按净额重算 pnl_pct 再入账 — 旧代码
@@ -1974,7 +1991,8 @@ class TradingEngine:
         """
         import pandas as pd
         now_utc = datetime.now(timezone.utc)
-        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
+        timeframe = self._behavior('timeframe', '1h')
+        tf_delta = pd.Timedelta(timeframe)
 
         if not hasattr(self, '_last_peak_bar'):
             self._last_peak_bar = self._load_peak_bar_cache(positions)
@@ -1985,18 +2003,18 @@ class TradingEngine:
                     side = pos.get('side', 'long')
                     old_peak = self.peak_prices.get(symbol, pos.get('entry_price', 0))
 
-                    # 获取最近 30 根 1H K线 — Wave 1.1: 读取收口 market_store
+                    # 获取最近 30 根 K线 — Wave 1.1: 读取收口 market_store
                     from data.market_store import get_latest_bars as _glb
                     from trading.db import get_db_path as _gdbp
-                    _rows = _glb(_gdbp('alpha_os.db'), '1h', symbol, 30, 'ts, high, low')
+                    _rows = _glb(_gdbp('alpha_os.db'), timeframe, symbol, 30, 'ts, high, low')
                     if not _rows:
                         continue
                     df = pd.DataFrame(_rows, columns=['ts', 'high', 'low'])
                     df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True)
                     df = df.set_index('ts').sort_index()
 
-                    # 去掉未闭合的 bar (当前小时还在走)
-                    closed_bars = df[df.index < current_1h_start]
+                    # 去掉未闭合的 bar (K 线收线闭合时刻晚于当前时间)
+                    closed_bars = df[(df.index + tf_delta) <= now_utc]
                     if closed_bars.empty:
                         continue
 
@@ -2019,7 +2037,13 @@ class TradingEngine:
                                 entry_dt = pd.to_datetime(str(entry_raw), format='mixed', utc=True)
                             if entry_dt.tzinfo is None:
                                 entry_dt = entry_dt.replace(tzinfo=timezone.utc)
-                            entry_bar_start = entry_dt.replace(minute=0, second=0, microsecond=0)
+                            if timeframe == '1h':
+                                entry_bar_start = entry_dt.replace(minute=0, second=0, microsecond=0)
+                            else:
+                                try:
+                                    entry_bar_start = pd.Timestamp(entry_dt).floor(timeframe)
+                                except Exception:
+                                    entry_bar_start = entry_dt.replace(minute=0, second=0, microsecond=0)
                             new_bars = closed_bars[closed_bars.index >= entry_bar_start]
                             if new_bars.empty:
                                 new_bars = closed_bars.tail(1)
@@ -2111,15 +2135,21 @@ class TradingEngine:
         # 韩股持仓 (时段 UTC 0-6, EOD 06:00 UTC) 会在开盘后立即被误强平。
         now_utc_eod = datetime.now(timezone.utc)
         if positions:
-            from trading.signal_builder import _is_korean_symbol as _is_kr
-            eod_cfg = self._behavior('eod', {'US': 20, 'KR': 6})
-            sess_cfg = self._behavior('session_start', {'US': 13, 'KR': 0})
+            from trading.signal_builder import classify_session, _is_korean_symbol as _is_kr
+            eod_cfg = self._behavior('eod', {'US': 20, 'KR': 6, 'CRYPTO': None})
+            sess_cfg = self._behavior('session_start', {'US': 13, 'KR': 0, 'CRYPTO': 0})
             kr_eod_h = eod_cfg.get('KR', 6) if isinstance(eod_cfg, dict) else 6
             us_eod_h = eod_cfg.get('US', 20) if isinstance(eod_cfg, dict) else 20
+            crypto_eod_h = eod_cfg.get('CRYPTO', None) if isinstance(eod_cfg, dict) else None
             us_start_h = sess_cfg.get('US', 13) if isinstance(sess_cfg, dict) else 13
             eod_targets = []
             for symbol in list(positions.keys()):
-                if _is_kr(symbol):
+                sess = classify_session(symbol)
+                if sess == 'CRYPTO':
+                    # 24/7 加密资产默认无 EOD 强制清仓 (除非配置显式指定时刻)
+                    if crypto_eod_h is not None and now_utc_eod.hour >= crypto_eod_h:
+                        eod_targets.append((symbol, f'past {crypto_eod_h:02d}:00 UTC Crypto session end'))
+                elif sess == 'KR':
                     kr_eod = now_utc_eod.hour >= kr_eod_h  # 韩股 EOD
                     if kr_eod:
                         eod_targets.append((symbol, f'past {kr_eod_h:02d}:00 UTC KR session end'))
@@ -2432,7 +2462,7 @@ class TradingEngine:
                                 pnl_pct = None
                                 if entry_price and entry_price > 0 and total_qty > 0:
                                     sign = 1 if str(direction).upper() == 'LONG' else -1
-                                    fee_est = entry_price * total_qty * 0.0005 + exit_fee
+                                    fee_est = entry_price * total_qty * self.fee_rate_taker + exit_fee
                                     pnl = sign * (real_exit_price - entry_price) * total_qty - fee_est
                                     pnl_pct = pnl / (entry_price * total_qty)
 

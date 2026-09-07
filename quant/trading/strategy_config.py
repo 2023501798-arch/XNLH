@@ -228,6 +228,8 @@ CURRENT_VERSION = StrategyVersion(
     allocation_params={
         'mode': 'fixed_weights',
         'weights': WEIGHTS,
+        'leverage': LEVERAGE,
+        'max_position_pct': 0.80,
     },
     universe=UNIVERSE,
     notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心)',

@@ -25,6 +25,22 @@ class DualModeFactor(BaseFactor):
     def min_history_bars(self) -> int:
         return 72
 
+    def compute_signals_df(
+        self,
+        symbol: str,
+        ohlcv_df: pd.DataFrame,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> Optional[pd.DataFrame]:
+        """批量计算信号 DataFrame (100% 物理委托 build_dual_mode_opening_signal)"""
+        params = params or {}
+        return build_dual_mode_opening_signal(
+            symbol,
+            ohlcv_df,
+            hold_hours=params.get('hold_hours', 3),
+            wick_threshold=params.get('wick_threshold', 0.38),
+            body_threshold=params.get('body_threshold', 0.55),
+        )
+
     def compute_signal(
         self,
         symbol: str,
@@ -52,10 +68,19 @@ class DualModeFactor(BaseFactor):
 
         d = d.set_index('ts')
 
-        # 砍掉未闭合的 1H bar (当前小时还在走)
+        # 砍掉未闭合的 bar (当前周期还在走)
         now_utc = datetime.now(timezone.utc)
-        current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
-        if len(d) >= 2 and d.index[-1] >= current_1h_start:
+        tf_str = params.get('timeframe', '1h') or '1h'
+        tf_delta = pd.Timedelta(tf_str)
+        if tf_str == '1h':
+            current_bar_start = now_utc.replace(minute=0, second=0, microsecond=0)
+        else:
+            try:
+                current_bar_start = pd.Timestamp(now_utc).floor(tf_str).to_pydatetime()
+            except Exception:
+                current_bar_start = now_utc.replace(minute=0, second=0, microsecond=0)
+
+        if len(d) >= 2 and d.index[-1] >= current_bar_start:
             d = d.iloc[:-1]
         if d.empty:
             return None
@@ -71,7 +96,7 @@ class DualModeFactor(BaseFactor):
         else:
             direction = Direction.FLAT
 
-        bar_close_ts = (d.index[-1] + pd.Timedelta(hours=1)).to_pydatetime()
+        bar_close_ts = (d.index[-1] + tf_delta).to_pydatetime()
         sl_str = f' SL@{sl_price:.4f}' if (sig_val != 0 and pd.notna(sl_price)) else ''
         return AlphaSignal(
             symbol=symbol,

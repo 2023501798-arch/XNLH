@@ -44,6 +44,18 @@ class BaseFactor(ABC):
         """
         pass
 
+    def compute_signals_df(
+        self,
+        symbol: str,
+        ohlcv_df: pd.DataFrame,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> Optional[pd.DataFrame]:
+        """
+        批量计算全历史或回测窗口的信号 DataFrame，包含 ['ts', 'signal', 'sl_price']。
+        子类若有向量化/批量回测实现可重写本方法以加速回测。
+        """
+        return None
+
 
 class FactorRegistry:
     """因子全局注册表 (单例容器)"""
