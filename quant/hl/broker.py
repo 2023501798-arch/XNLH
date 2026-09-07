@@ -202,15 +202,48 @@ class HyperliquidBroker:
             return None
 
         try:
-            state = self.info.user_state(self.account_address)
-            if not state or not isinstance(state, dict):
-                logger.error(f"[HL Broker] Empty state returned for {self.account_address}")
-                return None
+            state = None
+            try:
+                state = self.info.user_state(self.account_address)
+            except Exception as perp_err:
+                logger.warning(f"[HL Broker] Query user_state error: {perp_err}")
 
-            margin_summary = state.get("marginSummary", {})
-            account_val = float(margin_summary.get("accountValue", 0.0))
-            margin_used = float(margin_summary.get("totalMarginUsed", 0.0))
-            withdrawable = float(state.get("withdrawable", 0.0))
+            account_val = 0.0
+            margin_used = 0.0
+            withdrawable = 0.0
+
+            if state and isinstance(state, dict):
+                margin_summary = state.get("marginSummary", {})
+                account_val = float(margin_summary.get("accountValue", 0.0))
+                margin_used = float(margin_summary.get("totalMarginUsed", 0.0))
+                withdrawable = float(state.get("withdrawable", 0.0))
+
+            # 针对 Unified Account (统一账户) 或初始注资在现货清算所的自动兜底:
+            # 官方文档明示: "Under unified account or portfolio margin, spotClearinghouseState is the source of truth for trading account balance across spot and perps."
+            # 当主永续 accountValue 无法反映资金 (<= 0) 时，自动从 spotClearinghouseState 读取 USDC 现货/统一余额
+            if account_val <= 0.0:
+                try:
+                    spot_state = self.info.spot_user_state(self.account_address)
+                    if spot_state and isinstance(spot_state, dict):
+                        balances = spot_state.get("balances", [])
+                        for b in balances:
+                            if b.get("coin") == "USDC":
+                                total_usdc = float(b.get("total", 0.0))
+                                hold_usdc = float(b.get("hold", 0.0))
+                                free_usdc = max(0.0, total_usdc - hold_usdc)
+                                if total_usdc > 0.0:
+                                    logger.info(
+                                        f"[HL Broker] Unified Account balance detected: total={total_usdc}, free={free_usdc}"
+                                    )
+                                    account_val = total_usdc
+                                    withdrawable = free_usdc
+                                break
+                except Exception as spot_err:
+                    logger.warning(f"[HL Broker] Query spotClearinghouseState fallback warning: {spot_err}")
+
+            if not state and account_val <= 0.0:
+                logger.error(f"[HL Broker] Failed to retrieve account state for {self.account_address}")
+                return None
 
             return {
                 "total": account_val,
@@ -228,6 +261,7 @@ class HyperliquidBroker:
     def get_positions(self) -> Optional[Dict[str, Dict[str, Any]]]:
         """
         获取当前主账户所有活跃头寸，按内部统一标准符号 (如 AAPL, TSLA, BTC) 归一化。
+        支持多 DEX (HIP-3 创新区如 xyz 美股 + 主 DEX 币圈) 自动全域聚合。
         返回格式:
           {
              'AAPL': {
@@ -246,48 +280,55 @@ class HyperliquidBroker:
             logger.error("[HL Broker] Info client not available for get_positions")
             return None
 
-        try:
-            state = self.info.user_state(self.account_address)
-            if not state or not isinstance(state, dict):
-                return None
+        result: Dict[str, Dict[str, Any]] = {}
+        dex_list = list(self.perp_dexs) if self.perp_dexs else [""]
 
-            raw_positions = state.get("assetPositions", [])
-            result: Dict[str, Dict[str, Any]] = {}
-
-            for item in raw_positions:
-                try:
-                    pos = item.get("position", {})
-                    coin = pos.get("coin", "")
-                    szi_str = pos.get("szi", "0")
-                    szi = float(szi_str)
-                    if abs(szi) < 1e-8:
-                        continue
-
-                    base_symbol = self._from_api_name(coin)
-                    entry_px = float(pos.get("entryPx") or 0.0)
-                    upnl = float(pos.get("unrealizedPnl") or 0.0)
-                    liq_px = float(pos.get("liquidationPx") or 0.0)
-
-                    lev_info = pos.get("leverage", {})
-                    lev_val = float(lev_info.get("value", 2.0)) if isinstance(lev_info, dict) else 2.0
-
-                    result[base_symbol] = {
-                        "side": "long" if szi > 0 else "short",
-                        "quantity": abs(szi),
-                        "entry_price": entry_px,
-                        "unrealized_pnl": upnl,
-                        "leverage": lev_val,
-                        "liquidation_px": liq_px,
-                        "entry_time": None,
-                    }
-                except (ValueError, TypeError, KeyError) as parse_err:
-                    logger.warning(f"[HL Broker] Skipped malformed position entry: {parse_err}")
+        has_successful_query = False
+        for dex in dex_list:
+            try:
+                state = self.info.user_state(self.account_address, dex=dex)
+                if not state or not isinstance(state, dict):
                     continue
+                has_successful_query = True
 
-            return result
-        except Exception as e:
-            logger.error(f"[HL Broker] get_positions failed: {e}", exc_info=True)
+                raw_positions = state.get("assetPositions", [])
+                for item in raw_positions:
+                    try:
+                        pos = item.get("position", {})
+                        coin = pos.get("coin", "")
+                        szi_str = pos.get("szi", "0")
+                        szi = float(szi_str)
+                        if abs(szi) < 1e-8:
+                            continue
+
+                        base_symbol = self._from_api_name(coin)
+                        entry_px = float(pos.get("entryPx") or 0.0)
+                        upnl = float(pos.get("unrealizedPnl") or 0.0)
+                        liq_px = float(pos.get("liquidationPx") or 0.0)
+
+                        lev_info = pos.get("leverage", {})
+                        lev_val = float(lev_info.get("value", 2.0)) if isinstance(lev_info, dict) else 2.0
+
+                        result[base_symbol] = {
+                            "side": "long" if szi > 0 else "short",
+                            "quantity": abs(szi),
+                            "entry_price": entry_px,
+                            "unrealized_pnl": upnl,
+                            "leverage": lev_val,
+                            "liquidation_px": liq_px,
+                            "entry_time": None,
+                        }
+                    except (ValueError, TypeError, KeyError) as parse_err:
+                        logger.warning(f"[HL Broker] Skipped malformed position entry on dex='{dex}': {parse_err}")
+                        continue
+            except Exception as dex_err:
+                logger.warning(f"[HL Broker] user_state query failed for dex='{dex}': {dex_err}")
+
+        if not has_successful_query:
+            logger.error(f"[HL Broker] All dex user_state queries failed for {self.account_address}")
             return None
+
+        return result
 
     # -------------------------------------------------------------------------
     # 行情与杠杆设置
@@ -708,35 +749,47 @@ class HyperliquidBroker:
             return False
 
     def fetch_open_orders(self, symbol: Optional[str] = None, params: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
-        """获取主账户当前所有挂单，可选过滤 symbol 与 params"""
+        """获取主账户当前所有挂单，跨所有配置的 DEX 全域聚合，可选过滤 symbol 与 params"""
         if self.info is None:
             return []
 
-        try:
-            raw_orders = self.info.open_orders(self.account_address)
-            if not isinstance(raw_orders, list):
-                return []
+        dex_list = list(self.perp_dexs) if self.perp_dexs else [""]
+        target_api = self._to_api_name(symbol) if symbol else None
+        if target_api and ":" in target_api:
+            target_dex = target_api.split(":")[0]
+            if target_dex in dex_list:
+                dex_list = [target_dex]
 
-            filtered = []
-            target_api = self._to_api_name(symbol) if symbol else None
-
-            for o in raw_orders:
-                coin = o.get("coin", "")
-                if target_api and coin != target_api and self._from_api_name(coin) != symbol:
-                    continue
-                # 兼容 CCXT 字典访问规范
-                if "oid" in o and "id" not in o:
-                    o["id"] = str(o["oid"])
-                # 若请求条件单过滤
+        filtered = []
+        for dex in dex_list:
+            try:
+                # 若需要 stop/trigger 条件单，优先使用 frontend_open_orders 获取 trigger 属性
                 if params and params.get("stop"):
-                    ot = str(o.get("orderType", "")).lower()
-                    if not ("stop" in ot or "trigger" in ot or "sl" in ot):
+                    raw_orders = self.info.frontend_open_orders(self.account_address, dex=dex)
+                else:
+                    raw_orders = self.info.open_orders(self.account_address, dex=dex)
+
+                if not isinstance(raw_orders, list):
+                    continue
+
+                for o in raw_orders:
+                    coin = o.get("coin", "")
+                    if target_api and coin != target_api and self._from_api_name(coin) != symbol:
                         continue
-                filtered.append(o)
-            return filtered
-        except Exception as e:
-            logger.error(f"  [HL Broker] fetch_open_orders failed: {e}")
-            return []
+                    # 兼容 CCXT 字典访问规范
+                    if "oid" in o and "id" not in o:
+                        o["id"] = str(o["oid"])
+                    # 若请求条件单过滤
+                    if params and params.get("stop"):
+                        ot = str(o.get("orderType", "")).lower()
+                        is_trig = bool(o.get("isTrigger", False))
+                        if not (is_trig or "stop" in ot or "trigger" in ot or "sl" in ot):
+                            continue
+                    filtered.append(o)
+            except Exception as e:
+                logger.warning(f"  [HL Broker] fetch_open_orders warning for dex='{dex}': {e}")
+
+        return filtered
 
     def fetch_order_by_client_id(self, symbol: str, client_oid: str) -> Optional[Dict[str, Any]]:
         """按 128-bit Cloid 查询订单终态"""

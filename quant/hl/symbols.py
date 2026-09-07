@@ -14,7 +14,7 @@ Hyperliquid 标的与精度映射器 (Symbols & Precision Resolver)
 import os
 import json
 import math
-from typing import Dict, Any, Optional
+from typing import Dict, Any, Optional, List
 from pathlib import Path
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
@@ -60,6 +60,8 @@ class SymbolResolver:
                 tick = 10.0 ** (-price_dec)
                 api_name = rec.get('api_name', name)
                 dex = rec.get('dex', 'main')
+                is_hip2 = bool(rec.get('is_hip2', name.startswith('XYZ-') or dex != 'main'))
+                category = rec.get('category', 'stock' if is_hip2 else 'crypto')
 
                 info = {
                     'name': name,
@@ -72,7 +74,8 @@ class SymbolResolver:
                     'min_sz': step,
                     'min_cost': 10.0,
                     'max_leverage': max_lev,
-                    'is_hip2': rec.get('is_hip2', name.startswith('XYZ-') or dex != 'main'),
+                    'is_hip2': is_hip2,
+                    'category': category,
                 }
                 self._meta_cache[name] = info
 
@@ -114,6 +117,7 @@ class SymbolResolver:
             return self._meta_cache[hl_sym]
 
         # 未收录标的的防御性默认值
+        is_hip2 = hl_sym.startswith('XYZ-')
         return {
             'name': hl_sym,
             'szDecimals': 2,
@@ -123,8 +127,30 @@ class SymbolResolver:
             'min_sz': 0.01,
             'min_cost': 10.0,
             'max_leverage': 20.0,
-            'is_hip2': hl_sym.startswith('XYZ-'),
+            'is_hip2': is_hip2,
+            'category': 'stock' if is_hip2 else 'crypto',
         }
+
+    def get_category(self, symbol: str) -> str:
+        """返回标的分类: 'stock' (股票/TradFi HIP-2) 或 'crypto' (加密资产)"""
+        info = self.get_info(symbol)
+        cat = str(info.get('category', '')).lower()
+        if 'stock' in cat or info.get('is_hip2'):
+            return 'stock'
+        return 'crypto'
+
+    def is_stock(self, symbol: str) -> bool:
+        """是否为股票/传统金融 HIP-2 标的"""
+        return self.get_category(symbol) == 'stock'
+
+    def is_crypto(self, symbol: str) -> bool:
+        """是否为原生加密标的 (BTC, ETH 等)"""
+        return self.get_category(symbol) == 'crypto'
+
+    def filter_symbols(self, symbols: List[str], category: str = 'stock') -> List[str]:
+        """按类别严格筛选标的列表，实现股票与代币的强物理隔离"""
+        cat_norm = 'stock' if 'stock' in category.lower() else 'crypto'
+        return [s for s in symbols if self.get_category(s) == cat_norm]
 
     def round_sz(self, symbol: str, sz: float) -> float:
         """根据 szDecimals 向下截断订单数量 (floor 语义防穿仓)"""
