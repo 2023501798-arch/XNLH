@@ -50,4 +50,6 @@ _*.py
 !__init__.py
 deep_analysis_output.txt
 quant/scratch/
+scratch/
 .qoder/
+

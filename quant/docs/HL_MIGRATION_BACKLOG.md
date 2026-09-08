@@ -1,0 +1,198 @@
+# Hyperliquid (HL) 生产级无缝迁移工程待办清单 (Task Backlog)
+
+> **创建时间**: 2026-09-08  
+> **核心宗旨**: 资产绝对自托管 (Self-Custody) + 手续费优势 (万分之 0.9~4.5) + 历史包袱归零 (全新 Trade #1 起打)  
+> **当前状态**: 待办已建档，实时实盘在币安（Plan C 保本损版本）正常值守，HL 迁移各阶段按顺序离线推进。
+
+---
+
+## 一、任务全景看板 (Priority Matrix)
+
+| 编号 | 优先级 | 任务模块 | 核心工作 | 交付物 / 验证方式 | 状态 |
+|:---|:---:|:---|:---|:---|:---:|
+| **T-01** | **P0** | 云端环境补包 | 新加坡服务器 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 服务器执行导入冒烟 `SMOKE OK` | `[TODO]` |
+| **T-02** | **P0** | 部署清单纳管 | `quant/scripts/deploy.py` 收编 `quant/hl/*.py` 与 MD5 强一致性校验 | `deploy.py --dry-run` 见 HL 模块 | `[TODO]` |
+| **T-03** | **P0** | 标的流动性压测 | 抓取 HL 主网 L2 盘口深度与买卖价差，清洗产出流动性白名单 | 价差 $\le 0.05\%$, 滑点 $\le 0.03\%$ | `[TODO]` |
+| **T-04** | **P0** | $10 硬门禁强化 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | `order_manager.py` 单元测试拦截 | `[TODO]` |
+| **T-05** | **P1** | 实时行情源适配 | 改造 `quant/run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | `alpha_os.db` 增量写入 UTC 1H K 线 | `[TODO]` |
+| **T-06** | **P1** | 哨兵流水线改造 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | `engine.bar_gate` 延迟 $\le 100\text{ms}$ | `[TODO]` |
+| **T-07** | **P1** | 选股精度桥接 | 改造 `pool_bridge.py` 支持从 `SymbolResolver` 解析 HL 精度四件套 | 选股池自动落盘正确精度与 10U 门禁 | `[TODO]` |
+| **T-08** | **P0** | 独立账本隔离 | 支持 `XNLH_TRADING_DB=trading_log_hl.db`，币安 39 笔历史封存归档 | HL 开启全新 **Trade #1**，净值独立计算 | `[TODO]` |
+| **T-09** | **P1** | 面板双账本支持 | `quant/dashboard/app.py` 支持前端一键切换币安归档 / HL 实盘 | Web 面板无缝查看两套独立净值与交易 | `[TODO]` |
+| **T-10** | **P0** | 条件单与保本损 | 验证 `HyperliquidBroker` 调整 Plan C 保本损时 Trigger 单撤挂原子性 | 杜绝撤单后挂单失败的裸奔敞口 | `[TODO]` |
+| **T-11** | **P0** | 测试网真机演练 | 生成 Agent 钱包，在 Testnet 完成 10U 开仓、止损、保本、平仓全闭环 | `verify_hl_testnet.py --trade` 全绿 | `[TODO]` |
+| **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | `[TODO]` |
+
+---
+
+## 二、详细技术拆解与执行标准
+
+### Phase 1: 基础设施与云端环境就绪 (Infrastructure & Deployment)
+1. **[T-01] 新加坡生产机 `.venv` 依赖补齐**
+   - 目标机: `admin@8.219.7.110:2222` (`/opt/xnlh/.venv/`)
+   - 命令: `/opt/xnlh/.venv/bin/pip install hyperliquid-python-sdk eth-account`
+   - 验证: `/opt/xnlh/.venv/bin/python -c "import hyperliquid, eth_account; print('SMOKE OK')"` 必须输出 `SMOKE OK`。
+
+2. **[T-02] `deploy.py` 与 `healthcheck.py` 同步纳管**
+   - 涉及文件: `quant/scripts/deploy.py`, `quant/scripts/healthcheck.py`
+   - 动作:
+     - 增加 `_HL_GLOB = sorted(glob.glob(os.path.join('quant', 'hl', '*.py')))`，收编入 `FILES` 清单。
+     - 将 `quant/hl/broker.py`, `quant/hl/symbols.py`, `quant/hl/signer.py` 纳入 `healthcheck.py` 的 `PARITY_FILES`。
+   - 验证: 本地运行 `python quant/scripts/deploy.py --dry-run` 确认 10 个 HL 相关文件进入部署计划。
+
+---
+
+### Phase 2: 标的池流动性深度与风控硬门禁 (Universe & Liquidity Gates)
+3. **[T-03] HL 主网 L2 订单簿盘口深度与价差审核**
+   - 工具脚本: `quant/scripts/audit_hl_liquidity.py` (待建)
+   - 检查维度:
+     - 当前候选标的在 `xyz:` DEX (美股) 及 `main` DEX (加密) 的 24H 交易额。
+     - Bid-Ask Spread（买一卖一价差占中间价比率），必须 $\le 0.05\%$。
+     - 深度压测: 模拟 $200~$1000 订单规模吃单时的市价滑点，必须 $\le 0.03\%$。
+   - 交付物: 产出符合 Plan C 保本损（+0.2% buffer）执行标准的 HL 合格标的白名单。
+
+4. **[T-04] $10 USD 协议层硬门禁与精度截断**
+   - 涉及文件: `quant/trading/order_manager.py`, `quant/hl/symbols.py`
+   - 规则差异: 币安 $5 minNotional $\to$ Hyperliquid $10 min_cost。
+   - 检查点:
+     - 在标的分配资金后，单笔金额若 $< \$10$，必须在 `order_manager.py` 本地直接拒绝并报警，严禁发给交易所。
+     - 严格遵循 `szDecimals` 向下取整（`math.floor(sz / step) * step`），防止向上舍入导致超额保证金或浮点杂音废单。
+
+---
+
+### Phase 3: 实时行情流与流水线哨兵改造 (Data Feed & BarWatch)
+5. **[T-05] `run_real.py` 实时 K 线抓取抽象**
+   - 涉及文件: `quant/run_real.py`, `quant/hl/feed_watch.py`
+   - 改造点:
+     - 抽离写死的 `FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'`。
+     - 当 `EXCHANGE_TYPE=hyperliquid` 时，路由至 `FeedWatcher.sync_candles_to_db`，直连 `https://api.hyperliquid.xyz/info` 的 `candleSnapshot` 端点。
+     - 保证存入 `alpha_os.db` 的 K 线时间戳统一使用 UTC 格式（`YYYY-MM-DD HH:MM:SS`）。
+
+6. **[T-06] `BarWatch` 哨兵的 HL 亚秒级唤醒机制**
+   - 涉及文件: `quant/trading/bar_watch.py`
+   - 改造点:
+     - 实现 HL 版本的轻量持续在途查询（轻量 snapshot），在整点 00 分 00 秒后几百毫秒内检测到新闭合 bar 时，瞬间置位 `threading.Event` 唤醒引擎主循环。
+     - 维持单次网络往返（$\le 100\text{ms}$）的极速入场开盘优势。
+
+---
+
+### Phase 4: 选股管线与精度桥接适配 (Universe Pipeline & Pool Bridge)
+7. **[T-07] `pool_bridge.py` 精度查找接入 `SymbolResolver`**
+   - 涉及文件: `quant/trading/pool_bridge.py`
+   - 改造点:
+     - 目前 `_cfg_from_universe_table` 只读 `universe.db` 的 `symbols` 表（币安字段）。
+     - 增加 HL 分支: 优先从 `SymbolResolver.get_info(symbol)` 获取 `szDecimals`, `price_decimals`, `step_size`, `min_cost=10.0`。
+     - 确保每周二全自动轮换时，落盘到 `trading_log_hl.db` 的 `pool_symbols` 精度 100% 正确。
+
+---
+
+### Phase 5: 账本极简归档与零侵入初始化 (Clean Ledger & Zero Dashboard Modification)
+8. **[T-08] 币安历史账本本地拉取归档 (Archive Binance DB)**
+   - 涉及文件: 运维命令 / SCP
+   - 动作:
+     - 在云端停止 `xnlh-real` 后，执行 `cp /opt/xnlh/data/trading_log.db /opt/xnlh/data/backup/trading_log_binance_final.db`。
+     - 本地执行 SCP 将 `trading_log_binance_final.db` 拉取回物理机保存，永久封存 39 笔历史交易与科研对账单。
+
+9. **[T-09] 极简新账本就地初始化 (Zero-Change Dashboard)**
+   - 涉及文件: `quant/scripts/init_trading_db.py` (现有原生工具)
+   - 动作:
+     - 践行“简洁优先”工程准则，彻底否决“多账本切换/前端路由 `?db=`”的过度设计（不再回币安，拒绝冗余代码）。
+     - 云端直接就地初始化一份全新的空 `trading_log.db`，写入实际入金（500 USDC）。
+     - **面板代码 (`app.py`, `panel.js`, `terminal_v6.html`) 保持 100% 零修改**：面板继续读取 `trading_log.db`，自然从第 1 笔交易、500U 起步，画出全新的实盘曲线。
+
+---
+
+### Phase 6: 链上条件单与保本损生命周期验证 (Execution Lifecycle)
+10. **[T-10] Plan C 保本损的 L1 Trigger 订单撤挂原子性防线**
+    - 涉及文件: `quant/hl/broker.py`, `quant/trading/engine.py`
+    - 验证重点:
+      - 价格突破 1.5% 触发保本损时，需取消旧 -3% 止损并挂入 +0.2% 新止损。
+      - 必须保证：挂新单成功才确认，或挂单失败时立即告警并重试，**严禁出现旧单已撤但新单因网络超时未挂上的无止损裸奔窗口**。
+
+---
+
+### Phase 7: 测试网端到端演练与主网点火 (Testnet & Go-Live Gates)
+11. **[T-11] Hyperliquid 测试网全生命周期闭环验收**
+    - 运行: `python quant/scripts/hl_setup_agent.py --new` 生成专属 Agent 钱包。
+    - 网页授权: MetaMask 连接 `https://app.hyperliquid-testnet.xyz`，领测试 USDC，添加 API Agent 授权公钥。
+    - 真机测试: `python quant/scripts/verify_hl_testnet.py --trade`
+      - 验证开仓市价 IOC 挂单与成交均价
+      - 验证 Trigger 止损单挂入
+      - 验证保本损动态修改
+      - 验证平仓后手续费扣减与 PnL 记账。
+
+12. **[T-12] 主网点火上线门禁 (Production Switchover)**
+    - 充值自托管钱包 USDC 并存入 Hyperliquid L1。
+    - 网页端 `https://app.hyperliquid.xyz` 授权正式 Agent 钱包公钥。
+    - 云端服务器 `.env` 配置 `HL_AGENT_PRIVATE_KEY` 与 `HL_MASTER_ADDRESS`。
+    - 解锁 `LIVE_TRADING_ENABLED = True`。
+    - 正式启动 `xnlh-real`，开启去中心化自托管时代的 **Trade #1**。
+
+---
+
+## 三、周六集中割接上线标准化 SOP (Saturday Go-Live Runbook)
+
+> **割接时间窗口**: 2026-09-12 (周六) 美股休市期间  
+> **现场耗时预计**: 约 20~30 分钟  
+> **核心原则**: 资产绝对自托管（Master 钱包仅签名一次，私钥永不离手）；服务无持仓冲突。
+
+### 第一步：云端币安服务安全关停与账本归档 (5 分钟)
+```bash
+# 1. 登录云端，停掉币安交易进程 (此时美股休市，100% 空仓)
+ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110
+sudo systemctl stop xnlh-real
+
+# 2. 归档币安历史账本
+cp /opt/xnlh/data/trading_log.db /opt/xnlh/data/backup/trading_log_binance_final_20260912.db
+
+# 3. 本地拉取归档备份 (在本地终端执行)
+scp -i ~/.ssh/xnlh-new -P 2222 admin@8.219.7.110:/opt/xnlh/data/backup/trading_log_binance_final_20260912.db ./quant/data/
+```
+
+### 第二步：Agent 钱包生成与用户网页授权 (5 分钟)
+1. **生成无提币权专用 Agent 钱包**：
+   ```bash
+   python quant/scripts/hl_setup_agent.py --new
+   ```
+   控制台输出 `Agent Address: 0x...` 和 `Agent Private Key`。
+2. **用户在 Hyperliquid 网页端授权（1 次点击）**：
+   - 用户打开 `https://app.hyperliquid.xyz/trade`
+   - 连接持有资金的 MetaMask / Rabby 钱包（Master Wallet）
+   - 点击右上角设置或 API Agent，输入刚生成的 Agent Address
+   - 钱包弹出签名请求，点击 `Approve Agent`（不消耗 Gas，链上仅记录授权映射）。
+3. **资金确认**：
+   - 确认 Master Wallet 已在 Hyperliquid L1 存入起始资金（如 $500 USDC）。
+
+### 第三步：云端配置注入与空账本初始化 (5 分钟)
+```bash
+# 1. 在云端 /opt/xnlh/.env 中更新配置:
+# EXCHANGE_TYPE=hyperliquid
+# HL_MASTER_ADDRESS=0x...
+# HL_AGENT_PRIVATE_KEY=0x...
+# LIVE_TRADING_ENABLED=True
+
+# 2. 就地初始化全新的干净账本 (500U 起步)
+/opt/xnlh/.venv/bin/python quant/scripts/init_trading_db.py --capital 500.0 --db /opt/xnlh/data/trading_log.db --force
+```
+
+### 第四步：端到端体检与服务点火 (5 分钟)
+```bash
+# 1. 运行全系统体检门禁
+python quant/scripts/healthcheck.py
+
+# 2. 启动全新的 Hyperliquid 实盘服务
+sudo systemctl start xnlh-real
+
+# 3. 验证服务状态与日志
+sudo systemctl status xnlh-real
+tail -f /opt/xnlh/data/logs/real.log
+```
+
+### 第五步：验证收官
+- 打开 Web Dashboard 检查：
+  - 权益显示为 $500.00；
+  - 交易记录为 0 笔；
+  - 引擎活性正常刷新；
+  - 静态股票池与行情源全部锁定 Hyperliquid。
+- 正式宣告：**自托管、万分之0.9极低费率、Plan C 保本损时代的全新 Trade #1 启航！**
+
