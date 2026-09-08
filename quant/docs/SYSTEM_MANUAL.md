@@ -32,7 +32,7 @@
 
 > 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取**活跃池**标的 1H K线（跟随 pool_symbols 表），不再需要独立数据服务。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/**池装载**自动推送。
-> **自动轮换**: 当前运行在周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池。**定于 2026-09-12 周六割接时正式迁移至每周六 12:00 UTC (休市期零持仓零冲突运行)**。
+> **自动轮换**: 严格运行在每周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池，维持既有成熟节拍。
 
 ---
 
