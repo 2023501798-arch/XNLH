@@ -36,8 +36,9 @@ def parse_entry_dt(entry_time):
 
 def evaluate_exit(direction, price, entry_price, peak_price,
                   stop_price=None, trailing_pct=0.015, take_profit_pct=0.15,
-                  entry_time=None, max_hold_hours=3, now_utc=None):
-    """单持仓出场判定。
+                  entry_time=None, max_hold_hours=3, now_utc=None,
+                  be_threshold=0.0, be_buffer=0.002):
+    """单持仓出场判定 (支持三段式保本状态机)。
 
     Returns:
         None            — 继续持有
@@ -45,7 +46,8 @@ def evaluate_exit(direction, price, entry_price, peak_price,
 
     direction: 1 多 / -1 空
     stop_price: 策略级动态止损绝对价, None 时回退 fixed 百分比语义由调用方预折算
-                (本函数约定: stop_price=None 时调用方传 fixed_pct 经 fixed_pct_fallback)
+    be_threshold: 保本启动门槛 (0 = 禁用保本锁保持纯 trailing 回退, >0 如 0.015 = 浮盈 >= 1.5% 触发保本锁)
+    be_buffer: 保本锁定点位缓冲 (默认 0.002 = 开仓价 ± 0.2% 覆盖手续费与滑点)
     """
     if now_utc is None:
         now_utc = datetime.now(timezone.utc)
@@ -55,6 +57,8 @@ def evaluate_exit(direction, price, entry_price, peak_price,
         price = float(price); entry_price = float(entry_price)
         peak_price = abs(float(peak_price))
         direction = 1 if int(direction) >= 0 else -1
+        be_threshold = float(be_threshold) if be_threshold is not None else 0.0
+        be_buffer = float(be_buffer) if be_buffer is not None else 0.002
     except (TypeError, ValueError):
         return None
     try:
@@ -71,21 +75,35 @@ def evaluate_exit(direction, price, entry_price, peak_price,
         return None
 
     pnl_pct = (price / entry_price - 1.0) if direction == 1 else -(price / entry_price - 1.0)
+    peak_pnl = (peak_price / entry_price - 1.0) if direction == 1 else (1.0 - peak_price / entry_price)
 
-    # 1a. 固定/动态 SL (绝对价优先)
+    # 1. 固定/动态 SL (绝对价优先: 任何时候击穿硬止损线，必须以 fixed_sl 出场)
     if stop_price is not None and stop_price > 0:
         if (direction == 1 and price <= stop_price) or \
            (direction == -1 and price >= stop_price):
             return 'fixed_sl', pnl_pct
 
-    # 1b. Trailing SL (bar-boundary peak 回撤; 0 = 禁用)
+    # 2. 移动止损与保本锁 (仅在 trailing_pct > 0 时有效)
     if trailing_pct and trailing_pct > 0:
-        trail_pct = ((peak_price - price) / peak_price) if direction == 1 \
-                    else ((price - peak_price) / peak_price)
-        if trail_pct > trailing_pct:
-            return 'trailing_sl', pnl_pct
+        # 2a. 三段式保本状态机: 只有当最高浮盈曾经达到 be_threshold 时，才把止损线抬升至成本线之上
+        if be_threshold > 0 and peak_pnl >= be_threshold:
+            be_price = entry_price * (1.0 + be_buffer) if direction == 1 else entry_price * (1.0 - be_buffer)
+            trail_price = peak_price * (1.0 - trailing_pct) if direction == 1 else peak_price * (1.0 + trailing_pct)
+            effective_be_sl = max(be_price, trail_price) if direction == 1 else min(be_price, trail_price)
 
-    # 1c. Take Profit
+            if (direction == 1 and price <= effective_be_sl) or (direction == -1 and price >= effective_be_sl):
+                is_trail = (effective_be_sl > be_price) if direction == 1 else (effective_be_sl < be_price)
+                exit_reason = 'trailing_sl' if is_trail else 'breakeven_sl'
+                return exit_reason, pnl_pct
+
+        # 2b. 传统纯 Trailing SL (未配置 be_threshold 时的向后兼容回退)
+        elif be_threshold <= 0:
+            trail_pct = ((peak_price - price) / peak_price) if direction == 1 \
+                        else ((price - peak_price) / peak_price)
+            if trail_pct > trailing_pct:
+                return 'trailing_sl', pnl_pct
+
+    # 3. Take Profit
     if take_profit_pct and take_profit_pct > 0 and pnl_pct > take_profit_pct:
         return 'take_profit', pnl_pct
 

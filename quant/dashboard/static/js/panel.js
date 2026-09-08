@@ -232,7 +232,8 @@ function renderParams() {
   const line2 = c
     ? 'HOLD ' + (fp.hold_hours != null ? fp.hold_hours : '--') +
       'h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL ' + pct(rp.fixed_sl) +
-      ' · trailing ' + pct(rp.trailing_sl) + ' · TP ' + pct(rp.take_profit) +
+      ' · trailing ' + pct(rp.trailing_sl) + (rp.be_threshold ? ' (BE ' + pct(rp.be_threshold) + ')' : '') +
+      ' · TP ' + pct(rp.take_profit) +
       ' · maxpos ' + (rp.max_positions != null ? rp.max_positions : '--')
     : 'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%';
   // 杠杆单一事实源 = engine_config.leverage (strategy_config.LEVERAGE 回写)
@@ -729,6 +730,7 @@ const EXIT_MAP = {
   stop_loss: 'SL', fixed_sl: 'SL',
   take_profit: 'TP',
   trailing_sl: 'TRL',
+  breakeven_sl: 'BE',
   timeout: 'TMO', eod: 'EOD',
   signal: 'SIG', reversal_signal: 'SIG',
   risk_stop: 'RISK', alpha_decay: 'DEC'

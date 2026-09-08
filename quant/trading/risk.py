@@ -19,7 +19,7 @@ def _get_db_path(db_path):
     return db_path
 
 class RiskController:
-    def __init__(self, db_path=None, max_position_pct=0.80, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=2, max_portfolio_exposure=1.0):
+    def __init__(self, db_path=None, max_position_pct=0.80, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=2, max_portfolio_exposure=1.0, be_threshold=None, be_buffer=None):
         from trading.portfolio_manager import PortfolioRiskManager
         self.db_path = _get_db_path(db_path)
         self.max_position_pct = max_position_pct
@@ -42,6 +42,8 @@ class RiskController:
         self.default_tp = _rp.get('take_profit', 0.15)
         self.default_trailing = _rp.get('trailing_sl', 0.015)
         self.default_timeout = _rp.get('max_hold_hours', 3)
+        self.default_be_threshold = be_threshold if be_threshold is not None else 0.0
+        self.default_be_buffer = be_buffer if be_buffer is not None else 0.002
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:
@@ -191,6 +193,8 @@ class RiskController:
                 take_profit_pct=self.default_tp,
                 entry_time=entry_time,
                 max_hold_hours=self.default_timeout,
+                be_threshold=self.default_be_threshold,
+                be_buffer=self.default_be_buffer,
             )
 
             if result is not None:
@@ -198,6 +202,7 @@ class RiskController:
                 if mode in ('real', 'paper'):
                     tag = {'fixed_sl': 'BACKUP SL (exchange stop may have failed!)',
                            'take_profit': 'BACKUP TP (exchange TP may have failed!)',
+                           'breakeven_sl': 'Breakeven SL (Guaranteed Profit)',
                            'trailing_sl': 'Trailing SL',
                            'timeout': 'Timeout'}.get(reason, reason)
                     print(f'  [Risk] ⚠️ {tag} -> {symbol}: pnl={pnl_pct:.2%}')

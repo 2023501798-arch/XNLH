@@ -19,6 +19,7 @@ from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL, PARAM_HASH  # 
 def test_p1_frozen_values_pinned():
     assert DUAL_MODE_V20 == dict(
         fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
+        be_threshold=0.015, be_buffer=0.002,
         pos_size=1.0, leverage=2.0,
         fee_taker=0.0005, fee_maker=0.0002,
         slippage=0.0003, stop_slippage_mult=3.0,

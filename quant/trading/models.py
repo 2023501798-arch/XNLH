@@ -36,6 +36,7 @@ class ExitType(Enum):
     SIGNAL = 'signal'
     STOP_LOSS = 'stop_loss'
     TRAILING_SL = 'trailing_sl'
+    BREAKEVEN_SL = 'breakeven_sl'
     TAKE_PROFIT = 'take_profit'
     TIMEOUT = 'timeout'
     EOD = 'eod'            # 2026-08-24 复审: EOD 硬平仓此前映射 TIMEOUT, 面板无法区分

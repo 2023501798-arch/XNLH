@@ -96,6 +96,8 @@ class TradingEngine:
         self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.15)  # P0-FIX: fallback 对齐冻结值 0.15
         self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
         self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 3)
+        self.risk.default_be_threshold = self.active_config.risk_params.get('be_threshold', 0.015)
+        self.risk.default_be_buffer = self.active_config.risk_params.get('be_buffer', 0.002)
         self.risk.max_position_pct = self.active_config.allocation_params.get('max_position_pct', 0.80)
         # P2: 同步 portfolio_manager 上限 — 否则其默认 0.40 会把单仓砍半
         self.risk.portfolio_manager.max_single_pos_weight = self.risk.max_position_pct
@@ -634,6 +636,7 @@ class TradingEngine:
             'signal': ExitType.SIGNAL,
             'fixed_sl': ExitType.STOP_LOSS,
             'trailing_sl': ExitType.TRAILING_SL,
+            'breakeven_sl': ExitType.BREAKEVEN_SL,
             'take_profit': ExitType.TAKE_PROFIT,
             'timeout': ExitType.TIMEOUT,
             'eod': ExitType.EOD,                # P1-3: 20:00 UTC EOD 硬平仓 (2026-08-24 复审: 独立类型, 面板可区分 TMO/EOD)

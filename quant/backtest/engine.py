@@ -53,9 +53,13 @@ class SLTPEngine:
                  fee_taker=None, fee_maker=None,
                  funding_rate_per_8h=0.0, stop_slippage_mult=3.0,
                  # ── v1.3: 一次信号 episode 只做一笔 (出场后同方向延续不重进, 需新episode或反向) ──
-                 reentry_block=False):
+                 reentry_block=False,
+                 # ── 三段式保本状态机参数 (默认 0.0 关闭, 完全向后兼容) ──
+                 be_threshold=0.0, be_buffer=0.002):
         self.fixed_sl = fixed_sl
         self.trailing_sl = trailing_sl
+        self.be_threshold = be_threshold
+        self.be_buffer = be_buffer
         self.take_profit = take_profit
         self.pos_size = pos_size
         self.fee = fee
@@ -175,16 +179,28 @@ class SLTPEngine:
                         current_mae = min(current_mae, (1.0 - h / entry_price))
                         current_mfe = max(current_mfe, (1.0 - l / entry_price))
 
-                    # 2a. 更新 trailing stop
+                    # 2a. 更新 trailing stop (支持三段式保本状态机)
                     if self.trailing_sl > 0 and i >= 2:
                         prev_h = df['high'].iloc[i - 1]
                         prev_l = df['low'].iloc[i - 1]
                         if pos == 1:
                             peak_price = max(peak_price, prev_h)
-                            stop_price = max(stop_price, peak_price * (1 - self.trailing_sl))
+                            if self.be_threshold > 0:
+                                peak_pnl = peak_price / entry_price - 1.0
+                                if peak_pnl >= self.be_threshold:
+                                    be_price = entry_price * (1.0 + self.be_buffer)
+                                    stop_price = max(stop_price, be_price, peak_price * (1 - self.trailing_sl))
+                            else:
+                                stop_price = max(stop_price, peak_price * (1 - self.trailing_sl))
                         else:
                             peak_price = min(peak_price, prev_l)
-                            stop_price = min(stop_price, peak_price * (1 + self.trailing_sl))
+                            if self.be_threshold > 0:
+                                peak_pnl = 1.0 - peak_price / entry_price
+                                if peak_pnl >= self.be_threshold:
+                                    be_price = entry_price * (1.0 - self.be_buffer)
+                                    stop_price = min(stop_price, be_price, peak_price * (1 + self.trailing_sl))
+                            else:
+                                stop_price = min(stop_price, peak_price * (1 + self.trailing_sl))
 
                     # 2b. Chandelier Exit
                     if atr is not None and self.chandelier_period > 0 and i >= self.chandelier_period:

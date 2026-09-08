@@ -38,8 +38,9 @@ SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliv
 # 改为运行时自动收编全部 quant/trading/*.py 与 quant/config/*.py, 新模块零登记零遗漏。
 import glob as _glob
 _TRADING_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', '*.py')))
+_FACTORS_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', 'factors', '*.py')))
 _CONFIG_GLOB = sorted(_glob.glob(os.path.join('quant', 'config', '*.py')))
-FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [
+FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
@@ -273,6 +274,8 @@ def main():
             if local.endswith('.db'):
                 ok &= sh(f'scp -C {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
     else:
+        dirs = sorted(set(f'{REMOTE_ROOT}/{remote_dir}' for _, _, remote_dir in plan))
+        ssh(f'mkdir -p {" ".join(dirs)}')
         for lp, local, remote_dir in plan:
             ok &= sh(f'scp {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
     # P# 修复 (2026-08-22 回炉): 任一 scp 失败立即中止返回 1 — 不带残缺文件集执行迁移/重启
