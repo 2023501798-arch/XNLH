@@ -22,6 +22,7 @@
 | **T-10** | **P0** | 条件单与保本损 | 验证 `HyperliquidBroker` 调整 Plan C 保本损时 Trigger 单撤挂原子性 | 杜绝撤单后挂单失败的裸奔敞口 | `[TODO]` |
 | **T-11** | **P0** | 测试网真机演练 | 生成 Agent 钱包，在 Testnet 完成 10U 开仓、止损、保本、平仓全闭环 | `verify_hl_testnet.py --trade` 全绿 | `[TODO]` |
 | **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | `[TODO]` |
+| **T-13** | **P2** | 面板 Toast 还原 | `panel.css` 补回缺失的 `#toast-container` 与 `.toast` 毛玻璃卡片定位与入场动画 | 消除开平仓顶端原生大白字，恢复右上角微光悬浮提示 | `[TODO]` |
 
 ---
 
@@ -127,6 +128,19 @@
     - 云端服务器 `.env` 配置 `HL_AGENT_PRIVATE_KEY` 与 `HL_MASTER_ADDRESS`。
     - 解锁 `LIVE_TRADING_ENABLED = True`。
     - 正式启动 `xnlh-real`，开启去中心化自托管时代的 **Trade #1**。
+
+---
+
+### Phase 8: Web 终端视觉细节修缮 (UI Polish & Toast Restore)
+13. **[T-13] Web 面板开平仓 Toast 样式还原 (Panel Toast CSS Fix)**
+    - 涉及文件: `quant/dashboard/static/panel.css`, `quant/dashboard/templates/terminal_v6.html`
+    - 诊断结论与证据链:
+      - 容器与触发逻辑完好：`terminal_v6.html` L26 容器 `<div id="toast-container">` 正常存在，`panel.js` L1224 `showToast()` 正常构建 `.toast` 元素并挂载；
+      - 样式缺失：UI 2.5K 重装修后 `panel.css` 里 `rg "toast"` 零命中（`#toast-container`、`.toast`、`.toast-icon/-body/-title/-detail` 定位与动画样式缺失）；
+      - 结果：JS 塞入的开平仓提示缺少 CSS 包装，直接在页面最顶端裸奔呈现为原生大白字（▲ 开仓 / ▼ 平仓）。
+    - 修复动作 (待割接后择机修缮，当前不动生产文件):
+      - 在 `panel.css` 补回 `#toast-container` 固定定位（右上角 `top: 20px; right: 20px;`）、`.toast` 毛玻璃半透卡片、圆角、入场/退场滑入滑动动画，并按 `.open` / `.close` 分辨状态色；
+      - 历史提交 `9bf6138`（完整 UI 重装前）保留有原版 toast 样式，可作为参考无损复刻。
 
 ---
 
@@ -248,6 +262,7 @@ tail -f /opt/xnlh/data/logs/real.log
 |:---|:---|:---|:---|
 | **Phase 1~7 (本周六前)** | **Hyperliquid 生产割接** | T-01 ~ T-12: 云端 SDK 安装、部署清单、Testnet 10U 演练、周六点火 | 资深工程师静默推进，用户周六授权一次 |
 | **Phase 8 (周六割接同步)** | **切换周末轮换** | 修改服务器 Crontab 周期为每周六 12:00 UTC，确立休市期换股制度 | 割接 SOP 内一并完成 |
+| **UI 修缮 (割接后离线)** | **Web 面板 Toast 还原** | T-13: 补齐 `panel.css` 缺失的 `#toast-container` 与 `.toast` 毛玻璃滑入样式 | 静态文件修缮，无停机风险 |
 | **Phase 9 (9月中旬)** | **二代后备因子研发** | 用户敲定因子构想与量化逻辑，编写因子模块并注册入 `FactorRegistry`，跑通 14D 滚动盲测 | 用户主导逻辑，工程师协同回测 |
 | **Phase 10 (9月下旬)** | **多因子并行与资金配比** | 支持 `PortfolioManager` 多因子权重分配与多策略仓位管理 | 架构升级 |
 
