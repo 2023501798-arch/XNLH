@@ -234,10 +234,10 @@ def _check_rotation():
                             'reason': f"v2轮换跌出 Top{pool_size}"})
             print(f"  ROTATION: {sym} PRODUCTION → SHADOW (v2 跌出目标池)")
 
-    promotable = ('UNSEEN', 'QUALIFIED', 'SHADOW')
+    non_promotable = ('QUARANTINE', 'DECAY')
     for sym in target:
         st = states.get(sym, 'UNSEEN')
-        if st in promotable:
+        if st not in non_promotable and st != 'PRODUCTION':
             update_symbol_state(sym, 'PRODUCTION',
                 f"v2轮换: 进入目标池 Top{pool_size} (L_score={lscore.get(sym)})")
             changes.append({'action': 'replace', 'out': None, 'in': sym,
