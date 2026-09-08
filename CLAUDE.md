@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.13 | 2026-09-08 | 首次 14 天股票池全自动轮换闭环 (ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20% 装载生效) + 注册表状态过滤修复 (commit 603261e) + Breadth Gate 周二自动判定收敛 (58.56% 处 OFF 状态) + 权益更新 (当前 796.02U) + 生产环境平稳值守至周六 HL 割接 + 后备因子框架重构 (用户主导构思与定义)
 > V26.4.12 | 2026-09-07 | Hyperliquid 基础设施加固(多DEX聚合/统一账户解析/股票代币物理隔离) + 可插拔因子标准模板(@FactorRegistry.register) + Rust PyO3 原生超算加速桥(quant_rs 编译落地, 滚动回测提速 56x 至 358ms, 逐比特物理同源) + 周六实盘换轨全链路闭环
 > V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
 > V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27\~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
@@ -13,7 +14,7 @@
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资 524.29 USDT，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20% (v2 Top5, 2026-08-26 轮换生效; 首次全自动轮换 2026-09-08)，14 天自动轮换 (周二 12:00 UTC 选股 → 12:30 UTC 握手守卫重载)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py`。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。2026-08-24 开闸实测: 审计 G1-G6 全 PASS + 体检 14/14 全 PASS, 云端与本地代码一致。**2026-09-03 起 Breadth Gate ON (08-20 周期) 生效拦截新开仓, 当前权益 507.97U (峰值 529.31U, 连亏 3/6)。**
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 **ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20%** (v2 Top5, 2026-09-08 首次 14 天全自动轮换闭环生效; 周六 12:00 UTC 割接定档)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py` (13/13 全 PASS)。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。当前 Breadth Gate **OFF** (2026-09-08 12:00 UTC 自动判定 B=58.56% 解封正常开仓)，**当前权益 796.02U (峰值 808.64U, 累计 39 笔平仓交易)**。生产代码冻结，值守至周六 HL 集中割接上线。
 
 **策略版本**: v2.0 (dual\_mode\_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
@@ -73,15 +74,16 @@ XNLH/
     ├── backtest/             ← 永续合约回测引擎 (SLTPEngine)
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
-    ├── hyperliquid/          ← Hyperliquid 去中心化 L1 子系统 (冷钱包自托管/Agent 签名/XYZ-美韩股标的/长久化模块, [DEC-20260906-01])
+    ├── hl/                   ← Hyperliquid 去中心化 L1 子系统 (冷钱包自托管/Agent 签名/XYZ-美韩股标的/长久化模块, [DEC-20260906-01])
     ├── scripts/              ← 18 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings / market_calendar)
     ├── tests/                ← 单元与集成测试套件 (101 tests, 2026-09-04 全绿)
-    ├── docs/                 ← 6 份核心活文档 + reports 历史报告库:
+    ├── docs/                 ← 7 份核心活文档 + reports 历史报告库:
     │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
     │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
     │   ├── ROADMAP.md        ← 路线图与需求池
+    │   ├── HL_MIGRATION_BACKLOG.md ← HL 迁移待办 + 周六割接 SOP + 用户主导后备因子路线图
     │   ├── MARKET_TAGS_202608.md ← 每日行情状态与观察期评审标签活台账
     │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
     │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则

@@ -1,7 +1,6 @@
 # SYSTEM_MANUAL.md — 系统运维手册
 
-> 最后更新: 2026-09-03 (文档排雷: 当前池更正为 DRAM/KORU/LITE/ORCL/SAMSUNG、alpha_os 206 全宇宙、regime_gate 空壳已删除、
-> 权益口径注资 524.29U → 当前 507.97U; 2026-08-30 Dashboard 全量重构与 08-29 阿里云迁移记录见下)
+> 最后更新: 2026-09-08 (14D 全自动轮换首秀收敛闭环: 当前池更正为 ARM/MRVL/NBIS/SAMSUNG/SNDK, Breadth Gate 自动判定为 OFF (58.56%), 权益更正为当前 796.02U; 周六 HL 割接与换股切周末休市期准备中)
 > 2026-08-29 二次修订: 第七节流程图对齐实盘 (BarWatch 哨兵唤醒 + 10s 兜底 + 桥接池驱动, 原文残留 300s/SNDK-SPCX 旧口径); 新增 K线拉取连续失败 Telegram 可见性 (run_real._FETCH_FAIL_ALERT_AFTER=3)
 
 > **⚠ 2026-08-29 迁移完成**: 生产环境已从腾讯云 (43.160.193.84, 已全休眠退役) 迁至阿里云新加坡。腾讯旧机仅作历史追溯, 勿在其上执行任何操作。
@@ -26,14 +25,14 @@
 
 | 服务 | 状态 | 频率/端口 | 功能 |
 |------|------|-----------|------|
-| xnlh-real | **active** (实盘运行; 08-24 注资 524.29 USDT, 09-03 权益 507.97U, Breadth Gate ON 拦新开仓) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
+| xnlh-real | **active** (实盘运行; 当前权益 796.02U, 当前池 ARM/MRVL/NBIS/SAMSUNG/SNDK, Breadth Gate OFF) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
 | xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
 | oi-monitor | 已弃用 | — | OI 监控 (已归档) |
 | dca | 已停 (随腾讯机退役, 未迁移) | — | DCA 定投 |
 
 > 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取**活跃池**标的 1H K线（跟随 pool_symbols 表），不再需要独立数据服务。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/**池装载**自动推送。
-> **周二自动轮换**: 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后才重启引擎装载新池，否则推迟 + Telegram 告警。
+> **自动轮换**: 当前运行在周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池。**定于 2026-09-12 周六割接时正式迁移至每周六 12:00 UTC (休市期零持仓零冲突运行)**。
 
 ---
 
