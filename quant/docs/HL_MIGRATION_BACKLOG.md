@@ -24,6 +24,10 @@
 | **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | `[TODO]` |
 | **T-13** | **P2** | 面板 Toast 还原 | `panel.css` 补回缺失的 `#toast-container` 与 `.toast` 毛玻璃卡片定位与入场动画 | 消除开平仓顶端原生大白字，恢复右上角微光悬浮提示 | `[TODO]` |
 
+| **T-14** | **P0** | 统一参数审计 | `param_audit.py` 读取权威源校验全部默认值与运行时注入，接入 `code_check.py` | 拦截任何参数散落不一致，定位至行号，退出码 1 报错 | `[TODO]` |
+| **T-15** | **P1** | Rust死日期隔离 | 剥离 `is_in_breadth_gate` 硬编码日期至 `breadth_gate_windows.json` 静态数据 | 消除"数据冒充逻辑"，实盘路径编译断言禁止引用 | `[TODO]` |
+| **T-16** | **P2** | 引擎状态层解耦 | 增量抽取 `engine.py` 持久化状态访问样板至 `state.py`，保持逐比特同源 | 158 单测全过 + `compare_trades.py` 逐笔一致 | `[TODO]` |
+
 ---
 
 ## 二、详细技术拆解与执行标准
@@ -179,7 +183,38 @@
 
 ---
 
+### Phase 9: 系统架构解耦与参数一致性治理 (Post-Migration Architecture & Governance)
+> **执行原则**: 周六主网割接前绝对不碰生产主干；割接上线并平稳运行首批交易后，按 `P0 -> P1 -> P2` 顺序小步无漂移搬家，每一步由全量测试与逐笔对账守护。
+
+14. **[T-14] 统一参数一致性审计工具与体检门禁 (Unified Parameter Audit)** `[P0]`
+    - 涉及文件: `quant/scripts/param_audit.py` (新建), `quant/scripts/code_check.py` (门禁接入)
+    - 动机与背景: 彻底根除默认参数散落不一致与运行时动态注入断链隐患（以 2026-09-09 `max_positions=2` 为真实血泪镜鉴：`strategy_config.py` 改了 5，单测手动赋 5，底层默认值 2 导致实盘静默跑偏半个月）。
+    - 架构设计:
+      - 确立权威事实源：以 `presets.DUAL_MODE_V20` 与 `strategy_config.CURRENT_VERSION` 为单一真理锚点；
+      - 只读白盒审计器：在不传覆盖参数的前提下，直接实例化运行时核心类（`RiskController()`, `TradingEngine()`, `SLTPEngine()`, `PortfolioManager()`，并读取 Rust 端导出的对应配置常量），抽取其内存中的真实默认值与注入值；
+      - 审计字段矩阵：硬止损 (`fixed_sl`)、移动止损 (`trailing_sl`)、保本门槛 (`be_threshold`)、保本缓冲 (`be_buffer`)、止盈 (`take_profit`)、超时 (`max_hold_hours`)、最大并发持仓 (`max_positions`)、杠杆 (`leverage`)、Taker/Maker 费率；
+      - 拦截机制：任何一处模块的默认值或注入值与权威源存在偏差 $\to$ 立即报 `[FAIL]`，明确定位至 `文件名:行号`，并返回退出码 1；
+      - 门禁入库：直接挂载入 `quant/scripts/code_check.py`，作为以后每次提交代码与发布部署前的一票否决门禁。
+
+15. **[T-15] Rust 回测硬编码日期数据化隔离 (Rust Breadth Gate Data Separation)** `[P1]`
+    - 涉及文件: `quant-rs/crates/universe_engine/src/lib.rs`, `quant-rs/crates/universe_engine/data/breadth_gate_windows.json`
+    - 动机与背景: 根除 `quant-rs` 中 `is_in_breadth_gate` 硬编码历史窗口（`2026-05-15~05-22`, `2026-08-18~09-01`）将“历史推演事件伪装成控制流代码”的坏味道，杜绝未来被误当实盘逻辑引用造成前视偏差与上下文污染。
+    - 治理动作:
+      - 将硬编码的门禁生效历史时间窗口抽离为独立的 JSON 静态数据文件；
+      - 在 Rust 代码中打上明确的 `backtest-only` 范围约束，增加编译期或运行期断言：禁止实盘 live 路径调用任何带静态日期区间的过滤函数，实现“数据与逻辑彻底物理隔离”。
+
+16. **[T-16] 主引擎持久化状态层安全解耦 (Engine State Decoupling)** `[P2]`
+    - 涉及文件: `quant/trading/engine.py`, `quant/trading/state.py`
+    - 动机与背景: `quant/trading/engine.py` 当前达到 145KB / 2700 行单体，历史热修内联层叠，认知负担沉重。为保障长期可维护性并降低未来接替者的推理心智成本，需进行“行为绝对不变的增量式搬家”。
+    - 实施原则 (割接后小步推进，严禁大拆大建):
+      - 第一步仅抽离“持久化状态访问样板”（如 `_save_peak_price`、`_save_order`、`_load_state` 等 DB 交互逻辑），收敛至 `state.py`，引擎主干仅保留顶层干净调用；
+      - 搬迁期间绝不顺手修改业务逻辑或“校正”任何参数；
+      - 关键保障：每搬迁一个子模块，必须跑通全量 158 个单测 + `compare_trades.py` 逐笔同源对账，确保与搬迁前行为 100% 逐比特同源。
+
+---
+
 ## 三、周六集中割接上线标准化 SOP (Saturday Go-Live Runbook)
+
 
 > **割接时间窗口**: 2026-09-12 (周六) 美股休市期间  
 > **现场耗时预计**: 约 20~30 分钟  
