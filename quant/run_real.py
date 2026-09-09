@@ -46,6 +46,11 @@ if 'XNLH_DATA_DIR' not in os.environ:
 # 在空池且未显式放行时直接拒启 (见 __main__ fail-closed 分支)
 SYMBOLS = ['SNDK', 'SPCX']
 FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
+HL_INFO_URL = os.getenv('HL_INFO_URL') or (
+    'https://api.hyperliquid-testnet.xyz/info'
+    if os.getenv('HL_TESTNET', '').lower() in ('1', 'true', 'yes')
+    else 'https://api.hyperliquid.xyz/info'
+)
 
 # P-obs (2026-08-29): 拉取失败退回旧数据是既定 fail-open 设计 (可用性优先,
 # 迟到门 65min 兜底敞口), 但静默降级必须可见 — 任一周期未满额累加连续
@@ -74,21 +79,36 @@ def _get_http_session():
     return _http_session
 
 
-def fetch_realtime_klines(limit=40):
+def fetch_realtime_klines(limit=40, exchange_type=None):
     """并发拉取活跃池 1H K线 (含 forming bar), 批量 upsert 到 alpha_os.db。
+    支持 Binance 与 Hyperliquid 双交易所数据源。
     ts 统一空格分隔规范格式 ('%Y-%m-%d %H:%M:%S', UTC) 与库内现有行一致, 保证字符串排序正确。
     采用 ThreadPoolExecutor + 连接复用, 将 5 标的串行网络耗时 (~3s) 压降为单次 RTT (~200ms)。
     失败不抛异常 — 引擎退回 alpha_os.db 现有数据继续运行 (fail-closed)。"""
     import concurrent.futures
+    import time
     from datetime import datetime, timezone
     from data.market_store import upsert_klines
     from trading.strategy_config import UNIVERSE as _ACTIVE_POOL
 
+    exchange = (exchange_type or os.getenv('EXCHANGE_TYPE') or 'binance').lower()
     db_path = os.path.join(os.environ['XNLH_DATA_DIR'], 'alpha_os.db')
     syms = list(_ACTIVE_POOL) or list(SYMBOLS)
     session = _get_http_session()
 
-    def _fetch_one(sym):
+    resolver = None
+    if exchange in ('hyperliquid', 'hl'):
+        try:
+            from quant.hl.symbols import get_symbol_resolver
+            resolver = get_symbol_resolver()
+        except Exception:
+            try:
+                from hl.symbols import get_symbol_resolver
+                resolver = get_symbol_resolver()
+            except Exception:
+                resolver = None
+
+    def _fetch_one_binance(sym):
         url = f'{FAPI_KLINES}?symbol={sym}USDT&interval=1h&limit={limit}'
         try:
             resp = session.get(url, timeout=(3, 10))
@@ -106,6 +126,39 @@ def fetch_realtime_klines(limit=40):
         except Exception as e:
             return sym, None, e
 
+    def _fetch_one_hl(sym):
+        api_name = resolver.to_api_name(sym) if resolver else sym
+        clean_sym = resolver.from_hl_symbol(sym) if resolver else sym
+        now_ms = int(time.time() * 1000)
+        start_ms = now_ms - (limit * 3600 * 1000)
+        payload = {
+            "type": "candleSnapshot",
+            "req": {
+                "coin": api_name,
+                "interval": "1h",
+                "startTime": start_ms,
+                "endTime": now_ms,
+            },
+        }
+        try:
+            resp = session.post(HL_INFO_URL, json=payload, timeout=(3, 10))
+            rows = resp.json()
+            if not isinstance(rows, list) or not rows:
+                raise ValueError(f'bad response: {str(rows)[:80]}')
+
+            recs = []
+            for c in rows:
+                open_ms = int(c.get('t', 0))
+                ts = datetime.fromtimestamp(open_ms / 1000, tz=timezone.utc)
+                recs.append((ts.strftime('%Y-%m-%d %H:%M:%S'), clean_sym,
+                             float(c.get('o', 0.0)), float(c.get('h', 0.0)),
+                             float(c.get('l', 0.0)), float(c.get('c', 0.0)),
+                             float(c.get('v', 0.0))))
+            return sym, recs, None
+        except Exception as e:
+            return sym, None, e
+
+    _fetch_one = _fetch_one_hl if exchange in ('hyperliquid', 'hl') else _fetch_one_binance
     all_recs = []
     ok = 0
     failed_syms = []
@@ -125,7 +178,7 @@ def fetch_realtime_klines(limit=40):
         upsert_klines(db_path, '1h', all_recs)
 
     if ok:
-        print(f'[realtime] {ok}/{len(syms)} symbols updated (limit={limit}, concurrent)')
+        print(f'[realtime] {ok}/{len(syms)} symbols updated (limit={limit}, concurrent, exchange={exchange})')
 
     # fail-open 可见性: 连续未满额达阈值 → Telegram 告警一次, 满额复位
     global _fetch_fail_streak
@@ -134,10 +187,11 @@ def fetch_realtime_klines(limit=40):
     else:
         _fetch_fail_streak += 1
         if _fetch_fail_streak == _FETCH_FAIL_ALERT_AFTER:
+            target_name = 'api.hyperliquid.xyz' if exchange in ('hyperliquid', 'hl') else 'fapi.binance.com'
             _msg = (f'[data] K线拉取连续 {_fetch_fail_streak} 周期未满额 '
                     f'({ok}/{len(syms)}, 失败: {",".join(failed_syms) or "?"}) — '
                     f'引擎已退回旧数据运行 (fail-open, 65min 迟到门兜底); '
-                    f'请检查服务器到 fapi.binance.com 链路')
+                    f'请检查服务器到 {target_name} 链路')
             print(f'[realtime] ALERT: {_msg}')
             try:
                 from trading.alert import TelegramAlert
@@ -154,12 +208,22 @@ def cycle_hook():
 if __name__ == '__main__':
     from trading.engine import TradingEngine
 
-    api_key = os.getenv('BINANCE_API_KEY')
-    api_secret = os.getenv('BINANCE_API_SECRET')
+    exchange_type = (os.getenv('EXCHANGE_TYPE') or 'binance').lower()
 
-    if not api_key or not api_secret:
-        print("CRITICAL: BINANCE_API_KEY or BINANCE_API_SECRET not found in environment!")
-        sys.exit(1)
+    if exchange_type in ('hyperliquid', 'hl'):
+        agent_key = os.getenv('HL_AGENT_PRIVATE_KEY')
+        master_addr = os.getenv('HL_MASTER_ADDRESS')
+        if not agent_key or not master_addr:
+            print("CRITICAL: HL_AGENT_PRIVATE_KEY or HL_MASTER_ADDRESS not found in environment!")
+            sys.exit(1)
+        api_key = ''
+        api_secret = ''
+    else:
+        api_key = os.getenv('BINANCE_API_KEY')
+        api_secret = os.getenv('BINANCE_API_SECRET')
+        if not api_key or not api_secret:
+            print("CRITICAL: BINANCE_API_KEY or BINANCE_API_SECRET not found in environment!")
+            sys.exit(1)
 
     # C-wire 修复 (2026-08-22 验收打回#1): 启动时装载桥接池配置 —
     # 0 行 = 代码默认池 (SNDK/SPCX); N 行 = v2 桥接池。
@@ -204,12 +268,12 @@ if __name__ == '__main__':
     #   (三种订阅姿势x四类流全零推送, spot对照正常), 故采用 REST 流水线方案。
     #   异常短退避不崩; gate 带 timeout 兜底, 行为退化等价旧轮询。
     from trading.bar_watch import BarWatch
-    _bar_watch = BarWatch(sentinel_symbol=list(_ACTIVE_POOL)[0])
+    _bar_watch = BarWatch(sentinel_symbol=list(_ACTIVE_POOL)[0], exchange_type=exchange_type)
     _bar_watch.start()
-    print(f"[bar-watch] started: sentinel={_bar_watch.sentinel}")
+    print(f"[bar-watch] started: sentinel={_bar_watch.sentinel} (exchange={exchange_type})")
 
-    print("Starting REAL Trading Engine (Binance Futures, dual_mode_1h)...")
-    engine = TradingEngine(mode='real', api_key=api_key, api_secret=api_secret)
+    print(f"Starting REAL Trading Engine ({exchange_type.upper()}, dual_mode_1h)...")
+    engine = TradingEngine(mode='real', exchange=exchange_type, api_key=api_key, api_secret=api_secret)
     engine.pre_cycle_hook = cycle_hook
     engine.bar_gate = _bar_watch.wait_gate
     engine.run(interval=10)  # 兜底轮询周期 — 哨兵见新闭合bar时被提前唤醒

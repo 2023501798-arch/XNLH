@@ -40,7 +40,8 @@ import glob as _glob
 _TRADING_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', '*.py')))
 _FACTORS_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', 'factors', '*.py')))
 _CONFIG_GLOB = sorted(_glob.glob(os.path.join('quant', 'config', '*.py')))
-FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [
+_HL_GLOB = sorted(_glob.glob(os.path.join('quant', 'hl', '*.py')))
+FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
@@ -231,7 +232,7 @@ def main():
         # 2026-08-23: universe/ 下有 root 属主残留 (曾以 root 运行), ubuntu 身份 rm 失败
         # 留下中间态 — 必须 sudo 清空; mkdir 后 chown 归还 ubuntu, 否则 scp 上传写不进
         if not ssh('sudo rm -rf /opt/xnlh/quant /opt/xnlh/data && sudo mkdir -p '
-                   '/opt/xnlh/quant/trading /opt/xnlh/quant/data '
+                   '/opt/xnlh/quant/trading /opt/xnlh/quant/hl /opt/xnlh/quant/data '
                    '/opt/xnlh/quant/universe /opt/xnlh/quant/scripts '
                    '/opt/xnlh/quant/dashboard/templates /opt/xnlh/data/logs '
                    '&& sudo chown -R admin:admin /opt/xnlh/quant /opt/xnlh/data'):

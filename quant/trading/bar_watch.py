@@ -31,18 +31,44 @@ class BarWatch:
     """哨兵流水线: 持续在途请求哨兵标的, 新闭合bar出现即唤醒主循环。"""
 
     def __init__(self, sentinel_symbol, db_path=None,
-                 on_new_bar=None, poll_floor=0.05):
+                 on_new_bar=None, poll_floor=0.05,
+                 exchange_type=None, testnet=False, hl_api_url=None):
         """
         Args:
-            sentinel_symbol: 哨兵标的 (如 'SAMSUNG'); 其 1H bar 边界与全池一致
+            sentinel_symbol: 哨兵标的 (如 'SAMSUNG' 或 'ARM'); 其 1H bar 边界与全池一致
             db_path: alpha_os.db 路径 (预留; 当前唤醒即可, 入库由 pre_cycle 完成)
             on_new_bar: 新bar回调 (可选; 默认仅置位事件)
             poll_floor: 相邻请求最小间隔秒 (限流保险, 默认50ms)
+            exchange_type: 'binance' 或 'hyperliquid' / 'hl' (未传则自动读取环境变量 EXCHANGE_TYPE)
+            testnet: 是否使用测试网 (仅 HL 模式有效)
+            hl_api_url: HL Info API URL 覆盖 (可选)
         """
         self.sentinel = sentinel_symbol.upper()
         self.db_path = db_path
         self.on_new_bar = on_new_bar
         self.poll_floor = poll_floor
+        self.exchange_type = (exchange_type or os.getenv('EXCHANGE_TYPE', 'binance')).lower()
+        self.testnet = testnet or (os.getenv('HL_TESTNET', '').lower() in ('1', 'true', 'yes'))
+
+        if hl_api_url:
+            self.hl_api_url = hl_api_url
+        elif self.testnet:
+            self.hl_api_url = 'https://api.hyperliquid-testnet.xyz/info'
+        else:
+            self.hl_api_url = 'https://api.hyperliquid.xyz/info'
+
+        self._resolver = None
+        if self.exchange_type in ('hyperliquid', 'hl'):
+            try:
+                from quant.hl.symbols import get_symbol_resolver
+                self._resolver = get_symbol_resolver()
+            except Exception:
+                try:
+                    from hl.symbols import get_symbol_resolver
+                    self._resolver = get_symbol_resolver()
+                except Exception:
+                    self._resolver = None
+
         self.prices = {}                       # 哨兵实时价 (forming close)
         self.closed_ts = None                  # 最新已见闭合bar open_ms
         self._new_bar = threading.Event()
@@ -71,32 +97,60 @@ class BarWatch:
 
     # ---------- 内部 ----------
     def _fetch_sentinel(self):
-        """limit=2: [上一根(已闭合), 当前(forming)]。返回 fapi 原始行列表。"""
+        """抓取哨兵标的最新状态, 返回 (closed_open_ms, forming_price)。"""
+        if self.exchange_type in ('hyperliquid', 'hl'):
+            return self._fetch_sentinel_hl()
+        return self._fetch_sentinel_binance()
+
+    def _fetch_sentinel_binance(self):
+        """Binance fapi: limit=2 [上一根(已闭合), 当前(forming)]。"""
         url = f'{FAPI_KLINES}?symbol={self.sentinel}USDT&interval=1h&limit=2'
         resp = self._session.get(url, timeout=(5, 10))
         resp.raise_for_status()
         rows = resp.json()
         if not isinstance(rows, list) or len(rows) < 2:
             raise ValueError(f'bad klines payload: {str(rows)[:60]}')
-        return rows
+        forming_price = float(rows[-1][4])
+        closed_open_ms = int(rows[-2][0])
+        return closed_open_ms, forming_price
+
+    def _fetch_sentinel_hl(self):
+        """Hyperliquid L1 info: POST candleSnapshot 过去 3 小时。"""
+        api_name = self._resolver.to_api_name(self.sentinel) if self._resolver else self.sentinel
+        now_ms = int(time.time() * 1000)
+        start_ms = now_ms - (3 * 3600 * 1000)
+        payload = {
+            "type": "candleSnapshot",
+            "req": {
+                "coin": api_name,
+                "interval": "1h",
+                "startTime": start_ms,
+                "endTime": now_ms,
+            },
+        }
+        resp = self._session.post(self.hl_api_url, json=payload, timeout=(5, 10))
+        resp.raise_for_status()
+        rows = resp.json()
+        if not isinstance(rows, list) or len(rows) < 2:
+            raise ValueError(f'bad HL candle payload: {str(rows)[:60]}')
+        # rows[-1] 为当前 forming bar, rows[-2] 为最新已闭合 bar
+        forming_price = float(rows[-1].get("c", 0.0))
+        closed_open_ms = int(rows[-2].get("t", 0))
+        return closed_open_ms, forming_price
 
     def _run_loop(self):
         backoff = 0.4
         while not self._stop.is_set():
             try:
-                rows = self._fetch_sentinel()
+                closed_open_ms, forming_price = self._fetch_sentinel()
                 self.stats['polls'] += 1
-                # forming bar 的收盘价 = 哨兵实时价 (顺带喂 prices)
-                try:
-                    self.prices[self.sentinel] = float(rows[-1][4])
-                except (TypeError, ValueError, IndexError):
-                    pass
-                # 最新已闭合 bar = 倒数第二根
-                closed_open_ms = int(rows[-2][0])
+                if forming_price is not None:
+                    self.prices[self.sentinel] = forming_price
+
                 if self.closed_ts is None:
                     self.closed_ts = closed_open_ms     # 首轮: 仅建基线
                     print(f'[bar-watch] baseline closed_bar='
-                          f'{closed_open_ms}')
+                          f'{closed_open_ms} (mode={self.exchange_type})')
                 elif closed_open_ms > self.closed_ts:
                     # 新闭合 bar 出现于返回 payload — 瞬间响应
                     prev = self.closed_ts
@@ -106,7 +160,7 @@ class BarWatch:
                     print(f'[bar-watch] NEW CLOSED BAR {self.sentinel} '
                           f'{prev} -> {closed_open_ms} '
                           f'(latency {time.time()*1000 - (closed_open_ms + 3600000):.0f}ms '
-                          f'after boundary)', flush=True)
+                          f'after boundary, mode={self.exchange_type})', flush=True)
                     if self.on_new_bar:
                         try:
                             self.on_new_bar(closed_open_ms)

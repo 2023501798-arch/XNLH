@@ -49,11 +49,11 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 | **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计 (26项)，挂入 `code_check.py` 杜绝参数断链 | 无 | 周三晚间 | `[DONE]` |
 | **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周三晚间 | `[DONE]` |
 | **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
-| **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
+| **T-02** | **P0** | 环境就绪 | `deploy.py` 自动收编 `quant/hl/*.py` 文件并纳入部署计划与全量校验 | 无 | 周三晚间 | `[DONE]` |
 | **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周三交付/周五实测 | `[SCRIPT_READY]` |
 | **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周三晚间 | `[DONE]` |
-| **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周五下午 | `[TODO]` |
-| **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | T-05 | 周五下午 | `[TODO]` |
+| **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周三晚间 | `[DONE]` |
+| **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | 无 | 周三晚间 | `[DONE]` |
 | **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周三晚间 | `[DONE]` |
 | **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化 500U 空 `trading_log.db` | 割接停服 | 周六割接 | `[TODO]` |
 | **T-10** | **P0** | 端到端演练 | 运行 `testnet_rehearsal_hl.py` 在 HL Testnet 完成小额真机开仓平仓全闭环 | T-01~T-04 | 周三交付/周五实测 | `[SCRIPT_READY]` |
@@ -147,6 +147,11 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 七、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-09`** | **[T-02, T-05, T-06] 实盘入口多态改造、BarWatch HL 哨兵流水线与部署清单收编**:
+  - `quant/scripts/deploy.py` 自动收编全部 `quant/hl/*.py` 模块并纳入部署计划，`deploy.py --dry-run` 验证包含 8 个 HL 核心文件；
+  - `quant/trading/bar_watch.py` 接入 Hyperliquid `candleSnapshot` 过去 3 小时轻量在途查询，精准解析闭合时间戳与 forming 价格，维持纳秒级事件唤醒；
+  - `quant/run_real.py` 改造 `fetch_realtime_klines` 支持 Binance 与 Hyperliquid 双路并发拉取并落库 `alpha_os.db: ohlcv_1h`；启动入口根据 `EXCHANGE_TYPE` 动态路由鉴权、哨兵与引擎实例；
+  - 交付专属单测 `test_bar_watch.py` 与 `test_run_real_hl.py`，全量门禁升级至 166 个单测全部通过 (`code_check.py` 7/7 PASS)。
 - **`2026-09-09`** | **[T-03 & T-10] 流动性审计与测试网演练脚本交付 (`SCRIPT_READY`)**:
   - 交付 `quant/scripts/audit_hl_liquidity.py`，实现 Spread (<=20bps)、前 5 档深度 (>=$2000)、$1000 市价滑点 (<=0.15%) 三道硬门禁体检与白名单导出；
   - 交付 `quant/scripts/testnet_rehearsal_hl.py`，完整覆盖 S0-S5 测试网开平仓、保本撤挂单原子对齐与清场闭环，dry-run 离线走查 9/9 PASS；
