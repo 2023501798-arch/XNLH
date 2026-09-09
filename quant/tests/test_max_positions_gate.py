@@ -66,3 +66,11 @@ def test_flat_exit_not_blocked_by_cap(rc):
     )
     intents = rc.approve([flat], current_positions=existing, daily_pnl_pct=0)
     assert len(intents) == 1 and intents[0].direction == Direction.FLAT
+
+
+def test_risk_controller_loads_max_positions_from_config():
+    """验证 RiskController 默认自动从 strategy_config 读取 max_positions=5。"""
+    ctrl = RiskController()
+    assert ctrl.max_positions == 5
+    assert ctrl.portfolio_manager.max_concurrent_positions == 5
+

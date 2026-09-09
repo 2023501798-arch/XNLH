@@ -19,7 +19,7 @@ def _get_db_path(db_path):
     return db_path
 
 class RiskController:
-    def __init__(self, db_path=None, max_position_pct=0.80, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=2, max_portfolio_exposure=1.0, be_threshold=None, be_buffer=None):
+    def __init__(self, db_path=None, max_position_pct=0.80, max_daily_loss_pct=0.05, min_rolling_ic=0.05, max_positions=5, max_portfolio_exposure=1.0, be_threshold=None, be_buffer=None):
         from trading.portfolio_manager import PortfolioRiskManager
         self.db_path = _get_db_path(db_path)
         self.max_position_pct = max_position_pct
@@ -29,7 +29,7 @@ class RiskController:
         self.max_portfolio_exposure = max_portfolio_exposure
         self.portfolio_manager = PortfolioRiskManager(
             max_portfolio_exposure=max_portfolio_exposure,
-            max_concurrent_positions=max_positions,
+            max_concurrent_positions=self.max_positions,
             max_single_pos_weight=max_position_pct
         )
         # dual_mode_1h 冻结参数 — I-2: 单一事实源 strategy_config (v2.0)。
@@ -44,6 +44,10 @@ class RiskController:
         self.default_timeout = _rp.get('max_hold_hours', 3)
         self.default_be_threshold = be_threshold if be_threshold is not None else 0.0
         self.default_be_buffer = be_buffer if be_buffer is not None else 0.002
+        if 'max_positions' in _rp:
+            self.max_positions = int(_rp['max_positions'])
+            self.portfolio_manager.max_concurrent_positions = self.max_positions
+
 
     def approve(self, targets, current_positions=None, daily_pnl_pct=0, total_capital=1000.0, available_margin=1000.0):
         if current_positions is None:

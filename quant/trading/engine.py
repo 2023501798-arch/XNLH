@@ -99,8 +99,10 @@ class TradingEngine:
         self.risk.default_be_threshold = self.active_config.risk_params.get('be_threshold', 0.015)
         self.risk.default_be_buffer = self.active_config.risk_params.get('be_buffer', 0.002)
         self.risk.max_position_pct = self.active_config.allocation_params.get('max_position_pct', 0.80)
+        self.risk.max_positions = self.active_config.risk_params.get('max_positions', 5)
         # P2: 同步 portfolio_manager 上限 — 否则其默认 0.40 会把单仓砍半
         self.risk.portfolio_manager.max_single_pos_weight = self.risk.max_position_pct
+        self.risk.portfolio_manager.max_concurrent_positions = self.risk.max_positions
         
         # Inject Portfolio Weights
         if 'weights' in self.active_config.allocation_params:
