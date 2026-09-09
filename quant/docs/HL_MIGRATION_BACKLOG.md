@@ -133,14 +133,49 @@
 
 ### Phase 8: Web 终端视觉细节修缮 (UI Polish & Toast Restore)
 13. **[T-13] Web 面板开平仓 Toast 样式还原 (Panel Toast CSS Fix)**
-    - 涉及文件: `quant/dashboard/static/panel.css`, `quant/dashboard/templates/terminal_v6.html`
+    - 涉及文件: `quant/dashboard/static/css/panel.css`, `quant/dashboard/templates/terminal_v6.html`
     - 诊断结论与证据链:
       - 容器与触发逻辑完好：`terminal_v6.html` L26 容器 `<div id="toast-container">` 正常存在，`panel.js` L1224 `showToast()` 正常构建 `.toast` 元素并挂载；
-      - 样式缺失：UI 2.5K 重装修后 `panel.css` 里 `rg "toast"` 零命中（`#toast-container`、`.toast`、`.toast-icon/-body/-title/-detail` 定位与动画样式缺失）；
-      - 结果：JS 塞入的开平仓提示缺少 CSS 包装，直接在页面最顶端裸奔呈现为原生大白字（▲ 开仓 / ▼ 平仓）。
-    - 修复动作 (待割接后择机修缮，当前不动生产文件):
-      - 在 `panel.css` 补回 `#toast-container` 固定定位（右上角 `top: 20px; right: 20px;`）、`.toast` 毛玻璃半透卡片、圆角、入场/退场滑入滑动动画，并按 `.open` / `.close` 分辨状态色；
-      - 历史提交 `9bf6138`（完整 UI 重装前）保留有原版 toast 样式，可作为参考无损复刻。
+      - 样式缺失：UI 2.5K 重装修单文件拆分解耦后（commit `c646f76`），`panel.css` 里 `rg "toast"` 零命中（`#toast-container`、`.toast`、`.toast-icon/-body/-title/-detail` 定位与动画样式整段遗漏）；
+      - 结果：JS 塞入的开平仓提示缺少 CSS 包装，直接在页面最顶端裸奔呈现为无样式的原生大白字（▲ 开仓 / ▼ 平仓）。
+    - 修复动作 (周六待办，已从 Git 提交 `c646f76~1` 完整提取原版样式，周六直接补入 `panel.css`):
+      ```css
+      /* === TOAST RESTORATION (周六迁移直接粘贴) === */
+      #toast-container {
+        position: fixed; top: 60px; right: 20px; z-index: 1000;
+        display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+      }
+      .toast {
+        background: rgba(18, 22, 30, 0.85);
+        backdrop-filter: blur(12px);
+        -webkit-backdrop-filter: blur(12px);
+        border: 1px solid var(--border); border-radius: 4px;
+        padding: 12px 16px; min-width: 260px; max-width: 340px;
+        display: flex; align-items: flex-start; gap: 10px;
+        animation: toast-in .4s cubic-bezier(0.1,0.8,0.3,1) forwards;
+        box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+      }
+      @keyframes toast-in {
+        0% { transform: translateX(400px); opacity: 0; }
+        100% { transform: translateX(0); opacity: 1; }
+      }
+      @keyframes toast-out {
+        0% { transform: translateX(0); opacity: 1; }
+        100% { transform: translateX(400px); opacity: 0; }
+      }
+      .toast.out { animation: toast-out .3s ease-in forwards; }
+      .toast.open { border-left: 3px solid var(--green); }
+      .toast.close { border-left: 3px solid var(--red); }
+      .toast.info { border-left: 3px solid var(--cyan); }
+      .toast-icon { font-size: 16px; font-weight: 700; line-height: 1; }
+      .toast.open .toast-icon { color: var(--green); }
+      .toast.close .toast-icon { color: var(--red); }
+      .toast.info .toast-icon { color: var(--cyan); }
+      .toast-body { flex: 1; }
+      .toast-title { font-size: 12px; font-weight: 700; color: #ccc; letter-spacing: 0.5px; margin-bottom: 2px; }
+      .toast-detail { font-size: 11px; color: var(--text2); line-height: 1.4; }
+      ```
+
 
 ---
 
