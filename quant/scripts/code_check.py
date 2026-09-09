@@ -1,14 +1,14 @@
 """
 Code Check — 一键代码检验门禁 (git 前必跑)
 ============================================
-聚合六道检查, 任一失败退出码非零:
-  1. BLIND    v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
-  2. DATA     四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
-  3. SYNTAX   全活跃 Python 文件 ast.parse
-  4. F821     ruff 未定义名称扫描 (py_compile 查不出 NameError;
-              C-1 与 V24.2 两次成交路径漏网均属此类, 验收强制要求)
-  5. TESTS    pytest quant/tests (真测试套件)
-  6. INTEGRAT 选股<->交易全链 verify_integration.py (EXIT=0)
+聚合七道检查, 任一失败退出码非零:
+  1. BLIND       v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
+  2. DATA        四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
+  3. SYNTAX      全活跃 Python 文件 ast.parse
+  4. F821        ruff 未定义名称扫描 (py_compile 查不出 NameError)
+  5. PARAM_AUDIT 白盒参数一致性与跨端同源审计 (T-14 杜绝默认值断链)
+  6. TESTS       pytest quant/tests (真测试套件)
+  7. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
 """
 import ast
 import os
@@ -68,6 +68,14 @@ def check_f821():
         return
     bad = [l for l in out.splitlines() if 'F821' in l]
     record('F821', ok and not bad, (str(len(bad)) + ' undefined') if bad else 'all clean')
+
+
+def check_param_audit():
+    """T-14: 白盒参数一致性审计。验证 RiskController/TradingEngine 默认值与 presets 100% 同源对齐。"""
+    ok, out = sh(f'"{sys.executable}" quant/scripts/param_audit.py')
+    lines = [l.strip() for l in out.splitlines() if '审计' in l or '吻合' in l or '失败' in l]
+    detail = lines[-1] if lines else ('ok' if ok else 'failed')
+    record('PARAM_AUDIT', ok, detail)
 
 
 def check_tests():
@@ -154,6 +162,7 @@ if __name__ == '__main__':
     check_data()
     check_syntax()
     check_f821()
+    check_param_audit()
     check_tests()
     check_integration()
     print('=' * 70)

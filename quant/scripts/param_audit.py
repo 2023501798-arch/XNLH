@@ -1,0 +1,169 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Parameter Audit — 运行时白盒参数一致性审计脚本 (T-14)
+=====================================================
+背景: 历史曾发生因各层构造入参分散默认值且缺乏断言，导致 RiskController 默认
+     max_positions=2 覆盖了 strategy_config 中的 5，引发实盘并发信号丢弃。
+功能:
+  1. 实例化 RiskController (无实参) 断言生产风控默认值与配置 100% 对齐
+  2. 实例化 TradingEngine (shadow 模式) 断言各子系统动态注入与组合管理上限同步
+  3. 审计 strategy_config.CURRENT_VERSION 冻结参数完整性
+  4. 审计 backtest.presets.DUAL_MODE_V20 回测冻结参数完整性
+  5. 严格断言实盘侧与回测侧对应参数逐比特全等 (Cross-Domain Parity)
+  6. 挂入 quant/scripts/code_check.py 门禁，任何漂移一票否决阻止上线
+
+用法:
+  python quant/scripts/param_audit.py
+"""
+
+import sys
+import os
+from pathlib import Path
+from typing import List, Tuple
+
+# 强制 UTF-8 输出
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+# 路径对齐
+_HERE = Path(__file__).resolve().parent
+_QUANT_DIR = _HERE.parent
+_PROJECT_DIR = _QUANT_DIR.parent
+
+for p in [str(_QUANT_DIR), str(_PROJECT_DIR)]:
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+AUDIT_RESULTS: List[Tuple[str, bool, str]] = []
+
+
+def record(check_name: str, passed: bool, detail: str = ""):
+    AUDIT_RESULTS.append((check_name, passed, detail))
+    flag = "PASS ✅" if passed else "FAIL ❌"
+    print(f"  [{flag}] {check_name:<40} {detail}")
+
+
+def run_audit() -> bool:
+    print("=" * 78)
+    print("  🔍 XNLH 运行时白盒参数一致性审计 (Parameter Whitebox Audit)")
+    print("=" * 78)
+
+    all_passed = True
+
+    # 1. 导入权威事实源
+    try:
+        from trading.strategy_config import CURRENT_VERSION
+        from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
+        record("IMPORT_AUTHORITATIVE_PRESETS", True, "strategy_config ↔ presets 模块导入成功")
+    except Exception as e:
+        record("IMPORT_AUTHORITATIVE_PRESETS", False, f"导入异常: {e}")
+        return False
+
+    # 2. 审计 RiskController 默认构造 (无参实例化)
+    try:
+        from trading.risk import RiskController
+        ctrl = RiskController()
+
+        ok_max_pos = ctrl.max_positions == 5
+        record("RISK_CTRL_DEFAULT_MAX_POS", ok_max_pos, f"max_positions={ctrl.max_positions} (期望: 5)")
+
+        ok_sl = abs(ctrl.default_sl - 0.03) < 1e-6
+        record("RISK_CTRL_DEFAULT_SL", ok_sl, f"default_sl={ctrl.default_sl} (期望: 0.03)")
+
+        ok_trailing = abs(ctrl.default_trailing - 0.015) < 1e-6
+        record("RISK_CTRL_DEFAULT_TRAILING", ok_trailing, f"default_trailing={ctrl.default_trailing} (期望: 0.015)")
+
+        ok_be_thresh = abs(ctrl.default_be_threshold - 0.015) < 1e-6
+        record("RISK_CTRL_DEFAULT_BE_THRESH", ok_be_thresh, f"default_be_threshold={ctrl.default_be_threshold} (期望: 0.015)")
+
+        ok_be_buffer = abs(ctrl.default_be_buffer - 0.002) < 1e-6
+        record("RISK_CTRL_DEFAULT_BE_BUFFER", ok_be_buffer, f"default_be_buffer={ctrl.default_be_buffer} (期望: 0.002)")
+
+        ok_timeout = ctrl.default_timeout == 3
+        record("RISK_CTRL_DEFAULT_TIMEOUT", ok_timeout, f"default_timeout={ctrl.default_timeout} (期望: 3)")
+
+        ok_pm_sync = ctrl.portfolio_manager.max_concurrent_positions == 5
+        record("RISK_CTRL_PM_MAX_POS_SYNC", ok_pm_sync, f"pm.max_concurrent_positions={ctrl.portfolio_manager.max_concurrent_positions} (期望: 5)")
+    except Exception as e:
+        record("RISK_CONTROLLER_AUDIT", False, f"RiskController 实例化异常: {e}")
+
+    # 3. 审计 TradingEngine 运行时参数动态注入
+    try:
+        from trading.engine import TradingEngine
+        engine = TradingEngine(mode="shadow")
+
+        ok_eng_max_pos = engine.risk.max_positions == 5
+        record("ENGINE_INJECT_RISK_MAX_POS", ok_eng_max_pos, f"engine.risk.max_positions={engine.risk.max_positions} (期望: 5)")
+
+        ok_eng_pm_sync = engine.risk.portfolio_manager.max_concurrent_positions == 5
+        record("ENGINE_INJECT_PM_MAX_POS", ok_eng_pm_sync, f"engine.pm.max_concurrent_positions={engine.risk.portfolio_manager.max_concurrent_positions} (期望: 5)")
+
+        ok_eng_sl = abs(engine.risk.default_sl - 0.03) < 1e-6
+        record("ENGINE_INJECT_RISK_SL", ok_eng_sl, f"engine.risk.default_sl={engine.risk.default_sl} (期望: 0.03)")
+
+        ok_eng_tp = abs(engine.risk.default_tp - 0.15) < 1e-6
+        record("ENGINE_INJECT_RISK_TP", ok_eng_tp, f"engine.risk.default_tp={engine.risk.default_tp} (期望: 0.15)")
+
+        ok_eng_trailing = abs(engine.risk.default_trailing - 0.015) < 1e-6
+        record("ENGINE_INJECT_RISK_TRAILING", ok_eng_trailing, f"engine.risk.default_trailing={engine.risk.default_trailing} (期望: 0.015)")
+
+        ok_eng_be_thresh = abs(engine.risk.default_be_threshold - 0.015) < 1e-6
+        record("ENGINE_INJECT_RISK_BE_THRESH", ok_eng_be_thresh, f"engine.risk.default_be_threshold={engine.risk.default_be_threshold} (期望: 0.015)")
+
+        ok_eng_alpha_hold = engine.alpha.hold_hours == 3
+        record("ENGINE_INJECT_ALPHA_HOLD", ok_eng_alpha_hold, f"engine.alpha.hold_hours={engine.alpha.hold_hours} (期望: 3)")
+
+        ok_eng_alpha_wick = abs(engine.alpha.wick_threshold - 0.38) < 1e-6
+        record("ENGINE_INJECT_ALPHA_WICK", ok_eng_alpha_wick, f"engine.alpha.wick_threshold={engine.alpha.wick_threshold} (期望: 0.38)")
+
+        ok_eng_alpha_body = abs(engine.alpha.body_threshold - 0.55) < 1e-6
+        record("ENGINE_INJECT_ALPHA_BODY", ok_eng_alpha_body, f"engine.alpha.body_threshold={engine.alpha.body_threshold} (期望: 0.55)")
+    except Exception as e:
+        record("TRADING_ENGINE_AUDIT", False, f"TradingEngine 实例化异常: {e}")
+
+    # 4. 跨端事实源严格对齐 (strategy_config vs presets)
+    rp = CURRENT_VERSION.risk_params
+    fp = CURRENT_VERSION.factor_params
+
+    parity_sl = abs(rp["fixed_sl"] - DUAL_MODE_V20["fixed_sl"]) < 1e-6
+    record("PARITY_FIXED_SL", parity_sl, f"real={rp['fixed_sl']} == bt={DUAL_MODE_V20['fixed_sl']}")
+
+    parity_trailing = abs(rp["trailing_sl"] - DUAL_MODE_V20["trailing_sl"]) < 1e-6
+    record("PARITY_TRAILING_SL", parity_trailing, f"real={rp['trailing_sl']} == bt={DUAL_MODE_V20['trailing_sl']}")
+
+    parity_be_thresh = abs(rp["be_threshold"] - DUAL_MODE_V20["be_threshold"]) < 1e-6
+    record("PARITY_BE_THRESHOLD", parity_be_thresh, f"real={rp['be_threshold']} == bt={DUAL_MODE_V20['be_threshold']}")
+
+    parity_be_buffer = abs(rp["be_buffer"] - DUAL_MODE_V20["be_buffer"]) < 1e-6
+    record("PARITY_BE_BUFFER", parity_be_buffer, f"real={rp['be_buffer']} == bt={DUAL_MODE_V20['be_buffer']}")
+
+    parity_tp = abs(rp["take_profit"] - DUAL_MODE_V20["take_profit"]) < 1e-6
+    record("PARITY_TAKE_PROFIT", parity_tp, f"real={rp['take_profit']} == bt={DUAL_MODE_V20['take_profit']}")
+
+    parity_timeout = rp["max_hold_hours"] == DUAL_MODE_V20["max_hold"]
+    record("PARITY_TIMEOUT_HOURS", parity_timeout, f"real={rp['max_hold_hours']} == bt={DUAL_MODE_V20['max_hold']}")
+
+    parity_hold = fp["hold_hours"] == DUAL_MODE_V20_SIGNAL["hold_hours"]
+    record("PARITY_SIGNAL_HOLD", parity_hold, f"real={fp['hold_hours']} == bt={DUAL_MODE_V20_SIGNAL['hold_hours']}")
+
+    parity_wick = abs(fp["wick_threshold"] - DUAL_MODE_V20_SIGNAL["wick_threshold"]) < 1e-6
+    record("PARITY_SIGNAL_WICK", parity_wick, f"real={fp['wick_threshold']} == bt={DUAL_MODE_V20_SIGNAL['wick_threshold']}")
+
+    parity_body = abs(fp["body_threshold"] - DUAL_MODE_V20_SIGNAL["body_threshold"]) < 1e-6
+    record("PARITY_SIGNAL_BODY", parity_body, f"real={fp['body_threshold']} == bt={DUAL_MODE_V20_SIGNAL['body_threshold']}")
+
+    # 汇总
+    print("-" * 78)
+    failed = [name for name, passed, _ in AUDIT_RESULTS if not passed]
+    if failed:
+        print(f"  ❌ 审计未通过: {len(failed)} 项失败: {failed}")
+        return False
+    print(f"  🎉 审计全部通过: {len(AUDIT_RESULTS)}/{len(AUDIT_RESULTS)} 项参数 100% 吻合！实盘与回测无断链。")
+    print("=" * 78)
+    return True
+
+
+if __name__ == "__main__":
+    success = run_audit()
+    sys.exit(0 if success else 1)

@@ -236,7 +236,8 @@ def test_r6_equity_cleanup_preserves_daily_baseline():
 
 def _mk_risk():
     from trading.risk import RiskController
-    return RiskController()
+    # 2026-08-16 历史出场用例针对传统纯 trailing 语义，锁定 be_threshold=0.0 验证兜底与边界
+    return RiskController(be_threshold=0.0)
 
 
 def _pos(side='long', entry=100.0, peak=None, stop=None, entry_dt=None):

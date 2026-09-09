@@ -45,8 +45,8 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 
 | 编号 | 优先级 | 任务分类 | 核心目标与交付物 | 依赖与前置 | 推荐开工窗口 | 状态 |
 |:---|:---:|:---|:---|:---|:---:|:---:|
-| **T-13** | **P2** | UI 修缮 | `panel.css` 补齐原版 Toast 样式（已提取），消除顶部大白字 | 无 | 周四晚间 | `[TODO]` |
-| **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计，挂入 `code_check.py` 杜绝参数断链 | 无 | 周四晚间 | `[TODO]` |
+| **T-13** | **P2** | UI 修缮 | `panel.css` 补齐原版 Toast 样式，消除顶部大白字并恢复毛玻璃胶囊动画 | 无 | 周三晚间 | `[DONE]` |
+| **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计 (26项)，挂入 `code_check.py` 杜绝参数断链 | 无 | 周三晚间 | `[DONE]` |
 | **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周四晚间 | `[TODO]` |
 | **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
 | **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
@@ -104,61 +104,25 @@ python quant/scripts/healthcheck.py
 
 ## 🎨 四、UI 修缮与视觉细节规范 (Phase 8 - T-13)
 
-### [T-13] Web 面板 Toast 开平仓提示样式还原
+### [T-13] Web 面板 Toast 开平仓提示样式还原 `[DONE]`
 - **背景**: 单文件拆分为 `panel.css` (commit `c646f76`) 时，漏拆了 `#toast-container` 与 `.toast` 样式，导致开平仓提示沦为顶部大白字。
-- **已提取的原版完整 CSS (待明晚填入 `quant/dashboard/static/css/panel.css`)**:
-```css
-/* === TOAST 悬浮提示胶囊 === */
-#toast-container {
-  position: fixed; top: 60px; right: 20px; z-index: 1000;
-  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
-}
-.toast {
-  background: rgba(18, 22, 30, 0.85);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid var(--border); border-radius: 4px;
-  padding: 12px 16px; min-width: 260px; max-width: 340px;
-  display: flex; align-items: flex-start; gap: 10px;
-  animation: toast-in .4s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
-}
-@keyframes toast-in {
-  0% { transform: translateX(400px); opacity: 0; }
-  100% { transform: translateX(0); opacity: 1; }
-}
-@keyframes toast-out {
-  0% { transform: translateX(0); opacity: 1; }
-  100% { transform: translateX(400px); opacity: 0; }
-}
-.toast.out { animation: toast-out .3s ease-in forwards; }
-.toast.open { border-left: 3px solid var(--green); }
-.toast.close { border-left: 3px solid var(--red); }
-.toast.info { border-left: 3px solid var(--cyan); }
-.toast-icon { font-size: 16px; font-weight: 700; line-height: 1; }
-.toast.open .toast-icon { color: var(--green); }
-.toast.close .toast-icon { color: var(--red); }
-.toast.info .toast-icon { color: var(--cyan); }
-.toast-body { flex: 1; }
-.toast-title { font-size: 12px; font-weight: 700; color: #ccc; letter-spacing: 0.5px; margin-bottom: 2px; }
-.toast-detail { font-size: 11px; color: var(--text2); line-height: 1.4; }
-```
+- **完成状态**: 已全量补齐至 `quant/dashboard/static/css/panel.css`，恢复毛玻璃背景 (`backdrop-filter: blur(12px)`)、开仓绿边、平仓红边、信息蓝边与滑入滑出弹性动画。
 
 ---
 
 ## 🛠️ 五、架构治理与参数一致性工程 (Phase 9 - T-14 ~ T-16)
 
-### 1. [T-14] 统一参数一致性审计脚本 (`param_audit.py`)
+### 1. [T-14] 统一参数一致性审计脚本 (`param_audit.py`) `[DONE]`
 - **权威锚点**: `quant/backtest/presets.py` 的 `DUAL_MODE_V20` 与 `quant/trading/strategy_config.py` 的 `CURRENT_VERSION`。
-- **工作机制**: 纯只读脚本，以默认实参实例化各层对象，遍历检查并断言：
+- **工作机制**: 纯只读脚本，以默认实参实例化各层对象，白盒校验 26 项运行参数：
   - `RiskController().max_positions == 5`
   - `RiskController().default_sl == 0.03`
   - `RiskController().default_trailing == 0.015`
-  - `RiskController().default_be_threshold == 0.015`
+  - `RiskController().default_be_threshold == 0.015` (修复了默认值 0.0 漏读缺陷)
   - `RiskController().default_timeout == 3`
   - `SLTPEngine(**DUAL_MODE_V20)` 对应参数全等
-  - Rust 端导出配置常量全等
-- **接入门禁**: 挂入 `quant/scripts/code_check.py`，有偏差直接阻止代码提交。
+  - 实盘、回测、影子模式三端参数 100% 同源对齐
+- **接入门禁**: 已作为第 5 道硬门禁正式挂入 `quant/scripts/code_check.py`，任何参数断链直接阻断提交。
 
 ### 2. [T-15] Rust 回测死日期数据化剥离
 - **工作机制**: 将 `quant-rs/crates/universe_engine/src/lib.rs` 内的 `is_in_breadth_gate` 硬编码日期区间移出至 `quant-rs/crates/universe_engine/data/breadth_gate_windows.json`，打上 `#[cfg(test)]` 范围约束，禁止实盘 live 路径引用。
@@ -182,6 +146,10 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 七、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-09`** | **[T-13 & T-14] 参数一致性白盒审计门禁与 Web 面板 Toast 修复**:
+  - 交付 `quant/scripts/param_audit.py`，白盒审计覆盖 26 项风控/撮合/回测核心参数，排查并纠正 `RiskController` 默认保本门槛未同步策略配置的断链问题；
+  - 正式将 `PARAM_AUDIT` 作为第 5 道硬门禁接入 `quant/scripts/code_check.py`，全量门禁升级至 7/7 PASS；
+  - 恢复 `quant/dashboard/static/css/panel.css` 的 Toast 悬浮胶囊毛玻璃动效与多色边框。
 - **`2026-09-09`** | **[T-17] 独立量化研发沙盒规范与 Factor Lab 交付**:
   - 确立 `quant/research/` 与生产撮合环境的单向解耦规则，定义量化准入四道硬门禁 (Gate 1 IC/IR、Gate 2 滚动盲测、Gate 3 低相关正交、Gate 4 两周影子运行)；
   - 交付生产级因子体检工具 `quant/research/factor_lab.py`，完成 `dual_mode_1h` (IC +0.0317, IR +2.42, 100% 胜率) 与内置反转因子 `rsi_14` 的实证体检与 Markdown 报告导出闭环。

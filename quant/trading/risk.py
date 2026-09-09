@@ -42,8 +42,8 @@ class RiskController:
         self.default_tp = _rp.get('take_profit', 0.15)
         self.default_trailing = _rp.get('trailing_sl', 0.015)
         self.default_timeout = _rp.get('max_hold_hours', 3)
-        self.default_be_threshold = be_threshold if be_threshold is not None else 0.0
-        self.default_be_buffer = be_buffer if be_buffer is not None else 0.002
+        self.default_be_threshold = be_threshold if be_threshold is not None else _rp.get('be_threshold', 0.015)
+        self.default_be_buffer = be_buffer if be_buffer is not None else _rp.get('be_buffer', 0.002)
         if 'max_positions' in _rp:
             self.max_positions = int(_rp['max_positions'])
             self.portfolio_manager.max_concurrent_positions = self.max_positions
