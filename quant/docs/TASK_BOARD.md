@@ -47,7 +47,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 |:---|:---:|:---|:---|:---|:---:|:---:|
 | **T-13** | **P2** | UI 修缮 | `panel.css` 补齐原版 Toast 样式，消除顶部大白字并恢复毛玻璃胶囊动画 | 无 | 周三晚间 | `[DONE]` |
 | **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计 (26项)，挂入 `code_check.py` 杜绝参数断链 | 无 | 周三晚间 | `[DONE]` |
-| **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周四晚间 | `[TODO]` |
+| **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周三晚间 | `[DONE]` |
 | **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
 | **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
 | **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周五下午 | `[TODO]` |
@@ -124,8 +124,9 @@ python quant/scripts/healthcheck.py
   - 实盘、回测、影子模式三端参数 100% 同源对齐
 - **接入门禁**: 已作为第 5 道硬门禁正式挂入 `quant/scripts/code_check.py`，任何参数断链直接阻断提交。
 
-### 2. [T-15] Rust 回测死日期数据化剥离
-- **工作机制**: 将 `quant-rs/crates/universe_engine/src/lib.rs` 内的 `is_in_breadth_gate` 硬编码日期区间移出至 `quant-rs/crates/universe_engine/data/breadth_gate_windows.json`，打上 `#[cfg(test)]` 范围约束，禁止实盘 live 路径引用。
+### 2. [T-15] Rust 回测死日期数据化剥离 `[DONE]`
+- **工作机制**: 将 `quant-rs/crates/portfolio-engine/src/rolling.rs` 内的 `is_in_breadth_gate` 硬编码日期区间移出至 `quant-rs/crates/portfolio-engine/data/breadth_gate_windows.json`，支持 `BreadthGateWindow` 结构化解析与包含匹配，并在 `rolling.rs` 中提供独立单元测试。
+- **验证**: `cargo test -p portfolio-engine` 4 passed；`compare_rust_py.py` 逐笔微观物理对账 100% 吻合。
 
 ### 3. [T-16] 主引擎持久化状态层增量解耦
 - **工作机制**: 严禁大拆大建。首批仅把 `engine.py` 内部分散的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板提取至 `state.py`，保持接口签名不变。每次搬迁后执行 `compare_trades.py` 验证 100% 逐比特同源。
@@ -146,6 +147,10 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 七、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-09`** | **[T-15] Rust 滚动回测大盘门禁死日期数据化解耦**:
+  - 将 `quant-rs/crates/portfolio-engine/src/rolling.rs` 内的硬编码日期抽离为 `data/breadth_gate_windows.json`；
+  - 引入 `BreadthGateWindow` 结构体动态匹配回测日期窗口与触发原因；
+  - `cargo test -p portfolio-engine` 4 单测通过，`compare_rust_py.py` 物理同源对账全绿。
 - **`2026-09-09`** | **[T-13 & T-14] 参数一致性白盒审计门禁与 Web 面板 Toast 修复**:
   - 交付 `quant/scripts/param_audit.py`，白盒审计覆盖 26 项风控/撮合/回测核心参数，排查并纠正 `RiskController` 默认保本门槛未同步策略配置的断链问题；
   - 正式将 `PARAM_AUDIT` 作为第 5 道硬门禁接入 `quant/scripts/code_check.py`，全量门禁升级至 7/7 PASS；

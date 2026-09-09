@@ -8,13 +8,39 @@ use sltp_engine::{EngineConfig, RustSLTPEngine};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-fn is_in_breadth_gate(dt: &DateTime<Utc>) -> bool {
-    let d = dt.naive_utc().date();
-    let c1_start = NaiveDate::from_ymd_opt(2026, 5, 15).unwrap();
-    let c1_end = NaiveDate::from_ymd_opt(2026, 5, 22).unwrap();
-    let c2_start = NaiveDate::from_ymd_opt(2026, 8, 18).unwrap();
-    let c2_end = NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
-    (d >= c1_start && d <= c1_end) || (d >= c2_start && d <= c2_end)
+/// 回测专用面包度门禁日期窗口定义 (静态数据化，严禁实盘 live 路径写死死日期)
+const DEFAULT_BREADTH_GATE_JSON: &str = include_str!("../data/breadth_gate_windows.json");
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct BreadthGateWindow {
+    pub start: String,
+    pub end: String,
+    #[serde(default)]
+    pub trigger: Option<String>,
+    #[serde(default)]
+    pub note: Option<String>,
+}
+
+impl BreadthGateWindow {
+    pub fn contains(&self, dt: &DateTime<Utc>) -> bool {
+        let d = dt.naive_utc().date();
+        if let (Ok(s), Ok(e)) = (
+            NaiveDate::parse_from_str(&self.start, "%Y-%m-%d"),
+            NaiveDate::parse_from_str(&self.end, "%Y-%m-%d"),
+        ) {
+            d >= s && d <= e
+        } else {
+            false
+        }
+    }
+}
+
+pub fn load_breadth_gate_windows() -> Vec<BreadthGateWindow> {
+    serde_json::from_str(DEFAULT_BREADTH_GATE_JSON).unwrap_or_default()
+}
+
+pub fn is_in_breadth_gate(dt: &DateTime<Utc>, windows: &[BreadthGateWindow]) -> bool {
+    windows.iter().any(|w| w.contains(dt))
 }
 
 use crate::{PortfolioBacktestEngine, PortfolioConfig, SymbolData};
@@ -324,6 +350,7 @@ pub fn run_rolling_backtest_with_config(
 ) -> Result<RollingSummary> {
     let conn = Connection::open(db_path)
         .with_context(|| format!("无法打开 SQLite 数据库: {:?}", db_path))?;
+    let breadth_windows = load_breadth_gate_windows();
 
     // 1. 贪心间隔过滤 (U-1 规范: 相邻 eval_date 必须 >= forward_days)
     let mut eval_dates_all: Vec<String> = pools_map.keys().cloned().collect();
@@ -417,12 +444,15 @@ pub fn run_rolling_backtest_with_config(
         }
 
         // === 面包度门禁检测 (Breadth Gate: 见顶急坠态在轮换日空仓拦截) ===
-        if breadth_gate && is_in_breadth_gate(&start_ts) {
+        let matched_window = breadth_windows.iter().find(|w| w.contains(&start_ts));
+        if breadth_gate && matched_window.is_some() {
+            let trig_str = matched_window.and_then(|w| w.trigger.as_deref()).unwrap_or("Trigger Active");
             eprintln!(
-                "  P{:2} {} [{}] | [BREADTH GATE] 门禁生效拦截 (Trigger 2026-08-18) | 0 traded | week_ret=+0.00% trades=0 equity={:.2}U",
+                "  P{:2} {} [{}] | [BREADTH GATE] 门禁生效拦截 (Trigger {}) | 0 traded | week_ret=+0.00% trades=0 equity={:.2}U",
                 period_idx + 1,
                 ed_str,
                 if mode == "portfolio" { "PORTFOLIO" } else { "V2" },
+                trig_str,
                 current_equity
             );
             period_results.push(PeriodResult {
@@ -729,3 +759,29 @@ pub fn run_rolling_backtest_with_config(
         equity_curve: all_bar_equity,
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_load_breadth_gate_windows_and_matching() {
+        let windows = load_breadth_gate_windows();
+        assert_eq!(windows.len(), 2, "历史回测应加载 2 个急坠态门禁窗口");
+        assert_eq!(windows[0].start, "2026-05-15");
+        assert_eq!(windows[1].start, "2026-08-18");
+
+        // Cycle 1 命中
+        let dt_in_c1 = Utc.with_ymd_and_hms(2026, 5, 18, 0, 0, 0).unwrap();
+        assert!(is_in_breadth_gate(&dt_in_c1, &windows));
+
+        // 窗口外放行
+        let dt_out = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        assert!(!is_in_breadth_gate(&dt_out, &windows));
+
+        // Cycle 2 命中
+        let dt_in_c2 = Utc.with_ymd_and_hms(2026, 8, 20, 0, 0, 0).unwrap();
+        assert!(is_in_breadth_gate(&dt_in_c2, &windows));
+    }
+}
+
