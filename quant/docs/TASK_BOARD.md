@@ -50,13 +50,13 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 | **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周三晚间 | `[DONE]` |
 | **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
 | **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
-| **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周五下午 | `[TODO]` |
+| **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周三交付/周五实测 | `[SCRIPT_READY]` |
 | **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周三晚间 | `[DONE]` |
 | **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周五下午 | `[TODO]` |
 | **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | T-05 | 周五下午 | `[TODO]` |
 | **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周三晚间 | `[DONE]` |
 | **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化 500U 空 `trading_log.db` | 割接停服 | 周六割接 | `[TODO]` |
-| **T-10** | **P0** | 订单生命周期 | 验证 `HyperliquidBroker` 触发 Plan C 保本损时撤挂单原子性防线 | 无 | 周五下午 | `[TODO]` |
+| **T-10** | **P0** | 端到端演练 | 运行 `testnet_rehearsal_hl.py` 在 HL Testnet 完成小额真机开仓平仓全闭环 | T-01~T-04 | 周三交付/周五实测 | `[SCRIPT_READY]` |
 | **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[TODO]` |
 | **T-12** | **P0** | 主网点火 | 用户网页授权 Agent 公钥，入金，解除物理锁，开启 HL **Trade #1** | T-11 | 周六割接 | `[TODO]` |
 | **T-16** | **P2** | 架构治理 | 增量式解耦 `engine.py` 持久化状态访问代码至 `state.py`，全量对账防漂移 | T-12 (上线后) | 割接后下周 | `[TODO]` |
@@ -147,6 +147,10 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 七、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-09`** | **[T-03 & T-10] 流动性审计与测试网演练脚本交付 (`SCRIPT_READY`)**:
+  - 交付 `quant/scripts/audit_hl_liquidity.py`，实现 Spread (<=20bps)、前 5 档深度 (>=$2000)、$1000 市价滑点 (<=0.15%) 三道硬门禁体检与白名单导出；
+  - 交付 `quant/scripts/testnet_rehearsal_hl.py`，完整覆盖 S0-S5 测试网开平仓、保本撤挂单原子对齐与清场闭环，dry-run 离线走查 9/9 PASS；
+  - 纳入全系统门禁 (`code_check.py` 7/7 PASS, 131 文件语法全部通过)，待周五下午云端环境就绪后正式上机实测。
 - **`2026-09-09`** | **[T-04 & T-07] Hyperliquid 精度桥接与最小名义门禁落地**:
   - `quant/trading/pool_bridge.py` 接入 `SymbolResolver`，实现根据 `EXCHANGE_TYPE` 动态解析 HL L1 官方 `szDecimals`、`step_size`、`price_precision` 与 `$10.0` 最小名义门禁；
   - `quant/hl/broker.py` `submit_order` 前置植入 `$10.0` 最小名义硬拦截与数量截断保护，杜绝协议层废单与网络重试风暴；
