@@ -1,9 +1,7 @@
 # SYSTEM_MANUAL.md — 系统运维手册
 
-> 最后更新: 2026-09-08 (14D 全自动轮换首秀收敛闭环: 当前池更正为 ARM/MRVL/NBIS/SAMSUNG/SNDK, Breadth Gate 自动判定为 OFF (58.56%), 权益更正为当前 796.02U; 周六 HL 割接与换股切周末休市期准备中)
-> 2026-08-29 二次修订: 第七节流程图对齐实盘 (BarWatch 哨兵唤醒 + 10s 兜底 + 桥接池驱动, 原文残留 300s/SNDK-SPCX 旧口径); 新增 K线拉取连续失败 Telegram 可见性 (run_real._FETCH_FAIL_ALERT_AFTER=3)
-
-> **⚠ 2026-08-29 迁移完成**: 生产环境已从腾讯云 (43.160.193.84, 已全休眠退役) 迁至阿里云新加坡。腾讯旧机仅作历史追溯, 勿在其上执行任何操作。
+> **定位**: XNLH 生产环境基础设施、服务运维、应急排查与部署操作手册  
+> **核心原则**: 文档记载架构与操作规程，瞬态资金与持仓数据通过 `healthcheck.py` 动态查询，严禁静态文档篡写账本数据。
 
 ---
 
@@ -23,16 +21,20 @@
 
 ## 二、服务状态
 
-| 服务 | 状态 | 频率/端口 | 功能 |
-|------|------|-----------|------|
-| xnlh-real | **active** (实盘运行; 当前权益 796.02U, 当前池 ARM/MRVL/NBIS/SAMSUNG/SNDK, Breadth Gate OFF) | 10秒轮询 | 交易引擎 (dual_mode_1h, 选股池驱动) |
-| xnlh-dashboard | active | 端口5002 | Web 面板 (terminal_v6, v6.3 全动态适配) |
-| oi-monitor | 已弃用 | — | OI 监控 (已归档) |
-| dca | 已停 (随腾讯机退役, 未迁移) | — | DCA 定投 |
+| 服务 | 状态 | 频率/端口 | 功能 | 状态与数据查验命令 |
+|------|------|-----------|------|:---|
+| `xnlh-real` | **active** (实盘运行) | 10秒轮询 / BarWatch 唤醒 | 交易撮合与风控主引擎 (自适应池驱动) | `python quant/scripts/healthcheck.py --quick` |
+| `xnlh-dashboard` | **active** (监控面板) | 端口 5002 | Web 作战面板 (terminal_v6 动态渲染) | 访问 `http://8.219.7.110:5002` |
+| `oi-monitor` | 已弃用 | — | OI 监控 (已永久封存归档) | — |
+| `dca` | 已停 | — | DCA 定投 (已停止) | — |
 
-> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 fapi.binance.com 拉取**活跃池**标的 1H K线（跟随 pool_symbols 表），不再需要独立数据服务。
-> Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/**池装载**自动推送。
-> **自动轮换**: 严格运行在每周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池，维持既有成熟节拍。
+> **实时状态查验**: 当前资金净值、活跃持仓、生效标的池与 Breadth Gate 门禁状态以数据库 `trading_log.db` 与一键体检工具为单一事实源：
+> ```bash
+> python quant/scripts/healthcheck.py --quick
+> ```
+> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 API 拉取当前**活跃池**标的 1H K线（跟随 `pool_symbols` 表），无需独立数据采集进程。
+> Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
+> **自动轮换**: 严格运行在每周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池。
 
 ---
 

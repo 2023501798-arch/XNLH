@@ -1,30 +1,46 @@
-# XNLH — Quantitative Trading Platform
+# XNLH — 模块化多资产量化交易与投研平台 (Quantitative Trading Platform)
 
-> V26.4.14 | 2026-09-09 | 修复并发持仓上限配置注入断链缺陷 (commit 327751e: `RiskController` 默认值 2 且漏读 `risk_params['max_positions']`，导致 Top5 动态池只能同时持仓 2 只；已在 `quant/trading/risk.py` 与 `quant/trading/engine.py` 补齐动态注入并同步 `portfolio_manager.max_concurrent_positions`，单测与云端部署闭环 13/13 PASS) + 权益更新 (当前 797.39U / 44 笔平仓) + 100% 空仓备战今晚美股开盘窗
-> V26.4.13 | 2026-09-08 | 首次 14 天股票池全自动轮换闭环 (ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20% 装载生效) + 注册表状态过滤修复 (commit 603261e) + Breadth Gate 周二自动判定收敛 (58.56% 处 OFF 状态) + 权益更新 (当前 796.02U) + 生产环境平稳值守至周六 HL 割接 + 后备因子框架重构 (用户主导构思与定义)
-> V26.4.12 | 2026-09-07 | Hyperliquid 基础设施加固(多DEX聚合/统一账户解析/股票代币物理隔离) + 可插拔因子标准模板(@FactorRegistry.register) + Rust PyO3 原生超算加速桥(quant_rs 编译落地, 滚动回测提速 56x 至 358ms, 逐比特物理同源) + 周六实盘换轨全链路闭环
-> V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
-> V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口(日检否决: 判定+恢复唯一周二窗, 触发与解锁都跟 12:00 UTC 管线节拍, 用户拍板"一觉睡到 09-08"; 7d 判定窗 × 14d 轮换同走周二节拍零冲突) + 面板服务区门禁状态行(0fda2c8, 读引擎镜像键) + MARKET\_TAGS 台账云端补齐(08-27\~09-03 真实逐日盈亏/行情标签, 权益 524.29→507.97U) + 一次性 backfill 脚本退役
-> V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线(引擎接线 commit 9980dda: run\_cycle preflight后读shadow\_state.breadth\_gate\_state, ON拦新开仓/持仓照管, 云端双向实测) + 判定自动化(step46周二12:00 UTC判定+镜像+Telegram) + 全宇宙数据保鲜(step15周二刷206标的alpha\_os) + 对账修复实战闭环(\_reconcile\_external\_exit入场时间过滤/拆单聚合/方向感知pnl, RECON幽灵单清零)
-> V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地(quant-rs 工作空间构建 / 纯 Rust SLTPEngine + Dual-Mode 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账工具 compare\_rust\_py.py 验证闭环)
-> V26.4.7 | 2026-09-01 | 回测体系全域排雷收口(成交量门禁fail-closed化/直连真实alpha\_os.db/双源断言) + 标准官方回测基线锁死(+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化(compare\_trades.py) + 四道门禁实证核验工具标准化(verify\_universe\_gates.py) + 9/8首轮全自动轮换与09-23判决会排期固化
-> V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环(双Agent报告审计: 抓捕报告失真/backup裁定/MARKET\_TAGS活台账归位) + 路径解析器统一排雷(\_has\_valid\_db >1KB幽灵库防御, DEC-20260830-01) + config纳入deploy增量与healthcheck MD5巡检 + stable-live重钉至已验证生产态(弃190U时代热修) + .qoder退追踪(179工具文件) + git identity修正
-> V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构(2.5K 60fps 长安雪无缝动态背景 + Canvas落雪粒子 + 10% 超透晶体毛玻璃 + 扁平雪系排版 + 行情/双模态信号矩阵合一 + 电脑端抽屉Tab/手机端100%满宽自适应全展开 + 14D轮换池三联卡片化 + renderRisk防NaN防御)
-> V26.4.4 | 2026-08-29 | run\_real 头注释除腐(桥接池/阿里云) + K线拉取连续失败 Telegram 可见性(DEC-20260829-01, fail-open 保留只加观测) + SYSTEM\_MANUAL 第七节流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口(体检恢复 13/13)
-> V26.4.3 | 2026-08-25 | 平仓Toast收益口径修正(含费净额+时序滑点兜底, 用户肉眼抓包) + 观察期评审点制度化(0923/满50笔) + 行情标签台账 + entry\_time修复部署闭环 + 双端大扫除 + Antigravity通道核验归档 + 交易模块死码考古(ws\_feed删/pool\_bridge确权) + BarWatch自动部署哨兵
+> V26.4.15 | 2026-09-09 | 独立量化研发沙盒规范与 Factor Lab (IC/IR/分层单调性/四道硬门禁) 交付 + 项目文档全量解耦治理 (确立平台级定位，肃清静态文档瞬态账本数据，建立模块化独立文档规范)
+> V26.4.14 | 2026-09-09 | 修复并发持仓上限配置注入断链缺陷 (commit 327751e: `RiskController` 动态加载 `risk_params['max_positions']` 并同步 `portfolio_manager`，单测与云端部署闭环 13/13 PASS)
+> V26.4.13 | 2026-09-08 | 首次 14 天股票池全自动轮换闭环 (Top 5 动态池装载生效) + 注册表状态过滤修复 (commit 603261e) + Breadth Gate 周二自动判定生效 + 后备因子可插拔框架重构
+> V26.4.12 | 2026-09-07 | Hyperliquid 基础设施加固(多DEX聚合/统一账户解析/股票代币物理隔离) + 可插拔因子标准模板(@FactorRegistry.register) + Rust PyO3 原生超算加速桥(quant_rs 编译落地, 滚动回测提速 56x 至 358ms, 逐比特物理同源)
+> V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库) + 门禁与测试用例同步 (101 tests 全绿)
+> V26.4.10 | 2026-09-03 | Breadth Gate 周频定案收口 (判定+恢复唯一周二窗, 触发与解锁同走 12:00 UTC 管线节拍) + 面板服务区门禁状态行 + 一次性 backfill 脚本退役
+> V26.4.9 | 2026-09-03 | Breadth Gate 全链路上线 (引擎接线 commit 9980dda: run_cycle preflight 后读 shadow_state.breadth_gate_state, ON 拦新开仓/持仓照管) + 全宇宙数据保鲜机制 + 对账修复实战闭环
+> V26.4.8 | 2026-09-02 | 渐进式 Rust 引擎量产落地 (quant-rs 工作空间构建 / 纯 Rust SLTPEngine + 开盘双模态信号生成器 / 回测耗时降至 163ms 提升 80x / Python vs Rust 双引擎 100% 逐笔同源对账 compare_rust_py.py)
+> V26.4.7 | 2026-09-01 | 回测体系全域排雷收口 (成交量门禁 fail-closed 化/直连真实 alpha_os.db/双源断言) + 标准官方回测基线锁死 (+9.07%, $545.34) + 实盘回测孪生逐笔对账工具标准化 (compare_trades.py) + 四道门禁实证核验工具标准化
+> V26.4.6 | 2026-08-30 | 仓库卫生三轮审计闭环 + 路径解析器统一排雷 + config 纳入 deploy 增量与 healthcheck MD5 巡检 + stable-live 重钉至已验证生产态
+> V26.4.5 | 2026-08-30 | Dashboard Web 面板全量重构 (2.5K 60fps 动态背景 + Canvas 粒子 + 10% 毛玻璃 + 行情/信号矩阵合一 + 抽屉Tab/移动端满宽响应式 + 14D 轮换池卡片化)
+> V26.4.4 | 2026-08-29 | run_real 头注释除腐 + K线拉取连续失败 Telegram 可见性 + SYSTEM_MANUAL 流程图对齐 BarWatch/桥接池实盘 + deploy.py 云端收口
+> V26.4.3 | 2026-08-25 | 平仓 Toast 收益口径修正 (含费净额) + 行情标签台账 + entry_time 修复部署闭环 + BarWatch 自动部署哨兵
 
-## 项目定位与当前状态
+## 项目定位与系统架构
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 **ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20%** (v2 Top5, 2026-09-08 首次 14 天全自动轮换闭环生效; 14 天自动轮换保持周二 12:00 UTC 节拍不变)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接, 2026-09-09 热修彻底打通运行时动态注入) + 连亏熔断 6 笔。全系统体检: `python quant/scripts/healthcheck.py` (13/13 全 PASS)。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。当前 Breadth Gate **OFF** (2026-09-08 12:00 UTC 自动判定 B=58.56% 解封正常开仓)，**当前权益 797.39U (峰值 808.64U, 累计 44 笔平仓交易)**。生产平稳值守至周六 HL 集中割接上线。
+**XNLH** 是一个面向多资产（美股/韩股代币化永续合约、主流加密资产）的企业级**模块化量化交易与投研平台**。
+平台底层提供标准化的执行引擎、风控状态机、动态资产池发现与轮换、物理同源回测引擎、独立因子研发沙盒以及实时监控面板；支持策略因子即插即用（Pluggable Alpha Factors），杜绝将平台绑定于任何单一交易策略。
 
+### 核心架构组成
+1. **交易撮合与执行引擎 (`quant/trading/`)**: 驱动主循环、订单生命周期管理、动态资金与多并发持仓（`max_positions=5`）、三段式动态止盈止损（Plan C 保本锁）、进程互斥锁（`flock`）。
+2. **策略因子库 (`quant/trading/factors/`)**: 基于 `BaseFactor` 与 `FactorRegistry` 的即插即用因子容器。现役首发因子为 `dual_mode_1h`（美股/韩股开盘双模态动量策略，冻结参数 2026-08-15）。
+3. **动态资产池发现与轮换 (`quant/universe/`)**: `AssetScore v2` 三层选股体系（长期趋势、近期健康度、ATR 链式重排），驱动 14 天全自动滚动池轮换；配合 `Breadth Gate`（大盘面包度门禁）与 `Holiday Guard`（跨市场法定休市日历）实施事前开仓防护。
+4. **高保真回测与走步验证 (`quant/backtest/`)**: `SLTPEngine` 与 `presets.py` 构筑的物理同源回测体系，支持全生命周期动态费率与滑点模拟。
+5. **独立量化投研沙盒 (`quant/research/`)**: 与生产物理隔离的纯离线沙盒，提供 `factor_lab.py` 标准因子实验室（IC/IR/分位数单调性/正交性）与四道量化硬门禁。
+6. **去中心化 L1 接入网关 (`quant/hl/`)**: 适配 Hyperliquid L1，践行资产自托管（Self-Custody）与 Master 冷钱包 + Agent 交易私钥分离的最高安全架构。
+7. **Rust 孪生超算核心 (`quant-rs/`)**: 纯 Rust 编写的零成本抽象回测与信号计算核心，提供 50x~80x 的计算加速与 PyO3 桥接。
+8. **实时监控运维面板 (`quant/dashboard/`)**: 基于 FastAPI/Flask + WebSocket/SSE + Canvas 粒子渲染的实时作战面板（默认端口 5002）。
 
-**策略版本**: v2.0 (dual\_mode\_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
-
-**选股子项目与唯一官方基线**:
-
-- `quant/universe/` — **AssetScore v2 三层选股引擎** (已冻结: Top 5 + 14D 轮换, 官方唯一全自动盲测基线: `+9.07%`, `$500 -> $545.34`, 含8月底死水崩盘期压力测试; 基线叠加 Breadth Gate 反事实过滤的系统级回测为 `+21.22%`, `$606.10` (样本内推演, 引用须标注口径, 见 reports/BREADTH_GATE_20260903.md §四))
-
-**历史**: OI 因子策略 (oiv\_chg\_6h)、LLM 交易引擎、v3.0 金字塔选股架构、板块轮动选股 (selection/) 已全面弃用，相关模块已归档。
+### 生产环境与实时观测准则
+- **生产宿主**: 阿里云新加坡独立服务器 (`admin@8.219.7.110:2222`)，由 systemd 托管 `xnlh-real` 与 `xnlh-dashboard`。
+- **瞬态数据物理隔离铁律**: 资金净值、当日浮盈浮亏、累计成交笔数、当前股票池标的与面包度数值属于**运行账本数据（Runtime Ledger）**，单一事实源存储于生产数据库 `quant/data/trading_log.db` 与 `universe.db`，**严禁硬编码在任何静态架构文档中**。
+- **系统真实状态观测入口**:
+  ```bash
+  # 1. 一键全系统体检 (服务/池状态/数据保鲜/代码MD5同源)
+  python quant/scripts/healthcheck.py --quick
+  # 2. 实盘逐笔对账单
+  python quant/scripts/compare_trades.py --limit 15
+  # 3. 实时 Web 监控作战面板
+  http://8.219.7.110:5002
+  ```
 
 ## 禁止事项 (铁律)
 
@@ -107,29 +123,32 @@ XNLH/
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范                    |
 | `quant/docs/reports/`                 | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
 | `quant/universe/README.md`            | AssetScore v2 选股引擎清单 + 滚动盲测回测结果    |
-| `quant/hyperliquid/README.md`         | Hyperliquid 去中心化 L1 子系统架构手册、安全规范与演进路线图 |
+| `quant/hl/README.md`                  | Hyperliquid 去中心化 L1 子系统架构手册、安全规范与演进路线图 |
+| `quant/trading/README.md`             | 核心实盘交易引擎架构、状态机、风控与 Broker 规范    |
+| `quant/research/README.md`            | 独立投研沙盒、Factor Lab 因子体检与四道准入门禁标准 |
+| `quant-rs/README.md`                  | Rust 孪生引擎、PyO3 桥接与高性能计算规范         |
 | `options/README.md`                   | 期权子项目架构、多腿策略、接口定义与快速上手 (已封存)       |
 | `options/STRATEGY_GUIDE.md`           | 期权核心策略缺陷、有效防范与状态机轮动指南 (已封存)        |
-| `quant/README.md`                     | quant 核心永续量化模块总览                   |
+| `quant/README.md`                     | quant 核心量化投研与执行平台总览                   |
 
 ## Agent 快速上手
 
-1. 读 `docs/SYSTEM_MANUAL.md` 了解策略参数和信号逻辑
-2. 读 `docs/DECISIONS.md` 了解设计决策历史
-3. 运行 `python data/data_cleaner.py status` 查看数据状态
+1. 读 `docs/SYSTEM_MANUAL.md` 了解生产运维与服务部署规程
+2. 读 `docs/DECISIONS.md` 了解系统架构设计决策历史
+3. 运行 `python data/data_cleaner.py status` 查看数据清洗状态
 4. 运行 `python quant/scripts/healthcheck.py --quick` 秒级全系统体检 (云端服务/池/数据/代码一致性)
 
 ## 上下文地图
 
 ```
-=== quant (永续合约) ===
-改交易参数 → strategy_config.py + backtest/presets.py (两侧同步) → SYSTEM_MANUAL.md → DECISIONS.md
-修信号逻辑 → signal_builder.py → alpha_engine.py → engine.py
-市场门禁   → scripts/check_breadth.py (B=全宇宙206标的站20日均占比; 三规则: B≥45%且7d≤-10pp且B≤55% → ON拦新开仓) + config/market_calendar.py (Holiday Guard: 09-07 美股劳动节等法定休市日开仓拦截, 存量止损止盈照跑); 周频定案: 判定+恢复唯一周二窗(step46, 12:00 UTC, 日检已否决)写kv+镜像trading_log.shadow_state, 引擎run_cycle读取(9980dda), 面板服务区有状态行; 08-20周期ON生效中(B=40.3%, needs_human), 09-08首判+重判, 09-23判决会
-回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ → DECISIONS.md
-数据清洗   → data/data_cleaner.py → data/alpha_os.db
-改面板     → dashboard/app.py → templates/terminal_v6.html (v6.3: 随池轮换读 pool_symbols 表; 熔断状态/策略参数经 /api/engine_config 读引擎运行真相, 勿再硬编码标的与策略数值)
-运维操作   → SYSTEM_MANUAL.md → scripts/ (deploy.py 一键部署 / healthcheck.py 一键体检)
+=== quant (核心交易与平台服务) ===
+改交易参数 → strategy_config.py + backtest/presets.py (两侧参数哈希同步) → SYSTEM_MANUAL.md → DECISIONS.md
+改策略因子 → trading/factors/ (继承 BaseFactor 并注册至 FactorRegistry) → alpha_engine.py → engine.py
+市场门禁   → scripts/check_breadth.py (大盘 20 日线宽度门禁，按周二 12:00 UTC 节拍判定，ON 拦截新开仓，状态镜像写入 trading_log.shadow_state，引擎 run_cycle preflight 自动读取) + config/market_calendar.py (Holiday Guard 法定休市拦截)
+回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ (factor_lab.py)
+数据清洗   → data/market_store.py → data/data_cleaner.py → data/alpha_os.db
+改面板     → dashboard/app.py → templates/terminal_v6.html (通过 /api/engine_config 与 pool_symbols 动态渲染，严禁硬编码标的与策略数值)
+运维操作   → SYSTEM_MANUAL.md → scripts/ (deploy.py 一键部署 / healthcheck.py 一键体检 / compare_trades.py 逐笔对账)
 本地终端   → python run_terminal.bat → http://127.0.0.1:8088 (Alpha Pro 只读参考件 — 休眠备件: 平时不维护不加功能, 万一启用才投入; 唯一作战面板 = :5002; 定位记录见 quant/docs/DECISIONS.md 2026-08-24)
 
 === quant/universe (AssetScore v2 三层选股, 已冻结) ===

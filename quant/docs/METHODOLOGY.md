@@ -11,7 +11,7 @@
 | 项目 | 要求 |
 |------|------|
 | 数据 | alpha_os.db ohlcv_1h 表, 时间戳格式 `YYYY-MM-DD HH:MM:SS` (UTC) |
-| 标的 | universe 选股池 (当前 DRAM/KORU/LITE/ORCL/SAMSUNG 各 20%) |
+| 标的 | universe 选股池驱动的动态池 (等权配置，由 14D 自动轮换管理) |
 | 数据验证 | 回测前必须运行 `python quant/data/data_cleaner.py check` 确认无异常 |
 | 信号函数 | `quant/trading/signal_builder.py` `build_dual_mode_opening_signal()` (物理同源) |
 | 费率 | Taker 0.05% (开仓+平仓均市价) |

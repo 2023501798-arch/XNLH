@@ -26,10 +26,10 @@
 
 ## 二、架构设计与目录布局
 
-为了保障主生产环境（`xnlh-real`）零污染、零风险，Hyperliquid 子系统采用**模块化独立演进**架构，设立于 `quant/hyperliquid/`：
+为了保障主生产环境（`xnlh-real`）零污染、零风险，Hyperliquid 子系统采用**模块化独立演进**架构，设立于 `quant/hl/`：
 
 ```text
-quant/hyperliquid/
+quant/hl/
 ├── __init__.py           ← 包初始化与版本定义
 ├── README.md             ← 本手册: 架构哲学、安全规程与接口规范
 ├── client.py             ← Hyperliquid 官方 Info API 统一交互客户端 (元数据/账户/资金费/盘口/授权检查桩)
