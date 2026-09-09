@@ -21,6 +21,28 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
 _DEFAULT_META_PATH = os.path.join(_QUANT_DIR, 'data', 'hl_meta.json')
 
+# 跨交易所标的代码权威映射表:
+# 币安等 CEX 代码 -> Hyperliquid HIP-2 / Builder DEX 原生代码
+# 例如: 三星电子在币安代币化合约为 SAMSUNG / SAMSUNGUSDT, 在 HL HIP-2 官方代号为 XYZ-SMSN (xyz:SMSN, 伦敦股票交易所 GDR 代码)
+KNOWN_CROSS_ALIASES = {
+    'SAMSUNG': 'XYZ-SMSN',
+    'SAMSUNGUSDT': 'XYZ-SMSN',
+    'SMSN': 'XYZ-SMSN',
+    'SMSNUSDT': 'XYZ-SMSN',
+    'SKHYNIX': 'XYZ-SKHX',
+    'SKHYNIXUSDT': 'XYZ-SKHX',
+    'SKHX': 'XYZ-SKHX',
+}
+
+REVERSE_CROSS_ALIASES = {
+    'XYZ-SMSN': 'SAMSUNG',
+    'XYZ:SMSN': 'SAMSUNG',
+    'SMSN': 'SAMSUNG',
+    'XYZ-SKHX': 'SKHYNIX',
+    'XYZ:SKHX': 'SKHYNIX',
+    'SKHX': 'SKHYNIX',
+}
+
 
 class SymbolResolver:
     """Hyperliquid 标的与精度转换器"""
@@ -87,6 +109,11 @@ class SymbolResolver:
                 if api_name:
                     self._alias_map[api_name.upper()] = name
 
+            # 注入跨交易所已知别名 (如 SAMSUNG -> XYZ-SMSN)
+            for alias, target in KNOWN_CROSS_ALIASES.items():
+                if target in self._meta_cache:
+                    self._alias_map[alias.upper()] = target
+
             return True
         except Exception:
             return False
@@ -104,6 +131,10 @@ class SymbolResolver:
         sym_clean = symbol.strip().upper()
         if sym_clean in self._alias_map:
             return self._alias_map[sym_clean]
+        if sym_clean in KNOWN_CROSS_ALIASES:
+            target = KNOWN_CROSS_ALIASES[sym_clean]
+            if target in self._meta_cache:
+                return target
         if sym_clean.startswith('XYZ-'):
             return sym_clean
         # 默认假设美股/TradFi 走 HIP-2 前缀
@@ -111,7 +142,13 @@ class SymbolResolver:
 
     def from_hl_symbol(self, hl_symbol: str) -> str:
         """Hyperliquid 官方标的代码 -> 内部统一清洁代码"""
-        return hl_symbol.replace('XYZ-', '').replace('USDT', '').strip().upper()
+        clean_raw = hl_symbol.strip().upper()
+        if clean_raw in REVERSE_CROSS_ALIASES:
+            return REVERSE_CROSS_ALIASES[clean_raw]
+        clean = hl_symbol.replace('XYZ-', '').replace('USDT', '').strip().upper()
+        if clean in REVERSE_CROSS_ALIASES:
+            return REVERSE_CROSS_ALIASES[clean]
+        return clean
 
     def to_api_name(self, symbol: str) -> str:
         """获取 Hyperliquid SDK / API 识别的 coin 名称 (如 xyz:AAPL 或 BTC)"""
