@@ -1,0 +1,191 @@
+# XNLH 项目任务总看板与模型交接港 (TASK_BOARD)
+
+> **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
+> **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
+> **最后刷新**: 2026-09-09 16:00 CST (08:00 UTC)
+
+---
+
+## 📍 一、模型交接港与即时运行断点 (Active Handover Dock)
+
+> **给接管者（无论是新模型、新会话还是用户本人）的 30 秒冷启动说明**：  
+> 接管本项目时，**先读本节**。本节记录当前系统最真实的物理状态、正在运行的窗口、以及下一步最精准的开工指令。
+
+### 1. 生产实盘当前物理状态
+- **运行宿主**: 阿里云新加坡独立服务器 (`admin@8.219.7.110:2222`)，`xnlh-real` + `xnlh-dashboard` active
+- **账户净值**: **`797.39 USDT`** (累计充值约 820U，44 笔平仓实际净磨损仅 `-25.90U`，回撤仅 1.39%)
+- **当前持仓**: **`100% FLAT (全空仓)`** (今日 13:00 三星多单已准时超时平仓退出，盈亏已结算入账)
+- **当前股票池**: `ARM, MRVL, NBIS, SAMSUNG, SNDK` (各 20% 预算，2026-09-08 首次 14D 全自动轮换生效)
+- **风控并发门禁**: **`max_positions=5`** (已于 2026-09-09 完成热修部署与 13/13 体检闭环，今晚美股开盘支持 5 标的满额并发)
+- **市场大盘门禁**: Breadth Gate **`OFF`** (58.56% 正常开仓通道放行)
+- **今日交易时钟**: 今晚 22:00 CST (14:00 UTC) 美股开盘窗口已全自动就绪，**无须人工值守，全托管运行**。
+
+### 2. 额度与开工战术排期
+- **周额度现状**: 剩余 **`21%`**，将于 **周五上午 (约 09-11 08:00 CST) 100% 满血复活刷新**。
+- **今晚 (周三晚)**: **彻底停火封板**，不消耗任何 token，云端无人值守运行。
+- **明晚 (周四晚)**: **使用剩余 21% 额度推进轻量离线任务** (T-13 Toast 还原、T-14 参数审计脚本、T-15 Rust 死日期数据化)。
+- **周五下午 (用户下课)**: **满额度打大仗**，执行 Phase 7 Hyperliquid 测试网端到端真机演练。
+- **周六 (美股周末休市)**: **执行 20 分钟生产集中割接 SOP**，落户自托管 L1。
+
+### 3. 下次会话开工入口命令
+```bash
+# 1. 验证本地代码与测试门禁 (WSL 环境)
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthcheck.py --quick"
+
+# 2. 查看当前任务看板
+# 优先执行看板中的 P0/P1 轻量待办任务 (T-13 / T-14 / T-15)
+```
+
+---
+
+## 🎯 二、任务全景矩阵 (Task Matrix)
+
+| 编号 | 优先级 | 任务分类 | 核心目标与交付物 | 依赖与前置 | 推荐开工窗口 | 状态 |
+|:---|:---:|:---|:---|:---|:---:|:---:|
+| **T-13** | **P2** | UI 修缮 | `panel.css` 补齐原版 Toast 样式（已提取），消除顶部大白字 | 无 | 周四晚间 | `[TODO]` |
+| **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计，挂入 `code_check.py` 杜绝参数断链 | 无 | 周四晚间 | `[TODO]` |
+| **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周四晚间 | `[TODO]` |
+| **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
+| **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
+| **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周五下午 | `[TODO]` |
+| **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周五下午 | `[TODO]` |
+| **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周五下午 | `[TODO]` |
+| **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | T-05 | 周五下午 | `[TODO]` |
+| **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周五下午 | `[TODO]` |
+| **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化 500U 空 `trading_log.db` | 割接停服 | 周六割接 | `[TODO]` |
+| **T-10** | **P0** | 订单生命周期 | 验证 `HyperliquidBroker` 触发 Plan C 保本损时撤挂单原子性防线 | 无 | 周五下午 | `[TODO]` |
+| **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[TODO]` |
+| **T-12** | **P0** | 主网点火 | 用户网页授权 Agent 公钥，入金，解除物理锁，开启 HL **Trade #1** | T-11 | 周六割接 | `[TODO]` |
+| **T-16** | **P2** | 架构治理 | 增量式解耦 `engine.py` 持久化状态访问代码至 `state.py`，全量对账防漂移 | T-12 (上线后) | 割接后下周 | `[TODO]` |
+| **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
+
+---
+
+## 🚀 三、本周头号战役：周六 Hyperliquid 集中割接方案 (Saturday Go-Live)
+
+### 核心设计原则
+1. **资产绝对自托管 (Self-Custody)**: Master 钱包（冷钱包/硬件钱包）离线保管资金所有权，生产服务器仅持有无提币权的 Agent 签名私钥。
+2. **极简零侵入账本**: 彻底否决前端增加下拉框与 `?db=` 路由的多账本过度设计。云端历史库拉回本地永久留存，云端就地初始化空库从 Trade #1 起步，前端零修改直接平滑展示新曲线。
+3. **周二轮换节拍不动**: 股票池自动轮换保持周二 12:00 UTC，割接时不改动定时任务。
+
+### 周六 20 分钟标准割接 SOP (2026-09-12 美股休市期间)
+```bash
+# 【步骤 1: 关停币安服务并归档 (5 分钟)】
+ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110
+sudo systemctl stop xnlh-real
+cp /opt/xnlh/data/trading_log.db /opt/xnlh/data/backup/trading_log_binance_final_20260912.db
+# 本地终端拉取备份归档:
+scp -i ~/.ssh/xnlh-new -P 2222 admin@8.219.7.110:/opt/xnlh/data/backup/trading_log_binance_final_20260912.db ./quant/data/
+
+# 【步骤 2: Agent 钱包生成与网页授权 (5 分钟)】
+python quant/scripts/hl_setup_agent.py --new
+# 控制台输出 Agent Address 与私钥
+# 用户打开 https://app.hyperliquid.xyz/trade，连接 Master 钱包，点击 Approve Agent 授权公钥
+
+# 【步骤 3: 云端就地初始化空账本与环境切换 (5 分钟)】
+ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110
+# 写入实际入金净值 (如 500 USDC):
+python /opt/xnlh/quant/scripts/init_trading_db.py --capital 500.0 --db /opt/xnlh/data/trading_log.db --clean
+# 修改 .env 配置:
+# EXCHANGE_TYPE=hyperliquid
+# HL_AGENT_PRIVATE_KEY=0x...
+# HL_MASTER_ADDRESS=0x...
+
+# 【步骤 4: 启动服务与终检验收 (5 分钟)】
+sudo systemctl start xnlh-real
+python quant/scripts/healthcheck.py
+# 确认 13/13 PASS，面板展示 Trade #0，资金 500U 待机就绪
+```
+
+---
+
+## 🎨 四、UI 修缮与视觉细节规范 (Phase 8 - T-13)
+
+### [T-13] Web 面板 Toast 开平仓提示样式还原
+- **背景**: 单文件拆分为 `panel.css` (commit `c646f76`) 时，漏拆了 `#toast-container` 与 `.toast` 样式，导致开平仓提示沦为顶部大白字。
+- **已提取的原版完整 CSS (待明晚填入 `quant/dashboard/static/css/panel.css`)**:
+```css
+/* === TOAST 悬浮提示胶囊 === */
+#toast-container {
+  position: fixed; top: 60px; right: 20px; z-index: 1000;
+  display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+}
+.toast {
+  background: rgba(18, 22, 30, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid var(--border); border-radius: 4px;
+  padding: 12px 16px; min-width: 260px; max-width: 340px;
+  display: flex; align-items: flex-start; gap: 10px;
+  animation: toast-in .4s cubic-bezier(0.1, 0.8, 0.3, 1) forwards;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+}
+@keyframes toast-in {
+  0% { transform: translateX(400px); opacity: 0; }
+  100% { transform: translateX(0); opacity: 1; }
+}
+@keyframes toast-out {
+  0% { transform: translateX(0); opacity: 1; }
+  100% { transform: translateX(400px); opacity: 0; }
+}
+.toast.out { animation: toast-out .3s ease-in forwards; }
+.toast.open { border-left: 3px solid var(--green); }
+.toast.close { border-left: 3px solid var(--red); }
+.toast.info { border-left: 3px solid var(--cyan); }
+.toast-icon { font-size: 16px; font-weight: 700; line-height: 1; }
+.toast.open .toast-icon { color: var(--green); }
+.toast.close .toast-icon { color: var(--red); }
+.toast.info .toast-icon { color: var(--cyan); }
+.toast-body { flex: 1; }
+.toast-title { font-size: 12px; font-weight: 700; color: #ccc; letter-spacing: 0.5px; margin-bottom: 2px; }
+.toast-detail { font-size: 11px; color: var(--text2); line-height: 1.4; }
+```
+
+---
+
+## 🛠️ 五、架构治理与参数一致性工程 (Phase 9 - T-14 ~ T-16)
+
+### 1. [T-14] 统一参数一致性审计脚本 (`param_audit.py`)
+- **权威锚点**: `quant/backtest/presets.py` 的 `DUAL_MODE_V20` 与 `quant/trading/strategy_config.py` 的 `CURRENT_VERSION`。
+- **工作机制**: 纯只读脚本，以默认实参实例化各层对象，遍历检查并断言：
+  - `RiskController().max_positions == 5`
+  - `RiskController().default_sl == 0.03`
+  - `RiskController().default_trailing == 0.015`
+  - `RiskController().default_be_threshold == 0.015`
+  - `RiskController().default_timeout == 3`
+  - `SLTPEngine(**DUAL_MODE_V20)` 对应参数全等
+  - Rust 端导出配置常量全等
+- **接入门禁**: 挂入 `quant/scripts/code_check.py`，有偏差直接阻止代码提交。
+
+### 2. [T-15] Rust 回测死日期数据化剥离
+- **工作机制**: 将 `quant-rs/crates/universe_engine/src/lib.rs` 内的 `is_in_breadth_gate` 硬编码日期区间移出至 `quant-rs/crates/universe_engine/data/breadth_gate_windows.json`，打上 `#[cfg(test)]` 范围约束，禁止实盘 live 路径引用。
+
+### 3. [T-16] 主引擎持久化状态层增量解耦
+- **工作机制**: 严禁大拆大建。首批仅把 `engine.py` 内部分散的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板提取至 `state.py`，保持接口签名不变。每次搬迁后执行 `compare_trades.py` 验证 100% 逐比特同源。
+
+---
+
+## 🔬 六、独立量化研究模块与标准沙盒 (Research Sandbox - T-17)
+
+- **物理边界**: `quant/research/` 拥有完全独立的依赖和命名空间，**严禁被 `quant/trading/` 反向引用**。
+- **研究纪律**: 任何新策略/新因子必须在 `quant/research/` 跑通四道准入门禁：
+  1. **IC 均值 > 0.03 且 IC_IR > 0.5**；
+  2. **14 天全自动滚动回测 Sharpe > 1.5, MDD < 12%**；
+  3. **与现有 dual_mode_1h 动量收益序列相关性 < 0.3 (低相关有效对冲)**；
+  4. **两周影子运行零异常**。
+- **标准交付物**: 研究通过后，统一按 `@FactorRegistry.register` 封装为独立插件文件放入 `quant/trading/factors/`，不触碰撮合引擎主流程。
+
+---
+
+## ✅ 七、已完成关键里程碑归档 (Done Milestones)
+
+- **`2026-09-09`** | **[T-17] 独立量化研发沙盒规范与 Factor Lab 交付**:
+  - 确立 `quant/research/` 与生产撮合环境的单向解耦规则，定义量化准入四道硬门禁 (Gate 1 IC/IR、Gate 2 滚动盲测、Gate 3 低相关正交、Gate 4 两周影子运行)；
+  - 交付生产级因子体检工具 `quant/research/factor_lab.py`，完成 `dual_mode_1h` (IC +0.0317, IR +2.42, 100% 胜率) 与内置反转因子 `rsi_14` 的实证体检与 Markdown 报告导出闭环。
+- **`2026-09-09`** | **[P0-HOTFIX] 风控并发上限配置动态注入打通** (commit `327751e`, `ca8ff7e`):
+  - 修复 `RiskController` 默认值 2 且漏读 `risk_params['max_positions']` 导致 Top 5 动态池只能同时持仓 2 只标的的断链缺陷；
+  - 补充无手动赋值的自动加载回归测试，本地 158 单测全绿，云端部署 MD5 强一致校验通过，`healthcheck.py` 13/13 PASS 闭环。
+- **`2026-09-08`** | **首次 14 天股票池全自动轮换闭环** (commit `603261e`):
+  - 新池 `ARM, MRVL, NBIS, SAMSUNG, SNDK` 全自动装载生效；Breadth Gate 自动判定收敛至 OFF (58.56%)。
+- **`2026-09-08`** | **Plan C 三段式保本损定案与实证核验**:
+  - +1.5% 启动保本锁，回测净值从 +9.07% 提升至 +16.53% (币安费率) / +32.97% (HL 费率)，成为系统抗磨损标准防线。
