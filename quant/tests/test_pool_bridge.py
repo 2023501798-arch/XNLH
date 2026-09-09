@@ -87,3 +87,27 @@ def test_sync_pool_equal_weights_and_memory_update(restore_config, monkeypatch):
     for s in set(sc.WEIGHTS) - set(pool):
         assert sc.WEIGHTS[s] == 0.0
         assert s in sc.SYMBOL_CONFIG
+
+
+def test_provision_hyperliquid_mode(monkeypatch):
+    import trading.pool_bridge as pb
+    monkeypatch.setenv('EXCHANGE_TYPE', 'hyperliquid')
+    cfg = pb.provision_symbol('AAPL', price_hint=200.0)
+    assert cfg is not None
+    assert cfg['_source'] == 'hl_resolver'
+    assert cfg['min_cost'] == 10.0
+    assert 'szDecimals' in cfg
+    assert cfg['step_size'] > 0
+
+
+def test_sync_pool_hyperliquid_mode(restore_config, monkeypatch):
+    import trading.pool_bridge as pb
+    import trading.strategy_config as sc
+    monkeypatch.setenv('EXCHANGE_TYPE', 'hyperliquid')
+    monkeypatch.setattr(pb, '_cfg_from_universe_table', lambda s: None)
+
+    pool = ['XYZ1', 'XYZ2']
+    rep = pb.sync_pool(pool, prices={'XYZ1': 100.0}, persist=False)
+    for s in pool:
+        assert sc.SYMBOL_CONFIG[s]['min_cost'] == 10.0
+

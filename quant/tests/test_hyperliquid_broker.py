@@ -468,3 +468,25 @@ def test_broker_cancel_and_update_methods():
     assert order.status == OrderStatus.FILLED
     assert pytest.approx(order.filled_price) == 199.5
 
+
+def test_broker_submit_order_min_notional_rejection():
+    """验证 T-04: 订单名义价值低于 $10 USD 时，在发送前被硬门禁拦截并置为 REJECTED"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    broker = HyperliquidBroker(testnet=True, info_client=mock_info, exchange_client=mock_exchange)
+
+    # 1. 价格 100, 数量 0.05 -> 名义 $5 < $10 -> 必须直接 REJECTED
+    order_small = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=0.05, price=100.0)
+    res = broker.submit_order(order_small)
+    assert res is None
+    assert order_small.status == OrderStatus.REJECTED
+    mock_exchange.order.assert_not_called()
+
+    # 2. 数量向下截断后为 0 -> 必须直接 REJECTED
+    order_zero = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=0.0001, price=100.0)
+    res = broker.submit_order(order_zero)
+    assert res is None
+    assert order_zero.status == OrderStatus.REJECTED
+    mock_exchange.order.assert_not_called()
+
+

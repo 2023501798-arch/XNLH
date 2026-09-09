@@ -91,6 +91,14 @@ class SymbolResolver:
         except Exception:
             return False
 
+    def has_symbol(self, symbol: str) -> bool:
+        """检查标的是否在 Hyperliquid 元数据快照中收录"""
+        sym_clean = symbol.strip().upper()
+        if sym_clean in self._alias_map:
+            return True
+        hl_sym = self.to_hl_symbol(symbol)
+        return hl_sym in self._meta_cache
+
     def to_hl_symbol(self, symbol: str) -> str:
         """内部符号 -> Hyperliquid 官方标的代码"""
         sym_clean = symbol.strip().upper()

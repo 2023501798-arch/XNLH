@@ -51,10 +51,10 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 | **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
 | **T-02** | **P0** | 环境就绪 | `deploy.py` 与 `healthcheck.py` 收编 `quant/hl/*.py` 文件并验证 MD5 | T-01 | 周五下午 | `[TODO]` |
 | **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周五下午 | `[TODO]` |
-| **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周五下午 | `[TODO]` |
+| **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周三晚间 | `[DONE]` |
 | **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周五下午 | `[TODO]` |
 | **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | T-05 | 周五下午 | `[TODO]` |
-| **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周五下午 | `[TODO]` |
+| **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周三晚间 | `[DONE]` |
 | **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化 500U 空 `trading_log.db` | 割接停服 | 周六割接 | `[TODO]` |
 | **T-10** | **P0** | 订单生命周期 | 验证 `HyperliquidBroker` 触发 Plan C 保本损时撤挂单原子性防线 | 无 | 周五下午 | `[TODO]` |
 | **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[TODO]` |
@@ -147,6 +147,10 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 七、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-09`** | **[T-04 & T-07] Hyperliquid 精度桥接与最小名义门禁落地**:
+  - `quant/trading/pool_bridge.py` 接入 `SymbolResolver`，实现根据 `EXCHANGE_TYPE` 动态解析 HL L1 官方 `szDecimals`、`step_size`、`price_precision` 与 `$10.0` 最小名义门禁；
+  - `quant/hl/broker.py` `submit_order` 前置植入 `$10.0` 最小名义硬拦截与数量截断保护，杜绝协议层废单与网络重试风暴；
+  - 交付回归单测 `test_provision_hyperliquid_mode` 与 `test_broker_submit_order_min_notional_rejection`，`code_check.py` 7/7 PASS (161 单测全绿)。
 - **`2026-09-09`** | **[T-15] Rust 滚动回测大盘门禁死日期数据化解耦**:
   - 将 `quant-rs/crates/portfolio-engine/src/rolling.rs` 内的硬编码日期抽离为 `data/breadth_gate_windows.json`；
   - 引入 `BreadthGateWindow` 结构体动态匹配回测日期窗口与触发原因；

@@ -54,11 +54,35 @@ def _cfg_from_universe_table(symbol):
         return None
 
 
-def _safe_default_cfg(price):
+def _cfg_from_hl_resolver(symbol, only_known=False):
+    """从 Hyperliquid SymbolResolver 解析精度四件套与 szDecimals。"""
+    try:
+        try:
+            from quant.hl.symbols import get_symbol_resolver
+        except ModuleNotFoundError:
+            from hl.symbols import get_symbol_resolver
+        resolver = get_symbol_resolver()
+        if only_known and not resolver.has_symbol(symbol):
+            return None
+        info = resolver.get_info(symbol)
+        if not info:
+            return None
+        return {
+            'step_size': float(info.get('step_size', 0.01)),
+            'min_qty': float(info.get('min_sz', info.get('step_size', 0.01))),
+            'min_cost': float(info.get('min_cost', 10.0)),
+            'price_precision': int(info.get('price_decimals', 2)),
+            'szDecimals': int(info.get('szDecimals', 2)),
+        }
+    except Exception:
+        return None
+
+
+def _safe_default_cfg(price, min_cost=5.0):
     """按价格量级推导安全精度 (无法从表/交易所获取时的兜底)。
 
     原则: 宁可 tick 偏细被交易所四舍五入拒收重试, 不可偏粗导致价格被
-    舍入到非交易档位。min_qty 保证名义 >= 6U (min_cost 5U + 缓冲)。
+    舍入到非交易档位。min_qty 保证名义 >= min_cost + 缓冲。
     """
     price = max(float(price or 0), 1e-8)
     if price >= 500:
@@ -69,19 +93,45 @@ def _safe_default_cfg(price):
         tick, prec = 0.001, 3
     else:
         tick, prec = 0.0001, 4
-    min_notional = 6.0
+    min_notional = (min_cost + 2.0) if min_cost >= 10.0 else (min_cost + 1.0)
     min_qty = tick * max(1, int(-(-min_notional // (tick * price))))
     return {'step_size': tick, 'min_qty': min_qty,
-            'min_cost': 5, 'price_precision': prec}
+            'min_cost': float(min_cost), 'price_precision': prec}
 
 
 def provision_symbol(symbol, price_hint=None):
-    """解析单标的三件套配置。返回 dict 或 None (全源失败且无价参考)。"""
-    cfg = _cfg_from_universe_table(symbol)
-    if cfg is not None:
-        return dict(cfg, _source='symbols_table')
-    if price_hint and price_hint > 0:
-        return dict(_safe_default_cfg(price_hint), _source='price_default')
+    """解析单标的配置。
+    支持双端自动适配:
+      - 若为 Hyperliquid (环境变量 EXCHANGE_TYPE=hyperliquid 或 hl):
+        优先使用 HL SymbolResolver (L1 官方 szDecimals 与 $10 min_cost),
+        回退至 universe.symbols 表 (强制 min_cost=10),
+        最后回退至价格估算兜底 (min_cost=10)。
+      - 若为默认/Binance:
+        优先使用 universe.symbols 表 (min_cost=5),
+        次选价格估算兜底 (min_cost=5),
+        最后回退至 HL SymbolResolver (仅收录的已知标的)。
+    """
+    is_hl = os.environ.get('EXCHANGE_TYPE', '').strip().lower() in ('hyperliquid', 'hl')
+
+    if is_hl:
+        hl_cfg = _cfg_from_hl_resolver(symbol, only_known=False)
+        if hl_cfg is not None:
+            return dict(hl_cfg, _source='hl_resolver')
+        cfg = _cfg_from_universe_table(symbol)
+        if cfg is not None:
+            return dict(cfg, min_cost=10.0, _source='symbols_table')
+        if price_hint and price_hint > 0:
+            return dict(_safe_default_cfg(price_hint, min_cost=10.0), _source='price_default')
+    else:
+        cfg = _cfg_from_universe_table(symbol)
+        if cfg is not None:
+            return dict(cfg, _source='symbols_table')
+        if price_hint and price_hint > 0:
+            return dict(_safe_default_cfg(price_hint, min_cost=5.0), _source='price_default')
+        hl_cfg = _cfg_from_hl_resolver(symbol, only_known=True)
+        if hl_cfg is not None:
+            return dict(hl_cfg, _source='hl_resolver')
+
     return None
 
 
@@ -114,7 +164,8 @@ def sync_pool(pool_symbols, prices=None, persist=True):
         cfg = provision_symbol(sym, prices.get(sym))
         if cfg is None:
             # 无任何精度来源: 用冻结实测默认 (最常见档位), 并显式标注来源
-            cfg = {'step_size': 0.01, 'min_qty': 0.01, 'min_cost': 5,
+            def_min_cost = 10.0 if os.environ.get('EXCHANGE_TYPE', '').strip().lower() in ('hyperliquid', 'hl') else 5.0
+            cfg = {'step_size': 0.01, 'min_qty': 0.01, 'min_cost': def_min_cost,
                    'price_precision': 2, '_source': 'frozen_default'}
         w = round(1.0 / n, 4)
         if i == n - 1:

@@ -435,6 +435,23 @@ class HyperliquidBroker:
             return None
         order.quantity = rounded_qty
 
+        # 3b. 协议层最小名义价值硬门禁 ($10.0 USD min_cost 防废单; FLAT 平仓单受持仓归拢保护不受此限)
+        if order.direction != Direction.FLAT:
+            est_px = order.price if (order.price and order.price > 0) else None
+            if not est_px:
+                try:
+                    est_px = self.get_price(order.symbol)
+                except Exception:
+                    est_px = None
+            if est_px and est_px > 0:
+                notional = rounded_qty * est_px
+                if notional < 10.0:
+                    logger.error(
+                        f"  [HL Broker] REJECT {order.symbol}: notional ${notional:.2f} < $10.00 min_cost threshold"
+                    )
+                    order.status = OrderStatus.REJECTED
+                    return None
+
         # 4. 重试循环 (含幂等反查)
         for attempt in range(1, max_retries + 1):
             try:
