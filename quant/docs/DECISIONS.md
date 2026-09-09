@@ -3,7 +3,20 @@
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-09-08 (Plan C 保本损研发与实盘验证定案 + Hyperliquid 极简割接归档路线)
 
+## 2026-09-09 (并发持仓上限运行时动态注入修复闭环)
+
+### [DEC-20260909-01] 修复并发持仓上限运行时注入断链 (max_positions=5 落地)
+- **决策时间**: 2026-09-09 13:10, 用户实盘告警 ("为什么只能同时持仓两个...同时出的信号却只能等另外一个退出")
+- **背景**: 09-08 美股盘中 ARM, MRVL, NBIS, SNDK 连续出信号，但 NBIS 和 SNDK 在日志中被频繁输出 `[RiskController] REJECT: 并发持仓 2 已达上限 2`，必须等前一标的移动止损平仓释放空位后方能进场。
+- **根因**: 08-23 升级 Top 5 动态池时，`strategy_config.py` 注释与字典已声明 `'max_positions': 5`，但底层的 `quant/trading/risk.py`（入参默认值 `max_positions=2`，初始化漏读 `_rp['max_positions']`）与 `quant/trading/engine.py`（向 `self.risk` 注入参数时漏赋 `max_positions`）两处均未接通，导致实盘引擎启动后永久锁死在 legacy 默认值 2。单测用例此前手动强赋 `ctrl.max_positions = 5` 导致全绿却掩盖了生产断链。
+- **修复与闭环**:
+  1. `quant/trading/risk.py`: 默认值改为 5，从 `strategy_config` 中显式读取 `_rp.get('max_positions', 5)` 并同步 `portfolio_manager.max_concurrent_positions`；
+  2. `quant/trading/engine.py`: 注入逻辑中显式增加 `self.risk.max_positions = self.active_config.risk_params.get('max_positions', 5)` 并同步组合管理器；
+  3. `quant/tests/test_max_positions_gate.py`: 增加不手动赋值时自校验从配置装载 5 的回归测试；
+  4. 等待 09-09 三星多单超时平仓后，全仓 100% FLAT 窗口通过 `deploy.py` 一键热修部署至阿里云，MD5 100% 校验一致，`healthcheck.py` 13/13 PASS 闭环。
+
 ## 2026-09-08 (Plan C 保本损定案 + 首次 14 天轮换闭环 + Hyperliquid 极简割接路线)
+
 
 ### [DEC-20260908-01] Plan C 三段式动态保本损定案 (防慢刀磨损核心防线)
 - **决策时间**: 2026-09-08, 盘中交易复盘与用户实盘磨损痛点解决

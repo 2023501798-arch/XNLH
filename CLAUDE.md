@@ -1,5 +1,6 @@
 # XNLH — Quantitative Trading Platform
 
+> V26.4.14 | 2026-09-09 | 修复并发持仓上限配置注入断链缺陷 (commit 327751e: `RiskController` 默认值 2 且漏读 `risk_params['max_positions']`，导致 Top5 动态池只能同时持仓 2 只；已在 `quant/trading/risk.py` 与 `quant/trading/engine.py` 补齐动态注入并同步 `portfolio_manager.max_concurrent_positions`，单测与云端部署闭环 13/13 PASS) + 权益更新 (当前 797.39U / 44 笔平仓) + 100% 空仓备战今晚美股开盘窗
 > V26.4.13 | 2026-09-08 | 首次 14 天股票池全自动轮换闭环 (ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20% 装载生效) + 注册表状态过滤修复 (commit 603261e) + Breadth Gate 周二自动判定收敛 (58.56% 处 OFF 状态) + 权益更新 (当前 796.02U) + 生产环境平稳值守至周六 HL 割接 + 后备因子框架重构 (用户主导构思与定义)
 > V26.4.12 | 2026-09-07 | Hyperliquid 基础设施加固(多DEX聚合/统一账户解析/股票代币物理隔离) + 可插拔因子标准模板(@FactorRegistry.register) + Rust PyO3 原生超算加速桥(quant_rs 编译落地, 滚动回测提速 56x 至 358ms, 逐比特物理同源) + 周六实盘换轨全链路闭环
 > V26.4.11 | 2026-09-04 | 市场休市日历防御门禁 (Holiday Guard: NYSE/NASDAQ + KRX 官方休市日开仓拦截, 存量止损止盈照跑) + 废弃归档清理 (archive 移出工作区全量封存于 Git 提交库, 瘦身 252MB) + 门禁与测试用例同步 (101 tests 全绿)
@@ -14,7 +15,8 @@
 
 ## 项目定位与当前状态
 
-美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 **ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20%** (v2 Top5, 2026-09-08 首次 14 天全自动轮换闭环生效; 14 天自动轮换保持周二 12:00 UTC 节拍不变)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接) + 连亏熔断 6 笔 (均 2026-08-23 用户指令)。全系统体检: `python quant/scripts/healthcheck.py` (13/13 全 PASS)。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。当前 Breadth Gate **OFF** (2026-09-08 12:00 UTC 自动判定 B=58.56% 解封正常开仓)，**当前权益 796.02U (峰值 808.64U, 累计 39 笔平仓交易)**。生产代码冻结，值守至周六 HL 集中割接上线。
+美股/韩股开盘双模态信号 (流动性扫掠 + 放量突破) 的量化交易平台。**实盘运行中** (2026-08-24 重新注资，引擎自动捕获并活跃轮询)。**生产环境: 阿里云新加坡 8.219.7.110 (2026-08-29 自腾讯云迁入, SSH admin@:2222, 腾讯机已退役)**。2x 杠杆，标的由选股桥接驱动：当前池 **ARM/MRVL/NBIS/SAMSUNG/SNDK 各 20%** (v2 Top5, 2026-09-08 首次 14 天全自动轮换闭环生效; 14 天自动轮换保持周二 12:00 UTC 节拍不变)。Telegram 告警 (@XNLH\_bot) 已接通。风控并发: max\_positions=5 (信号全接, 2026-09-09 热修彻底打通运行时动态注入) + 连亏熔断 6 笔。全系统体检: `python quant/scripts/healthcheck.py` (13/13 全 PASS)。开闸审计: `python quant/scripts/fresh_start_audit.py` (入金前后点名全部静默拦截闸门)。当前 Breadth Gate **OFF** (2026-09-08 12:00 UTC 自动判定 B=58.56% 解封正常开仓)，**当前权益 797.39U (峰值 808.64U, 累计 44 笔平仓交易)**。生产平稳值守至周六 HL 集中割接上线。
+
 
 **策略版本**: v2.0 (dual\_mode\_1h)，冻结参数 2026-08-15 (108 组稳健性扫描确认平原中心)。
 
