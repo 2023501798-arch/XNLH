@@ -12,23 +12,22 @@
 
 | 编号 | 优先级 | 任务模块 | 核心工作 | 交付物 / 验证方式 | 状态 |
 |:---|:---:|:---|:---|:---|:---:|
-| **T-01** | **P0** | 云端环境补包 | 新加坡服务器 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 服务器执行导入冒烟 `SMOKE OK` | `[TODO]` |
-| **T-02** | **P0** | 部署清单纳管 | `quant/scripts/deploy.py` 收编 `quant/hl/*.py` 与 MD5 强一致性校验 | `deploy.py --dry-run` 见 HL 模块 | `[TODO]` |
-| **T-03** | **P0** | 标的流动性压测 | 抓取 HL 主网 L2 盘口深度与买卖价差，清洗产出流动性白名单 | 价差 $\le 0.05\%$, 滑点 $\le 0.03\%$ | `[TODO]` |
-| **T-04** | **P0** | $10 硬门禁强化 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | `order_manager.py` 单元测试拦截 | `[TODO]` |
-| **T-05** | **P1** | 实时行情源适配 | 改造 `quant/run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | `alpha_os.db` 增量写入 UTC 1H K 线 | `[TODO]` |
-| **T-06** | **P1** | 哨兵流水线改造 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | `engine.bar_gate` 延迟 $\le 100\text{ms}$ | `[TODO]` |
-| **T-07** | **P1** | 选股精度桥接 | 改造 `pool_bridge.py` 支持从 `SymbolResolver` 解析 HL 精度四件套 | 选股池自动落盘正确精度与 10U 门禁 | `[TODO]` |
-| **T-08** | **P0** | 独立账本隔离 | 支持 `XNLH_TRADING_DB=trading_log_hl.db`，币安 39 笔历史封存归档 | HL 开启全新 **Trade #1**，净值独立计算 | `[TODO]` |
-| **T-09** | **P1** | 面板双账本支持 | `quant/dashboard/app.py` 支持前端一键切换币安归档 / HL 实盘 | Web 面板无缝查看两套独立净值与交易 | `[TODO]` |
-| **T-10** | **P0** | 条件单与保本损 | 验证 `HyperliquidBroker` 调整 Plan C 保本损时 Trigger 单撤挂原子性 | 杜绝撤单后挂单失败的裸奔敞口 | `[TODO]` |
-| **T-11** | **P0** | 测试网真机演练 | 生成 Agent 钱包，在 Testnet 完成 10U 开仓、止损、保本、平仓全闭环 | `verify_hl_testnet.py --trade` 全绿 | `[TODO]` |
-| **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | `[TODO]` |
-| **T-13** | **P2** | 面板 Toast 还原 | `panel.css` 补回缺失的 `#toast-container` 与 `.toast` 毛玻璃卡片定位与入场动画 | 消除开平仓顶端原生大白字，恢复右上角微光悬浮提示 | `[TODO]` |
-
-| **T-14** | **P0** | 统一参数审计 | `param_audit.py` 读取权威源校验全部默认值与运行时注入，接入 `code_check.py` | 拦截任何参数散落不一致，定位至行号，退出码 1 报错 | `[TODO]` |
-| **T-15** | **P1** | Rust死日期隔离 | 剥离 `is_in_breadth_gate` 硬编码日期至 `breadth_gate_windows.json` 静态数据 | 消除"数据冒充逻辑"，实盘路径编译断言禁止引用 | `[TODO]` |
-| **T-16** | **P2** | 引擎状态层解耦 | 增量抽取 `engine.py` 持久化状态访问样板至 `state.py`，保持逐比特同源 | 158 单测全过 + `compare_trades.py` 逐笔一致 | `[TODO]` |
+| **T-01** | **P0** | 云端环境补包 | 新加坡服务器 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 服务器执行导入冒烟 `SMOKE OK` | `[TODO]` (周六维护窗口) |
+| **T-02** | **P0** | 部署清单纳管 | `quant/scripts/deploy.py` 收编 `quant/hl/*.py` 与 MD5 强一致性校验 | `deploy.py --dry-run` 见 HL 模块 | `[DONE]` |
+| **T-03** | **P0** | 标的流动性压测 | 抓取 HL 主网 L2 盘口深度与买卖价差，清洗产出流动性白名单 | `audit_hl_liquidity.py` 5/5 全绿通过 | `[DONE]` (09-10 实测) |
+| **T-04** | **P0** | $10 硬门禁强化 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | `broker.py` 单元测试拦截 | `[DONE]` |
+| **T-05** | **P1** | 实时行情源适配 | 改造 `quant/run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | `alpha_os.db` 增量写入 UTC 1H K 线 | `[DONE]` |
+| **T-06** | **P1** | 哨兵流水线改造 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | `engine.bar_gate` 延迟 $\le 100\text{ms}$ | `[DONE]` |
+| **T-07** | **P1** | 选股精度桥接 | 改造 `pool_bridge.py` 支持从 `SymbolResolver` 解析 HL 精度四件套 | 选股池自动落盘正确精度与 10U 门禁 | `[DONE]` |
+| **T-08** | **P0** | 独立账本隔离 | 交付 `init_trading_db.py` 纯净初始化工具，币安历史账本归档 | HL 开启全新 **Trade #1**，净值独立计算 | `[SCRIPT_READY]` (待周六执行) |
+| **T-09** | **P1** | 面板双账本支持 | 原规划双账本切换，现已否决过度设计，采用旧库冷备新库就地起跑 | 零修改面板，自然展示新账本曲线 | `[ARCH_REJECTED]` (极简设计) |
+| **T-10** | **P0** | 条件单与保本损 | 验证 `HyperliquidBroker` 调整 Plan C 保本损时 Trigger 单撤挂原子性 | `testnet_rehearsal_hl.py` dry-run 9/9 PASS | `[DONE]` |
+| **T-11** | **P0** | 测试网真机演练 | 生成 Agent 钱包，在 Testnet 完成 10U 开仓、止损、保本、平仓全闭环 | `testnet_rehearsal_hl.py` 实测 | `[SCRIPT_READY]` |
+| **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | `[TODO]` (周六割接) |
+| **T-13** | **P2** | 面板 Toast 还原 | `panel.css` 补回缺失的 `#toast-container` 与 `.toast` 毛玻璃卡片定位与入场动画 | 消除开平仓顶端原生大白字，恢复右上角微光悬浮提示 | `[DONE]` |
+| **T-14** | **P0** | 统一参数审计 | `param_audit.py` 读取权威源校验全部默认值与运行时注入，接入 `code_check.py` | 拦截任何参数散落不一致，定位至行号，退出码 1 报错 | `[DONE]` |
+| **T-15** | **P1** | Rust死日期隔离 | 剥离 `is_in_breadth_gate` 硬编码日期至 `breadth_gate_windows.json` 静态数据 | 消除"数据冒充逻辑"，实盘路径编译断言禁止引用 | `[DONE]` |
+| **T-16** | **P2** | 引擎状态层解耦 | 增量抽取 `engine.py` 持久化状态访问样板至 `state.py`，保持逐比特同源 | 158 单测全过 + `compare_trades.py` 逐笔一致 | `[TODO]` (割接后下周) |
 
 ---
 
