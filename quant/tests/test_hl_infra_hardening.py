@@ -209,3 +209,28 @@ def test_symbol_resolver_category_isolation():
 
     cryptos = resolver.filter_symbols(mixed, category="crypto")
     assert cryptos == ["BTC", "ETH", "SOL"]
+
+
+def test_client_validate_url_and_fake_ip():
+    """测试出站 URL 校验: 放行 Clash TUN Fake-IP 网段 (198.18.0.0/15), 拦截内网与环回"""
+    import ipaddress
+    from quant.hl.client import validate_url, _is_forbidden_ip, HyperliquidConfigError
+
+    # 允许代理 Fake-IP (RFC 2544)
+    fake_ip = ipaddress.ip_address("198.18.0.116")
+    assert _is_forbidden_ip(fake_ip) is False
+
+    # 拦截真实内网与环回
+    assert _is_forbidden_ip(ipaddress.ip_address("127.0.0.1")) is True
+    assert _is_forbidden_ip(ipaddress.ip_address("10.0.0.1")) is True
+    assert _is_forbidden_ip(ipaddress.ip_address("192.168.1.1")) is True
+    assert _is_forbidden_ip(ipaddress.ip_address("172.16.0.1")) is True
+
+    # 正常公网 URL 允许
+    assert validate_url("https://api.hyperliquid.xyz/info") == "https://api.hyperliquid.xyz/info"
+
+    # localhost / 非法 scheme 拦截
+    with pytest.raises(HyperliquidConfigError):
+        validate_url("http://localhost:8080")
+    with pytest.raises(HyperliquidConfigError):
+        validate_url("ftp://api.hyperliquid.xyz")

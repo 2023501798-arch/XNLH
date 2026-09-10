@@ -70,7 +70,13 @@ class HyperliquidConfigError(HyperliquidAPIError):
     """本地配置/参数错误 (URL 非法、地址格式错误等)"""
 
 
+_FAKE_IP_NET = ipaddress.ip_network('198.18.0.0/15')
+
+
 def _is_forbidden_ip(ip: ipaddress._BaseAddress) -> bool:
+    # 放行透明代理/TUN 模式分配的 Fake-IP 网段 (RFC 2544: 198.18.0.0/15)
+    if isinstance(ip, ipaddress.IPv4Address) and ip in _FAKE_IP_NET:
+        return False
     return (ip.is_loopback or ip.is_private or ip.is_link_local
             or ip.is_reserved or ip.is_multicast or ip.is_unspecified
             or not ip.is_global)
