@@ -91,6 +91,7 @@ class HyperliquidBroker:
         self.is_testnet = testnet or bool(os.getenv("HL_TESTNET", ""))
         self.base_url = base_url or (TESTNET_API_URL if self.is_testnet else MAINNET_API_URL)
         self.vault_address = vault_address
+        self.timeout = timeout
         self.fee_taker = 0.000086  # Hyperliquid VIP0 taker fee (0.0086%, 4% referral discount)
         self.fee_maker = 0.000029  # Hyperliquid VIP0 maker fee (0.0029%, 4% referral discount)
 

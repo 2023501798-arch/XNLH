@@ -78,6 +78,9 @@ def test_broker_initialization_and_isolation():
     assert broker.agent_address.lower() != broker.account_address.lower()
     assert broker.is_testnet is True
     assert broker.signer.address.lower() == agent_acc.address.lower()
+    assert broker.timeout == 10.0
+    assert broker.fee_taker == 0.000086
+    assert broker.fee_maker == 0.000029
 
 
 def test_broker_get_balance_success():
