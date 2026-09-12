@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T08:24:00Z
+updated_utc: 2026-09-12T08:49:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 16:24 CST (08:24 UTC)
+> **最后刷新**: 2026-09-12 16:49 CST (08:49 UTC)
 
 ---
 
@@ -77,7 +77,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | 周六割接 | `[DONE]` (09-12 Agent已授权，引擎实时轮询) |
 | **T-21** | **P0** | 选股原生化 | 彻底消除币安 fapi 外联，选股/保鲜/回测全量收敛至 Hyperliquid 102 标的与费率 | 无 | 2026-09-12 | `[DONE]` (09-12 本地云端全通) |
 | **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[TODO]` |
-| **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，云端随 T-22/T-24 批次统一重启生效) |
 | **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[TODO]` |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
 | **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
@@ -207,10 +207,11 @@ python quant/scripts/healthcheck.py
 - **验收**: 单测 mock userFills 断言字段映射；云端部署后等首仓外部出场，`trades` 行不得带 estimated 标记且 fee 为真实值。
 - **关联文件**: `quant/hl/broker.py`（主改）、`quant/trading/engine.py`（不改）。
 
-### 2. [T-23] 止损触发单滑点缓冲 `[TODO]` P1（T-24 前置）
+### 2. [T-23] 止损触发单滑点缓冲 `[DONE]` P1（T-24 前置）
 - **痛点**: `submit_stop_loss` 将 limit_px 设为恰好等于触发价（`quant/hl/broker.py` L670/L688）。HL 触发市价单的 limit_px 是滑点上限——急杀跳空时卖单限价=止损价无法成交，IOC 被杀，仓位裸奔等 300 秒巡检重挂（重挂同样零缓冲，可反复失败）。入场/平仓 IOC 单已有 5% 缓冲，唯独止损没有。
 - **实施步骤**: sell 方向 `limit_px = triggerPx × (1 − 0.02)`，buy 方向 `× (1 + 0.02)`，经 `resolver.round_px` 取整；同步更新 `test_broker_stop_loss_trigger_submission` 断言。
 - **验收**: 单测断言缓冲存在；实弹观察急杀场景止损成交率。
+- **完成状态 (2026-09-12)**: `submit_stop_loss` 卖平多 limit_px = triggerPx×(1−0.02)、买平空 ×(1+0.02)，经 `round_px` 取整，triggerPx 本身保持精确；新增空头方向回归单测，`test_hyperliquid_broker.py` 13/13 通过、全量门禁 7/7 (170 单测)。TP 为 GTC 限价单 (limit_px 即目标成交价) 不加缓冲。云端部署随 T-22/T-24 批次统一重启生效。
 
 ### 3. [T-24] Plan C 保本锁上链（交易所侧硬执行）`[TODO]` P1 — 2026-09-12 用户提议
 - **痛点**: 现状保本锁为**引擎侧软执行**：`quant/trading/exit_rules.py` L86-98 三段式状态机在引擎内存判定（peak_pnl ≥ be_threshold=0.015 → 止损线抬升至 entry×(1+be_buffer=0.002)），触发后由引擎轮询发市价单平仓；而交易所上真实挂着的 SL 单钉死在开仓初始价（`set_stop` 仅在入场时写一次，engine.py L1370，之后无人上移）。两个真实漏洞：① 10 秒轮询间隙急杀可从 +1.5% 直接砸穿 +0.2% 直奔 -3% 灾备单，**+0.2% 处无任何挂单保护**；② 引擎宕机窗口保本锁完全失效；③ 与回测 be_price 精确成交口径存在执行劣化（+32.97% 基线的 Plan C 假设以 be 价成交）。

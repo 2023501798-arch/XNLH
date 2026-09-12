@@ -369,6 +369,27 @@ def test_broker_stop_loss_trigger_submission():
     assert kwargs["order_type"]["trigger"]["isMarket"] is True
     assert kwargs["order_type"]["trigger"]["tpsl"] == "sl"
     assert pytest.approx(kwargs["order_type"]["trigger"]["triggerPx"]) == 190.0
+    # T-23: 卖出平多方向 limit_px 放宽 2% 滑点缓冲 (触发价本身保持精确)
+    assert pytest.approx(kwargs["limit_px"]) == 190.0 * 0.98
+
+
+def test_broker_stop_loss_trigger_slippage_buffer_short_side():
+    """T-23: 买入平空方向止损单 limit_px 应上浮 2%, triggerPx 不变"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.open_orders.return_value = []
+    mock_exchange.order.return_value = {
+        "status": "ok",
+        "response": {"type": "order", "data": {"statuses": [{"resting": {"oid": 777888}}]}},
+    }
+
+    broker = HyperliquidBroker(testnet=True, info_client=mock_info, exchange_client=mock_exchange)
+    broker.submit_stop_loss(symbol="AAPL", side="buy", amount=10.0, stop_price=50.0)
+
+    kwargs = mock_exchange.order.call_args[1]
+    assert kwargs["is_buy"] is True
+    assert pytest.approx(kwargs["order_type"]["trigger"]["triggerPx"]) == 50.0
+    assert pytest.approx(kwargs["limit_px"]) == 50.0 * 1.02
 
 
 def test_broker_set_safe_leverage():

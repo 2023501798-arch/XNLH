@@ -681,11 +681,20 @@ class HyperliquidBroker:
                 }
             }
 
+            # T-23: HL 触发市价单的 limit_px 是成交滑点上限而非委托价 —
+            # 零缓冲会在跳空急杀时无法成交被 IOC 杀单, 仓位裸奔至巡检重挂。
+            # 按平仓方向放宽 2% (买平空 ×(1+buf) / 卖平多 ×(1-buf)), triggerPx 保持精确。
+            slippage_rate = 0.02
+            trigger_limit_px = (
+                rounded_stop * (1.0 + slippage_rate) if is_buy else rounded_stop * (1.0 - slippage_rate)
+            )
+            rounded_limit_px = self.resolver.round_px(symbol, trigger_limit_px)
+
             res = self.exchange.order(
                 name=api_name,
                 is_buy=is_buy,
                 sz=rounded_amount,
-                limit_px=rounded_stop,
+                limit_px=rounded_limit_px,
                 order_type=order_type,
                 reduce_only=True,
             )
