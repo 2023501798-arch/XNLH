@@ -81,7 +81,6 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/registry.py',       'quant/universe/'),
     ('quant/universe/models.py',         'quant/universe/'),
     ('quant/universe/report.py',         'quant/universe/'),
-    ('quant/universe/universe.db',       'quant/universe/'),
 ]
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']
@@ -107,7 +106,8 @@ FULL_EXTRA_FILES = [
     ('quant/universe/config.py',           'quant/universe/'),
     ('quant/universe/db.py',               'quant/universe/'),
     ('quant/universe/models.py',           'quant/universe/'),
-    ('quant/universe/report.py',           'quant/universe/'),
+    ('quant/universe/report.py',         'quant/universe/'),
+    ('quant/universe/universe.db',       'quant/universe/'),
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
     ('quant/scripts/code_check.py',        'quant/scripts/'),
     ('quant/scripts/_server_freshness_gate.py', 'quant/scripts/'),

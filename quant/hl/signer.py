@@ -74,6 +74,13 @@ class HyperliquidSigner:
             # 沙盒演练模式: 自动创建随机临时钱包 (绝不携带任何真实资产)
             self._account = Account.create()
             self.is_ephemeral = True
+            # T-31: 主网路径严禁静默降级为随机钱包 — systemd 环境变量丢失等配置故障
+            # 若不在此 fail-fast, 会以"持续拒单 (User does not exist)"的远因表象出现
+            if not is_testnet:
+                raise RuntimeError(
+                    'HL_AGENT_PRIVATE_KEY missing: mainnet signer refuses to run '
+                    'with an ephemeral random wallet (check .env / systemd EnvironmentFile)'
+                )
 
         self.agent_address: str = self._account.address
 

@@ -14,8 +14,11 @@ Hyperliquid 标的与精度映射器 (Symbols & Precision Resolver)
 import os
 import json
 import math
+import logging
 from typing import Dict, Any, Optional, List
 from pathlib import Path
+
+logger = logging.getLogger(__name__)
 
 _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
@@ -115,7 +118,11 @@ class SymbolResolver:
                     self._alias_map[alias.upper()] = target
 
             return True
-        except Exception:
+        except Exception as meta_err:
+            # T-31: 加载失败绝不可静默 — 否则全部符号退化为默认精度/非法 coin 寻址,
+            # 哨兵空转、订单 tick 不合规, 且全程零日志 (实盘最危险的失效模式)
+            logger.error(f"[SymbolResolver] hl_meta.json 加载失败: {meta_err} — "
+                         f"全部符号将退化为默认精度, run_real 将 fail-closed 拒绝启动")
             return False
 
     def has_symbol(self, symbol: str) -> bool:
@@ -204,7 +211,10 @@ class SymbolResolver:
         sz_dec = info['szDecimals']
         if step <= 0:
             return sz
-        floored = math.floor(sz / step) * step
+        # T-30: IEEE 浮点使 sz/step 商可落在整数下方 (实测 1.13/0.01 = 112.999...),
+        # floor 前加随商放大的相对容差, 防止平仓多丢一档留残仓; 容差远小于 1 档, 永不向上越界
+        q = sz / step
+        floored = math.floor(q + 1e-9 * max(1.0, abs(q))) * step
         return round(floored, sz_dec)
 
     def round_px(self, symbol: str, px: float) -> float:

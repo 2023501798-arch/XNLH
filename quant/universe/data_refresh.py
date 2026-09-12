@@ -181,7 +181,9 @@ def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
 
     for i, sym in enumerate(symbols, 1):
         try:
-            candles = watcher.fetch_candles(sym, hours=72)
+            # T-28: 周频 cron 间隔 168h, 72h 窗会留下 96h/周 的永久数据洞且 assert_fresh
+            # (只看 MAX(ts)) 对中段空洞失明 — 200h 覆盖 168h + 32h 裕量, 与割接 backfill 口径一致
+            candles = watcher.fetch_candles(sym, hours=200)
             if not candles:
                 continue
             hl_sym = resolver.to_hl_symbol(sym)
@@ -406,7 +408,8 @@ def _fetch_page(symbol_full, interval, start_ms=None):
     watcher = FeedWatcher()
     resolver = get_symbol_resolver()
     clean = resolver.from_hl_symbol(symbol_full.replace('USDT', ''))
-    candles = watcher.fetch_candles(clean, hours=72)
+    # T-28: 同选股主源 — alpha_os 周频刷新同样需要 200h 窗覆盖 168h 间隔
+    candles = watcher.fetch_candles(clean, hours=200)
     rows = []
     for c in candles:
         try:

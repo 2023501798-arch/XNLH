@@ -41,6 +41,29 @@ def test_signer_ephemeral_creation():
     assert signer.master_address == signer.address
 
 
+def test_mainnet_signer_refuses_ephemeral_wallet(monkeypatch):
+    """T-31: 主网 + 无私钥必须 fail-fast, 严禁静默降级为随机临时钱包"""
+    monkeypatch.delenv('HL_AGENT_PRIVATE_KEY', raising=False)
+    with pytest.raises(RuntimeError, match='HL_AGENT_PRIVATE_KEY missing'):
+        HyperliquidSigner(is_testnet=False)
+
+
+def test_resolver_round_sz_float_epsilon():
+    """T-30: 浮点除法丢档修复 — 商落在整数下方时 floor 前加相对容差, 不再多丢一档"""
+    try:
+        from quant.hl.symbols import get_symbol_resolver
+    except ModuleNotFoundError:
+        from hl.symbols import get_symbol_resolver
+    r = get_symbol_resolver()
+    # 修复前: 1.13 在 step=0.01 下被 1.13/0.01=112.999... 拖到 1.12 (整档丢失)
+    assert r.round_sz('ARM', 1.13) == 1.13
+    assert r.round_sz('ARM', 0.3) == 0.3
+    assert r.round_sz('SAMSUNG', 3.595) == 3.595
+    # floor 语义不变: 真实不足一档的数量绝不向上越界
+    assert r.round_sz('ARM', 1.139) == 1.13
+    assert r.round_sz('ARM', 1.134) == 1.13
+
+
 def test_signer_explicit_key():
     # 测试已知私钥
     test_key = "0x4c0883a69102937d6231471b5dbb6204fe5129617082792ae468d01a3f360873"

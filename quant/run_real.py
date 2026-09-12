@@ -242,6 +242,20 @@ if __name__ == '__main__':
     print(f"[pool] load_pool_overrides -> {_n_loaded} 标的 "
           f"({'v2 桥接池' if _n_loaded else '代码默认池'}): {list(_ACTIVE_POOL)}")
 
+    # T-31: hl_meta.json 解析失败会被 SymbolResolver 静默降级 (默认精度/非法 coin 寻址,
+    # 哨兵空转且零日志) — HL 路径启动时对池内符号逐一校验寻址, 任何失败拒绝启动
+    if exchange_type in ('hyperliquid', 'hl'):
+        try:
+            from quant.hl.symbols import get_symbol_resolver as _get_resolver
+        except ModuleNotFoundError:
+            from hl.symbols import get_symbol_resolver as _get_resolver
+        _resolver = _get_resolver()
+        _unresolved = [s for s in _ACTIVE_POOL if not _resolver.has_symbol(s)]
+        if _unresolved:
+            print(f"CRITICAL: hl_meta.json 加载失败或缺少池内符号寻址: {_unresolved} — "
+                  f"拒绝启动 (否则精度与哨兵将静默错乱)")
+            sys.exit(1)
+
     # 2026-08-23 审计修复 (P1): 装载结果推送 Telegram — 让"本进程实际交易哪个池"
     # 成为推送可见事实, 不再只躺在日志里; 与面板 /api/pool 形成人工核对锚点。
     try:
