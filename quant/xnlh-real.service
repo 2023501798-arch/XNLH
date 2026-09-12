@@ -1,5 +1,5 @@
 [Unit]
-Description=XNLH v2.0 Real Trading Engine (Binance Futures, dual_mode_1h)
+Description=XNLH v2.0 Real Trading Engine (Hyperliquid L1, dual_mode_1h)
 After=network.target
 
 [Service]
