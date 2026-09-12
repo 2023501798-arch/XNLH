@@ -66,7 +66,8 @@ def test_r1_reconcile_external_loss_triggers_consecutive_breaker():
     unique_tx = f'r1_tx_{uuid.uuid4().hex[:8]}'
     eng.exchange = MagicMock()
     eng.exchange._ccxt_symbol.return_value = 'SNDK/USDT:USDT'
-    eng.exchange.exchange.fetch_my_trades.return_value = [{
+    # T-22: 对账直呼适配器 fetch_my_trades (HL broker 内置 userFills 兼容层)
+    eng.exchange.fetch_my_trades.return_value = [{
         'id': unique_tx, 'price': 90.0, 'amount': 1.0,
         'timestamp': int(datetime.now(timezone.utc).timestamp() * 1000),
         'fee': {'cost': 0.05, 'currency': 'USDT'},
@@ -565,11 +566,18 @@ def test_r11_reconcile_idempotent_by_exchange_trade_id():
     eng.drawdown_monitor.reset()
     eng.drawdown_monitor.consecutive_losses = 0
 
+    # T-22 加固: 本文件直写持久化 trading_log.db — 先清掉历史运行残留,
+    # 幂等断言必须从零状态开始, 不得依赖"上次运行恰好留下的事件"这种偶然态。
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM trades WHERE trade_id='T_R11'")
+        conn.execute("DELETE FROM event_log WHERE trade_id='T_R11' OR data LIKE '%r11_tx_001%'")
+
     _seed_open_position_event(trade_id='T_R11', entry_price=100.0, direction='LONG')
 
     eng.exchange = MagicMock()
     eng.exchange._ccxt_symbol.return_value = 'SNDK/USDT:USDT'
-    eng.exchange.exchange.fetch_my_trades.return_value = [{
+    # T-22: 同上, 对账直呼适配器兼容层
+    eng.exchange.fetch_my_trades.return_value = [{
         'id': 'r11_tx_001', 'price': 101.0, 'amount': 1.0,
         'timestamp': int(datetime.now(timezone.utc).timestamp() * 1000),
         'fee': {'cost': 0.05, 'currency': 'USDT'},

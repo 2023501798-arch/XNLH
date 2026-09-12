@@ -1788,7 +1788,8 @@ class TradingEngine:
             fetch_kwargs = {'limit': 50}
             if entry_ms > 0:
                 fetch_kwargs['since'] = entry_ms - 2000  # 2s 容差, 但入场 fill 仍被步骤 2 过滤
-            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
+            # T-22: HL 适配器自带 CCXT 风格 fetch_my_trades (userFills 底层), 不再经 .exchange 二段转发
+            trades = self.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
             if not trades:
                 print(f"  [Reconcile] No trades found on exchange for {symbol}. Using fallback logging.")
                 self._reconcile_fallback_exit(symbol)
@@ -2458,7 +2459,8 @@ class TradingEngine:
                             fetch_kwargs = {'limit': 50}
                             if entry_ms > 0:
                                 fetch_kwargs['since'] = entry_ms - 2000  # 2s 容差, 入场 fill 仍被下方过滤
-                            trades = self.exchange.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
+                            # T-22: 同上, 直呼适配器兼容层
+                            trades = self.exchange.fetch_my_trades(ccxt_symbol, **fetch_kwargs)
                             if trades:
                                 trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
                                 # 护栏: 平仓成交必须不早于入场确认 — 排除入场 fill 本身

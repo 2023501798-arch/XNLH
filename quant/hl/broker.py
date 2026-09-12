@@ -907,6 +907,73 @@ class HyperliquidBroker:
             logger.warning(f"  [HL Broker] fetch_order_by_client_id failed for {client_oid}: {e}")
             return None
 
+    # -------------------------------------------------------------------------
+    # 成交回报查询 (T-22 对账兼容层): CCXT 风格 fetch_my_trades, 底层 HL userFills
+    # -------------------------------------------------------------------------
+    def _ccxt_symbol(self, symbol: str) -> str:
+        """内部符号 -> CCXT 风格 API 名称 (如 SAMSUNG -> xyz:SMSN), 供引擎对账路径调用"""
+        return self._to_api_name(symbol)
+
+    def fetch_my_trades(
+        self,
+        symbol: str,
+        since: Optional[int] = None,
+        limit: int = 50,
+        params: Optional[Dict[str, Any]] = None,
+    ) -> List[Dict[str, Any]]:
+        """CCXT 风格成交回报查询 (T-22): 引擎外部平仓对账的消费字段契约:
+          id (幂等键) / timestamp (ms) / price / amount / fee:{cost} / side。
+        symbol 接受内部名 (SAMSUNG) 或已映射 API 名 (xyz:SMSN, 含 ':' 直接透传);
+        since>0 时走 userFillsByTime (入场时间戳过滤), 否则取最近 fills。
+        返回按时间倒序, 最多 limit 笔; 单笔解析失败跳过不阻塞整批。
+        """
+        if self.info is None:
+            return []
+
+        api_name = str(symbol)
+        if ":" not in api_name:
+            api_name = self._to_api_name(symbol)
+
+        try:
+            if since is not None and int(since) > 0:
+                raw_fills = self.info.user_fills_by_time(self.account_address, int(since))
+            else:
+                raw_fills = self.info.user_fills(self.account_address)
+        except Exception as query_err:
+            logger.warning(f"  [HL Broker] fetch_my_trades query failed for {symbol}: {query_err}")
+            return []
+
+        if not isinstance(raw_fills, list):
+            return []
+
+        trades: List[Dict[str, Any]] = []
+        for fill in raw_fills:
+            try:
+                coin = fill.get("coin", "")
+                if coin != api_name and self._from_api_name(coin) != self._from_api_name(api_name):
+                    continue
+                fee_raw = fill.get("fee", 0)
+                if isinstance(fee_raw, dict):
+                    fee_cost = float(fee_raw.get("cost") or fee_raw.get("fee") or 0.0)
+                else:
+                    fee_cost = float(fee_raw or 0.0)
+                trades.append({
+                    "id": str(fill.get("tid") or fill.get("hash") or ""),
+                    "timestamp": int(fill.get("time") or 0),
+                    "price": float(fill.get("px") or 0.0),
+                    "amount": float(fill.get("sz") or 0.0),
+                    "fee": {"cost": fee_cost, "currency": "USDC"},
+                    "side": "buy" if str(fill.get("side", "")).upper().startswith("B") else "sell",
+                })
+            except Exception as parse_err:
+                logger.warning(f"  [HL Broker] Skipped malformed fill entry for {symbol}: {parse_err}")
+                continue
+
+        trades.sort(key=lambda t: t["timestamp"], reverse=True)
+        if limit and len(trades) > int(limit):
+            trades = trades[: int(limit)]
+        return trades
+
     def update_order(self, order: Order) -> bool:
         """同步并更新本地 Order 状态"""
         if not order.exchange_order_id and not order.client_order_id:

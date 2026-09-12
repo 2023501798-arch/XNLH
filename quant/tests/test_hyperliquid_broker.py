@@ -392,6 +392,45 @@ def test_broker_stop_loss_trigger_slippage_buffer_short_side():
     assert pytest.approx(kwargs["limit_px"]) == 50.0 * 1.02
 
 
+def test_broker_fetch_my_trades_mapping_and_filter():
+    """T-22: userFills -> CCXT 风格字段映射、coin 过滤与时间倒序"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+    mock_info.user_fills.return_value = [
+        {"coin": "xyz:AAPL", "px": "100.5", "sz": "2.0", "time": 1760000000000,
+         "tid": 111, "hash": "0xaaa", "fee": "0.09", "side": "A", "dir": "Close Long"},
+        {"coin": "xyz:MRVL", "px": "50.0", "sz": "1.0", "time": 1759990000000,
+         "tid": 222, "hash": "0xbbb", "fee": "0.02", "side": "B", "dir": "Open Long"},
+        {"coin": "xyz:AAPL", "px": "99.0", "sz": "1.0", "time": 1759980000000,
+         "tid": 333, "hash": "0xccc", "fee": "0.03", "side": "B", "dir": "Open Long"},
+    ]
+    broker = HyperliquidBroker(testnet=True, info_client=mock_info, exchange_client=mock_exchange)
+
+    # 内部符号进 -> API 名映射, 只留 AAPL 成交且按时间倒序
+    trades = broker.fetch_my_trades("AAPL", limit=10)
+    assert [t["id"] for t in trades] == ["111", "333"]
+    t = trades[0]
+    assert t["timestamp"] == 1760000000000
+    assert t["price"] == 100.5
+    assert t["amount"] == 2.0
+    assert t["fee"] == {"cost": 0.09, "currency": "USDC"}
+    assert t["side"] == "sell"  # HL side A = Ask = 卖
+
+    # 已映射 API 名 (含 ':') 直接透传; since>0 走 userFillsByTime 分流
+    mock_info.reset_mock()
+    mock_info.user_fills_by_time.return_value = []
+    out = broker.fetch_my_trades("xyz:AAPL", since=1759999999000)
+    assert mock_info.user_fills_by_time.called
+    assert not mock_info.user_fills.called
+    assert out == []
+
+
+def test_broker_ccxt_symbol_mapping():
+    """T-22: _ccxt_symbol 归一化内部符号 (对账兼容层入口)"""
+    broker = HyperliquidBroker(testnet=True, info_client=MagicMock(), exchange_client=MagicMock())
+    assert broker._ccxt_symbol("AAPL") == "xyz:AAPL"
+
+
 def test_broker_set_safe_leverage():
     """验证一键设置 2x 全仓杠杆"""
     mock_exchange = MagicMock()

@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T08:49:00Z
+updated_utc: 2026-09-12T09:11:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 16:49 CST (08:49 UTC)
+> **最后刷新**: 2026-09-12 17:11 CST (09:11 UTC)
 
 ---
 
@@ -76,7 +76,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[BYPASS_MAINNET]` (用户直接完成主网点火) |
 | **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | 周六割接 | `[DONE]` (09-12 Agent已授权，引擎实时轮询) |
 | **T-21** | **P0** | 选股原生化 | 彻底消除币安 fapi 外联，选股/保鲜/回测全量收敛至 Hyperliquid 102 标的与费率 | 无 | 2026-09-12 | `[DONE]` (09-12 本地云端全通) |
-| **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，云端随 T-24 批次统一重启生效) |
 | **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，云端随 T-22/T-24 批次统一重启生效) |
 | **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[TODO]` |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
@@ -198,7 +198,7 @@ python quant/scripts/healthcheck.py
 
 > **出处**: 2026-09-12 HL 生产割接后执行链路白盒审计（只读，ZCode 会话）。审计范围：`quant/hl/broker.py`、`quant/trading/engine.py` 对账与出场路径、`quant/trading/exit_rules.py`。以下问题均经源码级定位，非猜测。
 
-### 1. [T-22] HL 外部平仓对账 CCXT 兼容层 `[TODO]` P0
+### 1. [T-22] HL 外部平仓对账 CCXT 兼容层 `[DONE]` P0
 - **痛点**: 引擎外部平仓对账调用 `self.exchange._ccxt_symbol()` 与 `self.exchange.exchange.fetch_my_trades()`（`quant/trading/engine.py` L1733/L1791/L2446/L2461），系币安 CCXT 适配器（`trading/exchange.py`）遗留接口。`HyperliquidBroker` 无 `_ccxt_symbol` 方法，其 `.exchange` 为 HL SDK `Exchange` 对象亦无 `fetch_my_trades` → 实跑首行即 AttributeError → 落入 `_reconcile_fallback_exit` 用 mark 价估算盈亏与手续费。后果：**凡交易所侧触发的 SL/TP 出场（Plan C 主力出场路径），账本永远拿不到真实成交价，只带 estimated 标记**——SAMSUNG 幽灵止损 (2026-09-03) 修复出的"按真实成交对账"能力在 HL 上整体退化。
 - **实施步骤**:
   1. `HyperliquidBroker` 补 `_ccxt_symbol(symbol)`：复用 `SymbolResolver.to_api_name` 归一（如 SAMSUNG → xyz:SMSN）；
@@ -206,6 +206,7 @@ python quant/scripts/healthcheck.py
   3. 引擎零改动（异常兜底路径保留）。
 - **验收**: 单测 mock userFills 断言字段映射；云端部署后等首仓外部出场，`trades` 行不得带 estimated 标记且 fee 为真实值。
 - **关联文件**: `quant/hl/broker.py`（主改）、`quant/trading/engine.py`（不改）。
+- **完成状态 (2026-09-12)**: broker 已补 `_ccxt_symbol` + `fetch_my_trades`（`since>0` 走 `userFillsByTime`，字段契约对齐引擎聚合逻辑，单笔解析失败跳过不阻塞整批）；引擎实际改动 = 两处调用路径直呼适配器（`engine.py` L1792/L2463，原 `.exchange.fetch_my_trades` 二段转发在 HL broker 上不存在）。新增 2 个单测（字段映射/coin 过滤/时间倒序/since 分流 + `_ccxt_symbol` 归一化），全量门禁 7/7 (172 单测)。顺带发现并加固：`test_engine_fixes_20260816.py` 直写本地持久化 `trading_log.db`，r11 幂等测试历史上依赖"上次运行残留事件恰好让计数为 1"的偶然态空转通过——已加运行前自清理前缀并清除本次污染行。云端部署随 T-24 批次统一重启生效。
 
 ### 2. [T-23] 止损触发单滑点缓冲 `[DONE]` P1（T-24 前置）
 - **痛点**: `submit_stop_loss` 将 limit_px 设为恰好等于触发价（`quant/hl/broker.py` L670/L688）。HL 触发市价单的 limit_px 是滑点上限——急杀跳空时卖单限价=止损价无法成交，IOC 被杀，仓位裸奔等 300 秒巡检重挂（重挂同样零缓冲，可反复失败）。入场/平仓 IOC 单已有 5% 缓冲，唯独止损没有。
