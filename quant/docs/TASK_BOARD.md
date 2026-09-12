@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T09:22:00Z
+updated_utc: 2026-09-12T09:31:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 17:22 CST (09:22 UTC)
+> **最后刷新**: 2026-09-12 17:31 CST (09:31 UTC)
 
 ---
 
@@ -76,9 +76,9 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[BYPASS_MAINNET]` (用户直接完成主网点火) |
 | **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | 周六割接 | `[DONE]` (09-12 Agent已授权，引擎实时轮询) |
 | **T-21** | **P0** | 选股原生化 | 彻底消除币安 fapi 外联，选股/保鲜/回测全量收敛至 Hyperliquid 102 标的与费率 | 无 | 2026-09-12 | `[DONE]` (09-12 本地云端全通) |
-| **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地；⚠云端部署被家宽断连阻塞，恢复后重跑 deploy) |
-| **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地；⚠云端部署同上待恢复) |
-| **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地；⚠云端部署同上待恢复，周一开盘前必须完成) |
+| **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
+| **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
+| **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
 | **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
 | **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端点是否返回触发单实弹实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[TODO]` |
