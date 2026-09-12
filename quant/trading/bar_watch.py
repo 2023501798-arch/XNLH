@@ -45,9 +45,11 @@ class BarWatch:
         """
         self.sentinel = sentinel_symbol.upper()
         self.db_path = db_path
-        self.on_new_bar = on_new_bar
-        self.poll_floor = poll_floor
         self.exchange_type = (exchange_type or os.getenv('EXCHANGE_TYPE', 'binance')).lower()
+        if poll_floor == 0.05 and self.exchange_type in ('hyperliquid', 'hl'):
+            self.poll_floor = 1.5
+        else:
+            self.poll_floor = poll_floor
         self.testnet = testnet or (os.getenv('HL_TESTNET', '').lower() in ('1', 'true', 'yes'))
 
         if hl_api_url:

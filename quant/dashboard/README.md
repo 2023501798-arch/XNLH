@@ -1,3 +1,16 @@
+---
+doc_id: MOD-006
+title: 实时作战监控面板 (terminal_v6)
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:30:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # XNLH Web Dashboard (terminal_v6)
 
 > 当前版本: **V6.4** (`templates/terminal_v6.html`)  
@@ -65,4 +78,14 @@
   # 重启服务
   sudo systemctl restart xnlh-dashboard
   ```
+
+---
+
+## 🛡️ 五、核心设计规范与只读铁律
+
+1. **纯只读原则**：面板端严禁向任何数据库（`trading_log.db` / `alpha_os.db` / `universe.db`）执行写入或修改操作。
+2. **标的自适应**：严禁硬编码任何标的代码，所有前端组件完全从 `pool_symbols` 动态继承与渲染。
+3. **真实驱动**：服务状态灯由真实的 Systemd 活性探针与数据新鲜度驱动，杜绝假灯与占位符。
+4. **含费净额口径**：收益统计与开平仓 Toast 提示一律以扣除手续费后的真实净额为准，杜绝口径失真。
+
 

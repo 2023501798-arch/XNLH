@@ -77,28 +77,42 @@ def _calc_correlation(symbol: str, production_symbols: list) -> float:
         return 0.0
 
     conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    cursor = conn.cursor()
+    tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+
+    from quant.hl.symbols import get_symbol_resolver
+    resolver = get_symbol_resolver()
+
+    def _get_sym_rows(s):
+        hl_s = resolver.to_hl_symbol(s)
+        cl_s = resolver.from_hl_symbol(s)
+        cands = list(dict.fromkeys([hl_s, s, cl_s, f"{cl_s}USDT"]))
+        placeholders = ','.join(['?' for _ in cands])
+        if 'ohlcv_1h' in tables:
+            return cursor.execute(
+                f"SELECT ts, close FROM ohlcv_1h WHERE symbol IN ({placeholders}) ORDER BY ts",
+                cands).fetchall()
+        elif 'ohlcv' in tables:
+            return cursor.execute(
+                f"SELECT ts, close FROM ohlcv WHERE symbol IN ({placeholders}) AND interval='1h' ORDER BY ts",
+                cands).fetchall()
+        return []
 
     # 按时间戳加载目标标的的 close, 确保时间对齐
-    target_rows = conn.execute(
-        "SELECT ts, close FROM ohlcv WHERE symbol=? AND interval='1h' ORDER BY ts",
-        (symbol,)
-    ).fetchall()
+    target_rows = _get_sym_rows(symbol)
 
     if not target_rows:
         conn.close()
         return 0.0
 
-    # 用 DataFrame 确保按时间戳对齐 (修复: 之前取各自最后 min_len 条, 可能时间不对应)
+    # 用 DataFrame 确保按时间戳对齐
     target_df = pd.DataFrame(target_rows, columns=['ts', 'close'])
     target_df['ret'] = target_df['close'].pct_change()
     target_df = target_df.set_index('ts')
 
     max_corr = 0.0
     for prod_sym in production_symbols:
-        prod_rows = conn.execute(
-            "SELECT ts, close FROM ohlcv WHERE symbol=? AND interval='1h' ORDER BY ts",
-            (prod_sym,)
-        ).fetchall()
+        prod_rows = _get_sym_rows(prod_sym)
 
         if not prod_rows or len(prod_rows) < 10:
             continue

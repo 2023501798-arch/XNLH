@@ -30,26 +30,51 @@ if _QUANT_DIR not in sys.path:
 
 
 def _load_1h_data(symbol: str) -> pd.DataFrame:
-    """从 stock_perp.db 加载 1H 数据"""
+    """从 hyperliquid_1h.db 加载 1H 数据 (支持 ohlcv_1h 与旧表兼容)"""
     db_path = _STOCK_PERP_DB_PATH
     if not os.path.exists(db_path):
         return pd.DataFrame()
 
+    from quant.hl.symbols import get_symbol_resolver
+    resolver = get_symbol_resolver()
+    hl_sym = resolver.to_hl_symbol(symbol)
+    clean_sym = resolver.from_hl_symbol(symbol)
+
     conn = sqlite3.connect(db_path)
-    rows = conn.execute(
-        "SELECT ts, open, high, low, close, volume FROM ohlcv "
-        "WHERE symbol=? AND interval='1h' ORDER BY ts",
-        (symbol,)
-    ).fetchall()
+    cursor = conn.cursor()
+    tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+
+    rows = []
+    if 'ohlcv_1h' in tables:
+        candidates = list(dict.fromkeys([hl_sym, symbol, clean_sym, f"{clean_sym}USDT"]))
+        placeholders = ','.join(['?' for _ in candidates])
+        rows = cursor.execute(
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+            f"WHERE symbol IN ({placeholders}) ORDER BY ts",
+            candidates
+        ).fetchall()
+    elif 'ohlcv' in tables:
+        candidates = list(dict.fromkeys([symbol, f"{clean_sym}USDT", clean_sym]))
+        placeholders = ','.join(['?' for _ in candidates])
+        rows = cursor.execute(
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv "
+            f"WHERE symbol IN ({placeholders}) AND interval='1h' ORDER BY ts",
+            candidates
+        ).fetchall()
     conn.close()
 
     if not rows:
         return pd.DataFrame()
 
     df = pd.DataFrame(rows, columns=['ts', 'open', 'high', 'low', 'close', 'volume'])
-    df['ts'] = pd.to_datetime(df['ts'], unit='ms', utc=True)
+    if pd.api.types.is_numeric_dtype(df['ts']):
+        df['ts'] = pd.to_datetime(df['ts'], unit='ms', utc=True)
+    else:
+        df['ts'] = pd.to_datetime(df['ts'], utc=True)
+    for col in ['open', 'high', 'low', 'close', 'volume']:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
     df = df.sort_values('ts').reset_index(drop=True)
-    # 去重 (虽然维护脚本已清, 但防御性)
+    # 去重
     if df['ts'].duplicated().any():
         df = df[~df['ts'].duplicated(keep='last')].reset_index(drop=True)
     return df
@@ -73,7 +98,7 @@ def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional
 
 
 def _run_backtest(df: pd.DataFrame) -> dict:
-    """走 SLTPEngine 真正回测 — 与实盘 100% 物理同源"""
+    """走 SLTPEngine 真正回测 — Hyperliquid 官方真实费率与实盘 100% 物理同源"""
     from quant.backtest.engine import SLTPEngine
 
     if df.empty or len(df) < 10:
@@ -85,7 +110,13 @@ def _run_backtest(df: pd.DataFrame) -> dict:
     if n_signals == 0:
         return {**_empty_stats(), 'signal_count': n_signals}
 
-    engine = SLTPEngine(**DUAL_MODE_V20)
+    engine_params = {
+        **DUAL_MODE_V20,
+        'fee_taker': 0.00009,   # Hyperliquid VIP0 Taker 0.009%
+        'fee_maker': 0.000015,  # Hyperliquid VIP0 Maker 0.0015%
+        'slippage': 0.0002,     # 0.02% 滑点假设
+    }
+    engine = SLTPEngine(**engine_params)
     stats, trades, equity = engine.run(df, signal, sl_prices=df['sl_price'])
 
     # 提取 MAE/MFE (从 trades)

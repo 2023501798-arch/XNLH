@@ -297,6 +297,15 @@ def run_audit(master: str, testnet: bool) -> dict:
             agent_info['approved'] = None
             agent_info['error'] = str(e)
 
+    spot_usdc = 0.0
+    try:
+        spot_state = client.get_spot_clearinghouse_state(master)
+        for b in spot_state.get('balances', []) or []:
+            if b.get('coin') == 'USDC':
+                spot_usdc = float(b.get('total', 0.0))
+    except Exception:
+        pass
+
     total_upnl = sum(p['unrealized_pnl'] or 0.0 for p in pos_rows)
     return {
         'generated_utc': _now_utc(),
@@ -306,6 +315,7 @@ def run_audit(master: str, testnet: bool) -> dict:
         'master_address_masked': mask_address(master),
         'account': {
             'account_value': state.get('account_value'),
+            'spot_usdc': spot_usdc,
             'withdrawable': state.get('withdrawable'),
             'total_margin_used': state.get('total_margin_used'),
             'total_ntl_pos': state.get('total_ntl_pos'),
@@ -338,9 +348,10 @@ def print_report(audit: dict) -> None:
 
     print('\n[1] 账户概况')
     print(render_table(
-        ['Account Value (USD)', 'Withdrawable (USD)', 'Margin Used (USD)',
-         'Total Ntl Pos (USD)', 'Total uPnL (USD)'],
-        [[f'{acct["account_value"]:,.2f}', f'{acct["withdrawable"]:,.2f}',
+        ['Perps Value (USD)', 'Spot USDC (USD)', 'Withdrawable (USD)',
+         'Margin Used (USD)', 'Total Ntl Pos (USD)', 'Total uPnL (USD)'],
+        [[f'{acct["account_value"]:,.2f}', f'{acct.get("spot_usdc", 0.0):,.2f}',
+          f'{acct["withdrawable"]:,.2f}',
           f'{acct["total_margin_used"]:,.2f}', f'{acct["total_ntl_pos"]:,.2f}',
           fmt_pnl(acct['total_unrealized_pnl'])]]))
 

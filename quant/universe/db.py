@@ -185,7 +185,12 @@ def get_symbols_by_state(state: str, db_path: str = None) -> list:
 
 def get_symbol_info(symbol: str, db_path: str = None) -> Optional[dict]:
     conn = get_conn(db_path)
-    row = conn.execute('SELECT * FROM symbols WHERE symbol=?', (symbol,)).fetchone()
+    clean = symbol.replace('XYZ-', '').replace('USDT', '')
+    row = conn.execute(
+        'SELECT * FROM symbols WHERE symbol=? OR base_asset=? OR stock_code=? '
+        'OR symbol=? OR symbol=? LIMIT 1',
+        (symbol, clean, clean, f"XYZ-{clean}", f"{clean}USDT")
+    ).fetchone()
     conn.close()
     return dict(row) if row else None
 

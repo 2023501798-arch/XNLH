@@ -60,17 +60,34 @@ def _check_consecutive_low(symbol: str, max_score: float, n: int) -> bool:
 #   rolling_engine._load_1h_data 同源访问方式 (selection/stock_perp.db 的 ohlcv 表,
 #   interval='1h'), 只做 COUNT 不加载全量行。
 def _count_1h_bars(symbol: str) -> int:
-    """统计标的在 stock_perp.db 的 1H K线数量"""
+    """统计标的在 hyperliquid_1h.db / stock_perp.db 的 1H K线数量"""
     import sqlite3
     from .config import _STOCK_PERP_DB_PATH
     if not os.path.exists(_STOCK_PERP_DB_PATH):
         return 0
+
+    from quant.hl.symbols import get_symbol_resolver
+    resolver = get_symbol_resolver()
+    hl_sym = resolver.to_hl_symbol(symbol)
+    clean_sym = resolver.from_hl_symbol(symbol)
+    candidates = list(dict.fromkeys([hl_sym, symbol, clean_sym, f"{clean_sym}USDT"]))
+
     conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
     try:
-        n = conn.execute(
-            "SELECT COUNT(*) FROM ohlcv WHERE symbol=? AND interval='1h'",
-            (symbol,)
-        ).fetchone()[0]
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        placeholders = ','.join(['?' for _ in candidates])
+        if 'ohlcv_1h' in tables:
+            n = conn.execute(
+                f"SELECT COUNT(*) FROM ohlcv_1h WHERE symbol IN ({placeholders})",
+                candidates
+            ).fetchone()[0]
+        elif 'ohlcv' in tables:
+            n = conn.execute(
+                f"SELECT COUNT(*) FROM ohlcv WHERE symbol IN ({placeholders}) AND interval='1h'",
+                candidates
+            ).fetchone()[0]
+        else:
+            n = 0
     finally:
         conn.close()
     return n

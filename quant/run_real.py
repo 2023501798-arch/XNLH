@@ -201,8 +201,17 @@ def fetch_realtime_klines(limit=40, exchange_type=None):
     return ok
 
 
+_last_fetch_ts = 0.0
+
+
 def cycle_hook():
-    fetch_realtime_klines(limit=40)
+    global _last_fetch_ts
+    import time
+    now = time.time()
+    # 限制 1H K 线增量拉取最小间隔 45 秒，避免 10s 盲循环频繁刷爆 API 导致 429
+    if now - _last_fetch_ts >= 45:
+        fetch_realtime_klines(limit=40)
+        _last_fetch_ts = now
 
 
 if __name__ == '__main__':
@@ -268,7 +277,17 @@ if __name__ == '__main__':
     #   (三种订阅姿势x四类流全零推送, spot对照正常), 故采用 REST 流水线方案。
     #   异常短退避不崩; gate 带 timeout 兜底, 行为退化等价旧轮询。
     from trading.bar_watch import BarWatch
-    _bar_watch = BarWatch(sentinel_symbol=list(_ACTIVE_POOL)[0], exchange_type=exchange_type)
+
+    def _on_bar_closed(closed_open_ms):
+        global _last_fetch_ts
+        _last_fetch_ts = 0.0
+        fetch_realtime_klines(limit=40)
+
+    _bar_watch = BarWatch(
+        sentinel_symbol=list(_ACTIVE_POOL)[0],
+        exchange_type=exchange_type,
+        on_new_bar=_on_bar_closed,
+    )
     _bar_watch.start()
     print(f"[bar-watch] started: sentinel={_bar_watch.sentinel} (exchange={exchange_type})")
 

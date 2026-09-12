@@ -76,8 +76,11 @@ class TradingEngine:
         self.active_config = self.config_mgr.get_active_config()
         
         # Inject config values into state
+        # Inject config values into state
         self.symbols = self.active_config.universe
-        self.capital = 1000.0  # dual_mode_1h shadow 初始资金
+        from trading import state as _st
+        _stored_cap = _st.get_capital()
+        self.capital = _stored_cap if (_stored_cap is not None and _stored_cap > 0) else 1000.0
         self.daily_pnl = 0
         self.peak_prices = {}  # Trailing SL peak price tracking for real/paper modes
         self.submitted_tracker = {}  # {symbol: cycles_count} - track SUBMITTED orders across cycles
@@ -122,25 +125,29 @@ class TradingEngine:
                 self.exchange.set_safe_leverage_and_margin_mode(self.symbols, leverage=LEVERAGE)
                 # Fetch actual account balance at startup to avoid drawdown false alarm
                 balance = self.exchange.get_balance()
-                if balance and balance.get('margin') is not None:
+                if balance and balance.get('margin') is not None and balance['margin'] > 0:
                     self.capital = balance['margin']
-                    if self.capital > 0:
-                        # P0-13: 用 max() 不覆盖已恢复的 peak_equity，防止重启绕过回撤熔断
+                    # P0-13: 用 max() 不覆盖已恢复的 peak_equity，防止重启绕过回撤熔断
+                    self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
+                    print(f"  [Engine] Initialized capital to actual equity at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
+                elif balance and balance.get('margin') == 0:
+                    # 未注资账户 (margin=0): capital 归零, 不设 peak 基线 —
+                    # 否则 peak=1000 虚构值会把零余额误判为 -100% 回撤触发熔断
+                    # P0 (2026-08-24): 同步做时代重置 — 清掉旧资金时代残留的
+                    # peak/连亏计数/熔断闩锁, 重启后首周期不再吃 -100% 假回撤
+                    self.drawdown_monitor.apply_fresh_start('unfunded at startup')
+                    print("  [Engine] WARNING: Account unfunded (equity=0) — capital=0, no peak baseline set. Fund the account to enable trading.")
+                else:
+                    # balance 为 None (例如触发限流或网络抖动): 从数据库 fallback 读取真实资金
+                    cap_val = _st.get_capital()
+                    if cap_val is not None and cap_val > 0:
+                        self.capital = cap_val
                         self.drawdown_monitor.peak_equity = max(self.drawdown_monitor.peak_equity, self.capital)
-                        print(f"  [Engine] Initialized capital to actual Binance equity at startup: {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
-                    else:
-                        # 未注资账户 (margin=0): capital 归零, 不设 peak 基线 —
-                        # 否则 peak=1000 虚构值会把零余额误判为 -100% 回撤触发熔断
-                        # P0 (2026-08-24): 同步做时代重置 — 清掉旧资金时代残留的
-                        # peak/连亏计数/熔断闩锁, 重启后首周期不再吃 -100% 假回撤
-                        self.drawdown_monitor.apply_fresh_start('unfunded at startup')
-                        print("  [Engine] WARNING: Account unfunded (equity=0) — capital=0, no peak baseline set. Fund the account to enable trading.")
+                        print(f"  [Engine] Loaded last known capital from database as fallback (balance is None): {self.capital:.2f} USDT (peak_equity={self.drawdown_monitor.peak_equity:.2f})")
             except Exception as e:
                 print(f"  [Engine] Warning: Startup balance check or leverage setup failed: {e}")
                 # BUG-011: Fallback to last known capital from database
                 try:
-                    # A7 修复 (2026-08-22 回炉): capital 裸键查询收口到 trading.state.get_capital (脏值/缺失返回 None)
-                    from trading import state as _st
                     cap_val = _st.get_capital()
                     if cap_val is not None and cap_val > 0:
                         self.capital = cap_val
@@ -804,6 +811,14 @@ class TradingEngine:
                 return float(balance['margin'])
         except Exception as e:
             print(f'  [Engine] Warning fetching mark equity: {e}')
+        # 若无法获取实时 balance，优先使用 DB 内真实已持久化的资本，严禁 fallback 到虚构默认值
+        try:
+            from trading import state as _st
+            cap_val = _st.get_capital()
+            if cap_val is not None and cap_val > 0:
+                return cap_val
+        except Exception:
+            pass
         return self.capital
 
     def _get_dynamic_sl_price(self, symbol, entry_price, pos_side):

@@ -13,6 +13,7 @@ DB 表: context_features
   主键: (symbol, eval_date)
   每个标的每个评估日一行，5 个原始特征值
 """
+import os
 import sqlite3
 import numpy as np
 import pandas as pd
@@ -36,6 +37,11 @@ def init_context_table(db_path: str = None):
             vol_surge REAL,         -- 当日成交量 / 前 20 bar 均量
             atr_pct REAL,           -- ATR(14) / close
             trend_strength REAL,   -- (EMA9 - EMA21) / close
+            -- 新增只读特征: 方向效率 (Efficiency Ratio)
+            er_24 REAL,             -- 方向效率 |C_t - C_{t-24}| / sum(|C_j - C_{j-1}|)
+            er_valid INTEGER,       -- 数据有效性: 1 为有效, 0 为无效 (缺口/分母为0/样本不足)
+            er_window INTEGER,      -- 窗口长度 (默认 24)
+            er_version TEXT,        -- 特征算法版本 (如 'v1.0')
             -- 元数据
             close_at_eval REAL,     -- 评估日 close (供验证用)
             computed_at TEXT,       -- 计算时间戳
@@ -44,6 +50,16 @@ def init_context_table(db_path: str = None):
         CREATE INDEX IF NOT EXISTS idx_ctx_symbol ON context_features(symbol);
         CREATE INDEX IF NOT EXISTS idx_ctx_date ON context_features(eval_date);
     ''')
+    # 动态平滑迁移已有表结构
+    cols = [r[1] for r in conn.execute("PRAGMA table_info(context_features)").fetchall()]
+    if 'er_24' not in cols:
+        conn.execute("ALTER TABLE context_features ADD COLUMN er_24 REAL")
+    if 'er_valid' not in cols:
+        conn.execute("ALTER TABLE context_features ADD COLUMN er_valid INTEGER DEFAULT 0")
+    if 'er_window' not in cols:
+        conn.execute("ALTER TABLE context_features ADD COLUMN er_window INTEGER DEFAULT 24")
+    if 'er_version' not in cols:
+        conn.execute("ALTER TABLE context_features ADD COLUMN er_version TEXT DEFAULT 'v1.0'")
     conn.commit()
     conn.close()
 
@@ -51,18 +67,51 @@ def init_context_table(db_path: str = None):
 # ===== 特征计算 =====
 
 def _load_ohlcv(symbol: str, eval_date_ts: int, lookback_days: int = 30) -> pd.DataFrame:
-    """从 stock_perp.db 加载评估日之前 lookback_days 天的 1H K线"""
-    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    """从 hyperliquid_1h.db / stock_perp.db 加载评估日之前 lookback_days 天的 1H K线"""
+    if not os.path.exists(_STOCK_PERP_DB_PATH):
+        return pd.DataFrame()
+
+    from quant.hl.symbols import get_symbol_resolver
+    resolver = get_symbol_resolver()
+    hl_sym = resolver.to_hl_symbol(symbol)
+    clean_sym = resolver.from_hl_symbol(symbol)
+
+    ed_dt = datetime.fromtimestamp(eval_date_ts / 1000, tz=timezone.utc)
+    st_dt = ed_dt - timedelta(days=lookback_days)
+    ed_str = ed_dt.strftime('%Y-%m-%d %H:%M:%S')
+    st_str = st_dt.strftime('%Y-%m-%d %H:%M:%S')
     start_ts = eval_date_ts - lookback_days * 86400000
-    df = pd.read_sql(
-        "SELECT ts, open, high, low, close, volume FROM ohlcv "
-        "WHERE symbol=? AND interval='1h' AND ts < ? AND ts >= ? "
-        "ORDER BY ts",
-        conn, params=(symbol, eval_date_ts, start_ts))
+
+    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    cursor = conn.cursor()
+    tables = [r[0] for r in cursor.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+
+    df = pd.DataFrame()
+    if 'ohlcv_1h' in tables:
+        candidates = list(dict.fromkeys([hl_sym, symbol, clean_sym, f"{clean_sym}USDT"]))
+        placeholders = ','.join(['?' for _ in candidates])
+        df = pd.read_sql(
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+            f"WHERE symbol IN ({placeholders}) AND ts < ? AND ts >= ? ORDER BY ts",
+            conn, params=(*candidates, ed_str, st_str)
+        )
+    elif 'ohlcv' in tables:
+        candidates = list(dict.fromkeys([symbol, f"{clean_sym}USDT", clean_sym]))
+        placeholders = ','.join(['?' for _ in candidates])
+        df = pd.read_sql(
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv "
+            f"WHERE symbol IN ({placeholders}) AND interval='1h' AND ts < ? AND ts >= ? ORDER BY ts",
+            conn, params=(*candidates, eval_date_ts, start_ts)
+        )
     conn.close()
+
     if df.empty:
         return df
-    df['ts'] = df['ts'].astype('int64')
+
+    if pd.api.types.is_numeric_dtype(df['ts']):
+        df['ts'] = df['ts'].astype('int64')
+    else:
+        df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
     for col in ['open', 'high', 'low', 'close', 'volume']:
         df[col] = pd.to_numeric(df[col], errors='coerce')
     return df
@@ -122,6 +171,31 @@ def compute_context_features(symbol: str, eval_date: str) -> Optional[dict]:
     ema9 = df['close'].ewm(span=9).mean().iloc[-1]
     trend_strength = float((ema9 - ema21) / last_close) if last_close > 0 else 0.0
 
+    # === 6. er_24: 方向效率 (24 根有效已收盘 1H bar) ===
+    # ER_24 = |C_t - C_{t-24}| / sum_{j=t-23}^t |C_j - C_{j-1}|
+    # 严格使用评估时间戳前已收盘的 1H K 线, 缺口/分母为0/数据不足时不以 0 代替, 标记为无效
+    er_window = 24
+    er_version = 'v1.0'
+    er_24 = None
+    er_valid = 0
+
+    valid_df = df[['ts', 'close']].dropna().sort_values('ts')
+    if len(valid_df) >= er_window + 1:
+        recent_bars = valid_df.iloc[-(er_window + 1):]
+        ts_diff_hours = (recent_bars['ts'].diff() / 3600000.0).iloc[1:]
+        # 缺口判定: 1H 数据中间存在连续缺失 > 3.0 小时即判为数据缺口
+        has_gap = bool((ts_diff_hours > 3.0).any())
+
+        c_vals = recent_bars['close'].values
+        net_disp = abs(c_vals[-1] - c_vals[0])
+        steps = np.abs(np.diff(c_vals))
+        total_path = float(np.sum(steps))
+
+        if not has_gap and total_path > 1e-12:
+            er_val = float(net_disp / total_path)
+            er_24 = round(max(0.0, min(1.0, er_val)), 6)
+            er_valid = 1
+
     return {
         'symbol': symbol,
         'eval_date': eval_date,
@@ -130,6 +204,10 @@ def compute_context_features(symbol: str, eval_date: str) -> Optional[dict]:
         'vol_surge': round(vol_surge, 6),
         'atr_pct': round(atr_pct, 6),
         'trend_strength': round(trend_strength, 6),
+        'er_24': er_24,
+        'er_valid': er_valid,
+        'er_window': er_window,
+        'er_version': er_version,
         'close_at_eval': round(last_close, 6),
         'computed_at': datetime.now(timezone.utc).isoformat(),
     }
@@ -141,13 +219,17 @@ def save_context_features(features: dict, db_path: str = None):
     conn.execute('''
         INSERT OR REPLACE INTO context_features
             (symbol, eval_date, prev_day_ret, ema_dist, vol_surge,
-             atr_pct, trend_strength, close_at_eval, computed_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+             atr_pct, trend_strength, er_24, er_valid, er_window, er_version,
+             close_at_eval, computed_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ''', (
         features['symbol'], features['eval_date'],
         features['prev_day_ret'], features['ema_dist'],
         features['vol_surge'], features['atr_pct'],
-        features['trend_strength'], features['close_at_eval'],
+        features['trend_strength'],
+        features.get('er_24'), features.get('er_valid', 0),
+        features.get('er_window', 24), features.get('er_version', 'v1.0'),
+        features['close_at_eval'],
         features['computed_at'],
     ))
     conn.commit()

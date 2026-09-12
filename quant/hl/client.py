@@ -331,6 +331,11 @@ class HyperliquidClient:
             'positions': positions,
         }
 
+    def get_spot_clearinghouse_state(self, user: str) -> dict:
+        """{"type":"spotClearinghouseState"} — Spot 账户余额 (只读)"""
+        user = self._require_address(user)
+        return self._post_info({'type': 'spotClearinghouseState', 'user': user})
+
     # ---- 3. 资金费率与市场深度 ----
 
     def get_funding_history(self, coin: str, start_time_ms: int,
@@ -396,7 +401,7 @@ class HyperliquidClient:
         agents = res.get('extraAgents', res) if isinstance(res, dict) else res
         agents = agents or []
         approved = [a for a in agents
-                    if str(a.get('user', '')).lower() == agent.lower()]
+                    if str(a.get('address', a.get('user', ''))).lower() == agent.lower()]
         return {
             'master': master,
             'agent': agent,

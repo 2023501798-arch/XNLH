@@ -1,27 +1,51 @@
-# Universe Engine — Frozen Strategy + Adaptive Universe
+---
+doc_id: MOD-004
+title: 策略—资产适配选股与自适应池轮换
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:38:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
 
-> V3.1 | 2026-09-03 | AssetScore v2 三层选股 + Top 5 / 14D 冻结；官方唯一基线 +9.07%（08-27 硬门禁锁死 + 09-01 全域排雷后口径）
+# Universe Engine — 策略—资产适配选股与自适应池轮换
 
-## 架构
+> V3.2 | 2026-09-11 | 策略—资产历史适配度模型定位明确 + 选股插件化解耦架构立项 (T-19) + ER(24) 只读特征入库；官方唯一基线 +9.07%  
+> **核心本质**: 选股器不是真空中的“无条件资产质量打分”，而是**资产与特定策略历史适配度**的复合评价体系。
+
+## 一、架构定位与本质模型
 
 ```
-universe.db (asset_scores + rolling_eval, eval_date < T)
-         │
-         ▼
-  ┌──────────────────────┐
-  │  AssetScore v2       │  三层: LongTerm rank → Recent eliminate → ATR 链式重排
-  └──────┬───────────────┘
-         │
-         ▼
-  ┌──────────────────────┐
-  │  Rolling Backtest     │  T~T+14D 窗口, SLTPEngine v2.0, 复利拼接
-  └──────┬───────────────┘
-         │
-         ▼
-  ┌──────────────────────┐
-  │  Daily Pipeline       │  扫描 → 评估 → 评分 → 轮换 → 报告
-  └──────────────────────┘
+全市场候选池 (144 标的)
+       │
+       ▼
+┌──────────────────────────────┐
+│  rolling_engine.py 历史推演  │  驱动历史 30D/60D/90D 窗口推演 (当前绑定 dual_mode_1h)
+└──────────────┬───────────────┘
+               │
+               ▼
+┌──────────────────────────────┐
+│  AssetScore v2 适配度评价    │  三层: 长期表现主排 (LongTerm) → 近期健康淘汰 (Recent) → ATR 链式重排
+└──────────────┬───────────────┘
+               │
+               ▼
+┌──────────────────────────────┐
+│  自适应动态池 (Top 5)        │  14 天全自动无前视滚动轮换 (现役池: ARM, MRVL, NBIS, SAMSUNG, SNDK)
+└──────────────┬───────────────┘
+               │
+               ▼
+┌──────────────────────────────┐
+│  事前门禁 (Gate Check)       │  Breadth Gate (大盘广度) + Holiday Guard (跨市场日历)
+└──────────────────────────────┘
 ```
+
+> **重要架构认知 (2026-09-10 终审)**:
+> 1. **选股器本身就是一套复合预测模型**：系统依靠选股适配、门禁过滤与开仓退出规则的组合获得超额收益，不能脱离选股器去孤立评判单标的开仓形态；
+> 2. **插件化解耦治理 (T-19)**：当前 `rolling_engine.py` 硬编码了 `dual_mode_1h`，且 `universe.db` 缺失 `strategy_id`。割接后将抽象通用评估接口，使不同策略插件能独立驱动专属资产池选拔。
+
 
 ## 滚动盲测结果
 
@@ -116,10 +140,10 @@ python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 | `models.py` | SymbolInfo / RollingEval / AssetQualityScore / StateTransition |
 | `db.py` | SQLite 层: symbols / rolling_eval / asset_scores / state_log |
 | `asset_score_v2.py` | 三层选股引擎: LongTerm rank → Recent eliminate → ATR 链式重排 → Top 5 |
-| `rolling_engine.py` | SLTPEngine 物理同源回测, 30D/60D/90D 窗口 |
+| `rolling_engine.py` | 驱动历史 30D/60D/90D 窗口推演 (当前绑定 dual_mode_1h + DUAL_MODE_V20，后续走 T-19 插件化解耦) |
 | `quality_scorer.py` | Asset Quality Score (0~100) + Trend + Lifecycle (7 状态) |
 | `momentum_selector.py` | 旧版动量选股 (registry.py 仍依赖, 保留) |
-| `context_features.py` | ATR / 前日收益 / EMA 距离等 context 指标 |
+| `context_features.py` | 市场状态特征库：ATR、前日收益、EMA 距离，以及新集成的纯只读市场效率比 `er_24` (`er_valid`/`er_window`/`er_version`，不改生产，仅留存观察) |
 | `registry.py` | 状态机 + 滞后轮换 (用 momentum_score 排序) |
 | `taxonomy.py` | 经济因子分类映射 (20 簇 + 144 标的描述) |
 | `report.py` | DAILY_UNIVERSE_REPORT (按 Lifecycle 分组) |
@@ -129,13 +153,13 @@ python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 
 | 文件 | 职责 |
 |------|------|
-| `rolling_backtest.py` | 标准滚动盲测回测 (无前视, --mode momentum/v2/atr, 可配置 pool/days/capital) |
+| `rolling_backtest.py` | 官方标准 14 天滚动盲测回测 (无前视，支持 `--mode v2 --pool 5 --days 14` 基线复现) |
 
 ### 数据
 
 | 文件 | 内容 |
 |------|------|
-| `universe.db` | SQLite: symbols(144, PRODUCTION=当前池 5) / rolling_eval(23 评估日) / asset_scores(20 评估日) / state_log / kv (轮换戳+桥接握手+门禁状态) |
+| `universe.db` | SQLite: symbols(144, PRODUCTION=当前池 5) / rolling_eval / asset_scores / state_log / kv (轮换戳+桥接握手+门禁状态) |
 
 ## 无前视保障
 
@@ -146,28 +170,15 @@ python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 5. **回测引擎**: `SLTPEngine` 的 `new_sig = signal.iloc[i-1]` (上一 bar 信号, 本 bar 开盘执行)
 6. **参数**: v2.0 冻结参数, 不允许事后调整
 
-## 已归档 (20260821_universe_cleanup)
-
-| 文件 | 归档原因 |
-|------|---------|
-| `backfill_evals.py` | 一次性 CSV 回填脚本, 已执行完毕 |
-| `validate_prediction.py` | 旧版 Lifecycle 验证 (6 评估日), 已被 expanded 版取代 |
-| `validate_prediction_expanded.py` | 扩大盲测验证 (16 评估日), 研究阶段产物, 已完成 |
-| `_exp_a_results.csv` | 实验 A 结果, 一次性研究数据 |
-| `_forward_oos_matrix.csv` | Forward OOS 验证矩阵, 一次性研究数据 |
-| `_strategy_factory_features.csv` | 策略工厂特征矩阵, 一次性研究数据 |
-| `prediction_validation_expanded.csv` | 旧版盲测数据源, rolling_backtest 已改用 DB |
-
 ## 用法
 
 ```bash
-# 标准滚动回测
-python -m quant.universe.rolling_backtest --pool 5 --days 7 --mode v2
-python -m quant.universe.rolling_backtest --pool 5 --days 7 --mode momentum
+# 1. 官方唯一标准滚动盲测基线 (+9.07%, $500 -> $545.34)
+python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 
-# AssetScore v2 选股
+# 2. AssetScore v2 选股推演与打分输出
 python -m quant.universe.asset_score_v2
 
-# 每日全流程
+# 3. 每日选股与轮换全流程
 python -m quant.universe.run_daily
 ```

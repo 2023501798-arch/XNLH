@@ -45,6 +45,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
+    ('quant/data/hl_meta.json',          'quant/data/'),
     ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
     # 2026-08-29: deploy.py 自同步 — 此前不在自身清单, 云端副本漂移
     # (c646f76 本地加 static 清单后 PARITY 门禁恒红), 上传中覆盖远端副本无害
@@ -71,6 +72,16 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
+    ('quant/universe/rolling_engine.py', 'quant/universe/'),
+    ('quant/universe/run_daily.py',      'quant/universe/'),
+    ('quant/universe/data_refresh.py',   'quant/universe/'),
+    ('quant/universe/db.py',             'quant/universe/'),
+    ('quant/universe/context_features.py', 'quant/universe/'),
+    ('quant/universe/quality_scorer.py', 'quant/universe/'),
+    ('quant/universe/registry.py',       'quant/universe/'),
+    ('quant/universe/models.py',         'quant/universe/'),
+    ('quant/universe/report.py',         'quant/universe/'),
+    ('quant/universe/universe.db',       'quant/universe/'),
 ]
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']
@@ -166,6 +177,10 @@ def main():
                     help='服务器 alpha_os.db 时间戳已迁移过则跳过')
     ap.add_argument('--full', action='store_true',
                     help='清空重建模式: 停服清空远端, 全量上传含选股侧与数据库, 装cron')
+    ap.add_argument('--no-restart-real', action='store_true',
+                    help='不重启 xnlh-real 实盘服务 (割接过渡窗口专用)')
+    ap.add_argument('--no-restart', action='store_true',
+                    help='不重启任何服务')
     args = ap.parse_args()
     if args.full:
         args.skip_migrate = True  # 本地 alpha_os 已是规范格式, 全新库无需迁移
@@ -280,14 +295,24 @@ def main():
             if local.endswith('.db'):
                 ok &= sh(f'scp -C {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
     else:
-        dirs = sorted(set(f'{REMOTE_ROOT}/{remote_dir}' for _, _, remote_dir in plan))
-        ssh(f'mkdir -p {" ".join(dirs)}')
-        for lp, local, remote_dir in plan:
-            ok &= sh(f'scp {SCP_OPTS} "{lp}" {HOST}:{REMOTE_ROOT}/{remote_dir}')
-    # P# 修复 (2026-08-22 回炉): 任一 scp 失败立即中止返回 1 — 不带残缺文件集执行迁移/重启
-    if not ok:
-        print('!! 存在 scp 上传失败 — 中止: 不执行迁移/重启 (fail-closed)')
-        return 1
+        # 增量模式: 打包为单一压缩补丁包上传并远端解包，避免高频 70+ 次逐个 scp 触发 sshd 握手流控断连
+        import tarfile, tempfile
+        tar_fd, tar_path = tempfile.mkstemp(suffix='.tar.gz', prefix='xnlh_inc_')
+        os.close(tar_fd)
+        try:
+            with tarfile.open(tar_path, 'w:gz') as tar:
+                for lp, local, remote_dir in plan:
+                    tar.add(lp, arcname=local)
+            print(f'  [增量打包] 打包 {len(plan)} 个文件 -> {tar_path} ({os.path.getsize(tar_path)//1024} KB)')
+            if not sh(f'scp -C {SCP_OPTS} "{tar_path}" {HOST}:/tmp/xnlh_inc.tgz'):
+                print('!! 增量补丁包上传失败 — 中止 (fail-closed)')
+                return 1
+            if not ssh(f'tar xzf /tmp/xnlh_inc.tgz -C {REMOTE_ROOT} && rm -f /tmp/xnlh_inc.tgz'):
+                print('!! 远端解包增量补丁失败 — 中止 (fail-closed)')
+                return 1
+        finally:
+            if os.path.exists(tar_path):
+                os.remove(tar_path)
 
     if not args.skip_migrate:
         mig_local = os.path.join(root, 'quant', 'scripts', '_server_migrate.py')
@@ -306,17 +331,35 @@ def main():
     # P# 修复 (2026-08-22 验收): MD5 前置到重启之前 — 先确认文件集完整一致,
     # 才允许重启; 旧顺序"先重启后校验"把不一致变成线上事故。
     print('=== MD5 校验 ===')
+    # 批量获取远端 MD5，避免高频单个 SSH 连接受公网丢包/握手抖动影响
+    remote_map = {}
+    remote_paths = [f'{REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}' for _, local, remote_dir in plan]
+    chunk_size = 25
+    for i in range(0, len(remote_paths), chunk_size):
+        chunk = remote_paths[i:i + chunk_size]
+        cmd = f"md5sum {' '.join(chunk)}"
+        r = subprocess.run(f'ssh {SSH_OPTS} {HOST} "{cmd}"',
+                           shell=True, capture_output=True, text=True)
+        if r.returncode == 0 and r.stdout:
+            for line in r.stdout.splitlines():
+                parts = line.strip().split()
+                if len(parts) >= 2:
+                    remote_map[parts[1]] = parts[0]
+
     for lp, local, remote_dir in plan:
         lm = md5sum(lp)
         remote_path = f'{REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}'
-        r = subprocess.run(
-            f'ssh {SSH_OPTS} {HOST} "md5sum {remote_path}"',
-            shell=True, capture_output=True, text=True)
-        remote_hash = (r.stdout.split() or ['?'])[0]
+        remote_hash = remote_map.get(remote_path)
+        if not remote_hash:
+            # 单独重试
+            r = subprocess.run(
+                f'ssh {SSH_OPTS} {HOST} "md5sum {remote_path}"',
+                shell=True, capture_output=True, text=True)
+            remote_hash = (r.stdout.split() or ['?'])[0]
         match = 'OK' if remote_hash == lm else 'MISMATCH'
         print(f'  [{match}] {local}')
         if match != 'OK':
-            print('!! MD5 MISMATCH — 中止: 不重启服务 (fail-closed)')
+            print(f'!! MD5 MISMATCH for {local}: 本地={lm} 远端={remote_hash} — 中止: 不重启服务 (fail-closed)')
             return 1
 
     ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
@@ -351,7 +394,17 @@ def main():
         ok &= ssh(_cron_sh)
         print('  [--full] cron 已安装: 周二选股管线 + 周二引擎重载 + 心跳每5分钟')
 
-    ok &= ssh('sudo systemctl restart ' + ' '.join(SERVICES))
+    services_to_restart = list(SERVICES)
+    if args.no_restart:
+        services_to_restart = []
+        print('  [--no-restart] 跳过全部服务重启')
+    elif args.no_restart_real:
+        if 'xnlh-real' in services_to_restart:
+            services_to_restart.remove('xnlh-real')
+        print('  [--no-restart-real] 仅重启除 xnlh-real 外的服务: ' + ', '.join(services_to_restart))
+
+    if services_to_restart:
+        ok &= ssh('sudo systemctl restart ' + ' '.join(services_to_restart))
 
     # 冒烟: 引擎起来后 equity 循环应在 2 分钟内刷新 (人工确认日志亦可)
     print('=== 完成 ===')

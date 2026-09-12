@@ -1,3 +1,16 @@
+---
+doc_id: MOD-002
+title: 核心实盘交易引擎与风控子系统
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:30:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # quant/trading/ — 核心实盘交易引擎与风控子系统
 
 > **版本定位**: 生产实盘执行核心，负责主交易循环驱动、订单状态机、多并发风控、自适应资金管理与 Broker 协议适配。  
@@ -91,3 +104,13 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_tr
 # 3. 运行风控与交易全量单元测试
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "pytest quant/tests/test_risk_controller.py quant/tests/test_max_positions_gate.py"
 ```
+
+---
+
+## 🚫 五、核心开发约束与禁止事项
+
+1. **禁止直接调用交易所原始 API**：必须通过 Broker 抽象层（`binance_broker.py` / `hyperliquid_broker.py`）下单与查单。
+2. **禁止在 `alpha_engine.py` 内做日桶去重**：信号生成只负责产生纯策略信号，日桶去重由 `engine.py` 开仓前置门禁统一把关。
+3. **禁止拦截 FLAT 平仓信号**：出场安全永远第一，FLAT 信号必须无条件放行并平仓。
+4. **信号与回测物理绝对同源**：实盘开仓必须来自 `signal_builder.py: build_dual_mode_opening_signal`（或未来已注册并通过沙盒准入的 `BaseFactor` 插件），严禁在引擎中硬编码指标条件。
+

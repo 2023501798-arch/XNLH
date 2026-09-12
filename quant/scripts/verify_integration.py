@@ -78,14 +78,38 @@ def a_select_pool():
 def _load_bars(symbol, n=400):
     import sqlite3
     from quant.universe.config import _STOCK_PERP_DB_PATH
+    from quant.hl.symbols import get_symbol_resolver
     import pandas as pd
     conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
-    df = pd.read_sql(
-        "SELECT ts, open, high, low, close, volume FROM ohlcv "
-        "WHERE symbol=? AND interval='1h' ORDER BY ts DESC LIMIT ?",
-        conn, params=(symbol, n))
-    conn.close()
-    return df.iloc[::-1].reset_index(drop=True)
+    resolver = get_symbol_resolver()
+    hl_sym = resolver.to_hl_symbol(symbol)
+    clean = resolver.from_hl_symbol(symbol)
+    candidates = list(dict.fromkeys([symbol, hl_sym, clean, f"{clean}USDT"]))
+
+    # 1. 优先查 ohlcv_1h (hyperliquid_1h.db / alpha_os.db)
+    try:
+        placeholders = ','.join(['?' for _ in candidates])
+        df = pd.read_sql(
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+            f"WHERE symbol IN ({placeholders}) ORDER BY ts DESC LIMIT ?",
+            conn, params=candidates + [n])
+        if not df.empty:
+            conn.close()
+            return df.iloc[::-1].reset_index(drop=True)
+    except Exception:
+        pass
+
+    # 2. 兜底旧版 stock_perp.db ohlcv 表
+    try:
+        df = pd.read_sql(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv "
+            "WHERE symbol=? AND interval='1h' ORDER BY ts DESC LIMIT ?",
+            conn, params=(symbol, n))
+        conn.close()
+        return df.iloc[::-1].reset_index(drop=True)
+    except Exception:
+        conn.close()
+        return pd.DataFrame()
 
 
 def b_data_layer():

@@ -134,7 +134,8 @@ SCHEMA_STATEMENTS = [
 
 
 def init_trading_db(db_path: str, capital: float, clean: bool = False,
-                    preserve_pool: bool = True, provision_hl: bool = False) -> None:
+                    preserve_pool: bool = True, provision_hl: bool = False,
+                    symbols: list[str] | None = None) -> None:
     """初始化或重置 trading_log.db 账本"""
     os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
 
@@ -168,6 +169,20 @@ def init_trading_db(db_path: str, capital: float, clean: bool = False,
                 "INSERT INTO equity (ts, equity, capital, positions) VALUES (?, ?, ?, 0)",
                 (now_str, float(capital), float(capital))
             )
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('capital', ?)",
+                (str(float(capital)),)
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', ?)",
+                (str(float(capital)),)
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')"
+            )
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')"
+            )
             print(f"[Init DB] 注入初始资金: {capital:.2f} USD (ts={now_str})")
 
         # 恢复 pool_symbols
@@ -185,13 +200,21 @@ def init_trading_db(db_path: str, capital: float, clean: bool = False,
         import json
         from quant.hl.symbols import get_symbol_resolver
         resolver = get_symbol_resolver()
-        default_pool = ['ARM', 'MRVL', 'NBIS', 'SAMSUNG', 'SNDK']
+
+        if not symbols or not [s.strip() for s in symbols if s.strip()]:
+            raise ValueError(
+                "启用 --provision-hl 时必须显式指定 --symbols (例如: --symbols ARM,MRVL,NBIS,XYZ-SMSN,SNDK)。"
+                "白名单仅供流动性参考，严禁未传参自动开全池"
+            )
+
+        active_pool = [s.strip().upper() for s in symbols if s.strip()]
+
         conn_p = sqlite3.connect(db_path)
         with conn_p:
             conn_p.execute("DELETE FROM pool_symbols")
-            w = round(1.0 / len(default_pool), 4)
-            for i, sym in enumerate(default_pool):
-                weight = w if i < len(default_pool) - 1 else round(1.0 - w * (len(default_pool) - 1), 4)
+            w = round(1.0 / len(active_pool), 4)
+            for i, sym in enumerate(active_pool):
+                weight = w if i < len(active_pool) - 1 else round(1.0 - w * (len(active_pool) - 1), 4)
                 info = resolver.get_info(sym)
                 cfg = {
                     'step_size': info.get('step_size', 0.01),
@@ -199,14 +222,15 @@ def init_trading_db(db_path: str, capital: float, clean: bool = False,
                     'min_cost': 10.0,
                     'price_precision': info.get('price_decimals', 2),
                     'weight': weight,
-                    'active': True
+                    'active': True,
+                    '_source': 'hl_asset_score_v2'
                 }
                 conn_p.execute(
                     "INSERT INTO pool_symbols (symbol, config) VALUES (?, ?)",
                     (sym, json.dumps(cfg, sort_keys=True))
                 )
         conn_p.close()
-        print(f"[Init DB] Hyperliquid 标的池配置已同步: {len(default_pool)} 标的就绪")
+        print(f"[Init DB] Hyperliquid 标的池配置已同步: {active_pool} (共 {len(active_pool)} 只)")
 
     # 完整性自检
     conn_chk = sqlite3.connect(f'file:{db_path}?mode=ro', uri=True)
@@ -220,19 +244,26 @@ def init_trading_db(db_path: str, capital: float, clean: bool = False,
 
 def main():
     parser = argparse.ArgumentParser(description="XNLH 纯净账本初始化工具 (T-08)")
-    parser.add_argument("--capital", type=float, default=500.0, help="初始入金本金 (USD)")
+    parser.add_argument("--capital", type=float, required=True, help="初始入金本金 (USD, 填 HL 实际到账金额)")
     parser.add_argument("--db", type=str, default=_DEFAULT_DB, help="目标 trading_log.db 路径")
     parser.add_argument("--clean", action="store_true", help="清空历史重建 (自动做 .bak 备份)")
     parser.add_argument("--preserve-pool", action="store_true", default=True, help="清空时保留活跃池配置")
     parser.add_argument("--provision-hl", action="store_true", help="自动以 Hyperliquid 模式重新预置活跃池")
+    parser.add_argument("--symbols", type=str, default=None, help="指定 HL 标的池 (逗号分隔, 如 ARM,MRVL,NBIS,XYZ-SMSN,SNDK)")
     args = parser.parse_args()
+
+    if args.provision_hl and not args.symbols:
+        parser.error("启用 --provision-hl 预置标的池时，必须显式提供 --symbols (例如: --symbols ARM,MRVL,NBIS,XYZ-SMSN,SNDK)")
+
+    symbols_list = [s.strip().upper() for s in args.symbols.split(',')] if args.symbols else None
 
     init_trading_db(
         db_path=args.db,
         capital=args.capital,
         clean=args.clean,
         preserve_pool=args.preserve_pool,
-        provision_hl=args.provision_hl
+        provision_hl=args.provision_hl,
+        symbols=symbols_list
     )
 
 

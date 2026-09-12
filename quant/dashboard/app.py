@@ -1119,7 +1119,11 @@ def api_engine_config():
 
 # ===== POOL / ROTATION / UNIVERSE (v6.1 2026-08-23: 选股桥接可视化) =====
 UNIVERSE_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'universe', 'universe.db')
-STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'stock_perp.db')
+STOCK_PERP_DB = os.path.join(_DATA_DIR, 'hyperliquid_1h.db')
+if not os.path.exists(STOCK_PERP_DB):
+    STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hyperliquid_1h.db')
+if not os.path.exists(STOCK_PERP_DB):
+    STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'stock_perp.db')
 
 
 def _age_hours(ts_str):
@@ -1200,17 +1204,39 @@ def api_pool():
     except Exception:
         out['universe_states'] = []
     prod = []
-    for r in query_db(UNIVERSE_DB, '''
-            SELECT s.base_asset AS sym, a.eval_date AS ed, a.quality_score AS q,
+    pool_syms = [p['symbol'] for p in pool]
+    if pool_syms:
+        match_syms = pool_syms + [s + 'USDT' for s in pool_syms]
+        p_holders = ','.join(['?'] * len(match_syms))
+        sql = f'''
+            SELECT a.symbol, a.eval_date AS ed, a.quality_score AS q,
                    a.expectancy_30d AS exp, a.lifecycle AS lc
-            FROM symbols s
-            JOIN asset_scores a ON (a.symbol = s.symbol OR a.symbol = s.base_asset)
-            WHERE s.state='PRODUCTION'
-              AND a.eval_date = (SELECT MAX(eval_date) FROM asset_scores
-                                 WHERE symbol = s.symbol OR symbol = s.base_asset)'''):
-        if 'error' in r:
-            break
-        prod.append(r)
+            FROM asset_scores a
+            WHERE a.symbol IN ({p_holders})
+              AND a.eval_date = (SELECT MAX(eval_date) FROM asset_scores WHERE symbol = a.symbol)
+        '''
+        seen = set()
+        for r in query_db(UNIVERSE_DB, sql, tuple(match_syms)):
+            if 'error' in r:
+                break
+            clean_sym = r['symbol'].replace('USDT', '')
+            if clean_sym in seen:
+                continue
+            seen.add(clean_sym)
+            r['sym'] = clean_sym
+            prod.append(r)
+    if not prod:
+        for r in query_db(UNIVERSE_DB, '''
+                SELECT s.base_asset AS sym, a.eval_date AS ed, a.quality_score AS q,
+                       a.expectancy_30d AS exp, a.lifecycle AS lc
+                FROM symbols s
+                JOIN asset_scores a ON (a.symbol = s.symbol OR a.symbol = s.base_asset)
+                WHERE s.state='PRODUCTION'
+                  AND a.eval_date = (SELECT MAX(eval_date) FROM asset_scores
+                                     WHERE symbol = s.symbol OR symbol = s.base_asset)'''):
+            if 'error' in r:
+                break
+            prod.append(r)
     out['production'] = prod
 
     # 5. 双库新鲜度 (alpha_os 池内标的 / stock_perp 选股库)
@@ -1222,9 +1248,13 @@ def api_pool():
         fresh.append({'symbol': s, 'max_ts': m, 'age_h': _age_hours(m)})
     out['alpha_freshness'] = fresh
     sp = {}
-    r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv WHERE interval='1h'")
-    if r and 'error' not in r[0]:
-        sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n']}
+    r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv_1h")
+    if r and 'error' not in r[0] and r[0].get('m') is not None:
+        sp = {'max_age_h': _age_hours(r[0]['m']), 'symbols': r[0]['n']}
+    else:
+        r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv WHERE interval='1h'")
+        if r and 'error' not in r[0] and r[0].get('m') is not None:
+            sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n']}
     out['stock_perp'] = sp
 
     # 6. 上次引擎自动重载日志

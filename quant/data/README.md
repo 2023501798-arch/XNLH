@@ -1,6 +1,19 @@
+---
+doc_id: MOD-007
+title: 数据管理与时序存储子系统
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:43:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # quant/data/ — 数据管理与时序存储子系统
 
-> **版本定位**: XNLH 平台全量行情与账本数据的统一存储、清洗与访问收口。  
+> **最后核验**: 2026-09-11 (code_check 7/7 PASS)  
 > **核心铁律**: 任何新模块严禁手写 `INSERT INTO ohlcv_*` 或裸 SQL 乱序直查，必须统一经由 `market_store.py` 读写。
 
 ---
@@ -53,7 +66,7 @@
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/data/data_cleaner.py status"
 
 # 2. 验证全库数据时序单调性与格式统一
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/code_check.py --skip-blind"
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/code_check.py"
 
 # 3. 运行全宇宙数据刷新与增量保鲜
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/universe/data_refresh.py"

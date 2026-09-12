@@ -32,6 +32,14 @@ from hyperliquid.utils.types import Cloid
 from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
 
 try:
+    from dotenv import load_dotenv
+    _QUANT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    _PROJECT_ROOT = os.path.dirname(_QUANT_DIR)
+    load_dotenv(os.path.join(_PROJECT_ROOT, '.env'))
+except ImportError:
+    pass
+
+try:
     from quant.hl.symbols import get_symbol_resolver
 except ModuleNotFoundError:
     from hl.symbols import get_symbol_resolver
@@ -70,7 +78,7 @@ class HyperliquidSigner:
         self.agent_address: str = self._account.address
 
         # 2. 解析主钱包地址 (若未提供则默认与 Agent 地址一致)
-        raw_master = master_address or os.getenv('HL_ACCOUNT_ADDRESS')
+        raw_master = master_address or os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS')
         if raw_master:
             self.master_address: str = raw_master.strip()
         else:

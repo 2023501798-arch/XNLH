@@ -311,12 +311,21 @@ def load_ohlcv(symbol, conn):
     """从 alpha_os.db (ohlcv_1h) 或 stock_perp.db (ohlcv) 加载 1H OHLCV"""
     # 优先查 ohlcv_1h (alpha_os.db 统一架构)
     try:
+        from quant.hl.symbols import get_symbol_resolver
+        resolver = get_symbol_resolver()
+        hl_sym = resolver.to_hl_symbol(symbol)
+        clean = resolver.from_hl_symbol(symbol)
+        candidates = list(dict.fromkeys([hl_sym, symbol, clean, f"{clean}USDT"]))
+        placeholders = ','.join(['?' for _ in candidates])
         df = pd.read_sql(
-            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
-            "WHERE symbol IN (?, ?, ?) ORDER BY ts",
-            conn, params=(symbol, symbol + 'USDT', symbol.replace('USDT', '')))
+            f"SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+            f"WHERE symbol IN ({placeholders}) ORDER BY ts",
+            conn, params=candidates)
         if not df.empty:
-            df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
+            if pd.api.types.is_numeric_dtype(df['ts']):
+                df['ts'] = df['ts'].astype('int64')
+            else:
+                df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
             for col in ['open', 'high', 'low', 'close', 'volume']:
                 df[col] = pd.to_numeric(df[col], errors='coerce')
             return df

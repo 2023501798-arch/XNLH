@@ -31,6 +31,12 @@ for _p in [_QUANT_DIR, _PROJECT_ROOT]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
+try:
+    from dotenv import load_dotenv
+    load_dotenv(os.path.join(_PROJECT_ROOT, '.env'))
+except ImportError:
+    pass
+
 from trading.models import Order, OrderStatus, OrderType, Direction
 try:
     from quant.hl.symbols import SymbolResolver, get_symbol_resolver
@@ -46,8 +52,8 @@ from hyperliquid.utils.constants import MAINNET_API_URL, TESTNET_API_URL
 
 logger = logging.getLogger(__name__)
 
-# 默认加载的 Perp DEX 创新区列表 (覆盖美股/外汇/大宗 HIP-2 标的)
-_DEFAULT_PERP_DEXS = ["", "xyz", "km", "abcd", "cash", "para", "mkts", "io"]
+# 默认加载的 Perp DEX 创新区列表 (当前活跃池标的均在主区与 xyz 区)
+_DEFAULT_PERP_DEXS = ["", "xyz"]
 
 
 class HyperliquidBroker:
@@ -185,8 +191,45 @@ class HyperliquidBroker:
         return self.resolver.from_hl_symbol(clean)
 
     # -------------------------------------------------------------------------
-    # 核心查询: 余额与保证金状态机
+    # 核心查询: 余额与保证金状态机 (含 3s 轻量缓存，避免单周期内多模块重复打爆 API)
     # -------------------------------------------------------------------------
+    def _get_user_state(self, dex: str = "") -> Optional[Dict[str, Any]]:
+        now = time.time()
+        if not hasattr(self, '_user_state_cache'):
+            self._user_state_cache = {}
+        if dex in self._user_state_cache:
+            ts, cached = self._user_state_cache[dex]
+            if now - ts < 3.0:
+                return cached
+        try:
+            state = self.info.user_state(self.account_address, dex=dex) if dex else self.info.user_state(self.account_address)
+            if state and isinstance(state, dict):
+                self._user_state_cache[dex] = (now, state)
+                return state
+        except Exception as perp_err:
+            logger.warning(f"[HL Broker] Query user_state error (dex='{dex}'): {perp_err}")
+        return None
+
+    def _get_spot_user_state(self) -> Optional[Dict[str, Any]]:
+        now = time.time()
+        if hasattr(self, '_spot_state_cache') and self._spot_state_cache:
+            ts, cached = self._spot_state_cache
+            if now - ts < 3.0:
+                return cached
+        try:
+            spot_state = self.info.spot_user_state(self.account_address)
+            if spot_state and isinstance(spot_state, dict):
+                self._spot_state_cache = (now, spot_state)
+                return spot_state
+        except Exception as spot_err:
+            logger.warning(f"[HL Broker] Query spotClearinghouseState fallback warning: {spot_err}")
+        return None
+
+    def _clear_cache(self):
+        if hasattr(self, '_user_state_cache'):
+            self._user_state_cache.clear()
+        self._spot_state_cache = None
+
     def get_balance(self) -> Optional[Dict[str, float]]:
         """
         获取主账户资产与保证金状态。
@@ -204,11 +247,7 @@ class HyperliquidBroker:
             return None
 
         try:
-            state = None
-            try:
-                state = self.info.user_state(self.account_address)
-            except Exception as perp_err:
-                logger.warning(f"[HL Broker] Query user_state error: {perp_err}")
+            state = self._get_user_state("")
 
             account_val = 0.0
             margin_used = 0.0
@@ -224,24 +263,21 @@ class HyperliquidBroker:
             # 官方文档明示: "Under unified account or portfolio margin, spotClearinghouseState is the source of truth for trading account balance across spot and perps."
             # 当主永续 accountValue 无法反映资金 (<= 0) 时，自动从 spotClearinghouseState 读取 USDC 现货/统一余额
             if account_val <= 0.0:
-                try:
-                    spot_state = self.info.spot_user_state(self.account_address)
-                    if spot_state and isinstance(spot_state, dict):
-                        balances = spot_state.get("balances", [])
-                        for b in balances:
-                            if b.get("coin") == "USDC":
-                                total_usdc = float(b.get("total", 0.0))
-                                hold_usdc = float(b.get("hold", 0.0))
-                                free_usdc = max(0.0, total_usdc - hold_usdc)
-                                if total_usdc > 0.0:
-                                    logger.info(
-                                        f"[HL Broker] Unified Account balance detected: total={total_usdc}, free={free_usdc}"
-                                    )
-                                    account_val = total_usdc
-                                    withdrawable = free_usdc
-                                break
-                except Exception as spot_err:
-                    logger.warning(f"[HL Broker] Query spotClearinghouseState fallback warning: {spot_err}")
+                spot_state = self._get_spot_user_state()
+                if spot_state and isinstance(spot_state, dict):
+                    balances = spot_state.get("balances", [])
+                    for b in balances:
+                        if b.get("coin") == "USDC":
+                            total_usdc = float(b.get("total", 0.0))
+                            hold_usdc = float(b.get("hold", 0.0))
+                            free_usdc = max(0.0, total_usdc - hold_usdc)
+                            if total_usdc > 0.0:
+                                logger.info(
+                                    f"[HL Broker] Unified Account balance detected: total={total_usdc}, free={free_usdc}"
+                                )
+                                account_val = total_usdc
+                                withdrawable = free_usdc
+                            break
 
             if not state and account_val <= 0.0:
                 logger.error(f"[HL Broker] Failed to retrieve account state for {self.account_address}")
@@ -288,7 +324,7 @@ class HyperliquidBroker:
         has_successful_query = False
         for dex in dex_list:
             try:
-                state = self.info.user_state(self.account_address, dex=dex)
+                state = self._get_user_state(dex)
                 if not state or not isinstance(state, dict):
                     continue
                 has_successful_query = True
@@ -352,7 +388,7 @@ class HyperliquidBroker:
         raise ValueError(f"Price for {symbol} ({api_name}) not found on Hyperliquid")
 
     def set_safe_leverage_and_margin_mode(self, symbols: List[str], leverage: int = 2) -> bool:
-        """将标的杠杆统一设置为 2x 全仓模式 (Cross 2x)"""
+        """将标的杠杆统一设置为 2x 全仓模式 (Cross 2x，若不支持 Cross 则自动设为 Isolated 2x)"""
         if self.exchange is None:
             logger.error("[HL Broker] Exchange client not available for set_leverage")
             return False
@@ -366,9 +402,26 @@ class HyperliquidBroker:
                 if status == "ok":
                     logger.info(f"  [HL Broker] {sym} ({api_name}) leverage set to {leverage}x Cross successfully.")
                 else:
+                    err_resp = str(res.get("response", ""))
+                    if "Cross margin is not allowed" in err_resp:
+                        res_iso = self.exchange.update_leverage(int(leverage), api_name, is_cross=False)
+                        if res_iso.get("status") == "ok":
+                            logger.info(f"  [HL Broker] {sym} ({api_name}) leverage set to {leverage}x Isolated successfully (Cross not allowed).")
+                            continue
                     logger.warning(f"  [HL Broker] {sym} ({api_name}) leverage update returned: {res}")
                     success = False
             except Exception as e:
+                err_str = str(e)
+                if "Cross margin is not allowed" in err_str:
+                    try:
+                        res_iso = self.exchange.update_leverage(int(leverage), api_name, is_cross=False)
+                        if res_iso.get("status") == "ok":
+                            logger.info(f"  [HL Broker] {sym} ({api_name}) leverage set to {leverage}x Isolated successfully (Cross not allowed).")
+                            continue
+                    except Exception as e2:
+                        logger.error(f"  [HL Broker] Failed to set isolated leverage for {sym}: {e2}")
+                        success = False
+                        continue
                 logger.error(f"  [HL Broker] Failed to set leverage for {sym}: {e}")
                 success = False
         return success
@@ -390,6 +443,7 @@ class HyperliquidBroker:
             order.status = OrderStatus.REJECTED
             return None
 
+        self._clear_cache()
         # 1. 确定方向与平仓属性
         pos_side = "long"
         entry_price = 0.0
@@ -724,6 +778,7 @@ class HyperliquidBroker:
             return False
 
         try:
+            self._clear_cache()
             api_name = self._to_api_name(symbol)
             res = self.exchange.cancel(name=api_name, oid=int(order_id))
             if res.get("status") == "ok":
@@ -740,6 +795,7 @@ class HyperliquidBroker:
             return False
 
         try:
+            self._clear_cache()
             api_name = self._to_api_name(symbol)
             raw = client_oid if client_oid.startswith("0x") else f"0x{client_oid}"
             res = self.exchange.cancel_by_cloid(name=api_name, cloid=Cloid(raw))

@@ -18,8 +18,10 @@ __pycache__/
 *.db-journal
 *.db-shm
 *.db-wal
+*.db.bak
 *.duckdb
 quant/data/oi_full/
+quant/data/backup/
 data/backup/
 data/backups/
 options/data/

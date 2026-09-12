@@ -12,11 +12,19 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
 _PROJECT_DIR = os.path.dirname(_QUANT_DIR)
 _DB_PATH = os.path.join(_HERE, 'universe.db')
-_STOCK_PERP_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'stock_perp.db')
+try:
+    from quant.config.paths import get_db_path
+    _HL_1H_DB_PATH = get_db_path('hyperliquid_1h.db')
+    if not os.path.exists(_HL_1H_DB_PATH):
+        _fallback = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+        if os.path.exists(_fallback):
+            _HL_1H_DB_PATH = _fallback
+except Exception:
+    _HL_1H_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+_STOCK_PERP_DB_PATH = _HL_1H_DB_PATH  # 统一收口至 Hyperliquid 官方 1H 历史库
 
-# ===== Binance API =====
-BINANCE_PERP_EXCHANGE_INFO = 'https://fapi.binance.com/fapi/v1/exchangeInfo'
-BINANCE_PERP_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
+# ===== Hyperliquid API =====
+HL_INFO_URL = 'https://api.hyperliquid.xyz/info'
 
 # ===== 滚动评估窗口 =====
 ROLLING_WINDOWS = ['30D', '60D', '90D']

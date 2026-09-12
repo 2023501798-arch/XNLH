@@ -37,93 +37,64 @@ import sqlite3
 
 
 def step1_scan():
-    """扫描 Binance 股票永续合约，同步到 symbols 表"""
-    import requests
-    from .db import get_conn
+    """扫描 Hyperliquid 股票/TradFi 永续合约，同步到 symbols 表"""
+    import json
+    from quant.hl.symbols import get_symbol_resolver
+    from .db import get_symbol_info, upsert_symbol
 
     print("=" * 70)
-    print("  Step 1: Universe Scanner")
+    print("  Step 1: Hyperliquid Universe Scanner")
     print("=" * 70)
 
-    # 从 stock_perp.db 读取已下载的标的
-    if not os.path.exists(_STOCK_PERP_DB_PATH):
-        print(f"  ⚠ stock_perp.db not found at {_STOCK_PERP_DB_PATH}")
-        print(f"    Run selection/_download_perp_stocks.py first")
+    resolver = get_symbol_resolver()
+    meta_path = os.path.join(_QUANT_DIR, 'data', 'hl_meta.json')
+    if not os.path.exists(meta_path):
+        print(f"  ⚠ hl_meta.json not found at {meta_path}")
         return 0
 
-    conn = sqlite3.connect(_STOCK_PERP_DB_PATH)
+    with open(meta_path, 'r', encoding='utf-8') as f:
+        meta_data = json.load(f)
 
-    # 从 Binance API 获取合约信息
-    print("  Fetching Binance perpetual exchange info...")
-    resp = requests.get('https://fapi.binance.com/fapi/v1/exchangeInfo', timeout=30)
-    data = resp.json()
-    binance_syms = {s['symbol']: s for s in data.get('symbols', [])}
-
-    # 从 stock_perp.db 获取已有标的
-    rows = conn.execute("SELECT symbol, base FROM symbols").fetchall()
-    conn.close()
+    symbols_meta = meta_data.get('symbols', {})
+    hip2_stocks = {
+        k: v for k, v in symbols_meta.items()
+        if v.get('category') == 'hip2_stock' or k.startswith('XYZ-')
+    }
+    print(f"  Scanning {len(hip2_stocks)} Hyperliquid stock perp contracts from meta...")
 
     added = 0
     updated = 0
 
-    for row in rows:
-        symbol = row[0]  # e.g. SNDKUSDT
-        base = row[1]     # e.g. SNDK
+    for name, s in hip2_stocks.items():
+        clean = resolver.from_hl_symbol(name)
+        stock_code = clean
+        base = clean
 
-        # 从 API 获取更精确信息
-        bs = binance_syms.get(symbol, {})
-
-        # 判断 session
-        is_kr = base in KR_STOCK_CODES or bs.get('underlyingType') == 'KR_EQUITY'
-
-        # 判断 stock_code (base asset without USDT)
-        stock_code = base
-
-        # 修复: listing_date 从 Binance 毫秒时间戳转为 ISO 字符串
-        onboard = bs.get('onboardDate', 0)
-        if onboard and isinstance(onboard, int) and onboard > 0:
-            listing_date = datetime.fromtimestamp(onboard / 1000, tz=timezone.utc).strftime('%Y-%m-%d')
-        else:
-            listing_date = None
-
-        # 打回#3 根治 (2026-08-22 验收): 从 exchangeInfo filters 解析精度四件套 —
-        # 此前 symbols 表全部是 dataclass 默认值, 三级回退的第①级形同虚设。
-        _flt = {f.get('filterType'): f for f in bs.get('filters', [])}
-        _tick_s = str(_flt.get('PRICE_FILTER', {}).get('tickSize', '') or '')
-        _tick_f = float(_tick_s) if _tick_s else 0.0
-        _prec = (len(_tick_s.rstrip('0').split('.')[1])
-                 if ('.' in _tick_s.rstrip('0')) else 0) if _tick_f > 0 else 0
-        _step = float(_flt.get('LOT_SIZE', {}).get('stepSize', 0) or 0)
-        _mnq = float(_flt.get('LOT_SIZE', {}).get('minQty', 0) or 0)
-        _mnn = float(_flt.get('MIN_NOTIONAL', {}).get('notional', 0) or 0)
+        sz_dec = int(s.get('sz_decimals', s.get('szDecimals', 2)))
+        price_dec = int(s.get('price_decimals', max(0, 6 - sz_dec)))
+        step = 10.0 ** (-sz_dec)
+        status = 'DELISTED' if s.get('is_delisted') else 'TRADING'
 
         info = SymbolInfo(
-            symbol=symbol,
+            symbol=name,
             base_asset=base,
             stock_code=stock_code,
             market='perp',
-            listing_date=listing_date,
-            status=bs.get('status', 'TRADING'),
-            step_size=_step or 0.01,
-            min_qty=_mnq or 0.01,
-            min_cost=_mnn or 5.0,
-            price_precision=_prec or 2,
+            listing_date=None,
+            status=status,
+            step_size=step,
+            min_qty=step,
+            min_cost=10.0,
+            price_precision=price_dec,
         )
 
-        # 检查是否已存在
-        from .db import get_symbol_info
-        existing = get_symbol_info(symbol)
+        existing = get_symbol_info(name) or get_symbol_info(f"{clean}USDT") or get_symbol_info(clean)
         if existing:
-            # 已存在, 不改状态
-            # P# 修复 (2026-08-22 回炉): db.upsert_symbol 的 ON CONFLICT 更新列包含
-            #   state/state_since, 而 info 默认 state='UNSEEN' — 原样 upsert 每次扫描都会把
-            #   已有标的重置回 UNSEEN。先把 existing 的状态字段回填进 info 再 upsert。
             info.state = existing.get('state') or 'UNSEEN'
             info.state_since = existing.get('state_since')
             upsert_symbol(info)
             updated += 1
         else:
-            # 新标的
             info.state = 'UNSEEN'
             upsert_symbol(info)
             added += 1
@@ -285,25 +256,33 @@ def step45_bridge():
     print("=" * 70)
     try:
         from trading.pool_bridge import sync_pool, to_base
+        from quant.hl.symbols import get_symbol_resolver
+        resolver = get_symbol_resolver()
         from .config import _DB_PATH
         conn = sqlite3.connect(_DB_PATH)
         rows = conn.execute(
             "SELECT symbol FROM symbols WHERE state='PRODUCTION'").fetchall()
         conn.close()
-        pool = sorted(to_base(r[0]) for r in rows)
+        pool = sorted(dict.fromkeys(resolver.from_hl_symbol(r[0]) for r in rows))
         if not pool:
             print("  生产池为空 — 不写握手标记 (守卫将推迟重启)")
             _alert_bridge_fail('PRODUCTION 池为空')
             return False
-        # 价格提示: stock_perp 以 FULL 名 ('AAOIUSDT') 为键, 1H 最新收盘价
+        # 价格提示: 优先查 hyperliquid_1h.db ohlcv_1h
         prices = {}
         for b in pool:
             try:
                 c2 = sqlite3.connect(_STOCK_PERP_DB_PATH)
+                hl_sym = resolver.to_hl_symbol(b)
                 row2 = c2.execute(
-                    'SELECT close FROM ohlcv WHERE symbol=? AND interval=? '
+                    'SELECT close FROM ohlcv_1h WHERE symbol=? OR symbol=? '
                     'ORDER BY ts DESC LIMIT 1',
-                    (b.upper() + 'USDT', '1h')).fetchone()
+                    (hl_sym, b)).fetchone()
+                if not row2:
+                    row2 = c2.execute(
+                        'SELECT close FROM ohlcv WHERE symbol=? AND interval=? '
+                        'ORDER BY ts DESC LIMIT 1',
+                        (b.upper() + 'USDT', '1h')).fetchone()
                 c2.close()
                 if row2 and row2[0]:
                     prices[b] = float(row2[0])

@@ -1,14 +1,24 @@
 {
   "exchange": "hyperliquid",
-  "update_time_utc": "2026-09-07T04:30:04Z",
-  "pool_size": 5,
+  "update_time_utc": "2026-09-12T06:23:14Z",
+  "pool_size": 15,
   "max_active_positions": 5,
   "symbols": [
     "BTC",
     "ETH",
     "SOL",
     "0G",
-    "2Z"
+    "2Z",
+    "AAVE",
+    "ADA",
+    "ALGO",
+    "ALT",
+    "ANIME",
+    "APE",
+    "APEX",
+    "APT",
+    "AR",
+    "ARB"
   ],
   "metadata": {
     "BTC": {
@@ -45,6 +55,76 @@
       "avg_price_24h": 0.0519,
       "est_daily_usd_vol": 339972.49,
       "atr_pct": 1.085
+    },
+    "AAVE": {
+      "category": "crypto",
+      "avg_hourly_vol": 3227.4665,
+      "avg_price_24h": 135.0578,
+      "est_daily_usd_vol": 10040993.18,
+      "atr_pct": 1.405
+    },
+    "ADA": {
+      "category": "crypto",
+      "avg_hourly_vol": 1246921.6522,
+      "avg_price_24h": 0.2198,
+      "est_daily_usd_vol": 6300433.5,
+      "atr_pct": 1.142
+    },
+    "ALGO": {
+      "category": "crypto",
+      "avg_hourly_vol": 225294.913,
+      "avg_price_24h": 0.0949,
+      "est_daily_usd_vol": 491695.75,
+      "atr_pct": 0.97
+    },
+    "ALT": {
+      "category": "crypto",
+      "avg_hourly_vol": 379764.8261,
+      "avg_price_24h": 0.0065,
+      "est_daily_usd_vol": 56546.68,
+      "atr_pct": 0.759
+    },
+    "ANIME": {
+      "category": "crypto",
+      "avg_hourly_vol": 1382813.8261,
+      "avg_price_24h": 0.0029,
+      "est_daily_usd_vol": 92057.17,
+      "atr_pct": 0.803
+    },
+    "APE": {
+      "category": "crypto",
+      "avg_hourly_vol": 65431.0696,
+      "avg_price_24h": 0.1431,
+      "est_daily_usd_vol": 215803.48,
+      "atr_pct": 0.825
+    },
+    "APEX": {
+      "category": "crypto",
+      "avg_hourly_vol": 33314.6522,
+      "avg_price_24h": 0.2539,
+      "est_daily_usd_vol": 196006.16,
+      "atr_pct": 1.576
+    },
+    "APT": {
+      "category": "crypto",
+      "avg_hourly_vol": 106422.807,
+      "avg_price_24h": 0.6163,
+      "est_daily_usd_vol": 1519215.06,
+      "atr_pct": 1.602
+    },
+    "AR": {
+      "category": "crypto",
+      "avg_hourly_vol": 9406.7157,
+      "avg_price_24h": 3.0022,
+      "est_daily_usd_vol": 650476.2,
+      "atr_pct": 2.027
+    },
+    "ARB": {
+      "category": "crypto",
+      "avg_hourly_vol": 24731908.0,
+      "avg_price_24h": 0.1812,
+      "est_daily_usd_vol": 102743949.87,
+      "atr_pct": 4.891
     }
   }
 }

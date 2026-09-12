@@ -1,4 +1,19 @@
+---
+doc_id: MOD-003
+title: 即插即用量化因子开发指南
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-09-07T00:00:00Z
+updated_utc: 2026-09-11T06:42:00Z
+supersedes: null
+related:
+  - quant/trading/README.md
+---
+
 # XNLH 即插即用量化因子开发指南 (Pluggable Factor Guide)
+
+> **最后核验**: 2026-09-11 (已同步 T-19 选股接口前置要求)
 
 > **核心设计哲学**: 策略逻辑 (Alpha) 具有生命周期与时效性，但**执行基础设施 (Execution Infrastructure)** 是永恒的。
 > 在 XNLH 系统中，更换或新增策略因子**严禁触碰交易引擎、订单状态机、风控层或数据库底座**。
@@ -13,7 +28,7 @@
 直接复制 [`quant/trading/factors/template_factor.py`](file:///d:/XNLH/quant/trading/factors/template_factor.py) 作为起点。
 
 ### 第二步：继承 `BaseFactor` 并注册
-使用 `@FactorRegistry.register` 类装饰器，实现 `compute_signal` 纯函数：
+使用 `@FactorRegistry.register` 类装饰器，实现 `compute_signal` 与批量回测 `compute_signals_df` 纯函数：
 
 ```python
 from trading.factor_base import BaseFactor, FactorRegistry
@@ -47,10 +62,15 @@ FactorRegistry.register(MyAlphaFactor())
 
 ## 二、 如何激活新因子？
 
+> [!WARNING]
+> **生产准入与选股适配前置铁律**:
+> 任何新因子严禁在未经准入前直接替换生产 `TRADING_FACTOR`！
+> 1. 新因子必须在 `quant/research/` 跑通四道准入门禁；
+> 2. 现役选股池是根据 `dual_mode_1h` 的历史收益适配生成的。新因子必须等待 **T-19** 选股评估接口解耦后，生成专属于该因子的标的池，方可真正上线运行。
+
 ### 方式 A：无缝接入实盘/模拟盘 (`AlphaEngine`)
-在环境变量或启动配置中，只需修改因子名称：
+完成沙盒验证并具备专属选股池后，在环境变量或启动配置中指定因子名称：
 ```bash
-# 环境变量指定
 export TRADING_FACTOR="my_alpha"
 python quant/run_real.py
 ```
@@ -72,11 +92,11 @@ engine = AlphaEngine(factor_name="my_alpha", factor_params={"my_param": 10})
 | 基础设施模块 | 托管功能 |
 | :--- | :--- |
 | **`OrderManager`** | 幂等 Cloid 追踪、丢包终态反查、部分成交撮合与手续费分摊 |
-| **`RiskManager`** | 账户最大回撤熔断 (Drawdown)、单日亏损硬停机 (DailyLoss)、杠杆限制 |
-| **`Execution`** | Hyperliquid L1 市价激进滑点单、逐仓隔离、统一账户资金兜底 |
-| **`ConditionOrders`** | 自动向交易所提交 Mark Price 条件止损单 (SL Trigger Market) |
-| **`StatePersistence`** | 关键交易状态立即持久化至 SQLite WAL，崩溃瞬间恢复 |
-| **`DailyReport`** | 每日 00:00 UTC 自动产出 PnL 归因报表与 Telegram 告警推送 |
+| **`RiskController`** | 账户最大回撤监控、单日亏损硬停机、连亏 6 笔熔断、并发上限 (`max_positions=5`) |
+| **`PortfolioManager`**| 全仓 2.0x CROSS 杠杆、等权 20% 保证金切分、5 标的满额并发管理 |
+| **`ExitRules`** | Plan C 1.5% 动态保本损、3% 硬止损、3 小时超时出场与 EOD 闭盘强制平仓 |
+| **`StatePersistence`** | 关键交易状态立即持久化至 SQLite (`trading_log.db`)，崩溃瞬间恢复 |
+| **`DailyReport`** | 每日自动产出 PnL 归因报表与 Telegram 告警实时推送 |
 
 ---
 

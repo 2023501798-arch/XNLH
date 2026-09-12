@@ -63,11 +63,19 @@ class FeedWatcher:
             },
         }
 
-        resp = requests.post(self.api_url, json=payload, timeout=10.0)
-        if resp.status_code != 200:
-            raise RuntimeError(f"Failed to fetch candles for {symbol} ({api_name}): HTTP {resp.status_code}")
+        raw_data = None
+        for attempt in range(3):
+            try:
+                resp = requests.post(self.api_url, json=payload, timeout=12.0)
+                if resp.status_code == 200:
+                    raw_data = resp.json()
+                    break
+                logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (attempt {attempt+1}/3)")
+            except Exception as e:
+                if attempt == 2:
+                    raise
+                time.sleep(1.0 * (attempt + 1))
 
-        raw_data = resp.json()
         if not isinstance(raw_data, list):
             logger.warning(f"[Feed Watch] Unexpected candle response format for {symbol}: {raw_data}")
             return []

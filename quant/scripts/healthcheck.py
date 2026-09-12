@@ -109,14 +109,23 @@ for s, _c in out['pool']:
     r0 = conn.execute('SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?', (s,)).fetchone()
     out['alpha_max'][s] = r0[0] if r0 else None
 conn.close()
-sp = '/opt/xnlh/quant/data/stock_perp.db'
+sp = '/opt/xnlh/data/hyperliquid_1h.db'
+if not os.path.exists(sp):
+    sp = '/opt/xnlh/quant/data/stock_perp.db'
+out['stock_perp_max_ms'] = None
 if os.path.exists(sp):
     conn = sqlite3.connect(sp)
-    out['stock_perp_max_ms'] = conn.execute(
-        'SELECT MAX(ts) FROM ohlcv WHERE interval=?', ('1h',)).fetchone()[0]
+    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+    if 'ohlcv_1h' in tables:
+        mx_str = conn.execute('SELECT MAX(ts) FROM ohlcv_1h').fetchone()[0]
+        if mx_str:
+            from datetime import datetime, timezone
+            dt = datetime.strptime(mx_str, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+            out['stock_perp_max_ms'] = int(dt.timestamp() * 1000)
+    elif 'ohlcv' in tables:
+        out['stock_perp_max_ms'] = conn.execute(
+            'SELECT MAX(ts) FROM ohlcv WHERE interval=?', ('1h',)).fetchone()[0]
     conn.close()
-else:
-    out['stock_perp_max_ms'] = None
 print('JSON:' + json.dumps(out))
 '''
 

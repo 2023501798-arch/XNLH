@@ -163,8 +163,23 @@ def set_last_signal_period(symbol: str, period: str) -> None:
 
 # --- capital (A7 修复 2026-08-22 回炉 新增收口助手) ---
 def get_capital() -> Optional[float]:
-    """读取 capital (float); 缺失/脏值返回 None。"""
-    return get_float(K_CAPITAL)
+    """读取 capital (float); 缺失/脏值回退 equity 表最新一行，全无返回 None。"""
+    val = get_float(K_CAPITAL)
+    if val is not None and val > 0:
+        return val
+    try:
+        conn = sqlite3.connect(get_db_path(_DB), timeout=10.0)
+        try:
+            row = conn.execute("SELECT equity FROM equity ORDER BY ts DESC LIMIT 1").fetchone()
+            if row and row[0] is not None:
+                eq = float(row[0])
+                if eq > 0:
+                    return eq
+        finally:
+            conn.close()
+    except Exception:
+        pass
+    return None
 
 
 def set_capital(value: float) -> None:

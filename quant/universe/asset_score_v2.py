@@ -415,23 +415,39 @@ def compute_asset_scores(eval_date: str,
                     df_vol = None
                 if df_vol is None or df_vol.empty:
                     try:
-                        ed_dt = pd.to_datetime(eval_date, utc=True)
-                        eval_ts_ms = int(ed_dt.timestamp() * 1000)
                         conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
-                        df_vol = pd.read_sql("""
-                            SELECT symbol, sum(close * volume) as vol_24h
-                            FROM (
-                                SELECT symbol, close, volume,
-                                       row_number() over (partition by symbol order by ts desc) as rn
-                                FROM ohlcv
-                                WHERE interval='1h' AND ts <= ?
-                            )
-                            WHERE rn <= 24
-                            GROUP BY symbol
-                        """, conn_sp, params=(eval_ts_ms,))
+                        cursor_sp = conn_sp.cursor()
+                        sp_tables = [r[0] for r in cursor_sp.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+                        if 'ohlcv_1h' in sp_tables:
+                            ed_str = f"{eval_date} 23:59:59"
+                            df_vol = pd.read_sql("""
+                                SELECT symbol, sum(close * volume) as vol_24h
+                                FROM (
+                                    SELECT symbol, close, volume,
+                                           row_number() over (partition by symbol order by ts desc) as rn
+                                    FROM ohlcv_1h
+                                    WHERE ts <= ?
+                                )
+                                WHERE rn <= 24
+                                GROUP BY symbol
+                            """, conn_sp, params=(ed_str,))
+                        elif 'ohlcv' in sp_tables:
+                            ed_dt = pd.to_datetime(eval_date, utc=True)
+                            eval_ts_ms = int(ed_dt.timestamp() * 1000)
+                            df_vol = pd.read_sql("""
+                                SELECT symbol, sum(close * volume) as vol_24h
+                                FROM (
+                                    SELECT symbol, close, volume,
+                                           row_number() over (partition by symbol order by ts desc) as rn
+                                    FROM ohlcv
+                                    WHERE interval='1h' AND ts <= ?
+                                )
+                                WHERE rn <= 24
+                                GROUP BY symbol
+                            """, conn_sp, params=(eval_ts_ms,))
                         conn_sp.close()
                     except Exception as e2:
-                        errors.append(f'stock_perp: {type(e2).__name__}: {str(e2)[:120]}')
+                        errors.append(f'hyperliquid_1h: {type(e2).__name__}: {str(e2)[:120]}')
                         df_vol = None
                 if df_vol is None or df_vol.empty:
                     _msg = (f'[volume-gate] 24H 成交额查询双源失败, 流动性门禁不可用 — '

@@ -1,5 +1,5 @@
 {
-  "generated_utc": "2026-09-10T11:45:59Z",
+  "generated_utc": "2026-09-12T06:25:48Z",
   "source": "quant/scripts/audit_hl_liquidity.py (T-03)",
   "gates": {
     "max_spread_bps": 20.0,
@@ -8,17 +8,17 @@
     "taker_usd": 1000.0,
     "max_slippage_pct": 0.15
   },
-  "total_audited": 5,
-  "pass_count": 5,
+  "total_audited": 1,
+  "pass_count": 1,
   "symbols": {
     "ARM": {
       "hl_coin": "xyz:ARM",
       "metrics": {
-        "mid_px": 260.70000000000005,
-        "spread_bps": 2.3015,
-        "bid_depth_usd": 3909.78,
-        "ask_depth_usd": 7022.12,
-        "slippage_pct": 0.003511
+        "mid_px": 265.185,
+        "spread_bps": 1.8855,
+        "bid_depth_usd": 2950.67,
+        "ask_depth_usd": 3328.8,
+        "slippage_pct": 0.006791
       },
       "precision": {
         "name": "XYZ-ARM",
@@ -29,102 +29,6 @@
         "step_size": 0.01,
         "tick_size": 0.0001,
         "min_sz": 0.01,
-        "min_cost": 10.0,
-        "max_leverage": 10.0,
-        "is_hip2": true,
-        "category": "hip2_stock"
-      }
-    },
-    "MRVL": {
-      "hl_coin": "xyz:MRVL",
-      "metrics": {
-        "mid_px": 230.95499999999998,
-        "spread_bps": 0.433,
-        "bid_depth_usd": 21211.92,
-        "ask_depth_usd": 20079.91,
-        "slippage_pct": 0.0
-      },
-      "precision": {
-        "name": "XYZ-MRVL",
-        "api_name": "xyz:MRVL",
-        "dex": "xyz",
-        "szDecimals": 2,
-        "price_decimals": 4,
-        "step_size": 0.01,
-        "tick_size": 0.0001,
-        "min_sz": 0.01,
-        "min_cost": 10.0,
-        "max_leverage": 10.0,
-        "is_hip2": true,
-        "category": "hip2_stock"
-      }
-    },
-    "NBIS": {
-      "hl_coin": "xyz:NBIS",
-      "metrics": {
-        "mid_px": 232.73,
-        "spread_bps": 2.5781,
-        "bid_depth_usd": 4776.63,
-        "ask_depth_usd": 3084.59,
-        "slippage_pct": 0.006008
-      },
-      "precision": {
-        "name": "XYZ-NBIS",
-        "api_name": "xyz:NBIS",
-        "dex": "xyz",
-        "szDecimals": 2,
-        "price_decimals": 4,
-        "step_size": 0.01,
-        "tick_size": 0.0001,
-        "min_sz": 0.01,
-        "min_cost": 10.0,
-        "max_leverage": 10.0,
-        "is_hip2": true,
-        "category": "hip2_stock"
-      }
-    },
-    "SAMSUNG": {
-      "hl_coin": "xyz:SMSN",
-      "metrics": {
-        "mid_px": 198.445,
-        "spread_bps": 0.5039,
-        "bid_depth_usd": 17083.84,
-        "ask_depth_usd": 13422.5,
-        "slippage_pct": 0.012597
-      },
-      "precision": {
-        "name": "XYZ-SMSN",
-        "api_name": "xyz:SMSN",
-        "dex": "xyz",
-        "szDecimals": 3,
-        "price_decimals": 3,
-        "step_size": 0.001,
-        "tick_size": 0.001,
-        "min_sz": 0.001,
-        "min_cost": 10.0,
-        "max_leverage": 10.0,
-        "is_hip2": true,
-        "category": "hip2_stock"
-      }
-    },
-    "SNDK": {
-      "hl_coin": "xyz:SNDK",
-      "metrics": {
-        "mid_px": 1746.85,
-        "spread_bps": 0.5725,
-        "bid_depth_usd": 139892.07,
-        "ask_depth_usd": 85928.85,
-        "slippage_pct": 0.0
-      },
-      "precision": {
-        "name": "XYZ-SNDK",
-        "api_name": "xyz:SNDK",
-        "dex": "xyz",
-        "szDecimals": 3,
-        "price_decimals": 3,
-        "step_size": 0.001,
-        "tick_size": 0.001,
-        "min_sz": 0.001,
         "min_cost": 10.0,
         "max_leverage": 10.0,
         "is_hip2": true,
