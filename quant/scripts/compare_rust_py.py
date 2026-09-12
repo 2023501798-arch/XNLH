@@ -108,8 +108,9 @@ def main():
     cfg = {
         'fixed_sl': 0.03,
         'trailing_sl': 0.015,
-        'take_profit': 0.15,
+        'take_profit': 0.08,
         'pos_size': 0.20,
+
         'leverage': 2.0,
         'max_hold': 3,
     }

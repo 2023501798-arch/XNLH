@@ -21,7 +21,7 @@ DUAL_MODE_V20 = dict(
     trailing_sl=0.015,        # 移动止损 1.5% (峰值仅 bar 闭合时更新)
     be_threshold=0.015,       # 三段式保本启动门槛 (最高浮盈 >= 1.5% 启动保本锁)
     be_buffer=0.002,          # 保本缓冲点位 (+0.2% 覆盖手续费与滑点)
-    take_profit=0.15,         # 硬止盈 15% (保险丝; TP=99% 口径的历史回测中从未触发)
+    take_profit=0.08,         # 硬止盈 8% (保险丝; 与 trading/strategy_config.py v2.0 对齐)
     pos_size=1.0,             # 单标的满仓名义 (组合权重在信号/组合层处理)
     leverage=2.0,             # 账户杠杆
     fee_taker=0.0005,         # 市价单 taker 0.05%

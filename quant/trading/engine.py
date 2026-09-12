@@ -96,7 +96,7 @@ class TradingEngine:
 
         # Inject Risk Controller Parameters
         self.risk.default_sl = self.active_config.risk_params.get('fixed_sl', 0.03)
-        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.15)  # P0-FIX: fallback 对齐冻结值 0.15
+        self.risk.default_tp = self.active_config.risk_params.get('take_profit', 0.08)  # P0-FIX: fallback 对齐冻结值 0.08
         self.risk.default_trailing = self.active_config.risk_params.get('trailing_sl', 0.015)
         self.risk.default_timeout = self.active_config.risk_params.get('max_hold_hours', 3)
         self.risk.default_be_threshold = self.active_config.risk_params.get('be_threshold', 0.015)

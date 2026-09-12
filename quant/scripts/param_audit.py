@@ -102,8 +102,9 @@ def run_audit() -> bool:
         ok_eng_sl = abs(engine.risk.default_sl - 0.03) < 1e-6
         record("ENGINE_INJECT_RISK_SL", ok_eng_sl, f"engine.risk.default_sl={engine.risk.default_sl} (期望: 0.03)")
 
-        ok_eng_tp = abs(engine.risk.default_tp - 0.15) < 1e-6
-        record("ENGINE_INJECT_RISK_TP", ok_eng_tp, f"engine.risk.default_tp={engine.risk.default_tp} (期望: 0.15)")
+        ok_eng_tp = abs(engine.risk.default_tp - 0.08) < 1e-6
+        record("ENGINE_INJECT_RISK_TP", ok_eng_tp, f"engine.risk.default_tp={engine.risk.default_tp} (期望: 0.08)")
+
 
         ok_eng_trailing = abs(engine.risk.default_trailing - 0.015) < 1e-6
         record("ENGINE_INJECT_RISK_TRAILING", ok_eng_trailing, f"engine.risk.default_trailing={engine.risk.default_trailing} (期望: 0.015)")

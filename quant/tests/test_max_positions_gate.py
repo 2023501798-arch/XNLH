@@ -22,7 +22,7 @@ def _make_target(sym):
     return TradeIntent(
         symbol=sym, direction=Direction.LONG, weight=0.1,
         score=1.0, confidence=1.0, alpha_name='dual_mode_1h',
-        stop_loss=0.03, take_profit=0.15, trailing_sl=0.015,
+        stop_loss=0.03, take_profit=0.08, trailing_sl=0.015,
         timeout_hours=3, reason='gate-test',
     )
 
@@ -61,7 +61,7 @@ def test_flat_exit_not_blocked_by_cap(rc):
     flat = TradeIntent(
         symbol='S0', direction=Direction.FLAT, weight=0,
         score=0, confidence=1.0, alpha_name='dual_mode_1h',
-        stop_loss=0.03, take_profit=0.15, trailing_sl=0.015,
+        stop_loss=0.03, take_profit=0.08, trailing_sl=0.015,
         timeout_hours=3, reason='exit', risk_notes='Auto-approved exit',
     )
     intents = rc.approve([flat], current_positions=existing, daily_pnl_pct=0)

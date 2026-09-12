@@ -41,7 +41,8 @@ def _make_engine():
     eng.alert = MagicMock()
     eng.exchange = MagicMock()
     eng.exchange.positions = {}
-    eng.risk = MagicMock(default_sl=0.03, default_tp=0.15)
+    eng.risk = MagicMock(default_sl=0.03, default_tp=0.08)
+
     return eng
 
 

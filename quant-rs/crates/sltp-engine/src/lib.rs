@@ -24,8 +24,9 @@ impl Default for EngineConfig {
         Self {
             fixed_sl: 0.03,
             trailing_sl: 0.015,
-            take_profit: 0.15,
+            take_profit: 0.08,
             pos_size: 1.0,
+
             leverage: 2.0,
             fee_taker: 0.0005,
             fee_maker: 0.0002,

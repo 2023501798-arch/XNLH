@@ -278,10 +278,10 @@ def test_r7_percentage_sl_fallback_without_stop_price():
 
 def test_r7_trailing_boundary_and_direction():
     rk = _mk_risk()
-    # 多头: peak=110, trail 1.5% → 触发价 = 110*(1-0.015) = 108.35
-    e = rk.check_position_exits(_pos(peak=110.0), {'SNDK': 108.36}, mode='shadow')
+    # 多头: entry=105, peak=110 (浮盈 < 8% 不触及止盈), trail 1.5% → 触发价 = 110*(1-0.015) = 108.35
+    e = rk.check_position_exits(_pos(entry=105.0, peak=110.0), {'SNDK': 108.36}, mode='shadow')
     assert e == [], 'trail 1.499% 不出场 (边界不含)'
-    e = rk.check_position_exits(_pos(peak=110.0), {'SNDK': 108.30}, mode='shadow')
+    e = rk.check_position_exits(_pos(entry=105.0, peak=110.0), {'SNDK': 108.30}, mode='shadow')
     assert e and e[0]['reason'] == 'trailing_sl'
     # 空头: peak=90, trail 1.5% → 触发价 = 90*1.015 = 91.35
     e = rk.check_position_exits(_pos(side='short', entry=90.0, peak=90.0),
@@ -291,12 +291,13 @@ def test_r7_trailing_boundary_and_direction():
 
 def test_r7_take_profit_and_timeout():
     rk = _mk_risk()
-    e = rk.check_position_exits(_pos(peak=116.0), {'SNDK': 115.5}, mode='shadow')
-    assert e and e[0]['reason'] == 'take_profit', 'pnl > 15% 必须止盈'
+    e = rk.check_position_exits(_pos(entry=100.0, peak=109.0), {'SNDK': 108.5}, mode='shadow')
+    assert e and e[0]['reason'] == 'take_profit', 'pnl > 8% 必须止盈'
     # 超时: 入场 3.5h 前 (default_timeout=3)
     old_entry = datetime.now(timezone.utc) - timedelta(hours=3, minutes=30)
     e = rk.check_position_exits(_pos(entry_dt=old_entry), {'SNDK': 100.5}, mode='shadow')
     assert e and e[0]['reason'] == 'timeout', '持仓 >3h 必须超时出场'
+
 
 
 def test_r7_sl_priority_over_trailing():

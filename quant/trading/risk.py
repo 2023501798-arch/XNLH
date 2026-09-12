@@ -39,7 +39,7 @@ class RiskController:
         except Exception:
             _rp = {}
         self.default_sl = _rp.get('fixed_sl', 0.03)
-        self.default_tp = _rp.get('take_profit', 0.15)
+        self.default_tp = _rp.get('take_profit', 0.08)
         self.default_trailing = _rp.get('trailing_sl', 0.015)
         self.default_timeout = _rp.get('max_hold_hours', 3)
         self.default_be_threshold = be_threshold if be_threshold is not None else _rp.get('be_threshold', 0.015)

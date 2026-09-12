@@ -51,7 +51,7 @@ def _make_engine():
     eng.alert = MagicMock()
     eng.exchange = MagicMock()
     eng.alpha = MagicMock(factor_name='test_alpha')  # TradeRecord 构造引用 alpha.factor_name
-    eng.risk = MagicMock(default_sl=0.03, default_tp=0.15)
+    eng.risk = MagicMock(default_sl=0.03, default_tp=0.08)
     eng.drawdown_monitor = MagicMock()
     eng.submitted_tracker = {}
     eng._recheck_misses = {}

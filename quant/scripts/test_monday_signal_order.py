@@ -255,7 +255,7 @@ def run_test():
         'status': 'ok',
         'response': {'type': 'order', 'data': {'statuses': [{'resting': {'oid': 555666777}}]}}
     }
-    tp_px = arm_price * 1.15
+    tp_px = arm_price * 1.08
     tp_oid = broker.submit_take_profit('ARM', 'sell', order.quantity, tp_px)
     tp_call = mock_exchange.order.call_args[1]
     print(f"  限价止盈单: OID={tp_oid}, tp_price={tp_call['limit_px']}")
