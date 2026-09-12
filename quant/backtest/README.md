@@ -1,3 +1,16 @@
+---
+doc_id: MOD-005
+title: 高保真永续合约回测引擎与对账体系
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:30:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # quant/backtest/ — 高保真永续合约回测引擎
 
 > **版本定位**: 永续合约高保真仿真回测引擎，负责策略与因子的历史推演、无前视走步检验、滑点与动态费率核算及同源对账。  
@@ -69,3 +82,12 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_tr
 # 3. 执行 Python 与 Rust 双引擎对账
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rust_py.py"
 ```
+
+---
+
+## 🚫 五、核心开发约束与禁止事项
+
+1. **严禁在回测中复制或魔改信号逻辑**：回测计算信号必须严格调用 `signal_builder.py: build_dual_mode_opening_signal` 或标准 `BaseFactor` 插件，确保与生产绝对同源。
+2. **严禁使用旧版本口径参数**：必须从 `presets.py` 导入冻结的 `DUAL_MODE_V20` 参数事实源，严禁在回测脚本中自行声明临时参数字典。
+3. **严禁单标的绩效直接外推为组合结论**：资产之间存在资金竞争与并发上限，组合级评估必须由 `portfolio_engine.py` 或 `rolling_backtest.py` 进行多资产联合模拟。
+
