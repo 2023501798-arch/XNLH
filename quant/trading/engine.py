@@ -2210,6 +2210,11 @@ class TradingEngine:
                     pos['entry_time'] = entry_time
 
         exits = self.risk.check_position_exits(positions, current_prices, mode=self.mode)
+        # T-24: Plan C 保本锁上链 — 跳过本周期即将出场的标的, 避免刚挂保本单即被平仓撤单
+        try:
+            self._arm_exchange_breakeven_stops(positions, skip_symbols={e['symbol'] for e in exits})
+        except Exception as arm_err:
+            print(f"  [Engine] Breakeven arm error (non-fatal): {arm_err}")
         # Skip symbols already reconciled to avoid duplicate trades
         for exit_info in exits:
             symbol = exit_info["symbol"]
@@ -2233,8 +2238,65 @@ class TradingEngine:
                 try:
                     from trading import state as _st
                     _st.delete_stop(symbol)
-                except Exception:
+                except Exception as e:
                     pass
+
+    def _arm_exchange_breakeven_stops(self, positions, skip_symbols=None):
+        """T-24: Plan C 保本锁上链 (交易所侧硬执行)。
+
+        peak_pnl 首次 >= be_threshold 时, 把交易所 SL 触发单替换为 entry±be_buffer
+        (与 exit_rules 三段式状态机同一激活语义与同一定价), 并同步 set_stop —
+        否则 300s 巡检重挂 (_get_dynamic_sl_price) 会把保本单退回开仓初始价。
+        幂等锚点 = 持久化 stop_{sym}: 已在保本价之上 (多) 视为已武装, 不重复撤挂,
+        且天然覆盖引擎重启。trailing 仍由引擎按 1H bar 峰值管理 (双层结构), 峰值不上链。
+        """
+        if self.mode not in ('real', 'paper'):
+            return
+        be_threshold = float(getattr(self.risk, 'default_be_threshold', 0.0) or 0.0)
+        trailing_pct = float(getattr(self.risk, 'default_trailing', 0.0) or 0.0)
+        if be_threshold <= 0 or trailing_pct <= 0:
+            return  # 与 exit_rules 激活前置条件一致: 保本锁仅在 trailing 语义内生效
+        be_buffer = float(getattr(self.risk, 'default_be_buffer', 0.002) or 0.002)
+        skip = skip_symbols or set()
+        from trading import state as _st
+
+        for symbol, pos in positions.items():
+            try:
+                if symbol in skip:
+                    continue
+                entry_price = float(pos.get('entry_price', 0) or 0)
+                peak_price = float(pos.get('peak_price', 0) or 0)
+                qty = float(pos.get('quantity', 0) or 0)
+                if not (entry_price > 0) or not (peak_price > 0) or not (qty > 0):
+                    continue
+                direction = 1 if pos.get('side', 'long') == 'long' else -1
+                # 激活口径与 exit_rules.evaluate_exit 逐字一致
+                peak_pnl = (peak_price / entry_price - 1.0) if direction == 1 \
+                    else (1.0 - peak_price / entry_price)
+                if peak_pnl < be_threshold:
+                    continue  # 语义铁律: 未达门槛绝不上链 (否则未涨先被小波动扫掉)
+
+                be_price = entry_price * (1.0 + be_buffer) if direction == 1 \
+                    else entry_price * (1.0 - be_buffer)
+                current_stop = _st.get_stop(symbol)
+                if current_stop is not None and current_stop > 0:
+                    if (direction == 1 and current_stop >= be_price) or \
+                       (direction == -1 and current_stop <= be_price):
+                        continue  # 已武装或止损线已在保本价之上 — 只紧不松, 不重复撤挂
+
+                sl_side = 'sell' if direction == 1 else 'buy'
+                sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, be_price)
+                if sl_id:
+                    self._save_active_stop_order(symbol, 'sl', sl_id, be_price)
+                    _st.set_stop(symbol, be_price)
+                    pos['stop_price'] = be_price
+                    print(f'  [Engine] Plan C breakeven stop ARMED on exchange for {symbol}: '
+                          f'SL -> {be_price:.4f} (peak_pnl {peak_pnl:+.2%})')
+                else:
+                    print(f'  [Engine] CRITICAL: Breakeven stop submission failed for {symbol}! '
+                          f'(将随下一周期重试, 交易所 SL 暂维持原价)')
+            except Exception as arm_sym_err:
+                print(f"  [Engine] Breakeven arm error for {symbol}: {arm_sym_err}")
 
     def send_daily_report(self):
         """Send daily performance report via Telegram using the new DailyReportGenerator."""

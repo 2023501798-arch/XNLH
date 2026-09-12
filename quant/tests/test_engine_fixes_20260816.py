@@ -599,6 +599,71 @@ def test_r11_reconcile_idempotent_by_exchange_trade_id():
 
 
 # ────────────────────────────────────────────────────────────
+#  T-24: Plan C 保本锁上链 — peak 达标后交易所 SL 替换为保本价 + 幂等
+# ────────────────────────────────────────────────────────────
+
+def test_t24_breakeven_stop_armed_on_exchange():
+    eng = _make_engine()
+    eng.mode = 'paper'
+    eng.exchange = MagicMock()
+    eng.exchange.submit_stop_loss.return_value = 'oid_be_001'
+
+    from trading import state as _st
+    _st.delete_stop('SNDK')
+
+    # peak 101.6 / entry 100 -> peak_pnl +1.6% >= be_threshold 1.5%
+    positions = {'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 2.0,
+                          'peak_price': 101.6}}
+    eng._arm_exchange_breakeven_stops(positions)
+
+    assert eng.exchange.submit_stop_loss.called, 'peak 达标必须把保本单挂上交易所'
+    args = eng.exchange.submit_stop_loss.call_args[0]
+    assert args[0] == 'SNDK'
+    assert args[1] == 'sell'                       # 平多方向
+    assert args[2] == 2.0                          # 交易所真实持仓量
+    assert abs(args[3] - 100.0 * 1.002) < 1e-9     # be_price = entry x (1+be_buffer)
+    # set_stop 必须同步 — 否则 300s 巡检重挂会把保本单退回开仓初始价
+    assert abs((_st.get_stop('SNDK') or 0) - 100.2) < 1e-9
+    # 条件单记录已更新 (出路径清理依赖)
+    assert eng._get_active_stop_orders().get('SNDK', {}).get('sl', {}).get('price') is not None
+
+    # 幂等: 第二周期 (stop 已 >= be_price) 不得重复撤挂
+    eng.exchange.submit_stop_loss.reset_mock()
+    eng._arm_exchange_breakeven_stops(positions)
+    assert not eng.exchange.submit_stop_loss.called, '已武装后不得重复撤挂'
+
+    # 清理测试痕迹 (本文件直写持久化 DB)
+    _st.delete_stop('SNDK')
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+
+
+def test_t24_breakeven_not_armed_below_threshold():
+    eng = _make_engine()
+    eng.mode = 'paper'
+    eng.exchange = MagicMock()
+
+    from trading import state as _st
+    _st.delete_stop('SNDK')
+
+    # peak 101.4 / entry 100 -> +1.4% < 1.5% 门槛 — 语义铁律: 未达标绝不上链
+    positions = {'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 1.0,
+                          'peak_price': 101.4}}
+    eng._arm_exchange_breakeven_stops(positions)
+    assert not eng.exchange.submit_stop_loss.called
+    assert _st.get_stop('SNDK') is None
+
+    # shadow 模式永不挂单 (mode 守卫)
+    eng_shadow = _make_engine()
+    eng_shadow.exchange = MagicMock()
+    positions['SNDK']['peak_price'] = 105.0
+    eng_shadow._arm_exchange_breakeven_stops(positions)
+    assert not eng_shadow.exchange.submit_stop_loss.called
+
+    _st.delete_stop('SNDK')
+
+
+# ────────────────────────────────────────────────────────────
 #  R-12: 面板 API 冒烟 — 无凭据 503 / 带凭据 200 + JSON 结构
 # ────────────────────────────────────────────────────────────
 

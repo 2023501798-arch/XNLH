@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T09:11:00Z
+updated_utc: 2026-09-12T09:22:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 17:11 CST (09:11 UTC)
+> **最后刷新**: 2026-09-12 17:22 CST (09:22 UTC)
 
 ---
 
@@ -78,7 +78,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-21** | **P0** | 选股原生化 | 彻底消除币安 fapi 外联，选股/保鲜/回测全量收敛至 Hyperliquid 102 标的与费率 | 无 | 2026-09-12 | `[DONE]` (09-12 本地云端全通) |
 | **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，云端随 T-24 批次统一重启生效) |
 | **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，云端随 T-22/T-24 批次统一重启生效) |
-| **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 代码+单测落地，本日随批次部署生效) |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
 | **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
 | **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端点是否返回触发单实弹实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[TODO]` |
@@ -214,7 +214,7 @@ python quant/scripts/healthcheck.py
 - **验收**: 单测断言缓冲存在；实弹观察急杀场景止损成交率。
 - **完成状态 (2026-09-12)**: `submit_stop_loss` 卖平多 limit_px = triggerPx×(1−0.02)、买平空 ×(1+0.02)，经 `round_px` 取整，triggerPx 本身保持精确；新增空头方向回归单测，`test_hyperliquid_broker.py` 13/13 通过、全量门禁 7/7 (170 单测)。TP 为 GTC 限价单 (limit_px 即目标成交价) 不加缓冲。云端部署随 T-22/T-24 批次统一重启生效。
 
-### 3. [T-24] Plan C 保本锁上链（交易所侧硬执行）`[TODO]` P1 — 2026-09-12 用户提议
+### 3. [T-24] Plan C 保本锁上链（交易所侧硬执行）`[DONE]` P1 — 2026-09-12 用户提议
 - **痛点**: 现状保本锁为**引擎侧软执行**：`quant/trading/exit_rules.py` L86-98 三段式状态机在引擎内存判定（peak_pnl ≥ be_threshold=0.015 → 止损线抬升至 entry×(1+be_buffer=0.002)），触发后由引擎轮询发市价单平仓；而交易所上真实挂着的 SL 单钉死在开仓初始价（`set_stop` 仅在入场时写一次，engine.py L1370，之后无人上移）。两个真实漏洞：① 10 秒轮询间隙急杀可从 +1.5% 直接砸穿 +0.2% 直奔 -3% 灾备单，**+0.2% 处无任何挂单保护**；② 引擎宕机窗口保本锁完全失效；③ 与回测 be_price 精确成交口径存在执行劣化（+32.97% 基线的 Plan C 假设以 be 价成交）。
 - **实施步骤**:
   1. check_exits 周期内判定保本状态机激活的那一轮，调 `submit_stop_loss` 将交易所 SL 替换为 entry×(1±be_buffer) 触发单（复用 broker 撤旧挂新）；
@@ -224,6 +224,7 @@ python quant/scripts/healthcheck.py
   5. 出场清理复用 `_cleanup_active_stop_orders`（内部平仓与对账路径均已覆盖，无孤儿单）。
 - **语义铁律**: 不是开仓就挂 +0.2%（未激活前小波动即被扫掉），必须 peak_pnl ≥ 0.015 才上链；空头分支 be_price = entry×(1−be_buffer) 同步实现（现系统纯多，预留）。
 - **验收**: 单测模拟 peak 突破 1.5% 后交易所挂单价变为 be_price；三套回测基线数字零漂移（+32.97% / +9.07% / +16.53%）——本改动是实盘向回测对齐，非调参。
+- **完成状态 (2026-09-12)**: 新增 `engine.py::_arm_exchange_breakeven_stops`，挂在 `check_exits` 的 `check_position_exits` 之后（跳过本周期即将出场的标的，防挂了就撤）。设计要点：① 幂等锚点 = 持久化 `stop_{sym}` 价格比较（多头 `current_stop >= be_price` 即已武装，不引入新状态键，重启天然自洽，且天然满足只紧不松）；② 激活口径与 `exit_rules.evaluate_exit` 逐字一致（trailing>0 且 be_threshold>0 且 peak_pnl≥阈值，空头分支 be_price=entry×(1−be_buffer) 已预留）；③ 武装成功才 `set_stop(be_price)` + `_save_active_stop_order`，失败下一周期自然重试、交易所 SL 维持原价不裸奔；④ trailing 峰值不上链，双层结构不动。回测引擎零改动，三基线零漂移。新增 2 个单测（武装+幂等+set_stop 同步 / 未达门槛与 shadow 模式不挂），全量门禁 7/7 (174 单测)。
 
 ### 4. [T-25] `get_balance` 跨 DEX 聚合（持仓期 equity 口径）`[TODO]` P1
 - **痛点**: `get_balance` 只读主 DEX（dex=""）的 marginSummary（`quant/hl/broker.py` L250-291），而现役 5 标的仓位全在 xyz DEX——持仓期保证金占用与浮动盈亏均不进 equity；资金存于现货时 accountValue=0 走现货 USDC 兜底 → equity=静态现金。影响：回撤熔断对浮亏不敏感（仅对已实现盈亏反应）、复利 sizing 用现金口径、面板净值曲线持仓期走平（positions 表单独记 uPnL，持仓行可见）。
