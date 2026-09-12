@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T12:15:00Z
+updated_utc: 2026-09-12T15:55:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 20:15 CST (12:15 UTC)
+> **最后刷新**: 2026-09-12 23:55 CST (15:55 UTC)
 
 
 ---
@@ -64,6 +64,15 @@ related:
 - 数据现状口径：非池标的 alpha_os 停 **09-08**、hyperliquid_1h 停 **09-06**（"停在 09-01"系最近有效判定日而非数据终点）。
 - 完成后本任务标记 `[DONE]` 并回填汇报至本节。
 
+**✅ 执行完成 (2026-09-12 15:55 UTC, 执行者 = ZCode 本会话, 用户改派)**:
+- `backfill_hl_history.py --universe` (新增 `--universe`, 经 `SymbolResolver.list_hip2_symbols()` 解析 119 只 HIP-2) → 本地+云端 alpha_os 720h 回填 **PASS=103** (16 只 FAIL 均为上市 <72 根的新标的, 预期内), 零断层;
+- 途中排障: 用户 TUN 开启时 DNS 解析为 Fake-IP (198.18.0.0/15), 新加的 SSRF 防护按 `is_private` 拒绝致全量空返回 → 依 `55237fa` 裁决改用 `client._is_forbidden_ip` (Fake-IP 放行), 并补齐 https+HL 域名白名单+IP 公网校验 (Mimosa 要求);
+- **两个额外根因修复** (周二 step46 同样会盲): ① load_breadth 对 XYZ-/清洁双命名未归并 → 任意单日 cov≈50%; ② 币安时代冻结遗留标的占 cov 分母 (102/179)。现宇宙对齐 HL HIP-2 股票 102 只;
+- `check_breadth.py --write` (新增): step46 同源 judge() → 引擎镜像落库 (FAIL 不写= fail-closed), 附 `align_universe` 参数 (合成单测逃生口);
+- **判定结果**: **B=51% (7d 58%, -7pp) | 状态 OFF | 新触发 False** — 市场降温中但 7d 跌幅未达 -10pp 触发线, 门禁在位监视; 本地+云端 shadow_state 均已落库, 引擎下周期生效;
+- pyo3 黄金值随数据完整性重盖 (545.34→544.46 / 606.10→615.73 / 648.32→657.66, 根因=Rust 门禁内部面包度数据补全改变拦截判定), breadth_judge 合成用例加 `align_universe=False`;
+- 验收: 全量 182 单测绿, code_check 7/7, 部署成功, healthcheck 13/13 PASS。
+
 ### 3. 下次会话开工入口命令
 ```bash
 # 1. 验证本地代码与测试门禁 (WSL 环境)
@@ -104,6 +113,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-29** | **P1** | 门禁治理 | code_check DATA 门禁源 stock_perp.db→hyperliquid_1h.db：旧库冻结 09-16 起门禁恒红且修复指令失真 | 无 | 2026-09-15 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
 | **T-30** | **P1** | 执行精度 | round_sz 浮点丢档修复（floor 前加随商放大的相对容差）— 实测 1.13/0.01=112.999... 致平仓多丢一档留残仓 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+回归单测落地, 经并行会话 `0781e8d` 入库) |
 | **T-31** | **P1** | 静默失效治理 | ①hl_meta.json 加载失败零日志→CRITICAL 日志 ②run_real HL 路径启动时池内符号寻址校验 fail-closed ③signer 主网无私钥严禁静默降级随机钱包→raise | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+单测落地, 经并行会话 `0781e8d` 入库) |
+| **T-32** | **P1** | 门禁武装 | 面包度门禁武装: 720h 全宇宙回填 (`--universe`) + feed_watch 429 退避与 SSRF 白名单 + check_breadth `--write` 引擎镜像 + 双命名归并与冻结遗留宇宙对齐 (根因: 双命名 cov 恒 50% / 遗留分母 102/179, 周二 step46 同样会盲) | T-28 | 2026-09-14 开盘前 | `[DONE]` (09-12 ZCode 执行: 本地+云端回填 103 PASS, B=51% OFF 已落库武装, 13/13 PASS) |
 | **T-32** | **P1** | 资产池治理 | 14D 生产资产池非轮换周物理冻结与守卫静默机制: `registry` 锁死转移, `run_daily` 节流跳过桥接, `guard` 静默防误报警 | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 落地, commit `d3669d4`, 云端体检 13/13) |
 | **T-33** | **P2** | 策略治理 | 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization): 全端配置/回测/风控/引擎/Rust/门禁 100% 对齐 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 落地, commit `09b5917`, 云端体检 13/13) |
 | **T-34** | **P2** | 运维治理 | 云端环境深度巡检与杂物清理: 释放 ~500MB, 消除 5 项账外散落物, systemd 描述修正为 Hyperliquid L1 | 无 | 2026-09-12 | `[DONE]` (09-12 清理落地, 水位降至 19%, 体检 13/13) |
