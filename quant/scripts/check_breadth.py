@@ -37,6 +37,13 @@ from datetime import timedelta
 import pandas as pd
 
 _ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
+# --write 分支需导入 quant.hl.symbols (宇宙对齐) 与 trading.state (引擎镜像写库) —
+# 脚本直跑时两者都不在默认 sys.path, 此处显式补齐 (与 engine.py 头部同款)
+if _ROOT not in sys.path:
+    sys.path.insert(0, _ROOT)
+_QUANT_DIR = os.path.join(_ROOT, 'quant')
+if _QUANT_DIR not in sys.path:
+    sys.path.insert(0, _QUANT_DIR)
 # 不走 quant.config (其包内导入要求特殊 sys.path); 直接定位 alpha_os.db:
 # env 覆盖 > 本地布局 quant/data > 服务器布局 <root>/data (与 dashboard app.py 同款回退)
 
@@ -76,7 +83,8 @@ CRYPTO_EXCLUSIONS = {
 }
 
 
-def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True):
+def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,
+                 align_universe=True):
     """面包度序列 (美股/韩股同源口径 + 部署防护 + 低波过滤 + 纯股票雷达)。
 
     返回 (b, ref, n_elig, data_end):
@@ -87,19 +95,39 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
     conn = sqlite3.connect(db_path)
     try:
         data_end = conn.execute("SELECT max(ts) FROM ohlcv_1h").fetchone()[0]
-        close_frames = []
+        # 同源归并 (2026-09-12): T-21 后 alpha_os 同一标的存在 XYZ-/清洁 双命名行,
+        # 若按原始串各成一列, 双方覆盖互补 → 任意单日 cov≈50% 恒低于 0.80 地板。
+        # 同时宇宙对齐当前可交易域 (HL HIP-2 股票): 币安时代冻结遗留标的有累计
+        # 30 天资格却永不再更新, 会把 cov 分母永久拖到 0.8 以下 (实测 102/179)。
+        try:
+            if align_universe:
+                from quant.hl.symbols import get_symbol_resolver
+                _resolver = get_symbol_resolver()
+                _uni = {s for s in _resolver.list_hip2_symbols() if _resolver.is_stock(s)}
+            else:
+                _uni = None  # 合成宇宙/单测路径: 不做 HL 宇宙对齐
+        except Exception as _uni_err:
+            print(f'  WARNING: HL 宇宙解析失败 ({_uni_err}) — 本轮不做宇宙对齐 (cov 可能失真)')
+            _uni = None
+        close_map: dict = {}
         for (sym,) in conn.execute("SELECT DISTINCT symbol FROM ohlcv_1h"):
-            base = sym.replace('USDT', '')
+            base = sym.replace('XYZ-', '').replace('USDT', '')
+            if _uni is not None and base not in _uni:
+                continue
             if exclude_crypto and (base in CRYPTO_EXCLUSIONS or sym in CRYPTO_EXCLUSIONS):
                 continue
             rows = conn.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchall()
             if len(rows) < 200:
                 continue
-            s = pd.Series({pd.Timestamp(ts): c for ts, c in rows}).rename(sym)
+            s = pd.Series({pd.Timestamp(ts): c for ts, c in rows})
             # ts 秒级漂移对齐: 归整到小时整点, 同小时去重保留最后
             s.index = s.index.floor('h')
             s = s[~s.index.duplicated(keep='last')]
-            close_frames.append(s)
+            if base in close_map:
+                s = pd.concat([close_map[base], s])
+                s = s[~s.index.duplicated(keep='last')].sort_index()
+            close_map[base] = s.rename(base)
+        close_frames = list(close_map.values())
     finally:
         conn.close()
     if not close_frames:
@@ -189,7 +217,8 @@ def state_asof(cycles, day):
     return active[-1] if active else None
 
 
-def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True):
+def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,
+          align_universe=True):
     """程序化判定 (run_daily 周二管线 step46 调用): 返回状态 dict, 不打印。
 
     状态语义与 CLI main() 完全同源 (共用 load_breadth/scan_cycles/state_asof):
@@ -205,7 +234,8 @@ def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
            'reason': None}
     b, ref, n_elig, data_end = load_breadth(db_path or DB_PATH,
                                             exclude_low_vol_pct=exclude_low_vol_pct,
-                                            exclude_crypto=exclude_crypto)
+                                            exclude_crypto=exclude_crypto,
+                                            align_universe=align_universe)
     res['asof'] = str(data_end)
     if b.empty:
         res['reason'] = '面包度数据不足 (合格标的 <35 或覆盖 <80%)'
@@ -246,7 +276,31 @@ def main():
     ap.add_argument('--exclude-low-vol', type=float, default=EXCLUDE_LOW_VOL_PCT,
                     help=f'排除波动率后百分比 (默认={EXCLUDE_LOW_VOL_PCT}, 0=不排除)')
     ap.add_argument('--include-crypto', action='store_true', help='包含纯 Crypto 标的 (默认排除)')
+    ap.add_argument('--write', action='store_true',
+                    help='判定后写入 trading_log.db shadow_state 引擎镜像 (step46 同源 judge(); '
+                         'FAIL 不写 = fail-closed; 写后引擎下周期生效, 无需重启)')
     args = ap.parse_args()
+
+    if args.write:
+        res = judge(day=args.date, exclude_low_vol_pct=args.exclude_low_vol,
+                    exclude_crypto=not args.include_crypto)
+        print("=" * 64)
+        print("  --write 判定 (step46 同源 judge())")
+        print("=" * 64)
+        if res['state'] == 'FAIL':
+            print(f"  [FAIL] 面包度不可判: {res['reason']} — 不写库 (fail-closed, 保留现有状态)")
+            return
+        print(f"  day={res['day']} | B={res['b_now'] * 100:.0f}% (7d {res['b_ref_7d'] * 100:.0f}%, "
+              f"{res['drop_pp']:+.0f}pp) | 状态: {res['state']} | 当日新触发: {res['new_trigger']}")
+        if res['cycle']:
+            c = res['cycle']
+            print(f"    活跃周期: 自 {c['trigger']} 触发, 周期最低 B={c['min_b'] * 100:.0f}%")
+        import json as _json
+        from trading import state as _tst
+        _tst.set_value('trading_log.db', _tst.K_BREADTH_GATE_STATE,
+                       _json.dumps(res, ensure_ascii=False))
+        print('  [OK] 已写入 trading_log.db shadow_state (引擎下周期生效)')
+        return
 
     b, ref, n_elig, data_end = load_breadth(exclude_low_vol_pct=args.exclude_low_vol,
                                             exclude_crypto=not args.include_crypto)

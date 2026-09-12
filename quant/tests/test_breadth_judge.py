@@ -48,7 +48,7 @@ def _mk_db(path, n_sym=60, n_days=60, crash_day=38):
 
 def test_judge_off_before_crash(tmp_path):
     db = _mk_db(tmp_path / 'b.db')
-    res = cb.judge(db_path=db, day='2026-07-05')   # day 34, 崩盘前
+    res = cb.judge(db_path=db, day='2026-07-05', align_universe=False)   # day 34, 崩盘前 (合成宇宙不对齐 HL)
     assert res['state'] == 'OFF'
     assert res['new_trigger'] is False
     assert res['cycle'] is None
@@ -57,7 +57,7 @@ def test_judge_off_before_crash(tmp_path):
 
 def test_judge_on_after_crash(tmp_path):
     db = _mk_db(tmp_path / 'b.db')
-    res = cb.judge(db_path=db, exclude_low_vol_pct=0.0)  # 显式无过滤验证已知解 (50% 刚好命中 45~55% 触发区间)
+    res = cb.judge(db_path=db, exclude_low_vol_pct=0.0, align_universe=False)  # 显式无过滤验证已知解 (50% 刚好命中 45~55% 触发区间)
     assert res['state'] == 'ON'
     assert res['new_trigger'] is False             # 当日无新触发 (drop 已归零)
     assert res['needs_human'] is True              # 38→59 超 7 天无恢复
@@ -73,7 +73,7 @@ def test_judge_fail_on_empty(tmp_path):
     conn.execute('CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, close REAL)')
     conn.commit()
     conn.close()
-    res = cb.judge(db_path=p)
+    res = cb.judge(db_path=p, align_universe=False)
     assert res['state'] == 'FAIL'
     assert res['reason']
 
@@ -82,11 +82,11 @@ def test_judge_exclude_low_vol_behavior(tmp_path):
     """验证 exclude_low_vol_pct 能正确识别并排除低波标的。"""
     db = _mk_db(tmp_path / 'b.db')
     # 1. 0% 剔除: 维持全量 60 标的
-    res_raw = cb.judge(db_path=db, exclude_low_vol_pct=0.0)
+    res_raw = cb.judge(db_path=db, exclude_low_vol_pct=0.0, align_universe=False)
     assert res_raw['n_elig'] == 60
 
     # 2. 30% 剔除: 稳健标的波动率极低，18 个被过滤，有效标的数降为 42
-    res_filtered = cb.judge(db_path=db, exclude_low_vol_pct=0.30)
+    res_filtered = cb.judge(db_path=db, exclude_low_vol_pct=0.30, align_universe=False)
     assert res_filtered['n_elig'] == 42
     # 在 day 59 最新日: 崩盘标的价格平盘 21 天 vol=0, 成为最低波被剔除 18 个, 剩下 12 崩盘 + 30 稳健
     # 站上均线比例 = 30 / 42 = 71.43%

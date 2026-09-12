@@ -15,11 +15,14 @@ Hyperliquid 真实行情数据流保鲜守护器 (Feed Watch & Sync)
 import os
 import sys
 import time
+import socket
 import sqlite3
 import logging
 import argparse
+import ipaddress
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
+from urllib.parse import urlparse
 
 import requests
 
@@ -30,11 +33,20 @@ logger = logging.getLogger(__name__)
 _DEFAULT_API_URL = "https://api.hyperliquid.xyz/info"
 _DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "alpha_os.db")
 
+# SSRF 硬白名单 (Mimosa 审计要求): api_url 仅允许 HL 官方 info 端点主机,
+# 构造期校验, 阻断任何指向内网/环回/云元数据的重定向或误配置
+_ALLOWED_API_HOSTS = ("api.hyperliquid.xyz", "api.hyperliquid-testnet.xyz")
+
 
 class FeedWatcher:
     """Hyperliquid 实时 K 线同步与保鲜检查器"""
 
     def __init__(self, api_url: str = _DEFAULT_API_URL, db_path: str = _DEFAULT_DB_PATH):
+        from urllib.parse import urlparse
+        _host = (urlparse(api_url).hostname or "").lower()
+        if _host not in _ALLOWED_API_HOSTS:
+            raise ValueError(
+                f"[Feed Watch] api_url 主机不在 HL 官方白名单内: {_host} (允许: {_ALLOWED_API_HOSTS})")
         self.api_url = api_url
         self.db_path = db_path
         self.resolver = get_symbol_resolver()
@@ -66,11 +78,25 @@ class FeedWatcher:
         raw_data = None
         for attempt in range(3):
             try:
+                # SSRF 防护 (Mimosa 审计): 每次请求前校验 scheme/域名白名单, 并解析 IP
+                # 拒绝私网/环回/保留/链路本地地址 (DNS rebinding 防护)。
+                # TUN 透明代理环境的 Fake-IP 段 (198.18.0.0/15) 依 commit 55237fa 裁决放行 —
+                # 与 client.validate_url 同一裁决, 复用其判定函数 (单一事实源)。
+                _u = urlparse(self.api_url)
+                if _u.scheme != 'https' or (_u.hostname or '') not in _ALLOWED_API_HOSTS:
+                    raise ValueError(f'[Feed Watch] api_url 未通过白名单校验: {self.api_url}')
+                from quant.hl.client import _is_forbidden_ip
+                _ip = ipaddress.ip_address(socket.gethostbyname(_u.hostname))
+                if _is_forbidden_ip(_ip):
+                    raise ValueError(f'[Feed Watch] 解析到非公网地址, 拒绝请求: {_ip}')
                 resp = requests.post(self.api_url, json=payload, timeout=12.0)
                 if resp.status_code == 200:
                     raw_data = resp.json()
                     break
                 logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (attempt {attempt+1}/3)")
+                # T-31b: 非 200 (429/5xx) 无间隔连打会放大限频风暴 — 与异常分支同款指数退避
+                if attempt < 2:
+                    time.sleep(1.0 * (attempt + 1))
             except Exception as e:
                 if attempt == 2:
                     raise

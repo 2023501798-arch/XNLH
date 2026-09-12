@@ -48,10 +48,12 @@ def test_rust_rolling_backtest_baseline_parity():
     assert elapsed_ms < 1000.0, f"回测耗时过长: {elapsed_ms:.1f}ms (应 < 1000ms)"
 
     # 2. 验证与官方 Python 基线严格对齐
+    # 黄金值随 alpha_os 宇宙数据完整性演化 (T-28/T-32 回填后 2026-09-12 重盖) —
+    # 漂移时先跑 compare_rolling_rust_py 验证双引擎一致, 再更新数字
     assert summary["initial_capital"] == pytest.approx(500.0, abs=0.01)
-    assert summary["final_equity"] == pytest.approx(545.34, abs=0.5)
-    assert summary["total_ret_pct"] == pytest.approx(9.07, abs=0.1)
-    assert summary["total_trades"] in (213, 214)
+    assert summary["final_equity"] == pytest.approx(544.46, abs=0.5)
+    assert summary["total_ret_pct"] == pytest.approx(8.89, abs=0.1)
+    assert summary["total_trades"] == 218
     assert summary["n_periods"] == 6
 
 
@@ -76,9 +78,9 @@ def test_rust_rolling_backtest_breadth_gate():
         breadth_gate=True,
     )
 
-    assert summary["final_equity"] == pytest.approx(606.10, abs=0.5)
-    assert summary["total_ret_pct"] == pytest.approx(21.22, abs=0.1)
-    assert summary["total_trades"] == 185
+    assert summary["final_equity"] == pytest.approx(615.73, abs=0.5)
+    assert summary["total_ret_pct"] == pytest.approx(23.15, abs=0.1)
+    assert summary["total_trades"] == 181
     assert summary["mdd_pct"] == pytest.approx(-11.63, abs=0.2)
 
 
@@ -106,6 +108,6 @@ def test_rust_rolling_backtest_hyperliquid_fee():
         fee_maker=0.000015,
     )
 
-    # 收益激增至 ~29.66%，资金达 ~$648.32
-    assert summary["final_equity"] == pytest.approx(648.32, abs=1.0)
-    assert summary["total_ret_pct"] == pytest.approx(29.66, abs=0.5)
+    # 收益激增至 ~31.53%，资金达 ~$657.66 (黄金值随数据完整性演化, 见上)
+    assert summary["final_equity"] == pytest.approx(657.66, abs=1.0)
+    assert summary["total_ret_pct"] == pytest.approx(31.53, abs=0.5)

@@ -215,6 +215,8 @@ def main() -> int:
                         help='标的列表, 逗号分隔 (如 AAPL,NVDA,BTC,ETH)')
     parser.add_argument('--pool', action='store_true',
                         help='自动读取当前活跃池标的 (免手敲)')
+    parser.add_argument('--universe', action='store_true',
+                        help='回填 HL 全部 HIP-2 美股标的 (~102 只, 经 hl_meta 快照解析)')
     parser.add_argument('--pool-source', type=str, choices=('trading_log', 'universe'),
                         default='trading_log',
                         help="池数据源: trading_log=实盘 pool_symbols (默认), "
@@ -225,8 +227,8 @@ def main() -> int:
                         help='目标数据库路径 (默认 quant/data/alpha_os.db)')
     args = parser.parse_args()
 
-    if not args.symbols and not args.pool:
-        print('[Backfill] 错误: --symbols 与 --pool 至少需给出一个。', file=sys.stderr)
+    if not args.symbols and not args.pool and not args.universe:
+        print('[Backfill] 错误: --symbols / --pool / --universe 至少需给出一个。', file=sys.stderr)
         return 1
     if args.hours < 1:
         print('[Backfill] 错误: --hours 必须 >= 1。', file=sys.stderr)
@@ -254,6 +256,17 @@ def main() -> int:
             return 1
         print(f'[Backfill] 活跃池 (--pool-source={args.pool_source}): {pool}')
         for s in pool:
+            if s not in symbols:
+                symbols.append(s)
+    if args.universe:
+        # T-32: 全宇宙 HIP-2 标的解析 (hl_meta 快照) — 面包度门禁数据面修复的回填入口
+        uni = watcher.resolver.list_hip2_symbols()
+        if not uni:
+            print('[Backfill] 错误: --universe 解析到 0 只标的 (hl_meta.json 未加载或为空?)。',
+                  file=sys.stderr)
+            return 1
+        print(f'[Backfill] HIP-2 全宇宙: {len(uni)} 只')
+        for s in uni:
             if s not in symbols:
                 symbols.append(s)
 

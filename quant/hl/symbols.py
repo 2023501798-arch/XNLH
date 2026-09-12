@@ -191,6 +191,18 @@ class SymbolResolver:
             return 'stock'
         return 'crypto'
 
+    def list_hip2_symbols(self) -> List[str]:
+        """列出元数据快照中全部 HIP-2 创新区标的 (清洁内部代码, 排序)。
+
+        用于全宇宙批量回填 (--universe) 与管线扫描; 过滤: is_hip2=True 且 XYZ- 前缀
+        (原生 Crypto 如 BTC 无前缀, 不入选)。
+        """
+        out = set()
+        for name, info in self._meta_cache.items():
+            if info.get('is_hip2') and str(name).startswith('XYZ-'):
+                out.add(str(name).replace('XYZ-', '').replace('USDT', ''))
+        return sorted(out)
+
     def is_stock(self, symbol: str) -> bool:
         """是否为股票/传统金融 HIP-2 标的"""
         return self.get_category(symbol) == 'stock'
