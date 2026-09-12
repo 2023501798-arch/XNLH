@@ -334,10 +334,10 @@ def test_broker_stop_loss_trigger_submission():
     """验证条件止损单提交: 使用 trigger market 订单，且自动清理旧止损单"""
     mock_exchange = MagicMock()
     mock_info = MagicMock()
-    # 模拟存在旧挂单
-    mock_info.open_orders.return_value = [
-        {"coin": "xyz:AAPL", "oid": 555111, "orderType": "Stop Market"}
-    ]
+    # 模拟存在旧挂单 (兼容 open_orders 与 frontend_open_orders)
+    old_sl_order = [{"coin": "xyz:AAPL", "oid": 555111, "orderType": "Stop Market"}]
+    mock_info.open_orders.return_value = old_sl_order
+    mock_info.frontend_open_orders.return_value = old_sl_order
     mock_exchange.cancel.return_value = {"status": "ok"}
     mock_exchange.order.return_value = {
         "status": "ok",

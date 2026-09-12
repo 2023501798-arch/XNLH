@@ -208,10 +208,20 @@ class SymbolResolver:
         return round(floored, sz_dec)
 
     def round_px(self, symbol: str, px: float) -> float:
-        """根据 price_decimals 四舍五入订单价格"""
+        """根据 price_decimals 与 5 位有效数字规范四舍五入订单价格"""
         info = self.get_info(symbol)
-        p_dec = info['price_decimals']
-        return round(px, p_dec)
+        p_dec = info.get('price_decimals', 4)
+        if px <= 0:
+            return round(px, p_dec)
+        try:
+            # Hyperliquid 协议规范: 价格至多 5 位有效数字且不超过 price_decimals
+            magnitude = math.floor(math.log10(abs(px)))
+            sig_fig_dec = max(0, 5 - magnitude - 1)
+            final_dec = min(p_dec, sig_fig_dec)
+            res = round(px, final_dec)
+            return int(res) if final_dec == 0 else res
+        except Exception:
+            return round(px, p_dec)
 
     def format_sz(self, symbol: str, sz: float) -> str:
         """输出交易所标准字符串格式的订单数量"""

@@ -754,15 +754,20 @@ class HyperliquidBroker:
     def _cancel_existing_trigger_orders(self, symbol: str, is_tp: bool = False) -> None:
         """撤销当前标的对应的旧条件单 (SL 或 TP)"""
         try:
-            open_orders = self.fetch_open_orders(symbol)
-            for o in open_orders:
+            # T-27 实证闭环: 必须通过 params={'stop': True} 检索 trigger/stop 条件单通道
+            trigger_orders = self.fetch_open_orders(symbol, params={"stop": True})
+            limit_orders = self.fetch_open_orders(symbol) if is_tp else []
+            seen_oids = set()
+            for o in (trigger_orders + limit_orders):
                 oid = o.get("oid")
-                if not oid:
+                if not oid or oid in seen_oids:
                     continue
+                seen_oids.add(oid)
                 ot = str(o.get("orderType", "")).lower()
+                is_trig = bool(o.get("isTrigger", False))
                 if is_tp and ("tp" in ot or "limit" in ot):
                     self.cancel_order_by_id(symbol, str(oid))
-                elif not is_tp and ("sl" in ot or "stop" in ot or "trigger" in ot):
+                elif not is_tp and ("sl" in ot or "stop" in ot or "trigger" in ot or is_trig):
                     self.cancel_order_by_id(symbol, str(oid))
         except Exception as e:
             logger.warning(f"  [HL Broker] Failed to clean existing trigger orders for {symbol}: {e}")
@@ -819,11 +824,14 @@ class HyperliquidBroker:
     def cancel_all_orders(self, symbol: str) -> bool:
         """撤销指定标的的所有挂单 (含条件单)"""
         try:
-            open_orders = self.fetch_open_orders(symbol)
+            limit_orders = self.fetch_open_orders(symbol)
+            trigger_orders = self.fetch_open_orders(symbol, params={"stop": True})
             all_ok = True
-            for o in open_orders:
+            seen_oids = set()
+            for o in (limit_orders + trigger_orders):
                 oid = o.get("oid")
-                if oid:
+                if oid and oid not in seen_oids:
+                    seen_oids.add(oid)
                     ok = self.cancel_order_by_id(symbol, str(oid))
                     if not ok:
                         all_ok = False
@@ -849,7 +857,13 @@ class HyperliquidBroker:
             try:
                 # 若需要 stop/trigger 条件单，优先使用 frontend_open_orders 获取 trigger 属性
                 if params and params.get("stop"):
-                    raw_orders = self.info.frontend_open_orders(self.account_address, dex=dex)
+                    raw_orders = None
+                    if hasattr(self.info, "frontend_open_orders"):
+                        res = self.info.frontend_open_orders(self.account_address, dex=dex)
+                        if isinstance(res, list):
+                            raw_orders = res
+                    if raw_orders is None:
+                        raw_orders = self.info.open_orders(self.account_address, dex=dex)
                 else:
                     raw_orders = self.info.open_orders(self.account_address, dex=dex)
 

@@ -46,7 +46,7 @@ HL_TESTNET_API_URL = 'https://api.hyperliquid-testnet.xyz'
 MIN_BALANCE_USD = 20.0     # S1 门禁: 可用测试 USDC 下限
 MIN_NOTIONAL_USD = 10.0    # HL 协议层最小名义价值硬门禁
 SL_OFFSET = 0.03           # S3 初始止损 -3%
-BE_OFFSET = 0.002          # S4 保本止损 +0.2% (覆盖手续费的 breakeven 线)
+BE_OFFSET = -0.015         # S4 动态止损上移测试 (-1.5%, 模拟止损抬升且低于市价不被立即触发)
 
 ADDR_RE = re.compile(r'^0x[0-9a-fA-F]{40}$')
 CLOID_RE = re.compile(r'^0x[0-9a-fA-F]{32}$')   # 128-bit Cloid: 0x + 32-hex
@@ -384,6 +384,8 @@ def live_run(args, resolver) -> int:
                f'FLAT 未返回 trade_info 字典 (实际={trade_info!r}) — 成交状态已另行见证',
                warn=True)
 
+    broker._clear_cache()
+    time.sleep(2.0)
     positions = broker.get_positions()
     left = positions.get(internal_sym) if isinstance(positions, dict) else None
     left_qty = abs(float((left or {}).get('quantity') or 0))
