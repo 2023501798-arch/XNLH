@@ -1,7 +1,73 @@
+---
+doc_id: DEC-001
+title: XNLH 架构决策集中记录台账 (ADR)
+type: decision
+status: active
+owner: quant-team
+created_utc: 2026-08-16T00:00:00Z
+updated_utc: 2026-09-12T07:35:00Z
+supersedes: null
+related:
+  - CLAUDE.md
+  - quant/docs/STATUS.md
+---
+
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-09-08 (Plan C 保本损研发与实盘验证定案 + Hyperliquid 极简割接归档路线)
+> 最后更新: 2026-09-12 (Hyperliquid 生产割接完成 + 统一账户结算定案 + 选股管线 100% HL 原生化)
+
+## 2026-09-12 (Hyperliquid 生产割接完成与选股管线 100% 原生化)
+
+### [DEC-20260912-01] Hyperliquid 生产集中割接完成与统一账户 (Portfolio Margin) 结算定案
+- **决策时间**: 2026-09-12 (周六美股休市窗口), 生产割接与实盘点火
+- **背景**: 币安历史账本已运行多月，迁移至 Hyperliquid 时面临跨交易所账本合并还是独立隔离的选择；同时 Hyperliquid 采用统一账户体系，注资默认存放在现货清算所。
+- **定案**:
+  1. **账本物理隔离**: 币安旧账本下行备份至 `quant/data/backup/trading_log_binance_final_20260912.db.gz`，云端就地初始化纯净新库，以 Trade #0 起步独立核算 HL 真实净值与曲线；
+  2. **统一账户结算**: 遵循 HL 官方统一账户规范，`spotClearinghouseState` 现货 USDC 余额作为合约与现货共享全局保证金，由 `quant/hl/broker.py` 自动识别读取，禁止多余的人工或脚本划转。
+
+### [DEC-20260912-02] 选股管线与数据保鲜彻底去币安依赖 (100% Hyperliquid 原生化)
+- **决策时间**: 2026-09-12, 选股架构去币安治理
+- **背景**: 周二定时选股管线 (`run_daily.py`) 底层仍残留对币安 `fapi.binance.com` 与旧 `stock_perp.db` 的调用。在 HL 交易美股，选股若依赖币安数据将产生跨交易所标的失配与数据断档风险。
+- **定案**:
+  1. **彻底拔除币安 API**: `data_refresh.py` 移除全部 `fapi` 外部请求，改用 `FeedWatcher` 直连 Hyperliquid 官方 candleSnapshot API；
+  2. **统一数据源与费率**: 选股评估、滚动回测统一读取 `hyperliquid_1h.db` (`ohlcv_1h` 表)，注入 HL 官方真实低费率（Taker 0.009%，Maker 0.0015%）；
+  3. **轮换节拍归位**: `universe.db` 轮换盖章推进至 `2026-09-08`，下次轮换锁定为 `2026-09-22`，彻底消除时间漂移。
+
+## 2026-09-11 (架构治理：主引擎状态解耦下沉路线与选股评估插件化立项)
+
+### [DEC-20260911-01] 主引擎持久化状态解耦 (T-16) 与 Rust 下沉两阶段路线定案
+- **决策时间**: 2026-09-11, 架构评审与用户决策
+- **背景**: 系统拟进一步利用 Rust 提升核心执行确定性与并发安全性，但现役 `quant/trading/engine.py` 达 2700 行，揉合了网络 I/O、交易所协议、数据库样板与订单状态机。直接重写会产生巨大的回归风险。
+- **定案**:
+  1. **阶段一 (Python 增量解耦)**: 在 Python 层将分散在 `engine.py` 各处的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板与状态机流转抽离至 `state.py`，外部签名完全不变，通过 `compare_trades.py` 验证 100% 逐比特同源；
+  2. **阶段二 (Rust 状态机下沉)**: 待状态机与并发锁边界彻底固化后，将纯确定性的核心状态转移（持仓流转、保本锁判定、并发占位）用 Rust 实现并通过 PyO3 导出给主流程。网络与 Broker 适配保留在 Python，避免系统臃肿并获得物理级并发安全。
+
+### [DEC-20260911-02] 策略适配选股评估插件化接口立项 (T-19)
+- **决策时间**: 2026-09-11, 因子与选股架构断链梳理
+- **背景**: 现有 `quant/universe/rolling_engine.py` 硬编码了 `build_dual_mode_opening_signal` 与 `DUAL_MODE_V20`；`universe.db` 库表主键为 `(symbol, eval_date)`，没有 `strategy_id` / `factor_id` 维度。当前选出的 Top 5 仅代表资产对 `dual_mode_1h` 动量策略的历史适配度，而非资产通用绝对质量。新策略因子（如 `BaseFactor` 插件）无法驱动专属的选股与滚动评估。
+- **定案**:
+  1. 立项 T-19 作为割接后 P2 架构任务；
+  2. 抽象通用选股策略评估器（`BaseUniverseEvaluator`），与 `BaseFactor.compute_signals_df` 规范对接；
+  3. `universe.db` 表结构增补 `strategy_id` 与 `strategy_version`，联合主键升级为 `(symbol, eval_date, window, strategy_id)`，支持多策略独立选池。
+
+## 2026-09-10 (研究沙盒口径纠正与 ER 状态特征只读留存)
+
+### [DEC-20260910-01] Factor Lab 因子准入门禁截面统计口径纠正
+- **决策时间**: 2026-09-10, 因子研发沙盒白盒复核
+- **背景**: 复核 `quant/research/factor_lab.py` 时发现，其计算 IC_IR 与 t 统计量时，使用了 5 只标的的单期截面离散度（$t = \text{IC\_IR} \times \sqrt{5}$），而非跨评估日期的时序 IC 序列。这导致单期截面被过度包装出显著性，造成假 PASS。
+- **定案**:
+  1. 废除该截面 t 统计量作为准入门禁的裁决效力；
+  2. 确立准则：因子方向预测力与选股模型必须区分——单标的信号本质是全系统（含选股与平仓）的有机组成部分，严禁脱离选股适配度用全市场无条件均值否定策略；
+  3. 待 T-19 选股接口解耦后，统一按全历史时序分布重构真实的 IC_IR 评估。
+
+### [DEC-20260910-02] 市场状态特征 ER(24) 纯只读数据留存定案
+- **决策时间**: 2026-09-10, 割接前夜研发纪律冻结
+- **背景**: 探讨是否引入效率比 ER(24) 辅助过滤震荡市假突破。
+- **定案**:
+  1. 确立 ER(24) 为**市场状态特征**而非方向性开仓 Alpha，不与动量信号混淆；
+  2. 仅在 `quant/universe/context_features.py` 中增加只读字段入库留存，绝对不修改生产开仓条件、不更改选股打分、不提前拟合搜索过滤阈值；
+  3. 待周六 HL 割接上线且运行稳定后，仅在离线环境中通过条件交易样本集（止损单 vs 大赢家单分布）检验其减损增量。
 
 ## 2026-09-09 (并发持仓上限运行时动态注入修复闭环)
 

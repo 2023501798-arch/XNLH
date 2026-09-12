@@ -1,3 +1,15 @@
+---
+doc_id: MOD-012
+title: OKX 永续合约定投系统手册
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-08-20T00:00:00Z
+supersedes: null
+related: []
+---
+
 # DCA 定投系统 — SPY 永续合约
 
 OKX 永续合约自动定投系统，24/7 运行，每天自动买入 SPY。

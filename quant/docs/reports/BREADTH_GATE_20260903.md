@@ -1,3 +1,16 @@
+---
+doc_id: REP-003
+title: Breadth Gate 大盘广度门禁首期运行报告
+type: log
+status: deprecated
+owner: quant-team
+created_utc: 2026-09-03T00:00:00Z
+updated_utc: 2026-09-03T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/STATUS.md
+---
+
 # BREADTH_GATE_20260903 — 面包度见顶拐点门禁研究底稿
 
 > 2026-09-03 | 用户主令研究链的最终收敛物: 见顶拐点跳过规则 (Breadth Avalanche Gate)

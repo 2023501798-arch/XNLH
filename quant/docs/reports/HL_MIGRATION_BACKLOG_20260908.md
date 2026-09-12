@@ -1,3 +1,16 @@
+---
+doc_id: REP-002
+title: Hyperliquid 生产级无缝迁移工程待办清单 (草案归档)
+type: task
+status: deprecated
+owner: quant-team
+created_utc: 2026-09-08T00:00:00Z
+updated_utc: 2026-09-09T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/TASK_BOARD.md
+---
+
 # Hyperliquid (HL) 生产级无缝迁移工程待办清单 (Task Backlog)
 
 > 📌 **项目任务总看板与模型交接港**: 本清单已与全局架构任务整合并升格至 [TASK_BOARD.md](TASK_BOARD.md)。  

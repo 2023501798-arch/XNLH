@@ -1,3 +1,16 @@
+---
+doc_id: MOD-010
+title: Rust 孪生高性能量化超算核心
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-09-02T00:00:00Z
+updated_utc: 2026-09-11T06:30:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # quant-rs — Rust 孪生高性能量化超算核心
 
 > **版本定位**: XNLH 平台的纯 Rust 高性能并行回测与信号计算核心，负责微秒级信号推演、大规模走步盲测加速与 PyO3 原生 Python 绑定。  

@@ -1,3 +1,16 @@
+---
+doc_id: MOD-001
+title: quant 顶层模块与子系统导航
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:40:00Z
+supersedes: null
+related:
+  - CLAUDE.md
+---
+
 # XNLH — 模块化量化交易与投研平台 (Quantitative Trading Platform)
 
 > **版本定位**: 企业级模块化量化交易系统，支持策略因子即插即用、动态资产池自适应轮换、高保真回测与实盘零偏差对账。
@@ -22,7 +35,7 @@
   │  │  quant/research/ (沙盒)     │  │  │  quant/trading/ (主引擎)    │  │
   │  │  - factor_lab.py (IC/IR)    │  │  │  - engine.py (状态机)       │  │
   │  │  - 四道量化硬门禁          │  │  │  - risk.py (并发与熔断)     │  │
-  │  └──────────────┬──────────────┘  │  │  - broker/ (CEX & L1 适配)  │  │
+  │  └──────────────┬──────────────┘  │  │  - Broker 抽象 (CEX / HL L1) │  │
   │                 │ 因子准入        │  └──────────────▲──────────────┘  │
   │                 ▼                 │                 │ 调度            │
   │  ┌─────────────────────────────┐  │  ┌──────────────┴──────────────┐  │
@@ -32,7 +45,7 @@
   │                                   │                 ▲                 │
   │  ┌─────────────────────────────┐  │  ┌──────────────┴──────────────┐  │
   │  │  quant/backtest/ + quant-rs │  │  │  quant/universe/ (选股轮换) │  │
-  │  │  - SLTPEngine 仿真回测      │  │  │  - AssetScore v2 三层评分   │  │
+  │  │  - SLTPEngine 仿真回测      │  │  │  - AssetScore v2 适配度评价  │  │
   │  │  - 逐笔同源对账             │  │  │  - 14D 全自动滚动轮换池     │  │
   │  │  - Rust 超算加速 (50x+)    │  │  │  - Breadth / Holiday 门禁   │  │
   │  └─────────────────────────────┘  │  └─────────────────────────────┘  │
@@ -55,7 +68,7 @@
 |:---|:---|:---|
 | **`quant/trading/`** | 核心实盘交易引擎、订单生命周期、风控状态机与 Broker 适配器 | [trading/README.md](trading/README.md) |
 | **`quant/trading/factors/`** | 可插拔 Alpha 因子框架 (`BaseFactor` / `FactorRegistry`) 与现役策略 | [trading/factors/README.md](trading/factors/README.md) |
-| **`quant/universe/`** | 自适应资产池发现、`AssetScore v2` 评分、14 天滚动轮换与大盘面包度门禁 | [universe/README.md](universe/README.md) |
+| **`quant/universe/`** | 策略—资产适配选股、`AssetScore v2` 打分、14 天滚动轮换与大盘面包度门禁 | [universe/README.md](universe/README.md) |
 | **`quant/backtest/`** | 永续合约高保真仿真回测引擎 (`SLTPEngine`)、冻结预设与同源对账体系 | [backtest/README.md](backtest/README.md) |
 | **`quant/research/`** | 独立因子投研沙盒、`factor_lab.py` 因子体检实验室与量化准入四道硬门禁 | [research/README.md](research/README.md) |
 | **`quant/data/`** | 统一 K 线读写入口 (`market_store.py`)、UTC 时钟对齐与全市场历史库 | [data/README.md](data/README.md) |
@@ -87,17 +100,20 @@
 # 1. 全系统一键体检 (检查云端服务/池完整性/数据保鲜/代码MD5同源)
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthcheck.py --quick"
 
-# 2. 本地代码门禁一键质检 (语法/未定义变量/158单测/全链选股交易集成)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/code_check.py --skip-blind"
+# 2. 本地代码门禁一键质检 (语法/未定义变量/169单测/26项参数白盒审计)
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/code_check.py"
 
-# 3. 官方标准 14D 滚动走步回测
+# 3. 官方标准 14D 滚动走步回测 (+9.07%, $500 -> $545.34)
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14"
 
 # 4. 实盘 vs 回测逐笔同源对账单
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_trades.py --limit 15"
 
-# 5. 因子研发体检实验室 (IC / IR / 分位数单调性 / 正交性)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/research/factor_lab.py --factor dual_mode_1h"
+# 5. Python vs Rust 双引擎物理微观对账
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rust_py.py"
+
+# 6. Hyperliquid 主网标的流动性深度审核
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/audit_hl_liquidity.py"
 ```
 
 ---
@@ -107,7 +123,11 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/research/factor_la
 - [CLAUDE.md](../CLAUDE.md) — 系统全局架构宪法与上下文地图
 - [AGENTS.md](../AGENTS.md) — AI 工程师运行环境准则与标准命令
 - [docs/TASK_BOARD.md](docs/TASK_BOARD.md) — 任务调度总看板与跨模型交接港 (Handover Dock)
+- [docs/CUTOVER_SOP_HL.md](docs/CUTOVER_SOP_HL.md) — 周六 Hyperliquid 集中割接标准操作手册 (20分钟 SOP)
 - [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 生产环境基础设施、服务运维与应急手册
 - [docs/DECISIONS.md](docs/DECISIONS.md) — 系统架构决策记录台账 (DEC-001 ~)
 - [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 量化方法论、验证体系与工程卫生准则
 - [docs/BACKTEST_ARCHITECTURE.md](docs/BACKTEST_ARCHITECTURE.md) — 永续合约回测架构与无前视规范
+- [docs/CONTRACT_MAPPING_REGISTRY.md](docs/CONTRACT_MAPPING_REGISTRY.md) — 合约—底层证券—交易日历映射表
+- [docs/PRODUCTION_BASELINE_SNAPSHOT_20260912.md](docs/PRODUCTION_BASELINE_SNAPSHOT_20260912.md) — 生产基线参数硬核快照
+

@@ -1,3 +1,16 @@
+---
+doc_id: MOD-011
+title: 欧式期权量化子项目手册
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-08-20T00:00:00Z
+supersedes: null
+related:
+  - options/STRATEGY_GUIDE.md
+---
+
 # XNLH Options — 币安欧式期权量化子项目
 
 > Phase 2 完成 | 数据管道 + IV 分析 + BS 定价 + 回测引擎 (纯本地开发, 无实盘)

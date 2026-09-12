@@ -1,3 +1,16 @@
+---
+doc_id: REP-005
+title: 风控参数包络与稳健性分析报告
+type: log
+status: deprecated
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-08-20T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/METHODOLOGY.md
+---
+
 # RISK_ENVELOPE_REPORT — 风险包络历史回放报告 (验证线①)
 
 > 2026-08-23 | 工具: quant/scripts/risk_envelope_sim.py | 数据: stock_perp.db 当前池 5 标的全部 1H 历史

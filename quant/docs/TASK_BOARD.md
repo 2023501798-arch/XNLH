@@ -1,8 +1,22 @@
+---
+doc_id: TSK-001
+title: XNLH 项目任务总看板与模型交接港
+type: task
+status: active
+owner: quant-team
+created_utc: 2026-09-08T00:00:00Z
+updated_utc: 2026-09-12T08:24:00Z
+supersedes: REP-002
+related:
+  - quant/docs/STATUS.md
+  - quant/docs/CUTOVER_SOP_HL.md
+---
+
 # XNLH 项目任务总看板与模型交接港 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-09 16:00 CST (08:00 UTC)
+> **最后刷新**: 2026-09-12 16:24 CST (08:24 UTC)
 
 ---
 
@@ -12,31 +26,33 @@
 > 接管本项目时，**先读本节**。本节记录当前系统最真实的物理状态、正在运行的窗口、以及下一步最精准的开工指令。
 
 ### 1. 生产实盘当前系统状态与观测方法
-- **运行宿主**: 阿里云新加坡独立服务器 (`admin@8.219.7.110:2222`)，`xnlh-real` + `xnlh-dashboard` active
+- **运行宿主**: 阿里云新加坡独立服务器 (`admin@8.219.7.110:2222`)，`xnlh-real` + `xnlh-dashboard` active，运行于 **Hyperliquid L1 Mainnet**
+- **账户与账本**: 历史币安数据库已完整备份并下行留存；云端就地初始化纯净新库 `trading_log.db`，由 Trade #0 真实起步；资金运行于统一账户 (Portfolio Margin)，现货 USDC 充当全局保证金，由 `broker.py` 自动识别读取
 - **账户净值与持仓**: 瞬态数据直接通过标准运维体检命令实时拉取，文档严禁沉淀静态账本快照：
   ```bash
   python quant/scripts/healthcheck.py --quick  # 查看净值、持仓、数据保鲜与池状态
   python quant/scripts/compare_trades.py      # 查看最近逐笔实盘成交与对账单
   ```
-- **标的池与轮换**: 由 `quant/universe/` 驱动的 14 天全自动滚动轮换池，单一事实源存储于 `trading_log.db: pool_symbols` 表
+- **标的池与轮换**: 由 `quant/universe/` 驱动的 14 天全自动滚动轮换池，单一事实源存储于 `trading_log.db: pool_symbols` 表。当前池为 `ARM, MRVL, NBIS, SAMSUNG, SNDK`（上次轮换 2026-09-08，下次轮换 2026-09-22 12:00 UTC）
+- **选股管线原生化**: 彻底拔除币安 API 外部调用，全量收敛至 Hyperliquid 102 标的与 VIP0 费率（`FeedWatcher` + `candleSnapshot` API）
 - **风控并发门禁**: **`max_positions=5`** (已完成热修与白盒测试，支持 5 标的满额并发)
 - **市场大盘门禁**: `Breadth Gate` (周频大盘宽度判定，ON 拦截开仓，OFF 正常放行) 与 `Holiday Guard` 自动值守
 - **告警与监控**: 实时作战面板 `:5002` + Telegram Bot (`@XNLH_bot`) 开平仓与异常全自动推送
 
-### 2. 额度与开工战术排期
-- **周额度现状**: 剩余 **`21%`**，将于 **周五上午 (约 09-11 08:00 CST) 100% 满血复活刷新**。
-- **今晚 (周三晚)**: **彻底停火封板**，不消耗任何 token，云端无人值守运行。
-- **明晚 (周四晚)**: **使用剩余 21% 额度推进轻量离线任务** (T-13 Toast 还原、T-14 参数审计脚本、T-15 Rust 死日期数据化)。
-- **周五下午 (用户下课)**: **满额度打大仗**，执行 Phase 7 Hyperliquid 测试网端到端真机演练。
-- **周六 (美股周末休市)**: **执行 20 分钟生产集中割接 SOP**，落户自托管 L1。
+### 2. 核心工序与排期
+- **T-01 ~ T-12, T-21**: Hyperliquid 生产割接、统一账户适配与选股原生化已全量闭环 `[DONE]`。
+- **实盘前向观察期**: 2026-09-12 点火启航，目标累计 50 笔真实成交，观察期评审点定于 2026-09-23。
+- **T-16 / T-18 / T-19**: 割接后架构治理与投研课题（ER24 只读回填、Universe 选股接口解耦、引擎持久化解耦）。
+- **T-22 ~ T-27**: 2026-09-12 HL 执行链路白盒审计（ZCode）产出的修复批次。P0 = 外部平仓对账 CCXT 兼容层；P1 = 止损滑点缓冲、Plan C 保本锁上链（用户提议）、equity 跨 DEX 口径；P2 = 费率实测统一、触发单清理端点实证。P0+P1 争取 2026-09-14 美股开盘（13:00 UTC）前完成，详见第七节。
+- **首仓实弹盯盘 (2026-09-14)**: 美股开盘后首个交易全生命周期盯守：开仓 → 交易所 SL/TP 挂单确认 → 保本激活（T-24）→ 触发 → 落账核验（T-22 完成后 trades 行不得带 estimated 标记）。
 
 ### 3. 下次会话开工入口命令
 ```bash
 # 1. 验证本地代码与测试门禁 (WSL 环境)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthcheck.py --quick"
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/code_check.py --skip-blind"
 
-# 2. 查看当前任务看板
-# 优先执行看板中的 P0/P1 轻量待办任务 (T-13 / T-14 / T-15)
+# 2. 验证云端实盘健康状态
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthcheck.py --quick"
 ```
 
 ---
@@ -48,23 +64,35 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthchec
 | **T-13** | **P2** | UI 修缮 | `panel.css` 补齐原版 Toast 样式，消除顶部大白字并恢复毛玻璃胶囊动画 | 无 | 周三晚间 | `[DONE]` |
 | **T-14** | **P0** | 架构治理 | 编写 `param_audit.py` 运行时白盒审计 (26项)，挂入 `code_check.py` 杜绝参数断链 | 无 | 周三晚间 | `[DONE]` |
 | **T-15** | **P1** | 架构治理 | 将 `quant-rs` 硬编码日期抽离为 `breadth_gate_windows.json` 静态数据 | 无 | 周三晚间 | `[DONE]` |
-| **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[TODO]` |
+| **T-01** | **P0** | 环境就绪 | 新加坡云端 `.venv` 安装 `hyperliquid-python-sdk` / `eth-account` | 无 | 周五下午 | `[DONE]` |
 | **T-02** | **P0** | 环境就绪 | `deploy.py` 自动收编 `quant/hl/*.py` 文件并纳入部署计划与全量校验 | 无 | 周三晚间 | `[DONE]` |
 | **T-03** | **P0** | 流动性门禁 | 编写 `audit_hl_liquidity.py` 审核 HL 主网 L2 深度，产出滑点合格白名单 | 无 | 周三交付/周四实测 | `[DONE]` (09-10 实测 5/5 PASS) |
 | **T-04** | **P0** | 交易执行 | 适配 HL 协议层 $10 USD 最小名义与 `szDecimals` 向下截断防废单 | 无 | 周三晚间 | `[DONE]` |
 | **T-05** | **P1** | 数据流 | 改造 `run_real.py` 支持按 `EXCHANGE_TYPE` 切换 HL K 线源 | 无 | 周三晚间 | `[DONE]` |
 | **T-06** | **P1** | 哨兵管线 | 为 HL 标的实现 `BarWatch` 闭合 bar 纳秒级唤醒机制 | 无 | 周三晚间 | `[DONE]` |
 | **T-07** | **P1** | 选股桥接 | 改造 `pool_bridge.py` 接入 `SymbolResolver` 解析 HL 精度四件套 | 无 | 周三晚间 | `[DONE]` |
-| **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化 500U 空 `trading_log.db` | 割接停服 | 周六割接 | `[TODO]` |
+| **T-08** | **P0** | 账本管理 | SCP 下行备份币安历史数据库，云端就地初始化纯净新 `trading_log.db` | 割接停服 | 周六割接 | `[DONE]` (09-12 备份下行+空库就绪) |
 | **T-10** | **P0** | 端到端演练 | 运行 `testnet_rehearsal_hl.py` 在 HL Testnet 完成小额真机开仓平仓全闭环 | T-01~T-04 | 周三交付/周五实测 | `[SCRIPT_READY]` |
-| **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[TODO]` |
-| **T-12** | **P0** | 主网点火 | 用户网页授权 Agent 公钥，入金，解除物理锁，开启 HL **Trade #1** | T-11 | 周六割接 | `[TODO]` |
-| **T-16** | **P2** | 架构治理 | 增量式解耦 `engine.py` 持久化状态访问代码至 `state.py`，全量对账防漂移 | T-12 (上线后) | 割接后下周 | `[TODO]` |
+| **T-11** | **P0** | 测试网演练 | 生成 Agent 钱包，在 Testnet 完成开仓、止损、保本、平仓端到端闭环 | T-01~T-10 | 周五下午 | `[BYPASS_MAINNET]` (用户直接完成主网点火) |
+| **T-12** | **P0** | 主网点火与割接 | Master 钱包授权 Agent，入金，解开 `LIVE_TRADING_ENABLED` 物理锁 | 实盘正式由 HL 主管线接管 | 周六割接 | `[DONE]` (09-12 Agent已授权，引擎实时轮询) |
+| **T-21** | **P0** | 选股原生化 | 彻底消除币安 fapi 外联，选股/保鲜/回测全量收敛至 Hyperliquid 102 标的与费率 | 无 | 2026-09-12 | `[DONE]` (09-12 本地云端全通) |
+| **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[TODO]` |
+| **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
+| **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
+| **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端点是否返回触发单实弹实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[TODO]` |
+| **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移) | T-12 (上线后) | 割接后下周 | `[TODO]` |
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
+| **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
+| **T-19** | **P2** | 架构治理 | 策略适配选股评估插件化接口 (Universe Evaluator Decoupling): 解耦 `rolling_engine.py` 硬编码，库表扩展 `strategy_id`，打通 `BaseFactor` 独立滚动选股评估 | T-12 割接后 | 割接后待办 | `[TODO]` |
+| **T-20** | **P1** | 架构治理 | STD-001 文档标准落地与全库上下文治理: 建立 INDEX/STATUS 单源，注入 37 份 YAML 页眉，清理冗余与过时手册 | 无 | 2026-09-11 | `[DONE]` |
 
 ---
 
-## 🚀 三、本周头号战役：周六 Hyperliquid 集中割接方案 (Saturday Go-Live)
+## 三、Hyperliquid 集中割接执行方案 (2026-09-12 Go-Live)
+
+> **执行结果**: **已于 2026-09-12 全流程执行完毕**。币安历史库已备份下行，云端纯净库 Trade #0 初始化就绪，Agent 签名授权激活，实盘正式由 Hyperliquid Mainnet 接管运行。以下 SOP 保留备查。
 
 ### 核心设计原则
 1. **资产绝对自托管 (Self-Custody)**: Master 钱包（冷钱包/硬件钱包）离线保管资金所有权，生产服务器仅持有无提币权的 Agent 签名私钥。
@@ -128,8 +156,29 @@ python quant/scripts/healthcheck.py
 - **工作机制**: 将 `quant-rs/crates/portfolio-engine/src/rolling.rs` 内的 `is_in_breadth_gate` 硬编码日期区间移出至 `quant-rs/crates/portfolio-engine/data/breadth_gate_windows.json`，支持 `BreadthGateWindow` 结构化解析与包含匹配，并在 `rolling.rs` 中提供独立单元测试。
 - **验证**: `cargo test -p portfolio-engine` 4 passed；`compare_rust_py.py` 逐笔微观物理对账 100% 吻合。
 
-### 3. [T-16] 主引擎持久化状态层增量解耦
-- **工作机制**: 严禁大拆大建。首批仅把 `engine.py` 内部分散的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板提取至 `state.py`，保持接口签名不变。每次搬迁后执行 `compare_trades.py` 验证 100% 逐比特同源。
+### 3. [T-16] 主引擎持久化状态层增量解耦与 Rust 下沉路径
+- **阶段一 (Python 增量解耦与边界固化)**: 严禁对 2700 行单体大拆大建。首批仅把 `engine.py` 内部分散的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板与状态读写提取至独立 `state.py`，保持接口签名不变。每次搬迁后执行 `compare_trades.py` 验证 100% 逐比特同源。
+- **阶段二 (Rust 状态机硬化探索)**: 待 `state.py` 将持仓生命周期、订单流转与并发锁边界清晰隔离后，评估将纯确定性的核心状态机下沉至 `quant-rs` (通过 PyO3 导出供主循环调用)。网络 I/O 与交易所适配保留在 Python/异步层，由 Rust 确保多标的并发下状态转移的物理绝对原子性与零竞争死锁。
+
+### 4. [T-19] 策略适配选股评估插件化接口 (Universe Evaluator Decoupling) `[TODO]`
+- **痛点与技术债定位**:
+  - 当前 `quant/universe/rolling_engine.py` (L317, L328) 硬编码绑定了 `build_dual_mode_opening_signal` 与 `SLTPEngine(**DUAL_MODE_V20)`。此时选股打分出的 Top 5 仅代表标的对当前双模因子的适配度，而非通用质量；
+  - 底层 `universe.db` 的 `rolling_eval` (`symbol, eval_date, window`) 与 `asset_scores` (`symbol, eval_date`) 缺失策略维度联合主键，新策略入库会覆盖污染既有评分；
+  - `quant/trading/factor_base.py` 虽已抽象 `BaseFactor`，但选股层并未与之打通，新因子无法独立驱动专属的选股表现评估与动态推荐池。
+- **实施步骤拆解**:
+  1. **评估抽象解耦 (`quant/universe/evaluator_base.py`)**: 定义统一的 `BaseUniverseEvaluator`，规范入场信号与出场规则的模拟接口，抽离硬编码；
+  2. **基准插件封装 (`quant/universe/evaluators/dual_mode.py`)**: 将现役 `dual_mode_1h` 逻辑封装为首个基准 Evaluator 插件并注册；
+  3. **Schema 增量演进 (`quant/universe/database.py`)**: `universe.db` 库表扩展 `strategy_id` 联合主键，向下兼容旧数据；
+  4. **全自动滚动回测零漂移验收**:
+     - HL 生产基准命令: `python quant/scripts/backtest_hl_baseline.py` (HL 真实行情 + Taker 0.009% + Plan C + Breadth Gate，对齐 **+32.97% / $664.83**，MDD -10.64%，145 笔)；
+     - 币安基准命令: `python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14` (无保本损旧基准，对齐 **+9.07% / $545.34**)；
+     - 门禁 Plan C 命令: `code_check.py` 注入三段式保本损 (`be_threshold=0.015, be_buffer=0.002`)，对齐 **+16.53%**；
+     - 验收铁律: 三套命令与各自预设结果严格保持原值零漂移，割接前严禁为对齐数字调参。
+- **关联文件**:
+  - `quant/universe/rolling_engine.py`
+  - `quant/universe/evaluator_base.py` (新增)
+  - `quant/universe/database.py`
+  - `quant/universe/rolling_backtest.py`
 
 ---
 
@@ -145,8 +194,66 @@ python quant/scripts/healthcheck.py
 
 ---
 
-## ✅ 七、已完成关键里程碑归档 (Done Milestones)
+## 🔧 七、HL 执行链路白盒审计修复 (T-22 ~ T-27)
 
+> **出处**: 2026-09-12 HL 生产割接后执行链路白盒审计（只读，ZCode 会话）。审计范围：`quant/hl/broker.py`、`quant/trading/engine.py` 对账与出场路径、`quant/trading/exit_rules.py`。以下问题均经源码级定位，非猜测。
+
+### 1. [T-22] HL 外部平仓对账 CCXT 兼容层 `[TODO]` P0
+- **痛点**: 引擎外部平仓对账调用 `self.exchange._ccxt_symbol()` 与 `self.exchange.exchange.fetch_my_trades()`（`quant/trading/engine.py` L1733/L1791/L2446/L2461），系币安 CCXT 适配器（`trading/exchange.py`）遗留接口。`HyperliquidBroker` 无 `_ccxt_symbol` 方法，其 `.exchange` 为 HL SDK `Exchange` 对象亦无 `fetch_my_trades` → 实跑首行即 AttributeError → 落入 `_reconcile_fallback_exit` 用 mark 价估算盈亏与手续费。后果：**凡交易所侧触发的 SL/TP 出场（Plan C 主力出场路径），账本永远拿不到真实成交价，只带 estimated 标记**——SAMSUNG 幽灵止损 (2026-09-03) 修复出的"按真实成交对账"能力在 HL 上整体退化。
+- **实施步骤**:
+  1. `HyperliquidBroker` 补 `_ccxt_symbol(symbol)`：复用 `SymbolResolver.to_api_name` 归一（如 SAMSUNG → xyz:SMSN）；
+  2. 补 CCXT 风格 `fetch_my_trades(symbol, since=None, limit=50)`：底层 `info.user_fills(master_address)`（Agent 下单的成交挂在 Master 账户可查），按 coin 过滤，返回 `[{'id','timestamp','price','amount','fee':{'cost'},'side'}]`，对齐引擎 ±2s 拆单聚合与 `exchange_trade_id` 幂等键；
+  3. 引擎零改动（异常兜底路径保留）。
+- **验收**: 单测 mock userFills 断言字段映射；云端部署后等首仓外部出场，`trades` 行不得带 estimated 标记且 fee 为真实值。
+- **关联文件**: `quant/hl/broker.py`（主改）、`quant/trading/engine.py`（不改）。
+
+### 2. [T-23] 止损触发单滑点缓冲 `[TODO]` P1（T-24 前置）
+- **痛点**: `submit_stop_loss` 将 limit_px 设为恰好等于触发价（`quant/hl/broker.py` L670/L688）。HL 触发市价单的 limit_px 是滑点上限——急杀跳空时卖单限价=止损价无法成交，IOC 被杀，仓位裸奔等 300 秒巡检重挂（重挂同样零缓冲，可反复失败）。入场/平仓 IOC 单已有 5% 缓冲，唯独止损没有。
+- **实施步骤**: sell 方向 `limit_px = triggerPx × (1 − 0.02)`，buy 方向 `× (1 + 0.02)`，经 `resolver.round_px` 取整；同步更新 `test_broker_stop_loss_trigger_submission` 断言。
+- **验收**: 单测断言缓冲存在；实弹观察急杀场景止损成交率。
+
+### 3. [T-24] Plan C 保本锁上链（交易所侧硬执行）`[TODO]` P1 — 2026-09-12 用户提议
+- **痛点**: 现状保本锁为**引擎侧软执行**：`quant/trading/exit_rules.py` L86-98 三段式状态机在引擎内存判定（peak_pnl ≥ be_threshold=0.015 → 止损线抬升至 entry×(1+be_buffer=0.002)），触发后由引擎轮询发市价单平仓；而交易所上真实挂着的 SL 单钉死在开仓初始价（`set_stop` 仅在入场时写一次，engine.py L1370，之后无人上移）。两个真实漏洞：① 10 秒轮询间隙急杀可从 +1.5% 直接砸穿 +0.2% 直奔 -3% 灾备单，**+0.2% 处无任何挂单保护**；② 引擎宕机窗口保本锁完全失效；③ 与回测 be_price 精确成交口径存在执行劣化（+32.97% 基线的 Plan C 假设以 be 价成交）。
+- **实施步骤**:
+  1. check_exits 周期内判定保本状态机激活的那一轮，调 `submit_stop_loss` 将交易所 SL 替换为 entry×(1±be_buffer) 触发单（复用 broker 撤旧挂新）；
+  2. 幂等：be_armed 状态落库（复用条件单记录表），已激活不重复撤挂；
+  3. **同步 `_st.set_stop(symbol, be_price)`**——否则 300 秒巡检重挂经 `_get_dynamic_sl_price` 会退回开仓初始价，把保本单换回 -3%；
+  4. trailing 保持引擎侧 1H bar 峰值管理的双层结构（保本线=交易所侧地板，trailing=引擎侧更紧执行），不将峰值同步上链，避免频繁撤挂制造无保护窗口；
+  5. 出场清理复用 `_cleanup_active_stop_orders`（内部平仓与对账路径均已覆盖，无孤儿单）。
+- **语义铁律**: 不是开仓就挂 +0.2%（未激活前小波动即被扫掉），必须 peak_pnl ≥ 0.015 才上链；空头分支 be_price = entry×(1−be_buffer) 同步实现（现系统纯多，预留）。
+- **验收**: 单测模拟 peak 突破 1.5% 后交易所挂单价变为 be_price；三套回测基线数字零漂移（+32.97% / +9.07% / +16.53%）——本改动是实盘向回测对齐，非调参。
+
+### 4. [T-25] `get_balance` 跨 DEX 聚合（持仓期 equity 口径）`[TODO]` P1
+- **痛点**: `get_balance` 只读主 DEX（dex=""）的 marginSummary（`quant/hl/broker.py` L250-291），而现役 5 标的仓位全在 xyz DEX——持仓期保证金占用与浮动盈亏均不进 equity；资金存于现货时 accountValue=0 走现货 USDC 兜底 → equity=静态现金。影响：回撤熔断对浮亏不敏感（仅对已实现盈亏反应）、复利 sizing 用现金口径、面板净值曲线持仓期走平（positions 表单独记 uPnL，持仓行可见）。
+- **实施步骤**: 2026-09-14 首仓后实测 portfolio margin 下各 dex `user_state` 的 marginSummary 语义（是否已含共享保证金），再定聚合口径（Σ per-dex accountValue 或官方组合口径），严防双计。
+- **验收**: 持仓期 equity ≈ 现金 + Σ uPnL（与 HL 前端对照）。
+
+### 5. [T-26] 手续费口径实测统一 `[TODO]` P2
+- **痛点**: 三处口径打架——`broker.fee_taker=0.00045`（broker.py L95）、`submit_order` 成交费硬编码 `0.00035`（L563）、回测基线 `0.009% (0.00009)`。
+- **实施步骤**: 首笔真实成交后从 `userFills` 的 fee 字段反查真实费率 → 统一三处 → 若真实费率 ≠ 0.009%，`backtest_hl_baseline` 的费率假设须重验（+32.97% 基线可能显著高估）。
+
+### 6. [T-27] 触发单清理端点实证 `[TODO]` P2
+- **痛点**: `_cancel_existing_trigger_orders`（broker.py L748）走普通 `info.open_orders` 端点（不带 `params={'stop': True}`），若该端点不返回触发单，换损时旧 SL 撤不掉 → 双 SL 并存（reduce-only 语义与 OID 级巡检双兜底，风险有限但需实证）。
+- **实施步骤**: 2026-09-14 首仓实弹时以 frontendOpenOrders 对照实证；若证实不含触发单，切换 `params={'stop': True}` 通道或双端点合并去重。
+
+---
+
+## ✅ 八、已完成关键里程碑归档 (Done Milestones)
+
+- **`2026-09-12`** | **[T-08, T-12, T-21] Hyperliquid 生产割接正式上线与选股管线 100% 原生化**:
+  - 币安历史账本完成完整备份并下行留存 (`trading_log_binance_final_20260912.db.gz`)；
+  - 云端就地初始化纯净 `trading_log.db`，由 Trade #0 真实起步；
+  - Master 钱包与 Agent 签名授权生效，激活实盘 `LIVE_TRADING_ENABLED=true`；
+  - 统一账户 (Portfolio Margin) 结算模式落地，`broker.py` 自动识别读取 `spotClearinghouseState` 现货全局保证金；
+  - 选股管线彻底拔除币安 API 依赖，全面改用 Hyperliquid `FeedWatcher` 与 `candleSnapshot` API，数据源统一为 `hyperliquid_1h.db`；
+  - `universe.db` 轮换日期校准为上次 `2026-09-08`，下次 `2026-09-22`，当前动态池 5 标的预期全部为正；
+  - 全套自动化测试通过（169 passed），云端体检 13/13 PASS，代码静态门禁 7/7 PASS。
+- **`2026-09-11`** | **[T-20] 全局文档规范化 STD-001 落地与全库上下文治理清理闭环**:
+  - 制定并落地 `quant/docs/STD-001-docs-spec.md` 标准，确立全库统一 YAML 页眉规范（含 `doc_id`、`type`、严格 UTC 时间戳）；
+  - 建立全局文档索引总表 `quant/docs/INDEX.md` (37 份文档唯一索引源) 与生产基线单源 `quant/docs/STATUS.md` (剥离运行时动态指标)；
+  - 根目录补齐 `GEMINI.md`，清理删除 3 份与同级 `README.md` 重复的 `MODULE.md`，删除过时 `MIGRATION_RUNBOOK.md`，归档旧清单至 `reports/HL_MIGRATION_BACKLOG_20260908.md`；
+  - 修正 `universe/`、`research/`、`trading/factors/` 的架构说明、废弃参数与回测命令；
+  - `code_check.py` 7/7 PASS 门禁通过。
 - **`2026-09-09`** | **[T-02, T-05, T-06] 实盘入口多态改造、BarWatch HL 哨兵流水线与部署清单收编**:
   - `quant/scripts/deploy.py` 自动收编全部 `quant/hl/*.py` 模块并纳入部署计划，`deploy.py --dry-run` 验证包含 8 个 HL 核心文件；
   - `quant/trading/bar_watch.py` 接入 Hyperliquid `candleSnapshot` 过去 3 小时轻量在途查询，精准解析闭合时间戳与 forming 价格，维持纳秒级事件唤醒；

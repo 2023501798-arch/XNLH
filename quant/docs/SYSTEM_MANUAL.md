@@ -1,3 +1,16 @@
+---
+doc_id: RUN-001
+title: XNLH 生产环境基础设施、服务运维与应急手册
+type: runbook
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-10T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/STATUS.md
+---
+
 # SYSTEM_MANUAL.md — 系统运维手册
 
 > **定位**: XNLH 生产环境基础设施、服务运维、应急排查与部署操作手册  

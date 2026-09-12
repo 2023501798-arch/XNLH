@@ -1,3 +1,16 @@
+---
+doc_id: REP-006
+title: WSL 原生环境切换实测报告
+type: log
+status: deprecated
+owner: quant-team
+created_utc: 2026-08-24T00:00:00Z
+updated_utc: 2026-08-24T00:00:00Z
+supersedes: null
+related:
+  - AGENTS.md
+---
+
 # WSL 切换手册 — 主力 agent 执行环境迁入 (2026-08-24)
 
 > 决策背景: 用户裁定本地执行环境迁入 WSL2 (生产服务器迁移 08-29 前提下,

@@ -1,3 +1,16 @@
+---
+doc_id: CON-002
+title: XNLH Agent 运行环境与执行基线铁律
+type: constitution
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-11T06:46:00Z
+supersedes: null
+related:
+  - CLAUDE.md
+---
+
 # XNLH Agent Operation Guidelines
 
 > **CRITICAL ENVIRONMENT RULE / 环境铁律**:
@@ -26,7 +39,12 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
 5. **Deployment**: Always complete and verify locally before uploading/deploying to cloud server (`python quant/scripts/deploy.py`).
 
 ### 5. Standardized Operation Commands (禁止手搓临时脚本)
-- **官方唯一标准滚动回测**:
+- **Hyperliquid 官方生产基准回测 (HL 真实数据 + 费率 + 面包度门禁 + Plan C)**:
+  ```bash
+  python quant/scripts/backtest_hl_baseline.py
+  ```
+  基线结果: **+32.97% ($500 -> $664.83)** (真实 HL 1H 行情、HL 0.009% 极低费率、Plan C 保本损、Breadth Gate 拦截，145 笔，MDD -10.64%).
+- **币安历史基准滚动回测 (无保本损旧基准)**:
   ```bash
   python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
   ```

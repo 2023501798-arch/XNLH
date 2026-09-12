@@ -1,3 +1,16 @@
+---
+doc_id: LOG-002
+title: 每日行情状态标签台账 (2026-08~09)
+type: log
+status: active
+owner: quant-team
+created_utc: 2026-08-25T00:00:00Z
+updated_utc: 2026-09-09T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/ROADMAP.md
+---
+
 # MARKET_TAGS — 每日行情标签台账 (2026-08)
 
 > 观察期配套制度 (2026-08-25 起, 见 ROADMAP Phase A 观察期评审点)

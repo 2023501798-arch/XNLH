@@ -1,5 +1,20 @@
+---
+doc_id: CON-001
+title: XNLH 平台全局宪法与架构总则
+type: constitution
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-12T07:35:00Z
+supersedes: null
+related:
+  - AGENTS.md
+  - quant/docs/STATUS.md
+---
+
 # XNLH — 模块化多资产量化交易与投研平台 (Quantitative Trading Platform)
 
+> V26.4.16 | 2026-09-12 | Hyperliquid L1 主网正式割接上线 (Trade #0 纯净起步, 统一账户结算) + 选股管线 100% HL 原生化 (彻底拔除币安外部依赖, 采用 FeedWatcher + candleSnapshot 直连 102 标的与 VIP0 费率, 轮换节拍归位 2026-09-08/2026-09-22)
 > V26.4.15 | 2026-09-09 | 独立量化研发沙盒规范与 Factor Lab (IC/IR/分层单调性/四道硬门禁) 交付 + 项目文档全量解耦治理 (确立平台级定位，肃清静态文档瞬态账本数据，建立模块化独立文档规范)
 > V26.4.14 | 2026-09-09 | 修复并发持仓上限配置注入断链缺陷 (commit 327751e: `RiskController` 动态加载 `risk_params['max_positions']` 并同步 `portfolio_manager`，单测与云端部署闭环 13/13 PASS)
 > V26.4.13 | 2026-09-08 | 首次 14 天股票池全自动轮换闭环 (Top 5 动态池装载生效) + 注册表状态过滤修复 (commit 603261e) + Breadth Gate 周二自动判定生效 + 后备因子可插拔框架重构
@@ -97,12 +112,13 @@ XNLH/
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings / market_calendar)
     ├── tests/                ← 单元与集成测试套件 (101 tests, 2026-09-04 全绿)
-    ├── docs/                 ← 7 份核心活文档 + reports 历史报告库:
-    │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
+    ├── docs/                 ← 核心文档与体系规范 (INDEX.md 全局索引):
+    │   ├── STATUS.md         ← 生产基线现行状态快照 (STA-001)
+    │   ├── TASK_BOARD.md     ← 任务总看板与模型交接港 (TSK-001)
     │   ├── DECISIONS.md      ← 架构决策台账 (DEC-001 ~ 最新)
+    │   ├── SYSTEM_MANUAL.md  ← 系统运维手册 (阿里云 + 服务 + 应急)
     │   ├── ROADMAP.md        ← 路线图与需求池
-    │   ├── HL_MIGRATION_BACKLOG.md ← HL 迁移待办 + 周六割接 SOP + 用户主导后备因子路线图
-    │   ├── MARKET_TAGS_202608.md ← 每日行情状态与观察期评审标签活台账
+    │   ├── INDEX.md          ← 全局文档与索引总表
     │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
     │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则
     │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟)
@@ -159,7 +175,7 @@ XNLH/
 当日特征   → context_features.py (ATR/EMA/Vol 等 5 因子, OOS 验证后只用 ATR)
 轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
 每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙206标的alpha_os增量 → 评估 → 评分 → 轮换 → 桥接 → Step46 面包度判定+引擎镜像+Telegram)
-数据保鲜   → data_refresh.py (选股前 fapi 增量拉新: stock_perp 144股票型 + alpha_os 206全宇宙; assert_fresh 退市豁免, 宁可不选股不吃旧数据)
+数据保鲜   → data_refresh.py (选股前 FeedWatcher 增量拉新: hyperliquid_1h 102 标的直连 HL 官方 candleSnapshot API; assert_fresh 退市豁免, 彻底拔除币安依赖)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
 === quant/scripts (运维与检验标准化脚本) ===

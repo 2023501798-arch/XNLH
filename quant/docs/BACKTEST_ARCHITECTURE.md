@@ -1,7 +1,20 @@
+---
+doc_id: ARC-001
+title: XNLH 回测系统架构与无前视防线地图
+type: method
+status: active
+owner: quant-team
+created_utc: 2026-08-16T00:00:00Z
+updated_utc: 2026-09-11T06:30:00Z
+supersedes: null
+related:
+  - quant/docs/METHODOLOGY.md
+---
+
 # BACKTEST_ARCHITECTURE.md — 回测系统架构地图
 
-> 2026-08-16 | 迭代1产出 | 目标: 任何人看到本文档就知道"改需求 → 动哪个文件 → 跑什么验证"
-> 维护纪律: **回测引擎的任何行为改动, 必须先跑 `tests/` 全绿 + `backtest_top3_1h.py` 数字复核**
+> 最后更新: 2026-09-11 | 生产级 14 天全自动滚动回测 + Python vs Rust 物理同源双引擎体系  
+> 维护纪律: **回测引擎的任何行为改动, 必须先跑 `code_check.py` 7/7 全绿 + `rolling_backtest.py` 基线 (+9.07%) 不漂移**
 
 ---
 
@@ -10,8 +23,8 @@
 ```
                     ┌─────────────────────────────────────────────────┐
                     │  数据层                                          │
-                    │  data/semiconductor_data.db (ohlcv_1h, 7 标的)  │
-                    │  data/alpha_os.db       (生产同源, SNDK/SPCX)    │
+                    │  data/stock_perp.db     (全市场 144 标的 1H K线) │
+                    │  data/alpha_os.db       (实盘在线实时 K 线)      │
                     └──────────────────┬──────────────────────────────┘
                                        │ SQL 读出 DataFrame
                                        ▼
@@ -24,28 +37,31 @@
                                        │ signal Series + sl_prices Series
                                        ▼
         ┌──────────────────────────────┴───────────────────────────────┐
-        │                     引擎层 (backtest/)                        │
+        │                     引擎层 (backtest/ + quant-rs/)           │
         │                                                              │
-        │  engine.py :: SLTPEngine          ← 单标的逐 bar 撮合引擎     │
+        │  engine.py :: SLTPEngine          ← Python 单标的撮合引擎    │
         │    .run(df, signal, sl_prices) → (stats, trades, equity)     │
         │                                                              │
+        │  quant-rs :: sltp-engine          ← 纯 Rust 撮合超算引擎     │
+        │    (通过 PyO3 绑定提供 80x 吞吐加速，与 Python 逐比特同源)   │
+        │                                                              │
         │  portfolio_engine.py :: PortfolioBacktestEngine               │
-        │    .run({sym: df}) → 多标的组合模拟 (共享保证金+kill switch)   │
+        │    .run({sym: df}) → 多标的组合模拟 (共享保证金+kill switch) │
         │                                                              │
-        │  presets.py :: DUAL_MODE_V20     ← v2.0 冻结参数唯一事实源     │
+        │  presets.py :: DUAL_MODE_V20     ← v2.0 冻结参数唯一事实源   │
+        │  (含 Plan C 1.5% 保本锁与 0.2% 缓冲，防震荡慢刀磨损防线)     │
         │                                                              │
-        │  engine.py :: walk_forward       ← 滚动 OOS 验证框架          │
-        │  engine.py :: check_signal_causality ← 前视探针 (防 OI 重演)   │
+        │  engine.py :: walk_forward       ← 滚动 OOS 验证框架         │
+        │  engine.py :: check_signal_causality ← 前视探针              │
         └──────────────────────────────┬───────────────────────────────┘
                                        │ stats/trades/equity
                                        ▼
                     ┌─────────────────────────────────────────────────┐
-                    │  消费层 (research/ + scripts/ + tests/)          │
-                    │  backtest_top3_1h.py     ← 正统对比回测 (SNDK等)   │
-                    │  robustness_sndk_spcx.py ← 108 组参数扫描         │
-                    │  run_control_tests.py    ← 对照实验               │
-                    │  shadow_dual_mode.py     ← Shadow 账本回放         │
-                    │  tests/test_backtest_fixes.py ← 13 项引擎回归      │
+                    │  生产级对账与全宇宙滚动回测                      │
+                    │  rolling_backtest.py    ← 14天全自动无前视盲测   │
+                    │  compare_trades.py      ← 实盘 vs 回测逐笔对账   │
+                    │  compare_rust_py.py     ← Python vs Rust 物理对账│
+                    │  code_check.py          ← 全系统 7 道门禁统一核验│
                     └─────────────────────────────────────────────────┘
 ```
 

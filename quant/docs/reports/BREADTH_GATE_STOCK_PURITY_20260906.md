@@ -1,3 +1,16 @@
+---
+doc_id: REP-004
+title: 纯股票雷达与大盘门禁相关性检验报告
+type: log
+status: deprecated
+owner: quant-team
+created_utc: 2026-09-06T00:00:00Z
+updated_utc: 2026-09-06T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/STATUS.md
+---
+
 # BREADTH_GATE_STOCK_PURITY_20260906 — 面包度门禁股票纯度与低波抗性优化报告
 
 > **日期**: 2026-09-06  

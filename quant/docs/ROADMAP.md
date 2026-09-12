@@ -1,6 +1,19 @@
+---
+doc_id: ROA-001
+title: XNLH 长期演进规划与需求池
+type: task
+status: active
+owner: quant-team
+created_utc: 2026-08-20T00:00:00Z
+updated_utc: 2026-09-12T07:35:00Z
+supersedes: null
+related:
+  - quant/docs/TASK_BOARD.md
+---
+
 # ROADMAP.md — 路线图与需求池
 
-> 最后更新: 2026-09-08 (V26.4.13, 首次 14D 全自动轮换闭环 + 新池 ARM/MRVL/NBIS/SAMSUNG/SNDK 生效 + 周六割接排期)
+> 最后更新: 2026-09-12 (V26.4.16, Hyperliquid 生产割接正式上线 + 统一账户结算 + 选股管线 100% 原生化)
 
 ---
 
@@ -21,7 +34,7 @@
 |------|------|:---:|
 | 2026-09-03 | Breadth Gate 全链路上线: 判定自动化 (step46) + 引擎接线 (9980dda) + 全宇宙保鲜 (step15) + 周频定案; 面板服务区门禁状态行 | [已完成] |
 | **2026-09-08** | **首次全自动轮换 (选股→注册表修复→重载装载新池 ARM/MRVL/NBIS/SAMSUNG/SNDK) + step46 自动判定 (B=58.56% OFF 解封)** | **[已完成]** |
-| **2026-09-12** | **Hyperliquid 生产割接上线 (全新 Trade #1 启航) + 轮换任务切至每周六 12:00 UTC (休市期零持仓运行)** | **[进行中]** |
+| **2026-09-12** | **Hyperliquid 生产割接上线 (全新 Trade #0 启航，统一账户结算，选股 100% HL 原生化)** | **[已完成]** |
 | 2026-09-23 | 观察期评审点: (a) 实盘 vs 回测一致性裁决; (b) Breadth Gate 判决会 (n=1 样本期 + ON 期实盘对照); (c) 日频门禁升级评估 | [待开始] |
 
 ### 观察期评审点 (2026-09-23 或累计满50笔, 先到为准)
@@ -109,6 +122,8 @@
 - [x] P1 修复: alpha_engine timestamp 语义 + alert.py exit reason 补全 (2026-08-16)
 - [x] Telegram 告警 (@XNLH_bot) 配置 + 验证 (2026-08-16)
 - [x] 面板 terminal_v5 重构: 移动端适配 + 空态统一 + 服务灯真实驱动 (2026-08-16)
+- [x] Hyperliquid L1 生产割接上线: Master/Agent 钱包授权、币安旧账本备份下行留存、Trade #0 独立建账、统一账户 (Portfolio Margin) 保证金自动识别 (2026-09-12)
+- [x] 选股管线 100% Hyperliquid 原生化: 彻底拔除币安 API 外部依赖，FeedWatcher + candleSnapshot 直连 102 标的与 VIP0 费率，回测/评分/轮换节拍全量对齐 (2026-09-12)
 
 ---
 

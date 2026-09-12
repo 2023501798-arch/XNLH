@@ -1,3 +1,16 @@
+---
+doc_id: REP-001
+title: 服务器迁移手册 (2026-08-29 已执行完成归档)
+type: runbook
+status: deprecated
+owner: quant-team
+created_utc: 2026-08-23T00:00:00Z
+updated_utc: 2026-08-29T00:00:00Z
+supersedes: null
+related:
+  - quant/docs/SYSTEM_MANUAL.md
+---
+
 # 服务器迁移手册（✅ 2026-08-29 已执行完成）
 
 > **执行结果**: 迁移成功, 验收全绿 (新机服务 active / MD5 一致 / 零资金事件 / 腾讯旧机断火)。
@@ -180,4 +193,4 @@ cron 三条腿原文（新机若需手装）：
 - 系统级：时区已改 UTC；僵尸 cron.d/xnlh-backup 已删；ubuntu crontab 三条腿即全部计划任务
 - /root 下的 tradfi 旧时代文件（sign_tradfi.py、quant_data.duckdb 等）与现行系统无关，不迁移、迁前可打包留存
 
-仓库内配套文档：`D:\XNLH\quant\docs\MIGRATION_RUNBOOK.md`（简版）、`SYSTEM_MANUAL.md`（系统全貌）。
+仓库内配套文档：`quant/docs/SYSTEM_MANUAL.md`（系统全貌与运维手册）。
