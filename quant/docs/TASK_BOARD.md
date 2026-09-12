@@ -196,7 +196,7 @@ python quant/scripts/healthcheck.py
 
 ## 🔧 七、HL 执行链路白盒审计修复 (T-22 ~ T-27)
 
-> **出处**: 2026-09-12 HL 生产割接后执行链路白盒审计（只读，ZCode 会话）。审计范围：`quant/hl/broker.py`、`quant/trading/engine.py` 对账与出场路径、`quant/trading/exit_rules.py`。以下问题均经源码级定位，非猜测。
+> **出处**: 2026-09-12 HL 生产割接后执行链路白盒审计（只读，ZCode 会话）。审计范围：`quant/hl/broker.py`、`quant/trading/engine.py` 对账与出场路径、`quant/trading/exit_rules.py`。以下问题均经源码级定位，非猜测。完整审计报告与修复闭环记录见 [REP-009](reports/HL_EXEC_AUDIT_FIX_20260912.md)。
 
 ### 1. [T-22] HL 外部平仓对账 CCXT 兼容层 `[DONE]` P0
 - **痛点**: 引擎外部平仓对账调用 `self.exchange._ccxt_symbol()` 与 `self.exchange.exchange.fetch_my_trades()`（`quant/trading/engine.py` L1733/L1791/L2446/L2461），系币安 CCXT 适配器（`trading/exchange.py`）遗留接口。`HyperliquidBroker` 无 `_ccxt_symbol` 方法，其 `.exchange` 为 HL SDK `Exchange` 对象亦无 `fetch_my_trades` → 实跑首行即 AttributeError → 落入 `_reconcile_fallback_exit` 用 mark 价估算盈亏与手续费。后果：**凡交易所侧触发的 SL/TP 出场（Plan C 主力出场路径），账本永远拿不到真实成交价，只带 estimated 标记**——SAMSUNG 幽灵止损 (2026-09-03) 修复出的"按真实成交对账"能力在 HL 上整体退化。

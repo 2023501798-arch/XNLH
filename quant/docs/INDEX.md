@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-12T07:35:00Z
+updated_utc: 2026-09-12T09:40:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md
@@ -34,6 +34,7 @@ related:
 | **`RFC-001`** | [割接后只读研究与架构课题路线图](RESEARCH_ROADMAP_HL.md) | `quant/docs/RESEARCH_ROADMAP_HL.md` | `method` | `draft` | `2026-09-11` |
 | **`LOG-001`** | [2026-09-10 因子与选股边界讨论交接报告](HANDOVER_SUMMARY_20260910.md) | `quant/docs/HANDOVER_SUMMARY_20260910.md` | `log` | `active` | `2026-09-10` |
 | **`LOG-002`** | [每日行情状态标签台账 (2026-08~09)](MARKET_TAGS_202608.md) | `quant/docs/MARKET_TAGS_202608.md` | `log` | `active` | `2026-09-09` |
+| **`LOG-003`** | [Hyperliquid 原生数据 158 因子挖掘评估底稿 (09-11)](reports/factor_mining_hl_20260911.md) | `quant/docs/reports/factor_mining_hl_20260911.md` | `log` | `active` | `2026-09-12` |
 | **`MOD-001`** | [quant 顶层模块与子系统导航](../../quant/README.md) | `quant/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-002`** | [核心实盘交易引擎与风控子系统](../../quant/trading/README.md) | `quant/trading/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-003`** | [即插即用量化因子开发指南](../../quant/trading/factors/README.md) | `quant/trading/factors/README.md` | `module` | `active` | `2026-09-11` |
@@ -54,3 +55,4 @@ related:
 | **`REP-006`** | [WSL 原生环境切换实测报告](reports/WSL_SWITCHOVER_20260824.md) | `quant/docs/reports/WSL_SWITCHOVER_20260824.md` | `log` | `deprecated` | `2026-08-24` |
 | **`REP-007`** | [初始版本缺陷审计归档](reports/BUG_AUDIT_20260823.md) | `quant/docs/reports/BUG_AUDIT_20260823.md` | `log` | `deprecated` | `2026-08-23` |
 | **`REP-008`** | [生产基线清单快照 (已由 STATUS.md 接管)](PRODUCTION_BASELINE_SNAPSHOT_20260912.md) | `quant/docs/PRODUCTION_BASELINE_SNAPSHOT_20260912.md` | `log` | `deprecated` | `2026-09-11` |
+| **`REP-009`** | [Hyperliquid 执行链路白盒审计与修复闭环报告 (T-22~T-24)](reports/HL_EXEC_AUDIT_FIX_20260912.md) | `quant/docs/reports/HL_EXEC_AUDIT_FIX_20260912.md` | `log` | `active` | `2026-09-12` |
