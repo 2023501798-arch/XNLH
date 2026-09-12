@@ -206,7 +206,7 @@ def step4_rotate(force=False):
 
     if not due:
         conn.close()
-        return
+        return False
 
     # 2026-08-24 复审修复 (P1): 轮换戳只在池子真实收敛到 v2 目标时才写 —
     # 旧逻辑 due=True 无条件盖戳, registry 内部 fail-safe 吞掉选股失败也照盖,
@@ -236,6 +236,7 @@ def step4_rotate(force=False):
             pass
         print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram; 下次自动尝试=下周二")
     conn.close()
+    return True
 
 
 def step45_bridge():
@@ -468,8 +469,12 @@ def main():
     step2_evaluate()
     step3_score()
     step35_v2_pipeline()
-    step4_rotate(force=force_rotate)
-    _bridge_ok = step45_bridge()
+    due_rotate = step4_rotate(force=force_rotate)
+    if due_rotate:
+        _bridge_ok = step45_bridge()
+    else:
+        _bridge_ok = False
+        print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge 与守卫重启标记, 生产池维持物理冻结")
     step46_breadth_gate()
     step5_report()
 

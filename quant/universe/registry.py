@@ -300,14 +300,18 @@ def evaluate_transitions(allow_rotation: bool = True):
                 new_state, reason = result
 
         elif state == 'SHADOW':
-            result = _check_shadow_to_production(symbol)
-            if result:
-                new_state, reason = result
+            # 仅当允许轮换时才允许从 SHADOW 晋升 PRODUCTION, 保证 14D 冻结期内池成员数恒定
+            if allow_rotation:
+                result = _check_shadow_to_production(symbol)
+                if result:
+                    new_state, reason = result
 
         elif state == 'PRODUCTION':
-            result = _check_production_to_decay(symbol)
-            if result:
-                new_state, reason = result
+            # 仅当允许轮换时才允许从 PRODUCTION 跌入 DECAY, 保证 14D 冻结期内池成员数恒定
+            if allow_rotation:
+                result = _check_production_to_decay(symbol)
+                if result:
+                    new_state, reason = result
 
         elif state == 'DECAY':
             # P# 修复 (2026-08-22 回炉): 同步删除已移除形参 days_in_state 对应的实参

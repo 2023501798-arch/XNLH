@@ -39,17 +39,23 @@ def _telegram(msg):
 
 def main():
     today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    db_path = os.environ.get('XNLH_UNIVERSE_DB', UNIVERSE_DB)
+    row = None
+    rot_row = None
     try:
-        conn = sqlite3.connect(UNIVERSE_DB)
+        conn = sqlite3.connect(db_path)
         try:
             row = conn.execute(
                 'SELECT v FROM kv WHERE k = ?', (MARKER_KEY,)).fetchone()
+            rot_row = conn.execute(
+                "SELECT v FROM kv WHERE k = 'last_rotation_date'").fetchone()
         finally:
             conn.close()
     except Exception as e:
         print(f'[guard] FATAL: 读取标记失败 ({e}) — 按无标记处理, 推迟重启')
         row = None
 
+    # 1. 当日完成轮换与桥接 (run_daily 盖章)，安全重启引擎热装载新池
     if row and str(row[0]).startswith(today):
         rc = os.system('sudo systemctl restart xnlh-real')
         ok = (rc == 0)
@@ -59,7 +65,20 @@ def main():
             _telegram('[pool] 轮换守卫: 重启命令失败, 引擎仍运行旧池 — 需人工介入')
         return 0 if ok else 1
 
-    msg = (f'[pool] 周二轮换: 今日({today})无选股成功标记, '
+    # 2. 若今日处于 14D 轮换冻结期内 (非轮换周)，无需重启且无需报警 (设计闭环)
+    if rot_row and rot_row[0]:
+        try:
+            last_rot = datetime.strptime(str(rot_row[0]), '%Y-%m-%d')
+            elapsed = (datetime.strptime(today, '%Y-%m-%d') - last_rot).days
+            if elapsed < 14:
+                print(f"[guard] NO_ACTION: 今日处于 14D 轮换冻结期 (距上次 {rot_row[0]} 仅 {elapsed}d < 14d), "
+                      f"生产池物理锁定, 引擎维持运行无需重启")
+                return 0
+        except Exception as _ex:
+            print(f"[guard] 解析上次轮换日期异常: {_ex}")
+
+    # 3. 轮换到期但未见成功标记，推迟重启并报警
+    msg = (f'[pool] 周二轮换: 今日({today})轮换到期但无选股成功标记, '
            f'推迟重启 — 引擎继续运行旧池 (请核对 universe.log)')
     print(f'[guard] {msg}')
     _telegram('⚠️ ' + msg)
