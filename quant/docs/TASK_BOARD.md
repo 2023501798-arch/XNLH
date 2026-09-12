@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T09:31:00Z
+updated_utc: 2026-09-12T11:12:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 17:31 CST (09:31 UTC)
+> **最后刷新**: 2026-09-12 19:12 CST (11:12 UTC)
 
 ---
 
@@ -43,7 +43,7 @@ related:
 - **T-01 ~ T-12, T-21**: Hyperliquid 生产割接、统一账户适配与选股原生化已全量闭环 `[DONE]`。
 - **实盘前向观察期**: 2026-09-12 点火启航，目标累计 50 笔真实成交，观察期评审点定于 2026-09-23。
 - **T-16 / T-18 / T-19**: 割接后架构治理与投研课题（ER24 只读回填、Universe 选股接口解耦、引擎持久化解耦）。
-- **T-22 ~ T-27**: 2026-09-12 HL 执行链路白盒审计（ZCode）产出的修复批次。P0 = 外部平仓对账 CCXT 兼容层；P1 = 止损滑点缓冲、Plan C 保本锁上链（用户提议）、equity 跨 DEX 口径；P2 = 费率实测统一、触发单清理端点实证。P0+P1 争取 2026-09-14 美股开盘（13:00 UTC）前完成，详见第七节。
+- **T-22 ~ T-31**: 2026-09-12 两轮 HL 白盒审计（ZCode）产出的修复批次。第一轮执行链 6 项 (T-22~T-27, 详见 REP-009)；第二轮 HL 基建/引擎数学/选股管线迁移残留 3 方向 (T-28~T-31)。两轮 P1 均当日修复部署，P2 实证类转首仓观察，P3 记录备查，详见第七节。
 - **首仓实弹盯盘 (2026-09-14)**: 美股开盘后首个交易全生命周期盯守：开仓 → 交易所 SL/TP 挂单确认 → 保本激活（T-24）→ 触发 → 落账核验（T-22 完成后 trades 行不得带 estimated 标记）。
 
 ### 3. 下次会话开工入口命令
@@ -81,7 +81,11 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
 | **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
-| **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端点是否返回触发单实弹实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[TODO]` |
+| **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端口是否返回触发单实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[DONE]` (09-12 并行会话 `808df5b` 代码闭环: 撤旧改走 stop 参数通道+OID 去重+isTrigger 判定, cancel_all_orders 同步双通道) |
+| **T-28** | **P1** | 数据完整性 | 周频刷新窗 72h→200h：修复"每周 96h 永久数据洞"（选股主源 + alpha_os 双中招，assert_fresh 只看 MAX(ts) 对中段空洞失明） | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
+| **T-29** | **P1** | 门禁治理 | code_check DATA 门禁源 stock_perp.db→hyperliquid_1h.db：旧库冻结 09-16 起门禁恒红且修复指令失真 | 无 | 2026-09-15 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
+| **T-30** | **P1** | 执行精度 | round_sz 浮点丢档修复（floor 前加随商放大的相对容差）— 实测 1.13/0.01=112.999... 致平仓多丢一档留残仓 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+回归单测落地, 经并行会话 `0781e8d` 入库) |
+| **T-31** | **P1** | 静默失效治理 | ①hl_meta.json 加载失败零日志→CRITICAL 日志 ②run_real HL 路径启动时池内符号寻址校验 fail-closed ③signer 主网无私钥严禁静默降级随机钱包→raise | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+单测落地, 经并行会话 `0781e8d` 入库) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移) | T-12 (上线后) | 割接后下周 | `[TODO]` |
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
@@ -194,7 +198,7 @@ python quant/scripts/healthcheck.py
 
 ---
 
-## 🔧 七、HL 执行链路白盒审计修复 (T-22 ~ T-27)
+## 🔧 七、HL 执行链路白盒审计修复 (T-22 ~ T-31)
 
 > **出处**: 2026-09-12 HL 生产割接后执行链路白盒审计（只读，ZCode 会话）。审计范围：`quant/hl/broker.py`、`quant/trading/engine.py` 对账与出场路径、`quant/trading/exit_rules.py`。以下问题均经源码级定位，非猜测。完整审计报告与修复闭环记录见 [REP-009](reports/HL_EXEC_AUDIT_FIX_20260912.md)。
 
@@ -238,6 +242,34 @@ python quant/scripts/healthcheck.py
 ### 6. [T-27] 触发单清理端点实证 `[TODO]` P2
 - **痛点**: `_cancel_existing_trigger_orders`（broker.py L748）走普通 `info.open_orders` 端点（不带 `params={'stop': True}`），若该端点不返回触发单，换损时旧 SL 撤不掉 → 双 SL 并存（reduce-only 语义与 OID 级巡检双兜底，风险有限但需实证）。
 - **实施步骤**: 2026-09-14 首仓实弹时以 frontendOpenOrders 对照实证；若证实不含触发单，切换 `params={'stop': True}` 通道或双端点合并去重。
+
+---
+
+> **第二轮审计 (2026-09-12 下午)**: 范围扩展至 HL 基建层 (client/signer/symbols/feed_watch/bar_watch)、引擎信号→仓位数学 (order_manager/portfolio/risk/drawdown)、选股管线迁移残留 (run_daily/data_refresh/registry/pool_bridge + 全仓币安残留 grep)。三条 P1 (T-28/T-29/T-30) + 静默失效治理 (T-31) 当日修复如下; 另有 P2 设计拍板项与 P3 备查项未立项, 全清单见审计会话报告。
+>
+> **⚠并行合流出处 (2026-09-12 11:02 UTC)**: 修复实施期间并行会话基于 REP-009 同步开工, 提交 `808df5b` (T-27 触发单通道 + round_px 5 位有效数字) 与 `0781e8d` (将本会话工作区中的 T-28~T-31 修复连同其 deploy.py universe.db 移出增量清单、test_monday_signal_order.py 增量一并入库推送)。两线改动经逐文件核对无冲突, 合流后全量门禁 7/7 (176 单测)、部署 13/13 PASS。**教训**: 多代理并行时, 工作区未提交改动可能被兄弟会话 sweep 入库 — 后续修复批应"小步快提交"缩小碰撞窗口。
+
+### 7. [T-28] 周频刷新窗 72h→200h `[DONE]` P1
+- **痛点**: `data_refresh.py` 选股主源刷新与 alpha_os 页拉取均写死 `hours=72`, 而管线 cron 为周频 (间隔 168h) — 每次只补最近 72h, **每周留下 96h 永久数据洞且逐周累积**; `assert_fresh` 只断言 MAX(ts)≤36h, 对中段空洞完全失明, 门禁绿灯带洞选股, 30/60/90D 滚动评估/ATR/面包度全部吃洞。
+- **修复**: 两处 `hours=72 → 200` (覆盖 168h 间隔 + 32h 裕量, 与割接 backfill 200 根口径一致, 首跑即把现存 6h 洞一并治愈)。
+
+### 8. [T-29] code_check DATA 门禁源切换 `[DONE]` P1
+- **痛点**: 门禁仍读冻结的 legacy `stock_perp.db` (停更于 09-08) — **09-16 起过期 >7 天本地门禁恒红**, 且修复指令"跑 data_refresh"根本修不到该库; 而 T-21 后真正的选股主源是 `hyperliquid_1h.db`。
+- **修复**: DATA 门禁源切换至 `hyperliquid_1h.db` (ohlcv_1h 表: 重复/标的数/新鲜度三项), ts 字符串解析改 UTC epoch; 退役旧库检查块。
+
+### 9. [T-30] round_sz 浮点丢档修复 `[DONE]` P1
+- **痛点**: `math.floor(sz/step)` 在 IEEE 浮点下, 约 2~3 成的数量值商落在整数下方 (**实测 1.13/0.01 = 112.999... → 1.12, 整档丢失**) → FLAT 平仓下单量 < 持仓量 → 残仓 + 账本错位 + 幽灵仓位循环。
+- **修复**: floor 前加随商放大的相对容差 `math.floor(q + 1e-9*max(1,|q|))` — 容差远小于 1 档, 永不向上越界; 回归单测锁定 1.13/0.3/3.595 三例修复 + 1.139/1.134 两例 floor 语义不变。
+
+### 10. [T-31] 静默失效治理三件套 `[DONE]` P1
+- **① hl_meta.json 加载失败零日志**: `load_meta` 的 `except Exception: return False` 静默吞一切 (半截 JSON/文件缺失) → 全系统退化为默认精度/非法 coin 寻址 (哨兵空转、订单 tick 不合规), 零日志。已改 CRITICAL 日志。
+- **② run_real HL 启动 fail-closed**: 引擎构造前对池内符号逐一 `resolver.has_symbol` 校验, 任一寻址失败打印 CRITICAL 并 `sys.exit(1)` — 静默错乱不再可能带病上线。
+- **③ signer 主网拒临时钱包**: 无 `HL_AGENT_PRIVATE_KEY` 时原实现静默生成随机钱包 (systemd 环境丢失 → 实盘表现为"持续拒单 User does not exist"的远因故障); 现主网路径直接 raise, 单测锁定 (`is_testnet=True` 演练路径不受影响)。
+
+### 第二轮审计未立项项 (记录备查)
+- **P2 设计拍板**: 轮换冻结日池成员仍可经 DECAY/SHADOW 转换 + 盲桥接变化 (5→4/6, 14D 节流只锁轮换动作); 提款会被判回撤循环熔断 (峰值只增不减, 无出入金识别)。
+- **P2**: deploy 增量无条件上传本地 universe.db (会覆盖服务器轮换盖章/握手状态, 本次部署因本地恰好最新而无损); deploy --full 仍活体调用币安 master_fetch + 上传冻结 stock_perp.db; EXCHANGE_TYPE 缺省 'binance' 三处 + 本地 .env 无该键 (建议纳入 healthcheck 断言); get_balance 失败时 free_margin 钳制跳过 (交易所拒单兜底); daily PnL 基线盲窗与异常静默返 0。
+- **P3**: round_px ≥1e5 违反 HL 5 位有效数字 (仅 BTC 级价格, 现池无关); feed_watch 非 200 无退避 + 静默空返回 (管线端 fail-closed 兜底); 缺字段 K 线被 0 值洗白入库; session_detect 读冻结 legacy 库 (现池被 KR 种子表兜住, 新韩股上市才有风险); LEVERAGE 常量 vs config 潜伏失配; client JSONDecodeError 逃出异常分类。
 
 ---
 
