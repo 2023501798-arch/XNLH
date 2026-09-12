@@ -47,6 +47,23 @@ related:
 - **T-22 ~ T-31**: 2026-09-12 两轮 HL 白盒审计（ZCode）产出的修复批次。第一轮执行链 6 项 (T-22~T-27, 详见 REP-009)；第二轮 HL 基建/引擎数学/选股管线迁移残留 3 方向 (T-28~T-31)。两轮 P1 均当日修复部署，P2 实证类转首仓观察，P3 记录备查，详见第七节。
 - **首仓实弹盯盘 (2026-09-14)**: 美股开盘后首个交易全生命周期盯守：开仓 → 交易所 SL/TP 挂单确认 → 保本激活（T-24）→ 触发 → 落账核验（T-22 完成后 trades 行不得带 estimated 标记）。
 
+### 🔨 活动交办 (2026-09-12 19:50 UTC → 并行会话): 回填全宇宙 30 天 K 线并武装面包度门禁
+
+> **背景**: 面包度门禁当前双盲 —— ① 新账本无 `breadth_gate_state` 行，引擎缺键静默失效（实测 engine.py L899：缺键不告警，仅读取异常才告警）；② 非池标的断粮（alpha_os 非池停 09-08 / hyperliquid_1h 非池停 09-06），`check_breadth.py` 实测 `[FAIL] 宇宙数据覆盖不足`，最近有效判定日停在 09-01。周二 200h 窗只能缩洞不能接齐（洞 9 天 > 窗增量 8.3 天），**主动 720h 回填是周一开盘前装回灾难保险的唯一路径**。
+
+**任务书（用户口谕，ZCode 交办前已实测修正两处）**：
+
+1. **改造 `quant/scripts/backfill_hl_history.py`**：新增 `--universe` 参数（与 `--symbols`/`--pool` 并列），经 `hl_meta.json`/`SymbolResolver` 解析全部 HIP-2 美股标的（~102 只，`is_hip2=True` 或 `name.startswith('XYZ-')`）；严格复用 `FeedWatcher.sync_candles_to_db(symbols, hours, target_db)`（已实测存在，幂等 INSERT OR REPLACE）；`--hours 720`；单标的失败退避重试后跳过并记录，绝不中断整批。
+2. **本地回填与核验**（WSL）：`python3 quant/scripts/backfill_hl_history.py --universe --hours 720` → `python3 quant/scripts/check_breadth.py`（覆盖度 cov≥80%、算出今日 B 值）→ `pytest quant/tests/ -q` 无回归。
+3. **云端部署与同步回填**：`python3 quant/scripts/deploy.py` → 云端执行回填与核验（ssh 走 2222，注意 `XNLH_DATA_DIR=/opt/xnlh/data` 环境变量与 cron 同款）→ `healthcheck.py --quick` 13/13。
+4. **汇报**：改了什么 / cov 与 B 值 + 体检结果 / 残留。
+
+**⚠交办前实测修正（务必读）**：
+- **`check_breadth.py` 目前只判不写**（全文无 shadow_state 写入路径）——"B 值写入 shadow_state"需实现：给 check_breadth 加 `--write` 或复用 run_daily step4.6 的判定写库函数，**JSON 结构必须镜像引擎读取契约**：`{'state': 'ON'|'OFF', 'day': 判定日, 'cycle': {'trigger': ...}}`（engine.py L898-905 消费）。写库后引擎下周期自动生效，**无需重启**。
+- **feed_watch 无 429 退避**（P3 在案，feed_watch.py:67-81 非 200 无间隔连打 3 次）——102 标的批量回填前请顺手补退避，防限频风暴。
+- 数据现状口径：非池标的 alpha_os 停 **09-08**、hyperliquid_1h 停 **09-06**（"停在 09-01"系最近有效判定日而非数据终点）。
+- 完成后本任务标记 `[DONE]` 并回填汇报至本节。
+
 ### 3. 下次会话开工入口命令
 ```bash
 # 1. 验证本地代码与测试门禁 (WSL 环境)
