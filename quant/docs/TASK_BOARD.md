@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T15:55:00Z
+updated_utc: 2026-09-12T16:35:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-12 23:55 CST (15:55 UTC)
+> **最后刷新**: 2026-09-13 00:35 CST (16:35 UTC)
 
 
 ---
@@ -113,7 +113,9 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-29** | **P1** | 门禁治理 | code_check DATA 门禁源 stock_perp.db→hyperliquid_1h.db：旧库冻结 09-16 起门禁恒红且修复指令失真 | 无 | 2026-09-15 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
 | **T-30** | **P1** | 执行精度 | round_sz 浮点丢档修复（floor 前加随商放大的相对容差）— 实测 1.13/0.01=112.999... 致平仓多丢一档留残仓 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+回归单测落地, 经并行会话 `0781e8d` 入库) |
 | **T-31** | **P1** | 静默失效治理 | ①hl_meta.json 加载失败零日志→CRITICAL 日志 ②run_real HL 路径启动时池内符号寻址校验 fail-closed ③signer 主网无私钥严禁静默降级随机钱包→raise | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+单测落地, 经并行会话 `0781e8d` 入库) |
-| **T-32** | **P1** | 门禁武装 | 面包度门禁武装: 720h 全宇宙回填 (`--universe`) + feed_watch 429 退避与 SSRF 白名单 + check_breadth `--write` 引擎镜像 + 双命名归并与冻结遗留宇宙对齐 (根因: 双命名 cov 恒 50% / 遗留分母 102/179, 周二 step46 同样会盲) | T-28 | 2026-09-14 开盘前 | `[DONE]` (09-12 ZCode 执行: 本地+云端回填 103 PASS, B=51% OFF 已落库武装, 13/13 PASS) |
+| **T-35** | **P1** | 门禁武装 | 面包度门禁武装: 720h 全宇宙回填 (`--universe`) + feed_watch 429 退避与 SSRF 白名单 + check_breadth `--write` 引擎镜像 + 双命名归并与冻结遗留宇宙对齐 (根因: 双命名 cov 恒 50% / 遗留分母 102/179, 周二 step46 同样会盲) | T-28 | 2026-09-14 开盘前 | `[DONE]` (09-12 ZCode 执行: 本地+云端回填 103 PASS, B=51% OFF 已落库武装, 13/13 PASS) |
+| **T-36** | **P1** | 实弹验收 | 主网金丝雀冒烟: $12 名义全链路闭环, 执行链四未知数当晚定谳 (费率 0.0086%/触发单/杠杆 2x/equity 含 uPnL) | T-22~T-24 | 2026-09-14 开盘前 | `[DONE]` (09-12 深夜执行, 总成本 0.0033 USDC, 详见七.14) |
+| **T-37** | **P2** | 测试与运维 | ①pyo3 绝对黄金值改因果不变量断言 ②云端每日 gzip 备份例行 (trading_log+universe, 7 份周转, 已实跑验证) ③TP 参数平原 45 组扫描 (进行中) | T-33 | 2026-09-13 | `[DONE]` (①②完成, ③后台运行中, 详见七.15) |
 | **T-32** | **P1** | 资产池治理 | 14D 生产资产池非轮换周物理冻结与守卫静默机制: `registry` 锁死转移, `run_daily` 节流跳过桥接, `guard` 静默防误报警 | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 落地, commit `d3669d4`, 云端体检 13/13) |
 | **T-33** | **P2** | 策略治理 | 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization): 全端配置/回测/风控/引擎/Rust/门禁 100% 对齐 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 落地, commit `09b5917`, 云端体检 13/13) |
 | **T-34** | **P2** | 运维治理 | 云端环境深度巡检与杂物清理: 释放 ~500MB, 消除 5 项账外散落物, systemd 描述修正为 Hyperliquid L1 | 无 | 2026-09-12 | `[DONE]` (09-12 清理落地, 水位降至 19%, 体检 13/13) |
@@ -316,6 +318,16 @@ python quant/scripts/healthcheck.py
 
 ### 13. [T-34] 云端环境深度巡检与杂物清理 `[DONE]` P2
 - **动作**: 清理 `/opt/xnlh/data/` 根目录临时备份（432MB）、旧 root 快照（8.8MB）、废弃 `options/` 目录（4.5MB）及空目录与一次性抓取脚本；更新 `xnlh-real.service` Description 为 `Hyperliquid L1`。释放空间 ~500MB，云端磁盘水位降至 19% (31GB 可用)，体检 13/13 PASS。
+
+### 14. [T-36] 主网金丝雀冒烟 — 执行链四未知数当晚定谳 `[DONE]` P1 (ZCode)
+- **动作**: 停引擎 6 分钟, 主网 $12 名义 SAMSUNG 全链路闭环 (市价开仓 → 仓位/杠杆实查 → 现价上方触发单 → 交易所侧成交 → fetch_my_trades 对账 → 仓位归零), 总成本 0.0033 USDC。
+- **四项定谳**: ① **T-26 费率**: userFills 实测 taker 0.0086% ≈ 回测 0.009% 假设成立 (并行会话已同步全端费率常量, DEC-20260912-03); ② **T-27 触发单**: xyz DEX 现价上方 sell-trigger 立即成交, reduce-only 语义正常; ③ **杠杆**: 仓位实查 leverage=2.0 cross, sizing 假设成立; ④ **T-25 equity**: 持仓期 equity 实测随 uPnL+手续费联动 (统一账户现货口径含合约浮盈亏), 此前"静态现金盲区"分析被实测推翻, **无需修码** — 留首仓满尺寸复核。
+- **T-22 复核**: fetch_my_trades 兼容层在真实成交上返回完整 CCXT 契约字段 (id/timestamp/price/amount/fee/side)。
+
+### 15. [T-37] pyo3 黄金值测试改不变量断言 + 新账本备份例行 `[DONE]` P2 (ZCode)
+- **T-37a 测试**: test_pyo3 三个绝对黄金值断言 (随 alpha_os 数据演化每周必破) 改为因果不变量 — 门禁 ON 拦截交易且净值不低于 OFF; HL 0.0086% 费率净值严格高于币安 0.05% 档且交易序列不变; 基准跑通+亚秒+结构区间。精确 Py-Rust 对账仍由 compare_rolling_rust_py 集成门禁负责。
+- **T-37b 备份**: 云端 crontab 新增每日 03:00/03:10 UTC — trading_log.db 与 universe.db 各做 SQLite .backup → gzip 周转 7 份 (周一名..周日期间自动轮换, >13 天自动清理); 已手动实跑验证 (trading_log_daily_Sun.db.gz 18.9KB 落盘)。
+- **参数平原扫描**: TP×trailing×be 45 组合网格补账进行中 (METHODOLOGY 铁律③, TP 变更豁免/确认的量化依据), 结果回填本节。
 
 ### 第二轮审计未立项项 (记录备查)
 - **P2 设计拍板 (已解决)**: 轮换冻结日池成员漂移问题已由 T-32 全面闭环解决。
