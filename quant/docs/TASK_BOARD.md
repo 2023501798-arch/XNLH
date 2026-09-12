@@ -115,7 +115,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-31** | **P1** | 静默失效治理 | ①hl_meta.json 加载失败零日志→CRITICAL 日志 ②run_real HL 路径启动时池内符号寻址校验 fail-closed ③signer 主网无私钥严禁静默降级随机钱包→raise | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+单测落地, 经并行会话 `0781e8d` 入库) |
 | **T-35** | **P1** | 门禁武装 | 面包度门禁武装: 720h 全宇宙回填 (`--universe`) + feed_watch 429 退避与 SSRF 白名单 + check_breadth `--write` 引擎镜像 + 双命名归并与冻结遗留宇宙对齐 (根因: 双命名 cov 恒 50% / 遗留分母 102/179, 周二 step46 同样会盲) | T-28 | 2026-09-14 开盘前 | `[DONE]` (09-12 ZCode 执行: 本地+云端回填 103 PASS, B=51% OFF 已落库武装, 13/13 PASS) |
 | **T-36** | **P1** | 实弹验收 | 主网金丝雀冒烟: $12 名义全链路闭环, 执行链四未知数当晚定谳 (费率 0.0086%/触发单/杠杆 2x/equity 含 uPnL) | T-22~T-24 | 2026-09-14 开盘前 | `[DONE]` (09-12 深夜执行, 总成本 0.0033 USDC, 详见七.14) |
-| **T-37** | **P2** | 测试与运维 | ①pyo3 绝对黄金值改因果不变量断言 ②云端每日 gzip 备份例行 (trading_log+universe, 7 份周转, 已实跑验证) ③TP 参数平原 45 组扫描 (进行中) | T-33 | 2026-09-13 | `[DONE]` (①②完成, ③后台运行中, 详见七.15) |
+| **T-37** | **P2** | 测试与运维 | ①pyo3 绝对黄金值改因果不变量断言 ②云端每日 gzip 备份例行 (trading_log+universe, 7 份周转, 已实跑验证) ③TP 参数平原 45 组扫描 (**PASS** 92.6%, 现役冻结) | T-33 | 2026-09-13 | `[DONE]` (①②③全部完成, ③详见七.15) |
 | **T-32** | **P1** | 资产池治理 | 14D 生产资产池非轮换周物理冻结与守卫静默机制: `registry` 锁死转移, `run_daily` 节流跳过桥接, `guard` 静默防误报警 | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 落地, commit `d3669d4`, 云端体检 13/13) |
 | **T-33** | **P2** | 策略治理 | 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization): 全端配置/回测/风控/引擎/Rust/门禁 100% 对齐 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 落地, commit `09b5917`, 云端体检 13/13) |
 | **T-34** | **P2** | 运维治理 | 云端环境深度巡检与杂物清理: 释放 ~500MB, 消除 5 项账外散落物, systemd 描述修正为 Hyperliquid L1 | 无 | 2026-09-12 | `[DONE]` (09-12 清理落地, 水位降至 19%, 体检 13/13) |
@@ -333,7 +333,7 @@ python quant/scripts/healthcheck.py
 ### 15. [T-37] pyo3 黄金值测试改不变量断言 + 新账本备份例行 `[DONE]` P2 (ZCode)
 - **T-37a 测试**: test_pyo3 三个绝对黄金值断言 (随 alpha_os 数据演化每周必破) 改为因果不变量 — 门禁 ON 拦截交易且净值不低于 OFF; HL 0.0086% 费率净值严格高于币安 0.05% 档且交易序列不变; 基准跑通+亚秒+结构区间。精确 Py-Rust 对账仍由 compare_rolling_rust_py 集成门禁负责。
 - **T-37b 备份**: 云端 crontab 新增每日 03:00/03:10 UTC — trading_log.db 与 universe.db 各做 SQLite .backup → gzip 周转 7 份 (周一名..周日期间自动轮换, >13 天自动清理); 已手动实跑验证 (trading_log_daily_Sun.db.gz 18.9KB 落盘)。
-- **参数平原扫描**: TP×trailing×be 45 组合网格补账进行中 (METHODOLOGY 铁律③, TP 变更豁免/确认的量化依据), 结果回填本节。
+- **参数平原扫描 ✅ (2026-09-12 完成, 45 组合全跑完)**: `quant/scripts/_tp_scan.py` (gitignored 沙盒脚本, 经 presets 补丁注入官方回测路径) × TP{5,6,8,10,15}% × trailing{1.2,1.5,1.8}% × be_threshold{1.0,1.5,2.0}%, 数据截止 2026-09-12 15:00 UTC。**判据: 网格最优 +22.84% (TP6/trail1.8/be1.0) | 现役 (8/1.5/1.5) +21.16% = 最优的 92.6% ≥ 70% → PASS, METHODOLOGY 铁律③参数平原补账闭环, 现役参数冻结不动**。附两个实证: ① TP=0.15 与 TP=0.10 全部 9 组合逐位相同 → 涨到 +10% 的交易为零, 15% 止盈确实永不触发的用户判断得证 (8% 则真实绑定: 21.16% vs 20.54% 有分叉); ② be_threshold=2.0% 列明显劣化 (-3~4pp), 保本武装门槛不宜再放宽; be=1.0% 略优于现役 +1.2pp, 属 138 笔样本噪声级, 观察期纪律=不动。
 
 ### 16. [T-38] 交易所侧 SL/TP 存在性检测死代码 + 巡检愈合缺口 `[DONE]` P1 (ZCode, 2026-09-12)
 - **根因 (第三轮脆弱链推演发现)**: 引擎侧 SL/TP 存在性检测 (`_submit_stop_orders_for_existing_positions` / `_verify_stop_orders`) 按 CCXT 归一化键 (`type`/`stopPrice`) 读取 `HLBroker.fetch_open_orders` 返回的 **HL frontendOpenOrders 原始字典** (键为 `oid/isTrigger/triggerPx/orderType`, 无 `type`/`stopPrice`) → 两项检测**恒判 False**。
