@@ -5,7 +5,7 @@ type: runbook
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-10T00:00:00Z
+updated_utc: 2026-09-12T12:15:00Z
 supersedes: null
 related:
   - quant/docs/STATUS.md
@@ -145,7 +145,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 |------|------|------|
 | fixed_sl | 3% | 硬止损 (动态 SL 优先) |
 | trailing_sl | 1.5% | 移动止损 |
-| take_profit | 15% | 硬止盈 (2026-08-15 用户指令; 交易所TP单+引擎兜底, 日常出场靠 trailing) |
+| take_profit | 8% | 硬止盈 (2026-09-12 调整: 15%→8%, 交易所TP单+引擎兜底, 见 DEC-20260912-02) |
 | max_hold_hours | 3 | 持仓最长 3 小时 |
 | max_daily_loss | 5% | 日亏限额 |
 | max_position_pct | 80% | 单仓占比上限 |

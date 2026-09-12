@@ -5,7 +5,7 @@ type: method
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-11T06:30:00Z
+updated_utc: 2026-09-12T12:15:00Z
 supersedes: null
 related:
   - quant/docs/METHODOLOGY.md
@@ -128,7 +128,7 @@ results, global_stats = walk_forward(df, signal_func, engine_params)
 ```python
 # backtest/presets.py
 DUAL_MODE_V20 = dict(
-    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.15,
+    fixed_sl=0.03, trailing_sl=0.015, take_profit=0.08,
     pos_size=1.0, leverage=2.0,
     fee_taker=0.0005, fee_maker=0.0002,
     slippage=0.0003, stop_slippage_mult=3.0,

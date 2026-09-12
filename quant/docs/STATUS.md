@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-12T07:35:00Z
+updated_utc: 2026-09-12T12:15:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -16,9 +16,9 @@ related:
 # Production Status
 
 ## Baseline
-- code_commit: 3b74c254b0 (plus HL adaptation patches)
+- code_commit: 09b5917 (14D pool freeze + 8% take_profit + cloud hygiene)
 - factor: dual_mode_1h
-- exit_preset: DUAL_MODE_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, max_hold=3)
+- exit_preset: DUAL_MODE_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
 - leverage: 2.0x (CROSS)
 - max_positions: 5 (dynamic pool full concurrency, weight=0.20)
 - current_pool: ARM, MRVL, NBIS, SAMSUNG, SNDK (weights 0.20 each)
@@ -28,7 +28,8 @@ related:
 - active_exchange: Hyperliquid L1 (Mainnet, cutover completed on 2026-09-12)
 - hl_backtest_baseline: +32.97% ($500 -> $664.83, MDD -10.64%, WR 56.6%, PF 1.83, 145 trades | HL 真实 K 线 + Taker 0.009% + Plan C + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
 - binance_backtest_baseline: +9.07% ($500 -> $545.34, MDD -14.33%, WR 44.1%, PF 1.10, 214 trades | 币安无保本损无门禁 | 命令: `python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14`)
-- as_of_utc: 2026-09-12T07:35:00Z
+- as_of_utc: 2026-09-12T12:15:00Z
+
 
 ## Gates and Guards
 - breadth_gate: ON blocks new openings when MA20 ratio < 30% (checked Tuesday 12:00 UTC)

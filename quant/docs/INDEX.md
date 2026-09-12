@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-12T09:40:00Z
+updated_utc: 2026-09-12T12:15:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md
@@ -25,11 +25,11 @@ related:
 | **`STA-001`** | [XNLH 生产基线现行状态快照](STATUS.md) | `quant/docs/STATUS.md` | `status` | `active` | `2026-09-12` |
 | **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-12` |
 | **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-12` |
-| **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-10` |
+| **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-12` |
 | **`RUN-002`** | [Hyperliquid 生产集中割接 20 分钟标准操作规程](CUTOVER_SOP_HL.md) | `quant/docs/CUTOVER_SOP_HL.md` | `runbook` | `active` | `2026-09-10` |
 | **`REG-001`** | [XNLH 生产合约—底层证券—交易日历映射注册表](CONTRACT_MAPPING_REGISTRY.md) | `quant/docs/CONTRACT_MAPPING_REGISTRY.md` | `standard` | `active` | `2026-09-10` |
 | **`MET-001`** | [XNLH 量化方法论、验证体系与工程卫生准则](METHODOLOGY.md) | `quant/docs/METHODOLOGY.md` | `method` | `active` | `2026-09-11` |
-| **`ARC-001`** | [XNLH 回测系统架构与无前视防线地图](BACKTEST_ARCHITECTURE.md) | `quant/docs/BACKTEST_ARCHITECTURE.md` | `method` | `active` | `2026-09-11` |
+| **`ARC-001`** | [XNLH 回测系统架构与无前视防线地图](BACKTEST_ARCHITECTURE.md) | `quant/docs/BACKTEST_ARCHITECTURE.md` | `method` | `active` | `2026-09-12` |
 | **`ROA-001`** | [XNLH 长期演进规划与需求池](ROADMAP.md) | `quant/docs/ROADMAP.md` | `task` | `active` | `2026-09-12` |
 | **`RFC-001`** | [割接后只读研究与架构课题路线图](RESEARCH_ROADMAP_HL.md) | `quant/docs/RESEARCH_ROADMAP_HL.md` | `method` | `draft` | `2026-09-11` |
 | **`LOG-001`** | [2026-09-10 因子与选股边界讨论交接报告](HANDOVER_SUMMARY_20260910.md) | `quant/docs/HANDOVER_SUMMARY_20260910.md` | `log` | `active` | `2026-09-10` |

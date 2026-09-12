@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-12T07:35:00Z
+updated_utc: 2026-09-12T12:15:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -1024,5 +1024,35 @@ related:
   - 历史代码追溯权全面移交 Git commit 历史树，本地工作区保持极简生产结构（仅保留 95 个活跃生产文件）；
   - 部署脚本 `deploy.py` 增量清单改为自动 glob `quant/config/*.py`，消除未来配置模块部署死角。
 - **影响**: `CLAUDE.md`, `quant/README.md`, `quant/docs/METHODOLOGY.md`, `quant/docs/SYSTEM_MANUAL.md`。
+
+### [DEC-20260912-01] 14D 生产资产池非轮换周物理冻结与守卫静默机制
+- **决策时间**: 2026-09-12
+- **背景**: 
+  - `quant/universe/run_daily.py` 每周二 12:00 UTC 运行。历史设计中，若处于非轮换周（14 天间隔内），`step4_rotate` 虽跳过轮换逻辑，但状态机 `evaluate_transitions` 内部仍可能因评分变动触发 `SHADOW → PRODUCTION` 晋升或 `PRODUCTION → DECAY` 降级；
+  - 随后盲跑 `step45_bridge` 会将变化后的 4 标的或 6 标的强写进生产表，导致池成员偏离 5 且破坏 20% 等权；
+  - 轮换守卫 `_server_rotation_guard.py` 在非轮换周因未见当日 `last_bridge_ok` 标记，会发出假告警并阻断运维透明度。
+- **决策**:
+  - `quant/universe/registry.py:evaluate_transitions(allow_rotation=False)` 时严格拦截 `SHADOW → PRODUCTION` 与 `PRODUCTION → DECAY`，非轮换周生产池成员数物理锁死；
+  - `quant/universe/run_daily.py:step4_rotate` 返回布尔值 `due`；非轮换周主流程跳过 `step45_bridge` 且不盖章；
+  - `quant/scripts/_server_rotation_guard.py` 读取 `kv.last_rotation_date`，若 `elapsed < 14`，直接判定为设计预期的冻结周，exit 0 静默退出，不重启引擎且不推 Telegram 误报警。
+- **验证**: 单元测试 `test_rotation_freeze.py` 3/3 PASS；全量门禁 7/7 PASS；云端体检 13/13 PASS。
+- **影响**: `quant/universe/registry.py`, `quant/universe/run_daily.py`, `quant/scripts/_server_rotation_guard.py`, `quant/scripts/deploy.py`。
+
+### [DEC-20260912-02] 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization)
+- **决策时间**: 2026-09-12 (用户指令)
+- **背景**:
+  - 系统核心出场依赖 Plan C（+1.5% 激活保本单到 +0.2%，配合 1.5% Trailing 移动止损）与 3 小时持仓超时（`hold_hours=3`）；
+  - 在 3 小时持仓约束下，正股合约极端拉升打到 15% 硬止盈的概率极低（历史 138 笔真实交易中触发 0 次，几乎沦为休眠逻辑）；
+  - 调紧至 8% 能够更有效捕获单针极速拉升并及时锁定超额收益。
+- **决策**:
+  - `quant/trading/strategy_config.py` 与 `quant/backtest/presets.py` 统一将 `take_profit` 由 0.15 (15%) 改为 0.08 (8%)；
+  - 风控与引擎内部 fallback 默认值同步收敛至 0.08；
+  - `param_audit.py` 门禁与 Rust 双引擎（`sltp-engine`, `portfolio-engine`）及对账体系同步更新至 0.08。
+- **实证核验**:
+  - 在 Hyperliquid 真实 1H 历史行情盲测中，8% 止盈对历史 138 笔交易 0 负面拦截，累计收益（+20.54%）与最大回撤（-8.66%）原值零漂移；
+  - `code_check.py` 7/7 PASS（26 项参数 100% 对齐，179 单测全绿）；
+  - 周一全链路实测 `test_monday_signal_order.py` 12/12 PASS，交易所止盈单精确生成为 `entry * 1.08`。
+- **影响**: `quant/trading/strategy_config.py`, `quant/backtest/presets.py`, `quant/trading/risk.py`, `quant/trading/engine.py`, `quant/scripts/param_audit.py`, `quant-rs`, 关联测试文件。
+
 
 
