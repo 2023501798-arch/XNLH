@@ -665,6 +665,169 @@ def test_t24_breakeven_not_armed_below_threshold():
 
 
 # ────────────────────────────────────────────────────────────
+#  T-38: 交易所侧 SL/TP 存在性检测双形状兼容 + 巡检愈合
+#  根因: 旧检测按 CCXT 'type'/'stopPrice' 键读 HL 原始字典 (键为 oid/isTrigger/
+#  triggerPx/orderType) → 恒判 False: 带仓重启必撤挂重下 + SL 丢失无法愈合。
+# ────────────────────────────────────────────────────────────
+
+def test_t38_detect_conditional_orders_raw_hl_dicts():
+    eng = _make_engine()
+
+    # HL frontendOpenOrders 原始形状 (无 'type'/'stopPrice' 键 — 旧实现误判的形状)
+    stops = [{'oid': 11, 'coin': 'xyz:SMSN', 'isTrigger': True, 'triggerPx': 97.0,
+              'orderType': 'Stop Market'}]
+    regular = [{'oid': 22, 'coin': 'xyz:SMSN', 'isTrigger': False, 'orderType': 'Limit',
+                'reduceOnly': True}]
+    sl_found, tp_found = eng._detect_exchange_conditional_orders(stops, regular)
+    assert sl_found, 'HL 原始 trigger 字典必须判出 SL 存在'
+    assert tp_found, 'HL 原始 reduce-only limit 字典必须判出 TP 存在'
+
+    # 字段裁剪形态: orderType/reduceOnly 缺失的裸非 trigger 挂单也是 TP
+    sl2, tp2 = eng._detect_exchange_conditional_orders([], [{'oid': 23, 'isTrigger': False}])
+    assert not sl2 and tp2
+
+    # 空列表 → 双 False (愈合分支的触发前提)
+    sl3, tp3 = eng._detect_exchange_conditional_orders([], [])
+    assert not sl3 and not tp3
+
+    # CCXT 归一化形状向后兼容 (未来换回 ccxt 适配器不回退)
+    sl4, tp4 = eng._detect_exchange_conditional_orders(
+        [{'id': '11', 'type': 'stop_market', 'stopPrice': 97.0}],
+        [{'id': '22', 'type': 'limit', 'reduceOnly': True}])
+    assert sl4 and tp4
+
+    # regular 里的 trigger 单不得误判为 TP
+    sl5, tp5 = eng._detect_exchange_conditional_orders(
+        [{'oid': 24, 'isTrigger': True, 'orderType': 'Stop Market'}],
+        [{'oid': 24, 'isTrigger': True, 'orderType': 'Stop Market'}])
+    assert sl5 and not tp5
+
+
+def test_t38_startup_no_churn_when_orders_already_on_exchange():
+    """带仓重启 + SL/TP 已在交易所 → 不撤挂不重下 (旧实现恒判 False 必撤挂重下)。
+
+    走 _verify_stop_orders 全链: 补挂分支 → 提交路径按交易所事实跳过 →
+    T-38 新增刷新快照 → sync 回写本地记录。
+    """
+    eng = _make_engine()
+    eng.mode = 'paper'
+    eng.exchange = MagicMock()
+    eng.exchange.get_positions.return_value = {
+        'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 2.0}
+    }
+    # HL 原始形状返回 (旧实现读 'type'/'stopPrice' 恒判不存在)
+    eng.exchange.fetch_open_orders.side_effect = lambda symbol=None, params=None: (
+        [{'oid': 11, 'isTrigger': True, 'triggerPx': 97.0, 'orderType': 'Stop Market',
+          'id': '11'}] if (params and params.get('stop')) else
+        [{'oid': 22, 'isTrigger': False, 'orderType': 'Limit', 'reduceOnly': True,
+          'id': '22', 'limitPx': 108.0}]
+    )
+
+    eng._verify_stop_orders()
+
+    assert not eng.exchange.submit_stop_loss.called, 'SL 已在交易所不得重挂 (撤挂=裸奔窗口)'
+    assert not eng.exchange.submit_take_profit.called, 'TP 已在交易所不得重挂'
+    # 交易所已有但本地记录缺失 → 巡检 sync 回写 (防每周期重进补挂分支)
+    sl_rec = eng._get_active_stop_orders().get('SNDK', {}).get('sl', {})
+    assert sl_rec.get('order_id') == '11', '交易所已有 SL 必须回写本地记录'
+    assert abs(sl_rec.get('price', 0) - 97.0) < 1e-9
+    tp_rec = eng._get_active_stop_orders().get('SNDK', {}).get('tp', {})
+    assert tp_rec.get('order_id') == '22'
+    assert abs(tp_rec.get('price', 0) - 108.0) < 1e-9
+
+    # 清理测试痕迹 (本文件直写持久化 DB)
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+
+
+def test_t38_patrol_heals_missing_sl_when_tp_record_exists():
+    """开仓时 SL 提交失败 (本地只有 tp 记录 + 交易所无 SL) → 300s 巡检补挂。
+
+    旧实现: 本地有 tp 记录 → 不走「无条件单记录」补挂分支, sync 死代码也
+    认不出 → 仓位整期缺失交易所侧硬止损。
+    """
+    eng = _make_engine()
+    eng.mode = 'paper'
+    eng.exchange = MagicMock()
+    eng.exchange.get_positions.return_value = {
+        'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 2.0}
+    }
+    # TP 成功在场 (与本地记录同 oid), SL 全无 — 精确复刻「TP 成功 SL 失败」;
+    # SL 账本用可变列表模拟交易所侧状态, 补挂后交易所侧真实存在 (幂等前提)
+    exchange_sl = []
+
+    def _fetch_orders(symbol=None, params=None):
+        if params and params.get('stop'):
+            return list(exchange_sl)
+        return [{'oid': 41, 'isTrigger': False, 'orderType': 'Limit', 'reduceOnly': True,
+                 'id': '41', 'limitPx': 108.0}]
+
+    def _submit_sl(symbol, side, qty, px):
+        exchange_sl.append({'oid': 77, 'isTrigger': True, 'triggerPx': px,
+                            'orderType': 'Stop Market', 'id': '77'})
+        return '77'
+
+    eng.exchange.fetch_open_orders.side_effect = _fetch_orders
+    eng.exchange.submit_stop_loss.side_effect = _submit_sl
+    eng.exchange.submit_take_profit.return_value = 'oid_tp_x'
+
+    from trading import state as _st
+    _st.delete_stop('SNDK')
+    _st.set_stop('SNDK', 97.0)                          # 开仓时持久化的策略级 SL 价
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+    # 模拟「TP 成功 SL 失败」: 本地只有 tp 记录
+    eng._save_active_stop_order('SNDK', 'tp', '41', 108.0)
+
+    eng._verify_stop_orders()
+
+    assert eng.exchange.submit_stop_loss.called, '巡检必须补挂缺失的交易所侧 SL'
+    args = eng.exchange.submit_stop_loss.call_args[0]
+    assert args[0] == 'SNDK' and args[1] == 'sell'
+    assert args[2] == 2.0
+    assert abs(args[3] - 97.0) < 1e-9, '补挂价必须取持久化策略级 SL 价'
+    assert not eng.exchange.submit_take_profit.called, 'TP 在场不得重复提交'
+    # 补挂后回写本地记录 + 交易所侧真实存在 → 下周期不得重复补挂
+    assert eng._get_active_stop_orders().get('SNDK', {}).get('sl', {}).get('order_id') == '77'
+    eng._verify_stop_orders()
+    assert eng.exchange.submit_stop_loss.call_count == 1, '已补挂不得重复提交'
+
+    _st.delete_stop('SNDK')
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+
+
+def test_t38_patrol_no_heal_when_sl_on_exchange():
+    """SL 已在交易所 (本地记录丢失) → 只 sync 记录, 绝不重复下单。"""
+    eng = _make_engine()
+    eng.mode = 'paper'
+    eng.exchange = MagicMock()
+    eng.exchange.get_positions.return_value = {
+        'SNDK': {'side': 'long', 'entry_price': 100.0, 'quantity': 2.0}
+    }
+    eng.exchange.fetch_open_orders.side_effect = lambda symbol=None, params=None: (
+        [{'oid': 31, 'isTrigger': True, 'triggerPx': 97.0, 'orderType': 'Stop Market',
+          'id': '31'}] if (params and params.get('stop')) else
+        [{'oid': 42, 'isTrigger': False, 'orderType': 'Limit', 'reduceOnly': True,
+          'id': '42', 'limitPx': 108.0}])
+
+    from trading import state as _st
+    _st.delete_stop('SNDK')
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+
+    eng._verify_stop_orders()
+
+    assert not eng.exchange.submit_stop_loss.called, 'SL 已在交易所只 sync 不重挂'
+    assert not eng.exchange.submit_take_profit.called, 'TP 已在交易所只 sync 不重挂'
+    assert eng._get_active_stop_orders().get('SNDK', {}).get('sl', {}).get('order_id') == '31'
+
+    _st.delete_stop('SNDK')
+    with get_connection('trading_log.db') as conn:
+        conn.execute("DELETE FROM active_stop_orders WHERE symbol='SNDK'")
+
+
+# ────────────────────────────────────────────────────────────
 #  R-12: 面板 API 冒烟 — 无凭据 503 / 带凭据 200 + JSON 结构
 # ────────────────────────────────────────────────────────────
 

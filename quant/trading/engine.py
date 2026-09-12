@@ -2309,6 +2309,33 @@ class TradingEngine:
         except Exception as e:
             print(f'  [Engine] Daily report error: {e}')
 
+    @staticmethod
+    def _detect_exchange_conditional_orders(exchange_stops, exchange_regular):
+        """T-38: 交易所侧 SL/TP 存在性检测 — HL 原始字典与 CCXT 归一化字典双形状兼容。
+
+        HLBroker.fetch_open_orders 返回 frontendOpenOrders 原始字典 (键 oid/isTrigger/
+        triggerPx/orderType), 并无 CCXT 的 'type'/'stopPrice' 键 — 旧实现按 CCXT 键
+        检测恒判 False: 带仓重启必撤挂重下 + SL 丢失时 300s 巡检无法愈合。
+        判定规则:
+          SL = trigger 单 (isTrigger / triggerPx / orderType 含 stop|trigger);
+          TP = 非 trigger 常驻限价单 (引擎从不挂其他常驻单; reduceOnly 键缺失时
+               按引擎唯一常驻单=TP 兜底, 手工非 reduce-only 挂单只会更保守地跳过)。
+        """
+        sl_found = False
+        tp_found = False
+        for o in (exchange_stops or []):
+            ot = str(o.get("orderType", o.get("type", ""))).lower()
+            if bool(o.get("isTrigger", False)) or o.get("triggerPx") is not None \
+                    or "stop" in ot or "trigger" in ot:
+                sl_found = True
+        for o in (exchange_regular or []):
+            if bool(o.get("isTrigger", False)) or o.get("triggerPx") is not None:
+                continue  # trigger 单归 SL, 不算 TP
+            ot = str(o.get("orderType", o.get("type", ""))).lower()
+            if o.get("reduceOnly", True) and (ot == "" or "limit" in ot):
+                tp_found = True
+        return sl_found, tp_found
+
     def _submit_stop_orders_for_existing_positions(self):
         """Submit stop loss and take profit orders for existing positions on startup.
 
@@ -2338,14 +2365,8 @@ class TradingEngine:
                 exchange_stops = self.exchange.fetch_open_orders(symbol, params={'stop': True})
                 exchange_regular = self.exchange.fetch_open_orders(symbol)
 
-                sl_on_exchange = any(
-                    str(o.get('type', '')).lower() in ('stop_market', 'stop')
-                    or o.get('stopPrice') is not None
-                    for o in exchange_stops
-                )
-                tp_on_exchange = any(
-                    str(o.get('type', '')).lower() == 'limit' and o.get('reduceOnly', False)
-                    for o in exchange_regular
+                sl_on_exchange, tp_on_exchange = self._detect_exchange_conditional_orders(
+                    exchange_stops, exchange_regular
                 )
 
                 has_sl_local = symbol in active_orders and 'sl' in active_orders.get(symbol, {})
@@ -2407,10 +2428,16 @@ class TradingEngine:
                         # 本地没有记录，需要提交止损止盈
                         print(f"  [Engine] No stop orders for {symbol}, submitting...")
                         self._submit_stop_orders_for_existing_positions()
-                        continue
+                        # T-38: 补挂后刷新快照再落入下方 sync/heal 逻辑 — 否则
+                        # (a) 交易所已有但提交路径跳过的单永远不回写本地记录,
+                        #     每个巡检周期都重进本分支;
+                        # (b) 陈旧的 exchange_stops/regular 空列表会让愈合分支重复下单。
+                        exchange_stops = self.exchange.fetch_open_orders(symbol, params={'stop': True})
+                        exchange_regular = self.exchange.fetch_open_orders(symbol)
+                        active_orders = self._get_active_stop_orders()
 
-                    # 检查每个条件单是否还在交易所上
-                    for order_type, stop_info in list(active_orders[symbol].items()):
+                    # 检查每个条件单是否还在交易所上 (T-38: .get 防补挂失败后 KeyError)
+                    for order_type, stop_info in list(active_orders.get(symbol, {}).items()):
                         order_id = stop_info.get('order_id')
                         if order_id and order_id not in all_exchange_ids:
                             # 先检查仓位是否存在
@@ -2451,24 +2478,50 @@ class TradingEngine:
                     # Also check if TP is missing locally but exists on exchange — sync it
                     has_tp_local = 'tp' in active_orders.get(symbol, {})
                     has_sl_local = 'sl' in active_orders.get(symbol, {})
-                    tp_on_exchange = any(str(o.get('type', '')).lower() == 'limit' and o.get('reduceOnly', False) for o in exchange_regular)
-                    sl_on_exchange = any(str(o.get('type', '')).lower() in ('stop_market', 'stop') or o.get('stopPrice') is not None for o in exchange_stops)
+                    sl_on_exchange, tp_on_exchange = self._detect_exchange_conditional_orders(
+                        exchange_stops, exchange_regular
+                    )
 
                     if not has_tp_local and tp_on_exchange:
                         # TP exists on exchange but not in local DB — sync it
                         for o in exchange_regular:
-                            if str(o.get('type', '')).lower() == 'limit' and o.get('reduceOnly', False):
-                                self._save_active_stop_order(symbol, 'tp', o['id'], o.get('price', 0))
+                            _s_chk, _t_chk = self._detect_exchange_conditional_orders([], [o])
+                            if _t_chk:
+                                _px = float(o.get('limitPx', o.get('price', 0)) or 0)
+                                self._save_active_stop_order(symbol, 'tp', o['id'], _px)
                                 print(f"  [Engine] Synced missing TP record for {symbol}: {o['id']}")
                                 break
 
                     if not has_sl_local and sl_on_exchange:
                         # SL exists on exchange but not in local DB — sync it
                         for o in exchange_stops:
-                            if str(o.get('type', '')).lower() in ('stop_market', 'stop') or o.get('stopPrice') is not None:
-                                self._save_active_stop_order(symbol, 'sl', o['id'], float(o.get('stopPrice', 0)))
+                            _s_chk, _t_chk = self._detect_exchange_conditional_orders([o], [])
+                            if _s_chk:
+                                _px = float(o.get('triggerPx', o.get('stopPrice', 0)) or 0)
+                                self._save_active_stop_order(symbol, 'sl', o['id'], _px)
                                 print(f"  [Engine] Synced missing SL record for {symbol}: {o['id']}")
                                 break
+
+                    # T-38 愈合: 开仓时 SL/TP 提交失败 (本地无记录 + 交易所侧也无) 时巡检补挂 —
+                    # 旧实现只在「本地完全无条件单记录」时才走补挂路径, TP 成功 SL 失败的仓位
+                    # 将整期缺失交易所侧硬止损 (仅剩引擎本地单点保护, 引擎一死仓位裸奔)。
+                    if pos.get('entry_price', 0) > 0 and pos.get('quantity', 0) > 0:
+                        if not has_sl_local and not sl_on_exchange:
+                            sl_side = 'sell' if pos.get('side') == 'long' else 'buy'
+                            sl_price = self._get_dynamic_sl_price(symbol, pos.get('entry_price', 0), pos.get('side'))
+                            sl_id = self.exchange.submit_stop_loss(symbol, sl_side, pos.get('quantity', 0), sl_price)
+                            if sl_id:
+                                self._save_active_stop_order(symbol, 'sl', sl_id, sl_price)
+                                print(f"  [Engine] Healed missing exchange SL for {symbol}: {sl_id} @ {sl_price:.4f}")
+                        if not has_tp_local and not tp_on_exchange:
+                            tp_side = 'sell' if pos.get('side') == 'long' else 'buy'
+                            entry_px = pos.get('entry_price', 0)
+                            tp_price = entry_px * (1 + self.risk.default_tp) if pos.get('side') == 'long' \
+                                else entry_px * (1 - self.risk.default_tp)
+                            tp_id = self.exchange.submit_take_profit(symbol, tp_side, pos.get('quantity', 0), tp_price)
+                            if tp_id:
+                                self._save_active_stop_order(symbol, 'tp', tp_id, tp_price)
+                                print(f"  [Engine] Healed missing exchange TP for {symbol}: {tp_id} @ {tp_price:.4f}")
 
                 except Exception as e:
                     print(f"  [Engine] Error verifying stop orders for {symbol}: {e}")

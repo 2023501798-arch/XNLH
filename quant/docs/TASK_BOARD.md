@@ -119,7 +119,12 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-32** | **P1** | 资产池治理 | 14D 生产资产池非轮换周物理冻结与守卫静默机制: `registry` 锁死转移, `run_daily` 节流跳过桥接, `guard` 静默防误报警 | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 落地, commit `d3669d4`, 云端体检 13/13) |
 | **T-33** | **P2** | 策略治理 | 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization): 全端配置/回测/风控/引擎/Rust/门禁 100% 对齐 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 落地, commit `09b5917`, 云端体检 13/13) |
 | **T-34** | **P2** | 运维治理 | 云端环境深度巡检与杂物清理: 释放 ~500MB, 消除 5 项账外散落物, systemd 描述修正为 Hyperliquid L1 | 无 | 2026-09-12 | `[DONE]` (09-12 清理落地, 水位降至 19%, 体检 13/13) |
-| **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移) | T-12 (上线后) | 割接后下周 | `[TODO]` |
+| **T-38** | **P1** | 执行链路修复 | 交易所侧 SL/TP 存在性检测死代码修复 (HL 原始字典≠CCXT 键名恒判 False) + 巡检愈合分支 (TP 成功 SL 失败的仓位整期裸奔缺口) + 补挂分支快照刷新防重单 | T-24 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+4 单测落地, code_check 7/7) |
+| **T-39** | **P2** | 口径治理 | HL 资金费不入账: HLBroker 缺 `fetch_funding_rate_history` → 每笔 `funding_paid=0`, HIP-3 小时级资金费致策略口径系统性偏差、与账户口径对不上账; 修法=`info.user_funding_history` 按 coin 过滤 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-40** | **P3** | 防御加固 | `_execute_exit` 尾部 `event_log.position_closed` 无保护 + 对账幂等键 (P2-6) 只认 SL/TP 事件不认 position_closed → 尾部异常时可致重复记账; 修法=尾部 try 包裹 + 幂等键扩展 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-41** | **P3** | 口径治理 | 对账平仓原因按盈亏正负猜测 (engine `_reconcile_external_exit`): 保本单触发 pnl≈0 被随机记成 take_profit/fixed_sl, 污染出场类型统计; 修法=按触发单 tpsl 属性定因 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 现池全 KR/US 无恙, 未来池扩到非 KR/US 的 HIP-2 标的 (欧股/日股) 时段将错位 | 无 | 池扩展前 | `[TODO]` (挂引擎重构) |
+| **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
@@ -197,6 +202,7 @@ python quant/scripts/healthcheck.py
 ### 3. [T-16] 主引擎持久化状态层增量解耦与 Rust 下沉路径
 - **阶段一 (Python 增量解耦与边界固化)**: 严禁对 2700 行单体大拆大建。首批仅把 `engine.py` 内部分散的 `_save_peak_price`、`_save_order`、`_load_state` 等数据库样板与状态读写提取至独立 `state.py`，保持接口签名不变。每次搬迁后执行 `compare_trades.py` 验证 100% 逐比特同源。
 - **阶段二 (Rust 状态机硬化探索)**: 待 `state.py` 将持仓生命周期、订单流转与并发锁边界清晰隔离后，评估将纯确定性的核心状态机下沉至 `quant-rs` (通过 PyO3 导出供主循环调用)。网络 I/O 与交易所适配保留在 Python/异步层，由 Rust 确保多标的并发下状态转移的物理绝对原子性与零竞争死锁。
+- **随重构顺手收编 (2026-09-12 第三轮脆弱链推演遗留, 详见七.16)**: T-39 HL 资金费不入账 (P2) / T-40 `_execute_exit` 尾部无保护+对账幂等键窄 (P3) / T-41 对账平仓原因按盈亏猜 (P3) / T-42 会话分类非 KR/US 标的错位 (P3)。用户拍板: 这些不再单独立项动刀, 等 engine 重构解耦时一并处理。
 
 ### 4. [T-19] 策略适配选股评估插件化接口 (Universe Evaluator Decoupling) `[TODO]`
 - **痛点与技术债定位**:
@@ -328,6 +334,18 @@ python quant/scripts/healthcheck.py
 - **T-37a 测试**: test_pyo3 三个绝对黄金值断言 (随 alpha_os 数据演化每周必破) 改为因果不变量 — 门禁 ON 拦截交易且净值不低于 OFF; HL 0.0086% 费率净值严格高于币安 0.05% 档且交易序列不变; 基准跑通+亚秒+结构区间。精确 Py-Rust 对账仍由 compare_rolling_rust_py 集成门禁负责。
 - **T-37b 备份**: 云端 crontab 新增每日 03:00/03:10 UTC — trading_log.db 与 universe.db 各做 SQLite .backup → gzip 周转 7 份 (周一名..周日期间自动轮换, >13 天自动清理); 已手动实跑验证 (trading_log_daily_Sun.db.gz 18.9KB 落盘)。
 - **参数平原扫描**: TP×trailing×be 45 组合网格补账进行中 (METHODOLOGY 铁律③, TP 变更豁免/确认的量化依据), 结果回填本节。
+
+### 16. [T-38] 交易所侧 SL/TP 存在性检测死代码 + 巡检愈合缺口 `[DONE]` P1 (ZCode, 2026-09-12)
+- **根因 (第三轮脆弱链推演发现)**: 引擎侧 SL/TP 存在性检测 (`_submit_stop_orders_for_existing_positions` / `_verify_stop_orders`) 按 CCXT 归一化键 (`type`/`stopPrice`) 读取 `HLBroker.fetch_open_orders` 返回的 **HL frontendOpenOrders 原始字典** (键为 `oid/isTrigger/triggerPx/orderType`, 无 `type`/`stopPrice`) → 两项检测**恒判 False**。
+- **三层后果**: ① 带仓重启必撤挂重下 (价格正确但徒增 cancel→submit 裸奔窗口+假日志); ② `_verify_stop_orders` 本地记录丢失→交易所同步回写分支为死代码; ③ **最疼**: 开仓时 SL 提交失败而 TP 成功 → 本地只有 tp 记录 → 巡检遍历不到 SL、死代码不补、补挂分支要求"完全无记录" → 仓位**整期缺失交易所侧硬止损** (最长到 EOD <1 天), 引擎一死即真裸奔。金丝雀空仓重启故未暴露。
+- **修复** (engine.py): 新增 `_detect_exchange_conditional_orders()` 双形状兼容判定 (SL=isTrigger/triggerPx/orderType 含 stop|trigger; TP=非 trigger 常驻单, CCXT 形状向后兼容); 巡检新增**愈合分支** (持仓存在 + 本地无记录 + 交易所侧也无 → 按持久化策略级 SL 价补挂并回写记录, TP 对称); 补挂分支后刷新快照防陈旧列表重复下单; sync 分支价格读取改 `triggerPx/limitPx` 双键兼容。
+- **验证**: 4 单测 (原始字典/CCXT 字典/裁剪字段三形状检测 + 重启零撤挂 + SL 丢失巡检愈合含幂等) 全绿; code_check 7/7 PASS (183 tests)。
+
+### 第三轮脆弱链推演遗留项 (2026-09-12, 已挂 T-16 引擎重构顺手收编)
+- **[T-39] P2**: HL 资金费不入账 — HLBroker 缺 `fetch_funding_rate_history`, `_execute_exit` 的 `hasattr` 探测静默跳过 → 每笔 `funding_paid=0.0`。HIP-3 股票永续小时级资金费, 持仓 7-30h 累计 ~0.07-0.3% 名义, 策略口径系统性偏差、与账户口径对不上账 (SAMSUNG 幽灵账同族)。修法: `info.user_funding_history()` 按 coin 过滤实现。
+- **[T-40] P3**: `_execute_exit` 尾部 `event_log.position_closed` 无保护 → 若异常则 `_clear_peak_tracking` 被跳过, 下周期误走外部对账; 而 P2-6 幂等键只认 `stop_loss_triggered/take_profit_triggered` 事件, 认不出引擎自身平仓 → 理论重复记账。修法: 尾部 try 包裹 + 幂等键扩 `position_closed`。
+- **[T-41] P3**: 对账平仓原因按盈亏正负猜 (`pnl>=0 → take_profit`) — Plan C 保本单触发 (pnl≈+0.2%−费) 被随机归类, 污染出场类型统计; 不影响资金。修法: 按 HL 成交的订单 tpsl 属性定因。
+- **[T-42] P3**: `classify_session` 未知标的默认落 US 时段 (13-20 UTC EOD) — 现池 DRAM/KORU/LITE/ORCL/SAMSUNG 全 KR/US 无恙, 池扩展到欧股/日股 HIP-2 标的时 EOD 时段将错位。池扩展前处理。
 
 ### 第二轮审计未立项项 (记录备查)
 - **P2 设计拍板 (已解决)**: 轮换冻结日池成员漂移问题已由 T-32 全面闭环解决。
