@@ -1,0 +1,328 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+凛冬堡 · 因子五关验证 (factor_five_gate)
+==========================================
+`fee_sensitivity.py` 发现: HL 低费率下 9 个因子复活, `ret_z_24` 与现役负相关 (−0.095),
+等权组合 Sharpe 1.39→3.14。本脚本按凛冬堡自定标准做**五关严验**。
+
+五关 (对因子策略):
+    [1] 参数矩阵   — 窗口 n ∈ {12,18,24,36,48} 是否稳定 (孤立参数 = 过拟合)
+    [2] 随机信号   — 打乱截面因子值(保持分布), 200 次; 真实是否显著优于随机排序
+    [3] OOS 分段   — 前 70% / 后 30%
+    [4] 标的分半   — 随机切两半标的
+    [5] 跨库复现   — 换 alpha_os.db (生产库, 97 只股票)
+
+**关键: 不用 `factor_sign`** (它用全样本 IC 决定方向 = 前视)。
+`ret_z_n` 公式自带方向 (偏离均值越远 → 反向下注):
+    ret_z_n = -(r − MA_n(r)) / SD_n(r)
+
+费用: HL 极限 0.2bp/笔 (taker 0.15 + maker 0.05)。
+
+用法:
+  python quant/research/lindongbao/factor_five_gate.py
+"""
+import argparse
+import sqlite3
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+_HERE = Path(__file__).resolve().parent
+_RESEARCH = _HERE.parent
+_QUANT_DIR = _RESEARCH.parent
+for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
+    if _p in sys.path:
+        sys.path.remove(_p)
+    sys.path.insert(0, _p)
+
+from factor_lab import find_available_db, load_universe_data   # noqa: E402
+from regime_profiler import load_symbols                        # noqa: E402
+from regime_factor_lab import CUSTOM                            # noqa: E402
+
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+
+FEE_HL = 0.20        # HL 极限: taker 0.15 + maker 0.05 (bp/笔)
+FEE_PROD = 7.0       # 生产默认: taker 5 + maker 2
+WINDOWS = [12, 18, 24, 36, 48]
+
+
+def ret_z_fn(n):
+    """ret_z_n — 收益 Z-score 反向 (公式自带方向)"""
+    def f(df):
+        r = df["close"].pct_change()
+        return -(r - r.rolling(n).mean()) / (r.rolling(n).std() + 1e-12)
+    return f
+
+
+def register_variants():
+    """把 n 变体注册进 CUSTOM (内存内, 不落盘)"""
+    for n in WINDOWS:
+        CUSTOM[f"ret_z_{n}_var"] = ret_z_fn(n)
+    CUSTOM["ret_z_24_var"] = ret_z_fn(24)
+
+
+def build_panel(name, data, hold):
+    """构建截面面板 (factor + fwd + ts), 排除周末"""
+    rows = []
+    for sym, df in data.items():
+        try:
+            f = CUSTOM[name](df)
+        except Exception:
+            continue
+        if f is None or f.isna().all():
+            continue
+        fwd = df["close"].shift(-hold) / df["close"] - 1.0
+        rows.append(pd.DataFrame({
+            "ts": pd.to_datetime(df["ts"]), "symbol": sym,
+            "factor": f.values, "fwd": fwd.values}))
+    if not rows:
+        return pd.DataFrame()
+    p = pd.concat(rows, ignore_index=True).dropna(subset=["factor"])
+    return p[p["ts"].dt.dayofweek < 5]
+
+
+def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh=0.8):
+    """从面板生成逐笔 (方向由因子符号自带, 无 factor_sign 前视)
+
+    rk_thresh: 信号门槛。0.8 = 取截面 20% 极值; 0.9 = 只取 10% 极值 (更精选)。
+    """
+    if panel.empty:
+        return pd.DataFrame()
+    p = panel.copy()
+    p["rk"] = p.groupby("ts")["factor"].rank(pct=True)
+    sig = p[(p["rk"] >= rk_thresh) | (p["rk"] <= 1.0 - rk_thresh)].copy()
+    if sig.empty:
+        return pd.DataFrame()
+    if max_symbols > 0:
+        sig["dev"] = (sig["rk"] - 0.5).abs()
+        sig = (sig.sort_values("dev", ascending=False)
+               .groupby("ts").head(max_symbols).drop(columns=["dev"]))
+    sig["dir"] = np.where(sig["rk"] >= 0.8, 1, -1)      # 因子自带方向
+    fee = fee_bp / 1e4
+    out = []
+    for row in sig.itertuples():
+        sym, ts, d = row.symbol, row.ts, row.dir
+        i = idx_map.get(sym, {}).get(ts)
+        if i is None:
+            continue
+        df = data[sym]
+        if i + 1 >= len(df):
+            continue
+        entry = float(df["open"].iloc[i + 1])
+        if not np.isfinite(entry) or entry <= 0:
+            continue
+        ex = min(i + 1 + hold, len(df) - 1)
+        r = (float(df["close"].iloc[ex]) / entry - 1.0) * d - fee
+        # ⚠ date 必须归到"日" (ts 是 bar 时间戳, 含小时 → 否则日收益变成 bar 收益,
+        #    组数 x8, 复利与 MDD 被严重放大)
+        out.append({"date": pd.Timestamp(ts).normalize(), "symbol": sym, "ret": r})
+    return pd.DataFrame(out)
+
+
+def make_idx(data):
+    m = {}
+    for sym, df in data.items():
+        d = df.copy()
+        d["ts"] = pd.to_datetime(d["ts"])
+        m[sym] = {t: i for i, t in enumerate(d["ts"])}
+    return m
+
+
+def summarize(bt):
+    """逐笔 → (日均bp, 每笔bp, 每笔Sharpe, 笔数, 日Sharpe, MDD, 累计)"""
+    if bt is None or bt.empty or len(bt) < 20:
+        return None
+    daily = bt.groupby("date")["ret"].mean() * 1e4
+    r = daily / 1e4
+    eq = (1 + r).cumprod()
+    return {
+        "n": len(bt), "per_trade": float(bt["ret"].mean()) * 1e4,
+        "pt_sharpe": float(bt["ret"].mean() / (bt["ret"].std() + 1e-12)),
+        "win": float((bt["ret"] > 0).mean()),
+        "d_sharpe": float(r.mean() / (r.std() + 1e-12) * np.sqrt(252)),
+        "mdd": float((eq / eq.cummax() - 1).min()),
+        "cum": float(eq.iloc[-1] - 1),
+    }
+
+
+def main():
+    ap = argparse.ArgumentParser(description="因子五关验证")
+    ap.add_argument("--db", default=str(_QUANT_DIR / "data" / "hyperliquid_1h.db"))
+    ap.add_argument("--alt-db", default=str(_QUANT_DIR / "data" / "alpha_os.db"))
+    ap.add_argument("--hold", type=int, default=3)
+    ap.add_argument("--max-symbols", type=int, default=5)
+    ap.add_argument("--min-bars", type=int, default=2000)
+    ap.add_argument("--iters", type=int, default=200)
+    args = ap.parse_args()
+
+    register_variants()
+    db_path = find_available_db(args.db)
+    print("=" * 104)
+    print("凛冬堡 · 因子五关验证 — ret_z_n (HL 极限费率 0.2bp/笔)")
+    print("=" * 104)
+    print(f"  数据源: {Path(db_path).name}")
+
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
+    try:
+        syms = load_symbols(conn, args.min_bars)
+    finally:
+        conn.close()
+    data = load_universe_data(db_path, syms)
+    idx = make_idx(data)
+    print(f"  标的 {len(data)} 只 | 持有 {args.hold} bar | 每期最多 {args.max_symbols} 只")
+
+    # 基准: n=24
+    p24 = build_panel("ret_z_24_var", data, args.hold)
+    bt24 = trades_from_panel(p24, data, idx, args.hold, args.max_symbols, FEE_HL)
+    base = summarize(bt24)
+    print(f"\n  基准 (n=24): {base['n']} 笔 | 每笔 {base['per_trade']:+.2f} bp | "
+          f"每笔Sharpe {base['pt_sharpe']:.4f} | 笔胜率 {base['win']:.1%} | "
+          f"日Sharpe {base['d_sharpe']:.2f} | MDD {base['mdd']:.1%}")
+
+    # ── [1] 参数矩阵 ──
+    print("\n" + "=" * 104)
+    print("[1] 参数矩阵 — 窗口 n 敏感性")
+    print("=" * 104)
+    print(f"  {'n':>4} {'笔数':>7} {'每笔bp':>9} {'每笔Sharpe':>11} {'笔胜率':>8} "
+          f"{'日Sharpe':>9} {'MDD':>8} {'累计':>9}  判定")
+    print("  " + "-" * 92)
+    n_ok = 0
+    for n in WINDOWS:
+        p = build_panel(f"ret_z_{n}_var", data, args.hold)
+        bt = trades_from_panel(p, data, idx, args.hold, args.max_symbols, FEE_HL)
+        s = summarize(bt)
+        if not s:
+            print(f"  {n:>4}   样本不足")
+            continue
+        good = s["per_trade"] > 0 and s["pt_sharpe"] > 0
+        n_ok += int(good)
+        print(f"  {n:>4} {s['n']:>7} {s['per_trade']:>+9.2f} {s['pt_sharpe']:>11.4f} "
+              f"{s['win']:>7.1%} {s['d_sharpe']:>9.2f} {s['mdd']:>7.1%} "
+              f"{s['cum']:>+8.1%}  {'✅' if good else '❌'}")
+    g1 = n_ok >= 4
+    print(f"\n  通过窗口 {n_ok}/{len(WINDOWS)} → {'✅ 参数稳定' if g1 else '❌ 参数不稳定(孤立)'}")
+
+    # ── [2] 随机信号对照 ──
+    print("\n" + "=" * 104)
+    print("[2] 随机信号对照 — 打乱截面因子值, 保持分布与笔数")
+    print("=" * 104)
+    rng = np.random.default_rng(20260912)
+    null_pt, null_ds = [], []
+    for _ in range(args.iters):
+        pr = p24.copy()
+        pr["factor"] = pr.groupby("ts")["factor"].transform(
+            lambda s: rng.permutation(s.values))
+        btr = trades_from_panel(pr, data, idx, args.hold, args.max_symbols, FEE_HL)
+        sr = summarize(btr)
+        if sr:
+            null_pt.append(sr["per_trade"])
+            null_ds.append(sr["d_sharpe"])
+    if null_pt:
+        null_pt = np.array(null_pt)
+        null_ds = np.array(null_ds)
+        p_pt = float((null_pt >= base["per_trade"]).mean())
+        p_ds = float((null_ds >= base["d_sharpe"]).mean())
+        print(f"  随机零分布 (n={len(null_pt)}): 每笔bp 中位 {np.median(null_pt):+.2f} "
+              f"95分位 {np.percentile(null_pt, 95):+.2f} | 日Sharpe 中位 {np.median(null_ds):.2f} "
+              f"95分位 {np.percentile(null_ds, 95):.2f}")
+        print(f"  真实: 每笔 {base['per_trade']:+.2f} bp (p={p_pt:.4f}) | "
+              f"日Sharpe {base['d_sharpe']:.2f} (p={p_ds:.4f})")
+        g2 = p_pt < 0.05 and p_ds < 0.05
+        print(f"  → {'✅ 显著优于随机排序' if g2 else '❌ 与随机排序无异'}")
+    else:
+        g2 = False
+        print("  ❌ 随机对照无有效样本")
+
+    # ── [3] OOS 分段 ──
+    print("\n" + "=" * 104)
+    print("[3] OOS 分段 — 前 70% / 后 30%")
+    print("=" * 104)
+    dates = np.sort(bt24["date"].unique())
+    cut = dates[int(len(dates) * 0.7)]
+    seg1 = bt24[bt24["date"] < cut]
+    seg2 = bt24[bt24["date"] >= cut]
+    s1, s2 = summarize(seg1), summarize(seg2)
+    if s1 and s2:
+        print(f"  前段: {s1['n']:>5} 笔 每笔 {s1['per_trade']:>+6.2f} bp "
+              f"每笔Sharpe {s1['pt_sharpe']:>7.4f} 日Sharpe {s1['d_sharpe']:>5.2f}")
+        print(f"  后段: {s2['n']:>5} 笔 每笔 {s2['per_trade']:>+6.2f} bp "
+              f"每笔Sharpe {s2['pt_sharpe']:>7.4f} 日Sharpe {s2['d_sharpe']:>5.2f}")
+        g3 = (s1["pt_sharpe"] > 0 and s2["pt_sharpe"] > 0)
+        print(f"  → {'✅ 双段为正' if g3 else '❌ 段间不一致'}")
+    else:
+        g3 = False
+
+    # ── [4] 标的分半 ──
+    print("\n" + "=" * 104)
+    print("[4] 标的分半 — 随机切两半, 各自独立跑")
+    print("=" * 104)
+    rng2 = np.random.default_rng(7)
+    sl = list(data.keys())
+    rng2.shuffle(sl)
+    h = len(sl) // 2
+    g4 = True
+    for tag, ss in [("A半", sl[:h]), ("B半", sl[h:])]:
+        sd = {s: data[s] for s in ss}
+        si = make_idx(sd)
+        pp = build_panel("ret_z_24_var", sd, args.hold)
+        bb = trades_from_panel(pp, sd, si, args.hold, args.max_symbols, FEE_HL)
+        st = summarize(bb)
+        if st:
+            ok = st["pt_sharpe"] > 0 and st["per_trade"] > 0
+            g4 = g4 and ok
+            print(f"  {tag} ({len(ss):>2} 只): {st['n']:>5} 笔 每笔 "
+                  f"{st['per_trade']:>+6.2f} bp 每笔Sharpe {st['pt_sharpe']:>7.4f} "
+                  f"日Sharpe {st['d_sharpe']:>5.2f} MDD {st['mdd']:>6.1%} "
+                  f"{'✅' if ok else '❌'}")
+        else:
+            g4 = False
+    print(f"  → {'✅ 两半一致为正' if g4 else '❌ 两半不一致'}")
+
+    # ── [5] 跨库复现 ──
+    print("\n" + "=" * 104)
+    print("[5] 跨库复现 — alpha_os.db (生产库, 97 只股票)")
+    print("=" * 104)
+    g5 = False
+    alt = Path(args.alt_db)
+    if alt.exists():
+        conn2 = sqlite3.connect(f"file:{alt}?mode=ro", uri=True)
+        try:
+            syms2 = load_symbols(conn2, args.min_bars)
+        finally:
+            conn2.close()
+        data2 = load_universe_data(str(alt), syms2)
+        idx2 = make_idx(data2)
+        p2 = build_panel("ret_z_24_var", data2, args.hold)
+        bt2 = trades_from_panel(p2, data2, idx2, args.hold, args.max_symbols, FEE_HL)
+        s2b = summarize(bt2)
+        if s2b:
+            g5 = s2b["per_trade"] > 0 and s2b["pt_sharpe"] > 0
+            print(f"  标的 {len(data2)} 只 | {s2b['n']} 笔 | 每笔 {s2b['per_trade']:+.2f} bp | "
+                  f"每笔Sharpe {s2b['pt_sharpe']:.4f} | 笔胜率 {s2b['win']:.1%} | "
+                  f"日Sharpe {s2b['d_sharpe']:.2f} | MDD {s2b['mdd']:.1%}")
+            print(f"  → {'✅ 跨库复现' if g5 else '❌ 跨库不复现'}")
+        else:
+            print("  ❌ 样本不足")
+    else:
+        print(f"  ⚠ 缺失: {alt}")
+
+    # ── 总结 ──
+    print("\n" + "=" * 104)
+    print("五关总结")
+    print("=" * 104)
+    gates = [("参数矩阵", g1), ("随机信号", g2), ("OOS分段", g3),
+             ("标的分半", g4), ("跨库复现", g5)]
+    for name, ok in gates:
+        print(f"  [{'✅' if ok else '❌'}] {name}")
+    n_pass = sum(1 for _, ok in gates if ok)
+    print(f"\n  通过 {n_pass}/5 → "
+          f"{'🎯 可进生产回测复核' if n_pass == 5 else '❌ 未通过, 不上线'}")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

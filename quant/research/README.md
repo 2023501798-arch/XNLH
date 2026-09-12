@@ -1,8 +1,20 @@
+---
+doc_id: MOD-009
+title: 独立量化策略与因子研发沙盒
+type: module
+status: active
+owner: quant-team
+created_utc: 2026-09-09T00:00:00Z
+updated_utc: 2026-09-11T06:42:00Z
+supersedes: null
+related:
+  - quant/README.md
+---
+
 # XNLH 独立量化策略与因子研发沙盒 (Research Sandbox)
 
-> **版本定位**: 策略与因子离线孵化沙盒，与实盘生产环境物理级彻底解耦  
 > **核心铁律**: 严禁拍脑袋、严禁过拟合、必须跨期走步检验、必须真实数据实证  
-> **最后更新**: 2026-09-09
+> **最后核验**: 2026-09-11 (已纠正 DEC-20260910-01 截面伪显著性问题)
 
 ---
 
@@ -36,8 +48,8 @@
 
 | 门禁代号 | 门禁名称 | 核心指标与量化阈值 | 检验方法与工具 | 失败惩罚 |
 |:---:|:---|:---|:---|:---|
-| **Gate 1** | **信息系数门禁 (IC Gate)** | 1. 截面/时序 Rank IC 均值 $\ge 0.03$<br>2. $IC\_IR = \frac{\text{Mean}(IC)}{\text{Std}(IC)} \ge 0.50$<br>3. $t$-statistic $\ge 2.0$ ($p < 0.05$)<br>4. 分组单调性 ($Q_5 - Q_1 > 0$) | `python quant/research/factor_lab.py --factor <name>` | 因子预测力不足，直接淘汰 |
-| **Gate 2** | **滚动走步回测门禁 (OOS Gate)** | 1. 14 天滚动盲测年化 Sharpe $\ge 1.50$<br>2. 历史全期最大回撤 $\text{MDD} \le 12.0\%$<br>3. 样本外收益保留率 $\ge 70\%$ | `python -m quant.universe.rolling_backtest --factor <name> --days 14` | 过拟合历史行情，直接淘汰 |
+| **Gate 1** | **信息系数门禁 (IC Gate)** | 1. 真实时序 Rank IC 均值 $\ge 0.03$<br>2. 时序 $IC\_IR = \frac{\text{Mean}(IC_t)}{\text{Std}(IC_t)} \ge 0.50$<br>3. 分组单调性 ($Q_5 - Q_1 > 0$)<br>*(注: 已按 DEC-20260910-01 废除 5 标的截面伪 t 统计量)* | `python quant/research/factor_lab.py --factor <name>` | 因子预测力不足，直接淘汰 |
+| **Gate 2** | **滚动走步回测门禁 (OOS Gate)** | 1. 14 天滚动盲测年化 Sharpe $\ge 1.50$<br>2. 历史全期最大回撤 $\text{MDD} \le 12.0\%$<br>3. 样本外收益保留率 $\ge 70\%$<br>*(注: 需依赖 T-19 选股插件化解耦后支持独立驱动池)* | `python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14` | 过拟合历史行情，直接淘汰 |
 | **Gate 3** | **低相关性对冲门禁 (Orthogonality)** | 与现有主力动量策略 (`dual_mode_1h`) 净值收益序列相关系数 $r < 0.30$ | `python quant/research/factor_lab.py --benchmark dual_mode_1h` | 属于同质化暴露，不予作为独立新因子引入 |
 | **Gate 4** | **云端两周影子运行门禁 (Shadow Gate)** | 1. 零资金融资影子运行持续 14 天<br>2. 信号触发时间戳与 Bar 闭合对齐误差 $= 0$<br>3. 执行延迟 $< 500\text{ms}$，零崩溃/异常 | 云端 `AlphaEngine` 影子模式 (`SHADOW_MODE=true`) | 执行逻辑与实盘环境不兼容，打回修正 |
 
