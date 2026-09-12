@@ -81,7 +81,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
-| **T-26** | **P2** | 口径治理 | 手续费三处口径实测统一 (broker 属性 0.045% / 成交费硬编码 0.035% / 回测基线 0.009%)，首笔成交 userFills 反查真实费率，不一致则重验 HL 基线费率假设 | 首笔成交 | 首笔成交后 | `[TODO]` |
+| **T-26** | **P2** | 口径治理 | 手续费全端口径统一为 VIP0+4%邀请码折扣（Taker 0.0086% / Maker 0.0029%）：broker 默认与成交费剔除 0.035% 硬编码、选股与回测基准 100% 对齐 | 无 | 2026-09-12 | `[DONE]` (09-12 用户注入实证费率, broker/选股/回测基线全面对齐, 见 DEC-20260912-03) |
 | **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端口是否返回触发单实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[DONE]` (09-12 并行会话 `808df5b` 代码闭环: 撤旧改走 stop 参数通道+OID 去重+isTrigger 判定, cancel_all_orders 同步双通道) |
 | **T-28** | **P1** | 数据完整性 | 周频刷新窗 72h→200h：修复"每周 96h 永久数据洞"（选股主源 + alpha_os 双中招，assert_fresh 只看 MAX(ts) 对中段空洞失明） | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
 | **T-29** | **P1** | 门禁治理 | code_check DATA 门禁源 stock_perp.db→hyperliquid_1h.db：旧库冻结 09-16 起门禁恒红且修复指令失真 | 无 | 2026-09-15 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
@@ -240,9 +240,13 @@ python quant/scripts/healthcheck.py
 - **实施步骤**: 2026-09-14 首仓后实测 portfolio margin 下各 dex `user_state` 的 marginSummary 语义（是否已含共享保证金），再定聚合口径（Σ per-dex accountValue 或官方组合口径），严防双计。
 - **验收**: 持仓期 equity ≈ 现金 + Σ uPnL（与 HL 前端对照）。
 
-### 5. [T-26] 手续费口径实测统一 `[TODO]` P2
+### 5. [T-26] 手续费口径实测统一 `[DONE]` P2 (DEC-20260912-03)
 - **痛点**: 三处口径打架——`broker.fee_taker=0.00045`（broker.py L95）、`submit_order` 成交费硬编码 `0.00035`（L563）、回测基线 `0.009% (0.00009)`。
-- **实施步骤**: 首笔真实成交后从 `userFills` 的 fee 字段反查真实费率 → 统一三处 → 若真实费率 ≠ 0.009%，`backtest_hl_baseline` 的费率假设须重验（+32.97% 基线可能显著高估）。
+- **实施与闭环**: 用户实证确认 Hyperliquid 账户绑定邀请码享受 4% 手续费减免，真实费率为 Taker 0.0086%（0.000086）、Maker 0.0029%（0.000029）。
+  1. `quant/hl/broker.py`: 默认值更新为 `fee_taker=0.000086`, `fee_maker=0.000029`；平仓单成交费剔除 `0.00035` 硬编码，改用 `self.fee_taker` 动态计费；
+  2. `quant/universe/rolling_engine.py`: 选股引擎参数同步更新为 `0.000086 / 0.000029`；
+  3. `quant/scripts/backtest_hl_baseline.py`: 基准回测函数同步更新；实测 138 笔交易收益微升至 +21.21%（$500 → $606.04），MDD -8.62%；
+  4. 修复回归单测 `test_hyperliquid_broker.py`，全量门禁 7/7 PASS (179 单测)。
 
 ### 6. [T-27] 触发单清理端点实证 `[DONE]` P2
 - **痛点**: `_cancel_existing_trigger_orders`（broker.py L748）走普通 `info.open_orders` 端点（不带 `params={'stop': True}`），若该端点不返回触发单，换损时旧 SL 撤不掉 → 双 SL 并存（reduce-only 语义与 OID 级巡检双兜底，风险有限但需实证）。

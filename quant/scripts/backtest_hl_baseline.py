@@ -59,7 +59,7 @@ def load_hl_ohlcv(symbol, conn):
         df[col] = pd.to_numeric(df[col], errors='coerce')
     return df
 
-def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fee_taker=0.00009):
+def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fee_taker=0.000086):
     """
     在 Hyperliquid 真实历史行情 (hyperliquid_1h.db) 上跑孪生滚动回测
     同期: 2026-06 ~ 2026-09 (与币安回测完全同窗口)
@@ -80,7 +80,7 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
     engine_params['be_buffer'] = be_buffer
     engine_params['trailing_sl'] = trailing_sl
     engine_params['fee_taker'] = fee_taker
-    engine_params['fee_maker'] = 0.000015
+    engine_params['fee_maker'] = 0.000029
     engine_params['slippage'] = 0.0002   # 0.02% 滑点假设
     
     initial_capital = 500.0

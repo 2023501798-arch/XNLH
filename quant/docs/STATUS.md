@@ -26,9 +26,9 @@ related:
 - next_rotation_date: 2026-09-22
 - rotation_schedule: 14d (Tuesday 12:00 UTC)
 - active_exchange: Hyperliquid L1 (Mainnet, cutover completed on 2026-09-12)
-- hl_backtest_baseline: +32.97% ($500 -> $664.83, MDD -10.64%, WR 56.6%, PF 1.83, 145 trades | HL 真实 K 线 + Taker 0.009% + Plan C + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
+- hl_backtest_baseline: +21.21% ($500 -> $606.04, MDD -8.62%, WR 51.4%, PF 1.53, 138 trades | HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
 - binance_backtest_baseline: +9.07% ($500 -> $545.34, MDD -14.33%, WR 44.1%, PF 1.10, 214 trades | 币安无保本损无门禁 | 命令: `python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14`)
-- as_of_utc: 2026-09-12T12:15:00Z
+- as_of_utc: 2026-09-12T12:35:00Z
 
 
 ## Gates and Guards

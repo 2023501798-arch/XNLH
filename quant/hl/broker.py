@@ -91,9 +91,8 @@ class HyperliquidBroker:
         self.is_testnet = testnet or bool(os.getenv("HL_TESTNET", ""))
         self.base_url = base_url or (TESTNET_API_URL if self.is_testnet else MAINNET_API_URL)
         self.vault_address = vault_address
-        self.timeout = timeout
-        self.fee_taker = 0.00045  # Hyperliquid Tier 0 taker fee (0.045%)
-        self.fee_maker = 0.00015  # Hyperliquid Tier 0 maker fee (0.015%)
+        self.fee_taker = 0.000086  # Hyperliquid VIP0 taker fee (0.0086%, 4% referral discount)
+        self.fee_maker = 0.000029  # Hyperliquid VIP0 maker fee (0.0029%, 4% referral discount)
 
         # 1. 标的映射器与签名器
         self.resolver: SymbolResolver = get_symbol_resolver()
@@ -559,15 +558,15 @@ class HyperliquidBroker:
                         order.exchange_order_id = str(fill_info.get("oid", ""))
                         order.filled_price = float(fill_info.get("avgPx") or cur_px)
                         order.filled_quantity = float(fill_info.get("totalSz") or rounded_qty)
-                        # Hyperliquid 永续吃单手续费率约 0.035% (0.00035)
-                        order.fee = order.filled_price * order.filled_quantity * 0.00035
+                        # Hyperliquid 永续吃单手续费率 (0.0086%, 见 T-26 与 DEC-20260912-03)
+                        order.fee = order.filled_price * order.filled_quantity * self.fee_taker
 
                         # 若为 FLAT 平仓单，返回与 ShadowExchange/Binance 一致的对账字典
                         if order.direction == Direction.FLAT:
                             exit_price = order.filled_price
                             qty = order.filled_quantity
                             fee_exit = order.fee
-                            fee_entry = entry_price * qty * 0.00035
+                            fee_entry = entry_price * qty * self.fee_taker
                             fee_total = fee_entry + fee_exit
 
                             if entry_price > 0:

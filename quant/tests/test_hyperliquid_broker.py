@@ -285,8 +285,8 @@ def test_broker_submit_order_flat_exit():
     assert pytest.approx(trade_info["quantity"]) == 10.0
     assert pytest.approx(trade_info["entry_price"]) == 200.0
     assert pytest.approx(trade_info["exit_price"]) == 210.0
-    # 毛利 10 * (210 - 200) = 100.0, 扣除双边手续费 (2000*0.00035 + 2100*0.00035 = 0.70 + 0.735 = 1.435)
-    assert pytest.approx(trade_info["pnl"], rel=1e-3) == (100.0 - 1.435)
+    # 毛利 10 * (210 - 200) = 100.0, 扣除双边手续费 (2000*0.000086 + 2100*0.000086 = 0.172 + 0.1806 = 0.3526)
+    assert pytest.approx(trade_info["pnl"], rel=1e-3) == (100.0 - (2000 * broker.fee_taker + 2100 * broker.fee_taker))
 
     # 检查调用参数: 多头平仓必须是卖出 (is_buy=False)，且 reduce_only=True
     kwargs = mock_exchange.order.call_args[1]

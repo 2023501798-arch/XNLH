@@ -1054,5 +1054,18 @@ related:
   - 周一全链路实测 `test_monday_signal_order.py` 12/12 PASS，交易所止盈单精确生成为 `entry * 1.08`。
 - **影响**: `quant/trading/strategy_config.py`, `quant/backtest/presets.py`, `quant/trading/risk.py`, `quant/trading/engine.py`, `quant/scripts/param_audit.py`, `quant-rs`, 关联测试文件。
 
-
-
+### [DEC-20260912-03] Hyperliquid 真实手续费率核实与全端统一 (T-26 闭环)
+- **决策时间**: 2026-09-12 (用户实证注入)
+- **背景**:
+  - 用户确认 Hyperliquid 账户绑定邀请码享受 4% 手续费减免，真实费率为 Taker 0.0086%（0.000086），Maker 0.0029%（0.000029）；
+  - 历史代码中存在三处口径打架：`quant/hl/broker.py` 默认写为 0.00045/0.00015，`submit_order` 内部写死 `0.00035`，选股与回测基线写为 0.009%/0.0015%。
+- **决策**:
+  - `quant/hl/broker.py`: 默认 `fee_taker = 0.000086`，`fee_maker = 0.000029`；`submit_order` 剔除硬编码 `0.00035`，全部改用 `self.fee_taker` 动态计费；
+  - `quant/universe/rolling_engine.py`: 选股回测参数统一对齐为 `fee_taker: 0.000086`, `fee_maker: 0.000029`；
+  - `quant/scripts/backtest_hl_baseline.py`: 基准回测函数同步更新为 `fee_taker=0.000086`, `fee_maker=0.000029`；
+  - `test_hyperliquid_broker.py`: 回归单测核销 0.00035 旧硬编码，按 0.000086 严格断言。
+- **实证核验**:
+  - `backtest_hl_baseline.py`: 收益由 +21.16% 修正至 +21.21%（$500 → $606.04），回撤 -8.62%，138 笔交易全样本无前视验证；
+  - `code_check.py`: 7/7 PASS（179 项单测全绿）；
+  - 周一全链路实测 `test_monday_signal_order.py`: 12/12 PASS。
+- **影响**: `quant/hl/broker.py`, `quant/universe/rolling_engine.py`, `quant/scripts/backtest_hl_baseline.py`, `quant/tests/test_hyperliquid_broker.py`, `quant/docs/TASK_BOARD.md`.

@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-11T06:46:00Z
+updated_utc: 2026-09-12T12:35:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -43,7 +43,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
   ```bash
   python quant/scripts/backtest_hl_baseline.py
   ```
-  基线结果: **+32.97% ($500 -> $664.83)** (真实 HL 1H 行情、HL 0.009% 极低费率、Plan C 保本损、Breadth Gate 拦截，145 笔，MDD -10.64%).
+  基线结果: **+21.21% ($500 -> $606.04)** (真实 HL 1H 行情、HL 0.0086% 费率、Plan C 保本损、8% 止盈、Breadth Gate 拦截，138 笔，MDD -8.62%).
 - **币安历史基准滚动回测 (无保本损旧基准)**:
   ```bash
   python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14

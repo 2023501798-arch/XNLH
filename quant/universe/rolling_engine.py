@@ -112,8 +112,8 @@ def _run_backtest(df: pd.DataFrame) -> dict:
 
     engine_params = {
         **DUAL_MODE_V20,
-        'fee_taker': 0.00009,   # Hyperliquid VIP0 Taker 0.009%
-        'fee_maker': 0.000015,  # Hyperliquid VIP0 Maker 0.0015%
+        'fee_taker': 0.000086,   # Hyperliquid VIP0 Taker 0.0086% (4% referral discount)
+        'fee_maker': 0.000029,   # Hyperliquid VIP0 Maker 0.0029% (4% referral discount)
         'slippage': 0.0002,     # 0.02% 滑点假设
     }
     engine = SLTPEngine(**engine_params)
