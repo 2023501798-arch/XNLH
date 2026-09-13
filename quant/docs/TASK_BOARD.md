@@ -193,7 +193,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-53** | **P3** | 双引擎一致性 | Rust 面包度门禁静态快照隔离为测试夹具 (`#[cfg(test)]`), 生产与回测路径强制调用方传入运行时窗口 (支持 `--breadth-windows`) | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
 | **T-16** | **P2** | 架构治理 | 主引擎持久化状态层解耦 (`state.py`) 与 Rust 核心下沉: **阶段一已完成 (条件单状态抽入 state.py + 幂等核验); 阶段二定档 09-19~20 周末两日批, 推进撮合状态机向 Rust 下沉** | T-12 (上线后) | 09-19~20 周末 | `[IN_PROGRESS]` (阶段一已交付) |
 | **T-54** | **P2** | UI/前端治理 | Web 面板原风格增强与自适应治理: 保留长安雪视频/粒子/毛玻璃不变; ①手机端轮询解冻(全区域实时刷); ②策略卡片动态绑定配置(替换硬编码15%等); ③消除行情表 DOM 频繁重绘; 补齐会话/引擎状态胶囊与易读别名 | 无 | 待开工 | `[TODO]` |
-| **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护 | 无 | 09-19~20 周末批 | `[TODO]` |
+| **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 (09-13 ZCode 九轮复查发现, 修法=补 del_value 或随生命周期清扫) | 无 | 09-19~20 周末批 | `[TODO]` |
 | **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R07): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复 | 无 | 离线投研课题 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
@@ -457,6 +457,7 @@ python quant/scripts/healthcheck.py
   - **E01 (开仓日志异常阻断止损挂单)**: `engine._finalize_filled_entry` 开头裸调 `monitor.log_order`，若 DB/锁表抛异常会导致后续 `submit_stop_loss` 与 `submit_take_profit` 被完全阻断跳过。修法：加 try...except 降级包裹，确保保护单提交具有绝对最高执行优先级。
   - **E02 (部分成交残仓管理与防误清保护)**: `broker.py` 遇到 partial fill 时直接返回 `OrderStatus.FILLED`，导致引擎按原仓位数量记账、弹出持仓并清理所有条件单，残留持仓直接裸奔。修法：区分请求量与实际成交量，仅按成交增量入账，保留并维护剩余仓位的止损保护。
   - **E03 (替换止损先撤后挂裸奔)**: `broker.submit_stop_loss` 采用先撤销旧止损再提交新止损，若新单被交易所拒绝或网络异常，旧单已撤销导致持仓裸奔。修法：先核验修改接口或采用双单原子置换，挂新确认成功后再撤旧（或失败时立即重挂原止损兜底）。
+  - **E04 (pending_fill 标记泄漏 → 符号永久去重锁, 09-13 ZCode 第九轮复查发现)**: 重查循环在状态 `fill_pending` 时落 `pending_fill_{symbol}` 标记并锁死去重（engine.py:339 消费），标记仅在状态变 `closed` 时清除（L1606）；但该分支的 `continue` 跳在 canceled/rejected 处理**之前**（L1584→1607），"先见成交后取消"的订单会令标记**永不清除**——该符号静默停止开新仓，无告警无自愈。修法：canceled/rejected 分支补 `_st.del_value('pending_fill_{symbol}')`（或在 `_clear_peak_tracking` 随生命周期清扫）。触发罕见（需 fill_pending→canceled 状态迁移），影响=符号级再入场停摆。
 
 ### 投研实验室统计与数据契约治理项 (离线投研课题)
 - **[T-56] P3**: 投研实验室统计与数据契约治理 (R01~R07) `[TODO]`:
