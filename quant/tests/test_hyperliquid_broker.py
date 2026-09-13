@@ -553,3 +553,52 @@ def test_broker_submit_order_min_notional_rejection():
     mock_exchange.order.assert_not_called()
 
 
+def test_broker_fetch_order_by_client_id_real_fill_price():
+    """验证 T-48: fetch_order_by_client_id 终态查询均价必须反映 user_fills 真实加权均价，杜绝 limitPx 5% 缓冲"""
+    mock_exchange = MagicMock()
+    mock_info = MagicMock()
+
+    broker = HyperliquidBroker(
+        testnet=True,
+        info_client=mock_info,
+        exchange_client=mock_exchange,
+    )
+
+    test_oid = 999888
+    test_cloid = "0x" + "b" * 32
+
+    mock_info.query_order_by_cloid.return_value = {
+        "status": "filled",
+        "order": {
+            "order": {
+                "oid": test_oid,
+                "origSz": "10.0",
+                "limitPx": "210.0",  # 模拟 IOC 5% 缓冲价
+            }
+        }
+    }
+
+    # 1. user_fills 存在两笔部分成交: 4.0 @ 199.0, 6.0 @ 201.0 -> 加权均价 200.2
+    mock_info.user_fills.return_value = [
+        {"oid": test_oid, "px": "199.0", "sz": "4.0"},
+        {"oid": test_oid, "px": "201.0", "sz": "6.0"},
+        {"oid": 111222, "px": "500.0", "sz": "1.0"},  # 干扰项: 其他订单
+    ]
+
+    res = broker.fetch_order_by_client_id("AAPL", test_cloid)
+    assert res is not None
+    assert res["status"] == "closed"
+    assert pytest.approx(res["average"]) == 200.2
+    assert res["average"] != 210.0
+    assert pytest.approx(res["filled"]) == 10.0
+
+    # 2. user_fills 为空时，兜底采用实时市价 (200.0)，仍不采用 210.0 的 limitPx
+    mock_info.user_fills.return_value = []
+    mock_info.all_mids.return_value = {"xyz:AAPL": "200.0"}
+    res_fallback = broker.fetch_order_by_client_id("AAPL", test_cloid)
+    assert res_fallback is not None
+    assert pytest.approx(res_fallback["average"]) == 200.0
+    assert res_fallback["average"] != 210.0
+
+
+

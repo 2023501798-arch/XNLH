@@ -890,7 +890,7 @@ class HyperliquidBroker:
         return filtered
 
     def fetch_order_by_client_id(self, symbol: str, client_oid: str) -> Optional[Dict[str, Any]]:
-        """按 128-bit Cloid 查询订单终态"""
+        """按 128-bit Cloid 查询订单终态 (T-48: 优先从 user_fills 取加权均价与实际量，杜绝 limitPx 5% 缓冲污染)"""
         if self.info is None:
             return None
 
@@ -910,11 +910,40 @@ class HyperliquidBroker:
                 else ("canceled" if status_str in ("canceled", "cancelled", "rejected") else "open")
             )
 
+            oid = order_data.get("oid")
+            avg_px = None
+            filled_sz = float(order_data.get("origSz", 0.0)) if normalized_status == "closed" else 0.0
+
+            if normalized_status == "closed" and oid:
+                try:
+                    raw_fills = self.info.user_fills(self.account_address)
+                    if isinstance(raw_fills, list):
+                        matching = [f for f in raw_fills if str(f.get("oid", "")) == str(oid)]
+                        if matching:
+                            total_cost = sum(float(f.get("px", 0.0)) * float(f.get("sz", 0.0)) for f in matching)
+                            total_sz = sum(float(f.get("sz", 0.0)) for f in matching)
+                            if total_sz > 0:
+                                avg_px = total_cost / total_sz
+                                filled_sz = total_sz
+                except Exception as fill_err:
+                    logger.warning(f"  [HL Broker] query user_fills for oid {oid} failed: {fill_err}")
+
+            # 兜底防御 (T-48): 若 user_fills 尚未抓到，优先取实时市价 get_price 兜底，绝不默认取带 5% IOC 缓冲的 limitPx
+            if avg_px is None and normalized_status == "closed":
+                try:
+                    cur_px = self.get_price(symbol)
+                    if cur_px and float(cur_px) > 0:
+                        avg_px = float(cur_px)
+                except Exception:
+                    pass
+                if avg_px is None and order_data.get("limitPx"):
+                    avg_px = float(order_data.get("limitPx", 0.0))
+
             return {
-                "id": str(order_data.get("oid", "")),
+                "id": str(oid or ""),
                 "status": normalized_status,
-                "average": float(order_data.get("limitPx", 0.0)) if order_data.get("limitPx") else None,
-                "filled": float(order_data.get("origSz", 0.0)) if normalized_status == "closed" else 0.0,
+                "average": avg_px,
+                "filled": filled_sz,
                 "fee": None,
             }
         except Exception as e:
