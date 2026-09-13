@@ -1,0 +1,22 @@
+[Unit]
+Description=XNLH Hanging-Garden L2 Collector (research, budget 216/1200 weight per min)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=admin
+WorkingDirectory=/opt/xnlh
+Environment=XNLH_DATA_DIR=/opt/xnlh/data
+ExecStart=/opt/xnlh/.venv/bin/python -m quant.scripts.market_collector \
+    --symbols SNDK,ORCL,MRVL,GOOGL,INTC,SMSN,SKHX,DRAM,SKHY \
+    --levels 5 \
+    --interval 5 \
+    --data-dir /opt/xnlh/data/hf_l2 \
+    --ttl-days 14
+Restart=on-failure
+RestartSec=10
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
