@@ -17,10 +17,11 @@ SYMBOL_POOL = [
 SYMBOL_MAP = {s["symbol"]: s for s in SYMBOL_POOL}
 
 def get_symbol_info(symbol: str) -> dict:
-    """Returns symbol metadata or default crypto perp metadata."""
-    return SYMBOL_MAP.get(symbol, {
-        "symbol": symbol,
-        "type": "CRYPTO_PERP",
+    """Return explicit metadata; an unknown asset is not a 24/7 crypto asset."""
+    base = str(symbol).upper().split(':')[-1].removeprefix('XYZ-').removesuffix('USDT')
+    return dict(SYMBOL_MAP.get(base, {
+        "symbol": base,
+        "type": "UNKNOWN",
         "exchange": "unknown",
-        "sessions": "24_7"
-    })
+        "sessions": "UNKNOWN"
+    }))

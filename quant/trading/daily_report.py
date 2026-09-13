@@ -27,9 +27,9 @@ class DailyMetrics:
     wins: int
     losses: int
     win_rate: float
-    profit_factor: float
+    profit_factor: Optional[float]
     avg_hold_hours: float
-    exposure_pct: float
+    exposure_pct: Optional[float]
     max_drawdown: float
     payoff_ratio: float = 0.0
     max_win: float = 0.0
@@ -67,22 +67,32 @@ class DailyReportGenerator:
         if date is None:
             date = _utcnow().strftime('%Y-%m-%d')
 
+        start = datetime.strptime(date, '%Y-%m-%d').replace(tzinfo=timezone.utc)
+        end = start + timedelta(days=1)
+        bounds = (start.isoformat(), end.isoformat())
         with get_connection(self.db_name) as conn:
             conn.row_factory = sqlite3.Row
-
-            # Get equity
             equity_row = conn.execute(
-                'SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1'
+                'SELECT equity FROM equity WHERE julianday(ts) < julianday(?) '
+                'ORDER BY julianday(ts) DESC, rowid DESC LIMIT 1', (bounds[1],)
             ).fetchone()
             equity = equity_row['equity'] if equity_row else 0
-
-            # Get trades for the day — P2-4: 只取已平仓交易（pnl 非 NULL）
+            baseline = conn.execute(
+                'SELECT equity FROM equity WHERE julianday(ts) <= julianday(?) '
+                'ORDER BY julianday(ts) DESC, rowid DESC LIMIT 1', (bounds[0],)
+            ).fetchone()
+            eq_rows = conn.execute(
+                'SELECT equity FROM equity WHERE julianday(ts) >= julianday(?) '
+                'AND julianday(ts) < julianday(?) ORDER BY julianday(ts), rowid', bounds
+            ).fetchall()
+            start_equity = baseline['equity'] if baseline else (eq_rows[0]['equity'] if eq_rows else 0)
+            # Attribute a realized trade to its exit day, not its ingestion day.
             trades = conn.execute('''
                 SELECT * FROM trades
-                WHERE (ts LIKE ? OR exit_time LIKE ?)
-                  AND exit_time IS NOT NULL AND pnl IS NOT NULL
-                ORDER BY ts
-            ''', (f'{date}%', f'{date}%')).fetchall()
+                WHERE julianday(exit_time) >= julianday(?)
+                  AND julianday(exit_time) < julianday(?) AND pnl IS NOT NULL
+                ORDER BY julianday(exit_time)
+            ''', bounds).fetchall()
 
         # Calculate metrics — P2-4: 所有 pnl 均非 NULL，不会崩溃
         total_trades = len(trades)
@@ -95,7 +105,7 @@ class DailyReportGenerator:
         loss_pnls = [t['pnl'] for t in trades if t['pnl'] is not None and t['pnl'] <= 0]
         total_win = sum(win_pnls)
         total_loss = abs(sum(loss_pnls))
-        profit_factor = total_win / total_loss if total_loss > 0 else (float('inf') if total_win > 0 else 0.0)
+        profit_factor = total_win / total_loss if total_loss > 0 else (None if total_win > 0 else 0.0)
 
         avg_win = total_win / len(win_pnls) if win_pnls else 0.0
         avg_loss = total_loss / len(loss_pnls) if loss_pnls else 0.0
@@ -121,35 +131,23 @@ class DailyReportGenerator:
                     pass
         avg_hold = sum(hold_hours) / len(hold_hours) if hold_hours else 0
 
-        # P2-5: 从 equity 表计算真实最大回撤，不再用占位符
         max_dd = 0.0
-        try:
-            with get_connection(self.db_name) as conn:
-                eq_rows = conn.execute(
-                    'SELECT equity FROM equity WHERE ts LIKE ? ORDER BY ts',
-                    (f'{date}%',)
-                ).fetchall()
-                if len(eq_rows) > 1:
-                    peak = float(eq_rows[0]['equity'])
-                    for r in eq_rows[1:]:
-                        val = float(r['equity'])
-                        if val > peak:
-                            peak = val
-                        dd = (peak - val) / peak if peak > 0 else 0
-                        if dd > max_dd:
-                            max_dd = dd
-        except Exception:
-            pass
+        peak = float(start_equity or 0)
+        for row in eq_rows:
+            val = float(row['equity'])
+            peak = max(peak, val)
+            max_dd = max(max_dd, (peak - val) / peak if peak > 0 else 0.0)
 
-        # P2-5: exposure 从实际持仓数据计算
-        exposure_pct = min(total_trades / 5.0, 1.0) if total_trades > 0 else 0.0
+        # No historical notional exposure snapshot exists. Null is honest;
+        # trade_count/5 was neither exposure nor a defensible estimate.
+        exposure_pct = None
 
         # Create metrics
         metrics = DailyMetrics(
             date=date,
             equity=equity,
             pnl=total_pnl,
-            pnl_pct=total_pnl / equity if equity > 0 else 0,
+            pnl_pct=total_pnl / start_equity if start_equity > 0 else 0,
             trades=total_trades,
             wins=wins,
             losses=losses,
@@ -170,7 +168,7 @@ class DailyReportGenerator:
         with get_connection(self.db_name) as conn:
             conn.execute(
                 'INSERT OR REPLACE INTO daily_reports (date, report) VALUES (?, ?)',
-                (date, json.dumps(metrics.__dict__))
+                (date, json.dumps(metrics.__dict__, allow_nan=False))
             )
 
         return metrics
@@ -178,6 +176,7 @@ class DailyReportGenerator:
     def format_report(self, metrics: DailyMetrics) -> str:
         """Format report as Telegram message."""
         exit_str = ", ".join(f"{k}: {v}" for k, v in (metrics.exit_types or {}).items()) or "无"
+        pf_text = f'{metrics.profit_factor:.2f}' if metrics.profit_factor is not None else '无亏损'
         msg = f"""📊 <b>每日实盘战报</b>
 日期: {metrics.date}
 
@@ -187,7 +186,7 @@ class DailyReportGenerator:
 📊 交易统计:
   成交数: {metrics.trades} 笔
   胜负: {metrics.wins} 胜 | {metrics.losses} 负 (胜率: {metrics.win_rate:.1%})
-  盈亏比: {metrics.payoff_ratio:.2f} | 利润因子: {metrics.profit_factor:.2f}
+  盈亏比: {metrics.payoff_ratio:.2f} | 利润因子: {pf_text}
   单笔极值: 最大赢 +{metrics.max_win:.2f}U | 最大损 {metrics.max_loss:.2f}U
   平均持仓: {metrics.avg_hold_hours:.1f}h
   出场类型: {exit_str}

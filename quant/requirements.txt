@@ -3,6 +3,9 @@
 # 版本 = 本机 .venv + 服务器已部署并通过验证的组合。
 
 # ── 核心交易链 (run_real.py / trading/*) ──
+# HL versions verified in the local WSL environment; clean install still required.
+hyperliquid-python-sdk==0.24.0
+eth-account==0.13.7
 ccxt==4.5.51            # 币安适配器; 注意 /fapi/v1/account 已 404 (引擎未用), 升级需 shadow 回归
 pandas==2.3.3
 numpy==2.2.6

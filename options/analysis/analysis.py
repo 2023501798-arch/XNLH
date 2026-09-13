@@ -146,13 +146,16 @@ def iv_rank(current_iv: float, historical_ivs: pd.Series) -> float:
     Returns:
         0-100 的百分位
     """
+    if not np.isfinite(current_iv) or current_iv < 0:
+        raise ValueError('Invalid current IV')
+    historical_ivs = historical_ivs[np.isfinite(historical_ivs) & (historical_ivs >= 0)]
     if historical_ivs.empty or len(historical_ivs) < 2:
         return 50.0
     iv_min = historical_ivs.min()
     iv_max = historical_ivs.max()
     if iv_max == iv_min:
         return 50.0
-    return (current_iv - iv_min) / (iv_max - iv_min) * 100
+    return float(np.clip((current_iv - iv_min) / (iv_max - iv_min) * 100, 0, 100))
 
 
 def iv_percentile(current_iv: float, historical_ivs: pd.Series) -> float:
@@ -163,6 +166,9 @@ def iv_percentile(current_iv: float, historical_ivs: pd.Series) -> float:
     Returns:
         0-100
     """
+    if not np.isfinite(current_iv) or current_iv < 0:
+        raise ValueError('Invalid current IV')
+    historical_ivs = historical_ivs[np.isfinite(historical_ivs) & (historical_ivs >= 0)]
     if historical_ivs.empty:
         return 50.0
     return (historical_ivs < current_iv).mean() * 100

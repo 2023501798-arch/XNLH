@@ -37,10 +37,16 @@ SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliv
 # 本地已修服务器永远旧版, 启动 AttributeError 被通用 except 吞掉还连带跳过杠杆设置。
 # 改为运行时自动收编全部 quant/trading/*.py 与 quant/config/*.py, 新模块零登记零遗漏。
 import glob as _glob
-_TRADING_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', '*.py')))
-_FACTORS_GLOB = sorted(_glob.glob(os.path.join('quant', 'trading', 'factors', '*.py')))
-_CONFIG_GLOB = sorted(_glob.glob(os.path.join('quant', 'config', '*.py')))
-_HL_GLOB = sorted(_glob.glob(os.path.join('quant', 'hl', '*.py')))
+_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+def _source_files(folder):
+    return sorted(os.path.relpath(p, _ROOT).replace(os.sep, '/')
+                  for p in _glob.glob(os.path.join(_ROOT, 'quant', folder, '*.py')))
+
+_TRADING_GLOB = _source_files('trading')
+_FACTORS_GLOB = _source_files('trading/factors')
+_CONFIG_GLOB = _source_files('config')
+_HL_GLOB = _source_files('hl')
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
@@ -84,6 +90,14 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/models.py',         'quant/universe/'),
     ('quant/universe/report.py',         'quant/universe/'),
 ]
+
+# Code-only release manifest is shared by deployment and healthcheck.
+FILES += [(p, os.path.dirname(p) + '/') for p in _source_files('backtest') + _source_files('core')]
+FILES += [('quant/requirements.txt', 'quant/'),
+          ('quant/scripts/healthcheck.py', 'quant/scripts/')]
+FILES = sorted(set(FILES))
+if any(path.endswith(('.db', '.env')) for path, _ in FILES):
+    raise RuntimeError('Release manifest must not contain databases or credentials')
 
 SERVICES = ['xnlh-real', 'xnlh-dashboard']
 
@@ -185,7 +199,9 @@ def main():
                     help='不重启任何服务')
     args = ap.parse_args()
     if args.full:
-        args.skip_migrate = True  # 本地 alpha_os 已是规范格式, 全新库无需迁移
+        ap.error('--full is retired: destructive database replacement is not a code release; use a separately reviewed recovery procedure')
+    # Code releases never migrate or rewrite data implicitly.
+    args.skip_migrate = True
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts->quant->XNLH
 

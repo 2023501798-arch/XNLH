@@ -120,7 +120,9 @@ class OrderManager:
         # B3a 修复 (2026-08-22 回炉): 预留余量由 sweep_reserve_pct 控制 (默认 5%)
         # 扫尾模式：若传入剩余自由保证金，最后一仓自动倾斜使用全部剩余可用保证金
         # free_margin 是保证金口径, 可支撑的名义 = free_margin × leverage
-        if available_free_margin is not None and available_free_margin > 0:
+        if available_free_margin is not None:
+            if not math.isfinite(available_free_margin) or available_free_margin <= 0:
+                return None
             position_value = min(target_value, available_free_margin * leverage * sweep_mult)
         else:
             position_value = target_value
@@ -134,7 +136,10 @@ class OrderManager:
         min_cost = get_min_cost(symbol)
 
         # P1修复: 统一使用 floor 向下取整，防止 round 向上取整导致超出可用保证金
-        quantity = math.floor(raw_quantity / step) * step
+        if not math.isfinite(step) or step <= 0:
+            raise ValueError(f'{symbol} invalid step_size: {step}')
+        quotient = raw_quantity / step
+        quantity = math.floor(quotient + 1e-9 * max(1.0, abs(quotient))) * step
         quantity = round(quantity, 8)  # 浮点精度保护
 
         # 最小数量检查

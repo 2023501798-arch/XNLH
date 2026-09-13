@@ -35,7 +35,7 @@ def parse_entry_dt(entry_time):
 
 
 def evaluate_exit(direction, price, entry_price, peak_price,
-                  stop_price=None, trailing_pct=0.015, take_profit_pct=0.15,
+                  stop_price=None, trailing_pct=0.015, take_profit_pct=0.08,
                   entry_time=None, max_hold_hours=3, now_utc=None,
                   be_threshold=0.0, be_buffer=0.002):
     """单持仓出场判定 (支持三段式保本状态机)。

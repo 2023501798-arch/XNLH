@@ -1,0 +1,1143 @@
+{
+  "generated_utc": "2026-09-13T03:14:35Z",
+  "source": "quant/scripts/audit_hl_liquidity.py (T-03)",
+  "gates": {
+    "max_spread_bps": 20.0,
+    "min_depth_usd": 2000.0,
+    "depth_levels": 5,
+    "taker_usd": 1000.0,
+    "max_slippage_pct": 0.15
+  },
+  "total_audited": 89,
+  "pass_count": 47,
+  "symbols": {
+    "SKHX": {
+      "hl_coin": "xyz:SKHX",
+      "metrics": {
+        "mid_px": 1335.65,
+        "spread_bps": 2.2461,
+        "bid_depth_usd": 201122.9,
+        "ask_depth_usd": 60161.97,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SKHX",
+        "api_name": "xyz:SKHX",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SNDK": {
+      "hl_coin": "xyz:SNDK",
+      "metrics": {
+        "mid_px": 1624.25,
+        "spread_bps": 0.6157,
+        "bid_depth_usd": 109798.06,
+        "ask_depth_usd": 150253.14,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SNDK",
+        "api_name": "xyz:SNDK",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MU": {
+      "hl_coin": "xyz:MU",
+      "metrics": {
+        "mid_px": 967.01,
+        "spread_bps": 0.2068,
+        "bid_depth_usd": 29808.66,
+        "ask_depth_usd": 4393.24,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-MU",
+        "api_name": "xyz:MU",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "HOOD": {
+      "hl_coin": "xyz:HOOD",
+      "metrics": {
+        "mid_px": 111.35499999999999,
+        "spread_bps": 0.898,
+        "bid_depth_usd": 30260.16,
+        "ask_depth_usd": 19582.94,
+        "slippage_pct": 0.007286
+      },
+      "precision": {
+        "name": "XYZ-HOOD",
+        "api_name": "xyz:HOOD",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "CRCL": {
+      "hl_coin": "xyz:CRCL",
+      "metrics": {
+        "mid_px": 91.3245,
+        "spread_bps": 1.6425,
+        "bid_depth_usd": 19181.32,
+        "ask_depth_usd": 4079.89,
+        "slippage_pct": 0.011557
+      },
+      "precision": {
+        "name": "XYZ-CRCL",
+        "api_name": "xyz:CRCL",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "DRAM": {
+      "hl_coin": "xyz:DRAM",
+      "metrics": {
+        "mid_px": 58.199,
+        "spread_bps": 1.0309,
+        "bid_depth_usd": 7559.4,
+        "ask_depth_usd": 4510.98,
+        "slippage_pct": 0.003096
+      },
+      "precision": {
+        "name": "XYZ-DRAM",
+        "api_name": "xyz:DRAM",
+        "dex": "xyz",
+        "szDecimals": 1,
+        "price_decimals": 5,
+        "step_size": 0.1,
+        "tick_size": 1e-05,
+        "min_sz": 0.1,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SPCX": {
+      "hl_coin": "xyz:SPCX",
+      "metrics": {
+        "mid_px": 150.135,
+        "spread_bps": 0.6661,
+        "bid_depth_usd": 49147.89,
+        "ask_depth_usd": 61961.44,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SPCX",
+        "api_name": "xyz:SPCX",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "NVDA": {
+      "hl_coin": "xyz:NVDA",
+      "metrics": {
+        "mid_px": 217.68,
+        "spread_bps": 0.9188,
+        "bid_depth_usd": 83358.51,
+        "ask_depth_usd": 58683.47,
+        "slippage_pct": 0.001781
+      },
+      "precision": {
+        "name": "XYZ-NVDA",
+        "api_name": "xyz:NVDA",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SKHY": {
+      "hl_coin": "xyz:SKHY",
+      "metrics": {
+        "mid_px": 186.97,
+        "spread_bps": 1.0697,
+        "bid_depth_usd": 47974.38,
+        "ask_depth_usd": 89486.48,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SKHY",
+        "api_name": "xyz:SKHY",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "INTC": {
+      "hl_coin": "xyz:INTC",
+      "metrics": {
+        "mid_px": 101.535,
+        "spread_bps": 0.9849,
+        "bid_depth_usd": 41410.46,
+        "ask_depth_usd": 36825.26,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-INTC",
+        "api_name": "xyz:INTC",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SMSN": {
+      "hl_coin": "xyz:SMSN",
+      "metrics": {
+        "mid_px": 192.39499999999998,
+        "spread_bps": 1.5593,
+        "bid_depth_usd": 10688.99,
+        "ask_depth_usd": 18639.77,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SMSN",
+        "api_name": "xyz:SMSN",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "TSLA": {
+      "hl_coin": "xyz:TSLA",
+      "metrics": {
+        "mid_px": 367.29499999999996,
+        "spread_bps": 0.8168,
+        "bid_depth_usd": 7819.32,
+        "ask_depth_usd": 15438.11,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-TSLA",
+        "api_name": "xyz:TSLA",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MSTR": {
+      "hl_coin": "xyz:MSTR",
+      "metrics": {
+        "mid_px": 130.23000000000002,
+        "spread_bps": 1.5357,
+        "bid_depth_usd": 27655.29,
+        "ask_depth_usd": 42028.01,
+        "slippage_pct": 0.00052
+      },
+      "precision": {
+        "name": "XYZ-MSTR",
+        "api_name": "xyz:MSTR",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "EWY": {
+      "hl_coin": "xyz:EWY",
+      "metrics": {
+        "mid_px": 188.245,
+        "spread_bps": 0.5312,
+        "bid_depth_usd": 14560.61,
+        "ask_depth_usd": 12648.32,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-EWY",
+        "api_name": "xyz:EWY",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "GOOGL": {
+      "hl_coin": "xyz:GOOGL",
+      "metrics": {
+        "mid_px": 341.28499999999997,
+        "spread_bps": 0.293,
+        "bid_depth_usd": 15202.0,
+        "ask_depth_usd": 6905.48,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-GOOGL",
+        "api_name": "xyz:GOOGL",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SOXL": {
+      "hl_coin": "xyz:SOXL",
+      "metrics": {
+        "mid_px": 121.14500000000001,
+        "spread_bps": 0.8255,
+        "bid_depth_usd": 6308.86,
+        "ask_depth_usd": 51714.86,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SOXL",
+        "api_name": "xyz:SOXL",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "COIN": {
+      "hl_coin": "xyz:COIN",
+      "metrics": {
+        "mid_px": 175.365,
+        "spread_bps": 0.5702,
+        "bid_depth_usd": 12965.4,
+        "ask_depth_usd": 4620.04,
+        "slippage_pct": 0.005492
+      },
+      "precision": {
+        "name": "XYZ-COIN",
+        "api_name": "xyz:COIN",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "META": {
+      "hl_coin": "xyz:META",
+      "metrics": {
+        "mid_px": 648.745,
+        "spread_bps": 0.4624,
+        "bid_depth_usd": 7937.1,
+        "ask_depth_usd": 6237.43,
+        "slippage_pct": 0.000785
+      },
+      "precision": {
+        "name": "XYZ-META",
+        "api_name": "xyz:META",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MSFT": {
+      "hl_coin": "xyz:MSFT",
+      "metrics": {
+        "mid_px": 495.485,
+        "spread_bps": 1.0091,
+        "bid_depth_usd": 7923.48,
+        "ask_depth_usd": 12422.41,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-MSFT",
+        "api_name": "xyz:MSFT",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "AAPL": {
+      "hl_coin": "xyz:AAPL",
+      "metrics": {
+        "mid_px": 333.265,
+        "spread_bps": 0.9002,
+        "bid_depth_usd": 13765.98,
+        "ask_depth_usd": 16507.6,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-AAPL",
+        "api_name": "xyz:AAPL",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MRVL": {
+      "hl_coin": "xyz:MRVL",
+      "metrics": {
+        "mid_px": 232.635,
+        "spread_bps": 1.2896,
+        "bid_depth_usd": 3300.54,
+        "ask_depth_usd": 49310.58,
+        "slippage_pct": 0.002838
+      },
+      "precision": {
+        "name": "XYZ-MRVL",
+        "api_name": "xyz:MRVL",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "AMZN": {
+      "hl_coin": "xyz:AMZN",
+      "metrics": {
+        "mid_px": 256.84000000000003,
+        "spread_bps": 0.7787,
+        "bid_depth_usd": 9777.92,
+        "ask_depth_usd": 20435.53,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-AMZN",
+        "api_name": "xyz:AMZN",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "ORCL": {
+      "hl_coin": "xyz:ORCL",
+      "metrics": {
+        "mid_px": 150.765,
+        "spread_bps": 0.6633,
+        "bid_depth_usd": 3598.64,
+        "ask_depth_usd": 12903.23,
+        "slippage_pct": 0.005147
+      },
+      "precision": {
+        "name": "XYZ-ORCL",
+        "api_name": "xyz:ORCL",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "CXMT": {
+      "hl_coin": "xyz:CXMT",
+      "metrics": {
+        "mid_px": 8.302150000000001,
+        "spread_bps": 4.6976,
+        "bid_depth_usd": 5432.04,
+        "ask_depth_usd": 2437.52,
+        "slippage_pct": 0.00239
+      },
+      "precision": {
+        "name": "XYZ-CXMT",
+        "api_name": "xyz:CXMT",
+        "dex": "xyz",
+        "szDecimals": 1,
+        "price_decimals": 5,
+        "step_size": 0.1,
+        "tick_size": 1e-05,
+        "min_sz": 0.1,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "AMD": {
+      "hl_coin": "xyz:AMD",
+      "metrics": {
+        "mid_px": 514.11,
+        "spread_bps": 1.1671,
+        "bid_depth_usd": 12191.44,
+        "ask_depth_usd": 3354.39,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-AMD",
+        "api_name": "xyz:AMD",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "PLTR": {
+      "hl_coin": "xyz:PLTR",
+      "metrics": {
+        "mid_px": 167.57,
+        "spread_bps": 1.1935,
+        "bid_depth_usd": 2570.68,
+        "ask_depth_usd": 3704.41,
+        "slippage_pct": 0.00181
+      },
+      "precision": {
+        "name": "XYZ-PLTR",
+        "api_name": "xyz:PLTR",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "LITE": {
+      "hl_coin": "xyz:LITE",
+      "metrics": {
+        "mid_px": 926.5999999999999,
+        "spread_bps": 1.5109,
+        "bid_depth_usd": 5916.96,
+        "ask_depth_usd": 3319.61,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-LITE",
+        "api_name": "xyz:LITE",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "RKLB": {
+      "hl_coin": "xyz:RKLB",
+      "metrics": {
+        "mid_px": 63.0115,
+        "spread_bps": 2.3805,
+        "bid_depth_usd": 4181.76,
+        "ask_depth_usd": 3498.84,
+        "slippage_pct": 0.00397
+      },
+      "precision": {
+        "name": "XYZ-RKLB",
+        "api_name": "xyz:RKLB",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "CBRS": {
+      "hl_coin": "xyz:CBRS",
+      "metrics": {
+        "mid_px": 191.065,
+        "spread_bps": 2.6169,
+        "bid_depth_usd": 4064.72,
+        "ask_depth_usd": 4693.79,
+        "slippage_pct": 0.004596
+      },
+      "precision": {
+        "name": "XYZ-CBRS",
+        "api_name": "xyz:CBRS",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "EWJ": {
+      "hl_coin": "xyz:EWJ",
+      "metrics": {
+        "mid_px": 98.309,
+        "spread_bps": 6.1032,
+        "bid_depth_usd": 2671.48,
+        "ask_depth_usd": 2229.79,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-EWJ",
+        "api_name": "xyz:EWJ",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MRNA": {
+      "hl_coin": "xyz:MRNA",
+      "metrics": {
+        "mid_px": 144.39999999999998,
+        "spread_bps": 6.9252,
+        "bid_depth_usd": 13090.87,
+        "ask_depth_usd": 10112.87,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-MRNA",
+        "api_name": "xyz:MRNA",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "BABA": {
+      "hl_coin": "xyz:BABA",
+      "metrics": {
+        "mid_px": 109.74000000000001,
+        "spread_bps": 1.8225,
+        "bid_depth_usd": 3665.73,
+        "ask_depth_usd": 2522.34,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-BABA",
+        "api_name": "xyz:BABA",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SMH": {
+      "hl_coin": "xyz:SMH",
+      "metrics": {
+        "mid_px": 567.675,
+        "spread_bps": 10.041,
+        "bid_depth_usd": 3364.97,
+        "ask_depth_usd": 3014.47,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SMH",
+        "api_name": "xyz:SMH",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "KORU": {
+      "hl_coin": "xyz:KORU",
+      "metrics": {
+        "mid_px": 23.021,
+        "spread_bps": 1.7375,
+        "bid_depth_usd": 4076.14,
+        "ask_depth_usd": 22119.4,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-KORU",
+        "api_name": "xyz:KORU",
+        "dex": "xyz",
+        "szDecimals": 1,
+        "price_decimals": 5,
+        "step_size": 0.1,
+        "tick_size": 1e-05,
+        "min_sz": 0.1,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "ARM": {
+      "hl_coin": "xyz:ARM",
+      "metrics": {
+        "mid_px": 266.21500000000003,
+        "spread_bps": 1.8782,
+        "bid_depth_usd": 297564.51,
+        "ask_depth_usd": 2684.02,
+        "slippage_pct": 0.006498
+      },
+      "precision": {
+        "name": "XYZ-ARM",
+        "api_name": "xyz:ARM",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "TSM": {
+      "hl_coin": "xyz:TSM",
+      "metrics": {
+        "mid_px": 430.815,
+        "spread_bps": 0.2321,
+        "bid_depth_usd": 3058.92,
+        "ask_depth_usd": 7906.86,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-TSM",
+        "api_name": "xyz:TSM",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "QCOM": {
+      "hl_coin": "xyz:QCOM",
+      "metrics": {
+        "mid_px": 180.95499999999998,
+        "spread_bps": 2.7631,
+        "bid_depth_usd": 3309.92,
+        "ask_depth_usd": 3217.79,
+        "slippage_pct": 0.037381
+      },
+      "precision": {
+        "name": "XYZ-QCOM",
+        "api_name": "xyz:QCOM",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "HYUNDAI": {
+      "hl_coin": "xyz:HYUNDAI",
+      "metrics": {
+        "mid_px": 284.94,
+        "spread_bps": 6.3171,
+        "bid_depth_usd": 2332.34,
+        "ask_depth_usd": 2215.87,
+        "slippage_pct": 0.007244
+      },
+      "precision": {
+        "name": "XYZ-HYUNDAI",
+        "api_name": "xyz:HYUNDAI",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "LLY": {
+      "hl_coin": "xyz:LLY",
+      "metrics": {
+        "mid_px": 1116.75,
+        "spread_bps": 4.4773,
+        "bid_depth_usd": 2756.45,
+        "ask_depth_usd": 2207.53,
+        "slippage_pct": 0.009322
+      },
+      "precision": {
+        "name": "XYZ-LLY",
+        "api_name": "xyz:LLY",
+        "dex": "xyz",
+        "szDecimals": 4,
+        "price_decimals": 2,
+        "step_size": 0.0001,
+        "tick_size": 0.01,
+        "min_sz": 0.0001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "IREN": {
+      "hl_coin": "xyz:IREN",
+      "metrics": {
+        "mid_px": 43.120000000000005,
+        "spread_bps": 7.4212,
+        "bid_depth_usd": 2809.71,
+        "ask_depth_usd": 2519.41,
+        "slippage_pct": 0.000968
+      },
+      "precision": {
+        "name": "XYZ-IREN",
+        "api_name": "xyz:IREN",
+        "dex": "xyz",
+        "szDecimals": 1,
+        "price_decimals": 5,
+        "step_size": 0.1,
+        "tick_size": 1e-05,
+        "min_sz": 0.1,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "GME": {
+      "hl_coin": "xyz:GME",
+      "metrics": {
+        "mid_px": 21.0945,
+        "spread_bps": 3.3184,
+        "bid_depth_usd": 3709.58,
+        "ask_depth_usd": 2816.46,
+        "slippage_pct": 0.050997
+      },
+      "precision": {
+        "name": "XYZ-GME",
+        "api_name": "xyz:GME",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "EWZ": {
+      "hl_coin": "xyz:EWZ",
+      "metrics": {
+        "mid_px": 38.018,
+        "spread_bps": 11.0474,
+        "bid_depth_usd": 3310.68,
+        "ask_depth_usd": 4873.99,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-EWZ",
+        "api_name": "xyz:EWZ",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "USAR": {
+      "hl_coin": "xyz:USAR",
+      "metrics": {
+        "mid_px": 15.686,
+        "spread_bps": 5.1001,
+        "bid_depth_usd": 3561.91,
+        "ask_depth_usd": 4052.87,
+        "slippage_pct": 0.018877
+      },
+      "precision": {
+        "name": "XYZ-USAR",
+        "api_name": "xyz:USAR",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "AMAT": {
+      "hl_coin": "xyz:AMAT",
+      "metrics": {
+        "mid_px": 455.28499999999997,
+        "spread_bps": 3.7339,
+        "bid_depth_usd": 3600.0,
+        "ask_depth_usd": 7278.82,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-AMAT",
+        "api_name": "xyz:AMAT",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "RIVN": {
+      "hl_coin": "xyz:RIVN",
+      "metrics": {
+        "mid_px": 15.960999999999999,
+        "spread_bps": 10.0244,
+        "bid_depth_usd": 9566.79,
+        "ask_depth_usd": 2834.3,
+        "slippage_pct": 0.071679
+      },
+      "precision": {
+        "name": "XYZ-RIVN",
+        "api_name": "xyz:RIVN",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "MAGS": {
+      "hl_coin": "xyz:MAGS",
+      "metrics": {
+        "mid_px": 69.65549999999999,
+        "spread_bps": 9.0445,
+        "bid_depth_usd": 11696.69,
+        "ask_depth_usd": 3006.42,
+        "slippage_pct": 0.002148
+      },
+      "precision": {
+        "name": "XYZ-MAGS",
+        "api_name": "xyz:MAGS",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "XLE": {
+      "hl_coin": "xyz:XLE",
+      "metrics": {
+        "mid_px": 64.7315,
+        "spread_bps": 1.6993,
+        "bid_depth_usd": 2041.23,
+        "ask_depth_usd": 2132.91,
+        "slippage_pct": 0.025121
+      },
+      "precision": {
+        "name": "XYZ-XLE",
+        "api_name": "xyz:XLE",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    }
+  }
+}

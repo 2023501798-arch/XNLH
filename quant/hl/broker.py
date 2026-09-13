@@ -628,11 +628,13 @@ class HyperliquidBroker:
                             order.exchange_order_id = query_res.get("id") or order.exchange_order_id
                             order.filled_price = query_res.get("average") or order.price
                             order.filled_quantity = query_res.get("filled", order.quantity)
+                            if isinstance(query_res.get('fee'), dict) and query_res['fee'].get('cost') is not None:
+                                order.fee = float(query_res['fee']['cost'])
                             logger.info(
                                 f"  [HL Broker] Duplicate/Timeout resolved via Cloid query: FILLED @ {order.filled_price}"
                             )
                             return None
-                        elif q_status == "open":
+                        elif q_status in ('open', 'fill_pending'):
                             order.status = OrderStatus.SUBMITTED
                             order.exchange_order_id = query_res.get("id") or order.exchange_order_id
                             logger.info(f"  [HL Broker] Order confirmed open on exchange (OID={order.exchange_order_id})")
@@ -900,8 +902,9 @@ class HyperliquidBroker:
             if not res or not isinstance(res, dict):
                 return None
 
-            order_data = res.get("order", {}).get("order", {})
-            status_str = str(res.get("status", "")).lower()
+            envelope = res.get('order', {})
+            order_data = envelope.get('order', {})
+            status_str = str(envelope.get('status') or res.get('status', '')).lower()
 
             # 状态映射归一化: closed (filled) | open | canceled
             normalized_status = (
@@ -912,39 +915,51 @@ class HyperliquidBroker:
 
             oid = order_data.get("oid")
             avg_px = None
-            filled_sz = float(order_data.get("origSz", 0.0)) if normalized_status == "closed" else 0.0
+            filled_sz = 0.0
+            fill_fee = None
+            expected_sz = float(order_data.get('origSz') or 0.0)
+            if normalized_status == 'canceled':
+                expected_sz = max(0.0, expected_sz - float(order_data.get('sz') or 0.0))
+            elif normalized_status == 'open':
+                expected_sz = 0.0
 
-            if normalized_status == "closed" and oid:
+            if oid and (normalized_status == 'closed' or expected_sz > 0):
                 try:
                     raw_fills = self.info.user_fills(self.account_address)
                     if isinstance(raw_fills, list):
-                        matching = [f for f in raw_fills if str(f.get("oid", "")) == str(oid)]
+                        matching = []
+                        seen = set()
+                        for f in raw_fills:
+                            if str(f.get('oid', '')) != str(oid):
+                                continue
+                            identity = f.get('tid') or (f.get('hash'), f.get('time'), f.get('sz'), f.get('px'))
+                            if identity in seen:
+                                continue
+                            seen.add(identity)
+                            matching.append(f)
                         if matching:
                             total_cost = sum(float(f.get("px", 0.0)) * float(f.get("sz", 0.0)) for f in matching)
                             total_sz = sum(float(f.get("sz", 0.0)) for f in matching)
                             if total_sz > 0:
                                 avg_px = total_cost / total_sz
                                 filled_sz = total_sz
+                                fill_fee = (sum(float(f['fee']) for f in matching)
+                                            if all(f.get('fee') is not None for f in matching) else None)
                 except Exception as fill_err:
                     logger.warning(f"  [HL Broker] query user_fills for oid {oid} failed: {fill_err}")
 
-            # 兜底防御 (T-48): 若 user_fills 尚未抓到，优先取实时市价 get_price 兜底，绝不默认取带 5% IOC 缓冲的 limitPx
-            if avg_px is None and normalized_status == "closed":
-                try:
-                    cur_px = self.get_price(symbol)
-                    if cur_px and float(cur_px) > 0:
-                        avg_px = float(cur_px)
-                except Exception:
-                    pass
-                if avg_px is None and order_data.get("limitPx"):
-                    avg_px = float(order_data.get("limitPx", 0.0))
-
+            import math
+            fill_confirmed = (avg_px is not None and math.isfinite(avg_px) and avg_px > 0
+                              and math.isfinite(filled_sz) and filled_sz > 0
+                              and expected_sz > 0 and math.isclose(filled_sz, expected_sz, rel_tol=1e-8, abs_tol=1e-9))
+            if normalized_status == 'closed' or (normalized_status == 'canceled' and expected_sz > 0):
+                normalized_status = 'closed' if fill_confirmed else 'fill_pending'
             return {
-                "id": str(oid or ""),
-                "status": normalized_status,
-                "average": avg_px,
-                "filled": filled_sz,
-                "fee": None,
+                'id': str(oid or ''), 'status': normalized_status,
+                'exchange_status': status_str, 'fill_confirmed': fill_confirmed,
+                'price_source': 'user_fills' if fill_confirmed else 'unconfirmed',
+                'average': avg_px if fill_confirmed else None,
+                'filled': filled_sz, 'fee': {'cost': fill_fee} if fill_fee is not None else None,
             }
         except Exception as e:
             logger.warning(f"  [HL Broker] fetch_order_by_client_id failed for {client_oid}: {e}")
@@ -1002,6 +1017,8 @@ class HyperliquidBroker:
                     fee_cost = float(fee_raw or 0.0)
                 trades.append({
                     "id": str(fill.get("tid") or fill.get("hash") or ""),
+                    "order": str(fill['oid']) if fill.get('oid') is not None else None,
+                    "info": dict(fill),
                     "timestamp": int(fill.get("time") or 0),
                     "price": float(fill.get("px") or 0.0),
                     "amount": float(fill.get("sz") or 0.0),
@@ -1016,6 +1033,64 @@ class HyperliquidBroker:
         if limit and len(trades) > int(limit):
             trades = trades[: int(limit)]
         return trades
+
+    def fetch_funding_rate_history(self, symbol: str, start_ms: int, end_ms: int) -> List[Dict[str, Any]]:
+        """Return actual account funding settlements in (entry, exit].
+
+        fundingPaid is a cost: positive means paid, negative means received.
+        Never reconstruct account cashflow from rate * entry notional.
+        """
+        import math
+
+        if self.info is None:
+            raise RuntimeError('Info client not available for funding history')
+        start_ms, end_ms = int(start_ms), int(end_ms)
+        if end_ms <= start_ms:
+            return []
+        coin = symbol if ':' in symbol else self._to_api_name(symbol)
+        cursor = start_ms
+        seen = set()
+        settlements = []
+        for _ in range(100):
+            page = self.info.user_funding_history(self.account_address, cursor, end_ms)
+            if not isinstance(page, list):
+                raise ValueError('Invalid userFunding response (expected list)')
+            max_ts = cursor - 1
+            for item in page:
+                ts = int(item['time'])
+                max_ts = max(max_ts, ts)
+                delta = item['delta']
+                if delta.get('coin') != coin or not start_ms < ts <= end_ms:
+                    continue
+                paid = -float(delta['usdc'])
+                rate = float(delta.get('fundingRate', 0))
+                if not math.isfinite(paid) or not math.isfinite(rate):
+                    raise ValueError('Non-finite funding settlement')
+                identity = (str(item.get('hash', '')), ts, coin, paid)
+                if identity in seen:
+                    continue
+                seen.add(identity)
+                settlements.append({'timestamp': ts, 'symbol': symbol,
+                                    'fundingRate': rate, 'fundingPaid': paid})
+            if len(page) < 500 or max_ts >= end_ms:
+                return sorted(settlements, key=lambda row: row['timestamp'])
+            # Keep the boundary timestamp in the next page; dedup above avoids
+            # double charging settlements returned on both pages.
+            if max_ts <= cursor:
+                raise RuntimeError('Funding pagination did not advance; refusing partial history')
+            cursor = max_ts
+        raise RuntimeError('Funding history pagination limit exceeded')
+
+    def fetch_order_metadata(self, symbol: str, order_id: str) -> Dict[str, Any]:
+        """Read the actual order type for exit attribution; unknown stays unknown."""
+        if self.info is None:
+            return {}
+        result = self.info.query_order_by_oid(self.account_address, int(order_id))
+        data = result.get('order', {}).get('order', {}) if isinstance(result, dict) else {}
+        coin = data.get('coin')
+        if coin and coin != self._to_api_name(symbol):
+            return {}
+        return data
 
     def update_order(self, order: Order) -> bool:
         """同步并更新本地 Order 状态"""
@@ -1033,7 +1108,9 @@ class HyperliquidBroker:
                     order.status = OrderStatus.FILLED
                     order.filled_price = info.get("average") or order.filled_price
                     order.filled_quantity = info.get("filled") or order.quantity
-                elif st == "open":
+                    if isinstance(info.get('fee'), dict) and info['fee'].get('cost') is not None:
+                        order.fee = float(info['fee']['cost'])
+                elif st in ('open', 'fill_pending'):
                     order.status = OrderStatus.SUBMITTED
                 elif st == "canceled":
                     order.status = OrderStatus.CANCELLED

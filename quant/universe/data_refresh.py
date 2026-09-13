@@ -214,6 +214,33 @@ def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
     return total_new, failed
 
 
+def audit_hourly_grid(timestamps, start, end):
+    """Read-only 24/7 feed continuity audit on [start, end) UTC hourly opens.
+
+    Missing feed samples are not automatically imputed as zero-volume bars.
+    Venue/session-specific expected grids must be chosen by the caller.
+    """
+    import pandas as pd
+    start, end = pd.Timestamp(start), pd.Timestamp(end)
+    start = start.tz_localize('UTC') if start.tzinfo is None else start.tz_convert('UTC')
+    end = end.tz_localize('UTC') if end.tzinfo is None else end.tz_convert('UTC')
+    if start >= end or start != start.floor('h') or end != end.floor('h'):
+        raise ValueError('grid bounds must be ordered UTC hour boundaries')
+    parsed = pd.to_datetime(list(timestamps), utc=True, format='mixed', errors='coerce')
+    valid = parsed.dropna()
+    expected = pd.date_range(start, end, freq='h', inclusive='left')
+    missing = expected.difference(valid)
+    return {'ok': not len(missing) and not parsed.isna().any()
+                  and not valid.duplicated().any() and not (valid >= end).any()
+                  and not (valid != valid.floor('h')).any(),
+            'missing': [value.isoformat() for value in missing],
+            'invalid_count': int(parsed.isna().sum()),
+            'duplicate_count': int(valid.duplicated().sum()),
+            'unclosed_or_future_count': int((valid >= end).sum()),
+            'off_grid_count': int((valid != valid.floor('h')).sum()),
+            'coverage': (len(expected) - len(missing)) / len(expected)}
+
+
 def assert_fresh(max_age_hours=36, db_path=None, listed=None, interval='1h'):
     """全部在市标的 1H 数据必须 ≤ max_age_hours, 否则抛异常 (调用方中止选股)。
 
@@ -245,8 +272,8 @@ def assert_fresh(max_age_hours=36, db_path=None, listed=None, interval='1h'):
                 try:
                     last_dt = datetime.strptime(last_ts_str, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
                     age_h = (now_utc - last_dt).total_seconds() / 3600.0
-                    if age_h > max_age_hours:
-                        stale.append((sym, f"{last_ts_str} ({age_h:.1f}h)"))
+                    if age_h < 0 or age_h > max_age_hours:
+                        stale.append((sym, f"{last_ts_str} (age={age_h:.1f}h; future/stale)"))
                 except Exception:
                     stale.append((sym, f"解析异常 {last_ts_str}"))
         elif 'ohlcv' in tables:
@@ -263,6 +290,8 @@ def assert_fresh(max_age_hours=36, db_path=None, listed=None, interval='1h'):
             for s, t in rows:
                 ts_str = (datetime.fromtimestamp(t / 1000, tz=timezone.utc).strftime('%m-%d %H:%M')) if t else '无数据'
                 stale.append((s, ts_str))
+        else:
+            raise RuntimeError('No supported OHLCV table; freshness cannot be verified')
     finally:
         conn.close()
 
@@ -357,7 +386,7 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
                         .replace(tzinfo=timezone.utc).timestamp() * 1000)
                 else:
                     last_ms = None
-                start = last_ms + 1 if last_ms else None
+                start = max(0, last_ms - 200 * 3600 * 1000) if last_ms else None
                 new_rows = []
                 for _page in range(max_pages):
                     rows = _fetch(sym + 'USDT', interval, start)
@@ -367,7 +396,9 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
                         ot = int(k[0])
                         if ot + iv_ms > now_ms:   # forming bar 不入库
                             continue
-                        if last_ms and ot <= last_ms:
+                        # Re-upsert the bounded overlap window, including old
+                        # timestamps: otherwise a middle gap can never be filled.
+                        if last_ms and ot < last_ms - 200 * 3600 * 1000:
                             continue
                         ts_str = datetime.fromtimestamp(
                             ot / 1000, tz=timezone.utc).strftime(
@@ -380,12 +411,16 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
                     start = int(rows[-1][0]) + 1
                     time.sleep(PAGE_SLEEP)
                 if new_rows:
+                    existing = {r[0] for r in conn.execute(
+                        'SELECT ts FROM ohlcv_1h WHERE symbol=? AND ts>=? AND ts<=?',
+                        (sym, min(r[0] for r in new_rows), max(r[0] for r in new_rows)))}
+                    inserted = len({r[0] for r in new_rows} - existing)
                     conn.executemany(
                         'INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, '
                         'high, low, close, volume) VALUES (?,?,?,?,?,?,?)',
                         new_rows)
-                    conn.commit()   # 按标的提交 — 崩溃只丢当标的, 幂等可续
-                    total_new += len(new_rows)
+                    conn.commit()   # Per-symbol transaction, including bounded gap repair.
+                    total_new += inserted
                 if verbose and (i % 30 == 0 or i == len(syms)):
                     print(f'  [alpha_os] {i}/{len(syms)} 标的, 累计新增 {total_new} 根')
             except Exception as e:

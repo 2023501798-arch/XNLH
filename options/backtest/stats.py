@@ -95,7 +95,7 @@ class BacktestStats:
         returns = self.equity.pct_change().dropna()
 
         # 最大回撤
-        peak = self.equity.expanding().max()
+        peak = self.equity.cummax().clip(lower=self.initial_capital)
         drawdown = self.equity - peak
         max_drawdown = drawdown.min()
         max_drawdown_pct = (
@@ -119,10 +119,10 @@ class BacktestStats:
         days = (self.equity.index[-1] - self.equity.index[0]).days
         calmar = 0.0
         if days > 0 and max_drawdown != 0:
-            ratio = self.equity.iloc[-1] / self.equity.iloc[0]
+            ratio = self.equity.iloc[-1] / self.initial_capital
             if ratio > 0:
                 annual_return = ratio ** (365.0 / days) - 1
-                calmar = abs(annual_return / (max_drawdown_pct / 100))
+                calmar = annual_return / abs(max_drawdown_pct / 100)
 
         # 总收益率
         total_return_pct = (

@@ -47,7 +47,7 @@ async function fetchPositionMonitor() {
   // P-realtime (2026-08-25): 浏览器直连币安 WS 的实时价优先覆盖 —
   //   aggTrade 逐笔级推送, 数字真·实时跳动; 连不上时此对象为空, 自动回退轮询价。
   //   只接管 last (aggTrade 无 change_24h), 其余字段保留轮询源值。
-  for (const k in LIVE_WS_PRICES) {
+  for (const k of freshLivePriceKeys()) {
     if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
     DATA.prices[k].last = LIVE_WS_PRICES[k].last;
   }
@@ -316,7 +316,7 @@ function renderMarkets() {
         <thead>
           <tr>
             <th>标的与权重</th>
-            <th>最新标记价</th>
+            <th>参考报价 / 来源</th>
             <th>24H 涨跌</th>
             <th>量能异动</th>
             <th>24H 迷你走势</th>
@@ -333,7 +333,11 @@ function renderMarkets() {
     const live = DATA.prices[sym];
     const rad = marketRadarData.find(r => r.symbol === sym) || {};
     const price = (live && live.last) || rad.price || 0;
-    const chg24 = live ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : 0);
+    const chg24 = live && live.change_24h != null ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : 0);
+    const quoteLabel = live && live.source === 'persisted_1h_candle'
+      ? ((live.venue || '未知来源') + ' · 1H参考' + (live.stale ? ' · 陈旧' : ''))
+      : (live && live.venue ? live.venue : '来源待核');
+    const quoteNote = esc(quoteLabel + (live && live.event_time ? ' · ' + live.event_time : ''));
 
     let priceFlash = '';
     const prev = prevPrices[sym];
@@ -420,7 +424,8 @@ function renderMarkets() {
             ${surgeHTML}
           </div>
           <div style="text-align:right">
-            <span class="matrix-price ${priceFlash}">${price > 0 ? fmtPrice(price) : '--'}</span>
+            <span class="matrix-price ${priceFlash}" title="${quoteNote}">${price > 0 ? fmtPrice(price) : '--'}</span>
+            <div style="font-size:9px;color:var(--text3)">${esc(quoteLabel)}</div>
             <span class="matrix-chg ${chg24 >= 0 ? 'pos' : 'neg'}" style="margin-left:4px">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span>
           </div>
         </div>
@@ -1249,7 +1254,22 @@ let prevPositions = {};
 // 失败自动静默回退轮询价 (8s 无消息判定), 不重试避免刷屏。
 let LIVE_WS_PRICES = {};
 let _liveWsStarted = false;
+function freshLivePriceKeys() {
+  if (!DATA.config || DATA.config.exchange !== 'binance') return [];
+  const now = Date.now();
+  return Object.keys(LIVE_WS_PRICES).filter(k => {
+    const quote = LIVE_WS_PRICES[k];
+    return quote.venue === 'binance' && now - quote.recv_time >= 0 &&
+      now - quote.recv_time <= 8000 && now - quote.event_time >= 0 && now - quote.event_time <= 8000 &&
+      Number.isFinite(quote.last) && quote.last > 0;
+  });
+}
 function startLiveWS() {
+  // Venue must be explicitly confirmed; missing config is not Binance.
+  if (!DATA.config || DATA.config.exchange !== 'binance') {
+    LIVE_WS_PRICES = {};
+    return;
+  }
   if (_liveWsStarted) return;
   const syms = poolSyms();
   if (!syms || !syms.length) return;
@@ -1266,12 +1286,12 @@ function startLiveWS() {
       got = true;
       const d = JSON.parse(ev.data).data;
       if (d && d.s && d.p) {
-        LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), change_24h: (LIVE_WS_PRICES[d.s.replace('USDT', '')] || {}).change_24h || 0 };
+        LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
       }
     } catch (e) { /* 单条坏消息忽略 */ }
   };
   ws.onerror = function () { /* 静默回退轮询 */ };
-  ws.onclose = function () { /* 静默回退轮询 */ };
+  ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
 }
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
 let positionsBaselineSet = false;
@@ -1450,7 +1470,7 @@ async function pollFast() {
       DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
       DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
       DATA.prices = pm.prices || {};
-      for (const k in LIVE_WS_PRICES) {
+      for (const k of freshLivePriceKeys()) {
         if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
         DATA.prices[k].last = LIVE_WS_PRICES[k].last;
       }

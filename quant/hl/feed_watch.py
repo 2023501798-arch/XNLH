@@ -102,25 +102,28 @@ class FeedWatcher:
                     raise
                 time.sleep(1.0 * (attempt + 1))
 
+        if raw_data is None:
+            raise requests.HTTPError(f'[Feed Watch] HTTP requests exhausted for {symbol}')
         if not isinstance(raw_data, list):
-            logger.warning(f"[Feed Watch] Unexpected candle response format for {symbol}: {raw_data}")
-            return []
+            raise ValueError(f'[Feed Watch] Invalid candle response for {symbol}: expected list')
 
+        import math
         candles = []
         for c in raw_data:
-            open_time_ms = int(c.get("t", 0))
-            dt = datetime.fromtimestamp(open_time_ms / 1000, tz=timezone.utc)
-            ts_str = dt.strftime("%Y-%m-%d %H:%M:%S")
-
-            candles.append({
-                "ts": ts_str,
-                "symbol": clean_symbol,
-                "open": float(c.get("o", 0.0)),
-                "high": float(c.get("h", 0.0)),
-                "low": float(c.get("l", 0.0)),
-                "close": float(c.get("c", 0.0)),
-                "volume": float(c.get("v", 0.0)),
-            })
+            try:
+                open_time_ms = int(c['t'])
+                values = [float(c[key]) for key in ('o', 'h', 'l', 'c', 'v')]
+                op, high, low, close, volume = values
+                if (open_time_ms < 0 or open_time_ms > now_ms or not all(math.isfinite(v) for v in values)
+                        or min(op, high, low, close) <= 0 or volume < 0
+                        or low > min(op, close) or high < max(op, close) or high < low):
+                    raise ValueError('invalid OHLCV values')
+                dt = datetime.fromtimestamp(open_time_ms / 1000, tz=timezone.utc)
+                candles.append({
+                    'ts': dt.strftime('%Y-%m-%d %H:%M:%S'), 'symbol': clean_symbol,
+                    'open': op, 'high': high, 'low': low, 'close': close, 'volume': volume})
+            except (KeyError, TypeError, ValueError, OverflowError, OSError) as exc:
+                logger.warning('[Feed Watch] Rejected malformed candle for %s: %s', symbol, exc)
 
         candles.sort(key=lambda x: x["ts"])
         return candles

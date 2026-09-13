@@ -42,6 +42,28 @@ def get_rust_version() -> str:
         return "Unknown"
 
 
+def load_runtime_breadth_windows(db_path: str):
+    """Build gates from the same current dataset and algorithm as Python.
+
+    End dates are inclusive in Rust; Python's resume date is exclusive.
+    Missing coverage is an error, not an empty list of historical gates.
+    """
+    from quant.scripts.check_breadth import load_breadth, scan_cycles
+
+    breadth, reference, _, _ = load_breadth(db_path)
+    if breadth.empty:
+        raise ValueError('Insufficient breadth coverage; refusing an unguarded Rust backtest')
+    windows = []
+    for cycle in scan_cycles(breadth, reference):
+        resume = cycle.get('resume')
+        windows.append({
+            'start': cycle['trigger'].strftime('%Y-%m-%d'),
+            'end': (resume - pd.Timedelta(days=1)).strftime('%Y-%m-%d') if resume is not None else None,
+            'trigger': cycle['trigger'].strftime('%Y-%m-%d'),
+        })
+    return windows
+
+
 def run_rust_rolling_backtest(
     db_path: str,
     pools_json_path: str,
@@ -62,19 +84,18 @@ def run_rust_rolling_backtest(
     if not is_rust_available():
         raise RuntimeError("Rust 扩展模块 quant_rs 未安装或不可用，请通过 maturin develop 编译。")
 
+    kwargs = {}
+    if breadth_gate:
+        if not getattr(quant_rs, 'supports_runtime_breadth', lambda: False)():
+            raise RuntimeError('Rust extension uses obsolete static gates; rebuild quant_rs before enabling breadth_gate')
+        kwargs['breadth_windows_json'] = json.dumps(load_runtime_breadth_windows(db_path), allow_nan=False)
     raw_json = quant_rs.run_rolling_backtest(
-        db_path,
-        pools_json_path,
-        pool_size,
-        days,
-        capital,
-        mode,
-        daily_bucket,
-        breadth_gate,
-        fee_taker,
-        fee_maker,
+        db_path, pools_json_path, pool_size, days, capital, mode,
+        daily_bucket, breadth_gate, fee_taker, fee_maker, **kwargs,
     )
     res = json.loads(raw_json)
+    res['breadth_source'] = 'runtime_db' if breadth_gate else 'disabled'
+    res['pool_source'] = str(pools_json_path)
 
     # 顶层指标字段对齐
     if 'n_pos_periods' in res and 'n_positive_periods' not in res:

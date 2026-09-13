@@ -44,18 +44,40 @@ KR_HOLIDAYS_2026 = {
 }
 
 
+def is_regular_session(market: str, now: datetime) -> bool:
+    """Research-session tag, separate from the strategy's frozen UTC windows.
+
+    Unsupported calendar years fail closed rather than claiming full coverage.
+    The bundled calendar covers full-day holidays, not early closes.
+    """
+    from zoneinfo import ZoneInfo
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    if market in ('24_7', 'CRYPTO'):
+        return True
+    if market not in ('US', 'KR'):
+        return False
+    local = now.astimezone(ZoneInfo('America/New_York' if market == 'US' else 'Asia/Seoul'))
+    if local.year != 2026 or local.weekday() >= 5:
+        return False
+    holidays = US_HOLIDAYS_2026 if market == 'US' else KR_HOLIDAYS_2026
+    if local.date() in holidays:
+        return False
+    minute = local.hour * 60 + local.minute
+    return 570 <= minute < 960 if market == 'US' else 540 <= minute < 930
+
+
 def _is_kr_symbol(symbol: str) -> bool:
     """判断标的是否归属韩股市场"""
     try:
         from trading.signal_builder import _is_korean_symbol
         return _is_korean_symbol(symbol)
     except Exception:
-        # 保底种子判断
-        base = symbol.replace("USDT", "")
-        kr_seeds = {"SAMSUNG", "SKHYNIX", "SKHY", "KORU",
-                    "HANMI", "LGELECTRONICS", "NAVER", "KODEX200", "HYUNDAI",
-                    "SAMSUNGEM"}
-        return base in kr_seeds
+        # Import the authority through its package path; never keep a second
+        # hand-maintained fallback list that can omit an active KR symbol.
+        from quant.trading.signal_builder import KR_STOCK_CODES
+        base = str(symbol).upper().split(':')[-1].removeprefix('XYZ-').removesuffix('USDT')
+        return base in KR_STOCK_CODES
 
 
 def is_market_holiday(symbol: str, target_date: Optional[date] = None) -> Tuple[bool, str]:

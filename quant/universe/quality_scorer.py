@@ -479,7 +479,7 @@ def run_scoring(eval_date: str = None):
 
     print(f"Scored: {scored}/{len(all_symbols)}")
     print(f"\nLifecycle distribution:")
-    for lc in ['RISING', 'MATURE', 'EMERGING', 'DECAYING', 'WEAK', 'UNKNOWN']:
+    for lc in ['RISING', 'MATURE', 'EMERGING', 'NEW', 'DECAYING', 'WEAK', 'QUARANTINE', 'UNKNOWN']:
         cnt = lifecycle_dist.get(lc, 0)
         if cnt:
             print(f"  {lc:<10s}: {cnt:>3d} {'#' * cnt}")

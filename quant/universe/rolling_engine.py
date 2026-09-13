@@ -170,7 +170,7 @@ def _empty_stats() -> dict:
 
 
 def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,
-                       cutoff_date: str = None) -> List[RollingEval]:
+                       cutoff_date: str = None, *, strategy_id='dual_mode_1h') -> List[RollingEval]:
     """
     评估单个标的的滚动表现
 
@@ -184,6 +184,8 @@ def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,
 
     返回: [RollingEval(30D), RollingEval(60D), RollingEval(90D)]
     """
+    if strategy_id != 'dual_mode_1h':
+        raise ValueError('Evaluator is dual_mode_1h only; refusing to label its results as another strategy')
     if eval_date is None:
         eval_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
 

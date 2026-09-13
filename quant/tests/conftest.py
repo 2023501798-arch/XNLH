@@ -6,7 +6,35 @@
 """
 import os
 import sys
+import tempfile
+
+# Tests import modules that initialize SQLite tables. Isolate before collection,
+# not in a fixture (fixtures run after those module-level side effects).
+_TEST_DATA = tempfile.TemporaryDirectory(prefix='xnlh-pytest-')
+os.environ['XNLH_DATA_DIR'] = _TEST_DATA.name
+os.environ['PYTHON_DOTENV_DISABLED'] = '1'
+for _name in ('HL_AGENT_PRIVATE_KEY', 'HL_MASTER_ADDRESS', 'HL_ACCOUNT_ADDRESS',
+              'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'TG_BOT_TOKEN', 'TG_CHAT_ID'):
+    os.environ.pop(_name, None)
 
 QUANT_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if QUANT_DIR not in sys.path:
-    sys.path.insert(0, QUANT_DIR)
+for _directory in (os.path.dirname(QUANT_DIR), QUANT_DIR):
+    if _directory not in sys.path:
+        sys.path.insert(0, _directory)
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _no_live_network(monkeypatch):
+    """A missed mock must never submit an order or contact a live service."""
+    import socket
+    import requests
+
+    def blocked(*args, **kwargs):
+        raise AssertionError('Live network access is forbidden in quant/tests')
+
+    monkeypatch.setattr(socket.socket, 'connect', blocked)
+    monkeypatch.setattr(socket.socket, 'connect_ex', blocked)
+    monkeypatch.setattr(requests.sessions.Session, 'request', blocked)

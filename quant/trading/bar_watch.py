@@ -44,6 +44,7 @@ class BarWatch:
             hl_api_url: HL Info API URL 覆盖 (可选)
         """
         self.sentinel = sentinel_symbol.upper()
+        self.on_new_bar = on_new_bar
         self.db_path = db_path
         self.exchange_type = (exchange_type or os.getenv('EXCHANGE_TYPE', 'binance')).lower()
         if poll_floor == 0.05 and self.exchange_type in ('hyperliquid', 'hl'):
@@ -68,8 +69,9 @@ class BarWatch:
                 try:
                     from hl.symbols import get_symbol_resolver
                     self._resolver = get_symbol_resolver()
-                except Exception:
+                except Exception as exc:
                     self._resolver = None
+                    print(f'[bar-watch] CRITICAL: HL symbol resolver unavailable; sentinel disabled: {exc}')
 
         self.prices = {}                       # 哨兵实时价 (forming close)
         self.closed_ts = None                  # 最新已见闭合bar open_ms
@@ -118,7 +120,9 @@ class BarWatch:
 
     def _fetch_sentinel_hl(self):
         """Hyperliquid L1 info: POST candleSnapshot 过去 3 小时。"""
-        api_name = self._resolver.to_api_name(self.sentinel) if self._resolver else self.sentinel
+        if self._resolver is None:
+            raise RuntimeError('HL symbol resolver unavailable; refusing an unmapped request')
+        api_name = self._resolver.to_api_name(self.sentinel)
         now_ms = int(time.time() * 1000)
         start_ms = now_ms - (3 * 3600 * 1000)
         payload = {

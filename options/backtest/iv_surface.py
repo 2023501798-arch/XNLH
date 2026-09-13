@@ -48,6 +48,11 @@ class IVSurface:
         iv_floor: float = 0.15,
         iv_cap: float = 1.50,
     ):
+        mode = IVMode(mode)
+        if not all(np.isfinite(v) for v in [flat_iv, hv_premium, smile_steepness, skew_slope, term_slope, iv_floor, iv_cap]):
+            raise ValueError('IV parameters must be finite')
+        if not 0 <= iv_floor <= iv_cap or flat_iv < 0 or hv_premium <= 0:
+            raise ValueError('Invalid IV bounds/premium')
         self.mode = mode
         self.flat_iv = flat_iv
         self.hv_premium = hv_premium
@@ -75,6 +80,10 @@ class IVSurface:
         Returns:
             年化隐含波动率
         """
+        if not all(np.isfinite(v) for v in [spot, strike, dte]) or spot <= 0 or strike <= 0 or dte < 0:
+            raise ValueError('Invalid IV query')
+        if hv is not None and (not np.isfinite(hv) or hv < 0):
+            raise ValueError('Invalid historical volatility')
         if self.mode == IVMode.FLAT:
             return self._clip(self.flat_iv)
 

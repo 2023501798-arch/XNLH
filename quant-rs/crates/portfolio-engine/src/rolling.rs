@@ -8,13 +8,14 @@ use sltp_engine::{EngineConfig, RustSLTPEngine};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
-/// 回测专用面包度门禁日期窗口定义 (静态数据化，严禁实盘 live 路径写死死日期)
+/// Historical test fixture; enabled gates require caller-provided runtime windows.
+#[cfg(test)]
 const DEFAULT_BREADTH_GATE_JSON: &str = include_str!("../data/breadth_gate_windows.json");
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct BreadthGateWindow {
     pub start: String,
-    pub end: String,
+    pub end: Option<String>,
     #[serde(default)]
     pub trigger: Option<String>,
     #[serde(default)]
@@ -24,19 +25,34 @@ pub struct BreadthGateWindow {
 impl BreadthGateWindow {
     pub fn contains(&self, dt: &DateTime<Utc>) -> bool {
         let d = dt.naive_utc().date();
-        if let (Ok(s), Ok(e)) = (
-            NaiveDate::parse_from_str(&self.start, "%Y-%m-%d"),
-            NaiveDate::parse_from_str(&self.end, "%Y-%m-%d"),
-        ) {
-            d >= s && d <= e
-        } else {
-            false
+        let Ok(start) = NaiveDate::parse_from_str(&self.start, "%Y-%m-%d") else {
+            return false;
+        };
+        let end = self.end.as_deref().map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"));
+        d >= start && match end {
+            None => true,
+            Some(Ok(end)) => d <= end,
+            Some(Err(_)) => false,
         }
     }
 }
 
+// Retained only as an explicit historical fixture, never a runtime default.
+#[cfg(test)]
 pub fn load_breadth_gate_windows() -> Vec<BreadthGateWindow> {
-    serde_json::from_str(DEFAULT_BREADTH_GATE_JSON).unwrap_or_default()
+    parse_breadth_gate_windows(DEFAULT_BREADTH_GATE_JSON).expect("invalid historical fixture")
+}
+
+pub fn parse_breadth_gate_windows(raw: &str) -> Result<Vec<BreadthGateWindow>> {
+    let windows: Vec<BreadthGateWindow> = serde_json::from_str(raw)?;
+    for window in &windows {
+        let start = NaiveDate::parse_from_str(&window.start, "%Y-%m-%d")?;
+        if let Some(end) = &window.end {
+            let end = NaiveDate::parse_from_str(end, "%Y-%m-%d")?;
+            anyhow::ensure!(end >= start, "breadth window ends before it starts");
+        }
+    }
+    Ok(windows)
 }
 
 pub fn is_in_breadth_gate(dt: &DateTime<Utc>, windows: &[BreadthGateWindow]) -> bool {
@@ -333,6 +349,7 @@ pub fn run_rolling_backtest(
         breadth_gate,
         None,
         None,
+        None,
     )
 }
 
@@ -347,10 +364,16 @@ pub fn run_rolling_backtest_with_config(
     breadth_gate: bool,
     fee_taker: Option<f64>,
     fee_maker: Option<f64>,
+    breadth_windows: Option<&[BreadthGateWindow]>,
 ) -> Result<RollingSummary> {
-    let conn = Connection::open(db_path)
-        .with_context(|| format!("无法打开 SQLite 数据库: {:?}", db_path))?;
-    let breadth_windows = load_breadth_gate_windows();
+    anyhow::ensure!(pool_size > 0 && forward_days > 0, "pool and days must be positive");
+    anyhow::ensure!(initial_capital.is_finite() && initial_capital > 0.0, "capital must be finite and positive");
+    anyhow::ensure!(matches!(mode, "benchmark" | "portfolio"), "unknown backtest mode");
+    anyhow::ensure!(!breadth_gate || breadth_windows.is_some(),
+        "breadth gate requires explicit runtime windows; use the Python bridge or --breadth-windows");
+    let breadth_windows = breadth_windows.unwrap_or(&[]);
+    let conn = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("无法只读打开 SQLite 数据库: {:?}", db_path))?;
 
     // 1. 贪心间隔过滤 (U-1 规范: 相邻 eval_date 必须 >= forward_days)
     let mut eval_dates_all: Vec<String> = pools_map.keys().cloned().collect();

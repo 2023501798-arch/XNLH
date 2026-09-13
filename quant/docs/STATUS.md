@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-13T05:00:00Z
+updated_utc: 2026-09-13T09:14:22Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,9 +15,14 @@ related:
 
 # Production Status
 
-## Baseline
-- code_commit: 107fbe4 (Seventh-round full production audit closed + market collector online)
-- production_freeze: 全仓 2.1 万行生产代码逐行审计闭环，零 P0/P1 残留；9 项 P3 排期 2026-09-19 T-16 批次；主代码完全冻结待周一首战 (Trade #1)
+## 本轮状态口径（2026-09-13）
+- local_change_status: 本地整改及隔离测试，源码指纹和实测结果见 `outputs/risk-review-20260913/verification.json`；不能由本地 HEAD 推断生产版本。
+- merged / deployed / observed: 本轮未执行；线上代码、TLS、服务参数、429、备份可恢复性和真实持仓均未重新验证。
+- release_gate: R01–R12 含部分整改与遗留阻塞，见本次修复报告。历史“零 P0/P1 残留”结论不适用于最新风险清单。
+
+## Baseline（以下为此前记录，非本轮在线复验）
+- previously_recorded_code_commit: 107fbe4 (历史生产记录；实际线上 commit 待查询)
+- production_freeze: 历史冻结声明待重新核验；本地已有未发布整改，不宣称生产无 P1
 - market_collector: xnlh-market-collector 云端活跃运行 (20 只活跃标的 1Hz L2 深度, 14 天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
 - factor: dual_mode_1h
 - exit_preset: DUAL_MODE_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
@@ -34,7 +39,7 @@ related:
 
 
 ## Gates and Guards
-- breadth_gate: ON blocks new openings when MA20 ratio < 30% (checked Tuesday 12:00 UTC)
+- breadth_gate: 以 check_breadth.py 判定为准：有效覆盖前提下，45% <= B <= 55% 且相对7日前下降至少10个百分点触发 ON；触发后先跌破30%，再首次回升，次日恢复。30% 是恢复前置条件，不是触发条件。周二管线写入镜像；当前线上状态未复验。
 - holiday_guard: NYSE/NASDAQ + KRX official holidays block new entries
 - liquidity_gate: Spread <= 20bps, top 5 depth >= $2,000, 1000U slippage <= 0.15%
 

@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Parser;
-use portfolio_engine::rolling::{run_rolling_backtest, RollingSummary};
+use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_config, RollingSummary};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -46,6 +46,10 @@ struct Args {
     #[arg(long)]
     breadth_gate: bool,
 
+    /// Explicit versioned window snapshot; required with --breadth-gate.
+    #[arg(long)]
+    breadth_windows: Option<PathBuf>,
+
     /// 以 JSON 格式输出完整总结
     #[arg(long)]
     json: bool,
@@ -83,7 +87,7 @@ fn print_report(summary: &RollingSummary, pool_size: usize, forward_days: i64, m
     println!("{}", "=".repeat(100));
     println!("  Rolling Backtest Report (Rust Supercomputing Core)");
     println!(
-        "  Mode: {} | Pool: Top {} | Window: {}D | v2.0 (SL 3%, Trail 1.5%, TP 15%, 2x, reentry_block)",
+        "  Mode: {} | Pool: Top {} | Window: {}D | v2.0 (SL 3%, Trail 1.5%, TP 8%, 2x, reentry_block)",
         mode.to_uppercase(),
         pool_size,
         forward_days
@@ -165,7 +169,10 @@ fn main() -> Result<()> {
 
     let pools = load_pools_json(&args.pools)?;
 
-    let summary = run_rolling_backtest(
+    let windows = args.breadth_windows.as_ref().map(|path| -> Result<_> {
+        parse_breadth_gate_windows(&std::fs::read_to_string(path)?)
+    }).transpose()?;
+    let summary = run_rolling_backtest_with_config(
         &args.db,
         &pools,
         args.pool,
@@ -174,6 +181,9 @@ fn main() -> Result<()> {
         &args.mode,
         args.daily_bucket,
         args.breadth_gate,
+        None,
+        None,
+        windows.as_deref(),
     )?;
 
     let elapsed = t0.elapsed();

@@ -327,10 +327,17 @@ def test_broker_cloid_recovery_on_timeout():
     order = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=10.0)
     broker.submit_order(order, max_retries=1)
 
-    # 验证订单状态被成功拯救为 FILLED，且未被标记为 REJECTED
-    assert order.status == OrderStatus.FILLED
+    # Filled status without fills is not a confirmed execution price.
+    assert order.status == OrderStatus.SUBMITTED
     assert order.exchange_order_id == "777888999"
-    assert pytest.approx(order.filled_price) == 200.0
+    assert not order.filled_price
+    mock_exchange.order.assert_called_once()
+    mock_info.user_fills.return_value = [
+        {'oid': 777888999, 'tid': 1, 'px': '200.0', 'sz': '10.0', 'fee': '0.172'}]
+    assert broker.update_order(order)
+    assert order.status == OrderStatus.FILLED
+    assert order.filled_price == pytest.approx(200.0)
+    assert order.fee == pytest.approx(0.172)
 
 
 def test_broker_stop_loss_trigger_submission():
@@ -525,6 +532,8 @@ def test_broker_cancel_and_update_methods():
     order = _create_mock_order(symbol="AAPL", direction=Direction.LONG, qty=10.0)
     order.client_order_id = test_cloid
     order.status = OrderStatus.SUBMITTED
+    mock_info.user_fills.return_value = [
+        {'oid': 888999, 'tid': 2, 'px': '199.5', 'sz': '10.0', 'fee': '0.17'}]
 
     success = broker.update_order(order)
     assert success is True
@@ -597,8 +606,10 @@ def test_broker_fetch_order_by_client_id_real_fill_price():
     mock_info.all_mids.return_value = {"xyz:AAPL": "200.0"}
     res_fallback = broker.fetch_order_by_client_id("AAPL", test_cloid)
     assert res_fallback is not None
-    assert pytest.approx(res_fallback["average"]) == 200.0
-    assert res_fallback["average"] != 210.0
+    assert res_fallback['average'] is None
+    assert res_fallback['status'] == 'fill_pending'
+    assert res_fallback['fill_confirmed'] is False
+    mock_info.all_mids.assert_not_called()
 
 
 

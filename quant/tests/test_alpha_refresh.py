@@ -74,8 +74,8 @@ def test_forming_bar_excluded():
 
 def test_per_symbol_commit_and_skip_ahead():
     base = _mk_db()
-    # fapi 只给最新 2 根 (增量窗口), start 传 26h+1 证明增量游标正确
-    # (游标基于 DB MAX(ts)=23h, 即 base+23h+1)
+    # Bounded overlap begins 200h before MAX, allowing middle gaps to heal.
+    # New-row counts remain incremental even when old bars are re-upserted.
     later = [_mk_kline(base + 27 * 3600000), _mk_kline(base + 28 * 3600000)]
     calls = []
 
@@ -84,6 +84,6 @@ def test_per_symbol_commit_and_skip_ahead():
         return later
     n, failed = refresh_alpha_os(db_path=TEST_DB, fetch_page=fake)
     assert n == 2 and failed == []
-    assert calls[0] == base + 23 * 3600000 + 1, f'start cursor wrong: {calls[0]}'
+    assert calls[0] == base + (23 - 200) * 3600000, f'overlap cursor wrong: {calls[0]}'
     os.remove(TEST_DB)
     print('all passed')

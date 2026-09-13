@@ -106,6 +106,10 @@ class SignalAuditor:
 
         df = pd.DataFrame(rows, columns=["ts", "open", "high", "low", "close", "volume"])
         df["symbol"] = clean_sym
+        df['ts'] = pd.to_datetime(df['ts'], format='mixed', utc=True, errors='coerce')
+        closed_before = pd.Timestamp.now(tz='UTC').floor('h')
+        df = df.loc[df['ts'].notna() & (df['ts'] < closed_before)].copy()
+        df.drop_duplicates(subset=['ts'], keep='last', inplace=True)
         df.sort_values(by="ts", inplace=True)
         df.reset_index(drop=True, inplace=True)
         return df

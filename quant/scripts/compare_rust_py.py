@@ -67,6 +67,9 @@ def run_py_engine(conn, sym, cfg):
     )
 
     stats, trades, eq = engine.run(d, d['signal'], sl_prices=d.get('sl_price'))
+    for trade in trades:
+        trade['entry_time'] = d.index[int(trade['entry_idx'])].isoformat()
+        trade['exit_time'] = d.index[int(trade['exit_idx'])].isoformat()
     return trades, stats
 
 
@@ -91,6 +94,41 @@ def run_rust_engine(db_path, sym, cfg):
     res = subprocess.run(cmd, capture_output=True, text=True, check=True)
     trades = json.loads(res.stdout)
     return trades
+
+
+def compare_trade_sequences(py_trades, rust_trades, tolerance=1e-6):
+    """All trades, all required fields; missing data is never a pass."""
+    import math
+    failures = []
+    if not py_trades or not rust_trades:
+        return ['missing trade data']
+    if len(py_trades) != len(rust_trades):
+        failures.append(f'trade count mismatch: {len(py_trades)} != {len(rust_trades)}')
+    for index, (left, right) in enumerate(zip(py_trades, rust_trades)):
+        for key in ('entry_price', 'exit_price'):
+            try:
+                a, b = float(left[key]), float(right[key])
+                if not math.isfinite(a) or not math.isfinite(b) or not math.isclose(a, b, rel_tol=tolerance, abs_tol=tolerance):
+                    failures.append(f'#{index} {key}: {a} != {b}')
+            except (KeyError, TypeError, ValueError):
+                failures.append(f'#{index} missing/invalid {key}')
+        for key in ('entry_time', 'exit_time'):
+            try:
+                if pd.to_datetime(left[key], utc=True) != pd.to_datetime(right[key], utc=True):
+                    failures.append(f'#{index} {key} mismatch')
+            except (KeyError, TypeError, ValueError):
+                failures.append(f'#{index} missing/invalid {key}')
+        for lkey, rkey in (('net_return', 'net_pnl_pct'), ('fee_total', 'fee_paid'), ('bars_held', 'bars_held')):
+            try:
+                if not math.isclose(float(left[lkey]), float(right[rkey]), abs_tol=tolerance, rel_tol=tolerance):
+                    failures.append(f'#{index} {lkey} mismatch')
+            except (KeyError, TypeError, ValueError):
+                failures.append(f'#{index} missing/invalid {lkey}')
+        if str(left.get('direction')).upper() != str(right.get('direction')).upper():
+            failures.append(f'#{index} direction mismatch')
+        if str(left.get('exit_type', '')).lower() != str(right.get('exit_reason', '')).lower():
+            failures.append(f'#{index} exit reason mismatch')
+    return failures
 
 
 def main():
@@ -121,9 +159,11 @@ def main():
     print(f"  {'标的代码':<10} {'笔数(Py/Rs)':<14} {'胜率(Py/Rs)':<16} {'PF(Py/Rs)':<16} {'MDD%(Py/Rs)':<16} {'净收益率%(Py/Rs)':<18}")
     print(f"  {'-'*95}")
 
+    failures = []
     for sym in test_symbols:
         py_trades, py_stats = run_py_engine(conn, sym, cfg)
         rust_trades = run_rust_engine(alpha_db, sym, cfg)
+        failures.extend(f'{sym}: {msg}' for msg in compare_trade_sequences(py_trades, rust_trades))
 
         py_count = len(py_trades)
         rust_count = len(rust_trades)
@@ -181,7 +221,11 @@ def main():
         print(f"  #{idx+1:<4} {dir_str:<6} {pt['entry_price']:<14.4f} {rt['entry_price']:<14.4f} {pt['exit_price']:<14.4f} {rt['exit_price']:<14.4f} {pt['exit_type']}/{rt['exit_reason']}")
 
     print("=" * 115)
+    for failure in failures:
+        print('[FAIL]', failure)
+    print(f'RESULT: {len(failures)} discrepancies')
+    return 1 if failures else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

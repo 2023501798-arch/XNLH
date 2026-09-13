@@ -89,6 +89,15 @@ def get_db_connection(db_path: Path) -> sqlite3.Connection:
         ingested_at TEXT NOT NULL
     );
     """)
+    conn.execute('''CREATE TABLE IF NOT EXISTS _minute_parts (
+        file_path TEXT, symbol TEXT, ts_min INTEGER, payload TEXT NOT NULL,
+        PRIMARY KEY(file_path, symbol, ts_min))''')
+    conn.execute('CREATE INDEX IF NOT EXISTS idx_parts_min ON _minute_parts(symbol, ts_min)')
+    columns = {r[1] for r in conn.execute('PRAGMA table_info(_meta_ingested_files)')}
+    if 'sha256' not in columns:
+        conn.execute('ALTER TABLE _meta_ingested_files ADD COLUMN sha256 TEXT')
+    conn.execute('''CREATE TABLE IF NOT EXISTS _ingest_failures (
+        file_path TEXT PRIMARY KEY, error TEXT, rejected_at TEXT)''')
     conn.commit()
     return conn
 
@@ -132,19 +141,10 @@ def pull_from_remote(
 
 def check_session(market: str, dt_utc: datetime) -> int:
     """精准判断是否处于真实市场开盘时段 (剔除周末与闭盘时段)"""
-    if market == '24_7':
-        return 1
-    # 周六 (5), 周日 (6) 全天休市
-    if dt_utc.weekday() >= 5:
-        return 0
-    minute_of_day = dt_utc.hour * 60 + dt_utc.minute
-    if market == 'KR':
-        # 韩国股市 UTC 00:00 - 06:30 (KST 09:00 - 15:30)
-        return 1 if 0 <= minute_of_day <= 390 else 0
-    elif market == 'US':
-        # 美股夏令时 UTC 13:30 - 20:00 (EDT 09:30 - 16:00)
-        return 1 if 810 <= minute_of_day < 1200 else 0
-    return 0
+    if str(_PROJECT_DIR) not in sys.path:
+        sys.path.insert(0, str(_PROJECT_DIR))
+    from quant.config.market_calendar import is_regular_session
+    return int(is_regular_session(market, dt_utc))
 
 
 def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:
@@ -158,25 +158,22 @@ def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:
                 line = line.strip()
                 if not line:
                     continue
-                try:
-                    rec = json.loads(line)
-                except Exception:
-                    continue
-
+                rec = json.loads(line)
                 ts_ms = rec.get('ts', 0)
-                if ts_ms <= 0:
-                    continue
                 sym = rec.get('sym')
-                if not sym:
-                    continue
+                if not isinstance(ts_ms, int) or ts_ms <= 0 or not sym:
+                    raise ValueError('missing/invalid timestamp or symbol')
 
                 record_count += 1
                 ts_min = (ts_ms // 60000) * 60
                 key = (sym, ts_min)
 
-                mid = float(rec.get('mid', 0.0))
-                sp_bps = float(rec.get('sp_bps', 0.0))
-                market = rec.get('mkt', 'US')
+                import math
+                mid = float(rec['mid'])
+                sp_bps = float(rec['sp_bps'])
+                market = rec['mkt']
+                if not math.isfinite(mid) or mid <= 0 or not math.isfinite(sp_bps) or sp_bps < 0:
+                    raise ValueError('invalid mid/spread')
 
                 dt_rec = datetime.fromtimestamp(ts_min, timezone.utc)
                 in_sess = check_session(market, dt_rec)
@@ -191,6 +188,7 @@ def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:
                         'ts_min': ts_min,
                         'market': market,
                         'in_sess': in_sess,
+                        'times': [ts_ms],
                         'mids': [mid],
                         'spreads': [sp_bps],
                         'b_depths': [b_depth],
@@ -198,20 +196,42 @@ def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:
                     }
                 else:
                     b = buckets[key]
+                    b['times'].append(ts_ms)
                     b['mids'].append(mid)
                     b['spreads'].append(sp_bps)
                     b['b_depths'].append(b_depth)
                     b['a_depths'].append(a_depth)
 
     except Exception as e:
-        logger.warning(f"读取分片 {gz_file.name} 异常: {e}")
-        return 0
+        raise ValueError(f'Invalid shard {gz_file.name}: {e}') from e
 
-    if not buckets:
-        return 0
+    source = str(gz_file.resolve())
+    affected = set(buckets)
+    affected.update(conn.execute('SELECT symbol, ts_min FROM _minute_parts WHERE file_path=?', (source,)))
+    conn.execute('DELETE FROM _minute_parts WHERE file_path=?', (source,))
+    for (sym, minute), bucket in buckets.items():
+        conn.execute('INSERT INTO _minute_parts VALUES (?, ?, ?, ?)',
+                     (source, sym, minute, json.dumps(bucket, allow_nan=False)))
+    merged = {}
+    for sym, minute in affected:
+        parts = [json.loads(row[0]) for row in conn.execute(
+            'SELECT payload FROM _minute_parts WHERE symbol=? AND ts_min=?', (sym, minute))]
+        if not parts:
+            conn.execute('DELETE FROM minute_summary WHERE symbol=? AND ts_min=?', (sym, minute))
+            continue
+        samples = []
+        for part in parts:
+            if part['market'] != parts[0]['market']:
+                raise ValueError('conflicting market metadata across shards')
+            samples.extend(zip(part['times'], part['mids'], part['spreads'], part['b_depths'], part['a_depths']))
+        samples = sorted(set(samples))
+        bucket = dict(parts[0])
+        for index, name in enumerate(('times', 'mids', 'spreads', 'b_depths', 'a_depths')):
+            bucket[name] = [sample[index] for sample in samples]
+        merged[(sym, minute)] = bucket
 
     rows = []
-    for (sym, ts_min), b in buckets.items():
+    for (sym, ts_min), b in merged.items():
         mids = b['mids']
         spreads = b['spreads']
         dt_utc = datetime.fromtimestamp(ts_min, timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
@@ -261,17 +281,18 @@ def ingest_all(
         return 0
 
     conn = get_db_connection(db_path)
+    if (conn.execute('SELECT count(*) FROM minute_summary').fetchone()[0]
+            and not conn.execute('SELECT 1 FROM _minute_parts LIMIT 1').fetchone()):
+        conn.close()
+        raise ValueError('Legacy summary lacks shard contributions; rebuild into a new empty database and compare before switching')
 
     # 读取已处理元数据
     ingested_meta = {}
     if not force_rebuild:
-        for row in conn.execute("SELECT file_path, file_size, file_mtime FROM _meta_ingested_files").fetchall():
-            ingested_meta[row[0]] = (row[1], row[2])
-    else:
-        conn.execute("DELETE FROM minute_summary;")
-        conn.execute("DELETE FROM _meta_ingested_files;")
-        conn.commit()
-
+        for row in conn.execute('SELECT file_path, sha256 FROM _meta_ingested_files').fetchall():
+            ingested_meta[row[0]] = row[1]
+    # Rebuild replays available shards; it never deletes unrelated symbols or
+    # the last good dataset before validation. Each source replaces its contribution.
     gz_files = sorted(local_dir.glob("*/*.jsonl.gz"))
     if target_symbols:
         target_set = set(s.upper() for s in target_symbols)
@@ -287,21 +308,30 @@ def ingest_all(
         stat = f.stat()
         cached = ingested_meta.get(rel_path)
 
-        # 文件大小和 mtime 都一致则跳过
-        if cached and cached[0] == stat.st_size and abs(cached[1] - stat.st_mtime) < 1.0:
+        import hashlib
+        digest = hashlib.sha256(f.read_bytes()).hexdigest()
+        if cached == digest:
             continue
-
-        records = ingest_file(f, conn)
-        if records > 0:
-            conn.execute("""
-            INSERT OR REPLACE INTO _meta_ingested_files (file_path, file_size, file_mtime, records_parsed, ingested_at)
-            VALUES (?, ?, ?, ?, ?);
-            """, (rel_path, stat.st_size, stat.st_mtime, records, now_str))
+        try:
+            with conn:
+                records = ingest_file(f, conn)
+                after = f.stat()
+                if (after.st_size, after.st_mtime_ns) != (stat.st_size, stat.st_mtime_ns):
+                    raise ValueError('shard changed while reading; retry after it is stable')
+                if hashlib.sha256(f.read_bytes()).hexdigest() != digest:
+                    raise ValueError('shard checksum changed while reading')
+                conn.execute('''INSERT OR REPLACE INTO _meta_ingested_files
+                    (file_path,file_size,file_mtime,records_parsed,ingested_at,sha256)
+                    VALUES (?,?,?,?,?,?)''', (rel_path, stat.st_size, stat.st_mtime, records, now_str, digest))
+                conn.execute('DELETE FROM _ingest_failures WHERE file_path=?', (rel_path,))
             processed_count += 1
             total_records += records
-
-        if processed_count % 10 == 0:
-            conn.commit()
+        except Exception as exc:
+            with conn:
+                conn.execute('INSERT OR REPLACE INTO _ingest_failures VALUES (?,?,?)',
+                             (rel_path, str(exc), now_str))
+            conn.close()
+            raise
 
     conn.commit()
     logger.info(f"入库完成: 共扫描 {total_files} 个分片, 新增/更新 {processed_count} 个分片 ({total_records:,} 条原始点位)")

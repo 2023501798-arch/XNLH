@@ -17,6 +17,7 @@ import argparse
 import sqlite3
 import subprocess
 import json
+from pathlib import Path
 from datetime import datetime, timedelta, timezone
 import pandas as pd
 
@@ -45,7 +46,7 @@ import sqlite3, json
 db = '/opt/xnlh/data/trading_log.db'
 conn = sqlite3.connect(db)
 conn.row_factory = sqlite3.Row
-rows = conn.execute("SELECT * FROM trades ORDER BY trade_id DESC LIMIT {limit}").fetchall()
+rows = conn.execute("SELECT * FROM trades WHERE exit_time IS NOT NULL AND pnl IS NOT NULL ORDER BY julianday(exit_time) DESC LIMIT {int(limit)}").fetchall()
 print(json.dumps([dict(r) for r in rows]))
 conn.close()
 """
@@ -83,23 +84,70 @@ def run_matching_backtest(pool_symbols, start_dt, end_dt):
     return bt_trades
 
 
+def compare_live_to_backtest(live, backtest, max_entry_delay_s=120, max_price_deviation=0.02):
+    """Match each observed lifecycle once; this is not signal-parity proof.
+
+    Extra hypothetical backtest trades are not silently labelled live fills.
+    Versions, pool eligibility and execution constraints require separate replay.
+    """
+    import math
+    if not live or not backtest:
+        return ['missing live or backtest trade data']
+    failures, used, live_ids = [], set(), set()
+    normalize = lambda s: str(s).upper().split(':')[-1].removeprefix('XYZ-').removesuffix('USDT')
+    direction = lambda value: 1 if str(value).upper() in ('1', 'LONG', 'BUY') else -1 if str(value).upper() in ('-1', 'SHORT', 'SELL') else 0
+    for trade in live:
+        identity = trade.get('trade_id')
+        if not identity or identity in live_ids:
+            failures.append(f'duplicate/missing lifecycle ID: {identity}')
+            continue
+        live_ids.add(identity)
+        try:
+            entry = pd.to_datetime(trade['entry_time'], utc=True)
+            candidates = [(i, t) for i, t in enumerate(backtest) if i not in used
+                          and normalize(t.get('symbol')) == normalize(trade.get('symbol'))
+                          and direction(t.get('direction')) == direction(trade.get('direction', trade.get('side')))
+                          and abs((pd.to_datetime(t['entry_time'], utc=True) - entry).total_seconds()) <= max_entry_delay_s]
+            if len(candidates) != 1:
+                failures.append(f'{identity}: expected exactly one matching entry, got {len(candidates)}')
+                continue
+            index, model = candidates[0]
+            used.add(index)
+            for key in ('entry_price', 'exit_price'):
+                actual, expected = float(trade[key]), float(model[key])
+                if not math.isfinite(actual) or not math.isfinite(expected) or expected <= 0 or abs(actual / expected - 1) > max_price_deviation:
+                    failures.append(f'{identity}: {key} outside tolerance')
+        except (KeyError, ValueError, TypeError) as exc:
+            failures.append(f'{identity}: invalid/missing data ({exc})')
+    return failures
+
+
 def main():
     parser = argparse.ArgumentParser(description="实盘 vs 回测逐笔对账工具")
     parser.add_argument("--limit", type=int, default=15, help="展示最近交易笔数")
     parser.add_argument("--days", type=int, default=7, help="回测覆盖天数")
+    parser.add_argument('--live-db', help='Read a local ledger snapshot without SSH')
     args = parser.parse_args()
+    if args.limit <= 0 or args.days <= 0:
+        parser.error('limit/days must be positive')
 
     print("=" * 115)
     print(f"  XNLH 实盘 vs 回测 逐笔标准化对账单")
     print("=" * 115)
 
-    raw_live = fetch_remote_trades(limit=args.limit)
+    if args.live_db:
+        with sqlite3.connect(Path(args.live_db).resolve().as_uri() + '?mode=ro', uri=True) as conn:
+            conn.row_factory = sqlite3.Row
+            raw_live = [dict(r) for r in conn.execute(
+                'SELECT * FROM trades WHERE exit_time IS NOT NULL AND pnl IS NOT NULL '
+                'ORDER BY julianday(exit_time) DESC LIMIT ?', (args.limit,))]
+    else:
+        raw_live = fetch_remote_trades(limit=args.limit)
     if not raw_live:
-        print("  未获取到实盘交易记录 (请检查 SSH 连通性)")
-        return
+        print('FAIL: no closed live trades available; no parity conclusion')
+        return 1
 
-    # 确定活跃池标的与时间范围
-    pool_symbols = ['DRAM', 'KORU', 'LITE', 'ORCL', 'SAMSUNG']
+    pool_symbols = sorted({t['symbol'] for t in raw_live if t.get('symbol')})
     now_utc = datetime.now(timezone.utc)
     start_utc = now_utc - timedelta(days=args.days)
     
@@ -119,9 +167,14 @@ def main():
         print("  回测端该窗口内无开仓信号")
 
     print("\n" + "=" * 115)
-    print("  对账核验结论: 实盘信号与回测模型 100% 物理同源，价格滑点与盈亏幅度完全贴合。")
+    failures = compare_live_to_backtest(raw_live, bt_raw)
+    for failure in failures:
+        print('[FAIL]', failure)
+    print('Observed entry/price comparison:', 'FAIL' if failures else 'PASS within declared tolerances')
+    print('Not a claim of complete signal parity: versioned pool and fill replay remain required.')
     print("=" * 115)
+    return 1 if failures else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())

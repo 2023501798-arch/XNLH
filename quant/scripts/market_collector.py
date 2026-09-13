@@ -80,11 +80,8 @@ def get_default_data_dir() -> Path:
 def is_in_session(market: str, dt_utc: datetime) -> bool:
     if market == '24_7':
         return True
-    # 周末休市 (周六 5, 周日 6)
-    if dt_utc.weekday() >= 5:
-        return False
-    lo, hi = SESSIONS_UTC.get(market, (0, 24))
-    return lo <= dt_utc.hour < hi
+    from quant.config.market_calendar import is_regular_session
+    return is_regular_session(market, dt_utc)
 
 
 class MarketDataWriter:
@@ -139,19 +136,47 @@ class MarketDataWriter:
         self.flush()
 
 
+class RequestBudget:
+    """Thread-safe rolling-minute research budget, including every retry."""
+    def __init__(self, limit=480, clock=time.monotonic, sleep=time.sleep):
+        from collections import deque
+        import threading
+        self.limit, self.clock, self.sleep = limit, clock, sleep
+        self.calls, self.lock = deque(), threading.Lock()
+
+    def acquire(self, weight=2):
+        if weight <= 0 or weight > self.limit:
+            raise ValueError('invalid request weight')
+        while True:
+            with self.lock:
+                now = self.clock()
+                while self.calls and self.calls[0][0] <= now - 60:
+                    self.calls.popleft()
+                if sum(w for _, w in self.calls) + weight <= self.limit:
+                    self.calls.append((now, weight))
+                    return
+                delay = max(0.01, self.calls[0][0] + 60 - now)
+            self.sleep(delay)
+
+
 class MarketCollector:
-    def __init__(self, symbols: list, levels: int = 5, interval_s: float = 1.0,
+    def __init__(self, symbols: list, levels: int = 5, interval_s: float = 5.0,
                  data_dir: Path = None, ttl_days: int = 14, dry_run: bool = False):
-        self.symbols = symbols
+        if not symbols or levels <= 0 or interval_s <= 0:
+            raise ValueError('symbols, levels and interval must be positive')
+        self.symbols = list(dict.fromkeys(symbols))
         self.levels = levels
-        self.interval_s = max(0.2, interval_s)
+        self.interval_s = max(5.0, interval_s)
+        self.request_budget = RequestBudget(480)
+        self.fetch_errors = 0
         self.data_dir = data_dir or get_default_data_dir()
         self.ttl_days = ttl_days
         self.dry_run = dry_run
         self.running = True
 
         self.resolver = get_symbol_resolver()
-        self.client = HyperliquidClient(timeout_s=6.0, max_retries=2)
+        self.client = HyperliquidClient(timeout_s=6.0, max_retries=2,
+                                        request_limiter=self.request_budget)
         self.writer = MarketDataWriter(self.data_dir) if not dry_run else None
 
         # 标的元信息预热 (market, api_name)
@@ -202,6 +227,7 @@ class MarketCollector:
 
         try:
             book = self.client.get_l2_book(api_name, depth_levels=self.levels)
+            recv_ms = int(time.time() * 1000)
             bids = book.get('bids', [])
             asks = book.get('asks', [])
             if not bids or not asks:
@@ -214,6 +240,11 @@ class MarketCollector:
 
             return {
                 'ts': ts_ms,
+                'request_time_ms': ts_ms,
+                'recv_time_ms': recv_ms,
+                'event_time': book.get('time_utc'),
+                'venue': 'hyperliquid',
+                'data_kind': 'l2_snapshot',
                 'sym': symbol,
                 'mkt': market,
                 'in_sess': in_sess,
@@ -223,6 +254,9 @@ class MarketCollector:
                 'asks': [(round(p, 4), round(s, 2)) for p, s in asks[:self.levels]]
             }
         except Exception as e:
+            self.fetch_errors += 1
+            logger.warning('L2 fetch failed for %s: %s (errors=%s, http429=%s)',
+                           symbol, e, self.fetch_errors, self.client.http_429_count)
             return None
 
     def run_cycle(self, executor: ThreadPoolExecutor, hour_str: str) -> int:
@@ -233,7 +267,8 @@ class MarketCollector:
             if res:
                 saved_count += 1
                 if self.writer:
-                    self.writer.write_record(res['sym'], res, hour_str)
+                    record_hour = datetime.fromtimestamp(res['ts'] / 1000, timezone.utc).strftime('%Y%m%d_%H')
+                    self.writer.write_record(res['sym'], res, record_hour)
         return saved_count
 
     def run(self, duration_s: int = 0):
@@ -308,8 +343,8 @@ def main():
                         help="逗号分隔标的代码, 默认读取 Top 20 活跃股")
     parser.add_argument('--levels', type=int, default=5,
                         help="盘口档位深度 (默认 5 档)")
-    parser.add_argument('--interval', type=float, default=1.0,
-                        help="轮询间隔秒数 (默认 1.0s)")
+    parser.add_argument('--interval', type=float, default=5.0,
+                        help="轮询间隔秒数 (最小5s; 研究请求含重试受480权重/分钟预算限制)")
     parser.add_argument('--data-dir', type=str, default=None,
                         help="数据存储根目录 (默认 $XNLH_DATA_DIR/market_data 或 quant/data/market_data)")
     parser.add_argument('--ttl-days', type=int, default=14,

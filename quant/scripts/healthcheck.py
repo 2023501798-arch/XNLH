@@ -55,6 +55,13 @@ PARITY_FILES = [
     'quant/scripts/_server_rotation_guard.py',
 ]
 
+# Use exactly the code release manifest, not a manually maintained subset.
+try:
+    from quant.scripts.deploy import FILES as _RELEASE_FILES
+except ModuleNotFoundError:
+    from deploy import FILES as _RELEASE_FILES
+PARITY_FILES = [path for path, _ in _RELEASE_FILES]
+
 RESULTS = []
 
 

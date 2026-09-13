@@ -38,7 +38,13 @@ for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
 
-from factor_lab import find_available_db, load_universe_data   # noqa: E402
+from factor_lab import (find_available_db, load_universe_data,  # noqa: E402
+                        extract_factor_series)
+
+try:                                    # factor_miner 的因子库 (rel_strength_24 等)
+    from factor_miner import FACTOR_REGISTRY
+except Exception:
+    FACTOR_REGISTRY = {}
 from regime_profiler import load_symbols                        # noqa: E402
 from regime_factor_lab import CUSTOM                            # noqa: E402
 
@@ -70,7 +76,14 @@ def build_panel(name, data, hold):
     rows = []
     for sym, df in data.items():
         try:
-            f = CUSTOM[name](df)
+            # 三级回退: CUSTOM → factor_miner.FACTOR_REGISTRY → factor_lab BUILTIN
+            if name in CUSTOM:
+                f = CUSTOM[name](df)
+            elif name in FACTOR_REGISTRY:
+                _fn, _prm = FACTOR_REGISTRY[name]
+                f = _fn(df) if _prm is None else _fn(df, _prm)
+            else:
+                f = extract_factor_series(name, sym, df)
         except Exception:
             continue
         if f is None or f.isna().all():
@@ -119,7 +132,11 @@ def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh
         r = (float(df["close"].iloc[ex]) / entry - 1.0) * d - fee
         # ⚠ date 必须归到"日" (ts 是 bar 时间戳, 含小时 → 否则日收益变成 bar 收益,
         #    组数 x8, 复利与 MDD 被严重放大)
-        out.append({"date": pd.Timestamp(ts).normalize(), "symbol": sym, "ret": r})
+        # ts / exit_ts / dev 供容量模拟使用 (2026-09-13 新增, 向后兼容)
+        out.append({"date": pd.Timestamp(ts).normalize(), "symbol": sym, "ret": r,
+                    "ts": pd.Timestamp(ts),
+                    "exit_ts": pd.Timestamp(df["ts"].iloc[ex]),
+                    "dev": abs(float(row.rk) - 0.5)})
     return pd.DataFrame(out)
 
 
@@ -157,12 +174,16 @@ def main():
     ap.add_argument("--max-symbols", type=int, default=5)
     ap.add_argument("--min-bars", type=int, default=2000)
     ap.add_argument("--iters", type=int, default=200)
+    ap.add_argument("--factor", type=str, default="ret_z_24_var",
+                    help="因子注册名 (CUSTOM 或 factor_lab BUILTIN)")
+    ap.add_argument("--rk-thresh", type=float, default=0.8)
     args = ap.parse_args()
 
     register_variants()
     db_path = find_available_db(args.db)
     print("=" * 104)
-    print("凛冬堡 · 因子五关验证 — ret_z_n (HL 极限费率 0.2bp/笔)")
+    print(f"凛冬堡 · 因子五关验证 — {args.factor} "
+          f"(hold={args.hold}, cap={args.max_symbols}, 门槛 {args.rk_thresh})")
     print("=" * 104)
     print(f"  数据源: {Path(db_path).name}")
 
@@ -175,36 +196,37 @@ def main():
     idx = make_idx(data)
     print(f"  标的 {len(data)} 只 | 持有 {args.hold} bar | 每期最多 {args.max_symbols} 只")
 
-    # 基准: n=24
-    p24 = build_panel("ret_z_24_var", data, args.hold)
-    bt24 = trades_from_panel(p24, data, idx, args.hold, args.max_symbols, FEE_HL)
+    # 基准
+    p24 = build_panel(args.factor, data, args.hold)
+    bt24 = trades_from_panel(p24, data, idx, args.hold, args.max_symbols,
+                             FEE_HL, rk_thresh=args.rk_thresh)
     base = summarize(bt24)
     print(f"\n  基准 (n=24): {base['n']} 笔 | 每笔 {base['per_trade']:+.2f} bp | "
           f"每笔Sharpe {base['pt_sharpe']:.4f} | 笔胜率 {base['win']:.1%} | "
           f"日Sharpe {base['d_sharpe']:.2f} | MDD {base['mdd']:.1%}")
 
-    # ── [1] 参数矩阵 ──
+    # ── [1] 参数稳定性 (门槛敏感性, 对所有因子通用) ──
     print("\n" + "=" * 104)
-    print("[1] 参数矩阵 — 窗口 n 敏感性")
+    print("[1] 参数稳定性 — 信号门槛 rk_thresh 敏感性")
     print("=" * 104)
-    print(f"  {'n':>4} {'笔数':>7} {'每笔bp':>9} {'每笔Sharpe':>11} {'笔胜率':>8} "
+    print(f"  {'门槛':>6} {'笔数':>7} {'每笔bp':>9} {'每笔Sharpe':>11} {'笔胜率':>8} "
           f"{'日Sharpe':>9} {'MDD':>8} {'累计':>9}  判定")
     print("  " + "-" * 92)
     n_ok = 0
-    for n in WINDOWS:
-        p = build_panel(f"ret_z_{n}_var", data, args.hold)
-        bt = trades_from_panel(p, data, idx, args.hold, args.max_symbols, FEE_HL)
+    for th in [0.75, 0.80, 0.85, 0.90, 0.95]:
+        bt = trades_from_panel(p24, data, idx, args.hold, args.max_symbols,
+                               FEE_HL, rk_thresh=th)
         s = summarize(bt)
         if not s:
-            print(f"  {n:>4}   样本不足")
+            print(f"  {th:>6.2f}   样本不足")
             continue
         good = s["per_trade"] > 0 and s["pt_sharpe"] > 0
         n_ok += int(good)
-        print(f"  {n:>4} {s['n']:>7} {s['per_trade']:>+9.2f} {s['pt_sharpe']:>11.4f} "
+        print(f"  {th:>6.2f} {s['n']:>7} {s['per_trade']:>+9.2f} {s['pt_sharpe']:>11.4f} "
               f"{s['win']:>7.1%} {s['d_sharpe']:>9.2f} {s['mdd']:>7.1%} "
               f"{s['cum']:>+8.1%}  {'✅' if good else '❌'}")
     g1 = n_ok >= 4
-    print(f"\n  通过窗口 {n_ok}/{len(WINDOWS)} → {'✅ 参数稳定' if g1 else '❌ 参数不稳定(孤立)'}")
+    print(f"\n  通过门槛 {n_ok}/5 → {'✅ 参数稳定' if g1 else '❌ 参数不稳定(孤立)'}")
 
     # ── [2] 随机信号对照 ──
     print("\n" + "=" * 104)
@@ -216,7 +238,8 @@ def main():
         pr = p24.copy()
         pr["factor"] = pr.groupby("ts")["factor"].transform(
             lambda s: rng.permutation(s.values))
-        btr = trades_from_panel(pr, data, idx, args.hold, args.max_symbols, FEE_HL)
+        btr = trades_from_panel(pr, data, idx, args.hold, args.max_symbols,
+                                FEE_HL, rk_thresh=args.rk_thresh)
         sr = summarize(btr)
         if sr:
             null_pt.append(sr["per_trade"])
@@ -268,8 +291,9 @@ def main():
     for tag, ss in [("A半", sl[:h]), ("B半", sl[h:])]:
         sd = {s: data[s] for s in ss}
         si = make_idx(sd)
-        pp = build_panel("ret_z_24_var", sd, args.hold)
-        bb = trades_from_panel(pp, sd, si, args.hold, args.max_symbols, FEE_HL)
+        pp = build_panel(args.factor, sd, args.hold)
+        bb = trades_from_panel(pp, sd, si, args.hold, args.max_symbols,
+                               FEE_HL, rk_thresh=args.rk_thresh)
         st = summarize(bb)
         if st:
             ok = st["pt_sharpe"] > 0 and st["per_trade"] > 0
@@ -296,8 +320,9 @@ def main():
             conn2.close()
         data2 = load_universe_data(str(alt), syms2)
         idx2 = make_idx(data2)
-        p2 = build_panel("ret_z_24_var", data2, args.hold)
-        bt2 = trades_from_panel(p2, data2, idx2, args.hold, args.max_symbols, FEE_HL)
+        p2 = build_panel(args.factor, data2, args.hold)
+        bt2 = trades_from_panel(p2, data2, idx2, args.hold, args.max_symbols,
+                                FEE_HL, rk_thresh=args.rk_thresh)
         s2b = summarize(bt2)
         if s2b:
             g5 = s2b["per_trade"] > 0 and s2b["pt_sharpe"] > 0

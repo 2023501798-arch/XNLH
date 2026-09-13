@@ -45,5 +45,23 @@ DUAL_MODE_V20_SIGNAL = dict(
     body_threshold=0.55,
 )
 
-# 参数指纹 — shadow 账本用它校验回放参数与冻结版本一致
-PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
+def build_param_hash(engine=None, signal=None):
+    """Versioned provenance of all parameters, including TP/BE/fees.
+
+    Old ledger stamps remain untouched; new records use this fingerprint.
+    """
+    import hashlib
+    import json
+
+    e = DUAL_MODE_V20 if engine is None else engine
+    s = DUAL_MODE_V20_SIGNAL if signal is None else signal
+    payload = json.dumps({'engine': e, 'signal': s}, sort_keys=True,
+                         separators=(',', ':'), allow_nan=False)
+    digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:12]
+    return (f"dm1h_h{s['hold_hours']:g}_w{s['wick_threshold'] * 100:g}"
+            f"_b{s['body_threshold'] * 100:g}_sl{e['fixed_sl'] * 100:g}"
+            f"_ts{e['trailing_sl'] * 1000:g}_tp{e['take_profit'] * 100:g}"
+            f"_{e['leverage']:g}x_rb{int(e['reentry_block'])}_{digest}")
+
+
+PARAM_HASH = build_param_hash()

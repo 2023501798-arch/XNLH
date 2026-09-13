@@ -84,6 +84,15 @@ def check_tests():
     record('TESTS', ok, tail[0].strip())
 
 
+def check_parity_contract():
+    """R02: fabricated equality, empty data and injected mismatches are release blockers.
+
+    This tests the acceptance contract, not equivalence of production trades.
+    """
+    ok, out = sh(f'"{sys.executable}" -m pytest quant/tests/test_risk_review_regressions.py -k r02 -q --tb=short')
+    record('PARITY_CONTRACT', ok and 'passed' in out, out.strip().splitlines()[-1] if out.strip() else 'no output')
+
+
 def check_integration():
     ok, out = sh(f'"{sys.executable}" quant/scripts/verify_integration.py')
     line = [l for l in out.splitlines() if 'RESULT' in l]
@@ -167,6 +176,7 @@ if __name__ == '__main__':
     check_f821()
     check_param_audit()
     check_tests()
+    check_parity_contract()
     check_integration()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]

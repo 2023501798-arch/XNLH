@@ -250,12 +250,8 @@ class TradingEngine:
                 if not entry_price:
                     continue
                 side = pos.get('side', 'long') if isinstance(pos, dict) else getattr(pos, 'side', 'long')
-                # 优先用持久化的策略级动态 SL 绝对价
-                from trading import state as _st
-                sl_price = _st.get_stop(symbol)
-                if sl_price is None:
-                    sl_pct = self.risk.default_sl
-                    sl_price = entry_price * (1 - sl_pct) if side == 'long' else entry_price * (1 + sl_pct)
+                # Recovery follows the same tightest-known-stop rule as patrol.
+                sl_price = self._get_dynamic_sl_price(symbol, entry_price, side)
                 sl_side = 'sell' if side == 'long' else 'buy'
                 print(f"  [Engine] RESTORING missing Stop Loss for {symbol} at {sl_price:.4f} (entry={entry_price:.4f})")
                 sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, sl_price)
@@ -338,9 +334,12 @@ class TradingEngine:
         """P0-CRITICAL: 去重检查 — 当前周期桶是否已有交易记录 (受行为协议 dedup_bucket 约束)。
         只拦新开仓，不拦 FLAT 平仓和反转 (反转在调用前已处理)。
         """
-        if self._behavior('dedup_bucket', 'day') is None:
-            return False
         try:
+            from trading import state as _st
+            if _st.get_value('trading_log.db', f'pending_fill_{symbol}') is not None:
+                return True  # Unknown fill survives restart; never reopen over it.
+            if self._behavior('dedup_bucket', 'day') is None:
+                return False
             with get_connection("trading_log.db") as conn_db:
                 # 检查 trades 表: 当前周期已有交易 (排除 reconciliation)
                 row = conn_db.execute(
@@ -408,6 +407,7 @@ class TradingEngine:
         """I-1: 清理 peak 跟踪三件套 — 内存 peak、处理进度缓存、DB 持久化记录"""
         from trading import state as _st  # A7 修复 (2026-08-22 回炉): 键名收口, 勿手写 f-string 键
         self.peak_prices.pop(symbol, None)
+        getattr(self, '_armed_stop_prices', {}).pop(symbol, None)
         if hasattr(self, '_last_peak_bar'):
             self._last_peak_bar.pop(_st.peak_bar_key(symbol), None)
         self._delete_peak_price(symbol)
@@ -417,65 +417,35 @@ class TradingEngine:
         # 该环永远扫不到该标的, stop_{symbol} 会残留并在重启补挂时复活旧止损价
         try:
             _st.delete_stop(symbol)
+            _st.del_value('trading_log.db', f'desired_stop_{symbol}')
         except Exception as e:
             print(f"  [Engine] Warning: Failed to delete stop price for {symbol}: {e}")
 
     def _save_active_stop_order(self, symbol: str, order_type: str, order_id: str, price: float):
         """保存活跃的条件单到数据库"""
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS active_stop_orders (
-                        symbol TEXT,
-                        order_type TEXT,
-                        order_id TEXT,
-                        price REAL,
-                        created_at TEXT,
-                        PRIMARY KEY (symbol, order_type)
-                    )
-                """)
-                conn.execute("""
-                    INSERT OR REPLACE INTO active_stop_orders (symbol, order_type, order_id, price, created_at)
-                    VALUES (?, ?, ?, ?, ?)
-                """, (symbol, order_type, order_id, price, datetime.now(timezone.utc).isoformat()))
+            from trading import state as _st
+            _st.save_active_stop_order(symbol, order_type, order_id, price,
+                                       datetime.now(timezone.utc).isoformat())
         except Exception as e:
             print(f"  [Engine] Warning: Failed to save active stop order: {e}")
 
     def _delete_active_stop_order(self, symbol: str, order_type: str = None):
         """删除活跃的条件单记录"""
         try:
-            with get_connection("trading_log.db") as conn:
-                if order_type:
-                    conn.execute("DELETE FROM active_stop_orders WHERE symbol=? AND order_type=?", (symbol, order_type))
-                else:
-                    conn.execute("DELETE FROM active_stop_orders WHERE symbol=?", (symbol,))
+            from trading import state as _st
+            _st.delete_active_stop_order(symbol, order_type)
         except Exception as e:
             print(f"  [Engine] Warning: Failed to delete active stop order: {e}")
 
     def _get_active_stop_orders(self) -> dict:
         """获取所有活跃的条件单"""
-        result = {}
         try:
-            with get_connection("trading_log.db") as conn:
-                conn.execute("""
-                    CREATE TABLE IF NOT EXISTS active_stop_orders (
-                        symbol TEXT,
-                        order_type TEXT,
-                        order_id TEXT,
-                        price REAL,
-                        created_at TEXT,
-                        PRIMARY KEY (symbol, order_type)
-                    )
-                """)
-                rows = conn.execute("SELECT symbol, order_type, order_id, price FROM active_stop_orders").fetchall()
-                for row in rows:
-                    symbol, order_type, order_id, price = row
-                    if symbol not in result:
-                        result[symbol] = {}
-                    result[symbol][order_type] = {'order_id': order_id, 'price': price}
+            from trading import state as _st
+            return _st.load_active_stop_orders()
         except Exception as e:
             print(f"  [Engine] Warning: Failed to get active stop orders: {e}")
-        return result
+            return {}
 
     def _cleanup_active_stop_orders(self, symbol: str):
         """平仓后清理所有条件单（止损+止盈）"""
@@ -504,6 +474,87 @@ class TradingEngine:
                 print(f"  [Engine] Cleaned up all orders for {symbol}")
         except Exception as e:
             print(f"  [Engine] Warning: Failed to cleanup orders for {symbol}: {e}")
+
+    def _calculate_funding_paid(self, symbol, entry_dt, exit_dt, notional, pos_side):
+        """T-39: actual account settlements first; rate-only adapters stay compatible.
+
+        None means unavailable, not a fabricated zero settlement.
+        """
+        if self.mode not in ('real', 'paper'):
+            return 0.0
+        if not hasattr(self.exchange, 'fetch_funding_rate_history'):
+            return None
+        try:
+            import math
+            if entry_dt.tzinfo is None:
+                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+            rows = self.exchange.fetch_funding_rate_history(
+                symbol, int(entry_dt.timestamp() * 1000), int(exit_dt.timestamp() * 1000))
+            paid = 0.0
+            for row in rows:
+                if row.get('fundingPaid') is not None:
+                    paid += float(row['fundingPaid'])
+                else:
+                    paid += float(row.get('fundingRate') or 0) * notional * (1 if pos_side == 'long' else -1)
+            if not math.isfinite(paid):
+                raise ValueError('Non-finite funding total')
+            return paid
+        except Exception as exc:
+            message = f'Funding history unavailable for {symbol}: {exc}'
+            print(f'  [Engine] {message}')
+            try:
+                self.alert.error(message)
+            except Exception:
+                pass
+            return None
+
+    def _external_exit_type(self, symbol, fills, entry_price, pos_side):
+        """T-41: attribute by OID/type, never by the sign of the realized PnL."""
+        order_ids = {str(fill['order']) for fill in fills if fill.get('order') is not None}
+        stops = self._get_active_stop_orders().get(symbol, {})
+        kind, trigger_price = None, None
+        for stop_type, info in stops.items():
+            if str(info.get('order_id')) in order_ids:
+                kind, trigger_price = stop_type, info.get('price')
+                break
+        if kind is None:
+            for fill in fills:
+                raw = fill.get('info') or {}
+                if not isinstance(raw, dict):
+                    raw = {}
+                metadata = dict(raw)
+                oid = fill.get('order')
+                if oid and hasattr(self.exchange, 'fetch_order_metadata'):
+                    try:
+                        queried = self.exchange.fetch_order_metadata(symbol, str(oid))
+                        if isinstance(queried, dict):
+                            metadata.update(queried)
+                    except Exception as exc:
+                        print(f'  [Engine] Exit order attribution unavailable: {exc}')
+                trigger = (metadata.get('order_type') or metadata.get('orderType') or {})
+                if isinstance(trigger, dict):
+                    trigger = trigger.get('trigger', trigger)
+                    kind = trigger.get('tpsl') or metadata.get('tpsl')
+                    trigger_price = trigger.get('triggerPx') or metadata.get('triggerPx')
+                else:
+                    label = str(trigger).lower()
+                    kind = 'tp' if 'take profit' in label or 'take_profit' in label else (
+                        'sl' if 'stop' in label else metadata.get('tpsl'))
+                    trigger_price = metadata.get('triggerPx') or metadata.get('stopPrice')
+                if kind in ('sl', 'tp'):
+                    break
+        if kind == 'tp':
+            return 'take_profit', ExitType.TAKE_PROFIT, EventType.TAKE_PROFIT_TRIGGERED
+        if kind == 'sl':
+            try:
+                price = float(trigger_price)
+                locked = price >= entry_price if pos_side == 'long' else price <= entry_price
+            except (TypeError, ValueError):
+                locked = False
+            if locked and entry_price > 0:
+                return 'breakeven_sl', ExitType.BREAKEVEN_SL, EventType.STOP_LOSS_TRIGGERED
+            return 'fixed_sl', ExitType.STOP_LOSS, EventType.STOP_LOSS_TRIGGERED
+        return 'external', ExitType.EXTERNAL, None
 
     def _execute_exit(self, symbol: str, reason: str, positions: dict) -> bool:
         """
@@ -682,29 +733,15 @@ class TradingEngine:
         if entry_dt.tzinfo is None:
             entry_dt = entry_dt.replace(tzinfo=timezone.utc)
 
-        # #6: Calculate funding paid during position holding period
-        funding_paid = 0.0
-        try:
-            entry_ms = int(entry_dt.timestamp() * 1000)
-            exit_ms = int(datetime.now(timezone.utc).timestamp() * 1000)
-            if self.mode == 'real' and hasattr(self.exchange, 'fetch_funding_rate_history'):
-                rates = self.exchange.fetch_funding_rate_history(symbol, entry_ms, exit_ms)
-                notional = entry_price * qty
-                # P2 修复 (2026-08-22): 按持仓方向取号 — 正费率下多头付出/空头收入。
-                # 旧实现不分方向, 空头的资金费收入被系统性记成支出。
-                _dir_sign = 1 if pos_side == 'long' else -1
-                for r in rates:
-                    fr = r.get('fundingRate', 0) or 0
-                    funding_paid += float(fr) * notional * _dir_sign
-                if funding_paid != 0:
-                    print(f'    funding: {len(rates)} settlements, total {funding_paid:.4f} USDT')
-        except Exception as e:
-            print(f'    [Engine] funding calc failed: {e}')
+        exit_dt = datetime.now(timezone.utc)
+        funding_paid = self._calculate_funding_paid(symbol, entry_dt, exit_dt, entry_price * qty, pos_side)
+        pnl -= funding_paid or 0.0
+        pnl_pct = pnl / (entry_price * qty) if entry_price > 0 and qty > 0 else 0.0
+        record_reason = reason + (' [funding unavailable]' if funding_paid is None else '')
 
         # #7: Get signal bar next-open price for slippage tracking
         signal_open_price = 0.0
         try:
-            from trading.db import get_connection
             with get_connection('alpha_os.db') as conn:
                 row = conn.execute(
                     'SELECT open FROM ohlcv_1h WHERE symbol=? AND ts > ? ORDER BY ts ASC LIMIT 1',
@@ -731,28 +768,25 @@ class TradingEngine:
             fee_total=fee_total,  # P0-2: 记录双边手续费 (entry + exit)
             score=0,
             confidence=0,
-            reason=reason,
+            reason=record_reason,
             funding_paid=funding_paid,
             signal_open_price=signal_open_price,
         )
         trade_record.trade_id = active_id
-        self.monitor.log_trade(trade_record)
+        recorded = self.monitor.log_trade(trade_record)
 
-        # P0-2: 连续亏损熔断 — 每笔平仓后更新计数 (3 连亏触发 kill switch)
+        # Count a lifecycle only after a new durable trade row was written.
+        if recorded is not False:
+            try:
+                self.drawdown_monitor.record_trade_result(pnl_pct)
+            except Exception as e:
+                print(f'  [Engine] Warning updating consecutive-loss counter: {e}')
+
+        # T-40: an optional event must not prevent cleanup after a durable close.
         try:
-            self.drawdown_monitor.record_trade_result(pnl_pct)
+            event_log.position_closed(active_id, symbol, exit_price, pnl, pnl_pct, reason)
         except Exception as e:
-            print(f'  [Engine] Warning updating consecutive-loss counter: {e}')
-
-        # Log POSITION_CLOSED
-        event_log.position_closed(
-            active_id,
-            symbol,
-            exit_price,
-            pnl,
-            pnl_pct,
-            reason
-        )
+            print(f'  [Engine] Warning logging position_closed (accounted): {e}')
 
         # Save DataSnapshot Exit
         try:
@@ -770,13 +804,15 @@ class TradingEngine:
             print(f"  [Engine] Snapshot exit error: {e}")
 
         print(f'    {symbol}: CLOSED pnl={pnl:+.2f} ({pnl_pct:+.2%})')
-        self.alert.trade_close(symbol, pnl, pnl_pct, reason)
-
-        # 清理状态与缓存，彻底避免重复记账与对账冲突
-        self._clear_peak_tracking(symbol)  # P1-2/I-1: 内存 peak + 处理进度 + DB 记录一起清
-        if hasattr(self.exchange, 'positions') and symbol in self.exchange.positions:
-            self.exchange.positions.pop(symbol, None)
-        positions.pop(symbol, None)
+        try:
+            self.alert.trade_close(symbol, pnl, pnl_pct, record_reason)
+        except Exception as e:
+            print(f'  [Engine] Warning sending close notification (accounted): {e}')
+        finally:
+            self._clear_peak_tracking(symbol)
+            if hasattr(self.exchange, 'positions') and symbol in self.exchange.positions:
+                self.exchange.positions.pop(symbol, None)
+            positions.pop(symbol, None)
 
         return True
 
@@ -824,9 +860,14 @@ class TradingEngine:
     def _get_dynamic_sl_price(self, symbol, entry_price, pos_side):
         """P2-18: 重启/重挂 SL 时优先恢复策略级动态止损绝对价 (Phase 2: 收口)。"""
         from trading import state as _st
-        dyn = _st.get_stop(symbol)
-        if dyn is not None and dyn > 0:
-            return dyn
+        candidates = [_st.get_stop(symbol), _st.get_float(f'desired_stop_{symbol}')]
+        stop_order = self._get_active_stop_orders().get(symbol, {}).get('sl', {})
+        candidates.append(stop_order.get('price'))
+        candidates.append(getattr(self, '_armed_stop_prices', {}).get(symbol))
+        valid = [float(value) for value in candidates
+                 if isinstance(value, (int, float)) and value > 0]
+        if valid:
+            return max(valid) if pos_side == 'long' else min(valid)
         sl_pct = self.risk.default_sl
         return entry_price * (1 - sl_pct) if pos_side == 'long' else entry_price * (1 + sl_pct)
 
@@ -1538,7 +1579,19 @@ class TradingEngine:
                 except Exception as q_err:
                     print(f'    {symbol}: submitted recheck query error: {q_err}')
             status = (final_state or {}).get('status', '')
+            from trading import state as _st
+            pending_marker = _st.get_value('trading_log.db', f'pending_fill_{symbol}')
+            if status == 'fill_pending' or (pending_marker and status != 'closed'):
+                import json
+                _st.set_value('trading_log.db', f'pending_fill_{symbol}', json.dumps({
+                    'client_order_id': client_oid, 'order_id': (final_state or {}).get('id'),
+                    'trade_id': getattr(order, 'trade_id', None), 'status': 'fill_pending'}))
+                self._recheck_misses[symbol] = 0
+                if not pending_marker:
+                    self.alert.error(f'{symbol}: exchange fill reported but details unconfirmed; pending retained')
+                continue
             if status == 'closed':
+                from trading import state as _st
                 self.submitted_tracker.pop(symbol, None)
                 self._recheck_misses.pop(symbol, None)
                 order.exchange_order_id = order.exchange_order_id or final_state.get('id')
@@ -1550,6 +1603,7 @@ class TradingEngine:
                 order.fee = rechecked_fee.get('cost', 0) if isinstance(rechecked_fee, dict) else 0
                 print(f'    {symbol}: SUBMITTED -> FILLED (terminal-state recheck by clientOrderId)')
                 self._finalize_filled_entry(order, None, sig_period, pending_symbols, sig_map)
+                _st.del_value('trading_log.db', f'pending_fill_{symbol}')
             elif status in ('canceled', 'rejected'):
                 self.submitted_tracker.pop(symbol, None)
                 self._recheck_misses.pop(symbol, None)
@@ -1654,6 +1708,9 @@ class TradingEngine:
         """Fallback logging when we cannot fetch the exit trade from exchange."""
         try:
             active_id = self._get_active_trade_id(symbol)
+            from trading import state as _st
+            if _st.is_trade_closed(active_id, symbol):
+                return
             entry_price = 0
             entry_time_str = ''
             pos_side = 'long'
@@ -1710,7 +1767,8 @@ class TradingEngine:
             )
             trade_record.trade_id = active_id
             trade_record.estimated = True  # P1-B: 标记估算口径
-            self.monitor.log_trade(trade_record)
+            if self.monitor.log_trade(trade_record) is False:
+                return
 
             # P1-B: fallback 对账同样入连亏熔断计数 — 旧路径绕过 record_trade_result,
             # 连续交易所止损会少触发。
@@ -1730,8 +1788,12 @@ class TradingEngine:
         try:
             # 0. 先取入场元数据 (SAMSUNG 幽灵止损账修复 2026-09-03):
             #    后续 fetch/聚合都需要 entry 时间戳做过滤与护栏。
-            ccxt_symbol = self.exchange._ccxt_symbol(symbol)
             active_id = self._get_active_trade_id(symbol)
+            from trading import state as _st
+            if _st.is_trade_closed(active_id, symbol):
+                accounted = True
+                return
+            ccxt_symbol = self.exchange._ccxt_symbol(symbol)
             entry_price = 0
             entry_time_str = ''
             pos_side = 'long'
@@ -1795,7 +1857,13 @@ class TradingEngine:
                 self._reconcile_fallback_exit(symbol)
                 return
 
-            # Sort trades by timestamp descending
+            # Entry fills must never be aggregated into the close, even when
+            # open and close occur within the same two-second interval.
+            exit_side = 'sell' if pos_side == 'long' else 'buy'
+            trades = [t for t in trades if not t.get('side') or t['side'] == exit_side]
+            if not trades:
+                self._reconcile_fallback_exit(symbol)
+                return
             trades = sorted(trades, key=lambda t: t.get('timestamp', 0), reverse=True)
 
             # 2. 强制过滤: 平仓成交必须不早于入场确认时间 (护栏, 防交易所返回集异常)
@@ -1812,8 +1880,10 @@ class TradingEngine:
             if exchange_trade_id:
                 with get_connection("trading_log.db") as check_conn:
                     existing = check_conn.execute(
-                        "SELECT COUNT(*) FROM event_log WHERE data LIKE ? AND event_type IN ('stop_loss_triggered', 'take_profit_triggered')",
-                        (f'%{exchange_trade_id}%',)
+                        "SELECT COUNT(*) FROM event_log WHERE symbol=? AND json_valid(data) "
+                        "AND CAST(json_extract(data, '$.exchange_trade_id') AS TEXT)=? "
+                        "AND event_type IN ('stop_loss_triggered', 'take_profit_triggered', 'position_closed')",
+                        (symbol, str(exchange_trade_id))
                     ).fetchone()
                     if existing and existing[0] > 0:
                         print(f"  [Reconcile] Exchange trade {exchange_trade_id} already recorded, skipping duplicate entry")
@@ -1822,8 +1892,11 @@ class TradingEngine:
             # 聚合拆单成交: 币安可能把一笔 0.18 的平仓单拆成多笔 (0.01+0.01+0.01+0.15)
             # 旧代码只取 trades[0] → pnl 算错。改为聚合同一秒内所有成交。
             exit_ts = trades[0].get('timestamp', 0)
-            # 取同一秒（±2秒容差）内的所有成交
-            split_trades = [t for t in trades if abs(t.get('timestamp', 0) - exit_ts) <= 2000]
+            # OID is authoritative; time proximity is only a legacy fallback.
+            exit_order_id = trades[0].get('order')
+            split_trades = [t for t in trades if (
+                str(t.get('order')) == str(exit_order_id) if exit_order_id is not None
+                else abs(t.get('timestamp', 0) - exit_ts) <= 2000)]
             total_qty = sum(t.get('amount', 0) for t in split_trades)
             # C-fee 修复 (2026-08-22 验收): ccxt 成交的 fee 可能为 null — 键存在值为 null
             # 时 t.get('fee', {}) 返回 None 直接崩, 对账退化成 pnl=0 占位,
@@ -1882,21 +1955,20 @@ class TradingEngine:
                 fee_entry_recon = entry_price * qty * self.fee_rate_taker
             pnl -= fee_entry_recon
 
-            # P1-A (2026-08-24): 扣完双边费后按净额重算 pnl_pct 再入账 — 旧代码
-            # record_trade_result 吃 gross pct, 与内部平仓路径 (净额口径) 分叉且喂错熔断。
-            pnl_pct = (pnl / (entry_price * qty)) if (entry_price > 0 and qty > 0) else 0.0
+            entry_dt = (datetime.fromisoformat(entry_time_str.replace(' ', 'T'))
+                        if entry_time_str else exit_time)
+            if entry_dt.tzinfo is None:
+                entry_dt = entry_dt.replace(tzinfo=timezone.utc)
+            funding_paid = self._calculate_funding_paid(symbol, entry_dt, exit_time, entry_price * qty, pos_side)
+            pnl -= funding_paid or 0.0
+            pnl_pct = pnl / (entry_price * qty) if entry_price > 0 and qty > 0 else 0.0
+            fee += fee_entry_recon
 
-            # Determine exit reason dynamically based on PnL
-            if pnl >= 0:
-                reconcile_reason = 'take_profit'
-                exit_type_val = ExitType.TAKE_PROFIT
-                evt_type_val = EventType.TAKE_PROFIT_TRIGGERED
-                readable_reason = 'Exchange Take Profit Triggered'
-            else:
-                reconcile_reason = 'fixed_sl'
-                exit_type_val = ExitType.STOP_LOSS
-                evt_type_val = EventType.STOP_LOSS_TRIGGERED
-                readable_reason = 'Exchange Stop Loss Triggered'
+            reconcile_reason, exit_type_val, evt_type_val = self._external_exit_type(
+                symbol, split_trades, entry_price, pos_side)
+            readable_reason = f'Exchange exit: {reconcile_reason}'
+            if funding_paid is None:
+                readable_reason += ' [funding unavailable]'
 
             # Generate completed TradeRecord
             trade_record = TradeRecord(
@@ -1916,11 +1988,15 @@ class TradingEngine:
                 score=0,
                 confidence=0,
                 reason=readable_reason,
+                funding_paid=funding_paid,
             )
             trade_record.trade_id = active_id
 
-            # Save to Database
-            self.monitor.log_trade(trade_record)
+            # Save to Database (durable close is the idempotency anchor).
+            recorded = self.monitor.log_trade(trade_record)
+            accounted = True
+            if recorded is False:
+                return
 
             # P0-2 补全 (2026-08-16): 交易所侧触发的 SL/TP 平仓也必须更新连亏计数 —
             # 否则连续 3 次交易所止损绕过连亏熔断 (内部 _execute_exit 有此调用, 对账路径曾缺失)
@@ -1933,8 +2009,11 @@ class TradingEngine:
             # Log events (2026-08-24 复审: 边角异常单独捕获 — 否则会跳进 fallback 双计)
             # P1-2: 在事件 data 中加入 exchange_trade_id，使幂等去重生效
             try:
-                event_log.log(evt_type_val, trade_id=active_id, symbol=symbol,
-                              data={'pnl': pnl, 'pnl_pct': pnl_pct, 'exchange_trade_id': exchange_trade_id})
+                if evt_type_val is not None:
+                    event_log.log(evt_type_val, trade_id=active_id, symbol=symbol,
+                                  data={'pnl': pnl, 'pnl_pct': pnl_pct,
+                                        'exchange_trade_id': exchange_trade_id,
+                                        'exchange_trade_ids': all_trade_ids})
                 event_log.position_closed(
                     active_id,
                     symbol,
@@ -2285,18 +2364,33 @@ class TradingEngine:
                         continue  # 已武装或止损线已在保本价之上 — 只紧不松, 不重复撤挂
 
                 sl_side = 'sell' if direction == 1 else 'buy'
+                # Write the recovery intent BEFORE replacing a remote stop.
+                # If this fails, do not touch the remote protection. If a crash
+                # occurs after remote acceptance, patrol/restoration retains it.
+                known_stop = self._get_dynamic_sl_price(symbol, entry_price, pos.get('side', 'long'))
+                be_price = max(be_price, known_stop) if direction == 1 else min(be_price, known_stop)
+                _st.set_float(f'desired_stop_{symbol}', be_price)
                 sl_id = self.exchange.submit_stop_loss(symbol, sl_side, qty, be_price)
                 if sl_id:
+                    if not hasattr(self, '_armed_stop_prices'):
+                        self._armed_stop_prices = {}
+                    self._armed_stop_prices[symbol] = be_price
+                    pos['stop_price'] = be_price
                     self._save_active_stop_order(symbol, 'sl', sl_id, be_price)
                     _st.set_stop(symbol, be_price)
-                    pos['stop_price'] = be_price
                     print(f'  [Engine] Plan C breakeven stop ARMED on exchange for {symbol}: '
                           f'SL -> {be_price:.4f} (peak_pnl {peak_pnl:+.2%})')
                 else:
-                    print(f'  [Engine] CRITICAL: Breakeven stop submission failed for {symbol}! '
-                          f'(将随下一周期重试, 交易所 SL 暂维持原价)')
+                    message = f'CRITICAL: Breakeven stop submission failed for {symbol}; exchange protection must be verified'
+                    print(f'  [Engine] {message}')
+                    self.alert.error(message)
             except Exception as arm_sym_err:
-                print(f"  [Engine] Breakeven arm error for {symbol}: {arm_sym_err}")
+                message = f'CRITICAL: Breakeven stop persistence/arming failed for {symbol}: {arm_sym_err}'
+                print(f'  [Engine] {message}')
+                try:
+                    self.alert.error(message)
+                except Exception as alert_err:
+                    print(f'  [Engine] Critical alert delivery failed: {alert_err}')
 
     def send_daily_report(self):
         """Send daily performance report via Telegram using the new DailyReportGenerator."""

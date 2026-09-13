@@ -29,7 +29,8 @@ def test_p1_frozen_values_pinned():
         reentry_block=True), '引擎冻结参数被改动! 需重跑 108 组扫描 + shadow 全流程'
     assert DUAL_MODE_V20_SIGNAL == dict(
         hold_hours=3, wick_threshold=0.38, body_threshold=0.55), '信号冻结参数被改动!'
-    assert PARAM_HASH == 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
+    assert PARAM_HASH.startswith('dm1h_h3_w38_b55_sl3_ts15_tp8_2x_rb1_')
+    assert len(PARAM_HASH.rsplit('_', 1)[1]) == 12
 
 
 def test_p2_presets_zero_dependency_on_trading():

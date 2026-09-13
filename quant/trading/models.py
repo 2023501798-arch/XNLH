@@ -41,6 +41,7 @@ class ExitType(Enum):
     TIMEOUT = 'timeout'
     EOD = 'eod'            # 2026-08-24 复审: EOD 硬平仓此前映射 TIMEOUT, 面板无法区分
     RISK_STOP = 'risk_stop'
+    EXTERNAL = 'external'  # Closed externally; order attribution is unavailable.
     ALPHA_DECAY = 'alpha_decay'
 
 

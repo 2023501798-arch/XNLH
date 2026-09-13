@@ -135,10 +135,12 @@ class HyperliquidClient:
 
     def __init__(self, base_url: str = DEFAULT_BASE_URL,
                  timeout_s: float = DEFAULT_TIMEOUT_S,
-                 max_retries: int = DEFAULT_MAX_RETRIES):
+                 max_retries: int = DEFAULT_MAX_RETRIES, request_limiter=None):
         self.base_url = validate_url(base_url).rstrip('/')
         self.timeout_s = float(timeout_s)
         self.max_retries = max(1, int(max_retries))
+        self.request_limiter = request_limiter
+        self.http_429_count = 0
         self._session = requests.Session()
         self._session.headers['Content-Type'] = 'application/json'
 
@@ -150,8 +152,12 @@ class HyperliquidClient:
         last_err = None
         for attempt in range(self.max_retries):
             try:
+                if self.request_limiter is not None:
+                    self.request_limiter.acquire(2)
                 resp = self._session.post(url, json=payload,
                                           timeout=self.timeout_s)
+                if resp.status_code == 429:
+                    self.http_429_count += 1
                 if resp.status_code == 200:
                     return resp.json()
                 if resp.status_code == 429 or resp.status_code >= 500:
@@ -368,6 +374,7 @@ class HyperliquidClient:
                           / ((best_bid + best_ask) / 2) * 100.0)
         return {
             'coin': raw.get('coin', coin),
+            'event_time': raw.get('time'),
             'time_utc': _ms_to_utc(raw['time']) if raw.get('time') else None,
             'best_bid': best_bid, 'best_ask': best_ask,
             'best_bid_sz': bids[0][1] if bids else 0.0,

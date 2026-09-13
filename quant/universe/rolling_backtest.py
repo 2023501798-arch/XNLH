@@ -400,7 +400,9 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
     
     if len(eq) < 2:
         return None
-    
+    for trade in trades:
+        trade['entry_time'] = pd.Timestamp(d.index[int(trade['entry_idx'])]).isoformat()
+        trade['exit_time'] = pd.Timestamp(d.index[int(trade['exit_idx'])]).isoformat()
     return {
         'stats': stats,
         'trades': trades,
@@ -747,8 +749,11 @@ def print_report(summary, pool_size=10, forward_days=7):
     print()
     print("=" * 100)
     print(f"  Rolling Backtest Report")
+    cfg = summary.get('engine_config', DUAL_MODE_V20)
     print(f"  Pool: Top {pool_size} | Window: {forward_days}D | "
-          f"v2.0 (SL 3%, Trail 1.5%, TP 8%, 2x, reentry_block)")
+          f"v2.0 (SL {cfg['fixed_sl']:.1%}, Trail {cfg['trailing_sl']:.1%}, "
+          f"TP {cfg['take_profit']:.1%}, {cfg['leverage']:g}x, "
+          f"reentry_block={cfg['reentry_block']})")
     print("=" * 100)
     
     print(f"\n  Initial Capital:     {summary['initial_capital']:.2f}U")
@@ -822,16 +827,34 @@ def main():
     parser.add_argument('--engine', type=str, default='py',
                         choices=['py', 'rust'],
                         help='Backtest engine: py (Python SLTPEngine) or rust (Rust PyO3 supercomputing core)')
+    parser.add_argument('--pools-json', type=str, default=None,
+                        help='Explicit precomputed pool snapshot for Rust (not live selection)')
+    parser.add_argument('--data-db', type=str, default=None,
+                        help='OHLCV database path for Rust (default: configured alpha_os.db)')
     args = parser.parse_args()
-    
+    if args.pool <= 0 or args.days <= 0 or not np.isfinite(args.capital) or args.capital <= 0:
+        parser.error('pool, days and capital must be positive and finite')
+    if args.engine != 'rust' and (args.pools_json is not None or args.data_db is not None):
+        parser.error('--pools-json/--data-db apply only to the Rust snapshot path')
+
     if args.engine == 'rust':
+        if not args.pools_json:
+            parser.error('Rust requires --pools-json explicitly: it replays a snapshot, not live selection')
+        if (args.mode != 'v2' or args.factor != 'dual_mode_1h' or args.min_evals != 2
+                or args.days != 14 or args.rotation_days not in (None, 14)
+                or args.weak_regime_mr or args.mr_threshold != 0 or args.mr_detector != 'prev_ret'):
+            parser.error('Rust snapshot supports v2/dual_mode_1h/14D only; unsupported selection flags must use --engine py')
         import time
         from quant.core.rust_accel import is_rust_available, run_rust_rolling_backtest
         if not is_rust_available():
-            print("⚠️ Rust quant_rs 扩展不可用，回退至 Python 引擎。")
+            parser.error('Rust quant_rs is unavailable; refusing to silently change the requested engine')
         else:
-            db_path = "quant/data/alpha_os.db"
-            pools_path = "quant/data/universe_rolling_v2.json"
+            from quant.config.paths import get_db_path
+            db_path = str(Path(args.data_db or get_db_path('alpha_os.db')).resolve())
+            pools_path = str(Path(args.pools_json).resolve())
+            if not Path(db_path).is_file() or not Path(pools_path).is_file():
+                parser.error('Rust OHLCV database and explicit pool snapshot must both exist')
+            print('  Selection source: explicit frozen pool snapshot (no dynamic selection)')
             print("=" * 100)
             print("  Standard Rolling Backtest (Rust PyO3 Engine — Supercomputing Core)")
             print(f"  Backtest:  Rust SLTP + Portfolio Engine, T~T+{args.days}D, {args.capital}U, Top {args.pool}")

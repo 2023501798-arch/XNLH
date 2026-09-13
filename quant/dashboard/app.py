@@ -40,8 +40,14 @@ load_dotenv('/opt/xnlh/.env')  # Remote server fallback
 
 @app.before_request
 def check_authentication():
-    expected_user = os.environ.get('DASHBOARD_USER', 'admin')
-    expected_pass = os.environ.get('DASHBOARD_PASS', 'dongerssxx.')
+    expected_user = os.environ.get('DASHBOARD_USER', '')
+    expected_pass = os.environ.get('DASHBOARD_PASS', '')
+    if not expected_user or not expected_pass:
+        return Response('Dashboard authentication is not configured.', 503)
+    # Optional loopback-only enforcement for deployments with SSH tunnels or reverse proxies
+    if os.environ.get('DASHBOARD_LOOPBACK_ONLY', '0') == '1':
+        if not request.is_secure and request.remote_addr not in ('127.0.0.1', '::1'):
+            return Response('HTTPS or a loopback tunnel is required.', 403)
     
     auth = request.authorization
     import hmac as _hmac
@@ -389,6 +395,9 @@ PRICE_CACHE = {
 }
 
 def _bg_price_fetcher():
+    if os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower() in ('hyperliquid', 'hl'):
+        # No additional exchange API traffic: use the engine's persisted venue data.
+        return
     import time, ccxt
     # 2026-08-24 复审修复 (P1): 客户端移出循环 — 每轮重建会反复 load_markets
     # 浪费 API 权重并自招限频; 连续失败改为可见日志 (此前 except pass 静默,
@@ -438,15 +447,22 @@ def _ensure_price_thread():
 def get_realtime_prices():
     global PRICE_CACHE
     _ensure_price_thread()  # D-4: 首次调用时启动背景线程
-    if PRICE_CACHE['data']:
+    venue = os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower()
+    if (venue == 'binance' and PRICE_CACHE['data']
+            and 0 <= time.time() - PRICE_CACHE['last_updated'] <= 8):
         return PRICE_CACHE['data']
     # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
     for sym in pool_symbols():
         try:
-            rows = query_db(DB_ALPHA, "SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 1", params=(sym,))
-            if rows:
-                prices[sym] = {'last': rows[0]['close'], 'change_24h': 0.0}
+            rows = query_db(DB_ALPHA, "SELECT close, ts FROM ohlcv_1h WHERE symbol IN (?, ?) ORDER BY ts DESC LIMIT 1", params=(sym, 'XYZ-' + sym))
+            if rows and 'error' not in rows[0]:
+                event_dt = _normalize_ts_to_utc(rows[0]['ts'])
+                age = (datetime.now(timezone.utc) - event_dt).total_seconds() if event_dt else None
+                prices[sym] = {'last': rows[0]['close'], 'change_24h': None,
+                               'venue': venue, 'source': 'persisted_1h_candle',
+                               'event_time': rows[0]['ts'], 'recv_time': None,
+                               'age_s': age, 'stale': age is None or age > 3600 or age < 0}
         except:
             prices[sym] = {'last': 0.0, 'change_24h': 0.0}
     return prices
@@ -1269,5 +1285,9 @@ def api_pool():
 
 
 if __name__ == '__main__':
-    app.run(host='0.0.0.0', port=5002, debug=False, threaded=True)
+    if not os.environ.get('DASHBOARD_USER') or not os.environ.get('DASHBOARD_PASS'):
+        raise SystemExit('Refusing to start dashboard without explicit credentials')
+    host = os.environ.get('DASHBOARD_HOST', '0.0.0.0')
+    port = int(os.environ.get('DASHBOARD_PORT', 5002))
+    app.run(host=host, port=port, debug=False, threaded=True)
 

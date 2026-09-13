@@ -38,7 +38,8 @@ import pandas as pd
 _HERE = Path(__file__).resolve().parent      # quant/research/lindongbao
 _RESEARCH = _HERE.parent                     # quant/research
 _QUANT_DIR = _RESEARCH.parent                # quant
-for p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
+_GARDEN = _RESEARCH / "hanging_garden"       # 空中花园 (maker_execution_sim 2026-09-13 迁入)
+for p in [str(_QUANT_DIR), str(_RESEARCH), str(_GARDEN), str(_HERE)]:
     if p in sys.path:
         sys.path.remove(p)
     sys.path.insert(0, p)
@@ -79,7 +80,10 @@ def incumb_trades(data, hold=3):
             sig = int(d.loc[k, "signal"])
             tgt = min(k + hold, len(d) - 1)
             r = (float(d.loc[tgt, "close"]) / float(d.loc[k, "close"]) - 1.0) * sig
-            rows.append({"date": dt, "symbol": sym, "ret": r})
+            # ts / exit_ts 供容量模拟使用 (2026-09-13 新增, 向后兼容)
+            rows.append({"date": dt, "symbol": sym, "ret": r,
+                         "ts": d.loc[k, "ts"], "exit_ts": d.loc[tgt, "ts"],
+                         "dir": sig})
     return pd.DataFrame(rows)
 
 

@@ -5,16 +5,19 @@ type: module
 status: active
 owner: quant-team
 created_utc: 2026-09-09T00:00:00Z
-updated_utc: 2026-09-11T06:42:00Z
+updated_utc: 2026-09-13T00:00:00Z
 supersedes: null
 related:
   - quant/README.md
+  - quant/research/RESEARCH_TRIAGE_20260913.md
+  - quant/research/lindongbao/README.md
+  - quant/research/hanging_garden/README.md
 ---
 
 # XNLH 独立量化策略与因子研发沙盒 (Research Sandbox)
 
-> **核心铁律**: 严禁拍脑袋、严禁过拟合、必须跨期走步检验、必须真实数据实证  
-> **最后核验**: 2026-09-11 (已纠正 DEC-20260910-01 截面伪显著性问题)
+> **核心铁律**: 严禁拍脑袋、严禁过拟合、必须跨期走步检验、必须真实数据实证
+> **最后核验**: 2026-09-13（双子项目架构落地：**凛冬堡 = 中低频**，**空中花园 = 高频**）
 
 ---
 
@@ -26,6 +29,9 @@ related:
       [quant.data] (只读) ──────┐
                                 ▼
       [quant.backtest] ──► [quant.research] (独立研发沙盒)
+                                │
+                                ├──► lindongbao/      凛冬堡   (中低频)
+                                └──► hanging_garden/  空中花园 (高频)
                                 │
       [FactorRegistry] ◄────────┘ (通过四道门禁后，插件化交付)
             ▲
@@ -42,7 +48,43 @@ related:
 
 ---
 
-## 🚦 二、量化因子准入四道硬门禁 (The Four Hard Gates)
+## 🗂️ 二、目录地图（双子项目 · 2026-09-13 分类完成）
+
+| 位置 | 代号 | 研究方向 | 状态 | 入口文档 |
+|:---|:---|:---|:---|:---|
+| `lindongbao/` | **凛冬堡** | **中低频** —— 1H 跨截面因子 / 现役失效画像 / 门禁与配比 | 择时方向全否 · **配比方向正面** | `lindongbao/README.md` |
+| `hanging_garden/` | **空中花园** | **高频** —— HL 执行微观结构（≤$500 / ≤5 并发） | 第一轮方向性初筛全灭 · 卡缺 L2 盘口 | `hanging_garden/README.md` → `FINDINGS.md` |
+| 根目录 | **公共层** | 数据加载 + 标的池 / 面包度状态 | 稳定，双子只读共享 | 见下表 |
+
+### 公共层（根目录）
+
+| 文件 | 提供 |
+|:---|:---|
+| `factor_lab.py` | `find_available_db` / `load_universe_data` / `extract_factor_series` / `calc_spearman_rank_corr` |
+| `regime_profiler.py` | `load_symbols` / `load_breadth_state` / `label_regime` |
+| `RESEARCH_TRIAGE_20260913.md` | **资产清点与归属台账**（全量清单 + 迁移执行记录 + 踩坑） |
+| `flat_period_scan.py` | ⚠️ **待弃**（一次性窄幅横盘扫描，结论已归档，等 `git rm`） |
+
+### 跨子项目纪律
+
+- 两个子项目**各自自管**：不互相 import、不互相改文件、不读对方结论（避免结论污染）。
+- 唯一跨线依赖：`lindongbao/standby_eval.py` → `hanging_garden/maker_execution_sim.py`
+  （执行微观结构工具归高频线；凛冬堡侧已加 `_GARDEN` 路径显式声明）。
+- 归属判定、搬迁记录、死代码清单 → 见 `RESEARCH_TRIAGE_20260913.md`。
+
+### 数据源分工（口径不同，不可混用 ⚠️）
+
+| 库 | 定位 |
+|:---|:---|
+| `alpha_os.db` | **生产同源**（现役跑在这里；面包度门禁必须用它算） |
+| `hyperliquid_1h.db` | **HL 离线投研**（标的池与生产不是同一批） |
+| `universe_hl.db` / `universe_rolling_v2.json` | 选股打分 / 生产池历史 |
+
+> 完整踩坑清单（数据源混淆、费率歧义、ts 格式、选股模块缺失等）见各子项目 README 的「口径踩坑记录」章节。
+
+---
+
+## 🚦 三、量化因子准入四道硬门禁 (The Four Hard Gates)
 
 任何新策略或候选因子在晋升为实盘因子（接入生产调度）前，必须依次跑通以下四道准入门禁：
 
@@ -53,36 +95,8 @@ related:
 | **Gate 3** | **低相关性对冲门禁 (Orthogonality)** | 与现有主力动量策略 (`dual_mode_1h`) 净值收益序列相关系数 $r < 0.30$ | `python quant/research/factor_lab.py --benchmark dual_mode_1h` | 属于同质化暴露，不予作为独立新因子引入 |
 | **Gate 4** | **云端两周影子运行门禁 (Shadow Gate)** | 1. 零资金融资影子运行持续 14 天<br>2. 信号触发时间戳与 Bar 闭合对齐误差 $= 0$<br>3. 执行延迟 $< 500\text{ms}$，零崩溃/异常 | 云端 `AlphaEngine` 影子模式 (`SHADOW_MODE=true`) | 执行逻辑与实盘环境不兼容，打回修正 |
 
----
-
-## 🔬 三、沙盒工具链说明 (Toolchain)
-
-沙盒目录下提供标准化的研发工具，替代过去零散的临时脚本：
-
-### 1. 标准因子分析实验室: `factor_lab.py`
-量化研究员的第一站。提供纯粹的因子预测力、分层收益、换手率衰减及相关性检验。
-```bash
-# 评估某个注册因子的 IC、IR、分层单调性与基准相关性
-python quant/research/factor_lab.py --factor template_momentum --symbols ARM,MRVL,NBIS,SAMSUNG,SNDK
-
-# 评估内置经典因子 (如 RSI 反转、波动率突破等)
-python quant/research/factor_lab.py --factor rsi_14 --horizons 1,3,6,12 --quantiles 5
-
-# 生成详细的因子研究 Markdown 报告
-python quant/research/factor_lab.py --factor dual_mode_1h --report quant/reports/factor_dual_mode.md
-```
-
-### 2. 候选标的招募筛选器: `candidate_screener.py`
-当需要对新币种/新股票进行美股相关性与策略适配性评估时使用（替代拍脑袋）。
-```bash
-python quant/research/candidate_screener.py NVDA --db quant/data/semiconductor_data.db
-```
-
-### 3. 三标的基准对照回测: `backtest_top3_1h.py`
-用于快速验证 1H 动量机制在经典核心标的上的表现。
-```bash
-python quant/research/backtest_top3_1h.py
-```
+> 子项目可在四道门禁之上叠加**更严的沙盒内框架**（例：凛冬堡的「五关」= 参数矩阵 / 随机信号对照 / OOS 分段 / 标的分半 / 跨库复现）。
+> 沙盒内通过 ≠ 准入门禁通过；两者都要过。
 
 ---
 
@@ -102,8 +116,10 @@ graph TD
 ```
 
 ### 步骤详解:
+
 1. **灵感与假设构建**: 明确 Alpha 的经济学逻辑（如：均值回归、订单薄失衡、高低频波动率溢价、资金费率套利）。严禁无逻辑的纯暴力数据挖掘。
-2. **因子分析 (`factor_lab.py`)**: 运行 IC 分析与分层测试，验证不同前向预测周期 ($h=1, 3, 6, 12, 24$) 的 IC 衰减特征，必须跑通 **Gate 1** 与 **Gate 3**。
+2. **因子分析**: 在所属子项目沙盒内跑 IC 分析与分层测试，验证不同前向预测周期 ($h=1, 3, 6, 12, 24$) 的 IC 衰减特征，必须跑通 **Gate 1** 与 **Gate 3**。
+   - 凛冬堡入口：`lindongbao/factor_five_gate.py`（五关框架）；公共层用根目录 `factor_lab.py`。
 3. **走步回测 (`rolling_backtest.py`)**: 挂入 `rolling_backtest` 模拟历史滚动池切换与滑点手续费摩擦，必须跑通 **Gate 2**。
 4. **插件化封装**:
    在 `quant/trading/factors/` 目录下新建 `my_new_factor.py`：
@@ -116,9 +132,37 @@ graph TD
        @property
        def name(self) -> str:
            return "my_new_factor"
-       
+
        def compute_signal(self, symbol, ohlcv_df, params=None) -> AlphaSignal:
            # 纯函数计算，零 I/O
            ...
    ```
 5. **影子运行 (Shadow Run)**: 在云端 `.env` 中添加影子监听，验证两个周期的真实执行表现，无误后方可正式切换。
+
+---
+
+## 📌 五、跨项目方法论纪律（血泪，开题前必读）
+
+两个子项目**独立踩出来、重复验证过**的教训，任何新课题先过一遍：
+
+1. **前视是第一杀手** —— 事后分类再干净也没用，入场时点不可得就是不可交易。
+   （凛冬堡：门禁填空 / 震荡反抽窗口 / 滞后状态预测 全部因此被否。）
+2. **单库结论不算数** —— 必须跨库复现（`alpha_os` ↔ `hyperliquid_1h`）；跨库是最强的筛子。
+3. **标的分半是照妖镜** —— 随机切两半跑同一规则，方向相反即噪声。
+4. **容量不是细节是前提** —— "策略有效但需要并发 42"等于无效（生产上限 5）。
+5. **置换检验 / 随机对照是标配** —— 观测值必须证明超出"随机抽同样天数"的分布。
+6. **多 agent 并行时小步快提交** —— 工作区未提交改动可能被兄弟会话 sweep 入库
+   （未跟踪文件有被 `git clean` 清掉的风险）。
+
+---
+
+## 🧪 六、沙盒自检
+
+搬迁、改路径、环境变更后，跑各自子项目的自检：
+
+```bash
+# 凛冬堡（自动扫描全目录：模块导入 + 顶层脚本编译 + 跨目录依赖）
+python quant/research/lindongbao/selfcheck.py
+```
+
+期望输出：`模块 22/22 | 编译 4/4 | 依赖 6/6 → ✅ 交付物完整`

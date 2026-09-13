@@ -197,7 +197,9 @@ def get_symbol_info(symbol: str, db_path: str = None) -> Optional[dict]:
 
 # ===== Rolling Eval =====
 
-def save_rolling_eval(eval: RollingEval, db_path: str = None):
+def save_rolling_eval(eval: RollingEval, db_path: str = None, *, strategy_id='dual_mode_1h'):
+    if strategy_id != 'dual_mode_1h' or getattr(eval, 'strategy_id', strategy_id) != 'dual_mode_1h':
+        raise ValueError('Legacy rolling_eval is single-strategy; use a versioned research store for other strategies')
     conn = get_conn(db_path)
     cols = ['symbol', 'eval_date', 'window', 'trades', 'pf', 'expectancy',
             'win_rate', 'mdd', 'mae', 'mfe', 'signal_count', 'decay_score',
@@ -243,7 +245,9 @@ def get_eval_history(symbol: str, limit: int = 10, db_path: str = None) -> list:
 
 # ===== Asset Quality Score =====
 
-def save_quality_score(score: AssetQualityScore, db_path: str = None):
+def save_quality_score(score: AssetQualityScore, db_path: str = None, *, strategy_id='dual_mode_1h'):
+    if strategy_id != 'dual_mode_1h' or getattr(score, 'strategy_id', strategy_id) != 'dual_mode_1h':
+        raise ValueError('Legacy asset_scores is single-strategy; use a versioned research store for other strategies')
     conn = get_conn(db_path)
     cols = ['symbol', 'eval_date',
             'pf_30d', 'pf_60d', 'pf_90d',

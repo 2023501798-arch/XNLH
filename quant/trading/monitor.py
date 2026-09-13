@@ -198,8 +198,13 @@ class Monitor:
         finally:
             conn.close()
 
-    def log_trade(self, trade: TradeRecord):
-        """Log a completed trade."""
+    def log_trade(self, trade: TradeRecord) -> bool:
+        """Persist a completed trade once per lifecycle, independently of events.
+
+        Return False for an already-closed trade so callers do not count its
+        loss twice. BEGIN IMMEDIATE serializes the check and insert without
+        adding a unique index that could fail on historical duplicate rows.
+        """
         # 计算signal_period：日桶 (dual_mode_1h 每日每标的一笔)
         from datetime import timezone
         # P1-4: 安全处理 entry_time — 可能是 str 或 datetime
@@ -219,8 +224,19 @@ class Monitor:
         entry_utc = entry_dt.astimezone(timezone.utc)
         signal_period = f"{entry_utc.strftime('%Y-%m-%d')}-d"
 
-        conn = sqlite3.connect(self.db_path)
+        trade_id = getattr(trade, 'trade_id', None) or trade.id
+        conn = sqlite3.connect(self.db_path, timeout=30.0)
         try:
+            conn.execute('BEGIN IMMEDIATE')
+            existing = conn.execute(
+                'SELECT 1 FROM trades WHERE trade_id=? AND symbol=? '
+                'AND exit_time IS NOT NULL AND pnl IS NOT NULL LIMIT 1',
+                (trade_id, trade.symbol)).fetchone()
+            if existing:
+                return False
+            # Replace an unfinished recovery row, not a second lifecycle.
+            conn.execute('DELETE FROM trades WHERE trade_id=? AND symbol=? '
+                         'AND (exit_time IS NULL OR pnl IS NULL)', (trade_id, trade.symbol))
             conn.execute('''
                 INSERT INTO trades VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
             ''', (
@@ -247,6 +263,7 @@ class Monitor:
                 getattr(trade, 'signal_open_price', 0.0),
             ))
             conn.commit()
+            return True
         finally:
             conn.close()
 

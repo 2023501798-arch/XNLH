@@ -26,58 +26,20 @@ from options.config import (
 )
 
 
-class BinanceOptionsClient:
+from options.execution.gateway import BinanceExecutionGateway
+
+
+class BinanceOptionsClient(BinanceExecutionGateway):
     """币安欧式期权 API 客户端"""
 
-    def __init__(self, api_key: str = '', api_secret: str = ''):
-        self.api_key = api_key or BINANCE_API_KEY
-        self.api_secret = api_secret or BINANCE_API_SECRET
-        self.base_url = EAPI_BASE
-        self.session = requests.Session()
-        self.session.headers.update({'Accept': 'application/json'})
+    def __init__(self, api_key: str = '', api_secret: str = '', *, enable_trading: bool = False):
+        super().__init__(api_key, api_secret, enable_trading=enable_trading)
 
     # ─── 内部工具 ───
 
     def _get(self, path: str, params: dict = None, signed: bool = False) -> Any:
         """GET 请求 (带重试 + 签名)"""
-        url = f'{self.base_url}{path}'
-        params = params or {}
-
-        if signed:
-            if not self.api_key or not self.api_secret:
-                raise ValueError('Signed endpoint requires API key and secret')
-            params['timestamp'] = int(time.time() * 1000)
-            query = '&'.join(f'{k}={v}' for k, v in sorted(params.items()))
-            signature = hmac.new(
-                self.api_secret.encode(), query.encode(), hashlib.sha256
-            ).hexdigest()
-            params['signature'] = signature
-            self.session.headers['X-MBX-APIKEY'] = self.api_key
-
-        for attempt in range(1, REQUEST_RETRIES + 1):
-            try:
-                resp = self.session.get(url, params=params, timeout=REQUEST_TIMEOUT)
-                if resp.status_code == 200:
-                    return resp.json()
-                else:
-                    error_msg = f'HTTP {resp.status_code}: {resp.text[:200]}'
-                    if resp.status_code == 400:
-                        # 400 通常是参数错误，不重试
-                        raise ValueError(error_msg)
-                    if attempt < REQUEST_RETRIES:
-                        time.sleep(1 * attempt)
-                        continue
-                    raise Exception(error_msg)
-            except requests.exceptions.Timeout:
-                if attempt < REQUEST_RETRIES:
-                    time.sleep(1 * attempt)
-                    continue
-                raise
-            except requests.exceptions.ConnectionError:
-                if attempt < REQUEST_RETRIES:
-                    time.sleep(2 * attempt)
-                    continue
-                raise
+        return self._request('GET', path, params, signed=signed)
 
     # ─── 公开端点 (无需认证) ───
 
@@ -238,6 +200,11 @@ class BinanceOptionsClient:
 
         rows = []
         for k in data:
+            if isinstance(k, dict):
+                k = [k['openTime'], k['open'], k['high'], k['low'], k['close'],
+                     k['volume'], k.get('amount', 0)]
+            if not isinstance(k, (list, tuple)) or len(k) < 6:
+                raise ValueError('Malformed options kline')
             rows.append({
                 'time': pd.to_datetime(k[0], unit='ms', utc=True),
                 'open': float(k[1]),
@@ -247,7 +214,7 @@ class BinanceOptionsClient:
                 'volume': float(k[5]),
                 'amount': float(k[6]) if len(k) > 6 else 0,
             })
-        return pd.DataFrame(rows).sort_values('time').reset_index(drop=True)
+        return pd.DataFrame(rows, columns=['time', 'open', 'high', 'low', 'close', 'volume', 'amount']).sort_values('time').reset_index(drop=True)
 
     def get_underlying_price(self, underlying: str = 'BTCUSDT') -> Optional[float]:
         """获取标的现货最新价格 (从期权交易所的 underlying 端点)"""
@@ -259,15 +226,7 @@ class BinanceOptionsClient:
                 return float(data.get('indexPrice', 0))
         except Exception as e:
             logging.warning("underlying price fetch failed: %s", type(e).__name__)  # P10 修复 (2026-08-22 回炉): 只记异常类型名, 不打完整异常文本(可能含带 token 的 URL)
-        # Fallback: 从 ticker 推断
-        try:
-            tickers = self.get_tickers(underlying)
-            if not tickers.empty and 'exercisePrice' in tickers.columns:
-                val = tickers['exercisePrice'].dropna()
-                if not val.empty:
-                    return float(val.iloc[0])
-        except Exception as e:
-            logging.warning("underlying price fetch failed: %s", type(e).__name__)  # P10 修复 (2026-08-22 回炉): 只记异常类型名, 不打完整异常文本(可能含带 token 的 URL)
+        # A strike/exercise price is not the underlying index price.
         return None
 
     # ─── 组合查询 (高层 API) ───
@@ -327,7 +286,8 @@ class BinanceOptionsClient:
         if reduce_only:
             params['reduceOnly'] = 'true'
 
-        return self._get('/order', params, signed=True)
+        return super().place_order(symbol, side, order_type, quantity, price,
+                                   reduce_only=reduce_only)
 
     def get_positions(self, underlying: Optional[str] = None) -> pd.DataFrame:
         """查询期权持仓"""

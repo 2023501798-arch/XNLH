@@ -1,0 +1,159 @@
+{
+  "generated_utc": "2026-09-13T03:09:03Z",
+  "source": "quant/scripts/audit_hl_liquidity.py (T-03)",
+  "gates": {
+    "max_spread_bps": 20.0,
+    "min_depth_usd": 2000.0,
+    "depth_levels": 5,
+    "taker_usd": 1000.0,
+    "max_slippage_pct": 0.15
+  },
+  "total_audited": 6,
+  "pass_count": 6,
+  "symbols": {
+    "BTC": {
+      "hl_coin": "BTC",
+      "metrics": {
+        "mid_px": 77255.5,
+        "spread_bps": 0.1294,
+        "bid_depth_usd": 503779.9,
+        "ask_depth_usd": 660933.49,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "BTC",
+        "api_name": "BTC",
+        "dex": "main",
+        "szDecimals": 5,
+        "price_decimals": 1,
+        "step_size": 1e-05,
+        "tick_size": 0.1,
+        "min_sz": 1e-05,
+        "min_cost": 10.0,
+        "max_leverage": 40.0,
+        "is_hip2": false,
+        "category": "crypto"
+      }
+    },
+    "ETH": {
+      "hl_coin": "ETH",
+      "metrics": {
+        "mid_px": 2519.6499999999996,
+        "spread_bps": 0.3969,
+        "bid_depth_usd": 617011.81,
+        "ask_depth_usd": 1462591.5,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "ETH",
+        "api_name": "ETH",
+        "dex": "main",
+        "szDecimals": 4,
+        "price_decimals": 2,
+        "step_size": 0.0001,
+        "tick_size": 0.01,
+        "min_sz": 0.0001,
+        "min_cost": 10.0,
+        "max_leverage": 25.0,
+        "is_hip2": false,
+        "category": "crypto"
+      }
+    },
+    "SOL": {
+      "hl_coin": "SOL",
+      "metrics": {
+        "mid_px": 101.89500000000001,
+        "spread_bps": 0.9814,
+        "bid_depth_usd": 1433301.17,
+        "ask_depth_usd": 446147.63,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "SOL",
+        "api_name": "SOL",
+        "dex": "main",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": false,
+        "category": "crypto"
+      }
+    },
+    "ARM": {
+      "hl_coin": "xyz:ARM",
+      "metrics": {
+        "mid_px": 266.21500000000003,
+        "spread_bps": 1.8782,
+        "bid_depth_usd": 300330.77,
+        "ask_depth_usd": 4028.55,
+        "slippage_pct": 0.000376
+      },
+      "precision": {
+        "name": "XYZ-ARM",
+        "api_name": "xyz:ARM",
+        "dex": "xyz",
+        "szDecimals": 2,
+        "price_decimals": 4,
+        "step_size": 0.01,
+        "tick_size": 0.0001,
+        "min_sz": 0.01,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "SAMSUNG": {
+      "hl_coin": "xyz:SMSN",
+      "metrics": {
+        "mid_px": 192.34500000000003,
+        "spread_bps": 1.5597,
+        "bid_depth_usd": 15920.73,
+        "ask_depth_usd": 19676.78,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-SMSN",
+        "api_name": "xyz:SMSN",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 10.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    },
+    "NVDA": {
+      "hl_coin": "xyz:NVDA",
+      "metrics": {
+        "mid_px": 217.68,
+        "spread_bps": 0.9188,
+        "bid_depth_usd": 74483.46,
+        "ask_depth_usd": 55157.8,
+        "slippage_pct": 0.0
+      },
+      "precision": {
+        "name": "XYZ-NVDA",
+        "api_name": "xyz:NVDA",
+        "dex": "xyz",
+        "szDecimals": 3,
+        "price_decimals": 3,
+        "step_size": 0.001,
+        "tick_size": 0.001,
+        "min_sz": 0.001,
+        "min_cost": 10.0,
+        "max_leverage": 20.0,
+        "is_hip2": true,
+        "category": "hip2_stock"
+      }
+    }
+  }
+}

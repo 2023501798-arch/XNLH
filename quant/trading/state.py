@@ -149,7 +149,11 @@ def set_stop(symbol: str, price: float) -> None:
 
 
 def delete_stop(symbol: str) -> None:
-    del_value(_DB, stop_key(symbol))
+    # The confirmed stop and recovery intent belong to the same lifecycle.
+    with sqlite3.connect(get_db_path(_DB), timeout=30.0) as conn:
+        _ensure_table(conn)
+        conn.execute('DELETE FROM shadow_state WHERE key IN (?, ?)',
+                     (stop_key(symbol), f'desired_stop_{symbol}'))
 
 
 # --- 日桶去重 ---
@@ -211,7 +215,8 @@ def load_peaks(exclude_peak_equity: bool = True):
     conn = sqlite3.connect(get_db_path(_DB), timeout=30.0)
     try:
         _ensure_table(conn)
-        sql = "SELECT key, value FROM shadow_state WHERE key LIKE 'peak_%'"
+        sql = ("SELECT key, value FROM shadow_state WHERE key GLOB 'peak_*' "
+               "AND key NOT GLOB 'peak_bar_*'")
         if exclude_peak_equity:
             sql += " AND key != 'peak_equity'"
         return conn.execute(sql).fetchall()
@@ -235,3 +240,57 @@ def load_last_signal_periods() -> dict:
 def delete_last_signal_period(symbol: str) -> None:
     # P# 修复 (2026-08-22 回炉): 仿 delete_stop 补齐 last_signal 族删除器, 供 verify_integration 清理测试残留键
     del_value(_DB, last_signal_key(symbol))
+
+
+# ===== Order / lifecycle persistence (T-16 phase 1) =====
+def _ensure_stop_orders(conn):
+    conn.execute('''CREATE TABLE IF NOT EXISTS active_stop_orders (
+        symbol TEXT, order_type TEXT, order_id TEXT, price REAL,
+        created_at TEXT, PRIMARY KEY (symbol, order_type))''')
+
+
+def save_active_stop_order(symbol, order_type, order_id, price, created_at):
+    from trading.db import get_connection
+    with get_connection(_DB) as conn:
+        _ensure_stop_orders(conn)
+        conn.execute('''INSERT OR REPLACE INTO active_stop_orders
+            (symbol, order_type, order_id, price, created_at) VALUES (?, ?, ?, ?, ?)''',
+            (symbol, order_type, str(order_id), price, created_at))
+
+
+def delete_active_stop_order(symbol, order_type=None):
+    from trading.db import get_connection
+    with get_connection(_DB) as conn:
+        _ensure_stop_orders(conn)
+        if order_type:
+            conn.execute('DELETE FROM active_stop_orders WHERE symbol=? AND order_type=?',
+                         (symbol, order_type))
+        else:
+            conn.execute('DELETE FROM active_stop_orders WHERE symbol=?', (symbol,))
+
+
+def load_active_stop_orders():
+    from trading.db import get_connection
+    with get_connection(_DB) as conn:
+        _ensure_stop_orders(conn)
+        rows = conn.execute('SELECT symbol, order_type, order_id, price FROM active_stop_orders').fetchall()
+    result = {}
+    for symbol, order_type, order_id, price in rows:
+        result.setdefault(symbol, {})[order_type] = {'order_id': str(order_id), 'price': price}
+    return result
+
+
+def is_trade_closed(trade_id: str, symbol: str) -> bool:
+    """Durable idempotency anchor; do not match unrelated fill-id substrings."""
+    from trading.db import get_connection
+    with get_connection(_DB) as conn:
+        for table, sql in (
+            ('trades', 'SELECT 1 FROM trades WHERE trade_id=? AND symbol=? '
+                       'AND exit_time IS NOT NULL AND pnl IS NOT NULL LIMIT 1'),
+            ('event_log', "SELECT 1 FROM event_log WHERE trade_id=? AND symbol=? "
+                          "AND event_type='position_closed' LIMIT 1"),
+        ):
+            if conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name=?", (table,)).fetchone():
+                if conn.execute(sql, (trade_id, symbol)).fetchone():
+                    return True
+    return False

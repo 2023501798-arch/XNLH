@@ -45,6 +45,52 @@ THRESHES = [0.80, 0.85, 0.90, 0.95]
 CAPS = [1, 2, 3]
 
 
+def load_data_auto(db_file, min_bars):
+    """自动适配两种库结构:
+      - ohlcv_1h  (alpha_os.db / hyperliquid_1h.db): ts 为 TEXT
+      - ohlcv + interval 列 (stock_perp.db):         ts 为毫秒 int
+    不改公共工具 (regime_profiler.load_symbols 硬编码 ohlcv_1h), 只在本沙盒内适配。
+    """
+    conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
+    data = {}
+    try:
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "ohlcv_1h" in tables:
+            syms = [r[0] for r in conn.execute(
+                "SELECT symbol FROM ohlcv_1h GROUP BY symbol HAVING COUNT(*) >= ?",
+                (min_bars,))]
+            for s in syms:
+                df = pd.read_sql(
+                    "SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
+                    "WHERE symbol=? ORDER BY ts", conn, params=[s])
+                if df.empty:
+                    continue
+                df["ts"] = pd.to_datetime(df["ts"])
+                df["symbol"] = s          # build_dual_mode_opening_signal 需要
+                data[s] = df
+        elif "ohlcv" in tables:
+            syms = [r[0] for r in conn.execute(
+                "SELECT symbol FROM ohlcv WHERE interval='1h' "
+                "GROUP BY symbol HAVING COUNT(*) >= ?", (min_bars,))]
+            for s in syms:
+                df = pd.read_sql(
+                    "SELECT ts, open, high, low, close, volume FROM ohlcv "
+                    "WHERE symbol=? AND interval='1h' ORDER BY ts",
+                    conn, params=[s])
+                if df.empty:
+                    continue
+                df["ts"] = (pd.to_datetime(df["ts"], unit="ms", utc=True)
+                            .dt.tz_localize(None))
+                df["symbol"] = s          # build_dual_mode_opening_signal 需要
+                data[s] = df
+        else:
+            raise ValueError(f"未知库结构: {sorted(tables)}")
+    finally:
+        conn.close()
+    return data
+
+
 def main():
     ap = argparse.ArgumentParser(description="门槛×容量联合扫描")
     ap.add_argument("--db", default=str(_QUANT_DIR / "data" / "alpha_os.db"))
@@ -60,12 +106,7 @@ def main():
     print(f"  数据源: {Path(db_file).name} | 费用: HL 极限 {FEE_HL} bp/笔 | "
           f"持有 {args.hold} bar")
 
-    conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
-    try:
-        syms = load_symbols(conn, args.min_bars)
-    finally:
-        conn.close()
-    data = load_universe_data(db_file, syms)
+    data = load_data_auto(db_file, args.min_bars)
     idx = make_idx(data)
     print(f"  标的 {len(data)} 只\n")
 
@@ -74,15 +115,16 @@ def main():
           f"{'MDD':>8} {'累计':>8}")
     print("  " + "-" * 104)
     best = None
+    p = build_panel("ret_z_24_var", data, args.hold)   # 只建一次 (循环内重复建会慢 12x)
     for th in THRESHES:
         for cap in CAPS:
-            p = build_panel("ret_z_24_var", data, args.hold)
             bt = trades_from_panel(p, data, idx, args.hold, cap, FEE_HL,
                                    rk_thresh=th)
             s = summarize(bt)
             if not s:
                 continue
-            per_day = s["n"] / 159.0
+            n_days = max(bt["date"].nunique(), 1)
+            per_day = s["n"] / n_days
             conc = per_day * args.hold / 8.0
             # 适配 5 仓位: 并发 <= 5 且 日Sharpe 越高越好
             tag = ""

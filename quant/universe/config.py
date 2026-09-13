@@ -290,5 +290,4 @@ ASSET_SCORE_V2 = {
 }
 
 # ===== 韩股标的 (用 KR session) =====
-KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
-                  'HANMI', 'LGELECTRONICS', 'NAVER', 'KODEX200', 'HYUNDAI'}
+from trading.signal_builder import KR_STOCK_CODES

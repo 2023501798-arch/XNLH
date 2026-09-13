@@ -27,8 +27,10 @@ def test_rust_rolling_backtest_baseline_parity():
     if not is_rust_available():
         pytest.skip("quant_rs 模块不可用")
 
-    db_path = "quant/data/alpha_os.db"
-    pools_path = "quant/data/universe_rolling_v2.json"
+    from pathlib import Path
+    data = Path(__file__).resolve().parents[1] / 'data'
+    db_path = str(data / 'alpha_os.db')
+    pools_path = str(data / 'universe_rolling_v2.json')
 
     if not os.path.exists(db_path) or not os.path.exists(pools_path):
         pytest.skip("数据文件不存在")
@@ -61,8 +63,10 @@ def test_rust_rolling_backtest_breadth_gate():
     if not is_rust_available():
         pytest.skip("quant_rs 模块不可用")
 
-    db_path = "quant/data/alpha_os.db"
-    pools_path = "quant/data/universe_rolling_v2.json"
+    from pathlib import Path
+    data = Path(__file__).resolve().parents[1] / 'data'
+    db_path = str(data / 'alpha_os.db')
+    pools_path = str(data / 'universe_rolling_v2.json')
 
     if not os.path.exists(db_path) or not os.path.exists(pools_path):
         pytest.skip("数据文件不存在")
@@ -84,8 +88,10 @@ def test_rust_rolling_backtest_hyperliquid_fee():
     if not is_rust_available():
         pytest.skip("quant_rs 模块不可用")
 
-    db_path = "quant/data/alpha_os.db"
-    pools_path = "quant/data/universe_rolling_v2.json"
+    from pathlib import Path
+    data = Path(__file__).resolve().parents[1] / 'data'
+    db_path = str(data / 'alpha_os.db')
+    pools_path = str(data / 'universe_rolling_v2.json')
 
     if not os.path.exists(db_path) or not os.path.exists(pools_path):
         pytest.skip("数据文件不存在")
