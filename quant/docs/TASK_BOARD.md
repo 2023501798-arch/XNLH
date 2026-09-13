@@ -131,7 +131,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-47** | **P3** | 杂项打包 | portfolio_manager 注释失真 / exit_rules 签名默认 0.15 过时 / health.generate_daily_report 死代码 / bar_watch resolver 缺失静默空转 / signal_builder 数据洞 prev_bar 陈旧 (同码不分叉) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查已优先从 user_fills 取加权均价与实际量，若 fills 未抓到则以实时市价 get_price 兜底，彻底杜绝 IOC limitPx (mid×1.05) 缓冲价污染入场价与 SL/TP | 无 | 2026-09-14 开盘前 | `[DONE]` (09-13 落地, 补单测, 184 tests 绿, 门禁 7/7) |
 | **T-49** | **P3** | 杂项打包 (hl) | signer 签名接口休眠 / rotation_driver 未接线 docstring 失真 / signal_auditor 未砍 forming bar / feed_watch 耗尽日志误导 / get_price mid vs mark 兜底差异 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时 (实际 0.08, 截图即失真) + `--engine rust` 硬编码相对路径与冻结池文件、忽略 CLI 旗标 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时标签已修正为 8% `[PARTIAL_DONE]` (09-13 修复)；`--engine rust` 硬编码相对路径与忽略 CLI 旗标留 T-16 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 双清单分叉 / quality_scorer 分布打印漏两态 / _fetch_page 逐标的重建 watcher / 等权缺数据标的现金拖累 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
@@ -371,7 +371,7 @@ python quant/scripts/healthcheck.py
 
 ### 第六轮选股模块逐文件审计 (2026-09-12, quant/universe/ 13 文件+run_daily 5757 行, 已挂 T-16 引擎重构顺手收编)
 - **✅ 09-01 回测路径旧账三项全部核销**: ① 成交量门禁 except:pass → 已改 fail-closed 双源 + 双败 Telegram 告警中止选股 (asset_score_v2 L386-461); ② alpha_os 非池标的冻结引信 → refresh_alpha_os 全宇宙周刷 200h 窗已接线 run_daily step15 (失败告警不阻断选股, 口径已文档化); ③ load_ohlcv 静默丢标的 → 双源均空显式 WARN (rolling_backtest L349-351)。
-- **[T-50] P3**: rolling_backtest 报表与 Rust 路径两处 ① print_report 头部硬编码 "TP 15%" 已过时 (实际吃 DUAL_MODE_V20=0.08, 数字对标签错 — 报数铁律下的出处隐患, 截图引用即失真); ② `--engine rust` 路径硬编码相对路径 `quant/data/alpha_os.db`+`universe_rolling_v2.json` 冻结池文件, 且忽略 --mode/--rotation-days/--weak-regime-mr 等 CLI 旗标 (pyo3 测试基建, 非官方数字路径, 但误用即结构不同的回测)。
+- **[T-50] P3**: rolling_backtest 报表与 Rust 路径两处 ① print_report 头部硬编码 "TP 15%" 已过时（实际吃 DUAL_MODE_V20=0.08）— **已于 2026-09-13 修复更新为 "TP 8%"**；② `--engine rust` 路径硬编码相对路径 `quant/data/alpha_os.db`+`universe_rolling_v2.json` 冻结池文件, 且忽略 --mode/--rotation-days/--weak-regime-mr 等 CLI 旗标 (pyo3 测试基建, 留 T-16 引擎重构清理)。
 - **[T-51] P3 杂项打包 (universe)**: ① KR_STOCK_CODES 双清单分叉 (config.py 10 码 vs signal_builder.py 14 码含 SMSN 变体, 后者为会话判定权威, config 版在 run_daily 属死导入); ② quality_scorer 生命周期分布打印漏 QUARANTINE/NEW; ③ _fetch_page 每标的重建 FeedWatcher (周频无害); ④ 等权 weight=1/pool_size 缺数据标的=现金拖累 (保守方向); ⑤ context_features 旧表平滑迁移 OK。
 - **观察项 (不动)**: rolling_engine/官方回测用全历史 EMA vs 实盘 200-bar 窗 (收敛后差异噪声级, compare_trades/compare_rust_py 集成门禁兜住; 窗口尺寸单边改动即破同源, param_audit 不覆盖); assert_fresh MAX(ts) 中段空洞失明为已知设计 (200h 窗使常规路径无洞); universe.db 硬编码模块目录路径 (deploy 已剔除防覆盖, T-34); momentum_selector/taxonomy 为退役对照组与元数据, 无生产路径。
 

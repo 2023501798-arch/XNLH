@@ -748,7 +748,7 @@ def print_report(summary, pool_size=10, forward_days=7):
     print("=" * 100)
     print(f"  Rolling Backtest Report")
     print(f"  Pool: Top {pool_size} | Window: {forward_days}D | "
-          f"v2.0 (SL 3%, Trail 1.5%, TP 15%, 2x, reentry_block)")
+          f"v2.0 (SL 3%, Trail 1.5%, TP 8%, 2x, reentry_block)")
     print("=" * 100)
     
     print(f"\n  Initial Capital:     {summary['initial_capital']:.2f}U")
