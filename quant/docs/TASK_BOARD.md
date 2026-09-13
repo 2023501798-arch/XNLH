@@ -85,6 +85,23 @@ related:
 - **投研模块分工交接**:
   - `quant/research/` 模块已与生产主干完全物理隔离，后续策略与因子研究工作交由专用量化模型承接推进。
 
+### 🔨 T-16 迁移批执行排程定档 (2026-09-19 ~ 09-20 周末两日批，全量完成收编项)
+
+- **排期原则**: 赶在 09-23 判决会前全量清账；09-14~18 盘中代码严格冻结，只记录不修；每次状态层搬迁均需复跑 `compare_trades.py` 确保逐比特同源。
+- **Day 1（周六 09-19）—— 资金费 + 状态层抽取 + 执行链 P3**:
+  1. **T-39 资金费入账（首件工序）**: HLBroker 实现 `fetch_funding_rate_history`（底层 `info.user_funding_history` 按 coin+时间窗过滤），对接 `_execute_exit` 调用点并补齐单测，闭合账本资金费口径。
+  2. **T-16 阶段一（状态层抽取）**: 将 `engine.py` 散落的 `_save_peak_price` / `_save_order` / `_load_state` 等样板代码迁入 `state.py`，保持接口签名不变；每次搬迁运行 `compare_trades.py` 验证逐比特同源。
+  3. **执行链 P3 批**: T-40（尾部 try 包裹 + 幂等键扩 `position_closed`）、T-43（floor 加 epsilon 容差）、T-44（set_stop 失败补 CRITICAL 告警）。
+- **Day 2（周日 09-20）—— 口径/卫生批 + Rust 统一 + 全链验证**:
+  4. **口径批**: T-41（平仓原因按触发单 tpsl 属性定因）、T-45（exposure 实算或删字段）、T-52①（PARAM_HASH 加 tp 段并换代）。
+  5. **KR 清单三源收敛**: T-51① + T-52② 收敛为单一事实源（`signal_builder` 为权威源，`config.py` 与 `market_calendar` 回退表改引用）。
+  6. **卫生批**: T-46（event_log 归档）、T-47/T-49（死代码清理与注释修正）、T-50②（报表头改预设插值 + rust CLI 路径收口）。
+  7. **T-53**: Rust 门禁改读 DB 动态周期（或显式快照语义），cargo 重编译 + `compare_rust_py` 位级对账复跑通过。
+  8. **全链收口**: pytest 全量 + code_check 7/7 + healthcheck 13/13 + deploy 云端 MD5 验证。
+- **两日批边界**:
+  - 阶段二（Rust 状态机下沉）不在此次周末批内，待阶段一稳定后再排。
+  - 09-20 收工时，未闭环任务仅保留 T-10（待归档）、T-25（首仓后当场闭环）、T-18/T-19（离线课题）四项。
+
 ### 3. 下次会话开工入口命令
 ```bash
 # 1. 验证本地代码与测试门禁 (WSL 环境)
