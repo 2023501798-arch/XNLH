@@ -131,6 +131,8 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-47** | **P3** | 杂项打包 | portfolio_manager 注释失真 / exit_rules 签名默认 0.15 过时 / health.generate_daily_report 死代码 / bar_watch resolver 缺失静默空转 / signal_builder 数据洞 prev_bar 陈旧 (同码不分叉) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查 average=limitPx (IOC=mid×1.05) 非真实均价, filled=origSz 非实际量 → 超时恢复路径入场价记高 ~5% 连锁污染 SL/TP/账本; 修法=恢复路径改 userFills 按 oid 过滤取真值 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构, 触发条件苛刻) |
 | **T-49** | **P3** | 杂项打包 (hl) | signer 签名接口休眠 / rotation_driver 未接线 docstring 失真 / signal_auditor 未砍 forming bar / feed_watch 耗尽日志误导 / get_price mid vs mark 兜底差异 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时 (实际 0.08, 截图即失真) + `--engine rust` 硬编码相对路径与冻结池文件、忽略 CLI 旗标 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 双清单分叉 / quality_scorer 分布打印漏两态 / _fetch_page 逐标的重建 watcher / 等权缺数据标的现金拖累 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
@@ -366,6 +368,12 @@ python quant/scripts/healthcheck.py
 - **[T-48] P2**: `broker.fetch_order_by_client_id` (L903-919) 终态回查 `average` 取的是订单 **limitPx** (IOC 市价单 = mid×1.05 缓冲价) 而非真实成交均价, `filled` 取 origSz 而非实际成交量; 消费方 `submit_order` 超时恢复路径 (L627-634) 直接回填 `order.filled_price/filled_quantity` → "网络超时但订单实际成交"罕见场景下入场价记高 ~5% (多头), SL/TP/账本 pnl 连锁错。修法=恢复路径改 userFills 按 oid 过滤取加权均价与实际量。触发条件苛刻 (超时+已成交), 常规直接成交路径 (L556-563) 用 totalSz/avgPx 正确。
 - **[T-49] P3 杂项打包 (hl)**: ① signer.py 的 sign_order/sign_cancel 系列休眠 (SDK Exchange 自签名, 在用仅 generate_cloid + verify_action_signature); ② rotation_driver.py 未接线 (云端 cron 实为 _server_rotation_guard.py 周二 12:30 UTC), 其"周二 00-04 全自动"docstring 与现实不符易误导; ③ signal_auditor 未砍 forming bar (引擎砍), 边界 bar 审计记录可与实盘决策分叉 (只读工具不影响资金); ④ feed_watch 非 200 耗尽后落 "Unexpected candle response format" 日志误导排障; ⑤ get_price=mid 作本地兜底止损判据 vs 交易所触发单 mark/oracle, 薄盘尖刺可提前触发本地兜底 (与回测 1H 收盘口径的本性差异, 观察项)。
 - **本轮无发现确认**: client.py (SSRF 白名单+退避+meta 管道干净; **get_funding_history 已在**, T-39 修法可行性+1)、symbols.py (T-30 epsilon/5位有效数字在位)、signer.py (T-31③ 主网 fail-fast 在位)、feed_watch.py (T-31b 退避+白名单在位)、signal_auditor.py (零下单铁律成立)、broker.py 其余 (get_balance 统一账户兜底 / get_positions None 契约 / Cloid 幂等 / 撤单双通道)。
+
+### 第六轮选股模块逐文件审计 (2026-09-12, quant/universe/ 13 文件+run_daily 5757 行, 已挂 T-16 引擎重构顺手收编)
+- **✅ 09-01 回测路径旧账三项全部核销**: ① 成交量门禁 except:pass → 已改 fail-closed 双源 + 双败 Telegram 告警中止选股 (asset_score_v2 L386-461); ② alpha_os 非池标的冻结引信 → refresh_alpha_os 全宇宙周刷 200h 窗已接线 run_daily step15 (失败告警不阻断选股, 口径已文档化); ③ load_ohlcv 静默丢标的 → 双源均空显式 WARN (rolling_backtest L349-351)。
+- **[T-50] P3**: rolling_backtest 报表与 Rust 路径两处 ① print_report 头部硬编码 "TP 15%" 已过时 (实际吃 DUAL_MODE_V20=0.08, 数字对标签错 — 报数铁律下的出处隐患, 截图引用即失真); ② `--engine rust` 路径硬编码相对路径 `quant/data/alpha_os.db`+`universe_rolling_v2.json` 冻结池文件, 且忽略 --mode/--rotation-days/--weak-regime-mr 等 CLI 旗标 (pyo3 测试基建, 非官方数字路径, 但误用即结构不同的回测)。
+- **[T-51] P3 杂项打包 (universe)**: ① KR_STOCK_CODES 双清单分叉 (config.py 10 码 vs signal_builder.py 14 码含 SMSN 变体, 后者为会话判定权威, config 版在 run_daily 属死导入); ② quality_scorer 生命周期分布打印漏 QUARANTINE/NEW; ③ _fetch_page 每标的重建 FeedWatcher (周频无害); ④ 等权 weight=1/pool_size 缺数据标的=现金拖累 (保守方向); ⑤ context_features 旧表平滑迁移 OK。
+- **观察项 (不动)**: rolling_engine/官方回测用全历史 EMA vs 实盘 200-bar 窗 (收敛后差异噪声级, compare_trades/compare_rust_py 集成门禁兜住; 窗口尺寸单边改动即破同源, param_audit 不覆盖); assert_fresh MAX(ts) 中段空洞失明为已知设计 (200h 窗使常规路径无洞); universe.db 硬编码模块目录路径 (deploy 已剔除防覆盖, T-34); momentum_selector/taxonomy 为退役对照组与元数据, 无生产路径。
 
 ### 第二轮审计未立项项 (记录备查)
 - **P2 设计拍板 (已解决)**: 轮换冻结日池成员漂移问题已由 T-32 全面闭环解决。
