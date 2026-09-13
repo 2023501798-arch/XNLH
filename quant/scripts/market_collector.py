@@ -4,26 +4,36 @@
 XNLH Hyperliquid 高频市场数据采集器 (market_collector)
 ======================================================
 服务定位:
-  轻量常驻采集进程, 定时对精选活跃标的 (美股/韩股) 采集 L2 盘口深度与成交信息,
+  轻量常驻采集进程, 维护精选活跃标的 (美股/韩股) L2 盘口深度与成交信息,
   用于积累盘中真实价差分布 (In-Session TWAS) 与微观订单流, 为高频做市与套利研究提供数据底座。
 
+双引擎架构:
+  1. WebSocket 引擎 (默认, --engine ws):
+     - 连接 Hyperliquid l2Book WS 实时流 (20 标的全量订阅), 消耗 0 REST 权重预算 (不挤占实盘交易)。
+     - 1s 降采样落盘, 顶档 5 档未变化去重, 10s 缓冲区批量 Gzip 压缩追加。
+  2. REST 轮询引擎 (--engine rest, 兼容回退):
+     - 5s/轮轮询, 内置 RequestBudget(480) 严格限流。
+
 核心设计与安全防线:
-  1. 存储压缩: 按小时分片采用 Python 内置 Gzip 压缩落盘 ({symbol}/{YYYYMMDD_HH}.jsonl.gz),
-     单标的一天仅约 1.5~2.5 MB, 20 只标的录满一周仅约 140~200 MB。
-  2. 滚动 TTL: 内置强制 14 天自动淘汰机制, 启动及每小时定时扫描清理超期分片, 物理杜绝打满磁盘。
-  3. 物理隔离: 纯只读公共 Info API, 零私钥依赖, 零写入 trading_log.db, 完全不影响撮合主引擎 xnlh-real。
+  1. 存储压缩: 按标的+小时分片采用 Python 内置 Gzip 压缩追加 ({symbol}/{YYYYMMDD_HH}.jsonl.gz),
+     稳态写入约 47MB/天, 14 天 TTL 滚动仅约 660MB。
+  2. 滚动 TTL: 内置 14 天自动淘汰机制, 启动及每小时定时扫描清理超期分片, 物理杜绝打满磁盘。
+  3. 物理隔离: 纯只读公共 Info API / WS, 零私钥依赖, 零写入 trading_log.db, 完全不影响撮合主引擎 xnlh-real。
   4. 进程锁与信号: fcntl.flock 文件锁防重入; 捕获 SIGINT/SIGTERM 优雅 flush 关流退出。
-  5. 会话打标: 自动识别每个标的是否处于该市场真实交易时段 (in_session: true/false)。
+  5. 会话打标: 自动识别每个标的是否处于该市场真实交易时段 (in_sess: true/false)。
 
 用法:
-  python3 quant/scripts/market_collector.py                    # 默认参数运行 (20只标的, 1Hz, 14天TTL)
-  python3 quant/scripts/market_collector.py --symbols SNDK,NVDA --duration 10 --dry-run
+  python3 quant/scripts/market_collector.py                    # 默认 WS 引擎运行 (20只标的, 0权重, 14天TTL)
+  python3 quant/scripts/market_collector.py --engine rest      # REST 轮询回退模式
+  python3 quant/scripts/market_collector.py --duration 10 --dry-run
 """
 import argparse
+import asyncio
 import fcntl
 import gzip
 import json
 import logging
+import math
 import os
 import signal
 import sys
@@ -40,6 +50,11 @@ _PROJECT_DIR = _QUANT_DIR.parent
 for _p in (str(_QUANT_DIR), str(_PROJECT_DIR)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+
+try:
+    import websockets
+except ImportError:
+    websockets = None
 
 from quant.hl.client import HyperliquidClient
 from quant.hl.symbols import get_symbol_resolver
@@ -73,7 +88,6 @@ def get_default_data_dir() -> Path:
     env_dir = os.environ.get('XNLH_DATA_DIR')
     if env_dir:
         return Path(env_dir) / 'market_data'
-    # 默认回退本地 quant/data/market_data
     return _QUANT_DIR / 'data' / 'market_data'
 
 
@@ -159,12 +173,247 @@ class RequestBudget:
             self.sleep(delay)
 
 
+class WsMarketCollector:
+    """Hyperliquid l2Book WebSocket 实时流采集器 (零 REST 权重, 1Hz 降采样去重)"""
+    WS_URL = 'wss://api.hyperliquid.xyz/ws'
+    PING_S = 20
+    STALL_S = 30
+
+    def __init__(
+        self,
+        symbols=None,
+        levels: int = 5,
+        interval_s: float = 1.0,
+        data_dir: Path = None,
+        ttl_days: int = 14,
+        dry_run: bool = False
+    ):
+        self.symbols = symbols or DEFAULT_TARGET_SYMBOLS
+        self.levels = levels
+        self.interval_s = max(0.5, interval_s)
+        self.data_dir = Path(data_dir or get_default_data_dir())
+        self.ttl_days = ttl_days
+        self.dry_run = dry_run
+        self.writer = MarketDataWriter(self.data_dir) if not dry_run else None
+
+        self.resolver = get_symbol_resolver()
+        self.api_to_sym = {}
+        self.sym_to_api = {}
+        self.target_meta = {}
+        for s in self.symbols:
+            api_name = self.resolver.to_api_name(s) if self.resolver.has_symbol(s) else f"xyz:{s}"
+            try:
+                market = classify_session(s)
+            except Exception:
+                market = 'US'
+            self.api_to_sym[api_name] = s
+            self.sym_to_api[s] = api_name
+            self.target_meta[s] = {'market': market, 'api_name': api_name}
+
+        self.books = {}
+        self.last_written = {}
+        self.stats = {'msgs': 0, 'written': 0, 'dedup': 0, 'reconnects': 0}
+        self.last_msg_time = time.time()
+        self._last_ttl = 0.0
+        self.running = True
+
+    def prune_old_files(self):
+        if self.dry_run or not self.data_dir.exists():
+            return
+        now_ts = time.time()
+        max_age_s = self.ttl_days * 86400
+        del_count, reclaimed_bytes = 0, 0
+        for gz_file in self.data_dir.glob("*/*.jsonl.gz"):
+            try:
+                stat = gz_file.stat()
+                if now_ts - stat.st_mtime > max_age_s:
+                    reclaimed_bytes += stat.st_size
+                    gz_file.unlink()
+                    del_count += 1
+            except Exception as e:
+                logger.warning(f"Failed to check/delete {gz_file}: {e}")
+
+        total_size = sum(f.stat().st_size for f in self.data_dir.glob("*/*.jsonl.gz"))
+        mb = total_size / (1024 * 1024)
+        logger.info(f"[TTL 清理] 删除超期文件 {del_count} 个 (释放 {reclaimed_bytes/1024:.1f} KB) | "
+                    f"当前保留数据总量: {mb:.1f} MB (上限 {self.ttl_days} 天)")
+        self._last_ttl = now_ts
+
+    def _snapshot_record(self, api_name: str, sym: str, book, ts_ms: int) -> dict:
+        levels = book.get('levels') or [[], []]
+        try:
+            bids = [(float(l['px']), float(l['sz'])) for l in (levels[0] or [])[:self.levels]]
+            asks = [(float(l['px']), float(l['sz'])) for l in (levels[1] or [])[:self.levels]]
+        except (KeyError, TypeError, ValueError):
+            return None
+        if not bids or not asks:
+            return None
+        mid = (bids[0][0] + asks[0][0]) / 2.0
+        sp_bps = (asks[0][0] - bids[0][0]) / mid * 10000.0 if mid > 0 else 0.0
+        if mid <= 0 or not math.isfinite(mid) or sp_bps < 0 or not math.isfinite(sp_bps):
+            return None
+        market = self.target_meta.get(sym, {}).get('market', 'US')
+        now_utc = datetime.now(timezone.utc)
+        return {
+            'ts': ts_ms,
+            'request_time_ms': int(now_utc.timestamp() * 1000),
+            'recv_time_ms': int(now_utc.timestamp() * 1000),
+            'event_time': datetime.fromtimestamp(ts_ms / 1000, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+            'venue': 'hyperliquid',
+            'data_kind': 'l2_snapshot',
+            'sym': sym,
+            'mkt': market,
+            'in_sess': is_in_session(market, now_utc),
+            'mid': round(mid, 4),
+            'sp_bps': round(sp_bps, 2),
+            'bids': [(round(p, 4), round(s, 2)) for p, s in bids],
+            'asks': [(round(p, 4), round(s, 2)) for p, s in asks],
+            'feed': 'ws',
+        }
+
+    def flush_tick(self):
+        now_ms = int(time.time() * 1000)
+        hour_str = datetime.now(timezone.utc).strftime('%Y%m%d_%H')
+        for api_name, entry in list(self.books.items()):
+            raw_levels = entry.get('levels') or [[], []]
+            top_levels = [(raw_levels[0] or [])[:self.levels], (raw_levels[1] or [])[:self.levels]]
+            sig = json.dumps(top_levels, separators=(',', ':'))
+            if sig == self.last_written.get(api_name):
+                self.stats['dedup'] += 1
+                continue
+            sym = entry['sym']
+            record = self._snapshot_record(api_name, sym, entry, entry.get('time') or now_ms)
+            if not record:
+                continue
+            if self.dry_run:
+                logger.info(f"[DRY-RUN] {sym} mid={record['mid']} sp_bps={record['sp_bps']} "
+                            f"bids={len(record['bids'])} asks={len(record['asks'])}")
+            elif self.writer:
+                self.writer.write_record(sym, record, hour_str)
+            self.last_written[api_name] = sig
+            self.stats['written'] += 1
+
+        if self.writer and (time.time() - self.writer.last_flush >= 10.0):
+            self.writer.flush()
+        if time.time() - self._last_ttl > 3600:
+            self.prune_old_files()
+
+    async def _consume(self, ws):
+        async for raw in ws:
+            self.last_msg_time = time.time()
+            self.stats['msgs'] += 1
+            try:
+                msg = json.loads(raw)
+            except ValueError:
+                continue
+            if msg.get('channel') != 'l2Book':
+                continue
+            data = msg.get('data') or {}
+            coin = data.get('coin')
+            sym = self.api_to_sym.get(coin)
+            if sym is None:
+                continue
+            self.books[coin] = {'levels': data.get('levels') or [], 'time': data.get('time', 0), 'sym': sym}
+
+    async def _pinger(self, ws):
+        while True:
+            await asyncio.sleep(self.PING_S)
+            try:
+                await ws.send(json.dumps({'method': 'ping'}))
+            except Exception:
+                return
+
+    async def _flusher(self):
+        while True:
+            await asyncio.sleep(self.interval_s)
+            try:
+                self.flush_tick()
+            except Exception as exc:
+                logger.warning(f'flush_tick 异常 (非致命): {exc}')
+
+    async def _watchdog(self):
+        while True:
+            await asyncio.sleep(5.0)
+            if time.time() - self.last_msg_time > self.STALL_S:
+                logger.warning(f'WS 静默超过 {self.STALL_S}s, 触发断线重连')
+                return
+
+    async def _duration_timer(self, remaining: float):
+        await asyncio.sleep(remaining)
+
+    async def session(self, max_duration: float = None):
+        if websockets is None:
+            raise RuntimeError("websockets 库未安装, 请先执行 pip install websockets")
+        subs = [{'method': 'subscribe', 'subscription': {'type': 'l2Book', 'coin': self.sym_to_api[s]}} for s in self.symbols]
+        async with websockets.connect(self.WS_URL, ping_interval=None, open_timeout=15) as ws:
+            for s in subs:
+                await ws.send(json.dumps(s))
+            self.last_msg_time = time.time()
+            logger.info(f'已通过 WebSocket 订阅 {len(subs)} 个 l2Book 通道 (零 REST 权重) | 落盘 {self.data_dir}')
+            tasks = [
+                asyncio.create_task(self._consume(ws)),
+                asyncio.create_task(self._pinger(ws)),
+                asyncio.create_task(self._flusher()),
+                asyncio.create_task(self._watchdog()),
+            ]
+            if max_duration is not None and max_duration > 0:
+                tasks.append(asyncio.create_task(self._duration_timer(max_duration)))
+
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for task in pending:
+                task.cancel()
+            for task in done:
+                task.result()
+
+    async def run_async(self, duration_s: int = 0):
+        started = time.time()
+        backoff = 2.0
+        self.prune_old_files()
+
+        while self.running:
+            remaining = (duration_s - (time.time() - started)) if duration_s > 0 else None
+            if remaining is not None and remaining <= 0:
+                break
+            try:
+                await self.session(max_duration=remaining)
+                logger.warning('WS 会话正常关闭, 重连')
+                backoff = 2.0
+            except Exception as exc:
+                if not self.running:
+                    break
+                logger.warning(f'WS 异常: {type(exc).__name__}: {exc} — {backoff:.0f}s 后重连')
+            self.stats['reconnects'] += 1
+            if self.writer:
+                self.writer.flush()
+            if duration_s > 0 and (time.time() - started) >= duration_s:
+                break
+            if not self.running:
+                break
+            await asyncio.sleep(min(backoff, remaining if remaining else backoff))
+            backoff = min(backoff * 2, 60.0)
+
+        if self.writer:
+            self.writer.flush()
+            self.writer.close_all()
+        logger.info(f"WS 采集器停止 | 累计统计: {self.stats}")
+
+    def run(self, duration_s: int = 0):
+        asyncio.run(self.run_async(duration_s=duration_s))
+
+
 class MarketCollector:
-    def __init__(self, symbols: list, levels: int = 5, interval_s: float = 5.0,
-                 data_dir: Path = None, ttl_days: int = 14, dry_run: bool = False):
-        if not symbols or levels <= 0 or interval_s <= 0:
-            raise ValueError('symbols, levels and interval must be positive')
-        self.symbols = list(dict.fromkeys(symbols))
+    """REST 轮询版市场数据采集器 (兼容回退引擎)"""
+
+    def __init__(
+        self,
+        symbols=None,
+        levels: int = 5,
+        interval_s: float = 5.0,
+        data_dir: Path = None,
+        ttl_days: int = 14,
+        dry_run: bool = False
+    ):
+        self.symbols = symbols or DEFAULT_TARGET_SYMBOLS
         self.levels = levels
         self.interval_s = max(5.0, interval_s)
         self.request_budget = RequestBudget(480)
@@ -179,7 +428,6 @@ class MarketCollector:
                                         request_limiter=self.request_budget)
         self.writer = MarketDataWriter(self.data_dir) if not dry_run else None
 
-        # 标的元信息预热 (market, api_name)
         self.target_meta = {}
         for s in self.symbols:
             try:
@@ -192,7 +440,6 @@ class MarketCollector:
         self.last_prune_time = 0.0
 
     def prune_old_files(self):
-        """扫描删除超过 TTL 的过期分片文件"""
         if self.dry_run or not self.data_dir.exists():
             return
         now_ts = time.time()
@@ -209,7 +456,6 @@ class MarketCollector:
             except Exception as e:
                 logger.warning(f"Failed to check/delete {gz_file}: {e}")
 
-        # 计算当前数据总占用
         total_size = sum(f.stat().st_size for f in self.data_dir.glob("*/*.jsonl.gz"))
         mb = total_size / (1024 * 1024)
         logger.info(f"[TTL 清理] 删除超期文件 {del_count} 个 (释放 {reclaimed_bytes/1024:.1f} KB) | "
@@ -272,7 +518,7 @@ class MarketCollector:
         return saved_count
 
     def run(self, duration_s: int = 0):
-        logger.info(f"启动 XNLH 市场数据采集器: {len(self.symbols)} 标的 | "
+        logger.info(f"启动 XNLH 市场数据采集器 (REST 模式): {len(self.symbols)} 标的 | "
                     f"节拍: {self.interval_s:.1f}s | 深度: {self.levels}档 | "
                     f"目录: {self.data_dir} | TTL: {self.ttl_days}天")
         logger.info(f"标的池: {', '.join(self.symbols)}")
@@ -283,14 +529,12 @@ class MarketCollector:
         cycle_count = 0
         total_records = 0
 
-        # 最多 5 线程并发请求，复用 HTTP 连接池
         with ThreadPoolExecutor(max_workers=min(5, len(self.symbols))) as executor:
             while self.running:
                 t0 = time.time()
                 now_utc = datetime.now(timezone.utc)
                 hour_str = now_utc.strftime('%Y%m%d_%H')
 
-                # 定时执行 TTL 清理 (每 3600 秒)
                 if t0 - self.last_prune_time > 3600:
                     self.prune_old_files()
 
@@ -298,7 +542,6 @@ class MarketCollector:
                 cycle_count += 1
                 total_records += saved
 
-                # 每 10 秒刷新一次缓冲区
                 if self.writer and (time.time() - self.writer.last_flush > 10.0):
                     self.writer.flush()
 
@@ -312,7 +555,6 @@ class MarketCollector:
                     logger.info(f"已达到预定运行时间 {duration_s} 秒, 正常退出循环")
                     break
 
-                # 控制循环节奏
                 spent = time.time() - t0
                 sleep_s = max(0.05, self.interval_s - spent)
                 time.sleep(sleep_s)
@@ -320,7 +562,7 @@ class MarketCollector:
         if self.writer:
             self.writer.flush()
             self.writer.close_all()
-        logger.info(f"采集器安全停止, 共采集 {total_records} 根 L2 快照")
+        logger.info(f"REST 采集器安全停止, 共采集 {total_records} 根 L2 快照")
 
 
 def acquire_process_lock(lock_file_path: Path):
@@ -343,8 +585,10 @@ def main():
                         help="逗号分隔标的代码, 默认读取 Top 20 活跃股")
     parser.add_argument('--levels', type=int, default=5,
                         help="盘口档位深度 (默认 5 档)")
-    parser.add_argument('--interval', type=float, default=5.0,
-                        help="轮询间隔秒数 (最小5s; 研究请求含重试受480权重/分钟预算限制)")
+    parser.add_argument('--interval', type=float, default=1.0,
+                        help="采样/轮询间隔秒数 (WS 默认 1.0s; REST 最小 5.0s)")
+    parser.add_argument('--engine', type=str, choices=['ws', 'rest'], default='ws',
+                        help="采集引擎: ws (默认, 0 REST权重, 1Hz降采样去重) 或 rest (5s轮询, 480权重/分)")
     parser.add_argument('--data-dir', type=str, default=None,
                         help="数据存储根目录 (默认 $XNLH_DATA_DIR/market_data 或 quant/data/market_data)")
     parser.add_argument('--ttl-days', type=int, default=14,
@@ -368,7 +612,8 @@ def main():
     if not args.dry_run:
         lock_file = acquire_process_lock(lock_path)
 
-    collector = MarketCollector(
+    CollectorCls = WsMarketCollector if args.engine == 'ws' else MarketCollector
+    collector = CollectorCls(
         symbols=symbols,
         levels=args.levels,
         interval_s=args.interval,
