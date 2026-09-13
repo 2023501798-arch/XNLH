@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-12T12:15:00Z
+updated_utc: 2026-09-13T11:15:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md

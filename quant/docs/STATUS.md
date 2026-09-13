@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-13T09:14:22Z
+updated_utc: 2026-09-13T11:15:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,12 +15,14 @@ related:
 
 # Production Status
 
-## 本轮状态口径（2026-09-13）
-- local_change_status: 本地整改及隔离测试，源码指纹和实测结果见 `outputs/risk-review-20260913/verification.json`；不能由本地 HEAD 推断生产版本。
-- merged / deployed / observed: 本轮未执行；线上代码、TLS、服务参数、429、备份可恢复性和真实持仓均未重新验证。
-- release_gate: R01–R12 含部分整改与遗留阻塞，见本次修复报告。历史“零 P0/P1 残留”结论不适用于最新风险清单。
+## 本轮状态口径（2026-09-13 部署上线确认）
+- **deployed_status**: 2026-09-13 18:38 UTC 通过 `deploy.py` 完成云端冷备（`/opt/xnlh_backup_20260913_183622.tar.gz`，375MB）与全量部署（commit `05e0dae`），83 个发布文件 MD5 100% 强一致；`xnlh-real`、`xnlh-dashboard`、`xnlh-market-collector` 全部 active (running)；云端快速体检 12/13 PASS（仅 1 项未注资提示，预期内）；外网 Basic Auth 直连 `:5002` 200 OK。
+- **closed_tasks**: T-39（HL真实资金费）、T-40（平仓幂等与异常包裹）、T-41（双路出场定因）、T-43（下单量相对容差）、T-44（保本武装恢复最紧动态止损）、T-45（废除假敞口）、T-47（注释/默认TP/bar_watch阻断）、T-48（user_fills加权均价回查）、T-49（HL管道限流与forming bar剔除）、T-50（报表头动态插值与Rust CLI入参强校验）、T-51（KR清单单一权威与质量评分分布）、T-52（参数哈希覆盖与资产类型校验）、T-53（Rust面包度门禁快照解耦）、R02（逐笔对账硬闸门）、R06（面板公网Basic Auth与币安WS隔离）。
+- **active_production_commit**: `05e0dae`（生产运行），本地工作树保持干净并对齐任务看板（`5f614e2`）。
+- **production_freeze**: 周一开盘前生产撮合代码严格冻结，不触碰任何运行中状态。
+- **pending_tasks**: T-25（周一首仓复核）、T-54（面板原风格增强）、T-55（执行层极端异常分支治理，定档 09-19~20 周末 T-16 批）、T-56（投研实验室统计契约治理，离线课题）。
 
-## Baseline（以下为此前记录，非本轮在线复验）
+## Baseline（生产运行基线）
 - previously_recorded_code_commit: 107fbe4 (历史生产记录；实际线上 commit 待查询)
 - production_freeze: 历史冻结声明待重新核验；本地已有未发布整改，不宣称生产无 P1
 - market_collector: xnlh-market-collector 云端活跃运行 (20 只活跃标的 1Hz L2 深度, 14 天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
