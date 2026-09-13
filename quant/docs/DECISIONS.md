@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-12T12:15:00Z
+updated_utc: 2026-09-13T05:40:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -15,7 +15,7 @@ related:
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-09-12 (Hyperliquid 生产割接完成 + 统一账户结算定案 + 选股管线 100% HL 原生化)
+> 最后更新: 2026-09-13 (全仓生产代码八轮审计收官 + 高频采集器上线 + 韩国开市新规影响裁决)
 
 ## 2026-09-12 (Hyperliquid 生产割接完成与选股管线 100% 原生化)
 
@@ -1069,3 +1069,26 @@ related:
   - `code_check.py`: 7/7 PASS（179 项单测全绿）；
   - 周一全链路实测 `test_monday_signal_order.py`: 12/12 PASS。
 - **影响**: `quant/hl/broker.py`, `quant/universe/rolling_engine.py`, `quant/scripts/backtest_hl_baseline.py`, `quant/tests/test_hyperliquid_broker.py`, `quant/docs/TASK_BOARD.md`.
+
+## 2026-09-13 (全仓生产审计闭环、高频采集上线与韩国交易新规裁决)
+
+### [DEC-20260913-01] 高频市场数据采集器 (xnlh-market-collector) 轻量化改造与 14 天 TTL 滚动归档
+- **决策时间**: 2026-09-13
+- **背景**:
+  - 历史期权数据采集器曾因未压缩写入与多合约并发导致云端磁盘打满崩溃；
+  - 探索高频做市与跨市场毫秒级套利需积累美股/韩股在真实交易时段（In-Session）的 L2 深度与点差分布（TWAS），周末假盘点差无参考价值。
+- **决策**:
+  - 重构 `quant/scripts/market_collector.py`：仅轮询 Top 20 活跃标的（4 韩股 + 16 美股），采用 RFC 1952 追加式 Gzip 分片流按小时写入，内置 14 天滚动 TTL 自动清理，物理隔离主撮合引擎；
+  - 云端托管为 systemd 服务 `xnlh-market-collector.service`，内存限额 256MB（实测约 72MB）；
+  - 交付本地一键同步与聚合脚本 `quant/scripts/sync_market_data.py`，rsync 增量拉取后按 1 分钟窗口聚合入库本地 `market_summary.db`，精确标记 `in_sess` 交易时段。
+- **影响**: `quant/scripts/market_collector.py`, `quant/scripts/sync_market_data.py`, `quant/scripts/deploy.py`, `.gitignore`。
+
+### [DEC-20260913-02] 韩国交易所 2026-09-14 交易时间新规影响核定与实盘零调整裁决
+- **决策时间**: 2026-09-13
+- **背景**:
+  - 韩国交易所（KRX）自 2026-09-14 起延长盘后时段至 16:00-20:00 KST 并采用连续撮合；
+  - 需评估对现役韩股标的（SAMSUNG, DRAM 等）开盘双模态策略及实盘引擎的影响。
+- **决策**:
+  - 裁定实盘策略与撮合引擎维持 100% 物理冻结，不做任何参数与代码修改；
+  - **核心依据**: 现货常规开盘交易时段（09:00-15:30 KST = 00:00-06:30 UTC）完全未变。现役策略为开盘动量策略（入场窗 10:00-12:00 KST，持仓上限 3 根 1H bar，15:00 KST 触发 EOD 硬清仓），在盘后时段开启前早已全额平仓空仓；盘后现货延长交易反而改善 Hyperliquid 对应永续合约在傍晚的流动性与点差稳定性。
+- **影响**: 实盘代码与配置 0 变动。

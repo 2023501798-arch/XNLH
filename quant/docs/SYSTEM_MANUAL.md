@@ -5,7 +5,7 @@ type: runbook
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-12T12:15:00Z
+updated_utc: 2026-09-13T05:40:00Z
 supersedes: null
 related:
   - quant/docs/STATUS.md
@@ -38,6 +38,7 @@ related:
 |------|------|-----------|------|:---|
 | `xnlh-real` | **active** (实盘运行) | 10秒轮询 / BarWatch 唤醒 | 交易撮合与风控主引擎 (自适应池驱动) | `python quant/scripts/healthcheck.py --quick` |
 | `xnlh-dashboard` | **active** (监控面板) | 端口 5002 | Web 作战面板 (terminal_v6 动态渲染) | 访问 `http://8.219.7.110:5002` |
+| `xnlh-market-collector` | **active** (高频采集) | 1Hz 轮询 (20 标的) | L2 盘口深度与成交采集 (14天 TTL 自动清理) | `python quant/scripts/sync_market_data.py --summary` |
 | `oi-monitor` | 已弃用 | — | OI 监控 (已永久封存归档) | — |
 | `dca` | 已停 | — | DCA 定投 (已停止) | — |
 
