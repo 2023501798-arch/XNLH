@@ -131,7 +131,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-47** | **P3** | 杂项打包 | portfolio_manager 注释失真 / exit_rules 签名默认 0.15 过时 / health.generate_daily_report 死代码 / bar_watch resolver 缺失静默空转 / signal_builder 数据洞 prev_bar 陈旧 (同码不分叉) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查已优先从 user_fills 取加权均价与实际量，若 fills 未抓到则以实时市价 get_price 兜底，彻底杜绝 IOC limitPx (mid×1.05) 缓冲价污染入场价与 SL/TP | 无 | 2026-09-14 开盘前 | `[DONE]` (09-13 落地, 补单测, 184 tests 绿, 门禁 7/7) |
 | **T-49** | **P3** | 杂项打包 (hl) | signer 签名接口休眠 / rotation_driver 未接线 docstring 失真 / signal_auditor 未砍 forming bar / feed_watch 耗尽日志误导 / get_price mid vs mark 兜底差异 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时标签已修正为 8% `[PARTIAL_DONE]` (09-13 修复)；`--engine rust` 硬编码相对路径与忽略 CLI 旗标留 T-16 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时标签已修正为 8% `[PARTIAL_DONE]` (09-13 修复)；⚠新尾巴: 标签仍是 f-string 写死 "TP 8%" 非插值 DUAL_MODE_V20, 下次改 TP 会再过期 — T-16 重构时改从预设插值; `--engine rust` 硬编码相对路径与忽略 CLI 旗标留 T-16 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 双清单分叉 / quality_scorer 分布打印漏两态 / _fetch_page 逐标的重建 watcher / 等权缺数据标的现金拖累 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
