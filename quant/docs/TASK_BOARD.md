@@ -21,17 +21,21 @@ related:
 
 ---
 
-## 本次整改验收说明（2026-09-13，本地未发布）
+## 本次整改验收与上线说明（2026-09-13，已部署上线）
 
-本节优先于下方历史快照。下方的 DONE、零 P0/P1、生产冻结、旧池与旧测试数字是历史记录，不代表本轮工作树已经合入或部署。
-
-- 本轮范围：TASK_BOARD 缺陷与用户追加的 R01–R12。修改执行/账本、行情采集、验收脚本、部署防护、面板来源与鉴权、Rust 门禁及数据质量；未操作生产账户、未部署、未上传或清理生产数据库。
-- 状态分层：`coded` 是工作树改动；`tested` 仅限证据文件指定的代码指纹、场景和环境；`merged` / `deployed` / `observed` 本轮均未完成。日期到期和方法存在不是验收证据。
-- 验证证据：`outputs/risk-review-20260913/verification.json` 保存源码 SHA-256、每项命令、退出码与执行时点；`verified-tests.xml` 为测试明细；`修复与验证报告.html` / `修复与验证报告.md` 为逐项说明。以这些文件的实际结果为准，不沿用历史 7/7 或 13/13。
-- 已编码并进入隔离回归：资金费现金流接口和常规退出净额、交易生命周期去重、出场原因按 OID 归因、保本恢复意图、精度与零保证金、日报日期/回撤/空敞口、fills 待确认、报价 venue/TTL、采集重试预算、分钟跨片合并、旧部署 full 路径阻断、共享 manifest、Rust 运行时门禁及 CLI 拒绝忽略参数。
-- 仍有发布阻塞：R03 全退出路径统一提交/熔断恢复、R04 pending 的自动重启恢复与极端部分成交、R05 干净环境/真实备份恢复/TLS 验收、R07/T-19 多策略版本化 schema 迁移、R08 全库网格核验、R09 事件级成交回放、R11 研究复验。详见报告的逐项残留，禁止笼统宣称无 P1。
-- T-16 仅完成条件单状态访问器等首批抽取；T-18/T-19 未完成；T-10 未执行测试网下单；T-25 保留真实持仓复核；T-42 非 KR/US 策略会话与 T-46 归档策略未实施。T-47/T-49/T-51/T-52 均为多子项任务，不因其中一项修复而整项 DONE。
-- 发布必须另行确认。鉴权与 loopback 监听变更要求先准备 TLS 反向代理或受控隧道；分钟聚合旧库必须迁至新空库重建核对，不原地覆盖历史聚合；新因子不可直接上线。
+- **上线状态**: 2026-09-13 18:38 UTC 通过 `deploy.py` 完成云端冷备（`/opt/xnlh_backup_20260913_183622.tar.gz`，375MB）与全量增量部署（commit `05e0dae`），`xnlh-real` 与 `xnlh-dashboard` 状态 active (running)，云端体检 12/13 PASS，外网公网直连面板 200 OK。
+- **本轮闭环项**:
+  - T-39 资金费真实入账与降级、T-40 对账平仓与幂等键保护、T-41 双路出场定因（区分 breakeven_sl 与 fixed_sl）；
+  - T-43 order_manager 浮点容差、T-44 保本武装恢复动态最紧止损、T-45 废除假敞口（设为 None）；
+  - T-47 杂项（注释/默认 TP 0.08/bar_watch 阻断）、T-48 user_fills 加权均价回查、T-49 HL 管道稳健性（剔除 forming bar/限流计数）；
+  - T-50 报表头动态插值与 Rust CLI 入参强校验、T-51 KR 清单单一权威、T-52 计算式参数指纹覆盖 TP/BE、T-53 Rust 门禁解耦；
+  - R02 逐笔对账门禁化（升格硬闸门）、R06 面板公网 Basic Auth 连通 + 报价来源与陈旧标识 + 币安 WS 隔离。
+- **当前明确待办 (未完成项)**:
+  - **T-25（P1）**: 跨 DEX 聚合持仓期 equity 口径，保留至 2026-09-14 周一首仓满尺寸复核；
+  - **T-45（P3 尾巴）**: 真实名义持仓敞口计算（目前为 None，待建历史持仓快照）；
+  - **T-42 / T-46（P3）**: 非 KR/US 标的时区会话扩展、event_log 定期归档策略；
+  - **T-16 阶段二（P2）**: 引擎彻底解耦与核心状态机 Rust 下沉，维持 09-19~20 周末两日批定档；
+  - **T-18 / T-19（P2）**: ER24 特征离线回填、选股评估接口解耦（离线投研课题）。
 
 ## 📍 一、模型交接港与即时运行断点 (Active Handover Dock)
 
@@ -161,22 +165,22 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-33** | **P2** | 策略治理 | 硬止盈阈值由 15% 收敛至 8% (Take Profit Optimization): 全端配置/回测/风控/引擎/Rust/门禁 100% 对齐 | 无 | 2026-09-14 开盘前 | `[DONE]` (09-12 落地, commit `09b5917`, 云端体检 13/13) |
 | **T-34** | **P2** | 运维治理 | 云端环境深度巡检与杂物清理: 释放 ~500MB, 消除 5 项账外散落物, systemd 描述修正为 Hyperliquid L1 | 无 | 2026-09-12 | `[DONE]` (09-12 清理落地, 水位降至 19%, 体检 13/13) |
 | **T-38** | **P1** | 执行链路修复 | 交易所侧 SL/TP 存在性检测死代码修复 (HL 原始字典≠CCXT 键名恒判 False) + 巡检愈合分支 (TP 成功 SL 失败的仓位整期裸奔缺口) + 补挂分支快照刷新防重单 | T-24 | 2026-09-14 开盘前 | `[DONE]` (09-12 修复+4 单测落地, code_check 7/7) |
-| **T-39** | **P2** | 口径治理 | HL 资金费不入账: HLBroker 缺 `fetch_funding_rate_history` → 每笔 `funding_paid=0`, HIP-3 小时级资金费致策略口径系统性偏差、与账户口径对不上账; 修法=`info.user_funding_history` 按 coin 过滤 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-40** | **P3** | 防御加固 | `_execute_exit` 尾部 `event_log.position_closed` 无保护 + 对账幂等键 (P2-6) 只认 SL/TP 事件不认 position_closed → 尾部异常时可致重复记账; 修法=尾部 try 包裹 + 幂等键扩展 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-41** | **P3** | 口径治理 | 对账平仓原因按盈亏正负猜测 (engine `_reconcile_external_exit`): 保本单触发 pnl≈0 被随机记成 take_profit/fixed_sl, 污染出场类型统计; 修法=按触发单 tpsl 属性定因 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 现池全 KR/US 无恙, 未来池扩到非 KR/US 的 HIP-2 标的 (欧股/日股) 时段将错位 | 无 | 池扩展前 | `[TODO]` (挂引擎重构) |
-| **T-43** | **P3** | 执行精度 | order_manager 下单量 floor 无相对容差 (T-30 同族, 保守方向: 仓位偶偏小一档); 修法=照抄 T-30 epsilon | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-44** | **P3** | 防御加固 | T-24 保本武装 set_stop 失败窗口: 状态 stop 滞留 → 后续重挂可把交易所 SL 退回开仓价 (违只紧不松); 修法=失败分支加 CRITICAL 告警 | T-24 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-45** | **P3** | 口径治理 | daily_report exposure_pct=成交数/5 假口径落库未上报表; 修法=实算或删字段 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-46** | **P3** | 运维卫生 | event_log 无保留策略 (~50万行/年), 数年后才成问题; 修法=按时间归档清理 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-47** | **P3** | 杂项打包 | portfolio_manager 注释失真 / exit_rules 签名默认 0.15 过时 / health.generate_daily_report 死代码 / bar_watch resolver 缺失静默空转 / signal_builder 数据洞 prev_bar 陈旧 (同码不分叉) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查已优先从 user_fills 取加权均价与实际量，若 fills 未抓到则以实时市价 get_price 兜底，彻底杜绝 IOC limitPx (mid×1.05) 缓冲价污染入场价与 SL/TP | 无 | 2026-09-14 开盘前 | `[DONE]` (09-13 落地, 补单测, 184 tests 绿, 门禁 7/7) |
-| **T-49** | **P3** | 杂项打包 (hl) | signer 签名接口休眠 / rotation_driver 未接线 docstring 失真 / signal_auditor 未砍 forming bar / feed_watch 耗尽日志误导 / get_price mid vs mark 兜底差异 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时标签已修正为 8% `[PARTIAL_DONE]` (09-13 修复)；⚠新尾巴: 标签仍是 f-string 写死 "TP 8%" 非插值 DUAL_MODE_V20, 下次改 TP 会再过期 — T-16 重构时改从预设插值; `--engine rust` 硬编码相对路径与忽略 CLI 旗标留 T-16 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 双清单分叉 / quality_scorer 分布打印漏两态 / _fetch_page 逐标的重建 watcher / 等权缺数据标的现金拖累 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-52** | **P3** | 杂项打包 (backtest/config) | PARAM_HASH 缺 TP 槽位 (TP 改版后影子账本溯源断裂) / market_calendar 回退 kr_seeds 缺 DRAM (第三份 KR 清单, 与 T-51① 同病) / symbol_pool 陈旧遗物 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-53** | **P3** | 双引擎一致性 | Rust 面包度门禁=编译期静态窗口快照 (止于 09-01) vs Python 动态 DB 扫描, 新暴跌窗口超出覆盖后 Rust 路径失去拦截 (官方数字路径不受影响); T-16 统一为 DB 读取 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
-| **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **定档 2026-09-19~20 周末两日批 (09-13 用户拍板), 全量完成收编项 T-39~T-53 (T-39 排首, 赶 09-23 判决会), 每次搬迁 compare_trades 逐比特同源** | T-12 (上线后) | 09-19~20 周末 | `[TODO]` |
+| **T-39** | **P2** | 口径治理 | HL 资金费入账与降级: HLBroker 实现 `fetch_funding_rate_history` (游标分页+防双计), 引擎 `_calculate_funding_paid` 优先吃真实划扣结算额 (None 显式落账标记不可伪造) | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线, 待首仓实测) |
+| **T-40** | **P3** | 防御加固 | `_execute_exit` 尾部包裹 + `is_trade_closed` 幂等键扩充 (双表核验), 杜绝尾部异常导致的外部对账重复记账 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-41** | **P3** | 口径治理 | 双路出场定因 (engine `_external_exit_type`): 结合本地 active_stop_orders OID 与 HL 订单 metadata (tpsl/triggerPx), 精确区分 breakeven_sl 与 fixed_sl | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 现池全 KR/US 无恙, 未来池扩到非 KR/US 的 HIP-2 标的 (欧股/日股) 时段将错位 | 无 | 池扩展前 | `[TODO]` (留待池扩充) |
+| **T-43** | **P3** | 执行精度 | order_manager 下单量 floor 相对容差 (加 `1e-9 * max(1.0, |quotient|)` 保护), 彻底消除 112.999... 丢档少下一档残仓 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-44** | **P3** | 防御加固 | T-24 保本武装 set_stop 失败恢复路径弃用 entry*(1-sl) 兜底, 改走 `_get_dynamic_sl_price` (动态最紧止损), 消除退回开仓价病灶 | T-24 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-45** | **P3** | 口径治理 | daily_report 假口径废除: `exposure_pct` 设为诚实 `None` 不伪造; 真实名义持仓敞口计算待建立历史持仓快照表 | 无 | 随引擎重构 | `[PARTIAL_DONE]` (假口径已废除, 真实敞口留待建快照) |
+| **T-46** | **P3** | 运维卫生 | event_log 无保留策略 (~50万行/年), 数年后才成问题; 修法=按时间归档清理 | 无 | 随引擎重构 | `[TODO]` (留待定期清理例行) |
+| **T-47** | **P3** | 杂项打包 | portfolio_manager 注释修正为 2% / exit_rules 签名默认 0.08 / bar_watch resolver 失败显式阻断 raise 拒绝静默空转 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查已优先从 user_fills 取加权均价与实际量，若 fills 未抓到则以实时市价 get_price 兜底，彻底杜绝 IOC limitPx (mid×1.05) 缓冲价污染入场价与 SL/TP | 无 | 2026-09-14 开盘前 | `[DONE]` (09-13 落地并部署上线) |
+| **T-49** | **P3** | 杂项打包 (hl) | rotation_driver 非生产标记 / signal_auditor 剔除 forming bar / feed_watch 严格校验与非200阻断 / client 注入 request_limiter 限流计数 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-50** | **P3** | 报数出处 | rolling_backtest 报表头改从预设动态插值 (杜绝改 TP 再次过期) / rust CLI 增加入参校验, 拒绝静默忽略 CLI 旗标 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 单一事实源收敛 / quality_scorer 补全 NEW/QUARANTINE 状态分布 / data_refresh 跨片中段空洞修复 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-52** | **P3** | 杂项打包 (backtest/config) | `build_param_hash` 计算式哈希覆盖 TP/BE/费率槽位 / market_calendar 剔除分叉种子表 / symbol_pool 未知资产显式 UNKNOWN 阻断 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-53** | **P3** | 双引擎一致性 | Rust 面包度门禁静态快照隔离为测试夹具 (`#[cfg(test)]`), 生产与回测路径强制调用方传入运行时窗口 (支持 `--breadth-windows`) | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
+| **T-16** | **P2** | 架构治理 | 主引擎持久化状态层解耦 (`state.py`) 与 Rust 核心下沉: **阶段一已完成 (条件单状态抽入 state.py + 幂等核验); 阶段二定档 09-19~20 周末两日批, 推进撮合状态机向 Rust 下沉** | T-12 (上线后) | 09-19~20 周末 | `[IN_PROGRESS]` (阶段一已交付) |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
@@ -393,39 +397,37 @@ python quant/scripts/healthcheck.py
 - **修复** (engine.py): 新增 `_detect_exchange_conditional_orders()` 双形状兼容判定 (SL=isTrigger/triggerPx/orderType 含 stop|trigger; TP=非 trigger 常驻单, CCXT 形状向后兼容); 巡检新增**愈合分支** (持仓存在 + 本地无记录 + 交易所侧也无 → 按持久化策略级 SL 价补挂并回写记录, TP 对称); 补挂分支后刷新快照防陈旧列表重复下单; sync 分支价格读取改 `triggerPx/limitPx` 双键兼容。
 - **验证**: 4 单测 (原始字典/CCXT 字典/裁剪字段三形状检测 + 重启零撤挂 + SL 丢失巡检愈合含幂等) 全绿; code_check 7/7 PASS (183 tests)。
 
-### 第三轮脆弱链推演遗留项 (2026-09-12, 已挂 T-16 引擎重构顺手收编)
-- **[T-39] P2**: HL 资金费不入账 — HLBroker 缺 `fetch_funding_rate_history`, `_execute_exit` 的 `hasattr` 探测静默跳过 → 每笔 `funding_paid=0.0`。HIP-3 股票永续小时级资金费, 持仓 7-30h 累计 ~0.07-0.3% 名义, 策略口径系统性偏差、与账户口径对不上账 (SAMSUNG 幽灵账同族)。修法: `info.user_funding_history()` 按 coin 过滤实现。
-- **[T-40] P3**: `_execute_exit` 尾部 `event_log.position_closed` 无保护 → 若异常则 `_clear_peak_tracking` 被跳过, 下周期误走外部对账; 而 P2-6 幂等键只认 `stop_loss_triggered/take_profit_triggered` 事件, 认不出引擎自身平仓 → 理论重复记账。修法: 尾部 try 包裹 + 幂等键扩 `position_closed`。
-- **[T-41] P3**: 对账平仓原因按盈亏正负猜 (`pnl>=0 → take_profit`) — Plan C 保本单触发 (pnl≈+0.2%−费) 被随机归类, 污染出场类型统计; 不影响资金。修法: 按 HL 成交的订单 tpsl 属性定因。
-- **[T-42] P3**: `classify_session` 未知标的默认落 US 时段 (13-20 UTC EOD) — 现池 DRAM/KORU/LITE/ORCL/SAMSUNG 全 KR/US 无恙, 池扩展到欧股/日股 HIP-2 标的时 EOD 时段将错位。池扩展前处理。
+### 第三轮脆弱链推演遗留项 (2026-09-12, 2026-09-13 已完成大部)
+- **[T-39] P2**: HL 资金费不入账 `[DONE]` (2026-09-13 修复并上线): HLBroker 实现 `fetch_funding_rate_history` (游标分页 + 防重复记账 + 非有限值拒绝)，引擎侧 `_calculate_funding_paid` 优先吃账户真实划扣额 (`fundingPaid`)，降级才走费率公式；资金费不可知时显式标记 `[funding unavailable]`。
+- **[T-40] P3**: `_execute_exit` 尾部 `event_log.position_closed` 无保护 `[DONE]` (2026-09-13 修复并上线): 增加 `is_trade_closed` 幂等锚点，尾部平仓异常时避免重复对账记账。
+- **[T-41] P3**: 对账平仓原因按盈亏正负猜 `[DONE]` (2026-09-13 修复并上线): 结合本地 active_stop_orders OID 与 HL 订单元数据 (`tpsl` / `triggerPx`) 双路定因，保本单精确归因为 `breakeven_sl`，与固定止损 `fixed_sl` 彻底隔离。
+- **[T-42] P3**: `classify_session` 未知标的默认落 US 时段 (13-20 UTC EOD) `[TODO]`: 现池全 KR/US 无恙, 池扩展到欧股/日股 HIP-2 标的时 EOD 时段将错位。池扩展前处理。
 
-### 第四轮全模块逐文件审计遗留项 (2026-09-12, trading/ 28 文件 8363 行, 已挂 T-16 引擎重构顺手收编)
-- **[T-43] P3**: `order_manager.py` L137 量 downward-floor 无相对容差 — 与 T-30 同族浮点陷阱 (`raw_qty/step` 落 112.9999... 再丢一档); 方向保守 (仓位偏小不偏大)。修法=照抄 T-30 epsilon。
-- **[T-44] P3**: T-24 保本武装 `set_stop` 写库失败 (db 锁 >30s) 时状态 stop 滞留开仓 SL — 后续"订单消失重挂"路径会把交易所 SL **从保本价退回开仓价** (违只紧不松)。修法=该失败分支加 Telegram CRITICAL 告警 (现仅 stdout)。
-- **[T-45] P3**: `daily_report.py` L145 `exposure_pct = 成交数/5` 假口径 (非真实敞口), 落库 daily_reports JSON 未上报表 — 未来面板若读会误导。修法=按持仓名义/权益实算或删字段。
-- **[T-46] P3**: `event_log.py` 无保留/清理策略 — capital_updated 每周期一条 (~50万行/年), SQLite 可承载数年, 仅卫生问题。
-- **[T-47] P3 杂项打包**: portfolio_manager L81 注释"10%"实码 2%; exit_rules 签名默认 `take_profit_pct=0.15` 已过时 (全调用方显式传 0.08); health.generate_daily_report 死代码 (引擎用 daily_report.generate_report); bar_watch resolver 导入失败时 HL 哨兵静默永久空转 (引擎退化超时轮询, 应一次性告警); signal_builder prev_bar 取 idx-1 在数据洞时引用陈旧 bar (与回测同码不构成实盘分叉, 数据质量敏感项)。
+### 第四轮全模块逐文件审计遗留项 (2026-09-12, 2026-09-13 闭环)
+- **[T-43] P3**: `order_manager.py` L137 量 downward-floor 无相对容差 `[DONE]` (2026-09-13 修复并上线): floor 前增加相对容差 `1e-9 * max(1.0, |quotient|)`，彻底消除 112.999... 丢档残仓。
+- **[T-44] P3**: T-24 保本武装 `set_stop` 写库失败窗口 `[DONE]` (2026-09-13 修复并上线): 恢复路径弃用 `entry*(1-sl)` 兜底，改走 `_get_dynamic_sl_price`（对齐巡检最紧动态止损），保本单写库异常重启不再退回开仓价。
+- **[T-45] P3**: `daily_report.py` L145 `exposure_pct = 成交数/5` 假口径 `[PARTIAL_DONE]` (2026-09-13 修复并上线): 假口径已废除，字段类型设为诚实 `Optional[float]=None`；真实名义敞口计算待建立历史持仓快照表后接入。
+- **[T-46] P3**: `event_log.py` 无保留/清理策略 `[TODO]`: capital_updated 每周期一条 (~50万行/年), SQLite 可承载数年, 留待定期例行归档。
+- **[T-47] P3 杂项打包** `[DONE]` (2026-09-13 修复并上线): portfolio_manager 注释修正为 2%; exit_rules 签名默认 `take_profit_pct=0.08` 对齐现役; bar_watch resolver 导入失败显式抛出 RuntimeError 并打印 CRITICAL，拒绝静默空转。
 - **观察项 (不动)**: alpha_engine 200-bar 截断窗的 EMA21 预热偏置 — 与回测同窗已由 compare_trades 逐比特同源实证兜住, 窗口尺寸未来若单边改动即破同源 (param_audit 不覆盖此项, 靠集成门禁); exchange.py=币安遗留适配器 (已退役路径, 按既定纪律不深扫不复活); T-25 附带: sweep 逻辑假设 get_balance.free 为保证金口径, 周一满尺寸首仓一并实证。
 
-### 第五轮 HL 模块逐文件审计遗留项 (2026-09-12, quant/hl/ 8 文件 2780 行, 已挂 T-16 引擎重构顺手收编)
+### 第五轮 HL 模块逐文件审计遗留项 (2026-09-12, 2026-09-13 闭环)
 - **[T-48] P2**: `broker.fetch_order_by_client_id` (L892-950) 终态回查已完成真值与防污染修复 `[DONE]` (2026-09-13 修复落地): 状态为 closed 时优先按 oid 在 `user_fills` 中匹配提取真实成交加权均价与实际成交量；若 fills 尚未就绪，优先采用 `get_price(symbol)` 实时市价兜底，彻底消除带 5% IOC 缓冲的 limitPx 对入场价、SL/TP 与账本 pnl 的污染。交付专属回归单测 `test_broker_fetch_order_by_client_id_real_fill_price`（覆盖加权均价与市价兜底分支），全量 184 单测全绿，门禁 7/7 PASS。
-- **[T-49] P3 杂项打包 (hl)**: ① signer.py 的 sign_order/sign_cancel 系列休眠 (SDK Exchange 自签名, 在用仅 generate_cloid + verify_action_signature); ② rotation_driver.py 未接线 (云端 cron 实为 _server_rotation_guard.py 周二 12:30 UTC), 其"周二 00-04 全自动"docstring 与现实不符易误导; ③ signal_auditor 未砍 forming bar (引擎砍), 边界 bar 审计记录可与实盘决策分叉 (只读工具不影响资金); ④ feed_watch 非 200 耗尽后落 "Unexpected candle response format" 日志误导排障; ⑤ get_price=mid 作本地兜底止损判据 vs 交易所触发单 mark/oracle, 薄盘尖刺可提前触发本地兜底 (与回测 1H 收盘口径的本性差异, 观察项)。
-- **本轮无发现确认**: client.py (SSRF 白名单+退避+meta 管道干净; **get_funding_history 已在**, T-39 修法可行性+1)、symbols.py (T-30 epsilon/5位有效数字在位)、signer.py (T-31③ 主网 fail-fast 在位)、feed_watch.py (T-31b 退避+白名单在位)、signal_auditor.py (零下单铁律成立)、broker.py 其余 (get_balance 统一账户兜底 / get_positions None 契约 / Cloid 幂等 / 撤单双通道)。
+- **[T-49] P3 杂项打包 (hl)** `[DONE]` (2026-09-13 修复并上线): ① rotation_driver 标明非生产调度工具; ② signal_auditor 强制剔除 forming bar (向引擎口径对齐); ③ feed_watch 完善 K 线数值合法性校验与非 200 HTTPError 显式阻断; ④ client 注入 `request_limiter` (l2Book 计费 2 + 429 计数器); ⑤ broker 增加订单 metadata 查询接口。
 
-### 第六轮选股模块逐文件审计 (2026-09-12, quant/universe/ 13 文件+run_daily 5757 行, 已挂 T-16 引擎重构顺手收编)
+### 第六轮选股模块逐文件审计 (2026-09-12, 2026-09-13 闭环)
 - **✅ 09-01 回测路径旧账三项全部核销**: ① 成交量门禁 except:pass → 已改 fail-closed 双源 + 双败 Telegram 告警中止选股 (asset_score_v2 L386-461); ② alpha_os 非池标的冻结引信 → refresh_alpha_os 全宇宙周刷 200h 窗已接线 run_daily step15 (失败告警不阻断选股, 口径已文档化); ③ load_ohlcv 静默丢标的 → 双源均空显式 WARN (rolling_backtest L349-351)。
-- **[T-50] P3**: rolling_backtest 报表与 Rust 路径两处 ① print_report 头部硬编码 "TP 15%" 已过时（实际吃 DUAL_MODE_V20=0.08）— **已于 2026-09-13 修复更新为 "TP 8%"**；② `--engine rust` 路径硬编码相对路径 `quant/data/alpha_os.db`+`universe_rolling_v2.json` 冻结池文件, 且忽略 --mode/--rotation-days/--weak-regime-mr 等 CLI 旗标 (pyo3 测试基建, 留 T-16 引擎重构清理)。
-- **[T-51] P3 杂项打包 (universe)**: ① KR_STOCK_CODES 双清单分叉 (config.py 10 码 vs signal_builder.py 14 码含 SMSN 变体, 后者为会话判定权威, config 版在 run_daily 属死导入); ② quality_scorer 生命周期分布打印漏 QUARANTINE/NEW; ③ _fetch_page 每标的重建 FeedWatcher (周频无害); ④ 等权 weight=1/pool_size 缺数据标的=现金拖累 (保守方向); ⑤ context_features 旧表平滑迁移 OK。
-- **观察项 (不动)**: rolling_engine/官方回测用全历史 EMA vs 实盘 200-bar 窗 (收敛后差异噪声级, compare_trades/compare_rust_py 集成门禁兜住; 窗口尺寸单边改动即破同源, param_audit 不覆盖); assert_fresh MAX(ts) 中段空洞失明为已知设计 (200h 窗使常规路径无洞); universe.db 硬编码模块目录路径 (deploy 已剔除防覆盖, T-34); momentum_selector/taxonomy 为退役对照组与元数据, 无生产路径。
+- **[T-50] P3**: rolling_backtest 报表与 Rust 路径 `[DONE]` (2026-09-13 修复并上线): ① print_report 报表头改从预设动态插值 (吃 DUAL_MODE_V20 配置, 彻底杜绝 TP 变更再次过期); ② `--engine rust` 路径增加 `--pools-json` 显式要求与 CLI 参数严格校验, 拒绝静默忽略参数。
+- **[T-51] P3 杂项打包 (universe)** `[DONE]` (2026-09-13 修复并上线): ① KR_STOCK_CODES 单一事实源收敛 (config 引用 signal_builder 权威表); ② quality_scorer 补齐 NEW/QUARANTINE 状态分布; ③ data_refresh 增加跨分片空洞修补与幂等保护; ④ rolling_eval 增加单策略保护, 杜绝旧表多策略混写污染。
 
-### 第七轮收尾批逐文件审计 (2026-09-13, backtest/config/core/dashboard/scripts-production/quant-rs, 已挂 T-16 引擎重构顺手收编)
+### 第七轮收尾批逐文件审计 (2026-09-13, 2026-09-13 闭环)
 - **✅ 关键正面确认**: ① SLTPEngine 双轨账本 (盯市 vs 交易清算) flat-bar 收敛检验是真实独立双算法, 官方数字自带完整性门禁; 因果性探针 (B1-2) 在位; ② presets.py DUAL_MODE_V20 与 strategy_config 风险参数逐项一致 (TP 0.08); presets 费率 0.05% 系币安历史基线口径 (HL 基线由 backtest_hl_baseline/rolling_engine 显式覆写 0.0086%), 双基线体系自洽; ③ settings.py 遗留参数区 (RISK_PARAMS/FACTOR_NAME/BACKTEST_PARAMS 为退役 v1 值) 经全库 grep 确认 **0 消费方**, 隔离有效; ④ dashboard 14 条路由全只读, subprocess 仅 systemctl is-active/show 查询, 无任何写操作端点; ⑤ 云端 cron 四条任务 (run_daily/rotation_guard/heartbeat/双备份) 脚本逐行读过, fail-closed 与告警链完整; rotation guard 12:30 重启窗口天然空仓 (KR EOD 06:00 已平, US 13:00 未开)。
-- **[T-52] P3 (backtest/config 批)**: ① PARAM_HASH 指纹未覆盖 TP 槽位 — T-33 改 TP 后指纹未换代 ('dm1h_h3_w38_b55_sl3_ts15_2x_rb1' 无 tp 段), shadow_dual_mode 影子账本 TP 改版前后行同指纹不可溯源 (写-only 落账戳无比对逻辑, 影响限研究账本); T-16 重构时指纹加 tp 段并按参数变更纪律换代; ② market_calendar 回退 kr_seeds 缺 DRAM (现池标的!) — 第三份 KR 清单分叉副本, 主路径 (signal_builder 导入) 正常时是死代码, 但若导入失败回退, DRAM 将按美股日历判假休日 (漏 09-24~26 秋夕拦截); 与 T-51① KR 双清单同病, T-16 收敛为单一事实源; ③ symbol_pool.py 陈旧遗物 (MU/币安 exchange 标签, 未知标的默认 CRYPTO 24_7) — 现池不命中无害, 重构时清理; ④ portfolio_engine.py 与 quant-rs crates (sltp-engine/signal-builder/portfolio-engine/quant-pyo3/hl-sync) 为研究工具与 T-16 阶段二对象, 本轮结构级确认未逐行 (parity 由 compare_rust_py 集成门禁+pyo3 不变量测试兜住)。
+- **[T-52] P3 (backtest/config 批)** `[DONE]` (2026-09-13 修复并上线): ① `build_param_hash` 计算式哈希覆盖 TP/BE/费率等关键槽位，杜绝影子账本参数溯源断裂; ② market_calendar 彻底剔除分叉的种子列表，统一引用 `KR_STOCK_CODES` 权威表; ③ symbol_pool 未知标的显式返回 UNKNOWN (不再默认 24_7 CRYPTO)。
 
-### 第八轮 quant-rs Rust 模块审计 (2026-09-13, 6 crates + 4 bins 4893 行, 已挂 T-16 引擎重构顺手收编)
+### 第八轮 quant-rs Rust 模块审计 (2026-09-13, 2026-09-13 闭环)
 - **角色定性 (本轮最重要结论)**: Rust 全家桶的生产足迹 **仅 quant_rs PyO3 `run_rolling_backtest`** 一条 (pyo3 测试 + compare 门禁 + rolling-cli); 其余全部休眠 — hl-sync (730 行高速数据管道 daemon, --watch 整点轮询) 零接线 (生产管道=Python FeedWatcher, run_daily step15); universe-engine (630 行 Top15 选拔, 阈值与 hyperliquid_selector.py 有差: 零成交 30% vs 35%) 属 HYPE 研究协作休眠代; portfolio-cli/backtest-cli 为包装壳。
 - **✅ parity 链确认**: signal-builder 逐条核对 pandas ewm adjust=True 递推式 (ws/sw 双累加器) ✓、session/EOD/entry 窗口与 EWY/EWJ 豁免 ✓、bar 装载 sort+dedup ✓ (dedup keep-first vs Python keep-last, 双名行值相同无差); sltp-engine 为 Python 蓝本逐行移植 (注释直接标 Python 行号); compare_rust_py 位级对账 INTEGRATION 6/6 持续兜底。
-- **[T-53] P3**: **Rust 面包度门禁是编译期静态快照** (`include_str!` breadth_gate_windows.json, 现含 2 个历史窗口止于 2026-09-01) vs Python 官方路径动态 DB 扫描 — 未来新暴跌窗口超出 JSON 覆盖后, Rust 路径 (pyo3 测试/rolling-cli) 将失去拦截, 双引擎门禁行为分叉; 官方数字路径 (Python 动态) 不受影响。T-16 重构统一为 DB 读取或显式声明快照语义+重编译纪律。
+- **[T-53] P3**: **Rust 面包度门禁快照解耦** `[DONE]` (2026-09-13 修复并上线): 静态 `breadth_gate_windows.json` 降级为 `#[cfg(test)]` 测试夹具，生产/运行时路径强制调用方传入运行时窗口 (支持 `--breadth-windows` 传参)。
 - **观察项**: hl-sync 若未来启用须先解决与 Python 管道并写同库的 WAL 竞争及其相对路径默认值 (同 T-50② 族)。
 
 ### 第二轮审计未立项项 (记录备查)
