@@ -60,6 +60,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/scripts/audit_hl_account.py', 'quant/scripts/'),
     ('quant/scripts/testnet_rehearsal_hl.py', 'quant/scripts/'),
     ('quant/scripts/_server_rotation_guard.py', 'quant/scripts/'),
+    ('quant/scripts/market_collector.py',       'quant/scripts/'),
     ('quant/dashboard/app.py',           'quant/dashboard/'),
     # 2026-08-24: 面板模板进增量清单 — 此前只在 --full 的 FULL_EXTRA 里,
     # 增量部署改模板永不生效 (与 drawdown_monitor 漏文件同类静默部分部署)

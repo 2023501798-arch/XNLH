@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-12T07:35:00Z
+updated_utc: 2026-09-13T05:00:00Z
 supersedes: null
 related:
   - AGENTS.md
@@ -14,6 +14,7 @@ related:
 
 # XNLH — 模块化多资产量化交易与投研平台 (Quantitative Trading Platform)
 
+> V26.4.17 | 2026-09-13 | 全仓生产代码七轮逐行审计闭环 (2.1万行, T-38~T-52 清账收敛至 09-19 T-16 批次, 零 P0/P1 残留, 实盘完全冻结待周一首战) + 高频市场数据采集器 (xnlh-market-collector) 云端改造上线 (20 活跃标的 1Hz L2 深度, 14天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
 > V26.4.16 | 2026-09-12 | Hyperliquid L1 主网正式割接上线 (Trade #0 纯净起步, 统一账户结算) + 选股管线 100% HL 原生化 (彻底拔除币安外部依赖, 采用 FeedWatcher + candleSnapshot 直连 102 标的与 VIP0 费率, 轮换节拍归位 2026-09-08/2026-09-22)
 > V26.4.15 | 2026-09-09 | 独立量化研发沙盒规范与 Factor Lab (IC/IR/分层单调性/四道硬门禁) 交付 + 项目文档全量解耦治理 (确立平台级定位，肃清静态文档瞬态账本数据，建立模块化独立文档规范)
 > V26.4.14 | 2026-09-09 | 修复并发持仓上限配置注入断链缺陷 (commit 327751e: `RiskController` 动态加载 `risk_params['max_positions']` 并同步 `portfolio_manager`，单测与云端部署闭环 13/13 PASS)

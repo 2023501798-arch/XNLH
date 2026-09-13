@@ -21,6 +21,7 @@ __pycache__/
 *.db.bak
 *.duckdb
 quant/data/oi_full/
+quant/data/market_data/
 quant/data/backup/
 data/backup/
 data/backups/
@@ -36,6 +37,7 @@ shabi/
 
 # Locks / cache
 quant/*.lock
+quant/data/*.lock
 dca/*.lock
 tmp_cache/
 

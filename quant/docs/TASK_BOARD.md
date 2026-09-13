@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-12T16:35:00Z
+updated_utc: 2026-09-13T05:00:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-13 00:35 CST (16:35 UTC)
+> **最后刷新**: 2026-09-13 13:00 CST (05:00 UTC)
 
 
 ---
@@ -72,6 +72,18 @@ related:
 - **判定结果**: **B=51% (7d 58%, -7pp) | 状态 OFF | 新触发 False** — 市场降温中但 7d 跌幅未达 -10pp 触发线, 门禁在位监视; 本地+云端 shadow_state 均已落库, 引擎下周期生效;
 - pyo3 黄金值随数据完整性重盖 (545.34→544.46 / 606.10→615.73 / 648.32→657.66, 根因=Rust 门禁内部面包度数据补全改变拦截判定), breadth_judge 合成用例加 `align_universe=False`;
 - 验收: 全量 182 单测绿, code_check 7/7, 部署成功, healthcheck 13/13 PASS。
+
+### 🔨 全仓生产审计闭环与高频采集上线 (2026-09-13 05:00 UTC)
+
+- **全仓生产代码七轮逐行审计闭环**:
+  - 覆盖 `trading` 8363 行 + `hl` 2780 行 + `universe` 5870 行 + `backtest/config/core/dashboard/cron-scripts` ~4000 行 ≈ **2.1 万行代码逐文件过完**。
+  - 累计立项 T-38~T-52：其中 T-38 (杠杆比对锁死)、T-48 (Cloid 成交均价)、T-50① (回测报表 TP 8% 标头) 三项已修并部署；其余 9 项 P3（含 T-52① `PARAM_HASH` 补 TP 槽位、T-52② `market_calendar` KR 标的收敛防秋夕假日）全量排入 2026-09-19 周六 T-16 架构重构批次。零 P0/P1 残留，实盘主代码完全冻结。
+- **高频行情采集器 `xnlh-market-collector` 上线与增量同步工具**:
+  - 云端轻量常驻服务 `xnlh-market-collector.service` 改造上线，内存 ~71.5MB，14 天滚动 TTL 自动清理。
+  - 1Hz 轮询 20 只达标活跃标的（4 只韩股 + 16 只美股）L2 盘口深度与成交，追加式 Gzip 流落盘。
+  - 交付本地一键增量拉取与降采样入库脚本 `quant/scripts/sync_market_data.py`，1 分钟聚合写入 `quant/data/market_summary.db`，精确标记 `in_sess`（盘中=1，休市/周末=0），支持命令行 `--summary` 统计看板。
+- **投研模块分工交接**:
+  - `quant/research/` 模块已与生产主干完全物理隔离，后续策略与因子研究工作交由专用量化模型承接推进。
 
 ### 3. 下次会话开工入口命令
 ```bash

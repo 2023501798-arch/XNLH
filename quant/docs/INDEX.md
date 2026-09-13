@@ -17,13 +17,13 @@ related:
 
 | doc_id | 标题 (title) | 路径 (path) | 类型 (type) | 状态 (status) | 最后核验 (UTC) |
 |:---|:---|:---|:---:|:---:|:---:|
-| **`STD-001`** | [XNLH 文档规格与元数据标准 v1](STD-001-docs-spec.md) | `quant/docs/STD-001-docs-spec.md` | `standard` | `active` | `2026-09-11` |
-| **`IDX-001`** | [XNLH 全局文档与索引总表](INDEX.md) | `quant/docs/INDEX.md` | `standard` | `active` | `2026-09-12` |
-| **`CON-001`** | [XNLH 平台全局宪法与架构总则](../../CLAUDE.md) | `CLAUDE.md` | `constitution` | `active` | `2026-09-12` |
+| **`STD-001`** | [XNLH 文档规格与元数据标准 v1](STD-001-docs-spec.md) | `quant/docs/STD-001-docs-spec.md` | `standard` | `active` | `2026-09-12` |
+| **`IDX-001`** | [XNLH 全局文档与索引总表](INDEX.md) | `quant/docs/INDEX.md` | `standard` | `active` | `2026-09-13` |
+| **`CON-001`** | [XNLH 平台全局宪法与架构总则](../../CLAUDE.md) | `CLAUDE.md` | `constitution` | `active` | `2026-09-13` |
 | **`CON-002`** | [XNLH Agent 运行环境与执行基线铁律](../../AGENTS.md) | `AGENTS.md` | `constitution` | `active` | `2026-09-12` |
 | **`CON-003`** | [XNLH 协作准则与沟通铁律](../../GEMINI.md) | `GEMINI.md` | `constitution` | `active` | `2026-09-11` |
-| **`STA-001`** | [XNLH 生产基线现行状态快照](STATUS.md) | `quant/docs/STATUS.md` | `status` | `active` | `2026-09-12` |
-| **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-12` |
+| **`STA-001`** | [XNLH 生产基线现行状态快照](STATUS.md) | `quant/docs/STATUS.md` | `status` | `active` | `2026-09-13` |
+| **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-13` |
 | **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-12` |
 | **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-12` |
 | **`RUN-002`** | [Hyperliquid 生产集中割接 20 分钟标准操作规程](CUTOVER_SOP_HL.md) | `quant/docs/CUTOVER_SOP_HL.md` | `runbook` | `active` | `2026-09-10` |
