@@ -124,6 +124,11 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-40** | **P3** | 防御加固 | `_execute_exit` 尾部 `event_log.position_closed` 无保护 + 对账幂等键 (P2-6) 只认 SL/TP 事件不认 position_closed → 尾部异常时可致重复记账; 修法=尾部 try 包裹 + 幂等键扩展 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-41** | **P3** | 口径治理 | 对账平仓原因按盈亏正负猜测 (engine `_reconcile_external_exit`): 保本单触发 pnl≈0 被随机记成 take_profit/fixed_sl, 污染出场类型统计; 修法=按触发单 tpsl 属性定因 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 现池全 KR/US 无恙, 未来池扩到非 KR/US 的 HIP-2 标的 (欧股/日股) 时段将错位 | 无 | 池扩展前 | `[TODO]` (挂引擎重构) |
+| **T-43** | **P3** | 执行精度 | order_manager 下单量 floor 无相对容差 (T-30 同族, 保守方向: 仓位偶偏小一档); 修法=照抄 T-30 epsilon | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-44** | **P3** | 防御加固 | T-24 保本武装 set_stop 失败窗口: 状态 stop 滞留 → 后续重挂可把交易所 SL 退回开仓价 (违只紧不松); 修法=失败分支加 CRITICAL 告警 | T-24 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-45** | **P3** | 口径治理 | daily_report exposure_pct=成交数/5 假口径落库未上报表; 修法=实算或删字段 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-46** | **P3** | 运维卫生 | event_log 无保留策略 (~50万行/年), 数年后才成问题; 修法=按时间归档清理 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-47** | **P3** | 杂项打包 | portfolio_manager 注释失真 / exit_rules 签名默认 0.15 过时 / health.generate_daily_report 死代码 / bar_watch resolver 缺失静默空转 / signal_builder 数据洞 prev_bar 陈旧 (同码不分叉) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
@@ -346,6 +351,14 @@ python quant/scripts/healthcheck.py
 - **[T-40] P3**: `_execute_exit` 尾部 `event_log.position_closed` 无保护 → 若异常则 `_clear_peak_tracking` 被跳过, 下周期误走外部对账; 而 P2-6 幂等键只认 `stop_loss_triggered/take_profit_triggered` 事件, 认不出引擎自身平仓 → 理论重复记账。修法: 尾部 try 包裹 + 幂等键扩 `position_closed`。
 - **[T-41] P3**: 对账平仓原因按盈亏正负猜 (`pnl>=0 → take_profit`) — Plan C 保本单触发 (pnl≈+0.2%−费) 被随机归类, 污染出场类型统计; 不影响资金。修法: 按 HL 成交的订单 tpsl 属性定因。
 - **[T-42] P3**: `classify_session` 未知标的默认落 US 时段 (13-20 UTC EOD) — 现池 DRAM/KORU/LITE/ORCL/SAMSUNG 全 KR/US 无恙, 池扩展到欧股/日股 HIP-2 标的时 EOD 时段将错位。池扩展前处理。
+
+### 第四轮全模块逐文件审计遗留项 (2026-09-12, trading/ 28 文件 8363 行, 已挂 T-16 引擎重构顺手收编)
+- **[T-43] P3**: `order_manager.py` L137 量 downward-floor 无相对容差 — 与 T-30 同族浮点陷阱 (`raw_qty/step` 落 112.9999... 再丢一档); 方向保守 (仓位偏小不偏大)。修法=照抄 T-30 epsilon。
+- **[T-44] P3**: T-24 保本武装 `set_stop` 写库失败 (db 锁 >30s) 时状态 stop 滞留开仓 SL — 后续"订单消失重挂"路径会把交易所 SL **从保本价退回开仓价** (违只紧不松)。修法=该失败分支加 Telegram CRITICAL 告警 (现仅 stdout)。
+- **[T-45] P3**: `daily_report.py` L145 `exposure_pct = 成交数/5` 假口径 (非真实敞口), 落库 daily_reports JSON 未上报表 — 未来面板若读会误导。修法=按持仓名义/权益实算或删字段。
+- **[T-46] P3**: `event_log.py` 无保留/清理策略 — capital_updated 每周期一条 (~50万行/年), SQLite 可承载数年, 仅卫生问题。
+- **[T-47] P3 杂项打包**: portfolio_manager L81 注释"10%"实码 2%; exit_rules 签名默认 `take_profit_pct=0.15` 已过时 (全调用方显式传 0.08); health.generate_daily_report 死代码 (引擎用 daily_report.generate_report); bar_watch resolver 导入失败时 HL 哨兵静默永久空转 (引擎退化超时轮询, 应一次性告警); signal_builder prev_bar 取 idx-1 在数据洞时引用陈旧 bar (与回测同码不构成实盘分叉, 数据质量敏感项)。
+- **观察项 (不动)**: alpha_engine 200-bar 截断窗的 EMA21 预热偏置 — 与回测同窗已由 compare_trades 逐比特同源实证兜住, 窗口尺寸未来若单边改动即破同源 (param_audit 不覆盖此项, 靠集成门禁); exchange.py=币安遗留适配器 (已退役路径, 按既定纪律不深扫不复活); T-25 附带: sweep 逻辑假设 get_balance.free 为保证金口径, 周一满尺寸首仓一并实证。
 
 ### 第二轮审计未立项项 (记录备查)
 - **P2 设计拍板 (已解决)**: 轮换冻结日池成员漂移问题已由 T-32 全面闭环解决。
