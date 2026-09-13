@@ -146,6 +146,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-50** | **P3** | 报数出处 | rolling_backtest 报表头 "TP 15%" 过时标签已修正为 8% `[PARTIAL_DONE]` (09-13 修复)；⚠新尾巴: 标签仍是 f-string 写死 "TP 8%" 非插值 DUAL_MODE_V20, 下次改 TP 会再过期 — T-16 重构时改从预设插值; `--engine rust` 硬编码相对路径与忽略 CLI 旗标留 T-16 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-51** | **P3** | 杂项打包 (universe) | KR_STOCK_CODES 双清单分叉 / quality_scorer 分布打印漏两态 / _fetch_page 逐标的重建 watcher / 等权缺数据标的现金拖累 (观察) | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-52** | **P3** | 杂项打包 (backtest/config) | PARAM_HASH 缺 TP 槽位 (TP 改版后影子账本溯源断裂) / market_calendar 回退 kr_seeds 缺 DRAM (第三份 KR 清单, 与 T-51① 同病) / symbol_pool 陈旧遗物 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
+| **T-53** | **P3** | 双引擎一致性 | Rust 面包度门禁=编译期静态窗口快照 (止于 09-01) vs Python 动态 DB 扫描, 新暴跌窗口超出覆盖后 Rust 路径失去拦截 (官方数字路径不受影响); T-16 统一为 DB 读取 | 无 | 随引擎重构 (T-16) | `[TODO]` (挂引擎重构) |
 | **T-16** | **P2** | 架构治理 | 主引擎状态层增量解耦 (`state.py`) 与 Rust 状态机硬化前置探索 (全量对账防漂移); **重构时顺手收编 T-39~T-42 遗留项** | T-12 (上线后) | 割接后下周 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
@@ -391,6 +392,12 @@ python quant/scripts/healthcheck.py
 ### 第七轮收尾批逐文件审计 (2026-09-13, backtest/config/core/dashboard/scripts-production/quant-rs, 已挂 T-16 引擎重构顺手收编)
 - **✅ 关键正面确认**: ① SLTPEngine 双轨账本 (盯市 vs 交易清算) flat-bar 收敛检验是真实独立双算法, 官方数字自带完整性门禁; 因果性探针 (B1-2) 在位; ② presets.py DUAL_MODE_V20 与 strategy_config 风险参数逐项一致 (TP 0.08); presets 费率 0.05% 系币安历史基线口径 (HL 基线由 backtest_hl_baseline/rolling_engine 显式覆写 0.0086%), 双基线体系自洽; ③ settings.py 遗留参数区 (RISK_PARAMS/FACTOR_NAME/BACKTEST_PARAMS 为退役 v1 值) 经全库 grep 确认 **0 消费方**, 隔离有效; ④ dashboard 14 条路由全只读, subprocess 仅 systemctl is-active/show 查询, 无任何写操作端点; ⑤ 云端 cron 四条任务 (run_daily/rotation_guard/heartbeat/双备份) 脚本逐行读过, fail-closed 与告警链完整; rotation guard 12:30 重启窗口天然空仓 (KR EOD 06:00 已平, US 13:00 未开)。
 - **[T-52] P3 (backtest/config 批)**: ① PARAM_HASH 指纹未覆盖 TP 槽位 — T-33 改 TP 后指纹未换代 ('dm1h_h3_w38_b55_sl3_ts15_2x_rb1' 无 tp 段), shadow_dual_mode 影子账本 TP 改版前后行同指纹不可溯源 (写-only 落账戳无比对逻辑, 影响限研究账本); T-16 重构时指纹加 tp 段并按参数变更纪律换代; ② market_calendar 回退 kr_seeds 缺 DRAM (现池标的!) — 第三份 KR 清单分叉副本, 主路径 (signal_builder 导入) 正常时是死代码, 但若导入失败回退, DRAM 将按美股日历判假休日 (漏 09-24~26 秋夕拦截); 与 T-51① KR 双清单同病, T-16 收敛为单一事实源; ③ symbol_pool.py 陈旧遗物 (MU/币安 exchange 标签, 未知标的默认 CRYPTO 24_7) — 现池不命中无害, 重构时清理; ④ portfolio_engine.py 与 quant-rs crates (sltp-engine/signal-builder/portfolio-engine/quant-pyo3/hl-sync) 为研究工具与 T-16 阶段二对象, 本轮结构级确认未逐行 (parity 由 compare_rust_py 集成门禁+pyo3 不变量测试兜住)。
+
+### 第八轮 quant-rs Rust 模块审计 (2026-09-13, 6 crates + 4 bins 4893 行, 已挂 T-16 引擎重构顺手收编)
+- **角色定性 (本轮最重要结论)**: Rust 全家桶的生产足迹 **仅 quant_rs PyO3 `run_rolling_backtest`** 一条 (pyo3 测试 + compare 门禁 + rolling-cli); 其余全部休眠 — hl-sync (730 行高速数据管道 daemon, --watch 整点轮询) 零接线 (生产管道=Python FeedWatcher, run_daily step15); universe-engine (630 行 Top15 选拔, 阈值与 hyperliquid_selector.py 有差: 零成交 30% vs 35%) 属 HYPE 研究协作休眠代; portfolio-cli/backtest-cli 为包装壳。
+- **✅ parity 链确认**: signal-builder 逐条核对 pandas ewm adjust=True 递推式 (ws/sw 双累加器) ✓、session/EOD/entry 窗口与 EWY/EWJ 豁免 ✓、bar 装载 sort+dedup ✓ (dedup keep-first vs Python keep-last, 双名行值相同无差); sltp-engine 为 Python 蓝本逐行移植 (注释直接标 Python 行号); compare_rust_py 位级对账 INTEGRATION 6/6 持续兜底。
+- **[T-53] P3**: **Rust 面包度门禁是编译期静态快照** (`include_str!` breadth_gate_windows.json, 现含 2 个历史窗口止于 2026-09-01) vs Python 官方路径动态 DB 扫描 — 未来新暴跌窗口超出 JSON 覆盖后, Rust 路径 (pyo3 测试/rolling-cli) 将失去拦截, 双引擎门禁行为分叉; 官方数字路径 (Python 动态) 不受影响。T-16 重构统一为 DB 读取或显式声明快照语义+重编译纪律。
+- **观察项**: hl-sync 若未来启用须先解决与 Python 管道并写同库的 WAL 竞争及其相对路径默认值 (同 T-50② 族)。
 
 ### 第二轮审计未立项项 (记录备查)
 - **P2 设计拍板 (已解决)**: 轮换冻结日池成员漂移问题已由 T-32 全面闭环解决。
