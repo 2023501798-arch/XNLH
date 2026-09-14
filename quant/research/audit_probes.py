@@ -265,12 +265,13 @@ def _p_r07():
     assert r is not None, "模拟未产出"
     assert r["mdd"] < -0.0005, f"首日亏损未计入 MDD (mdd={r['mdd']:.6f})"
     # 全模块扫描: 任何 `.cumprod()` 净值曲线写法都必须配 np.insert(…, 0, 1.0)
+    # (先剥除注释内容, 严防通过塞注释关键字绕过护栏)
     bad = []
     for p in sorted(_HERE.rglob("*.py")):
         for ln, line in enumerate(
                 p.read_text(encoding="utf-8", errors="replace").splitlines(), 1):
-            s = line.strip()
-            if ".cumprod()" in s and "np.insert" not in s and not s.startswith("#"):
+            code_part = line.split("#")[0].strip()
+            if ".cumprod()" in code_part and "np.insert" not in code_part:
                 bad.append(f"{p.relative_to(_HERE).as_posix()}:{ln}")
     assert not bad, "存在未补齐初始净值的 cumprod 写法: " + ", ".join(bad)
 

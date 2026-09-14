@@ -69,7 +69,8 @@ def sleeve(mret, sma_n, cols=None):
     """月度再平衡等权; sma_n>0 时用 N 月均线过滤; 返回 (组合月收益, 平均持仓数)"""
     x = mret if cols is None else mret[cols]
     if sma_n and sma_n > 0:
-        m = (1 + x).cumprod()  # np.insert not needed for SMA of series
+        m = pd.DataFrame(np.insert((1 + x.fillna(0)).cumprod().values, 0, 1.0, axis=0)[1:],
+                         index=x.index, columns=x.columns)
         act = (m > m.rolling(sma_n).mean()).shift(1)
     else:
         act = pd.DataFrame(True, index=x.index, columns=x.columns)
@@ -160,14 +161,13 @@ def main():
 
     rows = {}
     for label, cols, sma in variants:
-        if sma == -1:                            # 买入持有: 不月度再平衡
-            x = mret if cols is None else mret[cols]
-            w = x.notna().div(x.notna().sum(axis=1), axis=0).iloc[24:25].iloc[0]
-            w = w[w > 0]
-            nav = (1 + x[w.index]).cumprod().mul(w, axis=1).sum(axis=1) / w.sum()  # np.insert
+        if sma == -1:                            # 买入持有: 建仓后不再平衡
+            x = m_all if cols is None else m_all[cols]
+            norm = x.div(x.apply(lambda s: s.loc[s.first_valid_index()]))
+            nav = norm.mean(axis=1)              # 等权建仓 → 权重随行漂移 = 真买入持有
             r = nav.pct_change().dropna()
             st = perf(r)
-            n_act = float(len(w))
+            n_act = float(x.notna().any().sum())
         else:
             r, n_act = sleeve(mret, sma, cols)
             st = perf(r)
@@ -212,8 +212,10 @@ def main():
         a = perf(mf[c])
         if not a or a["n"] < 36:
             continue
-        m_v = (1 + mf[c]).cumprod()  # np.insert not needed for SMA filter
-        act = (m_v > m_v.rolling(args.sma).mean()).shift(1) & mf[c].notna()
+        # 趋势过滤直接用**价格**与其均线 (NAV ∝ 价格 → 等价), 不构造净值曲线
+        px = m_all[c]
+        act = ((px > px.rolling(args.sma).mean()).shift(1).fillna(False)
+               & mf[c].notna())
         b = perf(mf[c].where(act).fillna(0.0))
         recs.append((c, a, b))
     recs.sort(key=lambda r: -r[1]["n"])
