@@ -12,6 +12,63 @@ let DATA = {
   openPositions: [],
 };
 
+// 状态缓存 (涨跌动画与局部 diff)
+let prevPrices = {};
+let prevEquity = null;
+let prevPnl = {};
+
+// 标的中文全称与友好别名
+const ASSET_NAMES = {
+  NVDA: '英伟达',
+  SMSN: '三星电子',
+  SAMSUNG: '三星电子',
+  MRVL: '美满电子',
+  ARM: '安谋科技',
+  SNDK: '闪迪',
+  SPCX: 'SpaceX',
+  CRDO: '默升科技',
+  TSM: '台积电',
+  AMD: '超威半导体',
+  AVGO: '博通',
+  MU: '美光科技',
+  PLTR: '帕兰提尔',
+  TSLA: '特斯拉',
+  MSFT: '微软',
+  AAPL: '苹果',
+  AMZN: '亚马逊',
+  GOOGL: '谷歌',
+  META: 'Meta',
+  COIN: 'Coinbase',
+  MSTR: '微策',
+  SKHYNIX: 'SK海力士',
+  SKHY: 'SK海力士',
+  HYUNDAI: '现代汽车',
+  NAVER: 'NAVER',
+  VRT: '维谛技术',
+  DELL: '戴尔',
+  SMCI: '超微电脑',
+  ORCL: '甲骨文',
+  LITE: '朗盛光电',
+  COHR: '相干',
+  AAOI: '应用光电',
+  INTC: '英特尔',
+  QCOM: '高通',
+  ASML: '阿斯麦',
+  RKLB: '火箭实验室',
+  ASTS: 'AST太空',
+  SOXL: '半导体3x多',
+  SOXS: '半导体3x空',
+  QQQ: '纳指100',
+  SPY: '标普500',
+  EWY: '韩国ETF',
+};
+
+function getAssetDisplayName(sym) {
+  if (!sym) return '';
+  const clean = String(sym).replace(/USDT$/, '').replace(/-PERP$/, '');
+  return ASSET_NAMES[clean] || ASSET_NAMES[sym] || '';
+}
+
 // API fetch helper
 // v6.4 复审: 8s 超时 + 同端点防重入 — 后端 hang 不再占满浏览器连接池冻结全面板
 const _inflight = {};
@@ -265,6 +322,43 @@ function renderParams() {
   if (verSub) verSub.textContent = c ? ((c.version || '--') + ' frozen · ' + (c.factor || '')) : '--';
   const posSub = document.getElementById('pos-lev-sub');
   if (posSub) posSub.textContent = levTxt + ' leverage';
+
+  // 动态同步到 5 大策略规范卡片 (覆盖 HTML 默认文案, 始终反映实盘引擎最新真相)
+  const factorDescEl = document.getElementById('spec-factor-desc');
+  if (factorDescEl) {
+    const hTxt = (fp.hold_hours != null) ? fp.hold_hours : 3;
+    factorDescEl.textContent = `美股与韩股开盘前 ${hTxt} 小时窗口量化捕捉`;
+  }
+  const trigRulesEl = document.getElementById('spec-trigger-rules');
+  if (trigRulesEl) {
+    const wPct = pct(fp.wick_threshold != null ? fp.wick_threshold : 0.38);
+    const bPct = pct(fp.body_threshold != null ? fp.body_threshold : 0.55);
+    trigRulesEl.textContent = `模态A (下影扫荡 Wick≥${wPct}) · 模态B (动量突破 Body≥${bPct})`;
+  }
+  const exitRulesEl = document.getElementById('spec-exit-rules');
+  if (exitRulesEl) {
+    const hTxt = (fp.hold_hours != null) ? fp.hold_hours : 3;
+    const slPct = pct(rp.fixed_sl != null ? rp.fixed_sl : 0.03);
+    const tpPct = pct(rp.take_profit != null ? rp.take_profit : 0.08);
+    exitRulesEl.textContent = `持仓 ${hTxt}H · 动态SL 前2根极值±0.3% · 硬止损 ${slPct} · 止盈 ${tpPct}`;
+  }
+  const exitDescEl = document.getElementById('spec-exit-desc');
+  if (exitDescEl) {
+    const bePct = pct(rp.be_threshold != null ? rp.be_threshold : 0.015);
+    const tsPct = pct(rp.trailing_sl != null ? rp.trailing_sl : 0.015);
+    exitDescEl.textContent = `保本损 ${bePct} · 移动止损 ${tsPct} · 每日 EOD 强制平仓`;
+  }
+  const levRulesEl = document.getElementById('spec-leverage-rules');
+  if (levRulesEl) {
+    const maxPos = (rp.max_positions != null) ? rp.max_positions : 5;
+    const eachPct = Math.round(100 / maxPos);
+    levRulesEl.textContent = `${levTxt} 杠杆 · CROSS 全仓保证金 · ${maxPos} 标的均分 (各 ${eachPct}%)`;
+  }
+  const levDescEl = document.getElementById('spec-leverage-desc');
+  if (levDescEl) {
+    const maxPos = (rp.max_positions != null) ? rp.max_positions : 5;
+    levDescEl.textContent = `持仓上限 ${maxPos} 标的 · 动态风控熔断保护`;
+  }
 }
 
 async function fetchFreshness() {
@@ -305,29 +399,115 @@ async function fetchMarketRadar() {
 // RENDER: Markets & Dual-Mode Signals (电脑端表格 · 手机端自适应卡片)
 // =====================
 const MKT_STATE = { bull: 'VOL BREAKOUT', bear: 'VOL BREAKDOWN', chop: 'LOW VOL CHOP', neutral: 'RANGE' };
+function buildSparkSVG(sym, data, c) {
+  if (!data || data.length < 2) {
+    return '<div class="matrix-spark"></div>';
+  }
+  const w = 90, h = 24, pad = 1;
+  const mn = Math.min(...data), mx = Math.max(...data);
+  const range = mx - mn || 1;
+  const pts = data.map((v, i) => [
+    pad + (i / (data.length - 1)) * (w - pad * 2),
+    pad + (1 - (v - mn) / range) * (h - pad * 2)
+  ]);
+  const line = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
+  const area = line + ` L${w - pad},${h - pad} L${pad},${h - pad} Z`;
+  const last = pts[pts.length - 1];
+  return `
+    <svg class="matrix-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
+      <defs><linearGradient id="mktGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0%" stop-color="${c}" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="${c}" stop-opacity="0"/>
+      </linearGradient></defs>
+      <path d="${area}" fill="url(#mktGrad_${sym})"/>
+      <path d="${line}" stroke="${c}" stroke-width="1.5" fill="none"/>
+      <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.6" fill="${c}"/>
+    </svg>`;
+}
+
 function renderMarkets() {
   const el = document.getElementById('markets-signals-body');
   if (!el) return;
   const symbols = poolSyms();
+  const symsKey = symbols.join(',');
 
-  let tableHTML = `
-    <div class="desktop-only table-wrap">
-      <table class="matrix-table">
-        <thead>
-          <tr>
-            <th>标的与权重</th>
-            <th>参考报价 / 来源</th>
-            <th>24H 涨跌</th>
-            <th>量能异动</th>
-            <th>24H 迷你走势</th>
-            <th>1H 双模态开盘信号</th>
-            <th>止损预测参考</th>
-          </tr>
-        </thead>
-        <tbody>
-  `;
+  const tbody = document.getElementById('matrix-tbody');
+  const cardsWrap = document.getElementById('matrix-cards');
 
-  let cardsHTML = `<div class="mobile-only matrix-cards-wrap">`;
+  // 若骨架未挂载或标的列表发生变化，进行全量骨架初始化
+  if (!tbody || !cardsWrap || el.dataset.renderedSyms !== symsKey) {
+    let tableHTML = `
+      <div class="desktop-only table-wrap">
+        <table class="matrix-table">
+          <thead>
+            <tr>
+              <th>标的与权重</th>
+              <th>参考报价 / 来源</th>
+              <th>24H 涨跌</th>
+              <th>量能异动</th>
+              <th>24H 迷你走势</th>
+              <th>1H 双模态开盘信号</th>
+              <th>止损预测参考</th>
+            </tr>
+          </thead>
+          <tbody id="matrix-tbody">
+    `;
+    let cardsHTML = `<div class="mobile-only matrix-cards-wrap" id="matrix-cards">`;
+
+    symbols.forEach(sym => {
+      const cname = getAssetDisplayName(sym);
+      const cnameHTML = cname ? `<span class="matrix-cname">${cname}</span>` : '';
+      tableHTML += `
+        <tr data-sym="${sym}">
+          <td class="mkt-col-sym">
+            <span class="matrix-sym">${sym}</span>
+            ${cnameHTML}
+            <span class="matrix-w">${poolWeight(sym)}</span>
+          </td>
+          <td class="mkt-col-price"><span class="matrix-price">--</span></td>
+          <td class="mkt-col-chg"><span class="matrix-chg">--</span></td>
+          <td class="mkt-col-vol"></td>
+          <td class="mkt-col-spark"><div class="matrix-spark"></div></td>
+          <td class="mkt-col-sig"></td>
+          <td class="mkt-col-sl"></td>
+        </tr>
+      `;
+      cardsHTML += `
+        <div class="mkt-card-mobile" data-sym="${sym}">
+          <div class="mkt-card-row1">
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="matrix-sym">${sym}</span>
+              ${cnameHTML}
+              <span class="matrix-w">${poolWeight(sym)}</span>
+              <span class="mkt-surge-box"></span>
+            </div>
+            <div style="text-align:right">
+              <span class="matrix-price">--</span>
+              <div class="mkt-quote-lbl" style="font-size:9px;color:var(--text3)">--</div>
+              <span class="matrix-chg" style="margin-left:4px">--</span>
+            </div>
+          </div>
+          <div class="mkt-card-row2">
+            <div class="mkt-card-spark-box" style="width:90px;height:24px"><div class="matrix-spark"></div></div>
+            <div style="display:flex;align-items:center;gap:6px">
+              <span class="matrix-signal-pill flat">⚪ FLAT (待命)</span>
+              <span class="mkt-sl-box" style="font-size:9px;color:var(--text4)">--</span>
+            </div>
+          </div>
+        </div>
+      `;
+    });
+
+    tableHTML += `</tbody></table></div>`;
+    cardsHTML += `</div>`;
+    el.innerHTML = tableHTML + cardsHTML;
+    el.dataset.renderedSyms = symsKey;
+  }
+
+  // In-place 局部更新各标的数值与状态，杜绝整块 DOM 重建闪烁
+  const currentTbody = document.getElementById('matrix-tbody');
+  const currentCardsWrap = document.getElementById('matrix-cards');
+  if (!currentTbody || !currentCardsWrap) return;
 
   symbols.forEach(sym => {
     const live = DATA.prices[sym];
@@ -347,33 +527,8 @@ function renderMarkets() {
     if (price > 0) prevPrices[sym] = price;
 
     // Sparkline
-    let sparkHTML = '';
     const data = DATA.priceHistory[sym];
-    if (data && data.length >= 2) {
-      const w = 90, h = 24, pad = 1;
-      const mn = Math.min(...data), mx = Math.max(...data);
-      const range = mx - mn || 1;
-      const pts = data.map((v, i) => [
-        pad + (i / (data.length - 1)) * (w - pad * 2),
-        pad + (1 - (v - mn) / range) * (h - pad * 2)
-      ]);
-      const line = pts.map((p, i) => (i === 0 ? 'M' : 'L') + p[0].toFixed(1) + ',' + p[1].toFixed(1)).join(' ');
-      const area = line + ` L${w - pad},${h - pad} L${pad},${h - pad} Z`;
-      const last = pts[pts.length - 1];
-      const c = poolColor(sym);
-      sparkHTML = `
-        <svg class="matrix-spark" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none">
-          <defs><linearGradient id="mktGrad_${sym}" x1="0" y1="0" x2="0" y2="1">
-            <stop offset="0%" stop-color="${c}" stop-opacity="0.22"/>
-            <stop offset="100%" stop-color="${c}" stop-opacity="0"/>
-          </linearGradient></defs>
-          <path d="${area}" fill="url(#mktGrad_${sym})"/>
-          <path d="${line}" stroke="${c}" stroke-width="1.5" fill="none"/>
-          <circle cx="${last[0].toFixed(1)}" cy="${last[1].toFixed(1)}" r="1.6" fill="${c}"/>
-        </svg>`;
-    } else {
-      sparkHTML = '<div class="matrix-spark"></div>';
-    }
+    const sparkHTML = buildSparkSVG(sym, data, poolColor(sym));
 
     // Factor / Signal
     const factor = (DATA.factors || []).find(f => f.symbol === sym) || {};
@@ -388,63 +543,96 @@ function renderMarkets() {
     const badge = rad.badge || 'neutral';
     const surgeHTML = rad.vol_surge ? `<span class="matrix-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : '';
 
-    // Desktop table row
-    tableHTML += `
-      <tr>
-        <td>
-          <span class="matrix-sym">${sym}</span>
-          <span class="matrix-w">${poolWeight(sym)}</span>
-        </td>
-        <td><span class="matrix-price ${priceFlash}">${price > 0 ? fmtPrice(price) : '--'}</span></td>
-        <td><span class="matrix-chg ${chg24 >= 0 ? 'pos' : 'neg'}">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span></td>
-        <td>
-          ${surgeHTML}
-          <span class="matrix-badge ${badge}">${MKT_STATE[badge]}</span>
-        </td>
-        <td>${sparkHTML}</td>
-        <td>
-          <span class="matrix-signal-pill ${sigPillCls}">${sigText}</span>
-          <span class="matrix-meta-sub" style="margin-left:6px">bar ${barTime}</span>
-        </td>
-        <td>
-          <span style="font-size: 11px; color: ${factor.sl_price ? 'var(--red)' : 'var(--text3)'}">
-            ${factor.sl_price ? 'SL@' + slText : '待触发'}
-          </span>
-        </td>
-      </tr>
-    `;
+    const priceFormatted = price > 0 ? fmtPrice(price) : '--';
+    const chgFormatted = (chg24 >= 0 ? '+' : '') + fmt(chg24, 2) + '%';
+    const chgCls = 'matrix-chg ' + (chg24 >= 0 ? 'pos' : 'neg');
 
-    // Mobile responsive card (100% width, no overflow)
-    cardsHTML += `
-      <div class="mkt-card-mobile">
-        <div class="mkt-card-row1">
-          <div style="display:flex;align-items:center;gap:6px">
-            <span class="matrix-sym">${sym}</span>
-            <span class="matrix-w">${poolWeight(sym)}</span>
-            ${surgeHTML}
-          </div>
-          <div style="text-align:right">
-            <span class="matrix-price ${priceFlash}" title="${quoteNote}">${price > 0 ? fmtPrice(price) : '--'}</span>
-            <div style="font-size:9px;color:var(--text3)">${esc(quoteLabel)}</div>
-            <span class="matrix-chg ${chg24 >= 0 ? 'pos' : 'neg'}" style="margin-left:4px">${chg24 >= 0 ? '+' : ''}${fmt(chg24, 2)}%</span>
-          </div>
-        </div>
-        <div class="mkt-card-row2">
-          <div style="width:90px;height:24px">${sparkHTML}</div>
-          <div style="display:flex;align-items:center;gap:6px">
-            <span class="matrix-signal-pill ${sigPillCls}">${sigText}</span>
-            <span style="font-size:9px;color:${factor.sl_price ? 'var(--red)' : 'var(--text4)'}">
-              ${factor.sl_price ? 'SL@' + slText : 'bar ' + barTime}
-            </span>
-          </div>
-        </div>
-      </div>
-    `;
+    // 1. 更新电脑端表格行
+    const row = currentTbody.querySelector(`tr[data-sym="${sym}"]`);
+    if (row) {
+      const priceEl = row.querySelector('.matrix-price');
+      if (priceEl) {
+        if (priceEl.textContent !== priceFormatted) priceEl.textContent = priceFormatted;
+        if (priceFlash) {
+          priceEl.classList.remove('price-up', 'price-down');
+          priceEl.classList.add(priceFlash);
+          setTimeout(() => priceEl.classList.remove('price-up', 'price-down'), 1200);
+        }
+      }
+      const chgEl = row.querySelector('.matrix-chg');
+      if (chgEl && (chgEl.textContent !== chgFormatted || chgEl.className !== chgCls)) {
+        chgEl.textContent = chgFormatted;
+        chgEl.className = chgCls;
+      }
+      const volCell = row.querySelector('.mkt-col-vol');
+      if (volCell) {
+        const volHTML = `${surgeHTML}<span class="matrix-badge ${badge}">${MKT_STATE[badge]}</span>`;
+        if (volCell.innerHTML !== volHTML) volCell.innerHTML = volHTML;
+      }
+      const sparkCell = row.querySelector('.mkt-col-spark');
+      if (sparkCell && sparkCell.dataset.lastLen !== String((data || []).length)) {
+        sparkCell.innerHTML = sparkHTML;
+        sparkCell.dataset.lastLen = String((data || []).length);
+      }
+      const sigCell = row.querySelector('.mkt-col-sig');
+      if (sigCell) {
+        const sigHTML = `<span class="matrix-signal-pill ${sigPillCls}">${sigText}</span><span class="matrix-meta-sub" style="margin-left:6px">bar ${barTime}</span>`;
+        if (sigCell.innerHTML !== sigHTML) sigCell.innerHTML = sigHTML;
+      }
+      const slCell = row.querySelector('.mkt-col-sl');
+      if (slCell) {
+        const slHTML = `<span style="font-size: 11px; color: ${factor.sl_price ? 'var(--red)' : 'var(--text3)'}">${factor.sl_price ? 'SL@' + slText : '待触发'}</span>`;
+        if (slCell.innerHTML !== slHTML) slCell.innerHTML = slHTML;
+      }
+      const wEl = row.querySelector('.matrix-w');
+      if (wEl && wEl.textContent !== poolWeight(sym)) wEl.textContent = poolWeight(sym);
+    }
+
+    // 2. 更新手机端卡片
+    const card = currentCardsWrap.querySelector(`.mkt-card-mobile[data-sym="${sym}"]`);
+    if (card) {
+      const cardPriceEl = card.querySelector('.matrix-price');
+      if (cardPriceEl) {
+        if (cardPriceEl.textContent !== priceFormatted) cardPriceEl.textContent = priceFormatted;
+        if (priceFlash) {
+          cardPriceEl.classList.remove('price-up', 'price-down');
+          cardPriceEl.classList.add(priceFlash);
+          setTimeout(() => cardPriceEl.classList.remove('price-up', 'price-down'), 1200);
+        }
+        if (cardPriceEl.title !== quoteNote) cardPriceEl.title = quoteNote;
+      }
+      const qLbl = card.querySelector('.mkt-quote-lbl');
+      if (qLbl && qLbl.textContent !== quoteLabel) qLbl.textContent = quoteLabel;
+
+      const cardChgEl = card.querySelector('.matrix-chg');
+      if (cardChgEl && (cardChgEl.textContent !== chgFormatted || cardChgEl.className !== chgCls)) {
+        cardChgEl.textContent = chgFormatted;
+        cardChgEl.className = chgCls;
+      }
+      const surgeBox = card.querySelector('.mkt-surge-box');
+      if (surgeBox && surgeBox.innerHTML !== surgeHTML) surgeBox.innerHTML = surgeHTML;
+
+      const cardSparkBox = card.querySelector('.mkt-card-spark-box');
+      if (cardSparkBox && cardSparkBox.dataset.lastLen !== String((data || []).length)) {
+        cardSparkBox.innerHTML = sparkHTML;
+        cardSparkBox.dataset.lastLen = String((data || []).length);
+      }
+      const pillEl = card.querySelector('.matrix-signal-pill');
+      if (pillEl) {
+        if (pillEl.className !== `matrix-signal-pill ${sigPillCls}`) pillEl.className = `matrix-signal-pill ${sigPillCls}`;
+        if (pillEl.textContent !== sigText) pillEl.textContent = sigText;
+      }
+      const slBox = card.querySelector('.mkt-sl-box');
+      if (slBox) {
+        const expColor = factor.sl_price ? 'var(--red)' : 'var(--text4)';
+        const expText = factor.sl_price ? 'SL@' + slText : 'bar ' + barTime;
+        if (slBox.style.color !== expColor) slBox.style.color = expColor;
+        if (slBox.textContent !== expText) slBox.textContent = expText;
+      }
+      const wEl = card.querySelector('.matrix-w');
+      if (wEl && wEl.textContent !== poolWeight(sym)) wEl.textContent = poolWeight(sym);
+    }
   });
-
-  tableHTML += `</tbody></table></div>`;
-  cardsHTML += `</div>`;
-  el.innerHTML = tableHTML + cardsHTML;
 }
 function renderFactorGauges() {
   renderMarkets();
@@ -474,6 +662,34 @@ function renderSessionPanel() {
   const openH = 9 + Math.abs(nyOffsetH) + 1;   // 9:30 ET -> 13:30 UTC 夏令时 / 14:30 UTC 冬令时
 
   let state, pillClass, detail;
+
+  // 顶部会话微胶囊更新 (KR / US 状态自适应)
+  ['KR', 'US'].forEach(k => {
+    const S = SESSIONS[k];
+    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
+    let badgeCls = 'closed';
+    let badgeText = `${k}: 休市`;
+    if (h >= e0 && h <= e1) {
+      badgeCls = 'open';
+      badgeText = `${k}: 入场窗`;
+    } else if (h > e1 && h < S.eodH) {
+      badgeCls = 'manage';
+      badgeText = `${k}: 持仓管理`;
+    } else if (h === (e0 > 0 ? e0 - 1 : 23)) {
+      badgeCls = 'pre';
+      badgeText = `${k}: 盘前准备`;
+    } else {
+      badgeCls = 'closed';
+      badgeText = `${k}: 休市`;
+    }
+
+    const badgeEl = document.getElementById(k === 'KR' ? 'sess-kr' : 'sess-us');
+    if (badgeEl) {
+      badgeEl.className = `sess-badge ${badgeCls}`;
+      badgeEl.textContent = badgeText;
+    }
+  });
+
   // v6.2: 双会话 — 每组独立判定 (KR 入场 01-03 时 EOD 06:00 / US 入场 14-16 时 EOD 20:00)
   // 状态优先级: 入场窗 > 管理 > 盘前 > EOD (pill 取最活跃组)
   const g = poolGroups();
@@ -641,11 +857,6 @@ function renderEquityChart() {
 
 
 // =====================
-// STATE — track previous values for flash animation
-// =====================
-let prevPrices = {};
-let prevEquity = null;
-let prevPnl = {};
 
 // =====================
 // RENDER: Stats Bar (data-driven)
@@ -1485,17 +1696,10 @@ async function pollFast() {
     renderEquity();
     renderPositions();
     renderFactorGauges();
+    renderMarkets();
+    renderSignals();
     renderSessionPanel();
     checkPositionAlert();
-
-    // 性能优化: 仅在相关 Tab 可见时才重绘对应子面板
-    const isMobile = window.innerWidth <= 768;
-    if (!isMobile || CURRENT_TAB === 'trades') {
-      renderMarkets();
-    }
-    if (!isMobile || CURRENT_TAB === 'logs') {
-      renderSignals();
-    }
 
     markUpdated();
   } else {
@@ -1524,10 +1728,7 @@ async function pollMedium() {
     fetchEquityHistory(),
     fetchStats(),
   ]);
-  const isMobile = window.innerWidth <= 768;
-  if (!isMobile || CURRENT_TAB === 'trades') {
-    renderTrades();
-  }
+  renderTrades();
   renderEquityChart();
   renderStats();
   updateTodayPnl();
@@ -1545,23 +1746,14 @@ async function pollSlow() {
     fetchPool(),
     fetchConfig(),
   ]);
-  const isMobile = window.innerWidth <= 768;
-  if (!isMobile || CURRENT_TAB === 'desk') {
-    renderPool();
-    renderParams();
-  }
-  if (!isMobile || CURRENT_TAB === 'trades') {
-    renderMarkets();
-  }
-  if (!isMobile || CURRENT_TAB === 'logs') {
-    renderDecisions();
-  }
-  if (!isMobile || CURRENT_TAB === 'sys') {
-    renderRisk();
-    renderFreshness();
-    renderDataCenter();
-    renderSystemInfo();
-  }
+  renderPool();
+  renderParams();
+  renderMarkets();
+  renderDecisions();
+  renderRisk();
+  renderFreshness();
+  renderDataCenter();
+  renderSystemInfo();
   updateTopbar();
 }
 

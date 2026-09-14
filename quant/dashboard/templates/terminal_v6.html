@@ -57,6 +57,10 @@
 <!-- PHASE BAR (时段与入场倒计时) -->
 <div class="countdown-bar">
   <span class="phase-pill dim" id="phase-pill">--</span>
+  <span class="sess-badges">
+    <span class="sess-badge dim" id="sess-kr">KR: --</span>
+    <span class="sess-badge dim" id="sess-us">US: --</span>
+  </span>
   <span class="countdown-label" id="countdown-label">NEXT WINDOW</span>
   <span class="countdown-val" id="countdown">--:--:--</span>
   <span class="countdown-sub" id="countdown-sub">--</span>
@@ -173,7 +177,7 @@
         <div class="spec-card">
           <div class="spec-label">核心策略模型</div>
           <div class="spec-val highlight" id="spec-factor">dual_mode_1h (双模态 1H 开盘系统)</div>
-          <div class="spec-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
+          <div class="spec-desc" id="spec-factor-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">开盘入场窗口</div>
@@ -182,18 +186,18 @@
         </div>
         <div class="spec-card">
           <div class="spec-label">双模态触发规则</div>
-          <div class="spec-val">模态A (下影扫荡 Wick≥0.38) · 模态B (动量突破 Body≥0.55)</div>
-          <div class="spec-desc">EMA21 均线顺势过滤，假突破回踩过滤</div>
+          <div class="spec-val" id="spec-trigger-rules">模态A (下影扫荡 Wick≥0.38) · 模态B (动量突破 Body≥0.55)</div>
+          <div class="spec-desc" id="spec-trigger-desc">EMA21 均线顺势过滤，假突破回踩过滤</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">出场与止盈止损</div>
-          <div class="spec-val">持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3% · 止盈 15%</div>
-          <div class="spec-desc">追踪止损 1.5% · 每日 20:00 UTC EOD 强制平仓</div>
+          <div class="spec-val" id="spec-exit-rules">持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%</div>
+          <div class="spec-desc" id="spec-exit-desc">保本损 1.5% · 移动止损 1.5% · 每日 EOD 强制平仓</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">资金管理与杠杆</div>
-          <div class="spec-val highlight">2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分 (各 20%)</div>
-          <div class="spec-desc">持仓上限 5 标的 · 动态风控熔断保护</div>
+          <div class="spec-val highlight" id="spec-leverage-rules">2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分 (各 20%)</div>
+          <div class="spec-desc" id="spec-leverage-desc">持仓上限 5 标的 · 动态风控熔断保护</div>
         </div>
       </div>
       <div class="params-box" style="display:none">

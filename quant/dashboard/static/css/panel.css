@@ -173,8 +173,52 @@ body::before {
 .phase-pill.dim { background: rgba(255, 255, 255, 0.05); color: var(--text4); border: 1px solid var(--glass-border); }
 .countdown-label { color: var(--text3); font-size: 10px; }
 .countdown-val { color: var(--cyan); font-weight: 500; font-size: 13px; letter-spacing: 1px; font-variant-numeric: tabular-nums; }
-.countdown-sub { font-size: 10px; color: var(--text4); }
 .countdown-ny { font-size: 10px; color: var(--text4); margin-left: 4px; }
+
+/* === SESSION BADGES === */
+.sess-badges {
+  display: inline-flex;
+  gap: 4px;
+  align-items: center;
+}
+.sess-badge {
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 9px;
+  letter-spacing: 0.3px;
+  border: 1px solid var(--glass-border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text3);
+  font-family: inherit;
+}
+.sess-badge.open {
+  background: var(--green-dim);
+  color: var(--green-soft);
+  border-color: rgba(34, 197, 94, 0.4);
+}
+.sess-badge.manage {
+  background: rgba(234, 179, 8, 0.12);
+  color: #facc15;
+  border-color: rgba(234, 179, 8, 0.4);
+}
+.sess-badge.pre {
+  background: rgba(56, 189, 248, 0.08);
+  color: var(--cyan);
+  border-color: rgba(56, 189, 248, 0.3);
+}
+.sess-badge.closed {
+  color: var(--text4);
+  opacity: 0.7;
+}
+
+/* 标的中文别名 */
+.matrix-cname {
+  font-size: 10px;
+  color: var(--text3);
+  font-weight: 400;
+  margin-left: 4px;
+  opacity: 0.85;
+}
 
 /* === STATS BAR === */
 .stats-bar-wrapper {
