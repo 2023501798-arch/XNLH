@@ -1117,7 +1117,9 @@ function renderRisk() {
 
   const dlMax = (typeof d.max_daily_loss_pct === 'number' && d.max_daily_loss_pct > 0) ? d.max_daily_loss_pct : 5;
   const dlVal = (typeof d.daily_loss_pct === 'number' && !isNaN(d.daily_loss_pct)) ? d.daily_loss_pct : 0;
-  const dlFill = Math.min((Math.abs(dlVal) / dlMax) * 100, 100);
+  // 日内止损监控亏损消耗：当日收益为正 (盈利) 时亏损消耗为 0；为负时消耗为绝对值
+  const dlLoss = dlVal < 0 ? Math.abs(dlVal) : 0;
+  const dlFill = Math.min((dlLoss / dlMax) * 100, 100);
 
   el.innerHTML = `
     <div class="risk-grid">
@@ -1140,7 +1142,7 @@ function renderRisk() {
         <div class="risk-bar-wrap">
           <div class="risk-bar-fill ${barCls(dlFill)}" style="width: ${dlFill.toFixed(1)}%"></div>
         </div>
-        <span class="risk-val">${fmt(Math.abs(dlVal), 1)}% / ${fmt(dlMax, 0)}%</span>
+        <span class="risk-val">${fmt(dlLoss, 1)}% / ${fmt(dlMax, 0)}%</span>
       </div>
       <div class="risk-status-pill ${d.is_stopped ? 'suspended' : 'active'}">
         ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● ACTIVE — 风控全部通过 (2x CROSS)'}

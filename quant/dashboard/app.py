@@ -1199,6 +1199,7 @@ def api_risk_status():
         'consecutive_losses': getattr(drawdown_monitor, 'consecutive_losses', 0),
         'max_consecutive_losses': getattr(drawdown_monitor, 'max_consecutive_losses', 3),
         'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
+        'daily_pnl_pct': round(state.daily_loss_pct * 100, 2),
         'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
         'recent_cb_events': cb_events,
     })
