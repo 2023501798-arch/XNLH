@@ -106,7 +106,12 @@ def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh
     if panel.empty:
         return pd.DataFrame()
     p = panel.copy()
-    p["rk"] = p.groupby("ts")["factor"].rank(pct=True)
+    # [R10 修正 2026-09-14] `rank(pct=True)` 的最小值是 1/N (≠0), 最大是 1.0
+    #   → 多头候选 dev=|1.0−0.5|=0.500, 空头候选 dev=|1/N−0.5|=0.500−1/N
+    #   → 按 dev 降序取 head(cap) 时**多头恒胜**, cap=1 实际退化成"单边做多"
+    #   (实测组合做多占比 97%, 且资金费净暴露 +0.97h)。改用**对称秩尺度**。
+    _n = p.groupby("ts")["factor"].transform("size")
+    p["rk"] = (p.groupby("ts")["factor"].rank() - 0.5) / _n
     sig = p[(p["rk"] >= rk_thresh) | (p["rk"] <= 1.0 - rk_thresh)].copy()
     if sig.empty:
         return pd.DataFrame()

@@ -97,6 +97,22 @@ def _falling_frame(n=6):
     })
 
 
+def _panel_case(n_sym=12):
+    """多标的同 ts 面板 (截面因子必须有多标的才能排名)
+
+    返回 (panel, data, idx, top_sym, ts) —— top_sym 因子值最高 (对称秩 ≈ 0.96 > 0.85)
+    """
+    ts, base = _rising_frame()
+    data, rows, idx = {}, [], {}
+    for k in range(n_sym):
+        sym = f"S{k:02d}"
+        data[sym] = base.copy()
+        idx[sym] = {t: i for i, t in enumerate(base["ts"])}
+        rows.append({"ts": ts[0], "symbol": sym, "factor": float(k + 1)})
+    top = f"S{n_sym - 1:02d}"
+    return pd.DataFrame(rows), data, idx, top, ts
+
+
 # ───────────────────────── R01 ─────────────────────────
 @probe("R01a", "IC 样本量 = 截面时点数 T (旧: 标的数 n)")
 def _p_r01a():
@@ -205,15 +221,15 @@ def _p_r04():
 
 @probe("R05", "持有期跨度 = hold 根 bar (旧: 多算一根)")
 def _p_r05():
-    ts, df = _rising_frame()
-    idx = {"AAA": {t: i for i, t in enumerate(ts)}}
-    panel = pd.DataFrame([{"ts": ts[0], "symbol": "AAA", "factor": 1.0}])
-    bt = trades_from_panel(panel, {"AAA": df}, idx, 1, 100, 0.0, rk_thresh=0.85)
-    assert len(bt) == 1, f"成交数={len(bt)}"
-    assert bt["exit_ts"].iloc[0] == ts[1], \
-        f"exit_ts={bt['exit_ts'].iloc[0]} (应为 {ts[1]}, 旧版会取 ts[2])"
+    panel, data, idx, top, ts = _panel_case(12)
+    bt = trades_from_panel(panel, data, idx, 1, 100, 0.0, rk_thresh=0.85)
+    sel = bt[bt["symbol"] == top]
+    assert len(sel) == 1, f"最高秩标的成交数={len(sel)}"
+    assert sel["exit_ts"].iloc[0] == ts[1], \
+        f"exit_ts={sel['exit_ts'].iloc[0]} (应为 {ts[1]}, 旧版会取 ts[2])"
+    df = data[top]
     expect = df["close"].iloc[1] / df["open"].iloc[1] - 1.0
-    assert abs(bt["ret"].iloc[0] - expect) < 1e-12, "收益跨度与 hold 不符"
+    assert abs(sel["ret"].iloc[0] - expect) < 1e-12, "收益跨度与 hold 不符"
 
 
 @probe("R06", "槽位按优先级填 (旧: 依赖传入行序)")
@@ -262,12 +278,9 @@ def _p_r07():
 # ───────────────────────── 契约 / 冒烟 ─────────────────────────
 @probe("CT1", "trades_from_panel 输出契约 (date/symbol/ret/ts/exit_ts/dev)")
 def _p_ct1():
-    ts, df = _rising_frame()
-    panel = pd.DataFrame([{"ts": ts[0], "symbol": "AAA", "factor": 1.0}])
-    bt = trades_from_panel(panel, {"AAA": df},
-                           {"AAA": {t: i for i, t in enumerate(ts)}},
-                           1, 100, 0.0, rk_thresh=0.85)
-    missing = [c for c in ("date", "symbol", "ret", "ts", "exit_ts", "dev")
+    panel, data, idx, _top, _ts = _panel_case(12)
+    bt = trades_from_panel(panel, data, idx, 1, 100, 0.0, rk_thresh=0.85)
+    missing = [c for c in ("date", "symbol", "ret", "ts", "exit_ts", "dev", "dir")
                if c not in bt.columns]
     assert not missing, f"缺列: {missing}"
     assert pd.api.types.is_datetime64_any_dtype(bt["ts"]), "ts 非时间类型"
@@ -282,6 +295,28 @@ def _p_r08():
     assert not bad, f"混入非股票标的 {len(bad)} 只: {bad[:8]}"
     junk = JUNK_PROBE & {s.replace("XYZ-", "") for s in syms}
     assert not junk, f"池内仍含加密/meme: {sorted(junk)}"
+
+
+@probe("R10", "cap 选极值不偏向多头 (对称秩尺度)")
+def _p_r10():
+    # 对称分布的因子 (rank 均匀) → cap=1 选出的方向应接近 50/50, 而非恒多
+    n_ts, n_sym = 200, 20
+    rng = np.random.default_rng(7)
+    ts = pd.date_range("2026-05-01", periods=n_ts, freq="h")
+    data, rows, idx = {}, [], {}
+    for k in range(n_sym):
+        sym = f"S{k:02d}"
+        _, df = _rising_frame()
+        data[sym] = df
+        idx[sym] = {t: i for i, t in enumerate(df["ts"])}
+        for t in ts[:4]:
+            rows.append({"ts": t, "symbol": sym, "factor": float(rng.normal())})
+    panel = pd.DataFrame(rows)
+    bt = trades_from_panel(panel, data, idx, 1, 1, 0.0, rk_thresh=0.85)
+    assert not bt.empty, "无成交"
+    long_share = (bt["dir"] > 0).mean()
+    assert 0.2 < long_share < 0.8, \
+        f"cap=1 系统性偏向单边 (做多占比 {long_share:.1%}) —— 秩尺度不对称"
 
 
 @probe("R09", "alpha_os 池走生产白名单 (不再靠弱黑名单)")
@@ -314,7 +349,7 @@ def _p_sm1():
 
 def main():
     print("=" * 84)
-    print("投研实验室 · 契约审计探针 (T-56 / R01~R08)")
+    print("投研实验室 · 契约审计探针 (T-56 / R01~R10)")
     print("=" * 84)
     n_pass = 0
     for pid, desc, ok, err in RESULTS:
