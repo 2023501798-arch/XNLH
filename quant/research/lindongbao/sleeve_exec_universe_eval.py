@@ -80,35 +80,59 @@ def sleeve(mret, sma_n, cols=None):
 def main():
     ap = argparse.ArgumentParser(description="长期底仓 · 可执行宇宙版")
     ap.add_argument("--min-years", type=float, default=8.0, help="最少历史年数")
-    ap.add_argument("--min-cover", type=float, default=0.9, help="最低覆盖度")
+    ap.add_argument("--min-cover", type=float, default=0.9, help="窗口内最低覆盖度")
+    ap.add_argument("--years", type=float, default=15.0,
+                    help="组合窗口年数 (0=全历史); 避免后用'最早资产'当窗口")
     ap.add_argument("--sma", type=int, default=10)
+    ap.add_argument("--sub", default="raw10y",
+                    help="分片子目录 (默认 raw10y=近10年日线复权; raw 未复权已作废)")
     args = ap.parse_args()
 
-    if not CSV.exists():
-        print(f"缓存不存在: {CSV}\n先跑 sleeve_universe_fetch.py --fetch")
+    # 优先读分片 (抓取中断时也能分析); 否则读汇总
+    RAW = CSV.parent / args.sub
+    parts = []
+    if RAW.exists():
+        for p in sorted(RAW.glob("*.csv")):
+            try:
+                parts.append(pd.read_csv(p, parse_dates=["date"],
+                                         usecols=["date", "close", "hl_symbol", "yahoo"]))
+            except Exception:
+                continue
+    if parts:
+        df = pd.concat(parts, ignore_index=True)
+        src = f"{RAW.name}/ ({len(parts)} 分片)"
+    elif CSV.exists():
+        df = pd.read_csv(CSV, parse_dates=["date"],
+                         usecols=["date", "close", "hl_symbol", "yahoo"])
+        src = CSV.name
+    else:
+        print(f"缓存不存在: {CSV} 或 {RAW}\n先跑 sleeve_universe_fetch.py --fetch")
         return 1
-    df = pd.read_csv(CSV, parse_dates=["date"], usecols=["date", "close", "hl_symbol", "yahoo"])
     wide = df.pivot_table(index="date", columns="yahoo", values="close").sort_index()
     m_all = wide.resample("ME").last()
-    span = (m_all.index[-1] - m_all.index[0]).days / 365.25
+    m_win = m_all if args.years <= 0 else m_all.loc[
+        m_all.index >= (m_all.index[-1] - pd.DateOffset(years=args.years))]
+    span = (m_win.index[-1] - m_win.index[0]).days / 365.25
 
-    # 覆盖度过滤: 在窗口内至少出现 min_cover 比例的月份
-    cov = m_all.notna().mean()
-    keep = cov[cov >= args.min_cover].index
-    # 历史长度过滤
-    yrs = (m_all[keep].notna().sum() / 12.0)
-    keep = yrs[yrs >= args.min_years].index
-    M = m_all[keep]
+    # 在**分析窗口内**做覆盖度 + 历史长度过滤 (避免用"最早资产"当窗口)
+    cov = m_win.notna().mean()
+    keep = list(cov[cov >= args.min_cover].index)
+    yrs = (m_win[keep].notna().sum() / 12.0)
+    keep = [c for c in keep if yrs[c] >= args.min_years]
+    M = m_win[keep]
     mret = M.pct_change()
-    # 再按实际有效数据过滤掉尾部不足的
     M = M.loc[:, mret.notna().sum() >= 24]
     mret = M.pct_change()
 
     print("=" * 100)
     print("凛冬堡 · 长期底仓 —— 可执行宇宙版 (HL 上真能交易的那些)")
     print("=" * 100)
-    print(f"  缓存: {CSV.name} | 原始列 {wide.shape[1]} | 合格标的 **{M.shape[1]}** "
-          f"| 窗口 {M.index[0].date()} → {M.index[-1].date()} ({span:.1f} 年)")
+    print(f"  数据源: {src} | 原始列 {wide.shape[1]} | 合格标的 ({args.years:.0f}年窗口) "
+          f"**{M.shape[1]}** | 窗口 {M.index[0].date()} → {M.index[-1].date()} "
+          f"({span:.1f} 年)")
+    print(f"  全历史可用: 最长 {(m_all.notna().sum() / 12).max():.0f} 年 | 分片口径: {args.sub}"
+          + ("（日线 · 复权 adjclose）" if args.sub.endswith("10y")
+             else "（⚠️ 未复权/降采样, 结论不可用）"))
 
     cls = {c: asset_class(c) for c in M.columns}
     by_cls = {}
@@ -178,11 +202,42 @@ def main():
             continue
         print(f"   {t[0]:<12} [{asset_class(t[0]):<4}] {t[1]:+.1%}/年")
 
-    if full and q is not None:
-        print("\n" + "=" * 100)
-        print("  读法: 宇宙是「HL 今天挂牌」的 —— 上市偏差（轻），不再是「事后挑赢家」（重）。")
-        print("        但等权 vs 中位的差距仍在，说明右尾依赖依旧存在。")
-        print("=" * 100)
+    # ---- 【4】全历史单标的长期趋势 ----
+    print("\n" + "=" * 100)
+    print("【4】全历史单标的长期趋势（每个资产用它自己的完整历史）")
+    print("=" * 100)
+    mf = m_all.pct_change(fill_method=None)
+    recs = []
+    for c in m_all.columns:
+        a = perf(mf[c])
+        if not a or a["n"] < 36:
+            continue
+        m_v = (1 + mf[c]).cumprod()
+        act = (m_v > m_v.rolling(args.sma).mean()).shift(1) & mf[c].notna()
+        b = perf(mf[c].where(act).fillna(0.0))
+        recs.append((c, a, b))
+    recs.sort(key=lambda r: -r[1]["n"])
+    print(f"  {'资产':<12}{'类别':<6}{'年数':>6}{'年化':>10}{'波动':>9}{'Sharpe':>8}{'MDD':>9}"
+          f"  |{'过滤后MDD':>11}{'过滤后Sh':>10}")
+    print("  " + "-" * 96)
+    for c, a, b in recs[:40]:
+        print(f"  {c:<12}{asset_class(c):<6}{a['n'] / 12:>6.1f}{a['cagr']:>+10.1%}"
+              f"{a['vol']:>9.1%}{a['sharpe']:>8.2f}{a['mdd']:>+9.1%}  |"
+              f"{(b['mdd'] if b else float('nan')):>+11.1%}"
+              f"{(b['sharpe'] if b else float('nan')):>10.2f}")
+    if len(recs) > 40:
+        print(f"  ... 其余 {len(recs) - 40} 个")
+
+    # 过滤是否改善 MDD / Sharpe 的胜率统计 (长历史裁决)
+    imp_mdd = sum(1 for _, a, b in recs if b and b["mdd"] > a["mdd"])
+    imp_sh = sum(1 for _, a, b in recs if b and b["sharpe"] > a["sharpe"])
+    n_ok = sum(1 for _, _, b in recs if b)
+    print("\n" + "=" * 100)
+    print(f"  ⭐ 趋势过滤在长历史上的裁决 (n={n_ok}): "
+          f"MDD 改善 {imp_mdd}/{n_ok} ({imp_mdd / max(n_ok, 1):.0%}) | "
+          f"Sharpe 改善 {imp_sh}/{n_ok} ({imp_sh / max(n_ok, 1):.0%})")
+    print("     对比: 4.8 年样本上曾得出「MDD 腰斩」→ 长历史是否复现, 见上。")
+    print("=" * 100)
     return 0
 
 

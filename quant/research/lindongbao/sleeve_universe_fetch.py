@@ -27,6 +27,7 @@ import sys
 import time
 import urllib.parse
 import urllib.request
+from datetime import datetime, timezone
 from pathlib import Path
 
 import pandas as pd
@@ -35,7 +36,8 @@ _HERE = Path(__file__).resolve().parent
 _QUANT = _HERE.parents[1]
 OUT_DIR = _HERE / "data" / "hl_spot"
 OUT_CSV = OUT_DIR / "hl_universe_spot.csv"
-OUT_RAW = OUT_DIR / "raw"          # 逐标的分片 (增量/断点续传的关键)
+OUT_RAW = OUT_DIR / "raw"          # ⚠️ 已作废 (未复权/降采样) → 已隔离到 _deprecated/
+OUT_RAW10 = OUT_DIR / "raw10y"     # ⭐ 近 10 年 **日线 + 复权** 口径 (推荐用它做分析)
 HL_DB = _QUANT / "data" / "hyperliquid_1h.db"
 
 if hasattr(sys.stdout, "reconfigure"):
@@ -110,27 +112,88 @@ def _safe_name(hl: str) -> str:
     return hl.replace("/", "_").replace(":", "_")
 
 
-def yahoo_daily(ticker, rng="max", interval="1d"):
-    u = ("https://query1.finance.yahoo.com/v8/finance/chart/"
-         + urllib.parse.quote(ticker) + f"?range={rng}&interval={interval}")
-    req = urllib.request.Request(u, headers=UA)
-    with urllib.request.urlopen(req, timeout=25) as r:
-        js = json.loads(r.read())
+def yahoo_daily(ticker, rng="max", interval="1d", p1=None, p2=None, adj=False):
+    """单次请求。注意: range=max 会被 Yahoo **静默降采样**(长历史给季线/月线),
+    要真日线必须用近期窗口 (period1/period2) —— 实测 10 年窗口给日线。
+
+    adj=True 时用 **adjclose**(拆股+分红复权) 作为 close, 原始价存 raw_close
+    —— 这是修掉"拆股假暴跌"的正确方法。"""
+    params = {"interval": interval}
+    if adj:
+        params["events"] = "div,splits"
+    if p1 is not None and p2 is not None:
+        params["period1"], params["period2"] = int(p1), int(p2)
+    else:
+        params["range"] = rng
+    qs = urllib.parse.urlencode(params)
+    js, last_err = None, None
+    for host in ("query1.finance.yahoo.com", "query2.finance.yahoo.com"):
+        u = f"https://{host}/v8/finance/chart/{urllib.parse.quote(ticker)}?{qs}"
+        try:
+            req = urllib.request.Request(u, headers=UA)
+            with urllib.request.urlopen(req, timeout=25) as r:
+                js = json.loads(r.read())
+            break
+        except Exception as e:            # 换主机重试 (query1 被限流时 query2 常可救)
+            last_err = e
+            if host == "query2.finance.yahoo.com":
+                raise
+            time.sleep(1.0)
+    if js is None:
+        raise last_err or RuntimeError("yahoo: 无响应")
     res = (js.get("chart") or {}).get("result") or []
     if not res:
         return None
-    q = res[0].get("indicators", {}).get("quote") or [{}]
-    q = q[0]
     ts = res[0].get("timestamp") or []
     if not ts:
         return None
+    n = len(ts)
+    q = (res[0].get("indicators", {}).get("quote") or [{}])[0]
+    ac = ((res[0].get("indicators", {}).get("adjclose") or [{}])[0]).get("adjclose")
+
+    def col(k):
+        v = q.get(k)
+        return v if isinstance(v, list) and len(v) == n else [None] * n
+
     df = pd.DataFrame({
-        "date": pd.to_datetime(ts, unit="s").normalize(),
-        "open": q.get("open", []), "high": q.get("high", []),
-        "low": q.get("low", []), "close": q.get("close", []),
-        "volume": q.get("volume", []),
-    }).dropna(subset=["close"])
-    return df
+        "date": pd.to_datetime(ts, unit="s", utc=True).tz_localize(None).normalize(),
+        "open": col("open"), "high": col("high"), "low": col("low"),
+        "close": col("close"), "volume": col("volume"),
+    })
+    df["raw_close"] = df["close"]
+    if adj and isinstance(ac, list) and len(ac) == n:
+        df["close"] = ac
+    return df.dropna(subset=["close"]).drop_duplicates("date")
+
+
+def fetch_recent(ticker, years=10, adj=True):
+    """近 N 年 **日线 + 复权价** —— 单次请求 (10 年窗口 Yahoo 不降采样)"""
+    now = int(datetime.now(timezone.utc).timestamp())
+    p1 = now - int(years * 365.25 * 86400)
+    return yahoo_daily(ticker, p1=p1, p2=now, interval="1d", adj=adj)
+
+
+def fetch_chunked(ticker, start_year=1990, chunk_years=5, sleep=1.5, log=print):
+    """分段拉真日线 (period1/period2 逐窗口), 每段之间 sleep → 慢速不触发风控"""
+    now = int(datetime.now(timezone.utc).timestamp())
+    cur = datetime(start_year, 1, 1, tzinfo=timezone.utc)
+    parts, n_chunk = [], 0
+    while cur.timestamp() < now:
+        nxt = min(datetime(cur.year + chunk_years, 1, 1, tzinfo=timezone.utc),
+                  datetime.fromtimestamp(now, tz=timezone.utc))
+        try:
+            d = yahoo_daily(ticker, p1=int(cur.timestamp()), p2=int(nxt.timestamp()))
+            if d is not None and not d.empty:
+                parts.append(d)
+        except Exception as e:
+            log(f"    段 {cur.year} 失败 {type(e).__name__}")
+        n_chunk += 1
+        cur = nxt
+        time.sleep(sleep)
+    if not parts:
+        return None
+    out = pd.concat(parts, ignore_index=True).drop_duplicates("date").sort_values("date")
+    return out.reset_index(drop=True)
 
 
 def main():
@@ -139,12 +202,25 @@ def main():
     ap.add_argument("--fetch", action="store_true")
     ap.add_argument("--report", action="store_true")
     ap.add_argument("--sleep", type=float, default=0.6, help="每次请求间隔(防风控)")
-    ap.add_argument("--range", default="max", help="Yahoo range (max/25y/10y…; max 会被降采样)")
+    ap.add_argument("--range", default="max", help="Yahoo range (max 会被**静默降采样**)")
     ap.add_argument("--interval", default="1d")
+    ap.add_argument("--daily", action="store_true",
+                    help="真日线: period1/period2 分段拉 (慢, 但不用被降采样)")
+    ap.add_argument("--recent", type=float, default=10,
+                    help="⭐ 近 N 年 日线+复权 口径 (写 raw10y/) —— **默认 10**, 这是唯一可信口径")
+    ap.add_argument("--legacy-range-max", action="store_true",
+                    help="⚠️ 已作废: 用 range=max (未复权 + 静默降采样, 勿用于结论)")
+    ap.add_argument("--no-adj", action="store_true", help="--recent 时用未复权价")
+    ap.add_argument("--chunk-years", type=int, default=5, help="--daily 的分段跨度")
+    ap.add_argument("--start-year", type=int, default=1990)
+    ap.add_argument("--only", default="", help="只抓这些 (逗号分隔, HL名或Yahoo名) —— 小批量")
+    ap.add_argument("--max", type=int, default=0, help="最多抓几个 (0=不限)")
     ap.add_argument("--retry", type=int, default=3)
     ap.add_argument("--force", action="store_true", help="重抓已有分片")
     args = ap.parse_args()
 
+    if args.legacy_range_max:
+        args.recent = 0          # 显式回退到已作废口径
     uni = hl_universe()
     mp = {s: to_yahoo(s) for s in uni}
     ok = {s: t for s, t in mp.items() if t}
@@ -164,21 +240,44 @@ def main():
         return 0
 
     if args.report:
-        if not OUT_CSV.exists():
+        parts = []
+        for p in sorted(OUT_RAW.glob("*.csv")):        # 优先读分片(抓取中也能看)
+            try:
+                parts.append(pd.read_csv(p, parse_dates=["date"]))
+            except Exception:
+                continue
+        if not parts and OUT_CSV.exists():
+            parts.append(pd.read_csv(OUT_CSV, parse_dates=["date"]))
+        if not parts:
             print("缓存不存在, 先跑 --fetch")
             return 1
-        c = pd.read_csv(OUT_CSV, parse_dates=["date"])
+        c = pd.concat(parts, ignore_index=True)
         g = c.groupby("hl_symbol").agg(n=("close", "size"), a=("date", "min"),
                                        b=("date", "max")).reset_index()
         g["yrs"] = (g["b"] - g["a"]).dt.days / 365.25
-        print(f"缓存: {OUT_CSV}  ({OUT_CSV.stat().st_size / 1e6:.1f} MB)")
-        print(f"标的 {len(g)} | 行 {len(c)}")
-        print("\n按历史长度 Top 25:")
-        for r in g.sort_values("yrs", ascending=False).head(25).itertuples():
+
+        def grp(s):
+            for p in ("XYZ-", "MKTS-", "PARA-", "IO-"):
+                if s.startswith(p):
+                    return p[:-1]
+            return "加密/纯名"
+        g["组"] = g["hl_symbol"].map(grp)
+
+        print(f"数据目录: {OUT_DIR}")
+        print(f"  分片 raw/  {len(parts)} 个 | 汇总 {OUT_CSV.name} "
+              f"({'存在' if OUT_CSV.exists() else '未生成'})")
+        print(f"  标的 {len(g)} | 行 {len(c)} | 体积 {c.memory_usage(deep=True).sum() / 1e6:.0f} MB(内存)")
+        print("\n按组:")
+        for k, sub in g.groupby("组"):
+            print(f"  {k:<10} {len(sub):>4} 个 | 历史中位 {sub['yrs'].median():>5.1f} 年 "
+                  f"| 最长 {sub['yrs'].max():>5.1f} 年")
+        print("\n按历史长度 Top 18:")
+        for r in g.sort_values("yrs", ascending=False).head(18).itertuples():
             print(f"  {r.hl_symbol:<22}{str(r.a.date()):<12}→{str(r.b.date()):<12}"
                   f" {r.yrs:>5.1f} 年  {r.n:>5} 根")
         print(f"\n历史长度分布: 中位 {g['yrs'].median():.1f} 年 | "
-              f">10年 {(g['yrs'] > 10).sum()} 个 | >20年 {(g['yrs'] > 20).sum()} 个")
+              f">5年 {(g['yrs'] > 5).sum()} | >10年 {(g['yrs'] > 10).sum()} | "
+              f">20年 {(g['yrs'] > 20).sum()} | >30年 {(g['yrs'] > 30).sum()}")
         return 0
 
     if not args.fetch:
@@ -197,15 +296,33 @@ def main():
 
     fails, done, skipped = [], 0, 0
     items = sorted(ok.items())
+    if args.only:
+        want = {s.strip() for s in args.only.split(",") if s.strip()}
+        items = [(h, y) for h, y in items if h in want or y in want]
+    if args.max > 0:
+        items = items[:args.max]
+    print(f"  本次目标 {len(items)} 个 | 模式: {'真日线(分段)' if args.daily else f'range={args.range}'}"
+          f" | 间隔 {args.sleep}s")
+    rawdir = OUT_RAW10 if args.recent > 0 else OUT_RAW
+    rawdir.mkdir(parents=True, exist_ok=True)
+    print(f"  输出目录: {rawdir.name}/ | 模式: "
+          + (f"近 {args.recent:.0f} 年 日线{'复权' if not args.no_adj else '未复权'}"
+             if args.recent > 0 else ("真日线(分段)" if args.daily else f"range={args.range}")))
     for i, (hl, yh) in enumerate(items, 1):
-        fp = OUT_RAW / f"{_safe_name(hl)}.csv"
+        fp = rawdir / f"{_safe_name(hl)}.csv"
         if fp.exists() and not args.force:
             skipped += 1
             continue
         err = None
         for attempt in range(1, args.retry + 1):
             try:
-                df = yahoo_daily(yh, args.range, args.interval)
+                if args.recent > 0:
+                    df = fetch_recent(yh, args.recent, adj=not args.no_adj)
+                elif args.daily:
+                    df = fetch_chunked(yh, args.start_year, args.chunk_years,
+                                       args.sleep, log=print)
+                else:
+                    df = yahoo_daily(yh, args.range, args.interval)
             except Exception as e:
                 err = type(e).__name__
                 time.sleep(1.5 * attempt)              # 退避重试 (防风控)
@@ -221,22 +338,26 @@ def main():
             break
         if err:
             fails.append((hl, yh, err))
-        if i % 25 == 0 or i == len(items):
-            print(f"  [{i}/{len(items)}] 新增 {done} | 跳过 {skipped} | 失败 {len(fails)}")
+        # 小批量时逐个打印 —— 否则长时间无输出会被空闲超时杀掉 (2026-09-14 教训)
+        if len(items) <= 40 or i % 25 == 0 or i == len(items):
+            print(f"  [{i}/{len(items)}] {hl:<22}→ {yh:<12} "
+                  f"{'OK ' + str(len(df)) if err is None else 'ERR ' + str(err)} "
+                  f"| 新增 {done} 跳过 {skipped} 失败 {len(fails)}", flush=True)
         time.sleep(args.sleep)
 
     parts = []
-    for p in sorted(OUT_RAW.glob("*.csv")):
+    for p in sorted(rawdir.glob("*.csv")):
         try:
             parts.append(pd.read_csv(p, parse_dates=["date"]))
         except Exception:
             continue
     if parts:
         all_df = pd.concat(parts, ignore_index=True)
-        all_df.to_csv(OUT_CSV, index=False)
-        print(f"\n汇总 {OUT_CSV} ({OUT_CSV.stat().st_size / 1e6:.1f} MB) | "
+        out_csv = (OUT_DIR / "hl_universe_spot_10y.csv") if args.recent > 0 else OUT_CSV
+        all_df.to_csv(out_csv, index=False)
+        print(f"\n汇总 {out_csv} ({out_csv.stat().st_size / 1e6:.1f} MB) | "
               f"{all_df['hl_symbol'].nunique()} 标的 / {len(all_df)} 行 "
-              f"| 分片 {len(parts)} 个在 {OUT_RAW.name}/")
+              f"| 分片 {len(parts)} 个在 {rawdir.name}/")
     if fails:
         print(f"\n未取到 {len(fails)} 个 (可再跑一次补齐): "
               + ", ".join(f"{h}({w})" for h, _, w in fails[:12]) + " ...")
