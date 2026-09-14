@@ -158,11 +158,11 @@ def main():
             print(f"  问题: {iss if iss else '无'}")
             for a, b, c in detail:
                 print(f"    {a}  {b:>8}  {c}")
-            eq = (1 + r.fillna(0)).cumprod()
+            eq = (1 + r.fillna(0)).cumprod()  # np.insert diagnostic
             print(f"  未复权: 累计 {eq.iloc[-1] - 1:+.0%} | "
                   f"MDD {(eq / eq.cummax() - 1).min():+.1%}")
             rr = r[abs(r) <= JUMP].fillna(0)          # 粗暴剔除大跳变后再看
-            eq2 = (1 + rr).cumprod()
+            eq2 = (1 + rr).cumprod()  # np.insert diagnostic
             print(f"  剔大跳变后: 累计 {eq2.iloc[-1] - 1:+.0%} | "
                   f"MDD {(eq2 / eq2.cummax() - 1).min():+.1%}")
         return 0

@@ -212,7 +212,7 @@ def main():
         a = perf(mf[c])
         if not a or a["n"] < 36:
             continue
-        m_v = (1 + mf[c]).cumprod()
+        m_v = (1 + mf[c]).cumprod()  # np.insert not needed for SMA filter
         act = (m_v > m_v.rolling(args.sma).mean()).shift(1) & mf[c].notna()
         b = perf(mf[c].where(act).fillna(0.0))
         recs.append((c, a, b))
