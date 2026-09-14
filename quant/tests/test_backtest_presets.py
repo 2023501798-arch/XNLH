@@ -46,10 +46,13 @@ def test_p2_presets_zero_dependency_on_trading():
 
 
 def test_p3_active_consumers_use_presets_not_local_dicts():
+    # 候选 = **真实在跑的 presets 消费方**。
+    # (旧清单引用 research/backtest_top3_1h.py —— 该文件迁移前即不可运行、已于
+    #  2026-09-14 随投研清理删除, 故换成 scripts/ 下的活跃消费方)
     candidates = [
-        PROJECT_ROOT / 'research' / 'lindongbao' / 'backtest_top3_1h.py',
-        PROJECT_ROOT / 'research' / 'backtest_top3_1h.py',
         PROJECT_ROOT / 'scripts' / 'shadow_dual_mode.py',
+        PROJECT_ROOT / 'scripts' / 'backtest_hl_baseline.py',
+        PROJECT_ROOT / 'scripts' / 'risk_envelope_sim.py',
     ]
     consumers = [f for f in candidates if f.exists()]
     assert len(consumers) >= 2, '未找到预期的 presets 消费方文件'

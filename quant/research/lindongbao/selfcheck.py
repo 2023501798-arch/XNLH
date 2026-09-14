@@ -34,10 +34,11 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # 无 __main__ 保护的顶层执行脚本: import 会跑全量分析 → 只做编译检查
-TOPLEVEL = ["db_probe", "factor_diagnostics", "oos_factor_check", "backtest_top3_1h"]
+# (2026-09-14: backtest_top3_1h 已作为死代码删除, 见 RESEARCH_TRIAGE §七)
+TOPLEVEL = ["db_probe", "factor_diagnostics", "oos_factor_check"]
 SKIP = {"selfcheck"}
 # 已知死代码 (编译能过, 但 import 期即失败/不可运行) —— 仅提示, 不算失败
-DEAD = {"backtest_top3_1h": "硬编码 Windows 路径 d:/XNLH/data/semiconductor_data.db (已不存在)"}
+DEAD = {}
 
 
 def guarded_modules():
