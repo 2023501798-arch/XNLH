@@ -140,7 +140,8 @@ def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh
         out.append({"date": pd.Timestamp(ts).normalize(), "symbol": sym, "ret": r,
                     "ts": pd.Timestamp(ts),
                     "exit_ts": pd.Timestamp(df["ts"].iloc[ex]),
-                    "dev": abs(float(row.rk) - 0.5)})
+                    "dev": abs(float(row.rk) - 0.5),
+                    "dir": int(d)})          # 方向 (资金费/暴露分析用)
     return pd.DataFrame(out)
 
 

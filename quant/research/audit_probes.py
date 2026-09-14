@@ -3,12 +3,13 @@
 """
 投研实验室 · 契约审计探针 (audit_probes) —— T-56 / R01~R07 回归护栏
 =====================================================================
-11 个探针, 覆盖 7 处修复 + 2 项输出契约 + 1 项模块冒烟。
-全部使用**合成数据**, 不依赖真实行情库 (毫秒时间戳探针用临时 sqlite 库)。
+12 个探针, 覆盖 8 处修复 (R01~R08) + 2 项输出契约 + 1 项模块冒烟。
+大部分使用**合成数据**, 不依赖真实行情库 (毫秒时间戳探针用临时 sqlite 库;
+池子纯净探针只做 symbol 列表查询, 不加载行情)。
 
 用法:
   python quant/research/audit_probes.py
-退出码 0 = 11/11 全绿
+退出码 0 = 12/12 全绿
 
 背景: `quant/docs/TASK_BOARD.md` T-56 —— 投研实验室统计与数据契约治理。
       R01~R07 修完后, 本脚本作为**防回归**门禁; 任何一处被改回旧写法, 对应对探针即红。
@@ -35,6 +36,8 @@ for _p in [str(_QUANT_DIR), str(_HERE), str(_LDB), str(_GARDEN)]:
 from factor_lab import FactorAnalyzer, load_symbol_ohlcv, t_stat_to_p_val  # noqa: E402
 from factor_five_gate import trades_from_panel                              # noqa: E402
 from shared_capacity_eval import simulate                                   # noqa: E402
+from thresh_scan import (list_symbols, JUNK_PROBE,          # noqa: E402
+                         production_universe, base_of)
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -271,6 +274,29 @@ def _p_ct1():
     assert bt["dev"].between(0, 0.5).all(), "dev 超出 [0, 0.5]"
 
 
+@probe("R08", "标的池纯净: 不装载加密/meme 永续 (load_data_auto)")
+def _p_r08():
+    syms = list_symbols(str(_QUANT_DIR / "data" / "hyperliquid_1h.db"), 2000)
+    assert syms, "HL 池为空"
+    bad = [s for s in syms if not s.startswith("XYZ-")]
+    assert not bad, f"混入非股票标的 {len(bad)} 只: {bad[:8]}"
+    junk = JUNK_PROBE & {s.replace("XYZ-", "") for s in syms}
+    assert not junk, f"池内仍含加密/meme: {sorted(junk)}"
+
+
+@probe("R09", "alpha_os 池走生产白名单 (不再靠弱黑名单)")
+def _p_r09():
+    wl = production_universe()
+    assert wl, "生产白名单不可读 (universe_hl.db.symbols.base_asset)"
+    syms = list_symbols(str(_QUANT_DIR / "data" / "alpha_os.db"), 2000)
+    assert syms, "alpha_os 池为空"
+    bad = [s for s in syms if base_of(s) not in wl]
+    assert not bad, f"池内 {len(bad)} 只不在生产白名单: {bad[:8]}"
+    junk = set(syms) & {"BTW", "TUT", "VELVET", "AKE", "BEAT", "PAYP",
+                        "1000RATS", "ANTHROPIC", "CYS"}
+    assert not junk, f"alpha_os 池内仍有山寨/meme: {sorted(junk)}"
+
+
 @probe("SM1", "投研模块导入冒烟 (含跨目录依赖)")
 def _p_sm1():
     mods = ["factor_lab", "regime_profiler", "factor_five_gate", "standby_eval",
@@ -288,7 +314,7 @@ def _p_sm1():
 
 def main():
     print("=" * 84)
-    print("投研实验室 · 契约审计探针 (T-56 / R01~R07)")
+    print("投研实验室 · 契约审计探针 (T-56 / R01~R08)")
     print("=" * 84)
     n_pass = 0
     for pid, desc, ok, err in RESULTS:

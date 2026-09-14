@@ -165,7 +165,7 @@ graph TD
 
 | 门禁 | 命令 | 期望 |
 |:---|:---|:---|
-| **契约审计探针** | `python quant/research/audit_probes.py` | **11/11 ✅** |
+| **契约审计探针** | `python quant/research/audit_probes.py` | **13/13 ✅** |
 | 凛冬堡自检 | `python quant/research/lindongbao/selfcheck.py` | 23/23 · 4/4 · 6/6 |
 | 生产全链 | `python quant/scripts/code_check.py` | 8/8 PASS |
 

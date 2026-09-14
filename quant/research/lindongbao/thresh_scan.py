@@ -32,7 +32,7 @@ for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     sys.path.insert(0, _p)
 
 from factor_lab import find_available_db, load_universe_data   # noqa: E402
-from regime_profiler import load_symbols                        # noqa: E402
+from regime_profiler import load_symbols, CRYPTO, COMMODITY, FX  # noqa: E402
 from factor_five_gate import (                                  # noqa: E402
     build_panel, trades_from_panel, make_idx, summarize,
     register_variants, FEE_HL,
@@ -44,12 +44,79 @@ if hasattr(sys.stdout, "reconfigure"):
 THRESHES = [0.80, 0.85, 0.90, 0.95]
 CAPS = [1, 2, 3]
 
+# 池子污染物 (HL 上的加密/meme 永续) —— 用于回归探针断言
+JUNK_PROBE = {"HEMI", "INIT", "MEGA", "FARTCOIN", "BOME", "HMSTR", "VVV", "BTW"}
+
+
+def base_of(symbol):
+    """去掉库内命名前缀/后缀 → 裸代码 (XYZ-AAPL → AAPL; AAPLUSDT → AAPL)"""
+    return str(symbol).replace("XYZ-", "").replace("USDT", "")
+
+
+def production_universe():
+    """生产股票池白名单 = `universe_hl.db.symbols.base_asset` 集合
+
+    这是**权威口径**（生产实际在评估/交易的股票永续名单，95 只）。
+    读不到时返回 None → 调用方回退到黑名单（并在 stderr 提示）。
+    """
+    p = _QUANT_DIR / "data" / "universe_hl.db"
+    if not p.exists():
+        return None
+    try:
+        c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+        try:
+            out = {str(r[0]) for r in c.execute("SELECT base_asset FROM symbols")}
+            return out or None
+        finally:
+            c.close()
+    except Exception:                                              # noqa: BLE001
+        return None
+
+
+def list_symbols(db_file, min_bars):
+    """统一标的池 —— 股票/ETF 白名单口径
+
+    [R08 修正 2026-09-14] 旧版 `load_data_auto` 直接 `GROUP BY symbol` 把**全库**
+    标的装了进来，含加密/meme 永续 (HEMI/INIT/MEGA/FARTCOIN/BOME…) → 少数垃圾标的
+    支配了收益，并制造出"HL 现役为负""两库时段结构镜像"两个假结论。
+
+    [R09 修正 2026-09-14] 仅靠黑名单不够: `alpha_os.db` 的 `CRYPTO` 名单只剔 ~14 个
+    主流币，池内仍以山寨/meme 为主 (BTW/TUT/VELVET/AKE/BEAT…)。现改为:
+      - HL 库 (`XYZ-` 前缀, 天然是股票永续): 前缀 + 商品/外汇剔除
+      - 无前缀库 (alpha_os):  **生产股票池白名单**(95 只) ∩ 库内可用标的
+    """
+    conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
+    try:
+        tables = {r[0] for r in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table'")}
+        if "ohlcv_1h" in tables:
+            syms = load_symbols(conn, min_bars)
+        elif "ohlcv" in tables:                    # 旧库 (毫秒 ts): 复刻黑名单口径
+            raw = [r[0] for r in conn.execute(
+                "SELECT symbol FROM ohlcv WHERE interval='1h' "
+                "GROUP BY symbol HAVING COUNT(*) >= ?", (min_bars,))]
+            excl = CRYPTO | COMMODITY | FX
+            syms = [s for s in raw if base_of(s) not in excl]
+        else:
+            raise ValueError(f"未知库结构: {sorted(tables)}")
+    finally:
+        conn.close()
+
+    # 白名单: 只对"无 XYZ- 前缀约定"的库生效 (HL 库由前缀保证)
+    if syms and not syms[0].startswith("XYZ-"):
+        wl = production_universe()
+        if wl:
+            syms = [s for s in syms if base_of(s) in wl]
+        else:
+            print("[WARN] 生产股票池白名单不可读 (universe_hl.db), "
+                  "本次回退黑名单口径", file=sys.stderr)
+    return syms
+
 
 def load_data_auto(db_file, min_bars):
-    """自动适配两种库结构:
+    """自动适配两种库结构 + **统一标的池** (见 `list_symbols`)
       - ohlcv_1h  (alpha_os.db / hyperliquid_1h.db): ts 为 TEXT
       - ohlcv + interval 列 (stock_perp.db):         ts 为毫秒 int
-    不改公共工具 (regime_profiler.load_symbols 硬编码 ohlcv_1h), 只在本沙盒内适配。
     """
     conn = sqlite3.connect(f"file:{db_file}?mode=ro", uri=True)
     data = {}
@@ -57,9 +124,7 @@ def load_data_auto(db_file, min_bars):
         tables = {r[0] for r in conn.execute(
             "SELECT name FROM sqlite_master WHERE type='table'")}
         if "ohlcv_1h" in tables:
-            syms = [r[0] for r in conn.execute(
-                "SELECT symbol FROM ohlcv_1h GROUP BY symbol HAVING COUNT(*) >= ?",
-                (min_bars,))]
+            syms = list_symbols(db_file, min_bars)
             for s in syms:
                 df = pd.read_sql(
                     "SELECT ts, open, high, low, close, volume FROM ohlcv_1h "
@@ -70,9 +135,7 @@ def load_data_auto(db_file, min_bars):
                 df["symbol"] = s          # build_dual_mode_opening_signal 需要
                 data[s] = df
         elif "ohlcv" in tables:
-            syms = [r[0] for r in conn.execute(
-                "SELECT symbol FROM ohlcv WHERE interval='1h' "
-                "GROUP BY symbol HAVING COUNT(*) >= ?", (min_bars,))]
+            syms = list_symbols(db_file, min_bars)     # 同一剔除口径
             for s in syms:
                 df = pd.read_sql(
                     "SELECT ts, open, high, low, close, volume FROM ohlcv "

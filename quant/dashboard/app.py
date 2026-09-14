@@ -443,39 +443,54 @@ def _run_hl_price_fetcher():
                         await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids"}}))
                         await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids", "dex": "xyz"}}))
 
-                        async for msg in ws:
-                            if msg.type == aiohttp.WSMsgType.TEXT:
-                                data = json.loads(msg.data)
-                                if data.get("channel") == "allMids":
-                                    mids = data.get("data", {}).get("mids", {})
-                                    now = time.time()
-                                    now_iso = datetime.now(timezone.utc).isoformat()
-                                    for k, v in mids.items():
-                                        clean_k = k.replace("xyz:", "")
-                                        try:
-                                            px = float(v)
-                                            targets = [clean_k, f"XYZ-{clean_k}"]
-                                            if clean_k == "SMSN":
-                                                targets.extend(["SAMSUNG", "XYZ-SAMSUNG"])
-                                            elif clean_k == "SAMSUNG":
-                                                targets.extend(["SMSN", "XYZ-SMSN"])
-                                            for sym_key in targets:
-                                                existing = PRICE_CACHE['data'].get(sym_key, {})
-                                                PRICE_CACHE['data'][sym_key] = {
-                                                    'last': px,
-                                                    'change_24h': existing.get('change_24h'),
-                                                    'venue': 'hyperliquid',
-                                                    'source': 'hl_ws',
-                                                    'event_time': now_iso,
-                                                    'recv_time': now,
-                                                    'age_s': 0,
-                                                    'stale': False
-                                                }
-                                            PRICE_CACHE['last_updated'] = now
-                                        except Exception:
-                                            pass
-                            elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
-                                break
+                        async def _pinger():
+                            try:
+                                while not ws.closed:
+                                    await asyncio.sleep(20)
+                                    if not ws.closed:
+                                        await ws.send_str(json.dumps({"method": "ping"}))
+                            except (asyncio.CancelledError, Exception):
+                                pass
+
+                        ping_task = asyncio.create_task(_pinger())
+                        try:
+                            async for msg in ws:
+                                if msg.type == aiohttp.WSMsgType.TEXT:
+                                    data = json.loads(msg.data)
+                                    if data.get("channel") == "pong":
+                                        continue
+                                    if data.get("channel") == "allMids":
+                                        mids = data.get("data", {}).get("mids", {})
+                                        now = time.time()
+                                        now_iso = datetime.now(timezone.utc).isoformat()
+                                        for k, v in mids.items():
+                                            clean_k = k.replace("xyz:", "")
+                                            try:
+                                                px = float(v)
+                                                targets = [clean_k, f"XYZ-{clean_k}"]
+                                                if clean_k == "SMSN":
+                                                    targets.extend(["SAMSUNG", "XYZ-SAMSUNG"])
+                                                elif clean_k == "SAMSUNG":
+                                                    targets.extend(["SMSN", "XYZ-SMSN"])
+                                                for sym_key in targets:
+                                                    existing = PRICE_CACHE['data'].get(sym_key, {})
+                                                    PRICE_CACHE['data'][sym_key] = {
+                                                        'last': px,
+                                                        'change_24h': existing.get('change_24h'),
+                                                        'venue': 'hyperliquid',
+                                                        'source': 'hl_ws',
+                                                        'event_time': now_iso,
+                                                        'recv_time': now,
+                                                        'age_s': 0,
+                                                        'stale': False
+                                                    }
+                                                PRICE_CACHE['last_updated'] = now
+                                            except Exception:
+                                                pass
+                                elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                                    break
+                        finally:
+                            ping_task.cancel()
             except Exception as e:
                 fail_streak += 1
                 if fail_streak <= 3 or fail_streak % 10 == 0:

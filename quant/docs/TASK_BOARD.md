@@ -194,7 +194,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-16** | **P2** | 架构治理 | 主引擎持久化状态层解耦 (`state.py`) 与 Rust 核心下沉: **阶段一已完成 (条件单状态抽入 state.py + 幂等核验); 阶段二定档 09-19~20 周末两日批, 推进撮合状态机向 Rust 下沉** | T-12 (上线后) | 09-19~20 周末 | `[IN_PROGRESS]` (阶段一已交付) |
 | **T-54** | **P2** | UI/前端治理 | Web 面板原风格增强与自适应治理: 保留长安雪视频/粒子/毛玻璃不变; ①手机端轮询解冻(全区域实时刷); ②策略卡片动态绑定配置(替换硬编码15%等); ③消除行情表 DOM 频繁重绘; 补齐会话胶囊与易读别名 | 无 | 已完成并上线 | `[DONE]` |
 | **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 (09-13 ZCode 九轮复查发现, 修法=补 del_value 或随生命周期清扫) | 无 | 09-19~20 周末批 | `[TODO]` |
-| **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R07): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复 | 无 | 2026-09-14 | `[DONE]` (09-14 离线修复完成, `quant/research/audit_probes.py` **11/11 全绿**, pytest 241 passed, code_check 8/8) |
+| **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R09): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复; ⑤**数据加载器标的池过滤缺失** (R08, 混入加密/meme 永续, 伪造出两个假结论); ⑥**alpha_os 改生产股票池白名单** (R09) | 无 | 2026-09-14 | `[DONE]` (09-14 离线修复完成, `quant/research/audit_probes.py` **13/13 全绿**, pytest 241 passed, code_check 8/8) |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
@@ -461,12 +461,15 @@ python quant/scripts/healthcheck.py
 
 ### 投研实验室统计与数据契约治理项 (离线投研课题)
 - **[T-56] P3**: 投研实验室统计与数据契约治理 (R01~R07) `[DONE]` (2026-09-14 完成):
-  - **交付**: `quant/research/audit_probes.py` —— 11 探针回归护栏 (合成数据, 不依赖行情库), 结果 **11/11 全绿**。
+  - **交付**: `quant/research/audit_probes.py` —— **12 探针**回归护栏 (多数用合成数据; 池子探针只查 symbol 列表), 结果 **12/12 全绿**。
+  - **追加项 R08 (运行中发现, 非原清单)**: `thresh_scan.load_data_auto` 无标的池过滤 → HL 库混入 163 只加密/meme 永续 (225 只里仅 62 只是 `XYZ-` 股票)。**伪造出两个假结论**: ①"HL 上现役裸信号为负" (干净池实为 +3.76bp / Sharpe 1.30) ②"两库时段结构镜像" (干净池两库一致: 盘后最强/美盘最弱)。已新增 `list_symbols()` 统一池子 + R08 探针。
+  - **追加项 R09**: 黑名单不够 —— alpha_os 的 `CRYPTO` 名单只剔 ~14 个主流币, 池内仍是山寨/meme (BTW/TUT/VELVET/AKE/BEAT)。改用工 **`universe_hl.db.symbols.base_asset` 生产白名单 (95 只)**: alpha_os 池 105 → **60 只**(全为真股票)。**跨库结论由此首次收敛**: 两库最优配比一致 = 现役 2 槽 + 组合 3 槽 (HL Sharpe 3.71; alpha_os 2.40~2.65)。
   - **验证**: `python3 -m pytest quant/tests/ -q` → 241 passed / 3 skipped; `code_check.py` → **8/8 PASS**; `factor_lab.py --factor dual_mode_1h --symbols ...` 跑通; `factor_five_gate.py --hold 3` → 五关 **5/5**。
   - **⚠️ 修复带来的口径变更 (重要)**: `[R05]` 持有期跨度修正后, **因子组合的历史收益全部需要重算**。实测 HL 全池 (cap=1) 影响:
     `reversal_12h` 每笔 +10.22 → **+5.19 bp**; `range_pos_24` +2.57 → **+0.22 bp**; 组合 +6.40 → **+2.70 bp** (Sharpe 2.62 → 1.91)。
     即旧版把 `hold=1` 实际跑成了 2 根 bar, 收益被系统性放大。**此前引用旧数值的结论一律以重算为准。**
-  - **残留 (建议后续)**: 同一"净值曲线漏初始 1.0"的写法还出现在另 9 处 (`alloc_eval` / `candidate_scan` / `combo_eval` / `exit_path_study` / `factor_five_gate.summarize` / `fee_sensitivity` / `standby_eval` / `vol_tilt_study` / `factor_miner` 相关), 本次按范围只修了 `shared_capacity_eval`; 建议统一清理 (影响仅为首日 MDD 漏计)。
+  - **残留清理 (09-14 已做)**: 同族"净值曲线漏初始 1.0"写法在另 9 处 (`alloc_eval` / `candidate_scan`×2 / `combo_eval` / `exit_path_study` / `factor_five_gate.summarize` / `fee_sensitivity` / `standby_eval` / `vol_tilt_study`) **已全部统一修复**, 并由 R07 探针做**全模块扫描**防回归。
+  - **遗留待办**: alpha_os 侧标的池仍是"黑名单"(只剔 ~14 个主流币), 需改用生产股票池做白名单; 费率/价差/资金费仍未计入研究口径。
   - 以下为原始问题定位:
   - **R01/R02 (factor_lab IC 样本维度与门禁放行)**: `factor_lab.py` IC 统计把 5 标的算成样本量 N=5 而非时间序列 T=60；Gate 1 未断言 spread_bps；Gate 3 在基准缺失时直接放行。修法：对齐 `factor_miner` 截面时序实现，缺失基准显式报 FAIL/UNKNOWN。
   - **R03 (旧库毫秒时间戳丢失)**: `factor_lab.load_symbol_ohlcv` 读旧库毫秒 ts 漏传 `unit="ms"`，导致 2026 年时间戳被解析为 1970 年并去重丢弃。修法：补齐 `unit="ms"`。

@@ -102,6 +102,7 @@ async function fetchPositionMonitor() {
   DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
   DATA.positions = d.details || {};
+  DATA.price_age_s = d.price_age_s;
   for (const k of freshLivePriceKeys()) {
     if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
     DATA.prices[k].last = LIVE_WS_PRICES[k].last;
@@ -1471,63 +1472,89 @@ function showToast(type, title, detail, duration = 5000) {
 let prevPositions = {};
 // P-realtime (2026-08-25): 浏览器直连币安 fapi aggTrade 流 — 逐笔级实时价。
 // 走用户本地网络直连币安(不经云服务器), 云端 fstream 数据面阻断不影响此路径。
-// 失败自动静默回退轮询价 (8s 无消息判定), 不重试避免刷屏。
+// P-realtime: 浏览器直连行情流 (带心跳保活 + 自动重连 + 后端轮询平滑降级)
 let LIVE_WS_PRICES = {};
 let _liveWsStarted = false;
+let _liveWsObj = null;
+let _hlPingInterval = null;
+let _hlReconnectTimer = null;
+
 function freshLivePriceKeys() {
   const now = Date.now();
   return Object.keys(LIVE_WS_PRICES).filter(k => {
     const quote = LIVE_WS_PRICES[k];
-    return now - quote.recv_time >= 0 && now - quote.recv_time <= 10000 &&
+    return now - quote.recv_time >= 0 && now - quote.recv_time <= 20000 &&
       Number.isFinite(quote.last) && quote.last > 0;
   });
 }
 function startLiveWS() {
   const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
-  if (_liveWsStarted) return;
+  if (_liveWsStarted && _liveWsObj && (_liveWsObj.readyState === WebSocket.OPEN || _liveWsObj.readyState === WebSocket.CONNECTING)) {
+    return;
+  }
   const syms = poolSyms();
   if (!syms || !syms.length) return;
 
+  _liveWsStarted = true;
+  if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
+  if (_hlReconnectTimer) { clearTimeout(_hlReconnectTimer); _hlReconnectTimer = null; }
+
+  function scheduleReconnect(delayMs) {
+    if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
+    _liveWsStarted = false;
+    _liveWsObj = null;
+    if (_hlReconnectTimer) clearTimeout(_hlReconnectTimer);
+    _hlReconnectTimer = setTimeout(() => {
+      startLiveWS();
+    }, delayMs || 3000);
+  }
+
   if (venue === 'binance') {
-    _liveWsStarted = true;
     const streams = syms.map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
-    let ws = null;
-    let got = false;
     try {
-      ws = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
-    } catch (e) { return; }
-    setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
-    ws.onmessage = function (ev) {
+      _liveWsObj = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
+    } catch (e) {
+      scheduleReconnect(5000);
+      return;
+    }
+    _liveWsObj.onmessage = function (ev) {
       try {
-        got = true;
         const d = JSON.parse(ev.data).data;
         if (d && d.s && d.p) {
           LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
         }
       } catch (e) { /* 单条坏消息忽略 */ }
     };
-    ws.onerror = function () { /* 静默回退轮询 */ };
-    ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
+    _liveWsObj.onerror = function () { scheduleReconnect(3000); };
+    _liveWsObj.onclose = function () { scheduleReconnect(3000); };
   } else {
     // Hyperliquid WebSocket (Mainnet / Testnet)
-    _liveWsStarted = true;
-    let ws = null;
-    let got = false;
     try {
-      ws = new WebSocket('wss://api.hyperliquid.xyz/ws');
-    } catch (e) { return; }
-    setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
-    ws.onopen = function () {
+      _liveWsObj = new WebSocket('wss://api.hyperliquid.xyz/ws');
+    } catch (e) {
+      scheduleReconnect(5000);
+      return;
+    }
+    _liveWsObj.onopen = function () {
       try {
-        ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
-        ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
+        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
+        _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
       } catch (e) {}
+      // Hyperliquid 应用层心跳保活: 每 20s 发送 {"method": "ping"}，防止 CloudFront 网关 50s 空闲超时掐断连接
+      if (_hlPingInterval) clearInterval(_hlPingInterval);
+      _hlPingInterval = setInterval(() => {
+        if (_liveWsObj && _liveWsObj.readyState === WebSocket.OPEN) {
+          try { _liveWsObj.send(JSON.stringify({ method: 'ping' })); } catch (e) {}
+        }
+      }, 20000);
     };
-    ws.onmessage = function (ev) {
+    _liveWsObj.onmessage = function (ev) {
       try {
         const d = JSON.parse(ev.data);
+        if (d && d.channel === 'pong') {
+          return;
+        }
         if (d && d.channel === 'allMids' && d.data && d.data.mids) {
-          got = true;
           const now = Date.now();
           const mids = d.data.mids;
           for (const k in mids) {
@@ -1543,8 +1570,8 @@ function startLiveWS() {
         }
       } catch (e) {}
     };
-    ws.onerror = function () { /* 静默回退后端轮询 */ };
-    ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
+    _liveWsObj.onerror = function () { scheduleReconnect(3000); };
+    _liveWsObj.onclose = function () { scheduleReconnect(3000); };
   }
 }
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
@@ -1733,6 +1760,7 @@ async function pollFast() {
       DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
       DATA.prices = pm.prices || {};
       DATA.positions = pm.details || {};
+      DATA.price_age_s = pm.price_age_s;
       for (const k of freshLivePriceKeys()) {
         if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
         DATA.prices[k].last = LIVE_WS_PRICES[k].last;
