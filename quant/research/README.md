@@ -62,6 +62,7 @@ related:
 |:---|:---|
 | `factor_lab.py` | `find_available_db` / `load_universe_data` / `extract_factor_series` / `calc_spearman_rank_corr` |
 | `regime_profiler.py` | `load_symbols` / `load_breadth_state` / `label_regime` |
+| `audit_probes.py` | **契约审计探针**（T-56 / R01~R07 回归护栏，**11 探针**；改动统计口径或时间戳解析后必跑） |
 | `RESEARCH_TRIAGE_20260913.md` | **资产清点与归属台账**（全量清单 + 迁移执行记录 + 踩坑） |
 | `flat_period_scan.py` | ⚠️ **待弃**（一次性窄幅横盘扫描，结论已归档，等 `git rm`） |
 
@@ -156,13 +157,37 @@ graph TD
 
 ---
 
-## 🧪 六、沙盒自检
+## 🛡️ 六、模块治理（2026-09-14 起）
+
+**Owner**：本模块（`quant/research/`）由研究线全权负责；对生产仍是**严格单向**（`quant/trading/` 不得反向引用）。
+
+### 常驻门禁（改动本模块前后各跑一次）
+
+| 门禁 | 命令 | 期望 |
+|:---|:---|:---|
+| **契约审计探针** | `python quant/research/audit_probes.py` | **11/11 ✅** |
+| 凛冬堡自检 | `python quant/research/lindongbao/selfcheck.py` | 23/23 · 4/4 · 6/6 |
+| 生产全链 | `python quant/scripts/code_check.py` | 8/8 PASS |
+
+### 变更纪律（血泪换来的）
+
+1. **改口径必须同批重算并标注旧值作废** —— 例：T-56/R05 一夜之间让所有组合收益腰斩；
+   文档不同步 = 主动误导。
+2. **任何收益数字必须带口径**（`cap` / `hold` / 费率 / 数据源），否则视为不可引用。
+3. **跨库不复现的结论不得写进"结论"段**，只能进"观察/待查"。
+4. **新脚本必须带 `if __name__ == "__main__"` 保护**，否则无法被 `selfcheck` 自动纳入。
+5. **临时脚本用完即删**；一次性研究在子项目 README 的「已清理」表留痕。
+
+---
+
+## 🧪 七、沙盒自检
 
 搬迁、改路径、环境变更后，跑各自子项目的自检：
 
 ```bash
 # 凛冬堡（自动扫描全目录：模块导入 + 顶层脚本编译 + 跨目录依赖）
-python quant/research/lindongbao/selfcheck.py
-```
+python quant/research/lindongbao/selfcheck.py      # 期望: 23/23 | 4/4 | 6/6 → ✅
 
-期望输出：`模块 22/22 | 编译 4/4 | 依赖 6/6 → ✅ 交付物完整`
+# 投研契约审计探针（T-56 / R01~R07 统计与数据契约回归护栏）
+python quant/research/audit_probes.py              # 期望: 11/11 ✅ 全绿
+```

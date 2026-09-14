@@ -54,7 +54,8 @@ def stats(s):
     if n < 3:
         return None
     m, sd = float(s.mean()), float(s.std())
-    eq = (1.0 + s.values / 1e4).cumprod()
+    # [R07] 净值曲线须含初始 1.0, 否则首日亏损不算进最大回撤
+    eq = np.insert((1.0 + s.values / 1e4).cumprod(), 0, 1.0)
     dd = float((eq / np.maximum.accumulate(eq) - 1.0).min())
     return dict(days=n, mean=m, vol=sd,
                 sharpe=m / (sd + 1e-12) * np.sqrt(252),

@@ -63,7 +63,7 @@ PROD = "生产默认"
 def daily_stats(ser_bp):
     """日频 bp 序列 → Sharpe / MDD / 累计"""
     r = ser_bp / 1e4
-    eq = (1 + r).cumprod()
+    eq = pd.Series(np.insert((1 + r).cumprod().to_numpy(), 0, 1.0))   # [R07]
     m, s = float(r.mean()), float(r.std())
     return {
         "sharpe": m / (s + 1e-12) * np.sqrt(252),

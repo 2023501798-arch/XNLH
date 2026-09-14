@@ -140,7 +140,7 @@ def main():
     it["date"] = pd.to_datetime(it["date"]).dt.normalize()
     inc = it.groupby("date")["ret"].mean() * 1e4
     r_inc = inc / 1e4
-    eq_inc = (1 + r_inc).cumprod()
+    eq_inc = pd.Series(np.insert((1 + r_inc).cumprod().to_numpy(), 0, 1.0))  # [R07]
     sh_inc = float(r_inc.mean() / (r_inc.std() + 1e-12) * np.sqrt(252))
     mdd_inc = float((eq_inc / eq_inc.cummax() - 1).min())
     print(f"  现役 (hold=1): {len(inc)} 天 | 每笔 {inc.mean():+.2f} bp | "
@@ -161,7 +161,7 @@ def main():
         a, b_ = inc[common] / 1e4, fd[common] / 1e4
         corr = float(np.corrcoef(a.values, b_.values)[0, 1])
         comb = (a + b_) / 2.0
-        eqc = (1 + comb).cumprod()
+        eqc = pd.Series(np.insert((1 + comb).cumprod().to_numpy(), 0, 1.0))  # [R07]
         shc = float(comb.mean() / (comb.std() + 1e-12) * np.sqrt(252))
         mddc = float((eqc / eqc.cummax() - 1).min())
         ok = "✅ 可叠加" if corr < 0.30 else "⚠ 相关高"

@@ -256,7 +256,7 @@ def run_db(db_key):
         s = tdf[f"{v}_net"]
         # 等权日均值曲线 MDD (日求和会因当日笔数多而失真, 用均值口径)
         daily = tdf.assign(d=tdf["entry_date"]).groupby("d")[f"{v}_net"].mean()
-        eq = (1 + daily / 1e4).cumprod()
+        eq = pd.Series(np.insert((1 + daily / 1e4).cumprod().to_numpy(), 0, 1.0))  # [R07]
         mdd = float((eq / eq.cummax() - 1).min())
         var_stats[v] = {"mean": s.mean(), "wr": (s > 0).mean(), "sum": s.sum(),
                         "mdd": mdd, "to": (tdf[f"{v}_exit_type"] == "timeout").mean()}

@@ -107,8 +107,7 @@ body::before {
   top: 0;
   z-index: 100;
   width: 100%;
-  max-width: 2200px;
-  margin: 0 auto;
+  padding: 8px 24px;
 }
 #topbar .logo { display: flex; align-items: center; gap: 8px; }
 #topbar .logo .dot {

@@ -130,7 +130,7 @@ def metrics(daily, label, periods_per_year=8 * 252):
     if daily.empty:
         return {}
     m, s = float(daily.mean()), float(daily.std())
-    eq = (1 + daily).cumprod()
+    eq = pd.Series(np.insert((1 + daily).cumprod().to_numpy(), 0, 1.0))   # [R07]
     dd = float((eq / eq.cummax() - 1).min())
     return {
         "label": label, "days": len(daily),

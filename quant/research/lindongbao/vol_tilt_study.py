@@ -172,7 +172,7 @@ def metrics(daily, periods_per_year=PERIODS_PER_YEAR):
     if daily is None or len(daily) == 0:
         return None
     m, s = float(daily.mean()), float(daily.std())
-    eq = (1 + daily).cumprod()
+    eq = pd.Series(np.insert((1 + daily).cumprod().to_numpy(), 0, 1.0))   # [R07]
     return {"days": len(daily), "mean_bp": m * 1e4, "std_bp": s * 1e4,
             "sharpe": m / (s + 1e-12) * np.sqrt(periods_per_year),
             "mdd": float((eq / eq.cummax() - 1).min()),

@@ -394,9 +394,106 @@ PRICE_CACHE = {
     'last_updated': 0
 }
 
+def _run_hl_price_fetcher():
+    import asyncio, aiohttp, json
+
+    is_testnet = os.getenv('HL_TESTNET', '').lower() in ('1', 'true', 'yes')
+    ws_url = "wss://api.hyperliquid-testnet.xyz/ws" if is_testnet else "wss://api.hyperliquid.xyz/ws"
+    info_url = "https://api.hyperliquid-testnet.xyz/info" if is_testnet else "https://api.hyperliquid.xyz/info"
+
+    async def _hl_meta_ctx_loop():
+        async with aiohttp.ClientSession() as session:
+            while True:
+                try:
+                    for dex in ["", "xyz"]:
+                        payload = {"type": "metaAndAssetCtxs"}
+                        if dex:
+                            payload["dex"] = dex
+                        async with session.post(info_url, json=payload, timeout=aiohttp.ClientTimeout(total=6)) as resp:
+                            if resp.status == 200:
+                                data = await resp.json()
+                                universe = data[0].get("universe", []) if len(data) > 0 and isinstance(data[0], dict) else []
+                                ctxs = data[1] if len(data) > 1 and isinstance(data[1], list) else []
+                                for u, c in zip(universe, ctxs):
+                                    name = u.get("name", "")
+                                    clean = name.split(":")[-1]
+                                    prev = float(c.get("prevDayPx") or 0)
+                                    mark = float(c.get("markPx") or 0)
+                                    chg = ((mark / prev - 1) * 100) if prev > 0 else 0.0
+                                    targets = [clean]
+                                    if clean == 'SMSN':
+                                        targets.append('SAMSUNG')
+                                    elif clean == 'SAMSUNG':
+                                        targets.append('SMSN')
+                                    for t in targets:
+                                        if t in PRICE_CACHE['data']:
+                                            PRICE_CACHE['data'][t]['change_24h'] = round(chg, 2)
+                except Exception:
+                    pass
+                await asyncio.sleep(30)
+
+    async def _hl_ws_loop():
+        global PRICE_CACHE
+        fail_streak = 0
+        while True:
+            try:
+                async with aiohttp.ClientSession() as session:
+                    async with session.ws_connect(ws_url, heartbeat=20, timeout=10) as ws:
+                        fail_streak = 0
+                        await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids"}}))
+                        await ws.send_str(json.dumps({"method": "subscribe", "subscription": {"type": "allMids", "dex": "xyz"}}))
+
+                        async for msg in ws:
+                            if msg.type == aiohttp.WSMsgType.TEXT:
+                                data = json.loads(msg.data)
+                                if data.get("channel") == "allMids":
+                                    mids = data.get("data", {}).get("mids", {})
+                                    now = time.time()
+                                    now_iso = datetime.now(timezone.utc).isoformat()
+                                    for k, v in mids.items():
+                                        clean_k = k.replace("xyz:", "")
+                                        try:
+                                            px = float(v)
+                                            targets = [clean_k, f"XYZ-{clean_k}"]
+                                            if clean_k == "SMSN":
+                                                targets.extend(["SAMSUNG", "XYZ-SAMSUNG"])
+                                            elif clean_k == "SAMSUNG":
+                                                targets.extend(["SMSN", "XYZ-SMSN"])
+                                            for sym_key in targets:
+                                                existing = PRICE_CACHE['data'].get(sym_key, {})
+                                                PRICE_CACHE['data'][sym_key] = {
+                                                    'last': px,
+                                                    'change_24h': existing.get('change_24h'),
+                                                    'venue': 'hyperliquid',
+                                                    'source': 'hl_ws',
+                                                    'event_time': now_iso,
+                                                    'recv_time': now,
+                                                    'age_s': 0,
+                                                    'stale': False
+                                                }
+                                            PRICE_CACHE['last_updated'] = now
+                                        except Exception:
+                                            pass
+                            elif msg.type in (aiohttp.WSMsgType.CLOSED, aiohttp.WSMsgType.ERROR):
+                                break
+            except Exception as e:
+                fail_streak += 1
+                if fail_streak <= 3 or fail_streak % 10 == 0:
+                    print(f"  [HL-WS-Fetcher] Reconnecting ({fail_streak}): {e}")
+            await asyncio.sleep(2)
+
+    async def _hl_main():
+        await asyncio.gather(_hl_ws_loop(), _hl_meta_ctx_loop())
+
+    try:
+        asyncio.run(_hl_main())
+    except Exception as e:
+        print(f"  [HL-WS-Fetcher] Fatal loop error: {e}")
+
 def _bg_price_fetcher():
-    if os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower() in ('hyperliquid', 'hl'):
-        # No additional exchange API traffic: use the engine's persisted venue data.
+    venue = os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower()
+    if venue in ('hyperliquid', 'hl'):
+        _run_hl_price_fetcher()
         return
     import time, ccxt
     # 2026-08-24 复审修复 (P1): 客户端移出循环 — 每轮重建会反复 load_markets
@@ -448,8 +545,7 @@ def get_realtime_prices():
     global PRICE_CACHE
     _ensure_price_thread()  # D-4: 首次调用时启动背景线程
     venue = os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower()
-    if (venue == 'binance' and PRICE_CACHE['data']
-            and 0 <= time.time() - PRICE_CACHE['last_updated'] <= 8):
+    if PRICE_CACHE['data'] and 0 <= time.time() - PRICE_CACHE['last_updated'] <= 15:
         return PRICE_CACHE['data']
     # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
@@ -489,7 +585,7 @@ def _get_position_monitor_data():
 
     # Get current positions
     positions = query_db(DB_TRADING,
-        "SELECT symbol, side, quantity, entry_price, entry_time FROM shadow_positions WHERE quantity > 0")
+        "SELECT symbol, side, quantity, entry_price, entry_time, unrealized_pnl FROM shadow_positions WHERE quantity > 0")
 
     # Query active_stop_orders for TP/SL prices (one query for all symbols)
     stop_orders = query_db(DB_TRADING,
@@ -568,12 +664,18 @@ def _get_position_monitor_data():
         total_pnl += pnl
         total_value += current_value
 
+    valid_positions = [p for p in (positions or []) if 'error' not in p and p.get('quantity', 0) > 0]
+    snapshot_pnl = sum(float(p.get('unrealized_pnl') or 0.0) for p in valid_positions)
+    dynamic_equity = current_equity
+    if valid_positions:
+        dynamic_equity = current_equity - snapshot_pnl + total_pnl
+
     return {
-        'position_count': len([p for p in (positions or []) if 'error' not in p]),
+        'position_count': len(valid_positions),
         'base_capital': total_deposits,
-        'total_pnl': current_equity - base_capital,
-        'total_value': total_value,
-        'equity': current_equity,
+        'total_pnl': round(dynamic_equity - base_capital, 2),
+        'total_value': round(total_value, 2),
+        'equity': round(dynamic_equity, 4),
         'details': details,
         'prices': prices,
         'price_age_s': int(time.time() - PRICE_CACHE.get('last_updated', 0))

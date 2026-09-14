@@ -106,6 +106,10 @@ def simulate(inc, com, q_inc, q_com, slots, all_days, n_days):
         open_c = [e for e in open_c if e > t]
         g = inc_by.get(t)
         if g is not None:
+            # [R06 修正] 必须显式按优先级排序, 不能依赖传入行序
+            # (否则弱信号可能抢先占槽, 强信号反被丢弃)
+            if "prio" in g.columns:
+                g = g.sort_values("prio", ascending=False)
             for row in g.itertuples():
                 if len(open_i) < q_inc:
                     open_i.append(row.exit_ts)
@@ -114,6 +118,8 @@ def simulate(inc, com, q_inc, q_com, slots, all_days, n_days):
                     rej_i += 1
         g = com_by.get(t)
         if g is not None:
+            if "prio" in g.columns:
+                g = g.sort_values("prio", ascending=False)
             for row in g.itertuples():
                 if len(open_c) < q_com:
                     open_c.append(row.exit_ts)
@@ -131,7 +137,8 @@ def simulate(inc, com, q_inc, q_com, slots, all_days, n_days):
     day = df.groupby("date")["ret"].sum() / slots
     day = day.reindex(all_days, fill_value=0.0)
     s = day * 1e4
-    eq = (1 + day.values).cumprod()
+    # [R07 修正] 净值曲线须含初始 1.0, 否则首日亏损不算进最大回撤
+    eq = np.insert((1 + day.values).cumprod(), 0, 1.0)
     dd = float((eq / np.maximum.accumulate(eq) - 1).min())
     pi = df[df["src"] == "inc"]["ret"]
     pc = df[df["src"] == "com"]["ret"]
@@ -185,7 +192,8 @@ def main():
     print(f"  {'腿':<6} {'候选笔数':>9} {'候选/天':>9} {'每笔bp':>8} "
           f"{'实测并发':>9} {'峰值':>7} {'旧公式':>8} {'公式/实测':>10}")
     print("  " + "-" * 78)
-    inc0 = inc.sort_values(["ts", "prio_liq"], ascending=[True, False])
+    inc0 = (inc.sort_values(["ts", "prio_liq"], ascending=[True, False])
+            .assign(prio=lambda d: d["prio_liq"]))   # [R06] 统一 prio 列供 simulate 排序
     r0 = simulate(inc0, com, BIG, BIG, args.slots, all_days, n_days)
     for tag, n, hl, util_, mx in [
             ("现役", len(inc), args.hold_inc, r0["util_i"], r0["max_i"]),
@@ -208,7 +216,8 @@ def main():
     grid = [(args.slots - k, k) for k in range(0, args.slots + 1)]
     store = {}
     for pname, pcol in [("流动性优先", "prio_liq"), ("随机优先", "prio_rand")]:
-        incv = inc.sort_values(["ts", pcol], ascending=[True, False])
+        incv = (inc.sort_values(["ts", pcol], ascending=[True, False])
+                .assign(prio=lambda d: d[pcol]))     # [R06] 统一 prio 列
         print(f"\n  ── 现役选信号优先级: {pname} ──")
         best = None
         for qi, qc in grid:

@@ -134,7 +134,16 @@ def load_symbol_ohlcv(db_path: Path, symbol: str, start: Optional[str] = None, e
             return pd.DataFrame()
 
         # 标准化 ts 为统一字符串格式
-        df["ts_dt"] = pd.to_datetime(df["ts"], utc=True)
+        # [R03 修正] 旧库 (stock_perp.db) 的 ts 是**整型毫秒**; 不带 unit 时 pandas
+        # 按纳秒解析 → 变成 1970 年 → 后续按日期过滤/去重时样本被整批丢弃。
+        _num = pd.to_numeric(df["ts"], errors="coerce")
+        if _num.notna().all():
+            _mx = float(_num.abs().max())
+            _unit = "ns" if _mx > 1e14 else ("ms" if _mx > 1e11
+                                             else ("s" if _mx > 1e9 else "ns"))
+            df["ts_dt"] = pd.to_datetime(_num, unit=_unit, utc=True)
+        else:
+            df["ts_dt"] = pd.to_datetime(df["ts"], utc=True)
         df["ts"] = df["ts_dt"].dt.strftime("%Y-%m-%d %H:%M:%S")
         for col in ["open", "high", "low", "close", "volume"]:
             df[col] = pd.to_numeric(df[col], errors="coerce")
@@ -376,37 +385,60 @@ class FactorAnalyzer:
         return self
 
     def analyze_ic(self) -> "FactorAnalyzer":
-        """计算各 Horizon 的时序与截面 IC、Rank IC、IC_IR 与 t 统计量"""
+        """计算各 Horizon 的**截面 IC 时间序列**、IC_IR 与 t 统计量
+
+        [R01 修正] 原实现把"每个标的的全时序相关系数"当作样本:
+            n = 标的数 (如 5), std 在资产之间求 → t = IC_IR × √5, df=4
+            → 自由度被严重低估 (5 标的时几乎不可能显著, 200 标的时又过度乐观)。
+        现改为标准截面口径:
+            每个时点 t 算一次**截面** Rank IC / Pearson IC → 得长度 T 的 IC 序列
+            n = T (时间序列长度), t = mean(IC_t) / std(IC_t) × √T, df = T−1
+        """
+        min_symbols = max(3, min(5, len(self.prepared_dfs)))   # 截面最少标的数
+
         for h in self.horizons:
-            all_rank_ics = []
-            all_pearson_ics = []
-
+            fwd_col = f"fwd_ret_{h}"
+            frames = []
             for sym, df in self.prepared_dfs.items():
-                valid = df[["factor", f"fwd_ret_{h}"]].dropna()
-                if len(valid) < 20:
+                if "ts_dt" not in df.columns or fwd_col not in df.columns:
                     continue
-
-                # 滚动计算每个窗口或全时序相关性
-                rank_ic = calc_spearman_rank_corr(valid["factor"], valid[f"fwd_ret_{h}"])
-                pearson_ic = calc_pearson_corr(valid["factor"], valid[f"fwd_ret_{h}"])
-
-                if not np.isnan(rank_ic):
-                    all_rank_ics.append(rank_ic)
-                if not np.isnan(pearson_ic):
-                    all_pearson_ics.append(pearson_ic)
-
-            if not all_rank_ics:
+                d = df[["ts_dt", "factor", fwd_col]].dropna()
+                if len(d) >= 20:
+                    frames.append(d)
+            if len(frames) < min_symbols:
                 continue
 
-            mean_rank_ic = float(np.mean(all_rank_ics))
-            std_rank_ic = float(np.std(all_rank_ics)) if len(all_rank_ics) > 1 else 1e-6
-            ic_ir = mean_rank_ic / (std_rank_ic + 1e-12)
-            n_samples = len(all_rank_ics)
-            t_stat = ic_ir * math.sqrt(n_samples) if n_samples > 1 else 0.0
-            p_val = t_stat_to_p_val(t_stat, max(1, n_samples - 1))
-            win_rate = float(np.mean([1.0 if x > 0 else 0.0 for x in all_rank_ics]))
+            panel = pd.concat(frames, ignore_index=True)
+            n_per_ts = panel.groupby("ts_dt")["factor"].transform("size")
+            sub = panel[n_per_ts >= min_symbols]
+            if sub.empty:
+                continue
+            key = sub["ts_dt"]
 
-            mean_pearson_ic = float(np.mean(all_pearson_ics)) if all_pearson_ics else np.nan
+            def _cross_ic(use_rank: bool) -> pd.Series:
+                """逐时点截面相关 (use_rank=True → Spearman = 对 pct-rank 求 Pearson)"""
+                a = sub["factor"].groupby(key).rank(pct=True) if use_rank else sub["factor"]
+                b = sub[fwd_col].groupby(key).rank(pct=True) if use_rank else sub[fwd_col]
+                ma, mb = a.groupby(key).transform("mean"), b.groupby(key).transform("mean")
+                cov = ((a - ma) * (b - mb)).groupby(key).mean()
+                sa = ((a - ma) ** 2).groupby(key).mean()
+                sb = ((b - mb) ** 2).groupby(key).mean()
+                return (cov / np.sqrt(sa * sb + 1e-18)).replace(
+                    [np.inf, -np.inf], np.nan).dropna()
+
+            ic_ser = _cross_ic(True)
+            pear_ser = _cross_ic(False)
+            n_samples = int(len(ic_ser))
+            if n_samples < 2:
+                continue
+
+            mean_rank_ic = float(ic_ser.mean())
+            std_rank_ic = float(ic_ser.std(ddof=1))
+            ic_ir = mean_rank_ic / (std_rank_ic + 1e-12)
+            t_stat = ic_ir * math.sqrt(n_samples)
+            p_val = t_stat_to_p_val(t_stat, n_samples - 1)
+            win_rate = float((ic_ser > 0).mean())
+            mean_pearson_ic = float(pear_ser.mean()) if len(pear_ser) else np.nan
 
             self.ic_results[h] = {
                 "horizon": h,
@@ -417,7 +449,8 @@ class FactorAnalyzer:
                 "p_value": p_val,
                 "win_rate": win_rate,
                 "pearson_ic_mean": mean_pearson_ic,
-                "sample_count": n_samples,
+                "sample_count": n_samples,          # = 截面时点数 T
+                "n_symbols": len(frames),
             }
         return self
 
@@ -511,12 +544,22 @@ class FactorAnalyzer:
         gate1_ic_pass = rank_ic >= 0.03 or rank_ic <= -0.03  # 允许反向因子
         gate1_ir_pass = abs(ic_ir) >= 0.50
         gate1_t_pass = abs(t_stat) >= 2.0
-        gate1_pass = gate1_ic_pass and gate1_ir_pass and gate1_t_pass
+        # [R02 修正] 补多空利差断言: 顶底分位必须有可测的多空收益差
+        # (IC 显著但分层无利差 = 纸面显著, 不可交易)
+        gate1_spread_pass = abs(spread_bps) >= 5.0
+        gate1_pass = (gate1_ic_pass and gate1_ir_pass
+                      and gate1_t_pass and gate1_spread_pass)
 
         # Gate 3: 低相关性对冲门禁 (与 dual_mode_1h 相关系数 < 0.30)
-        if np.isnan(self.benchmark_corr) or self.benchmark_name == self.factor_name:
-            gate3_pass = True  # 基准自身或无基准对比时放行
-            gate3_note = "基准自身或未配置有效基准序列"
+        # [R02 修正] 基准缺失时**不再静默放行**: 只有"因子自己当基准"才免检,
+        # 候选因子拿不到基准序列 → 判定为不通过 (UNKNOWN ≠ PASS)
+        if self.benchmark_name == self.factor_name:
+            gate3_pass = True
+            gate3_note = "基准自身 (无需对冲检验)"
+        elif np.isnan(self.benchmark_corr):
+            gate3_pass = False
+            gate3_note = (f"[FAIL/UNKNOWN] 基准 ({self.benchmark_name}) 序列缺失, "
+                          f"无法完成正交性检验 → 不予放行")
         else:
             gate3_pass = abs(self.benchmark_corr) < 0.30
             gate3_note = f"与基准 ({self.benchmark_name}) 相关系数 r = {self.benchmark_corr:+.3f} (门禁要求 < 0.30)"
@@ -528,6 +571,7 @@ class FactorAnalyzer:
                 "ic_ir": ic_ir,
                 "t_stat": t_stat,
                 "spread_bps": spread_bps,
+                "spread_pass": gate1_spread_pass,
             },
             "gate3": {
                 "pass": gate3_pass,

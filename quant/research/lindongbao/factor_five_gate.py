@@ -114,7 +114,9 @@ def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh
         sig["dev"] = (sig["rk"] - 0.5).abs()
         sig = (sig.sort_values("dev", ascending=False)
                .groupby("ts").head(max_symbols).drop(columns=["dev"]))
-    sig["dir"] = np.where(sig["rk"] >= 0.8, 1, -1)      # 因子自带方向
+    # [R04 修正] 方向阈值必须跟随入参 (旧版写死 0.8 → 传 0.75 时
+    # 0.75~0.80 的多头信号会被错标成做空)
+    sig["dir"] = np.where(sig["rk"] >= rk_thresh, 1, -1)   # 因子自带方向
     fee = fee_bp / 1e4
     out = []
     for row in sig.itertuples():
@@ -128,7 +130,9 @@ def trades_from_panel(panel, data, idx_map, hold, max_symbols, fee_bp, rk_thresh
         entry = float(df["open"].iloc[i + 1])
         if not np.isfinite(entry) or entry <= 0:
             continue
-        ex = min(i + 1 + hold, len(df) - 1)
+        # [R05 修正] 入场在 i+1 的开盘, 持有 hold 根 bar → 平仓价 = close[i+hold]
+        # (旧写法 i+1+hold 会跨越 hold+1 根 bar, 所有持有期被多算一根)
+        ex = min(max(i + hold, i + 1), len(df) - 1)
         r = (float(df["close"].iloc[ex]) / entry - 1.0) * d - fee
         # ⚠ date 必须归到"日" (ts 是 bar 时间戳, 含小时 → 否则日收益变成 bar 收益,
         #    组数 x8, 复利与 MDD 被严重放大)
@@ -155,7 +159,7 @@ def summarize(bt):
         return None
     daily = bt.groupby("date")["ret"].mean() * 1e4
     r = daily / 1e4
-    eq = (1 + r).cumprod()
+    eq = pd.Series(np.insert((1 + r).cumprod().to_numpy(), 0, 1.0))   # [R07]
     return {
         "n": len(bt), "per_trade": float(bt["ret"].mean()) * 1e4,
         "pt_sharpe": float(bt["ret"].mean() / (bt["ret"].std() + 1e-12)),

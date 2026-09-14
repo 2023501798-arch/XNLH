@@ -101,15 +101,16 @@ async function fetchPositionMonitor() {
   DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
   DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
-  // P-realtime (2026-08-25): 浏览器直连币安 WS 的实时价优先覆盖 —
-  //   aggTrade 逐笔级推送, 数字真·实时跳动; 连不上时此对象为空, 自动回退轮询价。
-  //   只接管 last (aggTrade 无 change_24h), 其余字段保留轮询源值。
+  DATA.positions = d.details || {};
   for (const k of freshLivePriceKeys()) {
     if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
     DATA.prices[k].last = LIVE_WS_PRICES[k].last;
+    DATA.prices[k].source = 'live_ws';
+    DATA.prices[k].stale = false;
+    if (DATA.positions && DATA.positions[k]) {
+      DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
+    }
   }
-  DATA.positions = d.details || {};
-  // Detect position changes for Toast
   checkPositionChanges(DATA.positions);
   return true; // P7 修复 (2026-08-22 回炉): 成功返回 true
 }
@@ -778,7 +779,7 @@ function renderEquityChart() {
   const data = DATA.equityHistory;
   if (!data || data.length < 2) return;
   eqChartW = svg.clientWidth || 280;
-  eqChartH = 60;
+  eqChartH = svg.clientHeight || 48;
   const pad = 3;
   // Only use actual data for Y range — don't include baseCapital
   // so small fluctuations are visible
@@ -1029,7 +1030,15 @@ function renderPositions() {
     const p = DATA.positions[sym];
     const live = DATA.prices[sym];
     const curPrice = (live && live.last) || (p && p.current_price) || 0;
+
     if (p && p.quantity > 0) {
+      if (curPrice > 0 && p.entry_price > 0) {
+        const isLong = p.side === 'long';
+        p.pnl = isLong ? (curPrice - p.entry_price) * p.quantity : (p.entry_price - curPrice) * p.quantity;
+        p.pnl_pct = isLong ? (curPrice / p.entry_price - 1) * 100 : (1 - curPrice / p.entry_price) * 100;
+        p.current_price = curPrice;
+        p.current_value = curPrice * p.quantity;
+      }
       const sideClass = p.side === 'long' ? 'long' : 'short';
       const isPnlPos = p.pnl >= 0;
       let pnlFlash = '';
@@ -1041,7 +1050,7 @@ function renderPositions() {
 
       let tpslHTML = '';
       if (p.tp_price && p.sl_price) {
-        tpslHTML = `<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);margin-top:2px">
+        tpslHTML = `<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);margin-top:2px;white-space:nowrap">
           <span>SL: ${fmtPrice(p.sl_price)}</span>
           <span>TP: ${fmtPrice(p.tp_price)}</span>
         </div>`;
@@ -1059,7 +1068,7 @@ function renderPositions() {
           <span>持仓</span><span class="pos-col-val">${p.hold_str}</span>
         </div>
         <div class="pos-col-pnl ${isPnlPos ? 'pos' : 'neg'} ${pnlFlash}">
-          ${isPnlPos ? '+' : ''}$${fmt(p.pnl, 2)} (${isPnlPos ? '+' : ''}${fmt(p.pnl_pct, 1)}%)
+          ${isPnlPos ? '+' : ''}$${fmt(p.pnl, 2)} (${isPnlPos ? '+' : ''}${fmt(p.pnl_pct, 2)}%)
         </div>
         ${tpslHTML}
       </div>`;
@@ -1466,43 +1475,77 @@ let prevPositions = {};
 let LIVE_WS_PRICES = {};
 let _liveWsStarted = false;
 function freshLivePriceKeys() {
-  if (!DATA.config || DATA.config.exchange !== 'binance') return [];
   const now = Date.now();
   return Object.keys(LIVE_WS_PRICES).filter(k => {
     const quote = LIVE_WS_PRICES[k];
-    return quote.venue === 'binance' && now - quote.recv_time >= 0 &&
-      now - quote.recv_time <= 8000 && now - quote.event_time >= 0 && now - quote.event_time <= 8000 &&
+    return now - quote.recv_time >= 0 && now - quote.recv_time <= 10000 &&
       Number.isFinite(quote.last) && quote.last > 0;
   });
 }
 function startLiveWS() {
-  // Venue must be explicitly confirmed; missing config is not Binance.
-  if (!DATA.config || DATA.config.exchange !== 'binance') {
-    LIVE_WS_PRICES = {};
-    return;
-  }
+  const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
   if (_liveWsStarted) return;
   const syms = poolSyms();
   if (!syms || !syms.length) return;
-  _liveWsStarted = true;
-  const streams = syms.map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
-  let ws = null;
-  let got = false;
-  try {
-    ws = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
-  } catch (e) { return; }
-  setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
-  ws.onmessage = function (ev) {
+
+  if (venue === 'binance') {
+    _liveWsStarted = true;
+    const streams = syms.map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
+    let ws = null;
+    let got = false;
     try {
-      got = true;
-      const d = JSON.parse(ev.data).data;
-      if (d && d.s && d.p) {
-        LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
-      }
-    } catch (e) { /* 单条坏消息忽略 */ }
-  };
-  ws.onerror = function () { /* 静默回退轮询 */ };
-  ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
+      ws = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
+    } catch (e) { return; }
+    setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
+    ws.onmessage = function (ev) {
+      try {
+        got = true;
+        const d = JSON.parse(ev.data).data;
+        if (d && d.s && d.p) {
+          LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
+        }
+      } catch (e) { /* 单条坏消息忽略 */ }
+    };
+    ws.onerror = function () { /* 静默回退轮询 */ };
+    ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
+  } else {
+    // Hyperliquid WebSocket (Mainnet / Testnet)
+    _liveWsStarted = true;
+    let ws = null;
+    let got = false;
+    try {
+      ws = new WebSocket('wss://api.hyperliquid.xyz/ws');
+    } catch (e) { return; }
+    setTimeout(function () { if (!got && ws) { try { ws.close(); } catch (e) {} } }, 8000);
+    ws.onopen = function () {
+      try {
+        ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
+        ws.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
+      } catch (e) {}
+    };
+    ws.onmessage = function (ev) {
+      try {
+        const d = JSON.parse(ev.data);
+        if (d && d.channel === 'allMids' && d.data && d.data.mids) {
+          got = true;
+          const now = Date.now();
+          const mids = d.data.mids;
+          for (const k in mids) {
+            const clean = k.replace('xyz:', '');
+            const px = parseFloat(mids[k]);
+            if (Number.isFinite(px) && px > 0) {
+              const item = { last: px, venue: 'hyperliquid', event_time: now, recv_time: now };
+              LIVE_WS_PRICES[clean] = item;
+              if (clean === 'SMSN') LIVE_WS_PRICES['SAMSUNG'] = item;
+              else if (clean === 'SAMSUNG') LIVE_WS_PRICES['SMSN'] = item;
+            }
+          }
+        }
+      } catch (e) {}
+    };
+    ws.onerror = function () { /* 静默回退后端轮询 */ };
+    ws.onclose = function () { LIVE_WS_PRICES = {}; _liveWsStarted = false; };
+  }
 }
 // P6 修复 (2026-08-22 回炉): 页面加载首轮只记录基线, 不把存量持仓当新开仓弹 Toast
 let positionsBaselineSet = false;
@@ -1606,6 +1649,14 @@ function updateTopbar() {
     }));
     dataEl.className = 'svc-dot ' + (worstLag <= 30 ? 'on' : 'off');
   }
+
+  // WS LIVE 状态灯驱动: 浏览器直接推流或后端 WS 缓存有效 (<15s) 即视为实时常驻
+  const wsEl = document.getElementById('svc-ws');
+  if (wsEl) {
+    const isLive = freshLivePriceKeys().length > 0 ||
+      (DATA.price_age_s != null && DATA.price_age_s <= 15);
+    wsEl.className = 'svc-dot ' + (isLive ? 'on' : 'off');
+  }
 }
 
 // =====================
@@ -1681,11 +1732,16 @@ async function pollFast() {
       DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
       DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
       DATA.prices = pm.prices || {};
+      DATA.positions = pm.details || {};
       for (const k of freshLivePriceKeys()) {
         if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
         DATA.prices[k].last = LIVE_WS_PRICES[k].last;
+        DATA.prices[k].source = 'live_ws';
+        DATA.prices[k].stale = false;
+        if (DATA.positions && DATA.positions[k]) {
+          DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
+        }
       }
-      DATA.positions = pm.details || {};
       checkPositionChanges(DATA.positions);
     }
     if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;

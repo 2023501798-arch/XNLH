@@ -58,7 +58,7 @@ def stats(ser, label):
     if len(ser) < 5:
         return None
     r = ser / 1e4
-    eq = (1 + r).cumprod()
+    eq = pd.Series(np.insert((1 + r).cumprod().to_numpy(), 0, 1.0))   # [R07]
     return {
         "label": label, "n": len(ser),
         "mean_bp": float(ser.mean()),
