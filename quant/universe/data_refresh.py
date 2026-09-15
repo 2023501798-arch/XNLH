@@ -179,34 +179,56 @@ def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
     watcher = FeedWatcher()
     resolver = get_symbol_resolver()
 
-    for i, sym in enumerate(symbols, 1):
+    # ── T-66 (2026-09-15): 并发拉取 ────────────────────────────────────────
+    # 原实现串行逐个 + 每标的 sleep(0.05) + 每标的独立 commit, 全宇宙标的实测
+    # 需 5~10 分钟, 网络抖动时更久。三个瓶颈同时作用:
+    #   ① 串行 —— N 个标的的 RTT 线性累加;
+    #   ② 每标的 commit —— N 次 fsync;
+    #   ③ 无响应标的吃满 timeout×重试 且**阻塞整个队列** (最坏单标的 8s×2)。
+    # 改为 6 线程并发做网络 IO + 单事务落库 (SQLite 写仍由主线程串行, 不跨线程用连接)。
+    # 并发度依据: HL `candleSnapshot` weight=2, 限频 1200 weight/min →
+    # 6 worker 理论上限 ≈ 360 req/min, 安全裕量 >3x; 429/418 仍走既有 Retry-After 退避。
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+
+    def _pull_one(sym):
+        """线程池 worker: 只做网络 IO, 不触碰 sqlite 连接 (SQLite 非线程安全)。"""
         try:
             # T-28: 周频 cron 间隔 168h, 72h 窗会留下 96h/周 的永久数据洞且 assert_fresh
             # (只看 MAX(ts)) 对中段空洞失明 — 200h 覆盖 168h + 32h 裕量, 与割接 backfill 口径一致
-            candles = watcher.fetch_candles(sym, hours=200)
-            if not candles:
-                continue
-            hl_sym = resolver.to_hl_symbol(sym)
-            clean_sym = resolver.from_hl_symbol(sym)
-            rows_to_insert = []
-            for c in candles:
-                rows_to_insert.append((c['ts'], hl_sym, c['open'], c['high'], c['low'], c['close'], c['volume']))
-                if hl_sym != clean_sym:
-                    rows_to_insert.append((c['ts'], clean_sym, c['open'], c['high'], c['low'], c['close'], c['volume']))
+            return sym, watcher.fetch_candles(sym, hours=200), None
+        except Exception as e:  # noqa: BLE001 — 单标的失败不应拖垮整批
+            return sym, None, f"{type(e).__name__}: {str(e)[:50]}"
 
-            conn.executemany(
-                'INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume) '
-                'VALUES (?, ?, ?, ?, ?, ?, ?)',
-                rows_to_insert
-            )
-            conn.commit()
-            total_new += len(candles)
-            if verbose and (i % 20 == 0 or i == len(symbols)):
-                print(f"  [HL Refresh] {i}/{len(symbols)} 标的, 累计新增 {total_new} 根")
-            time.sleep(0.05)
-        except Exception as e:
-            failed.append((sym, f"{type(e).__name__}: {str(e)[:50]}"))
-            time.sleep(0.2)
+    pulled = []
+    with ThreadPoolExecutor(max_workers=6) as ex:
+        futs = [ex.submit(_pull_one, s) for s in symbols]
+        for done, fut in enumerate(as_completed(futs), 1):
+            sym, candles, err = fut.result()
+            if err:
+                failed.append((sym, err))
+            elif candles:
+                pulled.append((sym, candles))
+            if verbose and (done % 25 == 0 or done == len(symbols)):
+                print(f"  [HL Refresh] {done}/{len(symbols)} 标的已拉取 ({len(pulled)} 只有新数据)")
+
+    batch_rows = []
+    for sym, candles in pulled:
+        hl_sym = resolver.to_hl_symbol(sym)
+        clean_sym = resolver.from_hl_symbol(sym)
+        for c in candles:
+            batch_rows.append((c['ts'], hl_sym, c['open'], c['high'], c['low'], c['close'], c['volume']))
+            if hl_sym != clean_sym:
+                batch_rows.append((c['ts'], clean_sym, c['open'], c['high'], c['low'], c['close'], c['volume']))
+        total_new += len(candles)
+    if batch_rows:
+        conn.executemany(
+            'INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume) '
+            'VALUES (?, ?, ?, ?, ?, ?, ?)',
+            batch_rows
+        )
+    conn.commit()  # 单次提交 (原为每标的 fsync 一次)
+    if verbose:
+        print(f"  [HL Refresh] 落库完成: {len(batch_rows)} 行 / {len(pulled)} 标的 (单事务)")
 
     conn.close()
     if failed and verbose:
@@ -308,10 +330,10 @@ def main():
     listed = None
     try:
         listed = _fetch_listed_symbols()
-        print(f'fapi TRADING 标的: {len(listed)}')
+        print(f'HL 在市标的: {len(listed)}')  # T-66: 源已切 hl_meta.json, 不再走币安 fapi
     except Exception as e:
         # 获取失败不豁免任何人 — 保守方向 (宁可多报陈旧, 不可漏报)
-        print(f'WARNING: exchangeInfo 获取失败, 本次无退市豁免: {e}')
+        print(f'WARNING: hl_meta/universe 获取失败, 本次无退市豁免: {e}')
     if not check_only:
         n, failed = refresh_stock_perp(listed=listed)
         print(f'refresh 完成: 新增 {n} 根, 失败 {len(failed)} 标的')
@@ -320,7 +342,7 @@ def main():
 
 
 # ===== alpha_os 全宇宙增量拉新 (2026-09-03, BREADTH_GATE 部署缺口) =====
-# alpha_os.db 是面包度门禁的数据源 (206 全 TRADIFI 宇宙, 含币/商品/杠杆基,
+# alpha_os.db 是面包度门禁的数据源 (分库后为纯 HL HIP-2 股票宇宙,
 # 与选股 stock_perp 的 144 股票型口径互补)。原建设者 master_fetch.py 为手动
 # 全量脚本, 无调度 — 宇宙数据曾冻结 9 天 + 被引擎 5 标的实时写入污染。
 # 本函数挂入 run_daily step15, 每周二选股前顺手保鲜, 与 stock_perp 同一套

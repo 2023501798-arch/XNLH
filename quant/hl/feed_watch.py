@@ -37,6 +37,22 @@ _DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 # 构造期校验, 阻断任何指向内网/环回/云元数据的重定向或误配置
 _ALLOWED_API_HOSTS = ("api.hyperliquid.xyz", "api.hyperliquid-testnet.xyz")
 
+# T-66 (2026-09-15): DNS 解析缓存 —— 原实现**每个标的、每次重试**都同步调用
+# gethostbyname; 全宇宙标的 × 最多 3 次尝试 = 数百次 DNS 往返 (TUN 透明代理
+# 环境下每次 10~100ms, 合计可白等数十秒)。api_url 在进程生命周期内固定不变,
+# 解析结果可安全缓存 —— DNS rebinding 防护语义不变, 仍由 _is_forbidden_ip
+# 对**解析出的 IP** 做私网/环回判定 (缓存的是解析结果, 不是校验结论)。
+_DNS_CACHE: Dict[str, str] = {}
+
+
+def _resolve_host_cached(hostname: str) -> str:
+    """解析主机名为 IP, 同进程内同域名只解析一次。"""
+    ip = _DNS_CACHE.get(hostname)
+    if ip is None:
+        ip = socket.gethostbyname(hostname)
+        _DNS_CACHE[hostname] = ip
+    return ip
+
 
 class FeedWatcher:
     """Hyperliquid 实时 K 线同步与保鲜检查器"""
@@ -86,10 +102,13 @@ class FeedWatcher:
                 if _u.scheme != 'https' or (_u.hostname or '') not in _ALLOWED_API_HOSTS:
                     raise ValueError(f'[Feed Watch] api_url 未通过白名单校验: {self.api_url}')
                 from quant.hl.client import _is_forbidden_ip
-                _ip = ipaddress.ip_address(socket.gethostbyname(_u.hostname))
+                # T-66: 走 DNS 缓存 (原为每标的每重试一次同步解析); timeout 12s→8s ——
+                # 1H K 线响应正常 <1s, 8s 已是 8 倍裕量, 而超时值直接决定坏标的的
+                # 最坏拖尾 (并发化后不再阻塞全局, 但仍直接影响单批完成时间)。
+                _ip = ipaddress.ip_address(_resolve_host_cached(_u.hostname))
                 if _is_forbidden_ip(_ip):
                     raise ValueError(f'[Feed Watch] 解析到非公网地址, 拒绝请求: {_ip}')
-                resp = requests.post(self.api_url, json=payload, timeout=12.0)
+                resp = requests.post(self.api_url, json=payload, timeout=8.0)
                 if resp.status_code == 200:
                     raw_data = resp.json()
                     break

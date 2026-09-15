@@ -384,17 +384,15 @@ def main():
     ok &= ssh(f'rm -rf {REMOTE_ROOT}/quant/trading/__pycache__ {REMOTE_ROOT}/quant/data/__pycache__')
 
     if args.full:
-        # 打回项修复 (2026-08-23 验收): 本地上传源 alpha_os 停在 08-18, 直接重启会让
-        # 200 根信号窗含 ~3 天空洞 (EMA/ATR 静默错)。上库后先在服务器全量补新再过门槛。
-        print('  [--full] 服务器 master_fetch 全量补新 alpha_os (全部 TRADIFI 标的 x 15m/1h/1d)...')
-        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python quant/data/master_fetch.py fetch'):
-            print('!! master_fetch 失败 — 中止: 不重启服务 (fail-closed)')
-            return 1
-        # 选股数据保鲜 (2026-08-23): 本地被币安地域屏蔽刷不了 stock_perp,
-        # 服务器可达 fapi — 部署时刷一次 + 断言, 之后每周二 cron 的 run_daily 自动续鲜
-        print('  [--full] 服务器 stock_perp 拉新 + 新鲜度断言 (选股数据主源)...')
+        # T-66 (2026-09-15): 删除 master_fetch 步骤 —— 该脚本 100% 指向币安 fapi
+        # (`fapi.binance.com/fapi/v1/klines` + 写入已于 09-14 分库冻结为只读归档的
+        # `binance_tradifi.db`)。每次 --full 都拉数百个币安标的 × 3 个周期, 对现役
+        # HL 生产链路零贡献, 却是部署耗时的大头 (用户实测 "部署 20 分钟没完")。
+        # 保留: 选股行情拉新 (数据源已切 HL `hl_meta.json`, 且 data_refresh 内部
+        # 已由串行改并发 → 全宇宙从 5~10 分钟降至 ~1 分钟)。
+        print('  [--full] 服务器选股行情拉新 + 新鲜度断言 (HL 主源)...')
         if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python -m quant.universe.data_refresh'):
-            print('!! stock_perp 拉新/断言失败 — 中止: 不重启服务 (fail-closed)')
+            print('!! 行情拉新/断言失败 — 中止: 不重启服务 (fail-closed)')
             return 1
         print('  [--full] 新鲜度门槛: 交易池标的 1H 数据必须 ≤24h ...')
         if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python quant/scripts/_server_freshness_gate.py'):
