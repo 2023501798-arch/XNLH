@@ -282,9 +282,10 @@ pub fn backtest_symbol_window(
     full_bars.extend_from_slice(warmup_slice);
     full_bars.extend_from_slice(&window_bars);
 
-    // 4. 生成双模态信号 (hold_hours=3, wick=0.38, body=0.55)
+    // 4. 生成开盘真突破信号 (hold_hours=3, wick=0.38, body=0.55, 纯 Mode B)
+    //    enable_sweep=false 与 presets.DUAL_MODE_V20_SIGNAL 默认口径保持一致。
     let base_sym = symbol.replace("USDT", "");
-    let sig_res = build_dual_mode_opening_signal(&base_sym, &full_bars, 3, 0.38, 0.55);
+    let sig_res = build_dual_mode_opening_signal(&base_sym, &full_bars, 3, 0.38, 0.55, false);
     if sig_res.signals.len() < 10 {
         return None;
     }

@@ -39,10 +39,16 @@ DUAL_MODE_V20 = dict(
 )
 
 # 信号层冻结参数 (build_dual_mode_opening_signal 的 kwargs)
+# enable_sweep=False: Mode A 插针洗盘已退役。HL 基线实测 (2026-09-15):
+#   含 Mode A 138 笔 / +21.21% / MDD -8.62% / PF 1.53 / WR 51.4%
+#   纯 Mode B  76 笔 / +20.09% / MDD -5.73% / PF 1.99 / WR 57.9%
+#   即 62 笔插针单只换来 ~1.1pp 收益, 却让回撤恶化 2.9pp。
+# 保留槽位是为了让参数指纹能区分"含 Mode A"与"纯 Mode B"两种历史口径。
 DUAL_MODE_V20_SIGNAL = dict(
     hold_hours=3,
     wick_threshold=0.38,
     body_threshold=0.55,
+    enable_sweep=False,
 )
 
 def build_param_hash(engine=None, signal=None):
@@ -58,10 +64,14 @@ def build_param_hash(engine=None, signal=None):
     payload = json.dumps({'engine': e, 'signal': s}, sort_keys=True,
                          separators=(',', ':'), allow_nan=False)
     digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:12]
+    # T-52 后续: 指纹格式串必须覆盖 enable_sweep 槽位, 否则"含 Mode A"的历史账本
+    # 与"纯 Mode B"的新账本会得到逐字符相同的指纹, 溯源链断裂。
+    # .get() 兜底保证旧格式 signal dict 调用方仍可生成指纹。
     return (f"dm1h_h{s['hold_hours']:g}_w{s['wick_threshold'] * 100:g}"
             f"_b{s['body_threshold'] * 100:g}_sl{e['fixed_sl'] * 100:g}"
             f"_ts{e['trailing_sl'] * 1000:g}_tp{e['take_profit'] * 100:g}"
-            f"_{e['leverage']:g}x_rb{int(e['reentry_block'])}_{digest}")
+            f"_{e['leverage']:g}x_rb{int(e['reentry_block'])}"
+            f"_sw{int(s.get('enable_sweep', False))}_{digest}")
 
 
 PARAM_HASH = build_param_hash()

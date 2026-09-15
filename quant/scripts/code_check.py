@@ -9,6 +9,10 @@ Code Check — 一键代码检验门禁 (git 前必跑)
   5. PARAM_AUDIT 白盒参数一致性与跨端同源审计 (T-14 杜绝默认值断链)
   6. TESTS       pytest quant/tests (真测试套件)
   7. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
+  8. RUST_PARITY Python vs Rust 双引擎逐笔物理同源对账 compare_rust_py.py
+                 (2026-09-15 新增: Mode A 退役只改了 Python 侧, Rust 侧未同步,
+                  导致 1103 处逐笔分叉却在 8/8 全绿门禁下潜伏 — 此门禁封堵该盲区。
+                  失败时请先确认已 cargo build --release)
 """
 import ast
 import os
@@ -99,6 +103,20 @@ def check_integration():
     record('INTEGRATION', ok and '0 FAIL' in out, line[0].strip() if line else out[-80:])
 
 
+def check_rust_parity():
+    """Python vs Rust 双引擎逐笔物理同源 (Rust 源码改动后必须先 cargo build --release)。
+
+    背景: 2026-09-15 Mode A 退役提交只改了 Python signal_builder, Rust signal-builder
+    仍是双模态, compare_rust_py 报 1103 处差异, 而当时 8/8 门禁全绿 — 该对账不在门禁内。
+    """
+    ok, out = sh(f'"{sys.executable}" quant/scripts/compare_rust_py.py')
+    line = [l for l in out.splitlines() if 'RESULT' in l]
+    detail = line[0].strip() if line else out[-80:]
+    if ok and '0 discrepancies' not in out:
+        detail += ' | 提示: Rust 源码改动后需先 cargo build --release'
+    record('RUST_PARITY', ok and '0 discrepancies' in out, detail)
+
+
 def _q(db, sql, params=()):
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
@@ -178,6 +196,7 @@ if __name__ == '__main__':
     check_tests()
     check_parity_contract()
     check_integration()
+    check_rust_parity()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]
     print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"

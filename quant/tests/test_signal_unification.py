@@ -46,6 +46,7 @@ def test_presets_signal_params_match_builder_defaults():
     assert sig.parameters['hold_hours'].default == DUAL_MODE_V20_SIGNAL['hold_hours']
     assert sig.parameters['wick_threshold'].default == DUAL_MODE_V20_SIGNAL['wick_threshold']
     assert sig.parameters['body_threshold'].default == DUAL_MODE_V20_SIGNAL['body_threshold']
+    assert sig.parameters['enable_sweep'].default == DUAL_MODE_V20_SIGNAL['enable_sweep']
 
 
 def test_builder_output_schema():

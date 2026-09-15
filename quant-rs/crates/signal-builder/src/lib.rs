@@ -46,6 +46,7 @@ pub fn build_dual_mode_opening_signal(
     hold_hours: usize,
     wick_threshold: f64,
     body_threshold: f64,
+    enable_sweep: bool,
 ) -> SignalResult {
     let n = bars.len();
     if n == 0 {
@@ -124,14 +125,22 @@ pub fn build_dual_mode_opening_signal(
                 let prev_lower_wick_ratio = (prev_bar.open.min(prev_bar.close) - prev_bar.low) / prev_range;
                 let prev_upper_wick_ratio = (prev_bar.high - prev_bar.open.max(prev_bar.close)) / prev_range;
 
-                // Mode A: Liquidity Sweep
-                let is_bull_sweep = (cur_lower_wick_ratio > wick_threshold || prev_lower_wick_ratio > wick_threshold)
-                    && (cur_bar.close > ema_21[idx])
-                    && (cur_bar.close > cur_bar.open);
-
-                let is_bear_sweep = (cur_upper_wick_ratio > wick_threshold || prev_upper_wick_ratio > wick_threshold)
-                    && (cur_bar.close < ema_21[idx])
-                    && (cur_bar.close < cur_bar.open);
+                // Mode A: Liquidity Sweep (插针洗盘, 默认停用)
+                // 与 Python signal_builder.build_dual_mode_opening_signal 同构:
+                // enable_sweep=false 时强制双 False, 仅保留 Mode B 放量真突破。
+                let (is_bull_sweep, is_bear_sweep) = if enable_sweep {
+                    let bull = (cur_lower_wick_ratio > wick_threshold
+                        || prev_lower_wick_ratio > wick_threshold)
+                        && (cur_bar.close > ema_21[idx])
+                        && (cur_bar.close > cur_bar.open);
+                    let bear = (cur_upper_wick_ratio > wick_threshold
+                        || prev_upper_wick_ratio > wick_threshold)
+                        && (cur_bar.close < ema_21[idx])
+                        && (cur_bar.close < cur_bar.open);
+                    (bull, bear)
+                } else {
+                    (false, false)
+                };
 
                 // Mode B: Clean Breakout
                 let is_bull_break = (cur_bar.close > range_high)

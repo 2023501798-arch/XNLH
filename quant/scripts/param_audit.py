@@ -120,6 +120,9 @@ def run_audit() -> bool:
 
         ok_eng_alpha_body = abs(engine.alpha.body_threshold - 0.55) < 1e-6
         record("ENGINE_INJECT_ALPHA_BODY", ok_eng_alpha_body, f"engine.alpha.body_threshold={engine.alpha.body_threshold} (期望: 0.55)")
+
+        ok_eng_alpha_sweep = engine.alpha.enable_sweep is False
+        record("ENGINE_INJECT_ALPHA_SWEEP", ok_eng_alpha_sweep, f"engine.alpha.enable_sweep={engine.alpha.enable_sweep} (期望: False, Mode A 已退役)")
     except Exception as e:
         record("TRADING_ENGINE_AUDIT", False, f"TradingEngine 实例化异常: {e}")
 
@@ -153,6 +156,12 @@ def run_audit() -> bool:
 
     parity_body = abs(fp["body_threshold"] - DUAL_MODE_V20_SIGNAL["body_threshold"]) < 1e-6
     record("PARITY_SIGNAL_BODY", parity_body, f"real={fp['body_threshold']} == bt={DUAL_MODE_V20_SIGNAL['body_threshold']}")
+
+    # Mode A 开关跨端对齐 (实盘 factor_params vs 回测 presets): 必须同时为 False,
+    # 否则实盘跑纯 Mode B 而回测含 Mode A (或反之), 物理同源立即断裂。
+    parity_sweep = bool(fp.get("enable_sweep", False)) == bool(DUAL_MODE_V20_SIGNAL.get("enable_sweep", False))
+    record("PARITY_SIGNAL_SWEEP", parity_sweep,
+           f"real={fp.get('enable_sweep', False)} == bt={DUAL_MODE_V20_SIGNAL.get('enable_sweep', False)} (Mode A 开关)")
 
     # 汇总
     print("-" * 78)

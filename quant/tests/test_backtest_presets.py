@@ -28,8 +28,10 @@ def test_p1_frozen_values_pinned():
         max_hold=3, bar_hours=1.0, bars_per_year=8760,
         reentry_block=True), '引擎冻结参数被改动! 需重跑 108 组扫描 + shadow 全流程'
     assert DUAL_MODE_V20_SIGNAL == dict(
-        hold_hours=3, wick_threshold=0.38, body_threshold=0.55), '信号冻结参数被改动!'
-    assert PARAM_HASH.startswith('dm1h_h3_w38_b55_sl3_ts15_tp8_2x_rb1_')
+        hold_hours=3, wick_threshold=0.38, body_threshold=0.55,
+        enable_sweep=False), '信号冻结参数被改动!'
+    # Mode A 退役后指纹必须带 _sw0 (含 Mode A 的历史账本为 _sw1, 两者不可混淆)
+    assert PARAM_HASH.startswith('dm1h_h3_w38_b55_sl3_ts15_tp8_2x_rb1_sw0_')
     assert len(PARAM_HASH.rsplit('_', 1)[1]) == 12
 
 

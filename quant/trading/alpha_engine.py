@@ -35,6 +35,8 @@ class AlphaEngine:
         self.hold_hours = self.factor_params.get('hold_hours', 3)
         self.wick_threshold = self.factor_params.get('wick_threshold', 0.38)
         self.body_threshold = self.factor_params.get('body_threshold', 0.55)
+        # Mode A 插针洗盘开关: 显式属性化以便 param_audit 白盒审计 (默认 False = 纯 Mode B)
+        self.enable_sweep = self.factor_params.get('enable_sweep', False)
 
         # 最小历史 bar 数量
         factor = FactorRegistry.get(self.factor_name)
@@ -71,6 +73,7 @@ class AlphaEngine:
                 'hold_hours': self.hold_hours,
                 'wick_threshold': self.wick_threshold,
                 'body_threshold': self.body_threshold,
+                'enable_sweep': self.enable_sweep,
                 **(self.factor_params or {})
             }
             return factor.compute_signal(symbol, ohlcv, params=params)

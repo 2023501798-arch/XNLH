@@ -227,7 +227,8 @@ fn main() -> Result<()> {
             eprintln!("警告: {} 数据不足 50 根，跳过", sym);
             continue;
         }
-        let sig_res = build_dual_mode_opening_signal(sym, &bars, 3, 0.38, 0.55);
+        // 纯 Mode B (enable_sweep=false), 与 Python presets 默认口径对齐
+        let sig_res = build_dual_mode_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
         all_bars.insert(sym.clone(), bars);
         all_signals.insert(sym.clone(), sig_res.signals);
     }
