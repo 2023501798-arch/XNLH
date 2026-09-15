@@ -161,7 +161,14 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
     above_kept = above & keep_mask
     raw = ((above_kept.sum(axis=1) / n_elig.clip(lower=1))).where(n_elig > 10)
     b = raw.where((n_raw_elig >= min_sym_gate) & (n_elig >= eff_min_symbols) & (cov >= MIN_COVERAGE)).dropna()
-    ref = raw.shift(LOOKBACK_DAYS).reindex(b.index)
+    # 触发基准 ref: "7 天前的 B" → "7 日内最高 B" (2026-09-15 口径修订)。
+    # 原口径隐含"渐进下跌"假设: 需 B 在 45~55% 高位区间停留, 同时 7 日跌幅累积到 -10pp。
+    # 断崖行情下该假设失效 — 单日跌幅可超过触发区宽度(45~55% 仅 10pp 宽), B 直接跨过整个
+    # 区间: 2026-09 云端实证 09-10 B=49.1% 而 7 日前仅 38.5% → drop=+10.6pp (判为"上涨");
+    # 09-12 drop=-8.5pp (差 1.5pp); 09-13 起 B<45% → 条件①失效。整段暴跌(66%→31%)被完整
+    # 跳过、门禁全程 OFF, 09-14 三笔做空止损 -18.674 USDC。改为相对 7 日内高点后 09-10
+    # 即触发 (drop=-17.0pp)。min_periods=LOOKBACK_DAYS: 不足 7 天的头部不判 (保守)。
+    ref = b.rolling(LOOKBACK_DAYS, min_periods=LOOKBACK_DAYS).max()
     return b, ref, n_elig, data_end
 
 
@@ -186,6 +193,8 @@ def _resolve(post):
 def scan_cycles(b, ref):
     """门禁状态机: 触发 → (B 跌破 30%) → 首升 → 次日恢复。
 
+    ref 语义 (由 load_breadth 提供): **7 日内最高 B** (2026-09-15 口径修订),
+    故触发判据为 "B 仍 >=45% 且自 7 日内高点回撤 >=10pp 且 B <=55%" — 可捕捉断崖急坠。
     每个触发日独立解算恢复点 (只依赖其后 B 路径), 再顺序合并:
     落在上一活跃周期内的延续触发 = 同一轮灾难, 不另开周期 (周期起点取首触发日)。
     返回周期列表 [{trigger, below, rise, resume, min_b}]; resume=None 即持续中。
@@ -227,6 +236,9 @@ def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
              'FAIL' — 数据不足/覆盖率不够, 本次不可判 (fail-closed, 保留上周状态)
       new_trigger: 检查日当日是否新触发 (三条规则全中)
       needs_human: 活跃周期超 7 天无恢复 ("门禁只保一次" 条款, 需人工重判)
+
+    注: 返回键 'b_ref_7d' 保留名称以向后兼容 (引擎镜像/面板消费者),
+        其值自 2026-09-15 起语义为 "7 日内最高 B" (原为 "7 天前的 B")。
     """
     res = {'asof': None, 'day': None, 'n_elig': 0, 'b_now': None,
            'b_ref_7d': None, 'drop_pp': None, 'new_trigger': False,
@@ -290,7 +302,7 @@ def main():
         if res['state'] == 'FAIL':
             print(f"  [FAIL] 面包度不可判: {res['reason']} — 不写库 (fail-closed, 保留现有状态)")
             return
-        print(f"  day={res['day']} | B={res['b_now'] * 100:.0f}% (7d {res['b_ref_7d'] * 100:.0f}%, "
+        print(f"  day={res['day']} | B={res['b_now'] * 100:.0f}% (7日内高点 {res['b_ref_7d'] * 100:.0f}%, "
               f"{res['drop_pp']:+.0f}pp) | 状态: {res['state']} | 当日新触发: {res['new_trigger']}")
         if res['cycle']:
             c = res['cycle']
@@ -349,12 +361,12 @@ def main():
     print("=" * 64)
     print(f"  数据截止: {data_end} | 检查日: {day.date()} | 合格标的: {int(n_elig.get(day, 0))}")
     if pd.isna(b_now) or pd.isna(b_past):
-        print("  [FAIL] 面包度数据不足 (需当日与 7 天前均有有效值)")
+        print("  [FAIL] 面包度数据不足 (需当日与 7 日内高点均有有效值)")
         return
     drop = b_now - b_past
-    print(f"  B_now  = {b_now * 100:.0f}%   (7 天前 {b_past * 100:.0f}%, 变化 {drop * 100:+.0f}pp)")
+    print(f"  B_now  = {b_now * 100:.0f}%   (7 日内高点 {b_past * 100:.0f}%, 回撤 {drop * 100:+.0f}pp)")
     print(f"  条件①  B_now >= 45%        : {'✓' if b_now >= B_TREND else '✗'}")
-    print(f"  条件②  7d 变化 <= -10pp    : {'✓' if drop <= -DROP_PP else '✗'}")
+    print(f"  条件②  7日内回撤 <= -10pp  : {'✓' if drop <= -DROP_PP else '✗'}")
     print(f"  条件③  B_now <= 55% (depth): {'✓' if b_now <= B_DEEP else '✗'}")
     trigger = b_now >= B_TREND and drop <= -DROP_PP and b_now <= B_DEEP
     print("-" * 64)
