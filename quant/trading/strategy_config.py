@@ -212,7 +212,7 @@ CURRENT_VERSION = StrategyVersion(
         'wick_threshold': 0.38,
         'body_threshold': 0.55,
         # Mode A 插针洗盘退役 (2026-09-15): 显式声明而非依赖函数默认值,
-        # 使实盘配置与 presets.DUAL_MODE_V20_SIGNAL 可在 param_audit 中逐项对齐。
+        # 使实盘配置与 presets.BREAKOUT_V20_SIGNAL 可在 param_audit 中逐项对齐。
         'enable_sweep': False,
         'timeframe': '1h',
         'session': '13:00-20:00 UTC (美股开盘), 入场窗 14-16 点',

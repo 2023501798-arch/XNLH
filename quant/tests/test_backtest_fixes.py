@@ -116,16 +116,16 @@ def test_b03_funding_boundary_count():
 
 
 # ────────────────────────────────────────────────────────────
-#  B1-1: 信号源物理同源 (实盘 build_dual_mode_opening_signal 因果性)
+#  B1-1: 信号源物理同源 (实盘 build_breakout_opening_signal 因果性)
 # ────────────────────────────────────────────────────────────
 
 def test_b11_live_signal_builder_is_causal():
     """实盘唯一信号函数必须通过因果性探针 (防止未来改动引入前视)。
 
     2026-08-16 重写: 旧版针对已弃用的 OI 时代 build_signal(sym, ohlcv, oi)；
-    现改用冻结的 dual_mode 信号函数 + backtest.engine 的标准因果性探针。
+    现改用冻结的 breakout 信号函数 + backtest.engine 的标准因果性探针。
     """
-    from trading.signal_builder import build_dual_mode_opening_signal
+    from trading.signal_builder import build_breakout_opening_signal
     from backtest.engine import check_signal_causality
 
     rng = np.random.default_rng(3)
@@ -143,9 +143,9 @@ def test_b11_live_signal_builder_is_causal():
         'volume': rng.uniform(1e3, 1e5, n),
     })
 
-    sig_fn = lambda d: build_dual_mode_opening_signal('TEST', d, hold_hours=3)
+    sig_fn = lambda d: build_breakout_opening_signal('TEST', d, hold_hours=3)
     assert check_signal_causality(sig_fn, ohlcv), \
-        'build_dual_mode_opening_signal 出现前视行为!'
+        'build_breakout_opening_signal 出现前视行为!'
 
     # 探针自身有效性: 篡改后前部信号必须真的可比 (信号函数在合成数据上应能出信号)
     base = sig_fn(ohlcv.copy())

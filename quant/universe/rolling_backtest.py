@@ -46,8 +46,8 @@ if _PROJECT_DIR not in sys.path:
     sys.path.insert(0, _PROJECT_DIR)
 
 from quant.backtest.engine import SLTPEngine
-from quant.backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.trading.factor_base import FactorRegistry
 import quant.trading.factors  # 自动注册所有可用因子
 from quant.universe.config import _STOCK_PERP_DB_PATH, _DB_PATH, ASSET_SCORE_V2
@@ -357,7 +357,7 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
     无前视:
       - 信号生成用 warmup (T 日之前的 200 bars) + 回测窗口数据
       - SLTPEngine: new_sig = signal.iloc[i-1] (上一 bar 信号, 本 bar 开盘执行)
-      - build_dual_mode_opening_signal / FactorRegistry: 只用当前 bar 及历史数据
+      - build_breakout_opening_signal / FactorRegistry: 只用当前 bar 及历史数据
     """
     # 回测窗口数据
     df = ohlcv[(ohlcv['ts'] >= start_ts_ms) & (ohlcv['ts'] < end_ts_ms)].copy()
@@ -379,9 +379,9 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
     # 生成信号 (全量, 包含 warmup — 但信号只在回测窗口内有效)
     factor = FactorRegistry.get(factor_name)
     if factor is not None and hasattr(factor, 'compute_signals_df'):
-        sig_df = factor.compute_signals_df(base_symbol, full, params=DUAL_MODE_V20_SIGNAL)
+        sig_df = factor.compute_signals_df(base_symbol, full, params=BREAKOUT_V20_SIGNAL)
     else:
-        sig_df = build_dual_mode_opening_signal(base_symbol, full, **DUAL_MODE_V20_SIGNAL)
+        sig_df = build_breakout_opening_signal(base_symbol, full, **BREAKOUT_V20_SIGNAL)
     if sig_df is None or len(sig_df) < 10:
         return None
     
@@ -395,7 +395,7 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
         return None
     
     # SLTPEngine: 信号来自 signal.iloc[i-1], 不存在前视
-    engine = SLTPEngine(**DUAL_MODE_V20)
+    engine = SLTPEngine(**BREAKOUT_V20)
     stats, trades, eq = engine.run(d, d['signal'], sl_prices=d.get('sl_price'))
     
     if len(eq) < 2:
@@ -749,7 +749,7 @@ def print_report(summary, pool_size=10, forward_days=7):
     print()
     print("=" * 100)
     print(f"  Rolling Backtest Report")
-    cfg = summary.get('engine_config', DUAL_MODE_V20)
+    cfg = summary.get('engine_config', BREAKOUT_V20)
     print(f"  Pool: Top {pool_size} | Window: {forward_days}D | "
           f"v2.0 (SL {cfg['fixed_sl']:.1%}, Trail {cfg['trailing_sl']:.1%}, "
           f"TP {cfg['take_profit']:.1%}, {cfg['leverage']:g}x, "

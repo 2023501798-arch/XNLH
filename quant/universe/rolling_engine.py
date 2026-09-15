@@ -3,7 +3,7 @@ Rolling Research Engine
 ========================
 每日滚动评估每个标的的 v2.0 信号表现。
 
-核心: 走 SLTPEngine + build_dual_mode_opening_signal — 与实盘 100% 物理同源。
+核心: 走 SLTPEngine + build_breakout_opening_signal — 与实盘 100% 物理同源。
 数据源: selection/stock_perp.db (币安股票永续 1H K线)
 窗口: 30D / 60D / 90D
 
@@ -16,7 +16,7 @@ from datetime import datetime, timezone, timedelta
 from typing import List, Optional
 
 from .config import (
-    _STOCK_PERP_DB_PATH, DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL,
+    _STOCK_PERP_DB_PATH, BREAKOUT_V20, BREAKOUT_V20_SIGNAL,
     ROLLING_WINDOWS, KR_STOCK_CODES,
 )
 from .models import RollingEval
@@ -82,13 +82,13 @@ def _load_1h_data(symbol: str) -> pd.DataFrame:
 
 def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional[pd.DataFrame]:
     """生成 v2.0 开盘真突破信号 — 与实盘物理同源"""
-    from quant.trading.signal_builder import build_dual_mode_opening_signal
+    from quant.trading.signal_builder import build_breakout_opening_signal
 
     # signal_builder 需要 symbol 列
     df_with_sym = df.copy()
     df_with_sym['symbol'] = stock_code
 
-    sig_df = build_dual_mode_opening_signal(stock_code, df_with_sym, **DUAL_MODE_V20_SIGNAL)
+    sig_df = build_breakout_opening_signal(stock_code, df_with_sym, **BREAKOUT_V20_SIGNAL)
     if sig_df is None or sig_df.empty:
         return None
 
@@ -111,7 +111,7 @@ def _run_backtest(df: pd.DataFrame) -> dict:
         return {**_empty_stats(), 'signal_count': n_signals}
 
     engine_params = {
-        **DUAL_MODE_V20,
+        **BREAKOUT_V20,
         'fee_taker': 0.000086,   # Hyperliquid VIP0 Taker 0.0086% (4% referral discount)
         'fee_maker': 0.000029,   # Hyperliquid VIP0 Maker 0.0029% (4% referral discount)
         'slippage': 0.0002,     # 0.02% 滑点假设

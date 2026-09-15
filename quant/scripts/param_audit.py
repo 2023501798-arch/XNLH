@@ -9,7 +9,7 @@ Parameter Audit — 运行时白盒参数一致性审计脚本 (T-14)
   1. 实例化 RiskController (无实参) 断言生产风控默认值与配置 100% 对齐
   2. 实例化 TradingEngine (shadow 模式) 断言各子系统动态注入与组合管理上限同步
   3. 审计 strategy_config.CURRENT_VERSION 冻结参数完整性
-  4. 审计 backtest.presets.DUAL_MODE_V20 回测冻结参数完整性
+  4. 审计 backtest.presets.BREAKOUT_V20 回测冻结参数完整性
   5. 严格断言实盘侧与回测侧对应参数逐比特全等 (Cross-Domain Parity)
   6. 挂入 quant/scripts/code_check.py 门禁，任何漂移一票否决阻止上线
 
@@ -54,7 +54,7 @@ def run_audit() -> bool:
     # 1. 导入权威事实源
     try:
         from trading.strategy_config import CURRENT_VERSION
-        from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
+        from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
         record("IMPORT_AUTHORITATIVE_PRESETS", True, "strategy_config ↔ presets 模块导入成功")
     except Exception as e:
         record("IMPORT_AUTHORITATIVE_PRESETS", False, f"导入异常: {e}")
@@ -130,38 +130,38 @@ def run_audit() -> bool:
     rp = CURRENT_VERSION.risk_params
     fp = CURRENT_VERSION.factor_params
 
-    parity_sl = abs(rp["fixed_sl"] - DUAL_MODE_V20["fixed_sl"]) < 1e-6
-    record("PARITY_FIXED_SL", parity_sl, f"real={rp['fixed_sl']} == bt={DUAL_MODE_V20['fixed_sl']}")
+    parity_sl = abs(rp["fixed_sl"] - BREAKOUT_V20["fixed_sl"]) < 1e-6
+    record("PARITY_FIXED_SL", parity_sl, f"real={rp['fixed_sl']} == bt={BREAKOUT_V20['fixed_sl']}")
 
-    parity_trailing = abs(rp["trailing_sl"] - DUAL_MODE_V20["trailing_sl"]) < 1e-6
-    record("PARITY_TRAILING_SL", parity_trailing, f"real={rp['trailing_sl']} == bt={DUAL_MODE_V20['trailing_sl']}")
+    parity_trailing = abs(rp["trailing_sl"] - BREAKOUT_V20["trailing_sl"]) < 1e-6
+    record("PARITY_TRAILING_SL", parity_trailing, f"real={rp['trailing_sl']} == bt={BREAKOUT_V20['trailing_sl']}")
 
-    parity_be_thresh = abs(rp["be_threshold"] - DUAL_MODE_V20["be_threshold"]) < 1e-6
-    record("PARITY_BE_THRESHOLD", parity_be_thresh, f"real={rp['be_threshold']} == bt={DUAL_MODE_V20['be_threshold']}")
+    parity_be_thresh = abs(rp["be_threshold"] - BREAKOUT_V20["be_threshold"]) < 1e-6
+    record("PARITY_BE_THRESHOLD", parity_be_thresh, f"real={rp['be_threshold']} == bt={BREAKOUT_V20['be_threshold']}")
 
-    parity_be_buffer = abs(rp["be_buffer"] - DUAL_MODE_V20["be_buffer"]) < 1e-6
-    record("PARITY_BE_BUFFER", parity_be_buffer, f"real={rp['be_buffer']} == bt={DUAL_MODE_V20['be_buffer']}")
+    parity_be_buffer = abs(rp["be_buffer"] - BREAKOUT_V20["be_buffer"]) < 1e-6
+    record("PARITY_BE_BUFFER", parity_be_buffer, f"real={rp['be_buffer']} == bt={BREAKOUT_V20['be_buffer']}")
 
-    parity_tp = abs(rp["take_profit"] - DUAL_MODE_V20["take_profit"]) < 1e-6
-    record("PARITY_TAKE_PROFIT", parity_tp, f"real={rp['take_profit']} == bt={DUAL_MODE_V20['take_profit']}")
+    parity_tp = abs(rp["take_profit"] - BREAKOUT_V20["take_profit"]) < 1e-6
+    record("PARITY_TAKE_PROFIT", parity_tp, f"real={rp['take_profit']} == bt={BREAKOUT_V20['take_profit']}")
 
-    parity_timeout = rp["max_hold_hours"] == DUAL_MODE_V20["max_hold"]
-    record("PARITY_TIMEOUT_HOURS", parity_timeout, f"real={rp['max_hold_hours']} == bt={DUAL_MODE_V20['max_hold']}")
+    parity_timeout = rp["max_hold_hours"] == BREAKOUT_V20["max_hold"]
+    record("PARITY_TIMEOUT_HOURS", parity_timeout, f"real={rp['max_hold_hours']} == bt={BREAKOUT_V20['max_hold']}")
 
-    parity_hold = fp["hold_hours"] == DUAL_MODE_V20_SIGNAL["hold_hours"]
-    record("PARITY_SIGNAL_HOLD", parity_hold, f"real={fp['hold_hours']} == bt={DUAL_MODE_V20_SIGNAL['hold_hours']}")
+    parity_hold = fp["hold_hours"] == BREAKOUT_V20_SIGNAL["hold_hours"]
+    record("PARITY_SIGNAL_HOLD", parity_hold, f"real={fp['hold_hours']} == bt={BREAKOUT_V20_SIGNAL['hold_hours']}")
 
-    parity_wick = abs(fp["wick_threshold"] - DUAL_MODE_V20_SIGNAL["wick_threshold"]) < 1e-6
-    record("PARITY_SIGNAL_WICK", parity_wick, f"real={fp['wick_threshold']} == bt={DUAL_MODE_V20_SIGNAL['wick_threshold']}")
+    parity_wick = abs(fp["wick_threshold"] - BREAKOUT_V20_SIGNAL["wick_threshold"]) < 1e-6
+    record("PARITY_SIGNAL_WICK", parity_wick, f"real={fp['wick_threshold']} == bt={BREAKOUT_V20_SIGNAL['wick_threshold']}")
 
-    parity_body = abs(fp["body_threshold"] - DUAL_MODE_V20_SIGNAL["body_threshold"]) < 1e-6
-    record("PARITY_SIGNAL_BODY", parity_body, f"real={fp['body_threshold']} == bt={DUAL_MODE_V20_SIGNAL['body_threshold']}")
+    parity_body = abs(fp["body_threshold"] - BREAKOUT_V20_SIGNAL["body_threshold"]) < 1e-6
+    record("PARITY_SIGNAL_BODY", parity_body, f"real={fp['body_threshold']} == bt={BREAKOUT_V20_SIGNAL['body_threshold']}")
 
     # Mode A 开关跨端对齐 (实盘 factor_params vs 回测 presets): 必须同时为 False,
     # 否则实盘跑纯 Mode B 而回测含 Mode A (或反之), 物理同源立即断裂。
-    parity_sweep = bool(fp.get("enable_sweep", False)) == bool(DUAL_MODE_V20_SIGNAL.get("enable_sweep", False))
+    parity_sweep = bool(fp.get("enable_sweep", False)) == bool(BREAKOUT_V20_SIGNAL.get("enable_sweep", False))
     record("PARITY_SIGNAL_SWEEP", parity_sweep,
-           f"real={fp.get('enable_sweep', False)} == bt={DUAL_MODE_V20_SIGNAL.get('enable_sweep', False)} (Mode A 开关)")
+           f"real={fp.get('enable_sweep', False)} == bt={BREAKOUT_V20_SIGNAL.get('enable_sweep', False)} (Mode A 开关)")
 
     # 汇总
     print("-" * 78)

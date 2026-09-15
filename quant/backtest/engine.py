@@ -12,11 +12,11 @@
 信号接口 (标准入口):
     df:     DataFrame, index=DatetimeIndex(UTC), 含 open/high/low/close
     signal: Series, 值 = -1/0/1 (空/平/多), 与 df.index 对齐 (信号 bar 上的值)
-    sl_prices: Series, 动态止损绝对价 (dual_mode 必传, 由信号函数产出)
+    sl_prices: Series, 动态止损绝对价 (breakout 必传, 由信号函数产出)
 
 冻结参数 (v2.0 生产口径) 不在本文件 — 唯一事实源在 backtest/presets.py:
-    from backtest.presets import DUAL_MODE_V20
-    engine = SLTPEngine(**DUAL_MODE_V20)
+    from backtest.presets import BREAKOUT_V20
+    engine = SLTPEngine(**BREAKOUT_V20)
 
 本文件构造函数的默认值是通用研究默认 (非 v2.0 冻结值), 生产回测必须显式传参或用 preset。
 """
@@ -40,7 +40,7 @@ class SLTPEngine:
         研究:   chandelier_*/adx_*(可选出场, 生产 v2.0 未用) / min_hold
         去重:   reentry_block=True = 同向信号延续不重进 (与实盘日桶去重语义一致)
 
-    ⚠ 生产回测勿用默认值 — 默认值是通用研究口径。用 backtest.presets.DUAL_MODE_V20。
+    ⚠ 生产回测勿用默认值 — 默认值是通用研究口径。用 backtest.presets.BREAKOUT_V20。
     """
 
     def __init__(self, fixed_sl=0.04, trailing_sl=0.02, take_profit=0.08,

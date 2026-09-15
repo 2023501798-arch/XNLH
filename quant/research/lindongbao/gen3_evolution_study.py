@@ -16,7 +16,7 @@ Gen3 = 在差分动量设计空间做结构扫描, 全纪律管线筛选, 回答
   Gate-C 状态:   regime x gate 全格 IC >= 0 (n>=30), 无急坠反号
   Gate-D 经济:   LS/TILT 次 bar 开盘入场, 费率 A/B 双口径, OOS 段不衰减
   Gate-E 填空:   Gate ON 日均 bp + 全期切换增量 (用户裁定的落地场景)
-  Gate-F 冗余:   与 rel_strength_24 基线 / 现役 dual_mode 的日收益相关
+  Gate-F 冗余:   与 rel_strength_24 基线 / 现役 breakout 的日收益相关
                  (同族高相关 = 不是新因子, 只是同一信号的换窗)
 
 数据: hyperliquid_1h.db (61 只 XYZ-, 截止 2026-09-06 15:00 UTC, mode=ro)

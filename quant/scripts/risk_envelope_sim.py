@@ -5,7 +5,7 @@
 
 方法:
   1. 取当前池 5 标的在 stock_perp.db 的全部 1H 历史 (本地库, 截至库内最新)
-  2. 用冻结信号 build_dual_mode_opening_signal 生成信号 (物理同源)
+  2. 用冻结信号 build_breakout_opening_signal 生成信号 (物理同源)
   3. SLTPEngine 逐标的撮合 → 合并为全局交易流 (按入场时间排序)
   4. 叠加风险包络做路径回放:
      - 连亏 N 笔 → 锁机 12h (只禁新开仓, 存量仓走到自然出场, 对齐实盘语义)
@@ -34,8 +34,8 @@ import sqlite3
 import pandas as pd
 
 from backtest.engine import SLTPEngine
-from backtest.presets import DUAL_MODE_V20
-from trading.signal_builder import build_dual_mode_opening_signal
+from backtest.presets import BREAKOUT_V20
+from trading.signal_builder import build_breakout_opening_signal
 
 DB = os.path.join(QUANT_DIR, 'data', 'stock_perp.db')
 POOL = ['AAOI', 'KORU', 'NBIS', 'SAMSUNG', 'SKHYNIX']
@@ -56,11 +56,11 @@ def load_all_trades():
         df = pd.DataFrame(rows, columns=['ts', 'open', 'high', 'low', 'close', 'volume'])
         df['ts'] = pd.to_datetime(df['ts'], unit='ms', utc=True)
         df['symbol'] = sym
-        sig = build_dual_mode_opening_signal(sym, df)
+        sig = build_breakout_opening_signal(sym, df)
         if sig is None:
             continue
         d = sig.set_index('ts')
-        engine = SLTPEngine(**DUAL_MODE_V20)
+        engine = SLTPEngine(**BREAKOUT_V20)
         _, trades, _ = engine.run(d, d['signal'], sl_prices=d['sl_price'])
         idx = d.index
         for t in trades:

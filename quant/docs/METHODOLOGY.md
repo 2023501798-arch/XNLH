@@ -26,7 +26,7 @@ related:
 | 数据 | alpha_os.db ohlcv_1h 表, 时间戳格式 `YYYY-MM-DD HH:MM:SS` (UTC) |
 | 标的 | universe 选股池驱动的动态池 (等权配置，由 14D 自动轮换管理) |
 | 数据验证 | 回测前必须运行 `python quant/data/data_cleaner.py check` 确认无异常 |
-| 信号函数 | `quant/trading/signal_builder.py` `build_dual_mode_opening_signal()` (物理同源) |
+| 信号函数 | `quant/trading/signal_builder.py` `build_breakout_opening_signal()` (物理同源) |
 | 费率 | Taker 0.05% (开仓+平仓均市价) |
 | 滑点 | 0.03% 单边 (止损腿 ×3 劣价放大) — 与 backtest/presets.py 冻结值一致 |
 | 费用口径 | perp 主链 (presets/engine/exchange/shadow) = 0.0005 taker + 0.0003 滑点 |
@@ -69,7 +69,7 @@ related:
 ### 铁律
 
 1. 回测前必须验证数据质量 (`data_cleaner.py check`)
-2. 信号必须走 `build_dual_mode_opening_signal()`, 不能另写一份
+2. 信号必须走 `build_breakout_opening_signal()`, 不能另写一份
 3. 参数变更必须重新跑 108 组扫描
 4. 新标的必须独立回测 + 交叉验证
 5. Shadow / 实盘观察阶段不少于 30 笔交易才能评估

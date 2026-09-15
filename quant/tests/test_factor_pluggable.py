@@ -3,7 +3,7 @@ Unit Tests for Pluggable Factor Architecture (极简热插拔因子架构单元�
 ====================================================================
 验证:
   1. BaseFactor / FactorRegistry 动态注册与获取机制
-  2. DualModeFactor 与历史 build_dual_mode_opening_signal 信号 100% 同源物理对齐
+  2. BreakoutFactor 与历史 build_breakout_opening_signal 信号 100% 同源物理对齐
   3. 新增自定义因子即插即用（装上即生效，无需修改任何引擎代码）
   4. AlphaEngine 对 FactorRegistry 的无缝托管与优雅回退
 """
@@ -15,7 +15,7 @@ from datetime import datetime, timezone, timedelta
 
 from trading.models import AlphaSignal, Direction
 from trading.factor_base import BaseFactor, FactorRegistry
-from trading.factors.dual_mode import DualModeFactor
+from trading.factors.breakout import BreakoutFactor
 from trading.alpha_engine import AlphaEngine
 
 
@@ -72,7 +72,7 @@ def test_factor_registry_lifecycle():
         FactorRegistry.clear()
         assert FactorRegistry.list_factors() == []
 
-        dual = DualModeFactor()
+        dual = BreakoutFactor()
         FactorRegistry.register(dual)
         assert 'dual_mode_1h' in FactorRegistry.list_factors()
         assert FactorRegistry.get('dual_mode_1h') is dual
@@ -98,8 +98,8 @@ def test_custom_factor_plug_and_play():
     assert sig.sl_price == pytest.approx(df['close'].iloc[-1] * 0.98)
 
 
-def test_dual_mode_factor_min_bars_guard():
-    dual = DualModeFactor()
+def test_breakout_factor_min_bars_guard():
+    dual = BreakoutFactor()
     short_df = _make_mock_ohlcv('NVDA', num_bars=20)
     # 少于 72 根应当优雅拒签
     sig = dual.compute_signal('NVDA', short_df)
@@ -132,8 +132,8 @@ def test_alpha_engine_delegates_to_registered_factor(tmp_path):
     assert signals[0].direction == Direction.LONG
 
 
-def test_dual_mode_factor_identical_to_legacy(tmp_path):
-    """验证 DualModeFactor 计算结果与原始 AlphaEngine 逐字段 100% 物理同源"""
+def test_breakout_factor_identical_to_legacy(tmp_path):
+    """验证 BreakoutFactor 计算结果与原始 AlphaEngine 逐字段 100% 物理同源"""
     import sqlite3
     db_file = tmp_path / "parity.db"
     conn = sqlite3.connect(str(db_file))
@@ -146,7 +146,7 @@ def test_dual_mode_factor_identical_to_legacy(tmp_path):
     df.to_sql('ohlcv_1h', conn, if_exists='append', index=False)
     conn.close()
 
-    # 1. 强制走注册表 DualModeFactor
+    # 1. 强制走注册表 BreakoutFactor
     engine_factor = AlphaEngine(db_path=str(db_file), factor_name='dual_mode_1h')
     sig_factor = engine_factor.generate_signals(['NVDA'])
 

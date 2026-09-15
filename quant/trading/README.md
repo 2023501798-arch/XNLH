@@ -112,5 +112,5 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "pytest quant/tests/test_risk_co
 1. **禁止直接调用交易所原始 API**：必须通过 Broker 抽象层（`binance_broker.py` / `hyperliquid_broker.py`）下单与查单。
 2. **禁止在 `alpha_engine.py` 内做日桶去重**：信号生成只负责产生纯策略信号，日桶去重由 `engine.py` 开仓前置门禁统一把关。
 3. **禁止拦截 FLAT 平仓信号**：出场安全永远第一，FLAT 信号必须无条件放行并平仓。
-4. **信号与回测物理绝对同源**：实盘开仓必须来自 `signal_builder.py: build_dual_mode_opening_signal`（或未来已注册并通过沙盒准入的 `BaseFactor` 插件），严禁在引擎中硬编码指标条件。
+4. **信号与回测物理绝对同源**：实盘开仓必须来自 `signal_builder.py: build_breakout_opening_signal`（或未来已注册并通过沙盒准入的 `BaseFactor` 插件），严禁在引擎中硬编码指标条件。
 

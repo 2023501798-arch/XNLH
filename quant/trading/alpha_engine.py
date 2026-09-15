@@ -1,6 +1,6 @@
 """
 Alpha Engine — dual_mode_1h（1H 开盘突破策略）
-与回测完全物理同一：直接调用 trading.signal_builder.build_dual_mode_opening_signal
+与回测完全物理同一：直接调用 trading.signal_builder.build_breakout_opening_signal
 
 现役参数 (Mode A 扫荡停用, 纯 Mode B 放量真突破):
   hold_hours=3, body_threshold=0.55, enable_sweep=False
@@ -13,7 +13,7 @@ import pandas as pd
 from datetime import datetime, timezone
 from trading.models import AlphaSignal, Direction
 from trading.db import get_connection
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 from trading.factor_base import FactorRegistry
 import trading.factors  # 触发内置因子自动注册
 
@@ -82,8 +82,8 @@ class AlphaEngine:
         if len(ohlcv) < self.min_history_bars:
             return None
 
-        # 【核心物理同一】直接调用公共 build_dual_mode_opening_signal 函数
-        d = build_dual_mode_opening_signal(
+        # 【核心物理同一】直接调用公共 build_breakout_opening_signal 函数
+        d = build_breakout_opening_signal(
             symbol, ohlcv,
             hold_hours=self.hold_hours,
             wick_threshold=self.wick_threshold,

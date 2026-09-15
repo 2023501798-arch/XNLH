@@ -140,7 +140,7 @@ python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 | `models.py` | SymbolInfo / RollingEval / AssetQualityScore / StateTransition |
 | `db.py` | SQLite 层: symbols / rolling_eval / asset_scores / state_log |
 | `asset_score_v2.py` | 三层选股引擎: LongTerm rank → Recent eliminate → ATR 链式重排 → Top 5 |
-| `rolling_engine.py` | 驱动历史 30D/60D/90D 窗口推演 (当前绑定 dual_mode_1h + DUAL_MODE_V20，后续走 T-19 插件化解耦) |
+| `rolling_engine.py` | 驱动历史 30D/60D/90D 窗口推演 (当前绑定 dual_mode_1h + BREAKOUT_V20，后续走 T-19 插件化解耦) |
 | `quality_scorer.py` | Asset Quality Score (0~100) + Trend + Lifecycle (7 状态) |
 | `momentum_selector.py` | 旧版动量选股 (registry.py 仍依赖, 保留) |
 | `context_features.py` | 市场状态特征库：ATR、前日收益、EMA 距离，以及新集成的纯只读市场效率比 `er_24` (`er_valid`/`er_window`/`er_version`，不改生产，仅留存观察) |
@@ -166,7 +166,7 @@ python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14
 1. **选股**: 只用 `eval_date < T` 的评估数据 (严格排他)
 2. **评估数据**: rolling_eval 表是截断式回测 (只用 T 日之前的 OHLCV)
 3. **回测窗口**: `[T, T+forward_days)` — 选股时此窗口数据完全未知
-4. **信号生成**: `build_dual_mode_opening_signal` 只用当前 bar 及历史数据 + warmup 200 bars
+4. **信号生成**: `build_breakout_opening_signal` 只用当前 bar 及历史数据 + warmup 200 bars
 5. **回测引擎**: `SLTPEngine` 的 `new_sig = signal.iloc[i-1]` (上一 bar 信号, 本 bar 开盘执行)
 6. **参数**: v2.0 冻结参数, 不允许事后调整
 

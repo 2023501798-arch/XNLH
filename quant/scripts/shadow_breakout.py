@@ -1,7 +1,7 @@
 """
 双模态 1H 开盘系统 — Shadow 双轨账本 runner (v1.0 参数冻结版)
 ================================================================
-物理同源: 信号 = quant.trading.signal_builder.build_dual_mode_opening_signal (与回测同一函数)
+物理同源: 信号 = quant.trading.signal_builder.build_breakout_opening_signal (与回测同一函数)
           执行 = quant.backtest.engine.SLTPEngine (与回测同一引擎, reentry_block=True)
 
 冻结参数 (2026-08-15 终审, 108组稳健性扫描确认平原中心):
@@ -9,9 +9,9 @@
   标的: SNDK (主仓) + SPCX (次仓)
 
 用法:
-  回放自检:   python quant/scripts/shadow_dual_mode.py replay 2026-08-01 2026-08-14
-  每日运行:   python quant/scripts/shadow_dual_mode.py daily
-  拉最新数据: python quant/scripts/shadow_dual_mode.py update
+  回放自检:   python quant/scripts/shadow_breakout.py replay 2026-08-01 2026-08-14
+  每日运行:   python quant/scripts/shadow_breakout.py daily
+  拉最新数据: python quant/scripts/shadow_breakout.py update
 """
 import sys
 import os   # P# 修复 (2026-08-22 回炉): MARKET_DB/LEDGER_DB 数据目录环境变量回退所需
@@ -28,7 +28,7 @@ sys.path.insert(0, str(PROJECT_ROOT))
 import pandas as pd
 import requests
 from quant.backtest.engine import SLTPEngine
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.data.market_store import upsert_klines   # P# 修复 (2026-08-22 回炉): K线写入收口 market_store
 
 SYMBOLS = ['SNDK', 'SPCX']
@@ -53,7 +53,7 @@ FROZEN_SIG = dict(hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
 # P0-FIX (2026-08-16): take_profit/max_hold 对齐实盘 strategy_config
 # 旧值: take_profit=0.99 (等于关闭), max_hold=hold+2 (5h)
 # 实盘: take_profit=0.15 (15%), max_hold_hours=3 (3h)
-from quant.backtest.presets import DUAL_MODE_V20 as FROZEN_ENGINE, PARAM_HASH
+from quant.backtest.presets import BREAKOUT_V20 as FROZEN_ENGINE, PARAM_HASH
 
 
 def init_ledger():
@@ -134,7 +134,7 @@ def run_day(day_str, verbose=True):
             if verbose:
                 print(f'  {sym} {day_str}: 数据不足 ({len(raw)} bars), skip')
             continue
-        df_sig = build_dual_mode_opening_signal(sym, raw, **FROZEN_SIG)
+        df_sig = build_breakout_opening_signal(sym, raw, **FROZEN_SIG)
         # P2: 空 df 守卫 — 信号函数可能返回 None/空 (如时间跨度不足)
         if df_sig is None or df_sig.empty:
             if verbose:

@@ -40,7 +40,7 @@ pub struct SignalResult {
     pub sl_prices: Vec<Option<f64>>,
 }
 
-pub fn build_dual_mode_opening_signal(
+pub fn build_breakout_opening_signal(
     sym: &str,
     bars: &[Bar],
     hold_hours: usize,
@@ -126,7 +126,7 @@ pub fn build_dual_mode_opening_signal(
                 let prev_upper_wick_ratio = (prev_bar.high - prev_bar.open.max(prev_bar.close)) / prev_range;
 
                 // Mode A: Liquidity Sweep (插针洗盘, 默认停用)
-                // 与 Python signal_builder.build_dual_mode_opening_signal 同构:
+                // 与 Python signal_builder.build_breakout_opening_signal 同构:
                 // enable_sweep=false 时强制双 False, 仅保留 Mode B 放量真突破。
                 let (is_bull_sweep, is_bear_sweep) = if enable_sweep {
                     let bull = (cur_lower_wick_ratio > wick_threshold

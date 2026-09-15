@@ -41,7 +41,7 @@ for p in [str(_QUANT_DIR), str(_PROJECT_DIR)]:
         sys.path.remove(p)
     sys.path.insert(0, p)
 
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -100,7 +100,7 @@ def collect(conn, syms, hold):
         df = load_ohlcv(conn, sym)
         if df.empty:
             continue
-        d = build_dual_mode_opening_signal(sym, df)
+        d = build_breakout_opening_signal(sym, df)
         if d is None or d.empty:
             continue
         d["ts"] = pd.to_datetime(d["ts"])
@@ -195,7 +195,7 @@ def report(trades, days, syms_n, report_path=None, db_path=None):
         "",
         f"- **标的池**: `{syms_n}` 个股票型标的 (alpha_os.db, bar>=2000)",
         f"- **入场样本**: `{len(t)}` 笔, 覆盖 `{t['date'].nunique()}` 天",
-        f"- **信号源**: `build_dual_mode_opening_signal` (物理同源)",
+        f"- **信号源**: `build_breakout_opening_signal` (物理同源)",
         "- **市场状态口径**: 全市场等权日线, 效率比 ER = |位移|/振幅 + 方向",
         "",
         "## 1. 市场状态 × 信号绩效",

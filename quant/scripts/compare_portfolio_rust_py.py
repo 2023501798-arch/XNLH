@@ -27,7 +27,7 @@ if _QUANT_DIR not in sys.path:
     sys.path.insert(0, _QUANT_DIR)
 
 from quant.backtest.portfolio_engine import PortfolioBacktestEngine
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.universe.rolling_backtest import load_ohlcv
 from quant.config.paths import get_db_path
 
@@ -293,7 +293,7 @@ def test_scenario_3_real_history():
         else:
             df_sym['ts'] = pd.to_datetime(df_sym['ts'], utc=True)
             
-        sig_df = build_dual_mode_opening_signal(base, df_sym, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
+        sig_df = build_breakout_opening_signal(base, df_sym, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
         d = sig_df.copy()
         d.index = pd.to_datetime(d['ts'], utc=True)
         frames[sym] = d

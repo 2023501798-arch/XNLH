@@ -11,8 +11,8 @@ _EXPORTS = {
     'walk_forward': ('.engine', 'walk_forward'),
     'check_signal_causality': ('.engine', 'check_signal_causality'),
     'PortfolioBacktestEngine': ('.portfolio_engine', 'PortfolioBacktestEngine'),
-    'DUAL_MODE_V20': ('.presets', 'DUAL_MODE_V20'),
-    'DUAL_MODE_V20_SIGNAL': ('.presets', 'DUAL_MODE_V20_SIGNAL'),
+    'BREAKOUT_V20': ('.presets', 'BREAKOUT_V20'),
+    'BREAKOUT_V20_SIGNAL': ('.presets', 'BREAKOUT_V20_SIGNAL'),
     'PARAM_HASH': ('.presets', 'PARAM_HASH'),
 }
 

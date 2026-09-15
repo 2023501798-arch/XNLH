@@ -68,7 +68,7 @@ def is_crypto_symbol(sym: str) -> bool:
     return classify_session(sym) == 'CRYPTO'
 
 
-def build_dual_mode_opening_signal(
+def build_breakout_opening_signal(
     sym: str,
     ohlcv_raw: pd.DataFrame,
     hold_hours: int = 3,

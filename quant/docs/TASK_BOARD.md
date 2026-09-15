@@ -30,13 +30,13 @@ related:
   - **T-61 (P3)** 面板口径治理 — "选股库"拆双计数（HIP-2 股票 / 全市场双口径）；
   - **T-62 (P1)** 面包度门禁断崖盲区修复 — 触发基准由 `shift(7)` 改 `rolling(7).max()`，详见 **DEC-20260915-01**；
   - **性能仪式清理** `07a2227`: `feed_watch` 500 不再盲目重试 3 次、`deploy` MD5 校验批量化（消除两处 ~10min / ~2min 空转）；
-  - **T-25 (P1) 跨 DEX equity 口径实测闭环** — 9 个 DEX `accountValue` 全为 0 → 现货 USDC 兜底即官方口径，`get_balance()` 逐位等于链上现货 `789.496054`，持仓期 uPnL 联动由 09-14 的 **303 行**记录证实，**无需修码**；顺带澄清 `capital == equity` 系 `engine.py:1676` 复利口径设计（非缺陷）。
+  - **T-25 (P1) 跨 DEX equity 口径实测闭环** — 9 个 DEX `accountValue` 全为 0 → 现货 USDC 兜底即官方口径，`get_balance()` 逐位等于链上现货 `789.496054`，持仓期 uPnL 联动由 09-14 的 **303 行**记录证实，**无需修码**；顺带澄清 `capital == equity` 系 `engine.py:1676` 复利口径设计（非缺陷）；
+  - **T-57 (P2) 因子命名体系收敛** — `dual_mode` 全链符号更名 breakout 体系（函数 `build_breakout_opening_signal` / 常量 `BREAKOUT_V20` / 类 `BreakoutFactor` / 模块 `factors/breakout.py` + `scripts/shadow_breakout.py`，**42 文件**）；字符串 ID `dual_mode_1h` 按**数据契约保留不动**（三重身份：`FactorRegistry` 注册名 + `universe.db` 主键值 + `trades.alpha_name`，改名需迁移且会断裂历史评估），决策见 **DEC-20260915-03**。
 - **生产现态 (2026-09-15 11:35 UTC 实测)**: 池 5 标的满员各 20%、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（拦新开仓，持仓止损止盈照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
 - **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **241 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies** ｜ 工作区干净（25 文件已分组提交）。
 - **当前待办 (按优先级)**:
   - **T-55 (P2)**: 执行层极端异常分支治理 E01~E04（定档 **09-19~20** 周末 T-16 批）；
   - **T-16 (P2)**: 引擎状态层抽取（阶段一已交付）+ 撮合状态机 Rust 下沉（阶段二，同周末批）；
-  - **T-57 (P2)**: 因子命名收敛（`dual_mode` → `breakout` 体系，待办储备）；
   - **T-46 (P3)**: `event_log` 归档策略（随引擎重构）；
   - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（池扩展前处理）；
   - **T-18 / T-19 (P2)**: ER24 特征离线回填 / 选股评估插件化解耦（离线投研课题）。
@@ -217,8 +217,8 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-54** | **P2** | UI/前端治理 | Web 面板原风格增强与自适应治理: 保留长安雪视频/粒子/毛玻璃不变; ①手机端轮询解冻(全区域实时刷); ②策略卡片动态绑定配置(替换硬编码15%等); ③消除行情表 DOM 频繁重绘; 补齐会话胶囊与易读别名 | 无 | 已完成并上线 | `[DONE]` |
 | **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 (09-13 ZCode 九轮复查发现, 修法=补 del_value 或随生命周期清扫) | 无 | 09-19~20 周末批 | `[TODO]` |
 | **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R10): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复; ⑤**数据加载器标的池过滤缺失** (R08, 混入加密/meme 永续, 伪造出两个假结论); ⑥**alpha_os 改生产股票池白名单** (R09); ⑦**cap 取极值系统性偏向多头** (R10, `rank(pct=True)` 最小值 1/N≠0) | 无 | 2026-09-14 | `[DONE]` (09-14 离线修复完成, `quant/research/audit_probes.py` **14/14 全绿**, pytest 241 passed, code_check 8/8) |
-| **T-57** | **P2** | 策略与因子治理 | 因子命名与体系收敛 (后续因子改名): Mode A 扫荡停用后，统一将底层 `dual_mode`、`DUAL_MODE_V20`、`build_dual_mode_opening_signal` 等历史遗留双模态命名全面重构收敛为纯突破体系命名 (`breakout` / `momentum_breakout`)，清理代码各层残留别名与注记 | 无 | 待办储备 | `[TODO]` |
-| **T-58** | **P0** | 策略口径与同源治理 | **Mode A 插针退役的连锁收口**（关键事实：退役前 `is_bull_sweep` 为**无条件计算**，即 Mode A 一直在跑，文档"已停用"与代码不符）: ①Rust `signal-builder` 补 `enable_sweep` 与 Python 逐字同构（修复前 `compare_rust_py` **1103 处逐笔分叉**、`compare_rolling` Python=7/Rust=6）；②`compare_rust_py` 升格为第 9 道门禁 `RUST_PARITY`（封堵"8/8 全绿下同源破裂潜伏"盲区）；③`presets.DUAL_MODE_V20_SIGNAL` 增 `enable_sweep` 槽位 + 指纹加 `_sw` 标记（含 Mode A 的旧账本与纯 B 新账本不再共用同一指纹）；④`param_audit` 扩至 28 项（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP` 锁死开关）；⑤`data_refresh.refresh_alpha_os` 白名单过滤修复（兜底条件收窄防"过滤后为空→全宇宙批量拉取"放大，改走 `SymbolResolver` 正向映射解跨所别名 `SAMSUNG→XYZ-SMSN` 漏刷） | 无 | 2026-09-15 | `[DONE]` (本地 `code_check` **9/9** + 241 tests 全绿 + RUST_PARITY 0 discrepancies；**已于 09-15 部署上线，云端体检 13/13 PASS**) |
+| **T-57** | **P2** | 策略与因子治理 | 因子命名与体系收敛: Mode A 停用后，将 `dual_mode` / `DUAL_MODE_V20` / `build_dual_mode_opening_signal` 等历史双模态命名收敛为纯突破体系 | 无 | 2026-09-15 | `[DONE]` (**2026-09-15 落地**: 42 文件 / 92 处函数名 / 91 处大写常量 / 2 个模块文件重命名 → `build_breakout_opening_signal` / `BREAKOUT_V20` / `BreakoutFactor` / `factors/breakout.py` + `scripts/shadow_breakout.py`; **`dual_mode_1h` 字符串按数据契约保留不动**（三重身份: `FactorRegistry` 注册名 + `universe.db` 主键值 + `trades.alpha_name`，改名需数据迁移且断裂历史评估）; 验证: code_check **9/9** + pytest 241 + `compare_rust_py` **0 discrepancies** + Rust 全量重编译) |
+| **T-58** | **P0** | 策略口径与同源治理 | **Mode A 插针退役的连锁收口**（关键事实：退役前 `is_bull_sweep` 为**无条件计算**，即 Mode A 一直在跑，文档"已停用"与代码不符）: ①Rust `signal-builder` 补 `enable_sweep` 与 Python 逐字同构（修复前 `compare_rust_py` **1103 处逐笔分叉**、`compare_rolling` Python=7/Rust=6）；②`compare_rust_py` 升格为第 9 道门禁 `RUST_PARITY`（封堵"8/8 全绿下同源破裂潜伏"盲区）；③`presets.BREAKOUT_V20_SIGNAL` 增 `enable_sweep` 槽位 + 指纹加 `_sw` 标记（含 Mode A 的旧账本与纯 B 新账本不再共用同一指纹）；④`param_audit` 扩至 28 项（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP` 锁死开关）；⑤`data_refresh.refresh_alpha_os` 白名单过滤修复（兜底条件收窄防"过滤后为空→全宇宙批量拉取"放大，改走 `SymbolResolver` 正向映射解跨所别名 `SAMSUNG→XYZ-SMSN` 漏刷） | 无 | 2026-09-15 | `[DONE]` (本地 `code_check` **9/9** + 241 tests 全绿 + RUST_PARITY 0 discrepancies；**已于 09-15 部署上线，云端体检 13/13 PASS**) |
 | **T-59** | **P1** | 选股管线治理 | **生产池收敛死锁修复**: `registry._check_rotation` 与 `run_daily.step4_rotate` 的目标池由 `select_pool(Top N 直取)` 改为 `compute_asset_scores(pool_size=50)` 后剔除 `QUARANTINE/DECAY` 再取前 N —— 修"目标池含隔离标的 → 隔离铁律拒绝晋升 → 目标池 ≠ 可达 PRODUCTION 集合 → 收敛检查恒假 → 不盖章 + 池缺员"死锁（2026-09-15 云端实证：`XYZ-ARM` 被降 SHADOW、`XYZ-MRVL` 转 DECAY，池由 5 缺员为 4，`last_rotation_date` 卡在 09-08） | 无 | 2026-09-15 | `[DONE]` (本地验证零副作用；**同日 10:08 UTC 生产实证通过**：`--force-rotate` 下 target 剔除 `DECAY` 的 MRVL 后由 ORCL 补位至 5 标的，`last_rotation_date` 由 09-08 更新为 **09-15**（收敛检查首次成功），引擎重启装载 5 标的池，体检 13/13 PASS) |
 | **T-60** | **P1** | 数据治理 | **云端数据库分库补执行 + 脚本路径缺陷修复**（09-14 分库只在本地跑，云端遗漏）: ①`split_databases.py` 数据目录改支持 `XNLH_DATA_DIR` 回退 — 原本地布局硬编码在云端落到不存在的 `/opt/xnlh/quant/data`，sqlite3 **静默建空库**致脚本"跑成功"而真库无损；②新增 `--check` 只读自检 + 目标库 fail-closed 守卫；③云端停机执行（空仓窗口，先备份 446.3MB）：`alpha_os.db` **446.3MB → 78.6MB**、**227 → 108 个纯 HL 标的**、现役表仅 `ohlcv_1h`，币安历史全量迁入 `binance_tradifi.db`（252.9MB） | 无 | 2026-09-15 | `[DONE]` (云端体检 **13/13 PASS**；回滚点 `backup/alpha_os_pre_split_20260915.db`) |
 | **T-61** | **P3** | 面板口径治理 | 面板"Hyperliquid 选股库"一行读 `hyperliquid_1h.db` 的 `COUNT(DISTINCT symbol)`（HL **全市场 370 标的** = 104 股票代币 + 266 crypto/builder 永续），标签与实际口径不符 → 易误读为"选股范围"甚至误判"分库未生效"；已改为拆分双口径并修正标签 | 无 | 2026-09-15 | `[DONE]` (`app.py` 新增 `n_stock`/`symbols_all` 双计数 + `panel.js` 标签改"选股库 (HIP-2 股票)"，显示 `104 标的 / 全市场 370`；MD5 一致 + dashboard 重启 + 体检 13/13 PASS) |
@@ -282,14 +282,14 @@ python quant/scripts/healthcheck.py
 ## 🛠️ 五、架构治理与参数一致性工程 (Phase 9 - T-14 ~ T-16)
 
 ### 1. [T-14] 统一参数一致性审计脚本 (`param_audit.py`) `[DONE]`
-- **权威锚点**: `quant/backtest/presets.py` 的 `DUAL_MODE_V20` 与 `quant/trading/strategy_config.py` 的 `CURRENT_VERSION`。
+- **权威锚点**: `quant/backtest/presets.py` 的 `BREAKOUT_V20` 与 `quant/trading/strategy_config.py` 的 `CURRENT_VERSION`。
 - **工作机制**: 纯只读脚本，以默认实参实例化各层对象，白盒校验 26 项运行参数：
   - `RiskController().max_positions == 5`
   - `RiskController().default_sl == 0.03`
   - `RiskController().default_trailing == 0.015`
   - `RiskController().default_be_threshold == 0.015` (修复了默认值 0.0 漏读缺陷)
   - `RiskController().default_timeout == 3`
-  - `SLTPEngine(**DUAL_MODE_V20)` 对应参数全等
+  - `SLTPEngine(**BREAKOUT_V20)` 对应参数全等
   - 实盘、回测、影子模式三端参数 100% 同源对齐
 - **接入门禁**: 已作为第 5 道硬门禁正式挂入 `quant/scripts/code_check.py`，任何参数断链直接阻断提交。
 
@@ -304,12 +304,12 @@ python quant/scripts/healthcheck.py
 
 ### 4. [T-19] 策略适配选股评估插件化接口 (Universe Evaluator Decoupling) `[TODO]`
 - **痛点与技术债定位**:
-  - 当前 `quant/universe/rolling_engine.py` (L317, L328) 硬编码绑定了 `build_dual_mode_opening_signal` 与 `SLTPEngine(**DUAL_MODE_V20)`。此时选股打分出的 Top 5 仅代表标的对当前双模因子的适配度，而非通用质量；
+  - 当前 `quant/universe/rolling_engine.py` (L317, L328) 硬编码绑定了 `build_breakout_opening_signal` 与 `SLTPEngine(**BREAKOUT_V20)`。此时选股打分出的 Top 5 仅代表标的对当前双模因子的适配度，而非通用质量；
   - 底层 `universe.db` 的 `rolling_eval` (`symbol, eval_date, window`) 与 `asset_scores` (`symbol, eval_date`) 缺失策略维度联合主键，新策略入库会覆盖污染既有评分；
   - `quant/trading/factor_base.py` 虽已抽象 `BaseFactor`，但选股层并未与之打通，新因子无法独立驱动专属的选股表现评估与动态推荐池。
 - **实施步骤拆解**:
   1. **评估抽象解耦 (`quant/universe/evaluator_base.py`)**: 定义统一的 `BaseUniverseEvaluator`，规范入场信号与出场规则的模拟接口，抽离硬编码；
-  2. **基准插件封装 (`quant/universe/evaluators/dual_mode.py`)**: 将现役 `dual_mode_1h` 逻辑封装为首个基准 Evaluator 插件并注册；
+  2. **基准插件封装 (`quant/universe/evaluators/breakout.py`)**: 将现役 `dual_mode_1h` 逻辑封装为首个基准 Evaluator 插件并注册；
   3. **Schema 增量演进 (`quant/universe/database.py`)**: `universe.db` 库表扩展 `strategy_id` 联合主键，向下兼容旧数据；
   4. **全自动滚动回测零漂移验收**:
      - HL 生产基准命令: `python quant/scripts/backtest_hl_baseline.py` (HL 真实行情 + Taker 0.009% + Plan C + Breadth Gate，对齐 **+32.97% / $664.83**，MDD -10.64%，145 笔)；
@@ -464,11 +464,11 @@ python quant/scripts/healthcheck.py
 
 ### 第六轮选股模块逐文件审计 (2026-09-12, 2026-09-13 闭环)
 - **✅ 09-01 回测路径旧账三项全部核销**: ① 成交量门禁 except:pass → 已改 fail-closed 双源 + 双败 Telegram 告警中止选股 (asset_score_v2 L386-461); ② alpha_os 非池标的冻结引信 → refresh_alpha_os 全宇宙周刷 200h 窗已接线 run_daily step15 (失败告警不阻断选股, 口径已文档化); ③ load_ohlcv 静默丢标的 → 双源均空显式 WARN (rolling_backtest L349-351)。
-- **[T-50] P3**: rolling_backtest 报表与 Rust 路径 `[DONE]` (2026-09-13 修复并上线): ① print_report 报表头改从预设动态插值 (吃 DUAL_MODE_V20 配置, 彻底杜绝 TP 变更再次过期); ② `--engine rust` 路径增加 `--pools-json` 显式要求与 CLI 参数严格校验, 拒绝静默忽略参数。
+- **[T-50] P3**: rolling_backtest 报表与 Rust 路径 `[DONE]` (2026-09-13 修复并上线): ① print_report 报表头改从预设动态插值 (吃 BREAKOUT_V20 配置, 彻底杜绝 TP 变更再次过期); ② `--engine rust` 路径增加 `--pools-json` 显式要求与 CLI 参数严格校验, 拒绝静默忽略参数。
 - **[T-51] P3 杂项打包 (universe)** `[DONE]` (2026-09-13 修复并上线): ① KR_STOCK_CODES 单一事实源收敛 (config 引用 signal_builder 权威表); ② quality_scorer 补齐 NEW/QUARANTINE 状态分布; ③ data_refresh 增加跨分片空洞修补与幂等保护; ④ rolling_eval 增加单策略保护, 杜绝旧表多策略混写污染。
 
 ### 第七轮收尾批逐文件审计 (2026-09-13, 2026-09-13 闭环)
-- **✅ 关键正面确认**: ① SLTPEngine 双轨账本 (盯市 vs 交易清算) flat-bar 收敛检验是真实独立双算法, 官方数字自带完整性门禁; 因果性探针 (B1-2) 在位; ② presets.py DUAL_MODE_V20 与 strategy_config 风险参数逐项一致 (TP 0.08); presets 费率 0.05% 系币安历史基线口径 (HL 基线由 backtest_hl_baseline/rolling_engine 显式覆写 0.0086%), 双基线体系自洽; ③ settings.py 遗留参数区 (RISK_PARAMS/FACTOR_NAME/BACKTEST_PARAMS 为退役 v1 值) 经全库 grep 确认 **0 消费方**, 隔离有效; ④ dashboard 14 条路由全只读, subprocess 仅 systemctl is-active/show 查询, 无任何写操作端点; ⑤ 云端 cron 四条任务 (run_daily/rotation_guard/heartbeat/双备份) 脚本逐行读过, fail-closed 与告警链完整; rotation guard 12:30 重启窗口天然空仓 (KR EOD 06:00 已平, US 13:00 未开)。
+- **✅ 关键正面确认**: ① SLTPEngine 双轨账本 (盯市 vs 交易清算) flat-bar 收敛检验是真实独立双算法, 官方数字自带完整性门禁; 因果性探针 (B1-2) 在位; ② presets.py BREAKOUT_V20 与 strategy_config 风险参数逐项一致 (TP 0.08); presets 费率 0.05% 系币安历史基线口径 (HL 基线由 backtest_hl_baseline/rolling_engine 显式覆写 0.0086%), 双基线体系自洽; ③ settings.py 遗留参数区 (RISK_PARAMS/FACTOR_NAME/BACKTEST_PARAMS 为退役 v1 值) 经全库 grep 确认 **0 消费方**, 隔离有效; ④ dashboard 14 条路由全只读, subprocess 仅 systemctl is-active/show 查询, 无任何写操作端点; ⑤ 云端 cron 四条任务 (run_daily/rotation_guard/heartbeat/双备份) 脚本逐行读过, fail-closed 与告警链完整; rotation guard 12:30 重启窗口天然空仓 (KR EOD 06:00 已平, US 13:00 未开)。
 - **[T-52] P3 (backtest/config 批)** `[DONE]` (2026-09-13 修复并上线): ① `build_param_hash` 计算式哈希覆盖 TP/BE/费率等关键槽位，杜绝影子账本参数溯源断裂; ② market_calendar 彻底剔除分叉的种子列表，统一引用 `KR_STOCK_CODES` 权威表; ③ symbol_pool 未知标的显式返回 UNKNOWN (不再默认 24_7 CRYPTO)。
 
 ### 第八轮 quant-rs Rust 模块审计 (2026-09-13, 2026-09-13 闭环)

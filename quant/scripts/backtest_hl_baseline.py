@@ -14,8 +14,8 @@ for p in [_PROJECT_DIR, _QUANT_DIR]:
         sys.path.insert(0, p)
 
 from quant.backtest.engine import SLTPEngine
-from quant.backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.trading.factor_base import FactorRegistry
 import quant.trading.factors
 import quant.universe.rolling_backtest as rb
@@ -75,7 +75,7 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
     conn_hl = sqlite3.connect('quant/data/hyperliquid_1h.db')
     
     # 2. 配置 SLTPEngine 参数 (Hyperliquid 真实参数)
-    engine_params = copy.deepcopy(DUAL_MODE_V20)
+    engine_params = copy.deepcopy(BREAKOUT_V20)
     engine_params['be_threshold'] = be_threshold
     engine_params['be_buffer'] = be_buffer
     engine_params['trailing_sl'] = trailing_sl
@@ -133,7 +133,7 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
             full['symbol'] = base_s
             
             # 生成信号
-            sig_df = build_dual_mode_opening_signal(base_s, full, **DUAL_MODE_V20_SIGNAL)
+            sig_df = build_breakout_opening_signal(base_s, full, **BREAKOUT_V20_SIGNAL)
             if sig_df is None or len(sig_df) < 10:
                 continue
                 

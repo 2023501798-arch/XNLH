@@ -24,7 +24,7 @@ if _QUANT_DIR not in sys.path:
     sys.path.insert(0, _QUANT_DIR)
 
 from quant.backtest.engine import SLTPEngine
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.universe.rolling_backtest import load_ohlcv
 from quant.config.paths import get_db_path
 
@@ -44,7 +44,7 @@ def run_py_engine(conn, sym, cfg):
     else:
         df_sym['ts'] = pd.to_datetime(df_sym['ts'], utc=True)
 
-    sig_df = build_dual_mode_opening_signal(base_symbol, df_sym, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
+    sig_df = build_breakout_opening_signal(base_symbol, df_sym, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
     if sig_df is None or len(sig_df) < 10:
         return [], {}
 

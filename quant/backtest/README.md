@@ -21,7 +21,7 @@ related:
 ## 🏛️ 一、设计哲学与零前视防线
 
 ```
-  K线历史数据 (t-1 根收盘) ──────► 信号生成器 (build_dual_mode_opening_signal / FactorRegistry)
+  K线历史数据 (t-1 根收盘) ──────► 信号生成器 (build_breakout_opening_signal / FactorRegistry)
                                               │
                                               ▼ (信号产生在 t-1 收盘)
                                 ┌───────────────────────────┐
@@ -53,7 +53,7 @@ related:
 | 模块文件 | 核心职责与设计说明 |
 |:---|:---|
 | **`engine.py`** | `SLTPEngine` 核心仿真引擎：实现完整的持仓状态机、动态止损、跟踪止损、时间止损与账户收益曲线计算。 |
-| **`presets.py`** | 策略参数唯一事实源：固化各版本策略的冻结超参数字典（如 `DUAL_MODE_V20`）与 `PARAM_HASH` 指纹校验。 |
+| **`presets.py`** | 策略参数唯一事实源：固化各版本策略的冻结超参数字典（如 `BREAKOUT_V20`）与 `PARAM_HASH` 指纹校验。 |
 | **`portfolio_engine.py`** | 投资组合级回测器：模拟多资产在共享保证金池下的资金竞争、仓位配比与并发限制。 |
 | **`backtest_cli.py`** | 标准回测命令行界面：支持单币种快速回测、收益率分析与月度损益归因输出。 |
 
@@ -87,7 +87,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_ru
 
 ## 🚫 五、核心开发约束与禁止事项
 
-1. **严禁在回测中复制或魔改信号逻辑**：回测计算信号必须严格调用 `signal_builder.py: build_dual_mode_opening_signal` 或标准 `BaseFactor` 插件，确保与生产绝对同源。
-2. **严禁使用旧版本口径参数**：必须从 `presets.py` 导入冻结的 `DUAL_MODE_V20` 参数事实源，严禁在回测脚本中自行声明临时参数字典。
+1. **严禁在回测中复制或魔改信号逻辑**：回测计算信号必须严格调用 `signal_builder.py: build_breakout_opening_signal` 或标准 `BaseFactor` 插件，确保与生产绝对同源。
+2. **严禁使用旧版本口径参数**：必须从 `presets.py` 导入冻结的 `BREAKOUT_V20` 参数事实源，严禁在回测脚本中自行声明临时参数字典。
 3. **严禁单标的绩效直接外推为组合结论**：资产之间存在资金竞争与并发上限，组合级评估必须由 `portfolio_engine.py` 或 `rolling_backtest.py` 进行多资产联合模拟。
 

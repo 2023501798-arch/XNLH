@@ -3,7 +3,7 @@
 - **脚本**: `quant/research/lindongbao/exit_path_study.py`
 - **命令**: `python quant/research/lindongbao/exit_path_study.py`
 - **数据**: alpha_os.db (截止 2026-09-10 11:00 UTC) + hyperliquid_1h.db (截止 2026-09-06 15:00 UTC), 均 mode=ro
-- **信号**: build_dual_mode_opening_signal 物理同源 + DUAL_MODE_V20_SIGNAL | **引擎**: SLTPEngine(**DUAL_MODE_V20)
+- **信号**: build_breakout_opening_signal 物理同源 + BREAKOUT_V20_SIGNAL | **引擎**: SLTPEngine(**BREAKOUT_V20)
 - **方法**: 引擎交易=入场锚点+真值; PLAN_C 复刻对账; 同入场只换抬止损规则跑三反事实
   (NO_LADDER 只留初始SL / BE_ONLY 只保本 / TRAIL_ONLY 旧版纯追踪)
 - **成本**: 四变体统一公式 (双边 taker + 出场滑点腿按类型 + 资金费估计)

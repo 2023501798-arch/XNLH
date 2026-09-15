@@ -252,7 +252,7 @@ def test_t51_kr_list_has_one_authority():
 def test_t52_param_hash_changes_when_tp_changes():
     from backtest import presets
     assert 'tp8' in presets.PARAM_HASH
-    changed = dict(presets.DUAL_MODE_V20, take_profit=0.15)
+    changed = dict(presets.BREAKOUT_V20, take_profit=0.15)
     assert presets.build_param_hash(changed) != presets.PARAM_HASH
 
 

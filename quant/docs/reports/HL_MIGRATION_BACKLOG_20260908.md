@@ -204,7 +204,7 @@ related:
     - 涉及文件: `quant/scripts/param_audit.py` (新建), `quant/scripts/code_check.py` (门禁接入)
     - 动机与背景: 彻底根除默认参数散落不一致与运行时动态注入断链隐患（以 2026-09-09 `max_positions=2` 为真实血泪镜鉴：`strategy_config.py` 改了 5，单测手动赋 5，底层默认值 2 导致实盘静默跑偏半个月）。
     - 架构设计:
-      - 确立权威事实源：以 `presets.DUAL_MODE_V20` 与 `strategy_config.CURRENT_VERSION` 为单一真理锚点；
+      - 确立权威事实源：以 `presets.BREAKOUT_V20` 与 `strategy_config.CURRENT_VERSION` 为单一真理锚点；
       - 只读白盒审计器：在不传覆盖参数的前提下，直接实例化运行时核心类（`RiskController()`, `TradingEngine()`, `SLTPEngine()`, `PortfolioManager()`，并读取 Rust 端导出的对应配置常量），抽取其内存中的真实默认值与注入值；
       - 审计字段矩阵：硬止损 (`fixed_sl`)、移动止损 (`trailing_sl`)、保本门槛 (`be_threshold`)、保本缓冲 (`be_buffer`)、止盈 (`take_profit`)、超时 (`max_hold_hours`)、最大并发持仓 (`max_positions`)、杠杆 (`leverage`)、Taker/Maker 费率；
       - 拦截机制：任何一处模块的默认值或注入值与权威源存在偏差 $\to$ 立即报 `[FAIL]`，明确定位至 `文件名:行号`，并返回退出码 1；

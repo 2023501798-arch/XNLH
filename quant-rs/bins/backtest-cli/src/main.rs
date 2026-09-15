@@ -3,7 +3,7 @@ use chrono::{DateTime, Utc};
 use clap::Parser;
 use quant_core::Bar;
 use rusqlite::{Connection, OpenFlags};
-use signal_builder::build_dual_mode_opening_signal;
+use signal_builder::build_breakout_opening_signal;
 use sltp_engine::{EngineConfig, RustSLTPEngine};
 use std::path::PathBuf;
 
@@ -125,7 +125,7 @@ fn main() -> Result<()> {
         }
 
         // 纯 Mode B (enable_sweep=false), 与 Python presets 默认口径对齐
-        let sig_res = build_dual_mode_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
+        let sig_res = build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
         let (stats, trades, _eq) = engine.run(&bars, &sig_res.signals, &sig_res.sl_prices);
 
         total_trades_all.extend(trades);

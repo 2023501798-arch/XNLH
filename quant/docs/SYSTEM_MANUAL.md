@@ -109,7 +109,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | universe.db | 选股事实源 — symbols / rolling_eval / asset_scores / context_features / kv / daily_reports | `universe/universe.db` |
 | binance_tradifi.db | 币安历史归档 (09-14 分库迁出; **只读参考, 严禁混入生产**) | `data/binance_tradifi.db` |
 | market_summary.db | 1Hz L2 深度 1 分钟聚合 (collector → sync_market_data.py) | `data/market_summary.db` |
-| shadow_ledger.db | Shadow 账本 (离线脚本 `shadow_dual_mode.py` 按需生成; 未生成即未启用) | `data/shadow_ledger.db` |
+| shadow_ledger.db | Shadow 账本 (离线脚本 `shadow_breakout.py` 按需生成; 未生成即未启用) | `data/shadow_ledger.db` |
 | stock_perp.db | **已退役** — 币安时代选股库, 冻结于 2026-09-08; DATA 门禁已切至 `hyperliquid_1h.db` (T-29), 残留引用仅 session_detect / 面板 / 投研沙盒 | `data/stock_perp.db` |
 
 > 另有 `signal_audit.db`（信号审计）与 `universe_hl.db`（历史遗留）为工具侧小库, 非生产账本。
@@ -214,7 +214,7 @@ cycle_hook: 直连 fapi.binance.com 拉取活跃池 (pool_symbols 表) 各 40 �
     ↓
 从 alpha_os.db 取最近 200 根 1H K线
     ↓
-调用 build_dual_mode_opening_signal() (物理同源)
+调用 build_breakout_opening_signal() (物理同源)
     ↓
 计算 EMA9/EMA21, 影线占比, 实体占比, 开盘区间
     ↓

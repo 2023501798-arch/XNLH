@@ -4,7 +4,7 @@ Integration Verify — 选股↔交易模块结合 + 数据库链路 全链验�
 验证链路:
   [A] 选股层   universe.db → AssetScore v2 select_pool → Top N 生产池
   [B] 数据层   stock_perp.db 每标的 K 线充足性 → market_store 写/读/单调性 roundtrip
-  [C] 信号层   build_dual_mode_opening_signal (物理同源) 出信号
+  [C] 信号层   build_breakout_opening_signal (物理同源) 出信号
   [D] 执行层   RiskController.approve → OrderManager.process_intent → 合法订单
   [E] 状态层   trading/state.py 键值 roundtrip (peak/stop/last_signal)
 
@@ -144,8 +144,8 @@ def b_data_layer():
 
 # ===== [C] 信号层 =====
 def c_signal_layer():
-    from quant.trading.signal_builder import build_dual_mode_opening_signal
-    from quant.backtest.presets import DUAL_MODE_V20_SIGNAL
+    from quant.trading.signal_builder import build_breakout_opening_signal
+    from quant.backtest.presets import BREAKOUT_V20_SIGNAL
     from quant.universe.asset_score_v2 import select_pool
     import sqlite3
     from quant.universe.config import _DB_PATH
@@ -160,7 +160,7 @@ def c_signal_layer():
             continue
         checked += 1
         df['symbol'] = p['symbol']
-        out = build_dual_mode_opening_signal(p['symbol'], df, **DUAL_MODE_V20_SIGNAL)
+        out = build_breakout_opening_signal(p['symbol'], df, **BREAKOUT_V20_SIGNAL)
         if out is not None and out['signal'].abs().sum() > 0:
             signaled += 1
     if checked == 0:

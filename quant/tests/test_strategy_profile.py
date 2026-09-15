@@ -110,14 +110,14 @@ def test_custom_behavior_override():
 
 
 def test_eod_schedule_parity():
-    """Verify EOD hours match Korean and US dual_mode session specifications."""
+    """Verify EOD hours match Korean and US breakout session specifications."""
     eod = DEFAULT_BEHAVIOR_PARAMS['eod']
     assert eod['US'] == 20
     assert eod['KR'] == 6
 
 
 def test_session_start_parity():
-    """Verify session_start hours match Korean and US dual_mode specifications."""
+    """Verify session_start hours match Korean and US breakout specifications."""
     start = DEFAULT_BEHAVIOR_PARAMS['session_start']
     assert start['US'] == 13
     assert start['KR'] == 0

@@ -44,6 +44,14 @@ related:
 - **附带定案**: `equity` 表 `capital` 列与 `equity` 恒等，系 `engine.py:1676` 每周期 `self.capital = equity`（capital = 复利口径的当前策略资金，供 sizing 使用）设计使然，非缺陷 — **不要"修"成静态本金**。
 - **影响面**: 回撤熔断、复利 sizing、面板净值曲线三者使用的 equity 口径**均正确**，无需改动。
 
+### [DEC-20260915-03] 因子命名收敛为 breakout 体系，但保留 `dual_mode_1h` 作为数据契约 ID
+- **决策时间**: 2026-09-15，T-57 实施时
+- **背景**: Mode A（插针洗盘）退役后，`dual_mode`（双模态）命名名不副实 — 现役仅剩 Mode B 单模态（实体真突破）。
+- **实施**: 代码符号全面收敛 — `build_dual_mode_opening_signal` → `build_breakout_opening_signal`（92 处，Python + Rust 同步）、`DUAL_MODE_V20[_SIGNAL]` → `BREAKOUT_V20[_SIGNAL]`（91 处）、`DualModeFactor` → `BreakoutFactor`、`factors/dual_mode.py` → `factors/breakout.py`、`scripts/shadow_dual_mode.py` → `scripts/shadow_breakout.py`；注释 / docstring 层一并清理（残留 `dual_mode` 归零）。
+- **关键边界 — 字符串 `dual_mode_1h` 保持不变**（94 处）。理由：它同时承担三重身份 — ① `FactorRegistry` 注册名；② `universe.db` 的 `rolling_eval.strategy_id` / `asset_scores` 主键值（且 `db.py:201,249` 与 `rolling_engine.py:187` 存在 `!= 'dual_mode_1h'` 的**硬门禁**）；③ `trades.alpha_name` 历史值。改它必须同步做数据迁移，迁移失败会断裂全部历史评估（选股打分的输入）。**因子 / 策略 ID 一旦发布即不再更改，属工程惯例**。
+- **验证**: `code_check` **9/9**（PARAM_AUDIT 28/28、RUST_PARITY 0 discrepancies）、pytest **241 passed**、Rust 全 crate 重编译（21.8s）、`compare_rust_py` 逐标的笔数与逐笔价格 100% 吻合。
+- **遗留（另案）**: `compare_rolling_rust_py.py` 报 `Python=7 / Rust=6` 周期数不匹配 — 判定与本次改名**无关**（纯符号替换不改逻辑，且 `compare_rust_py` 逐笔一致），系 rolling 组合层既有分叉，需单独排查。
+
 ## 2026-09-12 (Hyperliquid 生产割接完成与选股管线 100% 原生化)
 
 ### [DEC-20260912-01] Hyperliquid 生产集中割接完成与统一账户 (Portfolio Margin) 结算定案
@@ -72,7 +80,7 @@ related:
 
 ### [DEC-20260911-02] 策略适配选股评估插件化接口立项 (T-19)
 - **决策时间**: 2026-09-11, 因子与选股架构断链梳理
-- **背景**: 现有 `quant/universe/rolling_engine.py` 硬编码了 `build_dual_mode_opening_signal` 与 `DUAL_MODE_V20`；`universe.db` 库表主键为 `(symbol, eval_date)`，没有 `strategy_id` / `factor_id` 维度。当前选出的 Top 5 仅代表资产对 `dual_mode_1h` 动量策略的历史适配度，而非资产通用绝对质量。新策略因子（如 `BaseFactor` 插件）无法驱动专属的选股与滚动评估。
+- **背景**: 现有 `quant/universe/rolling_engine.py` 硬编码了 `build_breakout_opening_signal` 与 `BREAKOUT_V20`；`universe.db` 库表主键为 `(symbol, eval_date)`，没有 `strategy_id` / `factor_id` 维度。当前选出的 Top 5 仅代表资产对 `dual_mode_1h` 动量策略的历史适配度，而非资产通用绝对质量。新策略因子（如 `BaseFactor` 插件）无法驱动专属的选股与滚动评估。
 - **定案**:
   1. 立项 T-19 作为割接后 P2 架构任务；
   2. 抽象通用选股策略评估器（`BaseUniverseEvaluator`），与 `BaseFactor.compute_signals_df` 规范对接；
@@ -156,7 +164,7 @@ related:
 - **核心架构设计**:
   1. **资产自托管 (Self-Custody) + Agent Wallet 权限隔离**: Master Wallet (冷钱包/Ledger) 离线保管资金所有权; 生产云端服务器 (`/opt/xnlh`) 仅持有经主钱包授权的 Agent Wallet (代理签名私钥)。Agent 仅有挂单/撤单权限, 协议层物理无法发起提现, 杜绝服务器沦陷导致的资金被盗风险;
   2. **物理隔离与长久化并重**: 在 `quant/hyperliquid/` 建立独立子系统, 涵盖 `api.py` (EIP-712 Agent 签名), `symbols.py` (XYZ-* 与美股/韩股对齐), `data.py` (历史与增量行情保鲜), `backtest.py` (同源回测跑道), `broker.py` (标准交易执行适配器);
-  3. **演进三阶段**: Phase 1 离线回测与数据基建 (当前) → Phase 2 测试网 Agent 签名联调 → Phase 3 生产 Broker 拔插接管 (与现有 dual_mode / AssetScore v2 绝对物理同源)。
+  3. **演进三阶段**: Phase 1 离线回测与数据基建 (当前) → Phase 2 测试网 Agent 签名联调 → Phase 3 生产 Broker 拔插接管 (与现有 breakout / AssetScore v2 绝对物理同源)。
 
 ### [DEC-20260906-02] 面包度门禁纯股票雷达与 30% 低波防御股剔除
 - **决策时间**: 2026-09-06, 实盘运维排查与用户复盘 (见报告 BREADTH_GATE_STOCK_PURITY_20260906.md)
@@ -537,7 +545,7 @@ related:
 
 ## 2026-08-20 (Bug 扫描修复: 25 条逐条验证, 17 误报 + 3 修复)
 
-> 覆盖范围: SLTPEngine / signal_builder / portfolio_engine / market_calendar / data_cleaner / shadow_dual_mode / alpha_engine / run_dual_shadow
+> 覆盖范围: SLTPEngine / signal_builder / portfolio_engine / market_calendar / data_cleaner / shadow_breakout / alpha_engine / run_dual_shadow
 > 方法: 逐条交叉验证源码 → 区分误报/已修/真 bug → 修复并配冒烟测试
 
 ### 为什么 take_profit=0 时不再自动生成 fallback TP (Bug 10, High)？
@@ -548,11 +556,11 @@ related:
 
 ### 为什么 signal_builder hold_hours 默认值从 1 改为 3 (Bug 20, Low)？
 - 旧值: `hold_hours: int = 1`
-- 问题: 所有生产路径 (alpha_engine / shadow_dual_mode / presets) 均显式传 `hold_hours=3`，但默认值是 1。若新脚本忘记传参，信号持续期会变为 1h 而非 3h
+- 问题: 所有生产路径 (alpha_engine / shadow_breakout / presets) 均显式传 `hold_hours=3`，但默认值是 1。若新脚本忘记传参，信号持续期会变为 1h 而非 3h
 - 修复: 默认值改为 3，与冻结参数口径一致
 
 ### 为什么给 presets.py max_hold 参数加注释 (Bug 9, 低影响)？
-- 问题: `DUAL_MODE_V20` 同时传 `max_hold=3` 和 `bar_hours=1.0` 但不传 `max_hold_hours`，代码走 `else: self.max_hold = max_hold = 3`，行为正确但参数冗余易误读
+- 问题: `BREAKOUT_V20` 同时传 `max_hold=3` 和 `bar_hours=1.0` 但不传 `max_hold_hours`，代码走 `else: self.max_hold = max_hold = 3`，行为正确但参数冗余易误读
 - 修复: 添加注释说明 `max_hold_hours` 未传是故意的（`max_hold=3 + bar_hours=1.0` 已正确表达 3h）
 
 ### 为什么 17 条报告为误报？
@@ -564,7 +572,7 @@ related:
 5. **将设计选择误判为 bug** (Bug 11/15/22): `entry_price * (1 - fixed_sl * pos)` 符号数学正确; TP 成交价用开盘价优于 TP 价是正确模拟; `bars_per_year=8760` 在 preset 中显式传入
 
 ### 验证基线
-- 本地+云端冒烟测试通过: `SLTPEngine(**DUAL_MODE_V20)` 20 笔交易, discrepancy=0.11%
+- 本地+云端冒烟测试通过: `SLTPEngine(**BREAKOUT_V20)` 20 笔交易, discrepancy=0.11%
 - `hold_hours` 默认值 = 3 ✓
 - `take_profit=0` 时 0 笔 TP 出场 ✓
 - 3 个文件本地/云端 MD5 一致, SCP 同步完成
@@ -621,7 +629,7 @@ related:
 - 1106 → 917 行 (-189), 引擎仅剩被实际使用的公共 API
 
 ### 为什么建 backtest/presets.py (迭代3)？
-- v2.0 冻结参数曾在 4 处重复定义 (top3/control_tests/shadow_dual_mode/scratch) —
+- v2.0 冻结参数曾在 4 处重复定义 (top3/control_tests/shadow_breakout/scratch) —
   TP 0.99→015 时只改了 2 处的事故重演风险
 - presets 零依赖 (不 import trading.*), 回测层与实盘 DB 基础设施解耦
 - 3 个活跃消费方改为 import; test_backtest_presets.py 4 项守卫钉死 (P-1~P-4)
@@ -693,9 +701,9 @@ related:
 - 健康分熔断数学上不可达: health 最低扣至 40，熔断条件 < 40 → 永不触发 (仅 DB 异常路径给 0 可触发)。
   属"防误报优先"取向; 真实防线是日损/回撤/连亏三个熔断。按红线 #3 不动风控硬约束，仅记录
 - M-3 澄清: 实盘其实有 signal_exit 等价物 (hold 窗结束 FLAT 平仓，与回测同 bar 时点)
-- portfolio_engine.py 为 OI 时代三标的 6H 组合回测工具，参数化+有测试，dual_mode 不依赖，保留
+- portfolio_engine.py 为 OI 时代三标的 6H 组合回测工具，参数化+有测试，breakout 不依赖，保留
 
-### 为什么修 shadow_dual_mode 数据更新管道 (迭代8, P1)？
+### 为什么修 shadow_breakout 数据更新管道 (迭代8, P1)？
 - `update_market_data` 的 DataFrame 带着多余的 `open_time` 列去 to_sql append (8列→7列表)
   → 每次必抛 OperationalError — 本地 Vision 拉数管道实际已断, 此前数据靠其他路径
 - 修复: 写库前裁剪列序。修复后实测补齐 8/12-8/15 四天×24根, 零重复
@@ -715,7 +723,7 @@ related:
   duckdb 标注为研究专用, ccxt==4.5.51 带升级警示
 - generate_living_state.py INITIAL_CAPITAL 547.4 (OI残留) → 1000.0
 - 文档-代码一致性机检: SYSTEM_MANUAL 10/10 参数一致, HANDOVER 29 项全部有代码证据,
-  ROADMAP 已勾选已完成项 (回测引擎适配 dual_mode)
+  ROADMAP 已勾选已完成项 (回测引擎适配 breakout)
 - 安全面审计: 日志无密钥泄露 / innerHTML 数据源全为引擎写入 (XSS 低风险) /
   @app.before_request 认证覆盖全部 23 路由 / SQL 全参数化
 - 循环 import 检查: 20/20 模块干净

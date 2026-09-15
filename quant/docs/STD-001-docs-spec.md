@@ -130,7 +130,7 @@ related:
 ## Baseline
 - code: <git sha>
 - factor: dual_mode_1h
-- exit_preset: DUAL_MODE_V20
+- exit_preset: BREAKOUT_V20
 - rotation: 14d
 - as_of_utc: 2026-09-12T00:00:00Z
 

@@ -30,8 +30,8 @@ sys.path.insert(0, str(PROJECT_ROOT))
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8', errors='replace')
 
-from trading.signal_builder import build_dual_mode_opening_signal  # noqa: E402
-from backtest.presets import DUAL_MODE_V20_SIGNAL  # noqa: E402
+from trading.signal_builder import build_breakout_opening_signal  # noqa: E402
+from backtest.presets import BREAKOUT_V20_SIGNAL  # noqa: E402
 
 DB_DEFAULT = 'd:/XNLH/data/semiconductor_data.db'
 EQUITY_GROUP = ['SNDK', 'SPCX', 'MU', 'NVDA', 'SOXL']
@@ -52,7 +52,7 @@ def extract_events(sym, db):
     """提取信号事件 (入场=信号 bar 下一根 open, 3H 窗, 20:00 UTC EOD 内)。"""
     raw = load_ohlcv(sym, db)
     # hold_hours=1: 只标记信号 bar 本身 (hold=3 会把延续 bar 也标成信号 → 事件重复计数)
-    out = build_dual_mode_opening_signal(sym, raw, **dict(DUAL_MODE_V20_SIGNAL, hold_hours=1))
+    out = build_breakout_opening_signal(sym, raw, **dict(BREAKOUT_V20_SIGNAL, hold_hours=1))
     out = out.reset_index(drop=True)
     events = []
     for idx in out.index[out.signal != 0]:

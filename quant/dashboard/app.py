@@ -805,7 +805,7 @@ def api_health():
 
 def _get_factors_data():
     """dual_mode_1h 实时信号状态数据提取器 (带缓存)。"""
-    from trading.signal_builder import build_dual_mode_opening_signal
+    from trading.signal_builder import build_breakout_opening_signal
 
     results = []
     try:
@@ -836,7 +836,7 @@ def _get_factors_data():
                     results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--', 'factor': factor.name})
                 continue
 
-            d = build_dual_mode_opening_signal(
+            d = build_breakout_opening_signal(
                 symbol, ohlcv_raw, hold_hours=3, wick_threshold=0.38, body_threshold=0.55)
             if d is not None and not d.empty:
                 d = d.set_index('ts')
@@ -883,7 +883,7 @@ def api_factors():
 
 @app.route('/api/price_history')
 def api_price_history():
-    """近 48 根 1H close — dual_mode 面板价格趋势图。"""
+    """近 48 根 1H close — breakout 面板价格趋势图。"""
     results = {}
     for sym in pool_symbols():
         rows = query_db(DB_ALPHA, "SELECT ts, close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", params=(sym,))

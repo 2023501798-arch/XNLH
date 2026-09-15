@@ -11,12 +11,12 @@ v2.0 dual_mode_1h 冻结参数 (2026-08-15 终审, 108 组稳健性扫描确认�
   3. 本模块零依赖 (不 import trading.*) — 回测层与实盘基础设施保持解耦。
 
 用法:
-    from backtest.presets import DUAL_MODE_V20, PARAM_HASH
-    engine = SLTPEngine(**DUAL_MODE_V20)
+    from backtest.presets import BREAKOUT_V20, PARAM_HASH
+    engine = SLTPEngine(**BREAKOUT_V20)
 """
 
 # dual_mode_1h v2.0 — SLTPEngine 构造参数 (与 trading/strategy_config.py v2.0 对齐)
-DUAL_MODE_V20 = dict(
+BREAKOUT_V20 = dict(
     fixed_sl=0.03,            # 硬止损 3% (动态 SL=极值±0.3% 优先, 由信号函数提供)
     trailing_sl=0.015,        # 移动止损 1.5% (峰值仅 bar 闭合时更新)
     be_threshold=0.015,       # 三段式保本启动门槛 (最高浮盈 >= 1.5% 启动保本锁)
@@ -38,13 +38,13 @@ DUAL_MODE_V20 = dict(
     reentry_block=True,       # 日桶去重 (每标的每日一笔, 与实盘 DB 去重语义一致)
 )
 
-# 信号层冻结参数 (build_dual_mode_opening_signal 的 kwargs)
+# 信号层冻结参数 (build_breakout_opening_signal 的 kwargs)
 # enable_sweep=False: Mode A 插针洗盘已退役。HL 基线实测 (2026-09-15):
 #   含 Mode A 138 笔 / +21.21% / MDD -8.62% / PF 1.53 / WR 51.4%
 #   纯 Mode B  76 笔 / +20.09% / MDD -5.73% / PF 1.99 / WR 57.9%
 #   即 62 笔插针单只换来 ~1.1pp 收益, 却让回撤恶化 2.9pp。
 # 保留槽位是为了让参数指纹能区分"含 Mode A"与"纯 Mode B"两种历史口径。
-DUAL_MODE_V20_SIGNAL = dict(
+BREAKOUT_V20_SIGNAL = dict(
     hold_hours=3,
     wick_threshold=0.38,
     body_threshold=0.55,
@@ -59,8 +59,8 @@ def build_param_hash(engine=None, signal=None):
     import hashlib
     import json
 
-    e = DUAL_MODE_V20 if engine is None else engine
-    s = DUAL_MODE_V20_SIGNAL if signal is None else signal
+    e = BREAKOUT_V20 if engine is None else engine
+    s = BREAKOUT_V20_SIGNAL if signal is None else signal
     payload = json.dumps({'engine': e, 'signal': s}, sort_keys=True,
                          separators=(',', ':'), allow_nan=False)
     digest = hashlib.sha256(payload.encode('utf-8')).hexdigest()[:12]

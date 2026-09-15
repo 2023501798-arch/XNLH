@@ -8,7 +8,7 @@ exit_path_study.py — 出场侧 MFE/MAE 路径研究 + Plan C 阶梯消融 (ZCo
      后续损失"的两面性是 HANDOVER_20260910 明确挂起、禁止拍脑袋下结论的悬案。
 
 方法 (四层阶梯消融, 与方向一 select_ablation_study 同方法论):
-  1. 官方 SLTPEngine(**DUAL_MODE_V20) 逐标的跑全历史 → 交易记录为真值
+  1. 官方 SLTPEngine(**BREAKOUT_V20) 逐标的跑全历史 → 交易记录为真值
      (含逐笔 mae/mfe/exit_type/entry_idx/entry_price)
   2. PLAN_C 复刻模拟 (逐 bar 镜像引擎出场时序: 信号平仓@open → bar内 MFE/MAE
      → 前闭合 bar 抬止损 → 止损(缺口惩罚) → TP → 超时) — 与引擎逐笔对账定保真度
@@ -21,7 +21,7 @@ exit_path_study.py — 出场侧 MFE/MAE 路径研究 + Plan C 阶梯消融 (ZCo
 口径:
   - 主数据: quant/data/alpha_os.db (生产, 截止 2026-09-10 11:00 UTC)
   - 副数据: quant/data/hyperliquid_1h.db (割接后主场, 截止 2026-09-06 15:00 UTC)
-  - 信号: build_dual_mode_opening_signal 物理同源 + DUAL_MODE_V20_SIGNAL
+  - 信号: build_breakout_opening_signal 物理同源 + BREAKOUT_V20_SIGNAL
   - 成本: 四变体统一公式 net = gross − 费用腿(按出场类型) − 资金费估计
   - 分类: mfe≥2.45% → trailing_lock | 1.45%≤mfe<2.45% → be_lock | 其余 fixed_sl → initial_sl
   - 研究边界: 只读沙盒, 反事实 = what-if 证据, 不构成出场规则变更指令 (铁律适用)
@@ -47,8 +47,8 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 from quant.backtest.engine import SLTPEngine
-from quant.backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
-from quant.trading.signal_builder import build_dual_mode_opening_signal
+from quant.backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.research.factor_lab import load_universe_data
 from quant.research.regime_profiler import load_symbols
 from regime_factor_lab import build_regime_frame  # 同目录 (2026-09-13 迁移后)
@@ -69,14 +69,14 @@ def gen_engine_trades(sym, df):
     base = sym.replace("USDT", "").replace("XYZ-", "")
     full["symbol"] = base
     try:
-        sig = build_dual_mode_opening_signal(base, full, **DUAL_MODE_V20_SIGNAL)
+        sig = build_breakout_opening_signal(base, full, **BREAKOUT_V20_SIGNAL)
     except Exception:
         return None, []
     if sig is None or len(sig) < 50:
         return None, []
     d = sig.copy()
     d.index = pd.to_datetime(d["ts"])
-    engine = SLTPEngine(**DUAL_MODE_V20)
+    engine = SLTPEngine(**BREAKOUT_V20)
     try:
         stats, trades, eq = engine.run(d, d["signal"], sl_prices=d.get("sl_price"))
     except Exception:
@@ -95,12 +95,12 @@ def sim_exit(d, tr, mode):
     pos = int(tr["direction"])
     entry_p = float(tr["entry_price"])
     init_stop = float(tr["initial_stop"]) if np.isfinite(tr.get("initial_stop", np.nan)) else (
-        entry_p * (1 - DUAL_MODE_V20["fixed_sl"]) if pos == 1 else entry_p * (1 + DUAL_MODE_V20["fixed_sl"]))
+        entry_p * (1 - BREAKOUT_V20["fixed_sl"]) if pos == 1 else entry_p * (1 + BREAKOUT_V20["fixed_sl"]))
     stop = init_stop
     peak = h[i0] if pos == 1 else l[i0]          # 首根基线锚定入场 bar (引擎: prev bar 语义)
-    be_price = entry_p * (1 + DUAL_MODE_V20["be_buffer"]) if pos == 1 else entry_p * (1 - DUAL_MODE_V20["be_buffer"])
-    slip = DUAL_MODE_V20["slippage"]
-    stop_slip = slip * DUAL_MODE_V20["stop_slippage_mult"]
+    be_price = entry_p * (1 + BREAKOUT_V20["be_buffer"]) if pos == 1 else entry_p * (1 - BREAKOUT_V20["be_buffer"])
+    slip = BREAKOUT_V20["slippage"]
+    stop_slip = slip * BREAKOUT_V20["stop_slippage_mult"]
     max_hold = 3
     bars_held = 0
     mfe = 0.0
@@ -124,11 +124,11 @@ def sim_exit(d, tr, mode):
             else:
                 peak = min(peak, l[i - 1])
                 peak_pnl = 1.0 - peak / entry_p
-            if peak_pnl >= DUAL_MODE_V20["be_threshold"]:
+            if peak_pnl >= BREAKOUT_V20["be_threshold"]:
                 if mode in ("PLAN_C", "BE_ONLY"):
                     stop = max(stop, be_price) if pos == 1 else min(stop, be_price)
                 if mode in ("PLAN_C", "TRAIL_ONLY"):
-                    trail = peak * (1 - DUAL_MODE_V20["trailing_sl"]) if pos == 1 else peak * (1 + DUAL_MODE_V20["trailing_sl"])
+                    trail = peak * (1 - BREAKOUT_V20["trailing_sl"]) if pos == 1 else peak * (1 + BREAKOUT_V20["trailing_sl"])
                     stop = max(stop, trail) if pos == 1 else min(stop, trail)
         # 止损检查 (缺口: 开盘穿价按开盘价+惩罚)
         if pos == 1 and l[i] <= stop:
@@ -159,9 +159,9 @@ def classify(tr):
 def net_pct(entry_p, exit_p, pos, exit_type, bars_held):
     """四变体统一成本口径: gross − 双边费 − 滑点腿(按出场类型) − 资金费估计"""
     gross = (exit_p / entry_p - 1.0) * pos  # 出场价已含引擎滑点约定 (止损腿 3x)
-    exit_fee = DUAL_MODE_V20["fee_maker"] if exit_type == "take_profit" else DUAL_MODE_V20["fee_taker"]
-    fee = DUAL_MODE_V20["fee_taker"] + exit_fee
-    funding = DUAL_MODE_V20["funding_rate_per_8h"] * (bars_held / 8.0) * pos
+    exit_fee = BREAKOUT_V20["fee_maker"] if exit_type == "take_profit" else BREAKOUT_V20["fee_taker"]
+    fee = BREAKOUT_V20["fee_taker"] + exit_fee
+    funding = BREAKOUT_V20["funding_rate_per_8h"] * (bars_held / 8.0) * pos
     return gross - fee - funding
 
 
@@ -354,9 +354,9 @@ def run_db(db_key):
 
 def main():
     print("🔬 exit_path_study — 出场侧路径研究 + Plan C 阶梯消融")
-    print(f"  预设: fixed_sl={DUAL_MODE_V20['fixed_sl']} trailing={DUAL_MODE_V20['trailing_sl']} "
-          f"be={DUAL_MODE_V20['be_threshold']}+{DUAL_MODE_V20['be_buffer']} "
-          f"tp={DUAL_MODE_V20['take_profit']} max_hold=3")
+    print(f"  预设: fixed_sl={BREAKOUT_V20['fixed_sl']} trailing={BREAKOUT_V20['trailing_sl']} "
+          f"be={BREAKOUT_V20['be_threshold']}+{BREAKOUT_V20['be_buffer']} "
+          f"tp={BREAKOUT_V20['take_profit']} max_hold=3")
     results = {}
     for db_key in ("alpha_os", "hl"):
         results[db_key] = run_db(db_key)
@@ -367,7 +367,7 @@ def main():
         "- **脚本**: `quant/research/exit_path_study.py`",
         "- **命令**: `python quant/research/exit_path_study.py`",
         "- **数据**: alpha_os.db (截止 2026-09-10 11:00 UTC) + hyperliquid_1h.db (截止 2026-09-06 15:00 UTC), 均 mode=ro",
-        "- **信号**: build_dual_mode_opening_signal 物理同源 + DUAL_MODE_V20_SIGNAL | **引擎**: SLTPEngine(**DUAL_MODE_V20)",
+        "- **信号**: build_breakout_opening_signal 物理同源 + BREAKOUT_V20_SIGNAL | **引擎**: SLTPEngine(**BREAKOUT_V20)",
         "- **方法**: 引擎交易=入场锚点+真值; PLAN_C 复刻对账; 同入场只换抬止损规则跑三反事实",
         "  (NO_LADDER 只留初始SL / BE_ONLY 只保本 / TRAIL_ONLY 旧版纯追踪)",
         "- **成本**: 四变体统一公式 (双边 taker + 出场滑点腿按类型 + 资金费估计)",

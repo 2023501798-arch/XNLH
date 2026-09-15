@@ -18,7 +18,7 @@ gate_fill_study.py — Gate ON 替换因子填空研究 (用户裁定方向)
 口径:
   - 行情: quant/data/hyperliquid_1h.db (61 只, 截止 2026-09-06 15:00 UTC, mode=ro)
   - 面包度: quant/data/alpha_os.db 生产同源状态机 (坑: 不能用 HL 库算, standby/README 坑 1)
-  - 现役: build_dual_mode_opening_signal 物理同源, 每日每标的首次信号, 持有 3 bar
+  - 现役: build_breakout_opening_signal 物理同源, 每日每标的首次信号, 持有 3 bar
   - 替换因子: 截面 rank Top/Bottom 20% 各最多 5 标的, 次 bar 开盘入场, 持有 3 bar
   - 费率: A=Tier0 (0.9+0.3bp) / B=保守 (4.5+1.5bp), 双口径
   - 候选: 反转族 6 个 (09-11 regime 扫描核心) + rel_strength_24 / vol_trend_12

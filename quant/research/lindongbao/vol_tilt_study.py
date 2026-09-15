@@ -46,7 +46,7 @@ from factor_lab import load_universe_data
 from factor_miner import FACTOR_REGISTRY
 from regime_profiler import load_symbols, load_breadth_state
 from regime_factor_lab import build_regime_frame
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -196,7 +196,7 @@ def incumbent_trades(data, hold=HOLD):
     rows = []
     for sym, df in data.items():
         try:
-            d = build_dual_mode_opening_signal(sym, df)
+            d = build_breakout_opening_signal(sym, df)
         except Exception:
             continue
         if d is None or d.empty:

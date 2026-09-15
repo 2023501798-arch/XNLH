@@ -2,7 +2,7 @@
 信号物理同源 + 无前视真测试 (Phase 3 重写)
 ============================================
 取代两个旧假测试:
-  - test_dual_mode_unification.py (0 个 test 函数, 收集期连不存在的 DB)
+  - test_breakout_unification.py (0 个 test 函数, 收集期连不存在的 DB)
   - test_regime_no_lookahead.py  (测自己的影子闭包)
 
 本文件全部 import 生产代码, 不含任何本地副本; 不依赖外部 DB。
@@ -17,8 +17,8 @@ from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..'))
 
-from trading.signal_builder import build_dual_mode_opening_signal
-from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
+from trading.signal_builder import build_breakout_opening_signal
+from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
 
 
 def _mk_ohlcv(days=8, hours_per_day=24, seed=42):
@@ -42,17 +42,17 @@ def _mk_ohlcv(days=8, hours_per_day=24, seed=42):
 
 def test_presets_signal_params_match_builder_defaults():
     """冻结参数单一事实源: presets 与 signal_builder 签名默认值必须一致。"""
-    sig = inspect.signature(build_dual_mode_opening_signal)
-    assert sig.parameters['hold_hours'].default == DUAL_MODE_V20_SIGNAL['hold_hours']
-    assert sig.parameters['wick_threshold'].default == DUAL_MODE_V20_SIGNAL['wick_threshold']
-    assert sig.parameters['body_threshold'].default == DUAL_MODE_V20_SIGNAL['body_threshold']
-    assert sig.parameters['enable_sweep'].default == DUAL_MODE_V20_SIGNAL['enable_sweep']
+    sig = inspect.signature(build_breakout_opening_signal)
+    assert sig.parameters['hold_hours'].default == BREAKOUT_V20_SIGNAL['hold_hours']
+    assert sig.parameters['wick_threshold'].default == BREAKOUT_V20_SIGNAL['wick_threshold']
+    assert sig.parameters['body_threshold'].default == BREAKOUT_V20_SIGNAL['body_threshold']
+    assert sig.parameters['enable_sweep'].default == BREAKOUT_V20_SIGNAL['enable_sweep']
 
 
 def test_builder_output_schema():
     """输出契约: signal/sl_price 列存在, signal 取值域 {-1,0,1}, sl 非信号处为 NaN。"""
     df = _mk_ohlcv()
-    out = build_dual_mode_opening_signal('TEST', df, **DUAL_MODE_V20_SIGNAL)
+    out = build_breakout_opening_signal('TEST', df, **BREAKOUT_V20_SIGNAL)
     assert out is not None and not out.empty
     assert 'signal' in out.columns and 'sl_price' in out.columns
     assert set(out['signal'].unique()).issubset({-1, 0, 1})
@@ -63,19 +63,19 @@ def test_builder_output_schema():
 def test_no_lookahead_causality():
     """因果性: 篡改尾部数据, 前部信号必须逐值不变。"""
     df = _mk_ohlcv(days=10)
-    base = build_dual_mode_opening_signal('TEST', df, **DUAL_MODE_V20_SIGNAL)
+    base = build_breakout_opening_signal('TEST', df, **BREAKOUT_V20_SIGNAL)
     cut = int(len(df) * 0.7)
     df_t = df.copy()
     for col in ('open', 'high', 'low', 'close'):
         df_t.loc[df_t.index[cut:], col] = df_t.loc[df_t.index[cut:], col] * 1.8
-    tamp = build_dual_mode_opening_signal('TEST', df_t, **DUAL_MODE_V20_SIGNAL)
+    tamp = build_breakout_opening_signal('TEST', df_t, **BREAKOUT_V20_SIGNAL)
     assert np.array_equal(base['signal'].values[:cut], tamp['signal'].values[:cut])
 
 
 def test_weekend_bars_no_signal():
     """周六周日不出信号 (signal_builder 铁律)。"""
     df = _mk_ohlcv(days=10)
-    out = build_dual_mode_opening_signal('TEST', df, **DUAL_MODE_V20_SIGNAL)
+    out = build_breakout_opening_signal('TEST', df, **BREAKOUT_V20_SIGNAL)
     out['ts_dt'] = pd.to_datetime(out['ts'], format='mixed', utc=True)
     weekend = out[out['ts_dt'].dt.weekday >= 5]
     assert (weekend['signal'] == 0).all()

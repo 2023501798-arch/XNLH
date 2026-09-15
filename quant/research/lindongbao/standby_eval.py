@@ -19,7 +19,7 @@ Standby Eval — 后备因子评估框架 (自研口径)
 
 口径说明:
   - 数据: Hyperliquid XYZ- (生产同源), 工作日, 目标窗口 = 震荡反抽 × Gate OFF
-  - 现役收益: build_dual_mode_opening_signal 物理同源, 持有 hold bar
+  - 现役收益: build_breakout_opening_signal 物理同源, 持有 hold bar
   - 后备收益: 市价入场 (次 bar open) + 持有 hold bar 出场
 
 只读连接 (mode=ro)。
@@ -48,7 +48,7 @@ from factor_lab import find_available_db, load_universe_data, extract_factor_ser
 from regime_profiler import load_symbols, load_breadth_state
 from regime_factor_lab import build_regime_frame, CUSTOM
 from maker_execution_sim import prepare_ctx, factor_sign, build_panel
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -59,7 +59,7 @@ def incumb_trades(data, hold=3):
     rows = []
     for sym, df in data.items():
         try:
-            d = build_dual_mode_opening_signal(sym, df)
+            d = build_breakout_opening_signal(sym, df)
         except Exception:
             continue
         if d is None or d.empty:

@@ -132,7 +132,7 @@ def load_data_auto(db_file, min_bars):
                 if df.empty:
                     continue
                 df["ts"] = pd.to_datetime(df["ts"])
-                df["symbol"] = s          # build_dual_mode_opening_signal 需要
+                df["symbol"] = s          # build_breakout_opening_signal 需要
                 data[s] = df
         elif "ohlcv" in tables:
             syms = list_symbols(db_file, min_bars)     # 同一剔除口径
@@ -145,7 +145,7 @@ def load_data_auto(db_file, min_bars):
                     continue
                 df["ts"] = (pd.to_datetime(df["ts"], unit="ms", utc=True)
                             .dt.tz_localize(None))
-                df["symbol"] = s          # build_dual_mode_opening_signal 需要
+                df["symbol"] = s          # build_breakout_opening_signal 需要
                 data[s] = df
         else:
             raise ValueError(f"未知库结构: {sorted(tables)}")

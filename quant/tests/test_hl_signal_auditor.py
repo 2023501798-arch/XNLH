@@ -153,7 +153,7 @@ def test_signal_auditor_breakout_calculation_and_hard_isolation():
             df_out.iloc[-1, df_out.columns.get_loc("sl_price")] = 195.0
             return df_out
 
-        with patch("quant.hl.signal_auditor.build_dual_mode_opening_signal", side_effect=mock_signal_func):
+        with patch("quant.hl.signal_auditor.build_breakout_opening_signal", side_effect=mock_signal_func):
             res = auditor.audit_symbol("AAPL", current_equity=1000.0)
 
         assert res["signal"] == 1

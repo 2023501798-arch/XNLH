@@ -7,7 +7,7 @@ use portfolio_engine::{
 use quant_core::Bar;
 use rusqlite::{Connection, OpenFlags};
 use serde::Deserialize;
-use signal_builder::build_dual_mode_opening_signal;
+use signal_builder::build_breakout_opening_signal;
 use std::collections::HashMap;
 use std::io::{self, Read};
 use std::path::PathBuf;
@@ -228,7 +228,7 @@ fn main() -> Result<()> {
             continue;
         }
         // 纯 Mode B (enable_sweep=false), 与 Python presets 默认口径对齐
-        let sig_res = build_dual_mode_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
+        let sig_res = build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
         all_bars.insert(sym.clone(), bars);
         all_signals.insert(sym.clone(), sig_res.signals);
     }

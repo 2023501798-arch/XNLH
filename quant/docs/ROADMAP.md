@@ -99,7 +99,7 @@ related:
 - [x] 双模态 1H 策略 (dual_mode_1h) 研究完成
 - [x] 108 组参数稳健性扫描 → 冻结参数平原中心
 - [x] MU 交叉验证 + BTC/ETH 五年负对照
-- [x] 信号物理同源: 实盘与回测共享 `build_dual_mode_opening_signal()`
+- [x] 信号物理同源: 实盘与回测共享 `build_breakout_opening_signal()`
 - [x] 日桶去重 + 动态止损 + EOD 硬清仓
 - [x] 数据清洗工具 (`data_cleaner.py`) 部署
 - [x] 仓库大清理: 50 个文件 → 5 个 (data/), 12 个废弃模块归档
@@ -138,7 +138,7 @@ related:
   - 可选升级: pool 热消费权重向量替代重启换池 (现方案为空仓窗安全设计, 非缺陷)
   - 回测实盘纪律已机制化 (物理同源信号 + exit_rules 纯函数共用 + oos_parity 校验)
 - [ ] 冬令时窗口验证 (11 月前必须完成)
-- [x] ~~回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)~~ SLTPEngine 已与 dual_mode 完全兼容 (2026-08-16 验证: TP=15% 回测 + 27 项回归测试全绿)
+- [x] ~~回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)~~ SLTPEngine 已与 breakout 完全兼容 (2026-08-16 验证: TP=15% 回测 + 27 项回归测试全绿)
 - [ ] Replay Engine (信号回放验证)
 - [ ] 扩展 Universe 稳健性测试
 - [ ] 留出集 (最近 30 天) 一次性验证
@@ -149,7 +149,7 @@ related:
 
 ## 已知技术债
 
-- [x] ~~backtest/engine.py 需适配双模态~~ SLTPEngine 已完全兼容 dual_mode (2026-08-16)
+- [x] ~~backtest/engine.py 需适配双模态~~ SLTPEngine 已完全兼容 breakout (2026-08-16)
 - [x] regime_gate.py 空壳已删除 (2026-09-03 核验: 文件不存在, 全仓零引用)
 - [x] research/ 精简: OI/LLM 时期脚本已归档至 research/archive (2026-08-16), 余 202 文件仍可再精简
 - [ ] config/paths.py 与 trading/db.py 双轨路径解析器合并 (审计 P2-7)

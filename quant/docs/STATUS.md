@@ -27,7 +27,7 @@ related:
 - production_freeze: 历史冻结声明待重新核验；本地已有未发布整改，不宣称生产无 P1
 - market_collector: xnlh-market-collector 云端活跃运行 (20 只活跃标的 1Hz L2 深度, 14 天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
 - factor: dual_mode_1h
-- exit_preset: DUAL_MODE_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
+- exit_preset: BREAKOUT_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
 - leverage: 2.0x (CROSS)
 - max_positions: 5 (dynamic pool full concurrency, weight=0.20)
 - pool_single_source: 标的池为运行账本数据，以 `trading_log.db: pool_symbols` 与 `python quant/scripts/healthcheck.py --quick` 实时查询为准；本节仅记录带时间戳的实测快照。
@@ -52,7 +52,7 @@ related:
 - **回滚点**: `/opt/xnlh/data/backup/alpha_os_pre_split_20260915.db`（446.3MB，确认稳定后可删以释放空间）。
 - **面板口径已闭环 (T-61, 同日)**: 原"Hyperliquid 选股库"一行读 `hyperliquid_1h.db` 的 `COUNT(DISTINCT symbol)`（HL 全市场 **370 标的** = 104 股票代币 + 266 crypto/builder 永续），与"选股范围"口径不符。已改为双计数拆分显示：`n_stock`（HIP-2 股票）+ `symbols_all`（全市场），标签改"选股库 (HIP-2 股票)"，显示 `104 标的 / 全市场 370`；MD5 一致 + dashboard 重启生效。
 - active_exchange: Hyperliquid L1 (Mainnet, cutover completed on 2026-09-12)
-- signal_mode: **纯 Mode B 开盘真突破**。Mode A 插针洗盘于 2026-09-15 退役（`presets.DUAL_MODE_V20_SIGNAL.enable_sweep=False` + `strategy_config.factor_params` 显式声明）。此前代码中 Mode A 为**无条件启用**，与文档长期宣称的"已停用"不符 — 该次提交是实质策略口径变更。
+- signal_mode: **纯 Mode B 开盘真突破**。Mode A 插针洗盘于 2026-09-15 退役（`presets.BREAKOUT_V20_SIGNAL.enable_sweep=False` + `strategy_config.factor_params` 显式声明）。此前代码中 Mode A 为**无条件启用**，与文档长期宣称的"已停用"不符 — 该次提交是实质策略口径变更。
 - hl_backtest_baseline: +20.09% ($500 -> $600.43, MDD -5.73%, WR 57.9%, PF 1.99, 76 trades | **纯 Mode B 口径** + HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
 - hl_backtest_baseline_prev: +21.21% ($606.04, MDD -8.62%, WR 51.4%, PF 1.53, 138 trades) — 含 Mode A 的旧口径，保留供溯源对照（Mode A 的 62 笔只贡献 ~1.1pp 收益却让 MDD 恶化 2.9pp）。
 - binance_backtest_baseline: **数字待重新锁定**。原记录 +9.07% ($545.34) 系 09-12 数据窗口；09-14 database split 后数据源已变更，当前 `code_check` BLIND 段实测 +17.63%，两者不可直接比较，待专项复核后重钉。

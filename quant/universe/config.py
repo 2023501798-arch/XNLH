@@ -202,7 +202,7 @@ PREDICTION_MIN_TRADES = 3          # 未来窗口至少 3 笔交易才有意义
 # ===== v2.0 冻结参数 (只读引用) =====
 import sys
 sys.path.insert(0, _QUANT_DIR)
-from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL
+from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
 
 # ===== 数据间隔 =====
 INTERVALS = ['1h', '1d', '15m']

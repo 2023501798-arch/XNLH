@@ -28,7 +28,7 @@ for _p in [_QUANT_DIR, _PROJECT_ROOT]:
     if _p not in sys.path:
         sys.path.insert(0, _p)
 
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 try:
     from quant.hl.symbols import get_symbol_resolver
     from quant.hl.broker import HyperliquidBroker
@@ -155,7 +155,7 @@ class SignalAuditor:
             self._save_audit_record(record)
             return record
 
-        sig_df = build_dual_mode_opening_signal(clean_sym, df)
+        sig_df = build_breakout_opening_signal(clean_sym, df)
         if sig_df is None or sig_df.empty:
             record = {
                 "ts": now_utc,

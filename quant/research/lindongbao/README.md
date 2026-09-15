@@ -1342,7 +1342,7 @@ python quant/research/lindongbao/shared_capacity_eval.py
 
 ### 坑 4：现役回测必须带"选股模块"
 
-裸跑 `build_dual_mode_opening_signal`（固定池、无选股）会**严重低估**现役收益。
+裸跑 `build_breakout_opening_signal`（固定池、无选股）会**严重低估**现役收益。
 生产链是：`universe.db asset_scores`（选股）→ `stock_perp.db/alpha_os.db` → `SLTPEngine v2.0` + 2x 杠杆。
 
 正确入口：`python -m quant.universe.rolling_backtest --pool 5 --days 14 --mode v2`

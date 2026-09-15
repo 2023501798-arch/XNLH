@@ -13,10 +13,10 @@ from pathlib import Path
 PROJECT_ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(PROJECT_ROOT))
 
-from backtest.presets import DUAL_MODE_V20, DUAL_MODE_V20_SIGNAL, PARAM_HASH  # noqa: E402
+from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL, PARAM_HASH  # noqa: E402
 
 def test_p1_frozen_values_pinned():
-    assert DUAL_MODE_V20 == dict(
+    assert BREAKOUT_V20 == dict(
         fixed_sl=0.03, trailing_sl=0.015, take_profit=0.08,
         be_threshold=0.015, be_buffer=0.002,
 
@@ -27,7 +27,7 @@ def test_p1_frozen_values_pinned():
         funding_rate_per_8h=0.0001,
         max_hold=3, bar_hours=1.0, bars_per_year=8760,
         reentry_block=True), '引擎冻结参数被改动! 需重跑 108 组扫描 + shadow 全流程'
-    assert DUAL_MODE_V20_SIGNAL == dict(
+    assert BREAKOUT_V20_SIGNAL == dict(
         hold_hours=3, wick_threshold=0.38, body_threshold=0.55,
         enable_sweep=False), '信号冻结参数被改动!'
     # Mode A 退役后指纹必须带 _sw0 (含 Mode A 的历史账本为 _sw1, 两者不可混淆)
@@ -52,7 +52,7 @@ def test_p3_active_consumers_use_presets_not_local_dicts():
     # (旧清单引用 research/backtest_top3_1h.py —— 该文件迁移前即不可运行、已于
     #  2026-09-14 随投研清理删除, 故换成 scripts/ 下的活跃消费方)
     candidates = [
-        PROJECT_ROOT / 'scripts' / 'shadow_dual_mode.py',
+        PROJECT_ROOT / 'scripts' / 'shadow_breakout.py',
         PROJECT_ROOT / 'scripts' / 'backtest_hl_baseline.py',
         PROJECT_ROOT / 'scripts' / 'risk_envelope_sim.py',
     ]
@@ -69,7 +69,7 @@ def test_p3_active_consumers_use_presets_not_local_dicts():
 def test_p4_public_api_from_package_root():
     from backtest import (SLTPEngine, PortfolioBacktestEngine,  # noqa: F401
                           walk_forward, check_signal_causality,
-                          DUAL_MODE_V20 as _v, PARAM_HASH as _h)
-    eng = SLTPEngine(**DUAL_MODE_V20)
+                          BREAKOUT_V20 as _v, PARAM_HASH as _h)
+    eng = SLTPEngine(**BREAKOUT_V20)
     assert eng.fixed_sl == 0.03 and eng.take_profit == 0.08
 

@@ -1,7 +1,7 @@
 """
 Dual Mode 1H Factor — 1H 开盘真突破因子 (纯 Mode B, 现役核心阿尔法)
 ==========================================================
-实现 BaseFactor 契约，直接委托底层 build_dual_mode_opening_signal，
+实现 BaseFactor 契约，直接委托底层 build_breakout_opening_signal，
 确保与官方基线物理同源。
 """
 
@@ -11,10 +11,10 @@ import pandas as pd
 
 from trading.models import AlphaSignal, Direction
 from trading.factor_base import BaseFactor
-from trading.signal_builder import build_dual_mode_opening_signal
+from trading.signal_builder import build_breakout_opening_signal
 
 
-class DualModeFactor(BaseFactor):
+class BreakoutFactor(BaseFactor):
     """1H 开盘真突破因子 (纯 Mode B, 停用 Mode A 扫荡)"""
 
     @property
@@ -31,9 +31,9 @@ class DualModeFactor(BaseFactor):
         ohlcv_df: pd.DataFrame,
         params: Optional[Dict[str, Any]] = None,
     ) -> Optional[pd.DataFrame]:
-        """批量计算信号 DataFrame (100% 物理委托 build_dual_mode_opening_signal)"""
+        """批量计算信号 DataFrame (100% 物理委托 build_breakout_opening_signal)"""
         params = params or {}
-        return build_dual_mode_opening_signal(
+        return build_breakout_opening_signal(
             symbol,
             ohlcv_df,
             hold_hours=params.get('hold_hours', 3),
@@ -58,7 +58,7 @@ class DualModeFactor(BaseFactor):
             return None
 
         # 【核心物理同一】调用官方同源信号生成器
-        d = build_dual_mode_opening_signal(
+        d = build_breakout_opening_signal(
             symbol,
             ohlcv_df,
             hold_hours=hold_hours,

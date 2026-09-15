@@ -10,7 +10,7 @@
 
 ```
 现役代理:  alpha_os.ohlcv_us_1h  (89 标的 × 3 年 现货小时线)
-           → build_dual_mode_opening_signal (物理同源) → 逐笔净收益
+           → build_breakout_opening_signal (物理同源) → 逐笔净收益
 长期底仓:  alpha_os.ohlcv_us_1d  (87 标的 × 4.8 年 现货日线)
            → 月线 10 月均线过滤 + 月度再平衡的等权持有
 ```

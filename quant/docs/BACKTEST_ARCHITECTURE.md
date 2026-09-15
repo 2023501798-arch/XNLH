@@ -31,7 +31,7 @@ related:
                     ┌─────────────────────────────────────────────────┐
                     │  信号层 (唯一事实源, 回测/实盘物理同源)            │
                     │  trading/signal_builder.py                      │
-                    │  build_dual_mode_opening_signal(sym, df, ...)   │
+                    │  build_breakout_opening_signal(sym, df, ...)   │
                     │  → 返回 DataFrame: signal(-1/0/1) + sl_price    │
                     └──────────────────┬──────────────────────────────┘
                                        │ signal Series + sl_prices Series
@@ -48,7 +48,7 @@ related:
         │  portfolio_engine.py :: PortfolioBacktestEngine               │
         │    .run({sym: df}) → 多标的组合模拟 (共享保证金+kill switch) │
         │                                                              │
-        │  presets.py :: DUAL_MODE_V20     ← v2.0 冻结参数唯一事实源   │
+        │  presets.py :: BREAKOUT_V20     ← v2.0 冻结参数唯一事实源   │
         │  (含 Plan C 1.5% 保本锁与 0.2% 缓冲，防震荡慢刀磨损防线)     │
         │                                                              │
         │  engine.py :: walk_forward       ← 滚动 OOS 验证框架         │
@@ -84,13 +84,13 @@ related:
 ### SLTPEngine (单标的, 生产级)
 ```python
 from backtest.engine import SLTPEngine
-from backtest.presets import DUAL_MODE_V20   # v2.0 冻结参数
+from backtest.presets import BREAKOUT_V20   # v2.0 冻结参数
 
-engine = SLTPEngine(**DUAL_MODE_V20)
+engine = SLTPEngine(**BREAKOUT_V20)
 stats, trades, equity = engine.run(
     df,                          # DataFrame: index=DatetimeIndex(UTC), open/high/low/close
     signal,                      # Series: -1/0/1, 与 df.index 对齐 (信号 bar 上的值)
-    sl_prices=None,              # Series: 动态止损绝对价 (可选, dual_mode 必传)
+    sl_prices=None,              # Series: 动态止损绝对价 (可选, breakout 必传)
     pos_weights=None,            # Series: 每仓位权重 (可选)
 )
 # stats: dict (AnnRet%/MDD%/Sharpe/Trades/WR%/PF/ExitTypes/discrepancy...)
@@ -127,7 +127,7 @@ results, global_stats = walk_forward(df, signal_func, engine_params)
 
 ```python
 # backtest/presets.py
-DUAL_MODE_V20 = dict(
+BREAKOUT_V20 = dict(
     fixed_sl=0.03, trailing_sl=0.015, take_profit=0.08,
     pos_size=1.0, leverage=2.0,
     fee_taker=0.0005, fee_maker=0.0002,
@@ -142,9 +142,9 @@ PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
 
 | 类别 | 文件 | 状态 |
 |------|------|------|
-| **v2.0 活跃核心** | backtest_top3_1h / robustness_sndk_spcx / run_control_tests / shadow_dual_mode / rerun_spcx / compare_1h_2x / run_comprehensive_2x_grid / run_single_symbol / run_standard_sltp | 改引擎必须全绿 |
-| **回归测试** | tests/test_backtest_fixes (13项) / test_dual_mode_unification | 引擎改动的门禁 |
-| **5M 时代研究** | backtest_5m_trend / backtest_dual_mode_5m / granularity_spectrum / run_5m_true_opening | 历史研究, 引擎兼容即可 |
+| **v2.0 活跃核心** | backtest_top3_1h / robustness_sndk_spcx / run_control_tests / shadow_breakout / rerun_spcx / compare_1h_2x / run_comprehensive_2x_grid / run_single_symbol / run_standard_sltp | 改引擎必须全绿 |
+| **回归测试** | tests/test_backtest_fixes (13项) / test_breakout_unification | 引擎改动的门禁 |
+| **5M 时代研究** | backtest_5m_trend / backtest_breakout_5m / granularity_spectrum / run_5m_true_opening | 历史研究, 引擎兼容即可 |
 | **OI 时代遗留** | research/alpha_factory/* / funding_alpha/* / tools/validate_oi_* / falsify_oiv | 引用 walk_forward + ic_analysis, 已弃用但保留 |
 | **scratch/** | cross_validation / reproducibility_check / window_comparison 等 | gitignored, 不入库 |
 
@@ -191,14 +191,14 @@ PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
 import sys, sqlite3, pandas as pd
 sys.path.insert(0, str(__import__('pathlib').Path(__file__).resolve().parent.parent))
 from backtest.engine import SLTPEngine
-from backtest.presets import DUAL_MODE_V20, PARAM_HASH   # 冻结参数只从这里来
-from trading.signal_builder import build_dual_mode_opening_signal
+from backtest.presets import BREAKOUT_V20, PARAM_HASH   # 冻结参数只从这里来
+from trading.signal_builder import build_breakout_opening_signal
 
 con = sqlite3.connect('d:/XNLH/data/semiconductor_data.db')
 df = pd.read_sql("SELECT ts, open, high, low, close, volume, symbol FROM ohlcv_1h "
                  "WHERE symbol='SNDK' ORDER BY ts", con, params=...)
-d = build_dual_mode_opening_signal('SNDK', df, hold_hours=3).set_index('ts')
-engine = SLTPEngine(**DUAL_MODE_V20)
+d = build_breakout_opening_signal('SNDK', df, hold_hours=3).set_index('ts')
+engine = SLTPEngine(**BREAKOUT_V20)
 stats, trades, eq = engine.run(d, d['signal'], sl_prices=d['sl_price'])
 assert stats['discrepancy'] < 0.01, '双轨账本不收敛 = 结果不可信'
 ```

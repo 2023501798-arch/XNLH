@@ -14,6 +14,7 @@ related:
 
 # XNLH — 模块化多资产量化交易与投研平台 (Quantitative Trading Platform)
 
+> V26.4.19 | 2026-09-15 | 因子命名体系收敛 (T-57): `dual_mode` 全链符号更名 breakout 体系 (函数 `build_breakout_opening_signal` / 常量 `BREAKOUT_V20` / 类 `BreakoutFactor` / 模块 `factors/breakout.py`, **42 文件**), 字符串 ID `dual_mode_1h` 按数据契约保留不动 (三重身份: 注册名 + DB 主键 + alpha_name, 见 DEC-20260915-03) + T-25 跨 DEX equity 口径实测闭环 (9 DEX accountValue 全为 0 → 现货 USDC 兜底即官方口径, 逐位吻合, 无需修码)
 > V26.4.18 | 2026-09-15 | Mode A 插针洗盘正式退役 (纯 Mode B; 此前代码实为无条件启用、与文档长期宣称的"已停用"不符, 属实质性策略口径变更) + Rust 孪生引擎同步 `enable_sweep` 恢复物理同源 (1103 处逐笔分叉 → 0) + `RUST_PARITY` 升格为第 9 道门禁 (封堵"8/8 全绿下同源破裂潜伏"盲区) + 生产池收敛死锁修复 (目标池剔除隔离标的, 解"永不盖章 + 池缺员") + 参数指纹补 `_sw` 槽位、`param_audit` 扩至 28 项
 > V26.4.17 | 2026-09-13 | 全仓生产代码七轮逐行审计闭环 (2.1万行, T-38~T-52 清账收敛至 09-19 T-16 批次, 零 P0/P1 残留, 实盘完全冻结待周一首战) + 高频市场数据采集器 (xnlh-market-collector) 云端改造上线 (20 活跃标的 1Hz L2 深度, 14天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
 > V26.4.16 | 2026-09-12 | Hyperliquid L1 主网正式割接上线 (Trade #0 纯净起步, 统一账户结算) + 选股管线 100% HL 原生化 (彻底拔除币安外部依赖, 采用 FeedWatcher + candleSnapshot 直连 102 标的与 VIP0 费率, 轮换节拍归位 2026-09-08/2026-09-22)
