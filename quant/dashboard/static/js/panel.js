@@ -306,22 +306,22 @@ function renderParams() {
   el.innerHTML =
     mode + '<br>' + line2 + '<br>' +
     'leverage ' + levTxt + ' · ' + wtxt + ' · ' + (sess || '--') +
-    (c && c.version ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + c.factor + '</span>' : '');
+    (c && c.version ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + (c.factor_display || c.factor) + '</span>' : '');
   // PARAM_HASH 行 — 由运行参数拼装, 参数变更自动跟随 (无 config 时回退冻结哈希文案)
   const hashEl = document.getElementById('param-hash-line');
   if (hashEl) {
     hashEl.textContent = c
-      ? 'FROZEN PARAMS · PARAM_HASH dm1h_h' + (fp.hold_hours != null ? fp.hold_hours : '?') +
+      ? 'FROZEN PARAMS · PARAM_HASH mb1h_h' + (fp.hold_hours != null ? fp.hold_hours : '?') +
         '_w' + Math.round((fp.wick_threshold || 0) * 100) +
         '_b' + Math.round((fp.body_threshold || 0) * 100) +
         '_sl' + Math.round((rp.fixed_sl || 0) * 100) +
         '_ts' + Math.round((rp.trailing_sl || 0) * 1000) +
         '_' + levTxt.replace('.0', '') + '_rb1'
-      : 'FROZEN PARAMS · PARAM_HASH dm1h_h3_w38_b55_sl3_ts15_2x_rb1';
+      : 'FROZEN PARAMS · PARAM_HASH mb1h_h3_w38_b55_sl3_ts15_2x_rb1';
   }
   // 面板标题副标 — 版本随 config 走, 不再写死日期
   const verSub = document.getElementById('params-ver-sub');
-  if (verSub) verSub.textContent = c ? ((c.version || '--') + ' frozen · ' + (c.factor || '')) : '--';
+  if (verSub) verSub.textContent = c ? ((c.version || '--') + ' frozen · ' + (c.factor_display || c.factor || '')) : '--';
   const posSub = document.getElementById('pos-lev-sub');
   if (posSub) posSub.textContent = levTxt + ' leverage';
 

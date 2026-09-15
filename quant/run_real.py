@@ -305,7 +305,7 @@ if __name__ == '__main__':
     _bar_watch.start()
     print(f"[bar-watch] started: sentinel={_bar_watch.sentinel} (exchange={exchange_type})")
 
-    print(f"Starting REAL Trading Engine ({exchange_type.upper()}, dual_mode_1h)...")
+    print(f"Starting REAL Trading Engine ({exchange_type.upper()}, momentum_breakout)...")
     engine = TradingEngine(mode='real', exchange=exchange_type, api_key=api_key, api_secret=api_secret)
     engine.pre_cycle_hook = cycle_hook
     engine.bar_gate = _bar_watch.wait_gate

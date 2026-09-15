@@ -31,7 +31,7 @@ related:
   - **T-62 (P1)** 面包度门禁断崖盲区修复 — 触发基准由 `shift(7)` 改 `rolling(7).max()`，详见 **DEC-20260915-01**；
   - **性能仪式清理** `07a2227`: `feed_watch` 500 不再盲目重试 3 次、`deploy` MD5 校验批量化（消除两处 ~10min / ~2min 空转）；
   - **T-25 (P1) 跨 DEX equity 口径实测闭环** — 9 个 DEX `accountValue` 全为 0 → 现货 USDC 兜底即官方口径，`get_balance()` 逐位等于链上现货 `789.496054`，持仓期 uPnL 联动由 09-14 的 **303 行**记录证实，**无需修码**；顺带澄清 `capital == equity` 系 `engine.py:1676` 复利口径设计（非缺陷）；
-  - **T-57 (P2) 因子命名体系收敛** — `dual_mode` 全链符号更名 breakout 体系（函数 `build_breakout_opening_signal` / 常量 `BREAKOUT_V20` / 类 `BreakoutFactor` / 模块 `factors/breakout.py` + `scripts/shadow_breakout.py`，**42 文件**）；字符串 ID `dual_mode_1h` 按**数据契约保留不动**（三重身份：`FactorRegistry` 注册名 + `universe.db` 主键值 + `trades.alpha_name`，改名需迁移且会断裂历史评估），决策见 **DEC-20260915-03**。
+  - **T-57 (P2) 因子命名体系收敛** — `dual_mode` 全链符号更名 breakout 体系（函数 `build_breakout_opening_signal` / 常量 `BREAKOUT_V20` / 类 `BreakoutFactor` / 模块 `factors/breakout.py` + `scripts/shadow_breakout.py`，**42 文件**）；字符串 ID `dual_mode_1h` 按**数据契约保留不动**（三重身份：`FactorRegistry` 注册名 + `universe.db` 主键值 + `trades.alpha_name`，改名需迁移且会断裂历史评估）；**同时把所有"用户能看到的地方"切到显示名 `momentum_breakout`**（新增 `StrategyVersion.factor_display` 解耦：面板 API / HTML 兜底 / 面板 JS / PWA 描述 / 引擎启动日志 / 信号 reason / 参数指纹前缀 `dm1h_`→`mb1h_`），决策见 **DEC-20260915-03**。
 - **生产现态 (2026-09-15 11:35 UTC 实测)**: 池 5 标的满员各 20%、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（拦新开仓，持仓止损止盈照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
 - **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **241 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies** ｜ 工作区干净（25 文件已分组提交）。
 - **当前待办 (按优先级)**:

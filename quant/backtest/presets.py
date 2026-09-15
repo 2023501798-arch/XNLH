@@ -67,7 +67,7 @@ def build_param_hash(engine=None, signal=None):
     # T-52 后续: 指纹格式串必须覆盖 enable_sweep 槽位, 否则"含 Mode A"的历史账本
     # 与"纯 Mode B"的新账本会得到逐字符相同的指纹, 溯源链断裂。
     # .get() 兜底保证旧格式 signal dict 调用方仍可生成指纹。
-    return (f"dm1h_h{s['hold_hours']:g}_w{s['wick_threshold'] * 100:g}"
+    return (f"mb1h_h{s['hold_hours']:g}_w{s['wick_threshold'] * 100:g}"
             f"_b{s['body_threshold'] * 100:g}_sl{e['fixed_sl'] * 100:g}"
             f"_ts{e['trailing_sl'] * 1000:g}_tp{e['take_profit'] * 100:g}"
             f"_{e['leverage']:g}x_rb{int(e['reentry_block'])}"

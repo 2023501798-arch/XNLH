@@ -135,7 +135,7 @@ BREAKOUT_V20 = dict(
     funding_rate_per_8h=0.0001,
     max_hold=3, bar_hours=1.0, bars_per_year=8760,
     reentry_block=True)
-PARAM_HASH = 'dm1h_h3_w38_b55_sl3_ts15_2x_rb1'
+PARAM_HASH = 'mb1h_h3_w38_b55_sl3_ts15_tp8_2x_rb1_sw0_<hash12>'
 ```
 
 ## 五、消费方分类 (改引擎前先看谁会受影响)

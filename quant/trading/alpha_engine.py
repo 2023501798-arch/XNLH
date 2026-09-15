@@ -133,7 +133,7 @@ class AlphaEngine:
             direction=direction,
             score=float(abs(sig_val)),
             confidence=0.8,
-            reason=f'dual_mode_1h{sl_str} bar={d.index[-1]}',
+            reason=f'momentum_breakout{sl_str} bar={d.index[-1]}',
             alpha_name=self.factor_name,
             timestamp=bar_close_ts,
             sl_price=float(sl_price) if (sig_val != 0 and pd.notna(sl_price)) else None

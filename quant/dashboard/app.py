@@ -90,7 +90,7 @@ DB_TRADING = os.path.join(_DATA_DIR, 'trading_log.db')
 DB_ALPHA = os.path.join(_DATA_DIR, 'alpha_os.db')
 DB_KNOWLEDGE = os.path.join(_DATA_DIR, 'knowledge.db')
 
-# dual_mode_1h shadow 起始资金 — 2026-08-15 账本重置
+# momentum_breakout shadow 起始资金 — 2026-08-15 账本重置
 INITIAL_CAPITAL = 1000.0
 
 # ===== 性能优化: 内存缓存层 (TTL 缓存) =====
@@ -197,7 +197,7 @@ def _get_signals_deduped():
 
     规则:
     1. 所有时间戳归一化为 UTC
-    2. 同一 (日桶, symbol) 只保留最新一条 (不论 direction) — dual_mode_1h 每标的每日一笔
+    2. 同一 (日桶, symbol) 只保留最新一条 (不论 direction) — momentum_breakout 每标的每日一笔
     3. 按归一化时间戳 DESC 排序
     """
     rows = query_db(DB_TRADING, 'SELECT rowid, ts, symbol, direction, score, confidence, reason, alpha_name, status FROM signals ORDER BY rowid DESC LIMIT 500')
@@ -210,7 +210,7 @@ def _get_signals_deduped():
         dt = _normalize_ts_to_utc(r.get('ts'))
         if dt is None:
             continue
-        # 日桶 key (UTC) — dual_mode_1h 语义
+        # 日桶 key (UTC) — momentum_breakout 语义
         period_key = dt.strftime('%Y-%m-%d')
         # 每个 symbol 每天只保留一条 (不管是 FLAT 还是 LONG/SHORT)
         dedup_key = (period_key, r['symbol'])
@@ -305,6 +305,8 @@ def api_overview():
         'exchange': exchange_type,
         'exchange_badge': exchange_label,
         'factor': getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h'),
+        'factor_display': (getattr(CURRENT_VERSION, 'factor_display', '')
+                           or getattr(CURRENT_VERSION, 'factor', 'momentum_breakout')),
         'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
     })
 
@@ -804,7 +806,7 @@ def api_health():
 
 
 def _get_factors_data():
-    """dual_mode_1h 实时信号状态数据提取器 (带缓存)。"""
+    """momentum_breakout 实时信号状态数据提取器 (带缓存)。"""
     from trading.signal_builder import build_breakout_opening_signal
 
     results = []
@@ -877,7 +879,7 @@ def _get_factors_data():
 
 @app.route('/api/factors')
 def api_factors():
-    """dual_mode_1h 实时信号状态 (内存微缓存 1.5s)。"""
+    """momentum_breakout 实时信号状态 (内存微缓存 1.5s)。"""
     return jsonify(get_cached('factors', 1.5, _get_factors_data))
 
 
@@ -1069,7 +1071,7 @@ def api_data_center():
 
 
 def _get_market_radar_data():
-    """dual_mode_1h 标的市场雷达数据提取器 (带缓存)。"""
+    """momentum_breakout 标的市场雷达数据提取器 (带缓存)。"""
     radar = []
     try:
         conn = sqlite3.connect(DB_ALPHA, timeout=5)
@@ -1126,7 +1128,7 @@ def _get_market_radar_data():
 
 @app.route('/api/market_radar')
 def api_market_radar():
-    """dual_mode_1h 标的市场雷达 (内存微缓存 1.5s)。"""
+    """momentum_breakout 标的市场雷达 (内存微缓存 1.5s)。"""
     return jsonify(get_cached('market_radar', 1.5, _get_market_radar_data))
 
 
@@ -1234,6 +1236,7 @@ def api_engine_config():
         return jsonify({
             'version': cfg.get('version'),
             'factor': cfg.get('factor', 'dual_mode_1h'),
+            'factor_display': (cfg.get('factor_display', '') or cfg.get('factor', 'momentum_breakout')),
             'exchange': exchange_type,
             'exchange_badge': exchange_label,
             'factor_params': cfg.get('factor_params', {}),

@@ -187,11 +187,15 @@ class StrategyVersion:
     behavior_params: Dict[str, Any] = field(default_factory=lambda: dict(DEFAULT_BEHAVIOR_PARAMS))
     created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     notes: str = ''
+    # T-57 (2026-09-15): 显示名与契约 ID 分离 —— `factor` 是注册名 / DB 主键 (冻结不改),
+    # `factor_display` 仅供面板 / 引擎日志 / 告警展示, 不参与任何寻址或落库比对。
+    factor_display: str = ''
 
     def to_dict(self) -> dict:
         return {
             'version': self.version,
             'factor': self.factor,
+            'factor_display': self.factor_display or self.factor,
             'factor_params': self.factor_params,
             'risk_params': self.risk_params,
             'allocation_params': self.allocation_params,
@@ -205,7 +209,11 @@ class StrategyVersion:
 # Current strategy version
 CURRENT_VERSION = StrategyVersion(
     version='v2.0',
+    # 契约 ID: FactorRegistry 注册名 + universe.db 主键 + trades.alpha_name。
+    # 2026-08-15 冻结发布; 改名需数据迁移且会断裂全部历史评估 → 保持不动 (见 DEC-20260915-03)。
     factor='dual_mode_1h',
+    # 显示名 (T-57, 2026-09-15): 面板 / 引擎日志 / 告警统一展示此名, 与契约 ID 解耦。
+    factor_display='momentum_breakout',
     behavior_params=dict(DEFAULT_BEHAVIOR_PARAMS),
     factor_params={
         'hold_hours': 3,
@@ -237,7 +245,7 @@ CURRENT_VERSION = StrategyVersion(
         'max_position_pct': 0.80,
     },
     universe=UNIVERSE,
-    notes='dual_mode_1h, 冻结参数 2026-08-15 (108组扫描平原中心)',
+    notes='momentum_breakout (契约 ID dual_mode_1h), 冻结参数 2026-08-15 (108组扫描平原中心)',
 )
 
 

@@ -49,7 +49,8 @@ related:
 - **背景**: Mode A（插针洗盘）退役后，`dual_mode`（双模态）命名名不副实 — 现役仅剩 Mode B 单模态（实体真突破）。
 - **实施**: 代码符号全面收敛 — `build_dual_mode_opening_signal` → `build_breakout_opening_signal`（92 处，Python + Rust 同步）、`DUAL_MODE_V20[_SIGNAL]` → `BREAKOUT_V20[_SIGNAL]`（91 处）、`DualModeFactor` → `BreakoutFactor`、`factors/dual_mode.py` → `factors/breakout.py`、`scripts/shadow_dual_mode.py` → `scripts/shadow_breakout.py`；注释 / docstring 层一并清理（残留 `dual_mode` 归零）。
 - **关键边界 — 字符串 `dual_mode_1h` 保持不变**（94 处）。理由：它同时承担三重身份 — ① `FactorRegistry` 注册名；② `universe.db` 的 `rolling_eval.strategy_id` / `asset_scores` 主键值（且 `db.py:201,249` 与 `rolling_engine.py:187` 存在 `!= 'dual_mode_1h'` 的**硬门禁**）；③ `trades.alpha_name` 历史值。改它必须同步做数据迁移，迁移失败会断裂全部历史评估（选股打分的输入）。**因子 / 策略 ID 一旦发布即不再更改，属工程惯例**。
-- **验证**: `code_check` **9/9**（PARAM_AUDIT 28/28、RUST_PARITY 0 discrepancies）、pytest **241 passed**、Rust 全 crate 重编译（21.8s）、`compare_rust_py` 逐标的笔数与逐笔价格 100% 吻合。
+- **显示层分离（同日追加，用户要求"能看到的地方都要改"）**: 新增 `StrategyVersion.factor_display`（现值 **`momentum_breakout`**）—— **契约 ID 与展示名解耦**：`factor` 仍为 `dual_mode_1h`（仅用于寻址与落库），而面板 API（`/api/system_status`、`/api/engine_config` 新增 `factor_display` 字段）、面板 HTML 兜底文案、面板 JS 动态显示、PWA `manifest.json` 描述、引擎启动日志、信号 `reason` 字段、参数指纹前缀（`dm1h_` → **`mb1h_`**）**全部改走显示名**。指纹前缀变更仅属标识更新（参数值与哈希算法未变），历史影子账本的 `param_hash` 保留旧前缀值以供溯源。
+- **验证**: `code_check` **9/9**（PARAM_AUDIT 28/28、RUST_PARITY 0 discrepancies）、pytest **241 passed**、Rust 全 crate 重编译（21.8s）、`compare_rust_py` 逐标的笔数与逐笔价格 100% 吻合；部署后云端实证 `Starting REAL Trading Engine (HYPERLIQUID, momentum_breakout)...`、面板模板旧名残留 **0**、PARITY 全一致。
 - **遗留（另案）**: `compare_rolling_rust_py.py` 报 `Python=7 / Rust=6` 周期数不匹配 — 判定与本次改名**无关**（纯符号替换不改逻辑，且 `compare_rust_py` 逐笔一致），系 rolling 组合层既有分叉，需单独排查。
 
 ## 2026-09-12 (Hyperliquid 生产割接完成与选股管线 100% 原生化)

@@ -1,7 +1,7 @@
 {
   "name": "XNLH Quant Terminal",
   "short_name": "XNLH",
-  "description": "dual_mode_1h trading monitor",
+  "description": "momentum_breakout trading monitor",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#050608",
