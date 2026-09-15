@@ -49,17 +49,36 @@ if _QUANT_DIR not in sys.path:
 
 
 def _find_db():
+    """定位面包度数据源库 —— 统一走 `config.paths` 单一事实源（T-69）。
+
+    历史缺陷: 本函数原用硬编码候选列表, 且 `quant/data/alpha_os.db` **排在
+    `data/alpha_os.db` 之前**。而部署流程会把本地 `quant/data/` 下的残缺副本
+    一并推送 → 云端命中一个仅供测试的空壳库（2026-09-15 实测仅 **8 标的**、
+    数据停在 09-12），导致 `judge()` 恒返回 FAIL、引擎镜像不再更新 ——
+    **门禁状态被冻结在最后一次成功判定上, 系统自身丧失感知能力**。
+    该库掩蔽了真正的主库 `data/alpha_os.db`（108 标的、数据新鲜）。
+
+    `config.paths` 的解析规则更稳健: 优先 `XNLH_DATA_DIR` 环境变量, 其次探测
+    "确实含有效 *.db (>1KB)" 的目录, 且**根级 data/ 优先于 quant/data/**。
+    """
+    try:
+        from config.paths import DB_ALPHA_OS
+        if os.path.exists(DB_ALPHA_OS):
+            return DB_ALPHA_OS
+    except Exception:
+        pass
     env = os.environ.get('XNLH_ALPHA_DB')
     if env:
         return env
     data_dir = os.environ.get('XNLH_DATA_DIR')
     if data_dir:
         return os.path.join(data_dir, 'alpha_os.db')
-    for cand in (os.path.join(_ROOT, 'quant', 'data', 'alpha_os.db'),
-                 os.path.join(_ROOT, 'data', 'alpha_os.db')):
+    # 兜底: 根级 data/ 优先 (与 config.paths 口径一致)
+    for cand in (os.path.join(_ROOT, 'data', 'alpha_os.db'),
+                 os.path.join(_ROOT, 'quant', 'data', 'alpha_os.db')):
         if os.path.exists(cand):
             return cand
-    return os.path.join(_ROOT, 'quant', 'data', 'alpha_os.db')
+    return os.path.join(_ROOT, 'data', 'alpha_os.db')
 
 
 DB_PATH = _find_db()
@@ -70,6 +89,10 @@ DROP_PP = 0.10   # 条件②: 7 天急坠定义 (pp)
 LOOKBACK_DAYS = 7
 MIN_HISTORY = 30
 B_COLD = 0.30    # 恢复前置: 真崩盘确认线
+# T-68 (2026-09-15): 恢复判定双通道的连续确认天数（防抖, 见 DEC-20260915-06）。
+# 缺陷 B 的教训: 无确认时"首次微升即恢复"会在崩盘中途解除门禁。
+CONFIRM_DEEP = 2   # 深度通道: 自最低点回升 >= DROP_PP, 需连续 N 日
+CONFIRM_RISE = 3   # 不再急坠通道: 回撤修复 + B >= B_TREND, 需连续 N 日
 MIN_SYMBOLS = 50 # 当日有效性地板: 幼年宇宙 (n_elig<50) 的 B 不作触发判定
 MIN_COVERAGE = 0.80  # 覆盖率地板: 有效 bar 标的 / 合格宇宙 (防半冻结日假 B)
 EXCLUDE_LOW_VOL_PCT = 0.30  # 剔除全市场后 30% 低波防御标的 (防蓝筹托盘钝化雷达)
@@ -173,21 +196,72 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
 
 
 def _resolve(post):
-    """B 路径的恢复判定: 首次跌破 30% → 其后首次回升 → 次日恢复。
+    """B 路径的恢复判定 —— **双通道**（2026-09-15 修订, 见 DEC-20260915-06）。
 
-    返回 (below_day, rise_day, min_b); below/rise 为 None 表示该段尚未走到。
+    旧口径（单通道）: 首次跌破 30% → 其后首次回升 → 次日恢复。
+    离线实证暴露两个生产缺陷:
+      A. **死锁** —— 恢复前置硬要求 "B < 30%"。浅急坠（2026-09-10 触发时
+         min B=50%）永不满足 → resume 恒为 None → 门禁无限期 ON、资金冻结，
+         唯一出口是人工执行 "7 天无恢复" 重判条款。
+      B. **过早恢复** —— "首次回升" 无确认。2026-08 周期: 08-28 跌破 30%
+         (29.4%), 08-29 微升至 31.4% 即判 rise → 08-30 恢复开仓，而 08-30 /
+         09-01 / 09-02 的 B 实为 21.6% / 21.2% / 28.8% —— 门禁在灾难最深的
+         三天恰好是 OFF 的。
+
+    新口径（双通道, 取先到者）:
+      通道 1（深度, 治缺陷 B）: 首次跌破 30% 后，自最低点回升 >= DROP_PP
+                              且为真实上行，连续 CONFIRM_DEEP 日确认。
+      通道 2（不再急坠, 治缺陷 A）: 7 日回撤回到 -DROP_PP 内 且 B >= B_TREND，
+                              连续 CONFIRM_RISE 日确认。
+    与触发条件**对称**: 进入靠「7 日急坠 >= 10pp」，退出靠「回撤回到 10pp 内」；
+    连续确认是必要的防抖（防止 ref 滚动导致的假修复）。
+
+    返回 (below_day, rise_day, min_b):
+      · below_day — 首次跌破 30% 之日; 通道 2 独力恢复时为 None;
+      · rise_day  — 恢复确认达成之日; None 表示该段尚未走到。
     """
     if post.empty:
         return None, None, None
     min_b = float(post.min())
+    prev = post.shift(1)
     below = post[post < B_COLD]
-    if below.empty:
-        return None, None, min_b
-    b0 = below.index[0]
-    rose = (post > post.shift(1)) & (post.index > b0)
-    if rose.any():
-        return b0, rose.idxmax(), min_b
-    return b0, None, min_b
+
+    cands = []  # [(确认达成日, below_day_or_None)]
+
+    # 通道 1: 深度崩盘 —— 自最低点回升达标 + 连续确认
+    if not below.empty:
+        b0 = below.index[0]
+        seg = post[post.index > b0]
+        low = float(seg.min()) if len(seg) else min_b
+        run = 0
+        for d, v in seg.items():
+            if v >= low + DROP_PP and v > float(prev.get(d, 0.0)):
+                run += 1
+                if run >= CONFIRM_DEEP:
+                    cands.append((d, b0))
+                    break
+            else:
+                run = 0
+                low = min(low, float(v))
+
+    # 通道 2: 不再急坠 —— 7 日回撤修复 + 仍在趋势态 + 连续确认
+    ref = post.rolling(LOOKBACK_DAYS, min_periods=LOOKBACK_DAYS).max()
+    ok = (post >= B_TREND) & ((post - ref) > -DROP_PP)
+    run = 0
+    for d, v in ok.items():
+        if bool(v):
+            run += 1
+            if run >= CONFIRM_RISE:
+                cands.append((d, None))
+                break
+        else:
+            run = 0
+
+    if not cands:
+        return (below.index[0] if not below.empty else None), None, min_b
+
+    rise_day, b0 = min(cands, key=lambda x: x[0])
+    return b0, rise_day, min_b
 
 
 def scan_cycles(b, ref):
@@ -385,11 +459,18 @@ def main():
         post = b[(b.index >= cyc['trigger']) & (b.index <= day)]
         below, rise, min_b = _resolve(post)
         if rise is not None:
-            print(f"    恢复: B 于 {below.date()} 跌破 30%, {rise.date()} 首升 → 次日恢复开仓")
+            if below is not None:
+                print(f"    恢复: B 于 {below.date()} 跌破 30%, "
+                      f"{rise.date()} 深度通道确认 → 次日恢复开仓")
+            else:
+                print(f"    恢复: 7 日回撤已修复至 -10pp 内, "
+                      f"{rise.date()} 不再急坠通道确认 → 次日恢复开仓")
         elif below is None:
-            print(f"    恢复进度: 尚未跌破 30% (至今最低 B={min_b * 100:.0f}%) — 等待真崩盘确认")
+            print(f"    恢复进度: 尚未跌破 30%, 且 7 日回撤未修复 "
+                  f"(至今最低 B={min_b * 100:.0f}%) — 等待回撤修复或深度确认")
         else:
-            print(f"    恢复进度: 已于 {below.date()} 跌破 30%, 等待首升")
+            print(f"    恢复进度: 已于 {below.date()} 跌破 30%, "
+                  f"等待自最低点回升 >=10pp 并连续 {CONFIRM_DEEP} 日")
         if (day - cyc['trigger']).days > 7:
             print("    ⚠ 活跃已超 7 天无恢复 — 下个轮换日人工重判 (门禁只保一次)")
     print("=" * 64)

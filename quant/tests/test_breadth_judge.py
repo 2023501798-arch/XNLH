@@ -56,15 +56,51 @@ def test_judge_off_before_crash(tmp_path):
 
 
 def test_judge_on_after_crash(tmp_path):
+    """B 恒 50% 的「浅急坠」场景 —— 旧口径下的死锁定格。
+
+    T-68 (2026-09-15) 行为变更: 旧单通道口径要求"跌破 30%"才能恢复, 而本场景
+    B 恒 50% 永不满足 → resume 恒为 None → 门禁无限期 ON (死锁), 唯一出口是
+    人工执行 "7 天无恢复" 重判条款 —— 旧断言 needs_human is True 正是该死锁的
+    证据。新双通道口径下, "不再急坠"通道会在 7 日回撤修复后自然放行。
+    """
     db = _mk_db(tmp_path / 'b.db')
-    res = cb.judge(db_path=db, exclude_low_vol_pct=0.0, align_universe=False)  # 显式无过滤验证已知解 (50% 刚好命中 45~55% 触发区间)
+    # 恢复前（触发日 07-09 之后）: 门禁 ON, 且双通道已算出恢复日
+    res = cb.judge(db_path=db, day='2026-07-11', exclude_low_vol_pct=0.0,
+                   align_universe=False)
     assert res['state'] == 'ON'
-    assert res['new_trigger'] is False             # 当日无新触发 (drop 已归零)
-    assert res['needs_human'] is True              # 38→59 超 7 天无恢复
     assert res['cycle']['trigger'] == '2026-07-09'  # day 38 唯一触发日
-    assert res['cycle']['below_30'] is None        # B 恒 50%, 未跌破 30%
-    assert abs(res['b_now'] - 0.5) < 0.01
-    assert res['n_elig'] == 60
+    assert res['cycle']['below_30'] is None        # 全程未跌破 30%
+    assert res['cycle']['resume'] is not None, '双通道下应算出恢复日 (旧口径恒为 None)'
+    assert res['needs_human'] is False, '恢复日已知 → 不再需要人工重判'
+    # 最新日（day 59）: 已过恢复日 → 转 OFF（旧口径下此处永久 ON + needs_human）
+    res2 = cb.judge(db_path=db, exclude_low_vol_pct=0.0, align_universe=False)
+    assert res2['state'] == 'OFF', '★ 死锁已解: 旧口径下此处永久 ON'
+    assert res2['cycle'] is None
+    assert res2['needs_human'] is False
+    assert abs(res2['b_now'] - 0.5) < 0.01
+    assert res2['n_elig'] == 60
+
+
+def test_judge_confirmation_window_not_early(tmp_path):
+    """确认期防抖: 恢复日之前必须保持 ON, 恢复日当天才转 OFF（缺陷 B 的教训）。
+
+    缺陷 B（2026-08 实证）: 旧口径"首次微升即恢复"导致门禁在灾难最深处放行。
+    新口径的连续确认必须真正生效 —— 恢复日的前一天仍需 ON。
+    """
+    db = _mk_db(tmp_path / 'b.db')
+    res = cb.judge(db_path=db, day='2026-07-11', exclude_low_vol_pct=0.0,
+                   align_universe=False)
+    resume = datetime.fromisoformat(res['cycle']['resume'])
+    assert resume > datetime(2026, 7, 11), '恢复日应晚于检查日'
+
+    d_before = (resume - timedelta(days=1)).date().isoformat()
+    r2 = cb.judge(db_path=db, day=d_before, exclude_low_vol_pct=0.0,
+                  align_universe=False)
+    assert r2['state'] == 'ON', '恢复日前一天仍须 ON（确认期内不放行）'
+
+    r3 = cb.judge(db_path=db, day=resume.date().isoformat(),
+                  exclude_low_vol_pct=0.0, align_universe=False)
+    assert r3['state'] == 'OFF', '恢复日当天转 OFF'
 
 
 def test_judge_fail_on_empty(tmp_path):
