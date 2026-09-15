@@ -432,6 +432,10 @@ pub fn run_rolling_backtest_with_config(
     let engine_cfg = EngineConfig {
         fixed_sl: 0.03,
         trailing_sl: 0.015,
+        // T-65: 三段式保本 —— Python 蓝本 presets.BREAKOUT_V20 默认启用 (0.015 / 0.002);
+        // 此处此前缺失 (Rust 只有纯 trailing), 是滚动组合层收益差的根因。已对齐权威值。
+        be_threshold: 0.015,
+        be_buffer: 0.002,
         take_profit: 0.08,
         pos_size: 1.0,
 

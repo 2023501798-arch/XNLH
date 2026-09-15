@@ -31,6 +31,14 @@ struct Args {
     #[arg(long, default_value_t = 0.015)]
     trailing_sl: f64,
 
+    /// T-65: 三段式保本启动门槛 (0=关闭)。默认对齐权威预设 presets.BREAKOUT_V20
+    #[arg(long, default_value_t = 0.015)]
+    be_threshold: f64,
+
+    /// T-65: 保本缓冲点位
+    #[arg(long, default_value_t = 0.002)]
+    be_buffer: f64,
+
     #[arg(long, default_value_t = 0.15)]
     take_profit: f64,
 
@@ -99,6 +107,8 @@ fn main() -> Result<()> {
     let config = EngineConfig {
         fixed_sl: args.fixed_sl,
         trailing_sl: args.trailing_sl,
+        be_threshold: args.be_threshold,
+        be_buffer: args.be_buffer,
         take_profit: args.take_profit,
         pos_size: args.pos_size,
         leverage: args.leverage,
@@ -127,9 +137,11 @@ fn main() -> Result<()> {
     let start_time = std::time::Instant::now();
     let mut total_trades_all = Vec::new();
     let mut results = Vec::new();
-    // T-65 (2026-09-15): 逐 bar 权益曲线导出 —— 原实现把 eq 直接丢弃 (`_eq`),
-    // 导致逐 bar 层面从未被对账过; 滚动组合层 4% 的收益差正藏在这个盲区里。
-    let mut equity_dump: BTreeMap<String, (Vec<String>, Vec<f64>)> = BTreeMap::new();
+    // T-65 (2026-09-15): 逐 bar 三序列导出 (权益曲线 + 信号 + 动态止损价)。
+    // 原实现把 eq 直接丢弃 (`_eq`), 导致逐 bar 层面从未被对账过; 滚动组合层
+    // 的收益差正藏在这个盲区里。首根偏差 bar 落在某笔交易的出场 bar 上, 故
+    // 同时导出该 bar 的**输入** (signal / sl_price) 以便定位差异源头。
+    let mut equity_dump: BTreeMap<String, serde_json::Value> = BTreeMap::new();
 
     for sym in &sym_list {
         let bars = load_ohlcv(&conn, sym)?;
@@ -144,7 +156,32 @@ fn main() -> Result<()> {
         if args.equity_out.is_some() {
             equity_dump.insert(
                 sym.clone(),
-                (bars.iter().map(|b| b.timestamp.to_rfc3339()).collect(), eq),
+                serde_json::json!({
+                    "timestamps": bars
+                        .iter()
+                        .map(|b| b.timestamp.to_rfc3339())
+                        .collect::<Vec<String>>(),
+                    "equity": eq,
+                    "signals": sig_res.signals,
+                    "sl_prices": sig_res.sl_prices,
+                    // T-65: 逐笔成交明细也导出 —— 盯市曲线的差异最终落在某笔交易的
+                    // 成本项上, 需要对齐 entry/exit 价与 pos_size 才能定位。
+                    "trades": trades
+                        .iter()
+                        .map(|t| serde_json::json!({
+                            "entry_time": t.entry_time.to_rfc3339(),
+                            "exit_time": t.exit_time.to_rfc3339(),
+                            "direction": t.direction,
+                            "entry_price": t.entry_price,
+                            "exit_price": t.exit_price,
+                            "exit_reason": t.exit_reason,
+                            "bars_held": t.bars_held,
+                            "fee_paid": t.fee_paid,
+                            "gross_pnl_pct": t.gross_pnl_pct,
+                            "net_pnl_pct": t.net_pnl_pct,
+                        }))
+                        .collect::<Vec<_>>(),
+                }),
             );
         }
 
@@ -153,13 +190,12 @@ fn main() -> Result<()> {
     }
 
     if let Some(path) = &args.equity_out {
-        let payload: BTreeMap<String, serde_json::Value> = equity_dump
-            .into_iter()
-            .map(|(k, (ts, eq))| (k, serde_json::json!({ "timestamps": ts, "equity": eq })))
-            .collect();
-        std::fs::write(path, serde_json::to_string(&payload)?)
-            .with_context(|| format!("写入权益曲线失败: {:?}", path))?;
-        eprintln!("  [T-65] 逐 bar 权益曲线已导出 → {:?}", path);
+        std::fs::write(path, serde_json::to_string(&equity_dump)?)
+            .with_context(|| format!("写入逐 bar 序列失败: {:?}", path))?;
+        eprintln!(
+            "  [T-65] 逐 bar 三序列 (equity/signals/sl_prices) 已导出 → {:?}",
+            path
+        );
     }
 
     // 按净收益率降序排序

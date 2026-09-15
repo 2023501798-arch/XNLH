@@ -46,7 +46,7 @@ def run_python_curve(conn, sym):
     """跑 Python SLTPEngine, 返回 (index, eq) —— index 为 UTC DatetimeIndex。"""
     df_sym = load_ohlcv(sym, conn)
     if df_sym.empty or len(df_sym) < 50:
-        return None, None
+        return None, None, None, None
 
     df_sym = df_sym.copy()
     base = sym.replace('USDT', '')
@@ -61,7 +61,7 @@ def run_python_curve(conn, sym):
     sig_df = build_breakout_opening_signal(base, df_sym, hold_hours=3,
                                            wick_threshold=0.38, body_threshold=0.55)
     if sig_df is None or len(sig_df) < 10:
-        return None, None
+        return None, None, None, None
 
     d = sig_df.copy()
     d.index = pd.to_datetime(d['ts'], utc=True)
@@ -76,10 +76,24 @@ def run_python_curve(conn, sym):
         fee=cfg['fee_taker'], fee_taker=cfg['fee_taker'], fee_maker=cfg['fee_maker'],
         slippage=cfg['slippage'], stop_slippage_mult=cfg['stop_slippage_mult'],
         funding_rate_per_8h=cfg.get('funding_rate_per_8h', 0.0),
+        # ★ T-65 关键: bar_hours 必须显式传 —— SLTPEngine 默认值是 6, 而权威预设
+        # 为 1.0 (1H K线)。漏传会让资金费计提区间从 (T, T+1h] 变成 (T, T+6h],
+        # 跨过 08:00 / 16:00 结算点而多计一次 funding —— 实测入场 bar 偏差
+        # 0.0002 = funding_rate(0.0001) × sz(2.0), 与逐 bar 偏差逐位吻合。
+        bar_hours=cfg['bar_hours'],
+        # T-65: 三段式保本必须与权威预设一致 —— Rust 侧此前缺失该逻辑, 补齐后
+        # 两侧都需显式启用, 否则对账会因"都没开"而假一致。
+        be_threshold=cfg['be_threshold'], be_buffer=cfg['be_buffer'],
         max_hold=cfg['max_hold'], reentry_block=cfg['reentry_block'],
     )
+    sig = d['signal'].to_numpy(dtype=int)
+    if 'sl_price' in d.columns:
+        slp = pd.to_numeric(d['sl_price'], errors='coerce').to_numpy(dtype=float)
+    else:
+        slp = np.full(len(d), np.nan)
+
     _stats, _trades, eq = engine.run(d, d['signal'], sl_prices=d.get('sl_price'))
-    return d.index, np.asarray(eq, dtype=float)
+    return d.index, np.asarray(eq, dtype=float), sig, slp
 
 
 def run_rust_curves(symbols):
@@ -98,6 +112,8 @@ def run_rust_curves(symbols):
            '--fixed-sl', str(cfg['fixed_sl']),
            '--trailing-sl', str(cfg['trailing_sl']),
            '--take-profit', str(cfg['take_profit']),
+           '--be-threshold', str(cfg['be_threshold']),
+           '--be-buffer', str(cfg['be_buffer']),
            '--max-hold', str(cfg['max_hold']),
            '--equity-out', out_path, '--json']
     res = subprocess.run(cmd, cwd=_PROJECT_DIR, capture_output=True, text=True)
@@ -109,7 +125,11 @@ def run_rust_curves(symbols):
     out = {}
     for sym, payload in raw.items():
         idx = pd.to_datetime(payload['timestamps'], utc=True)
-        out[sym] = (idx, np.asarray(payload['equity'], dtype=float))
+        eq = np.asarray(payload['equity'], dtype=float)
+        sig = np.asarray(payload.get('signals', []), dtype=int)
+        raw_slp = payload.get('sl_prices', [])
+        slp = np.array([np.nan if v is None else v for v in raw_slp], dtype=float)
+        out[sym] = (idx, eq, sig, slp)
     return out
 
 
@@ -118,48 +138,78 @@ def compare_one(sym, conn, rust_curves, context=2, tol=1e-9):
     print(f'  标的 {sym}')
     print('=' * 92)
 
-    py_idx, py_eq = run_python_curve(conn, sym)
-    if py_eq is None:
+    parsed = run_python_curve(conn, sym)
+    if parsed[1] is None:
         print('  ⚠ Python 侧数据不足或缺信号, 跳过')
         return False
+    py_idx, py_eq, py_sig, py_slp = parsed
 
     rs = rust_curves.get(sym)
     if rs is None:
-        print('  ⚠ Rust 侧无该标的曲线, 跳过')
+        print('  ⚠ Rust 侧无该标的序列, 跳过')
         return False
-    rs_idx, rs_eq = rs
+    _rs_idx, rs_eq, rs_sig, rs_slp = rs
 
     print(f'  Python bars = {len(py_eq):6d}   |   Rust bars = {len(rs_eq):6d}')
-    if len(py_eq) != len(rs_eq):
-        print(f'  ⚠ bar 数不同 —— 对比尾部公共窗口 {min(len(py_eq), len(rs_eq))} 根')
-
-    # 按时间戳对齐 (两侧同为 alpha_os.db, 应逐 bar 一一对应)
     n = min(len(py_eq), len(rs_eq))
+    if len(py_eq) != len(rs_eq):
+        print(f'  ⚠ bar 数不同 —— 对比公共窗口 {n} 根')
+
     py_eq, rs_eq = py_eq[:n], rs_eq[:n]
+    py_sig, rs_sig = py_sig[:n], rs_sig[:n]
+    py_slp, rs_slp = py_slp[:n], rs_slp[:n]
+
+    # ---- 第 1 层: 信号序列 (整数, 应逐 bar 完全一致) ----
+    sig_bad = np.where(py_sig != rs_sig)[0]
+    print(f'\n  [1/3] 信号序列    不一致 bar = {len(sig_bad)}/{n}')
+    if len(sig_bad):
+        f = int(sig_bad[0])
+        pv = dict(zip(*[a.tolist() for a in np.unique(py_sig, return_counts=True)]))
+        rv = dict(zip(*[a.tolist() for a in np.unique(rs_sig, return_counts=True)]))
+        print(f'        首根不一致 #{f} ({py_idx[f]})  Python={py_sig[f]}  Rust={rs_sig[f]}')
+        print(f'        分布 Python {pv}   Rust {rv}')
+
+    # ---- 第 2 层: 动态止损价 ----
+    nan_py, nan_rs = np.isnan(py_slp), np.isnan(rs_slp)
+    slp_diff = np.abs(py_slp - rs_slp)
+    slp_bad = np.where((nan_py != nan_rs) | (~nan_py & ~nan_rs & (slp_diff > 1e-9)))[0]
+    print(f'  [2/3] 动态止损价  不一致 bar = {len(slp_bad)}/{n}')
+    if len(slp_bad):
+        f = int(slp_bad[0])
+        print(f'        首根不一致 #{f} ({py_idx[f]})  '
+              f'Python={py_slp[f]:.8f}  Rust={rs_slp[f]:.8f}')
+        pair = ~nan_py & ~nan_rs
+        if pair.any():
+            print(f'        两侧均有值处最大价差 = {slp_diff[pair].max():.6e}')
+
+    # ---- 第 3 层: 权益曲线 ----
     diff = py_eq - rs_eq
     absdiff = np.abs(diff)
     bad = np.where(absdiff > tol)[0]
+    print(f'  [3/3] 权益曲线    最大偏差 {absdiff.max():.3e}   '
+          f'超容差({tol:g}) bar = {len(bad)}/{n}')
 
-    print(f'  逐 bar 偏差: 最大 {absdiff.max():.3e}   均值 {absdiff.mean():.3e}   '
-          f'超容差({tol:g}) bar 数 = {len(bad)}/{n}')
-
-    if len(bad) == 0:
-        print('  ✅ 逐 bar 权益曲线完全一致')
+    if len(bad) == 0 and len(sig_bad) == 0 and len(slp_bad) == 0:
+        print('\n  ✅ 三序列 (信号 / 止损价 / 权益曲线) 逐 bar 完全一致')
         return True
 
-    first = int(bad[0])
-    print(f'\n  ❗ 第一根对不齐的 bar: #{first}  ({py_idx[first]})')
-    print(f'     Python eq = {py_eq[first]:.10f}')
-    print(f'     Rust   eq = {rs_eq[first]:.10f}')
-    print(f'     diff      = {diff[first]:+.3e}')
-    lo = max(0, first - context)
-    hi = min(n, first + context + 1)
-    print(f'\n     上下文 (bar #{lo}~#{hi - 1}):')
-    print(f'     {"bar":>6} {"时间":>22} {"Python eq":>16} {"Rust eq":>16} {"diff":>12}')
-    for i in range(lo, hi):
-        mark = ' ←' if i == first else ''
-        print(f'     {i:>6} {str(py_idx[i])[:19]:>22} {py_eq[i]:>16.8f} '
-              f'{rs_eq[i]:>16.8f} {diff[i]:>+12.3e}{mark}')
+    if len(bad):
+        first = int(bad[0])
+        print(f'\n  ❗ 第一根权益对不齐的 bar: #{first}  ({py_idx[first]})')
+        print(f'     Python eq = {py_eq[first]:.10f}')
+        print(f'     Rust   eq = {rs_eq[first]:.10f}')
+        print(f'     diff      = {diff[first]:+.3e}')
+        lo = max(0, first - context)
+        hi = min(n, first + context + 1)
+        print(f'\n     上下文 (bar #{lo}~#{hi - 1}):')
+        print(f'     {"bar":>6} {"时间":>21} {"信号P/R":>9} {"slP":>12} {"slR":>12} '
+              f'{"eqP":>14} {"eqR":>14} {"diff":>10}')
+        for i in range(lo, hi):
+            mark = ' ←' if i == first else ''
+            print(f'     {i:>6} {str(py_idx[i])[:19]:>21} '
+                  f'{f"{py_sig[i]}/{rs_sig[i]}":>9} '
+                  f'{py_slp[i]:>12.5f} {rs_slp[i]:>12.5f} '
+                  f'{py_eq[i]:>14.8f} {rs_eq[i]:>14.8f} {diff[i]:>+10.2e}{mark}')
     return False
 
 

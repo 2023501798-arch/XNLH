@@ -246,7 +246,9 @@ def test_portfolio_mode():
     print(f"  总交易笔数: {rust_port['total_trades']}")
     print(f"  有效周期数: {rust_port['n_periods']}")
 
-    assert rust_port['n_periods'] == 6, "有效周期数应为 6"
+    # T-63/T-65: 满池要求去除后, 候选池非空的末期 (2026-09-12, 2 标的) 也参与回测,
+    # 有效周期数由 6 变为 7 —— 与 Python 侧 periods 数量一致, 属预期行为。
+    assert rust_port['n_periods'] == 7, "有效周期数应为 7 (与 Python 侧一致)"
     assert rust_port['final_equity'] > 0, "期末净值必须大于 0"
     assert rust_port['mdd_pct'] > -20.0, "回撤控制在正常区间"
     print("  🏆 [Step 3.2] 全真组合模式滚动回测顺利闭环，风控状态机正常流转！")

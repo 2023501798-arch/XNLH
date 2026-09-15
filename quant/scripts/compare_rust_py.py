@@ -24,6 +24,7 @@ if _QUANT_DIR not in sys.path:
     sys.path.insert(0, _QUANT_DIR)
 
 from quant.backtest.engine import SLTPEngine
+from quant.backtest.presets import BREAKOUT_V20
 from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.universe.rolling_backtest import load_ohlcv
 from quant.config.paths import get_db_path
@@ -51,17 +52,24 @@ def run_py_engine(conn, sym, cfg):
     d = sig_df.copy()
     d.index = pd.to_datetime(d['ts'], utc=True)
 
+    # T-65: 参数必须全部取自权威预设 presets.BREAKOUT_V20 —— 此前这里硬编码了
+    # slippage=0.0001 (实为 0.0003), 且**漏传 bar_hours** (引擎默认 6, 权威值 1.0),
+    # 导致资金费计提区间错成 6 小时、跨结算点多计 funding, 而使本工具的"0
+    # discrepancies"结论自带系统性偏差。
     engine = SLTPEngine(
         fixed_sl=cfg['fixed_sl'],
         trailing_sl=cfg['trailing_sl'],
         take_profit=cfg['take_profit'],
         pos_size=cfg['pos_size'],
         leverage=cfg['leverage'],
-        fee=0.0005,
-        fee_taker=0.0005,
-        fee_maker=0.0002,
-        slippage=0.0001,
-        stop_slippage_mult=3.0,
+        fee=cfg['fee_taker'],
+        fee_taker=cfg['fee_taker'],
+        fee_maker=cfg['fee_maker'],
+        slippage=cfg['slippage'],
+        stop_slippage_mult=cfg['stop_slippage_mult'],
+        funding_rate_per_8h=cfg.get('funding_rate_per_8h', 0.0),
+        bar_hours=cfg['bar_hours'],
+        be_threshold=cfg['be_threshold'], be_buffer=cfg['be_buffer'],
         max_hold=cfg['max_hold'],
         reentry_block=True
     )
@@ -87,6 +95,8 @@ def run_rust_engine(db_path, sym, cfg):
         '--fixed-sl', str(cfg['fixed_sl']),
         '--trailing-sl', str(cfg['trailing_sl']),
         '--take-profit', str(cfg['take_profit']),
+        '--be-threshold', str(cfg['be_threshold']),
+        '--be-buffer', str(cfg['be_buffer']),
         '--max-hold', str(cfg['max_hold']),
         '--json'
     ]
@@ -143,15 +153,10 @@ def main():
 
     conn = sqlite3.connect(alpha_db)
 
-    cfg = {
-        'fixed_sl': 0.03,
-        'trailing_sl': 0.015,
-        'take_profit': 0.08,
-        'pos_size': 0.20,
-
-        'leverage': 2.0,
-        'max_hold': 3,
-    }
+    # T-65: 直接采用权威预设, 不再内联维护 —— 此前内联版本用 pos_size=0.20
+    # (权威值 1.0), 使手续费相对权益的占比被缩小 5 倍, 成本类差异被系统性掩盖;
+    # 且缺少 fee_taker/slippage/bar_hours 等键, 只能靠调用处硬编码兜底。
+    cfg = dict(BREAKOUT_V20)
 
     test_symbols = ['SAMSUNG', 'KORU', 'ORCL', 'LITE', 'DRAM']
 

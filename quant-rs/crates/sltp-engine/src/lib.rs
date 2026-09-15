@@ -6,6 +6,11 @@ use serde::{Deserialize, Serialize};
 pub struct EngineConfig {
     pub fixed_sl: f64,
     pub trailing_sl: f64,
+    /// T-65: 三段式保本启动门槛 —— 峰值浮盈达标后, 止损抬到 入场价±`be_buffer`。
+    /// `0.0` = 关闭 (与 Python `SLTPEngine` 默认一致); 权威预设 `presets.BREAKOUT_V20` 为 **0.015**。
+    pub be_threshold: f64,
+    /// T-65: 保本缓冲点位 (覆盖手续费与滑点), 权威值 **0.002**。
+    pub be_buffer: f64,
     pub take_profit: f64,
     pub pos_size: f64,
     pub leverage: f64,
@@ -24,15 +29,21 @@ impl Default for EngineConfig {
         Self {
             fixed_sl: 0.03,
             trailing_sl: 0.015,
+            // 关闭: 与 Python SLTPEngine 默认 (be_threshold=0.0) 逐位对齐;
+            // 调用方需显式传 presets 的 0.015 才启用保本锁 (见 rolling.rs / backtest-cli)。
+            be_threshold: 0.0,
+            be_buffer: 0.002,
             take_profit: 0.08,
             pos_size: 1.0,
 
             leverage: 2.0,
             fee_taker: 0.0005,
             fee_maker: 0.0002,
-            slippage: 0.0001,
+            // T-65: 对齐权威预设 —— 原为 0.0001 / 0.0, 与 presets.BREAKOUT_V20
+            // (slippage=0.0003 / funding_rate_per_8h=0.0001) 不符。
+            slippage: 0.0003,
             stop_slippage_mult: 3.0,
-            funding_rate_per_8h: 0.0,
+            funding_rate_per_8h: 0.0001,
             max_hold: 3,
             reentry_block: true,
             bars_per_year: 8760.0,
@@ -140,6 +151,12 @@ impl RustSLTPEngine {
                 // 2. 如果未发生信号平仓，盘中检查止损 / 止盈 / 超时
                 if !action_taken && pos != 0 {
                     // 2a. 更新 trailing stop (Python 蓝本 line 179: i >= 2 时取 bars[i-1] 闭合 bar 极值, 零前视)
+                    // T-65 (2026-09-15): 补上**三段式保本**分支 —— 此前只移植了 else 分支
+                    // (纯 trailing), 使 Rust 孪生完全缺失 be_threshold/be_buffer 保本锁,
+                    // 而 Python presets.BREAKOUT_V20 默认启用 (0.015 / 0.002)。
+                    // 这是滚动组合层收益差的根因: Rust 少一道浮盈保护, 交易以更深回撤出局。
+                    // 语义与 Python 逐行对齐: be_threshold>0 时, 浮盈未达标则**完全不更新**
+                    // 止损 (trailing 亦不启动); 达标后止损抬到 入场价±be_buffer, 与 trailing 取更优者。
                     if self.config.trailing_sl > 0.0 && i >= 2 {
                         let prev_h = bars[i - 1].high;
                         let prev_l = bars[i - 1].low;
@@ -147,17 +164,35 @@ impl RustSLTPEngine {
                             if prev_h > peak_price {
                                 peak_price = prev_h;
                             }
-                            let new_stop = peak_price * (1.0 - self.config.trailing_sl);
-                            if new_stop > stop_price {
-                                stop_price = new_stop;
+                            let trail_stop = peak_price * (1.0 - self.config.trailing_sl);
+                            if self.config.be_threshold > 0.0 {
+                                let peak_pnl = peak_price / entry_price - 1.0;
+                                if peak_pnl >= self.config.be_threshold {
+                                    let be_price = entry_price * (1.0 + self.config.be_buffer);
+                                    let cand = if be_price > trail_stop { be_price } else { trail_stop };
+                                    if cand > stop_price {
+                                        stop_price = cand;
+                                    }
+                                }
+                            } else if trail_stop > stop_price {
+                                stop_price = trail_stop;
                             }
                         } else {
                             if prev_l < peak_price {
                                 peak_price = prev_l;
                             }
-                            let new_stop = peak_price * (1.0 + self.config.trailing_sl);
-                            if new_stop < stop_price {
-                                stop_price = new_stop;
+                            let trail_stop = peak_price * (1.0 + self.config.trailing_sl);
+                            if self.config.be_threshold > 0.0 {
+                                let peak_pnl = 1.0 - peak_price / entry_price;
+                                if peak_pnl >= self.config.be_threshold {
+                                    let be_price = entry_price * (1.0 - self.config.be_buffer);
+                                    let cand = if be_price < trail_stop { be_price } else { trail_stop };
+                                    if cand < stop_price {
+                                        stop_price = cand;
+                                    }
+                                }
+                            } else if trail_stop < stop_price {
+                                stop_price = trail_stop;
                             }
                         }
                     }
