@@ -36,14 +36,66 @@ if _PROJECT_DIR not in sys.path:
 from quant.universe.rolling_backtest import run_rolling_backtest
 
 
-def run_rust_rolling(mode='benchmark', daily_bucket=False):
-    """运行 Rust rolling-cli 并抓取 JSON 输出"""
+# ---------------------------------------------------------------------------
+# T-63 (2026-09-15): Rust rolling-cli 采用「**重放快照**」设计, 而非实时选股
+#   (证据: rolling_backtest.py --pools-json 的强制约束 —
+#    "Rust requires --pools-json explicitly: it replays a snapshot, not live selection")
+#
+# 若调用时不注入快照, CLI 会落入默认路径 `quant/data/universe_rolling_v2.json`
+# —— 那是一份 **2026-09-07 历史遗留文件** (币安时代, 内容含 TSLAUSDT, 日期自
+# 2026-04-28 起), 与 Python 侧实时读取的 universe.db 数据源完全不同, 导致
+# 两侧评估日集合不一致, 报出「周期数不匹配: Python=7 / Rust=6」的**假分叉**。
+#
+# 修法: 把 Python 侧每期选股名单写成临时快照注入 Rust, 使两侧在同一份名单上对齐。
+# ---------------------------------------------------------------------------
+_SNAPSHOT_PATH = None
+
+
+def write_pools_snapshot(py_res):
+    """把 Python 每期选股写成 Rust 可重放的快照 JSON, 返回路径 (模块级缓存)。"""
+    global _SNAPSHOT_PATH
+    if _SNAPSHOT_PATH and os.path.exists(_SNAPSHOT_PATH):
+        return _SNAPSHOT_PATH
+
+    import tempfile
+    snapshot = {}
+    for p in py_res.get('periods', []):
+        ed = p.get('eval_date')
+        key = ed.strftime('%Y-%m-%d') if hasattr(ed, 'strftime') else str(ed)[:10]
+        # 空池期 (如 GATE_SKIP) 也写入 key —— Rust 据此生成同样的期次骨架
+        snapshot[key] = [r['symbol'] for r in p.get('results', []) if r.get('symbol')]
+
+    path = os.path.join(tempfile.gettempdir(), 'xnlh_rolling_pools_py_snapshot.json')
+    with open(path, 'w', encoding='utf-8') as f:
+        json.dump(snapshot, f, ensure_ascii=False, indent=2, sort_keys=True)
+
+    print(f"  [T-63] 已生成 Python 选股快照 → {path} ({len(snapshot)} 期)")
+    _SNAPSHOT_PATH = path
+    return path
+
+
+def run_rust_rolling(mode='benchmark', daily_bucket=False, pools_path=None):
+    """运行 Rust rolling-cli 并抓取 JSON 输出。
+
+    `pools_path` 必须显式传入 (T-63): Rust 侧是快照重放, 缺省会落入历史遗留
+    的 `quant/data/universe_rolling_v2.json`, 造成两侧数据源不一致的假分叉。
+    """
+    if not pools_path:
+        raise RuntimeError(
+            "run_rust_rolling 必须显式传入 pools_path —— Rust 侧为快照重放, "
+            "缺省将读取 quant/data/universe_rolling_v2.json (历史遗留文件, 见 T-63)"
+        )
     cmd = [
         "quant-rs/target/release/rolling-cli",
         "--mode", mode,
         "--pool", "5",
         "--days", "14",
         "--capital", "500.0",
+        "--pools", pools_path,
+        # T-63: 必须显式指向 HL 全市场库 —— CLI 默认的 quant/data/alpha_os.db
+        # 是"实盘运行库"(只含近期活跃标的), 历史深度不足, 会导致每期都
+        # "无有效回测，跳过" → "回测未产生任何有效周期结果" 直接报错退出。
+        "--db", "quant/data/hyperliquid_1h.db",
         "--json"
     ]
     if daily_bucket:
@@ -77,9 +129,10 @@ def test_benchmark_parity():
         print("❌ Python 回测返回 None")
         return False
 
-    # 2. 运行 Rust rolling-cli
+    # 2. 生成选股快照 + 运行 Rust rolling-cli (两侧必须共用同一份名单 — T-63)
+    pools_path = write_pools_snapshot(py_res)
     print("  正在运行 Rust rolling-cli (--mode benchmark --pool 5 --days 14)...")
-    rust_res = run_rust_rolling(mode='benchmark')
+    rust_res = run_rust_rolling(mode='benchmark', pools_path=pools_path)
 
     # 3. 对比期数
     py_periods = py_res['periods']
@@ -147,7 +200,11 @@ def test_portfolio_mode():
     print("  [Step 3.2] 全真组合引擎模式核验 (Rust rolling-cli --mode portfolio --daily-bucket)")
     print("=" * 100)
 
-    rust_port = run_rust_rolling(mode='portfolio', daily_bucket=True)
+    # 组合模式无 Python 侧对照, 但同样必须注入快照 (禁止落入历史遗留默认文件 — T-63)
+    if not _SNAPSHOT_PATH:
+        print("  ⚠ 未找到 Step 3.1 生成的选股快照 — 组合模式核验跳过 (避免落入历史遗留文件)")
+        return False
+    rust_port = run_rust_rolling(mode='portfolio', daily_bucket=True, pools_path=_SNAPSHOT_PATH)
     print(f"  期末权益: {rust_port['final_equity']:.2f}U ({rust_port['total_ret_pct']:+.2f}%)")
     print(f"  最大回撤: {rust_port['mdd_pct']:.2f}% (共享保证金 + 日桶去重有效平抑震荡)")
     print(f"  总交易笔数: {rust_port['total_trades']}")
