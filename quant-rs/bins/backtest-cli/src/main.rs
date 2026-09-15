@@ -5,6 +5,7 @@ use quant_core::Bar;
 use rusqlite::{Connection, OpenFlags};
 use signal_builder::build_breakout_opening_signal;
 use sltp_engine::{EngineConfig, RustSLTPEngine};
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 
 #[derive(Parser, Debug)]
@@ -16,7 +17,9 @@ struct Args {
     #[arg(long, default_value = "SAMSUNG,KORU,ORCL,LITE,DRAM")]
     symbols: String,
 
-    #[arg(long, default_value_t = 0.20)]
+    /// 单标的仓位 (权威预设 presets.BREAKOUT_V20 为 1.0 = 单标的满仓,
+    /// 组合权重在组合层处理; 原默认 0.20 会让单标的曲线直接差 5 倍 — T-65)
+    #[arg(long, default_value_t = 1.0)]
     pos_size: f64,
 
     #[arg(long, default_value_t = 2.0)]
@@ -36,6 +39,10 @@ struct Args {
 
     #[arg(long)]
     json: bool,
+
+    /// 导出逐 bar 权益曲线到 JSON (T-65 逐 bar 对账用; 不传则行为完全不变)
+    #[arg(long, value_name = "FILE")]
+    equity_out: Option<PathBuf>,
 }
 
 fn load_ohlcv(conn: &Connection, sym: &str) -> Result<Vec<Bar>> {
@@ -97,9 +104,12 @@ fn main() -> Result<()> {
         leverage: args.leverage,
         fee_taker: 0.0005,
         fee_maker: 0.0002,
-        slippage: 0.0001,
+        // T-65: 原为 0.0001 / 0.0, 与权威预设 presets.BREAKOUT_V20
+        // (slippage=0.0003, funding_rate_per_8h=0.0001) 不符 —— 这会让本 CLI
+        // 与 Python 蓝本即便传参一致也跑出不同曲线。已对齐权威值。
+        slippage: 0.0003,
         stop_slippage_mult: 3.0,
-        funding_rate_per_8h: 0.0,
+        funding_rate_per_8h: 0.0001,
         max_hold: args.max_hold,
         reentry_block: true,
         bars_per_year: 8760.0,
@@ -117,6 +127,9 @@ fn main() -> Result<()> {
     let start_time = std::time::Instant::now();
     let mut total_trades_all = Vec::new();
     let mut results = Vec::new();
+    // T-65 (2026-09-15): 逐 bar 权益曲线导出 —— 原实现把 eq 直接丢弃 (`_eq`),
+    // 导致逐 bar 层面从未被对账过; 滚动组合层 4% 的收益差正藏在这个盲区里。
+    let mut equity_dump: BTreeMap<String, (Vec<String>, Vec<f64>)> = BTreeMap::new();
 
     for sym in &sym_list {
         let bars = load_ohlcv(&conn, sym)?;
@@ -126,10 +139,27 @@ fn main() -> Result<()> {
 
         // 纯 Mode B (enable_sweep=false), 与 Python presets 默认口径对齐
         let sig_res = build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
-        let (stats, trades, _eq) = engine.run(&bars, &sig_res.signals, &sig_res.sl_prices);
+        let (stats, trades, eq) = engine.run(&bars, &sig_res.signals, &sig_res.sl_prices);
+
+        if args.equity_out.is_some() {
+            equity_dump.insert(
+                sym.clone(),
+                (bars.iter().map(|b| b.timestamp.to_rfc3339()).collect(), eq),
+            );
+        }
 
         total_trades_all.extend(trades);
         results.push((sym.clone(), stats));
+    }
+
+    if let Some(path) = &args.equity_out {
+        let payload: BTreeMap<String, serde_json::Value> = equity_dump
+            .into_iter()
+            .map(|(k, (ts, eq))| (k, serde_json::json!({ "timestamps": ts, "equity": eq })))
+            .collect();
+        std::fs::write(path, serde_json::to_string(&payload)?)
+            .with_context(|| format!("写入权益曲线失败: {:?}", path))?;
+        eprintln!("  [T-65] 逐 bar 权益曲线已导出 → {:?}", path);
     }
 
     // 按净收益率降序排序

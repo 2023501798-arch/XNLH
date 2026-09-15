@@ -1,0 +1,208 @@
+#!/usr/bin/env python3
+"""逐 bar 权益曲线对账 (T-65)
+==============================================================
+背景:
+  滚动组合层两侧收益差 0.04%~4.07% (期末 +17.63% vs +6.15%), 但逐笔成交
+  价 100% 一致 —— 差异藏在「逐 bar 权益曲线」这个从未被对账过的盲区里。
+  `compare_rust_py.py` 只对逐笔成交, 完全没有触及这条曲线。
+
+本工具:
+  同跑单标的 → 导出两侧逐 bar `eq` 序列 → 逐 bar diff
+  → 定位**第一根对不齐的 bar**(差异起源), 并给出偏差分布与上下文。
+
+用法:
+    python quant/scripts/compare_equity_curves.py --symbol SAMSUNG
+    python quant/scripts/compare_equity_curves.py --symbols SAMSUNG,KORU --context 3
+"""
+
+import argparse
+import json
+import os
+import sqlite3
+import subprocess
+import sys
+import tempfile
+
+import numpy as np
+import pandas as pd
+
+_HERE = os.path.dirname(os.path.abspath(__file__))
+_QUANT_DIR = os.path.dirname(_HERE)
+_PROJECT_DIR = os.path.dirname(_QUANT_DIR)
+for _p in (_QUANT_DIR, _PROJECT_DIR):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
+
+from quant.backtest.engine import SLTPEngine              # noqa: E402
+from quant.backtest.presets import BREAKOUT_V20           # noqa: E402
+from quant.trading.signal_builder import build_breakout_opening_signal  # noqa: E402
+from quant.universe.rolling_backtest import load_ohlcv    # noqa: E402
+
+_DEFAULT_DB = os.path.join(_QUANT_DIR, 'data', 'alpha_os.db')
+_RUST_BIN = os.path.join(_PROJECT_DIR, 'quant-rs', 'target', 'release', 'backtest-cli')
+
+
+def run_python_curve(conn, sym):
+    """跑 Python SLTPEngine, 返回 (index, eq) —— index 为 UTC DatetimeIndex。"""
+    df_sym = load_ohlcv(sym, conn)
+    if df_sym.empty or len(df_sym) < 50:
+        return None, None
+
+    df_sym = df_sym.copy()
+    base = sym.replace('USDT', '')
+    df_sym['symbol'] = base
+
+    first_ts = df_sym['ts'].iloc[0]
+    if isinstance(first_ts, (int, float, np.integer, np.floating)) and first_ts > 1e11:
+        df_sym['ts'] = pd.to_datetime(df_sym['ts'], unit='ms', utc=True)
+    else:
+        df_sym['ts'] = pd.to_datetime(df_sym['ts'], utc=True)
+
+    sig_df = build_breakout_opening_signal(base, df_sym, hold_hours=3,
+                                           wick_threshold=0.38, body_threshold=0.55)
+    if sig_df is None or len(sig_df) < 10:
+        return None, None
+
+    d = sig_df.copy()
+    d.index = pd.to_datetime(d['ts'], utc=True)
+
+    cfg = BREAKOUT_V20
+    engine = SLTPEngine(
+        fixed_sl=cfg['fixed_sl'], trailing_sl=cfg['trailing_sl'],
+        take_profit=cfg['take_profit'], pos_size=cfg['pos_size'],
+        leverage=cfg['leverage'],
+        # 全部取自权威预设, 严禁硬编码 —— T-65 教训: 曾硬编码 slippage=0.0001
+        # (而 presets 实为 0.0003), 导致两侧"都用错值而一致", 掩盖真实差异。
+        fee=cfg['fee_taker'], fee_taker=cfg['fee_taker'], fee_maker=cfg['fee_maker'],
+        slippage=cfg['slippage'], stop_slippage_mult=cfg['stop_slippage_mult'],
+        funding_rate_per_8h=cfg.get('funding_rate_per_8h', 0.0),
+        max_hold=cfg['max_hold'], reentry_block=cfg['reentry_block'],
+    )
+    _stats, _trades, eq = engine.run(d, d['signal'], sl_prices=d.get('sl_price'))
+    return d.index, np.asarray(eq, dtype=float)
+
+
+def run_rust_curves(symbols):
+    """调 backtest-cli 导出权益曲线, 返回 {symbol: (timestamps, eq)}。
+
+    ⚠ 必须显式传全套参数: CLI 的 `--pos-size` 默认是 **0.20** (= 1/pool_size),
+    而 Python 蓝本 `presets.BREAKOUT_V20` 用 **1.0** (单标的满仓, 组合权重在
+    组合层处理)。若不传, 两侧单标的 eq 曲线会直接差 **5 倍** —— 实测同一根 bar
+    Python 跌 2.4764% / Rust 跌 0.4953%, 比值精确 5.0000 (= pool_size)。
+    """
+    cfg = BREAKOUT_V20
+    out_path = os.path.join(tempfile.gettempdir(), 'xnlh_rust_equity_dump.json')
+    cmd = [_RUST_BIN, '--symbols', ','.join(symbols),
+           '--pos-size', str(cfg['pos_size']),
+           '--leverage', str(cfg['leverage']),
+           '--fixed-sl', str(cfg['fixed_sl']),
+           '--trailing-sl', str(cfg['trailing_sl']),
+           '--take-profit', str(cfg['take_profit']),
+           '--max-hold', str(cfg['max_hold']),
+           '--equity-out', out_path, '--json']
+    res = subprocess.run(cmd, cwd=_PROJECT_DIR, capture_output=True, text=True)
+    if res.returncode != 0:
+        print(f"[rust] 退出码 {res.returncode}\n{res.stderr[-800:]}")
+        return {}
+    with open(out_path, encoding='utf-8') as f:
+        raw = json.load(f)
+    out = {}
+    for sym, payload in raw.items():
+        idx = pd.to_datetime(payload['timestamps'], utc=True)
+        out[sym] = (idx, np.asarray(payload['equity'], dtype=float))
+    return out
+
+
+def compare_one(sym, conn, rust_curves, context=2, tol=1e-9):
+    print('=' * 92)
+    print(f'  标的 {sym}')
+    print('=' * 92)
+
+    py_idx, py_eq = run_python_curve(conn, sym)
+    if py_eq is None:
+        print('  ⚠ Python 侧数据不足或缺信号, 跳过')
+        return False
+
+    rs = rust_curves.get(sym)
+    if rs is None:
+        print('  ⚠ Rust 侧无该标的曲线, 跳过')
+        return False
+    rs_idx, rs_eq = rs
+
+    print(f'  Python bars = {len(py_eq):6d}   |   Rust bars = {len(rs_eq):6d}')
+    if len(py_eq) != len(rs_eq):
+        print(f'  ⚠ bar 数不同 —— 对比尾部公共窗口 {min(len(py_eq), len(rs_eq))} 根')
+
+    # 按时间戳对齐 (两侧同为 alpha_os.db, 应逐 bar 一一对应)
+    n = min(len(py_eq), len(rs_eq))
+    py_eq, rs_eq = py_eq[:n], rs_eq[:n]
+    diff = py_eq - rs_eq
+    absdiff = np.abs(diff)
+    bad = np.where(absdiff > tol)[0]
+
+    print(f'  逐 bar 偏差: 最大 {absdiff.max():.3e}   均值 {absdiff.mean():.3e}   '
+          f'超容差({tol:g}) bar 数 = {len(bad)}/{n}')
+
+    if len(bad) == 0:
+        print('  ✅ 逐 bar 权益曲线完全一致')
+        return True
+
+    first = int(bad[0])
+    print(f'\n  ❗ 第一根对不齐的 bar: #{first}  ({py_idx[first]})')
+    print(f'     Python eq = {py_eq[first]:.10f}')
+    print(f'     Rust   eq = {rs_eq[first]:.10f}')
+    print(f'     diff      = {diff[first]:+.3e}')
+    lo = max(0, first - context)
+    hi = min(n, first + context + 1)
+    print(f'\n     上下文 (bar #{lo}~#{hi - 1}):')
+    print(f'     {"bar":>6} {"时间":>22} {"Python eq":>16} {"Rust eq":>16} {"diff":>12}')
+    for i in range(lo, hi):
+        mark = ' ←' if i == first else ''
+        print(f'     {i:>6} {str(py_idx[i])[:19]:>22} {py_eq[i]:>16.8f} '
+              f'{rs_eq[i]:>16.8f} {diff[i]:>+12.3e}{mark}')
+    return False
+
+
+def main():
+    ap = argparse.ArgumentParser(description='逐 bar 权益曲线对账 (T-65)')
+    ap.add_argument('--symbol', default=None, help='单个标的')
+    ap.add_argument('--symbols', default=None, help='逗号分隔的多个标的')
+    ap.add_argument('--db', default=_DEFAULT_DB, help='K 线库 (默认 alpha_os.db)')
+    ap.add_argument('--context', type=int, default=2, help='首根偏差的上下文行数')
+    ap.add_argument('--tol', type=float, default=1e-9, help='权益偏差容差')
+    args = ap.parse_args()
+
+    if args.symbols:
+        syms = [s.strip() for s in args.symbols.split(',') if s.strip()]
+    elif args.symbol:
+        syms = [args.symbol.strip()]
+    else:
+        syms = ['SAMSUNG', 'KORU', 'ORCL', 'LITE', 'DRAM']
+
+    if not os.path.exists(_RUST_BIN):
+        print(f'❌ Rust CLI 不存在: {_RUST_BIN} (先 cargo build --release)')
+        sys.exit(1)
+
+    print(f'K 线库: {args.db}')
+    print(f'标的:   {", ".join(syms)}')
+    print('正在导出 Rust 权益曲线 ...')
+    rust_curves = run_rust_curves(syms)
+
+    conn = sqlite3.connect(args.db)
+    ok_all = True
+    try:
+        for sym in syms:
+            if not compare_one(sym, conn, rust_curves, args.context, args.tol):
+                ok_all = False
+    finally:
+        conn.close()
+
+    print('\n' + '=' * 92)
+    print('  ✅ 全部标的逐 bar 权益曲线一致' if ok_all
+          else '  ❌ 存在逐 bar 偏差 (详见上方首根偏差定位)')
+    print('=' * 92)
+    sys.exit(0 if ok_all else 1)
+
+
+if __name__ == '__main__':
+    main()
