@@ -44,6 +44,17 @@ related:
 - **附带定案**: `equity` 表 `capital` 列与 `equity` 恒等，系 `engine.py:1676` 每周期 `self.capital = equity`（capital = 复利口径的当前策略资金，供 sizing 使用）设计使然，非缺陷 — **不要"修"成静态本金**。
 - **影响面**: 回撤熔断、复利 sizing、面板净值曲线三者使用的 equity 口径**均正确**，无需改动。
 
+### [DEC-20260915-04] Rust 孪生补齐「三段式保本止损」，并锁定对账工具的参数来源纪律
+- **决策时间**: 2026-09-15，T-65 逐 bar 对账闭环后
+- **背景**: T-63 修完数据层错配后，滚动组合层仍差 **+17.63% vs +6.15%**。经逐 bar 三层对账（信号 / 止损价 / 权益曲线）定位到**根因是 Rust 孪生缺失整个「三段式保本止损」逻辑** —— `EngineConfig` 无 `be_threshold` / `be_buffer` 字段，全代码库 grep `breakeven` **零匹配**；而 Python `presets.BREAKOUT_V20` 默认启用 `be_threshold=0.015, be_buffer=0.002`。Rust 只移植了 `else` 分支（纯 trailing），少了浮盈保护 → 交易以更深回撤出局。
+- **为何长期未被发现**: 所有既有对账工具的 cfg 都是**内联维护**（`compare_rust_py` 用 `pos_size=0.20` 且无 be 字段；新工具初版同样漏传），导致**两侧都没启用保本 → 假一致**。只有滚动路径走 `SLTPEngine(**BREAKOUT_V20)` 才暴露。
+- **修复**:
+  1. `EngineConfig` 增加 `be_threshold`（默认 `0.0`，与 Python 默认逐位一致）+ `be_buffer`（`0.002`）；`Default` 同时把 `slippage` 0.0001→**0.0003**、`funding_rate_per_8h` 0.0→**0.0001** 对齐权威预设。
+  2. `sltp-engine` 移植保本状态机（与 Python **逐行同构**）：`be_threshold>0` 时浮盈未达标则**完全不更新**止损（trailing 亦不启动），达标后止损抬到 `入场价 ± be_buffer` 并与 trailing 取更优者。
+  3. `rolling.rs` 显式启用 `0.015 / 0.002`；`backtest-cli` 新增 `--be-threshold` / `--be-buffer`（默认即权威值）。
+- **纪律锁定**: 对账工具的引擎参数**必须全部取自 `presets.BREAKOUT_V20`，严禁内联维护或硬编码** —— 内联漂移会同时污染两侧而使对账"假绿"。`compare_rust_py` 的内联 cfg 已删除，改为 `dict(BREAKOUT_V20)`。
+- **闭环证据**: `compare_rolling_rust_py` **双步 100% PASS**（`+17.63% vs +17.63%` / MDD `−8.73% vs −8.73%` / Sharpe `2.911 vs 2.911` / 交易 125=125）；新增的逐 bar 三层对账 `compare_equity_curves` 对 5 标的（2520/1971/2883/2883/2810 根 bar）**信号 / 止损价 / 权益曲线全部零偏差**；`compare_rust_py` 0 discrepancies；`code_check` **9/9**。
+
 ### [DEC-20260915-03] 因子命名收敛为 breakout 体系，但保留 `dual_mode_1h` 作为数据契约 ID
 - **决策时间**: 2026-09-15，T-57 实施时
 - **背景**: Mode A（插针洗盘）退役后，`dual_mode`（双模态）命名名不副实 — 现役仅剩 Mode B 单模态（实体真突破）。
