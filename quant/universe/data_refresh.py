@@ -367,11 +367,42 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
 
         syms = [r[0] for r in conn.execute(
             'SELECT DISTINCT symbol FROM ohlcv_1h ORDER BY symbol')]
-        if not syms:
-            tradifi = get_tradifi_listed()
+        db_empty = not syms
+        if db_empty:
+            # 空库首建: 必须取得 HL 在市股票清单; get_tradifi_listed 自身在
+            # 取不到时抛 RuntimeError (fail-closed), 不静默空转。
+            tradifi = set(get_tradifi_listed())
             syms = sorted(tradifi)
             if verbose:
                 print(f'  [alpha_os] 空库首建: exchangeInfo TRADIFI {len(syms)} 标的')
+        else:
+            # 非空库: 白名单过滤, 剔除库内混入的加密/meme 永续 (与 R09 投研侧同源治理)。
+            # 归一化必须走 SymbolResolver 正向映射 — 跨所别名 (SAMSUNG -> XYZ-SMSN,
+            # SKHYNIX -> XYZ-SKHX) 无法用字符串替换匹配, 纯 replace 会把在市韩股
+            # 误判为"不在市"而漏刷。
+            # 过滤后若为空 → 本期不刷新任何标的 (fail-safe), 绝不回退全宇宙:
+            # 旧实现用 `if not syms` 兜底, 会把"过滤后为空"放大成 104 标的批量拉取
+            # (2026-09-15 由 test_alpha_refresh / R08 回归捕获)。
+            try:
+                tradifi = set(get_tradifi_listed())
+            except Exception:
+                tradifi = set()
+            if tradifi:
+                from quant.hl.symbols import get_symbol_resolver
+                resolver = get_symbol_resolver()
+
+                def _is_listed(s):
+                    clean = s.replace('USDT', '')
+                    if s in tradifi or clean in tradifi or f'{clean}USDT' in tradifi:
+                        return True
+                    try:
+                        return resolver.to_hl_symbol(clean) in tradifi
+                    except Exception:
+                        return False
+
+                syms = [s for s in syms if _is_listed(s)]
+                if verbose and not syms:
+                    print('  [alpha_os] 库内标的均不在 HL 在市清单 — 本期跳过刷新')
         now_ms = int(time.time() * 1000)
 
         for i, sym in enumerate(syms, 1):

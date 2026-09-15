@@ -22,7 +22,12 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
-DATA_DIR = ROOT / 'quant' / 'data'
+# 布局差异: 本地 <root>/quant/data vs 生产 <XNLH_DATA_DIR> (=/opt/xnlh/data)。
+# 自拼路径在云端会落到 /opt/xnlh/quant/data — 该处无库时 sqlite3 会静默建空库,
+# 脚本"跑成功"而真库毫发无损 (静默空转)。与 check_breadth._find_db /
+# dashboard _DATA_DIR 同款 env 回退。
+_ENV_DATA_DIR = os.environ.get('XNLH_DATA_DIR')
+DATA_DIR = Path(_ENV_DATA_DIR) if _ENV_DATA_DIR else (ROOT / 'quant' / 'data')
 
 ALPHA_DB = DATA_DIR / 'alpha_os.db'
 BINANCE_DB = DATA_DIR / 'binance_tradifi.db'
@@ -175,6 +180,14 @@ def step4_cleanup_temp_archive():
 
 
 def main():
+    # fail-closed: 目标库必须真实存在, 杜绝在错误布局下对空库"静默空转"
+    if not ALPHA_DB.is_file():
+        print(f'  [FATAL] 目标库不存在: {ALPHA_DB}')
+        print(f'          XNLH_DATA_DIR={os.environ.get("XNLH_DATA_DIR")!r} '
+              f'→ DATA_DIR={DATA_DIR}')
+        sys.exit(1)
+    print(f'  目标库: {ALPHA_DB} ({ALPHA_DB.stat().st_size / 1e6:.1f} MB)')
+    print(f'  数据目录: {DATA_DIR}')
     step1_remove_junk()
     step2_export_binance_db()
     step3_clean_and_vacuum_alpha_os()
@@ -185,4 +198,15 @@ def main():
 
 
 if __name__ == '__main__':
+    if '--check' in sys.argv:
+        print('=' * 60)
+        print('  路径自检 (只读, 不触碰任何库)')
+        print('=' * 60)
+        print(f'  ROOT          = {ROOT}')
+        print(f'  DATA_DIR      = {DATA_DIR}')
+        print(f'  ALPHA_DB      = {ALPHA_DB}  (exists={ALPHA_DB.is_file()})')
+        print(f'  BINANCE_DB    = {BINANCE_DB}  (exists={BINANCE_DB.is_file()})')
+        print(f'  BACKUP_DB     = {BACKUP_DB}  (exists={BACKUP_DB.is_file()})')
+        print(f'  XNLH_DATA_DIR = {os.environ.get("XNLH_DATA_DIR")!r}')
+        sys.exit(0)
     main()
