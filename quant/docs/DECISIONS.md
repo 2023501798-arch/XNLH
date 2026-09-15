@@ -53,6 +53,18 @@ related:
   2. `sltp-engine` 移植保本状态机（与 Python **逐行同构**）：`be_threshold>0` 时浮盈未达标则**完全不更新**止损（trailing 亦不启动），达标后止损抬到 `入场价 ± be_buffer` 并与 trailing 取更优者。
   3. `rolling.rs` 显式启用 `0.015 / 0.002`；`backtest-cli` 新增 `--be-threshold` / `--be-buffer`（默认即权威值）。
 - **纪律锁定**: 对账工具的引擎参数**必须全部取自 `presets.BREAKOUT_V20`，严禁内联维护或硬编码** —— 内联漂移会同时污染两侧而使对账"假绿"。`compare_rust_py` 的内联 cfg 已删除，改为 `dict(BREAKOUT_V20)`。
+### [DEC-20260915-05] 选股拉新并发化 + 清除部署链路中的币安时代僵尸步骤（T-66）
+- **触发**: 复盘 09-15 换股当日的多次「太慢」投诉后逐条核实 —— 此前的 `07a2227` 只治了症状（`deploy` 的 chunk 25→50 本就是批量，`feed_watch` 只堵了 500 分支），两个**真瓶颈**原封未动。
+- **实测定位**:
+  1. **选股拉新串行**: `data_refresh.refresh_stock_perp` 为 串行逐个 + **每标的 `commit()`**（N 次 fsync）+ 每标的 `sleep(0.05)`；且 `feed_watch.fetch_candles` **每个标的、每次重试都同步 `gethostbyname`**（TUN 代理下 10~100ms/次）。最致命的是无响应标的会吃满 `timeout(12s)×3 重试` 并**阻塞整个队列** —— 全宇宙实测 5~10 分钟。
+  2. **部署链路残留币安僵尸**: `deploy.py --full` 首步调 `quant/data/master_fetch.py`，而该脚本 **100% 指向 `fapi.binance.com/fapi/v1/klines`** 并写入已于 09-14 冻结为只读归档的 `binance_tradifi.db` —— 与"全量补新 alpha_os"的原注释完全不符，纯白拉数百个币安标的 × 3 周期。（注：`--full` 后续已被退役为硬错误，但僵尸步骤仍在代码里误导读者。）
+- **动作**:
+  1. `data_refresh` 改 **6 线程并发做网络 IO + 单事务落库**（SQLite 连接不跨线程使用）。并发度依据: HL `candleSnapshot` weight=2、限频 1200 weight/min → 理论上限 ≈360 req/min，安全裕量 >3x；429/418 仍走既有 Retry-After 退避。
+  2. `feed_watch` 加 **DNS 解析缓存**（`_resolve_host_cached`，同进程同域名只解析一次；**DNS rebinding 防护语义不变** —— 缓存的是解析结果，仍逐个经 `_is_forbidden_ip` 判定），`timeout` 12s → **8s**；**重试次数保持 3 次不动**（并发已消除队头阻塞，可靠性优先）。
+  3. **删除** `deploy.py` 的 `master_fetch` 步骤；修正 `data_refresh` 中 "fapi TRADING 标的" 等币安时代表述与 "206 全 TRADIFI 宇宙" 的过时注释。
+- **实测**: 本地 104 标的 **28.8s**；云端 104 标的 **9.0s**（改造前 5~10 分钟）；增量部署全流程 **49.4s**；`code_check` **9/9**、体检 **13/13 PASS**。
+- **遗留（非阻塞）**: 云端 `hl_meta.json` 仍含别名键 `XYZ-SMSN`，产生 1 个标的拉取失败的日志噪音（`FRESH` 断言仍通过，不影响选股）—— 随下次 `hl_meta.json` 刷新自然消解。
+
 - **闭环证据**: `compare_rolling_rust_py` **双步 100% PASS**（`+17.63% vs +17.63%` / MDD `−8.73% vs −8.73%` / Sharpe `2.911 vs 2.911` / 交易 125=125）；新增的逐 bar 三层对账 `compare_equity_curves` 对 5 标的（2520/1971/2883/2883/2810 根 bar）**信号 / 止损价 / 权益曲线全部零偏差**；`compare_rust_py` 0 discrepancies；`code_check` **9/9**。
 
 ### [DEC-20260915-03] 因子命名收敛为 breakout 体系，但保留 `dual_mode_1h` 作为数据契约 ID
