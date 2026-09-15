@@ -192,6 +192,25 @@ def _normalize_ts_to_utc(ts_str):
         return None
 
 
+def _factor_display(name):
+    """T-57 (2026-09-15): 因子契约 ID → 显示名映射。
+
+    `signals.alpha_name` / `trades.alpha_name` 落库值是不可变的契约 ID
+    (`dual_mode_1h`, 见 DEC-20260915-03), 但面板需展示显示名
+    (`momentum_breakout`, 来自 `CURRENT_VERSION.factor_display`)。
+    此处仅在读取展示时映射, 不触碰库内数据; 未知 / 历史值原样返回,
+    确保改名不会让面板丢行。
+    """
+    if not name:
+        return name or ''
+    try:
+        if name == getattr(CURRENT_VERSION, 'factor', None):
+            return (getattr(CURRENT_VERSION, 'factor_display', '') or name)
+    except Exception:
+        pass
+    return name
+
+
 def _get_signals_deduped():
     """获取去重+归一化的信号列表。
 
@@ -221,6 +240,8 @@ def _get_signals_deduped():
         r['display_ts'] = dt.strftime('%H:%M:%S')
         r['display_date'] = dt.strftime('%m-%d')
         r['utc_ts'] = dt.isoformat()
+        # T-57: 契约 ID → 显示名 (面板信号流水统一展示 momentum_breakout)
+        r['alpha_name'] = _factor_display(r.get('alpha_name'))
         # 确保 status 有值
         if not r.get('status'):
             r['status'] = 'SIGNAL'
