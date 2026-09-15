@@ -349,16 +349,15 @@ def main():
     # P# 修复 (2026-08-22 验收): MD5 前置到重启之前 — 先确认文件集完整一致,
     # 才允许重启; 旧顺序"先重启后校验"把不一致变成线上事故。
     print('=== MD5 校验 ===')
-    # 批量获取远端 MD5，避免高频单个 SSH 连接受公网丢包/握手抖动影响
     remote_map = {}
     remote_paths = [f'{REMOTE_ROOT}/{remote_dir}{os.path.basename(local)}' for _, local, remote_dir in plan]
-    chunk_size = 25
+    chunk_size = 50
     for i in range(0, len(remote_paths), chunk_size):
         chunk = remote_paths[i:i + chunk_size]
-        cmd = f"md5sum {' '.join(chunk)}"
+        cmd = f"md5sum {' '.join(chunk)} 2>/dev/null || true"
         r = subprocess.run(f'ssh {SSH_OPTS} {HOST} "{cmd}"',
                            shell=True, capture_output=True, text=True)
-        if r.returncode == 0 and r.stdout:
+        if r.stdout:
             for line in r.stdout.splitlines():
                 parts = line.strip().split()
                 if len(parts) >= 2:

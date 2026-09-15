@@ -93,6 +93,9 @@ class FeedWatcher:
                 if resp.status_code == 200:
                     raw_data = resp.json()
                     break
+                if resp.status_code in (400, 404, 500):
+                    logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (symbol unavailable, skip)")
+                    break
                 logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (attempt {attempt+1}/3)")
                 # T-31b: 非 200 (429/5xx) 无间隔连打会放大限频风暴 — 与异常分支同款指数退避
                 if attempt < 2:
