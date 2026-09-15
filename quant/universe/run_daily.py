@@ -213,9 +213,13 @@ def step4_rotate(force=False):
     # 池子最长静默冻结 28 天且无告警。未收敛 → 不盖章 + Telegram 告警, 次日重试。
     prod_after = {s['symbol'] for s in get_all_symbols() if s.get('state') == 'PRODUCTION'}
     try:
-        from .asset_score_v2 import select_pool
-        target = {r['symbol'] for r in select_pool(
-            today, pool_size=int(ASSET_SCORE_V2.get('production_pool_size', 5)))}
+        from .asset_score_v2 import compute_asset_scores
+        states_now = {s['symbol']: s.get('state', 'UNSEEN') for s in get_all_symbols()}
+        non_promotable = ('QUARANTINE', 'DECAY')
+        pool_sz = int(ASSET_SCORE_V2.get('production_pool_size', 5))
+        cands = compute_asset_scores(today, pool_size=50)
+        eligible = [r for r in cands if states_now.get(r['symbol']) not in non_promotable or r['symbol'] in prod_after]
+        target = {r['symbol'] for r in eligible[:pool_sz]}
     except Exception as sel_err:
         target = None
         print(f'  [rotate] 目标池复核失败 ({sel_err}) — 视为未收敛')

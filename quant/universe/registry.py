@@ -227,12 +227,18 @@ def _check_rotation():
     v2 自身的 14D 窗口与健康过滤承担稳定性。momentum_selector 保留作对照实验。
     """
     from datetime import datetime as _dt, timezone as _tz
-    from .asset_score_v2 import select_pool
+    from .asset_score_v2 import compute_asset_scores
 
     pool_size = ROTATION.get('production_pool_size', 5)
     today = _dt.now(_tz.utc).strftime('%Y-%m-%d')
+    states = {s['symbol']: s.get('state', 'UNSEEN') for s in get_all_symbols()}
+    non_promotable = ('QUARANTINE', 'DECAY')
+
     try:
-        target_rows = select_pool(today, pool_size=pool_size)
+        # 排除处于隔离/衰减状态的标的, 保证进入目标池的候选全部达到晋升生产池资格
+        candidates = compute_asset_scores(today, pool_size=50)
+        eligible = [r for r in candidates if states.get(r['symbol']) not in non_promotable]
+        target_rows = eligible[:pool_size]
     except Exception as e:
         print(f"  [Rotation] v2 选股失败, 本期不轮换 (fail-safe): {e}")
         return []
@@ -241,7 +247,6 @@ def _check_rotation():
     target = [r['symbol'] for r in target_rows]
     lscore = {r['symbol']: r.get('L_score') for r in target_rows}
 
-    states = {s['symbol']: s.get('state', 'UNSEEN') for s in get_all_symbols()}
     changes = []
 
     for sym, st in states.items():
@@ -251,7 +256,6 @@ def _check_rotation():
                             'reason': f"v2轮换跌出 Top{pool_size}"})
             print(f"  ROTATION: {sym} PRODUCTION → SHADOW (v2 跌出目标池)")
 
-    non_promotable = ('QUARANTINE', 'DECAY')
     for sym in target:
         st = states.get(sym, 'UNSEEN')
         if st not in non_promotable and st != 'PRODUCTION':
