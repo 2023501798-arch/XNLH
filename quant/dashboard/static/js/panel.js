@@ -231,7 +231,7 @@ function renderPool() {
       <div class="pool-meta-card">
         <div class="pool-meta-card-title">数据新鲜度与选股库</div>
         <div class="pool-meta-card-row"><span>alpha_os 数据:</span> <span>${fresh || '--'}</span></div>
-        <div class="pool-meta-card-row"><span>Hyperliquid 选股库:</span> <span style="color:${spOk ? 'var(--green-soft)' : 'var(--red-soft)'}">${sp.max_age_h != null ? sp.max_age_h + 'h 前' : '--'} (${sp.symbols || '?'} 标的)</span></div>
+        <div class="pool-meta-card-row"><span>选股库 (HIP-2 股票):</span> <span style="color:${spOk ? 'var(--green-soft)' : 'var(--red-soft)'}">${sp.max_age_h != null ? sp.max_age_h + 'h 前' : '--'} (${sp.symbols || '?'} 标的 / 全市场 ${sp.symbols_all || '?'})</span></div>
         <div class="pool-meta-card-row"><span>universe 状态:</span> <span style="font-size:9px;color:var(--text3)">${states || '--'}</span></div>
       </div>
     `;

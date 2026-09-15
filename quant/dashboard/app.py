@@ -1381,14 +1381,26 @@ def api_pool():
         m = r[0].get('m') if r and 'error' not in r[0] else None
         fresh.append({'symbol': s, 'max_ts': m, 'age_h': _age_hours(m)})
     out['alpha_freshness'] = fresh
+    # hyperliquid_1h.db 是 hl-sync 拉取的**全市场**库 (含 crypto 与 builder dex 永续);
+    # 选股实际只消费其中的 HIP-2 股票代币 (XYZ- 前缀, ~104 只)。原实现把
+    # COUNT(DISTINCT symbol) 整体当作"选股库标的数"展示 (370), 与真实选股范围
+    # 相差 3 倍有余, 且被误读为"分库没生效" (T-61)。
+    # 现拆双口径: symbols = 股票口径 (面板主显), symbols_all = 全市场容量 (副显)。
     sp = {}
-    r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv_1h")
+    r = query_db(STOCK_PERP_DB,
+                 "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n, "
+                 "COUNT(DISTINCT CASE WHEN symbol LIKE 'XYZ-%' THEN symbol END) AS n_stock "
+                 "FROM ohlcv_1h")
     if r and 'error' not in r[0] and r[0].get('m') is not None:
-        sp = {'max_age_h': _age_hours(r[0]['m']), 'symbols': r[0]['n']}
+        row = r[0]
+        sp = {'max_age_h': _age_hours(row['m']),
+              'symbols': row.get('n_stock') or row['n'],
+              'symbols_all': row['n']}
     else:
         r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv WHERE interval='1h'")
         if r and 'error' not in r[0] and r[0].get('m') is not None:
-            sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n']}
+            sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n'],
+                  'symbols_all': r[0]['n']}
     out['stock_perp'] = sp
 
     # 6. 上次引擎自动重载日志
