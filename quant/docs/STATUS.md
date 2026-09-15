@@ -20,7 +20,7 @@ related:
 - **closed_tasks**: T-39（HL真实资金费）、T-40（平仓幂等与异常包裹）、T-41（双路出场定因）、T-43（下单量相对容差）、T-44（保本武装恢复最紧动态止损）、T-45（废除假敞口）、T-47（注释/默认TP/bar_watch阻断）、T-48（user_fills加权均价回查）、T-49（HL管道限流与forming bar剔除）、T-50（报表头动态插值与Rust CLI入参强校验）、T-51（KR清单单一权威与质量评分分布）、T-52（参数哈希覆盖与资产类型校验）、T-53（Rust面包度门禁快照解耦）、R02（逐笔对账硬闸门）、R06（面板公网Basic Auth与币安WS隔离）。
 - **active_production_commit**: `05e0dae`（生产运行），本地工作树保持干净并对齐任务看板（`5f614e2`）。
 - **production_freeze**: 周一开盘前生产撮合代码严格冻结，不触碰任何运行中状态。
-- **pending_tasks**: T-25（周一首仓复核）、T-54（面板原风格增强）、T-55（执行层极端异常分支治理，定档 09-19~20 周末 T-16 批）、T-56（投研实验室统计契约治理，离线课题）。
+- **pending_tasks**: T-55（执行层极端异常分支治理，定档 09-19~20 周末 T-16 批）、T-16（引擎状态层，阶段一已交付）、T-57（因子命名收敛）、T-18/T-19（离线投研课题）。已闭环：T-25（2026-09-15 实测）、T-54/T-56（09-14 提前完成）。
 
 ## Baseline（生产运行基线）
 - previously_recorded_code_commit: 107fbe4 (历史生产记录；实际线上 commit 待查询)
@@ -56,7 +56,15 @@ related:
 - hl_backtest_baseline: +20.09% ($500 -> $600.43, MDD -5.73%, WR 57.9%, PF 1.99, 76 trades | **纯 Mode B 口径** + HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
 - hl_backtest_baseline_prev: +21.21% ($606.04, MDD -8.62%, WR 51.4%, PF 1.53, 138 trades) — 含 Mode A 的旧口径，保留供溯源对照（Mode A 的 62 笔只贡献 ~1.1pp 收益却让 MDD 恶化 2.9pp）。
 - binance_backtest_baseline: **数字待重新锁定**。原记录 +9.07% ($545.34) 系 09-12 数据窗口；09-14 database split 后数据源已变更，当前 `code_check` BLIND 段实测 +17.63%，两者不可直接比较，待专项复核后重钉。
-- as_of_utc: 2026-09-15T10:15:00Z
+- as_of_utc: 2026-09-15T11:50:00Z
+
+## 2026-09-15 T-25 跨 DEX equity 口径实测闭环（结论：无需修码）
+- **方法**: 三方对照 — `audit_hl_account.py` 链上只读审计 + 逐 DEX `user_state` 原始字段探针 + 引擎账本。
+- **跨 DEX 语义**: 统一账户 (Portfolio Margin) 下 **9 个 DEX（主 DEX 与 xyz/flx/vntl/km/abcd/cash/para/mkts/hyna）的 `accountValue` 全为 0** — 各 DEX 不持有独立余额，全局资金真相在 `spotClearinghouseState`。故 `get_balance` 的"主 DEX ≤0 → 回落现货 USDC"路径**即官方口径**；若改为 Σ per-dex 聚合反而**双计**。
+- **逐位吻合**: `get_balance()` 实测 `{'total': 789.496054, 'margin': 789.496054, 'free': 789.496054, 'used': 0.0}` — equity 与链上 `USDC total = 789.496054` **逐位相等**；`free` 取自现货 `total − hold`（可用保证金口径，持仓时 `hold` 随占用上升）。
+- **持仓期联动（满尺寸实证）**: 09-14 持仓期 **303 行** equity 记录随 uPnL **逐分钟波动**（801.86 → … → 790.91），幅度与当日 5 笔交易盈亏合计 −12.31 吻合；静态现金口径下持仓期应恒定，实测非恒定。
+- **附带澄清**: `equity` 表 `capital` 列与 `equity` 恒等（303 行 delta 全 0）系 `engine.py:1676` 每周期 `self.capital = equity`（复利口径的当前策略资金）设计使然，**非写入缺陷**。
+- **读数提示 (非缺陷)**: `audit_hl_account.py` 的 `Withdrawable` 取**主 DEX** 字段（无主 DEX 余额时显示 0.00），与 `get_balance()['free']` 口径不同；后者才代表实际可用资金。
 
 
 ## Gates and Guards

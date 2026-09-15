@@ -29,11 +29,11 @@ related:
   - **T-60 (P1)** 云端数据库分库补执行 — `split_databases.py` 支持 `XNLH_DATA_DIR`（原云端静默建空库、真库未动），`alpha_os.db` **446.3MB → 78.6MB**、**227 → 108 纯 HL 标的**；
   - **T-61 (P3)** 面板口径治理 — "选股库"拆双计数（HIP-2 股票 / 全市场双口径）；
   - **T-62 (P1)** 面包度门禁断崖盲区修复 — 触发基准由 `shift(7)` 改 `rolling(7).max()`，详见 **DEC-20260915-01**；
-  - **性能仪式清理** `07a2227`: `feed_watch` 500 不再盲目重试 3 次、`deploy` MD5 校验批量化（消除两处 ~10min / ~2min 空转）。
+  - **性能仪式清理** `07a2227`: `feed_watch` 500 不再盲目重试 3 次、`deploy` MD5 校验批量化（消除两处 ~10min / ~2min 空转）；
+  - **T-25 (P1) 跨 DEX equity 口径实测闭环** — 9 个 DEX `accountValue` 全为 0 → 现货 USDC 兜底即官方口径，`get_balance()` 逐位等于链上现货 `789.496054`，持仓期 uPnL 联动由 09-14 的 **303 行**记录证实，**无需修码**；顺带澄清 `capital == equity` 系 `engine.py:1676` 复利口径设计（非缺陷）。
 - **生产现态 (2026-09-15 11:35 UTC 实测)**: 池 5 标的满员各 20%、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（拦新开仓，持仓止损止盈照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
 - **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **241 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies** ｜ 工作区干净（25 文件已分组提交）。
 - **当前待办 (按优先级)**:
-  - **T-25 (P1)**: 跨 DEX 聚合持仓期 equity 口径满尺寸复核（09-14 已有 5 笔实盘，具备复核条件）；
   - **T-55 (P2)**: 执行层极端异常分支治理 E01~E04（定档 **09-19~20** 周末 T-16 批）；
   - **T-16 (P2)**: 引擎状态层抽取（阶段一已交付）+ 撮合状态机 Rust 下沉（阶段二，同周末批）；
   - **T-57 (P2)**: 因子命名收敛（`dual_mode` → `breakout` 体系，待办储备）；
@@ -184,7 +184,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-22** | **P0** | 执行链路修复 | HL 外部平仓对账 CCXT 兼容层: broker 补 `_ccxt_symbol` + 基于 `userFills` 的 `fetch_my_trades`，交易所侧 SL/TP 出场取回真实成交价与真实手续费，杜绝 estimated 估算落账 | 无 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-23** | **P1** | 执行链路修复 | 止损触发单 limit_px 滑点缓冲 (±2% 按方向放宽并按精度取整)，消除急杀跳空时止损单无法成交的裸奔窗口 | T-24 前置 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
 | **T-24** | **P1** | 风控升级 | Plan C 保本锁上链 (2026-09-12 用户提议): peak_pnl≥1.5% 激活后把交易所 SL 替换为 entry±0.2% 触发单，幂等 be_armed + set_stop 同步，trailing 保持引擎侧双层结构 | T-23 | 2026-09-14 美股开盘前 | `[DONE]` (09-12 已部署云端生效, 体检 13/13 PASS) |
-| **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[TODO]` |
+| **T-25** | **P1** | 执行链路修复 | `get_balance` 跨 DEX 聚合: 持仓期 equity 计入 xyz 仓位保证金占用与 uPnL (先实测 portfolio margin 多 DEX accountValue 语义防双计) | 首仓实测 | 2026-09-14 首仓后 | `[DONE]` (**2026-09-15 实测闭环**: 9 个 DEX `accountValue` 全为 0 → 现货 USDC 兜底即官方口径, `get_balance()` 逐位等于链上现货 789.496054; 09-14 持仓期 303 行 equity 随 uPnL 逐分钟联动; **无需修码**) |
 | **T-26** | **P2** | 口径治理 | 手续费全端口径统一为 VIP0+4%邀请码折扣（Taker 0.0086% / Maker 0.0029%）：broker 默认与成交费剔除 0.035% 硬编码、选股与回测基准 100% 对齐 | 无 | 2026-09-12 | `[DONE]` (09-12 用户注入实证费率, broker/选股/回测基线全面对齐, 见 DEC-20260912-03) |
 | **T-27** | **P2** | 执行链路实证 | `_cancel_existing_trigger_orders` 所用普通 open_orders 端口是否返回触发单实证；不含则切换 frontendOpenOrders 通道 | 首仓实测 | 2026-09-14 实弹实证 | `[DONE]` (09-12 并行会话 `808df5b` 代码闭环: 撤旧改走 stop 参数通道+OID 去重+isTrigger 判定, cancel_all_orders 同步双通道) |
 | **T-28** | **P1** | 数据完整性 | 周频刷新窗 72h→200h：修复"每周 96h 永久数据洞"（选股主源 + alpha_os 双中招，assert_fresh 只看 MAX(ts) 对中段空洞失明） | 无 | 2026-09-15 cron 前 | `[DONE]` (09-12 修复落地, 经并行会话 `0781e8d` 入库) |
@@ -368,10 +368,15 @@ python quant/scripts/healthcheck.py
 - **验收**: 单测模拟 peak 突破 1.5% 后交易所挂单价变为 be_price；三套回测基线数字零漂移（+32.97% / +9.07% / +16.53%）——本改动是实盘向回测对齐，非调参。
 - **完成状态 (2026-09-12)**: 新增 `engine.py::_arm_exchange_breakeven_stops`，挂在 `check_exits` 的 `check_position_exits` 之后（跳过本周期即将出场的标的，防挂了就撤）。设计要点：① 幂等锚点 = 持久化 `stop_{sym}` 价格比较（多头 `current_stop >= be_price` 即已武装，不引入新状态键，重启天然自洽，且天然满足只紧不松）；② 激活口径与 `exit_rules.evaluate_exit` 逐字一致（trailing>0 且 be_threshold>0 且 peak_pnl≥阈值，空头分支 be_price=entry×(1−be_buffer) 已预留）；③ 武装成功才 `set_stop(be_price)` + `_save_active_stop_order`，失败下一周期自然重试、交易所 SL 维持原价不裸奔；④ trailing 峰值不上链，双层结构不动。回测引擎零改动，三基线零漂移。新增 2 个单测（武装+幂等+set_stop 同步 / 未达门槛与 shadow 模式不挂），全量门禁 7/7 (174 单测)。
 
-### 4. [T-25] `get_balance` 跨 DEX 聚合（持仓期 equity 口径）`[TODO]` P1
+### 4. [T-25] `get_balance` 跨 DEX 聚合（持仓期 equity 口径）`[DONE]` P1 — 2026-09-15 实测闭环
 - **痛点**: `get_balance` 只读主 DEX（dex=""）的 marginSummary（`quant/hl/broker.py` L250-291），而现役 5 标的仓位全在 xyz DEX——持仓期保证金占用与浮动盈亏均不进 equity；资金存于现货时 accountValue=0 走现货 USDC 兜底 → equity=静态现金。影响：回撤熔断对浮亏不敏感（仅对已实现盈亏反应）、复利 sizing 用现金口径、面板净值曲线持仓期走平（positions 表单独记 uPnL，持仓行可见）。
 - **实施步骤**: 2026-09-14 首仓后实测 portfolio margin 下各 dex `user_state` 的 marginSummary 语义（是否已含共享保证金），再定聚合口径（Σ per-dex accountValue 或官方组合口径），严防双计。
-- **验收**: 持仓期 equity ≈ 现金 + Σ uPnL（与 HL 前端对照）。
+- **验收结论 (2026-09-15 三方对照: `audit_hl_account.py` 链上只读审计 + 逐 DEX 原始字段探针 + 引擎账本)**: **原假设被实测推翻，无需修码**。
+  1. **跨 DEX 语义**. 主 DEX 与 xyz/flx/vntl/km/abcd/cash/para/mkts/hyna **全部 9 个 DEX 的 accountValue 均为 0**（统一账户下各 DEX 不持有独立余额）；全局资金真相在 `spotClearinghouseState` — `USDC total=789.496054, hold=0.0`。故 `get_balance` 的"主 DEX ≤0 → 回落现货 USDC"路径**正是官方口径**，不是降级妥协；反之若做 Σ per-dex 聚合才会**双计**（同一笔保证金同时在现货与所属 DEX 被计数）。
+  2. **引擎消费值逐位吻合**. `get_balance()` 实测返回 `{'total': 789.496054, 'margin': 789.496054, 'free': 789.496054, 'used': 0.0}` — equity 与链上现货 USDC **逐位相等**；`free` 取自现货 `total − hold`（可用保证金口径，持仓时 `hold` 随占用上升）。
+  3. **持仓期联动（满尺寸实证）**. 09-14 持仓期共 **303 行** equity 记录（04:00~18:22 UTC），equity 随 uPnL **逐分钟波动**（801.86 → 802.09 → 801.40 → … → 790.91），幅度与当日 5 笔交易盈亏合计 −12.31 吻合。若为"静态现金口径"则持仓期必须恒定 — 实测非恒定，联动成立。
+  4. **附带澄清**. `equity` 表 `capital` 列与 `equity` 恒等（实测 303 行 delta 全 0）系设计使然 — `engine.py:1676` 每周期执行 `self.capital = equity`（capital 为复利口径的"当前策略资金"，供 sizing 使用），非写入缺陷。
+- **审计工具观察 (非缺陷, 供读数时注意)**: `audit_hl_account.py` 的 `Withdrawable` 取**主 DEX** 字段（无主 DEX 余额时显示 0.00），与 `get_balance()['free']`（现货 `total − hold`）口径不同；后者才代表实际可用资金，勿据前者判断"资金提不出来"。
 
 ### 5. [T-26] 手续费口径实测统一 `[DONE]` P2 (DEC-20260912-03)
 - **痛点**: 三处口径打架——`broker.fee_taker=0.00045`（broker.py L95）、`submit_order` 成交费硬编码 `0.00035`（L563）、回测基线 `0.009% (0.00009)`。
@@ -451,7 +456,7 @@ python quant/scripts/healthcheck.py
 - **[T-45] P3**: `daily_report.py` L145 `exposure_pct = 成交数/5` 假口径 `[PARTIAL_DONE]` (2026-09-13 修复并上线): 假口径已废除，字段类型设为诚实 `Optional[float]=None`；真实名义敞口计算待建立历史持仓快照表后接入。
 - **[T-46] P3**: `event_log.py` 无保留/清理策略 `[TODO]`: capital_updated 每周期一条 (~50万行/年), SQLite 可承载数年, 留待定期例行归档。
 - **[T-47] P3 杂项打包** `[DONE]` (2026-09-13 修复并上线): portfolio_manager 注释修正为 2%; exit_rules 签名默认 `take_profit_pct=0.08` 对齐现役; bar_watch resolver 导入失败显式抛出 RuntimeError 并打印 CRITICAL，拒绝静默空转。
-- **观察项 (不动)**: alpha_engine 200-bar 截断窗的 EMA21 预热偏置 — 与回测同窗已由 compare_trades 逐比特同源实证兜住, 窗口尺寸未来若单边改动即破同源 (param_audit 不覆盖此项, 靠集成门禁); exchange.py=币安遗留适配器 (已退役路径, 按既定纪律不深扫不复活); T-25 附带: sweep 逻辑假设 get_balance.free 为保证金口径, 周一满尺寸首仓一并实证。
+- **观察项 (不动)**: alpha_engine 200-bar 截断窗的 EMA21 预热偏置 — 与回测同窗已由 compare_trades 逐比特同源实证兜住, 窗口尺寸未来若单边改动即破同源 (param_audit 不覆盖此项, 靠集成门禁); exchange.py=币安遗留适配器 (已退役路径, 按既定纪律不深扫不复活); T-25 附带 (已于 2026-09-15 实证): `get_balance.free` 取自现货 `total − hold`, 即实际可用保证金口径 (空仓实测 789.496054, hold=0), 假设成立。
 
 ### 第五轮 HL 模块逐文件审计遗留项 (2026-09-12, 2026-09-13 闭环)
 - **[T-48] P2**: `broker.fetch_order_by_client_id` (L892-950) 终态回查已完成真值与防污染修复 `[DONE]` (2026-09-13 修复落地): 状态为 closed 时优先按 oid 在 `user_fills` 中匹配提取真实成交加权均价与实际成交量；若 fills 尚未就绪，优先采用 `get_price(symbol)` 实时市价兜底，彻底消除带 5% IOC 缓冲的 limitPx 对入场价、SL/TP 与账本 pnl 的污染。交付专属回归单测 `test_broker_fetch_order_by_client_id_real_fill_price`（覆盖加权均价与市价兜底分支），全量 184 单测全绿，门禁 7/7 PASS。
