@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-13T05:40:00Z
+updated_utc: 2026-09-15T11:35:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -15,7 +15,7 @@ related:
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-09-13 (全仓生产代码八轮审计收官 + 高频采集器上线 + 韩国开市新规影响裁决)
+> 最后更新: 2026-09-15 (面包度门禁触发基准修订 + Mode A 退役连锁收口 + 生产池收敛死锁修复 + 云端分库补执行 + Rust 孪生同源恢复)
 
 ## 2026-09-15 (面包度门禁触发基准修订与 Mode A 退役连锁收口)
 

@@ -21,6 +21,28 @@ related:
 
 ---
 
+## 2026-09-15 轮次闭环与当前待办（Mode A 退役连锁收口 + 池收敛修复 + 分库补执行）
+
+- **本轮闭环 (T-57~T-62，全部 `[DONE]`，提交 `2cda3e2`~`3bfc347`)**:
+  - **T-58 (P0)** Mode A 插针退役连锁收口 — Rust 孪生同步 `enable_sweep`（`compare_rust_py` **1103 处逐笔分叉 → 0**）、`RUST_PARITY` 升格为第 9 道门禁、参数指纹补 `_sw` 槽位、`param_audit` 26→28 项、`data_refresh` 白名单修复；
+  - **T-59 (P1)** 生产池收敛死锁修复 — 目标池由 `select_pool(Top N 直取)` 改为 `compute_asset_scores(50)` 剔除 `QUARANTINE/DECAY` 后取前 N；10:08 UTC 生产实证通过（`last_rotation_date` **09-08 → 09-15**，池恢复 5 标的满员）；
+  - **T-60 (P1)** 云端数据库分库补执行 — `split_databases.py` 支持 `XNLH_DATA_DIR`（原云端静默建空库、真库未动），`alpha_os.db` **446.3MB → 78.6MB**、**227 → 108 纯 HL 标的**；
+  - **T-61 (P3)** 面板口径治理 — "选股库"拆双计数（HIP-2 股票 / 全市场双口径）；
+  - **T-62 (P1)** 面包度门禁断崖盲区修复 — 触发基准由 `shift(7)` 改 `rolling(7).max()`，详见 **DEC-20260915-01**；
+  - **性能仪式清理** `07a2227`: `feed_watch` 500 不再盲目重试 3 次、`deploy` MD5 校验批量化（消除两处 ~10min / ~2min 空转）。
+- **生产现态 (2026-09-15 11:35 UTC 实测)**: 池 5 标的满员各 20%、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（拦新开仓，持仓止损止盈照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
+- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **241 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies** ｜ 工作区干净（25 文件已分组提交）。
+- **当前待办 (按优先级)**:
+  - **T-25 (P1)**: 跨 DEX 聚合持仓期 equity 口径满尺寸复核（09-14 已有 5 笔实盘，具备复核条件）；
+  - **T-55 (P2)**: 执行层极端异常分支治理 E01~E04（定档 **09-19~20** 周末 T-16 批）；
+  - **T-16 (P2)**: 引擎状态层抽取（阶段一已交付）+ 撮合状态机 Rust 下沉（阶段二，同周末批）；
+  - **T-57 (P2)**: 因子命名收敛（`dual_mode` → `breakout` 体系，待办储备）；
+  - **T-46 (P3)**: `event_log` 归档策略（随引擎重构）；
+  - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（池扩展前处理）；
+  - **T-18 / T-19 (P2)**: ER24 特征离线回填 / 选股评估插件化解耦（离线投研课题）。
+
+---
+
 ## 本次整改验收与上线说明（2026-09-13，已部署上线）
 
 - **上线状态**: 2026-09-13 18:38 UTC 通过 `deploy.py` 完成云端冷备（`/opt/xnlh_backup_20260913_183622.tar.gz`，375MB）与全量增量部署（commit `05e0dae`），`xnlh-real` 与 `xnlh-dashboard` 状态 active (running)，云端体检 12/13 PASS，外网公网直连面板 200 OK。

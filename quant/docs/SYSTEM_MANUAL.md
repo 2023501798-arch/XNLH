@@ -5,7 +5,7 @@ type: runbook
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-13T05:40:00Z
+updated_utc: 2026-09-15T11:35:00Z
 supersedes: null
 related:
   - quant/docs/STATUS.md
@@ -103,9 +103,16 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 | 数据库 | 内容 | 路径 |
 |--------|------|------|
-| alpha_os.db | OHLCV 1H (206 全宇宙标的, step15 周二保鲜 + 活跃池每周期实时写) | `data/alpha_os.db` |
-| trading_log.db | 交易日志+信号+持仓+权益 | `data/trading_log.db` |
-| shadow_ledger.db | Shadow 账本 | `data/shadow_ledger.db` |
+| alpha_os.db | **实盘唯一主行情库** — OHLCV 1H (HL 全宇宙 HIP-2 股票; step15 周二保鲜 + 活跃池每周期实时写; 币安遗留已于 09-14/09-15 分库迁出) | `data/alpha_os.db` |
+| hyperliquid_1h.db | HL 原生 24/7 全市场权威回测源 (股票代币 + crypto/builder 永续) | `data/hyperliquid_1h.db` |
+| trading_log.db | **实盘唯一运行账本** — 交易/信号/持仓/权益/池/条件单 + shadow_state KV | `data/trading_log.db` |
+| universe.db | 选股事实源 — symbols / rolling_eval / asset_scores / context_features / kv / daily_reports | `universe/universe.db` |
+| binance_tradifi.db | 币安历史归档 (09-14 分库迁出; **只读参考, 严禁混入生产**) | `data/binance_tradifi.db` |
+| market_summary.db | 1Hz L2 深度 1 分钟聚合 (collector → sync_market_data.py) | `data/market_summary.db` |
+| shadow_ledger.db | Shadow 账本 (离线脚本 `shadow_dual_mode.py` 按需生成; 未生成即未启用) | `data/shadow_ledger.db` |
+| stock_perp.db | **已退役** — 币安时代选股库, 冻结于 2026-09-08; DATA 门禁已切至 `hyperliquid_1h.db` (T-29), 残留引用仅 session_detect / 面板 / 投研沙盒 | `data/stock_perp.db` |
+
+> 另有 `signal_audit.db`（信号审计）与 `universe_hl.db`（历史遗留）为工具侧小库, 非生产账本。
 
 数据清洗工具: `python data/data_cleaner.py status` / `check` / `clean` / `fetch SNDK`
 
@@ -115,11 +122,14 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ### 标的配置
 
-> **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 当前池 DRAM/KORU/LITE/ORCL/SAMSUNG
-> 各 20% (v2 Top5, 14 天自动轮换; 08-26 轮换生效, 首次全自动轮换 2026-09-08)。权威源 = universe.db
+> **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 池成员为**运行账本瞬态数据**，本手册
+> 禁止硬编码（见第十节"禁止入档项"）—— 单一事实源 = `trading_log.db: pool_symbols` 表，
+> 实时查询 `python quant/scripts/healthcheck.py --quick` 的 POOL 段。
+> 节拍: v2 Top5 各 20% 等权, 14 天自动轮换 (周二 12:00 UTC); 轮换链路 = universe.db
 > `symbols` 表 PRODUCTION 状态 → pool_bridge 单事务同步至 strategy_config + trading_log.db
 > `pool_symbols` 表；精度四件套 (step_size/min_qty/min_cost/tickSize) 由桥接三级回退
-> 自动对齐交易所过滤器。本表随池轮换自动演进，勿再手工维护标的行。
+> 自动对齐交易所过滤器。引擎为**重启装载制**，轮换后由守卫脚本重启生效（轮换落于
+> 韩股 EOD 后、美股开盘前的空仓窗）。历史池演变见 DECISIONS.md / ROADMAP.md。
 >
 > 历史存档: SNDK 75%/SPCX 25% 双标的时代 (2026-08-16 曾修 SPCX stepSize/minQty 0.001 误配,
 > price_precision 统一 tickSize=0.01)。
@@ -175,7 +185,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 - **当前生效**: **ON — 自 2026-09-10 触发起生效** (2026-09-15 11:02 UTC 写入引擎镜像)。
   2026-09-15 判定: B=32%, 7 日内高点 62%, 回撤 -29pp, 周期最低 B=31% (尚未跌破 30% → 恢复链未启动)。
   实盘停止新开仓, 持仓止损止盈照常;
-- **数据依赖**: step15 周二全宇宙 206 标的 alpha_os 保鲜; 若告警"门禁数据将陈旧"→ 先跑
+- **数据依赖**: step15 周二全宇宙 alpha_os 保鲜 (分库后为纯 HL HIP-2 股票池); 若告警"门禁数据将陈旧"→ 先跑
   `python -m quant.universe.data_refresh` 再 `check_breadth.py` 复判。
 
 ### Holiday Guard 运维要点 (2026-09-04 上线)

@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-13T05:00:00Z
+updated_utc: 2026-09-15T11:35:00Z
 supersedes: null
 related:
   - AGENTS.md
@@ -176,7 +176,7 @@ XNLH/
 评分体系   → quality_scorer.py (Q=6因子加权 + Trend=回归斜率 + Lifecycle=7状态)
 当日特征   → context_features.py (ATR/EMA/Vol 等 5 因子, OOS 验证后只用 ATR)
 轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
-每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙206标的alpha_os增量 → 评估 → 评分 → 轮换 → 桥接 → Step46 面包度判定+引擎镜像+Telegram)
+每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙 alpha_os 增量 → 评估 → 评分 → 轮换 → 桥接 → Step46 面包度判定+引擎镜像+Telegram)
 数据保鲜   → data_refresh.py (选股前 FeedWatcher 增量拉新: hyperliquid_1h 102 标的直连 HL 官方 candleSnapshot API; assert_fresh 退市豁免, 彻底拔除币安依赖)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
