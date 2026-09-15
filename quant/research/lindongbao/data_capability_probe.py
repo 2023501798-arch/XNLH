@@ -29,7 +29,8 @@ _QUANT = _HERE.parents[1]
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-DBS = ["crypto_perp.db", "hyperliquid_1h.db", "alpha_os.db", "stock_perp.db"]
+# ⚠️ 2026-09-14 分库后: binance_tradifi.db(新建, 币安历史) ; crypto_perp.db/universe.db 已删
+DBS = ["binance_tradifi.db", "hyperliquid_1h.db", "alpha_os.db", "stock_perp.db"]
 KEYS = ("fund", "interest", "open_interest", "oi_")
 
 

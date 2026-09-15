@@ -39,6 +39,7 @@ sys.stdout.reconfigure(encoding='utf-8')
 _DEFAULT_DATA_DIR = os.path.dirname(os.path.abspath(__file__))
 DATA_DIR = os.environ.get('XNLH_DATA_DIR', _DEFAULT_DATA_DIR)
 DB_PATH = os.path.join(DATA_DIR, 'alpha_os.db')
+BINANCE_DB_PATH = os.path.join(DATA_DIR, 'binance_tradifi.db')
 TABLE = 'ohlcv_1h'
 HEADERS = {'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'}
 VISION_BASE = 'https://data.binance.vision/data/futures/um'
@@ -97,12 +98,13 @@ def _parse_candles(zf):
     return df[['ts', 'open', 'high', 'low', 'close', 'volume']]
 
 
-def fetch_symbol(symbol, tf='1h'):
-    """从币安 Vision 拉取 symbol 的 1H K线并写入 alpha_os.db"""
+def fetch_symbol(symbol, tf='1h', db_path=None):
+    """从币安 Vision 拉取 symbol 的 1H K线并写入 binance_tradifi.db (历史参考库)"""
+    target_db = db_path or BINANCE_DB_PATH
     symbol_upper = symbol.upper()
     symbol_usdt = f'{symbol_upper}USDT'
 
-    print(f'\n[FETCH] {symbol_usdt} {tf} -> {DB_PATH}')
+    print(f'\n[FETCH] {symbol_usdt} {tf} -> {target_db}')
 
     urls = _build_urls(symbol_usdt, tf)
     frames = []
@@ -134,7 +136,7 @@ def fetch_symbol(symbol, tf='1h'):
 
     print(f'  Total: {len(df_all)} bars  {df_all["ts"].iloc[0]} ~ {df_all["ts"].iloc[-1]}')
 
-    conn = sqlite3.connect(DB_PATH)
+    conn = sqlite3.connect(target_db)
     try:
         # P0 对齐 (2026-08-22 回炉): 建表走 market_store 唯一定义
         ensure_table(conn, TABLE)

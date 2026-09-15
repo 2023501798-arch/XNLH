@@ -65,6 +65,40 @@ def perf(r, ann=12):
                 mdd=float((eq / eq.cummax() - 1).min()), n=len(r))
 
 
+def daily_perf(r, ann=251):
+    """日线级绩效。
+
+    ⚠️ 年化因子 = 251 (交易日), **不是 365** —— 本数据是仅开盘口径
+       (2514 根 / 10 年 ≈ 251/年)。误用 365 会把 Sharpe 抬高 20.6%。
+    """
+    r = r.fillna(0.0)
+    if len(r) < 60:
+        return None
+    eq = (1 + r).cumprod()
+    yrs = len(r) / ann
+    return dict(cagr=float(eq.iloc[-1] ** (1 / max(yrs, 1e-9)) - 1),
+                vol=float(r.std() * np.sqrt(ann)),
+                sharpe=float(r.mean() / (r.std() + 1e-12) * np.sqrt(ann)),
+                mdd=float((eq / eq.cummax() - 1).min()), n=len(r), ann=ann)
+
+
+def daily_nav(dret, m_act):
+    """把**月度 active 矩阵**广播到日频, 返回日频组合收益 (等权, 空仓记 0)。
+
+    口径:
+      - 每月的持仓集合 = 该月月初已知的月度信号 (m_act 已 shift(1), 无前视)
+      - 持仓期内日频等权, 某资产当日无数据 → 从当日均值中剔除 (跨市场假期不同)
+      - 当月无持仓 → 该月记 0 (空仓)
+    """
+    a = m_act.copy()
+    a.index = a.index.to_period("M")
+    a = a[~a.index.duplicated(keep="last")]
+    sel = a.reindex(dret.index.to_period("M"))
+    sel.index = dret.index
+    sel = sel.reindex(columns=dret.columns).fillna(False)
+    return dret.where(sel).mean(axis=1).fillna(0.0), sel
+
+
 def sleeve(mret, sma_n, cols=None):
     """月度再平衡等权; sma_n>0 时用 N 月均线过滤; 返回 (组合月收益, 平均持仓数)"""
     x = mret if cols is None else mret[cols]
@@ -134,6 +168,31 @@ def main():
     print(f"  全历史可用: 最长 {(m_all.notna().sum() / 12).max():.0f} 年 | 分片口径: {args.sub}"
           + ("（日线 · 复权 adjclose）" if args.sub.endswith("10y")
              else "（⚠️ 未复权/降采样, 结论不可用）"))
+
+    # ---- 【0】数据质量体检 (复权 / 粒度 / 交易时段口径) ----
+    dr = wide.pct_change(fill_method=None).replace([np.inf, -np.inf], np.nan)
+    bars = wide.notna().sum()
+    span_d = (wide.index[-1] - wide.index[0]).days / 365.25
+    per_yr = len(wide) / max(span_d, 1e-9)
+    print("\n" + "=" * 100)
+    print("【0】数据质量体检")
+    print("=" * 100)
+    print(f"  粒度: {len(wide)} 根 / {span_d:.1f} 年 = **{per_yr:.0f} 根/年** → "
+          + ("✅ **仅开盘 (session)**" if per_yr < 300
+             else "7x24 (加密作息)"))
+    print(f"  年化因子: √251  (若误用 √365 → Sharpe 虚高 {(365 / 251) ** 0.5 - 1:+.1%})")
+    print(f"  复权: close=拆股+分红复权 / raw_close=仅拆股 "
+          f"(未复权口径已隔离至 _deprecated/)")
+    n30 = int((dr.abs() > 0.30).sum().sum())
+    n50 = int((dr.abs() > 0.50).sum().sum())
+    n15 = int((dr.abs() > 0.15).sum().sum())
+    print(f"  离群跳变 |单日|: >15% {n15} 次 | >30% {n30} 次 | >50% {n50} 次 "
+          f"(共 {int(dr.notna().sum().sum())} 个观测)")
+    mx = dr.abs().max().sort_values(ascending=False)
+    print(f"  最大单日 Top5: " + ", ".join(f"{k}:{v:+.0%}" for k, v in mx.head(5).items()))
+    print(f"  K线数: min {bars.min()} / 中位 {int(bars.median())} / max {bars.max()} "
+          f"→ {'✅ 长度齐整' if bars.max() - bars.min() < 60 else '⚠️ 长度不齐'}")
+    print("=" * 100)
 
     cls = {c: asset_class(c) for c in M.columns}
     by_cls = {}
@@ -239,6 +298,43 @@ def main():
           f"MDD 改善 {imp_mdd}/{n_ok} ({imp_mdd / max(n_ok, 1):.0%}) | "
           f"Sharpe 改善 {imp_sh}/{n_ok} ({imp_sh / max(n_ok, 1):.0%})")
     print("     对比: 4.8 年样本上曾得出「MDD 腰斩」→ 长历史是否复现, 见上。")
+    print("=" * 100)
+
+    # ---- 【5】日线级体检 (真 MDD / √251 年化) ----
+    print("\n" + "=" * 100)
+    print("【5】日线级体检 —— 月线 MDD 系统性低估, 这里用**日频净值**算真回撤")
+    print("=" * 100)
+    dret = dr.clip(-0.5, 0.5)          # 单日 ±50% 以上 → 截断 (winsorize)
+    print(f"  {'变体':<30}{'年化':>9}{'波动':>9}{'Sharpe':>8}{'真MDD':>9}{'空仓日':>8}{'持仓':>7}")
+    print("  " + "-" * 86)
+    daily_rows = {}
+    _vv = [("全宇宙 · 无过滤", None, 0),
+           (f"全宇宙 · {args.sma}月线过滤", None, args.sma),
+           ("全宇宙 · 12月线过滤", None, 12)]
+    if core_cols:
+        _vv += [(f"核心资产({len(core_cols)}) · 无过滤 ⭐事前可执行", core_cols, 0),
+                (f"核心资产({len(core_cols)}) · 12月线过滤", core_cols, 12)]
+    for label, cols, sma in _vv:
+        X = M if cols is None else M[cols]
+        if sma and sma > 0:
+            m_act = ((X > X.rolling(sma).mean()).shift(1) & X.notna())
+        else:
+            m_act = pd.DataFrame(True, index=X.index, columns=X.columns)
+        r, sel = daily_nav(dret, m_act)
+        st = daily_perf(r)
+        if not st:
+            continue
+        daily_rows[label] = st
+        cash = float((sel.sum(axis=1) == 0).mean())
+        npos = float(sel.sum(axis=1).mean())
+        print(f"  {label:<30}{st['cagr']:>+8.1%}{st['vol']:>9.1%}{st['sharpe']:>8.2f}"
+              f"{st['mdd']:>+9.1%}{cash:>8.1%}{npos:>7.1f}")
+    m0 = rows.get("全宇宙 · 无过滤")
+    d0 = daily_rows.get("全宇宙 · 无过滤")
+    if m0 and d0:
+        print(f"\n  月线 vs 日线 MDD 差: {m0['mdd']:+.1%} → {d0['mdd']:+.1%} "
+              f"(低估 {abs(d0['mdd']) - abs(m0['mdd']):.1%})")
+    print("  读法: 用这列的 **真 MDD** 做风险定档, 月线那列只用于横向比较。")
     print("=" * 100)
     return 0
 

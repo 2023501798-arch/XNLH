@@ -105,7 +105,8 @@ def run(wide, sma_n, label, fee_bp=0.0, trim=0.0):
 
 def main():
     ap = argparse.ArgumentParser(description="长期资产 sleeve 可行性体检")
-    ap.add_argument("--db", default="alpha_os.db")
+    # ⚠️ 2026-09-14 分库: 美股现货表已随币安数据迁至 binance_tradifi.db
+    ap.add_argument("--db", default="binance_tradifi.db")
     ap.add_argument("--table", default="ohlcv_us_1d")
     ap.add_argument("--min-bars", type=int, default=1000)
     ap.add_argument("--sma", type=int, default=10, help="趋势过滤均线(月)")

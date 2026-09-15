@@ -40,28 +40,24 @@ related:
 
 查证方法：全仓检索写入方，核对模块头注与 URL 常量，代码级固化于 `quant/research/lindongbao/data_inventory.py`。
 
-| 数据库文件 | 体积 | 上游来源 | 写入方 / 采集器 | 职责与已知风险 |
+| 数据库文件 | 体积 | 上游来源 | 写入方 / 采集器 | 职责与定位 |
 |:---|:---:|:---|:---|:---|
-| **`alpha_os.db`** | ~436 MB | Binance fapi ＋ Hyperliquid（双源并存） | `data/master_fetch.py`<br>`data/data_cleaner.py`<br>`hl/feed_watch.py`<br>`scripts/backfill_hl_history.py` | **生产引擎主库**。<br>⚠️ 2026-09-12 割接后由 HL 增补，存在两种上游并存（详见下方表级血缘）。 |
-| **`hyperliquid_1h.db`** | ~208 MB | Hyperliquid L1 API (`candleSnapshot`) | `hl/feed_watch.py`<br>(`FeedWatcher.sync_candles_to_db`) | **HL 原生 24/7 行情库** (265+ 标的)。<br>投研回测与实盘信号同源，基准回测官方数据源。 |
-| **`stock_perp.db`** | ~189 MB | Binance fapi (`TRADIFI_PERPETUAL`, 1H) | `universe/data_refresh.py`<br>(`refresh_stock_perp`) | 144 只股票型永续长周期历史行情。<br>⚠️ 原更新器已废弃，曾冻结于 2026-08-20，仅供离线参考。 |
+| **`alpha_os.db`** | ~72 MB | **100% Hyperliquid L1 原生** | `hl/feed_watch.py`<br>`run_real.py` (`_fetch_one_hl`) | **实盘交易引擎唯一主行情库**。<br>已彻底剥离币安死表，仅包含 `ohlcv_1h` (104 个在市 HIP-2 美股，~24.4万行)。由 `FeedWatcher` 纯净喂送。 |
+| **`hyperliquid_1h.db`** | ~208 MB | Hyperliquid L1 API (`candleSnapshot`) | `hl/feed_watch.py`<br>(`FeedWatcher.sync_candles_to_db`) | **HL 原生 24/7 全市场行情库** (265+ 标的，~109万行)。<br>投研回测与选股宇宙评分权威数据源，官方基准回测官方主源。 |
+| **`binance_tradifi.db`** | ~252 MB | **100% Binance fapi 原生** | 历史归集 (原 `alpha_os` 死表与停更标的) | **币安历史与跨源参考库**。<br>包含 `ohlcv_15m` (135万行)、`ohlcv_us_1h` (45.3万行)、`ohlcv_us_1d` (10.8万行)、`ohlcv_1d` (1.4万行)、`ohlcv_1h` (25.7万行)。供长周期分布分析与研究参考，严禁混入生产实盘。 |
+| **`stock_perp.db`** | ~189 MB | Binance fapi (`TRADIFI_PERPETUAL`, 1H) | 历史保留 (冻结于 2026-08-20) | 144 只币安股票永续长周期历史行情，供旧版回测基准做对照参考。 |
 | **`universe_hl.db`** | ~1 MB | Hyperliquid | `universe/hyperliquid_selector.py` 等 | **现役选股宇宙库**。<br>包含 `asset_scores`、`context_features`、`rolling_eval`、`symbols`。 |
 | **`trading_log.db`** | ~5 MB | 生产运行时自产 | `run_real.py`<br>`hl/broker.py`<br>`trading/engine.py` | **实盘唯一运行账本**。<br>包含逐笔订单、平仓单 (`trades`)、净值快照 (`equity`)、持仓、当前池与风控镜像。 |
 | **`signal_audit.db`** | <1 MB | 生产运行时自产 | `hl/signal_auditor.py` | **信号同源审计台账**。<br>记录实盘运行时逐 cycle 计算的双模式开平仓信号与指标快照。 |
 | **`market_summary.db`** | <1 MB | 生产运行时自产 | `scripts/sync_market_data.py` | 市场分钟级切片摘要。 |
-| **`crypto_perp.db`** | 0 MB | Binance fapi (PERPETUAL 加密) | `data/fetch_crypto_perp.py` | 🔴 **空库**。脚本注释标明本机受地域屏蔽 (HTTP 451)，需在新加坡服务器执行。 |
-| **`universe.db`** | 0 MB | — | `universe/registry.py` 等（历史遗留） | 🔴 **空库 (0 MB)**。已被 `universe_hl.db` 取代，不再作为生产依据。 |
 
-### `alpha_os.db` 核心表级血缘明细
+### `alpha_os.db` 表级现状（已剥离净化）
 
 | 表名 | 行数规模 | 上游来源 | 写入方 | 状态与审计备注 |
 |:---|:---:|:---|:---|:---|
-| `ohlcv_15m` | ~1.3M 行 | Binance fapi (`klines 15m`, TRADIFI_PERPETUAL) | `data/master_fetch.py` | 正常维护 |
-| `ohlcv_1h` | ~1.1M 行 | Binance fapi → **2026-09-12 割接后改为 HL candleSnapshot** | `feed_watch.py`<br>`backfill_hl_history.py` | **割接混合表**：09-12 之前为 Binance 源，之后为 HL 源 |
-| `ohlcv_1d` | ~46k 行 | Binance fapi (`klines 1d`) | `data/master_fetch.py` | 日线基准 |
-| 🔴 `ohlcv_us_1d` | ~30k 行 | 来源不明！ | 全仓检索无写入方 | ❓ 疑早期三方 vendor 导入或已删除脚本，**禁止新策略依赖** |
-| 🔴 `ohlcv_us_1h` | 0 行 | 来源不明！ | 全仓检索无写入方 | ⚠️ 空表 |
-| `shadow_*` | 0 行 | 生产 shadow 模块 | — | 占位表（空） |
+| `ohlcv_1h` | ~24.4万 行 (104 标的) | **Hyperliquid L1 原生** | `hl/feed_watch.py` | **100% 纯净**：全量在市 HIP-2 美股，零币安断头残留，每 cycle 增量写入 |
+
+> 注：原死表 `ohlcv_15m`、`ohlcv_us_1h`、`ohlcv_us_1d`、`ohlcv_1d` 及 123 个已停更币安标的已全部迁移至独立的 **`binance_tradifi.db`** 作为历史参考库；原 0 字节空库 `universe.db` 与 `crypto_perp.db` 已物理删除。
 
 ---
 

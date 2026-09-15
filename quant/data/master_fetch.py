@@ -3,7 +3,7 @@ from datetime import datetime, timezone
 
 _DEFAULT_DATA_DIR = os.path.join(os.path.dirname(os.path.dirname(
     os.path.dirname(os.path.abspath(__file__)))), 'data')
-DB_PATH = os.environ.get('XNLH_DATA_DIR', _DEFAULT_DATA_DIR) + '/alpha_os.db'
+DB_PATH = os.path.join(os.environ.get('XNLH_DATA_DIR', _DEFAULT_DATA_DIR), 'binance_tradifi.db')
 FAPI_KLINES = 'https://fapi.binance.com/fapi/v1/klines'
 FAPI_INFO = 'https://fapi.binance.com/fapi/v1/exchangeInfo'
 

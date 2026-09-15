@@ -15,6 +15,7 @@
   python quant/research/lindongbao/data_inventory.py --no-symbols # 不列标的
 """
 import argparse
+import re
 import sqlite3
 import sys
 from pathlib import Path
@@ -39,16 +40,23 @@ TS_COLS = ("ts", "date", "first_ts", "last_bar_ts", "created_at")
 # ============================================================================
 PROVENANCE = {
     "alpha_os.db": {
-        "src": "Binance fapi(TradFi perp) + Hyperliquid(割接后)",
-        "writer": "data/master_fetch.py · data/data_cleaner.py · hl/feed_watch.py · scripts/backfill_hl_history.py",
-        "note": "生产引擎主库。⚠️ 两种上游并存(见下表); 割接后由 HL 增补",
+        "src": "Hyperliquid (2026-09-14 分库后**已纯化**, 只剩 HL 源)",
+        "writer": "hl/feed_watch.py · universe/data_refresh.py(refresh_alpha_os → FeedWatcher, 周二 step15)",
+        "note": "实盘主库。09-14 分库把币安历史迁出 → 435MB 压到 69MB, ohlcv_1h 仅 104 只在市美股",
         "tables": {
-            "ohlcv_15m": "Binance fapi  klines 15m (TRADIFI_PERPETUAL)",
-            "ohlcv_1h": "Binance fapi → 2026-09-12 割接后 HL feed_watch.candleSnapshot",
-            "ohlcv_1d": "Binance fapi  klines 1d",
-            "ohlcv_us_1d": "🔴 来源不明! 全仓无写入方 (已复权, 疑早期 vendor/已删脚本)",
-            "ohlcv_us_1h": "🔴 来源不明! 同上",
-            "shadow_*": "生产 shadow 模块 (空)",
+            "ohlcv_1h": "Hyperliquid candleSnapshot (feed_watch / refresh_alpha_os)",
+        },
+    },
+    "binance_tradifi.db": {
+        "src": "Binance fapi (TradFi perp) + Binance Vision",
+        "writer": "data/master_fetch.py · data/data_cleaner.py (⚠️ 二者仍指向 alpha_os.db, 见风险)",
+        "note": "🆕 2026-09-14 从 alpha_os.db 按源头切出的**币安历史库**(投研离线用, 不进实盘)",
+        "tables": {
+            "ohlcv_15m": "Binance fapi klines 15m",
+            "ohlcv_1h_binance": "原 alpha_os.ohlcv_1h 的币安段 (257,534 行 / 123 标的)",
+            "ohlcv_1d": "Binance fapi klines 1d",
+            "ohlcv_us_1d": "🔴 来源不明(无写入方) · 已复权 · 4.8 年 → 无法刷新, 标注截止 2026-08-18",
+            "ohlcv_us_1h": "🔴 来源不明(无写入方) · 已复权 · 2.9 年 · **不是空表** (452,956 行)",
         },
     },
     "hyperliquid_1h.db": {
@@ -64,7 +72,8 @@ PROVENANCE = {
     "crypto_perp.db": {
         "src": "Binance fapi (PERPETUAL 加密)",
         "writer": "data/fetch_crypto_perp.py",
-        "note": "🔴 空库 — 脚本注释: 本机被币安地域屏蔽(451), 需在新加坡服务器执行",
+        "note": "🗑️ 2026-09-14 已删除(空库, 本机 451 拉不到)。加密长历史的替代路径 = "
+                "data.binance.vision (官方归档, 无 key, 不被封锁)",
     },
     "universe_hl.db": {
         "src": "Hyperliquid",
@@ -73,7 +82,8 @@ PROVENANCE = {
     },
     "universe.db": {
         "src": "—", "writer": "universe/registry.py 等",
-        "note": "🔴 空库 (0 MB)",
+        "note": "🗑️ 2026-09-14 已删除 (quant/data/universe.db 为 0 字节死文件)。"
+                "⚠️ 生产真正在用的是 quant/universe/universe.db (3.2MB, 门禁 kv 状态), 未动",
     },
     "trading_log.db": {
         "src": "生产运行时自产",
@@ -219,11 +229,92 @@ def probe_sandbox(show_symbols):
             print(f"\n   {sub.name}  {sub.stat().st_size / 1e6:.1f} MB")
 
 
+def parse_count(tok):
+    """'~24.4万' / '~1.3M' / '501,795' / '0' → 数值 (无法解析返回 None)"""
+    t = (tok or "").strip().replace(",", "").replace("~", "").replace("≈", "")
+    m = re.match(r"^([\d.]+)\s*([万kKmM]?)", t)
+    if not m:
+        return None
+    mult = {"万": 1e4, "k": 1e3, "m": 1e6}.get(m.group(2).lower(), 1.0)
+    return float(m.group(1)) * mult
+
+
+def verify_doc(doc=None, rel_tol=0.05):
+    """校验 `quant/data/README.md` 里手抄的行数是否与实测一致 (防'数字漂移')"""
+    doc_path = doc or (DATA / "README.md")
+    if not doc_path.exists():
+        print(f"\n[校验] 文档不存在: {doc_path}, 跳过")
+        return []
+    txt = doc_path.read_text(encoding="utf-8", errors="replace").splitlines()
+    # 定位 alpha_os.db 的表级明细段
+    start = None
+    for i, ln in enumerate(txt):
+        if "alpha_os.db" in ln and ("表级" in ln or "明细" in ln or "现状" in ln):
+            start = i
+            break
+    if start is None:
+        print("\n[校验] 未找到 alpha_os.db 表级明细段, 跳过")
+        return []
+    # 实测值 (该段只会列 alpha_os 的表)
+    alpha_db = DATA / "alpha_os.db"
+    meas = {}
+    if alpha_db.exists():
+        con = sqlite3.connect(f"file:{alpha_db}?mode=ro", uri=True)
+        for (t,) in con.execute("SELECT name FROM sqlite_master WHERE type='table'"):
+            try:
+                meas[t] = con.execute(f"SELECT COUNT(*) FROM '{t}'").fetchone()[0]
+            except Exception:
+                pass
+        con.close()
+
+    bad, checked = [], 0
+    for ln in txt[start:start + 30]:
+        if not ln.startswith("|"):
+            continue
+        m = re.match(r"\|\s*[🔴⚠️\s]*`([^`]+)`", ln)
+        if not m:
+            continue
+        tbl = m.group(1)
+        if tbl not in meas:
+            continue
+        cm = re.search(r"([~≈]?[\d.,]+\s*[万kKmM]?)\s*行", ln)
+        if not cm:
+            continue
+        claimed = parse_count(cm.group(1))
+        if claimed is None:
+            continue
+        checked += 1
+        real = meas[tbl]
+        if real == 0 and claimed == 0:
+            continue
+        denom = max(real, 1)
+        if abs(claimed - real) / denom > rel_tol:
+            bad.append((tbl, claimed, real, ln.strip()[:60]))
+    print("\n" + "=" * 100)
+    print(f"[校验] quant/data/README.md 手抄行数 vs 实测 (容差 {rel_tol:.0%})"
+          f" —— 核了 {checked} 项")
+    print("=" * 100)
+    if bad:
+        print(f"  ❌ {len(bad)} 项不符 —— 文档里的计数会误导决策, 必须改:")
+        for tbl, c, r, _ in bad:
+            print(f"    {tbl:<16} 文档 {c:>12,.0f}  ≠  实测 {r:>12,}  "
+                  f"({'夸大' if c > r else '少报'} {abs(c - r) / max(r, 1):.0%})")
+    else:
+        print("  ✅ 全部一致")
+    return bad
+
+
 def main():
     ap = argparse.ArgumentParser(description="数据资产全清单")
     ap.add_argument("--no-symbols", action="store_true", help="不列标的清单")
+    ap.add_argument("--verify-doc", action="store_true",
+                    help="校验 quant/data/README.md 手抄行数是否漂移")
     args = ap.parse_args()
     show = not args.no_symbols
+
+    if args.verify_doc:
+        bad = verify_doc()
+        return 1 if bad else 0
 
     print("=" * 100)
     print("凛冬堡 · 数据资产全清单")
