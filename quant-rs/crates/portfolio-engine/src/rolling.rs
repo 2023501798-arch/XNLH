@@ -457,13 +457,17 @@ pub fn run_rolling_backtest_with_config(
         };
         let active_pool: Vec<String> = candidate_pool.into_iter().take(pool_size).collect();
 
-        if active_pool.len() < pool_size {
+        // T-63 (2026-09-15): 原判据 `active_pool.len() < pool_size` 会在候选池
+        // 暂时缺员时让整期退出回测 (如 2026-09-12 割接日仅选出 2 标的), 而 Python
+        // 蓝本 (rolling_backtest.py) 只跳过「回测结果为空」的期 —— 两侧口径不一致
+        // 导致 compare_rolling_rust_py 报「周期数不匹配: Python=7 / Rust=6」。
+        // 实盘口径为「池里有几个信号就做几个」(max_positions=5 是上限而非下限),
+        // 故对齐 Python: 仅候选池为空时才跳过。
+        if active_pool.is_empty() {
             eprintln!(
-                "  Period {} ({}) [V2]: 仅 {} 标的 (< {} 满池要求), 跳过",
+                "  Period {} ({}) [V2]: 候选池为空, 跳过",
                 period_idx + 1,
-                ed_str,
-                active_pool.len(),
-                pool_size
+                ed_str
             );
             continue;
         }
