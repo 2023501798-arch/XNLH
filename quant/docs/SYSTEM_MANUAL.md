@@ -138,7 +138,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 | 参数 | 值 | 说明 |
 |------|------|------|
-| 因子 | dual_mode_1h | 1H 开盘真突破策略 (纯 Mode B) |
+| 因子 | `dual_mode_1h`（显示名 **`momentum_breakout`**） | 1H 开盘动量突破策略（纯突破口径）。`dual_mode_1h` 是**契约 ID**（注册名 / DB 主键 / `alpha_name`，冻结不改），面板、引擎日志、告警与参数指纹统一展示 `momentum_breakout` — 见 DEC-20260915-03 |
 | hold_hours | 3 | 持仓时长 (信号持续 3 根 1H bar) |
 | enable_sweep | **False** | 模态 A 插针洗盘开关，2026-09-15 退役。此前代码无条件启用、文档误称已停用；现为显式配置项并由 `param_audit` 28/28 硬校验（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP`） |
 | wick_threshold | 0.38 | 模态 A: 影线占比阈值 (随 Mode A 退役转休眠参数, 供 enable_sweep=True 回放) |

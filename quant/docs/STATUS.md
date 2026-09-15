@@ -51,6 +51,7 @@ related:
 - **验证**: 云端体检 **13/13 PASS**，池内 5 标的行情新鲜（10:00 UTC），引擎零 CRITICAL。
 - **回滚点**: `/opt/xnlh/data/backup/alpha_os_pre_split_20260915.db`（446.3MB，确认稳定后可删以释放空间）。
 - **面板口径已闭环 (T-61, 同日)**: 原"Hyperliquid 选股库"一行读 `hyperliquid_1h.db` 的 `COUNT(DISTINCT symbol)`（HL 全市场 **370 标的** = 104 股票代币 + 266 crypto/builder 永续），与"选股范围"口径不符。已改为双计数拆分显示：`n_stock`（HIP-2 股票）+ `symbols_all`（全市场），标签改"选股库 (HIP-2 股票)"，显示 `104 标的 / 全市场 370`；MD5 一致 + dashboard 重启生效。
+- factor_naming: **契约 ID** = `dual_mode_1h`（`FactorRegistry` 注册名 / `universe.db` 主键值 / `trades.alpha_name`，2026-08-15 冻结发布，**不改**）｜ **显示名** = `momentum_breakout`（面板 API / HTML / 面板 JS / PWA 描述 / 引擎启动日志 / 信号 reason / 参数指纹前缀 `mb1h_` 全部统一展示）。全链代码符号（函数 / 常量 / 类 / 模块文件）已于 2026-09-15 收敛为 breakout 体系 — 见 **DEC-20260915-03**。
 - active_exchange: Hyperliquid L1 (Mainnet, cutover completed on 2026-09-12)
 - signal_mode: **纯 Mode B 开盘真突破**。Mode A 插针洗盘于 2026-09-15 退役（`presets.BREAKOUT_V20_SIGNAL.enable_sweep=False` + `strategy_config.factor_params` 显式声明）。此前代码中 Mode A 为**无条件启用**，与文档长期宣称的"已停用"不符 — 该次提交是实质策略口径变更。
 - hl_backtest_baseline: +20.09% ($500 -> $600.43, MDD -5.73%, WR 57.9%, PF 1.99, 76 trades | **纯 Mode B 口径** + HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
