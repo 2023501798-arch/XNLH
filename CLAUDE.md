@@ -37,7 +37,7 @@ related:
 
 ### 核心架构组成
 1. **交易撮合与执行引擎 (`quant/trading/`)**: 驱动主循环、订单生命周期管理、动态资金与多并发持仓（`max_positions=5`）、三段式动态止盈止损（Plan C 保本锁）、进程互斥锁（`flock`）。
-2. **策略因子库 (`quant/trading/factors/`)**: 基于 `BaseFactor` 与 `FactorRegistry` 的即插即用因子容器。现役首发因子为 `dual_mode_1h`（美股/韩股开盘双模态动量策略，冻结参数 2026-08-15）。
+2. **策略因子库 (`quant/trading/factors/`)**: 基于 `BaseFactor` 与 `FactorRegistry` 的即插即用因子容器。现役首发因子为 `dual_mode_1h`（美股/韩股开盘真突破动量策略，停用插针 Mode A，纯 Mode B 放量真突破）。
 3. **动态资产池发现与轮换 (`quant/universe/`)**: `AssetScore v2` 三层选股体系（长期趋势、近期健康度、ATR 链式重排），驱动 14 天全自动滚动池轮换；配合 `Breadth Gate`（大盘面包度门禁）与 `Holiday Guard`（跨市场法定休市日历）实施事前开仓防护。
 4. **高保真回测与走步验证 (`quant/backtest/`)**: `SLTPEngine` 与 `presets.py` 构筑的物理同源回测体系，支持全生命周期动态费率与滑点模拟。
 5. **独立量化投研沙盒 (`quant/research/`)**: 与生产物理隔离的纯离线沙盒，提供 `factor_lab.py` 标准因子实验室（IC/IR/分位数单调性/正交性）与四道量化硬门禁。

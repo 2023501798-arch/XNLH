@@ -90,7 +90,7 @@ DB_TRADING = os.path.join(_DATA_DIR, 'trading_log.db')
 DB_ALPHA = os.path.join(_DATA_DIR, 'alpha_os.db')
 DB_KNOWLEDGE = os.path.join(_DATA_DIR, 'knowledge.db')
 
-# dual_mode_1h shadow 起始资金 — 2026-08-15 双模态账本重置
+# dual_mode_1h shadow 起始资金 — 2026-08-15 账本重置
 INITIAL_CAPITAL = 1000.0
 
 # ===== 性能优化: 内存缓存层 (TTL 缓存) =====

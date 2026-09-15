@@ -335,7 +335,7 @@ function renderParams() {
   if (trigRulesEl) {
     const wPct = pct(fp.wick_threshold != null ? fp.wick_threshold : 0.38);
     const bPct = pct(fp.body_threshold != null ? fp.body_threshold : 0.55);
-    trigRulesEl.textContent = `模态A (下影扫荡 Wick≥${wPct}) · 模态B (动量突破 Body≥${bPct})`;
+    trigRulesEl.textContent = `顺势放量真突破 (实体 Body≥${bPct} · 停用插针扫荡)`;
   }
   const exitRulesEl = document.getElementById('spec-exit-rules');
   if (exitRulesEl) {
@@ -448,7 +448,7 @@ function renderMarkets() {
               <th>24H 涨跌</th>
               <th>量能异动</th>
               <th>24H 迷你走势</th>
-              <th>1H 双模态开盘信号</th>
+              <th>1H 开盘真突破信号</th>
               <th>止损预测参考</th>
             </tr>
           </thead>

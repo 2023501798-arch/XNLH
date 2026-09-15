@@ -73,7 +73,9 @@ def record(name, ok, detail='', warn=False):
 
 def ssh(cmd, timeout=60):
     args = ['ssh', '-i', KEY, '-p', PORT,
-            '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15', HOST, cmd]
+            '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
+            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
+            HOST, cmd]
     try:
         p = subprocess.run(args, capture_output=True, text=True,
                            timeout=timeout)
@@ -258,13 +260,16 @@ def check_log_errors():
 def check_parity():
     print()
     print('=== PARITY (本地 vs 云端 MD5) ===')
-    flist = ' '.join(PARITY_FILES)
-    rc, out, _ = ssh(f'cd /opt/xnlh && md5sum {flist} 2>/dev/null')
     remote = {}
-    for line in out.splitlines():
-        parts = line.split()
-        if len(parts) == 2:
-            remote[parts[1]] = parts[0]
+    chunk_size = 30
+    for i in range(0, len(PARITY_FILES), chunk_size):
+        chunk = PARITY_FILES[i:i + chunk_size]
+        flist = ' '.join(chunk)
+        rc, out, _ = ssh(f'cd /opt/xnlh && md5sum {flist} 2>/dev/null')
+        for line in out.splitlines():
+            parts = line.split()
+            if len(parts) == 2:
+                remote[parts[1]] = parts[0]
     drift = []
     for f in PARITY_FILES:
         local_md5 = ''

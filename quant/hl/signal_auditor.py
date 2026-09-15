@@ -135,7 +135,7 @@ class SignalAuditor:
         if equity is None or equity <= 0:
             equity = 500.0  # 防御基准金额 (500U)
 
-        # 2. 读取 K 线并计算双模态突破信号
+        # 2. 读取 K 线并计算开盘真突破信号 (Mode B)
         df = self.load_candles(clean_sym, limit=150)
         if df.empty or len(df) < 25:
             record = {

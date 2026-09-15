@@ -1,8 +1,8 @@
 """
-Dual Mode 1H Factor — 双模态 1H 开盘脉冲因子 (现役核心阿尔法)
+Dual Mode 1H Factor — 1H 开盘真突破因子 (纯 Mode B, 现役核心阿尔法)
 ==========================================================
 实现 BaseFactor 契约，直接委托底层 build_dual_mode_opening_signal，
-确保与官方盲测基线 (+9.07%) 物理同源。
+确保与官方基线物理同源。
 """
 
 from typing import Dict, Any, Optional
@@ -15,7 +15,7 @@ from trading.signal_builder import build_dual_mode_opening_signal
 
 
 class DualModeFactor(BaseFactor):
-    """双模态 1H 开盘突破因子"""
+    """1H 开盘真突破因子 (纯 Mode B, 停用 Mode A 扫荡)"""
 
     @property
     def name(self) -> str:
@@ -39,6 +39,7 @@ class DualModeFactor(BaseFactor):
             hold_hours=params.get('hold_hours', 3),
             wick_threshold=params.get('wick_threshold', 0.38),
             body_threshold=params.get('body_threshold', 0.55),
+            enable_sweep=params.get('enable_sweep', False),
         )
 
     def compute_signal(
@@ -51,6 +52,7 @@ class DualModeFactor(BaseFactor):
         hold_hours = params.get('hold_hours', 3)
         wick_threshold = params.get('wick_threshold', 0.38)
         body_threshold = params.get('body_threshold', 0.55)
+        enable_sweep = params.get('enable_sweep', False)
 
         if ohlcv_df is None or len(ohlcv_df) < self.min_history_bars:
             return None
@@ -62,6 +64,7 @@ class DualModeFactor(BaseFactor):
             hold_hours=hold_hours,
             wick_threshold=wick_threshold,
             body_threshold=body_threshold,
+            enable_sweep=enable_sweep,
         )
         if d is None or d.empty:
             return None

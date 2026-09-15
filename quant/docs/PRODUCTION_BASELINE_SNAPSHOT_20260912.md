@@ -26,8 +26,8 @@ related:
 | **选股轮动** | **AssetScore v2** (LongTerm rank + Recent eliminate + ATR chain reorder) | `quant/universe/config.py` | 14 天滚动重排，Top 5 动态池 |
 | **流动性门禁** | Spread <= 20 bps, 前 5 档深度 >= \$2,000, 1000U 吃单滑点 <= 0.15% | `quant/scripts/audit_hl_liquidity.py` | 割接日现测，人工核准入池 |
 | **市场宽度门控** | 纯股票雷达 (排除 Crypto)，MA20 站上比例 >= 30% | `quant/scripts/check_breadth.py` | 冰点区拦截开仓 |
-| **信号逻辑** | **双模态 (A: 影线反转, B: 实体突破)** | `quant/trading/signal_builder.py` | 回测与实盘共用同源函数 |
-| - Mode A 参数 | `wick_threshold = 0.38`, 收线站回 EMA21, 收阳(多)/收阴(空) | 同上 | 初始 SL: 信号 bar 与前 bar 极值 ±0.3% |
+| **信号逻辑** | **纯 Mode B 实体真突破 (Mode A 扫荡已下线停用: enable_sweep=False)** | `quant/trading/signal_builder.py` | 回测与实盘共用同源函数 |
+| - Mode A 参数 | `wick_threshold = 0.38` (已停用: enable_sweep=False, 实证拉大回撤且低胜率) | 同上 | 默认不触发 |
 | - Mode B 参数 | `body_threshold = 0.55`, 突破开盘首根 Range High/Low, 顺 EMA9 | 同上 | 初始 SL: 信号 bar 开盘价 ±0.3% |
 | **交易时钟** | **美股**: UTC 13-20 (入场 14/15/16, EOD 20:00 强制清仓)<br>**韩股**: UTC 00-06 (入场 01/02/03, EOD 06:00 强制清仓) | 同上 | 全程使用 UTC，周末休市前全平仓 |
 | **退出风控** | 三段式保本状态机 + 固定硬止损 | `quant/trading/exit_rules.py` | |

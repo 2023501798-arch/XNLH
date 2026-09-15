@@ -81,7 +81,7 @@ def _load_1h_data(symbol: str) -> pd.DataFrame:
 
 
 def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional[pd.DataFrame]:
-    """生成 v2.0 双模态信号 — 与实盘物理同源"""
+    """生成 v2.0 开盘真突破信号 — 与实盘物理同源"""
     from quant.trading.signal_builder import build_dual_mode_opening_signal
 
     # signal_builder 需要 symbol 列

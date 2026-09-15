@@ -73,17 +73,17 @@ def build_dual_mode_opening_signal(
     ohlcv_raw: pd.DataFrame,
     hold_hours: int = 3,
     wick_threshold: float = 0.38,
-    body_threshold: float = 0.55
+    body_threshold: float = 0.55,
+    enable_sweep: bool = False
 ) -> Optional[pd.DataFrame]:
     """
-    全系统标准开盘双模态信号生成函数 (实盘与回测 100% 物理同源共享)
+    全系统标准开盘突破信号生成函数 (纯 Mode B 真突破, 实盘与回测 100% 物理同源共享)
     ===============================================================
-    模态 A: 流动性掠夺 / 插针洗盘 (Pinbar lower/upper wick > 38%, 站回 EMA21)
+    模态 A: 流动性掠夺 / 插针洗盘 (已下线停用: enable_sweep=False, 实证拉大回撤且低胜率)
     模态 B: 放量真突破 (实体 > 55%, 站上首根开盘区间 Range High/Low, 顺 EMA9 方向)
 
-    同 bar 双模态优先级 (M-4 成文): A、B 同 bar 同向成立时均入场, 但止损价取
-    模态 A (扫荡) 口径 — 信号 bar 与前 bar 的极值 ±0.3%, 比模态 B 的开盘价
-    ±0.3% 更宽且锚定结构点。这是保守方向的既定行为, 非未定义分支。
+    当前现役逻辑: 仅启用 Mode B 放量真突破，不再做插针反转交易。
+    历史同 bar 双模态优先级保留向下兼容 (若显式 enable_sweep=True 则生效)。
 
     风控与出场:
       - 动态止损 (sl_price): 极值点外侧 0.3%
@@ -165,9 +165,14 @@ def build_dual_mode_opening_signal(
                 cur_bar = df.loc[idx]
                 prev_bar = df.loc[idx - 1]
                 
-                # Mode A: Liquidity Sweep
-                is_bull_sweep = (cur_bar['lower_wick_ratio'] > wick_threshold or prev_bar['lower_wick_ratio'] > wick_threshold) and (cur_bar['close'] > cur_bar['ema_21']) and (cur_bar['close'] > cur_bar['open'])
-                is_bear_sweep = (cur_bar['upper_wick_ratio'] > wick_threshold or prev_bar['upper_wick_ratio'] > wick_threshold) and (cur_bar['close'] < cur_bar['ema_21']) and (cur_bar['close'] < cur_bar['open'])
+                # Mode A: Liquidity Sweep (插针洗盘 - 默认停用)
+                if enable_sweep:
+                    is_bull_sweep = (cur_bar['lower_wick_ratio'] > wick_threshold or prev_bar['lower_wick_ratio'] > wick_threshold) and (cur_bar['close'] > cur_bar['ema_21']) and (cur_bar['close'] > cur_bar['open'])
+                    is_bear_sweep = (cur_bar['upper_wick_ratio'] > wick_threshold or prev_bar['upper_wick_ratio'] > wick_threshold) and (cur_bar['close'] < cur_bar['ema_21']) and (cur_bar['close'] < cur_bar['open'])
+                else:
+                    is_bull_sweep = False
+                    is_bear_sweep = False
+
                 
                 # Mode B: Clean Breakout
                 is_bull_break = (cur_bar['close'] > range_high) and (cur_bar['body_ratio'] > body_threshold) and (cur_bar['close'] > cur_bar['ema_9']) and (cur_bar['close'] > cur_bar['open'])

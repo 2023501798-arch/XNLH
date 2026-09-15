@@ -130,12 +130,12 @@
   </div>
 </div>
 
-<!-- 2. 市场行情与双模态策略信号矩阵 (MARKETS & SIGNALS) -->
+<!-- 2. 市场行情与开盘突破策略信号矩阵 (MARKETS & SIGNALS) -->
 <div class="grid row-full">
   <div class="panel" id="pnl-market-signals">
     <div class="panel-title">
       <span>MARKETS &amp; SIGNALS</span>
-      <span class="sub">实时行情 · 24H 走势 · 1H 双模态开盘信号</span>
+      <span class="sub">实时行情 · 24H 走势 · 1H 开盘真突破信号</span>
     </div>
     <div id="markets-signals-body"></div>
     <div id="factor-bars" style="display:none"></div>
@@ -168,7 +168,7 @@
         <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
         <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
       </div>
-      <span class="audit-meta" id="params-ver-sub">dual_mode_1h v2.0 冻结参数</span>
+      <span class="audit-meta" id="params-ver-sub">dual_mode_1h v2.0 冻结参数 (Mode B 纯突破)</span>
     </div>
 
     <!-- 1. 策略执行规范 -->
@@ -177,7 +177,7 @@
       <div class="specs-grid">
         <div class="spec-card">
           <div class="spec-label">核心策略模型</div>
-          <div class="spec-val highlight" id="spec-factor">dual_mode_1h (双模态 1H 开盘系统)</div>
+          <div class="spec-val highlight" id="spec-factor">dual_mode_1h (1H 开盘真突破系统)</div>
           <div class="spec-desc" id="spec-factor-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
         </div>
         <div class="spec-card">
@@ -186,9 +186,9 @@
           <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
         </div>
         <div class="spec-card">
-          <div class="spec-label">双模态触发规则</div>
-          <div class="spec-val" id="spec-trigger-rules">模态A (下影扫荡 Wick≥0.38) · 模态B (动量突破 Body≥0.55)</div>
-          <div class="spec-desc" id="spec-trigger-desc">EMA21 均线顺势过滤，假突破回踩过滤</div>
+          <div class="spec-label">突破触发规则</div>
+          <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (实体 Body≥0.55 · 顺 EMA9 · 突破 Range H/L)</div>
+          <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">出场与止盈止损</div>

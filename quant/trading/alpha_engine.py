@@ -1,10 +1,10 @@
 """
-Alpha Engine — dual_mode_1h（双模态 1H 开盘策略）
+Alpha Engine — dual_mode_1h（1H 开盘突破策略）
 与回测完全物理同一：直接调用 trading.signal_builder.build_dual_mode_opening_signal
 
-冻结参数 (2026-08-15 终审, 108组稳健性扫描确认平原中心):
-  hold_hours=3, wick_threshold=0.38, body_threshold=0.55
-逻辑: 美股开盘 13:00 UTC 起, 模态A(流动性扫荡回踩) / 模态B(放量真突破),
+现役参数 (Mode A 扫荡停用, 纯 Mode B 放量真突破):
+  hold_hours=3, body_threshold=0.55, enable_sweep=False
+逻辑: 美股开盘 13:00 UTC 起, 模态B(放量真突破, 顺 EMA9, 突破 Range H/L),
       入场限 14-16 点, 20:00 EOD 信号归零, 动态SL=极值±0.3%
 """
 import sqlite3
