@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-13T09:14:22Z
+updated_utc: 2026-09-15T11:20:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-13 13:00 CST (05:00 UTC)
+> **最后刷新**: 2026-09-15 11:20 UTC
 
 
 ---
@@ -57,7 +57,7 @@ related:
   python quant/scripts/healthcheck.py --quick  # 查看净值、持仓、数据保鲜与池状态
   python quant/scripts/compare_trades.py      # 查看最近逐笔实盘成交与对账单
   ```
-- **标的池与轮换**: 由 `quant/universe/` 驱动的 14 天全自动滚动轮换池，单一事实源存储于 `trading_log.db: pool_symbols` 表。当前池为 `ARM, MRVL, NBIS, SAMSUNG, SNDK`（上次轮换 2026-09-08，下次轮换 2026-09-22 12:00 UTC）
+- **标的池与轮换**: 由 `quant/universe/` 驱动的 14 天全自动滚动轮换池，单一事实源存储于 `trading_log.db: pool_symbols` 表。当前池为 `KORU, NBIS, ORCL, SAMSUNG, SNDK`（09-15 轮换后：`XYZ-ARM` 转 SHADOW、`XYZ-MRVL` 转 DECAY，由 `KORU`/`ORCL` 补位；上次轮换 2026-09-15，下次轮换 2026-09-29 12:00 UTC）
 - **选股管线原生化**: 彻底拔除币安 API 外部调用，全量收敛至 Hyperliquid 102 标的与 VIP0 费率（`FeedWatcher` + `candleSnapshot` API）
 - **风控并发门禁**: **`max_positions=5`** (已完成热修与白盒测试，支持 5 标的满额并发)
 - **市场大盘门禁**: `Breadth Gate` (周频大盘宽度判定，ON 拦截开仓，OFF 正常放行) 与 `Holiday Guard` 自动值守
@@ -195,6 +195,12 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-54** | **P2** | UI/前端治理 | Web 面板原风格增强与自适应治理: 保留长安雪视频/粒子/毛玻璃不变; ①手机端轮询解冻(全区域实时刷); ②策略卡片动态绑定配置(替换硬编码15%等); ③消除行情表 DOM 频繁重绘; 补齐会话胶囊与易读别名 | 无 | 已完成并上线 | `[DONE]` |
 | **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 (09-13 ZCode 九轮复查发现, 修法=补 del_value 或随生命周期清扫) | 无 | 09-19~20 周末批 | `[TODO]` |
 | **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R10): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复; ⑤**数据加载器标的池过滤缺失** (R08, 混入加密/meme 永续, 伪造出两个假结论); ⑥**alpha_os 改生产股票池白名单** (R09); ⑦**cap 取极值系统性偏向多头** (R10, `rank(pct=True)` 最小值 1/N≠0) | 无 | 2026-09-14 | `[DONE]` (09-14 离线修复完成, `quant/research/audit_probes.py` **14/14 全绿**, pytest 241 passed, code_check 8/8) |
+| **T-57** | **P2** | 策略与因子治理 | 因子命名与体系收敛 (后续因子改名): Mode A 扫荡停用后，统一将底层 `dual_mode`、`DUAL_MODE_V20`、`build_dual_mode_opening_signal` 等历史遗留双模态命名全面重构收敛为纯突破体系命名 (`breakout` / `momentum_breakout`)，清理代码各层残留别名与注记 | 无 | 待办储备 | `[TODO]` |
+| **T-58** | **P0** | 策略口径与同源治理 | **Mode A 插针退役的连锁收口**（关键事实：退役前 `is_bull_sweep` 为**无条件计算**，即 Mode A 一直在跑，文档"已停用"与代码不符）: ①Rust `signal-builder` 补 `enable_sweep` 与 Python 逐字同构（修复前 `compare_rust_py` **1103 处逐笔分叉**、`compare_rolling` Python=7/Rust=6）；②`compare_rust_py` 升格为第 9 道门禁 `RUST_PARITY`（封堵"8/8 全绿下同源破裂潜伏"盲区）；③`presets.DUAL_MODE_V20_SIGNAL` 增 `enable_sweep` 槽位 + 指纹加 `_sw` 标记（含 Mode A 的旧账本与纯 B 新账本不再共用同一指纹）；④`param_audit` 扩至 28 项（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP` 锁死开关）；⑤`data_refresh.refresh_alpha_os` 白名单过滤修复（兜底条件收窄防"过滤后为空→全宇宙批量拉取"放大，改走 `SymbolResolver` 正向映射解跨所别名 `SAMSUNG→XYZ-SMSN` 漏刷） | 无 | 2026-09-15 | `[DONE]` (本地 `code_check` **9/9** + 241 tests 全绿 + RUST_PARITY 0 discrepancies；**已于 09-15 部署上线，云端体检 13/13 PASS**) |
+| **T-59** | **P1** | 选股管线治理 | **生产池收敛死锁修复**: `registry._check_rotation` 与 `run_daily.step4_rotate` 的目标池由 `select_pool(Top N 直取)` 改为 `compute_asset_scores(pool_size=50)` 后剔除 `QUARANTINE/DECAY` 再取前 N —— 修"目标池含隔离标的 → 隔离铁律拒绝晋升 → 目标池 ≠ 可达 PRODUCTION 集合 → 收敛检查恒假 → 不盖章 + 池缺员"死锁（2026-09-15 云端实证：`XYZ-ARM` 被降 SHADOW、`XYZ-MRVL` 转 DECAY，池由 5 缺员为 4，`last_rotation_date` 卡在 09-08） | 无 | 2026-09-15 | `[DONE]` (本地验证零副作用；**同日 10:08 UTC 生产实证通过**：`--force-rotate` 下 target 剔除 `DECAY` 的 MRVL 后由 ORCL 补位至 5 标的，`last_rotation_date` 由 09-08 更新为 **09-15**（收敛检查首次成功），引擎重启装载 5 标的池，体检 13/13 PASS) |
+| **T-60** | **P1** | 数据治理 | **云端数据库分库补执行 + 脚本路径缺陷修复**（09-14 分库只在本地跑，云端遗漏）: ①`split_databases.py` 数据目录改支持 `XNLH_DATA_DIR` 回退 — 原本地布局硬编码在云端落到不存在的 `/opt/xnlh/quant/data`，sqlite3 **静默建空库**致脚本"跑成功"而真库无损；②新增 `--check` 只读自检 + 目标库 fail-closed 守卫；③云端停机执行（空仓窗口，先备份 446.3MB）：`alpha_os.db` **446.3MB → 78.6MB**、**227 → 108 个纯 HL 标的**、现役表仅 `ohlcv_1h`，币安历史全量迁入 `binance_tradifi.db`（252.9MB） | 无 | 2026-09-15 | `[DONE]` (云端体检 **13/13 PASS**；回滚点 `backup/alpha_os_pre_split_20260915.db`) |
+| **T-61** | **P3** | 面板口径治理 | 面板"Hyperliquid 选股库"一行读 `hyperliquid_1h.db` 的 `COUNT(DISTINCT symbol)`（HL **全市场 370 标的** = 104 股票代币 + 266 crypto/builder 永续），标签与实际口径不符 → 易误读为"选股范围"甚至误判"分库未生效"；已改为拆分双口径并修正标签 | 无 | 2026-09-15 | `[DONE]` (`app.py` 新增 `n_stock`/`symbols_all` 双计数 + `panel.js` 标签改"选股库 (HIP-2 股票)"，显示 `104 标的 / 全市场 370`；MD5 一致 + dashboard 重启 + 体检 13/13 PASS) |
+| **T-62** | **P1** | 风控门禁 | **面包度门禁触发基准修订（断崖盲区修复）**: 原 `ref = B.shift(7)`（7 天前）隐含"渐进下跌"假设 — 当单日跌幅超过 45~55% 触发区宽度(10pp) 时，"仍在高位"与"跌够 10pp"在时间上永不重叠；2026-09 整段暴跌（66%→31%）被完整跳过、门禁全程 OFF，**09-14 三笔做空被反弹止损 -18.674 USDC**。改为 `ref = B.rolling(7).max()`（7 日内高点回撤），三条件框架与 `B_COLD=30%` 均不变（用户选项 A）。A/B 回测：多拦 09-12 一期、收益代价仅 0.04 USDC；云端实证 **09-10 即触发**（drop -17.0pp） | 无 | 2026-09-15 | `[DONE]`（11:02 UTC 写入引擎镜像生效，日志 `breadth gate ON, skip signal generation`；决策见 **DEC-20260915-01**） |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |

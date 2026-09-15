@@ -128,9 +128,10 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 | 参数 | 值 | 说明 |
 |------|------|------|
-| 因子 | dual_mode_1h | 双模态 1H 开盘策略 |
+| 因子 | dual_mode_1h | 1H 开盘真突破策略 (纯 Mode B) |
 | hold_hours | 3 | 持仓时长 (信号持续 3 根 1H bar) |
-| wick_threshold | 0.38 | 模态 A: 影线占比阈值 |
+| enable_sweep | **False** | 模态 A 插针洗盘开关，2026-09-15 退役。此前代码无条件启用、文档误称已停用；现为显式配置项并由 `param_audit` 28/28 硬校验（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP`） |
+| wick_threshold | 0.38 | 模态 A: 影线占比阈值 (随 Mode A 退役转休眠参数, 供 enable_sweep=True 回放) |
 | body_threshold | 0.55 | 模态 B: 实体占比阈值 |
 | timeframe | 1h | K 线频率 |
 | session | 13:00-20:00 UTC | 美股开盘时段 |
@@ -161,14 +162,19 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 - **判定节奏 (周频定案)**: 每周二 12:00 UTC run_daily step46 自动判定 (判定+恢复唯一周二窗,
   日检已否决, 见 DEC-20260903-03); 结果写 universe.db kv + 镜像 trading_log.shadow_state
   (键 `breadth_gate_state`, 常量 K_BREADTH_GATE_STATE) + Telegram 周报;
+- **触发判据 (2026-09-15 修订, DEC-20260915-01)**: `B >= 45%` 且 **自 7 日内最高 B 回撤 >= 10pp**
+  且 `B <= 55%`。原口径 "相对 7 天前下降 >=10pp" 在断崖行情下会整体跳过 —— 单日跌幅可超过
+  45~55% 触发区宽度 (10pp) 时, "仍在高位" 与 "跌够 10pp" 两个条件在时间上永不重叠;
+  恢复链不变: 触发后先跌破 30% (B_COLD) → 首次回升 → 次日恢复;
 - **引擎行为**: run_cycle 读镜像, ON → 每周期日志 `breadth gate ON, skip signal generation`,
   只拦新开仓 (持仓/止损/止盈/EOD 照常); 读状态异常 → fail-open 放行 + Telegram 告警;
   判定 FAIL → 镜像不覆盖, 沿用上周状态 (fail-closed);
 - **看状态**: 面板服务区门禁状态行 / `ssh xnlh-aliyun` 后
   `sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='breadth_gate_state'"`
   / CLI 复判 `python quant/scripts/check_breadth.py`;
-- **当前生效**: 08-20 周期 ON (B=40.3%, 周期最低 33.2%, needs_human=true) — 09-08 周二
-  step46 将首次自动重判 (按"门禁只保一次"条款处置), 09-23 判决会凭实盘数据终裁;
+- **当前生效**: **ON — 自 2026-09-10 触发起生效** (2026-09-15 11:02 UTC 写入引擎镜像)。
+  2026-09-15 判定: B=32%, 7 日内高点 62%, 回撤 -29pp, 周期最低 B=31% (尚未跌破 30% → 恢复链未启动)。
+  实盘停止新开仓, 持仓止损止盈照常;
 - **数据依赖**: step15 周二全宇宙 206 标的 alpha_os 保鲜; 若告警"门禁数据将陈旧"→ 先跑
   `python -m quant.universe.data_refresh` 再 `check_breadth.py` 复判。
 

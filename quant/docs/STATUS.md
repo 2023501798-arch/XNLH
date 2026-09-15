@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-13T11:15:00Z
+updated_utc: 2026-09-15T11:00:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -30,18 +30,39 @@ related:
 - exit_preset: DUAL_MODE_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
 - leverage: 2.0x (CROSS)
 - max_positions: 5 (dynamic pool full concurrency, weight=0.20)
-- current_pool: ARM, MRVL, NBIS, SAMSUNG, SNDK (weights 0.20 each)
-- last_rotation_date: 2026-09-08
-- next_rotation_date: 2026-09-22
+- pool_single_source: 标的池为运行账本数据，以 `trading_log.db: pool_symbols` 与 `python quant/scripts/healthcheck.py --quick` 实时查询为准；本节仅记录带时间戳的实测快照。
+- current_pool_snapshot_20260915: **KORU, NBIS, ORCL, SAMSUNG, SNDK (5 标的满员, w_sum=1.0000, active=True)** — 各 20% 等权。
+- pool_anomaly_20260915_resolved: 09-15 05:16 UTC 强制轮换后生产池曾由 5 缺员为 4（`XYZ-ARM` 被降 SHADOW、`XYZ-MRVL` 转 `DECAY`）。**根因 = 目标池按"Top5 直取"计算，与状态机隔离规则（QUARANTINE/DECAY 绝不晋升）不自洽 → 目标池 ≠ 可达 PRODUCTION 集合 → 收敛检查恒假 → 不盖章 + 池子缺员**。已于 2026-09-15 10:08 UTC 经 `run_daily --force-rotate` 用新逻辑修复：剔除 `DECAY` 的 MRVL 后由 `ORCL`（L_score 84.9，原被 Top5 截断丢弃）补位 → 池恢复满员，**`last_rotation_date` 成功盖章为 2026-09-15（此前卡在 09-08）— T-59 在生产环境首次实证**。
+
+## 2026-09-15 部署记录（Mode A 退役连锁收口）
+- **deploy**: 2026-09-15 经 `deploy.py` 完成增量部署（20 文件，含 4 处 Rust 侧改动），发布文件 MD5 100% 一致，`xnlh-real` / `xnlh-dashboard` 重启正常，云端体检 **13/13 PASS**。
+- **同日顺带治愈两项运行态问题**: ① 代码漂移（部署前 8 个文件 PARITY 不一致 → 全量一致）；② `KORU` 数据陈旧 67h → 引擎重启后装载含 KORU 的新池并立即拉数至当日 10:00 UTC（"引擎内存池 ≠ 数据库池"自愈）。
+- **生效确认**: 引擎日志 `[realtime] 4/4 symbols updated (exchange=hyperliquid)` + `KORU: FLAT (Standby...)` 证实新池与纯 Mode B 口径已在主网运行；`Position reconciliation completed`、近 200 行日志零 CRITICAL。
+- **T-59 实证完成（同日 10:08 UTC）**: 经 `--force-rotate` 强制轮换，新收敛逻辑**一次性通过** — 目标池剔除 `DECAY` 的 MRVL 后由 ORCL 补位至 5 标的，`last_rotation_date` 由 09-08 更新为 **2026-09-15**（收敛检查首次成功），池子恢复满员；引擎重启后装载 5 标的池并自动补刷 ORCL 数据至当日 10:00 UTC，体检 **13/13 PASS**。
+- last_rotation_date: 2026-09-15 (收敛成功并盖章 — T-59 实证)
+- next_rotation_date: 2026-09-29 (本次 09-15 提前轮换, 14D 节拍顺延)
 - rotation_schedule: 14d (Tuesday 12:00 UTC)
+
+## 2026-09-15 云端数据库分库执行（对齐本地）
+- **背景**: `split_databases.py` 于 09-14 只在本地执行（生成 251.7MB `binance_tradifi.db`），**云端从未执行** —— 云端 `alpha_os.db` 仍为 446.3MB / 227 标的（含 119 个币安停更遗留 + 7 张死表）。
+- **脚本缺陷修复**: 数据目录原为本地布局硬编码 `ROOT/quant/data`，在云端会落到不存在的 `/opt/xnlh/quant/data`，sqlite3 随即**静默建空库** → 脚本"跑成功"而真库毫发无损（静默空转）。改为支持 `XNLH_DATA_DIR` 回退（与 `check_breadth._find_db` / dashboard `_DATA_DIR` 同款），并新增 `--check` 只读自检 + 目标库 fail-closed 存在性守卫。
+- **执行**: 2026-09-15 10:46~10:49 UTC **停机执行**（空仓窗口：韩股已收、美股未开；因 VACUUM 需独占锁而引擎每 45s 写库，不停机必失败）：停引擎 → 备份 446.3MB → 分库 → 启引擎。
+- **结果**: `alpha_os.db` **446.3MB → 78.6MB**（释放 367.8MB），标的 **227 → 108 个纯 Hyperliquid 标的**，现役表仅剩 `ohlcv_1h`；币安历史全量迁入 `binance_tradifi.db`（252.9MB：ohlcv_15m 134.9万行 / us_1h 45.3万行 / us_1d 10.8万行 / 1d 1.4万行 / 停更 1H 265,022 行 119 标的）。
+- **验证**: 云端体检 **13/13 PASS**，池内 5 标的行情新鲜（10:00 UTC），引擎零 CRITICAL。
+- **回滚点**: `/opt/xnlh/data/backup/alpha_os_pre_split_20260915.db`（446.3MB，确认稳定后可删以释放空间）。
+- **遗留**: 面板"Hyperliquid 选股库"一行读的是 `hyperliquid_1h.db`（HL 全市场 **370 标的**，含 crypto），与"选股范围"口径不符 —— 待修正显示或标签。
 - active_exchange: Hyperliquid L1 (Mainnet, cutover completed on 2026-09-12)
-- hl_backtest_baseline: +21.21% ($500 -> $606.04, MDD -8.62%, WR 51.4%, PF 1.53, 138 trades | HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
-- binance_backtest_baseline: +9.07% ($500 -> $545.34, MDD -14.33%, WR 44.1%, PF 1.10, 214 trades | 币安无保本损无门禁 | 命令: `python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14`)
-- as_of_utc: 2026-09-13T05:00:00Z
+- signal_mode: **纯 Mode B 开盘真突破**。Mode A 插针洗盘于 2026-09-15 退役（`presets.DUAL_MODE_V20_SIGNAL.enable_sweep=False` + `strategy_config.factor_params` 显式声明）。此前代码中 Mode A 为**无条件启用**，与文档长期宣称的"已停用"不符 — 该次提交是实质策略口径变更。
+- hl_backtest_baseline: +20.09% ($500 -> $600.43, MDD -5.73%, WR 57.9%, PF 1.99, 76 trades | **纯 Mode B 口径** + HL 真实 K 线 + Taker 0.0086% / Maker 0.0029% + Plan C + TP 8% + Breadth Gate | 命令: `python quant/scripts/backtest_hl_baseline.py`)
+- hl_backtest_baseline_prev: +21.21% ($606.04, MDD -8.62%, WR 51.4%, PF 1.53, 138 trades) — 含 Mode A 的旧口径，保留供溯源对照（Mode A 的 62 笔只贡献 ~1.1pp 收益却让 MDD 恶化 2.9pp）。
+- binance_backtest_baseline: **数字待重新锁定**。原记录 +9.07% ($545.34) 系 09-12 数据窗口；09-14 database split 后数据源已变更，当前 `code_check` BLIND 段实测 +17.63%，两者不可直接比较，待专项复核后重钉。
+- as_of_utc: 2026-09-15T10:15:00Z
 
 
 ## Gates and Guards
-- breadth_gate: 以 check_breadth.py 判定为准：有效覆盖前提下，45% <= B <= 55% 且相对7日前下降至少10个百分点触发 ON；触发后先跌破30%，再首次回升，次日恢复。30% 是恢复前置条件，不是触发条件。周二管线写入镜像；当前线上状态未复验。
+- breadth_gate: 以 check_breadth.py 判定为准（**2026-09-15 口径修订，DEC-20260915-01**）：有效覆盖前提下，`B >= 45%` 且**相对 7 日内最高 B 回撤 >= 10pp** 且 `B <= 55%` 触发 ON；触发后需先跌破 30%（B_COLD）、再首次回升，次日恢复。30% 是恢复前置条件，非触发条件。周二管线写入引擎镜像。
+- breadth_gate_current: **ON** — 自 2026-09-10 触发起生效（2026-09-15 11:02 UTC 写入引擎镜像），B=32%、7 日内高点 62%、回撤 -29pp，**尚未跌破 30%**（周期最低 31%）→ 实盘**停止新开仓**，持仓止损止盈照常。
+- breadth_gate_prev_rule: 原判据为"相对 **7 天前** B 下降 >= 10pp"，在断崖行情下结构性失效（单日跌幅可超过 45~55% 触发区宽度 10pp，"仍在高位"与"跌够 10pp"永不重叠）—— 2026-09-14 三笔做空被反弹止损 **-18.674 USDC** 即该盲区代价。修订依据与 A/B 回测见 DECISIONS.md。
 - holiday_guard: NYSE/NASDAQ + KRX official holidays block new entries
 - liquidity_gate: Spread <= 20bps, top 5 depth >= $2,000, 1000U slippage <= 0.15%
 
