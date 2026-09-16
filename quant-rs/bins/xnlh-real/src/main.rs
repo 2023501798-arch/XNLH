@@ -38,6 +38,12 @@ async fn main() -> anyhow::Result<()> {
 
     let param_hash = calculate_params_hash();
     println!("[Config] Single Source of Truth Param Hash: {}", param_hash);
+    println!(
+        "[Config] Baseline: body={:.2}, wick={:.2}, hold={}h | sl={:.1}%, be={:.1}%(buf={:.3}%), trail={:.1}%, tp={:.1}% | mdd={:.0}%, dl={:.0}%, consec={}, cool={}h",
+        config::BODY_THRESHOLD, config::WICK_THRESHOLD, config::MAX_HOLD_HOURS,
+        config::FIXED_SL * 100.0, config::BE_THRESHOLD * 100.0, config::BE_BUFFER * 100.0, config::TRAILING_SL * 100.0, config::TAKE_PROFIT * 100.0,
+        config::MAX_DRAWDOWN_LIMIT * 100.0, config::DAILY_LOSS_LIMIT * 100.0, config::CONSECUTIVE_LOSS_LIMIT, config::COOLDOWN_HOURS
+    );
 
     let cli = Cli::parse();
     let mut app_cfg = AppConfig::load();
@@ -71,8 +77,25 @@ async fn main() -> anyhow::Result<()> {
     let hl = match HlClient::from_env().await {
         Ok(c) => Arc::new(c),
         Err(e) => {
-            eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
-            std::process::exit(1);
+            if app_cfg.dry_run {
+                println!("[HL] Notice: Credentials not found ({}), fallback to read-only dummy client in DRY-RUN mode.", e);
+                let dummy_cfg = hl_client::HlConfig {
+                    agent_private_key: "1111111111111111111111111111111111111111111111111111111111111111".to_string(),
+                    master_address: "0x0000000000000000000000000000000000000001".parse().unwrap(),
+                    is_testnet: false,
+                    vault_address: None,
+                };
+                match HlClient::new(dummy_cfg).await {
+                    Ok(c) => Arc::new(c),
+                    Err(e2) => {
+                        eprintln!("[HL] Fatal: Failed to initialize dry-run client: {}", e2);
+                        std::process::exit(1);
+                    }
+                }
+            } else {
+                eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
+                std::process::exit(1);
+            }
         }
     };
 

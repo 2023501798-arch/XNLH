@@ -730,21 +730,7 @@ impl RustSLTPEngine {
             let new_peak_f = peak_f.max(cur_f);
             let updated_peak = Price::new(new_peak_f).unwrap();
 
-            // 1. Take Profit (8%)
-            if self.config.take_profit > 0.0 {
-                let tp_price_f = entry_f * (1.0 + self.config.take_profit);
-                if cur_f >= tp_price_f {
-                    return Ok(Some(ExitSignal {
-                        kind: ExitKind::TakeProfit,
-                        price: cur,
-                        reason: "take_profit",
-                        updated_peak,
-                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
-                    }));
-                }
-            }
-
-            // 2. Plan C Break-Even & Trailing Stop
+            // 1. Plan C Break-Even & Trailing Stop & Fixed Stop Loss
             let mut stop_f = entry_f * (1.0 - self.config.fixed_sl);
             let mut is_be = false;
 
@@ -768,7 +754,7 @@ impl RustSLTPEngine {
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
-            // 3. Stop Triggered
+            // 优先判定止损触发 (Fixed SL / BreakEven / Trailing)
             if cur_f <= stop_f {
                 let kind = if is_be {
                     ExitKind::BreakEven
@@ -786,7 +772,21 @@ impl RustSLTPEngine {
                 }));
             }
 
-            // 4. Timeout
+            // 2. Take Profit (8%)
+            if self.config.take_profit > 0.0 {
+                let tp_price_f = entry_f * (1.0 + self.config.take_profit);
+                if cur_f >= tp_price_f {
+                    return Ok(Some(ExitSignal {
+                        kind: ExitKind::TakeProfit,
+                        price: cur,
+                        reason: "take_profit",
+                        updated_peak,
+                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
+                    }));
+                }
+            }
+
+            // 3. Timeout (3 Hours)
             if self.config.max_hold > 0 && hours_held >= self.config.max_hold {
                 return Ok(Some(ExitSignal {
                     kind: ExitKind::Timeout,
@@ -802,21 +802,7 @@ impl RustSLTPEngine {
             let new_peak_f = peak_f.min(cur_f);
             let updated_peak = Price::new(new_peak_f).unwrap();
 
-            // 1. Take Profit
-            if self.config.take_profit > 0.0 {
-                let tp_price_f = entry_f * (1.0 - self.config.take_profit);
-                if cur_f <= tp_price_f {
-                    return Ok(Some(ExitSignal {
-                        kind: ExitKind::TakeProfit,
-                        price: cur,
-                        reason: "take_profit",
-                        updated_peak,
-                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
-                    }));
-                }
-            }
-
-            // 2. Plan C Break-Even & Trailing Stop
+            // 1. Plan C Break-Even & Trailing Stop & Fixed Stop Loss
             let mut stop_f = entry_f * (1.0 + self.config.fixed_sl);
             let mut is_be = false;
 
@@ -840,7 +826,7 @@ impl RustSLTPEngine {
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
-            // 3. Stop Triggered
+            // 优先判定止损触发 (Fixed SL / BreakEven / Trailing)
             if cur_f >= stop_f {
                 let kind = if is_be {
                     ExitKind::BreakEven
@@ -858,7 +844,21 @@ impl RustSLTPEngine {
                 }));
             }
 
-            // 4. Timeout
+            // 2. Take Profit
+            if self.config.take_profit > 0.0 {
+                let tp_price_f = entry_f * (1.0 - self.config.take_profit);
+                if cur_f <= tp_price_f {
+                    return Ok(Some(ExitSignal {
+                        kind: ExitKind::TakeProfit,
+                        price: cur,
+                        reason: "take_profit",
+                        updated_peak,
+                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
+                    }));
+                }
+            }
+
+            // 3. Timeout
             if self.config.max_hold > 0 && hours_held >= self.config.max_hold {
                 return Ok(Some(ExitSignal {
                     kind: ExitKind::Timeout,
@@ -895,6 +895,7 @@ pub enum ExitKind {
     TakeProfit,
     Timeout,
     Signal,
+    EndOfDay,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

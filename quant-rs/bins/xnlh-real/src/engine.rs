@@ -5,12 +5,12 @@ use crate::db::*;
 use crate::gate::{check_breadth_gate, GateDecision};
 use crate::pool::UniversePool;
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use hl_client::{Broker, HlPosition, OrderIntent, OrderKind, OrderTif};
 use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId};
 use rusqlite::Connection;
-use signal_builder::SignalFactor;
+use signal_builder::{is_korean_symbol, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -208,92 +208,129 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let _ = set_shadow_float(&self.conn, &peak_key, peak_px.as_f64());
 
             let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
-            let hours_held = 1;
 
-            match self.sltp.evaluate_exit(
-                &pos.symbol,
-                pos_direction,
-                Some(entry_px),
-                Some(cur_px),
-                Some(peak_px),
-                hours_held,
-            ) {
-                Ok(Some(exit_sig)) => {
-                    println!(
-                        "[Exit] Triggered exit on {}: {:?} at ${:.4} (Reason: {})",
-                        sym, exit_sig.kind, exit_sig.price.as_f64(), exit_sig.reason
-                    );
-
-                    let exit_kind_str = match exit_sig.kind {
-                        ExitKind::TakeProfit => "take_profit",
-                        ExitKind::BreakEven => "breakeven",
-                        ExitKind::Trailing => "trailing_stop",
-                        ExitKind::StopLoss => "stop_loss",
-                        ExitKind::Timeout => "timeout",
-                        ExitKind::Signal => "signal",
-                    };
-
-                    let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
-                    let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
-
-                    let close_qty = Quantity::new(pos.size.abs()).unwrap();
-                    let slippage_mult = if pos.size > 0.0 { 0.99 } else { 1.01 };
-                    let limit_px = Price::new(cur_px.as_f64() * slippage_mult);
-
-                    let order_intent = OrderIntent {
-                        client_order_id: cloid,
-                        symbol: pos.symbol.clone(),
-                        is_buy: pos.size < 0.0,
-                        quantity: close_qty,
-                        price: limit_px,
-                        reduce_only: true,
-                        kind: OrderKind::Limit { tif: OrderTif::Ioc },
-                    };
-
-                    if !self.dry_run {
-                        let outcome = self.broker.place_order(order_intent).await?;
-                        println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
-                    } else {
-                        println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
+            // 恢复真实 entry_time 并动态计算持仓小时
+            let entry_time_key = format!("entry_time_{}", sym);
+            let (entry_time_dt, hours_held) = match get_shadow_str(&self.conn, &entry_time_key) {
+                Some(s) => match DateTime::parse_from_rfc3339(&s) {
+                    Ok(dt) => {
+                        let utc_dt = dt.with_timezone(&Utc);
+                        let secs = (now - utc_dt).num_seconds().max(0);
+                        let h = (secs / 3600) as usize;
+                        (utc_dt, h)
                     }
-
-                    let pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
-                    let pnl_pct = (cur_px.as_f64() / entry_px.as_f64() - 1.0) * (pos_direction as f64);
-                    let trade_rec = LiveTradeRecord {
-                        ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                        trade_id,
-                        symbol: sym.to_string(),
-                        direction: if pos_direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
-                        alpha_name: self.factor.name().to_string(),
-                        entry_price: entry_px.as_f64(),
-                        exit_price: cur_px.as_f64(),
-                        entry_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                        exit_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                        exit_type: exit_kind_str.to_string(),
-                        pnl,
-                        pnl_pct,
-                        fee_total: cur_px.as_f64() * pos.size.abs() * 0.0005,
-                        score: 1.0,
-                        confidence: 1.0,
-                        reason: exit_sig.reason.to_string(),
-                        signal_period: now.format("%Y-%m-%d-%H").to_string(),
-                        funding_paid: 0.0,
-                        signal_open_price: entry_px.as_f64(),
-                    };
-                    let _ = trade_rec.insert(&self.conn);
-                    let _ = self.breaker.record_trade_result(&self.conn, pnl);
-
-                    let _ = delete_shadow_key(&self.conn, &peak_key);
-
-                    self.alert.send(&format!(
-                        "🔴 <b>实盘平仓</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} ({:.2}%)\n退出价: ${:.4}",
-                        sym, self.factor.name(), exit_kind_str, pnl, pnl_pct * 100.0, cur_px.as_f64()
-                    )).await;
+                    Err(_) => (now, 1),
+                },
+                None => {
+                    let _ = set_shadow_str(&self.conn, &entry_time_key, &now.to_rfc3339());
+                    (now, 0)
                 }
-                Ok(None) => {}
-                Err(e) => {
-                    eprintln!("[Exit] Error evaluating exit for {}: {}", sym, e);
+            };
+
+            // 出场优先级: EOD > StopLoss (Fixed/BE/Trailing) > TakeProfit (8%) > Timeout (3h)
+            let exit_decision = if is_eod(sym, now) {
+                Some(sltp_engine::ExitSignal {
+                    kind: ExitKind::EndOfDay,
+                    price: cur_px,
+                    reason: "eod",
+                    updated_peak: peak_px,
+                    effective_stop: cur_px,
+                })
+            } else {
+                match self.sltp.evaluate_exit(
+                    &pos.symbol,
+                    pos_direction,
+                    Some(entry_px),
+                    Some(cur_px),
+                    Some(peak_px),
+                    hours_held,
+                ) {
+                    Ok(sig) => sig,
+                    Err(e) => {
+                        eprintln!("[Exit] Error evaluating exit for {}: {}", sym, e);
+                        None
+                    }
                 }
+            };
+
+            if let Some(exit_sig) = exit_decision {
+                println!(
+                    "[Exit] Triggered exit on {}: {:?} at ${:.4} (Reason: {})",
+                    sym, exit_sig.kind, exit_sig.price.as_f64(), exit_sig.reason
+                );
+
+                let exit_kind_str = match exit_sig.kind {
+                    ExitKind::TakeProfit => "take_profit",
+                    ExitKind::BreakEven => "breakeven",
+                    ExitKind::Trailing => "trailing_stop",
+                    ExitKind::StopLoss => "stop_loss",
+                    ExitKind::Timeout => "timeout",
+                    ExitKind::Signal => "signal",
+                    ExitKind::EndOfDay => "eod",
+                };
+
+                let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+                let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
+
+                let close_qty = Quantity::new(pos.size.abs()).unwrap();
+                let slippage_mult = if pos.size > 0.0 { 0.99 } else { 1.01 };
+                let limit_px = Price::new(cur_px.as_f64() * slippage_mult);
+
+                let order_intent = OrderIntent {
+                    client_order_id: cloid,
+                    symbol: pos.symbol.clone(),
+                    is_buy: pos.size < 0.0,
+                    quantity: close_qty,
+                    price: limit_px,
+                    reduce_only: true,
+                    kind: OrderKind::Limit { tif: OrderTif::Ioc },
+                };
+
+                if !self.dry_run {
+                    let outcome = self.broker.place_order(order_intent).await?;
+                    println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                } else {
+                    println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
+                }
+
+                let pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
+                let pnl_pct = (cur_px.as_f64() / entry_px.as_f64() - 1.0) * (pos_direction as f64);
+                // 双边手续费 (开仓 + 平仓各 0.05%)
+                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * pos.size.abs() * 0.0005;
+                let net_pnl = pnl - fee_total;
+
+                let trade_rec = LiveTradeRecord {
+                    ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    trade_id,
+                    symbol: sym.to_string(),
+                    direction: if pos_direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
+                    alpha_name: self.factor.name().to_string(),
+                    entry_price: entry_px.as_f64(),
+                    exit_price: cur_px.as_f64(),
+                    entry_time: entry_time_dt.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    exit_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    exit_type: exit_kind_str.to_string(),
+                    pnl,
+                    pnl_pct,
+                    fee_total,
+                    score: 1.0,
+                    confidence: 1.0,
+                    reason: exit_sig.reason.to_string(),
+                    signal_period: now.format("%Y-%m-%d-%H").to_string(),
+                    funding_paid: 0.0,
+                    signal_open_price: entry_px.as_f64(),
+                };
+                let _ = trade_rec.insert(&self.conn);
+                // 按净 PnL 统计连亏
+                let _ = self.breaker.record_trade_result(&self.conn, net_pnl);
+
+                let _ = delete_shadow_key(&self.conn, &peak_key);
+                let _ = delete_shadow_key(&self.conn, &entry_time_key);
+
+                self.alert.send(&format!(
+                    "🔴 <b>实盘平仓</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n退出价: ${:.4}",
+                    sym, self.factor.name(), exit_kind_str, pnl, net_pnl, pnl_pct * 100.0, cur_px.as_f64()
+                )).await;
             }
         }
         Ok(())
@@ -311,6 +348,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         for sym in &self.active_pool {
             if held_symbols.contains(sym) {
+                continue;
+            }
+
+            // EOD 时段禁止开仓
+            if is_eod(sym, now) {
                 continue;
             }
 
@@ -390,6 +432,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
                 let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
+                let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
 
                 self.alert.send(&format!(
                     "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
@@ -398,5 +441,97 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         }
         Ok(())
+    }
+}
+
+/// 判断标的是否处于日内硬清仓时段 (EOD Hard Exit)
+/// - 韩股: UTC 00:00-06:00 交易，06:00 UTC (KST 15:00) 强平清仓
+/// - 美股: UTC 13:00-20:00 交易，20:00 UTC (美股收盘) 强平清仓；13:00 前禁止持仓跨夜
+pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
+    let hour = now.hour();
+    if is_korean_symbol(sym) {
+        hour >= 6
+    } else {
+        hour >= 20 || hour < 13
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    #[test]
+    fn test_is_eod_us_stocks() {
+        // 美股 13:00 - 19:59 正常交易 (not EOD)
+        let t_trade = Utc.with_ymd_and_hms(2026, 9, 16, 15, 30, 0).unwrap();
+        assert!(!is_eod("NVDA", t_trade));
+        assert!(!is_eod("ORCL", t_trade));
+
+        // 美股 20:00 UTC (收盘强平) -> EOD
+        let t_close = Utc.with_ymd_and_hms(2026, 9, 16, 20, 0, 0).unwrap();
+        assert!(is_eod("NVDA", t_close));
+
+        // 美股 08:00 UTC (盘前禁止持仓) -> EOD
+        let t_pre = Utc.with_ymd_and_hms(2026, 9, 16, 8, 0, 0).unwrap();
+        assert!(is_eod("NVDA", t_pre));
+    }
+
+    #[test]
+    fn test_is_eod_korean_stocks() {
+        // 韩股 00:00 - 05:59 交易 (not EOD)
+        let t_trade = Utc.with_ymd_and_hms(2026, 9, 16, 3, 0, 0).unwrap();
+        assert!(!is_eod("SAMSUNG", t_trade));
+
+        // 韩股 06:00 UTC (收盘强平) -> EOD
+        let t_close = Utc.with_ymd_and_hms(2026, 9, 16, 6, 0, 0).unwrap();
+        assert!(is_eod("SAMSUNG", t_close));
+
+        // 韩股 10:00 UTC -> EOD
+        let t_after = Utc.with_ymd_and_hms(2026, 9, 16, 10, 0, 0).unwrap();
+        assert!(is_eod("SAMSUNG", t_after));
+    }
+
+    #[test]
+    fn test_exit_priority_and_timeout() {
+        let cfg = EngineConfig {
+            fixed_sl: 0.03,
+            trailing_sl: 0.015,
+            be_threshold: 0.015,
+            be_buffer: 0.002,
+            take_profit: 0.08,
+            pos_size: 1.0,
+            leverage: 2.0,
+            fee_taker: 0.0005,
+            fee_maker: 0.0002,
+            slippage: 0.0003,
+            stop_slippage_mult: 3.0,
+            funding_rate_per_8h: 0.0001,
+            max_hold: 3,
+            reentry_block: true,
+            bars_per_year: 8760.0,
+        };
+        let sltp = RustSLTPEngine::new(cfg);
+        let sym = Symbol::new("NVDA");
+        let entry = Price::new(100.0).unwrap();
+
+        // 1. 持仓 2 小时, 价格 100.5 (浮盈 0.5%, 未达 BE 1.5%), 无出场
+        let res1 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(100.5).unwrap()), Some(entry), 2).unwrap();
+        assert!(res1.is_none());
+
+        // 2. 持仓达 3 小时 (Timeout 触发)
+        let res2 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(100.5).unwrap()), Some(entry), 3).unwrap();
+        assert!(res2.is_some());
+        assert_eq!(res2.unwrap().kind, ExitKind::Timeout);
+
+        // 3. 价格跌破止损 (96.5 <= 97.0), 即便未满 3 小时, 优先触发 StopLoss
+        let res3 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(96.5).unwrap()), Some(entry), 1).unwrap();
+        assert!(res3.is_some());
+        assert_eq!(res3.unwrap().kind, ExitKind::StopLoss);
+
+        // 4. 价格跌破止损且同时已满 3 小时 -> 止损优先于超时
+        let res4 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(96.5).unwrap()), Some(entry), 4).unwrap();
+        assert!(res4.is_some());
+        assert_eq!(res4.unwrap().kind, ExitKind::StopLoss);
     }
 }

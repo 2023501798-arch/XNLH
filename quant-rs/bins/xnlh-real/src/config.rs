@@ -16,24 +16,24 @@ pub const TAKE_PROFIT: f64 = 0.08;
 pub const MAX_HOLD_HOURS: usize = 3;
 
 // 信号基线 (Mode B 纯突破)
-pub const WICK_THRESHOLD: f64 = 0.40;
-pub const BODY_THRESHOLD: f64 = 0.50;
+pub const WICK_THRESHOLD: f64 = 0.38;
+pub const BODY_THRESHOLD: f64 = 0.55;
 pub const ENABLE_SWEEP: bool = false;
 
 // 熔断基线
 pub const MAX_DRAWDOWN_LIMIT: f64 = 0.10;
-pub const DAILY_LOSS_LIMIT: f64 = 0.03;
-pub const CONSECUTIVE_LOSS_LIMIT: u32 = 3;
-pub const COOLDOWN_HOURS: i64 = 24;
+pub const DAILY_LOSS_LIMIT: f64 = 0.05;
+pub const CONSECUTIVE_LOSS_LIMIT: u32 = 6;
+pub const COOLDOWN_HOURS: i64 = 12;
 
 /// C-09: 计算参数签名
 pub fn calculate_params_hash() -> String {
     let mut hasher = Sha256::new();
     let s = format!(
-        "lev={:.2};w={:.2};max_p={};sl={:.4};be_th={:.4};be_buf={:.4};trail={:.4};tp={:.4};hold={};sweep={};mdd={:.2};daily={:.2};consec={}",
+        "lev={:.2};w={:.2};max_p={};sl={:.4};be_th={:.4};be_buf={:.4};trail={:.4};tp={:.4};hold={};sweep={};mdd={:.2};daily={:.2};consec={};cooldown={}",
         LEVERAGE, WEIGHT_PER_ASSET, MAX_POSITIONS,
         FIXED_SL, BE_THRESHOLD, BE_BUFFER, TRAILING_SL, TAKE_PROFIT, MAX_HOLD_HOURS,
-        ENABLE_SWEEP, MAX_DRAWDOWN_LIMIT, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT
+        ENABLE_SWEEP, MAX_DRAWDOWN_LIMIT, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS
     );
     hasher.update(s.as_bytes());
     format!("{:x}", hasher.finalize())
@@ -88,7 +88,7 @@ impl AppConfig {
 }
 
 pub fn load_dotenv() -> anyhow::Result<()> {
-    for path in [".env", "quant/.env", "/opt/xnlh/.env"] {
+    for path in [".env", "../.env", "quant/.env", "../quant/.env", "/opt/xnlh/.env"] {
         if let Ok(content) = fs::read_to_string(path) {
             for line in content.lines() {
                 let line = line.trim();
