@@ -1,6 +1,6 @@
 use anyhow::{Context, Result};
 use clap::Parser;
-use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_config, RollingSummary};
+use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_strategy, RollingSummary};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -37,6 +37,10 @@ struct Args {
     /// 回测模式: benchmark (对齐官方 +9.07% 基线) 或 portfolio (接入真实共享保证金引擎)
     #[arg(long, default_value = "benchmark")]
     mode: String,
+
+    /// 评估策略标识 (Universe Evaluator 插件化解耦)
+    #[arg(long, default_value = "momentum_breakout_v20")]
+    strategy: String,
 
     /// 组合模式下开启实盘同源日桶去重 (每标的单日仅限开仓一笔)
     #[arg(long)]
@@ -87,8 +91,9 @@ fn print_report(summary: &RollingSummary, pool_size: usize, forward_days: i64, m
     println!("{}", "=".repeat(100));
     println!("  Rolling Backtest Report (Rust Supercomputing Core)");
     println!(
-        "  Mode: {} | Pool: Top {} | Window: {}D | v2.0 (SL 3%, Trail 1.5%, TP 8%, 2x, reentry_block)",
+        "  Mode: {} | Strategy: {} | Pool: Top {} | Window: {}D | v2.0 (SL 3%, Trail 1.5%, TP 8%, 2x, reentry_block)",
         mode.to_uppercase(),
+        summary.strategy_id,
         pool_size,
         forward_days
     );
@@ -172,7 +177,7 @@ fn main() -> Result<()> {
     let windows = args.breadth_windows.as_ref().map(|path| -> Result<_> {
         parse_breadth_gate_windows(&std::fs::read_to_string(path)?)
     }).transpose()?;
-    let summary = run_rolling_backtest_with_config(
+    let summary = run_rolling_backtest_with_strategy(
         &args.db,
         &pools,
         args.pool,
@@ -184,6 +189,7 @@ fn main() -> Result<()> {
         None,
         None,
         windows.as_deref(),
+        Some(&args.strategy),
     )?;
 
     let elapsed = t0.elapsed();

@@ -21,8 +21,18 @@ pub const CRYPTO_SYMBOLS: &[&str] = &[
 pub enum SessionType {
     Us,
     Kr,
+    Eu,
+    Jp,
     Crypto,
 }
+
+pub const EU_STOCK_CODES: &[&str] = &[
+    "SAP", "ASML", "MC", "NESN", "NOVN", "ROG", "LIN", "AZN", "SHEL", "LVMH"
+];
+
+pub const JP_STOCK_CODES: &[&str] = &[
+    "TYO7203", "TYO6758", "TYO9984", "TYO8306", "TYO6861"
+];
 
 pub fn classify_session(sym: &str) -> SessionType {
     let base = sym.replace("XYZ-", "").replace("USDT", "").to_uppercase();
@@ -34,6 +44,12 @@ pub fn classify_session(sym: &str) -> SessionType {
     }
     if CRYPTO_SYMBOLS.iter().any(|&k| k == base) {
         return SessionType::Crypto;
+    }
+    if EU_STOCK_CODES.iter().any(|&e| e == base) || base.ends_with(".L") || base.ends_with(".DE") || base.starts_with("EU-") {
+        return SessionType::Eu;
+    }
+    if JP_STOCK_CODES.iter().any(|&j| j == base) || base.ends_with(".T") || base.starts_with("JP-") {
+        return SessionType::Jp;
     }
     SessionType::Us
 }
@@ -297,5 +313,22 @@ impl SignalFactor for BreakoutFactor {
             suggested_stop,
             reason,
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_classify_session_all_types() {
+        assert_eq!(classify_session("SAMSUNG"), SessionType::Kr);
+        assert_eq!(classify_session("XYZ-SMSN"), SessionType::Kr);
+        assert_eq!(classify_session("EWY"), SessionType::Us);
+        assert_eq!(classify_session("BTC"), SessionType::Crypto);
+        assert_eq!(classify_session("ASML"), SessionType::Eu);
+        assert_eq!(classify_session("XYZ-VOD.L"), SessionType::Eu);
+        assert_eq!(classify_session("TYO7203"), SessionType::Jp);
+        assert_eq!(classify_session("XYZ-SNDK"), SessionType::Us);
     }
 }

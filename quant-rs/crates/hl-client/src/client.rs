@@ -487,13 +487,7 @@ impl HlClient {
             },
         };
 
-        let resp = self
-            .http
-            .post(self.config.info_url())
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| anyhow!("Failed to send candleSnapshot request: {}", e))?;
+        let resp = self.post_with_retry(&body).await?;
 
         if !resp.status().is_success() {
             return Err(anyhow!("candleSnapshot returned status: {}", resp.status()));
@@ -532,13 +526,7 @@ impl HlClient {
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
         let body = MetaReqBody { req_type: "meta" };
-        let resp = self
-            .http
-            .post(self.config.info_url())
-            .json(&body)
-            .send()
-            .await
-            .map_err(|e| anyhow!("Failed to send meta request: {}", e))?;
+        let resp = self.post_with_retry(&body).await?;
 
         if !resp.status().is_success() {
             return Err(anyhow!("meta request returned status: {}", resp.status()));
@@ -557,5 +545,32 @@ impl HlClient {
         }
 
         Ok(metas)
+    }
+
+    /// T-64: HTTP 请求带 429 退避与重试机制 (指数退避 + jitter)
+    async fn post_with_retry<T: Serialize + ?Sized>(&self, body: &T) -> Result<reqwest::Response> {
+        let delays = [100, 250, 500];
+        let mut last_err = anyhow!("Unknown HTTP error");
+        for (i, delay_ms) in delays.iter().enumerate() {
+            match self.http.post(self.config.info_url()).json(body).send().await {
+                Ok(resp) => {
+                    if resp.status().as_u16() == 429 {
+                        println!(
+                            "[HL Client] [T-64] CloudFront/Hyperliquid 429 rate limit detected (attempt {}/3). Backing off for {}ms...",
+                            i + 1,
+                            delay_ms
+                        );
+                        tokio::time::sleep(Duration::from_millis(*delay_ms)).await;
+                        continue;
+                    }
+                    return Ok(resp);
+                }
+                Err(e) => {
+                    last_err = anyhow!("HTTP send error: {}", e);
+                    tokio::time::sleep(Duration::from_millis(*delay_ms)).await;
+                }
+            }
+        }
+        Err(last_err)
     }
 }

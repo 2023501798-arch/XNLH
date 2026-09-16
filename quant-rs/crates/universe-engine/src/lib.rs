@@ -18,7 +18,7 @@
 use chrono::Utc;
 use rayon::prelude::*;
 use rusqlite::Connection;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -627,4 +627,136 @@ mod tests {
     fn series_of(bars: Vec<Bar>) -> SymbolSeries {
         SymbolSeries { symbol: "TEST-SYM".into(), category: "crypto".into(), bars }
     }
+
+    #[test]
+    fn test_extract_trade_er24_features() {
+        let mut bars = Vec::new();
+        // 构造单调上涨的 30 根 K 线 (ER 接近 1.0)
+        for i in 0..30 {
+            bars.push(Bar {
+                ts_ms: (i as i64 + 1) * 3600 * 1000,
+                open: 100.0 + i as f64,
+                high: 101.0 + i as f64,
+                low: 99.5 + i as f64,
+                close: 100.5 + i as f64,
+                volume: 100.0,
+            });
+        }
+        let mut map = std::collections::HashMap::new();
+        map.insert("TEST-SYM".to_string(), bars);
+
+        let trades = vec![
+            ("TEST-SYM".to_string(), 28 * 3600 * 1000, 0.08),  // 大赢家
+            ("TEST-SYM".to_string(), 29 * 3600 * 1000, -0.03), // 止损
+        ];
+
+        let (feats, report) = extract_trade_er24_features(&trades, &map);
+        assert_eq!(feats.len(), 2);
+        assert_eq!(report.total_trades, 2);
+        assert!(feats[0].is_big_winner);
+        assert!(feats[0].er24 > 0.8);
+    }
+}
+
+/// T-18: 历史交易 ER(24) 效率比特征关联记录
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct TradeErFeature {
+    pub symbol: String,
+    pub entry_ts_ms: i64,
+    pub pnl_pct: f64,
+    pub er24: f64,
+    pub is_winner: bool,
+    pub is_big_winner: bool, // pnl >= 5%
+}
+
+/// T-18: ER(24) 效率比与收益/大赢家分布统计报告
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Er24AnalysisReport {
+    pub total_trades: usize,
+    pub high_er_count: usize,
+    pub high_er_win_rate: f64,
+    pub low_er_count: usize,
+    pub low_er_win_rate: f64,
+    pub big_winner_avg_er: f64,
+    pub loss_avg_er: f64,
+}
+
+pub fn extract_trade_er24_features(
+    trades: &[(String, i64, f64)], // (symbol, entry_ts_ms, pnl_pct)
+    bars_by_symbol: &std::collections::HashMap<String, Vec<Bar>>,
+) -> (Vec<TradeErFeature>, Er24AnalysisReport) {
+    const TRADE_ER_WINDOW: usize = 24;
+    let mut features = Vec::new();
+    for (sym, entry_ts, pnl) in trades {
+        if let Some(bars) = bars_by_symbol.get(sym) {
+            // 筛选开仓时刻之前的历史 bar (用于计算 24 周期 ER)
+            let past_bars: Vec<Bar> = bars
+                .iter()
+                .filter(|b| b.ts_ms <= *entry_ts)
+                .cloned()
+                .collect();
+            if past_bars.len() >= TRADE_ER_WINDOW + 1 {
+                if let Some(er) = efficiency_ratio(&past_bars, TRADE_ER_WINDOW) {
+                    features.push(TradeErFeature {
+                        symbol: sym.clone(),
+                        entry_ts_ms: *entry_ts,
+                        pnl_pct: *pnl,
+                        er24: er,
+                        is_winner: *pnl > 0.0,
+                        is_big_winner: *pnl >= 0.05,
+                    });
+                }
+            }
+        }
+    }
+
+    let total = features.len();
+    if total == 0 {
+        return (
+            features,
+            Er24AnalysisReport {
+                total_trades: 0,
+                high_er_count: 0,
+                high_er_win_rate: 0.0,
+                low_er_count: 0,
+                low_er_win_rate: 0.0,
+                big_winner_avg_er: 0.0,
+                loss_avg_er: 0.0,
+            },
+        );
+    }
+
+    let threshold = 0.40;
+    let high_er: Vec<&TradeErFeature> = features.iter().filter(|f| f.er24 >= threshold).collect();
+    let low_er: Vec<&TradeErFeature> = features.iter().filter(|f| f.er24 < threshold).collect();
+
+    let high_win = high_er.iter().filter(|f| f.is_winner).count();
+    let low_win = low_er.iter().filter(|f| f.is_winner).count();
+
+    let big_winners: Vec<&TradeErFeature> = features.iter().filter(|f| f.is_big_winner).collect();
+    let losses: Vec<&TradeErFeature> = features.iter().filter(|f| !f.is_winner).collect();
+
+    let big_winner_avg_er = if !big_winners.is_empty() {
+        big_winners.iter().map(|f| f.er24).sum::<f64>() / big_winners.len() as f64
+    } else {
+        0.0
+    };
+
+    let loss_avg_er = if !losses.is_empty() {
+        losses.iter().map(|f| f.er24).sum::<f64>() / losses.len() as f64
+    } else {
+        0.0
+    };
+
+    let report = Er24AnalysisReport {
+        total_trades: total,
+        high_er_count: high_er.len(),
+        high_er_win_rate: if !high_er.is_empty() { high_win as f64 / high_er.len() as f64 } else { 0.0 },
+        low_er_count: low_er.len(),
+        low_er_win_rate: if !low_er.is_empty() { low_win as f64 / low_er.len() as f64 } else { 0.0 },
+        big_winner_avg_er,
+        loss_avg_er,
+    };
+
+    (features, report)
 }

@@ -1,12 +1,13 @@
 use crate::alert::TelegramAlert;
 use crate::breaker::BreakerMonitor;
 use crate::config::*;
+use crate::db;
 use crate::db::*;
 use crate::gate::{check_breadth_gate, GateDecision};
 use crate::pool::UniversePool;
 use anyhow::Result;
 use chrono::{DateTime, Timelike, Utc};
-use hl_client::{Broker, HlPosition, OrderIntent, OrderKind, OrderTif};
+use hl_client::{Broker, HlPosition, OrderExecutionResult, OrderIntent, OrderKind, OrderOutcome, OrderTif};
 use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId};
 use rusqlite::Connection;
@@ -85,6 +86,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         };
         let sltp = RustSLTPEngine::new(sltp_cfg);
 
+        // T-46: 启动自检并归档过旧的 event_log
+        if let Ok(archived) = db::archive_event_log(&conn, 30) {
+            if archived > 0 {
+                println!("[DB] Archived {} old event_log records (> 30 days)", archived);
+            }
+        }
+
         Ok(Self {
             broker,
             factor,
@@ -130,16 +138,47 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let _ = eq_record.insert(&self.conn);
         let _ = set_shadow_float(&self.conn, "capital", current_equity);
 
+        // 2. 获取实时行情并计算真实名义敞口快照 (T-45)
+        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+        let mut total_notional = 0.0;
+        let mut snapshots = Vec::new();
+        for p in &positions {
+            let sym = p.symbol.as_str();
+            let mark = mids
+                .get(sym)
+                .copied()
+                .or(p.entry_price)
+                .map(|pr| pr.as_f64())
+                .unwrap_or(100.0);
+            let notional = p.size.abs() * mark;
+            total_notional += notional;
+            let notional_pct = if current_equity > 0.0 { notional / current_equity } else { 0.0 };
+            snapshots.push(db::PositionSnapshot {
+                ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                symbol: sym.to_string(),
+                size: p.size,
+                entry_price: p.entry_price.map(|ep| ep.as_f64()).unwrap_or(mark),
+                mark_price: mark,
+                notional,
+                notional_pct,
+                equity: current_equity,
+            });
+        }
+        if !snapshots.is_empty() {
+            let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+        }
+        let exposure_pct = if current_equity > 0.0 { (total_notional / current_equity) * 100.0 } else { 0.0 };
+        let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
+
         println!(
-            "[Cycle] Equity: ${:.2} | Margin: ${:.2} | Open Positions: {}",
-            current_equity, equity.total_margin_used, active_pos_count
+            "[Cycle] Equity: ${:.2} | Margin: ${:.2} | Open Positions: {} | Exposure: {:.1}%",
+            current_equity, equity.total_margin_used, active_pos_count, exposure_pct
         );
 
-        // 2. 检查断路器熔断
+        // 3. 检查断路器熔断
         let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
 
-        // 3. 出场判定与平仓执行 (持仓照管不受门禁影响, 独立执行)
-        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+        // 4. 出场判定与平仓执行 (持仓照管不受门禁影响, 独立执行)
         self.evaluate_exits(&positions, &mids, now).await?;
 
         // 4. 安全门判定 (面包度硬门禁, fail-closed)
@@ -272,18 +311,43 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     kind: OrderKind::Limit { tif: OrderTif::Ioc },
                 };
 
-                if !self.dry_run {
-                    let outcome = self.broker.place_order(order_intent).await?;
-                    println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                let req_qty = pos.size.abs();
+                let filled_qty = if !self.dry_run {
+                    match self.broker.place_order(order_intent).await {
+                        Ok(outcome) => {
+                            println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                            match &outcome.outcome {
+                                OrderOutcome::Filled { total_sz, .. } => {
+                                    total_sz.parse::<f64>().unwrap_or(req_qty)
+                                }
+                                _ => req_qty,
+                            }
+                        }
+                        Err(e) => {
+                            eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
+                            continue;
+                        }
+                    }
                 } else {
                     println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
+                    req_qty
+                };
+
+                // E02: 部分成交 (Partial Fill) 管理 — 若成交不足请求量，仅按实际成交核算并保留残仓追踪
+                let is_partial = filled_qty < req_qty - 1e-6;
+                if is_partial {
+                    println!(
+                        "[Exit] WARNING [E02]: Partial fill on close for {}: filled {} < requested {}. Retaining remaining position tracking.",
+                        sym, filled_qty, req_qty
+                    );
                 }
 
-                // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total)
-                let gross_pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
-                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * pos.size.abs() * FEE_TAKER;
+                // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total), 严格按实际成交量 filled_qty 结算
+                let actual_size = if pos.size > 0.0 { filled_qty } else { -filled_qty };
+                let gross_pnl = (cur_px.as_f64() - entry_px.as_f64()) * actual_size;
+                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * filled_qty * FEE_TAKER;
                 let net_pnl = gross_pnl - fee_total;
-                let entry_notional = entry_px.as_f64() * pos.size.abs();
+                let entry_notional = entry_px.as_f64() * filled_qty;
                 let net_pnl_pct = if entry_notional > 0.0 { net_pnl / entry_notional } else { 0.0 };
 
                 let trade_rec = LiveTradeRecord {
@@ -307,15 +371,25 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     funding_paid: 0.0,
                     signal_open_price: entry_px.as_f64(),
                 };
-                let _ = trade_rec.insert(&self.conn);
-                // 按净 PnL 统计连亏
-                let _ = self.breaker.record_trade_result(&self.conn, net_pnl);
 
-                let _ = delete_shadow_key(&self.conn, &peak_key);
-                let _ = delete_shadow_key(&self.conn, &entry_time_key);
+                // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
+                if let Err(e) = trade_rec.insert(&self.conn) {
+                    eprintln!("[Exit] [E01 Warning] Failed to insert trade record for {}: {}", sym, e);
+                }
+                if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
+                    eprintln!("[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}", sym, e);
+                }
+
+                // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁
+                if !is_partial {
+                    let _ = delete_shadow_key(&self.conn, &peak_key);
+                    let _ = delete_shadow_key(&self.conn, &entry_time_key);
+                    let _ = delete_shadow_key(&self.conn, &format!("pending_fill_{}", sym));
+                }
 
                 self.alert.send(&format!(
-                    "🔴 <b>实盘平仓</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n退出价: ${:.4}",
+                    "🔴 <b>实盘平仓{}</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n退出价: ${:.4}",
+                    if is_partial { " (部分成交残仓保留)" } else { "" },
                     sym, self.factor.name(), exit_kind_str, gross_pnl, net_pnl, net_pnl_pct * 100.0, cur_px.as_f64()
                 )).await;
             }
@@ -410,20 +484,60 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     kind: OrderKind::Limit { tif: OrderTif::Ioc },
                 };
 
-                if !self.dry_run {
-                    let outcome = self.broker.place_order(order_intent).await?;
-                    println!("[Entry] Order placed successfully for {}: {:?}", sym, outcome);
+                let pending_key = format!("pending_fill_{}", sym);
+                let _ = set_shadow_str(&self.conn, &pending_key, &today_period);
+
+                let place_res = if !self.dry_run {
+                    self.broker.place_order(order_intent).await
                 } else {
                     println!("[Entry] [DRY RUN] Would place buy order for {} with cloid {}", sym, cloid.to_hex());
-                }
+                    Ok(OrderExecutionResult {
+                        symbol: symbol.clone(),
+                        client_order_id: cloid,
+                        outcome: OrderOutcome::Filled {
+                            oid: 0,
+                            avg_px: cur_px.as_f64().to_string(),
+                            total_sz: qty.as_f64().to_string(),
+                        },
+                    })
+                };
 
+                let actual_fill_sz = match place_res {
+                    Ok(outcome) => match outcome.outcome {
+                        OrderOutcome::Filled { total_sz, .. } => {
+                            let f_sz = total_sz.parse::<f64>().unwrap_or(qty.as_f64());
+                            if f_sz <= 0.0 {
+                                println!("[Entry] Order filled 0 size for {}. Releasing pending lock.", sym);
+                                let _ = delete_shadow_key(&self.conn, &pending_key);
+                                continue;
+                            }
+                            println!("[Entry] Order placed and filled for {}: qty {}", sym, f_sz);
+                            f_sz
+                        }
+                        other => {
+                            // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
+                            println!("[Entry] Order not filled ({:?}), releasing pending lock for {}", other, sym);
+                            let _ = delete_shadow_key(&self.conn, &pending_key);
+                            continue;
+                        }
+                    },
+                    Err(e) => {
+                        // E04: 网络或挂单报错，立即清除 pending 锁
+                        eprintln!("[Entry] Failed to place order for {}: {}. Releasing pending lock.", sym, e);
+                        let _ = delete_shadow_key(&self.conn, &pending_key);
+                        continue;
+                    }
+                };
+
+                // E01: 数据库落库与告警异常隔离保护
                 let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
                 let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
                 let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
+                let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
 
                 self.alert.send(&format!(
                     "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
-                    sym, self.factor.name(), qty.as_f64(), cur_px.as_f64(), qty.as_f64() * cur_px.as_f64()
+                    sym, self.factor.name(), actual_fill_sz, cur_px.as_f64(), actual_fill_sz * cur_px.as_f64()
                 )).await;
             }
         }
@@ -485,12 +599,16 @@ pub fn resolve_entry_time(conn: &Connection, sym: &str, now: DateTime<Utc>) -> (
 
 /// 判断标的是否处于日内硬清仓时段 (EOD Hard Exit)
 /// - 韩股 (KR): UTC 00:00-06:00 交易，06:00 UTC (KST 15:00) 强平清仓
+/// - 日股 (JP): UTC 00:00-06:00 交易，06:00 UTC (JST 15:00) 强平清仓
+/// - 欧股 (EU): UTC 08:00-16:00 交易，16:00 UTC 强平清仓；08:00 前禁止跨夜
 /// - 美股 (US): UTC 13:00-20:00 交易，20:00 UTC (美股收盘) 强平清仓；13:00 前禁止持仓跨夜
 /// - 加密 (CRYPTO): 24/7 全天候交易，豁免 EOD 强制清仓 (恒 false)
 pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
     let hour = now.hour();
     match classify_session(sym) {
         SessionType::Kr => hour >= 6,
+        SessionType::Jp => hour >= 6,
+        SessionType::Eu => hour >= 16 || hour < 8,
         SessionType::Us => hour >= 20 || hour < 13,
         SessionType::Crypto => false,
     }
@@ -614,5 +732,63 @@ mod tests {
         let res4 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(96.5).unwrap()), Some(entry), 4).unwrap();
         assert!(res4.is_some());
         assert_eq!(res4.unwrap().kind, ExitKind::StopLoss);
+    }
+
+    #[test]
+    fn test_is_eod_eu_and_jp() {
+        // EU: UTC 08:00 - 15:59 交易 (not EOD), 16:00 强平 (EOD)
+        let t_eu_trade = Utc.with_ymd_and_hms(2026, 9, 16, 12, 0, 0).unwrap();
+        assert!(!is_eod("ASML", t_eu_trade));
+        let t_eu_close = Utc.with_ymd_and_hms(2026, 9, 16, 16, 0, 0).unwrap();
+        assert!(is_eod("ASML", t_eu_close));
+
+        // JP: UTC 00:00 - 05:59 交易 (not EOD), 06:00 强平 (EOD)
+        let t_jp_trade = Utc.with_ymd_and_hms(2026, 9, 16, 3, 0, 0).unwrap();
+        assert!(!is_eod("TYO7203", t_jp_trade));
+        let t_jp_close = Utc.with_ymd_and_hms(2026, 9, 16, 6, 0, 0).unwrap();
+        assert!(is_eod("TYO7203", t_jp_close));
+    }
+
+    #[test]
+    fn test_e03_ratchet_stop_loss_no_naked_exposure() {
+        let cfg = EngineConfig {
+            fixed_sl: 0.03,
+            trailing_sl: 0.015,
+            be_threshold: 0.015,
+            be_buffer: 0.002,
+            take_profit: 0.08,
+            pos_size: 1.0,
+            leverage: 2.0,
+            fee_taker: FEE_TAKER,
+            fee_maker: FEE_MAKER,
+            slippage: 0.0003,
+            stop_slippage_mult: 3.0,
+            funding_rate_per_8h: 0.0001,
+            max_hold: 3,
+            reentry_block: true,
+            bars_per_year: 8760.0,
+        };
+        let sltp = RustSLTPEngine::new(cfg);
+        let sym = Symbol::new("NVDA");
+        let entry = Price::new(100.0).unwrap();
+
+        // 1. 浮盈 +1.6% (peak 101.6), 激活保本损 (100.2), 此时 trailing=100.076 < 100.2
+        let cur = Price::new(101.4).unwrap();
+        let peak = Price::new(101.6).unwrap();
+        let res = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur), Some(peak), 1).unwrap();
+        assert!(res.is_none());
+
+        // 价格跌破保本价 100.2 (跌至 100.1) -> 必须触发 BreakEven 退出, 绝对不裸奔回退至初始止损 (97.0)
+        let cur_be_hit = Price::new(100.1).unwrap();
+        let res_be = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur_be_hit), Some(peak), 1).unwrap();
+        assert!(res_be.is_some());
+        assert_eq!(res_be.unwrap().kind, ExitKind::BreakEven);
+
+        // 2. 浮盈若进一步冲高至 103.0 (+3%), 跟踪止损线单向抬升到 101.455 (> 保本价 100.2)
+        let peak_high = Price::new(103.0).unwrap();
+        let cur_trail_hit = Price::new(101.4).unwrap();
+        let res_trail = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_hit), Some(peak_high), 1).unwrap();
+        assert!(res_trail.is_some());
+        assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
     }
 }

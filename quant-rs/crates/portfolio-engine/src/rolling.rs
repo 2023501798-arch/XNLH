@@ -88,9 +88,15 @@ pub struct PeriodResult {
     pub symbol_stats: Vec<SymbolPeriodStat>,
 }
 
+fn default_strategy_id() -> String {
+    "momentum_breakout_v20".to_string()
+}
+
 /// 全局滚动回测总报表
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RollingSummary {
+    #[serde(default = "default_strategy_id")]
+    pub strategy_id: String,
     pub initial_capital: f64,
     pub final_equity: f64,
     pub total_pnl: f64,
@@ -367,6 +373,38 @@ pub fn run_rolling_backtest_with_config(
     fee_maker: Option<f64>,
     breadth_windows: Option<&[BreadthGateWindow]>,
 ) -> Result<RollingSummary> {
+    run_rolling_backtest_with_strategy(
+        db_path,
+        pools_map,
+        pool_size,
+        forward_days,
+        initial_capital,
+        mode,
+        daily_bucket,
+        breadth_gate,
+        fee_taker,
+        fee_maker,
+        breadth_windows,
+        None,
+    )
+}
+
+/// T-19: 策略适配选股评估插件化接口 (Universe Evaluator Decoupling)
+pub fn run_rolling_backtest_with_strategy(
+    db_path: &Path,
+    pools_map: &BTreeMap<String, Vec<String>>,
+    pool_size: usize,
+    forward_days: i64,
+    initial_capital: f64,
+    mode: &str,
+    daily_bucket: bool,
+    breadth_gate: bool,
+    fee_taker: Option<f64>,
+    fee_maker: Option<f64>,
+    breadth_windows: Option<&[BreadthGateWindow]>,
+    strategy_id: Option<&str>,
+) -> Result<RollingSummary> {
+    let strat_id = strategy_id.unwrap_or("momentum_breakout_v20").to_string();
     anyhow::ensure!(pool_size > 0 && forward_days > 0, "pool and days must be positive");
     anyhow::ensure!(initial_capital.is_finite() && initial_capital > 0.0, "capital must be finite and positive");
     anyhow::ensure!(matches!(mode, "benchmark" | "portfolio"), "unknown backtest mode");
@@ -776,6 +814,7 @@ pub fn run_rolling_backtest_with_config(
     };
 
     Ok(RollingSummary {
+        strategy_id: strat_id,
         initial_capital,
         final_equity,
         total_pnl,
