@@ -1,5 +1,5 @@
 use chrono::{DateTime, Timelike, Utc};
-use quant_core::{BacktestStats, Bar, Trade};
+use quant_core::{BacktestStats, Bar, Price, Symbol, Trade};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -691,5 +691,274 @@ impl RustSLTPEngine {
             max_drawdown_pct: mdd * 100.0,
             sharpe_ratio: 0.0,
         }
+    }
+
+    /// C-01: 强类型出场规则判定（彻底消灭 P0-1 脏值击穿）
+    #[must_use]
+    pub fn evaluate_exit(
+        &self,
+        symbol: &Symbol,
+        pos: i32,
+        entry_price: Option<Price>,
+        current_price: Option<Price>,
+        peak_price: Option<Price>,
+        hours_held: usize,
+    ) -> Result<Option<ExitSignal>, RuleError> {
+        if pos == 0 {
+            return Err(RuleError::FlatDirection {
+                symbol: symbol.clone(),
+            });
+        }
+        let entry = entry_price.ok_or_else(|| RuleError::InvalidEntry {
+            symbol: symbol.clone(),
+            entry: 0.0,
+        })?;
+        let cur = current_price.ok_or_else(|| RuleError::InvalidPrice {
+            symbol: symbol.clone(),
+            price: 0.0,
+        })?;
+        let peak = peak_price.ok_or_else(|| RuleError::InvalidPeak {
+            symbol: symbol.clone(),
+            peak: 0.0,
+        })?;
+
+        let entry_f = entry.as_f64();
+        let cur_f = cur.as_f64();
+        let peak_f = peak.as_f64();
+
+        if pos == 1 {
+            let new_peak_f = peak_f.max(cur_f);
+            let updated_peak = Price::new(new_peak_f).unwrap();
+
+            // 1. Take Profit (8%)
+            if self.config.take_profit > 0.0 {
+                let tp_price_f = entry_f * (1.0 + self.config.take_profit);
+                if cur_f >= tp_price_f {
+                    return Ok(Some(ExitSignal {
+                        kind: ExitKind::TakeProfit,
+                        price: cur,
+                        reason: "take_profit",
+                        updated_peak,
+                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
+                    }));
+                }
+            }
+
+            // 2. Plan C Break-Even & Trailing Stop
+            let mut stop_f = entry_f * (1.0 - self.config.fixed_sl);
+            let mut is_be = false;
+
+            if self.config.be_threshold > 0.0 {
+                let peak_pnl = new_peak_f / entry_f - 1.0;
+                if peak_pnl >= self.config.be_threshold {
+                    let be_price_f = entry_f * (1.0 + self.config.be_buffer);
+                    let trail_stop_f = new_peak_f * (1.0 - self.config.trailing_sl);
+                    let cand = be_price_f.max(trail_stop_f);
+                    if cand > stop_f {
+                        stop_f = cand;
+                        is_be = cand == be_price_f;
+                    }
+                }
+            } else if self.config.trailing_sl > 0.0 {
+                let trail_stop_f = new_peak_f * (1.0 - self.config.trailing_sl);
+                if trail_stop_f > stop_f {
+                    stop_f = trail_stop_f;
+                }
+            }
+
+            let effective_stop = Price::new(stop_f).unwrap_or(entry);
+
+            // 3. Stop Triggered
+            if cur_f <= stop_f {
+                let kind = if is_be {
+                    ExitKind::BreakEven
+                } else if stop_f > entry_f * (1.0 - self.config.fixed_sl) {
+                    ExitKind::Trailing
+                } else {
+                    ExitKind::StopLoss
+                };
+                return Ok(Some(ExitSignal {
+                    kind,
+                    price: cur,
+                    reason: if is_be { "breakeven_exit" } else { "stop_loss" },
+                    updated_peak,
+                    effective_stop,
+                }));
+            }
+
+            // 4. Timeout
+            if self.config.max_hold > 0 && hours_held >= self.config.max_hold {
+                return Ok(Some(ExitSignal {
+                    kind: ExitKind::Timeout,
+                    price: cur,
+                    reason: "timeout_exit",
+                    updated_peak,
+                    effective_stop,
+                }));
+            }
+
+            Ok(None)
+        } else {
+            let new_peak_f = peak_f.min(cur_f);
+            let updated_peak = Price::new(new_peak_f).unwrap();
+
+            // 1. Take Profit
+            if self.config.take_profit > 0.0 {
+                let tp_price_f = entry_f * (1.0 - self.config.take_profit);
+                if cur_f <= tp_price_f {
+                    return Ok(Some(ExitSignal {
+                        kind: ExitKind::TakeProfit,
+                        price: cur,
+                        reason: "take_profit",
+                        updated_peak,
+                        effective_stop: Price::new(tp_price_f).unwrap_or(cur),
+                    }));
+                }
+            }
+
+            // 2. Plan C Break-Even & Trailing Stop
+            let mut stop_f = entry_f * (1.0 + self.config.fixed_sl);
+            let mut is_be = false;
+
+            if self.config.be_threshold > 0.0 {
+                let peak_pnl = 1.0 - new_peak_f / entry_f;
+                if peak_pnl >= self.config.be_threshold {
+                    let be_price_f = entry_f * (1.0 - self.config.be_buffer);
+                    let trail_stop_f = new_peak_f * (1.0 + self.config.trailing_sl);
+                    let cand = be_price_f.min(trail_stop_f);
+                    if cand < stop_f {
+                        stop_f = cand;
+                        is_be = cand == be_price_f;
+                    }
+                }
+            } else if self.config.trailing_sl > 0.0 {
+                let trail_stop_f = new_peak_f * (1.0 + self.config.trailing_sl);
+                if trail_stop_f < stop_f {
+                    stop_f = trail_stop_f;
+                }
+            }
+
+            let effective_stop = Price::new(stop_f).unwrap_or(entry);
+
+            // 3. Stop Triggered
+            if cur_f >= stop_f {
+                let kind = if is_be {
+                    ExitKind::BreakEven
+                } else if stop_f < entry_f * (1.0 + self.config.fixed_sl) {
+                    ExitKind::Trailing
+                } else {
+                    ExitKind::StopLoss
+                };
+                return Ok(Some(ExitSignal {
+                    kind,
+                    price: cur,
+                    reason: if is_be { "breakeven_exit" } else { "stop_loss" },
+                    updated_peak,
+                    effective_stop,
+                }));
+            }
+
+            // 4. Timeout
+            if self.config.max_hold > 0 && hours_held >= self.config.max_hold {
+                return Ok(Some(ExitSignal {
+                    kind: ExitKind::Timeout,
+                    price: cur,
+                    reason: "timeout_exit",
+                    updated_peak,
+                    effective_stop,
+                }));
+            }
+
+            Ok(None)
+        }
+    }
+}
+
+/// C-01: 出场判定错误类型
+#[derive(Debug, thiserror::Error)]
+pub enum RuleError {
+    #[error("invalid peak price for {symbol}: {peak}")]
+    InvalidPeak { symbol: Symbol, peak: f64 },
+    #[error("invalid current price for {symbol}: {price}")]
+    InvalidPrice { symbol: Symbol, price: f64 },
+    #[error("invalid entry price for {symbol}: {entry}")]
+    InvalidEntry { symbol: Symbol, entry: f64 },
+    #[error("direction is flat for {symbol}")]
+    FlatDirection { symbol: Symbol },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ExitKind {
+    StopLoss,
+    Trailing,
+    BreakEven,
+    TakeProfit,
+    Timeout,
+    Signal,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ExitSignal {
+    pub kind: ExitKind,
+    pub price: Price,
+    pub reason: &'static str,
+    pub updated_peak: Price,
+    pub effective_stop: Price,
+}
+
+#[cfg(test)]
+mod live_exit_tests {
+    use super::*;
+
+    #[test]
+    fn test_c01_dirty_values_fail_closed() {
+        let mut cfg = EngineConfig::default();
+        cfg.be_threshold = 0.015;
+        cfg.be_buffer = 0.002;
+        let engine = RustSLTPEngine::new(cfg);
+
+        let sym = Symbol::new("SNDK");
+        let valid_p = Price::new(100.0);
+
+        // 验收 C-01: peak / price / entry 为 None 时一律返回 Err，禁止静默 None 放行
+        assert!(matches!(
+            engine.evaluate_exit(&sym, 1, None, valid_p, valid_p, 0),
+            Err(RuleError::InvalidEntry { .. })
+        ));
+        assert!(matches!(
+            engine.evaluate_exit(&sym, 1, valid_p, None, valid_p, 0),
+            Err(RuleError::InvalidPrice { .. })
+        ));
+        assert!(matches!(
+            engine.evaluate_exit(&sym, 1, valid_p, valid_p, None, 0),
+            Err(RuleError::InvalidPeak { .. })
+        ));
+    }
+
+    #[test]
+    fn test_c01_breakeven_and_tp_triggers() {
+        let mut cfg = EngineConfig::default();
+        cfg.fixed_sl = 0.03;
+        cfg.trailing_sl = 0.015;
+        cfg.be_threshold = 0.015;
+        cfg.be_buffer = 0.002;
+        cfg.take_profit = 0.08;
+        let engine = RustSLTPEngine::new(cfg);
+
+        let sym = Symbol::new("ORCL");
+        let entry = Price::new(100.0).unwrap();
+
+        // 场景 1: 价格暴涨 8.5% -> 触发 TakeProfit
+        let cur_tp = Price::new(108.5).unwrap();
+        let res_tp = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_tp), Some(entry), 1).unwrap();
+        assert!(res_tp.is_some());
+        assert_eq!(res_tp.unwrap().kind, ExitKind::TakeProfit);
+
+        // 场景 2: 曾冲高至 102.0 (浮盈 2.0% > 1.5% be_threshold)，随后回落至 100.1 (<= be_price 100.2) -> 触发 BreakEven
+        let peak_be = Price::new(102.0).unwrap();
+        let cur_drop = Price::new(100.1).unwrap();
+        let res_be = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_drop), Some(peak_be), 1).unwrap();
+        assert!(res_be.is_some());
+        assert_eq!(res_be.unwrap().kind, ExitKind::BreakEven);
     }
 }
