@@ -1,13 +1,13 @@
 [Unit]
-Description=XNLH v2.0 Real Trading Engine (Hyperliquid L1, dual_mode_1h)
+Description=XNLH v2.0 Real Trading Engine (Hyperliquid L1, Rust Production Binary)
 After=network.target
 
 [Service]
 Type=simple
 User=admin
-WorkingDirectory=/opt/xnlh/quant
+WorkingDirectory=/opt/xnlh
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
-ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/quant/run_real.py
+ExecStart=/opt/xnlh/bin/xnlh-real
 Restart=always
 RestartSec=10
 MemoryMax=512M
