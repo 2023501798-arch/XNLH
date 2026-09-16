@@ -1,0 +1,19 @@
+[package]
+name = "hl-client"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+chrono.workspace = true
+anyhow.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+reqwest.workspace = true
+hyperliquid_rust_sdk = "0.6.0"
+ethers = { version = "2.0", default-features = false }
+uuid = { workspace = true }
+quant-core = { path = "../quant-core" }

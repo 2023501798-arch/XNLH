@@ -12,3 +12,5 @@ chrono = { workspace = true }
 rusqlite = { workspace = true }
 thiserror = { workspace = true }
 anyhow = { workspace = true }
+uuid = { workspace = true }
+sha2 = { workspace = true }
