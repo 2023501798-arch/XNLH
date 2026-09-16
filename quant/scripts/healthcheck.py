@@ -71,70 +71,142 @@ def record(name, ok, detail='', warn=False):
     print(f'  [{tag}] {name}' + (f' — {detail}' if detail else ''))
 
 
-def ssh(cmd, timeout=60):
+def ssh(cmd, input_data=None, timeout=60):
     args = ['ssh', '-i', KEY, '-p', PORT,
             '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
             '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
             HOST, cmd]
     try:
-        p = subprocess.run(args, capture_output=True, text=True,
+        p = subprocess.run(args, input=input_data, capture_output=True, text=True,
                            timeout=timeout)
         return p.returncode, p.stdout, p.stderr
     except subprocess.TimeoutExpired:
         return 124, '', 'timeout'
 
 
-# 远端探测脚本: 单一 JSON 输出 (池/账本/数据新鲜度一次取回)
+# 远端聚合探测脚本: 单一 SSH 往返取回所有云端指标 (服务/cron/db/日志/md5)
 _PROBE = r'''
-import sqlite3, json, os
+import sqlite3, json, os, subprocess, hashlib, sys
+
 out = {}
-conn = sqlite3.connect('/opt/xnlh/data/trading_log.db')
-rows = conn.execute('SELECT symbol, config FROM pool_symbols ORDER BY symbol').fetchall()
-out['pool'] = []
-for s, c in rows:
-    try:
-        cfg = json.loads(c) if c else {}
-    except Exception:
-        cfg = {}
-    out['pool'].append([s, cfg])
-out['equity'] = None
+
+# 1. 服务状态
 try:
-    out['equity'] = list(conn.execute(
-        'SELECT ts, equity, capital FROM equity ORDER BY rowid DESC LIMIT 1').fetchone() or [])
+    p = subprocess.run(['systemctl', 'is-active', 'xnlh-real', 'xnlh-dashboard'],
+                       capture_output=True, text=True, timeout=5)
+    out['services'] = p.stdout.split()
+except Exception:
+    out['services'] = []
+
+# 2. Sudo 权限
+try:
+    p = subprocess.run(['sudo', '-n', 'systemctl', 'is-active', 'xnlh-real'],
+                       capture_output=True, timeout=5)
+    out['sudo_ok'] = (p.returncode == 0)
+except Exception:
+    out['sudo_ok'] = False
+
+# 3. Crontab 任务
+try:
+    p = subprocess.run(['crontab', '-l'], capture_output=True, text=True, timeout=5)
+    cron_txt = p.stdout or ''
+    out['cron_eval'] = cron_txt.count('run_daily')
+    out['cron_guard'] = cron_txt.count('_server_rotation_guard')
+except Exception:
+    out['cron_eval'] = 0
+    out['cron_guard'] = 0
+
+# 4. 数据库状态 (trading_log.db)
+try:
+    conn = sqlite3.connect('/opt/xnlh/data/trading_log.db')
+    rows = conn.execute('SELECT symbol, config FROM pool_symbols ORDER BY symbol').fetchall()
+    out['pool'] = []
+    for s, c in rows:
+        try:
+            cfg = json.loads(c) if c else {}
+        except Exception:
+            cfg = {}
+        out['pool'].append([s, cfg])
+    out['equity'] = None
+    try:
+        out['equity'] = list(conn.execute(
+            'SELECT ts, equity, capital FROM equity ORDER BY rowid DESC LIMIT 1').fetchone() or [])
+    except Exception:
+        pass
+    try:
+        out['trades'] = conn.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
+    except Exception:
+        out['trades'] = -1
+    conn.close()
+except Exception as e:
+    out['pool'] = []
+    out['equity'] = None
+    out['trades'] = -1
+
+# 5. Universe production 状态
+try:
+    conn = sqlite3.connect('/opt/xnlh/quant/universe/universe.db')
+    out['production'] = sorted(r[0] for r in conn.execute(
+        'SELECT base_asset FROM symbols WHERE state = ?', ('PRODUCTION',)).fetchall())
+    conn.close()
+except Exception:
+    out['production'] = []
+
+# 6. 行情新鲜度 (alpha_os.db)
+out['alpha_max'] = {}
+try:
+    conn = sqlite3.connect('/opt/xnlh/data/alpha_os.db')
+    for s, _c in out['pool']:
+        r0 = conn.execute('SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?', (s,)).fetchone()
+        out['alpha_max'][s] = r0[0] if r0 else None
+    conn.close()
 except Exception:
     pass
-try:
-    out['trades'] = conn.execute('SELECT COUNT(*) FROM trades').fetchone()[0]
-except Exception:
-    out['trades'] = -1
-conn.close()
-conn = sqlite3.connect('/opt/xnlh/quant/universe/universe.db')
-out['production'] = sorted(r[0] for r in conn.execute(
-    'SELECT base_asset FROM symbols WHERE state = ?', ('PRODUCTION',)).fetchall())
-conn.close()
-out['alpha_max'] = {}
-conn = sqlite3.connect('/opt/xnlh/data/alpha_os.db')
-for s, _c in out['pool']:
-    r0 = conn.execute('SELECT MAX(ts) FROM ohlcv_1h WHERE symbol=?', (s,)).fetchone()
-    out['alpha_max'][s] = r0[0] if r0 else None
-conn.close()
+
+# 7. 选股数据源新鲜度 (hyperliquid_1h.db)
 sp = '/opt/xnlh/data/hyperliquid_1h.db'
 if not os.path.exists(sp):
     sp = '/opt/xnlh/quant/data/stock_perp.db'
 out['stock_perp_max_ms'] = None
 if os.path.exists(sp):
-    conn = sqlite3.connect(sp)
-    tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-    if 'ohlcv_1h' in tables:
-        mx_str = conn.execute('SELECT MAX(ts) FROM ohlcv_1h').fetchone()[0]
-        if mx_str:
-            from datetime import datetime, timezone
-            dt = datetime.strptime(mx_str, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
-            out['stock_perp_max_ms'] = int(dt.timestamp() * 1000)
-    elif 'ohlcv' in tables:
-        out['stock_perp_max_ms'] = conn.execute(
-            'SELECT MAX(ts) FROM ohlcv WHERE interval=?', ('1h',)).fetchone()[0]
-    conn.close()
+    try:
+        conn = sqlite3.connect(sp)
+        tables = [r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+        if 'ohlcv_1h' in tables:
+            mx_str = conn.execute('SELECT MAX(ts) FROM ohlcv_1h').fetchone()[0]
+            if mx_str:
+                from datetime import datetime, timezone
+                dt = datetime.strptime(mx_str, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+                out['stock_perp_max_ms'] = int(dt.timestamp() * 1000)
+        elif 'ohlcv' in tables:
+            out['stock_perp_max_ms'] = conn.execute(
+                'SELECT MAX(ts) FROM ohlcv WHERE interval=?', ('1h',)).fetchone()[0]
+        conn.close()
+    except Exception:
+        pass
+
+# 8. 日志报错巡检 (近 200 行)
+try:
+    p = subprocess.run(['tail', '-n', '200', '/opt/xnlh/data/logs/trading.log'],
+                       capture_output=True, text=True, timeout=5)
+    log_txt = p.stdout or ''
+    out['log_errors'] = sum(1 for line in log_txt.splitlines() if 'CRITICAL' in line or 'Traceback' in line)
+except Exception:
+    out['log_errors'] = -1
+
+# 9. 批量 MD5
+files_in = json.loads(sys.stdin.read() if not sys.stdin.isatty() else '[]')
+md5_map = {}
+for f in files_in:
+    p = os.path.join('/opt/xnlh', f)
+    if os.path.isfile(p):
+        try:
+            with open(p, 'rb') as fh:
+                md5_map[f] = hashlib.md5(fh.read()).hexdigest()
+        except Exception:
+            pass
+out['md5'] = md5_map
+
 print('JSON:' + json.dumps(out))
 '''
 
@@ -156,39 +228,37 @@ def _iso_age_minutes(iso_str):
 def check_cloud():
     print()
     print('=== CLOUD ===')
-    rc, out, err = ssh('echo OK')
-    if rc != 0 or 'OK' not in out:
-        record('SSH 连通 (2222)', False, (err or out).strip()[:120])
+    # 一次性传输 PARITY_FILES 并在远端运行单次综合探测脚本
+    probe_cmd = '/opt/xnlh/.venv/bin/python -'
+    stdin_data = json.dumps(PARITY_FILES)
+    rc, probe_out, err = ssh(
+        f"/opt/xnlh/.venv/bin/python -c \"import base64; exec(base64.b64decode('{base64.b64encode(_PROBE.encode()).decode()}'))\"",
+        input_data=stdin_data,
+        timeout=30
+    )
+    if rc != 0:
+        record('SSH 连通 (2222)', False, (err or probe_out).strip()[:120])
         return None
     record('SSH 连通 (2222)', True)
 
-    rc, out, _ = ssh('systemctl is-active xnlh-real xnlh-dashboard')
-    states = out.split()
+    line = [l for l in probe_out.splitlines() if l.startswith('JSON:')]
+    if not line:
+        record('远端状态探测', False, (err or probe_out).strip()[:150] or 'no JSON')
+        return None
+    data = json.loads(line[0][5:])
+
+    states = data.get('services', [])
     record('服务 xnlh-real / xnlh-dashboard', states == ['active', 'active'],
            '/'.join(states) if states else 'no-output')
 
-    rc, out, _ = ssh('sudo -n systemctl is-active xnlh-real')
-    record('sudo NOPASSWD (重启能力)', rc == 0 and 'active' in out)
+    sudo_ok = data.get('sudo_ok', False)
+    record('sudo NOPASSWD (重启能力)', sudo_ok)
 
-    rc, out, _ = ssh("crontab -l | grep -c 'run_daily'")
-    has_eval = out.strip().isdigit() and int(out.strip()) >= 1
-    rc2, out2, _ = ssh("crontab -l | grep -c '_server_rotation_guard'")
-    has_guard = out2.strip().isdigit() and int(out2.strip()) >= 1
+    has_eval = data.get('cron_eval', 0) >= 1
+    has_guard = data.get('cron_guard', 0) >= 1
     record('周二轮换 cron (选股 + 握手守卫)', has_eval and has_guard,
-           f'selector={out.strip()} guard={out2.strip()}')
+           f"selector={data.get('cron_eval', 0)} guard={data.get('cron_guard', 0)}")
 
-    rc, probe_out, err = ssh(
-        'echo ' + base64.b64encode(_PROBE.encode()).decode() +
-        ' | base64 -d > /tmp/xnlh_hc.py && /opt/xnlh/.venv/bin/python '
-        '/tmp/xnlh_hc.py; rm -f /tmp/xnlh_hc.py', timeout=90)
-    if rc != 0:
-        record('远端状态探测', False, (err or probe_out).strip()[:150])
-        return None
-    line = [l for l in probe_out.splitlines() if l.startswith('JSON:')]
-    if not line:
-        record('远端状态探测', False, 'no JSON')
-        return None
-    data = json.loads(line[0][5:])
     return data
 
 
@@ -249,27 +319,16 @@ def check_engine_alive(data):
     record('账本交易数 (info)', True, f'{tr} 笔')
 
 
-def check_log_errors():
-    rc, out, _ = ssh('tail -n 200 /opt/xnlh/data/logs/trading.log | '
-                     "grep -cE 'CRITICAL|Traceback' || true")
-    cnt = int(out.strip()) if out.strip().isdigit() else -1
+def check_log_errors(data):
+    cnt = data.get('log_errors', -1)
     record('近 200 行日志无 CRITICAL/Traceback', cnt == 0,
            f'{cnt} 处' if cnt > 0 else '')
 
 
-def check_parity():
+def check_parity(data):
     print()
     print('=== PARITY (本地 vs 云端 MD5) ===')
-    remote = {}
-    chunk_size = 30
-    for i in range(0, len(PARITY_FILES), chunk_size):
-        chunk = PARITY_FILES[i:i + chunk_size]
-        flist = ' '.join(chunk)
-        rc, out, _ = ssh(f'cd /opt/xnlh && md5sum {flist} 2>/dev/null')
-        for line in out.splitlines():
-            parts = line.split()
-            if len(parts) == 2:
-                remote[parts[1]] = parts[0]
+    remote = data.get('md5', {})
     drift = []
     for f in PARITY_FILES:
         local_md5 = ''
@@ -318,8 +377,8 @@ def main():
             check_pool(data)
             check_data(data)
             check_engine_alive(data)
-            check_log_errors()
-            check_parity()
+            check_log_errors(data)
+            check_parity(data)
 
     n_fail = sum(1 for _, ok in RESULTS if not ok)
     print()

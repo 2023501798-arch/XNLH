@@ -127,6 +127,7 @@ def main():
     parser.add_argument("--limit", type=int, default=15, help="展示最近交易笔数")
     parser.add_argument("--days", type=int, default=7, help="回测覆盖天数")
     parser.add_argument('--live-db', help='Read a local ledger snapshot without SSH')
+    parser.add_argument('--live-only', action='store_true', help='仅查实盘成交记录，不跑本地回测对比 (秒级)')
     args = parser.parse_args()
     if args.limit <= 0 or args.days <= 0:
         parser.error('limit/days must be positive')
@@ -147,16 +148,22 @@ def main():
         print('FAIL: no closed live trades available; no parity conclusion')
         return 1
 
+    print(f"\n>>> [1] 云端实盘最近 {len(raw_live)} 笔真实成交记录:")
+    df_live = pd.DataFrame(raw_live)
+    cols_live = [c for c in ['trade_id', 'symbol', 'side', 'entry_time', 'exit_time', 'entry_price', 'exit_price', 'pnl_pct', 'pnl'] if c in df_live.columns]
+    print(df_live[cols_live].to_string(index=False))
+
+    if args.live_only:
+        print("\n" + "=" * 115)
+        print("  [--live-only] 已展示实盘成交记录，跳过本地模拟回测对比。")
+        print("=" * 115)
+        return 0
+
     pool_symbols = sorted({t['symbol'] for t in raw_live if t.get('symbol')})
     now_utc = datetime.now(timezone.utc)
     start_utc = now_utc - timedelta(days=args.days)
     
     bt_raw = run_matching_backtest(pool_symbols, start_utc, now_utc)
-    
-    print(f"\n>>> [1] 云端实盘最近 {len(raw_live)} 笔真实成交记录:")
-    df_live = pd.DataFrame(raw_live)
-    cols_live = [c for c in ['trade_id', 'symbol', 'side', 'entry_time', 'exit_time', 'entry_price', 'exit_price', 'pnl_pct', 'pnl'] if c in df_live.columns]
-    print(df_live[cols_live].to_string(index=False))
 
     print(f"\n>>> [2] 本地回测引擎同时间段 ({start_utc.strftime('%m-%d')} ~ {now_utc.strftime('%m-%d')}) 模拟交易 ({len(bt_raw)} 笔):")
     if bt_raw:
