@@ -23,7 +23,8 @@ related:
 
 ## 2026-09-16 轮次闭环与当前待办（Rust 执行治理收尾与云端割接就绪）
 
-- **本轮闭环 (T-70~T-72、T-55、T-42、T-45、T-46、T-64、T-18、T-19，全部 `[DONE]`)**:
+- **本轮闭环 (T-70~T-73、T-55、T-42、T-45、T-46、T-64、T-18、T-19，全部 `[DONE]`)**:
+  - **T-73 (P0)**: 阿里云端服务无缝割接与纯 Rust 单一 ELF 二进制热替换（内存 130MB → 5.4MB，一键回滚通道校验就绪）；
   - **T-70 (P2)**: 时段指纹数据源收敛与退役库清剿；
   - **T-71 (P1)**: 面包度门禁日频化升级与拉新闭环；
   - **T-72 (P0)**: Rust 实盘交易引擎 `xnlh-real` 强类型契约化落地与单一 ELF 编译交付；
@@ -34,10 +35,9 @@ related:
   - **T-64 (P3)**: 进程冷启动与请求 429 限流流控治理（指数退避与随机抖动重试）；
   - **T-18 (P2)**: ER(24) 效率比只读特征离线关联与胜率/盈亏分布报告；
   - **T-19 (P2)**: 策略适配选股评估插件化解耦（`RollingSummary` 注入 `strategy_id`、CLI 扩展 `--strategy`）。
-- **生产现态 (2026-09-16 09:50 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
+- **生产现态 (2026-09-16 14:03 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=32%，拦新开仓，持仓止盈止损照常）、生产实盘已由纯 Rust 单一 ELF 二进制（`xnlh-real`）接管运行（常驻内存 5.4MB，降幅 >95%）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
 - **本地质量门禁**: `code_check` **9/9 PASS** ｜ `cargo test` **33 passed 全绿** ｜ `compare_rust_py` **0 discrepancies** ｜ 组合回测 3 场景 **100% 同源 PASS**。
 - **当前待办 (按优先级)**:
-  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）；
   - **T-74 (P3 储备)**: 欧股/日股动态入池前置（EU/JP 信号入场窗口扩展：当宇宙实际扩充欧/日股标的时，同步在 Python 与 Rust 信号层扩展对应时段入场窗口，目前池子无 EU/JP 标的）。
 
 ---

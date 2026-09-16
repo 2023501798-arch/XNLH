@@ -49,9 +49,9 @@ def run_ssh(remote_cmd: str, timeout: int = 30):
         return False, '', f'SSH command timed out after {timeout} seconds'
 
 
-def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 120):
+def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 180):
     cmd = [
-        'scp', '-i', KEY, '-P', str(PORT),
+        'scp', '-C', '-O', '-i', KEY, '-P', str(PORT),
         '-o', 'BatchMode=yes',
         '-o', 'ConnectTimeout=15',
         local_file, f"{HOST}:{remote_dest}"
