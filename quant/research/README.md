@@ -53,7 +53,7 @@ related:
 | 位置 | 代号 | 研究方向 | 状态 | 入口文档 |
 |:---|:---|:---|:---|:---|
 | `lindongbao/` | **凛冬堡** | **中低频** —— 1H 跨截面因子 / 现役失效画像 / 门禁与配比 | 择时方向全否 · **配比方向正面** | `lindongbao/README.md` |
-| `hanging_garden/` | **空中花园** | **高频** —— HL 执行微观结构（≤$500 / ≤5 并发） | 第一轮方向性初筛全灭 · 卡缺 L2 盘口 | `hanging_garden/README.md` → `FINDINGS.md` |
+| `hanging_garden/` | **空中花园** | **高频** —— HL 执行微观结构（≤$500 / ≤5 并发） | L2 数据已落地，做市/执行线开跑 | `hanging_garden/README.md` → `FINDINGS.md` · `L2_DATA_DICT.md` |
 | 根目录 | **公共层** | 数据加载 + 标的池 / 面包度状态 | 稳定，双子只读共享 | 见下表 |
 
 ### 公共层（根目录）
@@ -62,7 +62,7 @@ related:
 |:---|:---|
 | `factor_lab.py` | `find_available_db` / `load_universe_data` / `extract_factor_series` / `calc_spearman_rank_corr` |
 | `regime_profiler.py` | `load_symbols` / `load_breadth_state` / `label_regime` |
-| `audit_probes.py` | **契约审计探针**（T-56 / R01~R07 回归护栏，**11 探针**；改动统计口径或时间戳解析后必跑） |
+| `audit_probes.py` | **契约审计探针**（T-56 / R01~R10 回归护栏，**14 探针**；改动统计口径或时间戳解析后必跑） |
 | `RESEARCH_TRIAGE_20260913.md` | **资产清点与归属台账**（全量清单 + 迁移执行记录 + 踩坑） |
 | ~~`flat_period_scan.py`~~ | ✅ **已删（2026-09-14）** —— 一次性窄幅横盘扫描，结论已归档，无任何代码引用 |
 
@@ -72,6 +72,10 @@ related:
 - 唯一跨线依赖：`lindongbao/standby_eval.py` → `hanging_garden/maker_execution_sim.py`
   （执行微观结构工具归高频线；凛冬堡侧已加 `_GARDEN` 路径显式声明）。
 - 归属判定、搬迁记录、死代码清单 → 见 `RESEARCH_TRIAGE_20260913.md`。
+- **2026-09-16 并入**：临时的 `hft_l2/`（11 脚本 + 177MB 数据）已整体并入 `hanging_garden/`。
+  数据**不是纯副本** —— 其中 20 个 `20260916_12` 分片比空中花园的更新（后者只是中途快照，
+  仅前 237 行），另有 20 个 `20260916_13` 分片为新增；已合并入 `data/l2_market/`（**+11,008 条**），
+  `l2_clean` Parquet 已重跑对齐至 1,646,904 行。
 
 ### 数据源分工（口径不同，不可混用 ⚠️）
 
@@ -114,7 +118,7 @@ related:
 | **基建** | 沙盒自检 | `selfcheck.py` | 搬迁 / 环境变更后跑 |
 | **公共层** | IC / RankIC / 分层 / 秩相关 | `factor_lab.py` | 父目录 |
 | | regime / 池子 / 面包度 | `regime_profiler.py` | 父目录 |
-| | 契约审计护栏 | `audit_probes.py` | 12 探针 |
+| | 契约审计护栏 | `audit_probes.py` | 14 探针 |
 
 ### 3.2 五关框架（沙盒内硬标准）
 
@@ -230,8 +234,8 @@ graph TD
 
 | 门禁 | 命令 | 期望 |
 |:---|:---|:---|
-| **契约审计探针** | `python quant/research/audit_probes.py` | **13/13 ✅** |
-| 凛冬堡自检 | `python quant/research/lindongbao/selfcheck.py` | 23/23 · 4/4 · 6/6 |
+| **契约审计探针** | `python quant/research/audit_probes.py` | **14/14 ✅** |
+| 凛冬堡自检 | `python quant/research/lindongbao/selfcheck.py` | 39/39 · 3/3 · 6/6 |
 | 生产全链 | `python quant/scripts/code_check.py` | 8/8 PASS |
 
 ### 变更纪律（血泪换来的）
@@ -255,6 +259,6 @@ graph TD
 # 凛冬堡（自动扫描全目录：模块导入 + 顶层脚本编译 + 跨目录依赖）
 python quant/research/lindongbao/selfcheck.py      # 期望: 23/23 | 4/4 | 6/6 → ✅
 
-# 投研契约审计探针（T-56 / R01~R07 统计与数据契约回归护栏）
-python quant/research/audit_probes.py              # 期望: 11/11 ✅ 全绿
+# 投研契约审计探针（T-56 / R01~R10 统计与数据契约回归护栏）
+python quant/research/audit_probes.py              # 期望: 14/14 ✅ 全绿
 ```

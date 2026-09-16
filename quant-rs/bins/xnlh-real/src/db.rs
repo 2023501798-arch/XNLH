@@ -214,6 +214,52 @@ mod tests {
         assert_eq!(archived_count, 1);
     }
 
+    #[test]
+    fn test_save_candles_to_alpha_os() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let db_path = std::env::temp_dir().join(format!("test_alpha_os_{}.db", nanos));
+
+        let dt = chrono::Utc::now();
+        let bars = vec![
+            quant_core::Bar {
+                symbol: "AAPL".to_string(),
+                timestamp: dt,
+                open: 150.0,
+                high: 155.0,
+                low: 149.0,
+                close: 153.0,
+                volume: 1000.0,
+            },
+            quant_core::Bar {
+                symbol: "AAPL".to_string(),
+                timestamp: dt,
+                open: 150.0,
+                high: 155.0,
+                low: 149.0,
+                close: 154.0, // Update
+                volume: 1200.0,
+            },
+        ];
+
+        let count = save_candles_to_alpha_os(&db_path, &bars).unwrap();
+        assert_eq!(count, 2);
+
+        let conn = Connection::open(&db_path).unwrap();
+        let (close, volume): (f64, f64) = conn
+            .query_row(
+                "SELECT close, volume FROM ohlcv_1h WHERE symbol = 'AAPL'",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(close, 154.0);
+        assert_eq!(volume, 1200.0);
+        let _ = std::fs::remove_file(&db_path);
+    }
+
     fn open_db_with_conn(conn: &Connection) -> Result<()> {
         conn.execute_batch(
             "CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT);
@@ -257,4 +303,48 @@ mod tests {
         )?;
         Ok(())
     }
+}
+
+pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_core::Bar]) -> Result<usize> {
+    if bars.is_empty() {
+        return Ok(0);
+    }
+    let mut conn = Connection::open(alpha_db_path)?;
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS ohlcv_1h (
+            ts TEXT,
+            symbol TEXT,
+            open REAL,
+            high REAL,
+            low REAL,
+            close REAL,
+            volume REAL,
+            PRIMARY KEY (ts, symbol)
+        );
+        CREATE INDEX IF NOT EXISTS idx_ohlcv_1h_sym_ts ON ohlcv_1h (symbol, ts);"
+    )?;
+
+    let tx = conn.transaction()?;
+    let mut count = 0;
+    {
+        let mut stmt = tx.prepare_cached(
+            "INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume)
+             VALUES (?, ?, ?, ?, ?, ?, ?)"
+        )?;
+        for bar in bars {
+            let ts_str = bar.timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
+            stmt.execute(params![
+                ts_str,
+                bar.symbol,
+                bar.open,
+                bar.high,
+                bar.low,
+                bar.close,
+                bar.volume
+            ])?;
+            count += 1;
+        }
+    }
+    tx.commit()?;
+    Ok(count)
 }

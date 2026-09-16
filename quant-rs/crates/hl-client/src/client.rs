@@ -62,6 +62,27 @@ struct HlAssetMetaItem {
     sz_decimals: u8,
 }
 
+pub fn resolve_hl_api_coin(sym: &str) -> String {
+    let upper = sym.trim().to_uppercase();
+    if upper == "SAMSUNG" || upper == "SMSN" || upper == "XYZ-SMSN" {
+        return "xyz:SMSN".to_string();
+    }
+    if upper == "SKHYNIX" || upper == "SKHX" || upper == "XYZ-SKHX" {
+        return "xyz:SKHX".to_string();
+    }
+    if upper.starts_with("XYZ-") {
+        let tail = upper.trim_start_matches("XYZ-");
+        return format!("xyz:{}", tail);
+    }
+    if upper.starts_with("xyz:") || upper.starts_with("io:") || upper.contains(':') {
+        return sym.to_string();
+    }
+    if upper == "BTC" || upper == "ETH" || upper == "SOL" {
+        return upper;
+    }
+    format!("xyz:{}", upper)
+}
+
 pub struct HlClient {
     pub config: HlConfig,
     pub info: Arc<InfoClient>,
@@ -88,22 +109,39 @@ impl HlClient {
                 .map_err(|e| anyhow!("Failed to create InfoClient: {:?}", e))?,
         );
 
-        let exchange = Arc::new(
-            ExchangeClient::new(
-                None,
-                wallet,
-                Some(base_url),
-                None,
-                config.vault_address,
-            )
+        let mut combined_meta = info
+            .meta()
             .await
-            .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?,
-        );
+            .map_err(|e| anyhow!("Failed to fetch main meta: {:?}", e))?;
 
         let http = reqwest::Client::builder()
             .timeout(Duration::from_secs(10))
             .build()
             .unwrap_or_default();
+
+        // 核心修复: 加载 'xyz' DEX (HIP-2 股票资产) 的 universe，合流进 meta 以支持杠杆与下单
+        let xyz_payload = serde_json::json!({
+            "type": "meta",
+            "dex": "xyz"
+        });
+        if let Ok(resp) = http.post(config.info_url()).json(&xyz_payload).send().await {
+            if let Ok(xyz_meta) = resp.json::<hyperliquid_rust_sdk::Meta>().await {
+                println!("[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta", xyz_meta.universe.len());
+                combined_meta.universe.extend(xyz_meta.universe);
+            }
+        }
+
+        let exchange = Arc::new(
+            ExchangeClient::new(
+                None,
+                wallet,
+                Some(base_url),
+                Some(combined_meta),
+                config.vault_address,
+            )
+            .await
+            .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?,
+        );
 
         Ok(Self {
             config,
@@ -300,8 +338,9 @@ impl HlClient {
             }),
         };
 
+        let api_name = resolve_hl_api_coin(symbol.as_str());
         let req = ClientOrderRequest {
-            asset: symbol.as_str().to_string(),
+            asset: api_name,
             is_buy: intent.is_buy,
             reduce_only: intent.reduce_only,
             limit_px,
@@ -367,8 +406,9 @@ impl HlClient {
         symbol: &Symbol,
         cloid: ClientOrderId,
     ) -> Result<CancelOutcome> {
+        let api_name = resolve_hl_api_coin(symbol.as_str());
         let req = ClientCancelRequestCloid {
-            asset: symbol.as_str().to_string(),
+            asset: api_name,
             cloid: cloid.to_uuid(),
         };
         let resp = self
@@ -411,8 +451,9 @@ impl HlClient {
 
     /// C-03: 按 oid 撤单，返回三态 CancelOutcome
     pub async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {
+        let api_name = resolve_hl_api_coin(symbol.as_str());
         let req = ClientCancelRequest {
-            asset: symbol.as_str().to_string(),
+            asset: api_name,
             oid,
         };
         let resp = self
@@ -454,9 +495,10 @@ impl HlClient {
     }
 
     pub async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
+        let api_name = resolve_hl_api_coin(symbol.as_str());
         let resp = self
             .exchange
-            .update_leverage(leverage, symbol.as_str(), is_cross, None)
+            .update_leverage(leverage, &api_name, is_cross, None)
             .await
             .map_err(|e| anyhow!("Update leverage failed for {}: {:?}", symbol, e))?;
 
@@ -477,10 +519,11 @@ impl HlClient {
         start_time_ms: i64,
         end_time_ms: i64,
     ) -> Result<Vec<Bar>> {
+        let api_coin = resolve_hl_api_coin(symbol.as_str());
         let body = CandleReqBody {
             req_type: "candleSnapshot",
             req: CandleReq {
-                coin: symbol.as_str(),
+                coin: &api_coin,
                 interval,
                 start_time: start_time_ms,
                 end_time: end_time_ms,
@@ -525,23 +568,49 @@ impl HlClient {
     }
 
     pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
-        let body = MetaReqBody { req_type: "meta" };
-        let resp = self.post_with_retry(&body).await?;
+        let mut metas = HashMap::new();
 
-        if !resp.status().is_success() {
-            return Err(anyhow!("meta request returned status: {}", resp.status()));
+        // 1. main DEX (原生 Crypto)
+        let body = MetaReqBody { req_type: "meta" };
+        if let Ok(resp) = self.post_with_retry(&body).await {
+            if resp.status().is_success() {
+                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
+                    for item in meta_resp.universe {
+                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
+                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
+                        metas.insert(item.name, meta);
+                    }
+                }
+            }
         }
 
-        let meta_resp: HlMetaResponse = resp
-            .json()
-            .await
-            .map_err(|e| anyhow!("Failed to deserialize meta response: {}", e))?;
+        // 2. xyz DEX (HIP-2 美股与创新区资产)
+        let xyz_body = serde_json::json!({
+            "type": "meta",
+            "dex": "xyz"
+        });
+        if let Ok(resp) = self.post_with_retry(&xyz_body).await {
+            if resp.status().is_success() {
+                if let Ok(meta_resp) = resp.json::<HlMetaResponse>().await {
+                    for item in meta_resp.universe {
+                        let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
+                        let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
+                        let full_name = item.name.clone(); // 如 "xyz:KORU"
+                        let clean_name = item.name.trim_start_matches("xyz:").to_string(); // 如 "KORU"
+                        let hip2_name = format!("XYZ-{}", clean_name); // 如 "XYZ-KORU"
 
-        let mut metas = HashMap::with_capacity(meta_resp.universe.len());
-        for item in meta_resp.universe {
-            let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
-            let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
-            metas.insert(item.name, meta);
+                        metas.insert(full_name, meta);
+                        metas.insert(clean_name.clone(), meta);
+                        metas.insert(hip2_name, meta);
+
+                        if clean_name == "SMSN" {
+                            metas.insert("SAMSUNG".to_string(), meta);
+                        } else if clean_name == "SKHX" {
+                            metas.insert("SKHYNIX".to_string(), meta);
+                        }
+                    }
+                }
+            }
         }
 
         Ok(metas)

@@ -7,6 +7,7 @@ mod gate;
 mod lock;
 mod pool;
 
+use chrono::{Timelike, Utc};
 use clap::Parser;
 use config::{calculate_params_hash, AppConfig};
 use engine::RealTradingEngine;
@@ -15,7 +16,7 @@ use lock::ProcessLock;
 use pool::SqliteUniversePool;
 use signal_builder::{BreakoutFactor, SignalFactor};
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tokio::time::sleep;
 
 #[derive(Parser, Debug)]
@@ -108,22 +109,52 @@ async fn main() -> anyhow::Result<()> {
 async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     mut engine: RealTradingEngine<B, F, P>,
     once: bool,
-    poll_interval_secs: u64,
+    _poll_interval_secs: u64,
 ) -> anyhow::Result<()> {
-    println!("[Loop] Engine successfully initialized. Entering main event loop.");
+    println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
 
-    loop {
-        if let Err(e) = engine.run_cycle().await {
-            eprintln!("[Cycle] Error during cycle: {}", e);
-        }
-
-        if once {
-            println!("[Loop] Run-once flag active. Exiting.");
-            break;
-        }
-
-        sleep(Duration::from_secs(poll_interval_secs)).await;
+    // 0. 启动时强制执行一次完整周期 (保证 boot 即同步 alpha_os.db K 线并校验状态)
+    let boot_time = Utc::now();
+    println!("[Boot] Running initial cycle to synchronize candles and check state at {}", boot_time.format("%Y-%m-%d %H:%M:%S UTC"));
+    if let Err(e) = engine.run_cycle().await {
+        eprintln!("[Boot] Initial cycle warning: {}", e);
     }
 
-    Ok(())
+    if once {
+        println!("[Loop] Run-once flag active. Exiting.");
+        return Ok(());
+    }
+
+    let mut last_hour_synced = boot_time.hour();
+    let mut last_equity_record = Instant::now();
+
+    // 常驻事件循环: 2 秒极速出场风控 + UTC 整点精准唤醒落库与入场
+    loop {
+        let now = Utc::now();
+        let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
+
+        // 1. 高频出场风控 (2s 巡检, 有持仓打穿止损/止盈线毫秒级平仓)
+        if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
+            eprintln!("[Risk] Error during exit risk evaluation: {}", e);
+        }
+        if need_record_equity {
+            last_equity_record = Instant::now();
+        }
+
+        // 2. UTC 整点精准事件驱动 (整点 00:01 ~ 00:30 秒内触发，且本小时未执行过)
+        let current_hour = now.hour();
+        if current_hour != last_hour_synced && now.minute() == 0 && now.second() >= 1 {
+            println!(
+                "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
+                now.format("%Y-%m-%d %H:%M:%S")
+            );
+            last_hour_synced = current_hour;
+            if let Err(e) = engine.sync_candles_and_evaluate_entries(now).await {
+                eprintln!("[Hourly Trigger] Error during hourly cycle: {}", e);
+            }
+        }
+
+        sleep(Duration::from_secs(2)).await;
+    }
 }
+

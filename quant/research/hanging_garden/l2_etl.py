@@ -6,7 +6,7 @@
 把 `data/l2_market/` 的 1,620 个 .jsonl.gz 展平成 Parquet, 按标的 hive 分区。
 
 **诊断前置** (`clean_l2.py`, 2026-09-16):
-    1,635,896 条中 12 项检查全零 (JSON/字段/结构/交叉/价格/mid/sp_bps/单调/重复/标的/档位)
+    1,646,904 条中 13 项检查全零 (JSON/字段/结构/交叉/价格/档位/mid/sp_bps/单调/重复/标的/文件读取)
     仅两类边界问题:
       · bad_size         994 条 (0.0608%)  best 档挂单量为 0   → 标记列
       · ts_out_of_shard  876 条 (0.0535%)  ts 落在分片小时窗外 → 按 ts 重新分桶即可
@@ -45,7 +45,10 @@ SRC = _HERE / "data" / "l2_market"
 NORM = _HERE / "data" / ".l2_norm"
 DST = _HERE / "data" / "l2_clean"
 
-_EXPECT_TOTAL = 1_635_896          # clean_l2.py 实测 (python 逐行计数)
+_EXPECT_TOTAL = 1_646_904          # clean_l2.py 实测 (python 逐行计数)
+# 2026-09-16: 1,635,896 → 1,646,904 —— hft_l2/ 并入时带回 20 个更完整的
+# 20260916_12 分片 (旧为中途快照, 仅前 237 行) + 20 个新增 20260916_13 分片。
+# 归一化(Python 逐行)与 DuckDB 两个独立读取器均得此数。
 
 _FLATTEN = """
 SELECT

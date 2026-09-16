@@ -26,6 +26,7 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub sltp: RustSLTPEngine,
     pub metas: HashMap<String, AssetMeta>,
     pub active_pool: Vec<String>,
+    pub alpha_db_path: std::path::PathBuf,
     pub dry_run: bool,
 }
 
@@ -109,14 +110,88 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             sltp,
             metas,
             active_pool,
+            alpha_db_path: cfg.alpha_db_path.clone(),
             dry_run: cfg.dry_run,
         })
     }
 
     pub async fn run_cycle(&mut self) -> Result<()> {
         let now = Utc::now();
+        self.evaluate_exits_and_risk(now, true).await?;
+        self.sync_candles_and_evaluate_entries(now).await?;
+        Ok(())
+    }
+
+    pub async fn evaluate_exits_and_risk(
+        &mut self,
+        now: DateTime<Utc>,
+        record_equity: bool,
+    ) -> Result<()> {
+        let positions = self.broker.get_positions().await?;
+        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+
+        if !positions.is_empty() {
+            self.evaluate_exits(&positions, &mids, now).await?;
+        }
+
+        if record_equity {
+            let equity = self.broker.get_equity().await?;
+            let current_equity = equity.account_value;
+            let active_pos_count = positions.len();
+
+            let eq_record = EquityRecord {
+                ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                equity: current_equity,
+                capital: current_equity,
+                positions: active_pos_count as i64,
+            };
+            let _ = eq_record.insert(&self.conn);
+            let _ = set_shadow_float(&self.conn, "capital", current_equity);
+
+            let mut total_notional = 0.0;
+            let mut snapshots = Vec::new();
+            for p in &positions {
+                let sym = p.symbol.as_str();
+                let mark = mids
+                    .get(sym)
+                    .copied()
+                    .or(p.entry_price)
+                    .map(|pr| pr.as_f64())
+                    .unwrap_or(100.0);
+                let notional = p.size.abs() * mark;
+                total_notional += notional;
+                let notional_pct = if current_equity > 0.0 { notional / current_equity } else { 0.0 };
+                snapshots.push(db::PositionSnapshot {
+                    ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    symbol: sym.to_string(),
+                    size: p.size,
+                    entry_price: p.entry_price.map(|ep| ep.as_f64()).unwrap_or(mark),
+                    mark_price: mark,
+                    notional,
+                    notional_pct,
+                    equity: current_equity,
+                });
+            }
+            if !snapshots.is_empty() {
+                let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+            }
+            let exposure_pct = if current_equity > 0.0 { (total_notional / current_equity) * 100.0 } else { 0.0 };
+            let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
+
+            let _ = self.breaker.check_and_update(&self.conn, current_equity, now)?;
+
+            println!(
+                "[Heartbeat] Equity: ${:.2} | Margin: ${:.2} | Positions: {} | Exposure: {:.1}%",
+                current_equity, equity.total_margin_used, active_pos_count, exposure_pct
+            );
+        }
+
+        Ok(())
+    }
+
+    pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
-        println!("\n[Cycle] === Heartbeat at {} ===", now_str);
+        println!("\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===", now_str);
 
         // 0. 动态检查选股池轮换 (UniversePool 接口)
         if let Ok(fresh_pool) = self.pool.load_symbols(&self.conn, false) {
@@ -129,65 +204,43 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         }
 
-        // 1. 同步当前净值与记录快照
-        let equity = self.broker.get_equity().await?;
-        let current_equity = equity.account_value;
-        let positions = self.broker.get_positions().await?;
-        let active_pos_count = positions.len();
+        // 1. 并发/逐一拉取池内标的最近 72 小时 1H K 线并写入 alpha_os.db (核心保鲜)
+        let end_ms = now.timestamp_millis();
+        let start_ms = end_ms - (72 * 3600 * 1000);
+        let mut pool_bars: HashMap<String, Vec<quant_core::Bar>> = HashMap::new();
+        let mut all_bars_to_sync: Vec<quant_core::Bar> = Vec::new();
 
-        let eq_record = EquityRecord {
-            ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-            equity: current_equity,
-            capital: current_equity,
-            positions: active_pos_count as i64,
-        };
-        let _ = eq_record.insert(&self.conn);
-        let _ = set_shadow_float(&self.conn, "capital", current_equity);
-
-        // 2. 获取实时行情并计算真实名义敞口快照 (T-45)
-        let mids = self.broker.get_all_mids().await.unwrap_or_default();
-        let mut total_notional = 0.0;
-        let mut snapshots = Vec::new();
-        for p in &positions {
-            let sym = p.symbol.as_str();
-            let mark = mids
-                .get(sym)
-                .copied()
-                .or(p.entry_price)
-                .map(|pr| pr.as_f64())
-                .unwrap_or(100.0);
-            let notional = p.size.abs() * mark;
-            total_notional += notional;
-            let notional_pct = if current_equity > 0.0 { notional / current_equity } else { 0.0 };
-            snapshots.push(db::PositionSnapshot {
-                ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                symbol: sym.to_string(),
-                size: p.size,
-                entry_price: p.entry_price.map(|ep| ep.as_f64()).unwrap_or(mark),
-                mark_price: mark,
-                notional,
-                notional_pct,
-                equity: current_equity,
-            });
+        for sym in &self.active_pool {
+            let symbol = Symbol::new(sym);
+            match self.broker.get_candles(&symbol, "1h", start_ms, end_ms).await {
+                Ok(b) if !b.is_empty() => {
+                    all_bars_to_sync.extend(b.clone());
+                    pool_bars.insert(sym.clone(), b);
+                }
+                Ok(_) => {
+                    eprintln!("[FeedSync] Warning: 0 candles returned for {}", sym);
+                }
+                Err(e) => {
+                    eprintln!("[FeedSync] Failed to fetch candles for {}: {}", sym, e);
+                }
+            }
         }
-        if !snapshots.is_empty() {
-            let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+
+        if !all_bars_to_sync.is_empty() {
+            match db::save_candles_to_alpha_os(&self.alpha_db_path, &all_bars_to_sync) {
+                Ok(cnt) => {
+                    println!(
+                        "[FeedSync] Successfully synced {} bars to alpha_os.db for {:?}",
+                        cnt, self.active_pool
+                    );
+                }
+                Err(e) => {
+                    eprintln!("[FeedSync] Error saving candles to alpha_os.db: {}", e);
+                }
+            }
         }
-        let exposure_pct = if current_equity > 0.0 { (total_notional / current_equity) * 100.0 } else { 0.0 };
-        let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
 
-        println!(
-            "[Cycle] Equity: ${:.2} | Margin: ${:.2} | Open Positions: {} | Exposure: {:.1}%",
-            current_equity, equity.total_margin_used, active_pos_count, exposure_pct
-        );
-
-        // 3. 检查断路器熔断
-        let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
-
-        // 4. 出场判定与平仓执行 (持仓照管不受门禁影响, 独立执行)
-        self.evaluate_exits(&positions, &mids, now).await?;
-
-        // 4. 安全门判定 (面包度硬门禁, fail-closed)
+        // 2. 检查大盘硬门禁 (Breadth Gate, fail-closed)
         let gate_res = check_breadth_gate(&self.conn);
         let gate_open = match gate_res {
             Ok(GateDecision::Open) => true,
@@ -201,25 +254,34 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         };
 
+        if !gate_open {
+            return Ok(());
+        }
+
+        // 3. 检查断路器熔断
+        let equity = self.broker.get_equity().await?;
+        let current_equity = equity.account_value;
+        let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
         if !breaker_allowed {
             println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
             return Ok(());
         }
 
-        if !gate_open {
-            return Ok(());
-        }
-
-        // 5. 开仓判定与执行 (基于可插拔 SignalFactor 接口)
-        if active_pos_count >= MAX_POSITIONS {
+        // 4. 检查当前持仓
+        let positions = self.broker.get_positions().await?;
+        if positions.len() >= MAX_POSITIONS {
             println!("[Engine] Max concurrent positions ({}) reached. Skip opening.", MAX_POSITIONS);
             return Ok(());
         }
 
-        self.evaluate_entries(&positions, &mids, current_equity, now).await?;
+        let mids = self.broker.get_all_mids().await.unwrap_or_default();
+
+        // 5. 开仓判定与执行
+        self.evaluate_entries(&positions, &mids, current_equity, now, &pool_bars).await?;
 
         Ok(())
     }
+
 
     async fn evaluate_exits(
         &mut self,
@@ -409,6 +471,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         mids: &HashMap<String, Price>,
         equity: f64,
         now: DateTime<Utc>,
+        pool_bars: &HashMap<String, Vec<quant_core::Bar>>,
     ) -> Result<()> {
         let held_symbols: Vec<String> = current_positions.iter().map(|p| p.symbol.as_str().to_string()).collect();
         let today_period = format!("{}-d", now.format("%Y-%m-%d"));
@@ -431,16 +494,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
 
             let symbol = Symbol::new(sym);
-            let end_ms = now.timestamp_millis();
-            let start_ms = end_ms - (40 * 3600 * 1000);
-            let bars = match self.broker.get_candles(&symbol, "1h", start_ms, end_ms).await {
-                Ok(b) if b.len() >= 10 => b,
-                Ok(_) => {
+            let bars = match pool_bars.get(sym) {
+                Some(b) if b.len() >= 10 => b,
+                _ => {
                     println!("[Entry] Insufficient candles for {}. Skip.", sym);
-                    continue;
-                }
-                Err(e) => {
-                    eprintln!("[Entry] Failed to fetch candles for {}: {}", sym, e);
                     continue;
                 }
             };

@@ -46,6 +46,7 @@ pub fn calculate_params_hash() -> String {
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub data_dir: PathBuf,
+    pub alpha_db_path: PathBuf,
     pub poll_interval_secs: u64,
     pub allow_default_pool: bool,
     pub dry_run: bool,
@@ -69,6 +70,10 @@ impl AppConfig {
             });
         let _ = fs::create_dir_all(&data_dir);
 
+        let alpha_db_path = env::var("XNLH_ALPHA_DB")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| data_dir.join("alpha_os.db"));
+
         let poll_interval_secs = env::var("POLL_INTERVAL_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
@@ -84,6 +89,7 @@ impl AppConfig {
 
         Self {
             data_dir,
+            alpha_db_path,
             poll_interval_secs,
             allow_default_pool,
             dry_run,

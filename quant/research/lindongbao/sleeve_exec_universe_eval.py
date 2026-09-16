@@ -74,7 +74,7 @@ def daily_perf(r, ann=251):
     r = r.fillna(0.0)
     if len(r) < 60:
         return None
-    eq = (1 + r).cumprod()
+    eq = pd.Series(np.insert((1 + r).cumprod().to_numpy(), 0, 1.0))   # [R07]
     yrs = len(r) / ann
     return dict(cagr=float(eq.iloc[-1] ** (1 / max(yrs, 1e-9)) - 1),
                 vol=float(r.std() * np.sqrt(ann)),

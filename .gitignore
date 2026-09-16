@@ -23,6 +23,7 @@ __pycache__/
 quant/data/oi_full/
 quant/data/market_data/
 quant/data/backup/
+data/
 data/backup/
 data/backups/
 options/data/
