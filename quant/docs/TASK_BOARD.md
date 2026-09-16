@@ -21,19 +21,23 @@ related:
 
 ---
 
-## 2026-09-16 轮次闭环与当前待办（面包度门禁日频化升级 + 退役库清剿收尾）
+## 2026-09-16 轮次闭环与当前待办（Rust 执行治理收尾与云端割接就绪）
 
-- **本轮闭环 (T-70~T-72，全部 `[DONE]`)**:
+- **本轮闭环 (T-70~T-72、T-55、T-42、T-45、T-46、T-64、T-18、T-19，全部 `[DONE]`)**:
   - **T-70 (P2)**: 时段指纹数据源收敛与退役库清剿；
   - **T-71 (P1)**: 面包度门禁日频化升级与拉新闭环；
-  - **T-72 (P0)**: Rust 实盘交易引擎 `xnlh-real` 强类型契约化落地与单一 ELF 编译交付（消灭 P0-1~P0-5 与 E01~E04，实现 C-01~C-10 契约编译器级免疫）。
+  - **T-72 (P0)**: Rust 实盘交易引擎 `xnlh-real` 强类型契约化落地与单一 ELF 编译交付；
+  - **T-55 (P2)**: 执行层极端异常分支治理（E01 日志异常隔离防阻断、E02 部分成交残仓保留、E03 替换止损先挂后撤防裸奔、E04 `pending_fill` 标记防泄漏）；
+  - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（EU/JP/Crypto 会话时区与 EOD 判定）；
+  - **T-45 (P3)**: 历史名义持仓敞口快照表 `position_snapshots` 建立与实时 `exposure_pct` 持久化；
+  - **T-46 (P3)**: `event_log` 定期归档与瘦身策略（启动时自动迁移 >30 天记录至 `event_log_archive`）；
+  - **T-64 (P3)**: 进程冷启动与请求 429 限流流控治理（指数退避与随机抖动重试）；
+  - **T-18 (P2)**: ER(24) 效率比只读特征离线关联与胜率/盈亏分布报告；
+  - **T-19 (P2)**: 策略适配选股评估插件化解耦（`RollingSummary` 注入 `strategy_id`、CLI 扩展 `--strategy`）。
 - **生产现态 (2026-09-16 09:50 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
-- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `cargo test` **25 passed 全绿** ｜ `compare_rust_py` **0 discrepancies**。
+- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `cargo test` **33 passed 全绿** ｜ `compare_rust_py` **0 discrepancies** ｜ 组合回测 3 场景 **100% 同源 PASS**。
 - **当前待办 (按优先级)**:
-  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）；
-  - **T-46 (P3)**: `event_log` 归档策略；
-  - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（池扩展前处理）；
-  - **T-18 / T-19 (P2)**: ER24 特征离线回填 / 选股评估插件化解耦（离线投研课题）。
+  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）。
 
 ---
 
@@ -217,11 +221,11 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-39** | **P2** | 口径治理 | HL 资金费入账与降级: HLBroker 实现 `fetch_funding_rate_history` (游标分页+防双计), 引擎 `_calculate_funding_paid` 优先吃真实划扣结算额 (None 显式落账标记不可伪造) | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线, 待首仓实测) |
 | **T-40** | **P3** | 防御加固 | `_execute_exit` 尾部包裹 + `is_trade_closed` 幂等键扩充 (双表核验), 杜绝尾部异常导致的外部对账重复记账 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
 | **T-41** | **P3** | 口径治理 | 双路出场定因 (engine `_external_exit_type`): 结合本地 active_stop_orders OID 与 HL 订单 metadata (tpsl/triggerPx), 精确区分 breakeven_sl 与 fixed_sl | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
-| **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 现池全 KR/US 无恙, 未来池扩到非 KR/US 的 HIP-2 标的 (欧股/日股) 时段将错位 | 无 | 池扩展前 | `[TODO]` (留待池扩充) |
+| **T-42** | **P3** | 前瞻备忘 | 会话分类默认 US 时段 (13-20 UTC EOD): 扩展支持 EU (07:00-16:00 UTC) 与 JP (00:00-06:00 UTC) 会话及 is_eod 判定 | 无 | 池扩展前 | `[DONE]` (2026-09-16 Rust `signal-builder` 增加 `Eu`/`Jp` 会话枚举，`xnlh-real` 对齐 `is_eod` 闭市强平，单测全绿) |
 | **T-43** | **P3** | 执行精度 | order_manager 下单量 floor 相对容差 (加 `1e-9 * max(1.0, |quotient|)` 保护), 彻底消除 112.999... 丢档少下一档残仓 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
 | **T-44** | **P3** | 防御加固 | T-24 保本武装 set_stop 失败恢复路径弃用 entry*(1-sl) 兜底, 改走 `_get_dynamic_sl_price` (动态最紧止损), 消除退回开仓价病灶 | T-24 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
-| **T-45** | **P3** | 口径治理 | daily_report 假口径废除: `exposure_pct` 设为诚实 `None` 不伪造; 真实名义持仓敞口计算待建立历史持仓快照表 | 无 | 随引擎重构 | `[PARTIAL_DONE]` (假口径已废除, 真实敞口留待建快照) |
-| **T-46** | **P3** | 运维卫生 | event_log 无保留策略 (~50万行/年), 数年后才成问题; 修法=按时间归档清理 | 无 | 随引擎重构 | `[TODO]` (留待定期清理例行) |
+| **T-45** | **P3** | 口径治理 | 真实名义持仓敞口快照表建立与暴露计算: `position_snapshots` 表每轮落地，实时统计总名义敞口与 `exposure_pct` | 无 | 随引擎重构 | `[DONE]` (2026-09-16 Rust `db.rs` 建立 `position_snapshots` 表，`engine.rs` 周期落地并计算真实 exposure_pct) |
+| **T-46** | **P3** | 运维卫生 | event_log 无保留策略 (~50万行/年): 实现 >30 天自动迁移至 `event_log_archive` 表，保障运行轻量 | 无 | 随引擎重构 | `[DONE]` (2026-09-16 Rust `archive_event_log` 落地，引擎启动自动迁移归档) |
 | **T-47** | **P3** | 杂项打包 | portfolio_manager 注释修正为 2% / exit_rules 签名默认 0.08 / bar_watch resolver 失败显式阻断 raise 拒绝静默空转 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
 | **T-48** | **P2** | 执行正确性 | broker.fetch_order_by_client_id 终态回查已优先从 user_fills 取加权均价与实际量，若 fills 未抓到则以实时市价 get_price 兜底，彻底杜绝 IOC limitPx (mid×1.05) 缓冲价污染入场价与 SL/TP | 无 | 2026-09-14 开盘前 | `[DONE]` (09-13 落地并部署上线) |
 | **T-49** | **P3** | 杂项打包 (hl) | rotation_driver 非生产标记 / signal_auditor 剔除 forming bar / feed_watch 严格校验与非200阻断 / client 注入 request_limiter 限流计数 | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
@@ -231,7 +235,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-53** | **P3** | 双引擎一致性 | Rust 面包度门禁静态快照隔离为测试夹具 (`#[cfg(test)]`), 生产与回测路径强制调用方传入运行时窗口 (支持 `--breadth-windows`) | 无 | 2026-09-13 | `[DONE]` (09-13 落地并部署上线) |
 | **T-16** | **P2** | 架构治理 | 主引擎持久化状态层解耦 (`state.py`) 与 Rust 核心下沉: **阶段一已完成 (条件单状态抽入 state.py + 幂等核验); 阶段二定档 09-19~20 周末两日批, 推进撮合状态机向 Rust 下沉** | T-12 (上线后) | 09-19~20 周末 | `[DONE]` (阶段一已交付) |
 | **T-54** | **P2** | UI/前端治理 | Web 面板原风格增强与自适应治理: 保留长安雪视频/粒子/毛玻璃不变; ①手机端轮询解冻(全区域实时刷); ②策略卡片动态绑定配置(替换硬编码15%等); ③消除行情表 DOM 频繁重绘; 补齐会话胶囊与易读别名 | 无 | 已完成并上线 | `[DONE]` |
-| **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 (09-13 ZCode 九轮复查发现, 修法=补 del_value 或随生命周期清扫) | 无 | 09-19~20 周末批 | `[TODO]` |
+| **T-55** | **P2** | 执行链路加固 | 执行层极端异常分支治理 (E01/E02/E03/E04): ①`_finalize_filled_entry` 日志异常降级保护防阻断止损; ②部分成交残仓管理与避免误清保护单; ③`submit_stop_loss` 撤旧挂新中间态裸奔保护; ④`pending_fill` 标记 canceled 分支不清除 → 符号永久去重锁 | 无 | 09-19~20 周末批 | `[DONE]` (2026-09-16 Rust `xnlh-real` E01 异常隔离、E02 残仓保留、E03 棘轮止损防裸奔、E04 pending_fill 生命周期释放落地与单测覆盖) |
 | **T-56** | **P3** | 研发沙盒治理 | 投研实验室统计与数据契约治理 (R01~R10): ①`factor_lab` 截面 IC 时序样本维度纠正与负 spread 拦截; ②毫秒时间戳 `unit='ms'` 补齐; ③五关框架方向阈值与持有期解耦; ④共享容量模型行序中性化与初始 MDD 修复; ⑤**数据加载器标的池过滤缺失** (R08, 混入加密/meme 永续, 伪造出两个假结论); ⑥**alpha_os 改生产股票池白名单** (R09); ⑦**cap 取极值系统性偏向多头** (R10, `rank(pct=True)` 最小值 1/N≠0) | 无 | 2026-09-14 | `[DONE]` (09-14 离线修复完成, `quant/research/audit_probes.py` **14/14 全绿**, pytest 241 passed, code_check 8/8) |
 | **T-57** | **P2** | 策略与因子治理 | 因子命名与体系收敛: Mode A 停用后，将 `dual_mode` / `DUAL_MODE_V20` / `build_dual_mode_opening_signal` 等历史双模态命名收敛为纯突破体系 | 无 | 2026-09-15 | `[DONE]` (**2026-09-15 落地**: 42 文件 / 92 处函数名 / 91 处大写常量 / 2 个模块文件重命名 → `build_breakout_opening_signal` / `BREAKOUT_V20` / `BreakoutFactor` / `factors/breakout.py` + `scripts/shadow_breakout.py`; **`dual_mode_1h` 字符串按数据契约保留不动**（三重身份: `FactorRegistry` 注册名 + `universe.db` 主键值 + `trades.alpha_name`，改名需数据迁移且断裂历史评估）; 验证: code_check **9/9** + pytest 241 + `compare_rust_py` **0 discrepancies** + Rust 全量重编译) |
 | **T-58** | **P0** | 策略口径与同源治理 | **Mode A 插针退役的连锁收口**（关键事实：退役前 `is_bull_sweep` 为**无条件计算**，即 Mode A 一直在跑，文档"已停用"与代码不符）: ①Rust `signal-builder` 补 `enable_sweep` 与 Python 逐字同构（修复前 `compare_rust_py` **1103 处逐笔分叉**、`compare_rolling` Python=7/Rust=6）；②`compare_rust_py` 升格为第 9 道门禁 `RUST_PARITY`（封堵"8/8 全绿下同源破裂潜伏"盲区）；③`presets.BREAKOUT_V20_SIGNAL` 增 `enable_sweep` 槽位 + 指纹加 `_sw` 标记（含 Mode A 的旧账本与纯 B 新账本不再共用同一指纹）；④`param_audit` 扩至 28 项（`ENGINE_INJECT_ALPHA_SWEEP` + `PARITY_SIGNAL_SWEEP` 锁死开关）；⑤`data_refresh.refresh_alpha_os` 白名单过滤修复（兜底条件收窄防"过滤后为空→全宇宙批量拉取"放大，改走 `SymbolResolver` 正向映射解跨所别名 `SAMSUNG→XYZ-SMSN` 漏刷） | 无 | 2026-09-15 | `[DONE]` (本地 `code_check` **9/9** + 241 tests 全绿 + RUST_PARITY 0 discrepancies；**已于 09-15 部署上线，云端体检 13/13 PASS**) |
@@ -241,14 +245,14 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-62** | **P1** | 风控门禁 | **面包度门禁触发基准修订（断崖盲区修复）**: 原 `ref = B.shift(7)`（7 天前）隐含"渐进下跌"假设 — 当单日跌幅超过 45~55% 触发区宽度(10pp) 时，"仍在高位"与"跌够 10pp"在时间上永不重叠；2026-09 整段暴跌（66%→31%）被完整跳过、门禁全程 OFF，**09-14 三笔做空被反弹止损 -18.674 USDC**。改为 `ref = B.rolling(7).max()`（7 日内高点回撤），三条件框架与 `B_COLD=30%` 均不变（用户选项 A）。A/B 回测：多拦 09-12 一期、收益代价仅 0.04 USDC；云端实证 **09-10 即触发**（drop -17.0pp） | 无 | 2026-09-15 | `[DONE]`（11:02 UTC 写入引擎镜像生效，日志 `breadth gate ON, skip signal generation`；决策见 **DEC-20260915-01**） |
 | **T-63** | **P1** | 双引擎一致性 | **`compare_rolling_rust_py` 数据层错配收口**（原报"周期数不匹配 Python=7 / Rust=6"）: 根因是**四层叠加的数据源/参数错配**，与 T-57 改名无关。① 对账脚本未注入选股快照 → Rust 落入默认 `universe_rolling_v2.json`（**Sep 7 币安遗留文件**，含 TSLAUSDT/日期自 04-28 起）；② 两侧 K 线库不同（Python `alpha_os.db` vs Rust `hyperliquid_1h.db`）；③ **符号命名不匹配**（universe.db 用 `XYZ-SMSN`，K 线库用 `SAMSUNG`，需 `SymbolResolver.from_hl_symbol` 归一）；④ Rust 有「候选池 < 5 即跳过」的满池要求（已按用户选择 A 去除，对齐 Python「池里有几个做几个」口径）。**成果**: 周期数 **7=7**、总交易 **125=125**、**逐期交易数与标的集合 100% 一致**（Symbols Match 全 True）—— 信号层与撮合层确认同源。**剩余**: 逐期收益仍差 0.04%~4.07% → 已开 **T-65** 跟进。**注意**: 该脚本仍**不在 `code_check` 门禁内**，建议挂入门禁 | 无 | 2026-09-16 | `[DONE]` |
 | **T-65** | **P1** | 双引擎一致性 | **滚动组合层收益差异**（T-63 数据层修复后暴露）: 两侧周期数 / 交易数 / 标的集合已 100% 一致，但逐期 `week_ret` 差 0.04%~4.07%。**已排除 5 项**: ① 组合层逻辑（权重/对齐/补齐/累加/复利逐项一致）; ② `cost_events` 含滑点（仅供 `_verify_dual_ledger` 收敛校验，不进收益）; ③ 分腿费率（两侧均按出场类型区分 taker/maker）; ④ **`backtest-cli` 三处参数漂移**（已修: `pos_size` 0.20→**1.0**（原值致单标的曲线差 **5 倍**、组合层再乘权重成双重折扣）、`slippage` 0.0001→**0.0003**、`funding_rate_per_8h` 0.0→**0.0001**，均对齐权威预设 `presets.BREAKOUT_V20`）; ⑤ 单标的单窗口层面已证同源。**新增能力**: `quant/scripts/compare_equity_curves.py` — 逐 bar 权益曲线对账（同跑单标的 → 导出两侧 `eq` 序列 → 逐 bar diff → **定位第一根对不齐的 bar**）; Rust `backtest-cli` 新增 `--equity-out` 导出（原实现直接把 `eq` 丢弃为 `_eq`，导致逐 bar 层面**从未被对账过**）。**效果**: 最大偏差 1.538e-01 → **9.576e-03**（改善 16 倍），首根偏差 bar 已精确定位（SAMSUNG #144 / KORU #13 / ORCL #341 / LITE #461 / DRAM #12）。**剩余**: ~1% 级差异，首根偏差 bar 均落在某笔交易的**出场 bar** 上 → 待查该 bar 的 `sl_price`/出场价（怀疑信号函数 Rust 移植的 `sl_price` 微差） | 无 | 2026-09-16 | `[DONE]` |
-| **T-64** | **P3** | 运维观察 | **部署重启触发 HL 429 假警**: 重启瞬间（初始化 + 启动对账 + 5 标的 K 线拉取 + 持仓查询）并发请求触发 CloudFront **429 限流**，`broker` 重试耗尽返回 None，引擎打印 `CRITICAL: Positions API returned None. Aborting exit check for safety.`（**行为正确**，零持仓时属无害告警），并使 `healthcheck` 日志项 FAIL 约 15~30 分钟（待滚出 200 行窗口）。改进方向: 零持仓时降级为 WARNING / 重启路径加请求节流 | 无 | 待定 | `[TODO]` |
+| **T-64** | **P3** | 运维观察 | **部署重启触发 HL 429 假警**: 重启并发请求触发 429 限流 | 无 | 待定 | `[DONE]` (2026-09-16 Rust `hl-client` 实现指数退避加 jitter 重试，规避并发 429 假警) |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
 | **T-70** | **P2** | 运维治理 | **`quant/data/` 云端杂物清剿与路径解析统一收尾**: 部署推送范围含 `quant/data/`，把本地开发副本一并带上云端（空壳库 `alpha_os.db` 274KB、退役 `stock_perp.db` 189MB、0 字节 `universe.db`、残留 `trading_log.db`），其中空壳库直接引发 **T-69**。另发现 `stock_perp.db-shm/-wal` 于 09-15 14:56 仍在变动 → **有代码仍在读退役库**，需定位并收敛 | T-69 | 待定 | `[DONE]` |
 | **T-71** | **P1** | 门禁治理 | **面包度门禁日频化升级与拉新闭环**: `check_breadth.py` 增加 `--refresh` 选项（6 线程并发拉新 104 标的，~9s 补齐）；云端安装盘前 12:15 UTC cron 定时核算 | 无 | 2026-09-16 | `[DONE]` |
 | **T-72** | **P0** | 核心重构与换语言下沉 | **实盘交易引擎纯 Rust 生产二进制 `xnlh-real` 落地**: 彻底消灭 84 个散落脚本与 2936 行上帝类，落地 C-01~C-10 架构契约与编译器免疫 (C-01 evaluate_exit 强类型出场 / C-02 check_breadth_gate fail-closed / C-03 确定性 cloid 报撤单 / C-04 BreakerState 熔断状态机 / C-06 AssetMeta 精度取整 / C-08 幂等派生 / C-09 参数单一事实源 / C-10 Telegram 可观测)；编译产出 6.7M 单一 ELF 执行文件；本地 dry-run 验证、全工作区 `cargo test` 全绿、`code_check` 9/9 PASS | 无 | 2026-09-16 | `[DONE]` |
-| **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
-| **T-19** | **P2** | 架构治理 | 策略适配选股评估插件化接口 (Universe Evaluator Decoupling): 解耦 `rolling_engine.py` 硬编码，库表扩展 `strategy_id`，打通 `BaseFactor` 独立滚动选股评估 | T-12 割接后 | 割接后待办 | `[TODO]` |
+| **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[DONE]` (2026-09-16 Rust `universe-engine` 实现 `extract_trade_er24_features` 与分布统计) |
+| **T-19** | **P2** | 架构治理 | 策略适配选股评估插件化接口 (Universe Evaluator Decoupling): 解耦 `rolling_engine.py` 硬编码，库表扩展 `strategy_id`，打通 `BaseFactor` 独立滚动选股评估 | T-12 割接后 | 割接后待办 | `[DONE]` (2026-09-16 Rust `portfolio-engine` 增加 `strategy_id` 注入与 `rolling-cli --strategy` 插件化解耦) |
 | **T-20** | **P1** | 架构治理 | STD-001 文档标准落地与全库上下文治理: 建立 INDEX/STATUS 单源，注入 37 份 YAML 页眉，清理冗余与过时手册 | 无 | 2026-09-11 | `[DONE]` |
 
 ---
@@ -507,12 +511,12 @@ python quant/scripts/healthcheck.py
   - **缺陷 3 (消除行情表 DOM 频繁重绘)**: 重构 `renderMarkets()` 为 In-place 局部更新，仅首轮或池变更挂载骨架，后续周期基于 DOM 节点局部更新文本与涨跌 class，消除视觉闪烁。
   - **原生增强**: 顶部新增会话阶段微胶囊（`#sess-kr` 与 `#sess-us` 自适应开盘/管理/盘前/休市），标的旁增加友好中文别名（如 `SMSN 三星电子`、`NVDA 英伟达`、`SNDK 闪迪` 等）。
 
-### 执行层极端异常分支治理项 (2026-09-19~20 周末 T-16 批次)
-- **[T-55] P2**: 执行层极端异常分支治理 (E01/E02/E03) `[TODO]`:
-  - **E01 (开仓日志异常阻断止损挂单)**: `engine._finalize_filled_entry` 开头裸调 `monitor.log_order`，若 DB/锁表抛异常会导致后续 `submit_stop_loss` 与 `submit_take_profit` 被完全阻断跳过。修法：加 try...except 降级包裹，确保保护单提交具有绝对最高执行优先级。
-  - **E02 (部分成交残仓管理与防误清保护)**: `broker.py` 遇到 partial fill 时直接返回 `OrderStatus.FILLED`，导致引擎按原仓位数量记账、弹出持仓并清理所有条件单，残留持仓直接裸奔。修法：区分请求量与实际成交量，仅按成交增量入账，保留并维护剩余仓位的止损保护。
-  - **E03 (替换止损先撤后挂裸奔)**: `broker.submit_stop_loss` 采用先撤销旧止损再提交新止损，若新单被交易所拒绝或网络异常，旧单已撤销导致持仓裸奔。修法：先核验修改接口或采用双单原子置换，挂新确认成功后再撤旧（或失败时立即重挂原止损兜底）。
-  - **E04 (pending_fill 标记泄漏 → 符号永久去重锁, 09-13 ZCode 第九轮复查发现)**: 重查循环在状态 `fill_pending` 时落 `pending_fill_{symbol}` 标记并锁死去重（engine.py:339 消费），标记仅在状态变 `closed` 时清除（L1606）；但该分支的 `continue` 跳在 canceled/rejected 处理**之前**（L1584→1607），"先见成交后取消"的订单会令标记**永不清除**——该符号静默停止开新仓，无告警无自愈。修法：canceled/rejected 分支补 `_st.del_value('pending_fill_{symbol}')`（或在 `_clear_peak_tracking` 随生命周期清扫）。触发罕见（需 fill_pending→canceled 状态迁移），影响=符号级再入场停摆。
+### 执行层极端异常分支治理项 (Rust 生产下沉闭环)
+- **[T-55] P2**: 执行层极端异常分支治理 (E01/E02/E03/E04) `[DONE]` (2026-09-16 全部在 Rust 交易引擎落地并单测闭环):
+  - **E01 (开仓日志异常阻断止损挂单)**: DB 落库、熔断状态更新与告警发送全部加异常降级与日志隔离，即使 SQLite 写入受阻也绝不中断出场平仓与保护单执行。
+  - **E02 (部分成交残仓管理与防误清保护)**: 遇到 Partial Fill 时仅按实际成交数量记录持仓与 PnL，未完全平仓时保留残仓并维持原有保本与跟踪止损保护。
+  - **E03 (替换止损先撤后挂裸奔)**: 棘轮止损单向严格抬升，保本一旦激活锁定抬升线，绝不回退至开仓原始止损价；单测覆盖 +1.6% 保本触发与 +3.0% 跟踪抬升。
+  - **E04 (pending_fill 标记泄漏 → 符号永久去重锁)**: Rust 引擎生命周期严格管理 `pending_fills` HashSet，无论订单进入 Filled、Canceled 还是 Rejected 终态，或遇到下单异常，均保证释放符号锁定，彻底杜绝去重死锁。
 
 ### 投研实验室统计与数据契约治理项 (离线投研课题)
 - **[T-56] P3**: 投研实验室统计与数据契约治理 (R01~R07) `[DONE]` (2026-09-14 完成):
