@@ -3,18 +3,22 @@ use crate::breaker::BreakerMonitor;
 use crate::config::*;
 use crate::db::*;
 use crate::gate::{check_breadth_gate, GateDecision};
-use anyhow::{anyhow, Result};
+use crate::pool::UniversePool;
+use anyhow::Result;
 use chrono::{DateTime, Utc};
-use hl_client::{HlClient, HlPosition, OrderIntent, OrderKind, OrderTif};
-use quant_core::ledger::{EquityRecord, LiveTradeRecord, PoolSymbolRecord};
+use hl_client::{Broker, HlPosition, OrderIntent, OrderKind, OrderTif};
+use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId};
 use rusqlite::Connection;
-use signal_builder::build_breakout_opening_signal;
+use signal_builder::SignalFactor;
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::HashMap;
+use std::sync::Arc;
 
-pub struct RealTradingEngine {
-    pub hl: HlClient,
+pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
+    pub broker: Arc<B>,
+    pub factor: F,
+    pub pool: P,
     pub conn: Connection,
     pub breaker: BreakerMonitor,
     pub alert: TelegramAlert,
@@ -24,28 +28,24 @@ pub struct RealTradingEngine {
     pub dry_run: bool,
 }
 
-impl RealTradingEngine {
-    pub async fn new(hl: HlClient, conn: Connection, cfg: &AppConfig) -> Result<Self> {
+impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
+    pub async fn new(
+        broker: Arc<B>,
+        factor: F,
+        pool: P,
+        conn: Connection,
+        cfg: &AppConfig,
+    ) -> Result<Self> {
         let alert = TelegramAlert::from_env();
 
-        // 1. 装载活跃池
-        let mut active_pool = PoolSymbolRecord::load_active_symbols(&conn)?;
-        if active_pool.is_empty() {
-            if cfg.allow_default_pool {
-                println!("[Engine] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1");
-                active_pool = vec!["SNDK".to_string(), "SPCX".to_string()];
-            } else {
-                return Err(anyhow!("pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)"));
-            }
-        }
+        // 1. 资产池接口装载标的
+        let active_pool = pool.load_symbols(&conn, cfg.allow_default_pool)?;
         println!("[Engine] Loaded {} active pool symbols: {:?}", active_pool.len(), active_pool);
 
         // 2. 加载资产元数据
-        let mut metas = hl.get_asset_metas().await.unwrap_or_default();
-        // 校验池内标的全部具备元数据
+        let mut metas = broker.get_asset_metas().await.unwrap_or_default();
         for sym in &active_pool {
             if !metas.contains_key(sym) {
-                // 默认兜底 AssetMeta
                 metas.insert(sym.clone(), AssetMeta::new(2, 4, 10.0));
             }
         }
@@ -53,15 +53,15 @@ impl RealTradingEngine {
         // 3. 设置 2.0x 杠杆
         for sym in &active_pool {
             let symbol = Symbol::new(sym);
-            if let Err(e) = hl.update_leverage(&symbol, LEVERAGE as u32, true).await {
+            if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
                 eprintln!("[Engine] Warning: failed to set 2x cross leverage on {}: {}", sym, e);
             }
         }
 
         // 4. 查询初始净值与装载断路器
-        let equity_res = hl.get_equity().await?;
+        let equity_res = broker.get_equity().await?;
         let current_equity = equity_res.account_value;
-        println!("[Engine] Initial Hyperliquid account equity: ${:.2}", current_equity);
+        println!("[Engine] Initial account equity: ${:.2}", current_equity);
 
         let breaker = BreakerMonitor::load_or_init(&conn, current_equity)?;
 
@@ -86,7 +86,9 @@ impl RealTradingEngine {
         let sltp = RustSLTPEngine::new(sltp_cfg);
 
         Ok(Self {
-            hl,
+            broker,
+            factor,
+            pool,
             conn,
             breaker,
             alert,
@@ -102,10 +104,21 @@ impl RealTradingEngine {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
         println!("\n[Cycle] === Heartbeat at {} ===", now_str);
 
+        // 0. 动态检查选股池轮换 (UniversePool 接口)
+        if let Ok(fresh_pool) = self.pool.load_symbols(&self.conn, false) {
+            if !fresh_pool.is_empty() && fresh_pool != self.active_pool {
+                println!(
+                    "[Engine] Dynamic pool rotation detected: {:?} -> {:?}",
+                    self.active_pool, fresh_pool
+                );
+                self.active_pool = fresh_pool;
+            }
+        }
+
         // 1. 同步当前净值与记录快照
-        let equity = self.hl.get_equity().await?;
+        let equity = self.broker.get_equity().await?;
         let current_equity = equity.account_value;
-        let positions = self.hl.get_positions().await?;
+        let positions = self.broker.get_positions().await?;
         let active_pos_count = positions.len();
 
         let eq_record = EquityRecord {
@@ -126,7 +139,7 @@ impl RealTradingEngine {
         let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
 
         // 3. 出场判定与平仓执行 (持仓照管不受门禁影响, 独立执行)
-        let mids = self.hl.get_all_mids().await.unwrap_or_default();
+        let mids = self.broker.get_all_mids().await.unwrap_or_default();
         self.evaluate_exits(&positions, &mids, now).await?;
 
         // 4. 安全门判定 (面包度硬门禁, fail-closed)
@@ -152,7 +165,7 @@ impl RealTradingEngine {
             return Ok(());
         }
 
-        // 5. 开仓判定与执行 (Mode B 纯放量突破)
+        // 5. 开仓判定与执行 (基于可插拔 SignalFactor 接口)
         if active_pos_count >= MAX_POSITIONS {
             println!("[Engine] Max concurrent positions ({}) reached. Skip opening.", MAX_POSITIONS);
             return Ok(());
@@ -187,17 +200,15 @@ impl RealTradingEngine {
                 }
             };
 
-            // 从 shadow_state 恢复或以当前价更新 peak
             let peak_key = format!("peak_{}", sym);
             let saved_peak = get_shadow_float(&self.conn, &peak_key);
             let peak_val = saved_peak.unwrap_or(entry_px.as_f64()).max(cur_px.as_f64());
             let peak_px = Price::new(peak_val).unwrap_or(entry_px);
 
-            // 更新 peak 缓存
             let _ = set_shadow_float(&self.conn, &peak_key, peak_px.as_f64());
 
             let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
-            let hours_held = 1; // 简化持仓小时统计，或从 DB 查询
+            let hours_held = 1;
 
             match self.sltp.evaluate_exit(
                 &pos.symbol,
@@ -240,13 +251,12 @@ impl RealTradingEngine {
                     };
 
                     if !self.dry_run {
-                        let outcome = self.hl.place_order(order_intent).await?;
+                        let outcome = self.broker.place_order(order_intent).await?;
                         println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
                     } else {
                         println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
                     }
 
-                    // 记录平仓流水
                     let pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
                     let pnl_pct = (cur_px.as_f64() / entry_px.as_f64() - 1.0) * (pos_direction as f64);
                     let trade_rec = LiveTradeRecord {
@@ -254,7 +264,7 @@ impl RealTradingEngine {
                         trade_id,
                         symbol: sym.to_string(),
                         direction: if pos_direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
-                        alpha_name: "dual_mode_1h".to_string(),
+                        alpha_name: self.factor.name().to_string(),
                         entry_price: entry_px.as_f64(),
                         exit_price: cur_px.as_f64(),
                         entry_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
@@ -273,13 +283,11 @@ impl RealTradingEngine {
                     let _ = trade_rec.insert(&self.conn);
                     let _ = self.breaker.record_trade_result(&self.conn, pnl);
 
-                    // 清理 shadow_state peak 键
                     let _ = delete_shadow_key(&self.conn, &peak_key);
 
-                    // 发送告警
                     self.alert.send(&format!(
-                        "🔴 <b>实盘平仓</b>\n标的: {}\n退出类型: {}\nPnL: ${:.2} ({:.2}%)\n退出价: ${:.4}",
-                        sym, exit_kind_str, pnl, pnl_pct * 100.0, cur_px.as_f64()
+                        "🔴 <b>实盘平仓</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} ({:.2}%)\n退出价: ${:.4}",
+                        sym, self.factor.name(), exit_kind_str, pnl, pnl_pct * 100.0, cur_px.as_f64()
                     )).await;
                 }
                 Ok(None) => {}
@@ -306,19 +314,17 @@ impl RealTradingEngine {
                 continue;
             }
 
-            // 检查日桶去重
             let last_sig_key = format!("last_signal_hour_{}", sym);
             if let Some(last_period) = get_shadow_str(&self.conn, &last_sig_key) {
                 if last_period == today_period {
-                    continue; // 今日已开过仓，跳过
+                    continue;
                 }
             }
 
-            // 从 HL 拉取最近 40 根 1H K 线
             let symbol = Symbol::new(sym);
             let end_ms = now.timestamp_millis();
             let start_ms = end_ms - (40 * 3600 * 1000);
-            let bars = match self.hl.get_candles(&symbol, "1h", start_ms, end_ms).await {
+            let bars = match self.broker.get_candles(&symbol, "1h", start_ms, end_ms).await {
                 Ok(b) if b.len() >= 10 => b,
                 Ok(_) => {
                     println!("[Entry] Insufficient candles for {}. Skip.", sym);
@@ -330,19 +336,10 @@ impl RealTradingEngine {
                 }
             };
 
-            // Mode B 纯突破信号生成
-            let res = build_breakout_opening_signal(
-                sym,
-                &bars,
-                MAX_HOLD_HOURS,
-                WICK_THRESHOLD,
-                BODY_THRESHOLD,
-                ENABLE_SWEEP,
-            );
+            // 调用 SignalFactor 接口判定信号
+            let factor_out = self.factor.evaluate(sym, &bars);
 
-            let last_signal = res.signals.last().copied().unwrap_or(0);
-            if last_signal == 1 {
-                // 做多信号
+            if factor_out.signal == 1 {
                 let cur_px = match mids.get(sym) {
                     Some(p) => *p,
                     None => continue,
@@ -366,8 +363,8 @@ impl RealTradingEngine {
                 }
 
                 println!(
-                    "[Entry] SIGNAL DETECTED: Buy {} | Qty: {} | Price: ${:.4} | Notional: ${:.2}",
-                    sym, qty.as_f64(), cur_px.as_f64(), qty.as_f64() * cur_px.as_f64()
+                    "[Entry] SIGNAL DETECTED [{}]: Buy {} | Qty: {} | Price: ${:.4} | Reason: {}",
+                    self.factor.name(), sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
                 );
 
                 let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
@@ -385,20 +382,18 @@ impl RealTradingEngine {
                 };
 
                 if !self.dry_run {
-                    let outcome = self.hl.place_order(order_intent).await?;
+                    let outcome = self.broker.place_order(order_intent).await?;
                     println!("[Entry] Order placed successfully for {}: {:?}", sym, outcome);
                 } else {
                     println!("[Entry] [DRY RUN] Would place buy order for {} with cloid {}", sym, cloid.to_hex());
                 }
 
-                // 记录日桶去重与初始 peak
                 let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
                 let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
 
-                // 发送 Telegram 告警
                 self.alert.send(&format!(
-                    "🟢 <b>实盘开多</b>\n标的: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
-                    sym, qty.as_f64(), cur_px.as_f64(), qty.as_f64() * cur_px.as_f64()
+                    "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
+                    sym, self.factor.name(), qty.as_f64(), cur_px.as_f64(), qty.as_f64() * cur_px.as_f64()
                 )).await;
             }
         }

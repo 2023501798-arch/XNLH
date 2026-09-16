@@ -5,12 +5,16 @@ mod db;
 mod engine;
 mod gate;
 mod lock;
+mod pool;
 
 use clap::Parser;
 use config::{calculate_params_hash, AppConfig};
 use engine::RealTradingEngine;
 use hl_client::HlClient;
 use lock::ProcessLock;
+use pool::SqliteUniversePool;
+use signal_builder::{BreakoutFactor, SignalFactor};
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::time::sleep;
 
@@ -32,7 +36,6 @@ async fn main() -> anyhow::Result<()> {
     println!("  XNLH Real Trading Engine (Rust Production Binary)");
     println!("============================================================");
 
-    // 1. C-09: 计算并断言参数单一事实源哈希
     let param_hash = calculate_params_hash();
     println!("[Config] Single Source of Truth Param Hash: {}", param_hash);
 
@@ -48,7 +51,6 @@ async fn main() -> anyhow::Result<()> {
         println!("[Mode] REAL LIVE PRODUCTION MODE");
     }
 
-    // 2. 进程排他锁
     let lock_path = app_cfg.data_dir.join("real_engine.lock");
     let _lock = match ProcessLock::acquire(&lock_path) {
         Ok(l) => {
@@ -61,27 +63,33 @@ async fn main() -> anyhow::Result<()> {
         }
     };
 
-    // 3. 打开 SQLite 数据库
     let db_path = app_cfg.data_dir.join("trading_log.db");
     println!("[DB] Connecting to database: {}", db_path.display());
     let conn = db::open_db(&db_path)?;
 
-    // 4. 初始化 Hyperliquid 官方客户端
     println!("[HL] Initializing Hyperliquid Client from environment...");
     let hl = match HlClient::from_env().await {
-        Ok(c) => c,
+        Ok(c) => Arc::new(c),
         Err(e) => {
             eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
             std::process::exit(1);
         }
     };
 
-    // 5. 组装交易引擎
-    let mut engine = RealTradingEngine::new(hl, conn, &app_cfg).await?;
+    // 组装因子、选股池与交易执行层 (Trait 解耦)
+    let factor = BreakoutFactor {
+        hold_hours: config::MAX_HOLD_HOURS,
+        wick_threshold: config::WICK_THRESHOLD,
+        body_threshold: config::BODY_THRESHOLD,
+        enable_sweep: config::ENABLE_SWEEP,
+    };
+    let pool = SqliteUniversePool;
+
+    println!("[Engine] Assembling engine with Factor: {}, Broker: Hyperliquid", factor.name());
+    let mut engine = RealTradingEngine::new(hl, factor, pool, conn, &app_cfg).await?;
 
     println!("[Loop] Engine successfully initialized. Entering main event loop.");
 
-    // 6. 心跳循环
     loop {
         if let Err(e) = engine.run_cycle().await {
             eprintln!("[Cycle] Error during cycle: {}", e);

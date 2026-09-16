@@ -198,3 +198,78 @@ pub fn build_breakout_opening_signal(
 
     SignalResult { signals, sl_prices }
 }
+
+use quant_core::Price;
+
+#[derive(Debug, Clone)]
+pub struct FactorOutput {
+    pub signal: i32,
+    pub score: f64,
+    pub confidence: f64,
+    pub suggested_stop: Option<Price>,
+    pub reason: &'static str,
+}
+
+pub trait SignalFactor: Send + Sync {
+    fn name(&self) -> &'static str;
+    fn evaluate(&self, symbol: &str, bars: &[Bar]) -> FactorOutput;
+}
+
+#[derive(Debug, Clone)]
+pub struct BreakoutFactor {
+    pub hold_hours: usize,
+    pub wick_threshold: f64,
+    pub body_threshold: f64,
+    pub enable_sweep: bool,
+}
+
+impl Default for BreakoutFactor {
+    fn default() -> Self {
+        Self {
+            hold_hours: 3,
+            wick_threshold: 0.40,
+            body_threshold: 0.50,
+            enable_sweep: false,
+        }
+    }
+}
+
+impl SignalFactor for BreakoutFactor {
+    fn name(&self) -> &'static str {
+        "dual_mode_1h"
+    }
+
+    fn evaluate(&self, symbol: &str, bars: &[Bar]) -> FactorOutput {
+        let res = build_breakout_opening_signal(
+            symbol,
+            bars,
+            self.hold_hours,
+            self.wick_threshold,
+            self.body_threshold,
+            self.enable_sweep,
+        );
+        let signal = res.signals.last().copied().unwrap_or(0);
+        let suggested_stop = res
+            .sl_prices
+            .last()
+            .copied()
+            .flatten()
+            .and_then(Price::new);
+
+        let reason = if signal == 1 {
+            "momentum_breakout_long"
+        } else if signal == -1 {
+            "momentum_breakout_short"
+        } else {
+            "none"
+        };
+
+        FactorOutput {
+            signal,
+            score: if signal != 0 { 1.0 } else { 0.0 },
+            confidence: if signal != 0 { 1.0 } else { 0.0 },
+            suggested_stop,
+            reason,
+        }
+    }
+}
