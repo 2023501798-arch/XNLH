@@ -38,6 +38,7 @@ import os
 import signal
 import sys
 import time
+from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
@@ -89,6 +90,13 @@ def get_default_data_dir() -> Path:
     if env_dir:
         return Path(env_dir) / 'market_data'
     return _QUANT_DIR / 'data' / 'market_data'
+
+
+def get_default_trades_dir() -> Path:
+    env_dir = os.environ.get('XNLH_DATA_DIR')
+    if env_dir:
+        return Path(env_dir) / 'trades'
+    return _QUANT_DIR / 'data' / 'trades'
 
 
 def is_in_session(market: str, dt_utc: datetime) -> bool:
@@ -186,7 +194,9 @@ class WsMarketCollector:
         interval_s: float = 1.0,
         data_dir: Path = None,
         ttl_days: int = 14,
-        dry_run: bool = False
+        dry_run: bool = False,
+        with_trades: bool = True,
+        trades_dir: Path = None,
     ):
         self.symbols = symbols or DEFAULT_TARGET_SYMBOLS
         self.levels = levels
@@ -194,7 +204,12 @@ class WsMarketCollector:
         self.data_dir = Path(data_dir or get_default_data_dir())
         self.ttl_days = ttl_days
         self.dry_run = dry_run
+        self.with_trades = with_trades
+        self.trades_dir = Path(trades_dir or get_default_trades_dir())
+
         self.writer = MarketDataWriter(self.data_dir) if not dry_run else None
+        self.trades_writer = MarketDataWriter(self.trades_dir) if (with_trades and not dry_run) else None
+        self.trades_buf = defaultdict(list)
 
         self.resolver = get_symbol_resolver()
         self.api_to_sym = {}
@@ -212,31 +227,38 @@ class WsMarketCollector:
 
         self.books = {}
         self.last_written = {}
-        self.stats = {'msgs': 0, 'written': 0, 'dedup': 0, 'reconnects': 0}
+        self.stats = {'msgs': 0, 'written': 0, 'dedup': 0, 'reconnects': 0, 'trades_recv': 0, 'trades_written': 0}
         self.last_msg_time = time.time()
         self._last_ttl = 0.0
         self.running = True
 
     def prune_old_files(self):
-        if self.dry_run or not self.data_dir.exists():
+        if self.dry_run:
             return
         now_ts = time.time()
         max_age_s = self.ttl_days * 86400
-        del_count, reclaimed_bytes = 0, 0
-        for gz_file in self.data_dir.glob("*/*.jsonl.gz"):
-            try:
-                stat = gz_file.stat()
-                if now_ts - stat.st_mtime > max_age_s:
-                    reclaimed_bytes += stat.st_size
-                    gz_file.unlink()
-                    del_count += 1
-            except Exception as e:
-                logger.warning(f"Failed to check/delete {gz_file}: {e}")
+        dirs_to_prune = [self.data_dir]
+        if self.with_trades and self.trades_dir:
+            dirs_to_prune.append(self.trades_dir)
 
-        total_size = sum(f.stat().st_size for f in self.data_dir.glob("*/*.jsonl.gz"))
-        mb = total_size / (1024 * 1024)
-        logger.info(f"[TTL 清理] 删除超期文件 {del_count} 个 (释放 {reclaimed_bytes/1024:.1f} KB) | "
-                    f"当前保留数据总量: {mb:.1f} MB (上限 {self.ttl_days} 天)")
+        for target_dir in dirs_to_prune:
+            if not target_dir.exists():
+                continue
+            del_count, reclaimed_bytes = 0, 0
+            for gz_file in target_dir.glob("*/*.jsonl.gz"):
+                try:
+                    stat = gz_file.stat()
+                    if now_ts - stat.st_mtime > max_age_s:
+                        reclaimed_bytes += stat.st_size
+                        gz_file.unlink()
+                        del_count += 1
+                except Exception as e:
+                    logger.warning(f"Failed to check/delete {gz_file}: {e}")
+
+            total_size = sum(f.stat().st_size for f in target_dir.glob("*/*.jsonl.gz"))
+            mb = total_size / (1024 * 1024)
+            logger.info(f"[TTL 清理] [{target_dir.name}] 删除超期文件 {del_count} 个 (释放 {reclaimed_bytes/1024:.1f} KB) | "
+                        f"当前保留数据总量: {mb:.1f} MB (上限 {self.ttl_days} 天)")
         self._last_ttl = now_ts
 
     def _snapshot_record(self, api_name: str, sym: str, book, ts_ms: int) -> dict:
@@ -271,6 +293,36 @@ class WsMarketCollector:
             'feed': 'ws',
         }
 
+    def _trade_record(self, sym: str, t: dict, recv_ms: int) -> dict | None:
+        try:
+            px = float(t['px'])
+            sz = float(t['sz'])
+            ts_ms = int(t['time'])
+        except (KeyError, TypeError, ValueError):
+            return None
+        if px <= 0 or sz <= 0:
+            return None
+        market = self.target_meta.get(sym, {}).get('market', 'US')
+        now_utc = datetime.now(timezone.utc)
+        return {
+            'ts': ts_ms,
+            'recv_time_ms': recv_ms,
+            'event_time': datetime.fromtimestamp(ts_ms / 1000.0, tz=timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+            'venue': 'hyperliquid',
+            'data_kind': 'trade',
+            'sym': sym,
+            'mkt': market,
+            'in_sess': is_in_session(market, now_utc),
+            'side': t.get('side'),
+            'px': round(px, 6),
+            'sz': round(sz, 8),
+            'notional': round(px * sz, 4),
+            'tid': t.get('tid'),
+            'hash': t.get('hash'),
+            'users': t.get('users') or [],
+            'feed': 'ws',
+        }
+
     def flush_tick(self):
         now_ms = int(time.time() * 1000)
         hour_str = datetime.now(timezone.utc).strftime('%Y%m%d_%H')
@@ -286,15 +338,32 @@ class WsMarketCollector:
             if not record:
                 continue
             if self.dry_run:
-                logger.info(f"[DRY-RUN] {sym} mid={record['mid']} sp_bps={record['sp_bps']} "
+                logger.info(f"[DRY-RUN] [L2] {sym} mid={record['mid']} sp_bps={record['sp_bps']} "
                             f"bids={len(record['bids'])} asks={len(record['asks'])}")
             elif self.writer:
                 self.writer.write_record(sym, record, hour_str)
             self.last_written[api_name] = sig
             self.stats['written'] += 1
 
+        # Flush trades
+        if self.with_trades and self.trades_buf:
+            for sym, recs in list(self.trades_buf.items()):
+                if not recs:
+                    continue
+                for r in recs:
+                    h_str = datetime.fromtimestamp(r['ts'] / 1000.0, tz=timezone.utc).strftime('%Y%m%d_%H')
+                    if self.dry_run:
+                        logger.info(f"[DRY-RUN] [TRADE] {sym} {r['side']} px={r['px']} sz={r['sz']}")
+                    elif self.trades_writer:
+                        self.trades_writer.write_record(sym, r, h_str)
+                self.stats['trades_written'] += len(recs)
+                recs.clear()
+            self.trades_buf.clear()
+
         if self.writer and (time.time() - self.writer.last_flush >= 10.0):
             self.writer.flush()
+        if self.trades_writer and (time.time() - self.trades_writer.last_flush >= 10.0):
+            self.trades_writer.flush()
         if time.time() - self._last_ttl > 3600:
             self.prune_old_files()
 
@@ -306,14 +375,30 @@ class WsMarketCollector:
                 msg = json.loads(raw)
             except ValueError:
                 continue
-            if msg.get('channel') != 'l2Book':
-                continue
-            data = msg.get('data') or {}
-            coin = data.get('coin')
-            sym = self.api_to_sym.get(coin)
-            if sym is None:
-                continue
-            self.books[coin] = {'levels': data.get('levels') or [], 'time': data.get('time', 0), 'sym': sym}
+            channel = msg.get('channel')
+            if channel == 'l2Book':
+                data = msg.get('data') or {}
+                coin = data.get('coin')
+                sym = self.api_to_sym.get(coin)
+                if sym is not None:
+                    self.books[coin] = {'levels': data.get('levels') or [], 'time': data.get('time', 0), 'sym': sym}
+            elif channel == 'trades' and self.with_trades:
+                data = msg.get('data')
+                items = data if isinstance(data, list) else [data]
+                recv_ms = int(time.time() * 1000)
+                for t in items:
+                    if not isinstance(t, dict):
+                        continue
+                    sym = self.api_to_sym.get(t.get('coin'))
+                    if sym is None:
+                        continue
+                    try:
+                        rec = self._trade_record(sym, t, recv_ms)
+                        if rec is not None:
+                            self.trades_buf[sym].append(rec)
+                            self.stats['trades_recv'] += 1
+                    except Exception as e:
+                        logger.warning(f"trade record error: {e}")
 
     async def _pinger(self, ws):
         while True:
@@ -345,11 +430,15 @@ class WsMarketCollector:
         if websockets is None:
             raise RuntimeError("websockets 库未安装, 请先执行 pip install websockets")
         subs = [{'method': 'subscribe', 'subscription': {'type': 'l2Book', 'coin': self.sym_to_api[s]}} for s in self.symbols]
+        if self.with_trades:
+            subs.extend([{'method': 'subscribe', 'subscription': {'type': 'trades', 'coin': self.sym_to_api[s]}} for s in self.symbols])
+
         async with websockets.connect(self.WS_URL, ping_interval=None, open_timeout=15) as ws:
             for s in subs:
                 await ws.send(json.dumps(s))
             self.last_msg_time = time.time()
-            logger.info(f'已通过 WebSocket 订阅 {len(subs)} 个 l2Book 通道 (零 REST 权重) | 落盘 {self.data_dir}')
+            logger.info(f'已通过 WebSocket 订阅 {len(self.symbols)} 个标的 (l2Book + trades={self.with_trades}) (零 REST 权重) | '
+                        f'L2: {self.data_dir} | Trades: {self.trades_dir}')
             tasks = [
                 asyncio.create_task(self._consume(ws)),
                 asyncio.create_task(self._pinger(ws)),
@@ -385,6 +474,8 @@ class WsMarketCollector:
             self.stats['reconnects'] += 1
             if self.writer:
                 self.writer.flush()
+            if self.trades_writer:
+                self.trades_writer.flush()
             if duration_s > 0 and (time.time() - started) >= duration_s:
                 break
             if not self.running:
@@ -395,6 +486,9 @@ class WsMarketCollector:
         if self.writer:
             self.writer.flush()
             self.writer.close_all()
+        if self.trades_writer:
+            self.trades_writer.flush()
+            self.trades_writer.close_all()
         logger.info(f"WS 采集器停止 | 累计统计: {self.stats}")
 
     def run(self, duration_s: int = 0):
@@ -411,7 +505,8 @@ class MarketCollector:
         interval_s: float = 5.0,
         data_dir: Path = None,
         ttl_days: int = 14,
-        dry_run: bool = False
+        dry_run: bool = False,
+        **kwargs
     ):
         self.symbols = symbols or DEFAULT_TARGET_SYMBOLS
         self.levels = levels
@@ -595,6 +690,12 @@ def main():
                         help="保留天数上限, 超期自动删除 (默认 14 天)")
     parser.add_argument('--duration', type=int, default=0,
                         help="测试运行指定秒数后退出, 默认 0 = 持续常驻")
+    parser.add_argument('--with-trades', action='store_true', default=True,
+                        help="同时订阅并落盘成交流 trades (默认开启)")
+    parser.add_argument('--no-trades', dest='with_trades', action='store_false',
+                        help="禁用成交流 trades 订阅")
+    parser.add_argument('--trades-dir', type=str, default=None,
+                        help="成交流数据存储目录 (默认 $XNLH_DATA_DIR/trades 或 quant/data/trades)")
     parser.add_argument('--dry-run', action='store_true',
                         help="空跑模式: 只抓取打印, 不写入磁盘")
     args = parser.parse_args()
@@ -612,6 +713,12 @@ def main():
     if not args.dry_run:
         lock_file = acquire_process_lock(lock_path)
 
+    kwargs = {}
+    if args.engine == 'ws':
+        kwargs['with_trades'] = args.with_trades
+        if args.trades_dir:
+            kwargs['trades_dir'] = Path(args.trades_dir)
+
     CollectorCls = WsMarketCollector if args.engine == 'ws' else MarketCollector
     collector = CollectorCls(
         symbols=symbols,
@@ -619,7 +726,8 @@ def main():
         interval_s=args.interval,
         data_dir=data_dir,
         ttl_days=args.ttl_days,
-        dry_run=args.dry_run
+        dry_run=args.dry_run,
+        **kwargs
     )
 
     def handle_signal(sig, frame):
