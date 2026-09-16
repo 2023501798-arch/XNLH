@@ -310,6 +310,47 @@ pub struct AlertChannelHealth { pub last_success: Option<DateTime<Utc>>, pub con
 
 ---
 
+## 三·五、契约作用域（2026-09-16 补充，实测修正）
+
+**契约不是无差别适用的** —— 首次自动审计（47 处命中）暴露出必须区分两个域：
+
+| 域 | 成员 | 验收标准 | 契约 |
+|---|---|---|---|
+| **实盘域** | `hl-client` / `live-core` / `engine` | **本契约**（强类型 + Result 语义） | **强制**，违反即验收不通过 |
+| **回测孪生域** | `quant-core` / `sltp-engine` / `signal-builder` / `portfolio-engine` / `universe-engine` / `bins/*` | **与 Python 基线逐位一致**（`compare_equity_curves` / `compare_rolling_rust_py`） | **不适用** —— 改其类型/结构会破坏对账 |
+
+**关于"实盘领域类型放哪"—— 实测已定案（2026-09-16）**：
+
+> 初版审计曾建议"新建 `crates/live-core/` 与回测隔离"，**该建议已被实测推翻并作废**。
+>
+> 实际采用方案：**直接硬化 `quant-core/src/types.rs`** —— 以 newtype 包装（`Price(f64)` /
+> `Quantity(f64)` / `Symbol(String)` / `ClientOrderId(u128)` / `Timestamp`）并在构造期校验
+> （`(v.is_finite() && v > 0.0).then_some(Self(v))`），**同时保留 `as_f64()` 访问器**，
+> 使回测孪生的数值语义**逐位不变**（对账工具不受影响）。
+>
+> **评价：该方案优于分离方案** —— 回测与实盘共享同一套领域类型，从根上消除了
+> "两套类型定义漂移"的风险（这正是 Python 侧 P3"多事实源"缺陷的形态）。
+> 契约文档接受此方案，作用域表述相应更新为：**`quant-core` 的领域类型部分受契约约束**，
+> 其承载回测孪生的既有结构（`lib.rs` 的 `Trade` 等）豁免。
+
+**自动检查器**：`quant/scripts/rust_contract_audit.py`（本契约的可执行形式）
+- 按作用域分级：实盘域违规 → `ERROR`（退出码 1，阻塞 CI）；回测域命中 → 仅记录
+- 每条规则显式标注契约 ID，违规输出可回溯到本文件对应条文
+- **建议接入 `code_check`**，使每次提交都被自动盯住
+
+**首次运行结果（2026-09-16）**：
+
+```
+实盘域 (hl-client/models.rs)  ERROR 7 处 —— 必须修复
+  cloid: Option<Uuid>   ×3   → 契约要求必填 ClientOrderId（C-03）
+  status: String        ×1   → 契约要求三态 enum（C-03）
+  （其余为 pub 字段重复计数）
+
+回测域                        记录 40 处 —— 豁免（改它会破坏与 Python 的对账）
+```
+
+---
+
 ## 四、模块划分建议
 
 ```
