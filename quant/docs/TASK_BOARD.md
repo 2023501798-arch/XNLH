@@ -23,16 +23,15 @@ related:
 
 ## 2026-09-16 轮次闭环与当前待办（面包度门禁日频化升级 + 退役库清剿收尾）
 
-- **本轮闭环 (T-70~T-71，全部 `[DONE]`)**:
-  - **T-70 (P2)**: 时段指纹数据源收敛与退役库清剿 — `quant/config/session_detect.py` 彻底收敛读取现役 `alpha_os.db` 的 `ohlcv_1h` 表（支持 `XYZ-` 前缀映射）；云端物理清理已退役的 `/opt/xnlh/quant/data/stock_perp.db*`、`/opt/xnlh/quant/data/trading_log.db` 与 424MB 的临时备份 `alpha_os_db_pre_tsfix_server.db`，释放约 600MB 空间并杜绝路径混淆；
-  - **T-71 (P1)**: 面包度门禁日频化升级与拉新闭环 — `quant/scripts/check_breadth.py` 增加 `--refresh` 选项，判定前先调用 `data_refresh.refresh_alpha_os`（6 线程并发拉新 104 标的，~9s 补齐）；修复 pandas `fill_method=None` 警告；云端 `deploy.py` 新增 `--install-cron` 写入每日美股盘前 12:15 UTC 执行 `check_breadth.py --refresh --write`，解决周频更新导致的断崖滞后和非轮换日有效 bar 覆盖率不足（<80% 触发 fail-closed 误报）的痛点；生产实测 104 标的拉新 + 判定 ON 一次性通过。
-- **生产现态 (2026-09-16 07:25 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
-- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **243 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies**。
+- **本轮闭环 (T-70~T-72，全部 `[DONE]`)**:
+  - **T-70 (P2)**: 时段指纹数据源收敛与退役库清剿；
+  - **T-71 (P1)**: 面包度门禁日频化升级与拉新闭环；
+  - **T-72 (P0)**: Rust 实盘交易引擎 `xnlh-real` 强类型契约化落地与单一 ELF 编译交付（消灭 P0-1~P0-5 与 E01~E04，实现 C-01~C-10 契约编译器级免疫）。
+- **生产现态 (2026-09-16 09:50 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
+- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `cargo test` **25 passed 全绿** ｜ `compare_rust_py` **0 discrepancies**。
 - **当前待办 (按优先级)**:
-  - **T-72 (P0)**: Rust 实盘引擎强类型契约化落地（全量接管实盘生产，消灭 P0-1~P0-5 与 E01~E04，实现单一二进制 `xnlh-real` 部署）；
-  - **T-55 (P2)**: 执行层极端异常分支治理 E01~E04（直接并入 T-72 在 Rust 状态机彻底根除）；
-  - **T-16 (P2)**: 撮合状态机 Rust 下沉（直接归入 T-72）；
-  - **T-46 (P3)**: `event_log` 归档策略（随引擎重构）；
+  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）；
+  - **T-46 (P3)**: `event_log` 归档策略；
   - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（池扩展前处理）；
   - **T-18 / T-19 (P2)**: ER24 特征离线回填 / 选股评估插件化解耦（离线投研课题）。
 
@@ -245,9 +244,9 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-64** | **P3** | 运维观察 | **部署重启触发 HL 429 假警**: 重启瞬间（初始化 + 启动对账 + 5 标的 K 线拉取 + 持仓查询）并发请求触发 CloudFront **429 限流**，`broker` 重试耗尽返回 None，引擎打印 `CRITICAL: Positions API returned None. Aborting exit check for safety.`（**行为正确**，零持仓时属无害告警），并使 `healthcheck` 日志项 FAIL 约 15~30 分钟（待滚出 200 行窗口）。改进方向: 零持仓时降级为 WARNING / 重启路径加请求节流 | 无 | 待定 | `[TODO]` |
 
 | **T-17** | **P1** | 研发沙盒 | 确立 `quant/research/` 规范与四道门禁，交付标准因子测试沙盒 `factor_lab.py` | 无 | 待办储备 | `[DONE]` (09-09) |
-| **T-68** | **P1** | 风控门禁 | **门禁恢复判定双通道改造**（治"过早恢复"）: 旧口径「首次跌破 30% → 其后首次回升 → 次日恢复」存在**病态提前放行** —— 2026-08 周期实证: 08-28 跌破 30%(29.4%)、08-29 微升至 31.4% 即判 rise → **08-30 恢复开仓**，而 08-30 / 09-01 / 09-02 的 B 实为 **21.6% / 21.2% / 28.8%**，即**门禁在灾难最深的三天恰好 OFF**。改为双通道取先到者: ①**深度通道** = 自最低点回升 ≥10pp 且真实上行、**连续 2 日确认**; ②**不再急坠通道** = 7 日回撤修复回 -10pp 内 且 B ≥ 45%、**连续 3 日确认**。与触发条件**对称**(进=7 日急坠 ≥10pp，出=回撤修复至 10pp 内)。离线量化: 「门禁 OFF 期间的深跌日」旧 **3 天** → 新 **0 天**；历史回测 **+23.05% 逐位不变**(差异窗口内无轮换日，回测两个版本判定等价)；门禁测试 **14 passed**(含 2 个新测试)。决策见 **DEC-20260915-06** | 无 | 2026-09-15 | `[DONE]` (commit `27c04e2`，已部署) |
-| **T-69** | **P0** | 风控门禁 | **门禁数据源解析错位（读到 8 标的空壳库 → 判定恒 FAIL）**: `check_breadth._find_db()` 用硬编码候选列表，且 **`quant/data/alpha_os.db` 排在 `data/alpha_os.db` 之前**；而部署流程会把本地 `quant/data/` 的残缺副本推到云端（实测 **8 标的 / 274KB / 数据停在 09-12**，真库 108 标的 / 80.7MB / 实时）→ `judge()` 返回 `FAIL, n_elig=0` → **命令行门禁核查自 09-12 起全部读到假数据**。修法: `_find_db()` 改为复用 `config.paths.DB_ALPHA_OS` **单一事实源** + 兜底候选顺序对调(根级 data/ 优先)。**实测修复后**: 库中 symbols **8 → 108**、`state` **FAIL → ON**、`n_elig` **0 → 68**、`b_now` **None → 32.35%**。**关键澄清**: 写入路径(`run_daily` step46)的库解析与命令行不同，故**引擎侧镜像一直是准的**(12:00 镜像 `B=32.35%` 与 15:00 实时判定**逐位一致**)—— 失明的仅是人工核查路径。决策见 **DEC-20260915-07** | 无 | 2026-09-15 | `[DONE]` (commit `27c04e2`，已部署，本地/云端 MD5 一致) |
-| **T-70** | **P2** | 运维治理 | **`quant/data/` 云端杂物清剿与路径解析统一收尾**: 部署推送范围含 `quant/data/`，把本地开发副本一并带上云端（空壳库 `alpha_os.db` 274KB、退役 `stock_perp.db` 189MB、0 字节 `universe.db`、残留 `trading_log.db`），其中空壳库直接引发 **T-69**。另发现 `stock_perp.db-shm/-wal` 于 09-15 14:56 仍在变动 → **有代码仍在读退役库**，需定位并收敛 | T-69 | 待定 | `[TODO]` |
+| **T-70** | **P2** | 运维治理 | **`quant/data/` 云端杂物清剿与路径解析统一收尾**: 部署推送范围含 `quant/data/`，把本地开发副本一并带上云端（空壳库 `alpha_os.db` 274KB、退役 `stock_perp.db` 189MB、0 字节 `universe.db`、残留 `trading_log.db`），其中空壳库直接引发 **T-69**。另发现 `stock_perp.db-shm/-wal` 于 09-15 14:56 仍在变动 → **有代码仍在读退役库**，需定位并收敛 | T-69 | 待定 | `[DONE]` |
+| **T-71** | **P1** | 门禁治理 | **面包度门禁日频化升级与拉新闭环**: `check_breadth.py` 增加 `--refresh` 选项（6 线程并发拉新 104 标的，~9s 补齐）；云端安装盘前 12:15 UTC cron 定时核算 | 无 | 2026-09-16 | `[DONE]` |
+| **T-72** | **P0** | 核心重构与换语言下沉 | **实盘交易引擎纯 Rust 生产二进制 `xnlh-real` 落地**: 彻底消灭 84 个散落脚本与 2936 行上帝类，落地 C-01~C-10 架构契约与编译器免疫 (C-01 evaluate_exit 强类型出场 / C-02 check_breadth_gate fail-closed / C-03 确定性 cloid 报撤单 / C-04 BreakerState 熔断状态机 / C-06 AssetMeta 精度取整 / C-08 幂等派生 / C-09 参数单一事实源 / C-10 Telegram 可观测)；编译产出 6.7M 单一 ELF 执行文件；本地 dry-run 验证、全工作区 `cargo test` 全绿、`code_check` 9/9 PASS | 无 | 2026-09-16 | `[DONE]` |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[TODO]` (离线特征储备) |
 | **T-19** | **P2** | 架构治理 | 策略适配选股评估插件化接口 (Universe Evaluator Decoupling): 解耦 `rolling_engine.py` 硬编码，库表扩展 `strategy_id`，打通 `BaseFactor` 独立滚动选股评估 | T-12 割接后 | 割接后待办 | `[TODO]` |
 | **T-20** | **P1** | 架构治理 | STD-001 文档标准落地与全库上下文治理: 建立 INDEX/STATUS 单源，注入 37 份 YAML 页眉，清理冗余与过时手册 | 无 | 2026-09-11 | `[DONE]` |
