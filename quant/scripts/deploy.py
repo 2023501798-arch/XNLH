@@ -59,7 +59,6 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/scripts/check_breadth.py',   'quant/scripts/'),
     # 2026-08-24: 开闸审计 + 测试网演练工具随常规部署保鲜
     ('quant/scripts/fresh_start_audit.py', 'quant/scripts/'),
-    ('quant/scripts/testnet_rehearsal.py', 'quant/scripts/'),
     ('quant/scripts/init_trading_db.py',  'quant/scripts/'),
     ('quant/scripts/audit_hl_liquidity.py', 'quant/scripts/'),
     ('quant/scripts/backfill_hl_history.py', 'quant/scripts/'),
