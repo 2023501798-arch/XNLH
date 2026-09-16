@@ -39,6 +39,29 @@ related:
      - ⑨ **告警零静默**: 告警发送失败必须回退本地磁盘持久化与标准错误日志，严禁被静默丢弃；
      - ⑩ **清晰 DB 事务**: 单写连接池（Actor 通道），WAL 模式，落库绝不阻塞核心交易循环。
 
+### [DEC-20260916-02] 实盘双轨事件驱动架构重构与 HIP-2 创新区多 DEX 寻址定案 (T-74)
+- **决策时间**: 2026-09-16，实盘实测后定案
+- **背景与问题**:
+  1. 旧生产实盘主循环采用 45 秒粗暴轮询，不仅风控响应严重滞后（止损可能被延后近 1 分钟），且由于进程模型割裂，导致 `alpha_os.db` 生产数据源发生断流停更；
+  2. Hyperliquid 创新区（HIP-2 代币化美股/外盘标的如 KORU, SAMSUNG, NBIS, ORCL, SNDK）部署于 `xyz` DEX，官方 `hyperliquid-rust-sdk` 默认仅拉取主 DEX 资产元数据，直接抛出 `AssetNotFound`；且 K 线 `candleSnapshot` 请求若传未带 DEX 前缀的符号会直接返回 HTTP 500；
+  3. Hyperliquid L1 对 builder DEX 标的不支持调用 `updateLeverage`，抛出 `out of range` 异常导致进程退出；
+  4. 未闭合的 forming bar 若直接写入 `ohlcv_1h`，会导致信号计算在残缺 K 线上执行，破坏与回测引擎的严格同源性。
+- **定案与实现**:
+  1. **分频双轨事件驱动取代 45 秒轮询**:
+     - **2 秒极速出场风控轨 (`evaluate_exits_and_risk`)**: 2s 轮询盘口实时行情，有仓位击穿 3% 硬止损、1.5% 保本损（Plan C）、1.5% 跟踪止损、8% 止盈或 EOD 到期时，毫秒级发出 IOC 减仓单，杜绝等待；
+     - **UTC 整点精准唤醒与保鲜轨 (`sync_candles_and_evaluate_entries`)**: 在每小时 `XX:00:01` 精准触发，拉取池内 5 标的闭合 1H K 线写入 `alpha_os.db`，确保数据库永不断流；随后执行大盘面包度门禁与 Donchian 突破入场评估；
+     - **快照与账本轨**: 30 秒周期向 `trading_log.db` 写入 `equity` 与 `position_snapshots`。
+  2. **HIP-2 多 DEX 协议通道与别名解析器**:
+     - 客户端启动时并行拉取主网与 `xyz` DEX 元数据并做合并（`combined_meta`），彻底消除 `AssetNotFound`；
+     - 实现 `resolve_hl_api_coin`，精准映射内部清洁代码（如 `SAMSUNG` -> `xyz:SMSN`、`KORU` -> `xyz:KORU`）；
+     - builder DEX 标的杠杆设置捕获异常并安全降级，按 DEX 原生杠杆运行。
+  3. **Closed Bar 防污染机制 (Forming Bar 排除)**:
+     - 在拉取 1H K 线时，若 `c.t + 3600_000 > end_time_ms` 则判定为当前未闭合 forming bar，严格剔除，只持久化与回测同源的完整闭合 Bar。
+- **实测验证**:
+  - 云端 Release 二进制稳定托管于 `xnlh-real.service`，内存占用从 130MB 降至 5.8MB；
+  - 逐小时自动落库 5 标的 1H K 线至 `alpha_os.db`，数据断流问题彻底根治；
+  - `python quant/scripts/compare_rust_py.py` 逐笔对账 0 偏差。
+
 ## 2026-09-15 (面包度门禁触发基准修订 + Mode A 退役连锁收口 + T-25 跨 DEX equity 口径定案)
 
 ### [DEC-20260915-01] 面包度门禁触发基准由"7 天前对比"改为"7 日内最高 B 回撤"

@@ -541,8 +541,23 @@ impl HlClient {
             .await
             .map_err(|e| anyhow!("Failed to deserialize candles: {}", e))?;
 
+        let iv_ms: i64 = match interval {
+            "1m" => 60_000,
+            "5m" => 300_000,
+            "15m" => 900_000,
+            "1h" => 3_600_000,
+            "4h" => 14_400_000,
+            "1d" => 86_400_000,
+            _ => 3_600_000,
+        };
+
         let mut bars = Vec::with_capacity(raw_candles.len());
         for c in raw_candles {
+            // Forming bar 剔除 (T-49 / T-74): 未闭合 K 线不入库, 保证与回测口径 100% 同源
+            if c.t + iv_ms > end_time_ms {
+                continue;
+            }
+
             let ts = Utc
                 .timestamp_millis_opt(c.t)
                 .single()

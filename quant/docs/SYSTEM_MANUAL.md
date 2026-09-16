@@ -36,7 +36,7 @@ related:
 
 | 服务 | 状态 | 频率/端口 | 功能 | 状态与数据查验命令 |
 |------|------|-----------|------|:---|
-| `xnlh-real` | **active** (实盘运行) | 10秒轮询 / BarWatch 唤醒 | 交易撮合与风控主引擎 (自适应池驱动) | `python quant/scripts/healthcheck.py --quick` |
+| `xnlh-real` | **active** (实盘运行) | 双轨 (2s极速风控 / UTC整点入场) | 交易撮合与风控主引擎 (Rust 单二进制 / 自适应池驱动) | `python quant/scripts/healthcheck.py --quick` |
 | `xnlh-dashboard` | **active** (监控面板) | 端口 5002 | Web 作战面板 (terminal_v6 动态渲染) | 访问 `http://8.219.7.110:5002` |
 | `xnlh-market-collector` | **active** (高频采集) | 1Hz 轮询 (20 标的) | L2 盘口深度与成交采集 (14天 TTL 自动清理) | `python quant/scripts/sync_market_data.py --summary` |
 | `oi-monitor` | 已弃用 | — | OI 监控 (已永久封存归档) | — |
@@ -46,7 +46,7 @@ related:
 > ```bash
 > python quant/scripts/healthcheck.py --quick
 > ```
-> 数据采集已内嵌到 `run_real.py` 的 `cycle_hook` — 每 cycle 直连 API 拉取当前**活跃池**标的 1H K线（跟随 `pool_symbols` 表），无需独立数据采集进程。
+> 数据采集与保鲜已内嵌到 Rust 实盘引擎 `xnlh-real` 的整点事件驱动轨 — 每小时 XX:00:01 精准直连 HL API 拉取当前**活跃池** 5 标的闭合 1H K 线写入 `alpha_os.db`（跟随 `pool_symbols` 表），并完成面包度门禁判定与突破评估，彻底解决数据断流问题。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
 > **自动轮换**: 严格运行在每周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池。
 
