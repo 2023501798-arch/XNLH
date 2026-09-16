@@ -10,7 +10,7 @@ use hl_client::{Broker, HlPosition, OrderIntent, OrderKind, OrderTif};
 use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId};
 use rusqlite::Connection;
-use signal_builder::{is_korean_symbol, SignalFactor};
+use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -65,7 +65,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         let breaker = BreakerMonitor::load_or_init(&conn, current_equity)?;
 
-        // 5. 初始化出场规则配置
+        // 5. 初始化出场规则配置 (采用现役 Hyperliquid 费率基线)
         let sltp_cfg = EngineConfig {
             fixed_sl: FIXED_SL,
             trailing_sl: TRAILING_SL,
@@ -74,8 +74,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             take_profit: TAKE_PROFIT,
             pos_size: 1.0,
             leverage: LEVERAGE,
-            fee_taker: 0.0005,
-            fee_maker: 0.0002,
+            fee_taker: FEE_TAKER,
+            fee_maker: FEE_MAKER,
             slippage: 0.0003,
             stop_slippage_mult: 3.0,
             funding_rate_per_8h: 0.0001,
@@ -209,23 +209,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
 
-            // 恢复真实 entry_time 并动态计算持仓小时
+            // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
             let entry_time_key = format!("entry_time_{}", sym);
-            let (entry_time_dt, hours_held) = match get_shadow_str(&self.conn, &entry_time_key) {
-                Some(s) => match DateTime::parse_from_rfc3339(&s) {
-                    Ok(dt) => {
-                        let utc_dt = dt.with_timezone(&Utc);
-                        let secs = (now - utc_dt).num_seconds().max(0);
-                        let h = (secs / 3600) as usize;
-                        (utc_dt, h)
-                    }
-                    Err(_) => (now, 1),
-                },
-                None => {
-                    let _ = set_shadow_str(&self.conn, &entry_time_key, &now.to_rfc3339());
-                    (now, 0)
-                }
-            };
+            let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
 
             // 出场优先级: EOD > StopLoss (Fixed/BE/Trailing) > TakeProfit (8%) > Timeout (3h)
             let exit_decision = if is_eod(sym, now) {
@@ -293,11 +279,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
                 }
 
-                let pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
-                let pnl_pct = (cur_px.as_f64() / entry_px.as_f64() - 1.0) * (pos_direction as f64);
-                // 双边手续费 (开仓 + 平仓各 0.05%)
-                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * pos.size.abs() * 0.0005;
-                let net_pnl = pnl - fee_total;
+                // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total)
+                let gross_pnl = (cur_px.as_f64() - entry_px.as_f64()) * pos.size;
+                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * pos.size.abs() * FEE_TAKER;
+                let net_pnl = gross_pnl - fee_total;
+                let entry_notional = entry_px.as_f64() * pos.size.abs();
+                let net_pnl_pct = if entry_notional > 0.0 { net_pnl / entry_notional } else { 0.0 };
 
                 let trade_rec = LiveTradeRecord {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
@@ -310,8 +297,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     entry_time: entry_time_dt.format("%Y-%m-%d %H:%M:%S").to_string(),
                     exit_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     exit_type: exit_kind_str.to_string(),
-                    pnl,
-                    pnl_pct,
+                    pnl: net_pnl,
+                    pnl_pct: net_pnl_pct,
                     fee_total,
                     score: 1.0,
                     confidence: 1.0,
@@ -329,7 +316,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 self.alert.send(&format!(
                     "🔴 <b>实盘平仓</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n退出价: ${:.4}",
-                    sym, self.factor.name(), exit_kind_str, pnl, net_pnl, pnl_pct * 100.0, cur_px.as_f64()
+                    sym, self.factor.name(), exit_kind_str, gross_pnl, net_pnl, net_pnl_pct * 100.0, cur_px.as_f64()
                 )).await;
             }
         }
@@ -444,15 +431,68 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 }
 
+/// 解析可能出现的多种日期时间格式 (RFC3339, YYYY-MM-DD HH:MM:SS, ISO)
+pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
+    DateTime::parse_from_rfc3339(s)
+        .map(|d| d.with_timezone(&Utc))
+        .or_else(|_| {
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+                .map(|naive| naive.and_utc())
+        })
+        .or_else(|_| {
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S")
+                .map(|naive| naive.and_utc())
+        })
+        .ok()
+}
+
+/// 恢复标的真实开仓时间并动态计算持仓小时
+/// 优先级: shadow_state 缓存 -> event_log position_opened 事件 (Python引擎开仓接管) -> 当前时间兜底
+pub fn resolve_entry_time(conn: &Connection, sym: &str, now: DateTime<Utc>) -> (DateTime<Utc>, usize) {
+    let entry_time_key = format!("entry_time_{}", sym);
+
+    // 1. 优先读取 shadow_state 缓存
+    if let Some(s) = get_shadow_str(conn, &entry_time_key) {
+        if let Some(dt) = parse_any_datetime(&s) {
+            let secs = (now - dt).num_seconds().max(0);
+            let h = (secs / 3600) as usize;
+            return (dt, h);
+        }
+    }
+
+    // 2. 次选从 event_log 恢复未平仓的 position_opened 记录 (兼容 Python 引擎留存持仓)
+    let event_log_dt: Option<DateTime<Utc>> = conn
+        .query_row(
+            "SELECT created_at FROM event_log WHERE symbol = ? AND event_type = 'position_opened' ORDER BY created_at DESC LIMIT 1",
+            rusqlite::params![sym],
+            |r| r.get::<_, String>(0),
+        )
+        .ok()
+        .and_then(|s| parse_any_datetime(&s));
+
+    if let Some(dt) = event_log_dt {
+        let secs = (now - dt).num_seconds().max(0);
+        let h = (secs / 3600) as usize;
+        let _ = set_shadow_str(conn, &entry_time_key, &dt.to_rfc3339());
+        println!("[Exit] Recovered entry_time for {} from event_log: {} (held {}h)", sym, dt, h);
+        return (dt, h);
+    }
+
+    // 3. 兜底: 写入当前时间 (持仓 0 小时)
+    let _ = set_shadow_str(conn, &entry_time_key, &now.to_rfc3339());
+    (now, 0)
+}
+
 /// 判断标的是否处于日内硬清仓时段 (EOD Hard Exit)
-/// - 韩股: UTC 00:00-06:00 交易，06:00 UTC (KST 15:00) 强平清仓
-/// - 美股: UTC 13:00-20:00 交易，20:00 UTC (美股收盘) 强平清仓；13:00 前禁止持仓跨夜
+/// - 韩股 (KR): UTC 00:00-06:00 交易，06:00 UTC (KST 15:00) 强平清仓
+/// - 美股 (US): UTC 13:00-20:00 交易，20:00 UTC (美股收盘) 强平清仓；13:00 前禁止持仓跨夜
+/// - 加密 (CRYPTO): 24/7 全天候交易，豁免 EOD 强制清仓 (恒 false)
 pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
     let hour = now.hour();
-    if is_korean_symbol(sym) {
-        hour >= 6
-    } else {
-        hour >= 20 || hour < 13
+    match classify_session(sym) {
+        SessionType::Kr => hour >= 6,
+        SessionType::Us => hour >= 20 || hour < 13,
+        SessionType::Crypto => false,
     }
 }
 
@@ -493,6 +533,47 @@ mod tests {
     }
 
     #[test]
+    fn test_is_eod_crypto_exempt() {
+        // 24/7 全天候加密货币: 无论任何时刻均豁免 EOD 强平
+        let t_night = Utc.with_ymd_and_hms(2026, 9, 16, 22, 0, 0).unwrap();
+        let t_morning = Utc.with_ymd_and_hms(2026, 9, 16, 8, 0, 0).unwrap();
+        let t_kr_close = Utc.with_ymd_and_hms(2026, 9, 16, 6, 0, 0).unwrap();
+
+        for sym in ["BTC", "ETH", "SOL", "DOGE"] {
+            assert!(!is_eod(sym, t_night));
+            assert!(!is_eod(sym, t_morning));
+            assert!(!is_eod(sym, t_kr_close));
+        }
+    }
+
+    #[test]
+    fn test_resolve_entry_time_fallback_and_event_log() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);
+             CREATE TABLE event_log (created_at TEXT, event_type TEXT, symbol TEXT);",
+        ).unwrap();
+
+        let now = Utc.with_ymd_and_hms(2026, 9, 16, 18, 0, 0).unwrap();
+
+        // 1. 无记录时: 写入当前时间, hours_held = 0
+        let (dt1, h1) = resolve_entry_time(&conn, "NVDA", now);
+        assert_eq!(dt1, now);
+        assert_eq!(h1, 0);
+
+        // 2. 模拟从 Python event_log 恢复历史开仓时刻 (3.5 小时前)
+        let open_time = Utc.with_ymd_and_hms(2026, 9, 16, 14, 30, 0).unwrap();
+        conn.execute(
+            "INSERT INTO event_log (created_at, event_type, symbol) VALUES (?, 'position_opened', 'ORCL')",
+            rusqlite::params![open_time.format("%Y-%m-%d %H:%M:%S").to_string()],
+        ).unwrap();
+
+        let (dt2, h2) = resolve_entry_time(&conn, "ORCL", now);
+        assert_eq!(dt2, open_time);
+        assert_eq!(h2, 3); // 3.5 小时 -> floor 3
+    }
+
+    #[test]
     fn test_exit_priority_and_timeout() {
         let cfg = EngineConfig {
             fixed_sl: 0.03,
@@ -502,8 +583,8 @@ mod tests {
             take_profit: 0.08,
             pos_size: 1.0,
             leverage: 2.0,
-            fee_taker: 0.0005,
-            fee_maker: 0.0002,
+            fee_taker: FEE_TAKER,
+            fee_maker: FEE_MAKER,
             slippage: 0.0003,
             stop_slippage_mult: 3.0,
             funding_rate_per_8h: 0.0001,

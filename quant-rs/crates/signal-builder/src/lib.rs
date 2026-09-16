@@ -8,12 +8,38 @@ pub const KR_STOCK_CODES: &[&str] = &[
     "SMSN", "SKHX", "KR200"
 ];
 
-pub fn is_korean_symbol(sym: &str) -> bool {
+pub const US_SESSION_OVERRIDE: &[&str] = &["EWY", "EWJ"];
+
+pub const CRYPTO_SYMBOLS: &[&str] = &[
+    "BTC", "ETH", "SOL", "BNB", "DOGE", "XRP", "1000PEPE", "NEAR", "LINK",
+    "ZEC", "PUMP", "HYPE", "RED", "EDEN", "CYS", "CLO", "BTW", "BSP", "FWDI",
+    "VVV", "CRCL", "BMNR", "BNC", "AVAX", "SUI", "APT", "FET", "TAO", "RENDER",
+    "BITO", "1000SHIB", "1000BONK", "WIF", "PEPE", "FLOKI", "SATS", "PURR",
+];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum SessionType {
+    Us,
+    Kr,
+    Crypto,
+}
+
+pub fn classify_session(sym: &str) -> SessionType {
     let base = sym.replace("XYZ-", "").replace("USDT", "").to_uppercase();
-    if base == "EWY" || base == "EWJ" {
-        return false;
+    if KR_STOCK_CODES.iter().any(|&k| k == base) {
+        return SessionType::Kr;
     }
-    KR_STOCK_CODES.iter().any(|&k| k == base)
+    if US_SESSION_OVERRIDE.iter().any(|&k| k == base) {
+        return SessionType::Us;
+    }
+    if CRYPTO_SYMBOLS.iter().any(|&k| k == base) {
+        return SessionType::Crypto;
+    }
+    SessionType::Us
+}
+
+pub fn is_korean_symbol(sym: &str) -> bool {
+    classify_session(sym) == SessionType::Kr
 }
 
 /// 计算 Pandas ewm(span=span).mean() (默认 adjust=True)

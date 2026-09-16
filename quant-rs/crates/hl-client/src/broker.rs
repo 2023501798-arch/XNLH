@@ -1,4 +1,4 @@
-use crate::models::{CancelOutcome, HlEquity, HlPosition, OrderExecutionResult, OrderIntent};
+use crate::models::{CancelOutcome, HlEquity, HlPosition, OrderExecutionResult, OrderIntent, OrderOutcome};
 use anyhow::Result;
 use quant_core::{AssetMeta, Bar, ClientOrderId, Price, Symbol};
 use std::collections::HashMap;
@@ -51,5 +51,72 @@ impl Broker for crate::client::HlClient {
     }
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
         self.update_leverage(symbol, leverage, is_cross).await
+    }
+}
+
+/// 演练/模拟专用的只读与空操作 Broker (无需网络与签名密钥)
+#[derive(Debug, Clone, Default)]
+pub struct NullBroker;
+
+impl Broker for NullBroker {
+    async fn get_equity(&self) -> Result<HlEquity> {
+        Ok(HlEquity {
+            account_value: 500.0,
+            total_margin_used: 0.0,
+            total_ntl_pos: 0.0,
+            total_raw_usd: 500.0,
+            withdrawable: 500.0,
+            updated_at: chrono::Utc::now(),
+        })
+    }
+
+    async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+        Ok(Vec::new())
+    }
+
+    async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        let mut mids = HashMap::new();
+        mids.insert("SNDK".to_string(), Price::new(100.0).unwrap());
+        mids.insert("ORCL".to_string(), Price::new(100.0).unwrap());
+        mids.insert("NVDA".to_string(), Price::new(100.0).unwrap());
+        mids.insert("BABA".to_string(), Price::new(100.0).unwrap());
+        mids.insert("TSLA".to_string(), Price::new(100.0).unwrap());
+        Ok(mids)
+    }
+
+    async fn get_candles(
+        &self,
+        _symbol: &Symbol,
+        _interval: &str,
+        _start_time_ms: i64,
+        _end_time_ms: i64,
+    ) -> Result<Vec<Bar>> {
+        Ok(Vec::new())
+    }
+
+    async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+        Ok(HashMap::new())
+    }
+
+    async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+        let avg_px = intent.price.map(|p| p.as_f64().to_string()).unwrap_or_else(|| "100.0".to_string());
+        let total_sz = intent.quantity.as_f64().to_string();
+        Ok(OrderExecutionResult {
+            symbol: intent.symbol,
+            client_order_id: intent.client_order_id,
+            outcome: OrderOutcome::Filled {
+                oid: 0,
+                avg_px,
+                total_sz,
+            },
+        })
+    }
+
+    async fn cancel_by_cloid(&self, _symbol: &Symbol, _cloid: ClientOrderId) -> Result<CancelOutcome> {
+        Ok(CancelOutcome::Cancelled)
+    }
+
+    async fn update_leverage(&self, _symbol: &Symbol, _leverage: u32, _is_cross: bool) -> Result<()> {
+        Ok(())
     }
 }

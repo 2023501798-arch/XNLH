@@ -20,6 +20,10 @@ pub const WICK_THRESHOLD: f64 = 0.38;
 pub const BODY_THRESHOLD: f64 = 0.55;
 pub const ENABLE_SWEEP: bool = false;
 
+// 费率基线 (Hyperliquid 现役 VIP0 费率: 0.0086% taker, 0.0029% maker)
+pub const FEE_TAKER: f64 = 0.000086;
+pub const FEE_MAKER: f64 = 0.000029;
+
 // 熔断基线
 pub const MAX_DRAWDOWN_LIMIT: f64 = 0.10;
 pub const DAILY_LOSS_LIMIT: f64 = 0.05;
@@ -30,10 +34,10 @@ pub const COOLDOWN_HOURS: i64 = 12;
 pub fn calculate_params_hash() -> String {
     let mut hasher = Sha256::new();
     let s = format!(
-        "lev={:.2};w={:.2};max_p={};sl={:.4};be_th={:.4};be_buf={:.4};trail={:.4};tp={:.4};hold={};sweep={};mdd={:.2};daily={:.2};consec={};cooldown={}",
+        "lev={:.2};w={:.2};max_p={};sl={:.4};be_th={:.4};be_buf={:.4};trail={:.4};tp={:.4};hold={};sweep={};fee={:.6};mdd={:.2};daily={:.2};consec={};cooldown={}",
         LEVERAGE, WEIGHT_PER_ASSET, MAX_POSITIONS,
         FIXED_SL, BE_THRESHOLD, BE_BUFFER, TRAILING_SL, TAKE_PROFIT, MAX_HOLD_HOURS,
-        ENABLE_SWEEP, MAX_DRAWDOWN_LIMIT, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS
+        ENABLE_SWEEP, FEE_TAKER, MAX_DRAWDOWN_LIMIT, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS
     );
     hasher.update(s.as_bytes());
     format!("{:x}", hasher.finalize())
