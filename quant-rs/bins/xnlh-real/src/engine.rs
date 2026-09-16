@@ -92,6 +92,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 println!("[DB] Archived {} old event_log records (> 30 days)", archived);
             }
         }
+        // 清理过旧的 position_snapshots (> 30 天)
+        if let Ok(cleaned) = db::cleanup_position_snapshots(&conn, 30) {
+            if cleaned > 0 {
+                println!("[DB] Cleaned {} old position snapshots (> 30 days)", cleaned);
+            }
+        }
 
         Ok(Self {
             broker,

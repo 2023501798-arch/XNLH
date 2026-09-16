@@ -135,6 +135,17 @@ pub fn archive_event_log(conn: &Connection, days_to_keep: i64) -> Result<usize> 
     Ok(deleted)
 }
 
+/// 定期清理 position_snapshots 中过旧的历史快照 (如 > days_to_keep 天前)
+pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Result<usize> {
+    let cutoff = chrono::Utc::now() - chrono::Duration::days(days_to_keep);
+    let cutoff_str = cutoff.to_rfc3339();
+    let deleted = conn.execute(
+        "DELETE FROM position_snapshots WHERE ts < ?",
+        params![cutoff_str],
+    )?;
+    Ok(deleted)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,6 +171,20 @@ mod tests {
             .query_row("SELECT count(*) FROM position_snapshots", [], |r| r.get(0))
             .unwrap();
         assert_eq!(count, 1);
+
+        // 插入过旧快照并清理
+        conn.execute(
+            "INSERT INTO position_snapshots (ts, symbol, size, entry_price, mark_price, notional, notional_pct, equity)
+             VALUES ('2026-01-01T00:00:00Z', 'OLD', 1.0, 10.0, 10.0, 10.0, 0.02, 500.0)",
+            [],
+        )
+        .unwrap();
+        let cleaned = cleanup_position_snapshots(&conn, 30).unwrap();
+        assert_eq!(cleaned, 1);
+        let count_after: i64 = conn
+            .query_row("SELECT count(*) FROM position_snapshots", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count_after, 1);
 
         // 插入测试 event_log (一条旧的，一条新的)
         conn.execute(

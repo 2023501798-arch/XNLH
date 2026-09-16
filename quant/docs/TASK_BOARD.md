@@ -37,7 +37,8 @@ related:
 - **生产现态 (2026-09-16 09:50 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
 - **本地质量门禁**: `code_check` **9/9 PASS** ｜ `cargo test` **33 passed 全绿** ｜ `compare_rust_py` **0 discrepancies** ｜ 组合回测 3 场景 **100% 同源 PASS**。
 - **当前待办 (按优先级)**:
-  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）。
+  - **T-73 (P0)**: 阿里云端服务无缝割接与二进制热替换（将生产 `xnlh-real.service` 由 Python 切换至 ELF 二进制）；
+  - **T-74 (P3 储备)**: 欧股/日股动态入池前置（EU/JP 信号入场窗口扩展：当宇宙实际扩充欧/日股标的时，同步在 Python 与 Rust 信号层扩展对应时段入场窗口，目前池子无 EU/JP 标的）。
 
 ---
 
