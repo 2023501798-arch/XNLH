@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-15T11:20:00Z
+updated_utc: 2026-09-16T07:30:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,14 +16,30 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-15 11:20 UTC
+> **最后刷新**: 2026-09-16 07:30 UTC
 
 
 ---
 
-## 2026-09-15 轮次闭环与当前待办（Mode A 退役连锁收口 + 池收敛修复 + 分库补执行）
+## 2026-09-16 轮次闭环与当前待办（面包度门禁日频化升级 + 退役库清剿收尾）
 
-- **本轮闭环 (T-57~T-62，全部 `[DONE]`，提交 `2cda3e2`~`3bfc347`)**:
+- **本轮闭环 (T-70~T-71，全部 `[DONE]`)**:
+  - **T-70 (P2)**: 时段指纹数据源收敛与退役库清剿 — `quant/config/session_detect.py` 彻底收敛读取现役 `alpha_os.db` 的 `ohlcv_1h` 表（支持 `XYZ-` 前缀映射）；云端物理清理已退役的 `/opt/xnlh/quant/data/stock_perp.db*`、`/opt/xnlh/quant/data/trading_log.db` 与 424MB 的临时备份 `alpha_os_db_pre_tsfix_server.db`，释放约 600MB 空间并杜绝路径混淆；
+  - **T-71 (P1)**: 面包度门禁日频化升级与拉新闭环 — `quant/scripts/check_breadth.py` 增加 `--refresh` 选项，判定前先调用 `data_refresh.refresh_alpha_os`（6 线程并发拉新 104 标的，~9s 补齐）；修复 pandas `fill_method=None` 警告；云端 `deploy.py` 新增 `--install-cron` 写入每日美股盘前 12:15 UTC 执行 `check_breadth.py --refresh --write`，解决周频更新导致的断崖滞后和非轮换日有效 bar 覆盖率不足（<80% 触发 fail-closed 误报）的痛点；生产实测 104 标的拉新 + 判定 ON 一次性通过。
+- **生产现态 (2026-09-16 07:25 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=30%，拦新开仓，持仓止盈止损照常）、`xnlh-real`/`xnlh-dashboard` active、体检 **13/13 PASS**。
+- **本地质量门禁**: `code_check` **9/9 PASS** ｜ `pytest` **243 passed / 3 skipped** ｜ `compare_rust_py` **0 discrepancies**。
+- **当前待办 (按优先级)**:
+  - **T-55 (P2)**: 执行层极端异常分支治理 E01~E04（定档 **09-19~20** 周末 T-16 批）；
+  - **T-16 (P2)**: 引擎状态层抽取（阶段一已交付）+ 撮合状态机 Rust 下沉（阶段二，同周末批）；
+  - **T-46 (P3)**: `event_log` 归档策略（随引擎重构）；
+  - **T-42 (P3)**: 非 KR/US 标的时区会话扩展（池扩展前处理）；
+  - **T-18 / T-19 (P2)**: ER24 特征离线回填 / 选股评估插件化解耦（离线投研课题）。
+
+---
+
+## 2026-09-15 轮次闭环归档（Mode A 退役连锁收口 + 池收敛修复 + 分库补执行）
+
+- **历史闭环 (T-57~T-62，全部 `[DONE]`，提交 `2cda3e2`~`3bfc347`)**:
   - **T-58 (P0)** Mode A 插针退役连锁收口 — Rust 孪生同步 `enable_sweep`（`compare_rust_py` **1103 处逐笔分叉 → 0**）、`RUST_PARITY` 升格为第 9 道门禁、参数指纹补 `_sw` 槽位、`param_audit` 26→28 项、`data_refresh` 白名单修复；
   - **T-59 (P1)** 生产池收敛死锁修复 — 目标池由 `select_pool(Top N 直取)` 改为 `compute_asset_scores(50)` 剔除 `QUARANTINE/DECAY` 后取前 N；10:08 UTC 生产实证通过（`last_rotation_date` **09-08 → 09-15**，池恢复 5 标的满员）；
   - **T-60 (P1)** 云端数据库分库补执行 — `split_databases.py` 支持 `XNLH_DATA_DIR`（原云端静默建空库、真库未动），`alpha_os.db` **446.3MB → 78.6MB**、**227 → 108 纯 HL 标的**；

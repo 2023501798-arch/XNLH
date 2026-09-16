@@ -87,3 +87,26 @@ def test_override_and_fingerprint_in_throat(tmp_path, monkeypatch):
     # 美盘例外覆盖优先于指纹
     monkeypatch.setattr(sb, 'US_SESSION_OVERRIDE', {'NEWKR'})
     assert sb._is_korean_symbol('NEWKR') is False
+
+
+def test_ohlcv_1h_schema_detected_properly(tmp_path):
+    """测试现役 alpha_os.db / hyperliquid_1h.db 的 ohlcv_1h 表结构 (TEXT ts)."""
+    db = str(tmp_path / 'alpha_os.db')
+    conn = sqlite3.connect(db)
+    conn.execute(
+        'CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, open REAL, high REAL, '
+        'low REAL, close REAL, volume REAL, PRIMARY KEY (ts, symbol))'
+    )
+    now = datetime.now(timezone.utc)
+    for d in range(1, 10):
+        day = now - timedelta(days=d)
+        for h in range(24):
+            ts_str = (day.replace(hour=h, minute=0, second=0)).strftime('%Y-%m-%d %H:%M:%S')
+            vol = 100.0 if (13 <= h < 21) else 10.0
+            conn.execute('INSERT INTO ohlcv_1h VALUES (?, ?, 1, 1, 1, 1, ?)',
+                         (ts_str, 'XYZ-ORCL', vol))
+    conn.commit()
+    conn.close()
+    clear_cache()
+    assert detect_by_volume('ORCL', db_path=db) == 'US'
+

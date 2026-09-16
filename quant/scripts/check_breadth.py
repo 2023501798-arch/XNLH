@@ -167,7 +167,7 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
 
     min_sym_gate = 35 if exclude_crypto else MIN_SYMBOLS
     if exclude_low_vol_pct > 0:
-        returns = daily.pct_change()
+        returns = daily.pct_change(fill_method=None)
         vol20 = returns.rolling(20, min_periods=15).std()
         vol_elig = vol20.where(elig)
         # 用 rank(pct=True) 精确剔除后 exclude_low_vol_pct, 自带平局处理 (防多标的相同低波动/停牌失效)
@@ -362,10 +362,23 @@ def main():
     ap.add_argument('--exclude-low-vol', type=float, default=EXCLUDE_LOW_VOL_PCT,
                     help=f'排除波动率后百分比 (默认={EXCLUDE_LOW_VOL_PCT}, 0=不排除)')
     ap.add_argument('--include-crypto', action='store_true', help='包含纯 Crypto 标的 (默认排除)')
+    ap.add_argument('--refresh', action='store_true',
+                    help='判定前增量拉新全宇宙 alpha_os K线 (调用 refresh_alpha_os, 6线程并发)')
     ap.add_argument('--write', action='store_true',
                     help='判定后写入 trading_log.db shadow_state 引擎镜像 (step46 同源 judge(); '
                          'FAIL 不写 = fail-closed; 写后引擎下周期生效, 无需重启)')
     args = ap.parse_args()
+
+    if args.refresh:
+        print("=" * 64)
+        print("  --refresh 增量拉新全宇宙 alpha_os 数据 (并发 HL candleSnapshot)")
+        print("=" * 64)
+        try:
+            from quant.universe.data_refresh import refresh_alpha_os
+            n_new, failed = refresh_alpha_os()
+            print(f"  [REFRESH] alpha_os 新增 {n_new} 根 K 线, 失败标的: {len(failed)}")
+        except Exception as e:
+            print(f"  [WARN] refresh_alpha_os 异常: {e}")
 
     if args.write:
         res = judge(day=args.date, exclude_low_vol_pct=args.exclude_low_vol,

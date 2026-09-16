@@ -162,6 +162,12 @@ CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
                   'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
                   'quant/scripts/heartbeat_real.py '
                   '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
+# 2026-09-16 (T-71): 面包度门禁每日盘前更新 (12:15 UTC 拉新全宇宙 108 标的并判定落库)
+CRON_BREADTH_DAILY = ('15 12 * * * cd /opt/xnlh && '
+                      'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
+                      'quant/scripts/check_breadth.py --refresh --write '
+                      '>> /opt/xnlh/data/logs/breadth_gate.log 2>&1')
+
 
 
 def sh(cmd):
@@ -199,6 +205,8 @@ def main():
                     help='不重启 xnlh-real 实盘服务 (割接过渡窗口专用)')
     ap.add_argument('--no-restart', action='store_true',
                     help='不重启任何服务')
+    ap.add_argument('--install-cron', action='store_true',
+                    help='在远端安装/更新 crontab 调度任务 (含面包度每日盘前 12:15 UTC 更新)')
     args = ap.parse_args()
     if args.full:
         ap.error('--full is retired: destructive database replacement is not a code release; use a separately reviewed recovery procedure')
@@ -407,9 +415,22 @@ def main():
                     "| grep -vF 'heartbeat_real'; "
                     "echo '" + CRON_EVAL_ONLY + "'; "
                     "echo '" + CRON_ENGINE_RELOAD + "'; "
+                    "echo '" + CRON_BREADTH_DAILY + "'; "
                     "echo '" + CRON_HEARTBEAT + "') | crontab -")
         ok &= ssh(_cron_sh)
-        print('  [--full] cron 已安装: 周二选股管线 + 周二引擎重载 + 心跳每5分钟')
+        print('  [--full] cron 已安装: 周二选股管线 + 周二引擎重载 + 每日面包度 + 心跳每5分钟')
+
+    if args.install_cron:
+        print('  [cron] 检查并更新远端 crontab 任务...')
+        _cron_update_sh = (
+            "(crontab -l 2>/dev/null | grep -vF 'check_breadth.py'; "
+            "echo '" + CRON_BREADTH_DAILY + "') | crontab -"
+        )
+        if ssh(_cron_update_sh):
+            print('  [cron] crontab 更新完成: 已配置每日 12:15 UTC 面包度拉新与落库')
+        else:
+            print('!! 更新 crontab 失败')
+            ok = False
 
     services_to_restart = list(SERVICES)
     if args.no_restart:

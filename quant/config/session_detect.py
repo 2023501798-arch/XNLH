@@ -31,19 +31,47 @@ CRYPTO_SYMBOLS = {
     'BITO', '1000SHIB', '1000BONK', 'WIF', 'PEPE', 'FLOKI', 'SATS', 'PURR'
 }
 
+from datetime import datetime, timezone, timedelta
+import time
+
 _cache = {}
 
 
 def _default_db():
+    try:
+        from config.paths import DB_ALPHA_OS, get_db_path
+        hl_db = get_db_path('hyperliquid_1h.db')
+        if os.path.exists(hl_db):
+            return hl_db
+        if os.path.exists(DB_ALPHA_OS):
+            return DB_ALPHA_OS
+    except Exception:
+        pass
+    env = os.environ.get('XNLH_DATA_DIR')
+    if env:
+        for name in ('hyperliquid_1h.db', 'alpha_os.db'):
+            cand = os.path.join(env, name)
+            if os.path.exists(cand):
+                return cand
     here = os.path.dirname(os.path.abspath(__file__))
-    return os.path.join(os.path.dirname(here), 'data', 'stock_perp.db')
+    root = os.path.dirname(here)
+    for cand in (
+        os.path.join(root, '..', 'data', 'hyperliquid_1h.db'),
+        os.path.join(root, '..', 'data', 'alpha_os.db'),
+        os.path.join(root, 'data', 'hyperliquid_1h.db'),
+        os.path.join(root, 'data', 'alpha_os.db'),
+    ):
+        cand = os.path.abspath(cand)
+        if os.path.exists(cand):
+            return cand
+    return os.path.join(root, 'data', 'alpha_os.db')
 
 
 def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
     """按小时成交量时段指纹判定原生市场。返回 'KR' / 'US' / None(不确定)。
 
-    base_symbol: base 名 (如 'SAMSUNG')。内部补 USDT 后缀查 stock_perp。
-    结果按 (标的, 库路径) 进程内缓存。
+    优先查现役行情库 (hyperliquid_1h.db / alpha_os.db 的 ohlcv_1h 表)，
+    兼容旧版测试夹具 (ohlcv 表)。结果按 (标的, 库路径) 进程内缓存。
     """
     key = (base_symbol, db_path)
     if key in _cache:
@@ -56,13 +84,30 @@ def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
             raise FileNotFoundError(path)
         conn = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
         try:
-            since_ms = int(__import__('time').time()) - lookback_days * 86400
-            rows = conn.execute(
-                "SELECT CAST(strftime('%H', ts / 1000.0, 'unixepoch') AS INT) AS h, "
-                "SUM(volume) AS v FROM ohlcv "
-                "WHERE symbol = ? AND interval = '1h' AND ts >= ? "
-                "GROUP BY h", (base_symbol + 'USDT', since_ms * 1000)).fetchall()
-            vol_by_hour = {int(h): float(v or 0) for h, v in rows}
+            tables = [r[0] for r in conn.execute(
+                "SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            rows = []
+            if 'ohlcv_1h' in tables:
+                since_str = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime('%Y-%m-%d %H:%M:%S')
+                rows = conn.execute(
+                    "SELECT CAST(strftime('%H', ts) AS INT) AS h, "
+                    "SUM(volume) AS v FROM ohlcv_1h "
+                    "WHERE (symbol = ? OR symbol = ? OR symbol LIKE ?) AND ts >= ? "
+                    "GROUP BY h",
+                    (base_symbol, f'XYZ-{base_symbol}', f'%{base_symbol}%', since_str)
+                ).fetchall()
+            elif 'ohlcv' in tables:
+                # 兼容旧库与单测夹具
+                since_ms = int(time.time() * 1000) - lookback_days * 86400 * 1000
+                rows = conn.execute(
+                    "SELECT CAST(strftime('%H', ts / 1000.0, 'unixepoch') AS INT) AS h, "
+                    "SUM(volume) AS v FROM ohlcv "
+                    "WHERE (symbol = ? OR symbol = ?) AND (interval = '1h' OR interval IS NULL) AND ts >= ? "
+                    "GROUP BY h",
+                    (base_symbol + 'USDT', base_symbol, since_ms)
+                ).fetchall()
+
+            vol_by_hour = {int(h): float(v or 0) for h, v in rows if h is not None}
             kr_v = sum(vol_by_hour.get(h, 0.0) for h in _KR_WIN)
             us_v = sum(vol_by_hour.get(h, 0.0) for h in _US_WIN)
             total = kr_v + us_v
