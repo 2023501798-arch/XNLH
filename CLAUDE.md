@@ -184,6 +184,19 @@ XNLH/
 数据保鲜   → data_refresh.py (选股前 FeedWatcher 增量拉新: hyperliquid_1h 102 标的直连 HL 官方 candleSnapshot API; assert_fresh 退市豁免, 彻底拔除币安依赖)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 
+=== quant/research (因子研究沙盒 · MOD-009) ===
+范围界定   → 只做因子研究: 挖掘 / 验证 / 评估 / 组合 / 状态分层。容量·配比·执行摩擦·挂单形态·现货底仓·门禁填空·消融实验均**不属**本模块
+因子挖掘   → factor_miner.py (FACTOR_REGISTRY 因子库) → factor_sweep.py (全量扫描排序) → factor_diagnostics.py (单体诊断)
+五关验证   → factor_five_gate.py: [1]参数矩阵 [2]随机信号对照(置换检验) [3]OOS分段 [4]标的分半 [5]跨库复现
+因子评估   → candidate_scan.py (因子×hold×cap×门槛) | candidate_screener.py (硬约束) | pool_factor_eval.py (生产池历史) | fee_sensitivity.py (费率敏感性)
+因子组合   → factor_combo.py (低相关叠加) | 状态分层 → regime_factor_lab.py
+统计工具   → bootstrap_ci.py (分块bootstrap 95%CI) | thresh_scan.py (load_data_auto 统一加载+池子过滤)
+数据基建   → db_probe.py / data_inventory.py / data_capability_probe.py | 沙盒自检 selfcheck.py
+公共层     → factor_lab.py (IC/RankIC/分层/秩相关) · regime_profiler.py (池子/面包度) · audit_probes.py (契约护栏)
+交付路径   → 沙盒五关 → 四道门禁 (IC≥0.03&IR≥0.5 / 滚动Sharpe≥1.5&MDD≤12% / 与现役corr<0.3 / 影子14天) → trading/factors/ 插件化 (BaseFactor + @FactorRegistry.register)
+硬纪律     → 跨库复现 (alpha_os ↔ hyperliquid_1h) 是硬门槛; 单库结论只能进"观察"不得进"结论"
+参考表     → quant/research/README.md §三 (因子研究参考表: 环节→工具对照 + 五关 + 方法缺口)
+
 === quant/scripts (运维与检验标准化脚本) ===
 四道门禁核验 → verify_universe_gates.py | 实盘vs回测逐笔 → compare_trades.py | Py vs Rust 对账 → compare_rust_py.py
 体检/部署 → healthcheck.py / deploy.py / code_check.py | 面包度复判 → check_breadth.py
