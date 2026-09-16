@@ -5036,6 +5036,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "xnlh-real"
+version = "1.0.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "clap",
+ "hl-client",
+ "libc",
+ "quant-core",
+ "reqwest 0.12.28",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "signal-builder",
+ "sltp-engine",
+ "thiserror 1.0.69",
+ "tokio",
+ "uuid 1.26.1",
+]
+
+[[package]]
 name = "yansi"
 version = "0.5.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

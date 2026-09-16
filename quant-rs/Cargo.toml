@@ -12,6 +12,7 @@ members = [
     "bins/hl-sync",
     "bins/portfolio-cli",
     "bins/rolling-cli",
+    "bins/xnlh-real",
 ]
 
 [workspace.package]

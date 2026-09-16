@@ -1,0 +1,109 @@
+use sha2::{Digest, Sha256};
+use std::env;
+use std::fs;
+use std::path::PathBuf;
+
+pub const LEVERAGE: f64 = 2.0;
+pub const WEIGHT_PER_ASSET: f64 = 0.20;
+pub const MAX_POSITIONS: usize = 5;
+
+// SL/TP Plan C 基线
+pub const FIXED_SL: f64 = 0.03;
+pub const BE_THRESHOLD: f64 = 0.015;
+pub const BE_BUFFER: f64 = 0.002;
+pub const TRAILING_SL: f64 = 0.015;
+pub const TAKE_PROFIT: f64 = 0.08;
+pub const MAX_HOLD_HOURS: usize = 3;
+
+// 信号基线 (Mode B 纯突破)
+pub const WICK_THRESHOLD: f64 = 0.40;
+pub const BODY_THRESHOLD: f64 = 0.50;
+pub const ENABLE_SWEEP: bool = false;
+
+// 熔断基线
+pub const MAX_DRAWDOWN_LIMIT: f64 = 0.10;
+pub const DAILY_LOSS_LIMIT: f64 = 0.03;
+pub const CONSECUTIVE_LOSS_LIMIT: u32 = 3;
+pub const COOLDOWN_HOURS: i64 = 24;
+
+/// C-09: 计算参数签名
+pub fn calculate_params_hash() -> String {
+    let mut hasher = Sha256::new();
+    let s = format!(
+        "lev={:.2};w={:.2};max_p={};sl={:.4};be_th={:.4};be_buf={:.4};trail={:.4};tp={:.4};hold={};sweep={};mdd={:.2};daily={:.2};consec={}",
+        LEVERAGE, WEIGHT_PER_ASSET, MAX_POSITIONS,
+        FIXED_SL, BE_THRESHOLD, BE_BUFFER, TRAILING_SL, TAKE_PROFIT, MAX_HOLD_HOURS,
+        ENABLE_SWEEP, MAX_DRAWDOWN_LIMIT, DAILY_LOSS_LIMIT, CONSECUTIVE_LOSS_LIMIT
+    );
+    hasher.update(s.as_bytes());
+    format!("{:x}", hasher.finalize())
+}
+
+#[derive(Debug, Clone)]
+pub struct AppConfig {
+    pub data_dir: PathBuf,
+    pub poll_interval_secs: u64,
+    pub allow_default_pool: bool,
+    pub dry_run: bool,
+}
+
+impl AppConfig {
+    pub fn load() -> Self {
+        let _ = load_dotenv();
+        let data_dir = env::var("XNLH_DATA_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                if PathBuf::from("/opt/xnlh/data").exists() {
+                    PathBuf::from("/opt/xnlh/data")
+                } else if PathBuf::from("quant/data").exists() {
+                    PathBuf::from("quant/data")
+                } else if PathBuf::from("../quant/data").exists() {
+                    PathBuf::from("../quant/data")
+                } else {
+                    PathBuf::from("data")
+                }
+            });
+        let _ = fs::create_dir_all(&data_dir);
+
+        let poll_interval_secs = env::var("POLL_INTERVAL_SECS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(45);
+
+        let allow_default_pool = env::var("XNLH_ALLOW_DEFAULT_POOL")
+            .map(|v| v.trim() == "1")
+            .unwrap_or(false);
+
+        let dry_run = env::var("DRY_RUN")
+            .map(|v| v.trim() == "1" || v.trim().eq_ignore_ascii_case("true"))
+            .unwrap_or(false);
+
+        Self {
+            data_dir,
+            poll_interval_secs,
+            allow_default_pool,
+            dry_run,
+        }
+    }
+}
+
+pub fn load_dotenv() -> anyhow::Result<()> {
+    for path in [".env", "quant/.env", "/opt/xnlh/.env"] {
+        if let Ok(content) = fs::read_to_string(path) {
+            for line in content.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') {
+                    continue;
+                }
+                if let Some((k, v)) = line.split_once('=') {
+                    let key = k.trim();
+                    let val = v.trim().trim_matches('"').trim_matches('\'');
+                    if env::var(key).is_err() {
+                        env::set_var(key, val);
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

@@ -954,11 +954,19 @@ mod live_exit_tests {
         assert!(res_tp.is_some());
         assert_eq!(res_tp.unwrap().kind, ExitKind::TakeProfit);
 
-        // 场景 2: 曾冲高至 102.0 (浮盈 2.0% > 1.5% be_threshold)，随后回落至 100.1 (<= be_price 100.2) -> 触发 BreakEven
-        let peak_be = Price::new(102.0).unwrap();
+        // 场景 2: 曾冲高至 101.6 (浮盈 1.6% > 1.5% be_threshold)，be_price (100.2) > trailing (100.076)
+        // 随后回落至 100.1 (<= be_price 100.2) -> 触发 BreakEven
+        let peak_be = Price::new(101.6).unwrap();
         let cur_drop = Price::new(100.1).unwrap();
         let res_be = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_drop), Some(peak_be), 1).unwrap();
         assert!(res_be.is_some());
         assert_eq!(res_be.unwrap().kind, ExitKind::BreakEven);
+
+        // 场景 3: 进一步冲高至 102.0，trailing (100.47) > be_price (100.2) -> 触发 Trailing
+        let peak_trail = Price::new(102.0).unwrap();
+        let cur_trail_drop = Price::new(100.3).unwrap();
+        let res_trail = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_drop), Some(peak_trail), 1).unwrap();
+        assert!(res_trail.is_some());
+        assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
     }
 }

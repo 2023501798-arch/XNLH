@@ -55,4 +55,12 @@ impl HlConfig {
             vault_address,
         })
     }
+
+    pub fn info_url(&self) -> &'static str {
+        if self.is_testnet {
+            "https://api.hyperliquid-testnet.xyz/info"
+        } else {
+            "https://api.hyperliquid.xyz/info"
+        }
+    }
 }

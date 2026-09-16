@@ -4,21 +4,69 @@ use crate::models::{
     OrderOutcome, OrderTif,
 };
 use anyhow::{anyhow, Result};
-use chrono::Utc;
+use chrono::{TimeZone, Utc};
 use ethers::signers::LocalWallet;
 use hyperliquid_rust_sdk::{
     BaseUrl, ClientCancelRequest, ClientCancelRequestCloid, ClientLimit, ClientOrder,
     ClientOrderRequest, ClientTrigger, ExchangeClient, ExchangeDataStatus, ExchangeResponseStatus,
     InfoClient,
 };
-use quant_core::{ClientOrderId, Price, Quantity, Symbol};
+use quant_core::{AssetMeta, Bar, ClientOrderId, Price, Quantity, Symbol};
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Serialize)]
+struct CandleReqBody<'a> {
+    #[serde(rename = "type")]
+    req_type: &'static str,
+    req: CandleReq<'a>,
+}
+
+#[derive(Serialize)]
+struct CandleReq<'a> {
+    coin: &'a str,
+    interval: &'a str,
+    #[serde(rename = "startTime")]
+    start_time: i64,
+    #[serde(rename = "endTime")]
+    end_time: i64,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+struct HlCandleRaw {
+    t: i64,
+    o: String,
+    c: String,
+    h: String,
+    l: String,
+    v: String,
+}
+
+#[derive(Serialize)]
+struct MetaReqBody {
+    #[serde(rename = "type")]
+    req_type: &'static str,
+}
+
+#[derive(Deserialize)]
+struct HlMetaResponse {
+    universe: Vec<HlAssetMetaItem>,
+}
+
+#[derive(Deserialize)]
+struct HlAssetMetaItem {
+    name: String,
+    #[serde(rename = "szDecimals")]
+    sz_decimals: u8,
+}
 
 pub struct HlClient {
     pub config: HlConfig,
     pub info: Arc<InfoClient>,
     pub exchange: Arc<ExchangeClient>,
+    pub http: reqwest::Client,
 }
 
 impl HlClient {
@@ -52,10 +100,16 @@ impl HlClient {
             .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?,
         );
 
+        let http = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .unwrap_or_default();
+
         Ok(Self {
             config,
             info,
             exchange,
+            http,
         })
     }
 
@@ -414,5 +468,94 @@ impl HlClient {
                 err
             )),
         }
+    }
+
+    pub async fn get_candles(
+        &self,
+        symbol: &Symbol,
+        interval: &str,
+        start_time_ms: i64,
+        end_time_ms: i64,
+    ) -> Result<Vec<Bar>> {
+        let body = CandleReqBody {
+            req_type: "candleSnapshot",
+            req: CandleReq {
+                coin: symbol.as_str(),
+                interval,
+                start_time: start_time_ms,
+                end_time: end_time_ms,
+            },
+        };
+
+        let resp = self
+            .http
+            .post(self.config.info_url())
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| anyhow!("Failed to send candleSnapshot request: {}", e))?;
+
+        if !resp.status().is_success() {
+            return Err(anyhow!("candleSnapshot returned status: {}", resp.status()));
+        }
+
+        let raw_candles: Vec<HlCandleRaw> = resp
+            .json()
+            .await
+            .map_err(|e| anyhow!("Failed to deserialize candles: {}", e))?;
+
+        let mut bars = Vec::with_capacity(raw_candles.len());
+        for c in raw_candles {
+            let ts = Utc
+                .timestamp_millis_opt(c.t)
+                .single()
+                .unwrap_or_else(Utc::now);
+            let open = c.o.parse::<f64>().unwrap_or(0.0);
+            let high = c.h.parse::<f64>().unwrap_or(0.0);
+            let low = c.l.parse::<f64>().unwrap_or(0.0);
+            let close = c.c.parse::<f64>().unwrap_or(0.0);
+            let volume = c.v.parse::<f64>().unwrap_or(0.0);
+
+            bars.push(Bar {
+                symbol: symbol.as_str().to_string(),
+                timestamp: ts,
+                open,
+                high,
+                low,
+                close,
+                volume,
+            });
+        }
+
+        Ok(bars)
+    }
+
+    pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+        let body = MetaReqBody { req_type: "meta" };
+        let resp = self
+            .http
+            .post(self.config.info_url())
+            .json(&body)
+            .send()
+            .await
+            .map_err(|e| anyhow!("Failed to send meta request: {}", e))?;
+
+        if !resp.status().is_success() {
+            return Err(anyhow!("meta request returned status: {}", resp.status()));
+        }
+
+        let meta_resp: HlMetaResponse = resp
+            .json()
+            .await
+            .map_err(|e| anyhow!("Failed to deserialize meta response: {}", e))?;
+
+        let mut metas = HashMap::with_capacity(meta_resp.universe.len());
+        for item in meta_resp.universe {
+            let price_decimals = 5u8.saturating_sub(item.sz_decimals).max(1);
+            let meta = AssetMeta::new(item.sz_decimals, price_decimals, 10.0);
+            metas.insert(item.name, meta);
+        }
+
+        Ok(metas)
     }
 }
