@@ -1251,3 +1251,15 @@ related:
   - 探针缺陷规范立项：E01~E03 立项为 `[T-55]`（定档 09-19~20 周末 T-16 批次集中攻坚），R01~R07 立项为 `[T-56]`（归入离线投研课题治理），面板增强立项为 `[T-54]`。
 - **影响**: `quant/docs/TASK_BOARD.md`, `quant/docs/STATUS.md`, `quant/docs/DECISIONS.md`。
 
+### [DEC-20260917-01] Rust 生产引擎全量接管、双轨事件驱动与 HIP-2 xyz DEX 协议击穿裁决
+- **决策时间**: 2026-09-17
+- **背景**:
+  - 原 Python 生产执行脚本（`run_real.py`）依赖 2 秒 `time.sleep(2)` 轮询 REST 查价并做风控判定，延迟高达 2000ms 级别，且面临网络阻塞；
+  - 生产执行端正式由 Rust 单二进制（`quant-rs/bins/xnlh-real`）全量接管，需实现出场亚毫秒级低延迟与高可靠；
+  - 实测排查发现重大协议断链：实盘池中 5 标的全部为 TradFi 股票永续合约，在 Hyperliquid 协议层归属于 `xyz` DEX。Hyperliquid 默认订阅只推送 DEX 0（原生加密货币），官方 `hyperliquid_rust_sdk-0.6.0` 内部未支持多 DEX，导致股票合约行情漏推、出场逻辑降级。
+- **决策**:
+  1. **架构双轨化**: `xnlh-real` 彻底剔除主循环阻塞 sleep，重构为 `tokio::select!` 双轨事件驱动（轨一：整点定时驱动 K 线保鲜、数据入库、因子打分与入场判定；轨二：长连接 WebSocket mids 变动瞬时触发 `evaluate_exits_fast`，持仓内存缓存读写锁隔离，出场判定延迟压至微秒级）；
+  2. **协议层多 DEX 穿透**: 底层 `hl-client` 引入 `tokio-tungstenite`，原生长连接并行订阅 `{"type": "allMids"}` 与 `{"type": "allMids", "dex": "xyz"}`，并在内存构建别名归一化映射（如 `xyz:SMSN` <-> `SAMSUNG`），REST 兜底接口同步合流两区资产；元数据层启动合并 122 个 HIP-2 资产，杜绝下单/杠杆异常；
+  3. **生产交付与前端对齐**: 编译 Release 产物替换云端 `/opt/xnlh/bin/xnlh-real`（内存 22MB，CPU 0.1%）；`terminal_v6.html` 静态资源强制增加缓存击穿版本戳（`20260917_live_xyz`），前端直连 WS 与后端推流同步接入 `dex="xyz"`。
+- **影响**: `quant-rs/bins/xnlh-real`, `quant-rs/crates/hl-client`, `quant/dashboard/app.py`, `quant/dashboard/templates/terminal_v6.html`, `quant/docs/`。
+

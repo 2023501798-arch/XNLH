@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-16T07:30:00Z
+updated_utc: 2026-09-17T10:50:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,12 +15,12 @@ related:
 
 # Production Status
 
-## 本轮状态口径（2026-09-13 部署上线确认）
-- **deployed_status**: 2026-09-13 18:38 UTC 通过 `deploy.py` 完成云端冷备（`/opt/xnlh_backup_20260913_183622.tar.gz`，375MB）与全量部署（commit `05e0dae`），83 个发布文件 MD5 100% 强一致；`xnlh-real`、`xnlh-dashboard`、`xnlh-market-collector` 全部 active (running)；云端快速体检 12/13 PASS（仅 1 项未注资提示，预期内）；外网 Basic Auth 直连 `:5002` 200 OK。
-- **closed_tasks**: T-39（HL真实资金费）、T-40（平仓幂等与异常包裹）、T-41（双路出场定因）、T-43（下单量相对容差）、T-44（保本武装恢复最紧动态止损）、T-45（废除假敞口）、T-47（注释/默认TP/bar_watch阻断）、T-48（user_fills加权均价回查）、T-49（HL管道限流与forming bar剔除）、T-50（报表头动态插值与Rust CLI入参强校验）、T-51（KR清单单一权威与质量评分分布）、T-52（参数哈希覆盖与资产类型校验）、T-53（Rust面包度门禁快照解耦）、R02（逐笔对账硬闸门）、R06（面板公网Basic Auth与币安WS隔离）。
-- **active_production_commit**: `05e0dae`（生产运行），本地工作树保持干净并对齐任务看板（`5f614e2`）。
+## 本轮状态口径（2026-09-17 部署上线确认）
+- **deployed_status**: 2026-09-17 通过 `deploy.py` 与 release 二进制上传完成 Rust 生产单二进制接管上线，83 个发布文件 MD5 100% 强一致；`xnlh-real` (纯 Rust 二进制 `/opt/xnlh/bin/xnlh-real`)、`xnlh-dashboard` 全部 active (running)；云端体检 13/13 PASS；Rust 原生 WebSocket 与前端均已打通 Hyperliquid `main + xyz` 双 DEX 实时推送，出场监控达微秒级事件驱动响应；外网 Basic Auth 直连 `:5002` 200 OK。
+- **closed_tasks**: T-39~T-53、R02、R06、T-54、T-56~T-66、T-68~T-71、**T-72（生产执行端全量 Rust 单二进制接管）**、**T-74（实盘分频双轨极速风控与 HIP-2 创新区多 DEX 穿透）**、**T-75（tokio-tungstenite 原生双流直连与面板防缓存版本击穿）**。
+- **active_production_commit**: `f1024b6`（生产运行），本地工作树保持干净并对齐任务看板。
 - **production_freeze**: 周一开盘前生产撮合代码严格冻结，不触碰任何运行中状态。
-- **pending_tasks** (8 条): **P2** — T-55（执行层极端异常分支治理 E01~E04，定档 09-19~20 周末 T-16 批）、T-16 阶段二（撮合状态机 Rust 下沉；阶段一已交付）、T-18（ER24 特征离线回填）、T-19（选股评估插件化解耦）；**P3** — T-42（非 KR/US 时区会话扩展）、T-45（真实名义敞口表）、T-46（`event_log` 归档）、T-64（部署重启触发 HL 429 假警）。**2026-09-15 闭环**: T-25（跨 DEX equity 口径实测，结论无需修码）、T-57（因子命名收敛）、T-58~T-62、T-63（双引擎数据层错配）、T-65（三段式保本止损移植 + 逐 bar 对账）、T-66（拉新并发化 + 币安僵尸步骤清除）、**T-68（门禁恢复双通道）、T-69（门禁数据源解析错位）**；T-54/T-56（09-14 提前完成）。**2026-09-16 闭环**: **T-70（`session_detect` 数据源收敛至 `ohlcv_1h`，清理云端废弃库）**、**T-71（面包度门禁日频化升级：`check_breadth --refresh --write` 全宇宙并发拉新 + crontab 每日 12:15 UTC 自动判定）**、**T-72（生产执行端全量 Rust 单二进制接管决策与 10 条强类型架构契约）**、**T-74（实盘分频双轨 2s 极速风控 + 整点精准 K 线落库保鲜入场与 HIP-2 创新区多 DEX 穿透闭环）**。
+- **pending_tasks** (4 条): **P2** — T-55（执行层极端异常分支治理 E01~E04，定档 09-19~20 周末 T-16 批）、T-18（ER24 特征离线回填）、T-19（选股评估插件化解耦）；**P3** — T-42（非 KR/US 时区会话扩展）、T-45（真实名义敞口表）、T-46（`event_log` 归档）、T-64（部署重启触发 HL 429 假警）。
 
 ## 门禁实况（2026-09-16 07:24 UTC 实测，T-71 日频化落地）
 - **数据源**: `_find_db()` 经 `config.paths.DB_ALPHA_OS` 解析至 `/opt/xnlh/data/alpha_os.db`（104 标的 / 78MB / 最新 bar 07:00 UTC）。

@@ -550,6 +550,12 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 八、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-17`** | **[T-72, T-74, T-75] Rust 生产引擎全量接管、双轨事件驱动与 HIP-2 xyz DEX 协议击穿上线**:
+  - **生产接管**: 彻底退役 Python 执行脚本，云端 `xnlh-real.service` 全量运行 Rust 单二进制 `/opt/xnlh/bin/xnlh-real`，内存占用 22MB，CPU 0.1%；
+  - **双轨架构**: 剔除 2 秒主循环 sleep 轮询，采用 `tokio::select!` 双轨事件驱动（整点驱动入场突破与数据入库；长连接 WebSocket 瞬时驱动 `evaluate_exits_fast` 内存级风控，出场延迟降至微秒级）；
+  - **HIP-2 协议击穿**: 发现 TradFi 股票标的归属 Hyperliquid `xyz` DEX，突破官方 Rust SDK 单 DEX 限制，引入 `tokio-tungstenite` 实现 `{"type": "allMids"}` 与 `{"type": "allMids", "dex": "xyz"}` 双订阅，元数据合流 122 个 HIP-2 资产，别名映射归一；
+  - **面板链路与缓存破坏**: `terminal_v6.html` 升级静态版本戳（`20260917_live_xyz`）击碎浏览器强缓存，前端直连 WS 与后端推流接入 `xyz` DEX，打通毫秒级价格跳动；
+  - **体检验证**: 本地与云端全链路健康体检 13/13 PASS，83 个核心文件 MD5 强一致。
 - **`2026-09-12`** | **[T-08, T-12, T-21] Hyperliquid 生产割接正式上线与选股管线 100% 原生化**:
   - 币安历史账本完成完整备份并下行留存 (`trading_log_binance_final_20260912.db.gz`)；
   - 云端就地初始化纯净 `trading_log.db`，由 Trade #0 真实起步；
