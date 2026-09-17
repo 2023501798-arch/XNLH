@@ -63,4 +63,12 @@ impl HlConfig {
             "https://api.hyperliquid.xyz/info"
         }
     }
+
+    pub fn ws_url(&self) -> &'static str {
+        if self.is_testnet {
+            "wss://api.hyperliquid-testnet.xyz/ws"
+        } else {
+            "wss://api.hyperliquid.xyz/ws"
+        }
+    }
 }

@@ -6,6 +6,7 @@ use crate::models::{
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
 use ethers::signers::LocalWallet;
+use futures_util::{SinkExt, StreamExt};
 use hyperliquid_rust_sdk::{
     BaseUrl, ClientCancelRequest, ClientCancelRequestCloid, ClientLimit, ClientOrder,
     ClientOrderRequest, ClientTrigger, ExchangeClient, ExchangeDataStatus, ExchangeResponseStatus,
@@ -16,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio_tungstenite::connect_async;
+use tokio_tungstenite::tungstenite::protocol::Message as WsMessage;
 
 #[derive(Serialize)]
 struct CandleReqBody<'a> {
@@ -81,6 +84,26 @@ pub fn resolve_hl_api_coin(sym: &str) -> String {
         return upper;
     }
     format!("xyz:{}", upper)
+}
+
+pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, price: Price) {
+    map.insert(sym.to_string(), price);
+    let clean = sym.trim_start_matches("xyz:");
+    map.insert(clean.to_string(), price);
+    map.insert(format!("XYZ-{}", clean), price);
+    if clean == "SMSN" {
+        map.insert("SAMSUNG".to_string(), price);
+        map.insert("XYZ-SAMSUNG".to_string(), price);
+    } else if clean == "SAMSUNG" {
+        map.insert("SMSN".to_string(), price);
+        map.insert("XYZ-SMSN".to_string(), price);
+    } else if clean == "SKHX" {
+        map.insert("SKHYNIX".to_string(), price);
+        map.insert("XYZ-SKHYNIX".to_string(), price);
+    } else if clean == "SKHYNIX" {
+        map.insert("SKHX".to_string(), price);
+        map.insert("XYZ-SKHX".to_string(), price);
+    }
 }
 
 pub struct HlClient {
@@ -154,43 +177,87 @@ impl HlClient {
         let last_ws_ts_clone = Arc::clone(&last_ws_ts_ms);
         let mids_watch_tx_clone = mids_watch_tx.clone();
 
+        let ws_url = config.ws_url().to_string();
         tokio::spawn(async move {
             loop {
-                match InfoClient::with_reconnect(None, Some(base_url)).await {
-                    Ok(mut ws_info) => {
-                        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
-                        match ws_info.subscribe(hyperliquid_rust_sdk::Subscription::AllMids, sender).await {
-                            Ok(_sub_id) => {
-                                println!("[WS Feed] Subscribed to Hyperliquid AllMids real-time feed");
-                                while let Some(msg) = receiver.recv().await {
-                                    if let hyperliquid_rust_sdk::Message::AllMids(all_mids) = msg {
-                                        let mut map = HashMap::with_capacity(all_mids.data.mids.len());
-                                        for (k, v) in all_mids.data.mids {
-                                            if let Ok(price_f) = v.parse::<f64>() {
-                                                if let Some(price) = Price::new(price_f) {
-                                                    map.insert(k, price);
+                match connect_async(&ws_url).await {
+                    Ok((mut ws_stream, _)) => {
+                        println!("[WS Feed] Connected to Hyperliquid WebSocket ({})", ws_url);
+                        // 1. 订阅 main DEX (原生 Crypto)
+                        let sub_main = serde_json::json!({
+                            "method": "subscribe",
+                            "subscription": {"type": "allMids"}
+                        });
+                        let _ = ws_stream.send(WsMessage::Text(sub_main.to_string())).await;
+
+                        // 2. 订阅 xyz DEX (HIP-2 股票与 TradFi 资产)
+                        let sub_xyz = serde_json::json!({
+                            "method": "subscribe",
+                            "subscription": {"type": "allMids", "dex": "xyz"}
+                        });
+                        let _ = ws_stream.send(WsMessage::Text(sub_xyz.to_string())).await;
+                        println!("[WS Feed] Subscribed to AllMids (main + xyz DEX)");
+
+                        let mut ping_interval = tokio::time::interval(Duration::from_secs(20));
+                        ping_interval.tick().await;
+
+                        loop {
+                            tokio::select! {
+                                _ = ping_interval.tick() => {
+                                    let ping_msg = serde_json::json!({"method": "ping"});
+                                    if let Err(e) = ws_stream.send(WsMessage::Text(ping_msg.to_string())).await {
+                                        eprintln!("[WS Feed] Ping failed: {:?}, reconnecting...", e);
+                                        break;
+                                    }
+                                }
+                                msg_opt = ws_stream.next() => {
+                                    match msg_opt {
+                                        Some(Ok(WsMessage::Text(txt))) => {
+                                            if let Ok(val) = serde_json::from_str::<serde_json::Value>(&txt) {
+                                                if val.get("channel").and_then(|c| c.as_str()) == Some("allMids") {
+                                                    if let Some(mids) = val.get("data").and_then(|d| d.get("mids")).and_then(|m| m.as_object()) {
+                                                        let mut w = ws_mids_clone.write().await;
+                                                        for (k, v) in mids {
+                                                            if let Some(s) = v.as_str() {
+                                                                if let Ok(pf) = s.parse::<f64>() {
+                                                                    if let Some(p) = Price::new(pf) {
+                                                                        insert_mid_with_aliases(&mut w, k, p);
+                                                                    }
+                                                                }
+                                                            }
+                                                        }
+                                                        let now_ms = Utc::now().timestamp_millis() as u64;
+                                                        last_ws_ts_clone.store(now_ms, std::sync::atomic::Ordering::Relaxed);
+                                                        let arc_map = Arc::new(w.clone());
+                                                        let _ = mids_watch_tx_clone.send(arc_map);
+                                                    }
                                                 }
                                             }
                                         }
-                                        let now_ms = Utc::now().timestamp_millis() as u64;
-                                        last_ws_ts_clone.store(now_ms, std::sync::atomic::Ordering::Relaxed);
-                                        let arc_map = Arc::new(map);
-                                        {
-                                            let mut w = ws_mids_clone.write().await;
-                                            *w = (*arc_map).clone();
+                                        Some(Ok(WsMessage::Ping(p))) => {
+                                            let _ = ws_stream.send(WsMessage::Pong(p)).await;
                                         }
-                                        let _ = mids_watch_tx_clone.send(arc_map);
+                                        Some(Ok(WsMessage::Close(_))) => {
+                                            eprintln!("[WS Feed] Server closed stream, reconnecting in 2s...");
+                                            break;
+                                        }
+                                        Some(Err(e)) => {
+                                            eprintln!("[WS Feed] Stream error: {:?}, reconnecting in 2s...", e);
+                                            break;
+                                        }
+                                        None => {
+                                            eprintln!("[WS Feed] Stream ended, reconnecting in 2s...");
+                                            break;
+                                        }
+                                        _ => {}
                                     }
                                 }
-                                eprintln!("[WS Feed] Stream interrupted, reconnecting in 2s...");
-                            }
-                            Err(e) => {
-                                eprintln!("[WS Feed] Subscription failed: {:?}, retrying in 3s...", e);
                             }
                         }
                     }
                     Err(e) => {
-                        eprintln!("[WS Feed] Connection failed: {:?}, retrying in 5s...", e);
+                        eprintln!("[WS Feed] Connection failed: {:?}, retrying in 3s...", e);
+                        tokio::time::sleep(Duration::from_secs(3)).await;
                     }
                 }
                 tokio::time::sleep(Duration::from_secs(2)).await;
@@ -354,20 +421,36 @@ impl HlClient {
     }
 
     pub async fn get_all_mids_rest(&self) -> Result<HashMap<String, Price>> {
-        let mids = self
-            .info
-            .all_mids()
-            .await
-            .map_err(|e| anyhow!("Failed to get all mids via REST: {:?}", e))?;
+        let mut res = HashMap::new();
 
-        let mut res = HashMap::with_capacity(mids.len());
-        for (k, v) in mids {
-            if let Ok(price_f) = v.parse::<f64>() {
-                if let Some(price) = Price::new(price_f) {
-                    res.insert(k, price);
+        // 1. main DEX
+        let body_main = serde_json::json!({"type": "allMids"});
+        if let Ok(resp) = self.post_with_retry(&body_main).await {
+            if let Ok(mids) = resp.json::<HashMap<String, String>>().await {
+                for (k, v) in mids {
+                    if let Ok(price_f) = v.parse::<f64>() {
+                        if let Some(price) = Price::new(price_f) {
+                            insert_mid_with_aliases(&mut res, &k, price);
+                        }
+                    }
                 }
             }
         }
+
+        // 2. xyz DEX (HIP-2 股票与 TradFi 资产)
+        let body_xyz = serde_json::json!({"type": "allMids", "dex": "xyz"});
+        if let Ok(resp) = self.post_with_retry(&body_xyz).await {
+            if let Ok(mids) = resp.json::<HashMap<String, String>>().await {
+                for (k, v) in mids {
+                    if let Ok(price_f) = v.parse::<f64>() {
+                        if let Some(price) = Price::new(price_f) {
+                            insert_mid_with_aliases(&mut res, &k, price);
+                        }
+                    }
+                }
+            }
+        }
+
         Ok(res)
     }
 

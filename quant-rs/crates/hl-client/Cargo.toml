@@ -13,6 +13,8 @@ anyhow.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
+tokio-tungstenite = { version = "0.20", features = ["connect"] }
+futures-util = "0.3"
 hyperliquid_rust_sdk = "0.6.0"
 ethers = { version = "2.0", default-features = false }
 uuid = { workspace = true }

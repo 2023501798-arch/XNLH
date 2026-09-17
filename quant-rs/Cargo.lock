@@ -1619,6 +1619,7 @@ dependencies = [
  "anyhow",
  "chrono",
  "ethers",
+ "futures-util",
  "hyperliquid_rust_sdk",
  "quant-core",
  "reqwest 0.12.28",
@@ -1626,6 +1627,7 @@ dependencies = [
  "serde_json",
  "thiserror 1.0.69",
  "tokio",
+ "tokio-tungstenite",
  "uuid 1.26.1",
 ]
 
