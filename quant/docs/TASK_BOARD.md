@@ -254,6 +254,9 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/scripts/healthche
 | **T-71** | **P1** | 门禁治理 | **面包度门禁日频化升级与拉新闭环**: `check_breadth.py` 增加 `--refresh` 选项（6 线程并发拉新 104 标的，~9s 补齐）；云端安装盘前 12:15 UTC cron 定时核算 | 无 | 2026-09-16 | `[DONE]` |
 | **T-72** | **P0** | 核心重构与换语言下沉 | **实盘交易引擎纯 Rust 生产二进制 `xnlh-real` 落地**: 彻底消灭 84 个散落脚本与 2936 行上帝类，落地 C-01~C-10 架构契约与编译器免疫 (C-01 evaluate_exit 强类型出场 / C-02 check_breadth_gate fail-closed / C-03 确定性 cloid 报撤单 / C-04 BreakerState 熔断状态机 / C-06 AssetMeta 精度取整 / C-08 幂等派生 / C-09 参数单一事实源 / C-10 Telegram 可观测)；编译产出 6.7M 单一 ELF 执行文件；本地 dry-run 验证、全工作区 `cargo test` 全绿、`code_check` 9/9 PASS | 无 | 2026-09-16 | `[DONE]` |
 | **T-74** | **P0** | 核心重构与稳定性 | **实盘分频双轨 2s 极速风控 + 整点精准 K 线落库保鲜入场与 HIP-2 创新区多 DEX 穿透闭环**: 废除 45 秒高时延粗暴轮询，重构为 2s 极速出场风控（盘口实时扫止损/Plan C 保本/跟踪/止盈/EOD 直接发 IOC）+ UTC 每小时 XX:00:01 精准拉取池内 5 标的闭合 1H K 线写入 `alpha_os.db`（彻底解决数据断流问题）；打通 HIP-2 创新区美股在 HL L1 的 meta 合流寻址（`resolve_hl_api_coin`）与 K 线别名解析；增加 closed bar 防 forming 泄漏机制；内存占用降至 5.8MB，逐笔同源对账 0 偏差 | 无 | 2026-09-16 | `[DONE]` (2026-09-16 编译部署上线，云端稳定运行，体检 PASS) |
+| **T-76** | **P1** | Rust 运维收敛 | **xnlh-ops 运维工具链四件套 (PLAN-RUST-CONV-001 P1-1~P1-4)**: ① `breadth.rs` 全周期双通道状态机逐比特同源（单测 10/10 + 本地真实库 85/85 天零偏差）；② `refresh.rs` 增量拉新与 `data_refresh.refresh_alpha_os` 语义同源（宇宙白名单过滤/200h 窗口/forming 剔除/有界补窗/逐标的事务/真新增计数，FeedWatcher 五重 K 线校验逐字移植，单测 6/6）；③ `heartbeat.rs` 生产心跳（双信号 90min bar/10min equity、三级池解析、状态持久化 data 目录、3 次阈值+900s 冷却、每 UTC 日报平安，单测 4/4）；④ `reconcile.rs` 持仓/挂单链上核对（shadow_positions vs clearingHouseState 只读无签名 + [ALERT] 行，单测 2/2） | T-72 | 2026-09-17 | `[DONE]` (2026-09-18 行号级验收通过；commit f809e35/1a163e4/b4c31c0) |
+| **T-77** | **P1** | 门禁治理 | **P1-5/P1-6 双端对账门禁固化与体检扩展**: `verify_ops_parity.py` 四段对账（breadth judge 逐键 + dump-series 14 天序列 / heartbeat / reconcile / refresh 能力）入列 `code_check.py` 第 10 项 OPS_PARITY（9/9→10/10）；healthcheck 扩展至 14 项。**验收修复**: check_refresh_parity 原实现仅查表行数（假门禁），已诚实化为能力+schema 检查，并新增 `--refresh-full` 专项门禁（双库复制 + Rust/Python 并行真实拉新 + 双向 EXCEPT，固化 P1-2 验收关键门，不进高频链） | T-76 | 2026-09-18 | `[DONE]` (commit 8d0bc5d + 验收修复) |
+| **T-78** | **P2** | 选股移植 | **Phase 2 AssetScore v2 三层打分与慢速轮换状态机 Rust 移植 (超范围交付)**: `universe-engine` 新增 `asset_score_v2.rs`（Layer1 全历史 percentile 加权 L_score — 公式 `(n_below-1)/(n-1)*100` 与 Python 逐字对齐 / Layer2 近期健康度过滤 / Layer3 ATR 链式重排）与 `registry.rs`（14D 状态机 + 滞后 + 收敛检查）；`xnlh-ops rotate` 子命令只读评估（未接 cron）。**注意**: 完整验收（Layer1/2/3 逐行 + 滚动回测对账）待专项，未进生产链路 | T-76 | 2026-09-17 | `[PARTIAL]` (单测 14/14 + percentile 抽查对齐 + rotate 冒烟 due=false 正确；深审待专项) |
 | **T-18** | **P2** | 状态特征研究 | ER(24) 只读特征回填与可用时点关联 (产出原系统交易收益/止损/大赢家分布报告，不改生产) | T-12 割接后 | 周六待办 | `[DONE]` (2026-09-16 Rust `universe-engine` 实现 `extract_trade_er24_features` 与分布统计) |
 | **T-19** | **P2** | 架构治理 | 策略适配选股评估插件化接口 (Universe Evaluator Decoupling): 解耦 `rolling_engine.py` 硬编码，库表扩展 `strategy_id`，打通 `BaseFactor` 独立滚动选股评估 | T-12 割接后 | 割接后待办 | `[DONE]` (2026-09-16 Rust `portfolio-engine` 增加 `strategy_id` 注入与 `rolling-cli --strategy` 插件化解耦) |
 | **T-20** | **P1** | 架构治理 | STD-001 文档标准落地与全库上下文治理: 建立 INDEX/STATUS 单源，注入 37 份 YAML 页眉，清理冗余与过时手册 | 无 | 2026-09-11 | `[DONE]` |
@@ -550,6 +553,12 @@ python quant/scripts/healthcheck.py
 
 ## ✅ 八、已完成关键里程碑归档 (Done Milestones)
 
+- **`2026-09-18`** | **[T-76, T-77, T-78] xnlh-ops 运维工具链 Rust 收敛与双端对账门禁固化 (PLAN-RUST-CONV-001 Phase 1 收口)**:
+  - **四件套交付**: `breadth`（85/85 天零偏差逐比特同源）/ `refresh`（与 Python refresh_alpha_os 六条契约同源，FeedWatcher 五重 K 线校验逐字移植）/ `heartbeat`（双信号 + 三级池解析 + 报平安死开关）/ `reconcile`（shadow_positions vs 链上 clearingHouseState 残仓核对）；单测 23/23；
+  - **门禁固化**: `verify_ops_parity.py` 入列 `code_check` 第 10 项 OPS_PARITY（9/9→10/10）；验收中发现 refresh 子门禁为"仅查行数"的假门禁，已修复为能力检查 + `--refresh-full` 专项双库对账（双副本 + Rust/Python 并行真实拉新 + 双向 EXCEPT）；
+  - **验收结论**: P1-2~P1-6 有条件通过 → 三件收口项（假门禁修复 / 文档补记 / deploy_rust_binary 提交）当日闭环；xnlh-real 既有审计修复（parse_exit_fill 零成交守卫 / SL-Guard 双层防御 / breaker 冷却清零 / 整点窗口自愈）验收 100% 保全，17/17 测试全绿；
+  - **Phase 2 超范围**: AssetScore v2 三层打分 + 14D 轮换状态机 Rust 移植落地（percentile 公式逐字对齐，rotate 只读冒烟正确），完整深审待专项，未接生产 cron；
+  - **待办**: P1-5 云端影子 ≥7 天 → cron 切换（SOP 见执行计划文档；deploy.py cron 装配段暂不动 = 正确状态）。
 - **`2026-09-17`** | **[T-72, T-74, T-75] Rust 生产引擎全量接管、双轨事件驱动与 HIP-2 xyz DEX 协议击穿上线**:
   - **生产接管**: 彻底退役 Python 执行脚本，云端 `xnlh-real.service` 全量运行 Rust 单二进制 `/opt/xnlh/bin/xnlh-real`，内存占用 22MB，CPU 0.1%；
   - **双轨架构**: 剔除 2 秒主循环 sleep 轮询，采用 `tokio::select!` 双轨事件驱动（整点驱动入场突破与数据入库；长连接 WebSocket 瞬时驱动 `evaluate_exits_fast` 内存级风控，出场延迟降至微秒级）；

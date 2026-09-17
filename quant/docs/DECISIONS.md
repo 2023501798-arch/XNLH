@@ -1263,3 +1263,17 @@ related:
   3. **生产交付与前端对齐**: 编译 Release 产物替换云端 `/opt/xnlh/bin/xnlh-real`（内存 22MB，CPU 0.1%）；`terminal_v6.html` 静态资源强制增加缓存击穿版本戳（`20260917_live_xyz`），前端直连 WS 与后端推流同步接入 `dex="xyz"`。
 - **影响**: `quant-rs/bins/xnlh-real`, `quant-rs/crates/hl-client`, `quant/dashboard/app.py`, `quant/dashboard/templates/terminal_v6.html`, `quant/docs/`。
 
+### [DEC-20260917-02] xnlh-ops 运维工具链 Rust 收敛与双端对账门禁裁决 (PLAN-RUST-CONV-001 Phase 1)
+
+- **决策时间**: 2026-09-17 (UTC)
+- **背景**:
+  - Python 生产执行已由 `xnlh-real` 全量接管 (DEC-20260917-01)，但运维层（面包度门禁/数据保鲜/心跳巡检/对账）仍散落 Python 脚本，按 PLAN-RUST-CONV-001 执行 Rust 收敛；
+  - 云端 4 条 Python cron（run_daily / rotation_guard / check_breadth / heartbeat_real）待分批接管，切换前提 = 双端影子 ≥7 天零偏差。
+- **决策**:
+  1. **四件套同源移植**: `xnlh-ops` 落地 `breadth`/`refresh`/`heartbeat`/`reconcile` 四子命令，权威契约逐一锚定 Python 源文件行号（`check_breadth.py` / `data_refresh.py L361-490`+`feed_watch.py` 五重 K 线校验 / `heartbeat_real.py` / compare_trades 语义），注入式单测 23/23；
+  2. **验收门禁化**: `verify_ops_parity.py` 固化双端对账并入 `code_check.py` 第 10 项 OPS_PARITY（9/9→10/10）；验收中发现 refresh 子门禁仅查表行数（假门禁），裁决修复为"能力+schema 快速检查（高频链）+ `--refresh-full` 双库复制并行拉新双向 EXCEPT 专项门禁（低频/切换前）"双层结构 — **门禁宣称 100% 必须有真实对账背书，禁止用存在性检查冒充同源性证明**；
+  3. **切换纪律**: cron 暂不切换（deploy.py 装配段保持 Python = 影子期正确状态）；`--refresh-full` 通过 + 云端影子 ≥7 天零偏差后方可按 SOP 分批切换（先 breadth 后 heartbeat，间隔 ≥3 天，避开 14:00-16:00 UTC 入场窗与周二守卫窗）；
+  4. **Phase 2 超范围交付处理**: AssetScore v2 + registry 状态机 Rust 移植落地但**未接 cron、未进生产链路**，标记 `[PARTIAL]` 待专项深审（Layer 逐行对照 + 滚动回测对账），禁止未验收直接启用。
+- **验收记录**: P1-2~P1-6 有条件通过；xnlh-real 既有审计修复（parse_exit_fill / SL-Guard / breaker 冷却清零 / 整点自愈）100% 保全（17/17）；三件收口项（假门禁修复 / T-76~T-78 文档补记 / deploy_rust_binary.py 提交）当日闭环。
+- **影响**: `quant-rs/bins/xnlh-ops/`, `quant-rs/crates/universe-engine/`, `quant/scripts/verify_ops_parity.py`, `quant/scripts/code_check.py`, `quant/scripts/healthcheck.py`, `quant/scripts/deploy_rust_binary.py`, `quant/docs/`。
+
