@@ -321,11 +321,19 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
             volume REAL,
             PRIMARY KEY (ts, symbol)
         );
-        CREATE INDEX IF NOT EXISTS idx_ohlcv_1h_sym_ts ON ohlcv_1h (symbol, ts);"
+        CREATE INDEX IF NOT EXISTS idx_ohlcv_1h_sym_ts ON ohlcv_1h (symbol, ts);
+        CREATE TABLE IF NOT EXISTS feed_sync_meta (
+            symbol TEXT PRIMARY KEY,
+            last_bar_ts TEXT,
+            synced_at TEXT,
+            bars_count INTEGER
+        );"
     )?;
 
+    let now_sync_str = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let tx = conn.transaction()?;
     let mut count = 0;
+    let mut latest_bar_by_sym: std::collections::HashMap<String, String> = std::collections::HashMap::new();
     {
         let mut stmt = tx.prepare_cached(
             "INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume)
@@ -343,6 +351,19 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
                 bar.volume
             ])?;
             count += 1;
+
+            let entry = latest_bar_by_sym.entry(bar.symbol.clone()).or_insert_with(|| ts_str.clone());
+            if ts_str > *entry {
+                *entry = ts_str;
+            }
+        }
+
+        let mut meta_stmt = tx.prepare_cached(
+            "INSERT OR REPLACE INTO feed_sync_meta (symbol, last_bar_ts, synced_at, bars_count)
+             VALUES (?, ?, ?, ?)"
+        )?;
+        for (sym, last_ts) in latest_bar_by_sym {
+            meta_stmt.execute(params![sym, last_ts, now_sync_str, count])?;
         }
     }
     tx.commit()?;

@@ -207,10 +207,21 @@ function renderPool() {
     const spOk = sp.max_age_h != null && sp.max_age_h < 36;
     const states = (d.universe_states || []).map(s => s.state + ': ' + s.n).join(' · ');
 
-    const fresh = (d.alpha_freshness || []).map(f => {
-      const ok = f.age_h != null && f.age_h < 24;
-      return `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'}">${f.symbol} ${f.age_h != null ? f.age_h + 'h' : '?'}</span>`;
-    }).join(' ');
+    const allSame = d.alpha_freshness && d.alpha_freshness.length > 0 &&
+      d.alpha_freshness.every(f => f.update_time && f.update_time !== '--' && f.update_time === d.alpha_freshness[0].update_time && f.ago_str === d.alpha_freshness[0].ago_str);
+
+    let fresh = '';
+    if (allSame) {
+      const f0 = d.alpha_freshness[0];
+      const ok = f0.diff_min != null ? f0.diff_min < 90 : true;
+      fresh = `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'};font-weight:600">${f0.update_time} UTC 更新 (${f0.ago_str})</span> <span style="font-size:9px;color:var(--text3)">(${d.alpha_freshness.map(x => x.symbol).join('·')})</span>`;
+    } else {
+      fresh = (d.alpha_freshness || []).map(f => {
+        const ok = f.diff_min != null ? f.diff_min < 90 : (f.age_h != null && f.age_h < 24);
+        const text = f.display || (f.age_h != null ? f.age_h + 'h' : '?');
+        return `<span style="color:${ok ? 'var(--green-soft)' : 'var(--red-soft)'}">${f.symbol} ${text}</span>`;
+      }).join(' ');
+    }
 
     const bridgedTime = first.bridged_at ? String(first.bridged_at).replace('T', ' ').slice(0, 19) : '--';
     const restartTime = d.engine_restarted_at ? String(d.engine_restarted_at).replace('T', ' ').slice(0, 19) : '--';
@@ -1240,17 +1251,15 @@ function renderFreshness() {
       return;
     }
     const lagMin = Math.floor((now - lastTs) / 60000);
-    let lagStr = lagMin + 'm';
-    if (lagMin >= 60) lagStr = Math.floor(lagMin / 60) + 'h ' + (lagMin % 60) + 'm';
-    // v6.5 显示修正: 1H bar 时间戳是 bar 开始时刻 — forming bar 天然"落后"至多 60 分钟,
-    // 原始阈值 (>30m 即红) 让面板每小时大半时间误红。判色改扣 bar 时长的有效延迟
-    // (与 topbar DATA 灯同口径), 展示文本仍为真实数据龄
+    // 1H K 线闭合/更新时刻为开盘时刻 + 60 分钟
     const effLag = Math.max(0, lagMin - 60);
+    let lagStr = effLag + 'm前';
+    if (effLag >= 60) lagStr = Math.floor(effLag / 60) + 'h ' + (effLag % 60) + 'm前';
     let cls = effLag <= 30 ? 'ok' : effLag <= 90 ? 'warn' : 'stale';
-    const tsDisplay = item.last_ts.slice(11, 19);
+    const closeTimeStr = new Date(lastTs + 3600000).toISOString().slice(11, 16);
     html += `<div class="fresh-row">
       <span class="fresh-sym">${item.symbol}</span>
-      <span class="fresh-ts">${tsDisplay} (${item.cnt} rows)</span>
+      <span class="fresh-ts">${closeTimeStr} 更新 (${item.cnt} rows)</span>
       <span class="fresh-lag ${cls}">${lagStr}</span>
       <span class="fresh-dot ${cls}"></span>
     </div>`;

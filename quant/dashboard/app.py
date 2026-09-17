@@ -1301,6 +1301,47 @@ def _age_hours_ms(ts_ms):
         return None
 
 
+def _candle_update_info(ts_str, synced_at=None):
+    """从 1H K 线或 feed_sync_meta 解析实际更新时刻及距今时长 (解决 1H K线天然包含60m跨度引起的视觉延迟假象)"""
+    now_dt = datetime.now(timezone.utc)
+    if synced_at:
+        try:
+            s_dt = datetime.strptime(str(synced_at)[:19], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+            diff_sec = max(0, int((now_dt - s_dt).total_seconds()))
+            diff_min = diff_sec // 60
+            ago_str = f"{diff_min}m前" if diff_min < 60 else f"{round(diff_sec/3600, 1)}h前"
+            update_time = s_dt.strftime('%H:%M')
+            return {
+                'update_time': update_time,
+                'ago_str': ago_str,
+                'diff_min': diff_min,
+                'display': f"{update_time}({ago_str})"
+            }
+        except Exception:
+            pass
+
+    if not ts_str:
+        return {'update_time': '--', 'ago_str': '--', 'diff_min': None, 'display': '--'}
+
+    try:
+        s = str(ts_str).replace('T', ' ')[:19]
+        open_dt = datetime.strptime(s, '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        # 1H K 线闭合时刻 = 开盘时刻 + 1小时
+        close_dt = open_dt + timedelta(hours=1)
+        diff_sec = max(0, int((now_dt - close_dt).total_seconds()))
+        diff_min = diff_sec // 60
+        ago_str = f"{diff_min}m前" if diff_min < 60 else f"{round(diff_sec/3600, 1)}h前"
+        update_time = close_dt.strftime('%H:%M')
+        return {
+            'update_time': update_time,
+            'ago_str': ago_str,
+            'diff_min': diff_min,
+            'display': f"{update_time}({ago_str})"
+        }
+    except Exception:
+        return {'update_time': '--', 'ago_str': '--', 'diff_min': None, 'display': '--'}
+
+
 @app.route('/api/pool')
 def api_pool():
     """交易池/桥接/轮换/双库新鲜度 — universe→trading 全链可视化 (2026-08-23)"""
@@ -1403,7 +1444,21 @@ def api_pool():
     for s in syms:
         r = query_db(DB_ALPHA, 'SELECT MAX(ts) AS m FROM ohlcv_1h WHERE symbol=?', (s,))
         m = r[0].get('m') if r and 'error' not in r[0] else None
-        fresh.append({'symbol': s, 'max_ts': m, 'age_h': _age_hours(m)})
+
+        # 优先读取物理入库记录
+        meta_r = query_db(DB_ALPHA, 'SELECT synced_at FROM feed_sync_meta WHERE symbol=?', (s,))
+        synced_at = meta_r[0].get('synced_at') if meta_r and 'error' not in meta_r[0] else None
+
+        uinfo = _candle_update_info(m, synced_at=synced_at)
+        fresh.append({
+            'symbol': s,
+            'max_ts': m,
+            'age_h': _age_hours(m),
+            'update_time': uinfo['update_time'],
+            'ago_str': uinfo['ago_str'],
+            'diff_min': uinfo['diff_min'],
+            'display': uinfo['display'],
+        })
     out['alpha_freshness'] = fresh
     # hyperliquid_1h.db 是 hl-sync 拉取的**全市场**库 (含 crypto 与 builder dex 永续);
     # 选股实际只消费其中的 HIP-2 股票代币 (XYZ- 前缀, ~104 只)。原实现把
