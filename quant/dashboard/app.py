@@ -338,11 +338,31 @@ def api_overview():
 def api_fast_poll():
     """高性能聚合轮询接口: 将 2s 级 4 个独立请求合并为 1 个, 骤降 75% 网络请求数。"""
     def _fetch_all():
+        pm = {}
+        try:
+            pm = _get_position_monitor_data()
+        except Exception as e:
+            print(f"[fast_poll] pm error: {e}")
+        factors = []
+        try:
+            factors = _get_factors_data()
+        except Exception as e:
+            print(f"[fast_poll] factors error: {e}")
+        signals = []
+        try:
+            signals = _get_signals_deduped()
+        except Exception as e:
+            print(f"[fast_poll] signals error: {e}")
+        radar = []
+        try:
+            radar = _get_market_radar_data()
+        except Exception as e:
+            print(f"[fast_poll] radar error: {e}")
         return {
-            'position_monitor': _get_position_monitor_data(),
-            'factors': _get_factors_data(),
-            'signals': _get_signals_deduped(),
-            'market_radar': _get_market_radar_data(),
+            'position_monitor': pm,
+            'factors': factors,
+            'signals': signals,
+            'market_radar': radar,
             'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         }
     return jsonify(get_cached('fast_poll', 1.5, _fetch_all))

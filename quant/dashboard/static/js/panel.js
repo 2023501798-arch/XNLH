@@ -1489,6 +1489,7 @@ let _liveWsStarted = false;
 let _liveWsObj = null;
 let _hlPingInterval = null;
 let _hlReconnectTimer = null;
+let _livePriceThrottle = null;
 
 function freshLivePriceKeys() {
   const now = Date.now();
@@ -1498,19 +1499,47 @@ function freshLivePriceKeys() {
       Number.isFinite(quote.last) && quote.last > 0;
   });
 }
+
+function triggerLivePriceUpdate() {
+  if (_livePriceThrottle) return;
+  _livePriceThrottle = setTimeout(() => {
+    _livePriceThrottle = null;
+    let anyChanged = false;
+    for (const k of freshLivePriceKeys()) {
+      if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
+      const oldPx = DATA.prices[k].last;
+      const newPx = LIVE_WS_PRICES[k].last;
+      if (oldPx !== newPx) anyChanged = true;
+      DATA.prices[k].last = newPx;
+      DATA.prices[k].venue = LIVE_WS_PRICES[k].venue || 'hyperliquid';
+      DATA.prices[k].source = 'live_ws';
+      DATA.prices[k].stale = false;
+      if (DATA.positions && DATA.positions[k]) {
+        DATA.positions[k].current_price = newPx;
+      }
+    }
+    if (anyChanged) {
+      renderMarkets();
+      renderPositions();
+      renderEquity();
+    }
+  }, 200);
+}
+
 function startLiveWS() {
   const venue = (DATA.config && DATA.config.exchange) || 'hyperliquid';
   if (_liveWsStarted && _liveWsObj && (_liveWsObj.readyState === WebSocket.OPEN || _liveWsObj.readyState === WebSocket.CONNECTING)) {
     return;
   }
   const syms = poolSyms();
-  if (!syms || !syms.length) return;
 
   _liveWsStarted = true;
   if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
   if (_hlReconnectTimer) { clearTimeout(_hlReconnectTimer); _hlReconnectTimer = null; }
 
   function scheduleReconnect(delayMs) {
+    const wsEl = document.getElementById('svc-ws');
+    if (wsEl) wsEl.className = 'svc-dot off';
     if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
     _liveWsStarted = false;
     _liveWsObj = null;
@@ -1521,18 +1550,24 @@ function startLiveWS() {
   }
 
   if (venue === 'binance') {
-    const streams = syms.map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
+    const streams = (syms || []).map(s => s.toLowerCase() + 'usdt@aggTrade').join('/');
     try {
       _liveWsObj = new WebSocket('wss://fstream.binance.com/stream?streams=' + streams);
     } catch (e) {
       scheduleReconnect(5000);
       return;
     }
+    _liveWsObj.onopen = function () {
+      const wsEl = document.getElementById('svc-ws');
+      if (wsEl) wsEl.className = 'svc-dot on';
+    };
     _liveWsObj.onmessage = function (ev) {
       try {
         const d = JSON.parse(ev.data).data;
         if (d && d.s && d.p) {
-          LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: parseFloat(d.p), venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
+          const px = parseFloat(d.p);
+          LIVE_WS_PRICES[d.s.replace('USDT', '')] = { last: px, venue: 'binance', event_time: Number(d.E || d.T), recv_time: Date.now() };
+          triggerLivePriceUpdate();
         }
       } catch (e) { /* 单条坏消息忽略 */ }
     };
@@ -1547,6 +1582,8 @@ function startLiveWS() {
       return;
     }
     _liveWsObj.onopen = function () {
+      const wsEl = document.getElementById('svc-ws');
+      if (wsEl) wsEl.className = 'svc-dot on';
       try {
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
@@ -1568,6 +1605,7 @@ function startLiveWS() {
         if (d && d.channel === 'allMids' && d.data && d.data.mids) {
           const now = Date.now();
           const mids = d.data.mids;
+          let gotAny = false;
           for (const k in mids) {
             const clean = k.replace('xyz:', '');
             const px = parseFloat(mids[k]);
@@ -1576,7 +1614,11 @@ function startLiveWS() {
               LIVE_WS_PRICES[clean] = item;
               if (clean === 'SMSN') LIVE_WS_PRICES['SAMSUNG'] = item;
               else if (clean === 'SAMSUNG') LIVE_WS_PRICES['SMSN'] = item;
+              gotAny = true;
             }
+          }
+          if (gotAny) {
+            triggerLivePriceUpdate();
           }
         }
       } catch (e) {}
@@ -1913,93 +1955,16 @@ async function init() {
 init();
 
 // =====================
-// REAL-TIME SSE STREAMING (Server-Sent Events)
+// POLLING TIMERS (坚固高频双轨模式)
 // =====================
-let _sseObj = null;
-let _sseConnected = false;
-let _fastPollTimer = null;
-
-function applyStreamPayload(d) {
-  if (!d) return;
-  if (d.position_monitor) {
-    const pm = d.position_monitor;
-    DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
-    DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
-    DATA.prices = pm.prices || {};
-    DATA.positions = pm.details || {};
-    DATA.price_age_s = pm.price_age_s;
-    for (const k of freshLivePriceKeys()) {
-      if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
-      DATA.prices[k].last = LIVE_WS_PRICES[k].last;
-      DATA.prices[k].source = 'live_ws';
-      DATA.prices[k].stale = false;
-      if (DATA.positions && DATA.positions[k]) {
-        DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
-      }
-    }
-    checkPositionChanges(DATA.positions);
-  }
-  if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
-  if (d.signals && Array.isArray(d.signals)) DATA.signals = d.signals;
-  if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
-
-  renderEquity();
-  renderPositions();
-  renderFactorGauges();
-  renderMarkets();
-  renderSignals();
-  renderSessionPanel();
-  checkPositionAlert();
-  markUpdated();
-}
-
-function initEventStream() {
-  if (typeof EventSource === 'undefined') {
-    startPollingFallback();
-    return;
-  }
-  if (_sseObj) {
-    try { _sseObj.close(); } catch(e) {}
-    _sseObj = null;
-  }
-
-  const es = new EventSource('/api/stream');
-  _sseObj = es;
-
-  es.onopen = function() {
-    _sseConnected = true;
-    console.log('[SSE] Live stream connected. High-frequency 2s polling suspended.');
-    if (_fastPollTimer) { clearInterval(_fastPollTimer); _fastPollTimer = null; }
-    const wsEl = document.getElementById('svc-ws');
-    if (wsEl) wsEl.className = 'svc-dot on';
-  };
-
-  es.onmessage = function(ev) {
-    try {
-      const data = JSON.parse(ev.data);
-      applyStreamPayload(data);
-    } catch(err) {
-      console.error('[SSE] Parse error:', err);
-    }
-  };
-
-  es.onerror = function() {
-    _sseConnected = false;
-    console.warn('[SSE] Stream interrupted. Falling back to 2s polling.');
-    startPollingFallback();
-  };
-}
-
-function startPollingFallback() {
-  if (!_fastPollTimer) {
-    _fastPollTimer = setInterval(pollFast, 2000);
-  }
-}
-
-// 启动实时流式推送 (消灭 2s 频繁刷新卡顿)
-initEventStream();
+// 2s 高频轮询 (价格、持仓、权益、信号)
+setInterval(pollFast, 2000);
+// 10s 中频轮询 (交易历史、权益曲线、胜率统计)
 setInterval(pollMedium, 10000);
+// 30s 低频轮询 (风控体检、标的池元数据、系统状态)
 setInterval(pollSlow, 30000);
+startLiveWS();
+
 
 // ===== BACKGROUND VIDEO CONTROLLER (2026-08-30) =====
 (function initVideoBg() {
