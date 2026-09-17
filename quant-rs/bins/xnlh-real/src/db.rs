@@ -41,9 +41,49 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
              trade_id TEXT,
              data TEXT,
              created_at TEXT
+         );
+         CREATE TABLE IF NOT EXISTS signals (
+             ts TEXT, symbol TEXT, direction TEXT,
+             score REAL, confidence REAL, reason TEXT,
+             alpha_name TEXT, status TEXT DEFAULT 'SIGNAL'
          );",
     )?;
     Ok(conn)
+}
+
+#[derive(Debug, Clone)]
+pub struct SignalLogRecord {
+    pub ts: String,
+    pub symbol: String,
+    pub direction: String,
+    pub score: f64,
+    pub confidence: f64,
+    pub reason: String,
+    pub alpha_name: String,
+    pub status: String,
+}
+
+pub fn insert_signal_records(conn: &Connection, records: &[SignalLogRecord]) -> Result<()> {
+    if records.is_empty() {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare_cached(
+        "INSERT INTO signals (ts, symbol, direction, score, confidence, reason, alpha_name, status)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    )?;
+    for r in records {
+        stmt.execute(params![
+            r.ts,
+            r.symbol,
+            r.direction,
+            r.score,
+            r.confidence,
+            r.reason,
+            r.alpha_name,
+            r.status,
+        ])?;
+    }
+    Ok(())
 }
 
 pub fn get_shadow_float(conn: &Connection, key: &str) -> Option<f64> {

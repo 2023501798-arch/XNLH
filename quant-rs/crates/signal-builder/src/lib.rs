@@ -309,7 +309,7 @@ impl SignalFactor for BreakoutFactor {
         FactorOutput {
             signal,
             score: if signal != 0 { 1.0 } else { 0.0 },
-            confidence: if signal != 0 { 1.0 } else { 0.0 },
+            confidence: 0.8,
             suggested_stop,
             reason,
         }

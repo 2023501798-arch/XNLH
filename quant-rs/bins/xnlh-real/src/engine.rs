@@ -242,21 +242,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         // 2. 检查大盘硬门禁 (Breadth Gate, fail-closed)
         let gate_res = check_breadth_gate(&self.conn);
-        let gate_open = match gate_res {
-            Ok(GateDecision::Open) => true,
+        let (gate_allowed, gate_reason) = match &gate_res {
+            Ok(GateDecision::Open) => (true, String::new()),
             Ok(GateDecision::Closed { reason }) => {
                 println!("[Gate] Breadth gate CLOSED: {}. Skip opening entries.", reason);
-                false
+                (false, reason.clone())
             }
             Err(e) => {
                 eprintln!("[Gate] Breadth gate check ERROR: {}. Fail-closed active.", e);
-                false
+                (false, format!("Error: {}", e))
             }
         };
-
-        if !gate_open {
-            return Ok(());
-        }
 
         // 3. 检查断路器熔断
         let equity = self.broker.get_equity().await?;
@@ -264,20 +260,29 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
         if !breaker_allowed {
             println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
-            return Ok(());
         }
 
         // 4. 检查当前持仓
         let positions = self.broker.get_positions().await?;
-        if positions.len() >= MAX_POSITIONS {
+        let at_max_positions = positions.len() >= MAX_POSITIONS;
+        if at_max_positions {
             println!("[Engine] Max concurrent positions ({}) reached. Skip opening.", MAX_POSITIONS);
-            return Ok(());
         }
 
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
-        // 5. 开仓判定与执行
-        self.evaluate_entries(&positions, &mids, current_equity, now, &pool_bars).await?;
+        // 5. 开仓判定与信号流水全量持久化
+        self.evaluate_entries(
+            &positions,
+            &mids,
+            current_equity,
+            now,
+            &pool_bars,
+            gate_allowed,
+            &gate_reason,
+            breaker_allowed,
+            at_max_positions,
+        ).await?;
 
         Ok(())
     }
@@ -472,27 +477,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         equity: f64,
         now: DateTime<Utc>,
         pool_bars: &HashMap<String, Vec<quant_core::Bar>>,
+        gate_allowed: bool,
+        gate_reason: &str,
+        breaker_allowed: bool,
+        at_max_positions: bool,
     ) -> Result<()> {
         let held_symbols: Vec<String> = current_positions.iter().map(|p| p.symbol.as_str().to_string()).collect();
         let today_period = format!("{}-d", now.format("%Y-%m-%d"));
+        let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
 
         for sym in &self.active_pool {
-            if held_symbols.contains(sym) {
-                continue;
-            }
-
-            // EOD 时段禁止开仓
-            if is_eod(sym, now) {
-                continue;
-            }
-
-            let last_sig_key = format!("last_signal_hour_{}", sym);
-            if let Some(last_period) = get_shadow_str(&self.conn, &last_sig_key) {
-                if last_period == today_period {
-                    continue;
-                }
-            }
-
             let symbol = Symbol::new(sym);
             let bars = match pool_bars.get(sym) {
                 Some(b) if b.len() >= 10 => b,
@@ -502,108 +496,252 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
             };
 
+            let last_bar_ts = bars
+                .last()
+                .map(|b| b.timestamp.format("%Y-%m-%d %H:%M:%S+00:00").to_string())
+                .unwrap_or_else(|| now.format("%Y-%m-%d %H:%M:%S+00:00").to_string());
+
             // 调用 SignalFactor 接口判定信号
             let factor_out = self.factor.evaluate(sym, &bars);
 
-            if factor_out.signal == 1 {
-                let cur_px = match mids.get(sym) {
-                    Some(p) => *p,
-                    None => continue,
-                };
+            let is_held = held_symbols.contains(sym);
+            let eod = is_eod(sym, now);
+            let last_sig_key = format!("last_signal_hour_{}", sym);
+            let has_daily_sig = match get_shadow_str(&self.conn, &last_sig_key) {
+                Some(p) => p == today_period,
+                None => false,
+            };
 
-                let meta = self.metas.get(sym).copied().unwrap_or(AssetMeta::new(2, 4, 10.0));
-                let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
-                let raw_qty = target_notional / cur_px.as_f64();
+            if factor_out.signal != 1 {
+                // 无开仓信号 (FLAT 或正在持仓)
+                let status = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
+                let direction = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
+                sig_records.push(db::SignalLogRecord {
+                    ts: now.to_rfc3339(),
+                    symbol: sym.clone(),
+                    direction,
+                    score: factor_out.score,
+                    confidence: factor_out.confidence,
+                    reason: format!("{} bar={}", self.factor.name(), last_bar_ts),
+                    alpha_name: self.factor.name().to_string(),
+                    status,
+                });
+                continue;
+            }
 
-                let qty = match round_size(&meta, raw_qty) {
-                    Some(q) => q,
-                    None => {
-                        println!("[Entry] Sized quantity too small for {}. Skip.", sym);
-                        continue;
-                    }
-                };
+            // 触发了开仓信号 (signal == 1)
+            let dir = "LONG".to_string();
 
-                if qty.as_f64() * cur_px.as_f64() < meta.min_cost {
-                    println!("[Entry] Notional below min_cost ($10) for {}. Skip.", sym);
+            // 检查各级拦截门禁
+            let block_reason = if is_held {
+                Some("Already holding position")
+            } else if eod {
+                Some("EOD session block")
+            } else if has_daily_sig {
+                Some("Daily dedup block")
+            } else if !gate_allowed {
+                Some(gate_reason)
+            } else if !breaker_allowed {
+                Some("Circuit breaker stopped")
+            } else if at_max_positions {
+                Some("Max positions reached")
+            } else {
+                None
+            };
+
+            if let Some(reason_text) = block_reason {
+                let status = if is_held { "HOLDING".to_string() } else { "BLOCKED".to_string() };
+                println!("[Entry] Signal for {} {} | Reason: {}", sym, status, reason_text);
+                sig_records.push(db::SignalLogRecord {
+                    ts: now.to_rfc3339(),
+                    symbol: sym.clone(),
+                    direction: dir,
+                    score: factor_out.score,
+                    confidence: factor_out.confidence,
+                    reason: format!("{} bar={} | {}", self.factor.name(), last_bar_ts, reason_text),
+                    alpha_name: self.factor.name().to_string(),
+                    status,
+                });
+                continue;
+            }
+
+            let cur_px = match mids.get(sym) {
+                Some(p) => *p,
+                None => {
+                    sig_records.push(db::SignalLogRecord {
+                        ts: now.to_rfc3339(),
+                        symbol: sym.clone(),
+                        direction: dir,
+                        score: factor_out.score,
+                        confidence: factor_out.confidence,
+                        reason: format!("{} bar={} | Missing mid price", self.factor.name(), last_bar_ts),
+                        alpha_name: self.factor.name().to_string(),
+                        status: "BLOCKED".to_string(),
+                    });
                     continue;
                 }
+            };
 
-                println!(
-                    "[Entry] SIGNAL DETECTED [{}]: Buy {} | Qty: {} | Price: ${:.4} | Reason: {}",
-                    self.factor.name(), sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
-                );
+            let meta = self.metas.get(sym).copied().unwrap_or(AssetMeta::new(2, 4, 10.0));
+            let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
+            let raw_qty = target_notional / cur_px.as_f64();
 
-                let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
-                let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Entry, 1);
+            let qty = match round_size(&meta, raw_qty) {
+                Some(q) => q,
+                None => {
+                    println!("[Entry] Sized quantity too small for {}. Skip.", sym);
+                    sig_records.push(db::SignalLogRecord {
+                        ts: now.to_rfc3339(),
+                        symbol: sym.clone(),
+                        direction: dir,
+                        score: factor_out.score,
+                        confidence: factor_out.confidence,
+                        reason: format!("{} bar={} | Size too small", self.factor.name(), last_bar_ts),
+                        alpha_name: self.factor.name().to_string(),
+                        status: "BLOCKED".to_string(),
+                    });
+                    continue;
+                }
+            };
 
-                let buy_limit_px = Price::new(cur_px.as_f64() * 1.01);
-                let order_intent = OrderIntent {
-                    client_order_id: cloid,
+            if qty.as_f64() * cur_px.as_f64() < meta.min_cost {
+                println!("[Entry] Notional below min_cost ($10) for {}. Skip.", sym);
+                sig_records.push(db::SignalLogRecord {
+                    ts: now.to_rfc3339(),
+                    symbol: sym.clone(),
+                    direction: dir,
+                    score: factor_out.score,
+                    confidence: factor_out.confidence,
+                    reason: format!("{} bar={} | Notional below min_cost", self.factor.name(), last_bar_ts),
+                    alpha_name: self.factor.name().to_string(),
+                    status: "BLOCKED".to_string(),
+                });
+                continue;
+            }
+
+            println!(
+                "[Entry] SIGNAL DETECTED [{}]: Buy {} | Qty: {} | Price: ${:.4} | Reason: {}",
+                self.factor.name(), sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
+            );
+
+            let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+            let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Entry, 1);
+
+            let buy_limit_px = Price::new(cur_px.as_f64() * 1.01);
+            let order_intent = OrderIntent {
+                client_order_id: cloid,
+                symbol: symbol.clone(),
+                is_buy: true,
+                quantity: qty,
+                price: buy_limit_px,
+                reduce_only: false,
+                kind: OrderKind::Limit { tif: OrderTif::Ioc },
+            };
+
+            let pending_key = format!("pending_fill_{}", sym);
+            let _ = set_shadow_str(&self.conn, &pending_key, &today_period);
+
+            let place_res = if !self.dry_run {
+                self.broker.place_order(order_intent).await
+            } else {
+                println!("[Entry] [DRY RUN] Would place buy order for {} with cloid {}", sym, cloid.to_hex());
+                Ok(OrderExecutionResult {
                     symbol: symbol.clone(),
-                    is_buy: true,
-                    quantity: qty,
-                    price: buy_limit_px,
-                    reduce_only: false,
-                    kind: OrderKind::Limit { tif: OrderTif::Ioc },
-                };
+                    client_order_id: cloid,
+                    outcome: OrderOutcome::Filled {
+                        oid: 0,
+                        avg_px: cur_px.as_f64().to_string(),
+                        total_sz: qty.as_f64().to_string(),
+                    },
+                })
+            };
 
-                let pending_key = format!("pending_fill_{}", sym);
-                let _ = set_shadow_str(&self.conn, &pending_key, &today_period);
-
-                let place_res = if !self.dry_run {
-                    self.broker.place_order(order_intent).await
-                } else {
-                    println!("[Entry] [DRY RUN] Would place buy order for {} with cloid {}", sym, cloid.to_hex());
-                    Ok(OrderExecutionResult {
-                        symbol: symbol.clone(),
-                        client_order_id: cloid,
-                        outcome: OrderOutcome::Filled {
-                            oid: 0,
-                            avg_px: cur_px.as_f64().to_string(),
-                            total_sz: qty.as_f64().to_string(),
-                        },
-                    })
-                };
-
-                let actual_fill_sz = match place_res {
-                    Ok(outcome) => match outcome.outcome {
-                        OrderOutcome::Filled { total_sz, .. } => {
-                            let f_sz = total_sz.parse::<f64>().unwrap_or(qty.as_f64());
-                            if f_sz <= 0.0 {
-                                println!("[Entry] Order filled 0 size for {}. Releasing pending lock.", sym);
-                                let _ = delete_shadow_key(&self.conn, &pending_key);
-                                continue;
-                            }
-                            println!("[Entry] Order placed and filled for {}: qty {}", sym, f_sz);
-                            f_sz
-                        }
-                        other => {
-                            // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
-                            println!("[Entry] Order not filled ({:?}), releasing pending lock for {}", other, sym);
+            let actual_fill_sz = match place_res {
+                Ok(outcome) => match outcome.outcome {
+                    OrderOutcome::Filled { total_sz, .. } => {
+                        let f_sz = total_sz.parse::<f64>().unwrap_or(qty.as_f64());
+                        if f_sz <= 0.0 {
+                            println!("[Entry] Order filled 0 size for {}. Releasing pending lock.", sym);
                             let _ = delete_shadow_key(&self.conn, &pending_key);
+                            sig_records.push(db::SignalLogRecord {
+                                ts: now.to_rfc3339(),
+                                symbol: sym.clone(),
+                                direction: dir,
+                                score: factor_out.score,
+                                confidence: factor_out.confidence,
+                                reason: format!("{} bar={} | Fill 0 size", self.factor.name(), last_bar_ts),
+                                alpha_name: self.factor.name().to_string(),
+                                status: "FAILED".to_string(),
+                            });
                             continue;
                         }
-                    },
-                    Err(e) => {
-                        // E04: 网络或挂单报错，立即清除 pending 锁
-                        eprintln!("[Entry] Failed to place order for {}: {}. Releasing pending lock.", sym, e);
+                        println!("[Entry] Order placed and filled for {}: qty {}", sym, f_sz);
+                        f_sz
+                    }
+                    other => {
+                        // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
+                        println!("[Entry] Order not filled ({:?}), releasing pending lock for {}", other, sym);
                         let _ = delete_shadow_key(&self.conn, &pending_key);
+                        sig_records.push(db::SignalLogRecord {
+                            ts: now.to_rfc3339(),
+                            symbol: sym.clone(),
+                            direction: dir,
+                            score: factor_out.score,
+                            confidence: factor_out.confidence,
+                            reason: format!("{} bar={} | Outcome: {:?}", self.factor.name(), last_bar_ts, other),
+                            alpha_name: self.factor.name().to_string(),
+                            status: "FAILED".to_string(),
+                        });
                         continue;
                     }
-                };
+                },
+                Err(e) => {
+                    // E04: 网络或挂单报错，立即清除 pending 锁
+                    eprintln!("[Entry] Failed to place order for {}: {}. Releasing pending lock.", sym, e);
+                    let _ = delete_shadow_key(&self.conn, &pending_key);
+                    sig_records.push(db::SignalLogRecord {
+                        ts: now.to_rfc3339(),
+                        symbol: sym.clone(),
+                        direction: dir,
+                        score: factor_out.score,
+                        confidence: factor_out.confidence,
+                        reason: format!("{} bar={} | Error: {}", self.factor.name(), last_bar_ts, e),
+                        alpha_name: self.factor.name().to_string(),
+                        status: "FAILED".to_string(),
+                    });
+                    continue;
+                }
+            };
 
-                // E01: 数据库落库与告警异常隔离保护
-                let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
-                let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
-                let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
-                let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
+            sig_records.push(db::SignalLogRecord {
+                ts: now.to_rfc3339(),
+                symbol: sym.clone(),
+                direction: dir,
+                score: factor_out.score,
+                confidence: factor_out.confidence,
+                reason: format!("{} bar={}", self.factor.name(), last_bar_ts),
+                alpha_name: self.factor.name().to_string(),
+                status: "EXECUTED".to_string(),
+            });
 
-                self.alert.send(&format!(
-                    "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
-                    sym, self.factor.name(), actual_fill_sz, cur_px.as_f64(), actual_fill_sz * cur_px.as_f64()
-                )).await;
-            }
+            // E01: 数据库落库与告警异常隔离保护
+            let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
+            let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
+            let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
+            let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
+
+            self.alert.send(&format!(
+                "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
+                sym, self.factor.name(), actual_fill_sz, cur_px.as_f64(), actual_fill_sz * cur_px.as_f64()
+            )).await;
         }
+
+        if let Err(e) = db::insert_signal_records(&self.conn, &sig_records) {
+            eprintln!("[Signal] Failed to insert signal records: {}", e);
+        } else {
+            println!("[Signal] Persisted {} signal records to trading_log.db", sig_records.len());
+        }
+
         Ok(())
     }
 }
