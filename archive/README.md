@@ -1,0 +1,21 @@
+# XNLH 历史 Python 生产代码归档说明 (Archive)
+doc_id: ARCHIVE-001
+updated_utc: 2026-09-18T00:00:00Z
+
+## 1. 架构变迁背景
+根据 `PLAN-RUST-CONV-001` 与生产验收决策（DEC-20260917-01、DEC-20260917-02）：
+XNLH 已全面完成向 **纯 Rust 生产单引擎架构** 的收敛。
+云端生产服务器的所有实盘进程与定时调度任务已全量切换为 Rust 原生编译二进制：
+- **实盘交易引擎**: `quant-rs/bins/xnlh-real` (常驻 systemd 服务，内存 20.2MB，WS 毫秒级出场)
+- **生产运维与门禁**: `quant-rs/bins/xnlh-ops` (`breadth`, `refresh`, `heartbeat`, `reconcile`, `rotate`)
+
+## 2. 目录职责分工与豁免层
+| 目录 | 状态 | 职责说明 |
+|---|---|---|
+| `quant-rs/` | **生产主干 (Rust)** | 唯一的线上实盘执行引擎、运维工具与回测引擎 |
+| `quant/dashboard/` | 只读保留 (Python) | 运维 Web 监控面板 (只读 SQLite 库，无写入权限) |
+| `quant/scripts/` | 验证豁免层 (Python) | 双端同源对账（`compare_rust_py.py`、`verify_ops_parity.py`）及部署脚本 |
+| `quant/research/` | 探索保留 (Python) | 因子离线分析、数据探索、Jupyter 实验 |
+| `quant/trading/` | 冻结基准 (Python) | 保留作为双端同源物理对账的 Python 对照镜像及 243 项单测目标，**严禁作为生产进程运行** |
+| `quant/universe/` | 冻结基准 (Python) | 保留作为选股打分对照镜像，线上已由 `xnlh-ops rotate` 全面接管 |
+| `quant/run_real.py` | 废弃归档 (Python) | 旧实盘入口，已由 `xnlh-real` 彻底替代，线上服务配置已物理拔除 |

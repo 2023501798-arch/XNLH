@@ -37,8 +37,20 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
 3. **Process Lock**: Live execution code MUST acquire process lock (`flock`) on the first line.
 4. **Persistence**: All critical states (capital, positions, peak prices) MUST be persisted to SQLite immediately after change.
 5. **Deployment**: Always complete and verify locally before uploading/deploying to cloud server (`python quant/scripts/deploy.py`).
+6. **Pure Rust Production Engine**: Production live execution and scheduled cron tasks MUST run exclusively via compiled Rust binaries (`xnlh-real` and `xnlh-ops`). Python code under `quant/` is restricted to research (`quant/research`), read-only monitoring (`quant/dashboard`), and parity verification (`quant/scripts`). DO NOT launch Python live trading processes in production.
 
 ### 5. Standardized Operation Commands (禁止手搓临时脚本)
+- **Rust 生产运维全套命令 (`xnlh-ops`)**:
+  ```bash
+  # 面包度每日增量拉新与判定落库 (12:15 UTC)
+  quant-rs/target/release/xnlh-ops breadth --refresh --write
+  # 系统心跳与健康度三级监控 (每 5 分钟)
+  quant-rs/target/release/xnlh-ops heartbeat
+  # 链上持仓与挂单逐笔对账
+  quant-rs/target/release/xnlh-ops reconcile
+  # 14 天资产池慢速轮换 (周二 12:00 UTC)
+  quant-rs/target/release/xnlh-ops rotate
+  ```
 - **Hyperliquid 官方生产基准回测 (HL 真实数据 + 费率 + 面包度门禁 + Plan C)**:
   ```bash
   python quant/scripts/backtest_hl_baseline.py

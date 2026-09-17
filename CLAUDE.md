@@ -14,6 +14,7 @@ related:
 
 # XNLH — 模块化多资产量化交易与投研平台 (Quantitative Trading Platform)
 
+> V26.4.24 | 2026-09-18 | 生产架构全面收敛至纯 Rust 单引擎 (PLAN-RUST-CONV-001): 线上实盘交易引擎 (`xnlh-real`, 常驻内存 20.2MB, WS 毫秒级风控) 与全套定时运维工具 (`xnlh-ops`: `breadth`, `refresh`, `heartbeat`, `reconcile`, `rotate`) 全面接管云端生产服务与 crontab，彻底拔除旧 Python 实盘依赖；Python 划定清晰豁免层（`dashboard` 只读面板、`research` 因子投研、`scripts` 同源对账与部署辅助），历史代码与测试基准由 `archive/README.md` (ARCHIVE-001) 统一声明；双端同源门禁 10/10 PASS，全系统体检 14/14 PASS — 见 **DEC-20260917-01/02** 与 **ARCHIVE-001**
 > V26.4.23 | 2026-09-16 | 实盘双轨事件驱动与 HIP-2 创新区穿透重构 (T-74): 废除 45 秒高时延粗暴轮询，重构为 **2 秒极速出场风控**（盘口实时扫止损/Plan C 保本/跟踪/止盈/EOD 直接发 IOC）+ **UTC 整点精准唤醒**（每小时 XX:00:01 拉取池内 5 标的闭合 1H K 线写入 `alpha_os.db` + 执行面包度门禁与 Donchian 突破评估）；彻底打通 HIP-2 创新区多 DEX 寻址与 API 别名转换（`resolve_hl_api_coin`、自动合流 `xyz` DEX meta、builder 标的杠杆降级）；加入 closed bar 防 forming 泄漏机制；内存占用由 130MB 骤降至 5.8MB，逐笔同源对账 0 discrepancies — 见 **DEC-20260916-02**
 > V26.4.22 | 2026-09-15 | 门禁失明修复 (T-68/T-69): **发现门禁数据源解析错位** —— `check_breadth._find_db()` 硬编码候选把 `quant/data/alpha_os.db`（部署推上云端的 8 标的残缺副本）排在真库之前 → `judge()` 恒 FAIL、镜像不更新、**门禁自 09-12 起对命令行核查失明**（写入路径 step46 用不同解析故引擎侧一直正确）。修法: `_find_db()` 复用 `config.paths.DB_ALPHA_OS` 单一事实源。**同日修复恢复判定双通道**（T-68）: 旧"首次跌破 30%→首升→次日恢复"在 2026-08 周期病态提前放行（08-30 恢复后立即遭遇 21.6%/21.2% 暴跌），改为深度通道(自最低点回升 ≥10pp+连续 2 日) OR 不再急坠通道(回撤修复+连续 3 日)，与触发条件对称；离线量化「OFF 期深跌日」**3 天→0 天**、历史回测 +23.05% 逐位不变。**实测**: 门禁修复后首次可判 —— B=32.35%、7 日回撤 −29.2pp、市场真实暴跌中、ON 为正确防护 — 见 **DEC-20260915-06/07**
 > V26.4.21 | 2026-09-15 | 流水线提速 (T-66): 复盘当日「太慢」投诉并逐条实测定位两个**真瓶颈**（此前 `07a2227` 只治症状）: ① 选股拉新**串行逐个 + 每标的 commit + 每标的 sleep + `fetch_candles` 每标的重解析 DNS**，且无响应标的吃满 `timeout×3` 并**阻塞全队列** → 改 6 线程并发 + 单事务落库 + DNS 缓存 (`_resolve_host_cached`) + timeout 12s→8s；② 部署链路残留**币安时代僵尸步骤** `master_fetch.py`（100% 指向 `fapi.binance.com` 并写已冻结的 `binance_tradifi.db`）→ 删除。**实测**: 云端拉新 **5~10 分钟 → 9.0 秒**、本地 28.8s、增量部署全流程 49.4s、体检 13/13 — 见 **DEC-20260915-05**
@@ -42,14 +43,15 @@ related:
 平台底层提供标准化的执行引擎、风控状态机、动态资产池发现与轮换、物理同源回测引擎、独立因子研发沙盒以及实时监控面板；支持策略因子即插即用（Pluggable Alpha Factors），杜绝将平台绑定于任何单一交易策略。
 
 ### 核心架构组成
-1. **交易撮合与执行引擎 (`quant/trading/`)**: 驱动主循环、订单生命周期管理、动态资金与多并发持仓（`max_positions=5`）、三段式动态止盈止损（Plan C 保本锁）、进程互斥锁（`flock`）。
-2. **策略因子库 (`quant/trading/factors/`)**: 基于 `BaseFactor` 与 `FactorRegistry` 的即插即用因子容器。现役首发因子为 `dual_mode_1h`（美股/韩股开盘真突破动量策略，停用插针 Mode A，纯 Mode B 放量真突破）。
-3. **动态资产池发现与轮换 (`quant/universe/`)**: `AssetScore v2` 三层选股体系（长期趋势、近期健康度、ATR 链式重排），驱动 14 天全自动滚动池轮换；配合 `Breadth Gate`（大盘面包度门禁）与 `Holiday Guard`（跨市场法定休市日历）实施事前开仓防护。
-4. **高保真回测与走步验证 (`quant/backtest/`)**: `SLTPEngine` 与 `presets.py` 构筑的物理同源回测体系，支持全生命周期动态费率与滑点模拟。
-5. **独立量化投研沙盒 (`quant/research/`)**: 与生产物理隔离的纯离线沙盒，提供 `factor_lab.py` 标准因子实验室（IC/IR/分位数单调性/正交性）与四道量化硬门禁。
-6. **去中心化 L1 接入网关 (`quant/hl/`)**: 适配 Hyperliquid L1，践行资产自托管（Self-Custody）与 Master 冷钱包 + Agent 交易私钥分离的最高安全架构。
-7. **Rust 孪生超算核心 (`quant-rs/`)**: 纯 Rust 编写的零成本抽象回测与信号计算核心，提供 50x~80x 的计算加速与 PyO3 桥接。
-8. **实时监控运维面板 (`quant/dashboard/`)**: 基于 FastAPI/Flask + WebSocket/SSE + Canvas 粒子渲染的实时作战面板（默认端口 5002）。
+1. **纯 Rust 生产核心 (`quant-rs/`)**: 线上唯一生效的生产交易引擎（`xnlh-real`，常驻 systemd，内存 20.2MB）与标准化运维工具链（`xnlh-ops`：`breadth`/`refresh`/`heartbeat`/`reconcile`/`rotate`），提供高性能、毫秒级风控出场与确定性状态流转。
+2. **策略因子容器 (`quant-rs/crates/signal-builder/`)**: 基于 `SignalFactor` trait 的即插即用因子架构。现役因子为 `dual_mode_1h`（开盘真突破动量策略，停用 Mode A，纯 Mode B 真突破），支持参数化注入与多因子扩展。
+3. **资产池与状态轮换 (`quant-rs/crates/universe-engine/`)**: `AssetScore v2` 三层打分体系（长期趋势、近期健康度、ATR 链式重排）与七态慢速轮换状态机（`UNSEEN` → `QUALIFIED` → `SHADOW` → `PRODUCTION` → `DECAY` → `QUARANTINE`），由 `xnlh-ops rotate` 定时驱动。
+4. **历史基准与只读保留层 (`quant/`)**: 
+   - `quant/dashboard/`: 只读运维 Web 监控面板（端口 5002，直读 SQLite）。
+   - `quant/research/`: 独立量化投研沙盒，提供 `factor_lab.py`（IC/IR/分层）与四道量化硬门禁。
+   - `quant/scripts/`: 双端物理同源对账门禁（`compare_rust_py.py`、`verify_ops_parity.py`）及部署辅助。
+   - `quant/trading/` / `quant/universe/`: 冻结作为历史测试（243 单测）与跨语言对账参考，严禁作为生产进程运行。
+
 
 ### 生产环境与实时观测准则
 - **生产宿主**: 阿里云新加坡独立服务器 (`admin@8.219.7.110:2222`)，由 systemd 托管 `xnlh-real` 与 `xnlh-dashboard`。
