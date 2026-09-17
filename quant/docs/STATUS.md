@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-17T10:50:00Z
+updated_utc: 2026-09-18T01:50:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,12 +15,12 @@ related:
 
 # Production Status
 
-## 本轮状态口径（2026-09-17 部署上线确认）
-- **deployed_status**: 2026-09-17 通过 `deploy.py` 与 release 二进制上传完成 Rust 生产单二进制接管上线，83 个发布文件 MD5 100% 强一致；`xnlh-real` (纯 Rust 二进制 `/opt/xnlh/bin/xnlh-real`)、`xnlh-dashboard` 全部 active (running)；云端体检 13/13 PASS；Rust 原生 WebSocket 与前端均已打通 Hyperliquid `main + xyz` 双 DEX 实时推送，出场监控达微秒级事件驱动响应；外网 Basic Auth 直连 `:5002` 200 OK。
-- **closed_tasks**: T-39~T-53、R02、R06、T-54、T-56~T-66、T-68~T-71、**T-72（生产执行端全量 Rust 单二进制接管）**、**T-74（实盘分频双轨极速风控与 HIP-2 创新区多 DEX 穿透）**、**T-75（tokio-tungstenite 原生双流直连与面板防缓存版本击穿）**。
-- **active_production_commit**: `f1024b6`（生产运行），本地工作树保持干净并对齐任务看板。
-- **production_freeze**: 周一开盘前生产撮合代码严格冻结，不触碰任何运行中状态。
-- **pending_tasks** (4 条): **P2** — T-55（执行层极端异常分支治理 E01~E04，定档 09-19~20 周末 T-16 批）、T-18（ER24 特征离线回填）、T-19（选股评估插件化解耦）；**P3** — T-42（非 KR/US 时区会话扩展）、T-45（真实名义敞口表）、T-46（`event_log` 归档）、T-64（部署重启触发 HL 429 假警）。
+## 本轮状态口径（2026-09-18 纯 Rust 生产架构全面收敛确认）
+- **deployed_status**: 2026-09-18 全面完成纯 Rust 生产架构收敛（`PLAN-RUST-CONV-001`）。云端实盘引擎为编译二进制 `/opt/xnlh/bin/xnlh-real`（常驻内存仅 10.4MB，微秒级双轨事件驱动出场风控），运维任务全面由 `/opt/xnlh/bin/xnlh-ops` 接管（breadth/heartbeat/reconcile/rotate）；云端体检 **14/14 PASS**，关键文件 MD5 100% 强一致；旧 Python 生产实盘入口与历史阶段文档全面收口至 `archive/` 归档。
+- **closed_tasks**: T-39~T-53、R02、R06、T-54、T-56~T-66、T-68~T-71、**T-72（生产执行端全量 Rust 单二进制接管）**、**T-74（实盘分频双轨极速风控与 HIP-2 创新区多 DEX 穿透）**、**T-75（tokio-tungstenite 原生双流直连与面板防缓存版本击穿）**、**PLAN-RUST-CONV-001（Rust 运维与选股工具链全面收敛及归档治理）**。
+- **active_production_commit**: `82638f0`（持续与 GitHub main 同步，工作树干净）。
+- **production_freeze**: 生产撮合与运维全面由 Rust 二进制托管，禁止启动 Python 生产进程。
+- **pending_tasks** (4 条): **P2** — T-55（执行层极端异常分支治理 E01~E04，定档周末）、T-18（ER24 特征离线回填）、T-19（选股评估插件化解耦）；**P3** — T-42（非 KR/US 时区会话扩展）、T-45（真实名义敞口表）、T-46（`event_log` 归档）、T-64（部署重启触发 HL 429 假警）。
 
 ## 门禁实况（2026-09-16 07:24 UTC 实测，T-71 日频化落地）
 - **数据源**: `_find_db()` 经 `config.paths.DB_ALPHA_OS` 解析至 `/opt/xnlh/data/alpha_os.db`（104 标的 / 78MB / 最新 bar 07:00 UTC）。

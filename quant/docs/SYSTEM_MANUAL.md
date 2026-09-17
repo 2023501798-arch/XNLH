@@ -48,32 +48,21 @@ related:
 > ```
 > 数据采集与保鲜已内嵌到 Rust 实盘引擎 `xnlh-real` 的整点事件驱动轨 — 每小时 XX:00:01 精准直连 HL API 拉取当前**活跃池** 5 标的闭合 1H K 线写入 `alpha_os.db`（跟随 `pool_symbols` 表），并完成面包度门禁判定与突破评估，彻底解决数据断流问题。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
-> **自动轮换**: 严格运行在每周二 12:00 UTC `run_daily` 全流程 (Step1.5 数据保鲜 fail-closed → 评估 → 轮换 → 桥接 → 写握手标记)；12:30 UTC `_server_rotation_guard.py` 校验当日标记后重启引擎装载新池。
+> **自动轮换**: 严格运行在每周二 12:00 UTC，由纯 Rust 二进制 `/opt/xnlh/bin/xnlh-ops rotate` 驱动（AssetScore v2 三层打分、七态慢速状态机收敛、Top 5 生产池安全换防落库）。
+> **大盘门禁**: 每日 12:15 UTC 美股盘前由 `/opt/xnlh/bin/xnlh-ops breadth --refresh --write` 自动拉新全宇宙行情并判定落库。
 
 ---
 
-## 三、文件路径映射
+## 三、文件与运行时架构
 
-```
-本地 d:\XNLH\quant\trading\engine.py
-  → 服务器 /opt/xnlh/quant/trading/engine.py (运行时路径)
-
-本地 d:\XNLH\quant\dashboard\templates\terminal_v6.html
-  → 服务器 /opt/xnlh/quant/dashboard/templates/terminal_v6.html
-    (唯一运行时路径, Flask 模板目录相对 app.py; 2026-08-24 实测确认,
-    旧 /opt/xnlh/dashboard/ 双路径布局已不存在; 模板已进 deploy.py 增量清单)
-
-本地 d:\XNLH\quant\data\alpha_os.db
-  → 服务器 /opt/xnlh/data/alpha_os.db
-
-本地 d:\XNLH\quant\data\trading_log.db
-  → 服务器 /opt/xnlh/data/trading_log.db
-
-本地 d:\XNLH\.env
-  → 服务器 /opt/xnlh/.env (含 BINANCE_API_KEY/SECRET + TELEGRAM_BOT_TOKEN/CHAT_ID)
-```
-
-> **注意**: 服务器有两个 trading 目录 — `/opt/xnlh/quant/trading/` (源码，scp 目标) 和 `/opt/xnlh/trading/` (旧运行时副本)。`run_real.py` 的 `sys.path` 已修正为 `quant/` 优先，旧目录不再加载。scp 上传到 `quant/trading/` 即可。
+- **生产主干 (纯 Rust)**: 
+  - 实盘引擎: `/opt/xnlh/bin/xnlh-real` (常驻 systemd)
+  - 运维与轮换: `/opt/xnlh/bin/xnlh-ops` (cron 调度)
+- **只读观察与辅助层 (Python)**:
+  - Web 作战面板: `/opt/xnlh/quant/dashboard/app.py` (端口 5002)
+  - 辅助验证与部署: `/opt/xnlh/quant/scripts/`
+  - 数据库事实源: `/opt/xnlh/data/trading_log.db` 与 `/opt/xnlh/data/alpha_os.db`
+- **历史代码归档**: 历史 Python 生产实盘入口（`quant/run_real.py`、`quant/trading/engine.py`）已于 2026-09-18 随 `PLAN-RUST-CONV-001` 全面退役并由 `archive/README.md` (ARCHIVE-001) 归档声明。
 
 ---
 

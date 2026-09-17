@@ -19,3 +19,18 @@ XNLH 已全面完成向 **纯 Rust 生产单引擎架构** 的收敛。
 | `quant/trading/` | 冻结基准 (Python) | 保留作为双端同源物理对账的 Python 对照镜像及 243 项单测目标，**严禁作为生产进程运行** |
 | `quant/universe/` | 冻结基准 (Python) | 保留作为选股打分对照镜像，线上已由 `xnlh-ops rotate` 全面接管 |
 | `quant/run_real.py` | 废弃归档 (Python) | 旧实盘入口，已由 `xnlh-real` 彻底替代，线上服务配置已物理拔除 |
+
+## 3. 历史阶段报告与交接归档 (`archive/reports/`)
+以下历史阶段性调研、上线交接、故障复盘及基准快照已移出活文档目录 `quant/docs/`：
+- `HANDOVER_SUMMARY_20260910.md`: 2026-09-10 阶段交接与架构梳理
+- `PRODUCTION_BASELINE_SNAPSHOT_20260912.md`: 割接 Hyperliquid 前旧币安基准快照
+- `MARKET_TAGS_202608.md`: 2026年8月阶段性市场行情标签
+- `WSL_SWITCHOVER_20260824.md`: WSL 环境割接复盘
+- `BUG_AUDIT_20260823.md`: 8月系统性缺陷清账
+- `MIGRATION_MANUAL_20260829.md`: 早期环境迁移指南
+- `HL_MIGRATION_BACKLOG_20260908.md`: Hyperliquid 早期迁移积压列表
+- `HL_EXEC_AUDIT_FIX_20260912.md`: L1 割接执行审计与修复复盘
+- `BREADTH_GATE_20260903.md`: 面包度早期算法调研
+- `BREADTH_GATE_STOCK_PURITY_20260906.md`: 股票纯度与数据源过滤报告
+- `RISK_ENVELOPE_REPORT.md`: 风控包络线分析报告
+- `factor_mining_hl_20260911.md`: 早期 Hyperliquid 因子离线挖掘报告

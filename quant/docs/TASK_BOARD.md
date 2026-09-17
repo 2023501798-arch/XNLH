@@ -21,6 +21,18 @@ related:
 
 ---
 
+## 2026-09-18 轮次闭环（纯 Rust 生产架构全面收敛与归档治理 PLAN-RUST-CONV-001）
+
+- **本轮全量闭环 (全部 `[DONE]`)**:
+  - **Phase 1 (P0)**: Rust 运维工具链（`xnlh-ops`）收敛 — 固化 `breadth`（8项口径对齐）、`refresh`（HL API 增量并发拉新）、`heartbeat`（三级监控池解析与双信号死开关）、`reconcile`（链上持仓与挂单逐笔平仓对账），双端同源门禁 `verify_ops_parity.py` 100% 吻合。
+  - **Phase 2 (P0)**: Rust 选股引擎（`universe-engine`）与轮换工具（`xnlh-ops rotate`）落地 — 纯 Rust 同源实现 AssetScore v2（三层打分体系）与七态慢速轮换状态机，云端周二 12:00 UTC 轮换调度全量切换为纯 Rust 命令。
+  - **Phase 3 (P0)**: 纯 Rust 生产单引擎架构确立 — 修复 SL-Guard 档位漂移换防（E03）、触发单外部成交对账平仓与 5 分钟 WS 观测兜底；云端实盘引擎由单一二进制 `/opt/xnlh/bin/xnlh-real` 托管运行（常驻内存仅 10.4MB，CPU 0.1%），全面拔除线上 Python 实盘服务与旧依赖。
+  - **Phase 4 (P1)**: 垃圾清理与历史代码/报告归档 — 划定 Python 投研/只读/门禁豁免层；旧实盘入口与 12 份历史交接/审计报告统一移入 `archive/` 归档；云端释放历史冗余备份 500MB，全系统体检 **14/14 PASS**。
+- **生产现态 (2026-09-18 01:50 UTC 实测)**: 池 5 标的满员各 20%（`KORU, NBIS, ORCL, SAMSUNG, SNDK`）、`last_rotation_date=2026-09-15`（下次 **2026-09-29**）、Breadth Gate **ON**（B=31.88%，拦截新开仓，存量极速风控守护中）、`xnlh-real` / `xnlh-dashboard` / `xnlh-market-collector` 全部 active (running)、体检 **14/14 PASS**。
+- **质量门禁**: `code_check` **10/10 PASS** ｜ `cargo test --workspace` **64 项测试全部 PASS** ｜ 两端 83 关键文件 MD5 强一致。
+
+---
+
 ## 2026-09-16 轮次闭环与当前待办（Rust 执行治理收尾与云端割接就绪）
 
 - **本轮闭环 (T-70~T-74、T-55、T-42、T-45、T-46、T-64、T-18、T-19，全部 `[DONE]`)**:

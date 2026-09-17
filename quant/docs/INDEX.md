@@ -32,9 +32,7 @@ related:
 | **`ARC-001`** | [XNLH 回测系统架构与无前视防线地图](BACKTEST_ARCHITECTURE.md) | `quant/docs/BACKTEST_ARCHITECTURE.md` | `method` | `active` | `2026-09-12` |
 | **`ROA-001`** | [XNLH 长期演进规划与需求池](ROADMAP.md) | `quant/docs/ROADMAP.md` | `task` | `active` | `2026-09-12` |
 | **`RFC-001`** | [割接后只读研究与架构课题路线图](RESEARCH_ROADMAP_HL.md) | `quant/docs/RESEARCH_ROADMAP_HL.md` | `method` | `draft` | `2026-09-11` |
-| **`LOG-001`** | [2026-09-10 因子与选股边界讨论交接报告](HANDOVER_SUMMARY_20260910.md) | `quant/docs/HANDOVER_SUMMARY_20260910.md` | `log` | `active` | `2026-09-10` |
-| **`LOG-002`** | [每日行情状态标签台账 (2026-08~09)](MARKET_TAGS_202608.md) | `quant/docs/MARKET_TAGS_202608.md` | `log` | `active` | `2026-09-09` |
-| **`LOG-003`** | [Hyperliquid 原生数据 158 因子挖掘评估底稿 (09-11)](reports/factor_mining_hl_20260911.md) | `quant/docs/reports/factor_mining_hl_20260911.md` | `log` | `active` | `2026-09-12` |
+| **`ARC-002`** | [XNLH 历史生产代码与过程报告归档](../../archive/README.md) | `archive/README.md` | `standard` | `active` | `2026-09-18` |
 | **`MOD-001`** | [quant 顶层模块与子系统导航](../../quant/README.md) | `quant/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-002`** | [核心实盘交易引擎与风控子系统](../../quant/trading/README.md) | `quant/trading/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-003`** | [即插即用量化因子开发指南](../../quant/trading/factors/README.md) | `quant/trading/factors/README.md` | `module` | `active` | `2026-09-11` |
@@ -47,12 +45,4 @@ related:
 | **`MOD-010`** | [Rust 孪生高性能量化超算核心](../../quant-rs/README.md) | `quant-rs/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-011`** | [欧式期权量化子项目手册](../../options/README.md) | `options/README.md` | `module` | `active` | `2026-08-20` |
 | **`MOD-012`** | [OKX 永续合约定投系统手册](../../dca/README.md) | `dca/README.md` | `module` | `active` | `2026-08-20` |
-| **`REP-001`** | [服务器迁移手册 (2026-08-29 已执行完成归档)](reports/MIGRATION_MANUAL_20260829.md) | `quant/docs/reports/MIGRATION_MANUAL_20260829.md` | `runbook` | `deprecated` | `2026-08-29` |
-| **`REP-002`** | [Hyperliquid 生产级无缝迁移工程待办清单 (草案归档)](reports/HL_MIGRATION_BACKLOG_20260908.md) | `quant/docs/reports/HL_MIGRATION_BACKLOG_20260908.md` | `task` | `deprecated` | `2026-09-09` |
-| **`REP-003`** | [Breadth Gate 大盘广度门禁首期运行报告](reports/BREADTH_GATE_20260903.md) | `quant/docs/reports/BREADTH_GATE_20260903.md` | `log` | `deprecated` | `2026-09-03` |
-| **`REP-004`** | [纯股票雷达与大盘门禁相关性检验报告](reports/BREADTH_GATE_STOCK_PURITY_20260906.md) | `quant/docs/reports/BREADTH_GATE_STOCK_PURITY_20260906.md` | `log` | `deprecated` | `2026-09-06` |
-| **`REP-005`** | [风控参数包络与稳健性分析报告](reports/RISK_ENVELOPE_REPORT.md) | `quant/docs/reports/RISK_ENVELOPE_REPORT.md` | `log` | `deprecated` | `2026-08-20` |
-| **`REP-006`** | [WSL 原生环境切换实测报告](reports/WSL_SWITCHOVER_20260824.md) | `quant/docs/reports/WSL_SWITCHOVER_20260824.md` | `log` | `deprecated` | `2026-08-24` |
-| **`REP-007`** | [初始版本缺陷审计归档](reports/BUG_AUDIT_20260823.md) | `quant/docs/reports/BUG_AUDIT_20260823.md` | `log` | `deprecated` | `2026-08-23` |
-| **`REP-008`** | [生产基线清单快照 (已由 STATUS.md 接管)](PRODUCTION_BASELINE_SNAPSHOT_20260912.md) | `quant/docs/PRODUCTION_BASELINE_SNAPSHOT_20260912.md` | `log` | `deprecated` | `2026-09-11` |
-| **`REP-009`** | [Hyperliquid 执行链路白盒审计与修复闭环报告 (T-22~T-24)](reports/HL_EXEC_AUDIT_FIX_20260912.md) | `quant/docs/reports/HL_EXEC_AUDIT_FIX_20260912.md` | `log` | `active` | `2026-09-12` |
+| **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |
