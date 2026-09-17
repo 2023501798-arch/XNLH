@@ -1,0 +1,579 @@
+//! AssetScore v2 — 三层选股打分引擎 (Rust 纯同源实现)
+//! ========================================================
+//! 对应 Python `quant/universe/asset_score_v2.py`
+//!
+//! 三层职责:
+//!   1. LongTerm Strength (主排序键):
+//!      全历史 (eval_date < T, 严格排他防前视): PF + Expectancy + WinRate + Stability + SampleSize + MDD
+//!      横截面 percentile rank 加权 -> L_score (0~100)
+//!      percentile 公式: rank = (n_below - 1)/(n - 1) * 100.0
+//!
+//!   2. Recent Health (只淘汰不抬人):
+//!      近 30D/60D: Exp + PF + Trend + 流动性百分位
+//!      淘汰条件: exp < -0.3 或 pf < 0.7 或 trend < -0.15 或 vol_percentile < 20.0
+//!
+//!   3. ATR 链式重排:
+//!      L_score 差 <= 5.0 (tie_range) 视作同档, 同档内按当日 ATR 百分位差 > 20% (pct_diff) 链式交换
+//!
+//!   4. No-Trade 断崖截断:
+//!      L_score < 50.0 截断; 与前一名断崖差距 > 15.0 截断; 截取 Top pool_size (5).
+
+use anyhow::Result;
+use rusqlite::Connection;
+use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LongTermMetricsConfig {
+    pub pf: f64,
+    pub expectancy: f64,
+    pub win_rate: f64,
+    pub stability: f64,
+    pub sample_size: f64,
+    pub mdd: f64,
+}
+
+impl Default for LongTermMetricsConfig {
+    fn default() -> Self {
+        Self {
+            pf: 0.25,
+            expectancy: 0.25,
+            win_rate: 0.15,
+            stability: 0.15,
+            sample_size: 0.10,
+            mdd: 0.10,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RecentHealthConfig {
+    pub min_exp_30d: f64,
+    pub min_pf_30d: f64,
+    pub max_decay_trend: f64,
+    pub min_volume_percentile: f64,
+}
+
+impl Default for RecentHealthConfig {
+    fn default() -> Self {
+        Self {
+            min_exp_30d: -0.3,
+            min_pf_30d: 0.7,
+            max_decay_trend: -0.15,
+            min_volume_percentile: 20.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AssetScoreV2Config {
+    pub pool_size: usize,
+    pub strong_pool_size: usize,
+    pub min_evals: usize,
+    pub rotation_days: i64,
+    pub production_pool_size: usize,
+    pub long_term_metrics: LongTermMetricsConfig,
+    pub recent_health: RecentHealthConfig,
+    pub context_reorder_range: f64,
+    pub context_pct_diff: f64,
+    pub min_long_term_rank: f64,
+    pub no_trade_gap: f64,
+}
+
+impl Default for AssetScoreV2Config {
+    fn default() -> Self {
+        Self {
+            pool_size: 5,
+            strong_pool_size: 30,
+            min_evals: 10,
+            rotation_days: 14,
+            production_pool_size: 5,
+            long_term_metrics: LongTermMetricsConfig::default(),
+            recent_health: RecentHealthConfig::default(),
+            context_reorder_range: 5.0,
+            context_pct_diff: 20.0,
+            min_long_term_rank: 50.0,
+            no_trade_gap: 15.0,
+        }
+    }
+}
+
+/// 横截面 Percentile Rank: rank = (n_below - 1) / (n - 1) * 100.0
+/// 与 Python _percentile_rank 100% 逐字对齐
+pub fn percentile_rank(values: &[f64]) -> Vec<f64> {
+    let n = values.len();
+    if n == 0 {
+        return Vec::new();
+    }
+    if n == 1 {
+        return vec![50.0];
+    }
+
+    let mut sorted_vals = values.to_vec();
+    sorted_vals.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+
+    let mut ranks = Vec::with_capacity(n);
+    for &v in values {
+        // searchsorted side='right': 统计 <= v 的元素个数
+        let n_below = sorted_vals.iter().filter(|&&x| x <= v).count();
+        let r = (n_below as f64 - 1.0) / (n as f64 - 1.0) * 100.0;
+        ranks.push(r);
+    }
+    ranks
+}
+
+#[derive(Debug, Clone)]
+pub struct LongTermRaw {
+    pub symbol: String,
+    pub pf: f64,
+    pub expectancy: f64,
+    pub win_rate: f64,
+    pub stability: f64,
+    pub sample_size: f64,
+    pub mdd: f64,
+    pub n_evals: usize,
+    pub n_positive: usize,
+}
+
+/// 计算全历史原始指标 (严格 eval_date < T 排他, 防前视)
+pub fn compute_long_term_raw(conn: &Connection, symbol: &str, eval_date: &str) -> Result<Option<LongTermRaw>> {
+    // 1. asset_scores: expectancy_30d, pf_30d
+    let mut stmt = conn.prepare(
+        "SELECT expectancy_30d, pf_30d
+         FROM asset_scores
+         WHERE symbol=?1 AND eval_date < ?2
+         ORDER BY eval_date ASC",
+    )?;
+
+    let rows = stmt.query_map([symbol, eval_date], |r| {
+        Ok((r.get::<_, Option<f64>>(0)?, r.get::<_, Option<f64>>(1)?))
+    })?;
+
+    let mut exps = Vec::new();
+    let mut pfs = Vec::new();
+    for row in rows {
+        let (e, p) = row?;
+        if let Some(exp) = e {
+            exps.push(exp);
+        }
+        if let Some(pf) = p {
+            if pf < 999.0 {
+                pfs.push(pf);
+            }
+        }
+    }
+
+    if exps.is_empty() {
+        return Ok(None);
+    }
+
+    let n_evals = exps.len();
+    let n_positive = exps.iter().filter(|&&e| e > 0.0).count();
+
+    // pf: 中位数
+    let pf_median = if pfs.is_empty() {
+        0.0
+    } else {
+        let mut sorted_pfs = pfs.clone();
+        sorted_pfs.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+        let mid = sorted_pfs.len() / 2;
+        if sorted_pfs.len() % 2 == 0 {
+            (sorted_pfs[mid - 1] + sorted_pfs[mid]) / 2.0
+        } else {
+            sorted_pfs[mid]
+        }
+    };
+
+    let avg_exp = exps.iter().sum::<f64>() / n_evals as f64;
+
+    // 2. win_rate from rolling_eval
+    let mut wr_stmt = conn.prepare(
+        "SELECT win_rate FROM rolling_eval
+         WHERE symbol=?1 AND window='30D' AND eval_date < ?2
+         ORDER BY eval_date ASC",
+    )?;
+    let wr_rows = wr_stmt.query_map([symbol, eval_date], |r| r.get::<_, Option<f64>>(0))?;
+    let mut wrs = Vec::new();
+    for w in wr_rows {
+        if let Some(val) = w? {
+            wrs.push(val);
+        }
+    }
+    let win_rate = if wrs.is_empty() {
+        0.0
+    } else {
+        wrs.iter().sum::<f64>() / wrs.len() as f64
+    };
+
+    let positive_rate = if n_evals > 0 { n_positive as f64 / n_evals as f64 } else { 0.0 };
+
+    // 3. mdd from rolling_eval
+    let mut mdd_stmt = conn.prepare(
+        "SELECT mdd FROM rolling_eval
+         WHERE symbol=?1 AND window='30D' AND eval_date < ?2
+         ORDER BY eval_date ASC",
+    )?;
+    let mdd_rows = mdd_stmt.query_map([symbol, eval_date], |r| r.get::<_, Option<f64>>(0))?;
+    let mut mdds = Vec::new();
+    for m in mdd_rows {
+        if let Some(val) = m? {
+            mdds.push(val);
+        }
+    }
+    let avg_mdd = if mdds.is_empty() {
+        0.0
+    } else {
+        mdds.iter().sum::<f64>() / mdds.len() as f64
+    };
+
+    Ok(Some(LongTermRaw {
+        symbol: symbol.to_string(),
+        pf: pf_median,
+        expectancy: avg_exp,
+        win_rate,
+        stability: positive_rate,
+        sample_size: n_evals as f64,
+        mdd: avg_mdd,
+        n_evals,
+        n_positive,
+    }))
+}
+
+/// 横截面加权为 L_score (0~100)
+pub fn compute_long_term_rank(raw_list: &[LongTermRaw], cfg: &AssetScoreV2Config) -> Vec<f64> {
+    if raw_list.is_empty() {
+        return Vec::new();
+    }
+    let n = raw_list.len();
+    let pfs: Vec<f64> = raw_list.iter().map(|r| r.pf).collect();
+    let exps: Vec<f64> = raw_list.iter().map(|r| r.expectancy).collect();
+    let wrs: Vec<f64> = raw_list.iter().map(|r| r.win_rate).collect();
+    let stabs: Vec<f64> = raw_list.iter().map(|r| r.stability).collect();
+    let samples: Vec<f64> = raw_list.iter().map(|r| r.sample_size).collect();
+    let mdds: Vec<f64> = raw_list.iter().map(|r| r.mdd).collect();
+
+    let pf_ranks = percentile_rank(&pfs);
+    let exp_ranks = percentile_rank(&exps);
+    let wr_ranks = percentile_rank(&wrs);
+    let stab_ranks = percentile_rank(&stabs);
+    let sample_ranks = percentile_rank(&samples);
+    let mdd_raw_ranks = percentile_rank(&mdds);
+    let mdd_ranks: Vec<f64> = mdd_raw_ranks.into_iter().map(|r| 100.0 - r).collect(); // 越小越好
+
+    let w = &cfg.long_term_metrics;
+    let mut scores = Vec::with_capacity(n);
+    for i in 0..n {
+        let s = w.pf * pf_ranks[i]
+            + w.expectancy * exp_ranks[i]
+            + w.win_rate * wr_ranks[i]
+            + w.stability * stab_ranks[i]
+            + w.sample_size * sample_ranks[i]
+            + w.mdd * mdd_ranks[i];
+        scores.push((s * 10.0).round() / 10.0);
+    }
+    scores
+}
+
+#[derive(Debug, Clone)]
+pub struct RecentHealthResult {
+    pub passed: bool,
+    pub exp_30d: Option<f64>,
+    pub pf_30d: Option<f64>,
+    pub trend: f64,
+    pub reason: String,
+}
+
+/// 第二层 Recent Health 检查 (PASS / FAIL)
+pub fn check_recent_health(
+    conn: &Connection,
+    symbol: &str,
+    eval_date: &str,
+    cfg: &AssetScoreV2Config,
+    vol_percentile_map: Option<&HashMap<String, f64>>,
+) -> Result<RecentHealthResult> {
+    let th = &cfg.recent_health;
+
+    // 1. 最近 30D rolling_eval (严格 < T)
+    let mut stmt = conn.prepare(
+        "SELECT expectancy, pf
+         FROM rolling_eval
+         WHERE symbol=?1 AND window='30D' AND eval_date < ?2
+         ORDER BY eval_date DESC
+         LIMIT 1",
+    )?;
+
+    let mut rows = stmt.query([symbol, eval_date])?;
+    let (exp_30d, pf_30d) = if let Some(row) = rows.next()? {
+        (row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?)
+    } else {
+        (None, None)
+    };
+
+    // 2. Trend: 最近 5 次 30D expectancy 的简单线性回归斜率
+    let mut hist_stmt = conn.prepare(
+        "SELECT expectancy FROM rolling_eval
+         WHERE symbol=?1 AND window='30D' AND eval_date < ?2
+         ORDER BY eval_date DESC
+         LIMIT 5",
+    )?;
+    let h_rows = hist_stmt.query_map([symbol, eval_date], |r| r.get::<_, Option<f64>>(0))?;
+    let mut exps_desc = Vec::new();
+    for r in h_rows {
+        if let Some(val) = r? {
+            exps_desc.push(val);
+        }
+    }
+
+    let mut trend = 0.0;
+    if exps_desc.len() >= 2 {
+        let mut exps_asc = exps_desc;
+        exps_asc.reverse(); // 时间正序
+        let n = exps_asc.len() as f64;
+        let x_mean = (n - 1.0) / 2.0;
+        let y_mean = exps_asc.iter().sum::<f64>() / n;
+        let mut num = 0.0;
+        let mut den = 0.0;
+        for (i, &y) in exps_asc.iter().enumerate() {
+            let x = i as f64;
+            num += (x - x_mean) * (y - y_mean);
+            den += (x - x_mean).powi(2);
+        }
+        if den > 1e-9 {
+            trend = num / den;
+        }
+    }
+
+    let (Some(e30), Some(p30)) = (exp_30d, pf_30d) else {
+        return Ok(RecentHealthResult {
+            passed: false,
+            exp_30d,
+            pf_30d,
+            trend: (trend * 10000.0).round() / 10000.0,
+            reason: "FAIL: no_30d_eval (insufficient history)".to_string(),
+        });
+    };
+
+    let mut reasons = Vec::new();
+    if e30 < th.min_exp_30d {
+        reasons.push(format!("exp_30d={:.3}<{}", e30, th.min_exp_30d));
+    }
+    if p30 < th.min_pf_30d {
+        reasons.push(format!("pf_30d={:.2}<{}", p30, th.min_pf_30d));
+    }
+    if trend < th.max_decay_trend {
+        reasons.push(format!("trend={:.4}<{}", trend, th.max_decay_trend));
+    }
+
+    if th.min_volume_percentile > 0.0 {
+        if let Some(v_map) = vol_percentile_map {
+            if let Some(&sym_vol_pct) = v_map.get(symbol) {
+                if sym_vol_pct < th.min_volume_percentile {
+                    reasons.push(format!("vol_pctile={:.1}<{} (流动性不足)", sym_vol_pct, th.min_volume_percentile));
+                }
+            }
+        }
+    }
+
+    let passed = reasons.is_empty();
+    let reason_str = if passed {
+        "PASS".to_string()
+    } else {
+        format!("FAIL: {}", reasons.join("; "))
+    };
+
+    Ok(RecentHealthResult {
+        passed,
+        exp_30d: Some((e30 * 10000.0).round() / 10000.0),
+        pf_30d: Some((p30 * 1000.0).round() / 1000.0),
+        trend: (trend * 10000.0).round() / 10000.0,
+        reason: reason_str,
+    })
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ScoredAsset {
+    pub rank: usize,
+    pub symbol: String,
+    pub eval_date: String,
+    pub l_score: f64,
+    pub recent_health: String,
+    pub atr_pct: f64,
+    pub atr_percentile: f64,
+    pub n_evals: usize,
+}
+
+/// 计算三层 AssetScore v2 完整评估 (与 Python compute_asset_scores 100% 同源)
+pub fn compute_asset_scores(
+    conn: &Connection,
+    eval_date: &str,
+    symbols_opt: Option<&[String]>,
+    cfg_opt: Option<&AssetScoreV2Config>,
+    vol_percentile_map: Option<&HashMap<String, f64>>,
+) -> Result<Vec<ScoredAsset>> {
+    let default_cfg = AssetScoreV2Config::default();
+    let cfg = cfg_opt.unwrap_or(&default_cfg);
+
+    // 1. 获取标的池
+    let symbols: Vec<String> = match symbols_opt {
+        Some(syms) => syms.to_vec(),
+        None => {
+            let mut stmt = conn.prepare("SELECT symbol FROM symbols ORDER BY symbol")?;
+            let rows = stmt.query_map([], |r| r.get::<_, String>(0))?;
+            rows.filter_map(|r| r.ok()).collect()
+        }
+    };
+
+    // 2. Step 1: 全历史原始指标
+    let mut raw_list = Vec::new();
+    for sym in &symbols {
+        if let Some(lt) = compute_long_term_raw(conn, sym, eval_date)? {
+            if lt.n_evals >= cfg.min_evals {
+                raw_list.push(lt);
+            }
+        }
+    }
+
+    if raw_list.is_empty() {
+        return Ok(Vec::new());
+    }
+
+    // 3. Step 2: 横截面 percentile rank -> L_score
+    let l_scores = compute_long_term_rank(&raw_list, cfg);
+    struct Candidate {
+        raw: LongTermRaw,
+        l_score: f64,
+        health: Option<RecentHealthResult>,
+        atr_pct: f64,
+        atr_percentile: f64,
+    }
+
+    let mut candidates: Vec<Candidate> = raw_list
+        .into_iter()
+        .zip(l_scores)
+        .map(|(raw, l_score)| Candidate {
+            raw,
+            l_score,
+            health: None,
+            atr_pct: 0.0,
+            atr_percentile: 50.0,
+        })
+        .collect();
+
+    candidates.sort_by(|a, b| b.l_score.partial_cmp(&a.l_score).unwrap_or(std::cmp::Ordering::Equal));
+
+    // 4. Step 3: 取强者池 Top N (strong_pool_size = 30)
+    let take_n = cfg.strong_pool_size.min(candidates.len());
+    let strong_pool = candidates.drain(..take_n).collect::<Vec<_>>();
+
+    // 5. 计算当日 ATR 百分位映射
+    let mut atr_stmt = conn.prepare(
+        "SELECT symbol, atr_pct FROM context_features WHERE eval_date=?1"
+    )?;
+    let atr_rows = atr_stmt.query_map([eval_date], |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, Option<f64>>(1)?))
+    })?;
+    let mut atr_map: HashMap<String, f64> = HashMap::new();
+    let mut atr_vals = Vec::new();
+    for r in atr_rows {
+        let (sym, opt_atr) = r?;
+        if let Some(val) = opt_atr {
+            atr_vals.push((sym.clone(), val));
+            atr_map.insert(sym, val);
+        }
+    }
+    atr_vals.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    let mut atr_percentile_map: HashMap<String, f64> = HashMap::new();
+    let n_atr = atr_vals.len();
+    if n_atr > 1 {
+        for (idx, (sym, _)) in atr_vals.into_iter().enumerate() {
+            let pct = (idx as f64) / ((n_atr - 1) as f64) * 100.0;
+            atr_percentile_map.insert(sym, (pct * 10.0).round() / 10.0);
+        }
+    }
+
+    // 6. Step 4: Recent Health 淘汰
+    let mut survivors = Vec::new();
+    for mut item in strong_pool {
+        let h = check_recent_health(conn, &item.raw.symbol, eval_date, cfg, vol_percentile_map)?;
+        let atr_pct = atr_map.get(&item.raw.symbol).copied().unwrap_or(0.0);
+        let atr_p = atr_percentile_map.get(&item.raw.symbol).copied().unwrap_or(50.0);
+        item.atr_pct = atr_pct;
+        item.atr_percentile = atr_p;
+        let pass = h.passed;
+        item.health = Some(h);
+        if pass {
+            survivors.push(item);
+        }
+    }
+
+    // 7. Step 5: ATR 链式重排
+    survivors.sort_by(|a, b| b.l_score.partial_cmp(&a.l_score).unwrap_or(std::cmp::Ordering::Equal));
+    let tie_range = cfg.context_reorder_range;
+    let pct_diff = cfg.context_pct_diff;
+
+    for i in 0..survivors.len().saturating_sub(1) {
+        let mut j = i + 1;
+        while j < survivors.len() && (survivors[i].l_score - survivors[j].l_score) <= tie_range {
+            if survivors[j].atr_percentile > survivors[i].atr_percentile + pct_diff {
+                survivors.swap(i, j);
+            }
+            j += 1;
+        }
+    }
+
+    // 8. Step 6: No-Trade 断崖截断
+    let mut final_items = Vec::new();
+    for (i, cand) in survivors.into_iter().enumerate() {
+        if cand.l_score < cfg.min_long_term_rank {
+            break;
+        }
+        if i > 0 {
+            let gap = final_items.last().map(|c: &Candidate| c.l_score).unwrap_or(0.0) - cand.l_score;
+            if gap > cfg.no_trade_gap {
+                break;
+            }
+        }
+        final_items.push(cand);
+    }
+
+    let final_take = cfg.pool_size.min(final_items.len());
+    let mut output = Vec::with_capacity(final_take);
+    for (i, cand) in final_items.into_iter().take(final_take).enumerate() {
+        output.push(ScoredAsset {
+            rank: i + 1,
+            symbol: cand.raw.symbol,
+            eval_date: eval_date.to_string(),
+            l_score: cand.l_score,
+            recent_health: cand.health.map(|h| h.reason).unwrap_or_else(|| "PASS".into()),
+            atr_pct: cand.atr_pct,
+            atr_percentile: cand.atr_percentile,
+            n_evals: cand.raw.n_evals,
+        });
+    }
+
+    Ok(output)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_percentile_rank_calculation() {
+        let vals = vec![10.0, 20.0, 30.0, 40.0, 50.0];
+        let r = percentile_rank(&vals);
+        assert_eq!(r.len(), 5);
+        assert!((r[0] - 0.0).abs() < 1e-6);
+        assert!((r[1] - 25.0).abs() < 1e-6);
+        assert!((r[2] - 50.0).abs() < 1e-6);
+        assert!((r[3] - 75.0).abs() < 1e-6);
+        assert!((r[4] - 100.0).abs() < 1e-6);
+    }
+
+    #[test]
+    fn test_percentile_rank_single_value() {
+        let vals = vec![42.0];
+        let r = percentile_rank(&vals);
+        assert_eq!(r, vec![50.0]);
+    }
+}

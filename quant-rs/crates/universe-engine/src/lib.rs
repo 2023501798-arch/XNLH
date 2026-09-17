@@ -22,6 +22,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
 
+pub mod asset_score_v2;
+pub mod registry;
+
 pub const MAX_ZERO_VOL_RATIO: f64 = 0.30;
 pub const ATR_MIN_PCT: f64 = 0.5;
 pub const ATR_MAX_PCT: f64 = 4.0;

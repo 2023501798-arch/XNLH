@@ -90,6 +90,21 @@ enum Commands {
         #[arg(long)]
         db_trading: Option<PathBuf>,
     },
+
+    /// 评估选股状态机与 Top-5 慢速轮换 (AssetScore v2 + 14D)
+    Rotate {
+        /// 轮换评估基准日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// 强制触发轮换 (忽略 14 天到期间隔)
+        #[arg(long)]
+        force: bool,
+
+        /// universe.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_universe: Option<PathBuf>,
+    },
 }
 
 // ==========================================
@@ -332,6 +347,46 @@ async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<
     reconcile::run_reconcile(limit, &db_path).await
 }
 
+// ==========================================
+// 子模块 4: 选股状态机与慢速轮换 (Rotate)
+// ==========================================
+fn run_rotate(date_opt: Option<String>, force: bool, db_universe_opt: Option<PathBuf>) -> Result<()> {
+    let u_path = if let Some(p) = db_universe_opt {
+        p
+    } else {
+        let p1 = PathBuf::from("quant/universe/universe.db");
+        if p1.exists() {
+            p1
+        } else {
+            detect_data_dir().join("universe.db")
+        }
+    };
+    let conn = Connection::open(&u_path)
+        .with_context(|| format!("未找到选股数据库: {}", u_path.display()))?;
+
+    let today_date = match date_opt {
+        Some(s) => NaiveDate::parse_from_str(&s, "%Y-%m-%d")
+            .with_context(|| format!("非法日期格式: {}", s))?,
+        None => chrono::Utc::now().date_naive(),
+    };
+
+    println!("================================================================");
+    println!("  [xnlh-ops rotate] 选股状态机与慢速轮换 (AssetScore v2 + 14D)");
+    println!("================================================================");
+    let rep = universe_engine::registry::run_rotation(&conn, today_date, force, None)?;
+    println!("  评估日期: {} | 轮换到期: {} | 距上次: {} 天", rep.today, rep.due, rep.elapsed_days);
+    println!("  当前生产池 (前): {:?}", rep.production_before);
+    if rep.due {
+        println!("  v2 目标池: {:?}", rep.target_pool);
+        println!("  生产池调整 (后): {:?}", rep.production_after);
+        println!("  动作明细: {} 项调整", rep.changes.len());
+        println!("  状态机收敛: {}", if rep.converged { "✅ 是" } else { "⚠ 否" });
+    } else {
+        println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
+    }
+    Ok(())
+}
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let cli = Cli::parse();
@@ -371,6 +426,9 @@ async fn main() -> Result<()> {
         }
         Commands::Reconcile { limit, db_trading } => {
             run_reconcile(limit, db_trading).await?;
+        }
+        Commands::Rotate { date, force, db_universe } => {
+            run_rotate(date, force, db_universe)?;
         }
     }
     Ok(())
