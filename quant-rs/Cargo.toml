@@ -13,6 +13,7 @@ members = [
     "bins/portfolio-cli",
     "bins/rolling-cli",
     "bins/xnlh-real",
+    "bins/xnlh-ops",
 ]
 
 [workspace.package]
