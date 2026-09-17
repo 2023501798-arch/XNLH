@@ -20,12 +20,14 @@ KEY = os.path.expanduser(os.environ.get('XNLH_SSH_KEY', '~/.ssh/xnlh-new'))
 REMOTE_ROOT = '/opt/xnlh'
 REMOTE_BIN_DIR = f'{REMOTE_ROOT}/bin'
 REMOTE_BIN_PATH = f'{REMOTE_BIN_DIR}/xnlh-real'
+REMOTE_OPS_BIN_PATH = f'{REMOTE_BIN_DIR}/xnlh-ops'
 REMOTE_BACKUP_DIR = f'{REMOTE_ROOT}/backup'
 REMOTE_SVC_BAK = f'{REMOTE_BACKUP_DIR}/xnlh-real.service.py_bak'
 REMOTE_SERVICE_PATH = '/etc/systemd/system/xnlh-real.service'
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LOCAL_BIN = os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-real')
+LOCAL_OPS_BIN = os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-ops')
 LOCAL_SERVICE = os.path.join(ROOT, 'quant', 'xnlh-real.service')
 
 
@@ -84,7 +86,9 @@ def check_local_binary():
             sys.exit(1)
 
     # 验证本地二进制可运行
-    test_run = subprocess.run([LOCAL_BIN, '--once', '--dry-run'], cwd=ROOT, capture_output=True, text=True)
+    smoke_env = os.environ.copy()
+    smoke_env['XNLH_ALLOW_DEFAULT_POOL'] = '1'
+    test_run = subprocess.run([LOCAL_BIN, '--once', '--dry-run'], cwd=ROOT, capture_output=True, text=True, env=smoke_env)
     if test_run.returncode != 0:
         print(f"  [FAIL] 本地 --dry-run 冒烟测试失败: {test_run.stderr}")
         sys.exit(1)
@@ -203,9 +207,19 @@ def execute_cutover(dry_run: bool):
     # 核验远端哈希
     ok, remote_sha, _ = run_ssh(f"sha256sum {REMOTE_BIN_PATH} | cut -d' ' -f1")
     if ok and remote_sha.strip() == sha:
-        print(f"  [OK] 远端二进制 SHA256 校验强一致: {sha[:16]}...")
+        print(f"  [OK] 远端 xnlh-real SHA256 校验强一致: {sha[:16]}...")
     else:
         print(f"  [WARN] SHA256 校验不匹配: local={sha[:8]} vs remote={remote_sha[:8]}")
+
+    # 3.1 同步上传 xnlh-ops 二进制 (若本地已编译)
+    if os.path.exists(LOCAL_OPS_BIN):
+        print("  [Upload] 正在传输 xnlh-ops 二进制文件至云端...")
+        ok_ops, _, err_ops = run_scp_upload(LOCAL_OPS_BIN, f"{REMOTE_OPS_BIN_PATH}.tmp")
+        if ok_ops:
+            run_ssh(f"chmod +x {REMOTE_OPS_BIN_PATH}.tmp && mv -f {REMOTE_OPS_BIN_PATH}.tmp {REMOTE_OPS_BIN_PATH}")
+            print("  [OK] 远端 xnlh-ops 同步就位 (/opt/xnlh/bin/xnlh-ops)")
+        else:
+            print(f"  [WARN] xnlh-ops 上传失败: {err_ops}")
 
     # 4. 备份原服务文件
     run_ssh(f"cp -f {REMOTE_SERVICE_PATH} {REMOTE_SVC_BAK}")
