@@ -1,18 +1,17 @@
 """
 Code Check — 一键代码检验门禁 (git 前必跑)
 ============================================
-聚合七道检查, 任一失败退出码非零:
+聚合十道检查, 任一失败退出码非零:
   1. BLIND       v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
   2. DATA        四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
   3. SYNTAX      全活跃 Python 文件 ast.parse
   4. F821        ruff 未定义名称扫描 (py_compile 查不出 NameError)
   5. PARAM_AUDIT 白盒参数一致性与跨端同源审计 (T-14 杜绝默认值断链)
   6. TESTS       pytest quant/tests (真测试套件)
-  7. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
-  8. RUST_PARITY Python vs Rust 双引擎逐笔物理同源对账 compare_rust_py.py
-                 (2026-09-15 新增: Mode A 退役只改了 Python 侧, Rust 侧未同步,
-                  导致 1103 处逐笔分叉却在 8/8 全绿门禁下潜伏 — 此门禁封堵该盲区。
-                  失败时请先确认已 cargo build --release)
+  7. PARITY_CONTRACT 跨模块契约审计 (T-15)
+  8. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
+  9. RUST_PARITY Python vs Rust 双引擎逐笔物理同源对账 compare_rust_py.py
+  10. OPS_PARITY Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py
 """
 import ast
 import os
@@ -184,6 +183,14 @@ def check_blind(skip=False):
            (line[0].strip() if line else out[-60:]) + (' | U-1 guard ON' if overlap_free else ' | ⚠ guard 未打印'))
 
 
+def check_ops_parity():
+    """Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py。"""
+    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_ops_parity.py')
+    line = [l for l in out.splitlines() if 'ALL OPS PARITY' in l]
+    detail = line[0].strip() if line else out[-80:]
+    record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail)
+
+
 if __name__ == '__main__':
     print('=' * 70)
     print('  XNLH Code Check — 一键检验门禁')
@@ -197,6 +204,7 @@ if __name__ == '__main__':
     check_parity_contract()
     check_integration()
     check_rust_parity()
+    check_ops_parity()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]
     print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"

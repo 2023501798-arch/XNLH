@@ -342,9 +342,21 @@ def check_parity(data):
            '全部一致' if not drift else '云端漂移: ' + ', '.join(drift))
 
 
+def check_rust_ops_bin():
+    candidates = [
+        os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-ops'),
+        os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-ops.exe'),
+        os.path.join(ROOT, 'quant-rs', 'target', 'debug', 'xnlh-ops'),
+        os.path.join(ROOT, 'quant-rs', 'target', 'debug', 'xnlh-ops.exe'),
+    ]
+    found = next((c for c in candidates if os.path.exists(c)), None)
+    record('xnlh-ops 本地二进制在位', found is not None, found or '未找到 (请 cargo build -p xnlh-ops)')
+
+
 def check_local(quick):
     print()
     print('=== LOCAL ===')
+    check_rust_ops_bin()
     if quick:
         record('本地门禁', True, '--quick 跳过 (完整跑: python quant/scripts/code_check.py)',
                warn=True)
