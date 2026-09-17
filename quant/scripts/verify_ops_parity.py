@@ -6,12 +6,18 @@ quant/scripts/verify_ops_parity.py — Ops 生产双端 (Python vs Rust) 100% �
   1. breadth:
      - 判定状态 (state, n_elig, b_now, b_ref_7d, drop_pp) 0 偏差 (<= 1e-4)
      - dump-series 序列最新 14 天全量对账 (天数一致, B 误差 <= 1e-4)
-  2. refresh:
-     - alpha_os.db 数据新鲜度与 schema 一致性
+  2. refresh (快速模式):
+     - alpha_os.db schema 一致性 + Rust 二进制 refresh 能力在位
+     - 同源运行时对账由 --refresh-full 专项门禁覆盖 (双库复制 + EXCEPT)
   3. heartbeat:
      - 监控池解析与过期判定逻辑比对
   4. reconcile:
      - trades 逐笔对账及仓位核查无异常运行 (exit code 0)
+
+专项模式 (--refresh-full): P1-2 验收关键门固化 —
+  复制 alpha_os.db 双副本, Rust/Python 并行跑真实增量拉新 (HL API),
+  对比新增根数 + 两库 ohlcv_1h 双向 EXCEPT 为空。重门禁 (~2-4 分钟,
+  全宇宙 API 拉取), 供切换前专项验证/低频巡检, 不进 code_check 高频链。
 
 退出码:
   0: 全部通过 (PARITY 100%)
@@ -176,13 +182,22 @@ def check_reconcile_parity(rust_bin):
 
 
 def check_refresh_parity(rust_bin):
-    print("--- [4/4] Checking Refresh Binary & Schema ---")
+    """快速模式 (code_check 高频链内嵌): schema + Rust 二进制 refresh 能力在位检查。
+    注意: 本检查**不构成** refresh 双端同源证明 — 运行时同源对账由
+    check_refresh_full_parity (--refresh-full) 专项门禁覆盖。"""
+    print("--- [4/4] Checking Refresh Capability & Schema ---")
     db_path = _find_db()
     if not db_path or not os.path.exists(db_path):
-        print("  [FAIL] Database alpha_os.db not found")
+        print(f"  [FAIL] Database alpha_os.db not found")
         return False
 
-    # 验证 table ohlcv_1h 是否存在且有效
+    # 1. Rust 二进制必须暴露 --refresh 旗标 (能力在位)
+    code, stdout, stderr = run_cmd(f'"{rust_bin}" breadth --help')
+    if code != 0 or "--refresh" not in stdout:
+        print(f"  [FAIL] xnlh-ops binary missing --refresh flag (code {code})")
+        return False
+
+    # 2. alpha_os.db schema 与数据量
     import sqlite3
     conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
@@ -193,13 +208,123 @@ def check_refresh_parity(rust_bin):
     finally:
         conn.close()
 
-    print(f"  [PASS] Data layer healthy ({cnt} rows in alpha_os.db)")
+    print(f"  [PASS] refresh capability & schema ready ({cnt} rows; "
+          f"runtime parity: run with --refresh-full)")
     return True
+
+
+def _copy_db_snapshot(src, dst):
+    """sqlite3 backup API 复制一致性快照 (正确处理 WAL, 避免 cp 丢 -wal 残留)。"""
+    import sqlite3
+    src_conn = sqlite3.connect(f"file:{src}?mode=ro", uri=True)
+    dst_conn = sqlite3.connect(dst)
+    with dst_conn:
+        src_conn.backup(dst_conn)
+    dst_conn.close()
+    src_conn.close()
+
+
+def check_refresh_full_parity(rust_bin):
+    """P1-2 验收关键门 (PLAN-RUST-CONV-001 P1-2 验收 2) 固化:
+    1. 复制 alpha_os.db -> tmpA/tmpB 双副本
+    2. Rust `breadth --refresh --db-alpha tmpA` 与 Python refresh_alpha_os(tmpB)
+       **并行**跑真实 HL API (时间差最小化整点边界噪声; 双端合计速率
+       ~480 weight/min << HL 限频 1200 weight/min)
+    3. 新增根数一致 + 两库 ohlcv_1h 双向 EXCEPT 为空
+    整点边界说明: 若恰有 K 线在两轮拉取间隙闭合, 新增数可能差 1 — 重跑/错峰即可。"""
+    import re
+    import shutil
+    import sqlite3
+    import subprocess
+    import tempfile
+    import threading
+    import time
+
+    print("--- [FULL] Refresh Runtime Parity (dual-DB, real HL API) ---")
+    db_path = _find_db()
+    if not db_path or not os.path.exists(db_path):
+        print(f"  [FAIL] Database alpha_os.db not found")
+        return False
+
+    tmp_dir = tempfile.mkdtemp(prefix="xnlh_refresh_parity_")
+    tmp_a = os.path.join(tmp_dir, "tmpA.db")
+    tmp_b = os.path.join(tmp_dir, "tmpB.db")
+    try:
+        t0 = time.time()
+        _copy_db_snapshot(db_path, tmp_a)
+        _copy_db_snapshot(db_path, tmp_b)
+        print(f"  [BASE] 双副本就位 ({time.time() - t0:.1f}s): {tmp_dir}")
+
+        # --- Rust 侧: 子进程先启动, 不等待 ---
+        rust_proc = subprocess.Popen(
+            [rust_bin, "breadth", "--refresh", "--db-alpha", tmp_a],
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+            cwd=_ROOT,
+        )
+        rust_holder = {"stdout": "", "rc": None}
+
+        def _wait_rust():
+            out, err = rust_proc.communicate(timeout=1800)
+            rust_holder["stdout"], rust_holder["rc"] = out, rust_proc.returncode
+
+        rust_thread = threading.Thread(target=_wait_rust)
+        rust_thread.start()
+
+        # --- Python 侧: 主进程立即并行跑 ---
+        sys.path.insert(0, _QUANT_DIR)
+        from quant.universe.data_refresh import refresh_alpha_os
+        py_new, py_failed = refresh_alpha_os(db_path=tmp_b, verbose=False)
+        print(f"  [PY] total_new={py_new} failed={len(py_failed)}")
+
+        rust_thread.join()
+        if rust_holder["rc"] != 0:
+            print(f"  [FAIL] Rust refresh exited {rust_holder['rc']}")
+            return False
+
+        m = re.search(r"\[REFRESH\] alpha_os 新增 (\d+) 根 K 线, 失败标的: (\d+)",
+                      rust_holder["stdout"])
+        if not m:
+            print(f"  [FAIL] 无法从 Rust stdout 解析新增数:\n{rust_holder['stdout'][-500:]}")
+            return False
+        rs_new, rs_failed = int(m.group(1)), int(m.group(2))
+        print(f"  [RS] total_new={rs_new} failed={rs_failed}")
+
+        # --- 双向 EXCEPT ---
+        conn = sqlite3.connect(tmp_a)
+        cols = "ts, symbol, open, high, low, close, volume"
+        conn.execute("ATTACH DATABASE ? AS b", (tmp_b,))
+        only_a = conn.execute(
+            f"SELECT COUNT(*) FROM (SELECT {cols} FROM main.ohlcv_1h "
+            f"EXCEPT SELECT {cols} FROM b.ohlcv_1h)").fetchone()[0]
+        only_b = conn.execute(
+            f"SELECT COUNT(*) FROM (SELECT {cols} FROM b.ohlcv_1h "
+            f"EXCEPT SELECT {cols} FROM main.ohlcv_1h)").fetchone()[0]
+        samples = conn.execute(
+            f"SELECT * FROM (SELECT {cols} FROM main.ohlcv_1h "
+            f"EXCEPT SELECT {cols} FROM b.ohlcv_1h) LIMIT 5").fetchall()
+        conn.close()
+
+        ok = (rs_new == py_new) and only_a == 0 and only_b == 0
+        print(f"  新增数: Rust={rs_new} vs Python={py_new} | "
+              f"EXCEPT A-only={only_a}, B-only={only_b}")
+        if only_a:
+            for s in samples:
+                print(f"    A-only: {s}")
+        if not ok:
+            print("  [FAIL] refresh 双端存在漂移 (整点边界差 1 根属正常, 错峰重跑复核)")
+            return False
+        print("  [PASS] refresh runtime parity 100% (dual-DB EXCEPT empty)")
+        return True
+    finally:
+        shutil.rmtree(tmp_dir, ignore_errors=True)
 
 
 def main():
     parser = argparse.ArgumentParser(description="XNLH Ops Parity Verification Gate")
     parser.add_argument("--bin", help="Path to xnlh-ops binary")
+    parser.add_argument("--refresh-full", action="store_true",
+                        help="追加 P1-2 关键门: 双库复制 + 真实 HL API 并行对账 "
+                             "(重门禁 ~2-4 分钟, 不进 code_check 高频链)")
     args = parser.parse_args()
 
     rust_bin = args.bin or find_rust_ops_bin()
@@ -214,6 +339,8 @@ def main():
     ok = check_heartbeat_parity(rust_bin) and ok
     ok = check_reconcile_parity(rust_bin) and ok
     ok = check_refresh_parity(rust_bin) and ok
+    if args.refresh_full:
+        ok = check_refresh_full_parity(rust_bin) and ok
 
     if ok:
         print("\n========================================================")
