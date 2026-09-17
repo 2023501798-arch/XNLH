@@ -6,6 +6,7 @@ use std::path::PathBuf;
 
 mod breadth;
 mod refresh;
+mod heartbeat;
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-ops", about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具")]
@@ -316,57 +317,10 @@ struct BreadthArgs {
 }
 
 // ==========================================
-// 子模块 2: 实盘心跳 (Heartbeat) — P1-3 将生产化
+// 子模块 2: 实盘心跳 (Heartbeat) — 与 heartbeat_real.py 同源
 // ==========================================
-fn run_heartbeat(_fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Result<()> {
-    let base_dir = data_dir_opt.unwrap_or_else(detect_data_dir);
-    let trading_db = base_dir.join("trading_log.db");
-    let alpha_db = base_dir.join("alpha_os.db");
-
-    println!("================================================================");
-    println!("  [xnlh-ops heartbeat] 实盘引擎健康状态巡检");
-    println!("================================================================");
-
-    // 1. 检查 trading_log.db
-    let trading_conn = Connection::open(&trading_db)
-        .with_context(|| format!("未找到交易数据库: {}", trading_db.display()))?;
-
-    let eq_row: Option<(String, f64)> = trading_conn
-        .query_row(
-            "SELECT ts, equity FROM equity ORDER BY rowid DESC LIMIT 1",
-            [],
-            |r| Ok((r.get(0)?, r.get(1)?)),
-        )
-        .ok();
-
-    let pos_cnt: i64 = trading_conn
-        .query_row("SELECT COUNT(*) FROM shadow_positions WHERE quantity > 0", [], |r| r.get(0))
-        .unwrap_or(0);
-
-    // 2. 检查 alpha_os.db 数据新鲜度
-    let alpha_conn = Connection::open(&alpha_db).ok();
-    let max_kline_ts: Option<String> = alpha_conn.and_then(|c| {
-        c.query_row("SELECT MAX(ts) FROM ohlcv_1h", [], |r| r.get(0)).ok()
-    });
-
-    match eq_row {
-        Some((ts, eq)) => {
-            println!("  [PASS] 净值更新:  ${:.2} (最后更新: {})", eq, ts);
-            println!("  [INFO] 当前持仓:  {} 笔", pos_cnt);
-        }
-        None => {
-            println!("  [WARN] equity 表无记录！");
-        }
-    }
-
-    if let Some(ts) = max_kline_ts {
-        println!("  [PASS] K线最新:   {}", ts);
-    } else {
-        println!("  [WARN] alpha_os 数据库 K 线记录为空！");
-    }
-
-    println!("  [STATUS] 核心指标健康，无阻断性异常。");
-    Ok(())
+async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Result<()> {
+    heartbeat::run_heartbeat(fail_threshold, data_dir_opt).await
 }
 
 // ==========================================
@@ -482,7 +436,7 @@ async fn main() -> Result<()> {
             run_breadth(&args).await?;
         }
         Commands::Heartbeat { fail_threshold, data_dir } => {
-            run_heartbeat(fail_threshold, data_dir)?;
+            run_heartbeat(fail_threshold, data_dir).await?;
         }
         Commands::Reconcile { limit, db_trading } => {
             run_reconcile(limit, db_trading)?;
