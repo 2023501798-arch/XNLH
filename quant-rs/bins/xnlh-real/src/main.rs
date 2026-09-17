@@ -132,6 +132,9 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     if price_stream.is_some() {
         println!("[Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.");
     }
+    // WS 失活可观测性: 流静默 >5 分钟告警 (出场仍由 1s REST 轨兜底, 但延迟劣化必须可见)
+    let mut last_ws_event = Instant::now();
+    let mut last_ws_warn = Instant::now();
 
     let mut sync_interval = tokio::time::interval(Duration::from_secs(1));
     sync_interval.tick().await;
@@ -157,6 +160,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                 }
             } => {
                 if let Some(mids) = res {
+                    last_ws_event = Instant::now();
                     if engine.has_active_positions() {
                         let now = Utc::now();
                         if let Err(e) = engine.evaluate_exits_fast(&mids, now).await {
@@ -170,6 +174,18 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
             _ = sync_interval.tick() => {
                 let now = Utc::now();
                 let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
+
+                // WS 失活告警 (5 分钟静默, 同样每 5 分钟最多提醒一次)
+                if price_stream.is_some()
+                    && last_ws_event.elapsed() >= Duration::from_secs(300)
+                    && last_ws_warn.elapsed() >= Duration::from_secs(300)
+                {
+                    eprintln!(
+                        "[Loop] WARNING: WebSocket mids stream silent for {}s — fast-exit track degraded; 1s REST track remains active",
+                        last_ws_event.elapsed().as_secs()
+                    );
+                    last_ws_warn = Instant::now();
+                }
 
                 // 1. 同步仓位与出场比对
                 if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {

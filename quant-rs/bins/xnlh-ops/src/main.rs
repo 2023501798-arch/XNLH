@@ -7,6 +7,7 @@ use std::path::PathBuf;
 mod breadth;
 mod refresh;
 mod heartbeat;
+mod reconcile;
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-ops", about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具")]
@@ -324,81 +325,11 @@ async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Re
 }
 
 // ==========================================
-// 子模块 3: 对账清单 (Reconcile) — P1-4 将增强
+// 子模块 3: 对账清单 (Reconcile) — 与 compare_trades.py / reconcile 同源
 // ==========================================
-fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
+async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     let db_path = get_db_path("trading_log.db", db_trading_opt);
-    let conn = Connection::open(&db_path)
-        .with_context(|| format!("未找到交易数据库: {}", db_path.display()))?;
-
-    println!("================================================================");
-    println!("  [xnlh-ops reconcile] 最近 {} 笔平仓成交逐笔对账", limit);
-    println!("================================================================");
-
-    let mut stmt = conn.prepare(
-        "SELECT symbol, direction, entry_price, exit_price, pnl, fee_total, exit_type, exit_time
-         FROM trades
-         WHERE exit_price IS NOT NULL
-         ORDER BY rowid DESC
-         LIMIT ?1",
-    )?;
-
-    let rows = stmt.query_map(params![limit as i64], |row| {
-        Ok((
-            row.get::<_, String>(0)?,
-            row.get::<_, String>(1)?,
-            row.get::<_, f64>(2)?,
-            row.get::<_, f64>(3)?,
-            row.get::<_, f64>(4)?,
-            row.get::<_, f64>(5)?,
-            row.get::<_, Option<String>>(6)?,
-            row.get::<_, Option<String>>(7)?,
-        ))
-    })?;
-
-    let mut total_pnl = 0.0;
-    let mut wins = 0;
-    let mut losses = 0;
-
-    println!(
-        "{:<8} {:<5} {:<10} {:<10} {:<10} {:<8} {:<16} {}",
-        "标的", "方向", "开仓价", "平仓价", "盈亏(U)", "手续费", "出场定因", "平仓时间"
-    );
-    println!("{}", "-".repeat(88));
-
-    for r in rows {
-        let (sym, side, ep, xp, pnl, fee, reason, xt) = r?;
-        total_pnl += pnl;
-        if pnl > 0.0 {
-            wins += 1;
-        } else {
-            losses += 1;
-        }
-
-        println!(
-            "{:<8} {:<5} {:<10.4} {:<10.4} {:<+10.2} {:<8.4} {:<16} {}",
-            sym,
-            side,
-            ep,
-            xp,
-            pnl,
-            fee,
-            reason.unwrap_or_else(|| "--".to_string()),
-            xt.unwrap_or_else(|| "--".to_string())
-        );
-    }
-
-    let total = wins + losses;
-    let win_rate = if total > 0 { (wins as f64 / total as f64) * 100.0 } else { 0.0 };
-
-    println!("{}", "=".repeat(88));
-    println!(
-        "  样本总笔数: {} 笔 | 胜场: {} | 负场: {} | 胜率: {:.1}%",
-        total, wins, losses, win_rate
-    );
-    println!("  区间累计净盈亏: {:+.2} USDC", total_pnl);
-
-    Ok(())
+    reconcile::run_reconcile(limit, &db_path).await
 }
 
 #[tokio::main]
@@ -439,7 +370,7 @@ async fn main() -> Result<()> {
             run_heartbeat(fail_threshold, data_dir).await?;
         }
         Commands::Reconcile { limit, db_trading } => {
-            run_reconcile(limit, db_trading)?;
+            run_reconcile(limit, db_trading).await?;
         }
     }
     Ok(())

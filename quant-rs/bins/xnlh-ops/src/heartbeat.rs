@@ -8,6 +8,7 @@ use std::time::Duration;
 
 pub const BAR_MAX_AGE_MIN: f64 = 90.0;
 pub const EQUITY_MAX_AGE_MIN: f64 = 10.0;
+#[allow(dead_code)]
 pub const DEFAULT_FAIL_THRESHOLD: u32 = 3;
 pub const ALERT_COOLDOWN_S: f64 = 900.0;
 

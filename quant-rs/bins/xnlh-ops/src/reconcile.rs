@@ -1,0 +1,408 @@
+use anyhow::{Context, Result};
+use rusqlite::{params, Connection};
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::Path;
+use std::time::Duration;
+
+const HL_INFO_URL: &str = "https://api.hyperliquid.xyz/info";
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct ClearingHouseState {
+    #[serde(default, rename = "assetPositions")]
+    pub asset_positions: Vec<AssetPositionWrapper>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct AssetPositionWrapper {
+    pub position: RawPosition,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct RawPosition {
+    pub coin: String,
+    pub szi: String,
+    #[serde(rename = "entryPx")]
+    pub entry_px: Option<String>,
+    #[serde(rename = "unrealizedPnl")]
+    pub unrealized_pnl: Option<String>,
+}
+
+#[derive(Deserialize, Debug, Clone)]
+pub struct RawOpenOrder {
+    pub coin: String,
+    pub side: String,
+    #[serde(rename = "limitPx")]
+    pub limit_px: String,
+    pub sz: String,
+    pub oid: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct LocalPosition {
+    pub symbol: String,
+    pub quantity: f64,
+    pub entry_price: f64,
+}
+
+pub fn normalize_symbol(s: &str) -> String {
+    let upper = s.trim().to_uppercase();
+    let clean = upper
+        .trim_start_matches("XYZ:")
+        .trim_start_matches("xyz:")
+        .replace("XYZ-", "")
+        .replace("USDT", "");
+    if clean == "SMSN" {
+        return "SAMSUNG".to_string();
+    }
+    if clean == "SKHX" {
+        return "SKHYNIX".to_string();
+    }
+    clean
+}
+
+pub fn resolve_user_address() -> Option<String> {
+    for key in [
+        "HL_MASTER_ADDRESS",
+        "HL_ACCOUNT_ADDRESS",
+        "HL_WALLET_ADDRESS",
+        "WALLET_ADDRESS",
+    ] {
+        if let Ok(val) = std::env::var(key) {
+            let clean = val.trim();
+            if clean.starts_with("0x") && clean.len() == 42 {
+                return Some(clean.to_string());
+            }
+        }
+    }
+    None
+}
+
+pub fn query_local_positions(conn: &Connection) -> Result<Vec<LocalPosition>> {
+    // 检查 shadow_positions 表是否存在
+    let table_exists: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='shadow_positions'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|c| c > 0)
+        .unwrap_or(false);
+
+    if !table_exists {
+        return Ok(Vec::new());
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT symbol, quantity, entry_price FROM shadow_positions WHERE quantity > 0",
+    )?;
+    let rows = stmt.query_map([], |row| {
+        Ok(LocalPosition {
+            symbol: row.get(0)?,
+            quantity: row.get(1)?,
+            entry_price: row.get::<_, Option<f64>>(2)?.unwrap_or(0.0),
+        })
+    })?;
+
+    let mut list = Vec::new();
+    for r in rows.flatten() {
+        list.push(r);
+    }
+    Ok(list)
+}
+
+pub fn reconcile_positions_diff(
+    local_positions: &[LocalPosition],
+    on_chain_positions: &[RawPosition],
+) -> (Vec<String>, bool) {
+    let mut alerts = Vec::new();
+    let mut has_mismatch = false;
+
+    let mut local_map: HashMap<String, &LocalPosition> = HashMap::new();
+    for lp in local_positions {
+        let norm = normalize_symbol(&lp.symbol);
+        local_map.insert(norm, lp);
+    }
+
+    let mut chain_map: HashMap<String, f64> = HashMap::new();
+    for cp in on_chain_positions {
+        let sz: f64 = cp.szi.parse().unwrap_or(0.0);
+        if sz.abs() > 1e-6 {
+            let norm = normalize_symbol(&cp.coin);
+            chain_map.insert(norm, sz);
+        }
+    }
+
+    // 1. 核对链上持仓 vs 本地持仓
+    for (coin_norm, &chain_sz) in &chain_map {
+        match local_map.get(coin_norm) {
+            Some(lp) => {
+                let diff = (chain_sz.abs() - lp.quantity.abs()).abs();
+                if diff > 1e-4 {
+                    has_mismatch = true;
+                    alerts.push(format!(
+                        "[ALERT] 持仓数量不一致: {} | 链上: {:.4} vs 本地: {:.4} (差异: {:.4})",
+                        coin_norm, chain_sz, lp.quantity, diff
+                    ));
+                }
+            }
+            None => {
+                has_mismatch = true;
+                alerts.push(format!(
+                    "[ALERT] 链上残仓 (本地无持仓记录): {} | 链上持仓量: {:.4}",
+                    coin_norm, chain_sz
+                ));
+            }
+        }
+    }
+
+    // 2. 核对本地持仓但链上无仓位 (幽灵仓)
+    for (norm, lp) in &local_map {
+        if !chain_map.contains_key(norm) {
+            has_mismatch = true;
+            alerts.push(format!(
+                "[ALERT] 本地幽灵仓 (链上无对应仓位): {} | 本地记录量: {:.4}",
+                lp.symbol, lp.quantity
+            ));
+        }
+    }
+
+    (alerts, has_mismatch)
+}
+
+pub async fn run_reconcile(
+    limit: usize,
+    trading_db_path: &Path,
+) -> Result<()> {
+    crate::heartbeat::load_dotenv();
+
+    let conn = Connection::open(trading_db_path)
+        .with_context(|| format!("未找到交易数据库: {}", trading_db_path.display()))?;
+
+    println!("================================================================");
+    println!("  [xnlh-ops reconcile] 实盘状态对账与链上一致性核查");
+    println!("================================================================");
+
+    // 1. 持仓核对 (本地 shadow_positions vs 链上 clearingHouseState)
+    let local_positions = query_local_positions(&conn)?;
+    let user_addr = resolve_user_address();
+
+    println!("  --- 1. 持仓与挂单核对 ---");
+    println!("  本地记录活跃持仓: {} 笔", local_positions.len());
+    for lp in &local_positions {
+        println!("    · 本地持仓: {:<10} 数量: {:<10.4} 成本价: ${:.4}", lp.symbol, lp.quantity, lp.entry_price);
+    }
+
+    if let Some(user) = user_addr {
+        println!("  正在查询 Hyperliquid 链上状态 (用户: {})...", user);
+        let client = reqwest::Client::builder()
+            .timeout(Duration::from_secs(10))
+            .build()
+            .context("创建 reqwest 客户端失败")?;
+
+        let body_ch = serde_json::json!({
+            "type": "clearingHouseState",
+            "user": user
+        });
+        let ch_res = client
+            .post(HL_INFO_URL)
+            .json(&body_ch)
+            .send()
+            .await;
+
+        match ch_res {
+            Ok(resp) if resp.status().is_success() => {
+                if let Ok(ch_state) = resp.json::<ClearingHouseState>().await {
+                    let mut on_chain_raw = Vec::new();
+                    for ap in ch_state.asset_positions {
+                        let sz: f64 = ap.position.szi.parse().unwrap_or(0.0);
+                        if sz.abs() > 1e-6 {
+                            println!(
+                                "    · 链上持仓: {:<10} 数量: {:<10} 开仓均价: ${} 浮盈: ${}",
+                                ap.position.coin,
+                                ap.position.szi,
+                                ap.position.entry_px.as_deref().unwrap_or("0"),
+                                ap.position.unrealized_pnl.as_deref().unwrap_or("0")
+                            );
+                            on_chain_raw.push(ap.position);
+                        }
+                    }
+
+                    let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
+                    if has_mismatch {
+                        for a in &alerts {
+                            println!("  {}", a);
+                        }
+                    } else {
+                        println!("  [PASS] 链上持仓与本地 shadow_positions 100% 对齐，无异常残仓。");
+                    }
+                } else {
+                    println!("  [WARN] 解析链上 clearingHouseState 失败");
+                }
+            }
+            _ => {
+                println!("  [WARN] 链上 clearingHouseState 请求失败或网络不可达");
+            }
+        }
+
+        // 挂单核对
+        let body_oo = serde_json::json!({
+            "type": "openOrders",
+            "user": user
+        });
+        if let Ok(resp) = client.post(HL_INFO_URL).json(&body_oo).send().await {
+            if let Ok(open_orders) = resp.json::<Vec<RawOpenOrder>>().await {
+                if open_orders.is_empty() {
+                    println!("  [PASS] 链上无滞留活动挂单。");
+                } else {
+                    for oo in &open_orders {
+                        println!(
+                            "  [ALERT] 存在未结挂单: OID {} | {} {} {} @ {}",
+                            oo.oid, oo.coin, oo.side, oo.sz, oo.limit_px
+                        );
+                    }
+                }
+            }
+        }
+    } else {
+        println!("  [INFO] 未配置 HL_MASTER_ADDRESS / WALLET_ADDRESS，跳过链上实时比对。");
+    }
+
+    // 2. 现有 trades 表逐笔平仓成交汇总 (保留现有功能)
+    println!("\n  --- 2. 最近 {} 笔平仓成交明细 ---", limit);
+
+    let trades_exist: bool = conn
+        .query_row(
+            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='trades'",
+            [],
+            |r| r.get::<_, i64>(0),
+        )
+        .map(|c| c > 0)
+        .unwrap_or(false);
+
+    if !trades_exist {
+        println!("  trades 表不存在，无成交记录。");
+        return Ok(());
+    }
+
+    let mut stmt = conn.prepare(
+        "SELECT symbol, direction, entry_price, exit_price, pnl, fee_total, exit_type, exit_time
+         FROM trades
+         WHERE exit_price IS NOT NULL
+         ORDER BY rowid DESC
+         LIMIT ?1",
+    )?;
+
+    let rows = stmt.query_map(params![limit as i64], |row| {
+        Ok((
+            row.get::<_, String>(0)?,
+            row.get::<_, String>(1)?,
+            row.get::<_, f64>(2)?,
+            row.get::<_, f64>(3)?,
+            row.get::<_, f64>(4)?,
+            row.get::<_, f64>(5)?,
+            row.get::<_, Option<String>>(6)?,
+            row.get::<_, Option<String>>(7)?,
+        ))
+    })?;
+
+    let mut total_pnl = 0.0;
+    let mut wins = 0;
+    let mut losses = 0;
+
+    println!(
+        "{:<8} {:<5} {:<10} {:<10} {:<10} {:<8} {:<16} {}",
+        "标的", "方向", "开仓价", "平仓价", "盈亏(U)", "手续费", "出场定因", "平仓时间"
+    );
+    println!("{}", "-".repeat(88));
+
+    for r in rows {
+        let (sym, side, ep, xp, pnl, fee, reason, xt) = r?;
+        total_pnl += pnl;
+        if pnl > 0.0 {
+            wins += 1;
+        } else {
+            losses += 1;
+        }
+
+        println!(
+            "{:<8} {:<5} {:<10.4} {:<10.4} {:<+10.2} {:<8.4} {:<16} {}",
+            sym,
+            side,
+            ep,
+            xp,
+            pnl,
+            fee,
+            reason.unwrap_or_else(|| "--".to_string()),
+            xt.unwrap_or_else(|| "--".to_string())
+        );
+    }
+
+    let total = wins + losses;
+    let win_rate = if total > 0 { (wins as f64 / total as f64) * 100.0 } else { 0.0 };
+
+    println!("{}", "=".repeat(88));
+    println!(
+        "  样本总笔数: {} 笔 | 胜场: {} | 负场: {} | 胜率: {:.1}%",
+        total, wins, losses, win_rate
+    );
+    println!("  区间累计净盈亏: {:+.2} USDC", total_pnl);
+
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_normalize_symbol() {
+        assert_eq!(normalize_symbol("xyz:NVDA"), "NVDA");
+        assert_eq!(normalize_symbol("XYZ-NVDA"), "NVDA");
+        assert_eq!(normalize_symbol("AAPLUSDT"), "AAPL");
+        assert_eq!(normalize_symbol("xyz:SMSN"), "SAMSUNG");
+        assert_eq!(normalize_symbol("XYZ-SMSN"), "SAMSUNG");
+        assert_eq!(normalize_symbol("SMSN"), "SAMSUNG");
+        assert_eq!(normalize_symbol("xyz:SKHX"), "SKHYNIX");
+    }
+
+    #[test]
+    fn test_reconcile_positions_diff_matching() {
+        let local = vec![LocalPosition {
+            symbol: "NVDA".to_string(),
+            quantity: 10.0,
+            entry_price: 115.0,
+        }];
+        let chain = vec![RawPosition {
+            coin: "xyz:NVDA".to_string(),
+            szi: "10.0".to_string(),
+            entry_px: Some("115.0".to_string()),
+            unrealized_pnl: Some("5.0".to_string()),
+        }];
+
+        let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
+        assert!(!mismatch, "完全一致不应报警: {:?}", alerts);
+        assert!(alerts.is_empty());
+    }
+
+    #[test]
+    fn test_reconcile_positions_residual_and_ghost() {
+        let local = vec![LocalPosition {
+            symbol: "AAPL".to_string(),
+            quantity: 5.0,
+            entry_price: 200.0,
+        }];
+        let chain = vec![RawPosition {
+            coin: "xyz:NVDA".to_string(),
+            szi: "10.0".to_string(),
+            entry_px: Some("115.0".to_string()),
+            unrealized_pnl: Some("5.0".to_string()),
+        }];
+
+        let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
+        assert!(mismatch);
+        assert_eq!(alerts.len(), 2);
+        assert!(alerts.iter().any(|a| a.contains("链上残仓") && a.contains("NVDA")));
+        assert!(alerts.iter().any(|a| a.contains("本地幽灵仓") && a.contains("AAPL")));
+    }
+}
