@@ -66,7 +66,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let current_equity = equity_res.account_value;
         println!("[Engine] Initial account equity: ${:.2}", current_equity);
 
-        let breaker = BreakerMonitor::load_or_init(&conn, current_equity)?;
+        let breaker = BreakerMonitor::load_or_init(&conn, current_equity, Some(alert.clone()))?;
 
         // 5. 初始化出场规则配置 (采用现役 Hyperliquid 费率基线)
         let sltp_cfg = EngineConfig {
@@ -404,16 +404,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 };
 
                 let req_qty = pos.size.abs();
-                let filled_qty = if !self.dry_run {
+                let (filled_qty, fill_px) = if !self.dry_run {
                     match self.broker.place_order(order_intent).await {
                         Ok(outcome) => {
                             println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
-                            match &outcome.outcome {
-                                OrderOutcome::Filled { total_sz, .. } => {
-                                    total_sz.parse::<f64>().unwrap_or(req_qty)
-                                }
-                                _ => req_qty,
-                            }
+                            parse_exit_fill(&outcome.outcome, cur_px.as_f64())
                         }
                         Err(e) => {
                             eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
@@ -422,8 +417,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     }
                 } else {
                     println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
-                    req_qty
+                    (req_qty, cur_px.as_f64())
                 };
+
+                // P0 修复 (2026-09-17 审计): IOC 未成交 (Resting/WaitingForFill/Success) ≠ 全部成交。
+                // 旧实现 `_ => req_qty` 会幻觉平仓: 假 trade 入账 + 熔断被假 PnL 污染 +
+                // peak/entry_time 键被删 (跟踪止损锚点重置) + 假平仓告警, 而仓位实际仍敞口。
+                // 正确语义 (对齐入场路径 E04): 零成交 → 不记账/不清键/不告警, 下一周期自动重试。
+                if filled_qty <= 0.0 {
+                    eprintln!(
+                        "[Exit] Close order NOT filled for {}. Position remains open; will retry next cycle.",
+                        sym
+                    );
+                    continue;
+                }
 
                 // E02: 部分成交 (Partial Fill) 管理 — 若成交不足请求量，仅按实际成交核算并保留残仓追踪
                 let is_partial = filled_qty < req_qty - 1e-6;
@@ -434,10 +441,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     );
                 }
 
-                // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total), 严格按实际成交量 filled_qty 结算
+                // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total),
+                // 严格按实际成交量 filled_qty 与实际成交均价 fill_px 结算 (非决策时 mid)
                 let actual_size = if pos.size > 0.0 { filled_qty } else { -filled_qty };
-                let gross_pnl = (cur_px.as_f64() - entry_px.as_f64()) * actual_size;
-                let fee_total = (entry_px.as_f64() + cur_px.as_f64()) * filled_qty * FEE_TAKER;
+                let gross_pnl = (fill_px - entry_px.as_f64()) * actual_size;
+                let fee_total = (entry_px.as_f64() + fill_px) * filled_qty * FEE_TAKER;
                 let net_pnl = gross_pnl - fee_total;
                 let entry_notional = entry_px.as_f64() * filled_qty;
                 let net_pnl_pct = if entry_notional > 0.0 { net_pnl / entry_notional } else { 0.0 };
@@ -449,7 +457,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     direction: if pos_direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
                     alpha_name: self.factor.name().to_string(),
                     entry_price: entry_px.as_f64(),
-                    exit_price: cur_px.as_f64(),
+                    exit_price: fill_px,
                     entry_time: entry_time_dt.format("%Y-%m-%d %H:%M:%S").to_string(),
                     exit_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     exit_type: exit_kind_str.to_string(),
@@ -481,9 +489,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
 
                 self.alert.send(&format!(
-                    "🔴 <b>实盘平仓{}</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n退出价: ${:.4}",
+                    "🔴 <b>实盘平仓{}</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n成交均价: ${:.4}",
                     if is_partial { " (部分成交残仓保留)" } else { "" },
-                    sym, self.factor.name(), exit_kind_str, gross_pnl, net_pnl, net_pnl_pct * 100.0, cur_px.as_f64()
+                    sym, self.factor.name(), exit_kind_str, gross_pnl, net_pnl, net_pnl_pct * 100.0, fill_px
                 )).await;
             }
         }
@@ -676,10 +684,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 })
             };
 
-            let actual_fill_sz = match place_res {
+            let (actual_fill_sz, entry_fill_px) = match place_res {
                 Ok(outcome) => match outcome.outcome {
-                    OrderOutcome::Filled { total_sz, .. } => {
-                        let f_sz = total_sz.parse::<f64>().unwrap_or(qty.as_f64());
+                    OrderOutcome::Filled { avg_px, total_sz, .. } => {
+                        // NaN/inf 防御: Rust 的 "NaN".parse::<f64>() 会成功, 必须过滤非有限值
+                        let f_sz = total_sz
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|v| v.is_finite() && *v > 0.0)
+                            .unwrap_or(0.0);
+                        let f_px = avg_px
+                            .parse::<f64>()
+                            .ok()
+                            .filter(|v| v.is_finite() && *v > 0.0)
+                            .unwrap_or(cur_px.as_f64());
                         if f_sz <= 0.0 {
                             println!("[Entry] Order filled 0 size for {}. Releasing pending lock.", sym);
                             let _ = delete_shadow_key(&self.conn, &pending_key);
@@ -695,8 +713,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             });
                             continue;
                         }
-                        println!("[Entry] Order placed and filled for {}: qty {}", sym, f_sz);
-                        f_sz
+                        println!("[Entry] Order placed and filled for {}: qty {} @ {:.4}", sym, f_sz, f_px);
+                        (f_sz, f_px)
                     }
                     other => {
                         // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
@@ -746,13 +764,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             // E01: 数据库落库与告警异常隔离保护
             let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
-            let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), cur_px.as_f64());
+            // 峰值锚点以实际成交均价初始化 (非决策时 mid), 跟踪止损基准更真实
+            let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), entry_fill_px);
             let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
             let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
 
             self.alert.send(&format!(
-                "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n价格: ${:.4}\n名义: ${:.2}",
-                sym, self.factor.name(), actual_fill_sz, cur_px.as_f64(), actual_fill_sz * cur_px.as_f64()
+                "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n成交均价: ${:.4}\n名义: ${:.2}",
+                sym, self.factor.name(), actual_fill_sz, entry_fill_px, actual_fill_sz * entry_fill_px
             )).await;
         }
 
@@ -783,6 +802,24 @@ pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
                 .map(|naive| naive.and_utc())
         })
         .ok()
+}
+
+/// 解析平仓订单成交结果 → (实际成交数量, 实际成交均价)。
+/// P0 契约: 仅 Filled 视为成交; Resting/WaitingForFill/WaitingForTrigger/Success
+/// (IOC 未成交的终态) 一律返回 0 成交 — 绝不把"未成交"当"全部成交"。
+/// 成交字段解析失败或非有限值 (NaN/inf — Rust 的 "NaN".parse 会成功!) 同样按 0
+/// 处理 (保守方向: 下一周期重试, 绝不让 NaN 穿透守卫污染账本)。
+fn parse_exit_fill(outcome: &OrderOutcome, decision_px: f64) -> (f64, f64) {
+    let parse_finite = |s: &str| -> Option<f64> {
+        s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
+    };
+    match outcome {
+        OrderOutcome::Filled { avg_px, total_sz, .. } => (
+            parse_finite(total_sz).unwrap_or(0.0),
+            parse_finite(avg_px).unwrap_or(decision_px),
+        ),
+        _ => (0.0, decision_px),
+    }
 }
 
 /// 恢复标的真实开仓时间并动态计算持仓小时
@@ -843,6 +880,39 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
 mod tests {
     use super::*;
     use chrono::TimeZone;
+
+    #[test]
+    fn test_parse_exit_fill_unfilled_is_zero() {
+        // P0 回归 (幻觉平仓): IOC 未成交的终态必须解析为 0 成交。
+        // 旧 bug 把非 Filled 当全部成交 → 假 trade 入账 + 熔断被假 PnL 污染 +
+        // peak/entry_time 键被删 (跟踪止损锚点重置) + 假平仓告警, 仓位实际仍敞口。
+        let decision_px = 100.0;
+        let unfilled = [
+            OrderOutcome::Resting { oid: 42 },
+            OrderOutcome::WaitingForFill,
+            OrderOutcome::WaitingForTrigger,
+            OrderOutcome::Success,
+        ];
+        for oc in unfilled {
+            let (sz, px) = parse_exit_fill(&oc, decision_px);
+            assert_eq!(sz, 0.0, "{:?} 未成交不得计为成交", oc);
+            assert_eq!(px, decision_px);
+        }
+        // Filled: 按实际成交数量与均价 (部分成交也如实返回)
+        let (sz, px) = parse_exit_fill(
+            &OrderOutcome::Filled { oid: 1, avg_px: "99.5".into(), total_sz: "0.7".into() },
+            decision_px,
+        );
+        assert!((sz - 0.7).abs() < 1e-9);
+        assert!((px - 99.5).abs() < 1e-9);
+        // Filled 但字段损坏: 数量按 0 (保守 — 下一周期重试, 绝不凭空记账), 价格回退决策价
+        let (sz, px) = parse_exit_fill(
+            &OrderOutcome::Filled { oid: 1, avg_px: "garbage".into(), total_sz: "NaN".into() },
+            decision_px,
+        );
+        assert_eq!(sz, 0.0);
+        assert_eq!(px, decision_px);
+    }
 
     #[test]
     fn test_is_eod_us_stocks() {

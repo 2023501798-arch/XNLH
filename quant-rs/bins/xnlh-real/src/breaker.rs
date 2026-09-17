@@ -1,3 +1,4 @@
+use crate::alert::TelegramAlert;
 use crate::config::{COOLDOWN_HOURS, CONSECUTIVE_LOSS_LIMIT, DAILY_LOSS_LIMIT, MAX_DRAWDOWN_LIMIT};
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
@@ -19,10 +20,16 @@ pub struct BreakerMonitor {
     pub consecutive_losses: u32,
     pub day_start_equity: f64,
     pub current_day: String,
+    /// 熔断触发时的 Telegram 告警通道 (P0 修复: 静默停摆不可接受)
+    pub alert: Option<TelegramAlert>,
 }
 
 impl BreakerMonitor {
-    pub fn load_or_init(conn: &Connection, current_equity: f64) -> Result<Self> {
+    pub fn load_or_init(
+        conn: &Connection,
+        current_equity: f64,
+        alert: Option<TelegramAlert>,
+    ) -> Result<Self> {
         let is_stopped: i64 = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",
@@ -81,12 +88,49 @@ impl BreakerMonitor {
             BreakerState::Normal
         };
 
+        // P1 修复 (日损线重启洗白): 当日起始净值持久化恢复。
+        // 旧实现重启即以现值重算 day_start_equity — 上午亏 4% 后重启, 当日 5% 限额形同虚设。
+        let today = now.format("%Y-%m-%d").to_string();
+        let saved_anchor_day: Option<String> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'daily_anchor_day'",
+                [],
+                |r| r.get(0),
+            )
+            .ok();
+        let saved_day_start: Option<f64> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'day_start_equity'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .ok()
+            .and_then(|s| s.parse().ok())
+            .filter(|v: &f64| v.is_finite() && *v > 0.0);
+        let same_day = saved_anchor_day.as_deref() == Some(today.as_str());
+        let day_start_equity = if same_day {
+            saved_day_start.unwrap_or(current_equity)
+        } else {
+            current_equity
+        };
+        if !same_day || saved_day_start.is_none() {
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
+                params![day_start_equity.to_string()],
+            );
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+                params![today],
+            );
+        }
+
         Ok(Self {
             state,
             peak_equity: peak_equity.max(current_equity),
             consecutive_losses,
-            day_start_equity: current_equity,
-            current_day: now.format("%Y-%m-%d").to_string(),
+            day_start_equity,
+            current_day: today,
+            alert,
         })
     }
 
@@ -102,8 +146,17 @@ impl BreakerMonitor {
 
         let today = now.format("%Y-%m-%d").to_string();
         if today != self.current_day {
-            self.current_day = today;
+            self.current_day = today.clone();
             self.day_start_equity = current_equity;
+            // 新交易日锚点持久化 (重启不洗白)
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
+                params![self.day_start_equity.to_string()],
+            );
+            let _ = conn.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+                params![today],
+            );
         }
 
         if current_equity > self.peak_equity {
@@ -118,8 +171,22 @@ impl BreakerMonitor {
             if now - stopped_at > Duration::hours(COOLDOWN_HOURS) {
                 println!("[Breaker] Cooldown expired (was tripped for: {}). Resetting to Normal.", reason);
                 self.state = BreakerState::Normal;
-                let _ = conn.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')", []);
-                let _ = conn.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')", []);
+                // P0 修复 (冷却死锁): 冷却到期 = 全量重置。旧实现不清零 consecutive_losses,
+                // 冷却一过立即被下方连亏检查重新 trip (stopped_at 刷新, 冷却重计) → 无限循环;
+                // 若触发时无持仓, 无盈利交易可解锁 → 引擎永久停摆且静默。
+                self.consecutive_losses = 0;
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                    [],
+                );
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+                    [],
+                );
+                let _ = conn.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
+                    [],
+                );
             } else {
                 return Ok(false);
             }
@@ -156,9 +223,33 @@ impl BreakerMonitor {
             reason: reason.clone(),
             stopped_at: now,
         };
-        let _ = conn.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1')", []);
-        let _ = conn.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ?)", params![reason]);
-        let _ = conn.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', ?)", params![now.to_rfc3339()]);
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1')",
+            [],
+        );
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ?)",
+            params![reason],
+        );
+        let _ = conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', ?)",
+            params![now.to_rfc3339()],
+        );
+
+        // P0 修复 (静默停摆): 熔断必须推送 Telegram — 收不到这条消息本身就是告警
+        if let Some(alert) = self.alert.clone() {
+            let msg = format!(
+                "🛑 <b>风控熔断触发</b>\n原因: {}\n时间: {} UTC\n冷却 {}h 后自动恢复",
+                reason,
+                now.format("%Y-%m-%d %H:%M:%S"),
+                COOLDOWN_HOURS
+            );
+            if tokio::runtime::Handle::try_current().is_ok() {
+                tokio::spawn(async move {
+                    alert.send(&msg).await;
+                });
+            }
+        }
         Ok(())
     }
 
@@ -173,5 +264,138 @@ impl BreakerMonitor {
             params![self.consecutive_losses.to_string()],
         );
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use chrono::TimeZone;
+
+    fn mkconn() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn test_consecutive_loss_cooldown_resets_counter() {
+        // P0 回归 (冷却死锁): 冷却到期必须同时清零连亏计数。
+        // 旧行为: 到期 → Normal → 立即被连亏检查重新 trip → 无限循环/永久停摆。
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 100.0, None).unwrap();
+        m.consecutive_losses = 6;
+        let stopped_at = Utc::now() - Duration::hours(COOLDOWN_HOURS + 1);
+        m.state = BreakerState::Tripped {
+            reason: "Consecutive loss limit reached (6 >= 6)".to_string(),
+            stopped_at,
+        };
+        let now = Utc::now();
+        let allowed = m.check_and_update(&conn, 100.0, now).unwrap();
+        assert!(allowed, "冷却到期 + 连亏清零 → 必须恢复正常");
+        assert_eq!(m.consecutive_losses, 0, "连亏计数必须随冷却一起清零");
+        // 持久化同步清零
+        let saved: i64 = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'consecutive_losses'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap()
+            .parse()
+            .unwrap();
+        assert_eq!(saved, 0);
+    }
+
+    #[test]
+    fn test_cooldown_not_expired_stays_tripped() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 100.0, None).unwrap();
+        m.state = BreakerState::Tripped {
+            reason: "test".to_string(),
+            stopped_at: Utc::now() - Duration::hours(1), // 冷却 12h 未到
+        };
+        assert!(!m.check_and_update(&conn, 100.0, Utc::now()).unwrap());
+    }
+
+    #[test]
+    fn test_daily_anchor_survives_restart() {
+        // P1 回归 (重启洗白): 当日已亏 4% 后重启, day_start_equity 必须恢复旧锚点
+        let conn = mkconn();
+        let now = Utc::now();
+        let today = now.format("%Y-%m-%d").to_string();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+            params![today],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('day_start_equity', '100.0')",
+            [],
+        )
+        .unwrap();
+        // 重启时净值已跌到 96 (当日 -4%)
+        let m = BreakerMonitor::load_or_init(&conn, 96.0, None).unwrap();
+        assert!((m.day_start_equity - 100.0).abs() < 1e-9, "锚点必须取持久化值 100, 而非现值 96");
+        // 当日剩余限额 = 5% of 100 = 95; 再跌到 94.9 应触发日损熔断
+        let mut m = m;
+        assert!(!m.check_and_update(&conn, 94.9, now).unwrap(), "-5.1% vs 当日锚点应触发日损线");
+    }
+
+    #[test]
+    fn test_daily_anchor_rolls_over_new_day() {
+        let conn = mkconn();
+        // 昨天的锚点 + 昨天日期 → 今天重启应锚定现值
+        let yesterday = (Utc::now() - Duration::days(1)).format("%Y-%m-%d").to_string();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+            params![yesterday],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('day_start_equity', '50.0')",
+            [],
+        )
+        .unwrap();
+        let m = BreakerMonitor::load_or_init(&conn, 90.0, None).unwrap();
+        assert!((m.day_start_equity - 90.0).abs() < 1e-9, "新交易日必须重新锚定现值");
+    }
+
+    #[test]
+    fn test_consecutive_trip_and_persistence() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 100.0, None).unwrap();
+        for _ in 0..6 {
+            m.record_trade_result(&conn, -1.0).unwrap();
+        }
+        assert!(!m.check_and_update(&conn, 100.0, Utc::now()).unwrap(), "6 连亏必须 trip");
+        let stopped: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(stopped, "1");
+        // 盈利交易清零计数
+        m.record_trade_result(&conn, 5.0).unwrap();
+        assert_eq!(m.consecutive_losses, 0);
+    }
+
+    #[test]
+    fn test_mdd_trip_uses_persisted_peak() {
+        let conn = mkconn();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('peak_equity', '120.0')",
+            [],
+        )
+        .unwrap();
+        // 重启后净值 107.9: 回撤 (120-107.9)/120 = 10.08% ≥ 10% → trip
+        let mut m = BreakerMonitor::load_or_init(&conn, 107.9, None).unwrap();
+        let now = Utc.with_ymd_and_hms(2026, 9, 17, 12, 0, 0).unwrap();
+        assert!(!m.check_and_update(&conn, 107.9, now).unwrap());
     }
 }

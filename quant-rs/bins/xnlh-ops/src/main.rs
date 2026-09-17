@@ -5,6 +5,7 @@ use rusqlite::{params, Connection};
 use std::path::PathBuf;
 
 mod breadth;
+mod refresh;
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-ops", about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具")]
@@ -134,15 +135,28 @@ fn get_db_path(name: &str, override_path: Option<PathBuf>) -> PathBuf {
 // 子模块 1: 面包度门禁 (Breadth Gate)
 // ==========================================
 
-fn run_breadth(
+async fn run_breadth(
     args: &BreadthArgs,
 ) -> Result<()> {
     let alpha_db_path = get_db_path("alpha_os.db", args.db_alpha.clone());
     let trading_db_path = get_db_path("trading_log.db", args.db_trading.clone());
 
     if args.refresh {
-        // P1-2 将实装真实拉新; 在此之前显式告警, 绝不静默空转
-        println!("  [WARN] --refresh 尚未实装 (P1-2) — 本轮使用库内既有数据, 不执行拉新");
+        println!("================================================================");
+        println!("  --refresh 增量拉新全宇宙 alpha_os 数据 (HL candleSnapshot)");
+        println!("================================================================");
+        match refresh::refresh_alpha_os(&alpha_db_path, args.hl_meta.as_deref(), true).await {
+            Ok((n_new, failed)) => {
+                println!(
+                    "  [REFRESH] alpha_os 新增 {} 根 K 线, 失败标的: {}",
+                    n_new,
+                    failed.len()
+                );
+            }
+            Err(e) => {
+                println!("  [WARN] refresh_alpha_os 异常: {}", e);
+            }
+        }
     }
 
     let day = match &args.date {
@@ -433,7 +447,8 @@ fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     Ok(())
 }
 
-fn main() -> Result<()> {
+#[tokio::main]
+async fn main() -> Result<()> {
     let cli = Cli::parse();
     match cli.command {
         Commands::Breadth {
@@ -464,7 +479,7 @@ fn main() -> Result<()> {
                 db_alpha,
                 db_trading,
             };
-            run_breadth(&args)?;
+            run_breadth(&args).await?;
         }
         Commands::Heartbeat { fail_threshold, data_dir } => {
             run_heartbeat(fail_threshold, data_dir)?;

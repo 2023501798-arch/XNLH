@@ -1,7 +1,20 @@
 use sha2::{Digest, Sha256};
 use std::env;
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// 目录确实含有效 *.db (>1KB) 才视为数据目录 (对齐 config.paths._has_valid_db)
+fn has_valid_db(dir: &Path) -> bool {
+    let Ok(entries) = dir.read_dir() else {
+        return false;
+    };
+    entries.filter_map(|e| e.ok()).any(|e| {
+        let p = e.path();
+        p.extension().map(|x| x == "db").unwrap_or(false)
+            && p.is_file()
+            && p.metadata().map(|m| m.len() > 1024).unwrap_or(false)
+    })
+}
 
 pub const LEVERAGE: f64 = 2.0;
 pub const WEIGHT_PER_ASSET: f64 = 0.20;
@@ -55,14 +68,18 @@ pub struct AppConfig {
 impl AppConfig {
     pub fn load() -> Self {
         let _ = load_dotenv();
+        // 与 quant/config/paths.py 同源顺序: XNLH_DATA_DIR > 云端绝对路径 > 根级 data/ >
+        // quant/data/ (T-69: quant/data 是部署残副本, 根级 data/ 才是本地主库, 顺序不可颠倒)
         let data_dir = env::var("XNLH_DATA_DIR")
             .map(PathBuf::from)
             .unwrap_or_else(|_| {
                 if PathBuf::from("/opt/xnlh/data").exists() {
                     PathBuf::from("/opt/xnlh/data")
-                } else if PathBuf::from("quant/data").exists() {
+                } else if has_valid_db(Path::new("data")) {
+                    PathBuf::from("data")
+                } else if has_valid_db(Path::new("quant/data")) {
                     PathBuf::from("quant/data")
-                } else if PathBuf::from("../quant/data").exists() {
+                } else if has_valid_db(Path::new("../quant/data")) {
                     PathBuf::from("../quant/data")
                 } else {
                     PathBuf::from("data")

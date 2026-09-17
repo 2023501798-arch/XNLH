@@ -179,9 +179,12 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                     last_equity_record = Instant::now();
                 }
 
-                // 2. UTC 整点精准事件驱动 (整点 00:01 ~ 00:30 秒内触发，且本小时未执行过)
+                // 2. UTC 整点精准事件驱动 (整点后 ≥1 秒的任意时刻触发，且本小时未执行过)。
+                // P1 修复 (整点窗口单次性): 旧条件 minute()==0 若被 >59s 的慢调用阻塞错过,
+                // 该小时同步+入场评估整小时缺失且无兜底; 现在错过 00 分窗口会在本小时
+                // 任意后续时刻自愈触发 (晚触发只损失及时性, 不损失整小时窗口)。
                 let current_hour = now.hour();
-                if current_hour != last_hour_synced && now.minute() == 0 && now.second() >= 1 {
+                if current_hour != last_hour_synced && (now.minute() > 0 || now.second() >= 1) {
                     println!(
                         "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
                         now.format("%Y-%m-%d %H:%M:%S")
