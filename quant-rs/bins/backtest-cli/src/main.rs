@@ -39,11 +39,16 @@ struct Args {
     #[arg(long, default_value_t = 0.002)]
     be_buffer: f64,
 
-    #[arg(long, default_value_t = 0.15)]
+    /// 权威预设 presets.BREAKOUT_V20 为 0.08 (修复 0.15 漂移)
+    #[arg(long, default_value_t = 0.08)]
     take_profit: f64,
 
     #[arg(long, default_value_t = 3)]
     max_hold: usize,
+
+    /// 截取最近 N 天的数据进行回测 (0=全量)
+    #[arg(long, default_value_t = 0)]
+    days: i64,
 
     #[arg(long)]
     json: bool,

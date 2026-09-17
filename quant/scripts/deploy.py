@@ -142,10 +142,9 @@ FULL_DATA_UPLOADS = [
 # 2026-08-23 审计修复 (P1): ①env 前缀写法 'VAR=x cd ... && python' 只作用于
 #   cd, 后面的 python 拿不到变量 — 改为 cd 后再前缀; ②去掉 --eval-only:
 #   旧 cron 跳过 step1_scan, exchangeInfo 精度四件套与新上市标的永不更新,
-#   "14 天轮换"退化为冻结候选集内重排序 (state 重置问题已由 run_daily 修复)。
+# 2026-09-18 (收敛): 选股管线轮换全面迁移至纯 Rust xnlh-ops rotate
 CRON_EVAL_ONLY = ('0 12 * * 2 cd /opt/xnlh && '
-                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
-                  '-m quant.universe.run_daily '
+                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops rotate '
                   '>> /opt/xnlh/data/logs/universe.log 2>&1')
 # 2026-08-23: 轮换周二自动重启装载新池 — 12:30 UTC 恒在双市场空仓安全窗内
 # (韩股 06:00 EOD 已清仓, 美股 14:00 才开窗), 30 秒停机零风险; 非轮换周二重启亦无害
@@ -155,16 +154,13 @@ CRON_ENGINE_RELOAD = ('30 12 * * 2 cd /opt/xnlh && '
                       'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
                       'quant/scripts/_server_rotation_guard.py '
                       '>> /opt/xnlh/data/logs/engine_restart.log 2>&1')
-# 2026-08-24 修复: 心跳曾不在装配器里 — cron 安装用整表替换, 每次部署都把
-# 手工加的心跳行裁掉, 监控静默熄火 (故障告警+报平安全灭)。装配器必须自带。
+# 2026-09-18 (收敛): 实盘巡检心跳全面迁移至纯 Rust xnlh-ops heartbeat
 CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
-                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
-                  'quant/scripts/heartbeat_real.py '
+                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat '
                   '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
-# 2026-09-16 (T-71): 面包度门禁每日盘前更新 (12:15 UTC 拉新全宇宙 108 标的并判定落库)
+# 2026-09-18 (收敛): 每日盘前面包度门禁与全市场拉新全面迁移至纯 Rust xnlh-ops breadth
 CRON_BREADTH_DAILY = ('15 12 * * * cd /opt/xnlh && '
-                      'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
-                      'quant/scripts/check_breadth.py --refresh --write '
+                      'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write '
                       '>> /opt/xnlh/data/logs/breadth_gate.log 2>&1')
 
 
@@ -422,7 +418,7 @@ def main():
     if args.install_cron:
         print('  [cron] 检查并更新远端 crontab 任务...')
         _cron_update_sh = (
-            "(crontab -l 2>/dev/null | grep -vF 'check_breadth.py'; "
+            "(crontab -l 2>/dev/null | grep -vF 'check_breadth.py' | grep -vF 'breadth'; "
             "echo '" + CRON_BREADTH_DAILY + "') | crontab -"
         )
         if ssh(_cron_update_sh):

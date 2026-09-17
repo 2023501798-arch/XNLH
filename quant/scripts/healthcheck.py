@@ -110,7 +110,7 @@ except Exception:
 try:
     p = subprocess.run(['crontab', '-l'], capture_output=True, text=True, timeout=5)
     cron_txt = p.stdout or ''
-    out['cron_eval'] = cron_txt.count('run_daily')
+    out['cron_eval'] = cron_txt.count('run_daily') + cron_txt.count('rotate')
     out['cron_guard'] = cron_txt.count('_server_rotation_guard')
 except Exception:
     out['cron_eval'] = 0
