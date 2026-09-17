@@ -19,6 +19,9 @@ pub trait Broker: Send + Sync {
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;
     async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId) -> Result<CancelOutcome>;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
+    fn subscribe_mids(&self) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
+        None
+    }
 }
 
 impl Broker for crate::client::HlClient {
@@ -51,6 +54,9 @@ impl Broker for crate::client::HlClient {
     }
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
         self.update_leverage(symbol, leverage, is_cross).await
+    }
+    fn subscribe_mids(&self) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
+        Some(self.subscribe_mids_watch())
     }
 }
 

@@ -88,6 +88,9 @@ pub struct HlClient {
     pub info: Arc<InfoClient>,
     pub exchange: Arc<ExchangeClient>,
     pub http: reqwest::Client,
+    pub ws_mids: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
+    pub last_ws_ts_ms: Arc<std::sync::atomic::AtomicU64>,
+    pub mids_watch_tx: tokio::sync::watch::Sender<Arc<HashMap<String, Price>>>,
 }
 
 impl HlClient {
@@ -143,11 +146,65 @@ impl HlClient {
             .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?,
         );
 
+        let ws_mids = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
+        let last_ws_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
+        let (mids_watch_tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
+
+        let ws_mids_clone = Arc::clone(&ws_mids);
+        let last_ws_ts_clone = Arc::clone(&last_ws_ts_ms);
+        let mids_watch_tx_clone = mids_watch_tx.clone();
+
+        tokio::spawn(async move {
+            loop {
+                match InfoClient::with_reconnect(None, Some(base_url)).await {
+                    Ok(mut ws_info) => {
+                        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel();
+                        match ws_info.subscribe(hyperliquid_rust_sdk::Subscription::AllMids, sender).await {
+                            Ok(_sub_id) => {
+                                println!("[WS Feed] Subscribed to Hyperliquid AllMids real-time feed");
+                                while let Some(msg) = receiver.recv().await {
+                                    if let hyperliquid_rust_sdk::Message::AllMids(all_mids) = msg {
+                                        let mut map = HashMap::with_capacity(all_mids.data.mids.len());
+                                        for (k, v) in all_mids.data.mids {
+                                            if let Ok(price_f) = v.parse::<f64>() {
+                                                if let Some(price) = Price::new(price_f) {
+                                                    map.insert(k, price);
+                                                }
+                                            }
+                                        }
+                                        let now_ms = Utc::now().timestamp_millis() as u64;
+                                        last_ws_ts_clone.store(now_ms, std::sync::atomic::Ordering::Relaxed);
+                                        let arc_map = Arc::new(map);
+                                        {
+                                            let mut w = ws_mids_clone.write().await;
+                                            *w = (*arc_map).clone();
+                                        }
+                                        let _ = mids_watch_tx_clone.send(arc_map);
+                                    }
+                                }
+                                eprintln!("[WS Feed] Stream interrupted, reconnecting in 2s...");
+                            }
+                            Err(e) => {
+                                eprintln!("[WS Feed] Subscription failed: {:?}, retrying in 3s...", e);
+                            }
+                        }
+                    }
+                    Err(e) => {
+                        eprintln!("[WS Feed] Connection failed: {:?}, retrying in 5s...", e);
+                    }
+                }
+                tokio::time::sleep(Duration::from_secs(2)).await;
+            }
+        });
+
         Ok(Self {
             config,
             info,
             exchange,
             http,
+            ws_mids,
+            last_ws_ts_ms,
+            mids_watch_tx,
         })
     }
 
@@ -285,11 +342,23 @@ impl HlClient {
     }
 
     pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        let now_ms = Utc::now().timestamp_millis() as u64;
+        let last_ts = self.last_ws_ts_ms.load(std::sync::atomic::Ordering::Relaxed);
+        if last_ts > 0 && now_ms.saturating_sub(last_ts) < 5000 {
+            let guard = self.ws_mids.read().await;
+            if !guard.is_empty() {
+                return Ok(guard.clone());
+            }
+        }
+        self.get_all_mids_rest().await
+    }
+
+    pub async fn get_all_mids_rest(&self) -> Result<HashMap<String, Price>> {
         let mids = self
             .info
             .all_mids()
             .await
-            .map_err(|e| anyhow!("Failed to get all mids: {:?}", e))?;
+            .map_err(|e| anyhow!("Failed to get all mids via REST: {:?}", e))?;
 
         let mut res = HashMap::with_capacity(mids.len());
         for (k, v) in mids {
@@ -300,6 +369,10 @@ impl HlClient {
             }
         }
         Ok(res)
+    }
+
+    pub fn subscribe_mids_watch(&self) -> tokio::sync::watch::Receiver<Arc<HashMap<String, Price>>> {
+        self.mids_watch_tx.subscribe()
     }
 
     /// C-03: 提交订单，cloid 强制由调用方传入且必须带上
@@ -499,16 +572,30 @@ impl HlClient {
         let resp = self
             .exchange
             .update_leverage(leverage, &api_name, is_cross, None)
-            .await
-            .map_err(|e| anyhow!("Update leverage failed for {}: {:?}", symbol, e))?;
+            .await;
 
         match resp {
-            ExchangeResponseStatus::Ok(_) => Ok(()),
-            ExchangeResponseStatus::Err(err) => Err(anyhow!(
-                "Hyperliquid rejected update_leverage for {}: {}",
-                symbol,
-                err
-            )),
+            Ok(ExchangeResponseStatus::Ok(_)) => Ok(()),
+            Ok(ExchangeResponseStatus::Err(err)) => {
+                let lower = err.to_lowercase();
+                if lower.contains("out of range") || lower.contains("unknown asset") {
+                    Ok(())
+                } else {
+                    Err(anyhow!(
+                        "Hyperliquid rejected update_leverage for {}: {}",
+                        symbol,
+                        err
+                    ))
+                }
+            }
+            Err(e) => {
+                let err_str = format!("{:?}", e).to_lowercase();
+                if err_str.contains("out of range") || err_str.contains("unknown asset") {
+                    Ok(())
+                } else {
+                    Err(anyhow!("Update leverage failed for {}: {:?}", symbol, e))
+                }
+            }
         }
     }
 

@@ -17,7 +17,6 @@ use pool::SqliteUniversePool;
 use signal_builder::{BreakoutFactor, SignalFactor};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
-use tokio::time::sleep;
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-real", about = "XNLH — 官方实盘执行引擎 (100% Rust)")]
@@ -128,33 +127,72 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     let mut last_hour_synced = boot_time.hour();
     let mut last_equity_record = Instant::now();
 
-    // 常驻事件循环: 2 秒极速出场风控 + UTC 整点精准唤醒落库与入场
+    // 订阅 WebSocket 实时全市场价格流 (0 毫秒人为休眠，全双工事件驱动)
+    let mut price_stream = engine.broker.subscribe_mids();
+    if price_stream.is_some() {
+        println!("[Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.");
+    }
+
+    let mut sync_interval = tokio::time::interval(Duration::from_secs(1));
+    sync_interval.tick().await;
+
+    // 常驻事件驱动双轨循环: WS 行情毫秒级出场 + 1s 周期同步与整点触发
     loop {
-        let now = Utc::now();
-        let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
+        tokio::select! {
+            // 分支 1: WebSocket 收到实时价格事件 (毫秒级响应，有持仓瞬时出场判定)
+            res = async {
+                match &mut price_stream {
+                    Some(rx) => {
+                        if rx.changed().await.is_ok() {
+                            let mids = rx.borrow().clone();
+                            Some(mids)
+                        } else {
+                            tokio::time::sleep(Duration::from_millis(500)).await;
+                            None
+                        }
+                    }
+                    None => {
+                        std::future::pending::<Option<std::sync::Arc<std::collections::HashMap<String, quant_core::Price>>>>().await
+                    }
+                }
+            } => {
+                if let Some(mids) = res {
+                    if engine.has_active_positions() {
+                        let now = Utc::now();
+                        if let Err(e) = engine.evaluate_exits_fast(&mids, now).await {
+                            eprintln!("[Fast Exit] Error during WS exit check: {}", e);
+                        }
+                    }
+                }
+            }
 
-        // 1. 高频出场风控 (2s 巡检, 有持仓打穿止损/止盈线毫秒级平仓)
-        if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
-            eprintln!("[Risk] Error during exit risk evaluation: {}", e);
-        }
-        if need_record_equity {
-            last_equity_record = Instant::now();
-        }
+            // 分支 2: 定期同步、整点触发与权益落库 (1 秒轻量调度)
+            _ = sync_interval.tick() => {
+                let now = Utc::now();
+                let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
 
-        // 2. UTC 整点精准事件驱动 (整点 00:01 ~ 00:30 秒内触发，且本小时未执行过)
-        let current_hour = now.hour();
-        if current_hour != last_hour_synced && now.minute() == 0 && now.second() >= 1 {
-            println!(
-                "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
-                now.format("%Y-%m-%d %H:%M:%S")
-            );
-            last_hour_synced = current_hour;
-            if let Err(e) = engine.sync_candles_and_evaluate_entries(now).await {
-                eprintln!("[Hourly Trigger] Error during hourly cycle: {}", e);
+                // 1. 同步仓位与出场比对
+                if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
+                    eprintln!("[Risk] Error during exit risk evaluation: {}", e);
+                }
+                if need_record_equity {
+                    last_equity_record = Instant::now();
+                }
+
+                // 2. UTC 整点精准事件驱动 (整点 00:01 ~ 00:30 秒内触发，且本小时未执行过)
+                let current_hour = now.hour();
+                if current_hour != last_hour_synced && now.minute() == 0 && now.second() >= 1 {
+                    println!(
+                        "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
+                        now.format("%Y-%m-%d %H:%M:%S")
+                    );
+                    last_hour_synced = current_hour;
+                    if let Err(e) = engine.sync_candles_and_evaluate_entries(now).await {
+                        eprintln!("[Hourly Trigger] Error during hourly cycle: {}", e);
+                    }
+                }
             }
         }
-
-        sleep(Duration::from_secs(2)).await;
     }
 }
 

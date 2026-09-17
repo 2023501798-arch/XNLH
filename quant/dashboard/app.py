@@ -69,6 +69,8 @@ def compress_response(response):
         return response
     if response.direct_passthrough:
         return response
+    if response.mimetype == 'text/event-stream':
+        return response
     accept_encoding = request.headers.get('Accept-Encoding', '')
     if 'gzip' in accept_encoding and len(response.data) > 500:
         try:
@@ -344,6 +346,54 @@ def api_fast_poll():
             'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         }
     return jsonify(get_cached('fast_poll', 1.5, _fetch_all))
+
+
+@app.route('/api/stream')
+def api_stream():
+    """SSE 实时流式推流通道: 替代浏览器端 2s/10s setInterval 轮询, 实现毫秒级无感流式刷新"""
+    def event_stream():
+        import json as _json, time as _time
+        last_sig_count = -1
+        last_equity = None
+        last_heartbeat = 0
+        while True:
+            try:
+                now_sec = _time.time()
+                sigs = _get_signals_deduped()
+                sig_cnt = len(sigs)
+                pm = _get_position_monitor_data()
+                cur_eq = pm.get('equity')
+
+                # 发生变动(信号增加/权益变动)或到达 1 秒心跳节奏即推流
+                changed = (sig_cnt != last_sig_count) or (cur_eq != last_equity)
+                if changed or (now_sec - last_heartbeat >= 1.0):
+                    last_sig_count = sig_cnt
+                    last_equity = cur_eq
+                    last_heartbeat = now_sec
+
+                    payload = {
+                        'type': 'fast_update' if changed else 'heartbeat',
+                        'position_monitor': pm,
+                        'signals': sigs[:20],
+                        'factors': _get_factors_data(),
+                        'market_radar': _get_market_radar_data(),
+                        'utc_time': datetime.now(timezone.utc).strftime('%H:%M:%S UTC'),
+                        'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
+                    }
+                    yield f"data: {_json.dumps(payload)}\n\n"
+
+                _time.sleep(0.5)
+            except GeneratorExit:
+                break
+            except Exception:
+                _time.sleep(1.0)
+
+    res = Response(event_stream(), mimetype="text/event-stream")
+    res.headers['Cache-Control'] = 'no-cache'
+    res.headers['X-Accel-Buffering'] = 'no'
+    res.headers['Connection'] = 'keep-alive'
+    res.direct_passthrough = True
+    return res
 
 
 @app.route('/api/signals')

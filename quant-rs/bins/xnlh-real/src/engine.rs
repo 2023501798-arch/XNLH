@@ -28,6 +28,7 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub active_pool: Vec<String>,
     pub alpha_db_path: std::path::PathBuf,
     pub dry_run: bool,
+    pub cached_positions: Vec<HlPosition>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -112,6 +113,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             active_pool,
             alpha_db_path: cfg.alpha_db_path.clone(),
             dry_run: cfg.dry_run,
+            cached_positions: Vec::new(),
         })
     }
 
@@ -122,12 +124,29 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
+    pub fn has_active_positions(&self) -> bool {
+        !self.cached_positions.is_empty()
+    }
+
+    pub async fn evaluate_exits_fast(
+        &mut self,
+        mids: &HashMap<String, Price>,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        if !self.cached_positions.is_empty() {
+            let pos_copy = self.cached_positions.clone();
+            self.evaluate_exits(&pos_copy, mids, now).await?;
+        }
+        Ok(())
+    }
+
     pub async fn evaluate_exits_and_risk(
         &mut self,
         now: DateTime<Utc>,
         record_equity: bool,
     ) -> Result<()> {
         let positions = self.broker.get_positions().await?;
+        self.cached_positions = positions.clone();
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
         if !positions.is_empty() {
@@ -458,6 +477,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     let _ = delete_shadow_key(&self.conn, &peak_key);
                     let _ = delete_shadow_key(&self.conn, &entry_time_key);
                     let _ = delete_shadow_key(&self.conn, &format!("pending_fill_{}", sym));
+                    self.cached_positions.retain(|p| p.symbol.as_str() != sym);
                 }
 
                 self.alert.send(&format!(
@@ -740,6 +760,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             eprintln!("[Signal] Failed to insert signal records: {}", e);
         } else {
             println!("[Signal] Persisted {} signal records to trading_log.db", sig_records.len());
+        }
+
+        if let Ok(fresh_positions) = self.broker.get_positions().await {
+            self.cached_positions = fresh_positions;
         }
 
         Ok(())

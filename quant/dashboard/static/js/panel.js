@@ -1912,10 +1912,92 @@ async function init() {
 
 init();
 
-// Polling intervals
-// P-perf (2026-08-25): fast 轮询 5s->2s (单用户系统 Flask 毫无压力,
-// 价格/盈亏/权益最坏延迟从 8s 砍半; medium/slow 保持不变)
-setInterval(pollFast, 2000);
+// =====================
+// REAL-TIME SSE STREAMING (Server-Sent Events)
+// =====================
+let _sseObj = null;
+let _sseConnected = false;
+let _fastPollTimer = null;
+
+function applyStreamPayload(d) {
+  if (!d) return;
+  if (d.position_monitor) {
+    const pm = d.position_monitor;
+    DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
+    DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
+    DATA.prices = pm.prices || {};
+    DATA.positions = pm.details || {};
+    DATA.price_age_s = pm.price_age_s;
+    for (const k of freshLivePriceKeys()) {
+      if (!DATA.prices[k]) DATA.prices[k] = { last: 0, change_24h: 0 };
+      DATA.prices[k].last = LIVE_WS_PRICES[k].last;
+      DATA.prices[k].source = 'live_ws';
+      DATA.prices[k].stale = false;
+      if (DATA.positions && DATA.positions[k]) {
+        DATA.positions[k].current_price = LIVE_WS_PRICES[k].last;
+      }
+    }
+    checkPositionChanges(DATA.positions);
+  }
+  if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
+  if (d.signals && Array.isArray(d.signals)) DATA.signals = d.signals;
+  if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
+
+  renderEquity();
+  renderPositions();
+  renderFactorGauges();
+  renderMarkets();
+  renderSignals();
+  renderSessionPanel();
+  checkPositionAlert();
+  markUpdated();
+}
+
+function initEventStream() {
+  if (typeof EventSource === 'undefined') {
+    startPollingFallback();
+    return;
+  }
+  if (_sseObj) {
+    try { _sseObj.close(); } catch(e) {}
+    _sseObj = null;
+  }
+
+  const es = new EventSource('/api/stream');
+  _sseObj = es;
+
+  es.onopen = function() {
+    _sseConnected = true;
+    console.log('[SSE] Live stream connected. High-frequency 2s polling suspended.');
+    if (_fastPollTimer) { clearInterval(_fastPollTimer); _fastPollTimer = null; }
+    const wsEl = document.getElementById('svc-ws');
+    if (wsEl) wsEl.className = 'svc-dot on';
+  };
+
+  es.onmessage = function(ev) {
+    try {
+      const data = JSON.parse(ev.data);
+      applyStreamPayload(data);
+    } catch(err) {
+      console.error('[SSE] Parse error:', err);
+    }
+  };
+
+  es.onerror = function() {
+    _sseConnected = false;
+    console.warn('[SSE] Stream interrupted. Falling back to 2s polling.');
+    startPollingFallback();
+  };
+}
+
+function startPollingFallback() {
+  if (!_fastPollTimer) {
+    _fastPollTimer = setInterval(pollFast, 2000);
+  }
+}
+
+// 启动实时流式推送 (消灭 2s 频繁刷新卡顿)
+initEventStream();
 setInterval(pollMedium, 10000);
 setInterval(pollSlow, 30000);
 
