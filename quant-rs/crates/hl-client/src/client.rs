@@ -489,14 +489,27 @@ impl HlClient {
             if let Some(d) = dex {
                 payload["dex"] = serde_json::json!(d);
             }
-            let resp = self.post_with_retry(&payload).await?;
+            // 单 DEX 失败不上抛 — 避免 flx/vntl/hyna 等非主要 DEX 的偶发网络错误
+            // 炸掉整条风控链路（止损评估/SL 补挂/equity 记录全部跳过）。
+            // 主 DEX (dex=None) 失败同样降级：继续用其他 DEX 已收集的持仓。
+            let resp = match self.post_with_retry(&payload).await {
+                Ok(r) => r,
+                Err(e) => {
+                    eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) request failed, skipping: {}", dex, e);
+                    continue;
+                }
+            };
             if !resp.status().is_success() {
-                anyhow::bail!("clearinghouseState (dex={:?}) returned {}", dex, resp.status());
+                eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) returned {}, skipping", dex, resp.status());
+                continue;
             }
-            let state: hyperliquid_rust_sdk::UserStateResponse = resp
-                .json()
-                .await
-                .map_err(|e| anyhow!("Failed to parse clearinghouseState (dex={:?}): {}", dex, e))?;
+            let state: hyperliquid_rust_sdk::UserStateResponse = match resp.json().await {
+                Ok(s) => s,
+                Err(e) => {
+                    eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
+                    continue;
+                }
+            };
             for asset_pos in state.asset_positions {
                 let pos = asset_pos.position;
                 let size: f64 = pos.szi.parse().unwrap_or(0.0);
@@ -530,6 +543,7 @@ impl HlClient {
                 });
             }
         }
+
 
         Ok(positions)
     }
