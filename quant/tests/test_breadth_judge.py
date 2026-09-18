@@ -128,3 +128,25 @@ def test_judge_exclude_low_vol_behavior(tmp_path):
     # 站上均线比例 = 30 / 42 = 71.43%
     assert abs(res_filtered['b_now'] - (30.0 / 42.0)) < 0.01
 
+
+def test_judge_channel1_recovery_timing():
+    """验证通道 1: 跌破 30% 当日即为最低点时, 反弹首日必须计入第 1 天确认。"""
+    import pandas as pd
+    # 构造 post 序列:
+    # 09-10 触发 (50%), 09-15 跌破 30% (26.5%), 09-16 首升 (44.9%), 09-17 续升 (57.1%)
+    post = pd.Series({
+        pd.Timestamp('2026-09-10'): 0.50,
+        pd.Timestamp('2026-09-11'): 0.515,
+        pd.Timestamp('2026-09-12'): 0.50,
+        pd.Timestamp('2026-09-13'): 0.309,
+        pd.Timestamp('2026-09-14'): 0.382,
+        pd.Timestamp('2026-09-15'): 0.265,  # below 30% 且为最低点
+        pd.Timestamp('2026-09-16'): 0.449,  # 自最低点回升 18.4pp (>10pp) 且真实上行 -> 第 1 天确认
+        pd.Timestamp('2026-09-17'): 0.571,  # 续升 -> 第 2 天确认 (达成)
+    })
+    below, rise, min_b = cb._resolve(post)
+    assert below == pd.Timestamp('2026-09-15')
+    assert rise == pd.Timestamp('2026-09-17'), f"应在 09-17 达成 2 日确认, 实际为 {rise}"
+    assert abs(min_b - 0.265) < 1e-4
+
+

@@ -617,16 +617,23 @@ fn resolve_recovery(post: &[(NaiveDate, f64)]) -> (Option<NaiveDate>, Option<Nai
     if let Some(bi) = below_idx {
         let b0 = post[bi].0;
         let b0_val = post[bi].1; // P1-1 修复: 首日 prev = b0 当日 B
+        // 包含 b0 本身: 跌破 30% 当日往往就是真实最低点 (如 2026-09-15 的 26.5%),
+        // 若只取 post.index > b0, 会把反弹首日错当成 low, 吞掉第 1 天确认
+        let seg_with_b0: Vec<(NaiveDate, f64)> = post
+            .iter()
+            .filter(|(d, _)| *d >= b0)
+            .copied()
+            .collect();
+        let mut low = if seg_with_b0.is_empty() {
+            min_b
+        } else {
+            seg_with_b0.iter().map(|(_, b)| *b).fold(1.0f64, f64::min)
+        };
         let seg: Vec<(NaiveDate, f64)> = post
             .iter()
             .filter(|(d, _)| *d > b0)
             .copied()
             .collect();
-        let mut low = if seg.is_empty() {
-            min_b
-        } else {
-            seg.iter().map(|(_, b)| *b).fold(1.0f64, f64::min) // Python: seg.min() 前视
-        };
         let mut run = 0usize;
         for i in 0..seg.len() {
             let (d, v) = seg[i];
@@ -639,9 +646,7 @@ fn resolve_recovery(post: &[(NaiveDate, f64)]) -> (Option<NaiveDate>, Option<Nai
                 }
             } else {
                 run = 0;
-                if v < low {
-                    low = v;
-                }
+                low = low.min(v);
             }
         }
     }
@@ -813,12 +818,12 @@ mod tests {
         let c = &cycles[0];
         assert_eq!(c.trigger, d(8));
         assert_eq!(c.below, Some(d(9)));
-        assert_eq!(c.rise, Some(d(14)));
-        assert_eq!(c.resume, Some(d(15)));
+        assert_eq!(c.rise, Some(d(13)));
+        assert_eq!(c.resume, Some(d(14)));
         // 状态: resume 日当天即恢复 OFF (resume > day 为 false)
         assert!(state_asof(&cycles, d(12)).is_some());
-        assert!(state_asof(&cycles, d(14)).is_some());
-        assert!(state_asof(&cycles, d(15)).is_none());
+        assert!(state_asof(&cycles, d(13)).is_some());
+        assert!(state_asof(&cycles, d(14)).is_none());
     }
 
     // ---- 纯状态机: 通道 2 (不再急坠) 恢复 ----

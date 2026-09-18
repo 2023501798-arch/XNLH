@@ -231,8 +231,11 @@ def _resolve(post):
     # 通道 1: 深度崩盘 —— 自最低点回升达标 + 连续确认
     if not below.empty:
         b0 = below.index[0]
+        # 包含 b0 本身: 跌破 30% 当日往往就是真实最低点 (如 2026-09-15 的 26.5%),
+        # 若只取 post.index > b0, 会把反弹首日错当成 low, 吞掉第 1 天确认
+        seg_with_b0 = post[post.index >= b0]
+        low = float(seg_with_b0.min()) if len(seg_with_b0) else min_b
         seg = post[post.index > b0]
-        low = float(seg.min()) if len(seg) else min_b
         run = 0
         for d, v in seg.items():
             if v >= low + DROP_PP and v > float(prev.get(d, 0.0)):
