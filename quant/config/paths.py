@@ -39,10 +39,8 @@ LOGS_DIR = str(QUANT_DIR / 'logs')
 REPORTS_DIR = str(QUANT_DIR / 'reports')
 LOCKS_DIR = str(QUANT_DIR)
 
-# 确保基础目录存在
+# 确保基础数据目录存在
 os.makedirs(str(DATA_DIR), exist_ok=True)
-os.makedirs(LOGS_DIR, exist_ok=True)
-os.makedirs(REPORTS_DIR, exist_ok=True)
 
 
 def get_db_path(db_name: str = 'alpha_os.db') -> str:
