@@ -64,9 +64,9 @@ except ImportError:  # SDK 缺席时的兜底常量 (与官方 SDK 一致)
 
 from hyperliquid.info import Info
 
-# 主网挂单扫描的 Perp DEX 列表 (与 broker.py _DEFAULT_PERP_DEXS 同口径);
-# 测试网仅有主 DEX。
-MAINNET_ORDER_DEXS = ['', 'xyz', 'km', 'abcd', 'cash', 'para', 'mkts', 'io']
+# 主网 Perp DEX 列表 (主网实测 10 个; 与 broker.py _DEFAULT_PERP_DEXS 同口径)
+MAINNET_ORDER_DEXS = ['', 'xyz', 'flx', 'vntl', 'hyna', 'km',
+                      'abcd', 'cash', 'para', 'mkts', 'io']
 TESTNET_ORDER_DEXS = ['']
 
 
@@ -169,6 +169,7 @@ def build_position_rows(state: dict, mark_prices: dict, resolver) -> list:
         rows.append({
             'symbol': normalize_coin(coin, resolver),
             'coin_api': coin,
+            'dex': p.get('dex') or 'main',
             'side': 'LONG' if szi > 0 else ('SHORT' if szi < 0 else 'FLAT'),
             'size': abs(szi),
             'entry_px': entry,
@@ -275,14 +276,31 @@ def run_audit(master: str, testnet: bool) -> dict:
     client = HyperliquidClient(base_url=base_url)
     resolver = get_symbol_resolver()
 
-    state = client.get_clearinghouse_state(master)
-    positions = state.get('positions', [])
-    mark_prices = fetch_mark_prices(client, positions) if positions else {}
-    pos_rows = build_position_rows(state, mark_prices, resolver)
-
     dex_list = TESTNET_ORDER_DEXS if testnet else MAINNET_ORDER_DEXS
     raw_orders, order_errors = fetch_open_orders(base_url, master, dex_list)
     ord_rows = build_order_rows(raw_orders, resolver)
+
+    # 持仓必须跨 dex 聚合 — 主 DEX 不含 xyz 的持仓。
+    state = client.get_clearinghouse_state(master)      # 主 DEX (账户概况基准)
+    positions = list(state.get('positions', []))
+    per_dex = []
+    for dex in dex_list:
+        if not dex:
+            continue                                    # 主 DEX 已查, 跳过
+        try:
+            st = client.get_clearinghouse_state(master, dex=dex)
+        except Exception as e:
+            order_errors.append(f"positions dex='{dex}': {type(e).__name__}: {e}")
+            continue
+        if st.get('positions'):
+            per_dex.append({'dex': dex,
+                            'account_value': st.get('account_value'),
+                            'total_ntl_pos': st.get('total_ntl_pos'),
+                            'n_positions': len(st['positions'])})
+        positions.extend(st.get('positions', []))
+
+    mark_prices = fetch_mark_prices(client, positions) if positions else {}
+    pos_rows = build_position_rows({'positions': positions}, mark_prices, resolver)
 
     # Agent 授权核对 (可选): 私钥仅用于本地派生地址, 缺失照常工作
     agent_addr = derive_agent_address()
@@ -322,6 +340,7 @@ def run_audit(master: str, testnet: bool) -> dict:
             'total_unrealized_pnl': round(total_upnl, 6),
         },
         'positions': pos_rows,
+        'per_dex': per_dex,
         'open_orders': ord_rows,
         'open_order_errors': order_errors,
         'agent': agent_info,
@@ -358,15 +377,25 @@ def print_report(audit: dict) -> None:
     print('\n[2] 持仓列表')
     if audit['positions']:
         print(render_table(
-            ['Symbol', 'Side', 'Size', 'Entry Px', 'Mark Px', 'Mark Src',
+            ['Symbol', 'Dex', 'Side', 'Size', 'Entry Px', 'Mark Px', 'Mark Src',
              'uPnL (USD)', 'PnL %'],
-            [[p['symbol'], p['side'], f'{p["size"]:g}', fmt_px(p['entry_px']),
+            [[p['symbol'], p.get('dex', 'main'), p['side'], f'{p["size"]:g}',
+              fmt_px(p['entry_px']),
               fmt_px(p['mark_px']), p['mark_src'], fmt_pnl(p['unrealized_pnl']),
               (f'{p["pnl_ratio_pct"]:+.2f}%'
                if p['pnl_ratio_pct'] is not None else '-')]
              for p in audit['positions']]))
     else:
         print('  No active positions')
+
+    # 分 DEX 账户价值。主 DEX 与 xyz 是**独立保证金账户** —
+    # 主 DEX 显示 0.00 不代表账户没钱: 统一账户下真实权益 = Spot USDC 的 total。
+    if audit.get('per_dex'):
+        print('\n  [非主 DEX 账户] (独立保证金账户, 与主 DEX 分开计)')
+        for d in audit['per_dex']:
+            print(f"    {d['dex']:<8} accountValue {d['account_value']:>12,.4f}"
+                  f"  总名义 {d['total_ntl_pos']:>12,.4f}"
+                  f"  持仓 {d['n_positions']} 个")
 
     print('\n[3] 挂单 / 条件单列表 (含 Trigger 保本止损单)')
     if audit['open_orders']:
@@ -381,7 +410,7 @@ def print_report(audit: dict) -> None:
     else:
         print('  No open orders')
     for err in audit.get('open_order_errors', []):
-        print(f'  [WARN] 挂单查询部分失败 — {err}')
+        print(f'  [WARN] 跨 DEX 查询部分失败 (挂单/持仓) — {err}')
     print()
 
 

@@ -121,6 +121,69 @@ def query_db(db_path, sql, params=()):
         return [{'error': str(e)}]
 
 
+# 引擎不写 shadow_positions / active_stop_orders; 真源是
+# position_snapshots 最新一批 + shadow_state 的 sl_px_{sym}
+
+def engine_positions():
+    """当前持仓 —— 取 position_snapshots 最新一批 (引擎每周期写入)。
+
+    字段与旧 shadow_positions 兼容: symbol/side/quantity/entry_price/
+    entry_time/unrealized_pnl。size 带符号 (正=多)。
+    """
+    rows = query_db(DB_TRADING, """
+        SELECT symbol, size, entry_price, mark_price
+        FROM position_snapshots
+        WHERE ts = (SELECT MAX(ts) FROM position_snapshots)
+          AND ABS(size) > 1e-8
+    """)
+    if not rows or 'error' in rows[0]:
+        return []
+    # entry_time 不在 position_snapshots 里, 从 shadow_state 补
+    times = {}
+    for r in query_db(DB_TRADING,
+                      "SELECT key, value FROM shadow_state "
+                      "WHERE key LIKE 'entry_time_%'"):
+        if 'error' in r:
+            continue
+        times[r['key'][len('entry_time_'):]] = r['value']
+    out = []
+    for r in rows:
+        sym = r['symbol']
+        size = r['size'] or 0.0
+        entry = r['entry_price'] or 0.0
+        mark = r['mark_price'] or 0.0
+        out.append({
+            'symbol': sym,
+            'side': 'long' if size > 0 else 'short',
+            'quantity': abs(size),
+            'entry_price': entry,
+            'entry_time': times.get(sym),
+            'unrealized_pnl': (mark - entry) * size,
+        })
+    return out
+
+
+def engine_stop_prices():
+    """交易所侧止损触发价 —— shadow_state 的 sl_px_{sym}。
+
+    返回 {sym: {'sl_price': float}}。
+    **没有 tp_price** —— 止盈是引擎侧规则, 不在交易所挂单 (确认),
+    前端遇到缺失应显示 '—' 而不是 0。
+    """
+    out = {}
+    for r in query_db(DB_TRADING,
+                      "SELECT key, value FROM shadow_state "
+                      "WHERE key LIKE 'sl_px_%'"):
+        if 'error' in r:
+            continue
+        sym = r['key'][len('sl_px_'):]
+        try:
+            out.setdefault(sym, {})['sl_price'] = float(r['value'])
+        except (TypeError, ValueError):
+            continue
+    return out
+
+
 # ===== 活动交易池 (v6.2 2026-08-22: 面板随池轮换, 不再引用启动时固化的 UNIVERSE) =====
 # UNIVERSE 是模块级导入, 引擎周二重载换池后 dashboard 进程不会刷新 — 必须直读
 # pool_symbols 表 (引擎 load_pool_overrides 同一数据源), 60s 缓存 (轮换周期 14 天)。
@@ -316,7 +379,8 @@ def api_overview():
         dbs.append({'name': name, 'size_mb': round(p.stat().st_size / 1024 / 1024, 1) if p.exists() else 0})
 
     equity = query_db(DB_TRADING, 'SELECT * FROM equity ORDER BY ts DESC LIMIT 1')
-    positions = query_db(DB_TRADING, 'SELECT COUNT(*) as cnt FROM shadow_positions')
+    # 持仓数改走引擎真源 (position_snapshots), 不再读死表 shadow_positions
+    positions = engine_positions()
 
     exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
     exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
@@ -324,7 +388,7 @@ def api_overview():
         'services': services,
         'databases': dbs,
         'equity': equity[0] if (equity and 'error' not in equity[0]) else None,
-        'open_positions': positions[0]['cnt'] if (positions and 'cnt' in positions[0]) else 0,
+        'open_positions': len(positions),
         'exchange': exchange_type,
         'exchange_badge': exchange_label,
         'factor': getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h'),
@@ -459,14 +523,29 @@ def api_equity():
 
 @app.route('/api/decisions')
 def api_decisions():
-    # 只返回有实际下单的决策 (PASS + 有对应 order)
-    # 不再每 10s 刷一条 — decision_log 只在实际下单时写入
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM decision_log ORDER BY ts DESC LIMIT 50'))
+    # 修复: decision_log 是死表 (Rust 引擎不写, 唯一写者 quant/trading/monitor.py 已封存)。
+    # 引擎真源 = signals 表 (每周期每个标的写一条, 含 SIGNAL/BLOCKED 状态)。
+    # 这里做字段映射以保持前端契约不变 (decision_log 的列名)。
+    return jsonify(query_db(DB_TRADING, """
+        SELECT ts,
+               alpha_name  AS alpha,
+               score       AS score,
+               NULL        AS weight,
+               status      AS regime,
+               status      AS risk,
+               symbol      AS portfolio,
+               reason      AS reason,
+               confidence  AS confidence,
+               direction   AS mode
+        FROM signals
+        ORDER BY ts DESC LIMIT 50
+    """))
 
 
 @app.route('/api/positions')
 def api_positions():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM shadow_positions'))
+    # 引擎真源 (position_snapshots 最新一批), 不再读死表 shadow_positions
+    return jsonify(engine_positions())
 
 
 @app.route('/api/intents')
@@ -691,24 +770,10 @@ def _get_position_monitor_data():
     # Get real-time cached prices
     prices = get_realtime_prices()
 
-    # Get current positions
-    positions = query_db(DB_TRADING,
-        "SELECT symbol, side, quantity, entry_price, entry_time, unrealized_pnl FROM shadow_positions WHERE quantity > 0")
-
-    # Query active_stop_orders for TP/SL prices (one query for all symbols)
-    stop_orders = query_db(DB_TRADING,
-        "SELECT symbol, order_type, price FROM active_stop_orders")
-    stop_map = {}
-    for so in (stop_orders or []):
-        sym = so.get('symbol')
-        if not sym:
-            continue
-        if sym not in stop_map:
-            stop_map[sym] = {}
-        if so.get('order_type') == 'tp':
-            stop_map[sym]['tp_price'] = so.get('price', 0)
-        elif so.get('order_type') == 'sl':
-            stop_map[sym]['sl_price'] = so.get('price', 0)
+    # 当前持仓 + 交易所侧止损价 (引擎真源; 起不再读死表
+    # shadow_positions / active_stop_orders)
+    positions = engine_positions()
+    stop_map = engine_stop_prices()
 
     # Calculate PnL
     details = {}

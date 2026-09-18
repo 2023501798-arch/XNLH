@@ -307,10 +307,21 @@ class HyperliquidClient:
 
     # ---- 2. 账户持仓与资产 ----
 
-    def get_clearinghouse_state(self, user: str) -> dict:
-        """{"type":"clearinghouseState"} — 净值/保证金占用/持仓列表 (只读)"""
+    def get_clearinghouse_state(self, user: str, dex: str = None) -> dict:
+        """{"type":"clearinghouseState"} — 净值/保证金占用/持仓列表 (只读)
+
+        `dex`: HIP-3 builder-deployed DEX 名 (如 'xyz')。省略 = 主 DEX。
+
+        ⚠️ 每个 perp DEX 是**独立保证金账户** — 主 DEX 与 xyz 的 marginSummary
+        完全分开 (实测: 主 DEX accountValue=0.0 而 xyz 有持仓)。
+        只查主 DEX 会**漏掉 xyz 的全部持仓**, 这是 P0 事故的根因之一。
+        多 DEX 聚合请遍历 MAINNET_ORDER_DEXS 后合并。
+        """
         user = self._require_address(user)
-        raw = self._post_info({'type': 'clearinghouseState', 'user': user})
+        payload = {'type': 'clearinghouseState', 'user': user}
+        if dex:
+            payload['dex'] = dex
+        raw = self._post_info(payload)
         margin = raw.get('marginSummary', {})
         positions = []
         for ap in raw.get('assetPositions', []) or []:
@@ -327,9 +338,11 @@ class HyperliquidClient:
                 'unrealized_pnl': _f(p.get('unrealizedPnl')),
                 'liquidation_px': _f(liq) if liq is not None else None,
                 'leverage': p.get('leverage', {}),
+                'dex': dex or 'main',
             })
         return {
             'user': user,
+            'dex': dex or 'main',
             'account_value': _f(margin.get('accountValue')),
             'total_margin_used': _f(margin.get('totalMarginUsed')),
             'total_ntl_pos': _f(margin.get('totalNtlPos')),

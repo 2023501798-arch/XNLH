@@ -175,6 +175,23 @@ pub fn archive_event_log(conn: &Connection, days_to_keep: i64) -> Result<usize> 
     Ok(deleted)
 }
 
+/// 读取某标的**最近一条**持仓快照 → (size, entry_price)。
+///
+/// 供 `reconcile_external_closes` 在 `cached_positions` 缺失时回退取
+/// 最后已知持仓量。否则 `size = 0` 会走 else 分支**静默丢弃成交记录** ——
+/// 这是 `trades` 表自 2026-09-14 起停写的直接原因 (根因是 get_positions 的
+/// xyz 盲区导致 cached_positions 恒空, 已由双 DEX 修复解决; 此处加防御性回退)。
+pub fn get_last_snapshot(conn: &Connection, sym: &str) -> Option<(f64, f64)> {
+    conn.query_row(
+        "SELECT size, entry_price FROM position_snapshots
+         WHERE symbol = ? ORDER BY ts DESC LIMIT 1",
+        params![sym],
+        |r| Ok((r.get::<_, f64>(0)?, r.get::<_, f64>(1)?)),
+    )
+    .ok()
+}
+
+
 /// 定期清理 position_snapshots 中过旧的历史快照 (如 > days_to_keep 天前)
 pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Result<usize> {
     let cutoff = chrono::Utc::now() - chrono::Duration::days(days_to_keep);

@@ -967,14 +967,32 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             if current.contains(sym.as_str()) {
                 continue;
             }
+            // P0 防御 (误判事故): 刚开仓的标的跳过外部平仓判定 —
+            // 成交后 clearinghouseState 有数秒 API 缓存延迟, 新仓在下一轮查询中
+            // 暂不可见, 立即 reconcile 会误判"外部平仓"清键 (引擎失明+SL 键丢失)。
+            // 宽限期 120s: 覆盖缓存延迟 + 多 DEX 双查询轮询周期。
+            let (entry_dt, _) = resolve_entry_time(&self.conn, &sym, now);
+            if (now - entry_dt).num_seconds() < 120 {
+                continue;
+            }
             let prev = self
                 .cached_positions
                 .iter()
                 .find(|p| p.symbol.as_str() == sym)
                 .cloned();
+            // 防御: cached_positions 可能为空 (引擎重启后的第一轮, 或
+            // get_positions 暂时看不到该仓)。此时旧实现 size=0 → 走 else 分支
+            // **静默丢弃成交记录** → trades 表断档、收益统计归零。
+            // 回退到 position_snapshots 的最后一条 (引擎每周期都在写, 含 size/entry)。
+            let snap = db::get_last_snapshot(&self.conn, &sym);
             let entry_px = get_shadow_float(&self.conn, &format!("entry_px_{}", sym))
-                .or_else(|| prev.as_ref().and_then(|p| p.entry_price.map(|e| e.as_f64())));
-            let size = prev.as_ref().map(|p| p.size.abs()).unwrap_or(0.0);
+                .or_else(|| prev.as_ref().and_then(|p| p.entry_price.map(|e| e.as_f64())))
+                .or_else(|| snap.map(|(_, ep)| ep));
+            let size = prev
+                .as_ref()
+                .map(|p| p.size.abs())
+                .or_else(|| snap.map(|(s, _)| s.abs()))
+                .unwrap_or(0.0);
             let sl_px = get_shadow_float(&self.conn, &format!("sl_px_{}", sym));
 
             if let (Some(ep), true) = (entry_px, size > 0.0) {

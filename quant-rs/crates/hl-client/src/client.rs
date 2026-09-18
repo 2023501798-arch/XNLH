@@ -106,6 +106,97 @@ pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, pric
     }
 }
 
+/// HL API coin (如 "xyz:SNDK"/"xyz:SMSN"/"BTC") → 引擎内部符号 ("SNDK"/"SAMSUNG"/"BTC")。
+/// 与 Python 侧 broker._from_api_name 同源: 剥 dex 前缀 + 跨所别名归一
+/// (池内韩股用长名 SAMSUNG/SKHYNIX, xyz DEX 用 SMSN/SKHX)。
+pub fn from_hl_api_coin(api_coin: &str) -> String {
+    let clean = api_coin.trim().trim_start_matches("xyz:").trim_start_matches("XYZ-");
+    let upper = clean.trim().to_uppercase();
+    match upper.as_str() {
+        "SMSN" => "SAMSUNG".to_string(),
+        "SKHX" => "SKHYNIX".to_string(),
+        _ => upper,
+    }
+}
+
+/// HIP-3 builder-deployed perp 的 L1 Asset ID 官方公式 (docs: Asset IDs):
+///   asset = 100000 + perp_dex_index * 10000 + index_in_meta
+/// SDK ExchangeClient::new 仅按 meta.universe 的 enumerate 顺序分配 ID,
+/// 对 extend 进主数组的 builder DEX 资产会错配 — 本函数注入正确映射
+/// (覆盖 extend 期间产生的错误值, 主 DEX 键不受影响)。
+/// 解析全部 HIP-3 DEX 名 (perpDexs 非 null 项)。失败退回 ["xyz"] 并 WARN。
+async fn resolve_perp_dex_names(http: &reqwest::Client, info_url: &str) -> Vec<String> {
+    #[derive(Deserialize)]
+    struct PerpDexInfo {
+        name: String,
+    }
+    let payload = serde_json::json!({ "type": "perpDexs" });
+    if let Ok(resp) = http.post(info_url).json(&payload).send().await {
+        if let Ok(dexs) = resp.json::<Vec<Option<PerpDexInfo>>>().await {
+            let names: Vec<String> = dexs.into_iter().flatten().map(|d| d.name).collect();
+            if !names.is_empty() {
+                return names;
+            }
+        }
+    }
+    eprintln!(
+        "[HL Client] WARN: perpDexs 解析失败, 退回 [\"xyz\"] (仅查 xyz + 主 DEX)"
+    );
+    vec!["xyz".to_string()]
+}
+
+
+pub fn apply_builder_dex_asset_ids(
+    coin_to_asset: &mut HashMap<String, u32>,
+    dex_index: u32,
+    universe: &[hyperliquid_rust_sdk::AssetMeta],
+) -> usize {
+    let base = 100_000u32 + dex_index * 10_000;
+    for (i, asset) in universe.iter().enumerate() {
+        coin_to_asset.insert(asset.name.clone(), base + i as u32);
+    }
+    universe.len()
+}
+
+/// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
+/// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
+async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
+    #[derive(Deserialize)]
+    struct PerpDexInfo {
+        name: String,
+    }
+    let payload = serde_json::json!({ "type": "perpDexs" });
+    if let Ok(resp) = http.post(info_url).json(&payload).send().await {
+        if let Ok(dexs) = resp.json::<Vec<Option<PerpDexInfo>>>().await {
+            for (idx, d) in dexs.iter().enumerate() {
+                if let Some(d) = d {
+                    if d.name == dex_name {
+                        return idx as u32;
+                    }
+                }
+            }
+        }
+    }
+    eprintln!(
+        "[HL Client] WARN: perpDexs 解析失败, '{}' 退回实测 dex_index=1 (主网事实)",
+        dex_name
+    );
+    1
+}
+
+/// HL 限价/触发价必须 ≤5 位有效数字 (docs: exchange-endpoint "Valid prices"),
+/// 否则 "Order has invalid price" 拒单。xyz DEX K 线价 (mark 价精度) 常带 6 位
+/// (如 SNDK 1719.45) — round 到 5 位有效数字网格点 (网格点本身恒为合法价,
+/// half 边界无论进位方向均合法, 浮点噪声只会造成 ≤1 tick 的取整方向差异)。
+pub fn round_px_5_sig_figs(px: f64) -> f64 {
+    if !px.is_finite() || px <= 0.0 {
+        return px;
+    }
+    let mag = px.abs().log10().floor() as i32; // 数量级 (1719.45 -> 3)
+    let factor = 10f64.powi(4 - mag); // 保留 5 位有效数字的缩放因子 (-> 10)
+    (px * factor).round() / factor
+}
+
 pub struct HlClient {
     pub config: HlConfig,
     pub info: Arc<InfoClient>,
@@ -114,6 +205,9 @@ pub struct HlClient {
     pub ws_mids: Arc<tokio::sync::RwLock<HashMap<String, Price>>>,
     pub last_ws_ts_ms: Arc<std::sync::atomic::AtomicU64>,
     pub mids_watch_tx: tokio::sync::watch::Sender<Arc<HashMap<String, Price>>>,
+    /// 全部 HIP-3 builder DEX 名 (init 时解析一次)。
+    /// 供 `get_positions` 跨 DEX 聚合 —— 不再硬编码 `["xyz"]`。
+    pub perp_dex_names: Vec<String>,
 }
 
 impl HlClient {
@@ -150,24 +244,43 @@ impl HlClient {
             "type": "meta",
             "dex": "xyz"
         });
+        let mut xyz_universe: Vec<hyperliquid_rust_sdk::AssetMeta> = Vec::new();
         if let Ok(resp) = http.post(config.info_url()).json(&xyz_payload).send().await {
             if let Ok(xyz_meta) = resp.json::<hyperliquid_rust_sdk::Meta>().await {
                 println!("[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta", xyz_meta.universe.len());
-                combined_meta.universe.extend(xyz_meta.universe);
+                combined_meta.universe.extend(xyz_meta.universe.iter().cloned());
+                xyz_universe = xyz_meta.universe;
             }
         }
 
-        let exchange = Arc::new(
-            ExchangeClient::new(
-                None,
-                wallet,
-                Some(base_url),
-                Some(combined_meta),
-                config.vault_address,
-            )
-            .await
-            .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?,
-        );
+        let mut exchange = ExchangeClient::new(
+            None,
+            wallet,
+            Some(base_url),
+            Some(combined_meta),
+            config.vault_address,
+        )
+        .await
+        .map_err(|e| anyhow!("Failed to create ExchangeClient: {:?}", e))?;
+
+        // P0 修复 (信号未下单事故): SDK ExchangeClient::new 按合并数组
+        // enumerate 分配 asset ID — extend 进来的 xyz 资产被错配为主 DEX 末尾延续
+        // index (实测 xyz:SNDK 被分配 234+16=250, 超出主 DEX 有效范围) → L1 拒单。
+        // 按官方公式注入正确映射 (docs: Asset IDs):
+        //   builder-deployed perp asset = 100000 + perp_dex_index * 10000 + index_in_meta
+        // 主网 xyz dex_index=1 → xyz:SNDK = 110016; 主 DEX 键 (0..233) 不受影响。
+        if !xyz_universe.is_empty() {
+            let dex_index = resolve_perp_dex_index(&http, config.info_url(), "xyz").await;
+            let n = apply_builder_dex_asset_ids(&mut exchange.coin_to_asset, dex_index, &xyz_universe);
+            println!(
+                "[HL Client] Corrected {} xyz asset IDs via builder-dex formula (dex_index={}, e.g. xyz:SNDK -> {})",
+                n,
+                dex_index,
+                100_000u32 + dex_index * 10_000 + 16
+            );
+        }
+
+        let exchange = Arc::new(exchange);
 
         let ws_mids = Arc::new(tokio::sync::RwLock::new(HashMap::new()));
         let last_ws_ts_ms = Arc::new(std::sync::atomic::AtomicU64::new(0));
@@ -264,6 +377,14 @@ impl HlClient {
             }
         });
 
+        // 动态解析全部 HIP-3 DEX 名 (替代硬编码 ["xyz"])
+        let perp_dex_names = resolve_perp_dex_names(&http, config.info_url()).await;
+        println!(
+            "[HL Client] Resolved {} HIP-3 DEX(s) for position aggregation: {:?}",
+            perp_dex_names.len(),
+            perp_dex_names
+        );
+
         Ok(Self {
             config,
             info,
@@ -272,6 +393,7 @@ impl HlClient {
             ws_mids,
             last_ws_ts_ms,
             mids_watch_tx,
+            perp_dex_names,
         })
     }
 
@@ -288,7 +410,10 @@ impl HlClient {
             .await
             .map_err(|e| anyhow!("Failed to get user state for {master}: {:?}", e))?;
 
-        let mut account_val: f64 = user_state
+        // 统一账户真实权益 = 现货 USDC total (已实证含全部 DEX 浮盈)。旧实现只在主
+        // DEX<=0 时才用 spot, 主 DEX 一旦有仓就会漏掉 xyz 的保证金与浮亏。
+        // 主 DEX 的 margin_summary (各 perp DEX 独立计, 只代表主 DEX)
+        let main_dex_val: f64 = user_state
             .margin_summary
             .account_value
             .parse()
@@ -309,22 +434,29 @@ impl HlClient {
             .parse()
             .unwrap_or(0.0);
         let mut withdrawable: f64 = user_state.withdrawable.parse().unwrap_or(0.0);
-
-        // DEC-20260915-02: Under portfolio margin, spotClearinghouseState is source of truth if perps <= 0
-        if account_val <= 0.0 {
-            if let Ok(token_balances) = self.info.user_token_balances(master).await {
-                for b in token_balances.balances {
-                    if b.coin == "USDC" {
-                        let total: f64 = b.total.parse().unwrap_or(0.0);
-                        let hold: f64 = b.hold.parse().unwrap_or(0.0);
-                        if total > 0.0 {
-                            account_val = total;
-                            withdrawable = (total - hold).max(0.0);
-                            break;
-                        }
+        let mut account_val = main_dex_val;
+        let mut spot_applied = false;
+        if let Ok(token_balances) = self.info.user_token_balances(master).await {
+            for b in token_balances.balances {
+                if b.coin == "USDC" {
+                    let total: f64 = b.total.parse().unwrap_or(0.0);
+                    let hold: f64 = b.hold.parse().unwrap_or(0.0);
+                    if total > 0.0 {
+                        account_val = total;
+                        withdrawable = (total - hold).max(0.0);
+                        spot_applied = true;
+                        break;
                     }
                 }
             }
+        }
+        if !spot_applied && main_dex_val > 0.0 {
+            // spot 查询失败但主 DEX 有值: 保留主 DEX 值, 但提示口径不完整
+            eprintln!(
+                "[HL Client] WARN: 现货 USDC 不可得, equity 退回主 DEX 值 {:.4} \
+                 (可能漏掉 HIP-3 DEX 的保证金与浮亏)",
+                main_dex_val
+            );
         }
 
         Ok(HlEquity {
@@ -338,72 +470,146 @@ impl HlClient {
     }
 
     pub async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+        // P0 修复 (): SDK 0.6.0 的 user_state 不支持 dex 参数,
+        // xyz DEX 持仓完全不可见 → 引擎失明 + reconcile_external_closes 误判清键。
+        // 手动聚合主 DEX + xyz 两次 clearinghouseState 查询 (与 Python broker
+        // _get_user_state(dex) 多 DEX 轮询同源)。
+        // 注意: type 必须为 "clearinghouseState" (小写 h — camelCase 拼写被 API 422 拒绝;
+        // 官方文档与实现不一致, Rust SDK 与 Python 自研客户端均用小写 h)。
         let master = self.config.master_address;
-        let user_state = self
-            .info
-            .user_state(master)
-            .await
-            .map_err(|e| anyhow!("Failed to query positions for {master}: {:?}", e))?;
-
         let mut positions = Vec::new();
-        for asset_pos in user_state.asset_positions {
-            let pos = asset_pos.position;
-            let size: f64 = pos.szi.parse().unwrap_or(0.0);
-            if size.abs() < 1e-8 {
-                continue;
-            }
-
-            let entry_price = pos
-                .entry_px
-                .as_deref()
-                .and_then(|p| p.parse::<f64>().ok())
-                .and_then(Price::new);
-            let unrealized_pnl: f64 = pos.unrealized_pnl.parse().unwrap_or(0.0);
-            let return_on_equity: f64 = pos.return_on_equity.parse().unwrap_or(0.0);
-            let liquidation_price = pos
-                .liquidation_px
-                .as_deref()
-                .and_then(|p| p.parse::<f64>().ok())
-                .and_then(Price::new);
-            let margin_used: f64 = pos.margin_used.parse().unwrap_or(0.0);
-
-            positions.push(HlPosition {
-                symbol: Symbol::new(pos.coin),
-                size,
-                entry_price,
-                unrealized_pnl,
-                return_on_equity,
-                liquidation_price,
-                margin_used,
-                max_leverage: pos.max_leverage,
+        // 主 DEX + **全部** HIP-3 DEX (init 时动态解析, 不再硬编码 ["xyz"])
+        let mut dex_list: Vec<Option<&str>> = vec![None];
+        dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
+        for dex in dex_list {
+            let mut payload = serde_json::json!({
+                "type": "clearinghouseState",
+                "user": master,
             });
+            if let Some(d) = dex {
+                payload["dex"] = serde_json::json!(d);
+            }
+            let resp = self.post_with_retry(&payload).await?;
+            if !resp.status().is_success() {
+                anyhow::bail!("clearinghouseState (dex={:?}) returned {}", dex, resp.status());
+            }
+            let state: hyperliquid_rust_sdk::UserStateResponse = resp
+                .json()
+                .await
+                .map_err(|e| anyhow!("Failed to parse clearinghouseState (dex={:?}): {}", dex, e))?;
+            for asset_pos in state.asset_positions {
+                let pos = asset_pos.position;
+                let size: f64 = pos.szi.parse().unwrap_or(0.0);
+                if size.abs() < 1e-8 {
+                    continue;
+                }
+
+                let entry_price = pos
+                    .entry_px
+                    .as_deref()
+                    .and_then(|p| p.parse::<f64>().ok())
+                    .and_then(Price::new);
+                let unrealized_pnl: f64 = pos.unrealized_pnl.parse().unwrap_or(0.0);
+                let return_on_equity: f64 = pos.return_on_equity.parse().unwrap_or(0.0);
+                let liquidation_price = pos
+                    .liquidation_px
+                    .as_deref()
+                    .and_then(|p| p.parse::<f64>().ok())
+                    .and_then(Price::new);
+                let margin_used: f64 = pos.margin_used.parse().unwrap_or(0.0);
+
+                positions.push(HlPosition {
+                    symbol: Symbol::new(from_hl_api_coin(&pos.coin)),
+                    size,
+                    entry_price,
+                    unrealized_pnl,
+                    return_on_equity,
+                    liquidation_price,
+                    margin_used,
+                    max_leverage: pos.max_leverage,
+                });
+            }
         }
 
         Ok(positions)
     }
 
+    /// 全 DEX 聚合挂单 (frontendOpenOrders, 含 trigger 单), 符号归一到引擎内部名。
+    /// 当前无调用方 —— SL 兜底只信 shadow_state 本地键。
     pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
         let master = self.config.master_address;
-        let orders = self
-            .info
-            .open_orders(master)
-            .await
-            .map_err(|e| anyhow!("Failed to query open orders for {master}: {:?}", e))?;
-
         let mut res = Vec::new();
-        for o in orders {
-            let px_f = o.limit_px.parse().unwrap_or(0.0);
-            let sz_f = o.sz.parse().unwrap_or(0.0);
-            if let (Some(limit_px), Some(quantity)) = (Price::new(px_f), Quantity::new(sz_f)) {
-                res.push(HlOpenOrder {
-                    symbol: Symbol::new(o.coin),
-                    oid: o.oid,
-                    limit_px,
-                    quantity,
-                    side: o.side,
-                    timestamp_ms: o.timestamp,
-                });
+        let mut errors = Vec::new();
+
+        let mut dex_list: Vec<Option<&str>> = vec![None];
+        dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
+
+        for dex in dex_list {
+            let mut payload = serde_json::json!({
+                "type": "frontendOpenOrders",
+                "user": master,
+            });
+            if let Some(d) = dex {
+                payload["dex"] = serde_json::json!(d);
             }
+            let resp = match self.post_with_retry(&payload).await {
+                Ok(r) => r,
+                Err(e) => {
+                    errors.push(format!("dex={:?}: {}", dex, e));
+                    continue;
+                }
+            };
+            if !resp.status().is_success() {
+                errors.push(format!("dex={:?}: HTTP {}", dex, resp.status()));
+                continue;
+            }
+            let raw: serde_json::Value = match resp.json().await {
+                Ok(v) => v,
+                Err(e) => {
+                    errors.push(format!("dex={:?}: parse {}", dex, e));
+                    continue;
+                }
+            };
+            let items = match raw.as_array() {
+                Some(a) => a,
+                None => continue,
+            };
+            for o in items {
+                let coin = o.get("coin").and_then(|c| c.as_str()).unwrap_or("");
+                if coin.is_empty() {
+                    continue;
+                }
+                let px_f = o.get("limitPx")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .unwrap_or(0.0);
+                let sz_f = o.get("sz")
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .unwrap_or(0.0);
+                let (limit_px, quantity) = (Price::new(px_f), Quantity::new(sz_f));
+                if let (Some(limit_px), Some(quantity)) = (limit_px, quantity) {
+                    res.push(HlOpenOrder {
+                        // 归一: "xyz:NBIS" → "NBIS"(与引擎内部符号一致)
+                        symbol: Symbol::new(from_hl_api_coin(coin)),
+                        oid: o.get("oid").and_then(|v| v.as_u64()).unwrap_or(0),
+                        limit_px,
+                        quantity,
+                        side: o.get("side")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("")
+                            .to_string(),
+                        timestamp_ms: o.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0),
+                    });
+                }
+            }
+        }
+
+        if res.is_empty() && !errors.is_empty() {
+            anyhow::bail!("frontendOpenOrders 全部 DEX 查询失败: {}", errors.join("; "));
+        }
+        for e in errors {
+            eprintln!("[HL Client] WARN: get_open_orders 部分失败 — {}", e);
         }
         Ok(res)
     }
@@ -464,13 +670,16 @@ impl HlClient {
         let client_order_id = intent.client_order_id;
         let cloid = client_order_id.to_uuid();
 
-        let limit_px = intent
+        // P0 修复 (): xyz DEX K 线价可达 6+ 位有效数字 (如 SNDK 1719.45),
+        // HL 要求限价/触发价 ≤5 位有效数字否则拒单 ("Order has invalid price")。
+        // 统一在订单出口做 5-sig-figs 归一化 (round 到网格点本身恒为合法价)。
+        let limit_px = round_px_5_sig_figs(intent
             .price
             .map(|p| p.as_f64())
             .unwrap_or_else(|| match &intent.kind {
                 OrderKind::Trigger { trigger_px, .. } => trigger_px.as_f64(),
                 _ => 0.0,
-            });
+            }));
 
         let client_order = match intent.kind {
             OrderKind::Limit { tif } => {
@@ -489,7 +698,7 @@ impl HlClient {
                 tpsl,
             } => ClientOrder::Trigger(ClientTrigger {
                 is_market,
-                trigger_px: trigger_px.as_f64(),
+                trigger_px: round_px_5_sig_figs(trigger_px.as_f64()),
                 tpsl,
             }),
         };
@@ -826,5 +1035,85 @@ impl HlClient {
             }
         }
         Err(last_err)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn meta(name: &str) -> hyperliquid_rust_sdk::AssetMeta {
+        hyperliquid_rust_sdk::AssetMeta {
+            name: name.to_string(),
+            sz_decimals: 3,
+        }
+    }
+
+    // P0 回归 (信号未下单事故): builder-dex 资产 ID 公式
+    // SDK enumerate 分配把 extend 进来的 xyz:SNDK 错配为 234+16=250 → L1 拒单;
+    // 注入后必须命中官方公式 100000 + dex_index*10000 + index_in_meta。
+    #[test]
+    fn test_builder_dex_asset_id_formula() {
+        let mut map = HashMap::new();
+        map.insert("BTC".to_string(), 0u32); // 主 DEX (SDK 正确分配)
+        map.insert("xyz:SNDK".to_string(), 250u32); // extend 造成的错误值
+
+        // 构造 17 个 xyz 资产, SNDK 在 index 16 (实测主网序)
+        let universe: Vec<_> = (0..16)
+            .map(|i| meta(&format!("xyz:A{}", i)))
+            .chain(std::iter::once(meta("xyz:SNDK")))
+            .collect();
+
+        let n = apply_builder_dex_asset_ids(&mut map, 1, &universe);
+
+        assert_eq!(n, 17);
+        assert_eq!(map["xyz:SNDK"], 110_016, "官方公式: 100000+1*10000+16");
+        assert_eq!(map["xyz:A0"], 110_000);
+        assert_eq!(map["BTC"], 0, "主 DEX 键严禁被注入覆盖");
+    }
+
+    // dex_index 通用性: 第二个 builder DEX (index 2) 基数应为 120000
+    #[test]
+    fn test_builder_dex_formula_second_dex() {
+        let mut map = HashMap::new();
+        let universe = vec![meta("other:AAA"), meta("other:BBB")];
+        apply_builder_dex_asset_ids(&mut map, 2, &universe);
+        assert_eq!(map["other:AAA"], 120_000);
+        assert_eq!(map["other:BBB"], 120_001);
+    }
+
+    // P0 回归 (invalid price 拒单): 价格 5 位有效数字归一化
+    #[test]
+    fn test_round_px_5_sig_figs() {
+        // 实盘事故价: xyz:SNDK 6 位有效数字 → 必须 round 到网格点
+        assert!((round_px_5_sig_figs(1719.45) - 1719.4).abs() < 1e-9
+            || (round_px_5_sig_figs(1719.45) - 1719.5).abs() < 1e-9,
+            "1719.45 必须归一化到 1719.4 或 1719.5");
+        assert!((round_px_5_sig_figs(1716.85) - 1716.8).abs() < 1e-9
+            || (round_px_5_sig_figs(1716.85) - 1716.9).abs() < 1e-9);
+        // 已是 5 位有效数字的价格保持不变
+        assert!((round_px_5_sig_figs(1719.4) - 1719.4).abs() < 1e-9);
+        assert!((round_px_5_sig_figs(97.0) - 97.0).abs() < 1e-9);
+        assert!((round_px_5_sig_figs(0.12345) - 0.12345).abs() < 1e-12);
+        // 大价格量级: 60604.5 (6位) -> 60605 (5位); 123456 (6位) -> 123460
+        assert!((round_px_5_sig_figs(60604.5) - 60605.0).abs() < 1e-9
+            || (round_px_5_sig_figs(60604.5) - 60604.0).abs() < 1e-9);
+        assert!((round_px_5_sig_figs(123456.0) - 123460.0).abs() < 1e-6);
+        // 边界防御: 非法输入原样返回
+        assert_eq!(round_px_5_sig_figs(0.0), 0.0);
+        assert_eq!(round_px_5_sig_figs(-5.0), -5.0);
+        assert!(round_px_5_sig_figs(f64::NAN).is_nan());
+        // SL 派生价: 1719.45 * 0.97 = 1667.8665 (8位) -> 1667.9
+        assert!((round_px_5_sig_figs(1719.45 * 0.97) - 1667.9).abs() < 1e-9);
+    }
+
+    // P0 回归 (引擎失明事故): xyz 持仓符号归一化
+    #[test]
+    fn test_from_hl_api_coin() {
+        assert_eq!(from_hl_api_coin("xyz:SNDK"), "SNDK");
+        assert_eq!(from_hl_api_coin("xyz:SMSN"), "SAMSUNG", "池内韩股长名归一");
+        assert_eq!(from_hl_api_coin("xyz:SKHX"), "SKHYNIX");
+        assert_eq!(from_hl_api_coin("BTC"), "BTC", "主 DEX 裸名原样");
+        assert_eq!(from_hl_api_coin("xyz:AAPL"), "AAPL");
     }
 }

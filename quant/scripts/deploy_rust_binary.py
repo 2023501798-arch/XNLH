@@ -17,6 +17,10 @@ import time
 HOST = os.environ.get('XNLH_SSH_HOST', 'admin@8.219.7.110')
 PORT = int(os.environ.get('XNLH_SSH_PORT', '2222'))
 KEY = os.path.expanduser(os.environ.get('XNLH_SSH_KEY', '~/.ssh/xnlh-new'))
+# 必须显式传 ProxyCommand: ssh_config 的 Host 块不会自动匹配且端口已失效。
+# 代理端口随客户端变动, 用 XNLH_SSH_PROXY 覆盖。
+SSH_PROXY = os.environ.get(
+    'XNLH_SSH_PROXY', 'nc -X 5 -x 127.0.0.1:7897 %h %p')
 REMOTE_ROOT = '/opt/xnlh'
 REMOTE_BIN_DIR = f'{REMOTE_ROOT}/bin'
 REMOTE_BIN_PATH = f'{REMOTE_BIN_DIR}/xnlh-real'
@@ -34,6 +38,7 @@ LOCAL_SERVICE = os.path.join(ROOT, 'quant', 'xnlh-real.service')
 def get_ssh_cmd(remote_cmd: str, timeout: int = 30):
     return [
         'ssh', '-i', KEY, '-p', str(PORT),
+        '-o', f'ProxyCommand={SSH_PROXY}',
         '-o', 'BatchMode=yes',
         '-o', 'ConnectTimeout=10',
         '-o', 'ServerAliveInterval=15',
@@ -54,6 +59,7 @@ def run_ssh(remote_cmd: str, timeout: int = 30):
 def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 180):
     cmd = [
         'scp', '-C', '-O', '-i', KEY, '-P', str(PORT),
+        '-o', f'ProxyCommand={SSH_PROXY}',
         '-o', 'BatchMode=yes',
         '-o', 'ConnectTimeout=15',
         local_file, f"{HOST}:{remote_dest}"
@@ -117,9 +123,11 @@ def test_connectivity(dry_run: bool = False) -> bool:
 
 def check_remote_safety(dry_run: bool = False):
     print("[3/5] 云端持仓与大盘门禁前置安全核验...")
+# 旧实现读死表 shadow_positions → 恒 0, 持仓警告永不触发。真源 = position_snapshots。
     check_sql = (
         'sqlite3 /opt/xnlh/data/trading_log.db '
-        '"SELECT COUNT(*) FROM shadow_positions WHERE quantity > 0;"'
+        '"SELECT COUNT(*) FROM position_snapshots WHERE ts = '
+        '(SELECT MAX(ts) FROM position_snapshots) AND ABS(size) > 1e-8;"'
     )
     ok, out, err = run_ssh(check_sql)
     if ok:
