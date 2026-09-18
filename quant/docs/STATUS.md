@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-18T01:50:00Z
+updated_utc: 2026-09-19T01:59:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,10 +15,10 @@ related:
 
 # Production Status
 
-## 本轮状态口径（2026-09-18 纯 Rust 生产架构全面收敛确认）
-- **deployed_status**: 2026-09-18 全面完成纯 Rust 生产架构收敛（`PLAN-RUST-CONV-001`）。云端实盘引擎为编译二进制 `/opt/xnlh/bin/xnlh-real`（常驻内存仅 10.4MB，微秒级双轨事件驱动出场风控），运维任务全面由 `/opt/xnlh/bin/xnlh-ops` 接管（breadth/heartbeat/reconcile/rotate）；云端体检 **14/14 PASS**，关键文件 MD5 100% 强一致；旧 Python 生产实盘入口与历史阶段文档全面收口至 `archive/` 归档。
-- **closed_tasks**: T-39~T-53、R02、R06、T-54、T-56~T-66、T-68~T-71、**T-72（生产执行端全量 Rust 单二进制接管）**、**T-74（实盘分频双轨极速风控与 HIP-2 创新区多 DEX 穿透）**、**T-75（tokio-tungstenite 原生双流直连与面板防缓存版本击穿）**、**PLAN-RUST-CONV-001（Rust 运维与选股工具链全面收敛及归档治理）**。
-- **active_production_commit**: `82638f0`（持续与 GitHub main 同步，工作树干净）。
+## 本轮状态口径（2026-09-19 P0 asset ID 修复落地、下单链路全通）
+- **deployed_status**: 2026-09-18 全面完成纯 Rust 生产架构收敛（`PLAN-RUST-CONV-001`）。云端实盘引擎为编译二进制 `/opt/xnlh/bin/xnlh-real`（常驻内存仅 10.4MB，微秒级双轨事件驱动出场风控），运维任务全面由 `/opt/xnlh/bin/xnlh-ops` 接管（breadth/heartbeat/reconcile/rotate）；云端体检 **14/14 PASS**，关键文件 MD5 100% 强一致；旧 Python 生产实盘入口与历史阶段文档全面收口至 `archive/` 归档。**2026-09-18 17:29 UTC 部署 P0 修复二进制**：`apply_builder_dex_asset_ids` 按官方公式（`100000 + dex_index×10000 + i`）在 ExchangeClient 初始化后覆盖注入正确 L1 Asset ID，消除 `Asset 250 is out of range` 拒单，当日 SNDK / NBIS 实盘成功开仓。
+- **closed_tasks**: T-39~T-53、R02、R06、T-54、T-56~T-66、T-68~T-71、**T-72（生产执行端全量 Rust 单二进制接管）**、**T-74（实盘分频双轨极速风控与 HIP-2 创新区多 DEX 穿透）**、**T-75（tokio-tungstenite 原生双流直连与面板防缓存版本击穿）**、**PLAN-RUST-CONV-001（Rust 运维与选股工具链全面收敛及归档治理）**、**P0-asset-id（HIP-3 builder DEX L1 资产 ID 错配修复，下单链路全通）**。
+- **active_production_commit**: `d2d0474`（持续与 GitHub main 同步，工作树干净）。
 - **production_freeze**: 生产撮合与运维全面由 Rust 二进制托管，禁止启动 Python 生产进程。
 - **pending_tasks** (4 条): **P2** — T-55（执行层极端异常分支治理 E01~E04，定档周末）、T-18（ER24 特征离线回填）、T-19（选股评估插件化解耦）；**P3** — T-42（非 KR/US 时区会话扩展）、T-45（真实名义敞口表）、T-46（`event_log` 归档）、T-64（部署重启触发 HL 429 假警）。
 
@@ -87,7 +87,7 @@ related:
 
 ## Gates and Guards
 - breadth_gate: 以 check_breadth.py 判定为准（**2026-09-15 口径修订，DEC-20260915-01**）：有效覆盖前提下，`B >= 45%` 且**相对 7 日内最高 B 回撤 >= 10pp** 且 `B <= 55%` 触发 ON；触发后需先跌破 30%（B_COLD）、再首次回升，次日恢复。30% 是恢复前置条件，非触发条件。周二管线写入引擎镜像。
-- breadth_gate_current: **ON** — 自 2026-09-10 触发起生效（2026-09-15 11:02 UTC 写入引擎镜像），B=32%、7 日内高点 62%、回撤 -29pp，**尚未跌破 30%**（周期最低 31%）→ 实盘**停止新开仓**，持仓止损止盈照常。
+- breadth_gate_current: **OFF** — 2026-09-18 实测：`B=61.43%`，7日内高点 61.43%，回撤 0pp，`state=OFF`，**实盘正常开仓**（当日 SNDK / NBIS 已开仓）。
 - breadth_gate_prev_rule: 原判据为"相对 **7 天前** B 下降 >= 10pp"，在断崖行情下结构性失效（单日跌幅可超过 45~55% 触发区宽度 10pp，"仍在高位"与"跌够 10pp"永不重叠）—— 2026-09-14 三笔做空被反弹止损 **-18.674 USDC** 即该盲区代价。修订依据与 A/B 回测见 DECISIONS.md。
 - holiday_guard: NYSE/NASDAQ + KRX official holidays block new entries
 - liquidity_gate: Spread <= 20bps, top 5 depth >= $2,000, 1000U slippage <= 0.15%
