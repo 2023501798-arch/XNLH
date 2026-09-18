@@ -204,9 +204,10 @@ XNLH/
 四道门禁核验 → verify_universe_gates.py | 实盘vs回测逐笔 → compare_trades.py | Py vs Rust 对账 → compare_rust_py.py
 体检/部署 → healthcheck.py / deploy.py / code_check.py | 面包度复判 → check_breadth.py
 
-=== options-rs / options (期权子系统, 已封存) ===
-封存范围   → options-rs/ (Rust) + options/ (Python 原型): 代码保留在库但未验收、未提交
-使用规则   → 勿引用其回测结论与能力描述, 勿投入实盘; 重启前提 = 先解决真实期权历史数据源
+=== archive/legacy_* (历史退役独立子系统) ===
+归档范围   → archive/legacy_options/ + archive/legacy_options_rs/ (期权原型封存)
+             archive/legacy_dca/ (OKX 定投系统已停用)
+使用规则   → 勿引用其结论与代码, 勿投入生产; 均已移出根目录集中封存
 ```
 
 ## 工作原则

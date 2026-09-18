@@ -34,3 +34,9 @@ XNLH 已全面完成向 **纯 Rust 生产单引擎架构** 的收敛。
 - `BREADTH_GATE_STOCK_PURITY_20260906.md`: 股票纯度与数据源过滤报告
 - `RISK_ENVELOPE_REPORT.md`: 风控包络线分析报告
 - `factor_mining_hl_20260911.md`: 早期 Hyperliquid 因子离线挖掘报告
+- `factor_auth_scan_hl_20260911.md`: 早期 158 因子认证扫描底稿
+- `regime_profile_dual_mode.md`: 动量双模策略市场状态分布底稿
+
+## 4. 历史退役独立子系统 (`archive/legacy_*`)
+- `archive/legacy_dca/`: 早期针对 OKX 平台的合约定投系统（包含定投引擎、回测对比、简易看板，已于 2026-08 停用）。
+- `archive/legacy_options/` & `archive/legacy_options_rs/`: 欧式期权子系统 Python 原型与 Rust 核心（因缺乏真实历史数据源未完成验收，封存归档）。

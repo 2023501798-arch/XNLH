@@ -35,7 +35,6 @@ related:
 | **`ARC-002`** | [XNLH 历史生产代码与过程报告归档](../../archive/README.md) | `archive/README.md` | `standard` | `active` | `2026-09-18` |
 | **`MOD-001`** | [quant 顶层模块与子系统导航](../../quant/README.md) | `quant/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-002`** | [核心实盘交易引擎与风控子系统](../../quant/trading/README.md) | `quant/trading/README.md` | `module` | `active` | `2026-09-11` |
-| **`MOD-003`** | [即插即用量化因子开发指南](../../quant/trading/factors/README.md) | `quant/trading/factors/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-004`** | [策略—资产适配选股与自适应池轮换](../../quant/universe/README.md) | `quant/universe/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-005`** | [高保真永续合约回测引擎与对账体系](../../quant/backtest/README.md) | `quant/backtest/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-006`** | [实时作战监控面板 (terminal_v6)](../../quant/dashboard/README.md) | `quant/dashboard/README.md` | `module` | `active` | `2026-09-11` |
@@ -43,6 +42,6 @@ related:
 | **`MOD-008`** | [Hyperliquid 去中心化 L1 子系统架构手册](../../quant/hl/README.md) | `quant/hl/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-009`** | [独立量化策略与因子研发沙盒](../../quant/research/README.md) | `quant/research/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-010`** | [Rust 孪生高性能量化超算核心](../../quant-rs/README.md) | `quant-rs/README.md` | `module` | `active` | `2026-09-11` |
-| **`MOD-011`** | [欧式期权量化子项目手册](../../options/README.md) | `options/README.md` | `module` | `active` | `2026-08-20` |
-| **`MOD-012`** | [OKX 永续合约定投系统手册](../../dca/README.md) | `dca/README.md` | `module` | `active` | `2026-08-20` |
+| **`MOD-011`** | [欧式期权量化子项目手册 (归档)](../../archive/legacy_options/README.md) | `archive/legacy_options/README.md` | `module` | `archived` | `2026-09-18` |
+| **`MOD-012`** | [OKX 永续合约定投系统手册 (归档)](../../archive/legacy_dca/README.md) | `archive/legacy_dca/README.md` | `module` | `archived` | `2026-09-18` |
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |

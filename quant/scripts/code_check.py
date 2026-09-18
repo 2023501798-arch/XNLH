@@ -59,13 +59,13 @@ def check_f821():
     if not os.path.exists(venv_ruff):
         venv_ruff = os.path.join(ROOT, '.venv', 'bin', 'ruff')
     if os.path.exists(venv_ruff):
-        cmd = '"' + venv_ruff + '" check --select F821 --exclude archive,.venv,node_modules quant dca'
+        cmd = '"' + venv_ruff + '" check --select F821 --exclude archive,.venv,node_modules quant'
         ok, out = sh(cmd)
         bad = [l for l in out.splitlines() if 'F821' in l]
         detail = (str(len(bad)) + ' undefined' + ('; ' + str(bad[:2]) if bad else '')) if bad else 'all clean'
         record('F821', ok and not bad, detail)
         return
-    ok, out = sh(f'"{sys.executable}" -m ruff check --select F821 --exclude archive,.venv,node_modules quant dca')
+    ok, out = sh(f'"{sys.executable}" -m ruff check --select F821 --exclude archive,.venv,node_modules quant')
     if 'No module named' in out:
         record('F821', False, 'ruff 不可用 — 请 pip install ruff (本检查不允许静默跳过)')
         return
