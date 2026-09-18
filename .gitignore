@@ -10,8 +10,10 @@ __pycache__/
 *.pyc
 .pytest_cache/
 
-# Logs
+# Logs & Reports
 *.log
+logs/
+reports/
 
 # Data (large files)
 *.db
