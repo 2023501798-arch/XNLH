@@ -26,7 +26,7 @@ from trading.db import get_db_path  # noqa: E402
 from data.market_store import get_latest_bars  # noqa: E402  # P# 修复 (2026-08-22 回炉): OHLCV 读取收口 market_store
 
 STATE_FILE = os.path.join(os.path.dirname(get_db_path('t.db')), 'real_heartbeat_state.json')
-BAR_MAX_AGE_MIN = 90
+BAR_MAX_AGE_MIN = 150  # 60m 跨度 + 60m 下根收盘 + 30m 容差 (防整点后半段假警)
 EQUITY_MAX_AGE_MIN = 10
 FAIL_THRESHOLD = 3
 ALERT_COOLDOWN_S = 900

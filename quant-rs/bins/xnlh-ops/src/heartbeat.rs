@@ -6,7 +6,9 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-pub const BAR_MAX_AGE_MIN: f64 = 90.0;
+/// 1H K 线容差: 60 分钟(K 线自身跨度) + 60 分钟(等待下根收盘) + 30 分钟(网络重试与调度容差) = 150 分钟。
+/// 原 90 分钟在每小时后半段 (:35~:55) 会将上一小时合规 K 线误判为 stale 导致假警。
+pub const BAR_MAX_AGE_MIN: f64 = 150.0;
 pub const EQUITY_MAX_AGE_MIN: f64 = 10.0;
 #[allow(dead_code)]
 pub const DEFAULT_FAIL_THRESHOLD: u32 = 3;
@@ -495,8 +497,8 @@ mod tests {
         let probs_ok = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
         assert!(probs_ok.is_empty(), "新鲜数据应无告警: {:?}", probs_ok);
 
-        // 3. 数据陈旧 (K 线 > 90min, equity > 10min)
-        let later = now + chrono::Duration::minutes(100);
+        // 3. 数据陈旧 (K 线 > 150min, equity > 10min)
+        let later = now + chrono::Duration::minutes(160);
         let probs_stale = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], later);
         assert_eq!(probs_stale.len(), 2);
         assert!(probs_stale[0].contains("bar stale"));
