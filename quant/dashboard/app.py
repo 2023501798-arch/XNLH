@@ -1324,12 +1324,14 @@ def api_engine_config():
         dm = DrawdownMonitor()
         exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
         exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
+        account_address = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
         return jsonify({
             'version': cfg.get('version'),
             'factor': cfg.get('factor', 'dual_mode_1h'),
             'factor_display': (cfg.get('factor_display', '') or cfg.get('factor', 'momentum_breakout')),
             'exchange': exchange_type,
             'exchange_badge': exchange_label,
+            'account_address': account_address,
             'factor_params': cfg.get('factor_params', {}),
             'risk_params': cfg.get('risk_params', {}),
             'universe': cfg.get('universe', []),

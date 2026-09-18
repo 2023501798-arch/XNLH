@@ -159,10 +159,23 @@ async function fetchPool() {
   if (d && !d.error) DATA.pool = d;
 }
 
+let _hlWebDataSubscribed = false;
+
 // v6.3 (2026-08-23): 引擎运行配置 — 策略参数/风控阈值随引擎装载真相
 async function fetchConfig() {
   const d = await api('/api/engine_config');
-  if (d && !d.error) DATA.config = d;
+  if (d && !d.error) {
+    DATA.config = d;
+    if (d.account_address && _liveWsObj && _liveWsObj.readyState === WebSocket.OPEN && !_hlWebDataSubscribed) {
+      try {
+        _liveWsObj.send(JSON.stringify({
+          method: 'subscribe',
+          subscription: { type: 'webData2', user: d.account_address }
+        }));
+        _hlWebDataSubscribed = true;
+      } catch (e) {}
+    }
+  }
 }
 
 function renderPool() {
@@ -914,8 +927,31 @@ function renderStats() {
 // =====================
 // RENDER: Equity (dynamic, with flash)
 // =====================
+function computeLiveDynamicEquity() {
+  if (DATA.equity == null) return null;
+  if (!DATA.positions || Object.keys(DATA.positions).length === 0) {
+    return DATA.equity;
+  }
+  let deltaPnl = 0;
+  let hasValidPos = false;
+  for (const sym in DATA.positions) {
+    const pos = DATA.positions[sym];
+    const qty = parseFloat(pos.quantity) || 0;
+    const entryPx = parseFloat(pos.entry_price) || 0;
+    const curPx = parseFloat(pos.current_price) || entryPx;
+    if (qty > 0 && entryPx > 0) {
+      hasValidPos = true;
+      const side = pos.side || 'long';
+      const livePnl = (side === 'long') ? (curPx - entryPx) * qty : (entryPx - curPx) * qty;
+      const snapshotPnl = parseFloat(pos.pnl) || 0;
+      deltaPnl += (livePnl - snapshotPnl);
+    }
+  }
+  return hasValidPos ? (DATA.equity + deltaPnl) : DATA.equity;
+}
+
 function renderEquity() {
-  const eq = DATA.equity;
+  const eq = computeLiveDynamicEquity();
   const base = DATA.baseCapital;
   if (eq == null || base == null) return;
   const pnlPct = base > 0 ? ((eq / base - 1) * 100) : 0;
@@ -1542,6 +1578,7 @@ function startLiveWS() {
     if (wsEl) wsEl.className = 'svc-dot off';
     if (_hlPingInterval) { clearInterval(_hlPingInterval); _hlPingInterval = null; }
     _liveWsStarted = false;
+    _hlWebDataSubscribed = false;
     _liveWsObj = null;
     if (_hlReconnectTimer) clearTimeout(_hlReconnectTimer);
     _hlReconnectTimer = setTimeout(() => {
@@ -1587,6 +1624,10 @@ function startLiveWS() {
       try {
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
+        if (DATA.config && DATA.config.account_address) {
+          _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address } }));
+          _hlWebDataSubscribed = true;
+        }
       } catch (e) {}
       // Hyperliquid 应用层心跳保活: 每 20s 发送 {"method": "ping"}，防止 CloudFront 网关 50s 空闲超时掐断连接
       if (_hlPingInterval) clearInterval(_hlPingInterval);
@@ -1600,6 +1641,17 @@ function startLiveWS() {
       try {
         const d = JSON.parse(ev.data);
         if (d && d.channel === 'pong') {
+          return;
+        }
+        if (d && d.channel === 'webData2' && d.data) {
+          const cs = d.data.clearinghouseState;
+          if (cs && cs.marginSummary && cs.marginSummary.accountValue) {
+            const accVal = parseFloat(cs.marginSummary.accountValue);
+            if (Number.isFinite(accVal) && accVal > 0) {
+              DATA.equity = accVal;
+              renderEquity();
+            }
+          }
           return;
         }
         if (d && d.channel === 'allMids' && d.data && d.data.mids) {
