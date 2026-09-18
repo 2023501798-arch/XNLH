@@ -38,7 +38,7 @@ related:
 |------|------|-----------|------|:---|
 | `xnlh-real` | **active** (实盘运行) | 双轨 (2s极速风控 / UTC整点入场) | 交易撮合与风控主引擎 (Rust 单二进制 / 自适应池驱动) | `python quant/scripts/healthcheck.py --quick` |
 | `xnlh-dashboard` | **active** (监控面板) | 端口 5002 | Web 作战面板 (terminal_v6 动态渲染) | 访问 `http://8.219.7.110:5002` |
-| `xnlh-market-collector` | **active** (高频采集) | 1Hz 轮询 (20 标的) | L2 盘口深度与成交采集 (14天 TTL 自动清理) | `python quant/scripts/sync_market_data.py --summary` |
+| `xnlh-market-collector` | **active** (高频采集) | **5s 轮询** (20 标的, 5 档) | L2 盘口深度与成交采集 (14天 TTL 自动清理) | `python quant/scripts/sync_market_data.py --summary` |
 | `oi-monitor` | 已弃用 | — | OI 监控 (已永久封存归档) | — |
 | `dca` | 已停 | — | DCA 定投 (已停止) | — |
 
@@ -97,7 +97,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 | trading_log.db | **实盘唯一运行账本** — 交易/信号/持仓/权益/池/条件单 + shadow_state KV | `data/trading_log.db` |
 | universe.db | 选股事实源 — symbols / rolling_eval / asset_scores / context_features / kv / daily_reports | `universe/universe.db` |
 | binance_tradifi.db | 币安历史归档 (09-14 分库迁出; **只读参考, 严禁混入生产**) | `data/binance_tradifi.db` |
-| market_summary.db | 1Hz L2 深度 1 分钟聚合 (collector → sync_market_data.py) | `data/market_summary.db` |
+| market_summary.db | 5s L2 深度 1 分钟聚合 (collector → sync_market_data.py) | `data/market_summary.db` |
 | shadow_ledger.db | Shadow 账本 (离线脚本 `shadow_breakout.py` 按需生成; 未生成即未启用) | `data/shadow_ledger.db` |
 | stock_perp.db | **已退役** — 币安时代选股库, 冻结于 2026-09-08; DATA 门禁已切至 `hyperliquid_1h.db` (T-29), 残留引用仅 session_detect / 面板 / 投研沙盒 | `data/stock_perp.db` |
 

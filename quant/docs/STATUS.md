@@ -32,7 +32,7 @@ related:
 ## Baseline（生产运行基线）
 - previously_recorded_code_commit: 107fbe4 (历史生产记录；实际线上 commit 待查询)
 - production_freeze: 历史冻结声明待重新核验；本地已有未发布整改，不宣称生产无 P1
-- market_collector: xnlh-market-collector 云端活跃运行 (20 只活跃标的 1Hz L2 深度, 14 天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
+- market_collector: xnlh-market-collector 云端活跃运行 (20 只活跃标的 **5s** L2 深度, 14 天 TTL, 本地 sync_market_data.py 分钟级 SQLite 聚合)
 - factor: dual_mode_1h
 - exit_preset: BREAKOUT_V20 (Plan C: be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fixed_sl=0.03, take_profit=0.08, max_hold=3)
 - leverage: 2.0x (CROSS)
