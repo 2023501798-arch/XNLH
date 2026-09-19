@@ -695,6 +695,32 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
         ok!("未熔断");
     }
 
+    // 持仓快照: 引擎每周期写 (空仓也写 __FLAT__), 30 秒节流 —— 比 equity 更敏感的停摆指标
+    let last_snap: Option<String> = conn
+        .query_row("SELECT MAX(ts) FROM position_snapshots", [], |r| r.get(0))
+        .optional()?;
+    match last_snap {
+        Some(ts) => match parse_ts_ms(&ts) {
+            Some(ms) => {
+                let age_min = (chrono::Utc::now().timestamp_millis() - ms) as f64 / 60000.0;
+                if age_min > 3.0 {
+                    warn!("持仓快照已 {} 分钟未更新 (引擎可能停摆)", age_min as i64);
+                    problems += 1;
+                } else {
+                    ok!("持仓快照 {} 分钟前更新", age_min as i64);
+                }
+            }
+            None => {
+                warn!("持仓快照时间戳无法解析: {}", ts);
+                problems += 1;
+            }
+        },
+        None => {
+            warn!("position_snapshots 无数据 (引擎从未写入过)");
+            problems += 1;
+        }
+    }
+
     let last_eq: Option<String> = conn
         .query_row("SELECT MAX(ts) FROM equity", [], |r| r.get(0))
         .optional()?;
