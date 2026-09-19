@@ -1312,3 +1312,19 @@ related:
 - **纪律（修正）**: 新加 `position_snapshots` 读取方时仍需带时效窗口 —— 它的语义是"引擎是否还在写"，不是"持仓是否为零"。
 - **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant-rs/bins/xnlh-real/src/db.rs`, `quant/docs/TASK_BOARD.md`。
 
+### [DEC-20260919-03] 选股链路归属 Python —— Rust rotate 撤出生产 cron
+
+- **决策时间**: 2026-09-19 (UTC)
+- **背景**: Rust 选股收敛（PLAN-RUST-CONV-001 Phase 2）已把 `xnlh-ops rotate` 接入云端 cron，但 2026-09-19 深度审计发现**两侧选池标准根本不等价**:
+  - **Rust = 纯排名制**: `eligible` 只过滤 DECAY/QUARANTINE 状态，然后 `take(production_pool_size)`；降级也只看"是否跌出 Top5"。
+  - **Python = 绝对门槛制**（`config.py:54 GATES`）: QUALIFIED→SHADOW 需 `final_score ≥ 50` 连续 2 次；SHADOW→PRODUCTION 需 `≥ 65` 连续 3 次 + 无重大 decay；PRODUCTION→DECAY 需 `< 45` 连续 2 次 **且** 30D+60D 双恶化。
+  - **后果**: 负期望标的只要 L_score 相对靠前就**永远赖在 PRODUCTION**。实测池内 `KORU`（`EXP30D = -1.00%`, `final_score = 12.9`）与 `SAMSUNG`（`-0.10%`, `19.7`）按 Python 门槛早该降级，却被 Rust 的排名制留在池中 → **持续贡献负收益**。
+- **为何不直接对齐门槛**: `final_score = quality_score × confidence`，而 `confidence` 因"交易数不足"打 **0.6 折** → 全宇宙最高 `final_score` 仅 **49.8**，**够不着 65 的晋升门槛**。严格对齐会让目标池萎缩至空，而空池触发引擎 `fail-closed` 拒绝启动（`pool.load_symbols` 显式 Err）。
+- **决策**:
+  1. **选股整条链路（数据管线 + 状态机 + 写池）全部由 Python `run_daily` 承担**，crontab 恢复完整调用（去掉本轮临时加的 `--data-only`）；
+  2. **`xnlh-ops rotate` 从云端 cron 撤下**（二进制保留，不再进生产链路）；
+  3. 本轮为 Rust 补的 `sync_pool_symbols`（写池）与 `run_daily --data-only` **保留但不使用** —— 若将来重启 Rust 选股收敛，这两块是已完成的地基；
+  4. 引擎侧**池子热更新**（每整点检测 `fresh_pool != active_pool`）保持，Python 写完池后引擎自动装载，无需重启。
+- **边界**: 选股属**研究/决策**性质，不碰交易执行 —— 与 AGENTS.md「Python 限研究、只读监控、同源验证」的定位一致；Rust 仍独占**交易执行 + 运维工具**。
+- **影响**: `quant/universe/run_daily.py`, 云端 crontab, `quant-rs/bins/xnlh-ops/src/main.rs`（保留备用）, `quant/docs/TASK_BOARD.md`。
+
