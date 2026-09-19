@@ -25,6 +25,10 @@ const FULL_DEX_SCAN_SECS: u64 = 30;
 /// 持仓结果缓存秒数。1s 主循环下即使只查 2 个 DEX 也是 120 次/分钟, 实测触发 CloudFront 429;
 /// 429 后又退避重试, 形成"失败→重试→更多请求"的雪崩。缓存后降到 ~40 次/分钟。
 const POSITION_CACHE_SECS: u64 = 3;
+/// 权益缓存秒数。`get_equity` 内部要发**两次**请求 (`user_state` + `user_token_balances`),
+/// 主循环 1s 一次 = **120 次/分钟** —— 与持仓查询叠加后再次触发 429。
+/// 权益用于回撤/熔断判定, 5 秒粒度足够 (非高频交易场景)。
+const EQUITY_CACHE_SECS: u64 = 5;
 
 #[derive(Serialize)]
 struct CandleReqBody<'a> {
@@ -219,6 +223,7 @@ pub struct HlClient {
     last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
     /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
     position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
+    equity_cache: std::sync::Mutex<Option<(std::time::Instant, HlEquity)>>,
     /// 上次 get_positions 是否有 DEX 查询失败 — 持仓视图不完整时必须拒绝开仓
     positions_degraded: std::sync::Mutex<bool>,
 }
@@ -410,6 +415,7 @@ impl HlClient {
             active_dexs: std::sync::Mutex::new(Vec::new()),
             last_full_dex_scan: std::sync::Mutex::new(None),
             position_cache: std::sync::Mutex::new(None),
+            equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
         })
     }
@@ -420,6 +426,17 @@ impl HlClient {
     }
 
     pub async fn get_equity(&self) -> Result<HlEquity> {
+        // 缓存命中直接返回 —— 见 EQUITY_CACHE_SECS: 本函数每次发 2 个请求,
+        // 主循环 1s 一次即 120 次/分钟, 是与持仓查询叠加触发 429 的主因。
+        {
+            let cache = self.equity_cache.lock().unwrap();
+            if let Some((t, cached)) = cache.as_ref() {
+                if t.elapsed() < Duration::from_secs(EQUITY_CACHE_SECS) {
+                    return Ok(cached.clone());
+                }
+            }
+        }
+
         let master = self.config.master_address;
         let user_state = self
             .info
@@ -476,14 +493,18 @@ impl HlClient {
             );
         }
 
-        Ok(HlEquity {
+        let equity = HlEquity {
             account_value: account_val,
             total_margin_used,
             total_ntl_pos,
             total_raw_usd,
             withdrawable,
             updated_at: Utc::now(),
-        })
+        };
+        // 仅成功路径写缓存 (失败不缓存, 下轮重试)
+        *self.equity_cache.lock().unwrap() =
+            Some((std::time::Instant::now(), equity.clone()));
+        Ok(equity)
     }
 
     pub async fn get_positions(&self) -> Result<Vec<HlPosition>> {
