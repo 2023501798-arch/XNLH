@@ -203,7 +203,54 @@ quant-rs/          Rust 生产 —— 引擎 + 运维工具
 | 4 | 止损滑点缓冲 2% | `broker.py:689`（T-23 补丁）| 2026-09-19 |
 | 5 | **休市门禁 Holiday Guard** | `engine.py:1094`（2026-09-04）| 2026-09-19 |
 
-## 7. 自查方法（复用本表）
+## 7. 未实现清单（2026-09-19 扫描）
+
+### 7.1 真缺失 — 有实际风险
+
+| 项 | Python 权威位置 | 风险 | 状态 |
+|:---|:---|:---|:---|
+| **未注资时代重置** | `drawdown_monitor.py:170` `apply_fresh_start` | **账户清零后重入金 → peak 基线残留 → 新资金 < 旧峰值×90% → 每周期秒触发熔断（12h 冷却一过即复发）→ "系统活着但永远不下单"** | ❌ **未实现** |
+| 休市门禁 Holiday Guard | `engine.py:1094` | 周末/假日开仓，盘口极薄 | ✅ 2026-09-19 已补 |
+| 止损滑点缓冲 2% | `broker.py:689`（T-23）| 跳空被 IOC 杀单，仓位裸奔 | ✅ 2026-09-19 已补 |
+
+**`apply_fresh_start` 的完整语义**（Python 原文注释）:
+
+> 旧资金时代的 `peak_equity` 若跨清零残留, 会造成两类"信号出现但永不下单":
+> a) 零权益周期: `drawdown_pct = peak/peak = 100% > 10%` → 当场熔断;
+> b) 重入金后: 新资金 < 旧峰值×90% → 每周期秒触发熔断 (12h 冷却一过即复发)。
+> 权益为 0 时无仓可护, 重置 peak/连亏计数/熔断闩锁**不放松任何在险约束**。
+
+Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), **不重置 peak / 连亏 / 闩锁**。
+
+### 7.2 行为等价但能力较窄 — 低风险
+
+| 项 | Python | Rust | 影响 |
+|:---|:---|:---|:---|
+| 反转模式 | `reversal_mode` 支持 `close_only`(默认) / `full_reverse` | 仅 `close_only`（`ExitKind::Signal` → `OrderPurpose::Reduce`）| 当前配置即 `close_only`, 行为一致; 若将来要反手需补 |
+| 未注资守卫形态 | 独立守卫, `capital <= 0` 时跳过整个信号生成 | `breaker.rs` 内联 `equity <= 0` 拒绝开仓 | 效果等价, 但耦合在熔断器内, 语义不如 Python 清晰 |
+
+### 7.3 已确认「不需移植」
+
+| 项 | 原因 |
+|:---|:---|
+| Preflight Gate | `preflight_gate.py` 已不存在, `preflight_passed` 在 Python 侧无人引用（历史机制）|
+| EOD 强平 | ✅ 已有: `ExitKind::EndOfDay`（`engine.rs:386`）|
+| 出场类型全集 | ✅ 已有: TakeProfit / BreakEven / Trailing / StopLoss / Timeout / Signal / EndOfDay |
+
+### 7.4 未扫描范围（本清单的边界）
+
+以下**尚未逐一对照**，不代表无缺失:
+
+- `health.py`(527 行) 的监控项与 `xnlh-ops heartbeat/doctor` 的逐项对应
+- `shadow_exchange.py`(202 行) 模拟撮合能力
+- `monitor.py`(376 行) 回放分析能力
+- `order_manager.py`(216 行) 订单生命周期细节（重试/超时/幂等）
+- `bar_watch.py`(198 行) K 线哨兵的五重校验
+- `scripts/` 中 12 个对账脚本的覆盖完整性
+
+---
+
+## 8. 自查方法（复用本表）
 
 改 Rust 交易逻辑前，按此三步：
 
