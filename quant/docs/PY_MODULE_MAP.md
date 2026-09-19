@@ -49,7 +49,7 @@ quant-rs/          Rust 生产 —— 引擎 + 运维工具
 | `drawdown_monitor.py` | 278 | 回撤监控 + 熔断 | `breaker.rs` |
 | `event_log.py` | 252 | 事件日志 | ✅ 已移植（#8）|
 | `daily_report.py` | 226 | 日报 | ✅ 已移植（#9）|
-| `pool_bridge.py` | 218 | 池桥接（验收立项）| `xnlh-ops rotate` |
+| `pool_bridge.py` | 218 | 池桥接 | ✅ **生产在用** — `run_daily.step45_bridge` 调用（`xnlh-ops rotate` 已撤出 cron）|
 | `order_manager.py` | 216 | 订单生命周期 | `engine.rs` 内联 |
 | `risk.py` | 215 | 风控控制器 | `breaker.rs` + `config.rs` |
 | `signal_builder.py` | 202 | 信号构建 | `signal-builder` crate |
@@ -234,7 +234,7 @@ Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), 
 | 反转 `full_reverse` | `reversal_mode` 支持 `close_only`(默认)/`full_reverse` | 仅 `close_only`（`ExitKind::Signal` → `OrderPurpose::Reduce`）| 当前配置即 `close_only`, 行为一致 |
 | Alpha 健康监控 | `health.py:128` `check_alpha_health`（IC 阈值 0.10）| 无 | 属研究侧能力, 对应任务板 `[WAIT-SAMPLE]` #11（样本不足）|
 | 信号频率监控 | `health.py:80` `check_signal_frequency`（每标的每日预期 2 次 ±1）| 无 | 检测"数据新鲜但信号长期不出"（策略静默失效）。**非安全关键**（不亏钱, 只是不交易），但值得补 |
-| 轮换成功标记 | `run_daily.py:494` 写 `kv.last_bridge_ok` | 无 | `xnlh-ops rotate` 未写成功标记 → 失去"上次轮换是否成功"的审计线索 |
+| 轮换成功标记 | `run_daily.py:494` 写 `kv.last_bridge_ok` | 无 | ✅ **已消解** — 选股链路回归 Python 后该标记恢复写入（Rust `rotate` 已撤出 cron）|
 | 信号分布监控 | `health.py:207` `check_signal_distribution` | 无 | 同上, 观测性能力非风控 |
 | 未注资守卫形态 | 独立守卫, `capital <= 0` 时跳过整个信号生成 | `breaker.rs` 内联 `equity <= 0` 拒绝开仓 | 效果等价, 只是语义不如 Python 清晰 |
 

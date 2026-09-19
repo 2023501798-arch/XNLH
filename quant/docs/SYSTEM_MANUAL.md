@@ -48,7 +48,7 @@ related:
 > ```
 > 数据采集与保鲜已内嵌到 Rust 实盘引擎 `xnlh-real` 的整点事件驱动轨 — 每小时 XX:00:01 精准直连 HL API 拉取当前**活跃池** 5 标的闭合 1H K 线写入 `alpha_os.db`（跟随 `pool_symbols` 表），并完成面包度门禁判定与突破评估，彻底解决数据断流问题。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
-> **自动轮换**: 严格运行在每周二 12:00 UTC，由纯 Rust 二进制 `/opt/xnlh/bin/xnlh-ops rotate` 驱动（AssetScore v2 三层打分、七态慢速状态机收敛、Top 5 生产池安全换防落库）。
+> **自动轮换**: 每周二 12:15 UTC 由 **Python** `quant/universe/run_daily.py` 驱动（数据管线 → AssetScore v2 三层打分 → 七态慢速状态机 → Top 5 生产池安全换防落库）。Rust `xnlh-ops rotate` 已于 2026-09-19 撤出生产 cron（二进制保留作对照，见 `DEC-20260919-03`）。
 > **大盘门禁**: 每日 12:15 UTC 美股盘前由 `/opt/xnlh/bin/xnlh-ops breadth --refresh --write` 自动拉新全宇宙行情并判定落库。
 
 ---
