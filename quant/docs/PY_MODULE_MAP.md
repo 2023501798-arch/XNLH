@@ -251,6 +251,7 @@ Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), 
 | **`_server_rotation_guard.py`** | 2026-09-19 从 crontab **移除**。原逻辑: 查 `kv.last_bridge_ok`（当日戳）→ 有则 `restart xnlh-real` 装载新池。**但 Rust 引擎每整点周期自动检测池子轮换**（`engine.rs:267` `fresh_pool != self.active_pool` → 热更新），不需要重启；且 `last_bridge_ok` 的唯一写入者 `run_daily.py` 已不在 crontab → **09-29 轮换日起会误报**"轮换到期但无选股成功标记"。已移除, 备份在 `/tmp/cron.bak` |
 | `_server_freshness_gate.py` | 仅 `--full` 部署时调用（部署期守卫），非运行时能力 |
 | `order_manager.py` | 生命周期管理已在 `engine.rs` 内联 + `xnlh-ops cancel-all` 覆盖 |
+| **状态转移审计表名** | ✅ 2026-09-19 已修：Rust `update_symbol_state` 原写**不存在的** `state_transitions`（字段名也与 Python 不同），错误被 `let _ =` 吞掉 → 转移记录静默丢失。已对齐 Python `db.py:100/165` 的 `state_log`（补 `from_state`）|
 
 ### 7.4 仍未扫描（本清单的边界）
 
