@@ -1,4 +1,4 @@
-use crate::models::{CancelOutcome, HlEquity, HlPosition, OrderExecutionResult, OrderIntent, OrderOutcome};
+use crate::models::{CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent, OrderOutcome};
 use anyhow::Result;
 use quant_core::{AssetMeta, Bar, ClientOrderId, Price, Symbol};
 use std::collections::HashMap;
@@ -18,6 +18,8 @@ pub trait Broker: Send + Sync {
     async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>>;
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;
     async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId) -> Result<CancelOutcome>;
+    async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
     fn subscribe_mids(&self) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
         None
@@ -51,6 +53,12 @@ impl Broker for crate::client::HlClient {
     }
     async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId) -> Result<CancelOutcome> {
         self.cancel_by_cloid(symbol, cloid).await
+    }
+    async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {
+        self.cancel_by_oid(symbol, oid).await
+    }
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        self.get_open_orders().await
     }
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
         self.update_leverage(symbol, leverage, is_cross).await
@@ -120,6 +128,14 @@ impl Broker for NullBroker {
 
     async fn cancel_by_cloid(&self, _symbol: &Symbol, _cloid: ClientOrderId) -> Result<CancelOutcome> {
         Ok(CancelOutcome::Cancelled)
+    }
+
+    async fn cancel_by_oid(&self, _symbol: &Symbol, _oid: u64) -> Result<CancelOutcome> {
+        Ok(CancelOutcome::Cancelled)
+    }
+
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        Ok(Vec::new())
     }
 
     async fn update_leverage(&self, _symbol: &Symbol, _leverage: u32, _is_cross: bool) -> Result<()> {

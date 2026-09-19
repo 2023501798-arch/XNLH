@@ -31,6 +31,11 @@ pub struct HlOpenOrder {
     pub quantity: Quantity,
     pub side: String,
     pub timestamp_ms: u64,
+    /// 条件单 (Stop/TP) 才有; 普通限价单为 false
+    pub is_trigger: bool,
+    /// 条件单类型: "sl" / "tp"
+    pub tpsl: Option<String>,
+    pub reduce_only: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

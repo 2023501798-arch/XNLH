@@ -857,6 +857,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             return;
         }
 
+        // 挂新单前先向交易所清掉该标的的残留 SL — 不依赖本地 sl_cloid 键,
+        // 否则键一旦丢失 (崩溃/清理顺序竞态) 那张单就永远清不掉, 成为孤儿单
+        self.cancel_stale_sl_orders(sym).await;
+
         // 每次挂设生成全新 cloid (与开仓时刻绑定), 换防时先挂新再撤旧 (E03 防裸奔)
         let sl_trade_id = TradeId::new(&format!("SLD_{}_{}", sym, now.format("%Y%m%d_%H%M%S_%f")));
         let cloid = ClientOrderId::derive(&sl_trade_id, OrderPurpose::StopLoss, 1);
@@ -894,6 +898,27 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 
     /// 撤销交易所侧 SL 触发单并清理状态键 (幂等: AlreadyGone 视为成功)
+    /// 撤掉该标的在交易所的全部残留 SL 条件单 (按交易所实况, 不看本地键)。
+    /// 查询失败时不撤 —— 宁可留一张旧单, 也不能在查不清时盲撤。
+    async fn cancel_stale_sl_orders(&self, sym: &str) {
+        let orders = match self.broker.get_open_orders().await {
+            Ok(o) => o,
+            Err(e) => {
+                eprintln!("[SL-Guard] Warning: cannot verify open orders for {}, skip stale cleanup: {}", sym, e);
+                return;
+            }
+        };
+        for o in orders {
+            if o.symbol.as_str() != sym || !o.is_trigger || o.tpsl.as_deref() != Some("sl") {
+                continue;
+            }
+            match self.broker.cancel_by_oid(&Symbol::new(sym), o.oid).await {
+                Ok(_) => println!("[SL-Guard] Cancelled stale SL for {} (oid {})", sym, o.oid),
+                Err(e) => eprintln!("[SL-Guard] Warning: failed to cancel stale SL for {} (oid {}): {}", sym, o.oid, e),
+            }
+        }
+    }
+
     async fn cancel_exchange_sl(&mut self, sym: &str) {
         let cloid_hex = get_shadow_str(&self.conn, &format!("sl_cloid_{}", sym));
         if let Some(hex) = &cloid_hex {
