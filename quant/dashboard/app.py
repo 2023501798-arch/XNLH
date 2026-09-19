@@ -129,7 +129,22 @@ def engine_positions():
 
     字段与旧 shadow_positions 兼容: symbol/side/quantity/entry_price/
     entry_time/unrealized_pnl。size 带符号 (正=多)。
+
+    引擎平仓后不再写 position_snapshots, MAX(ts) 停在有仓的最后一刻 —
+    加 5 分钟时效窗口: 超出则认为引擎已清仓/宕机, 返回空。
     """
+    # 先查最新快照的时间戳, 超过 5 分钟视为过期
+    ts_rows = query_db(DB_TRADING, "SELECT MAX(ts) AS max_ts FROM position_snapshots")
+    if not ts_rows or 'error' in ts_rows[0] or not ts_rows[0]['max_ts']:
+        return []
+    try:
+        from datetime import datetime, timezone, timedelta
+        max_ts = datetime.strptime(ts_rows[0]['max_ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        if datetime.now(timezone.utc) - max_ts > timedelta(minutes=5):
+            return []  # 快照已过期 — 引擎未写入新数据 (平仓或宕机)
+    except Exception:
+        return []
+
     rows = query_db(DB_TRADING, """
         SELECT symbol, size, entry_price, mark_price
         FROM position_snapshots
@@ -161,6 +176,7 @@ def engine_positions():
             'unrealized_pnl': (mark - entry) * size,
         })
     return out
+
 
 
 def engine_stop_prices():

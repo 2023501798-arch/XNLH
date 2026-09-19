@@ -1064,6 +1064,34 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.cached_positions.retain(|p| p.symbol.as_str() != sym);
             let _ = self.sl_armed_at.remove(&sym);
         }
+
+        // 反向清扫: 遍历 sl_cloid_* 孤键 (无对应 entry_time_* 且无活跃持仓)
+        // 场景: 引擎崩溃于 entry_time 清除之后、cancel_exchange_sl 调用之前,
+        // 导致 sl_cloid/sl_px 成为永不被 reconcile 遍历到的孤键, SL 单永远挂在交易所。
+        {
+            let mut orphan_stmt = self.conn.prepare(
+                "SELECT key FROM shadow_state WHERE key LIKE 'sl_cloid_%'"
+            )?;
+            let orphan_syms: Vec<String> = orphan_stmt
+                .query_map([], |r| r.get::<_, String>(0))?
+                .filter_map(|k| k.ok())
+                .map(|k| k["sl_cloid_".len()..].to_string())
+                .collect();
+            drop(orphan_stmt);
+
+            for sym in orphan_syms {
+                // 有 entry_time 说明仓位仍被正常追踪, 不管
+                let has_entry = get_shadow_str(&self.conn, &format!("entry_time_{}", sym)).is_some();
+                // 在当前 positions 列表里也不管
+                let is_active = current_positions.iter().any(|p| p.symbol.as_str() == sym);
+                if has_entry || is_active {
+                    continue;
+                }
+                eprintln!("[Reconcile] Orphan sl_cloid found for {} (no entry_time, no active pos) — cancelling and cleaning", sym);
+                self.cancel_exchange_sl(&sym).await;
+            }
+        }
+
         Ok(())
     }
 }
