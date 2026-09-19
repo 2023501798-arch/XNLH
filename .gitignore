@@ -67,3 +67,9 @@ scratch/
 .workbuddy-ai/
 outputs/
 quant/research/lindongbao/data/
+
+# 运行时锁文件 / 编辑器与工具临时产物
+.claude/*.lock
+*.tmp
+*.swp
+.DS_Store
