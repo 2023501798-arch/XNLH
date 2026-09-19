@@ -46,6 +46,11 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
              ts TEXT, symbol TEXT, direction TEXT,
              score REAL, confidence REAL, reason TEXT,
              alpha_name TEXT, status TEXT DEFAULT 'SIGNAL'
+         );
+         CREATE TABLE IF NOT EXISTS signal_context (
+             ts TEXT, symbol TEXT, bar_ts TEXT,
+             o REAL, h REAL, l REAL, c REAL, v REAL,
+             mid REAL, equity REAL, gate TEXT, pool TEXT
          );",
     )?;
     Ok(conn)
@@ -61,6 +66,40 @@ pub struct SignalLogRecord {
     pub reason: String,
     pub alpha_name: String,
     pub status: String,
+}
+
+/// 信号产生瞬间的决策上下文 (借鉴 Python snapshot.py) —
+/// signals 表只存评分与结论, 事后无法回答"当时为什么开这笔"。
+#[derive(Debug, Clone)]
+pub struct SignalContextRecord {
+    pub ts: String,
+    pub symbol: String,
+    pub bar_ts: String,
+    pub o: f64,
+    pub h: f64,
+    pub l: f64,
+    pub c: f64,
+    pub v: f64,
+    pub mid: f64,
+    pub equity: f64,
+    pub gate: String,
+    pub pool: String,
+}
+
+pub fn insert_signal_contexts(conn: &Connection, records: &[SignalContextRecord]) -> Result<()> {
+    if records.is_empty() {
+        return Ok(());
+    }
+    let mut stmt = conn.prepare_cached(
+        "INSERT INTO signal_context (ts, symbol, bar_ts, o, h, l, c, v, mid, equity, gate, pool) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+    )?;
+    for r in records {
+        stmt.execute(params![
+            r.ts, r.symbol, r.bar_ts, r.o, r.h, r.l, r.c, r.v, r.mid, r.equity, r.gate, r.pool
+        ])?;
+    }
+    Ok(())
 }
 
 pub fn insert_signal_records(conn: &Connection, records: &[SignalLogRecord]) -> Result<()> {
@@ -489,6 +528,59 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
     }
     tx.commit()?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod signal_context_tests {
+    use super::*;
+
+    fn ctx_conn() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE signal_context (ts TEXT, symbol TEXT, bar_ts TEXT, o REAL, h REAL, \
+             l REAL, c REAL, v REAL, mid REAL, equity REAL, gate TEXT, pool TEXT);",
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn test_insert_signal_context_roundtrip() {
+        let conn = ctx_conn();
+        let rec = SignalContextRecord {
+            ts: "t".into(),
+            symbol: "NBIS".into(),
+            bar_ts: "b".into(),
+            o: 1.0,
+            h: 2.0,
+            l: 0.5,
+            c: 1.5,
+            v: 100.0,
+            mid: 1.55,
+            equity: 790.0,
+            gate: "ALLOWED".into(),
+            pool: "NBIS,ORCL".into(),
+        };
+        insert_signal_contexts(&conn, &[rec]).unwrap();
+        let (sym, mid, gate): (String, f64, String) = conn
+            .query_row("SELECT symbol, mid, gate FROM signal_context", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(sym, "NBIS");
+        assert!((mid - 1.55).abs() < 1e-9);
+        assert_eq!(gate, "ALLOWED");
+    }
+
+    #[test]
+    fn test_insert_signal_context_empty_is_noop() {
+        let conn = ctx_conn();
+        insert_signal_contexts(&conn, &[]).unwrap();
+        let n: i64 = conn
+            .query_row("SELECT COUNT(*) FROM signal_context", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 0);
+    }
 }
 
 #[cfg(test)]

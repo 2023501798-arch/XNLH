@@ -551,6 +551,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let held_symbols: Vec<String> = current_positions.iter().map(|p| p.symbol.as_str().to_string()).collect();
         let today_period = format!("{}-d", now.format("%Y-%m-%d"));
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
+        let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
 
         for sym in &self.active_pool {
             let symbol = Symbol::new(sym);
@@ -596,7 +597,28 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
 
-            // 触发了开仓信号 (signal == 1)
+            // 触发了开仓信号 (signal == 1) — 先冻结决策上下文, 事后才能回放"为什么开这笔"
+            if let Some(last) = bars.last() {
+                ctx_records.push(db::SignalContextRecord {
+                    ts: now.to_rfc3339(),
+                    symbol: sym.clone(),
+                    bar_ts: last_bar_ts.clone(),
+                    o: last.open,
+                    h: last.high,
+                    l: last.low,
+                    c: last.close,
+                    v: last.volume,
+                    mid: mids.get(sym).map(|p| p.as_f64()).unwrap_or(last.close),
+                    equity,
+                    gate: if gate_allowed {
+                        "ALLOWED".to_string()
+                    } else {
+                        gate_reason.to_string()
+                    },
+                    pool: self.active_pool.join(","),
+                });
+            }
+
             let dir = "LONG".to_string();
 
             // 检查各级拦截门禁
@@ -829,6 +851,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             )).await;
         }
 
+        if let Err(e) = db::insert_signal_contexts(&self.conn, &ctx_records) {
+            eprintln!("[Signal] Failed to insert signal contexts: {}", e);
+        }
         if let Err(e) = db::insert_signal_records(&self.conn, &sig_records) {
             eprintln!("[Signal] Failed to insert signal records: {}", e);
         } else {
