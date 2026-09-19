@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::NaiveDate;
+use chrono::{NaiveDate, Utc};
 use clap::{Parser, Subcommand};
 use rusqlite::{params, Connection, OptionalExtension};
 use std::collections::HashSet;
@@ -846,6 +846,81 @@ async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<
 // ==========================================
 // 子模块 4: 选股状态机与慢速轮换 (Rotate)
 // ==========================================
+/// 把轮换后的目标池写入 `trading_log.db` 的 `pool_symbols` —— 引擎读池的**唯一来源**
+/// (`quant-core::ledger::PoolSymbolRecord::load_active_symbols`)。
+///
+/// 对齐 Python `trading/pool_bridge.py:138 sync_pool`, 关键在**单事务整体重写**:
+/// 旧实现逐标的 commit 后才淘汰, 中途崩溃会残留新旧并集 → 已淘汰标的带旧权重复活交易
+/// (权重总和可超 1.0)。这里 DELETE + 重插 + 行数校验全在一个事务内, 任一步失败即回滚。
+///
+/// 精度字段仅为面板展示 (`app.py` 读 config); **引擎不读它们** ——
+/// Rust 侧从交易所 meta 直接取 (`AssetMeta::new(sz_decimals, ...)`)。
+fn sync_pool_symbols(
+    universe_conn: &Connection,
+    trading_conn: &mut Connection,
+    pool: &[String],
+) -> Result<()> {
+    if pool.is_empty() {
+        anyhow::bail!("目标池为空 — 拒绝写入 (fail-closed, 保留旧池)");
+    }
+    let n = pool.len();
+    let now_str = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+
+    let tx = trading_conn.transaction()?;
+    tx.execute("DELETE FROM pool_symbols", [])?;
+
+    for (i, sym) in pool.iter().enumerate() {
+        // ★ 命名转换: universe.symbols 用 `XYZ-SMSN` 这类带 DEX 前缀的 symbol,
+        // 而 pool_symbols 用的是 base_asset (`SAMSUNG`) —— 两者不只是去前缀,
+        // 还有别名映射 (SMSN→SAMSUNG)。直接写 symbol 会让引擎读到不存在的标的。
+        let (pool_sym, step, min_qty, min_cost, prec): (String, f64, f64, f64, i64) =
+            universe_conn
+                .query_row(
+                    "SELECT COALESCE(base_asset, symbol), COALESCE(step_size,0.01), \
+                     COALESCE(min_qty,0.01), COALESCE(min_cost,10.0), \
+                     COALESCE(price_precision,2) FROM symbols WHERE symbol=?1",
+                    [sym],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                )
+                .unwrap_or_else(|_| {
+                    // 无 base_asset 时退化为去 XYZ- 前缀 (仍优于原样写入)
+                    (
+                        sym.strip_prefix("XYZ-").unwrap_or(sym).to_string(),
+                        0.01,
+                        0.01,
+                        10.0,
+                        2,
+                    )
+                });
+
+        // 权重 1/n, 最后一个补差 (对齐 Python, 避免浮点累加后总和不为 1)
+        let each = (1.0 / n as f64 * 10000.0).round() / 10000.0;
+        let w = if i == n - 1 {
+            ((1.0 - each * (n as f64 - 1.0)) * 10000.0).round() / 10000.0
+        } else {
+            each
+        };
+
+        let cfg = format!(
+            "{{\"min_cost\": {}, \"min_qty\": {}, \"price_precision\": {}, \
+             \"step_size\": {}, \"weight\": {}}}",
+            min_cost, min_qty, prec, step, w
+        );
+        tx.execute(
+            "INSERT INTO pool_symbols (symbol, config, updated_at) VALUES (?1, ?2, ?3)",
+            params![pool_sym, cfg, now_str],
+        )?;
+    }
+
+    let cnt: i64 = tx.query_row("SELECT COUNT(*) FROM pool_symbols", [], |r| r.get(0))?;
+    if cnt != n as i64 {
+        anyhow::bail!("池写入校验失败: 期望 {} 行, 实际 {} — 已回滚", n, cnt);
+    }
+    tx.commit()?;
+    println!("  [Pool] 已写入生产池 {} 个标的 (单事务整体重写): {:?}", n, pool);
+    Ok(())
+}
+
 fn run_rotate(date_opt: Option<String>, force: bool, db_universe_opt: Option<PathBuf>) -> Result<()> {
     let u_path = if let Some(p) = db_universe_opt {
         p
@@ -877,6 +952,14 @@ fn run_rotate(date_opt: Option<String>, force: bool, db_universe_opt: Option<Pat
         println!("  生产池调整 (后): {:?}", rep.production_after);
         println!("  动作明细: {} 项调整", rep.changes.len());
         println!("  状态机收敛: {}", if rep.converged { "✅ 是" } else { "⚠ 否" });
+
+        // 关键: 引擎读池的唯一来源是 pool_symbols。此前 rotate 只更新 universe.symbols
+        // 状态与 kv.last_rotation_date, **从不写 pool_symbols** → 轮换评估跑完但生产池
+        // 永不生效 (14D 轮换名存实亡)。对齐 Python pool_bridge.sync_pool 补齐。
+        let trading_db = detect_data_dir().join("trading_log.db");
+        let mut tconn = Connection::open(&trading_db)
+            .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
+        sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
     } else {
         println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
     }
@@ -943,4 +1026,122 @@ async fn main() -> Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod pool_sync_tests {
+    use super::*;
+
+    /// (symbol, base_asset, step_size, min_qty, min_cost, price_precision)
+    fn setup(universe_rows: &[(&str, &str, f64, f64, f64, i64)]) -> (Connection, Connection) {
+        let u = Connection::open_in_memory().unwrap();
+        u.execute_batch(
+            "CREATE TABLE symbols (symbol TEXT PRIMARY KEY, base_asset TEXT, step_size REAL, \
+             min_qty REAL, min_cost REAL, price_precision INTEGER);",
+        )
+        .unwrap();
+        for (sym, base, step, mq, mc, prec) in universe_rows {
+            u.execute(
+                "INSERT INTO symbols VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                params![sym, base, step, mq, mc, prec],
+            )
+            .unwrap();
+        }
+        let t = Connection::open_in_memory().unwrap();
+        t.execute_batch(
+            "CREATE TABLE pool_symbols (symbol TEXT PRIMARY KEY, config TEXT, updated_at TEXT);",
+        )
+        .unwrap();
+        (u, t)
+    }
+
+    #[test]
+    fn test_sync_pool_converts_xyz_symbol_to_base_asset() {
+        // ★ 关键转换: universe 侧是 `XYZ-SMSN`, pool_symbols 侧必须是 `SAMSUNG`
+        // (不只是去前缀, 还有别名映射)。写错格式引擎会读不到标的。
+        let (u, mut t) = setup(&[
+            ("XYZ-SMSN", "SAMSUNG", 0.001, 0.001, 10.0, 3),
+            ("XYZ-KORU", "KORU", 0.1, 0.1, 10.0, 5),
+        ]);
+        let pool = vec!["XYZ-SMSN".to_string(), "XYZ-KORU".to_string()];
+        sync_pool_symbols(&u, &mut t, &pool).unwrap();
+
+        let syms: Vec<String> = t
+            .prepare("SELECT symbol FROM pool_symbols ORDER BY symbol")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|x| x.unwrap())
+            .collect();
+        assert_eq!(syms, vec!["KORU".to_string(), "SAMSUNG".to_string()]);
+    }
+
+    #[test]
+    fn test_sync_pool_writes_all_with_equal_weights() {
+        let (u, mut t) = setup(&[
+            ("XYZ-NBIS", "NBIS", 0.01, 0.01, 10.0, 4),
+            ("XYZ-ORCL", "ORCL", 0.001, 0.001, 10.0, 3),
+        ]);
+        let pool = vec!["XYZ-NBIS".to_string(), "XYZ-ORCL".to_string()];
+        sync_pool_symbols(&u, &mut t, &pool).unwrap();
+
+        let n: i64 = t
+            .query_row("SELECT COUNT(*) FROM pool_symbols", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n, 2);
+        let cfg: String = t
+            .query_row("SELECT config FROM pool_symbols WHERE symbol='NBIS'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(cfg.contains("\"weight\": 0.5"), "权重应为 1/2, 实得: {}", cfg);
+    }
+
+    #[test]
+    fn test_sync_pool_rewrite_leaves_no_residue() {
+        // P0 回归: Python 注释明载 —— 旧实现逐标的 commit 后才淘汰, 中途崩溃会残留
+        // 新旧并集 → 已淘汰标的带旧权重复活交易 (权重总和可超 1.0)。
+        // 整体重写后必须一行不剩。
+        let (u, mut t) = setup(&[
+            ("XYZ-A", "A", 0.01, 0.01, 10.0, 2),
+            ("XYZ-B", "B", 0.01, 0.01, 10.0, 2),
+            ("XYZ-C", "C", 0.01, 0.01, 10.0, 2),
+            ("XYZ-D", "D", 0.01, 0.01, 10.0, 2),
+            ("XYZ-E", "E", 0.01, 0.01, 10.0, 2),
+        ]);
+        let five: Vec<String> = ["XYZ-A", "XYZ-B", "XYZ-C", "XYZ-D", "XYZ-E"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        sync_pool_symbols(&u, &mut t, &five).unwrap();
+        let n5: i64 = t
+            .query_row("SELECT COUNT(*) FROM pool_symbols", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n5, 5);
+
+        let three: Vec<String> = ["XYZ-A", "XYZ-B", "XYZ-C"]
+            .iter()
+            .map(|s| s.to_string())
+            .collect();
+        sync_pool_symbols(&u, &mut t, &three).unwrap();
+        let n3: i64 = t
+            .query_row("SELECT COUNT(*) FROM pool_symbols", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(n3, 3, "重写后应只剩 3 行");
+        let d: i64 = t
+            .query_row("SELECT COUNT(*) FROM pool_symbols WHERE symbol='D'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(d, 0, "已淘汰标的 D 不得残留");
+    }
+
+    #[test]
+    fn test_sync_pool_rejects_empty_pool() {
+        let (u, mut t) = setup(&[("XYZ-A", "A", 0.01, 0.01, 10.0, 2)]);
+        assert!(
+            sync_pool_symbols(&u, &mut t, &[]).is_err(),
+            "空池必须 fail-closed, 保留旧池"
+        );
+    }
 }
