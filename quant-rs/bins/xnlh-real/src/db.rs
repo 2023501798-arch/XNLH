@@ -26,6 +26,7 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
              notional_pct REAL NOT NULL,
              equity REAL NOT NULL
          );
+         CREATE INDEX IF NOT EXISTS idx_ps_ts ON position_snapshots(ts);
          CREATE TABLE IF NOT EXISTS event_log (
              id INTEGER PRIMARY KEY AUTOINCREMENT,
              event_type TEXT,

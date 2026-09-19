@@ -215,9 +215,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     equity: current_equity,
                 });
             }
-            if !snapshots.is_empty() {
-                let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+            // 空仓也要留一批: 否则 MAX(ts) 停在有仓的最后一批, 消费者读到幽灵持仓。
+            // 此前只靠消费者侧的 5 分钟时效窗口兜底 —— 那样平仓后要等 5 分钟才显示空仓。
+            if snapshots.is_empty() {
+                snapshots.push(db::PositionSnapshot {
+                    ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    symbol: "__FLAT__".to_string(),
+                    size: 0.0,
+                    entry_price: 0.0,
+                    mark_price: 0.0,
+                    notional: 0.0,
+                    notional_pct: 0.0,
+                    equity: current_equity,
+                });
             }
+            let _ = db::insert_position_snapshots(&self.conn, &snapshots);
             let exposure_pct = if current_equity > 0.0 { (total_notional / current_equity) * 100.0 } else { 0.0 };
             let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
 
@@ -520,6 +532,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 同时撤销交易所侧 SL 触发单 (残存触发单会威胁未来重新建仓的同一标的)
                 if !is_partial {
                     let _ = db::clear_position_keys(&self.conn, sym);
+                    // 平仓瞬间补一条空仓快照: 常规快照受 record_equity 30 秒节流,
+                    // 不补的话面板/日报要等最多 30 秒才从"有仓"变"空仓"
+                    let _ = db::insert_position_snapshots(
+                        &self.conn,
+                        &[db::PositionSnapshot {
+                            ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                            symbol: "__FLAT__".to_string(),
+                            size: 0.0,
+                            entry_price: 0.0,
+                            mark_price: 0.0,
+                            notional: 0.0,
+                            notional_pct: 0.0,
+                            equity: get_shadow_float(&self.conn, "capital").unwrap_or(0.0),
+                        }],
+                    );
                     self.cancel_exchange_sl(sym).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
