@@ -63,8 +63,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 3. 设置 2.0x 杠杆
         for sym in &active_pool {
             let symbol = Symbol::new(sym);
+            // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
+            // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
             if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
-                eprintln!("[Engine] Warning: failed to set 2x cross leverage on {}: {}", sym, e);
+                match broker.update_leverage(&symbol, LEVERAGE as u32, false).await {
+                    Ok(()) => println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
+                    Err(e2) => eprintln!(
+                        "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
+                        sym, e, e2
+                    ),
+                }
             }
         }
 
