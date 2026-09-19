@@ -1,7 +1,8 @@
 use anyhow::{Context, Result};
 use chrono::NaiveDate;
 use clap::{Parser, Subcommand};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
+use std::collections::HashSet;
 use std::path::PathBuf;
 
 mod breadth;
@@ -110,6 +111,16 @@ enum Commands {
         /// 真的撤单 (不带则只列不撤)
         #[arg(long)]
         execute: bool,
+    },
+    /// 全面体检: 交易所实况 vs 引擎状态交叉比对 (只读, 不修改任何东西)
+    Doctor {
+        /// 有问题时以非零退出码结束 (供 cron/监控使用)
+        #[arg(long)]
+        strict: bool,
+
+        /// trading_log.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_trading: Option<PathBuf>,
     },
     /// 拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
     Fills {
@@ -395,6 +406,153 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
     Ok(())
 }
 
+/// 只读体检: 交易所实况与引擎状态交叉比对。返回问题数 (0 = 全部正常)。
+/// heartbeat 只看本地 DB 新鲜度, 本命令补上"两边是否一致"这个真正的风险面。
+async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
+    let client = hl_client::HlClient::from_env().await?;
+    let positions = client.get_positions().await?;
+    let orders = client.get_open_orders().await?;
+
+    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let keys_with = |prefix: &str| -> HashSet<String> {
+        let mut out = HashSet::new();
+        if let Ok(mut st) = conn.prepare("SELECT key FROM shadow_state WHERE key LIKE ?1") {
+            let pat = format!("{}%", prefix);
+            if let Ok(rows) = st.query_map([pat], |r| r.get::<_, String>(0)) {
+                for k in rows.flatten() {
+                    out.insert(k[prefix.len()..].to_string());
+                }
+            }
+        }
+        out
+    };
+    let entry_keys = keys_with("entry_time_");
+    let sl_keys = keys_with("sl_cloid_");
+    let live: HashSet<&str> = positions.iter().map(|p| p.symbol.as_str()).collect();
+
+    let mut problems = 0usize;
+
+    println!("[Doctor] ==== 1. 持仓跟踪 ({} 个) ====", positions.len());
+    for p in &positions {
+        let sym = p.symbol.as_str();
+        if entry_keys.contains(sym) {
+            println!("  [OK]   {:<8} 引擎在跟踪", sym);
+        } else {
+            println!("  [WARN] {:<8} 引擎未跟踪 — 出场/保本/记账全部失效", sym);
+            problems += 1;
+        }
+    }
+    for sym in &entry_keys {
+        if !live.contains(sym.as_str()) {
+            println!("  [WARN] {:<8} 引擎仍在跟踪但交易所已无仓", sym);
+            problems += 1;
+        }
+    }
+    if positions.is_empty() && entry_keys.is_empty() {
+        println!("  [OK]   空仓, 无跟踪键");
+    }
+
+    println!("\n[Doctor] ==== 2. 止损保护 ====");
+    for p in &positions {
+        let sym = p.symbol.as_str();
+        let armed = orders.iter().any(|o| {
+            o.symbol.as_str() == sym && o.is_trigger && o.tpsl.as_deref() == Some("sl")
+        });
+        if armed {
+            println!("  [OK]   {:<8} 交易所有 SL 挂单", sym);
+        } else {
+            println!(
+                "  [WARN] {:<8} 交易所无 SL 挂单 (本地键:{}) — 引擎挂掉则裸奔",
+                sym,
+                if sl_keys.contains(sym) { "有" } else { "无" }
+            );
+            problems += 1;
+        }
+    }
+    if positions.is_empty() {
+        println!("  [OK]   空仓, 无需保护");
+    }
+
+    println!("\n[Doctor] ==== 3. 孤儿止损单 ====");
+    let mut found = 0;
+    for o in &orders {
+        if o.is_trigger && o.tpsl.as_deref() == Some("sl") && !live.contains(o.symbol.as_str()) {
+            println!("  [WARN] {:<8} 有 SL 挂单 (oid {}) 但无持仓", o.symbol.as_str(), o.oid);
+            found += 1;
+        }
+    }
+    if found == 0 {
+        println!("  [OK]   无孤儿止损单");
+    } else {
+        problems += found;
+    }
+
+    println!("\n[Doctor] ==== 4. 状态键残留 ====");
+    found = 0;
+    for sym in &sl_keys {
+        if !live.contains(sym.as_str()) {
+            println!("  [WARN] {:<8} 有 sl_cloid 键但无持仓", sym);
+            found += 1;
+        }
+    }
+    if found == 0 {
+        println!("  [OK]   无残留键");
+    } else {
+        problems += found;
+    }
+
+    println!("\n[Doctor] ==== 5. 风控与数据新鲜度 ====");
+    let stopped: String = conn
+        .query_row(
+            "SELECT COALESCE(value,'0') FROM shadow_state WHERE key='kill_switch_stopped'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap_or_else(|_| "0".to_string());
+    if stopped == "1" {
+        let reason: String = conn
+            .query_row(
+                "SELECT COALESCE(value,'') FROM shadow_state WHERE key='kill_switch_reason'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap_or_default();
+        println!("  [WARN] 熔断中: {}", reason);
+        problems += 1;
+    } else {
+        println!("  [OK]   未熔断");
+    }
+
+    let last_eq: Option<String> = conn
+        .query_row("SELECT MAX(ts) FROM equity", [], |r| r.get(0))
+        .optional()?;
+    match last_eq {
+        Some(ts) => match parse_ts_ms(&ts) {
+            Some(ms) => {
+                let age_min = (chrono::Utc::now().timestamp_millis() - ms) as f64 / 60000.0;
+                if age_min > 10.0 {
+                    println!("  [WARN] equity 已 {} 分钟未更新 (引擎可能停摆)", age_min as i64);
+                    problems += 1;
+                } else {
+                    println!("  [OK]   equity {} 分钟前更新", age_min as i64);
+                }
+            }
+            None => {
+                println!("  [WARN] equity 时间戳无法解析: {}", ts);
+                problems += 1;
+            }
+        },
+        None => {
+            println!("  [WARN] equity 表为空");
+            problems += 1;
+        }
+    }
+
+    println!("\n[Doctor] 共发现 {} 个问题", problems);
+    Ok(problems)
+}
+
 /// trades 表的 ts 有两种格式 (Rust 引擎的 "Y-m-d H:M:S" 与旧 Python 的 RFC3339)
 fn parse_ts_ms(s: &str) -> Option<i64> {
     if let Ok(n) = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") {
@@ -538,6 +696,12 @@ async fn main() -> Result<()> {
         }
         Commands::Fills { since_days, tolerance, db_trading } => {
             run_fills(since_days, tolerance, db_trading).await?;
+        }
+        Commands::Doctor { strict, db_trading } => {
+            let problems = run_doctor(db_trading).await?;
+            if strict && problems > 0 {
+                std::process::exit(1);
+            }
         }
     }
     Ok(())
