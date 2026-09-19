@@ -1,7 +1,7 @@
 use crate::config::HlConfig;
 use crate::models::{
-    CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent, OrderKind,
-    OrderOutcome, OrderTif,
+    CancelOutcome, HlEquity, HlFill, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent,
+    OrderKind, OrderOutcome, OrderTif,
 };
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
@@ -550,6 +550,54 @@ impl HlClient {
 
     /// 全 DEX 聚合挂单 (frontendOpenOrders, 含 trigger 单), 符号归一到引擎内部名。
     /// 当前无调用方 —— SL 兜底只信 shadow_state 本地键。
+    /// 成交回报 (对齐 Python broker.fetch_my_trades 的字段契约)。
+    /// since_ms 为 None 时取最近 fills, 否则走 userFillsByTime (入场时间戳过滤)。
+    pub async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<HlFill>> {
+        let master = self.config.master_address;
+        let payload = match since_ms {
+            Some(t) => serde_json::json!({
+                "type": "userFillsByTime", "user": master, "startTime": t
+            }),
+            None => serde_json::json!({"type": "userFills", "user": master}),
+        };
+        let resp = self.post_with_retry(&payload).await?;
+        let raw: serde_json::Value = resp.json().await?;
+        let items = match raw.as_array() {
+            Some(a) => a,
+            None => anyhow::bail!("userFills 返回非数组: {}", raw),
+        };
+
+        let mut res = Vec::new();
+        for f in items {
+            let coin = f.get("coin").and_then(|c| c.as_str()).unwrap_or("");
+            if coin.is_empty() {
+                continue;
+            }
+            let num = |k: &str| {
+                f.get(k)
+                    .and_then(|v| v.as_str())
+                    .and_then(|s| s.parse::<f64>().ok())
+                    .or_else(|| f.get(k).and_then(|v| v.as_f64()))
+                    .unwrap_or(0.0)
+            };
+            res.push(HlFill {
+                symbol: Symbol::new(from_hl_api_coin(coin)),
+                side: if f.get("side").and_then(|v| v.as_str()).unwrap_or("")
+                    .to_uppercase().starts_with('B') { "buy".to_string() } else { "sell".to_string() },
+                px: num("px"),
+                sz: num("sz"),
+                time_ms: f.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
+                fee: num("fee"),
+                closed_pnl: num("closedPnl"),
+                dir: f.get("dir").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                oid: f.get("oid").and_then(|v| v.as_u64()).unwrap_or(0),
+                tid: f.get("tid").and_then(|v| v.as_u64()).unwrap_or(0),
+            });
+        }
+        res.sort_by(|a, b| b.time_ms.cmp(&a.time_ms));
+        Ok(res)
+    }
+
     /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
     pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
         let orders = self.get_open_orders().await?;

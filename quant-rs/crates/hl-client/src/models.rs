@@ -38,6 +38,21 @@ pub struct HlOpenOrder {
     pub reduce_only: bool,
 }
 
+/// 成交回报 (userFills)。symbol 已归一为引擎内部名。
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct HlFill {
+    pub symbol: Symbol,
+    pub side: String,
+    pub px: f64,
+    pub sz: f64,
+    pub time_ms: i64,
+    pub fee: f64,
+    pub closed_pnl: f64,
+    pub dir: String,
+    pub oid: u64,
+    pub tid: u64,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OrderTif {
     Gtc,

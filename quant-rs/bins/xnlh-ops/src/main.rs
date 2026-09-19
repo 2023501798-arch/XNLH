@@ -111,6 +111,20 @@ enum Commands {
         #[arg(long)]
         execute: bool,
     },
+    /// 拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
+    Fills {
+        /// 回溯天数
+        #[arg(long, default_value_t = 7)]
+        since_days: i64,
+
+        /// 与 DB 记录的时间匹配容差 (秒)
+        #[arg(long, default_value_t = 120)]
+        tolerance: i64,
+
+        /// trading_log.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_trading: Option<PathBuf>,
+    },
 }
 
 // ==========================================
@@ -381,6 +395,56 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
     Ok(())
 }
 
+/// trades 表的 ts 有两种格式 (Rust 引擎的 "Y-m-d H:M:S" 与旧 Python 的 RFC3339)
+fn parse_ts_ms(s: &str) -> Option<i64> {
+    if let Ok(n) = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") {
+        return Some(n.and_utc().timestamp_millis());
+    }
+    if let Ok(n) = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f") {
+        return Some(n.and_utc().timestamp_millis());
+    }
+    chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis())
+}
+
+/// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
+async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
+    let since_ms = (chrono::Utc::now() - chrono::Duration::days(since_days)).timestamp_millis();
+    let client = hl_client::HlClient::from_env().await?;
+    let fills = client.get_my_trades(Some(since_ms)).await?;
+    println!("[Fills] 近 {} 天交易所成交 {} 笔", since_days, fills.len());
+
+    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut stmt = conn.prepare("SELECT symbol, ts FROM trades")?;
+    let booked: Vec<(String, i64)> = stmt
+        .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
+        .filter_map(|r| r.ok())
+        .filter_map(|(sym, ts)| parse_ts_ms(&ts).map(|ms| (sym, ms)))
+        .collect();
+
+    let tol_ms = tolerance * 1000;
+    let mut missing = 0usize;
+    for f in &fills {
+        if !f.dir.contains("Close") {
+            continue;
+        }
+        let hit = booked.iter().any(|(sym, ms)| {
+            sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms
+        });
+        let ts = chrono::DateTime::from_timestamp_millis(f.time_ms)
+            .map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
+            .unwrap_or_else(|| f.time_ms.to_string());
+        if hit {
+            println!("  {}  {:<6} {} sz={:<8} pnl={:<9} [已记账]", ts, f.symbol.as_str(), f.dir, f.sz, f.closed_pnl);
+        } else {
+            missing += 1;
+            println!("  {}  {:<6} {} sz={:<8} pnl={:<9} [漏记]", ts, f.symbol.as_str(), f.dir, f.sz, f.closed_pnl);
+        }
+    }
+    println!("[Fills] 平仓漏记 {} 笔 (容差 {}s)", missing, tolerance);
+    Ok(())
+}
+
 async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     let db_path = get_db_path("trading_log.db", db_trading_opt);
     reconcile::run_reconcile(limit, &db_path).await
@@ -471,6 +535,9 @@ async fn main() -> Result<()> {
         }
         Commands::CancelAll { execute } => {
             run_cancel_all(execute).await?;
+        }
+        Commands::Fills { since_days, tolerance, db_trading } => {
+            run_fills(since_days, tolerance, db_trading).await?;
         }
     }
     Ok(())
