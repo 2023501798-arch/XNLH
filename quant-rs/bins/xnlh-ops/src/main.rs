@@ -122,6 +122,20 @@ enum Commands {
         #[arg(long)]
         db_trading: Option<PathBuf>,
     },
+    /// 生成当日交易报告 (成交/盈亏/持仓/权益/风控), 加 --push 发 Telegram
+    Report {
+        /// 报告日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// 推送到 Telegram
+        #[arg(long)]
+        push: bool,
+
+        /// trading_log.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_trading: Option<PathBuf>,
+    },
     /// 拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
     Fills {
         /// 回溯天数
@@ -409,6 +423,140 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
 /// Telegram 用 HTML 模式, 必须转义否则尖括号/& 会被当作标签导致发送失败
 fn escape_html(s: &str) -> String {
     s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
+fn shadow_val(conn: &Connection, key: &str) -> Option<String> {
+    conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| r.get(0))
+        .ok()
+}
+
+fn shadow_f64(conn: &Connection, key: &str) -> f64 {
+    shadow_val(conn, key)
+        .and_then(|v| v.parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
+/// 当日交易报告 — 让每天的交易情况主动找你, 而不是你自己去查库
+async fn run_report(
+    date_opt: Option<String>,
+    push: bool,
+    db_trading_opt: Option<PathBuf>,
+) -> Result<()> {
+    heartbeat::load_dotenv();
+    let day = date_opt.unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+
+    // ts 有 "Y-m-d H:M:S" 与 ISO 两种格式, 前 10 字符都是日期 — 用 substr 最稳
+    let (n, sum_pnl, wins): (i64, f64, i64) = conn
+        .query_row(
+            "SELECT COUNT(*), COALESCE(SUM(pnl),0), COALESCE(SUM(CASE WHEN pnl>0 THEN 1 ELSE 0 END),0) \
+             FROM trades WHERE substr(ts,1,10)=?1",
+            [&day],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+        )
+        .unwrap_or((0, 0.0, 0));
+
+    let capital = shadow_f64(&conn, "capital");
+    let day_start = shadow_f64(&conn, "day_start_equity");
+    let dd = if shadow_f64(&conn, "peak_equity") > 0.0 {
+        (shadow_f64(&conn, "peak_equity") - capital) / shadow_f64(&conn, "peak_equity") * 100.0
+    } else {
+        0.0
+    };
+    let day_chg = if day_start > 0.0 {
+        (capital - day_start) / day_start * 100.0
+    } else {
+        0.0
+    };
+    let stopped = shadow_val(&conn, "kill_switch_stopped").unwrap_or_default() == "1";
+    let reason = shadow_val(&conn, "kill_switch_reason").unwrap_or_default();
+
+    // 持仓: 最新一批快照 — 必须带时效窗口, 否则空仓时会显示已平仓的幽灵持仓
+    // (引擎空仓时不再写快照, MAX(ts) 会停在有仓的最后一批, 与面板 Bug 1 同源)
+    let mut pos_lines: Vec<String> = Vec::new();
+    if let Ok(max_ts) = conn.query_row(
+        "SELECT MAX(ts) FROM position_snapshots WHERE ts > datetime('now','-5 minutes')",
+        [],
+        |r| r.get::<_, Option<String>>(0),
+    ) {
+        if let Some(ts) = max_ts {
+            let mut st = conn.prepare(
+                "SELECT symbol, size, entry_price, mark_price FROM position_snapshots \
+                 WHERE ts=?1 AND ABS(size)>1e-8",
+            )?;
+            let rows = st.query_map([ts], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, f64>(1)?,
+                    r.get::<_, f64>(2)?,
+                    r.get::<_, f64>(3)?,
+                ))
+            })?;
+            for r in rows.flatten() {
+                let (sym, size, ep, mp) = r;
+                let pnl_pct = if ep > 0.0 { (mp / ep - 1.0) * 100.0 } else { 0.0 };
+                pos_lines.push(format!(
+                    "  {} {:<6} 开{} 现{} {:+.2}%",
+                    if size > 0.0 { "多" } else { "空" },
+                    sym,
+                    ep,
+                    mp,
+                    pnl_pct
+                ));
+            }
+        }
+    }
+
+    let win_rate = if n > 0 {
+        wins as f64 / n as f64 * 100.0
+    } else {
+        0.0
+    };
+    let equity_line = format!(
+        "权益 {:.2} (当日 {:+.2}% / 回撤 {:.2}%)",
+        capital, day_chg, dd
+    );
+
+    println!("[Report] {} 交易日", day);
+    println!("  成交 {} 笔  胜率 {:.0}%  已实现 {:+.4}", n, win_rate, sum_pnl);
+    println!("  {}", equity_line);
+    if stopped {
+        println!("  熔断中: {}", reason);
+    } else {
+        println!("  风控: 正常");
+    }
+    if pos_lines.is_empty() {
+        println!("  持仓: 空仓");
+    } else {
+        println!("  持仓 {} 个:", pos_lines.len());
+        for l in &pos_lines {
+            println!("{}", l);
+        }
+    }
+
+    if push {
+        let mut msg = format!(
+            "\u{1F4C8} <b>交易日报 {}</b>\n成交 {} 笔 · 胜率 {:.0}% · 已实现 {:+.4}\n{}\n风控: {}",
+            day,
+            n,
+            win_rate,
+            sum_pnl,
+            equity_line,
+            if stopped {
+                format!("熔断中 ({})", reason)
+            } else {
+                "正常".to_string()
+            }
+        );
+        if !pos_lines.is_empty() {
+            msg.push_str("\n持仓:\n");
+            msg.push_str(&escape_html(&pos_lines.join("\n")));
+        }
+        let http = reqwest::Client::new();
+        heartbeat::send_telegram(&http, &msg).await;
+    }
+    Ok(())
 }
 
 /// 只读体检: 交易所实况与引擎状态交叉比对。返回问题数 (0 = 全部正常)。
@@ -757,6 +905,9 @@ async fn main() -> Result<()> {
         }
         Commands::Fills { since_days, tolerance, db_trading } => {
             run_fills(since_days, tolerance, db_trading).await?;
+        }
+        Commands::Report { date, push, db_trading } => {
+            run_report(date, push, db_trading).await?;
         }
         Commands::Doctor { strict, db_trading } => {
             let problems = run_doctor(db_trading).await?;
