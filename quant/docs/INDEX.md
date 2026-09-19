@@ -26,6 +26,7 @@ related:
 | **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-13` |
 | **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-13` |
 | **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-13` |
+| **`OPS-001`** | [云端运维笔记（连接 · 传输 · 日志 · 巡检 · 部署）](OPS_NOTES.md) | `quant/docs/OPS_NOTES.md` | `manual` | `active` | `2026-09-19` |
 | **`RUN-002`** | [Hyperliquid 生产集中割接 20 分钟标准操作规程](CUTOVER_SOP_HL.md) | `quant/docs/CUTOVER_SOP_HL.md` | `runbook` | `active` | `2026-09-10` |
 | **`REG-001`** | [XNLH 生产合约—底层证券—交易日历映射注册表](CONTRACT_MAPPING_REGISTRY.md) | `quant/docs/CONTRACT_MAPPING_REGISTRY.md` | `standard` | `active` | `2026-09-10` |
 | **`MET-001`** | [XNLH 量化方法论、验证体系与工程卫生准则](METHODOLOGY.md) | `quant/docs/METHODOLOGY.md` | `method` | `active` | `2026-09-11` |
