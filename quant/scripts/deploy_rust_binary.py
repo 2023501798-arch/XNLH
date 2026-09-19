@@ -17,10 +17,14 @@ import time
 HOST = os.environ.get('XNLH_SSH_HOST', 'admin@8.219.7.110')
 PORT = int(os.environ.get('XNLH_SSH_PORT', '2222'))
 KEY = os.path.expanduser(os.environ.get('XNLH_SSH_KEY', '~/.ssh/xnlh-new'))
-# 必须显式传 ProxyCommand: ssh_config 的 Host 块不会自动匹配且端口已失效。
-# 代理端口随客户端变动, 用 XNLH_SSH_PROXY 覆盖。
-SSH_PROXY = os.environ.get(
-    'XNLH_SSH_PROXY', 'nc -X 5 -x 127.0.0.1:7897 %h %p')
+# 必须显式传 ProxyCommand: ssh_config 的 Host 块不会自动匹配。
+# 代理端口随客户端重启在 7897/10808 之间来回变, 逐个探测; XNLH_SSH_PROXY 可指定单个。
+_SSH_PROXY_ENV = os.environ.get('XNLH_SSH_PROXY')
+SSH_PROXY_CANDIDATES = ([_SSH_PROXY_ENV] if _SSH_PROXY_ENV else [
+    'nc -X 5 -x 127.0.0.1:7897 %h %p',
+    'nc -X 5 -x 127.0.0.1:10808 %h %p',
+])
+SSH_PROXY = SSH_PROXY_CANDIDATES[0]
 REMOTE_ROOT = '/opt/xnlh'
 REMOTE_BIN_DIR = f'{REMOTE_ROOT}/bin'
 REMOTE_BIN_PATH = f'{REMOTE_BIN_DIR}/xnlh-real'
@@ -45,6 +49,17 @@ def get_ssh_cmd(remote_cmd: str, timeout: int = 30):
         '-o', 'ServerAliveCountMax=3',
         HOST, remote_cmd
     ]
+
+
+def select_proxy() -> str:
+    """逐个试代理端口, 返回第一个可用的并设为全局; 全不通返回 None。"""
+    global SSH_PROXY
+    for cand in SSH_PROXY_CANDIDATES:
+        SSH_PROXY = cand
+        ok, out, _ = run_ssh('echo pong')
+        if ok and 'pong' in out:
+            return cand
+    return None
 
 
 def run_ssh(remote_cmd: str, timeout: int = 30):
@@ -107,7 +122,13 @@ def check_local_binary():
 
 def test_connectivity(dry_run: bool = False) -> bool:
     print("[2/5] 探测新加坡云端服务器 SSH 连通性...")
-    ok, out, err = run_ssh("echo 'pong'", timeout=10)
+    picked = select_proxy()
+    if picked is None:
+        ok, out, err = False, '', 'Connection timed out'
+    else:
+        ok, out, err = True, 'pong', ''
+        if len(SSH_PROXY_CANDIDATES) > 1:
+            print(f"  [INFO] 代理端口自动探测命中: {picked.split(':')[1].split(' ')[0]}")
     if not ok:
         print(f"  [FAIL] 无法通过 SSH 连接至 {HOST}:{PORT}")
         print(f"  原因: {err or 'Connection timed out'}")
@@ -124,10 +145,12 @@ def test_connectivity(dry_run: bool = False) -> bool:
 def check_remote_safety(dry_run: bool = False):
     print("[3/5] 云端持仓与大盘门禁前置安全核验...")
 # 旧实现读死表 shadow_positions → 恒 0, 持仓警告永不触发。真源 = position_snapshots。
+    # 引擎空仓时不再写快照, MAX(ts) 会停在有仓的最后一批 — 必须加时效窗口, 否则恒报幽灵持仓。
     check_sql = (
         'sqlite3 /opt/xnlh/data/trading_log.db '
         '"SELECT COUNT(*) FROM position_snapshots WHERE ts = '
-        '(SELECT MAX(ts) FROM position_snapshots) AND ABS(size) > 1e-8;"'
+        '(SELECT MAX(ts) FROM position_snapshots) AND ABS(size) > 1e-8 '
+        "AND ts > datetime('now', '-5 minutes');\""
     )
     ok, out, err = run_ssh(check_sql)
     if ok:

@@ -897,8 +897,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let cloid_hex = get_shadow_str(&self.conn, &format!("sl_cloid_{}", sym));
         if let Some(hex) = &cloid_hex {
             if hex != "DRY_RUN" {
-                if let Err(e) = self.cancel_sl_cloid_hex(sym, hex).await {
-                    eprintln!("[SL-Guard] Warning: failed to cancel SL trigger for {}: {}", sym, e);
+                // 成功也必须留痕: 否则"日志里没撤单记录"无法区分"没撤"与"撤了没打印"
+                match self.cancel_sl_cloid_hex(sym, hex).await {
+                    Ok(()) => println!("[SL-Guard] Cancelled exchange SL for {}", sym),
+                    Err(e) => eprintln!("[SL-Guard] Warning: failed to cancel SL trigger for {}: {}", sym, e),
                 }
             }
         }
