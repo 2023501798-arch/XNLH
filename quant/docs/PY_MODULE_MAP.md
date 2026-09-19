@@ -222,12 +222,15 @@ quant-rs/          Rust 生产 —— 引擎 + 运维工具
 
 Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), **不重置 peak / 连亏 / 闩锁**。
 
-### 7.2 行为等价但能力较窄 — 低风险
+### 7.2 能力缺失但当前不需要 — 无风险
 
-| 项 | Python | Rust | 影响 |
+| 项 | Python | Rust | 判定依据 |
 |:---|:---|:---|:---|
-| 反转模式 | `reversal_mode` 支持 `close_only`(默认) / `full_reverse` | 仅 `close_only`（`ExitKind::Signal` → `OrderPurpose::Reduce`）| 当前配置即 `close_only`, 行为一致; 若将来要反手需补 |
-| 未注资守卫形态 | 独立守卫, `capital <= 0` 时跳过整个信号生成 | `breaker.rs` 内联 `equity <= 0` 拒绝开仓 | 效果等价, 但耦合在熔断器内, 语义不如 Python 清晰 |
+| **影子模式** | `shadow_exchange.py`(202) 虚拟交易所 + `shadow_breakout.py` | 无 | Python 侧 crontab **0 条**、systemd **无单元** —— 已废弃不用。生产跑 real |
+| 反转 `full_reverse` | `reversal_mode` 支持 `close_only`(默认)/`full_reverse` | 仅 `close_only`（`ExitKind::Signal` → `OrderPurpose::Reduce`）| 当前配置即 `close_only`, 行为一致 |
+| Alpha 健康监控 | `health.py:128` `check_alpha_health`（IC 阈值 0.10）| 无 | 属研究侧能力, 对应任务板 `[WAIT-SAMPLE]` #11（样本不足）|
+| 信号分布监控 | `health.py:207` `check_signal_distribution` | 无 | 同上, 观测性能力非风控 |
+| 未注资守卫形态 | 独立守卫, `capital <= 0` 时跳过整个信号生成 | `breaker.rs` 内联 `equity <= 0` 拒绝开仓 | 效果等价, 只是语义不如 Python 清晰 |
 
 ### 7.3 已确认「不需移植」
 
@@ -235,18 +238,22 @@ Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), 
 |:---|:---|
 | Preflight Gate | `preflight_gate.py` 已不存在, `preflight_passed` 在 Python 侧无人引用（历史机制）|
 | EOD 强平 | ✅ 已有: `ExitKind::EndOfDay`（`engine.rs:386`）|
-| 出场类型全集 | ✅ 已有: TakeProfit / BreakEven / Trailing / StopLoss / Timeout / Signal / EndOfDay |
+| 出场类型全集 | ✅ 已有 7 种: TakeProfit / BreakEven / Trailing / StopLoss / Timeout / Signal / EndOfDay |
+| 挂单卡住检查 | `health.py:380` `check_order_execution` 读 `orders` 表 —— 该表已删, 且 Rust 入场用 **IOC**（立即成交或取消）不会挂住 |
+| `monitor.py` 部分能力 | `log_decision`/`log_intent`/`log_order`/`log_alpha_health` 对应的 4 张表**本轮已作为死表删除**；决策上下文改由 `signal_context` 承担（#10）|
+| 信号锁 | Python `alpha_engine.py` 无实际锁机制（仅 engine 注释提及），非功能 |
+| `order_manager.py` | 生命周期管理已在 `engine.rs` 内联 + `xnlh-ops cancel-all` 覆盖 |
 
-### 7.4 未扫描范围（本清单的边界）
+### 7.4 仍未扫描（本清单的边界）
 
 以下**尚未逐一对照**，不代表无缺失:
 
-- `health.py`(527 行) 的监控项与 `xnlh-ops heartbeat/doctor` 的逐项对应
-- `shadow_exchange.py`(202 行) 模拟撮合能力
-- `monitor.py`(376 行) 回放分析能力
-- `order_manager.py`(216 行) 订单生命周期细节（重试/超时/幂等）
-- `bar_watch.py`(198 行) K 线哨兵的五重校验
-- `scripts/` 中 12 个对账脚本的覆盖完整性
+- `scripts/` 中 12 个对账脚本的**覆盖完整性**（哪些 Rust 侧缺对应工具）
+- `universe/`(16 个模块) 研究侧与 `universe-engine` crate 的逐项对应
+- `health.py` 剩余项（`check_data_freshness` / `check_signal_frequency` / `check_positions`）与 `xnlh-ops heartbeat/doctor` 的**阈值**是否逐项一致
+
+> 已扫描范围（本轮）: `trading/` 全部 26 个模块的关键函数 + `health.py` 8 项检查 +
+> `order_manager` / `bar_watch` / `monitor` / `shadow_exchange` / `alpha_engine` 功能面。
 
 ---
 
