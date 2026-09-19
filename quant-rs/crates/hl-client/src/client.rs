@@ -20,6 +20,12 @@ use std::time::Duration;
 use tokio_tungstenite::connect_async;
 use tokio_tungstenite::tungstenite::protocol::Message as WsMessage;
 
+/// 全量扫全部 HIP-3 DEX 的最小间隔 (秒)。主循环 1s 一轮, 不节流就是 11 次/秒 = 660 次/分钟。
+const FULL_DEX_SCAN_SECS: u64 = 30;
+/// 持仓结果缓存秒数。1s 主循环下即使只查 2 个 DEX 也是 120 次/分钟, 实测触发 CloudFront 429;
+/// 429 后又退避重试, 形成"失败→重试→更多请求"的雪崩。缓存后降到 ~40 次/分钟。
+const POSITION_CACHE_SECS: u64 = 3;
+
 #[derive(Serialize)]
 struct CandleReqBody<'a> {
     #[serde(rename = "type")]
@@ -208,6 +214,11 @@ pub struct HlClient {
     /// 全部 HIP-3 builder DEX 名 (init 时解析一次)。
     /// 供 `get_positions` 跨 DEX 聚合 —— 不再硬编码 `["xyz"]`。
     pub perp_dex_names: Vec<String>,
+    /// 上次查到有持仓的 DEX — 稳态只查这些, 避免每轮扫全部 10 个 HIP-3 DEX 触发 429
+    active_dexs: std::sync::Mutex<Vec<String>>,
+    last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
+    /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
+    position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
 }
 
 impl HlClient {
@@ -394,6 +405,9 @@ impl HlClient {
             last_ws_ts_ms,
             mids_watch_tx,
             perp_dex_names,
+            active_dexs: std::sync::Mutex::new(Vec::new()),
+            last_full_dex_scan: std::sync::Mutex::new(None),
+            position_cache: std::sync::Mutex::new(None),
         })
     }
 
@@ -478,9 +492,38 @@ impl HlClient {
         // 官方文档与实现不一致, Rust SDK 与 Python 自研客户端均用小写 h)。
         let master = self.config.master_address;
         let mut positions = Vec::new();
-        // 主 DEX + **全部** HIP-3 DEX (init 时动态解析, 不再硬编码 ["xyz"])
+        {
+            let cache = self.position_cache.lock().unwrap();
+            if let Some((t, cached)) = cache.as_ref() {
+                if t.elapsed() < Duration::from_secs(POSITION_CACHE_SECS) {
+                    return Ok(cached.clone());
+                }
+            }
+        }
+
+        // 全量扫描按 FULL_DEX_SCAN_SECS 节流: 稳态只查主 DEX + 上次有仓的 DEX。
+        // 不节流时 1s 主循环 × 11 DEX = 660 次/分钟, 启动实测直接被打到 429。
+        let do_full = {
+            let mut last = self.last_full_dex_scan.lock().unwrap();
+            let due = match *last {
+                None => true,
+                Some(t) => t.elapsed() >= Duration::from_secs(FULL_DEX_SCAN_SECS),
+            };
+            if due {
+                *last = Some(std::time::Instant::now());
+            }
+            due
+        };
+        let cached_active = self.active_dexs.lock().unwrap().clone();
         let mut dex_list: Vec<Option<&str>> = vec![None];
-        dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
+        if do_full {
+            dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
+        } else {
+            for d in &cached_active {
+                dex_list.push(Some(d.as_str()));
+            }
+        }
+        let mut hit_dexs: Vec<String> = Vec::new();
         for dex in dex_list {
             let mut payload = serde_json::json!({
                 "type": "clearinghouseState",
@@ -516,6 +559,12 @@ impl HlClient {
                 if size.abs() < 1e-8 {
                     continue;
                 }
+                if let Some(d) = dex {
+                    let name = d.to_string();
+                    if !hit_dexs.contains(&name) {
+                        hit_dexs.push(name);
+                    }
+                }
 
                 let entry_price = pos
                     .entry_px
@@ -544,6 +593,19 @@ impl HlClient {
             }
         }
 
+        {
+            let mut act = self.active_dexs.lock().unwrap();
+            if do_full {
+                *act = hit_dexs;
+            } else {
+                for d in hit_dexs {
+                    if !act.contains(&d) {
+                        act.push(d);
+                    }
+                }
+            }
+        }
+        *self.position_cache.lock().unwrap() = Some((std::time::Instant::now(), positions.clone()));
 
         Ok(positions)
     }
