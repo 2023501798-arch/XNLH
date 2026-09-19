@@ -452,6 +452,11 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     let mut problems = 0usize;
 
     println!("[Doctor] ==== 1. 持仓跟踪 ({} 个) ====", positions.len());
+    // 部分 DEX 查询失败时持仓视图不完整, 后续所有"OK"都不可信 — 必须先声明
+    if client.positions_degraded() {
+        warn!("持仓视图不完整 — 有 DEX 查询失败, 下列检查结果不可信");
+        problems += 1;
+    }
     for p in &positions {
         let sym = p.symbol.as_str();
         if entry_keys.contains(sym) {
