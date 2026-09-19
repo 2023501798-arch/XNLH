@@ -27,6 +27,8 @@ pub const BE_BUFFER: f64 = 0.002;
 pub const TRAILING_SL: f64 = 0.015;
 pub const TAKE_PROFIT: f64 = 0.08;
 pub const MAX_HOLD_HOURS: usize = 3;
+// 孤儿止损单需连续观察这么多轮才撤 (get_positions 单 DEX 失败是降级返回, 防抖动误撤活仓止损)
+pub const ORPHAN_CONFIRM_ROUNDS: u32 = 2;
 
 // 信号基线 (Mode B 纯突破)
 pub const WICK_THRESHOLD: f64 = 0.38;

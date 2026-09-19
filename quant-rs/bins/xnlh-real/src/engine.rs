@@ -13,7 +13,7 @@ use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quan
 use rusqlite::Connection;
 use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
@@ -31,6 +31,10 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub cached_positions: Vec<HlPosition>,
     /// 交易所侧 SL 触发单的挂设节流 (symbol → 上次尝试时刻, 故障期防每秒轰炸)
     pub sl_armed_at: HashMap<String, DateTime<Utc>>,
+    /// 本轮已平仓标的 — ensure_exchange_sls 用轮初快照, 不跳过就会对已平仓补挂孤儿单
+    pub closed_this_cycle: HashSet<String>,
+    /// 孤儿 sl_cloid 的连续观察轮次 (达阈值才撤, 避免单次 API 抖动误撤活仓止损)
+    pub orphan_rounds: HashMap<String, u32>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -117,6 +121,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             dry_run: cfg.dry_run,
             cached_positions: Vec::new(),
             sl_armed_at: HashMap::new(),
+            closed_this_cycle: HashSet::new(),
+            orphan_rounds: HashMap::new(),
         })
     }
 
@@ -148,6 +154,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         now: DateTime<Utc>,
         record_equity: bool,
     ) -> Result<()> {
+        self.closed_this_cycle.clear();
         let positions = self.broker.get_positions().await?;
         // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
         // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
@@ -496,6 +503,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     let _ = delete_shadow_key(&self.conn, &format!("entry_px_{}", sym));
                     let _ = delete_shadow_key(&self.conn, &format!("pending_fill_{}", sym));
                     self.cancel_exchange_sl(sym).await;
+                    self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
                 }
                 // 部分成交 (E02): 交易所触发单保留 — reduce_only 语义触发时自动按剩余仓位裁剪
@@ -913,6 +921,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     async fn ensure_exchange_sls(&mut self, positions: &[HlPosition], now: DateTime<Utc>) {
         for pos in positions {
             let sym = pos.symbol.as_str();
+            // 本轮刚平掉: 轮初快照已过期, 再补挂就是孤儿单
+            if self.closed_this_cycle.contains(sym) {
+                continue;
+            }
             let Some(entry_px) = pos.entry_price else { continue };
             let direction = if pos.size > 0.0 { 1 } else { -1 };
             let expected = sl_trigger_price(entry_px.as_f64(), direction);
@@ -1085,10 +1097,24 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 在当前 positions 列表里也不管
                 let is_active = current_positions.iter().any(|p| p.symbol.as_str() == sym);
                 if has_entry || is_active {
+                    self.orphan_rounds.remove(&sym);
                     continue;
                 }
-                eprintln!("[Reconcile] Orphan sl_cloid found for {} (no entry_time, no active pos) — cancelling and cleaning", sym);
+                let n = {
+                    let e = self.orphan_rounds.entry(sym.clone()).or_insert(0);
+                    *e += 1;
+                    *e
+                };
+                if n < ORPHAN_CONFIRM_ROUNDS {
+                    eprintln!(
+                        "[Reconcile] Orphan sl_cloid candidate for {} ({}/{}), holding",
+                        sym, n, ORPHAN_CONFIRM_ROUNDS
+                    );
+                    continue;
+                }
+                eprintln!("[Reconcile] Orphan sl_cloid confirmed for {} — cancelling and cleaning", sym);
                 self.cancel_exchange_sl(&sym).await;
+                self.orphan_rounds.remove(&sym);
             }
         }
 
