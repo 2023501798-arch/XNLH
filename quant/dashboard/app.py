@@ -504,7 +504,8 @@ def api_signals():
 
 @app.route('/api/orders')
 def api_orders():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM orders ORDER BY ts DESC LIMIT 100'))
+    # 数据源是 Python 时代的 orders 表, Rust 引擎不写 — 保留契约返回空, 避免前端报错
+    return jsonify([])
 
 
 def _get_trades_data():
@@ -566,7 +567,8 @@ def api_positions():
 
 @app.route('/api/intents')
 def api_intents():
-    return jsonify(query_db(DB_TRADING, 'SELECT * FROM intents ORDER BY ts DESC LIMIT 100'))
+    # 数据源是 Python 时代的 intents 表, Rust 引擎不写 — 保留契约返回空
+    return jsonify([])
 
 
 @app.route('/api/data_status')
