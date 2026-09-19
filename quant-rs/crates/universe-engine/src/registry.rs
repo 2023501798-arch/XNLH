@@ -121,16 +121,39 @@ pub fn update_symbol_state(
     now: DateTime<Utc>,
 ) -> Result<()> {
     let now_str = now.to_rfc3339();
+
+    // 审计日志需要 from_state, 先取旧状态
+    let from_state: Option<String> = conn
+        .query_row("SELECT state FROM symbols WHERE symbol=?1", [symbol], |r| {
+            r.get(0)
+        })
+        .ok();
+
     conn.execute(
         "UPDATE symbols SET state=?1, state_since=?2 WHERE symbol=?3",
         params![new_state.as_str(), now_str, symbol],
     )?;
 
-    // 记录 state_transitions 审计表 (若存在)
+    // 状态转移审计 —— 表名与字段对齐 Python `universe/db.py:100/165`。
+    // 此前写的是**不存在的** `state_transitions` 表 (字段名也不同), 且错误被
+    // `let _ =` 吞掉 → 状态机所有转移记录静默丢失 (表里 322 行全是 Python 时代留下的)。
     let _ = conn.execute(
-        "INSERT INTO state_transitions (symbol, to_state, reason, transition_date)
-         VALUES (?1, ?2, ?3, ?4)",
-        params![symbol, new_state.as_str(), reason, now_str],
+        "CREATE TABLE IF NOT EXISTS state_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            symbol TEXT, from_state TEXT, to_state TEXT, reason TEXT, timestamp TEXT
+        )",
+        [],
+    );
+    let _ = conn.execute(
+        "INSERT INTO state_log (symbol, from_state, to_state, reason, timestamp)
+         VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![
+            symbol,
+            from_state.unwrap_or_default(),
+            new_state.as_str(),
+            reason,
+            now_str
+        ],
     );
 
     Ok(())
@@ -312,5 +335,51 @@ mod tests {
         assert!(SymbolState::Production.is_promotable());
         assert!(!SymbolState::Decay.is_promotable());
         assert!(!SymbolState::Quarantine.is_promotable());
+    }
+
+    #[test]
+    fn test_update_symbol_state_writes_state_log() {
+        // P0 回归: 此前 INSERT 的是**不存在的** state_transitions 表 (字段名也不同),
+        // 且错误被 `let _ =` 吞掉 → 状态机所有转移记录静默丢失。
+        // 现须落到 Python 同款 state_log (含 from_state)。
+        let conn = rusqlite::Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE symbols (symbol TEXT PRIMARY KEY, state TEXT, state_since TEXT, \
+             status TEXT);",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO symbols VALUES ('XYZ-ARM', 'SHADOW', '', 'ACTIVE')",
+            [],
+        )
+        .unwrap();
+
+        update_symbol_state(
+            &conn,
+            "XYZ-ARM",
+            SymbolState::Production,
+            "v2 目标池入选",
+            Utc::now(),
+        )
+        .unwrap();
+
+        let (from, to, reason): (String, String, String) = conn
+            .query_row(
+                "SELECT from_state, to_state, reason FROM state_log",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+            )
+            .unwrap();
+        assert_eq!(from, "SHADOW", "from_state 应为转移前的状态");
+        assert_eq!(to, "PRODUCTION");
+        assert_eq!(reason, "v2 目标池入选");
+
+        // 且 symbols 表本身也要更新
+        let st: String = conn
+            .query_row("SELECT state FROM symbols WHERE symbol='XYZ-ARM'", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(st, "PRODUCTION");
     }
 }
