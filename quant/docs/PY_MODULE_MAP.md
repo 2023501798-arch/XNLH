@@ -1,0 +1,214 @@
+---
+doc_id: MAP-001
+title: Python 侧模块功能地图与 Rust 移植对照
+type: reference
+status: active
+owner: quant-team
+created_utc: 2026-09-19T13:00:00Z
+updated_utc: 2026-09-19T13:00:00Z
+supersedes: null
+related:
+  - CLAUDE.md
+  - quant/docs/DECISIONS.md
+  - quant/docs/TASK_BOARD.md
+  - quant/docs/SYSTEM_MANUAL.md
+---
+
+# Python 侧模块功能地图与 Rust 移植对照 (PY_MODULE_MAP)
+
+> **用途**: 回答两个问题 —— ① Python 侧到底实现了哪些功能？② Rust 移植是否完整？
+> **背景**: 2026-09-19 审计发现 Rust 移植漏了 5 处 Python 已打过补丁的逻辑，
+> 且都是"逐个踩坑才发现"。本表把对照关系一次性摊开，供后续自查。
+> **不含运行时数字**（余额/持仓/池成员）。
+
+---
+
+## 1. 四层分工
+
+```
+quant/trading/     引擎层   —— 生产逻辑的权威实现 (已封存, 由 Rust 接管运行)
+quant/scripts/     工具层   —— 部署 / 巡检 / 对账 / 回测 / 数据
+quant/universe/    研究层   —— 选股与滚动评估
+quant/dashboard/   展示层   —— 只读面板 (Python, 仍生产运行)
+quant-rs/          Rust 生产 —— 引擎 + 运维工具
+```
+
+---
+
+## 2. `quant/trading/` 模块职责 (26 个)
+
+| 模块 | 行数 | 职责 | Rust 对应 |
+|:---|---:|:---|:---|
+| `engine.py` | **2936** | 主编排器（见第 3 节拆解）| `xnlh-real` |
+| `exchange.py` | 663 | 交易所适配（下单/查询/杠杆/止损单）| `hl-client` |
+| `health.py` | 527 | 健康监控中心 | `xnlh-ops heartbeat/doctor` |
+| `strategy_config.py` | 393 | 策略配置版本化 | ⚠️ **面板仍 import** |
+| `monitor.py` | 376 | 记录一切供回放分析 | `event_log` + `signal_context` |
+| `state.py` | 296 | shadow_state 键名注册表 | ✅ 已移植（#7）|
+| `models.py` | 282 | 交易数据结构 | `quant-core` |
+| `drawdown_monitor.py` | 278 | 回撤监控 + 熔断 | `breaker.rs` |
+| `event_log.py` | 252 | 事件日志 | ✅ 已移植（#8）|
+| `daily_report.py` | 226 | 日报 | ✅ 已移植（#9）|
+| `pool_bridge.py` | 218 | 池桥接（验收立项）| `xnlh-ops rotate` |
+| `order_manager.py` | 216 | 订单生命周期 | `engine.rs` 内联 |
+| `risk.py` | 215 | 风控控制器 | `breaker.rs` + `config.rs` |
+| `signal_builder.py` | 202 | 信号构建 | `signal-builder` crate |
+| `shadow_exchange.py` | 202 | 影子交易所（模拟撮合）| `xnlh-ops`（部分）|
+| `bar_watch.py` | 198 | K线流水线哨兵 | `xnlh-ops refresh` |
+| `alert.py` | 142 | Telegram 告警 | `alert.rs` |
+| `alpha_engine.py` | 140 | Alpha 引擎（dual_mode_1h）| `signal-builder` |
+| `snapshot.py` | 120 | 数据快照 | ✅ 已移植（#10）|
+| `exit_rules.py` | 117 | 出场判定**纯函数** | `sltp` crate |
+| `factor_base.py` | 98 | 因子基类注册表 | `signal-builder` |
+| `portfolio_manager.py` | 97 | 组合风险管理 | `config.rs` 常量 |
+| `portfolio.py` | 72 | 持仓权重 | `WEIGHT_PER_ASSET` |
+| `db.py` | 36 | DB 连接 | `db.rs` |
+
+---
+
+## 3. `engine.py` 聚合了什么（2936 行上帝对象）
+
+| 方法 | 行数 | 职责 |
+|:---|---:|:---|
+| `run_cycle()` | **788** | 主循环：门禁 → 信号 → 风控 → 下单 |
+| `sync_dashboard_state()` | 512 | 写面板所需状态 |
+| `check_exits()` | 221 | 出场判定（TP/SL/EOD/保本/trailing）|
+| `send_daily_report()` | 371 | 日报生成与推送 |
+| `run()` | 123 | 进程循环 |
+| `run_health_check()` | 37 | 健康检查 |
+| `get_status()` | 10 | 状态查询 |
+
+### `run_cycle()` 内部的门禁链（Python 权威顺序）
+
+```
+1. 更新当日 PnL
+2. 回撤检查 + 熔断 (kill switch)
+3. 未注资守卫 (equity 为 0 跳过信号与下单)
+4. Preflight Gate (preflight_passed 键)        ← 已废弃
+5. Breadth Gate (breadth_gate_state 键)
+6. 更新 capital (mark-to-market)
+7. Alpha Engine 生成信号
+8. 周期去重 (dedup_bucket: day/hour)
+9. 信号 DB 日志 (EXECUTED/BLOCKED/REVERSAL/HOLDING)
+10. 组合权重分配 → 风控审批 → 订单生成
+```
+
+### 与 Rust 的对应
+
+| Python 门禁 | Rust 状态 |
+|:---|:---|
+| 熔断 | ✅ `breaker_allowed` |
+| 未注资守卫 | ⚠️ 仅 `breaker.rs` 内 `equity <= 0` 检查，**非独立守卫** |
+| Preflight Gate | ✅ 不需移植（Python 侧 `preflight_gate.py` 已不存在）|
+| Breadth Gate | ✅ `gate_allowed` |
+| **Holiday Guard** | ✅ **2026-09-19 补上**（此前缺失）|
+| 周期去重 | ✅ `has_daily_sig` |
+| EOD | ✅ `is_eod` |
+| 满仓 | ✅ `at_max_positions` |
+| 持仓视图降级 | ✅ `positions_degraded`（Rust 独有，Python 无）|
+
+---
+
+## 4. 为什么做解耦 —— `[DEC-20260911-01]`
+
+**背景**（原文）:
+
+> 系统拟进一步利用 Rust 提升核心执行确定性与并发安全性，但现役 `quant/trading/engine.py`
+> 达 2700 行，揉合了网络 I/O、交易所协议、数据库样板与订单状态机。**直接重写会产生巨大的回归风险。**
+
+**两阶段定案**:
+
+1. **阶段一（Python 增量解耦）**: 把分散在 `engine.py` 的 `_save_peak_price` / `_save_order` /
+   `_load_state` 等数据库样板与状态机流转抽到 `state.py`，**外部签名不变**，
+   用 `compare_trades.py` 验证 100% 逐比特同源。
+2. **阶段二（Rust 状态机下沉）**: 纯确定性核心状态转移（持仓流转 / 保本锁 / 并发占位）
+   用 Rust 实现，PyO3 导出给主流程；**网络与 Broker 适配保留在 Python**。
+
+**实际演进**: 阶段二最终**超出原计划** —— `[DEC-20260917-01]` 改为 **Rust 全量接管**
+（含网络与 Broker），Python 实盘服务物理拔除。
+
+> **这就是"移植不完整"的结构性原因**: 原计划是"Rust 只做纯状态机 + Python 保留 I/O"，
+> 实际做成了纯 Rust。**计划变更时，原 Python 侧的边界逻辑没有被系统地盘点**，
+> 于是补丁（保本三段式 / asset ID 偏移 / DEX 列表 / 止损滑点 / 休市门禁）
+> 在重写过程中逐个丢失，只能靠事后踩坑发现。
+
+---
+
+## 5. `quant/scripts/` 39 个脚本按功能分类
+
+### 部署 (3)
+| 脚本 | 作用 |
+|:---|:---|
+| `deploy.py` | Python 侧部署（含数据同步、选股行情拉新）|
+| `deploy_rust_binary.py` | **Rust 二进制部署**（持仓门禁 + SHA256 强校验 + 自动重启）|
+| `_server_migrate.py` | 服务器迁移辅助 |
+
+### 巡检 / 健康 (8)
+| 脚本 | 作用 | Rust 对应 |
+|:---|:---|:---|
+| `healthcheck.py` | 全系统体检门禁（13 项）| `xnlh-ops doctor` |
+| `code_check.py` | 代码门禁（10 项，含 OPS_PARITY）| — |
+| `check_breadth.py` | 面包度判定 | `xnlh-ops breadth` |
+| `check_feed_live.py` | K线流活性检查 | `xnlh-ops refresh` 内 |
+| `check_hl_data.py` | HL 数据检查 | — |
+| `heartbeat_real.py` | 实盘心跳 | `xnlh-ops heartbeat` |
+| `_server_freshness_gate.py` | 数据保鲜门禁 | `xnlh-ops` 内 |
+| `_server_rotation_guard.py` | 轮换守卫 | ⚠️ **仍在 crontab 运行** |
+
+### 对账 / 验证 (12)
+| 脚本 | 作用 | Rust 对应 |
+|:---|:---|:---|
+| `compare_trades.py` | 实盘 vs 回测逐笔同源对账 | — |
+| `compare_rust_py.py` | Python vs Rust 双引擎逐笔对账 | — |
+| `compare_equity_curves.py` | 净值曲线对比 | — |
+| `compare_portfolio_rust_py.py` | 组合层双端对账 | — |
+| `compare_rolling_rust_py.py` | 滚动回测双端对账 | — |
+| `verify_ops_parity.py` | 运维工具双端同源门禁 | — |
+| `verify_integration.py` | 集成验证 | — |
+| `verify_universe_gates.py` | 四道选股门禁核验 | — |
+| `oos_parity.py` | 样本外一致性 | — |
+| `rust_contract_audit.py` | Rust 契约审计 | — |
+| `param_audit.py` | 参数一致性白盒审计 | — |
+| `fresh_start_audit.py` | 冷启动审计 | — |
+
+### 回测 / 研究 (4)
+`backtest_hl_baseline.py`（官方基准回测）· `backtest_perf_snapshot.py` ·
+`shadow_breakout.py` · `risk_envelope_sim.py`
+
+### 数据 (6)
+| 脚本 | 作用 | Rust 对应 |
+|:---|:---|:---|
+| `market_collector.py` | **行情采集器（生产运行）** | ⚠️ 仍是 Python |
+| `sync_market_data.py` | 行情同步 | — |
+| `sync_pool_candles.py` | 池内 K 线同步 | `xnlh-ops refresh` |
+| `backfill_hl_history.py` | 历史回填 | — |
+| `split_databases.py` | 分库 | — |
+| `init_trading_db.py` | 建库 | `db.rs` open_db |
+
+### 只读审计 (3)
+`audit_hl_account.py`（账户审计）· `audit_hl_liquidity.py`（流动性审计）· `inspect_cloud.py`
+
+### 测试 / 演练 (3)
+`test_monday_signal_order.py` · `testnet_rehearsal_hl.py`（测试网演练）· `hl_setup_agent.py`
+
+---
+
+## 6. 已确认的移植缺失（本轮共补 5 处）
+
+| # | 缺失项 | Python 权威位置 | 补齐日期 |
+|:--:|:---|:---|:---|
+| 1 | 保本三段式（BE_THRESHOLD/BE_BUFFER）| `exit_rules.py` | 本轮之前 |
+| 2 | asset ID `110000` 偏移 | Python SDK 内置 | 本轮之前 |
+| 3 | DEX 列表（10 个动态解析）| `exchange.py` | 本轮之前 |
+| 4 | 止损滑点缓冲 2% | `broker.py:689`（T-23 补丁）| 2026-09-19 |
+| 5 | **休市门禁 Holiday Guard** | `engine.py:1094`（2026-09-04）| 2026-09-19 |
+
+## 7. 自查方法（复用本表）
+
+改 Rust 交易逻辑前，按此三步：
+
+1. **定位 Python 权威实现**: `grep -rn "<关键词>" quant/trading/ quant/config/`
+2. **判断是否有补丁**: 看该处注释里的日期与 `P0/P1/T-xx` 标记 —— Python 的补丁都带编号
+3. **确认 Rust 是否等价**: `grep -rn "<关键词>" quant-rs/`，若无对应实现即为缺失候选
+
+> **Python 侧注释里的 `P0/P1/T-xx` 编号 = 踩过的坑**。Rust 重写时最容易丢的就是这些。
