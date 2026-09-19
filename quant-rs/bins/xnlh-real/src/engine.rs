@@ -845,6 +845,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 return;
             }
         };
+        let limit_px = sl_limit_px(trigger_px.as_f64(), direction);
 
         if self.dry_run {
             let _ = set_shadow_float(&self.conn, &format!("sl_px_{}", sym), trigger_px.as_f64());
@@ -864,7 +865,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             symbol: Symbol::new(sym),
             is_buy: direction != 1, // 平多 → 卖出触发
             quantity,
-            price: None,            // 市价触发: place_order 内部以 trigger_px 兜底 limit_px
+            price: Price::new(limit_px),
             reduce_only: true,
             kind: OrderKind::Trigger {
                 trigger_px,
@@ -1157,6 +1158,16 @@ fn parse_exit_fill(outcome: &OrderOutcome, decision_px: f64) -> (f64, f64) {
     }
 }
 
+/// SL 触发单的成交滑点上限 (不是委托价): 平多允许劣价至 ×(1-r), 平空至 ×(1+r)。
+/// 零缓冲在跳空急杀时会被 IOC 杀单, 仓位裸奔至下一轮巡检重挂。
+fn sl_limit_px(trigger_px: f64, direction: i32) -> f64 {
+    if direction == 1 {
+        trigger_px * (1.0 - SL_SLIPPAGE_RATE)
+    } else {
+        trigger_px * (1.0 + SL_SLIPPAGE_RATE)
+    }
+}
+
 /// 交易所侧 SL 触发价 (fixed_sl 档): 多头 entry×(1-3%), 空头 entry×(1+3%)
 fn sl_trigger_price(entry_px: f64, direction: i32) -> f64 {
     if direction == 1 {
@@ -1272,6 +1283,9 @@ mod tests {
         // P1-4 回归: 交易所侧 SL 触发价 = fixed_sl 档
         assert!((sl_trigger_price(100.0, 1) - 97.0).abs() < 1e-9, "多头 -3%");
         assert!((sl_trigger_price(100.0, -1) - 103.0).abs() < 1e-9, "空头 +3%");
+        // SL 限价必须留出劣价空间, 否则跳空时成交不了被 IOC 杀单
+        assert!((sl_limit_px(97.0, 1) - 95.06).abs() < 1e-9, "平多允许更低成交");
+        assert!((sl_limit_px(103.0, -1) - 105.06).abs() < 1e-9, "平空允许更高成交");
         // cloid hex 解析往返 (撤旧单路径)
         let cloid = ClientOrderId::derive(&TradeId::new("SLD_TEST"), OrderPurpose::StopLoss, 1);
         let parsed = parse_cloid_hex(&cloid.to_hex()).expect("合法 hex 必须可解析");

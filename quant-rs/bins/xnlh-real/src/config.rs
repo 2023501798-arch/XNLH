@@ -29,6 +29,8 @@ pub const TAKE_PROFIT: f64 = 0.08;
 pub const MAX_HOLD_HOURS: usize = 3;
 // 孤儿止损单需连续观察这么多轮才撤 (get_positions 单 DEX 失败是降级返回, 防抖动误撤活仓止损)
 pub const ORPHAN_CONFIRM_ROUNDS: u32 = 2;
+// 交易所侧 SL 触发单的成交滑点上限 (对齐 Python broker T-23: 零缓冲在跳空时会被 IOC 杀单)
+pub const SL_SLIPPAGE_RATE: f64 = 0.02;
 
 // 信号基线 (Mode B 纯突破)
 pub const WICK_THRESHOLD: f64 = 0.38;
