@@ -219,6 +219,8 @@ pub struct HlClient {
     last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
     /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
     position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
+    /// 上次 get_positions 是否有 DEX 查询失败 — 持仓视图不完整时必须拒绝开仓
+    positions_degraded: std::sync::Mutex<bool>,
 }
 
 impl HlClient {
@@ -408,6 +410,7 @@ impl HlClient {
             active_dexs: std::sync::Mutex::new(Vec::new()),
             last_full_dex_scan: std::sync::Mutex::new(None),
             position_cache: std::sync::Mutex::new(None),
+            positions_degraded: std::sync::Mutex::new(false),
         })
     }
 
@@ -524,6 +527,7 @@ impl HlClient {
             }
         }
         let mut hit_dexs: Vec<String> = Vec::new();
+        let mut any_failed = false;
         for dex in dex_list {
             let mut payload = serde_json::json!({
                 "type": "clearinghouseState",
@@ -539,17 +543,20 @@ impl HlClient {
                 Ok(r) => r,
                 Err(e) => {
                     eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) request failed, skipping: {}", dex, e);
+                    any_failed = true;
                     continue;
                 }
             };
             if !resp.status().is_success() {
                 eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) returned {}, skipping", dex, resp.status());
+                any_failed = true;
                 continue;
             }
             let state: hyperliquid_rust_sdk::UserStateResponse = match resp.json().await {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
+                    any_failed = true;
                     continue;
                 }
             };
@@ -606,8 +613,14 @@ impl HlClient {
             }
         }
         *self.position_cache.lock().unwrap() = Some((std::time::Instant::now(), positions.clone()));
+        *self.positions_degraded.lock().unwrap() = any_failed;
 
         Ok(positions)
+    }
+
+    /// 上次持仓查询是否有 DEX 失败 — 为 true 时持仓视图不完整, 不应开仓
+    pub fn positions_degraded(&self) -> bool {
+        *self.positions_degraded.lock().unwrap()
     }
 
     /// 全 DEX 聚合挂单 (frontendOpenOrders, 含 trigger 单), 符号归一到引擎内部名。

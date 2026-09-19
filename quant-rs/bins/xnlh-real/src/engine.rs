@@ -553,6 +553,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let factor_out = self.factor.evaluate(sym, &bars);
 
             let is_held = held_symbols.contains(sym);
+            let degraded = self.broker.positions_degraded();
             let eod = is_eod(sym, now);
             let last_sig_key = format!("last_signal_hour_{}", sym);
             let has_daily_sig = match get_shadow_str(&self.conn, &last_sig_key) {
@@ -581,7 +582,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let dir = "LONG".to_string();
 
             // 检查各级拦截门禁
-            let block_reason = if is_held {
+            let block_reason = if degraded {
+                Some("Positions view degraded (DEX query failed)")
+            } else if is_held {
                 Some("Already holding position")
             } else if eod {
                 Some("EOD session block")
