@@ -22,6 +22,16 @@ use tokio_tungstenite::tungstenite::protocol::Message as WsMessage;
 
 /// 全量扫全部 HIP-3 DEX 的最小间隔 (秒)。主循环 1s 一轮, 不节流就是 11 次/秒 = 660 次/分钟。
 const FULL_DEX_SCAN_SECS: u64 = 30;
+/// DEX 扫描循环内两次请求之间的最小间隔 (毫秒)。
+///
+/// 一次全量扫描 = [主 DEX + 10 个 HIP-3] = 11 次请求, 背靠背发出会被 CloudFront 判为突发流量
+/// 直接 429; 更糟的是 `post_with_retry` 每次失败还会重试 3 回 —— 10 个 DEX 就是 30 次额外
+/// 请求, 形成"失败→重试→更多请求"的雪崩。实测引擎启动瞬间正是这个形态 (30 条 backoff +
+/// 10 个 DEX 全灭)。
+///
+/// 加 150ms 间隔把 11 次摊到约 1.7s, 峰值速率降到个位数/秒, 不再触发突发限流;
+/// 而全量扫描本身 30s 才一轮, 这点时间完全在预算内。
+const DEX_SCAN_GAP_MS: u64 = 150;
 /// 持仓结果缓存秒数。1s 主循环下即使只查 2 个 DEX 也是 120 次/分钟, 实测触发 CloudFront 429;
 /// 429 后又退避重试, 形成"失败→重试→更多请求"的雪崩。缓存后降到 ~40 次/分钟。
 const POSITION_CACHE_SECS: u64 = 3;
@@ -549,7 +559,11 @@ impl HlClient {
         }
         let mut hit_dexs: Vec<String> = Vec::new();
         let mut any_failed = false;
-        for dex in dex_list {
+        for (i, dex) in dex_list.into_iter().enumerate() {
+            // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
+            if i > 0 {
+                tokio::time::sleep(Duration::from_millis(DEX_SCAN_GAP_MS)).await;
+            }
             let mut payload = serde_json::json!({
                 "type": "clearinghouseState",
                 "user": master,
@@ -719,7 +733,11 @@ impl HlClient {
         let mut dex_list: Vec<Option<&str>> = vec![None];
         dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
 
-        for dex in dex_list {
+        for (i, dex) in dex_list.into_iter().enumerate() {
+            // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
+            if i > 0 {
+                tokio::time::sleep(Duration::from_millis(DEX_SCAN_GAP_MS)).await;
+            }
             let mut payload = serde_json::json!({
                 "type": "frontendOpenOrders",
                 "user": master,

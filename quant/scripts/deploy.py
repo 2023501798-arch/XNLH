@@ -46,7 +46,11 @@ def _source_files(folder):
 _TRADING_GLOB = _source_files('trading')
 _FACTORS_GLOB = _source_files('trading/factors')
 _CONFIG_GLOB = _source_files('config')
-_HL_GLOB = _source_files('hl')
+_HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.py')]
+# 2026-09-19: hl/ 的自动收编排除 rotation_driver.py — 该文件自述"离线候选池实验工具,
+#   未接入生产调度"(T-49 已标记), 且它 import 的 quant/universe/hyperliquid_selector.py
+#   是第一代选股器 (成交额+波动率双榜), 已被 asset_score_v2 取代、不在 universe 部署白名单。
+#   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('quant/run_real.py',                'quant/'),
     ('quant/data/master_fetch.py',       'quant/data/'),
