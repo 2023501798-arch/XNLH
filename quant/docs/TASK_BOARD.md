@@ -30,7 +30,7 @@ related:
   - **面板死表**: 面板读 4 张 Rust 不写的表（`shadow_positions` / `active_stop_orders` / `decision_log` / `intents`）→ 持仓/止损价/决策全空。改读引擎真源（`position_snapshots` / `sl_px_{sym}` / `signals`）。
   - **部署脚本失真**: 持仓校验读同一张死表 → 恒报 0 持仓、安全门永不触发；且 `get_ssh_cmd` 未传 ProxyCommand → **该脚本过去每次部署都连不上**。
   - **429 限流事故（本次引入）**: `get_positions` 从 2 个 DEX 改动态解析 10 个后，主循环 1s × 11 = 660 次/分钟。两层节流 `FULL_DEX_SCAN_SECS=30` + `POSITION_CACHE_SECS=3`，并加 `positions_degraded` **fail-closed**（持仓视图不完整时拒绝开仓）。
-  - **幽灵持仓根治（空仓快照）**: 原逻辑 `if !snapshots.is_empty()` 才写 `position_snapshots`，空仓时干脆不写 → `MAX(ts)` 停在有仓的最后一批 → 消费者读到已平仓的持仓（幽灵持仓）。此前只能在消费者侧加 5 分钟时效窗口兜底 —— 治标，平仓后要等 5 分钟才显示空仓。改为：**空仓时写 `symbol=__FLAT__ size=0` 的快照**（随 `record_equity` 30 秒节流），并在**平仓成功瞬间补一条**不等节流；同时新增 `idx_ps_ts` 索引（原表无索引，持续写入会让 `MAX(ts)` 全表扫描）。实测 `MAX(ts)` 与当前时间差由 **14 小时 → 7 秒**，平仓后 1 秒内面板/日报反映空仓。5 分钟时效窗口保留，语义退化为纯粹的引擎停摆检测。
+  - **幽灵持仓根治（空仓快照）**: 原逻辑 `if !snapshots.is_empty()` 才写 `position_snapshots`，空仓时干脆不写 → `MAX(ts)` 停在有仓的最后一批 → 消费者读到已平仓的持仓（幽灵持仓）。此前只能在消费者侧加 5 分钟时效窗口兜底 —— 治标，平仓后要等 5 分钟才显示空仓。改为：**空仓时写 `symbol=__FLAT__ size=0` 的快照**（随 `record_equity` 30 秒节流），并在**平仓成功瞬间补一条**不等节流；同时新增 `idx_ps_ts` 索引（原表无索引，持续写入会让 `MAX(ts)` 全表扫描）。实测 `MAX(ts)` 与当前时间差由 **14 小时 → 7 秒**，平仓后 1 秒内面板/日报反映空仓。5 分钟时效窗口保留，语义退化为纯粹的引擎停摆检测。**并让它名副其实**: `doctor` 第 5 项新增**持仓快照新鲜度**检查（阈值 3 分钟，因引擎 30 秒写一次）—— 引擎停摆时 **3 分钟内告警**，比原先只看 `equity`（10 分钟）敏感 3 倍。
 - **Python 蓝本对照后的填充（#7/#8/#9/#10/#12）**:
   - **#7 键名注册表**（借鉴 `trading/state.py`）: 30 处裸字符串键 → 0；新增 `clear_position_keys` / `clear_sl_keys`，平仓/撤单不再逐条手写 delete。
   - **#8 事件日志**: **Rust 引擎此前从未写过 `event_log`**（表里 5491 行全是 Python 遗留）。新增 5 个节点，重点 `external_close_unbooked` —— 对账未记账时留痕（今日排查那笔 SNDK 即因该空白）。

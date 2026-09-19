@@ -104,6 +104,7 @@ unit 文件与轮转配置均已入库 `quant/`：`xnlh-real.service` / `xnlh-da
 | 命令 | 用途 |
 |:---|:---|
 | `./bin/xnlh-ops doctor` | 交叉体检（交易所实况 vs 引擎状态），有问题才告警；`--strict` 非零退出供监控 |
+| ↳ 第 5 项「风控与数据新鲜度」 | 含**持仓快照新鲜度**（阈值 3 分钟）与 `equity` 新鲜度（10 分钟）。快照每 30 秒写一次，是**更敏感的停摆指标** —— 引擎挂了 3 分钟内必告警 |
 | `./bin/xnlh-ops fills --since-days 7` | 成交对账，以交易所 `userFills` 为准标 `[已记账]` / `[漏记]` |
 | `./bin/xnlh-ops report --push` | 交易日报（成交/胜率/盈亏/权益/风控/持仓） |
 | `./bin/xnlh-ops cancel-all` | 列出全部 DEX 挂单（`--execute` 才真撤） |
