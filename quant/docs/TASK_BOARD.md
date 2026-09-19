@@ -30,6 +30,7 @@ related:
   - **面板死表**: 面板读 4 张 Rust 不写的表（`shadow_positions` / `active_stop_orders` / `decision_log` / `intents`）→ 持仓/止损价/决策全空。改读引擎真源（`position_snapshots` / `sl_px_{sym}` / `signals`）。
   - **部署脚本失真**: 持仓校验读同一张死表 → 恒报 0 持仓、安全门永不触发；且 `get_ssh_cmd` 未传 ProxyCommand → **该脚本过去每次部署都连不上**。
   - **429 限流事故（本次引入）**: `get_positions` 从 2 个 DEX 改动态解析 10 个后，主循环 1s × 11 = 660 次/分钟。两层节流 `FULL_DEX_SCAN_SECS=30` + `POSITION_CACHE_SECS=3`，并加 `positions_degraded` **fail-closed**（持仓视图不完整时拒绝开仓）。
+  - **幽灵持仓根治（空仓快照）**: 原逻辑 `if !snapshots.is_empty()` 才写 `position_snapshots`，空仓时干脆不写 → `MAX(ts)` 停在有仓的最后一批 → 消费者读到已平仓的持仓（幽灵持仓）。此前只能在消费者侧加 5 分钟时效窗口兜底 —— 治标，平仓后要等 5 分钟才显示空仓。改为：**空仓时写 `symbol=__FLAT__ size=0` 的快照**（随 `record_equity` 30 秒节流），并在**平仓成功瞬间补一条**不等节流；同时新增 `idx_ps_ts` 索引（原表无索引，持续写入会让 `MAX(ts)` 全表扫描）。实测 `MAX(ts)` 与当前时间差由 **14 小时 → 7 秒**，平仓后 1 秒内面板/日报反映空仓。5 分钟时效窗口保留，语义退化为纯粹的引擎停摆检测。
 - **Python 蓝本对照后的填充（#7/#8/#9/#10/#12）**:
   - **#7 键名注册表**（借鉴 `trading/state.py`）: 30 处裸字符串键 → 0；新增 `clear_position_keys` / `clear_sl_keys`，平仓/撤单不再逐条手写 delete。
   - **#8 事件日志**: **Rust 引擎此前从未写过 `event_log`**（表里 5491 行全是 Python 遗留）。新增 5 个节点，重点 `external_close_unbooked` —— 对账未记账时留痕（今日排查那笔 SNDK 即因该空白）。
@@ -37,7 +38,8 @@ related:
   - **#10 信号决策快照**: 新表 `signal_context`，冻结 bar/mid/equity/门禁/池子；与 `event_log` 互补（一个记发生了什么，一个记为何这样决定）。
   - **#12 杠杆**: cross 失败视为预期回退 isolated，两者皆败才 Warning —— 8 条噪音 → 0。
 - **云端清理**: 数据库表 **19 → 10**（删前全量备份）；systemd 服务 **4 → 3**；归档 `binance_tradifi.db`(242M) + `hf_l2`(152K)；删空目录 `logs/` `reports/`；采集器 unit 入库（此前只活在服务器，重建会丢）；面板服务灯 `OPT` → `MKT`（原名看不出是采集器）。
-- **★ 反复踩到的坑（今日 3 次）**: **任何读 `position_snapshots` 的消费者必须自带时效窗口** —— 引擎空仓时不写快照，`MAX(ts)` 停在有仓的最后一批 → 幽灵持仓。已见于面板 `engine_positions()`、部署脚本 `[3/5]`、日报 `run_report`。
+- **★ 反复踩到的坑（今日 3 次，现已根治）**: **任何读 `position_snapshots` 的消费者必须自带时效窗口** —— 引擎空仓时不写快照，`MAX(ts)` 停在有仓的最后一批 → 幽灵持仓。曾见于面板 `engine_positions()`、部署脚本 `[3/5]`、日报 `run_report` 三处。
+  - **根治方案**: 引擎侧空仓也写 `__FLAT__ size=0` 快照 + 平仓瞬间补写（详见上方 P0 项），消费者不再依赖时效窗口判断"有没有仓"。**新加读取方时仍需保留时效窗口** —— 它的语义是"引擎是否还在写"，不是"持仓是否为零"。
 - **当前待办（按优先级排列，均非阻塞项）**:
   - `[VERIFY]` **止损滑点缓冲 + 挂前清残留**: 两条路径需**下次开仓**才走真实交易所往返（空仓时 `arm_exchange_sl` 不执行）。**本轮唯一未验证项** —— 验证方式：`xnlh-ops doctor` 显示 `[OK] xxx 交易所有 SL 挂单`。
   - `[BLOCKED-USER]` **#14 采集器 `--levels 5→20`**: 会改 `market_summary.db` 的 `bid/ask_depth_usd` 口径（该脚本对全部档位求和，档位一改数值静默跳变）。等用户确认后做，需同步给求和加 `[:N]` 边界。
