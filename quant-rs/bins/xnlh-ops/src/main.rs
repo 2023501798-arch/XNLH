@@ -406,9 +406,27 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
     Ok(())
 }
 
+/// Telegram 用 HTML 模式, 必须转义否则尖括号/& 会被当作标签导致发送失败
+fn escape_html(s: &str) -> String {
+    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+}
+
 /// 只读体检: 交易所实况与引擎状态交叉比对。返回问题数 (0 = 全部正常)。
 /// heartbeat 只看本地 DB 新鲜度, 本命令补上"两边是否一致"这个真正的风险面。
 async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
+    heartbeat::load_dotenv();
+    let mut issues: Vec<String> = Vec::new();
+    macro_rules! ok {
+        ($($arg:tt)*) => { println!("  [OK]   {}", format!($($arg)*)); };
+    }
+    macro_rules! warn {
+        ($($arg:tt)*) => {{
+            let s = format!($($arg)*);
+            issues.push(s.clone());
+            println!("  [WARN] {}", s);
+        }};
+    }
+
     let client = hl_client::HlClient::from_env().await?;
     let positions = client.get_positions().await?;
     let orders = client.get_open_orders().await?;
@@ -437,20 +455,20 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     for p in &positions {
         let sym = p.symbol.as_str();
         if entry_keys.contains(sym) {
-            println!("  [OK]   {:<8} 引擎在跟踪", sym);
+            ok!("{:<8} 引擎在跟踪", sym);
         } else {
-            println!("  [WARN] {:<8} 引擎未跟踪 — 出场/保本/记账全部失效", sym);
+            warn!("{:<8} 引擎未跟踪 — 出场/保本/记账全部失效", sym);
             problems += 1;
         }
     }
     for sym in &entry_keys {
         if !live.contains(sym.as_str()) {
-            println!("  [WARN] {:<8} 引擎仍在跟踪但交易所已无仓", sym);
+            warn!("{:<8} 引擎仍在跟踪但交易所已无仓", sym);
             problems += 1;
         }
     }
     if positions.is_empty() && entry_keys.is_empty() {
-        println!("  [OK]   空仓, 无跟踪键");
+        ok!("空仓, 无跟踪键");
     }
 
     println!("\n[Doctor] ==== 2. 止损保护 ====");
@@ -460,10 +478,10 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
             o.symbol.as_str() == sym && o.is_trigger && o.tpsl.as_deref() == Some("sl")
         });
         if armed {
-            println!("  [OK]   {:<8} 交易所有 SL 挂单", sym);
+            ok!("{:<8} 交易所有 SL 挂单", sym);
         } else {
-            println!(
-                "  [WARN] {:<8} 交易所无 SL 挂单 (本地键:{}) — 引擎挂掉则裸奔",
+            warn!(
+                "{:<8} 交易所无 SL 挂单 (本地键:{}) — 引擎挂掉则裸奔",
                 sym,
                 if sl_keys.contains(sym) { "有" } else { "无" }
             );
@@ -471,19 +489,19 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
         }
     }
     if positions.is_empty() {
-        println!("  [OK]   空仓, 无需保护");
+        ok!("空仓, 无需保护");
     }
 
     println!("\n[Doctor] ==== 3. 孤儿止损单 ====");
     let mut found = 0;
     for o in &orders {
         if o.is_trigger && o.tpsl.as_deref() == Some("sl") && !live.contains(o.symbol.as_str()) {
-            println!("  [WARN] {:<8} 有 SL 挂单 (oid {}) 但无持仓", o.symbol.as_str(), o.oid);
+            warn!("{:<8} 有 SL 挂单 (oid {}) 但无持仓", o.symbol.as_str(), o.oid);
             found += 1;
         }
     }
     if found == 0 {
-        println!("  [OK]   无孤儿止损单");
+        ok!("无孤儿止损单");
     } else {
         problems += found;
     }
@@ -492,12 +510,12 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     found = 0;
     for sym in &sl_keys {
         if !live.contains(sym.as_str()) {
-            println!("  [WARN] {:<8} 有 sl_cloid 键但无持仓", sym);
+            warn!("{:<8} 有 sl_cloid 键但无持仓", sym);
             found += 1;
         }
     }
     if found == 0 {
-        println!("  [OK]   无残留键");
+        ok!("无残留键");
     } else {
         problems += found;
     }
@@ -518,10 +536,10 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
                 |r| r.get(0),
             )
             .unwrap_or_default();
-        println!("  [WARN] 熔断中: {}", reason);
+        warn!("熔断中: {}", reason);
         problems += 1;
     } else {
-        println!("  [OK]   未熔断");
+        ok!("未熔断");
     }
 
     let last_eq: Option<String> = conn
@@ -532,24 +550,38 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
             Some(ms) => {
                 let age_min = (chrono::Utc::now().timestamp_millis() - ms) as f64 / 60000.0;
                 if age_min > 10.0 {
-                    println!("  [WARN] equity 已 {} 分钟未更新 (引擎可能停摆)", age_min as i64);
+                    warn!("equity 已 {} 分钟未更新 (引擎可能停摆)", age_min as i64);
                     problems += 1;
                 } else {
-                    println!("  [OK]   equity {} 分钟前更新", age_min as i64);
+                    ok!("equity {} 分钟前更新", age_min as i64);
                 }
             }
             None => {
-                println!("  [WARN] equity 时间戳无法解析: {}", ts);
+                warn!("equity 时间戳无法解析: {}", ts);
                 problems += 1;
             }
         },
         None => {
-            println!("  [WARN] equity 表为空");
+            warn!("equity 表为空");
             problems += 1;
         }
     }
 
     println!("\n[Doctor] 共发现 {} 个问题", problems);
+    if problems > 0 {
+        let body: String = issues
+            .iter()
+            .map(|s| format!("• {}", s))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let msg = format!(
+            "\u{1FA7A} <b>系统体检发现 {} 个问题</b>\n{}",
+            problems,
+            escape_html(&body)
+        );
+        let http = reqwest::Client::new();
+        heartbeat::send_telegram(&http, &msg).await;
+    }
     Ok(problems)
 }
 
