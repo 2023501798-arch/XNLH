@@ -229,6 +229,8 @@ Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), 
 | **影子模式** | `shadow_exchange.py`(202) 虚拟交易所 + `shadow_breakout.py` | 无 | Python 侧 crontab **0 条**、systemd **无单元** —— 已废弃不用。生产跑 real |
 | 反转 `full_reverse` | `reversal_mode` 支持 `close_only`(默认)/`full_reverse` | 仅 `close_only`（`ExitKind::Signal` → `OrderPurpose::Reduce`）| 当前配置即 `close_only`, 行为一致 |
 | Alpha 健康监控 | `health.py:128` `check_alpha_health`（IC 阈值 0.10）| 无 | 属研究侧能力, 对应任务板 `[WAIT-SAMPLE]` #11（样本不足）|
+| 信号频率监控 | `health.py:80` `check_signal_frequency`（每标的每日预期 2 次 ±1）| 无 | 检测"数据新鲜但信号长期不出"（策略静默失效）。**非安全关键**（不亏钱, 只是不交易），但值得补 |
+| 轮换成功标记 | `run_daily.py:494` 写 `kv.last_bridge_ok` | 无 | `xnlh-ops rotate` 未写成功标记 → 失去"上次轮换是否成功"的审计线索 |
 | 信号分布监控 | `health.py:207` `check_signal_distribution` | 无 | 同上, 观测性能力非风控 |
 | 未注资守卫形态 | 独立守卫, `capital <= 0` 时跳过整个信号生成 | `breaker.rs` 内联 `equity <= 0` 拒绝开仓 | 效果等价, 只是语义不如 Python 清晰 |
 
@@ -242,6 +244,8 @@ Rust 现状: `breaker.rs` 仅在 `equity <= 0` 时返回 `false`(拒绝开仓), 
 | 挂单卡住检查 | `health.py:380` `check_order_execution` 读 `orders` 表 —— 该表已删, 且 Rust 入场用 **IOC**（立即成交或取消）不会挂住 |
 | `monitor.py` 部分能力 | `log_decision`/`log_intent`/`log_order`/`log_alpha_health` 对应的 4 张表**本轮已作为死表删除**；决策上下文改由 `signal_context` 承担（#10）|
 | 信号锁 | Python `alpha_engine.py` 无实际锁机制（仅 engine 注释提及），非功能 |
+| **`_server_rotation_guard.py`** | 2026-09-19 从 crontab **移除**。原逻辑: 查 `kv.last_bridge_ok`（当日戳）→ 有则 `restart xnlh-real` 装载新池。**但 Rust 引擎每整点周期自动检测池子轮换**（`engine.rs:267` `fresh_pool != self.active_pool` → 热更新），不需要重启；且 `last_bridge_ok` 的唯一写入者 `run_daily.py` 已不在 crontab → **09-29 轮换日起会误报**"轮换到期但无选股成功标记"。已移除, 备份在 `/tmp/cron.bak` |
+| `_server_freshness_gate.py` | 仅 `--full` 部署时调用（部署期守卫），非运行时能力 |
 | `order_manager.py` | 生命周期管理已在 `engine.rs` 内联 + `xnlh-ops cancel-all` 覆盖 |
 
 ### 7.4 仍未扫描（本清单的边界）

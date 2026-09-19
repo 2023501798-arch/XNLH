@@ -209,8 +209,8 @@ pub fn resolve_pool_symbols(data_dir: &Path) -> (Vec<String>, &'static str) {
 }
 
 /// 双信号存活与新鲜度判定:
-/// 1. alpha_os.db: 池内每个标的最新 1H bar 距今 <= 90 分钟
-/// 2. trading_log.db: equity 表 MAX(ts) 距今 <= 10 分钟
+/// 1. alpha_os.db: 池内每个标的最新 1H bar 距今 <= `BAR_MAX_AGE_MIN`(150 分钟, 见文件头说明)
+/// 2. trading_log.db: equity 表 MAX(ts) 距今 <= `EQUITY_MAX_AGE_MIN`(10 分钟)
 pub fn check_signals(
     alpha_db: &Path,
     trading_db: &Path,
