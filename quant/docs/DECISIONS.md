@@ -1297,3 +1297,18 @@ related:
 - **未验证**: 止损滑点缓冲与挂前清残留两条路径需**下次开仓**才走真实交易所往返（空仓时 `arm_exchange_sl` 不执行）。
 - **影响**: `quant-rs/crates/hl-client/`, `quant-rs/bins/xnlh-real/`, `quant-rs/bins/xnlh-ops/`, `quant/dashboard/app.py`, `quant/scripts/deploy_rust_binary.py`, `quant/docs/`。
 
+### [DEC-20260919-02] 幽灵持仓根治：消费者侧时效窗口 → 引擎侧空仓快照
+
+- **决策时间**: 2026-09-19 (UTC)
+- **背景**:
+  - 引擎原逻辑 `if !snapshots.is_empty()` 才写 `position_snapshots`，**空仓时干脆不写** → `MAX(ts)` 停在有仓的最后一批 → 所有用 `MAX(ts)` 取"最新持仓"的消费者都会读到**已平仓的持仓**（幽灵持仓）；
+  - 该缺陷今日在三处复发：面板 `engine_positions()`、部署脚本 `[3/5]` 持仓校验、日报 `run_report`；
+  - 此前处置为**消费者侧加 5 分钟时效窗口**（超 5 分钟没更新即视为空仓）—— 能止血，但**平仓后要等 5 分钟才显示空仓**，且把"判断有无持仓"的责任推给了消费者。
+- **裁决**: **治标方案不作为最终形态。** 判断"有没有持仓"是引擎的职责，不该让消费者去猜。改为引擎侧把事实写清楚：
+  1. 空仓时写 `symbol=__FLAT__ size=0` 的快照（随 `record_equity` 30 秒节流）；
+  2. **平仓成功瞬间补写一条**，不等节流 —— 保证 1 秒内反映；
+  3. 新增 `idx_ps_ts` 索引（原表无索引，持续写入会让 `MAX(ts)` 退化为全表扫描）。
+- **效果**: `MAX(ts)` 与当前时间差由 **14 小时 → 7 秒**；平仓后 1 秒内面板/日报反映空仓。5 分钟时效窗口**保留**，但语义退化为纯粹的**引擎停摆检测**（正常情况永不触发）。
+- **纪律（修正）**: 新加 `position_snapshots` 读取方时仍需带时效窗口 —— 它的语义是"引擎是否还在写"，不是"持仓是否为零"。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant-rs/bins/xnlh-real/src/db.rs`, `quant/docs/TASK_BOARD.md`。
+
