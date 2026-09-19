@@ -598,6 +598,7 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
 
 /// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
 async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
+    heartbeat::load_dotenv();
     let since_ms = (chrono::Utc::now() - chrono::Duration::days(since_days)).timestamp_millis();
     let client = hl_client::HlClient::from_env().await?;
     let fills = client.get_my_trades(Some(since_ms)).await?;
@@ -614,6 +615,7 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
 
     let tol_ms = tolerance * 1000;
     let mut missing = 0usize;
+    let mut missing_lines: Vec<String> = Vec::new();
     for f in &fills {
         if !f.dir.contains("Close") {
             continue;
@@ -628,10 +630,32 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
             println!("  {}  {:<6} {} sz={:<8} pnl={:<9} [已记账]", ts, f.symbol.as_str(), f.dir, f.sz, f.closed_pnl);
         } else {
             missing += 1;
-            println!("  {}  {:<6} {} sz={:<8} pnl={:<9} [漏记]", ts, f.symbol.as_str(), f.dir, f.sz, f.closed_pnl);
+            let line = format!("{} {} sz={} pnl={:.4}", ts, f.symbol.as_str(), f.sz, f.closed_pnl);
+            missing_lines.push(line.clone());
+            println!("  {}  [漏记]", line);
         }
     }
     println!("[Fills] 平仓漏记 {} 笔 (容差 {}s)", missing, tolerance);
+    if missing > 0 {
+        let lost: f64 = fills
+            .iter()
+            .filter(|f| f.dir.contains("Close"))
+            .filter(|f| {
+                !booked.iter().any(|(sym, ms)| {
+                    sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms
+                })
+            })
+            .map(|f| f.closed_pnl)
+            .sum();
+        let msg = format!(
+            "\u{1F4CA} <b>成交对账: {} 笔平仓漏记</b>\n合计 pnl {:.4} USDC\n{}",
+            missing,
+            lost,
+            escape_html(&missing_lines.join("\n"))
+        );
+        let http = reqwest::Client::new();
+        heartbeat::send_telegram(&http, &msg).await;
+    }
     Ok(())
 }
 
