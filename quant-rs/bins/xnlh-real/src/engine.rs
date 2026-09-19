@@ -82,7 +82,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let current_equity = equity_res.account_value;
         println!("[Engine] Initial account equity: ${:.2}", current_equity);
 
-        let breaker = BreakerMonitor::load_or_init(&conn, current_equity, Some(alert.clone()))?;
+        let mut breaker = BreakerMonitor::load_or_init(&conn, current_equity, Some(alert.clone()))?;
+
+        // 未注资启动: 做时代重置 (对齐 Python engine.py:138 `apply_fresh_start('unfunded at startup')`)。
+        // 否则旧资金时代的 peak 残留 → 重入金后新资金 < 旧峰值×90% → 永久熔断拦开仓。
+        if current_equity <= 0.0 {
+            if let Ok(true) = breaker.apply_fresh_start(&conn, "unfunded at startup") {
+                alert
+                    .send(&format!(
+                        "\u{26A0}\u{FE0F} <b>账户未注资</b>\n当前权益 ${:.2} — 已做时代重置 (清 peak/连亏/熔断闩锁)\n入金后即可正常交易。",
+                        current_equity
+                    ))
+                    .await;
+            }
+        }
 
         // 5. 初始化出场规则配置 (采用现役 Hyperliquid 费率基线)
         let sltp_cfg = EngineConfig {

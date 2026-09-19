@@ -134,6 +134,56 @@ impl BreakerMonitor {
         })
     }
 
+    /// 未注资时代重置 —— 对齐 Python `drawdown_monitor.py:170 apply_fresh_start`。
+    ///
+    /// **账户清零 → 重入金**的时代边界。旧资金时代的 `peak_equity` 若跨清零残留,
+    /// 会造成两类"信号出现但永不下单":
+    ///   a) 零权益周期: `drawdown = peak/peak = 100% > 10%` → 当场熔断;
+    ///   b) 重入金后: 新资金 < 旧峰值×90% → 每周期秒触发熔断 (冷却一过即复发)。
+    ///
+    /// 权益为 0 时无仓可护, 重置 peak/连亏/闩锁**不放松任何在险约束**。
+    /// 返回 true 表示确实做了重置。
+    pub fn apply_fresh_start(&mut self, conn: &Connection, reason: &str) -> Result<bool> {
+        // 已是干净状态则不做无谓写 (对齐 Python 的提前返回)
+        if self.peak_equity <= 0.0
+            && self.consecutive_losses == 0
+            && self.state == BreakerState::Normal
+        {
+            return Ok(false);
+        }
+
+        eprintln!(
+            "[Breaker] FRESH-START reset ({}): peak {:.2}->0, consecutive_losses {}->0, kill_switch ->Normal",
+            reason, self.peak_equity, self.consecutive_losses
+        );
+
+        self.peak_equity = 0.0;
+        self.consecutive_losses = 0;
+        self.state = BreakerState::Normal;
+
+        // peak 写 0 而非删除: load_or_init 的 filter(v > 0.0) 会跳过它,
+        // 于是重入金后 peak 从新权益重新起算
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '0')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+            [],
+        )?;
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+            [],
+        )?;
+        conn.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+
+        Ok(true)
+    }
+
     pub fn check_and_update(
         &mut self,
         conn: &Connection,
@@ -141,6 +191,9 @@ impl BreakerMonitor {
         now: DateTime<Utc>,
     ) -> Result<bool> {
         if !current_equity.is_finite() || current_equity <= 0.0 {
+            // 权益归零 = 清零/重入金时代边界, 必须先做时代重置再谈回撤 ——
+            // 否则旧时代 peak 会把零权益算成 -100% 回撤误挂熔断, 入金后继续拦开仓。
+            self.apply_fresh_start(conn, "equity<=0 observed in cycle")?;
             return Ok(false);
         }
 
@@ -279,6 +332,42 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn test_fresh_start_clears_stale_peak_and_latch() {
+        // P0 对齐 Python drawdown_monitor.py:170:
+        // 账户清零→重入金 若不清旧时代 peak, 新资金 < 旧峰值×90% →
+        // 每周期秒触发熔断, 冷却一过即复发 → "信号出现但永不下单"。
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 100.0, None).unwrap();
+        m.peak_equity = 790.0;
+        m.consecutive_losses = 3;
+        m.state = BreakerState::Tripped {
+            reason: "Max drawdown exceeded".to_string(),
+            stopped_at: Utc::now(),
+        };
+
+        let did = m.apply_fresh_start(&conn, "unfunded at startup").unwrap();
+        assert!(did, "有残留状态时应执行重置");
+        assert_eq!(m.peak_equity, 0.0);
+        assert_eq!(m.consecutive_losses, 0);
+        assert_eq!(m.state, BreakerState::Normal);
+
+        // 持久化生效: 重新加载后 peak 从新权益起算 (旧 790 不再残留)
+        let m2 = BreakerMonitor::load_or_init(&conn, 500.0, None).unwrap();
+        assert_eq!(m2.peak_equity, 500.0, "重入金后 peak 应等于新权益");
+        assert_eq!(m2.state, BreakerState::Normal, "熔断闩锁应已清除");
+    }
+
+    #[test]
+    fn test_fresh_start_noop_when_already_clean() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 100.0, None).unwrap();
+        m.peak_equity = 0.0;
+        m.consecutive_losses = 0;
+        m.state = BreakerState::Normal;
+        assert!(!m.apply_fresh_start(&conn, "test").unwrap(), "已是干净状态不应重复写");
     }
 
     #[test]
