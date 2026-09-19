@@ -4,6 +4,7 @@ use crate::config::*;
 use crate::db;
 use crate::db::*;
 use crate::gate::{check_breadth_gate, GateDecision};
+use crate::market_calendar;
 use crate::pool::UniversePool;
 use anyhow::Result;
 use chrono::{DateTime, Timelike, Utc};
@@ -649,10 +650,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let dir = "LONG".to_string();
 
             // 检查各级拦截门禁
+            // 休市门禁: 周末/法定假日不开新仓 (存量持仓的止损止盈照常运行)。
+            // is_eod 只看一天内的小时, 管不到"今天是不是交易日" —— 周六 14:00 UTC 它会放行。
+            let market_closed = market_calendar::closed_reason(classify_session(sym), now.date_naive());
             let block_reason = if degraded {
                 Some("Positions view degraded (DEX query failed)")
             } else if is_held {
                 Some("Already holding position")
+            } else if let Some(ref r) = market_closed {
+                Some(r.as_str())
             } else if eod {
                 Some("EOD session block")
             } else if has_daily_sig {

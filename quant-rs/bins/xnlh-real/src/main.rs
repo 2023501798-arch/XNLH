@@ -5,6 +5,7 @@ mod db;
 mod engine;
 mod gate;
 mod lock;
+mod market_calendar;
 mod pool;
 
 use chrono::{Timelike, Utc};
