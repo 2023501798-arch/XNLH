@@ -86,6 +86,54 @@ pub fn insert_signal_records(conn: &Connection, records: &[SignalLogRecord]) -> 
     Ok(())
 }
 
+// ============================================================
+// shadow_state 键名注册表 — 全部键名的唯一注册处
+// 引擎代码禁止再手写 format!("sl_cloid_{}", sym) 之类的裸字符串键:
+// 拼写错误即静默状态丢失, 而孤儿止损单正是这么来的。
+// ============================================================
+pub fn k_sl_px(sym: &str) -> String {
+    format!("sl_px_{sym}")
+}
+pub fn k_sl_cloid(sym: &str) -> String {
+    format!("sl_cloid_{sym}")
+}
+pub fn k_entry_time(sym: &str) -> String {
+    format!("entry_time_{sym}")
+}
+pub fn k_entry_px(sym: &str) -> String {
+    format!("entry_px_{sym}")
+}
+pub fn k_pending_fill(sym: &str) -> String {
+    format!("pending_fill_{sym}")
+}
+pub fn k_peak(sym: &str) -> String {
+    format!("peak_{sym}")
+}
+pub fn k_last_signal_hour(sym: &str) -> String {
+    format!("last_signal_hour_{sym}")
+}
+
+/// 清掉一个标的的全部持仓跟踪键 (平仓成功时调用)
+pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
+    for k in [
+        k_peak(sym),
+        k_entry_time(sym),
+        k_entry_px(sym),
+        k_pending_fill(sym),
+    ] {
+        delete_shadow_key(conn, &k)?;
+    }
+    Ok(())
+}
+
+/// 清掉交易所侧 SL 的本地键 (撤单后调用)
+pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
+    for k in [k_sl_cloid(sym), k_sl_px(sym)] {
+        delete_shadow_key(conn, &k)?;
+    }
+    Ok(())
+}
+
 pub fn get_shadow_float(conn: &Connection, key: &str) -> Option<f64> {
     conn.query_row(
         "SELECT value FROM shadow_state WHERE key = ?",
@@ -425,4 +473,46 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
     }
     tx.commit()?;
     Ok(count)
+}
+
+#[cfg(test)]
+mod key_registry_tests {
+    use super::*;
+
+    #[test]
+    fn test_shadow_key_registry() {
+        assert_eq!(k_sl_cloid("NBIS"), "sl_cloid_NBIS");
+        assert_eq!(k_sl_px("NBIS"), "sl_px_NBIS");
+        assert_eq!(k_entry_time("NBIS"), "entry_time_NBIS");
+        assert_eq!(k_entry_px("NBIS"), "entry_px_NBIS");
+        assert_eq!(k_pending_fill("NBIS"), "pending_fill_NBIS");
+        assert_eq!(k_peak("NBIS"), "peak_NBIS");
+        assert_eq!(k_last_signal_hour("NBIS"), "last_signal_hour_NBIS");
+    }
+
+    #[test]
+    fn test_clear_position_and_sl_keys() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+            .unwrap();
+
+        set_shadow_float(&conn, &k_peak("X"), 1.0).unwrap();
+        set_shadow_str(&conn, &k_entry_time("X"), "t").unwrap();
+        set_shadow_float(&conn, &k_entry_px("X"), 2.0).unwrap();
+        set_shadow_str(&conn, &k_pending_fill("X"), "p").unwrap();
+        set_shadow_str(&conn, &k_sl_cloid("X"), "0x").unwrap();
+        set_shadow_float(&conn, &k_sl_px("X"), 3.0).unwrap();
+
+        clear_position_keys(&conn, "X").unwrap();
+        assert!(get_shadow_float(&conn, &k_peak("X")).is_none());
+        assert!(get_shadow_str(&conn, &k_entry_time("X")).is_none());
+        assert!(get_shadow_float(&conn, &k_entry_px("X")).is_none());
+        assert!(get_shadow_str(&conn, &k_pending_fill("X")).is_none());
+        // SL 键属另一族, 清持仓不应连带清掉
+        assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_some());
+
+        clear_sl_keys(&conn, "X").unwrap();
+        assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_none());
+        assert!(get_shadow_float(&conn, &k_sl_px("X")).is_none());
+    }
 }

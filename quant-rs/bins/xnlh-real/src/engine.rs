@@ -346,7 +346,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
             };
 
-            let peak_key = format!("peak_{}", sym);
+            let peak_key = k_peak(sym);
             let saved_peak = get_shadow_float(&self.conn, &peak_key);
             let peak_val = saved_peak.unwrap_or(entry_px.as_f64()).max(cur_px.as_f64());
             let peak_px = Price::new(peak_val).unwrap_or(entry_px);
@@ -356,7 +356,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
 
             // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
-            let entry_time_key = format!("entry_time_{}", sym);
             let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
 
             // 出场优先级: EOD > StopLoss (Fixed/BE/Trailing) > TakeProfit (8%) > Timeout (3h)
@@ -498,10 +497,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁;
                 // 同时撤销交易所侧 SL 触发单 (残存触发单会威胁未来重新建仓的同一标的)
                 if !is_partial {
-                    let _ = delete_shadow_key(&self.conn, &peak_key);
-                    let _ = delete_shadow_key(&self.conn, &entry_time_key);
-                    let _ = delete_shadow_key(&self.conn, &format!("entry_px_{}", sym));
-                    let _ = delete_shadow_key(&self.conn, &format!("pending_fill_{}", sym));
+                    let _ = db::clear_position_keys(&self.conn, sym);
                     self.cancel_exchange_sl(sym).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
@@ -555,7 +551,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let is_held = held_symbols.contains(sym);
             let degraded = self.broker.positions_degraded();
             let eod = is_eod(sym, now);
-            let last_sig_key = format!("last_signal_hour_{}", sym);
+            let last_sig_key = k_last_signal_hour(sym);
             let has_daily_sig = match get_shadow_str(&self.conn, &last_sig_key) {
                 Some(p) => p == today_period,
                 None => false,
@@ -689,7 +685,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 kind: OrderKind::Limit { tif: OrderTif::Ioc },
             };
 
-            let pending_key = format!("pending_fill_{}", sym);
+            let pending_key = k_pending_fill(sym);
             let _ = set_shadow_str(&self.conn, &pending_key, &today_period);
 
             let place_res = if !self.dry_run {
@@ -788,10 +784,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // E01: 数据库落库与告警异常隔离保护
             let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
             // 峰值锚点以实际成交均价初始化 (非决策时 mid), 跟踪止损基准更真实
-            let _ = set_shadow_float(&self.conn, &format!("peak_{}", sym), entry_fill_px);
-            let _ = set_shadow_str(&self.conn, &format!("entry_time_{}", sym), &now.to_rfc3339());
+            let _ = set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px);
+            let _ = set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339());
             // 记录实际开仓价: 对账平仓 (交易所触发单成交时引擎无成交回报) 重建账目用
-            let _ = set_shadow_float(&self.conn, &format!("entry_px_{}", sym), entry_fill_px);
+            let _ = set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px);
             let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
 
             // 第二层防御 (P1-4): 建仓即挂交易所侧 SL 触发单 — 引擎崩溃/宕机时持仓仍有硬止损
@@ -851,8 +847,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let limit_px = sl_limit_px(trigger_px.as_f64(), direction);
 
         if self.dry_run {
-            let _ = set_shadow_float(&self.conn, &format!("sl_px_{}", sym), trigger_px.as_f64());
-            let _ = set_shadow_str(&self.conn, &format!("sl_cloid_{}", sym), "DRY_RUN");
+            let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
+            let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), "DRY_RUN");
             println!(
                 "[SL-Guard] [DRY RUN] Would arm exchange SL for {}: trigger {:.4} qty {:.4}",
                 sym, trigger_px.as_f64(), qty
@@ -883,8 +879,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         match self.broker.place_order(intent).await {
             Ok(_) => {
-                let _ = set_shadow_str(&self.conn, &format!("sl_cloid_{}", sym), &cloid.to_hex());
-                let _ = set_shadow_float(&self.conn, &format!("sl_px_{}", sym), trigger_px.as_f64());
+                let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid.to_hex());
+                let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
                 println!(
                     "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
                     sym, trigger_px.as_f64(), qty
@@ -923,7 +919,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 
     async fn cancel_exchange_sl(&mut self, sym: &str) {
-        let cloid_hex = get_shadow_str(&self.conn, &format!("sl_cloid_{}", sym));
+        let cloid_hex = get_shadow_str(&self.conn, &k_sl_cloid(sym));
         if let Some(hex) = &cloid_hex {
             if hex != "DRY_RUN" {
                 // 成功也必须留痕: 否则"日志里没撤单记录"无法区分"没撤"与"撤了没打印"
@@ -933,8 +929,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
             }
         }
-        let _ = delete_shadow_key(&self.conn, &format!("sl_cloid_{}", sym));
-        let _ = delete_shadow_key(&self.conn, &format!("sl_px_{}", sym));
+        let _ = db::clear_sl_keys(&self.conn, sym);
     }
 
     /// 按 hex cloid 撤单 (AlreadyGone = 已成交/已撤, 视为成功)
@@ -959,8 +954,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let Some(entry_px) = pos.entry_price else { continue };
             let direction = if pos.size > 0.0 { 1 } else { -1 };
             let expected = sl_trigger_price(entry_px.as_f64(), direction);
-            let stored_cloid = get_shadow_str(&self.conn, &format!("sl_cloid_{}", sym));
-            let stored_px = get_shadow_float(&self.conn, &format!("sl_px_{}", sym));
+            let stored_cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
+            let stored_px = get_shadow_float(&self.conn, &k_sl_px(sym));
 
             let needs_arm = match (&stored_cloid, stored_px) {
                 (None, _) => true,                                  // 无触发单 (重启/挂设失败)
@@ -1028,7 +1023,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // **静默丢弃成交记录** → trades 表断档、收益统计归零。
             // 回退到 position_snapshots 的最后一条 (引擎每周期都在写, 含 size/entry)。
             let snap = db::get_last_snapshot(&self.conn, &sym);
-            let entry_px = get_shadow_float(&self.conn, &format!("entry_px_{}", sym))
+            let entry_px = get_shadow_float(&self.conn, &k_entry_px(&sym))
                 .or_else(|| prev.as_ref().and_then(|p| p.entry_price.map(|e| e.as_f64())))
                 .or_else(|| snap.map(|(_, ep)| ep));
             let size = prev
@@ -1036,7 +1031,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .map(|p| p.size.abs())
                 .or_else(|| snap.map(|(s, _)| s.abs()))
                 .unwrap_or(0.0);
-            let sl_px = get_shadow_float(&self.conn, &format!("sl_px_{}", sym));
+            let sl_px = get_shadow_float(&self.conn, &k_sl_px(&sym));
 
             if let (Some(ep), true) = (entry_px, size > 0.0) {
                 // 出场价按交易所触发价估值 (实际市价成交价不可得 — 保守口径, 真实亏损只多不少)
@@ -1098,11 +1093,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 );
             }
 
-            // 清理全部跟踪键 + 撤销残存触发单 (幂等)
-            let _ = delete_shadow_key(&self.conn, &format!("entry_time_{}", sym));
-            let _ = delete_shadow_key(&self.conn, &format!("peak_{}", sym));
-            let _ = delete_shadow_key(&self.conn, &format!("entry_px_{}", sym));
-            let _ = delete_shadow_key(&self.conn, &format!("pending_fill_{}", sym));
+            // 清理全部跟踪键 (幂等) — 键名由注册表统一提供, 不会再漏清
+            let _ = db::clear_position_keys(&self.conn, &sym);
             self.cancel_exchange_sl(&sym).await;
             self.cached_positions.retain(|p| p.symbol.as_str() != sym);
             let _ = self.sl_armed_at.remove(&sym);
@@ -1124,7 +1116,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             for sym in orphan_syms {
                 // 有 entry_time 说明仓位仍被正常追踪, 不管
-                let has_entry = get_shadow_str(&self.conn, &format!("entry_time_{}", sym)).is_some();
+                let has_entry = get_shadow_str(&self.conn, &k_entry_time(&sym)).is_some();
                 // 在当前 positions 列表里也不管
                 let is_active = current_positions.iter().any(|p| p.symbol.as_str() == sym);
                 if has_entry || is_active {
@@ -1217,7 +1209,7 @@ fn parse_cloid_hex(hex: &str) -> Option<ClientOrderId> {
 /// 恢复标的真实开仓时间并动态计算持仓小时
 /// 优先级: shadow_state 缓存 -> event_log position_opened 事件 (Python引擎开仓接管) -> 当前时间兜底
 pub fn resolve_entry_time(conn: &Connection, sym: &str, now: DateTime<Utc>) -> (DateTime<Utc>, usize) {
-    let entry_time_key = format!("entry_time_{}", sym);
+    let entry_time_key = k_entry_time(sym);
 
     // 1. 优先读取 shadow_state 缓存
     if let Some(s) = get_shadow_str(conn, &entry_time_key) {
