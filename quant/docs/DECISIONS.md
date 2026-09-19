@@ -1277,3 +1277,23 @@ related:
 - **验收记录**: P1-2~P1-6 有条件通过；xnlh-real 既有审计修复（parse_exit_fill / SL-Guard / breaker 冷却清零 / 整点自愈）100% 保全（17/17）；三件收口项（假门禁修复 / T-76~T-78 文档补记 / deploy_rust_binary.py 提交）当日闭环。
 - **影响**: `quant-rs/bins/xnlh-ops/`, `quant-rs/crates/universe-engine/`, `quant/scripts/verify_ops_parity.py`, `quant/scripts/code_check.py`, `quant/scripts/healthcheck.py`, `quant/scripts/deploy_rust_binary.py`, `quant/docs/`。
 
+### [DEC-20260919-01] 失效模式审计闭环与系统自愈体系建立（含 429 限流事故复盘）
+
+- **决策时间**: 2026-09-19 (UTC)
+- **背景**:
+  - 生产暴露"仓位没有管理"现象：持仓平掉后交易所仍挂止损单（用户手动撤过）、面板看不到持仓/止损价/决策/收益；
+  - 既有排查按"功能模块"进行，无法回答"还有什么会让我不放心"，改用**失效模式**视角逐项读代码验证：每个"什么情况会让钱消失"都必须有结论与代码依据。
+- **决策**:
+  1. **孤儿止损单三道防线**: 源头 `closed_this_cycle` 不补挂 + `cancel_stale_sl_orders` 挂新单前按交易所实况清残留（不再依赖本地 `sl_cloid` 键）+ 崩溃残留反向清扫 2 轮确认；
+  2. **止损滑点缓冲**: 交易所 SL 的 `limit_px` 语义是**成交滑点上限**而非委托价，必须留 2% 劣价空间，否则跳空急杀时被 IOC 杀单、仓位裸奔（对齐 Python `broker.py:689` T-23 补丁）；
+  3. **fail-closed**: `get_positions` 单 DEX 查询失败是降级返回而非抛错，此时持仓视图不完整 → 新增 `positions_degraded` 标志，为 true 时**拒绝开仓**（避免 `MAX_POSITIONS` 与 `is_held` 判断失准导致超额开仓）；
+  4. **可观测性补齐**: 新增 `xnlh-ops doctor`（每小时交叉体检）/ `fills`（每日成交对账）/ `report`（每日交易报告），均接 Telegram，有问题才推送；
+  5. **证据链补齐**: 事件日志 5 个关键节点（此前 **Rust 引擎从未写过 `event_log`**，表里行全为 Python 遗留）+ 信号决策快照表 `signal_context`。
+- **事故与教训**:
+  - 本轮**引入一次 429 限流事故**: `get_positions` 的 DEX 数由硬编码 2 个改为动态解析 10 个，主循环 1s → 660 次/分钟；
+  - 后果不止日志报错：xyz 查询失败 = 引擎看不见持仓（股票标的全在 xyz），且 429 退避重试形成"失败→重试→更多请求"雪崩；
+  - **裁决：凡改 API 调用数量，必须先算 QPS。** 编译器能挡类型错误，挡不住"设计意图"层面的错误。
+- **验收**: 24 单测全绿（新增 `sl_limit_px` 断言与键名/清理测试）；云端 `doctor` 0 问题；三服务 active；429/失败/panic 归零；13 笔提交全部推送。
+- **未验证**: 止损滑点缓冲与挂前清残留两条路径需**下次开仓**才走真实交易所往返（空仓时 `arm_exchange_sl` 不执行）。
+- **影响**: `quant-rs/crates/hl-client/`, `quant-rs/bins/xnlh-real/`, `quant-rs/bins/xnlh-ops/`, `quant/dashboard/app.py`, `quant/scripts/deploy_rust_binary.py`, `quant/docs/`。
+

@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-16T07:30:00Z
+updated_utc: 2026-09-19T07:00:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,8 +16,29 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-16 07:30 UTC
+> **最后刷新**: 2026-09-19 07:00 UTC
 
+
+---
+
+## 2026-09-19 轮次（失效模式审计 · 系统自愈体系 · 云端清理）
+
+- **审计方法**: 不按功能清单排查，按**失效模式**逐项读代码验证 —— 每个"什么情况会让钱消失"都必须有结论与代码依据。
+- **P0 缺陷修复（全部 `[DONE]`，已部署）**:
+  - **孤儿止损单根治**: 根因 = `evaluate_exits_and_risk` 同一轮复用 `positions` 轮初快照，平仓成交后 `ensure_exchange_sls` 仍用旧快照补挂 → 仓位没了单还在（用户曾手动撤）。三道防线：`closed_this_cycle` 不补挂 / `cancel_stale_sl_orders` 挂前按交易所实况清残留 / 反向清扫 2 轮确认。
+  - **止损跳空失效**: 交易所 SL 的 `limit_px` 是滑点上限而非委托价，`price: None` 兜底成零缓冲 → 跳空被 IOC 杀单。补 `SL_SLIPPAGE_RATE=0.02`（对齐 Python `broker.py:689` T-23 补丁），抽纯函数 `sl_limit_px` 加回归断言。
+  - **面板死表**: 面板读 4 张 Rust 不写的表（`shadow_positions` / `active_stop_orders` / `decision_log` / `intents`）→ 持仓/止损价/决策全空。改读引擎真源（`position_snapshots` / `sl_px_{sym}` / `signals`）。
+  - **部署脚本失真**: 持仓校验读同一张死表 → 恒报 0 持仓、安全门永不触发；且 `get_ssh_cmd` 未传 ProxyCommand → **该脚本过去每次部署都连不上**。
+  - **429 限流事故（本次引入）**: `get_positions` 从 2 个 DEX 改动态解析 10 个后，主循环 1s × 11 = 660 次/分钟。两层节流 `FULL_DEX_SCAN_SECS=30` + `POSITION_CACHE_SECS=3`，并加 `positions_degraded` **fail-closed**（持仓视图不完整时拒绝开仓）。
+- **Python 蓝本对照后的填充（#7/#8/#9/#10/#12）**:
+  - **#7 键名注册表**（借鉴 `trading/state.py`）: 30 处裸字符串键 → 0；新增 `clear_position_keys` / `clear_sl_keys`，平仓/撤单不再逐条手写 delete。
+  - **#8 事件日志**: **Rust 引擎此前从未写过 `event_log`**（表里 5491 行全是 Python 遗留）。新增 5 个节点，重点 `external_close_unbooked` —— 对账未记账时留痕（今日排查那笔 SNDK 即因该空白）。
+  - **#9 每日报告**: `xnlh-ops report` + crontab 21:00 UTC 推送。
+  - **#10 信号决策快照**: 新表 `signal_context`，冻结 bar/mid/equity/门禁/池子；与 `event_log` 互补（一个记发生了什么，一个记为何这样决定）。
+  - **#12 杠杆**: cross 失败视为预期回退 isolated，两者皆败才 Warning —— 8 条噪音 → 0。
+- **云端清理**: 数据库表 **19 → 10**（删前全量备份）；systemd 服务 **4 → 3**；归档 `binance_tradifi.db`(242M) + `hf_l2`(152K)；删空目录 `logs/` `reports/`；采集器 unit 入库（此前只活在服务器，重建会丢）；面板服务灯 `OPT` → `MKT`（原名看不出是采集器）。
+- **★ 反复踩到的坑（今日 3 次）**: **任何读 `position_snapshots` 的消费者必须自带时效窗口** —— 引擎空仓时不写快照，`MAX(ts)` 停在有仓的最后一批 → 幽灵持仓。已见于面板 `engine_positions()`、部署脚本 `[3/5]`、日报 `run_report`。
+- **未验证项**: 止损滑点缓冲与挂前清残留两条路径需**下次开仓**才走真实交易所往返（空仓时 `arm_exchange_sl` 不执行）。
 
 ---
 
