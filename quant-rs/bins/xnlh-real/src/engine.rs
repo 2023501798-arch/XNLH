@@ -13,6 +13,7 @@ use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quan
 use rusqlite::Connection;
 use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
+use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -490,6 +491,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 if let Err(e) = trade_rec.insert(&self.conn) {
                     eprintln!("[Exit] [E01 Warning] Failed to insert trade record for {}: {}", sym, e);
                 }
+                let _ = db::insert_event(
+                    &self.conn,
+                    &now.to_rfc3339(),
+                    "position_closed",
+                    Some(sym),
+                    Some(&trade_rec.trade_id),
+                    Some(&json!({
+                        "exit_type": exit_kind_str,
+                        "exit_px": trade_rec.exit_price,
+                        "size": filled_qty,
+                        "pnl": trade_rec.pnl,
+                    }).to_string()),
+                );
                 if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
                     eprintln!("[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}", sym, e);
                 }
@@ -789,6 +803,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 记录实际开仓价: 对账平仓 (交易所触发单成交时引擎无成交回报) 重建账目用
             let _ = set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px);
             let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
+            let _ = db::insert_event(
+                &self.conn,
+                &now.to_rfc3339(),
+                "position_opened",
+                Some(sym),
+                Some(&trade_id),
+                Some(&json!({ "entry_px": entry_fill_px, "size": actual_fill_sz }).to_string()),
+            );
 
             // 第二层防御 (P1-4): 建仓即挂交易所侧 SL 触发单 — 引擎崩溃/宕机时持仓仍有硬止损
             self.arm_exchange_sl(sym, 1, entry_fill_px, actual_fill_sz, now).await;
@@ -881,6 +903,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             Ok(_) => {
                 let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid.to_hex());
                 let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
+                let _ = db::insert_event(
+                    &self.conn,
+                    &now.to_rfc3339(),
+                    "sl_armed",
+                    Some(sym),
+                    None,
+                    Some(&json!({ "trigger_px": trigger_px.as_f64(), "qty": qty }).to_string()),
+                );
                 println!(
                     "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
                     sym, trigger_px.as_f64(), qty
@@ -1075,6 +1105,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 if let Err(e) = trade_rec.insert(&self.conn) {
                     eprintln!("[Reconcile] [E01 Warning] Failed to insert external-close record for {}: {}", sym, e);
                 }
+                let _ = db::insert_event(
+                    &self.conn,
+                    &now.to_rfc3339(),
+                    "external_close",
+                    Some(&sym),
+                    Some(&trade_rec.trade_id),
+                    Some(&json!({
+                        "exit_px": sl_px.unwrap_or(ep),
+                        "pnl": trade_rec.pnl,
+                        "exit_type": exit_type,
+                    }).to_string()),
+                );
                 if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
                     eprintln!("[Reconcile] [E01 Warning] Failed to update breaker for {}: {}", sym, e);
                 }
@@ -1090,6 +1132,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 eprintln!(
                     "[Reconcile] {} closed externally but entry data unavailable; cleaning keys only",
                     sym
+                );
+                // 必须留痕: 这笔平仓不会进 trades 表, 事后只能靠这条事件知道它发生过
+                let _ = db::insert_event(
+                    &self.conn,
+                    &now.to_rfc3339(),
+                    "external_close_unbooked",
+                    Some(&sym),
+                    None,
+                    Some(&json!({ "reason": "entry data unavailable" }).to_string()),
                 );
             }
 

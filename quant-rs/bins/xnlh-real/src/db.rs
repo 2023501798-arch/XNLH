@@ -134,6 +134,22 @@ pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
     Ok(())
 }
 
+/// 写一条事件。调用方一律用 `let _ =` —— 事件写入失败绝不能影响交易。
+pub fn insert_event(
+    conn: &Connection,
+    ts: &str,
+    event_type: &str,
+    symbol: Option<&str>,
+    trade_id: Option<&str>,
+    data: Option<&str>,
+) -> Result<()> {
+    conn.execute(
+        "INSERT INTO event_log (timestamp, event_type, trade_id, symbol, data) VALUES (?1, ?2, ?3, ?4, ?5)",
+        params![ts, event_type, trade_id, symbol, data],
+    )?;
+    Ok(())
+}
+
 pub fn get_shadow_float(conn: &Connection, key: &str) -> Option<f64> {
     conn.query_row(
         "SELECT value FROM shadow_state WHERE key = ?",
