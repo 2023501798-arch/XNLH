@@ -550,6 +550,23 @@ impl HlClient {
 
     /// 全 DEX 聚合挂单 (frontendOpenOrders, 含 trigger 单), 符号归一到引擎内部名。
     /// 当前无调用方 —— SL 兜底只信 shadow_state 本地键。
+    /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
+    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
+        let orders = self.get_open_orders().await?;
+        let mut ok = 0usize;
+        let mut failed = 0usize;
+        for o in orders {
+            match self.cancel_by_oid(&o.symbol, o.oid).await {
+                Ok(_) => ok += 1,
+                Err(e) => {
+                    failed += 1;
+                    eprintln!("[CancelAll] failed to cancel {} oid {}: {}", o.symbol.as_str(), o.oid, e);
+                }
+            }
+        }
+        Ok((ok, failed))
+    }
+
     pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
         let master = self.config.master_address;
         let mut res = Vec::new();

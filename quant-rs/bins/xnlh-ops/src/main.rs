@@ -105,6 +105,12 @@ enum Commands {
         #[arg(long)]
         db_universe: Option<PathBuf>,
     },
+    /// 列出交易所上的全部挂单; 加 --execute 才真撤 (紧急清场用)
+    CancelAll {
+        /// 真的撤单 (不带则只列不撤)
+        #[arg(long)]
+        execute: bool,
+    },
 }
 
 // ==========================================
@@ -342,6 +348,39 @@ async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Re
 // ==========================================
 // 子模块 3: 对账清单 (Reconcile) — 与 compare_trades.py / reconcile 同源
 // ==========================================
+/// 列出 / 撤掉交易所上全部 DEX 的挂单。需要 HL 凭证环境变量 (与 xnlh-real 同源)。
+async fn run_cancel_all(execute: bool) -> Result<()> {
+    let client = hl_client::HlClient::from_env().await?;
+    let orders = client.get_open_orders().await?;
+    if orders.is_empty() {
+        println!("[CancelAll] 交易所上无挂单");
+        return Ok(());
+    }
+    println!("[CancelAll] 当前挂单 {} 笔:", orders.len());
+    for o in &orders {
+        println!(
+            "  {:<6} oid={:<14} side={} px={:<10} sz={:<8} trigger={} tpsl={}",
+            o.symbol.as_str(),
+            o.oid,
+            o.side,
+            o.limit_px.as_f64(),
+            o.quantity.as_f64(),
+            o.is_trigger,
+            o.tpsl.as_deref().unwrap_or("-")
+        );
+    }
+    if !execute {
+        println!("[CancelAll] 只读模式 — 加 --execute 才真撤");
+        return Ok(());
+    }
+    let (ok, failed) = client.cancel_all_orders().await?;
+    println!("[CancelAll] 撤单完成: 成功 {} 失败 {}", ok, failed);
+    if failed > 0 {
+        anyhow::bail!("{} 笔撤单失败", failed);
+    }
+    Ok(())
+}
+
 async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     let db_path = get_db_path("trading_log.db", db_trading_opt);
     reconcile::run_reconcile(limit, &db_path).await
@@ -429,6 +468,9 @@ async fn main() -> Result<()> {
         }
         Commands::Rotate { date, force, db_universe } => {
             run_rotate(date, force, db_universe)?;
+        }
+        Commands::CancelAll { execute } => {
+            run_cancel_all(execute).await?;
         }
     }
     Ok(())
