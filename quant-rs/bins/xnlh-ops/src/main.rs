@@ -8,6 +8,7 @@ use std::path::PathBuf;
 mod breadth;
 mod refresh;
 mod heartbeat;
+mod preflight;
 mod reconcile;
 mod signals;
 
@@ -182,6 +183,26 @@ enum Commands {
         /// trading_log.db 路径 (可选, 默认自动探测)
         #[arg(long)]
         db_trading: Option<PathBuf>,
+    },
+
+    /// 盘前自检门禁 (T-OBS-4): 时钟/磁盘/服务/引擎活性/日志/门禁/信号链路/账户可达。
+    /// 任一红 → 退出码 1; `--push` 时推 Telegram。开盘前跑 (建议 00:45 与 12:45 UTC)。
+    Preflight {
+        /// Telegram 推送自检报告
+        #[arg(long)]
+        push: bool,
+    },
+
+    /// 主网空放冒烟 (T-OBS-5): 远端 post-only 限价单 + 远端触发单, 挂后立即撤销 ——
+    /// 用与引擎完全相同的 HlClient 路径证明下单/SL 挂单链路可用 (零成交风险)。
+    SmokeOrder {
+        /// 标的 (建议取现役池内 xyz-dex 标的, 如 SNDK)
+        #[arg(long, default_value = "SNDK")]
+        symbol: String,
+
+        /// 真正下单 (不带则只打印计划)
+        #[arg(long)]
+        execute: bool,
     },
     /// Phase 0: 信号双端对账 — 用 Rust 实现跑 v2.0 开盘突破信号,
     /// 逐 bar 输出 {ts, signal, sl} 供与 Python 侧实现比对。
@@ -900,6 +921,28 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
 }
 
 /// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
+/// 盘前自检门禁 (T-OBS-4): 静态检查 (时钟/磁盘/服务/引擎活性/日志/门禁/信号链路)
+/// + 账户可达 (鉴权只读), 渲染并可选推送 Telegram。返回红色项数 (0 = 可交易)。
+async fn run_preflight(push: bool) -> Result<usize> {
+    heartbeat::load_dotenv();
+    let data_dir = detect_data_dir();
+    let trading_db = get_db_path("trading_log.db", None);
+    let alpha_db = get_db_path("alpha_os.db", None);
+    let (symbols, _src) = heartbeat::resolve_pool_symbols(&data_dir);
+    let now = Utc::now();
+
+    let mut checks = preflight::static_checks(&data_dir, &trading_db, &alpha_db, &symbols, now);
+    checks.push(preflight::account_check().await);
+
+    let text = preflight::render(&checks, now);
+    println!("{}", text);
+    if push {
+        let http = reqwest::Client::new();
+        heartbeat::send_telegram(&http, &text).await;
+    }
+    Ok(preflight::fail_count(&checks))
+}
+
 /// 信号健康观测 (T-OBS-1/2): 读 signals 表按日聚合, 输出频次/日桶去重/方向分布/
 /// 静默与单边检测。只读; `--push` 时经 Telegram 推送同一份文本。
 /// 动机: 2026-09-20 审计发现实盘曾把 `signal == -1` 静默记成 FLAT 丢弃 (空头信号
@@ -2423,6 +2466,18 @@ async fn main() -> Result<()> {
         }
         Commands::Signals { days, push, json, db_trading } => {
             run_signals(days, push, json, db_trading).await?;
+        }
+        Commands::Preflight { push } => {
+            let fails = run_preflight(push).await?;
+            if fails > 0 {
+                std::process::exit(1);
+            }
+        }
+        Commands::SmokeOrder { symbol, execute } => {
+            let problems = preflight::run_smoke(&symbol, execute).await?;
+            if problems > 0 {
+                std::process::exit(1);
+            }
         }
         Commands::SignalParity { db, symbols, out } => {
             run_signal_parity(db, &symbols, &out)?;
