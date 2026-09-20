@@ -49,6 +49,10 @@ related:
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
+- **两侧脚本清理（2026-09-21 凌晨）**: 本地删 9 个（6 个零引用 + 3 个已退役: heartbeat_real /
+  _server_freshness_gate / _server_rotation_guard），云端删 13 个非清单陈旧副本 + 垃圾
+  （0 字节桩、退役引擎旧备、/tmp 残留、__pycache__）；deploy 清单同步收口（dry-run 80 文件无 MISSING）；
+  云端脚本终态 = 清单 11 件；官方体检 **14/14 PASS**，引擎全程零重启。
 - **Rust 选股链路状态（2026-09-20 扫描实测）**: 五阶段齐备且端到端跑通
   （`refresh` 872 行 → `features` → `evaluate` → `score` → `rotate` 状态机+单事务写池，含 `XYZ-SMSN`→`SAMSUNG` 命名转换）。
   本地临时副本实测：104 标的特征 / 312 条窗口 / 104 评分；状态机 2 项转移后收敛，写池 5 标的（基础名，weight 0.2）。
