@@ -57,6 +57,11 @@ related:
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
+- **云上表审计（2026-09-21, 9064cbe）**: 四库 27 张表 × 代码"谁写谁读"交叉。发现并修两处
+  "读死表"：① 面板参数卡读 `strategy_config`（Python 引擎退役后无人写，冻结于 09-12，
+  且恒显示已退役的 MODE A）→ 改接 `presets` 权威预设；② `/api/order_execution` 读
+  云端已删的 `orders` 表且无调用方 → 删端点。云端实测：参数卡返回现行值、死端点 404。
+  本地清 6 张 0 行死表；`signal_context` / Rust 侧 `event_log` 写入路径待首个真实事件验证。
 - **两侧脚本清理（2026-09-21 凌晨）**: 本地删 9 个（6 个零引用 + 3 个已退役: heartbeat_real /
   _server_freshness_gate / _server_rotation_guard），云端删 13 个非清单陈旧副本 + 垃圾
   （0 字节桩、退役引擎旧备、/tmp 残留、__pycache__）；deploy 清单同步收口（dry-run 80 文件无 MISSING）；
