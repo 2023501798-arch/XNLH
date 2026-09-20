@@ -49,6 +49,13 @@ related:
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
+- **Rust 选股链路状态（2026-09-20 扫描实测）**: 五阶段齐备且端到端跑通
+  （`refresh` 872 行 → `features` → `evaluate` → `score` → `rotate` 状态机+单事务写池，含 `XYZ-SMSN`→`SAMSUNG` 命名转换）。
+  本地临时副本实测：104 标的特征 / 312 条窗口 / 104 评分；状态机 2 项转移后收敛，写池 5 标的（基础名，weight 0.2）。
+  **与 Python `select_pool` 在同一数据上选出完全相同的 5 只**（`bc5e542` 8 处默认值对齐生效）；
+  正式对账 `compare_rolling_rust_py.py` 100% PASS；真库扫描全程零触碰。
+  切换门槛（原 PLAN-001 §5.4）: 全量标的 + **连续 2 期**目标池 100% 一致 —— **已完成单期，待 2026-09-29 轮换复核**。
+  生产选股仍由 Python `run_daily` 承担（DEC-20260919-03，有意决策；Rust 侧为孪生备胎）。
 - **遗留决策项（需用户裁决，承接自 HND-001 §四）**:
   - [ ] `trend` 判据是否纳入低样本豁免（当前 SAMSUNG 被 trend 拦下，周二轮换可能被淘汰）
   - [ ] 30D 评估窗口是否剔除周末（当前按自然日滚动，样本持续萎缩）
