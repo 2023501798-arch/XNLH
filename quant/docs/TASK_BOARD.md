@@ -36,11 +36,12 @@ related:
   **验收点**：首次开仓后查 `event_log` 的 `sl_armed` 事件，确认交易所 SL 真实挂上（新构建才有的可观测性）。
 - **待办（自 `MAP-001` §7 迁入，2026-09-20；原文档不再承载任务）**:
   - [x] `T-OBS-1`/`T-OBS-2` 信号健康观测（频率/去重/方向分布/静默与单边检测）
-    owner: quant-team | status: **已实现待部署** (2026-09-20, 9956e5d)
+    owner: quant-team | status: **已部署** (2026-09-20, 9956e5d；二进制 `98129517…` 上线, 实盘引擎零重启)
     交付: `xnlh-ops signals --days N [--push] [--json]`；口径 = 只计 `status='EXECUTED'` 信号
     （与 trades 逐笔吻合）；含两条 Python health.py 未覆盖的探针：全池零信号（策略静默失效）、
     单边方向为 0（DEC-20260920-01 事故形态回归检测）。
-    待办: 部署二进制 + 装 cron（建议每日 21:10 UTC `--push`，美股收盘后）
+    cron: 每日 21:10 UTC `signals --push`（美股收盘后, Telegram）→ `/opt/xnlh/data/logs/signals.log`
+    部署基线 (21 日窗口): EXECUTED 7 条, LONG 42.9% / SHORT 57.1%, KORU 静默, 零问题
   - [ ] `T-OBS-3` Alpha 健康监控（`health.py:128`）
     owner: quant-team | status: blocked (样本量) | 解除条件: 观察期样本充足（对应原 `[WAIT-SAMPLE] #11`）
   - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
