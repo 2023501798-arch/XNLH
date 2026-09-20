@@ -101,6 +101,9 @@ LIVE_SCOPE_PREFIXES = (
     'crates/live-core/',      # 建议新建：实盘专用领域类型（与回测 quant-core 分离）
     'crates/live-engine/',
     'crates/engine/',
+    # T-75: 生产实盘二进制。上面三个 live-* 目录从未创建,
+    # 导致 xnlh-real 整个被判为回测孪生域而豁免 —— 生产引擎改风控/信号常量无人看守。
+    'bins/xnlh-real/',
 )
 
 

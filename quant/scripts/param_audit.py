@@ -44,6 +44,62 @@ def record(check_name: str, passed: bool, detail: str = ""):
     print(f"  [{flag}] {check_name:<40} {detail}")
 
 
+def _audit_rust_config():
+    """解析 Rust 生产引擎 bins/xnlh-real/src/config.rs 的常量并逐项断言。
+
+    T-75: 该二进制此前不在任何自动门禁内 —— 改其中任意风控/信号常量
+    (SL/TP/BE/持仓上限/熔断线) 十道门禁全绿照过。本项目已出过两次参数漂移
+    事故 (T-14 max_positions、T-65 pos_size/slippage/funding 内联)。
+    """
+    import re
+
+    root = Path(__file__).resolve().parents[2]
+    cfg = root / "quant-rs" / "bins" / "xnlh-real" / "src" / "config.rs"
+    if not cfg.exists():
+        record("RUST_CFG_PRESENT", False, f"未找到 {cfg}")
+        return
+
+    src = cfg.read_text(encoding="utf-8", errors="replace")
+    consts = {}
+    for name, ty, val in re.findall(r"pub const (\w+)\s*:\s*(\w+)\s*=\s*([^;]+);", src):
+        v = val.strip()
+        try:
+            if ty in ("f64", "f32"):
+                consts[name] = float(v)
+            elif ty[0] in "ui":
+                consts[name] = int(float(v))
+            elif ty == "bool":
+                consts[name] = (v == "true")
+        except ValueError:
+            pass
+    record("RUST_CFG_PRESENT", True, f"解析到 {len(consts)} 个常量")
+
+    from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+
+    # (常量名, 期望值, 说明)。费率不取 BREAKOUT_V20 —— 那是币安残留,
+    # 实际生效的是 rolling_engine.py 覆盖的 HL 费率。
+    checks = [
+        ("FIXED_SL", BREAKOUT_V20["fixed_sl"], "硬止损"),
+        ("BE_THRESHOLD", BREAKOUT_V20["be_threshold"], "保本启动"),
+        ("BE_BUFFER", BREAKOUT_V20["be_buffer"], "保本缓冲"),
+        ("TRAILING_SL", BREAKOUT_V20["trailing_sl"], "移动止损"),
+        ("TAKE_PROFIT", BREAKOUT_V20["take_profit"], "硬止盈"),
+        ("MAX_HOLD_HOURS", BREAKOUT_V20["max_hold"], "超时 bar"),
+        ("LEVERAGE", BREAKOUT_V20["leverage"], "杠杆"),
+        ("WICK_THRESHOLD", BREAKOUT_V20_SIGNAL["wick_threshold"], "影线阈值"),
+        ("BODY_THRESHOLD", BREAKOUT_V20_SIGNAL["body_threshold"], "实体阈值"),
+        ("FEE_TAKER", 0.000086, "HL taker 费率"),
+        ("FEE_MAKER", 0.000029, "HL maker 费率"),
+    ]
+    for name, expect, desc in checks:
+        if name not in consts:
+            record(f"RUST_CFG_{name}", False, f"config.rs 缺少 {name}")
+            continue
+        got = consts[name]
+        ok = (got == expect) if isinstance(expect, int) else abs(got - expect) < 1e-9
+        record(f"RUST_CFG_{name}", ok, f"{desc}: rust={got} == expect={expect}")
+
+
 def run_audit() -> bool:
     print("=" * 78)
     print("  🔍 XNLH 运行时白盒参数一致性审计 (Parameter Whitebox Audit)")
@@ -162,6 +218,14 @@ def run_audit() -> bool:
     parity_sweep = bool(fp.get("enable_sweep", False)) == bool(BREAKOUT_V20_SIGNAL.get("enable_sweep", False))
     record("PARITY_SIGNAL_SWEEP", parity_sweep,
            f"real={fp.get('enable_sweep', False)} == bt={BREAKOUT_V20_SIGNAL.get('enable_sweep', False)} (Mode A 开关)")
+
+    # 5. Rust 生产引擎常量 vs 回测预设 (T-75)
+    #    bins/xnlh-real/src/config.rs 此前**不在任何门禁内** —— 改其中任意风控/信号
+    #    常量 (SL/TP/BE/持仓上限/熔断线) 十道门禁全绿照过。本项目已出过两次
+    #    参数漂移事故 (T-14 max_positions、T-65 pos_size/slippage/funding 内联)。
+    #    注意: BREAKOUT_V20 的 fee_taker/slippage 仍是币安残留值, 实际生效的
+    #    是 rolling_engine.py 里覆盖的 HL 费率, 故费率单独按 HL 值断言。
+    _audit_rust_config()
 
     # 汇总
     print("-" * 78)
