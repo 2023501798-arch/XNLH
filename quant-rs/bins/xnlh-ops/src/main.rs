@@ -166,6 +166,18 @@ enum Commands {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Phase 1: 增量拉新选股用的 K 线库 (hyperliquid_1h.db)。
+    /// 复用 refresh 模块的 candleSnapshot 拉取与增量写入逻辑
+    /// (与 Python quant/universe/data_refresh.py 同数据源同口径)。
+    Refresh {
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// hl_meta.json 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        hl_meta: Option<PathBuf>,
+    },
 }
 
 // ==========================================
@@ -1125,6 +1137,18 @@ async fn main() -> Result<()> {
         }
         Commands::SignalParity { db, symbols, out } => {
             run_signal_parity(db, &symbols, &out)?;
+        }
+        Commands::Refresh { db, hl_meta } => {
+            let db_path = match db {
+                Some(p) => p,
+                None => detect_data_dir().join("hyperliquid_1h.db"),
+            };
+            println!("[Refresh] 目标库: {}", db_path.display());
+            let (n, failed) = refresh::refresh_alpha_os(&db_path, hl_meta.as_deref(), true).await?;
+            println!("[Refresh] 新增 {} 根 K 线; 失败 {} 个标的", n, failed.len());
+            for (s, e) in failed.iter().take(5) {
+                println!("   FAIL {} — {}", s, e);
+            }
         }
         Commands::Report { date, push, db_trading } => {
             run_report(date, push, db_trading).await?;
