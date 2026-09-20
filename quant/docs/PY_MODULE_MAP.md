@@ -1,11 +1,11 @@
 ---
 doc_id: MAP-001
 title: Python 侧模块功能地图与 Rust 移植对照
-type: reference
+type: module
 status: active
 owner: quant-team
 created_utc: 2026-09-19T13:00:00Z
-updated_utc: 2026-09-19T13:00:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -20,6 +20,10 @@ related:
 > **背景**: 2026-09-19 审计发现 Rust 移植漏了 5 处 Python 已打过补丁的逻辑，
 > 且都是"逐个踩坑才发现"。本表把对照关系一次性摊开，供后续自查。
 > **不含运行时数字**（余额/持仓/池成员）。
+>
+> **边界 (2026-09-20)**: 本文是**对照参考**，不承载任务 —— §7 的未决项
+> （信号频率/分布监控、Alpha 健康监控、scripts 对账覆盖扫描）已迁入
+> `TASK_BOARD.md`（T-OBS-1..3 / T-AUDIT-1），未决事项以看板为准。
 
 ---
 

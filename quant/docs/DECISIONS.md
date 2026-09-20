@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-15T11:35:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -96,6 +96,25 @@ related:
   （例如 `dashboard_server.py` 实际存在于 `archive/legacy_dca/` 属真实存档；
   `get-pip.py` 是运行时下载物）。剩余 v12 相关条目**留待人工复核**。
 - **影响**: `.claude/settings.json`。
+
+### [DEC-20260920-05] 实盘止损口径对齐回测（固定 3% → `min(3%, 结构止损)`）并当日上实盘
+- **决策时间**: 2026-09-20（当日 14:34 UTC 部署生效）
+- **背景**:
+  - 三方口径核对发现 **Rust 实盘是唯一吃固定 3% 止损的一方**：回测吃信号结构止损
+    （约 0.3%，`signal-builder` 长 `open×0.997` / 空 `open×1.003`）；Python 实盘取
+    `min(3%, abs(1 - sl/price))`（`engine.py:1263`）。属**移植遗漏**，不是设计选择 ——
+    实盘每笔止损的名义风险比回测口径宽近一个量级。
+  - 实证：`backtest-cli --fixed-sl 0.03 → 0.10` 结果一字不差 → 回测根本不读 fixed_sl。
+- **决策**:
+  1. `sl_trigger_price` 增加 `sl_pct` 参数；新增 `effective_sl_pct = min(FIXED_SL, 结构止损)`，
+     与 Python 同语义；挂 SL 的方向按持仓方向取（**修复空头 SL 挂反**），并将 `sl_pct_{sym}` 落库供换防复用。
+  2. 补"开盘跳空已穿过结构止损 → 放弃入场"守卫（对齐 `engine.py:1252-1260`）——
+     止损收紧后该守卫从"可有可无"变为"必须"。
+  3. **追加引擎内兜底结构止损（R1）**：仅在交易所 SL 缺失/挂失败窗口生效，按同一结构档执行 ——
+     针对的正是 2026-09-18 SNDK 无交易所 SL 需人工平仓的事故形态。
+- **影响**: `quant-rs/bins/xnlh-real/src/{engine.rs, db.rs}`；参数门禁 `param_audit` 50/50 已覆盖。
+- **风险**: 止损收紧**改变实际亏损分布**（单笔亏损变小、触发频率上升、费用占比上升），
+  Rust 实盘从未以该口径运行过 —— 自 2026-09-21 起观察；异常处置见 `RUN-003`（做空方向另有 ALLOW_SHORT=0）。
 
 ---
 

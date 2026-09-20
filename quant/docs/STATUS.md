@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-19T01:59:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -14,6 +14,17 @@ related:
 ---
 
 # Production Status
+
+## 2026-09-20 部署口径（Rust 二进制重建 + Python 增量同步 + 两项行为级变更）
+- **deployed**: 12:41 UTC Python 侧增量同步（`deploy.py --no-restart-real`，实盘引擎未重启）；14:34 UTC
+  Rust 二进制重建部署（sha256 `534660c1…`，含 R1~R5 审计残留 + T-75 止损口径对齐 + 做空开关）。
+- **行为级变更（实盘首次以该口径运行，自 2026-09-21 起观察）**:
+  ① 交易所 SL 由固定 3% 收紧为 `min(3%, 信号结构止损≈0.3%)`（对齐 Python engine.py:1263 与回测口径，见 DEC-20260920-05）；
+  ② 恢复做空（空头占全库信号 50.2%）。**观察清单与秒级回滚（ALLOW_SHORT=0）见 RUN-003**。
+- **门禁**: 官方体检 14/14 PASS；`code_check` 10/10 PASS；Rust 89 项 / Python 247 项测试全绿；双引擎对账 100%。
+- **部署纪律**: `deploy_rust_binary.py` 已加护栏 —— 工作树有未提交改动时拒绝部署（`--allow-dirty` 可显式放行），
+  且部署前强制 `cargo build --release`（消除旧产物直接上传）。
+- as_of_utc: 2026-09-20T15:10:00Z
 
 ## 本轮状态口径（2026-09-19 P0 asset ID 修复落地、下单链路全通）
 - **deployed_status**: 2026-09-18 全面完成纯 Rust 生产架构收敛（`PLAN-RUST-CONV-001`）。云端实盘引擎为编译二进制 `/opt/xnlh/bin/xnlh-real`（常驻内存仅 10.4MB，微秒级双轨事件驱动出场风控），运维任务全面由 `/opt/xnlh/bin/xnlh-ops` 接管（breadth/heartbeat/reconcile/rotate）；云端体检 **14/14 PASS**，关键文件 MD5 100% 强一致；旧 Python 生产实盘入口与历史阶段文档全面收口至 `archive/` 归档。**2026-09-18 17:29 UTC 部署 P0 修复二进制**：`apply_builder_dex_asset_ids` 按官方公式（`100000 + dex_index×10000 + i`）在 ExchangeClient 初始化后覆盖注入正确 L1 Asset ID，消除 `Asset 250 is out of range` 拒单，当日 SNDK / NBIS 实盘成功开仓。

@@ -1,9 +1,12 @@
 ---
 doc_id: RUST-CONTRACT-001
 title: XNLH Rust 实盘引擎 · 架构设计契约
-type: contract
+type: standard
 status: active
+owner: quant-team
 created_utc: 2026-09-16T05:40:00Z
+updated_utc: 2026-09-20T15:10:00Z
+supersedes: null
 related:
   - quant/docs/DECISIONS.md
   - quant/docs/TASK_BOARD.md

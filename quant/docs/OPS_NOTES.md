@@ -1,11 +1,11 @@
 ---
 doc_id: OPS-001
 title: 云端运维笔记（连接 · 传输 · 日志 · 巡检 · 部署）
-type: manual
+type: runbook
 status: active
 owner: quant-team
 created_utc: 2026-09-19T07:00:00Z
-updated_utc: 2026-09-19T07:00:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: null
 related:
   - CLAUDE.md

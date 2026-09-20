@@ -1,10 +1,12 @@
 ---
 doc_id: PLAN-RUST-CONV-001
 title: XNLH Rust 生产工程收敛 — 详细执行计划 (交接版)
-type: plan
-status: active
+type: log
+status: deprecated
 owner: quant-team
 created_utc: 2026-09-17T12:00:00Z
+updated_utc: 2026-09-20T15:10:00Z
+supersedes: null
 related:
   - CLAUDE.md
   - quant/docs/TASK_BOARD.md
@@ -13,6 +15,11 @@ related:
 ---
 
 # XNLH Rust 生产工程收敛 — 详细执行计划 (交接版)
+
+> **Replaced by**: 本计划**已执行完成**（2026-09-18 全量收敛：生产实盘 100% 单二进制 `xnlh-real`，
+> 运维工具链 100% `xnlh-ops`，见 CLAUDE.md V26.4.24 与 `quant/docs/DECISIONS.md` [DEC-20260916-01]）。
+> 保留本文作为执行底稿与深坑清单参考，**不得再作为现行任务依据**；现行契约见
+> `quant/docs/RUST_ENGINE_CONTRACT.md`（RUST-CONTRACT-001），现行状态见 `quant/docs/STATUS.md`。
 
 > **本文档是自包含的执行规格**：所有权威契约（文件/行号/语义）、实现要点、验收命令、深坑清单均已固化，执行者无需重新调研。
 > 编制依据：2026-09-17 全量代码勘察 + P1-1 实战验收（含三个计划外深坑的实证修复）。

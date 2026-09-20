@@ -1,21 +1,46 @@
+---
+doc_id: RUN-003
+title: 做空恢复 (T-72) 观察期 SOP — 部署陷阱 / 观察清单 / 回滚
+type: runbook
+status: active
+owner: quant-team
+created_utc: 2026-09-20T08:17:00Z
+updated_utc: 2026-09-20T15:10:00Z
+supersedes: null
+related:
+  - quant/docs/HANDOVER-20260920.md
+  - quant/docs/SYSTEM_MANUAL.md
+  - quant/docs/RUST_ENGINE_CONTRACT.md
+  - quant/docs/DECISIONS.md
+---
+
 # Runbook：恢复做空（T-72）的灰度上线与回滚
 
 > 适用提交：`fbb1f7f`（四项修复）、`9a0a3e5`（ALLOW_SHORT 开关）、`0a85af4`（量化：空头占比 50.2%）
 > 影响量级：**空头信号占全部信号的 50.2%**（全库 108 标的统计：LONG 969 / SHORT 977），
 > 恢复做空意味着**交易频次近乎翻倍**，不是边际改动 → 必须灰度，不可一次性全量放开。
+>
+> **本文是观察期操作的唯一正主（RUN-003）**；`HND-001` 交接文档中的同名章节已收缩为指向本文。
 
 ---
 
-## 0. 当前云端状态（2026-09-20 只读核查）
+## 0. 当前状态（2026-09-20 15:10 UTC 实测，非转述）
 
 ```
-xnlh-real.service   active running  PID 1688270  已运行 ~3h
-ExecStart=/opt/xnlh/bin/xnlh-real
-Environment=XNLH_DATA_DIR=/opt/xnlh/data      ← 单元内仅此一条 env
-二进制 /opt/xnlh/bin/xnlh-real   Sep 20 05:15 (7553368)   ← 旧二进制，仍只做多
+xnlh-real.service   active running   NRestarts=0
+ExecStart=/opt/xnlh/bin/xnlh-real     二进制构建 2026-09-20 14:34 UTC 版本
+                                       (含 T-75 止损口径对齐 + R1 引擎内兜底 + ALLOW_SHORT 开关)
+Environment=XNLH_DATA_DIR=/opt/xnlh/data
+Environment=ALLOW_SHORT=1             ← 做空已开启（当日直接部署，未走 Phase 1 降级部署）
+启动日志实证: [Engine] 方向范围: 双向 (多 + 空)
+             [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)
 ```
 
-单元文件**没有** `EnvironmentFile=`，只有一条 `Environment=`。
+- 2026-09-20 12:41 UTC：Python 侧增量同步（`deploy.py --no-restart-real`，仅重启面板）。
+- 2026-09-20 14:34 UTC：Rust 二进制重建部署并重启引擎（含 R1~R5 审计残留，sha256 `534660c1…`）。
+- 当日官方体检 **14/14 PASS**；交易所实况 0 持仓 / 0 挂单 / 现货 USDC 与账本逐位一致。
+- **观察期自 2026-09-21（周一）起**：韩股 UTC 01:00–03:00、美股 UTC 14:00–16:00 为信号窗口；
+  周末无信号属正常。
 
 ---
 
@@ -35,6 +60,10 @@ Environment=XNLH_DATA_DIR=/opt/xnlh/data      ← 单元内仅此一条 env
 ---
 
 ## 2. 实施步骤
+
+> **本次执行记录 (2026-09-20)**：决策为"直接以 `ALLOW_SHORT=1` 部署"（交易日为周日、空仓窗口，
+> 用户当日确认），**跳过了 Phase 1 的降级部署** —— 二进制与开关同时生效。
+> 以下三步保留为**未来同类行为级变更的标准模板**（下次建议按 Phase 1→2→3 灰度）。
 
 ### Phase 1 —— 带 `ALLOW_SHORT=0` 部署（行为零变化）
 
@@ -120,6 +149,8 @@ drop-in 是独立文件，**不会被 `deploy_rust_binary.py` 覆盖**，且优�
 
 ## 5. 相关文档
 
-- 决策与根因：`DECISIONS.md` → DEC-20260920-01..04
+- 交接底稿（2026-09-20 时点快照）：`HANDOVER-20260920.md`（HND-001）
+- 决策与根因：`DECISIONS.md` → DEC-20260920-01..05
 - 方向契约：`RUST_ENGINE_CONTRACT.md` → 三·六、交易方向范围
 - 参数冻结：`quant/backtest/presets.py`（body=0.55 / wick=0.38 / hold=3h / enable_sweep=false）
+- 运维操作（SSH/代理/日志/部署）：`OPS_NOTES.md`（OPS-001）

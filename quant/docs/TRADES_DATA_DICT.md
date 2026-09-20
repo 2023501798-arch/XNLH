@@ -1,3 +1,17 @@
+---
+doc_id: DAT-001
+title: HL WS trades 数据字典（采集合约）
+type: standard
+status: active
+owner: quant-team
+created_utc: 2026-09-16T00:00:00Z
+updated_utc: 2026-09-20T15:10:00Z
+supersedes: null
+related:
+  - quant/docs/SYSTEM_MANUAL.md
+  - quant/docs/STATUS.md
+---
+
 # TRADES 数据字典 v1
 
 > 状态：**仅采集落地，未部署常驻服务**（待割接窗口后另行验证安装）。

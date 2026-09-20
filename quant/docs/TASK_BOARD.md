@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-19T07:00:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,8 +16,39 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-19 07:00 UTC
+> **最后刷新**: 2026-09-20 15:10 UTC
 
+
+---
+
+## 2026-09-20 轮次（T-72 做空恢复 · T-75 止损口径对齐 · R1~R5 部署 · 文档治理）
+
+> 时点交接底稿：`quant/docs/HANDOVER-20260920.md`（HND-001）。以下为看板口径的摘要与**未决项**。
+
+- **当日已完成（均已部署，改动细节见 HND-001 与 `DECISIONS.md` DEC-20260920-01..05）**:
+  - T-72 审计闭环：恢复做空（对齐回测双向口径）+ POLL_INTERVAL 死配置修复 + WS/REST 竞态孤儿 SL + `ALLOW_SHORT` 降级开关。
+  - T-75 止损口径对齐：交易所 SL 由固定 3% 收紧为 `min(3%, 结构止损≈0.3%)`（**DEC-20260920-05**）+ 跳空穿 SL 放弃入场守卫 + R1 引擎内兜底结构止损。
+  - R3~R5：reconcile 方向/成本价核对 + 挂单 cloid 解析；门禁加固（`code_check` 坏库防御、`param_audit` 扩至 50 项含常量数护栏）。
+  - 部署纪律：`deploy_rust_binary.py` 脏树拒绝部署（`--allow-dirty` 放行）+ 部署前强制 `cargo build --release`。
+  - 文档治理：5 份未登记文档补页眉并登记 INDEX；类型归一（`contract`→`standard`、`plan`→`task`/`log`、`manual`→`runbook`、`reference`→`module`）；
+    做空 SOP 归位 `RUN-003`（HND-001 §8 收缩为指针）；`PLAN-RUST-CONV-001` 已完成 → `deprecated`；CLAUDE.md 死引用与陈旧计数修复。
+- **观察期（2026-09-21 起）**: 止损收紧 + 做空恢复首次实盘运行 —— 观察清单 / 秒级回滚见 `RUNBOOK-SHORT-ROLLOUT.md`（RUN-003）。
+  **验收点**：首次开仓后查 `event_log` 的 `sl_armed` 事件，确认交易所 SL 真实挂上（新构建才有的可观测性）。
+- **待办（自 `MAP-001` §7 迁入，2026-09-20；原文档不再承载任务）**:
+  - [ ] `T-OBS-1` 信号频率监控（Python `trading/health.py:80`）
+    owner: quant-team | status: open | 非安全关键
+    acceptance: 检测"数据新鲜但信号长期不出"的静默失效；Rust 侧补等价观测或明确不补
+  - [ ] `T-OBS-2` 信号分布监控（`health.py:207`）
+    owner: quant-team | status: open | 非安全关键
+    acceptance: 同上，与 T-OBS-1 可合并实现
+  - [ ] `T-OBS-3` Alpha 健康监控（`health.py:128`）
+    owner: quant-team | status: blocked (样本量) | 解除条件: 观察期样本充足（对应原 `[WAIT-SAMPLE] #11`）
+  - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
+    owner: quant-team | status: open
+    acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
+- **遗留决策项（需用户裁决，承接自 HND-001 §四）**:
+  - [ ] `trend` 判据是否纳入低样本豁免（当前 SAMSUNG 被 trend 拦下，周二轮换可能被淘汰）
+  - [ ] 30D 评估窗口是否剔除周末（当前按自然日滚动，样本持续萎缩）
 
 ---
 

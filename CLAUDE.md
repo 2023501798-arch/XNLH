@@ -118,7 +118,7 @@ XNLH/
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
     ├── hl/                   ← Hyperliquid 去中心化 L1 子系统 (冷钱包自托管/Agent 签名/XYZ-美韩股标的/长久化模块, [DEC-20260906-01])
-    ├── scripts/              ← 18 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
+    ├── scripts/              ← 39 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings / market_calendar)
     ├── tests/                ← 单元与集成测试套件 (101 tests, 2026-09-04 全绿)
@@ -131,7 +131,7 @@ XNLH/
     │   ├── INDEX.md          ← 全局文档与索引总表
     │   ├── BACKTEST_ARCHITECTURE.md ← 回测架构规范
     │   ├── METHODOLOGY.md    ← 回测方法论、验证体系与工程卫生准则
-    │   └── reports/          ← 历史专题报告归档 (BUG深审、迁移记录、风控模拟)
+    │   └── reports/          ← (已归档) 历史专题报告统一移入 archive/reports/
     ├── xnlh-real.service     ← systemd 实盘引擎服务单元
     ├── xnlh-dashboard.service← systemd Web 面板服务单元
     └── requirements.txt
@@ -144,10 +144,12 @@ XNLH/
 | `quant/docs/SYSTEM_MANUAL.md`         | 服务器信息、服务管理、策略参数、实盘流程、应急排查          |
 | `quant/docs/METHODOLOGY.md`           | 回测方法论、策略验证体系、数据清洗与工程卫生准则           |
 | `quant/docs/ROADMAP.md`               | 演进路线图、需求池、技术债与观察期评审点               |
-| `quant/docs/MARKET_TAGS_202608.md`    | 每日行情状态与观察期评审标签活台账 (9/23 评审点必备)     |
+| `quant/docs/RUNBOOK-SHORT-ROLLOUT.md` | 做空观察期 SOP (RUN-003): 部署陷阱 / 观察清单与 SQL / 秒级回滚 |
+| `quant/docs/RUST_ENGINE_CONTRACT.md`  | Rust 实盘引擎架构契约 (RUST-CONTRACT-001, 10 条 + 方向范围) |
+| `quant/docs/HANDOVER-20260920.md`     | 2026-09-20 交接底稿 (HND-001, 时点快照; 现行状态以 STATUS.md 为准) |
 | `quant/docs/DECISIONS.md`             | 架构设计决策记录 (DEC-001 \~ 最新) + 故障复盘台账  |
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范                    |
-| `quant/docs/reports/`                 | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演) |
+| `archive/reports/`                    | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演、旧评审标签台账) |
 | `quant/universe/README.md`            | AssetScore v2 选股引擎清单 + 滚动盲测回测结果    |
 | `quant/hl/README.md`                  | Hyperliquid 去中心化 L1 子系统架构手册、安全规范与演进路线图 |
 | `quant/trading/README.md`             | 核心实盘交易引擎架构、状态机、风控与 Broker 规范    |

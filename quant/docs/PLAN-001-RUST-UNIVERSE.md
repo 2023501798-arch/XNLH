@@ -1,11 +1,11 @@
 ---
 doc_id: PLAN-001
 title: 选股链路 Rust 化方案（数据管线补齐 + 双端对账门禁）
-type: plan
+type: task
 status: active
 owner: quant-team
-created_utc: 2026-09-20
-updated_utc: 2026-09-20
+created_utc: 2026-09-20T10:31:00Z
+updated_utc: 2026-09-20T15:10:00Z
 supersedes: null
 related:
   - MAP-001
@@ -17,6 +17,10 @@ related:
 # 选股链路 Rust 化方案
 
 > 本文只描述**结构性事实与工程方案**，不含任何运行时账本数据（净值/持仓/池成员一律从巡检工具拉取）。
+>
+> **状态修订 (2026-09-20 晚)**: Phase 0~3 已完成（evaluate/score/rotate 与 Python 逐项对账通过，
+> 见 §5.1~§5.4）；**仍未切生产** —— 按 §5.4 门禁需全量标的 + 连续 2 期目标池名单 100% 一致。
+> 选股生产链路现由 Python `run_daily` 驱动（DEC-20260919-03），Rust 侧保留为地基。
 
 ## 1. 背景与结论
 
