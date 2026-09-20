@@ -11,7 +11,6 @@ related:
   - CLAUDE.md
   - quant/docs/SYSTEM_MANUAL.md
   - quant/docs/TASK_BOARD.md
-  - quant/docs/CUTOVER_SOP_HL.md
 ---
 
 # 云端运维笔记 (OPS_NOTES)

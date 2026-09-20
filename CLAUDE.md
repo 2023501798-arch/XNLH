@@ -146,7 +146,6 @@ XNLH/
 | `quant/docs/ROADMAP.md`               | 演进路线图、需求池、技术债与观察期评审点               |
 | `quant/docs/RUNBOOK-SHORT-ROLLOUT.md` | 做空观察期 SOP (RUN-003): 部署陷阱 / 观察清单与 SQL / 秒级回滚 |
 | `quant/docs/RUST_ENGINE_CONTRACT.md`  | Rust 实盘引擎架构契约 (RUST-CONTRACT-001, 10 条 + 方向范围) |
-| `quant/docs/HANDOVER-20260920.md`     | 2026-09-20 交接底稿 (HND-001, 时点快照; 现行状态以 STATUS.md 为准) |
 | `quant/docs/DECISIONS.md`             | 架构设计决策记录 (DEC-001 \~ 最新) + 故障复盘台账  |
 | `quant/docs/BACKTEST_ARCHITECTURE.md` | 永续合约回测架构与物理同源规范                    |
 | `archive/reports/`                    | 历史专题报告归档库 (BUG深审台账、服务器迁移记录、风控模拟推演、旧评审标签台账) |

@@ -335,14 +335,12 @@ HL 库:   需要并发 42 → 生产上限 5 (差 8 倍)  ❌
 → 动量池里找不到超跌标的, 逻辑失效
 ```
 
-**这不是坏消息，而是指向正确的架构** —— 项目路线图 **T-19** 已预见此问题：
+**这不是坏消息，而是指向正确的架构** —— 项目 **T-19**（选股评估插件化，现登记于 `quant/docs/TASK_BOARD.md`）已预见此问题：
 
-```60:66:quant/docs/RESEARCH_ROADMAP_HL.md
-3. **策略适配选股评估插件化接口 (T-19)**
-   - 目标：将 `quant/universe/rolling_engine.py` 与单一策略 `dual_mode_1h` 解耦，
-     `universe.db` 增加 `strategy_id` 联合主键，
-     支持未来 `BaseFactor` 独立滚动评估并生成专属标的池。
-```
+> 3. **策略适配选股评估插件化接口 (T-19)**
+>    - 目标：将 `quant/universe/rolling_engine.py` 与单一策略 `dual_mode_1h` 解耦，
+>      `universe.db` 增加 `strategy_id` 联合主键，
+>      支持未来 `BaseFactor` 独立滚动评估并生成专属标的池。
 
 ### 最终答案
 

@@ -8,7 +8,7 @@ created_utc: 2026-09-20T08:17:00Z
 updated_utc: 2026-09-20T15:10:00Z
 supersedes: null
 related:
-  - quant/docs/HANDOVER-20260920.md
+  - quant/docs/STATUS.md
   - quant/docs/SYSTEM_MANUAL.md
   - quant/docs/RUST_ENGINE_CONTRACT.md
   - quant/docs/DECISIONS.md
@@ -149,7 +149,7 @@ drop-in 是独立文件，**不会被 `deploy_rust_binary.py` 覆盖**，且优�
 
 ## 5. 相关文档
 
-- 交接底稿（2026-09-20 时点快照）：`HANDOVER-20260920.md`（HND-001）
+- 现行生产基线：`STATUS.md`（STA-001）
 - 决策与根因：`DECISIONS.md` → DEC-20260920-01..05
 - 方向契约：`RUST_ENGINE_CONTRACT.md` → 三·六、交易方向范围
 - 参数冻结：`quant/backtest/presets.py`（body=0.55 / wick=0.38 / hold=3h / enable_sweep=false）

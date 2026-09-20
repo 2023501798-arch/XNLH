@@ -123,7 +123,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/audit_hl_l
 - [CLAUDE.md](../CLAUDE.md) — 系统全局架构宪法与上下文地图
 - [AGENTS.md](../AGENTS.md) — AI 工程师运行环境准则与标准命令
 - [docs/TASK_BOARD.md](docs/TASK_BOARD.md) — 任务调度总看板与跨模型交接港 (Handover Dock)
-- [docs/CUTOVER_SOP_HL.md](docs/CUTOVER_SOP_HL.md) — 周六 Hyperliquid 集中割接标准操作手册 (20分钟 SOP)
+- [docs/RUNBOOK-SHORT-ROLLOUT.md](docs/RUNBOOK-SHORT-ROLLOUT.md) — 做空观察期 SOP：部署陷阱 / 观察清单 / 秒级回滚
 - [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 生产环境基础设施、服务运维与应急手册
 - [docs/DECISIONS.md](docs/DECISIONS.md) — 系统架构决策记录台账 (DEC-001 ~)
 - [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 量化方法论、验证体系与工程卫生准则

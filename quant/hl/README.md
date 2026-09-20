@@ -9,13 +9,13 @@ updated_utc: 2026-09-11T06:42:00Z
 supersedes: null
 related:
   - quant/README.md
-  - quant/docs/CUTOVER_SOP_HL.md
+  - quant/docs/SYSTEM_MANUAL.md
 ---
 
 # Hyperliquid 去中心化 L1 量化交易子系统架构手册
 
 > **最后核验**: 2026-09-11 (code_check 7/7 PASS, audit_hl_liquidity 5/5 PASS)  
-> **割接规程**: 集中割接详见 [CUTOVER_SOP_HL.md](../docs/CUTOVER_SOP_HL.md)
+> **割接状态**: 2026-09-12 已完成币安→HL 主网割接（SOP 底稿见 git 历史）；现行运维见 `quant/docs/SYSTEM_MANUAL.md`。
 
 ---
 
@@ -69,7 +69,7 @@ quant/hl/
 
 ### Phase 3: 生产割接上线 `[READY - 周六执行]`
 - **目标**: 将交易主引擎切换至 Hyperliquid。
-- **割接 SOP**: 2026-09-12 美股休市期间，严格按 [CUTOVER_SOP_HL.md](../docs/CUTOVER_SOP_HL.md) 执行 20 分钟关停、备份归档、500U 初始化与主网启动。
+- **割接记录**: 2026-09-12 美股休市期间完成 20 分钟关停、备份归档、初始化与主网启动（割接 SOP 底稿见 git 历史）。
 
 ---
 

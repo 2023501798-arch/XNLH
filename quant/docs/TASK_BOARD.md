@@ -9,7 +9,7 @@ updated_utc: 2026-09-20T15:10:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
-  - quant/docs/CUTOVER_SOP_HL.md
+  - quant/docs/RUNBOOK-SHORT-ROLLOUT.md
 ---
 
 # XNLH 项目任务总看板与模型交接港 (TASK_BOARD)
@@ -23,7 +23,7 @@ related:
 
 ## 2026-09-20 轮次（T-72 做空恢复 · T-75 止损口径对齐 · R1~R5 部署 · 文档治理）
 
-> 时点交接底稿：`quant/docs/HANDOVER-20260920.md`（HND-001）。以下为看板口径的摘要与**未决项**。
+> 摘要与**未决项**（2026-09-20 轮次交接底稿：当日详情见 `DECISIONS.md` DEC-20260920-01..05 与 git 提交历史）。
 
 - **当日已完成（均已部署，改动细节见 HND-001 与 `DECISIONS.md` DEC-20260920-01..05）**:
   - T-72 审计闭环：恢复做空（对齐回测双向口径）+ POLL_INTERVAL 死配置修复 + WS/REST 竞态孤儿 SL + `ALLOW_SHORT` 降级开关。

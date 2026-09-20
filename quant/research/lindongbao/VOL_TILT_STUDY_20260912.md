@@ -7,7 +7,7 @@
 - **命令**: `python quant/research/lindongbao/vol_tilt_study.py`
 - **前向**: h=3 bars | **入场**: 信号 bar 次根 open 市价 (无 close 偏差) | **持有**: 3 bar 后 close
 - **费率双口径**: A = Tier0 乐观 (taker 0.9bp + maker 0.3bp) / B = broker.py 保守 (4.5bp + 1.5bp)
-- **研究边界**: 只读沙盒内研究, 不触碰生产参数/候选池/下单链路 (RESEARCH_ROADMAP_HL)
+- **研究边界**: 只读沙盒内研究, 不触碰生产参数/候选池/下单链路 (边界定义见 `quant/research/README.md`)
 
 ---
 
