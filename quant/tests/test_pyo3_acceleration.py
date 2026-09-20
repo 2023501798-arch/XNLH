@@ -66,7 +66,11 @@ def test_rust_rolling_backtest_baseline_parity():
     assert summary["initial_capital"] == pytest.approx(500.0, abs=0.01)
     assert 400.0 < summary["final_equity"] < 900.0, '净值应落在合理区间 (非退化/非爆仓)'
     assert summary["total_trades"] >= 50, '无门禁基准应有充足交易样本'
-    assert summary["n_periods"] == 6
+    # 周期数: 精确值随快照与引擎默认值演化 —— bc5e542 (2026-09-20) 将选股孪生
+    # 默认值对齐 Python 生产配置 (min_evals 10→2) 后, 快照里两个早期稀疏周期
+    # (P2/P3) 也转为可评估, 6 → 8。钉死具体值会再次随对齐工作假红;
+    # 精确同源已由 compare_rolling_rust_py.py 集成门禁负责 (见 docstring)。
+    assert summary["n_periods"] >= 6, f"快照应回放全部可评估周期, 实际 {summary['n_periods']}"
 
 
 def test_rust_rolling_backtest_breadth_gate():
