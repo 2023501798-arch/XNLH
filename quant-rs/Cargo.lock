@@ -5051,6 +5051,7 @@ dependencies = [
  "serde",
  "serde_json",
  "signal-builder",
+ "sltp-engine",
  "thiserror 1.0.69",
  "tokio",
  "universe-engine",

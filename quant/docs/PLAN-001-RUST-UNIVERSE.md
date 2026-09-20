@@ -142,6 +142,34 @@ crontab 改回 Rust 驱动（`rotate` 已从生产 cron 撤下，见 `DEC-202609
 | ② 回测引擎 | `xnlh-ops evaluate` | ⬜ 未开始 | — |
 | ③ 质量评分 | `xnlh-ops score` | ⬜ 未开始 | — |
 
+**补充门禁 — 出场引擎双端对账（2026-09-20）**
+
+`evaluate` 之前被阻塞，因为 Rust `RustSLTPEngine` 与 Python `SLTPEngine` 是否等价**从未验证过**。
+新增 `xnlh-ops sltp-parity`：Rust 侧导出**输入（bars/信号/止损价）+ 输出（逐笔交易）**，
+Python 侧用**完全相同的输入**跑自己的引擎，逐笔比对。
+
+| 项 | 结果 |
+|:---|:---|
+| 比对标的 | 5（含美股与韩股）|
+| Rust 交易总数 | 239 |
+| Python 交易总数 | 239 |
+| 逐笔差异（进出场时间 / 方向 / 进出场价）| **0** |
+
+**结论：出场引擎逐笔同源，Phase 1 的 `evaluate` 门禁解除。**
+
+参数差异（必须显式传，不能依赖默认值）：
+
+| 参数 | Rust `EngineConfig::default()` | Python 实际用 |
+|:---|---:|---:|
+| `be_threshold` | 0.0（保本锁关闭）| **0.015** |
+| `fee_taker` | 0.0005 | **0.000086** |
+| `fee_maker` | 0.0002 | **0.000029** |
+| `slippage` | 0.0003 | **0.0002** |
+
+**遗留缺口**：`quant_core::BacktestStats` **没有 `expectancy` 字段**，
+而选股用的核心指标正是 Python 的 `Capital_Expectancy%`。实现 `evaluate` 前需先补该字段
+（可由 `Vec<Trade>` 的 `net_pnl_pct` 聚合得到）。
+
 **两项均复用了 Rust 已有资产，未重写算法**：
 
 - `refresh` → 复用既有 872 行 `refresh.rs`（此前只被 `breadth --refresh` 用于 `alpha_os.db`），

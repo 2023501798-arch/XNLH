@@ -181,6 +181,23 @@ enum Commands {
         #[arg(long)]
         db_universe: Option<PathBuf>,
     },
+    /// 出场引擎双端对账: 用 Rust 信号 + Rust SLTPEngine 跑一遍回测,
+    /// 连同「输入(bars/信号/止损价)」与「输出(逐笔交易)」一起写 JSON,
+    /// 供 Python 侧以**完全相同的输入**跑 SLTPEngine 后逐笔比对。
+    /// 目的: 隔离验证「出场引擎」是否同源 (信号同源已由 signal-parity 证明)。
+    SltpParity {
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// 逗号分隔的标的
+        #[arg(long)]
+        symbols: String,
+
+        /// 输出 JSON 路径
+        #[arg(long)]
+        out: PathBuf,
+    },
     /// Phase 1: 增量拉新选股用的 K 线库 (hyperliquid_1h.db)。
     /// 复用 refresh 模块的 candleSnapshot 拉取与增量写入逻辑
     /// (与 Python quant/universe/data_refresh.py 同数据源同口径)。
@@ -962,6 +979,143 @@ fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> R
     Ok(())
 }
 
+/// 出场引擎双端对账 (Rust 侧)
+///
+/// 输出 JSON 同时包含**输入**与**输出**, 让 Python 侧能用完全相同的输入
+/// (bars / signal / sl_price) 跑自己的 SLTPEngine, 从而把差异精确定位到出场引擎本身。
+///
+/// 引擎参数固定取 Python `rolling_engine._run_backtest` 的实际口径:
+///   BREAKOUT_V20 铺底, 再以 HL 费率覆盖 fee_taker=0.000086 / fee_maker=0.000029 / slippage=0.0002
+fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Result<()> {
+    let db_path = match db_opt {
+        Some(p) => p,
+        None => detect_data_dir().join("hyperliquid_1h.db"),
+    };
+    if !db_path.exists() {
+        anyhow::bail!("K 线库不存在: {}", db_path.display());
+    }
+    let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+
+    let cfg = sltp_engine::EngineConfig {
+        fixed_sl: 0.03,
+        trailing_sl: 0.015,
+        be_threshold: 0.015,
+        be_buffer: 0.002,
+        take_profit: 0.08,
+        pos_size: 1.0,
+        leverage: 2.0,
+        fee_taker: 0.000086,
+        fee_maker: 0.000029,
+        slippage: 0.0002,
+        stop_slippage_mult: 3.0,
+        funding_rate_per_8h: 0.0001,
+        max_hold: 3,
+        reentry_block: true,
+        bars_per_year: 8760.0,
+    };
+    let engine = sltp_engine::RustSLTPEngine::new(cfg);
+
+    let mut result = serde_json::Map::new();
+    for sym in symbols.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let cands = symbol_candidates(sym);
+        let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h \
+             WHERE symbol IN ({}) ORDER BY ts",
+            placeholders
+        );
+        let mut stmt = conn.prepare(&sql)?;
+        let params: Vec<rusqlite::types::Value> =
+            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, f64>(4)?,
+                r.get::<_, f64>(5).unwrap_or(0.0),
+            ))
+        })?;
+
+        let mut bars: Vec<quant_core::Bar> = Vec::new();
+        for r in rows {
+            let (ts, o, h, l, c, v) = r?;
+            if let Some(dt) = parse_bar_ts(&ts) {
+                // 与 Python _load_1h_data 一致: 按 ts 去重 (保留最后一条)
+                if bars.last().map(|b| b.timestamp == dt).unwrap_or(false) {
+                    bars.pop();
+                }
+                bars.push(quant_core::Bar {
+                    symbol: sym.to_string(),
+                    timestamp: dt,
+                    open: o,
+                    high: h,
+                    low: l,
+                    close: c,
+                    volume: v,
+                });
+            }
+        }
+        if bars.len() < 10 {
+            println!("  {:<14} bars={} 跳过", sym, bars.len());
+            continue;
+        }
+
+        let sig = signal_builder::build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
+        let (stats, trades, _equity) = engine.run(&bars, &sig.signals, &sig.sl_prices);
+
+        let mut arr = Vec::new();
+        for t in &trades {
+            arr.push(serde_json::json!({
+                "entry_time": t.entry_time.format("%Y-%m-%d %H:%M:%S").to_string(),
+                "exit_time": t.exit_time.format("%Y-%m-%d %H:%M:%S").to_string(),
+                "dir": t.direction,
+                "entry_px": t.entry_price,
+                "exit_px": t.exit_price,
+                "net_pnl_pct": t.net_pnl_pct,
+                "exit_reason": t.exit_reason,
+                "bars_held": t.bars_held,
+            }));
+        }
+        println!(
+            "  {:<14} bars={:<6} 信号={:<4} 交易={}",
+            sym,
+            bars.len(),
+            sig.signals.iter().filter(|&&s| s != 0).count(),
+            trades.len()
+        );
+
+        result.insert(
+            sym.to_string(),
+            serde_json::json!({
+                "ts": bars.iter().map(|b| b.timestamp.format("%Y-%m-%d %H:%M:%S").to_string()).collect::<Vec<_>>(),
+                "open": bars.iter().map(|b| b.open).collect::<Vec<_>>(),
+                "high": bars.iter().map(|b| b.high).collect::<Vec<_>>(),
+                "low": bars.iter().map(|b| b.low).collect::<Vec<_>>(),
+                "close": bars.iter().map(|b| b.close).collect::<Vec<_>>(),
+                "volume": bars.iter().map(|b| b.volume).collect::<Vec<_>>(),
+                "signal": sig.signals,
+                "sl": sig.sl_prices,
+                "trades": arr,
+                "stats": {
+                    "trades": stats.total_trades,
+                    "win_rate": stats.win_rate,
+                    "profit_factor": stats.profit_factor,
+                    "total_return_pct": stats.total_return_pct,
+                    "max_drawdown_pct": stats.max_drawdown_pct,
+                    "sharpe_ratio": stats.sharpe_ratio,
+                },
+            }),
+        );
+    }
+
+    let n = result.len();
+    std::fs::write(out, serde_json::to_string(&serde_json::Value::Object(result))?)?;
+    println!("[SltpParity] 已写出 {} ({} 个标的)", out.display(), n);
+    Ok(())
+}
+
 /// 解析 ohlcv_1h 的时间戳字符串 (兼容 "YYYY-MM-DD HH:MM:SS" 与 ISO T 格式)
 fn parse_bar_ts(s: &str) -> Option<DateTime<Utc>> {
     let norm = s.replace('T', " ").trim().to_string();
@@ -1409,6 +1563,9 @@ async fn main() -> Result<()> {
         }
         Commands::Features { date, db, db_universe } => {
             run_features(date, db, db_universe)?;
+        }
+        Commands::SltpParity { db, symbols, out } => {
+            run_sltp_parity(db, &symbols, &out)?;
         }
         Commands::Refresh { db, hl_meta } => {
             let db_path = match db {
