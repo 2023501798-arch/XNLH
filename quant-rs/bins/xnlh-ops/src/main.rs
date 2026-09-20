@@ -9,6 +9,7 @@ mod breadth;
 mod refresh;
 mod heartbeat;
 mod reconcile;
+mod signals;
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-ops", about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具")]
@@ -158,6 +159,25 @@ enum Commands {
         /// 与 DB 记录的时间匹配容差 (秒)
         #[arg(long, default_value_t = 120)]
         tolerance: i64,
+
+        /// trading_log.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_trading: Option<PathBuf>,
+    },
+
+    /// 信号健康观测: 频次/日桶去重/方向分布/静默与单边检测 (T-OBS-1/2)
+    Signals {
+        /// 观测窗口天数
+        #[arg(long, default_value_t = 7)]
+        days: i64,
+
+        /// Telegram 推送观测报告
+        #[arg(long)]
+        push: bool,
+
+        /// 以 JSON 输出 (对账/自动化用)
+        #[arg(long)]
+        json: bool,
 
         /// trading_log.db 路径 (可选, 默认自动探测)
         #[arg(long)]
@@ -880,6 +900,61 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
 }
 
 /// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
+/// 信号健康观测 (T-OBS-1/2): 读 signals 表按日聚合, 输出频次/日桶去重/方向分布/
+/// 静默与单边检测。只读; `--push` 时经 Telegram 推送同一份文本。
+/// 动机: 2026-09-20 审计发现实盘曾把 `signal == -1` 静默记成 FLAT 丢弃 (空头信号
+/// 100% 消失且无任何告警) —— 本命令的单边检测就是该事故形态的回归探针。
+async fn run_signals(
+    days: i64,
+    push: bool,
+    json: bool,
+    db_trading_opt: Option<PathBuf>,
+) -> Result<()> {
+    heartbeat::load_dotenv();
+    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let since_day = (Utc::now() - chrono::Duration::days(days))
+        .format("%Y-%m-%d")
+        .to_string();
+    let rows = signals::fetch_daily_counts(&conn, &since_day)?;
+
+    let data_dir = detect_data_dir();
+    let (symbols, pool_src) = heartbeat::resolve_pool_symbols(&data_dir);
+    let mut health = signals::build(&rows, &symbols, days);
+    health.pool_src = pool_src.to_string();
+
+    let text = signals::render(&health, Utc::now());
+    if json {
+        let per: Vec<_> = health
+            .per_symbol
+            .iter()
+            .map(|(s, l, sh)| serde_json::json!({"symbol": s, "long": l, "short": sh}))
+            .collect();
+        println!(
+            "{}",
+            serde_json::json!({
+                "window_days": health.window_days,
+                "since": since_day,
+                "pool_source": health.pool_src,
+                "long": health.long_n,
+                "short": health.short_n,
+                "last_signal_day": health.last_day,
+                "silent_symbols": health.silent_symbols,
+                "per_symbol": per,
+                "problems": health.problems,
+            })
+        );
+    } else {
+        println!("{}", text);
+    }
+
+    if push {
+        let http = reqwest::Client::new();
+        heartbeat::send_telegram(&http, &text).await;
+    }
+    Ok(())
+}
+
 async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
     heartbeat::load_dotenv();
     let since_ms = (chrono::Utc::now() - chrono::Duration::days(since_days)).timestamp_millis();
@@ -2345,6 +2420,9 @@ async fn main() -> Result<()> {
         }
         Commands::Fills { since_days, tolerance, db_trading } => {
             run_fills(since_days, tolerance, db_trading).await?;
+        }
+        Commands::Signals { days, push, json, db_trading } => {
+            run_signals(days, push, json, db_trading).await?;
         }
         Commands::SignalParity { db, symbols, out } => {
             run_signal_parity(db, &symbols, &out)?;

@@ -183,9 +183,9 @@ def check_remote_safety(dry_run: bool = False):
             print(f"  [WARN] 读取持仓数异常: {out}")
     else:
         if dry_run:
-            print("  [DRY-RUN 模拟] 经 HTTP 5002 面板已知云端为 0 持仓，大盘门禁处于 ON (B=32%)")
+            print("  [DRY-RUN 模拟] 跳过云端持仓实查 (真实部署会读 position_snapshots 并按 5 分钟时效窗核验)")
         else:
-            print(f"  [WARN] 无法查询 shadow_positions: {err}")
+            print(f"  [WARN] 无法查询 position_snapshots (持仓前置核验): {err}")
 
     # 查当前门禁状态
     bg_sql = (
