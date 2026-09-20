@@ -1,7 +1,7 @@
 use anyhow::{Context, Result};
-use chrono::{NaiveDate, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use clap::{Parser, Subcommand};
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use std::collections::HashSet;
 use std::path::PathBuf;
 
@@ -149,6 +149,22 @@ enum Commands {
         /// trading_log.db 路径 (可选, 默认自动探测)
         #[arg(long)]
         db_trading: Option<PathBuf>,
+    },
+    /// Phase 0: 信号双端对账 — 用 Rust 实现跑 v2.0 开盘突破信号,
+    /// 逐 bar 输出 {ts, signal, sl} 供与 Python 侧实现比对。
+    /// 参数固定取生产口径 (hold_hours=3, wick=0.38, body=0.55, sweep=false)。
+    SignalParity {
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// 逗号分隔的标的 (库内符号, 如 XYZ-SNDK,XYZ-KORU)
+        #[arg(long)]
+        symbols: String,
+
+        /// 输出 JSON 路径
+        #[arg(long)]
+        out: PathBuf,
     },
 }
 
@@ -838,6 +854,98 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
     Ok(())
 }
 
+/// Phase 0: 信号双端对账 (Rust 侧)
+///
+/// 读 hyperliquid_1h.db 的 ohlcv_1h, 用 `signal-builder` 的 Rust 实现跑一遍
+/// v2.0 开盘突破信号, 逐 bar 输出 `{ts, signal, sl}` 到 JSON, 供与 Python 侧
+/// `quant/trading/signal_builder.py` 的输出做逐 bar 比对。
+///
+/// 参数固定取生产口径 (与 `quant/backtest/presets.py: BREAKOUT_V20_SIGNAL` 一致):
+///   hold_hours=3, wick_threshold=0.38, body_threshold=0.55, enable_sweep=false
+fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Result<()> {
+    let db_path = match db_opt {
+        Some(p) => p,
+        None => {
+            let d = detect_data_dir();
+            d.join("hyperliquid_1h.db")
+        }
+    };
+    if !db_path.exists() {
+        anyhow::bail!("K 线库不存在: {}", db_path.display());
+    }
+    let conn = Connection::open_with_flags(&db_path, OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("无法只读打开: {}", db_path.display()))?;
+
+    let mut result = serde_json::Map::new();
+    for sym in symbols.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+        let mut stmt = conn.prepare(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=?1 ORDER BY ts",
+        )?;
+        let rows = stmt.query_map([sym], |r| {
+            let ts: String = r.get(0)?;
+            Ok((
+                ts,
+                r.get::<_, f64>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, f64>(4)?,
+                r.get::<_, f64>(5).unwrap_or(0.0),
+            ))
+        })?;
+
+        let mut bars: Vec<quant_core::Bar> = Vec::new();
+        for r in rows {
+            let (ts, o, h, l, c, v) = r?;
+            let ts_dt = parse_bar_ts(&ts)
+                .with_context(|| format!("无法解析时间戳: {}", ts))?;
+            bars.push(quant_core::Bar {
+                symbol: sym.to_string(),
+                timestamp: ts_dt,
+                open: o,
+                high: h,
+                low: l,
+                close: c,
+                volume: v,
+            });
+        }
+
+        let res = signal_builder::build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
+
+        let mut arr = Vec::with_capacity(bars.len());
+        for (i, b) in bars.iter().enumerate() {
+            let sig = res.signals.get(i).copied().unwrap_or(0);
+            let sl = res.sl_prices.get(i).copied().flatten();
+            arr.push(serde_json::json!({
+                "ts": b.timestamp.format("%Y-%m-%d %H:%M:%S").to_string(),
+                "signal": sig,
+                "sl": sl,
+            }));
+        }
+        let n_sig = res.signals.iter().filter(|&&s| s != 0).count();
+        println!("  {:<14} bars={:<6} 信号={}", sym, bars.len(), n_sig);
+        result.insert(sym.to_string(), serde_json::Value::Array(arr));
+    }
+
+    let n = result.len();
+    std::fs::write(
+        out,
+        serde_json::to_string_pretty(&serde_json::Value::Object(result))?,
+    )?;
+    println!("[SignalParity] 已写出 {} ({} 个标的)", out.display(), n);
+    Ok(())
+}
+
+/// 解析 ohlcv_1h 的时间戳字符串 (兼容 "YYYY-MM-DD HH:MM:SS" 与 ISO T 格式)
+fn parse_bar_ts(s: &str) -> Option<DateTime<Utc>> {
+    let norm = s.replace('T', " ").trim().to_string();
+    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M"] {
+        if let Ok(nd) = NaiveDateTime::parse_from_str(&norm, fmt) {
+            return Some(DateTime::<Utc>::from_naive_utc_and_offset(nd, Utc));
+        }
+    }
+    None
+}
+
 async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     let db_path = get_db_path("trading_log.db", db_trading_opt);
     reconcile::run_reconcile(limit, &db_path).await
@@ -1014,6 +1122,9 @@ async fn main() -> Result<()> {
         }
         Commands::Fills { since_days, tolerance, db_trading } => {
             run_fills(since_days, tolerance, db_trading).await?;
+        }
+        Commands::SignalParity { db, symbols, out } => {
+            run_signal_parity(db, &symbols, &out)?;
         }
         Commands::Report { date, push, db_trading } => {
             run_report(date, push, db_trading).await?;

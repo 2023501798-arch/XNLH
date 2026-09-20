@@ -110,6 +110,29 @@ crontab 改回 Rust 驱动（`rotate` 已从生产 cron 撤下，见 `DEC-202609
 - **主要风险在信号回测口径**，不在打分（打分已对账通过）
 - 当前 Python 链路运行正常，**本方案属于优化而非救火**，可从容推进
 
+## 5.1 Phase 0 执行结论（2026-09-20）
+
+已落地 `xnlh-ops signal-parity`，选取覆盖**美股与韩股两类会话分支**的标的样本做逐 bar 比对：
+
+| 项 | 结果 |
+|:---|:---|
+| 比对 bar 总数 | 16824 |
+| Rust 信号总数 | 717 |
+| Python 信号总数 | 717 |
+| `signal` 差异条数 | **0** |
+| `sl_price` 差异条数 | **0** |
+
+**结论：Rust 与 Python 的 v2.0 开盘突破信号逐 BAR 同源。**
+
+参数一致性亦已核对：Rust `xnlh-real/config.rs`（`hold_hours=3` / `wick=0.38` / `body=0.55` / `ENABLE_SWEEP=false`）
+与 Python `quant/backtest/presets.py: BREAKOUT_V20_SIGNAL` 逐项相同。
+
+**附带发现（非阻塞）**：`signal-builder::BreakoutFactor::default()` 的参数为
+`wick=0.40` / `body=0.50`，与生产口径（`0.38` / `0.55`）**不同**。该默认值当前未被生产路径使用
+（引擎显式传入 `config` 常量），但属潜在陷阱 —— 若日后有代码改用 `default()` 会静默偏离。
+
+→ **Phase 0 门禁通过，Phase 1 具备开工条件。**
+
 ## 6. 推荐
 
 **先只做 Phase 0。**
