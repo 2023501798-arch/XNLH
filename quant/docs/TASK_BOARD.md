@@ -43,14 +43,13 @@ related:
     cron: 每日 21:10 UTC `signals --push`（美股收盘后, Telegram）→ `/opt/xnlh/data/logs/signals.log`
     部署基线 (21 日窗口): EXECUTED 7 条, LONG 42.9% / SHORT 57.1%, KORU 静默, 零问题
   - [x] `T-OBS-4` 盘前自检门禁 + `T-OBS-5` 主网空放冒烟
-    owner: quant-team | status: 门禁**已部署** (2026-09-21, 6343442); 冒烟脚本就绪待执行
+    owner: quant-team | status: **两项均已完成并实证** (2026-09-21, 6343442)
     交付: `xnlh-ops preflight`（8 项只读: 时钟/磁盘/服务/引擎活性/日志/门禁/信号链路/账户可达;
     任一红退出码 1; cron 每交易日 00:45 与 12:45 UTC `--push`）+
-    `xnlh-ops smoke-order --symbol SNDK [--execute]`（远端 post-only + 远端触发单挂后即撤,
-    证明下单/SL 挂单链路, 零成交风险; 硬护栏: 有持仓/挂单/视图降级拒绝）。
-    云端实测: preflight 8/8 全绿（equity $790.77 / 持仓 0 / 视图完整）; smoke 干跑计划正确。
-    **待办: `smoke-order --execute` 真实执行一次（需用户确认, 触达主网账户）** —— 这是
-    "下单/SL 挂单路径在新二进制下从未执行过"这一黑洞的关闭动作。
+    `xnlh-ops smoke-order --symbol SNDK [--execute]`（远端 post-only + 远端触发单挂后即撤）。
+    云端实测: preflight 8/8 全绿; **smoke --execute 全通**（限价单 oid 550845122099 + 触发单
+    oid 550845134600 均被接受 → 双双撤销 → 终态 0 挂单; 独立复核持仓 0 / 资金 790.766911 逐位未变）
+    → **关闭"下单/SL 挂单路径在新二进制下从未执行过"这一黑洞** (09-18 拒单事故的同类路径)。
   - [ ] `T-OBS-3` Alpha 健康监控（`health.py:128`）
     owner: quant-team | status: blocked (样本量) | 解除条件: 观察期样本充足（对应原 `[WAIT-SAMPLE] #11`）
   - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
