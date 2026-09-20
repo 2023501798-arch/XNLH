@@ -935,7 +935,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             );
 
             // 第二层防御 (P1-4): 建仓即挂交易所侧 SL 触发单 — 引擎崩溃/宕机时持仓仍有硬止损
-            self.arm_exchange_sl(sym, 1, entry_fill_px, actual_fill_sz, now).await;
+            // T-75 两处修正:
+            //  ① direction 此前硬编码 1, 空头入场也挂了下方止损(方向反了);
+            //     本段是多空共用路径 (见 is_buy: is_long), 必须按方向取。
+            //  ② 止损百分比取 min(FIXED_SL, 信号结构止损) 更紧者, 对齐
+            //     Python engine.py:1263 与回测口径; 并持久化供换防复用。
+            let sl_dir = if is_long { 1 } else { -1 };
+            let sl_pct = effective_sl_pct(
+                factor_out.suggested_stop.map(|p| p.as_f64()),
+                entry_fill_px,
+            );
+            let _ = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct);
+            self.arm_exchange_sl(sym, sl_dir, entry_fill_px, actual_fill_sz, sl_pct, now).await;
 
             self.alert.send(&format!(
                 "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n成交均价: ${:.4}\n名义: ${:.2}",
@@ -975,9 +986,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         direction: i32,
         entry_px: f64,
         qty: f64,
+        sl_pct: f64,
         now: DateTime<Utc>,
     ) {
-        let trigger_px = match Price::new(sl_trigger_price(entry_px, direction)) {
+        let trigger_px = match Price::new(sl_trigger_price(entry_px, direction, sl_pct)) {
             Some(p) => p,
             None => {
                 eprintln!("[SL-Guard] Invalid trigger price for {} (entry {:.4}); skip arming", sym, entry_px);
@@ -1115,7 +1127,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             let Some(entry_px) = pos.entry_price else { continue };
             let direction = if pos.size > 0.0 { 1 } else { -1 };
-            let expected = sl_trigger_price(entry_px.as_f64(), direction);
+            // T-75: 复用建仓时落库的止损百分比, 保证换防与建仓同口径。
+            // 旧仓(无该键)回退 FIXED_SL, 与修复前行为一致。
+            let sl_pct = get_shadow_float(&self.conn, &db::k_sl_pct(sym))
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or(FIXED_SL);
+            let expected = sl_trigger_price(entry_px.as_f64(), direction, sl_pct);
             let stored_cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
             let stored_px = get_shadow_float(&self.conn, &k_sl_px(sym));
 
@@ -1137,7 +1154,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             // 换防 (档位漂移): 先挂新 (arm_exchange_sl 写入新键) → 再撤旧 — E03 先挂后撤
             let old_cloid = stored_cloid;
-            self.arm_exchange_sl(sym, direction, entry_px.as_f64(), pos.size.abs(), now).await;
+            self.arm_exchange_sl(sym, direction, entry_px.as_f64(), pos.size.abs(), sl_pct, now).await;
             if let Some(old) = old_cloid {
                 if old != "DRY_RUN" {
                     if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
@@ -1372,11 +1389,30 @@ fn sl_limit_px(trigger_px: f64, direction: i32) -> f64 {
 }
 
 /// 交易所侧 SL 触发价 (fixed_sl 档): 多头 entry×(1-3%), 空头 entry×(1+3%)
-fn sl_trigger_price(entry_px: f64, direction: i32) -> f64 {
+/// 交易所 SL 触发价。
+/// sl_pct 为**实际生效**的止损百分比 —— 由调用方按
+/// `min(FIXED_SL, 信号结构止损)` 取更紧者后传入, 对齐 Python 引擎
+/// quant/trading/engine.py:1263 (`intent.stop_loss = min(intent.stop_loss, abs(1 - sl/price))`)。
+/// 此前此处硬编码 FIXED_SL(3%), 而回测与 Python 实盘都用更紧的信号结构止损(约 0.3%),
+/// 导致 Rust 实盘是三方口径中唯一偏离的那个 —— 属移植遗漏。
+fn sl_trigger_price(entry_px: f64, direction: i32, sl_pct: f64) -> f64 {
     if direction == 1 {
-        entry_px * (1.0 - FIXED_SL)
+        entry_px * (1.0 - sl_pct)
     } else {
-        entry_px * (1.0 + FIXED_SL)
+        entry_px * (1.0 + sl_pct)
+    }
+}
+
+/// 由信号结构止损绝对价换算出"更紧者"百分比, 对齐 Python engine.py:1263。
+/// - 无结构止损 / 价格非法 → 回退 FIXED_SL
+/// - 结构止损比 FIXED_SL 更宽 → 仍用 FIXED_SL (取更紧)
+fn effective_sl_pct(structured_stop: Option<f64>, ref_px: f64) -> f64 {
+    match structured_stop {
+        Some(sl) if ref_px > 0.0 && sl > 0.0 => {
+            let dyn_pct = (1.0 - sl / ref_px).abs();
+            if dyn_pct.is_finite() && dyn_pct > 0.0 { FIXED_SL.min(dyn_pct) } else { FIXED_SL }
+        }
+        _ => FIXED_SL,
     }
 }
 
@@ -1483,9 +1519,18 @@ mod tests {
 
     #[test]
     fn test_sl_trigger_price_and_cloid_hex_roundtrip() {
-        // P1-4 回归: 交易所侧 SL 触发价 = fixed_sl 档
-        assert!((sl_trigger_price(100.0, 1) - 97.0).abs() < 1e-9, "多头 -3%");
-        assert!((sl_trigger_price(100.0, -1) - 103.0).abs() < 1e-9, "空头 +3%");
+        // P1-4 回归: 交易所侧 SL 触发价 = 传入的 sl_pct 档
+        assert!((sl_trigger_price(100.0, 1, FIXED_SL) - 97.0).abs() < 1e-9, "多头 -3%");
+        assert!((sl_trigger_price(100.0, -1, FIXED_SL) - 103.0).abs() < 1e-9, "空头 +3%");
+        // T-75: 传入更紧的结构止损时, 触发价必须随之收紧
+        assert!((sl_trigger_price(100.0, 1, 0.003) - 99.7).abs() < 1e-9, "多头 -0.3%");
+        assert!((sl_trigger_price(100.0, -1, 0.003) - 100.3).abs() < 1e-9, "空头 +0.3%");
+
+        // T-75: effective_sl_pct 取更紧者, 对齐 Python engine.py:1263
+        assert!((effective_sl_pct(Some(99.7), 100.0) - 0.003).abs() < 1e-9, "结构 0.3% 更紧");
+        assert!((effective_sl_pct(Some(90.0), 100.0) - FIXED_SL).abs() < 1e-9, "结构 10% 更宽→用 3%");
+        assert!((effective_sl_pct(None, 100.0) - FIXED_SL).abs() < 1e-9, "无结构止损→用 3%");
+        assert!((effective_sl_pct(Some(99.7), 0.0) - FIXED_SL).abs() < 1e-9, "价格非法→用 3%");
         // SL 限价必须留出劣价空间, 否则跳空时成交不了被 IOC 杀单
         assert!((sl_limit_px(97.0, 1) - 95.06).abs() < 1e-9, "平多允许更低成交");
         assert!((sl_limit_px(103.0, -1) - 105.06).abs() < 1e-9, "平空允许更高成交");

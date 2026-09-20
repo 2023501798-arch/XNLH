@@ -151,6 +151,13 @@ pub fn k_entry_time(sym: &str) -> String {
 pub fn k_entry_px(sym: &str) -> String {
     format!("entry_px_{sym}")
 }
+
+/// T-75: 建仓时实际生效的止损百分比 (min(FIXED_SL, 信号结构止损))。
+/// 持久化是为了让"换防/重挂 SL"复用同一口径 —— 否则换防会退回固定 3%,
+/// 与建仓时挂的紧止损不一致 (对齐 Python 引擎 stop_{sym} 的持久化做法)。
+pub fn k_sl_pct(sym: &str) -> String {
+    format!("sl_pct_{sym}")
+}
 pub fn k_pending_fill(sym: &str) -> String {
     format!("pending_fill_{sym}")
 }
