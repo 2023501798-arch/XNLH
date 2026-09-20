@@ -3,8 +3,10 @@
 """
 加密永续数据全量抓取 (Binance USDT-M 永续)
 ==========================================
-与 master_fetch.py 的分工:
-  - master_fetch.py   抓 contractType=TRADIFI_PERPETUAL (股票/商品/外汇) -> alpha_os.db
+⚠ 币安时代保留脚本 (2026-09 起非生产路径): 生产数据已全量切至 Hyperliquid,
+  同源的 master_fetch.py (TradFi 永续抓取) 已随 T-66 退役删除。
+分工沿革:
+  - master_fetch.py   抓 contractType=TRADIFI_PERPETUAL (股票/商品/外汇) -> alpha_os.db  [已删除]
   - 本脚本            抓 contractType=PERPETUAL        (加密)            -> crypto_perp.db
   分开建库, 避免污染各自宇宙 (refresh_alpha_os 的宇宙 = 库内既有 symbol)。
 

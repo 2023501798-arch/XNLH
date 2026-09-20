@@ -23,15 +23,15 @@ related:
 ```
   [Binance FAPI]       [Hyperliquid L1]       [Yahoo Finance]        [实盘运行时]
  (TradFi / Crypto)      (Info/candleSnap)    (chart API adjclose)   (Engine/Broker)
-         │                     │                      │                    │
-         ▼                     ▼                      ▼                    ▼
-  master_fetch.py        feed_watch.py      sleeve_fetch.py        engine.py / broker
-  data_refresh.py     backfill_hl_history         │                        │
+    ⚠ 已退役 (2026-09)          │                      │                    │
+         │                     ▼                      ▼                    ▼
+         │              feed_watch.py         sleeve_fetch.py       engine.py / broker
+         │           backfill_hl_history
          │                     │                      │                    │
          ├──────────────┬──────┘                      │                    │
          ▼              ▼                             ▼                    ▼
     alpha_os.db  hyperliquid_1h.db             沙盒 raw10y/          trading_log.db
-   (混合主库)       (HL 原生 1H)             (10Y 复权现货)         (实盘核心账本)
+   (HL 原生)       (HL 原生 1H)             (10Y 复权现货)         (实盘核心账本)
 ```
 
 ---

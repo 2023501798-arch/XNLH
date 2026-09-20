@@ -9,7 +9,7 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
   python scripts/deploy.py --full             # ⚠ 停服→备份下行(trading_log+alpha_os)→清空远端
                                               #   quant/+data(保留 .env)→全量上传(引擎批+universe批
                                               #   +pool_bridge+模板+alpha_os/stock_perp/universe 三库)
-                                              #   →MD5→服务器master_fetch全量补新→新鲜度门槛(池内
+                                              #   →MD5→新鲜度门槛(池内
                                               #   标的≤24h,不满足中止)→装cron(周二12:00UTC)→重启
                                               # 不上传本地 trading_log.db — 引擎自建全新账本,
                                               # 旧账本已先行 scp 下行备份到 backup/server-<ts>/
@@ -53,7 +53,6 @@ _HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.p
 #   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('quant/run_real.py',                'quant/'),
-    ('quant/data/master_fetch.py',       'quant/data/'),
     ('quant/data/market_store.py',       'quant/data/'),
     ('quant/data/hl_meta.json',          'quant/data/'),
     ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
@@ -232,7 +231,7 @@ def main():
     print(f'  server: rm __pycache__, restart {" + ".join(SERVICES)}')
     if args.full:
         print('  [--full] 停服 → 备份下行 trading_log.db+alpha_os.db → 清空(保留 .env) → 全量上传')
-        print('  [--full] → MD5 → 服务器 master_fetch 全量补新 → 新鲜度门槛(≤24h) → cron → 重启')
+        print('  [--full] → MD5 → 新鲜度门槛(≤24h) → cron → 重启')
     print('  verify: MD5 x' + str(len(plan)))
 
     if args.dry_run:

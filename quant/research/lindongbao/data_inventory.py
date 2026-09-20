@@ -49,7 +49,7 @@ PROVENANCE = {
     },
     "binance_tradifi.db": {
         "src": "Binance fapi (TradFi perp) + Binance Vision",
-        "writer": "data/master_fetch.py · data/data_cleaner.py (⚠️ 二者仍指向 alpha_os.db, 见风险)",
+        "writer": "历史归集快照 (原 data/master_fetch.py 已随币安退役删除, T-66); data/data_cleaner.py 仍指向 alpha_os.db, 见风险",
         "note": "🆕 2026-09-14 从 alpha_os.db 按源头切出的**币安历史库**(投研离线用, 不进实盘)",
         "tables": {
             "ohlcv_15m": "Binance fapi klines 15m",
