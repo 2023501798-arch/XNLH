@@ -343,9 +343,9 @@ def step46_breadth_gate():
     kv.breadth_gate_state + Telegram 周报; 新触发 / "门禁只保一次"到期 /
     判定 FAIL 均推送告警。
 
-    判定自动化 ≠ 执行自动化: 引擎是否读此状态拦截开仓待 09-23 判决会裁决
-    (底稿 §六) — 当前为判定+记录+告警, 引擎行为不变。fail-closed: 判定
-    FAIL (数据/覆盖不足) 不覆盖上周状态。
+    判定与执行均已接线: Rust 引擎 (engine.rs:330 check_breadth_gate →
+    gate.rs 读 kv.breadth_gate_state) 已据此拦截开仓, 不再是"仅记录+告警"。
+    fail-closed: 判定 FAIL (数据/覆盖不足) 不覆盖上周状态。
     """
     import json
     import importlib.util
