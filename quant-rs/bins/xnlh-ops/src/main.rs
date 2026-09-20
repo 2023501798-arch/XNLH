@@ -1866,7 +1866,9 @@ fn run_score(
 
         // Confidence
         let (confidence, confidence_reason) = calc_confidence(e30.map(|e| e.3).unwrap_or(0), pf_30);
-        let final_score = (quality_score * confidence * 10.0).round() / 10.0;
+        // T-75: 用银行家舍入对齐 Python quality_scorer.py:422 round(q*c, 1)。
+        // f64::round() 是半值远离零, 精确半分(如 12.25)会比 Python 多 0.1。
+        let final_score = (quality_score * confidence * 10.0).round_ties_even() / 10.0;
 
         let breakdown = format!(
             "PF={:.2}→{:.0}(25%) Exp={:+.2}%→{:.0}(20%) Stab={:.2}→{:.0}(20%) \
