@@ -308,10 +308,16 @@ function renderParams() {
   const rp = c ? (c.risk_params || {}) : {};
   const fp = c ? (c.factor_params || {}) : {};
   const pct = function(v) { return (v != null) ? Math.round(v * 1000) / 10 + '%' : '--'; };
+  // 2026-09-21: 信号模式随 enable_sweep 显示 —— 此前恒文案 "MODE A/B", 而 Mode A(插针)
+  // 已于 2026-09-15 退役, 面板长期展示与现行纯 Mode B 不符的旧真相。
+  const sweepOn = c ? (fp.enable_sweep !== false) : false;
   const mode = c
-    ? 'MODE A liquidity sweep (wick&ge;' + pct(fp.wick_threshold) +
-      ') / MODE B clean breakout (body&ge;' + pct(fp.body_threshold) + ')'
-    : 'MODE A liquidity sweep (wick&ge;0.38) / MODE B clean breakout (body&ge;0.55)';
+    ? (sweepOn
+        ? 'MODE A liquidity sweep (wick&ge;' + pct(fp.wick_threshold) +
+          ') / MODE B clean breakout (body&ge;' + pct(fp.body_threshold) + ')'
+        : '纯 MODE B clean breakout (body&ge;' + pct(fp.body_threshold) +
+          ', wick&ge;' + pct(fp.wick_threshold) + ') · Mode A 插针已退役')
+    : '纯 MODE B clean breakout (body≥0.55) · Mode A 插针已退役';
   const line2 = c
     ? 'HOLD ' + (fp.hold_hours != null ? fp.hold_hours : '--') +
       'h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL ' + pct(rp.fixed_sl) +

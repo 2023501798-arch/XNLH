@@ -947,28 +947,6 @@ def api_trade_stats():
     return jsonify(get_cached('trade_stats', 3.0, _get_trade_stats_data))
 
 
-@app.route('/api/order_execution')
-def api_order_execution():
-    """订单执行监控 - 挂单状态。"""
-    rows = query_db(DB_TRADING,
-        "SELECT ts, order_id, symbol, direction, order_type, quantity, filled_price, status FROM orders ORDER BY ts DESC LIMIT 20")
-
-    if not rows:
-        return jsonify({'order_count': 0, 'pending': 0, 'rejected': 0, 'filled': 0, 'details': []})
-
-    pending = sum(1 for r in rows if r.get('status') == 'pending')
-    rejected = sum(1 for r in rows if r.get('status') == 'rejected')
-    filled = sum(1 for r in rows if r.get('status') == 'filled')
-
-    return jsonify({
-        'order_count': len(rows),
-        'pending': pending,
-        'rejected': rejected,
-        'filled': filled,
-        'details': rows,
-    })
-
-
 @app.route('/api/health')
 def api_health():
     """系统健康状态。"""
@@ -1383,41 +1361,49 @@ def api_risk_status():
 
 @app.route('/api/engine_config')
 def api_engine_config():
-    """引擎运行配置 (v6.3 面板适配 2026-08-23): strategy_config 表 is_active=1
-    是引擎启动时装载并回写的运行真相 (含桥接池覆盖后的 universe/权重),
-    面板参数卡据此渲染, 不再硬编码策略数值。"""
+    """引擎运行配置 —— 参数卡直接取**权威预设** (单一事实源)。
+
+    2026-09-21 修复: 此前读 `strategy_config` 表 (由已退役的 Python 引擎启动时回写),
+    Python 实盘退役后该表**无人写**, is_active 行冻结在 2026-09-12 → 参数卡展示陈旧快照
+    (含 "MODE A 已启用" 这类与现行纯 Mode B 不符的旧真相)。现改为直接取
+    `presets.BREAKOUT_V20 / _SIGNAL` —— 与 Rust 生产常量经 param_audit
+    (RUST_CFG_*) 逐项对账的同一份权威值。
+    """
     try:
-        conn = sqlite3.connect(DB_TRADING, timeout=10)
-        conn.row_factory = sqlite3.Row
-        row = conn.execute(
-            'SELECT config FROM strategy_config WHERE is_active = 1 '
-            'ORDER BY created_at DESC LIMIT 1').fetchone()
-        conn.close()
-        if not row:
-            return jsonify({'error': 'no active config'}), 503
-        cfg = json.loads(row['config'])
-        # v6.5 面板适配: 杠杆单一事实源 strategy_config.LEVERAGE — 前端 POSITION
-        # 面板/参数卡不再硬编码 2x, 引擎改杠杆时面板自动跟随
-        try:
-            from trading.strategy_config import LEVERAGE as _LEV
-            leverage = float(_LEV)
-        except Exception:
-            leverage = None
+        from backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+        factor_params = {
+            'hold_hours': BREAKOUT_V20_SIGNAL.get('hold_hours'),
+            'wick_threshold': BREAKOUT_V20_SIGNAL.get('wick_threshold'),
+            'body_threshold': BREAKOUT_V20_SIGNAL.get('body_threshold'),
+            'enable_sweep': BREAKOUT_V20_SIGNAL.get('enable_sweep'),
+        }
+        risk_params = {
+            'fixed_sl': BREAKOUT_V20.get('fixed_sl'),
+            'trailing_sl': BREAKOUT_V20.get('trailing_sl'),
+            'be_threshold': BREAKOUT_V20.get('be_threshold'),
+            'be_buffer': BREAKOUT_V20.get('be_buffer'),
+            'take_profit': BREAKOUT_V20.get('take_profit'),
+            # 与 config.rs MAX_POSITIONS 同值 (param_audit RUST_CFG_MAX_POSITIONS 看守)
+            'max_positions': 5,
+        }
+        leverage = float(BREAKOUT_V20.get('leverage') or 2.0)
+    except Exception as e:
+        return jsonify({'error': f'presets 读取失败: {e}'}), 500
+    try:
         from trading.drawdown_monitor import DrawdownMonitor
         dm = DrawdownMonitor()
         exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
         exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
         account_address = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
         return jsonify({
-            'version': cfg.get('version'),
-            'factor': cfg.get('factor', 'dual_mode_1h'),
-            'factor_display': (cfg.get('factor_display', '') or cfg.get('factor', 'momentum_breakout')),
+            'version': 'BREAKOUT_V20',
+            'factor': 'dual_mode_1h',
+            'factor_display': 'momentum_breakout',
             'exchange': exchange_type,
             'exchange_badge': exchange_label,
             'account_address': account_address,
-            'factor_params': cfg.get('factor_params', {}),
-            'risk_params': cfg.get('risk_params', {}),
-            'universe': cfg.get('universe', []),
+            'factor_params': factor_params,
+            'risk_params': risk_params,
             'leverage': leverage,
             'breaker': {
                 'max_consecutive_losses': dm.max_consecutive_losses,
