@@ -392,14 +392,38 @@ refresh(拉K线) → evaluate(→rolling_eval) → score(→asset_scores)
 
    `alpha_os.db` 总体 `MAX(ts)` = 2026-09-16 15:00。
 
-**结论**：第 7 期窗口末端是 09-12，而池里的 **USAR 数据恰好止于 09-12 15:00**。
-Python 与 Rust `rolling.rs` 对**窗口末端那根 bar 的纳入判定不一致** → 差 2 笔（Python 6 / Rust 4）。
+**结论**：第 7 期窗口 = `[2026-09-12 00:00, 2026-09-26 00:00)`，而 **USAR 的数据止于 09-12 15:00**
+→ USAR 落在窗口内的 bar 只有约 **16 根**。
 
-这是**数据边界 + 窗口闭合性**问题，不是评分/信号/出场算法错误，也与今天的修复无关。
-修复方向（若要做）：统一两侧对"窗口末端 bar 是否纳入"的闭合性约定（半开区间 vs 闭区间）。
+根因是 **Rust 有一道 Python 蓝本没有的硬门槛**（`portfolio-engine/src/rolling.rs:264-272`）：
+
+```rust
+// 1. 提取回测窗口数据 [start_ts, end_ts)
+let window_bars: Vec<Bar> = all_bars.iter()
+    .filter(|b| b.timestamp >= start_ts && b.timestamp < end_ts)
+    .cloned().collect();
+if window_bars.len() < 24 {
+    return None;   // ★ 窗口内 bar 不足 24 根 → 该标的本期整个跳过
+}
+```
+
+即：**Rust 要求窗口内至少 24 根 bar，否则跳过该标的；Python 蓝本无此门槛**。
+USAR 窗口内仅 ~16 根 → Rust 跳过（4 笔），Python 照跑（6 笔）→ 差 2 笔。
+
+**这不是算法错误**，是两侧对"短窗口标的"的处理约定不同。Rust 的更保守（避免用 16 根 bar
+回测出噪声交易），Python 的更宽松。二者都不是 bug。
+
+**修复方向（三选一，需定夺）**：
+
+| 方案 | 说明 | 风险 |
+|:---|:---|:---|
+| A. 给 Python 蓝本补同款门槛 | 两侧都跳过短窗口标的 | 改研究侧回测，不影响生产选股，**风险最低** |
+| B. 去掉 Rust 的门槛 | 两侧都不跳过 | Rust 会在极短窗口上产生噪声交易，**不推荐** |
+| C. 不动，接受 6/7 | 该情形仅在"标的停更且恰好落在周期起点"才出现 | 对账工具门禁持续红 |
 
 **对切换的影响**：按 PLAN-001 门禁（连续 2 期目标池 100% 一致）**当前不满足**，不切生产。
-该分叉只在"某标的的数据止于周期 eval_date"这种边界情形下出现，日常轮换（数据充足）不会触发。
+但该分叉**只影响研究侧回测对照**，生产选股链路（rolling_engine + quality_scorer）不经过
+`backtest_symbol_window`，故对实盘无影响。
 
 ## 6. 推荐
 
