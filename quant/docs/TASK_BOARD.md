@@ -35,17 +35,19 @@ related:
 - **观察期（2026-09-21 起）**: 止损收紧 + 做空恢复首次实盘运行 —— 观察清单 / 秒级回滚见 `RUNBOOK-SHORT-ROLLOUT.md`（RUN-003）。
   **验收点**：首次开仓后查 `event_log` 的 `sl_armed` 事件，确认交易所 SL 真实挂上（新构建才有的可观测性）。
 - **待办（自 `MAP-001` §7 迁入，2026-09-20；原文档不再承载任务）**:
-  - [ ] `T-OBS-1` 信号频率监控（Python `trading/health.py:80`）
-    owner: quant-team | status: open | 非安全关键
-    acceptance: 检测"数据新鲜但信号长期不出"的静默失效；Rust 侧补等价观测或明确不补
-  - [ ] `T-OBS-2` 信号分布监控（`health.py:207`）
-    owner: quant-team | status: open | 非安全关键
-    acceptance: 同上，与 T-OBS-1 可合并实现
+  - [x] `T-OBS-1`/`T-OBS-2` 信号健康观测（频率/去重/方向分布/静默与单边检测）
+    owner: quant-team | status: **已实现待部署** (2026-09-20, 9956e5d)
+    交付: `xnlh-ops signals --days N [--push] [--json]`；口径 = 只计 `status='EXECUTED'` 信号
+    （与 trades 逐笔吻合）；含两条 Python health.py 未覆盖的探针：全池零信号（策略静默失效）、
+    单边方向为 0（DEC-20260920-01 事故形态回归检测）。
+    待办: 部署二进制 + 装 cron（建议每日 21:10 UTC `--push`，美股收盘后）
   - [ ] `T-OBS-3` Alpha 健康监控（`health.py:128`）
     owner: quant-team | status: blocked (样本量) | 解除条件: 观察期样本充足（对应原 `[WAIT-SAMPLE] #11`）
   - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
     owner: quant-team | status: open
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
+  - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
+    全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
 - **遗留决策项（需用户裁决，承接自 HND-001 §四）**:
   - [ ] `trend` 判据是否纳入低样本豁免（当前 SAMSUNG 被 trend 拦下，周二轮换可能被淘汰）
   - [ ] 30D 评估窗口是否剔除周末（当前按自然日滚动，样本持续萎缩）
