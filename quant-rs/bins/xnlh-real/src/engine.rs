@@ -30,6 +30,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub active_pool: Vec<String>,
     pub alpha_db_path: std::path::PathBuf,
     pub dry_run: bool,
+    /// T-72: 是否允许新开空仓 (ALLOW_SHORT, 默认 true)。仅拦入场, 不影响已有空仓出场。
+    pub allow_short: bool,
     pub cached_positions: Vec<HlPosition>,
     /// 交易所侧 SL 触发单的挂设节流 (symbol → 上次尝试时刻, 故障期防每秒轰炸)
     pub sl_armed_at: HashMap<String, DateTime<Utc>>,
@@ -52,6 +54,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 1. 资产池接口装载标的
         let active_pool = pool.load_symbols(&conn, cfg.allow_default_pool)?;
         println!("[Engine] Loaded {} active pool symbols: {:?}", active_pool.len(), active_pool);
+        println!("[Engine] 方向范围: {}", if cfg.allow_short {
+            "双向 (多 + 空)"
+        } else {
+            "仅做多 —— ALLOW_SHORT=0, 空头信号将被丢弃 (已持有的空仓仍按规则出场)"
+        });
 
         // 2. 加载资产元数据
         let mut metas = broker.get_asset_metas().await.unwrap_or_default();
@@ -142,6 +149,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             active_pool,
             alpha_db_path: cfg.alpha_db_path.clone(),
             dry_run: cfg.dry_run,
+            allow_short: cfg.allow_short,
             cached_positions: Vec::new(),
             sl_armed_at: HashMap::new(),
             closed_this_cycle: HashSet::new(),
@@ -645,8 +653,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 滑点 0.99/1.01, is_buy: pos.size < 0.0; ensure_exchange_sls 同)。
             // 即整条链路都支持空头, 唯独入场被收窄 —— 属静默改变策略, 现对齐回测。
             let is_long = factor_out.signal == 1;
-            if factor_out.signal != 1 && factor_out.signal != -1 {
-                // 无开仓信号 (FLAT 或正在持仓)
+            // T-72 降级开关: ALLOW_SHORT=0 时把 -1 视作无信号, 退回只做多。
+            // **只拦新开空仓** —— 已持有的空仓不受影响, 出场仍按既有规则执行。
+            let short_disabled = !is_long && !self.allow_short;
+            if (factor_out.signal != 1 && factor_out.signal != -1) || short_disabled {
+                // 无开仓信号 (FLAT / 空头被禁用 / 正在持仓)
                 let status = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
                 let direction = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
                 sig_records.push(db::SignalLogRecord {
@@ -655,7 +666,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     direction,
                     score: factor_out.score,
                     confidence: factor_out.confidence,
-                    reason: format!("{} bar={}", self.factor.name(), last_bar_ts),
+                    reason: format!(
+                        "{} bar={}{}",
+                        self.factor.name(), last_bar_ts,
+                        if short_disabled { " | SHORT disabled (ALLOW_SHORT=0)" } else { "" }
+                    ),
                     alpha_name: self.factor.name().to_string(),
                     status,
                 });

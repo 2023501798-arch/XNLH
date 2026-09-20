@@ -36,7 +36,11 @@ related:
     否则空头的"谷值"退化为当前价，跟踪止损贴在现价上方，稍有反弹即被打掉
     （等价于给空头装了发丝级止损）；
   - 契约 `RUST_ENGINE_CONTRACT.md` 新增「三·六、交易方向范围」显式声明，防止再次静默收窄。
-- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant/docs/RUST_ENGINE_CONTRACT.md`。
+  - 增设**降级开关 `ALLOW_SHORT`**（默认 `1` 允许做空）：设 `0` 可**免编译**退回只做多，
+    仅拦**新开**空仓、已持有的空仓照常出场 —— 空头异常时的快速回滚手段，
+    比回滚二进制快得多；引擎启动时打印方向范围，被拦信号在 `signals.reason` 留痕。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `config.rs`,
+  `quant/docs/RUST_ENGINE_CONTRACT.md`。
 - **风险**: 恢复做空会真实改变策略行为，**需灰度观察**；空头在急跌行情中曾出现反弹止损（09-14 案例）。
 
 ### [DEC-20260920-02] POLL_INTERVAL_SECS 由死配置改为真正生效（默认值 45 → 1）

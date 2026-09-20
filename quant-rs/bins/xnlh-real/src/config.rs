@@ -67,6 +67,10 @@ pub struct AppConfig {
     pub poll_interval_secs: u64,
     pub allow_default_pool: bool,
     pub dry_run: bool,
+    /// T-72: 是否允许开**空仓**。默认 true（双向，与回测口径一致）。
+    /// 设 `ALLOW_SHORT=0` 可**免编译**退回只做多 —— 空头出问题时的快速降级开关，
+    /// 比回滚二进制快得多。注意：只拦**新开**空仓，已持有的空仓照常按规则出场。
+    pub allow_short: bool,
 }
 
 impl AppConfig {
@@ -112,12 +116,21 @@ impl AppConfig {
             .map(|v| v.trim() == "1" || v.trim().eq_ignore_ascii_case("true"))
             .unwrap_or(false);
 
+        // T-72: 默认允许做空; 仅当显式设为 0/false/no/off 时退回只做多
+        let allow_short = env::var("ALLOW_SHORT")
+            .map(|v| {
+                let t = v.trim().to_ascii_lowercase();
+                !(t == "0" || t == "false" || t == "no" || t == "off")
+            })
+            .unwrap_or(true);
+
         Self {
             data_dir,
             alpha_db_path,
             poll_interval_secs,
             allow_default_pool,
             dry_run,
+            allow_short,
         }
     }
 }
