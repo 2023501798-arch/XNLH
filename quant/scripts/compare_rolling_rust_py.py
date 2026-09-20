@@ -113,6 +113,72 @@ def write_pools_snapshot(py_res):
     return path
 
 
+def _validate_pools_against_db(pools_path, db_path):
+    """T-71: 跑 Rust 之前, 先确认快照里的标的在 Rust 将要读的库中真实存在。
+
+    历史教训 (2026-09-20): Rust 侧读割接日快照 quant/data/alpha_os.db 时, 第 7 期的
+    USAR 数据止于窗口起点 → 被 `window_bars.len() < 24` **静默跳过** (6 笔变 4 笔)。
+    工具只报出"逐期数值不匹配", 根因被误判为算法/门槛差异, 排查绕了一大圈。
+
+    这里把失效模式前置成显式检查:
+      - 标的在库中**完全不存在**  → 直接失败 (Rust 必然整期跳过, 对比无意义)
+      - 标的数据终点早于窗口末端 → 告警 (可能触发短窗口跳过, 结果不可比)
+    """
+    import sqlite3
+    from datetime import datetime, timedelta
+
+    with open(pools_path, encoding='utf-8') as f:
+        snap = json.load(f)
+    need = sorted({s for syms in snap.values() for s in syms if s})
+    if not need:
+        print("  ⚠ 快照为空, 跳过标的存在性校验")
+        return True
+
+    conn = sqlite3.connect("file:%s?mode=ro" % db_path, uri=True)
+    try:
+        have = {r[0] for r in conn.execute("SELECT DISTINCT symbol FROM ohlcv_1h")}
+        missing = [s for s in need if s not in have]
+        if missing:
+            print(f"  ❌ 快照中 {len(missing)} 个标的在 Rust 库 {db_path} 中不存在: "
+                  f"{missing[:12]}{' ...' if len(missing) > 12 else ''}")
+            print("     → Rust 会静默跳过这些标的, 对比无意义。检查符号体系/库是否同源。")
+            return False
+
+        # 逐期逐标的数窗口内 bar 数 —— 直接预测 Rust 的跳过行为。
+        # rolling.rs:264-272 有一道门槛: window_bars.len() < 24 → 该标的整期跳过。
+        # 只要预测到某标的会触发它, 就必然与 Python 蓝本(无此门槛)交易数不一致。
+        short = {}
+        for ed, syms in sorted(snap.items()):
+            try:
+                d0 = datetime.strptime(str(ed)[:10], '%Y-%m-%d')
+            except Exception:
+                continue
+            t0 = d0.strftime('%Y-%m-%d 00:00:00')
+            t1 = (d0 + timedelta(days=14)).strftime('%Y-%m-%d 00:00:00')
+            for s in syms:
+                if not s:
+                    continue
+                n = conn.execute(
+                    "SELECT COUNT(*) FROM ohlcv_1h WHERE symbol=? AND ts>=? AND ts<?",
+                    (s, t0, t1)).fetchone()[0]
+                if n < 24:
+                    short.setdefault(s, []).append((str(ed)[:10], n))
+    finally:
+        conn.close()
+
+    if short:
+        print(f"  ⚠ {len(short)} 个标的在某期窗口内 bar 数 < 24, "
+              f"Rust 将**整期跳过**该标的 (Python 蓝本无此门槛 → 交易数必然对不上):")
+        for s, items in list(short.items())[:10]:
+            for ed, n in items:
+                print(f"     {s:<10} 期 {ed}  窗口内仅 {n} 根 bar")
+        print("     → 这不是算法分叉, 是数据覆盖问题。换/补数据源后再比。")
+    else:
+        print(f"  ✅ 快照 {len(need)} 个标的均存在于 {os.path.basename(db_path)}, "
+              f"且各期窗口内 bar 数 ≥ 24 (不会触发 Rust 短窗口跳过)")
+    return True
+
+
 def run_rust_rolling(mode='benchmark', daily_bucket=False, pools_path=None):
     """运行 Rust rolling-cli 并抓取 JSON 输出。
 
@@ -124,6 +190,14 @@ def run_rust_rolling(mode='benchmark', daily_bucket=False, pools_path=None):
             "run_rust_rolling 必须显式传入 pools_path —— Rust 侧为快照重放, "
             "缺省将读取 quant/data/universe_rolling_v2.json (历史遗留文件, 见 T-63)"
         )
+    # T-71: 必须与 Python 蓝本**同一个文件** —— 由 _get_ohlcv_db() 动态解析,
+    # 不再硬编码 (硬编码曾导致 Rust 读割接日快照、Python 读现役库的假同源)。
+    db_path = _get_ohlcv_db()
+    if not _validate_pools_against_db(pools_path, db_path):
+        raise RuntimeError(
+            "快照标的与 Rust 库不匹配 —— 拒绝在异源数据上对比 (T-71)。"
+            "对比结果将毫无意义, 且会像历史上那样伪装成'算法分叉'。"
+        )
     cmd = [
         "quant-rs/target/release/rolling-cli",
         "--mode", mode,
@@ -131,9 +205,7 @@ def run_rust_rolling(mode='benchmark', daily_bucket=False, pools_path=None):
         "--days", "14",
         "--capital", "500.0",
         "--pools", pools_path,
-        # T-71: 必须与 Python 蓝本**同一个文件** —— 由 _get_ohlcv_db() 动态解析,
-        # 不再硬编码 (硬编码曾导致 Rust 读割接日快照、Python 读现役库的假同源)。
-        "--db", _get_ohlcv_db(),
+        "--db", db_path,
         "--json"
     ]
     if daily_bucket:
@@ -176,13 +248,11 @@ def test_benchmark_parity():
     py_periods = py_res['periods']
     rust_periods = rust_res['periods']
     if len(py_periods) != len(rust_periods):
-        # T-63: 两侧 K 线源不同 —— Python 走 alpha_os.db (实盘运行库, 持续写入,
-        # symbol 为清洁格式如 KORU), Rust 走 hyperliquid_1h.db (HL 原生同步,
-        # symbol 为 XYZ- 前缀, 且数据止于最近同步点)。末期回测窗口
-        # [T, T+forward_days) 若越过 Rust 侧的同步边界, 该期在 Rust 上必然无法
-        # 回测 —— 属**数据边界**而非逻辑分叉。
-        # 此处仅在「缺失期全部位于末端」时按边界容差放行, 并显式打印; 其余任何
-        # 不匹配仍旧判定失败。
+        # T-71 更正: 上面这段 T-63 注释**描述**的是"两侧 K 线源不同", 但**代码**
+        # 里 Rust 读的是 quant/data/alpha_os.db (割接日快照), 并非 hyperliquid_1h.db。
+        # 注释与实现长期不符, 正是第 7 期"假分叉"被误判为数据边界问题的原因。
+        # 现两侧已由 _get_ohlcv_db() 强制同源, 期数不匹配不再有正当理由 ——
+        # 保留末端容差仅为防御, 但必须显式告警, 避免再次被当成"既存边界"而放过。
         n_missing = len(py_periods) - len(rust_periods)
         if n_missing > 0:
             tail_dates = [p['eval_date'].strftime('%Y-%m-%d')
