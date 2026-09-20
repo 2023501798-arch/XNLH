@@ -166,6 +166,21 @@ enum Commands {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Phase 1: 计算并写入 context_features (ATR / EMA / 方向效率等上下文特征)。
+    /// 与 Python quant/universe/context_features.py 同口径 (无前视, 30 天窗口)。
+    Features {
+        /// 评估日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// universe.db 路径 (可选, 默认 /opt/xnlh/quant/universe/universe.db)
+        #[arg(long)]
+        db_universe: Option<PathBuf>,
+    },
     /// Phase 1: 增量拉新选股用的 K 线库 (hyperliquid_1h.db)。
     /// 复用 refresh 模块的 candleSnapshot 拉取与增量写入逻辑
     /// (与 Python quant/universe/data_refresh.py 同数据源同口径)。
@@ -958,6 +973,260 @@ fn parse_bar_ts(s: &str) -> Option<DateTime<Utc>> {
     None
 }
 
+/// Phase 1: 计算并写入 context_features (ATR 等上下文特征)
+///
+/// 与 Python `quant/universe/context_features.py: compute_context_features` 同口径:
+///   - 只用 eval_date 之前的数据 (无前视)
+///   - 窗口: 评估日前 30 天, 至少 50 根 bar
+///   - 13 个字段逐个对齐 (含 er_24 有效性判定: 缺口 > 3 小时即无效)
+fn run_features(
+    date_opt: Option<String>,
+    db_opt: Option<PathBuf>,
+    db_universe_opt: Option<PathBuf>,
+) -> Result<()> {
+    let eval_date = match date_opt {
+        Some(d) => d,
+        None => Utc::now().format("%Y-%m-%d").to_string(),
+    };
+    let kline_db = match db_opt {
+        Some(p) => p,
+        None => detect_data_dir().join("hyperliquid_1h.db"),
+    };
+    let uni_db = match db_universe_opt {
+        Some(p) => p,
+        None => PathBuf::from("/opt/xnlh/quant/universe/universe.db"),
+    };
+    if !kline_db.exists() {
+        anyhow::bail!("K 线库不存在: {}", kline_db.display());
+    }
+
+    // 时间窗: [eval_date - 30d, eval_date 00:00 UTC)
+    let ed = NaiveDate::parse_from_str(&eval_date, "%Y-%m-%d")
+        .with_context(|| format!("无法解析日期: {}", eval_date))?;
+    let st = ed - chrono::Duration::days(30);
+    let ed_str = format!("{} 00:00:00", ed.format("%Y-%m-%d"));
+    let st_str = format!("{} 00:00:00", st.format("%Y-%m-%d"));
+
+    // 标的清单: universe.db symbols 表
+    let uni = Connection::open_with_flags(&uni_db, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .with_context(|| format!("打开 universe 库失败: {}", uni_db.display()))?;
+    uni.execute_batch(
+        "CREATE TABLE IF NOT EXISTS context_features (
+            symbol TEXT NOT NULL,
+            eval_date TEXT NOT NULL,
+            prev_day_ret REAL,
+            ema_dist REAL,
+            vol_surge REAL,
+            atr_pct REAL,
+            trend_strength REAL,
+            er_24 REAL,
+            er_valid INTEGER,
+            er_window INTEGER,
+            er_version TEXT,
+            close_at_eval REAL,
+            computed_at TEXT,
+            PRIMARY KEY (symbol, eval_date)
+        );
+        CREATE INDEX IF NOT EXISTS idx_ctx_symbol ON context_features(symbol);
+        CREATE INDEX IF NOT EXISTS idx_ctx_date ON context_features(eval_date);",
+    )?;
+    let symbols: Vec<String> = {
+        let mut s = uni.prepare("SELECT symbol FROM symbols ORDER BY symbol")?;
+        // 注意: MappedRows 借用 stmt, 必须先绑定再消费, 否则析构顺序报错 (E0597)
+        let mut rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = Vec::new();
+        while let Some(row) = rows.next() {
+            if let Ok(x) = row {
+                v.push(x);
+            }
+        }
+        v
+    };
+
+    let kconn = Connection::open_with_flags(&kline_db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+
+    let mut saved = 0usize;
+    let mut skipped = 0usize;
+    for sym in &symbols {
+        let cands = symbol_candidates(sym);
+        let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h \
+             WHERE symbol IN ({}) AND ts < ? AND ts >= ? ORDER BY ts",
+            placeholders
+        );
+        let mut stmt = kconn.prepare(&sql)?;
+        let mut params: Vec<rusqlite::types::Value> =
+            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        params.push(rusqlite::types::Value::Text(ed_str.clone()));
+        params.push(rusqlite::types::Value::Text(st_str.clone()));
+
+        let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, f64>(4)?,
+                r.get::<_, f64>(5).unwrap_or(0.0),
+            ))
+        })?;
+
+        let mut ts_ms: Vec<i64> = Vec::new();
+        let mut opens: Vec<f64> = Vec::new();
+        let mut highs: Vec<f64> = Vec::new();
+        let mut lows: Vec<f64> = Vec::new();
+        let mut closes: Vec<f64> = Vec::new();
+        let mut vols: Vec<f64> = Vec::new();
+        for r in rows {
+            let (ts, o, h, l, c, v) = r?;
+            match parse_bar_ts(&ts) {
+                Some(dt) => ts_ms.push(dt.timestamp_millis()),
+                None => continue,
+            }
+            opens.push(o);
+            highs.push(h);
+            lows.push(l);
+            closes.push(c);
+            vols.push(v);
+        }
+        if closes.len() < 50 || closes.is_empty() {
+            skipped += 1;
+            continue;
+        }
+
+        let n = closes.len();
+        let last_close = closes[n - 1];
+
+        // 1. prev_day_ret: 按 UTC 日期分组取当日最后 close, 再 pct_change
+        let mut day_last: Vec<(String, f64)> = Vec::new();
+        for i in 0..n {
+            let d = ts_to_date_str(ts_ms[i]);
+            match day_last.last_mut() {
+                Some((pd, v)) if *pd == d => *v = closes[i],
+                _ => day_last.push((d, closes[i])),
+            }
+        }
+        let prev_day_ret = if day_last.len() >= 3 {
+            let a = day_last[day_last.len() - 2].1;
+            let b = day_last[day_last.len() - 1].1;
+            if a > 0.0 {
+                b / a - 1.0
+            } else {
+                0.0
+            }
+        } else {
+            0.0
+        };
+
+        // 2 & 5. EMA21 / EMA9 (pandas ewm 口径)
+        let ema21 = signal_builder::calc_pandas_ewm(&closes, 21);
+        let ema9 = signal_builder::calc_pandas_ewm(&closes, 9);
+        let e21 = ema21[n - 1];
+        let e9 = ema9[n - 1];
+        let ema_dist = if e21 > 0.0 { last_close / e21 - 1.0 } else { 0.0 };
+        let trend_strength = if last_close > 0.0 { (e9 - e21) / last_close } else { 0.0 };
+
+        // 3. vol_surge: 最新量 / 前 20 bar 均量
+        let w = n.min(20);
+        let vol_ma: f64 = vols[n - w..n].iter().sum::<f64>() / w as f64;
+        let vol_surge = if vol_ma > 0.0 { vols[n - 1] / (vol_ma + 1e-9) } else { 1.0 };
+
+        // 4. atr_pct: ATR(14) / close
+        let mut trs: Vec<f64> = Vec::with_capacity(n);
+        for i in 0..n {
+            let tr = if i == 0 {
+                highs[i] - lows[i]
+            } else {
+                let pc = closes[i - 1];
+                (highs[i] - lows[i])
+                    .max((highs[i] - pc).abs())
+                    .max((lows[i] - pc).abs())
+            };
+            trs.push(tr);
+        }
+        let aw = n.min(14);
+        let atr: f64 = trs[n - aw..n].iter().sum::<f64>() / aw as f64;
+        let atr_pct = if last_close > 0.0 { atr / last_close } else { 0.0 };
+
+        // 6. er_24: 方向效率 (缺口 > 3 小时判无效)
+        let er_window = 24usize;
+        let (er_24, er_valid) = if n >= er_window + 1 {
+            let s = n - (er_window + 1);
+            let mut has_gap = false;
+            for i in (s + 1)..n {
+                if (ts_ms[i] - ts_ms[i - 1]) > 3 * 3600 * 1000 {
+                    has_gap = true;
+                    break;
+                }
+            }
+            let num = (closes[n - 1] - closes[n - 1 - er_window]).abs();
+            let mut den = 0.0f64;
+            for j in (n - er_window)..n {
+                den += (closes[j] - closes[j - 1]).abs();
+            }
+            if has_gap || den <= 0.0 || last_close <= 0.0 {
+                (None, 0)
+            } else {
+                (Some(num / den), 1)
+            }
+        } else {
+            (None, 0)
+        };
+
+        uni.execute(
+            "INSERT OR REPLACE INTO context_features \
+             (symbol, eval_date, prev_day_ret, ema_dist, vol_surge, atr_pct, \
+              trend_strength, er_24, er_valid, er_window, er_version, \
+              close_at_eval, computed_at) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13)",
+            params![
+                sym,
+                eval_date,
+                prev_day_ret,
+                ema_dist,
+                vol_surge,
+                atr_pct,
+                trend_strength,
+                er_24,
+                er_valid,
+                er_window as i64,
+                "v1.0",
+                last_close,
+                Utc::now().format("%Y-%m-%d %H:%M:%S").to_string(),
+            ],
+        )?;
+        saved += 1;
+    }
+
+    println!(
+        "[Features] eval_date={}  写入 {} 个标的, 跳过 {} 个 (数据不足)",
+        eval_date, saved, skipped
+    );
+    Ok(())
+}
+
+/// ohlcv_1h 的 symbol 候选 (对齐 Python _load_ohlcv 的四种写法)
+fn symbol_candidates(sym: &str) -> Vec<String> {
+    let upper = sym.trim().to_uppercase();
+    let clean = upper.replace("USDT", "");
+    let hl = refresh::to_hl_symbol(&clean);
+    // ★ 必须走别名反解 (SMSN→SAMSUNG / SKHX→SKHYNIX), 不能简单剥 "XYZ-" 前缀 —
+    //   否则候选里少了长名, 会漏掉库内以长名存储的另一批 bar (实测 SMSN 差 8.85%)
+    let base = hl_client::client::from_hl_api_coin(&hl);
+    let mut v = vec![hl, upper, base.clone(), format!("{}USDT", base)];
+    v.sort();
+    v.dedup();
+    v
+}
+
+/// 毫秒时间戳 -> UTC 日期字符串 (YYYY-MM-DD)
+fn ts_to_date_str(ms: i64) -> String {
+    chrono::DateTime::<Utc>::from_timestamp_millis(ms)
+        .map(|d| d.format("%Y-%m-%d").to_string())
+        .unwrap_or_default()
+}
+
 async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
     let db_path = get_db_path("trading_log.db", db_trading_opt);
     reconcile::run_reconcile(limit, &db_path).await
@@ -1137,6 +1406,9 @@ async fn main() -> Result<()> {
         }
         Commands::SignalParity { db, symbols, out } => {
             run_signal_parity(db, &symbols, &out)?;
+        }
+        Commands::Features { date, db, db_universe } => {
+            run_features(date, db, db_universe)?;
         }
         Commands::Refresh { db, hl_meta } => {
             let db_path = match db {

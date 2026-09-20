@@ -133,6 +133,30 @@ crontab 改回 Rust 驱动（`rotate` 已从生产 cron 撤下，见 `DEC-202609
 
 → **Phase 0 门禁通过，Phase 1 具备开工条件。**
 
+## 5.2 Phase 1 进度（2026-09-20）
+
+| 项 | 命令 | 状态 | 验证 |
+|:---|:---|:---|:---|
+| ① 拉 K 线 | `xnlh-ops refresh` | ✅ 已落地 | 副本实测：新增 2296 根，`MAX(ts)` 补齐 11 小时，208 标的 0 失败；最新时间戳与 `alpha_os.db` 引擎写入一致 |
+| ④ ATR 特征 | `xnlh-ops features` | ✅ 已落地 | 副本实测：104 个标的 `atr_pct` 与 Python 侧**逐项一致（差异 0）**，含 `SMSN`/`SKHX` 别名样本 |
+| ② 回测引擎 | `xnlh-ops evaluate` | ⬜ 未开始 | — |
+| ③ 质量评分 | `xnlh-ops score` | ⬜ 未开始 | — |
+
+**两项均复用了 Rust 已有资产，未重写算法**：
+
+- `refresh` → 复用既有 872 行 `refresh.rs`（此前只被 `breadth --refresh` 用于 `alpha_os.db`），
+  只需接成独立子命令并把目标库指向 `hyperliquid_1h.db`
+- `features` → 复用 `signal_builder::calc_pandas_ewm`（EMA 口径）并逐项对齐 13 个字段
+
+**踩到的坑（已修，值得记）**：K 线库里韩股存在**长名/短名两套存储**
+（`XYZ-SMSN` 5079 根 + `SAMSUNG` 306 根）。Python 用 `from_hl_symbol` 做别名反解，
+两侧候选都要覆盖；Rust 侧最初用简单剥 `XYZ-` 前缀，少了长名候选，
+导致 `XYZ-SMSN` 的 `atr_pct` **偏差 8.85%**。改用 `hl_client::client::from_hl_api_coin`
+（含 `SMSN→SAMSUNG` / `SKHX→SKHYNIX` 别名）后归零。
+
+另注：Python 侧 `atr_pct` 落库为 **6 位小数**，Rust 为全精度 —— 对账时需按同一精度归一，
+否则会把舍入差误判为真实差异（首次比对曾出现「104/104 全不一致」的假象）。
+
 ## 6. 推荐
 
 **先只做 Phase 0。**
