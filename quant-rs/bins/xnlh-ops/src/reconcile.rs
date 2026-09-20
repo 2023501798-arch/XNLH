@@ -79,22 +79,17 @@ pub fn resolve_user_address() -> Option<String> {
 }
 
 pub fn query_local_positions(conn: &Connection) -> Result<Vec<LocalPosition>> {
-    // 检查 shadow_positions 表是否存在
-    let table_exists: bool = conn
-        .query_row(
-            "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='shadow_positions'",
-            [],
-            |r| r.get::<_, i64>(0),
-        )
-        .map(|c| c > 0)
-        .unwrap_or(false);
-
-    if !table_exists {
-        return Ok(Vec::new());
-    }
-
+    // T-75: 原读 shadow_positions (Python 引擎写的, Rust 不写, 表里不存在) → 恒空,
+    // 配上恒空的链上查询 = 永远 [PASS] 假绿灯。改读引擎实写的 position_snapshots,
+    // 按 symbol 取最新一条; 排除 __FLAT__ 哨兵, 且空头 size 为负也要纳入。
     let mut stmt = conn.prepare(
-        "SELECT symbol, quantity, entry_price FROM shadow_positions WHERE quantity > 0",
+        "SELECT ps.symbol, ps.size, ps.entry_price
+         FROM position_snapshots ps
+         INNER JOIN (
+             SELECT symbol, MAX(id) AS mid FROM position_snapshots GROUP BY symbol
+         ) last ON ps.id = last.mid
+         WHERE ABS(ps.size) > 1e-6
+           AND ps.symbol <> '__FLAT__'",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(LocalPosition {
@@ -200,49 +195,46 @@ pub async fn run_reconcile(
             .build()
             .context("创建 reqwest 客户端失败")?;
 
-        let body_ch = serde_json::json!({
-            "type": "clearingHouseState",
-            "user": user
-        });
-        let ch_res = client
-            .post(HL_INFO_URL)
-            .json(&body_ch)
-            .send()
-            .await;
+        // T-75: 原手写 clearinghouseState 不带 dex, 只查主 DEX; 生产池全在 xyz → 链上恒空。
+        // 改用 HlClient::get_positions() (client.rs:520), 已聚合主 DEX + xyz。
+        let ch_res = match hl_client::HlConfig::from_env() {
+            Ok(cfg) => match hl_client::HlClient::new(cfg).await {
+                Ok(c) => Some(c.get_positions().await),
+                Err(e) => { println!("  [WARN] 初始化 HlClient 失败: {:#}", e); None }
+            },
+            Err(e) => { println!("  [WARN] 读取 HL 配置失败: {:#}", e); None }
+        };
 
         match ch_res {
-            Ok(resp) if resp.status().is_success() => {
-                if let Ok(ch_state) = resp.json::<ClearingHouseState>().await {
-                    let mut on_chain_raw = Vec::new();
-                    for ap in ch_state.asset_positions {
-                        let sz: f64 = ap.position.szi.parse().unwrap_or(0.0);
-                        if sz.abs() > 1e-6 {
-                            println!(
-                                "    · 链上持仓: {:<10} 数量: {:<10} 开仓均价: ${} 浮盈: ${}",
-                                ap.position.coin,
-                                ap.position.szi,
-                                ap.position.entry_px.as_deref().unwrap_or("0"),
-                                ap.position.unrealized_pnl.as_deref().unwrap_or("0")
-                            );
-                            on_chain_raw.push(ap.position);
-                        }
+            Some(Ok(hl_positions)) => {
+                let mut on_chain_raw = Vec::new();
+                for p in hl_positions {
+                    if p.size.abs() > 1e-6 {
+                        let ep = p.entry_price.map(|v| v.as_f64()).unwrap_or(0.0);
+                        println!(
+                            "    · 链上持仓: {:<10} 数量: {:<10.4} 开仓均价: ${:.4} 浮盈: ${:.4}",
+                            p.symbol.as_str(), p.size, ep, p.unrealized_pnl
+                        );
+                        on_chain_raw.push(RawPosition {
+                            coin: p.symbol.as_str().to_string(),
+                            szi: p.size.to_string(),
+                            entry_px: Some(ep.to_string()),
+                            unrealized_pnl: Some(p.unrealized_pnl.to_string()),
+                        });
                     }
+                }
 
-                    let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
-                    if has_mismatch {
-                        for a in &alerts {
-                            println!("  {}", a);
-                        }
-                    } else {
-                        println!("  [PASS] 链上持仓与本地 shadow_positions 100% 对齐，无异常残仓。");
+                let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
+                if has_mismatch {
+                    for a in &alerts {
+                        println!("  {}", a);
                     }
                 } else {
-                    println!("  [WARN] 解析链上 clearingHouseState 失败");
+                    println!("  [PASS] 链上持仓与本地 position_snapshots 100% 对齐，无异常残仓。");
                 }
             }
-            _ => {
-                println!("  [WARN] 链上 clearingHouseState 请求失败或网络不可达");
-            }
+            Some(Err(e)) => println!("  [WARN] 链上持仓查询失败: {:#}", e),
+            None => println!("  [WARN] 链上持仓查询不可用 (凭据未配置)"),
         }
 
         // 挂单核对
