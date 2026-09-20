@@ -11,7 +11,14 @@ import pandas as pd
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-DB = Path("quant/data/trading_log.db")
+# 账本以 config.paths 单一事实源为准 (旧路径 quant/data/trading_log.db 已随数据迁移失效)
+_ROOT = Path(__file__).resolve().parents[3]
+sys.path.insert(0, str(_ROOT))
+try:
+    from config.paths import get_db_path as _get_db_path
+    DB = Path(_get_db_path('trading_log.db'))
+except Exception:  # noqa: BLE001
+    DB = _ROOT / 'data' / 'trading_log.db'
 con = sqlite3.connect(f"file:{DB}?mode=ro", uri=True)
 
 print("=" * 88)

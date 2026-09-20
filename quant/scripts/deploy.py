@@ -55,6 +55,10 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/run_real.py',                'quant/'),
     ('quant/data/market_store.py',       'quant/data/'),
     ('quant/data/hl_meta.json',          'quant/data/'),
+    # 2026-09-21: 面板 (app.py:1100 `from data.market_calendar import MarketCalendar`) 与
+    # audit_hl_liquidity.py 的真实依赖 —— 此前从未入清单, 云端副本长期无人维护 (漂移风险)
+    ('quant/data/market_calendar.py',    'quant/data/'),
+    ('quant/data/hl_liquid_whitelist.json', 'quant/data/'),
     ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
     # 2026-08-29: deploy.py 自同步 — 此前不在自身清单, 云端副本漂移
     # (c646f76 本地加 static 清单后 PARITY 门禁恒红), 上传中覆盖远端副本无害
@@ -132,9 +136,10 @@ FULL_EXTRA_FILES = [
 ]
 # --full 数据上传 (本地为权威源; 迁移日包含当前权威账本 trading_log.db)
 FULL_DATA_UPLOADS = [
-    ('quant/data/trading_log.db',         'data/'),
-    ('quant/data/alpha_os.db',            'data/'),
-    ('quant/data/stock_perp.db',          'quant/data/'),
+    # 2026-09-21: 本地库路径随数据迁移修正 (旧 quant/data/ 已无这些库);
+    # stock_perp.db 已于分库时退役, 条目移除。
+    ('data/trading_log.db',               'data/'),
+    ('data/alpha_os.db',                  'data/'),
     ('quant/universe/universe.db',        'quant/universe/'),
 ]
 # 2026-08-23 审计修复 (P1): ①env 前缀写法 'VAR=x cd ... && python' 只作用于

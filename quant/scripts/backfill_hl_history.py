@@ -50,9 +50,16 @@ DEFAULT_HOURS = 200            # 回填回溯小时数 (~8.3 天, > 72 根留冗
 RETRY_DELAYS_SEC = (2.0, 5.0)  # 单标的失败重试退避序列 (共 3 次尝试)
 MAX_GAPS_SHOWN = 5             # 报告中每标的最多展示的断层区间数
 
-_DEFAULT_DB = os.path.join(ROOT, 'quant', 'data', 'alpha_os.db')
+# 数据目录以 config.paths 单一事实源为准 (旧硬编码 quant/data/ 已随数据迁移失效:
+# alpha_os 会落到空壳并静默建库、trading_log 会读到残留桩; 2026-09-21 收口)
+try:
+    from config.paths import get_db_path as _get_db_path
+    _DEFAULT_DB = _get_db_path('alpha_os.db')
+    _TRADING_LOG_DB = _get_db_path('trading_log.db')
+except Exception:  # noqa: BLE001 - 极端场景回退根级 data/
+    _DEFAULT_DB = os.path.join(ROOT, 'data', 'alpha_os.db')
+    _TRADING_LOG_DB = os.path.join(ROOT, 'data', 'trading_log.db')
 _UNIVERSE_DB = os.path.join(ROOT, 'quant', 'universe', 'universe.db')
-_TRADING_LOG_DB = os.path.join(ROOT, 'quant', 'data', 'trading_log.db')
 _TS_FMT = '%Y-%m-%d %H:%M:%S'
 
 
@@ -224,7 +231,7 @@ def main() -> int:
     parser.add_argument('--hours', type=int, default=DEFAULT_HOURS,
                         help=f'回溯小时数 (默认 {DEFAULT_HOURS}, 约 8.3 天)')
     parser.add_argument('--db', type=str, default=_DEFAULT_DB,
-                        help='目标数据库路径 (默认 quant/data/alpha_os.db)')
+                        help='目标数据库路径 (默认 config.paths 解析的 alpha_os.db)')
     args = parser.parse_args()
 
     if not args.symbols and not args.pool and not args.universe:

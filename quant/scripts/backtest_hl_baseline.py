@@ -72,7 +72,10 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
         breadth_gate=breadth_gate
     )
     
-    conn_hl = sqlite3.connect('quant/data/hyperliquid_1h.db')
+    # 数据目录以 config.paths 单一事实源为准 (旧硬编码 quant/data/ 已随数据迁移失效,
+    # 2026-09-21 修复; 与 compare_equity_curves / code_check 同款收口)
+    from config.paths import get_db_path
+    conn_hl = sqlite3.connect(get_db_path('hyperliquid_1h.db'))
     
     # 2. 配置 SLTPEngine 参数 (Hyperliquid 真实参数)
     engine_params = copy.deepcopy(BREAKOUT_V20)
