@@ -67,7 +67,6 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/scripts/backfill_hl_history.py', 'quant/scripts/'),
     ('quant/scripts/audit_hl_account.py', 'quant/scripts/'),
     ('quant/scripts/testnet_rehearsal_hl.py', 'quant/scripts/'),
-    ('quant/scripts/_server_rotation_guard.py', 'quant/scripts/'),
     ('quant/scripts/market_collector.py',       'quant/scripts/'),
     ('quant/dashboard/app.py',           'quant/dashboard/'),
     # 2026-08-24: 面板模板进增量清单 — 此前只在 --full 的 FULL_EXTRA 里,
@@ -130,10 +129,6 @@ FULL_EXTRA_FILES = [
     ('quant/universe/universe.db',       'quant/universe/'),
     ('quant/dashboard/templates/terminal_v6.html', 'quant/dashboard/templates/'),
     ('quant/scripts/code_check.py',        'quant/scripts/'),
-    ('quant/scripts/_server_freshness_gate.py', 'quant/scripts/'),
-    # 2026-08-23 审计修复: 心跳跟池 + 轮换重启握手守卫
-    ('quant/scripts/heartbeat_real.py',    'quant/scripts/'),
-    ('quant/scripts/_server_rotation_guard.py', 'quant/scripts/'),
 ]
 # --full 数据上传 (本地为权威源; 迁移日包含当前权威账本 trading_log.db)
 FULL_DATA_UPLOADS = [
@@ -149,15 +144,10 @@ FULL_DATA_UPLOADS = [
 CRON_EVAL_ONLY = ('0 12 * * 2 cd /opt/xnlh && '
                   'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops rotate '
                   '>> /opt/xnlh/data/logs/universe.log 2>&1')
-# 2026-08-23: 轮换周二自动重启装载新池 — 12:30 UTC 恒在双市场空仓安全窗内
-# (韩股 06:00 EOD 已清仓, 美股 14:00 才开窗), 30 秒停机零风险; 非轮换周二重启亦无害
-# 2026-08-23 审计修复 (P2): 无条件重启改为握手守卫 — 选股管线失败/未完成时
-# 不重启 (引擎继续按旧池安全运行), 由 _server_rotation_guard 告警并推迟。
-CRON_ENGINE_RELOAD = ('30 12 * * 2 cd /opt/xnlh && '
-                      'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/.venv/bin/python '
-                      'quant/scripts/_server_rotation_guard.py '
-                      '>> /opt/xnlh/data/logs/engine_restart.log 2>&1')
 # 2026-09-18 (收敛): 实盘巡检心跳全面迁移至纯 Rust xnlh-ops heartbeat
+# (heartbeat_real.py / _server_rotation_guard.py / _server_freshness_gate.py 均已退役删除:
+#  心跳由 xnlh-ops heartbeat 承担; 池轮换由引擎整点热更新, 无需重启式守卫;
+#  新鲜度断言并入 data_refresh / xnlh-ops doctor)
 CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
                   'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat '
                   '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
@@ -401,22 +391,26 @@ def main():
             print('!! 行情拉新/断言失败 — 中止: 不重启服务 (fail-closed)')
             return 1
         print('  [--full] 新鲜度门槛: 交易池标的 1H 数据必须 ≤24h ...')
-        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python quant/scripts/_server_freshness_gate.py'):
-            print('!! 新鲜度门槛未通过 (上方 STALE 列表) — 中止: 不重启服务 (fail-closed)')
+        # T-74 收敛: 独立 _server_freshness_gate.py 已删除 —— data_refresh.main() 内置
+        # assert_fresh(max_age_hours=36), 拉新失败或数据过硬即非零退出 (fail-closed);
+        # 日常巡检由 xnlh-ops doctor 第 5 项承担。
+        if not ssh(f'cd {REMOTE_ROOT} && .venv/bin/python -m quant.universe.data_refresh'):
+            print('!! 行情拉新/新鲜度断言失败 — 中止: 不重启服务 (fail-closed)')
             return 1
 
     if args.full:
-        # 幂等安装三条 cron; 顺带剔除旧时代僵尸行 (preflight_gate 脚本已随清空重建消失)
+        # 幂等安装 cron; 顺带剔除旧时代僵尸行 (preflight_gate / 轮换守卫 / Python 心跳均已退役)
         _cron_sh = ("(crontab -l 2>/dev/null | grep -vF 'run_daily --eval-only' "
                     "| grep -vF 'systemctl restart xnlh-real' "
                     "| grep -vF 'preflight_gate' "
-                    "| grep -vF 'heartbeat_real'; "
+                    "| grep -vF 'heartbeat_real' "
+                    "| grep -vF '_server_rotation_guard' "
+                    "| grep -vF '_server_freshness_gate'; "
                     "echo '" + CRON_EVAL_ONLY + "'; "
-                    "echo '" + CRON_ENGINE_RELOAD + "'; "
                     "echo '" + CRON_BREADTH_DAILY + "'; "
                     "echo '" + CRON_HEARTBEAT + "') | crontab -")
         ok &= ssh(_cron_sh)
-        print('  [--full] cron 已安装: 周二选股管线 + 周二引擎重载 + 每日面包度 + 心跳每5分钟')
+        print('  [--full] cron 已安装: 周二选股管线 + 每日面包度 + 心跳每5分钟')
 
     if args.install_cron:
         print('  [cron] 检查并更新远端 crontab 任务...')

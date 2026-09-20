@@ -34,28 +34,8 @@ HOST = 'admin@8.219.7.110'
 PORT = '2222'
 KEY = os.path.expanduser('~/.ssh/xnlh-new')
 
-PARITY_FILES = [
-    'quant/run_real.py',
-    'quant/trading/engine.py',
-    'quant/trading/pool_bridge.py',
-    'quant/trading/strategy_config.py',
-    'quant/universe/run_daily.py',
-    'quant/universe/data_refresh.py',
-    'quant/dashboard/app.py',
-    # 2026-08-24: 模板纳入漂移巡检 — 增量部署漏传模板时体检不再沉默
-    'quant/dashboard/templates/terminal_v6.html',
-    # 2026-08-30: 面板静态件与配置解析器纳入全量一致性巡检
-    'quant/dashboard/static/css/panel.css',
-    'quant/dashboard/static/js/panel.js',
-    'quant/config/paths.py',
-    'quant/config/settings.py',
-    'quant/scripts/deploy.py',
-    'quant/scripts/heartbeat_real.py',
-    'quant/scripts/_server_freshness_gate.py',
-    'quant/scripts/_server_rotation_guard.py',
-]
-
-# Use exactly the code release manifest, not a manually maintained subset.
+# 代码发布清单 = deploy.py 的 FILES 单一事实源 (此前的手工 PARITY_FILES 子集在其下方
+# 立即被覆盖成死代码, 于 2026-09-20 清理)。
 try:
     from quant.scripts.deploy import FILES as _RELEASE_FILES
 except ModuleNotFoundError:
