@@ -54,6 +54,73 @@ pub fn classify_session(sym: &str) -> SessionType {
     SessionType::Us
 }
 
+/// 交易时段「成交量指纹」兜底判定 — 与 Python `config/session_detect.detect_by_volume` 同口径。
+///
+/// Python 的 `classify_session` 有一条静态表之外的兜底链:
+///   静态表没命中 → `detect_by_volume(base)` → 'KR' / 'US' / None → 默认 'US'
+/// Rust 原先缺这一步, 导致非静态表标的(如 XYZ-CXMT / XYZ-GIGADEV)被统统当美股时段处理,
+/// 而 Python 按成交量判成韩股 → 两边的交易时段与入场小时完全不同, 信号集直接分叉。
+///
+/// 口径: 取最后一根 bar 往前 30 天, 统计小时成交量
+///   KR 窗口 = UTC 0..6  /  US 窗口 = UTC 13..20
+///   优势方占比 >= 0.60 即判定; 总量为 0 返回 None (由调用方回退默认)。
+pub fn detect_session_by_volume(bars: &[Bar]) -> Option<SessionType> {
+    if bars.is_empty() {
+        return None;
+    }
+    let last_ms = bars[bars.len() - 1].timestamp.timestamp_millis();
+    let since = last_ms - 30i64 * 86_400_000;
+
+    let mut kr_v = 0.0f64;
+    let mut us_v = 0.0f64;
+    for b in bars {
+        if b.timestamp.timestamp_millis() < since {
+            continue;
+        }
+        let h = b.timestamp.hour(); // DateTime<Utc> → UTC 小时
+        if (0..=6).contains(&h) {
+            kr_v += b.volume;
+        } else if (13..=20).contains(&h) {
+            us_v += b.volume;
+        }
+    }
+    let total = kr_v + us_v;
+    if total <= 0.0 {
+        return None;
+    }
+    if kr_v / total >= 0.60 {
+        Some(SessionType::Kr)
+    } else if us_v / total >= 0.60 {
+        Some(SessionType::Us)
+    } else {
+        None
+    }
+}
+
+/// 判定信号生成该用韩股时段还是美股时段 — 完整复刻 Python `classify_session` 的优先级:
+///   1. US_SESSION_OVERRIDE (EWY/EWJ: 原生韩盘但冻结为美盘)
+///   2. CRYPTO_SYMBOLS (Python 在成交量探测之前就返回 CRYPTO)
+///   3. KR_STOCK_CODES 静态种子表
+///   4. 成交量指纹兜底
+///   5. 默认美股时段
+pub fn signal_session_is_kr(sym: &str, bars: &[Bar]) -> bool {
+    let base = sym
+        .trim()
+        .to_uppercase()
+        .replace("XYZ-", "")
+        .replace("USDT", "");
+    if US_SESSION_OVERRIDE.contains(&base.as_str()) {
+        return false;
+    }
+    if CRYPTO_SYMBOLS.contains(&base.as_str()) {
+        return false;
+    }
+    if is_korean_symbol(sym) {
+        return true;
+    }
+    matches!(detect_session_by_volume(bars), Some(SessionType::Kr))
+}
+
 pub fn is_korean_symbol(sym: &str) -> bool {
     classify_session(sym) == SessionType::Kr
 }
@@ -98,7 +165,9 @@ pub fn build_breakout_opening_signal(
         };
     }
 
-    let is_kr = is_korean_symbol(sym);
+    // ★ 不能只用静态表: 需完整复刻 Python 的成交量指纹兜底, 否则非种子表标的
+    //   (如 XYZ-CXMT / XYZ-GIGADEV) 会被当美股时段, 与 Python 判成韩股分叉 → 信号集完全不同。
+    let is_kr = signal_session_is_kr(sym, bars);
     let session_hours: HashSet<u32> = if is_kr {
         (0..=6).collect()
     } else {

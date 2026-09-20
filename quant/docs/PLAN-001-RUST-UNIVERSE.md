@@ -181,8 +181,49 @@ Python 侧用**完全相同的输入**跑自己的引擎，逐笔比对。
 | `signal_count` | **27 / 312** | 真差异，**Rust 系统性偏少**（如 `XYZ-CXMT` 30D：rust=24 / py=45）|
 | `sharpe` | **312 / 312** | Rust `BacktestStats.sharpe_ratio` **恒为 0.0**（未实现）|
 
-**未定位**：`signal_count` 偏少的原因尚未查明（候选符号清单、ts 去重、窗口切片起点均逐项比对过，
-逻辑一致）。需要进一步按标的逐 bar 排查。
+**根因已定位并修复（2026-09-20）**：`signal_count` 偏少不是取数问题，是**市场时段分类分叉**。
+
+Python `classify_session` 有一条静态表之外的兜底链，Rust 原先**整条缺失**：
+
+| 优先级 | Python | Rust（修复前）|
+|:--:|:---|:---|
+| 1 | `US_SESSION_OVERRIDE`（EWY/EWJ）| 有 |
+| 2 | `CRYPTO_SYMBOLS` | 有 |
+| 3 | `KR_STOCK_CODES` 静态种子表 | 有 |
+| 4 | `SYMBOL_MAP` sessions 字段 | ❌ 无 |
+| 5 | **★ `detect_by_volume` 成交量指纹** | ❌ **无** |
+| 6 | 默认 `US` | 有 |
+
+成交量指纹口径：取最后一根 bar 往前 30 天的小时成交量，
+KR 窗口 = UTC 0..6 / US 窗口 = UTC 13..20，**优势方占比 ≥ 0.60 即判定**。
+
+`XYZ-CXMT` / `XYZ-GIGADEV` 不在任何静态表 → Python 走第 5 步判成 **KR（韩盘）**，
+Rust 直接落到默认 **US**。交易时段与入场小时完全不同（KR 入场 1-3 点 / US 入场 14-16 点），
+于是信号集直接分叉：CXMT rust=63 vs py=93，GIGADEV rust=54 vs py=87。
+
+**修复**：`signal-builder` 新增 `detect_session_by_volume` 与 `signal_session_is_kr`，
+完整复刻 Python 优先级（含 US_SESSION_OVERRIDE 与 CRYPTO 先于成交量探测）。
+成交量分布直接从传入的 bars 计算，无需额外 DB 查询。
+
+**修复后实测**：
+
+| 项 | 修复前 | 修复后 |
+|:---|:---|:---|
+| 信号逐 bar 分歧（7 个标的 / 19841 bar）| — | **0** ✅ |
+| `signal_count` 差异 | 27 / 312 | **3 / 312** |
+| `trades` 差异 | 29 / 312 | **3 / 312** |
+| `pf`/`expectancy`/`win_rate`/`mdd`/`total_return` 差异 | 30 / 312 | **3 / 312** |
+
+回归确认：原先一致的 5 个标的（SNDK/SMSN/ARM/NBIS/KORU）修复后**仍全部 0 分歧**，无回归。
+
+**剩余未闭合（2 项）**：
+
+1. **`sharpe` 312/312 仍不一致** —— Rust `BacktestStats.sharpe_ratio` **恒为 0.0**（未实现）。
+   需按 Python 口径补算。
+2. **`XYZ-MSTR` 3 个窗口仍有差异** —— `signal_count` rust=36/66/90 vs py=39/78/108。
+   原因未查明（与 CXMT/GIGADEV 的时段问题不同，MSTR 是美股标的）。
+
+**结论**：`evaluate` **仍不具备切换条件**（sharpe 整体缺失 + MSTR 未闭合）。
 
 **结论**：`evaluate` **暂不具备切换条件** —— 312 条里约 30 条（10%）交易集不一致，
 且 `sharpe` 整体缺失。在当前状态下用它跑生产会把偏差写进 `rolling_eval`。
