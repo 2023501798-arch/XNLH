@@ -27,22 +27,30 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
              equity REAL NOT NULL
          );
          CREATE INDEX IF NOT EXISTS idx_ps_ts ON position_snapshots(ts);
-         CREATE TABLE IF NOT EXISTS event_log (
-             id INTEGER PRIMARY KEY AUTOINCREMENT,
-             event_type TEXT,
-             symbol TEXT,
-             trade_id TEXT,
-             data TEXT,
-             created_at TEXT
-         );
-         CREATE TABLE IF NOT EXISTS event_log_archive (
-             id INTEGER,
-             event_type TEXT,
-             symbol TEXT,
-             trade_id TEXT,
-             data TEXT,
-             created_at TEXT
-         );
+        -- event_log: 必须与 Python 权威定义 (quant/scripts/init_trading_db.py) 同构。
+        -- 此前本表缺 timestamp 列, 而 insert_event 一直 INSERT 到 timestamp,
+        -- 导致任何由本引擎初始化的库(本地/重建/dry-run)每次写入都因无此列而失败,
+        -- 且调用方全是 let _ = 静默吞掉, 表现为事件表恒空。仅云端 Python 时代
+        -- 建的库(有 timestamp)能写, 造成引擎开始写 event_log 在云端以外不成立。
+        -- 注意: 本字符串内不得出现英文双引号, 否则会提前终止 Rust 字符串字面量。
+        CREATE TABLE IF NOT EXISTS event_log (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            timestamp TEXT,
+            event_type TEXT,
+            symbol TEXT,
+            trade_id TEXT,
+            data TEXT,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP
+        );
+        CREATE TABLE IF NOT EXISTS event_log_archive (
+            id INTEGER,
+            timestamp TEXT,
+            event_type TEXT,
+            symbol TEXT,
+            trade_id TEXT,
+            data TEXT,
+            created_at TEXT
+        );
          CREATE TABLE IF NOT EXISTS signals (
              ts TEXT, symbol TEXT, direction TEXT,
              score REAL, confidence REAL, reason TEXT,

@@ -41,22 +41,26 @@ struct Args {
     #[arg(long, default_value_t = 3)]
     max_positions: usize,
 
-    #[arg(long, default_value_t = 0.05)]
+    // 以下默认值原为币安时代遗留值, 与生产预设 (BREAKOUT_V20) 不符,
+    // 手动误用会跑出非生产口径曲线。已对齐:
+    //   SL 5%→3% / trailing 4%→1.5% / TP 5%→8%
+    //   taker 0.0005→0.000086 (HL VIP0) / maker 0.0002→0.000029 / 滑点 0.0005→0.0002
+    #[arg(long, default_value_t = 0.03)]
     fixed_sl: f64,
 
-    #[arg(long, default_value_t = 0.04)]
+    #[arg(long, default_value_t = 0.015)]
     trailing_sl: f64,
 
-    #[arg(long, default_value_t = 0.05)]
+    #[arg(long, default_value_t = 0.08)]
     take_profit: f64,
 
-    #[arg(long, default_value_t = 0.0005)]
+    #[arg(long, default_value_t = 0.000086)]
     fee_taker: f64,
 
-    #[arg(long, default_value_t = 0.0002)]
+    #[arg(long, default_value_t = 0.000029)]
     fee_maker: f64,
 
-    #[arg(long, default_value_t = 0.0005)]
+    #[arg(long, default_value_t = 0.0002)]
     slippage: f64,
 
     #[arg(long, default_value_t = 3.0)]
@@ -65,10 +69,10 @@ struct Args {
     #[arg(long, default_value_t = 0.0001)]
     funding_rate_per_8h: f64,
 
-    #[arg(long, default_value_t = 24.0)]
+    #[arg(long, default_value_t = 3.0)]
     max_hold_hours: f64,
 
-    #[arg(long, default_value_t = 6.0)]
+    #[arg(long, default_value_t = 1.0)]
     bar_hours: f64,
 
     #[arg(long, default_value_t = 0.10)]

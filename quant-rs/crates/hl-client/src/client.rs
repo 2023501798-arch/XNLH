@@ -1145,6 +1145,27 @@ impl HlClient {
             let close = c.c.parse::<f64>().unwrap_or(0.0);
             let volume = c.v.parse::<f64>().unwrap_or(0.0);
 
+            // OHLC sanity 校验 — 口径与 xnlh-ops refresh (refresh.rs) 及 Python
+            // FeedWatcher.fetch_candles 一致。此前此处只做 parse().unwrap_or(0.0),
+            // 脏响应会产出 0 价 bar 直接写进 alpha_os.db, 而 refresh 链路有完整校验,
+            // 同一条数据链上两处口径不一致。
+            if !open.is_finite()
+                || !high.is_finite()
+                || !low.is_finite()
+                || !close.is_finite()
+                || !volume.is_finite()
+            {
+                continue;
+            }
+            if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0 {
+                continue;
+            }
+            let min_oc = open.min(close);
+            let max_oc = open.max(close);
+            if low > min_oc || high < max_oc || high < low {
+                continue;
+            }
+
             bars.push(Bar {
                 symbol: symbol.as_str().to_string(),
                 timestamp: ts,
