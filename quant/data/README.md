@@ -5,7 +5,7 @@ type: module
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-14T10:30:00Z
+updated_utc: 2026-09-21T18:10:00Z
 supersedes: null
 related:
   - quant/README.md
@@ -36,28 +36,44 @@ related:
 
 ---
 
-## 📦 二、数据库血缘全景注册表 (逐库查证)
+## 📦 二、数据库血缘全景注册表 (2026-09-21 云端实测)
 
-查证方法：全仓检索写入方，核对模块头注与 URL 常量，代码级固化于 `quant/research/lindongbao/data_inventory.py`。
+> 核验方法: 云端 `find`/`du` + 逐库建表与行数清单 + 全仓 SQL 读写方交叉 (`INSERT`/`SELECT` grep)。
+> **判定口径: 每个库只有一个写入方, 其余全部是读者 —— 出现"第二写入方"或"有人读没人写"即为异常。**
 
-| 数据库文件 | 体积 | 上游来源 | 写入方 / 采集器 | 职责与定位 |
-|:---|:---:|:---|:---|:---|
-| **`alpha_os.db`** | ~72 MB | **100% Hyperliquid L1 原生** | `hl/feed_watch.py`<br>`run_real.py` (`_fetch_one_hl`) | **实盘交易引擎唯一主行情库**。<br>已彻底剥离币安死表，仅包含 `ohlcv_1h` (104 个在市 HIP-2 美股，~24.4万行)。由 `FeedWatcher` 纯净喂送。 |
-| **`hyperliquid_1h.db`** | ~208 MB | Hyperliquid L1 API (`candleSnapshot`) | `hl/feed_watch.py`<br>(`FeedWatcher.sync_candles_to_db`) | **HL 原生 24/7 全市场行情库** (265+ 标的，~109万行)。<br>投研回测与选股宇宙评分权威数据源，官方基准回测官方主源。 |
-| **`binance_tradifi.db`** | ~252 MB | **100% Binance fapi 原生** | 历史归集 (原 `alpha_os` 死表与停更标的) | **币安历史与跨源参考库**。<br>包含 `ohlcv_15m` (135万行)、`ohlcv_us_1h` (45.3万行)、`ohlcv_us_1d` (10.8万行)、`ohlcv_1d` (1.4万行)、`ohlcv_1h` (25.7万行)。供长周期分布分析与研究参考，严禁混入生产实盘。 |
-| **`stock_perp.db`** | ~189 MB | Binance fapi (`TRADIFI_PERPETUAL`, 1H) | 历史保留 (冻结于 2026-08-20) | 144 只币安股票永续长周期历史行情，供旧版回测基准做对照参考。 |
-| **`universe_hl.db`** | ~1 MB | Hyperliquid | `universe/hyperliquid_selector.py` 等 | **现役选股宇宙库**。<br>包含 `asset_scores`、`context_features`、`rolling_eval`、`symbols`。 |
-| **`trading_log.db`** | ~5 MB | 生产运行时自产 | `run_real.py`<br>`hl/broker.py`<br>`trading/engine.py` | **实盘唯一运行账本**。<br>包含逐笔订单、平仓单 (`trades`)、净值快照 (`equity`)、持仓、当前池与风控镜像。 |
-| **`signal_audit.db`** | <1 MB | 生产运行时自产 | `hl/signal_auditor.py` | **信号同源审计台账**。<br>记录实盘运行时逐 cycle 计算的双模式开平仓信号与指标快照。 |
-| **`market_summary.db`** | <1 MB | 生产运行时自产 | `scripts/sync_market_data.py` | 市场分钟级切片摘要。 |
+### 生产云端 5 个活跃库
 
-### `alpha_os.db` 表级现状（已剥离净化）
+| 库 | 体积 | 内容 (表 · 行数) | **写入方 (单一)** | 读者 | 更新频率 |
+|:---|--:|:---|:---|:---|:---|
+| **`data/trading_log.db`** | 3.4 MB | 实盘账本 9 表: equity(1.7万) · trades(7) · signals(1120) · position_snapshots(4147) · shadow_state(15) · signal_context · event_log(5491) · event_log_archive · pool_symbols(5) | **`xnlh-real`** (Rust 引擎) + 周二桥接写池 | 引擎自身 · 面板 · `xnlh-ops`(doctor/fills/report/heartbeat/preflight/signals) · 本地对账工具 | 秒~小时 |
+| **`quant/universe/universe.db`** | 3.8 MB | 选股库 7 表: symbols(119) · asset_scores(2205) · rolling_eval(7836) · context_features(2163) · state_log(330) · kv · daily_reports(8) | **`run_daily`** (Python, 每周二 12:15 UTC) | 面板 · 选股管线自身 · 本地门禁与研究 | 周级 |
+| **`data/alpha_os.db`** | 85 MB | 引擎主行情 2 表: `ohlcv_1h`(27.9 万行 · 108 标的) · feed_sync_meta | **`xnlh-real`** 整点 FeedSync（+ `xnlh-ops breadth --refresh` 每日 12:15） | 引擎(算信号) · 本地回测(同步副本) | 小时级 |
+| **`data/hyperliquid_1h.db`** | 223 MB | 选股全宇宙 2 表: `ohlcv_1h`(116 万行 · 370 标的) · symbol_universe(416) | **`xnlh-ops refresh`** (周二管线内) | 选股数据层 · Rust 选股孪生(evaluate/score) · 研究 | 周级 |
+| **`data/backup/`** | 28 MB | 每日 3:00 全库 `.backup` 轮转 (trading_log + universe, 保留 13 天) | cron | 灾难恢复 | 日级 |
 
-| 表名 | 行数规模 | 上游来源 | 写入方 | 状态与审计备注 |
-|:---|:---:|:---|:---|:---|
-| `ohlcv_1h` | ~24.4万 行 (104 标的) | **Hyperliquid L1 原生** | `hl/feed_watch.py` | **100% 纯净**：全量在市 HIP-2 美股，零币安断头残留，每 cycle 增量写入 |
+### 冻结归档 (只读; 严禁回迁生产)
 
-> 注：原死表 `ohlcv_15m`、`ohlcv_us_1h`、`ohlcv_us_1d`、`ohlcv_1d` 及 123 个已停更币安标的已全部迁移至独立的 **`binance_tradifi.db`** 作为历史参考库；原 0 字节空库 `universe.db` 与 `crypto_perp.db` 已物理删除。
+| 文件 | 体积 | 内容 | 说明 |
+|:---|--:|:---|:---|
+| `archive/binance_tradifi.db` | 253 MB | 币安历史全量 (15m/1h/1d 各表) | 2026-09-14 分库迁出, 仅离线研究参考 |
+| `data/backup/trading_log_binance_final_20260912.db` | 16 MB | 割接日币安账本终版快照 | 溯源用 |
+
+### 原始采集目录 (非 DB; `.jsonl.gz` 按 标的/小时 分片)
+
+| 目录 | 体积 | 内容 | 写入方 | 消费者 | TTL |
+|:---|--:|:---|:---|:---|:---|
+| `data/market_data/` | 398 MB (3640 片) | L2 盘口深度 (5s 快照 · 5 档) | `xnlh-market-collector` (systemd) | 本地 `sync_market_data.py` → 本地 `market_summary.db` | 14 天 |
+| `data/trades/` | 218 MB (2020 片) | 逐笔成交流 (公开 WS) | 同上 (同一进程) | 研究脚本 (`probe_trades.py`) | 14 天 |
+
+> **写入方共四个**: `xnlh-real` · `xnlh-ops` · `run_daily` · `xnlh-market-collector`；其余全部只读。总占用 ~1.4G / 40G。
+> 本地开发机的 `quant/data/*.db` 为软链桥接或本地工具库 (`market_summary.db` 等), 数据真源在根级 `data/`。
+
+### 历史退役 (勿复活)
+
+- `stock_perp.db` (币安股票永续, 冻结于 2026-08-20) — 随币安退役删除
+- `signal_audit.db` / `universe_hl.db` — Python 时代产物, 已不存在
+- `strategy_config` 表 — 2026-09-21 删除 (写方仅退役引擎; 面板参数卡改接 `presets` 权威预设)
+- ⚠️ **同名跨库陷阱**: `daily_reports` 在 `universe.db`(活表, 周二轮换写) 与 trading 侧同名 —— 判定表生死**必须同时看库名**
 
 ---
 
