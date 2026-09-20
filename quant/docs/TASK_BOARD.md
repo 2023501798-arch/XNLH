@@ -62,6 +62,10 @@ related:
   且恒显示已退役的 MODE A）→ 改接 `presets` 权威预设；② `/api/order_execution` 读
   云端已删的 `orders` 表且无调用方 → 删端点。云端实测：参数卡返回现行值、死端点 404。
   本地清 6 张 0 行死表；`signal_context` / Rust 侧 `event_log` 写入路径待首个真实事件验证。
+  **死表删除（两侧）**: `strategy_config`（写方 config_manager 仅退役引擎访问 ✓ 已备份后删）。
+  **⚠️ 教训（同名跨库）**: `daily_reports` 在 universe.db 与 trading 侧同名 —— 前者是
+  **活表**（周二轮换 run_daily→report.py 写入），按"表名聚合"的代码映射会误判为死表；
+  曾误删，已从备份恢复 8 行并本地重建。**今后判定表生死必须同时看库名**。
 - **两侧脚本清理（2026-09-21 凌晨）**: 本地删 9 个（6 个零引用 + 3 个已退役: heartbeat_real /
   _server_freshness_gate / _server_rotation_guard），云端删 13 个非清单陈旧副本 + 垃圾
   （0 字节桩、退役引擎旧备、/tmp 残留、__pycache__）；deploy 清单同步收口（dry-run 80 文件无 MISSING）；
