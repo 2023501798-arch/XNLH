@@ -801,6 +801,35 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
             );
 
+            // T-75: 开盘跳空已穿过动态 SL → 放弃入场 (对齐 Python engine.py:1252-1260)。
+            // 跳空穿越意味着结构止损已经失效 —— 此时入场等于在止损位之外裸奔,
+            // 实际亏损会远大于结构止损的名义幅度。Python 侧有此守卫, Rust 移植时漏了。
+            if let Some(sl) = factor_out.suggested_stop {
+                let px = cur_px.as_f64();
+                let sl_v = sl.as_f64();
+                let gap_through = if is_long { px <= sl_v } else { px >= sl_v };
+                if gap_through {
+                    println!(
+                        "[Entry] {} GAP through dynamic SL (price={:.4} sl={:.4}); skip entry",
+                        sym, px, sl_v
+                    );
+                    let _ = db::insert_event(
+                        &self.conn,
+                        &now.to_rfc3339(),
+                        "signal_rejected",
+                        Some(sym),
+                        None,
+                        Some(&json!({
+                            "reason": "gap through dynamic SL",
+                            "price": px,
+                            "sl_price": sl_v,
+                            "direction": if is_long { "LONG" } else { "SHORT" },
+                        }).to_string()),
+                    );
+                    continue;
+                }
+            }
+
             let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
             let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Entry, 1);
 
