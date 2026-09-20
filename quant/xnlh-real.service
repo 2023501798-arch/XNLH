@@ -7,6 +7,11 @@ Type=simple
 User=admin
 WorkingDirectory=/opt/xnlh
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
+# T-72 (2026-09-20): 新二进制默认 allow_short=true, 直接部署会**立即开启做空**。
+# 故先置 0 部署 (行为与旧版完全一致), 验证引擎健康后再改 1 翻开 ——
+# 详见 quant/docs/RUNBOOK-SHORT-ROLLOUT.md。空头信号占全部信号 50.2%, 必须灰度。
+# 回滚: 改回 0 并 restart 即可; 或用 systemctl edit 建 drop-in (优先级更高、不被部署覆盖)。
+Environment=ALLOW_SHORT=0
 ExecStart=/opt/xnlh/bin/xnlh-real
 Restart=always
 RestartSec=10
