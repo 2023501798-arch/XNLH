@@ -1560,7 +1560,25 @@ def api_pool():
     prod = []
     pool_syms = [p['symbol'] for p in pool]
     if pool_syms:
-        match_syms = pool_syms + [s + 'USDT' for s in pool_syms]
+        # T-73 (2026-09-20): 池内是清洁符号 (ARM / SAMSUNG), 而 asset_scores 存 HL 形态
+        # (XYZ-ARM / XYZ-SMSN), 且含**别名映射** (SAMSUNG→SMSN)。
+        # 原实现只拼 'USDT' 后缀 → 命中 0 条, 全靠下面 state='PRODUCTION' 的 fallback 兜底;
+        # 一旦 symbols 表的 PRODUCTION 状态与实际池子不同步, 面板就会显示**别的标的**的期望。
+        # 故改用项目统一的 SymbolResolver 生成候选, 而非手工拼前缀。
+        try:
+            from quant.hl.symbols import get_symbol_resolver
+            _res = get_symbol_resolver()
+        except Exception:
+            _res = None
+        hl_syms = []
+        if _res is not None:
+            for s in pool_syms:
+                try:
+                    hl_syms.append(_res.to_hl_symbol(s))
+                except Exception:
+                    pass
+        match_syms = list(dict.fromkeys(
+            pool_syms + [s + 'USDT' for s in pool_syms] + hl_syms))
         p_holders = ','.join(['?'] * len(match_syms))
         sql = f'''
             SELECT a.symbol, a.eval_date AS ed, a.quality_score AS q,
@@ -1573,7 +1591,13 @@ def api_pool():
         for r in query_db(UNIVERSE_DB, sql, tuple(match_syms)):
             if 'error' in r:
                 break
-            clean_sym = r['symbol'].replace('USDT', '')
+            raw = r['symbol']
+            clean_sym = raw.replace('USDT', '')
+            if _res is not None and raw.startswith('XYZ-'):
+                try:
+                    clean_sym = _res.from_hl_symbol(raw)
+                except Exception:
+                    pass
             if clean_sym in seen:
                 continue
             seen.add(clean_sym)
