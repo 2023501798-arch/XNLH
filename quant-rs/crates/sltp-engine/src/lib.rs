@@ -51,6 +51,78 @@ impl Default for EngineConfig {
     }
 }
 
+/// 三段式保本 + 跟踪止损的**合并档位计算** —— 回测 `run()` 与实盘 `evaluate_exit()`
+/// 的唯一实现 (2026-09-21 抽取)。
+///
+/// 背景 (T-65 / T-75 教训): 该逻辑此前在两个入口各写一遍, 后果是
+/// Rust `run()` 曾**整段缺失保本分支**、实盘兜底止损与交易所单口径差一个量级 ——
+/// 都属于"平行实现悄悄漂移"。抽为共享纯函数后一处改动两处生效。
+///
+/// 语义 (与 Python `presets.BREAKOUT_V20` 逐行对齐):
+/// - `be_threshold > 0`: 浮盈未达标 → **完全不更新** (跟踪亦不启动);
+///   达标后取 `max(BE价, 跟踪价)` (空头 `min`) 中的更紧者
+/// - `be_threshold == 0` 且 `trailing_sl > 0`: 纯跟踪
+/// - **仅朝收紧方向更新** (多头只上移 / 空头只下移), 任何情况下不放宽既有止损档
+///
+/// 返回 `(新止损档, 是否来自保本锚)`; 第二项供出场类型标签使用
+/// (回测 `run()` 忽略它, 其按"相对建仓初始档位"判定 trailing)。
+pub fn ratchet_stop(
+    config: &EngineConfig,
+    direction: i32,
+    entry: f64,
+    peak: f64,
+    current_stop: f64,
+) -> (f64, bool) {
+    if direction == 0
+        || !(entry.is_finite() && peak.is_finite() && current_stop.is_finite())
+        || entry <= 0.0
+        || config.trailing_sl <= 0.0
+    {
+        return (current_stop, false);
+    }
+
+    let (peak_pnl, be_price, trail_stop) = if direction == 1 {
+        (
+            peak / entry - 1.0,
+            entry * (1.0 + config.be_buffer),
+            peak * (1.0 - config.trailing_sl),
+        )
+    } else {
+        (
+            1.0 - peak / entry,
+            entry * (1.0 - config.be_buffer),
+            peak * (1.0 + config.trailing_sl),
+        )
+    };
+
+    let tighter = |cand: f64| {
+        if direction == 1 {
+            cand > current_stop
+        } else {
+            cand < current_stop
+        }
+    };
+
+    if config.be_threshold > 0.0 {
+        // 浮盈未达保本门槛 → 不更新 (含跟踪)
+        if peak_pnl >= config.be_threshold {
+            let cand = if direction == 1 {
+                be_price.max(trail_stop)
+            } else {
+                be_price.min(trail_stop)
+            };
+            if tighter(cand) {
+                return (cand, cand == be_price);
+            }
+        }
+        (current_stop, false)
+    } else if tighter(trail_stop) {
+        (trail_stop, false)
+    } else {
+        (current_stop, false)
+    }
+}
+
 pub struct RustSLTPEngine {
     pub config: EngineConfig,
 }
@@ -158,43 +230,23 @@ impl RustSLTPEngine {
                     // 语义与 Python 逐行对齐: be_threshold>0 时, 浮盈未达标则**完全不更新**
                     // 止损 (trailing 亦不启动); 达标后止损抬到 入场价±be_buffer, 与 trailing 取更优者。
                     if self.config.trailing_sl > 0.0 && i >= 2 {
-                        let prev_h = bars[i - 1].high;
-                        let prev_l = bars[i - 1].low;
+                        // 极值锚点更新 (零前视: 取已闭合的上一根 bar 的 H/L)
                         if pos == 1 {
-                            if prev_h > peak_price {
-                                peak_price = prev_h;
+                            if bars[i - 1].high > peak_price {
+                                peak_price = bars[i - 1].high;
                             }
-                            let trail_stop = peak_price * (1.0 - self.config.trailing_sl);
-                            if self.config.be_threshold > 0.0 {
-                                let peak_pnl = peak_price / entry_price - 1.0;
-                                if peak_pnl >= self.config.be_threshold {
-                                    let be_price = entry_price * (1.0 + self.config.be_buffer);
-                                    let cand = if be_price > trail_stop { be_price } else { trail_stop };
-                                    if cand > stop_price {
-                                        stop_price = cand;
-                                    }
-                                }
-                            } else if trail_stop > stop_price {
-                                stop_price = trail_stop;
-                            }
-                        } else {
-                            if prev_l < peak_price {
-                                peak_price = prev_l;
-                            }
-                            let trail_stop = peak_price * (1.0 + self.config.trailing_sl);
-                            if self.config.be_threshold > 0.0 {
-                                let peak_pnl = 1.0 - peak_price / entry_price;
-                                if peak_pnl >= self.config.be_threshold {
-                                    let be_price = entry_price * (1.0 - self.config.be_buffer);
-                                    let cand = if be_price < trail_stop { be_price } else { trail_stop };
-                                    if cand < stop_price {
-                                        stop_price = cand;
-                                    }
-                                }
-                            } else if trail_stop < stop_price {
-                                stop_price = trail_stop;
-                            }
+                        } else if bars[i - 1].low < peak_price {
+                            peak_price = bars[i - 1].low;
                         }
+                        // 保本/跟踪档位 —— 与实盘 evaluate_exit 共享同一实现 (ratchet_stop)
+                        let (new_stop, _is_be) = ratchet_stop(
+                            &self.config,
+                            pos,
+                            entry_price,
+                            peak_price,
+                            stop_price,
+                        );
+                        stop_price = new_stop;
                     }
 
                     // 2d. 检查止损 (带 Gap 流动性惩罚)
@@ -764,27 +816,11 @@ impl RustSLTPEngine {
             let new_peak_f = peak_f.max(cur_f);
             let updated_peak = Price::new(new_peak_f).unwrap();
 
-            // 1. Plan C Break-Even & Trailing Stop & Fixed Stop Loss
-            let mut stop_f = entry_f * (1.0 - self.config.fixed_sl);
-            let mut is_be = false;
-
-            if self.config.be_threshold > 0.0 {
-                let peak_pnl = new_peak_f / entry_f - 1.0;
-                if peak_pnl >= self.config.be_threshold {
-                    let be_price_f = entry_f * (1.0 + self.config.be_buffer);
-                    let trail_stop_f = new_peak_f * (1.0 - self.config.trailing_sl);
-                    let cand = be_price_f.max(trail_stop_f);
-                    if cand > stop_f {
-                        stop_f = cand;
-                        is_be = cand == be_price_f;
-                    }
-                }
-            } else if self.config.trailing_sl > 0.0 {
-                let trail_stop_f = new_peak_f * (1.0 - self.config.trailing_sl);
-                if trail_stop_f > stop_f {
-                    stop_f = trail_stop_f;
-                }
-            }
+            // 1. 固定止损 → 三段式保本 / 跟踪 取更紧者 (与回测 run() 共享 ratchet_stop)
+            let baseline_stop = entry_f * (1.0 - self.config.fixed_sl);
+            let (stop_f, is_be) = ratchet_stop(
+                &self.config, 1, entry_f, new_peak_f, baseline_stop,
+            );
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
@@ -836,27 +872,11 @@ impl RustSLTPEngine {
             let new_peak_f = peak_f.min(cur_f);
             let updated_peak = Price::new(new_peak_f).unwrap();
 
-            // 1. Plan C Break-Even & Trailing Stop & Fixed Stop Loss
-            let mut stop_f = entry_f * (1.0 + self.config.fixed_sl);
-            let mut is_be = false;
-
-            if self.config.be_threshold > 0.0 {
-                let peak_pnl = 1.0 - new_peak_f / entry_f;
-                if peak_pnl >= self.config.be_threshold {
-                    let be_price_f = entry_f * (1.0 - self.config.be_buffer);
-                    let trail_stop_f = new_peak_f * (1.0 + self.config.trailing_sl);
-                    let cand = be_price_f.min(trail_stop_f);
-                    if cand < stop_f {
-                        stop_f = cand;
-                        is_be = cand == be_price_f;
-                    }
-                }
-            } else if self.config.trailing_sl > 0.0 {
-                let trail_stop_f = new_peak_f * (1.0 + self.config.trailing_sl);
-                if trail_stop_f < stop_f {
-                    stop_f = trail_stop_f;
-                }
-            }
+            // 1. 固定止损 → 三段式保本 / 跟踪 取更紧者 (与回测 run() 共享 ratchet_stop)
+            let baseline_stop = entry_f * (1.0 + self.config.fixed_sl);
+            let (stop_f, is_be) = ratchet_stop(
+                &self.config, -1, entry_f, new_peak_f, baseline_stop,
+            );
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
@@ -1003,5 +1023,104 @@ mod live_exit_tests {
         let res_trail = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_drop), Some(peak_trail), 1).unwrap();
         assert!(res_trail.is_some());
         assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
+    }
+}
+
+/// ratchet_stop (共享止损档计算) 的专项单测 —— 这是 run() 与 evaluate_exit() 的唯一实现,
+/// 覆盖: 门槛未达不启动 / 保本与跟踪取更紧 / 绝不放宽 / 空头镜像 / 纯跟踪 / 关跟踪即空转。
+#[cfg(test)]
+mod ratchet_stop_tests {
+    use super::*;
+
+    fn cfg_be() -> EngineConfig {
+        let mut c = EngineConfig::default();
+        c.fixed_sl = 0.03;
+        c.be_threshold = 0.015;
+        c.be_buffer = 0.002;
+        c.trailing_sl = 0.015;
+        c
+    }
+
+    #[test]
+    fn test_below_be_threshold_no_update() {
+        // 峰值仅 +1.0% (<1.5% 门槛) → 完全不更新 (跟踪亦不启动)
+        let c = cfg_be();
+        let baseline = 100.0 * (1.0 - c.fixed_sl); // 97
+        let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 101.0, baseline);
+        assert_eq!(stop, baseline);
+        assert!(!is_be);
+    }
+
+    #[test]
+    fn test_be_activates_takes_tighter_of_be_and_trail() {
+        let c = cfg_be();
+        let baseline = 97.0;
+        // 峰值 +1.6% → BE=100.2 / trail=101.6*0.985=100.076 → 保本更紧 → 取保本
+        let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 101.6, baseline);
+        assert!((stop - 100.2).abs() < 1e-9, "stop={}", stop);
+        assert!(is_be, "应标记为保本锚");
+        // 峰值 +3.0% → BE=100.2 / trail=103*0.985=101.455 → 跟踪更紧 → 取跟踪
+        let (stop2, is_be2) = ratchet_stop(&c, 1, 100.0, 103.0, baseline);
+        assert!((stop2 - 101.455).abs() < 1e-9, "stop={}", stop2);
+        assert!(!is_be2, "跟踪档不应标记为保本");
+    }
+
+    #[test]
+    fn test_never_loosens() {
+        // 既有档位已更紧 (100.5 > 候选 100.2) → 保持不变, 绝不下调
+        let c = cfg_be();
+        let (stop, _) = ratchet_stop(&c, 1, 100.0, 101.6, 100.5);
+        assert_eq!(stop, 100.5);
+    }
+
+    #[test]
+    fn test_short_mirror() {
+        let c = cfg_be();
+        let baseline = 103.0; // entry*(1+fixed_sl)
+        // 谷值 -1.6% → BE=99.8 / trail=98.4*1.015=99.876 → 保本更紧 (更高) → 取保本
+        let (stop, is_be) = ratchet_stop(&c, -1, 100.0, 98.4, baseline);
+        assert!((stop - 99.8).abs() < 1e-9, "stop={}", stop);
+        assert!(is_be);
+        // 谷值 -3.0% → BE=99.8 / trail=97*1.015=98.455 → 跟踪更紧 (更低) → 取跟踪
+        let (stop2, is_be2) = ratchet_stop(&c, -1, 100.0, 97.0, baseline);
+        assert!((stop2 - 98.455).abs() < 1e-9, "stop={}", stop2);
+        assert!(!is_be2);
+        // 绝不放宽: 既有 98.0 已更紧 → 不变
+        let (stop3, _) = ratchet_stop(&c, -1, 100.0, 97.0, 98.0);
+        assert_eq!(stop3, 98.0);
+    }
+
+    #[test]
+    fn test_pure_trailing_when_be_disabled() {
+        let mut c = EngineConfig::default();
+        c.be_threshold = 0.0;
+        c.trailing_sl = 0.015;
+        let baseline = 97.0;
+        let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 103.0, baseline);
+        assert!((stop - 103.0 * 0.985).abs() < 1e-9);
+        assert!(!is_be);
+        // 未创新高时不放松
+        let (stop2, _) = ratchet_stop(&c, 1, 100.0, 100.5, 101.455);
+        assert_eq!(stop2, 101.455);
+    }
+
+    #[test]
+    fn test_trailing_disabled_is_noop() {
+        // trailing_sl=0 → 空转 (此前实盘分支在 be_threshold>0 时会退化为"止损贴峰",
+        // 属潜伏缺陷; 抽取时按 run() 语义收口为不更新)
+        let mut c = EngineConfig::default();
+        c.trailing_sl = 0.0;
+        c.be_threshold = 0.015;
+        let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 110.0, 97.0);
+        assert_eq!(stop, 97.0);
+        assert!(!is_be);
+    }
+
+    #[test]
+    fn test_dirty_inputs_are_noop() {
+        let c = cfg_be();
+        assert_eq!(ratchet_stop(&c, 0, 100.0, 110.0, 97.0), (97.0, false));
+        assert_eq!(ratchet_stop(&c, 1, f64::NAN, 110.0, 97.0), (97.0, false));
+        assert_eq!(ratchet_stop(&c, 1, 0.0, 110.0, 97.0), (97.0, false));
     }
 }
