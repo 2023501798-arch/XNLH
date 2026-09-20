@@ -94,17 +94,37 @@ def compute_sha256(filepath: str) -> str:
     return h.hexdigest()
 
 
+def check_dirty_inputs(allow_dirty: bool = False) -> None:
+    """部署输入必须处于已提交状态 —— 本脚本从**工作树**构建/上传二进制,
+    脏树会被原样编译上线, 上线内容只能靠人工核对区分 (2026-09-20 实测风险)。"""
+    r = subprocess.run(['git', 'status', '--porcelain', '--', 'quant-rs', 'quant/xnlh-real.service'],
+                       cwd=ROOT, capture_output=True, text=True)
+    dirty = [l for l in (r.stdout or '').splitlines() if l.strip()]
+    if not dirty:
+        print("  [OK] 部署输入干净 (quant-rs / service 无未提交改动)")
+        return
+    print(f"  [{'WARN' if allow_dirty else 'FAIL'}] 检出 {len(dirty)} 处未提交改动 (将随部署上线):")
+    for l in dirty[:20]:
+        print(f"    {l}")
+    if allow_dirty:
+        return
+    print("  拒绝部署。请先提交上述改动, 或显式传 --allow-dirty 放行。")
+    sys.exit(6)
+
+
 def check_local_binary():
     print("[1/5] 检查本地 Rust release 产物...")
-    if not os.path.exists(LOCAL_BIN):
-        print(f"  [BUILD] {LOCAL_BIN} 不存在，启动 cargo build --release...")
-        res = subprocess.run(
-            ['cargo', 'build', '--release', '--bin', 'xnlh-real', '--manifest-path', 'quant-rs/Cargo.toml'],
-            cwd=ROOT, capture_output=True, text=True
-        )
-        if res.returncode != 0:
-            print(f"  [FAIL] 编译失败: {res.stderr}")
-            sys.exit(1)
+    # 必须总是重新构建: 此前仅在二进制缺失时构建, target/ 里的旧产物会被直接
+    # 上传 —— 部署内容与源码脱钩, 且无任何提示 (cargo 增量构建, 无改动时秒级)。
+    print("  [BUILD] cargo build --release (增量, 保证产物与当前树同源)...")
+    res = subprocess.run(
+        ['cargo', 'build', '--release', '--bin', 'xnlh-real', '--bin', 'xnlh-ops',
+         '--manifest-path', 'quant-rs/Cargo.toml'],
+        cwd=ROOT, capture_output=True, text=True
+    )
+    if res.returncode != 0:
+        print(f"  [FAIL] 编译失败: {res.stderr[-800:]}")
+        sys.exit(1)
 
     # 验证本地二进制可运行
     smoke_env = os.environ.copy()
@@ -206,7 +226,8 @@ def execute_rollback(dry_run: bool):
         print(f"  [FAIL] 服务状态异常: {out}")
 
 
-def execute_cutover(dry_run: bool):
+def execute_cutover(dry_run: bool, allow_dirty: bool = False):
+    check_dirty_inputs(allow_dirty=allow_dirty)
     sha = check_local_binary()
     test_connectivity(dry_run=dry_run)
     check_remote_safety(dry_run=dry_run)
@@ -305,12 +326,14 @@ def main():
     parser = argparse.ArgumentParser(description="XNLH Rust Binary Cutover & Deployment Tool")
     parser.add_argument('--dry-run', action='store_true', help='模拟执行，不产生实际改动')
     parser.add_argument('--rollback', action='store_true', help='一键回滚切回 Python 引擎')
+    parser.add_argument('--allow-dirty', action='store_true',
+                        help='放行未提交改动 (默认拒绝; 脏树会被原样构建上线)')
     args = parser.parse_args()
 
     if args.rollback:
         execute_rollback(args.dry_run)
     else:
-        execute_cutover(args.dry_run)
+        execute_cutover(args.dry_run, allow_dirty=args.allow_dirty)
 
 
 if __name__ == '__main__':

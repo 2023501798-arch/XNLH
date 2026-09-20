@@ -254,10 +254,11 @@ def check_cloud():
     sudo_ok = data.get('sudo_ok', False)
     record('sudo NOPASSWD (重启能力)', sudo_ok)
 
+    # 13602a2 (2026-09-19): 握手守卫 cron 已按决策移除 —— Rust 引擎每整点周期自动
+    # 检测池子轮换并热更新 (engine.rs:267), 不再需要重启式守卫; 此处只要求选股 cron 在位。
     has_eval = data.get('cron_eval', 0) >= 1
-    has_guard = data.get('cron_guard', 0) >= 1
-    record('周二轮换 cron (选股 + 握手守卫)', has_eval and has_guard,
-           f"selector={data.get('cron_eval', 0)} guard={data.get('cron_guard', 0)}")
+    record('周二轮换 cron (选股)', has_eval,
+           f"selector={data.get('cron_eval', 0)} guard={data.get('cron_guard', 0)} (守卫已弃用)")
 
     return data
 
