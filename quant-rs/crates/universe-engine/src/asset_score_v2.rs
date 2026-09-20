@@ -34,14 +34,18 @@ pub struct LongTermMetricsConfig {
 }
 
 impl Default for LongTermMetricsConfig {
+    // 权重必须与 Python 生产配置 (quant/universe/config.py ASSET_SCORE_V2
+    // .long_term_metrics) 逐项一致。此前 expectancy 0.25 (Python 0.30)、
+    // mdd 0.10 (Python 0.05), 导致 L_score 本身就是另一个数 ——
+    // xnlh-ops rotate 选出的池与 Python 不同。
     fn default() -> Self {
         Self {
             pf: 0.25,
-            expectancy: 0.25,
+            expectancy: 0.30,
             win_rate: 0.15,
             stability: 0.15,
             sample_size: 0.10,
-            mdd: 0.10,
+            mdd: 0.05,
         }
     }
 }
@@ -52,15 +56,23 @@ pub struct RecentHealthConfig {
     pub min_pf_30d: f64,
     pub max_decay_trend: f64,
     pub min_volume_percentile: f64,
+    // T-74: 30D 交易样本不足时不得用 exp/pf 淘汰标的 (与 Python 同阈值)。
+    // 09-15 插针退役后 30D 窗口内交易数由约 20 笔降至约 7 笔, 6~7 笔样本上
+    // 一两笔亏损就能把期望打成负值 —— 那是噪声, 不是标的真实劣化。
+    pub min_trades_30d: usize,
 }
 
 impl Default for RecentHealthConfig {
+    // 必须与 Python (quant/universe/config.py .recent_health) 逐项一致。
+    // 此前 min_exp_30d -0.3 (Python 0.0)、min_pf_30d 0.7 (Python 1.0)、
+    // min_volume_percentile 20.0 (Python 50.0), 且缺 min_trades_30d。
     fn default() -> Self {
         Self {
-            min_exp_30d: -0.3,
-            min_pf_30d: 0.7,
+            min_exp_30d: 0.0,
+            min_pf_30d: 1.0,
             max_decay_trend: -0.15,
-            min_volume_percentile: 20.0,
+            min_volume_percentile: 50.0,
+            min_trades_30d: 8,
         }
     }
 }
@@ -85,14 +97,14 @@ impl Default for AssetScoreV2Config {
         Self {
             pool_size: 5,
             strong_pool_size: 30,
-            min_evals: 10,
+            min_evals: 2,
             rotation_days: 14,
             production_pool_size: 5,
             long_term_metrics: LongTermMetricsConfig::default(),
             recent_health: RecentHealthConfig::default(),
             context_reorder_range: 5.0,
             context_pct_diff: 20.0,
-            min_long_term_rank: 50.0,
+            min_long_term_rank: 40.0,
             no_trade_gap: 15.0,
         }
     }
