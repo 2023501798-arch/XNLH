@@ -14,6 +14,18 @@ from quant.core.rust_accel import (
 )
 
 
+def _real_alpha_db():
+    """真实 alpha_os.db 路径 —— 刻意不读 XNLH_DATA_DIR: conftest 会将其指向
+    临时隔离目录 (防测试写副作用), 而本测试需要真实历史数据。
+    按仓库布局探测 (根 data/ 优先), 0 字节桩库不视为有效; 全无返回 None。"""
+    from pathlib import Path
+    root = Path(__file__).resolve().parents[2]
+    for p in (root / 'data' / 'alpha_os.db', root / 'quant' / 'data' / 'alpha_os.db'):
+        if p.exists() and p.stat().st_size > 1024:
+            return p
+    return None
+
+
 def test_rust_module_availability():
     """测试 Rust quant_rs 原生扩展是否成功加载并报告版本"""
     assert is_rust_available() is True
@@ -28,12 +40,12 @@ def test_rust_rolling_backtest_baseline_parity():
         pytest.skip("quant_rs 模块不可用")
 
     from pathlib import Path
-    data = Path(__file__).resolve().parents[1] / 'data'
-    db_path = str(data / 'alpha_os.db')
-    pools_path = str(data / 'universe_rolling_v2.json')
+    _db = _real_alpha_db()
+    db_path = str(_db) if _db else None
+    pools_path = str(Path(__file__).resolve().parents[1] / 'data' / 'universe_rolling_v2.json')
 
-    if not os.path.exists(db_path) or not os.path.exists(pools_path):
-        pytest.skip("数据文件不存在")
+    if db_path is None or not os.path.exists(pools_path):
+        pytest.skip("数据文件不存在 (alpha_os.db 或池子快照)")
 
     t0 = time.perf_counter()
     summary = run_rust_rolling_backtest(
@@ -64,12 +76,12 @@ def test_rust_rolling_backtest_breadth_gate():
         pytest.skip("quant_rs 模块不可用")
 
     from pathlib import Path
-    data = Path(__file__).resolve().parents[1] / 'data'
-    db_path = str(data / 'alpha_os.db')
-    pools_path = str(data / 'universe_rolling_v2.json')
+    _db = _real_alpha_db()
+    db_path = str(_db) if _db else None
+    pools_path = str(Path(__file__).resolve().parents[1] / 'data' / 'universe_rolling_v2.json')
 
-    if not os.path.exists(db_path) or not os.path.exists(pools_path):
-        pytest.skip("数据文件不存在")
+    if db_path is None or not os.path.exists(pools_path):
+        pytest.skip("数据文件不存在 (alpha_os.db 或池子快照)")
 
     common = dict(db_path=db_path, pools_json_path=pools_path, pool_size=5,
                   days=14, capital=500.0, mode="benchmark")
@@ -89,12 +101,12 @@ def test_rust_rolling_backtest_hyperliquid_fee():
         pytest.skip("quant_rs 模块不可用")
 
     from pathlib import Path
-    data = Path(__file__).resolve().parents[1] / 'data'
-    db_path = str(data / 'alpha_os.db')
-    pools_path = str(data / 'universe_rolling_v2.json')
+    _db = _real_alpha_db()
+    db_path = str(_db) if _db else None
+    pools_path = str(Path(__file__).resolve().parents[1] / 'data' / 'universe_rolling_v2.json')
 
-    if not os.path.exists(db_path) or not os.path.exists(pools_path):
-        pytest.skip("数据文件不存在")
+    if db_path is None or not os.path.exists(pools_path):
+        pytest.skip("数据文件不存在 (alpha_os.db 或池子快照)")
 
     common = dict(db_path=db_path, pools_json_path=pools_path, pool_size=5,
                   days=14, capital=500.0, mode="benchmark", breadth_gate=True)

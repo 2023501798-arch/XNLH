@@ -124,12 +124,33 @@ def _q(db, sql, params=()):
         c.close()
 
 
+def _resolve_db(name):
+    """数据文件定位 —— 统一走 config.paths 单一事实源 (T-68/T-69 同款教训:
+    自带第二套硬编码回退, 会在数据目录迁移后恒读空库 → 门禁假红/假绿)。
+    0 字节桩文件一律跳过 (>1KB 才算有效); 全无返回 None。"""
+    cands = []
+    if QUANT not in sys.path:
+        sys.path.insert(0, QUANT)
+    try:
+        from config.paths import get_db_path
+        cands.append(get_db_path(name))
+    except Exception:
+        pass
+    cands.append(os.path.join(QUANT, 'data', name))
+    for p in cands:
+        try:
+            if os.path.exists(p) and os.path.getsize(p) > 1024:
+                return p
+        except OSError:
+            pass
+    return None
+
+
 def check_data():
-    data_dir = os.environ.get('XNLH_DATA_DIR', os.path.join(QUANT, 'data'))
     problems = []
-    a_db = os.path.join(data_dir, 'alpha_os.db')
-    if not os.path.exists(a_db):
-        record('DATA', False, 'alpha_os.db 不存在')
+    a_db = _resolve_db('alpha_os.db')
+    if not a_db:
+        record('DATA', False, 'alpha_os.db 不存在或为空壳 (0 字节)')
         return
     # 0 字节/损坏库也要走 FAIL 分支而不是把 code_check 炸掉 (此前 OperationalError
     # 直接抛异常终止整个门禁流程 —— 一个数据门禁不该有让全部门禁瘫痪的能力)
@@ -153,9 +174,9 @@ def check_data():
             problems.append(f'universe asset_scores 仅 {n_pool} 标的')
     # 选股主源质检 (T-29, 2026-09-12): hyperliquid_1h.db — T-21 原生化后选股主源已切换,
     # 旧 stock_perp.db 冻结退役; 门禁若继续读它将在 09-16 起恒红且修复指令失真
-    sp_db = os.path.join(QUANT, 'data', 'hyperliquid_1h.db')
+    sp_db = _resolve_db('hyperliquid_1h.db')
     sp_note = ''
-    if os.path.exists(sp_db):
+    if sp_db:
         dup_sp = _q(sp_db, "SELECT COUNT(*) FROM (SELECT symbol, ts, COUNT(*) n FROM ohlcv_1h "
                            "GROUP BY symbol, ts HAVING n>1)")[0][0]
         if dup_sp:

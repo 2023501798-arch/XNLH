@@ -26,7 +26,13 @@ PROJECT = os.path.dirname(QUANT)
 sys.path.insert(0, QUANT)
 sys.path.insert(0, PROJECT)
 
-os.environ.setdefault('XNLH_DATA_DIR', os.path.join(QUANT, 'data'))
+# 数据目录以 config.paths 单一事实源为准 —— 旧回退硬编码 quant/data, 数据迁至
+# 根 data/ 后该路径只剩 0 字节桩库, volume-gate 双源失败 → 全链假红。
+try:
+    from config.paths import DATA_DIR as _DATA_DIR
+    os.environ.setdefault('XNLH_DATA_DIR', str(_DATA_DIR))
+except Exception:
+    pass
 
 PASS, FAIL = [], []
 

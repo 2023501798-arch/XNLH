@@ -12,12 +12,23 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
 _PROJECT_DIR = os.path.dirname(_QUANT_DIR)
 _DB_PATH = os.path.join(_HERE, 'universe.db')
+
+
+def _valid_db(p):
+    """>1KB 才算有效库 —— 0 字节桩文件 (sqlite 静默建空库的产物) 会让纯 exists()
+    判定选中空库, 数据静默变空 (2026-09-20 实测: 本地门禁假红根因)。"""
+    try:
+        return os.path.exists(p) and os.path.getsize(p) > 1024
+    except OSError:
+        return False
+
+
 try:
     from quant.config.paths import get_db_path
     _HL_1H_DB_PATH = get_db_path('hyperliquid_1h.db')
-    if not os.path.exists(_HL_1H_DB_PATH):
+    if not _valid_db(_HL_1H_DB_PATH):
         _fallback = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
-        if os.path.exists(_fallback):
+        if _valid_db(_fallback):
             _HL_1H_DB_PATH = _fallback
 except Exception:
     _HL_1H_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
