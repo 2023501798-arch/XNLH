@@ -198,6 +198,22 @@ enum Commands {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Phase 1: 滚动回测评估 → 写 rolling_eval (30D/60D/90D)。
+    /// 输入: hyperliquid_1h.db 的 1H K 线; 信号用 signal-builder;
+    /// 出场用 sltp-engine (两者均已通过对账门禁)。
+    Evaluate {
+        /// 评估日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// universe.db 路径 (可选, 默认 /opt/xnlh/quant/universe/universe.db)
+        #[arg(long)]
+        db_universe: Option<PathBuf>,
+    },
     /// Phase 1: 增量拉新选股用的 K 线库 (hyperliquid_1h.db)。
     /// 复用 refresh 模块的 candleSnapshot 拉取与增量写入逻辑
     /// (与 Python quant/universe/data_refresh.py 同数据源同口径)。
@@ -1360,6 +1376,216 @@ fn run_features(
     Ok(())
 }
 
+/// Phase 1: 滚动回测评估 → 写 rolling_eval
+///
+/// 与 Python `quant/universe/rolling_engine.py: evaluate_symbol` 同口径:
+///   - 信号在**全量** bar 上生成 (需要 warmup), 再按窗口切片回测
+///   - 窗口: 末根 bar 往前推 30 / 60 / 90 天
+///   - 窗口内 bar 数 < 10 → 记为 0 值
+///   - 引擎参数: BREAKOUT_V20 铺底 + HL 费率覆盖 (与 sltp-parity 一致)
+///
+/// 已知缺口: Rust `Trade` 不含 mae / mfe, 该两列写 NULL (Python 侧有值)。
+fn run_evaluate(
+    date_opt: Option<String>,
+    db_opt: Option<PathBuf>,
+    db_universe_opt: Option<PathBuf>,
+) -> Result<()> {
+    let eval_date = match date_opt {
+        Some(d) => d,
+        None => Utc::now().format("%Y-%m-%d").to_string(),
+    };
+    let kline_db = match db_opt {
+        Some(p) => p,
+        None => detect_data_dir().join("hyperliquid_1h.db"),
+    };
+    let uni_db = match db_universe_opt {
+        Some(p) => p,
+        None => PathBuf::from("/opt/xnlh/quant/universe/universe.db"),
+    };
+    if !kline_db.exists() {
+        anyhow::bail!("K 线库不存在: {}", kline_db.display());
+    }
+
+    let uni = Connection::open_with_flags(&uni_db, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .with_context(|| format!("打开 universe 库失败: {}", uni_db.display()))?;
+    uni.execute_batch(
+        "CREATE TABLE IF NOT EXISTS rolling_eval (
+            symbol TEXT, eval_date TEXT, window TEXT,
+            trades INTEGER, pf REAL, expectancy REAL, win_rate REAL,
+            mdd REAL, mae REAL, mfe REAL, signal_count INTEGER,
+            decay_score REAL, total_return REAL, sharpe REAL,
+            PRIMARY KEY (symbol, eval_date, window)
+        );",
+    )?;
+    let symbols: Vec<String> = {
+        let mut s = uni.prepare("SELECT symbol FROM symbols ORDER BY symbol")?;
+        let mut rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = Vec::new();
+        while let Some(r) = rows.next() {
+            if let Ok(x) = r {
+                v.push(x);
+            }
+        }
+        v
+    };
+
+    let cfg = sltp_engine::EngineConfig {
+        fixed_sl: 0.03,
+        trailing_sl: 0.015,
+        be_threshold: 0.015,
+        be_buffer: 0.002,
+        take_profit: 0.08,
+        pos_size: 1.0,
+        leverage: 2.0,
+        fee_taker: 0.000086,
+        fee_maker: 0.000029,
+        slippage: 0.0002,
+        stop_slippage_mult: 3.0,
+        funding_rate_per_8h: 0.0001,
+        max_hold: 3,
+        reentry_block: true,
+        bars_per_year: 8760.0,
+    };
+    let engine = sltp_engine::RustSLTPEngine::new(cfg);
+    let kconn = Connection::open_with_flags(&kline_db, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+
+    let mut n_sym = 0usize;
+    let mut n_eval = 0usize;
+    for sym in &symbols {
+        let cands = symbol_candidates(sym);
+        let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let sql = format!(
+            "SELECT ts, open, high, low, close, volume FROM ohlcv_1h \
+             WHERE symbol IN ({}) ORDER BY ts",
+            placeholders
+        );
+        let mut stmt = kconn.prepare(&sql)?;
+        let params: Vec<rusqlite::types::Value> =
+            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, f64>(1)?,
+                r.get::<_, f64>(2)?,
+                r.get::<_, f64>(3)?,
+                r.get::<_, f64>(4)?,
+                r.get::<_, f64>(5).unwrap_or(0.0),
+            ))
+        })?;
+
+        let mut bars: Vec<quant_core::Bar> = Vec::new();
+        for r in rows {
+            let (ts, o, h, l, c, v) = r?;
+            if let Some(dt) = parse_bar_ts(&ts) {
+                if bars.last().map(|b| b.timestamp == dt).unwrap_or(false) {
+                    bars.pop(); // 与 Python 一致: ts 去重保留最后
+                }
+                bars.push(quant_core::Bar {
+                    symbol: sym.to_string(),
+                    timestamp: dt,
+                    open: o,
+                    high: h,
+                    low: l,
+                    close: c,
+                    volume: v,
+                });
+            }
+        }
+        if bars.len() < 10 {
+            continue;
+        }
+
+        // 信号在全量上生成 (warmup)
+        let sig = signal_builder::build_breakout_opening_signal(sym, &bars, 3, 0.38, 0.55, false);
+        let last_ms = bars[bars.len() - 1].timestamp.timestamp_millis();
+
+        let mut wrote = false;
+        for days in [30i64, 60, 90] {
+            let cutoff = last_ms - days * 86_400_000;
+            let start = match bars.iter().position(|b| b.timestamp.timestamp_millis() >= cutoff) {
+                Some(i) => i,
+                None => bars.len(),
+            };
+            if bars.len() - start < 10 {
+                uni.execute(
+                    "INSERT OR REPLACE INTO rolling_eval \
+                     (symbol, eval_date, window, trades, pf, expectancy, win_rate, \
+                      mdd, mae, mfe, signal_count, decay_score, total_return, sharpe) \
+                     VALUES (?1,?2,?3,0,0,0,0,0,NULL,NULL,0,0,0,0)",
+                    params![sym, eval_date, format!("{}D", days)],
+                )?;
+                n_eval += 1;
+                continue;
+            }
+            let wb = &bars[start..];
+            let ws = &sig.signals[start..];
+            let wl = &sig.sl_prices[start..];
+            let (stats, trades, equity) = engine.run(wb, ws, wl);
+
+            // expectancy: Python = mean(net * pos_size * leverage) * 100
+            let expectancy = if trades.is_empty() {
+                0.0
+            } else {
+                let mean_net: f64 =
+                    trades.iter().map(|t| t.net_pnl_pct).sum::<f64>() / trades.len() as f64;
+                mean_net * 1.0 * 2.0 * 100.0
+            };
+            // decay_score: 前半段 vs 后半段的收益率斜率比 (与 Python 同式)
+            let decay = {
+                let half = wb.len() / 2;
+                let mut d = 0.0;
+                if half > 20 && trades.len() >= 4 && half < equity.len() {
+                    let a0 = equity[0];
+                    let a1 = equity[half - 1];
+                    let b0 = equity[half];
+                    let b1 = equity[equity.len() - 1];
+                    let s_old = if a0 != 0.0 { a1 / a0 - 1.0 } else { 0.0 };
+                    let s_new = if b0 != 0.0 { b1 / b0 - 1.0 } else { 0.0 };
+                    if s_old.abs() > 1e-6 {
+                        d = (s_new - s_old) / s_old.abs();
+                    } else if s_new > 0.0 {
+                        d = 0.5;
+                    }
+                }
+                d
+            };
+            let n_sig_win = ws.iter().filter(|&&s| s != 0).count() as i64;
+
+            uni.execute(
+                "INSERT OR REPLACE INTO rolling_eval \
+                 (symbol, eval_date, window, trades, pf, expectancy, win_rate, \
+                  mdd, mae, mfe, signal_count, decay_score, total_return, sharpe) \
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,NULL,NULL,?9,?10,?11,?12)",
+                params![
+                    sym,
+                    eval_date,
+                    format!("{}D", days),
+                    stats.total_trades as i64,
+                    stats.profit_factor,
+                    expectancy,
+                    stats.win_rate,
+                    stats.max_drawdown_pct,
+                    n_sig_win,
+                    decay,
+                    stats.total_return_pct,
+                    stats.sharpe_ratio,
+                ],
+            )?;
+            n_eval += 1;
+            wrote = true;
+        }
+        if wrote {
+            n_sym += 1;
+        }
+    }
+
+    println!(
+        "[Evaluate] eval_date={}  写入 {} 个标的 / {} 条窗口记录",
+        eval_date, n_sym, n_eval
+    );
+    Ok(())
+}
+
 /// ohlcv_1h 的 symbol 候选 (对齐 Python _load_ohlcv 的四种写法)
 fn symbol_candidates(sym: &str) -> Vec<String> {
     let upper = sym.trim().to_uppercase();
@@ -1563,6 +1789,9 @@ async fn main() -> Result<()> {
         }
         Commands::Features { date, db, db_universe } => {
             run_features(date, db, db_universe)?;
+        }
+        Commands::Evaluate { date, db, db_universe } => {
+            run_evaluate(date, db, db_universe)?;
         }
         Commands::SltpParity { db, symbols, out } => {
             run_sltp_parity(db, &symbols, &out)?;

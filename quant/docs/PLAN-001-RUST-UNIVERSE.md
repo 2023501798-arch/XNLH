@@ -170,6 +170,23 @@ Python 侧用**完全相同的输入**跑自己的引擎，逐笔比对。
 而选股用的核心指标正是 Python 的 `Capital_Expectancy%`。实现 `evaluate` 前需先补该字段
 （可由 `Vec<Trade>` 的 `net_pnl_pct` 聚合得到）。
 
+### evaluate 实测（2026-09-20）—— 部分通过，两处真差异
+
+`xnlh-ops evaluate` 已实现并对账（universe.db 副本，312 条窗口记录）：
+
+| 字段 | 差异 | 说明 |
+|:---|:---|:---|
+| `pf` / `expectancy` / `win_rate` / `mdd` / `total_return` | **30 / 312** | 与 `trades` 差异**同源**（交易集不同 → 统计不同）；其余按 Python 落库精度归一后完全一致 |
+| `trades` | **29 / 312** | 真差异 |
+| `signal_count` | **27 / 312** | 真差异，**Rust 系统性偏少**（如 `XYZ-CXMT` 30D：rust=24 / py=45）|
+| `sharpe` | **312 / 312** | Rust `BacktestStats.sharpe_ratio` **恒为 0.0**（未实现）|
+
+**未定位**：`signal_count` 偏少的原因尚未查明（候选符号清单、ts 去重、窗口切片起点均逐项比对过，
+逻辑一致）。需要进一步按标的逐 bar 排查。
+
+**结论**：`evaluate` **暂不具备切换条件** —— 312 条里约 30 条（10%）交易集不一致，
+且 `sharpe` 整体缺失。在当前状态下用它跑生产会把偏差写进 `rolling_eval`。
+
 **两项均复用了 Rust 已有资产，未重写算法**：
 
 - `refresh` → 复用既有 872 行 `refresh.rs`（此前只被 `breadth --refresh` 用于 `alpha_os.db`），
