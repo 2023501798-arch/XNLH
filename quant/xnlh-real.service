@@ -7,11 +7,14 @@ Type=simple
 User=admin
 WorkingDirectory=/opt/xnlh
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
-# T-72 (2026-09-20): 新二进制默认 allow_short=true, 直接部署会**立即开启做空**。
-# 故先置 0 部署 (行为与旧版完全一致), 验证引擎健康后再改 1 翻开 ——
-# 详见 quant/docs/RUNBOOK-SHORT-ROLLOUT.md。空头信号占全部信号 50.2%, 必须灰度。
-# 回滚: 改回 0 并 restart 即可; 或用 systemctl edit 建 drop-in (优先级更高、不被部署覆盖)。
-Environment=ALLOW_SHORT=0
+# T-72 (2026-09-20): 双向交易开关。
+# 策略本就是双向设计 (BreakoutFactor 产出 -1, 出场/交易所SL/sltp 均方向感知),
+# 入场侧只放行 signal==1 属静默收窄的缺陷, 现已修复 → 置 1 恢复做空。
+# 回滚: 改 0 并 restart (只拦新开空仓, 已持有空仓照常出场);
+#       紧急时可用 systemctl edit 建 drop-in, 优先级更高且不被部署覆盖。
+# 量级提示: 空头信号占全部信号 50.2% → 交易频次近乎翻倍, 上线后重点观察
+#           手续费、回撤与空头胜率。详见 quant/docs/RUNBOOK-SHORT-ROLLOUT.md
+Environment=ALLOW_SHORT=1
 ExecStart=/opt/xnlh/bin/xnlh-real
 Restart=always
 RestartSec=10
