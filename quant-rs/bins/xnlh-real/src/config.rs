@@ -95,10 +95,14 @@ impl AppConfig {
             .map(PathBuf::from)
             .unwrap_or_else(|_| data_dir.join("alpha_os.db"));
 
+        // T-72: 默认值由 45 改为 **1** —— 45 是从未生效的历史残留, 而循环实际一直
+        // 按 1s 跑。若沿用 45 作为默认值, 修复"死配置"的瞬间会把 REST 兜底轨周期
+        // 放大 45 倍 (该轨是 WS 失活时的出场兜底), 等于静默劣化出场延迟。
+        // 保持 1 = 沿用当前真实行为; 需要慢速轮询由运维显式设置并接受告警。
         let poll_interval_secs = env::var("POLL_INTERVAL_SECS")
             .ok()
             .and_then(|v| v.parse().ok())
-            .unwrap_or(45);
+            .unwrap_or(1);
 
         let allow_default_pool = env::var("XNLH_ALLOW_DEFAULT_POOL")
             .map(|v| v.trim() == "1")

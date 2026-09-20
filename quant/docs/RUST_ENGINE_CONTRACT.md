@@ -351,6 +351,33 @@ pub struct AlertChannelHealth { pub last_success: Option<DateTime<Utc>>, pub con
 
 ---
 
+## 三·六、交易方向范围（2026-09-20 补充，T-72）
+
+**实盘引擎必须双向交易 —— `signal == 1` 开多，`signal == -1` 开空。**
+
+`BreakoutFactor` 本身产出 `-1`（`signal-builder`：`momentum_breakout_short`），
+`quant-core` 亦有 `Direction::Short`；**回测口径双向都交易**
+（Python `trading/engine.py` 走 portfolio→risk→order_manager 通用链路，
+`rolling-cli` 同样处理空头；`DECISIONS.md` 记载 2026-09-14 三笔做空
+ARM/MRVL/SNDK 实际成交）。故**生产若只做多即与回测口径分叉**。
+
+**历史缺陷（已于 T-72 修复）**：`xnlh-real/src/engine.rs` 的 `evaluate_entries`
+原判定为 `if factor_out.signal != 1 { …记 FLAT…; continue; }` ——
+`-1` 被当作无信号丢弃，**生产实际只开多仓**。该收窄未记录于任何 Decision，
+属**静默改变策略**。整条链路的其余部分（出场 `evaluate_exits`、
+交易所 SL `ensure_exchange_sls`、`sltp-engine` 的空头分支）早已方向感知，
+唯独入场被收窄 —— 这是它被长期忽略的原因。
+
+**连带约束（易错点）**：极值锚点 `k_peak` **必须随方向** ——
+多头取 `.max()`（锚定最高价），空头取 `.min()`（锚定最低价）。
+`sltp-engine` 内部虽按方向再收敛一次，但它只能基于**传入的 peak** 计算；
+若调用方一律传 `.max()`，空头的"谷值"会退化成当前价 →
+跟踪止损贴在现价上方 → 稍有反弹即被打掉（等价于给空头装了发丝级止损）。
+
+**验收**：改动入场方向相关代码时，必须同时核对
+① 下单 `is_buy`、② 限价滑点方向（多 `×1.01` / 空 `×0.99`）、
+③ 极值锚点方向、④ 信号日志 `direction` 字段，四处一致。
+
 ## 四、模块划分建议
 
 ```

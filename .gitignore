@@ -24,6 +24,7 @@ quant/reports/
 *.db-shm
 *.db-wal
 *.db.bak
+*.bak
 *.duckdb
 quant/data/oi_full/
 quant/data/market_data/

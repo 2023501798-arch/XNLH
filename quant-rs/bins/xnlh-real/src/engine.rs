@@ -177,7 +177,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         now: DateTime<Utc>,
         record_equity: bool,
     ) -> Result<()> {
-        self.closed_this_cycle.clear();
+        // T-72: **取出并清空**, 而不是 clear() 之后再读字段 —— 那样守卫读到的
+        // 必定是空集, 等于没有守卫。
+        // 原缺陷: WS 毫秒轨平仓后把标的记进 closed_this_cycle, 但本 1s 轨入口
+        // 第一行就 clear(), 于是 191 行 ensure_exchange_sls 的"本轮刚平掉"守卫
+        // 永远命中不了。此时若 get_positions() 读到 clearinghouseState 的陈旧缓存
+        // (注释自称有数秒缓存), 就会给**已平掉的仓位补挂交易所 SL** —— 那是真实
+        // 发往交易所的孤儿触发单, 要等 reconcile_external_closes 满 2 轮才撤。
+        // 用 mem::take 而非"循环末尾 clear": 末尾 clear 一旦中途 `?` 提前返回,
+        // 符号会永久留在集合里 → 该标的从此不再补挂 SL, 比原缺陷更危险。
+        let closed_snapshot = std::mem::take(&mut self.closed_this_cycle);
         let positions = self.broker.get_positions().await?;
         // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
         // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
@@ -188,7 +197,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if !positions.is_empty() {
             self.evaluate_exits(&positions, &mids, now).await?;
             // 第二层防御: 确保每个持仓都有交易所侧 SL 触发单兜底 (缺则补挂, 错则换防)
-            self.ensure_exchange_sls(&positions, now).await;
+            self.ensure_exchange_sls(&positions, &closed_snapshot, now).await;
         }
 
         if record_equity {
@@ -383,12 +392,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             let peak_key = k_peak(sym);
             let saved_peak = get_shadow_float(&self.conn, &peak_key);
-            let peak_val = saved_peak.unwrap_or(entry_px.as_f64()).max(cur_px.as_f64());
+            let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
+            // T-72: 极值锚点必须随方向 —— 多头锚定最高价 (.max), 空头锚定最低价 (.min)。
+            // sltp-engine 内部虽按方向再取一次 min/max, 但它只能基于本轮传入的 peak 收敛;
+            // 若这里一律取 max, 空头的"谷值"永远退化成当前价 → 跟踪止损贴在现价上方
+            // → 稍有反弹即被打掉 (等价于给空头装了一个发丝级止损)。
+            let base_peak = saved_peak.unwrap_or(entry_px.as_f64());
+            let peak_val = if pos_direction == 1 {
+                base_peak.max(cur_px.as_f64())
+            } else {
+                base_peak.min(cur_px.as_f64())
+            };
             let peak_px = Price::new(peak_val).unwrap_or(entry_px);
 
             let _ = set_shadow_float(&self.conn, &peak_key, peak_px.as_f64());
-
-            let pos_direction = if pos.size > 0.0 { 1 } else { -1 };
 
             // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
             let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
@@ -621,7 +638,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 None => false,
             };
 
-            if factor_out.signal != 1 {
+            // T-72 (2026-09-20): 双向入场 —— signal == 1 开多, signal == -1 开空。
+            // 此前只放行 1, 把 -1 记成 FLAT 后 continue, 导致**生产实际只做多**;
+            // 而回测口径 (Python trading/engine.py 与 Rust rolling-cli) 双向都交易,
+            // 且出场侧早已方向感知 (evaluate_exits: pos.size > 0.0 → LONG/SHORT,
+            // 滑点 0.99/1.01, is_buy: pos.size < 0.0; ensure_exchange_sls 同)。
+            // 即整条链路都支持空头, 唯独入场被收窄 —— 属静默改变策略, 现对齐回测。
+            let is_long = factor_out.signal == 1;
+            if factor_out.signal != 1 && factor_out.signal != -1 {
                 // 无开仓信号 (FLAT 或正在持仓)
                 let status = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
                 let direction = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
@@ -660,7 +684,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 });
             }
 
-            let dir = "LONG".to_string();
+            let dir = if is_long { "LONG".to_string() } else { "SHORT".to_string() };
 
             // 检查各级拦截门禁
             // 休市门禁: 周末/法定假日不开新仓 (存量持仓的止损止盈照常运行)。
@@ -757,20 +781,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
 
             println!(
-                "[Entry] SIGNAL DETECTED [{}]: Buy {} | Qty: {} | Price: ${:.4} | Reason: {}",
-                self.factor.name(), sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
+                "[Entry] SIGNAL DETECTED [{}]: {} {} | Qty: {} | Price: ${:.4} | Reason: {}",
+                self.factor.name(), if is_long { "Buy" } else { "Sell" },
+                sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
             );
 
             let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
             let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Entry, 1);
 
-            let buy_limit_px = Price::new(cur_px.as_f64() * 1.01);
+            // 对称滑点: 多头挂高于 mid 1% 的 IOC 买单, 空头挂低于 mid 1% 的 IOC 卖单
+            let limit_px = if is_long {
+                Price::new(cur_px.as_f64() * 1.01)
+            } else {
+                Price::new(cur_px.as_f64() * 0.99)
+            };
             let order_intent = OrderIntent {
                 client_order_id: cloid,
                 symbol: symbol.clone(),
-                is_buy: true,
+                is_buy: is_long,
                 quantity: qty,
-                price: buy_limit_px,
+                price: limit_px,
                 reduce_only: false,
                 kind: OrderKind::Limit { tif: OrderTif::Ioc },
             };
@@ -781,7 +811,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let place_res = if !self.dry_run {
                 self.broker.place_order(order_intent).await
             } else {
-                println!("[Entry] [DRY RUN] Would place buy order for {} with cloid {}", sym, cloid.to_hex());
+                println!("[Entry] [DRY RUN] Would place {} order for {} with cloid {}",
+                    if is_long { "buy" } else { "sell" }, sym, cloid.to_hex());
                 Ok(OrderExecutionResult {
                     symbol: symbol.clone(),
                     client_order_id: cloid,
@@ -1053,11 +1084,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 
     /// 确保每个持仓都有正确档位的交易所侧 SL (缺则补挂 / 档位漂移则换防; 60s 节流)
-    async fn ensure_exchange_sls(&mut self, positions: &[HlPosition], now: DateTime<Utc>) {
+    async fn ensure_exchange_sls(
+        &mut self,
+        positions: &[HlPosition],
+        // T-72: 改为接收本轮快照。原实现直接读 self.closed_this_cycle, 而调用方
+        // 已在入口 clear() 过 → 守卫恒为空集, 形同虚设 (详见调用处注释)。
+        closed_snapshot: &HashSet<String>,
+        now: DateTime<Utc>,
+    ) {
         for pos in positions {
             let sym = pos.symbol.as_str();
             // 本轮刚平掉: 轮初快照已过期, 再补挂就是孤儿单
-            if self.closed_this_cycle.contains(sym) {
+            if closed_snapshot.contains(sym) {
                 continue;
             }
             let Some(entry_px) = pos.entry_price else { continue };

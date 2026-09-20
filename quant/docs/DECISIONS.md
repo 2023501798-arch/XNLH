@@ -17,6 +17,66 @@ related:
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-09-15 (面包度门禁触发基准修订 + Mode A 退役连锁收口 + 生产池收敛死锁修复 + 云端分库补执行 + Rust 孪生同源恢复)
 
+## 2026-09-20 (T-72 审计闭环：恢复做空对齐回测 + POLL_INTERVAL 死配置 + WS/REST 竞态 + 授权卫生)
+
+### [DEC-20260920-01] 生产引擎恢复双向交易 —— 撤回「只做多」的静默收窄
+- **决策时间**: 2026-09-20
+- **背景**:
+  - 审计发现 `xnlh-real` 的 `evaluate_entries` 判定为 `if factor_out.signal != 1`，
+    `signal == -1`（向空突破）落进 FLAT 分支直接 `continue` → **生产实际只开多仓**；
+  - 但 `BreakoutFactor` 会产出 `-1`（`signal-builder`: `momentum_breakout_short`），
+    `quant-core` 亦有 `Direction::Short`；**回测口径双向都交易**
+    （Python `trading/engine.py` 走 portfolio→risk→order_manager 通用链路，`rolling-cli` 同样处理空头）；
+  - 实盘证据：2026-09-14 三笔做空（ARM/MRVL/SNDK）实际成交，合计 **-18.674 USDC**；
+  - 即**回测含空头而生产不含**，两者口径自 09-15 Mode A 退役起即不一致，
+    且该收窄**未记录于任何 Decision** —— 属"静默改变策略"，而非崩溃型故障。
+- **决策**: **恢复做空，对齐回测口径（双向都要）**。
+  - `engine.rs` 放行 `signal == -1`，按方向设置 `is_buy` 与限价滑点（多 `×1.01` / 空 `×0.99`）；
+  - 极值锚点 `k_peak` 随方向：多头 `.max()`、空头 `.min()` ——
+    否则空头的"谷值"退化为当前价，跟踪止损贴在现价上方，稍有反弹即被打掉
+    （等价于给空头装了发丝级止损）；
+  - 契约 `RUST_ENGINE_CONTRACT.md` 新增「三·六、交易方向范围」显式声明，防止再次静默收窄。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant/docs/RUST_ENGINE_CONTRACT.md`。
+- **风险**: 恢复做空会真实改变策略行为，**需灰度观察**；空头在急跌行情中曾出现反弹止损（09-14 案例）。
+
+### [DEC-20260920-02] POLL_INTERVAL_SECS 由死配置改为真正生效（默认值 45 → 1）
+- **决策时间**: 2026-09-20
+- **背景**: `config.rs` 读取 `POLL_INTERVAL_SECS`（默认 45）并传入 `run_loop`，
+  但形参名为 `_poll_interval_secs`（未使用），主循环硬编码 `Duration::from_secs(1)`
+  —— 改环境变量**毫无效果**。
+- **决策**: 真正接入循环，但**默认值由 45 改为 1** 以保持现有真实行为。
+  该间隔是 1s REST 轨周期，而此轨是 WS 失活时出场的**兜底**轨 ——
+  若沿用 45 作默认值，"修复死配置"的瞬间会把出场延迟放大 45 倍。
+  对 >5s 的取值在启动时告警。
+- **影响**: `quant-rs/bins/xnlh-real/src/main.rs`, `config.rs`。
+
+### [DEC-20260920-03] 修复 WS/REST 竞态导致的交易所孤儿 SL 挂单
+- **决策时间**: 2026-09-20
+- **背景**: WS 毫秒轨平仓后把标的记入 `closed_this_cycle`；但 1s 轨
+  `evaluate_exits_and_risk` **入口第一行就 `clear()`**，随后 `ensure_exchange_sls`
+  的"本轮刚平掉"守卫恒为空集 → 若 `get_positions()` 读到 `clearinghouseState`
+  的陈旧缓存（数秒级），会给**已平掉的仓位补挂交易所 SL** ——
+  这是**真实发往交易所**的孤儿触发单，需 `reconcile_external_closes` 满 2 轮
+  （约 2~3 轮内）才撤销。逻辑最终自洽，但窗口内的挂单是真实风险。
+- **决策**: 改用 `std::mem::take` 在入口**取出并清空**，把快照作为参数传给 `ensure_exchange_sls`。
+  **不采用**"循环末尾 clear" —— 一旦中途 `?` 提前返回，符号会永久留在集合里，
+  导致该标的从此不再补挂 SL，比原缺陷更危险。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`。
+
+### [DEC-20260920-04] .claude/settings.json 清理 OKX 早期遗留授权
+- **决策时间**: 2026-09-20
+- **背景**: 254 条 `permissions.allow` 中存在大量早期 OKX 项目遗留
+  （直跑 `run_v12_live.py` / `dashboard_server.py` / `okx_trader.py` 及 PowerShell 直跑授权），
+  与 `AGENTS.md`「所有命令必须在 WSL 执行」的铁律**直接冲突** ——
+  Agent 按 settings 放行会破铁律。
+- **决策**: 仅删除**含 okx 的 42 条**（unambiguous 遗留），254 → 212，备份 `settings.json.bak`。
+  **未做**更宽的"引用不存在文件即删"清扫 —— 那会命中 123 条，其中约 **27 条误伤**
+  （例如 `dashboard_server.py` 实际存在于 `archive/legacy_dca/` 属真实存档；
+  `get-pip.py` 是运行时下载物）。剩余 v12 相关条目**留待人工复核**。
+- **影响**: `.claude/settings.json`。
+
+---
+
 ## 2026-09-16 (生产实盘全面由 Rust 单二进制接管 + 10 条强类型架构契约定案)
 
 ### [DEC-20260916-01] 生产执行端全量 Rust 单二进制替代决策与 10 条跨语言架构契约 (T-72)

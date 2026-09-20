@@ -109,9 +109,22 @@ async fn main() -> anyhow::Result<()> {
 async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     mut engine: RealTradingEngine<B, F, P>,
     once: bool,
-    _poll_interval_secs: u64,
+    // T-72: 此前形参名为 _poll_interval_secs (未使用), 循环硬编码 1s ——
+    // POLL_INTERVAL_SECS 是个**死配置**, 改环境变量毫无效果。现真正接入。
+    // 注意: 这是 1s REST 轨的周期, 而该轨是 WS 失活时出场的**兜底**轨,
+    // 把它调大会直接放大出场延迟, 故仅允许 >=1s 并对过大值告警。
+    poll_interval_secs: u64,
 ) -> anyhow::Result<()> {
+    let poll_interval_secs = poll_interval_secs.max(1);
     println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
+    println!("[Loop] REST 兜底轨周期: {}s (POLL_INTERVAL_SECS)", poll_interval_secs);
+    if poll_interval_secs > 5 {
+        eprintln!(
+            "[Loop] ⚠ POLL_INTERVAL_SECS={}s 偏大: 该轨是 WS 失活时的出场兜底, \
+             周期越大出场延迟越高 (默认 1s)。确认这是有意的。",
+            poll_interval_secs
+        );
+    }
 
     // 0. 启动时强制执行一次完整周期 (保证 boot 即同步 alpha_os.db K 线并校验状态)
     let boot_time = Utc::now();
@@ -137,7 +150,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     let mut last_ws_event = Instant::now();
     let mut last_ws_warn = Instant::now();
 
-    let mut sync_interval = tokio::time::interval(Duration::from_secs(1));
+    let mut sync_interval = tokio::time::interval(Duration::from_secs(poll_interval_secs));
     sync_interval.tick().await;
 
     // 常驻事件驱动双轨循环: WS 行情毫秒级出场 + 1s 周期同步与整点触发
