@@ -8,24 +8,11 @@ use std::time::Duration;
 const HL_INFO_URL: &str = "https://api.hyperliquid.xyz/info";
 
 #[derive(Deserialize, Debug, Clone)]
-pub struct ClearingHouseState {
-    #[serde(default, rename = "assetPositions")]
-    pub asset_positions: Vec<AssetPositionWrapper>,
-}
-
-#[derive(Deserialize, Debug, Clone)]
-pub struct AssetPositionWrapper {
-    pub position: RawPosition,
-}
-
-#[derive(Deserialize, Debug, Clone)]
 pub struct RawPosition {
     pub coin: String,
     pub szi: String,
     #[serde(rename = "entryPx")]
     pub entry_px: Option<String>,
-    #[serde(rename = "unrealizedPnl")]
-    pub unrealized_pnl: Option<String>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -36,6 +23,11 @@ pub struct RawOpenOrder {
     pub limit_px: String,
     pub sz: String,
     pub oid: u64,
+    // R4: 解析 cloid —— 引擎自挂的 SL 触发单 cloid 由 TradeId+OrderPurpose 确定性派生,
+    // 挂单核对需要能区分"引擎的止损单"与"真滞留单", 否则每次 reconcile 都可能把
+    // 正常 SL 报成未结挂单 (是否如此取决于 HL openOrders 是否返回触发单, 待云端实证)。
+    #[serde(default, rename = "cloid")]
+    pub cloid: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -119,19 +111,29 @@ pub fn reconcile_positions_diff(
         local_map.insert(norm, lp);
     }
 
-    let mut chain_map: HashMap<String, f64> = HashMap::new();
+    let mut chain_map: HashMap<String, &RawPosition> = HashMap::new();
     for cp in on_chain_positions {
         let sz: f64 = cp.szi.parse().unwrap_or(0.0);
         if sz.abs() > 1e-6 {
             let norm = normalize_symbol(&cp.coin);
-            chain_map.insert(norm, sz);
+            chain_map.insert(norm, cp);
         }
     }
 
     // 1. 核对链上持仓 vs 本地持仓
-    for (coin_norm, &chain_sz) in &chain_map {
+    for (coin_norm, cp) in &chain_map {
+        let chain_sz: f64 = cp.szi.parse().unwrap_or(0.0);
         match local_map.get(coin_norm) {
             Some(lp) => {
+                // R3: 此前只比 abs(size) —— 本地空仓对链上同量多仓 (方向反了) 也判"对齐"
+                // 静默通过。szi 与 quantity 都是带符号量, 方向必须同比。
+                if chain_sz.signum() != lp.quantity.signum() {
+                    has_mismatch = true;
+                    alerts.push(format!(
+                        "[ALERT] 持仓方向不一致: {} | 链上: {:+.4} vs 本地: {:+.4}",
+                        coin_norm, chain_sz, lp.quantity
+                    ));
+                }
                 let diff = (chain_sz.abs() - lp.quantity.abs()).abs();
                 if diff > 1e-4 {
                     has_mismatch = true;
@@ -139,6 +141,24 @@ pub fn reconcile_positions_diff(
                         "[ALERT] 持仓数量不一致: {} | 链上: {:.4} vs 本地: {:.4} (差异: {:.4})",
                         coin_norm, chain_sz, lp.quantity, diff
                     ));
+                }
+                // R3/R5: 成本价核对 (RawPosition.entry_px 此前写入后无人读取)。
+                // 本地快照的 entry_price 来自上一轮 clearinghouseState, 链上是即时值;
+                // 正常应一致, 偏差 >1% 说明一侧陈旧或仓位被换过。容差放到 1% 是因为
+                // 快照是周期采样, 跳市/搬仓会带来合理漂移, 不宜按精确值报。
+                if let Some(ep_str) = &cp.entry_px {
+                    if let Ok(ep) = ep_str.parse::<f64>() {
+                        if ep > 0.0 && lp.entry_price > 0.0 {
+                            let ep_diff = (ep - lp.entry_price).abs() / lp.entry_price;
+                            if ep_diff > 0.01 {
+                                has_mismatch = true;
+                                alerts.push(format!(
+                                    "[ALERT] 成本价不一致: {} | 链上: ${:.4} vs 本地: ${:.4} (偏差 {:.2}%)",
+                                    coin_norm, ep, lp.entry_price, ep_diff * 100.0
+                                ));
+                            }
+                        }
+                    }
                 }
             }
             None => {
@@ -219,7 +239,6 @@ pub async fn run_reconcile(
                             coin: p.symbol.as_str().to_string(),
                             szi: p.size.to_string(),
                             entry_px: Some(ep.to_string()),
-                            unrealized_pnl: Some(p.unrealized_pnl.to_string()),
                         });
                     }
                 }
@@ -249,8 +268,9 @@ pub async fn run_reconcile(
                 } else {
                     for oo in &open_orders {
                         println!(
-                            "  [ALERT] 存在未结挂单: OID {} | {} {} {} @ {}",
-                            oo.oid, oo.coin, oo.side, oo.sz, oo.limit_px
+                            "  [ALERT] 存在未结挂单: OID {} | {} {} {} @ {} | cloid: {}",
+                            oo.oid, oo.coin, oo.side, oo.sz, oo.limit_px,
+                            oo.cloid.as_deref().unwrap_or("(none)")
                         );
                     }
                 }
@@ -369,12 +389,57 @@ mod tests {
             coin: "xyz:NVDA".to_string(),
             szi: "10.0".to_string(),
             entry_px: Some("115.0".to_string()),
-            unrealized_pnl: Some("5.0".to_string()),
         }];
 
         let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
         assert!(!mismatch, "完全一致不应报警: {:?}", alerts);
         assert!(alerts.is_empty());
+    }
+
+    // R3: 方向反了但数量一致 —— 旧实现只比 abs(size), 这种会静默判"对齐"
+    #[test]
+    fn test_reconcile_positions_direction_mismatch() {
+        let local = vec![LocalPosition {
+            symbol: "NVDA".to_string(),
+            quantity: -10.0,
+            entry_price: 115.0,
+        }];
+        let chain = vec![RawPosition {
+            coin: "xyz:NVDA".to_string(),
+            szi: "10.0".to_string(),
+            entry_px: Some("115.0".to_string()),
+        }];
+
+        let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
+        assert!(mismatch, "方向不一致必须报警");
+        assert!(alerts.iter().any(|a| a.contains("持仓方向不一致")), "{:?}", alerts);
+    }
+
+    // R3: 成本价偏差 >1% 要报 (容差内不报)
+    #[test]
+    fn test_reconcile_positions_entry_price_mismatch() {
+        let mk = |ep: &str| {
+            (
+                vec![LocalPosition {
+                    symbol: "NVDA".to_string(),
+                    quantity: 10.0,
+                    entry_price: 115.0,
+                }],
+                vec![RawPosition {
+                    coin: "xyz:NVDA".to_string(),
+                    szi: "10.0".to_string(),
+                    entry_px: Some(ep.to_string()),
+                }],
+            )
+        };
+        let (local, chain) = mk("115.4"); // 偏差 0.35% < 1% 容差
+        let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
+        assert!(!mismatch, "容差内不应报警: {:?}", alerts);
+
+        let (local, chain) = mk("118.0"); // 偏差 2.6% > 1% 容差
+        let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
+        assert!(mismatch, "成本价偏差超限必须报警");
+        assert!(alerts.iter().any(|a| a.contains("成本价不一致")), "{:?}", alerts);
     }
 
     #[test]
@@ -388,7 +453,6 @@ mod tests {
             coin: "xyz:NVDA".to_string(),
             szi: "10.0".to_string(),
             entry_px: Some("115.0".to_string()),
-            unrealized_pnl: Some("5.0".to_string()),
         }];
 
         let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);

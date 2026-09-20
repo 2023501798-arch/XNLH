@@ -418,7 +418,36 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 恢复真实 entry_time 并动态计算持仓小时 (兼容 event_log 恢复)
             let (entry_time_dt, hours_held) = resolve_entry_time(&self.conn, sym, now);
 
-            // 出场优先级: EOD > StopLoss (Fixed/BE/Trailing) > TakeProfit (8%) > Timeout (3h)
+            // R1 (T-75 残留): 引擎内兜底出场此前只吃 config FIXED_SL —— 而交易所触发单
+            // 用的是建仓时更紧的结构止损 (sl_pct_{sym} 落库值), 两侧口径不同。
+            // 交易所单正常时先响, 无害; 但它未挂上/挂失败 (含 dry_run 本就没有交易所单)
+            // 的窗口里, 兜底会比应走的止损宽近一个量级 —— 而那正是最需要兜底的时刻。
+            // 故按同一口径补紧; **仅在没有交易所 SL 守护时生效**, 避免与触发单重复动作。
+            let has_exchange_sl = matches!(
+                get_shadow_str(&self.conn, &k_sl_cloid(sym)),
+                Some(ref c) if c.as_str() != "DRY_RUN"
+            );
+            let stop_exit = if has_exchange_sl {
+                None
+            } else {
+                let sl_pct = get_shadow_float(&self.conn, &db::k_sl_pct(sym))
+                    .filter(|p| p.is_finite() && *p > 0.0)
+                    .unwrap_or(FIXED_SL);
+                if crossed_structural_stop(cur_px.as_f64(), entry_px.as_f64(), pos_direction, sl_pct) {
+                    let stop_px = sl_trigger_price(entry_px.as_f64(), pos_direction, sl_pct);
+                    Some(sltp_engine::ExitSignal {
+                        kind: ExitKind::StopLoss,
+                        price: cur_px,
+                        reason: "structural stop (engine-side; no exchange SL)",
+                        updated_peak: peak_px,
+                        effective_stop: Price::new(stop_px).unwrap_or(cur_px),
+                    })
+                } else {
+                    None
+                }
+            };
+
+            // 出场优先级: EOD > 结构止损 (仅无交易所 SL 时) > StopLoss (Fixed/BE/Trailing) > TakeProfit (8%) > Timeout (3h)
             let exit_decision = if is_eod(sym, now) {
                 Some(sltp_engine::ExitSignal {
                     kind: ExitKind::EndOfDay,
@@ -427,6 +456,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     updated_peak: peak_px,
                     effective_stop: cur_px,
                 })
+            } else if let Some(sig) = stop_exit {
+                Some(sig)
             } else {
                 match self.sltp.evaluate_exit(
                     &pos.symbol,
@@ -1445,6 +1476,24 @@ fn effective_sl_pct(structured_stop: Option<f64>, ref_px: f64) -> f64 {
     }
 }
 
+/// R1: 当前价是否已穿过建仓时生效的结构止损档 (sl_pct 口径, 与交易所触发单同源)。
+/// 引擎内兜底出场专用 —— 仅在交易所 SL 缺失时被调用 (见 evaluate_exits 注释)。
+/// 纯函数, 便于单测; 脏输入一律返回 false (不误触平仓)。
+fn crossed_structural_stop(cur_px: f64, entry_px: f64, direction: i32, sl_pct: f64) -> bool {
+    if !cur_px.is_finite() || !entry_px.is_finite() || !sl_pct.is_finite() {
+        return false;
+    }
+    if entry_px <= 0.0 || sl_pct <= 0.0 {
+        return false;
+    }
+    let stop_px = sl_trigger_price(entry_px, direction, sl_pct);
+    if direction == 1 {
+        cur_px <= stop_px
+    } else {
+        cur_px >= stop_px
+    }
+}
+
 /// cloid hex ("0x" + 32 hex) → ClientOrderId (撤旧单用)
 fn parse_cloid_hex(hex: &str) -> Option<ClientOrderId> {
     let h = hex.trim().trim_start_matches("0x");
@@ -1563,6 +1612,21 @@ mod tests {
         // SL 限价必须留出劣价空间, 否则跳空时成交不了被 IOC 杀单
         assert!((sl_limit_px(97.0, 1) - 95.06).abs() < 1e-9, "平多允许更低成交");
         assert!((sl_limit_px(103.0, -1) - 105.06).abs() < 1e-9, "平空允许更高成交");
+    }
+
+    // R1: 引擎内兜底出场的结构止损穿越判定 (与交易所触发单同口径, 见 evaluate_exits)
+    #[test]
+    fn test_crossed_structural_stop_engine_side() {
+        assert!(crossed_structural_stop(99.6, 100.0, 1, 0.003), "多头跌破 0.3% 结构止损");
+        assert!(!crossed_structural_stop(99.8, 100.0, 1, 0.003), "多头未跌破不触发出场");
+        assert!(crossed_structural_stop(100.4, 100.0, -1, 0.003), "空头涨破 0.3% 结构止损");
+        assert!(!crossed_structural_stop(100.2, 100.0, -1, 0.003), "空头未涨破不触发出场");
+        assert!(crossed_structural_stop(96.9, 100.0, 1, FIXED_SL), "固定 3% 档多头");
+        assert!(!crossed_structural_stop(97.1, 100.0, 1, FIXED_SL), "固定 3% 档未穿");
+        // 脏输入不误触 (NaN / 非法 entry / 零档位)
+        assert!(!crossed_structural_stop(f64::NAN, 100.0, 1, 0.003));
+        assert!(!crossed_structural_stop(99.6, 0.0, 1, 0.003));
+        assert!(!crossed_structural_stop(99.6, 100.0, 1, 0.0));
         // cloid hex 解析往返 (撤旧单路径)
         let cloid = ClientOrderId::derive(&TradeId::new("SLD_TEST"), OrderPurpose::StopLoss, 1);
         let parsed = parse_cloid_hex(&cloid.to_hex()).expect("合法 hex 必须可解析");
