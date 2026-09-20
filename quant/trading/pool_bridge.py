@@ -8,9 +8,11 @@
         → 按价格量级推导安全默认
         → 冻结实测默认 (SNDK/SPCX 实测值)
   2. 等权仓位分配: weight = 1/N (rank 加权属新假设, 未经验证不启用)
-  3. 持久化: trading_log.db pool_symbols 表 ← strategy_config 启动时装载
-  4. 生效方式: 引擎重启装载制 (资金安全优先, 不做热切换);
-     每日 EOD 20:00 UTC 全平仓, 重启窗口天然无持仓冲突。
+  3. 持久化: trading_log.db pool_symbols 表 ← Rust 引擎每整点热装载 (唯一交易读方);
+     面板经 60s 缓存读取展示
+  4. 生效方式: 引擎每整点周期重读 pool_symbols 并热切换 active_pool
+     (Rust engine.rs sync_candles_and_evaluate_entries 开头; 重启式守卫已于
+     2026-09-19 退役 — 桥接写完即在下个整点周期自动生效, 无需重启引擎)。
 
 铁律:
   - QUARANTINE/DECAY 状态标的绝不入池 (调用方负责过滤)

@@ -280,14 +280,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         println!("\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===", now_str);
 
         // 0. 动态检查选股池轮换 (UniversePool 接口)
-        if let Ok(fresh_pool) = self.pool.load_symbols(&self.conn, false) {
-            if !fresh_pool.is_empty() && fresh_pool != self.active_pool {
-                println!(
-                    "[Engine] Dynamic pool rotation detected: {:?} -> {:?}",
-                    self.active_pool, fresh_pool
-                );
-                self.active_pool = fresh_pool;
+        match self.pool.load_symbols(&self.conn, false) {
+            Ok(fresh_pool) => {
+                if !fresh_pool.is_empty() && fresh_pool != self.active_pool {
+                    println!(
+                        "[Engine] Dynamic pool rotation detected: {:?} -> {:?}",
+                        self.active_pool, fresh_pool
+                    );
+                    self.active_pool = fresh_pool;
+                }
             }
+            // 加载失败 (pool_symbols 为空): 保留旧池继续交易是 fail-safe,
+            // 但必须留痕 —— 否则池子将永久冻结在旧名单而日志无迹可循。
+            Err(e) => eprintln!("[Engine] Pool reload failed, keeping current pool: {}", e),
         }
 
         // 1. 并发/逐一拉取池内标的最近 72 小时 1H K 线并写入 alpha_os.db (核心保鲜)

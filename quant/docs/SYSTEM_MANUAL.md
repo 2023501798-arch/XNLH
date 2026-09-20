@@ -5,7 +5,7 @@ type: runbook
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-15T11:35:00Z
+updated_utc: 2026-09-20T18:30:00Z
 supersedes: null
 related:
   - quant/docs/STATUS.md
@@ -66,7 +66,61 @@ related:
 
 ---
 
-## 四、服务管理
+## 四、全链路数据流（Python 选股 → Rust 执行）
+
+> **来源**: 2026-09-21 云端 crontab / 日志 / 数据库逐项实测核实（本节即"全链路"唯一版本，与代码冲突时以代码 + 云端实测为准）。
+
+### 4.1 骨干链路
+
+```
+[Python 选股链 — 每周二 12:15 UTC, quant/universe/run_daily.py]
+  ① hyperliquid_1h.db 增量刷新 (step1.5, fail-closed: 在市标的 ≤36h 否则中止)
+  ② 滚动评估 → universe.db (rolling_eval / asset_scores / context_features)
+  ③ 七态状态机 + 14D 节流轮换 (step4; 未收敛不盖章 + Telegram)
+  ④ 写池: trading_log.db.pool_symbols (step4.5 单事务原子重写, 失败推 Telegram)
+  ⑤ 门禁镜像: universe.db.kv + trading_log.db.shadow_state.breadth_gate_state
+        │
+        ▼  (引擎每整点周期重读 pool_symbols, 热切换, 无需重启)
+[Rust 执行链 — 常驻 systemd xnlh-real]
+  启动: 装载 pool_symbols (空池 fail-closed 拒启动) + 立即跑一轮完整周期
+  每整点: 池内标的 72h 1H 线 → alpha_os.db (记录用, 信号吃内存数据)
+          → 面包度门禁 → 断路器 → 逐标的入场信号 → 下单/拒单流水
+  每秒: WS 毫秒级出场轨 / REST 兜底轨; 事件账本 → trading_log.db
+        │
+        ▼
+[观测链 — xnlh-ops cron + 只读面板]
+  heartbeat 每5min / doctor 每小时 / fills 13:00 / report 21:00 / signals 21:10
+  preflight 00:45 & 12:45 / dashboard :5002 (只读, 60s 缓存)
+```
+
+### 4.2 交接契约（写者 → 读者）
+
+| 成果物 | 写者 (频率) | 读者 | 契约要点 |
+|---|---|---|---|
+| `trading_log.db.pool_symbols` | Python `pool_bridge.sync_pool` (周二轮换周) | xnlh-real / heartbeat / dashboard | 单事务 DELETE+重插+行数校验; 改池原子可见; 引擎侧**唯一**改池入口 (人工 `xnlh-ops rotate` 除外, 见 4.4) |
+| `alpha_os.db.ohlcv_1h` | 引擎 FeedSync (每小时, 5 标的) / `xnlh-ops breadth --refresh` (每日, 104 标的) / Python `data_refresh.refresh_alpha_os` (周二, 104 标的) | 面包度门禁 / 面板 / 研究 | 三写者均为 INSERT OR REPLACE **幂等**同源数据; WAL + busy_timeout; 引擎写失败不影响当小时交易 (信号判定用内存 K 线) |
+| `hyperliquid_1h.db.ohlcv_1h` | Python `data_refresh.refresh_stock_perp` (周二) / `xnlh-ops rotate --full` (人工) | Python 选股 rolling_engine / 面板 / 研究 | 选股唯一数据源; 周频保鲜 + 选股前 fail-closed 新鲜度断言 |
+| `universe.db` (symbols 状态 / rolling_eval / asset_scores / context_features / kv) | Python run_daily 各步 | dashboard / `xnlh-ops heartbeat` 兜底解析池 | QUARANTINE/DECAY 绝不入池 (调用方过滤); kv.last_rotation_date 仅收敛时盖章 |
+| `trading_log.shadow_state.breadth_gate_state` | `xnlh-ops breadth --write` (每日) + run_daily step46 (周二镜像) | xnlh-real `gate.rs` | 同一 Python 同源算法; 判定 FAIL 时**不覆盖** (fail-closed 保留上周) |
+| `signals` / `trades` / `event_log` | xnlh-real (逐笔) | `xnlh-ops signals/fills/report` / 面板 / 对账 | 只出不进: 选股链**不**消费实盘结果, 无反馈环 |
+
+### 4.3 命名换算（跨所/跨系统唯一分歧点）
+
+- HL API 名 `XYZ-SMSN`/`XYZ-SKHX` ↔ 引擎与池侧 base 名 `SAMSUNG`/`SKHYNIX`:
+  Python 侧统一走 `SymbolResolver.from_hl_symbol`; Rust 侧由 `hl-client::resolve_hl_api_coin` 与 `sync_pool_symbols` 内置转换。手工写池/改表必须过这两处换算, 字符串替换会把韩股误判/饿死。
+- 数据目录: 云端 `/opt/xnlh/data/` (XNLH_DATA_DIR), 本地 `data/`; Python `config/paths.py` 与 Rust `detect_data_dir()` 同源规则 (根级 data/ 优先, quant/data/ 是历史残副本)。
+
+### 4.4 已知接缝与纪律（2026-09-21 审计）
+
+1. **人工禁止 `xnlh-ops rotate` (非 --full)**: 轮换到期时它会写 universe 状态 + kv 盖章 + pool_symbols (纯排名制), 与 Python 绝对门槛制交叉污染。对照/调试请只用只读输出 (`--json`/`breadth` 类)。依据 `DEC-20260919-03`。
+2. **周二 12:15 双刷新**: 每日 breadth cron 与周二 run_daily 同在 12:15 全宇宙刷新 alpha_os.db (首次碰撞 09-22)。写幂等 + 双双失败非致命 (均告警不中止), 但属计划内浪费 — 已建议错峰至 11:15 UTC (待批准落地; 落地时改 `deploy.py CRON_BREADTH_DAILY` + 云端 crontab)。
+3. **池热切换首次实战 = 2026-09-29** (下次轮换动作日): 检查项 — 引擎日志应出现 `Dynamic pool rotation detected` 且 FeedSync 标的随之切换; 若无该行而 pool_symbols 已变, 查 `[Engine] Pool reload failed` 留痕 (2026-09-21 新增)。
+4. **池加载失败留痕**: pool_symbols 为空时引擎保留旧池继续交易 (fail-safe) 并打日志, 不再静默; 桥接侧空池会推 Telegram。
+5. **deploy --full 已与决策对齐**: 云端 cron 全量 9 行纳入 `deploy.py CRON_MANAGED` 并逐字实测一致; 重建/重装不再静默改回 rotate, 亦不再丢失 signals/preflight 等行 (两条 sqlite3 备份行含 `$(date)` 转义风险, 维持人工安装, 已注记)。
+
+---
+
+## 五、服务管理
 
 ```bash
 # 查看状态
@@ -88,7 +142,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ---
 
-## 五、数据库
+## 六、数据库
 
 | 数据库 | 内容 | 路径 |
 |--------|------|------|
@@ -107,7 +161,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ---
 
-## 六、策略参数 (权威源: strategy_config.py)
+## 七、策略参数 (权威源: strategy_config.py)
 
 ### 标的配置
 
@@ -185,7 +239,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ---
 
-## 七、信号生成流程 (dual_mode_1h)
+## 八、信号生成流程 (dual_mode_1h)
 
 ```
 BarWatch 哨兵唤醒 (新闭合 bar RTT 级 ~100-300ms) + 10s 兜底轮询
@@ -228,7 +282,7 @@ Telegram 推送信号/开仓/平仓通知
 
 ---
 
-## 八、信号逻辑详解
+## 九、信号逻辑详解
 
 ### 模态 A: 流动性扫荡 (Liquidity Sweep)
 
@@ -253,7 +307,7 @@ Telegram 推送信号/开仓/平仓通知
 
 ---
 
-## 九、出场规则
+## 十、出场规则
 
 | 出场类型 | 触发条件 | 执行方式 |
 |----------|----------|----------|
@@ -268,7 +322,7 @@ Telegram 推送信号/开仓/平仓通知
 
 ---
 
-## 十、RegimeGate (已删除)
+## 十一、RegimeGate (已删除)
 
 OI 门控随 OI 策略全面弃用，`trading/regime_gate.py` 空壳已删除 (仓库中已不存在)。
 
@@ -276,7 +330,7 @@ dual_mode_1h 不需要门控 — 信号本身自带时序过滤 (14-16 UTC 窗�
 
 ---
 
-## 十一、部署流程
+## 十二、部署流程
 
 **首选: 一键脚本** (2026-08-23 起, 端口 2222):
 
@@ -298,7 +352,7 @@ ssh -i ~/.ssh/xnlh-new -p 2222 admin@8.219.7.110 "sudo systemctl restart xnlh-re
 
 ---
 
-## 十二、DCA 定投系统 (独立)
+## 十三、DCA 定投系统 (独立)
 
 面板地址: http://43.160.193.84:5001/ (⚠ 已随腾讯机停机; DCA 未迁移, 去留待用户拍板)
 代码目录: `dca/`
@@ -310,7 +364,7 @@ tail -50 /opt/xnlh/dca/logs/dca.log
 
 ---
 
-## 十三、数据清洗工具
+## 十四、数据清洗工具
 
 ```bash
 # 数据状态摘要
@@ -334,7 +388,7 @@ python data/data_cleaner.py all
 
 ---
 
-## 十四、Telegram 告警
+## 十五、Telegram 告警
 
 Bot: @XNLH_bot (量化报警)
 配置: `/opt/xnlh/.env` 中 `TELEGRAM_BOT_TOKEN` + `TELEGRAM_CHAT_ID`
@@ -351,7 +405,7 @@ Bot: @XNLH_bot (量化报警)
 
 ---
 
-## 十五、面板 (terminal_v6) 重构
+## 十六、面板 (terminal_v6) 重构
 
 2026-08-16/17 面板 v5 → v6 全面重构，关键改进:
 
@@ -371,7 +425,7 @@ Bot: @XNLH_bot (量化报警)
 
 ---
 
-## 十六、已知限制
+## 十七、已知限制
 
 1. 冻结参数仅覆盖夏令时数据, 11 月冬令时切换前需用冬季数据重新评估
 2. Real 阶段样本不足, 健康评分基于交易胜率而非 IC
@@ -385,7 +439,7 @@ Bot: @XNLH_bot (量化报警)
 
 ---
 
-## 十七、2026-08-24/25 运维与架构增强记录
+## 十八、2026-08-24/25 运维与架构增强记录
 
 | 增强模块 | 关键改进 | 状态 |
 |---------|---------|------|

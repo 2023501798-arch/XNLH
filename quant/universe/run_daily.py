@@ -247,8 +247,8 @@ def step45_bridge():
     """选股池 → 交易模块 桥接 (2026-08-22 验收立项; 2026-08-23 审计修复)
 
     把当前 PRODUCTION 池同步进交易配置 (等权分配, 精度三级回退解析)。
-    返回 True/False — main() 据此写轮换握手标记 (_server_rotation_guard
-    只在当日标记存在时才重启引擎装载新池)。
+    返回 True/False 仅作语义标记 (桥接失败已推 Telegram; 引擎维持旧池运行,
+    由整点热切换机制在写入成功后自动装载, 不依赖任何重启握手)。
 
     2026-08-23 审计修复:
       1. 价格提示直查 stock_perp.ohlcv (FULL 名键): 旧 market_store 路径
@@ -296,7 +296,7 @@ def step45_bridge():
         report = sync_pool(pool, prices=prices, persist=True)
         print(f"  同步 {len(pool)} 标的: added={report['added']} "
               f"removed={report['removed']}")
-        print("  引擎需在安全时段重启以装载新池 (避开 14-16UTC)")
+        print("  引擎将在下个整点周期自动热装载新池 (无需重启)")
         return True
     except Exception as e:
         print(f"  [PoolBridge] FAILED (非阻断): {type(e).__name__}: {e}")
@@ -488,28 +488,11 @@ def main():
 
     due_rotate = step4_rotate(force=force_rotate)
     if due_rotate:
-        _bridge_ok = step45_bridge()
+        step45_bridge()
     else:
-        _bridge_ok = False
-        print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge 与守卫重启标记, 生产池维持物理冻结")
+        print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge, 生产池维持物理冻结")
     step46_breadth_gate()
     step5_report()
-
-    # 2026-08-23 审计修复: 轮换握手标记 — _server_rotation_guard 只在
-    # 当日标记存在时才重启引擎装载新池; 选股管线失败/超时 → 不重启
-    # (引擎继续按旧池安全运行) 并由守卫推送 Telegram, 消灭"12:30 盲切旧池"窗。
-    if _bridge_ok:
-        try:
-            from .config import _DB_PATH as _udb
-            _conn = sqlite3.connect(_udb)
-            _conn.execute(
-                'INSERT OR REPLACE INTO kv (k, v) VALUES (?, ?)',
-                ('last_bridge_ok', datetime.now(timezone.utc).isoformat()))
-            _conn.commit()
-            _conn.close()
-            print("  轮换握手标记已写入 (kv.last_bridge_ok)")
-        except Exception as e:
-            print(f"  WARNING: 轮换握手标记写入失败 (守卫将推迟重启): {e}")
 
     print("\n" + "=" * 70)
     print("  Done!")

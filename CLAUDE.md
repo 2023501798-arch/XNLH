@@ -172,7 +172,7 @@ XNLH/
 === quant (核心交易与平台服务) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧参数哈希同步) → SYSTEM_MANUAL.md → DECISIONS.md
 改策略因子 → trading/factors/ (继承 BaseFactor 并注册至 FactorRegistry) → alpha_engine.py → engine.py
-市场门禁   → scripts/check_breadth.py (大盘 20 日线宽度门禁，按周二 12:00 UTC 节拍判定，ON 拦截新开仓，状态镜像写入 trading_log.shadow_state，引擎 run_cycle preflight 自动读取) + config/market_calendar.py (Holiday Guard 法定休市拦截)
+市场门禁   → scripts/check_breadth.py (大盘 20 日线宽度门禁同源蓝本; 生产判定由 Rust xnlh-ops breadth 每日 12:15 UTC --refresh --write 驱动, 周二 run_daily step46 同源复判+镜像; ON 拦截新开仓, 状态镜像写入 trading_log.shadow_state, 引擎 run_cycle preflight 自动读取) + config/market_calendar.py (Holiday Guard 法定休市拦截)
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ (factor_lab.py)
 数据清洗   → data/market_store.py → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (通过 /api/engine_config 与 pool_symbols 动态渲染，严禁硬编码标的与策略数值)
@@ -186,7 +186,7 @@ XNLH/
 评分体系   → quality_scorer.py (Q=6因子加权 + Trend=回归斜率 + Lifecycle=7状态)
 当日特征   → context_features.py (ATR/EMA/Vol 等 5 因子, OOS 验证后只用 ATR)
 轮换机制   → registry.py (状态机 + 滞后, momentum_score 排序)
-每日流水线 → run_daily.py (Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙 alpha_os 增量 → 评估 → 评分 → 轮换 → 桥接 → Step46 面包度判定+引擎镜像+Telegram)
+周度流水线 → run_daily.py (每周二 12:15 UTC; Step1 扫描 → Step1.5 数据保鲜 fail-closed → Step15 全宇宙 alpha_os 增量 → 评估 → 评分 → 轮换 → 桥接(写池, 引擎整点热装载) → Step46 面包度判定+引擎镜像+Telegram)
 数据保鲜   → data_refresh.py (选股前 FeedWatcher 增量拉新: hyperliquid_1h 102 标的直连 HL 官方 candleSnapshot API; assert_fresh 退市豁免, 彻底拔除币安依赖)
 看结论     → quant/universe/README.md (模块清单 + 滚动盲测 + 纯ATR基线对比)
 

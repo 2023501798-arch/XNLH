@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-20T15:10:00Z
+updated_utc: 2026-09-20T18:30:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-20 15:10 UTC
+> **最后刷新**: 2026-09-20 18:30 UTC
 
 
 ---
@@ -77,9 +77,26 @@ related:
   正式对账 `compare_rolling_rust_py.py` 100% PASS；真库扫描全程零触碰。
   切换门槛（原 PLAN-001 §5.4）: 全量标的 + **连续 2 期**目标池 100% 一致 —— **已完成单期，待 2026-09-29 轮换复核**。
   生产选股仍由 Python `run_daily` 承担（DEC-20260919-03，有意决策；Rust 侧为孪生备胎）。
+- **Rust 全链路交接审计（2026-09-21 凌晨，本地+云端只读实证）**: 逐段核验"谁写谁读/命名/时序"
+  并落章 `SYSTEM_MANUAL §四`（新章：契约表 + 命名换算 + 已知接缝）。本轮发现与处置：
+  - **deploy.py cron 与决策相悖（已修）**: `CRON_EVAL_ONLY` 仍为 `xnlh-ops rotate`，且 --full 只剔除
+    `run_daily --eval-only` —— 下次 --full 会把云端 crontab 静默改回 Rust rotate（违反 DEC-20260919-03，
+    排名制池写入与 Python 门槛制交叉），并让重建环境丢失 signals/preflight 等行。现改为 `CRON_MANAGED`
+    9 行全量 + 通配剔除，与云端 crontab **逐字实测一致**（doctor/fills/report/signals/preflight×2 补录）。
+  - **引擎池热切换补留痕 + 补测**: 池加载失败（池空）原静默保留旧池 → 新增 `[Engine] Pool reload failed`
+    日志；`pool.rs` 新增跨连接可见性测试（桥接提交 → 引擎长连接下周期读到新池 + 空池 fail-closed）。
+    cargo 全工作区 110 测试通过。
+  - **周二 12:15 双刷新（待裁决）**: 每日 breadth cron 与周二 run_daily 同分钟、双方全宇宙刷新
+    alpha_os.db（首次相遇 09-22）。写幂等、双失败均非致命（引擎信号吃内存 K 线，alpha 写失败仅记录滞后），
+    但属计划内浪费；建议 breadth 错峰至 11:15 UTC（需改 deploy.py 常量 + 云端一行 crontab）。
+  - **池热切换首次实战 = 2026-09-29**（09-22 因 14D 节流不回写池）: 检查项已入 `SYSTEM_MANUAL §4.4` ——
+    引擎日志 `Dynamic pool rotation detected` + FeedSync 标的随之切换。
+  - **文档/死代码更正**: `pool_bridge.py` 与 `run_daily.py` 的"引擎重启装载制 / 安全时段重启"表述、
+    已无读方的 `kv.last_bridge_ok` 握手写入，全部清除（现行为 = 整点热切换，无需重启）。
 - **遗留决策项（需用户裁决，承接自 HND-001 §四）**:
   - [ ] `trend` 判据是否纳入低样本豁免（当前 SAMSUNG 被 trend 拦下，周二轮换可能被淘汰）
   - [ ] 30D 评估窗口是否剔除周末（当前按自然日滚动，样本持续萎缩）
+  - [ ] breadth 每日 cron 错峰 12:15→11:15（解除与周二 run_daily 的同分钟双刷，见 `SYSTEM_MANUAL §4.4`）
 
 ---
 

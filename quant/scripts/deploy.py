@@ -145,9 +145,12 @@ FULL_DATA_UPLOADS = [
 # 2026-08-23 审计修复 (P1): ①env 前缀写法 'VAR=x cd ... && python' 只作用于
 #   cd, 后面的 python 拿不到变量 — 改为 cd 后再前缀; ②去掉 --eval-only:
 #   旧 cron 跳过 step1_scan, exchangeInfo 精度四件套与新上市标的永不更新,
-# 2026-09-18 (收敛): 选股管线轮换全面迁移至纯 Rust xnlh-ops rotate
-CRON_EVAL_ONLY = ('0 12 * * 2 cd /opt/xnlh && '
-                  'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops rotate '
+# 2026-09-19 [DEC-20260919-03]: 选股链路 (数据管线+状态机+写池) 归属 Python
+#   run_daily 全量调用; Rust rotate 撤出生产 cron (二进制保留, 仅供人工对照)。
+#   ⚠ 勿改回 xnlh-ops rotate —— 其选池为纯排名制, 与 Python 绝对门槛制不等价,
+#   会让负期望标的长期滞留生产池 (决策背景见 DECISIONS.md)。
+CRON_SELECTION = ('15 12 * * 2 cd /opt/xnlh && '
+                  '.venv/bin/python -m quant.universe.run_daily '
                   '>> /opt/xnlh/data/logs/universe.log 2>&1')
 # 2026-09-18 (收敛): 实盘巡检心跳全面迁移至纯 Rust xnlh-ops heartbeat
 # (heartbeat_real.py / _server_rotation_guard.py / _server_freshness_gate.py 均已退役删除:
@@ -157,9 +160,36 @@ CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
                   'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat '
                   '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
 # 2026-09-18 (收敛): 每日盘前面包度门禁与全市场拉新全面迁移至纯 Rust xnlh-ops breadth
+# ⚠ 周二 12:15 与 CRON_SELECTION 同分钟, 双方都会全宇宙刷新 alpha_os.db —
+#   待错峰决策后调整此处分钟 (2026-09-21 审计发现, 尚未发生实际事故)。
 CRON_BREADTH_DAILY = ('15 12 * * * cd /opt/xnlh && '
                       'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write '
                       '>> /opt/xnlh/data/logs/breadth_gate.log 2>&1')
+# 2026-09-21 审计补齐: 以下运维 cron 行此前仅存在于云端 crontab (人工安装),
+# --full 重建会丢 — 现纳入本清单, 与云端逐字对齐 (来源: 云端 crontab -l 实测)。
+CRON_DOCTOR = ('30 * * * * cd /opt/xnlh && '
+               './bin/xnlh-ops doctor '
+               '>> /opt/xnlh/data/logs/doctor.log 2>&1')
+CRON_FILLS = ('0 13 * * * cd /opt/xnlh && '
+              './bin/xnlh-ops fills --since-days 2 '
+              '>> /opt/xnlh/data/logs/fills.log 2>&1')
+CRON_REPORT = ('0 21 * * * cd /opt/xnlh && '
+               './bin/xnlh-ops report --push '
+               '>> /opt/xnlh/data/logs/report.log 2>&1')
+CRON_SIGNALS = ('10 21 * * * cd /opt/xnlh && '
+                'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops signals --push '
+                '>> /opt/xnlh/data/logs/signals.log 2>&1')
+CRON_PREFLIGHT_AM = ('45 0 * * * cd /opt/xnlh && '
+                     'XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push '
+                     '>> /opt/xnlh/data/logs/preflight.log 2>&1')
+CRON_PREFLIGHT_PM = ('45 12 * * * cd /opt/xnlh && '
+                     'XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push '
+                     '>> /opt/xnlh/data/logs/preflight.log 2>&1')
+# 注: 两条 sqlite3 .backup 备份 cron (03:00/03:10) 含 $(date +\%a) 命令替换,
+# 经 ssh 双引号透传有被本机 shell 提前展开的风险, 维持人工安装 (云端已在位)。
+CRON_MANAGED = [CRON_SELECTION, CRON_BREADTH_DAILY, CRON_HEARTBEAT,
+                CRON_DOCTOR, CRON_FILLS, CRON_REPORT, CRON_SIGNALS,
+                CRON_PREFLIGHT_AM, CRON_PREFLIGHT_PM]
 
 
 
@@ -404,18 +434,23 @@ def main():
             return 1
 
     if args.full:
-        # 幂等安装 cron; 顺带剔除旧时代僵尸行 (preflight_gate / 轮换守卫 / Python 心跳均已退役)
-        _cron_sh = ("(crontab -l 2>/dev/null | grep -vF 'run_daily --eval-only' "
-                    "| grep -vF 'systemctl restart xnlh-real' "
-                    "| grep -vF 'preflight_gate' "
-                    "| grep -vF 'heartbeat_real' "
-                    "| grep -vF '_server_rotation_guard' "
-                    "| grep -vF '_server_freshness_gate'; "
-                    "echo '" + CRON_EVAL_ONLY + "'; "
-                    "echo '" + CRON_BREADTH_DAILY + "'; "
-                    "echo '" + CRON_HEARTBEAT + "') | crontab -")
+        # 幂等安装 cron: 先剔除本清单曾管理的全部行 (xnlh-ops 全部子命令 +
+        # run_daily 全部变体) 及旧时代僵尸行, 再回写 CRON_MANAGED 全量。
+        # 不可按单条固定串剔除 —— 旧写法只删 'run_daily --eval-only' 却回写
+        # 'xnlh-ops rotate', 会在 --full 时把 Python 选股 cron 静默换成
+        # Rust rotate (违反 DEC-20260919-03), 且重建环境丢失 signals/preflight 等行。
+        _purge = ("| grep -vF 'xnlh-ops' "
+                  "| grep -vF 'run_daily' "
+                  "| grep -vF 'systemctl restart xnlh-real' "
+                  "| grep -vF 'preflight_gate' "
+                  "| grep -vF 'heartbeat_real' "
+                  "| grep -vF '_server_rotation_guard' "
+                  "| grep -vF '_server_freshness_gate' "
+                  "| grep -vF 'check_breadth.py' ")
+        _echo = '; '.join("echo '" + c + "'" for c in CRON_MANAGED)
+        _cron_sh = ("(crontab -l 2>/dev/null " + _purge + "; " + _echo + ") | crontab -")
         ok &= ssh(_cron_sh)
-        print('  [--full] cron 已安装: 周二选股管线 + 每日面包度 + 心跳每5分钟')
+        print(f'  [--full] cron 已安装 ({len(CRON_MANAGED)} 行: 选股/面包度/心跳/doctor/fills/report/signals/preflight×2)')
 
     if args.install_cron:
         print('  [cron] 检查并更新远端 crontab 任务...')
