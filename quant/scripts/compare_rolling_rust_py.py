@@ -52,6 +52,27 @@ _SNAPSHOT_PATH = None
 _RESOLVER = None
 
 
+def _get_ohlcv_db():
+    """返回 Python 蓝本**实际使用**的 OHLCV 库绝对路径 —— Rust 侧必须与之同源。
+
+    T-71 (2026-09-20): 修复「同源」假象。
+      原实现把 Rust 的 --db 硬编码为 `quant/data/alpha_os.db`，而 Python 蓝本
+      rolling_backtest 走 `quant.config.paths.get_db_path('alpha_os.db')`，
+      后者按 DATA_DIR 自动探测解析为 **`data/alpha_os.db`** —— 两者是**不同的文件**：
+
+        data/alpha_os.db        108 标的, 104 个止于 2026-09-17  ← 现役库 (Python)
+        quant/data/alpha_os.db  104 标的,  97 个止于 2026-09-12  ← 割接日快照 (Rust)
+
+      104/104 共有标的的数据终点**全部不同** (相差约 5 天)。前几期窗口落在 09-12
+      之前故两侧数据一致、结果吻合；末期窗口一旦越过 09-12，Rust 侧必然分叉。
+      这是「第 7 期分叉」的真正根因 —— 并非 bar<24 门槛或算法差异。
+
+    修法: 不再硬编码，改为调用与蓝本**同一个** get_db_path，从根上保证同源。
+    """
+    from quant.config.paths import get_db_path
+    return get_db_path('alpha_os.db')
+
+
 def _to_db_symbol(sym):
     """T-63: universe.db 存的是 HL 形式 (XYZ-SMSN), 而 K 线库 alpha_os.db 存的是
     清洁形式 (SAMSUNG / KORU / SNDK)。快照必须转成后者, 否则 Rust 侧全部匹配不到
@@ -110,10 +131,9 @@ def run_rust_rolling(mode='benchmark', daily_bucket=False, pools_path=None):
         "--days", "14",
         "--capital", "500.0",
         "--pools", pools_path,
-        # T-63: 必须与 Python 蓝本同库 —— Python rolling_backtest 读 alpha_os.db
-        # (清洁符号如 SAMSUNG/KORU)。若 Rust 改读 hyperliquid_1h.db (XYZ- 符号),
-        # 两侧 K 线数据本身不同 → 逐期收益/交易数全不一致 (曾实测单期 diff 5.85%)。
-        "--db", "quant/data/alpha_os.db",
+        # T-71: 必须与 Python 蓝本**同一个文件** —— 由 _get_ohlcv_db() 动态解析,
+        # 不再硬编码 (硬编码曾导致 Rust 读割接日快照、Python 读现役库的假同源)。
+        "--db", _get_ohlcv_db(),
         "--json"
     ]
     if daily_bucket:
