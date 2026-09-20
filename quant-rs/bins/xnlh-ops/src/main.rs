@@ -1806,9 +1806,12 @@ fn run_score(
 
         // Quality Trend: 最近 5 次历史 quality_score + 当前, 线性回归斜率
         let hist: Vec<f64> = {
-            // ★ 必须复刻 Python db.get_score_history: **没有** eval_date < 过滤
-            //   (当天已存在的行也会被计入历史), 多加这个条件会让趋势斜率完全不同
-            //   (实测 XYZ-AAOI rust=-3.31 vs py=2.12, 符号都反了)
+            // ★ 必须复刻 Python db.get_score_history: **没有** eval_date < 过滤。
+            //   Python 是 `WHERE symbol=? ORDER BY eval_date DESC LIMIT ?` —— 当天已存在的行
+            //   也会被算进历史, 于是序列末尾会出现"当天分 + 当前分"两个相同点。
+            //   实测三种取法对照 (Python 存储值): AAPL 0.37 / AAOI 2.12 / AMAT 5.07
+            //     不过滤: 0.3800 / 2.1229 / 5.0657  ← 全部吻合
+            //     过滤  : -0.0057 / -3.0943 / 1.5000 ← 全部偏离
             let mut s = uni.prepare(
                 "SELECT quality_score FROM asset_scores WHERE symbol=?1 \
                  ORDER BY eval_date DESC LIMIT 5",
@@ -1994,7 +1997,13 @@ fn calc_confidence(n_trades: i64, pf: f64) -> (f64, String) {
     ((c * 100.0).round() / 100.0, reason)
 }
 
-/// 加载某标的的 (ts_ms, close) 序列
+/// 加载某标的的 (ts_ms, close) 序列 —— **不做 ts 去重**
+///
+/// Python `_calc_correlation._get_sym_rows` 直接按候选名查库后 `ORDER BY ts` 返回,
+/// 而库里同一标的常以 `XYZ-XXX` 与 `XXX` 两种名字各存一份 → **ts 序列天然含重复**。
+/// Python 后续 `set_index('ts')` + `join(how='inner')` 在重复索引上会产生笛卡尔积,
+/// 这与"先去重再算"的结果不同 (实测 XYZ-AAOI: 去重 0.619 vs Python 0.470)。
+/// 要与 Python 对齐就必须原样保留重复项。
 fn load_close_series(conn: &Connection, sym: &str) -> Result<Vec<(i64, f64)>> {
     let cands = symbol_candidates(sym);
     let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
@@ -2012,9 +2021,7 @@ fn load_close_series(conn: &Connection, sym: &str) -> Result<Vec<(i64, f64)>> {
     for r in rows {
         let (ts, c) = r?;
         if let Some(dt) = parse_bar_ts(&ts) {
-            if v.last().map(|x: &(i64, f64)| x.0 == dt.timestamp_millis()).unwrap_or(false) {
-                v.pop();
-            }
+            // 不去重: 复刻 Python 的原始序列 (见函数文档)
             v.push((dt.timestamp_millis(), c));
         }
     }
@@ -2035,13 +2042,25 @@ fn pct_change(series: &[(i64, f64)]) -> Vec<(i64, f64)> {
 /// 按 ts 内连接后求 Pearson 相关 (对齐 Python inner join + dropna)
 fn pearson_on_common(a: &[(i64, f64)], b: &[(i64, f64)]) -> Option<f64> {
     use std::collections::HashMap;
-    let bm: HashMap<i64, f64> = b.iter().copied().collect();
+    // 按 ts 分组但**保留重复** → 复刻 pandas 在重复索引上 join 的笛卡尔积行为
+    let mut am: HashMap<i64, Vec<f64>> = HashMap::new();
+    for (ts, r) in a {
+        am.entry(*ts).or_default().push(*r);
+    }
+    let mut bm: HashMap<i64, Vec<f64>> = HashMap::new();
+    for (ts, r) in b {
+        bm.entry(*ts).or_default().push(*r);
+    }
     let mut xs = Vec::new();
     let mut ys = Vec::new();
-    for (ts, r) in a {
-        if let Some(&r2) = bm.get(ts) {
-            xs.push(*r);
-            ys.push(r2);
+    for (ts, av) in &am {
+        if let Some(bv) = bm.get(ts) {
+            for x in av {
+                for y in bv {
+                    xs.push(*x);
+                    ys.push(*y);
+                }
+            }
         }
     }
     if xs.len() < 10 {

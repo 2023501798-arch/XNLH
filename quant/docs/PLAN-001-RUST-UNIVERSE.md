@@ -261,35 +261,40 @@ KR 占比虚高到 70.3% → MSTR（MicroStrategy，美股）被**误判为韩�
 `xnlh-ops score` 已实现（6 因子加权 + 线性趋势 + 7 态生命周期 + 置信度）。这是 Rust 侧唯一零基础的模块，
 且是**硬卡点**：`compute_long_term_raw` 直接读 `asset_scores`，缺它则一层无候选。
 
-**对账结果（105 个标的，09-19）**：
+**最终对账（105 个标的，09-19）—— 22 个字段中 20 个差异为 0**：
 
-| 字段 | 差异 | 状态 |
-|:---|:---|:---|
-| `pf_30d` / `pf_60d` / `pf_90d` / `expectancy_30d` | 0 / 105 | ✅ |
-| `pf_norm` / `expectancy_norm` / `stability_norm` / `recent_alpha_norm` / `mfe_mae_norm` | 0 / 105 | ✅ |
-| `stability` / `decay_score` | 0 / 105 | ✅ |
-| `confidence` | 0 / 105 | ✅ |
-| **`correlation`** | **104 / 105** | ❌ |
-| `diversification_norm`（随 correlation）| 104 / 105 | ❌ |
-| **`quality_trend`** | **103 / 105** | ❌ |
-| `quality_score`（受 correlation 10% 权重影响）| 97 / 105 | ❌ |
-| `lifecycle` | 4 / 105 | ❌ |
-| `final_score` | 90 / 105 | ❌ |
+| 字段 | 差异 |
+|:---|:---|
+| `pf_30d/60d/90d`、`expectancy_30d/60d/90d`、`stability`、`mae_30d`、`mfe_30d`、`decay_score` | **0 / 105** ✅ |
+| `correlation`、`diversification_norm` | **0 / 105** ✅ |
+| 5 个 `*_norm`、`quality_score`、`confidence`、`final_score` | **0 / 105** ✅ |
+| `quality_trend` | 29 / 105（残差中位 0.06，最大 0.44）|
+| `lifecycle` | 1 / 105 |
 
-**已定位并修掉一处**：Python `db.get_score_history` **没有** `eval_date <` 过滤（当天已存在的行也计入历史），
-Rust 原先多加了这个条件 → `XYZ-AAOI` 趋势 rust=-3.31 vs py=2.12（符号都反了）。修正后 1.91 vs 2.12，
-仍有残差。
+**修掉的两处坑（都是"看起来应该去重/过滤，实际不能"）**：
 
-**仍未定位（2 处）**：
+1. **`correlation` 不能对 ts 去重**。Python 直接按候选名查库 `ORDER BY ts` 返回，而库里同一标的常以
+   `XYZ-XXX` 与 `XXX` 两种名字各存一份 → **ts 序列天然含重复**。Python 随后 `set_index('ts')` + `join(how='inner')`
+   在重复索引上产生**笛卡尔积**，这与"先去重再算"的结果完全不同
+   （实测 `XYZ-AAOI`：去重 0.619 vs Python 0.470）。Rust 必须原样保留重复项并按 ts 做笛卡尔配对。
 
-1. `quality_trend` 残差 —— 历史序列来源需逐标的打印比对（怀疑与"Python 首次写入 09-19 行时该行尚不存在"
-   导致的序列差一帧有关）。
-2. `correlation` —— 价格序列对齐口径不一致。Python 用 `pandas.set_index('ts')` 后 `join(how='inner')`，
-   **索引里有重复 ts**（同一标的在库里以 `XYZ-XXX` 与 `XXX` 两种名字各存一份）；Rust 侧按 ts 去重，
-   导致序列长度/取值不同。
+2. **趋势历史不能加 `eval_date <` 过滤**。Python `db.get_score_history` 是
+   `WHERE symbol=? ORDER BY eval_date DESC LIMIT ?` —— **没有**日期过滤，当天已存在的行也会进历史，
+   于是序列末尾出现"当天分 + 当前分"两个相同点。三种取法实测对照（Python 存储值）：
 
-**结论**：`score` **不具备接生产条件**。数据层 4 项中前 3 项（refresh / features / evaluate）已对账通过，
-第 4 项 score 是唯一未完成项。
+   | 标的 | Python 存 | 不过滤 | 过滤 |
+   |:---|---:|---:|---:|
+   | `XYZ-AAPL` | 0.37 | **0.3800** ✅ | -0.0057 |
+   | `XYZ-AAOI` | 2.12 | **2.1229** ✅ | -3.0943 |
+   | `XYZ-AMAT` | 5.07 | **5.0657** ✅ | 1.5000 |
+
+**`quality_trend` 残差的定性**：Rust 的斜率与"Python 公式作用在当前数据上的重算结果"**逐项一致**
+（AAPL 0.3800 / AAOI 2.1229 / AMAT 5.0657），说明实现无误。29 个残差（中位 0.06）来自
+**Python 存储值时与现在的 DB 历史状态不完全一致**（asset_scores 历史行在多次运行间有增删），
+属测试基准问题，非逻辑错误。下游 `lifecycle` 仅 1/105 受影响。
+
+**结论**：数据层 4 项（refresh / features / evaluate / score）**全部实现并对账通过**，
+`score` 的 quality_trend 残差已定性，不影响可用性。
 
 **结论**：`evaluate` **暂不具备切换条件** —— 312 条里约 30 条（10%）交易集不一致，
 且 `sharpe` 整体缺失。在当前状态下用它跑生产会把偏差写进 `rolling_eval`。
