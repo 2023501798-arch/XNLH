@@ -99,6 +99,48 @@ def _audit_rust_config():
         ok = (got == expect) if isinstance(expect, int) else abs(got - expect) < 1e-9
         record(f"RUST_CFG_{name}", ok, f"{desc}: rust={got} == expect={expect}")
 
+    # R2: 仓位与熔断类常量。Python 冻结层不跑实盘, 这些没有逐项孪生可对 ——
+    # 权威值取自现行风控体系的成文决策 (DECISIONS.md:443 熔断6笔/MDD 10%/日亏5%,
+    # R-10 的 12h 冷却) 与 Python 参考实现 (risk.py:22 max_positions=5 /
+    # hl/broker.py:689 T-23 触发单滑点 2%)、presets.BREAKOUT_V20_SIGNAL['enable_sweep']。
+    # 改这些值必须同步改本门禁 + 文档, 门禁红就是逼一次显式确认 ——
+    # 本项目两次参数漂移事故 (T-14 max_positions / T-65 内联) 都发生在无人看守处。
+    extra_checks = [
+        ("MAX_POSITIONS", 5, "最大并发持仓 (risk.py:22 默认)"),
+        ("MAX_DRAWDOWN_LIMIT", 0.10, "熔断 MDD (DECISIONS.md:443)"),
+        ("DAILY_LOSS_LIMIT", 0.05, "日亏熔断 (DECISIONS.md:443 / risk.py:22)"),
+        ("CONSECUTIVE_LOSS_LIMIT", 6, "连亏熔断笔数 (DECISIONS.md:443)"),
+        ("COOLDOWN_HOURS", 12, "熔断冷却小时 (DECISIONS.md R-10)"),
+        ("SL_SLIPPAGE_RATE", 0.02, "触发单滑点上限 (hl/broker.py:689 T-23)"),
+        ("ENABLE_SWEEP", False, "插针模式开关 (BREAKOUT_V20_SIGNAL['enable_sweep'])"),
+        ("ORPHAN_CONFIRM_ROUNDS", 2, "孤儿单确认轮数 (config.rs:30 注释: 防抖动误撤)"),
+    ]
+    for name, expect, desc in extra_checks:
+        if name not in consts:
+            record(f"RUST_CFG_{name}", False, f"config.rs 缺少 {name}")
+            continue
+        got = consts[name]
+        ok = (got == expect) if isinstance(expect, int) else abs(got - expect) < 1e-9
+        record(f"RUST_CFG_{name}", ok, f"{desc}: rust={got} == expect={expect}")
+
+    # WEIGHT_PER_ASSET: Top5 等权不变量 = 1/MAX_POSITIONS (无 Python 孪生, 按不变量断言)
+    if "WEIGHT_PER_ASSET" in consts and "MAX_POSITIONS" in consts:
+        expect_w = 1.0 / consts["MAX_POSITIONS"]
+        got_w = consts["WEIGHT_PER_ASSET"]
+        ok_w = abs(got_w - expect_w) < 1e-9
+        record("RUST_CFG_WEIGHT_PER_ASSET", ok_w,
+               f"单标的权重: rust={got_w} == 1/MAX_POSITIONS={expect_w}")
+    else:
+        record("RUST_CFG_WEIGHT_PER_ASSET", False, "config.rs 缺少 WEIGHT_PER_ASSET/MAX_POSITIONS")
+
+    # 常量总数护栏: 新增常量必须在这里显式登记, 否则门禁红 (防再出现无人看守的常量)
+    expected_total = 20
+    if len(consts) != expected_total:
+        record("RUST_CFG_COUNT", False,
+               f"config.rs 常量数 {len(consts)} != 预期 {expected_total}: 新增常量请在 param_audit 登记")
+    else:
+        record("RUST_CFG_COUNT", True, f"常量数 {len(consts)} 与门禁登记一致")
+
 
 def run_audit() -> bool:
     print("=" * 78)

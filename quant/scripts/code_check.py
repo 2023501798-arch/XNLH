@@ -131,7 +131,13 @@ def check_data():
     if not os.path.exists(a_db):
         record('DATA', False, 'alpha_os.db 不存在')
         return
-    n_t = _q(a_db, "SELECT COUNT(*) FROM ohlcv_1h WHERE ts LIKE '%T%'")[0][0]
+    # 0 字节/损坏库也要走 FAIL 分支而不是把 code_check 炸掉 (此前 OperationalError
+    # 直接抛异常终止整个门禁流程 —— 一个数据门禁不该有让全部门禁瘫痪的能力)
+    try:
+        n_t = _q(a_db, "SELECT COUNT(*) FROM ohlcv_1h WHERE ts LIKE '%T%'")[0][0]
+    except sqlite3.Error as e:
+        record('DATA', False, f'alpha_os.db 不可用 ({e}); 0 字节或损坏')
+        return
     if n_t:
         problems.append(f'{n_t} 条 T 格式残留')
     dup = _q(a_db, "SELECT COUNT(*) FROM (SELECT ts,symbol,COUNT(*) n FROM ohlcv_1h GROUP BY ts,symbol HAVING n>1)")[0][0]
