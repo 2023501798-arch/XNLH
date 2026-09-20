@@ -1,0 +1,119 @@
+---
+doc_id: PLAN-001
+title: 选股链路 Rust 化方案（数据管线补齐 + 双端对账门禁）
+type: plan
+status: active
+owner: quant-team
+created_utc: 2026-09-20
+updated_utc: 2026-09-20
+supersedes: null
+related:
+  - MAP-001
+  - DEC-001
+  - RUN-001
+  - MET-001
+---
+
+# 选股链路 Rust 化方案
+
+> 本文只描述**结构性事实与工程方案**，不含任何运行时账本数据（净值/持仓/池成员一律从巡检工具拉取）。
+
+## 1. 背景与结论
+
+Rust 侧 `quant-rs/crates/universe-engine/` 自立项起就定位为"Python 选股的等价实现"，**决策层已完成且与 Python 逐字对齐**（打分公式、百分位口径、状态机转移均有对账记录）。
+
+但 2026-09-19 深度审计确认：**Rust 只实现了"决策"，没有实现"数据"** —— 它计算所需的三张输入表（`rolling_eval` / `asset_scores` / `context_features`）全部由 Python 写入，Rust 一张都不写。
+
+后果是典型的**静默失效**：算法对得上，但输入是上一次评估留下的旧数据。这类缺陷不报错、不崩溃，日志看着正常，只是结果不生效。
+
+## 2. 两侧规模与逐环节对照
+
+| | 文件数 | 行数 |
+|:---|:--:|--:|
+| Python `quant/universe/` | 15 | 5885 |
+| Rust `quant-rs/crates/universe-engine/` | 4 | 1849 |
+
+| # | 环节 | Python | Rust 现状 |
+|:--:|:---|:---|:---|
+| ① | 拉全宇宙 1H K 线 → `hyperliquid_1h.db` | `data_refresh.py` | ❌ **无**（`xnlh-ops` 无 refresh 子命令）|
+| ② | 信号回测 → 写 `rolling_eval` | `rolling_engine.py` | ❌ **无** |
+| ③ | 质量评分 → 写 `asset_scores` | `quality_scorer.py` | ❌ **无** |
+| ④ | ATR 特征 → 写 `context_features` | `context_features.py` | ❌ **无** |
+| ⑤ | 三层打分（L_score）| `asset_score_v2.py` | ✅ `asset_score_v2.rs` |
+| ⑥ | 七态状态机 + 轮换 | `registry.py` | ✅ `registry.rs` |
+| ⑦ | 写生产池 `pool_symbols` | `pool_bridge.py` | ✅ `xnlh-ops` 内 `sync_pool_symbols` |
+| ⑧ | 标的分类 | `taxonomy.py` | ⚠️ 部分（`lib.rs` 有分类加载）|
+| ⑨ | 选股报告 | `report.py` | ❌ |
+| ⑩ | 数据库访问层 | `db.py` | ❌（直接 rusqlite）|
+| — | 研究侧滚动回测 | `rolling_backtest.py` | 不需搬（研究沙盒）|
+| — | 退役 / 对照实现 | `hyperliquid_selector.py`、`momentum_selector.py` | 不需搬 |
+
+**缺口集中在 ①②③④（数据管线）**，其余决策层已完备。
+
+`universe-engine` 目前的写入范围仅限 `symbols.state`、`state_log`、`kv.last_rotation_date` —— 不含任何指标表。
+
+## 3. 关键复用点
+
+Rust 侧已有、可直接用于回测的资产：
+
+- `signal-builder::build_breakout_opening_signal` —— **实盘在用的信号函数**
+- `universe-engine::atr_pct` / `momentum` / `efficiency_ratio` / `zero_vol_ratio`
+- `universe-engine::percentile_ranks`
+- `hl-client` 的 K 线拉取接口
+
+**用实盘信号函数做回测，天然满足"回测与实盘信号同源"铁律** —— 这比现状更稳：现状是 Python 回测用 Python 版信号、实盘用 Rust 版信号，两套实现。
+
+## 4. 方案（四阶段）
+
+### Phase 0 —— 双端对账工具（前置，决定方案可行性）
+
+新增 `xnlh-ops universe-parity`：Rust 与 Python 同时计算，逐标的逐窗口比对 `expectancy / pf / trades / signal_count`。
+
+**这是硬前置。** 因为必须回答一个问题：**Rust 版信号与 Python 版信号是否逐 BAR 同源**（此前未验证）。若不一致，应先对齐信号，而不是先搬数据层。
+
+### Phase 1 —— 补齐数据层
+
+| 新增命令 | 对应 Python | 说明 |
+|:---|:---|:---|
+| `xnlh-ops refresh` | `data_refresh.py` | 拉全宇宙 1H K 线 → `hyperliquid_1h.db`；按 `MAX(ts)` 增量；复用 `hl-client` |
+| `xnlh-ops evaluate` | `rolling_engine.py` | 回测 → 写 `rolling_eval`；复用 `build_breakout_opening_signal`；30D/60D/90D 三窗口；严格防前视 |
+| `xnlh-ops score` | `quality_scorer.py` | Q 分 + `confidence` + `lifecycle` → 写 `asset_scores` |
+| `xnlh-ops features` | `context_features.py` | ATR → 写 `context_features`；复用 `atr_pct` |
+
+### Phase 2 —— 接线
+
+`xnlh-ops rotate --full` 内部严格按序：
+
+```
+refresh → evaluate → score → features → rotate → sync_pool_symbols
+```
+
+**刷新必须在轮换之前** —— 与 `run_daily` 的步骤顺序一致。
+
+crontab 改回 Rust 驱动（`rotate` 已从生产 cron 撤下，见 `DEC-20260919-03`）。
+
+### Phase 3 —— 并行验证再切换
+
+1. 并行两期：Rust 写生产库，Python 只做校验不写池
+2. **门禁：连续 2 期目标池名单 100% 一致** 才切生产
+3. 切换后保留 Python 侧一个季度做影子对账
+
+## 5. 风险与权衡
+
+**收益**
+- 消灭"Rust 读旧表"这一静默失效类别
+- 选股与交易同语言、同二进制
+- 减少一个 Python 生产依赖
+
+**风险**
+- 工作量集中在数据层，非小改动
+- **主要风险在信号回测口径**，不在打分（打分已对账通过）
+- 当前 Python 链路运行正常，**本方案属于优化而非救火**，可从容推进
+
+## 6. 推荐
+
+**先只做 Phase 0。**
+
+理由：对账工具工作量最小，但它回答的问题决定后面是否值得投入 —— 若两端信号不一致，任何数据层移植都会把偏差固化进去。
+
+Phase 0 通过后，再按 Phase 1 → 2 → 3 推进，每阶段独立验收，不合并发布。
