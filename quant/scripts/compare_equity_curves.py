@@ -38,7 +38,12 @@ from quant.backtest.presets import BREAKOUT_V20           # noqa: E402
 from quant.trading.signal_builder import build_breakout_opening_signal  # noqa: E402
 from quant.universe.rolling_backtest import load_ohlcv    # noqa: E402
 
-_DEFAULT_DB = os.path.join(_QUANT_DIR, 'data', 'alpha_os.db')
+# 数据目录以 config.paths 单一事实源为准 —— 旧回退 quant/data/ 在数据迁移后指向空壳,
+# 且 sqlite 连接会静默重建 0 字节桩 (2026-09-21 修复, 与 code_check/verify_integration 同款)
+try:
+    from config.paths import DB_ALPHA_OS as _DEFAULT_DB
+except Exception:
+    _DEFAULT_DB = os.path.join(_PROJECT_DIR, 'data', 'alpha_os.db')
 _RUST_BIN = os.path.join(_PROJECT_DIR, 'quant-rs', 'target', 'release', 'backtest-cli')
 
 
@@ -96,17 +101,21 @@ def run_python_curve(conn, sym):
     return d.index, np.asarray(eq, dtype=float), sig, slp
 
 
-def run_rust_curves(symbols):
+def run_rust_curves(symbols, db_path=None):
     """调 backtest-cli 导出权益曲线, 返回 {symbol: (timestamps, eq)}。
 
     ⚠ 必须显式传全套参数: CLI 的 `--pos-size` 默认是 **0.20** (= 1/pool_size),
     而 Python 蓝本 `presets.BREAKOUT_V20` 用 **1.0** (单标的满仓, 组合权重在
     组合层处理)。若不传, 两侧单标的 eq 曲线会直接差 **5 倍** —— 实测同一根 bar
     Python 跌 2.4764% / Rust 跌 0.4953%, 比值精确 5.0000 (= pool_size)。
+
+    ⚠ 同样必须显式传 `--db-path`: 此前遗漏导致两侧读不同库 (CLI 落到旧路径空壳),
+    表现为"两侧均无数据"的假跳过 —— 2026-09-21 修复。
     """
     cfg = BREAKOUT_V20
     out_path = os.path.join(tempfile.gettempdir(), 'xnlh_rust_equity_dump.json')
     cmd = [_RUST_BIN, '--symbols', ','.join(symbols),
+           '--db-path', db_path or _DEFAULT_DB,
            '--pos-size', str(cfg['pos_size']),
            '--leverage', str(cfg['leverage']),
            '--fixed-sl', str(cfg['fixed_sl']),
@@ -141,13 +150,13 @@ def compare_one(sym, conn, rust_curves, context=2, tol=1e-9):
     parsed = run_python_curve(conn, sym)
     if parsed[1] is None:
         print('  ⚠ Python 侧数据不足或缺信号, 跳过')
-        return False
+        return None
     py_idx, py_eq, py_sig, py_slp = parsed
 
     rs = rust_curves.get(sym)
     if rs is None:
         print('  ⚠ Rust 侧无该标的序列, 跳过')
-        return False
+        return None
     _rs_idx, rs_eq, rs_sig, rs_slp = rs
 
     print(f'  Python bars = {len(py_eq):6d}   |   Rust bars = {len(rs_eq):6d}')
@@ -235,23 +244,36 @@ def main():
 
     print(f'K 线库: {args.db}')
     print(f'标的:   {", ".join(syms)}')
+    if not os.path.exists(args.db):
+        print(f'❌ K 线库不存在: {args.db} (拒绝静默建空库, 请显式传 --db)')
+        sys.exit(1)
     print('正在导出 Rust 权益曲线 ...')
-    rust_curves = run_rust_curves(syms)
+    rust_curves = run_rust_curves(syms, args.db)
 
     conn = sqlite3.connect(args.db)
     ok_all = True
+    skipped = 0
     try:
         for sym in syms:
-            if not compare_one(sym, conn, rust_curves, args.context, args.tol):
+            r = compare_one(sym, conn, rust_curves, args.context, args.tol)
+            if r is None:
+                skipped += 1
+            elif not r:
                 ok_all = False
     finally:
         conn.close()
 
     print('\n' + '=' * 92)
-    print('  ✅ 全部标的逐 bar 权益曲线一致' if ok_all
-          else '  ❌ 存在逐 bar 偏差 (详见上方首根偏差定位)')
+    if not ok_all:
+        print('  ❌ 存在逐 bar 偏差 (详见上方首根偏差定位)')
+        sys.exit(1)
+    if skipped == len(syms):
+        print('  ⚠ 全部标的无可比对数据 (库/标的缺失或信号为空) — 未构成对账结论')
+        sys.exit(2)
+    print('  ✅ 全部标的逐 bar 权益曲线一致'
+          + (f' ({skipped} 个标的因数据不足跳过)' if skipped else ''))
     print('=' * 92)
-    sys.exit(0 if ok_all else 1)
+    sys.exit(0)
 
 
 if __name__ == '__main__':
