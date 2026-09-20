@@ -204,7 +204,7 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
 
     # 取最近的 30D rolling_eval (严格 < T, 防前视)
     rows = conn.execute('''
-        SELECT window, expectancy, pf
+        SELECT window, expectancy, pf, trades
         FROM rolling_eval
         WHERE symbol=? AND window='30D' AND eval_date < ?
         ORDER BY eval_date DESC
@@ -213,9 +213,11 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
 
     exp_30d = None
     pf_30d = None
+    trades_30d = None
     for r in rows:
         exp_30d = float(r['expectancy']) if r['expectancy'] is not None else None
         pf_30d = float(r['pf']) if r['pf'] is not None else None
+        trades_30d = int(r['trades']) if r['trades'] is not None else None
 
     # Trend: 历史 30D expectancy 序列斜率 (用最近 5 次, 不是最早 5 次)
     hist_rows = conn.execute('''
@@ -248,10 +250,22 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
         }
 
     reasons = []
-    if exp_30d < thresholds['min_exp_30d']:
-        reasons.append(f"exp_30d={exp_30d:.3f}<{thresholds['min_exp_30d']}")
-    if pf_30d < thresholds['min_pf_30d']:
-        reasons.append(f"pf_30d={pf_30d:.2f}<{thresholds['min_pf_30d']}")
+    # T-74 (2026-09-20): 30D 交易笔数不足时, exp/pf 是统计噪声而非标的真实劣化,
+    # **不得用作淘汰判据** —— 否则 6~7 笔里输两把就把标的判死。
+    # 实测: KORU 2026-09-19 T=8 / 胜率 25% / exp=-1.00%; SAMSUNG T=7 / exp=-0.10%。
+    # 成因: 09-15 Mode A(插针)退役后信号数腰斩, 窗口内交易数由 ~20 笔降至 ~7 笔;
+    #       且窗口按自然日滚动, 周末无新交易补入会进一步萎缩样本。
+    # 注意: 样本不足时**不写入 reasons**(reasons 非空即判 FAIL), 仅作备注输出。
+    min_trades = thresholds.get('min_trades_30d', 0)
+    low_sample = (trades_30d is not None and min_trades > 0 and trades_30d < min_trades)
+    if low_sample:
+        note = f"[LOW_SAMPLE trades_30d={trades_30d}<{min_trades}: exp/pf 判据豁免]"
+    else:
+        note = ""
+        if exp_30d < thresholds['min_exp_30d']:
+            reasons.append(f"exp_30d={exp_30d:.3f}<{thresholds['min_exp_30d']}")
+        if pf_30d < thresholds['min_pf_30d']:
+            reasons.append(f"pf_30d={pf_30d:.2f}<{thresholds['min_pf_30d']}")
     if trend < thresholds['max_decay_trend']:
         reasons.append(f"trend={trend:.4f}<{thresholds['max_decay_trend']}")
 
@@ -262,13 +276,18 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
             reasons.append(f"vol_pctile={sym_vol_pct:.1f}<{min_vol_pctile} (流动性不足)")
 
     passed = len(reasons) == 0
-    reason_str = "PASS" if passed else "FAIL: " + "; ".join(reasons)
+    if passed:
+        reason_str = ("PASS " + note).strip()
+    else:
+        reason_str = "FAIL: " + "; ".join(reasons) + ("  " + note if note else "")
 
     return {
         'pass': passed,
         'exp_30d': round(exp_30d, 4),
         'pf_30d': round(pf_30d, 3),
         'trend': round(trend, 4),
+        'trades_30d': trades_30d,          # T-74: 样本量可观测, 便于判断期望是否可信
+        'low_sample': low_sample,          # T-74: True = exp/pf 判据已豁免
         'reason': reason_str,
     }
 
