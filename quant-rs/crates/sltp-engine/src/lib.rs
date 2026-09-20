@@ -666,7 +666,8 @@ impl RustSLTPEngine {
         };
 
         let final_eq = eq_curve.last().copied().unwrap_or(1.0);
-        let total_return_pct = (final_eq - 1.0) * 100.0;
+        let total_ret = final_eq - 1.0;
+        let total_return_pct = total_ret * 100.0;
 
         // 计算最大回撤 (MDD)
         let mut peak = 1.0f64;
@@ -681,6 +682,39 @@ impl RustSLTPEngine {
             }
         }
 
+        // === Sharpe ===
+        // 与 Python quant/backtest/engine.py 同口径:
+        //   ann_ret = (1 + total_ret) ** (bars_per_year / n_bars) - 1
+        //   vol     = std(ln(eq_t / eq_{t-1}), ddof=1) * sqrt(bars_per_year)
+        //   sharpe  = (ann_ret - 0.02) / vol          (2% 无风险利率)
+        // 注: pandas Series.std() 默认 ddof=1 (样本标准差), 与 numpy.std(ddof=0) 不同。
+        let n_bars = eq_curve.len();
+        let ann_ret = if n_bars > 0 && total_ret > -1.0 {
+            (1.0 + total_ret).powf(self.config.bars_per_year / n_bars as f64) - 1.0
+        } else {
+            -1.0
+        };
+        let mut log_rets: Vec<f64> = Vec::with_capacity(n_bars.saturating_sub(1));
+        for i in 1..n_bars {
+            let prev = eq_curve[i - 1];
+            let cur = eq_curve[i];
+            if prev > 0.0 && cur > 0.0 {
+                log_rets.push((cur / prev).ln());
+            }
+        }
+        let vol = if log_rets.len() > 1 {
+            let mean = log_rets.iter().sum::<f64>() / log_rets.len() as f64;
+            let var = log_rets
+                .iter()
+                .map(|x| (x - mean).powi(2))
+                .sum::<f64>()
+                / (log_rets.len() - 1) as f64; // ddof=1, 对齐 pandas
+            var.sqrt() * self.config.bars_per_year.sqrt()
+        } else {
+            0.0
+        };
+        let sharpe = if vol > 0.0 { (ann_ret - 0.02) / vol } else { 0.0 };
+
         BacktestStats {
             total_trades,
             win_trades,
@@ -689,7 +723,7 @@ impl RustSLTPEngine {
             profit_factor,
             total_return_pct,
             max_drawdown_pct: mdd * 100.0,
-            sharpe_ratio: 0.0,
+            sharpe_ratio: sharpe,
         }
     }
 

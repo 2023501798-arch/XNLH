@@ -216,14 +216,45 @@ Rust 直接落到默认 **US**。交易时段与入场小时完全不同（KR �
 
 回归确认：原先一致的 5 个标的（SNDK/SMSN/ARM/NBIS/KORU）修复后**仍全部 0 分歧**，无回归。
 
-**剩余未闭合（2 项）**：
+### 剩余 2 项已修复（2026-09-20）
 
-1. **`sharpe` 312/312 仍不一致** —— Rust `BacktestStats.sharpe_ratio` **恒为 0.0**（未实现）。
-   需按 Python 口径补算。
-2. **`XYZ-MSTR` 3 个窗口仍有差异** —— `signal_count` rust=36/66/90 vs py=39/78/108。
-   原因未查明（与 CXMT/GIGADEV 的时段问题不同，MSTR 是美股标的）。
+**① `sharpe`（Rust 侧补实现）**
 
-**结论**：`evaluate` **仍不具备切换条件**（sharpe 整体缺失 + MSTR 未闭合）。
+Python 口径（`quant/backtest/engine.py`）：
+
+```
+ann_ret = (1 + total_ret) ** (bars_per_year / n_bars) - 1
+vol     = std(ln(eq_t / eq_{t-1}), ddof=1) * sqrt(bars_per_year)
+sharpe  = (ann_ret - 0.02) / vol
+```
+
+⚠️ 坑：`pandas Series.std()` 默认 **ddof=1**（样本标准差），与 `numpy.std()` 的 ddof=0 不同。
+Rust 原先 `sharpe_ratio: 0.0` 硬编码，现按上式实算。
+
+**② `XYZ-MSTR`（Python 侧 bug 修复）**
+
+`config/session_detect.detect_by_volume` 的 SQL 用了 `symbol LIKE '%MSTR%'` ——
+**实测命中 `HMSTR`（5003 根）**，其成交量被算进 MSTR 的时段指纹，
+KR 占比虚高到 70.3% → MSTR（MicroStrategy，美股）被**误判为韩股**，用韩盘时段（入场 1-3 点）生成信号。
+
+修复：`LIKE '%…%'` → 精确匹配 `symbol IN (base, 'XYZ-'+base, base+'USDT')`，
+与 Rust `symbol_builder::symbol_candidates` 的候选一致。
+
+**这次是 Python 错、Rust 对** —— 修复前 Rust 已正确判为美股。
+
+### evaluate 最终对账（两侧都跑新的，直接比对）
+
+| 项 | 结果 |
+|:---|:---|
+| 可比记录 | 15（5 标的 × 3 窗口）|
+| `trades` / `signal_count` | **差异 0** |
+| `pf` / `expectancy` / `win_rate` / `mdd` / `total_return` / `sharpe` | **差异 0** |
+
+**结论：evaluate 与 Python 同源 ✅** —— 之前 312 条里 30 条不一致的根因（时段分类分叉）已闭合，
+`sharpe` 与 `MSTR` 两处残留亦已修复。
+
+**仍未切换生产**：本次验证仅覆盖 5 个标的样本。按 PLAN-001 的门禁，
+需**全量标的 + 连续 2 期目标池名单 100% 一致**才切。
 
 **结论**：`evaluate` **暂不具备切换条件** —— 312 条里约 30 条（10%）交易集不一致，
 且 `sharpe` 整体缺失。在当前状态下用它跑生产会把偏差写进 `rolling_eval`。

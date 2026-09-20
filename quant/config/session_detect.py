@@ -89,12 +89,16 @@ def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
             rows = []
             if 'ohlcv_1h' in tables:
                 since_str = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime('%Y-%m-%d %H:%M:%S')
+                # 2026-09-20 修复: 原 `symbol LIKE '%{base}%'` 会把**包含该子串的其他标的**
+                #   一并算进成交量指纹 —— 实测 MSTR 命中 HMSTR(5003 根), 污染后 KR 占比 70.3%,
+                #   导致 MSTR(MicroStrategy, 美股)被误判为韩股, 用韩盘时段(入场 1-3 点)生成信号。
+                #   改为精确匹配已知写法, 与 Rust signal_builder::symbol_candidates 的候选一致。
                 rows = conn.execute(
                     "SELECT CAST(strftime('%H', ts) AS INT) AS h, "
                     "SUM(volume) AS v FROM ohlcv_1h "
-                    "WHERE (symbol = ? OR symbol = ? OR symbol LIKE ?) AND ts >= ? "
+                    "WHERE symbol IN (?, ?, ?) AND ts >= ? "
                     "GROUP BY h",
-                    (base_symbol, f'XYZ-{base_symbol}', f'%{base_symbol}%', since_str)
+                    (base_symbol, f'XYZ-{base_symbol}', f'{base_symbol}USDT', since_str)
                 ).fetchall()
             elif 'ohlcv' in tables:
                 # 兼容旧库与单测夹具
