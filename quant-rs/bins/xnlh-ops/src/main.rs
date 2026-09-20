@@ -105,6 +105,19 @@ enum Commands {
         /// universe.db 路径 (可选, 默认自动探测)
         #[arg(long)]
         db_universe: Option<PathBuf>,
+
+        /// trading_log.db 路径 (写生产池用; 可选, 默认自动探测)
+        #[arg(long)]
+        db_trading: Option<PathBuf>,
+
+        /// K 线库路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// 完整链路: 依次跑 refresh → evaluate → score → features, 最后再 rotate + 写池。
+        /// 不带的场合只做轮换决策 (沿用库内已有的指标)。
+        #[arg(long)]
+        full: bool,
     },
     /// 列出交易所上的全部挂单; 加 --execute 才真撤 (紧急清场用)
     CancelAll {
@@ -2189,7 +2202,52 @@ fn sync_pool_symbols(
     Ok(())
 }
 
-fn run_rotate(date_opt: Option<String>, force: bool, db_universe_opt: Option<PathBuf>) -> Result<()> {
+/// Phase 2: 轮换决策 (+ 可选全链)
+///
+/// `--full` 时严格按 Python `run_daily` 的步骤顺序先补数据再轮换:
+///   refresh(拉K线) → evaluate(回测→rolling_eval) → score(评分→asset_scores)
+///   → features(ATR→context_features) → rotate(状态机+轮换) → 写池
+///
+/// 顺序不可颠倒: score 依赖 evaluate 的 rolling_eval;
+/// rotate 依赖 asset_scores(一层) 与 context_features(三层链式重排)。
+async fn run_rotate(
+    date_opt: Option<String>,
+    force: bool,
+    db_universe_opt: Option<PathBuf>,
+    db_trading_opt: Option<PathBuf>,
+    db_opt: Option<PathBuf>,
+    full: bool,
+) -> Result<()> {
+    if full {
+        let eval_date = match date_opt.clone() {
+            Some(d) => d,
+            None => Utc::now().format("%Y-%m-%d").to_string(),
+        };
+        let kline_db = match db_opt.clone() {
+            Some(p) => p,
+            None => detect_data_dir().join("hyperliquid_1h.db"),
+        };
+        let uni_db = db_universe_opt.clone().unwrap_or_else(|| {
+            let p1 = PathBuf::from("quant/universe/universe.db");
+            if p1.exists() {
+                p1
+            } else {
+                detect_data_dir().join("universe.db")
+            }
+        });
+        println!("[Rotate --full] eval_date={}", eval_date);
+        println!("  步骤 1/5 refresh  (K线 → {})", kline_db.display());
+        let (n_new, failed) = refresh::refresh_alpha_os(&kline_db, None, true).await?;
+        println!("  步骤 1/5 refresh  新增 {} 根, 失败 {} 个标的", n_new, failed.len());
+        println!("  步骤 2/5 evaluate (→ rolling_eval)");
+        run_evaluate(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        println!("  步骤 3/5 score    (→ asset_scores)");
+        run_score(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        println!("  步骤 4/5 features (→ context_features)");
+        run_features(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        println!("  步骤 5/5 rotate");
+    }
+    // ---- 以下为轮换决策本体 (无论是否 --full 都要跑) ----
     let u_path = if let Some(p) = db_universe_opt {
         p
     } else {
@@ -2224,7 +2282,10 @@ fn run_rotate(date_opt: Option<String>, force: bool, db_universe_opt: Option<Pat
         // 关键: 引擎读池的唯一来源是 pool_symbols。此前 rotate 只更新 universe.symbols
         // 状态与 kv.last_rotation_date, **从不写 pool_symbols** → 轮换评估跑完但生产池
         // 永不生效 (14D 轮换名存实亡)。对齐 Python pool_bridge.sync_pool 补齐。
-        let trading_db = detect_data_dir().join("trading_log.db");
+        let trading_db = match db_trading_opt {
+            Some(p) => p,
+            None => detect_data_dir().join("trading_log.db"),
+        };
         let mut tconn = Connection::open(&trading_db)
             .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
         sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
@@ -2274,8 +2335,8 @@ async fn main() -> Result<()> {
         Commands::Reconcile { limit, db_trading } => {
             run_reconcile(limit, db_trading).await?;
         }
-        Commands::Rotate { date, force, db_universe } => {
-            run_rotate(date, force, db_universe)?;
+        Commands::Rotate { date, force, db_universe, db_trading, db, full } => {
+            run_rotate(date, force, db_universe, db_trading, db, full).await?;
         }
         Commands::CancelAll { execute } => {
             run_cancel_all(execute).await?;

@@ -314,6 +314,35 @@ KR 占比虚高到 70.3% → MSTR（MicroStrategy，美股）被**误判为韩�
 另注：Python 侧 `atr_pct` 落库为 **6 位小数**，Rust 为全精度 —— 对账时需按同一精度归一，
 否则会把舍入差误判为真实差异（首次比对曾出现「104/104 全不一致」的假象）。
 
+## 5.3 Phase 2 接线（2026-09-20）—— 已完成
+
+`xnlh-ops rotate --full` 已实现，按 Python `run_daily` 的步骤顺序串起全链：
+
+```
+refresh(拉K线) → evaluate(→rolling_eval) → score(→asset_scores)
+→ features(→context_features) → rotate(状态机+轮换) → 写池(pool_symbols)
+```
+
+顺序不可颠倒：`score` 依赖 `evaluate` 的 `rolling_eval`；`rotate` 依赖
+`asset_scores`（一层）与 `context_features`（三层链式重排）。
+
+新增参数：`--full`（跑全链）、`--db-trading`（指定写池目标，便于在副本上验证）。
+
+**实测（全部写入副本，生产池未被触碰）**：
+
+| 环节 | 结果 |
+|:---|:---|
+| refresh | 新增 2909 根，208 标的 0 失败 |
+| evaluate | 104 标的 / 312 条窗口记录 |
+| score | 104 标的 |
+| features | 104 标的，跳过 15 个（数据不足）|
+| rotate | 目标池收敛一致，状态机 ✅ |
+| 写池 | 5 个标的，单事务整体重写 |
+| **副本池 vs 生产池** | **完全一致** ✅ |
+
+写出的配置样例（权重/精度正确）：
+`{"min_cost":10, "min_qty":0.01, "price_precision":4, "step_size":0.01, "weight":0.2}`
+
 ## 6. 推荐
 
 **先只做 Phase 0。**
