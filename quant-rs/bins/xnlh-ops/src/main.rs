@@ -198,6 +198,21 @@ enum Commands {
         #[arg(long)]
         out: PathBuf,
     },
+    /// Phase 1: 质量评分 → 写 asset_scores (6 因子 + 趋势 + 生命周期 + 置信度)。
+    /// 输入依赖 rolling_eval (需先跑 evaluate) 与 K 线库 (相关性用)。
+    Score {
+        /// 评估日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// hyperliquid_1h.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db: Option<PathBuf>,
+
+        /// universe.db 路径 (可选, 默认 /opt/xnlh/quant/universe/universe.db)
+        #[arg(long)]
+        db_universe: Option<PathBuf>,
+    },
     /// Phase 1: 滚动回测评估 → 写 rolling_eval (30D/60D/90D)。
     /// 输入: hyperliquid_1h.db 的 1H K 线; 信号用 signal-builder;
     /// 出场用 sltp-engine (两者均已通过对账门禁)。
@@ -1586,6 +1601,471 @@ fn run_evaluate(
     Ok(())
 }
 
+/// Phase 1: 质量评分 → 写 asset_scores
+///
+/// 与 Python `quant/universe/quality_scorer.py: compute_quality_score` 同口径:
+///   6 个因子加权 → quality_score
+///   + 线性趋势 G_t(最近 5 次历史 + 当前) → lifecycle (7 态)
+///   + confidence (交易数/覆盖天数/inf PF/单笔占比)
+///   final_score = quality_score * confidence
+///
+/// 这是 Rust 侧唯一零基础的模块 (universe-engine 里没有对应实现), 且是硬卡点:
+/// `compute_long_term_raw` 直接读 asset_scores, 缺它则一层无候选。
+fn run_score(
+    date_opt: Option<String>,
+    db_opt: Option<PathBuf>,
+    db_universe_opt: Option<PathBuf>,
+) -> Result<()> {
+    let eval_date = match date_opt {
+        Some(d) => d,
+        None => Utc::now().format("%Y-%m-%d").to_string(),
+    };
+    let kline_db = match db_opt {
+        Some(p) => p,
+        None => detect_data_dir().join("hyperliquid_1h.db"),
+    };
+    let uni_db = match db_universe_opt {
+        Some(p) => p,
+        None => PathBuf::from("/opt/xnlh/quant/universe/universe.db"),
+    };
+
+    let uni = Connection::open_with_flags(&uni_db, OpenFlags::SQLITE_OPEN_READ_WRITE)
+        .with_context(|| format!("打开 universe 库失败: {}", uni_db.display()))?;
+    uni.execute_batch(
+        "CREATE TABLE IF NOT EXISTS asset_scores (
+            symbol TEXT, eval_date TEXT,
+            pf_30d REAL, pf_60d REAL, pf_90d REAL,
+            expectancy_30d REAL, expectancy_60d REAL, expectancy_90d REAL,
+            stability REAL, mae_30d REAL, mfe_30d REAL, decay_score REAL, correlation REAL,
+            pf_norm REAL, expectancy_norm REAL, stability_norm REAL, recent_alpha_norm REAL,
+            mfe_mae_norm REAL, diversification_norm REAL,
+            quality_score REAL, quality_trend REAL, trend_scores TEXT,
+            lifecycle TEXT, lifecycle_reason TEXT, confidence REAL, confidence_reason TEXT,
+            final_score REAL, state TEXT, score_breakdown TEXT,
+            PRIMARY KEY (symbol, eval_date)
+        );",
+    )?;
+
+    let symbols: Vec<String> = {
+        let mut s = uni.prepare("SELECT symbol FROM symbols ORDER BY symbol")?;
+        let mut rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = Vec::new();
+        while let Some(r) = rows.next() {
+            if let Ok(x) = r {
+                v.push(x);
+            }
+        }
+        v
+    };
+    let prod_syms: Vec<String> = {
+        let mut s = uni.prepare("SELECT symbol FROM symbols WHERE state='PRODUCTION'")?;
+        let mut rows = s.query_map([], |r| r.get::<_, String>(0))?;
+        let mut v = Vec::new();
+        while let Some(r) = rows.next() {
+            if let Ok(x) = r {
+                v.push(x);
+            }
+        }
+        v
+    };
+
+    // 相关性需要价格序列: 预加载生产池成员的 close 序列 (按 ts 对齐用)
+    let kconn = if kline_db.exists() {
+        Some(Connection::open_with_flags(&kline_db, OpenFlags::SQLITE_OPEN_READ_ONLY)?)
+    } else {
+        None
+    };
+    let mut prod_series: Vec<Vec<(i64, f64)>> = Vec::new();
+    if let Some(ref kc) = kconn {
+        for ps in &prod_syms {
+            prod_series.push(load_close_series(kc, ps)?);
+        }
+    }
+
+    let mut n = 0usize;
+    for sym in &symbols {
+        // 取该 eval_date 的 30/60/90D 回测结果
+        let evals: Vec<(String, f64, f64, i64, f64, f64, f64)> = {
+            let mut s = uni.prepare(
+                "SELECT window, pf, expectancy, trades, mae, mfe, decay_score \
+                 FROM rolling_eval WHERE symbol=?1 AND eval_date=?2",
+            )?;
+            let mut rows = s.query_map(rusqlite::params![sym, eval_date], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, f64>(1).unwrap_or(0.0),
+                    r.get::<_, f64>(2).unwrap_or(0.0),
+                    r.get::<_, i64>(3).unwrap_or(0),
+                    r.get::<_, f64>(4).unwrap_or(0.0),
+                    r.get::<_, f64>(5).unwrap_or(0.0),
+                    r.get::<_, f64>(6).unwrap_or(0.0),
+                ))
+            })?;
+            let mut v = Vec::new();
+            while let Some(r) = rows.next() {
+                if let Ok(x) = r {
+                    v.push(x);
+                }
+            }
+            v
+        };
+        if evals.is_empty() {
+            continue;
+        }
+        let get = |w: &str| evals.iter().find(|e| e.0 == w);
+        let e30 = get("30D");
+        let pf_30 = e30.map(|e| e.1).unwrap_or(0.0);
+        let pf_60 = get("60D").map(|e| e.1).unwrap_or(0.0);
+        let pf_90 = get("90D").map(|e| e.1).unwrap_or(0.0);
+        let exp_30 = e30.map(|e| e.2).unwrap_or(0.0);
+        let exp_60 = get("60D").map(|e| e.2).unwrap_or(0.0);
+        let exp_90 = get("90D").map(|e| e.2).unwrap_or(0.0);
+        let mae_30 = e30.map(|e| e.4).unwrap_or(0.0);
+        let mfe_30 = e30.map(|e| e.5).unwrap_or(0.0);
+        let decay = e30.map(|e| e.6).unwrap_or(0.0);
+
+        // 因子 1: PF (30D 有交易且 PF=0 必须保持 0 分, 不回退 60D)
+        let e30_trades = e30.map(|e| e.3).unwrap_or(0);
+        let pf_primary = if e30_trades > 0 && pf_30 == 0.0 {
+            0.0
+        } else if pf_30 > 0.0 && pf_30 < 999.0 {
+            pf_30
+        } else if pf_60 > 0.0 {
+            pf_60
+        } else {
+            0.0
+        };
+        let pf_norm = norm100(pf_primary, 0.5, 2.5);
+        let exp_norm = norm100(exp_30, -0.5, 2.0);
+
+        // 因子 3: Stability (3 窗口一致度)
+        let stability = if evals.len() >= 3 {
+            let pfs: Vec<f64> = evals.iter().map(|e| e.1).collect();
+            let exps: Vec<f64> = evals.iter().map(|e| e.2).collect();
+            let n = pfs.len() as f64;
+            let above = pfs.iter().filter(|&&p| p > 1.0).count() as f64;
+            let below = pfs.iter().filter(|&&p| p < 1.0).count() as f64;
+            let dir_c = above.max(below) / n;
+            let mean = pfs.iter().sum::<f64>() / n;
+            let var = pfs.iter().map(|p| (p - mean).powi(2)).sum::<f64>() / n; // ddof=0, numpy 口径
+            let cv = if mean != 0.0 { var.sqrt() / mean } else { 1.0 };
+            let num_s = (1.0 - cv).max(0.0);
+            let ep = exps.iter().filter(|&&e| e > 0.0).count() as f64;
+            let en = exps.iter().filter(|&&e| e < 0.0).count() as f64;
+            let exp_c = ep.max(en) / exps.len() as f64;
+            0.4 * dir_c + 0.3 * num_s + 0.3 * exp_c
+        } else {
+            0.0
+        };
+        let stability_norm = norm100(stability, 0.0, 1.0);
+        let recent_alpha_norm = norm100(decay, -1.0, 1.0);
+
+        // 因子 5: MFE/MAE
+        let mfe_mae_ratio = if mae_30 != 0.0 {
+            (mfe_30 / mae_30).abs()
+        } else if mfe_30 > 0.0 {
+            3.0
+        } else {
+            0.0
+        };
+        let mfe_mae_norm = norm100(mfe_mae_ratio, 0.0, 3.0);
+
+        // 因子 6: Diversification (与生产池成员的最大 |相关系数|)
+        let correlation = match kconn {
+            Some(ref kc) => {
+                let target = load_close_series(kc, sym)?;
+                if target.is_empty() {
+                    0.0
+                } else {
+                    let t_ret = pct_change(&target);
+                    let mut max_c = 0.0f64;
+                    for ps in &prod_series {
+                        if ps.len() < 10 {
+                            continue;
+                        }
+                        let p_ret = pct_change(ps);
+                        if let Some(c) = pearson_on_common(&t_ret, &p_ret) {
+                            if c.abs() > max_c {
+                                max_c = c.abs();
+                            }
+                        }
+                    }
+                    max_c
+                }
+            }
+            None => 0.0,
+        };
+        let diversification_norm = norm100(1.0 - correlation, 0.0, 1.0);
+
+        let quality_score = 0.25 * pf_norm
+            + 0.20 * exp_norm
+            + 0.20 * stability_norm
+            + 0.15 * recent_alpha_norm
+            + 0.10 * mfe_mae_norm
+            + 0.10 * diversification_norm;
+
+        // Quality Trend: 最近 5 次历史 quality_score + 当前, 线性回归斜率
+        let hist: Vec<f64> = {
+            // ★ 必须复刻 Python db.get_score_history: **没有** eval_date < 过滤
+            //   (当天已存在的行也会被计入历史), 多加这个条件会让趋势斜率完全不同
+            //   (实测 XYZ-AAOI rust=-3.31 vs py=2.12, 符号都反了)
+            let mut s = uni.prepare(
+                "SELECT quality_score FROM asset_scores WHERE symbol=?1 \
+                 ORDER BY eval_date DESC LIMIT 5",
+            )?;
+            let mut rows = s.query_map([sym], |r| r.get::<_, f64>(0))?;
+            let mut v = Vec::new();
+            while let Some(r) = rows.next() {
+                if let Ok(x) = r {
+                    v.push(x);
+                }
+            }
+            v.reverse();
+            v
+        };
+        let mut scores: Vec<f64> = hist.clone();
+        scores.push(quality_score);
+        let quality_trend = linear_slope(&scores);
+        let trend_str = scores
+            .iter()
+            .map(|s| format!("{:.0}", s))
+            .collect::<Vec<_>>()
+            .join("→");
+
+        // 评估次数 (用于 NEW 判定)
+        let n_evals: i64 = {
+            let mut s = uni.prepare(
+                "SELECT COUNT(DISTINCT eval_date) FROM asset_scores WHERE symbol=?1",
+            )?;
+            let mut rows = s.query_map([sym], |r| r.get::<_, i64>(0))?;
+            rows.next().and_then(|r| r.ok()).unwrap_or(0)
+        };
+
+        // Lifecycle
+        let (lifecycle, lifecycle_reason) = classify_lifecycle(
+            quality_score,
+            quality_trend,
+            n_evals.max(1) as usize,
+        );
+
+        // Confidence
+        let (confidence, confidence_reason) = calc_confidence(e30.map(|e| e.3).unwrap_or(0), pf_30);
+        let final_score = (quality_score * confidence * 10.0).round() / 10.0;
+
+        let breakdown = format!(
+            "PF={:.2}→{:.0}(25%) Exp={:+.2}%→{:.0}(20%) Stab={:.2}→{:.0}(20%) \
+             Alpha={:+.2}→{:.0}(15%) MFE/MAE={:.2}→{:.0}(10%) Div={:.2}→{:.0}(10%)",
+            pf_primary, pf_norm, exp_30, exp_norm, stability, stability_norm,
+            decay, recent_alpha_norm, mfe_mae_ratio, mfe_mae_norm,
+            1.0 - correlation, diversification_norm
+        );
+
+        uni.execute(
+            "INSERT OR REPLACE INTO asset_scores (symbol, eval_date, \
+             pf_30d, pf_60d, pf_90d, expectancy_30d, expectancy_60d, expectancy_90d, \
+             stability, mae_30d, mfe_30d, decay_score, correlation, \
+             pf_norm, expectancy_norm, stability_norm, recent_alpha_norm, \
+             mfe_mae_norm, diversification_norm, \
+             quality_score, quality_trend, trend_scores, \
+             lifecycle, lifecycle_reason, confidence, confidence_reason, \
+             final_score, state, score_breakdown) \
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19, \
+                     ?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)",
+            params![
+                sym, eval_date,
+                pf_30, pf_60, pf_90,
+                exp_30, exp_60, exp_90,
+                stability, mae_30, mfe_30, decay, correlation,
+                pf_norm, exp_norm, stability_norm, recent_alpha_norm,
+                mfe_mae_norm, diversification_norm,
+                (quality_score * 10.0).round() / 10.0,
+                (quality_trend * 100.0).round() / 100.0,
+                trend_str,
+                lifecycle, lifecycle_reason,
+                confidence, confidence_reason,
+                final_score, "ACTIVE", breakdown,
+            ],
+        )?;
+        n += 1;
+    }
+
+    println!("[Score] eval_date={}  写入 {} 个标的的 asset_scores", eval_date, n);
+    Ok(())
+}
+
+/// 0~100 归一化 (与 Python _normalize 同式, 含 clamp)
+fn norm100(v: f64, low: f64, high: f64) -> f64 {
+    if high == low {
+        return 50.0;
+    }
+    let x = (v - low) / (high - low) * 100.0;
+    x.max(0.0).min(100.0)
+}
+
+/// 等权线性回归斜率 (x = 0..n-1)
+fn linear_slope(y: &[f64]) -> f64 {
+    let n = y.len();
+    if n < 2 {
+        return 0.0;
+    }
+    let nf = n as f64;
+    let mx = (nf - 1.0) / 2.0;
+    let my = y.iter().sum::<f64>() / nf;
+    let mut num = 0.0f64;
+    let mut den = 0.0f64;
+    for (i, &v) in y.iter().enumerate() {
+        let dx = i as f64 - mx;
+        num += dx * (v - my);
+        den += dx * dx;
+    }
+    if den == 0.0 {
+        0.0
+    } else {
+        num / den
+    }
+}
+
+/// 生命周期 7 态分类 (严格复刻 Python _classify_lifecycle 的判定顺序)
+fn classify_lifecycle(q: f64, g: f64, n_evals: usize) -> (&'static str, String) {
+    if n_evals < 2 {
+        return (
+            "NEW",
+            format!("Q={:.0} evals={}(<2) → 数据不足, 新标的/WARM-UP", q, n_evals),
+        );
+    }
+    let is_high = q >= 65.0;
+    let is_mid = (45.0..65.0).contains(&q);
+    let is_low = q < 45.0;
+    let is_strong_up = g >= 3.0;
+    let is_up = g >= 1.0;
+    let is_flat = -3.0 < g && g < 1.0;
+    let is_down = g <= -3.0;
+    let r = |s: &'static str, d: &str| (s, format!("Q={:.0} G={:+.1} → {}", q, g, d));
+
+    if is_high && (is_strong_up || is_up) {
+        return r("RISING", "高分+上升=最强状态");
+    }
+    if is_high && is_flat {
+        return r("MATURE", "高分+平坦=成熟稳定");
+    }
+    if is_high && is_down {
+        return r("DECAYING", "高分+下降=优势减弱");
+    }
+    if is_mid && (is_strong_up || is_up) {
+        return r("RISING", "中分+上升=候选进入区");
+    }
+    if is_mid && is_flat {
+        return r("MATURE", "中分+平坦=稳定");
+    }
+    if is_mid && is_down {
+        return r("DECAYING", "中分+下降=走弱");
+    }
+    if is_low && (is_up || is_strong_up) {
+        return r("EMERGING", "低分但改善=涌现");
+    }
+    if is_low && (is_flat || is_down) {
+        return r("WEAK", "低分+恶化=淘汰");
+    }
+    r("WEAK", "默认弱")
+}
+
+/// 置信度 (4 个扣减因子, 与 Python _calc_confidence 同式)
+fn calc_confidence(n_trades: i64, pf: f64) -> (f64, String) {
+    let mut c = 1.0f64;
+    let mut reasons: Vec<String> = Vec::new();
+    if n_trades < 10 {
+        c *= 0.6;
+        reasons.push(format!("交易数{}<10", n_trades));
+    } else if n_trades < 30 {
+        let ratio = (n_trades - 10) as f64 / 20.0;
+        c *= 0.6 + 0.4 * ratio;
+    }
+    // 30D 窗口覆盖 30 天 >= min_days(30), 不触发
+    if pf > 999.0 || pf.is_infinite() {
+        c *= 0.7; // 1.0 - inf_pf_penalty(0.3)
+        reasons.push("PF=inf(全赢无亏)".to_string());
+    }
+    c = c.max(0.3).min(1.0);
+    let reason = if reasons.is_empty() {
+        "充分置信".to_string()
+    } else {
+        reasons.join("; ")
+    };
+    ((c * 100.0).round() / 100.0, reason)
+}
+
+/// 加载某标的的 (ts_ms, close) 序列
+fn load_close_series(conn: &Connection, sym: &str) -> Result<Vec<(i64, f64)>> {
+    let cands = symbol_candidates(sym);
+    let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+    let sql = format!(
+        "SELECT ts, close FROM ohlcv_1h WHERE symbol IN ({}) ORDER BY ts",
+        placeholders
+    );
+    let mut stmt = conn.prepare(&sql)?;
+    let params: Vec<rusqlite::types::Value> =
+        cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+    let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
+        Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
+    })?;
+    let mut v = Vec::new();
+    for r in rows {
+        let (ts, c) = r?;
+        if let Some(dt) = parse_bar_ts(&ts) {
+            if v.last().map(|x: &(i64, f64)| x.0 == dt.timestamp_millis()).unwrap_or(false) {
+                v.pop();
+            }
+            v.push((dt.timestamp_millis(), c));
+        }
+    }
+    Ok(v)
+}
+
+/// 收益率序列 (对齐 Python: close.pct_change() 后 dropna)
+fn pct_change(series: &[(i64, f64)]) -> Vec<(i64, f64)> {
+    let mut out = Vec::with_capacity(series.len().saturating_sub(1));
+    for i in 1..series.len() {
+        if series[i - 1].1 != 0.0 {
+            out.push((series[i].0, series[i].1 / series[i - 1].1 - 1.0));
+        }
+    }
+    out
+}
+
+/// 按 ts 内连接后求 Pearson 相关 (对齐 Python inner join + dropna)
+fn pearson_on_common(a: &[(i64, f64)], b: &[(i64, f64)]) -> Option<f64> {
+    use std::collections::HashMap;
+    let bm: HashMap<i64, f64> = b.iter().copied().collect();
+    let mut xs = Vec::new();
+    let mut ys = Vec::new();
+    for (ts, r) in a {
+        if let Some(&r2) = bm.get(ts) {
+            xs.push(*r);
+            ys.push(r2);
+        }
+    }
+    if xs.len() < 10 {
+        return None;
+    }
+    let n = xs.len() as f64;
+    let mx = xs.iter().sum::<f64>() / n;
+    let my = ys.iter().sum::<f64>() / n;
+    let mut num = 0.0f64;
+    let mut dx2 = 0.0f64;
+    let mut dy2 = 0.0f64;
+    for i in 0..xs.len() {
+        let dx = xs[i] - mx;
+        let dy = ys[i] - my;
+        num += dx * dy;
+        dx2 += dx * dx;
+        dy2 += dy * dy;
+    }
+    if dx2 <= 0.0 || dy2 <= 0.0 {
+        return None;
+    }
+    Some(num / (dx2.sqrt() * dy2.sqrt()))
+}
+
 /// ohlcv_1h 的 symbol 候选 (对齐 Python _load_ohlcv 的四种写法)
 fn symbol_candidates(sym: &str) -> Vec<String> {
     let upper = sym.trim().to_uppercase();
@@ -1789,6 +2269,9 @@ async fn main() -> Result<()> {
         }
         Commands::Features { date, db, db_universe } => {
             run_features(date, db, db_universe)?;
+        }
+        Commands::Score { date, db, db_universe } => {
+            run_score(date, db, db_universe)?;
         }
         Commands::Evaluate { date, db, db_universe } => {
             run_evaluate(date, db, db_universe)?;

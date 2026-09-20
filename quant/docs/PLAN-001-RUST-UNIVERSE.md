@@ -256,6 +256,41 @@ KR 占比虚高到 70.3% → MSTR（MicroStrategy，美股）被**误判为韩�
 **仍未切换生产**：本次验证仅覆盖 5 个标的样本。按 PLAN-001 的门禁，
 需**全量标的 + 连续 2 期目标池名单 100% 一致**才切。
 
+### Phase 1 ③ score（质量评分）—— 已实现，对账**未通过**（WIP）
+
+`xnlh-ops score` 已实现（6 因子加权 + 线性趋势 + 7 态生命周期 + 置信度）。这是 Rust 侧唯一零基础的模块，
+且是**硬卡点**：`compute_long_term_raw` 直接读 `asset_scores`，缺它则一层无候选。
+
+**对账结果（105 个标的，09-19）**：
+
+| 字段 | 差异 | 状态 |
+|:---|:---|:---|
+| `pf_30d` / `pf_60d` / `pf_90d` / `expectancy_30d` | 0 / 105 | ✅ |
+| `pf_norm` / `expectancy_norm` / `stability_norm` / `recent_alpha_norm` / `mfe_mae_norm` | 0 / 105 | ✅ |
+| `stability` / `decay_score` | 0 / 105 | ✅ |
+| `confidence` | 0 / 105 | ✅ |
+| **`correlation`** | **104 / 105** | ❌ |
+| `diversification_norm`（随 correlation）| 104 / 105 | ❌ |
+| **`quality_trend`** | **103 / 105** | ❌ |
+| `quality_score`（受 correlation 10% 权重影响）| 97 / 105 | ❌ |
+| `lifecycle` | 4 / 105 | ❌ |
+| `final_score` | 90 / 105 | ❌ |
+
+**已定位并修掉一处**：Python `db.get_score_history` **没有** `eval_date <` 过滤（当天已存在的行也计入历史），
+Rust 原先多加了这个条件 → `XYZ-AAOI` 趋势 rust=-3.31 vs py=2.12（符号都反了）。修正后 1.91 vs 2.12，
+仍有残差。
+
+**仍未定位（2 处）**：
+
+1. `quality_trend` 残差 —— 历史序列来源需逐标的打印比对（怀疑与"Python 首次写入 09-19 行时该行尚不存在"
+   导致的序列差一帧有关）。
+2. `correlation` —— 价格序列对齐口径不一致。Python 用 `pandas.set_index('ts')` 后 `join(how='inner')`，
+   **索引里有重复 ts**（同一标的在库里以 `XYZ-XXX` 与 `XXX` 两种名字各存一份）；Rust 侧按 ts 去重，
+   导致序列长度/取值不同。
+
+**结论**：`score` **不具备接生产条件**。数据层 4 项中前 3 项（refresh / features / evaluate）已对账通过，
+第 4 项 score 是唯一未完成项。
+
 **结论**：`evaluate` **暂不具备切换条件** —— 312 条里约 30 条（10%）交易集不一致，
 且 `sharpe` 整体缺失。在当前状态下用它跑生产会把偏差写进 `rolling_eval`。
 
