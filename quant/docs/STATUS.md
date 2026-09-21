@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-21T05:05:00Z
+updated_utc: 2026-09-21T07:10:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -27,9 +27,18 @@ related:
   整条失效 + doctor 误报裸奔 + reconcile 误报未归因 → 改 cloid 精确归属 + "先挂后撤"清理；
   ② reconcile 本地持仓改"最新一批"（修平仓残留幽灵仓误报）；③ `cancel-all` 补 dotenv 自加载。
   **部署后实证**: reconcile 两笔 SL `[OK] cloid 一致`、doctor **0 问题**。
-- **pending**: `dfbeecb` 电报推送人话化（方向感知/止损披露/中文出场类型/北京时间）—— 用户指定
-  等两笔持仓全平后部署（含引擎重启）。
-- as_of_utc: 2026-09-21T05:05:00Z
+- **首个完整循环闭合 ✅（06:00 UTC）**: SAMSUNG `timeout` 出场（持满 3h，197.6，**+3.40 USDC**）+
+  KORU `eod` 出场（20.73，**−1.18 USDC**，合计 +2.22）；`trades`/`event_log` 双落账（exit_type/净盈亏/
+  手续费齐全），出场链路逐段留痕（触发 → 市价成交 → 撤旧 SL → FLAT 快照 → 告警）；终态链上
+  **0 持仓 / 0 挂单（全 DEX）**、doctor **0 问题**；权益 790.77 → 793.03。实测发现**平仓同周期
+  补挂孤儿 SL 的残余窗口**（reduce-only 空仓无风险；2 轮对账内自动撤除）→ 登记 `T-FIX-02`（`T-FIX-01` 同待修）。
+- **deployed（第三批，06:57 UTC）**: `dfbeecb`（电报人话化 + HTML 降级重发 + preflight 全绿压缩）+
+  `ca6feb1`（C-09 参数哈希 fail-closed 启动断言 + 契约审计器接入 `code_check` 第 11 道门禁）——
+  `xnlh-real` sha256 `1cd61c93…` / `xnlh-ops` `881d27d6…`；旧版 `2e8eafd6…` 留底
+  `/opt/xnlh/bin/xnlh-real.bak-2e8eafd6`（ops 同留底）。**部署后验收**: 启动日志 C-09 哈希行
+  `bd92ed9d…` 与期望一致、无 FATAL；doctor 0 问题；reconcile 链上一致；新 ops `preflight` **8/8 全绿**
+  （压缩单行格式首次生效）、`signals` 正常。
+- as_of_utc: 2026-09-21T07:10:00Z
 
 ## 2026-09-20 部署口径（Rust 二进制重建 + Python 增量同步 + 两项行为级变更）
 - **deployed**: 12:41 UTC Python 侧增量同步（`deploy.py --no-restart-real`，实盘引擎未重启）；14:34 UTC
