@@ -111,11 +111,10 @@ related:
 - **时钟归属看"底层证券挂牌市场"，不看名字**（原 REG-001 防雷知识，2026-09-21 并入）:
   - `SAMSUNG`(`XYZ-SMSN`) 挂钩 **LSE 上市 GDR**（1 手 ≈ 0.5 股韩股），美元报价；
     严禁拿首尔 KRW 正股价直接对比 HL 盘口。生产分类 = KR（与 KRX 交易时段一致）。
-  - `KORU` 底层为 **NYSE Arca 挂牌**的韩国 3x 多头 ETF（按"看挂牌市场"原则应为**美股时钟**），
-    但**生产分类当前判 KR**（`KR_STOCK_CODES`，Python/Rust 两侧一致）→ 入场窗 01–03 UTC / EOD 06:00 UTC。
-    **⚠ 该矛盾自 2026-09-10 注册表核定时已知，未裁定**；EWY/EWJ 有"override 到美股时段"的先例
-    （`US_SESSION_OVERRIDE`，v2.0 实测美盘更优）。**改动=策略口径变更，须先回测评估 →
-    见 `TASK_BOARD.md` 待决项**。
+  - `KORU` 底层为 **NYSE Arca 挂牌**的韩国 3x 多头 ETF，但**生产分类判 KR**
+    （`KR_STOCK_CODES`，Python/Rust 两侧一致）→ 入场窗 01–03 UTC / EOD 06:00 UTC。
+    **用户裁定（2026-09-21）：非问题** —— 韩股这组标的实际跟随美股节奏，两个时段窗口开仓均可；
+    维持 KR 分类不改口径（对照：`US_SESSION_OVERRIDE` 仅收录 EWY/EWJ）。
   - 会话分类唯一实现 = Rust `market_calendar.rs` / `signal-builder::classify_session`
     （对齐 Python `quant/config/market_calendar.py` 与 `trading/signal_builder.py`；
     静态表未命中时按 30 天成交量指纹兜底 —— KR 窗 0..6 UTC vs US 窗 13..20 UTC，占比 ≥0.60 判定）。
