@@ -77,24 +77,19 @@ related:
   - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
     owner: quant-team | status: open
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
-  - [ ] `T-FIX-01` 外部平仓对账方向 fallback 空头误记（2026-09-21 代码审视发现，已登记待修）
-    owner: quant-team | status: open
-    位置: `quant-rs/bins/xnlh-real/src/engine.rs:1334`（`reconcile_external_closes`）——
-    `prev`（cached_positions）缺失时 `direction ... .unwrap_or(1)` 默认按**多头**记账；
-    若消失的是空头仓，trades 表该笔盈亏符号会反。
-    修复: fallback 到 `db::get_last_snapshot` 的**带符号** size（现被 `abs()` 掉）——一行。
-    影响面: 仅"引擎重启首轮 / 持仓视图降级 + 空头被外部平仓"的窄窗口；非资金路径（记账符号），
-    可随下次部署窗口顺带修（如与 `dfbeecb` 同批）。
-  - [ ] `T-FIX-02` 平仓同周期补挂孤儿 SL（2026-09-21 首个完整循环实测发现，已登记待修）
-    owner: quant-team | status: open（低优先，无害自愈）
-    位置: `quant-rs/bins/xnlh-real/src/engine.rs:197/208`（`evaluate_exits_and_risk`）——
-    `closed_snapshot` 在 `evaluate_exits` **之前** `take()`，本周期内平仓的符号要到 626 行才写入
-    `closed_this_cycle`；守卫收到的 `positions` 又是轮初抓取（仍含已平标的）→ 键已被清 → needs_arm
-    → 实发一张 reduce-only 孤儿 SL。
-    修复: 守卫判据改并集 `closed_snapshot ∪ self.closed_this_cycle`（一行）；或把 `take()` 挪到
-    `evaluate_exits` 之后 —— 但必须保证空仓分支也排空集合（否则符号滞留会跳挂后续真实仓位）。
-    影响面: 每次内部平仓多一对"挂/撤"交易所调用 + 数秒链上孤儿单（reduce-only + 空仓，无成交风险；
-    反向清扫 2 轮内撤除，重开仓路径"先挂后撤"再兜底）。可随下次部署窗口顺带。
+  - [x] `T-FIX-01` 外部平仓对账方向 fallback 空头误记（2026-09-21 代码审视发现）
+    owner: quant-team | status: **已修复（本地 `aa44e71`，待部署）**
+    位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`reconcile_external_closes`）——
+    修复: `prev` 缺失时回退快照**带符号** size（新纯函数 `external_close_direction`），
+    双缺失才用旧的保守默认（多头）；单测 6 例锁定（含 prev 优先于快照）。
+  - [x] `T-FIX-02` 平仓同周期补挂孤儿 SL（2026-09-21 首个完整循环实测发现）
+    owner: quant-team | status: **已修复（本地 `aa44e71`，待部署）**
+    根因: `positions` 是平仓**前**抓取的快照，本轮刚平标的仍在其中 → 守卫对已平仓位补挂
+    reduce-only 孤儿 SL（另连带幽灵持仓快照行 / equity 计数滞后一拍 —— 同一根源）。
+    修复: 新纯函数 `drop_just_closed` 在 `evaluate_exits` 后就地剔除"已平"标的
+    （轮初快照 ∪ `closed_this_cycle`），一处修三处；单测覆盖剔除/保留两类资产。
+    部署后复验点: 下一笔平仓日志不得再出现 "armed → Orphan candidate" 配对。
+    验证: cargo test 36/36 绿（含 2 条新回归）; `code_check` 11/11 PASS; 契约审计实盘域 ERROR 0。
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
 - **云上表审计（2026-09-21, 9064cbe）**: 四库 27 张表 × 代码"谁写谁读"交叉。发现并修两处
