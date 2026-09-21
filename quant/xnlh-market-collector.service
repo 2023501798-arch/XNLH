@@ -8,7 +8,7 @@ Type=simple
 User=admin
 WorkingDirectory=/opt/xnlh
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
-ExecStart=/opt/xnlh/.venv/bin/python -m quant.scripts.market_collector --levels 5 --interval 5 --data-dir /opt/xnlh/data/market_data --ttl-days 14
+ExecStart=/opt/xnlh/.venv/bin/python -m quant.scripts.market_collector --levels 20 --interval 5 --data-dir /opt/xnlh/data/market_data --ttl-days 14
 Restart=on-failure
 RestartSec=10
 Nice=10

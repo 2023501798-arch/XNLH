@@ -179,8 +179,10 @@ def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:
                 in_sess = check_session(market, dt_rec)
 
                 # 计算盘口深度 USD (Top 5)
-                b_depth = sum(p * s for p, s in rec.get('bids', []))
-                a_depth = sum(p * s for p, s in rec.get('asks', []))
+                # 2026-09-21: 采集切 20 档后, 本聚合保持 Top5 口径 (时间序列连续性);
+                # 深档数据在原始分片中, 研究侧直接读分片/Parquet。
+                b_depth = sum(p * s for p, s in rec.get('bids', [])[:5])
+                a_depth = sum(p * s for p, s in rec.get('asks', [])[:5])
 
                 if key not in buckets:
                     buckets[key] = {

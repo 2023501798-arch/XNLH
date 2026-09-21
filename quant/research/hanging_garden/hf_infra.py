@@ -43,7 +43,7 @@ SYMBOLS = [
     # 韩股会话覆盖 (凛冬堡 KR 线共用观测)
     'SMSN', 'SKHX', 'DRAM', 'SKHY',
 ]
-LEVELS = 5                 # l2Book 档位
+LEVELS = 20                # l2Book 档位 (2026-09-21: 5→20; WS 默认即 20 档, 旧值系自截断)
 INTERVAL_S = 5.0           # 每轮节拍 (采集器内置下限 5s)
 TTL_DAYS = 14              # 分片滚动窗口
 WEIGHT_PER_SNAP = 2        # HL l2Book 官方权重
