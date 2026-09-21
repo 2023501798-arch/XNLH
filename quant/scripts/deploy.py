@@ -30,7 +30,35 @@ KEY = os.path.expanduser('~/.ssh/xnlh-new')
 PORT = 2222
 REMOTE_ROOT = '/opt/xnlh'
 SSH_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -p {PORT}'
-SCP_OPTS = f'-i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -P {PORT}'
+# 2026-09-21: -O 强制旧版 SCP 协议 —— OpenSSH 9.x 默认 SFTP, 经 nc 代理链路
+# 必断 ("Connection closed by UNKNOWN port 65535")。deploy_rust_binary.py 早已带 -O。
+SCP_OPTS = f'-O -i "{KEY}" -o BatchMode=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=6 -P {PORT}'
+
+# 2026-09-21: 代理端口随客户端重启在 7897/10808 之间变, 且实测出现过 10808 整段失效
+# (ssh/scp 全断) 而 ssh_config 恰好指向它的场景 —— 手动部署全链路挂起。进 main 前实测
+# 探测, 命中即把 ProxyCommand 注入 SSH/SCP 选项, 不再盲信 ssh_config。
+_PROXY_CANDIDATES = [
+    os.environ.get('XNLH_SSH_PROXY'),
+    'nc -X 5 -x 127.0.0.1:7897 %h %p',
+    'nc -X 5 -x 127.0.0.1:10808 %h %p',
+]
+
+
+def pick_proxy():
+    global SSH_OPTS, SCP_OPTS
+    for cand in _PROXY_CANDIDATES:
+        if not cand:
+            continue
+        r = subprocess.run(
+            f'ssh {SSH_OPTS} -o ProxyCommand="{cand}" -o ConnectTimeout=8 {HOST} "echo pong"',
+            shell=True, capture_output=True, text=True)
+        if r.returncode == 0 and 'pong' in (r.stdout or ''):
+            SSH_OPTS += f' -o ProxyCommand="{cand}"'
+            SCP_OPTS += f' -o ProxyCommand="{cand}"'
+            print(f'  [proxy] SSH 代理探测命中: {cand}')
+            return True
+    print('!! SSH 代理候选 (7897/10808) 全部探测失败 — 中止')
+    return False
 
 # (本地路径, 远程目录) — 实盘引擎相关文件
 # P0 (2026-08-24): trading/ 不再手工登记 — 手工清单曾漏 drawdown_monitor.py,
@@ -235,6 +263,10 @@ def main():
         ap.error('--full is retired: destructive database replacement is not a code release; use a separately reviewed recovery procedure')
     # Code releases never migrate or rewrite data implicitly.
     args.skip_migrate = True
+    # 2026-09-21: 代理实测探测 —— ssh_config 的 Host 段曾指向整段失效的 10808,
+    # 手工部署 ssh/scp 全断且报错不指向根因; 探测命中后注入 ProxyCommand (见 pick_proxy)。
+    if not args.dry_run and not pick_proxy():
+        return 2
 
     root = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))  # scripts->quant->XNLH
 
