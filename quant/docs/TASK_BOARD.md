@@ -71,6 +71,14 @@ related:
   - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
     owner: quant-team | status: open
     acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
+  - [ ] `T-FIX-01` 外部平仓对账方向 fallback 空头误记（2026-09-21 代码审视发现，已登记待修）
+    owner: quant-team | status: open
+    位置: `quant-rs/bins/xnlh-real/src/engine.rs:1334`（`reconcile_external_closes`）——
+    `prev`（cached_positions）缺失时 `direction ... .unwrap_or(1)` 默认按**多头**记账；
+    若消失的是空头仓，trades 表该笔盈亏符号会反。
+    修复: fallback 到 `db::get_last_snapshot` 的**带符号** size（现被 `abs()` 掉）——一行。
+    影响面: 仅"引擎重启首轮 / 持仓视图降级 + 空头被外部平仓"的窄窗口；非资金路径（记账符号），
+    可随下次部署窗口顺带修（如与 `dfbeecb` 同批）。
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
 - **云上表审计（2026-09-21, 9064cbe）**: 四库 27 张表 × 代码"谁写谁读"交叉。发现并修两处
