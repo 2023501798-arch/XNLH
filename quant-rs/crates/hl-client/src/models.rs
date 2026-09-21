@@ -33,9 +33,21 @@ pub struct HlOpenOrder {
     pub timestamp_ms: u64,
     /// 条件单 (Stop/TP) 才有; 普通限价单为 false
     pub is_trigger: bool,
-    /// 条件单类型: "sl" / "tp"
-    pub tpsl: Option<String>,
+    /// 触发条件文本 (triggerCondition, 如 "Price below 193.69")。
+    /// ⚠ HL frontendOpenOrders **没有** "sl"/"tp" 分类字段 —— 曾把本字段误命名为
+    /// `tpsl` 并让全仓 `tpsl == Some("sl")` 判据恒假 (SL 清理/核对整条防线失效,
+    /// 2026-09-21 云端实证修复)。判别保护单请用 `is_protective_trigger()`。
+    pub trigger_condition: Option<String>,
+    /// 客户端订单 ID (引擎自挂 SL 的归属凭据; 与 shadow_state `sl_cloid_{sym}` 同值)
+    pub cloid: Option<String>,
     pub reduce_only: bool,
+}
+
+impl HlOpenOrder {
+    /// 保护性触发单 (止损/止盈类): 触发价 + 只减仓。引擎自挂的交易所 SL 属此类。
+    pub fn is_protective_trigger(&self) -> bool {
+        self.is_trigger && self.reduce_only
+    }
 }
 
 /// 成交回报 (userFills)。symbol 已归一为引擎内部名。

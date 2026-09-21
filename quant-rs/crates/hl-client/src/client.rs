@@ -794,9 +794,11 @@ impl HlClient {
                             .to_string(),
                         timestamp_ms: o.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0),
                         is_trigger: o.get("isTrigger").and_then(|v| v.as_bool()).unwrap_or(false),
-                        tpsl: o.get("triggerCondition")
+                        trigger_condition: o
+                            .get("triggerCondition")
                             .and_then(|v| v.as_str())
                             .map(|s| s.to_string()),
+                        cloid: o.get("cloid").and_then(|v| v.as_str()).map(|s| s.to_string()),
                         reduce_only: o.get("reduceOnly").and_then(|v| v.as_bool()).unwrap_or(false),
                     });
                 }

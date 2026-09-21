@@ -2,7 +2,7 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use clap::{Parser, Subcommand};
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 mod breadth;
@@ -546,14 +546,15 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
     println!("[CancelAll] 当前挂单 {} 笔:", orders.len());
     for o in &orders {
         println!(
-            "  {:<6} oid={:<14} side={} px={:<10} sz={:<8} trigger={} tpsl={}",
+            "  {:<8} oid={:<14} side={} px={:<10} sz={:<8} trigger={} cond={:<20} cloid={}",
             o.symbol.as_str(),
             o.oid,
             o.side,
             o.limit_px.as_f64(),
             o.quantity.as_f64(),
             o.is_trigger,
-            o.tpsl.as_deref().unwrap_or("-")
+            o.trigger_condition.as_deref().unwrap_or("-"),
+            o.cloid.as_deref().unwrap_or("(none)")
         );
     }
     if !execute {
@@ -743,6 +744,18 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     };
     let entry_keys = keys_with("entry_time_");
     let sl_keys = keys_with("sl_cloid_");
+    // SL 归属凭据: 本地 sl_cloid_{sym} 的实际值 —— 与交易所挂单的 cloid 精确对账
+    let sl_cloids: HashMap<String, String> = {
+        let mut out = HashMap::new();
+        if let Ok(mut st) = conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'") {
+            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+                for (k, v) in rows.flatten() {
+                    out.insert(k["sl_cloid_".len()..].to_string(), v);
+                }
+            }
+        }
+        out
+    };
     let live: HashSet<&str> = positions.iter().map(|p| p.symbol.as_str()).collect();
 
     let mut problems = 0usize;
@@ -775,8 +788,15 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     println!("\n[Doctor] ==== 2. 止损保护 ====");
     for p in &positions {
         let sym = p.symbol.as_str();
+        // 归属判据: 优先用本地 sl_cloid 与交易所挂单 cloid 精确匹配;
+        // 本地无键时退回"保护单"谓词 (触发 + reduce-only)。
+        // (旧判据 `tpsl == Some("sl")` 恒假 —— HL 响应无该字段, 此处曾对全部持仓误报裸奔)
         let armed = orders.iter().any(|o| {
-            o.symbol.as_str() == sym && o.is_trigger && o.tpsl.as_deref() == Some("sl")
+            o.symbol.as_str() == sym
+                && match sl_cloids.get(sym) {
+                    Some(c) => o.cloid.as_deref() == Some(c.as_str()),
+                    None => o.is_protective_trigger(),
+                }
         });
         if armed {
             ok!("{:<8} 交易所有 SL 挂单", sym);
@@ -796,7 +816,8 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     println!("\n[Doctor] ==== 3. 孤儿止损单 ====");
     let mut found = 0;
     for o in &orders {
-        if o.is_trigger && o.tpsl.as_deref() == Some("sl") && !live.contains(o.symbol.as_str()) {
+        // 保护单谓词 (触发 + reduce-only); 旧判据 tpsl=="sl" 恒假 → 孤儿检测曾整体失效
+        if o.is_protective_trigger() && !live.contains(o.symbol.as_str()) {
             warn!("{:<8} 有 SL 挂单 (oid {}) 但无持仓", o.symbol.as_str(), o.oid);
             found += 1;
         }

@@ -1080,13 +1080,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             return;
         }
 
-        // 挂新单前先向交易所清掉该标的的残留 SL — 不依赖本地 sl_cloid 键,
-        // 否则键一旦丢失 (崩溃/清理顺序竞态) 那张单就永远清不掉, 成为孤儿单
-        self.cancel_stale_sl_orders(sym).await;
-
-        // 每次挂设生成全新 cloid (与开仓时刻绑定), 换防时先挂新再撤旧 (E03 防裸奔)
+        // 每次挂设生成全新 cloid (与开仓时刻绑定); 换防时先挂新再撤旧 (E03 防裸奔)
         let sl_trade_id = TradeId::new(&format!("SLD_{}_{}", sym, now.format("%Y%m%d_%H%M%S_%f")));
         let cloid = ClientOrderId::derive(&sl_trade_id, OrderPurpose::StopLoss, 1);
+        let cloid_hex = cloid.to_hex();
         let intent = OrderIntent {
             client_order_id: cloid,
             symbol: Symbol::new(sym),
@@ -1103,7 +1100,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         match self.broker.place_order(intent).await {
             Ok(_) => {
-                let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid.to_hex());
+                // E03 先挂后撤: 新单就位后再清该标的的其它保护单 (排除刚挂的新单)。
+                // 2026-09-21: 原实现是"挂前清残留", 但其判据 (tpsl == "sl") 恒假等于没清;
+                // 修活判据的同时把清理挪到挂单成功之后 —— 否则换防会出现"撤旧→挂新"
+                // 之间的裸奔窗口, 且挂新失败时要裸奔到 60s 重试。
+                self.cancel_other_sl_orders(sym, &cloid_hex).await;
+                let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
                 let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
                 let _ = db::insert_event(
                     &self.conn,
@@ -1128,10 +1130,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
     }
 
-    /// 撤销交易所侧 SL 触发单并清理状态键 (幂等: AlreadyGone 视为成功)
-    /// 撤掉该标的在交易所的全部残留 SL 条件单 (按交易所实况, 不看本地键)。
+    /// 清掉该标的在交易所的**其它**保护性触发单 (保留 keep_hex 这张) —— 按交易所
+    /// 实况清理, 不依赖本地键, 键丢失 (崩溃/竞态) 后的孤儿单也能清掉。
+    /// 调用时机 = 新单挂成之后 (E03 先挂后撤, 无裸奔窗口)。
     /// 查询失败时不撤 —— 宁可留一张旧单, 也不能在查不清时盲撤。
-    async fn cancel_stale_sl_orders(&self, sym: &str) {
+    async fn cancel_other_sl_orders(&self, sym: &str, keep_hex: &str) {
         let orders = match self.broker.get_open_orders().await {
             Ok(o) => o,
             Err(e) => {
@@ -1140,7 +1143,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         };
         for o in orders {
-            if o.symbol.as_str() != sym || !o.is_trigger || o.tpsl.as_deref() != Some("sl") {
+            // 保护单 = 触发 + reduce-only; 旧判据 `tpsl == Some("sl")` 恒假
+            // (HL 响应无该字段) 导致本清理路径曾整体失效 (2026-09-21 修复)。
+            if o.symbol.as_str() != sym || !o.is_protective_trigger() {
+                continue;
+            }
+            let is_keep = o
+                .cloid
+                .as_deref()
+                .map(|c| c.eq_ignore_ascii_case(keep_hex))
+                .unwrap_or(false);
+            if is_keep {
                 continue;
             }
             match self.broker.cancel_by_oid(&Symbol::new(sym), o.oid).await {

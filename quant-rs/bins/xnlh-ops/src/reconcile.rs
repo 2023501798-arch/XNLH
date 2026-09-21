@@ -12,11 +12,13 @@ pub struct RawPosition {
     pub entry_px: Option<String>,
 }
 
-/// 挂单归因: 只有"引擎自挂的 reduce-only SL 触发单 + 标的当前确实持仓"才算预期内;
-/// 其余一律视为未归因挂单 (孤儿止损 / 残留限价单), 必须告警。
+/// 挂单归因: 引擎自挂的 SL 用 **cloid 与本地键精确匹配** 认定 (HL 响应无 "sl"/"tp"
+/// 分类字段, 旧 `tpsl == Some("sl")` 判据恒假 —— 2026-09-21 云端实证); 本地无键时
+/// 退回"保护单谓词 (触发+reduce-only) + 标的在持仓"软认定; 其余一律告警。
 pub fn classify_open_orders(
     orders: &[hl_client::HlOpenOrder],
     held_symbols: &BTreeSet<String>,
+    engine_sl_cloids: &HashMap<String, String>,
 ) -> (Vec<String>, Vec<String>) {
     let mut expected = Vec::new();
     let mut unexpected = Vec::new();
@@ -30,14 +32,27 @@ pub fn classify_open_orders(
             o.limit_px.as_f64(),
             o.oid
         );
-        let is_engine_sl = o.is_trigger
-            && o.reduce_only
-            && o.tpsl.as_deref() == Some("sl")
-            && held_symbols.contains(&norm);
-        if is_engine_sl {
-            expected.push(format!("[OK] 预期止损单 (引擎自挂): {}", line));
-        } else {
-            unexpected.push(format!("[ALERT] 未归因/滞留挂单: {}", line));
+        match engine_sl_cloids.get(&norm) {
+            Some(stored) => {
+                if o.cloid.as_deref() == Some(stored.as_str()) {
+                    expected.push(format!("[OK] 预期止损单 (cloid 与本地键一致): {}", line));
+                } else {
+                    let short: String = stored.chars().take(12).collect();
+                    unexpected.push(format!(
+                        "[ALERT] 保护单 cloid 与本地键不符 (本地 {} vs 挂单 {}): {}",
+                        short,
+                        o.cloid.as_deref().unwrap_or("(none)"),
+                        line
+                    ));
+                }
+            }
+            None => {
+                if o.is_protective_trigger() && held_symbols.contains(&norm) {
+                    expected.push(format!("[OK] 保护性触发单 (本地无 cloid 键, 建议核对): {}", line));
+                } else {
+                    unexpected.push(format!("[ALERT] 未归因/滞留挂单: {}", line));
+                }
+            }
         }
     }
     (expected, unexpected)
@@ -241,6 +256,19 @@ pub async fn run_reconcile(
             .map(|lp| normalize_symbol(&lp.symbol))
             .collect();
 
+        // 引擎自挂 SL 的本地凭据: sl_cloid_{sym} → cloid hex
+        let engine_sl_cloids: HashMap<String, String> = {
+            let mut out = HashMap::new();
+            if let Ok(mut st) = conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'") {
+                if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+                    for (k, v) in rows.flatten() {
+                        out.insert(k["sl_cloid_".len()..].to_string(), v);
+                    }
+                }
+            }
+            out
+        };
+
         match client {
             Some(client) => {
                 match client.get_positions().await {
@@ -285,7 +313,7 @@ pub async fn run_reconcile(
                         if orders.is_empty() {
                             println!("  [PASS] 链上无任何挂单 (全 DEX 已扫)。");
                         }
-                        let (expected, unexpected) = classify_open_orders(&orders, &held_symbols);
+                        let (expected, unexpected) = classify_open_orders(&orders, &held_symbols, &engine_sl_cloids);
                         for l in &expected {
                             println!("  {}", l);
                         }
@@ -487,7 +515,12 @@ mod tests {
         assert!(alerts.iter().any(|a| a.contains("本地幽灵仓") && a.contains("AAPL")));
     }
 
-    fn mk_order(sym: &str, is_trigger: bool, tpsl: Option<&str>, reduce_only: bool) -> hl_client::HlOpenOrder {
+    fn mk_order(
+        sym: &str,
+        is_trigger: bool,
+        reduce_only: bool,
+        cloid: Option<&str>,
+    ) -> hl_client::HlOpenOrder {
         hl_client::HlOpenOrder {
             symbol: quant_core::Symbol::new(sym),
             oid: 1,
@@ -496,28 +529,44 @@ mod tests {
             side: "A".to_string(),
             timestamp_ms: 0,
             is_trigger,
-            tpsl: tpsl.map(|s| s.to_string()),
+            trigger_condition: is_trigger.then(|| "Price below 100.0".to_string()),
+            cloid: cloid.map(|s| s.to_string()),
             reduce_only,
         }
     }
 
-    // 2026-09-21: 挂单归因 —— 持仓标的的引擎 SL 是预期; 其余 (孤儿 SL/限价/TP) 必须告警
+    // 2026-09-21: 挂单归因 —— cloid 精确匹配 / 无本地键的持仓保护单软认定 / 其余告警
     #[test]
     fn test_classify_open_orders_expected_vs_unattributed() {
-        let held: BTreeSet<String> = ["SAMSUNG".to_string()].into_iter().collect();
+        let held: BTreeSet<String> = ["SAMSUNG".to_string(), "KORU".to_string()].into_iter().collect();
+        let mut cloids: HashMap<String, String> = HashMap::new();
+        cloids.insert("SAMSUNG".to_string(), "0xaaa".to_string());
         let orders = vec![
-            mk_order("XYZ-SMSN", true, Some("sl"), true), // 持仓标的 SL → 预期
-            mk_order("XYZ-KORU", true, Some("sl"), true), // 无持仓标的 SL → 孤儿
-            mk_order("XYZ-NBIS", false, None, false),     // 普通限价单 → 未归因
-            mk_order("XYZ-ARM", true, Some("tp"), true),  // TP 触发单 → 未归因 (引擎不挂)
+            mk_order("XYZ-SMSN", true, true, Some("0xaaa")), // cloid 与本地键一致 → 预期
+            mk_order("KORU", true, true, None),              // 保护单 + 持仓 (本地无键) → 软认定
+            mk_order("XYZ-NBIS", true, true, Some("0xbbb")), // 保护单但无持仓 → 孤儿
+            mk_order("XYZ-ARM", false, false, None),         // 普通限价单 → 未归因
         ];
-        let (expected, unexpected) = classify_open_orders(&orders, &held);
-        assert_eq!(expected.len(), 1, "{:?}", expected);
-        assert!(expected[0].contains("SAMSUNG"), "{:?}", expected);
-        assert_eq!(unexpected.len(), 3, "{:?}", unexpected);
-        assert!(unexpected.iter().any(|l| l.contains("KORU")), "{:?}", unexpected);
+        let (expected, unexpected) = classify_open_orders(&orders, &held, &cloids);
+        assert_eq!(expected.len(), 2, "{:?}", expected);
+        assert!(expected.iter().any(|l| l.contains("SAMSUNG")), "{:?}", expected);
+        assert!(expected.iter().any(|l| l.contains("KORU")), "{:?}", expected);
+        assert_eq!(unexpected.len(), 2, "{:?}", unexpected);
         assert!(unexpected.iter().any(|l| l.contains("NBIS")), "{:?}", unexpected);
         assert!(unexpected.iter().any(|l| l.contains("ARM")), "{:?}", unexpected);
+    }
+
+    // 本地有 cloid 键但挂单 cloid 不符 → 必须告警 (而非静默)
+    #[test]
+    fn test_classify_open_orders_cloid_mismatch_alerted() {
+        let held: BTreeSet<String> = ["SAMSUNG".to_string()].into_iter().collect();
+        let mut cloids: HashMap<String, String> = HashMap::new();
+        cloids.insert("SAMSUNG".to_string(), "0xaaa".to_string());
+        let orders = vec![mk_order("XYZ-SMSN", true, true, Some("0xccc"))];
+        let (expected, unexpected) = classify_open_orders(&orders, &held, &cloids);
+        assert!(expected.is_empty(), "{:?}", expected);
+        assert_eq!(unexpected.len(), 1, "{:?}", unexpected);
+        assert!(unexpected[0].contains("cloid"), "{:?}", unexpected);
     }
 
     // 2026-09-21: 本地持仓必须取最新一批 —— 平仓标的残留行不得误报幽灵仓 (09-18 NBIS 实测)
