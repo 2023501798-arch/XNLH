@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-16T00:00:00Z
-updated_utc: 2026-09-20T15:10:00Z
+updated_utc: 2026-09-21T04:55:00Z
 supersedes: null
 related:
   - quant/docs/SYSTEM_MANUAL.md
@@ -14,7 +14,8 @@ related:
 
 # TRADES 数据字典 v1
 
-> 状态：**仅采集落地，未部署常驻服务**（待割接窗口后另行验证安装）。
+> 状态：**采集已上线** —— 由 `xnlh-market-collector`（systemd 常驻）随 L2 一并订阅落盘 `data/trades/`
+> （原始 JSON，TTL 14 天；2026-09-21 云端实测保留量 ~200 MB）。
 > 来源：HL 公开 WebSocket `trades` 频道。本页为参照 HL 官方 Subscriptions 文档（2026-09-16 核对）写死的字段语义，**采集只原样落盘原始 JSON，不做任何衍生计算**。
 
 ## 字段语义
@@ -39,9 +40,10 @@ related:
 ## 采集边界
 
 - 粒度：秒级成交聚合（非 μs HFT）；与现役 L2 快照 `--interval 5` 对齐
-- 范围：20 个现役标的
-- 磁盘：约 155 MB/天，压缩分片 + TTL（约 2 GB 上限）
-- 权限：仅公开 WS，**不注入任何私钥 / 无交易权限**；独立进程、独立日志、独立 TTL，不触碰现役 `market_collector` 与引擎
+- 范围：20 个现役标的（与 L2 采集同一订阅清单）
+- 落盘：`data/trades/` 原始 JSON 分片，TTL 14 天（2026-09-21 云端实测保留量 ~200 MB）
+- 权限：仅公开 WS，**不注入任何私钥 / 无交易权限**；由 `xnlh-market-collector` 与 L2 一并采集，
+  独立日志、独立 TTL，不触碰引擎与账本
 
 ## 不做清单（数据攒够前的红线）
 
@@ -50,12 +52,13 @@ related:
 - [ ] 不修改 `dual_mode` / 选股逻辑 / SOP / 现役回测基线
 - [ ] 不用本数据产出任何交易信号，仅做只读归档与未来研究
 
-## 后续待办（割裂窗口后）
+## 后续评估（数据攒够后）
 
-- [ ] 前台三件套验证：进程稳定、20 标的持续写入、停服务不影响实盘
-- [ ] 部署为 systemd 独立常驻（Restart 仅限自身）
+- [x] 前台三件套验证（进程稳定 / 20 标的持续写入 / 停采集不影响实盘）—— 已随 `xnlh-market-collector` 常驻上线（2026-09-21 核实）
+- [x] 部署为 systemd 常驻 —— `xnlh-market-collector.service`
 - [ ] 攒够天数后（建议 ≥14 天）再评估：主动成交后 mid 漂移、宽价差挂单可行性
 
 ## 变更记录
 
 - 2026-09-16：v1 建立，说明语义对照官方 Subscriptions（`WsTrade`）；`users` 顺序、`side` 方向、`time` 毫秒、`hash` L1 哈希均已核对
+- 2026-09-21：状态更新 —— 采集已随 `market_collector` 常驻上线（原文"未部署"过时）；修正落盘与 TTL 描述

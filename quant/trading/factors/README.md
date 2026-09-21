@@ -13,7 +13,11 @@ related:
 
 # XNLH 即插即用量化因子开发指南 (Pluggable Factor Guide)
 
-> **最后核验**: 2026-09-11 (已同步 T-19 选股接口前置要求)
+> **最后核验**: 2026-09-21
+
+> **⚠ 现状（2026-09-21）**: 生产信号执行已由 Rust 承担（`signal-builder::BreakoutFactor`）。
+> 本指南的 Python 因子框架**现役用途 = 面板展示 / 研究沙盒 / 同源对账**（`FactorRegistry` 由面板与沙盒引用）。
+> 新因子若要进生产，须**移植进 Rust 信号层**并过双引擎同源对账（`compare_rust_py` / `compare_rolling_rust_py`）。
 
 > **核心设计哲学**: 策略逻辑 (Alpha) 具有生命周期与时效性，但**执行基础设施 (Execution Infrastructure)** 是永恒的。
 > 在 XNLH 系统中，更换或新增策略因子**严禁触碰交易引擎、订单状态机、风控层或数据库底座**。

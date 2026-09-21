@@ -153,4 +153,4 @@ drop-in 是独立文件，**不会被 `deploy_rust_binary.py` 覆盖**，且优�
 - 决策与根因：`DECISIONS.md` → DEC-20260920-01..05
 - 方向契约：`RUST_ENGINE_CONTRACT.md` → 三·六、交易方向范围
 - 参数冻结：`quant/backtest/presets.py`（body=0.55 / wick=0.38 / hold=3h / enable_sweep=false）
-- 运维操作（SSH/代理/日志/部署）：`OPS_NOTES.md`（OPS-001）
+- 运维操作（SSH/代理/日志/部署）：`SYSTEM_MANUAL.md` §十九（2026-09-21 由 OPS-001 并入）

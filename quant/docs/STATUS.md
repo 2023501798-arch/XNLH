@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-20T15:10:00Z
+updated_utc: 2026-09-21T05:05:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -14,6 +14,22 @@ related:
 ---
 
 # Production Status
+
+## 2026-09-21 部署与首笔实盘验收（T-75 观察期开启）
+- **deployed**: 03:00 UTC 批次 —— Python 侧 82 文件增量同步（引擎零重启）+ Rust 二进制两次热替换
+  （首轮 `8905aa1a…`；修复 SL 判据后终轮 `2e8eafd6…`，含 `3af6428`）。期间两笔持仓由链上 SL 兜底，
+  重启 boot 周期对存量持仓显示 HOLDING、零重复开仓。
+- **首笔实盘验收 ✅（观察期验收点）**: 02:00 UTC SAMSUNG 多单（1.618 @ 195.466，滑点 ~1.6bps）→
+  `event_log` 两口证据 `position_opened` + `sl_armed`（trigger 193.6872 = 信号 bar 开盘 ×0.997）→
+  **链上实测挂单** `trigger=Price below 193.69 / limit 189.81(=×0.98 滑点缓冲)`；03:00 UTC 第二笔
+  KORU 多单（15.2 @ 20.804，SL 20.4933）。shadow_state / 链上 / position_snapshots 三方逐项一致。
+- **同批修复（部署中核验发现）**: ① **SL 判据恒假**（`tpsl=="sl"` —— HL 响应无该字段）导致残留 SL 清理
+  整条失效 + doctor 误报裸奔 + reconcile 误报未归因 → 改 cloid 精确归属 + "先挂后撤"清理；
+  ② reconcile 本地持仓改"最新一批"（修平仓残留幽灵仓误报）；③ `cancel-all` 补 dotenv 自加载。
+  **部署后实证**: reconcile 两笔 SL `[OK] cloid 一致`、doctor **0 问题**。
+- **pending**: `dfbeecb` 电报推送人话化（方向感知/止损披露/中文出场类型/北京时间）—— 用户指定
+  等两笔持仓全平后部署（含引擎重启）。
+- as_of_utc: 2026-09-21T05:05:00Z
 
 ## 2026-09-20 部署口径（Rust 二进制重建 + Python 增量同步 + 两项行为级变更）
 - **deployed**: 12:41 UTC Python 侧增量同步（`deploy.py --no-restart-real`，实盘引擎未重启）；14:34 UTC
@@ -69,7 +85,7 @@ related:
 - **T-59 实证完成（同日 10:08 UTC）**: 经 `--force-rotate` 强制轮换，新收敛逻辑**一次性通过** — 目标池剔除 `DECAY` 的 MRVL 后由 ORCL 补位至 5 标的，`last_rotation_date` 由 09-08 更新为 **2026-09-15**（收敛检查首次成功），池子恢复满员；引擎重启后装载 5 标的池并自动补刷 ORCL 数据至当日 10:00 UTC，体检 **13/13 PASS**。
 - last_rotation_date: 2026-09-15 (收敛成功并盖章 — T-59 实证)
 - next_rotation_date: 2026-09-29 (本次 09-15 提前轮换, 14D 节拍顺延)
-- rotation_schedule: 14d (Tuesday 12:00 UTC)
+- rotation_schedule: 14d (Tuesday **12:15** UTC，Python `run_daily` 驱动)
 
 ## 2026-09-15 云端数据库分库执行（对齐本地）
 - **背景**: `split_databases.py` 于 09-14 只在本地执行（生成 251.7MB `binance_tradifi.db`），**云端从未执行** —— 云端 `alpha_os.db` 仍为 446.3MB / 227 标的（含 119 个币安停更遗留 + 7 张死表）。
@@ -107,7 +123,7 @@ related:
 - 严禁因局部或短期结果删市场、删韩股、关停 B 模式
 - 严禁将平台迁移、退出规则修改、新因子上线混成一次发布
 - 严禁在未完成 T-19 专属选股评估前直接切换实盘 TRADING_FACTOR
-- 保持周二 12:00 UTC 既有轮换节拍不变
+- 保持周二 **12:15** UTC 既有轮换节拍不变
 
 ## Open risks
 - 生产已运行于 Hyperliquid L1 主网统一账户体系（Portfolio Margin），现货与合约共享全局保证金，由 `broker.py` 自动识别 `spotClearinghouseState`，禁止人工二次划转。

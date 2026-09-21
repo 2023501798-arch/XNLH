@@ -13,7 +13,7 @@
 ⚠️ 两条已知口径缺陷 (本工具不掩盖, 原样暴露):
   1. `classify_session` 对未知标的**默认返回 'US'** —— 商品/外汇/指数/日股会被误判为美股。
      故本工具用 NON_EQUITY 显式剔除非权益资产, 未列入者标 '?' 等人工确认, 不静默丢弃。
-  2. 生产 `KR_STOCK_CODES` 含 KORU, 但 `REG-001` 明确 KORU 是 NYSE Arca 上市 ETF (美股时钟)。
+  2. 生产 `KR_STOCK_CODES` 含 KORU, 但 KORU 底层为 NYSE Arca 上市 ETF (美股时钟) — 该矛盾见 SYSTEM_MANUAL §4.3 未决项。
      两处口径打架 —— 本工具按生产代码归类, 但该行打 `!` 标记。
 
 用法:
@@ -49,7 +49,7 @@ NON_EQUITY = {
     "SP500", "XYZ100", "JP225", "KR200", "NIFTY", "IBOV", "VIX",
 }
 
-# 生产代码口径与 REG-001 打架的标的, 打标提示
+# 生产分类与"挂牌市场时钟"原则打架的标的 (见 SYSTEM_MANUAL §4.3), 打标提示
 CONFLICT = {"KORU"}
 
 
@@ -121,7 +121,7 @@ def main() -> int:
     print("市场归属统计: " + " | ".join(f"{k} {v}" for k, v in sorted(tally.items())))
     zero = sum(1 for r in rows if r["volume"] == 0)
     print(f"零成交额标的: {zero} 只 (含未上市/已停牌/从未成交)")
-    print("!  = 生产 KR_STOCK_CODES 与 REG-001 口径打架 (KORU: 生产判 KR, 注册表判美股时钟)")
+    print("!  = 生产 KR_STOCK_CODES 与挂牌市场时钟原则打架 (KORU: 生产判 KR, 底层为美股时钟) — SYSTEM_MANUAL §4.3")
     print("?  = classify_session 默认兜底为 US, 可能实为其他市场 —— 需人工确认")
     print()
 

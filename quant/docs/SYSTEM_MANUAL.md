@@ -104,10 +104,23 @@ related:
 | `trading_log.shadow_state.breadth_gate_state` | `xnlh-ops breadth --write` (每日) + run_daily step46 (周二镜像) | xnlh-real `gate.rs` | 同一 Python 同源算法; 判定 FAIL 时**不覆盖** (fail-closed 保留上周) |
 | `signals` / `trades` / `event_log` | xnlh-real (逐笔) | `xnlh-ops signals/fills/report` / 面板 / 对账 | 只出不进: 选股链**不**消费实盘结果, 无反馈环 |
 
-### 4.3 命名换算（跨所/跨系统唯一分歧点）
+### 4.3 命名换算与时钟归属（跨所/跨系统唯一分歧点）
 
 - HL API 名 `XYZ-SMSN`/`XYZ-SKHX` ↔ 引擎与池侧 base 名 `SAMSUNG`/`SKHYNIX`:
   Python 侧统一走 `SymbolResolver.from_hl_symbol`; Rust 侧由 `hl-client::resolve_hl_api_coin` 与 `sync_pool_symbols` 内置转换。手工写池/改表必须过这两处换算, 字符串替换会把韩股误判/饿死。
+- **时钟归属看"底层证券挂牌市场"，不看名字**（原 REG-001 防雷知识，2026-09-21 并入）:
+  - `SAMSUNG`(`XYZ-SMSN`) 挂钩 **LSE 上市 GDR**（1 手 ≈ 0.5 股韩股），美元报价；
+    严禁拿首尔 KRW 正股价直接对比 HL 盘口。生产分类 = KR（与 KRX 交易时段一致）。
+  - `KORU` 底层为 **NYSE Arca 挂牌**的韩国 3x 多头 ETF（按"看挂牌市场"原则应为**美股时钟**），
+    但**生产分类当前判 KR**（`KR_STOCK_CODES`，Python/Rust 两侧一致）→ 入场窗 01–03 UTC / EOD 06:00 UTC。
+    **⚠ 该矛盾自 2026-09-10 注册表核定时已知，未裁定**；EWY/EWJ 有"override 到美股时段"的先例
+    （`US_SESSION_OVERRIDE`，v2.0 实测美盘更优）。**改动=策略口径变更，须先回测评估 →
+    见 `TASK_BOARD.md` 待决项**。
+  - 会话分类唯一实现 = Rust `market_calendar.rs` / `signal-builder::classify_session`
+    （对齐 Python `quant/config/market_calendar.py` 与 `trading/signal_builder.py`；
+    静态表未命中时按 30 天成交量指纹兜底 —— KR 窗 0..6 UTC vs US 窗 13..20 UTC，占比 ≥0.60 判定）。
+  - 精度四件套唯一来源 = 交易所 meta（`AssetMeta`）/ `universe.db symbols` 表。
+    （历史映射表随文档治理删除，合约字段以代码与交易所数据为准，见 INDEX 去向下表。）
 - 数据目录: 云端 `/opt/xnlh/data/` (XNLH_DATA_DIR), 本地 `data/`; Python `config/paths.py` 与 Rust `detect_data_dir()` 同源规则 (根级 data/ 优先, quant/data/ 是历史残副本)。
 
 ### 4.4 已知接缝与纪律（2026-09-21 审计）
@@ -168,7 +181,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 > **2026-08-22 起标的由选股桥接驱动，不再手工配置**: 池成员为**运行账本瞬态数据**，本手册
 > 禁止硬编码（见第十节"禁止入档项"）—— 单一事实源 = `trading_log.db: pool_symbols` 表，
 > 实时查询 `python quant/scripts/healthcheck.py --quick` 的 POOL 段。
-> 节拍: v2 Top5 各 20% 等权, 14 天自动轮换 (周二 12:00 UTC); 轮换链路 = universe.db
+> 节拍: v2 Top5 各 20% 等权, 14 天自动轮换 (周二 12:15 UTC); 轮换链路 = universe.db
 > `symbols` 表 PRODUCTION 状态 → pool_bridge 单事务同步至 strategy_config + trading_log.db
 > `pool_symbols` 表；精度四件套 (step_size/min_qty/min_cost/tickSize) 由桥接三级回退
 > 自动对齐交易所过滤器。引擎为**重启装载制**，轮换后由守卫脚本重启生效（轮换落于
@@ -212,7 +225,7 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
 
 ### Breadth Gate 运维要点 (2026-09-03 全链路上线)
 
-- **判定节奏 (周频定案)**: 每周二 12:00 UTC run_daily step46 自动判定 (判定+恢复唯一周二窗,
+- **判定节奏 (周频定案)**: 每周二 12:15 UTC run_daily step46 自动判定 (判定+恢复唯一周二窗,
   日检已否决, 见 DEC-20260903-03); 结果写 universe.db kv + 镜像 trading_log.shadow_state
   (键 `breadth_gate_state`, 常量 K_BREADTH_GATE_STATE) + Telegram 周报;
 - **触发判据 (2026-09-15 修订, DEC-20260915-01)**: `B >= 45%` 且 **自 7 日内最高 B 回撤 >= 10pp**
@@ -456,6 +469,73 @@ Bot: @XNLH_bot (量化报警)
 | **生产 5 标的池（瞬态）** | 当前池属于**运行账本数据**，本手册禁止硬编码（宪法铁律：瞬态数字入文档即腐坏）— 单一事实源 = `trading_log.db` pool_symbols 表 + `healthcheck.py --quick` POOL 段实时查询。2026-09-12 清理：旧值 SAMSUNG/DRAM/KORU/LITE/ORCL 及作废回测口径 +23.53%（2026-09-01 数字清算已废弃）不再出现 | ✅ 运行时查询 |
 | **移动止损全景敏感性** | 证实 1.2%~1.5% 为绝对黄金甜点区间：不开启回撤扩大至 -11.25%，开启后回撤稳在 -1.7%~-4.7%，年化超 +200% | ✅ 固化 1.5% 生产基线 |
 | **一键体检 13/13 PASS** | `code_check.py` 6/6 PASS，`healthcheck.py` 13/13 PASS（本地/云端 35 文件 MD5 100% 吻合，引擎活性 0.2min） | ✅ 13/13 PASS |
+
+---
+
+## 十九、云端运维陷阱与传输纪律（原 OPS-001 并入，2026-09-21）
+
+> 来源：OPS_NOTES（OPS-001）+ 2026-09-21 部署实测。**不含运行时数字**。
+
+### 19.1 SSH 与代理
+- 主机 `admin@8.219.7.110`，端口 **2222**，密钥 `~/.ssh/xnlh-new`。
+- 链路必须走本地代理（Clash/Mihomo，是本机常态路径）；**必须显式传 ProxyCommand**。
+  代理端口在 **7897 / 10808** 间漂移，实测出现过 **10808 整段失效**而 ssh_config 恰好指向它。
+  探测：
+  ```bash
+  timeout 8 nc -X 5 -x 127.0.0.1:<PORT> -w 6 8.219.7.110 2222 < /dev/null   # 有 SSH banner = 通
+  ```
+- **scp 必须加 `-O`**（OpenSSH 9.x 默认 SFTP，经 nc 代理链路必断，报
+  `Connection closed by UNKNOWN port 65535`）。两个部署脚本已内置**代理双端口实测探测**
+  （`XNLH_SSH_PROXY` 环境变量可覆盖）。
+- git 推拉走 WSL 并显式 `GIT_SSH_COMMAND`（Windows 本机 git 无代理会失败）。
+
+### 19.2 WSL 桥接陷阱（`wsl bash -l -c '...'`）
+
+| 现象 | 绕法 |
+|:---|:---|
+| shell 变量被吃掉（`$A` 变空） | 值写死，或拆成多条独立命令 |
+| 多层嵌套引号不可靠 | 正文用 `printf > file` + `curl -d @file`；或落临时脚本执行 |
+| 命令带括号报语法错误 | echo 内容去括号 |
+| `$(...)` 在多层引号内不执行 | 独立命令分步取结果 |
+
+### 19.3 传文件到云端
+- **必须去 CR**：`tr -d "\r" < 本地文件 | ssh ... "cat > 远端路径"`；否则云端文件为 CRLF，
+  **MD5 永远对不上**。
+- 比对云端/本地时**两边都去 CR**，否则每行都"不同"、误判为巨大差异；
+  推送被中断（如 429）后必须复核，不能假设成功。
+
+### 19.4 引擎日志特性
+- `xnlh-real` 的 stdout/stderr 都 append 到同一个 `trading.log`：stdout 块缓冲、stderr 无缓冲 →
+  **日志顺序不可信**（eprintln 会插到 println 后面），排查时序必须考虑错位。
+- 不走 journald（`journalctl -u xnlh-real` 为空），看文件；已配 logrotate（周轮转 / 留 4 份 / compress），
+  **必须 `copytruncate`**（systemd append 持有句柄）；**不能写 `su admin admin`**（文件属主是 root）。
+
+### 19.5 巡检命令（需 HL 凭证时先 `cd /opt/xnlh && set -a && . ./.env && set +a`）
+
+| 命令 | 用途 |
+|:---|:---|
+| `./bin/xnlh-ops doctor` | 交叉体检（交易所实况 vs 引擎状态）；`--strict` 非零退出供监控 |
+| `./bin/xnlh-ops fills --since-days 7` | 成交对账，以 `userFills` 为准标 `[已记账]/[漏记]` |
+| `./bin/xnlh-ops report --push` | 交易日报 |
+| `./bin/xnlh-ops cancel-all` | 列出全 DEX 挂单（`--execute` 才真撤；已自带 .env 加载）|
+| `./bin/xnlh-ops reconcile` | 持仓/挂单链上对账（cloid 精确归属引擎 SL）|
+| `./bin/xnlh-ops signals --days N` | 信号健康观测（口径 = `status='EXECUTED'`）|
+| `./bin/xnlh-ops preflight` | 盘前自检 8 项只读（全绿压一行）|
+
+crontab 时间表见 §二（heartbeat 5min / doctor :30 / breadth 12:15 / fills 13:00 / report 21:00 /
+signals 21:10 / preflight 00:45+12:45 / 选股 周二 12:15）。
+
+### 19.6 部署
+- **Rust**：`python quant/scripts/deploy_rust_binary.py`（脏树拒绝 + 构建 + SHA256 强一致 + 自动重启 + 代理探测）。
+- **Python**：`python quant/scripts/deploy.py`（增量打包 + MD5 前置校验 + `-O` + 代理探测；
+  `--no-restart-real` 只同步不重启引擎）。
+- 部署后必须验证：服务 active、日志无 panic/429、`xnlh-ops doctor` 0 问题、持仓与 SL 完好。
+
+### 19.7 一条纪律：凡改 API 调用数量，必须先算 QPS
+
+2026-09-19 事故：`get_positions` 的 DEX 数由 2 改 10，主循环 1s 一轮 → 660 次/分钟 → CloudFront 429。
+后果不止日志报错：xyz 查询失败 = 引擎看不见持仓，且退避重试形成"失败→重试→更多请求"雪崩。
+**编译器能挡类型错误，挡不住设计意图层面的错误。**
 
 
 

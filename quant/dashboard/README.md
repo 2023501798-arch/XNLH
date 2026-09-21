@@ -21,8 +21,8 @@ related:
 ## 一、架构与核心改进
 
 ### 1. 浏览器直连 WebSocket 真·实时价格跳动 (`V6.4`)
-* **直连通道**：前端自动根据当前活跃池，在浏览器端直接连接币安行情流：
-  `wss://fstream.binance.com/ws/<symbol>@aggTrade`
+* **直连通道**：前端按 venue 切换行情流 —— **现役 Hyperliquid**：`wss://api.hyperliquid.xyz/ws`
+  （订阅 `allMids` 主 DEX + `xyz` DEX，账户态 `webData2`）；币安 `aggTrade` 分支为遗留保留。
 * **零延迟更新**：逐笔成交价格直写前端 `LIVE_WS_PRICES` 缓存，并在 `fetchPositionMonitor` 数据入口优先覆盖服务端价格，实现持仓盈亏、行情表格的**亚秒级实时跳动**；
 * **断线自动兜底**：8 秒无心跳自动断开并平滑回退到后端 REST 轮询价，永不掉线。
 

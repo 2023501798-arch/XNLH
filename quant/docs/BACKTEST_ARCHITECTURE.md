@@ -5,7 +5,7 @@ type: method
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-12T12:15:00Z
+updated_utc: 2026-09-21T04:50:00Z
 supersedes: null
 related:
   - quant/docs/METHODOLOGY.md
@@ -23,8 +23,10 @@ related:
 ```
                     ┌─────────────────────────────────────────────────┐
                     │  数据层                                          │
-                    │  data/stock_perp.db     (全市场 144 标的 1H K线) │
-                    │  data/alpha_os.db       (实盘在线实时 K 线)      │
+                    │  data/hyperliquid_1h.db (HL 全市场 1H K线,       │
+                    │                          选股回测数据源 370 标的) │
+                    │  data/alpha_os.db      (HIP-2 股票宇宙 + 引擎    │
+                    │                          在线实时 K 线写入)      │
                     └──────────────────┬──────────────────────────────┘
                                        │ SQL 读出 DataFrame
                                        ▼

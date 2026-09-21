@@ -36,12 +36,13 @@ related:
       [FactorRegistry] ◄────────┘ (通过四道门禁后，插件化交付)
             ▲
             │ (完全隔离，严禁反向引用)
-      [quant.trading] (生产实盘核心撮合与风控)
+      [quant.trading] (交易域: 冻结基准 + 选股/面板依赖)
 ```
 
 1. **单向依赖规则**:
    - `quant/research/` 可以只读引用 `quant.data`、`quant.backtest`、`quant.trading.factor_base`。
-   - **生产实盘 (`quant/trading/`) 绝对禁止反向 `import quant.research` 的任何模块**。
+   - **交易域 (`quant/trading/`) 绝对禁止反向 `import quant.research` 的任何模块**
+     （生产执行核心现为 `quant-rs`；本规则对 Python 交易域继续生效）。
 2. **纯粹离线环境**:
    - 沙盒内所有脚本默认只读连接 SQLite 数据库（`mode=ro`），禁止任何对生产数据库（如 `trading_log.db`）的写操作。
    - 所有网络行情拉取必须先落库本地离线数据库后再行回测，杜绝在计算过程中夹杂网络 I/O 导致未来函数穿越。

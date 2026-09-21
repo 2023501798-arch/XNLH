@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-13T09:14:22Z
+updated_utc: 2026-09-21T05:00:00Z
 supersedes: null
 related:
   - quant/docs/TASK_BOARD.md
@@ -13,7 +13,7 @@ related:
 
 # ROADMAP.md — 路线图与需求池
 
-> 最后更新: 2026-09-12 (V26.4.16, Hyperliquid 生产割接正式上线 + 统一账户结算 + 选股管线 100% 原生化)
+> 最后更新: 2026-09-21（口径校正: 轮换节拍 12:15 UTC / 池热装载 / 归档引用路径）
 
 ---
 
@@ -21,7 +21,8 @@ related:
 
 **状态:** 实盘观察期平稳运行中（运行资金与逐笔交易记录由 `trading_log.db` 实时维护）
 - 现役策略: `dual_mode_1h v2.0` (冻结参数) — 信号物理同源 + 确认链闭环
-- 标的驱动: 选股子系统驱动 Top 5 动态池（14 天全自动滚动轮换，保持周二 12:00 UTC 节拍）
+- 标的驱动: 选股子系统驱动 Top 5 动态池（14 天全自动滚动轮换，周二 **12:15 UTC** 由 Python `run_daily` 驱动；引擎整点热装载新池，无需重启）
+- 执行引擎: 纯 Rust `xnlh-real`（双轨: WS 毫秒出场 + REST 1s 兜底；UTC 整点入场 + 交易所 SL 触发单）
 - 风控架构: `max_positions=5` (动态并发门禁) / 连亏熔断 6 笔 / 10% MDD + 5% 日亏双闸 / `Breadth Gate` (自动判定大盘宽度门禁) / `Holiday Guard` (法定休市拦截)
 - Telegram 告警: `@XNLH_bot` 已配置 (含开平仓/池装载/异常告警)
 - 目标: 积累 50 笔真实交易样本，验证实盘信号、点位与回测的一致性
@@ -35,7 +36,7 @@ related:
 | 2026-09-03 | Breadth Gate 全链路上线: 判定自动化 (step46) + 引擎接线 (9980dda) + 全宇宙保鲜 (step15) + 周频定案; 面板服务区门禁状态行 | [已完成] |
 | **2026-09-08** | **首次全自动轮换 (选股→注册表修复→重载装载新池 ARM/MRVL/NBIS/SAMSUNG/SNDK) + step46 自动判定 (B=58.56% OFF 解封)** | **[已完成]** |
 | **2026-09-12** | **Hyperliquid 生产割接上线 (全新 Trade #0 启航，统一账户结算，选股 100% HL 原生化)** | **[已完成]** |
-| 2026-09-23 | 观察期评审点: (a) 实盘 vs 回测一致性裁决; (b) Breadth Gate 判决会 (n=1 样本期 + ON 期实盘对照); (c) 日频门禁升级评估 | [待开始] |
+| 2026-09-23 | 观察期评审点: (a) 实盘 vs 回测一致性裁决; (b) Breadth Gate 判决会 (n=1 样本期 + ON 期实盘对照); (c) 日频门禁升级评估 | [待复核 → 见 TASK_BOARD] |
 
 ### 观察期评审点（2026-09-23 为进度复核，不替代足够样本）
 
@@ -46,7 +47,7 @@ related:
 评审口径（2026-09-13 校正）: 2026-09-23 仅为进度复核点，不是自 2026-09-12 切换后满30天。目标为同交易所、可追溯版本下累计50笔真实平仓样本；日期到期不能替代样本及可靠性验收，未满足时继续观察。
 
 评审输入:
-1. 完整胜率/PF/payoff_ratio 分布 vs 回测基准 (官方唯一基线 +9.07%, $500→$545.34, 2026-09-01 排雷口径)
+1. 完整胜率/PF/payoff_ratio 分布 vs 回测基准 (现役 HL 生产基准 **+21.21%**, `backtest_hl_baseline.py`；币安历史旧基准 +9.07% 仅作参照)
 2. 每日行情标签序列 与逐笔盈亏的交叉表 -> 定位失效市况
 3. 回撤轨迹 vs 设计预算 (MDD -6.41%)
 4. 机制健康度: entry_time 记账 / EOD 平仓准时性 / 熔断触发次数
@@ -59,7 +60,7 @@ related:
 
 配套: 每日行情标签制度即日生效 — 每日收盘后为当日贴市场状态标签
 (枚举: 趋势上行/趋势下行/震荡反抽/单边急跌/窄幅横盘; 判定: 收盘位移 vs 盘中振幅),
-逐日记录于 quant/docs/MARKET_TAGS_202608.md, 评审点时做标签x盈亏交叉分析。
+逐日记录于 `archive/reports/MARKET_TAGS_202608.md`（台账已随归档治理迁入 archive；该制度当前是否延续由用户定）。
 因子挖掘方向由失效行情标签决定, 不做撒网式批量挖 (吸取 context_features 教训)。
 
 ---
@@ -107,7 +108,7 @@ related:
 - [x] 文档全面更新 (V19)
 - [x] P0 修复: engine.py balance NameError + strategy_config 交易所对齐 (2026-08-16)
 - [x] AssetScore v2 三层选股冻结 + U-1 去重叠口径 (+27.57%, 2026-08-22)
-- [x] universe→交易桥接生产化: pool_bridge 原子换池 + 重启装载制 + 精度三级回退 (V25.1-V25.3)
+- [x] universe→交易桥接生产化: pool_bridge 原子换池 + **引擎整点热装载**（2026-09-19 起重启式守卫退役，写池即于下个整点生效）+ 精度三级回退 (V25.1-V25.3, DEC-20260919-03)
 - [x] 三路深审修复 16 项 + 引擎确认链 P0 闭环 (V25.5-V25.6, 见 BUG_AUDIT_20260823)
 - [x] 数据保鲜 fail-closed 进管线: data_refresh 增量拉新 + 退市豁免 + 断档检出 (V25.4/V25.5)
 - [x] 面板 v6.3 全动态适配: 熔断状态/策略参数读引擎运行真相 (V25.7)
@@ -118,7 +119,7 @@ related:
 - [x] terminal 定性休眠备件 → **2026-08-29 用户下令删除** (三件套已从仓库移除; 唯一作战面板 = :5002; 原 V26.2.3 休眠裁定终止)
 - [x] 清零时代重置 apply_fresh_start + 开闸审计脚本 fresh_start_audit.py + 演练补 TP 环节 (V26.3)
 - [x] deploy 自动收编 trading/*.py (修手工清单漏文件静默部分部署) + 测试网全链演练 10/10 PASS (V26.3.1)
-- [x] 验证线①: 风险包络模拟器 risk_envelope_sim + 首份历史报告 (熔断6笔区间零触发零成本, 见 RISK_ENVELOPE_REPORT)
+- [x] 验证线①: 风险包络模拟器 risk_envelope_sim + 首份历史报告 (熔断6笔区间零触发零成本, 见 `archive/reports/RISK_ENVELOPE_REPORT.md`)
 - [x] P1 修复: alpha_engine timestamp 语义 + alert.py exit reason 补全 (2026-08-16)
 - [x] Telegram 告警 (@XNLH_bot) 配置 + 验证 (2026-08-16)
 - [x] 面板 terminal_v5 重构: 移动端适配 + 空态统一 + 服务灯真实驱动 (2026-08-16)
@@ -135,7 +136,8 @@ related:
     models.py 已有同构结构流经 risk-order_manager 全链)
   - 时段策略抽取为 ScheduleProvider: EOD 窗口(KR 06:00 US 20:00)/开仓窗/_is_korean_symbol
     移出 engine.py, 消除执行引擎对策略细节越权
-  - 可选升级: pool 热消费权重向量替代重启换池 (现方案为空仓窗安全设计, 非缺陷)
+  - ~~可选升级: pool 热消费权重向量替代重启换池~~ → **已完成 (2026-09-19): 引擎整点重读
+    `pool_symbols` 热装载**（Rust 引擎，无需重启）
   - 回测实盘纪律已机制化 (物理同源信号 + exit_rules 纯函数共用 + oos_parity 校验)
 - [ ] 冬令时窗口验证 (11 月前必须完成)
 - [x] ~~回测引擎适配 dual_mode_1h (当前 backtest/engine.py 仍为 OI 逻辑)~~ SLTPEngine 已与 breakout 完全兼容 (2026-08-16 验证: TP=15% 回测 + 27 项回归测试全绿)
@@ -153,8 +155,8 @@ related:
 - [x] regime_gate.py 空壳已删除 (2026-09-03 核验: 文件不存在, 全仓零引用)
 - [x] research/ 精简: OI/LLM 时期脚本已归档至 research/archive (2026-08-16), 余 202 文件仍可再精简
 - [ ] config/paths.py 与 trading/db.py 双轨路径解析器合并 (审计 P2-7)
-- [ ] 引擎遗留 P2 观察项: preflight fail-open / entry_price=0 退出禁用 / peak_equity 写失败静默 / dashboard 熔断快照以外的对账边角 (见 BUG_AUDIT_20260823 第三节)
-- [x] ~~terminal/ 子系统 (terminal_server.py + run_terminal.bat) 未入库, 待决定去留~~ → **已定性 (V26.2.3)**: 休眠备件保留不删, 零维护零新功能; 安全/正确性缺陷波及全仓库时才顺手修
+- [ ] 引擎遗留 P2 观察项: preflight fail-open / entry_price=0 退出禁用 / peak_equity 写失败静默 / dashboard 熔断快照以外的对账边角 (见 `archive/reports/BUG_AUDIT_20260823.md` 第三节; 注: 该审计针对已退役 Python 引擎, Rust 侧对应项以当前代码为准)
+- [x] ~~terminal/ 子系统 (terminal_server.py + run_terminal.bat) 未入库, 待决定去留~~ → **2026-08-29 用户下令删除**（三件套已从仓库移除；见上方"已完成里程碑"同条目）
 - [ ] UI 栈遗留归档: TLS 收口 5002 / query_db 错误约定 + sqlite try/finally / market_radar N+1 / 死代码端点清理 / event_log CST 老化自愈 / 其余 innerHTML 汇点 (均非资金主闸, 见 BUG_AUDIT_20260823 第四节)
 
 ---
