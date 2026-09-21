@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-21T07:15:00Z
+updated_utc: 2026-09-21T08:40:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -40,7 +40,12 @@ related:
   （压缩单行格式首次生效）、`signals` 正常。
 - **本地门禁（部署时点复跑）**: `code_check` **11/11 PASS** —— `RUST_CONTRACT`（第 11 道新门禁，实盘域
   ERROR 0 / WARN 12 非阻断）、BLIND +16.75%、PARAM_AUDIT 50/50、RUST/OPS parity 100%、TESTS 242 passed。
-- as_of_utc: 2026-09-21T07:15:00Z
+- **deployed（第四批，08:37 UTC）**: `T-FIX-01/02`（`aa44e71`）—— 外部平仓方向回退快照符号
+  （`external_close_direction`）+ 平仓后剔除陈旧持仓表（`drop_just_closed`，一处修三处：孤儿 SL /
+  幽灵快照 / 计数滞后）。`xnlh-real` sha256 `3b0906db…`；上一代 `1cd61c93…` 留底
+  `/opt/xnlh/bin/xnlh-real.bak-1cd61c93`。**部署后验收**: 服务 active、NRestarts=0；C-09 哈希行一致
+  无 FATAL；doctor 0 问题。**复验点**: 下一笔平仓日志不得再出现 "armed → Orphan candidate" 配对。
+- as_of_utc: 2026-09-21T08:40:00Z
 
 ## 2026-09-20 部署口径（Rust 二进制重建 + Python 增量同步 + 两项行为级变更）
 - **deployed**: 12:41 UTC Python 侧增量同步（`deploy.py --no-restart-real`，实盘引擎未重启）；14:34 UTC
