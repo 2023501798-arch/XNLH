@@ -39,6 +39,12 @@ related:
   → 本地 shadow_state（sl_px/sl_pct 0.91%/cloid/peak）逐项一致 → reconcile 持仓 100% 对齐、敞口 40.1%、断路器未触发。
   03:00 UTC 第二笔 **KORU 多单**（boot 周期开出，15.2 @ 20.804，SL 20.4933 即时挂上）；两笔 SL 均经链上逐一核验。
   "全通"边界更新：成交质量已采样；SL 真实触发价已挂（未触发）；完整循环仅剩"出场→落账"等市场给结果。
+  **✅ 首个完整循环闭合（2026-09-21 06:00 UTC）**：SAMSUNG `timeout` 出场（持满 3h，197.6 平，**+3.40 USDC**）
+  + KORU `eod` 出场（06:00 UTC，20.73 平，**−1.18 USDC**）；`trades`/`event_log` 双落账（exit_type/净盈亏/手续费齐全），
+  出场链路逐段留痕（撤旧 SL → 市价平仓 → `__FLAT__` 快照 → 告警）；终态链上 **0 持仓 / 0 挂单（全 DEX）**、
+  doctor **0 问题**、权益 790.77 → 793.03。**"完整循环"段采样完成**；观察期剩余未采样：SL 收紧档位被市场打到、做空恢复的首个完整样本。
+  **同批实测发现 [T-FIX-02]**：平仓同周期 `ensure_exchange_sls` 按轮初陈旧持仓表补挂一张 reduce-only 孤儿 SL
+  （SAMSUNG/KORU 两笔 100% 复现，`trading.log` 4248-4252 / 4370-4380）→ 反向清扫 2 轮内自动撤除，无害自愈。
   **核验中发现并修复对账工具两处缺陷（已上云）**：① `reconcile` 本地持仓"逐标的取最新行"会把平仓残留
   误报幽灵仓（09-18 NBIS 实测）→ 改"最新一批"（与面板同口径）；② 挂单核对手写主 DEX `openOrders`，
   xyz 上的 SL 完全不可见 → "[PASS] 无滞留挂单"假绿灯 → 改 `HlClient::get_open_orders` 全 DEX + 归因分类；
@@ -79,6 +85,16 @@ related:
     修复: fallback 到 `db::get_last_snapshot` 的**带符号** size（现被 `abs()` 掉）——一行。
     影响面: 仅"引擎重启首轮 / 持仓视图降级 + 空头被外部平仓"的窄窗口；非资金路径（记账符号），
     可随下次部署窗口顺带修（如与 `dfbeecb` 同批）。
+  - [ ] `T-FIX-02` 平仓同周期补挂孤儿 SL（2026-09-21 首个完整循环实测发现，已登记待修）
+    owner: quant-team | status: open（低优先，无害自愈）
+    位置: `quant-rs/bins/xnlh-real/src/engine.rs:197/208`（`evaluate_exits_and_risk`）——
+    `closed_snapshot` 在 `evaluate_exits` **之前** `take()`，本周期内平仓的符号要到 626 行才写入
+    `closed_this_cycle`；守卫收到的 `positions` 又是轮初抓取（仍含已平标的）→ 键已被清 → needs_arm
+    → 实发一张 reduce-only 孤儿 SL。
+    修复: 守卫判据改并集 `closed_snapshot ∪ self.closed_this_cycle`（一行）；或把 `take()` 挪到
+    `evaluate_exits` 之后 —— 但必须保证空仓分支也排空集合（否则符号滞留会跳挂后续真实仓位）。
+    影响面: 每次内部平仓多一对"挂/撤"交易所调用 + 数秒链上孤儿单（reduce-only + 空仓，无成交风险；
+    反向清扫 2 轮内撤除，重开仓路径"先挂后撤"再兜底）。可随下次部署窗口顺带。
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
 - **云上表审计（2026-09-21, 9064cbe）**: 四库 27 张表 × 代码"谁写谁读"交叉。发现并修两处
