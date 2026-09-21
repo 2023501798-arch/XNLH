@@ -33,7 +33,15 @@ related:
   - 文档治理：5 份未登记文档补页眉并登记 INDEX；类型归一（`contract`→`standard`、`plan`→`task`/`log`、`manual`→`runbook`、`reference`→`module`）；
     做空 SOP 归位 `RUN-003`（HND-001 §8 收缩为指针）；`PLAN-RUST-CONV-001` 已完成 → `deprecated`；CLAUDE.md 死引用与陈旧计数修复。
 - **观察期（2026-09-21 起）**: 止损收紧 + 做空恢复首次实盘运行 —— 观察清单 / 秒级回滚见 `RUNBOOK-SHORT-ROLLOUT.md`（RUN-003）。
-  **验收点**：首次开仓后查 `event_log` 的 `sl_armed` 事件，确认交易所 SL 真实挂上（新构建才有的可观测性）。
+  **✅ 首笔验收已通过（2026-09-21 02:00 UTC，SAMSUNG 多单）**：信号 EXECUTED → 全额成交 1.618 @ 195.466（滑点 ~1.6bps）→
+  `event_log` 两口证据 `position_opened` + `sl_armed`（trigger 193.6872）→ **链上实测挂单**
+  `SAMSUNG side=A sz=1.618 trigger=Price below 193.69 limit=189.81`（=trigger×0.98 滑点缓冲，与代码逐位吻合）
+  → 本地 shadow_state（sl_px/sl_pct 0.91%/cloid/peak）逐项一致 → reconcile 持仓 100% 对齐、敞口 40.1%、断路器未触发。
+  "全通"边界更新：成交质量已采样；SL 真实触发价已挂（未触发）；完整循环仅剩"出场→落账"等市场给结果。
+  **核验中发现并修复对账工具两处缺陷（本地待部署）**：① `reconcile` 本地持仓"逐标的取最新行"会把平仓残留
+  误报幽灵仓（09-18 NBIS 实测）→ 改"最新一批"（与面板同口径）；② 挂单核对手写主 DEX `openOrders`，
+  xyz 上的 SL 完全不可见 → "[PASS] 无滞留挂单"假绿灯 → 改 `HlClient::get_open_orders` 全 DEX + 归因分类
+  （持仓标的 reduce-only SL=预期，其余告警）；③ `cancel-all` 补 dotenv 自加载（紧急工具手工直跑此前缺 KEY 失效）。
 - **待办（自 `MAP-001` §7 迁入，2026-09-20；原文档不再承载任务）**:
   - [x] `T-OBS-1`/`T-OBS-2` 信号健康观测（频率/去重/方向分布/静默与单边检测）
     owner: quant-team | status: **已部署** (2026-09-20, 9956e5d；二进制 `98129517…` 上线, 实盘引擎零重启)

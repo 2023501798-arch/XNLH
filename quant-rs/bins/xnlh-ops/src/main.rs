@@ -534,6 +534,9 @@ async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Re
 // ==========================================
 /// 列出 / 撤掉交易所上全部 DEX 的挂单。需要 HL 凭证环境变量 (与 xnlh-real 同源)。
 async fn run_cancel_all(execute: bool) -> Result<()> {
+    // 2026-09-21: 补 dotenv 自加载 —— 紧急清场工具此前依赖外部已导出的环境变量,
+    // 手工直跑报 "HL_AGENT_PRIVATE_KEY environment variable is required" 直接失效。
+    heartbeat::load_dotenv();
     let client = hl_client::HlClient::from_env().await?;
     let orders = client.get_open_orders().await?;
     if orders.is_empty() {

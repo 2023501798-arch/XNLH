@@ -1,11 +1,8 @@
 use anyhow::{Context, Result};
 use rusqlite::{params, Connection};
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
-use std::time::Duration;
-
-const HL_INFO_URL: &str = "https://api.hyperliquid.xyz/info";
 
 #[derive(Deserialize, Debug, Clone)]
 pub struct RawPosition {
@@ -15,19 +12,35 @@ pub struct RawPosition {
     pub entry_px: Option<String>,
 }
 
-#[derive(Deserialize, Debug, Clone)]
-pub struct RawOpenOrder {
-    pub coin: String,
-    pub side: String,
-    #[serde(rename = "limitPx")]
-    pub limit_px: String,
-    pub sz: String,
-    pub oid: u64,
-    // R4: 解析 cloid —— 引擎自挂的 SL 触发单 cloid 由 TradeId+OrderPurpose 确定性派生,
-    // 挂单核对需要能区分"引擎的止损单"与"真滞留单", 否则每次 reconcile 都可能把
-    // 正常 SL 报成未结挂单 (是否如此取决于 HL openOrders 是否返回触发单, 待云端实证)。
-    #[serde(default, rename = "cloid")]
-    pub cloid: Option<String>,
+/// 挂单归因: 只有"引擎自挂的 reduce-only SL 触发单 + 标的当前确实持仓"才算预期内;
+/// 其余一律视为未归因挂单 (孤儿止损 / 残留限价单), 必须告警。
+pub fn classify_open_orders(
+    orders: &[hl_client::HlOpenOrder],
+    held_symbols: &BTreeSet<String>,
+) -> (Vec<String>, Vec<String>) {
+    let mut expected = Vec::new();
+    let mut unexpected = Vec::new();
+    for o in orders {
+        let norm = normalize_symbol(o.symbol.as_str());
+        let line = format!(
+            "{} {} {} @ {} (oid {})",
+            norm,
+            o.side,
+            o.quantity.as_f64(),
+            o.limit_px.as_f64(),
+            o.oid
+        );
+        let is_engine_sl = o.is_trigger
+            && o.reduce_only
+            && o.tpsl.as_deref() == Some("sl")
+            && held_symbols.contains(&norm);
+        if is_engine_sl {
+            expected.push(format!("[OK] 预期止损单 (引擎自挂): {}", line));
+        } else {
+            unexpected.push(format!("[ALERT] 未归因/滞留挂单: {}", line));
+        }
+    }
+    (expected, unexpected)
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -72,16 +85,17 @@ pub fn resolve_user_address() -> Option<String> {
 
 pub fn query_local_positions(conn: &Connection) -> Result<Vec<LocalPosition>> {
     // T-75: 原读 shadow_positions (Python 引擎写的, Rust 不写, 表里不存在) → 恒空,
-    // 配上恒空的链上查询 = 永远 [PASS] 假绿灯。改读引擎实写的 position_snapshots,
-    // 按 symbol 取最新一条; 排除 __FLAT__ 哨兵, 且空头 size 为负也要纳入。
+    // 配上恒空的链上查询 = 永远 [PASS] 假绿灯。改读引擎实写的 position_snapshots。
+    // 2026-09-21: 再修"逐标的取最新行"—— 平仓标的的残留快照会被误报幽灵仓
+    // (09-18 NBIS 平仓后实测)。改为取**最新一批**(同一 ts 的整批, 与面板
+    // engine_positions 同口径): 批次语义 = 引擎最近一次采样的全部活跃持仓,
+    // 空仓时引擎写 __FLAT__ 哨兵行, 因此残留行天然被排除。
     let mut stmt = conn.prepare(
-        "SELECT ps.symbol, ps.size, ps.entry_price
-         FROM position_snapshots ps
-         INNER JOIN (
-             SELECT symbol, MAX(id) AS mid FROM position_snapshots GROUP BY symbol
-         ) last ON ps.id = last.mid
-         WHERE ABS(ps.size) > 1e-6
-           AND ps.symbol <> '__FLAT__'",
+        "SELECT symbol, size, entry_price
+         FROM position_snapshots
+         WHERE ts = (SELECT MAX(ts) FROM position_snapshots)
+           AND symbol <> '__FLAT__'
+           AND ABS(size) > 1e-6",
     )?;
     let rows = stmt.query_map([], |row| {
         Ok(LocalPosition {
@@ -210,71 +224,82 @@ pub async fn run_reconcile(
 
     if let Some(user) = user_addr {
         println!("  正在查询 Hyperliquid 链上状态 (用户: {})...", user);
-        let client = reqwest::Client::builder()
-            .timeout(Duration::from_secs(10))
-            .build()
-            .context("创建 reqwest 客户端失败")?;
 
         // T-75: 原手写 clearinghouseState 不带 dex, 只查主 DEX; 生产池全在 xyz → 链上恒空。
         // 改用 HlClient::get_positions() (client.rs:520), 已聚合主 DEX + xyz。
-        let ch_res = match hl_client::HlConfig::from_env() {
+        let client = match hl_client::HlConfig::from_env() {
             Ok(cfg) => match hl_client::HlClient::new(cfg).await {
-                Ok(c) => Some(c.get_positions().await),
+                Ok(c) => Some(c),
                 Err(e) => { println!("  [WARN] 初始化 HlClient 失败: {:#}", e); None }
             },
             Err(e) => { println!("  [WARN] 读取 HL 配置失败: {:#}", e); None }
         };
 
-        match ch_res {
-            Some(Ok(hl_positions)) => {
-                let mut on_chain_raw = Vec::new();
-                for p in hl_positions {
-                    if p.size.abs() > 1e-6 {
-                        let ep = p.entry_price.map(|v| v.as_f64()).unwrap_or(0.0);
-                        println!(
-                            "    · 链上持仓: {:<10} 数量: {:<10.4} 开仓均价: ${:.4} 浮盈: ${:.4}",
-                            p.symbol.as_str(), p.size, ep, p.unrealized_pnl
-                        );
-                        on_chain_raw.push(RawPosition {
-                            coin: p.symbol.as_str().to_string(),
-                            szi: p.size.to_string(),
-                            entry_px: Some(ep.to_string()),
-                        });
+        // 归因集合 = 本地快照 ∪ 链上持仓 (一侧查询失败时另一侧兜底)
+        let mut held_symbols: BTreeSet<String> = local_positions
+            .iter()
+            .map(|lp| normalize_symbol(&lp.symbol))
+            .collect();
+
+        match client {
+            Some(client) => {
+                match client.get_positions().await {
+                    Ok(hl_positions) => {
+                        let mut on_chain_raw = Vec::new();
+                        for p in hl_positions {
+                            if p.size.abs() > 1e-6 {
+                                let ep = p.entry_price.map(|v| v.as_f64()).unwrap_or(0.0);
+                                println!(
+                                    "    · 链上持仓: {:<10} 数量: {:<10.4} 开仓均价: ${:.4} 浮盈: ${:.4}",
+                                    p.symbol.as_str(), p.size, ep, p.unrealized_pnl
+                                );
+                                on_chain_raw.push(RawPosition {
+                                    coin: p.symbol.as_str().to_string(),
+                                    szi: p.size.to_string(),
+                                    entry_px: Some(ep.to_string()),
+                                });
+                            }
+                        }
+
+                        let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
+                        if has_mismatch {
+                            for a in &alerts {
+                                println!("  {}", a);
+                            }
+                        } else {
+                            println!("  [PASS] 链上持仓与本地 position_snapshots 100% 对齐，无异常残仓。");
+                        }
+                        for p in &on_chain_raw {
+                            held_symbols.insert(normalize_symbol(&p.coin));
+                        }
                     }
+                    Err(e) => println!("  [WARN] 链上持仓查询失败: {:#}", e),
                 }
 
-                let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
-                if has_mismatch {
-                    for a in &alerts {
-                        println!("  {}", a);
+                // 挂单核对: 必须走 HlClient::get_open_orders (聚合主 DEX + 全部 builder DEX)。
+                // 原手写 openOrders 只查主 DEX, 而生产池全在 xyz → 恒空 → "[PASS] 无滞留挂单"
+                // 是与持仓同型的假绿灯 (2026-09-21 云端实证: xyz 上的 SL 触发单在原查询里
+                // 完全不可见)。预期挂单 = 持仓标的的 reduce-only SL 触发单, 其余一律告警。
+                match client.get_open_orders().await {
+                    Ok(orders) => {
+                        if orders.is_empty() {
+                            println!("  [PASS] 链上无任何挂单 (全 DEX 已扫)。");
+                        }
+                        let (expected, unexpected) = classify_open_orders(&orders, &held_symbols);
+                        for l in &expected {
+                            println!("  {}", l);
+                        }
+                        for l in &unexpected {
+                            println!("  {}", l);
+                        }
+                        if !unexpected.is_empty() {
+                            println!("  ⚠ 存在未归因挂单 — 人工核对是否孤儿止损/残留限价单。");
+                        }
                     }
-                } else {
-                    println!("  [PASS] 链上持仓与本地 position_snapshots 100% 对齐，无异常残仓。");
+                    Err(e) => println!("  [WARN] 链上挂单查询失败: {:#}", e),
                 }
             }
-            Some(Err(e)) => println!("  [WARN] 链上持仓查询失败: {:#}", e),
-            None => println!("  [WARN] 链上持仓查询不可用 (凭据未配置)"),
-        }
-
-        // 挂单核对
-        let body_oo = serde_json::json!({
-            "type": "openOrders",
-            "user": user
-        });
-        if let Ok(resp) = client.post(HL_INFO_URL).json(&body_oo).send().await {
-            if let Ok(open_orders) = resp.json::<Vec<RawOpenOrder>>().await {
-                if open_orders.is_empty() {
-                    println!("  [PASS] 链上无滞留活动挂单。");
-                } else {
-                    for oo in &open_orders {
-                        println!(
-                            "  [ALERT] 存在未结挂单: OID {} | {} {} {} @ {} | cloid: {}",
-                            oo.oid, oo.coin, oo.side, oo.sz, oo.limit_px,
-                            oo.cloid.as_deref().unwrap_or("(none)")
-                        );
-                    }
-                }
-            }
+            None => println!("  [WARN] 链上查询不可用 (凭据未配置)"),
         }
     } else {
         println!("  [INFO] 未配置 HL_MASTER_ADDRESS / WALLET_ADDRESS，跳过链上实时比对。");
@@ -460,5 +485,76 @@ mod tests {
         assert_eq!(alerts.len(), 2);
         assert!(alerts.iter().any(|a| a.contains("链上残仓") && a.contains("NVDA")));
         assert!(alerts.iter().any(|a| a.contains("本地幽灵仓") && a.contains("AAPL")));
+    }
+
+    fn mk_order(sym: &str, is_trigger: bool, tpsl: Option<&str>, reduce_only: bool) -> hl_client::HlOpenOrder {
+        hl_client::HlOpenOrder {
+            symbol: quant_core::Symbol::new(sym),
+            oid: 1,
+            limit_px: quant_core::Price::new(100.0).unwrap(),
+            quantity: quant_core::Quantity::new(1.0).unwrap(),
+            side: "A".to_string(),
+            timestamp_ms: 0,
+            is_trigger,
+            tpsl: tpsl.map(|s| s.to_string()),
+            reduce_only,
+        }
+    }
+
+    // 2026-09-21: 挂单归因 —— 持仓标的的引擎 SL 是预期; 其余 (孤儿 SL/限价/TP) 必须告警
+    #[test]
+    fn test_classify_open_orders_expected_vs_unattributed() {
+        let held: BTreeSet<String> = ["SAMSUNG".to_string()].into_iter().collect();
+        let orders = vec![
+            mk_order("XYZ-SMSN", true, Some("sl"), true), // 持仓标的 SL → 预期
+            mk_order("XYZ-KORU", true, Some("sl"), true), // 无持仓标的 SL → 孤儿
+            mk_order("XYZ-NBIS", false, None, false),     // 普通限价单 → 未归因
+            mk_order("XYZ-ARM", true, Some("tp"), true),  // TP 触发单 → 未归因 (引擎不挂)
+        ];
+        let (expected, unexpected) = classify_open_orders(&orders, &held);
+        assert_eq!(expected.len(), 1, "{:?}", expected);
+        assert!(expected[0].contains("SAMSUNG"), "{:?}", expected);
+        assert_eq!(unexpected.len(), 3, "{:?}", unexpected);
+        assert!(unexpected.iter().any(|l| l.contains("KORU")), "{:?}", unexpected);
+        assert!(unexpected.iter().any(|l| l.contains("NBIS")), "{:?}", unexpected);
+        assert!(unexpected.iter().any(|l| l.contains("ARM")), "{:?}", unexpected);
+    }
+
+    // 2026-09-21: 本地持仓必须取最新一批 —— 平仓标的残留行不得误报幽灵仓 (09-18 NBIS 实测)
+    #[test]
+    fn test_query_local_positions_uses_latest_batch() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE position_snapshots (
+                ts TEXT NOT NULL, symbol TEXT NOT NULL,
+                size REAL NOT NULL, entry_price REAL);
+             INSERT INTO position_snapshots VALUES ('2026-09-18 18:59:39', 'NBIS', 1.43, 220.63);
+             INSERT INTO position_snapshots VALUES ('2026-09-21 02:36:08', 'SAMSUNG', 1.618, 195.466);",
+        )
+        .unwrap();
+
+        // 最新一批只含 SAMSUNG —— NBIS 残留行 (平仓标的) 不得出现
+        let local = query_local_positions(&conn).unwrap();
+        assert_eq!(local.len(), 1, "{:?}", local);
+        assert_eq!(local[0].symbol, "SAMSUNG");
+
+        // 空仓哨兵批 → 本地持仓为空
+        conn.execute(
+            "INSERT INTO position_snapshots VALUES ('2026-09-21 03:00:00', '__FLAT__', 0.0, 0.0)",
+            [],
+        )
+        .unwrap();
+        assert!(query_local_positions(&conn).unwrap().is_empty());
+
+        // 空表不报错
+        let empty = Connection::open_in_memory().unwrap();
+        empty
+            .execute_batch(
+                "CREATE TABLE position_snapshots (
+                    ts TEXT NOT NULL, symbol TEXT NOT NULL,
+                    size REAL NOT NULL, entry_price REAL);",
+            )
+            .unwrap();
+        assert!(query_local_positions(&empty).unwrap().is_empty());
     }
 }
