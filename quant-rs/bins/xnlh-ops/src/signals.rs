@@ -132,6 +132,15 @@ pub fn build(rows: &[DailyCount], symbols: &[String], window_days: i64) -> Signa
 }
 
 /// 渲染为纯文本 (stdout 与 Telegram 共用)
+/// 池来源技术标识 → 中文 (推送面向人, 不暴露表名/字段名)
+fn pool_src_zh(src: &str) -> &str {
+    match src {
+        "pool_symbols" => "交易池表",
+        "PRODUCTION" => "选股库 (兜底)",
+        other => other,
+    }
+}
+
 pub fn render(h: &SignalHealth, as_of: DateTime<Utc>) -> String {
     let total = h.long_n + h.short_n;
     let pct = |n: i64| {
@@ -148,8 +157,9 @@ pub fn render(h: &SignalHealth, as_of: DateTime<Utc>) -> String {
         as_of.format("%Y-%m-%d %H:%M UTC")
     ));
     out.push_str(&format!(
-        "池来源: {} | 非 FLAT 信号 {} 条\n",
-        h.pool_src, total
+        "池来源: {} | 实际执行 (EXECUTED) 信号 {} 条\n",
+        pool_src_zh(&h.pool_src),
+        total
     ));
     out.push_str(&format!(
         "方向: LONG {} ({}) / SHORT {} ({})\n",

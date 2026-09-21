@@ -292,7 +292,7 @@ impl BreakerMonitor {
         // P0 修复 (静默停摆): 熔断必须推送 Telegram — 收不到这条消息本身就是告警
         if let Some(alert) = self.alert.clone() {
             let msg = format!(
-                "🛑 <b>风控熔断触发</b>\n原因: {}\n时间: {} UTC\n冷却 {}h 后自动恢复",
+                "🛑 <b>风控熔断触发</b>\n原因: {}\n处置: 停止开新仓（存量持仓照常按规则出场）\n时间: {} UTC\n冷却 {}h 后自动恢复",
                 reason,
                 now.format("%Y-%m-%d %H:%M:%S"),
                 COOLDOWN_HOURS

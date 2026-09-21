@@ -270,6 +270,16 @@ pub async fn account_check() -> Check {
 pub fn render(checks: &[Check], as_of: DateTime<Utc>) -> String {
     let fails = fail_count(checks);
     let warns = checks.iter().filter(|c| c.level == Level::Warn).count();
+    // 2026-09-21: 全绿压成一行 —— 盘前自检每日推两次, 8 项全绿的明细是纯刷屏;
+    // 有黄/红才展开逐项, 保证异常时的可读性不受影响。
+    if fails == 0 && warns == 0 {
+        return format!(
+            "🛫 盘前自检 {}/{} 全绿 · 放行（{}）",
+            checks.len(),
+            checks.len(),
+            as_of.format("%m-%d %H:%M UTC")
+        );
+    }
     let mut s = format!("🛫 盘前自检 (as of {})\n", as_of.format("%Y-%m-%d %H:%M UTC"));
     for c in checks {
         let icon = match c.level {
@@ -537,5 +547,15 @@ mod tests {
         assert!(text.contains("红 1"), "{}", text);
         assert!(text.contains("禁止交易"));
         assert_eq!(fail_count(&checks), 1);
+    }
+
+    // 2026-09-21: 全绿压缩为一行 (每日两次的盘前推送不刷屏), 有黄/红才展开明细
+    #[test]
+    fn test_render_all_green_is_compact() {
+        let checks = vec![mk("a", Level::Ok, "d"), mk("b", Level::Ok, "d")];
+        let text = render(&checks, Utc::now());
+        assert_eq!(text.lines().count(), 1, "全绿应压成一行: {}", text);
+        assert!(text.contains("2/2 全绿"), "{}", text);
+        assert!(text.contains("放行"), "{}", text);
     }
 }

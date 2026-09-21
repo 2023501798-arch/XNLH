@@ -686,7 +686,7 @@ async fn run_report(
 
     if push {
         let mut msg = format!(
-            "\u{1F4C8} <b>交易日报 {}</b>\n成交 {} 笔 · 胜率 {:.0}% · 已实现 {:+.4}\n{}\n风控: {}",
+            "\u{1F4C8} <b>交易日报 {}</b>（UTC 日）\n成交 {} 笔 · 胜率 {:.0}% · 已实现 {:+.2} USDC\n{}\n风控: {}\n北京时间 {}",
             day,
             n,
             win_rate,
@@ -696,7 +696,8 @@ async fn run_report(
                 format!("熔断中 ({})", reason)
             } else {
                 "正常".to_string()
-            }
+            },
+            (chrono::Utc::now() + chrono::Duration::hours(8)).format("%m-%d %H:%M")
         );
         if !pos_lines.is_empty() {
             msg.push_str("\n持仓:\n");

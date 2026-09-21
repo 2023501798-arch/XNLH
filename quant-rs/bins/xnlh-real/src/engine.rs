@@ -628,11 +628,24 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
                 // 部分成交 (E02): 交易所触发单保留 — reduce_only 语义触发时自动按剩余仓位裁剪
 
-                self.alert.send(&format!(
-                    "🔴 <b>实盘平仓{}</b>\n标的: {}\n策略因子: {}\n退出类型: {}\nPnL: ${:.2} (净: ${:.2}, {:.2}%)\n成交均价: ${:.4}",
-                    if is_partial { " (部分成交残仓保留)" } else { "" },
-                    sym, self.factor.name(), exit_kind_str, gross_pnl, net_pnl, net_pnl_pct * 100.0, fill_px
-                )).await;
+                self.alert
+                    .send(&fmt_exit_alert(
+                        sym,
+                        pos_direction == 1,
+                        filled_qty,
+                        entry_px.as_f64(),
+                        fill_px,
+                        exit_kind_str,
+                        exit_sig.reason,
+                        net_pnl,
+                        net_pnl_pct,
+                        fee_total,
+                        entry_time_dt,
+                        is_partial,
+                        self.factor.name(),
+                        now,
+                    ))
+                    .await;
             }
         }
         Ok(())
@@ -1011,12 +1024,29 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 entry_fill_px,
             );
             let _ = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct);
-            self.arm_exchange_sl(sym, sl_dir, entry_fill_px, actual_fill_sz, sl_pct, now).await;
+            let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+            let sl_armed = self
+                .arm_exchange_sl(sym, sl_dir, entry_fill_px, actual_fill_sz, sl_pct, now)
+                .await;
 
-            self.alert.send(&format!(
-                "🟢 <b>实盘开多</b>\n标的: {}\n策略因子: {}\n数量: {}\n成交均价: ${:.4}\n名义: ${:.2}",
-                sym, self.factor.name(), actual_fill_sz, entry_fill_px, actual_fill_sz * entry_fill_px
-            )).await;
+            // 面向人的中文推送 (不暴露因子代号/内部码); 如实披露挂单状态
+            self.alert
+                .send(&fmt_entry_alert(
+                    sym,
+                    is_long,
+                    actual_fill_sz,
+                    entry_fill_px,
+                    sl_px,
+                    sl_pct,
+                    sl_armed,
+                    self.factor.name(),
+                    factor_out.reason,
+                    current_positions.len() + 1,
+                    MAX_POSITIONS,
+                    equity,
+                    now,
+                ))
+                .await;
         }
 
         if let Err(e) = db::insert_signal_contexts(&self.conn, &ctx_records) {
@@ -1045,6 +1075,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     /// 挂设交易所侧 SL 触发单 (成功后写 sl_cloid_/sl_px_ 键)。
     /// 仅写 shadow_state (经 &self.conn), 不改引擎内存态 → 可在不可变借用循环内调用
+    /// 返回是否成功挂上 (dry_run 视为 true) —— 供开仓推送如实披露挂单状态
     async fn arm_exchange_sl(
         &self,
         sym: &str,
@@ -1053,19 +1084,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         qty: f64,
         sl_pct: f64,
         now: DateTime<Utc>,
-    ) {
+    ) -> bool {
         let trigger_px = match Price::new(sl_trigger_price(entry_px, direction, sl_pct)) {
             Some(p) => p,
             None => {
                 eprintln!("[SL-Guard] Invalid trigger price for {} (entry {:.4}); skip arming", sym, entry_px);
-                return;
+                return false;
             }
         };
         let quantity = match Quantity::new(qty) {
             Some(q) => q,
             None => {
                 eprintln!("[SL-Guard] Invalid quantity for {} ({:.6}); skip arming", sym, qty);
-                return;
+                return false;
             }
         };
         let limit_px = sl_limit_px(trigger_px.as_f64(), direction);
@@ -1077,7 +1108,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 "[SL-Guard] [DRY RUN] Would arm exchange SL for {}: trigger {:.4} qty {:.4}",
                 sym, trigger_px.as_f64(), qty
             );
-            return;
+            return true;
         }
 
         // 每次挂设生成全新 cloid (与开仓时刻绑定); 换防时先挂新再撤旧 (E03 防裸奔)
@@ -1119,6 +1150,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
                     sym, trigger_px.as_f64(), qty
                 );
+                true
             }
             Err(e) => {
                 // 挂设失败不阻断交易 — 引擎侧 IOC 止损仍有效; ensure_exchange_sls 按 60s 节流补挂
@@ -1126,6 +1158,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     "[SL-Guard] FAILED to arm exchange SL for {}: {} (engine-side stop remains active)",
                     sym, e
                 );
+                false
             }
         }
     }
@@ -1351,10 +1384,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     "[Reconcile] External close booked for {}: {} @ {:.4} (PnL {:.2})",
                     sym, exit_type, exit_px, net_pnl
                 );
-                self.alert.send(&format!(
-                    "🟠 <b>对账平仓 (交易所侧/外部)</b>\n标的: {}\n退出类型: {}\n估值出场价: ${:.4}\nPnL: ${:.2}",
-                    sym, exit_type, exit_px, net_pnl
-                )).await;
+                self.alert
+                    .send(&fmt_external_close_alert(&sym, exit_type, exit_px, ep, net_pnl, now))
+                    .await;
             } else {
                 eprintln!(
                     "[Reconcile] {} closed externally but entry data unavailable; cleaning keys only",
@@ -1510,6 +1542,159 @@ fn crossed_structural_stop(cur_px: f64, entry_px: f64, direction: i32, sl_pct: f
     } else {
         cur_px >= stop_px
     }
+}
+
+// ----------------------------------------------------------
+// 推送文案 (Telegram): 面向人, 不暴露内部代号; 全部纯函数便于单测
+// ----------------------------------------------------------
+
+/// 策略显示名 —— 技术 id 不进面向用户的文案
+fn strategy_display(name: &str) -> &str {
+    match name {
+        "dual_mode_1h" => "动量突破",
+        other => other,
+    }
+}
+
+/// 入场逻辑显示名 (信号 reason: momentum_breakout_* / *_sweep_*)
+fn entry_logic_zh(reason: &str) -> &'static str {
+    if reason.contains("sweep") {
+        "扫针入场"
+    } else if reason.contains("breakout") {
+        "突破入场"
+    } else {
+        "信号入场"
+    }
+}
+
+/// 出场类型 → 中文 (兼容 Rust 现行码与历史码; 结构止损按 reason 判定优先级最高)
+fn exit_kind_zh(kind: &str, reason: &str) -> String {
+    if reason.contains("structural") {
+        return "结构止损 (引擎兜底)".to_string();
+    }
+    match kind {
+        "take_profit" => "止盈",
+        "breakeven" | "breakeven_sl" => "保本止损",
+        "trailing_stop" | "trailing_sl" => "移动止损",
+        "stop_loss" | "fixed_sl" => "止损",
+        "timeout" => "超时平仓 (3h)",
+        "signal" => "信号反平",
+        "eod" => "收盘平仓 (EOD)",
+        "exchange_sl" => "交易所止损单触发",
+        "external_close" => "外部平仓",
+        other => return other.to_string(),
+    }
+    .to_string()
+}
+
+/// 北京时间 (UTC+8, 无夏令时) —— 系统内部一切按 UTC, 推送里给本地视角方便看盘
+fn beijing_time(now: DateTime<Utc>) -> String {
+    (now + chrono::Duration::hours(8))
+        .format("%m-%d %H:%M")
+        .to_string()
+}
+
+/// 持仓时长 → "2h18m"
+fn fmt_hold(entry: DateTime<Utc>, now: DateTime<Utc>) -> String {
+    let secs = (now - entry).num_seconds().max(0);
+    format!("{}h{:02}m", secs / 3600, (secs % 3600) / 60)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fmt_entry_alert(
+    sym: &str,
+    is_long: bool,
+    qty: f64,
+    fill_px: f64,
+    sl_px: f64,
+    sl_pct: f64,
+    sl_armed: bool,
+    strategy: &str,
+    entry_reason: &str,
+    positions_now: usize,
+    max_positions: usize,
+    equity: f64,
+    now: DateTime<Utc>,
+) -> String {
+    let notional = qty * fill_px;
+    let pct_eq = if equity > 0.0 { notional / equity * 100.0 } else { 0.0 };
+    let sl_line = if sl_armed {
+        format!("止损 ${:.4}（{:.2}%）· 交易所触发单已挂", sl_px, sl_pct * 100.0)
+    } else {
+        format!(
+            "止损 ${:.4}（{:.2}%）· ⚠️ 交易所挂单未成功, 引擎内兜底止损生效",
+            sl_px,
+            sl_pct * 100.0
+        )
+    };
+    format!(
+        "🟢 <b>{} · {}</b>\n成交 {:.4} @ ${:.4}（名义 ${:.2}）\n{}\n{} · 仓位 {}/{} · 名义占权益 {:.1}%\n北京时间 {}",
+        if is_long { "开多" } else { "开空" },
+        sym,
+        qty,
+        fill_px,
+        notional,
+        sl_line,
+        format!("{} · {}", strategy_display(strategy), entry_logic_zh(entry_reason)),
+        positions_now,
+        max_positions,
+        pct_eq,
+        beijing_time(now),
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
+fn fmt_exit_alert(
+    sym: &str,
+    is_long: bool,
+    qty: f64,
+    entry_px: f64,
+    exit_px: f64,
+    exit_kind: &str,
+    exit_reason: &str,
+    net_pnl: f64,
+    net_pnl_pct: f64,
+    fee_total: f64,
+    entry_dt: DateTime<Utc>,
+    is_partial: bool,
+    strategy: &str,
+    now: DateTime<Utc>,
+) -> String {
+    format!(
+        "🔴 <b>{} · {}{}</b>\n成交 ${:.4}（入场 ${:.4}）· 数量 {:.4}\n盈亏 {:+.2} USDC（{:+.2}%）· 手续费 ${:.4}\n出场 {} · 持仓 {} · 策略 {}\n北京时间 {}",
+        if is_long { "平多" } else { "平空" },
+        sym,
+        if is_partial { "（部分成交, 残仓保留）" } else { "" },
+        exit_px,
+        entry_px,
+        qty,
+        net_pnl,
+        net_pnl_pct * 100.0,
+        fee_total,
+        exit_kind_zh(exit_kind, exit_reason),
+        fmt_hold(entry_dt, now),
+        strategy_display(strategy),
+        beijing_time(now),
+    )
+}
+
+fn fmt_external_close_alert(
+    sym: &str,
+    exit_kind: &str,
+    exit_px: f64,
+    entry_px: f64,
+    net_pnl: f64,
+    now: DateTime<Utc>,
+) -> String {
+    format!(
+        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n估值出场 ${:.4}（入场 ${:.4}）\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n北京时间 {}",
+        sym,
+        exit_px,
+        entry_px,
+        net_pnl,
+        exit_kind_zh(exit_kind, ""),
+        beijing_time(now),
+    )
 }
 
 /// cloid hex ("0x" + 32 hex) → ClientOrderId (撤旧单用)
@@ -1824,5 +2009,59 @@ mod tests {
         let res_trail = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_hit), Some(peak_high), 1).unwrap();
         assert!(res_trail.is_some());
         assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
+    }
+
+    // 2026-09-21: 推送文案 —— 人话、方向正确、不暴露技术代号、挂单状态如实披露
+    #[test]
+    fn test_entry_alert_human_readable_and_direction() {
+        let now = Utc.with_ymd_and_hms(2026, 9, 21, 2, 0, 1).unwrap();
+        let long = fmt_entry_alert(
+            "SAMSUNG", true, 1.618, 195.466, 193.6872, 0.0091, true,
+            "dual_mode_1h", "momentum_breakout_long", 2, 5, 792.0, now,
+        );
+        assert!(long.contains("开多 · SAMSUNG"), "{}", long);
+        assert!(long.contains("动量突破"), "{}", long);
+        assert!(!long.contains("dual_mode_1h"), "技术代号不得出现在推送: {}", long);
+        assert!(long.contains("交易所触发单已挂"), "{}", long);
+        assert!(long.contains("北京时间 09-21 10:00"), "{}", long);
+
+        let short = fmt_entry_alert(
+            "KORU", false, 15.2, 20.804, 21.1, 0.0149, false,
+            "dual_mode_1h", "momentum_breakout_short", 1, 5, 790.0, now,
+        );
+        assert!(short.contains("开空 · KORU"), "空头标题必须是开空: {}", short);
+        assert!(short.contains("⚠️"), "交易所挂单失败必须披露: {}", short);
+    }
+
+    #[test]
+    fn test_exit_alert_and_kind_zh_mapping() {
+        let now = Utc.with_ymd_and_hms(2026, 9, 21, 5, 18, 0).unwrap();
+        let entry_dt = Utc.with_ymd_and_hms(2026, 9, 21, 3, 0, 0).unwrap();
+        let msg = fmt_exit_alert(
+            "SAMSUNG", true, 1.618, 195.466, 196.2, "trailing_stop", "trailing_sl",
+            1.23, 0.0039, 0.05, entry_dt, false, "dual_mode_1h", now,
+        );
+        assert!(msg.contains("平多 · SAMSUNG"), "{}", msg);
+        assert!(msg.contains("移动止损"), "{}", msg);
+        assert!(msg.contains("2h18m"), "持仓时长: {}", msg);
+        assert!(msg.contains("+1.23 USDC"), "{}", msg);
+        assert!(!msg.contains("dual_mode_1h"), "{}", msg);
+
+        let short_msg = fmt_exit_alert(
+            "KORU", false, 15.2, 20.804, 20.5, "eod", "eod",
+            4.6, 0.0146, 0.06, entry_dt, true, "dual_mode_1h", now,
+        );
+        assert!(short_msg.contains("平空 · KORU"), "{}", short_msg);
+        assert!(short_msg.contains("收盘平仓 (EOD)"), "{}", short_msg);
+        assert!(short_msg.contains("部分成交"), "{}", short_msg);
+
+        // 结构止损按 reason 优先判定 (kind 会是 stop_loss)
+        assert_eq!(
+            exit_kind_zh("stop_loss", "structural stop (engine-side; no exchange SL)"),
+            "结构止损 (引擎兜底)"
+        );
+        assert_eq!(exit_kind_zh("timeout", "timeout_exit"), "超时平仓 (3h)");
+        assert_eq!(exit_kind_zh("breakeven_sl", ""), "保本止损");
+        assert_eq!(exit_kind_zh("unknown_kind", ""), "unknown_kind");
     }
 }
