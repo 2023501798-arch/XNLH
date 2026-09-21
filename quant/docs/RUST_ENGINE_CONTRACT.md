@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-16T05:40:00Z
-updated_utc: 2026-09-20T15:10:00Z
+updated_utc: 2026-09-21T06:10:00Z
 supersedes: null
 related:
   - quant/docs/DECISIONS.md
@@ -425,6 +425,9 @@ crates/
      · 单标的逐 bar 三序列（信号/止损价/权益）零偏差
      · 滚动组合层 100% PASS（+17.63% / MDD −8.73% / Sharpe 2.911 / 125 笔）
    ↑ 已有工具：quant/scripts/compare_equity_curves.py, compare_rolling_rust_py.py
+5. 契约静态审计（2026-09-21 接入）：`python quant/scripts/rust_contract_audit.py`
+   —— 已并入 `code_check.py`（RUST_CONTRACT 门禁）；实盘域 ERROR>0 即失败。
+   行内 `@contract-exempt:...` 为人工复核豁免（理由在代码中可查，全量登记见第六节）。
 ```
 
 **第 4 条是本契约的最终裁判**：任何"更干净"的 Rust 实现，必须在行为上与
@@ -442,3 +445,32 @@ crates/
 | T-72b | `hl-client`：报单/撤单/查仓 + 原子替换（C-03/10） |
 | T-72c | `engine`：主循环编排 + 熔断状态机（C-04） |
 | T-72d | 双引擎对账回归接入 CI（第 5 节第 4 条） |
+
+---
+
+## 六、契约执行现状对账（2026-09-21，审计器首次实跑后）
+
+> 方式：`rust_contract_audit.py` 首跑 → 实盘域 4 ERROR 逐条人工复核 → 全部判定为"设计本意/非目标域"
+> → 代码内加 `@contract-exempt` 豁免标记 → 现 **实盘域 ERROR 0 / WARN 12**（WARN 为 DTO 边界与时间戳
+> 疑似级，不阻塞）。审计器同日接入 `code_check` 第 11 道门禁。
+
+| 契约 | 现行执行锚点 | 状态 |
+|---|---|---|
+| C-01 出场 Result | `sltp-engine::RuleError` + `evaluate_exit -> Result<Option<ExitSignal>, RuleError>`（实盘唯一调用签名）| ✅ 类型锁死 |
+| C-02 安全门 | `gate.rs::GateError{StateUnavailable, DataInsufficient}` + Err→fail-closed 分支 | ✅ 类型锁死 |
+| C-03 订单幂等/先挂后撤 | `ClientOrderId::derive`（Entry/SLD/Reduce 全链）；SL 换防=先挂新成功后清旧（`cancel_other_sl_orders`）；`CancelOutcome` 三态 | ✅ + 2026-09-21 判据修复后实证 |
+| C-04 熔断 enum | `breaker.rs::BreakerState` + `stopped_at` 持久化 + 冷却恢复单测 | ✅ |
+| C-05 时间 | `quant-core::Timestamp` + `from_ms/from_s`；NaiveDateTime 仅 2 处解析中间态（豁免标注）| ✅（豁免 ×2）|
+| C-06 精度 | 唯一取整实现 `hl-client::{round_px_5_sig_figs, round_size}`（内部豁免标注）+ 单测覆盖 | ⚠ 部分：`golden_vectors.json` 文件未落地 —— 语义由单测等价覆盖，**文件形式显式降级为远期** |
+| C-07 缺失值 | `Price/Quantity/Symbol` newtype 构造期校验（领域层）；DB/DTO 边界裸 f64 为 WARN 疑似 | ✅（领域层）|
+| C-08 幂等键 | `ClientOrderId::derive` 纯函数；审计 WARN 命中均为非幂等键场景（测试临时目录/时间窗计算）| ✅ |
+| C-09 参数单一事实源 | **2026-09-21 补完**：`EXPECTED_PARAM_HASH` 常量 + 启动 fail-closed 断言（`assert_params_hash`）+ 单测守护 | ✅（此前仅打印不校验）|
+| C-10 可观测性 | 告警失败落 trading.log + **2026-09-21 补纯文本降级重发**；重投队列/4096 切分未实现 | ⚠ 部分：按当前体量**显式降级为远期**（不再计为验收缺口）|
+
+**豁免登记（代码内 `@contract-exempt` 全量 7 处）**：
+C-03 ×3 —— `HlOpenOrder.cloid` 只读 DTO（外部订单本可无 cloid）/ 信号日志 `status` 报表字段（非订单状态机）/
+`cancel_all_orders` 紧急清场设计本意；C-05 ×2 —— `parse_any_datetime` 解析中间态；
+C-06 ×2 —— 唯一取整实现内部。
+
+**审计器同日修复**：① 增加行内豁免机制（此前 4 个实盘域 ERROR 全为已复核误报，不豁免则门禁永远红）；
+② 修 C-05 整数时间戳规则误报（`time_ms: i64` 已带单位仍被报——正则无法表达"单位后缀合法性"，改为二次判定）。

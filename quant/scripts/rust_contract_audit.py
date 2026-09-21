@@ -12,6 +12,13 @@
 ----
     python3 quant/scripts/rust_contract_audit.py            # 全量扫描
     python3 quant/scripts/rust_contract_audit.py --strict   # WARN 也当失败
+
+豁免约定（2026-09-21 补充）
+--------
+经人工复核确认为"设计本意 / 非契约目标域"的命中，在**同一行**加注释：
+    pub cloid: Option<String>, // @contract-exempt:C-03 交易所回执只读 DTO, cloid 可缺失
+含 `@contract-exempt` 的行整体跳过（豁免理由必须写在标记里，可追溯）。
+禁止用豁免掩盖真问题 —— 每处豁免都要能在 RUST_ENGINE_CONTRACT.md 的对账表里对上号。
 """
 import argparse
 import os
@@ -30,6 +37,19 @@ class Rule(NamedTuple):
     pattern: str      # 正则
     message: str      # 违规说明
     fix: str          # 期望做法
+    # 可选: 对命中行做二次判定。输入为 re.Match, 返回 True 才计为违规。
+    # 用于"正则无法表达"的合法性例外 (如字段名已带单位后缀)。
+    verify: object = None
+
+
+def _ts_field_named_without_unit(m: re.Match) -> bool:
+    """C-05: 仅当字段名**未**带单位后缀 (_ms/_ns/_s) 时才判违规。
+
+    此前正则 `\\w*(?:time|ts)\\w*\\s*:\\s*i64(?!_)` 会把合规的 `time_ms: i64`
+    也报出来 (2026-09-21 首次实跑实测的误报)。
+    """
+    name = m.group('name') or ''
+    return not name.endswith(('_ms', '_ns', '_s'))
 
 
 # ── 规则集（每条对应契约文档的一节）────────────────────────────────────────
@@ -61,9 +81,10 @@ RULES: List[Rule] = [
     Rule('C-05', 'ERROR', r'\bNaiveDateTime\b',
          '领域层出现 NaiveDateTime —— 契约要求全局 DateTime<Utc>',
          'chrono::DateTime<Utc>'),
-    Rule('C-05', 'WARN', r'\bpub\s+\w*(?:time|ts)\w*\s*:\s*i64\b(?!_)',
+    Rule('C-05', 'WARN', r'\bpub\s+(?P<name>\w*(?:time|ts)\w*)\s*:\s*i64\b',
          '整数时间戳字段未带单位后缀 —— 秒/毫秒混淆风险（P0-5 同源）',
-         'open_time_ms / end_time_ns（名字显式带单位）'),
+         'open_time_ms / end_time_ns（名字显式带单位）',
+         verify=_ts_field_named_without_unit),
     # C-06 精度
     Rule('C-06', 'WARN', r'\.floor\(\)|\.round\(\)|\.ceil\(\)',
          '浮点取整 —— 契约要求定点/整数域运算且单一实现',
@@ -166,9 +187,16 @@ def audit(strict=False):
             # 跳过注释行（规则不应在注释里误报）
             if stripped.startswith('//') or stripped.startswith('*'):
                 continue
+            # 人工复核后的豁免行（理由必须写在标记里, 见文件头"豁免约定"）
+            if '@contract-exempt' in line:
+                continue
             for rule in RULES:
-                if re.search(rule.pattern, line):
-                    bucket.append((rule, rel, lineno, stripped[:100]))
+                m = re.search(rule.pattern, line)
+                if not m:
+                    continue
+                if rule.verify is not None and not rule.verify(m):
+                    continue
+                bucket.append((rule, rel, lineno, stripped[:100]))
 
     print('=' * 92)
     print('  Rust 契约审计（T-72 验收门禁）')

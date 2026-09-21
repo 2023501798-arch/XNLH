@@ -74,7 +74,7 @@ pub struct SignalLogRecord {
     pub confidence: f64,
     pub reason: String,
     pub alpha_name: String,
-    pub status: String,
+    pub status: String, // @contract-exempt:C-03 信号日志报表字段 (EXECUTED/FLAT/FAILED...), 非订单状态机
 }
 
 /// 信号产生瞬间的决策上下文 (借鉴 Python snapshot.py) —

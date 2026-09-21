@@ -116,6 +116,18 @@ def check_rust_parity():
     record('RUST_PARITY', ok and '0 discrepancies' in out, detail)
 
 
+def check_rust_contract():
+    """Rust 引擎契约静态审计 (RUST_ENGINE_CONTRACT.md C-xx 的可执行形式)。
+
+    2026-09-21 接线: 该审计器 09-16 建好但从未接入任何门禁（"写了不跑"）。
+    通过标准 = 实盘域 ERROR 0；行内 `@contract-exempt:...` 为人工复核豁免（见脚本头），
+    WARN 为疑似级不阻塞。
+    """
+    ok, out = sh(f'"{sys.executable}" quant/scripts/rust_contract_audit.py')
+    line = [l for l in out.splitlines() if '汇总:' in l]
+    record('RUST_CONTRACT', ok, line[0].strip() if line else out[-80:])
+
+
 def _q(db, sql, params=()):
     c = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
     try:
@@ -231,6 +243,7 @@ if __name__ == '__main__':
     check_parity_contract()
     check_integration()
     check_rust_parity()
+    check_rust_contract()
     check_ops_parity()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]

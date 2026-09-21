@@ -60,6 +60,28 @@ pub fn calculate_params_hash() -> String {
     format!("{:x}", hasher.finalize())
 }
 
+/// C-09: 期望参数哈希 —— 启动 fail-closed 断言基准。
+///
+/// **参数有意变更时, 必须同步更新此常量**（这正是 C-09 的目的: 参数改动显式可审阅,
+/// 禁止静默漂移 —— Python 时代"参数三层事实源"缺陷的 Rust 封死手段）。
+/// 更新方法: 改动参数后运行 `xnlh-real --once --dry-run`, 把启动日志
+/// `[Config] Single Source of Truth Param Hash:` 的值复制到此处, 再跑 `cargo test` 确认。
+pub const EXPECTED_PARAM_HASH: &str =
+    "bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85";
+
+/// C-09 启动断言: 计算哈希并与期望比对, 不一致 → Err (调用方拒绝启动, fail-closed)。
+pub fn assert_params_hash() -> Result<(), String> {
+    let actual = calculate_params_hash();
+    if actual == EXPECTED_PARAM_HASH {
+        Ok(())
+    } else {
+        Err(format!(
+            "参数哈希不匹配 — 拒绝启动 (C-09 fail-closed)\n  期望: {}\n  实际: {}\n  若为有意变更: 同步更新 config.rs EXPECTED_PARAM_HASH 后重建部署; 否则回退参数改动。",
+            EXPECTED_PARAM_HASH, actual
+        ))
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct AppConfig {
     pub data_dir: PathBuf,
@@ -154,4 +176,25 @@ pub fn load_dotenv() -> anyhow::Result<()> {
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// C-09 守护: 任何参数有意/无意的变更, 若未同步更新 EXPECTED_PARAM_HASH,
+    /// 此测试与运行时启动断言会同时失败 —— 参数改动必须显式、可审阅。
+    #[test]
+    fn test_params_hash_matches_expected() {
+        assert_eq!(
+            calculate_params_hash(),
+            EXPECTED_PARAM_HASH,
+            "参数已变更 — 请同步更新 config.rs 的 EXPECTED_PARAM_HASH (C-09)"
+        );
+    }
+
+    #[test]
+    fn test_assert_params_hash_ok() {
+        assert!(assert_params_hash().is_ok());
+    }
 }

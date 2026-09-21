@@ -1460,11 +1460,11 @@ pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
     DateTime::parse_from_rfc3339(s)
         .map(|d| d.with_timezone(&Utc))
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S")
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M:%S") // @contract-exempt:C-05 解析中间态, 立即 .and_utc() 转回 DateTime<Utc>, 不进入领域层
                 .map(|naive| naive.and_utc())
         })
         .or_else(|_| {
-            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S")
+            chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S") // @contract-exempt:C-05 同上
                 .map(|naive| naive.and_utc())
         })
         .ok()

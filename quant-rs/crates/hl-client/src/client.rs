@@ -212,9 +212,9 @@ pub fn round_px_5_sig_figs(px: f64) -> f64 {
     if !px.is_finite() || px <= 0.0 {
         return px;
     }
-    let mag = px.abs().log10().floor() as i32; // 数量级 (1719.45 -> 3)
+    let mag = px.abs().log10().floor() as i32; // @contract-exempt:C-06 数量级探取; 本函数即 C-06 要求的唯一价格取整实现 (HL 5 位有效数字规则)
     let factor = 10f64.powi(4 - mag); // 保留 5 位有效数字的缩放因子 (-> 10)
-    (px * factor).round() / factor
+    (px * factor).round() / factor // @contract-exempt:C-06 同上: 单一取整实现内部
 }
 
 pub struct HlClient {
@@ -709,7 +709,7 @@ impl HlClient {
     }
 
     /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
-    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
+    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> { // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
         let orders = self.get_open_orders().await?;
         let mut ok = 0usize;
         let mut failed = 0usize;

@@ -39,7 +39,7 @@ pub struct HlOpenOrder {
     /// 2026-09-21 云端实证修复)。判别保护单请用 `is_protective_trigger()`。
     pub trigger_condition: Option<String>,
     /// 客户端订单 ID (引擎自挂 SL 的归属凭据; 与 shadow_state `sl_cloid_{sym}` 同值)
-    pub cloid: Option<String>,
+    pub cloid: Option<String>, // @contract-exempt:C-03 交易所回执只读 DTO, 外部订单本就可无 cloid (契约只约束我方下单必带)
     pub reduce_only: bool,
 }
 

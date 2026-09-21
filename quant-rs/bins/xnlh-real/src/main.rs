@@ -39,6 +39,12 @@ async fn main() -> anyhow::Result<()> {
 
     let param_hash = calculate_params_hash();
     println!("[Config] Single Source of Truth Param Hash: {}", param_hash);
+    // C-09 (2026-09-21): 参数哈希 fail-closed 断言 —— 与此前仅"打印不校验"不同,
+    // 参数静默漂移 (改了常量没同步基准) 将直接拒绝启动, 部署前本地 smoke 即可拦截。
+    if let Err(e) = config::assert_params_hash() {
+        eprintln!("[Config] FATAL: {}", e);
+        std::process::exit(2);
+    }
     println!(
         "[Config] Baseline: body={:.2}, wick={:.2}, hold={}h | sl={:.1}%, be={:.1}%(buf={:.3}%), trail={:.1}%, tp={:.1}% | fee={:.6} | mdd={:.0}%, dl={:.0}%, consec={}, cool={}h",
         config::BODY_THRESHOLD, config::WICK_THRESHOLD, config::MAX_HOLD_HOURS,
