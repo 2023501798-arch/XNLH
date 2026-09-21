@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-21T07:10:00Z
+updated_utc: 2026-09-21T07:15:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -38,7 +38,9 @@ related:
   `/opt/xnlh/bin/xnlh-real.bak-2e8eafd6`（ops 同留底）。**部署后验收**: 启动日志 C-09 哈希行
   `bd92ed9d…` 与期望一致、无 FATAL；doctor 0 问题；reconcile 链上一致；新 ops `preflight` **8/8 全绿**
   （压缩单行格式首次生效）、`signals` 正常。
-- as_of_utc: 2026-09-21T07:10:00Z
+- **本地门禁（部署时点复跑）**: `code_check` **11/11 PASS** —— `RUST_CONTRACT`（第 11 道新门禁，实盘域
+  ERROR 0 / WARN 12 非阻断）、BLIND +16.75%、PARAM_AUDIT 50/50、RUST/OPS parity 100%、TESTS 242 passed。
+- as_of_utc: 2026-09-21T07:15:00Z
 
 ## 2026-09-20 部署口径（Rust 二进制重建 + Python 增量同步 + 两项行为级变更）
 - **deployed**: 12:41 UTC Python 侧增量同步（`deploy.py --no-restart-real`，实盘引擎未重启）；14:34 UTC
