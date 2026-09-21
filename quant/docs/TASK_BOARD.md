@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-20T18:30:00Z
+updated_utc: 2026-09-21T03:20:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-20 18:30 UTC
+> **最后刷新**: 2026-09-21 03:20 UTC
 
 
 ---
@@ -37,11 +37,19 @@ related:
   `event_log` 两口证据 `position_opened` + `sl_armed`（trigger 193.6872）→ **链上实测挂单**
   `SAMSUNG side=A sz=1.618 trigger=Price below 193.69 limit=189.81`（=trigger×0.98 滑点缓冲，与代码逐位吻合）
   → 本地 shadow_state（sl_px/sl_pct 0.91%/cloid/peak）逐项一致 → reconcile 持仓 100% 对齐、敞口 40.1%、断路器未触发。
+  03:00 UTC 第二笔 **KORU 多单**（boot 周期开出，15.2 @ 20.804，SL 20.4933 即时挂上）；两笔 SL 均经链上逐一核验。
   "全通"边界更新：成交质量已采样；SL 真实触发价已挂（未触发）；完整循环仅剩"出场→落账"等市场给结果。
-  **核验中发现并修复对账工具两处缺陷（本地待部署）**：① `reconcile` 本地持仓"逐标的取最新行"会把平仓残留
+  **核验中发现并修复对账工具两处缺陷（已上云）**：① `reconcile` 本地持仓"逐标的取最新行"会把平仓残留
   误报幽灵仓（09-18 NBIS 实测）→ 改"最新一批"（与面板同口径）；② 挂单核对手写主 DEX `openOrders`，
-  xyz 上的 SL 完全不可见 → "[PASS] 无滞留挂单"假绿灯 → 改 `HlClient::get_open_orders` 全 DEX + 归因分类
-  （持仓标的 reduce-only SL=预期，其余告警）；③ `cancel-all` 补 dotenv 自加载（紧急工具手工直跑此前缺 KEY 失效）。
+  xyz 上的 SL 完全不可见 → "[PASS] 无滞留挂单"假绿灯 → 改 `HlClient::get_open_orders` 全 DEX + 归因分类；
+  ③ `cancel-all` 补 dotenv 自加载（紧急工具手工直跑此前缺 KEY 失效）。
+  **★ SL 判据恒假 bug（部署当日发现，已修复并二次上线）**：HL `frontendOpenOrders` 响应**无 "sl"/"tp" 分类字段**
+  （仅 `triggerCondition` 文本 + `cloid`），解析层误把 triggerCondition 填进名为 `tpsl` 的字段 → 全仓 6 处
+  `tpsl == Some("sl")` 判据恒假：引擎残留/孤儿 SL 清理路径整体失效、doctor 对全部持仓误报"交易所无 SL 裸奔"、
+  孤儿止损检测失效、reconcile 误报未归因。修复 = 解析补 `cloid`/`trigger_condition` + `is_protective_trigger()`；
+  引擎清理改"先挂后撤"（挂新成功后清其它保护单、排除新 cloid，保留 E03 无裸奔窗口）；doctor/reconcile 用
+  cloid 与本地键精确归属。**部署后实证**：reconcile 两笔 SL `[OK] cloid 一致`、doctor **0 问题**。
+  部署链路同日加固：`deploy.py` scp 强制 `-O` + 代理端口实测探测（10808 曾整段失效而 ssh_config 指向它）。
 - **待办（自 `MAP-001` §7 迁入，2026-09-20；原文档不再承载任务）**:
   - [x] `T-OBS-1`/`T-OBS-2` 信号健康观测（频率/去重/方向分布/静默与单边检测）
     owner: quant-team | status: **已部署** (2026-09-20, 9956e5d；二进制 `98129517…` 上线, 实盘引擎零重启)
