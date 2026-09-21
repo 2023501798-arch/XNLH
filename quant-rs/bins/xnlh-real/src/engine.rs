@@ -195,7 +195,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 用 mem::take 而非"循环末尾 clear": 末尾 clear 一旦中途 `?` 提前返回,
         // 符号会永久留在集合里 → 该标的从此不再补挂 SL, 比原缺陷更危险。
         let closed_snapshot = std::mem::take(&mut self.closed_this_cycle);
-        let positions = self.broker.get_positions().await?;
+        let mut positions = self.broker.get_positions().await?;
         // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
         // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
         self.reconcile_external_closes(&positions, now).await?;
@@ -204,6 +204,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         if !positions.is_empty() {
             self.evaluate_exits(&positions, &mids, now).await?;
+            // T-FIX-02: positions 是平仓**前**抓取的快照, 本轮刚平的标的仍在其中 —
+            // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
+            drop_just_closed(&mut positions, &closed_snapshot, &self.closed_this_cycle);
             // 第二层防御: 确保每个持仓都有交易所侧 SL 触发单兜底 (缺则补挂, 错则换防)
             self.ensure_exchange_sls(&positions, &closed_snapshot, now).await;
         }
@@ -1331,7 +1334,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 } else {
                     ("external_close", "position disappeared externally (manual close?)")
                 };
-                let direction = prev.as_ref().map(|p| if p.size > 0.0 { 1 } else { -1 }).unwrap_or(1);
+                // T-FIX-01: prev 缺失时回退快照的带符号 size —— 旧实现此处默认 +1,
+                // 消失的若是空头仓, 本笔盈亏符号会反 (见 external_close_direction)。
+                let direction = external_close_direction(
+                    prev.as_ref().map(|p| p.size),
+                    snap.map(|(s, _)| s),
+                );
                 let actual_size = if direction == 1 { size } else { -size };
                 let gross_pnl = (exit_px - ep) * actual_size;
                 let fee_total = (ep + exit_px) * size * FEE_TAKER;
@@ -1542,6 +1550,33 @@ fn crossed_structural_stop(cur_px: f64, entry_px: f64, direction: i32, sl_pct: f
     } else {
         cur_px >= stop_px
     }
+}
+
+/// T-FIX-01: 外部平仓 (仓位在引擎不知情时消失) 的方向判定。
+/// cached 持仓缺失 (引擎重启首轮 / 持仓视图降级) 时回退**快照的带符号 size**,
+/// 双缺失才用保守默认 (多头)。旧实现 prev 缺失即默认 +1 —— 若消失的是空头仓,
+/// 补记的 trades 盈亏符号会反。
+fn external_close_direction(prev_size: Option<f64>, snap_size: Option<f64>) -> i32 {
+    prev_size
+        .or(snap_size)
+        .map(|sz| if sz > 0.0 { 1 } else { -1 })
+        .unwrap_or(1)
+}
+
+/// T-FIX-02: 平仓后从持仓表剔除"本轮已平"标的 —— `positions` 是平仓**前**抓取的快照,
+/// 本轮刚平的标的仍在其内。后段三个消费者共用这张表, 一处修正三处:
+/// ① 守卫对已平仓位补挂 reduce-only 孤儿 SL (2026-09-21 SAMSUNG/KORU 两笔 100% 复现);
+/// ② `position_snapshots` 落库写出幽灵持仓行; ③ equity 行持仓计数/敞口滞后一拍。
+/// 剔除来源: 轮初快照 (WS 毫秒轨平仓, T-72) + 本周期内平仓 (bar 级 timeout/eod 出场)。
+fn drop_just_closed(
+    positions: &mut Vec<HlPosition>,
+    closed_snapshot: &HashSet<String>,
+    closed_this_cycle: &HashSet<String>,
+) {
+    positions.retain(|p| {
+        let sym = p.symbol.as_str();
+        !closed_snapshot.contains(sym) && !closed_this_cycle.contains(sym)
+    });
 }
 
 // ----------------------------------------------------------
@@ -2063,5 +2098,43 @@ mod tests {
         assert_eq!(exit_kind_zh("timeout", "timeout_exit"), "超时平仓 (3h)");
         assert_eq!(exit_kind_zh("breakeven_sl", ""), "保本止损");
         assert_eq!(exit_kind_zh("unknown_kind", ""), "unknown_kind");
+    }
+
+    // T-FIX-01: 外部平仓方向回退 — prev 缺失时不得默认按多头记账 (空头盈亏符号会反)
+    #[test]
+    fn test_tfix01_external_close_direction_fallback() {
+        assert_eq!(external_close_direction(Some(1.618), None), 1);
+        assert_eq!(external_close_direction(Some(-15.2), None), -1);
+        // 修复点: cached 持仓缺失 (重启首轮/视图降级) → 用快照带符号 size
+        assert_eq!(external_close_direction(None, Some(-15.2)), -1);
+        assert_eq!(external_close_direction(None, Some(1.618)), 1);
+        // 双缺失: 保持旧的保守默认 (多头)
+        assert_eq!(external_close_direction(None, None), 1);
+        // prev 优先于快照
+        assert_eq!(external_close_direction(Some(-1.0), Some(1.0)), -1);
+    }
+
+    // T-FIX-02: 平仓后必须把"本轮已平"标的从持仓表剔除 —
+    // 否则守卫对已平仓位补挂孤儿 SL (2026-09-21 SAMSUNG/KORU 两笔实测 100% 复现)
+    #[test]
+    fn test_tfix02_drop_just_closed_positions() {
+        fn pos(sym: &str, size: f64) -> HlPosition {
+            HlPosition {
+                symbol: Symbol::new(sym),
+                size,
+                entry_price: Price::new(100.0),
+                unrealized_pnl: 0.0,
+                return_on_equity: 0.0,
+                liquidation_price: None,
+                margin_used: 0.0,
+                max_leverage: 2,
+            }
+        }
+        let snap: HashSet<String> = HashSet::from(["KORU".to_string()]);
+        let live: HashSet<String> = HashSet::from(["SAMSUNG".to_string()]);
+        let mut positions = vec![pos("SAMSUNG", 1.618), pos("KORU", 15.2), pos("NBIS", -3.0)];
+        drop_just_closed(&mut positions, &snap, &live);
+        let left: Vec<&str> = positions.iter().map(|p| p.symbol.as_str()).collect();
+        assert_eq!(left, vec!["NBIS"], "同周期平仓 + WS 轨平仓都剔除, 未平仓保留");
     }
 }
