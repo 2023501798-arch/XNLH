@@ -129,7 +129,6 @@ related:
 3. **池热切换首次实战 = 2026-09-29** (下次轮换动作日): 检查项 — 引擎日志应出现 `Dynamic pool rotation detected` 且 FeedSync 标的随之切换; 若无该行而 pool_symbols 已变, 查 `[Engine] Pool reload failed` 留痕 (2026-09-21 新增)。
 4. **池加载失败留痕**: pool_symbols 为空时引擎保留旧池继续交易 (fail-safe) 并打日志, 不再静默; 桥接侧空池会推 Telegram。
 5. **deploy --full 已与决策对齐**: 云端 cron 全量 9 行纳入 `deploy.py CRON_MANAGED` 并逐字实测一致; 重建/重装不再静默改回 rotate, 亦不再丢失 signals/preflight 等行 (两条 sqlite3 备份行含 `$(date)` 转义风险, 维持人工安装, 已注记)。
-6. **needrestart 自动重启豁免 (2026-09-22)**: 云端装有 needrestart (Ubuntu 模式, apt 钩子 `apt-pinvoke -m u` → `restart='a'`), **库升级会自动重启受影响服务** —— 09-22 06:12 `libexpat1` 升级曾连锁重启 xnlh-dashboard / xnlh-market-collector / ssh; `xnlh-real` 链接 libssl/libcrypto/libc/libgcc, 未来 openssl/glibc 安全更新存在同款暴露面 (实盘引擎不接受非计划重启)。已落豁免: 云端 `/etc/needrestart/conf.d/xnlh-exempt.conf` (仓库副本 `quant/xnlh-needrestart-exempt.conf`, `override_rc` 正则=>0)。**三个 xnlh 单元不再自动重启, 重启改为人工择机** (代价: 不再自动吃到库安全修复)。实测: inode 替换制造真实触发后重放钩子 —— 两 Python 单元进候选但被 deferred, 同轮 ssh/polkit/tuned 照常重启 (差分可判); 回滚 = 删除该文件。
 
 ---
 
@@ -536,6 +535,21 @@ signals 21:10 / preflight 00:45+12:45 / 选股 周二 12:15）。
 2026-09-19 事故：`get_positions` 的 DEX 数由 2 改 10，主循环 1s 一轮 → 660 次/分钟 → CloudFront 429。
 后果不止日志报错：xyz 查询失败 = 引擎看不见持仓，且退避重试形成"失败→重试→更多请求"雪崩。
 **编译器能挡类型错误，挡不住设计意图层面的错误。**
+
+### 19.8 系统库升级会连锁自动重启服务（needrestart）—— 自有单元已豁免
+
+Ubuntu 24.04 自带 needrestart，apt 钩子 `apt-pinvoke -m u` 走 Ubuntu 模式（`restart='a'`）：
+**任何库升级（unattended-upgrade 每日 ~06:12 UTC）都会自动重启用到该库的服务**。
+2026-09-22 06:12 `libexpat1` 升级连锁重启 xnlh-dashboard / xnlh-market-collector / ssh；
+`xnlh-real` 链接 libssl/libcrypto/libc/libgcc —— 未来 openssl/glibc 安全更新存在同款暴露面。
+
+**已豁免**：云端 `/etc/needrestart/conf.d/xnlh-exempt.conf`（仓库副本 `quant/xnlh-needrestart-exempt.conf`）
+—— `$nrconf{override_rc}` 正则=>0，三个 xnlh 单元不再自动重启，**重启改为人工择机**
+（代价：不再自动吃到库安全修复）。**回滚 = 删除该文件**。差分实测：inode 替换制造真实触发后
+重放钩子 —— 两 Python 单元进候选列表但被 deferred，同轮 ssh/polkit/tuned 照常重启。
+
+排查"服务神秘重启"先看 `/var/log/apt/history.log` 的 Start-Date 与
+`systemctl show <unit> -p ExecMainStartTimestamp`，别先疑代码。
 
 
 
