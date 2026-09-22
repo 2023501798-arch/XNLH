@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-12T12:35:00Z
+updated_utc: 2026-09-21T00:00:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -24,8 +24,14 @@ related:
 ### 2. Command Execution Standard
 When executing terminal commands from Windows host:
 ```bash
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
+wsl -d Ubuntu-24.04 bash -lc "<command>"
 ```
+> ⚠ **2026-09-21 实测更正**：本节旧版给出的 `wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<cmd>"`
+> 形式在本机**直接失败**（`Wsl/ERROR_PATH_NOT_FOUND`，退出码 127，表现为"找不到 python"）。
+> 该发行版默认 cwd 已是 `/mnt/d/XNLH`，**省略 `--cd`** 即可；需要绝对路径时在命令内 `cd` 或写全路径。
+> 另两条实测事实：venv 解释器 = `/home/man_shan_ji/xnlh-venv/bin/python`（在 PATH 内）；
+> WSL 原生错误信息是 **UTF-16**，经 Git Bash 管道会得到 NUL 字节，加 `| tr -d '\0'` 才可读。
+> 需要显式指定工作目录时统一写 `bash -lc "cd /mnt/d/XNLH && <cmd>"`。
 
 ### 3. Python Environment
 - Python Virtualenv: `~/xnlh-venv` in WSL
@@ -42,7 +48,7 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<command>"
 ### 5. Standardized Operation Commands (禁止手搓临时脚本)
 - **Rust 生产运维全套命令 (`xnlh-ops`)**:
   ```bash
-  # 面包度每日增量拉新与判定落库 (12:15 UTC)
+  # 面包度每日增量拉新与判定落库 (07:15 UTC; 2026-09-22 由 12:15 错峰, 见 SYSTEM_MANUAL §4.4-2)
   quant-rs/target/release/xnlh-ops breadth --refresh --write
   # 系统心跳与健康度三级监控 (每 5 分钟)
   quant-rs/target/release/xnlh-ops heartbeat

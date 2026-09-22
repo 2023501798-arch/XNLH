@@ -85,8 +85,13 @@ related:
   - 如果 Agent 运行在 Windows 宿主环境，执行终端命令必须通过 WSL 桥接：
 
     ```bash
-    wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<命令>"
+    wsl -d Ubuntu-24.04 bash -lc "<命令>"
     ```
+
+    > ⚠ 2026-09-21 实测：旧形式 `wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "<命令>"` 在本机报
+    > `Wsl/ERROR_PATH_NOT_FOUND`（退码 127）。该发行版默认 cwd 已是 `/mnt/d/XNLH`，省略 `--cd` 即可；
+    > 需显式指定时写 `bash -lc "cd /mnt/d/XNLH && <命令>"`。WSL 原生报错是 UTF-16，管道里加 `| tr -d '\0'` 才可读。
+    > 同源于 `AGENTS.md` §2（CON-002）。
 
   - WSL 内部已配置就绪 Python 虚拟环境 `~/xnlh-venv`，`python` / `pytest` / `pip` 均已在全局 `PATH` 中就绪。
 
@@ -172,7 +177,7 @@ XNLH/
 === quant (核心交易与平台服务) ===
 改交易参数 → strategy_config.py + backtest/presets.py (两侧参数哈希同步) → SYSTEM_MANUAL.md → DECISIONS.md
 改策略因子 → trading/factors/ (继承 BaseFactor 并注册至 FactorRegistry) → alpha_engine.py → engine.py
-市场门禁   → scripts/check_breadth.py (大盘 20 日线宽度门禁同源蓝本; 生产判定由 Rust xnlh-ops breadth 每日 12:15 UTC --refresh --write 驱动, 周二 run_daily step46 同源复判+镜像; ON 拦截新开仓, 状态镜像写入 trading_log.shadow_state, 引擎 run_cycle preflight 自动读取) + config/market_calendar.py (Holiday Guard 法定休市拦截)
+市场门禁   → scripts/check_breadth.py (大盘 20 日线宽度门禁同源蓝本; 生产判定由 Rust xnlh-ops breadth 每日 07:15 UTC --refresh --write 驱动 [2026-09-22 由 12:15 错峰], 周二 run_daily step46 同源复判+镜像; ON 拦截新开仓, 状态镜像写入 trading_log.shadow_state, 引擎 run_cycle preflight 自动读取) + config/market_calendar.py (Holiday Guard 法定休市拦截)
 回测验证   → backtest/ (架构: docs/BACKTEST_ARCHITECTURE.md; 参数: presets.py) → research/ (factor_lab.py)
 数据清洗   → data/market_store.py → data/data_cleaner.py → data/alpha_os.db
 改面板     → dashboard/app.py → templates/terminal_v6.html (通过 /api/engine_config 与 pool_symbols 动态渲染，严禁硬编码标的与策略数值)

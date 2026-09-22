@@ -8,9 +8,10 @@ Type=simple
 User=admin
 WorkingDirectory=/opt/xnlh
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
+# 2026-09-22: --levels 5→20 对齐 (云端已切 20 档; 本单元为研究线副本, 云端 xnlh-hf-collector 当前 stopped)
 ExecStart=/opt/xnlh/.venv/bin/python -m quant.scripts.market_collector \
     --symbols SNDK,ORCL,MRVL,GOOGL,INTC,SMSN,SKHX,DRAM,SKHY \
-    --levels 5 \
+    --levels 20 \
     --interval 5 \
     --data-dir /opt/xnlh/data/hf_l2 \
     --ttl-days 14
