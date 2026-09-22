@@ -49,7 +49,7 @@ related:
 > 数据采集与保鲜已内嵌到 Rust 实盘引擎 `xnlh-real` 的整点事件驱动轨 — 每小时 XX:00:01 精准直连 HL API 拉取当前**活跃池** 5 标的闭合 1H K 线写入 `alpha_os.db`（跟随 `pool_symbols` 表），并完成面包度门禁判定与突破评估，彻底解决数据断流问题。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
 > **自动轮换**: 每周二 12:15 UTC 由 **Python** `quant/universe/run_daily.py` 驱动（数据管线 → AssetScore v2 三层打分 → 七态慢速状态机 → Top 5 生产池安全换防落库）。Rust `xnlh-ops rotate` 已于 2026-09-19 撤出生产 cron（二进制保留作对照，见 `DEC-20260919-03`）。
-> **大盘门禁**: 每日 12:15 UTC 美股盘前由 `/opt/xnlh/bin/xnlh-ops breadth --refresh --write` 自动拉新全宇宙行情并判定落库。
+> **大盘门禁**: 每日 07:15 UTC 由 `/opt/xnlh/bin/xnlh-ops breadth --refresh --write` 自动拉新全宇宙行情并判定落库（2026-09-22 由 12:15 错峰至此，见 §4.4-2）。
 
 ---
 
@@ -125,7 +125,7 @@ related:
 ### 4.4 已知接缝与纪律（2026-09-21 审计）
 
 1. **人工禁止 `xnlh-ops rotate` (非 --full)**: 轮换到期时它会写 universe 状态 + kv 盖章 + pool_symbols (纯排名制), 与 Python 绝对门槛制交叉污染。对照/调试请只用只读输出 (`--json`/`breadth` 类)。依据 `DEC-20260919-03`。
-2. **周二 12:15 双刷新**: 每日 breadth cron 与周二 run_daily 同在 12:15 全宇宙刷新 alpha_os.db (首次碰撞 09-22)。写幂等 + 双双失败非致命 (均告警不中止), 但属计划内浪费 — 已建议错峰至 11:15 UTC (待批准落地; 落地时改 `deploy.py CRON_BREADTH_DAILY` + 云端 crontab)。
+2. **周二 12:15 双刷新 — 已解决 (2026-09-22)**: 每日 breadth cron 与周二 run_daily 曾同在 12:15 全宇宙刷新 alpha_os.db。写幂等 + 双双失败非致命 (均告警不中止), 但属计划内浪费。**已错峰: breadth 12:15 → 07:15 UTC** (用户裁定, 韩股 06:00 收盘后一小时; `deploy.py CRON_BREADTH_DAILY` 与云端 crontab 同步落地; 当日已补跑一次判定)。
 3. **池热切换首次实战 = 2026-09-29** (下次轮换动作日): 检查项 — 引擎日志应出现 `Dynamic pool rotation detected` 且 FeedSync 标的随之切换; 若无该行而 pool_symbols 已变, 查 `[Engine] Pool reload failed` 留痕 (2026-09-21 新增)。
 4. **池加载失败留痕**: pool_symbols 为空时引擎保留旧池继续交易 (fail-safe) 并打日志, 不再静默; 桥接侧空池会推 Telegram。
 5. **deploy --full 已与决策对齐**: 云端 cron 全量 9 行纳入 `deploy.py CRON_MANAGED` 并逐字实测一致; 重建/重装不再静默改回 rotate, 亦不再丢失 signals/preflight 等行 (两条 sqlite3 备份行含 `$(date)` 转义风险, 维持人工安装, 已注记)。
@@ -521,7 +521,7 @@ Bot: @XNLH_bot (量化报警)
 | `./bin/xnlh-ops signals --days N` | 信号健康观测（口径 = `status='EXECUTED'`）|
 | `./bin/xnlh-ops preflight` | 盘前自检 8 项只读（全绿压一行）|
 
-crontab 时间表见 §二（heartbeat 5min / doctor :30 / breadth 12:15 / fills 13:00 / report 21:00 /
+crontab 时间表见 §二（heartbeat 5min / doctor :30 / breadth 07:15 / fills 13:00 / report 21:00 /
 signals 21:10 / preflight 00:45+12:45 / 选股 周二 12:15）。
 
 ### 19.6 部署

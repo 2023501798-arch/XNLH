@@ -188,9 +188,10 @@ CRON_HEARTBEAT = ('*/5 * * * * cd /opt/xnlh && '
                   'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat '
                   '>> /opt/xnlh/data/logs/heartbeat.log 2>&1')
 # 2026-09-18 (收敛): 每日盘前面包度门禁与全市场拉新全面迁移至纯 Rust xnlh-ops breadth
-# ⚠ 周二 12:15 与 CRON_SELECTION 同分钟, 双方都会全宇宙刷新 alpha_os.db —
-#   待错峰决策后调整此处分钟 (2026-09-21 审计发现, 尚未发生实际事故)。
-CRON_BREADTH_DAILY = ('15 12 * * * cd /opt/xnlh && '
+# 2026-09-22 错峰落地: 12:15 → 07:15 UTC (韩股 06:00 收盘后一小时, 采样点干净;
+#   与周二 CRON_SELECTION 12:15 彻底错开, 解除同分钟双全宇宙刷新; 离美股时段 5h+ 缓冲)。
+#   ⚠ 勿挪回 12:15 —— 会与周二 run_daily 同分钟争 alpha_os.db 写锁。
+CRON_BREADTH_DAILY = ('15 7 * * * cd /opt/xnlh && '
                       'XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write '
                       '>> /opt/xnlh/data/logs/breadth_gate.log 2>&1')
 # 2026-09-21 审计补齐: 以下运维 cron 行此前仅存在于云端 crontab (人工安装),
@@ -257,7 +258,7 @@ def main():
     ap.add_argument('--no-restart', action='store_true',
                     help='不重启任何服务')
     ap.add_argument('--install-cron', action='store_true',
-                    help='在远端安装/更新 crontab 调度任务 (含面包度每日盘前 12:15 UTC 更新)')
+                    help='在远端安装/更新 crontab 调度任务 (含面包度每日 07:15 UTC 更新)')
     args = ap.parse_args()
     if args.full:
         ap.error('--full is retired: destructive database replacement is not a code release; use a separately reviewed recovery procedure')
@@ -491,7 +492,7 @@ def main():
             "echo '" + CRON_BREADTH_DAILY + "') | crontab -"
         )
         if ssh(_cron_update_sh):
-            print('  [cron] crontab 更新完成: 已配置每日 12:15 UTC 面包度拉新与落库')
+            print('  [cron] crontab 更新完成: 已配置每日 07:15 UTC 面包度拉新与落库')
         else:
             print('!! 更新 crontab 失败')
             ok = False
