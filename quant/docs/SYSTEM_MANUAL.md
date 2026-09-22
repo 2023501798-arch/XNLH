@@ -486,7 +486,11 @@ Bot: @XNLH_bot (量化报警)
 - **scp 必须加 `-O`**（OpenSSH 9.x 默认 SFTP，经 nc 代理链路必断，报
   `Connection closed by UNKNOWN port 65535`）。两个部署脚本已内置**代理双端口实测探测**
   （`XNLH_SSH_PROXY` 环境变量可覆盖）。
-- git 推拉走 WSL 并显式 `GIT_SSH_COMMAND`（Windows 本机 git 无代理会失败）。
+- git 推拉走 WSL（Windows 本机 git 无代理会失败）。**2026-09-22 实测修正**：仓库本地
+  `.git/config` 的 `core.sshCommand` 曾是**坏配置**（引用未安装的 `connect` 命令 + 死端口 10808），
+  会静默覆盖 `~/.ssh/config` 导致 push 必败（报 `exec: connect: not found`）——**已移除**；
+  现在 WSL 内 `git push` 直接可用（走 `~/.ssh/config` 的 github.com 段：ssh.github.com:443 + nc 7897）。
+  报错仍失败时：先查 `git config --get core.sshCommand` 是否被重新塞了坏值，再查代理端口 7897/10808。
 
 ### 19.2 WSL 桥接陷阱（`wsl bash -l -c '...'`）
 
