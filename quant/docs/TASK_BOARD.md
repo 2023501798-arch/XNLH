@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-21T03:20:00Z
+updated_utc: 2026-09-22T14:09:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-21 03:20 UTC
+> **最后刷新**: 2026-09-22 14:09 UTC (T-AUDIT-1 完成 + 板面三处过期勾选修正)
 
 
 ---
@@ -74,16 +74,21 @@ related:
     → **关闭"下单/SL 挂单路径在新二进制下从未执行过"这一黑洞** (09-18 拒单事故的同类路径)。
   - [ ] `T-OBS-3` Alpha 健康监控（`health.py:128`）
     owner: quant-team | status: blocked (样本量) | 解除条件: 观察期样本充足（对应原 `[WAIT-SAMPLE] #11`）
-  - [ ] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描
-    owner: quant-team | status: open
-    acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）
+  - [x] `T-AUDIT-1` `quant/scripts/` 对账脚本覆盖完整性扫描 — **完成 (2026-09-22, 只读)**
+    owner: quant-team | status: done | 交付: `quant/docs/AUDIT_RECONCILE_COVERAGE.md` (AUD-001, 已登记 INDEX)
+    结论: 31 脚本 × 17 ops 子命令全覆盖矩阵 (✓7 / △7 / —14 不纳入); **真缺口 3 条**:
+    G1 L2 流动性门禁审计 (附 `hl_liquid_whitelist.json` 零消费方洞见) / G2 实盘↔回测孪生逐笔对账 /
+    G3 OOS 反事实门禁; G2+G3 与 #11 (WAIT-SAMPLE) 合并跟踪, G1 列 P3 设计议题; **无阻塞项**。
+    每条缺口附可复跑 grep 证据命令 (报告第三节); 未碰生产代码与 `quant/research/`。
+    acceptance: 列出"Python 有对账工具但 Rust 侧缺"的清单（MAP-001 §7.4 的未扫描边界）— 已满足
   - [x] `T-FIX-01` 外部平仓对账方向 fallback 空头误记（2026-09-21 代码审视发现）
-    owner: quant-team | status: **已修复（本地 `aa44e71`，待部署）**
+    owner: quant-team | status: **已修复并部署（本地 `aa44e71`；第四批 08:37 UTC 上线，
+    `xnlh-real` sha256 `3b0906db…`，验收见 STATUS 2026-09-21 第四批；上一代 `1cd61c93…` 留底）**
     位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`reconcile_external_closes`）——
     修复: `prev` 缺失时回退快照**带符号** size（新纯函数 `external_close_direction`），
     双缺失才用旧的保守默认（多头）；单测 6 例锁定（含 prev 优先于快照）。
   - [x] `T-FIX-02` 平仓同周期补挂孤儿 SL（2026-09-21 首个完整循环实测发现）
-    owner: quant-team | status: **已修复（本地 `aa44e71`，待部署）**
+    owner: quant-team | status: **已修复并部署（本地 `aa44e71`；第四批 08:37 UTC 上线，sha256 `3b0906db…`）**
     根因: `positions` 是平仓**前**抓取的快照，本轮刚平标的仍在其中 → 守卫对已平仓位补挂
     reduce-only 孤儿 SL（另连带幽灵持仓快照行 / equity 计数滞后一拍 —— 同一根源）。
     修复: 新纯函数 `drop_just_closed` 在 `evaluate_exits` 后就地剔除"已平"标的
@@ -138,10 +143,12 @@ related:
   - [x] ~~失败路径审计（错误分支逐条三问表: 会发生什么/fail-closed?/告警?）~~ → **用户决定不做**（2026-09-21）：
     判断依据 = 真实开单+链上核验已证主链路；错误分支残余属**知情接受**（同类暗坑如 09-21 `tpsl` 恒假只能靠代码审视发现，
     当日审计已覆盖主要面并工具化）。**关闭，不再重复提议。**
-  - [ ] **待部署（时机已指定：等 SAMSUNG/KORU 两笔持仓全部平仓后）**: `dfbeecb` 电报推送人话化
-    （方向感知/止损披露/中文出场类型/北京时间 + alert 降级重发 + preflight 全绿压缩）**+ Rust 侧
-    C-09 参数哈希断言与契约豁免标记**（同批构建上线）。含引擎重启，
-    部署 = `python quant/scripts/deploy_rust_binary.py`（先例已三次验证：boot 周期持仓 HOLDING、链上 SL 兜底）。
+  - [x] ~~**待部署（时机已指定：等 SAMSUNG/KORU 两笔持仓全部平仓后）**: `dfbeecb` 电报推送人话化~~
+    **已部署（第三批，2026-09-21 06:57 UTC）**: `dfbeecb`（电报人话化 + HTML 降级重发 + preflight 全绿压缩）
+    + `ca6feb1`（C-09 参数哈希 fail-closed 启动断言 + 契约审计接入 code_check 第 11 门）——
+    `xnlh-real` sha256 `1cd61c93…` / `xnlh-ops` `881d27d6…`；验收见 STATUS 第三批（启动 C-09 哈希行
+    一致无 FATAL、doctor 0 问题、reconcile 链上一致、preflight 8/8、code_check 11/11 PASS）。
+    旧版 `2e8eafd6…` 留底 `/opt/xnlh/bin/`。
 
 ---
 
@@ -172,7 +179,9 @@ related:
   - **根治方案**: 引擎侧空仓也写 `__FLAT__ size=0` 快照 + 平仓瞬间补写（详见上方 P0 项），消费者不再依赖时效窗口判断"有没有仓"。**新加读取方时仍需保留时效窗口** —— 它的语义是"引擎是否还在写"，不是"持仓是否为零"。
 - **当前待办（按优先级排列，均非阻塞项）**:
   - `[VERIFY]` **止损滑点缓冲 + 挂前清残留**: 两条路径需**下次开仓**才走真实交易所往返（空仓时 `arm_exchange_sl` 不执行）。**本轮唯一未验证项** —— 验证方式：`xnlh-ops doctor` 显示 `[OK] xxx 交易所有 SL 挂单`。
-  - `[BLOCKED-USER]` **#14 采集器 `--levels 5→20`**: 会改 `market_summary.db` 的 `bid/ask_depth_usd` 口径（该脚本对全部档位求和，档位一改数值静默跳变）。等用户确认后做，需同步给求和加 `[:N]` 边界。
+  - `[DONE]` **#14 采集器 `--levels 5→20`**: 已于 `c454857` 落地（采集档位 5→20 补深档盲区，云端已切换实证；
+    聚合口径「保 Top5」= 求和只取前 5 档 → `bid/ask_depth_usd` 数值口径不变，原阻塞解除；
+    `ce7a386` 对齐 hf-collector 副本 20 档）。原 `[BLOCKED-USER]` 等确认状态至此作废。
   - `[WAIT-SAMPLE]` **#11 回测 vs 实盘漂移监控**: `trades` 表样本不足（6 笔），比不出统计意义。跑满一两周样本后再做。
   - `[RESEARCH]` **#5 HFT 实证 / #6 20 档 dry-run**: 采集器改造的后续研究项，用户已暂停该方向。
   - `[DEFER]` **#15 多 DEX 收进 client 层 / #16 持仓状态机化 / #17 数据契约测试**: 大结构改动，等实盘验证充分（≥1 轮完整开平仓）后再动 —— 现在动等于在没验证过的地基上加重量。

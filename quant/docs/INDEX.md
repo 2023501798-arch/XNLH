@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-21T05:20:00Z
+updated_utc: 2026-09-22T14:09:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md
@@ -47,6 +47,7 @@ related:
 | **`MOD-011`** | [欧式期权量化子项目手册 (归档)](../../archive/legacy_options/README.md) | `archive/legacy_options/README.md` | `module` | `archived` | `2026-09-18` |
 | **`MOD-012`** | [OKX 永续合约定投系统手册 (归档)](../../archive/legacy_dca/README.md) | `archive/legacy_dca/README.md` | `module` | `archived` | `2026-09-18` |
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |
+| **`AUD-001`** | [对账脚本覆盖完整性扫描 (T-AUDIT-1)](AUDIT_RECONCILE_COVERAGE.md) | `quant/docs/AUDIT_RECONCILE_COVERAGE.md` | `log` | `active` | `2026-09-22` |
 
 ## 已清理文档去向（2026-09-20 合并后删除，全文见 git 历史）
 
