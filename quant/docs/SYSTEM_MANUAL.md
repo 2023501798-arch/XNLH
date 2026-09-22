@@ -478,13 +478,16 @@ Bot: @XNLH_bot (量化报警)
 ### 19.1 SSH 与代理
 - 主机 `admin@8.219.7.110`，端口 **2222**，密钥 `~/.ssh/xnlh-new`。
 - 链路必须走本地代理（Clash/Mihomo，是本机常态路径）；**必须显式传 ProxyCommand**。
-  代理端口在 **7897 / 10808** 间漂移，实测出现过 **10808 整段失效**而 ssh_config 恰好指向它。
-  **2026-09-22 起用户已把 Clash 与 v2rayN 两端统一钉在 7897**（TUN 模式：GitHub/HL 直连即通，
-  但到本服务器的路径直连仍被掐，代理链路必须保留）；双端口探测列表保留作兜底。
-  探测：
+  代理端口在 **7897（Clash）/ 10808（v2rayN）** 间轮换（2026-09-22 用户裁决：两个客户端各用一口、
+  一次只开一个）。**2026-09-22 起 ssh_config 不再硬编码端口** —— 两段 Host 的 ProxyCommand 均指向
+  `~/.ssh/xnlh-proxy-pick.sh %h %p`：自动选口（缓存命中或仅一口在听 → 零成本直用；多口歧义 → 真读
+  SSH banner 深探测辨"半死"；全无 → direct 兜底或明确报错），切换客户端无需改配置；healthcheck /
+  部署脚本不受影响（另有内置双端口探测，作第二道）。手工探测：
   ```bash
-  timeout 8 nc -X 5 -x 127.0.0.1:<PORT> -w 6 8.219.7.110 2222 < /dev/null   # 有 SSH banner = 通
+  nc -z 127.0.0.1 <7897|10808>                                              # SOCKS 口是否在监听 (毫秒级)
+  timeout 9 nc -X 5 -x 127.0.0.1:<PORT> 8.219.7.110 2222 < <(sleep 12) | head -c 4   # 读出 SSH- = 数据通道真通
   ```
+  注意：`nc -z` 通**不代表**数据通道活着 —— 实测遇过「TCP 可连但 banner 交换卡死」的半死线路（换节点即愈）。
 - **scp 必须加 `-O`**（OpenSSH 9.x 默认 SFTP，经 nc 代理链路必断，报
   `Connection closed by UNKNOWN port 65535`）。两个部署脚本已内置**代理双端口实测探测**
   （`XNLH_SSH_PROXY` 环境变量可覆盖）。
