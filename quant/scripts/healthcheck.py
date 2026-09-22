@@ -51,11 +51,41 @@ def record(name, ok, detail='', warn=False):
     print(f'  [{tag}] {name}' + (f' — {detail}' if detail else ''))
 
 
+# 2026-09-22: 代理端口在 7897/10808 间漂移, 且 ssh_config 的 ProxyCommand 曾指向死端口
+# (整段失效, 报错不指向根因) —— 与 deploy.py 同款双端口实测探测后注入, 不再盲信 ssh_config。
+PROXY_CANDIDATES = ('nc -X 5 -x 127.0.0.1:7897 %h %p',
+                    'nc -X 5 -x 127.0.0.1:10808 %h %p')
+_PROXY = None  # None=未探测; ''=全部探测失败(退回 ssh_config/直连); 其他=命中候选
+
+
+def pick_proxy():
+    global _PROXY
+    if _PROXY is not None:
+        return _PROXY
+    for cand in PROXY_CANDIDATES:
+        args = ['ssh', '-i', KEY, '-p', PORT, '-o', 'BatchMode=yes',
+                '-o', 'ConnectTimeout=8', '-o', f'ProxyCommand={cand}',
+                HOST, 'echo pong']
+        try:
+            p = subprocess.run(args, capture_output=True, text=True, timeout=20)
+            if p.returncode == 0 and 'pong' in (p.stdout or ''):
+                _PROXY = cand
+                print(f'  [proxy] 代理探测命中: {cand}')
+                return cand
+        except subprocess.TimeoutExpired:
+            continue
+    _PROXY = ''
+    return ''
+
+
 def ssh(cmd, input_data=None, timeout=60):
     args = ['ssh', '-i', KEY, '-p', PORT,
             '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=15',
-            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3',
-            HOST, cmd]
+            '-o', 'ServerAliveInterval=15', '-o', 'ServerAliveCountMax=3']
+    proxy = pick_proxy()
+    if proxy:
+        args += ['-o', f'ProxyCommand={proxy}']
+    args += [HOST, cmd]
     try:
         p = subprocess.run(args, input=input_data, capture_output=True, text=True,
                            timeout=timeout)
@@ -217,7 +247,8 @@ def check_cloud():
         timeout=30
     )
     if rc != 0:
-        record('SSH 连通 (2222)', False, (err or probe_out).strip()[:120])
+        hint = '' if _PROXY else '[代理 7897/10808 均探测失败] '
+        record('SSH 连通 (2222)', False, (hint + (err or probe_out)).strip()[:120])
         return None
     record('SSH 连通 (2222)', True)
 

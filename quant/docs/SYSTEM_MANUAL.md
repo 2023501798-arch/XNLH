@@ -551,5 +551,16 @@ Ubuntu 24.04 自带 needrestart，apt 钩子 `apt-pinvoke -m u` 走 Ubuntu 模�
 排查"服务神秘重启"先看 `/var/log/apt/history.log` 的 Start-Date 与
 `systemctl show <unit> -p ExecMainStartTimestamp`，别先疑代码。
 
+**人工补吃补丁（择机，豁免的另一半）**：
+- 检测哪些自有单元在跑旧库：`needrestart -b -r l | grep xnlh`（有输出 = 需要重启才吃到补丁）。
+- 重启配方——采集器/面板任意时刻可做（采集器代价 = 一个 ~90s 优雅停机缺口，丢 ≤10s 缓冲）；
+  **实盘引擎只在空仓窗口做**，重启后必须 `./bin/xnlh-ops doctor` 核对 SL 重挂与账本：
+  ```bash
+  sudo systemctl restart xnlh-market-collector xnlh-dashboard   # 任意时刻
+  sudo systemctl restart xnlh-real && ./bin/xnlh-ops doctor     # 仅空仓时
+  ```
+- 注：`needrestart -r l` 里带 "待重启" 标记的系统服务（dbus/getty/logind/unattended-upgrades 等）
+  是**默认灰名单**，按设计永不自动重启 —— 那些标记是显示层常态，不是问题。
+
 
 
