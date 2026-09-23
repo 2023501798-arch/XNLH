@@ -105,6 +105,37 @@ related:
   - owner: quant-team | status: todo
   - 范围: 梳理并终结云端 Python 遗留资产（常驻采集器 `market_collector.py`、云端 `healthcheck` 巡检段、`run_daily` 选池管线），待全量替换完成并平稳运行 14 天后，正式从云端卸载 Python 运行环境。
 
+- [ ] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`)**
+  - owner: quant-team | status: todo
+  - 目标: 彻底解决本地对账与体检拿着过期旧库的“假健康”痛点，建立本地对账前置数据链。
+  - 范围: 支持 `--db trading|alpha|all`，经双端口代理探测拉取云端生产 SQLite 库至本地只读镜像目录（带时间戳隔离备份）；
+  - 约束: 远端必须使用 `sqlite3 .backup` 或在线快照拉取，严禁直接 scp 活写入库导致页损坏；本地镜像严格只读（`mode=ro`）。
+
+- [ ] `T-OPS-10` **生产多服务远程日志流穿透与诊断 (`xnlh-ctl logs`)**
+  - owner: quant-team | status: todo
+  - 目标: 消灭排障时繁琐的手工 SSH 登录、私钥与代理端口切换。
+  - 范围: 支持 `--service real|ops|dash`、`--follow`、`--lines N`、`--grep <pattern>`，秒级穿透代理隧道，控制台高亮输出云端日志。
+
+- [ ] `T-OPS-11` **零私钥应急熔断与拉停控制通道 (`xnlh-ctl halt / trip`)**
+  - owner: quant-team | status: todo
+  - 目标: 黑天鹅行情或系统异常时在本地一键控盘与安全拉停。
+  - 范围: 在死守外测端“零私钥”红线前提下，支持：
+    1. `halt`: 经 SSH 远程安全停止云端 `xnlh-real.service`；
+    2. `trip`: 经 SSH 安全向远端 `shadow_state` 注入断路器熔断标志 `circuit_breaker_triggered=true`，触发引擎下个秒级周期 fail-closed 停止一切新开仓并安全撤单。
+  - 约束: 必须具备 `--confirm` 二次确认防误触护栏。
+
+- [ ] `T-OPS-12` **实盘 vs 回测孪生逐笔同源对账闭环 (闭环 G2 缺口)**
+  - owner: quant-team | status: todo
+  - 目标: 解决当前 `trades` 仅看平仓收益的浅表局限，闭环 AUD-001 记录的 G2 缺口。
+  - 范围: 提取实盘真实入场时刻行情，驱动 Python 回测引擎进行反事实孪生回放，严密校验“实盘入场时回测是否也出信号”、“实盘出场点与回测点是否逐 bar 对齐”。
+  - 解锁条件: 待实盘样本量累积充足（当前 7/30 笔，预计 10-01 前后达标）。
+
+- [ ] `T-OPS-13` **Go 运维模块单元测试全覆盖 (消除 O5 门禁空转)**
+  - owner: quant-team | status: todo
+  - 目标: 解决 AUD-001 O5 记录的“门禁半空转”保留意见。
+  - 范围: 补齐 `pkg/config`、`pkg/db`、`pkg/hyperliquid`、`cmd/xnlh-ctl` 单元测试，将第 12 道门禁从“仅 ops 有真实单测”升级为全包高覆盖测试。
+
+
 ---
 
 ## 2026-09-20 轮次（T-72 做空恢复 · T-75 止损口径对齐 · R1~R5 部署 · 文档治理）
