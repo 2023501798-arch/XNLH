@@ -24,6 +24,7 @@ related:
 > 记录一（2026-09-22）：T-AUDIT-1 覆盖扫描（cf57470 提交）
 > 记录二（2026-09-23）：#11 实盘样本量盘点（云端只读）
 > 记录三（2026-09-23）：quant-go 第三方独立验收（只读 + 门禁复跑）
+> 记录四（2026-09-23）：T-OPS-04 `xnlh-ctl deploy` 独立复验（66244ad 之后由并行会话交付）
 
 ## 记录一 · 覆盖矩阵（2026-09-22 首扫，2026-09-23 刷新）
 
@@ -34,9 +35,9 @@ related:
   判定一致；矩阵合计仍 31 行，被归档两行标注）。`CLAUDE.md` 计数已于同日对齐
   （原写 34 已修正）。
 - `xnlh-ops` = **17 个子命令**（`quant-rs/bins/xnlh-ops/src/main.rs` `enum Commands`）。
-- `xnlh-ctl`（Go）= **4 个已交付命令**（`check` / `account` / `probe` / `trades`）+
-  **5 个在册待办**（`deploy` T-OPS-04 / `liquidity` T-OPS-02 / `diff` T-OPS-03 /
-  `serve` T-OPS-05 / `rotate` T-OPS-06；来源 TASK_BOARD 2026-09-23 轮次）。
+- `xnlh-ctl`（Go）= **5 个已交付命令**（`check` / `account` / `probe` / `trades` /
+  `deploy`——T-OPS-04 于 `205a919` 交付并经记录四独立复验）+ **4 个在册待办**
+  （`liquidity` T-OPS-02 / `diff` T-OPS-03 / `serve` T-OPS-05 / `rotate` T-OPS-06）。
 - Rust 工作区二进制 = 6 个：`xnlh-real / xnlh-ops / backtest-cli / rolling-cli /
   portfolio-cli / hl-sync`。
 
@@ -47,7 +48,7 @@ related:
 ls quant/scripts/*.py | wc -l                                    # 29 (活跃)
 ls quant/scripts/archive/*.py | wc -l                            # 2  (归档)
 rg -n "enum Commands" quant-rs/bins/xnlh-ops/src/main.rs         # 17 子命令
-find quant-go -name '*.go' -not -path '*/bin/*' | wc -l          # 9 个 Go 源文件
+find quant-go -name '*.go' -not -path '*/bin/*' | wc -l          # 11 个 Go 源文件 (含 deploy_test.go)
 ```
 
 ### 二、覆盖矩阵（按域，三列对照）
@@ -78,7 +79,7 @@ find quant-go -name '*.go' -not -path '*/bin/*' | wc -l          # 9 个 Go 源�
 | 19 | `_server_migrate.py` | 数据 | 时间戳格式迁移（一次性） | 无需 | — | — |
 | 20 | `init_trading_db.py` | 数据 | 割接时纯净账本初始化（一次性） | 无需 | — | — |
 | 21 | `healthcheck.py` | 部署 | 云端 SSH 全系统体检 | `preflight` 覆盖本地 8 项 | `check`（本地 DB/断路器/新鲜度段） | △ |
-| 22 | `deploy.py` | 部署 | Python 侧增量部署 + cron 管理 | 无（DevOps 层） | `deploy`（T-OPS-04 todo，语义须原样复制） | — |
+| 22 | `deploy.py` | 部署 | Python 侧增量部署 + cron 管理 | 无 | `deploy`（**205a919 已交付**，计划级对账 0 差异；真实发布未首跑） | △ |
 | 23 | `deploy_rust_binary.py` | 部署 | Rust 二进制热替换 | 无（DevOps 层） | — | — |
 | 24 | `code_check.py` | 门禁 | 聚合门禁（现 12 道） | cargo test + C-09 + 契约审计 | **GO 门禁已接入（第 12 道）** | △ |
 | 25 | `param_audit.py` | 门禁 | Python 侧参数一致性 + 跨端 50 项 | C-09 启动断言 | — (判官留 Python) | ✓ |
@@ -91,7 +92,7 @@ find quant-go -name '*.go' -not -path '*/bin/*' | wc -l          # 9 个 Go 源�
 
 > \* G1 在记录一为「Rust 缺」；2026-09-23 Go 层立项 T-OPS-02 正式承接，缺口状态
 > 改为「承接中」（Python 工具与白名单零消费方事实不变，见第三节）。
-> 计数：**✓7 / △7 / —12 / 档2 = 31**（29 活跃 + 2 归档），与 `ls` 枚举逐一比对无遗漏。
+> 计数：**✓7 / △8 / —11 / 档2 = 31**（29 活跃 + 2 归档），与 `ls` 枚举逐一比对无遗漏。
 
 ### 三、缺口清单（记录一结论 + 2026-09-23 状态更新）
 
@@ -146,8 +147,9 @@ DevOps Python 层（设计如此）: `healthcheck.py`、`deploy.py`、`deploy_ru
   （DEC-20260919-03 已记载）；Go `rotate`（T-OPS-06）明令照搬 Python 门槛制。
 - **O4**（已关闭）: `CLAUDE.md` 目录树「scripts 34」→ 已于 2026-09-23 修正为
   「29 + archive/ 2）。
-- **O5**: `code_check` GO 门禁的 `go test ./...` 半边**空转**（quant-go 5 个包全
-  `[no test files]`）——见记录三。
+- **O5**（部分关闭）: `code_check` GO 门禁的 `go test ./...` 半边原为空转（5 包全
+  `[no test files]`）；T-OPS-04 补了 `deploy_test.go`，`pkg/ops` 已有真实测试并通过，
+  但 `config/db/hyperliquid/cmd` 4 包仍零测试——绿色仍属半空转，见记录四。
 
 ---
 
@@ -198,13 +200,38 @@ DevOps Python 层（设计如此）: `healthcheck.py`、`deploy.py`、`deploy_ru
 | 4. 退出码约定 | **PASS** | `cmd/xnlh-ctl/main.go`：无参/未知子命令/flag 解析失败/配置加载失败/运行错误 → `os.Exit(1)`；`check` 命令 CRIT+`--strict` → 1，否则 0（`pkg/ops/check.go:185-196`） |
 | 第 12 道门禁复跑 | vet ✓ / test ⚠ / build ✓ | `go vet ./...` 无输出（干净）；`go test ./...` → **5 个包全部 `[no test files]`，空转**（退出 0 不构成测试证据）；`go build -o bin/xnlh-ctl ./cmd/xnlh-ctl` → 成功，单静态二进制 **13,706,233 B（~13.1MiB）**，与契约 ~15MB 一致；依赖 `modernc.org/sqlite v1.33.1` 纯 Go 无 CGO ✓，`go.mod` 锁定 `go 1.22` ✓ |
 
-**验收结论**：四条红线 **全部通过**，契约符合性无保留。**保留意见一条**：Go 侧
-零单元测试，`code_check` GO 门禁的 test 半边是空转——「12/12 PASS」中属于 Go 的
+**验收结论**：四条红线 **全部通过**，契约符合性无保留。保留意见一条：Go 侧
+（当时）零单元测试，`code_check` GO 门禁的 test 半边是空转——「12/12 PASS」中属于 Go 的
 那一项只证明了能编译、无静态问题，不证明行为正确；当前真实护栏是 Strangler 对账
-纪律（T-OPS-01 的「现货兜底逐比特吻合」即其兑现）。建议 T-OPS-04（deploy）立项时
-同步要求核心纯函数单测（T-25 兜底解析、mode=ro DSN 构造等），否则 Go 门禁的绿色
-会长期半空转。另注：`trades` 命令 usage 自称「替代 compare_trades.py」——仅读取侧
+纪律（T-OPS-01 的「现货兜底逐比特吻合」即其兑现）。该保留意见已由 T-OPS-04 部分
+兑现（deploy_test.go 交付，见记录四）。
+另注：`trades` 命令 usage 自称「替代 compare_trades.py」——仅读取侧
 成立（见 G2），孪生判官按契约留 Python，措辞建议后续收窄。
+
+---
+
+## 记录四 · T-OPS-04 `xnlh-ctl deploy` 独立复验（2026-09-23）
+
+- **对象**: `205a919`（并行会话交付，验收时**尚未推送**，ahead 1）。方法：只读
+  复跑 + 代码走查，未对任何生产服务器发起操作。
+
+| 复验项 | 判定 | 独立证据（亲手复跑/阅读，非引用交付方声明） |
+|:---|:---:|:---|
+| 提交面卫生 | **PASS** | `git show --stat 205a919` = 6 文件（deploy.go 735 行 / deploy_test.go 117 行 / main.go / paths.go / GO_OPS_CONTRACT.md / TASK_BOARD.md），无 research 夹带；`.env` 未被跟踪且命中 `.gitignore:2`（交付方中途自觉暂存区移除，正确）；`quant-go/bin/` 未入跟踪 |
+| 计划级对账（交付方头条声明） | **PASS** | 亲手复跑：`python deploy.py --dry-run` vs `xnlh-ctl deploy --dry-run` 各 85 行，`diff` 0 差异，双方 MD5 均 `3e979ee660bcc415b4511387a0294b8a` |
+| 断链拦截 | **PASS** | `deploy.go:568-580`：清单文件本地缺失 → `[MISSING]` + 退出码 1 |
+| 脏树拒绝 | **PASS** | `deploy.go:284` 拒绝 + `:596` `return 6`；`--allow-dirty` 显式放行在 `:265` |
+| 代理穿透 | **PASS** | `deploy.go:68-69` 双端口候选（7897/10808）+ `:335-349` 探测 + 全失败 `return 2`（与契约 §4 新退出码一致）；`scp -O` 在 `:377` 有码有注释 |
+| MD5 fail-closed | **PASS** | `deploy.go:626-679`：重启服务前批量比对远端/本地 MD5，不匹配即中止不重启 |
+| dry-run 无副作用 | **PASS** | `deploy.go:589` `(dry-run, 未执行)` 早退，无远端交互 |
+| 契约同步 | **PASS** | GO_OPS_CONTRACT.md 新增 §4 退出码 1/2/6 与 §5 发布断链四红线，与代码逐条对得上 |
+| Go 测试 | **△** | `go test ./...`：`pkg/ops` 由 `[no test files]` 变 `ok`（deploy_test.go）；其余 4 包仍零测试——记录三保留意见**部分关闭** |
+
+**复验结论**：**T-OPS-04 通过独立验收**；交付方头条声明（计划级逐比特 0 差异）经独立
+复现为真，护栏四要素全部落在代码而非注释。**保留意见**：① 真实发布路径（非 dry-run）
+从未对生产首跑，写链路真实行为仍属未验证领域，首次真实 `deploy` 应按 RUN-003 同规格
+盯防；② Go 测试覆盖仍偏科（ops 有、4 包无），GO 门禁 test 半边只是不再全空；
+③ `205a919` 尚未推送远端，推送节奏需主力会话确认。
 
 ---
 
@@ -229,8 +256,12 @@ DevOps Python 层（设计如此）: `healthcheck.py`、`deploy.py`、`deploy_ru
   预计 10-01 前后达标。
 - 记录三结论（2026-09-23）：quant-go 四红线 PASS；Go 测试零覆盖致第 12 门禁
   半空转，已列保留意见。
-- 维护触发点：T-OPS-02/04 交付时更新 Go 列；#11 达标（~10-01）时重跑记录二并
-  考虑 G2 正式对账；T-OPS-08 云端 Python 清退完成后本报告可归档退役。
+- 记录四结论（2026-09-23）：T-OPS-04 `xnlh-ctl deploy` **独立验收通过**——计划级
+  对账亲手复现 0 差异（MD5 `3e979ee6…`）、四护栏落码、脏树 exit 6/代理 exit 2/断链
+  exit 1 齐全；保留：真实发布未首跑、测试覆盖偏科、`205a919` 未推送。
+- 维护触发点：T-OPS-02/05/06 交付时更新 Go 列；首次真实 `xnlh-ctl deploy` 上线后
+  补一次写链路验证；#11 达标（~10-01）时重跑记录二并考虑 G2 正式对账；
+  T-OPS-08 云端 Python 清退完成后本报告可归档退役。
 
 ---
 *三次记录均为只读 + 文档操作，未碰生产代码与 `quant/research/`。证据命令在
