@@ -124,7 +124,7 @@ XNLH/
     ├── research/             ← 策略研究基准脚本 (backtest_top3_1h / candidate_screener)
     ├── dashboard/            ← Web 仪表盘 (Flask: terminal_v6.html + panel.css + panel.js)
     ├── hl/                   ← Hyperliquid 去中心化 L1 子系统 (冷钱包自托管/Agent 签名/XYZ-美韩股标的/长久化模块, [DEC-20260906-01])
-    ├── scripts/              ← 34 个标准化运维与检验脚本 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
+    ├── scripts/              ← 29 个标准化运维与检验脚本 + archive/ 2 个归档 (code_check / deploy / healthcheck / compare_trades / check_breadth ...)
     ├── data/                 ← 数据清洗工具与生产数据库 (alpha_os / stock_perp / trading_log)
     ├── config/               ← 配置目录 (paths / settings / market_calendar)
     ├── tests/                ← 单元与集成测试套件 (101 tests, 2026-09-04 全绿)

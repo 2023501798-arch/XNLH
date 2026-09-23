@@ -1,182 +1,237 @@
 ---
 doc_id: AUD-001
-title: 对账脚本覆盖完整性扫描 (T-AUDIT-1) — Python 对账工具 vs Rust xnlh-ops 覆盖矩阵
+title: 对账脚本覆盖完整性扫描 (T-AUDIT-1) + 后续审计记录（样本盘点 / Go 第三方验收）
 type: log
 status: active
 owner: quant-team
 created_utc: 2026-09-22T14:09:00Z
-updated_utc: 2026-09-22T14:09:00Z
+updated_utc: 2026-09-23T10:45:00Z
 supersedes: null
 related:
   - TASK_BOARD.md
+  - GO_OPS_CONTRACT.md
   - quant-rs/README.md
 ---
 
-# AUD-001 — 对账脚本覆盖完整性扫描 (T-AUDIT-1)
+# AUD-001 — 对账脚本覆盖完整性扫描与后续审计记录
 
-> 任务来源: `TASK_BOARD.md` 待办 `T-AUDIT-1`（MAP-001 §7.4 未扫描边界）。
-> 方法: **纯只读**。枚举 `quant/scripts/` 全部脚本与 `xnlh-ops` 全部子命令，按域
-> 映射「Python 侧工具 ↔ Rust 侧对应」，对每个候选缺口在 `quant-rs/` 内 grep 取证。
-> 本报告只登记事实与证据，不改任何生产代码、不碰 `quant/research/`。
+> **原始任务**: `TASK_BOARD.md` 待办 `T-AUDIT-1`（MAP-001 §7.4 未扫描边界）。
+> **方法**: **纯只读**。枚举 `quant/scripts/` 全部脚本与 `xnlh-ops` 全部子命令，按域
+> 映射「Python 侧工具 ↔ Rust 侧对应 ↔ Go 侧对应」，对每个候选缺口在 `quant-rs/` 与
+> `quant-go/` 内 grep 取证。本报告只登记事实与证据，不改任何生产代码、不碰
+> `quant/research/`。
+> **记录沿革**:
+> 记录一（2026-09-22）：T-AUDIT-1 覆盖扫描（cf57470 提交）
+> 记录二（2026-09-23）：#11 实盘样本量盘点（云端只读）
+> 记录三（2026-09-23）：quant-go 第三方独立验收（只读 + 门禁复跑）
 
-## 一、基准枚举（实测，2026-09-22 14:09 UTC）
+## 记录一 · 覆盖矩阵（2026-09-22 首扫，2026-09-23 刷新）
 
-- `quant/scripts/*.py` = **31 个**（`CLAUDE.md` 目录树写的「34 个」是陈旧计数，未随之更新）。
-- `xnlh-ops` = **17 个子命令**：`breadth / heartbeat / reconcile / rotate / cancel-all /
-  doctor / report / fills / signals / preflight / smoke-order / signal-parity /
-  features / score / evaluate / sltp-parity / refresh`（`quant-rs/bins/xnlh-ops/src/main.rs`
-  `enum Commands`）。
+### 一、基准枚举（2026-09-23 10:45 UTC 实测）
+
+- `quant/scripts/*.py` = **29 个活跃 + 2 个已归档**（`archive/split_databases.py`、
+  `archive/test_monday_signal_order.py`，2026-09-23 由并行会话移入，与记录一「不纳入」
+  判定一致；矩阵合计仍 31 行，被归档两行标注）。`CLAUDE.md` 计数已于同日对齐
+  （原写 34 已修正）。
+- `xnlh-ops` = **17 个子命令**（`quant-rs/bins/xnlh-ops/src/main.rs` `enum Commands`）。
+- `xnlh-ctl`（Go）= **4 个已交付命令**（`check` / `account` / `probe` / `trades`）+
+  **5 个在册待办**（`deploy` T-OPS-04 / `liquidity` T-OPS-02 / `diff` T-OPS-03 /
+  `serve` T-OPS-05 / `rotate` T-OPS-06；来源 TASK_BOARD 2026-09-23 轮次）。
 - Rust 工作区二进制 = 6 个：`xnlh-real / xnlh-ops / backtest-cli / rolling-cli /
   portfolio-cli / hl-sync`。
 
-复现命令（实测输出见括号；rg 14.1.0，显式路径+`-g` glob 可靠，`.gitignore` 自动排除
-`target/`；**不要用无路径的 rg 从仓库根递归**，本机实测会漏文件）：
+复现命令（实测输出见括号；rg 14.1.0，**必须显式路径**+`-g` glob，无路径根递归本机
+实测漏文件；`target/` 被 .gitignore 自动排除）：
 
 ```bash
-ls quant/scripts/*.py | wc -l                                    # 31
-rg -n "enum Commands" quant-rs/bins/xnlh-ops/src/main.rs         # 子命令定义入口 (17)
-ls quant-rs/bins/*/src/main.rs                                   # 6 个二进制
+ls quant/scripts/*.py | wc -l                                    # 29 (活跃)
+ls quant/scripts/archive/*.py | wc -l                            # 2  (归档)
+rg -n "enum Commands" quant-rs/bins/xnlh-ops/src/main.rs         # 17 子命令
+find quant-go -name '*.go' -not -path '*/bin/*' | wc -l          # 9 个 Go 源文件
 ```
 
-## 二、覆盖矩阵（按域）
+### 二、覆盖矩阵（按域，三列对照）
 
-判定列：`✓` Rust 有对应实现；`△` 部分对应（口径/边界不同，注明）；`✗` **Rust 缺**（见第三节）；`—` 不纳入（一次性/归档/演练/DevOps，理由见第四节）。
+判定列：`✓` Rust 有对应实现；`△` 部分对应（口径/边界不同）；`✗` **缺口**（见第三节）；
+`—` 不纳入（一次性/归档/演练/DevOps）；`档` 已归档。
 
-| # | Python 脚本 | 域 | Python 侧职能 | Rust 侧对应 | 判定 |
-|:---|:---|:---|:---|:---|:---:|
-| 1 | `compare_rust_py.py` | 信号 | 双引擎逐笔同源判官 | `backtest-cli` + `xnlh-ops signal-parity`（Rust 导出序列，Python 判官） | ✓ |
-| 2 | `compare_rolling_rust_py.py` | 信号 | 滚动选股闭环双引擎对账 | `rolling-cli` + `portfolio-engine/rolling.rs` | ✓ |
-| 3 | `compare_equity_curves.py` | 信号 | 逐 bar 权益三序列对账 (T-65) | `backtest-cli --equity-out`（T-65 新增导出） | ✓ |
-| 4 | `test_monday_signal_order.py` | 信号 | 周一信号→下单全链模拟 (08-24) | `xnlh-ops smoke-order`（常态化上位替代：主网 post-only 空放冒烟） | △ |
-| 5 | `verify_ops_parity.py` | 账本 | Python/Rust ops 四域 100% 对账门禁 | `xnlh-ops breadth --json/--dump-series`（被调用方） | ✓ |
-| 6 | `oos_parity.py` | 门禁 | 实盘 vs 回测反事实，30 笔预注册门禁 | 无 | ✗ G3 |
-| 7 | `risk_envelope_sim.py` | 出场 | 连亏熔断/MDD/日亏历史推演 (08-23) | 无（研究豁免层，风险包络现由引擎 `breaker.rs` 实盘执行） | — |
-| 8 | `shadow_breakout.py` | 出场 | 离线 Shadow 双轨账本 runner | 无（`shadow_ledger.db` 未启用即未生成，SYSTEM_MANUAL §六；实盘信号由引擎直驱） | — |
-| 9 | `compare_trades.py` | 账本 | 实盘 vs 回测孪生逐笔对账 | `fills`（链上 userFills↔账本）+ `reconcile`（链上↔账本）覆盖**链上↔账本**，不覆盖**实盘↔回测口径** | ✗ G2 |
-| 10 | `fresh_start_audit.py` | 账本 | 开闸前闸门点名审计 (08-24 P0) | `doctor` 第 5 项（熔断/快照新鲜度）+ `preflight` 覆盖主要面 | — |
-| 11 | `audit_hl_account.py` | 链上核验 | 链上净值/保证金/持仓/挂单只读审计 | `doctor`（持仓跟踪/SL 归属/孤儿单/熔断交叉比对） | ✓ |
-| 12 | `audit_hl_liquidity.py` | 链上核验 | L2 三道硬门禁审计（spread≤20bps / top5 depth≥$2k / $1k 滑点≤0.15%，T-03） | 无 | ✗ G1 |
-| 13 | `check_breadth.py` | 门禁 | 面包度门禁人工复判 | `xnlh-ops breadth`（契约级同源：`breadth.rs` 头注「契约来源 check_breadth.py」） | ✓ |
-| 14 | `verify_universe_gates.py` | 选池 | AssetScore v2 四道门禁（Exp30D/PF30D/DecayTrend/Volume%）核验 | `universe-engine` score 阶段 `GateReject` + gated 明细，但**判据集不同**（Bars/ZeroVol/ATR/NonPositivePrice）；Rust 选股非生产（DEC-20260919-03） | △ |
-| 15 | `backfill_hl_history.py` | 数据 | 历史 K 线批量回填（割接前一次性） | `xnlh-ops refresh`（全宇宙增量拉新，日常化上位替代） | △ |
-| 16 | `sync_market_data.py` | 数据 | L2 采集 rsync+1min 聚合（研究数据底座） | 无（采集/聚合属研究豁免层，非对账） | — |
-| 17 | `market_collector.py` | 数据 | 云端在役 L2 采集服务（WS/REST 双引擎） | 无（注意：这是当前**唯一 Python 常驻生产服务**，见观察 O2） | — |
-| 18 | `split_databases.py` | 数据 | 币安/HL 分库（09-14/15 一次性完成） | 无需（一次性运维动作） | — |
-| 19 | `_server_migrate.py` | 数据 | 时间戳格式迁移（一次性，服务器端执行） | 无需 | — |
-| 20 | `init_trading_db.py` | 数据 | 割接时纯净账本初始化（一次性） | 无需 | — |
-| 21 | `healthcheck.py` | 部署 | 云端 SSH 全系统体检（服务/池/数据/MD5） | `preflight` 覆盖本地 8 项；SSH/MD5 属 Python DevOps 层，Rust 设计上不做 | — |
-| 22 | `deploy.py` | 部署 | Python 侧增量部署 + cron 管理 | 无（DevOps Python 层，设计如此） | — |
-| 23 | `deploy_rust_binary.py` | 部署 | Rust 二进制热替换（脏树拒绝+重建+回滚） | 无（DevOps Python 层，设计如此） | — |
-| 24 | `code_check.py` | 门禁 | 十一道聚合门禁（BLIND/DATA/SYNTAX/F821/PARAM_AUDIT/TESTS/CONTRACT/INTEGRAT/RUST_PARITY/OPS_PARITY/RUST_CONTRACT） | `cargo test` + C-09 启动断言 + 本仓 `rust_contract_audit.py`（Python 审 Rust 的元工具，交叉设计） | △ |
-| 25 | `param_audit.py` | 门禁 | Python 侧参数一致性 + 跨端 50 项审计 | C-09 参数哈希 fail-closed 启动断言（Rust 侧对应） | ✓ |
-| 26 | `rust_contract_audit.py` | 门禁 | RUST_ENGINE_CONTRACT 10 条静态审计（ERROR 阻断） | 元工具（审 Rust 的 Python 工具，设计如此） | — |
-| 27 | `testnet_rehearsal_hl.py` | 演练 | 割接前 testnet 全生命周期演练 | `smoke-order` 承接下单链路验证；完整生命周期演练无常态对应（一次性） | △ |
-| 28 | `hl_setup_agent.py` | 演练 | Agent 钱包生成/授权辅助 | 无需（一次性工具） | — |
-| 29 | `backtest_hl_baseline.py` | 回测 | HL 真实数据官方基准回测 | `backtest-cli` 为引擎本体；判官在 Python | △ |
-| 30 | `backtest_perf_snapshot.py` | 回测 | 当前口径双版本业绩快照（STATUS 复现入口） | 无（业务口径报告，双引擎互证由 #2 承担） | — |
-| 31 | `verify_integration.py` | 选池/信号 | 选股↔交易 Python 全链集成验证（A 选股/B 数据/C 信号/D 执行/E 状态，code_check 第 8 门） | `cargo test` 工作区 110 项 + `signal-parity`/`sltp-parity`（Rust 侧自检与同源导出；不同质：本工具验 Python 蓝本链路） | △ |
+| # | Python 脚本 | 域 | Python 侧职能 | Rust 侧对应 | Go `xnlh-ctl` | 判定 |
+|:---|:---|:---|:---|:---|:---|:---:|
+| 1 | `compare_rust_py.py` | 信号 | 双引擎逐笔同源判官 | `backtest-cli` + `signal-parity` | — (契约: 判官留 Python) | ✓ |
+| 2 | `compare_rolling_rust_py.py` | 信号 | 滚动选股闭环双引擎对账 | `rolling-cli` | — (同上) | ✓ |
+| 3 | `compare_equity_curves.py` | 信号 | 逐 bar 权益三序列对账 | `backtest-cli --equity-out` | — (同上) | ✓ |
+| 4 | `archive/test_monday_signal_order.py` | 信号 | 周一信号→下单全链模拟 (08-24) | `smoke-order` (常态化上位替代) | — | 档 |
+| 5 | `verify_ops_parity.py` | 账本 | Python/Rust ops 四域 100% 对账门禁 | `breadth --json/--dump-series` | — (判官留 Python) | ✓ |
+| 6 | `oos_parity.py` | 门禁 | 实盘 vs 回测反事实，30 笔预注册门禁 | 无 | — | ✗ G3 |
+| 7 | `risk_envelope_sim.py` | 出场 | 连亏熔断/MDD/日亏历史推演 | 无（研究豁免；实盘由 `breaker.rs` 执行） | — | — |
+| 8 | `shadow_breakout.py` | 出场 | 离线 Shadow 双轨账本 runner | 无（`shadow_ledger.db` 未启用） | — | — |
+| 9 | `compare_trades.py` | 账本 | 实盘 vs 回测孪生逐笔对账 | `fills`/`reconcile`（仅链上↔账本） | `trades`（**读取侧已接管**；孪生回放仍 Python） | ✗ G2 |
+| 10 | `fresh_start_audit.py` | 账本 | 开闸前闸门点名审计 (08-24 P0) | `doctor`/`preflight` 覆盖主要面 | `probe` 部分覆盖 | — |
+| 11 | `audit_hl_account.py` | 链上核验 | 链上净值/保证金/持仓/挂单只读审计 | `doctor`（持仓/SL/孤儿单交叉） | `account`（零私钥全 11 DEX，已交付） | ✓ |
+| 12 | `audit_hl_liquidity.py` | 链上核验 | L2 三道硬门禁审计（T-03） | 无 | `liquidity`（**T-OPS-02 承接中**，todo） | ✗ G1* |
+| 13 | `check_breadth.py` | 门禁 | 面包度门禁人工复判 | `breadth`（契约级同源） | — | ✓ |
+| 14 | `verify_universe_gates.py` | 选池 | AssetScore v2 四道门禁核验 | `universe-engine` score（判据集不同，非生产） | `rotate`（T-OPS-06 todo，含数据管线移植） | △ |
+| 15 | `backfill_hl_history.py` | 数据 | 历史 K 线批量回填（割接前一次性） | `refresh`（日常化上位替代） | — | △ |
+| 16 | `sync_market_data.py` | 数据 | L2 采集 rsync+1min 聚合 | 无（研究豁免聚合） | — | — |
+| 17 | `market_collector.py` | 数据 | 云端在役 L2 采集服务 | 无（唯一 Python 常驻生产服务，见 O2） | — | — |
+| 18 | `archive/split_databases.py` | 数据 | 币安/HL 分库（一次性完成） | 无需 | — | 档 |
+| 19 | `_server_migrate.py` | 数据 | 时间戳格式迁移（一次性） | 无需 | — | — |
+| 20 | `init_trading_db.py` | 数据 | 割接时纯净账本初始化（一次性） | 无需 | — | — |
+| 21 | `healthcheck.py` | 部署 | 云端 SSH 全系统体检 | `preflight` 覆盖本地 8 项 | `check`（本地 DB/断路器/新鲜度段） | △ |
+| 22 | `deploy.py` | 部署 | Python 侧增量部署 + cron 管理 | 无（DevOps 层） | `deploy`（T-OPS-04 todo，语义须原样复制） | — |
+| 23 | `deploy_rust_binary.py` | 部署 | Rust 二进制热替换 | 无（DevOps 层） | — | — |
+| 24 | `code_check.py` | 门禁 | 聚合门禁（现 12 道） | cargo test + C-09 + 契约审计 | **GO 门禁已接入（第 12 道）** | △ |
+| 25 | `param_audit.py` | 门禁 | Python 侧参数一致性 + 跨端 50 项 | C-09 启动断言 | — (判官留 Python) | ✓ |
+| 26 | `rust_contract_audit.py` | 门禁 | RUST_ENGINE_CONTRACT 静态审计 | 元工具（审 Rust 的 Python 工具） | — | — |
+| 27 | `testnet_rehearsal_hl.py` | 演练 | 割接前 testnet 全生命周期演练 | `smoke-order` 承接下单链路 | — | △ |
+| 28 | `hl_setup_agent.py` | 演练 | Agent 钱包生成/授权辅助 | 无需（一次性） | — | — |
+| 29 | `backtest_hl_baseline.py` | 回测 | HL 真实数据官方基准回测 | `backtest-cli` 为引擎本体 | — (回测不归 Go) | △ |
+| 30 | `backtest_perf_snapshot.py` | 回测 | 当前口径双版本业绩快照 | 无（业务口径报告） | — | — |
+| 31 | `verify_integration.py` | 选池/信号 | Python 全链集成验证（第 8 门） | cargo test 110 项 | — | △ |
 
-> 计数说明：31 行 = `ls quant/scripts/*.py` 枚举的 31 个脚本，逐一入表无遗漏。
+> \* G1 在记录一为「Rust 缺」；2026-09-23 Go 层立项 T-OPS-02 正式承接，缺口状态
+> 改为「承接中」（Python 工具与白名单零消费方事实不变，见第三节）。
+> 计数：**✓7 / △7 / —12 / 档2 = 31**（29 活跃 + 2 归档），与 `ls` 枚举逐一比对无遗漏。
 
-**自查**：`ls quant/scripts/*.py` 逐文件名与本矩阵脚本列比对，31/31 命中
-（比对时间 2026-09-22 14:09 UTC；漏一个都对不起这份表格的存在意义）。
+### 三、缺口清单（记录一结论 + 2026-09-23 状态更新）
 
-## 三、Rust 缺清单（缺口登记）
+**G1 — L2 流动性门禁审计（链上核验域）→ 状态：T-OPS-02 承接中**
 
-### G1 — L2 流动性门禁审计无 Rust 对应（链上核验域）
+- Python 侧: `audit_hl_liquidity.py`（spread ≤20bps / top5 depth ≥$2k / $1k 滑点 ≤0.15%，
+  输出 `hl_liquid_whitelist.json`）。
+- Rust 侧（记录一证据，实测）：`rg -ni 'spread|depth|slip_pct' quant-rs -g '*.rs'` →
+  4 命中全非 L2 语义（`breadth.rs` B_DEEP 常量、`universe-engine` 单测合成 bar）；
+  `rg -n 'hl_liquid_whitelist' quant-rs` → 0；`rg -n 'hl_liquid_whitelist' quant` →
+  7 命中全为写方/分发方/引用方，**零消费方**。
+- 更新（2026-09-23）：TASK_BOARD 2026-09-23 轮次 `T-OPS-02` 明确「替代零消费方工具
+  `quant/scripts/audit_hl_liquidity.py`」，Go `xnlh-ctl liquidity` 立项（todo）。
+  迁移完成前 Gap 事实维持。
 
-- Python 侧: `audit_hl_liquidity.py`（T-03，三道硬门禁：spread ≤ 20bps / top5 depth ≥ $2,000 /
-  $1,000 滑点 ≤ 0.15%，输出 `hl_liquid_whitelist.json`）。
-- Rust 侧 grep 证据（`rg`，实测命中数见括号）：
-  - `rg -ni 'spread|depth|slip_pct' quant-rs -g '*.rs'` → **4 命中，无一为 L2 盘口语义**：
-    `breadth.rs:36` 的 `B_DEEP` 常量（面包度条件③的"depth"纯属同名）、`main.rs:457` 其打印行、
-    `universe-engine/src/lib.rs:502-503` 单测合成 bar 的 `spread`（测试数据构造）；
-  - `rg -n 'hl_liquid_whitelist' quant` → **7 命中全部为写方/分发方/引用方**
-    （`audit_hl_liquidity.py` 写 ×2、`deploy.py` 分发、`research/…/hl_depth_capacity.py`
-    注释声明不写它、本报告与 TASK_BOARD 引用），`rg -n 'hl_liquid_whitelist' quant-rs`
-    → **0 命中**。**Rust 引擎与 Python 引擎均无任何读取方**。
-- 结论: Liquidity Gate 在生产链路上**无自动执行点**——它是割接前一次性审计产物，
-  白名单落盘后无人消费。OPEN-3 门禁描述（STATUS.md Gates and Guards）与现状存在口径差。
-- 处置建议: 登记 P3 观察项；若要常态化，须在 `xnlh-real` 入场前新增 L2 检查（设计变更，
-  单独立项，遵守 QPS 纪律——先算调用量再改 API 调用数）。
+**G2 — 实盘 vs 回测孪生逐笔对账（账本对账域）→ 状态：未解锁（样本不足），读取侧已被 Go 部分接管**
 
-### G2 — 实盘 vs 回测孪生逐笔对账无 Rust 对应（账本对账域）
+- Python 侧: `compare_trades.py`；Rust `fills`/`reconcile` 只覆盖链上↔账本。
+- 证据：`rg -ni 'compare_trades|live.?twin' quant-rs -g '*.rs'` → 1 命中且为注释
+  （`main.rs:533` 自称与 compare_trades.py 同源，实现范围仅为链上↔账本，注释与实现
+  有表述差——已登记，未改代码）。
+- 更新：Go `xnlh-ctl trades`（已交付）接管**平仓表读取与指标汇总**；孪生回放
+  （回测引擎反事实）按契约仍留 Python。样本进度见记录二（7/30）。
 
-- Python 侧: `compare_trades.py`（拉云端 `trading_log.db` + 本地 SLTPEngine 同窗回放，逐笔对齐）。
-- Rust 侧: `fills` 与 `reconcile` 覆盖的是**链上 userFills ↔ 本地账本**闭合；
-  `rolling-cli`/`backtest-cli` 是离线回测，无「拉实盘账本自动回放孪生」的工具。
-- 证据: `rg -ni 'compare_trades|live.?twin' quant-rs -g '*.rs'` → **1 命中且为注释**：
-  `xnlh-ops/src/main.rs:533`「子模块 3: 对账清单 (Reconcile) — 与 compare_trades.py / reconcile
-  同源」。**注释与实现范围存在表述差**：注释暗示 reconcile 覆盖 compare_trades 职能，
-  但 reconcile 实现（`reconcile.rs`）是**链上持仓/挂单 ↔ 本地账本**归属核对，
-  不含「拉实盘账本 + 回放孪生引擎逐笔对齐」——后者只有 Python 侧有。
-  建议后续把该注释措辞收窄为「链上↔账本对账」，避免误导（已登记，未改代码）。
-- 结论: 「实盘是否还在按回测假设工作」这一问，Rust 侧无工具回答。与板面 #11
-  （WAIT-SAMPLE，等 1-2 周样本）同源。
-- 处置建议: 样本充足后与 #11 合并立项（P2）；当前 Python 工具可继续用（它读云端库，
-  本地跑，不构成生产依赖）。
+**G3 — OOS 反事实门禁（门禁域）→ 状态：未解锁（样本不足，同 #11）**
 
-### G3 — OOS 反事实门禁无 Rust 对应（门禁域）
+- 证据：`rg -ni 'oos|counterfactual' quant-rs -g '*.rs'` → 1 命中为单测函数名噪声
+  （`test_never_loosens`）；`quant-go` 同样 0 实现（设计使然：判官留 Python）。
 
-- Python 侧: `oos_parity.py`（预注册 GO/STOP 判据，30 笔后评估；cron 模式可推 Telegram）。
-- 证据: `rg -ni 'oos|counterfactual' quant-rs -g '*.rs'` → **1 命中为噪声**：
-  `crates/sltp-engine/src/lib.rs:1069` 单测函数名 `test_never_loosens`（子串巧合），无实现。
-- 结论: 缺口确认；但该工具本身 status = blocked（样本不足，#11 同源）。
-- 处置建议: 与 G2/#11 合并为「实盘-回测漂移监控」单项，样本门槛达成后立项。
+### 四、不纳入清单及理由
 
-## 四、不纳入清单及理由
+一次性/归档类: `archive/split_databases.py`（09-15 已执行完，09-23 归档）、
+`archive/test_monday_signal_order.py`（下单链路已由 `smoke-order` 常态化，09-23 归档）、
+`_server_migrate.py`、`init_trading_db.py`、`hl_setup_agent.py`、
+`testnet_rehearsal_hl.py`（割接前演练，下单链路已被 smoke-order 承接）。
 
-一次性/归档类（任务已完成或无常态需求）: `split_databases.py`（09-15 已执行完）、
-`_server_migrate.py`（一次性）、`init_trading_db.py`（割接一次性）、
-`hl_setup_agent.py`（钱包开通一次性）、`testnet_rehearsal_hl.py`（割接前演练，
-下单链路已由 `smoke-order` 常态化承接）。
+研究豁免层: `sync_market_data.py`、`market_collector.py`（采集/聚合）、
+`risk_envelope_sim.py`、`shadow_breakout.py`（未启用）、`backtest_perf_snapshot.py`
+（业务口径报告）。
 
-研究豁免层（`quant/research` 边界外但属研究数据/方法，非生产对账）:
-`sync_market_data.py`、`market_collector.py`（采集与聚合）、`risk_envelope_sim.py`
-（风险包络推演，实盘由 `breaker.rs` 执行）、`shadow_breakout.py`（shadow 账本未启用）、
-`backtest_perf_snapshot.py`（业务口径报告）。
+DevOps Python 层（设计如此）: `healthcheck.py`、`deploy.py`、`deploy_rust_binary.py`；
+元工具: `rust_contract_audit.py`；聚合器: `code_check.py`（其门禁对象已有 Rust/Go 对应）。
 
-DevOps Python 层（设计如此，Rust 不涉 SSH）: `healthcheck.py`、`deploy.py`、
-`deploy_rust_binary.py`；元工具: `rust_contract_audit.py`（Python 审 Rust，交叉设计）；
-`code_check.py` 为聚合器（其门禁被审计对象本身已有 Rust 对应或原生实现）。
+### 五、顺带观察
 
-## 五、顺带观察（不属缺口，登记备查）
+- **O1**（已更新）: `code_check.py` 头部自述「聚合十道检查」——记录一发现时实际 11 道，
+  现已 **12 道**（并行会话在途加入 GO 门禁；其提交后头部陈旧差距进一步拉大，
+  属对方在途改动，未代改）。
+- **O2**: `market_collector.py` 仍是唯一 Python 常驻生产服务（`deploy.py` FILES 在列），
+  三线终态要求清退，归 T-OPS-08。
+- **O3**: `verify_universe_gates.py` 与 Rust `universe-engine` 门禁判据集不同
+  （DEC-20260919-03 已记载）；Go `rotate`（T-OPS-06）明令照搬 Python 门槛制。
+- **O4**（已关闭）: `CLAUDE.md` 目录树「scripts 34」→ 已于 2026-09-23 修正为
+  「29 + archive/ 2）。
+- **O5**: `code_check` GO 门禁的 `go test ./...` 半边**空转**（quant-go 5 个包全
+  `[no test files]`）——见记录三。
 
-- **O1**: `code_check.py` 头部自述「聚合十道检查」，实际已 11 道（`RUST_CONTRACT` 于
-  `ca6feb1` 接入，line 126-128）——头部注释陈旧一行，未改（本次只读）。
-- **O2**: `market_collector.py` 是当前唯一 Python 常驻生产服务（`deploy.py` FILES 在列）。
-  与「生产撮合纯 Rust」不冲突（采集属数据层），但 SYSTEM_MANUAL §二未标注其豁免地位，
-  建议后续文档轮次注明。
-- **O3**: `verify_universe_gates.py` 与 Rust `universe-engine` 门禁判据集不同（已在
-  DEC-20260919-03 记载），本矩阵仅登记差异事实，不构成行动项。
-- **O4**: `CLAUDE.md` 目录树「scripts: 34 个」→ 实际 31（本地清理 39→34 之后的又一轮
-  清理未同步文档），建议下次文档轮次顺手改。
+---
+
+## 记录二 · #11 实盘样本量盘点（2026-09-23，云端只读）
+
+- **方法**: 经 `ssh xnlh-aliyun`（别名自带代理）以 `mode=ro` URI 只读打开
+  `/opt/xnlh/data/trading_log.db`，临时脚本落 `/tmp` 用完即删；未触碰任何其他资源。
+- **口径**: 观察期自 2026-09-21 00:00 UTC 起（T-75 观察期开启）。窗口
+  2026-09-21 00:00 → 09-23 10:40 UTC（≈2.4 个自然日）。
+
+| 指标 | 值 |
+|:---|:---|
+| 观察期内已平仓样本 | **7 笔**（entry=7, closed=7，无在途） |
+| 分日 | 09-21: 5 笔（+8.1523）/ 09-22: 1 笔（+0.3721）/ 09-23: 1 笔（−0.2378） |
+| 方向 | LONG 5 / SHORT 2（做空恢复后已有 2 个空头样本） |
+| 出场类型 | timeout 5 / eod 1 / **breakeven 1**（保本锁已有实证样本） |
+| 观察期内净盈亏 | **+8.2866 USDC**（含费） |
+| signals EXECUTED（同窗） | 7 条（与 trades 7 笔 1:1，信号链路口径一致） |
+| 最新权益 | 799.08824（09-23 10:40 UTC，空仓） |
+
+**与 #11 / G2 / G3 解锁条件对照**：
+
+- `oos_parity.py` 预注册门禁 = **30 笔** → 当前 7 笔，**差 23 笔**；
+- 板面 #11 口径 =「跑满一两周」→ 时间窗才 2.4 天；
+- 当前节奏 ≈ 2.9 笔/日（受 Breadth Gate ON 期与休市日压制），线性外推 30 笔约需
+  **8 个交易日，预计 10-01 前后**达标；
+- **G2（compare_trades 逐笔孪生）现在技术上就能跑**（工具不要求 30 笔），但 7 笔的
+  统计功效不足以支撑结论——建议 09-29 轮换后再跑一次作为中检；
+- **独立交叉验证**: 09-23 KORU SHORT −0.2378 与 STATUS 2026-09-23「做空恢复后首个
+  完整空头循环闭合 −0.238 USDC」逐位吻合；权益 799.08824 与 T-OPS-01 声称
+  「$799.09」吻合（governance 账实一致）。
+
+---
+
+## 记录三 · quant-go 第三方独立验收（2026-09-23，只读 + 门禁复跑）
+
+- **对象**: `quant-go/` 工作区版本（尚未提交，`git status` = `??`；以在途文件为验收
+  对象，随并行会话提交态变化需复验）。对照 `quant/docs/GO_OPS_CONTRACT.md`
+  （GO-CONTRACT-001）四大红线 + 第 12 道门禁。
+- **方法**: 全量阅读 9 个 Go 源文件 + rg 敏感模式 + 实际复跑 vet/test/build
+  （go1.22.2，`GOTOOLCHAIN=local`）。
+
+| 红线 | 判定 | 证据 |
+|:---|:---:|:---|
+| 1. 绝对只读 (`mode=ro`) | **PASS** | 全仓唯一 `sql.Open` 位于 `pkg/db/trading_log.go:56`，DSN `file:%s?mode=ro`；`check/probe/trades` 三个消费方全部经 `OpenReadOnly`；`rg -i 'INSERT|UPDATE|DELETE|CREATE TABLE|DROP|ALTER' quant-go` → **0 命中** |
+| 2. 零私钥 | **PASS** | `rg -i 'private.?key|PRIVATE_KEY|signTx|signL1Action|eth_account' quant-go -g '*.go'` → **0 命中**；`account` 仅需公钥地址（`HL_MASTER_ADDRESS`/`--account`）；链上端点仅 `clearinghouseState`/`spotClearinghouseState`/`frontendOpenOrders`（Info 只读） |
+| 3. T-25 现货兜底 | **PASS** | `pkg/hyperliquid/client.go:305-345`：主 DEX `accountValue <= 0` → 查 `spotClearinghouseState` → USDC `total` 入 `accVal`、`total-hold` 入可提取（下限 0）、`BalanceSource` 标记来源；**无 Σ per-dex 累加**（跨 DEX 仅遍历持仓/挂单，不平衡求和），与契约逐条吻合；与 T-OPS-01 声称「$799.09」及记录二实测 799.08824 三方一致 |
+| 4. 退出码约定 | **PASS** | `cmd/xnlh-ctl/main.go`：无参/未知子命令/flag 解析失败/配置加载失败/运行错误 → `os.Exit(1)`；`check` 命令 CRIT+`--strict` → 1，否则 0（`pkg/ops/check.go:185-196`） |
+| 第 12 道门禁复跑 | vet ✓ / test ⚠ / build ✓ | `go vet ./...` 无输出（干净）；`go test ./...` → **5 个包全部 `[no test files]`，空转**（退出 0 不构成测试证据）；`go build -o bin/xnlh-ctl ./cmd/xnlh-ctl` → 成功，单静态二进制 **13,706,233 B（~13.1MiB）**，与契约 ~15MB 一致；依赖 `modernc.org/sqlite v1.33.1` 纯 Go 无 CGO ✓，`go.mod` 锁定 `go 1.22` ✓ |
+
+**验收结论**：四条红线 **全部通过**，契约符合性无保留。**保留意见一条**：Go 侧
+零单元测试，`code_check` GO 门禁的 test 半边是空转——「12/12 PASS」中属于 Go 的
+那一项只证明了能编译、无静态问题，不证明行为正确；当前真实护栏是 Strangler 对账
+纪律（T-OPS-01 的「现货兜底逐比特吻合」即其兑现）。建议 T-OPS-04（deploy）立项时
+同步要求核心纯函数单测（T-25 兜底解析、mode=ro DSN 构造等），否则 Go 门禁的绿色
+会长期半空转。另注：`trades` 命令 usage 自称「替代 compare_trades.py」——仅读取侧
+成立（见 G2），孪生判官按契约留 Python，措辞建议后续收窄。
+
+---
 
 ## 六、验收标准（本报告的复现与核验方式）
 
-1. 枚举可复现: `ls quant/scripts/*.py | wc -l` = 31；`rg -n "enum Commands"
-   quant-rs/bins/xnlh-ops/src/main.rs` 列出 17 子命令；`ls quant-rs/bins/*/src/main.rs` = 6。
-2. 三条缺口各有可复跑 rg 证据命令（第三节各行，均已附带实测命中数与命中行号）：
-   - G1: `rg -ni 'spread|depth|slip_pct' quant-rs -g '*.rs'` = 4 命中且全非 L2 语义；
-     `rg -n 'hl_liquid_whitelist' quant-rs` = 0（零消费方）；
-   - G2: `rg -ni 'compare_trades|live.?twin' quant-rs -g '*.rs'` = 1 命中且为注释非实现；
-   - G3: `rg -ni 'oos|counterfactual' quant-rs -g '*.rs'` = 1 命中且为单测函数名噪声。
-   任一命令在 `quant-rs/` 跑出**非注释的真实实现**即推翻该条缺口。
-3. 不纳入清单中每个脚本的理由以文件头 docstring 为依据（本次已逐个读头部取证，
-   2026-09-22）。
-4. 本报告为 `type: log`（AUD-001），登记于 INDEX.md；结论同步 `TASK_BOARD.md`
-   T-AUDIT-1 条目（[x] + 结论 + 本路径）。
-5. rg 使用纪律: 显式路径 + `-g '*.rs'`；无路径根递归本机实测不可靠（漏文件）。
+1. 枚举：`ls quant/scripts/*.py | wc -l` = 29；`ls quant/scripts/archive/*.py | wc -l` = 2；
+   `rg -n "enum Commands" quant-rs/bins/xnlh-ops/src/main.rs` = 17。
+2. 三条缺口证据命令均可复跑（第三节），任一在 `quant-rs/` 或 `quant-go/` 跑出
+   非注释真实实现即推翻该条。
+3. 记录二样本数：经 `ssh xnlh-aliyun` 只读查询 `/opt/xnlh/data/trading_log.db`
+   `trades` 表（`mode=ro`），观察期 closed=7；可用 STATUS 里程碑交叉验证。
+4. 记录三门禁复跑：`cd quant-go && GOTOOLCHAIN=local go vet ./... && go test ./...
+   && go build -o bin/xnlh-ctl ./cmd/xnlh-ctl`（go1.22.2；`go test` 预期输出
+   no test files）。
+5. rg 纪律：显式路径 + `-g` glob；无路径根递归本机实测不可靠。
 
-## 七、结论
+## 七、结论与维护说明
 
-- 31 个 Python 脚本全部入表：**✓ Rust 有对应 7 个、△ 部分对应 7 个、— 不纳入 14 个、
-  ✗ 真缺口 3 条**。
-- 三条缺口：G1（L2 流动性审计，附白名单零消费方洞见）、G2（实盘↔回测孪生对账）、
-  G3（OOS 反事实门禁）。G2/G3 同源于 #11 样本不足，合并跟踪；G1 为独立设计议题（P3）。
-- **无阻塞项**——生产链路现有 Rust 覆盖（fills/reconcile/doctor/breadth/C-09/parity）
-  已闭合资金路径对账；本清单缺口均属观测/研究增强域。
+- 记录一结论（2026-09-22）：31 脚本入表，真缺口 3 条，无阻塞项。下游已兑现：
+  2 个「不纳入」脚本完成物理归档（记录一判定 → 09-23 执行）、G1 获 T-OPS-02 立项承接。
+- 记录二结论（2026-09-23）：观察期 7/30 笔，差 23 笔；G2 可低功效预跑，G3/#11
+  预计 10-01 前后达标。
+- 记录三结论（2026-09-23）：quant-go 四红线 PASS；Go 测试零覆盖致第 12 门禁
+  半空转，已列保留意见。
+- 维护触发点：T-OPS-02/04 交付时更新 Go 列；#11 达标（~10-01）时重跑记录二并
+  考虑 G2 正式对账；T-OPS-08 云端 Python 清退完成后本报告可归档退役。
 
 ---
-*扫描执行: 只读（Read/Glob/Grep + git log），未执行任何写操作，未触碰 quant/research/
-与生产代码。证据命令均在 WSL (Ubuntu-24.04) 与仓库根目录可复现。*
+*三次记录均为只读 + 文档操作，未碰生产代码与 `quant/research/`。证据命令在
+WSL (Ubuntu-24.04) 仓库根目录可复现。*
