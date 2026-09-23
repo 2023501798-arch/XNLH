@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-23 04:35 UTC (T-FIX-03/04 立项 — 出场机制追查: 保本锁上链缺口 + 面板映射错位)
+> **最后刷新**: 2026-09-23 04:42 UTC (T-FIX-04 修复上云 + T-FIX-03 QPS 影响评估落地)
 
 
 ---
@@ -105,15 +105,24 @@ related:
     影响: 主路径无影响（引擎 1s/2s 扫描 + IOC 自行执行保本/跟踪 —— 09-22 ARM 即引擎主动平仓, 交易所单全程未触发）；
     **风险限于引擎停摆时的兜底路径** —— 兜底单停在初始结构止损（更宽），保本锁的利润保护失效。
     前置纪律: 修复涉及挂单换挂 → **须先按 QPS 纪律算 API 调用量增量**（每周期调用数）；观察期代码冻结，用户批准后单独发布。
+    **QPS 影响评估（2026-09-23, 只读）**: 增量**可忽略** —— 因 Python `T-24` 的幂等锚点设计,
+    换挂只在"peak 首次达标"时发生一次/持仓生命周期（之后 `current_stop ≥ be_price` 直接跳过）:
+    · 检查本身 = 纯内存比较（peak/entry）+ 本地 `stop_{sym}` 读取 → **每周期 0 API 调用**;
+    · 首次武装 = 换挂一次 → **2 次调用/笔**（先挂新 + 撤旧, 沿用 E03 防裸奔次序）; 失败重试 60s 节流沿用现制;
+    · 量级: 每笔最多 2 次, 日均个位数 —— 相对现有 `get_positions` 全 DEX 扫描（30s 节流）等预算 **<0.1%**,
+    且**不随周期增长**。结论: **QPS 不是阻碍**; 风险点在换挂原子性（须保留"先挂后撤"、失败 CRITICAL 告警、
+    doctor 核验）, 按观察期纪律单独立项发布。
     验收: ① 单测覆盖「武装 / 幂等 / 未达门槛不挂」；② 实盘日志出现交易所单换挂 `entry ± be_buffer`；
     ③ doctor / reconcile 无孤儿单；④ 回测零改动、双引擎对账不漂移。
-  - [ ] `T-FIX-04` 面板出场类型映射与 Rust 写库值不一致（2026-09-23 发现）
-    owner: quant-team | status: **open（未修）** | 位置: `quant/dashboard/static/js/panel.js`（`EXIT_MAP`, ~L1000）
+  - [x] `T-FIX-04` 面板出场类型映射与 Rust 写库值不一致（2026-09-23 发现）— **已修复并部署（同日 04:41 UTC）**
+    owner: quant-team | status: done | 位置: `quant/dashboard/static/js/panel.js`（`EXIT_MAP`, L1000-1008）
     现象: Rust 引擎写 `breakeven` / `trailing_stop`；`EXIT_MAP` 仅含 Python 时代键名
-    `breakeven_sl` / `trailing_sl` → 未命中回落 `--`（09-22 ARM `breakeven` 已现；未来全部 BE/trailing
-    出场在面板都会空白。云端 13 笔: `breakeven` 1 笔（ARM）/ 历史 `breakeven_sl` 2 笔 + `trailing_sl` 1 笔有映射）。
-    修复: `EXIT_MAP` 补 `breakeven: 'BE'` / `trailing_stop: 'TRL'`（一行级）；部署 = dashboard 重启（低风险）。
-    验收: 面板该笔与抽样出场显示 BE/TRL 徽标；浏览器控制台无报错。
+    `breakeven_sl` / `trailing_sl` → 未命中回落 `--`（09-22 ARM `breakeven` 已现；云端 13 笔中 1 笔）。
+    修复: 补 `breakeven: 'BE'` / `trailing_stop: 'TRL'`（CSS `.exit-BE`/`.exit-TRL` 原已存在，无需改样式）。
+    部署: `deploy.py --no-restart-real`（仅重启 dashboard；实盘引擎启动时间保持 09-21 08:37 未动）；
+    模板缓存击穿 `?v=20260918_live_equity_ws` → `?v=20260923_exit_map`。
+    证据: 云端 `panel.js` MD5 `de845af6…` / 模板 `fe38098b…` 与本地逐位一致；面板 HTTP 401（服务活、认证在）。
+    复验点: 面板上 ARM 那笔应显示 `BE` 徽标（数据侧 `exit_type='breakeven'` 已确认）。
   - [x] `health.py` 死代码清理（check_positions / check_order_execution / generate_daily_report，
     全仓无调用方且读已删表）—— 527 → 299 行；面板 `/api/health` 依赖的 4 项检查保留 (2026-09-20)
 - **云上表审计（2026-09-21, 9064cbe）**: 四库 27 张表 × 代码"谁写谁读"交叉。发现并修两处
