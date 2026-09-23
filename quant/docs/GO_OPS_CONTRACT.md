@@ -60,6 +60,12 @@ related:
 - **MD5 前置校验 (Fail-Closed)**：在远端重启服务前，必须批量比对远端与本地 MD5，任一不匹配立即中止，严禁重启服务；
 - **二进制自动留底**：发布 Rust ELF 二进制（`xnlh-real` / `xnlh-ops`）时，必须先在远端抓取旧文件 SHA256 并复制留底为 `.bak-<old_sha>`，方可原子覆盖。
 
+### 6. 数据拉取与快照防损坏红线 (Sync Snapshot Integrity)
+- **严禁直接 SCP 活跃 WAL 库**：云端生产数据库（`trading_log.db` / `alpha_os.db`）正被交易引擎高频写入，严禁直接复制活库导致本地数据库发生页撕裂（Page Torn / Corruption）；
+- **强制事务快照**：远端必须先调用 `sqlite3 <db> ".backup '<tmp>'"` 生成单事务点强一致快照，方可传输；传输完毕立即清理远端临时文件；
+- **本地落库强制 Integrity Check**：拉取到本地后，必须以只读模式执行 `PRAGMA integrity_check(1);`，确认返回 `ok` 后方可覆盖本地库，确保后续所有本地体检与对账数据 100% 真实可靠。
+
+
 ---
 
 ## 三、构建与依赖约束

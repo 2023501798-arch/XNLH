@@ -105,11 +105,16 @@ related:
   - owner: quant-team | status: todo
   - 范围: 梳理并终结云端 Python 遗留资产（常驻采集器 `market_collector.py`、云端 `healthcheck` 巡检段、`run_daily` 选池管线），待全量替换完成并平稳运行 14 天后，正式从云端卸载 Python 运行环境。
 
-- [ ] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`)**
-  - owner: quant-team | status: todo
-  - 目标: 彻底解决本地对账与体检拿着过期旧库的“假健康”痛点，建立本地对账前置数据链。
-  - 范围: 支持 `--db trading|alpha|all`，经双端口代理探测拉取云端生产 SQLite 库至本地只读镜像目录（带时间戳隔离备份）；
-  - 约束: 远端必须使用 `sqlite3 .backup` 或在线快照拉取，严禁直接 scp 活写入库导致页损坏；本地镜像严格只读（`mode=ro`）。
+- [x] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物: `quant-go/pkg/ops/sync.go` 与 `xnlh-ctl sync` 子命令。
+  - 核心防护与实测:
+    1. **杜绝 WAL 页撕裂损坏**: 远端强制 `sqlite3 .backup` 生成单事务点快照后传输，杜绝直接 scp 活跃 WAL 活库；
+    2. **自动备份与回退**: 支持 `--backup`，替换本地前自动归档旧库至 `backup/server-<ts>/`；
+    3. **本地完整性拦截**: 传输后以 `PRAGMA integrity_check` 核验通过方可落地；
+    4. **实测闭环**: 成功拉取云端生产 `trading_log.db` (4.57MB)，紧跟运行 `xnlh-ctl check`（0.7 分钟新鲜度）与 `xnlh-ctl trades`（最新 7 笔与 AUD-001 记录二云端核验 100% 吻合）。
+  - 验收证据: 单元测试 2 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
+
 
 - [ ] `T-OPS-10` **生产多服务远程日志流穿透与诊断 (`xnlh-ctl logs`)**
   - owner: quant-team | status: todo

@@ -33,6 +33,8 @@ func main() {
 		runTradesCmd(args)
 	case "deploy":
 		runDeployCmd(args)
+	case "sync":
+		runSyncCmd(args)
 	case "version", "-v", "--version":
 		fmt.Printf("xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 	case "help", "-h", "--help":
@@ -70,6 +72,9 @@ func printUsage() {
     --no-restart      跳过所有服务重启
     --install-cron    安装/校验远端受管 Crontab (9 行保护)
     --allow-dirty     放行本地未提交改动 (默认拒绝脏树)
+  sync                云端生产数据库安全拉取与快照镜像 (消除假对账)
+    --db <TYPE>       指定同步库: trading, alpha, universe, all (默认 trading)
+    --backup          同步替换前备份本地既有数据库至 backup/
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -213,3 +218,33 @@ func runDeployCmd(args []string) {
 	}
 	os.Exit(exitCode)
 }
+
+func runSyncCmd(args []string) {
+	fs := flag.NewFlagSet("sync", flag.ExitOnError)
+	dbType := fs.String("db", "trading", "指定同步数据库: trading, alpha, universe, all")
+	backup := fs.Bool("backup", false, "在替换前备份本地既有数据库")
+
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	opts := ops.SyncOptions{
+		DBType: *dbType,
+		Backup: *backup,
+	}
+
+	exitCode, err := ops.RunSync(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "同步执行异常: %v\n", err)
+		os.Exit(exitCode)
+	}
+	os.Exit(exitCode)
+}
+
