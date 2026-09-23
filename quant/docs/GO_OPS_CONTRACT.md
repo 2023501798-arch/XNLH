@@ -80,6 +80,11 @@ related:
 - **覆盖核心逻辑**：单测必须涵盖配置解析容错、SQLite 只读与 `__FLAT__` 哨兵过滤、HL 统一账户现货 USDC 兜底、L2 深度与滑点算法、CLI 路由与退出码断言；
 - **顶层门禁联动**：`code_check.py` 第 12 道门禁 `GO` 必须实时触发全包单测，确保零回归。
 
+### 10. 零私钥应急控盘与断路器熔断红线 (Emergency Control & Breaker Guard)
+- **零私钥安全注入**：`trip` / `untrip` 严禁碰触任何以太坊私钥，仅通过受控 SSH 隧道向云端生产数据库 `shadow_state` 写入 `kill_switch_stopped` / `kill_switch_reason` / `stopped_at` 触发引擎级 fail-closed；
+- **二次确认强制护栏**：`halt`、`trip`、`untrip` 必须强制携带 `--confirm` 二次确认参数；若未传 `--confirm`，本地必须在发起任何网络请求前直接拦截并返回退出码 1，输出显式警告；
+- **只读状态探针**：`status` 支持免确认安全查询云端 `systemd` 服务存活与数据库熔断状态。
+
 
 
 

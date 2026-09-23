@@ -230,14 +230,17 @@ func (d *DB) GetAllShadowKeys(prefix string) ([]string, error) {
 	return keys, nil
 }
 
-// IsBreakerTripped 检查断路器
+// IsBreakerTripped 检查断路器 (兼容 kill_switch_stopped 与 breaker_tripped 双键名)
 func (d *DB) IsBreakerTripped() (bool, string) {
-	val, ok := d.GetShadowStateKey("breaker_tripped")
-	if !ok || val == "" || val == "0" || strings.ToLower(val) == "false" {
-		return false, ""
+	if val, ok := d.GetShadowStateKey("kill_switch_stopped"); ok && val != "" && val != "0" && strings.ToLower(val) != "false" {
+		reason, _ := d.GetShadowStateKey("kill_switch_reason")
+		return true, reason
 	}
-	reason, _ := d.GetShadowStateKey("breaker_reason")
-	return true, reason
+	if val, ok := d.GetShadowStateKey("breaker_tripped"); ok && val != "" && val != "0" && strings.ToLower(val) != "false" {
+		reason, _ := d.GetShadowStateKey("breaker_reason")
+		return true, reason
+	}
+	return false, ""
 }
 
 // TableStats 返回各核心表的记录条数

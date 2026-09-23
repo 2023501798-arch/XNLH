@@ -1,0 +1,206 @@
+package ops
+
+import (
+	"fmt"
+	"strings"
+	"time"
+
+	"xnlh/ops/pkg/config"
+)
+
+// ControlAction 表示控制动作枚举
+type ControlAction string
+
+const (
+	ActionHalt   ControlAction = "halt"
+	ActionTrip   ControlAction = "trip"
+	ActionUntrip ControlAction = "untrip"
+	ActionStatus ControlAction = "status"
+)
+
+// ControlOptions 包含拉停与熔断参数
+type ControlOptions struct {
+	Action  ControlAction
+	Confirm bool
+	Reason  string
+	Status  bool // 仅查看状态
+}
+
+// BuildTripSQL 纯函数：构建注入熔断的 SQLite 命令
+func BuildTripSQL(reason string, now time.Time) string {
+	if strings.TrimSpace(reason) == "" {
+		reason = "manual_emergency_trip_by_ops"
+	}
+	// 转义单引号防 SQL 注入
+	escapedReason := strings.ReplaceAll(reason, "'", "''")
+	ts := now.UTC().Format(time.RFC3339)
+
+	return fmt.Sprintf(
+		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1'); "+
+			"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '%s'); "+
+			"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', '%s');",
+		escapedReason, ts,
+	)
+}
+
+// BuildUntripSQL 纯函数：构建复位熔断的 SQLite 命令
+func BuildUntripSQL() string {
+	return "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0'); " +
+		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ''); " +
+		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0');"
+}
+
+// RunControl 执行拉停与断路器应急控制
+func RunControl(cfg *config.Config, opts ControlOptions) (int, error) {
+	// 1. 护栏检查：非状态查询且未传二次确认时，本地直接拦截返回 1
+	if !opts.Status && opts.Action != ActionStatus && !opts.Confirm {
+		printControlConfirmationWarning(opts)
+		return 1, nil
+	}
+
+	runner := NewSSHRunner()
+	if !runner.PickProxy() {
+		return 2, fmt.Errorf("SSH 代理探测失败")
+	}
+
+	// 2. 状态查询
+	if opts.Status || opts.Action == ActionStatus {
+		return queryControlStatus(runner)
+	}
+
+	switch opts.Action {
+	case ActionHalt:
+		return executeHalt(runner)
+	case ActionTrip:
+		return executeTrip(runner, opts.Reason)
+	case ActionUntrip:
+		return executeUntrip(runner)
+	default:
+		return 1, fmt.Errorf("未知控制动作: %s", opts.Action)
+	}
+}
+
+func printControlConfirmationWarning(opts ControlOptions) {
+	fmt.Println()
+	fmt.Println("======================================================================")
+	fmt.Printf("  [CONFIRMATION REQUIRED] 生产机应急拉停 / 熔断拦截护栏\n")
+	fmt.Println("======================================================================")
+	switch opts.Action {
+	case ActionHalt:
+		fmt.Println("  ⚠ 警告: 即将停止云端实盘撮合引擎 (xnlh-real.service)！")
+		fmt.Println("  - 行情轮询、新开仓与订单管理将立即完全中断；")
+		fmt.Println("  - 存量持仓与止损挂单保留在交易所链上，不会自动市价平仓。")
+		fmt.Println("  - 执行请携带: --confirm")
+	case ActionTrip:
+		fmt.Println("  ⚠ 警告: 即将向云端生产数据库注入硬熔断闩锁 (kill_switch_stopped=1)！")
+		fmt.Println("  - 实盘引擎下个秒级周期将 fail-closed 停止一切新开仓；")
+		fmt.Println("  - 存量持仓仍将继续遵守出场规则（止损/止盈/超时）；")
+		fmt.Printf("  - 熔断原因: %s\n", opts.Reason)
+		fmt.Println("  - 执行请携带: --confirm")
+	case ActionUntrip:
+		fmt.Println("  ⚠ 警告: 即将复位云端生产硬熔断闩锁 (kill_switch_stopped=0)！")
+		fmt.Println("  - 实盘引擎将在下个扫描周期恢复新开仓判定；")
+		fmt.Println("  - 请确认黑天鹅或引发连续亏损的异常行情已完全排除。")
+		fmt.Println("  - 执行请携带: --confirm")
+	}
+	fmt.Println("======================================================================")
+	fmt.Println()
+}
+
+func queryControlStatus(runner *SSHRunner) (int, error) {
+	fmt.Println("[status] 查询云端实盘服务与熔断状态...")
+
+	remoteCmd := `
+		SERVICE_STATE=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
+		DB="/opt/xnlh/data/trading_log.db"
+		if [ -f "$DB" ]; then
+			IS_STOPPED=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null)
+			REASON=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_reason';" 2>/dev/null)
+			STOPPED_AT=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='stopped_at';" 2>/dev/null)
+		else
+			IS_STOPPED="DB_NOT_FOUND"
+		fi
+		echo "SERVICE:$SERVICE_STATE"
+		echo "BREAKER:$IS_STOPPED"
+		echo "REASON:$REASON"
+		echo "STOPPED_AT:$STOPPED_AT"
+	`
+	out, err := runner.RunSSH(remoteCmd)
+	if err != nil {
+		return 1, fmt.Errorf("查询云端控制状态失败: %w", err)
+	}
+
+	lines := strings.Split(out, "\n")
+	var svc, brk, reason, stoppedAt string
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		if strings.HasPrefix(l, "SERVICE:") {
+			svc = strings.TrimPrefix(l, "SERVICE:")
+		} else if strings.HasPrefix(l, "BREAKER:") {
+			brk = strings.TrimPrefix(l, "BREAKER:")
+		} else if strings.HasPrefix(l, "REASON:") {
+			reason = strings.TrimPrefix(l, "REASON:")
+		} else if strings.HasPrefix(l, "STOPPED_AT:") {
+			stoppedAt = strings.TrimPrefix(l, "STOPPED_AT:")
+		}
+	}
+
+	fmt.Println("----------------------------------------------------------------------")
+	if svc == "active" {
+		fmt.Printf("  实盘服务 (xnlh-real):   \033[32m[RUNNING (active)]\033[0m\n")
+	} else {
+		fmt.Printf("  实盘服务 (xnlh-real):   \033[31m[STOPPED (%s)]\033[0m\n", svc)
+	}
+
+	if brk == "1" {
+		fmt.Printf("  断路器状态:             \033[31m[TRIPPED (已熔断)]\033[0m\n")
+		fmt.Printf("  熔断原因:               %s\n", reason)
+		fmt.Printf("  触发时间:               %s\n", stoppedAt)
+	} else {
+		fmt.Printf("  断路器状态:             \033[32m[NORMAL (正常运行)]\033[0m\n")
+	}
+	fmt.Println("----------------------------------------------------------------------")
+	return 0, nil
+}
+
+func executeHalt(runner *SSHRunner) (int, error) {
+	fmt.Println("[halt] 正在执行云端实盘引擎安全拉停...")
+	remoteCmd := "sudo systemctl stop xnlh-real.service && systemctl is-active xnlh-real.service || true"
+	out, err := runner.RunSSH(remoteCmd)
+	if err != nil {
+		return 1, fmt.Errorf("停止实盘服务失败: %w", err)
+	}
+	fmt.Printf("  [OK] 命令执行完毕，当前状态: %s\n", strings.TrimSpace(out))
+	return 0, nil
+}
+
+func executeTrip(runner *SSHRunner, reason string) (int, error) {
+	if strings.TrimSpace(reason) == "" {
+		reason = "manual_emergency_trip_by_ops"
+	}
+	fmt.Printf("[trip] 正在向云端数据库注入熔断闩锁 (原因: %s)...\n", reason)
+
+	sql := BuildTripSQL(reason, time.Now())
+	remoteCmd := fmt.Sprintf(`sqlite3 /opt/xnlh/data/trading_log.db "%s"`, sql)
+	_, err := runner.RunSSH(remoteCmd)
+	if err != nil {
+		return 1, fmt.Errorf("写入熔断状态失败: %w", err)
+	}
+
+	fmt.Println("  [OK] 熔断状态已持久化落库。引擎将在下个秒级循环停止开仓。")
+	return 0, nil
+}
+
+func executeUntrip(runner *SSHRunner) (int, error) {
+	fmt.Println("[untrip] 正在复位云端断路器状态...")
+
+	sql := BuildUntripSQL()
+	remoteCmd := fmt.Sprintf(`sqlite3 /opt/xnlh/data/trading_log.db "%s"`, sql)
+	_, err := runner.RunSSH(remoteCmd)
+	if err != nil {
+		return 1, fmt.Errorf("复位断路器失败: %w", err)
+	}
+
+	fmt.Println("  [OK] 断路器已复位为 Normal (kill_switch_stopped=0)。")
+	return 0, nil
+}

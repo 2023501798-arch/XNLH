@@ -74,3 +74,18 @@ func TestRunApp_InvalidFlag(t *testing.T) {
 		t.Errorf("非法 flag 期望返回 1, 得到 %d", code)
 	}
 }
+
+func TestRunApp_ControlConfirmationGuard(t *testing.T) {
+	cases := [][]string{
+		{"halt"},
+		{"trip"},
+		{"untrip"},
+	}
+	for _, c := range cases {
+		var stdout, stderr bytes.Buffer
+		code := runApp(c, &stdout, &stderr)
+		if code != 1 {
+			t.Errorf("runApp %v 缺失 confirm 期望被护栏拦截返回 1, 得到 %d", c, code)
+		}
+	}
+}

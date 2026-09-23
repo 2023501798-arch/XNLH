@@ -240,14 +240,25 @@ func TestShadowStateAndBreaker(t *testing.T) {
 	}
 	defer writeConn.Close()
 
-	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('breaker_tripped', '1')`)
-	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('breaker_reason', 'emergency_halt')`)
+	// 1. 测试 kill_switch_stopped (生产主键)
+	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('kill_switch_stopped', '1')`)
+	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('kill_switch_reason', 'emergency_halt_kill_switch')`)
 	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('alloc_BTC', '0.25')`)
 	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('alloc_ETH', '0.15')`)
 
 	tripped, reason := db.IsBreakerTripped()
-	if !tripped || reason != "emergency_halt" {
-		t.Errorf("断路器判定异常: tripped=%v, reason=%s", tripped, reason)
+	if !tripped || reason != "emergency_halt_kill_switch" {
+		t.Errorf("kill_switch_stopped 断路器判定异常: tripped=%v, reason=%s", tripped, reason)
+	}
+
+	// 2. 测试 breaker_tripped (兼容键)
+	_, _ = writeConn.Exec(`UPDATE shadow_state SET value = '0' WHERE key = 'kill_switch_stopped'`)
+	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('breaker_tripped', '1')`)
+	_, _ = writeConn.Exec(`INSERT INTO shadow_state VALUES ('breaker_reason', 'emergency_halt_breaker')`)
+
+	tripped, reason = db.IsBreakerTripped()
+	if !tripped || reason != "emergency_halt_breaker" {
+		t.Errorf("breaker_tripped 兼容断路器判定异常: tripped=%v, reason=%s", tripped, reason)
 	}
 
 	fVal, ok := db.GetShadowFloat("alloc_BTC")

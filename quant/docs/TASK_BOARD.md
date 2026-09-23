@@ -132,13 +132,16 @@ related:
   - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 
-- [ ] `T-OPS-11` **零私钥应急熔断与拉停控制通道 (`xnlh-ctl halt / trip`)**
-  - owner: quant-team | status: todo
+- [x] `T-OPS-11` **零私钥应急熔断与拉停控制通道 (`xnlh-ctl halt / trip / untrip / status`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
   - 目标: 黑天鹅行情或系统异常时在本地一键控盘与安全拉停。
-  - 范围: 在死守外测端“零私钥”红线前提下，支持：
-    1. `halt`: 经 SSH 远程安全停止云端 `xnlh-real.service`；
-    2. `trip`: 经 SSH 安全向远端 `shadow_state` 注入断路器熔断标志 `circuit_breaker_triggered=true`，触发引擎下个秒级周期 fail-closed 停止一切新开仓并安全撤单。
-  - 约束: 必须具备 `--confirm` 二次确认防误触护栏。
+  - 交付物: `quant-go/pkg/ops/control.go`、`quant-go/pkg/ops/control_test.go` 与 `xnlh-ctl halt / trip / untrip / status` 子命令。
+  - 核心防护与实测:
+    1. **零私钥安全注入**: 绕过私钥限制，直接通过受控 SSH 隧道向云端生产 SQLite `shadow_state` 写入 `kill_switch_stopped='1'`、`kill_switch_reason=<reason>`、`stopped_at=<ts>`，实盘 Rust 引擎（`breaker.rs`）在下个秒级循环直接 fail-closed 停止一切新开仓；
+    2. **二次确认强制护栏**: `halt`、`trip`、`untrip` 必须带 `--confirm`；未带时本地直接拦截返回退出码 1，严禁发起网络探测；
+    3. **状态秒级探针**: `status` 免确认一键回显远端 systemd 服务存活（`active/inactive`）与断路器当前状态（`NORMAL/TRIPPED`）；
+    4. **实测完整闭环**: 实测 `trip --confirm --reason 'ops_verification_probe'` 写入云端落库，紧跟 `status` 验证断路器精准变为 `[TRIPPED (已熔断)]`（触发时间与原因吻合）；随后实测 `untrip --confirm` 成功复位云端状态为 `[NORMAL (正常运行)]`。
+  - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 - [ ] `T-OPS-12` **实盘 vs 回测孪生逐笔同源对账闭环 (闭环 G2 缺口)**
   - owner: quant-team | status: todo

@@ -44,6 +44,14 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runLogsCmd(cmdArgs, stdout, stderr)
 	case "liquidity":
 		return runLiquidityCmd(cmdArgs, stdout, stderr)
+	case "halt":
+		return runHaltCmd(cmdArgs, stdout, stderr)
+	case "trip":
+		return runTripCmd(cmdArgs, stdout, stderr)
+	case "untrip":
+		return runUntripCmd(cmdArgs, stdout, stderr)
+	case "status":
+		return runStatusCmd(cmdArgs, stdout, stderr)
 	case "version", "-v", "--version":
 		fmt.Fprintf(stdout, "xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 		return 0
@@ -100,6 +108,15 @@ func printUsage(w io.Writer) {
     --levels <N>      统计档位数 (默认 5)
     --output <PATH>   合格标的白名单保存为 JSON 文件
     --json            以 JSON 格式输出完整审计结果
+  halt                远程拉停云端实盘撮合引擎 (带 --confirm 护栏)
+    --confirm         确认执行停止命令
+    --status          查看服务运行与熔断状态
+  trip                零私钥注入断路器硬熔断 (停止开仓, 维持出场)
+    --confirm         确认执行熔断注入
+    --reason <STR>    熔断触发原因
+  untrip              复位云端断路器状态 (恢复开仓判定)
+    --confirm         确认执行复位命令
+  status              查看云端服务与断路器当前状态 (免确认)
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -349,6 +366,111 @@ func runLiquidityCmd(args []string, stdout, stderr io.Writer) int {
 	exitCode, err := ops.RunLiquidity(ctx, cfg, opts)
 	if err != nil {
 		fmt.Fprintf(stderr, "流动性审计异常: %v\n", err)
+		return exitCode
+	}
+	return exitCode
+}
+
+func runHaltCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("halt", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	confirm := fs.Bool("confirm", false, "二次确认停止云端实盘引擎")
+	status := fs.Bool("status", false, "仅查询运行状态")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := ops.ControlOptions{
+		Action:  ops.ActionHalt,
+		Confirm: *confirm,
+		Status:  *status,
+	}
+
+	exitCode, err := ops.RunControl(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "控制执行异常: %v\n", err)
+		return exitCode
+	}
+	return exitCode
+}
+
+func runTripCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("trip", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	confirm := fs.Bool("confirm", false, "二次确认向生产机注入断路器硬熔断")
+	reason := fs.String("reason", "manual_emergency_trip_by_ops", "指定熔断原因")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := ops.ControlOptions{
+		Action:  ops.ActionTrip,
+		Confirm: *confirm,
+		Reason:  *reason,
+	}
+
+	exitCode, err := ops.RunControl(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "熔断执行异常: %v\n", err)
+		return exitCode
+	}
+	return exitCode
+}
+
+func runUntripCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("untrip", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	confirm := fs.Bool("confirm", false, "二次确认复位云端生产断路器")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := ops.ControlOptions{
+		Action:  ops.ActionUntrip,
+		Confirm: *confirm,
+	}
+
+	exitCode, err := ops.RunControl(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "复位执行异常: %v\n", err)
+		return exitCode
+	}
+	return exitCode
+}
+
+func runStatusCmd(args []string, stdout, stderr io.Writer) int {
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := ops.ControlOptions{
+		Action: ops.ActionStatus,
+		Status: true,
+	}
+
+	exitCode, err := ops.RunControl(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "状态查询异常: %v\n", err)
 		return exitCode
 	}
 	return exitCode
