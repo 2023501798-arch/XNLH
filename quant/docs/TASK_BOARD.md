@@ -90,10 +90,17 @@ related:
   - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 
-- [ ] `T-OPS-03` **本地 vs 云端影子状态与数据库比对 (`xnlh-ctl diff`)**
-  - owner: quant-team | status: todo
-  - 边界划定: 坚决不碰跨语言物理同源判官（`compare_rust_py.py` 必须留在 Python，避免 Go 成为第三个实现引发自指风险）；
-  - 范围: 聚焦于纯 DB 层数据对账（`shadow_state`、持仓快照批次、参数指纹、断路器），零私钥对比本地拉取库与云端库。
+- [x] `T-OPS-03` **本地 vs 云端影子状态与数据库比对 (`xnlh-ctl diff`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 边界划定: 坚决不碰跨语言物理同源判官（`compare_rust_py.py` 必须留在 Python，避免 Go 成为第三个实现引发自指风险）；聚焦于纯 DB 层数据对账，零私钥对比本地拉取库与云端库。
+  - 交付物: `quant-go/pkg/ops/diff.go`、`quant-go/pkg/ops/diff_test.go` 与 `xnlh-ctl diff` 子命令。
+  - 核心对账能力与实测:
+    1. **多维度对账闭环**: 覆盖表行数比对（`trades/equity/snaps/signals/event/shadow`）、最新权益与时效偏差计算、断路器熔断状态（`kill_switch_stopped`）一致性核验、最新批次持仓比对、影子状态参数（`peak_equity/day_start/alloc_*`）漂移探针；
+    2. **纯计算解耦**: 比对算法彻底与网络/数据库解耦为 `ComputeDiff` 纯函数，单测涵盖完全一致、严重落后、断路器差异、持仓不一致、影子参数漂移场景；
+    3. **实测闭环**:
+       - 镜像前对账：精准检出本地数据库落后云端 206.6 分钟、`equity` 缺少 396 行、`consecutive_losses` 存在 1 vs 0 漂移，并智能提示推荐 `sync`；
+       - `sync` 后再对账：时效偏差瞬间收窄至 `< 1分钟`，`shadow_state` 21 vs 21 0 差值完全同源。
+  - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 - [ ] `T-OPS-05` **轻量无依赖单静态文件监控看板 (`xnlh-ctl serve`)**
   - owner: quant-team | status: todo

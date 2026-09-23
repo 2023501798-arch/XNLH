@@ -28,6 +28,9 @@ func TestRunApp_Help(t *testing.T) {
 		if !strings.Contains(stdout.String(), "使用方式:") {
 			t.Errorf("runApp %s 未输出帮助用法", cmd)
 		}
+		if !strings.Contains(stdout.String(), "diff") {
+			t.Errorf("runApp %s 帮助信息中未包含 diff 子命令", cmd)
+		}
 	}
 }
 

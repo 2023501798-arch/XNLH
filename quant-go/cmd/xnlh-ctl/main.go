@@ -52,6 +52,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runUntripCmd(cmdArgs, stdout, stderr)
 	case "status":
 		return runStatusCmd(cmdArgs, stdout, stderr)
+	case "diff":
+		return runDiffCmd(cmdArgs, stdout, stderr)
 	case "version", "-v", "--version":
 		fmt.Fprintf(stdout, "xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 		return 0
@@ -117,6 +119,10 @@ func printUsage(w io.Writer) {
   untrip              复位云端断路器状态 (恢复开仓判定)
     --confirm         确认执行复位命令
   status              查看云端服务与断路器当前状态 (免确认)
+  diff                本地 vs 云端生产数据库状态差分比对 (替代手动排障)
+    --strict          若存在数据漂移或本地落后以退出码 1 退出
+    --verbose, -v     展示全部匹配的影子状态键值
+    --json            以 JSON 格式输出完整对比报告
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -471,6 +477,37 @@ func runStatusCmd(args []string, stdout, stderr io.Writer) int {
 	exitCode, err := ops.RunControl(cfg, opts)
 	if err != nil {
 		fmt.Fprintf(stderr, "状态查询异常: %v\n", err)
+		return exitCode
+	}
+	return exitCode
+}
+
+func runDiffCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("diff", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	strict := fs.Bool("strict", false, "存在差异或本地落后时退出码非零")
+	verbose := fs.Bool("verbose", false, "显示所有匹配的参数详情")
+	fs.BoolVar(verbose, "v", false, "显示所有匹配的参数详情 (简写)")
+	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := ops.DiffOptions{
+		AsJSON:  *asJSON,
+		Strict:  *strict,
+		Verbose: *verbose,
+	}
+
+	exitCode, err := ops.RunDiff(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(stderr, "对账执行异常: %v\n", err)
 		return exitCode
 	}
 	return exitCode
