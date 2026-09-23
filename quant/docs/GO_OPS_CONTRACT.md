@@ -1,0 +1,73 @@
+---
+doc_id: GO-CONTRACT-001
+title: XNLH Go 外测运维工具 · 架构设计与红线契约
+type: standard
+status: active
+owner: quant-team
+created_utc: 2026-09-23T08:00:00Z
+updated_utc: 2026-09-23T08:00:00Z
+supersedes: null
+related:
+  - CLAUDE.md
+  - AGENTS.md
+  - quant/docs/RUST_ENGINE_CONTRACT.md
+---
+
+# XNLH Go 外测运维工具 · 架构设计与红线契约 (GO_OPS_CONTRACT)
+
+> **版本定位**: XNLH 平台 Go 运维与管控层（`quant-go/`）核心设计准则、红线约束与验收基线  
+> **核心原则**: 零私钥黑盒穿透、只读绝对防御、同源数值对齐、本地原生构建
+
+---
+
+## 一、三线架构定位与职责边界
+
+| 层次 | 载体 | 职责与环境 | 核心红线 |
+| :--- | :--- | :--- | :--- |
+| **生产执行 (Rust)** | `xnlh-real` + `xnlh-ops` | 云端生产主机内部运行；交易撮合、纳秒风控、内部 cron 面包度与心跳。 | 独占交易私钥，零 GC，确定性执行。 |
+| **外测管控 (Go)** | `quant-go/bin/xnlh-ctl` | 本地终端、外测机、应急排障机；高频体检、全 DEX 链上穿透、平仓对账、极速发布。 | **严禁持有私钥，默认只读无副作用**。 |
+| **离线研发 (Python)** | `quant/research/` | 纯离线沙盒；因子挖掘、多因子组合、统计检验与 Jupyter 实验。 | 彻底退出线上生产与运维调度。 |
+
+---
+
+## 二、四大工程红线 (Non-Negotiable Redlines)
+
+### 1. 绝对只读边界 (Read-Only by Default)
+- 所有查看、审计、探针类命令（`check`、`account`、`probe`、`trades`、`liquidity`、`diff`）**必须以 `mode=ro` 打开 SQLite 数据库**；
+- 严禁在上述命令中执行任何 `INSERT`、`UPDATE`、`DELETE` 或 DDL 语句；
+- 仅有极速发布（`deploy`）与未来资产轮换（`rotate`）允许执行写操作，且必须提供显式参数与 `--dry-run` 预览护栏。
+
+### 2. 零私钥与零信任原则 (Zero-Trust Zero-Key)
+- Go 外测工具**绝不加载、解析或持有任何以太坊/Hyperliquid 私钥（`HL_AGENT_PRIVATE_KEY` 等）**；
+- 链上交互仅限只读公钥接口（如 `clearinghouseState`、`spotClearinghouseState`、`frontendOpenOrders`、`l2Book`）；
+- 即使运行环境注入了私钥变量，Go 模块亦严禁读取或使用。
+
+### 3. T-25 统一账户数值口径 (Portfolio Margin Fallback)
+- **权威事实**：在 Hyperliquid 统一账户（Portfolio Margin）模式下，全 11 个 DEX 永续侧的 `accountValue` 恒为 0，全局实际保证金存放在现货清算所 `spotClearinghouseState` 的 USDC 余额中；
+- **计算契约**：当主永续合约 `accountValue <= 0` 时，**必须自动回落至现货清算所读取 `USDC` 的 `total` 与 `free` (total - hold)**；
+- 严禁跨 DEX 做 `accountValue` 的简单累加（Σ per-dex），防止将同一笔保证金在现货与对应 DEX 重复双计。
+
+### 4. 严格退出码约定 (Deterministic Exit Codes)
+- 正常执行成功：退出码 **`0`**；
+- 运行时致命异常（网络中断、参数解析错误、文件不存在）：退出码 **`1`**；
+- 在自动化门禁模式（带 `--strict` 参数）下，若体检/审计检出 `CRIT` 致命隐患（如断路器熔断、表缺失、数据严重滞后），必须返回非零退出码 **`1`**。
+
+---
+
+## 三、构建与依赖约束
+
+1. **纯 Go 驱动，消除 CGO**：
+   - 数据库驱动固定为现代纯 Go SQLite 实现（`modernc.org/sqlite v1.33.1`），严禁引入 CGO 编译器依赖；
+2. **工具链本地向下兼容**：
+   - `go.mod` 保持 `go 1.22` 标准，支持宿主机本地原生 Go（如 `go1.22.2`）通过 `GOTOOLCHAIN=local` 直接构建，严禁在构建期静默拉取外部 Go toolchain；
+3. **交付产物单二进制**：
+   - 产物编译为单一静态文件 `quant-go/bin/xnlh-ctl`（大小 ~15MB），可在主流 Linux/WSL 环境免安装即用。
+
+---
+
+## 四、双轨演进与对账纪律 (Strangler Pattern)
+
+1. **计划级与输出级对账**：
+   - 新增功能在接管 Python 脚本前，必须与 Python 现行脚本进行输出级或计划级逐项比对，对账一致后方可宣布成熟；
+2. **异构判官保留**：
+   - 跨语言物理同源对账（`compare_rust_py.py`、`param_audit.py`）作为第三方独立裁判，永久保留在 Python 侧，Go 模块仅作 DB 层数据对账，防止自指失效。

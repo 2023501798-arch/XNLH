@@ -32,6 +32,7 @@ related:
 | **`MET-001`** | [XNLH 量化方法论、验证体系与工程卫生准则](METHODOLOGY.md) | `quant/docs/METHODOLOGY.md` | `method` | `active` | `2026-09-11` |
 | **`ARC-001`** | [XNLH 回测系统架构与无前视防线地图](BACKTEST_ARCHITECTURE.md) | `quant/docs/BACKTEST_ARCHITECTURE.md` | `method` | `active` | `2026-09-21` |
 | **`RUST-CONTRACT-001`** | [XNLH Rust 实盘引擎 · 架构设计契约](RUST_ENGINE_CONTRACT.md) | `quant/docs/RUST_ENGINE_CONTRACT.md` | `standard` | `active` | `2026-09-20` |
+| **`GO-CONTRACT-001`** | [XNLH Go 外测运维工具 · 架构设计与红线契约](GO_OPS_CONTRACT.md) | `quant/docs/GO_OPS_CONTRACT.md` | `standard` | `active` | `2026-09-23` |
 | **`DAT-001`** | [HL WS trades 数据字典（采集合约）](TRADES_DATA_DICT.md) | `quant/docs/TRADES_DATA_DICT.md` | `standard` | `active` | `2026-09-21` |
 | **`ARC-002`** | [XNLH 历史生产代码与过程报告归档](../../archive/README.md) | `archive/README.md` | `standard` | `active` | `2026-09-18` |
 | **`MOD-001`** | [quant 顶层模块与子系统导航](../../quant/README.md) | `quant/README.md` | `module` | `active` | `2026-09-21` |
@@ -44,6 +45,7 @@ related:
 | **`MOD-008`** | [Hyperliquid 去中心化 L1 子系统架构手册](../../quant/hl/README.md) | `quant/hl/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-009`** | [独立量化策略与因子研发沙盒](../../quant/research/README.md) | `quant/research/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-010`** | [Rust 生产核心 — 实盘引擎、运维工具链与高性能计算层](../../quant-rs/README.md) | `quant-rs/README.md` | `module` | `active` | `2026-09-20` |
+| **`MOD-013`** | [Go 外测机动运维与统一管控工具集](../../quant-go/README.md) | `quant-go/README.md` | `module` | `active` | `2026-09-23` |
 | **`MOD-011`** | [欧式期权量化子项目手册 (归档)](../../archive/legacy_options/README.md) | `archive/legacy_options/README.md` | `module` | `archived` | `2026-09-18` |
 | **`MOD-012`** | [OKX 永续合约定投系统手册 (归档)](../../archive/legacy_dca/README.md) | `archive/legacy_dca/README.md` | `module` | `archived` | `2026-09-18` |
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |

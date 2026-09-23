@@ -230,6 +230,36 @@ def check_ops_parity():
     record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail)
 
 
+def check_go():
+    """Go 外测运维模块静态门禁: go vet + go test + 构建核验。"""
+    go_dir = os.path.join(ROOT, 'quant-go')
+    if not os.path.exists(go_dir):
+        record('GO', True, 'quant-go 目录不存在，跳过')
+        return
+
+    ok_which, _ = sh('which go || where go')
+    if not ok_which:
+        record('GO', False, '系统未找到 go 编译环境')
+        return
+
+    ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
+    if not ok_vet:
+        record('GO', False, f'go vet 失败: {out_vet[:100].strip()}')
+        return
+
+    ok_test, out_test = sh('go test ./...', cwd=go_dir)
+    if not ok_test:
+        record('GO', False, f'go test 失败: {out_test[:100].strip()}')
+        return
+
+    ok_build, out_build = sh('GOTOOLCHAIN=local go build -o bin/xnlh-ctl ./cmd/xnlh-ctl', cwd=go_dir)
+    if not ok_build:
+        record('GO', False, f'原生构建失败: {out_build[:100].strip()}')
+        return
+
+    record('GO', True, 'vet / test / build 全通 (Go 1.22 原生构建)')
+
+
 if __name__ == '__main__':
     print('=' * 70)
     print('  XNLH Code Check — 一键检验门禁')
@@ -245,8 +275,10 @@ if __name__ == '__main__':
     check_rust_parity()
     check_rust_contract()
     check_ops_parity()
+    check_go()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]
     print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"
           + (f"  FAILED: {failed}" if failed else ""))
     sys.exit(1 if failed else 0)
+

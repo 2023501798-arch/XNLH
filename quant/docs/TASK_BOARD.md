@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-22T14:09:00Z
+updated_utc: 2026-09-23T08:00:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,8 +16,89 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-23 06:21 UTC (T-FIX-03 已部署上云 — sha256 cd7d4c0c / 验收 ③ 通过, ② 待首个达标持仓)
+> **最后刷新**: 2026-09-23 08:00 UTC (三线架构确立 · Go 外测运维工具 xnlh-ctl 落地 · T-OPS-01 交付)
 
+
+---
+
+## 2026-09-23 轮次（三线架构演进：Go 外部运维工具集 xnlh-ctl 与生产去杂）
+
+### 最终架构设想 (The Three-Line Vision)
+彻底消除技术栈重叠、面子工程与冗余维护，建立严格分层的三线架构：
+1. **Rust 生产内核 (Execution Tier)**：
+   - `xnlh-real`（实盘撮合引擎、状态机、纳秒硬止损、0 GC、独占交易私钥）；
+   - `xnlh-ops`（生产服务器内部带私钥运维：cron 面包度拉新、心跳自检、紧急清场 `cancel-all`）；
+   - **终态**：生产服务器仅运行已编译纯二进制，云端彻底卸载 Python 运行时。
+2. **Go 外测运维与管控 (Ops & Control Tier)**：
+   - 产物：`quant-go/bin/xnlh-ctl`（单静态二进制 ~15MB，本地/外测节点免安装运行，冷启动 < 5ms）；
+   - **核心职责**：零私钥全 DEX 链上穿透、毫秒级本地体检与平仓对账、流动性深度探针、极速发布、轻量级无依赖监控面板；
+   - **终态**：开发者/运维人员的所有高频日常交互，全部收归单二进制工具，告别 30+ 秒 Python 解释器等待。
+3. **Python 离线研究沙盒 (Research Tier)**：
+   - 纯离线目录 `quant/research/`（因子挖掘、多因子组合、回测与统计检验）；
+   - **终态**：彻底退出线上生产与运维链路，作为纯离线研发沙盒独立存在。
+
+---
+
+### 演进原则与推进策略（Strangler 双轨绞杀模式）
+1. **现行真源不动，逐项成熟接管**：Python 现行业务线作为基线保持运行；Go 在旁侧逐项开发，每项通过与 Python 的计划级/输出级对账后，才接管实际命令。
+2. **只读默认红线 (`mode=ro`)**：所有“查看/审计/探针”类命令绝对只读、零私钥、零副作用。写操作严格限制在 `deploy` 与 `rotate` 两个命令中，且必须具备显式 `--execute` / `--dry-run` 护栏。
+3. **两类 Python 明确区分**：
+   - **云端 Python**（collector / dashboard / run_daily）：全面清退目标；
+   - **判官 Python**（本地双引擎物理同源对账 `compare_rust_py.py`、契约审计）：长期保留，利用跨语言异构实现形成第三方裁判，杜绝自指偏见。
+
+---
+
+### 演进细分任务清单 (按 ROI/风险比重排)
+
+- [x] `T-OPS-01` **Go 基础底座搭建与首批高频命令实装 (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物: `quant-go/` 模块与 `bin/xnlh-ctl`（单静态二进制，锁定 `modernc.org/sqlite v1.33.1`，适配本地 Go 1.22.2 原生直编）。
+  - 已实装命令:
+    - `check`: 本地 DB 完整性、断路器、新鲜度核验（实测 29~37ms，比 Python 快 400+ 倍）。
+    - `account`: 零私钥并发扫全 11 个 DEX（**严格落实 T-25 契约**：永续 `accountValue <= 0` 时自动回落 `spotClearinghouseState` 现货 USDC 兜底，实测精准读取 $799.09 USDC）。
+    - `probe --symbol <S>`: 单标的穿透探针（本地 DB 键值 + 链上真实持仓与挂单双重视角）。
+    - `trades [--limit N]`: 最近平仓成交对账表与胜率指标汇总（实测 33ms）。
+  - 验收与回滚: 已通过独立复验，`deploy.py --dry-run` 0 断链，现货兜底逐比特吻合。
+
+- [x] `T-OPS-07` **Go 模块工程护栏、轻契约与顶层门禁接入 (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物:
+    1. `quant/scripts/code_check.py` 接入第 12 道门禁 `GO`（`go vet` + `go test` + `GOTOOLCHAIN=local go build`，实测 12/12 PASS）；
+    2. 制定并交付 `quant/docs/GO_OPS_CONTRACT.md`（STD-001 标准，定义只读红线、零私钥、T-25 统一账户兜底口径与退出码标准）；
+    3. 交付 `quant-go/README.md`（MOD-013）并完成 `quant/docs/INDEX.md` 正式双向登记。
+
+- [ ] `T-OPS-04` **极速并发代码发布与断链保护工具 (`xnlh-ctl deploy`)**
+  - owner: quant-team | status: todo
+  - 目标: 最快见效且保护关键路径，重构替代 520 行 Python `deploy.py`。
+  - 核心语义必须原样复制: 脏树拒绝、`CRON_MANAGED` 9 行保护、`--no-restart-real`、`scp -O`、代理双端口探测 (7897/10808)、MD5 前置校验、增量打包；
+  - 增强项: 补齐二进制自动留底 `.bak-<sha>`；
+  - 验收与接管方式: 计划级对账（Go 的 plan 与 Python plan 连续 diff 一致 N 次后才真跑上线）。
+
+- [ ] `T-OPS-02` **L2 订单簿深度与滑点穿透探针 (`xnlh-ctl liquidity`)**
+  - owner: quant-team | status: todo
+  - 目标: 替代零消费方工具 `quant/scripts/audit_hl_liquidity.py`，无生产风险。
+  - 范围: 并发抓取标的 L2 订单簿深度、买卖价差与冲击成本；
+  - 纪律约束: 遵循 HL 官方 1200 请求/分速率预算，11 DEX × N 标的并发做节流保护。
+
+- [ ] `T-OPS-03` **本地 vs 云端影子状态与数据库比对 (`xnlh-ctl diff`)**
+  - owner: quant-team | status: todo
+  - 边界划定: 坚决不碰跨语言物理同源判官（`compare_rust_py.py` 必须留在 Python，避免 Go 成为第三个实现引发自指风险）；
+  - 范围: 聚焦于纯 DB 层数据对账（`shadow_state`、持仓快照批次、参数指纹、断路器），零私钥对比本地拉取库与云端库。
+
+- [ ] `T-OPS-05` **轻量无依赖单静态文件监控看板 (`xnlh-ctl serve`)**
+  - owner: quant-team | status: todo
+  - 目标: 淘汰内存占用 150MB、冷启动慢的 Python Flask 面板（`app.py`）。
+  - 范围: 内嵌 Web 静态资源（HTML/CSS/JS），启动轻量只读 HTTP API 服务（内存 < 10MB，冷启动 < 5ms）；
+  - 纪律约束: `wallpaper.mp4` 动态壁纸严禁内嵌（防止二进制膨胀），同步更新 systemd/preflight 服务依赖。
+
+- [ ] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ctl rotate`)**
+  - owner: quant-team | status: todo
+  - 风险与约束: 遵照 DEC-20260919-03，Go 版必须 100% 照搬 Python 的**门槛制语义**（GATES 阈值、连续命中次数、置信度折价），严禁降级为 Rust 的纯排名制；
+  - 数据管线前提: `run_daily` 的 3 分钟大头在数据管线（`rolling_eval`、`context_features`、`asset_scores`），需先完成管线移植，双轨比对连续 2 期 100% 吻合后方可切换。
+
+- [ ] `T-OPS-08` **云端 Python 存量服务清退与卸载实施**
+  - owner: quant-team | status: todo
+  - 范围: 梳理并终结云端 Python 遗留资产（常驻采集器 `market_collector.py`、云端 `healthcheck` 巡检段、`run_daily` 选池管线），待全量替换完成并平稳运行 14 天后，正式从云端卸载 Python 运行环境。
 
 ---
 

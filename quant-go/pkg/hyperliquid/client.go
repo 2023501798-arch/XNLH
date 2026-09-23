@@ -1,0 +1,389 @@
+package hyperliquid
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+)
+
+const (
+	APIBaseURL = "https://api.hyperliquid.xyz/info"
+)
+
+// KnownDEXs 已知活跃的 Builder DEX 列表
+var KnownDEXs = []string{"", "xyz", "flx", "vntl", "hyna", "km", "abcd", "cash", "para", "mkts", "io"}
+
+// Client 封装只读 Hyperliquid API 请求 (零私钥)
+type Client struct {
+	httpClient *http.Client
+	baseURL    string
+}
+
+// NewClient 创建只读客户端 (3秒超时)
+func NewClient() *Client {
+	return &Client{
+		httpClient: &http.Client{
+			Timeout: 4 * time.Second,
+		},
+		baseURL: APIBaseURL,
+	}
+}
+
+// OnchainPosition 表示链上实际持仓
+type OnchainPosition struct {
+	Symbol     string  `json:"symbol"`
+	DEX        string  `json:"dex"`
+	Size       float64 `json:"size"`
+	EntryPx    float64 `json:"entry_price"`
+	Unrealized float64 `json:"unrealized_pnl"`
+}
+
+// TriggerOrder 表示链上触发止损挂单
+type TriggerOrder struct {
+	Symbol           string  `json:"symbol"`
+	DEX              string  `json:"dex"`
+	OID              uint64  `json:"oid"`
+	Cloid            string  `json:"cloid"`
+	TriggerCondition string  `json:"trigger_condition"`
+	TriggerPx        float64 `json:"trigger_px"`
+	IsReduceOnly     bool    `json:"is_reduce_only"`
+}
+
+// AccountSummary 表示账户概览
+type AccountSummary struct {
+	AccountValue    float64           `json:"account_value"`
+	TotalMarginUsed float64           `json:"total_margin_used"`
+	Withdrawable    float64           `json:"withdrawable"`
+	BalanceSource   string            `json:"balance_source"`
+	Positions       []OnchainPosition `json:"positions"`
+	OpenOrders      []TriggerOrder    `json:"open_orders"`
+}
+
+// FetchAllPositions 并发扫描全 11 个 DEX，获取所有链上活跃持仓
+func (c *Client) FetchAllPositions(ctx context.Context, userAddress string) ([]OnchainPosition, error) {
+	if userAddress == "" {
+		return nil, fmt.Errorf("userAddress 不能为空")
+	}
+
+	type result struct {
+		dex       string
+		positions []OnchainPosition
+		err       error
+	}
+
+	resCh := make(chan result, len(KnownDEXs))
+	var wg sync.WaitGroup
+
+	for _, dex := range KnownDEXs {
+		wg.Add(1)
+		go func(d string) {
+			defer wg.Done()
+			pos, err := c.fetchPositionsForDEX(ctx, userAddress, d)
+			resCh <- result{dex: d, positions: pos, err: err}
+		}(dex)
+	}
+
+	wg.Wait()
+	close(resCh)
+
+	var allPos []OnchainPosition
+	for r := range resCh {
+		if r.err != nil {
+			continue // 容忍个别小 DEX 超时
+		}
+		allPos = append(allPos, r.positions...)
+	}
+	return allPos, nil
+}
+
+func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex string) ([]OnchainPosition, error) {
+	reqBody := map[string]interface{}{
+		"type": "clearinghouseState",
+		"user": userAddress,
+	}
+	if dex != "" {
+		reqBody["dex"] = dex
+	}
+
+	respBytes, err := c.post(ctx, reqBody)
+	if err != nil {
+		return nil, err
+	}
+
+	var parsed struct {
+		AssetPositions []struct {
+			Position struct {
+				Coin          string `json:"coin"`
+				Szi           string `json:"szi"`
+				EntryPx       string `json:"entryPx"`
+				UnrealizedPnl string `json:"unrealizedPnl"`
+			} `json:"position"`
+		} `json:"assetPositions"`
+	}
+
+	if err := json.Unmarshal(respBytes, &parsed); err != nil {
+		return nil, err
+	}
+
+	var list []OnchainPosition
+	for _, ap := range parsed.AssetPositions {
+		p := ap.Position
+		sz, _ := strconv.ParseFloat(p.Szi, 64)
+		if sz == 0 {
+			continue
+		}
+		entryPx, _ := strconv.ParseFloat(p.EntryPx, 64)
+		pnl, _ := strconv.ParseFloat(p.UnrealizedPnl, 64)
+		sym := normalizeCoin(p.Coin)
+		list = append(list, OnchainPosition{
+			Symbol:     sym,
+			DEX:        dex,
+			Size:       sz,
+			EntryPx:    entryPx,
+			Unrealized: pnl,
+		})
+	}
+	return list, nil
+}
+
+// FetchAllOpenTriggerOrders 并发扫描全 DEX 的未成交触发止损单
+func (c *Client) FetchAllOpenTriggerOrders(ctx context.Context, userAddress string) ([]TriggerOrder, error) {
+	if userAddress == "" {
+		return nil, fmt.Errorf("userAddress 不能为空")
+	}
+
+	type result struct {
+		dex    string
+		orders []TriggerOrder
+		err    error
+	}
+
+	resCh := make(chan result, len(KnownDEXs))
+	var wg sync.WaitGroup
+
+	for _, dex := range KnownDEXs {
+		wg.Add(1)
+		go func(d string) {
+			defer wg.Done()
+			ords, err := c.fetchOrdersForDEX(ctx, userAddress, d)
+			resCh <- result{dex: d, orders: ords, err: err}
+		}(dex)
+	}
+
+	wg.Wait()
+	close(resCh)
+
+	var allOrders []TriggerOrder
+	for r := range resCh {
+		if r.err != nil {
+			continue
+		}
+		allOrders = append(allOrders, r.orders...)
+	}
+	return allOrders, nil
+}
+
+func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string) ([]TriggerOrder, error) {
+	reqBody := map[string]interface{}{
+		"type": "frontendOpenOrders",
+		"user": userAddress,
+	}
+	if dex != "" {
+		reqBody["dex"] = dex
+	}
+
+	respBytes, err := c.post(ctx, reqBody)
+	if err != nil {
+		return nil, err
+	}
+
+	var rawOrders []struct {
+		Coin             string  `json:"coin"`
+		Oid              uint64  `json:"oid"`
+		Cloid            *string `json:"cloid"`
+		TriggerCondition string  `json:"triggerCondition"`
+		TriggerPx        string  `json:"triggerPx"`
+		ReduceOnly       bool    `json:"reduceOnly"`
+		OrderType        string  `json:"orderType"`
+	}
+
+	if err := json.Unmarshal(respBytes, &rawOrders); err != nil {
+		return nil, err
+	}
+
+	var list []TriggerOrder
+	for _, o := range rawOrders {
+		isTrigger := strings.Contains(o.TriggerCondition, "Price") || strings.Contains(strings.ToLower(o.OrderType), "stop")
+		if !isTrigger || !o.ReduceOnly {
+			continue
+		}
+		cloid := ""
+		if o.Cloid != nil {
+			cloid = *o.Cloid
+		}
+		trigPx, _ := strconv.ParseFloat(o.TriggerPx, 64)
+		sym := normalizeCoin(o.Coin)
+		list = append(list, TriggerOrder{
+			Symbol:           sym,
+			DEX:              dex,
+			OID:              o.Oid,
+			Cloid:            cloid,
+			TriggerCondition: o.TriggerCondition,
+			TriggerPx:        trigPx,
+			IsReduceOnly:     o.ReduceOnly,
+		})
+	}
+	return list, nil
+}
+
+// FetchAccountSummary 获取账户资产概览与持仓/挂单全貌
+func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*AccountSummary, error) {
+	if userAddress == "" {
+		return nil, fmt.Errorf("userAddress 不能为空")
+	}
+
+	type posRes struct {
+		pos []OnchainPosition
+		err error
+	}
+	type ordRes struct {
+		ords []TriggerOrder
+		err  error
+	}
+
+	posCh := make(chan posRes, 1)
+	ordCh := make(chan ordRes, 1)
+
+	go func() {
+		p, err := c.FetchAllPositions(ctx, userAddress)
+		posCh <- posRes{pos: p, err: err}
+	}()
+
+	go func() {
+		o, err := c.FetchAllOpenTriggerOrders(ctx, userAddress)
+		ordCh <- ordRes{ords: o, err: err}
+	}()
+
+	// 主 DEX clearinghouseState 获取权益数字
+	reqBody := map[string]interface{}{
+		"type": "clearinghouseState",
+		"user": userAddress,
+	}
+	respBytes, err := c.post(ctx, reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("查询主 DEX clearinghouseState 失败: %w", err)
+	}
+
+	var state struct {
+		MarginSummary struct {
+			AccountValue    string `json:"accountValue"`
+			TotalMarginUsed string `json:"totalMarginUsed"`
+		} `json:"marginSummary"`
+		Withdrawable string `json:"withdrawable"`
+	}
+	if err := json.Unmarshal(respBytes, &state); err != nil {
+		return nil, fmt.Errorf("解析 clearinghouseState 失败: %w", err)
+	}
+
+	pr := <-posCh
+	if pr.err != nil {
+		return nil, fmt.Errorf("获取全 DEX 持仓失败: %w", pr.err)
+	}
+
+	or := <-ordCh
+	if or.err != nil {
+		return nil, fmt.Errorf("获取全 DEX 订单失败: %w", or.err)
+	}
+
+	accVal, _ := strconv.ParseFloat(state.MarginSummary.AccountValue, 64)
+	marginUsed, _ := strconv.ParseFloat(state.MarginSummary.TotalMarginUsed, 64)
+	withdr, _ := strconv.ParseFloat(state.Withdrawable, 64)
+	source := "Perp Clearinghouse"
+
+	// T-25 契约: 针对 Unified Account (统一账户 / Portfolio Margin) 的现货清算所自动兜底
+	// 官方文档明示: "Under unified account or portfolio margin, spotClearinghouseState is the source of truth for trading account balance across spot and perps."
+	// 当主永续 accountValue 无法反映资金 (<= 0) 时，自动从 spotClearinghouseState 读取 USDC 现货/统一余额
+	if accVal <= 0.0 {
+		spotReq := map[string]interface{}{
+			"type": "spotClearinghouseState",
+			"user": userAddress,
+		}
+		spotBytes, errSpot := c.post(ctx, spotReq)
+		if errSpot == nil {
+			var spotState struct {
+				Balances []struct {
+					Coin  string `json:"coin"`
+					Total string `json:"total"`
+					Hold  string `json:"hold"`
+				} `json:"balances"`
+			}
+			if errUnmarshal := json.Unmarshal(spotBytes, &spotState); errUnmarshal == nil {
+				for _, b := range spotState.Balances {
+					if b.Coin == "USDC" {
+						tot, _ := strconv.ParseFloat(b.Total, 64)
+						hold, _ := strconv.ParseFloat(b.Hold, 64)
+						if tot > 0 {
+							accVal = tot
+							withdr = tot - hold
+							if withdr < 0 {
+								withdr = 0
+							}
+							source = "Spot USDC (Unified Account)"
+						}
+						break
+					}
+				}
+			}
+		}
+	}
+
+	return &AccountSummary{
+		AccountValue:    accVal,
+		TotalMarginUsed: marginUsed,
+		Withdrawable:    withdr,
+		BalanceSource:   source,
+		Positions:       pr.pos,
+		OpenOrders:      or.ords,
+	}, nil
+}
+
+func (c *Client) post(ctx context.Context, body interface{}) ([]byte, error) {
+	data, err := json.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+
+	req, err := http.NewRequestWithContext(ctx, "POST", c.baseURL, bytes.NewReader(data))
+	if err != nil {
+		return nil, err
+	}
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, err
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		b, _ := io.ReadAll(resp.Body)
+		return nil, fmt.Errorf("HL API HTTP %d: %s", resp.StatusCode, string(b))
+	}
+
+	return io.ReadAll(resp.Body)
+}
+
+func normalizeCoin(coin string) string {
+	parts := strings.Split(coin, ":")
+	if len(parts) > 1 {
+		return parts[1]
+	}
+	return coin
+}
