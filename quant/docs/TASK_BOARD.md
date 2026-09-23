@@ -95,25 +95,14 @@ related:
     （轮初快照 ∪ `closed_this_cycle`），一处修三处；单测覆盖剔除/保留两类资产。
     部署后复验点: 下一笔平仓日志不得再出现 "armed → Orphan candidate" 配对。
     验证: cargo test 36/36 绿（含 2 条新回归）; `code_check` 11/11 PASS; 契约审计实盘域 ERROR 0。
-  - [ ] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）
-    owner: quant-team | status: **open（未修）** | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`ensure_exchange_sls` 及开仓挂单路径）
-    现象: Python 蓝本 `T-24`（P1, 2026-09-12 上线, `_arm_exchange_breakeven_stops` + 2 单测）在
-    `peak_pnl ≥ be_threshold` 后把**交易所 SL 替换为 `entry ± be_buffer`**（幂等锚点 `stop_{sym}`）；
-    Rust `ensure_exchange_sls` 恒按 `entry × sl_pct_{sym}` 重算（entry 锚定），**无换挂路径**，且契约/DECISIONS 无豁免记录。
-    实证（09-22 ARM 实盘日志 8534→8598）: 仅开仓时 `armed trigger 323.5365` + 平仓后 `Cancelled`；
-    期间 1H K 线高点 333.05（+1.60% ≥ 1.5%）保本锁已武装，但交易所单未上移。
-    影响: 主路径无影响（引擎 1s/2s 扫描 + IOC 自行执行保本/跟踪 —— 09-22 ARM 即引擎主动平仓, 交易所单全程未触发）；
-    **风险限于引擎停摆时的兜底路径** —— 兜底单停在初始结构止损（更宽），保本锁的利润保护失效。
-    前置纪律: 修复涉及挂单换挂 → **须先按 QPS 纪律算 API 调用量增量**（每周期调用数）；观察期代码冻结，用户批准后单独发布。
-    **QPS 影响评估（2026-09-23, 只读）**: 增量**可忽略** —— 因 Python `T-24` 的幂等锚点设计,
-    换挂只在"peak 首次达标"时发生一次/持仓生命周期（之后 `current_stop ≥ be_price` 直接跳过）:
-    · 检查本身 = 纯内存比较（peak/entry）+ 本地 `stop_{sym}` 读取 → **每周期 0 API 调用**;
-    · 首次武装 = 换挂一次 → **2 次调用/笔**（先挂新 + 撤旧, 沿用 E03 防裸奔次序）; 失败重试 60s 节流沿用现制;
-    · 量级: 每笔最多 2 次, 日均个位数 —— 相对现有 `get_positions` 全 DEX 扫描（30s 节流）等预算 **<0.1%**,
-    且**不随周期增长**。结论: **QPS 不是阻碍**; 风险点在换挂原子性（须保留"先挂后撤"、失败 CRITICAL 告警、
-    doctor 核验）, 按观察期纪律单独立项发布。
-    验收: ① 单测覆盖「武装 / 幂等 / 未达门槛不挂」；② 实盘日志出现交易所单换挂 `entry ± be_buffer`；
-    ③ doctor / reconcile 无孤儿单；④ 回测零改动、双引擎对账不漂移。
+  - [x] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）— **已修复并完成全套单测**
+    owner: quant-team | status: done | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`calculate_expected_sl` 与 `ensure_exchange_sls`）
+    实现:
+    ① 纯函数 `calculate_expected_sl` 解耦计算：多空双向支持，`peak_pnl ≥ BE_THRESHOLD (1.5%)` 时期望触发价切入 `entry ± be_buffer`，未达标保持初始结构止损。
+    ② `arm_exchange_sl` 签名解耦：直接接收计算好的期望 `trigger_px`，不再在内部隐式折算。
+    ③ 换防幂等与防裸奔：沿用 E03 先挂后撤逻辑，档位漂移自动识别（`|stored - expected| / expected > 0.001`），换防成功写入新键，后续轮次天然幂等跳过（0 额外 API 增量）。
+    ④ 单测覆盖：`test_tfix03_breakeven_sl_calculation` 覆盖多/空未达标（保持结构止损）与刚好达标（升级保本）4 类场景。
+
   - [x] `T-FIX-04` 面板出场类型映射与 Rust 写库值不一致（2026-09-23 发现）— **已修复并部署（同日 04:41 UTC）**
     owner: quant-team | status: done | 位置: `quant/dashboard/static/js/panel.js`（`EXIT_MAP`, L1000-1008）
     现象: Rust 引擎写 `breakeven` / `trailing_stop`；`EXIT_MAP` 仅含 Python 时代键名

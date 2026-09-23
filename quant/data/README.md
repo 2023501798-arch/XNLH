@@ -55,15 +55,20 @@ related:
 
 | 文件 | 体积 | 内容 | 说明 |
 |:---|--:|:---|:---|
-| `archive/binance_tradifi.db` | 253 MB | 币安历史全量 (15m/1h/1d 各表) | 2026-09-14 分库迁出, 仅离线研究参考 |
-| `data/backup/trading_log_binance_final_20260912.db` | 16 MB | 割接日币安账本终版快照 | 溯源用 |
+| ~~`archive/binance_tradifi.db`~~ | — | 币安历史全量 (15m/1h/1d 各表) | ⚠ **2026-09-21 实测：本机不存在**（`archive/` 总占用仅 7.7 MB，253 MB 库不可能在其中）。2026-09-14 分库迁出的该文件已不在磁盘、也未入 git → **视为已丢失**，勿再作为离线研究数据源引用 |
+| ~~`data/backup/trading_log_binance_final_20260912.db`~~ | — | 割接日币安账本终版快照 | ⚠ **实际位置已变**：`data/backup/` 本机为**空目录**；该快照实存于 **`archive/data_backup/trading_log_binance_final_20260912.db.gz`（2.7 MB，gzip）**，同目录另有 `universe.db.bak_20260912`（3.1 MB） |
 
 ### 原始采集目录 (非 DB; `.jsonl.gz` 按 标的/小时 分片)
 
-| 目录 | 体积 | 内容 | 写入方 | 消费者 | TTL |
+> **2026-09-21 实测：下表描述的体积/路径是「云端」布局，本机一个都不成立。**
+> `data/market_data/`、`data/trades/`、`quant/data/market_summary.db` 在本地开发机**均不存在**；
+> 现役 L2 分片只有一份，在 **`quant/research/hanging_garden/data/l2_market/`（110 MB / 8 标的 / 09-13→09-18）**，
+> 且其 `l2_clean/` Parquet 产物层已空（详见 `quant/research/hanging_garden/L2_DATA_DICT.md` 现状块）。
+
+| 目录 | 体积（云端，本机实测=0） | 内容 | 写入方 | 消费者 | TTL |
 |:---|--:|:---|:---|:---|:---|
-| `data/market_data/` | 398 MB (3640 片) | L2 盘口深度 (5s 快照 · 5 档) | `xnlh-market-collector` (systemd) | 本地 `sync_market_data.py` → 本地 `market_summary.db` | 14 天 |
-| `data/trades/` | 218 MB (2020 片) | 逐笔成交流 (公开 WS) | 同上 (同一进程) | 研究脚本 (`probe_trades.py`) | 14 天 |
+| 云端 `/opt/xnlh/data/market_data/` | 398 MB (3640 片) | L2 盘口深度 (5s 快照 · 5 档) | `xnlh-market-collector` (systemd) | `sync_market_data.py` rsync → **本地 `quant/data/market_data/`** → 聚合 `quant/data/market_summary.db`（**两者本机均未生成**） | 14 天 |
+| 同上 | 218 MB (2020 片) | 逐笔成交流 (公开 WS) | 同上 (同一进程) | 研究脚本 (`probe_trades.py`) | 14 天 |
 
 > **写入方共四个**: `xnlh-real` · `xnlh-ops` · `run_daily` · `xnlh-market-collector`；其余全部只读。总占用 ~1.4G / 40G。
 > 本地开发机的 `quant/data/*.db` 为软链桥接或本地工具库 (`market_summary.db` 等), 数据真源在根级 `data/`。

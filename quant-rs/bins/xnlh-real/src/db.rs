@@ -174,6 +174,7 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
         k_peak(sym),
         k_entry_time(sym),
         k_entry_px(sym),
+        k_sl_pct(sym),
         k_pending_fill(sym),
     ] {
         delete_shadow_key(conn, &k)?;

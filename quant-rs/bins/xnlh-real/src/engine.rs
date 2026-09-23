@@ -1029,8 +1029,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let _ = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct);
             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
             let sl_armed = self
-                .arm_exchange_sl(sym, sl_dir, entry_fill_px, actual_fill_sz, sl_pct, now)
+                .arm_exchange_sl(sym, sl_dir, sl_px, actual_fill_sz, now)
                 .await;
+
 
             // 面向人的中文推送 (不暴露因子代号/内部码); 如实披露挂单状态
             self.alert
@@ -1083,15 +1084,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         &self,
         sym: &str,
         direction: i32,
-        entry_px: f64,
+        trigger_px_val: f64,
         qty: f64,
-        sl_pct: f64,
         now: DateTime<Utc>,
     ) -> bool {
-        let trigger_px = match Price::new(sl_trigger_price(entry_px, direction, sl_pct)) {
+        let trigger_px = match Price::new(trigger_px_val) {
             Some(p) => p,
             None => {
-                eprintln!("[SL-Guard] Invalid trigger price for {} (entry {:.4}); skip arming", sym, entry_px);
+                eprintln!("[SL-Guard] Invalid trigger price for {} ({:.4}); skip arming", sym, trigger_px_val);
                 return false;
             }
         };
@@ -1241,19 +1241,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             let Some(entry_px) = pos.entry_price else { continue };
             let direction = if pos.size > 0.0 { 1 } else { -1 };
+            let entry_f64 = entry_px.as_f64();
+            // T-FIX-03 (Plan C 保本锁上链): 读取已持久化的 peak (棘轮极值), 未记录时回退 entry_px
+            let peak_f64 = get_shadow_float(&self.conn, &k_peak(sym))
+                .filter(|p| p.is_finite() && *p > 0.0)
+                .unwrap_or(entry_f64);
+
             // T-75: 复用建仓时落库的止损百分比, 保证换防与建仓同口径。
             // 旧仓(无该键)回退 FIXED_SL, 与修复前行为一致。
             let sl_pct = get_shadow_float(&self.conn, &db::k_sl_pct(sym))
                 .filter(|p| p.is_finite() && *p > 0.0)
                 .unwrap_or(FIXED_SL);
-            let expected = sl_trigger_price(entry_px.as_f64(), direction, sl_pct);
+
+            let (expected, is_be) = calculate_expected_sl(entry_f64, direction, peak_f64, sl_pct);
             let stored_cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
             let stored_px = get_shadow_float(&self.conn, &k_sl_px(sym));
 
             let needs_arm = match (&stored_cloid, stored_px) {
                 (None, _) => true,                                  // 无触发单 (重启/挂设失败)
                 (Some(_), None) => true,                            // 状态不完整
-                (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001, // 档位漂移 (旧仓残单)
+                (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001, // 档位漂移 (旧仓残单 / 保本升级)
             };
             if !needs_arm {
                 continue;
@@ -1266,9 +1273,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             self.sl_armed_at.insert(sym.to_string(), now);
 
+            if is_be {
+                println!(
+                    "[SL-Guard] Upgrading exchange SL to breakeven for {} (peak: {:.4}, entry: {:.4} -> be_sl: {:.4})",
+                    sym, peak_f64, entry_f64, expected
+                );
+            }
+
             // 换防 (档位漂移): 先挂新 (arm_exchange_sl 写入新键) → 再撤旧 — E03 先挂后撤
             let old_cloid = stored_cloid;
-            self.arm_exchange_sl(sym, direction, entry_px.as_f64(), pos.size.abs(), sl_pct, now).await;
+            self.arm_exchange_sl(sym, direction, expected, pos.size.abs(), now).await;
             if let Some(old) = old_cloid {
                 if old != "DRY_RUN" {
                     if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
@@ -1520,6 +1534,39 @@ fn sl_trigger_price(entry_px: f64, direction: i32, sl_pct: f64) -> f64 {
         entry_px * (1.0 + sl_pct)
     }
 }
+
+/// 计算保本止损触发价 (Plan C: entry ± be_buffer)。
+/// 多头: entry * (1 + BE_BUFFER); 空头: entry * (1 - BE_BUFFER)。
+pub fn be_trigger_price(entry_px: f64, direction: i32) -> f64 {
+    if direction == 1 {
+        entry_px * (1.0 + BE_BUFFER)
+    } else {
+        entry_px * (1.0 - BE_BUFFER)
+    }
+}
+
+/// 计算当前持仓期望的交易所 SL 触发价 (支持 T-FIX-03 Plan C 保本止损上链)。
+/// 返回 (expected_trigger_px, is_breakeven)。
+/// - peak 浮盈率 >= BE_THRESHOLD (1.5%): 切换保本触发价 (entry ± be_buffer)
+/// - 未达到保本门槛: 保持初始结构止损价
+pub fn calculate_expected_sl(
+    entry_px: f64,
+    direction: i32,
+    peak_px: f64,
+    sl_pct: f64,
+) -> (f64, bool) {
+    let peak_pnl = if direction == 1 {
+        (peak_px - entry_px) / entry_px
+    } else {
+        (entry_px - peak_px) / entry_px
+    };
+    if peak_pnl >= BE_THRESHOLD {
+        (be_trigger_price(entry_px, direction), true)
+    } else {
+        (sl_trigger_price(entry_px, direction, sl_pct), false)
+    }
+}
+
 
 /// 由信号结构止损绝对价换算出"更紧者"百分比, 对齐 Python engine.py:1263。
 /// - 无结构止损 / 价格非法 → 回退 FIXED_SL
@@ -2137,4 +2184,32 @@ mod tests {
         let left: Vec<&str> = positions.iter().map(|p| p.symbol.as_str()).collect();
         assert_eq!(left, vec!["NBIS"], "同周期平仓 + WS 轨平仓都剔除, 未平仓保留");
     }
+
+    // T-FIX-03: Plan C 保本止损上链计算 (peak_pnl >= 1.5% 时升级为 entry ± be_buffer)
+    #[test]
+    fn test_tfix03_breakeven_sl_calculation() {
+        let entry = 100.0;
+        let sl_pct = 0.03; // 3%
+
+        // 1. 多头未达保本门槛 (浮盈 1.0% < 1.5%): 保持初始结构止损
+        let (sl_long_sub, is_be) = calculate_expected_sl(entry, 1, 101.0, sl_pct);
+        assert!(!is_be);
+        assert!((sl_long_sub - 97.0).abs() < 1e-6);
+
+        // 2. 多头刚好达标保本门槛 (浮盈 1.5%): 升级为 entry * (1 + 0.002) = 100.2
+        let (sl_long_be, is_be) = calculate_expected_sl(entry, 1, 101.5, sl_pct);
+        assert!(is_be);
+        assert!((sl_long_be - 100.2).abs() < 1e-6);
+
+        // 3. 空头未达保本门槛 (浮盈 1.0% < 1.5%, 最优价 99.0): 保持初始结构止损 103.0
+        let (sl_short_sub, is_be) = calculate_expected_sl(entry, -1, 99.0, sl_pct);
+        assert!(!is_be);
+        assert!((sl_short_sub - 103.0).abs() < 1e-6);
+
+        // 4. 空头达标保本门槛 (浮盈 1.5%, 最优价 98.5): 升级为 entry * (1 - 0.002) = 99.8
+        let (sl_short_be, is_be) = calculate_expected_sl(entry, -1, 98.5, sl_pct);
+        assert!(is_be);
+        assert!((sl_short_be - 99.8).abs() < 1e-6);
+    }
 }
+

@@ -86,7 +86,6 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     # 2026-09-21: 面板 (app.py:1100 `from data.market_calendar import MarketCalendar`) 与
     # audit_hl_liquidity.py 的真实依赖 —— 此前从未入清单, 云端副本长期无人维护 (漂移风险)
     ('quant/data/market_calendar.py',    'quant/data/'),
-    ('quant/data/hl_liquid_whitelist.json', 'quant/data/'),
     ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
     # 2026-08-29: deploy.py 自同步 — 此前不在自身清单, 云端副本漂移
     # (c646f76 本地加 static 清单后 PARITY 门禁恒红), 上传中覆盖远端副本无害
