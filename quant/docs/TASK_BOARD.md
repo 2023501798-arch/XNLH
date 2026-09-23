@@ -114,14 +114,13 @@ related:
     5. **实测闭环**: 本地端口实测 HTML 挂载 200 OK、`/api/equity`、`/api/trade_stats`、`/api/system_status` 核心数据精准响应。
   - 验收证据: 单元测试 4 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
-- [ ] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ctl rotate`)**
-  - owner: quant-team | status: todo
-  - 风险与约束: 遵照 DEC-20260919-03，Go 版必须 100% 照搬 Python 的**门槛制语义**（GATES 阈值、连续命中次数、置信度折价），严禁降级为 Rust 的纯排名制；
-  - 数据管线前提: `run_daily` 的 3 分钟大头在数据管线（`rolling_eval`、`context_features`、`asset_scores`），需先完成管线移植，双轨比对连续 2 期 100% 吻合后方可切换。
+- [-] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ctl rotate`) (已正式搁置 / DEC-20260919-03)**
+  - owner: quant-team | status: deferred (2026-09-23)
+  - 搁置原因: 依据 DEC-20260919-03，选股为低频（每周二一次）离线研究与特征挖掘管线（2000+行 Python 代码），不介入秒级撮合。Rust 侧已具备热装载能力，Go 重复实现不仅工程沉重且易重蹈门槛/置信度折价不匹配踩坑，故决定永久留在 Python 侧，不再用 Go 移植。
 
-- [ ] `T-OPS-08` **云端 Python 存量服务清退与卸载实施**
-  - owner: quant-team | status: todo
-  - 范围: 梳理并终结云端 Python 遗留资产（常驻采集器 `market_collector.py`、云端 `healthcheck` 巡检段、`run_daily` 选池管线），待全量替换完成并平稳运行 14 天后，正式从云端卸载 Python 运行环境。
+- [ ] `T-OPS-08` **云端 Python 存量服务清退与卸载实施 (本地打磨验证中 / 暂缓上云)**
+  - owner: quant-team | status: pending_local_validation (2026-09-23)
+  - 策略决策: 鉴于系统稳定性最高红线，新交付的 `xnlh-ctl serve` 与外测运维工具链先在本地环境充分打磨、压测与接口演进，暂不急于推云端替换 `xnlh-dashboard.service`；待本地观测完全稳健后再行实施。
 
 - [x] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`) (已交付 / 2026-09-23 验毕)**
   - owner: quant-team | status: done (2026-09-23)

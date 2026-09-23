@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"time"
 
 	"xnlh/ops/pkg/config"
@@ -526,6 +527,20 @@ func runServeCmd(args []string, stdout, stderr io.Writer) int {
 	noAuth := fs.Bool("no-auth", false, "禁用 Basic Auth 登录认证")
 	if err := fs.Parse(args); err != nil {
 		return 1
+	}
+
+	portSpecified := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "port" {
+			portSpecified = true
+		}
+	})
+	if !portSpecified {
+		if envPort := os.Getenv("DASHBOARD_PORT"); envPort != "" {
+			if p, err := strconv.Atoi(envPort); err == nil && p > 0 {
+				*port = p
+			}
+		}
 	}
 
 	cfg, err := config.LoadConfig()
