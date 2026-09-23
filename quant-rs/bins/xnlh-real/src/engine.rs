@@ -2214,17 +2214,20 @@ mod tests {
 
     // T-FIX-03: 保本锁上链 —— 行为测试 (换挂 / 幂等)
 
+    /// 测试库路径: 进程号 + 进程内原子计数 (不用时间戳 —— 契约 C-08 禁止时间参与业务键)
+    fn tfix03_test_db_path() -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        std::env::temp_dir().join(format!("xnlh_tfix03_{}_{}.db", std::process::id(), n))
+    }
+
     /// 组装可跑的测试引擎: 临时文件库 (db::open_db 建 schema) + NullBroker (place_order 恒 Filled) +
     /// dry_run=false —— 从而 arm_exchange_sl 走真实"写键 + sl_armed 事件"路径, 可断言"挂了几次"。
     async fn tfix03_test_engine() -> (
         RealTradingEngine<hl_client::NullBroker, signal_builder::BreakoutFactor, crate::pool::SqliteUniversePool>,
         std::path::PathBuf,
     ) {
-        let path = std::env::temp_dir().join(format!(
-            "xnlh_tfix03_{}_{}.db",
-            std::process::id(),
-            Utc::now().timestamp_nanos_opt().unwrap_or(0)
-        ));
+        let path = tfix03_test_db_path();
         let conn = db::open_db(&path).unwrap();
         let cfg = AppConfig {
             data_dir: std::path::PathBuf::from("."),
