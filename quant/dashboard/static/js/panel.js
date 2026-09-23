@@ -1000,8 +1000,8 @@ function renderEquity() {
 const EXIT_MAP = {
   stop_loss: 'SL', fixed_sl: 'SL',
   take_profit: 'TP',
-  trailing_sl: 'TRL',
-  breakeven_sl: 'BE',
+  trailing_sl: 'TRL', trailing_stop: 'TRL',
+  breakeven_sl: 'BE', breakeven: 'BE',
   timeout: 'TMO', eod: 'EOD',
   signal: 'SIG', reversal_signal: 'SIG',
   risk_stop: 'RISK', alpha_decay: 'DEC'
