@@ -2211,5 +2211,134 @@ mod tests {
         assert!(is_be);
         assert!((sl_short_be - 99.8).abs() < 1e-6);
     }
+
+    // T-FIX-03: 保本锁上链 —— 行为测试 (换挂 / 幂等)
+
+    /// 组装可跑的测试引擎: 临时文件库 (db::open_db 建 schema) + NullBroker (place_order 恒 Filled) +
+    /// dry_run=false —— 从而 arm_exchange_sl 走真实"写键 + sl_armed 事件"路径, 可断言"挂了几次"。
+    async fn tfix03_test_engine() -> (
+        RealTradingEngine<hl_client::NullBroker, signal_builder::BreakoutFactor, crate::pool::SqliteUniversePool>,
+        std::path::PathBuf,
+    ) {
+        let path = std::env::temp_dir().join(format!(
+            "xnlh_tfix03_{}_{}.db",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let engine = RealTradingEngine::new(
+            Arc::new(hl_client::NullBroker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+        (engine, path)
+    }
+
+    fn tfix03_long_position(sym: &str) -> HlPosition {
+        HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.0,
+            entry_price: Some(Price::new(100.0).unwrap()),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 0.0,
+            max_leverage: 2,
+        }
+    }
+
+    fn sl_armed_count(conn: &Connection, sym: &str) -> i64 {
+        conn.query_row(
+            "SELECT count(*) FROM event_log WHERE event_type='sl_armed' AND symbol=?1",
+            [sym],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    #[tokio::test]
+    async fn test_tfix03_breakeven_upgrade_rehangs_exchange_sl() {
+        // 达标换挂: peak 浮盈 +1.6% (≥ 1.5%) → 交易所 SL 触发价由结构止损 (entry×0.97=97.0)
+        // 换挂到保本 (entry×1.002=100.2); 走 E03 先挂后撤 —— 旧 cloid 被真实新单替换而非复用。
+        let (mut engine, path) = tfix03_test_engine().await;
+        let sym = "ARM";
+        let old_cloid = "11111111111111111111111111111111";
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 101.6).unwrap();
+
+        engine
+            .ensure_exchange_sls(&[tfix03_long_position(sym)], &HashSet::new(), Utc::now())
+            .await;
+
+        let px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
+        assert!((px - 100.2).abs() < 1e-9, "交易所 SL 应换挂到保本价 100.2, 实际 {px}");
+        assert_ne!(
+            get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
+            old_cloid,
+            "换挂应生成新 cloid (先挂新单), 而非复用旧单"
+        );
+        assert_eq!(sl_armed_count(&engine.conn, sym), 1, "换挂应恰好产生一次 sl_armed 事件");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tfix03_breakeven_upgrade_is_idempotent() {
+        // 幂等: 已武装态 (落库 sl_px == 期望保本价) → 后续周期不再换挂; 即使已超出 60s 节流窗
+        // (证明幂等由"档位无漂移"保证, 而非被节流掩盖)。
+        let (mut engine, path) = tfix03_test_engine().await;
+        let sym = "ARM";
+        let armed_cloid = "22222222222222222222222222222222";
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 100.2).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), armed_cloid).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 101.6).unwrap();
+
+        let t0 = Utc::now();
+        engine
+            .ensure_exchange_sls(&[tfix03_long_position(sym)], &HashSet::new(), t0)
+            .await;
+        engine
+            .ensure_exchange_sls(
+                &[tfix03_long_position(sym)],
+                &HashSet::new(),
+                t0 + chrono::Duration::seconds(120),
+            )
+            .await;
+
+        assert!(engine.sl_armed_at.is_empty(), "档位无漂移不应进入挂设路径 (幂等)");
+        assert_eq!(sl_armed_count(&engine.conn, sym), 0, "已武装态不得重复挂单");
+        assert_eq!(
+            get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
+            armed_cloid,
+            "已武装态的 cloid 不得被替换"
+        );
+        let px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
+        assert!((px - 100.2).abs() < 1e-9);
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
 }
 
