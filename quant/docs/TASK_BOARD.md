@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-23 04:42 UTC (T-FIX-04 修复上云 + T-FIX-03 QPS 影响评估落地)
+> **最后刷新**: 2026-09-23 06:10 UTC (T-FIX-03 行为单测补齐 — 验收方补测, cargo 39 tests 全绿)
 
 
 ---
@@ -95,13 +95,18 @@ related:
     （轮初快照 ∪ `closed_this_cycle`），一处修三处；单测覆盖剔除/保留两类资产。
     部署后复验点: 下一笔平仓日志不得再出现 "armed → Orphan candidate" 配对。
     验证: cargo test 36/36 绿（含 2 条新回归）; `code_check` 11/11 PASS; 契约审计实盘域 ERROR 0。
-  - [x] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）— **已修复并完成全套单测**
-    owner: quant-team | status: done | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`calculate_expected_sl` 与 `ensure_exchange_sls`）
+  - [x] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）— **已修复 + 单测补齐（未部署）**
+    owner: quant-team | status: done（实现，`08569a3`）｜部署: ⏸ 未部署 | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`calculate_expected_sl` 与 `ensure_exchange_sls`）
     实现:
     ① 纯函数 `calculate_expected_sl` 解耦计算：多空双向支持，`peak_pnl ≥ BE_THRESHOLD (1.5%)` 时期望触发价切入 `entry ± be_buffer`，未达标保持初始结构止损。
     ② `arm_exchange_sl` 签名解耦：直接接收计算好的期望 `trigger_px`，不再在内部隐式折算。
     ③ 换防幂等与防裸奔：沿用 E03 先挂后撤逻辑，档位漂移自动识别（`|stored - expected| / expected > 0.001`），换防成功写入新键，后续轮次天然幂等跳过（0 额外 API 增量）。
-    ④ 单测覆盖：`test_tfix03_breakeven_sl_calculation` 覆盖多/空未达标（保持结构止损）与刚好达标（升级保本）4 类场景。
+    ④ 单测覆盖：`test_tfix03_breakeven_sl_calculation`（纯函数 4 例，实现方）+ **验收方补 2 条行为测试 (2026-09-23)**：
+    `test_tfix03_breakeven_upgrade_rehangs_exchange_sl`（达标 → 触发价换挂 100.2 + 新 cloid + 恰 1 次 `sl_armed` 事件）
+    与 `test_tfix03_breakeven_upgrade_is_idempotent`（已武装态跨 120s 节流窗仍 0 次挂单、cloid/触发价不变 —— 幂等由"无漂移"保证而非节流掩盖）。
+    证据: `cargo test -p xnlh-real` → **39 passed / 0 failed**（原 37 + 2）。
+    待办: ① **部署**（`BE_THRESHOLD/BE_BUFFER` 已入参数指纹清单 → C-09 哈希变更，须按部署纪律同步）；
+    ② 部署后验板面验收 ②（实盘日志出现 `Upgrading exchange SL to breakeven` + 换挂 `entry±be_buffer`）与 ③（doctor/reconcile 无孤儿单）。
 
   - [x] `T-FIX-04` 面板出场类型映射与 Rust 写库值不一致（2026-09-23 发现）— **已修复并部署（同日 04:41 UTC）**
     owner: quant-team | status: done | 位置: `quant/dashboard/static/js/panel.js`（`EXIT_MAP`, L1000-1008）
