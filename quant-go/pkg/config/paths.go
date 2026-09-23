@@ -13,10 +13,12 @@ type Config struct {
 	DataDir        string
 	TradingDBPath  string
 	AlphaOSDBPath  string
+	ProjectRoot    string
 }
 
 // LoadConfig 自动解析配置与路径
 func LoadConfig() (*Config, error) {
+	projectRoot := resolveProjectRoot()
 	dataDir := resolveDataDir()
 	tradingDB := filepath.Join(dataDir, "trading_log.db")
 	alphaOSDB := filepath.Join(dataDir, "alpha_os.db")
@@ -35,6 +37,7 @@ func LoadConfig() (*Config, error) {
 		DataDir:        dataDir,
 		TradingDBPath:  tradingDB,
 		AlphaOSDBPath:  alphaOSDB,
+		ProjectRoot:    projectRoot,
 	}, nil
 }
 
@@ -110,4 +113,26 @@ func readEnvKey(filePath, key string) string {
 		}
 	}
 	return ""
+}
+
+func resolveProjectRoot() string {
+	if root := os.Getenv("XNLH_PROJECT_ROOT"); root != "" {
+		return root
+	}
+	wd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	curr := wd
+	for i := 0; i < 6; i++ {
+		if fi, err := os.Stat(filepath.Join(curr, "quant")); err == nil && fi.IsDir() {
+			return curr
+		}
+		parent := filepath.Dir(curr)
+		if parent == curr {
+			break
+		}
+		curr = parent
+	}
+	return wd
 }

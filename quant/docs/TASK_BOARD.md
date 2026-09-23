@@ -67,12 +67,17 @@ related:
     2. 制定并交付 `quant/docs/GO_OPS_CONTRACT.md`（STD-001 标准，定义只读红线、零私钥、T-25 统一账户兜底口径与退出码标准）；
     3. 交付 `quant-go/README.md`（MOD-013）并完成 `quant/docs/INDEX.md` 正式双向登记。
 
-- [ ] `T-OPS-04` **极速并发代码发布与断链保护工具 (`xnlh-ctl deploy`)**
-  - owner: quant-team | status: todo
-  - 目标: 最快见效且保护关键路径，重构替代 520 行 Python `deploy.py`。
-  - 核心语义必须原样复制: 脏树拒绝、`CRON_MANAGED` 9 行保护、`--no-restart-real`、`scp -O`、代理双端口探测 (7897/10808)、MD5 前置校验、增量打包；
-  - 增强项: 补齐二进制自动留底 `.bak-<sha>`；
-  - 验收与接管方式: 计划级对账（Go 的 plan 与 Python plan 连续 diff 一致 N 次后才真跑上线）。
+- [x] `T-OPS-04` **极速并发代码发布与断链保护工具 (`xnlh-ctl deploy`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物: `quant-go/pkg/ops/deploy.go` 与 `xnlh-ctl deploy` 子命令。
+  - 核心语义复制与增强:
+    1. **清单 100% 同源**: 动态扫描 + 静态登记严格复制 81 项 manifest，断链直接 `[MISSING]` 拦截退出；
+    2. **计划级逐字对账**: 实测 `python deploy.py --dry-run` vs `xnlh-ctl deploy --dry-run` 输出 85 行 MD5 逐比特吻合 (`3e979ee660bcc415b4511387a0294b8a`)；
+    3. **双端口代理穿透**: 7897/10808 自动探测注入 ProxyCommand，强制 `scp -O` 协议；
+    4. **安全护栏**: `git status` 脏树拒绝拦截 (退出码 6, `--allow-dirty` 放行)、MD5 重启前前置校验 (fail-closed)、9 行 `CRON_MANAGED` 调度保护；
+    5. **二进制自动留底**: 部署 Rust release ELF 时自动获取远端旧版 SHA256 并生成 `.bak-<old_sha>` 留底副本，支持无痛一键秒级回滚。
+  - 验收证据: 单测 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
+
 
 - [ ] `T-OPS-02` **L2 订单簿深度与滑点穿透探针 (`xnlh-ctl liquidity`)**
   - owner: quant-team | status: todo

@@ -31,6 +31,8 @@ func main() {
 		runProbeCmd(args)
 	case "trades":
 		runTradesCmd(args)
+	case "deploy":
+		runDeployCmd(args)
 	case "version", "-v", "--version":
 		fmt.Printf("xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 	case "help", "-h", "--help":
@@ -61,6 +63,13 @@ func printUsage() {
   trades              最近平仓成交与对账快照 (替代 compare_trades.py, < 15ms)
     --limit <N>       查询条数 (默认 15)
     --json            以 JSON 格式输出成交记录
+  deploy              极速并发代码发布与断链保护工具 (替代 deploy.py)
+    --dry-run         仅打印发布计划与 MD5 预估，不上传执行
+    --binary          同步发布本地编译好的 Rust release 二进制并执行 .bak-<sha> 自动留底
+    --no-restart-real 割接过渡模式：仅重启 dashboard 等周边，不重启实盘引擎 xnlh-real
+    --no-restart      跳过所有服务重启
+    --install-cron    安装/校验远端受管 Crontab (9 行保护)
+    --allow-dirty     放行本地未提交改动 (默认拒绝脏树)
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -166,4 +175,41 @@ func runTradesCmd(args []string) {
 		fmt.Fprintf(os.Stderr, "对账查询异常: %v\n", err)
 		os.Exit(1)
 	}
+}
+
+func runDeployCmd(args []string) {
+	fs := flag.NewFlagSet("deploy", flag.ExitOnError)
+	dryRun := fs.Bool("dry-run", false, "仅打印发布计划与 MD5 预估，不执行实际上传")
+	binary := fs.Bool("binary", false, "同步发布本地编译好的 Rust 二进制并进行自动留底")
+	noRestartReal := fs.Bool("no-restart-real", false, "不重启实盘服务 xnlh-real")
+	noRestart := fs.Bool("no-restart", false, "不重启任何服务")
+	installCron := fs.Bool("install-cron", false, "检查并更新远端 crontab 调度任务")
+	allowDirty := fs.Bool("allow-dirty", false, "放行本地未提交改动 (默认拒绝脏树)")
+
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	opts := ops.DeployOptions{
+		DryRun:        *dryRun,
+		Binary:        *binary,
+		NoRestartReal: *noRestartReal,
+		NoRestart:     *noRestart,
+		InstallCron:   *installCron,
+		AllowDirty:    *allowDirty,
+	}
+
+	exitCode, err := ops.RunDeploy(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "部署执行异常: %v\n", err)
+		os.Exit(exitCode)
+	}
+	os.Exit(exitCode)
 }
