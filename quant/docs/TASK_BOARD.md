@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-23 06:10 UTC (T-FIX-03 行为单测补齐 — 验收方补测, cargo 39 tests 全绿)
+> **最后刷新**: 2026-09-23 06:21 UTC (T-FIX-03 已部署上云 — sha256 cd7d4c0c / 验收 ③ 通过, ② 待首个达标持仓)
 
 
 ---
@@ -95,8 +95,8 @@ related:
     （轮初快照 ∪ `closed_this_cycle`），一处修三处；单测覆盖剔除/保留两类资产。
     部署后复验点: 下一笔平仓日志不得再出现 "armed → Orphan candidate" 配对。
     验证: cargo test 36/36 绿（含 2 条新回归）; `code_check` 11/11 PASS; 契约审计实盘域 ERROR 0。
-  - [x] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）— **已修复 + 单测补齐（未部署）**
-    owner: quant-team | status: done（实现，`08569a3`）｜部署: ⏸ 未部署 | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`calculate_expected_sl` 与 `ensure_exchange_sls`）
+  - [x] `T-FIX-03` Rust 侧缺「Plan C 保本锁上链」(Python `T-24` 移植遗漏)（2026-09-23 出场机制追查发现）— **已修复 + 单测补齐 + 已部署**
+    owner: quant-team | status: done | 部署: **2026-09-23 06:18 UTC（`xnlh-real` sha256 `cd7d4c0c…`，远端强一致）** | 位置: `quant-rs/bins/xnlh-real/src/engine.rs`（`calculate_expected_sl` 与 `ensure_exchange_sls`）
     实现:
     ① 纯函数 `calculate_expected_sl` 解耦计算：多空双向支持，`peak_pnl ≥ BE_THRESHOLD (1.5%)` 时期望触发价切入 `entry ± be_buffer`，未达标保持初始结构止损。
     ② `arm_exchange_sl` 签名解耦：直接接收计算好的期望 `trigger_px`，不再在内部隐式折算。
@@ -105,8 +105,12 @@ related:
     `test_tfix03_breakeven_upgrade_rehangs_exchange_sl`（达标 → 触发价换挂 100.2 + 新 cloid + 恰 1 次 `sl_armed` 事件）
     与 `test_tfix03_breakeven_upgrade_is_idempotent`（已武装态跨 120s 节流窗仍 0 次挂单、cloid/触发价不变 —— 幂等由"无漂移"保证而非节流掩盖）。
     证据: `cargo test -p xnlh-real` → **39 passed / 0 failed**（原 37 + 2）。
-    待办: ① **部署**（`BE_THRESHOLD/BE_BUFFER` 已入参数指纹清单 → C-09 哈希变更，须按部署纪律同步）；
-    ② 部署后验板面验收 ②（实盘日志出现 `Upgrading exchange SL to breakeven` + 换挂 `entry±be_buffer`）与 ③（doctor/reconcile 无孤儿单）。
+    部署与验收（2026-09-23）: 部署前守卫 = `quant-rs` 树干净 ✓ / **在途持仓 0** ✓；service `active`、
+    NRestarts=0；启动行 C-09 哈希 `bd92ed9d…` 与部署前一致（BE 常量**原已在指纹清单** → 哈希不变，
+    此前"哈希将变更"预判已实测更正）；**验收 ③ ✅**（`doctor` 0 问题 + `reconcile` 链上持仓 100% 对齐 /
+    链上 0 挂单）；**验收 ② ⏳ 待首个 peak ≥ 1.5% 的持仓**（判据 = 日志 `Upgrading exchange SL to breakeven`
+    + `reconcile` 无孤儿单）。
+    备注: 部署脚本不自动留底二进制 → 本次回滚点 = 从 `08569a3^` 重建后重部署（建议连同脚本 `.bak-<sha>` 一并立项）。
 
   - [x] `T-FIX-04` 面板出场类型映射与 Rust 写库值不一致（2026-09-23 发现）— **已修复并部署（同日 04:41 UTC）**
     owner: quant-team | status: done | 位置: `quant/dashboard/static/js/panel.js`（`EXIT_MAP`, L1000-1008）

@@ -15,6 +15,23 @@ related:
 
 # Production Status
 
+## 2026-09-23 部署（T-FIX-03 保本锁上链）+ 观察期里程碑
+- **deployed**: 06:18 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / **在途持仓 0** ✓。
+  `xnlh-real` sha256 `cd7d4c0c…`（远端与本地**强一致**）；`xnlh-ops` 同批同步；service `active`、
+  **NRestarts=0**、常驻 18.9MB；boot 周期 06:19:09 UTC、池 5 标的、方向范围双向。
+- **C-09 参数哈希（实测更正）**: 启动行 `bd92ed9d…` 与部署前**一致**、无 FATAL ——
+  `BE_THRESHOLD/BE_BUFFER` 在本次改动前**已在参数指纹清单**（引擎侧保本逻辑早已引用），故哈希不变；
+  此前"哈希将变更"的预判已实测更正。
+- **部署后验收**: `doctor` **0 问题**；`reconcile` → **链上持仓与本地 100% 对齐 / 链上 0 挂单（全 DEX 已扫）**；
+  equity 799.09、`__FLAT__` 快照正常。新功能日志 `Upgrading exchange SL to breakeven` = 0（尚无持仓 peak 达标，属预期）。
+- **待观察点（T-FIX-03 ②）**: 首个 peak ≥ 1.5% 的持仓应出现交易所 SL 换挂（trigger → entry±0.2%）——
+  判据 = 日志该行 + `reconcile` 无孤儿单。
+- **⚠️ 回滚点缺口**: 部署脚本只备份 service 文件、**不自动留底二进制**（`/opt/xnlh/bin/` 只有 09-21 两代 .bak）；
+  本次如需回滚 = 从 `08569a3^` 重建后重部署（建议连脚本 `.bak-<sha>` 一步一并立项）。
+- **观察期里程碑（同日）**: **做空恢复后首个完整空头循环闭合** —— KORU SHORT 22.5913(@02:00 UTC) →
+  `timeout`(@05:00 UTC) 22.6043，净 **−0.238 USDC**（含费），trades 表/链上双落账一致。
+- as_of_utc: 2026-09-23T06:20:00Z
+
 ## 2026-09-21 部署与首笔实盘验收（T-75 观察期开启）
 - **deployed**: 03:00 UTC 批次 —— Python 侧 82 文件增量同步（引擎零重启）+ Rust 二进制两次热替换
   （首轮 `8905aa1a…`；修复 SL 判据后终轮 `2e8eafd6…`，含 `3af6428`）。期间两笔持仓由链上 SL 兜底，
