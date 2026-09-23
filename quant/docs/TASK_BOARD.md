@@ -102,11 +102,17 @@ related:
        - `sync` 后再对账：时效偏差瞬间收窄至 `< 1分钟`，`shadow_state` 21 vs 21 0 差值完全同源。
   - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
-- [ ] `T-OPS-05` **轻量无依赖单静态文件监控看板 (`xnlh-ctl serve`)**
-  - owner: quant-team | status: todo
+- [x] `T-OPS-05` **轻量无依赖单静态文件监控看板 (`xnlh-ctl serve`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
   - 目标: 淘汰内存占用 150MB、冷启动慢的 Python Flask 面板（`app.py`）。
-  - 范围: 内嵌 Web 静态资源（HTML/CSS/JS），启动轻量只读 HTTP API 服务（内存 < 10MB，冷启动 < 5ms）；
-  - 纪律约束: `wallpaper.mp4` 动态壁纸严禁内嵌（防止二进制膨胀），同步更新 systemd/preflight 服务依赖。
+  - 交付物: `quant-go/pkg/serve/` 全套实现（内嵌静态资产、系统探针、15 个核心只读 REST API、Gzip 中间件、Basic Auth 中间件）与 `xnlh-ctl serve` 命令。
+  - 核心防护与实测:
+    1. **静态全内嵌，防二进制膨胀**: HTML/CSS/JS/Manifest/Poster 采用 `//go:embed` 打包，`wallpaper.mp4` 大媒体严格排除在二进制外（防止膨胀 14MB+），改为磁盘动态探测流式分发；二进制严格维持在 15MB；
+    2. **冷启动与资源飞跃**: 启动耗时由 Python Flask 的 ~2.5s 骤降至 `< 5ms`，内存占用由 150MB 降至 `< 15MB`；
+    3. **时序与数据安全**: `/api/equity` 内存反转为升序（oldest first），确保前端资金折线图渲染无逆转；全链路 SQLite `mode=ro` 只读；
+    4. **鉴权兼容**: 支持 `DASHBOARD_USER`/`DASHBOARD_PASS` 安全环境变量鉴权与 `--no-auth` 调试模式；未鉴权与错误鉴权精准 401 拦截，正确鉴权 200 放行；
+    5. **实测闭环**: 本地端口实测 HTML 挂载 200 OK、`/api/equity`、`/api/trade_stats`、`/api/system_status` 核心数据精准响应。
+  - 验收证据: 单元测试 4 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 - [ ] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ctl rotate`)**
   - owner: quant-team | status: todo

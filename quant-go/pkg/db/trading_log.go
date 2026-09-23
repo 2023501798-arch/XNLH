@@ -75,6 +75,11 @@ func (d *DB) Path() string {
 	return d.path
 }
 
+// RawConn 返回底层的 *sql.DB (供只读自定义聚合查询使用)
+func (d *DB) RawConn() *sql.DB {
+	return d.conn
+}
+
 // GetLatestPositions 获取最新一次批次持仓快照 (过滤 __FLAT__ 空仓哨兵)
 func (d *DB) GetLatestPositions() ([]PositionSnapshot, error) {
 	row := d.conn.QueryRow("SELECT MAX(ts) FROM position_snapshots")

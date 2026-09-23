@@ -92,6 +92,12 @@ related:
 
 
 
+### 12. 监控面板无依赖轻量内嵌红线 (Embedded Lightweight Dashboard)
+- **纯静态资源内嵌**：前端 HTML、CSS、JS、Manifest、Poster 必须通过 `//go:embed` 完整打包进单二进制，严禁外部静态文件强依赖；
+- **大体积媒体防膨胀隔离**：如 `wallpaper.mp4` 等视频素材绝对禁止内嵌进二进制（避免体积膨胀 14MB+），改为通过 HTTP Handler 动态探测外部路径流式提供，缺失时平滑降级；
+- **全链路只读（mode=ro）**：所有 15 个核心 REST API 仅连接只读 SQLite 连接，零私钥暴露，杜绝任何写操作；
+- **时序单调递增保证**：前端资金曲线 `/api/equity` 必须内存反转为时间升序（oldest first），杜绝折线图逆向反转渲染；
+- **生产与本地平滑兼容**：通过 `DASHBOARD_USER` / `DASHBOARD_PASS` 支持安全 Basic Auth 鉴权，支持 `--no-auth` 用于本地离线免密查看。
 
 ---
 

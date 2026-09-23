@@ -10,6 +10,7 @@ import (
 
 	"xnlh/ops/pkg/config"
 	"xnlh/ops/pkg/ops"
+	"xnlh/ops/pkg/serve"
 )
 
 const Version = "v0.1.0-alpha"
@@ -54,6 +55,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runStatusCmd(cmdArgs, stdout, stderr)
 	case "diff":
 		return runDiffCmd(cmdArgs, stdout, stderr)
+	case "serve":
+		return runServeCmd(cmdArgs, stdout, stderr)
 	case "version", "-v", "--version":
 		fmt.Fprintf(stdout, "xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 		return 0
@@ -123,6 +126,9 @@ func printUsage(w io.Writer) {
     --strict          若存在数据漂移或本地落后以退出码 1 退出
     --verbose, -v     展示全部匹配的影子状态键值
     --json            以 JSON 格式输出完整对比报告
+  serve               启动单文件轻量无依赖监控面板 (替代 Python Flask app.py)
+    --port <PORT>     监听端口 (默认 8080)
+    --no-auth         禁用 Basic Auth 认证 (外测本地免密调试)
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -511,4 +517,31 @@ func runDiffCmd(args []string, stdout, stderr io.Writer) int {
 		return exitCode
 	}
 	return exitCode
+}
+
+func runServeCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	port := fs.Int("port", 8080, "面板 HTTP 监听端口")
+	noAuth := fs.Bool("no-auth", false, "禁用 Basic Auth 登录认证")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	opts := serve.ServerOptions{
+		Port:   *port,
+		NoAuth: *noAuth,
+	}
+
+	if err := serve.RunServer(cfg, opts); err != nil {
+		fmt.Fprintf(stderr, "面板运行异常: %v\n", err)
+		return 1
+	}
+	return 0
 }
