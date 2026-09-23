@@ -387,3 +387,85 @@ func normalizeCoin(coin string) string {
 	}
 	return coin
 }
+
+// L2Level 单档订单簿挂单
+type L2Level struct {
+	Px float64 `json:"px"`
+	Sz float64 `json:"sz"`
+}
+
+// L2Book L2 订单簿深度与价差
+type L2Book struct {
+	Coin      string    `json:"coin"`
+	Time      int64     `json:"time"`
+	BestBid   float64   `json:"best_bid"`
+	BestAsk   float64   `json:"best_ask"`
+	SpreadBps float64   `json:"spread_bps"`
+	Bids      []L2Level `json:"bids"`
+	Asks      []L2Level `json:"asks"`
+}
+
+// GetL2Book 获取标的当前 L2 订单簿
+func (c *Client) GetL2Book(ctx context.Context, coin string) (*L2Book, error) {
+	reqBody := map[string]interface{}{
+		"type": "l2Book",
+		"coin": coin,
+	}
+
+	respBytes, err := c.post(ctx, reqBody)
+	if err != nil {
+		return nil, fmt.Errorf("l2Book 请求失败 (%s): %w", coin, err)
+	}
+
+	var raw struct {
+		Coin   string `json:"coin"`
+		Time   int64  `json:"time"`
+		Levels [][]struct {
+			Px string `json:"px"`
+			Sz string `json:"sz"`
+			N  int    `json:"n"`
+		} `json:"levels"`
+	}
+
+	if err := json.Unmarshal(respBytes, &raw); err != nil {
+		return nil, fmt.Errorf("解析 l2Book 响应失败: %w", err)
+	}
+
+	book := &L2Book{
+		Coin: raw.Coin,
+		Time: raw.Time,
+	}
+
+	if len(raw.Levels) > 0 {
+		for _, l := range raw.Levels[0] {
+			px, _ := strconv.ParseFloat(l.Px, 64)
+			sz, _ := strconv.ParseFloat(l.Sz, 64)
+			book.Bids = append(book.Bids, L2Level{Px: px, Sz: sz})
+		}
+	}
+
+	if len(raw.Levels) > 1 {
+		for _, l := range raw.Levels[1] {
+			px, _ := strconv.ParseFloat(l.Px, 64)
+			sz, _ := strconv.ParseFloat(l.Sz, 64)
+			book.Asks = append(book.Asks, L2Level{Px: px, Sz: sz})
+		}
+	}
+
+	if len(book.Bids) > 0 {
+		book.BestBid = book.Bids[0].Px
+	}
+	if len(book.Asks) > 0 {
+		book.BestAsk = book.Asks[0].Px
+	}
+
+	if book.BestBid > 0 && book.BestAsk > 0 {
+		mid := (book.BestBid + book.BestAsk) / 2.0
+		if mid > 0 {
+			book.SpreadBps = ((book.BestAsk - book.BestBid) / mid) * 10000.0
+		}
+	}
+
+	return book, nil
+}
+

@@ -37,6 +37,8 @@ func main() {
 		runSyncCmd(args)
 	case "logs":
 		runLogsCmd(args)
+	case "liquidity":
+		runLiquidityCmd(args)
 	case "version", "-v", "--version":
 		fmt.Printf("xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 	case "help", "-h", "--help":
@@ -82,6 +84,15 @@ func printUsage() {
     --lines <N>       输出最后 N 行日志 (默认 50)
     --follow, -f      持续流式跟踪输出 (Ctrl+C 退出)
     --grep <PATTERN>  关键字正则过滤
+  liquidity           L2 订单簿深度与滑点穿透探针 (替代 audit_hl_liquidity.py)
+    --symbols <LIST>  逗号分隔标的代码 (如 ARM,NBIS,SAMSUNG, 默认取当前活跃池)
+    --max-spread-bps  买卖价差上限 (默认 20.0 bps)
+    --min-depth-usd   前 N 档深度名义价值下限 (默认 2000.0 USD)
+    --taker-usd       滑点模拟吃单规模 (默认 1000.0 USD)
+    --max-slip-pct    滑点上限百分比 (默认 0.15%)
+    --levels <N>      统计档位数 (默认 5)
+    --output <PATH>   合格标的白名单保存为 JSON 文件
+    --json            以 JSON 格式输出完整审计结果
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -288,5 +299,50 @@ func runLogsCmd(args []string) {
 	}
 	os.Exit(exitCode)
 }
+
+func runLiquidityCmd(args []string) {
+	fs := flag.NewFlagSet("liquidity", flag.ExitOnError)
+	symbols := fs.String("symbols", "", "逗号分隔标的代码 (如 ARM,NBIS,SAMSUNG, 默认取当前活跃池)")
+	maxSpread := fs.Float64("max-spread-bps", 20.0, "买卖价差上限 (bps)")
+	minDepth := fs.Float64("min-depth-usd", 2000.0, "前 N 档深度名义价值下限 (USD)")
+	takerUSD := fs.Float64("taker-usd", 1000.0, "滑点模拟吃单规模 (USD)")
+	maxSlip := fs.Float64("max-slip-pct", 0.15, "滑点上限百分比 (%)")
+	levels := fs.Int("levels", 5, "统计档位数")
+	outputJSON := fs.String("output", "", "合格标的白名单保存为 JSON 文件")
+	asJSON := fs.Bool("json", false, "以 JSON 格式输出完整审计结果")
+
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	opts := ops.LiquidityOptions{
+		Symbols:        *symbols,
+		MaxSpreadBps:   *maxSpread,
+		MinDepthUSD:    *minDepth,
+		TakerUSD:       *takerUSD,
+		MaxSlippagePct: *maxSlip,
+		DepthLevels:    *levels,
+		OutputJSON:     *outputJSON,
+		AsJSON:         *asJSON,
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+
+	exitCode, err := ops.RunLiquidity(ctx, cfg, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "流动性审计异常: %v\n", err)
+		os.Exit(exitCode)
+	}
+	os.Exit(exitCode)
+}
+
 
 

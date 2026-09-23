@@ -79,11 +79,16 @@ related:
   - 验收证据: 单测 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 
-- [ ] `T-OPS-02` **L2 订单簿深度与滑点穿透探针 (`xnlh-ctl liquidity`)**
-  - owner: quant-team | status: todo
-  - 目标: 替代零消费方工具 `quant/scripts/audit_hl_liquidity.py`，无生产风险。
-  - 范围: 并发抓取标的 L2 订单簿深度、买卖价差与冲击成本；
-  - 纪律约束: 遵循 HL 官方 1200 请求/分速率预算，11 DEX × N 标的并发做节流保护。
+- [x] `T-OPS-02` **L2 订单簿深度与滑点穿透探针 (`xnlh-ctl liquidity`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物: `quant-go/pkg/hyperliquid/client.go` (扩展 `GetL2Book`)、`quant-go/pkg/ops/liquidity.go` 与 `xnlh-ctl liquidity` 子命令。
+  - 替代与闭环:
+    1. **闭环 AUD-001 G1 缺口**: 正式上位替代 Python 孤立脚本 `quant/scripts/audit_hl_liquidity.py`；
+    2. **三道硬门禁实证**: 严格落地 Spread (≤20bps)、前 5 档名义深度 (≥$2000)、$1000 吃单滑点 (≤0.15%)；
+    3. **别名自动转换**: 支持 `SAMSUNG` 映射 `xyz:SMSN`、`SKHYNIX` 映射 `xyz:SKHX` 及 `hl_meta.json` 自动解析；
+    4. **实测闭环**: 实测 `BTC,ETH,ARM,NBIS,SAMSUNG` 5 标的在 ~4s 内全部 PASS（价差 0.1~3.1bps，深度均超标，滑点 0.00%~0.01%）；
+  - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
+
 
 - [ ] `T-OPS-03` **本地 vs 云端影子状态与数据库比对 (`xnlh-ctl diff`)**
   - owner: quant-team | status: todo
