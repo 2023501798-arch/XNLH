@@ -116,10 +116,16 @@ related:
   - 验收证据: 单元测试 2 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
 
-- [ ] `T-OPS-10` **生产多服务远程日志流穿透与诊断 (`xnlh-ctl logs`)**
-  - owner: quant-team | status: todo
-  - 目标: 消灭排障时繁琐的手工 SSH 登录、私钥与代理端口切换。
-  - 范围: 支持 `--service real|ops|dash`、`--follow`、`--lines N`、`--grep <pattern>`，秒级穿透代理隧道，控制台高亮输出云端日志。
+- [x] `T-OPS-10` **生产多服务远程日志流穿透与诊断 (`xnlh-ctl logs`) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 交付物: `quant-go/pkg/ops/logs.go` 与 `xnlh-ctl logs` 子命令。
+  - 核心能力与实测:
+    1. **多服务无感穿透**: 覆盖 `real` (trading.log), `doctor`, `signals`, `breadth`, `preflight`, `universe`, `dash` (journalctl)；
+    2. **代理双端口自动穿透**: 自动探测 7897/10808 并注入 SSH 隧道；
+    3. **语法高亮与安全流式**: 终端 ANSI 语法高亮 (ERROR/FAIL 红, WARN 黄, OK 绿)，支持 `-f/--follow` 实时流跟踪，安全捕获 SIGINT 优雅退出；
+    4. **实测闭环**: 实测 `logs --lines 15` 秒级回显云端实盘心跳行，实测 `logs --service doctor` 输出远端诊断日志。
+  - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
+
 
 - [ ] `T-OPS-11` **零私钥应急熔断与拉停控制通道 (`xnlh-ctl halt / trip`)**
   - owner: quant-team | status: todo

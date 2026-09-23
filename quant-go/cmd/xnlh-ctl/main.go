@@ -35,6 +35,8 @@ func main() {
 		runDeployCmd(args)
 	case "sync":
 		runSyncCmd(args)
+	case "logs":
+		runLogsCmd(args)
 	case "version", "-v", "--version":
 		fmt.Printf("xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
 	case "help", "-h", "--help":
@@ -75,6 +77,11 @@ func printUsage() {
   sync                云端生产数据库安全拉取与快照镜像 (消除假对账)
     --db <TYPE>       指定同步库: trading, alpha, universe, all (默认 trading)
     --backup          同步替换前备份本地既有数据库至 backup/
+  logs                生产多服务远程日志穿透与高亮流式跟踪
+    --service <NAME>  目标服务: real (默认), breadth, heartbeat, doctor, signals, preflight, universe, dash
+    --lines <N>       输出最后 N 行日志 (默认 50)
+    --follow, -f      持续流式跟踪输出 (Ctrl+C 退出)
+    --grep <PATTERN>  关键字正则过滤
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -247,4 +254,39 @@ func runSyncCmd(args []string) {
 	}
 	os.Exit(exitCode)
 }
+
+func runLogsCmd(args []string) {
+	fs := flag.NewFlagSet("logs", flag.ExitOnError)
+	service := fs.String("service", "real", "指定目标服务日志: real, breadth, heartbeat, doctor, signals, preflight, universe, dash")
+	lines := fs.Int("lines", 50, "展示最后 N 行日志")
+	follow := fs.Bool("follow", false, "持续流式跟踪 (Ctrl+C 退出)")
+	fs.BoolVar(follow, "f", false, "持续流式跟踪 (简写)")
+	grep := fs.String("grep", "", "关键字正则过滤")
+
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
+		os.Exit(1)
+	}
+
+	opts := ops.LogsOptions{
+		Service: *service,
+		Lines:   *lines,
+		Follow:  *follow,
+		Grep:    *grep,
+	}
+
+	exitCode, err := ops.RunLogs(cfg, opts)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "日志流异常: %v\n", err)
+		os.Exit(exitCode)
+	}
+	os.Exit(exitCode)
+}
+
 
