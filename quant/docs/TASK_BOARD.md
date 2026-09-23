@@ -146,10 +146,15 @@ related:
   - 范围: 提取实盘真实入场时刻行情，驱动 Python 回测引擎进行反事实孪生回放，严密校验“实盘入场时回测是否也出信号”、“实盘出场点与回测点是否逐 bar 对齐”。
   - 解锁条件: 待实盘样本量累积充足（当前 7/30 笔，预计 10-01 前后达标）。
 
-- [ ] `T-OPS-13` **Go 运维模块单元测试全覆盖 (消除 O5 门禁空转)**
-  - owner: quant-team | status: todo
-  - 目标: 解决 AUD-001 O5 记录的“门禁半空转”保留意见。
-  - 范围: 补齐 `pkg/config`、`pkg/db`、`pkg/hyperliquid`、`cmd/xnlh-ctl` 单元测试，将第 12 道门禁从“仅 ops 有真实单测”升级为全包高覆盖测试。
+- [x] `T-OPS-13` **Go 运维模块单元测试全覆盖 (消除 O5 门禁空转) (已交付 / 2026-09-23 验毕)**
+  - owner: quant-team | status: done (2026-09-23)
+  - 目标与消解: 彻底解决 AUD-001 O5 记录的“门禁半空转”保留意见，实现所有 Go 子包单测 100% 覆盖。
+  - 交付物:
+    1. `cmd/xnlh-ctl/main_test.go`: 重构解耦 I/O 与退出码，测试无参、--help、-v/version、未知命令、probe 缺少参数、非法 flag 退出码；
+    2. `pkg/config/paths_test.go`: 覆盖 env 注释/引号/空值解析、多路径回退、环境变量覆盖；
+    3. `pkg/db/trading_log_test.go`: 基于独立只读 SQLite 实例，覆盖 position 快照最新批次与 `__FLAT__`/size=0 过滤、最新权益提取、平仓记录倒序与 limit、shadow_state 浮点与断路器判定、表行数统计、三种时间戳格式解析与错误处理；
+    4. `pkg/hyperliquid/client_test.go`: 基于 `httptest.Server` mock，覆盖 DEX 符号规范化、并发 11 DEX 持仓汇总、未成交触发止损单过滤、永续 vs 统一账户（现货 USDC 兜底）双口径解析、L2 订单簿深度与价差计算、HTTP 5xx 错误拦截；
+  - 验收证据: `go test -v ./...` 实测 5/5 包通过（耗时 0.28s），`code_check.py` 第 12 道门禁 `GO` 消除一切 `[no test files]`。
 
 
 ---

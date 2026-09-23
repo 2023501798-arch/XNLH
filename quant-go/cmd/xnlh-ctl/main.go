@@ -4,6 +4,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"os"
 	"time"
 
@@ -14,44 +15,50 @@ import (
 const Version = "v0.1.0-alpha"
 
 func main() {
-	if len(os.Args) < 2 {
-		printUsage()
-		os.Exit(1)
+	os.Exit(runApp(os.Args[1:], os.Stdout, os.Stderr))
+}
+
+func runApp(args []string, stdout, stderr io.Writer) int {
+	if len(args) < 1 {
+		printUsage(stdout)
+		return 1
 	}
 
-	cmd := os.Args[1]
-	args := os.Args[2:]
+	cmd := args[0]
+	cmdArgs := args[1:]
 
 	switch cmd {
 	case "check":
-		runCheckCmd(args)
+		return runCheckCmd(cmdArgs, stdout, stderr)
 	case "account":
-		runAccountCmd(args)
+		return runAccountCmd(cmdArgs, stdout, stderr)
 	case "probe":
-		runProbeCmd(args)
+		return runProbeCmd(cmdArgs, stdout, stderr)
 	case "trades":
-		runTradesCmd(args)
+		return runTradesCmd(cmdArgs, stdout, stderr)
 	case "deploy":
-		runDeployCmd(args)
+		return runDeployCmd(cmdArgs, stdout, stderr)
 	case "sync":
-		runSyncCmd(args)
+		return runSyncCmd(cmdArgs, stdout, stderr)
 	case "logs":
-		runLogsCmd(args)
+		return runLogsCmd(cmdArgs, stdout, stderr)
 	case "liquidity":
-		runLiquidityCmd(args)
+		return runLiquidityCmd(cmdArgs, stdout, stderr)
 	case "version", "-v", "--version":
-		fmt.Printf("xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
+		fmt.Fprintf(stdout, "xnlh-ctl %s (XNLH 外测机动运维工具集)\n", Version)
+		return 0
 	case "help", "-h", "--help":
-		printUsage()
+		printUsage(stdout)
+		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "未知子命令: %s\n\n", cmd)
-		printUsage()
-		os.Exit(1)
+		fmt.Fprintf(stderr, "未知子命令: %s\n\n", cmd)
+		printUsage(stderr)
+		return 1
 	}
 }
 
-func printUsage() {
-	fmt.Println(`XNLH 统一外测与极速交互运维工具 (xnlh-ctl)
+func printUsage(w io.Writer) {
+	fmt.Fprintln(w, `XNLH 统一外测与极速交互运维工具 (xnlh-ctl)
 
 使用方式:
   xnlh-ctl <子命令> [选项]
@@ -71,7 +78,7 @@ func printUsage() {
     --json            以 JSON 格式输出成交记录
   deploy              极速并发代码发布与断链保护工具 (替代 deploy.py)
     --dry-run         仅打印发布计划与 MD5 预估，不上传执行
-    --binary          同步发布本地编译好的 Rust release 二进制并执行 .bak-<sha> 自动留底
+    --binary          同步发布本地编译好的 Rust 二进制并进行自动留底
     --no-restart-real 割接过渡模式：仅重启 dashboard 等周边，不重启实盘引擎 xnlh-real
     --no-restart      跳过所有服务重启
     --install-cron    安装/校验远端受管 Crontab (9 行保护)
@@ -97,42 +104,42 @@ func printUsage() {
   help                查看帮助信息`)
 }
 
-func runCheckCmd(args []string) {
-	fs := flag.NewFlagSet("check", flag.ExitOnError)
+func runCheckCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("check", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	strict := fs.Bool("strict", false, "遇到致命异常时退出码非零")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	exitCode, err := ops.RunCheck(cfg, *strict, *asJSON)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "体检执行异常: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "体检执行异常: %v\n", err)
+		return 1
 	}
-	os.Exit(exitCode)
+	return exitCode
 }
 
-func runAccountCmd(args []string) {
-	fs := flag.NewFlagSet("account", flag.ExitOnError)
+func runAccountCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("account", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	account := fs.String("account", "", "覆盖 HL 账户公钥地址 (0x...)")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 	if *account != "" {
 		cfg.AccountAddress = *account
@@ -142,29 +149,30 @@ func runAccountCmd(args []string) {
 	defer cancel()
 
 	if err := ops.RunAccount(ctx, cfg, *asJSON); err != nil {
-		fmt.Fprintf(os.Stderr, "账户审计异常: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "账户审计异常: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
-func runProbeCmd(args []string) {
-	fs := flag.NewFlagSet("probe", flag.ExitOnError)
+func runProbeCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("probe", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	symbol := fs.String("symbol", "", "目标标的代码 (必选)")
 	account := fs.String("account", "", "覆盖 HL 账户公钥地址 (0x...)")
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	if *symbol == "" {
-		fmt.Fprintln(os.Stderr, "错误: 必须指定 --symbol <SYM>")
-		os.Exit(1)
+		fmt.Fprintln(stderr, "错误: 必须指定 --symbol <SYM>")
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 	if *account != "" {
 		cfg.AccountAddress = *account
@@ -174,34 +182,37 @@ func runProbeCmd(args []string) {
 	defer cancel()
 
 	if err := ops.RunProbe(ctx, cfg, *symbol); err != nil {
-		fmt.Fprintf(os.Stderr, "探针执行异常: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "探针执行异常: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
-func runTradesCmd(args []string) {
-	fs := flag.NewFlagSet("trades", flag.ExitOnError)
+func runTradesCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("trades", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	limit := fs.Int("limit", 15, "查询成交记录数量")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	if err := ops.RunTrades(cfg, *limit, *asJSON); err != nil {
-		fmt.Fprintf(os.Stderr, "对账查询异常: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "对账查询异常: %v\n", err)
+		return 1
 	}
+	return 0
 }
 
-func runDeployCmd(args []string) {
-	fs := flag.NewFlagSet("deploy", flag.ExitOnError)
+func runDeployCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("deploy", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	dryRun := fs.Bool("dry-run", false, "仅打印发布计划与 MD5 预估，不执行实际上传")
 	binary := fs.Bool("binary", false, "同步发布本地编译好的 Rust 二进制并进行自动留底")
 	noRestartReal := fs.Bool("no-restart-real", false, "不重启实盘服务 xnlh-real")
@@ -210,14 +221,13 @@ func runDeployCmd(args []string) {
 	allowDirty := fs.Bool("allow-dirty", false, "放行本地未提交改动 (默认拒绝脏树)")
 
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	opts := ops.DeployOptions{
@@ -231,26 +241,26 @@ func runDeployCmd(args []string) {
 
 	exitCode, err := ops.RunDeploy(cfg, opts)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "部署执行异常: %v\n", err)
-		os.Exit(exitCode)
+		fmt.Fprintf(stderr, "部署执行异常: %v\n", err)
+		return exitCode
 	}
-	os.Exit(exitCode)
+	return exitCode
 }
 
-func runSyncCmd(args []string) {
-	fs := flag.NewFlagSet("sync", flag.ExitOnError)
+func runSyncCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("sync", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	dbType := fs.String("db", "trading", "指定同步数据库: trading, alpha, universe, all")
 	backup := fs.Bool("backup", false, "在替换前备份本地既有数据库")
 
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	opts := ops.SyncOptions{
@@ -260,14 +270,15 @@ func runSyncCmd(args []string) {
 
 	exitCode, err := ops.RunSync(cfg, opts)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "同步执行异常: %v\n", err)
-		os.Exit(exitCode)
+		fmt.Fprintf(stderr, "同步执行异常: %v\n", err)
+		return exitCode
 	}
-	os.Exit(exitCode)
+	return exitCode
 }
 
-func runLogsCmd(args []string) {
-	fs := flag.NewFlagSet("logs", flag.ExitOnError)
+func runLogsCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("logs", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	service := fs.String("service", "real", "指定目标服务日志: real, breadth, heartbeat, doctor, signals, preflight, universe, dash")
 	lines := fs.Int("lines", 50, "展示最后 N 行日志")
 	follow := fs.Bool("follow", false, "持续流式跟踪 (Ctrl+C 退出)")
@@ -275,14 +286,13 @@ func runLogsCmd(args []string) {
 	grep := fs.String("grep", "", "关键字正则过滤")
 
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	opts := ops.LogsOptions{
@@ -294,14 +304,15 @@ func runLogsCmd(args []string) {
 
 	exitCode, err := ops.RunLogs(cfg, opts)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "日志流异常: %v\n", err)
-		os.Exit(exitCode)
+		fmt.Fprintf(stderr, "日志流异常: %v\n", err)
+		return exitCode
 	}
-	os.Exit(exitCode)
+	return exitCode
 }
 
-func runLiquidityCmd(args []string) {
-	fs := flag.NewFlagSet("liquidity", flag.ExitOnError)
+func runLiquidityCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("liquidity", flag.ContinueOnError)
+	fs.SetOutput(stderr)
 	symbols := fs.String("symbols", "", "逗号分隔标的代码 (如 ARM,NBIS,SAMSUNG, 默认取当前活跃池)")
 	maxSpread := fs.Float64("max-spread-bps", 20.0, "买卖价差上限 (bps)")
 	minDepth := fs.Float64("min-depth-usd", 2000.0, "前 N 档深度名义价值下限 (USD)")
@@ -312,14 +323,13 @@ func runLiquidityCmd(args []string) {
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出完整审计结果")
 
 	if err := fs.Parse(args); err != nil {
-		fmt.Fprintf(os.Stderr, "参数解析失败: %v\n", err)
-		os.Exit(1)
+		return 1
 	}
 
 	cfg, err := config.LoadConfig()
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "配置加载失败: %v\n", err)
-		os.Exit(1)
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
 	}
 
 	opts := ops.LiquidityOptions{
@@ -338,11 +348,8 @@ func runLiquidityCmd(args []string) {
 
 	exitCode, err := ops.RunLiquidity(ctx, cfg, opts)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "流动性审计异常: %v\n", err)
-		os.Exit(exitCode)
+		fmt.Fprintf(stderr, "流动性审计异常: %v\n", err)
+		return exitCode
 	}
-	os.Exit(exitCode)
+	return exitCode
 }
-
-
-

@@ -74,6 +74,12 @@ related:
 - **真实吃单 VWAP 算法同源**：买单滑点必须使用逐档向上吃单的名义价值均价公式 `(VWAP - bestAsk) / bestAsk * 100%`，吃不满或吃穿直接判定为 FAIL，禁止简化为一档粗糙价差；
 - **三道硬门禁判定确定性**：价差（≤20bps）、累计名义深度（≥$2000）、吃单滑点（≤0.15%）任一不达标即判定 FAIL，若有 FAIL/ERROR 则命令退出码恒为 1。
 
+### 9. 自动化单测与防空转契约 (Test Coverage & Anti-Vacuum)
+- **全包测试覆盖**：`quant-go` 下所有 package（`cmd/xnlh-ctl`、`pkg/config`、`pkg/db`、`pkg/hyperliquid`、`pkg/ops`）必须全部包含物理单元测试文件（`*_test.go`）；
+- **杜绝虚假绿灯**：严禁出现 `[no test files]` 门禁半空转；
+- **覆盖核心逻辑**：单测必须涵盖配置解析容错、SQLite 只读与 `__FLAT__` 哨兵过滤、HL 统一账户现货 USDC 兜底、L2 深度与滑点算法、CLI 路由与退出码断言；
+- **顶层门禁联动**：`code_check.py` 第 12 道门禁 `GO` 必须实时触发全包单测，确保零回归。
+
 
 
 
