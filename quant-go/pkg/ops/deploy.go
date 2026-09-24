@@ -123,15 +123,9 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/data/market_store.py", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/hl_meta.json", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/market_calendar.py", RemoteDir: "quant/data/"},
-		{LocalPath: "quant/scripts/_server_migrate.py", RemoteDir: "quant/scripts/"},
-		{LocalPath: "quant/scripts/deploy.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/scripts/check_breadth.py", RemoteDir: "quant/scripts/"},
-		{LocalPath: "quant/scripts/fresh_start_audit.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/scripts/init_trading_db.py", RemoteDir: "quant/scripts/"},
-		{LocalPath: "quant/scripts/audit_hl_liquidity.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/scripts/backfill_hl_history.py", RemoteDir: "quant/scripts/"},
-		{LocalPath: "quant/scripts/audit_hl_account.py", RemoteDir: "quant/scripts/"},
-		{LocalPath: "quant/scripts/testnet_rehearsal_hl.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/scripts/market_collector.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/dashboard/app.py", RemoteDir: "quant/dashboard/"},
 		{LocalPath: "quant/dashboard/templates/terminal_v6.html", RemoteDir: "quant/dashboard/templates/"},
@@ -139,7 +133,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/dashboard/static/js/panel.js", RemoteDir: "quant/dashboard/static/js/"},
 		{LocalPath: "quant/dashboard/static/manifest.json", RemoteDir: "quant/dashboard/static/"},
 		{LocalPath: "quant/dashboard/static/img/wallpaper.jpg", RemoteDir: "quant/dashboard/static/img/"},
-		{LocalPath: "quant/dashboard/static/video/wallpaper.mp4", RemoteDir: "quant/dashboard/static/video/"},
+		// 2026-09-24 瘦身: wallpaper.mp4 (4.4MB) 云端已就绪，永久排除出发布打包
 		{LocalPath: "quant/universe/config.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/asset_score_v2.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/rolling_backtest.py", RemoteDir: "quant/universe/"},
@@ -152,35 +146,13 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/universe/registry.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/models.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/report.py", RemoteDir: "quant/universe/"},
+		// 选股 rolling_engine 最小同源依赖 (排除纯回测研究脚本，彻底解除 core/ 上传)
+		{LocalPath: "quant/backtest/__init__.py", RemoteDir: "quant/backtest/"},
+		{LocalPath: "quant/backtest/engine.py", RemoteDir: "quant/backtest/"},
+		{LocalPath: "quant/backtest/presets.py", RemoteDir: "quant/backtest/"},
+		{LocalPath: "quant/requirements.txt", RemoteDir: "quant/"},
 	}
 	rawItems = append(rawItems, staticEntries...)
-
-	// 6. 扫描 backtest 与 core
-	backtestPy, err := globPyFiles(filepath.Join(projectRoot, "quant", "backtest"))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range backtestPy {
-		rel := filepath.ToSlash(p)
-		dir := filepath.ToSlash(filepath.Dir(rel)) + "/"
-		rawItems = append(rawItems, DeployItem{LocalPath: rel, RemoteDir: dir})
-	}
-
-	corePy, err := globPyFiles(filepath.Join(projectRoot, "quant", "core"))
-	if err != nil {
-		return nil, err
-	}
-	for _, p := range corePy {
-		rel := filepath.ToSlash(p)
-		dir := filepath.ToSlash(filepath.Dir(rel)) + "/"
-		rawItems = append(rawItems, DeployItem{LocalPath: rel, RemoteDir: dir})
-	}
-
-	// 7. requirements.txt 与 healthcheck.py
-	rawItems = append(rawItems,
-		DeployItem{LocalPath: "quant/requirements.txt", RemoteDir: "quant/"},
-		DeployItem{LocalPath: "quant/scripts/healthcheck.py", RemoteDir: "quant/scripts/"},
-	)
 
 	// 去重与排序 (对齐 Python sorted(set(FILES)))
 	itemMap := make(map[string]DeployItem)

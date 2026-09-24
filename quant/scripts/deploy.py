@@ -86,18 +86,9 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     # 2026-09-21: 面板 (app.py:1100 `from data.market_calendar import MarketCalendar`) 与
     # audit_hl_liquidity.py 的真实依赖 —— 此前从未入清单, 云端副本长期无人维护 (漂移风险)
     ('quant/data/market_calendar.py',    'quant/data/'),
-    ('quant/scripts/_server_migrate.py', 'quant/scripts/'),
-    # 2026-08-29: deploy.py 自同步 — 此前不在自身清单, 云端副本漂移
-    # (c646f76 本地加 static 清单后 PARITY 门禁恒红), 上传中覆盖远端副本无害
-    ('quant/scripts/deploy.py',          'quant/scripts/'),
     ('quant/scripts/check_breadth.py',   'quant/scripts/'),
-    # 2026-08-24: 开闸审计 + 测试网演练工具随常规部署保鲜
-    ('quant/scripts/fresh_start_audit.py', 'quant/scripts/'),
     ('quant/scripts/init_trading_db.py',  'quant/scripts/'),
-    ('quant/scripts/audit_hl_liquidity.py', 'quant/scripts/'),
     ('quant/scripts/backfill_hl_history.py', 'quant/scripts/'),
-    ('quant/scripts/audit_hl_account.py', 'quant/scripts/'),
-    ('quant/scripts/testnet_rehearsal_hl.py', 'quant/scripts/'),
     ('quant/scripts/market_collector.py',       'quant/scripts/'),
     ('quant/dashboard/app.py',           'quant/dashboard/'),
     # 2026-08-24: 面板模板进增量清单 — 此前只在 --full 的 FULL_EXTRA 里,
@@ -108,9 +99,8 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/dashboard/static/js/panel.js',  'quant/dashboard/static/js/'),
     # 2026-09-15 (T-57): PWA 元数据纳入清单 — 此前从未部署, 云端副本长期漂移 (静默部分部署)
     ('quant/dashboard/static/manifest.json', 'quant/dashboard/static/'),
-    # 2026-08-30: 长安雪 2.5K 动态壁纸资源
     ('quant/dashboard/static/img/wallpaper.jpg', 'quant/dashboard/static/img/'),
-    ('quant/dashboard/static/video/wallpaper.mp4', 'quant/dashboard/static/video/'),
+    # 2026-09-24 瘦身: wallpaper.mp4 (4.4MB) 云端已就绪，永久排除出发布打包
     ('quant/universe/config.py',         'quant/universe/'),
     ('quant/universe/asset_score_v2.py', 'quant/universe/'),
     ('quant/universe/rolling_backtest.py', 'quant/universe/'),
@@ -123,12 +113,12 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/registry.py',       'quant/universe/'),
     ('quant/universe/models.py',         'quant/universe/'),
     ('quant/universe/report.py',         'quant/universe/'),
+    # 选股 rolling_engine 最小同源依赖 (排除纯回测研究脚本，彻底解除 core/ 上传)
+    ('quant/backtest/__init__.py',       'quant/backtest/'),
+    ('quant/backtest/engine.py',         'quant/backtest/'),
+    ('quant/backtest/presets.py',        'quant/backtest/'),
+    ('quant/requirements.txt',           'quant/'),
 ]
-
-# Code-only release manifest is shared by deployment and healthcheck.
-FILES += [(p, os.path.dirname(p) + '/') for p in _source_files('backtest') + _source_files('core')]
-FILES += [('quant/requirements.txt', 'quant/'),
-          ('quant/scripts/healthcheck.py', 'quant/scripts/')]
 FILES = sorted(set(FILES))
 if any(path.endswith(('.db', '.env')) for path, _ in FILES):
     raise RuntimeError('Release manifest must not contain databases or credentials')

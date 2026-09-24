@@ -34,8 +34,8 @@ func TestCollectManifest(t *testing.T) {
 		t.Fatalf("CollectManifest 报错: %v", err)
 	}
 
-	if len(plan) != 81 {
-		t.Errorf("期望清单包含 81 个条目，实际得到 %d 个", len(plan))
+	if len(plan) != 71 {
+		t.Errorf("期望清单包含 71 个条目，实际得到 %d 个", len(plan))
 	}
 
 	// 检查不可包含 .db 或 .env
@@ -45,14 +45,23 @@ func TestCollectManifest(t *testing.T) {
 		}
 	}
 
-	// 检查关键文件存在性
+	// 检查关键核心文件存在性 (选股管线 + 看板 + 必要依赖)
 	mustHave := []string{
-		"quant/scripts/_server_migrate.py",
-		"quant/scripts/testnet_rehearsal_hl.py",
-		"quant/scripts/deploy.py",
+		"quant/universe/run_daily.py",
+		"quant/backtest/engine.py",
+		"quant/backtest/presets.py",
 		"quant/dashboard/app.py",
 		"quant/dashboard/static/manifest.json",
 		"quant/requirements.txt",
+		"quant/data/hl_meta.json",
+	}
+
+	// 检查瘦身剔除的文件绝对不可出现 (4.4MB 视频、回测冗余、测试网脚本、core 框架)
+	mustNotHave := []string{
+		"quant/dashboard/static/video/wallpaper.mp4",
+		"quant/scripts/_server_migrate.py",
+		"quant/scripts/testnet_rehearsal_hl.py",
+		"quant/scripts/deploy.py",
 		"quant/core/rust_accel.py",
 	}
 
@@ -64,6 +73,11 @@ func TestCollectManifest(t *testing.T) {
 	for _, k := range mustHave {
 		if _, ok := planMap[k]; !ok {
 			t.Errorf("清单缺失关键文件: %s", k)
+		}
+	}
+	for _, k := range mustNotHave {
+		if _, ok := planMap[k]; ok {
+			t.Errorf("已瘦身剔除的文件不应出现在清单中: %s", k)
 		}
 	}
 }
