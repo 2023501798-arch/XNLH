@@ -1700,13 +1700,15 @@ fn fmt_entry_alert(
 ) -> String {
     let notional = qty * fill_px;
     let pct_eq = if equity > 0.0 { notional / equity * 100.0 } else { 0.0 };
+    let cap_tag = if (sl_pct - FIXED_SL).abs() < 1e-6 { " [3%上限截断]" } else { "" };
     let sl_line = if sl_armed {
-        format!("止损 ${:.4}（{:.2}%）· 交易所触发单已挂", sl_px, sl_pct * 100.0)
+        format!("止损 ${:.4}（{:.2}%{}）· 交易所触发单已挂", sl_px, sl_pct * 100.0, cap_tag)
     } else {
         format!(
-            "止损 ${:.4}（{:.2}%）· ⚠️ 交易所挂单未成功, 引擎内兜底止损生效",
+            "止损 ${:.4}（{:.2}%{}）· ⚠️ 交易所挂单未成功, 引擎内兜底止损生效",
             sl_px,
-            sl_pct * 100.0
+            sl_pct * 100.0,
+            cap_tag
         )
     };
     format!(

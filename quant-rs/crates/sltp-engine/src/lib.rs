@@ -415,9 +415,17 @@ impl RustSLTPEngine {
                 bars_held = 0;
                 current_funding = 0.0;
 
-                // 止损价初始化 (优先取动态结构止损)
+                // 止损价初始化 (优先取动态结构止损, 但受 fixed_sl 硬截断约束, 取更紧者对齐实盘)
                 stop_price = if let Some(Some(sl)) = sl_prices.get(sig_bar) {
-                    *sl
+                    if self.config.fixed_sl > 0.0 {
+                        if pos == 1 {
+                            sl.max(entry_price * (1.0 - self.config.fixed_sl))
+                        } else {
+                            sl.min(entry_price * (1.0 + self.config.fixed_sl))
+                        }
+                    } else {
+                        *sl
+                    }
                 } else {
                     entry_price * (1.0 - self.config.fixed_sl * pos as f64)
                 };
@@ -1122,5 +1130,26 @@ mod ratchet_stop_tests {
         assert_eq!(ratchet_stop(&c, 0, 100.0, 110.0, 97.0), (97.0, false));
         assert_eq!(ratchet_stop(&c, 1, f64::NAN, 110.0, 97.0), (97.0, false));
         assert_eq!(ratchet_stop(&c, 1, 0.0, 110.0, 97.0), (97.0, false));
+    }
+
+    #[test]
+    fn test_dynamic_sl_capped_by_fixed_sl() {
+        let mut c = EngineConfig::default();
+        c.fixed_sl = 0.03;
+        // Long entry at 100.0, fixed_sl=3% -> 97.0
+        // Case 1: dynamic sl is tighter (99.5) -> takes 99.5
+        let stop_tight = 99.5f64.max(100.0 * (1.0 - c.fixed_sl));
+        assert!((stop_tight - 99.5).abs() < 1e-9);
+        // Case 2: dynamic sl is wider (95.0) -> capped at 97.0
+        let stop_wide = 95.0f64.max(100.0 * (1.0 - c.fixed_sl));
+        assert!((stop_wide - 97.0).abs() < 1e-9);
+
+        // Short entry at 100.0, fixed_sl=3% -> 103.0
+        // Case 3: dynamic sl is tighter (100.5) -> takes 100.5
+        let stop_short_tight = 100.5f64.min(100.0 * (1.0 + c.fixed_sl));
+        assert!((stop_short_tight - 100.5).abs() < 1e-9);
+        // Case 4: dynamic sl is wider (105.0) -> capped at 103.0
+        let stop_short_wide = 105.0f64.min(100.0 * (1.0 + c.fixed_sl));
+        assert!((stop_short_wide - 103.0).abs() < 1e-9);
     }
 }

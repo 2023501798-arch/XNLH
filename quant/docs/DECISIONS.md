@@ -1429,3 +1429,20 @@ related:
 - **边界**: 选股属**研究/决策**性质，不碰交易执行 —— 与 AGENTS.md「Python 限研究、只读监控、同源验证」的定位一致；Rust 仍独占**交易执行 + 运维工具**。
 - **影响**: `quant/universe/run_daily.py`, 云端 crontab, `quant-rs/bins/xnlh-ops/src/main.rs`（保留备用）, `quant/docs/TASK_BOARD.md`。
 
+### [DEC-20260925-01] 止损硬上限（3% fixed_sl）回测与实盘 100% 同源对齐
+
+- **决策时间**: 2026-09-25 (UTC)
+- **背景**:
+  - 2026-09-24 ARM 空单中，由于突破 K 线实体跌幅 3.48%，Mode B 计算的结构止损（319.867）距入场价达 3.91%；
+  - 实盘引擎（`xnlh-real`）此前依据 T-75 规范引入 `effective_sl_pct = min(FIXED_SL (3.0%), structural_sl)` 硬截断保护，挂单价 317.062 被日内反抽刺穿出局（-3.02%）；而回测引擎（Python 与 Rust 双端）此前动态止损初始化只取原始结构止损，导致认知与实盘产生出场规则撕裂。
+- **实证核验**:
+  - 7 周期（142 笔）全历史回测样本实测：加入 3% 截断后，开启面包度门禁（breadth_gate=True）收益从 +23.05% 提升至 +25.31% (+2.26%)，最大回撤由 -8.38% 显著压缩至 -5.66% (+2.72%)，夏普比率由 4.88 升至 5.67。证明 3% 截断长期能有效抑制单笔肥尾深度亏损风险（无门禁下收益亦由 +15.60% 增至 +16.93%）。
+  - 大实体过滤实测否定：若在开仓前过滤结构止损 > 3% 的大阴大阳线，收益会由 +23.05% 暴跌至 -1.93%（顺风主升浪严重依赖放量大实体驱动，绝对不可一刀切过滤）。
+- **落地实施**:
+  1. **回测对齐**: Python `quant/backtest/engine.py` 与 Rust `quant-rs/crates/sltp-engine/src/lib.rs` 均在动态止损初始化时增加 `fixed_sl` 截断（取更紧者），确保历史回测逻辑与实盘 100% 同源；
+  2. **预警提示**: Rust 实盘引擎 `fmt_entry_alert` 在止损命中 3% 截断时自动标注 `[3%上限截断]`；
+  3. **前端显示**: 面板 `panel.js` 补齐 `exchange_sl` 映射，杜绝出场原因降级为 `--`；
+  4. **同源对账**: `compare_rust_py.py` 验证 0 discrepancies，系统门禁 `code_check.py` 13/13 PASS。
+- **影响**: `quant/backtest/engine.py`, `quant-rs/crates/sltp-engine/src/lib.rs`, `quant-rs/bins/xnlh-real/src/engine.rs`, `quant/dashboard/static/js/panel.js`。
+
+

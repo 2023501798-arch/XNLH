@@ -371,12 +371,30 @@ class SLTPEngine:
 
                 if use_dynamic_sl:
                     if sl_prices is not None and sig_bar >= 0 and not np.isnan(sl_prices.iloc[sig_bar]):
-                        stop_price = sl_prices.iloc[sig_bar]
+                        raw_sl = float(sl_prices.iloc[sig_bar])
+                        # 硬截断保护 (取更紧者, 严格对齐实盘 effective_sl_pct)
+                        if self.fixed_sl > 0:
+                            if pos == 1:
+                                stop_price = max(raw_sl, entry_price * (1.0 - self.fixed_sl))
+                            else:
+                                stop_price = min(raw_sl, entry_price * (1.0 + self.fixed_sl))
+                        else:
+                            stop_price = raw_sl
                     elif sl_column is not None and sl_column in df.columns and sig_bar >= 0:
                         # P2 修复 (2026-08-22 回炉): 与 sl_prices 路径对齐取信号 bar 的列值,
                         # 旧写法读当前 bar i — 若该列含当根信息即构成前视。
                         sl_val = df[sl_column].iloc[sig_bar]
-                        stop_price = sl_val if not np.isnan(sl_val) else entry_price * (1 - self.fixed_sl * pos)
+                        if not np.isnan(sl_val):
+                            raw_sl = float(sl_val)
+                            if self.fixed_sl > 0:
+                                if pos == 1:
+                                    stop_price = max(raw_sl, entry_price * (1.0 - self.fixed_sl))
+                                else:
+                                    stop_price = min(raw_sl, entry_price * (1.0 + self.fixed_sl))
+                            else:
+                                stop_price = raw_sl
+                        else:
+                            stop_price = entry_price * (1 - self.fixed_sl * pos)
                     else:
                         stop_price = entry_price * (1 - self.fixed_sl * pos)
                 else:
