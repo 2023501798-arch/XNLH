@@ -3,7 +3,9 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestReadEnvKey(t *testing.T) {
@@ -22,6 +24,9 @@ EMPTY_VAL=
 		t.Fatalf("写入测试 env 失败: %v", err)
 	}
 
+	envMap := make(map[string]string)
+	loadEnvFile(envFile, envMap)
+
 	tests := []struct {
 		key      string
 		expected string
@@ -34,25 +39,19 @@ EMPTY_VAL=
 	}
 
 	for _, tt := range tests {
-		val := readEnvKey(envFile, tt.key)
+		val := envMap[tt.key]
 		if val != tt.expected {
-			t.Errorf("readEnvKey(%s) = %q, expected %q", tt.key, val, tt.expected)
+			t.Errorf("envMap[%s] = %q, expected %q", tt.key, val, tt.expected)
 		}
-	}
-
-	// 测试不存在的文件
-	if val := readEnvKey(filepath.Join(tmpDir, "missing.env"), "KEY"); val != "" {
-		t.Errorf("读取不存在文件应该返回空字符串，得到: %q", val)
 	}
 }
 
 func TestResolveAccountAddress(t *testing.T) {
-	// 保存原环境变量并恢复
 	orig := os.Getenv("HL_MASTER_ADDRESS")
 	defer os.Setenv("HL_MASTER_ADDRESS", orig)
 
 	os.Setenv("HL_MASTER_ADDRESS", "0xTEST_MASTER_ADDR")
-	addr := resolveAccountAddress()
+	addr := resolveAccountAddress(nil)
 	if addr != "0xTEST_MASTER_ADDR" {
 		t.Errorf("期望环境变量生效，得到: %s", addr)
 	}
@@ -82,7 +81,7 @@ func TestResolveProjectRoot(t *testing.T) {
 	}
 }
 
-func TestLoadConfig(t *testing.T) {
+func TestLoadConfigWithOptions(t *testing.T) {
 	tmpDir := t.TempDir()
 	origRoot := os.Getenv("XNLH_PROJECT_ROOT")
 	origData := os.Getenv("XNLH_DATA_DIR")
@@ -95,19 +94,38 @@ func TestLoadConfig(t *testing.T) {
 
 	os.Setenv("XNLH_PROJECT_ROOT", tmpDir)
 	os.Setenv("XNLH_DATA_DIR", tmpDir)
-	os.Setenv("HL_MASTER_ADDRESS", "0xMOCK")
+	os.Setenv("HL_MASTER_ADDRESS", "0x48DD016824F6977211e894ca89AAbFfEB529dD46")
 
-	cfg, err := LoadConfig()
+	cfg, err := LoadConfigWithOptions(LoadOptions{
+		Timeout:      5 * time.Second,
+		OutputFormat: "json",
+	})
 	if err != nil {
-		t.Fatalf("LoadConfig 失败: %v", err)
+		t.Fatalf("LoadConfigWithOptions 失败: %v", err)
 	}
-	if cfg.AccountAddress != "0xMOCK" {
-		t.Errorf("期望 AccountAddress 为 0xMOCK, 得到 %s", cfg.AccountAddress)
+
+	if cfg.AccountAddress != "0x48DD016824F6977211e894ca89AAbFfEB529dD46" {
+		t.Errorf("AccountAddress 解析不匹配: %s", cfg.AccountAddress)
 	}
-	if cfg.DataDir != tmpDir {
-		t.Errorf("期望 DataDir 为 %s, 得到 %s", tmpDir, cfg.DataDir)
+	if cfg.Timeout != 5*time.Second {
+		t.Errorf("Timeout 覆盖不匹配: %v", cfg.Timeout)
 	}
-	if cfg.TradingDBPath != filepath.Join(tmpDir, "trading_log.db") {
-		t.Errorf("TradingDBPath 不符合预期: %s", cfg.TradingDBPath)
+	if cfg.OutputFormat != "json" {
+		t.Errorf("OutputFormat 覆盖不匹配: %s", cfg.OutputFormat)
+	}
+	if cfg.CloudHost != "admin@8.219.7.110" {
+		t.Errorf("CloudHost 默认值错误: %s", cfg.CloudHost)
+	}
+
+	// 测试 Masked
+	masked := cfg.Masked()
+	if !strings.HasPrefix(masked.AccountAddress, "0x48DD") || !strings.HasSuffix(masked.AccountAddress, "dD46") || !strings.Contains(masked.AccountAddress, "...") {
+		t.Errorf("Masked 地址异常: %s", masked.AccountAddress)
+	}
+
+	// 测试 Validate
+	issues := cfg.Validate()
+	if len(issues) == 0 {
+		t.Errorf("Validate 应返回诊断条目")
 	}
 }

@@ -90,22 +90,43 @@ func NewClientWithProxy(proxyStr string) *Client {
 
 // OnchainPosition 表示链上实际持仓
 type OnchainPosition struct {
-	Symbol     string  `json:"symbol"`
-	DEX        string  `json:"dex"`
-	Size       float64 `json:"size"`
-	EntryPx    float64 `json:"entry_price"`
-	Unrealized float64 `json:"unrealized_pnl"`
+	Symbol        string  `json:"symbol"`
+	DEX           string  `json:"dex"`
+	Side          string  `json:"side"` // "LONG" | "SHORT"
+	Size          float64 `json:"size"`
+	EntryPx       float64 `json:"entry_price"`
+	MarkPx        float64 `json:"mark_price"`
+	Unrealized    float64 `json:"unrealized_pnl"`
+	LiquidationPx float64 `json:"liquidation_px"`
+	Leverage      float64 `json:"leverage"`
 }
 
 // TriggerOrder 表示链上触发止损挂单
 type TriggerOrder struct {
 	Symbol           string  `json:"symbol"`
 	DEX              string  `json:"dex"`
+	Side             string  `json:"side"`
+	Size             float64 `json:"size"`
 	OID              uint64  `json:"oid"`
 	Cloid            string  `json:"cloid"`
 	TriggerCondition string  `json:"trigger_condition"`
 	TriggerPx        float64 `json:"trigger_px"`
+	LimitPx          float64 `json:"limit_px"`
 	IsReduceOnly     bool    `json:"is_reduce_only"`
+}
+
+// UserFill 链上成交回报
+type UserFill struct {
+	Symbol    string    `json:"symbol"`
+	DEX       string    `json:"dex"`
+	Side      string    `json:"side"` // "BUY" | "SELL"
+	Price     float64   `json:"price"`
+	Size      float64   `json:"size"`
+	Fee       float64   `json:"fee"`
+	ClosedPnL float64   `json:"closed_pnl"`
+	Time      time.Time `json:"time"`
+	OID       uint64    `json:"oid"`
+	Hash      string    `json:"hash"`
 }
 
 // AccountSummary 表示账户概览
@@ -116,6 +137,8 @@ type AccountSummary struct {
 	BalanceSource   string            `json:"balance_source"`
 	Positions       []OnchainPosition `json:"positions"`
 	OpenOrders      []TriggerOrder    `json:"open_orders"`
+	LatencyMs       int64             `json:"latency_ms"`
+	QueryTime       time.Time         `json:"query_time"`
 }
 
 // FetchAllPositions 并发扫描全 11 个 DEX，获取所有链上活跃持仓
@@ -176,6 +199,11 @@ func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex stri
 				Szi           string `json:"szi"`
 				EntryPx       string `json:"entryPx"`
 				UnrealizedPnl string `json:"unrealizedPnl"`
+				LiquidationPx string `json:"liquidationPx"`
+				Leverage      struct {
+					Type  string  `json:"type"`
+					Value float64 `json:"value"`
+				} `json:"leverage"`
 			} `json:"position"`
 		} `json:"assetPositions"`
 	}
@@ -193,13 +221,21 @@ func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex stri
 		}
 		entryPx, _ := strconv.ParseFloat(p.EntryPx, 64)
 		pnl, _ := strconv.ParseFloat(p.UnrealizedPnl, 64)
+		liqPx, _ := strconv.ParseFloat(p.LiquidationPx, 64)
 		sym := normalizeCoin(p.Coin)
+		side := "LONG"
+		if sz < 0 {
+			side = "SHORT"
+		}
 		list = append(list, OnchainPosition{
-			Symbol:     sym,
-			DEX:        dex,
-			Size:       sz,
-			EntryPx:    entryPx,
-			Unrealized: pnl,
+			Symbol:        sym,
+			DEX:           dex,
+			Side:          side,
+			Size:          sz,
+			EntryPx:       entryPx,
+			Unrealized:    pnl,
+			LiquidationPx: liqPx,
+			Leverage:      p.Leverage.Value,
 		})
 	}
 	return list, nil
@@ -262,6 +298,9 @@ func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string)
 		Cloid            *string `json:"cloid"`
 		TriggerCondition string  `json:"triggerCondition"`
 		TriggerPx        string  `json:"triggerPx"`
+		LimitPx          string  `json:"limitPx"`
+		Sz               string  `json:"sz"`
+		Side             string  `json:"side"`
 		ReduceOnly       bool    `json:"reduceOnly"`
 		OrderType        string  `json:"orderType"`
 	}
@@ -281,14 +320,23 @@ func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string)
 			cloid = *o.Cloid
 		}
 		trigPx, _ := strconv.ParseFloat(o.TriggerPx, 64)
+		limPx, _ := strconv.ParseFloat(o.LimitPx, 64)
+		sz, _ := strconv.ParseFloat(o.Sz, 64)
 		sym := normalizeCoin(o.Coin)
+		side := "SELL"
+		if strings.ToUpper(o.Side) == "B" || strings.ToUpper(o.Side) == "BUY" {
+			side = "BUY"
+		}
 		list = append(list, TriggerOrder{
 			Symbol:           sym,
 			DEX:              dex,
+			Side:             side,
+			Size:             sz,
 			OID:              o.Oid,
 			Cloid:            cloid,
 			TriggerCondition: o.TriggerCondition,
 			TriggerPx:        trigPx,
+			LimitPx:          limPx,
 			IsReduceOnly:     o.ReduceOnly,
 		})
 	}
@@ -300,6 +348,8 @@ func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*
 	if userAddress == "" {
 		return nil, fmt.Errorf("userAddress 不能为空")
 	}
+
+	start := time.Now()
 
 	type posRes struct {
 		pos []OnchainPosition
@@ -360,8 +410,6 @@ func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*
 	source := "Perp Clearinghouse"
 
 	// T-25 契约: 针对 Unified Account (统一账户 / Portfolio Margin) 的现货清算所自动兜底
-	// 官方文档明示: "Under unified account or portfolio margin, spotClearinghouseState is the source of truth for trading account balance across spot and perps."
-	// 当主永续 accountValue 无法反映资金 (<= 0) 时，自动从 spotClearinghouseState 读取 USDC 现货/统一余额
 	if accVal <= 0.0 {
 		spotReq := map[string]interface{}{
 			"type": "spotClearinghouseState",
@@ -403,7 +451,66 @@ func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*
 		BalanceSource:   source,
 		Positions:       pr.pos,
 		OpenOrders:      or.ords,
+		LatencyMs:       time.Since(start).Milliseconds(),
+		QueryTime:       time.Now().UTC(),
 	}, nil
+}
+
+// FetchUserFills 获取用户最近的成交历史 (官方只读 Info API: userFills)
+func (c *Client) FetchUserFills(ctx context.Context, userAddress string) ([]UserFill, error) {
+	if userAddress == "" {
+		return nil, fmt.Errorf("userAddress 不能为空")
+	}
+
+	reqBody := map[string]interface{}{
+		"type": "userFills",
+		"user": userAddress,
+	}
+
+	respBytes, err := c.post(ctx, reqBody)
+	if err != nil {
+		return nil, err
+	}
+
+	var rawFills []struct {
+		Coin      string `json:"coin"`
+		Px        string `json:"px"`
+		Sz        string `json:"sz"`
+		Side      string `json:"side"`
+		Time      int64  `json:"time"`
+		Fee       string `json:"fee"`
+		ClosedPnl string `json:"closedPnl"`
+		Oid       uint64 `json:"oid"`
+		Hash      string `json:"hash"`
+	}
+
+	if err := json.Unmarshal(respBytes, &rawFills); err != nil {
+		return nil, err
+	}
+
+	var fills []UserFill
+	for _, f := range rawFills {
+		px, _ := strconv.ParseFloat(f.Px, 64)
+		sz, _ := strconv.ParseFloat(f.Sz, 64)
+		fee, _ := strconv.ParseFloat(f.Fee, 64)
+		pnl, _ := strconv.ParseFloat(f.ClosedPnl, 64)
+		side := "BUY"
+		if strings.ToUpper(f.Side) == "A" || strings.ToUpper(f.Side) == "SELL" || strings.ToUpper(f.Side) == "S" {
+			side = "SELL"
+		}
+		fills = append(fills, UserFill{
+			Symbol:    normalizeCoin(f.Coin),
+			Side:      side,
+			Price:     px,
+			Size:      sz,
+			Fee:       fee,
+			ClosedPnL: pnl,
+			Time:      time.UnixMilli(f.Time).UTC(),
+			OID:       f.Oid,
+			Hash:      f.Hash,
+		})
+	}
+	return fills, nil
 }
 
 func (c *Client) post(ctx context.Context, body interface{}) ([]byte, error) {

@@ -354,3 +354,47 @@ func TestDetectProxyAndClient(t *testing.T) {
 		t.Fatal("NewClient 创建失败")
 	}
 }
+
+func TestFetchUserFills(t *testing.T) {
+	ts := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&req)
+		if req["type"] == "userFills" {
+			resp := []map[string]interface{}{
+				{
+					"coin":      "NBIS",
+					"px":        "247.70",
+					"sz":        "1.27",
+					"side":      "B",
+					"time":      1727221447000,
+					"fee":       "0.012",
+					"closedPnl": "0.0",
+					"oid":       555533786176,
+					"hash":      "0xabc123",
+				},
+			}
+			_ = json.NewEncoder(w).Encode(resp)
+			return
+		}
+		http.Error(w, "bad request", http.StatusBadRequest)
+	}))
+	defer ts.Close()
+
+	client := &Client{
+		httpClient: ts.Client(),
+		baseURL:    ts.URL,
+	}
+
+	fills, err := client.FetchUserFills(context.Background(), "0xTEST")
+	if err != nil {
+		t.Fatalf("FetchUserFills 失败: %v", err)
+	}
+	if len(fills) != 1 {
+		t.Fatalf("期望 1 条 fill，得到 %d", len(fills))
+	}
+	f := fills[0]
+	if f.Symbol != "NBIS" || f.Side != "BUY" || f.Price != 247.70 || f.Size != 1.27 {
+		t.Errorf("fill 解析字段异常: %+v", f)
+	}
+}
+

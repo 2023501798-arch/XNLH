@@ -18,23 +18,27 @@ type CheckItem struct {
 	Category string `json:"category"`
 	Name     string `json:"name"`
 	Detail   string `json:"detail"`
+	Age      string `json:"age,omitempty"`
+	Message  string `json:"message,omitempty"`
 }
 
 // CheckReport 完整健康检查报告
 type CheckReport struct {
-	Timestamp  string           `json:"timestamp"`
-	DurationMs int64            `json:"duration_ms"`
-	Target     string           `json:"target"`
-	Passed     bool             `json:"passed"`
-	Items      []CheckItem      `json:"items"`
-	TableStats map[string]int64 `json:"table_stats,omitempty"`
+	Timestamp     string           `json:"timestamp"`
+	DurationMs    int64            `json:"duration_ms"`
+	Target        string           `json:"target"`
+	OverallStatus string           `json:"overall_status"` // "HEALTHY", "DEGRADED", "CRITICAL"
+	Passed        bool             `json:"passed"`
+	Items         []CheckItem      `json:"items"`
+	TableStats    map[string]int64 `json:"table_stats,omitempty"`
 }
 
 // CheckOptions 检查参数选项
 type CheckOptions struct {
-	Strict bool
-	JSON   bool
-	Remote bool
+	Strict   bool
+	JSON     bool
+	Remote   bool
+	FailFast bool
 }
 
 // RunCheck 极速本地 DB 与状态健康核验 (兼容旧签名)
@@ -230,7 +234,7 @@ DASH=$(systemctl is-active xnlh-dashboard.service 2>/dev/null || echo "inactive"
 MKT=$(systemctl is-active xnlh-market-collector.service 2>/dev/null || echo "inactive")
 
 DB="/opt/xnlh/data/trading_log.db"
-TRADES=0; EQUITY=0; SNAPS=0; SIGNALS=0; BREAKER=0; REASON=""; EQ_ROW=""; BREADTH=""
+TRADES=0; EQUITY=0; SNAPS=0; SIGNALS=0; BREAKER=0; REASON=""; EQ_ROW=""; BREADTH=""; LATEST_TRADE=""
 if [ -f "$DB" ]; then
     TRADES=$(sqlite3 "$DB" "SELECT count(*) FROM trades;" 2>/dev/null || echo 0)
     EQUITY=$(sqlite3 "$DB" "SELECT count(*) FROM equity;" 2>/dev/null || echo 0)
@@ -240,6 +244,7 @@ if [ -f "$DB" ]; then
     REASON=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_reason';" 2>/dev/null || echo "")
     EQ_ROW=$(sqlite3 "$DB" "SELECT ts, equity, positions FROM equity ORDER BY rowid DESC LIMIT 1;" 2>/dev/null || echo "")
     BREADTH=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='breadth_gate_state';" 2>/dev/null || echo "")
+    LATEST_TRADE=$(sqlite3 "$DB" "SELECT ts FROM trades ORDER BY rowid DESC LIMIT 1;" 2>/dev/null || echo "")
 fi
 
 UNIV_DB="/opt/xnlh/quant/universe/universe.db"
@@ -247,6 +252,11 @@ POOL=""
 if [ -f "$UNIV_DB" ]; then
     POOL=$(sqlite3 "$UNIV_DB" "SELECT group_concat(symbol, ',') FROM (SELECT symbol FROM pool_symbols WHERE is_active=1 ORDER BY symbol);" 2>/dev/null || echo "")
 fi
+
+DISK=$(df -h /opt/xnlh 2>/dev/null | awk 'NR==2{print $5}')
+MEM=$(free -m 2>/dev/null | awk 'NR==2{printf "%dMB/%dMB (%.1f%%)", $3, $2, $3*100/$2}')
+UPTIME=$(uptime -p 2>/dev/null || echo "")
+HEARTBEAT=$(tail -n 1 /opt/xnlh/data/logs/heartbeat.log 2>/dev/null || echo "")
 
 echo "SVC_REAL:$REAL"
 echo "SVC_DASH:$DASH"
@@ -260,6 +270,11 @@ echo "REASON:$REASON"
 echo "EQ_ROW:$EQ_ROW"
 echo "BREADTH_STATE:$BREADTH"
 echo "ACTIVE_POOL:$POOL"
+echo "SYS_DISK:$DISK"
+echo "SYS_MEM:$MEM"
+echo "SYS_UPTIME:$UPTIME"
+echo "LATEST_TRADE:$LATEST_TRADE"
+echo "HEARTBEAT:$HEARTBEAT"
 `
 	out, err := runner.RunSSH(remoteScript)
 	if err != nil {
@@ -402,22 +417,84 @@ echo "ACTIVE_POOL:$POOL"
 		})
 	}
 
+	// 7. 系统资源与负载
+	if disk := res["SYS_DISK"]; disk != "" {
+		level := "OK"
+		diskClean := strings.TrimSuffix(disk, "%")
+		if dVal, err := strconv.Atoi(diskClean); err == nil && dVal >= 85 {
+			level = "WARN"
+			if dVal >= 95 {
+				level = "CRIT"
+			}
+		}
+		items = append(items, CheckItem{
+			Level:    level,
+			Category: "SYS",
+			Name:     "磁盘空间占用",
+			Detail:   fmt.Sprintf("使用率: %s (/opt/xnlh)", disk),
+		})
+	}
+	if mem := res["SYS_MEM"]; mem != "" {
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "SYS",
+			Name:     "系统内存占用",
+			Detail:   mem,
+		})
+	}
+	if uptime := res["SYS_UPTIME"]; uptime != "" {
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "SYS",
+			Name:     "系统运行时间",
+			Detail:   uptime,
+		})
+	}
+
+	// 8. 最新成交与心跳
+	if latestTrade := res["LATEST_TRADE"]; latestTrade != "" {
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "TRADE",
+			Name:     "最新平仓成交",
+			Detail:   fmt.Sprintf("时间: %s UTC", latestTrade),
+		})
+	}
+	if hb := res["HEARTBEAT"]; hb != "" {
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "OPS",
+			Name:     "最近心跳巡检",
+			Detail:   hb,
+		})
+	}
+
 	duration := time.Since(start).Milliseconds()
 
 	hasCrit := false
+	hasWarn := false
 	for _, it := range items {
 		if it.Level == "CRIT" {
 			hasCrit = true
-			break
+		} else if it.Level == "WARN" {
+			hasWarn = true
 		}
 	}
 
+	overallStatus := "HEALTHY"
+	if hasCrit {
+		overallStatus = "CRITICAL"
+	} else if hasWarn {
+		overallStatus = "DEGRADED"
+	}
+
 	report := CheckReport{
-		Timestamp:  time.Now().UTC().Format(time.RFC3339),
-		DurationMs: duration,
-		Target:     "云端生产机 (admin@8.219.7.110:2222)",
-		Passed:     !hasCrit,
-		Items:      items,
+		Timestamp:     time.Now().UTC().Format(time.RFC3339),
+		DurationMs:    duration,
+		Target:        "云端生产机 (admin@8.219.7.110:2222)",
+		OverallStatus: overallStatus,
+		Passed:        !hasCrit,
+		Items:         items,
 	}
 
 	if opts.JSON {
@@ -439,7 +516,20 @@ echo "ACTIVE_POOL:$POOL"
 
 func printCheckReport(r CheckReport, title string) {
 	fmt.Printf("\n=== XNLH %s (耗时: %d ms) ===\n", title, r.DurationMs)
-	fmt.Printf("检查目标: %s\n\n", r.Target)
+	fmt.Printf("检查目标: %s\n", r.Target)
+
+	var statusTag string
+	switch r.OverallStatus {
+	case "HEALTHY":
+		statusTag = "\033[32m[HEALTHY]\033[0m"
+	case "DEGRADED":
+		statusTag = "\033[33m[DEGRADED]\033[0m"
+	case "CRITICAL":
+		statusTag = "\033[31m[CRITICAL]\033[0m"
+	default:
+		statusTag = fmt.Sprintf("[%s]", r.OverallStatus)
+	}
+	fmt.Printf("综合评级: %s\n\n", statusTag)
 
 	for _, it := range r.Items {
 		switch it.Level {

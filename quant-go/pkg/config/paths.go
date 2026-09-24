@@ -2,46 +2,294 @@ package config
 
 import (
 	"bufio"
+	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"time"
 )
 
-// Config 保存外测运维环境配置
+// Config 保存外测运维环境配置 (集中管理)
 type Config struct {
-	AccountAddress string
-	DataDir        string
-	TradingDBPath  string
-	AlphaOSDBPath  string
-	ProjectRoot    string
+	// 基础与数据路径 (保持向下兼容)
+	AccountAddress string `json:"account_address"`
+	DataDir        string `json:"data_dir"`
+	TradingDBPath  string `json:"trading_db_path"`
+	AlphaOSDBPath  string `json:"alpha_os_db_path"`
+	UniverseDBPath string `json:"universe_db_path"`
+	ProjectRoot    string `json:"project_root"`
+
+	// 云端主机与 SSH 访问
+	CloudHost  string `json:"cloud_host"`   // 默认 admin@8.219.7.110
+	SSHPort    string `json:"ssh_port"`     // 默认 2222
+	SSHUser    string `json:"ssh_user"`     // 默认 admin
+	SSHKeyPath string `json:"ssh_key_path"` // 默认 ~/.ssh/xnlh-new
+
+	// 交易所与网络
+	HyperliquidAPI string `json:"hyperliquid_api"` // 默认 https://api.hyperliquid.xyz/info
+	ProxyEndpoint  string `json:"proxy_endpoint"`  // 可选指定，为空则走自动探测
+
+	// 超时与重试
+	Timeout time.Duration `json:"timeout"` // 默认 10s
+	Retry   int           `json:"retry"`   // 默认 2
+
+	// 部署路径与服务列表
+	RemoteRoot string   `json:"remote_root"` // 默认 /opt/xnlh
+	Services   []string `json:"services"`    // 默认 3 大受管服务
+
+	// 输出偏好
+	OutputFormat string `json:"output_format"`
 }
 
-// LoadConfig 自动解析配置与路径
+// LoadOptions 配置加载选项 (CLI flag 覆盖)
+type LoadOptions struct {
+	ConfigFile     string
+	AccountAddress string
+	Timeout        time.Duration
+	OutputFormat   string
+}
+
+// ConfigIssue 配置诊断条目
+type ConfigIssue struct {
+	Level   string `json:"level"` // OK, WARN, CRIT
+	Key     string `json:"key"`
+	Value   string `json:"value"`
+	Message string `json:"message"`
+}
+
+// LoadConfig 自动解析配置与路径 (向下兼容默认调用)
 func LoadConfig() (*Config, error) {
+	return LoadConfigWithOptions(LoadOptions{})
+}
+
+// LoadConfigWithOptions 支持指定配置文件与参数覆盖
+func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {
 	projectRoot := resolveProjectRoot()
 	dataDir := resolveDataDir()
-	tradingDB := filepath.Join(dataDir, "trading_log.db")
-	alphaOSDB := filepath.Join(dataDir, "alpha_os.db")
 
+	// 配置文件探测
+	envMap := make(map[string]string)
+	configFiles := []string{
+		opts.ConfigFile,
+		filepath.Join(projectRoot, ".env"),
+		".env",
+		"../.env",
+		"/opt/xnlh/.env",
+		"/mnt/d/XNLH/.env",
+	}
+	for _, p := range configFiles {
+		if p == "" {
+			continue
+		}
+		if _, err := os.Stat(p); err == nil {
+			loadEnvFile(p, envMap)
+		}
+	}
+
+	// 1. 钱包地址解析: CLI flag > 环境变量 > .env > 空
+	address := opts.AccountAddress
+	if address == "" {
+		address = resolveAccountAddress(envMap)
+	}
+
+	// 2. 数据库路径解析
+	tradingDB := filepath.Join(dataDir, "trading_log.db")
 	if _, err := os.Stat(tradingDB); err != nil {
 		cand := filepath.Join(filepath.Dir(dataDir), "quant", "data", "trading_log.db")
 		if _, errCand := os.Stat(cand); errCand == nil {
 			tradingDB = cand
 		}
 	}
+	alphaOSDB := filepath.Join(dataDir, "alpha_os.db")
+	universeDB := filepath.Join(projectRoot, "quant", "universe", "universe.db")
+	if _, err := os.Stat(universeDB); err != nil {
+		universeDB = filepath.Join(dataDir, "universe.db")
+	}
 
-	address := resolveAccountAddress()
+	// 3. SSH 与云端主机
+	cloudHost := getEnvOrMap("XNLH_CLOUD_HOST", envMap, "admin@8.219.7.110")
+	sshPort := getEnvOrMap("XNLH_SSH_PORT", envMap, "2222")
+	sshUser := "admin"
+	if strings.Contains(cloudHost, "@") {
+		parts := strings.SplitN(cloudHost, "@", 2)
+		sshUser = parts[0]
+	}
+	sshKeyPath := getEnvOrMap("XNLH_SSH_KEY", envMap, resolveDefaultSSHKey())
+
+	// 4. API 与网络
+	hlAPI := getEnvOrMap("HL_API_URL", envMap, "https://api.hyperliquid.xyz/info")
+	proxy := getEnvOrMap("XNLH_PROXY", envMap, "")
+
+	// 5. 超时控制
+	timeout := 10 * time.Second
+	if opts.Timeout > 0 {
+		timeout = opts.Timeout
+	} else if tStr := getEnvOrMap("XNLH_TIMEOUT", envMap, ""); tStr != "" {
+		if d, err := time.ParseDuration(tStr); err == nil && d > 0 {
+			timeout = d
+		}
+	}
+
+	retry := 2
+	if rStr := getEnvOrMap("XNLH_RETRY", envMap, ""); rStr != "" {
+		if r, err := strconv.Atoi(rStr); err == nil && r >= 0 {
+			retry = r
+		}
+	}
+
+	remoteRoot := getEnvOrMap("XNLH_REMOTE_ROOT", envMap, "/opt/xnlh")
+	outputFmt := opts.OutputFormat
+	if outputFmt == "" {
+		outputFmt = getEnvOrMap("XNLH_OUTPUT", envMap, "table")
+	}
 
 	return &Config{
 		AccountAddress: strings.TrimSpace(address),
 		DataDir:        dataDir,
 		TradingDBPath:  tradingDB,
 		AlphaOSDBPath:  alphaOSDB,
+		UniverseDBPath: universeDB,
 		ProjectRoot:    projectRoot,
+		CloudHost:      cloudHost,
+		SSHPort:        sshPort,
+		SSHUser:        sshUser,
+		SSHKeyPath:     sshKeyPath,
+		HyperliquidAPI: hlAPI,
+		ProxyEndpoint:  proxy,
+		Timeout:        timeout,
+		Retry:          retry,
+		RemoteRoot:     remoteRoot,
+		Services:       []string{"xnlh-real", "xnlh-dashboard", "xnlh-market-collector"},
+		OutputFormat:   outputFmt,
 	}, nil
 }
 
-func resolveAccountAddress() string {
+// Masked 返回脱敏后的安全副本 (供 config show 使用)
+func (c *Config) Masked() *Config {
+	cpy := *c
+	if len(cpy.AccountAddress) > 10 {
+		cpy.AccountAddress = cpy.AccountAddress[:6] + "..." + cpy.AccountAddress[len(cpy.AccountAddress)-4:]
+	}
+	return &cpy
+}
+
+// Validate 对当前配置做只读诊断
+func (c *Config) Validate() []ConfigIssue {
+	var issues []ConfigIssue
+
+	// 1. 钱包地址合规性
+	if c.AccountAddress == "" {
+		issues = append(issues, ConfigIssue{
+			Level:   "WARN",
+			Key:     "AccountAddress",
+			Value:   "(未配置)",
+			Message: "未配置 HL 账户地址，链上审计命令 (account/probe) 将无法运行",
+		})
+	} else if !strings.HasPrefix(c.AccountAddress, "0x") || len(c.AccountAddress) != 42 {
+		issues = append(issues, ConfigIssue{
+			Level:   "CRIT",
+			Key:     "AccountAddress",
+			Value:   c.Masked().AccountAddress,
+			Message: "地址格式非标准 42 位 EVM 公钥 (0x...)",
+		})
+	} else {
+		issues = append(issues, ConfigIssue{
+			Level:   "OK",
+			Key:     "AccountAddress",
+			Value:   c.Masked().AccountAddress,
+			Message: "地址格式正确",
+		})
+	}
+
+	// 2. 本地数据库检查
+	if _, err := os.Stat(c.TradingDBPath); err == nil {
+		issues = append(issues, ConfigIssue{
+			Level:   "OK",
+			Key:     "TradingDBPath",
+			Value:   c.TradingDBPath,
+			Message: "文件存在且可访问",
+		})
+	} else {
+		issues = append(issues, ConfigIssue{
+			Level:   "WARN",
+			Key:     "TradingDBPath",
+			Value:   c.TradingDBPath,
+			Message: "本地 trading_log.db 不存在 (可执行 xnlh-ctl sync 拉取镜像)",
+		})
+	}
+
+	// 3. SSH 密钥检查
+	expandedKey := expandHome(c.SSHKeyPath)
+	if _, err := os.Stat(expandedKey); err == nil {
+		issues = append(issues, ConfigIssue{
+			Level:   "OK",
+			Key:     "SSHKeyPath",
+			Value:   c.SSHKeyPath,
+			Message: "私钥文件就绪",
+		})
+	} else {
+		issues = append(issues, ConfigIssue{
+			Level:   "WARN",
+			Key:     "SSHKeyPath",
+			Value:   c.SSHKeyPath,
+			Message: "本地私钥不存在，可能无法免密连接云端",
+		})
+	}
+
+	// 4. API 连通目标
+	issues = append(issues, ConfigIssue{
+		Level:   "OK",
+		Key:     "CloudHost",
+		Value:   fmt.Sprintf("%s:%s", c.CloudHost, c.SSHPort),
+		Message: "生产机连接目标",
+	})
+	issues = append(issues, ConfigIssue{
+		Level:   "OK",
+		Key:     "HyperliquidAPI",
+		Value:   c.HyperliquidAPI,
+		Message: "官方只读 Info API",
+	})
+
+	return issues
+}
+
+func getEnvOrMap(key string, envMap map[string]string, defaultVal string) string {
+	if val := strings.TrimSpace(os.Getenv(key)); val != "" {
+		return val
+	}
+	if val, ok := envMap[key]; ok && strings.TrimSpace(val) != "" {
+		return strings.TrimSpace(val)
+	}
+	return defaultVal
+}
+
+func resolveDefaultSSHKey() string {
+	candidates := []string{
+		"~/.ssh/xnlh-new",
+		"/home/man_shan_ji/.ssh/xnlh-new",
+		"~/.ssh/id_rsa",
+	}
+	for _, c := range candidates {
+		exp := expandHome(c)
+		if _, err := os.Stat(exp); err == nil {
+			return c
+		}
+	}
+	return "~/.ssh/xnlh-new"
+}
+
+func expandHome(path string) string {
+	if strings.HasPrefix(path, "~/") {
+		home, err := os.UserHomeDir()
+		if err == nil {
+			return filepath.Join(home, path[2:])
+		}
+	}
+	return path
+}
+
+func resolveAccountAddress(envMap map[string]string) string {
 	keys := []string{
 		"HL_MASTER_ADDRESS",
 		"HL_ACCOUNT_ADDRESS",
@@ -52,20 +300,8 @@ func resolveAccountAddress() string {
 		if val := strings.TrimSpace(os.Getenv(k)); val != "" {
 			return val
 		}
-	}
-
-	envPaths := []string{
-		".env",
-		"../.env",
-		"/opt/xnlh/.env",
-		"/mnt/d/XNLH/.env",
-		"D:\\XNLH\\.env",
-	}
-	for _, p := range envPaths {
-		for _, k := range keys {
-			if val := strings.TrimSpace(readEnvKey(p, k)); val != "" {
-				return val
-			}
+		if val, ok := envMap[k]; ok && strings.TrimSpace(val) != "" {
+			return strings.TrimSpace(val)
 		}
 	}
 	return ""
@@ -92,10 +328,10 @@ func resolveDataDir() string {
 	return "./data"
 }
 
-func readEnvKey(filePath, key string) string {
+func loadEnvFile(filePath string, envMap map[string]string) {
 	f, err := os.Open(filePath)
 	if err != nil {
-		return ""
+		return
 	}
 	defer f.Close()
 
@@ -106,13 +342,13 @@ func readEnvKey(filePath, key string) string {
 			continue
 		}
 		parts := strings.SplitN(line, "=", 2)
-		if strings.TrimSpace(parts[0]) == key {
-			val := strings.TrimSpace(parts[1])
-			val = strings.Trim(val, `"'`)
-			return val
+		k := strings.TrimSpace(parts[0])
+		v := strings.TrimSpace(parts[1])
+		v = strings.Trim(v, `"'`)
+		if _, exists := envMap[k]; !exists {
+			envMap[k] = v
 		}
 	}
-	return ""
 }
 
 func resolveProjectRoot() string {
