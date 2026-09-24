@@ -47,10 +47,9 @@ pub const EXCLUDE_LOW_VOL_PCT: f64 = 0.30; // 剔除全市场后 30% 低波防�
 pub const MIN_BARS: usize = 200; // 初生标的门槛: 原始行数 (按原始 symbol 口径)
 
 pub const CRYPTO_EXCLUSIONS: &[&str] = &[
-    "BTC", "ETH", "SOL", "BNB", "DOGE", "XRP", "1000PEPE", "NEAR", "LINK",
-    "ZEC", "PUMP", "HYPE", "RED", "EDEN", "CYS", "CLO", "BTW", "BSP", "FWDI",
-    "VVV", "CRCL", "BMNR", "BNC", "AVAX", "SUI", "APT", "FET", "TAO", "RENDER",
-    "BITO", "1000SHIB", "1000BONK", "WIF", "PEPE", "FLOKI", "SATS",
+    "BTC", "ETH", "SOL", "BNB", "DOGE", "XRP", "1000PEPE", "NEAR", "LINK", "ZEC", "PUMP", "HYPE",
+    "RED", "EDEN", "CYS", "CLO", "BTW", "BSP", "FWDI", "VVV", "CRCL", "BMNR", "BNC", "AVAX", "SUI",
+    "APT", "FET", "TAO", "RENDER", "BITO", "1000SHIB", "1000BONK", "WIF", "PEPE", "FLOKI", "SATS",
 ];
 
 #[derive(Serialize, Deserialize, Debug, Clone)]
@@ -172,7 +171,10 @@ pub fn breadth_series(
 
 fn resolve_universe(opts: &JudgeOptions, alpha_db: &Path) -> UniverseCtx {
     if !opts.align_universe {
-        return UniverseCtx { filter: None, hint: None };
+        return UniverseCtx {
+            filter: None,
+            hint: None,
+        };
     }
     let mut cands: Vec<PathBuf> = Vec::new();
     if let Some(p) = &opts.hl_meta_path {
@@ -188,8 +190,14 @@ fn resolve_universe(opts: &JudgeOptions, alpha_db: &Path) -> UniverseCtx {
         if !p.exists() {
             continue;
         }
-        return match std::fs::read_to_string(p).ok().and_then(|s| parse_hip2_universe(&s)) {
-            Some(uni) => UniverseCtx { filter: Some(uni), hint: None },
+        return match std::fs::read_to_string(p)
+            .ok()
+            .and_then(|s| parse_hip2_universe(&s))
+        {
+            Some(uni) => UniverseCtx {
+                filter: Some(uni),
+                hint: None,
+            },
             None => UniverseCtx {
                 filter: Some(BTreeSet::new()),
                 hint: Some(format!("hl_meta.json 解析失败: {}", p.display())),
@@ -200,7 +208,11 @@ fn resolve_universe(opts: &JudgeOptions, alpha_db: &Path) -> UniverseCtx {
         filter: Some(BTreeSet::new()),
         hint: Some(format!(
             "hl_meta.json 未找到 (候选: {})",
-            cands.iter().map(|p| p.display().to_string()).collect::<Vec<_>>().join(", ")
+            cands
+                .iter()
+                .map(|p| p.display().to_string())
+                .collect::<Vec<_>>()
+                .join(", ")
         )),
     }
 }
@@ -241,7 +253,11 @@ fn parse_hip2_universe(content: &str) -> Option<BTreeSet<String>> {
 // 核心计算
 // ==========================================
 
-fn judge_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Result<BreadthJudgeResult> {
+fn judge_on(
+    conn: &Connection,
+    opts: &JudgeOptions,
+    ctx: &UniverseCtx,
+) -> Result<BreadthJudgeResult> {
     let mut res = BreadthJudgeResult {
         asof: None,
         day: None,
@@ -312,8 +328,7 @@ fn judge_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Result
         Some(c) => {
             res.state = "ON".to_string();
             res.cycle = Some(to_cycle_payload(c));
-            res.needs_human =
-                (target_day - c.trigger).num_days() > 7 && c.resume.is_none();
+            res.needs_human = (target_day - c.trigger).num_days() > 7 && c.resume.is_none();
         }
         None => res.state = "OFF".to_string(),
     }
@@ -345,7 +360,8 @@ fn compute_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Resu
             }
         }
         if opts.exclude_crypto
-            && (CRYPTO_EXCLUSIONS.contains(&base.as_str()) || CRYPTO_EXCLUSIONS.contains(&raw.as_str()))
+            && (CRYPTO_EXCLUSIONS.contains(&base.as_str())
+                || CRYPTO_EXCLUSIONS.contains(&raw.as_str()))
         {
             continue;
         }
@@ -480,10 +496,7 @@ fn compute_on(conn: &Connection, opts: &JudgeOptions, ctx: &UniverseCtx) -> Resu
     let mut ref_map: BTreeMap<NaiveDate, f64> = BTreeMap::new();
     for i in (LOOKBACK_DAYS - 1)..b_vec.len() {
         let w = &b_vec[i + 1 - LOOKBACK_DAYS..=i];
-        let max_b = w
-            .iter()
-            .map(|(_, v)| *v)
-            .fold(f64::NEG_INFINITY, f64::max);
+        let max_b = w.iter().map(|(_, v)| *v).fold(f64::NEG_INFINITY, f64::max);
         ref_map.insert(w.last().unwrap().0, max_b);
     }
 
@@ -617,23 +630,16 @@ fn resolve_recovery(post: &[(NaiveDate, f64)]) -> (Option<NaiveDate>, Option<Nai
     if let Some(bi) = below_idx {
         let b0 = post[bi].0;
         let b0_val = post[bi].1; // P1-1 修复: 首日 prev = b0 当日 B
-        // 包含 b0 本身: 跌破 30% 当日往往就是真实最低点 (如 2026-09-15 的 26.5%),
-        // 若只取 post.index > b0, 会把反弹首日错当成 low, 吞掉第 1 天确认
-        let seg_with_b0: Vec<(NaiveDate, f64)> = post
-            .iter()
-            .filter(|(d, _)| *d >= b0)
-            .copied()
-            .collect();
+                                 // 包含 b0 本身: 跌破 30% 当日往往就是真实最低点 (如 2026-09-15 的 26.5%),
+                                 // 若只取 post.index > b0, 会把反弹首日错当成 low, 吞掉第 1 天确认
+        let seg_with_b0: Vec<(NaiveDate, f64)> =
+            post.iter().filter(|(d, _)| *d >= b0).copied().collect();
         let mut low = if seg_with_b0.is_empty() {
             min_b
         } else {
             seg_with_b0.iter().map(|(_, b)| *b).fold(1.0f64, f64::min)
         };
-        let seg: Vec<(NaiveDate, f64)> = post
-            .iter()
-            .filter(|(d, _)| *d > b0)
-            .copied()
-            .collect();
+        let seg: Vec<(NaiveDate, f64)> = post.iter().filter(|(d, _)| *d > b0).copied().collect();
         let mut run = 0usize;
         for i in 0..seg.len() {
             let (d, v) = seg[i];
@@ -656,10 +662,7 @@ fn resolve_recovery(post: &[(NaiveDate, f64)]) -> (Option<NaiveDate>, Option<Nai
     for i in (LOOKBACK_DAYS - 1)..post.len() {
         let (d, v) = post[i];
         let w = &post[i + 1 - LOOKBACK_DAYS..=i];
-        let ref_b = w
-            .iter()
-            .map(|(_, b)| *b)
-            .fold(f64::NEG_INFINITY, f64::max);
+        let ref_b = w.iter().map(|(_, b)| *b).fold(f64::NEG_INFINITY, f64::max);
         if v >= B_TREND && (v - ref_b) > -DROP_PP {
             run += 1;
             if run >= CONFIRM_RISE {
@@ -743,7 +746,10 @@ mod tests {
     }
 
     fn no_align() -> UniverseCtx {
-        UniverseCtx { filter: None, hint: None }
+        UniverseCtx {
+            filter: None,
+            hint: None,
+        }
     }
 
     fn opts(day: Option<NaiveDate>) -> JudgeOptions {
@@ -774,7 +780,11 @@ mod tests {
         ];
         let (below, rise, min_b) = resolve_recovery(&post);
         assert_eq!(below, Some(d(2)));
-        assert_eq!(rise, Some(d(7)), "首日 0.26<b0(0.29) 不得确认; 旧 bug 会给 d(4)");
+        assert_eq!(
+            rise,
+            Some(d(7)),
+            "首日 0.26<b0(0.29) 不得确认; 旧 bug 会给 d(4)"
+        );
         assert!((min_b - 0.15).abs() < 1e-9);
     }
 
@@ -788,7 +798,11 @@ mod tests {
             rm.insert(d(8), r);
             scan_cycles(&bm, &rm).len()
         };
-        assert_eq!(trig(0.45, 0.55), 1, "B=45% 且 drop 恰 -10pp → 触发 (①②边界)");
+        assert_eq!(
+            trig(0.45, 0.55),
+            1,
+            "B=45% 且 drop 恰 -10pp → 触发 (①②边界)"
+        );
         assert_eq!(trig(0.55, 0.66), 1, "B=55% 且 drop -11pp → 触发 (③上界; ref=0.65 时浮点 drop=-0.0999...98 不触发, Python 同)");
         assert_eq!(trig(0.44, 0.55), 0, "B<45% 不触发 (①)");
         assert_eq!(trig(0.56, 0.67), 0, "B>55% 不触发 (③)");
@@ -869,7 +883,10 @@ mod tests {
         let c = &cycles[0];
         assert!(c.resume.is_none(), "深度冻结, 无恢复");
         let active = state_asof(&cycles, d(20)).unwrap();
-        assert!((d(20) - active.trigger).num_days() > 7, "超过 7 天 → needs_human");
+        assert!(
+            (d(20) - active.trigger).num_days() > 7,
+            "超过 7 天 → needs_human"
+        );
     }
 
     // ---- 管线: ma20 日历窗语义 (缺口日 → 20 日内不 above) ----
@@ -892,7 +909,11 @@ mod tests {
         assert_eq!(r.n_elig, 40);
         // 第 60 天: S01 窗口 41..60 含缺口 55 → 不 above → B=39/40
         let r = judge_on(&conn, &opts(Some(d(60))), &no_align()).unwrap();
-        assert_eq!(r.b_now, Some(0.975), "缺口日必须使 S01 在 20 日窗内不 above");
+        assert_eq!(
+            r.b_now,
+            Some(0.975),
+            "缺口日必须使 S01 在 20 日窗内不 above"
+        );
         assert_eq!(r.n_elig, 40);
     }
 
@@ -918,7 +939,11 @@ mod tests {
         // 第 40 天: 若分子只算合格标的 → 27/35=0.771 < 0.80 → 误判无效;
         // Python 口径 (27+15)/35=1.2 → 有效, B=27/35
         let r = judge_on(&conn, &opts(None), &no_align()).unwrap();
-        assert_ne!(r.state, "FAIL", "覆盖分子含年轻标的, 当日应可判: {:?}", r.reason);
+        assert_ne!(
+            r.state, "FAIL",
+            "覆盖分子含年轻标的, 当日应可判: {:?}",
+            r.reason
+        );
         assert_eq!(r.day.as_deref(), Some("2026-02-09")); // d(40) = 2026-02-09
         assert_eq!(r.b_now, Some(round4(27.0 / 35.0)));
         assert_eq!(r.n_elig, 35);
@@ -964,7 +989,10 @@ mod tests {
         }
         // 1) 对齐: 只认 meta 内 XYZ- 标的
         let uni: BTreeSet<String> = (1..=35).map(|s| format!("S{:02}", s)).collect();
-        let ctx = UniverseCtx { filter: Some(uni), hint: None };
+        let ctx = UniverseCtx {
+            filter: Some(uni),
+            hint: None,
+        };
         let r = judge_on(&conn, &opts(None), &ctx).unwrap();
         assert_ne!(r.state, "FAIL");
         assert_eq!(r.n_elig, 35, "OUTSIDER 必须被宇宙对齐剔除");
@@ -983,10 +1011,14 @@ mod tests {
             "BUILDER1": {"name": "BUILDER1", "dex": "abcd", "category": "builder"}
         }}"#;
         let uni = parse_hip2_universe(meta).unwrap();
-        assert_eq!(uni, BTreeSet::from(["AAPL".to_string()]),
-            "只收录 XYZ- 前缀 HIP-2; builder DEX (无前缀) 与 crypto 不收录");
+        assert_eq!(
+            uni,
+            BTreeSet::from(["AAPL".to_string()]),
+            "只收录 XYZ- 前缀 HIP-2; builder DEX (无前缀) 与 crypto 不收录"
+        );
         // 4) 解析器: 显式 is_hip2=false 的 XYZ- 标的不收录
-        let meta2 = r#"{"symbols": {"XYZ-ODD": {"name": "XYZ-ODD", "dex": "xyz", "is_hip2": false}}}"#;
+        let meta2 =
+            r#"{"symbols": {"XYZ-ODD": {"name": "XYZ-ODD", "dex": "xyz", "is_hip2": false}}}"#;
         assert!(parse_hip2_universe(meta2).unwrap().is_empty());
     }
 
@@ -1013,7 +1045,10 @@ mod tests {
         // 51 只合格, 低波剔除 ~30%: GAPPY 的 vol 为 NaN → 必须保留在分母中
         // (若被错误剔除, n_elig 会少 1; 具体剔除数取决于其余 50 只的 vol 排名)
         let expected_removed = ((51usize * 30) / 100).min(50); // rank <= 0.30 的只数
-        assert_eq!(r.n_elig, 51 - expected_removed,
-            "GAPPY (vol=NaN) 不得计入低波剔除");
+        assert_eq!(
+            r.n_elig,
+            51 - expected_removed,
+            "GAPPY (vol=NaN) 不得计入低波剔除"
+        );
     }
 }

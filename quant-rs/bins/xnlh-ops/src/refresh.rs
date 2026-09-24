@@ -97,7 +97,10 @@ pub fn to_hl_symbol(sym: &str) -> String {
 pub fn is_tradifi_listed(sym: &str, tradifi: &BTreeSet<String>) -> bool {
     let upper = sym.trim().to_uppercase();
     let clean = upper.replace("USDT", "");
-    if tradifi.contains(&upper) || tradifi.contains(&clean) || tradifi.contains(&format!("{}USDT", clean)) {
+    if tradifi.contains(&upper)
+        || tradifi.contains(&clean)
+        || tradifi.contains(&format!("{}USDT", clean))
+    {
         return true;
     }
     let hl_sym = to_hl_symbol(&clean);
@@ -138,7 +141,8 @@ pub fn parse_tradifi_meta(content: &str) -> Result<(BTreeSet<String>, HashMap<St
             if entry.is_delisted {
                 continue;
             }
-            let is_stock = entry.category.as_deref() == Some("hip2_stock") || key.starts_with("XYZ-");
+            let is_stock =
+                entry.category.as_deref() == Some("hip2_stock") || key.starts_with("XYZ-");
             if is_stock {
                 let name = entry.name.unwrap_or_else(|| key.clone());
                 let api = entry.api_name.unwrap_or_else(|| {
@@ -164,7 +168,8 @@ pub fn parse_tradifi_meta(content: &str) -> Result<(BTreeSet<String>, HashMap<St
             if rec.is_delisted {
                 continue;
             }
-            let is_stock = rec.category.as_deref() == Some("hip2_stock") || rec.name.starts_with("XYZ-");
+            let is_stock =
+                rec.category.as_deref() == Some("hip2_stock") || rec.name.starts_with("XYZ-");
             if is_stock {
                 let key = rec.name.clone();
                 let api = rec.api_name.unwrap_or_else(|| {
@@ -278,7 +283,8 @@ pub async fn fetch_candles_hl(
                         {
                             continue;
                         }
-                        if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0 {
+                        if open <= 0.0 || high <= 0.0 || low <= 0.0 || close <= 0.0 || volume < 0.0
+                        {
                             continue;
                         }
                         let min_oc = open.min(close);
@@ -304,7 +310,8 @@ pub async fn fetch_candles_hl(
                         anyhow::bail!("标的 {} 命中限频 429, 重试耗尽", api_coin);
                     }
                     tokio::time::sleep(Duration::from_millis(500 * (1 << retries))).await;
-                } else if status.as_u16() == 400 || status.as_u16() == 404 || status.as_u16() == 500 {
+                } else if status.as_u16() == 400 || status.as_u16() == 404 || status.as_u16() == 500
+                {
                     anyhow::bail!("API 返回 HTTP {} for {}", status, api_coin);
                 } else {
                     let text = res.text().await.unwrap_or_default();
@@ -402,7 +409,10 @@ where
         let mut list: Vec<String> = tradifi.iter().cloned().collect();
         list.sort();
         if verbose {
-            println!("  [alpha_os] 空库首建: exchangeInfo TRADIFI {} 标的", list.len());
+            println!(
+                "  [alpha_os] 空库首建: exchangeInfo TRADIFI {} 标的",
+                list.len()
+            );
         }
         syms = list;
     } else {
@@ -447,7 +457,12 @@ where
         }
 
         if verbose && (i % 30 == 0 || i == syms.len()) {
-            println!("  [alpha_os] {}/{} 标的, 累计新增 {} 根", i, syms.len(), total_new);
+            println!(
+                "  [alpha_os] {}/{} 标的, 累计新增 {} 根",
+                i,
+                syms.len(),
+                total_new
+            );
         }
 
         tokio::time::sleep(Duration::from_millis(PAGE_SLEEP_MS)).await;
@@ -460,7 +475,11 @@ where
             .map(|(s, e)| format!("('{}', '{}')", s, if e.len() > 50 { &e[..50] } else { e }))
             .collect::<Vec<_>>()
             .join(", ");
-        println!("  [alpha_os] WARNING: {} 标的拉取失败: [{}]", failed.len(), preview);
+        println!(
+            "  [alpha_os] WARNING: {} 标的拉取失败: [{}]",
+            failed.len(),
+            preview
+        );
     }
 
     Ok((total_new, failed))
@@ -517,7 +536,15 @@ where
             _ => continue,
         };
         let ts_str = dt.format("%Y-%m-%d %H:%M:%S").to_string();
-        new_rows.push((ts_str, sym.to_string(), k.open, k.high, k.low, k.close, k.volume));
+        new_rows.push((
+            ts_str,
+            sym.to_string(),
+            k.open,
+            k.high,
+            k.low,
+            k.close,
+            k.volume,
+        ));
     }
 
     if new_rows.is_empty() {
@@ -528,9 +555,8 @@ where
     let max_ts = new_rows.iter().map(|r| &r.0).max().unwrap();
 
     let existing: BTreeSet<String> = {
-        let mut stmt = conn.prepare(
-            "SELECT ts FROM ohlcv_1h WHERE symbol = ?1 AND ts >= ?2 AND ts <= ?3",
-        )?;
+        let mut stmt =
+            conn.prepare("SELECT ts FROM ohlcv_1h WHERE symbol = ?1 AND ts >= ?2 AND ts <= ?3")?;
         let rows = stmt.query_map(params![sym, min_ts, max_ts], |r| r.get(0))?;
         rows.filter_map(|r| r.ok()).collect()
     };
@@ -596,20 +622,28 @@ mod tests {
         let api_map = HashMap::new();
 
         // 设定当前时间为 2026-09-17 12:30:00 UTC (1789648200000)
-        let now_dt = NaiveDateTime::parse_from_str("2026-09-17 12:30:00", "%Y-%m-%d %H:%M:%S").unwrap();
+        let now_dt =
+            NaiveDateTime::parse_from_str("2026-09-17 12:30:00", "%Y-%m-%d %H:%M:%S").unwrap();
         let now_ms = Utc.from_utc_datetime(&now_dt).timestamp_millis();
 
         // 11:00:00 bar (闭合): ot = 11:00:00, ot + 3600s = 12:00:00 <= now -> 保留
-        let ot_closed = Utc.from_utc_datetime(
-            &NaiveDateTime::parse_from_str("2026-09-17 11:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
-        ).timestamp_millis();
+        let ot_closed = Utc
+            .from_utc_datetime(
+                &NaiveDateTime::parse_from_str("2026-09-17 11:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+            )
+            .timestamp_millis();
 
         // 12:00:00 bar (forming): ot = 12:00:00, ot + 3600s = 13:00:00 > now -> 剔除
-        let ot_forming = Utc.from_utc_datetime(
-            &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
-        ).timestamp_millis();
+        let ot_forming = Utc
+            .from_utc_datetime(
+                &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+            )
+            .timestamp_millis();
 
-        let candles = vec![make_candle(ot_closed, 151.0), make_candle(ot_forming, 152.0)];
+        let candles = vec![
+            make_candle(ot_closed, 151.0),
+            make_candle(ot_forming, 152.0),
+        ];
 
         let (inserted, failed) = refresh_alpha_os_on_conn(
             &mut conn,
@@ -652,7 +686,8 @@ mod tests {
     async fn test_200h_lower_bound() {
         let mut conn = init_test_db();
         // 库内已有 2026-09-17 12:00:00 的数据
-        let base_dt = NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
+        let base_dt =
+            NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap();
         let base_ms = Utc.from_utc_datetime(&base_dt).timestamp_millis();
         conn.execute(
             "INSERT INTO ohlcv_1h VALUES ('2026-09-17 12:00:00', 'AAPL', 150.0, 151.0, 149.0, 150.5, 1000.0)",
@@ -695,9 +730,17 @@ mod tests {
         assert_eq!(inserted, 2, "应修补 1 根并新增 1 根, 剔除 250h 之外的 1 根");
         assert!(failed.is_empty());
 
-        let too_old_dt = Utc.timestamp_millis_opt(ot_too_old).unwrap().format("%Y-%m-%d %H:%M:%S").to_string();
+        let too_old_dt = Utc
+            .timestamp_millis_opt(ot_too_old)
+            .unwrap()
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
         let count_too_old: i64 = conn
-            .query_row("SELECT COUNT(*) FROM ohlcv_1h WHERE ts=?1", params![too_old_dt], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM ohlcv_1h WHERE ts=?1",
+                params![too_old_dt],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(count_too_old, 0, "超限过旧数据严禁入库");
     }
@@ -722,9 +765,17 @@ mod tests {
         let tradifi = BTreeSet::from(["XYZ-AAPL".to_string()]);
         let api_map = HashMap::new();
 
-        let t1 = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str(dt1, "%Y-%m-%d %H:%M:%S").unwrap()).timestamp_millis();
-        let t2 = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str(dt2, "%Y-%m-%d %H:%M:%S").unwrap()).timestamp_millis();
-        let t3 = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str("2026-09-17 03:00:00", "%Y-%m-%d %H:%M:%S").unwrap()).timestamp_millis();
+        let t1 = Utc
+            .from_utc_datetime(&NaiveDateTime::parse_from_str(dt1, "%Y-%m-%d %H:%M:%S").unwrap())
+            .timestamp_millis();
+        let t2 = Utc
+            .from_utc_datetime(&NaiveDateTime::parse_from_str(dt2, "%Y-%m-%d %H:%M:%S").unwrap())
+            .timestamp_millis();
+        let t3 = Utc
+            .from_utc_datetime(
+                &NaiveDateTime::parse_from_str("2026-09-17 03:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+            )
+            .timestamp_millis();
 
         let now_ms = t3 + 3600 * 1000 * 2;
 
@@ -811,7 +862,11 @@ mod tests {
         let tradifi = BTreeSet::from(["XYZ-AAPL".to_string(), "XYZ-NVDA".to_string()]);
         let api_map = HashMap::new();
 
-        let t2 = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str("2026-09-17 02:00:00", "%Y-%m-%d %H:%M:%S").unwrap()).timestamp_millis();
+        let t2 = Utc
+            .from_utc_datetime(
+                &NaiveDateTime::parse_from_str("2026-09-17 02:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+            )
+            .timestamp_millis();
         let now_ms = t2 + 3600 * 1000 * 2;
 
         let (inserted, failed) = refresh_alpha_os_on_conn(
@@ -840,7 +895,11 @@ mod tests {
 
         // 验证 NVDA 未被写入半吊子数据
         let nvda_count: i64 = conn
-            .query_row("SELECT COUNT(*) FROM ohlcv_1h WHERE symbol='NVDA'", [], |r| r.get(0))
+            .query_row(
+                "SELECT COUNT(*) FROM ohlcv_1h WHERE symbol='NVDA'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(nvda_count, 1, "NVDA 失败后数据必须保持原有状态, 不被污染");
     }

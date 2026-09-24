@@ -247,7 +247,11 @@ impl PortfolioBacktestEngine {
     }
 
     /// 运行组合回测 (完全复刻 Python PortfolioBacktestEngine::run)
-    pub fn run(&self, symbol_order: &[String], data: &HashMap<String, SymbolData>) -> PortfolioResult {
+    pub fn run(
+        &self,
+        symbol_order: &[String],
+        data: &HashMap<String, SymbolData>,
+    ) -> PortfolioResult {
         let max_hold = (self.config.max_hold_hours / self.config.bar_hours).round() as usize;
         let max_hold = max_hold.max(1);
         let stop_slip = self.config.slippage * self.config.stop_slippage_mult;
@@ -293,43 +297,45 @@ impl PortfolioBacktestEngine {
         let mut last_entry_date: HashMap<String, chrono::NaiveDate> = HashMap::new();
 
         // 辅助闭包: 计算当前时刻已知权益 (开盘决策用: close[row - 1])
-        let mark_equity_known = |pos_list: &[(String, ActivePosition)], cur_cash: f64, cur_ts: DateTime<Utc>| -> f64 {
-            let mut eq = cur_cash;
-            for (sym, p) in pos_list.iter() {
-                let row = sym_rows.get(sym).and_then(|m| m.get(&cur_ts).copied());
-                let px = match row {
-                    Some(r) if r > 0 => data.get(sym).unwrap().bars[r - 1].close,
-                    Some(0) => p.entry_price,
-                    _ => p.last_close,
-                };
-                let upnl = if p.dir == 1 {
-                    (px - p.entry_price) * p.qty
-                } else {
-                    (p.entry_price - px) * p.qty
-                };
-                eq += p.locked + upnl;
-            }
-            eq
-        };
+        let mark_equity_known =
+            |pos_list: &[(String, ActivePosition)], cur_cash: f64, cur_ts: DateTime<Utc>| -> f64 {
+                let mut eq = cur_cash;
+                for (sym, p) in pos_list.iter() {
+                    let row = sym_rows.get(sym).and_then(|m| m.get(&cur_ts).copied());
+                    let px = match row {
+                        Some(r) if r > 0 => data.get(sym).unwrap().bars[r - 1].close,
+                        Some(0) => p.entry_price,
+                        _ => p.last_close,
+                    };
+                    let upnl = if p.dir == 1 {
+                        (px - p.entry_price) * p.qty
+                    } else {
+                        (p.entry_price - px) * p.qty
+                    };
+                    eq += p.locked + upnl;
+                }
+                eq
+            };
 
         // 辅助闭包: 计算当前时刻收盘盯市权益 (收盘净值用: close[row])
-        let mark_equity = |pos_list: &[(String, ActivePosition)], cur_cash: f64, cur_ts: DateTime<Utc>| -> f64 {
-            let mut eq = cur_cash;
-            for (sym, p) in pos_list.iter() {
-                let row = sym_rows.get(sym).and_then(|m| m.get(&cur_ts).copied());
-                let px = match row {
-                    Some(r) => data.get(sym).unwrap().bars[r].close,
-                    None => p.last_close,
-                };
-                let upnl = if p.dir == 1 {
-                    (px - p.entry_price) * p.qty
-                } else {
-                    (p.entry_price - px) * p.qty
-                };
-                eq += p.locked + upnl;
-            }
-            eq
-        };
+        let mark_equity =
+            |pos_list: &[(String, ActivePosition)], cur_cash: f64, cur_ts: DateTime<Utc>| -> f64 {
+                let mut eq = cur_cash;
+                for (sym, p) in pos_list.iter() {
+                    let row = sym_rows.get(sym).and_then(|m| m.get(&cur_ts).copied());
+                    let px = match row {
+                        Some(r) => data.get(sym).unwrap().bars[r].close,
+                        None => p.last_close,
+                    };
+                    let upnl = if p.dir == 1 {
+                        (px - p.entry_price) * p.qty
+                    } else {
+                        (p.entry_price - px) * p.qty
+                    };
+                    eq += p.locked + upnl;
+                }
+                eq
+            };
 
         // 主时序遍历
         for (idx, &ts) in timeline.iter().enumerate() {
@@ -449,14 +455,22 @@ impl PortfolioBacktestEngine {
                         } else {
                             "fixed_sl".to_string()
                         });
-                    } else if p.dir == 1 && self.config.take_profit > 0.0 && h >= p.tp.unwrap_or(f64::MAX) {
+                    } else if p.dir == 1
+                        && self.config.take_profit > 0.0
+                        && h >= p.tp.unwrap_or(f64::MAX)
+                    {
                         let tp = p.tp.unwrap();
-                        exit_price = Some((if o >= tp { o } else { tp }) * (1.0 - self.config.slippage));
+                        exit_price =
+                            Some((if o >= tp { o } else { tp }) * (1.0 - self.config.slippage));
                         exit_type = Some("take_profit".to_string());
                         fee_exit = self.config.fee_maker;
-                    } else if p.dir == -1 && self.config.take_profit > 0.0 && l <= p.tp.unwrap_or(f64::MIN) {
+                    } else if p.dir == -1
+                        && self.config.take_profit > 0.0
+                        && l <= p.tp.unwrap_or(f64::MIN)
+                    {
                         let tp = p.tp.unwrap();
-                        exit_price = Some((if o <= tp { o } else { tp }) * (1.0 + self.config.slippage));
+                        exit_price =
+                            Some((if o <= tp { o } else { tp }) * (1.0 + self.config.slippage));
                         exit_type = Some("take_profit".to_string());
                         fee_exit = self.config.fee_maker;
                     } else if p.bars_held >= max_hold {
@@ -479,13 +493,23 @@ impl PortfolioBacktestEngine {
                     let exit_notional = p.qty * ep;
                     let fee_exit_val = exit_notional * fee_exit;
                     let fee_total = self.config.fee_taker + fee_exit;
-                    let funding_count = Self::funding_between(p.entry_ts, ts, self.config.funding_rate_per_8h);
-                    let funding_fee = p.notional * (funding_count as f64) * self.config.funding_rate_per_8h;
+                    let funding_count =
+                        Self::funding_between(p.entry_ts, ts, self.config.funding_rate_per_8h);
+                    let funding_fee =
+                        p.notional * (funding_count as f64) * self.config.funding_rate_per_8h;
                     let net_pnl = upnl - p.entry_fee - fee_exit_val - funding_fee;
                     cash += p.locked + upnl - fee_exit_val - funding_fee;
 
-                    let entry_eq = if p.entry_equity > 0.0 { p.entry_equity } else { self.config.initial_capital };
-                    let cap_ret = if entry_eq > 0.0 { net_pnl / entry_eq } else { 0.0 };
+                    let entry_eq = if p.entry_equity > 0.0 {
+                        p.entry_equity
+                    } else {
+                        self.config.initial_capital
+                    };
+                    let cap_ret = if entry_eq > 0.0 {
+                        net_pnl / entry_eq
+                    } else {
+                        0.0
+                    };
 
                     trades.push(PortfolioTrade {
                         symbol: sym.clone(),
@@ -496,13 +520,25 @@ impl PortfolioBacktestEngine {
                         exit_price: ep,
                         exit_type: et,
                         bars_held: p.bars_held,
-                        gross_return: if p.notional > 0.0 { upnl / p.notional } else { 0.0 },
+                        gross_return: if p.notional > 0.0 {
+                            upnl / p.notional
+                        } else {
+                            0.0
+                        },
                         fee_total,
                         funding_paid: (funding_fee * 1e6).round() / 1e6,
-                        net_return: if p.notional > 0.0 { net_pnl / p.notional } else { 0.0 },
+                        net_return: if p.notional > 0.0 {
+                            net_pnl / p.notional
+                        } else {
+                            0.0
+                        },
                         capital_return: cap_ret,
                         r#return: cap_ret,
-                        pos_size: if entry_eq > 0.0 { p.notional / entry_eq } else { 0.0 },
+                        pos_size: if entry_eq > 0.0 {
+                            p.notional / entry_eq
+                        } else {
+                            0.0
+                        },
                         leverage: self.config.leverage,
                         mae: 0.0,
                         mfe: 0.0,
@@ -554,7 +590,8 @@ impl PortfolioBacktestEngine {
                     let weight = self.config.weights.get(sym).copied().unwrap_or(0.0);
                     let target_notional = equity_now * weight * self.config.leverage;
                     let free_margin = cash;
-                    let max_notional = free_margin * self.config.leverage * self.config.sweep_reserve;
+                    let max_notional =
+                        free_margin * self.config.leverage * self.config.sweep_reserve;
                     let value = target_notional.min(max_notional);
                     if value <= 0.0 {
                         continue;
@@ -644,14 +681,23 @@ impl PortfolioBacktestEngine {
             let exit_notional = p.qty * exit_price;
             let fee_exit_val = exit_notional * self.config.fee_taker;
             let fee_total = self.config.fee_taker * 2.0;
-            let funding_count = Self::funding_between(p.entry_ts, last_ts, self.config.funding_rate_per_8h);
+            let funding_count =
+                Self::funding_between(p.entry_ts, last_ts, self.config.funding_rate_per_8h);
             let funding_fee = p.notional * (funding_count as f64) * self.config.funding_rate_per_8h;
             let net_pnl = upnl - p.entry_fee - fee_exit_val - funding_fee;
             cash += p.locked + upnl - fee_exit_val - funding_fee;
             let _ = cash;
 
-            let entry_eq = if p.entry_equity > 0.0 { p.entry_equity } else { self.config.initial_capital };
-            let cap_ret = if entry_eq > 0.0 { net_pnl / entry_eq } else { 0.0 };
+            let entry_eq = if p.entry_equity > 0.0 {
+                p.entry_equity
+            } else {
+                self.config.initial_capital
+            };
+            let cap_ret = if entry_eq > 0.0 {
+                net_pnl / entry_eq
+            } else {
+                0.0
+            };
 
             trades.push(PortfolioTrade {
                 symbol: sym,
@@ -662,13 +708,25 @@ impl PortfolioBacktestEngine {
                 exit_price,
                 exit_type: "force_close".to_string(),
                 bars_held: p.bars_held,
-                gross_return: if p.notional > 0.0 { upnl / p.notional } else { 0.0 },
+                gross_return: if p.notional > 0.0 {
+                    upnl / p.notional
+                } else {
+                    0.0
+                },
                 fee_total,
                 funding_paid: (funding_fee * 1e6).round() / 1e6,
-                net_return: if p.notional > 0.0 { net_pnl / p.notional } else { 0.0 },
+                net_return: if p.notional > 0.0 {
+                    net_pnl / p.notional
+                } else {
+                    0.0
+                },
                 capital_return: cap_ret,
                 r#return: cap_ret,
-                pos_size: if entry_eq > 0.0 { p.notional / entry_eq } else { 0.0 },
+                pos_size: if entry_eq > 0.0 {
+                    p.notional / entry_eq
+                } else {
+                    0.0
+                },
                 leverage: self.config.leverage,
                 mae: 0.0,
                 mfe: 0.0,
@@ -698,7 +756,10 @@ impl PortfolioBacktestEngine {
             return PortfolioStats::default();
         }
 
-        let eq_norm: Vec<f64> = equity.iter().map(|&e| e / self.config.initial_capital).collect();
+        let eq_norm: Vec<f64> = equity
+            .iter()
+            .map(|&e| e / self.config.initial_capital)
+            .collect();
         let total_ret = eq_norm.last().copied().unwrap_or(1.0) - 1.0;
         let bars_per_year = self.config.bars_per_year;
 
@@ -850,7 +911,8 @@ mod tests {
         assert_eq!(PortfolioBacktestEngine::funding_between(t0, t2, 0.0001), 1); // 08:00
 
         let t3 = Utc.with_ymd_and_hms(2025, 1, 2, 0, 0, 0).unwrap();
-        assert_eq!(PortfolioBacktestEngine::funding_between(t0, t3, 0.0001), 3); // 08:00, 16:00, 00:00
+        assert_eq!(PortfolioBacktestEngine::funding_between(t0, t3, 0.0001), 3);
+        // 08:00, 16:00, 00:00
     }
 
     #[test]
@@ -871,8 +933,20 @@ mod tests {
         sigs2[0] = 1; // bar 1 执行买入
 
         let mut data = HashMap::new();
-        data.insert("SYM1".to_string(), SymbolData { bars: &bars1, signals: &sigs1 });
-        data.insert("SYM2".to_string(), SymbolData { bars: &bars2, signals: &sigs2 });
+        data.insert(
+            "SYM1".to_string(),
+            SymbolData {
+                bars: &bars1,
+                signals: &sigs1,
+            },
+        );
+        data.insert(
+            "SYM2".to_string(),
+            SymbolData {
+                bars: &bars2,
+                signals: &sigs2,
+            },
+        );
 
         let mut weights = HashMap::new();
         weights.insert("SYM1".to_string(), 0.5);
@@ -914,7 +988,13 @@ mod tests {
         }
 
         let mut data = HashMap::new();
-        data.insert("BTC".to_string(), SymbolData { bars: &bars, signals: &sigs });
+        data.insert(
+            "BTC".to_string(),
+            SymbolData {
+                bars: &bars,
+                signals: &sigs,
+            },
+        );
 
         let mut weights = HashMap::new();
         weights.insert("BTC".to_string(), 1.0);
@@ -929,8 +1009,8 @@ mod tests {
             daily_bucket: false,
             ..Default::default()
         };
-        let res_no_bucket = PortfolioBacktestEngine::new(config_no_bucket)
-            .run(&["BTC".to_string()], &data);
+        let res_no_bucket =
+            PortfolioBacktestEngine::new(config_no_bucket).run(&["BTC".to_string()], &data);
 
         // 2. daily_bucket = true: 同一天内被止损后，当天后续一律拦截，直到次日 00:00
         let config_with_bucket = PortfolioConfig {
@@ -942,8 +1022,8 @@ mod tests {
             daily_bucket: true,
             ..Default::default()
         };
-        let res_with_bucket = PortfolioBacktestEngine::new(config_with_bucket)
-            .run(&["BTC".to_string()], &data);
+        let res_with_bucket =
+            PortfolioBacktestEngine::new(config_with_bucket).run(&["BTC".to_string()], &data);
 
         // 无日桶会反复进场被摩擦 (8 笔)，开启日桶严格限制每标的每日一笔 (2 笔)
         assert_eq!(res_no_bucket.trades.len(), 8);
@@ -957,4 +1037,3 @@ mod tests {
         assert_eq!(day1_trades, 1, "开启日桶后，当日只能有 1 笔入场！");
     }
 }
-

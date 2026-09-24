@@ -120,7 +120,7 @@ impl ClientOrderId {
     pub fn derive(trade_id: &TradeId, purpose: OrderPurpose, attempt: u8) -> Self {
         let mut hasher = Sha256::new();
         hasher.update(trade_id.as_str().as_bytes());
-        hasher.update(&[purpose as u8, attempt]);
+        hasher.update([purpose as u8, attempt]);
         let hash = hasher.finalize();
 
         let mut bytes = [0u8; 16];

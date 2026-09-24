@@ -22,7 +22,6 @@ struct BreadthGatePayload {
     drop_pp: Option<f64>,
 }
 
-#[must_use]
 pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> {
     let mut stmt = conn
         .prepare("SELECT value FROM shadow_state WHERE key = 'breadth_gate_state'")
@@ -33,9 +32,9 @@ pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> 
         .map_err(|e| GateError::StateUnavailable(format!("DB query execute failed: {}", e)))?;
 
     let raw_val: Option<String> = match rows.next() {
-        Ok(Some(row)) => row.get(0).map_err(|e| {
-            GateError::StateUnavailable(format!("Failed to read column 0: {}", e))
-        })?,
+        Ok(Some(row)) => row
+            .get(0)
+            .map_err(|e| GateError::StateUnavailable(format!("Failed to read column 0: {}", e)))?,
         Ok(None) => None,
         Err(e) => return Err(GateError::StateUnavailable(format!("Cursor error: {}", e))),
     };

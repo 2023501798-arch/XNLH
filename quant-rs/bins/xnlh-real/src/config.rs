@@ -158,7 +158,13 @@ impl AppConfig {
 }
 
 pub fn load_dotenv() -> anyhow::Result<()> {
-    for path in [".env", "../.env", "quant/.env", "../quant/.env", "/opt/xnlh/.env"] {
+    for path in [
+        ".env",
+        "../.env",
+        "quant/.env",
+        "../quant/.env",
+        "/opt/xnlh/.env",
+    ] {
         if let Ok(content) = fs::read_to_string(path) {
             for line in content.lines() {
                 let line = line.trim();

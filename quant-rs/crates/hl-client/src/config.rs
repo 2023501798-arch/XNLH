@@ -16,11 +16,10 @@ impl HlConfig {
         let raw_key = env::var("HL_AGENT_PRIVATE_KEY")
             .context("HL_AGENT_PRIVATE_KEY environment variable is required")?;
         let clean_key = raw_key.trim();
-        let agent_private_key = if clean_key.starts_with("0x") {
-            clean_key[2..].to_string()
-        } else {
-            clean_key.to_string()
-        };
+        let agent_private_key = clean_key
+            .strip_prefix("0x")
+            .unwrap_or(clean_key)
+            .to_string();
 
         if agent_private_key.len() != 64 {
             return Err(anyhow!(
@@ -43,7 +42,10 @@ impl HlConfig {
         let vault_address = match env::var("HL_VAULT_ADDRESS") {
             Ok(v) if !v.trim().is_empty() => {
                 let clean = v.trim();
-                Some(H160::from_str(clean).map_err(|e| anyhow!("Invalid vault address '{}': {}", clean, e))?)
+                Some(
+                    H160::from_str(clean)
+                        .map_err(|e| anyhow!("Invalid vault address '{}': {}", clean, e))?,
+                )
             }
             _ => None,
         };

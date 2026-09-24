@@ -101,8 +101,7 @@ fn run(args: &Args) -> Result<()> {
     println!("  指标计算耗时: {:.1}ms (Rayon 并行)", compute_ms);
 
     if let Some(out) = &args.output {
-        write_json(&result, out, 5)
-            .with_context(|| format!("写出配置失败: {:?}", out))?;
+        write_json(&result, out, 5).with_context(|| format!("写出配置失败: {:?}", out))?;
         println!("  配置已写出: {:?} (universe_hyperliquid.json 兼容)", out);
     }
     Ok(())

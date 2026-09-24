@@ -12,6 +12,7 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
              pnl REAL, pnl_pct REAL, fee_total REAL, score REAL, confidence REAL,
              reason TEXT, signal_period TEXT, funding_paid REAL DEFAULT 0, signal_open_price REAL DEFAULT 0
          );
+         CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_trade_id ON trades(trade_id);
          CREATE TABLE IF NOT EXISTS equity (
              ts TEXT, equity REAL, capital REAL, positions INTEGER, PRIMARY KEY (ts)
          );
@@ -117,7 +118,7 @@ pub fn insert_signal_records(conn: &Connection, records: &[SignalLogRecord]) -> 
     }
     let mut stmt = conn.prepare_cached(
         "INSERT INTO signals (ts, symbol, direction, score, confidence, reason, alpha_name, status)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
     )?;
     for r in records {
         stmt.execute(params![
@@ -311,7 +312,6 @@ pub fn get_last_snapshot(conn: &Connection, sym: &str) -> Option<(f64, f64)> {
     .ok()
 }
 
-
 /// 定期清理 position_snapshots 中过旧的历史快照 (如 > days_to_keep 天前)
 pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Result<usize> {
     let cutoff = chrono::Utc::now() - chrono::Duration::days(days_to_keep);
@@ -447,6 +447,7 @@ mod tests {
                  pnl REAL, pnl_pct REAL, fee_total REAL, score REAL, confidence REAL,
                  reason TEXT, signal_period TEXT, funding_paid REAL DEFAULT 0, signal_open_price REAL DEFAULT 0
              );
+             CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_trade_id ON trades(trade_id);
              CREATE TABLE IF NOT EXISTS equity (
                  ts TEXT, equity REAL, capital REAL, positions INTEGER, PRIMARY KEY (ts)
              );
@@ -482,7 +483,10 @@ mod tests {
     }
 }
 
-pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_core::Bar]) -> Result<usize> {
+pub fn save_candles_to_alpha_os(
+    alpha_db_path: &std::path::Path,
+    bars: &[quant_core::Bar],
+) -> Result<usize> {
     if bars.is_empty() {
         return Ok(0);
     }
@@ -504,32 +508,29 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
             last_bar_ts TEXT,
             synced_at TEXT,
             bars_count INTEGER
-        );"
+        );",
     )?;
 
     let now_sync_str = chrono::Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
     let tx = conn.transaction()?;
     let mut count = 0;
-    let mut latest_bar_by_sym: std::collections::HashMap<String, String> = std::collections::HashMap::new();
+    let mut latest_bar_by_sym: std::collections::HashMap<String, String> =
+        std::collections::HashMap::new();
     {
         let mut stmt = tx.prepare_cached(
             "INSERT OR REPLACE INTO ohlcv_1h (ts, symbol, open, high, low, close, volume)
-             VALUES (?, ?, ?, ?, ?, ?, ?)"
+             VALUES (?, ?, ?, ?, ?, ?, ?)",
         )?;
         for bar in bars {
             let ts_str = bar.timestamp.format("%Y-%m-%d %H:%M:%S").to_string();
             stmt.execute(params![
-                ts_str,
-                bar.symbol,
-                bar.open,
-                bar.high,
-                bar.low,
-                bar.close,
-                bar.volume
+                ts_str, bar.symbol, bar.open, bar.high, bar.low, bar.close, bar.volume
             ])?;
             count += 1;
 
-            let entry = latest_bar_by_sym.entry(bar.symbol.clone()).or_insert_with(|| ts_str.clone());
+            let entry = latest_bar_by_sym
+                .entry(bar.symbol.clone())
+                .or_insert_with(|| ts_str.clone());
             if ts_str > *entry {
                 *entry = ts_str;
             }
@@ -537,7 +538,7 @@ pub fn save_candles_to_alpha_os(alpha_db_path: &std::path::Path, bars: &[quant_c
 
         let mut meta_stmt = tx.prepare_cached(
             "INSERT OR REPLACE INTO feed_sync_meta (symbol, last_bar_ts, synced_at, bars_count)
-             VALUES (?, ?, ?, ?)"
+             VALUES (?, ?, ?, ?)",
         )?;
         for (sym, last_ts) in latest_bar_by_sym {
             meta_stmt.execute(params![sym, last_ts, now_sync_str, count])?;

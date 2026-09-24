@@ -191,7 +191,11 @@ impl RustSLTPEngine {
                 // 1. 信号平仓 (Signal Exit) / 反向平仓 (Signal Reversal)
                 // Python 蓝本 line 150: if new_sig == 0 or (new_sig != 0 and new_sig != pos):
                 if new_sig == 0 || (new_sig != 0 && new_sig != pos) {
-                    let exit_type = if new_sig == 0 { "signal_exit" } else { "signal_reversal" };
+                    let exit_type = if new_sig == 0 {
+                        "signal_exit"
+                    } else {
+                        "signal_reversal"
+                    };
                     let exit_p = if pos == 1 {
                         o * (1.0 - self.config.slippage)
                     } else {
@@ -239,18 +243,18 @@ impl RustSLTPEngine {
                             peak_price = bars[i - 1].low;
                         }
                         // 保本/跟踪档位 —— 与实盘 evaluate_exit 共享同一实现 (ratchet_stop)
-                        let (new_stop, _is_be) = ratchet_stop(
-                            &self.config,
-                            pos,
-                            entry_price,
-                            peak_price,
-                            stop_price,
-                        );
+                        let (new_stop, _is_be) =
+                            ratchet_stop(&self.config, pos, entry_price, peak_price, stop_price);
                         stop_price = new_stop;
                     }
 
                     // 2d. 检查止损 (带 Gap 流动性惩罚)
-                    let check_sl = sl_active || sl_prices.get(entry_idx.saturating_sub(1)).copied().flatten().is_some();
+                    let check_sl = sl_active
+                        || sl_prices
+                            .get(entry_idx.saturating_sub(1))
+                            .copied()
+                            .flatten()
+                            .is_some();
                     if check_sl && !action_taken {
                         if pos == 1 && l <= stop_price {
                             let exit_p = if o < stop_price {
@@ -316,7 +320,8 @@ impl RustSLTPEngine {
                     // 2e. 检查止盈 (Take Profit - 挂单 Maker 费率)
                     if tp_active && !action_taken {
                         if pos == 1 && h >= tp_price {
-                            let exit_p = (if o >= tp_price { o } else { tp_price }) * (1.0 - self.config.slippage);
+                            let exit_p = (if o >= tp_price { o } else { tp_price })
+                                * (1.0 - self.config.slippage);
                             self.record_trade(
                                 &mut trades,
                                 &bars[0].symbol,
@@ -336,7 +341,8 @@ impl RustSLTPEngine {
                             bars_held = 0;
                             action_taken = true;
                         } else if pos == -1 && l <= tp_price {
-                            let exit_p = (if o <= tp_price { o } else { tp_price }) * (1.0 + self.config.slippage);
+                            let exit_p = (if o <= tp_price { o } else { tp_price })
+                                * (1.0 + self.config.slippage);
                             self.record_trade(
                                 &mut trades,
                                 &bars[0].symbol,
@@ -359,7 +365,10 @@ impl RustSLTPEngine {
                     }
 
                     // 2f. 检查超时 (Timeout)
-                    if !action_taken && self.config.max_hold > 0 && bars_held >= self.config.max_hold {
+                    if !action_taken
+                        && self.config.max_hold > 0
+                        && bars_held >= self.config.max_hold
+                    {
                         let exit_p = if pos == 1 {
                             o * (1.0 - self.config.slippage)
                         } else {
@@ -495,7 +504,8 @@ impl RustSLTPEngine {
 
                 if tp_active && !same_bar_exit {
                     if pos == 1 && h >= tp_price {
-                        let exit_p = (if o >= tp_price { o } else { tp_price }) * (1.0 - self.config.slippage);
+                        let exit_p = (if o >= tp_price { o } else { tp_price })
+                            * (1.0 - self.config.slippage);
                         self.record_trade(
                             &mut trades,
                             &bars[0].symbol,
@@ -514,7 +524,8 @@ impl RustSLTPEngine {
                         pos = 0;
                         bars_held = 0;
                     } else if pos == -1 && l <= tp_price {
-                        let exit_p = (if o <= tp_price { o } else { tp_price }) * (1.0 + self.config.slippage);
+                        let exit_p = (if o <= tp_price { o } else { tp_price })
+                            * (1.0 + self.config.slippage);
                         self.record_trade(
                             &mut trades,
                             &bars[0].symbol,
@@ -571,7 +582,8 @@ impl RustSLTPEngine {
         }
 
         // === 账本 A: 逐 bar 盯市权益曲线 (Mark-to-Market Equity) ===
-        let equity_curve = self.calculate_mark_to_market_equity(bars, &trades, &bar_pos, &bar_pos_size);
+        let equity_curve =
+            self.calculate_mark_to_market_equity(bars, &trades, &bar_pos, &bar_pos_size);
 
         // 计算全景统计指标
         let stats = self.calculate_stats(&trades, &equity_curve);
@@ -605,8 +617,14 @@ impl RustSLTPEngine {
 
         for t in trades {
             // 通过时间戳定位 entry_idx 和 exit_idx
-            let e = bars.iter().position(|b| b.timestamp == t.entry_time).unwrap_or(0);
-            let x = bars.iter().position(|b| b.timestamp == t.exit_time).unwrap_or(n - 1);
+            let e = bars
+                .iter()
+                .position(|b| b.timestamp == t.entry_time)
+                .unwrap_or(0);
+            let x = bars
+                .iter()
+                .position(|b| b.timestamp == t.exit_time)
+                .unwrap_or(n - 1);
             let sz = self.config.pos_size * self.config.leverage;
             let d = t.direction as f64;
 
@@ -714,8 +732,16 @@ impl RustSLTPEngine {
         let loss_trades = total_trades - win_trades;
         let win_rate = (win_trades as f64 / total_trades as f64) * 100.0;
 
-        let gross_profit: f64 = trades.iter().filter(|t| t.net_pnl_pct > 0.0).map(|t| t.net_pnl_pct).sum();
-        let gross_loss: f64 = trades.iter().filter(|t| t.net_pnl_pct <= 0.0).map(|t| t.net_pnl_pct.abs()).sum();
+        let gross_profit: f64 = trades
+            .iter()
+            .filter(|t| t.net_pnl_pct > 0.0)
+            .map(|t| t.net_pnl_pct)
+            .sum();
+        let gross_loss: f64 = trades
+            .iter()
+            .filter(|t| t.net_pnl_pct <= 0.0)
+            .map(|t| t.net_pnl_pct.abs())
+            .sum();
 
         let profit_factor = if gross_loss > 0.0 {
             gross_profit / gross_loss
@@ -764,16 +790,17 @@ impl RustSLTPEngine {
         }
         let vol = if log_rets.len() > 1 {
             let mean = log_rets.iter().sum::<f64>() / log_rets.len() as f64;
-            let var = log_rets
-                .iter()
-                .map(|x| (x - mean).powi(2))
-                .sum::<f64>()
+            let var = log_rets.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
                 / (log_rets.len() - 1) as f64; // ddof=1, 对齐 pandas
             var.sqrt() * self.config.bars_per_year.sqrt()
         } else {
             0.0
         };
-        let sharpe = if vol > 0.0 { (ann_ret - 0.02) / vol } else { 0.0 };
+        let sharpe = if vol > 0.0 {
+            (ann_ret - 0.02) / vol
+        } else {
+            0.0
+        };
 
         BacktestStats {
             total_trades,
@@ -788,7 +815,6 @@ impl RustSLTPEngine {
     }
 
     /// C-01: 强类型出场规则判定（彻底消灭 P0-1 脏值击穿）
-    #[must_use]
     pub fn evaluate_exit(
         &self,
         symbol: &Symbol,
@@ -826,9 +852,7 @@ impl RustSLTPEngine {
 
             // 1. 固定止损 → 三段式保本 / 跟踪 取更紧者 (与回测 run() 共享 ratchet_stop)
             let baseline_stop = entry_f * (1.0 - self.config.fixed_sl);
-            let (stop_f, is_be) = ratchet_stop(
-                &self.config, 1, entry_f, new_peak_f, baseline_stop,
-            );
+            let (stop_f, is_be) = ratchet_stop(&self.config, 1, entry_f, new_peak_f, baseline_stop);
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
@@ -882,9 +906,8 @@ impl RustSLTPEngine {
 
             // 1. 固定止损 → 三段式保本 / 跟踪 取更紧者 (与回测 run() 共享 ratchet_stop)
             let baseline_stop = entry_f * (1.0 + self.config.fixed_sl);
-            let (stop_f, is_be) = ratchet_stop(
-                &self.config, -1, entry_f, new_peak_f, baseline_stop,
-            );
+            let (stop_f, is_be) =
+                ratchet_stop(&self.config, -1, entry_f, new_peak_f, baseline_stop);
 
             let effective_stop = Price::new(stop_f).unwrap_or(entry);
 
@@ -1013,7 +1036,9 @@ mod live_exit_tests {
 
         // 场景 1: 价格暴涨 8.5% -> 触发 TakeProfit
         let cur_tp = Price::new(108.5).unwrap();
-        let res_tp = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_tp), Some(entry), 1).unwrap();
+        let res_tp = engine
+            .evaluate_exit(&sym, 1, Some(entry), Some(cur_tp), Some(entry), 1)
+            .unwrap();
         assert!(res_tp.is_some());
         assert_eq!(res_tp.unwrap().kind, ExitKind::TakeProfit);
 
@@ -1021,14 +1046,25 @@ mod live_exit_tests {
         // 随后回落至 100.1 (<= be_price 100.2) -> 触发 BreakEven
         let peak_be = Price::new(101.6).unwrap();
         let cur_drop = Price::new(100.1).unwrap();
-        let res_be = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_drop), Some(peak_be), 1).unwrap();
+        let res_be = engine
+            .evaluate_exit(&sym, 1, Some(entry), Some(cur_drop), Some(peak_be), 1)
+            .unwrap();
         assert!(res_be.is_some());
         assert_eq!(res_be.unwrap().kind, ExitKind::BreakEven);
 
         // 场景 3: 进一步冲高至 102.0，trailing (100.47) > be_price (100.2) -> 触发 Trailing
         let peak_trail = Price::new(102.0).unwrap();
         let cur_trail_drop = Price::new(100.3).unwrap();
-        let res_trail = engine.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_drop), Some(peak_trail), 1).unwrap();
+        let res_trail = engine
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(cur_trail_drop),
+                Some(peak_trail),
+                1,
+            )
+            .unwrap();
         assert!(res_trail.is_some());
         assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
     }
@@ -1085,7 +1121,7 @@ mod ratchet_stop_tests {
     fn test_short_mirror() {
         let c = cfg_be();
         let baseline = 103.0; // entry*(1+fixed_sl)
-        // 谷值 -1.6% → BE=99.8 / trail=98.4*1.015=99.876 → 保本更紧 (更高) → 取保本
+                              // 谷值 -1.6% → BE=99.8 / trail=98.4*1.015=99.876 → 保本更紧 (更高) → 取保本
         let (stop, is_be) = ratchet_stop(&c, -1, 100.0, 98.4, baseline);
         assert!((stop - 99.8).abs() < 1e-9, "stop={}", stop);
         assert!(is_be);

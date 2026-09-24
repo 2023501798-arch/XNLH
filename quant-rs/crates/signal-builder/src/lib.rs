@@ -3,18 +3,29 @@ use quant_core::Bar;
 use std::collections::HashSet;
 
 pub const KR_STOCK_CODES: &[&str] = &[
-    "SAMSUNG", "SKHYNIX", "SKHY", "KORU", "DRAM",
-    "HANMI", "LGELECTRONICS", "NAVER", "KODEX200", "HYUNDAI", "SAMSUNGEM",
-    "SMSN", "SKHX", "KR200"
+    "SAMSUNG",
+    "SKHYNIX",
+    "SKHY",
+    "KORU",
+    "DRAM",
+    "HANMI",
+    "LGELECTRONICS",
+    "NAVER",
+    "KODEX200",
+    "HYUNDAI",
+    "SAMSUNGEM",
+    "SMSN",
+    "SKHX",
+    "KR200",
 ];
 
 pub const US_SESSION_OVERRIDE: &[&str] = &["EWY", "EWJ"];
 
 pub const CRYPTO_SYMBOLS: &[&str] = &[
-    "BTC", "ETH", "SOL", "BNB", "DOGE", "XRP", "1000PEPE", "NEAR", "LINK",
-    "ZEC", "PUMP", "HYPE", "RED", "EDEN", "CYS", "CLO", "BTW", "BSP", "FWDI",
-    "VVV", "CRCL", "BMNR", "BNC", "AVAX", "SUI", "APT", "FET", "TAO", "RENDER",
-    "BITO", "1000SHIB", "1000BONK", "WIF", "PEPE", "FLOKI", "SATS", "PURR",
+    "BTC", "ETH", "SOL", "BNB", "DOGE", "XRP", "1000PEPE", "NEAR", "LINK", "ZEC", "PUMP", "HYPE",
+    "RED", "EDEN", "CYS", "CLO", "BTW", "BSP", "FWDI", "VVV", "CRCL", "BMNR", "BNC", "AVAX", "SUI",
+    "APT", "FET", "TAO", "RENDER", "BITO", "1000SHIB", "1000BONK", "WIF", "PEPE", "FLOKI", "SATS",
+    "PURR",
 ];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -27,12 +38,10 @@ pub enum SessionType {
 }
 
 pub const EU_STOCK_CODES: &[&str] = &[
-    "SAP", "ASML", "MC", "NESN", "NOVN", "ROG", "LIN", "AZN", "SHEL", "LVMH"
+    "SAP", "ASML", "MC", "NESN", "NOVN", "ROG", "LIN", "AZN", "SHEL", "LVMH",
 ];
 
-pub const JP_STOCK_CODES: &[&str] = &[
-    "TYO7203", "TYO6758", "TYO9984", "TYO8306", "TYO6861"
-];
+pub const JP_STOCK_CODES: &[&str] = &["TYO7203", "TYO6758", "TYO9984", "TYO8306", "TYO6861"];
 
 pub fn classify_session(sym: &str) -> SessionType {
     let base = sym.replace("XYZ-", "").replace("USDT", "").to_uppercase();
@@ -45,10 +54,15 @@ pub fn classify_session(sym: &str) -> SessionType {
     if CRYPTO_SYMBOLS.iter().any(|&k| k == base) {
         return SessionType::Crypto;
     }
-    if EU_STOCK_CODES.iter().any(|&e| e == base) || base.ends_with(".L") || base.ends_with(".DE") || base.starts_with("EU-") {
+    if EU_STOCK_CODES.iter().any(|&e| e == base)
+        || base.ends_with(".L")
+        || base.ends_with(".DE")
+        || base.starts_with("EU-")
+    {
         return SessionType::Eu;
     }
-    if JP_STOCK_CODES.iter().any(|&j| j == base) || base.ends_with(".T") || base.starts_with("JP-") {
+    if JP_STOCK_CODES.iter().any(|&j| j == base) || base.ends_with(".T") || base.starts_with("JP-")
+    {
         return SessionType::Jp;
     }
     SessionType::Us
@@ -229,12 +243,16 @@ pub fn build_breakout_opening_signal(
                 let cur_range = cur_bar.high - cur_bar.low + 1e-6;
                 let cur_body = (cur_bar.close - cur_bar.open).abs();
                 let cur_body_ratio = cur_body / cur_range;
-                let cur_lower_wick_ratio = (cur_bar.open.min(cur_bar.close) - cur_bar.low) / cur_range;
-                let cur_upper_wick_ratio = (cur_bar.high - cur_bar.open.max(cur_bar.close)) / cur_range;
+                let cur_lower_wick_ratio =
+                    (cur_bar.open.min(cur_bar.close) - cur_bar.low) / cur_range;
+                let cur_upper_wick_ratio =
+                    (cur_bar.high - cur_bar.open.max(cur_bar.close)) / cur_range;
 
                 let prev_range = prev_bar.high - prev_bar.low + 1e-6;
-                let prev_lower_wick_ratio = (prev_bar.open.min(prev_bar.close) - prev_bar.low) / prev_range;
-                let prev_upper_wick_ratio = (prev_bar.high - prev_bar.open.max(prev_bar.close)) / prev_range;
+                let prev_lower_wick_ratio =
+                    (prev_bar.open.min(prev_bar.close) - prev_bar.low) / prev_range;
+                let prev_upper_wick_ratio =
+                    (prev_bar.high - prev_bar.open.max(prev_bar.close)) / prev_range;
 
                 // Mode A: Liquidity Sweep (插针洗盘, 默认停用)
                 // 与 Python signal_builder.build_breakout_opening_signal 同构:
@@ -360,12 +378,7 @@ impl SignalFactor for BreakoutFactor {
             self.enable_sweep,
         );
         let signal = res.signals.last().copied().unwrap_or(0);
-        let suggested_stop = res
-            .sl_prices
-            .last()
-            .copied()
-            .flatten()
-            .and_then(Price::new);
+        let suggested_stop = res.sl_prices.last().copied().flatten().and_then(Price::new);
 
         let reason = if signal == 1 {
             "momentum_breakout_long"

@@ -67,7 +67,10 @@ async fn main() -> anyhow::Result<()> {
     let lock_path = app_cfg.data_dir.join("real_engine.lock");
     let _lock = match ProcessLock::acquire(&lock_path) {
         Ok(l) => {
-            println!("[Lock] Acquired exclusive process lock: {}", lock_path.display());
+            println!(
+                "[Lock] Acquired exclusive process lock: {}",
+                lock_path.display()
+            );
             l
         }
         Err(e) => {
@@ -92,15 +95,23 @@ async fn main() -> anyhow::Result<()> {
     println!("[HL] Initializing Hyperliquid Client from environment...");
     match HlClient::from_env().await {
         Ok(hl) => {
-            println!("[Engine] Assembling engine with Factor: {}, Broker: Hyperliquid", factor.name());
+            println!(
+                "[Engine] Assembling engine with Factor: {}, Broker: Hyperliquid",
+                factor.name()
+            );
             let engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
             run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
         }
         Err(e) => {
             if app_cfg.dry_run {
                 println!("[HL] Notice: Credentials not found ({}), running with NullBroker in DRY-RUN mode.", e);
-                println!("[Engine] Assembling engine with Factor: {}, Broker: NullBroker", factor.name());
-                let engine = RealTradingEngine::new(Arc::new(NullBroker), factor, pool, conn, &app_cfg).await?;
+                println!(
+                    "[Engine] Assembling engine with Factor: {}, Broker: NullBroker",
+                    factor.name()
+                );
+                let engine =
+                    RealTradingEngine::new(Arc::new(NullBroker), factor, pool, conn, &app_cfg)
+                        .await?;
                 run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
             } else {
                 eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
@@ -123,7 +134,10 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 ) -> anyhow::Result<()> {
     let poll_interval_secs = poll_interval_secs.max(1);
     println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
-    println!("[Loop] REST 兜底轨周期: {}s (POLL_INTERVAL_SECS)", poll_interval_secs);
+    println!(
+        "[Loop] REST 兜底轨周期: {}s (POLL_INTERVAL_SECS)",
+        poll_interval_secs
+    );
     if poll_interval_secs > 5 {
         eprintln!(
             "[Loop] ⚠ POLL_INTERVAL_SECS={}s 偏大: 该轨是 WS 失活时的出场兜底, \
@@ -134,7 +148,10 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 
     // 0. 启动时强制执行一次完整周期 (保证 boot 即同步 alpha_os.db K 线并校验状态)
     let boot_time = Utc::now();
-    println!("[Boot] Running initial cycle to synchronize candles and check state at {}", boot_time.format("%Y-%m-%d %H:%M:%S UTC"));
+    println!(
+        "[Boot] Running initial cycle to synchronize candles and check state at {}",
+        boot_time.format("%Y-%m-%d %H:%M:%S UTC")
+    );
     if let Err(e) = engine.run_cycle().await {
         eprintln!("[Boot] Initial cycle warning: {}", e);
     }
@@ -150,7 +167,9 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     // 订阅 WebSocket 实时全市场价格流 (0 毫秒人为休眠，全双工事件驱动)
     let mut price_stream = engine.broker.subscribe_mids();
     if price_stream.is_some() {
-        println!("[Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.");
+        println!(
+            "[Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE."
+        );
     }
     // WS 失活可观测性: 流静默 >5 分钟告警 (出场仍由 1s REST 轨兜底, 但延迟劣化必须可见)
     let mut last_ws_event = Instant::now();
@@ -234,4 +253,3 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
         }
     }
 }
-

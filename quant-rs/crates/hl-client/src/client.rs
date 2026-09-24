@@ -130,7 +130,10 @@ pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, pric
 /// 与 Python 侧 broker._from_api_name 同源: 剥 dex 前缀 + 跨所别名归一
 /// (池内韩股用长名 SAMSUNG/SKHYNIX, xyz DEX 用 SMSN/SKHX)。
 pub fn from_hl_api_coin(api_coin: &str) -> String {
-    let clean = api_coin.trim().trim_start_matches("xyz:").trim_start_matches("XYZ-");
+    let clean = api_coin
+        .trim()
+        .trim_start_matches("xyz:")
+        .trim_start_matches("XYZ-");
     let upper = clean.trim().to_uppercase();
     match upper.as_str() {
         "SMSN" => "SAMSUNG".to_string(),
@@ -159,12 +162,9 @@ async fn resolve_perp_dex_names(http: &reqwest::Client, info_url: &str) -> Vec<S
             }
         }
     }
-    eprintln!(
-        "[HL Client] WARN: perpDexs 解析失败, 退回 [\"xyz\"] (仅查 xyz + 主 DEX)"
-    );
+    eprintln!("[HL Client] WARN: perpDexs 解析失败, 退回 [\"xyz\"] (仅查 xyz + 主 DEX)");
     vec!["xyz".to_string()]
 }
-
 
 pub fn apply_builder_dex_asset_ids(
     coin_to_asset: &mut HashMap<String, u32>,
@@ -275,8 +275,13 @@ impl HlClient {
         let mut xyz_universe: Vec<hyperliquid_rust_sdk::AssetMeta> = Vec::new();
         if let Ok(resp) = http.post(config.info_url()).json(&xyz_payload).send().await {
             if let Ok(xyz_meta) = resp.json::<hyperliquid_rust_sdk::Meta>().await {
-                println!("[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta", xyz_meta.universe.len());
-                combined_meta.universe.extend(xyz_meta.universe.iter().cloned());
+                println!(
+                    "[HL Client] Merged {} HIP-2 assets from 'xyz' DEX into ExchangeClient meta",
+                    xyz_meta.universe.len()
+                );
+                combined_meta
+                    .universe
+                    .extend(xyz_meta.universe.iter().cloned());
                 xyz_universe = xyz_meta.universe;
             }
         }
@@ -299,7 +304,8 @@ impl HlClient {
         // 主网 xyz dex_index=1 → xyz:SNDK = 110016; 主 DEX 键 (0..233) 不受影响。
         if !xyz_universe.is_empty() {
             let dex_index = resolve_perp_dex_index(&http, config.info_url(), "xyz").await;
-            let n = apply_builder_dex_asset_ids(&mut exchange.coin_to_asset, dex_index, &xyz_universe);
+            let n =
+                apply_builder_dex_asset_ids(&mut exchange.coin_to_asset, dex_index, &xyz_universe);
             println!(
                 "[HL Client] Corrected {} xyz asset IDs via builder-dex formula (dex_index={}, e.g. xyz:SNDK -> {})",
                 n,
@@ -512,8 +518,7 @@ impl HlClient {
             updated_at: Utc::now(),
         };
         // 仅成功路径写缓存 (失败不缓存, 下轮重试)
-        *self.equity_cache.lock().unwrap() =
-            Some((std::time::Instant::now(), equity.clone()));
+        *self.equity_cache.lock().unwrap() = Some((std::time::Instant::now(), equity.clone()));
         Ok(equity)
     }
 
@@ -583,7 +588,11 @@ impl HlClient {
                 }
             };
             if !resp.status().is_success() {
-                eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) returned {}, skipping", dex, resp.status());
+                eprintln!(
+                    "[Positions] WARN: clearinghouseState (dex={:?}) returned {}, skipping",
+                    dex,
+                    resp.status()
+                );
                 any_failed = true;
                 continue;
             }
@@ -692,24 +701,38 @@ impl HlClient {
             };
             res.push(HlFill {
                 symbol: Symbol::new(from_hl_api_coin(coin)),
-                side: if f.get("side").and_then(|v| v.as_str()).unwrap_or("")
-                    .to_uppercase().starts_with('B') { "buy".to_string() } else { "sell".to_string() },
+                side: if f
+                    .get("side")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_uppercase()
+                    .starts_with('B')
+                {
+                    "buy".to_string()
+                } else {
+                    "sell".to_string()
+                },
                 px: num("px"),
                 sz: num("sz"),
                 time_ms: f.get("time").and_then(|v| v.as_i64()).unwrap_or(0),
                 fee: num("fee"),
                 closed_pnl: num("closedPnl"),
-                dir: f.get("dir").and_then(|v| v.as_str()).unwrap_or("").to_string(),
+                dir: f
+                    .get("dir")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string(),
                 oid: f.get("oid").and_then(|v| v.as_u64()).unwrap_or(0),
                 tid: f.get("tid").and_then(|v| v.as_u64()).unwrap_or(0),
             });
         }
-        res.sort_by(|a, b| b.time_ms.cmp(&a.time_ms));
+        res.sort_by_key(|a| std::cmp::Reverse(a.time_ms));
         Ok(res)
     }
 
     /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
-    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> { // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
+    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
+        // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
         let orders = self.get_open_orders().await?;
         let mut ok = 0usize;
         let mut failed = 0usize;
@@ -718,7 +741,12 @@ impl HlClient {
                 Ok(_) => ok += 1,
                 Err(e) => {
                     failed += 1;
-                    eprintln!("[CancelAll] failed to cancel {} oid {}: {}", o.symbol.as_str(), o.oid, e);
+                    eprintln!(
+                        "[CancelAll] failed to cancel {} oid {}: {}",
+                        o.symbol.as_str(),
+                        o.oid,
+                        e
+                    );
                 }
             }
         }
@@ -772,11 +800,13 @@ impl HlClient {
                 if coin.is_empty() {
                     continue;
                 }
-                let px_f = o.get("limitPx")
+                let px_f = o
+                    .get("limitPx")
                     .and_then(|v| v.as_str())
                     .and_then(|s| s.parse::<f64>().ok())
                     .unwrap_or(0.0);
-                let sz_f = o.get("sz")
+                let sz_f = o
+                    .get("sz")
                     .and_then(|v| v.as_str())
                     .and_then(|s| s.parse::<f64>().ok())
                     .unwrap_or(0.0);
@@ -788,25 +818,38 @@ impl HlClient {
                         oid: o.get("oid").and_then(|v| v.as_u64()).unwrap_or(0),
                         limit_px,
                         quantity,
-                        side: o.get("side")
+                        side: o
+                            .get("side")
                             .and_then(|v| v.as_str())
                             .unwrap_or("")
                             .to_string(),
                         timestamp_ms: o.get("timestamp").and_then(|v| v.as_u64()).unwrap_or(0),
-                        is_trigger: o.get("isTrigger").and_then(|v| v.as_bool()).unwrap_or(false),
+                        is_trigger: o
+                            .get("isTrigger")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                         trigger_condition: o
                             .get("triggerCondition")
                             .and_then(|v| v.as_str())
                             .map(|s| s.to_string()),
-                        cloid: o.get("cloid").and_then(|v| v.as_str()).map(|s| s.to_string()),
-                        reduce_only: o.get("reduceOnly").and_then(|v| v.as_bool()).unwrap_or(false),
+                        cloid: o
+                            .get("cloid")
+                            .and_then(|v| v.as_str())
+                            .map(|s| s.to_string()),
+                        reduce_only: o
+                            .get("reduceOnly")
+                            .and_then(|v| v.as_bool())
+                            .unwrap_or(false),
                     });
                 }
             }
         }
 
         if res.is_empty() && !errors.is_empty() {
-            anyhow::bail!("frontendOpenOrders 全部 DEX 查询失败: {}", errors.join("; "));
+            anyhow::bail!(
+                "frontendOpenOrders 全部 DEX 查询失败: {}",
+                errors.join("; ")
+            );
         }
         for e in errors {
             eprintln!("[HL Client] WARN: get_open_orders 部分失败 — {}", e);
@@ -816,7 +859,9 @@ impl HlClient {
 
     pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
         let now_ms = Utc::now().timestamp_millis() as u64;
-        let last_ts = self.last_ws_ts_ms.load(std::sync::atomic::Ordering::Relaxed);
+        let last_ts = self
+            .last_ws_ts_ms
+            .load(std::sync::atomic::Ordering::Relaxed);
         if last_ts > 0 && now_ms.saturating_sub(last_ts) < 5000 {
             let guard = self.ws_mids.read().await;
             if !guard.is_empty() {
@@ -860,7 +905,9 @@ impl HlClient {
         Ok(res)
     }
 
-    pub fn subscribe_mids_watch(&self) -> tokio::sync::watch::Receiver<Arc<HashMap<String, Price>>> {
+    pub fn subscribe_mids_watch(
+        &self,
+    ) -> tokio::sync::watch::Receiver<Arc<HashMap<String, Price>>> {
         self.mids_watch_tx.subscribe()
     }
 
@@ -873,13 +920,12 @@ impl HlClient {
         // P0 修复 (): xyz DEX K 线价可达 6+ 位有效数字 (如 SNDK 1719.45),
         // HL 要求限价/触发价 ≤5 位有效数字否则拒单 ("Order has invalid price")。
         // 统一在订单出口做 5-sig-figs 归一化 (round 到网格点本身恒为合法价)。
-        let limit_px = round_px_5_sig_figs(intent
-            .price
-            .map(|p| p.as_f64())
-            .unwrap_or_else(|| match &intent.kind {
+        let limit_px = round_px_5_sig_figs(intent.price.map(|p| p.as_f64()).unwrap_or_else(|| {
+            match &intent.kind {
                 OrderKind::Trigger { trigger_px, .. } => trigger_px.as_f64(),
                 _ => 0.0,
-            }));
+            }
+        }));
 
         let client_order = match intent.kind {
             OrderKind::Limit { tif } => {
@@ -959,9 +1005,11 @@ impl HlClient {
                     outcome,
                 })
             }
-            ExchangeResponseStatus::Err(err) => {
-                Err(anyhow!("Hyperliquid rejected order for {}: {}", symbol, err))
-            }
+            ExchangeResponseStatus::Err(err) => Err(anyhow!(
+                "Hyperliquid rejected order for {}: {}",
+                symbol,
+                err
+            )),
         }
     }
 
@@ -1059,7 +1107,12 @@ impl HlClient {
         }
     }
 
-    pub async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
+    pub async fn update_leverage(
+        &self,
+        symbol: &Symbol,
+        leverage: u32,
+        is_cross: bool,
+    ) -> Result<()> {
         let api_name = resolve_hl_api_coin(symbol.as_str());
         let resp = self
             .exchange
@@ -1236,7 +1289,13 @@ impl HlClient {
         let delays = [100, 250, 500];
         let mut last_err = anyhow!("Unknown HTTP error");
         for (i, delay_ms) in delays.iter().enumerate() {
-            match self.http.post(self.config.info_url()).json(body).send().await {
+            match self
+                .http
+                .post(self.config.info_url())
+                .json(body)
+                .send()
+                .await
+            {
                 Ok(resp) => {
                     if resp.status().as_u16() == 429 {
                         println!(
@@ -1307,18 +1366,24 @@ mod tests {
     #[test]
     fn test_round_px_5_sig_figs() {
         // 实盘事故价: xyz:SNDK 6 位有效数字 → 必须 round 到网格点
-        assert!((round_px_5_sig_figs(1719.45) - 1719.4).abs() < 1e-9
-            || (round_px_5_sig_figs(1719.45) - 1719.5).abs() < 1e-9,
-            "1719.45 必须归一化到 1719.4 或 1719.5");
-        assert!((round_px_5_sig_figs(1716.85) - 1716.8).abs() < 1e-9
-            || (round_px_5_sig_figs(1716.85) - 1716.9).abs() < 1e-9);
+        assert!(
+            (round_px_5_sig_figs(1719.45) - 1719.4).abs() < 1e-9
+                || (round_px_5_sig_figs(1719.45) - 1719.5).abs() < 1e-9,
+            "1719.45 必须归一化到 1719.4 或 1719.5"
+        );
+        assert!(
+            (round_px_5_sig_figs(1716.85) - 1716.8).abs() < 1e-9
+                || (round_px_5_sig_figs(1716.85) - 1716.9).abs() < 1e-9
+        );
         // 已是 5 位有效数字的价格保持不变
         assert!((round_px_5_sig_figs(1719.4) - 1719.4).abs() < 1e-9);
         assert!((round_px_5_sig_figs(97.0) - 97.0).abs() < 1e-9);
         assert!((round_px_5_sig_figs(0.12345) - 0.12345).abs() < 1e-12);
         // 大价格量级: 60604.5 (6位) -> 60605 (5位); 123456 (6位) -> 123460
-        assert!((round_px_5_sig_figs(60604.5) - 60605.0).abs() < 1e-9
-            || (round_px_5_sig_figs(60604.5) - 60604.0).abs() < 1e-9);
+        assert!(
+            (round_px_5_sig_figs(60604.5) - 60605.0).abs() < 1e-9
+                || (round_px_5_sig_figs(60604.5) - 60604.0).abs() < 1e-9
+        );
         assert!((round_px_5_sig_figs(123456.0) - 123460.0).abs() < 1e-6);
         // 边界防御: 非法输入原样返回
         assert_eq!(round_px_5_sig_figs(0.0), 0.0);

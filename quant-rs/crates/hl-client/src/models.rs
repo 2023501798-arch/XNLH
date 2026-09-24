@@ -74,8 +74,14 @@ pub enum OrderTif {
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum OrderKind {
-    Limit { tif: OrderTif },
-    Trigger { trigger_px: Price, is_market: bool, tpsl: String },
+    Limit {
+        tif: OrderTif,
+    },
+    Trigger {
+        trigger_px: Price,
+        is_market: bool,
+        tpsl: String,
+    },
 }
 
 /// C-03: 订单意图（必须携带确定性 ClientOrderId，价格与数量必须强类型）
@@ -93,8 +99,14 @@ pub struct OrderIntent {
 /// C-03: 明确的订单终态代数类型 (严禁裸 String)
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OrderOutcome {
-    Resting { oid: u64 },
-    Filled { oid: u64, avg_px: String, total_sz: String },
+    Resting {
+        oid: u64,
+    },
+    Filled {
+        oid: u64,
+        avg_px: String,
+        total_sz: String,
+    },
     WaitingForTrigger,
     WaitingForFill,
     Success,

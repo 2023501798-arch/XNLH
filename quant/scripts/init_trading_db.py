@@ -129,7 +129,8 @@ SCHEMA_STATEMENTS = [
         reason TEXT, signal_period TEXT,
         funding_paid REAL DEFAULT 0,
         signal_open_price REAL DEFAULT 0
-    )"""
+    )""",
+    """CREATE UNIQUE INDEX IF NOT EXISTS idx_trades_trade_id ON trades(trade_id)"""
 ]
 
 

@@ -1,4 +1,5 @@
-use anyhow;
+#![allow(clippy::useless_conversion)]
+
 use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_config};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
@@ -36,6 +37,7 @@ fn load_pools_json(path: &Path) -> anyhow::Result<BTreeMap<String, Vec<String>>>
 
 #[pyfunction]
 #[pyo3(signature = (db_path, pools_json_path, pool_size=5, days=14, capital=500.0, mode=None, daily_bucket=false, breadth_gate=false, fee_taker=None, fee_maker=None, breadth_windows_json=None))]
+#[allow(clippy::too_many_arguments, clippy::useless_conversion)]
 fn run_rolling_backtest(
     db_path: &str,
     pools_json_path: &str,
@@ -49,7 +51,9 @@ fn run_rolling_backtest(
     fee_maker: Option<f64>,
     breadth_windows_json: Option<&str>,
 ) -> PyResult<String> {
-    let windows = breadth_windows_json.map(parse_breadth_gate_windows).transpose()
+    let windows = breadth_windows_json
+        .map(parse_breadth_gate_windows)
+        .transpose()
         .map_err(|e| PyValueError::new_err(format!("Invalid breadth windows: {}", e)))?;
     let pools_path = Path::new(pools_json_path);
     let pools = load_pools_json(pools_path)

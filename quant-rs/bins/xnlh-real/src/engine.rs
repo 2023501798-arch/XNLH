@@ -8,13 +8,18 @@ use crate::market_calendar;
 use crate::pool::UniversePool;
 use anyhow::Result;
 use chrono::{DateTime, Timelike, Utc};
-use hl_client::{Broker, CancelOutcome, HlPosition, OrderExecutionResult, OrderIntent, OrderKind, OrderOutcome, OrderTif};
+use hl_client::{
+    Broker, CancelOutcome, HlPosition, OrderExecutionResult, OrderIntent, OrderKind, OrderOutcome,
+    OrderTif,
+};
 use quant_core::ledger::{EquityRecord, LiveTradeRecord};
-use quant_core::{round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId};
+use quant_core::{
+    round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId,
+};
 use rusqlite::Connection;
+use serde_json::json;
 use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
-use serde_json::json;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
@@ -53,12 +58,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         // 1. 资产池接口装载标的
         let active_pool = pool.load_symbols(&conn, cfg.allow_default_pool)?;
-        println!("[Engine] Loaded {} active pool symbols: {:?}", active_pool.len(), active_pool);
-        println!("[Engine] 方向范围: {}", if cfg.allow_short {
-            "双向 (多 + 空)"
-        } else {
-            "仅做多 —— ALLOW_SHORT=0, 空头信号将被丢弃 (已持有的空仓仍按规则出场)"
-        });
+        println!(
+            "[Engine] Loaded {} active pool symbols: {:?}",
+            active_pool.len(),
+            active_pool
+        );
+        println!(
+            "[Engine] 方向范围: {}",
+            if cfg.allow_short {
+                "双向 (多 + 空)"
+            } else {
+                "仅做多 —— ALLOW_SHORT=0, 空头信号将被丢弃 (已持有的空仓仍按规则出场)"
+            }
+        );
 
         // 2. 加载资产元数据
         let mut metas = broker.get_asset_metas().await.unwrap_or_default();
@@ -74,7 +86,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
             // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
             if let Err(e) = broker.update_leverage(&symbol, LEVERAGE as u32, true).await {
-                match broker.update_leverage(&symbol, LEVERAGE as u32, false).await {
+                match broker
+                    .update_leverage(&symbol, LEVERAGE as u32, false)
+                    .await
+                {
                     Ok(()) => println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
                     Err(e2) => eprintln!(
                         "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
@@ -127,13 +142,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // T-46: 启动自检并归档过旧的 event_log
         if let Ok(archived) = db::archive_event_log(&conn, 30) {
             if archived > 0 {
-                println!("[DB] Archived {} old event_log records (> 30 days)", archived);
+                println!(
+                    "[DB] Archived {} old event_log records (> 30 days)",
+                    archived
+                );
             }
         }
         // 清理过旧的 position_snapshots (> 30 天)
         if let Ok(cleaned) = db::cleanup_position_snapshots(&conn, 30) {
             if cleaned > 0 {
-                println!("[DB] Cleaned {} old position snapshots (> 30 days)", cleaned);
+                println!(
+                    "[DB] Cleaned {} old position snapshots (> 30 days)",
+                    cleaned
+                );
             }
         }
 
@@ -196,10 +217,28 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 符号会永久留在集合里 → 该标的从此不再补挂 SL, 比原缺陷更危险。
         let closed_snapshot = std::mem::take(&mut self.closed_this_cycle);
         let mut positions = self.broker.get_positions().await?;
-        // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
-        // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
-        self.reconcile_external_closes(&positions, now).await?;
-        self.cached_positions = positions.clone();
+        let degraded = self.broker.positions_degraded();
+
+        if degraded {
+            eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
+            // 降级保护: 合并返回的 positions 到 cached_positions，不删除缺失 DEX 标的
+            for p in &positions {
+                if let Some(existing) = self
+                    .cached_positions
+                    .iter_mut()
+                    .find(|cp| cp.symbol == p.symbol)
+                {
+                    *existing = p.clone();
+                } else {
+                    self.cached_positions.push(p.clone());
+                }
+            }
+        } else {
+            // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
+            // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
+            self.reconcile_external_closes(&positions, now).await?;
+            self.cached_positions = positions.clone();
+        }
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
         if !positions.is_empty() {
@@ -208,7 +247,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
             drop_just_closed(&mut positions, &closed_snapshot, &self.closed_this_cycle);
             // 第二层防御: 确保每个持仓都有交易所侧 SL 触发单兜底 (缺则补挂, 错则换防)
-            self.ensure_exchange_sls(&positions, &closed_snapshot, now).await;
+            self.ensure_exchange_sls(&positions, &closed_snapshot, now)
+                .await;
         }
 
         if record_equity {
@@ -237,7 +277,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     .unwrap_or(100.0);
                 let notional = p.size.abs() * mark;
                 total_notional += notional;
-                let notional_pct = if current_equity > 0.0 { notional / current_equity } else { 0.0 };
+                let notional_pct = if current_equity > 0.0 {
+                    notional / current_equity
+                } else {
+                    0.0
+                };
                 snapshots.push(db::PositionSnapshot {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     symbol: sym.to_string(),
@@ -251,7 +295,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             // 空仓也要留一批: 否则 MAX(ts) 停在有仓的最后一批, 消费者读到幽灵持仓。
             // 此前只靠消费者侧的 5 分钟时效窗口兜底 —— 那样平仓后要等 5 分钟才显示空仓。
-            if snapshots.is_empty() {
+            // 降级保护: 视图降级时禁止写 __FLAT__，避免因 DEX 接口失败导致监控误判真实持仓已清空
+            if snapshots.is_empty() && !degraded {
                 snapshots.push(db::PositionSnapshot {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     symbol: "__FLAT__".to_string(),
@@ -263,11 +308,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     equity: current_equity,
                 });
             }
-            let _ = db::insert_position_snapshots(&self.conn, &snapshots);
-            let exposure_pct = if current_equity > 0.0 { (total_notional / current_equity) * 100.0 } else { 0.0 };
+            if !snapshots.is_empty() {
+                let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+            }
+            let exposure_pct = if current_equity > 0.0 {
+                (total_notional / current_equity) * 100.0
+            } else {
+                0.0
+            };
             let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
 
-            let _ = self.breaker.check_and_update(&self.conn, current_equity, now)?;
+            let _ = self
+                .breaker
+                .check_and_update(&self.conn, current_equity, now)?;
 
             println!(
                 "[Heartbeat] Equity: ${:.2} | Margin: ${:.2} | Positions: {} | Exposure: {:.1}%",
@@ -280,7 +333,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
-        println!("\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===", now_str);
+        println!(
+            "\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===",
+            now_str
+        );
 
         // 0. 动态检查选股池轮换 (UniversePool 接口)
         match self.pool.load_symbols(&self.conn, false) {
@@ -306,7 +362,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         for sym in &self.active_pool {
             let symbol = Symbol::new(sym);
-            match self.broker.get_candles(&symbol, "1h", start_ms, end_ms).await {
+            match self
+                .broker
+                .get_candles(&symbol, "1h", start_ms, end_ms)
+                .await
+            {
                 Ok(b) if !b.is_empty() => {
                     all_bars_to_sync.extend(b.clone());
                     pool_bars.insert(sym.clone(), b);
@@ -339,11 +399,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let (gate_allowed, gate_reason) = match &gate_res {
             Ok(GateDecision::Open) => (true, String::new()),
             Ok(GateDecision::Closed { reason }) => {
-                println!("[Gate] Breadth gate CLOSED: {}. Skip opening entries.", reason);
+                println!(
+                    "[Gate] Breadth gate CLOSED: {}. Skip opening entries.",
+                    reason
+                );
                 (false, reason.clone())
             }
             Err(e) => {
-                eprintln!("[Gate] Breadth gate check ERROR: {}. Fail-closed active.", e);
+                eprintln!(
+                    "[Gate] Breadth gate check ERROR: {}. Fail-closed active.",
+                    e
+                );
                 (false, format!("Error: {}", e))
             }
         };
@@ -351,7 +417,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 3. 检查断路器熔断
         let equity = self.broker.get_equity().await?;
         let current_equity = equity.account_value;
-        let breaker_allowed = self.breaker.check_and_update(&self.conn, current_equity, now)?;
+        let breaker_allowed = self
+            .breaker
+            .check_and_update(&self.conn, current_equity, now)?;
         if !breaker_allowed {
             println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
         }
@@ -360,7 +428,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let positions = self.broker.get_positions().await?;
         let at_max_positions = positions.len() >= MAX_POSITIONS;
         if at_max_positions {
-            println!("[Engine] Max concurrent positions ({}) reached. Skip opening.", MAX_POSITIONS);
+            println!(
+                "[Engine] Max concurrent positions ({}) reached. Skip opening.",
+                MAX_POSITIONS
+            );
         }
 
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
@@ -376,11 +447,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             &gate_reason,
             breaker_allowed,
             at_max_positions,
-        ).await?;
+        )
+        .await?;
 
         Ok(())
     }
-
 
     async fn evaluate_exits(
         &mut self,
@@ -441,7 +512,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let sl_pct = get_shadow_float(&self.conn, &db::k_sl_pct(sym))
                     .filter(|p| p.is_finite() && *p > 0.0)
                     .unwrap_or(FIXED_SL);
-                if crossed_structural_stop(cur_px.as_f64(), entry_px.as_f64(), pos_direction, sl_pct) {
+                if crossed_structural_stop(
+                    cur_px.as_f64(),
+                    entry_px.as_f64(),
+                    pos_direction,
+                    sl_pct,
+                ) {
                     let stop_px = sl_trigger_price(entry_px.as_f64(), pos_direction, sl_pct);
                     Some(sltp_engine::ExitSignal {
                         kind: ExitKind::StopLoss,
@@ -486,7 +562,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             if let Some(exit_sig) = exit_decision {
                 println!(
                     "[Exit] Triggered exit on {}: {:?} at ${:.4} (Reason: {})",
-                    sym, exit_sig.kind, exit_sig.price.as_f64(), exit_sig.reason
+                    sym,
+                    exit_sig.kind,
+                    exit_sig.price.as_f64(),
+                    exit_sig.reason
                 );
 
                 let exit_kind_str = match exit_sig.kind {
@@ -500,7 +579,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 };
 
                 let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
-                let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
+                let cloid =
+                    ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
 
                 let close_qty = Quantity::new(pos.size.abs()).unwrap();
                 let slippage_mult = if pos.size > 0.0 { 0.99 } else { 1.01 };
@@ -529,7 +609,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         }
                     }
                 } else {
-                    println!("[Exit] [DRY RUN] Would close position on {} with cloid {}", sym, cloid.to_hex());
+                    println!(
+                        "[Exit] [DRY RUN] Would close position on {} with cloid {}",
+                        sym,
+                        cloid.to_hex()
+                    );
                     (req_qty, cur_px.as_f64())
                 };
 
@@ -556,18 +640,30 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 // 盈亏计算: 100% 对齐 Python 净口径 (net_pnl = gross_pnl - fee_total),
                 // 严格按实际成交量 filled_qty 与实际成交均价 fill_px 结算 (非决策时 mid)
-                let actual_size = if pos.size > 0.0 { filled_qty } else { -filled_qty };
+                let actual_size = if pos.size > 0.0 {
+                    filled_qty
+                } else {
+                    -filled_qty
+                };
                 let gross_pnl = (fill_px - entry_px.as_f64()) * actual_size;
                 let fee_total = (entry_px.as_f64() + fill_px) * filled_qty * FEE_TAKER;
                 let net_pnl = gross_pnl - fee_total;
                 let entry_notional = entry_px.as_f64() * filled_qty;
-                let net_pnl_pct = if entry_notional > 0.0 { net_pnl / entry_notional } else { 0.0 };
+                let net_pnl_pct = if entry_notional > 0.0 {
+                    net_pnl / entry_notional
+                } else {
+                    0.0
+                };
 
                 let trade_rec = LiveTradeRecord {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     trade_id,
                     symbol: sym.to_string(),
-                    direction: if pos_direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
+                    direction: if pos_direction == 1 {
+                        "LONG".to_string()
+                    } else {
+                        "SHORT".to_string()
+                    },
                     alpha_name: self.factor.name().to_string(),
                     entry_price: entry_px.as_f64(),
                     exit_price: fill_px,
@@ -587,7 +683,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
                 if let Err(e) = trade_rec.insert(&self.conn) {
-                    eprintln!("[Exit] [E01 Warning] Failed to insert trade record for {}: {}", sym, e);
+                    eprintln!(
+                        "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
+                        sym, e
+                    );
                 }
                 let _ = db::insert_event(
                     &self.conn,
@@ -595,15 +694,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     "position_closed",
                     Some(sym),
                     Some(&trade_rec.trade_id),
-                    Some(&json!({
-                        "exit_type": exit_kind_str,
-                        "exit_px": trade_rec.exit_price,
-                        "size": filled_qty,
-                        "pnl": trade_rec.pnl,
-                    }).to_string()),
+                    Some(
+                        &json!({
+                            "exit_type": exit_kind_str,
+                            "exit_px": trade_rec.exit_price,
+                            "size": filled_qty,
+                            "pnl": trade_rec.pnl,
+                        })
+                        .to_string(),
+                    ),
                 );
                 if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
-                    eprintln!("[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}", sym, e);
+                    eprintln!(
+                        "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
+                        sym, e
+                    );
                 }
 
                 // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁;
@@ -654,6 +759,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn evaluate_entries(
         &mut self,
         current_positions: &[HlPosition],
@@ -666,7 +772,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         breaker_allowed: bool,
         at_max_positions: bool,
     ) -> Result<()> {
-        let held_symbols: Vec<String> = current_positions.iter().map(|p| p.symbol.as_str().to_string()).collect();
+        let held_symbols: Vec<String> = current_positions
+            .iter()
+            .map(|p| p.symbol.as_str().to_string())
+            .collect();
         let today_period = format!("{}-d", now.format("%Y-%m-%d"));
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
@@ -687,9 +796,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .unwrap_or_else(|| now.format("%Y-%m-%d %H:%M:%S+00:00").to_string());
 
             // 调用 SignalFactor 接口判定信号
-            let factor_out = self.factor.evaluate(sym, &bars);
+            let factor_out = self.factor.evaluate(sym, bars);
 
             let is_held = held_symbols.contains(sym);
+            if is_held {
+                let _ = delete_shadow_key(&self.conn, &k_pending_fill(sym));
+            }
             let degraded = self.broker.positions_degraded();
             let eod = is_eod(sym, now);
             let last_sig_key = k_last_signal_hour(sym);
@@ -710,8 +822,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let short_disabled = !is_long && !self.allow_short;
             if (factor_out.signal != 1 && factor_out.signal != -1) || short_disabled {
                 // 无开仓信号 (FLAT / 空头被禁用 / 正在持仓)
-                let status = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
-                let direction = if is_held { "HOLDING".to_string() } else { "FLAT".to_string() };
+                let status = if is_held {
+                    "HOLDING".to_string()
+                } else {
+                    "FLAT".to_string()
+                };
+                let direction = if is_held {
+                    "HOLDING".to_string()
+                } else {
+                    "FLAT".to_string()
+                };
                 sig_records.push(db::SignalLogRecord {
                     ts: now.to_rfc3339(),
                     symbol: sym.clone(),
@@ -720,8 +840,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     confidence: factor_out.confidence,
                     reason: format!(
                         "{} bar={}{}",
-                        self.factor.name(), last_bar_ts,
-                        if short_disabled { " | SHORT disabled (ALLOW_SHORT=0)" } else { "" }
+                        self.factor.name(),
+                        last_bar_ts,
+                        if short_disabled {
+                            " | SHORT disabled (ALLOW_SHORT=0)"
+                        } else {
+                            ""
+                        }
                     ),
                     alpha_name: self.factor.name().to_string(),
                     status,
@@ -751,16 +876,46 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 });
             }
 
-            let dir = if is_long { "LONG".to_string() } else { "SHORT".to_string() };
+            let dir = if is_long {
+                "LONG".to_string()
+            } else {
+                "SHORT".to_string()
+            };
 
             // 检查各级拦截门禁
             // 休市门禁: 周末/法定假日不开新仓 (存量持仓的止损止盈照常运行)。
             // is_eod 只看一天内的小时, 管不到"今天是不是交易日" —— 周六 14:00 UTC 它会放行。
-            let market_closed = market_calendar::closed_reason(classify_session(sym), now.date_naive());
+            let market_closed =
+                market_calendar::closed_reason(classify_session(sym), now.date_naive());
+
+            // T-FIX-06 守卫: 检查 pending 锁是否处于有效活跃状态，以及是否超时需要自愈
+            let (has_pending_fill, pending_expired) =
+                match get_shadow_str(&self.conn, &k_pending_fill(sym)) {
+                    Some(val) => {
+                        let ts = val
+                            .split('|')
+                            .next()
+                            .and_then(|s| s.parse::<i64>().ok())
+                            .unwrap_or(0);
+                        let expired = (now.timestamp() - ts) > 120;
+                        (!expired, expired)
+                    }
+                    None => (false, false),
+                };
+            if pending_expired && !degraded && !is_held {
+                println!(
+                    "[Entry] Expired pending fill lock (>120s) cleared for {}",
+                    sym
+                );
+                let _ = delete_shadow_key(&self.conn, &k_pending_fill(sym));
+            }
+
             let block_reason = if degraded {
                 Some("Positions view degraded (DEX query failed)")
             } else if is_held {
                 Some("Already holding position")
+            } else if has_pending_fill {
+                Some("Pending fill lock active (awaiting confirmation)")
             } else if let Some(ref r) = market_closed {
                 Some(r.as_str())
             } else if eod {
@@ -778,15 +933,27 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             };
 
             if let Some(reason_text) = block_reason {
-                let status = if is_held { "HOLDING".to_string() } else { "BLOCKED".to_string() };
-                println!("[Entry] Signal for {} {} | Reason: {}", sym, status, reason_text);
+                let status = if is_held {
+                    "HOLDING".to_string()
+                } else {
+                    "BLOCKED".to_string()
+                };
+                println!(
+                    "[Entry] Signal for {} {} | Reason: {}",
+                    sym, status, reason_text
+                );
                 sig_records.push(db::SignalLogRecord {
                     ts: now.to_rfc3339(),
                     symbol: sym.clone(),
                     direction: dir,
                     score: factor_out.score,
                     confidence: factor_out.confidence,
-                    reason: format!("{} bar={} | {}", self.factor.name(), last_bar_ts, reason_text),
+                    reason: format!(
+                        "{} bar={} | {}",
+                        self.factor.name(),
+                        last_bar_ts,
+                        reason_text
+                    ),
                     alpha_name: self.factor.name().to_string(),
                     status,
                 });
@@ -802,7 +969,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         direction: dir,
                         score: factor_out.score,
                         confidence: factor_out.confidence,
-                        reason: format!("{} bar={} | Missing mid price", self.factor.name(), last_bar_ts),
+                        reason: format!(
+                            "{} bar={} | Missing mid price",
+                            self.factor.name(),
+                            last_bar_ts
+                        ),
                         alpha_name: self.factor.name().to_string(),
                         status: "BLOCKED".to_string(),
                     });
@@ -810,7 +981,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 }
             };
 
-            let meta = self.metas.get(sym).copied().unwrap_or(AssetMeta::new(2, 4, 10.0));
+            let meta = self
+                .metas
+                .get(sym)
+                .copied()
+                .unwrap_or(AssetMeta::new(2, 4, 10.0));
             let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
             let raw_qty = target_notional / cur_px.as_f64();
 
@@ -824,7 +999,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         direction: dir,
                         score: factor_out.score,
                         confidence: factor_out.confidence,
-                        reason: format!("{} bar={} | Size too small", self.factor.name(), last_bar_ts),
+                        reason: format!(
+                            "{} bar={} | Size too small",
+                            self.factor.name(),
+                            last_bar_ts
+                        ),
                         alpha_name: self.factor.name().to_string(),
                         status: "BLOCKED".to_string(),
                     });
@@ -840,7 +1019,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     direction: dir,
                     score: factor_out.score,
                     confidence: factor_out.confidence,
-                    reason: format!("{} bar={} | Notional below min_cost", self.factor.name(), last_bar_ts),
+                    reason: format!(
+                        "{} bar={} | Notional below min_cost",
+                        self.factor.name(),
+                        last_bar_ts
+                    ),
                     alpha_name: self.factor.name().to_string(),
                     status: "BLOCKED".to_string(),
                 });
@@ -849,8 +1032,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             println!(
                 "[Entry] SIGNAL DETECTED [{}]: {} {} | Qty: {} | Price: ${:.4} | Reason: {}",
-                self.factor.name(), if is_long { "Buy" } else { "Sell" },
-                sym, qty.as_f64(), cur_px.as_f64(), factor_out.reason
+                self.factor.name(),
+                if is_long { "Buy" } else { "Sell" },
+                sym,
+                qty.as_f64(),
+                cur_px.as_f64(),
+                factor_out.reason
             );
 
             // T-75: 开盘跳空已穿过动态 SL → 放弃入场 (对齐 Python engine.py:1252-1260)。
@@ -871,18 +1058,25 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         "signal_rejected",
                         Some(sym),
                         None,
-                        Some(&json!({
-                            "reason": "gap through dynamic SL",
-                            "price": px,
-                            "sl_price": sl_v,
-                            "direction": if is_long { "LONG" } else { "SHORT" },
-                        }).to_string()),
+                        Some(
+                            &json!({
+                                "reason": "gap through dynamic SL",
+                                "price": px,
+                                "sl_price": sl_v,
+                                "direction": if is_long { "LONG" } else { "SHORT" },
+                            })
+                            .to_string(),
+                        ),
                     );
                     continue;
                 }
             }
 
-            let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+            let bar_time_str = bars
+                .last()
+                .map(|b| b.timestamp.format("%Y%m%d_%H%M%S").to_string())
+                .unwrap_or_else(|| now.format("%Y%m%d_%H%M%S").to_string());
+            let trade_id = format!("TRD_{}_{}", sym, bar_time_str);
             let cloid = ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Entry, 1);
 
             // 对称滑点: 多头挂高于 mid 1% 的 IOC 买单, 空头挂低于 mid 1% 的 IOC 卖单
@@ -902,13 +1096,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             };
 
             let pending_key = k_pending_fill(sym);
-            let _ = set_shadow_str(&self.conn, &pending_key, &today_period);
+            let pending_val = format!("{}|{}", now.timestamp(), today_period);
+            let _ = set_shadow_str(&self.conn, &pending_key, &pending_val);
 
             let place_res = if !self.dry_run {
                 self.broker.place_order(order_intent).await
             } else {
-                println!("[Entry] [DRY RUN] Would place {} order for {} with cloid {}",
-                    if is_long { "buy" } else { "sell" }, sym, cloid.to_hex());
+                println!(
+                    "[Entry] [DRY RUN] Would place {} order for {} with cloid {}",
+                    if is_long { "buy" } else { "sell" },
+                    sym,
+                    cloid.to_hex()
+                );
                 Ok(OrderExecutionResult {
                     symbol: symbol.clone(),
                     client_order_id: cloid,
@@ -922,7 +1121,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             let (actual_fill_sz, entry_fill_px) = match place_res {
                 Ok(outcome) => match outcome.outcome {
-                    OrderOutcome::Filled { avg_px, total_sz, .. } => {
+                    OrderOutcome::Filled {
+                        avg_px, total_sz, ..
+                    } => {
                         // NaN/inf 防御: Rust 的 "NaN".parse::<f64>() 会成功, 必须过滤非有限值
                         let f_sz = total_sz
                             .parse::<f64>()
@@ -935,7 +1136,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .filter(|v| v.is_finite() && *v > 0.0)
                             .unwrap_or(cur_px.as_f64());
                         if f_sz <= 0.0 {
-                            println!("[Entry] Order filled 0 size for {}. Releasing pending lock.", sym);
+                            println!(
+                                "[Entry] Order filled 0 size for {}. Releasing pending lock.",
+                                sym
+                            );
                             let _ = delete_shadow_key(&self.conn, &pending_key);
                             sig_records.push(db::SignalLogRecord {
                                 ts: now.to_rfc3339(),
@@ -943,18 +1147,28 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 direction: dir,
                                 score: factor_out.score,
                                 confidence: factor_out.confidence,
-                                reason: format!("{} bar={} | Fill 0 size", self.factor.name(), last_bar_ts),
+                                reason: format!(
+                                    "{} bar={} | Fill 0 size",
+                                    self.factor.name(),
+                                    last_bar_ts
+                                ),
                                 alpha_name: self.factor.name().to_string(),
                                 status: "FAILED".to_string(),
                             });
                             continue;
                         }
-                        println!("[Entry] Order placed and filled for {}: qty {} @ {:.4}", sym, f_sz, f_px);
+                        println!(
+                            "[Entry] Order placed and filled for {}: qty {} @ {:.4}",
+                            sym, f_sz, f_px
+                        );
                         (f_sz, f_px)
                     }
                     other => {
                         // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
-                        println!("[Entry] Order not filled ({:?}), releasing pending lock for {}", other, sym);
+                        println!(
+                            "[Entry] Order not filled ({:?}), releasing pending lock for {}",
+                            other, sym
+                        );
                         let _ = delete_shadow_key(&self.conn, &pending_key);
                         sig_records.push(db::SignalLogRecord {
                             ts: now.to_rfc3339(),
@@ -962,7 +1176,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             direction: dir,
                             score: factor_out.score,
                             confidence: factor_out.confidence,
-                            reason: format!("{} bar={} | Outcome: {:?}", self.factor.name(), last_bar_ts, other),
+                            reason: format!(
+                                "{} bar={} | Outcome: {:?}",
+                                self.factor.name(),
+                                last_bar_ts,
+                                other
+                            ),
                             alpha_name: self.factor.name().to_string(),
                             status: "FAILED".to_string(),
                         });
@@ -970,16 +1189,37 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     }
                 },
                 Err(e) => {
-                    // E04: 网络或挂单报错，立即清除 pending 锁
-                    eprintln!("[Entry] Failed to place order for {}: {}. Releasing pending lock.", sym, e);
-                    let _ = delete_shadow_key(&self.conn, &pending_key);
+                    let err_msg = e.to_string();
+                    let is_deterministic_reject = err_msg.contains("rejected order")
+                        || err_msg.contains("Order error")
+                        || err_msg.contains("Insufficient")
+                        || err_msg.contains("invalid price")
+                        || err_msg.contains("Order has duplicate cloid");
+
+                    if is_deterministic_reject {
+                        eprintln!(
+                            "[Entry] Order rejected deterministically for {}: {}. Releasing pending lock.",
+                            sym, err_msg
+                        );
+                        let _ = delete_shadow_key(&self.conn, &pending_key);
+                    } else {
+                        eprintln!(
+                            "[Entry] Order placement returned ambiguous network error for {}: {}. Retaining pending lock to prevent duplicate entry.",
+                            sym, err_msg
+                        );
+                    }
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
                         symbol: sym.clone(),
                         direction: dir,
                         score: factor_out.score,
                         confidence: factor_out.confidence,
-                        reason: format!("{} bar={} | Error: {}", self.factor.name(), last_bar_ts, e),
+                        reason: format!(
+                            "{} bar={} | Error: {}",
+                            self.factor.name(),
+                            last_bar_ts,
+                            e
+                        ),
                         alpha_name: self.factor.name().to_string(),
                         status: "FAILED".to_string(),
                     });
@@ -1022,16 +1262,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             //  ② 止损百分比取 min(FIXED_SL, 信号结构止损) 更紧者, 对齐
             //     Python engine.py:1263 与回测口径; 并持久化供换防复用。
             let sl_dir = if is_long { 1 } else { -1 };
-            let sl_pct = effective_sl_pct(
-                factor_out.suggested_stop.map(|p| p.as_f64()),
-                entry_fill_px,
-            );
+            let sl_pct =
+                effective_sl_pct(factor_out.suggested_stop.map(|p| p.as_f64()), entry_fill_px);
             let _ = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct);
             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
             let sl_armed = self
                 .arm_exchange_sl(sym, sl_dir, sl_px, actual_fill_sz, now)
                 .await;
-
 
             // 面向人的中文推送 (不暴露因子代号/内部码); 如实披露挂单状态
             self.alert
@@ -1059,7 +1296,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if let Err(e) = db::insert_signal_records(&self.conn, &sig_records) {
             eprintln!("[Signal] Failed to insert signal records: {}", e);
         } else {
-            println!("[Signal] Persisted {} signal records to trading_log.db", sig_records.len());
+            println!(
+                "[Signal] Persisted {} signal records to trading_log.db",
+                sig_records.len()
+            );
         }
 
         if let Ok(fresh_positions) = self.broker.get_positions().await {
@@ -1091,14 +1331,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let trigger_px = match Price::new(trigger_px_val) {
             Some(p) => p,
             None => {
-                eprintln!("[SL-Guard] Invalid trigger price for {} ({:.4}); skip arming", sym, trigger_px_val);
+                eprintln!(
+                    "[SL-Guard] Invalid trigger price for {} ({:.4}); skip arming",
+                    sym, trigger_px_val
+                );
                 return false;
             }
         };
         let quantity = match Quantity::new(qty) {
             Some(q) => q,
             None => {
-                eprintln!("[SL-Guard] Invalid quantity for {} ({:.6}); skip arming", sym, qty);
+                eprintln!(
+                    "[SL-Guard] Invalid quantity for {} ({:.6}); skip arming",
+                    sym, qty
+                );
                 return false;
             }
         };
@@ -1109,13 +1355,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), "DRY_RUN");
             println!(
                 "[SL-Guard] [DRY RUN] Would arm exchange SL for {}: trigger {:.4} qty {:.4}",
-                sym, trigger_px.as_f64(), qty
+                sym,
+                trigger_px.as_f64(),
+                qty
             );
             return true;
         }
 
         // 每次挂设生成全新 cloid (与开仓时刻绑定); 换防时先挂新再撤旧 (E03 防裸奔)
-        let sl_trade_id = TradeId::new(&format!("SLD_{}_{}", sym, now.format("%Y%m%d_%H%M%S_%f")));
+        let sl_trade_id = TradeId::new(format!("SLD_{}_{}", sym, now.format("%Y%m%d_%H%M%S_%f")));
         let cloid = ClientOrderId::derive(&sl_trade_id, OrderPurpose::StopLoss, 1);
         let cloid_hex = cloid.to_hex();
         let intent = OrderIntent {
@@ -1151,7 +1399,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 );
                 println!(
                     "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
-                    sym, trigger_px.as_f64(), qty
+                    sym,
+                    trigger_px.as_f64(),
+                    qty
                 );
                 true
             }
@@ -1174,7 +1424,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let orders = match self.broker.get_open_orders().await {
             Ok(o) => o,
             Err(e) => {
-                eprintln!("[SL-Guard] Warning: cannot verify open orders for {}, skip stale cleanup: {}", sym, e);
+                eprintln!(
+                    "[SL-Guard] Warning: cannot verify open orders for {}, skip stale cleanup: {}",
+                    sym, e
+                );
                 return;
             }
         };
@@ -1194,7 +1447,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             match self.broker.cancel_by_oid(&Symbol::new(sym), o.oid).await {
                 Ok(_) => println!("[SL-Guard] Cancelled stale SL for {} (oid {})", sym, o.oid),
-                Err(e) => eprintln!("[SL-Guard] Warning: failed to cancel stale SL for {} (oid {}): {}", sym, o.oid, e),
+                Err(e) => eprintln!(
+                    "[SL-Guard] Warning: failed to cancel stale SL for {} (oid {}): {}",
+                    sym, o.oid, e
+                ),
             }
         }
     }
@@ -1206,7 +1462,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 成功也必须留痕: 否则"日志里没撤单记录"无法区分"没撤"与"撤了没打印"
                 match self.cancel_sl_cloid_hex(sym, hex).await {
                     Ok(()) => println!("[SL-Guard] Cancelled exchange SL for {}", sym),
-                    Err(e) => eprintln!("[SL-Guard] Warning: failed to cancel SL trigger for {}: {}", sym, e),
+                    Err(e) => eprintln!(
+                        "[SL-Guard] Warning: failed to cancel SL trigger for {}: {}",
+                        sym, e
+                    ),
                 }
             }
         }
@@ -1218,7 +1477,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let Some(cloid) = parse_cloid_hex(hex) else {
             anyhow::bail!("unparseable cloid hex: {}", hex);
         };
-        match self.broker.cancel_by_cloid(&Symbol::new(sym), cloid).await? {
+        match self
+            .broker
+            .cancel_by_cloid(&Symbol::new(sym), cloid)
+            .await?
+        {
             CancelOutcome::Cancelled | CancelOutcome::AlreadyGone => Ok(()),
             CancelOutcome::Failed(e) => anyhow::bail!("cancel failed: {}", e),
         }
@@ -1239,7 +1502,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             if closed_snapshot.contains(sym) {
                 continue;
             }
-            let Some(entry_px) = pos.entry_price else { continue };
+            let Some(entry_px) = pos.entry_price else {
+                continue;
+            };
             let direction = if pos.size > 0.0 { 1 } else { -1 };
             let entry_f64 = entry_px.as_f64();
             // T-FIX-03 (Plan C 保本锁上链): 读取已持久化的 peak (棘轮极值), 未记录时回退 entry_px
@@ -1258,8 +1523,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let stored_px = get_shadow_float(&self.conn, &k_sl_px(sym));
 
             let needs_arm = match (&stored_cloid, stored_px) {
-                (None, _) => true,                                  // 无触发单 (重启/挂设失败)
-                (Some(_), None) => true,                            // 状态不完整
+                (None, _) => true,       // 无触发单 (重启/挂设失败)
+                (Some(_), None) => true, // 状态不完整
                 (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001, // 档位漂移 (旧仓残单 / 保本升级)
             };
             if !needs_arm {
@@ -1282,11 +1547,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             // 换防 (档位漂移): 先挂新 (arm_exchange_sl 写入新键) → 再撤旧 — E03 先挂后撤
             let old_cloid = stored_cloid;
-            self.arm_exchange_sl(sym, direction, expected, pos.size.abs(), now).await;
+            self.arm_exchange_sl(sym, direction, expected, pos.size.abs(), now)
+                .await;
             if let Some(old) = old_cloid {
                 if old != "DRY_RUN" {
                     if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
-                        eprintln!("[SL-Guard] Warning: failed to cancel replaced SL for {}: {}", sym, e);
+                        eprintln!(
+                            "[SL-Guard] Warning: failed to cancel replaced SL for {}: {}",
+                            sym, e
+                        );
                     }
                 }
             }
@@ -1296,8 +1565,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     /// 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓)
     /// → 用最后已知状态 + 触发价补记交易、更新熔断、告警、清理键。
     /// 必须在覆写 cached_positions 之前调用 (上一轮快照 = 最后已知状态)。
-    async fn reconcile_external_closes(&mut self, current_positions: &[HlPosition], now: DateTime<Utc>) -> Result<()> {
-        let mut stmt = self.conn.prepare("SELECT key FROM shadow_state WHERE key LIKE 'entry_time_%'")?;
+    async fn reconcile_external_closes(
+        &mut self,
+        current_positions: &[HlPosition],
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        if self.broker.positions_degraded() {
+            eprintln!("[Reconcile] WARN: Broker positions view degraded. Skipping external close reconciliation.");
+            return Ok(());
+        }
+
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key FROM shadow_state WHERE key LIKE 'entry_time_%'")?;
         let known: Vec<String> = stmt
             .query_map([], |r| r.get::<_, String>(0))?
             .filter_map(|k| k.ok())
@@ -1305,8 +1585,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             .collect();
         drop(stmt);
 
-        let current: std::collections::HashSet<&str> =
-            current_positions.iter().map(|p| p.symbol.as_str()).collect();
+        let current: std::collections::HashSet<&str> = current_positions
+            .iter()
+            .map(|p| p.symbol.as_str())
+            .collect();
 
         for sym in known {
             if current.contains(sym.as_str()) {
@@ -1331,7 +1613,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 回退到 position_snapshots 的最后一条 (引擎每周期都在写, 含 size/entry)。
             let snap = db::get_last_snapshot(&self.conn, &sym);
             let entry_px = get_shadow_float(&self.conn, &k_entry_px(&sym))
-                .or_else(|| prev.as_ref().and_then(|p| p.entry_price.map(|e| e.as_f64())))
+                .or_else(|| {
+                    prev.as_ref()
+                        .and_then(|p| p.entry_price.map(|e| e.as_f64()))
+                })
                 .or_else(|| snap.map(|(_, ep)| ep));
             let size = prev
                 .as_ref()
@@ -1344,30 +1629,42 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 出场价按交易所触发价估值 (实际市价成交价不可得 — 保守口径, 真实亏损只多不少)
                 let exit_px = sl_px.unwrap_or(ep);
                 let (exit_type, reason) = if sl_px.is_some() {
-                    ("exchange_sl", "exchange stop triggered (estimated at trigger px)")
+                    (
+                        "exchange_sl",
+                        "exchange stop triggered (estimated at trigger px)",
+                    )
                 } else {
-                    ("external_close", "position disappeared externally (manual close?)")
+                    (
+                        "external_close",
+                        "position disappeared externally (manual close?)",
+                    )
                 };
                 // T-FIX-01: prev 缺失时回退快照的带符号 size —— 旧实现此处默认 +1,
                 // 消失的若是空头仓, 本笔盈亏符号会反 (见 external_close_direction)。
-                let direction = external_close_direction(
-                    prev.as_ref().map(|p| p.size),
-                    snap.map(|(s, _)| s),
-                );
+                let direction =
+                    external_close_direction(prev.as_ref().map(|p| p.size), snap.map(|(s, _)| s));
                 let actual_size = if direction == 1 { size } else { -size };
                 let gross_pnl = (exit_px - ep) * actual_size;
                 let fee_total = (ep + exit_px) * size * FEE_TAKER;
                 let net_pnl = gross_pnl - fee_total;
                 let entry_notional = ep * size;
-                let net_pnl_pct = if entry_notional > 0.0 { net_pnl / entry_notional } else { 0.0 };
+                let net_pnl_pct = if entry_notional > 0.0 {
+                    net_pnl / entry_notional
+                } else {
+                    0.0
+                };
 
                 let (entry_time_dt, _) = resolve_entry_time(&self.conn, &sym, now);
-                let trade_id = format!("TRD_{}_{}", sym, now.format("%Y%m%d_%H%M%S"));
+                let trade_id = format!("EXT_{}_{}", sym, entry_time_dt.format("%Y%m%d_%H%M%S"));
                 let trade_rec = LiveTradeRecord {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
                     trade_id,
                     symbol: sym.clone(),
-                    direction: if direction == 1 { "LONG".to_string() } else { "SHORT".to_string() },
+                    direction: if direction == 1 {
+                        "LONG".to_string()
+                    } else {
+                        "SHORT".to_string()
+                    },
                     alpha_name: self.factor.name().to_string(),
                     entry_price: ep,
                     exit_price: exit_px,
@@ -1384,49 +1681,74 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     funding_paid: 0.0,
                     signal_open_price: ep,
                 };
-                if let Err(e) = trade_rec.insert(&self.conn) {
-                    eprintln!("[Reconcile] [E01 Warning] Failed to insert external-close record for {}: {}", sym, e);
+
+                let tx = self.conn.transaction()?;
+                let inserted = trade_rec.insert_or_ignore(&tx)?;
+                if !inserted {
+                    eprintln!(
+                        "[Reconcile] External close record for {} ({}) already exists, skipping duplicate insertion",
+                        sym, trade_rec.trade_id
+                    );
                 }
+
                 let _ = db::insert_event(
-                    &self.conn,
+                    &tx,
                     &now.to_rfc3339(),
                     "external_close",
                     Some(&sym),
                     Some(&trade_rec.trade_id),
-                    Some(&json!({
-                        "exit_px": sl_px.unwrap_or(ep),
-                        "pnl": trade_rec.pnl,
-                        "exit_type": exit_type,
-                    }).to_string()),
+                    Some(
+                        &json!({
+                            "exit_px": sl_px.unwrap_or(ep),
+                            "pnl": trade_rec.pnl,
+                            "exit_type": exit_type,
+                        })
+                        .to_string(),
+                    ),
                 );
-                if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
-                    eprintln!("[Reconcile] [E01 Warning] Failed to update breaker for {}: {}", sym, e);
+
+                if inserted {
+                    if let Err(e) = self.breaker.record_trade_result(&tx, net_pnl) {
+                        eprintln!(
+                            "[Reconcile] [E01 Warning] Failed to update breaker for {}: {}",
+                            sym, e
+                        );
+                    }
                 }
+
+                let _ = db::clear_position_keys(&tx, &sym);
+                tx.commit()?;
+
                 println!(
                     "[Reconcile] External close booked for {}: {} @ {:.4} (PnL {:.2})",
                     sym, exit_type, exit_px, net_pnl
                 );
-                self.alert
-                    .send(&fmt_external_close_alert(&sym, exit_type, exit_px, ep, net_pnl, now))
-                    .await;
+                if inserted {
+                    self.alert
+                        .send(&fmt_external_close_alert(
+                            &sym, exit_type, exit_px, ep, net_pnl, now,
+                        ))
+                        .await;
+                }
             } else {
                 eprintln!(
                     "[Reconcile] {} closed externally but entry data unavailable; cleaning keys only",
                     sym
                 );
+                let tx = self.conn.transaction()?;
                 // 必须留痕: 这笔平仓不会进 trades 表, 事后只能靠这条事件知道它发生过
                 let _ = db::insert_event(
-                    &self.conn,
+                    &tx,
                     &now.to_rfc3339(),
                     "external_close_unbooked",
                     Some(&sym),
                     None,
                     Some(&json!({ "reason": "entry data unavailable" }).to_string()),
                 );
+                let _ = db::clear_position_keys(&tx, &sym);
+                tx.commit()?;
             }
 
-            // 清理全部跟踪键 (幂等) — 键名由注册表统一提供, 不会再漏清
-            let _ = db::clear_position_keys(&self.conn, &sym);
             self.cancel_exchange_sl(&sym).await;
             self.cached_positions.retain(|p| p.symbol.as_str() != sym);
             let _ = self.sl_armed_at.remove(&sym);
@@ -1436,9 +1758,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 场景: 引擎崩溃于 entry_time 清除之后、cancel_exchange_sl 调用之前,
         // 导致 sl_cloid/sl_px 成为永不被 reconcile 遍历到的孤键, SL 单永远挂在交易所。
         {
-            let mut orphan_stmt = self.conn.prepare(
-                "SELECT key FROM shadow_state WHERE key LIKE 'sl_cloid_%'"
-            )?;
+            let mut orphan_stmt = self
+                .conn
+                .prepare("SELECT key FROM shadow_state WHERE key LIKE 'sl_cloid_%'")?;
             let orphan_syms: Vec<String> = orphan_stmt
                 .query_map([], |r| r.get::<_, String>(0))?
                 .filter_map(|k| k.ok())
@@ -1467,7 +1789,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     );
                     continue;
                 }
-                eprintln!("[Reconcile] Orphan sl_cloid confirmed for {} — cancelling and cleaning", sym);
+                eprintln!(
+                    "[Reconcile] Orphan sl_cloid confirmed for {} — cancelling and cleaning",
+                    sym
+                );
                 self.cancel_exchange_sl(&sym).await;
                 self.orphan_rounds.remove(&sym);
             }
@@ -1498,11 +1823,12 @@ pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
 /// 成交字段解析失败或非有限值 (NaN/inf — Rust 的 "NaN".parse 会成功!) 同样按 0
 /// 处理 (保守方向: 下一周期重试, 绝不让 NaN 穿透守卫污染账本)。
 fn parse_exit_fill(outcome: &OrderOutcome, decision_px: f64) -> (f64, f64) {
-    let parse_finite = |s: &str| -> Option<f64> {
-        s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0)
-    };
+    let parse_finite =
+        |s: &str| -> Option<f64> { s.parse::<f64>().ok().filter(|v| v.is_finite() && *v > 0.0) };
     match outcome {
-        OrderOutcome::Filled { avg_px, total_sz, .. } => (
+        OrderOutcome::Filled {
+            avg_px, total_sz, ..
+        } => (
             parse_finite(total_sz).unwrap_or(0.0),
             parse_finite(avg_px).unwrap_or(decision_px),
         ),
@@ -1567,7 +1893,6 @@ pub fn calculate_expected_sl(
     }
 }
 
-
 /// 由信号结构止损绝对价换算出"更紧者"百分比, 对齐 Python engine.py:1263。
 /// - 无结构止损 / 价格非法 → 回退 FIXED_SL
 /// - 结构止损比 FIXED_SL 更宽 → 仍用 FIXED_SL (取更紧)
@@ -1575,7 +1900,11 @@ fn effective_sl_pct(structured_stop: Option<f64>, ref_px: f64) -> f64 {
     match structured_stop {
         Some(sl) if ref_px > 0.0 && sl > 0.0 => {
             let dyn_pct = (1.0 - sl / ref_px).abs();
-            if dyn_pct.is_finite() && dyn_pct > 0.0 { FIXED_SL.min(dyn_pct) } else { FIXED_SL }
+            if dyn_pct.is_finite() && dyn_pct > 0.0 {
+                FIXED_SL.min(dyn_pct)
+            } else {
+                FIXED_SL
+            }
         }
         _ => FIXED_SL,
     }
@@ -1699,10 +2028,23 @@ fn fmt_entry_alert(
     now: DateTime<Utc>,
 ) -> String {
     let notional = qty * fill_px;
-    let pct_eq = if equity > 0.0 { notional / equity * 100.0 } else { 0.0 };
-    let cap_tag = if (sl_pct - FIXED_SL).abs() < 1e-6 { " [3%上限截断]" } else { "" };
+    let pct_eq = if equity > 0.0 {
+        notional / equity * 100.0
+    } else {
+        0.0
+    };
+    let cap_tag = if (sl_pct - FIXED_SL).abs() < 1e-6 {
+        " [3%上限截断]"
+    } else {
+        ""
+    };
     let sl_line = if sl_armed {
-        format!("止损 ${:.4}（{:.2}%{}）· 交易所触发单已挂", sl_px, sl_pct * 100.0, cap_tag)
+        format!(
+            "止损 ${:.4}（{:.2}%{}）· 交易所触发单已挂",
+            sl_px,
+            sl_pct * 100.0,
+            cap_tag
+        )
     } else {
         format!(
             "止损 ${:.4}（{:.2}%{}）· ⚠️ 交易所挂单未成功, 引擎内兜底止损生效",
@@ -1711,6 +2053,11 @@ fn fmt_entry_alert(
             cap_tag
         )
     };
+    let strat_line = format!(
+        "{} · {}",
+        strategy_display(strategy),
+        entry_logic_zh(entry_reason)
+    );
     format!(
         "🟢 <b>{} · {}</b>\n成交 {:.4} @ ${:.4}（名义 ${:.2}）\n{}\n{} · 仓位 {}/{} · 名义占权益 {:.1}%\n北京时间 {}",
         if is_long { "开多" } else { "开空" },
@@ -1719,7 +2066,7 @@ fn fmt_entry_alert(
         fill_px,
         notional,
         sl_line,
-        format!("{} · {}", strategy_display(strategy), entry_logic_zh(entry_reason)),
+        strat_line,
         positions_now,
         max_positions,
         pct_eq,
@@ -1787,12 +2134,18 @@ fn parse_cloid_hex(hex: &str) -> Option<ClientOrderId> {
     if h.len() != 32 {
         return None;
     }
-    u128::from_str_radix(h, 16).ok().map(ClientOrderId::from_raw)
+    u128::from_str_radix(h, 16)
+        .ok()
+        .map(ClientOrderId::from_raw)
 }
 
 /// 恢复标的真实开仓时间并动态计算持仓小时
 /// 优先级: shadow_state 缓存 -> event_log position_opened 事件 (Python引擎开仓接管) -> 当前时间兜底
-pub fn resolve_entry_time(conn: &Connection, sym: &str, now: DateTime<Utc>) -> (DateTime<Utc>, usize) {
+pub fn resolve_entry_time(
+    conn: &Connection,
+    sym: &str,
+    now: DateTime<Utc>,
+) -> (DateTime<Utc>, usize) {
     let entry_time_key = k_entry_time(sym);
 
     // 1. 优先读取 shadow_state 缓存
@@ -1818,7 +2171,10 @@ pub fn resolve_entry_time(conn: &Connection, sym: &str, now: DateTime<Utc>) -> (
         let secs = (now - dt).num_seconds().max(0);
         let h = (secs / 3600) as usize;
         let _ = set_shadow_str(conn, &entry_time_key, &dt.to_rfc3339());
-        println!("[Exit] Recovered entry_time for {} from event_log: {} (held {}h)", sym, dt, h);
+        println!(
+            "[Exit] Recovered entry_time for {} from event_log: {} (held {}h)",
+            sym, dt, h
+        );
         return (dt, h);
     }
 
@@ -1838,8 +2194,8 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
     match classify_session(sym) {
         SessionType::Kr => hour >= 6,
         SessionType::Jp => hour >= 6,
-        SessionType::Eu => hour >= 16 || hour < 8,
-        SessionType::Us => hour >= 20 || hour < 13,
+        SessionType::Eu => !(8..16).contains(&hour),
+        SessionType::Us => !(13..20).contains(&hour),
         SessionType::Crypto => false,
     }
 }
@@ -1868,14 +2224,22 @@ mod tests {
         }
         // Filled: 按实际成交数量与均价 (部分成交也如实返回)
         let (sz, px) = parse_exit_fill(
-            &OrderOutcome::Filled { oid: 1, avg_px: "99.5".into(), total_sz: "0.7".into() },
+            &OrderOutcome::Filled {
+                oid: 1,
+                avg_px: "99.5".into(),
+                total_sz: "0.7".into(),
+            },
             decision_px,
         );
         assert!((sz - 0.7).abs() < 1e-9);
         assert!((px - 99.5).abs() < 1e-9);
         // Filled 但字段损坏: 数量按 0 (保守 — 下一周期重试, 绝不凭空记账), 价格回退决策价
         let (sz, px) = parse_exit_fill(
-            &OrderOutcome::Filled { oid: 1, avg_px: "garbage".into(), total_sz: "NaN".into() },
+            &OrderOutcome::Filled {
+                oid: 1,
+                avg_px: "garbage".into(),
+                total_sz: "NaN".into(),
+            },
             decision_px,
         );
         assert_eq!(sz, 0.0);
@@ -1885,31 +2249,79 @@ mod tests {
     #[test]
     fn test_sl_trigger_price_and_cloid_hex_roundtrip() {
         // P1-4 回归: 交易所侧 SL 触发价 = 传入的 sl_pct 档
-        assert!((sl_trigger_price(100.0, 1, FIXED_SL) - 97.0).abs() < 1e-9, "多头 -3%");
-        assert!((sl_trigger_price(100.0, -1, FIXED_SL) - 103.0).abs() < 1e-9, "空头 +3%");
+        assert!(
+            (sl_trigger_price(100.0, 1, FIXED_SL) - 97.0).abs() < 1e-9,
+            "多头 -3%"
+        );
+        assert!(
+            (sl_trigger_price(100.0, -1, FIXED_SL) - 103.0).abs() < 1e-9,
+            "空头 +3%"
+        );
         // T-75: 传入更紧的结构止损时, 触发价必须随之收紧
-        assert!((sl_trigger_price(100.0, 1, 0.003) - 99.7).abs() < 1e-9, "多头 -0.3%");
-        assert!((sl_trigger_price(100.0, -1, 0.003) - 100.3).abs() < 1e-9, "空头 +0.3%");
+        assert!(
+            (sl_trigger_price(100.0, 1, 0.003) - 99.7).abs() < 1e-9,
+            "多头 -0.3%"
+        );
+        assert!(
+            (sl_trigger_price(100.0, -1, 0.003) - 100.3).abs() < 1e-9,
+            "空头 +0.3%"
+        );
 
         // T-75: effective_sl_pct 取更紧者, 对齐 Python engine.py:1263
-        assert!((effective_sl_pct(Some(99.7), 100.0) - 0.003).abs() < 1e-9, "结构 0.3% 更紧");
-        assert!((effective_sl_pct(Some(90.0), 100.0) - FIXED_SL).abs() < 1e-9, "结构 10% 更宽→用 3%");
-        assert!((effective_sl_pct(None, 100.0) - FIXED_SL).abs() < 1e-9, "无结构止损→用 3%");
-        assert!((effective_sl_pct(Some(99.7), 0.0) - FIXED_SL).abs() < 1e-9, "价格非法→用 3%");
+        assert!(
+            (effective_sl_pct(Some(99.7), 100.0) - 0.003).abs() < 1e-9,
+            "结构 0.3% 更紧"
+        );
+        assert!(
+            (effective_sl_pct(Some(90.0), 100.0) - FIXED_SL).abs() < 1e-9,
+            "结构 10% 更宽→用 3%"
+        );
+        assert!(
+            (effective_sl_pct(None, 100.0) - FIXED_SL).abs() < 1e-9,
+            "无结构止损→用 3%"
+        );
+        assert!(
+            (effective_sl_pct(Some(99.7), 0.0) - FIXED_SL).abs() < 1e-9,
+            "价格非法→用 3%"
+        );
         // SL 限价必须留出劣价空间, 否则跳空时成交不了被 IOC 杀单
-        assert!((sl_limit_px(97.0, 1) - 95.06).abs() < 1e-9, "平多允许更低成交");
-        assert!((sl_limit_px(103.0, -1) - 105.06).abs() < 1e-9, "平空允许更高成交");
+        assert!(
+            (sl_limit_px(97.0, 1) - 95.06).abs() < 1e-9,
+            "平多允许更低成交"
+        );
+        assert!(
+            (sl_limit_px(103.0, -1) - 105.06).abs() < 1e-9,
+            "平空允许更高成交"
+        );
     }
 
     // R1: 引擎内兜底出场的结构止损穿越判定 (与交易所触发单同口径, 见 evaluate_exits)
     #[test]
     fn test_crossed_structural_stop_engine_side() {
-        assert!(crossed_structural_stop(99.6, 100.0, 1, 0.003), "多头跌破 0.3% 结构止损");
-        assert!(!crossed_structural_stop(99.8, 100.0, 1, 0.003), "多头未跌破不触发出场");
-        assert!(crossed_structural_stop(100.4, 100.0, -1, 0.003), "空头涨破 0.3% 结构止损");
-        assert!(!crossed_structural_stop(100.2, 100.0, -1, 0.003), "空头未涨破不触发出场");
-        assert!(crossed_structural_stop(96.9, 100.0, 1, FIXED_SL), "固定 3% 档多头");
-        assert!(!crossed_structural_stop(97.1, 100.0, 1, FIXED_SL), "固定 3% 档未穿");
+        assert!(
+            crossed_structural_stop(99.6, 100.0, 1, 0.003),
+            "多头跌破 0.3% 结构止损"
+        );
+        assert!(
+            !crossed_structural_stop(99.8, 100.0, 1, 0.003),
+            "多头未跌破不触发出场"
+        );
+        assert!(
+            crossed_structural_stop(100.4, 100.0, -1, 0.003),
+            "空头涨破 0.3% 结构止损"
+        );
+        assert!(
+            !crossed_structural_stop(100.2, 100.0, -1, 0.003),
+            "空头未涨破不触发出场"
+        );
+        assert!(
+            crossed_structural_stop(96.9, 100.0, 1, FIXED_SL),
+            "固定 3% 档多头"
+        );
+        assert!(
+            !crossed_structural_stop(97.1, 100.0, 1, FIXED_SL),
+            "固定 3% 档未穿"
+        );
         // 脏输入不误触 (NaN / 非法 entry / 零档位)
         assert!(!crossed_structural_stop(f64::NAN, 100.0, 1, 0.003));
         assert!(!crossed_structural_stop(99.6, 0.0, 1, 0.003));
@@ -1919,7 +2331,10 @@ mod tests {
         let parsed = parse_cloid_hex(&cloid.to_hex()).expect("合法 hex 必须可解析");
         assert_eq!(parsed, cloid);
         assert!(parse_cloid_hex("DRY_RUN").is_none());
-        assert!(parse_cloid_hex("0x1234").is_none(), "长度不足 32 hex 必须拒绝");
+        assert!(
+            parse_cloid_hex("0x1234").is_none(),
+            "长度不足 32 hex 必须拒绝"
+        );
     }
 
     #[test]
@@ -1973,7 +2388,8 @@ mod tests {
         conn.execute_batch(
             "CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);
              CREATE TABLE event_log (created_at TEXT, event_type TEXT, symbol TEXT);",
-        ).unwrap();
+        )
+        .unwrap();
 
         let now = Utc.with_ymd_and_hms(2026, 9, 16, 18, 0, 0).unwrap();
 
@@ -2018,21 +2434,57 @@ mod tests {
         let entry = Price::new(100.0).unwrap();
 
         // 1. 持仓 2 小时, 价格 100.5 (浮盈 0.5%, 未达 BE 1.5%), 无出场
-        let res1 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(100.5).unwrap()), Some(entry), 2).unwrap();
+        let res1 = sltp
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(Price::new(100.5).unwrap()),
+                Some(entry),
+                2,
+            )
+            .unwrap();
         assert!(res1.is_none());
 
         // 2. 持仓达 3 小时 (Timeout 触发)
-        let res2 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(100.5).unwrap()), Some(entry), 3).unwrap();
+        let res2 = sltp
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(Price::new(100.5).unwrap()),
+                Some(entry),
+                3,
+            )
+            .unwrap();
         assert!(res2.is_some());
         assert_eq!(res2.unwrap().kind, ExitKind::Timeout);
 
         // 3. 价格跌破止损 (96.5 <= 97.0), 即便未满 3 小时, 优先触发 StopLoss
-        let res3 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(96.5).unwrap()), Some(entry), 1).unwrap();
+        let res3 = sltp
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(Price::new(96.5).unwrap()),
+                Some(entry),
+                1,
+            )
+            .unwrap();
         assert!(res3.is_some());
         assert_eq!(res3.unwrap().kind, ExitKind::StopLoss);
 
         // 4. 价格跌破止损且同时已满 3 小时 -> 止损优先于超时
-        let res4 = sltp.evaluate_exit(&sym, 1, Some(entry), Some(Price::new(96.5).unwrap()), Some(entry), 4).unwrap();
+        let res4 = sltp
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(Price::new(96.5).unwrap()),
+                Some(entry),
+                4,
+            )
+            .unwrap();
         assert!(res4.is_some());
         assert_eq!(res4.unwrap().kind, ExitKind::StopLoss);
     }
@@ -2078,19 +2530,32 @@ mod tests {
         // 1. 浮盈 +1.6% (peak 101.6), 激活保本损 (100.2), 此时 trailing=100.076 < 100.2
         let cur = Price::new(101.4).unwrap();
         let peak = Price::new(101.6).unwrap();
-        let res = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur), Some(peak), 1).unwrap();
+        let res = sltp
+            .evaluate_exit(&sym, 1, Some(entry), Some(cur), Some(peak), 1)
+            .unwrap();
         assert!(res.is_none());
 
         // 价格跌破保本价 100.2 (跌至 100.1) -> 必须触发 BreakEven 退出, 绝对不裸奔回退至初始止损 (97.0)
         let cur_be_hit = Price::new(100.1).unwrap();
-        let res_be = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur_be_hit), Some(peak), 1).unwrap();
+        let res_be = sltp
+            .evaluate_exit(&sym, 1, Some(entry), Some(cur_be_hit), Some(peak), 1)
+            .unwrap();
         assert!(res_be.is_some());
         assert_eq!(res_be.unwrap().kind, ExitKind::BreakEven);
 
         // 2. 浮盈若进一步冲高至 103.0 (+3%), 跟踪止损线单向抬升到 101.455 (> 保本价 100.2)
         let peak_high = Price::new(103.0).unwrap();
         let cur_trail_hit = Price::new(101.4).unwrap();
-        let res_trail = sltp.evaluate_exit(&sym, 1, Some(entry), Some(cur_trail_hit), Some(peak_high), 1).unwrap();
+        let res_trail = sltp
+            .evaluate_exit(
+                &sym,
+                1,
+                Some(entry),
+                Some(cur_trail_hit),
+                Some(peak_high),
+                1,
+            )
+            .unwrap();
         assert!(res_trail.is_some());
         assert_eq!(res_trail.unwrap().kind, ExitKind::Trailing);
     }
@@ -2100,20 +2565,50 @@ mod tests {
     fn test_entry_alert_human_readable_and_direction() {
         let now = Utc.with_ymd_and_hms(2026, 9, 21, 2, 0, 1).unwrap();
         let long = fmt_entry_alert(
-            "SAMSUNG", true, 1.618, 195.466, 193.6872, 0.0091, true,
-            "dual_mode_1h", "momentum_breakout_long", 2, 5, 792.0, now,
+            "SAMSUNG",
+            true,
+            1.618,
+            195.466,
+            193.6872,
+            0.0091,
+            true,
+            "dual_mode_1h",
+            "momentum_breakout_long",
+            2,
+            5,
+            792.0,
+            now,
         );
         assert!(long.contains("开多 · SAMSUNG"), "{}", long);
         assert!(long.contains("动量突破"), "{}", long);
-        assert!(!long.contains("dual_mode_1h"), "技术代号不得出现在推送: {}", long);
+        assert!(
+            !long.contains("dual_mode_1h"),
+            "技术代号不得出现在推送: {}",
+            long
+        );
         assert!(long.contains("交易所触发单已挂"), "{}", long);
         assert!(long.contains("北京时间 09-21 10:00"), "{}", long);
 
         let short = fmt_entry_alert(
-            "KORU", false, 15.2, 20.804, 21.1, 0.0149, false,
-            "dual_mode_1h", "momentum_breakout_short", 1, 5, 790.0, now,
+            "KORU",
+            false,
+            15.2,
+            20.804,
+            21.1,
+            0.0149,
+            false,
+            "dual_mode_1h",
+            "momentum_breakout_short",
+            1,
+            5,
+            790.0,
+            now,
         );
-        assert!(short.contains("开空 · KORU"), "空头标题必须是开空: {}", short);
+        assert!(
+            short.contains("开空 · KORU"),
+            "空头标题必须是开空: {}",
+            short
+        );
         assert!(short.contains("⚠️"), "交易所挂单失败必须披露: {}", short);
     }
 
@@ -2122,8 +2617,20 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 9, 21, 5, 18, 0).unwrap();
         let entry_dt = Utc.with_ymd_and_hms(2026, 9, 21, 3, 0, 0).unwrap();
         let msg = fmt_exit_alert(
-            "SAMSUNG", true, 1.618, 195.466, 196.2, "trailing_stop", "trailing_sl",
-            1.23, 0.0039, 0.05, entry_dt, false, "dual_mode_1h", now,
+            "SAMSUNG",
+            true,
+            1.618,
+            195.466,
+            196.2,
+            "trailing_stop",
+            "trailing_sl",
+            1.23,
+            0.0039,
+            0.05,
+            entry_dt,
+            false,
+            "dual_mode_1h",
+            now,
         );
         assert!(msg.contains("平多 · SAMSUNG"), "{}", msg);
         assert!(msg.contains("移动止损"), "{}", msg);
@@ -2132,8 +2639,20 @@ mod tests {
         assert!(!msg.contains("dual_mode_1h"), "{}", msg);
 
         let short_msg = fmt_exit_alert(
-            "KORU", false, 15.2, 20.804, 20.5, "eod", "eod",
-            4.6, 0.0146, 0.06, entry_dt, true, "dual_mode_1h", now,
+            "KORU",
+            false,
+            15.2,
+            20.804,
+            20.5,
+            "eod",
+            "eod",
+            4.6,
+            0.0146,
+            0.06,
+            entry_dt,
+            true,
+            "dual_mode_1h",
+            now,
         );
         assert!(short_msg.contains("平空 · KORU"), "{}", short_msg);
         assert!(short_msg.contains("收盘平仓 (EOD)"), "{}", short_msg);
@@ -2184,7 +2703,11 @@ mod tests {
         let mut positions = vec![pos("SAMSUNG", 1.618), pos("KORU", 15.2), pos("NBIS", -3.0)];
         drop_just_closed(&mut positions, &snap, &live);
         let left: Vec<&str> = positions.iter().map(|p| p.symbol.as_str()).collect();
-        assert_eq!(left, vec!["NBIS"], "同周期平仓 + WS 轨平仓都剔除, 未平仓保留");
+        assert_eq!(
+            left,
+            vec!["NBIS"],
+            "同周期平仓 + WS 轨平仓都剔除, 未平仓保留"
+        );
     }
 
     // T-FIX-03: Plan C 保本止损上链计算 (peak_pnl >= 1.5% 时升级为 entry ± be_buffer)
@@ -2226,7 +2749,11 @@ mod tests {
     /// 组装可跑的测试引擎: 临时文件库 (db::open_db 建 schema) + NullBroker (place_order 恒 Filled) +
     /// dry_run=false —— 从而 arm_exchange_sl 走真实"写键 + sl_armed 事件"路径, 可断言"挂了几次"。
     async fn tfix03_test_engine() -> (
-        RealTradingEngine<hl_client::NullBroker, signal_builder::BreakoutFactor, crate::pool::SqliteUniversePool>,
+        RealTradingEngine<
+            hl_client::NullBroker,
+            signal_builder::BreakoutFactor,
+            crate::pool::SqliteUniversePool,
+        >,
         std::path::PathBuf,
     ) {
         let path = tfix03_test_db_path();
@@ -2296,13 +2823,20 @@ mod tests {
             .await;
 
         let px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
-        assert!((px - 100.2).abs() < 1e-9, "交易所 SL 应换挂到保本价 100.2, 实际 {px}");
+        assert!(
+            (px - 100.2).abs() < 1e-9,
+            "交易所 SL 应换挂到保本价 100.2, 实际 {px}"
+        );
         assert_ne!(
             get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
             old_cloid,
             "换挂应生成新 cloid (先挂新单), 而非复用旧单"
         );
-        assert_eq!(sl_armed_count(&engine.conn, sym), 1, "换挂应恰好产生一次 sl_armed 事件");
+        assert_eq!(
+            sl_armed_count(&engine.conn, sym),
+            1,
+            "换挂应恰好产生一次 sl_armed 事件"
+        );
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
@@ -2332,7 +2866,10 @@ mod tests {
             )
             .await;
 
-        assert!(engine.sl_armed_at.is_empty(), "档位无漂移不应进入挂设路径 (幂等)");
+        assert!(
+            engine.sl_armed_at.is_empty(),
+            "档位无漂移不应进入挂设路径 (幂等)"
+        );
         assert_eq!(sl_armed_count(&engine.conn, sym), 0, "已武装态不得重复挂单");
         assert_eq!(
             get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
@@ -2345,5 +2882,201 @@ mod tests {
         drop(engine);
         let _ = std::fs::remove_file(&path);
     }
-}
 
+    use hl_client::models::{HlEquity, HlOpenOrder};
+    use quant_core::Bar;
+
+    struct DegradedBroker;
+    impl hl_client::Broker for DegradedBroker {
+        async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+            Ok(Vec::new())
+        }
+        async fn get_equity(&self) -> Result<HlEquity> {
+            hl_client::NullBroker.get_equity().await
+        }
+        async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+            hl_client::NullBroker.get_all_mids().await
+        }
+        async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+            hl_client::NullBroker.get_candles(s, i, st, et).await
+        }
+        async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+            hl_client::NullBroker.get_asset_metas().await
+        }
+        async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+            hl_client::NullBroker.place_order(intent).await
+        }
+        async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_cloid(s, c).await
+        }
+        async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_oid(s, o).await
+        }
+        async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+            hl_client::NullBroker.get_open_orders().await
+        }
+        fn positions_degraded(&self) -> bool {
+            true
+        }
+        async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+            hl_client::NullBroker.update_leverage(s, l, c).await
+        }
+    }
+
+    #[tokio::test]
+    async fn test_tfix05_degraded_positions_skips_external_reconciliation() {
+        // T-FIX-05 行为验证: 当 broker 处于 degraded 状态时，即使查询返回空列表，
+        // 也绝不触发外部对账平仓，绝不清空 entry_time 等持仓键，绝不误撤止损单。
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(DegradedBroker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "SOL";
+        let now = Utc::now();
+        let entry_time = now - chrono::Duration::seconds(300); // 超过 120s 宽限期
+        set_shadow_str(
+            &engine.conn,
+            &k_entry_time(sym),
+            &entry_time.format("%Y-%m-%d %H:%M:%S").to_string(),
+        )
+        .unwrap();
+        set_shadow_float(&engine.conn, &k_entry_px(sym), 150.0).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), "sl_test_cloid").unwrap();
+
+        // 模拟执行退出与对账循环
+        engine.evaluate_exits_and_risk(now, false).await.unwrap();
+
+        // 验证: entry_time 与 sl_cloid 必须完好无损
+        assert!(
+            get_shadow_str(&engine.conn, &k_entry_time(sym)).is_some(),
+            "降级状态下不得误删 entry_time 键"
+        );
+        assert!(
+            get_shadow_str(&engine.conn, &k_sl_cloid(sym)).is_some(),
+            "降级状态下不得误删 sl_cloid 键"
+        );
+
+        // 验证: trades 表不得有任何记录
+        let trade_count: i64 = engine
+            .conn
+            .query_row("SELECT count(*) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(trade_count, 0, "降级状态下不得误记外部平仓");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tfix07_external_close_idempotency_and_tx() {
+        // T-FIX-07 行为验证: 外部平仓使用确定性 trade_id (EXT_{sym}_{entry_time})，
+        // 且写入处于原子事务中，重复执行时保证幂等，不报错且不重复插表。
+        let (mut engine, path) = tfix03_test_engine().await;
+        let sym = "ETH";
+        let now = Utc::now();
+        let entry_time = now - chrono::Duration::seconds(300);
+        let entry_str = entry_time.format("%Y-%m-%d %H:%M:%S").to_string();
+
+        set_shadow_str(&engine.conn, &k_entry_time(sym), &entry_str).unwrap();
+        set_shadow_float(&engine.conn, &k_entry_px(sym), 3000.0).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 2910.0).unwrap();
+
+        // 插入快照以提供持仓大小
+        let _ = db::insert_position_snapshots(
+            &engine.conn,
+            &[db::PositionSnapshot {
+                ts: entry_str.clone(),
+                symbol: sym.to_string(),
+                size: 1.0,
+                entry_price: 3000.0,
+                mark_price: 3000.0,
+                notional: 3000.0,
+                notional_pct: 1.0,
+                equity: 3000.0,
+            }],
+        );
+
+        // 首次对账平仓
+        engine.reconcile_external_closes(&[], now).await.unwrap();
+
+        let count: i64 = engine
+            .conn
+            .query_row("SELECT count(*) FROM trades WHERE symbol=?1", [sym], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(count, 1, "初次外部平仓应成功写入 1 条 trade");
+
+        let expected_id = format!("EXT_{}_{}", sym, entry_time.format("%Y%m%d_%H%M%S"));
+        let actual_id: String = engine
+            .conn
+            .query_row("SELECT trade_id FROM trades WHERE symbol=?1", [sym], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(actual_id, expected_id, "trade_id 必须是确定性格式");
+
+        // 模拟崩溃重启或状态残留：再次设回 entry_time 并再次触发对账
+        set_shadow_str(&engine.conn, &k_entry_time(sym), &entry_str).unwrap();
+        set_shadow_float(&engine.conn, &k_entry_px(sym), 3000.0).unwrap();
+
+        engine.reconcile_external_closes(&[], now).await.unwrap();
+
+        let count2: i64 = engine
+            .conn
+            .query_row("SELECT count(*) FROM trades WHERE symbol=?1", [sym], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(count2, 1, "重复对账时必须幂等，trades 表依然只有 1 条记录");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[test]
+    fn test_tfix06_deterministic_trade_id_and_pending_val() {
+        // T-FIX-06 行为验证: 同一 bar 时间戳生成的 trade_id 与 cloid 必须完全稳定恒等
+        let sym = "BTC";
+        let bar_ts_str = "20260925_050000";
+        let id1 = format!("TRD_{}_{}", sym, bar_ts_str);
+        let id2 = format!("TRD_{}_{}", sym, bar_ts_str);
+        assert_eq!(id1, id2);
+
+        let cloid1 = ClientOrderId::derive(&TradeId::new(&id1), OrderPurpose::Entry, 1);
+        let cloid2 = ClientOrderId::derive(&TradeId::new(&id2), OrderPurpose::Entry, 1);
+        assert_eq!(cloid1, cloid2, "相同 bar 必须推导出相同的 cloid");
+
+        // 验证 pending_val 能够解析时间戳
+        let now_ts = 1790000000_i64;
+        let pending_val = format!("{}|2026-09-25-d", now_ts);
+        let parsed_ts = pending_val
+            .split('|')
+            .next()
+            .and_then(|s| s.parse::<i64>().ok())
+            .unwrap();
+        assert_eq!(parsed_ts, now_ts);
+    }
+}

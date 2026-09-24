@@ -39,7 +39,11 @@ pub struct Check {
 }
 
 fn mk(name: &'static str, level: Level, detail: impl Into<String>) -> Check {
-    Check { name, level, detail: detail.into() }
+    Check {
+        name,
+        level,
+        detail: detail.into(),
+    }
 }
 
 fn run_cmd(cmd: &str, args: &[&str]) -> Option<String> {
@@ -51,8 +55,10 @@ fn run_cmd(cmd: &str, args: &[&str]) -> Option<String> {
 }
 
 fn shadow_get(conn: &Connection, key: &str) -> Option<String> {
-    conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| r.get(0))
-        .ok()
+    conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| {
+        r.get(0)
+    })
+    .ok()
 }
 
 /// 从 breadth_gate_state JSON 里提取 b_now (门禁状态可读性 = 解析成功)
@@ -80,8 +86,16 @@ pub fn static_checks(
     let ntp_ok = ntp.as_deref().map(|v| v == "yes").unwrap_or(true);
     out.push(mk(
         "时钟",
-        if offset == 0 && ntp_ok { Level::Ok } else { Level::Fail },
-        format!("UTC偏移={}s, NTP={}", offset, ntp.unwrap_or_else(|| "未知".into())),
+        if offset == 0 && ntp_ok {
+            Level::Ok
+        } else {
+            Level::Fail
+        },
+        format!(
+            "UTC偏移={}s, NTP={}",
+            offset,
+            ntp.unwrap_or_else(|| "未知".into())
+        ),
     ));
 
     // 2. 磁盘余量 (防止采集器写满盘这类"慢慢咬人"的故障)
@@ -95,8 +109,18 @@ pub fn static_checks(
     match disk {
         Some((pct, avail)) => {
             let avail_gb = avail.parse::<u64>().unwrap_or(0) as f64 / 1024.0 / 1024.0;
-            let lvl = if pct >= 90 { Level::Fail } else if pct >= 80 { Level::Warn } else { Level::Ok };
-            out.push(mk("磁盘", lvl, format!("已用 {}% (余 {:.1}G)", pct, avail_gb)));
+            let lvl = if pct >= 90 {
+                Level::Fail
+            } else if pct >= 80 {
+                Level::Warn
+            } else {
+                Level::Ok
+            };
+            out.push(mk(
+                "磁盘",
+                lvl,
+                format!("已用 {}% (余 {:.1}G)", pct, avail_gb),
+            ));
         }
         None => out.push(mk("磁盘", Level::Warn, "df 解析失败".to_string())),
     }
@@ -104,7 +128,12 @@ pub fn static_checks(
     // 3. 服务
     let svc_line = run_cmd(
         "systemctl",
-        &["is-active", "xnlh-real", "xnlh-market-collector", "xnlh-dashboard"],
+        &[
+            "is-active",
+            "xnlh-real",
+            "xnlh-market-collector",
+            "xnlh-dashboard",
+        ],
     )
     .unwrap_or_else(|| "未知".into());
     let states: Vec<&str> = svc_line.split_whitespace().collect();
@@ -126,7 +155,11 @@ pub fn static_checks(
     let problems = crate::heartbeat::check_signals(alpha_db, trading_db, symbols, now);
     out.push(mk(
         "引擎活性/数据鲜度",
-        if problems.is_empty() { Level::Ok } else { Level::Fail },
+        if problems.is_empty() {
+            Level::Ok
+        } else {
+            Level::Fail
+        },
         if problems.is_empty() {
             format!("{} 标的 bar 与 equity 均在阈值内", symbols.len())
         } else {
@@ -140,7 +173,10 @@ pub fn static_checks(
     out.push(mk(
         "运行日志",
         if crit == 0 { Level::Ok } else { Level::Fail },
-        format!("近 300 行: CRITICAL/Traceback={}, 降级WARN={}", crit, degraded),
+        format!(
+            "近 300 行: CRITICAL/Traceback={}, 降级WARN={}",
+            crit, degraded
+        ),
     ));
     if degraded > 0 {
         out.push(mk(
@@ -164,7 +200,11 @@ pub fn static_checks(
             out.push(match b_now {
                 Some(b) => mk(
                     "门禁/风控",
-                    if stopped == "1" { Level::Fail } else { Level::Ok },
+                    if stopped == "1" {
+                        Level::Fail
+                    } else {
+                        Level::Ok
+                    },
                     format!(
                         "breadth B={:.2}% | 熔断={} {} | 连亏={}",
                         b * 100.0,
@@ -173,10 +213,18 @@ pub fn static_checks(
                         losses
                     ),
                 ),
-                None => mk("门禁/风控", Level::Warn, "breadth_gate_state 不可读 (无 b_now)".to_string()),
+                None => mk(
+                    "门禁/风控",
+                    Level::Warn,
+                    "breadth_gate_state 不可读 (无 b_now)".to_string(),
+                ),
             });
         }
-        Err(e) => out.push(mk("门禁/风控", Level::Fail, format!("trading_log 打不开: {}", e))),
+        Err(e) => out.push(mk(
+            "门禁/风控",
+            Level::Fail,
+            format!("trading_log 打不开: {}", e),
+        )),
     }
 
     // 7. 信号链路 (最近周期是否在写 + 是否覆盖全池)
@@ -205,7 +253,13 @@ pub fn static_checks(
                 out.push(mk(
                     "信号链路",
                     lvl,
-                    format!("最近周期 {} ({} 分钟前), 覆盖 {}/{} 标的", short, age, n_latest, symbols.len()),
+                    format!(
+                        "最近周期 {} ({} 分钟前), 覆盖 {}/{} 标的",
+                        short,
+                        age,
+                        n_latest,
+                        symbols.len()
+                    ),
                 ));
             }
             None => out.push(mk("信号链路", Level::Warn, "signals 表无记录".to_string())),
@@ -262,7 +316,11 @@ pub async fn account_check() -> Check {
             "equity ${:.2} | 持仓 {} | 视图{}",
             eq.account_value,
             n_pos,
-            if degraded { "不完整(会拒开仓)" } else { "完整" }
+            if degraded {
+                "不完整(会拒开仓)"
+            } else {
+                "完整"
+            }
         ),
     )
 }
@@ -280,7 +338,10 @@ pub fn render(checks: &[Check], as_of: DateTime<Utc>) -> String {
             as_of.format("%m-%d %H:%M UTC")
         );
     }
-    let mut s = format!("🛫 盘前自检 (as of {})\n", as_of.format("%Y-%m-%d %H:%M UTC"));
+    let mut s = format!(
+        "🛫 盘前自检 (as of {})\n",
+        as_of.format("%Y-%m-%d %H:%M UTC")
+    );
     for c in checks {
         let icon = match c.level {
             Level::Ok => "✅",
@@ -378,30 +439,42 @@ pub async fn run_smoke(symbol: &str, execute: bool) -> Result<usize> {
     }
     let open_orders = client.get_open_orders().await.context("查询挂单失败")?;
     if !open_orders.is_empty() {
-        println!("❌ 拒绝执行: 交易所现有 {} 张挂单 (先 cancel-all 清场)", open_orders.len());
+        println!(
+            "❌ 拒绝执行: 交易所现有 {} 张挂单 (先 cancel-all 清场)",
+            open_orders.len()
+        );
         return Ok(1);
     }
 
     let mids = client.get_all_mids().await.context("查询 mids 失败")?;
-    let mid = mids
-        .get(symbol)
-        .map(|p| p.as_f64())
-        .with_context(|| {
-            format!(
-                "mids 中找不到 {} (键样例: {:?})",
-                symbol,
-                mids.keys().take(5).collect::<Vec<_>>()
-            )
-        })?;
-    let metas = client.get_asset_metas().await.context("查询资产元数据失败")?;
+    let mid = mids.get(symbol).map(|p| p.as_f64()).with_context(|| {
+        format!(
+            "mids 中找不到 {} (键样例: {:?})",
+            symbol,
+            mids.keys().take(5).collect::<Vec<_>>()
+        )
+    })?;
+    let metas = client
+        .get_asset_metas()
+        .await
+        .context("查询资产元数据失败")?;
     let meta = metas
         .get(symbol)
         .with_context(|| format!("资产元数据中找不到 {}", symbol))?;
     let plan = plan_smoke(symbol, mid, meta)?;
 
-    println!("[Smoke] 标的 {} | mid ${:.4} | 名义 ${:.2}", plan.symbol, plan.mid, plan.notional);
-    println!("  ① post-only 买单 @ ${:.4} (距市价 -20%, 不可能成交)", plan.buy_limit_px);
-    println!("  ② 远端触发卖单 trigger @ ${:.4} (距市价 -40%, 不可能触发)", plan.sell_trigger_px);
+    println!(
+        "[Smoke] 标的 {} | mid ${:.4} | 名义 ${:.2}",
+        plan.symbol, plan.mid, plan.notional
+    );
+    println!(
+        "  ① post-only 买单 @ ${:.4} (距市价 -20%, 不可能成交)",
+        plan.buy_limit_px
+    );
+    println!(
+        "  ② 远端触发卖单 trigger @ ${:.4} (距市价 -40%, 不可能触发)",
+        plan.sell_trigger_px
+    );
     println!("  数量 {} | 挂单后立即撤销 (按 cloid)", plan.qty);
 
     if !execute {
@@ -480,7 +553,10 @@ pub async fn run_smoke(symbol: &str, execute: bool) -> Result<usize> {
     if final_orders.is_empty() {
         println!("  ✅ 终态: 交易所 0 挂单 ✓");
     } else {
-        println!("  ⚠ 终态仍有 {} 张挂单 — 执行 cancel-all 清场", final_orders.len());
+        println!(
+            "  ⚠ 终态仍有 {} 张挂单 — 执行 cancel-all 清场",
+            final_orders.len()
+        );
         let _ = client.cancel_all_orders().await;
         let recheck = client.get_open_orders().await.unwrap_or_default();
         println!("  清场后挂单数: {}", recheck.len());
@@ -490,7 +566,11 @@ pub async fn run_smoke(symbol: &str, execute: bool) -> Result<usize> {
     println!(
         "\n[Smoke] {}: 下单/挂触发单/撤销链路的真实交易所执行 = {}",
         symbol,
-        if problems == 0 { "✅ 全通" } else { "❌ 有问题, 见上" }
+        if problems == 0 {
+            "✅ 全通"
+        } else {
+            "❌ 有问题, 见上"
+        }
     );
     Ok(problems)
 }

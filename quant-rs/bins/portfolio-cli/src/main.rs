@@ -161,12 +161,11 @@ fn run_from_json(path: PathBuf) -> Result<PortfolioResult> {
         io::stdin().read_to_string(&mut buf)?;
         buf
     } else {
-        std::fs::read_to_string(&path)
-            .with_context(|| format!("读取输入 JSON 失败: {:?}", path))?
+        std::fs::read_to_string(&path).with_context(|| format!("读取输入 JSON 失败: {:?}", path))?
     };
 
-    let payload: InputJsonPayload = serde_json::from_str(&raw)
-        .with_context(|| "解析 InputJsonPayload 失败")?;
+    let payload: InputJsonPayload =
+        serde_json::from_str(&raw).with_context(|| "解析 InputJsonPayload 失败")?;
 
     let config = payload.config.unwrap_or_default();
     let engine = PortfolioBacktestEngine::new(config).with_rules(payload.rules);
@@ -240,7 +239,13 @@ fn main() -> Result<()> {
     let mut data_map = HashMap::new();
     for sym in &symbols {
         if let (Some(b), Some(s)) = (all_bars.get(sym), all_signals.get(sym)) {
-            data_map.insert(sym.clone(), SymbolData { bars: b, signals: s });
+            data_map.insert(
+                sym.clone(),
+                SymbolData {
+                    bars: b,
+                    signals: s,
+                },
+            );
         }
     }
 
@@ -277,12 +282,31 @@ fn main() -> Result<()> {
         println!("===============================================================");
         println!("  XNLH 官方组合回测与风控结果 (Portfolio Engine)");
         println!("===============================================================");
-        println!("  初始资金: ${:.2}  |  最终净值: ${:.2}", args.initial_capital, res.equity.last().copied().unwrap_or(0.0));
-        println!("  总收益率: {:+.2}%  |  年化收益: {:+.2}%", res.stats.total_ret_pct, res.stats.ann_ret_pct);
-        println!("  最大回撤: {:.2}%   |  夏普比率: {:.3}  |  Calmar: {:.2}", res.stats.mdd_pct, res.stats.sharpe, res.stats.calmar);
-        println!("  总交易数: {} 笔    |  胜率: {:.1}%    |  Profit Factor: {:.2}", res.stats.trades, res.stats.wr_pct, res.stats.pf);
-        println!("  单笔均盈: {:+.2}%  |  单笔均亏: {:+.2}%  |  平均持仓: {:.1} bars", res.stats.avg_win_pct, res.stats.avg_loss_pct, res.stats.avg_hold);
-        println!("  风控熔断: {} 次触发 |  冷冻周期: {} bars", res.kill_switch.triggers, res.kill_switch.halted_bars);
+        println!(
+            "  初始资金: ${:.2}  |  最终净值: ${:.2}",
+            args.initial_capital,
+            res.equity.last().copied().unwrap_or(0.0)
+        );
+        println!(
+            "  总收益率: {:+.2}%  |  年化收益: {:+.2}%",
+            res.stats.total_ret_pct, res.stats.ann_ret_pct
+        );
+        println!(
+            "  最大回撤: {:.2}%   |  夏普比率: {:.3}  |  Calmar: {:.2}",
+            res.stats.mdd_pct, res.stats.sharpe, res.stats.calmar
+        );
+        println!(
+            "  总交易数: {} 笔    |  胜率: {:.1}%    |  Profit Factor: {:.2}",
+            res.stats.trades, res.stats.wr_pct, res.stats.pf
+        );
+        println!(
+            "  单笔均盈: {:+.2}%  |  单笔均亏: {:+.2}%  |  平均持仓: {:.1} bars",
+            res.stats.avg_win_pct, res.stats.avg_loss_pct, res.stats.avg_hold
+        );
+        println!(
+            "  风控熔断: {} 次触发 |  冷冻周期: {} bars",
+            res.kill_switch.triggers, res.kill_switch.halted_bars
+        );
         println!("  出场统计: {:?}", res.stats.exit_types);
         println!("===============================================================");
     }

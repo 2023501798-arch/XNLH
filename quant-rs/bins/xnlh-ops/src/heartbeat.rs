@@ -123,7 +123,13 @@ pub async fn send_telegram(client: &reqwest::Client, text: &str) -> bool {
         "text": text,
         "parse_mode": "HTML"
     });
-    match client.post(&url).json(&body).timeout(Duration::from_secs(10)).send().await {
+    match client
+        .post(&url)
+        .json(&body)
+        .timeout(Duration::from_secs(10))
+        .send()
+        .await
+    {
         Ok(resp) => {
             let status = resp.status();
             if status.is_success() {
@@ -187,7 +193,9 @@ pub fn resolve_pool_symbols(data_dir: &Path) -> (Vec<String>, &'static str) {
     for udb in &udb_candidates {
         if udb.exists() {
             if let Ok(conn) = Connection::open(udb) {
-                if let Ok(mut stmt) = conn.prepare("SELECT base_asset FROM symbols WHERE state = 'PRODUCTION'") {
+                if let Ok(mut stmt) =
+                    conn.prepare("SELECT base_asset FROM symbols WHERE state = 'PRODUCTION'")
+                {
                     if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
                         let mut syms = Vec::new();
                         let mut seen = HashSet::new();
@@ -224,25 +232,25 @@ pub fn check_signals(
         problems.push("alpha_os.db not found".to_string());
     } else if let Ok(conn) = Connection::open(alpha_db) {
         for sym in symbols {
-            let res: Result<Option<String>, _> = conn.query_row(
-                "SELECT ts FROM ohlcv_1h WHERE symbol = ?1 ORDER BY ts DESC LIMIT 1",
-                rusqlite::params![sym],
-                |r| r.get(0),
-            ).optional();
+            let res: Result<Option<String>, _> = conn
+                .query_row(
+                    "SELECT ts FROM ohlcv_1h WHERE symbol = ?1 ORDER BY ts DESC LIMIT 1",
+                    rusqlite::params![sym],
+                    |r| r.get(0),
+                )
+                .optional();
 
             match res {
-                Ok(Some(ts_str)) => {
-                    match age_minutes(&ts_str, now) {
-                        Some(age) => {
-                            if age > BAR_MAX_AGE_MIN {
-                                problems.push(format!("{}: bar stale {:.0}min", sym, age));
-                            }
-                        }
-                        None => {
-                            problems.push(format!("{}: parse ts error '{}'", sym, ts_str));
+                Ok(Some(ts_str)) => match age_minutes(&ts_str, now) {
+                    Some(age) => {
+                        if age > BAR_MAX_AGE_MIN {
+                            problems.push(format!("{}: bar stale {:.0}min", sym, age));
                         }
                     }
-                }
+                    None => {
+                        problems.push(format!("{}: parse ts error '{}'", sym, ts_str));
+                    }
+                },
                 _ => {
                     problems.push(format!("{}: no bars", sym));
                 }
@@ -256,25 +264,21 @@ pub fn check_signals(
     if !trading_db.exists() {
         problems.push("trading_log.db not found".to_string());
     } else if let Ok(conn) = Connection::open(trading_db) {
-        let res: Result<Option<String>, _> = conn.query_row(
-            "SELECT MAX(ts) FROM equity",
-            [],
-            |r| r.get(0),
-        ).optional();
+        let res: Result<Option<String>, _> = conn
+            .query_row("SELECT MAX(ts) FROM equity", [], |r| r.get(0))
+            .optional();
 
         match res {
-            Ok(Some(ts_str)) if !ts_str.is_empty() => {
-                match age_minutes(&ts_str, now) {
-                    Some(age) => {
-                        if age > EQUITY_MAX_AGE_MIN {
-                            problems.push(format!("engine equity stale {:.0}min", age));
-                        }
-                    }
-                    None => {
-                        problems.push(format!("equity parse ts error '{}'", ts_str));
+            Ok(Some(ts_str)) if !ts_str.is_empty() => match age_minutes(&ts_str, now) {
+                Some(age) => {
+                    if age > EQUITY_MAX_AGE_MIN {
+                        problems.push(format!("engine equity stale {:.0}min", age));
                     }
                 }
-            }
+                None => {
+                    problems.push(format!("equity parse ts error '{}'", ts_str));
+                }
+            },
             _ => {
                 problems.push("equity: no rows".to_string());
             }
@@ -287,10 +291,7 @@ pub fn check_signals(
 }
 
 /// 生产心跳执行入口
-pub async fn run_heartbeat(
-    fail_threshold: u32,
-    data_dir_override: Option<PathBuf>,
-) -> Result<()> {
+pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBuf>) -> Result<()> {
     load_dotenv();
 
     let data_dir = data_dir_override.unwrap_or_else(|| {
@@ -390,7 +391,11 @@ where
     if state.fail_count >= fail_threshold && (now_secs - state.last_alert > ALERT_COOLDOWN_S) {
         let alert_msg = format!(
             "🚨 <b>xnlh-real 异常</b>\n{}\n连续失败 {} 次 / 疑似宕机 {} 分钟",
-            problems.iter().map(|p| format!("· {}", p)).collect::<Vec<_>>().join("\n"),
+            problems
+                .iter()
+                .map(|p| format!("· {}", p))
+                .collect::<Vec<_>>()
+                .join("\n"),
             state.fail_count,
             downtime
         );
@@ -418,7 +423,8 @@ mod tests {
                 ts TEXT, symbol TEXT, open REAL, high REAL, low REAL,
                 close REAL, volume REAL, PRIMARY KEY (ts, symbol)
             );",
-        ).unwrap();
+        )
+        .unwrap();
         p
     }
 
@@ -435,13 +441,17 @@ mod tests {
                 config TEXT,
                 updated_at TEXT
             );",
-        ).unwrap();
+        )
+        .unwrap();
         p
     }
 
     #[test]
     fn test_pool_symbols_fallback() {
-        let temp_dir = std::env::temp_dir().join(format!("xnlh_hb_test_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_test_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
         std::fs::create_dir_all(&temp_dir).unwrap();
 
         // 1. 空目录 -> code-default
@@ -455,11 +465,13 @@ mod tests {
         conn.execute(
             "INSERT INTO pool_symbols VALUES ('NVDA', '{\"active\": true}', '2026-09-17')",
             [],
-        ).unwrap();
+        )
+        .unwrap();
         conn.execute(
             "INSERT INTO pool_symbols VALUES ('AAPL', '{\"active\": false}', '2026-09-17')",
             [],
-        ).unwrap();
+        )
+        .unwrap();
 
         let (syms2, src2) = resolve_pool_symbols(&temp_dir);
         assert_eq!(src2, "pool_symbols");
@@ -470,13 +482,18 @@ mod tests {
 
     #[tokio::test]
     async fn test_double_signal_evaluation() {
-        let temp_dir = std::env::temp_dir().join(format!("xnlh_hb_sig_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_sig_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
         std::fs::create_dir_all(&temp_dir).unwrap();
 
         let alpha_db = mk_alpha_db(&temp_dir);
         let trading_db = mk_trading_db(&temp_dir);
 
-        let now = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap());
+        let now = Utc.from_utc_datetime(
+            &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+        );
 
         // 1. 均为空 -> 两项均报错
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
@@ -492,7 +509,12 @@ mod tests {
         ).unwrap();
 
         let t_conn = Connection::open(&trading_db).unwrap();
-        t_conn.execute("INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)",
+                [],
+            )
+            .unwrap();
 
         let probs_ok = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
         assert!(probs_ok.is_empty(), "新鲜数据应无告警: {:?}", probs_ok);
@@ -509,7 +531,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_alert_threshold_and_cooldown() {
-        let temp_dir = std::env::temp_dir().join(format!("xnlh_hb_alert_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_alert_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
         std::fs::create_dir_all(&temp_dir).unwrap();
 
         let state_file = temp_dir.join("real_heartbeat_state.json");
@@ -523,54 +548,116 @@ mod tests {
 
         // 第 1 次故障 (fail_count=1, 不发告警)
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(load_state(&state_file).fail_count, 1);
         assert_eq!(sent_count.load(Ordering::SeqCst), 0);
 
         // 第 2 次故障 (fail_count=2, 不发告警)
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s + 60.0, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 60.0,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(load_state(&state_file).fail_count, 2);
         assert_eq!(sent_count.load(Ordering::SeqCst), 0);
 
         // 第 3 次故障 (fail_count=3 >= 3, 触发告警)
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s + 120.0, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 120.0,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(load_state(&state_file).fail_count, 3);
         assert_eq!(sent_count.load(Ordering::SeqCst), 1, "第 3 次必须触发告警");
 
         // 第 4 次故障 (fail_count=4, 处于 900s 冷却期内, 不得重发)
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s + 300.0, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 300.0,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(load_state(&state_file).fail_count, 4);
         assert_eq!(sent_count.load(Ordering::SeqCst), 1, "冷却期内严禁重复轰炸");
 
         // 第 5 次故障 (950s 后超过冷却期, 允许再次告警)
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s + 1200.0, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
-        assert_eq!(sent_count.load(Ordering::SeqCst), 2, "冷却过期后必须正常补告警");
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 1200.0,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            sent_count.load(Ordering::SeqCst),
+            2,
+            "冷却过期后必须正常补告警"
+        );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[tokio::test]
     async fn test_daily_ping_and_fail_reset() {
-        let temp_dir = std::env::temp_dir().join(format!("xnlh_hb_ping_{}", Utc::now().timestamp_nanos_opt().unwrap_or(0)));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_ping_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
         std::fs::create_dir_all(&temp_dir).unwrap();
 
         let state_file = temp_dir.join("real_heartbeat_state.json");
@@ -588,40 +675,81 @@ mod tests {
             [],
         ).unwrap();
         let t_conn = Connection::open(&trading_db).unwrap();
-        t_conn.execute("INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)",
+                [],
+            )
+            .unwrap();
 
-        let now = Utc.from_utc_datetime(&NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap());
+        let now = Utc.from_utc_datetime(
+            &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+        );
         let now_s = now.timestamp() as f64;
 
         // 预设 fail_count=2
-        save_state(&state_file, &HeartbeatState {
-            fail_count: 2,
-            last_alert: 0.0,
-            last_ok: 0.0,
-            last_daily_ping: None,
-        }).unwrap();
+        save_state(
+            &state_file,
+            &HeartbeatState {
+                fail_count: 2,
+                last_alert: 0.0,
+                last_ok: 0.0,
+                last_daily_ping: None,
+            },
+        )
+        .unwrap();
 
         let sent_count = Arc::new(AtomicUsize::new(0));
         let sc = sent_count.clone();
 
         // 首次成功 -> fail_count 清零, 触发每日报平安
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
 
         let st = load_state(&state_file);
         assert_eq!(st.fail_count, 0, "成功时必须清零 fail_count");
         assert_eq!(st.last_daily_ping.as_deref(), Some("2026-09-17"));
-        assert_eq!(sent_count.load(Ordering::SeqCst), 1, "当日首次成功必须发报平安");
+        assert_eq!(
+            sent_count.load(Ordering::SeqCst),
+            1,
+            "当日首次成功必须发报平安"
+        );
 
         // 同一天再次成功 -> 不得重复发报平安
         let sc = sent_count.clone();
-        run_heartbeat_internal(&temp_dir, &state_file, &alpha_db, &trading_db, 3, now, now_s + 300.0, |_| {
-            sc.fetch_add(1, Ordering::SeqCst);
-            async { true }
-        }).await.unwrap();
-        assert_eq!(sent_count.load(Ordering::SeqCst), 1, "同一 UTC 日内不得重复报平安");
+        run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 300.0,
+            |_| {
+                sc.fetch_add(1, Ordering::SeqCst);
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            sent_count.load(Ordering::SeqCst),
+            1,
+            "同一 UTC 日内不得重复报平安"
+        );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }

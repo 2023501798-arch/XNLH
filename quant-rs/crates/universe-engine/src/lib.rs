@@ -139,10 +139,7 @@ pub fn load_lookback(
 ) -> Result<Vec<SymbolSeries>, UniverseError> {
     use rusqlite::types::{Type, ValueRef};
 
-    let conn = Connection::open_with_flags(
-        db_path,
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
-    )?;
+    let conn = Connection::open_with_flags(db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let cutoff = (Utc::now() - chrono::Duration::days(days))
         .format("%Y-%m-%d %H:00:00")
         .to_string();
@@ -182,7 +179,14 @@ pub fn load_lookback(
         let mut bars = Vec::new();
         for row in rows {
             let (ts_ms, open, high, low, close, volume) = row?;
-            bars.push(Bar { ts_ms, open, high, low, close, volume });
+            bars.push(Bar {
+                ts_ms,
+                open,
+                high,
+                low,
+                close,
+                volume,
+            });
         }
         if !bars.is_empty() {
             series.push(SymbolSeries {
@@ -241,7 +245,10 @@ pub fn efficiency_ratio(bars: &[Bar], window: usize) -> Option<f64> {
     }
     let seg = &bars[bars.len() - 1 - window..];
     let net = (seg.last()?.close - seg.first()?.close).abs();
-    let path: f64 = seg.windows(2).map(|w| (w[1].close - w[0].close).abs()).sum();
+    let path: f64 = seg
+        .windows(2)
+        .map(|w| (w[1].close - w[0].close).abs())
+        .sum();
     if path == 0.0 {
         return Some(0.0);
     }
@@ -293,7 +300,11 @@ impl GateReject {
         match self {
             GateReject::InsufficientBars(n) => format!("K线不足 ({n} < {MIN_BARS})"),
             GateReject::ZeroVolRatio(r) => {
-                format!("零成交占比 {:.1}% > {:.0}%", r * 100.0, MAX_ZERO_VOL_RATIO * 100.0)
+                format!(
+                    "零成交占比 {:.1}% > {:.0}%",
+                    r * 100.0,
+                    MAX_ZERO_VOL_RATIO * 100.0
+                )
             }
             GateReject::AtrOutOfRange(a) => format!(
                 "ATR% {:.2} 越界 [{:.1}, {:.1}]",
@@ -313,8 +324,8 @@ pub fn compute_metrics(series: &SymbolSeries) -> Result<MetricsSnapshot, GateRej
     if zv > MAX_ZERO_VOL_RATIO {
         return Err(GateReject::ZeroVolRatio(zv));
     }
-    let atr = atr_pct(&series.bars, ATR_PERIOD)
-        .ok_or(GateReject::InsufficientBars(series.bars.len()))?;
+    let atr =
+        atr_pct(&series.bars, ATR_PERIOD).ok_or(GateReject::InsufficientBars(series.bars.len()))?;
     if !(ATR_MIN_PCT..=ATR_MAX_PCT).contains(&atr) {
         return Err(GateReject::AtrOutOfRange(atr));
     }
@@ -341,10 +352,18 @@ pub fn compute_metrics(series: &SymbolSeries) -> Result<MetricsSnapshot, GateRej
 pub fn percentile_ranks(pairs: &[(String, f64)]) -> BTreeMap<String, f64> {
     let n = pairs.len();
     let mut sorted = pairs.to_vec();
-    sorted.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal).then(a.0.cmp(&b.0)));
+    sorted.sort_by(|a, b| {
+        a.1.partial_cmp(&b.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then(a.0.cmp(&b.0))
+    });
     let mut out = BTreeMap::new();
     for (i, (sym, _)) in sorted.iter().enumerate() {
-        let rank = if n > 1 { i as f64 / (n - 1) as f64 } else { 1.0 };
+        let rank = if n > 1 {
+            i as f64 / (n - 1) as f64
+        } else {
+            1.0
+        };
         out.insert(sym.clone(), rank);
     }
     out
@@ -394,13 +413,22 @@ pub fn select_universe(series: Vec<SymbolSeries>, top: usize) -> UniverseSelecti
     }
 
     let rank_usd = percentile_ranks(
-        &passed.iter().map(|(s, m)| (s.symbol.clone(), m.usd_24h)).collect::<Vec<_>>(),
+        &passed
+            .iter()
+            .map(|(s, m)| (s.symbol.clone(), m.usd_24h))
+            .collect::<Vec<_>>(),
     );
     let rank_mom = percentile_ranks(
-        &passed.iter().map(|(s, m)| (s.symbol.clone(), m.momentum_72h)).collect::<Vec<_>>(),
+        &passed
+            .iter()
+            .map(|(s, m)| (s.symbol.clone(), m.momentum_72h))
+            .collect::<Vec<_>>(),
     );
     let rank_er = percentile_ranks(
-        &passed.iter().map(|(s, m)| (s.symbol.clone(), m.efficiency_ratio)).collect::<Vec<_>>(),
+        &passed
+            .iter()
+            .map(|(s, m)| (s.symbol.clone(), m.efficiency_ratio))
+            .collect::<Vec<_>>(),
     );
 
     let mut pool: Vec<PoolEntry> = passed
@@ -425,7 +453,12 @@ pub fn select_universe(series: Vec<SymbolSeries>, top: usize) -> UniverseSelecti
         b.score
             .partial_cmp(&a.score)
             .unwrap_or(std::cmp::Ordering::Equal)
-            .then(b.metrics.usd_24h.partial_cmp(&a.metrics.usd_24h).unwrap_or(std::cmp::Ordering::Equal))
+            .then(
+                b.metrics
+                    .usd_24h
+                    .partial_cmp(&a.metrics.usd_24h)
+                    .unwrap_or(std::cmp::Ordering::Equal),
+            )
             .then(a.symbol.cmp(&b.symbol))
     });
     pool.truncate(top);
@@ -439,7 +472,10 @@ pub fn select_universe(series: Vec<SymbolSeries>, top: usize) -> UniverseSelecti
 }
 
 /// 导出为 universe_hyperliquid.json 兼容配置 (字段为既有 schema 的超集)
-pub fn export_json(result: &UniverseSelectionResult, max_active_positions: usize) -> serde_json::Value {
+pub fn export_json(
+    result: &UniverseSelectionResult,
+    max_active_positions: usize,
+) -> serde_json::Value {
     let metadata: serde_json::Map<String, serde_json::Value> = result
         .pool
         .iter()
@@ -478,10 +514,7 @@ pub fn write_json(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    std::fs::write(
-        path,
-        serde_json::to_string_pretty(&payload)? + "\n",
-    )?;
+    std::fs::write(path, serde_json::to_string_pretty(&payload)? + "\n")?;
     Ok(())
 }
 
@@ -490,7 +523,14 @@ mod tests {
     use super::*;
 
     fn bar(ts_ms: i64, high: f64, low: f64, close: f64, volume: f64) -> Bar {
-        Bar { ts_ms, open: close, high, low, close, volume }
+        Bar {
+            ts_ms,
+            open: close,
+            high,
+            low,
+            close,
+            volume,
+        }
     }
 
     fn hourly_bars(closes: &[f64]) -> Vec<Bar> {
@@ -546,7 +586,9 @@ mod tests {
         assert!((er_up - 1.0).abs() < 1e-9);
 
         // 来回震荡: 净位移 0 → ER 0
-        let zigzag: Vec<f64> = (0..=ER_WINDOW).map(|i| if i % 2 == 0 { 100.0 } else { 101.0 }).collect();
+        let zigzag: Vec<f64> = (0..=ER_WINDOW)
+            .map(|i| if i % 2 == 0 { 100.0 } else { 101.0 })
+            .collect();
         let er_zz = efficiency_ratio(&hourly_bars(&zigzag), ER_WINDOW).expect("er");
         assert!(er_zz.abs() < 1e-9);
     }
@@ -565,7 +607,10 @@ mod tests {
         for b in bars.iter_mut().take((MIN_BARS as f64 * 0.5) as usize) {
             b.volume = 0.0; // 50% 零成交 → 拒
         }
-        assert!(matches!(compute_metrics(&series_of(bars)), Err(GateReject::ZeroVolRatio(_))));
+        assert!(matches!(
+            compute_metrics(&series_of(bars)),
+            Err(GateReject::ZeroVolRatio(_))
+        ));
 
         // 高波越界: 每根 ±3% 震荡 → ATR% ≈ 3.0 (>4.0 需要更大, 取 5%)
         let mut bars = hourly_bars(&vec![100.0; MIN_BARS + 1]);
@@ -573,7 +618,10 @@ mod tests {
             b.high = b.close * 1.05;
             b.low = b.close * 0.95;
         }
-        assert!(matches!(compute_metrics(&series_of(bars)), Err(GateReject::AtrOutOfRange(_))));
+        assert!(matches!(
+            compute_metrics(&series_of(bars)),
+            Err(GateReject::AtrOutOfRange(_))
+        ));
     }
 
     #[test]
@@ -589,7 +637,11 @@ mod tests {
                 .expect("chrono 基准解析")
                 .and_utc()
                 .timestamp_millis();
-            assert_eq!(parse_ts_bytes(s.as_bytes()), Some(expected), "对拍失败: {s}");
+            assert_eq!(
+                parse_ts_bytes(s.as_bytes()),
+                Some(expected),
+                "对拍失败: {s}"
+            );
         }
         assert_eq!(parse_ts_bytes(b"bad"), None);
         assert_eq!(parse_ts_bytes(b"2026-13-01 00:00:00"), None);
@@ -597,11 +649,7 @@ mod tests {
 
     #[test]
     fn percentile_ranks_ascending_and_deterministic() {
-        let pairs = vec![
-            ("A".into(), 10.0),
-            ("B".into(), 20.0),
-            ("C".into(), 30.0),
-        ];
+        let pairs = vec![("A".into(), 10.0), ("B".into(), 20.0), ("C".into(), 30.0)];
         let ranks = percentile_ranks(&pairs);
         assert_eq!(ranks["A"], 0.0);
         assert_eq!(ranks["B"], 0.5);
@@ -619,16 +667,25 @@ mod tests {
         }
         let result = select_universe(vec![series_of(bars)], 15);
         let payload = export_json(&result, 5);
-        for key in
-            ["exchange", "update_time_utc", "pool_size", "max_active_positions", "symbols", "metadata"]
-        {
+        for key in [
+            "exchange",
+            "update_time_utc",
+            "pool_size",
+            "max_active_positions",
+            "symbols",
+            "metadata",
+        ] {
             assert!(payload.get(key).is_some(), "缺少键 {key}");
         }
         assert_eq!(payload["pool_size"], 1);
     }
 
     fn series_of(bars: Vec<Bar>) -> SymbolSeries {
-        SymbolSeries { symbol: "TEST-SYM".into(), category: "crypto".into(), bars }
+        SymbolSeries {
+            symbol: "TEST-SYM".into(),
+            category: "crypto".into(),
+            bars,
+        }
     }
 
     #[test]
@@ -649,7 +706,7 @@ mod tests {
         map.insert("TEST-SYM".to_string(), bars);
 
         let trades = vec![
-            ("TEST-SYM".to_string(), 28 * 3600 * 1000, 0.08),  // 大赢家
+            ("TEST-SYM".to_string(), 28 * 3600 * 1000, 0.08), // 大赢家
             ("TEST-SYM".to_string(), 29 * 3600 * 1000, -0.03), // 止损
         ];
 
@@ -698,7 +755,7 @@ pub fn extract_trade_er24_features(
                 .filter(|b| b.ts_ms <= *entry_ts)
                 .cloned()
                 .collect();
-            if past_bars.len() >= TRADE_ER_WINDOW + 1 {
+            if past_bars.len() > TRADE_ER_WINDOW {
                 if let Some(er) = efficiency_ratio(&past_bars, TRADE_ER_WINDOW) {
                     features.push(TradeErFeature {
                         symbol: sym.clone(),
@@ -754,9 +811,17 @@ pub fn extract_trade_er24_features(
     let report = Er24AnalysisReport {
         total_trades: total,
         high_er_count: high_er.len(),
-        high_er_win_rate: if !high_er.is_empty() { high_win as f64 / high_er.len() as f64 } else { 0.0 },
+        high_er_win_rate: if !high_er.is_empty() {
+            high_win as f64 / high_er.len() as f64
+        } else {
+            0.0
+        },
         low_er_count: low_er.len(),
-        low_er_win_rate: if !low_er.is_empty() { low_win as f64 / low_er.len() as f64 } else { 0.0 },
+        low_er_win_rate: if !low_er.is_empty() {
+            low_win as f64 / low_er.len() as f64
+        } else {
+            0.0
+        },
         big_winner_avg_er,
         loss_avg_er,
     };

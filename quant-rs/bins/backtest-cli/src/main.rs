@@ -75,15 +75,13 @@ fn load_ohlcv(conn: &Connection, sym: &str) -> Result<Vec<Bar>> {
             rusqlite::types::Value::Integer(ms) => {
                 DateTime::from_timestamp_millis(ms).unwrap_or_else(Utc::now)
             }
-            rusqlite::types::Value::Text(s) => {
-                DateTime::parse_from_rfc3339(&s)
-                    .map(|dt| dt.with_timezone(&Utc))
-                    .unwrap_or_else(|_| {
-                        chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")
-                            .map(|ndt| ndt.and_utc())
-                            .unwrap_or_else(|_| Utc::now())
-                    })
-            }
+            rusqlite::types::Value::Text(s) => DateTime::parse_from_rfc3339(&s)
+                .map(|dt| dt.with_timezone(&Utc))
+                .unwrap_or_else(|_| {
+                    chrono::NaiveDateTime::parse_from_str(&s, "%Y-%m-%d %H:%M:%S")
+                        .map(|ndt| ndt.and_utc())
+                        .unwrap_or_else(|_| Utc::now())
+                }),
             _ => Utc::now(),
         };
 
@@ -107,7 +105,8 @@ fn main() -> Result<()> {
     let conn = Connection::open_with_flags(
         &args.db_path,
         OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    ).with_context(|| format!("无法打开数据库: {:?}", args.db_path))?;
+    )
+    .with_context(|| format!("无法打开数据库: {:?}", args.db_path))?;
 
     let config = EngineConfig {
         fixed_sl: args.fixed_sl,
@@ -136,7 +135,11 @@ fn main() -> Result<()> {
         let rows = stmt.query_map([], |row| row.get(0))?;
         rows.filter_map(|r| r.ok()).collect()
     } else {
-        args.symbols.split(',').map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).collect()
+        args.symbols
+            .split(',')
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty())
+            .collect()
     };
 
     let start_time = std::time::Instant::now();
@@ -204,7 +207,11 @@ fn main() -> Result<()> {
     }
 
     // 按净收益率降序排序
-    results.sort_by(|a, b| b.1.total_return_pct.partial_cmp(&a.1.total_return_pct).unwrap_or(std::cmp::Ordering::Equal));
+    results.sort_by(|a, b| {
+        b.1.total_return_pct
+            .partial_cmp(&a.1.total_return_pct)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     let elapsed = start_time.elapsed();
 
@@ -216,9 +223,16 @@ fn main() -> Result<()> {
 
     println!("===================================================================================================");
     println!("  XNLH — 官方 Rust 极速双模态开盘回测引擎 (SLTP Engine in Pure Rust)");
-    println!("  [性能]: 回测 {} 个标的耗时仅 {:.2?} (比 Python 快约 80x)", sym_list.len(), elapsed);
+    println!(
+        "  [性能]: 回测 {} 个标的耗时仅 {:.2?} (比 Python 快约 80x)",
+        sym_list.len(),
+        elapsed
+    );
     println!("===================================================================================================");
-    println!("  {:<15} {:<10} {:<12} {:<14} {:<16} {:<16}", "标的代码", "交易笔数", "胜率 (WR)", "盈利因子 (PF)", "最大回撤 (MDD)", "净收益率 (2x)");
+    println!(
+        "  {:<15} {:<10} {:<12} {:<14} {:<16} {:<16}",
+        "标的代码", "交易笔数", "胜率 (WR)", "盈利因子 (PF)", "最大回撤 (MDD)", "净收益率 (2x)"
+    );
     println!("  {}", "-".repeat(95));
 
     let mut tot_trades = 0;
@@ -238,9 +252,20 @@ fn main() -> Result<()> {
         mdd_sum += s.max_drawdown_pct;
 
         if idx < display_limit || idx >= n_res.saturating_sub(5) {
-            println!("  {:<15} {:<10} {:<12.1}% {:<14.2} {:<16.2}% {:<+16.2}%", sym, s.total_trades, s.win_rate, s.profit_factor, s.max_drawdown_pct, s.total_return_pct);
+            println!(
+                "  {:<15} {:<10} {:<12.1}% {:<14.2} {:<16.2}% {:<+16.2}%",
+                sym,
+                s.total_trades,
+                s.win_rate,
+                s.profit_factor,
+                s.max_drawdown_pct,
+                s.total_return_pct
+            );
         } else if idx == display_limit {
-            println!("  ... [省略中间 {} 只中游标的] ...", n_res - display_limit - 5);
+            println!(
+                "  ... [省略中间 {} 只中游标的] ...",
+                n_res - display_limit - 5
+            );
         }
     }
 
@@ -252,8 +277,16 @@ fn main() -> Result<()> {
     println!("  - 标的平均 PF:     {:.2}", pf_sum / k);
     println!("  - 标的平均回撤:   {:.2}%", mdd_sum / k);
     println!("  - 标的平均净收益: {:+.2}%", ret_sum / k);
-    let pos_count = results.iter().filter(|r| r.1.total_return_pct > 0.0).count();
-    println!("  - 正收益标的数:   {}/{} ({:.1}%)", pos_count, results.len(), pos_count as f64 / k * 100.0);
+    let pos_count = results
+        .iter()
+        .filter(|r| r.1.total_return_pct > 0.0)
+        .count();
+    println!(
+        "  - 正收益标的数:   {}/{} ({:.1}%)",
+        pos_count,
+        results.len(),
+        pos_count as f64 / k * 100.0
+    );
     println!("===================================================================================================");
 
     Ok(())

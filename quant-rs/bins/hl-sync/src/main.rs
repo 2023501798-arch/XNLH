@@ -67,12 +67,12 @@ struct CandleReq<'a> {
 
 #[derive(Deserialize, Debug, Clone)]
 struct HlCandle {
-    t: i64,          // open time ms (API 另返回 T/s/i/o..n 等字段, 此处仅取所需)
-    o: String,       // open
-    c: String,       // close
-    h: String,       // high
-    l: String,       // low
-    v: String,       // volume
+    t: i64,    // open time ms (API 另返回 T/s/i/o..n 等字段, 此处仅取所需)
+    o: String, // open
+    c: String, // close
+    h: String, // high
+    l: String, // low
+    v: String, // volume
 }
 
 /// hl_meta.json (由 quant/hyperliquid/client.py 产出) 的最小解析结构
@@ -102,8 +102,8 @@ struct SymbolTask {
 /// 拉数必须走 api_coin, 落库必须走 db_sym, 二者经 hl_meta.json 映射, 与
 /// quant/hyperliquid/client.py 的 internal_symbol() 物理同源。
 fn load_meta_map(path: &PathBuf) -> Result<BTreeMap<String, String>> {
-    let raw = std::fs::read_to_string(path)
-        .with_context(|| format!("读取元数据失败: {:?}", path))?;
+    let raw =
+        std::fs::read_to_string(path).with_context(|| format!("读取元数据失败: {:?}", path))?;
     let meta: MetaFile =
         serde_json::from_str(&raw).with_context(|| format!("解析元数据 JSON 失败: {:?}", path))?;
     let mut map = BTreeMap::new();
@@ -111,9 +111,7 @@ fn load_meta_map(path: &PathBuf) -> Result<BTreeMap<String, String>> {
         if entry.is_delisted {
             continue;
         }
-        let api = entry
-            .api_name
-            .unwrap_or_else(|| name.clone());
+        let api = entry.api_name.unwrap_or_else(|| name.clone());
         map.insert(name, api);
     }
     Ok(map)
@@ -135,8 +133,11 @@ fn validate_endpoint(url: &str) -> Result<()> {
     if let Ok(ip) = host.parse::<std::net::IpAddr>() {
         let forbidden = match ip {
             std::net::IpAddr::V4(v4) => {
-                v4.is_loopback() || v4.is_private() || v4.is_link_local()
-                    || v4.is_unspecified() || v4.is_broadcast()
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_unspecified()
+                    || v4.is_broadcast()
             }
             std::net::IpAddr::V6(v6) => {
                 v6.is_loopback() || v6.is_unspecified() || v6.is_unicast_link_local()
@@ -176,11 +177,9 @@ fn init_db(conn: &Connection) -> Result<()> {
 }
 
 fn get_known_symbols(conn: &Connection) -> Result<Vec<String>> {
-    let mut stmt = conn.prepare(
-        "SELECT DISTINCT symbol FROM symbol_universe WHERE active = 1 ORDER BY symbol",
-    ).or_else(|_| {
-        conn.prepare("SELECT DISTINCT symbol FROM ohlcv_1h ORDER BY symbol")
-    })?;
+    let mut stmt = conn
+        .prepare("SELECT DISTINCT symbol FROM symbol_universe WHERE active = 1 ORDER BY symbol")
+        .or_else(|_| conn.prepare("SELECT DISTINCT symbol FROM ohlcv_1h ORDER BY symbol"))?;
 
     let rows = stmt.query_map([], |row| row.get(0))?;
     let mut syms = Vec::new();
@@ -302,12 +301,13 @@ fn run_check(conn: &Connection) -> Result<()> {
         let min_t: String = row.get(2)?;
         let max_t: String = row.get(3)?;
 
-        let age_hours = if let Ok(ndt) = chrono::NaiveDateTime::parse_from_str(&max_t, "%Y-%m-%d %H:%M:%S") {
-            let dt = ndt.and_utc();
-            (now - dt).num_hours()
-        } else {
-            -1
-        };
+        let age_hours =
+            if let Ok(ndt) = chrono::NaiveDateTime::parse_from_str(&max_t, "%Y-%m-%d %H:%M:%S") {
+                let dt = ndt.and_utc();
+                (now - dt).num_hours()
+            } else {
+                -1
+            };
 
         let stale_tag = if age_hours > 36 {
             stale_count += 1;
@@ -338,9 +338,7 @@ fn run_check(conn: &Connection) -> Result<()> {
 /// 守护轮询用的紧凑保鲜摘要: (标的总数, 陈旧数, 最陈旧前 5)
 #[allow(clippy::type_complexity)]
 fn freshness_summary(conn: &Connection) -> Result<(i64, i64, Vec<(String, i64)>)> {
-    let mut stmt = conn.prepare(
-        "SELECT symbol, MAX(ts) FROM ohlcv_1h GROUP BY symbol",
-    )?;
+    let mut stmt = conn.prepare("SELECT symbol, MAX(ts) FROM ohlcv_1h GROUP BY symbol")?;
     let mut rows = stmt.query([])?;
     let now = Utc::now();
     let mut ages: Vec<(String, i64)> = Vec::new();
@@ -360,8 +358,10 @@ fn freshness_summary(conn: &Connection) -> Result<(i64, i64, Vec<(String, i64)>)
 }
 
 fn stale_total(conn: &Connection) -> Result<i64> {
-    conn.query_row("SELECT COUNT(DISTINCT symbol) FROM ohlcv_1h", [], |r| r.get(0))
-        .map_err(Into::into)
+    conn.query_row("SELECT COUNT(DISTINCT symbol) FROM ohlcv_1h", [], |r| {
+        r.get(0)
+    })
+    .map_err(Into::into)
 }
 
 async fn fetch_candles_range(
@@ -628,7 +628,12 @@ async fn watch_loop(
         round += 1;
         let round_start = std::time::Instant::now();
         let (success, failed, bars) = run_sync_round(
-            &client, &args.db_path, tasks.clone(), args.days, args.concurrency, true,
+            &client,
+            &args.db_path,
+            tasks.clone(),
+            args.days,
+            args.concurrency,
+            true,
         )
         .await?;
 
@@ -709,8 +714,15 @@ async fn main() -> Result<()> {
         .build()?;
 
     let start_instant = std::time::Instant::now();
-    let (success, failed, total_bars) =
-        run_sync_round(&client, &args.db_path, tasks, args.days, args.concurrency, false).await?;
+    let (success, failed, total_bars) = run_sync_round(
+        &client,
+        &args.db_path,
+        tasks,
+        args.days,
+        args.concurrency,
+        false,
+    )
+    .await?;
 
     let elapsed = start_instant.elapsed();
     println!("{}", "=".repeat(95));

@@ -1,5 +1,5 @@
 use crate::alert::TelegramAlert;
-use crate::config::{COOLDOWN_HOURS, CONSECUTIVE_LOSS_LIMIT, DAILY_LOSS_LIMIT, MAX_DRAWDOWN_LIMIT};
+use crate::config::{CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS, DAILY_LOSS_LIMIT, MAX_DRAWDOWN_LIMIT};
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{params, Connection};
@@ -55,7 +55,11 @@ impl BreakerMonitor {
                 |r| r.get::<_, String>(0),
             )
             .ok()
-            .and_then(|s| DateTime::parse_from_rfc3339(&s).ok().map(|d| d.with_timezone(&Utc)));
+            .and_then(|s| {
+                DateTime::parse_from_rfc3339(&s)
+                    .ok()
+                    .map(|d| d.with_timezone(&Utc))
+            });
 
         let peak_equity: f64 = conn
             .query_row(
@@ -220,9 +224,16 @@ impl BreakerMonitor {
             );
         }
 
-        if let BreakerState::Tripped { stopped_at, ref reason } = self.state {
+        if let BreakerState::Tripped {
+            stopped_at,
+            ref reason,
+        } = self.state
+        {
             if now - stopped_at > Duration::hours(COOLDOWN_HOURS) {
-                println!("[Breaker] Cooldown expired (was tripped for: {}). Resetting to Normal.", reason);
+                println!(
+                    "[Breaker] Cooldown expired (was tripped for: {}). Resetting to Normal.",
+                    reason
+                );
                 self.state = BreakerState::Normal;
                 // P0 修复 (冷却死锁): 冷却到期 = 全量重置。旧实现不清零 consecutive_losses,
                 // 冷却一过立即被下方连亏检查重新 trip (stopped_at 刷新, 冷却重计) → 无限循环;
@@ -247,7 +258,11 @@ impl BreakerMonitor {
 
         let dd = (self.peak_equity - current_equity) / self.peak_equity;
         if dd >= MAX_DRAWDOWN_LIMIT {
-            let reason = format!("Max drawdown exceeded ({:.2}% >= {:.2}%)", dd * 100.0, MAX_DRAWDOWN_LIMIT * 100.0);
+            let reason = format!(
+                "Max drawdown exceeded ({:.2}% >= {:.2}%)",
+                dd * 100.0,
+                MAX_DRAWDOWN_LIMIT * 100.0
+            );
             self.trip(conn, reason, now)?;
             return Ok(false);
         }
@@ -255,14 +270,21 @@ impl BreakerMonitor {
         if self.day_start_equity > 0.0 {
             let daily_loss = (self.day_start_equity - current_equity) / self.day_start_equity;
             if daily_loss >= DAILY_LOSS_LIMIT {
-                let reason = format!("Daily loss limit exceeded ({:.2}% >= {:.2}%)", daily_loss * 100.0, DAILY_LOSS_LIMIT * 100.0);
+                let reason = format!(
+                    "Daily loss limit exceeded ({:.2}% >= {:.2}%)",
+                    daily_loss * 100.0,
+                    DAILY_LOSS_LIMIT * 100.0
+                );
                 self.trip(conn, reason, now)?;
                 return Ok(false);
             }
         }
 
         if self.consecutive_losses >= CONSECUTIVE_LOSS_LIMIT {
-            let reason = format!("Consecutive loss limit reached ({} >= {})", self.consecutive_losses, CONSECUTIVE_LOSS_LIMIT);
+            let reason = format!(
+                "Consecutive loss limit reached ({} >= {})",
+                self.consecutive_losses, CONSECUTIVE_LOSS_LIMIT
+            );
             self.trip(conn, reason, now)?;
             return Ok(false);
         }
@@ -327,10 +349,8 @@ mod tests {
 
     fn mkconn() -> Connection {
         let conn = Connection::open_in_memory().unwrap();
-        conn.execute_batch(
-            "CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);",
-        )
-        .unwrap();
+        conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+            .unwrap();
         conn
     }
 
@@ -367,7 +387,10 @@ mod tests {
         m.peak_equity = 0.0;
         m.consecutive_losses = 0;
         m.state = BreakerState::Normal;
-        assert!(!m.apply_fresh_start(&conn, "test").unwrap(), "已是干净状态不应重复写");
+        assert!(
+            !m.apply_fresh_start(&conn, "test").unwrap(),
+            "已是干净状态不应重复写"
+        );
     }
 
     #[test]
@@ -428,17 +451,25 @@ mod tests {
         .unwrap();
         // 重启时净值已跌到 96 (当日 -4%)
         let m = BreakerMonitor::load_or_init(&conn, 96.0, None).unwrap();
-        assert!((m.day_start_equity - 100.0).abs() < 1e-9, "锚点必须取持久化值 100, 而非现值 96");
+        assert!(
+            (m.day_start_equity - 100.0).abs() < 1e-9,
+            "锚点必须取持久化值 100, 而非现值 96"
+        );
         // 当日剩余限额 = 5% of 100 = 95; 再跌到 94.9 应触发日损熔断
         let mut m = m;
-        assert!(!m.check_and_update(&conn, 94.9, now).unwrap(), "-5.1% vs 当日锚点应触发日损线");
+        assert!(
+            !m.check_and_update(&conn, 94.9, now).unwrap(),
+            "-5.1% vs 当日锚点应触发日损线"
+        );
     }
 
     #[test]
     fn test_daily_anchor_rolls_over_new_day() {
         let conn = mkconn();
         // 昨天的锚点 + 昨天日期 → 今天重启应锚定现值
-        let yesterday = (Utc::now() - Duration::days(1)).format("%Y-%m-%d").to_string();
+        let yesterday = (Utc::now() - Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
         conn.execute(
             "INSERT INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
             params![yesterday],
@@ -450,7 +481,10 @@ mod tests {
         )
         .unwrap();
         let m = BreakerMonitor::load_or_init(&conn, 90.0, None).unwrap();
-        assert!((m.day_start_equity - 90.0).abs() < 1e-9, "新交易日必须重新锚定现值");
+        assert!(
+            (m.day_start_equity - 90.0).abs() < 1e-9,
+            "新交易日必须重新锚定现值"
+        );
     }
 
     #[test]
@@ -460,7 +494,10 @@ mod tests {
         for _ in 0..6 {
             m.record_trade_result(&conn, -1.0).unwrap();
         }
-        assert!(!m.check_and_update(&conn, 100.0, Utc::now()).unwrap(), "6 连亏必须 trip");
+        assert!(
+            !m.check_and_update(&conn, 100.0, Utc::now()).unwrap(),
+            "6 连亏必须 trip"
+        );
         let stopped: String = conn
             .query_row(
                 "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",

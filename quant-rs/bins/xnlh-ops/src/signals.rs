@@ -205,9 +205,24 @@ mod tests {
     #[test]
     fn test_normal_distribution_no_problems() {
         let rows = vec![
-            DailyCount { day: "2026-09-18".into(), symbol: "ARM".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-18".into(), symbol: "NBIS".into(), direction: "SHORT".into(), n: 1 },
-            DailyCount { day: "2026-09-19".into(), symbol: "KORU".into(), direction: "LONG".into(), n: 1 },
+            DailyCount {
+                day: "2026-09-18".into(),
+                symbol: "ARM".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-18".into(),
+                symbol: "NBIS".into(),
+                direction: "SHORT".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-19".into(),
+                symbol: "KORU".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
         ];
         let h = build(&rows, &pool(), 7);
         assert_eq!((h.long_n, h.short_n), (2, 1));
@@ -225,22 +240,60 @@ mod tests {
             n: 2,
         }];
         let h = build(&rows, &pool(), 7);
-        assert!(h.problems.iter().any(|p| p.contains("日桶去重")), "{:?}", h.problems);
+        assert!(
+            h.problems.iter().any(|p| p.contains("日桶去重")),
+            "{:?}",
+            h.problems
+        );
     }
 
     #[test]
     fn test_one_sided_direction_flagged() {
         // 6 条全 LONG, 0 条 SHORT → 命中单边告警 (>= MIN_N_FOR_DIRECTION_CHECK)
         let rows = vec![
-            DailyCount { day: "2026-09-18".into(), symbol: "ARM".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-19".into(), symbol: "ARM".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-19".into(), symbol: "NBIS".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-19".into(), symbol: "KORU".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-20".into(), symbol: "ARM".into(), direction: "LONG".into(), n: 1 },
-            DailyCount { day: "2026-09-20".into(), symbol: "NBIS".into(), direction: "LONG".into(), n: 1 },
+            DailyCount {
+                day: "2026-09-18".into(),
+                symbol: "ARM".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-19".into(),
+                symbol: "ARM".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-19".into(),
+                symbol: "NBIS".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-19".into(),
+                symbol: "KORU".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-20".into(),
+                symbol: "ARM".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
+            DailyCount {
+                day: "2026-09-20".into(),
+                symbol: "NBIS".into(),
+                direction: "LONG".into(),
+                n: 1,
+            },
         ];
         let h = build(&rows, &pool(), 7);
-        assert!(h.problems.iter().any(|p| p.contains("SHORT 为 0")), "{:?}", h.problems);
+        assert!(
+            h.problems.iter().any(|p| p.contains("SHORT 为 0")),
+            "{:?}",
+            h.problems
+        );
     }
 
     #[test]
@@ -253,14 +306,22 @@ mod tests {
             n: 3,
         }];
         let h = build(&rows, &pool(), 7);
-        assert!(!h.problems.iter().any(|p| p.contains("为 0")), "{:?}", h.problems);
+        assert!(
+            !h.problems.iter().any(|p| p.contains("为 0")),
+            "{:?}",
+            h.problems
+        );
     }
 
     #[test]
     fn test_all_silent_flagged() {
         let h = build(&[], &pool(), 7);
         assert_eq!(h.silent_symbols.len(), 3);
-        assert!(h.problems.iter().any(|p| p.contains("全池零信号")), "{:?}", h.problems);
+        assert!(
+            h.problems.iter().any(|p| p.contains("全池零信号")),
+            "{:?}",
+            h.problems
+        );
     }
 
     #[test]
@@ -277,7 +338,13 @@ mod tests {
         let rows = fetch_daily_counts(&conn, "2026-09-18").unwrap();
         // 仅 EXECUTED 计入; FAILED / FLAT / HOLDING 全部排除 (HOLDING 持仓期每小时一条)
         assert_eq!(rows.len(), 2, "{:?}", rows);
-        assert!(rows.iter().any(|r| r.day == "2026-09-19" && r.direction == "SHORT"));
-        assert!(rows.iter().all(|r| r.n == 1), "同标的同日的非 EXECUTED 行不得计入: {:?}", rows);
+        assert!(rows
+            .iter()
+            .any(|r| r.day == "2026-09-19" && r.direction == "SHORT"));
+        assert!(
+            rows.iter().all(|r| r.n == 1),
+            "同标的同日的非 EXECUTED 行不得计入: {:?}",
+            rows
+        );
     }
 }

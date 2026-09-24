@@ -1,6 +1,8 @@
 use anyhow::{Context, Result};
 use clap::Parser;
-use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_strategy, RollingSummary};
+use portfolio_engine::rolling::{
+    parse_breadth_gate_windows, run_rolling_backtest_with_strategy, RollingSummary,
+};
 use serde::Deserialize;
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -67,8 +69,7 @@ enum PoolItem {
 }
 
 fn load_pools_json(path: &Path) -> Result<BTreeMap<String, Vec<String>>> {
-    let file = File::open(path)
-        .with_context(|| format!("无法读取选股池 JSON: {:?}", path))?;
+    let file = File::open(path).with_context(|| format!("无法读取选股池 JSON: {:?}", path))?;
     let reader = BufReader::new(file);
     let raw: BTreeMap<String, Vec<PoolItem>> = serde_json::from_reader(reader)?;
 
@@ -125,12 +126,22 @@ fn print_report(summary: &RollingSummary, pool_size: usize, forward_days: i64, m
         let new_str = if p.new_in.is_empty() {
             "-".to_string()
         } else {
-            p.new_in.iter().take(3).cloned().collect::<Vec<_>>().join(",")
+            p.new_in
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(",")
         };
         let drop_str = if p.dropped.is_empty() {
             "-".to_string()
         } else {
-            p.dropped.iter().take(3).cloned().collect::<Vec<_>>().join(",")
+            p.dropped
+                .iter()
+                .take(3)
+                .cloned()
+                .collect::<Vec<_>>()
+                .join(",")
         };
         println!(
             "    {:3} {:12} {:+7.2}% {:10.2}U {:6} {:6} {:20} {:20}",
@@ -174,9 +185,11 @@ fn main() -> Result<()> {
 
     let pools = load_pools_json(&args.pools)?;
 
-    let windows = args.breadth_windows.as_ref().map(|path| -> Result<_> {
-        parse_breadth_gate_windows(&std::fs::read_to_string(path)?)
-    }).transpose()?;
+    let windows = args
+        .breadth_windows
+        .as_ref()
+        .map(|path| -> Result<_> { parse_breadth_gate_windows(&std::fs::read_to_string(path)?) })
+        .transpose()?;
     let summary = run_rolling_backtest_with_strategy(
         &args.db,
         &pools,
@@ -199,7 +212,10 @@ fn main() -> Result<()> {
         println!("{}", json_str);
     } else {
         print_report(&summary, args.pool, args.days, &args.mode);
-        println!("  [性能] 全流程回测执行耗时: {:.2}ms", elapsed.as_secs_f64() * 1000.0);
+        println!(
+            "  [性能] 全流程回测执行耗时: {:.2}ms",
+            elapsed.as_secs_f64() * 1000.0
+        );
     }
 
     Ok(())

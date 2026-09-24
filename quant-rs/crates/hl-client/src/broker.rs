@@ -1,4 +1,7 @@
-use crate::models::{CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent, OrderOutcome};
+use crate::models::{
+    CancelOutcome, HlEquity, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent,
+    OrderOutcome,
+};
 use anyhow::Result;
 use quant_core::{AssetMeta, Bar, ClientOrderId, Price, Symbol};
 use std::collections::HashMap;
@@ -17,13 +20,16 @@ pub trait Broker: Send + Sync {
     ) -> Result<Vec<Bar>>;
     async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>>;
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;
-    async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId) -> Result<CancelOutcome>;
+    async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId)
+        -> Result<CancelOutcome>;
     async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;
     async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;
     /// 持仓视图是否不完整 (有 DEX 查询失败) — 为 true 时应拒绝开仓
     fn positions_degraded(&self) -> bool;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
-    fn subscribe_mids(&self) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
+    fn subscribe_mids(
+        &self,
+    ) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
         None
     }
 }
@@ -45,7 +51,8 @@ impl Broker for crate::client::HlClient {
         start_time_ms: i64,
         end_time_ms: i64,
     ) -> Result<Vec<Bar>> {
-        self.get_candles(symbol, interval, start_time_ms, end_time_ms).await
+        self.get_candles(symbol, interval, start_time_ms, end_time_ms)
+            .await
     }
     async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
         self.get_asset_metas().await
@@ -53,7 +60,11 @@ impl Broker for crate::client::HlClient {
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
         self.place_order(intent).await
     }
-    async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId) -> Result<CancelOutcome> {
+    async fn cancel_by_cloid(
+        &self,
+        symbol: &Symbol,
+        cloid: ClientOrderId,
+    ) -> Result<CancelOutcome> {
         self.cancel_by_cloid(symbol, cloid).await
     }
     async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {
@@ -68,7 +79,9 @@ impl Broker for crate::client::HlClient {
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {
         self.update_leverage(symbol, leverage, is_cross).await
     }
-    fn subscribe_mids(&self) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
+    fn subscribe_mids(
+        &self,
+    ) -> Option<tokio::sync::watch::Receiver<std::sync::Arc<HashMap<String, Price>>>> {
         Some(self.subscribe_mids_watch())
     }
 }
@@ -118,7 +131,10 @@ impl Broker for NullBroker {
     }
 
     async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
-        let avg_px = intent.price.map(|p| p.as_f64().to_string()).unwrap_or_else(|| "100.0".to_string());
+        let avg_px = intent
+            .price
+            .map(|p| p.as_f64().to_string())
+            .unwrap_or_else(|| "100.0".to_string());
         let total_sz = intent.quantity.as_f64().to_string();
         Ok(OrderExecutionResult {
             symbol: intent.symbol,
@@ -131,7 +147,11 @@ impl Broker for NullBroker {
         })
     }
 
-    async fn cancel_by_cloid(&self, _symbol: &Symbol, _cloid: ClientOrderId) -> Result<CancelOutcome> {
+    async fn cancel_by_cloid(
+        &self,
+        _symbol: &Symbol,
+        _cloid: ClientOrderId,
+    ) -> Result<CancelOutcome> {
         Ok(CancelOutcome::Cancelled)
     }
 
@@ -147,7 +167,12 @@ impl Broker for NullBroker {
         false
     }
 
-    async fn update_leverage(&self, _symbol: &Symbol, _leverage: u32, _is_cross: bool) -> Result<()> {
+    async fn update_leverage(
+        &self,
+        _symbol: &Symbol,
+        _leverage: u32,
+        _is_cross: bool,
+    ) -> Result<()> {
         Ok(())
     }
 }

@@ -148,7 +148,11 @@ pub struct LongTermRaw {
 }
 
 /// 计算全历史原始指标 (严格 eval_date < T 排他, 防前视)
-pub fn compute_long_term_raw(conn: &Connection, symbol: &str, eval_date: &str) -> Result<Option<LongTermRaw>> {
+pub fn compute_long_term_raw(
+    conn: &Connection,
+    symbol: &str,
+    eval_date: &str,
+) -> Result<Option<LongTermRaw>> {
     // 1. asset_scores: expectancy_30d, pf_30d
     let mut stmt = conn.prepare(
         "SELECT expectancy_30d, pf_30d
@@ -217,7 +221,11 @@ pub fn compute_long_term_raw(conn: &Connection, symbol: &str, eval_date: &str) -
         wrs.iter().sum::<f64>() / wrs.len() as f64
     };
 
-    let positive_rate = if n_evals > 0 { n_positive as f64 / n_evals as f64 } else { 0.0 };
+    let positive_rate = if n_evals > 0 {
+        n_positive as f64 / n_evals as f64
+    } else {
+        0.0
+    };
 
     // 3. mdd from rolling_eval
     let mut mdd_stmt = conn.prepare(
@@ -380,7 +388,10 @@ pub fn check_recent_health(
         if let Some(v_map) = vol_percentile_map {
             if let Some(&sym_vol_pct) = v_map.get(symbol) {
                 if sym_vol_pct < th.min_volume_percentile {
-                    reasons.push(format!("vol_pctile={:.1}<{} (流动性不足)", sym_vol_pct, th.min_volume_percentile));
+                    reasons.push(format!(
+                        "vol_pctile={:.1}<{} (流动性不足)",
+                        sym_vol_pct, th.min_volume_percentile
+                    ));
                 }
             }
         }
@@ -471,16 +482,19 @@ pub fn compute_asset_scores(
         })
         .collect();
 
-    candidates.sort_by(|a, b| b.l_score.partial_cmp(&a.l_score).unwrap_or(std::cmp::Ordering::Equal));
+    candidates.sort_by(|a, b| {
+        b.l_score
+            .partial_cmp(&a.l_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
 
     // 4. Step 3: 取强者池 Top N (strong_pool_size = 30)
     let take_n = cfg.strong_pool_size.min(candidates.len());
     let strong_pool = candidates.drain(..take_n).collect::<Vec<_>>();
 
     // 5. 计算当日 ATR 百分位映射
-    let mut atr_stmt = conn.prepare(
-        "SELECT symbol, atr_pct FROM context_features WHERE eval_date=?1"
-    )?;
+    let mut atr_stmt =
+        conn.prepare("SELECT symbol, atr_pct FROM context_features WHERE eval_date=?1")?;
     let atr_rows = atr_stmt.query_map([eval_date], |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, Option<f64>>(1)?))
     })?;
@@ -508,7 +522,10 @@ pub fn compute_asset_scores(
     for mut item in strong_pool {
         let h = check_recent_health(conn, &item.raw.symbol, eval_date, cfg, vol_percentile_map)?;
         let atr_pct = atr_map.get(&item.raw.symbol).copied().unwrap_or(0.0);
-        let atr_p = atr_percentile_map.get(&item.raw.symbol).copied().unwrap_or(50.0);
+        let atr_p = atr_percentile_map
+            .get(&item.raw.symbol)
+            .copied()
+            .unwrap_or(50.0);
         item.atr_pct = atr_pct;
         item.atr_percentile = atr_p;
         let pass = h.passed;
@@ -519,7 +536,11 @@ pub fn compute_asset_scores(
     }
 
     // 7. Step 5: ATR 链式重排
-    survivors.sort_by(|a, b| b.l_score.partial_cmp(&a.l_score).unwrap_or(std::cmp::Ordering::Equal));
+    survivors.sort_by(|a, b| {
+        b.l_score
+            .partial_cmp(&a.l_score)
+            .unwrap_or(std::cmp::Ordering::Equal)
+    });
     let tie_range = cfg.context_reorder_range;
     let pct_diff = cfg.context_pct_diff;
 
@@ -540,7 +561,11 @@ pub fn compute_asset_scores(
             break;
         }
         if i > 0 {
-            let gap = final_items.last().map(|c: &Candidate| c.l_score).unwrap_or(0.0) - cand.l_score;
+            let gap = final_items
+                .last()
+                .map(|c: &Candidate| c.l_score)
+                .unwrap_or(0.0)
+                - cand.l_score;
             if gap > cfg.no_trade_gap {
                 break;
             }
@@ -556,7 +581,10 @@ pub fn compute_asset_scores(
             symbol: cand.raw.symbol,
             eval_date: eval_date.to_string(),
             l_score: cand.l_score,
-            recent_health: cand.health.map(|h| h.reason).unwrap_or_else(|| "PASS".into()),
+            recent_health: cand
+                .health
+                .map(|h| h.reason)
+                .unwrap_or_else(|| "PASS".into()),
             atr_pct: cand.atr_pct,
             atr_percentile: cand.atr_percentile,
             n_evals: cand.raw.n_evals,

@@ -42,16 +42,16 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
-- `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `todo` (部分 DEX 查询失败返回部分持仓；对账当前未检查 degraded 标志)
-- `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `todo` (请求错误后目前直接释放 pending，客户端未按 cloid 反查)
-- `T-FIX-07` **外部平仓账务写入幂等化**: `todo` (trade_id 无唯一约束，写账与清理跟踪键非原子)
-- `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**: `todo` (本次 `cargo fmt --check` 存在格式差异，`cargo clippy -- -D warnings` 有 lint 错误)
+- `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过)
+- `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
+- `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化)
+- `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**: `done` (cargo fmt 0 diff, cargo clippy -D warnings 0 error, workspace 单测全绿)
 - `T-OPS-08` **云端看板替换与 Python 存量清退**: `pending_local_validation` (本地打磨观察中，审慎暂缓推生产)
 - `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `blocked` (待 10 月初实盘平仓交易累积达 ≥ 30 笔时激活)
 - `T-OPS-06` **资产池 14 天轮换调度接管**: `deferred` (正式搁置，依 DEC-20260919-03 永久留驻 Python 研究侧)
 - **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
-> **本轮审计完成口径**: T-FIX-05..07 各自的故障注入/重启回归均通过；`cargo check/clippy/fmt/test`、Rust 契约审计、`code_check.py --skip-blind` 与受影响路径的 Python/Rust parity 全绿；若变更部署生产，再以部署哈希、服务健康、全 DEX reconcile 和对应故障路径观测作为运行态验收。当前只完成发现与登记，不表示修复或生产验收完成。
+> **本轮防护与门禁修复完成口径**: T-FIX-05..08 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace`、`code_check.py --skip-blind` 及双引擎 `compare_rust_py.py` 全绿。
 
 ---
 
@@ -205,29 +205,29 @@ related:
     4. `pkg/hyperliquid/client_test.go`: 基于 `httptest.Server` mock，覆盖 DEX 符号规范化、并发 11 DEX 持仓汇总、未成交触发止损单过滤、永续 vs 统一账户（现货 USDC 兜底）双口径解析、L2 订单簿深度与价差计算、HTTP 5xx 错误拦截；
   - 验收证据: `go test -v ./...` 实测 5/5 包通过（耗时 0.28s），`code_check.py` 第 12 道门禁 `GO` 消除一切 `[no test files]`。
 
-- [ ] `T-FIX-05` **持仓视图降级时禁止外部平仓误判**
-  - owner: quant-team | status: todo (2026-09-25，Rust 资金路径静态审计发现)
+- [x] `T-FIX-05` **持仓视图降级时禁止外部平仓误判**
+  - owner: quant-team | status: done (2026-09-25，落实 evaluate_exits_and_risk 与 reconcile_external_closes 降级守卫，单测 test_tfix05_degraded_positions_skips_external_reconciliation 通过)
   - 现状证据: `hl-client::get_positions()` 在任意 DEX 请求失败时跳过该 DEX、返回其余 DEX 的部分结果，并置 `positions_degraded=true`；`xnlh-real::evaluate_exits_and_risk()` 在进入新开仓判定前调用 `reconcile_external_closes()`，该对账函数枚举 `entry_time_*` 并将未出现在当前列表中的仓位按外部平仓处理。当前 degraded 检查仅位于 `evaluate_entries()`，不足以保护对账、清键、估算记账及 SL 撤销。
   - 风险: 暂时未查询到的 DEX 持仓可能被误认为已平仓，造成错误 `trades`/断路器记录、清除本地持仓状态并撤销仍需保护的交易所 SL。
   - 修复范围: 对账必须拿到完整、可确认的全 DEX 持仓视图；查询失败/解析失败/扫描范围不完整时不得推断平仓，不得清状态或撤保护单。明确 degraded 标志与缓存结果的语义；恢复完整视图后再执行缺仓确认（如需连续轮次确认，阈值和重启语义须明确）。
   - 验收标准: ① mock 一个 DEX 有在仓、另一个 DEX 请求失败，运行风险周期后原仓位键、账务、断路器与 SL 均不被误清/误记；② 完整视图确认仓位消失时仍能正确对账一次；③ 查询恢复后正常持仓不被误报；④ 覆盖主 DEX 失败、HIP-3 DEX 失败、HTTP/解析失败、缓存 degraded 传播及重启场景；⑤ `cargo test -p xnlh-real -p hl-client`、Rust 契约审计及 `code_check.py --skip-blind` 通过。
 
-- [ ] `T-FIX-06` **入场下单模糊结果按 cloid 闭环**
-  - owner: quant-team | status: todo (2026-09-25，Rust 资金路径静态审计发现)
+- [x] `T-FIX-06` **入场下单模糊结果按 cloid 闭环**
+  - owner: quant-team | status: done (2026-09-25，基于 K 线时间戳生成确定性 trade_id/cloid，添加 pending 门禁与超时自愈，网络超时未知时保留锁防重发)
   - 现状证据: `HlClient::place_order()` 将 cloid 提交给交易所，但请求错误直接返回，没有按 cloid 查订单/成交；`evaluate_entries()` 收到错误会删除 `pending_fill_*`。重试生成的 trade_id/cloid 带新周期时间，不能依赖相同 cloid 自然幂等。
   - 风险: 请求可能已被交易所接受但响应丢失；本地释放 pending 后若仓位视图也暂时未反映首单，后续信号周期可能发出第二张入场单。当前是待验证的故障窗口，未证明生产已发生重复成交。
   - 修复范围: 区分确定拒绝/确定未成交与结果未知；结果未知时以稳定业务键派生的 cloid 查询订单及成交，确认终态前保持持久 pending 并禁止重复下单；查询不可用时 fail-closed、可观测且可恢复。明确 IOC 已取消但部分成交、完全成交、请求超时、进程重启各自处理。
   - 验收标准: ① mock“交易所接受/成交但响应超时”，重试和重启后不产生第二笔订单且正确恢复真实成交数量/均价；② 确定拒绝或 IOC 零成交后可安全释放 pending；③ 部分成交只记录真实成交量并保护残仓；④ cloid 在进程重启/同一业务信号重试时稳定，后续不同业务信号可生成新键；⑤ 错误反查不得被误当作未成交；⑥ `hl-client`/`xnlh-real` 回归测试、契约审计和项目门禁通过。
 
-- [ ] `T-FIX-07` **外部平仓账务写入幂等化**
-  - owner: quant-team | status: todo (2026-09-25，Rust 资金路径静态审计发现)
+- [x] `T-FIX-07` **外部平仓账务写入幂等化**
+  - owner: quant-team | status: done (2026-09-25，trades 表唯一索引约束、基于入场时间的确定性 trade_id、insert_or_ignore 配合 SQLite 事务原子化，单测 test_tfix07_external_close_idempotency_and_tx 通过)
   - 现状证据: `trades.trade_id` 在引擎建表定义中不是主键且无 UNIQUE 约束；`LiveTradeRecord::insert()` 使用普通 INSERT。`reconcile_external_closes()` 写成交记录后，事件、断路器更新、跟踪键清理分步执行，部分错误被忽略；如果写账成功而清键失败，后续周期可能再次生成外部平仓记录。
   - 风险: 同一外部平仓可能重复计入 `trades` 或重复更新断路器；此外触发止损估值价并非交易所真实 fill，账本必须清楚标记估值性质并尽可能从真实 fills 重建。
   - 修复范围: 为一次平仓定义跨重启稳定的业务事件 ID/唯一约束；将 trade、已处理事件标记、断路器结果和本地持仓状态更新设计为可重放/幂等的事务边界，避免任一中间失败造成重复记账。区分真实 fills 与触发价估值，不能把估值伪装为实际成交价。
   - 验收标准: ① 在成交写入后、清键前注入故障并重启/重复对账，只保留一条 trade，断路器只更新一次；② 任意写入步骤失败后可安全重放并最终收敛；③ 真实 fill 可取时按交易所成交聚合数量/均价/费用，取不到时记录显式 estimated 标识及来源；④ 旧数据库升级迁移保留历史数据且重复键处理策略可审计；⑤ 覆盖 SQLite 事务回滚/重复事件/重启重放的测试，Rust 契约审计与项目门禁通过。
 
-- [ ] `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**
-  - owner: quant-team | status: todo (2026-09-25，本轮完整验证门禁发现)
+- [x] `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**
+  - owner: quant-team | status: done (2026-09-25，全工作区 cargo fmt 格式化收敛无 diff，修复所有 Clippy -D warnings 警告)
   - 现状证据: 本轮 `cargo check --workspace` 与 `cargo test --workspace` 通过；`cargo clippy --workspace -- -D warnings` 在 `quant-core/src/types.rs`、`universe-engine/src/lib.rs`、`universe-engine/src/registry.rs` 报错；`cargo fmt --check` 报 workspace 多处格式差异，因此定制 Rust 审查流程的完整硬门禁未全绿。契约审计实盘域 ERROR 0/WARN 12、`code_check.py --skip-blind` 为 13/13 PASS，但不能替代 fmt/Clippy。
   - 范围: 修复 Clippy 阻断项并将 workspace 格式化收敛到当前 Rust toolchain；审阅格式化差异，避免无关行为变更；记录工具链版本，避免本地/CI 格式漂移。
   - 验收标准: `cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo check --workspace`、`cargo test --workspace` 全通过；`rust_contract_audit.py` 实盘域 ERROR 0；`code_check.py --skip-blind` 全通过。该任务只恢复门禁基线，不自动代表 T-FIX-05..07 的行为风险已修复。

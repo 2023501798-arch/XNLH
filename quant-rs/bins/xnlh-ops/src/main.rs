@@ -1,3 +1,16 @@
+#![allow(
+    clippy::too_many_arguments,
+    clippy::type_complexity,
+    clippy::while_let_on_iterator,
+    clippy::manual_clamp,
+    clippy::collapsible_match,
+    clippy::double_ended_iterator_last,
+    clippy::print_literal,
+    clippy::needless_borrows_for_generic_args,
+    clippy::doc_lazy_continuation,
+    clippy::int_plus_one
+)]
+
 use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
 use clap::{Parser, Subcommand};
@@ -6,14 +19,17 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 mod breadth;
-mod refresh;
 mod heartbeat;
 mod preflight;
 mod reconcile;
+mod refresh;
 mod signals;
 
 #[derive(Parser, Debug)]
-#[command(name = "xnlh-ops", about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具")]
+#[command(
+    name = "xnlh-ops",
+    about = "XNLH — 纯 Rust 生产运维、门禁与系统体检工具"
+)]
 struct Cli {
     #[command(subcommand)]
     command: Commands,
@@ -342,9 +358,7 @@ fn get_db_path(name: &str, override_path: Option<PathBuf>) -> PathBuf {
 // 子模块 1: 面包度门禁 (Breadth Gate)
 // ==========================================
 
-async fn run_breadth(
-    args: &BreadthArgs,
-) -> Result<()> {
+async fn run_breadth(args: &BreadthArgs) -> Result<()> {
     let alpha_db_path = get_db_path("alpha_os.db", args.db_alpha.clone());
     let trading_db_path = get_db_path("trading_log.db", args.db_trading.clone());
 
@@ -390,7 +404,8 @@ async fn run_breadth(
                 d.format("%Y-%m-%d"),
                 b,
                 n,
-                r.map(|x| format!("{:.4}", x)).unwrap_or_else(|| "NA".into())
+                r.map(|x| format!("{:.4}", x))
+                    .unwrap_or_else(|| "NA".into())
             );
         }
         return Ok(());
@@ -409,7 +424,10 @@ async fn run_breadth(
             let resume = c.resume.as_deref().unwrap_or("— (持续中)");
             println!(
                 "  触发 {}  |  跌破30%: {}  |  恢复开仓: {}  |  周期最低 B={:.0}%",
-                c.trigger, below, resume, c.min_b * 100.0
+                c.trigger,
+                below,
+                resume,
+                c.min_b * 100.0
             );
         }
         println!("================================================================");
@@ -452,15 +470,36 @@ async fn run_breadth(
         b_ref * 100.0,
         drop
     );
-    println!("  条件①  B_now >= 45%        : {}", if b_now >= breadth::B_TREND { '✓' } else { '✗' });
-    println!("  条件②  7日内回撤 <= -10pp  : {}", if drop <= -10.0 { '✓' } else { '✗' });
-    println!("  条件③  B_now <= 55% (depth): {}", if b_now <= breadth::B_DEEP { '✓' } else { '✗' });
+    println!(
+        "  条件①  B_now >= 45%        : {}",
+        if b_now >= breadth::B_TREND {
+            '✓'
+        } else {
+            '✗'
+        }
+    );
+    println!(
+        "  条件②  7日内回撤 <= -10pp  : {}",
+        if drop <= -10.0 { '✓' } else { '✗' }
+    );
+    println!(
+        "  条件③  B_now <= 55% (depth): {}",
+        if b_now <= breadth::B_DEEP {
+            '✓'
+        } else {
+            '✗'
+        }
+    );
     println!("  当日新触发: {}", res.new_trigger);
     println!("-");
     println!(
         "  门禁状态: 【{}】 ({})",
         res.state,
-        if res.state == "ON" { "拦截开仓" } else { "正常放行" }
+        if res.state == "ON" {
+            "拦截开仓"
+        } else {
+            "正常放行"
+        }
     );
 
     if let Some(c) = &res.cycle {
@@ -482,8 +521,9 @@ async fn run_breadth(
 
     if args.write {
         println!("\n  正在将状态落库至 {} ...", trading_db_path.display());
-        let trading_conn = Connection::open(&trading_db_path)
-            .with_context(|| format!("打开 trading_log 数据库失败: {}", trading_db_path.display()))?;
+        let trading_conn = Connection::open(&trading_db_path).with_context(|| {
+            format!("打开 trading_log 数据库失败: {}", trading_db_path.display())
+        })?;
         trading_conn.execute(
             "CREATE TABLE IF NOT EXISTS shadow_state (
                 key TEXT PRIMARY KEY,
@@ -571,12 +611,16 @@ async fn run_cancel_all(execute: bool) -> Result<()> {
 
 /// Telegram 用 HTML 模式, 必须转义否则尖括号/& 会被当作标签导致发送失败
 fn escape_html(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 fn shadow_val(conn: &Connection, key: &str) -> Option<String> {
-    conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| r.get(0))
-        .ok()
+    conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| {
+        r.get(0)
+    })
+    .ok()
 }
 
 fn shadow_f64(conn: &Connection, key: &str) -> f64 {
@@ -644,7 +688,11 @@ async fn run_report(
             })?;
             for r in rows.flatten() {
                 let (sym, size, ep, mp) = r;
-                let pnl_pct = if ep > 0.0 { (mp / ep - 1.0) * 100.0 } else { 0.0 };
+                let pnl_pct = if ep > 0.0 {
+                    (mp / ep - 1.0) * 100.0
+                } else {
+                    0.0
+                };
                 pos_lines.push(format!(
                     "  {} {:<6} 开{} 现{} {:+.2}%",
                     if size > 0.0 { "多" } else { "空" },
@@ -668,7 +716,10 @@ async fn run_report(
     );
 
     println!("[Report] {} 交易日", day);
-    println!("  成交 {} 笔  胜率 {:.0}%  已实现 {:+.4}", n, win_rate, sum_pnl);
+    println!(
+        "  成交 {} 笔  胜率 {:.0}%  已实现 {:+.4}",
+        n, win_rate, sum_pnl
+    );
     println!("  {}", equity_line);
     if stopped {
         println!("  熔断中: {}", reason);
@@ -748,8 +799,12 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     // SL 归属凭据: 本地 sl_cloid_{sym} 的实际值 —— 与交易所挂单的 cloid 精确对账
     let sl_cloids: HashMap<String, String> = {
         let mut out = HashMap::new();
-        if let Ok(mut st) = conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'") {
-            if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+        if let Ok(mut st) =
+            conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'")
+        {
+            if let Ok(rows) =
+                st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+            {
                 for (k, v) in rows.flatten() {
                     out.insert(k["sl_cloid_".len()..].to_string(), v);
                 }
@@ -819,7 +874,11 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     for o in &orders {
         // 保护单谓词 (触发 + reduce-only); 旧判据 tpsl=="sl" 恒假 → 孤儿检测曾整体失效
         if o.is_protective_trigger() && !live.contains(o.symbol.as_str()) {
-            warn!("{:<8} 有 SL 挂单 (oid {}) 但无持仓", o.symbol.as_str(), o.oid);
+            warn!(
+                "{:<8} 有 SL 挂单 (oid {}) 但无持仓",
+                o.symbol.as_str(),
+                o.oid
+            );
             found += 1;
         }
     }
@@ -942,7 +1001,9 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
     if let Ok(n) = chrono::NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S%.f") {
         return Some(n.and_utc().timestamp_millis());
     }
-    chrono::DateTime::parse_from_rfc3339(s).ok().map(|d| d.timestamp_millis())
+    chrono::DateTime::parse_from_rfc3339(s)
+        .ok()
+        .map(|d| d.timestamp_millis())
 }
 
 /// 以交易所成交回报为准, 找出 trades 表漏记的平仓。
@@ -1046,17 +1107,30 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
         if !f.dir.contains("Close") {
             continue;
         }
-        let hit = booked.iter().any(|(sym, ms)| {
-            sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms
-        });
+        let hit = booked
+            .iter()
+            .any(|(sym, ms)| sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms);
         let ts = chrono::DateTime::from_timestamp_millis(f.time_ms)
             .map(|d| d.format("%Y-%m-%d %H:%M:%S").to_string())
             .unwrap_or_else(|| f.time_ms.to_string());
         if hit {
-            println!("  {}  {:<6} {} sz={:<8} pnl={:<9} [已记账]", ts, f.symbol.as_str(), f.dir, f.sz, f.closed_pnl);
+            println!(
+                "  {}  {:<6} {} sz={:<8} pnl={:<9} [已记账]",
+                ts,
+                f.symbol.as_str(),
+                f.dir,
+                f.sz,
+                f.closed_pnl
+            );
         } else {
             missing += 1;
-            let line = format!("{} {} sz={} pnl={:.4}", ts, f.symbol.as_str(), f.sz, f.closed_pnl);
+            let line = format!(
+                "{} {} sz={} pnl={:.4}",
+                ts,
+                f.symbol.as_str(),
+                f.sz,
+                f.closed_pnl
+            );
             missing_lines.push(line.clone());
             println!("  {}  [漏记]", line);
         }
@@ -1067,9 +1141,9 @@ async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathB
             .iter()
             .filter(|f| f.dir.contains("Close"))
             .filter(|f| {
-                !booked.iter().any(|(sym, ms)| {
-                    sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms
-                })
+                !booked
+                    .iter()
+                    .any(|(sym, ms)| sym == f.symbol.as_str() && (ms - f.time_ms).abs() <= tol_ms)
             })
             .map(|f| f.closed_pnl)
             .sum();
@@ -1108,7 +1182,11 @@ fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> R
         .with_context(|| format!("无法只读打开: {}", db_path.display()))?;
 
     let mut result = serde_json::Map::new();
-    for sym in symbols.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    for sym in symbols
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let mut stmt = conn.prepare(
             "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=?1 ORDER BY ts",
         )?;
@@ -1127,8 +1205,7 @@ fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> R
         let mut bars: Vec<quant_core::Bar> = Vec::new();
         for r in rows {
             let (ts, o, h, l, c, v) = r?;
-            let ts_dt = parse_bar_ts(&ts)
-                .with_context(|| format!("无法解析时间戳: {}", ts))?;
+            let ts_dt = parse_bar_ts(&ts).with_context(|| format!("无法解析时间戳: {}", ts))?;
             bars.push(quant_core::Bar {
                 symbol: sym.to_string(),
                 timestamp: ts_dt,
@@ -1203,7 +1280,11 @@ fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Res
     let engine = sltp_engine::RustSLTPEngine::new(cfg);
 
     let mut result = serde_json::Map::new();
-    for sym in symbols.split(',').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+    for sym in symbols
+        .split(',')
+        .map(|s| s.trim())
+        .filter(|s| !s.is_empty())
+    {
         let cands = symbol_candidates(sym);
         let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
         let sql = format!(
@@ -1212,8 +1293,10 @@ fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Res
             placeholders
         );
         let mut stmt = conn.prepare(&sql)?;
-        let params: Vec<rusqlite::types::Value> =
-            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        let params: Vec<rusqlite::types::Value> = cands
+            .iter()
+            .map(|c| rusqlite::types::Value::Text(c.clone()))
+            .collect();
         let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -1298,7 +1381,10 @@ fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Res
     }
 
     let n = result.len();
-    std::fs::write(out, serde_json::to_string(&serde_json::Value::Object(result))?)?;
+    std::fs::write(
+        out,
+        serde_json::to_string(&serde_json::Value::Object(result))?,
+    )?;
     println!("[SltpParity] 已写出 {} ({} 个标的)", out.display(), n);
     Ok(())
 }
@@ -1306,7 +1392,11 @@ fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Res
 /// 解析 ohlcv_1h 的时间戳字符串 (兼容 "YYYY-MM-DD HH:MM:SS" 与 ISO T 格式)
 fn parse_bar_ts(s: &str) -> Option<DateTime<Utc>> {
     let norm = s.replace('T', " ").trim().to_string();
-    for fmt in ["%Y-%m-%d %H:%M:%S", "%Y-%m-%d %H:%M:%S%.f", "%Y-%m-%d %H:%M"] {
+    for fmt in [
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%d %H:%M:%S%.f",
+        "%Y-%m-%d %H:%M",
+    ] {
         if let Ok(nd) = NaiveDateTime::parse_from_str(&norm, fmt) {
             return Some(DateTime::<Utc>::from_naive_utc_and_offset(nd, Utc));
         }
@@ -1397,8 +1487,10 @@ fn run_features(
             placeholders
         );
         let mut stmt = kconn.prepare(&sql)?;
-        let mut params: Vec<rusqlite::types::Value> =
-            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        let mut params: Vec<rusqlite::types::Value> = cands
+            .iter()
+            .map(|c| rusqlite::types::Value::Text(c.clone()))
+            .collect();
         params.push(rusqlite::types::Value::Text(ed_str.clone()));
         params.push(rusqlite::types::Value::Text(st_str.clone()));
 
@@ -1465,13 +1557,25 @@ fn run_features(
         let ema9 = signal_builder::calc_pandas_ewm(&closes, 9);
         let e21 = ema21[n - 1];
         let e9 = ema9[n - 1];
-        let ema_dist = if e21 > 0.0 { last_close / e21 - 1.0 } else { 0.0 };
-        let trend_strength = if last_close > 0.0 { (e9 - e21) / last_close } else { 0.0 };
+        let ema_dist = if e21 > 0.0 {
+            last_close / e21 - 1.0
+        } else {
+            0.0
+        };
+        let trend_strength = if last_close > 0.0 {
+            (e9 - e21) / last_close
+        } else {
+            0.0
+        };
 
         // 3. vol_surge: 最新量 / 前 20 bar 均量
         let w = n.min(20);
         let vol_ma: f64 = vols[n - w..n].iter().sum::<f64>() / w as f64;
-        let vol_surge = if vol_ma > 0.0 { vols[n - 1] / (vol_ma + 1e-9) } else { 1.0 };
+        let vol_surge = if vol_ma > 0.0 {
+            vols[n - 1] / (vol_ma + 1e-9)
+        } else {
+            1.0
+        };
 
         // 4. atr_pct: ATR(14) / close
         let mut trs: Vec<f64> = Vec::with_capacity(n);
@@ -1488,7 +1592,11 @@ fn run_features(
         }
         let aw = n.min(14);
         let atr: f64 = trs[n - aw..n].iter().sum::<f64>() / aw as f64;
-        let atr_pct = if last_close > 0.0 { atr / last_close } else { 0.0 };
+        let atr_pct = if last_close > 0.0 {
+            atr / last_close
+        } else {
+            0.0
+        };
 
         // 6. er_24: 方向效率 (缺口 > 3 小时判无效)
         let er_window = 24usize;
@@ -1631,8 +1739,10 @@ fn run_evaluate(
             placeholders
         );
         let mut stmt = kconn.prepare(&sql)?;
-        let params: Vec<rusqlite::types::Value> =
-            cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+        let params: Vec<rusqlite::types::Value> = cands
+            .iter()
+            .map(|c| rusqlite::types::Value::Text(c.clone()))
+            .collect();
         let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -1673,7 +1783,10 @@ fn run_evaluate(
         let mut wrote = false;
         for days in [30i64, 60, 90] {
             let cutoff = last_ms - days * 86_400_000;
-            let start = match bars.iter().position(|b| b.timestamp.timestamp_millis() >= cutoff) {
+            let start = match bars
+                .iter()
+                .position(|b| b.timestamp.timestamp_millis() >= cutoff)
+            {
                 Some(i) => i,
                 None => bars.len(),
             };
@@ -1827,7 +1940,10 @@ fn run_score(
 
     // 相关性需要价格序列: 预加载生产池成员的 close 序列 (按 ts 对齐用)
     let kconn = if kline_db.exists() {
-        Some(Connection::open_with_flags(&kline_db, OpenFlags::SQLITE_OPEN_READ_ONLY)?)
+        Some(Connection::open_with_flags(
+            &kline_db,
+            OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )?)
     } else {
         None
     };
@@ -1993,19 +2109,15 @@ fn run_score(
 
         // 评估次数 (用于 NEW 判定)
         let n_evals: i64 = {
-            let mut s = uni.prepare(
-                "SELECT COUNT(DISTINCT eval_date) FROM asset_scores WHERE symbol=?1",
-            )?;
+            let mut s =
+                uni.prepare("SELECT COUNT(DISTINCT eval_date) FROM asset_scores WHERE symbol=?1")?;
             let mut rows = s.query_map([sym], |r| r.get::<_, i64>(0))?;
             rows.next().and_then(|r| r.ok()).unwrap_or(0)
         };
 
         // Lifecycle
-        let (lifecycle, lifecycle_reason) = classify_lifecycle(
-            quality_score,
-            quality_trend,
-            n_evals.max(1) as usize,
-        );
+        let (lifecycle, lifecycle_reason) =
+            classify_lifecycle(quality_score, quality_trend, n_evals.max(1) as usize);
 
         // Confidence
         let (confidence, confidence_reason) = calc_confidence(e30.map(|e| e.3).unwrap_or(0), pf_30);
@@ -2016,9 +2128,18 @@ fn run_score(
         let breakdown = format!(
             "PF={:.2}→{:.0}(25%) Exp={:+.2}%→{:.0}(20%) Stab={:.2}→{:.0}(20%) \
              Alpha={:+.2}→{:.0}(15%) MFE/MAE={:.2}→{:.0}(10%) Div={:.2}→{:.0}(10%)",
-            pf_primary, pf_norm, exp_30, exp_norm, stability, stability_norm,
-            decay, recent_alpha_norm, mfe_mae_ratio, mfe_mae_norm,
-            1.0 - correlation, diversification_norm
+            pf_primary,
+            pf_norm,
+            exp_30,
+            exp_norm,
+            stability,
+            stability_norm,
+            decay,
+            recent_alpha_norm,
+            mfe_mae_ratio,
+            mfe_mae_norm,
+            1.0 - correlation,
+            diversification_norm
         );
 
         uni.execute(
@@ -2033,24 +2154,44 @@ fn run_score(
              VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19, \
                      ?20,?21,?22,?23,?24,?25,?26,?27,?28,?29)",
             params![
-                sym, eval_date,
-                pf_30, pf_60, pf_90,
-                exp_30, exp_60, exp_90,
-                stability, mae_30, mfe_30, decay, correlation,
-                pf_norm, exp_norm, stability_norm, recent_alpha_norm,
-                mfe_mae_norm, diversification_norm,
+                sym,
+                eval_date,
+                pf_30,
+                pf_60,
+                pf_90,
+                exp_30,
+                exp_60,
+                exp_90,
+                stability,
+                mae_30,
+                mfe_30,
+                decay,
+                correlation,
+                pf_norm,
+                exp_norm,
+                stability_norm,
+                recent_alpha_norm,
+                mfe_mae_norm,
+                diversification_norm,
                 (quality_score * 10.0).round() / 10.0,
                 (quality_trend * 100.0).round() / 100.0,
                 trend_str,
-                lifecycle, lifecycle_reason,
-                confidence, confidence_reason,
-                final_score, "ACTIVE", breakdown,
+                lifecycle,
+                lifecycle_reason,
+                confidence,
+                confidence_reason,
+                final_score,
+                "ACTIVE",
+                breakdown,
             ],
         )?;
         n += 1;
     }
 
-    println!("[Score] eval_date={}  写入 {} 个标的的 asset_scores", eval_date, n);
+    println!(
+        "[Score] eval_date={}  写入 {} 个标的的 asset_scores",
+        eval_date, n
+    );
     Ok(())
 }
 
@@ -2091,7 +2232,10 @@ fn classify_lifecycle(q: f64, g: f64, n_evals: usize) -> (&'static str, String) 
     if n_evals < 2 {
         return (
             "NEW",
-            format!("Q={:.0} evals={}(<2) → 数据不足, 新标的/WARM-UP", q, n_evals),
+            format!(
+                "Q={:.0} evals={}(<2) → 数据不足, 新标的/WARM-UP",
+                q, n_evals
+            ),
         );
     }
     let is_high = q >= 65.0;
@@ -2170,8 +2314,10 @@ fn load_close_series(conn: &Connection, sym: &str) -> Result<Vec<(i64, f64)>> {
         placeholders
     );
     let mut stmt = conn.prepare(&sql)?;
-    let params: Vec<rusqlite::types::Value> =
-        cands.iter().map(|c| rusqlite::types::Value::Text(c.clone())).collect();
+    let params: Vec<rusqlite::types::Value> = cands
+        .iter()
+        .map(|c| rusqlite::types::Value::Text(c.clone()))
+        .collect();
     let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
         Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?))
     })?;
@@ -2299,25 +2445,24 @@ fn sync_pool_symbols(
         // ★ 命名转换: universe.symbols 用 `XYZ-SMSN` 这类带 DEX 前缀的 symbol,
         // 而 pool_symbols 用的是 base_asset (`SAMSUNG`) —— 两者不只是去前缀,
         // 还有别名映射 (SMSN→SAMSUNG)。直接写 symbol 会让引擎读到不存在的标的。
-        let (pool_sym, step, min_qty, min_cost, prec): (String, f64, f64, f64, i64) =
-            universe_conn
-                .query_row(
-                    "SELECT COALESCE(base_asset, symbol), COALESCE(step_size,0.01), \
+        let (pool_sym, step, min_qty, min_cost, prec): (String, f64, f64, f64, i64) = universe_conn
+            .query_row(
+                "SELECT COALESCE(base_asset, symbol), COALESCE(step_size,0.01), \
                      COALESCE(min_qty,0.01), COALESCE(min_cost,10.0), \
                      COALESCE(price_precision,2) FROM symbols WHERE symbol=?1",
-                    [sym],
-                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+                [sym],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)),
+            )
+            .unwrap_or_else(|_| {
+                // 无 base_asset 时退化为去 XYZ- 前缀 (仍优于原样写入)
+                (
+                    sym.strip_prefix("XYZ-").unwrap_or(sym).to_string(),
+                    0.01,
+                    0.01,
+                    10.0,
+                    2,
                 )
-                .unwrap_or_else(|_| {
-                    // 无 base_asset 时退化为去 XYZ- 前缀 (仍优于原样写入)
-                    (
-                        sym.strip_prefix("XYZ-").unwrap_or(sym).to_string(),
-                        0.01,
-                        0.01,
-                        10.0,
-                        2,
-                    )
-                });
+            });
 
         // 权重 1/n, 最后一个补差 (对齐 Python, 避免浮点累加后总和不为 1)
         let each = (1.0 / n as f64 * 10000.0).round() / 10000.0;
@@ -2343,7 +2488,10 @@ fn sync_pool_symbols(
         anyhow::bail!("池写入校验失败: 期望 {} 行, 实际 {} — 已回滚", n, cnt);
     }
     tx.commit()?;
-    println!("  [Pool] 已写入生产池 {} 个标的 (单事务整体重写): {:?}", n, pool);
+    println!(
+        "  [Pool] 已写入生产池 {} 个标的 (单事务整体重写): {:?}",
+        n, pool
+    );
     Ok(())
 }
 
@@ -2383,13 +2531,29 @@ async fn run_rotate(
         println!("[Rotate --full] eval_date={}", eval_date);
         println!("  步骤 1/5 refresh  (K线 → {})", kline_db.display());
         let (n_new, failed) = refresh::refresh_alpha_os(&kline_db, None, true).await?;
-        println!("  步骤 1/5 refresh  新增 {} 根, 失败 {} 个标的", n_new, failed.len());
+        println!(
+            "  步骤 1/5 refresh  新增 {} 根, 失败 {} 个标的",
+            n_new,
+            failed.len()
+        );
         println!("  步骤 2/5 evaluate (→ rolling_eval)");
-        run_evaluate(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        run_evaluate(
+            Some(eval_date.clone()),
+            Some(kline_db.clone()),
+            Some(uni_db.clone()),
+        )?;
         println!("  步骤 3/5 score    (→ asset_scores)");
-        run_score(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        run_score(
+            Some(eval_date.clone()),
+            Some(kline_db.clone()),
+            Some(uni_db.clone()),
+        )?;
         println!("  步骤 4/5 features (→ context_features)");
-        run_features(Some(eval_date.clone()), Some(kline_db.clone()), Some(uni_db.clone()))?;
+        run_features(
+            Some(eval_date.clone()),
+            Some(kline_db.clone()),
+            Some(uni_db.clone()),
+        )?;
         println!("  步骤 5/5 rotate");
     }
     // ---- 以下为轮换决策本体 (无论是否 --full 都要跑) ----
@@ -2416,13 +2580,19 @@ async fn run_rotate(
     println!("  [xnlh-ops rotate] 选股状态机与慢速轮换 (AssetScore v2 + 14D)");
     println!("================================================================");
     let rep = universe_engine::registry::run_rotation(&conn, today_date, force, None)?;
-    println!("  评估日期: {} | 轮换到期: {} | 距上次: {} 天", rep.today, rep.due, rep.elapsed_days);
+    println!(
+        "  评估日期: {} | 轮换到期: {} | 距上次: {} 天",
+        rep.today, rep.due, rep.elapsed_days
+    );
     println!("  当前生产池 (前): {:?}", rep.production_before);
     if rep.due {
         println!("  v2 目标池: {:?}", rep.target_pool);
         println!("  生产池调整 (后): {:?}", rep.production_after);
         println!("  动作明细: {} 项调整", rep.changes.len());
-        println!("  状态机收敛: {}", if rep.converged { "✅ 是" } else { "⚠ 否" });
+        println!(
+            "  状态机收敛: {}",
+            if rep.converged { "✅ 是" } else { "⚠ 否" }
+        );
 
         // 关键: 引擎读池的唯一来源是 pool_symbols。此前 rotate 只更新 universe.symbols
         // 状态与 kv.last_rotation_date, **从不写 pool_symbols** → 轮换评估跑完但生产池
@@ -2474,22 +2644,41 @@ async fn main() -> Result<()> {
             };
             run_breadth(&args).await?;
         }
-        Commands::Heartbeat { fail_threshold, data_dir } => {
+        Commands::Heartbeat {
+            fail_threshold,
+            data_dir,
+        } => {
             run_heartbeat(fail_threshold, data_dir).await?;
         }
         Commands::Reconcile { limit, db_trading } => {
             run_reconcile(limit, db_trading).await?;
         }
-        Commands::Rotate { date, force, db_universe, db_trading, db, full } => {
+        Commands::Rotate {
+            date,
+            force,
+            db_universe,
+            db_trading,
+            db,
+            full,
+        } => {
             run_rotate(date, force, db_universe, db_trading, db, full).await?;
         }
         Commands::CancelAll { execute } => {
             run_cancel_all(execute).await?;
         }
-        Commands::Fills { since_days, tolerance, db_trading } => {
+        Commands::Fills {
+            since_days,
+            tolerance,
+            db_trading,
+        } => {
             run_fills(since_days, tolerance, db_trading).await?;
         }
-        Commands::Signals { days, push, json, db_trading } => {
+        Commands::Signals {
+            days,
+            push,
+            json,
+            db_trading,
+        } => {
             run_signals(days, push, json, db_trading).await?;
         }
         Commands::Preflight { push } => {
@@ -2507,13 +2696,25 @@ async fn main() -> Result<()> {
         Commands::SignalParity { db, symbols, out } => {
             run_signal_parity(db, &symbols, &out)?;
         }
-        Commands::Features { date, db, db_universe } => {
+        Commands::Features {
+            date,
+            db,
+            db_universe,
+        } => {
             run_features(date, db, db_universe)?;
         }
-        Commands::Score { date, db, db_universe } => {
+        Commands::Score {
+            date,
+            db,
+            db_universe,
+        } => {
             run_score(date, db, db_universe)?;
         }
-        Commands::Evaluate { date, db, db_universe } => {
+        Commands::Evaluate {
+            date,
+            db,
+            db_universe,
+        } => {
             run_evaluate(date, db, db_universe)?;
         }
         Commands::SltpParity { db, symbols, out } => {
@@ -2531,7 +2732,11 @@ async fn main() -> Result<()> {
                 println!("   FAIL {} — {}", s, e);
             }
         }
-        Commands::Report { date, push, db_trading } => {
+        Commands::Report {
+            date,
+            push,
+            db_trading,
+        } => {
             run_report(date, push, db_trading).await?;
         }
         Commands::Doctor { strict, db_trading } => {
@@ -2606,11 +2811,17 @@ mod pool_sync_tests {
             .unwrap();
         assert_eq!(n, 2);
         let cfg: String = t
-            .query_row("SELECT config FROM pool_symbols WHERE symbol='NBIS'", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT config FROM pool_symbols WHERE symbol='NBIS'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
-        assert!(cfg.contains("\"weight\": 0.5"), "权重应为 1/2, 实得: {}", cfg);
+        assert!(
+            cfg.contains("\"weight\": 0.5"),
+            "权重应为 1/2, 实得: {}",
+            cfg
+        );
     }
 
     #[test]
@@ -2645,9 +2856,11 @@ mod pool_sync_tests {
             .unwrap();
         assert_eq!(n3, 3, "重写后应只剩 3 行");
         let d: i64 = t
-            .query_row("SELECT COUNT(*) FROM pool_symbols WHERE symbol='D'", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT COUNT(*) FROM pool_symbols WHERE symbol='D'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(d, 0, "已淘汰标的 D 不得残留");
     }

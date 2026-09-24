@@ -28,12 +28,16 @@ impl BreadthGateWindow {
         let Ok(start) = NaiveDate::parse_from_str(&self.start, "%Y-%m-%d") else {
             return false;
         };
-        let end = self.end.as_deref().map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"));
-        d >= start && match end {
-            None => true,
-            Some(Ok(end)) => d <= end,
-            Some(Err(_)) => false,
-        }
+        let end = self
+            .end
+            .as_deref()
+            .map(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d"));
+        d >= start
+            && match end {
+                None => true,
+                Some(Ok(end)) => d <= end,
+                Some(Err(_)) => false,
+            }
     }
 }
 
@@ -335,6 +339,7 @@ pub fn backtest_symbol_window(
 /// 执行滚动回测主函数
 ///
 /// mode: "benchmark" (对齐官方 rolling_backtest +9.07% 基线) 或 "portfolio" (接入真实共享保证金引擎)
+#[allow(clippy::too_many_arguments)]
 pub fn run_rolling_backtest(
     db_path: &Path,
     pools_map: &BTreeMap<String, Vec<String>>,
@@ -360,6 +365,7 @@ pub fn run_rolling_backtest(
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn run_rolling_backtest_with_config(
     db_path: &Path,
     pools_map: &BTreeMap<String, Vec<String>>,
@@ -390,6 +396,7 @@ pub fn run_rolling_backtest_with_config(
 }
 
 /// T-19: 策略适配选股评估插件化接口 (Universe Evaluator Decoupling)
+#[allow(clippy::too_many_arguments)]
 pub fn run_rolling_backtest_with_strategy(
     db_path: &Path,
     pools_map: &BTreeMap<String, Vec<String>>,
@@ -405,9 +412,18 @@ pub fn run_rolling_backtest_with_strategy(
     strategy_id: Option<&str>,
 ) -> Result<RollingSummary> {
     let strat_id = strategy_id.unwrap_or("momentum_breakout_v20").to_string();
-    anyhow::ensure!(pool_size > 0 && forward_days > 0, "pool and days must be positive");
-    anyhow::ensure!(initial_capital.is_finite() && initial_capital > 0.0, "capital must be finite and positive");
-    anyhow::ensure!(matches!(mode, "benchmark" | "portfolio"), "unknown backtest mode");
+    anyhow::ensure!(
+        pool_size > 0 && forward_days > 0,
+        "pool and days must be positive"
+    );
+    anyhow::ensure!(
+        initial_capital.is_finite() && initial_capital > 0.0,
+        "capital must be finite and positive"
+    );
+    anyhow::ensure!(
+        matches!(mode, "benchmark" | "portfolio"),
+        "unknown backtest mode"
+    );
     anyhow::ensure!(!breadth_gate || breadth_windows.is_some(),
         "breadth gate requires explicit runtime windows; use the Python bridge or --breadth-windows");
     let breadth_windows = breadth_windows.unwrap_or(&[]);
@@ -422,7 +438,8 @@ pub fn run_rolling_backtest_with_strategy(
     let mut last_kept_dt: Option<DateTime<Utc>> = None;
 
     for ed_str in &eval_dates_all {
-        let naive = NaiveDateTime::parse_from_str(&format!("{} 00:00:00", ed_str), "%Y-%m-%d %H:%M:%S")?;
+        let naive =
+            NaiveDateTime::parse_from_str(&format!("{} 00:00:00", ed_str), "%Y-%m-%d %H:%M:%S")?;
         let ed_dt = Utc.from_utc_datetime(&naive);
 
         if let Some(last) = last_kept_dt {
@@ -489,7 +506,8 @@ pub fn run_rolling_backtest_with_strategy(
     };
 
     for (period_idx, ed_str) in eval_dates.iter().enumerate() {
-        let naive = NaiveDateTime::parse_from_str(&format!("{} 00:00:00", ed_str), "%Y-%m-%d %H:%M:%S")?;
+        let naive =
+            NaiveDateTime::parse_from_str(&format!("{} 00:00:00", ed_str), "%Y-%m-%d %H:%M:%S")?;
         let start_ts = Utc.from_utc_datetime(&naive);
         let end_ts = start_ts + Duration::days(forward_days);
 
@@ -517,7 +535,9 @@ pub fn run_rolling_backtest_with_strategy(
         // === 面包度门禁检测 (Breadth Gate: 见顶急坠态在轮换日空仓拦截) ===
         let matched_window = breadth_windows.iter().find(|w| w.contains(&start_ts));
         if breadth_gate && matched_window.is_some() {
-            let trig_str = matched_window.and_then(|w| w.trigger.as_deref()).unwrap_or("Trigger Active");
+            let trig_str = matched_window
+                .and_then(|w| w.trigger.as_deref())
+                .unwrap_or("Trigger Active");
             eprintln!(
                 "  P{:2} {} [{}] | [BREADTH GATE] 门禁生效拦截 (Trigger {}) | 0 traded | week_ret=+0.00% trades=0 equity={:.2}U",
                 period_idx + 1,
@@ -638,7 +658,8 @@ pub fn run_rolling_backtest_with_strategy(
                 match &common_ts {
                     None => common_ts = Some(res.timestamps.clone()),
                     Some(prev) => {
-                        let cur_set: HashSet<DateTime<Utc>> = res.timestamps.iter().cloned().collect();
+                        let cur_set: HashSet<DateTime<Utc>> =
+                            res.timestamps.iter().cloned().collect();
                         let filtered: Vec<DateTime<Utc>> = prev
                             .iter()
                             .filter(|t| cur_set.contains(t))
@@ -667,8 +688,12 @@ pub fn run_rolling_backtest_with_strategy(
                 });
 
                 // 构建 ts -> equity 映射
-                let ts_map: HashMap<DateTime<Utc>, f64> =
-                    res.timestamps.iter().cloned().zip(res.eq.iter().cloned()).collect();
+                let ts_map: HashMap<DateTime<Utc>, f64> = res
+                    .timestamps
+                    .iter()
+                    .cloned()
+                    .zip(res.eq.iter().cloned())
+                    .collect();
 
                 let mut last_val = res.eq[0];
                 let mut rets = vec![0.0f64; n_bars];
@@ -695,7 +720,10 @@ pub fn run_rolling_backtest_with_strategy(
 
             week_ret = cum_mult - 1.0;
             current_equity *= 1.0 + week_ret;
-            total_trades = sym_results.iter().map(|(_, res)| res.stats.total_trades).sum();
+            total_trades = sym_results
+                .iter()
+                .map(|(_, res)| res.stats.total_trades)
+                .sum();
 
             all_bar_equity.extend_from_slice(&bar_eqs);
         }
@@ -715,11 +743,7 @@ pub fn run_rolling_backtest_with_strategy(
             current_equity
         );
         if !new_in.is_empty() || !dropped.is_empty() {
-            eprintln!(
-                "       change: +{:?} -{:?}",
-                new_in,
-                dropped
-            );
+            eprintln!("       change: +{:?} -{:?}", new_in, dropped);
         }
 
         period_results.push(PeriodResult {
@@ -807,11 +831,7 @@ pub fn run_rolling_backtest_with_strategy(
     } else {
         0.0
     };
-    let calmar = if max_dd > 0.0 {
-        ann_ret / max_dd
-    } else {
-        0.0
-    };
+    let calmar = if max_dd > 0.0 { ann_ret / max_dd } else { 0.0 };
 
     Ok(RollingSummary {
         strategy_id: strat_id,
@@ -857,4 +877,3 @@ mod tests {
         assert!(is_in_breadth_gate(&dt_in_c2, &windows));
     }
 }
-

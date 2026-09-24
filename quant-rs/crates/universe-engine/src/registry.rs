@@ -29,6 +29,21 @@ pub enum SymbolState {
     Quarantine,
 }
 
+impl std::str::FromStr for SymbolState {
+    type Err = std::convert::Infallible;
+
+    fn from_str(s: &str) -> std::result::Result<Self, Self::Err> {
+        Ok(match s.trim().to_uppercase().as_str() {
+            "QUALIFIED" => Self::Qualified,
+            "SHADOW" => Self::Shadow,
+            "PRODUCTION" => Self::Production,
+            "DECAY" => Self::Decay,
+            "QUARANTINE" => Self::Quarantine,
+            _ => Self::Unseen,
+        })
+    }
+}
+
 impl SymbolState {
     pub fn as_str(&self) -> &'static str {
         match self {
@@ -41,15 +56,8 @@ impl SymbolState {
         }
     }
 
-    pub fn from_str(s: &str) -> Self {
-        match s.trim().to_uppercase().as_str() {
-            "QUALIFIED" => Self::Qualified,
-            "SHADOW" => Self::Shadow,
-            "PRODUCTION" => Self::Production,
-            "DECAY" => Self::Decay,
-            "QUARANTINE" => Self::Quarantine,
-            _ => Self::Unseen,
-        }
+    pub fn parse_str(s: &str) -> Self {
+        s.parse().unwrap_or(Self::Unseen)
     }
 
     pub fn is_promotable(&self) -> bool {
@@ -88,9 +96,8 @@ pub struct RotationReport {
 
 /// 从 universe.db 查询全部标的及其当前状态
 pub fn get_all_symbols(conn: &Connection) -> Result<Vec<SymbolRegistryItem>> {
-    let mut stmt = conn.prepare(
-        "SELECT symbol, state, state_since, status FROM symbols ORDER BY symbol",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT symbol, state, state_since, status FROM symbols ORDER BY symbol")?;
 
     let rows = stmt.query_map([], |r| {
         let sym: String = r.get(0)?;
@@ -99,7 +106,7 @@ pub fn get_all_symbols(conn: &Connection) -> Result<Vec<SymbolRegistryItem>> {
         let status: Option<String> = r.get(3)?;
         Ok(SymbolRegistryItem {
             symbol: sym,
-            state: SymbolState::from_str(st_str.as_deref().unwrap_or("UNSEEN")),
+            state: SymbolState::parse_str(st_str.as_deref().unwrap_or("UNSEEN")),
             state_since: since,
             status: status.unwrap_or_else(|| "TRADING".into()),
         })
@@ -231,19 +238,26 @@ pub fn run_rotation(
     // 计算三层 AssetScore 选股 (候选池 pool_size = 50)
     let mut v2_cfg = cfg.clone();
     v2_cfg.pool_size = 50;
-    let scored_assets = compute_asset_scores(conn, &today_str, None, Some(&v2_cfg), vol_percentile_map)
-        .context("v2 选股计算失败")?;
+    let scored_assets =
+        compute_asset_scores(conn, &today_str, None, Some(&v2_cfg), vol_percentile_map)
+            .context("v2 选股计算失败")?;
 
     // 剔除处于 DECAY 或 QUARANTINE 的标的
     let eligible: Vec<&ScoredAsset> = scored_assets
         .iter()
         .filter(|a| {
-            let st = states_map.get(&a.symbol).copied().unwrap_or(SymbolState::Unseen);
+            let st = states_map
+                .get(&a.symbol)
+                .copied()
+                .unwrap_or(SymbolState::Unseen);
             st.is_promotable()
         })
         .collect();
 
-    let target_assets = eligible.into_iter().take(cfg.production_pool_size).collect::<Vec<_>>();
+    let target_assets = eligible
+        .into_iter()
+        .take(cfg.production_pool_size)
+        .collect::<Vec<_>>();
     let target_syms: Vec<String> = target_assets.iter().map(|a| a.symbol.clone()).collect();
     let target_set: HashSet<&str> = target_syms.iter().map(|s| s.as_str()).collect();
 
@@ -279,16 +293,25 @@ pub fn run_rotation(
                 conn,
                 sym,
                 SymbolState::Production,
-                &format!("v2轮换: 进入目标池 Top{} (L_score={:.1})", cfg.production_pool_size, asset.l_score),
+                &format!(
+                    "v2轮换: 进入目标池 Top{} (L_score={:.1})",
+                    cfg.production_pool_size, asset.l_score
+                ),
                 now_utc,
             )?;
             changes.push(RotationChange {
                 action: "promote_in".to_string(),
                 symbol_out: None,
                 symbol_in: Some(sym.clone()),
-                reason: format!("v2轮换进入 Top{} (L_score={:.1})", cfg.production_pool_size, asset.l_score),
+                reason: format!(
+                    "v2轮换进入 Top{} (L_score={:.1})",
+                    cfg.production_pool_size, asset.l_score
+                ),
             });
-            println!("  [ROTATION] {} {:?} → PRODUCTION (L_score={:.1})", sym, st, asset.l_score);
+            println!(
+                "  [ROTATION] {} {:?} → PRODUCTION (L_score={:.1})",
+                sym, st, asset.l_score
+            );
         }
     }
 
@@ -305,9 +328,16 @@ pub fn run_rotation(
 
     if converged {
         set_last_rotation_date(conn, &today_str)?;
-        println!("  [ROTATION] ✅ 生产池与 v2 目标池收敛一致, 更新 last_rotation_date={}", today_str);
+        println!(
+            "  [ROTATION] ✅ 生产池与 v2 目标池收敛一致, 更新 last_rotation_date={}",
+            today_str
+        );
     } else {
-        eprintln!("  [ROTATION] ⚠ 未完全收敛 (目标 {} 个 vs 实际 {} 个)", target_set.len(), after_set.len());
+        eprintln!(
+            "  [ROTATION] ⚠ 未完全收敛 (目标 {} 个 vs 实际 {} 个)",
+            target_set.len(),
+            after_set.len()
+        );
     }
 
     Ok(RotationReport {
@@ -376,9 +406,11 @@ mod tests {
 
         // 且 symbols 表本身也要更新
         let st: String = conn
-            .query_row("SELECT state FROM symbols WHERE symbol='XYZ-ARM'", [], |r| {
-                r.get(0)
-            })
+            .query_row(
+                "SELECT state FROM symbols WHERE symbol='XYZ-ARM'",
+                [],
+                |r| r.get(0),
+            )
             .unwrap();
         assert_eq!(st, "PRODUCTION");
     }

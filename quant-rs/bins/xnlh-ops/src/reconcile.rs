@@ -48,7 +48,10 @@ pub fn classify_open_orders(
             }
             None => {
                 if o.is_protective_trigger() && held_symbols.contains(&norm) {
-                    expected.push(format!("[OK] 保护性触发单 (本地无 cloid 键, 建议核对): {}", line));
+                    expected.push(format!(
+                        "[OK] 保护性触发单 (本地无 cloid 键, 建议核对): {}",
+                        line
+                    ));
                 } else {
                     unexpected.push(format!("[ALERT] 未归因/滞留挂单: {}", line));
                 }
@@ -214,10 +217,7 @@ pub fn reconcile_positions_diff(
     (alerts, has_mismatch)
 }
 
-pub async fn run_reconcile(
-    limit: usize,
-    trading_db_path: &Path,
-) -> Result<()> {
+pub async fn run_reconcile(limit: usize, trading_db_path: &Path) -> Result<()> {
     crate::heartbeat::load_dotenv();
 
     let conn = Connection::open(trading_db_path)
@@ -234,7 +234,10 @@ pub async fn run_reconcile(
     println!("  --- 1. 持仓与挂单核对 ---");
     println!("  本地记录活跃持仓: {} 笔", local_positions.len());
     for lp in &local_positions {
-        println!("    · 本地持仓: {:<10} 数量: {:<10.4} 成本价: ${:.4}", lp.symbol, lp.quantity, lp.entry_price);
+        println!(
+            "    · 本地持仓: {:<10} 数量: {:<10.4} 成本价: ${:.4}",
+            lp.symbol, lp.quantity, lp.entry_price
+        );
     }
 
     if let Some(user) = user_addr {
@@ -245,9 +248,15 @@ pub async fn run_reconcile(
         let client = match hl_client::HlConfig::from_env() {
             Ok(cfg) => match hl_client::HlClient::new(cfg).await {
                 Ok(c) => Some(c),
-                Err(e) => { println!("  [WARN] 初始化 HlClient 失败: {:#}", e); None }
+                Err(e) => {
+                    println!("  [WARN] 初始化 HlClient 失败: {:#}", e);
+                    None
+                }
             },
-            Err(e) => { println!("  [WARN] 读取 HL 配置失败: {:#}", e); None }
+            Err(e) => {
+                println!("  [WARN] 读取 HL 配置失败: {:#}", e);
+                None
+            }
         };
 
         // 归因集合 = 本地快照 ∪ 链上持仓 (一侧查询失败时另一侧兜底)
@@ -259,8 +268,12 @@ pub async fn run_reconcile(
         // 引擎自挂 SL 的本地凭据: sl_cloid_{sym} → cloid hex
         let engine_sl_cloids: HashMap<String, String> = {
             let mut out = HashMap::new();
-            if let Ok(mut st) = conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'") {
-                if let Ok(rows) = st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?))) {
+            if let Ok(mut st) =
+                conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_cloid_%'")
+            {
+                if let Ok(rows) =
+                    st.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))
+                {
                     for (k, v) in rows.flatten() {
                         out.insert(k["sl_cloid_".len()..].to_string(), v);
                     }
@@ -289,7 +302,8 @@ pub async fn run_reconcile(
                             }
                         }
 
-                        let (alerts, has_mismatch) = reconcile_positions_diff(&local_positions, &on_chain_raw);
+                        let (alerts, has_mismatch) =
+                            reconcile_positions_diff(&local_positions, &on_chain_raw);
                         if has_mismatch {
                             for a in &alerts {
                                 println!("  {}", a);
@@ -313,7 +327,8 @@ pub async fn run_reconcile(
                         if orders.is_empty() {
                             println!("  [PASS] 链上无任何挂单 (全 DEX 已扫)。");
                         }
-                        let (expected, unexpected) = classify_open_orders(&orders, &held_symbols, &engine_sl_cloids);
+                        let (expected, unexpected) =
+                            classify_open_orders(&orders, &held_symbols, &engine_sl_cloids);
                         for l in &expected {
                             println!("  {}", l);
                         }
@@ -404,7 +419,11 @@ pub async fn run_reconcile(
     }
 
     let total = wins + losses;
-    let win_rate = if total > 0 { (wins as f64 / total as f64) * 100.0 } else { 0.0 };
+    let win_rate = if total > 0 {
+        (wins as f64 / total as f64) * 100.0
+    } else {
+        0.0
+    };
 
     println!("{}", "=".repeat(88));
     println!(
@@ -465,7 +484,11 @@ mod tests {
 
         let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
         assert!(mismatch, "方向不一致必须报警");
-        assert!(alerts.iter().any(|a| a.contains("持仓方向不一致")), "{:?}", alerts);
+        assert!(
+            alerts.iter().any(|a| a.contains("持仓方向不一致")),
+            "{:?}",
+            alerts
+        );
     }
 
     // R3: 成本价偏差 >1% 要报 (容差内不报)
@@ -492,7 +515,11 @@ mod tests {
         let (local, chain) = mk("118.0"); // 偏差 2.6% > 1% 容差
         let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
         assert!(mismatch, "成本价偏差超限必须报警");
-        assert!(alerts.iter().any(|a| a.contains("成本价不一致")), "{:?}", alerts);
+        assert!(
+            alerts.iter().any(|a| a.contains("成本价不一致")),
+            "{:?}",
+            alerts
+        );
     }
 
     #[test]
@@ -511,8 +538,12 @@ mod tests {
         let (alerts, mismatch) = reconcile_positions_diff(&local, &chain);
         assert!(mismatch);
         assert_eq!(alerts.len(), 2);
-        assert!(alerts.iter().any(|a| a.contains("链上残仓") && a.contains("NVDA")));
-        assert!(alerts.iter().any(|a| a.contains("本地幽灵仓") && a.contains("AAPL")));
+        assert!(alerts
+            .iter()
+            .any(|a| a.contains("链上残仓") && a.contains("NVDA")));
+        assert!(alerts
+            .iter()
+            .any(|a| a.contains("本地幽灵仓") && a.contains("AAPL")));
     }
 
     fn mk_order(
@@ -538,7 +569,9 @@ mod tests {
     // 2026-09-21: 挂单归因 —— cloid 精确匹配 / 无本地键的持仓保护单软认定 / 其余告警
     #[test]
     fn test_classify_open_orders_expected_vs_unattributed() {
-        let held: BTreeSet<String> = ["SAMSUNG".to_string(), "KORU".to_string()].into_iter().collect();
+        let held: BTreeSet<String> = ["SAMSUNG".to_string(), "KORU".to_string()]
+            .into_iter()
+            .collect();
         let mut cloids: HashMap<String, String> = HashMap::new();
         cloids.insert("SAMSUNG".to_string(), "0xaaa".to_string());
         let orders = vec![
@@ -549,11 +582,27 @@ mod tests {
         ];
         let (expected, unexpected) = classify_open_orders(&orders, &held, &cloids);
         assert_eq!(expected.len(), 2, "{:?}", expected);
-        assert!(expected.iter().any(|l| l.contains("SAMSUNG")), "{:?}", expected);
-        assert!(expected.iter().any(|l| l.contains("KORU")), "{:?}", expected);
+        assert!(
+            expected.iter().any(|l| l.contains("SAMSUNG")),
+            "{:?}",
+            expected
+        );
+        assert!(
+            expected.iter().any(|l| l.contains("KORU")),
+            "{:?}",
+            expected
+        );
         assert_eq!(unexpected.len(), 2, "{:?}", unexpected);
-        assert!(unexpected.iter().any(|l| l.contains("NBIS")), "{:?}", unexpected);
-        assert!(unexpected.iter().any(|l| l.contains("ARM")), "{:?}", unexpected);
+        assert!(
+            unexpected.iter().any(|l| l.contains("NBIS")),
+            "{:?}",
+            unexpected
+        );
+        assert!(
+            unexpected.iter().any(|l| l.contains("ARM")),
+            "{:?}",
+            unexpected
+        );
     }
 
     // 本地有 cloid 键但挂单 cloid 不符 → 必须告警 (而非静默)
