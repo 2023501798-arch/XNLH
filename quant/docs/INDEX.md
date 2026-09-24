@@ -46,6 +46,7 @@ related:
 | **`MOD-009`** | [独立量化策略与因子研发沙盒](../../quant/research/README.md) | `quant/research/README.md` | `module` | `active` | `2026-09-11` |
 | **`MOD-010`** | [Rust 生产核心 — 实盘引擎、运维工具链与高性能计算层](../../quant-rs/README.md) | `quant-rs/README.md` | `module` | `active` | `2026-09-20` |
 | **`MOD-013`** | [Go 外测机动运维与统一管控工具集](../../quant-go/README.md) | `quant-go/README.md` | `module` | `active` | `2026-09-23` |
+| **`MOD-014`** | [XNLH 脚本资产架构与职责分类图谱](../../quant/scripts/README.md) | `quant/scripts/README.md` | `module` | `active` | `2026-09-24` |
 | **`MOD-011`** | [欧式期权量化子项目手册 (归档)](../../archive/legacy_options/README.md) | `archive/legacy_options/README.md` | `module` | `archived` | `2026-09-18` |
 | **`MOD-012`** | [OKX 永续合约定投系统手册 (归档)](../../archive/legacy_dca/README.md) | `archive/legacy_dca/README.md` | `module` | `archived` | `2026-09-18` |
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |

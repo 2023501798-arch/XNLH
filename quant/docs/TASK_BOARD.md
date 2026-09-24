@@ -16,8 +16,36 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-23 08:00 UTC (三线架构确立 · Go 外测运维工具 xnlh-ctl 落地 · T-OPS-01 交付)
+> **最后刷新**: 2026-09-24 12:30 BJT (三线架构全套落地 · 工作树彻底 Clean · 现役全景卡建立)
 
+---
+
+## 🌟 系统现役架构全景与职责界限卡 (System Architecture Card)
+
+```
+[云端生产机 (Production VPS)] ────────── (纯 Rust 独占交易撮合 + 零私钥只读运维)
+  ├── xnlh-real.service          : 纯 Rust 秒级实盘撮合引擎 (开平仓/纳秒风控/独占私钥)
+  ├── xnlh-ops (cron)            : 纯 Rust 内部运维 (07:15 UTC 面包度/对账/心跳)
+  ├── run_daily.py (cron)        : Python 离线选股与七态轮换 (每周二 12:15 UTC, 引擎热装载)
+  └── xnlh-dashboard.service     : Python Flask 5002 端口 (本地打磨验证期暂不替换)
+
+[本地开发机 (Local WSL / Dev)] ────────── (单静态二进制高频运维 + 独立异构判官)
+  ├── quant-go/bin/xnlh-ctl      : 全能外测与运维主控 (单静态 15MB, 涵盖体检/审计/对账/穿透/部署/面板)
+  │     ├── check / trades       : 毫秒级本地体检与最近平仓对账
+  │     ├── account / liquidity  : 零私钥全 11 DEX 链上资产与 L2 深度滑点穿透
+  │     ├── probe / diff / sync  : 单标的穿透、本地 vs 云端差分对账与防 WAL 撕裂镜像
+  │     ├── status / halt / trip : 免确认云端状态、受控停机与注入断路器熔断 (--confirm 护栏)
+  │     ├── logs / deploy        : 实时日志穿透与 81 项逐比特同源并发增量部署
+  │     └── serve                : 内嵌静态资源极速 Web 面板 (替代 150MB Flask, 冷启动 <5ms)
+  ├── code_check.py              : 顶层 12 道强门禁守护 (提交前必跑, 涵盖跨语言物理对账)
+  └── backtest_hl_baseline.py    : 官方基准回测引擎 (真实 1H K线 + 真实费率 + Plan C 保本)
+```
+
+### 🎯 当前活动任务收敛 (Active Focus)
+- `T-OPS-08` **云端看板替换与 Python 存量清退**: `pending_local_validation` (本地打磨观察中，审慎暂缓推生产)
+- `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `blocked` (待 10 月初实盘平仓交易累积达 ≥ 30 笔时激活)
+- `T-OPS-06` **资产池 14 天轮换调度接管**: `deferred` (正式搁置，依 DEC-20260919-03 永久留驻 Python 研究侧)
+- **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
 ---
 
