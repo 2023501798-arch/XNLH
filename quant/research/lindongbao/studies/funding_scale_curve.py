@@ -23,8 +23,8 @@
     滑点斜率 1.5bp @ C_inc    ← `hl_depth_capacity.py` 冲击曲线（书内近似线性）
 
 用法:
-  python quant/research/lindongbao/funding_scale_curve.py
-  python quant/research/lindongbao/funding_scale_curve.py --c-inc 5000,25000,100000
+  python quant/research/lindongbao/studies/funding_scale_curve.py
+  python quant/research/lindongbao/studies/funding_scale_curve.py --c-inc 5000,25000,100000
 """
 import argparse
 import sys

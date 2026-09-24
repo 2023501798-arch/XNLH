@@ -16,8 +16,8 @@ Sharpe 就从 2.02 掉到 0.93 —— 说明**点估计毫无意义，必须带�
   3. **"加 20% 底仓提升 Sharpe" 这个改善，落在噪声里没有？**（关键）
 
 用法:
-  python quant/research/lindongbao/bootstrap_ci.py
-  python quant/research/lindongbao/bootstrap_ci.py --sma 0 --n 4000 --block 5
+  python quant/research/lindongbao/tools/bootstrap_ci.py
+  python quant/research/lindongbao/tools/bootstrap_ci.py --sma 0 --n 4000 --block 5
 """
 import argparse
 import sys
@@ -27,11 +27,23 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_QUANT = _HERE.parents[1]
+_QUANT = _HERE.parents[2]
 for _p in [str(_QUANT), str(_HERE.parent), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from sleeve_portfolio_eval import (                            # noqa: E402
     load_table, sleeve_daily, INC_FEE_BP, stats,

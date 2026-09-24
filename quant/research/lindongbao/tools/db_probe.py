@@ -6,14 +6,26 @@
 选库前必看: 各库的时间跨度、标的数、行数、ts 格式。
 样本量决定了研究能得出多强的结论 —— 本工具就是为了避免"在 149 天上过拟合"。
 
-用法: python quant/research/lindongbao/db_probe.py
+用法: python quant/research/lindongbao/tools/db_probe.py
 """
 import sqlite3
 import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-_QUANT = _HERE.parent.parent
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
+_QUANT = _HERE.parents[2]
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

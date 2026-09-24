@@ -16,7 +16,16 @@
 >    并**伪造出两个假结论**："HL 上现役为负" 与 "两库时段结构镜像"
 >
 > **§二·C / §二·D / §二·E 的组合类与时段类结论一律作废**，重算结果见 **§二·F**。
-> 回归护栏：`python quant/research/audit_probes.py`（**12/12** 全绿，含 R08 池子纯净探针）。
+> 回归护栏：`python quant/research/audit_probes.py`（当时记为 **12/12**；**2026-09-21 实测 12/14**，红项 R08/R09 见下条）。
+>
+> 🟢 **2026-09-21 架构变更与修复 —— 「跨库复现」判定条件已换口径**
+> 上文 R08 描述的「HL 库 225 只里只有 62 只是 `XYZ-` 股票」是**旧双库时代**的事实。
+> 09-20 22:25（`99d6184`）旧库路径收口后，`quant/data/hyperliquid_1h.db` 与 `quant/data/alpha_os.db`
+> 已是**同一物理文件**（同 inode、同 md5；108 标的、`XYZ-` 前缀 0 只）。
+> **本文档中所有"[5] ✅ / ❌"判定均产生于旧架构，保留不改，但不可作为今日可复现的证据引用。**
+> 今日口径：五关 [5] 改为 **samefile 判定 → 有真第二库走跨库，否则自动降级为库内流动性域复现**
+> （按成交量中位数切高/低域，两域必须同向为正；总结里标 `流动性域复现 [降级]`）。
+> 详见父目录 `../README.md` §3.2 与 §七。
 
 ---
 
@@ -781,7 +790,7 @@ stooq ❌ 返回 HTML；bybit ❌ 403；fred ❌ 超时。
 python quant/research/lindongbao/sleeve_portfolio_eval.py \
     --db binance_tradifi.db --table-1h ohlcv_us_1h        # 3 年美股现货口径(默认)
     # 8 个月旧口径 → --table-1h ohlcv_1h_binance
-python quant/research/lindongbao/long_asset_eval.py --db binance_tradifi.db
+python quant/research/lindongbao/studies/long_asset_eval.py --db binance_tradifi.db
 ```
 
 **残留风险（未修）**：`quant/data/master_fetch.py` 与 `data_cleaner.py` 的 `DB_PATH` 仍指向
@@ -1244,32 +1253,32 @@ alpha 口径 = `universe.db.rolling_eval` 每标的**最新一条 30D 期望**�
 
 ```bash
 # ① 因子五关验证（最常用）
-python quant/research/lindongbao/factor_five_gate.py --factor reversal_12h \
+python quant/research/lindongbao/tools/factor_five_gate.py --factor reversal_12h \
     --hold 1 --max-symbols 1 --rk-thresh 0.85
 
 # ② 候选 × 5仓位约束 联合扫描
-python quant/research/lindongbao/candidate_scan.py
+python quant/research/lindongbao/tools/candidate_scan.py
 
 # ③ 容量扫描（找"并发 vs 表现"拐点）
-python quant/research/lindongbao/capacity_scan.py
+python quant/research/lindongbao/studies/capacity_scan.py
 
 # ④ 费率敏感性（找低费率下复活的因子）
-python quant/research/lindongbao/fee_sensitivity.py
+python quant/research/lindongbao/tools/fee_sensitivity.py
 
 # ⑤ 生产池验证
-python quant/research/lindongbao/pool_factor_eval.py
+python quant/research/lindongbao/tools/pool_factor_eval.py
 
 # ⑥ 数据源探测
-python quant/research/lindongbao/db_probe.py
+python quant/research/lindongbao/tools/db_probe.py
 
 # ⑦ 门禁停手日表现（Gate ON）
-python quant/research/lindongbao/gate_day_eval.py
+python quant/research/lindongbao/studies/gate_day_eval.py
 
 # ⑧ 资金配比（现役 × 组合）
-python quant/research/lindongbao/alloc_eval.py --top-liquidity 20
+python quant/research/lindongbao/studies/alloc_eval.py --top-liquidity 20
 
 # ⑨ 共享容量下的配比复核（并发槽位模拟）
-python quant/research/lindongbao/shared_capacity_eval.py
+python quant/research/lindongbao/tools/shared_capacity_eval.py
 ```
 
 ### 已清理的脚本（2026-09-13）

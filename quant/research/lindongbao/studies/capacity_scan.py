@@ -14,7 +14,7 @@
 直接回答: 生产约束下能拿到多少? 需要放宽到多少才值得做?
 
 用法:
-  python quant/research/lindongbao/capacity_scan.py
+  python quant/research/lindongbao/studies/capacity_scan.py
 """
 import argparse
 import sqlite3
@@ -25,12 +25,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_RESEARCH = _HERE.parent
+_RESEARCH = _HERE.parents[1]
 _QUANT_DIR = _RESEARCH.parent
 for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_lab import find_available_db, load_universe_data   # noqa: E402
 from regime_profiler import load_symbols                        # noqa: E402

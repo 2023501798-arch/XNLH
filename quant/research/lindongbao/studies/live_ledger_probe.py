@@ -12,8 +12,20 @@ if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
 # 账本以 config.paths 单一事实源为准 (旧路径 quant/data/trading_log.db 已随数据迁移失效)
-_ROOT = Path(__file__).resolve().parents[3]
+_ROOT = Path(__file__).resolve().parents[4]
 sys.path.insert(0, str(_ROOT))
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 try:
     from config.paths import get_db_path as _get_db_path
     DB = Path(_get_db_path('trading_log.db'))

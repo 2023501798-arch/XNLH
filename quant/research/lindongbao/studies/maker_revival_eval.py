@@ -6,7 +6,7 @@
 **背景**：`DECISION_BRIEF.md` §六 —— 组合被证伪，唯一还活着的形态是
 「**不穿价差**」（S1: +1.68bp / Sharpe 1.54）。本脚本验证它能否变成现实。
 
-**做法**（沿用 `hanging_garden/maker_execution_sim.py` 的 bar 级成交模型）：
+**做法**（沿用 `hanging_garden/tools/maker_execution_sim.py` 的 bar 级成交模型）：
     1. 信号选出后，**不市价进**，而是在 close×(1∓δ) 挂限价单
     2. 之后 `max_wait` 根 bar 内，若 low ≤ 挂单价（多）/ high ≥ 挂单价（空）→ 成交
     3. 未触及 → **空仓，该信号收益记 0**（这就是"掉幅"）
@@ -17,8 +17,8 @@
 且全信号净收益为正 → 可复活；否则此路关闭。
 
 用法:
-  python quant/research/lindongbao/maker_revival_eval.py
-  python quant/research/lindongbao/maker_revival_eval.py --db quant/data/alpha_os.db
+  python quant/research/lindongbao/studies/maker_revival_eval.py
+  python quant/research/lindongbao/studies/maker_revival_eval.py --db quant/data/alpha_os.db
 """
 import argparse
 import sys
@@ -28,12 +28,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_RESEARCH = _HERE.parent
+_RESEARCH = _HERE.parents[1]
 _QUANT_DIR = _RESEARCH.parent
 for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_five_gate import (                                  # noqa: E402
     build_panel, trades_from_panel, make_idx, register_variants,

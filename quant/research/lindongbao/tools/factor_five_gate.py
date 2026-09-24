@@ -11,7 +11,9 @@
     [2] 随机信号   — 打乱截面因子值(保持分布), 200 次; 真实是否显著优于随机排序
     [3] OOS 分段   — 前 70% / 后 30%
     [4] 标的分半   — 随机切两半标的
-    [5] 跨库复现   — 换 alpha_os.db (生产库, 97 只股票)
+    [5] 复现域检验 — 两库为**不同文件**时: 跨库复现 (hyperliquid_1h ↔ alpha_os);
+        两库塌陷为同一文件时 (2026-09-20 起): 自动降级为**库内流动性域复现**
+        (按成交量中位数切高/低域, 两域必须同向为正) —— 绝不做同库自比的恒真判定。
 
 **关键: 不用 `factor_sign`** (它用全样本 IC 决定方向 = 前视)。
 `ret_z_n` 公式自带方向 (偏离均值越远 → 反向下注):
@@ -20,9 +22,10 @@
 费用: HL 极限 0.2bp/笔 (taker 0.15 + maker 0.05)。
 
 用法:
-  python quant/research/lindongbao/factor_five_gate.py
+  python quant/research/lindongbao/tools/factor_five_gate.py
 """
 import argparse
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -31,12 +34,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_RESEARCH = _HERE.parent
+_RESEARCH = _HERE.parents[1]
 _QUANT_DIR = _RESEARCH.parent
 for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_lab import (find_available_db, load_universe_data,  # noqa: E402
                         extract_factor_series)
@@ -316,13 +331,22 @@ def main():
             g4 = False
     print(f"  → {'✅ 两半一致为正' if g4 else '❌ 两半不一致'}")
 
-    # ── [5] 跨库复现 ──
-    print("\n" + "=" * 104)
-    print("[5] 跨库复现 — alpha_os.db (生产库, 97 只股票)")
-    print("=" * 104)
-    g5 = False
+    # ── [5] 复现域检验 ──
+    # 原设计 = 跨库复现 (hyperliquid_1h ↔ alpha_os)。2026-09-20 的路径收口把两库
+    # 软链成同一物理文件后, 该关会**静默退化成同库自比、恒通过** (比红更危险)。
+    # → 先判定两库是否真为不同文件: 是 → 跨库; 否 → 自动降级为**库内流动性域复现**
+    #   (按成交量中位数切高/低两域, 两域必须同向为正)。
+    #   该轴与 [3] 时间分段、[4] 随机分半不重叠: 流动性域是系统性分层, 不是随机切。
     alt = Path(args.alt_db)
-    if alt.exists():
+    collapsed = alt.exists() and os.path.samefile(os.path.realpath(alt),
+                                                  os.path.realpath(db_path))
+    g5 = False
+    g5_label = "跨库复现"
+
+    if alt.exists() and not collapsed:
+        print("\n" + "=" * 104)
+        print(f"[5] 跨库复现 — {alt.name} (独立数据源)")
+        print("=" * 104)
         conn2 = sqlite3.connect(f"file:{alt}?mode=ro", uri=True)
         try:
             syms2 = load_symbols(conn2, args.min_bars)
@@ -343,14 +367,49 @@ def main():
         else:
             print("  ❌ 样本不足")
     else:
-        print(f"  ⚠ 缺失: {alt}")
+        g5_label = "流动性域复现 [降级]"
+        print("\n" + "=" * 104)
+        print("[5] ⚠ 跨库不可用 → 已自动降级为库内**流动性域复现**")
+        print("=" * 104)
+        if collapsed:
+            print(f"  原因: {alt.name} 与 {Path(db_path).name} 是**同一物理文件** (软链)")
+        else:
+            print(f"  原因: 备援库缺失 ({alt})")
+        med = {s: float(df["volume"].median()) for s, df in data.items()
+               if len(df) and "volume" in df}
+        order = sorted(med, key=lambda s: med[s])
+        half = len(order) // 2
+        g5 = True
+        for tag, ss in (("低流动性域", order[:half]), ("高流动性域", order[half:])):
+            if not ss:
+                g5 = False
+                print(f"  {tag}: ❌ 无标的")
+                continue
+            sd = {s: data[s] for s in ss}
+            si = make_idx(sd)
+            pp = build_panel(args.factor, sd, args.hold)
+            bd = trades_from_panel(pp, sd, si, args.hold, args.max_symbols,
+                                   FEE_HL, rk_thresh=args.rk_thresh)
+            st = summarize(bd)
+            if not st:
+                g5 = False
+                print(f"  {tag} ({len(ss)} 只): ❌ 样本不足")
+                continue
+            ok = st["per_trade"] > 0 and st["pt_sharpe"] > 0
+            g5 = g5 and ok
+            print(f"  {tag} ({len(ss):>2} 只, vol 中位数 "
+                  f"{np.median([med[s] for s in ss]):>12,.0f}): {st['n']:>5} 笔 每笔 "
+                  f"{st['per_trade']:>+6.2f} bp 每笔Sharpe {st['pt_sharpe']:>7.4f} "
+                  f"日Sharpe {st['d_sharpe']:>5.2f} MDD {st['mdd']:>6.1%} "
+                  f"{'✅' if ok else '❌'}")
+        print(f"  → {'✅ 两域同向为正' if g5 else '❌ 两域背离 (疑流动性域专属)'}")
 
     # ── 总结 ──
     print("\n" + "=" * 104)
     print("五关总结")
     print("=" * 104)
     gates = [("参数矩阵", g1), ("随机信号", g2), ("OOS分段", g3),
-             ("标的分半", g4), ("跨库复现", g5)]
+             ("标的分半", g4), (g5_label, g5)]
     for name, ok in gates:
         print(f"  [{'✅' if ok else '❌'}] {name}")
     n_pass = sum(1 for _, ok in gates if ok)

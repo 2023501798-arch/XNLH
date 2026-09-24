@@ -24,8 +24,8 @@ Standby Eval — 后备因子评估框架 (自研口径)
 
 只读连接 (mode=ro)。
 用法:
-  python quant/research/lindongbao/standby_eval.py --factor ema_dist_24_rev
-  python quant/research/lindongbao/standby_eval.py --factor ema_dist_24_rev --max-symbols 5
+  python quant/research/lindongbao/tools/standby_eval.py --factor ema_dist_24_rev
+  python quant/research/lindongbao/tools/standby_eval.py --factor ema_dist_24_rev --max-symbols 5
 """
 import argparse
 import sqlite3
@@ -36,13 +36,25 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent      # quant/research/lindongbao
-_RESEARCH = _HERE.parent                     # quant/research
+_RESEARCH = _HERE.parents[1]                     # quant/research
 _QUANT_DIR = _RESEARCH.parent                # quant
 _GARDEN = _RESEARCH / "hanging_garden"       # 空中花园 (maker_execution_sim 2026-09-13 迁入)
 for p in [str(_QUANT_DIR), str(_RESEARCH), str(_GARDEN), str(_HERE)]:
     if p in sys.path:
         sys.path.remove(p)
     sys.path.insert(0, p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_lab import find_available_db, load_universe_data, extract_factor_series
 from regime_profiler import load_symbols, load_breadth_state

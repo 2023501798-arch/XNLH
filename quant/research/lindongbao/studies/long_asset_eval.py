@@ -27,8 +27,8 @@
 数据：`alpha_os.db.ohlcv_us_1d`（93 标的 × 1200 日，2021-11 → 2026-08）
 
 用法:
-  python quant/research/lindongbao/long_asset_eval.py
-  python quant/research/lindongbao/long_asset_eval.py --sma 6 --min-bars 1000
+  python quant/research/lindongbao/studies/long_asset_eval.py
+  python quant/research/lindongbao/studies/long_asset_eval.py --sma 6 --min-bars 1000
 """
 import argparse
 import sqlite3
@@ -39,7 +39,19 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_QUANT = _HERE.parents[1]
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
+_QUANT = _HERE.parents[2]
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

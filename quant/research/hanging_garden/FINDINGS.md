@@ -587,7 +587,7 @@ python3 quant/research/hanging_garden/maker_econ.py      # 经济性
 ### 复现
 
 ```bash
-python3 quant/research/hanging_garden/maker_edge_source.py
+python3 quant/research/hanging_garden/studies/maker_edge_source.py
 ```
 
 ---
@@ -688,7 +688,7 @@ HL `l2Book` 订阅原文：**"(5 levels if fast, 20 levels if slow)"**
 ### 复现
 
 ```bash
-python3 quant/research/hanging_garden/maker_quote_infer.py
+python3 quant/research/hanging_garden/studies/maker_quote_infer.py
 ```
 
 

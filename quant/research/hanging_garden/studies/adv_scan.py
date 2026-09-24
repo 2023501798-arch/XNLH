@@ -18,9 +18,9 @@
 只读本地库，零网络 I/O。
 
 用法:
-    python3 quant/research/hanging_garden/adv_scan.py
-    python3 quant/research/hanging_garden/adv_scan.py --min-adv 1000000
-    python3 quant/research/hanging_garden/adv_scan.py --json-out _adv.json
+    python3 quant/research/hanging_garden/studies/adv_scan.py
+    python3 quant/research/hanging_garden/studies/adv_scan.py --min-adv 1000000
+    python3 quant/research/hanging_garden/studies/adv_scan.py --json-out _adv.json
 """
 import argparse
 import json
@@ -31,10 +31,22 @@ from datetime import date, datetime, timezone
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-_QUANT = _HERE.parent.parent
+_QUANT = _HERE.parents[2]
 for _p in (str(_QUANT), str(_QUANT.parent)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

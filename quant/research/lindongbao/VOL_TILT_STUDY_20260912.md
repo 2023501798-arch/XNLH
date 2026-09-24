@@ -3,8 +3,8 @@
 - **数据源**: `quant/data/hyperliquid_1h.db` (61 只 XYZ- 股票型, ≥2000 bars, mode=ro)
 - **面包度源**: `quant/data/alpha_os.db` (生产同源, 见 standby/README 坑 1)
 - **数据截止**: 2026-09-06 15:00 UTC (与 09-11 挖掘底稿同源同截止, 数字可直接对比)
-- **脚本**: `quant/research/lindongbao/vol_tilt_study.py`
-- **命令**: `python quant/research/lindongbao/vol_tilt_study.py`
+- **脚本**: `quant/research/lindongbao/tools/vol_tilt_study.py`
+- **命令**: `python quant/research/lindongbao/tools/vol_tilt_study.py`
 - **前向**: h=3 bars | **入场**: 信号 bar 次根 open 市价 (无 close 偏差) | **持有**: 3 bar 后 close
 - **费率双口径**: A = Tier0 乐观 (taker 0.9bp + maker 0.3bp) / B = broker.py 保守 (4.5bp + 1.5bp)
 - **研究边界**: 只读沙盒内研究, 不触碰生产参数/候选池/下单链路 (边界定义见 `quant/research/README.md`)

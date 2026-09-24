@@ -131,11 +131,11 @@
 
 ### 4.3 ✅ 三把新筛子（已固化为机器护栏）
 
-| 筛子 | 内容 | 工具 |
-|:---|:---|:---|
-| **池子纯净** | 只允许 `XYZ-` 股票永续 / 生产白名单（`universe_hl.db.symbols.base_asset`） | `audit_probes.py` R08/R09 |
-| **方向对称** | cap 取极值不得偏向单边（对称秩尺度） | `audit_probes.py` R10 |
-| **摩擦账** | 毛收益必须显著高于真实摩擦再往下走 | `friction_eval.py` |
+| 筛子 | 内容 | 工具 | **2026-09-21 实测状态** |
+|:---|:---|:---|:---|
+| **池子纯净** | 装载结果必须 ⊆ 生产股票池白名单（现役真源 = **`quant/universe/universe.db`.`symbols.base_asset`**，119 只） | `audit_probes.py` R08/R09 | ✅ **2026-09-21 已恢复可用**：旧判据（`XYZ-` 前缀 / 退役库 `universe_hl.db`）已作废并改接现役源。实测 现役 64 只池 **100% ⊆ 白名单**（接线零口径变更）；白名单本身覆盖 119 只、零加密/meme。**反向测试已过**：退回全库装载会被抓到 `BTC/ADA/BNB/ACE` 4 只。⚠ 仍须注意：底库 `alpha_os.db` 本身含 108 只（混加密/商品/指数），**纯净性由装载层白名单保证，不由库保证** |
+| **方向对称** | cap 取极值不得偏向单边（对称秩尺度） | `audit_probes.py` R10 | ✅ 有效（实测绿） |
+| **摩擦账** | 毛收益必须显著高于真实摩擦再往下走 | `friction_eval.py` | ✅ 有效 |
 
 ### 4.4 ✅ 方法论：两条独立研究线互证（仍然有效）
 
@@ -199,19 +199,20 @@
 
 ```bash
 # 执行摩擦账 (本结题的核心证据)
-python quant/research/lindongbao/friction_eval.py
-python quant/research/lindongbao/friction_eval.py --db quant/data/alpha_os.db --rk-thresh 0.95
+python quant/research/lindongbao/tools/friction_eval.py
+python quant/research/lindongbao/tools/friction_eval.py --db quant/data/alpha_os.db --rk-thresh 0.95
 
 # maker 形态复活验证 (结题依据之二)
-python quant/research/lindongbao/maker_revival_eval.py
-python quant/research/lindongbao/maker_revival_eval.py --deltas 5,10,20,30,50 --max-wait 1
+python quant/research/lindongbao/studies/maker_revival_eval.py
+python quant/research/lindongbao/studies/maker_revival_eval.py --deltas 5,10,20,30,50 --max-wait 1
 
-# 契约审计探针 (14/14 才可继续)
+# 契约审计探针 (基线 14/14；2026-09-21 曾 12/14，R08/R09 已改接现役白名单源后恢复全绿，见 §4.3)
+# 判定口径：改动后若**新增或换项**才算引入回归；复现 R08/R09 不算回归，也别顺手修绿
 python quant/research/audit_probes.py
 
 # 配比 / 门禁日 / 基线 (口径详见 README §二·F / §二·G)
-python quant/research/lindongbao/shared_capacity_eval.py
-python quant/research/lindongbao/alloc_eval.py --top-liquidity 20
+python quant/research/lindongbao/tools/shared_capacity_eval.py
+python quant/research/lindongbao/studies/alloc_eval.py --top-liquidity 20
 ```
 
 **完整研究记录**：`quant/research/lindongbao/README.md`

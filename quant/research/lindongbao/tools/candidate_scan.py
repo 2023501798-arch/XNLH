@@ -14,8 +14,8 @@
 扫描: 因子 × hold{1,2,3} × cap{1,2,3} × 门槛{0.85,0.90,0.95}
 
 用法:
-  python quant/research/lindongbao/candidate_scan.py
-  python quant/research/lindongbao/candidate_scan.py --db quant/data/stock_perp.db
+  python quant/research/lindongbao/tools/candidate_scan.py
+  python quant/research/lindongbao/tools/candidate_scan.py --db quant/data/stock_perp.db
 """
 import argparse
 import sys
@@ -25,12 +25,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_RESEARCH = _HERE.parent
+_RESEARCH = _HERE.parents[1]
 _QUANT_DIR = _RESEARCH.parent
 for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_five_gate import (                                  # noqa: E402
     build_panel, trades_from_panel, make_idx, summarize,

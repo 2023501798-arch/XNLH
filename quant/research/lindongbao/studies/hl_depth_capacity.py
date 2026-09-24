@@ -18,9 +18,9 @@
 安全：纯只读。**不写任何生产文件**（不碰 hl_liquid_whitelist.json）。
 
 用法:
-  python quant/research/lindongbao/hl_depth_capacity.py
-  python quant/research/lindongbao/hl_depth_capacity.py --symbols SMSN,SNDK,KORU,ORCL,USAR
-  python quant/research/lindongbao/hl_depth_capacity.py --pool-from-db --extra NVDA,AAPL
+  python quant/research/lindongbao/studies/hl_depth_capacity.py
+  python quant/research/lindongbao/studies/hl_depth_capacity.py --symbols SMSN,SNDK,KORU,ORCL,USAR
+  python quant/research/lindongbao/studies/hl_depth_capacity.py --pool-from-db --extra NVDA,AAPL
 """
 import argparse
 import sqlite3
@@ -29,11 +29,23 @@ import time
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-_PROJECT_DIR = _HERE.parents[2]          # d:/XNLH (import quant.* 需要项目根)
-_QUANT_DIR = _HERE.parents[1]            # d:/XNLH/quant
+_PROJECT_DIR = _HERE.parents[3]          # d:/XNLH (import quant.* 需要项目根)
+_QUANT_DIR = _HERE.parents[2]            # d:/XNLH/quant
 for _p in (str(_PROJECT_DIR), str(_QUANT_DIR), str(_HERE)):
     if _p not in sys.path:
         sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")

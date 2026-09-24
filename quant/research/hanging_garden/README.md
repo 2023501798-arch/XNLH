@@ -29,7 +29,9 @@
 1. **净收益为正** —— 必须扣真实双边费率与盘口价差，禁止用毛收益或"中价成交"假设
 2. **容量自洽** —— 能在 ≤5 并发 / ≤$500 本金内执行；"需要并发 42"不算通过
 3. **请求预算自洽** —— 稳态成交额 ≥ 请求数 × 1 USDC（见 §六 D 地址级限频）
-4. **跨期跨库不漂移** —— 沿用凛冬堡五关框架（参数矩阵 / 随机对照 / OOS 分段 / 标的分半 / 跨库复现）
+4. **跨期跨域不漂移** —— 沿用凛冬堡五关框架（参数矩阵 / 随机对照 / OOS 分段 / 标的分半 / 复现域检验）
+   *(2026-09-21：第 5 项因双库合并为同一文件而一度失效，现已改为 samefile 判定 +
+   **自动降级为库内流动性域复现**，见 `../README.md` §3.2)*
 
 **可交易性（前视）**：信号必须在**下单时点**可得，只用 tick / 盘口数据，禁止引用未来 bar 或收盘后才知道的量。
 
@@ -91,11 +93,17 @@
 
 ⚠️ **但这两个数只适用于 xyz HIP-3 growth mode，不能套到 BTC/ETH** —— 推导见 §六 A。
 
-### 坑 5：本地 `universe.db` 是 0 字节空文件 🔴
+### 坑 5：本地选股打分的读法（2026-09-21 实测更正 —— 本条旧文已双向失真）
 
-`quant/data/universe.db` 本地为 **0 字节** —— `deploy.py` 增量清单刻意排除它，防覆盖服务器上的真实盖章。
-本地要读选股打分，读 **`universe_hl.db`**（`asset_scores` / `rolling_eval` / `context_features` / `symbols`）。
-（注意：`quant/universe/universe.db` 是另一个文件，3.2MB，可用。）
+旧文写的是「`quant/data/universe.db` 本地为 0 字节，要读选股打分请读 `universe_hl.db`」。**两句今日都不成立**：
+
+| 路径 | 2026-09-21 实测 |
+|:---|:---|
+| `quant/data/universe.db` | **文件不存在**（0 字节桩库已随数据收口清理，不是"空文件"） |
+| `universe_hl.db` | **全仓不存在**（`quant/data/README.md:74` 登记为"历史退役·勿复活"）→ 按旧文去读必然失败 |
+| `quant/universe/universe.db` | ✅ **这才是本地选股打分的现役来源**，3.2 MB 且四表齐备有数据：`symbols` 119 行 / `asset_scores` 1,995 行 / `rolling_eval` 7,209 行 / `context_features` 1,954 行 |
+
+（`deploy.py` 增量清单刻意排除 `universe.db`、防覆盖服务器盖章 —— 这条约束仍然成立。）
 
 ### 坑 6：ts 列格式各库不统一
 
@@ -363,7 +371,7 @@ maker 0.015% × 2 × 0.1 × 0.96 = 0.00288% ≈ 0.0029%  ✓
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/research/hanging_garden/_env.py"
 
 # 宇宙扫描（市场归属 + 流动性）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/research/hanging_garden/universe_scan.py"
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/research/hanging_garden/studies/universe_scan.py"
 
 # 取数 → 初筛 → 筛查
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python3 quant/research/hanging_garden/fetch_hf.py --symbol SNDK --interval 3m --days 7"
@@ -409,11 +417,11 @@ rows = con.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", ("ARM",)).fe
 
 | 项 | 值 |
 |:---|:---|
-| 状态 | 🟡 **第一轮（K 线方向性）全灭；L2 数据已到手，做市/执行线开跑** |
+| 状态 | 🟡 **第一轮（K 线方向性）全灭；做市/执行线已开跑，L2 数据层 2026-09-21 已全量重建**（详见下方「卡点」实测列与 `L2_DATA_DICT.md`） |
 | 建立时间 | 2026-09-13 |
 | 已产出 | 章程 + 工具链（K 线 6 + L2 采集/ETL 3 + L2 研究 11，共 23 脚本）+ 数据源核实 + 硬约束实测 + 28 只筛查结果 |
 | 已有结论 | ①BTC 做市结构性亏损（价差 0.13bp < 单边 maker 费 1.44bp）②1~3 分钟纯价格方向性 28 只全场 \|t\|<2，无稳定信号 ③最好毛收益 0.496bp < 双边 maker 费 0.58bp |
-| 卡点 | ~~缺 L2 盘口数据~~ ✅ **已解（2026-09-16）** —— 1,640 分片 / 1,646,904 条 / 20 标的 / 09-13→09-16，`data/l2_clean/` Parquet 就绪（口径见 `L2_DATA_DICT.md`） |
+| 卡点 | ~~缺 L2 盘口数据~~ ✅ **2026-09-21 全量重建完成** —— 源 `data/l2_market/` **3,980 片 / 430 MB / 20 标的 × 199 片等长 / `20260913_04`→`20260921_10` UTC**；产物 `data/l2_clean/` **3,035,114 行 / 20 分区 / 163.1 MB / 40 列**，与 Python 逐行真值一致（`_EXPECT_TOTAL` 已同步）。<br>本轮 ETL 的两处必要改动：`union_by_name=true`（三代 schema 混读）+ 新增 `n_bids/n_asks` 与 `venue/data_kind/feed/event_time/recv_time_ms/request_time_ms` 代次列（32→40 列）。<br>⚠ **深档无样本**：`n_bids=20` 仅 **2,655 行（0.087%）且全在 09-21**，此前历史物理上只有 5 档 → 深档因子暂不可研。<br>面板外留档：`data/_stray/`（ORCL 游离单片 + `hf_l2_first_hour/` 9 片 B 代，后者与 l2_market 同名片**内容不同**，非副本，故未删）。<br>历史注记：09-21 上午本机曾处于"clean 层 0 文件 + 9 标的目录空"的残缺态（原因未查清，TTL 不足解释），本次拉数后已由 ETL 重建。 |
 
 ---
 
@@ -429,7 +437,9 @@ rows = con.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", ("ARM",)).fe
 **教训（本沙盒直接沿用）**：
 
 1. **前视是第一杀手** —— 事后分类再干净也没用，入场时点不可得就是不可交易。
-2. **单库结论不算数** —— 必须跨库复现（`alpha_os` ↔ `hyperliquid_1h`）。
+2. **单库结论不算数** —— 原标准是跨库复现（`alpha_os` ↔ `hyperliquid_1h`）。
+   2026-09-21 实测两库经软链已是同一物理文件 → 该轴一度失效，**现由五关 [5] 的
+   samefile 判定 + 自动降级（库内流动性域复现）接管**，详见 `../README.md` §3.2。
 3. **标的分半是照妖镜** —— 随机切两半跑同一条规则，方向相反即噪声。
 4. **容量不是细节是前提** —— "策略有效但需要并发 42"等于无效。
 5. **多 agent 并行时小步快提交** —— 工作区未提交改动可能被兄弟会话 sweep 入库。

@@ -5,6 +5,19 @@
 > **执行口径**: untracked 零引用垃圾已删除；tracked 文件去留由用户 git 操作定夺；子项目内部文件各自自管不越界。
 > **✅ 迁移已于 2026-09-13 执行完毕**（记录见文末第八节）。
 
+> **⚠ 现状更正（2026-09-21 实测）** —— 本台账是**迁移执行记录**，正文按 09-13 当时的仓库状态书写，保留不改；
+> 以下条目**今日已过期**，引用前先对照：
+>
+> | 本台账陈述 | 2026-09-21 实测 |
+> |:---|:---|
+> | §二 「`backtest_top3_1h.py` 留 → 建议弃（tracked，由用户 git rm）」 | **已不在仓库**（含 `flat_period_scan.py` 一并清除），该建议已执行完毕 |
+> | §四 「`README.md` (MOD-009) 重写仍归用户/子项目 owners」 | MOD-009 已重写；但其 09-16 版声称的**「双库分工」已失效** —— 09-20 22:25 `99d6184` 旧库路径收口把 `hyperliquid_1h.db` 软链到 `alpha_os.db`，两库现为**同一物理文件（同 inode/同 md5）**，五关第 [5] 关随之恒通过。详见 `README.md` §2.1 |
+> | §五 「`/d/XNLH/_tmp_git_r2.sh` 建议用户删除」 | 已不存在 ✓ |
+>
+> 数据侧同时确认：`universe_hl.db` 本机**不存在**（`quant/data/README.md:74` 已登记为"历史退役·勿复活"），
+> 而 research 侧 `thresh_scan.production_universe()` 与 `audit_probes.py` R09 仍以它为生产白名单来源 →
+> **依赖悬空，探针实测 12/14**。此为现状，非本次审计引入。
+
 ---
 
 ## 一、已执行删除 (5 件, untracked / 零引用 / 工具产物)
@@ -85,7 +98,7 @@
 **自举修正 (14 处)**:
 - 简单偏移: factor_miner / auth_scan / factor_combo (`parents[2]`)、candidate_screener (`parents[2]`)、backtest_top3_1h (`parents[3]`, 但见第七节死代码)
 - 四级路径重写 (ROOT/QUANT/RESEARCH/HERE): regime_factor_lab / vol_tilt_study / select_ablation_study / exit_path_study / gate_fill_study / gen3_evolution_study / maker_execution_sim (garden 版)
-- 跨目录耦合修复: `lindongbao/standby_eval.py` 增加 `_GARDEN` 路径 (其 `from maker_execution_sim import ...` 因对方迁入 hanging_garden 而断); gate_fill/gen3/exit/select 的 `quant.research.regime_factor_lab|factor_miner` 包路径 import 改为同目录兄弟 import
+- 跨目录耦合修复: `lindongbao/tools/standby_eval.py` 增加 `_GARDEN` 路径 (其 `from maker_execution_sim import ...` 因对方迁入 hanging_garden 而断); gate_fill/gen3/exit/select 的 `quant.research.regime_factor_lab|factor_miner` 包路径 import 改为同目录兄弟 import
 
 **验证**: 14 件导入冒烟 13 绿 + oos_factor_check/factor_diagnostics 真连库复测绿 (HL_DB 解析 = /mnt/d/XNLH/quant/data/hyperliquid_1h.db ✓); 唯一红 = backtest_top3_1h (迁移前已死, 见第七节)。
 

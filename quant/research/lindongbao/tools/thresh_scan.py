@@ -13,7 +13,7 @@
 扫描: rk_thresh ∈ {0.80, 0.85, 0.90, 0.95} × max_symbols ∈ {1, 2, 3}
 
 用法:
-  python quant/research/lindongbao/thresh_scan.py
+  python quant/research/lindongbao/tools/thresh_scan.py
 """
 import argparse
 import sqlite3
@@ -24,12 +24,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent
-_RESEARCH = _HERE.parent
+_RESEARCH = _HERE.parents[1]
 _QUANT_DIR = _RESEARCH.parent
 for _p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_lab import find_available_db, load_universe_data   # noqa: E402
 from regime_profiler import load_symbols, CRYPTO, COMMODITY, FX  # noqa: E402
@@ -54,23 +66,33 @@ def base_of(symbol):
 
 
 def production_universe():
-    """生产股票池白名单 = `universe_hl.db.symbols.base_asset` 集合
+    """生产股票池白名单 = 选股域 `symbols.base_asset` 集合 (**现役真源**)
 
-    这是**权威口径**（生产实际在评估/交易的股票永续名单，95 只）。
-    读不到时返回 None → 调用方回退到黑名单（并在 stderr 提示）。
+    这是**权威口径**（生产实际在评估/交易的股票永续名单）。
+
+    [2026-09-21 真源切换] 旧源 `quant/data/universe_hl.db` 已随 Python 时代退役
+    (登记见 `quant/data/README.md`「历史退役·勿复活」) → 白名单一直读不到,
+    本函数恒返 None, 调用方静默回退黑名单, R09 探针因此长红。
+    现役真源 = **`quant/universe/universe.db`** (周二轮换盖章的那份), 实测
+    119 行全为 `XYZ-` 前缀 stock perp、零加密/meme; 现役 64 只池 100% ⊆ 该白名单
+    → **本次切换不改变任何标的池, 只是让白名单重新可用** (零口径风险)。
+    读不到时仍返回 None → 调用方回退黑名单 (并在 stderr 提示)。
     """
-    p = _QUANT_DIR / "data" / "universe_hl.db"
-    if not p.exists():
-        return None
-    try:
-        c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+    for p in (_QUANT_DIR / "universe" / "universe.db",    # 现役: 选股域盖章库
+              _QUANT_DIR / "data" / "universe_hl.db"):    # 兼容: 退役旧库 (若被恢复)
+        if not p.exists():
+            continue
         try:
-            out = {str(r[0]) for r in c.execute("SELECT base_asset FROM symbols")}
-            return out or None
-        finally:
-            c.close()
-    except Exception:                                              # noqa: BLE001
-        return None
+            c = sqlite3.connect(f"file:{p}?mode=ro", uri=True)
+            try:
+                out = {str(r[0]) for r in c.execute("SELECT base_asset FROM symbols")}
+                if out:
+                    return out
+            finally:
+                c.close()
+        except Exception:                                    # noqa: BLE001
+            continue
+    return None
 
 
 def list_symbols(db_file, min_bars):
@@ -108,7 +130,7 @@ def list_symbols(db_file, min_bars):
         if wl:
             syms = [s for s in syms if base_of(s) in wl]
         else:
-            print("[WARN] 生产股票池白名单不可读 (universe_hl.db), "
+            print("[WARN] 生产股票池白名单不可读 (universe/universe.db 与旧 universe_hl.db 均不可用), "
                   "本次回退黑名单口径", file=sys.stderr)
     return syms
 

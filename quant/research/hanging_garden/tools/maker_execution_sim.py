@@ -36,12 +36,24 @@ import numpy as np
 import pandas as pd
 
 _HERE = Path(__file__).resolve().parent            # quant/research/hanging_garden
-_RESEARCH = _HERE.parent                           # quant/research (公共层)
-_QUANT_DIR = _HERE.parents[1]                      # quant
+_RESEARCH = _HERE.parents[1]                           # quant/research (公共层)
+_QUANT_DIR = _HERE.parents[2]                      # quant
 for p in [str(_QUANT_DIR), str(_RESEARCH), str(_HERE)]:
     if p in sys.path:
         sys.path.remove(p)
     sys.path.insert(0, p)
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
 
 from factor_lab import find_available_db, load_universe_data, extract_factor_series
 from regime_profiler import load_symbols

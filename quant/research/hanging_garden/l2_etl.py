@@ -45,10 +45,12 @@ SRC = _HERE / "data" / "l2_market"
 NORM = _HERE / "data" / ".l2_norm"
 DST = _HERE / "data" / "l2_clean"
 
-_EXPECT_TOTAL = 2_171_457          # clean_l2.py 实测 (python 逐行计数)
+_EXPECT_TOTAL = 3_035_114          # clean_l2.py 实测 (python 逐行计数)
 # 变更史:
 #   2026-09-16  1,635,896 → 1,646,904  hft_l2/ 并入 (20 个更完整的 _12 + 20 个 _13)
 #   2026-09-18  1,646,904 → 2,171,457  L2 拉到 09-18 06:00 (1,640 → 2,460 分片)
+#   2026-09-21  2,171,457 → 3,035,114  全量镜像拉到 09-21 10:00 (2,460 → 3,980 分片 / 20 标的 × 199)
+#              同时把 ORCL 游离单片 (75 行) 移出面板至 data/_stray/, 不计入真值
 # 注意: 这个常量是**会动的** —— 每次从云端拉新数据后都要重跑并更新,
 #       否则 verify 必然报 ❌。它是「与 python 逐行真值一致」的断言, 不是固定基线。
 
@@ -69,6 +71,10 @@ SELECT
     asks[5][1] AS ask5_px, asks[5][2] AS ask5_sz,
     list_sum([bids[i][2] FOR i IN [1, 2, 3, 4, 5]]) AS bid_depth,
     list_sum([asks[i][2] FOR i IN [1, 2, 3, 4, 5]]) AS ask_depth,
+    -- ★ 原始档位深度 (采集器 5→20 档切换于 2026-09-21, 见 L2_DATA_DICT 档位断点表)
+    --   上面 bid/ask 1~5 只保 Top5, 不加这两列则「深档 era」在下游完全不可见
+    len(bids)                                       AS n_bids,
+    len(asks)                                       AS n_asks,
     CASE
         WHEN list_sum([bids[i][2] FOR i IN [1, 2, 3, 4, 5]])
            + list_sum([asks[i][2] FOR i IN [1, 2, 3, 4, 5]]) > 0
@@ -79,8 +85,12 @@ SELECT
         ELSE NULL
     END                                             AS obi,
     (bids[1][2] <= 0 OR asks[1][2] <= 0)            AS flag_zero_size,
+    -- ★ 来源代次追溯: A 代分片 (2026-09-13 早批, 仅 8 键) 无这三字段 → 自动 NULL
+    --   不带出来则三代 schema 在 Parquet 层完全不可见, 无法区分采集器代次
+    venue, data_kind, feed,
+    event_time, recv_time_ms, request_time_ms,
     regexp_extract(filename, '[^/]+$')              AS source_shard
-FROM read_json_auto('{pattern}', filename = true)
+FROM read_json_auto('{pattern}', filename = true, union_by_name = true)
 """
 
 

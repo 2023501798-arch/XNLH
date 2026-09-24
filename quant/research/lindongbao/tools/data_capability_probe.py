@@ -18,14 +18,26 @@
   - ✅ `alpha_os.db` 有 `ohlcv_1d` / `ohlcv_us_1d` → 低换手（日线）战线可用
 
 用法:
-  python quant/research/lindongbao/data_capability_probe.py
+  python quant/research/lindongbao/tools/data_capability_probe.py
 """
 import sqlite3
 import sys
 from pathlib import Path
 
 _HERE = Path(__file__).resolve().parent
-_QUANT = _HERE.parents[1]
+# ── research 结构层垫片 (2026-09-21 分层搬迁注入): 跨目录兄弟模块裸名可解析 ──
+import pathlib as _pl
+_RSEARCH = _pl.Path(__file__).resolve().parent
+while _RSEARCH.name != "research" and _RSEARCH != _RSEARCH.parent:
+    _RSEARCH = _RSEARCH.parent
+for _sub in ("", "lindongbao", "hanging_garden", "lindongbao/tools", "lindongbao/studies",
+             "hanging_garden/tools", "hanging_garden/studies"):
+    _cand = (_RSEARCH / _sub) if _sub else _RSEARCH
+    _sp = str(_cand)
+    if _cand.is_dir() and _sp not in sys.path:
+        sys.path.insert(0, _sp)
+# ── 垫片结束 ──
+_QUANT = _HERE.parents[2]
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 

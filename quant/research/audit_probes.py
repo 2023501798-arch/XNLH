@@ -3,13 +3,18 @@
 """
 投研实验室 · 契约审计探针 (audit_probes) —— T-56 / R01~R07 回归护栏
 =====================================================================
-12 个探针, 覆盖 8 处修复 (R01~R08) + 2 项输出契约 + 1 项模块冒烟。
+14 个探针, 覆盖 T-56 的 R01~R10 修复 + 2 项输出契约 (CT1) + 1 项模块冒烟 (SM1)。
 大部分使用**合成数据**, 不依赖真实行情库 (毫秒时间戳探针用临时 sqlite 库;
 池子纯净探针只做 symbol 列表查询, 不加载行情)。
 
 用法:
   python quant/research/audit_probes.py
-退出码 0 = 12/12 全绿
+退出码 0 = 14/14 全绿
+
+[2026-09-21 R08/R09 判据重写] 双库已合并为同一物理文件、`XYZ-` 前缀命名已退役、
+  白名单源 `universe_hl.db` 已退役 → 两条探针长红。现改接**现役白名单真源**
+  `quant/universe/universe.db` 并重写判据 (见各探针 docstring)。
+  实测切换后现役 64 只池 100% ⊆ 白名单 → **无口径变更**, 仅恢复可判定性。
 
 背景: `quant/docs/TASK_BOARD.md` T-56 —— 投研实验室统计与数据契约治理。
       R01~R07 修完后, 本脚本作为**防回归**门禁; 任何一处被改回旧写法, 对应对探针即红。
@@ -28,7 +33,10 @@ _HERE = Path(__file__).resolve().parent            # quant/research
 _QUANT_DIR = _HERE.parent                          # quant
 _LDB = _HERE / "lindongbao"
 _GARDEN = _HERE / "hanging_garden"
-for _p in [str(_QUANT_DIR), str(_HERE), str(_LDB), str(_GARDEN)]:
+# 2026-09-21 结构分层: 被探针引用的模块现分布于 tools/ 与 studies/ 子目录
+_SUBDIRS = [_HERE, _LDB, _GARDEN, _LDB / "tools", _LDB / "studies",
+            _GARDEN / "tools", _GARDEN / "studies"]
+for _p in [str(_QUANT_DIR)] + [str(x) for x in reversed(_SUBDIRS)]:
     if _p in sys.path:
         sys.path.remove(_p)
     sys.path.insert(0, _p)
@@ -288,14 +296,40 @@ def _p_ct1():
     assert bt["dev"].between(0, 0.5).all(), "dev 超出 [0, 0.5]"
 
 
-@probe("R08", "标的池纯净: 不装载加密/meme 永续 (load_data_auto)")
+@probe("R08", "标的池纯净: 装载结果 ⊆ 生产白名单, 无加密/meme (load_data_auto)")
 def _p_r08():
-    syms = list_symbols(str(_QUANT_DIR / "data" / "hyperliquid_1h.db"), 2000)
-    assert syms, "HL 池为空"
-    bad = [s for s in syms if not s.startswith("XYZ-")]
-    assert not bad, f"混入非股票标的 {len(bad)} 只: {bad[:8]}"
-    junk = JUNK_PROBE & {s.replace("XYZ-", "") for s in syms}
+    """[2026-09-21 判据重写] 旧判据用 `XYZ-` 前缀识别"股票永续"。
+
+    该前缀是 HL 库旧命名时代的产物 —— 现役库标的名已改裸码 (`GOOGL`/`SAMSUNG`),
+    108 只里 `XYZ-` 前缀 **0 只**, 于是旧判据把**干净池整个误判成污染** (长红 64 只)。
+    现役等效判据 = 装载结果必须是生产白名单的子集 (白名单本身由 R09 守)。
+    仍能拦住原回归: 一旦装载退回"全库", BTC/ADA 等会立刻落进 `not in wl`。
+    """
+    wl = production_universe()
+    assert wl, "生产白名单不可读 → 本探针无法判定 (见 R09)"
+    syms = list_symbols(str(_QUANT_DIR / "data" / "alpha_os.db"), 2000)
+    assert syms, "标的池为空"
+    bad = [s for s in syms if base_of(s) not in wl]
+    assert not bad, f"装载了 {len(bad)} 只不在生产白名单的标的 (疑退回全库): {bad[:8]}"
+    junk = JUNK_PROBE & {base_of(s) for s in syms}
     assert not junk, f"池内仍含加密/meme: {sorted(junk)}"
+
+
+@probe("R09", "生产白名单源本身可用且干净 (现役 universe/universe.db)")
+def _p_r09():
+    wl = production_universe()
+    assert wl, ("生产白名单不可读 —— 现役源 quant/universe/universe.db 与退役的 "
+                "quant/data/universe_hl.db 都打不开")
+    assert len(wl) >= 100, f"白名单覆盖度异常 ({len(wl)} 只, 现役应 ~119): 疑读错表/库"
+    crypto = wl & {"BTC", "ETH", "SOL", "DOGE", "ADA", "BNB", "XRP"}
+    assert not crypto, f"白名单本身混入主流币: {sorted(crypto)}"
+    meme = wl & {"BTW", "TUT", "VELVET", "AKE", "BEAT", "PAYP",
+                 "1000RATS", "ANTHROPIC", "CYS"}
+    assert not meme, f"白名单本身混入山寨/meme: {sorted(meme)}"
+    syms = list_symbols(str(_QUANT_DIR / "data" / "alpha_os.db"), 2000)
+    junk = set(syms) & {"BTW", "TUT", "VELVET", "AKE", "BEAT", "PAYP",
+                        "1000RATS", "ANTHROPIC", "CYS"}
+    assert not junk, f"alpha_os 池内仍有山寨/meme: {sorted(junk)}"
 
 
 @probe("R10", "cap 选极值不偏向多头 (对称秩尺度)")
@@ -320,17 +354,8 @@ def _p_r10():
         f"cap=1 系统性偏向单边 (做多占比 {long_share:.1%}) —— 秩尺度不对称"
 
 
-@probe("R09", "alpha_os 池走生产白名单 (不再靠弱黑名单)")
-def _p_r09():
-    wl = production_universe()
-    assert wl, "生产白名单不可读 (universe_hl.db.symbols.base_asset)"
-    syms = list_symbols(str(_QUANT_DIR / "data" / "alpha_os.db"), 2000)
-    assert syms, "alpha_os 池为空"
-    bad = [s for s in syms if base_of(s) not in wl]
-    assert not bad, f"池内 {len(bad)} 只不在生产白名单: {bad[:8]}"
-    junk = set(syms) & {"BTW", "TUT", "VELVET", "AKE", "BEAT", "PAYP",
-                        "1000RATS", "ANTHROPIC", "CYS"}
-    assert not junk, f"alpha_os 池内仍有山寨/meme: {sorted(junk)}"
+# 注: 旧 R09 (`alpha_os 池走生产白名单`) 已并入上方新 R08/R09 ——
+#     它的两条断言 (池 ⊆ 白名单 / 池内无山寨 meme) 均在新探针中保留, 不再重复注册。
 
 
 @probe("SM1", "投研模块导入冒烟 (含跨目录依赖)")
