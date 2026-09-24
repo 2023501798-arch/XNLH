@@ -334,3 +334,23 @@ func TestGetL2Book(t *testing.T) {
 		t.Errorf("期望 500 报错，得到: %v", errErr)
 	}
 }
+
+func TestDetectProxyAndClient(t *testing.T) {
+	// 1. 测试显式代理传入
+	c1 := NewClientWithProxy("socks5://127.0.0.1:10808")
+	if c1 == nil || c1.httpClient == nil {
+		t.Fatal("NewClientWithProxy 创建失败")
+	}
+
+	// 2. 测试空代理 (走环境变量兜底)
+	c2 := NewClientWithProxy("")
+	if c2 == nil || c2.httpClient == nil {
+		t.Fatal("NewClientWithProxy(\"\") 创建失败")
+	}
+
+	// 3. 测试默认客户端 (自动探测)
+	c3 := NewClient()
+	if c3 == nil || c3.httpClient == nil {
+		t.Fatal("NewClient 创建失败")
+	}
+}

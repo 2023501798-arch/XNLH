@@ -31,6 +31,9 @@ func TestRunApp_Help(t *testing.T) {
 		if !strings.Contains(stdout.String(), "diff") {
 			t.Errorf("runApp %s 帮助信息中未包含 diff 子命令", cmd)
 		}
+		if !strings.Contains(stdout.String(), "breadth") {
+			t.Errorf("runApp %s 帮助信息中未包含 breadth 子命令", cmd)
+		}
 		if !strings.Contains(stdout.String(), "serve") {
 			t.Errorf("runApp %s 帮助信息中未包含 serve 子命令", cmd)
 		}

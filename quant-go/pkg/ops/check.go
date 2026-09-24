@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -13,24 +14,43 @@ import (
 
 // CheckItem 检查单项
 type CheckItem struct {
-	Level       string `json:"level"` // "OK", "WARN", "CRIT"
-	Category    string `json:"category"`
-	Name        string `json:"name"`
-	Detail      string `json:"detail"`
+	Level    string `json:"level"` // "OK", "WARN", "CRIT"
+	Category string `json:"category"`
+	Name     string `json:"name"`
+	Detail   string `json:"detail"`
 }
 
 // CheckReport 完整健康检查报告
 type CheckReport struct {
-	Timestamp   string      `json:"timestamp"`
-	DurationMs  int64       `json:"duration_ms"`
-	DBPath      string      `json:"db_path"`
-	Passed      bool        `json:"passed"`
-	Items       []CheckItem `json:"items"`
-	TableStats  map[string]int64 `json:"table_stats"`
+	Timestamp  string           `json:"timestamp"`
+	DurationMs int64            `json:"duration_ms"`
+	Target     string           `json:"target"`
+	Passed     bool             `json:"passed"`
+	Items      []CheckItem      `json:"items"`
+	TableStats map[string]int64 `json:"table_stats,omitempty"`
 }
 
-// RunCheck 极速本地 DB 与状态健康核验 (替代 healthcheck.py)
+// CheckOptions 检查参数选项
+type CheckOptions struct {
+	Strict bool
+	JSON   bool
+	Remote bool
+}
+
+// RunCheck 极速本地 DB 与状态健康核验 (兼容旧签名)
 func RunCheck(cfg *config.Config, strict bool, asJSON bool) (int, error) {
+	return RunCheckWithOptions(cfg, CheckOptions{Strict: strict, JSON: asJSON})
+}
+
+// RunCheckWithOptions 支持本地与云端远程体检
+func RunCheckWithOptions(cfg *config.Config, opts CheckOptions) (int, error) {
+	if opts.Remote {
+		return runRemoteCheck(cfg, opts)
+	}
+	return runLocalCheck(cfg, opts)
+}
+
+func runLocalCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 	start := time.Now()
 
 	database, err := db.OpenReadOnly(cfg.TradingDBPath)
@@ -173,48 +193,269 @@ func RunCheck(cfg *config.Config, strict bool, asJSON bool) (int, error) {
 	report := CheckReport{
 		Timestamp:  time.Now().UTC().Format(time.RFC3339),
 		DurationMs: duration,
-		DBPath:     cfg.TradingDBPath,
+		Target:     "本地快照 (" + cfg.TradingDBPath + ")",
 		Passed:     !hasCrit,
 		Items:      items,
 		TableStats: stats,
 	}
 
-	if asJSON {
+	if opts.JSON {
 		b, _ := json.MarshalIndent(report, "", "  ")
 		fmt.Println(string(b))
-		if hasCrit && strict {
+		if hasCrit && opts.Strict {
 			return 1, nil
 		}
 		return 0, nil
 	}
 
-	printCheckReport(report)
+	printCheckReport(report, "本地状态体检")
 
-	if hasCrit && strict {
+	if hasCrit && opts.Strict {
 		return 1, nil
 	}
 	return 0, nil
 }
 
-func printCheckReport(r CheckReport) {
-	fmt.Printf("\n=== XNLH 本地状态体检 (耗时: %d ms) ===\n", r.DurationMs)
-	fmt.Printf("数据库: %s\n\n", r.DBPath)
+func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {
+	start := time.Now()
+
+	runner := NewSSHRunner()
+	if !runner.PickProxy() {
+		return 2, fmt.Errorf("SSH 代理探测失败")
+	}
+
+	remoteScript := `
+REAL=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
+DASH=$(systemctl is-active xnlh-dashboard.service 2>/dev/null || echo "inactive")
+MKT=$(systemctl is-active xnlh-market-collector.service 2>/dev/null || echo "inactive")
+
+DB="/opt/xnlh/data/trading_log.db"
+TRADES=0; EQUITY=0; SNAPS=0; SIGNALS=0; BREAKER=0; REASON=""; EQ_ROW=""; BREADTH=""
+if [ -f "$DB" ]; then
+    TRADES=$(sqlite3 "$DB" "SELECT count(*) FROM trades;" 2>/dev/null || echo 0)
+    EQUITY=$(sqlite3 "$DB" "SELECT count(*) FROM equity;" 2>/dev/null || echo 0)
+    SNAPS=$(sqlite3 "$DB" "SELECT count(*) FROM position_snapshots;" 2>/dev/null || echo 0)
+    SIGNALS=$(sqlite3 "$DB" "SELECT count(*) FROM signals;" 2>/dev/null || echo 0)
+    BREAKER=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null || echo 0)
+    REASON=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_reason';" 2>/dev/null || echo "")
+    EQ_ROW=$(sqlite3 "$DB" "SELECT ts, equity, positions FROM equity ORDER BY rowid DESC LIMIT 1;" 2>/dev/null || echo "")
+    BREADTH=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='breadth_gate_state';" 2>/dev/null || echo "")
+fi
+
+UNIV_DB="/opt/xnlh/quant/universe/universe.db"
+POOL=""
+if [ -f "$UNIV_DB" ]; then
+    POOL=$(sqlite3 "$UNIV_DB" "SELECT group_concat(symbol, ',') FROM (SELECT symbol FROM pool_symbols WHERE is_active=1 ORDER BY symbol);" 2>/dev/null || echo "")
+fi
+
+echo "SVC_REAL:$REAL"
+echo "SVC_DASH:$DASH"
+echo "SVC_MKT:$MKT"
+echo "TBL_TRADES:$TRADES"
+echo "TBL_EQUITY:$EQUITY"
+echo "TBL_SNAPS:$SNAPS"
+echo "TBL_SIGNALS:$SIGNALS"
+echo "BREAKER:$BREAKER"
+echo "REASON:$REASON"
+echo "EQ_ROW:$EQ_ROW"
+echo "BREADTH_STATE:$BREADTH"
+echo "ACTIVE_POOL:$POOL"
+`
+	out, err := runner.RunSSH(remoteScript)
+	if err != nil {
+		return 1, fmt.Errorf("云端状态探针执行失败: %w", err)
+	}
+
+	lines := strings.Split(out, "\n")
+	res := make(map[string]string)
+	for _, l := range lines {
+		l = strings.TrimSpace(l)
+		parts := strings.SplitN(l, ":", 2)
+		if len(parts) == 2 {
+			res[parts[0]] = parts[1]
+		}
+	}
+
+	var items []CheckItem
+
+	// 1. 服务存活检查
+	svcs := []struct {
+		key  string
+		name string
+		desc string
+	}{
+		{"SVC_REAL", "xnlh-real", "纯 Rust 实盘撮合引擎"},
+		{"SVC_DASH", "xnlh-dash", "Web 监控面板"},
+		{"SVC_MKT", "xnlh-market", "行情高频采集服务"},
+	}
+
+	for _, s := range svcs {
+		state := res[s.key]
+		if state == "active" {
+			items = append(items, CheckItem{
+				Level:    "OK",
+				Category: "SVC",
+				Name:     "服务 " + s.name,
+				Detail:   fmt.Sprintf("active (%s)", s.desc),
+			})
+		} else {
+			items = append(items, CheckItem{
+				Level:    "CRIT",
+				Category: "SVC",
+				Name:     "服务 " + s.name,
+				Detail:   fmt.Sprintf("%s (非活跃! %s)", state, s.desc),
+			})
+		}
+	}
+
+	// 2. 核心表行数
+	items = append(items, CheckItem{
+		Level:    "OK",
+		Category: "DB",
+		Name:     "核心表完整性",
+		Detail: fmt.Sprintf("trades: %s | equity: %s | snaps: %s | signals: %s",
+			res["TBL_TRADES"], res["TBL_EQUITY"], res["TBL_SNAPS"], res["TBL_SIGNALS"]),
+	})
+
+	// 3. 断路器
+	if res["BREAKER"] == "1" {
+		items = append(items, CheckItem{
+			Level:    "CRIT",
+			Category: "RISK",
+			Name:     "风控断路器",
+			Detail:   "已熔断: " + res["REASON"],
+		})
+	} else {
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "RISK",
+			Name:     "风控断路器",
+			Detail:   "正常 (未熔断)",
+		})
+	}
+
+	// 4. Equity 权益新鲜度
+	eqRow := res["EQ_ROW"]
+	if eqRow != "" {
+		parts := strings.Split(eqRow, "|")
+		if len(parts) >= 3 {
+			tsStr := parts[0]
+			eqVal, _ := strconv.ParseFloat(parts[1], 64)
+			posCount, _ := strconv.Atoi(parts[2])
+
+			detail := fmt.Sprintf("权益: $%.2f | 持仓: %d | 时间: %s", eqVal, posCount, tsStr)
+			tParsed, pErr := db.ParseDBTime(tsStr)
+			if pErr == nil {
+				diff := time.Since(tParsed).Minutes()
+				if diff > 15 {
+					items = append(items, CheckItem{
+						Level:    "WARN",
+						Category: "STATE",
+						Name:     "Equity 新鲜度",
+						Detail:   fmt.Sprintf("%s (已停更 %.1f 分钟)", detail, diff),
+					})
+				} else {
+					items = append(items, CheckItem{
+						Level:    "OK",
+						Category: "STATE",
+						Name:     "Equity 新鲜度",
+						Detail:   fmt.Sprintf("%s (%.1f 分钟前更新)", detail, diff),
+					})
+				}
+			} else {
+				items = append(items, CheckItem{Level: "OK", Category: "STATE", Name: "Equity 记录", Detail: detail})
+			}
+		}
+	} else {
+		items = append(items, CheckItem{Level: "WARN", Category: "STATE", Name: "Equity 记录", Detail: "云端未查得权益记录"})
+	}
+
+	// 5. 面包度门禁
+	breadthJSON := res["BREADTH_STATE"]
+	if breadthJSON != "" {
+		var bp BreadthGatePayload
+		if err := json.Unmarshal([]byte(breadthJSON), &bp); err == nil {
+			stateTag := "【OFF】"
+			level := "OK"
+			if strings.ToUpper(bp.State) == "ON" {
+				stateTag = "【ON】"
+				level = "WARN"
+			}
+			items = append(items, CheckItem{
+				Level:    level,
+				Category: "GATE",
+				Name:     "面包度门禁",
+				Detail:   fmt.Sprintf("%s (B_now=%.1f%%, 7D高点=%.1f%%, 状态=%s)", stateTag, bp.BNow*100, bp.BRef7d*100, bp.State),
+			})
+		}
+	}
+
+	// 6. 活跃资产池
+	pool := res["ACTIVE_POOL"]
+	if pool != "" {
+		symCount := len(strings.Split(pool, ","))
+		items = append(items, CheckItem{
+			Level:    "OK",
+			Category: "POOL",
+			Name:     "活跃资产池",
+			Detail:   fmt.Sprintf("%s (%d 标的在位)", pool, symCount),
+		})
+	}
+
+	duration := time.Since(start).Milliseconds()
+
+	hasCrit := false
+	for _, it := range items {
+		if it.Level == "CRIT" {
+			hasCrit = true
+			break
+		}
+	}
+
+	report := CheckReport{
+		Timestamp:  time.Now().UTC().Format(time.RFC3339),
+		DurationMs: duration,
+		Target:     "云端生产机 (admin@8.219.7.110:2222)",
+		Passed:     !hasCrit,
+		Items:      items,
+	}
+
+	if opts.JSON {
+		b, _ := json.MarshalIndent(report, "", "  ")
+		fmt.Println(string(b))
+		if hasCrit && opts.Strict {
+			return 1, nil
+		}
+		return 0, nil
+	}
+
+	printCheckReport(report, "云端生产机状态体检")
+
+	if hasCrit && opts.Strict {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+func printCheckReport(r CheckReport, title string) {
+	fmt.Printf("\n=== XNLH %s (耗时: %d ms) ===\n", title, r.DurationMs)
+	fmt.Printf("检查目标: %s\n\n", r.Target)
 
 	for _, it := range r.Items {
 		switch it.Level {
 		case "OK":
-			fmt.Printf("  [OK]   %-14s %s\n", it.Name, it.Detail)
+			fmt.Printf("  \033[32m[OK]\033[0m   %-18s %s\n", it.Name, it.Detail)
 		case "WARN":
-			fmt.Printf("  [WARN] %-14s %s\n", it.Name, it.Detail)
+			fmt.Printf("  \033[33m[WARN]\033[0m %-18s %s\n", it.Name, it.Detail)
 		case "CRIT":
-			fmt.Printf("  [CRIT] %-14s %s\n", it.Name, it.Detail)
+			fmt.Printf("  \033[31m[CRIT]\033[0m %-18s %s\n", it.Name, it.Detail)
 		}
 	}
 
 	fmt.Println()
 	if r.Passed {
-		fmt.Printf("体检结论: [通过] 0 致命项 (耗时 %d ms)\n\n", r.DurationMs)
+		fmt.Printf("体检结论: \033[32m[通过]\033[0m 0 致命项 (耗时 %d ms)\n\n", r.DurationMs)
 	} else {
-		fmt.Fprintf(os.Stderr, "体检结论: [警告/异常] 存在 CRIT 致命项！(耗时 %d ms)\n\n", r.DurationMs)
+		fmt.Fprintf(os.Stderr, "体检结论: \033[31m[警告/异常]\033[0m 存在 CRIT 致命项！(耗时 %d ms)\n\n", r.DurationMs)
 	}
 }

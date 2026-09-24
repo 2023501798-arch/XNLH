@@ -56,6 +56,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runStatusCmd(cmdArgs, stdout, stderr)
 	case "diff":
 		return runDiffCmd(cmdArgs, stdout, stderr)
+	case "breadth":
+		return runBreadthCmd(cmdArgs, stdout, stderr)
 	case "serve":
 		return runServeCmd(cmdArgs, stdout, stderr)
 	case "version", "-v", "--version":
@@ -79,9 +81,13 @@ func printUsage(w io.Writer) {
 
 子命令:
   check               极速本地与状态体检 (替代 healthcheck.py, < 30ms)
+    --remote, --cloud 执行云端生产机远程深度体检 (涵盖服务/断路器/时效, < 500ms)
     --strict          存在 CRIT 致命项时以退出码 1 退出
     --json            以 JSON 格式输出完整体检报告
-  account             全 DEX 链上资产与持仓审计 (替代 audit_hl_account.py, 零私钥, < 200ms)
+  breadth             面包度见顶拐点门禁即时核验 (< 10ms, 替代 check_breadth.py)
+    --remote, --cloud 直接读取云端生产库最新状态
+    --json            以 JSON 格式输出门禁状态
+  account             全 DEX 链上资产与持仓审计 (替代 audit_hl_account.py, 零私钥, 自适应代理)
     --account <ADDR>  指定/覆盖 Master 钱包公钥地址 (0x...)
     --json            以 JSON 格式输出资产概览
   probe               单标的机动秒级穿透探针 (查本地键值 + 链上仓位/挂单, < 150ms)
@@ -139,6 +145,8 @@ func runCheckCmd(args []string, stdout, stderr io.Writer) int {
 	fs.SetOutput(stderr)
 	strict := fs.Bool("strict", false, "遇到致命异常时退出码非零")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
+	remote := fs.Bool("remote", false, "执行云端生产机远程深度体检")
+	cloud := fs.Bool("cloud", false, "别名：执行云端生产机远程深度体检")
 	if err := fs.Parse(args); err != nil {
 		return 1
 	}
@@ -149,9 +157,40 @@ func runCheckCmd(args []string, stdout, stderr io.Writer) int {
 		return 1
 	}
 
-	exitCode, err := ops.RunCheck(cfg, *strict, *asJSON)
+	exitCode, err := ops.RunCheckWithOptions(cfg, ops.CheckOptions{
+		Strict: *strict,
+		JSON:   *asJSON,
+		Remote: *remote || *cloud,
+	})
 	if err != nil {
 		fmt.Fprintf(stderr, "体检执行异常: %v\n", err)
+		return 1
+	}
+	return exitCode
+}
+
+func runBreadthCmd(args []string, stdout, stderr io.Writer) int {
+	fs := flag.NewFlagSet("breadth", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	remote := fs.Bool("remote", false, "通过 SSH 直接查询云端生产数据库")
+	cloud := fs.Bool("cloud", false, "别名：直接查询云端生产数据库")
+	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
+	if err := fs.Parse(args); err != nil {
+		return 1
+	}
+
+	cfg, err := config.LoadConfig()
+	if err != nil {
+		fmt.Fprintf(stderr, "配置加载失败: %v\n", err)
+		return 1
+	}
+
+	exitCode, err := ops.RunBreadth(cfg, ops.BreadthOptions{
+		Remote: *remote || *cloud,
+		JSON:   *asJSON,
+	})
+	if err != nil {
+		fmt.Fprintf(stderr, "面包度查询失败: %v\n", err)
 		return 1
 	}
 	return exitCode

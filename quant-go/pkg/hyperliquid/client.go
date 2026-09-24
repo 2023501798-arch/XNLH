@@ -6,7 +6,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
+	"net/url"
+	"os"
 	"strconv"
 	"strings"
 	"sync"
@@ -26,11 +29,60 @@ type Client struct {
 	baseURL    string
 }
 
-// NewClient 创建只读客户端 (3秒超时)
+// DetectProxy 探测可用的代理设置（环境变量优先，其次快速探测本地 10808 / 7897 端口）
+func DetectProxy() string {
+	for _, env := range []string{"HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy", "HTTP_PROXY", "http_proxy"} {
+		if val := strings.TrimSpace(os.Getenv(env)); val != "" {
+			return val
+		}
+	}
+
+	cands := []struct {
+		url  string
+		host string
+	}{
+		{"socks5://127.0.0.1:10808", "127.0.0.1:10808"},
+		{"http://127.0.0.1:7897", "127.0.0.1:7897"},
+		{"http://127.0.0.1:10808", "127.0.0.1:10808"},
+	}
+
+	for _, cand := range cands {
+		conn, err := net.DialTimeout("tcp", cand.host, 50*time.Millisecond)
+		if err == nil {
+			_ = conn.Close()
+			return cand.url
+		}
+	}
+	return ""
+}
+
+// NewClient 创建只读客户端 (自适应代理探测, 6秒超时)
 func NewClient() *Client {
+	return NewClientWithProxy(DetectProxy())
+}
+
+// NewClientWithProxy 创建指定代理的只读客户端
+func NewClientWithProxy(proxyStr string) *Client {
+	transport := &http.Transport{
+		MaxIdleConns:        20,
+		MaxIdleConnsPerHost: 10,
+		IdleConnTimeout:     30 * time.Second,
+	}
+
+	if proxyStr != "" {
+		if u, err := url.Parse(proxyStr); err == nil {
+			transport.Proxy = http.ProxyURL(u)
+		} else {
+			transport.Proxy = http.ProxyFromEnvironment
+		}
+	} else {
+		transport.Proxy = http.ProxyFromEnvironment
+	}
+
 	return &Client{
 		httpClient: &http.Client{
-			Timeout: 4 * time.Second,
+			Transport: transport,
+			Timeout:   6 * time.Second,
 		},
 		baseURL: APIBaseURL,
 	}
