@@ -1,7 +1,7 @@
 """
 Code Check — 一键代码检验门禁 (git 前必跑)
 ============================================
-聚合十道检查, 任一失败退出码非零:
+聚合十三道检查, 任一失败退出码非零:
   1. BLIND       v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
   2. DATA        四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
   3. SYNTAX      全活跃 Python 文件 ast.parse
@@ -11,7 +11,10 @@ Code Check — 一键代码检验门禁 (git 前必跑)
   7. PARITY_CONTRACT 跨模块契约审计 (T-15)
   8. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
   9. RUST_PARITY Python vs Rust 双引擎逐笔物理同源对账 compare_rust_py.py
-  10. OPS_PARITY Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py
+  10. RUST_CONTRACT 实盘域与回测域契约审计
+  11. OPS_PARITY Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py
+  12. GO         vet / test / build 全通 (Go 1.22 原生构建)
+  13. DOCS_AUDIT 文档与代码同源防腐门禁 (幽灵文件/过时实体/硬编码动态池)
 """
 import ast
 import os
@@ -260,6 +263,59 @@ def check_go():
     record('GO', True, 'vet / test / build 全通 (Go 1.22 原生构建)')
 
 
+def check_docs_audit():
+    """DOCS_AUDIT: 文档与代码同源防腐门禁。
+    机械检测文档脱节，彻底解放人脑记忆:
+      1. 扫描各包 README.md 目录树与模块表，断言引用的本包 .py 物理存在 (杜绝幽灵文件)
+      2. 扫描活跃生产链路 docstring，禁止残留已淘汰的 Binance 股票永续描述
+      3. 扫描模块文档，禁止静态硬编码动态轮换池标的 (防止时间流逝自动腐化)
+    """
+    import re
+    problems = []
+    for dirpath, dirs, files in os.walk(QUANT):
+        dirs[:] = [d for d in dirs if d not in ('archive', '.pytest_cache', '__pycache__', 'research')]
+        if 'README.md' in files:
+            readme_path = os.path.join(dirpath, 'README.md')
+            rel_readme = os.path.relpath(readme_path, QUANT)
+            try:
+                with open(readme_path, encoding='utf-8') as f:
+                    content = f.read()
+            except Exception as e:
+                problems.append(f"{rel_readme}: 读取失败 ({e})")
+                continue
+
+            # 目录树: [├└]── xxx.py
+            for m in re.finditer(r'[├└]──\s+([a-zA-Z0-9_]+\.py)', content):
+                py_file = m.group(1)
+                target = os.path.join(dirpath, py_file)
+                if not os.path.exists(target):
+                    problems.append(f"{rel_readme}: 树形目录引用了不存在的 {py_file}")
+
+            # 表格模块列: | **`xxx.py`** | 或 | `xxx.py` |
+            for m in re.finditer(r'\|\s*\*{0,2}`([a-zA-Z0-9_/.]+\.py)`\*{0,2}\s*\|', content):
+                py_file = m.group(1)
+                if py_file.startswith(('quant/', './quant/')):
+                    target = os.path.join(ROOT, py_file.lstrip('./'))
+                else:
+                    target = os.path.join(dirpath, py_file)
+                if not os.path.exists(target):
+                    problems.append(f"{rel_readme}: 模块表引用了不存在的 {py_file}")
+
+            # 静态文档去动态化: 严禁在 README 中硬编码现役池
+            if re.search(r'现役池[:\s]+.*(ARM|MRVL|KORU|NBIS|SAMSUNG|SNDK)', content):
+                problems.append(f"{rel_readme}: 硬编码了动态现役池标的 (易腐化)")
+
+    # 生产入口 docstring 扫描
+    rd_path = os.path.join(QUANT, 'universe', 'run_daily.py')
+    if os.path.exists(rd_path):
+        with open(rd_path, encoding='utf-8') as f:
+            if 'Binance 股票永续' in f.read():
+                problems.append("universe/run_daily.py: 残留 Binance 股票永续 过时架构描述")
+
+    ok = len(problems) == 0
+    record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README 与代码 100% 同源无幽灵引用')
+
+
 if __name__ == '__main__':
     print('=' * 70)
     print('  XNLH Code Check — 一键检验门禁')
@@ -276,9 +332,11 @@ if __name__ == '__main__':
     check_rust_contract()
     check_ops_parity()
     check_go()
+    check_docs_audit()
     print('=' * 70)
     failed = [n for n, ok, _ in RESULTS if not ok]
     print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"
           + (f"  FAILED: {failed}" if failed else ""))
     sys.exit(1 if failed else 0)
+
 

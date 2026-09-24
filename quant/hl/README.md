@@ -48,14 +48,16 @@ quant/hl/
 ├── README.md             ← 本手册: 架构哲学、安全规程与接口规范
 ├── client.py             ← Hyperliquid 官方 Info API 统一交互客户端 (元数据/深度/状态检查)
 ├── symbols.py            ← SymbolResolver: 动态解析 L1 szDecimals / step_size / $10 最小名义
-├── data.py               ← 行情数据管道: hyperliquid_1h.db 增量刷新与保鲜机制
 ├── broker.py             ← 标准 Broker 适配器: $10 USD 协议层拦截与下单量截断
-└── signer.py             ← Agent Wallet 签名器: EIP-712 标准订单哈希与私钥签名
+├── signer.py             ← Agent Wallet 签名器: EIP-712 标准订单哈希与私钥签名
+├── feed_watch.py         ← 实时行情监听与喂价断链兜底
+├── rotation_driver.py    ← 资产池轮换驱动适配
+└── signal_auditor.py     ← 信号链逐笔对账与可信度审计
 ```
 
 ---
 
-## 三、三阶段演进状态 (当前推进至 Phase 3)
+## 三、三阶段演进状态 (全阶段落地)
 
 ### Phase 1: 离线回测与数据基建 `[DONE]`
 - 收录全量 1H K 线库 `quant/data/hyperliquid_1h.db`；
@@ -67,9 +69,9 @@ quant/hl/
 - 交付 `audit_hl_liquidity.py`，09-10 实测候选标的流动性门禁 5/5 PASS；
 - 交付 `testnet_rehearsal_hl.py` 端到端演练脚本。
 
-### Phase 3: 生产割接上线 `[READY - 周六执行]`
+### Phase 3: 生产割接上线 `[DONE - 2026-09-12 割接完毕]`
 - **目标**: 将交易主引擎切换至 Hyperliquid。
-- **割接记录**: 2026-09-12 美股休市期间完成 20 分钟关停、备份归档、初始化与主网启动（割接 SOP 底稿见 git 历史）。
+- **割接记录**: 2026-09-12 美股休市期间完成 20 分钟关停、备份归档、初始化与主网启动（割接 SOP 底稿见 git 历史）。现行运维见 `quant/docs/SYSTEM_MANUAL.md`。
 
 ---
 

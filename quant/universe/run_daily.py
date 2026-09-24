@@ -4,7 +4,7 @@ Universe Engine — 每日运行入口
 Frozen Strategy + Adaptive Universe
 
 Pipeline:
-  1. Scanner: 扫描 Binance 股票永续合约 → 更新 symbols 表
+  1. Scanner: 扫描 Hyperliquid 股票永续合约 (HIP-2 DEX 标的) → 更新 symbols 表
   2. Rolling Engine: 30D/60D/90D 滚动回测 → SLTPEngine 物理同源
   3. Quality Scorer: 计算 Asset Quality Score (0~100)
   4. Registry: 状态机评估 + 滞后轮换
