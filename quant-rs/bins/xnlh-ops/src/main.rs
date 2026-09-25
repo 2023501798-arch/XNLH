@@ -136,6 +136,10 @@ enum Commands {
         /// 不带的场合只做轮换决策 (沿用库内已有的指标)。
         #[arg(long)]
         full: bool,
+
+        /// 允许将旧版 Rust 选股结果写入生产池 (生产轮换权威现由 Python run_daily.py 驱动，详见 DEC-20260919-03)
+        #[arg(long)]
+        allow_deprecated_algo: bool,
     },
     /// 列出交易所上的全部挂单; 加 --execute 才真撤 (紧急清场用)
     CancelAll {
@@ -2510,6 +2514,7 @@ async fn run_rotate(
     db_trading_opt: Option<PathBuf>,
     db_opt: Option<PathBuf>,
     full: bool,
+    allow_deprecated_algo: bool,
 ) -> Result<()> {
     if full {
         let eval_date = match date_opt.clone() {
@@ -2594,16 +2599,21 @@ async fn run_rotate(
             if rep.converged { "✅ 是" } else { "⚠ 否" }
         );
 
-        // 关键: 引擎读池的唯一来源是 pool_symbols。此前 rotate 只更新 universe.symbols
-        // 状态与 kv.last_rotation_date, **从不写 pool_symbols** → 轮换评估跑完但生产池
-        // 永不生效 (14D 轮换名存实亡)。对齐 Python pool_bridge.sync_pool 补齐。
-        let trading_db = match db_trading_opt {
-            Some(p) => p,
-            None => detect_data_dir().join("trading_log.db"),
-        };
-        let mut tconn = Connection::open(&trading_db)
-            .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
-        sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
+        // 关键: 引擎读池的唯一来源是 pool_symbols。生产轮换现由 Python run_daily 权威驱动 (DEC-20260919-03)。
+        // 若未显式传入 --allow-deprecated-algo，严禁改写生产池。
+        if !allow_deprecated_algo {
+            println!("  [GUARD] 生产资产池轮换现由 Python quant/universe/run_daily.py 权威驱动 (DEC-20260919-03)。");
+            println!("  [GUARD] 未携带 --allow-deprecated-algo，已跳过写入 trading_log.db pool_symbols。");
+        } else {
+            let trading_db = match db_trading_opt {
+                Some(p) => p,
+                None => detect_data_dir().join("trading_log.db"),
+            };
+            let mut tconn = Connection::open(&trading_db)
+                .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
+            sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
+            println!("  [OK] 已强制同步生产池至 trading_log.db pool_symbols。");
+        }
     } else {
         println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
     }
@@ -2660,8 +2670,18 @@ async fn main() -> Result<()> {
             db_trading,
             db,
             full,
+            allow_deprecated_algo,
         } => {
-            run_rotate(date, force, db_universe, db_trading, db, full).await?;
+            run_rotate(
+                date,
+                force,
+                db_universe,
+                db_trading,
+                db,
+                full,
+                allow_deprecated_algo,
+            )
+            .await?;
         }
         Commands::CancelAll { execute } => {
             run_cancel_all(execute).await?;

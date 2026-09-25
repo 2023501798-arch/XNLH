@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-25T06:40:00Z
+updated_utc: 2026-09-25T13:25:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-25 14:40 BJT (T-FIX-05..08 资金链路防护与 Clippy/fmt 门禁恢复，纯 Rust 实盘热部署完毕)
+> **最后刷新**: 2026-09-25 21:25 BJT (T-FIX-09..11 生产秒级回滚留底加固、429 错误保真、选股护栏与估值透明度全绿)
 
 ---
 
@@ -46,12 +46,15 @@ related:
 - `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
 - `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化)
 - `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**: `done` (cargo fmt 0 diff, cargo clippy -D warnings 0 error, workspace 单测全绿)
+- `T-FIX-09` **生产部署二进制留底与秒级 Rust 回退**: `done` (deploy_rust_binary.py 废除切回 Python 危险逻辑，自动备份 .bak-<sha>，支持 --rollback [sha])
+- `T-FIX-10` **HTTP 429 错误保真与退避阶梯优化**: `done` (hl-client post_with_retry 消除 Unknown HTTP error 吞没，退避阶梯 200/600/1500ms)
+- `T-FIX-11` **选股运维写生产池护栏与估值透明度**: `done` (xnlh-ops rotate 增 --allow-deprecated-algo 守卫，reconcile 标显式 estimated)
 - `T-OPS-08` **云端看板替换与 Python 存量清退**: `pending_local_validation` (本地打磨观察中，审慎暂缓推生产)
 - `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `blocked` (待 10 月初实盘平仓交易累积达 ≥ 30 笔时激活)
 - `T-OPS-06` **资产池 14 天轮换调度接管**: `deferred` (正式搁置，依 DEC-20260919-03 永久留驻 Python 研究侧)
 - **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
-> **本轮防护与门禁修复完成口径**: T-FIX-05..08 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace`、`code_check.py --skip-blind` 及双引擎 `compare_rust_py.py` 全绿。
+> **本轮防护与门禁修复完成口径**: T-FIX-05..11 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` (101 项)、`code_check.py --skip-blind` (13/13) 及双引擎 `compare_rust_py.py` 全绿。
 
 ---
 

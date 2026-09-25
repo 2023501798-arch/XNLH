@@ -1284,9 +1284,9 @@ impl HlClient {
         Ok(metas)
     }
 
-    /// T-64: HTTP 请求带 429 退避与重试机制 (指数退避 + jitter)
+    /// T-64: HTTP 请求带 429 退避与重试机制 (指数退避)
     async fn post_with_retry<T: Serialize + ?Sized>(&self, body: &T) -> Result<reqwest::Response> {
-        let delays = [100, 250, 500];
+        let delays = [200, 600, 1500];
         let mut last_err = anyhow!("Unknown HTTP error");
         for (i, delay_ms) in delays.iter().enumerate() {
             match self
@@ -1298,10 +1298,18 @@ impl HlClient {
             {
                 Ok(resp) => {
                     if resp.status().as_u16() == 429 {
-                        println!(
-                            "[HL Client] [T-64] CloudFront/Hyperliquid 429 rate limit detected (attempt {}/3). Backing off for {}ms...",
+                        let status = resp.status();
+                        let text_sample = resp.text().await.unwrap_or_else(|_| "N/A".to_string());
+                        last_err = anyhow!(
+                            "Hyperliquid/CloudFront 429 Rate Limited (attempt {}/{}): status={}, body={}",
                             i + 1,
-                            delay_ms
+                            delays.len(),
+                            status,
+                            text_sample
+                        );
+                        println!(
+                            "[HL Client] [T-64] {} Backing off for {}ms...",
+                            last_err, delay_ms
                         );
                         tokio::time::sleep(Duration::from_millis(*delay_ms)).await;
                         continue;

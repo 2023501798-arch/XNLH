@@ -197,33 +197,80 @@ def check_remote_safety(dry_run: bool = False):
         print(f"  [OK] 云端当前大盘门禁: {out[:80]}...")
 
 
-def execute_rollback(dry_run: bool):
-    print("============================================================")
-    print("  一键回滚: 将 xnlh-real.service 恢复为 Python 引擎")
-    print("============================================================")
+def backup_remote_binaries(dry_run: bool):
+    """在覆盖远端二进制前，将现役二进制以 SHA256 前 8 位命名留底归档，最多保留 5 代。"""
+    ok, out, _ = run_ssh(f"test -f {REMOTE_BIN_PATH} && sha256sum {REMOTE_BIN_PATH} | cut -d' ' -f1")
+    if not ok or not out.strip():
+        return
+    cur_sha = out.strip()[:8]
+    bak_real = f"{REMOTE_BIN_PATH}.bak-{cur_sha}"
+    bak_ops = f"{REMOTE_OPS_BIN_PATH}.bak-{cur_sha}"
     if dry_run:
-        print("  [DRY-RUN] 将执行: 恢复 service 备份 -> daemon-reload -> restart xnlh-real")
+        print(f"  [DRY-RUN] 拟留底备份远端现役二进制至: {bak_real}")
         return
 
-    # 检查备份是否存在
-    ok, out, _ = run_ssh(f"test -f {REMOTE_SVC_BAK} && echo exists")
-    if not ok or 'exists' not in out:
-        print(f"  [FAIL] 未在云端找到服务备份文件: {REMOTE_SVC_BAK}")
+    run_ssh(f"cp -f {REMOTE_BIN_PATH} {bak_real}")
+    run_ssh(f"test -f {REMOTE_OPS_BIN_PATH} && cp -f {REMOTE_OPS_BIN_PATH} {bak_ops}")
+    print(f"  [Backup] 已留底备份现役二进制: {bak_real}")
+
+    # 清理超出 5 代的旧备份 (按修改时间倒序保留最新的 5 个)
+    clean_cmd = (
+        f"ls -t {REMOTE_BIN_PATH}.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -f; "
+        f"ls -t {REMOTE_OPS_BIN_PATH}.bak-* 2>/dev/null | tail -n +6 | xargs -r rm -f"
+    )
+    run_ssh(clean_cmd)
+
+
+def execute_rollback(target_sha: str = None, dry_run: bool = False):
+    print("============================================================")
+    print("  一键秒级回滚: 恢复历史稳定版 Rust 二进制")
+    print("============================================================")
+    test_connectivity(dry_run=dry_run)
+
+    # 查询远端可用历史留底备份
+    ok, out, _ = run_ssh(f"ls -t {REMOTE_BIN_PATH}.bak-* 2>/dev/null")
+    if not ok or not out.strip():
+        print(f"  [FAIL] 云端未找到任何可用历史备份 ({REMOTE_BIN_PATH}.bak-*)！无法秒级回滚。")
         sys.exit(1)
 
-    print("  [1/3] 还原旧 systemd 服务文件...")
-    run_ssh(f"sudo cp {REMOTE_SVC_BAK} {REMOTE_SERVICE_PATH}")
+    backups = [line.strip() for line in out.strip().splitlines() if line.strip()]
+    print(f"  [INFO] 云端可用历史备份 ({len(backups)} 个):")
+    for b in backups:
+        print(f"    - {os.path.basename(b)}")
 
-    print("  [2/3] 重载 systemd 并重启 xnlh-real.service...")
-    run_ssh("sudo systemctl daemon-reload && sudo systemctl restart xnlh-real")
+    if not target_sha or target_sha == 'latest':
+        chosen_bak = backups[0]
+    else:
+        matched = [b for b in backups if target_sha in b]
+        if not matched:
+            print(f"  [FAIL] 未找到匹配 sha '{target_sha}' 的备份！")
+            sys.exit(1)
+        chosen_bak = matched[0]
+
+    chosen_sha = chosen_bak.split('.bak-')[-1]
+    chosen_ops = f"{REMOTE_OPS_BIN_PATH}.bak-{chosen_sha}"
+    print(f"  [Target] 选中回滚目标: {os.path.basename(chosen_bak)} (SHA: {chosen_sha})")
+
+    if dry_run:
+        print("  [DRY-RUN] 将执行: 停止服务 -> 替换二进制 -> 重启 xnlh-real -> 校验状态")
+        return
+
+    print("  [1/3] 原子还原 Rust 二进制...")
+    run_ssh(f"cp -f {chosen_bak} {REMOTE_BIN_PATH} && chmod +x {REMOTE_BIN_PATH}")
+    run_ssh(f"test -f {chosen_ops} && cp -f {chosen_ops} {REMOTE_OPS_BIN_PATH} && chmod +x {REMOTE_OPS_BIN_PATH}")
+
+    print("  [2/3] 重启 xnlh-real.service...")
+    run_ssh("sudo systemctl restart xnlh-real")
 
     print("  [3/3] 验证回滚结果...")
     time.sleep(2)
     ok, out, _ = run_ssh("systemctl is-active xnlh-real")
     if ok and out == 'active':
-        print("  [OK] Python 引擎服务已成功复活并处于 active (running) 状态！")
+        ok_sha, cur_sha, _ = run_ssh(f"sha256sum {REMOTE_BIN_PATH} | cut -d' ' -f1")
+        print(f"  [OK] 回滚成功！xnlh-real 处于 active 状态，当前 SHA256: {cur_sha[:16]}...")
     else:
         print(f"  [FAIL] 服务状态异常: {out}")
+        sys.exit(1)
 
 
 def execute_cutover(dry_run: bool, allow_dirty: bool = False):
@@ -236,15 +283,16 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
     if dry_run:
         print("  [DRY-RUN 走查结束] 拟执行命令:")
         print(f"    1. ssh {HOST} 'mkdir -p {REMOTE_BIN_DIR} {REMOTE_BACKUP_DIR}'")
-        print(f"    2. scp {LOCAL_BIN} {HOST}:{REMOTE_BIN_PATH}.tmp")
-        print(f"    3. ssh {HOST} 'chmod +x {REMOTE_BIN_PATH}.tmp && mv {REMOTE_BIN_PATH}.tmp {REMOTE_BIN_PATH}'")
-        print(f"    4. ssh {HOST} 'cp {REMOTE_SERVICE_PATH} {REMOTE_SVC_BAK}'")
+        print(f"    2. [留底备份] 现役二进制归档至 {REMOTE_BIN_PATH}.bak-<sha>")
+        print(f"    3. scp {LOCAL_BIN} {HOST}:{REMOTE_BIN_PATH}.tmp")
+        print(f"    4. ssh {HOST} 'chmod +x {REMOTE_BIN_PATH}.tmp && mv {REMOTE_BIN_PATH}.tmp {REMOTE_BIN_PATH}'")
         print(f"    5. scp {LOCAL_SERVICE} {HOST}:/tmp/xnlh-real.service")
         print(f"    6. ssh {HOST} 'sudo cp /tmp/xnlh-real.service {REMOTE_SERVICE_PATH} && sudo systemctl daemon-reload && sudo systemctl restart xnlh-real'")
         return
 
-    # 1. 远端建目录
+    # 1. 远端建目录并留底备份现役二进制
     run_ssh(f"mkdir -p {REMOTE_BIN_DIR} {REMOTE_BACKUP_DIR}")
+    backup_remote_binaries(dry_run=dry_run)
 
     # 2. 上传二进制到临时文件
     print("  [Upload] 正在传输 ELF 二进制文件至云端...")
@@ -323,13 +371,22 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
 def main():
     parser = argparse.ArgumentParser(description="XNLH Rust Binary Cutover & Deployment Tool")
     parser.add_argument('--dry-run', action='store_true', help='模拟执行，不产生实际改动')
-    parser.add_argument('--rollback', action='store_true', help='一键回滚切回 Python 引擎')
-    parser.add_argument('--allow-dirty', action='store_true',
-                        help='放行未提交改动 (默认拒绝; 脏树会被原样构建上线)')
+    parser.add_argument(
+        '--rollback',
+        nargs='?',
+        const='latest',
+        default=None,
+        help='一键秒级回滚到历史 Rust 二进制 (默认 latest，或指定 sha)',
+    )
+    parser.add_argument(
+        '--allow-dirty',
+        action='store_true',
+        help='放行未提交改动 (默认拒绝; 脏树会被原样构建上线)',
+    )
     args = parser.parse_args()
 
-    if args.rollback:
-        execute_rollback(args.dry_run)
+    if args.rollback is not None:
+        execute_rollback(target_sha=args.rollback, dry_run=args.dry_run)
     else:
         execute_cutover(args.dry_run, allow_dirty=args.allow_dirty)
 

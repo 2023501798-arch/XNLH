@@ -1631,12 +1631,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let (exit_type, reason) = if sl_px.is_some() {
                     (
                         "exchange_sl",
-                        "exchange stop triggered (estimated at trigger px)",
+                        "exchange stop triggered (estimated: trigger_px)",
                     )
                 } else {
                     (
                         "external_close",
-                        "position disappeared externally (manual close?)",
+                        "position disappeared externally (estimated: entry_px_fallback)",
                     )
                 };
                 // T-FIX-01: prev 缺失时回退快照的带符号 size —— 旧实现此处默认 +1,

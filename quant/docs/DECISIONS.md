@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-25T06:30:00Z
+updated_utc: 2026-09-25T13:25:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -43,6 +43,21 @@ related:
   2. 彻底清除 `deploy_rust_binary.py` 中的自嗨式战役横幅，统一为客观事实输出 `[OK] Rust 二进制热部署与服务重启完成。`；
   3. 明确杜绝幽灵参数，云端验收统一以既有外测工具 `./quant-go/bin/xnlh-ctl status` 与进程监控为准。
 - **影响**: `quant-rs/` 全工作区, `quant/scripts/deploy_rust_binary.py`。
+
+### [DEC-20260925-03] 生产发布秒级留底回滚体系加固与 429 错误保真 (T-FIX-09..11)
+- **决策时间**: 2026-09-25
+- **背景**:
+  1. **部署回滚致命逻辑与留底缺失**: `deploy_rust_binary.py` 原 `--rollback` 硬编码将服务切回已被归档废弃的旧 Python 引擎；部署新版时直接 `mv` 覆盖现役文件，云端缺少历史二进制留底归档，一旦新版故障无法秒级回退；
+  2. **HTTP 429 错误上下文吞没**: `hl-client::post_with_retry` 遇到 429 时，在 3 次退避重试耗尽后未将 429 状态码赋给 `last_err`，退化为空泛的 `Unknown HTTP error`，造成错误排查困难；
+  3. **选股运维命令潜在误冲洗生产池**: `xnlh-ops rotate` 默认支持直接写生产池，但生产池权威早已交由 Python `run_daily.py` 驱动（DEC-20260919-03）。
+- **决策**:
+  1. **生产二进制历史留底与一键秒级回退**: 部署前自动以 SHA256 留底备份 `/opt/xnlh/bin/xnlh-real.bak-<sha>` 及 `xnlh-ops.bak-<sha>`（自动保留最近 5 代）；废除 Python 回滚路径，重构为 `--rollback [sha]` 纯 Rust 二进制秒级原子回退；
+  2. **429 错误保真与退避窗口优化**: `post_with_retry` 遇到 429 时捕获真实状态码并提取响应样本赋给 `last_err`，退避阶梯优化为 200ms / 600ms / 1500ms，重试耗尽时向外层抛出精准的 429 上下文错误；
+  3. **生产写保护硬护栏**: `xnlh-ops rotate` 改写 `pool_symbols` 增加 `--allow-deprecated-algo` 强制参数，默认仅做对照评估，严禁静默改写生产池；
+  4. **估值透明度标记**: 外部平仓 `reconcile_external_closes` 无真实 fill 时，`reason` 显式标准化为 `(estimated: trigger_px)` 或 `(estimated: entry_px_fallback)`。
+- **影响**: `quant/scripts/deploy_rust_binary.py`, `quant-rs/crates/hl-client/src/client.rs`, `quant-rs/bins/xnlh-ops/src/main.rs`, `quant-rs/bins/xnlh-real/src/engine.rs`。
+- **验证**: `cargo test --workspace` 101 项全通过；`deploy_rust_binary.py --dry-run` 与 `--rollback --dry-run` 实测通过；`code_check.py --skip-blind` 13/13 PASS。
+
 
 ## 2026-09-20 (T-72 审计闭环：恢复做空对齐回测 + POLL_INTERVAL 死配置 + WS/REST 竞态 + 授权卫生)
 
