@@ -37,7 +37,7 @@ related:
   │     ├── status / halt / trip : 免确认云端状态、受控停机与注入断路器熔断 (--confirm 护栏)
   │     ├── logs / deploy        : 实时日志穿透与 81 项逐比特同源并发增量部署
   │     └── serve                : 内嵌静态资源极速 Web 面板 (替代 150MB Flask, 冷启动 <5ms)
-  ├── code_check.py              : 顶层 12 道强门禁守护 (提交前必跑, 涵盖跨语言物理对账)
+  ├── code_check.py              : 顶层 13 道强门禁守护 (提交前必跑, 涵盖跨语言物理对账与文档防腐)
   └── backtest_hl_baseline.py    : 官方基准回测引擎 (真实 1H K线 + 真实费率 + Plan C 保本)
 ```
 

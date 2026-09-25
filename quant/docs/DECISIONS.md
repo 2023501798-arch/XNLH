@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-25T13:25:00Z
+updated_utc: 2026-09-25T13:55:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -57,6 +57,15 @@ related:
   4. **估值透明度标记**: 外部平仓 `reconcile_external_closes` 无真实 fill 时，`reason` 显式标准化为 `(estimated: trigger_px)` 或 `(estimated: entry_px_fallback)`。
 - **影响**: `quant/scripts/deploy_rust_binary.py`, `quant-rs/crates/hl-client/src/client.rs`, `quant-rs/bins/xnlh-ops/src/main.rs`, `quant-rs/bins/xnlh-real/src/engine.rs`。
 - **验证**: `cargo test --workspace` 101 项全通过；`deploy_rust_binary.py --dry-run` 与 `--rollback --dry-run` 实测通过；`code_check.py --skip-blind` 13/13 PASS。
+
+### [DEC-20260925-04] Go 构建剥离 VCS 元数据实现跨环境确定性构建
+- **决策时间**: 2026-09-25
+- **背景**:
+  `quant-go` 构建单静态二进制时，Go 1.22 默认注入 `vcs.revision`、`vcs.time`、`vcs.modified` 等印记，导致同代码在不同 commit 或工作树脏状态下构建产物产生 142 字节差异，破坏二进制复现与确定性门禁。
+- **决策**:
+  在 `quant/scripts/code_check.py` 第 12 道门禁与 `quant-go/README.md` 中将编译命令统一固化为 `GOTOOLCHAIN=local go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/xnlh-ctl ./cmd/xnlh-ctl`，实现构建产物与 Git VCS 元数据彻底解耦。
+- **影响**: `quant/scripts/code_check.py`, `quant-go/README.md`。
+- **验证**: WSL 下两次独立构建 md5 均为 `b6eed11ff3b0ef09e4030c346fad6645`，`go version -m` 确认 `vcs.*` 字段完全清除，13 道门禁 13/13 PASS。
 
 
 ## 2026-09-20 (T-72 审计闭环：恢复做空对齐回测 + POLL_INTERVAL 死配置 + WS/REST 竞态 + 授权卫生)
