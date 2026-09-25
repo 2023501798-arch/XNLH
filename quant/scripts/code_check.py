@@ -255,12 +255,12 @@ def check_go():
         record('GO', False, f'go test 失败: {out_test[:100].strip()}')
         return
 
-    ok_build, out_build = sh('GOTOOLCHAIN=local go build -o bin/xnlh-ctl ./cmd/xnlh-ctl', cwd=go_dir)
+    ok_build, out_build = sh('GOTOOLCHAIN=local go build -trimpath -ldflags="-s -w" -o bin/xnlh-ctl ./cmd/xnlh-ctl', cwd=go_dir)
     if not ok_build:
         record('GO', False, f'原生构建失败: {out_build[:100].strip()}')
         return
 
-    record('GO', True, 'vet / test / build 全通 (Go 1.22 原生构建)')
+    record('GO', True, 'vet / test / build 全通 (Go 1.22 可复现构建)')
 
 
 def check_docs_audit():

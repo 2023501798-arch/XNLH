@@ -731,8 +731,7 @@ impl HlClient {
     }
 
     /// 撤掉全部 DEX 上的所有挂单 (紧急清场)。返回 (成功数, 失败数)。
-    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {
-        // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
+    pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> { // @contract-exempt:C-03 紧急清场命令的设计本意 (全撤); SL 换防流用的是 cancel_by_cloid/by_oid 精确撤
         let orders = self.get_open_orders().await?;
         let mut ok = 0usize;
         let mut failed = 0usize;

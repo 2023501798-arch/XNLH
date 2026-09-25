@@ -94,7 +94,7 @@ def compute_sha256(filepath: str) -> str:
     return h.hexdigest()
 
 
-def check_dirty_inputs(allow_dirty: bool = False) -> None:
+def check_dirty_inputs(allow_dirty: bool = False, dry_run: bool = False) -> None:
     """部署输入必须处于已提交状态 —— 本脚本从**工作树**构建/上传二进制,
     脏树会被原样编译上线, 上线内容只能靠人工核对区分 (2026-09-20 实测风险)。"""
     r = subprocess.run(['git', 'status', '--porcelain', '--', 'quant-rs', 'quant/xnlh-real.service'],
@@ -103,10 +103,14 @@ def check_dirty_inputs(allow_dirty: bool = False) -> None:
     if not dirty:
         print("  [OK] 部署输入干净 (quant-rs / service 无未提交改动)")
         return
-    print(f"  [{'WARN' if allow_dirty else 'FAIL'}] 检出 {len(dirty)} 处未提交改动 (将随部署上线):")
+    tag = 'WARN' if (allow_dirty or dry_run) else 'FAIL'
+    print(f"  [{tag}] 检出 {len(dirty)} 处未提交改动 (将随部署上线):")
     for l in dirty[:20]:
         print(f"    {l}")
     if allow_dirty:
+        return
+    if dry_run:
+        print("  [DRY-RUN 提示] 工作树存在未提交改动，正式部署请先提交改动或显式传 --allow-dirty。")
         return
     print("  拒绝部署。请先提交上述改动, 或显式传 --allow-dirty 放行。")
     sys.exit(6)
@@ -274,7 +278,7 @@ def execute_rollback(target_sha: str = None, dry_run: bool = False):
 
 
 def execute_cutover(dry_run: bool, allow_dirty: bool = False):
-    check_dirty_inputs(allow_dirty=allow_dirty)
+    check_dirty_inputs(allow_dirty=allow_dirty, dry_run=dry_run)
     sha = check_local_binary()
     test_connectivity(dry_run=dry_run)
     check_remote_safety(dry_run=dry_run)

@@ -187,20 +187,30 @@ func runLocalCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 	duration := time.Since(start).Milliseconds()
 
 	hasCrit := false
+	hasWarn := false
 	for _, it := range items {
 		if it.Level == "CRIT" {
 			hasCrit = true
-			break
+		} else if it.Level == "WARN" {
+			hasWarn = true
 		}
 	}
 
+	overallStatus := "HEALTHY"
+	if hasCrit {
+		overallStatus = "CRITICAL"
+	} else if hasWarn {
+		overallStatus = "DEGRADED"
+	}
+
 	report := CheckReport{
-		Timestamp:  time.Now().UTC().Format(time.RFC3339),
-		DurationMs: duration,
-		Target:     "本地快照 (" + cfg.TradingDBPath + ")",
-		Passed:     !hasCrit,
-		Items:      items,
-		TableStats: stats,
+		Timestamp:     time.Now().UTC().Format(time.RFC3339),
+		DurationMs:    duration,
+		Target:        "本地快照 (" + cfg.TradingDBPath + ")",
+		OverallStatus: overallStatus,
+		Passed:        !hasCrit,
+		Items:         items,
+		TableStats:    stats,
 	}
 
 	if opts.JSON {
