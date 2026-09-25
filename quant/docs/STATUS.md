@@ -25,7 +25,7 @@ related:
   ② **稳定业务键与超时保留锁 (T-FIX-06)**: 入场下单改按当前 K 线闭合时间戳派生 `TRD_{sym}_{bar_time}`，并在同一根 K 线周期内重试时保持相同 `cloid`；`evaluate_entries` 加入 `has_pending_fill` 门禁；网络不可达或超时异常时保留 pending 锁禁止重发，带 >120s 自动过期自愈机制。
   ③ **外部平仓原子幂等 (T-FIX-07)**: `trades` 表建立 `idx_trades_trade_id` 唯一索引；外部平仓改用确定性 ID `EXT_{sym}_{entry_time}`；实现 `insert_or_ignore`；平仓记录、事件、断路器增量（仅插入成功时）与持仓键清理收敛至单 SQLite 事务原子提交。
 - **生产发布留底与一键秒级回滚实装 (T-FIX-09，回滚点缺口彻底闭环)**:
-  ① 覆盖部署前自动将现役远端二进制以 SHA256 留底备份为 `/opt/xnlh/bin/xnlh-real.bak-<sha>` 及 `xnlh-ops.bak-<sha>`（自动保留最近 5 代，已生成 `xnlh-real.bak-ecbbe5c9`）；
+  ① 覆盖部署前自动将现役远端二进制以 SHA256 留底备份为 `/opt/xnlh/bin/xnlh-real.bak-<sha>` 及 `xnlh-ops.bak-<sha>`（自动保留最近 5 代，已生成 `xnlh-real.bak-ecbbe5c9`，证实此前生产现役实为 `ecbbe5c9` / `xnlh-ops` 为 `aaeaa45a`；此前文档误记的 `09b309f4` 属未落地的本地中间构建，已在此勘误）；
   ② 彻底废除切回废弃 Python 引擎的危险逻辑，实现 `--rollback [sha]` 纯 Rust 二进制秒级原子回退（经 `--dry-run` 实测通过）。
 - **网络与运维逻辑加固 (T-FIX-10..11)**:
   ① **429 错误上下文保真**: `hl-client::post_with_retry` 消除 429 退避耗尽后 `last_err` 退化为 `Unknown HTTP error` 的缺陷，退避阶梯拓宽至 200/600/1500ms 并保真状态码与响应样本；

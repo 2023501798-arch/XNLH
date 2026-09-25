@@ -151,6 +151,6 @@ go vet ./...
 # 单元测试 (全套秒级通过)
 go test ./...
 
-# 本地原生纯净构建 (禁止自动下载新 toolchain)
-GOTOOLCHAIN=local go build -o bin/xnlh-ctl ./cmd/xnlh-ctl
+# 本地原生确定性可复现构建 (禁止自动下载新 toolchain, 剥离 VCS 与符号表实现跨环境同源可复现)
+GOTOOLCHAIN=local go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/xnlh-ctl ./cmd/xnlh-ctl
 ```
