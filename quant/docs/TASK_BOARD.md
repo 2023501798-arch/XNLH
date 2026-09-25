@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-25T13:25:00Z
+updated_utc: 2026-09-25T13:42:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-25 21:25 BJT (T-FIX-09..11 生产秒级回滚留底加固、429 错误保真、选股护栏与估值透明度全绿)
+> **最后刷新**: 2026-09-25 21:42 BJT (T-FIX-09..11 纯 Rust 二进制 6ea8eeaa 与 71 项 Python 增量全部双端部署上线，doctor 诊断全绿)
 
 ---
 

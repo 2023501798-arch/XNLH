@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-25T13:25:00Z
+updated_utc: 2026-09-25T13:42:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -16,23 +16,24 @@ related:
 # Production Status
 
 ## 2026-09-25 部署（T-FIX-05..11 资金链路防护、回滚留底加固与门禁全绿）
-- **deployed**: 06:16 UTC `deploy_rust_binary.py` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
-  `xnlh-real` sha256 `09b309f4b1bfdb7936a282f6e5ae1115bc5c4b574972f7fb705b0d00f7e4f932`（远端与本地**强一致**）；
-  service `active`（PID 2450599，NRestarts=0，常驻 8.5MB）；boot 周期 06:16:33 UTC，池 5 标的，方向范围双向。
+- **deployed**: 13:37 UTC `deploy_rust_binary.py` + 13:39 UTC `deploy.py` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
+  `xnlh-real` sha256 `6ea8eeaafe64d7bf481bb885c1cdc5010d84d9085889bc3c9829b7a470d1480f`（远端与本地**强一致**）；
+  `xnlh-ops` sha256 `d22226b606a5bd796e3c134094c961babbd03bd3b8f3caa5b3dc690c5306f75b`；
+  service `active`（PID 1839858，NRestarts=0，常驻 8.8MB）；boot 周期 13:39:43 UTC，池 5 标的，方向范围双向。
 - **资金链路防护三道锁落地 (T-FIX-05..07)**:
   ① **持仓视图降级守卫 (T-FIX-05)**: `evaluate_exits_and_risk` 与 `reconcile_external_closes` 强制校验 `self.broker.positions_degraded()`。若任意 DEX 接口失联或降级，立即跳过外部平仓判定，严禁误删本地持仓键，严禁向交易所发出撤销止损指令；持仓缓存采用增量合并而非全量覆盖，并拦截虚假 `__FLAT__` 快照写入。
   ② **稳定业务键与超时保留锁 (T-FIX-06)**: 入场下单改按当前 K 线闭合时间戳派生 `TRD_{sym}_{bar_time}`，并在同一根 K 线周期内重试时保持相同 `cloid`；`evaluate_entries` 加入 `has_pending_fill` 门禁；网络不可达或超时异常时保留 pending 锁禁止重发，带 >120s 自动过期自愈机制。
   ③ **外部平仓原子幂等 (T-FIX-07)**: `trades` 表建立 `idx_trades_trade_id` 唯一索引；外部平仓改用确定性 ID `EXT_{sym}_{entry_time}`；实现 `insert_or_ignore`；平仓记录、事件、断路器增量（仅插入成功时）与持仓键清理收敛至单 SQLite 事务原子提交。
 - **生产发布留底与一键秒级回滚实装 (T-FIX-09，回滚点缺口彻底闭环)**:
-  ① 覆盖部署前自动将现役远端二进制以 SHA256 留底备份为 `/opt/xnlh/bin/xnlh-real.bak-<sha>` 及 `xnlh-ops.bak-<sha>`（自动保留最近 5 代，超出自动清理）；
+  ① 覆盖部署前自动将现役远端二进制以 SHA256 留底备份为 `/opt/xnlh/bin/xnlh-real.bak-<sha>` 及 `xnlh-ops.bak-<sha>`（自动保留最近 5 代，已生成 `xnlh-real.bak-ecbbe5c9`）；
   ② 彻底废除切回废弃 Python 引擎的危险逻辑，实现 `--rollback [sha]` 纯 Rust 二进制秒级原子回退（经 `--dry-run` 实测通过）。
 - **网络与运维逻辑加固 (T-FIX-10..11)**:
   ① **429 错误上下文保真**: `hl-client::post_with_retry` 消除 429 退避耗尽后 `last_err` 退化为 `Unknown HTTP error` 的缺陷，退避阶梯拓宽至 200/600/1500ms 并保真状态码与响应样本；
   ② **选股防误写生产池硬护栏**: `xnlh-ops rotate` 改写 `pool_symbols` 增加 `--allow-deprecated-algo` 强制参数，防误冲洗生产池；
   ③ **外部平仓估值标记透明化**: `reconcile_external_closes` 显式标准化 `(estimated: trigger_px)` 与 `(estimated: entry_px_fallback)`。
-- **部署后验收**: `./quant-go/bin/xnlh-ctl status` 显示服务全部正常；`xnlh-real` 8.5MB 常驻内存，0 崩溃重启；大盘门禁处于冷态保护（state=ON），正确拦截新开仓。
+- **部署后验收**: `./quant-go/bin/xnlh-ctl doctor` 显示 HEALTHY 全绿（8 项体检全部 PASS）；`status` 正常；`xnlh-real` 8.8MB 常驻内存，0 崩溃重启；大盘门禁正常放行（state=OFF）。
 - **本地门禁**: `cargo test --workspace` 101 项全部通过；`code_check.py --skip-blind` 13/13 PASS；双引擎 `compare_rust_py.py` 0 discrepancies。
-- as_of_utc: 2026-09-25T13:25:00Z
+- as_of_utc: 2026-09-25T13:42:00Z
 
 ## 2026-09-23 部署（T-FIX-03 保本锁上链）+ 观察期里程碑
 - **deployed**: 06:18 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / **在途持仓 0** ✓。
