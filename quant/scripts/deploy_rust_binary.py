@@ -317,9 +317,7 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
     for line in log_tail.splitlines()[-6:]:
         print(f"    | {line}")
 
-    print("\n" + "=" * 60)
-    print("  🎉 T-73 生产服务割接圆满成功！纯 Rust 二进制正式接管实盘。")
-    print("=" * 60)
+    print("  [OK] Rust 二进制热部署与服务重启完成。")
 
 
 def main():
