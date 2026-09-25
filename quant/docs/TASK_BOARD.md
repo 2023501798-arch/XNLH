@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-24T19:49:22Z
+updated_utc: 2026-09-25T06:40:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-25 03:49 BJT (Rust 资金路径审计发现登记：持仓视图降级对账、模糊下单结果、外部平仓幂等)
+> **最后刷新**: 2026-09-25 14:40 BJT (T-FIX-05..08 资金链路防护与 Clippy/fmt 门禁恢复，纯 Rust 实盘热部署完毕)
 
 ---
 

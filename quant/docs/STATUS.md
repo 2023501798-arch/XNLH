@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-21T08:40:00Z
+updated_utc: 2026-09-25T06:40:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -14,6 +14,21 @@ related:
 ---
 
 # Production Status
+
+## 2026-09-25 部署（T-FIX-05..08 资金链路防护与 Clippy/fmt 门禁恢复）
+- **deployed**: 06:16 UTC `deploy_rust_binary.py` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
+  `xnlh-real` sha256 `09b309f4b1bfdb7936a282f6e5ae1115bc5c4b574972f7fb705b0d00f7e4f932`（远端与本地**强一致**）；
+  service `active`（PID 2450599，NRestarts=0，常驻 8.5MB）；boot 周期 06:16:33 UTC，池 5 标的，方向范围双向。
+- **资金链路防护三道锁落地 (T-FIX-05..07)**:
+  ① **持仓视图降级守卫 (T-FIX-05)**: `evaluate_exits_and_risk` 与 `reconcile_external_closes` 强制校验 `self.broker.positions_degraded()`。若任意 DEX 接口失联或降级，立即跳过外部平仓判定，严禁误删本地持仓键，严禁向交易所发出撤销止损指令；持仓缓存采用增量合并而非全量覆盖，并拦截虚假 `__FLAT__` 快照写入。
+  ② **稳定业务键与超时保留锁 (T-FIX-06)**: 入场下单改按当前 K 线闭合时间戳派生 `TRD_{sym}_{bar_time}`，并在同一根 K 线周期内重试时保持相同 `cloid`；`evaluate_entries` 加入 `has_pending_fill` 门禁；网络不可达或超时异常时保留 pending 锁禁止重发，带 >120s 自动过期自愈机制。
+  ③ **外部平仓原子幂等 (T-FIX-07)**: `trades` 表建立 `idx_trades_trade_id` 唯一索引；外部平仓改用确定性 ID `EXT_{sym}_{entry_time}`；实现 `insert_or_ignore`；平仓记录、事件、断路器增量（仅插入成功时）与持仓键清理收敛至单 SQLite 事务原子提交。
+- **工具链去腐化与硬门禁恢复 (T-FIX-08)**:
+  ① 清理 `deploy_rust_binary.py` 中遗留的历史战役浮夸口号，统一事实输出；剔除任何不存在的 `--post-verify` 假参数；
+  ② 全工作区 `cargo fmt` 0 diff，修复 `int_plus_one`、`needless_borrow`、`from_str` 等 Clippy 阻断项，恢复 `cargo clippy --workspace -- -D warnings` 零容忍硬门禁。
+- **部署后验收**: `./quant-go/bin/xnlh-ctl status` 显示服务全部正常；`xnlh-real` 8.5MB 常驻内存，0 崩溃重启；大盘门禁处于冷态保护（state=ON），正确拦截新开仓。
+- **本地门禁**: `cargo test --workspace` 89 项全部通过；`code_check.py --skip-blind` 13/13 PASS；双引擎 `compare_rust_py.py` 0 discrepancies。
+- as_of_utc: 2026-09-25T06:40:00Z
 
 ## 2026-09-23 部署（T-FIX-03 保本锁上链）+ 观察期里程碑
 - **deployed**: 06:18 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / **在途持仓 0** ✓。

@@ -5,7 +5,7 @@ type: decision
 status: active
 owner: quant-team
 created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-20T15:10:00Z
+updated_utc: 2026-09-25T06:30:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -15,7 +15,34 @@ related:
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-09-15 (面包度门禁触发基准修订 + Mode A 退役连锁收口 + 生产池收敛死锁修复 + 云端分库补执行 + Rust 孪生同源恢复)
+> 最后更新: 2026-09-25 (资金链路防护三道锁 T-FIX-05..07 + 工具链去腐化与 Clippy/fmt 硬门禁恢复 T-FIX-08)
+
+## 2026-09-25 (资金链路防护与工具链去腐化)
+
+### [DEC-20260925-01] 实盘资金链路防护三道锁：持仓视图降级守卫 + 稳定业务键/超时保留锁 + 外部平仓原子幂等 (T-FIX-05..07)
+- **决策时间**: 2026-09-25（当日 06:16 UTC 编译部署上线）
+- **背景**:
+  1. **T-FIX-05 (降级误平仓与止损自撤)**: 多 DEX 聚合查询时，若部分 DEX 请求失败，`hl-client` 会将 `positions_degraded=true` 并返回其余 DEX 的部分持仓；而主风控轨 `evaluate_exits_and_risk()` 之前的对账逻辑未检查该标志，会将缺失 DEX 的在途仓位当成“链上消失”，进而触发外部平仓结算，并调用 `cancel_exchange_sl` 撤销有效止损，使真实持仓沦为无保护裸奔。
+  2. **T-FIX-06 (下单超时重复发单)**: 旧版开仓下单基于秒级时间戳生成 `trade_id`/`cloid`，并在 HTTP 网络报错时立即释放 `pending_fill` 锁。如果网络波动导致超时（请求已到撮合机但响应丢失），下一秒信号周期会因为全新的时间戳派生出全新的 `cloid`，导致 Hyperliquid 原生 cloid 去重失效，产生双倍开仓风险。
+  3. **T-FIX-07 (外部平仓重复记账与状态非原子性)**: `trades` 表缺乏唯一索引约束，外部平仓使用动态秒级时间戳 `EXT_{sym}_{now}`，写交易、写事件、更断路器和清键分步执行。若进程在写表后崩溃，重启后会再次落库相同平仓记录并重复扣计熔断器。
+- **决策**:
+  1. **降级守卫 (Fail-Closed)**: `evaluate_exits_and_risk` 与 `reconcile_external_closes` 强制校验 `self.broker.positions_degraded()`，当降级发生时明确跳过外部对账，禁止删除持仓键，禁止向交易所发出撤销止损指令；同时将已查到的标的合并到 `cached_positions`（不丢弃未见标的），并阻止写入 `__FLAT__` 虚假空仓快照。
+  2. **稳定业务键与超时保留锁**: 入场 `trade_id` 改为基于当前 K 线闭合时间戳派生 `TRD_{sym}_{bar_time}`，保证同一根 K 线周期内重试具有恒定相同的 `cloid`（触发交易所原生 duplicate cloid 拦截）；在 `evaluate_entries` 中加入 `has_pending_fill` 门禁拦截；下单发生非确定性超时错误时，保留 pending 锁禁止重复发单；并在带时间戳写入的基础上引入 >120s 自动过期自愈机制，防止死锁。
+  3. **确定性 ID 与事务原子化**: 为 `trades(trade_id)` 建立唯一索引 `idx_trades_trade_id`；外部平仓 `trade_id` 改为基于开仓时间确定性派生 `EXT_{sym}_{entry_time}`；实现 `insert_or_ignore`；将交易记录落库、事件记录、断路器更新（仅新插入生效）与状态键清理全部包裹在单个 SQLite 事务中原子提交。
+- **影响**: `quant-rs/bins/xnlh-real/src/{engine.rs, db.rs}`, `quant-rs/crates/quant-core/src/ledger.rs`, `quant/scripts/init_trading_db.py`。
+- **验证**: 全工作区单测、Mock 降级对账用例 `test_tfix05_degraded_positions_skips_external_reconciliation`、幂等用例 `test_tfix07_external_close_idempotency_and_tx`、`compare_rust_py.py` 0 discrepancies、`code_check.py --skip-blind` 13/13 全通过。
+
+### [DEC-20260925-02] 工具链去腐化与硬门禁常态化：Clippy/fmt 阻断项清零 + 部署脚本战役口号与假参数清理 (T-FIX-08)
+- **决策时间**: 2026-09-25
+- **背景**:
+  1. Rust 编译器 lint 出现破窗：`cargo fmt --check` 存在排版差异，`cargo clippy --workspace -- -D warnings` 存在 3 处风格告警（`int_plus_one`、`needless_borrow`、`from_str` 命名冲突）；
+  2. 运维工具输出腐化：`deploy_rust_binary.py` 无论何时发布均硬编码打印 `🎉 T-73 生产服务割接圆满成功！纯 Rust 二进制正式接管实盘。`，属于过时战役口号；
+  3. 假参数破窗：模型曾在回复中幻觉脑补出 `python scripts/deploy.py --post-verify`，反手拿去执行被 CLI 拒绝。
+- **决策**:
+  1. 修复所有 Clippy 告警并将全工作区格式化收敛为 `cargo fmt` 0 diff，恢复 `cargo clippy --workspace -- -D warnings` 零容忍硬门禁；
+  2. 彻底清除 `deploy_rust_binary.py` 中的自嗨式战役横幅，统一为客观事实输出 `[OK] Rust 二进制热部署与服务重启完成。`；
+  3. 明确杜绝幽灵参数，云端验收统一以既有外测工具 `./quant-go/bin/xnlh-ctl status` 与进程监控为准。
+- **影响**: `quant-rs/` 全工作区, `quant/scripts/deploy_rust_binary.py`。
 
 ## 2026-09-20 (T-72 审计闭环：恢复做空对齐回测 + POLL_INTERVAL 死配置 + WS/REST 竞态 + 授权卫生)
 
