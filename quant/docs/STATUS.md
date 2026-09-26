@@ -32,8 +32,16 @@ related:
   ② **选股防误写生产池硬护栏**: `xnlh-ops rotate` 改写 `pool_symbols` 增加 `--allow-deprecated-algo` 强制参数，防误冲洗生产池；
   ③ **外部平仓估值标记透明化**: `reconcile_external_closes` 显式标准化 `(estimated: trigger_px)` 与 `(estimated: entry_px_fallback)`。
 - **部署后验收**: `./quant-go/bin/xnlh-ctl doctor` 显示 HEALTHY 全绿（8 项体检全部 PASS）；`status` 正常；`xnlh-real` 8.8MB 常驻内存，0 崩溃重启；大盘门禁正常放行（state=OFF）。
+- **选股全链路 Rust 100% 同源核验闭环 (DEC-20260925-02)**:
+  ① **双端 100% 吻合**: 实地核验 Python `compute_asset_scores` 与 Rust `xnlh-ops rotate`，Top 5 标的（`XYZ-SNDK`, `XYZ-SMSN`, `XYZ-NBIS`, `XYZ-KORU`, `XYZ-ORCL`）、L_score 排名、七态状态机换防动作（ARM 降级、ORCL 晋升）与收敛性判定完全逐字一致；
+  ② **接管生产换池就绪**: 废止 DEC-20260919-03 不等价判定，Rust `xnlh-ops rotate --full` 具备替代 Python `run_daily.py` 完整能力，计划于下周二（2026-09-29 12:15 UTC）正式接管资产池轮换。
 - **本地门禁**: `cargo test --workspace` 101 项全部通过；`code_check.py --skip-blind` 13/13 PASS；双引擎 `compare_rust_py.py` 0 discrepancies。
-- as_of_utc: 2026-09-25T13:42:00Z
+- **Go 极速监控面板端点契约补齐与前端双副本 SHA256 门禁实装 (T-OPS-08 / DEC-20260925-06)**:
+  ① **补齐 4 大缺失 API**: 实现 `/api/price_history`（48H close 趋势）、`/api/market_radar`（24H 激增与四态判定）、`/api/data_center`（底层多库体积与行数）与 `/api/factors`（因子信号状态）；
+  ② **修复高频轮询抹空前端缺陷**: 重构 `HandlePositionMonitor` 输出 `details` 字典与 `prices` 映射，消除持仓空白；重构 `HandleFastPoll` 聚合全量监控数据，根治 2s 轮询将页面清空的重大缺陷；
+  ③ **双副本防漂移自动化门禁**: 同步前端徽章至 100% 逐字一致，并在 `code_check.py` 第 12 道门禁实装前端 HTML/CSS/JS 三文件 SHA256 强校验；
+  ④ **全链路测试验收**: `server_test.go` 覆盖 19 个端点契约与深度断言，`quant-go` 7/7 package 全通，`code_check.py --skip-blind` 13/13 PASS。
+- as_of_utc: 2026-09-25T16:45:00Z
 
 ## 2026-09-23 部署（T-FIX-03 保本锁上链）+ 观察期里程碑
 - **deployed**: 06:18 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / **在途持仓 0** ✓。

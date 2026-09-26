@@ -47,7 +47,7 @@ related:
 ### 核心架构组成
 1. **纯 Rust 生产核心 (`quant-rs/`)**: 线上唯一生效的生产交易引擎（`xnlh-real`，常驻 systemd，内存 20.2MB）与标准化运维工具链（`xnlh-ops`：`breadth`/`refresh`/`heartbeat`/`reconcile`/`rotate`），提供高性能、毫秒级风控出场与确定性状态流转。
 2. **策略因子容器 (`quant-rs/crates/signal-builder/`)**: 基于 `SignalFactor` trait 的即插即用因子架构。现役因子为 `dual_mode_1h`（开盘真突破动量策略，停用 Mode A，纯 Mode B 真突破），支持参数化注入与多因子扩展。
-3. **资产池与状态轮换 (`quant/universe/`, Python)**: `AssetScore v2` 三层打分体系（长期趋势、近期健康度、ATR 链式重排）与七态慢速轮换状态机（`UNSEEN` → `QUALIFIED` → `SHADOW` → `PRODUCTION` → `DECAY` → `QUARANTINE`），由 `run_daily.py` 每周二 12:15 UTC 定时驱动。Rust 侧 `quant-rs/crates/universe-engine/` 保留为等价对照实现（选股名单曾逐期对齐验证），`xnlh-ops rotate` 已于 2026-09-19 撤出生产 cron — 两侧选池标准不等价，Rust 纯排名制会让负期望标的滞留池内（`DEC-20260919-03`）。
+3. **资产池与状态轮换 (`quant-rs/crates/universe-engine/`, Rust + Python 历史参考)**: `AssetScore v2` 三层打分体系（长期趋势、近期健康度含 T-74 样本豁免、ATR 链式重排）与七态慢速轮换状态机（`UNSEEN` → `QUALIFIED` → `SHADOW` → `PRODUCTION` → `DECAY` → `QUARANTINE`）。已完成 Rust 全链 100% 同源对齐（`DEC-20260925-02` 废止旧不等价判定），`xnlh-ops rotate --full` 具备独立运行能力，待下周二（2026-09-29 12:15 UTC）正式接管生产轮换。Python `quant/universe/run_daily.py` 保留作历史对照基线。
 4. **历史基准与只读保留层 (`quant/`)**: 
    - `quant/dashboard/`: 只读运维 Web 监控面板（端口 5002，直读 SQLite）。
    - `quant/research/`: 独立量化投研沙盒，提供 `factor_lab.py`（IC/IR/分层）与四道量化硬门禁。

@@ -137,7 +137,11 @@ enum Commands {
         #[arg(long)]
         full: bool,
 
-        /// 允许将旧版 Rust 选股结果写入生产池 (生产轮换权威现由 Python run_daily.py 驱动，详见 DEC-20260919-03)
+        /// 写入生产池 (将 Top 5 标的同步至 trading_log.db pool_symbols)
+        #[arg(long)]
+        write: bool,
+
+        /// [兼容别名] 允许将 Rust 选股结果写入生产池 (等价于 --write)
         #[arg(long)]
         allow_deprecated_algo: bool,
     },
@@ -1737,16 +1741,18 @@ fn run_evaluate(
     for sym in &symbols {
         let cands = symbol_candidates(sym);
         let placeholders = cands.iter().map(|_| "?").collect::<Vec<_>>().join(",");
+        let max_ts = format!("{} 23:59:59", eval_date);
         let sql = format!(
             "SELECT ts, open, high, low, close, volume FROM ohlcv_1h \
-             WHERE symbol IN ({}) ORDER BY ts",
+             WHERE symbol IN ({}) AND ts <= ? ORDER BY ts",
             placeholders
         );
         let mut stmt = kconn.prepare(&sql)?;
-        let params: Vec<rusqlite::types::Value> = cands
+        let mut params: Vec<rusqlite::types::Value> = cands
             .iter()
             .map(|c| rusqlite::types::Value::Text(c.clone()))
             .collect();
+        params.push(rusqlite::types::Value::Text(max_ts));
         let rows = stmt.query_map(rusqlite::params_from_iter(params), |r| {
             Ok((
                 r.get::<_, String>(0)?,
@@ -2514,6 +2520,7 @@ async fn run_rotate(
     db_trading_opt: Option<PathBuf>,
     db_opt: Option<PathBuf>,
     full: bool,
+    write: bool,
     allow_deprecated_algo: bool,
 ) -> Result<()> {
     if full {
@@ -2599,11 +2606,11 @@ async fn run_rotate(
             if rep.converged { "✅ 是" } else { "⚠ 否" }
         );
 
-        // 关键: 引擎读池的唯一来源是 pool_symbols。生产轮换现由 Python run_daily 权威驱动 (DEC-20260919-03)。
-        // 若未显式传入 --allow-deprecated-algo，严禁改写生产池。
-        if !allow_deprecated_algo {
-            println!("  [GUARD] 生产资产池轮换现由 Python quant/universe/run_daily.py 权威驱动 (DEC-20260919-03)。");
-            println!("  [GUARD] 未携带 --allow-deprecated-algo，已跳过写入 trading_log.db pool_symbols。");
+        // 引擎读池的唯一来源是 pool_symbols。
+        // DEC-20260925-02 已闭环同源性，具备接管能力；未带 --write 时维持只读演练防误触。
+        let should_write = write || allow_deprecated_algo;
+        if !should_write {
+            println!("  [GUARD] 未携带 --write，已跳过写入 trading_log.db pool_symbols (只读演练模式)。");
         } else {
             let trading_db = match db_trading_opt {
                 Some(p) => p,
@@ -2612,7 +2619,7 @@ async fn run_rotate(
             let mut tconn = Connection::open(&trading_db)
                 .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
             sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
-            println!("  [OK] 已强制同步生产池至 trading_log.db pool_symbols。");
+            println!("  [OK] 已成功同步生产池至 trading_log.db pool_symbols。");
         }
     } else {
         println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
@@ -2670,6 +2677,7 @@ async fn main() -> Result<()> {
             db_trading,
             db,
             full,
+            write,
             allow_deprecated_algo,
         } => {
             run_rotate(
@@ -2679,6 +2687,7 @@ async fn main() -> Result<()> {
                 db_trading,
                 db,
                 full,
+                write,
                 allow_deprecated_algo,
             )
             .await?;

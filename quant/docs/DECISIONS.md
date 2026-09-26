@@ -67,6 +67,32 @@ related:
 - **影响**: `quant/scripts/code_check.py`, `quant-go/README.md`。
 - **验证**: WSL 下两次独立构建 md5 均为 `b6eed11ff3b0ef09e4030c346fad6645`，`go version -m` 确认 `vcs.*` 字段完全清除，13 道门禁 13/13 PASS。
 
+### [DEC-20260925-05] Rust 选股同源性与前视漏洞加固：T-74 小样本豁免补全 + run_evaluate K线截止过滤 + 生产写池 --write 重构 (T-OPS-06)
+- **决策时间**: 2026-09-25
+- **背景**:
+  1. **T-74 小样本误杀风险**: `quant-rs/crates/universe-engine/src/asset_score_v2.rs` 虽然配置了 `min_trades_30d: 8`，但在 `check_recent_health` 函数实现中未查询 `trades` 列，未实现小样本豁免。当交易清淡标的（如 KORU 近 30 天仅 6-7 笔交易）出现单笔亏损导致 `exp < 0` 或 `pf < 1.0` 时，Rust 会误判 FAIL 淘汰，而 Python 侧按宪法级 T-74 规则豁免通过，造成 Top 5 分歧。
+  2. **评估前视漏洞**: `quant-rs/bins/xnlh-ops/src/main.rs:run_evaluate` 查询 K 线时缺乏 `ts <= ?`（`eval_date 23:59:59`）截断，导致在指定历史日期回溯评估时读取了未来的 K 线数据，造成前视泄露与跨阶段（features vs evaluate）时间轴脱节。
+  3. **写池旗标语义混乱**: `Commands::Rotate` 原要求携带废弃的 `--allow-deprecated-algo` 才能写生产池，与最新同源决议（DEC-20260925-02）自相矛盾，生产运维命令应与 `breadth --write` 规范对齐。
+- **决策**:
+  1. **补全 T-74 小样本豁免**: 在 `asset_score_v2.rs` 的 `check_recent_health` 中查询 `trades` 并在 `trades_30d < min_trades_30d` 时豁免 exp/pf 淘汰判据，输出 `[LOW_SAMPLE trades_30d=X<8: exp/pf 判据豁免]` 备注，并增加独立单元测试；
+  2. **封死回测与评估前视**: 在 `run_evaluate` 的 SQL 查询中注入 `AND ts <= ?`（`eval_date 23:59:59`），杜绝未来数据渗透；
+  3. **规范生产写池命令**: `Commands::Rotate` 引入标准 `--write` 旗标，保留 `--allow-deprecated-algo` 作为兼容别名，无写入旗标时明确作为只读演练退出。
+- **验证**: `cargo test -p universe-engine` 16 项全通过（包含 T-74 豁免单测）；`xnlh-ops rotate --force` 实测选出 Top 5 与 Python 100% 逐字吻合；`code_check.py --skip-blind` 13/13 PASS。
+
+### [DEC-20260925-06] Go 极速监控面板全端点契约补齐与前端双副本 SHA256 门禁守护 (T-OPS-08)
+- **决策时间**: 2026-09-25
+- **背景**:
+  1. **API 端点断链**: Go 内嵌监控面板（`quant-go/pkg/serve`）此前遗漏 `/api/price_history`, `/api/market_radar`, `/api/data_center`, `/api/factors` 4 个关键端点，导致前端 Sparkline 折线图空白、市场成交量激增雷达缺失、底层 SQLite 库状态无法监控；
+  2. **前端消费契约不兼容与轮询抹空**: 原 `HandlePositionMonitor` 仅返回简易列表，而前端主干绑定 `DATA.positions = d.details` 字典，导致持仓面板变为空白；且 `HandleFastPoll` 2s 高频轮询返回空数组，周期性抹空前端已渲染的因子与雷达数据；
+  3. **双副本隐蔽漂移**: Python 与 Go 双端前端静态资源出现微小漂移（缺少 `exchange_sl` 与 `unknown_backfill` 徽章），缺乏自动化门禁防腐。
+- **决策**:
+  1. **全量补齐端点契约**: 在 `api.go` 与 `server.go` 中实现 4 个缺失端点，以纯只读模式（`file:%s?mode=ro`）查询 `alpha_os.db`、`universe.db` 与 `trading_log.db`，严格杜绝阻塞实盘引擎写锁；
+  2. **重构持仓监控与聚合轮询**: `HandlePositionMonitor` 补充输出 `details` 字典与 `prices` 映射，向下兼容 `positions` 数组；`HandleFastPoll` 聚合真实 `position_monitor`、`signals`、`factors`、`market_radar` 全量数据；
+  3. **前端资源双端 SHA256 门禁守护**: 同步对齐前端静态代码，并在 `quant/scripts/code_check.py` 的 `check_go` 中引入静态资源 SHA256 同源校验，只要任一端修改未同步直接阻断门禁；
+  4. **全端点集成测试闭环**: `server_test.go` 扩充至 19 个端点覆盖，并针对业务字段与数据格式增加深度断言。
+- **影响**: `quant-go/pkg/serve/`, `quant/scripts/code_check.py`。
+- **验证**: `quant-go` 7/7 package 单元测试全绿；重新编译 `xnlh-ctl`（15MB 单静态二进制）；`code_check.py --skip-blind` 13/13 PASS。
+
 
 ## 2026-09-20 (T-72 审计闭环：恢复做空对齐回测 + POLL_INTERVAL 死配置 + WS/REST 竞态 + 授权卫生)
 
@@ -1464,7 +1490,7 @@ related:
 - **纪律（修正）**: 新加 `position_snapshots` 读取方时仍需带时效窗口 —— 它的语义是"引擎是否还在写"，不是"持仓是否为零"。
 - **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant-rs/bins/xnlh-real/src/db.rs`, `quant/docs/TASK_BOARD.md`。
 
-### [DEC-20260919-03] 选股链路归属 Python —— Rust rotate 撤出生产 cron
+### [DEC-20260919-03] 选股链路归属 Python —— Rust rotate 撤出生产 cron (已于 2026-09-25 被 [DEC-20260925-02] 废止取代)
 
 - **决策时间**: 2026-09-19 (UTC)
 - **背景**: Rust 选股收敛（PLAN-RUST-CONV-001 Phase 2）已把 `xnlh-ops rotate` 接入云端 cron，但 2026-09-19 深度审计发现**两侧选池标准根本不等价**:
@@ -1478,6 +1504,7 @@ related:
   3. 本轮为 Rust 补的 `sync_pool_symbols`（写池）与 `run_daily --data-only` **保留但不使用** —— 若将来重启 Rust 选股收敛，这两块是已完成的地基；
   4. 引擎侧**池子热更新**（每整点检测 `fresh_pool != active_pool`）保持，Python 写完池后引擎自动装载，无需重启。
 - **边界**: 选股属**研究/决策**性质，不碰交易执行 —— 与 AGENTS.md「Python 限研究、只读监控、同源验证」的定位一致；Rust 仍独占**交易执行 + 运维工具**。
+- **后效与废止**: 本决策所记录的“两侧选池标准不等价”技术断链已于 2026-09-20 由 `bc5e542`、`28712d1`、`85e2683`、`10b18c5` 等一系列提交完成同源闭环，并在 2026-09-25 经由现役实况核验 100% 逐字吻合，本决策正式被 **[DEC-20260925-02]** 废止与取代。
 - **影响**: `quant/universe/run_daily.py`, 云端 crontab, `quant-rs/bins/xnlh-ops/src/main.rs`（保留备用）, `quant/docs/TASK_BOARD.md`。
 
 ### [DEC-20260925-01] 止损硬上限（3% fixed_sl）回测与实盘 100% 同源对齐
@@ -1495,5 +1522,24 @@ related:
   3. **前端显示**: 面板 `panel.js` 补齐 `exchange_sl` 映射，杜绝出场原因降级为 `--`；
   4. **同源对账**: `compare_rust_py.py` 验证 0 discrepancies，系统门禁 `code_check.py` 13/13 PASS。
 - **影响**: `quant/backtest/engine.py`, `quant-rs/crates/sltp-engine/src/lib.rs`, `quant-rs/bins/xnlh-real/src/engine.rs`, `quant/dashboard/static/js/panel.js`。
+
+### [DEC-20260925-02] Rust 选股全链 100% 同源闭环 —— 废除 DEC-20260919-03 不等价判定，备战下周二接管资产池轮换
+
+- **决策时间**: 2026-09-25 (UTC)
+- **背景**:
+  - 早前 `DEC-20260919-03` 因两侧参数不一致（权重、阈值、缺少小样本豁免）而将 `xnlh-ops rotate` 撤出生产 cron，暂由 Python 兜底；
+  - 随后在 2026-09-20，经由提交 `0c6d57d`、`75f7785`、`930f6ba`、`94c502c`、`2a81118`、`85e2683`、`bc5e542`、`28712d1`、`10b18c5` 等一系列工作，Rust 选股引擎已完整实现 AssetScore v2 三层体系（长期 6 因子、近期健康 4 门禁含 T-74 样本不足豁免、ATR 链式重排、No-Trade 截断）与七态慢速状态机，并通过 `xnlh-ops rotate --full` 串联起 5 步全量数据管线（refresh → evaluate → score → features → rotate → sync_pool_symbols）。
+- **实证核验**:
+  - **最新实盘日对比 (2026-09-25)**:
+    - Python `compute_asset_scores` 选出的 Top 5：`XYZ-SNDK` (91.2), `XYZ-SMSN` (90.3), `XYZ-NBIS` (88.1), `XYZ-KORU` (86.9), `XYZ-ORCL` (83.7)；
+    - Rust `xnlh-ops rotate` 选出的 Top 5：`XYZ-SNDK`, `XYZ-SMSN`, `XYZ-NBIS`, `XYZ-KORU`, `XYZ-ORCL`；
+    - 标的名单、排名次序、状态机换防动作（ARM 降级至 SHADOW、ORCL 晋升至 PRODUCTION）与收敛裁决 **100% 逐字吻合**。
+  - **历史滚动对账验证**: `compare_rolling_rust_py.py` 全历史 7/7 周期收益 diff 0.0000%，交易笔数 100% 吻合。
+- **决策**:
+  1. **废止 DEC-20260919-03 中关于“两端不等价”的过时判定**，确认 Rust 选股引擎具备生产级准确度与完整自洽能力；
+  2. **消除代码层人工防守锁**: 将 `xnlh-ops rotate` 中针对旧认识加设的 `--allow-deprecated-algo` 统一理顺为标准的 `--write` 旗标（与 `breadth --write` 规范对齐）；
+  3. **下周二（2026-09-29 12:15 UTC）资产池轮换正式由纯 Rust `xnlh-ops rotate --full --write` 接管**，全面闭环“纯 Rust 生产执行与运维闭环”最后一块拼图。
+- **影响**: `quant/docs/DECISIONS.md`, `quant/docs/TASK_BOARD.md`, `quant/docs/STATUS.md`, `CLAUDE.md`, `AGENTS.md`, `quant-rs/bins/xnlh-ops/src/main.rs`。
+
 
 

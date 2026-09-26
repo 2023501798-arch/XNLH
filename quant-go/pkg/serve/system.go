@@ -2,6 +2,7 @@ package serve
 
 import (
 	"bufio"
+	"math"
 	"os"
 	"os/exec"
 	"runtime"
@@ -153,5 +154,9 @@ func fmtFscanf(f *os.File, format string, a ...interface{}) (int, error) {
 }
 
 func round2(v float64) float64 {
-	return float64(int(v*100+0.5)) / 100.0
+	return math.Round(v*100.0) / 100.0
+}
+
+func round4(v float64) float64 {
+	return math.Round(v*10000.0) / 10000.0
 }

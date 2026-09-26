@@ -54,10 +54,9 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
   quant-rs/target/release/xnlh-ops heartbeat
   # 链上持仓与挂单逐笔对账
   quant-rs/target/release/xnlh-ops reconcile
-  # 14 天资产池慢速轮换 — ⚠ 已撤出生产 cron (2026-09-19)
-  # 生产轮换现由 Python quant/universe/run_daily.py 每周二 12:15 UTC 驱动
-  # 此命令保留作对照/调试 (两侧选池标准不等价, 见 DEC-20260919-03)
-  quant-rs/target/release/xnlh-ops rotate
+  # 14 天资产池慢速轮换 (全流程 5 步: refresh → evaluate → score → features → rotate + 写池)
+  # 已实现 100% 同源闭环 (DEC-20260925-02/05)，具备生产接管能力，待下周二 (2026-09-29 12:15 UTC) 正式接管
+  quant-rs/target/release/xnlh-ops rotate --full --write
   ```
 - **Hyperliquid 官方生产基准回测 (HL 真实数据 + 费率 + 面包度门禁 + Plan C)**:
   ```bash

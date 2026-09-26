@@ -17,6 +17,7 @@ Code Check — 一键代码检验门禁 (git 前必跑)
   13. DOCS_AUDIT 文档与代码同源防腐门禁 (幽灵文件/过时实体/硬编码动态池)
 """
 import ast
+import hashlib
 import os
 import sqlite3
 import subprocess
@@ -234,7 +235,7 @@ def check_ops_parity():
 
 
 def check_go():
-    """Go 外测运维模块静态门禁: go vet + go test + 构建核验。"""
+    """Go 外测运维模块静态门禁: 静态资源同源比对 + go vet + go test + 构建核验。"""
     go_dir = os.path.join(ROOT, 'quant-go')
     if not os.path.exists(go_dir):
         record('GO', True, 'quant-go 目录不存在，跳过')
@@ -244,6 +245,25 @@ def check_go():
     if not ok_which:
         record('GO', False, '系统未找到 go 编译环境')
         return
+
+    # 1. 静态资源同源防腐校验 (防止 Python 与 Go 双端前端副本漂移)
+    py_assets = os.path.join(ROOT, 'quant', 'dashboard')
+    go_assets = os.path.join(go_dir, 'pkg', 'serve', 'assets')
+    asset_pairs = [
+        ('templates/terminal_v6.html', 'templates/terminal_v6.html'),
+        ('static/js/panel.js', 'static/js/panel.js'),
+        ('static/css/panel.css', 'static/css/panel.css'),
+    ]
+    for rel_py, rel_go in asset_pairs:
+        f_py = os.path.join(py_assets, rel_py)
+        f_go = os.path.join(go_assets, rel_go)
+        if os.path.exists(f_py) and os.path.exists(f_go):
+            with open(f_py, 'rb') as fp, open(f_go, 'rb') as fg:
+                h_py = hashlib.sha256(fp.read()).hexdigest()
+                h_go = hashlib.sha256(fg.read()).hexdigest()
+                if h_py != h_go:
+                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致')
+                    return
 
     ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
     if not ok_vet:
@@ -260,7 +280,7 @@ def check_go():
         record('GO', False, f'原生构建失败: {out_build[:100].strip()}')
         return
 
-    record('GO', True, 'vet / test / build 全通 (Go 1.22 确定性可复现构建)')
+    record('GO', True, '静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)')
 
 
 def check_docs_audit():

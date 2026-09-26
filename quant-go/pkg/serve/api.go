@@ -3,9 +3,12 @@ package serve
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"math"
 	"net/http"
+	"os"
 	"strconv"
+	"strings"
 	"time"
 
 	"xnlh/ops/pkg/config"
@@ -24,6 +27,27 @@ func NewAPIHandler(cfg *config.Config) *APIHandler {
 
 func (h *APIHandler) openDB() (*db.DB, error) {
 	return db.OpenReadOnly(h.cfg.TradingDBPath)
+}
+
+func openReadOnlyDB(dbPath string) (*sql.DB, error) {
+	if dbPath == "" {
+		return nil, fmt.Errorf("db path empty")
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		return nil, err
+	}
+	dsn := fmt.Sprintf("file:%s?mode=ro", dbPath)
+	conn, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	conn.SetMaxOpenConns(3)
+	conn.SetMaxIdleConns(1)
+	return conn, nil
+}
+
+func (h *APIHandler) getPoolSymbols() []string {
+	return []string{"BTC", "ETH", "ARM", "NBIS", "SAMSUNG"}
 }
 
 func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
@@ -361,37 +385,147 @@ func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {
 	})
 }
 
-func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Request) {
-	database, err := h.openDB()
-	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
-		return
-	}
-	defer database.Close()
+func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interface{} {
+	baseCapital := 1000.0
+	currEquity := 1000.0
+	details := make(map[string]map[string]interface{})
+	var posViews []map[string]interface{}
+	prices := make(map[string]map[string]interface{})
 
-	positions, err := database.GetLatestPositions()
-	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
-		return
+	if database == nil {
+		return map[string]interface{}{
+			"position_count": 0,
+			"base_capital":   baseCapital,
+			"total_pnl":      0.0,
+			"total_value":    0.0,
+			"equity":         currEquity,
+			"details":        details,
+			"positions":      posViews,
+			"prices":         prices,
+		}
 	}
 
-	var res []map[string]interface{}
+	if eq, _ := database.GetLatestEquity(); eq != nil {
+		currEquity = eq.Equity
+		currCapital := eq.Capital
+		if currCapital > 0 {
+			baseCapital = currCapital
+		}
+	}
+
+	positions, _ := database.GetLatestPositions()
+	totalVal := 0.0
+	totalPnL := 0.0
+	posCount := 0
+	nowUTC := time.Now().UTC()
+
 	for _, p := range positions {
+		if p.Symbol == "" || p.Symbol == "__FLAT__" || p.Size == 0 {
+			continue
+		}
+		posCount++
+		qty := math.Abs(p.Size)
+		side := strings.ToLower(p.Side)
+		curPx := p.MarkPrice
+		if curPx <= 0 {
+			curPx = p.EntryPrice
+		}
+		entryVal := round2(p.EntryPrice * qty)
+		curVal := round2(curPx * qty)
+
+		pnl := 0.0
+		pnlPct := 0.0
+		if p.EntryPrice > 0 {
+			if side == "long" {
+				pnl = (curPx - p.EntryPrice) * qty
+				pnlPct = (curPx/p.EntryPrice - 1.0) * 100.0
+			} else {
+				pnl = (p.EntryPrice - curPx) * qty
+				pnlPct = (1.0 - curPx/p.EntryPrice) * 100.0
+			}
+		}
+
+		holdStr := "--"
+		if p.Timestamp != "" {
+			if t, err := time.Parse("2006-01-02 15:04:05", p.Timestamp); err == nil {
+				dur := nowUTC.Sub(t)
+				if dur > 0 {
+					hours := int(dur.Hours())
+					mins := int(dur.Minutes()) % 60
+					holdStr = fmt.Sprintf("%dh %dm", hours, mins)
+				}
+			}
+		}
+
 		slPx := 0.0
 		if val, ok := database.GetShadowFloat("sl_px_" + p.Symbol); ok {
 			slPx = val
 		}
-		res = append(res, map[string]interface{}{
+		tpPx := 0.0
+		if val, ok := database.GetShadowFloat("tp_px_" + p.Symbol); ok {
+			tpPx = val
+		}
+
+		det := map[string]interface{}{
+			"side":          side,
+			"quantity":      qty,
+			"entry_price":   p.EntryPrice,
+			"current_price": curPx,
+			"entry_value":   entryVal,
+			"current_value": curVal,
+			"pnl":           round2(pnl),
+			"pnl_pct":       round2(pnlPct),
+			"entry_time":    p.Timestamp,
+			"hold_str":      holdStr,
+			"tp_price":      tpPx,
+			"sl_price":      slPx,
+		}
+		details[p.Symbol] = det
+
+		posViews = append(posViews, map[string]interface{}{
 			"symbol":         p.Symbol,
 			"side":           p.Side,
 			"size":           p.Size,
+			"quantity":       qty,
 			"entry_price":    p.EntryPrice,
-			"mark_price":     p.MarkPrice,
+			"mark_price":     curPx,
 			"stop_loss_px":   slPx,
+			"take_profit_px": tpPx,
 			"timestamp":      p.Timestamp,
+			"unrealized_pnl": round2(pnl),
 		})
+
+		prices[p.Symbol] = map[string]interface{}{
+			"last":       curPx,
+			"change_24h": 0.0,
+		}
+
+		totalVal += curVal
+		totalPnL += pnl
 	}
-	writeJSON(w, http.StatusOK, res)
+
+	return map[string]interface{}{
+		"position_count": posCount,
+		"base_capital":   baseCapital,
+		"total_pnl":      round2(totalPnL),
+		"total_value":    round2(totalVal),
+		"equity":         round2(currEquity),
+		"details":        details,
+		"positions":      posViews,
+		"prices":         prices,
+	}
+}
+
+func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Request) {
+	database, err := h.openDB()
+	if err != nil {
+		writeJSON(w, http.StatusOK, map[string]interface{}{})
+		return
+	}
+	defer database.Close()
+
+	pmData := h.getPositionMonitorData(database)
+	writeJSON(w, http.StatusOK, pmData)
 }
 
 func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {
@@ -402,13 +536,52 @@ func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {
 	}
 	defer database.Close()
 
-	positions, _ := database.GetLatestPositions()
+	pmData := h.getPositionMonitorData(database)
+
+	sigRows, _ := database.RawConn().Query(`
+		SELECT ts, symbol, direction, strength, status, reason, entry_price, stop_loss_price
+		FROM signals
+		ORDER BY rowid DESC LIMIT 20`)
+	var sigList []map[string]interface{}
+	if sigRows != nil {
+		for sigRows.Next() {
+			var ts, sym, dir, status, reason string
+			var strength, entryPx, stopLoss sql.NullFloat64
+			if err := sigRows.Scan(&ts, &sym, &dir, &strength, &status, &reason, &entryPx, &stopLoss); err == nil {
+				item := map[string]interface{}{
+					"ts":        ts,
+					"symbol":    sym,
+					"direction": dir,
+					"status":    status,
+					"reason":    reason,
+				}
+				if strength.Valid {
+					item["strength"] = strength.Float64
+				}
+				if entryPx.Valid {
+					item["entry_price"] = entryPx.Float64
+				}
+				if stopLoss.Valid {
+					item["stop_loss_price"] = stopLoss.Float64
+				}
+				sigList = append(sigList, item)
+			}
+		}
+		sigRows.Close()
+	}
+	if sigList == nil {
+		sigList = []map[string]interface{}{}
+	}
+
+	factors := h.getFactorsData(database)
+	radar := h.getMarketRadarData()
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"position_monitor": positions,
-		"signals":          []interface{}{},
-		"factors":          []interface{}{},
-		"market_radar":      []interface{}{},
-		"timestamp":         time.Now().UTC().Format("2006-01-02 15:04 UTC"),
+		"position_monitor": pmData,
+		"signals":          sigList,
+		"factors":          factors,
+		"market_radar":     radar,
+		"timestamp":        time.Now().UTC().Format("2006-01-02 15:04 UTC"),
 	})
 }
 
@@ -471,3 +644,333 @@ func writeJSON(w http.ResponseWriter, code int, data interface{}) {
 	w.WriteHeader(code)
 	_ = json.NewEncoder(w).Encode(data)
 }
+
+func (h *APIHandler) HandlePriceHistory(w http.ResponseWriter, r *http.Request) {
+	symbols := h.getPoolSymbols()
+	results := make(map[string][]float64)
+	for _, sym := range symbols {
+		results[sym] = []float64{}
+	}
+
+	conn, err := openReadOnlyDB(h.cfg.AlphaOSDBPath)
+	if err != nil {
+		writeJSON(w, http.StatusOK, results)
+		return
+	}
+	defer conn.Close()
+
+	for _, sym := range symbols {
+		rows, err := conn.Query("SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", sym)
+		if err != nil {
+			continue
+		}
+		var closes []float64
+		for rows.Next() {
+			var c sql.NullFloat64
+			if err := rows.Scan(&c); err == nil && c.Valid {
+				closes = append(closes, c.Float64)
+			}
+		}
+		rows.Close()
+
+		for i, j := 0, len(closes)-1; i < j; i, j = i+1, j-1 {
+			closes[i], closes[j] = closes[j], closes[i]
+		}
+		results[sym] = closes
+	}
+
+	writeJSON(w, http.StatusOK, results)
+}
+
+type MarketRadarItem struct {
+	Symbol      string  `json:"symbol"`
+	Price       float64 `json:"price"`
+	Ret1h       float64 `json:"ret_1h"`
+	Ret24h      float64 `json:"ret_24h"`
+	VolSurge    float64 `json:"vol_surge"`
+	MarketState string  `json:"market_state"`
+	Badge       string  `json:"badge"`
+	LastUpdate  string  `json:"last_update"`
+}
+
+func (h *APIHandler) getMarketRadarData() []MarketRadarItem {
+	symbols := h.getPoolSymbols()
+	var radar []MarketRadarItem
+
+	conn, err := openReadOnlyDB(h.cfg.AlphaOSDBPath)
+	if err != nil {
+		for _, sym := range symbols {
+			radar = append(radar, MarketRadarItem{
+				Symbol:      sym,
+				Price:       0,
+				Ret1h:       0,
+				Ret24h:      0,
+				VolSurge:    1.0,
+				MarketState: "⚖️ 正常技术震荡",
+				Badge:       "neutral",
+				LastUpdate:  "--",
+			})
+		}
+		return radar
+	}
+	defer conn.Close()
+
+	nowUTC := time.Now().UTC()
+	current1HStart := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), nowUTC.Hour(), 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
+
+	for _, sym := range symbols {
+		rows, err := conn.Query("SELECT ts, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 30", sym)
+		if err != nil {
+			continue
+		}
+
+		type bar struct {
+			ts  string
+			c   float64
+			vol float64
+		}
+		var bars []bar
+		for rows.Next() {
+			var ts string
+			var c, vol sql.NullFloat64
+			if err := rows.Scan(&ts, &c, &vol); err == nil && c.Valid {
+				if ts < current1HStart {
+					bars = append(bars, bar{ts: ts, c: c.Float64, vol: vol.Float64})
+				}
+			}
+		}
+		rows.Close()
+
+		if len(bars) == 0 {
+			radar = append(radar, MarketRadarItem{
+				Symbol:      sym,
+				Price:       0,
+				Ret1h:       0,
+				Ret24h:      0,
+				VolSurge:    1.0,
+				MarketState: "⚖️ 正常技术震荡",
+				Badge:       "neutral",
+				LastUpdate:  "--",
+			})
+			continue
+		}
+
+		for i, j := 0, len(bars)-1; i < j; i, j = i+1, j-1 {
+			bars[i], bars[j] = bars[j], bars[i]
+		}
+
+		n := len(bars)
+		currP := bars[n-1].c
+		currVol := bars[n-1].vol
+
+		ret1h := 0.0
+		if n >= 2 && bars[n-2].c > 0 {
+			ret1h = (currP/bars[n-2].c - 1.0) * 100.0
+		}
+
+		ret24h := 0.0
+		if n >= 25 && bars[n-25].c > 0 {
+			ret24h = (currP/bars[n-25].c - 1.0) * 100.0
+		}
+
+		volSum := 0.0
+		volCount := 0
+		startIdx := n - 24
+		if startIdx < 0 {
+			startIdx = 0
+		}
+		for i := startIdx; i < n; i++ {
+			volSum += bars[i].vol
+			volCount++
+		}
+		volMA24 := 0.0
+		if volCount > 0 {
+			volMA24 = volSum / float64(volCount)
+		}
+
+		volSurge := 1.0
+		if volMA24 > 0 {
+			volSurge = round2(currVol / volMA24)
+		}
+
+		ema20 := bars[0].c
+		alpha := 2.0 / (20.0 + 1.0)
+		for i := 1; i < n; i++ {
+			ema20 = alpha*bars[i].c + (1.0-alpha)*ema20
+		}
+
+		state := "⚖️ 正常技术震荡"
+		badge := "neutral"
+		if currP > ema20 && volSurge >= 1.8 {
+			state = "🚀 放量主升突破"
+			badge = "bull"
+		} else if currP < ema20 && volSurge >= 1.8 {
+			state = "📉 放量破位下杀"
+			badge = "bear"
+		} else if volSurge < 0.8 {
+			state = "💤 缩量窄幅横盘"
+			badge = "chop"
+		}
+
+		radar = append(radar, MarketRadarItem{
+			Symbol:      sym,
+			Price:       currP,
+			Ret1h:       round2(ret1h),
+			Ret24h:      round2(ret24h),
+			VolSurge:    volSurge,
+			MarketState: state,
+			Badge:       badge,
+			LastUpdate:  bars[n-1].ts,
+		})
+	}
+
+	return radar
+}
+
+func (h *APIHandler) HandleMarketRadar(w http.ResponseWriter, r *http.Request) {
+	radar := h.getMarketRadarData()
+	writeJSON(w, http.StatusOK, radar)
+}
+
+type TableInfo struct {
+	Name string `json:"name"`
+	Rows int    `json:"rows"`
+}
+
+type DBInfo struct {
+	Name   string      `json:"name"`
+	SizeMB float64     `json:"size_mb"`
+	Tables []TableInfo `json:"tables"`
+}
+
+func (h *APIHandler) HandleDataCenter(w http.ResponseWriter, r *http.Request) {
+	targets := []struct {
+		name string
+		path string
+	}{
+		{"trading_log", h.cfg.TradingDBPath},
+		{"alpha_os", h.cfg.AlphaOSDBPath},
+		{"universe", h.cfg.UniverseDBPath},
+	}
+
+	var dbs []DBInfo
+	for _, t := range targets {
+		if t.path == "" {
+			continue
+		}
+		fi, err := os.Stat(t.path)
+		if err != nil {
+			continue
+		}
+		sizeMB := round2(float64(fi.Size()) / 1024.0 / 1024.0)
+		tables := []TableInfo{}
+
+		conn, err := openReadOnlyDB(t.path)
+		if err == nil {
+			rows, err := conn.Query("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%'")
+			if err == nil {
+				var tableNames []string
+				for rows.Next() {
+					var tname string
+					if err := rows.Scan(&tname); err == nil {
+						tableNames = append(tableNames, tname)
+					}
+				}
+				rows.Close()
+
+				for _, tn := range tableNames {
+					var count int
+					_ = conn.QueryRow(fmt.Sprintf("SELECT COUNT(*) FROM \"%s\"", tn)).Scan(&count)
+					tables = append(tables, TableInfo{Name: tn, Rows: count})
+				}
+			}
+			conn.Close()
+		}
+
+		dbs = append(dbs, DBInfo{
+			Name:   t.name,
+			SizeMB: sizeMB,
+			Tables: tables,
+		})
+	}
+
+	writeJSON(w, http.StatusOK, dbs)
+}
+
+type FactorItem struct {
+	Symbol  string  `json:"symbol"`
+	Signal  string  `json:"signal"`
+	SLPrice float64 `json:"sl_price"`
+	Bar     string  `json:"bar"`
+	Factor  string  `json:"factor"`
+}
+
+func (h *APIHandler) getFactorsData(database *db.DB) []FactorItem {
+	symbols := h.getPoolSymbols()
+	var factors []FactorItem
+
+	signalMap := make(map[string]FactorItem)
+	if database != nil {
+		rows, err := database.RawConn().Query(`
+			SELECT symbol, direction, stop_loss_price, ts
+			FROM signals
+			WHERE rowid IN (SELECT MAX(rowid) FROM signals GROUP BY symbol)
+		`)
+		if err == nil {
+			defer rows.Close()
+			for rows.Next() {
+				var sym, dir, ts string
+				var sl sql.NullFloat64
+				if err := rows.Scan(&sym, &dir, &sl, &ts); err == nil {
+					sig := "FLAT"
+					if dir == "LONG" || dir == "1" {
+						sig = "LONG"
+					} else if dir == "SHORT" || dir == "-1" {
+						sig = "SHORT"
+					}
+					slVal := 0.0
+					if sl.Valid {
+						slVal = round4(sl.Float64)
+					}
+					barStr := ts
+					if len(barStr) > 16 {
+						barStr = barStr[:16]
+					}
+					signalMap[sym] = FactorItem{
+						Symbol:  sym,
+						Signal:  sig,
+						SLPrice: slVal,
+						Bar:     barStr,
+						Factor:  "dual_mode_1h",
+					}
+				}
+			}
+		}
+	}
+
+	for _, sym := range symbols {
+		if item, ok := signalMap[sym]; ok {
+			factors = append(factors, item)
+		} else {
+			factors = append(factors, FactorItem{
+				Symbol:  sym,
+				Signal:  "FLAT",
+				SLPrice: 0.0,
+				Bar:     "--",
+				Factor:  "dual_mode_1h",
+			})
+		}
+	}
+
+	return factors
+}
+
+func (h *APIHandler) HandleFactors(w http.ResponseWriter, r *http.Request) {
+	database, _ := h.openDB()
+	if database != nil {
+		defer database.Close()
+	}
+	factors := h.getFactorsData(database)
+	writeJSON(w, http.StatusOK, factors)
+}
+

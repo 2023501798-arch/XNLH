@@ -998,13 +998,14 @@ function renderEquity() {
 // RENDER: Trades (v6: 新增 PNL$ 与出场原因 EXIT 徽章)
 // =====================
 const EXIT_MAP = {
-  stop_loss: 'SL', fixed_sl: 'SL',
+  stop_loss: 'SL', fixed_sl: 'SL', exchange_sl: 'SL',
   take_profit: 'TP',
   trailing_sl: 'TRL', trailing_stop: 'TRL',
   breakeven_sl: 'BE', breakeven: 'BE',
   timeout: 'TMO', eod: 'EOD',
   signal: 'SIG', reversal_signal: 'SIG',
-  risk_stop: 'RISK', alpha_decay: 'DEC'
+  risk_stop: 'RISK', alpha_decay: 'DEC',
+  unknown_backfill: 'BF'
 };
 function exitBadge(t) {
   const code = EXIT_MAP[t.exit_type];

@@ -83,6 +83,8 @@ func runApp(args []string, stdout, stderr io.Writer) int {
 		return runProbeCmd(subArgs, cfg, printer)
 	case "trades":
 		return runTradesCmd(subArgs, cfg, printer)
+	case "compare":
+		return runCompareCmd(subArgs, cfg, printer)
 	case "deploy":
 		return runDeployCmd(subArgs, cfg, printer)
 	case "sync":
@@ -201,8 +203,16 @@ func printUsage(w io.Writer) {
     --account <ADDR>  指定/覆盖 Master 钱包公钥地址 (0x...)
   probe               单标的机动秒级穿透探针 (查本地键值 + 链上仓位/挂单)
     --symbol <SYM>    指定标的代码 (如: KORU, NBIS, BTC) (必选)
-  trades              最近平仓成交与对账快照 (替代 compare_trades.py)
+  trades              最近平仓成交快照 (快速查看最近平仓，< 10ms)
     --limit <N>       查询条数 (默认 15)
+  compare             实盘 vs 回测逐笔同源对账 (毫秒级，替代 compare_trades.py)
+    --limit <N>       核对最近 N 笔平仓成交 (默认 15)
+    --days <N>        回测时间跨度天数 (默认 7)
+    --live-db <PATH>  指定本地实盘库 (默认 data/trading_log.db)
+    --alpha-db <PATH> 指定回测行情库 (默认 data/alpha_os.db)
+    --max-delay <SEC> 入场时间对齐最大容差秒数 (默认 120)
+    --max-slip <F>    进出场价格滑点容差 (默认 0.02, 即 2%)
+    --sync            对账前先自动通过事务快照拉取云端生产库
   deploy              极速并发代码发布与断链保护工具 (替代 deploy.py)
     --dry-run         仅打印发布计划与 MD5 预估，不上传执行
     --binary          同步发布本地编译好的 Rust 二进制并进行自动留底
@@ -374,6 +384,42 @@ func runTradesCmd(args []string, cfg *config.Config, p *output.Printer) int {
 		return 2
 	}
 	return 0
+}
+
+func runCompareCmd(args []string, cfg *config.Config, p *output.Printer) int {
+	fs := flag.NewFlagSet("compare", flag.ContinueOnError)
+	fs.SetOutput(p.Stderr())
+	limit := fs.Int("limit", 15, "核对最近 N 笔平仓成交")
+	days := fs.Int("days", 7, "回测时间跨度天数")
+	liveDB := fs.String("live-db", "", "指定本地实盘库路径 (默认 data/trading_log.db)")
+	alphaDB := fs.String("alpha-db", "", "指定回测行情库路径 (默认 data/alpha_os.db)")
+	rustBin := fs.String("rust-bin", "", "指定 Rust backtest-cli 二进制路径 (默认自动探测)")
+	maxDelay := fs.Float64("max-delay", 120.0, "入场时间对齐最大容差秒数")
+	maxSlip := fs.Float64("max-slip", 0.02, "进出场价格滑点容差 (0.02 = 2%)")
+	syncRemote := fs.Bool("sync", false, "对账前先自动通过事务快照拉取云端生产库")
+	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+
+	opts := ops.CompareOptions{
+		Limit:        *limit,
+		Days:         *days,
+		LiveDBPath:   *liveDB,
+		AlphaDBPath:  *alphaDB,
+		RustBinPath:  *rustBin,
+		MaxDelaySec:  *maxDelay,
+		MaxPriceSlip: *maxSlip,
+		SyncRemote:   *syncRemote,
+		JSON:         *asJSON || p.Format() == output.FormatJSON,
+	}
+
+	exitCode, err := ops.RunCompare(cfg, opts, p)
+	if err != nil {
+		p.PrintError("实盘 vs 回测对账异常: %v", err)
+		return 2
+	}
+	return exitCode
 }
 
 func runDeployCmd(args []string, cfg *config.Config, p *output.Printer) int {

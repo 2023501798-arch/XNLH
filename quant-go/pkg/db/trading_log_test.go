@@ -219,6 +219,38 @@ func TestGetRecentTrades(t *testing.T) {
 	}
 }
 
+func TestGetRecentClosedTrades(t *testing.T) {
+	dbPath := createTestDB(t)
+
+	db, err := OpenReadOnly(dbPath)
+	if err != nil {
+		t.Fatalf("OpenReadOnly 失败: %v", err)
+	}
+	defer db.Close()
+
+	writeConn, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("写连接失败: %v", err)
+	}
+	defer writeConn.Close()
+
+	// 插入：已平仓单与未平仓单 (exit_time 为 NULL 或 pnl 为 NULL)
+	_, _ = writeConn.Exec(`INSERT INTO trades VALUES ('2026-09-21 10:00:00', 'T1', 'ARM', 'LONG', 120.0, 125.0, '2026-09-21 09:00:00', '2026-09-21 10:00:00', 'take_profit', 5.0, 0.0416, 0.1)`)
+	_, _ = writeConn.Exec(`INSERT INTO trades VALUES ('2026-09-22 10:00:00', 'T_OPEN', 'OPEN_SYM', 'LONG', 50.0, NULL, '2026-09-22 09:00:00', NULL, NULL, NULL, NULL, 0.0)`)
+	_, _ = writeConn.Exec(`INSERT INTO trades VALUES ('2026-09-23 10:00:00', 'T3', 'KORU', 'SHORT', 15.0, 16.0, '2026-09-23 09:00:00', '2026-09-23 10:00:00', 'stop_loss', -1.0, -0.066, 0.05)`)
+
+	closed, err := db.GetRecentClosedTrades(10)
+	if err != nil {
+		t.Fatalf("GetRecentClosedTrades 失败: %v", err)
+	}
+	if len(closed) != 2 {
+		t.Fatalf("期望过滤后剩余 2 笔平仓单，实际得到 %d 笔", len(closed))
+	}
+	if closed[0].TradeID != "T3" || closed[1].TradeID != "T1" {
+		t.Errorf("平仓单排序/过滤不符预期: %+v", closed)
+	}
+}
+
 func TestShadowStateAndBreaker(t *testing.T) {
 	dbPath := createTestDB(t)
 

@@ -99,6 +99,12 @@ related:
 - **时序单调递增保证**：前端资金曲线 `/api/equity` 必须内存反转为时间升序（oldest first），杜绝折线图逆向反转渲染；
 - **生产与本地平滑兼容**：通过 `DASHBOARD_USER` / `DASHBOARD_PASS` 支持安全 Basic Auth 鉴权，支持 `--no-auth` 用于本地离线免密查看。
 
+### 13. 实盘 vs 回测逐笔对账红线 (Live vs Backtest Parity Redlines)
+- **杜绝第三套策略实现**：Go 仅作为对账调度与裁决器（`xnlh-ctl compare`），严禁手写第三套开盘突破因子与 SL/TP 状态机，防止策略与风控分叉；
+- **权威 Rust 引擎极速驱动**：统一调用底层同源审计过的 `quant-rs/target/release/backtest-cli --json` 生成孪生回测单（执行耗时 < 20ms）；
+- **单射匹配防虚假对账**：每笔实盘平仓单至多匹配 1 笔回测单，已被匹配的回测单立即自候选集移出，杜绝单笔回测单被多笔实盘单复用双计；
+- **两级容差红线**：时间差 $|\Delta t| \le 120$s、入出场价格滑点 $|\Delta P / P| \le 2.0\%$，任一超标或漏单即判定 `FAIL` 并以非零退出码（1）终止。
+
 ---
 
 ## 三、构建与依赖约束

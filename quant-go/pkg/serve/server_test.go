@@ -3,6 +3,7 @@ package serve
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -14,10 +15,12 @@ import (
 	"xnlh/ops/pkg/config"
 )
 
-func createTestDB(t *testing.T) string {
+func createTestDB(t *testing.T) (string, string, string) {
 	t.Helper()
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "trading_log.db")
+	alphaPath := filepath.Join(tmpDir, "alpha_os.db")
+	universePath := filepath.Join(tmpDir, "universe.db")
 
 	conn, err := sql.Open("sqlite", dbPath)
 	if err != nil {
@@ -38,16 +41,36 @@ func createTestDB(t *testing.T) string {
 
 	_, _ = conn.Exec("INSERT INTO equity VALUES ('2026-09-23 12:00:00', 800.0, 790.0, 1)")
 	_, _ = conn.Exec("INSERT INTO trades VALUES ('2026-09-23 12:00:00', 'T1', 'ARM', 'LONG', 120.0, 125.0, '2026-09-23 11:00:00', '2026-09-23 12:00:00', 'take_profit', 5.0, 0.04, 0.1)")
-	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, '2026-09-23 12:00:00') VALUES ('__FLAT__', 0, 0, 0, '2026-09-23 12:00:00')")
+	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, '2026-09-23 12:00:00')")
+	_, _ = conn.Exec("INSERT INTO signals VALUES ('2026-09-23 12:00:00', 'BTC', 'LONG', 1.0, 'ACTIVE', 'breakout', 60000.0, 58000.0, 'dual_mode_1h', 0.8, 0.9)")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('kill_switch_stopped', '0')")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('peak_equity', '810.0')")
 
-	return dbPath
+	// alpha_os.db
+	alphaConn, err := sql.Open("sqlite", alphaPath)
+	if err == nil {
+		defer alphaConn.Close()
+		_, _ = alphaConn.Exec(`CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL);`)
+		for i := 1; i <= 35; i++ {
+			ts := fmt.Sprintf("2026-09-20 %02d:00:00", i%24)
+			_, _ = alphaConn.Exec("INSERT INTO ohlcv_1h VALUES (?, 'BTC', 60000.0, 60500.0, 59800.0, 60200.0, 150.0)", ts)
+		}
+	}
+
+	// universe.db
+	univConn, err := sql.Open("sqlite", universePath)
+	if err == nil {
+		defer univConn.Close()
+		_, _ = univConn.Exec(`CREATE TABLE universe_scores (symbol TEXT, score REAL);`)
+		_, _ = univConn.Exec("INSERT INTO universe_scores VALUES ('BTC', 95.0)")
+	}
+
+	return dbPath, alphaPath, universePath
 }
 
 func TestServe_StaticAndIndex(t *testing.T) {
-	dbPath := createTestDB(t)
-	cfg := &config.Config{TradingDBPath: dbPath}
+	dbPath, alphaPath, univPath := createTestDB(t)
+	cfg := &config.Config{TradingDBPath: dbPath, AlphaOSDBPath: alphaPath, UniverseDBPath: univPath}
 	handler := BuildHandler(cfg, ServerOptions{NoAuth: true})
 
 	// 1. 测试根路径
@@ -79,8 +102,13 @@ func TestServe_StaticAndIndex(t *testing.T) {
 }
 
 func TestServe_APIs(t *testing.T) {
-	dbPath := createTestDB(t)
-	cfg := &config.Config{TradingDBPath: dbPath, AccountAddress: "0x123456"}
+	dbPath, alphaPath, univPath := createTestDB(t)
+	cfg := &config.Config{
+		TradingDBPath:  dbPath,
+		AlphaOSDBPath:  alphaPath,
+		UniverseDBPath: univPath,
+		AccountAddress: "0x123456",
+	}
 	handler := BuildHandler(cfg, ServerOptions{NoAuth: true})
 
 	endpoints := []string{
@@ -99,6 +127,10 @@ func TestServe_APIs(t *testing.T) {
 		"/api/orders",
 		"/api/intents",
 		"/api/data_status",
+		"/api/price_history",
+		"/api/market_radar",
+		"/api/data_center",
+		"/api/factors",
 	}
 
 	for _, ep := range endpoints {
@@ -117,7 +149,7 @@ func TestServe_APIs(t *testing.T) {
 }
 
 func TestServe_BasicAuth(t *testing.T) {
-	dbPath := createTestDB(t)
+	dbPath, _, _ := createTestDB(t)
 	cfg := &config.Config{TradingDBPath: dbPath}
 
 	os.Setenv("DASHBOARD_USER", "admin")
@@ -159,7 +191,7 @@ func TestServe_BasicAuth(t *testing.T) {
 }
 
 func TestServe_Gzip(t *testing.T) {
-	dbPath := createTestDB(t)
+	dbPath, _, _ := createTestDB(t)
 	cfg := &config.Config{TradingDBPath: dbPath}
 	handler := BuildHandler(cfg, ServerOptions{NoAuth: true})
 
@@ -172,3 +204,107 @@ func TestServe_Gzip(t *testing.T) {
 		t.Errorf("期望 Content-Encoding: gzip, 得到: %s", rec.Header().Get("Content-Encoding"))
 	}
 }
+
+func TestServe_NewEndpointsData(t *testing.T) {
+	dbPath, alphaPath, univPath := createTestDB(t)
+	cfg := &config.Config{
+		TradingDBPath:  dbPath,
+		AlphaOSDBPath:  alphaPath,
+		UniverseDBPath: univPath,
+	}
+	handler := BuildHandler(cfg, ServerOptions{NoAuth: true})
+
+	// 1. price_history
+	reqPH := httptest.NewRequest("GET", "/api/price_history", nil)
+	recPH := httptest.NewRecorder()
+	handler.ServeHTTP(recPH, reqPH)
+	if recPH.Code != http.StatusOK {
+		t.Fatalf("price_history 期望 200, 得到 %d", recPH.Code)
+	}
+	var ph map[string][]float64
+	if err := json.Unmarshal(recPH.Body.Bytes(), &ph); err != nil {
+		t.Fatalf("解析 price_history JSON 失败: %v", err)
+	}
+	if btcCloses, ok := ph["BTC"]; !ok || len(btcCloses) == 0 {
+		t.Errorf("期望包含 BTC 价格历史, 得到: %v", ph)
+	}
+
+	// 2. market_radar
+	reqMR := httptest.NewRequest("GET", "/api/market_radar", nil)
+	recMR := httptest.NewRecorder()
+	handler.ServeHTTP(recMR, reqMR)
+	if recMR.Code != http.StatusOK {
+		t.Fatalf("market_radar 期望 200, 得到 %d", recMR.Code)
+	}
+	var mr []MarketRadarItem
+	if err := json.Unmarshal(recMR.Body.Bytes(), &mr); err != nil {
+		t.Fatalf("解析 market_radar JSON 失败: %v", err)
+	}
+	if len(mr) == 0 {
+		t.Errorf("期望 market_radar 非空")
+	}
+
+	// 3. data_center
+	reqDC := httptest.NewRequest("GET", "/api/data_center", nil)
+	recDC := httptest.NewRecorder()
+	handler.ServeHTTP(recDC, reqDC)
+	if recDC.Code != http.StatusOK {
+		t.Fatalf("data_center 期望 200, 得到 %d", recDC.Code)
+	}
+	var dc []DBInfo
+	if err := json.Unmarshal(recDC.Body.Bytes(), &dc); err != nil {
+		t.Fatalf("解析 data_center JSON 失败: %v", err)
+	}
+	if len(dc) < 3 {
+		t.Errorf("期望至少 3 个库信息, 得到 %d", len(dc))
+	}
+
+	// 4. factors
+	reqFac := httptest.NewRequest("GET", "/api/factors", nil)
+	recFac := httptest.NewRecorder()
+	handler.ServeHTTP(recFac, reqFac)
+	if recFac.Code != http.StatusOK {
+		t.Fatalf("factors 期望 200, 得到 %d", recFac.Code)
+	}
+	var fac []FactorItem
+	if err := json.Unmarshal(recFac.Body.Bytes(), &fac); err != nil {
+		t.Fatalf("解析 factors JSON 失败: %v", err)
+	}
+	if len(fac) == 0 {
+		t.Errorf("期望 factors 非空")
+	}
+	btcFound := false
+	for _, f := range fac {
+		if f.Symbol == "BTC" {
+			btcFound = true
+			if f.Signal != "LONG" {
+				t.Errorf("BTC 信号期望 LONG, 得到: %s", f.Signal)
+			}
+		}
+	}
+	if !btcFound {
+		t.Errorf("未找到 BTC factor 信号")
+	}
+
+	// 5. fast_poll
+	reqFP := httptest.NewRequest("GET", "/api/fast_poll", nil)
+	recFP := httptest.NewRecorder()
+	handler.ServeHTTP(recFP, reqFP)
+	if recFP.Code != http.StatusOK {
+		t.Fatalf("fast_poll 期望 200, 得到 %d", recFP.Code)
+	}
+	var fp map[string]interface{}
+	if err := json.Unmarshal(recFP.Body.Bytes(), &fp); err != nil {
+		t.Fatalf("解析 fast_poll JSON 失败: %v", err)
+	}
+	if _, ok := fp["position_monitor"]; !ok {
+		t.Errorf("fast_poll 缺失 position_monitor")
+	}
+	if _, ok := fp["factors"]; !ok {
+		t.Errorf("fast_poll 缺失 factors")
+	}
+	if _, ok := fp["market_radar"]; !ok {
+		t.Errorf("fast_poll 缺失 market_radar")
+	}
+}
+

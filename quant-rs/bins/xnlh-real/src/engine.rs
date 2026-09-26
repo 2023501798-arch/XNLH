@@ -582,7 +582,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let cloid =
                     ClientOrderId::derive(&TradeId::new(&trade_id), OrderPurpose::Reduce, 1);
 
-                let close_qty = Quantity::new(pos.size.abs()).unwrap();
+                let abs_sz = pos.size.abs();
+                if abs_sz <= 1e-8 || !abs_sz.is_finite() {
+                    eprintln!(
+                        "[Exit] WARN: 标的 {} 平仓数量无效 (size={})，跳过本次平仓发单",
+                        sym, pos.size
+                    );
+                    continue;
+                }
+                let Some(close_qty) = Quantity::new(abs_sz) else {
+                    eprintln!(
+                        "[Exit] ERROR: 标的 {} 平仓数量构建失败 (size={})，跳过本次平仓发单",
+                        sym, pos.size
+                    );
+                    continue;
+                };
                 let slippage_mult = if pos.size > 0.0 { 0.99 } else { 1.01 };
                 let limit_px = Price::new(cur_px.as_f64() * slippage_mult);
 
@@ -3078,5 +3092,15 @@ mod tests {
             .and_then(|s| s.parse::<i64>().ok())
             .unwrap();
         assert_eq!(parsed_ts, now_ts);
+    }
+
+    #[test]
+    fn test_quantity_new_guard_against_zero_and_nan() {
+        // 验证 engine.rs:585 处的平仓卫语句防守: 0.0、负数、NaN、无穷大均返回 None，被卫语句优雅拦截
+        assert!(Quantity::new(0.0).is_none());
+        assert!(Quantity::new(-1.0).is_none());
+        assert!(Quantity::new(f64::NAN).is_none());
+        assert!(Quantity::new(f64::INFINITY).is_none());
+        assert!(Quantity::new(0.5).is_some());
     }
 }

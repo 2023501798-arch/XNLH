@@ -146,7 +146,9 @@ def check_breadth_parity(rust_bin):
         print(f"  [FAIL] Breadth series discrepancies (last 14d): {series_diffs[:5]}")
         return False
 
-    print(f"  [PASS] Breadth gate 100% match (state={rs_res.get('state')}, b_now={rs_res.get('b_now'):.2%})")
+    b_now_val = rs_res.get('b_now')
+    b_now_str = f"{b_now_val:.2%}" if b_now_val is not None else "N/A"
+    print(f"  [PASS] Breadth gate 100% match (state={rs_res.get('state')}, b_now={b_now_str})")
     return True
 
 

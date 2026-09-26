@@ -75,6 +75,10 @@ func BuildHandler(cfg *config.Config, opts ServerOptions) http.Handler {
 	mux.HandleFunc("/api/orders", api.HandleOrders)
 	mux.HandleFunc("/api/intents", api.HandleIntents)
 	mux.HandleFunc("/api/data_status", api.HandleDataStatus)
+	mux.HandleFunc("/api/price_history", api.HandlePriceHistory)
+	mux.HandleFunc("/api/market_radar", api.HandleMarketRadar)
+	mux.HandleFunc("/api/data_center", api.HandleDataCenter)
+	mux.HandleFunc("/api/factors", api.HandleFactors)
 
 	// 4. 包装中间件 (Gzip 压缩 + Basic Auth)
 	var handler http.Handler = mux

@@ -299,6 +299,8 @@ pub struct RecentHealthResult {
     pub passed: bool,
     pub exp_30d: Option<f64>,
     pub pf_30d: Option<f64>,
+    pub trades_30d: Option<i64>,
+    pub low_sample: bool,
     pub trend: f64,
     pub reason: String,
 }
@@ -315,7 +317,7 @@ pub fn check_recent_health(
 
     // 1. 最近 30D rolling_eval (严格 < T)
     let mut stmt = conn.prepare(
-        "SELECT expectancy, pf
+        "SELECT expectancy, pf, trades
          FROM rolling_eval
          WHERE symbol=?1 AND window='30D' AND eval_date < ?2
          ORDER BY eval_date DESC
@@ -323,10 +325,14 @@ pub fn check_recent_health(
     )?;
 
     let mut rows = stmt.query([symbol, eval_date])?;
-    let (exp_30d, pf_30d) = if let Some(row) = rows.next()? {
-        (row.get::<_, Option<f64>>(0)?, row.get::<_, Option<f64>>(1)?)
+    let (exp_30d, pf_30d, trades_30d) = if let Some(row) = rows.next()? {
+        (
+            row.get::<_, Option<f64>>(0)?,
+            row.get::<_, Option<f64>>(1)?,
+            row.get::<_, Option<i64>>(2)?,
+        )
     } else {
-        (None, None)
+        (None, None, None)
     };
 
     // 2. Trend: 最近 5 次 30D expectancy 的简单线性回归斜率
@@ -368,18 +374,35 @@ pub fn check_recent_health(
             passed: false,
             exp_30d,
             pf_30d,
+            trades_30d,
+            low_sample: false,
             trend: (trend * 10000.0).round() / 10000.0,
             reason: "FAIL: no_30d_eval (insufficient history)".to_string(),
         });
     };
 
     let mut reasons = Vec::new();
-    if e30 < th.min_exp_30d {
-        reasons.push(format!("exp_30d={:.3}<{}", e30, th.min_exp_30d));
-    }
-    if p30 < th.min_pf_30d {
-        reasons.push(format!("pf_30d={:.2}<{}", p30, th.min_pf_30d));
-    }
+
+    // T-74 (2026-09-20): 30D 交易笔数不足时, exp/pf 是统计噪声而非标的真实劣化,
+    // 不得用作淘汰判据 (与 Python 同口径)。
+    let low_sample = match (trades_30d, th.min_trades_30d) {
+        (Some(t), min_t) if min_t > 0 && (t as usize) < min_t => true,
+        _ => false,
+    };
+
+    let note = if low_sample {
+        let t_val = trades_30d.unwrap_or(0);
+        format!("[LOW_SAMPLE trades_30d={}<{}: exp/pf 判据豁免]", t_val, th.min_trades_30d)
+    } else {
+        if e30 < th.min_exp_30d {
+            reasons.push(format!("exp_30d={:.3}<{}", e30, th.min_exp_30d));
+        }
+        if p30 < th.min_pf_30d {
+            reasons.push(format!("pf_30d={:.2}<{}", p30, th.min_pf_30d));
+        }
+        String::new()
+    };
+
     if trend < th.max_decay_trend {
         reasons.push(format!("trend={:.4}<{}", trend, th.max_decay_trend));
     }
@@ -399,15 +422,26 @@ pub fn check_recent_health(
 
     let passed = reasons.is_empty();
     let reason_str = if passed {
-        "PASS".to_string()
+        if note.is_empty() {
+            "PASS".to_string()
+        } else {
+            format!("PASS {}", note)
+        }
     } else {
-        format!("FAIL: {}", reasons.join("; "))
+        let base = format!("FAIL: {}", reasons.join("; "));
+        if note.is_empty() {
+            base
+        } else {
+            format!("{}  {}", base, note)
+        }
     };
 
     Ok(RecentHealthResult {
         passed,
         exp_30d: Some((e30 * 10000.0).round() / 10000.0),
         pf_30d: Some((p30 * 1000.0).round() / 1000.0),
+        trades_30d,
+        low_sample,
         trend: (trend * 10000.0).round() / 10000.0,
         reason: reason_str,
     })
@@ -615,5 +649,32 @@ mod tests {
         let vals = vec![42.0];
         let r = percentile_rank(&vals);
         assert_eq!(r, vec![50.0]);
+    }
+
+    #[test]
+    fn test_recent_health_t74_low_sample_exemption() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE rolling_eval (
+                symbol TEXT, eval_date TEXT, window TEXT, expectancy REAL, pf REAL, trades INTEGER
+            );",
+        )
+        .unwrap();
+
+        // 插入一条样本量不足 (trades=6 < 8), 且 exp < 0, pf < 1.0 的记录
+        conn.execute(
+            "INSERT INTO rolling_eval VALUES ('KORU', '2026-09-19', '30D', -0.5, 0.6, 6)",
+            [],
+        )
+        .unwrap();
+
+        let cfg = AssetScoreV2Config::default();
+        let res = check_recent_health(&conn, "KORU", "2026-09-20", &cfg, None).unwrap();
+
+        // 验证 T-74 规则: 样本不足 8 笔时豁免 exp/pf 淘汰判据
+        assert!(res.low_sample);
+        assert_eq!(res.trades_30d, Some(6));
+        assert!(res.passed, "应通过 T-74 样本不足豁免: {}", res.reason);
+        assert!(res.reason.contains("LOW_SAMPLE"));
     }
 }

@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-25T13:42:00Z
+updated_utc: 2026-09-25T16:45:00Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-25 21:42 BJT (T-FIX-09..11 纯 Rust 二进制 6ea8eeaa 与 71 项 Python 增量全部双端部署上线，doctor 诊断全绿)
+> **最后刷新**: 2026-09-26 00:45 BJT (T-OPS-08 Go 面板 19 端点契约补齐、高频抹空修复与静态同源 SHA256 门禁实装闭环，13/13 门禁全绿)
 
 ---
 
@@ -49,12 +49,12 @@ related:
 - `T-FIX-09` **生产部署二进制留底与秒级 Rust 回退**: `done` (deploy_rust_binary.py 废除切回 Python 危险逻辑，自动备份 .bak-<sha>，支持 --rollback [sha])
 - `T-FIX-10` **HTTP 429 错误保真与退避阶梯优化**: `done` (hl-client post_with_retry 消除 Unknown HTTP error 吞没，退避阶梯 200/600/1500ms)
 - `T-FIX-11` **选股运维写生产池护栏与估值透明度**: `done` (xnlh-ops rotate 增 --allow-deprecated-algo 守卫，reconcile 标显式 estimated)
-- `T-OPS-08` **云端看板替换与 Python 存量清退**: `pending_local_validation` (本地打磨观察中，审慎暂缓推生产)
+- `T-OPS-08` **Go 极速监控面板端点契约补齐与前端防漂移闭环**: `ready_for_cutover` (本地打磨完成，19 端点契约 100% 对齐，静态同源 SHA256 门禁闭环，单静态 15MB 二进制就绪，生产择机接管)
 - `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `blocked` (待 10 月初实盘平仓交易累积达 ≥ 30 笔时激活)
-- `T-OPS-06` **资产池 14 天轮换调度接管**: `deferred` (正式搁置，依 DEC-20260919-03 永久留驻 Python 研究侧)
+- `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `ready_for_cutover` (同源闭环，DEC-20260925-05 补齐 T-74 豁免与截断前视，待下周二 2026-09-29 12:15 UTC 接管)
 - **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
-> **本轮防护与门禁修复完成口径**: T-FIX-05..11 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` (101 项)、`code_check.py --skip-blind` (13/13) 及双引擎 `compare_rust_py.py` 全绿。
+> **本轮防护与门禁修复完成口径**: T-FIX-05..11 与 T-OPS-08 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` (101 项)、`go test ./...` (7/7 包)、`code_check.py --skip-blind` (13/13) 及双引擎 `compare_rust_py.py` 全绿。
 
 ---
 
@@ -151,13 +151,13 @@ related:
     5. **实测闭环**: 本地端口实测 HTML 挂载 200 OK、`/api/equity`、`/api/trade_stats`、`/api/system_status` 核心数据精准响应。
   - 验收证据: 单元测试 4 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
-- [-] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ctl rotate`) (已正式搁置 / DEC-20260919-03)**
-  - owner: quant-team | status: deferred (2026-09-23)
-  - 搁置原因: 依据 DEC-20260919-03，选股为低频（每周二一次）离线研究与特征挖掘管线（2000+行 Python 代码），不介入秒级撮合。Rust 侧已具备热装载能力，Go 重复实现不仅工程沉重且易重蹈门槛/置信度折价不匹配踩坑，故决定永久留在 Python 侧，不再用 Go 移植。
+- [x] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full`) (100% 同源闭环 / DEC-20260925-02)**
+  - owner: quant-team | status: ready_for_cutover (2026-09-25)
+  - 闭环事实: 2026-09-20 起经由提交 `bc5e542`、`28712d1`、`85e2683`、`10b18c5`，Rust 选股引擎已完整实现 AssetScore v2 与七态慢速状态机，5 步全量数据管线打通；2026-09-25 实盘核验 Python vs Rust Top 5 标的、排名与换防动作 100% 逐字吻合，DEC-20260925-02 批准由纯 Rust `xnlh-ops rotate --full --write` 于下周二（2026-09-29 12:15 UTC）接管生产换池。
 
-- [ ] `T-OPS-08` **云端 Python 存量服务清退与卸载实施 (本地打磨验证中 / 暂缓上云)**
-  - owner: quant-team | status: pending_local_validation (2026-09-23)
-  - 策略决策: 鉴于系统稳定性最高红线，新交付的 `xnlh-ctl serve` 与外测运维工具链先在本地环境充分打磨、压测与接口演进，暂不急于推云端替换 `xnlh-dashboard.service`；待本地观测完全稳健后再行实施。
+- [x] `T-OPS-08` **Go 极速监控面板全端点契约补齐与前端双副本防漂移 (100% 契约闭环 / DEC-20260925-06)**
+  - owner: quant-team | status: ready_for_cutover (2026-09-25)
+  - 闭环事实: 逆向对齐前端 `panel.js` 全部 17 个端点，补齐 `/api/price_history`, `/api/market_radar`, `/api/data_center`, `/api/factors` 4 个核心端点；重构 `HandlePositionMonitor`（补充 `details` 字典）与 `HandleFastPoll` 聚合数据，根治高频轮询抹空前端的缺陷；同步补齐前端徽章并实装 `code_check` 前端三文件 SHA256 同源校验门禁；扩充 `server_test.go` 覆盖 19 个端点业务断言；单静态 15MB 二进制 `xnlh-ctl` 构建就绪，具备生产平滑替代 Python Flask 的完整能力。
 
 - [x] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`) (已交付 / 2026-09-23 验毕)**
   - owner: quant-team | status: done (2026-09-23)

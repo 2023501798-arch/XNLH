@@ -193,6 +193,50 @@ func (d *DB) GetRecentTrades(limit int) ([]TradeRecord, error) {
 	return trades, nil
 }
 
+// GetRecentClosedTrades 获取最近 N 笔已平仓成交 (过滤未平仓或零 PnL)
+func (d *DB) GetRecentClosedTrades(limit int) ([]TradeRecord, error) {
+	if limit <= 0 {
+		limit = 15
+	}
+	rows, err := d.conn.Query(`
+		SELECT ts, trade_id, symbol, direction, entry_price, exit_price,
+		       entry_time, exit_time, exit_type, pnl, pnl_pct, fee_total
+		FROM trades
+		WHERE exit_time IS NOT NULL AND pnl IS NOT NULL
+		ORDER BY ts DESC
+		LIMIT ?`, limit)
+	if err != nil {
+		return nil, fmt.Errorf("查询 closed trades 失败: %w", err)
+	}
+	defer rows.Close()
+
+	var trades []TradeRecord
+	for rows.Next() {
+		var r TradeRecord
+		var (
+			ts, tid, sym, dir, etime, xtime, xtype sql.NullString
+			epx, xpx, pnl, pnlPct, fee             sql.NullFloat64
+		)
+		if err := rows.Scan(&ts, &tid, &sym, &dir, &epx, &xpx, &etime, &xtime, &xtype, &pnl, &pnlPct, &fee); err != nil {
+			return nil, fmt.Errorf("读取 closed trade 行失败: %w", err)
+		}
+		r.TS = ts.String
+		r.TradeID = tid.String
+		r.Symbol = sym.String
+		r.Direction = dir.String
+		r.EntryPrice = epx.Float64
+		r.ExitPrice = xpx.Float64
+		r.EntryTime = etime.String
+		r.ExitTime = xtime.String
+		r.ExitType = xtype.String
+		r.PnL = pnl.Float64
+		r.PnLPct = pnlPct.Float64
+		r.FeeTotal = fee.Float64
+		trades = append(trades, r)
+	}
+	return trades, nil
+}
+
 // GetShadowStateKey 读取 shadow_state 键值
 func (d *DB) GetShadowStateKey(key string) (string, bool) {
 	row := d.conn.QueryRow("SELECT value FROM shadow_state WHERE key = ?", key)

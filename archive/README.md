@@ -17,7 +17,7 @@ XNLH 已全面完成向 **纯 Rust 生产单引擎架构** 的收敛。
 | `quant/scripts/` | 验证豁免层 (Python) | 双端同源对账（`compare_rust_py.py`、`verify_ops_parity.py`）及部署脚本 |
 | `quant/research/` | 探索保留 (Python) | 因子离线分析、数据探索、Jupyter 实验 |
 | `quant/trading/` | 冻结基准 (Python) | 保留作为双端同源物理对账的 Python 对照镜像及 243 项单测目标，**严禁作为生产进程运行** |
-| `quant/universe/` | **生产在用 (Python)** | **选股生产链路** — 每周二 12:15 UTC 由 `run_daily.py` 驱动（数据管线 + 状态机 + 写池）。Rust `universe-engine` 保留为等价对照实现，`xnlh-ops rotate` 已撤出 cron（`DEC-20260919-03`）|
+| `quant/universe/` | 生产交接中 (Python) | **选股生产对照与过渡** — 现役周频选股管线。Rust `universe-engine` 与 `xnlh-ops rotate --full` 已完成 100% 同源对齐验证，待 2026-09-29 接管（`DEC-20260925-02`）|
 | `quant/run_real.py` | 废弃归档 (Python) | 旧实盘入口，已由 `xnlh-real` 彻底替代，线上服务配置已物理拔除 |
 
 ## 3. 历史阶段报告与交接归档 (`archive/reports/`)

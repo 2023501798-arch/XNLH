@@ -49,13 +49,21 @@ const (
 
 // ANSI 颜色转义码
 const (
-	colorReset  = "\033[0m"
-	colorRed    = "\033[31m"
-	colorGreen  = "\033[32m"
-	colorYellow = "\033[33m"
-	colorBlue   = "\033[34m"
-	colorCyan   = "\033[36m"
-	colorBold   = "\033[1m"
+	ColorReset  = "\033[0m"
+	ColorRed    = "\033[31m"
+	ColorGreen  = "\033[32m"
+	ColorYellow = "\033[33m"
+	ColorBlue   = "\033[34m"
+	ColorCyan   = "\033[36m"
+	ColorBold   = "\033[1m"
+
+	colorReset  = ColorReset
+	colorRed    = ColorRed
+	colorGreen  = ColorGreen
+	colorYellow = ColorYellow
+	colorBlue   = ColorBlue
+	colorCyan   = ColorCyan
+	colorBold   = ColorBold
 )
 
 // Printer 封装统一格式化输出器
@@ -171,6 +179,24 @@ func (p *Printer) PrintVerbose(format string, a ...interface{}) {
 		return
 	}
 	fmt.Fprintf(p.stderr, "[verbose] "+format, a...)
+}
+
+// PrintWarning 统一向 stderr 输出警告
+func (p *Printer) PrintWarning(format string, a ...interface{}) {
+	msg := fmt.Sprintf(format, a...)
+	if p.noColor {
+		fmt.Fprintf(p.stderr, "警告: %s\n", msg)
+		return
+	}
+	fmt.Fprintf(p.stderr, "%s警告: %s%s\n", ColorYellow, msg, ColorReset)
+}
+
+// Colorize 为文本包裹指定 ANSI 颜色代码 (若 noColor 则原样返回)
+func (p *Printer) Colorize(s string, color string) string {
+	if p.noColor {
+		return s
+	}
+	return color + s + ColorReset
 }
 
 // PrintError 统一向 stderr 输出错误
