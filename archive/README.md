@@ -40,3 +40,11 @@ XNLH 已全面完成向 **纯 Rust 生产单引擎架构** 的收敛。
 ## 4. 历史退役独立子系统 (`archive/legacy_*`)
 - `archive/legacy_dca/`: 早期针对 OKX 平台的合约定投系统（包含定投引擎、回测对比、简易看板，已于 2026-08 停用）。
 - `archive/legacy_options/` & `archive/legacy_options_rs/`: 欧式期权子系统 Python 原型与 Rust 核心（因缺乏真实历史数据源未完成验收，封存归档）。
+
+## 5. 平台历史文档与台账归档 (`archive/docs/`)
+- `TASK_BOARD_20260920.md`: 2026-09-20 及之前历史已完成工单台账 (~135 KB)
+- `DECISIONS_ARCHIVE_20260920.md`: 2026-09-20 及之前早期架构决策台账 (~131 KB)
+- `CHANGELOG_HISTORY.md`: `CLAUDE.md` 顶部 25 轮早期发布战报剥离归档 (LOG-001)
+- `RUNBOOK_SHORT_ROLLOUT.md`: 做空恢复 (T-72) 灰度上线与回滚 SOP (RUN-003)
+- `AUDIT_RECONCILE_COVERAGE.md`: 对账脚本覆盖完整性扫描与审计记录 (AUD-001)
+

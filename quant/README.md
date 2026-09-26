@@ -111,6 +111,6 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_ru
 - [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录台账 (ADR)
 - [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 生产运维手册（含 §四 全链路数据流）
 - [docs/RUST_ENGINE_CONTRACT.md](docs/RUST_ENGINE_CONTRACT.md) — Rust 实盘引擎架构契约（验收硬门禁）
-- [docs/RUNBOOK-SHORT-ROLLOUT.md](docs/RUNBOOK-SHORT-ROLLOUT.md) — 做空观察期 SOP：部署陷阱 / 观察清单 / 回滚
+- [../archive/docs/RUNBOOK_SHORT_ROLLOUT.md](../archive/docs/RUNBOOK_SHORT_ROLLOUT.md) — 做空观察期 SOP (已归档)：部署陷阱 / 观察清单 / 回滚
 - [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 量化方法论、验证体系与工程卫生准则
 - [docs/BACKTEST_ARCHITECTURE.md](docs/BACKTEST_ARCHITECTURE.md) — 回测架构与无前视规范

@@ -13,7 +13,7 @@ Environment=XNLH_DATA_DIR=/opt/xnlh/data
 # 回滚: 改 0 并 restart (只拦新开空仓, 已持有空仓照常出场);
 #       紧急时可用 systemctl edit 建 drop-in, 优先级更高且不被部署覆盖。
 # 量级提示: 空头信号占全部信号 50.2% → 交易频次近乎翻倍, 上线后重点观察
-#           手续费、回撤与空头胜率。详见 quant/docs/RUNBOOK-SHORT-ROLLOUT.md
+#           手续费、回撤与空头胜率。详见 archive/docs/RUNBOOK_SHORT_ROLLOUT.md
 Environment=ALLOW_SHORT=1
 ExecStart=/opt/xnlh/bin/xnlh-real
 Restart=always

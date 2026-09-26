@@ -2,7 +2,7 @@
 doc_id: AUD-001
 title: 对账脚本覆盖完整性扫描 (T-AUDIT-1) + 后续审计记录（样本盘点 / Go 第三方验收）
 type: log
-status: active
+status: archived
 owner: quant-team
 created_utc: 2026-09-22T14:09:00Z
 updated_utc: 2026-09-23T10:45:00Z

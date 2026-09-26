@@ -2,7 +2,7 @@
 doc_id: RUN-003
 title: 做空恢复 (T-72) 观察期 SOP — 部署陷阱 / 观察清单 / 回滚
 type: runbook
-status: active
+status: archived
 owner: quant-team
 created_utc: 2026-09-20T08:17:00Z
 updated_utc: 2026-09-20T15:10:00Z

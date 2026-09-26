@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-22T14:09:00Z
+updated_utc: 2026-09-26T05:20:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md
@@ -28,7 +28,7 @@ related:
 | **`ROA-001`** | [XNLH 长期演进规划与需求池](ROADMAP.md) | `quant/docs/ROADMAP.md` | `task` | `active` | `2026-09-21` |
 | **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-20` |
 | **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-21` |
-| **`RUN-003`** | [做空恢复 (T-72) 观察期 SOP — 部署陷阱 / 观察清单 / 回滚](RUNBOOK-SHORT-ROLLOUT.md) | `quant/docs/RUNBOOK-SHORT-ROLLOUT.md` | `runbook` | `active` | `2026-09-20` |
+| **`RUN-003`** | [做空恢复 (T-72) 观察期 SOP (归档)](../../archive/docs/RUNBOOK_SHORT_ROLLOUT.md) | `archive/docs/RUNBOOK_SHORT_ROLLOUT.md` | `runbook` | `archived` | `2026-09-20` |
 | **`MET-001`** | [XNLH 量化方法论、验证体系与工程卫生准则](METHODOLOGY.md) | `quant/docs/METHODOLOGY.md` | `method` | `active` | `2026-09-11` |
 | **`ARC-001`** | [XNLH 回测系统架构与无前视防线地图](BACKTEST_ARCHITECTURE.md) | `quant/docs/BACKTEST_ARCHITECTURE.md` | `method` | `active` | `2026-09-21` |
 | **`RUST-CONTRACT-001`** | [XNLH Rust 实盘引擎 · 架构设计契约](RUST_ENGINE_CONTRACT.md) | `quant/docs/RUST_ENGINE_CONTRACT.md` | `standard` | `active` | `2026-09-20` |
@@ -50,7 +50,8 @@ related:
 | **`MOD-011`** | [欧式期权量化子项目手册 (归档)](../../archive/legacy_options/README.md) | `archive/legacy_options/README.md` | `module` | `archived` | `2026-09-18` |
 | **`MOD-012`** | [OKX 永续合约定投系统手册 (归档)](../../archive/legacy_dca/README.md) | `archive/legacy_dca/README.md` | `module` | `archived` | `2026-09-18` |
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |
-| **`AUD-001`** | [对账脚本覆盖完整性扫描 (T-AUDIT-1)](AUDIT_RECONCILE_COVERAGE.md) | `quant/docs/AUDIT_RECONCILE_COVERAGE.md` | `log` | `active` | `2026-09-22` |
+| **`AUD-001`** | [对账脚本覆盖完整性扫描 (归档)](../../archive/docs/AUDIT_RECONCILE_COVERAGE.md) | `archive/docs/AUDIT_RECONCILE_COVERAGE.md` | `log` | `archived` | `2026-09-22` |
+| **`LOG-001`** | [平台历史版本发布日志与战报归档](../../archive/docs/CHANGELOG_HISTORY.md) | `archive/docs/CHANGELOG_HISTORY.md` | `log` | `archived` | `2026-09-26` |
 
 ## 已清理文档去向（2026-09-20 合并后删除，全文见 git 历史）
 
@@ -75,6 +76,18 @@ related:
 |:---|:---|:---|
 | `OPS-001` | `OPS_NOTES.md` | 并入 `RUN-001 SYSTEM_MANUAL.md` **§十九 云端运维陷阱与传输纪律**（SSH/代理双端口/scp -O/WSL 引号陷阱/去 CR/日志错位/logrotate/巡检/部署/QPS 纪律全量保留）|
 | `REG-001` | `CONTRACT_MAPPING_REGISTRY.md` | 时钟归属规范（KORU NYSE / SAMSUNG GDR 防雷）→ `RUN-001 §4.3`；历史池映射表本体**不保留** —— 合约字段以代码（SymbolResolver / market_calendar）与交易所数据为准 |
+
+## 已归档文档去向（2026-09-26 第三轮治理）
+
+> 2026-09-26 文档治理：历史大体积台账与完结专项报告迁移至 `archive/docs/`，现行活跃文档保持聚焦瘦身。
+
+| 归档 doc_id | 文件 | 说明与去向 |
+|:---|:---|:---|
+| `TSK-001 (历史)` | `archive/docs/TASK_BOARD_20260920.md` | 2026-09-20 及之前历史已完成工单台账 (~135 KB) 归档，现行 `TASK_BOARD.md` 仅留活跃任务 |
+| `DEC-001 (历史)` | `archive/docs/DECISIONS_ARCHIVE_20260920.md` | 2026-09-20 及之前早期架构决策台账 (~131 KB) 归档，现行 `DECISIONS.md` 仅留活跃与近期决策 |
+| `LOG-001` | `archive/docs/CHANGELOG_HISTORY.md` | `CLAUDE.md` 顶部 25 轮早期发布战报剥离归档 |
+| `RUN-003` | `archive/docs/RUNBOOK_SHORT_ROLLOUT.md` | 做空恢复观察期已过（T-72 稳健运行），SOP 移入冷归档 |
+| `AUD-001` | `archive/docs/AUDIT_RECONCILE_COVERAGE.md` | 对账脚本覆盖扫描已完结，移入冷归档 |
 
 ## 维护纪律（STD-001 §10）
 
