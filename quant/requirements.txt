@@ -1,24 +1,25 @@
-# XNLH 量化交易系统依赖 (2026-08-16 钉版)
-# 钉版原则: 交易系统依赖必须可复现。升级 (尤其 ccxt) 需先在 shadow 回放回归。
-# 版本 = 本机 .venv + 服务器已部署并通过验证的组合。
+# XNLH Python 环境依赖清单 (现行基线)
+# 生产实盘与运维已由纯 Rust 生产双引擎 (quant-rs/) 全面接管；
+# Python 依赖仅服务于因子投研沙盒 (research/)、只读监控面板 (dashboard/)、同源对账门禁 (scripts/) 与历史单测对照。
 
-# ── 核心交易链 (run_real.py / trading/*) ──
-# HL versions verified in the local WSL environment; clean install still required.
+# ── Hyperliquid L1 & 协议网关 (hl/ & scripts/) ──
 hyperliquid-python-sdk==0.24.0
 eth-account==0.13.7
-ccxt==4.5.51            # 币安适配器; 注意 /fapi/v1/account 已 404 (引擎未用), 升级需 shadow 回归
+requests==2.33.1        # HL 官方 API K 线拉取与增量刷新 + Telegram 告警
+python-dotenv==1.2.2    # .env 环境变量加载
+
+# ── 投研计算与选股回测 (universe/ & research/ & backtest/) ──
 pandas==2.3.3
 numpy==2.2.6
 scipy==1.17.1
-requests==2.33.1        # K线摄取 (run_real.fetch_realtime_klines) + Telegram 告警
-python-dotenv==1.2.2    # .env 加载 (API key / Telegram)
 
-# ── 面板 (dashboard/app.py) ──
+# ── 只读监控面板 (dashboard/app.py, 端口 5002) ──
 Flask==3.1.3
-psutil==7.2.2           # scripts/status_check.py 服务状态
+psutil==7.2.2           # 宿主机资源与后台进程状态采集
 
-# ── 研究工具 (research/ 部分 legacy 脚本) ──
-duckdb==1.5.2           # 仅 research/alpha_factory 等历史脚本使用, 核心链路不依赖
-
-# ── 测试 (tests/ 27 项回归 = 上线门禁) ──
+# ── 门禁与自动化测试 (tests/ 242 项全回归) ──
 pytest==9.0.3
+
+# ── 冻结基准对照与离线投研 (仅历史模块与兼容性单测引用) ──
+ccxt==4.5.51            # 冻结兼容: 供 trading/ 历史单测与符号映射对照 (生产实盘不用)
+duckdb==1.5.2           # 离线投研历史数据分析

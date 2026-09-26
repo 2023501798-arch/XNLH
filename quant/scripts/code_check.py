@@ -332,8 +332,24 @@ def check_docs_audit():
             if 'Binance 股票永续' in f.read():
                 problems.append("universe/run_daily.py: 残留 Binance 股票永续 过时架构描述")
 
+    # 依赖与环境模板防腐扫描
+    req_path = os.path.join(QUANT, 'requirements.txt')
+    if os.path.exists(req_path):
+        with open(req_path, encoding='utf-8') as f:
+            req_content = f.read()
+            if 'run_real.py' in req_content:
+                problems.append("quant/requirements.txt: 残留 run_real.py 核心交易链过时描述")
+            if 'status_check.py' in req_content:
+                problems.append("quant/requirements.txt: 引用了已删除的 status_check.py")
+
+    env_ex = os.path.join(ROOT, '.env.example')
+    if os.path.exists(env_ex):
+        with open(env_ex, encoding='utf-8') as f:
+            if 'BINANCE_API_KEY' in f.read():
+                problems.append(".env.example: 残留已弃用的 BINANCE_API_KEY 字段")
+
     ok = len(problems) == 0
-    record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README 与代码 100% 同源无幽灵引用')
+    record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README/依赖清单/环境模板 100% 同源无过时残留')
 
 
 if __name__ == '__main__':
