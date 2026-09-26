@@ -80,6 +80,7 @@ XNLH/
 │   ├── backtest/             ← (冻结参考) 永续合约回测基准 (SLTPEngine)
 │   ├── hl/                   ← Hyperliquid L1 接口与账户规范
 │   ├── data/                 ← 本地 SQLite 数据与时序存储 (alpha_os.db / trading_log.db)
+│   ├── services/             ← 生产系统服务单元配置模板 (xnlh-*.service / logrotate 等)
 │   └── docs/                 ← 平台规范与现行活文档 (INDEX.md 全局索引)
 └── archive/                  ← 历史冷归档
     ├── docs/                 ← 早期决策/看板/发布战报/专项报告归档

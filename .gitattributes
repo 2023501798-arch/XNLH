@@ -1,3 +1,4 @@
 # 部署到 Linux 的配置文件必须保持 LF —— CRLF 会让 systemd / logrotate 解析出隐患
-quant/*.service text eol=lf
-quant/xnlh-logrotate text eol=lf
+quant/services/*.service text eol=lf
+quant/services/xnlh-logrotate text eol=lf
+quant/services/xnlh-needrestart-exempt.conf text eol=lf

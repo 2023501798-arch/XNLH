@@ -36,7 +36,7 @@ REMOTE_SERVICE_PATH = '/etc/systemd/system/xnlh-real.service'
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 LOCAL_BIN = os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-real')
 LOCAL_OPS_BIN = os.path.join(ROOT, 'quant-rs', 'target', 'release', 'xnlh-ops')
-LOCAL_SERVICE = os.path.join(ROOT, 'quant', 'xnlh-real.service')
+LOCAL_SERVICE = os.path.join(ROOT, 'quant', 'services', 'xnlh-real.service')
 
 
 def get_ssh_cmd(remote_cmd: str, timeout: int = 30):
@@ -97,7 +97,7 @@ def compute_sha256(filepath: str) -> str:
 def check_dirty_inputs(allow_dirty: bool = False, dry_run: bool = False) -> None:
     """部署输入必须处于已提交状态 —— 本脚本从**工作树**构建/上传二进制,
     脏树会被原样编译上线, 上线内容只能靠人工核对区分 (2026-09-20 实测风险)。"""
-    r = subprocess.run(['git', 'status', '--porcelain', '--', 'quant-rs', 'quant/xnlh-real.service'],
+    r = subprocess.run(['git', 'status', '--porcelain', '--', 'quant-rs', 'quant/services/xnlh-real.service'],
                        cwd=ROOT, capture_output=True, text=True)
     dirty = [l for l in (r.stdout or '').splitlines() if l.strip()]
     if not dirty:

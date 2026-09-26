@@ -65,6 +65,7 @@ related:
 | **`quant/dashboard/`** | 只读作战监控面板（Flask :5002 + WS 跳价 + 状态雷达） | [dashboard/README.md](dashboard/README.md) |
 | **`quant/hl/`** | Hyperliquid L1 接入、Agent 签名与协议网关 | [hl/README.md](hl/README.md) |
 | **`quant/scripts/`** | 部署/体检/对账/门禁工具集（`deploy` / `healthcheck` / `code_check` / `compare_*`） | [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) §十二 |
+| **`quant/services/`** | 生产系统服务单元配置模板 (systemd / logrotate / needrestart-exempt) | [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) §三 |
 
 ---
 

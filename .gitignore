@@ -33,6 +33,7 @@ archive/data_backup/
 data/
 data/backup/
 data/backups/
+backup/
 options/
 options-rs/
 archive/legacy_options/data/

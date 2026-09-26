@@ -552,7 +552,7 @@ Ubuntu 24.04 自带 needrestart，apt 钩子 `apt-pinvoke -m u` 走 Ubuntu 模�
 2026-09-22 06:12 `libexpat1` 升级连锁重启 xnlh-dashboard / xnlh-market-collector / ssh；
 `xnlh-real` 链接 libssl/libcrypto/libc/libgcc —— 未来 openssl/glibc 安全更新存在同款暴露面。
 
-**已豁免**：云端 `/etc/needrestart/conf.d/xnlh-exempt.conf`（仓库副本 `quant/xnlh-needrestart-exempt.conf`）
+**已豁免**：云端 `/etc/needrestart/conf.d/xnlh-exempt.conf`（仓库副本 `quant/services/xnlh-needrestart-exempt.conf`）
 —— `$nrconf{override_rc}` 正则=>0，三个 xnlh 单元不再自动重启，**重启改为人工择机**
 （代价：不再自动吃到库安全修复）。**回滚 = 删除该文件**。差分实测：inode 替换制造真实触发后
 重放钩子 —— 两 Python 单元进候选列表但被 deferred，同轮 ssh/polkit/tuned 照常重启。

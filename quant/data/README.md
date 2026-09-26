@@ -15,6 +15,9 @@ related:
 
 > **核心铁律**: 任何新模块严禁手写 `INSERT INTO ohlcv_*` 或裸 SQL 乱序直查，必须统一经由 `market_store.py` 读写。
 > **时序单调性**: 字符串排序必须 100% 等同于时间物理排序 (`YYYY-MM-DD HH:MM:SS` UTC 空格格式)。
+> **物理存储与软链接拓扑**:
+> - 真实 SQLite 数据库单一事实源位于平台根目录 `data/`（如 `data/alpha_os.db`、`data/trading_log.db`）；
+> - `quant/data/` 目录下的同名 `.db` 文件均为指向根目录 `../../data/` 的相对软链接（向后兼容传统路径引用），严禁脱钩自建同名实体库。
 
 ---
 
