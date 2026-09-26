@@ -53,15 +53,12 @@ DB_BINANCE_METRICS = DATA_ROOT / 'binance_metrics.db'
 
 # 日志目录
 LOG_DIR = PROJECT_ROOT / 'logs'
-LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 # 报告目录
 REPORT_DIR = PROJECT_ROOT / 'reports'
-REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 # 备份目录
 BACKUP_DIR = DATA_ROOT / 'backup'
-BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 # ============================================================
 # 交易配置
