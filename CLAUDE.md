@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-29T02:50:00Z
+updated_utc: 2026-09-28T19:00:00Z
 supersedes: null
 related:
   - AGENTS.md
@@ -19,7 +19,7 @@ related:
 
 ---
 
-## 一、三线架构与分工
+## 一、三线架构与职责分工
 
 | 层次 | 核心载体 | 进程/调度 | 职责边界 |
 |---|---|---|---|
@@ -29,17 +29,18 @@ related:
 
 ---
 
-## 二、数据库读写权限表 (严格物理隔离)
+## 二、数据库读写权限矩阵 (经过代码逐行核实)
 
-生产环境数据库位于云端 `/opt/xnlh/data/`（WAL 模式），遵循绝对的读写隔离契约：
+生产环境数据库位于云端单一事实源 `/opt/xnlh/data/`（WAL 模式，`quant/data/` 为历史残副本）：
 
-| 数据库 | 数据表 | 写入方 (独占) | 只读方 | 职责与约束 |
+| 数据库 | 数据表 | 写入方 (明确职责) | 只读方 | 职责与约束 |
 |---|---|---|---|---|
-| **`trading_log.db`** | `trades`, `equity`, `position_snapshots`, `shadow_state` | **Rust `xnlh-real`** | Python 看板、`compare_trades.py`、Go `xnlh-ctl` | 生产交易账本、持仓与风控快照。任何 Python 模块**严禁写入**这些表。 |
-| **`trading_log.db`** | `pool_symbols` | **Python `run_daily.py`**<br/>*(注: 待 Rust rotate 接管)* | Rust `xnlh-real`、Python 看板、`heartbeat` | 当前生效的交易资产池 (5 标的)。仅在双周二换池时单事务原子覆写。 |
-| **`alpha_os.db`** | `ohlcv_1h` (池内 5 标的) | **Rust `xnlh-real`** | Python 看板、策略信号计算 | 每小时整点拉取闭合 1H K 线，保障实盘数据时效。 |
-| **`alpha_os.db`** | `ohlcv_1h` (全市场 90+ 标的), `breadth_gate_state` | **Rust `xnlh-ops breadth`** | Rust `xnlh-real` (开盘前读取门禁状态) | 每日 07:15 UTC 全市场拉新，计算 20 日线宽度并写入门禁。 |
-| **`universe.db`** | `symbols`, `rolling_eval`, `asset_scores`, `kv` | **Python `run_daily.py`** | `xnlh-ops rotate` (只读对账)、看板 | 选股引擎内部状态机与历史打分台账。 |
+| **`trading_log.db`** | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real` (独占)** | Python 看板、`compare_trades.py`、Go `xnlh-ctl` | 生产交易账本、实时净值流水与持仓快照。任何 Python 模块**严禁写入**这些表。 |
+| **`trading_log.db`** | `shadow_state` | **Rust `xnlh-real`**<br/>*(注: `run_daily.py` 周二镜像写入 `breadth_gate_state` 单一 key)* | Python 看板、`doctor` | 风控状态机与大盘门禁快照。 |
+| **`trading_log.db`** | `pool_symbols` | **Python `run_daily.py`**<br/>*(注: 待 Rust rotate 完成对账后接管)* | Rust `xnlh-real`、Python 看板、`heartbeat` | 当前生效的交易资产池 (5 标的)。仅在双周换池时单事务原子覆写。 |
+| **`alpha_os.db`** | `ohlcv_1h` (标的 K 线) | **Rust `xnlh-real`** (整点池内 5 标的)<br/>**Rust `xnlh-ops breadth`** (每日 07:15 全宇宙拉新)<br/>**Python `run_daily.py`** (周二 12:15 全宇宙拉新) | Python 看板、策略信号计算 | 驱动实盘突破信号与大盘面包度判定的行情总库。 |
+| **`alpha_os.db`** | `breadth_gate_state` | **Rust `xnlh-ops breadth`** (每日 07:15 主写) | Rust `xnlh-real` (开盘前读取门禁状态) | 每日 07:15 UTC 判定 20 日线宽度并写入门禁状态。 |
+| **`universe.db`** | `symbols`, `rolling_eval`, `asset_scores`, `kv` | **Python `run_daily.py` (独占)** | `xnlh-ops rotate` (只读对账)、看板 | 选股引擎内部状态机、历史评估与打分台账。 |
 
 > **面板隔离铁律**: `quant/dashboard/app.py` 必须使用 `mode=ro` 挂载所有 SQLite 数据库；systemd 限制看板内存 `MemoryMax=512M`，防止外部 HTTP 流量抢占系统资源。
 
@@ -67,15 +68,44 @@ related:
 
 ---
 
-## 四、资产池选拔与轮换机制 (AssetScore v2)
+## 四、资产池选拔机制与轮换接管安排
 
-1. **执行调度**: 每周二 12:15 UTC 由 crontab 调度 `run_daily.py` 启动评估流水线。
-2. **打分模型**: 三维复合打分（长期趋势 40% + 近期健康度 35% 带 T-74 小样本豁免 + 波动率/ATR 25%）。
-3. **轮换周期**: 依托七态慢速状态机（`UNSEEN` → `QUALIFIED` → `SHADOW` → `PRODUCTION` → `DECAY` → `QUARANTINE`），**以 14 天（双周）为实际生效换防周期**。未满 14 天仅做数据保鲜与打分更新，不改动生产池。
+1. **打分模型**: AssetScore v2 三维复合打分（长期趋势 40% + 近期健康度 35% 带 T-74 小样本豁免 + 波动率/ATR 25%）。
+2. **轮换周期**: 依托七态慢速状态机，**以 14 天（双周）为实际生效换防周期**。每周二 12:15 UTC 触发打分，未满 14 天仅保鲜不换池。
+3. **2026-09-29 轮换接管过渡策略**:
+   - **12:15 UTC 换池**: crontab 保持现状，继续由成熟稳定的 **Python `run_daily.py` 兜底执行**换池写入（预期将 ARM 换为 ORCL），绝不在生产开盘前火线换枪。
+   - **12:35 ~ 13:00 UTC 窗口**: 空仓平静期，通过 `deploy_rust_binary.py` 部署包含 `cb7a52f`（带 `--write` 与平仓安全 guard）的最新 Rust 二进制。
+   - **双轨 Dry-Run 校验**: 运行 `/opt/xnlh/bin/xnlh-ops rotate --full` 比对 Top 5 结果，对账无误后择日通过 `deploy.py --install-cron` 正式切换调度。
 
 ---
 
-## 五、标准化常用命令 (禁止手搓临时脚本)
+## 五、导航地图与上下文速查
+
+### 1. 核心规范文档导航
+
+| 文档 | 作用与定位 |
+|---|---|
+| `AGENTS.md` | WSL 原生执行铁律、环境配置与核心量化准则 (CON-002) |
+| `quant/docs/SYSTEM_MANUAL.md` | 生产运维全景手册、服务管理、故障排查与 SOP |
+| `quant/docs/DECISIONS.md` | 架构决策流水账 (DEC-xxx) 与故障复盘台账 |
+| `quant/docs/RUST_ENGINE_CONTRACT.md` | Rust 生产引擎架构与执行契约 (RUST-CONTRACT-001) |
+| `quant/docs/GO_OPS_CONTRACT.md` | Go 外部运维工具架构与红线契约 (GO-CONTRACT-001) |
+| `quant/docs/STATUS.md` | 生产基线现行状态快照 (STA-001) |
+
+### 2. 上下文地图 (改什么看哪些文件)
+
+```text
+改交易参数 → quant/trading/strategy_config.py + presets.py (双端哈希同步) → SYSTEM_MANUAL.md
+改策略因子 → quant/trading/factors/ (继承 BaseFactor 并注册) → quant-rs/crates/signal-builder/
+大盘门禁   → quant/scripts/check_breadth.py (Python原型) ↔ quant-rs/bins/xnlh-ops/ (07:15 生产写)
+回测对账   → quant/scripts/compare_trades.py (实盘vs回测) | compare_rust_py.py (双引擎物理对账)
+改看板     → quant/dashboard/app.py → terminal_v6.html / panel.js (必须 mode=ro，禁改库)
+生产部署   → quant/scripts/deploy.py (Python/配置) | deploy_rust_binary.py (Rust 二进制)
+```
+
+---
+
+## 六、标准化常用命令 (禁止手搓临时脚本)
 
 所有本地命令必须在 **WSL (Ubuntu-24.04)** 下执行：
 
@@ -104,10 +134,11 @@ quant-go/bin/xnlh-ctl diff
 
 ---
 
-## 六、开发铁律与禁止事项
+## 七、开发铁律与禁止事项
 
-1. **严禁在 Windows PowerShell / CMD 直接跑 Python/测试脚本**：必须经由 `wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && <cmd>"`。
-2. **严禁在生产库上执行破坏性 DDL/DML**：实盘交易账本只允许由引擎在运行时写入，排查问题只用只读连接。
-3. **严禁私钥或敏感配置硬编码入库**：私钥仅存放在 `.env` 并受 `.gitignore` 保护，只读审计脚本一律使用公钥地址。
-4. **严禁事后拟合加过滤器**：任何针对历史走势临时起意的过滤条件，必须先过 14 天无前视滚动回测检验，证伪严禁上线。
-5. **部署必须先本地后云端**：严禁在云端服务器直接 `git pull` 或手动改动生产代码；必须本地测试通过后通过标准部署脚本同步。
+1. **禁止跳过验证直接上线策略**：回测 → Shadow 观察 → 实盘，严禁未经回测直接写进生产。
+2. **禁止事后拟合加过滤器**：任何针对历史走势临时起意的过滤条件，必须先过 14 天无前视滚动回测检验，证伪严禁上线。
+3. **禁止在工作区复活已弃用模块**：历史废弃代码已移出工作树封存于 Git 历史，严禁重新导入。
+4. **禁止在 Windows PowerShell / CMD 直接跑 Python/测试脚本**：必须经由 `wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && <cmd>"`。
+5. **禁止私钥或敏感配置硬编码入库**：私钥仅存放在 `.env` 并受 `.gitignore` 保护，只读审计脚本一律使用公钥地址。
+6. **部署必须先本地后云端**：严禁在云端服务器直接 `git pull` 或手动改动生产代码；必须本地测试通过后通过标准部署脚本同步。
