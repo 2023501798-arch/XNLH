@@ -29,20 +29,23 @@ related:
 
 ---
 
-## 二、数据库读写权限矩阵 (经过代码逐行核实)
+## 二、数据库读写权限矩阵 (经过代码全量扫描核实)
 
-生产环境数据库位于云端单一事实源 `/opt/xnlh/data/`（WAL 模式，`quant/data/` 为历史残副本）：
+生产环境数据库位于云端单一事实源 `/opt/xnlh/data/` 与 `/opt/xnlh/quant/universe/`（WAL 模式，本地对应 `data/` 与 `quant/universe/`）：
 
-| 数据库 | 数据表 | 写入方 (明确职责) | 只读方 | 职责与约束 |
-|---|---|---|---|---|
-| **`trading_log.db`** | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real` (独占)** | Python 看板、`compare_trades.py`、Go `xnlh-ctl` | 生产交易账本、实时净值流水与持仓快照。任何 Python 模块**严禁写入**这些表。 |
-| **`trading_log.db`** | `shadow_state` | **Rust `xnlh-real`**<br/>*(注: `run_daily.py` 周二镜像写入 `breadth_gate_state` 单一 key)* | Python 看板、`doctor` | 风控状态机与大盘门禁快照。 |
-| **`trading_log.db`** | `pool_symbols` | **Python `run_daily.py`**<br/>*(注: 待 Rust rotate 完成对账后接管)* | Rust `xnlh-real`、Python 看板、`heartbeat` | 当前生效的交易资产池 (5 标的)。仅在双周换池时单事务原子覆写。 |
-| **`alpha_os.db`** | `ohlcv_1h` (标的 K 线) | **Rust `xnlh-real`** (整点池内 5 标的)<br/>**Rust `xnlh-ops breadth`** (每日 07:15 全宇宙拉新)<br/>**Python `run_daily.py`** (周二 12:15 全宇宙拉新) | Python 看板、策略信号计算 | 驱动实盘突破信号与大盘面包度判定的行情总库。 |
-| **`alpha_os.db`** | `breadth_gate_state` | **Rust `xnlh-ops breadth`** (每日 07:15 主写) | Rust `xnlh-real` (开盘前读取门禁状态) | 每日 07:15 UTC 判定 20 日线宽度并写入门禁状态。 |
-| **`universe.db`** | `symbols`, `rolling_eval`, `asset_scores`, `kv` | **Python `run_daily.py` (独占)** | `xnlh-ops rotate` (只读对账)、看板 | 选股引擎内部状态机、历史评估与打分台账。 |
+| 数据库 | 真实路径 (云端 / 本地) | 数据表 | 写入方 (明确职责) | 只读方 | 职责与约束 |
+|---|---|---|---|---|---|
+| **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real` (独占)** | Python 看板、`compare_trades.py`、Go `xnlh-ctl` | 生产交易账本、实时净值流水与持仓快照。任何 Python 生产任务**绝对零写入**这些表。 |
+| **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `shadow_state` | **Rust `xnlh-real`**<br/>*(注: `run_daily.py` 周二镜像写入 `breadth_gate_state`)* | Python 看板、`doctor` | 风控状态机与大盘门禁快照。 |
+| **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `pool_symbols` | **Python `run_daily.py`**<br/>*(注: 待 Rust rotate 完成对账后接管)* | Rust `xnlh-real`、Python 看板、`heartbeat` | 当前生效的交易资产池 (5 标的)。仅在双周换池时单事务原子覆写。 |
+| **`alpha_os.db`** | `/opt/xnlh/data/`<br/>`data/` | `ohlcv_1h` (标的 K 线) | **Rust `xnlh-real`** (整点池内 5 标的)<br/>**Rust `xnlh-ops breadth`** (每日 07:15 全宇宙拉新)<br/>**Python `run_daily.py`** (周二 12:15 全宇宙拉新) | Python 看板、策略信号计算 | 驱动实盘突破信号与大盘面包度判定的行情总库。 |
+| **`alpha_os.db`** | `/opt/xnlh/data/`<br/>`data/` | `breadth_gate_state` | **Rust `xnlh-ops breadth`** (每日 07:15 主写)<br/>**Python `run_daily.py`** (周二 12:15 同步判定) | Rust `xnlh-real` (开盘前读取门禁状态) | 判定 20 日线宽度并写入门禁状态。 |
+| **`hyperliquid_1h.db`** | `/opt/xnlh/data/`<br/>`data/` | `ohlcv_1h` | **Python `run_daily.py`** (周二 12:15 数据保鲜) | 选股引擎、离线回测 | 交易所历史 1H K 线库。 |
+| **`universe.db`** | `/opt/xnlh/quant/universe/`<br/>`quant/universe/` | `symbols`, `rolling_eval`, `context_features`, `asset_scores`, `kv`, `state_log` | **Python `run_daily.py` (独占)** | `xnlh-ops rotate` (只读对账)、看板 | 选股引擎内部状态机、历史评估与打分台账。 |
 
-> **面板隔离铁律**: `quant/dashboard/app.py` 必须使用 `mode=ro` 挂载所有 SQLite 数据库；systemd 限制看板内存 `MemoryMax=512M`，防止外部 HTTP 流量抢占系统资源。
+> **面板与旧模块隔离铁律**: 
+> 1. `quant/dashboard/app.py` 必须使用 `mode=ro` 挂载所有 SQLite 数据库，全代码 0 写入；systemd 限制内存 `MemoryMax=512M`。
+> 2. `quant/trading/` 下残留的历史写入代码（如 `drawdown_monitor.py`, `shadow_exchange.py` 等）属于已冻结废弃的 Python 实盘引擎遗留，云端生产进程**未运行**任何 Python 实盘代码，禁止在生产复活调用。
 
 ---
 
@@ -73,9 +76,11 @@ related:
 1. **打分模型**: AssetScore v2 三维复合打分（长期趋势 40% + 近期健康度 35% 带 T-74 小样本豁免 + 波动率/ATR 25%）。
 2. **轮换周期**: 依托七态慢速状态机，**以 14 天（双周）为实际生效换防周期**。每周二 12:15 UTC 触发打分，未满 14 天仅保鲜不换池。
 3. **2026-09-29 轮换接管过渡策略**:
-   - **12:15 UTC 换池**: crontab 保持现状，继续由成熟稳定的 **Python `run_daily.py` 兜底执行**换池写入（预期将 ARM 换为 ORCL），绝不在生产开盘前火线换枪。
+   - **crontab 现状核查**: 生产环境目前**只有一条**轮换任务（`15 12 * * 2 cd /opt/xnlh && .venv/bin/python -m quant.universe.run_daily`），Rust `xnlh-ops rotate` 未上 cron，不存在双写竞争。
+   - **12:15 UTC 换池执行**: 继续由成熟稳定的 **Python `run_daily.py` 兜底执行**换池写入（预期将 ARM 换为 ORCL），绝不在开盘前火线换枪。
+   - **跑前自动备份**: 云端每日 03:00 UTC 自动快照 `trading_log.db` 与 `universe.db`；换池前可再次确认当前 `pool_symbols` 状态。
    - **12:35 ~ 13:00 UTC 窗口**: 空仓平静期，通过 `deploy_rust_binary.py` 部署包含 `cb7a52f`（带 `--write` 与平仓安全 guard）的最新 Rust 二进制。
-   - **双轨 Dry-Run 校验**: 运行 `/opt/xnlh/bin/xnlh-ops rotate --full` 比对 Top 5 结果，对账无误后择日通过 `deploy.py --install-cron` 正式切换调度。
+   - **双轨 Dry-Run 校验**: 运行 `/opt/xnlh/bin/xnlh-ops rotate --full` 比对 Top 5 结果，对账无误后择日通过 `deploy.py --install-cron` 正式切换调度，切换后再更新本文档写权限矩阵。
 
 ---
 
