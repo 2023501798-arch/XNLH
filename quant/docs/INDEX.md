@@ -53,6 +53,7 @@ related:
 | **`AUD-001`** | [对账脚本覆盖完整性扫描 (归档)](../../archive/docs/AUDIT_RECONCILE_COVERAGE.md) | `archive/docs/AUDIT_RECONCILE_COVERAGE.md` | `log` | `archived` | `2026-09-22` |
 | **`LOG-001`** | [平台历史版本发布日志与战报归档](../../archive/docs/CHANGELOG_HISTORY.md) | `archive/docs/CHANGELOG_HISTORY.md` | `log` | `archived` | `2026-09-26` |
 | **`LOG-002`** | [选股轮换 Rust 接管前三缺口补齐与双轨对账报告](ROTATE_TAKEOVER_PARITY_20260929.md) | `quant/docs/ROTATE_TAKEOVER_PARITY_20260929.md` | `log` | `active` | `2026-09-29` |
+| **`LOG-003`** | [2026-09-29 轮换日全程工作台账 (从交办到收口)](SESSION_LOG_20260929.md) | `quant/docs/SESSION_LOG_20260929.md` | `log` | `active` | `2026-09-29` |
 
 ## 已清理文档去向（2026-09-20 合并后删除，全文见 git 历史）
 
