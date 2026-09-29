@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-30 00:20 BJT (T-FIX-14 收口：state_log 无断更，日志误读致 phantom，账本完整可信) (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
+> **最后刷新**: 2026-09-30 01:30 BJT (T-FIX-14 收口；新增 T-FIX-15 数据保鲜判据过宽 + T-OBS-15 云上核查记录) (T-FIX-14 收口：state_log 无断更，日志误读致 phantom，账本完整可信) (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
 
 ---
 
@@ -66,6 +66,13 @@ related:
   - 风险: 此刻切 cron，新标的永停 UNSEEN 无法晋级、劣化标的不进 DECAY/QUARANTINE，"入选快/出选慢"防线只剩 Top5 搅动。
   - 范围: `universe-engine::registry` 补全六条转换判据 (含 `_count_1h_bars` 等价的 K 线计数与 score history 连续确认) + 单测；完成后按 §四 方法复跑双轨对账 (预期 Python/Rust 转换集完全一致)。
   - 验收: ① 同输入副本下 Python 与 Rust 的 transitions 集合逐条一致 (含 reason 文本)；② cargo test / clippy -D warnings / fmt 全绿；③ code_check 13/13。
+- `T-FIX-15` **选股数据保鲜 fail-closed 判据过宽 (池内标的 429 会被 no_data 静默放过)**: `open` (2026-09-29 云上检查发现，未修)
+  - 事实: 周二 `step15_refresh_data` 有 4 个标的重试打满仍 429 (`BRENTOIL/CL/EBAY/JP225`)，被记成 no_data，整轮仍报 103 success / 0 fail 并照常完成选股与写池；fail-closed 的判定口径是整轮成功率，不是"池内 5 标的必须全部保鲜成功"。
+  - 风险: 若 429 打中池内标的，该标的 K 线旧一小时仍会照常参与打分与实盘信号，且无任何告警 —— 属静默降级。
+  - 范围: `data_refresh` 收口为"生产池内标的拉取失败即整轮 fail (中止选股)"或至少推 Telegram 告警；池名单从 `trading_log.db pool_symbols` 取。
+- [x] `T-OBS-15` **云上系统只读核查 (2026-09-29 17:20 UTC)**: `done` (服务/doctor/preflight/池账本一致性/K线新鲜度全部核过)
+  - 结论: `xnlh-real` 与 dashboard active，doctor 0 问题，preflight 8/8 全绿，空仓未熔断，权益 785.76；三处池记录 (universe.db PRODUCTION / trading_log.pool_symbols / heartbeat) 完全一致 = ARM/KIOXIA/NBIS/SKYHNIX/SNDK；池内 5 标的 K 线均新鲜至 16:00 UTC。
+  - 附带: 日志一次 WS 断开重连 (无碍)；刷新 4 个非池内标的 429 (已登记 T-FIX-15)；universe.log 只有 12:15 cron 一条记录 (手动运行不落该日志，即 T-FIX-14 收口依据)。
 - `T-FIX-13` **日股信号窗指纹依赖风险 (KIOXIA 61.1% vs 60% 门槛)**: `open` (2026-09-29 发现，未修)
   - 事实: Rust `signal_session_is_kr` 与 Python `classify_session` 对 Jp 标的均无显式时段映射，靠成交量指纹落 KR 同时窗；KIOXIA 实测 KR 窗 (UTC 0-6) 量占比 **61.1%**，判据门槛 60% —— 仅高 1.1pp。
   - 风险: 指纹跌穿门槛返回 None → 信号窗**静默翻美股 13-20**，而 is_eod/东证假日仍按东京规则 → 重新制造 T-42 式割裂；Python 选股侧会同源翻转 (收益口径一起错)。
