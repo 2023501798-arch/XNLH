@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-25T13:42:00Z
+updated_utc: 2026-09-29T15:30:00Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -14,6 +14,21 @@ related:
 ---
 
 # Production Status
+
+## 2026-09-29 轮换日快照（当前生产基线 / as_of 2026-09-29T15:30:00Z）
+- **deployed**: 12:35~13:00 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / 在途持仓 0 ✓ / 门禁 ON ✓。
+  `xnlh-real` sha256 前 12 位 `1e4d8c6d`（远端与本地强一致；旧版留底 `/opt/xnlh/bin/xnlh-real.bak-6ea8eeaa`），
+  `xnlh-ops` 同批；service `active`、boot 正常、双向方向范围；`doctor` **0 问题**。本批包含 volume-gate 双侧修复 (78f3015) 与日股会话修复 (7d50151)，均已推送 `origin/main`。
+- **资产池**: `ARM, KIOXIA, NBIS, SKHYNIX, SNDK`（等权 0.2；universe.db PRODUCTION 与 `trading_log.pool_symbols` 一致，引擎已热装载）。
+- **选股执行者**: 仍为 **Python `run_daily`**（cron `15 12 * * 2`）；Rust `xnlh-ops rotate` 未上 cron —— 今日 dry-run 决策层对账通过，接管前三件套已补齐，但 **T-OPS-07（逐标的七态状态机移植）为 cron 切换硬前置**。
+- **生产资金/风控现状**: 0 持仓；最后一笔成交 2026-09-28 06:00 UTC；breadth gate **ON**（B_now≈48.6%、7 日回撤 -20pp，开仓窗关）；风控参数与合约一致（单标 20% / 回撤 10% / 日亏 5% / 连亏 6 / 冷却 12h）。
+- **今日事故与修复**:
+  ① **volume-gate 双侧失效**（DEC-20260929-01/T-FIX-12）：NCLD(vol pct 13.1)/SOFTBANK(36.4) 曾进池 —— Python 键名不匹配 + 别名盲区、Rust rotate 传 `None` 全灭；双侧修复后按门槛正确淘汰；
+  ② **日股会话误判**（DEC-20260929-02/T-42）：KIOXIA/SOFTBANK 落 `Default=Us` → is_eod 反置 + 东证假日不拦；补 `JP_STOCK_CODES` + `JP_HOLIDAYS_2026` + `SessionType::Jp` 路由。Python 蓝本未动（KIOXIA 经指纹判 KR，与 JP 同时窗，收益口径零变化，实测 30 信号全落 UTC 1-5 点）。
+- **Rust 接管前三件套（本地已完成，未提交未部署 / DEC-20260929-03）**: 未收敛 Telegram 告警、breadth 门禁 `universe.db kv` 镜像（fail-closed）+ 周二周报推送、选股日报 `xnlh-ops universe-report [--push]`（落 `daily_reports`）；有进有出场景双轨对账：轮换层（标的/L_score/state_log 文本/最终池）**100% 同源**。
+- **本地门禁基线**: `cargo test --workspace` 142 passed / 0 failed；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo fmt --all -- --check` 0 diff；`pytest` 248 passed / 3 skipped（基线不变）；`code_check.py` **13/13 PASS**。
+- **未决项**: ① `T-OPS-07` 逐标的七态状态机移植（切换前置）② 日股信号窗靠成交量指纹"借住"KR 同时窗（KIOXIA 实测 61.1% vs 60% 门槛，仅高 1.1pp）③ `state_log` 14:29 `--force-rotate` 控制台打印与落库断更异常 ④ EU 会话假日表（宇宙内无欧股标的）。
+- as_of_utc: 2026-09-29T15:30:00Z
 
 ## 2026-09-25 部署（T-FIX-05..11 资金链路防护、回滚留底加固与门禁全绿）
 - **deployed**: 13:37 UTC `deploy_rust_binary.py` + 13:39 UTC `deploy.py` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。

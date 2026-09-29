@@ -484,10 +484,11 @@ pub fn check_recent_health(
 
     // T-74 (2026-09-20): 30D 交易笔数不足时, exp/pf 是统计噪声而非标的真实劣化,
     // 不得用作淘汰判据 (与 Python 同口径)。
-    let low_sample = match (trades_30d, th.min_trades_30d) {
-        (Some(t), min_t) if min_t > 0 && (t as usize) < min_t => true,
-        _ => false,
-    };
+    // clippy::match_like_matches_macro — 布尔判定用 matches! 表达
+    let low_sample = matches!(
+        (trades_30d, th.min_trades_30d),
+        (Some(t), min_t) if min_t > 0 && (t as usize) < min_t
+    );
 
     let note = if low_sample {
         let t_val = trades_30d.unwrap_or(0);

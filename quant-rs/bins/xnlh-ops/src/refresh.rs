@@ -875,14 +875,11 @@ mod tests {
             &api_map,
             false,
             now_ms,
-            |coin, _s, _e| {
-                let t2 = t2;
-                async move {
-                    if coin.contains("AAPL") {
-                        Ok(vec![make_candle(t2, 101.0)])
-                    } else {
-                        anyhow::bail!("NVDA 模拟网络连接断开")
-                    }
+            |coin, _s, _e| async move {
+                if coin.contains("AAPL") {
+                    Ok(vec![make_candle(t2, 101.0)])
+                } else {
+                    anyhow::bail!("NVDA 模拟网络连接断开")
                 }
             },
         )

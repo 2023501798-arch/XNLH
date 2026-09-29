@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-26T05:20:00Z
+updated_utc: 2026-09-29T15:30:00Z
 supersedes: null
 related:
   - quant/docs/STD-001-docs-spec.md
@@ -23,10 +23,10 @@ related:
 | **`CON-001`** | [XNLH 平台全局宪法与架构总则](../../CLAUDE.md) | `CLAUDE.md` | `constitution` | `active` | `2026-09-20` |
 | **`CON-002`** | [XNLH Agent 运行环境与执行基线铁律](../../AGENTS.md) | `AGENTS.md` | `constitution` | `active` | `2026-09-20` |
 | **`CON-003`** | [XNLH 协作准则与沟通铁律](../../GEMINI.md) | `GEMINI.md` | `constitution` | `active` | `2026-09-11` |
-| **`STA-001`** | [XNLH 生产基线现行状态快照](STATUS.md) | `quant/docs/STATUS.md` | `status` | `active` | `2026-09-21` |
-| **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-21` |
+| **`STA-001`** | [XNLH 生产基线现行状态快照](STATUS.md) | `quant/docs/STATUS.md` | `status` | `active` | `2026-09-29` |
+| **`TSK-001`** | [XNLH 项目任务总看板与模型交接港](TASK_BOARD.md) | `quant/docs/TASK_BOARD.md` | `task` | `active` | `2026-09-29` |
 | **`ROA-001`** | [XNLH 长期演进规划与需求池](ROADMAP.md) | `quant/docs/ROADMAP.md` | `task` | `active` | `2026-09-21` |
-| **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-20` |
+| **`DEC-001`** | [XNLH 架构决策集中记录台账 (ADR)](DECISIONS.md) | `quant/docs/DECISIONS.md` | `decision` | `active` | `2026-09-29` |
 | **`RUN-001`** | [XNLH 生产环境基础设施、服务运维与应急手册](SYSTEM_MANUAL.md) | `quant/docs/SYSTEM_MANUAL.md` | `runbook` | `active` | `2026-09-21` |
 | **`RUN-003`** | [做空恢复 (T-72) 观察期 SOP (归档)](../../archive/docs/RUNBOOK_SHORT_ROLLOUT.md) | `archive/docs/RUNBOOK_SHORT_ROLLOUT.md` | `runbook` | `archived` | `2026-09-20` |
 | **`MET-001`** | [XNLH 量化方法论、验证体系与工程卫生准则](METHODOLOGY.md) | `quant/docs/METHODOLOGY.md` | `method` | `active` | `2026-09-11` |
@@ -52,6 +52,7 @@ related:
 | **`REP-001`** | [历史阶段报告与交接底稿归档](../../archive/reports/) | `archive/reports/` | `log` | `archived` | `2026-09-18` |
 | **`AUD-001`** | [对账脚本覆盖完整性扫描 (归档)](../../archive/docs/AUDIT_RECONCILE_COVERAGE.md) | `archive/docs/AUDIT_RECONCILE_COVERAGE.md` | `log` | `archived` | `2026-09-22` |
 | **`LOG-001`** | [平台历史版本发布日志与战报归档](../../archive/docs/CHANGELOG_HISTORY.md) | `archive/docs/CHANGELOG_HISTORY.md` | `log` | `archived` | `2026-09-26` |
+| **`LOG-002`** | [选股轮换 Rust 接管前三缺口补齐与双轨对账报告](ROTATE_TAKEOVER_PARITY_20260929.md) | `quant/docs/ROTATE_TAKEOVER_PARITY_20260929.md` | `log` | `active` | `2026-09-29` |
 
 ## 已清理文档去向（2026-09-20 合并后删除，全文见 git 历史）
 

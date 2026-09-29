@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-26 00:45 BJT (T-OPS-08 Go 面板 19 端点契约补齐、高频抹空修复与静态同源 SHA256 门禁实装闭环，13/13 门禁全绿)
+> **最后刷新**: 2026-09-29 23:20 BJT (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
 
 ---
 
@@ -60,7 +60,20 @@ related:
 - `T-FIX-10` **HTTP 429 错误保真与退避阶梯优化**: `done` (hl-client post_with_retry 消除 Unknown HTTP error 吞没，退避阶梯 200/600/1500ms)
 - `T-FIX-11` **选股运维写生产池护栏与估值透明度**: `done` (xnlh-ops rotate 增 --allow-deprecated-algo 守卫，reconcile 标显式 estimated)
 - `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `done` (实现 xnlh-ctl compare，只读调度纯 Rust backtest-cli 毫秒级单射对账，单测与实盘 100% 吻合闭环)
-- `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `ready_for_cutover` (同源闭环，DEC-20260925-05 补齐 T-74 豁免与截断前视，待下周二 2026-09-29 12:15 UTC 接管)
+- `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `blocked_pending_T-OPS-07` (决策层同源已双轨对账确认；收尾三件套 2026-09-29 补齐，见 DEC-20260929-03 与 [ROTATE_TAKEOVER_PARITY_20260929.md](ROTATE_TAKEOVER_PARITY_20260929.md)；**切换前置 = T-OPS-07 逐标的七态状态机移植完成并复测**)
+- `T-OPS-07` **逐标的七态状态机移植到 Rust (`evaluate_transitions` 同源)**: `open` (2026-09-29 双轨对账发现，阻断 T-OPS-06 cron 切换)
+  - 缺口事实: Python `registry.evaluate_transitions` 的逐标的转换 (UNSEEN→QUALIFIED 720 根 1H bar 门槛 / QUALIFIED→SHADOW 分数连续 2 次 ≥50 / SHADOW→PRODUCTION 连续 3 次 ≥65 且无重大 decay / PRODUCTION→DECAY 连续 2 次 <45 且 30D+60D PF 双恶化 / DECAY→QUARANTINE 连续 3 次 / QUARANTINE→QUALIFIED 连续 2 次 ≥55) 在 Rust `registry.rs` 一行未实现；对账实测 Python 额外产出 META/QCOM QUALIFIED→SHADOW 两条而 Rust 无。
+  - 风险: 此刻切 cron，新标的永停 UNSEEN 无法晋级、劣化标的不进 DECAY/QUARANTINE，"入选快/出选慢"防线只剩 Top5 搅动。
+  - 范围: `universe-engine::registry` 补全六条转换判据 (含 `_count_1h_bars` 等价的 K 线计数与 score history 连续确认) + 单测；完成后按 §四 方法复跑双轨对账 (预期 Python/Rust 转换集完全一致)。
+  - 验收: ① 同输入副本下 Python 与 Rust 的 transitions 集合逐条一致 (含 reason 文本)；② cargo test / clippy -D warnings / fmt 全绿；③ code_check 13/13。
+- `T-FIX-13` **日股信号窗指纹依赖风险 (KIOXIA 61.1% vs 60% 门槛)**: `open` (2026-09-29 发现，未修)
+  - 事实: Rust `signal_session_is_kr` 与 Python `classify_session` 对 Jp 标的均无显式时段映射，靠成交量指纹落 KR 同时窗；KIOXIA 实测 KR 窗 (UTC 0-6) 量占比 **61.1%**，判据门槛 60% —— 仅高 1.1pp。
+  - 风险: 指纹跌穿门槛返回 None → 信号窗**静默翻美股 13-20**，而 is_eod/东证假日仍按东京规则 → 重新制造 T-42 式割裂；Python 选股侧会同源翻转 (收益口径一起错)。
+  - 范围: `signal_session_is_kr` / Python `classify_session` 对 `SessionType::Jp` 显式映射 UTC 0-6 窗 (不依赖指纹)，补双侧单测；收益数字预期不变 (JP 与 KR 同时窗)。
+- `T-FIX-14` **`state_log` 断更异常 (14:29 `--force-rotate` 只打印不落库)**: `open` (2026-09-29 发现，未定位)
+  - 事实: 14:29 UTC 手动 `run_daily --force-rotate` 控制台打印 9 条状态转换 (含 KORU PRODUCTION→SHADOW 等 12:15 轮前旧状态)，但 `state_log` 最后条目停在 13:36:05 (12:15 cron 轮)，云端确认只有一个 universe.db (`/opt/xnlh/quant/universe/universe.db`)，已排除双库/路径解析问题。
+  - 排查方向: `registry.update_symbol_state` / `evaluate_transitions` 调用链中是否存在写 symbols 表但不写 state_log 的路径；或该进程读到的是过期连接/快照导致状态判断与落库对象不一致。
+  - 性质: 运营结果正确 (池与 PRODUCTION 集合均符合预期)，但状态机可审计性有缺口；**排查任务，勿动生产库**。
 - **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
 > **本轮防护与门禁修复完成口径**: T-FIX-05..11 与 T-OPS-08 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` (101 项)、`go test ./...` (7/7 包)、`code_check.py --skip-blind` (13/13) 及双引擎 `compare_rust_py.py` 全绿。

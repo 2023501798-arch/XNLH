@@ -1044,7 +1044,8 @@ mod tests {
         assert_ne!(r.state, "FAIL");
         // 51 只合格, 低波剔除 ~30%: GAPPY 的 vol 为 NaN → 必须保留在分母中
         // (若被错误剔除, n_elig 会少 1; 具体剔除数取决于其余 50 只的 vol 排名)
-        let expected_removed = ((51usize * 30) / 100).min(50); // rank <= 0.30 的只数
+        // clippy::unnecessary_min_or_max — (51*30)/100 = 15 恒 < 50, .min(50) 是死代码
+        let expected_removed = (51usize * 30) / 100; // rank <= 0.30 的只数
         assert_eq!(
             r.n_elig,
             51 - expected_removed,

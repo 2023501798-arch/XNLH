@@ -175,6 +175,21 @@ enum Commands {
         #[arg(long)]
         db_trading: Option<PathBuf>,
     },
+    /// 选股日报 (生命周期分组 + 池状态 + 当日状态变化) — Python run_daily.step5 同源,
+    /// 加 --push 发 Telegram 摘要 (全文约 50KB 超 Telegram 上限, 推送走摘要版)
+    UniverseReport {
+        /// 报告日期 (YYYY-MM-DD, 默认今天 UTC)
+        #[arg(long)]
+        date: Option<String>,
+
+        /// 推送到 Telegram (摘要版)
+        #[arg(long)]
+        push: bool,
+
+        /// universe.db 路径 (可选, 默认自动探测)
+        #[arg(long)]
+        db_universe: Option<PathBuf>,
+    },
     /// 拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
     Fills {
         /// 回溯天数
@@ -2523,6 +2538,7 @@ async fn run_rotate(
     write: bool,
     allow_deprecated_algo: bool,
 ) -> Result<()> {
+    heartbeat::load_dotenv();
     if full {
         let eval_date = match date_opt.clone() {
             Some(d) => d,
@@ -2581,6 +2597,10 @@ async fn run_rotate(
     };
     let conn = Connection::open(&u_path)
         .with_context(|| format!("未找到选股数据库: {}", u_path.display()))?;
+    // 门禁镜像 / 告警推送只读打开交易库 (只有 --write 才真正写 pool_symbols)
+    let trading_path = db_trading_opt
+        .clone()
+        .unwrap_or_else(|| detect_data_dir().join("trading_log.db"));
 
     let today_date = match date_opt {
         Some(s) => NaiveDate::parse_from_str(&s, "%Y-%m-%d")
@@ -2680,6 +2700,151 @@ async fn run_rotate(
         }
     } else {
         println!("  [INFO] 未到 14 天轮换期，生产池保持不变。使用 --force 可强制触发。");
+    }
+
+    finalize_rotation(&conn, &trading_path, &rep, &eval_date_str).await?;
+    Ok(())
+}
+
+/// 轮换收尾三件套 — Python run_daily 同源移植 (T-OPS-06 接管前置, 2026-09-29)
+///   1. 未收敛 → Telegram 告警 (Python step4_rotate 的 fail-safe 告警; Rust 原先只有 eprintln)
+///   2. 面包度门禁 kv 镜像 + 周报推送 (Python step46_breadth_gate)
+///   3. 选股日报 (Python step5_report → universe/report.py; 落库 daily_reports)
+/// 任一步失败都不阻断轮换主体 (告警类失败本身也必须能被看见)。
+async fn finalize_rotation(
+    universe_conn: &rusqlite::Connection,
+    trading_db_path: &std::path::Path,
+    rep: &universe_engine::registry::RotationReport,
+    eval_date: &str,
+) -> anyhow::Result<()> {
+    use universe_engine::registry::{self, BreadthMirrorOutcome};
+    let http = reqwest::Client::new();
+
+    // ---- 1. 未收敛告警 (Python: 未收敛 → 不盖章 + TelegramAlert().error) ----
+    if rep.due && !rep.converged {
+        eprintln!(
+            "  [ROTATION] ⚠ 未完全收敛 (目标 {} 个 vs 实际 {} 个)",
+            rep.target_pool.len(),
+            rep.production_after.len()
+        );
+        let msg = registry::rotation_alert_message(rep);
+        println!("  [ALERT] {}", msg.replace('\n', " | "));
+        if heartbeat::send_telegram(&http, &msg).await {
+            println!("  [ALERT] Telegram 告警已推送");
+        } else {
+            eprintln!(
+                "  [ALERT] Telegram 推送失败 (未配置 token/chat?) — 告警仅落日志, 请人工复核"
+            );
+        }
+    }
+
+    // ---- 2. 面包度门禁 kv 镜像 + 周报 (Python step46_breadth_gate) ----
+    // 引擎读的是 trading_log.db shadow_state (由 breadth --write 每日 07:15 写);
+    // 这里同步的是 universe.db kv (看板/研究口径) + 周二周报推送。
+    match rusqlite::Connection::open_with_flags(
+        trading_db_path,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    ) {
+        Ok(trading_conn) => {
+            let state_json: String = trading_conn
+                .query_row(
+                    "SELECT value FROM shadow_state WHERE key='breadth_gate_state'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or_default();
+            match registry::mirror_breadth_gate_state(
+                universe_conn,
+                &trading_conn,
+                chrono::Utc::now(),
+            ) {
+                Ok(BreadthMirrorOutcome::Mirrored { state, day }) => {
+                    println!(
+                        "  [Breadth] 门禁状态已镜像至 universe.db kv ({} @ {})",
+                        state,
+                        day.as_deref().unwrap_or("-")
+                    );
+                    let msg = registry::breadth_gate_weekly_message(&state_json);
+                    println!("{}", msg);
+                    if !heartbeat::send_telegram(&http, &msg).await {
+                        eprintln!("  [Breadth] Telegram 周报推送失败 (未配置 token/chat?)");
+                    }
+                }
+                Ok(BreadthMirrorOutcome::Skipped { reason }) => {
+                    println!("  [Breadth] 跳过镜像 (fail-closed): {}", reason);
+                }
+                Err(e) => {
+                    eprintln!(
+                        "  [Breadth] 镜像失败: {:#} — universe.db kv 保留上周状态 (引擎不受影响)",
+                        e
+                    );
+                    let alert = format!(
+                        "🚨 <b>面包度门禁 kv 镜像失败</b>: {} — universe.db kv 保留上周状态, 人工检查",
+                        escape_html(&format!("{:#}", e))
+                    );
+                    let _ = heartbeat::send_telegram(&http, &alert).await;
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!(
+                "  [Breadth] 打开 trading_log.db 失败 ({}), 跳过门禁镜像: {:#}",
+                trading_db_path.display(),
+                e
+            );
+        }
+    }
+
+    // ---- 3. 选股日报 (Python step5_report) ----
+    match registry::generate_daily_report(universe_conn, eval_date) {
+        Ok((content, counts)) => {
+            println!("{}", content);
+            println!(
+                "  [Report] 已落库 daily_reports (production={} shadow={} decay={} quarantine={})",
+                counts.production, counts.shadow, counts.decay, counts.quarantine
+            );
+        }
+        Err(e) => {
+            eprintln!("  [Report] 选股日报生成失败 (不阻断轮换主体): {:#}", e);
+        }
+    }
+    Ok(())
+}
+
+/// 选股日报子命令 — Python universe/report.py 同源; --push 发 Telegram 摘要
+async fn run_universe_report(
+    date_opt: Option<String>,
+    push: bool,
+    db_universe_opt: Option<PathBuf>,
+) -> Result<()> {
+    heartbeat::load_dotenv();
+    let day = date_opt.unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let u_path = if let Some(p) = db_universe_opt {
+        p
+    } else {
+        let p1 = PathBuf::from("quant/universe/universe.db");
+        if p1.exists() {
+            p1
+        } else {
+            detect_data_dir().join("universe.db")
+        }
+    };
+    let conn = Connection::open(&u_path)
+        .with_context(|| format!("未找到选股数据库: {}", u_path.display()))?;
+    let (content, counts) = universe_engine::registry::generate_daily_report(&conn, &day)?;
+    println!("{}", content);
+    println!(
+        "  [Report] production={} shadow={} decay={} quarantine={}",
+        counts.production, counts.shadow, counts.decay, counts.quarantine
+    );
+    if push {
+        let http = reqwest::Client::new();
+        let msg = universe_engine::registry::universe_report_push_message(&content, &counts);
+        if heartbeat::send_telegram(&http, &msg).await {
+            println!("  [Report] Telegram 摘要已推送");
+        } else {
+            eprintln!("  [Report] Telegram 推送失败 (未配置 token/chat?)");
+        }
     }
     Ok(())
 }
@@ -2817,6 +2982,13 @@ async fn main() -> Result<()> {
             for (s, e) in failed.iter().take(5) {
                 println!("   FAIL {} — {}", s, e);
             }
+        }
+        Commands::UniverseReport {
+            date,
+            push,
+            db_universe,
+        } => {
+            run_universe_report(date, push, db_universe).await?;
         }
         Commands::Report {
             date,

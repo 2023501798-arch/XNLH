@@ -96,6 +96,43 @@ related:
   'KR' (同时窗) — 蓝图层行为与引擎信号层一致, 不动 (改静态表反而会使蓝图信号
   翻去美区, 造成孪生分叉)。蓝图假日表无 JP 覆盖, 属冻结层已知缺口, 不影响生产。
 
+### [DEC-20260929-03] Rust 选股轮换接管前三缺口补齐 (告警/门禁镜像/日报) 与双轨对账结论 (T-OPS-06 / T-OPS-07)
+- **决策时间**: 2026-09-29
+- **背景**:
+  1. `xnlh-ops rotate` 已具备决策层同源能力 (DEC-20260925-02/05), 但 dry-run 对账
+     暴露出**收尾三件套缺失**: 轮换未收敛只 eprintln 无告警 (Python `step4_rotate`
+     未收敛不盖章 + Telegram error 告警防静默冻结); 面包度门禁 universe.db kv 无人写
+     (`step46_breadth_gate` 职责); 选股日报无对应物 (`step5_report` → report.py)。
+  2. 同时"实质轮换路径"从未在有进有出的场景下对过账 (此前只验过已收敛的 0 调整路径)。
+- **决策**:
+  1. `universe-engine::registry` 新增 `rotation_alert_message` / `mirror_breadth_gate_state`
+     (fail-closed: FAIL 或引擎侧无状态不覆盖 kv) / `breadth_gate_weekly_message` /
+     `generate_daily_report` (Python report.py 同格式, 落 `daily_reports`) /
+     `universe_report_push_message` (HTML 转义 + 按转义后长度收敛 <4000);
+  2. `xnlh-ops rotate` 收尾统一走 `main.rs::finalize_rotation`: 未收敛告警 → 门禁 kv
+     镜像 + 周报推送 → 选股日报打印落库; 任一步失败不阻断轮换主体;
+  3. 新增 `xnlh-ops universe-report [--date] [--push]` 子命令 (日报独立入口);
+  4. 单测 5 项覆盖告警文案/镜像 fail-closed/周报 ON-OFF/日报逐字段格式/推送截断转义。
+- **双轨对账结论 (有进有出场景)**: 从 state_log 逆推 09-29 轮换前状态, 同一输入分别
+  喂 Python `evaluate_transitions(allow_rotation=True)` 与 Rust `rotate --force`:
+  **轮换层 100% 同源** — 跌出 (KORU/SMSN) / 进入 (KIOXIA L=86.1, SKHX L=77.2) /
+  state_log 审计文本逐字一致 / 最终池集合一致 / 门禁映射 434 键 + 110 别名键一致。
+- **新发现缺口 (登记 T-OPS-07, 未在本次范围)**: Python 的**逐标的七态状态机**
+  (`evaluate_transitions`: UNSEEN→QUALIFIED 的 720 根 bar 门槛、QUALIFIED→SHADOW
+  分数连续确认、PRODUCTION→DECAY 连续低分+多窗恶化、DECAY→QUARANTINE、
+  QUARANTINE→QUALIFIED) 在 Rust 侧**完全未实现** — 对账中 Python 额外产出
+  META/QCOM QUALIFIED→SHADOW 两条, Rust 无。**cron 切换前必须补齐**, 否则新标的
+  永停 UNSEEN、劣化标的不进 DECAY/QUARANTINE, "出选慢"防线失效。
+- **影响**: quant-rs/crates/universe-engine/src/{registry.rs, asset_score_v2.rs},
+  quant-rs/bins/xnlh-ops/src/main.rs (新 UniverseReport 子命令 + finalize_rotation),
+  quant-rs/crates/sltp-engine/src/lib.rs (仅测试代码 clippy 收敛)。
+- **验证**: cargo test --workspace 142 passed / 0 failed; cargo clippy --workspace
+  --all-targets -D warnings 0 error; cargo fmt 0 diff; pytest 248 passed (基线不变);
+  code_check 13/13 PASS; 实库日报演练 51KB 渲染正常。完整证据见
+  [ROTATE_TAKEOVER_PARITY_20260929.md](ROTATE_TAKEOVER_PARITY_20260929.md)。
+- **未决**: 本轮改动**未提交未部署**; cron 切换 (T-OPS-06) 须待 T-OPS-07 状态机移植
+  完成后重新对账, 并由用户逐次批准部署。
+
 ## 2026-09-25 (资金链路防护与工具链去腐化)
 
 ### [DEC-20260925-01] 实盘资金链路防护三道锁：持仓视图降级守卫 + 稳定业务键/超时保留锁 + 外部平仓原子幂等 (T-FIX-05..07)

@@ -998,9 +998,11 @@ mod live_exit_tests {
 
     #[test]
     fn test_c01_dirty_values_fail_closed() {
-        let mut cfg = EngineConfig::default();
-        cfg.be_threshold = 0.015;
-        cfg.be_buffer = 0.002;
+        let cfg = EngineConfig {
+            be_threshold: 0.015,
+            be_buffer: 0.002,
+            ..Default::default()
+        };
         let engine = RustSLTPEngine::new(cfg);
 
         let sym = Symbol::new("SNDK");
@@ -1023,12 +1025,14 @@ mod live_exit_tests {
 
     #[test]
     fn test_c01_breakeven_and_tp_triggers() {
-        let mut cfg = EngineConfig::default();
-        cfg.fixed_sl = 0.03;
-        cfg.trailing_sl = 0.015;
-        cfg.be_threshold = 0.015;
-        cfg.be_buffer = 0.002;
-        cfg.take_profit = 0.08;
+        let cfg = EngineConfig {
+            fixed_sl: 0.03,
+            trailing_sl: 0.015,
+            be_threshold: 0.015,
+            be_buffer: 0.002,
+            take_profit: 0.08,
+            ..Default::default()
+        };
         let engine = RustSLTPEngine::new(cfg);
 
         let sym = Symbol::new("ORCL");
@@ -1077,12 +1081,13 @@ mod ratchet_stop_tests {
     use super::*;
 
     fn cfg_be() -> EngineConfig {
-        let mut c = EngineConfig::default();
-        c.fixed_sl = 0.03;
-        c.be_threshold = 0.015;
-        c.be_buffer = 0.002;
-        c.trailing_sl = 0.015;
-        c
+        EngineConfig {
+            fixed_sl: 0.03,
+            be_threshold: 0.015,
+            be_buffer: 0.002,
+            trailing_sl: 0.015,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -1136,9 +1141,11 @@ mod ratchet_stop_tests {
 
     #[test]
     fn test_pure_trailing_when_be_disabled() {
-        let mut c = EngineConfig::default();
-        c.be_threshold = 0.0;
-        c.trailing_sl = 0.015;
+        let c = EngineConfig {
+            be_threshold: 0.0,
+            trailing_sl: 0.015,
+            ..Default::default()
+        };
         let baseline = 97.0;
         let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 103.0, baseline);
         assert!((stop - 103.0 * 0.985).abs() < 1e-9);
@@ -1152,9 +1159,11 @@ mod ratchet_stop_tests {
     fn test_trailing_disabled_is_noop() {
         // trailing_sl=0 → 空转 (此前实盘分支在 be_threshold>0 时会退化为"止损贴峰",
         // 属潜伏缺陷; 抽取时按 run() 语义收口为不更新)
-        let mut c = EngineConfig::default();
-        c.trailing_sl = 0.0;
-        c.be_threshold = 0.015;
+        let c = EngineConfig {
+            trailing_sl: 0.0,
+            be_threshold: 0.015,
+            ..Default::default()
+        };
         let (stop, is_be) = ratchet_stop(&c, 1, 100.0, 110.0, 97.0);
         assert_eq!(stop, 97.0);
         assert!(!is_be);
@@ -1170,8 +1179,10 @@ mod ratchet_stop_tests {
 
     #[test]
     fn test_dynamic_sl_capped_by_fixed_sl() {
-        let mut c = EngineConfig::default();
-        c.fixed_sl = 0.03;
+        let c = EngineConfig {
+            fixed_sl: 0.03,
+            ..Default::default()
+        };
         // Long entry at 100.0, fixed_sl=3% -> 97.0
         // Case 1: dynamic sl is tighter (99.5) -> takes 99.5
         let stop_tight = 99.5f64.max(100.0 * (1.0 - c.fixed_sl));
