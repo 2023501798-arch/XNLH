@@ -49,6 +49,8 @@ from quant.universe.rolling_backtest import run_rolling_backtest
 # 修法: 把 Python 侧每期选股名单写成临时快照注入 Rust, 使两侧在同一份名单上对齐。
 # ---------------------------------------------------------------------------
 _SNAPSHOT_PATH = None
+# Step 3.1 测得的 Python 侧有效周期数, 供 Step 3.2 组合模式对齐 (替代原硬编码 7)
+_BENCHMARK_PY_PERIODS = None
 _RESOLVER = None
 
 
@@ -265,6 +267,12 @@ def test_benchmark_parity():
             return False
     print(f"  ✅ 周期数匹配: {len(py_periods)} 期 (Python 原始 {len(py_res['periods'])} 期)")
 
+    # 记录 Python 侧实际期数, 供 Step 3.2 组合模式对齐 (替代原硬编码 `== 7`)。
+    # 注意: 这里用**完整**的 Python 期数而非截断后的数量 —— 组合模式应跑满
+    # Python 侧全部周期; 若 Rust 少跑, 正是这里要抓的不变量破坏。
+    global _BENCHMARK_PY_PERIODS
+    _BENCHMARK_PY_PERIODS = len(py_res['periods'])
+
     # 4. 逐期明细核验
     print("\n  逐期明细对比表:")
     print(f"  {'P':>3} {'EvalDate':12s} | {'PyRet%':>8} {'RsRet%':>8} {'Diff':>8} | {'PyEq':>9} {'RsEq':>9} | {'PyTr':>5} {'RsTr':>5} | {'Symbols Match'}")
@@ -336,9 +344,22 @@ def test_portfolio_mode():
     print(f"  总交易笔数: {rust_port['total_trades']}")
     print(f"  有效周期数: {rust_port['n_periods']}")
 
-    # T-63/T-65: 满池要求去除后, 候选池非空的末期 (2026-09-12, 2 标的) 也参与回测,
-    # 有效周期数由 6 变为 7 —— 与 Python 侧 periods 数量一致, 属预期行为。
-    assert rust_port['n_periods'] == 7, "有效周期数应为 7 (与 Python 侧一致)"
+    # 2026-09-30: 原先此处硬编码 `assert n_periods == 7` (T-63/T-65 时代: 满池要求
+    # 去除后候选池非空的末期也参与回测, 6 → 7 期)。该期望值随数据推进会失效 ——
+    # Python 侧 overlap guard (min_gap=14d) 现按 26 个候选日只保留 11 期、尾部
+    # 仅 6 期落入窗口, 于是 `7` 恒失败而与 Rust 代码无关 (Step 3.1 逐期对齐仍 100%)
+    # 改为与 Python 侧实际期数动态对齐, 保留核心不变量: 组合模式必须跑满快照里的
+    # 全部周期, 不得因短窗口/标的缺席而少跑。
+    expected = _BENCHMARK_PY_PERIODS
+    if expected is not None:
+        assert rust_port['n_periods'] == expected, (
+            f"组合模式有效周期数 {rust_port['n_periods']} != Python 侧 {expected} "
+            f"(快照含 {expected} 期, Rust 必须全部跑到)"
+        )
+        print(f"  ✅ 组合模式周期数与 Python 侧一致: {expected} 期")
+    else:
+        print("  ⚠ 未取得 Python 侧期数基准, 仅做下限保护")
+        assert rust_port['n_periods'] >= 1, "至少应跑满 1 个周期"
     assert rust_port['final_equity'] > 0, "期末净值必须大于 0"
     assert rust_port['mdd_pct'] > -20.0, "回撤控制在正常区间"
     print("  🏆 [Step 3.2] 全真组合模式滚动回测顺利闭环，风控状态机正常流转！")

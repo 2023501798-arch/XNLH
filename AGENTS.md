@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-21T00:00:00Z
+updated_utc: 2026-09-29T20:08:39Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -39,11 +39,11 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 
 ### 4. Core Quantitative Rules
 1. **Timezone**: System-wide timezone is **UTC ONLY**.
-2. **Signal Parity**: Backtest engine and live engine MUST share the exact same signal generation function/file (`build_dual_mode_opening_signal`).
+2. **Signal Parity**: Backtest and live logic MUST remain behaviorally identical around the current signal function `build_breakout_opening_signal`; Rust/Python parity is verified by the dedicated comparison scripts (the former `build_dual_mode_opening_signal` name is obsolete).
 3. **Process Lock**: Live execution code MUST acquire process lock (`flock`) on the first line.
 4. **Persistence**: All critical states (capital, positions, peak prices) MUST be persisted to SQLite immediately after change.
-5. **Deployment**: Always complete and verify locally before uploading/deploying to cloud server (`python quant/scripts/deploy.py`).
-6. **Pure Rust Production Engine**: Production live execution and scheduled cron tasks MUST run exclusively via compiled Rust binaries (`xnlh-real` and `xnlh-ops`). Python code under `quant/` is restricted to research (`quant/research`), read-only monitoring (`quant/dashboard`), and parity verification (`quant/scripts`). DO NOT launch Python live trading processes in production.
+5. **Deployment**: Complete and verify locally before deployment. Use `python quant/scripts/deploy_rust_binary.py` for Rust production binaries; `deploy.py` is not the Rust binary deployment path.
+6. **Production Runtime Boundary**: Live trading execution runs exclusively in compiled Rust `xnlh-real`; migrated operations run through `xnlh-ops`. As of 2026-09-29, Tuesday universe selection/rotation still runs through the existing production `quant.universe.run_daily` cron; Rust cron takeover remains blocked on T-OPS-07 (Rust seven-state transition parity). Preserve that dependency until a separately verified cutover. Do not launch a Python live trading engine in production.
 
 ### 5. Standardized Operation Commands (禁止手搓临时脚本)
 - **Rust 生产运维全套命令 (`xnlh-ops`)**:
@@ -55,7 +55,7 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
   # 链上持仓与挂单逐笔对账
   quant-rs/target/release/xnlh-ops reconcile
   # 14 天资产池慢速轮换 (全流程 5 步: refresh → evaluate → score → features → rotate + 写池)
-  # 已实现 100% 同源闭环 (DEC-20260925-02/05)，具备生产接管能力，待下周二 (2026-09-29 12:15 UTC) 正式接管
+  # rotate 写入前置：T-OPS-07 七态状态机迁移并完成双轨对账；在此之前不得切换生产 cron
   quant-rs/target/release/xnlh-ops rotate --full --write
   ```
 - **Hyperliquid 官方生产基准回测 (HL 真实数据 + 费率 + 面包度门禁 + Plan C)**:

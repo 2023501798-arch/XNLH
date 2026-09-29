@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-28T19:00:00Z
+updated_utc: 2026-09-29T20:08:39Z
 supersedes: null
 related:
   - AGENTS.md
@@ -44,8 +44,8 @@ related:
 | **`universe.db`** | `/opt/xnlh/quant/universe/`<br/>`quant/universe/` | `symbols`, `rolling_eval`, `context_features`, `asset_scores`, `kv`, `state_log` | **Python `run_daily.py` (独占)** | `xnlh-ops rotate` (只读对账)、看板 | 选股引擎内部状态机、历史评估与打分台账。 |
 
 > **面板与旧模块隔离铁律**: 
-> 1. `quant/dashboard/app.py` 必须使用 `mode=ro` 挂载所有 SQLite 数据库，全代码 0 写入；systemd 限制内存 `MemoryMax=512M`。
-> 2. `quant/trading/` 下残留的历史写入代码（如 `drawdown_monitor.py`, `shadow_exchange.py` 等）属于已冻结废弃的 Python 实盘引擎遗留，云端生产进程**未运行**任何 Python 实盘代码，禁止在生产复活调用。
+> 1. `quant/dashboard/app.py` 全代码保持 0 写入；目标连接方式为 SQLite `mode=ro`。现状记录：主要查询连接启用 `PRAGMA query_only=ON`，另有 4 个仅执行 SELECT 的连接尚未设该 PRAGMA，因此实现尚未完全达到 `mode=ro` 标准；新增连接前应一并收口。systemd 限制内存 `MemoryMax=512M`。
+> 2. `quant/trading/` 中的历史 Python 实盘引擎及其写入模块（如 `engine.py`、`drawdown_monitor.py`、`shadow_exchange.py`）保持冻结，禁止作为 Python 交易进程在生产复活。**生产依赖例外：** 周二生产任务 `quant.universe.run_daily` 当前会调用 `quant/trading/state.py`，仅按 key 更新 `trading_log.db.shadow_state` 中的 `breadth_gate_state` 镜像；该模块不可按“废弃代码”删除、移动或改动其契约，除非先迁移生产调用并完成核验。云端生产交易仍只由 Rust `xnlh-real` 执行。
 
 ---
 

@@ -5,7 +5,7 @@ type: task
 status: active
 owner: quant-team
 created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-25T16:45:00Z
+updated_utc: 2026-09-29T20:08:39Z
 supersedes: REP-002
 related:
   - quant/docs/STATUS.md
@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-30 01:30 BJT (T-FIX-14 收口；新增 T-FIX-15 数据保鲜判据过宽 + T-OBS-15 云上核查记录) (T-FIX-14 收口：state_log 无断更，日志误读致 phantom，账本完整可信) (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
+> **最后刷新**: 2026-09-30 04:08 BJT (T-FIX-13 / T-FIX-16 已分批部署；云端 SHA256 与 release 产物一致；本地代码提交待文档收口后推送)
 
 ---
 
@@ -42,15 +42,25 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-FIX-16` **瞬时权益归零触发 FRESH-START 时代重置, 永久改写风控基准** (2026-09-30 修复、验证、部署; 详见 DEC-20260930-05): `done` (commit `59f8d67`, deployed 2026-09-29 19:57:55 UTC)
+  - 事实 (2026-09-29 云端实证): 生产端记录过一次瞬时 `Equity: $0`, 紧邻 HTTP 429; 随后执行 FRESH-START reset, `peak_equity` 由 `$805.65` → `0`, 而 `load_or_init` 的 `filter(v > 0.0)` 跳过 0 值 → 峰值基准永久改写为新权益 `$785.76`。同一抖动还清了 `consecutive_losses` 与熔断闩锁。
+  - 根因: `get_equity` 有两条**静默**产出 `account_value: 0.0` 并作为 `Ok` 返回的路径 —— ① 主 DEX `account_value.parse().unwrap_or(0.0)` 把字段缺失/非数字转成 0.0; ② `user_token_balances` 查询失败被 `if let Ok(..)` 吞掉。breaker 的 `check_and_update` 只看数值不看成因, 单周期 `<=0` 即重置。
+  - **关键澄清**: 429 本身**不**导致重置 —— `post_with_retry` 重试耗尽返回 `Err`, 启动路径 `get_equity().await?` 会直接退出。真正的触因是「HTTP 200 但 body 空/字段缺失」, 429 只是同期现象 (失败率升高使某次空 body 更易出现)。
+  - **本地实证 (第二次, 证明非偶发)**: `data/trading_log.db` 只读复核发现 `equity` 表 2026-09-21 12:15:50 有一条 `equity=0.0, capital=0.0`, 而**前一行 12:15:19 = 793.03、后一行 12:16:21 = 793.03, 间隔 31 秒** —— 账户不可能在 31 秒内归零再回血, 确系单周期取数异常。同一形态在 09-21 与 09-29 各出现一次, 非偶发。
+  - 修复: ① `HlEquity` 新增 `equity_trusted` (主 DEX 字段可解析为有限值 **且** 现货查询成功到达 —— 注意是"查询成功"而非"找到正数 USDC"); ② `check_and_update` 双闸门 —— 取数不可信则**一律** fail-closed (禁止开仓, 不做回撤/归零判定, 保持既有基准), 可信零值须连续 `ZERO_EQUITY_CONFIRM_CYCLES=3` 个周期 (≈90s, 覆盖 429 三次退避 200/600/1500ms + 5s 缓存失效窗) 才重置; ③ 不可信权益不写 `equity` 表、不覆写 `capital` 影子键 (账本不被污染); ④ 启动路径改走 `check_and_update` 与运行期共用同一确认窗口 (不再单点写入)。
+  - **审查修正 (2026-09-30 同日, 复审发现三项资金路径缺口, 已全部修复)**: ① 正值但不可信原会照常放行开仓 (闸门①只在 `equity<=0` 分支内) → 提到分支最前端一律 fail-closed; ② "是否找到正数 USDC" 被误当作可信依据, 真实清仓判不可信 → 拆为查询成功与正数余额两件事; ③ 启动路径直接调 `apply_fresh_start` 绕过窗口 → 改走 `check_and_update` 共用窗口。
+  - **二轮审查修正 (2026-09-30, 边界复核两项 P1, 已全部修复)**: ① **查询成功 ≠ 拿到有效 USDC 数据**: 原 `spot_query_ok` 在看余额内容前就置 true, USDC `total` 非法 (非数字/空串/inf/NaN) 时仍判可信 → 静默 0.0 被当"可信零余额"照样触发时代重置。已抽纯函数 `resolve_spot_equity` 明确四边界: 正数(取值,可信) / USDC=0(零余额,可信) / 空列表或无 USDC 条目(零余额,**可信** — USD 计价账户只有 USDC 一个稳定币, 没条目即没钱, 真实清仓正是此形态) / total 非法(占位 0,**不可信** → fail-closed)。7 例边界单测。② **启动时不可信权益仍初始化风控基准**: `load_or_init` 原不接收可信状态, 用 `current_equity` 建 peak/日损锚点并落库 `daily_anchor_day` → UTC 换日后首启遇不可信零值会把 `day_start_equity=0` 落库, 而日损检查 `if day_start_equity > 0.0` 恒假 → **当日 5% 日损闸门静默失效**。已加 `equity_trusted` 参数: 不可信时不建/不覆写锚点、不推进 `daily_anchor_day`、不抬升 peak, 留 0 持续 fail-closed; 首个可信周期在 `check_and_update` 补建锚点。3 例单测。
+  - 单测 8 项: 不可信零值不动 peak/连亏且持久层未被写 0; 可信零值须满窗口才重置; 抖动后恢复须复位窗口; 正值但不可信 fail-closed; 合法零余额可信且可重置; **启动不可信不污染基准/不写锚点键**; **首个可信周期补建锚点**; **现货零+主 DEX 正=合法零**; 另有 hl-client 侧 7 例 USDC 边界解析单测。
+  - **生产验收**: 最终 `xnlh-real` SHA256 `67b9b3db3093aed32850d7bdff651b919e1a1eb5486914cc640f9fac47a8b3a9`；19:59:55 UTC 复核服务 active、空仓、Breadth Gate ON。历史 `peak_equity=$785.76` 未还原，属独立风控决策；本次未修改云端风控键。
 - `T-FIX-12` **选股 24H 成交额门禁双侧失效** (2026-09-29 incident): `done` (代码修复 + 双侧单测 + 实盘数据双端对账一致; 详见 DEC-20260929-01)。
   - 根因: Python 键名不匹配 (XYZ- 全名 vs 裸名) + 别名盲区 (SKHX/SKHYNIX); Rust 侧整个 map 传 None 门禁全灭。
   - 实盘数据复跑结果: 目标池 = NBIS/KIOXIA/SNDK/ARM/SKHX (NCLD 13.1 百分位、SOFTBANK 36.4 被判淘汰)。
-  - **未决 (待用户拍板)**: 生产 pool_symbols 仍是坏门禁写入的 5 标的; 门禁 ON 期间无新开仓, 恢复前需用修复后重新换池。
+  - **生产核对**: 2026-09-29 17:20 UTC 云端 `universe.db` PRODUCTION / `trading_log.pool_symbols` / 引擎心跳均一致为 ARM/KIOXIA/NBIS/SKHYNIX/SNDK；旧的“仍为坏池”待办已由该实测关闭。
 - `T-42` **非 KR/US 时段会话扩展 (日股)**: `done` (2026-09-29, 详见 DEC-20260929-02)。
   - 触发: KIOXIA (日股) 经选股进生产池, 静态分类表只收 TYO 代码 → KIOXIA 落 Default=Us → 引擎 is_eod 反置 (东京正盘强平/深夜放行) + 东证假日不拦。
   - 修复: JP_STOCK_CODES 补 KIOXIA/SOFTBANK (成交量指纹实测佐证); market_calendar 新增 2026 东证假日表并路由; 双侧回归测试 3 组。
   - 信号层未受影响: 因子侧走成交量指纹判 KR 时辰, 与 JP 窗口重合, 双端信号口径不变。
-  - **未决 (需部署生效)**: 云端 xnlh-real 是旧二进制, KIOXIA 此刻在池内; 门禁 ON 是安全窗口, 恢复前必须完成二进制部署 (与 volume-gate 修复同批)。
+  - **部署收口**: Rust 会话分类修复随 2026-09-29 12:35~13:00 UTC `deploy_rust_binary.py` 批次上线 (当时 `xnlh-real` SHA 前缀 `1e4d8c6d`)，服务验收 active；后续信号窗口风险由 T-FIX-13 以独立批次补齐。
   - EU 分支仍借美股表 (宇宙内无欧股标的, 维持原状)。
 - `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过)
 - `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
@@ -74,10 +84,14 @@ related:
 - [x] `T-OBS-15` **云上系统只读核查 (2026-09-29 17:20 UTC)**: `done` (服务/doctor/preflight/池账本一致性/K线新鲜度全部核过)
   - 结论: `xnlh-real` 与 dashboard active，doctor 0 问题，preflight 8/8 全绿，空仓未熔断，权益 785.76；三处池记录 (universe.db PRODUCTION / trading_log.pool_symbols / heartbeat) 完全一致 = ARM/KIOXIA/NBIS/SKYHNIX/SNDK；池内 5 标的 K 线均新鲜至 16:00 UTC。
   - 附带: 日志一次 WS 断开重连 (无碍)；刷新 4 个非池内标的 429 (已登记 T-FIX-15)；universe.log 只有 12:15 cron 一条记录 (手动运行不落该日志，即 T-FIX-14 收口依据)。
-- `T-FIX-13` **日股信号窗指纹依赖风险 (KIOXIA 61.1% vs 60% 门槛)**: `open` (2026-09-29 发现，未修)
+- [x] `T-FIX-13` **日股信号窗指纹依赖风险 (KIOXIA 61.1% vs 60% 门槛)**: `done` (代码修复、验证并于 2026-09-29 19:53:55 UTC 部署; commit `58b16d2`; 详见 DEC-20260929-04)
   - 事实: Rust `signal_session_is_kr` 与 Python `classify_session` 对 Jp 标的均无显式时段映射，靠成交量指纹落 KR 同时窗；KIOXIA 实测 KR 窗 (UTC 0-6) 量占比 **61.1%**，判据门槛 60% —— 仅高 1.1pp。
   - 风险: 指纹跌穿门槛返回 None → 信号窗**静默翻美股 13-20**，而 is_eod/东证假日仍按东京规则 → 重新制造 T-42 式割裂；Python 选股侧会同源翻转 (收益口径一起错)。
   - 范围: `signal_session_is_kr` / Python `classify_session` 对 `SessionType::Jp` 显式映射 UTC 0-6 窗 (不依赖指纹)，补双侧单测；收益数字预期不变 (JP 与 KR 同时窗)。
+  - **修复 (2026-09-30)**: ① Rust `signal_session_is_kr` 在静态种子位插入 `JP_STOCK_CODES` 显式分支 (优先级: 美盘例外 > 加密 > **JP** > KR 种子 > 指纹 > 默认美股)，TSE/KRX 同为 UTC 0..6 窗故直接复用 KR 窗语义；② Python 蓝本 `classify_session` 新增同源 `JP_STOCK_CODES = {'KIOXIA','SOFTBANK'}`，同一位阶返回 'KR'，两侧口径一致；③ 新增单测 3 项 (Rust 2 + Python 1)，其中 Rust 用例以**空 bars** 证明显式映射完全不经指纹。
+  - **实测佐证 (2026-09-30 本地 alpha_os.db 只读复核)**: KIOXIA 30d KR 占比 **61.15%**、7d **63.65%**、14d **55.77%**、21d **57.97%** —— 14d/21d 已低于门槛，指纹失效窗口真实存在，非假想风险；SOFTBANK 30d **80.17%**。
+  - **影响面**: 收益数字零变化 (JP 与 KR 同时窗, 入场/EOD 小时均不变)；把"恰好落在正确窗口"变成结构性保证。遗留: EU 会话仍借美股假日表 (宇宙内无欧股标的)。
+  - **部署验收**: 当批 `xnlh-real` SHA256 `db013f03541847f2…`; 后续 T-FIX-16 部署在此基础上叠加权益风控修复。
 - [x] `T-FIX-14` **`state_log` "断更" 异常 — 实为日志误读，非缺陷** (`done` / 2026-09-29 收口)
   - 原判据: 14:29 手动 `--force-rotate` 似打印 9 条转换而 `state_log` 止于 13:36:05。
   - 真相: 云端 `universe.log` 只记录过一次运行 —— `12:15 UTC cron` (日志 mtime 12:17:14, `Transitions: 8`，即 state_log 331-338，旧代码坏门禁下 NCLD/SOFTBANK 进池)。昨日所谓"14:29 控制台输出"实为该日志尾部被误认；手动运行输出走 SSH 控制台、不落 `universe.log`。

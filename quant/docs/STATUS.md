@@ -5,7 +5,7 @@ type: status
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-29T15:30:00Z
+updated_utc: 2026-09-29T20:08:39Z
 supersedes: REP-008
 related:
   - CLAUDE.md
@@ -15,21 +15,22 @@ related:
 
 # Production Status
 
-## 2026-09-29 轮换日快照（当前生产基线 / as_of 2026-09-29T15:30:00Z）
-- **deployed**: 12:35~13:00 UTC `deploy_rust_binary.py` —— 部署前守卫：`quant-rs` 树干净 ✓ / 在途持仓 0 ✓ / 门禁 ON ✓。
-  `xnlh-real` sha256 前 12 位 `1e4d8c6d`（远端与本地强一致；旧版留底 `/opt/xnlh/bin/xnlh-real.bak-6ea8eeaa`），
-  `xnlh-ops` 同批；service `active`、boot 正常、双向方向范围；`doctor` **0 问题**。本批包含 volume-gate 双侧修复 (78f3015) 与日股会话修复 (7d50151)，均已推送 `origin/main`。
+## 2026-09-29 当前生产快照（as_of 2026-09-29T19:59:55Z）
+- **分批部署**: T-FIX-13 于 19:53:55 UTC 部署，commit `58b16d2`，当批 `xnlh-real` SHA256 `db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac`；T-FIX-16 于 19:57:55 UTC 部署，commit `59f8d67`，最终 `xnlh-real` SHA256 `67b9b3db3093aed32850d7bdff651b919e1a1eb5486914cc640f9fac47a8b3a9`。两批均使用 `deploy_rust_binary.py`，分别留有旧二进制备份；两次部署前均确认空仓，生产服务验收为 `active`。
+- **最新只读验收**: 19:59:55 UTC 远端 SHA256 与本地 release 产物一致；服务自 19:57:55 UTC 运行；整点 FeedSync 已更新池内 ARM/KIOXIA/NBIS/SKHYNIX/SNDK，Breadth Gate ON 并拦截新开仓；权益 `$785.76`、持仓 0。此次只替换 Rust 二进制，没有写入风控影子状态或重置 peak/kill-switch 历史。
 - **资产池**: `ARM, KIOXIA, NBIS, SKHYNIX, SNDK`（等权 0.2；universe.db PRODUCTION 与 `trading_log.pool_symbols` 一致，引擎已热装载）。
 - **选股执行者**: 仍为 **Python `run_daily`**（cron `15 12 * * 2`）；Rust `xnlh-ops rotate` 未上 cron —— 今日 dry-run 决策层对账通过，接管前三件套已补齐，但 **T-OPS-07（逐标的七态状态机移植）为 cron 切换硬前置**。
 - **生产资金/风控现状**: 0 持仓；最后一笔成交 2026-09-28 06:00 UTC；breadth gate **ON**（B_now≈48.6%、7 日回撤 -20pp，开仓窗关）；风控参数与合约一致（单标 20% / 回撤 10% / 日亏 5% / 连亏 6 / 冷却 12h）。
 - **今日事故与修复**:
   ① **volume-gate 双侧失效**（DEC-20260929-01/T-FIX-12）：NCLD(vol pct 13.1)/SOFTBANK(36.4) 曾进池 —— Python 键名不匹配 + 别名盲区、Rust rotate 传 `None` 全灭；双侧修复后按门槛正确淘汰；
-  ② **日股会话误判**（DEC-20260929-02/T-42）：KIOXIA/SOFTBANK 落 `Default=Us` → is_eod 反置 + 东证假日不拦；补 `JP_STOCK_CODES` + `JP_HOLIDAYS_2026` + `SessionType::Jp` 路由。Python 蓝本未动（KIOXIA 经指纹判 KR，与 JP 同时窗，收益口径零变化，实测 30 信号全落 UTC 1-5 点）。
+  ② **日股会话误判**（DEC-20260929-02/T-42）：KIOXIA/SOFTBANK 落 `Default=Us` → is_eod 反置 + 东证假日不拦；Rust 补 `JP_STOCK_CODES` + `JP_HOLIDAYS_2026` + `SessionType::Jp` 路由。信号层初版仍靠指纹，后由 T-FIX-13 显式映射修复并分批部署；JP/KR 窗相同，收益口径零变化。
 - **Rust 接管前三件套（本地已完成，未提交未部署 / DEC-20260929-03）**: 未收敛 Telegram 告警、breadth 门禁 `universe.db kv` 镜像（fail-closed）+ 周二周报推送、选股日报 `xnlh-ops universe-report [--push]`（落 `daily_reports`）；有进有出场景双轨对账：轮换层（标的/L_score/state_log 文本/最终池）**100% 同源**。
-- **本地门禁基线**: `cargo test --workspace` 142 passed / 0 failed；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo fmt --all -- --check` 0 diff；`pytest` 248 passed / 3 skipped（基线不变）；`code_check.py` **13/13 PASS**。
-- **未决项**: ① `T-OPS-07` 逐标的七态状态机移植（Rust 接管切换前置）② 日股信号窗靠成交量指纹"借住"KR 同时窗（KIOXIA 实测 61.1% vs 60% 门槛，仅高 1.1pp）③ EU 会话假日表（宇宙内无欧股标的）。
+- **本地门禁基线**: `cargo test --workspace` 153 passed / 0 failed；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo fmt --all -- --check` 0 diff；`pytest` 249 passed / 3 skipped；`compare_rolling_rust_py.py` 两步通过；`code_check.py --skip-blind` **13/13 PASS**。验证发生于本轮最终源码部署前。
+- **未决项**: ① `T-OPS-07` 逐标的七态状态机移植（Rust 接管切换前置）② EU 会话假日表（宇宙内无欧股标的）。
   - 已收口 (2026-09-29 深夜): `T-FIX-14` state_log "断更" 为 **phantom** —— 12:15 cron 日志尾部被误认为 14:29 手动运行输出；当日三次运行 (12:15 旧代码 8 条 / ~13:35 修复后 4 条 / 14:29 收敛 0 条) 与 state_log 342 条全对账一致，账本完整可信。
-- as_of_utc: 2026-09-29T15:30:00Z
+  - 已收口并部署 (2026-09-30 / T-FIX-13 / DEC-20260929-04): 日股信号窗改显式映射；commit `58b16d2`，当批 SHA256 `db013f03541847f2…`，后由最终生产版本承载。
+  - 已收口并部署 (2026-09-30 / T-FIX-16 / DEC-20260930-05): 权益可信度双闸门与 3 周期确认窗口；commit `59f8d67`，最终生产 SHA256 `67b9b3db3093aed3…`。历史 peak `$785.76` 未人工还原；部署未改写 kill-switch 或其他风控状态。
+- as_of_utc: 2026-09-29T19:59:55Z
 
 ## 2026-09-25 部署（T-FIX-05..11 资金链路防护、回滚留底加固与门禁全绿）
 - **deployed**: 13:37 UTC `deploy_rust_binary.py` + 13:39 UTC `deploy.py` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
