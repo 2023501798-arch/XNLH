@@ -20,6 +20,15 @@ pub struct HlEquity {
     pub total_ntl_pos: f64,
     pub total_raw_usd: f64,
     pub withdrawable: f64,
+    /// 权益取数是否可信。true = 主 DEX `account_value` 成功解析为有限值且现货
+    /// USDC 查询成功 (两个数据源都真实到达)。
+    ///
+    /// **为什么需要这个字段**: 取数失败会以两条路径静默产出 `account_value: 0.0`
+    /// 并作为 `Ok` 返回 —— ① 主 DEX 字段缺失/非数字 (`.parse().unwrap_or(0.0)`);
+    /// ② `user_token_balances` 查询失败被 `if let Ok(..)` 吞掉。零权益会驱动断路器
+    /// 的 FRESH-START 时代重置 (清 peak/连亏/熔断闩锁), 即一次瞬时取数异常就能
+    /// 把 $805.65 的风控基准永久改写为新权益。breaker 的归零判定必须先看这个标志。
+    pub equity_trusted: bool,
     pub updated_at: Timestamp,
 }
 

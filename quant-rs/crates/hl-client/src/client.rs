@@ -463,11 +463,13 @@ impl HlClient {
         // 统一账户真实权益 = 现货 USDC total (已实证含全部 DEX 浮盈)。旧实现只在主
         // DEX<=0 时才用 spot, 主 DEX 一旦有仓就会漏掉 xyz 的保证金与浮亏。
         // 主 DEX 的 margin_summary (各 perp DEX 独立计, 只代表主 DEX)
-        let main_dex_val: f64 = user_state
-            .margin_summary
-            .account_value
-            .parse()
-            .unwrap_or(0.0);
+        // 取数可信性: 主 DEX account_value 必须成功解析为有限值。原实现用
+        // `.unwrap_or(0.0)` 把"字段缺失/非数字"静默转成 0.0, 与"账户真的没钱"
+        // 无法区分 —— 而 breaker 见到 0.0 就会做 FRESH-START 时代重置
+        // (清 peak/连亏/熔断闩锁), 一次取数异常即可改写风控基准。
+        let main_dex_raw = user_state.margin_summary.account_value.as_str();
+        let main_dex_val: f64 = main_dex_raw.parse().unwrap_or(0.0);
+        let mut equity_trusted = main_dex_raw.parse::<f64>().is_ok_and(|v| v.is_finite());
         let total_margin_used: f64 = user_state
             .margin_summary
             .total_margin_used
@@ -483,30 +485,30 @@ impl HlClient {
             .total_raw_usd
             .parse()
             .unwrap_or(0.0);
-        let mut withdrawable: f64 = user_state.withdrawable.parse().unwrap_or(0.0);
+        let withdrawable = user_state.withdrawable.parse().unwrap_or(0.0);
         let mut account_val = main_dex_val;
-        let mut spot_applied = false;
-        if let Ok(token_balances) = self.info.user_token_balances(master).await {
-            for b in token_balances.balances {
-                if b.coin == "USDC" {
-                    let total: f64 = b.total.parse().unwrap_or(0.0);
-                    let hold: f64 = b.hold.parse().unwrap_or(0.0);
-                    if total > 0.0 {
-                        account_val = total;
-                        withdrawable = (total - hold).max(0.0);
-                        spot_applied = true;
-                        break;
-                    }
-                }
+
+        // 现货 USDC 口径 + 取数可信性判定, 全部收在 `resolve_spot_equity` 内
+        // (纯函数, 四种边界可单测)。
+        let spot = self
+            .info
+            .user_token_balances(master)
+            .await
+            .ok()
+            .map(|resp| resolve_spot_equity(&resp, main_dex_val));
+        if let Some((usdc, trusted)) = spot {
+            account_val = usdc;
+            equity_trusted &= trusted;
+        } else {
+            // 现货查询失败 (HTTP 429/超时) → 口径不完整, 保留主 DEX 值但不可信
+            equity_trusted = false;
+            if main_dex_val > 0.0 {
+                eprintln!(
+                    "[HL Client] WARN: 现货 USDC 查询失败, equity 退回主 DEX 值 {:.4} \
+                     (可能漏掉 HIP-3 DEX 的保证金与浮亏)",
+                    main_dex_val
+                );
             }
-        }
-        if !spot_applied && main_dex_val > 0.0 {
-            // spot 查询失败但主 DEX 有值: 保留主 DEX 值, 但提示口径不完整
-            eprintln!(
-                "[HL Client] WARN: 现货 USDC 不可得, equity 退回主 DEX 值 {:.4} \
-                 (可能漏掉 HIP-3 DEX 的保证金与浮亏)",
-                main_dex_val
-            );
         }
 
         let equity = HlEquity {
@@ -515,6 +517,7 @@ impl HlClient {
             total_ntl_pos,
             total_raw_usd,
             withdrawable,
+            equity_trusted,
             updated_at: Utc::now(),
         };
         // 仅成功路径写缓存 (失败不缓存, 下轮重试)
@@ -1326,9 +1329,132 @@ impl HlClient {
     }
 }
 
+/// 从现货 USDC 响应解析统一账户权益, 并判定该数据是否足以支撑风控判定。
+///
+/// 返回 `(account_value, usdc_data_ok)`:
+/// - `account_value` —— 现货口径的账户权益 (唯一权威口径, 已实证含全部 DEX 浮盈);
+/// - `usdc_data_ok` —— 是否拿到了**有效的 USDC 数据**。false 表示响应里 USDC
+///   条目存在但 `total` 是非法/非有限值, 此时调用方必须把权益判为不可信
+///   (fail-closed), 否则静默 0.0 会被断路器当成"可信零余额"从而启动时代重置。
+///
+/// 四种边界的语义 (2026-09-30 reviewer 复核后明确):
+/// | 响应形态 | account_value | usdc_data_ok |
+/// |---|---|---|
+/// | USDC 正数          | `total`         | `true` |
+/// | USDC = 0 (合法零)  | `0.0`           | `true` |
+/// | 空列表 / 无 USDC    | `0.0` (零余额)  | `true` |
+/// | USDC total 非法    | `0.0` (占位)    | **`false`** |
+///
+/// 「空列表 / 无 USDC 条目」判为合法零余额的依据: USD 计价账户只有 USDC 一个
+/// 稳定币, 响应里没有它就是没钱; 真实清仓正是这个形态, 必须让它能进入 breaker
+/// 的归零确认窗口, 否则旧 peak 与熔断闩锁会永久残留。
+pub fn resolve_spot_equity(
+    resp: &hyperliquid_rust_sdk::UserTokenBalanceResponse,
+    main_dex_val: f64,
+) -> (f64, bool) {
+    let usdc = resp.balances.iter().find(|b| b.coin == "USDC");
+    let Some(usdc) = usdc else {
+        // 空列表或无 USDC 条目 = 合法零余额
+        if main_dex_val > 0.0 {
+            eprintln!(
+                "[HL Client] WARN: 现货响应无 USDC 余额但主 DEX account_value={:.4} — \
+                 按零余额处理 (采信现货)",
+                main_dex_val
+            );
+        }
+        return (0.0, true);
+    };
+    match usdc.total.parse::<f64>() {
+        Ok(v) if v.is_finite() => {
+            if v > 0.0 {
+                (v, true)
+            } else {
+                // 合法零余额: 现货口径确认为 0。若主 DEX 报正值说明两侧矛盾,
+                // 采信现货 (含全部 DEX 浮盈的权威口径) 并告警。
+                if main_dex_val > 0.0 {
+                    eprintln!(
+                        "[HL Client] WARN: USDC total=0 但主 DEX account_value={:.4} — \
+                         口径矛盾, 采信现货 0",
+                        main_dex_val
+                    );
+                }
+                (0.0, true)
+            }
+        }
+        _ => {
+            eprintln!(
+                "[HL Client] WARN: USDC total 字段非法: {:?} — 权益不可信 (fail-closed)",
+                usdc.total
+            );
+            (0.0, false)
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn bal(coin: &str, total: &str) -> hyperliquid_rust_sdk::UserTokenBalance {
+        hyperliquid_rust_sdk::UserTokenBalance {
+            coin: coin.to_string(),
+            hold: "0".to_string(),
+            total: total.to_string(),
+            entry_ntl: "0".to_string(),
+        }
+    }
+
+    fn resp(
+        balances: Vec<hyperliquid_rust_sdk::UserTokenBalance>,
+    ) -> hyperliquid_rust_sdk::UserTokenBalanceResponse {
+        hyperliquid_rust_sdk::UserTokenBalanceResponse { balances }
+    }
+
+    /// 2026-09-30 reviewer 复核 (P1-1): 四种响应形态的权益/可信性语义。
+    ///
+    /// 事故背景: `spot_query_ok` 原先在检查余额内容前就置 true, 于是 USDC
+    /// `total` 非法时仍判可信, 静默 0.0 被当成"可信零余额"→ breaker 启动时代
+    /// 重置 → peak 基准被永久改写。
+    #[test]
+    fn test_resolve_spot_equity_boundaries() {
+        // ① 正数 USDC → 取其值, 可信
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "785.76")]), 500.0);
+        assert_eq!(v, 785.76);
+        assert!(ok, "正数 USDC 是有效数据");
+
+        // ② 合法零余额 → 0, 可信 (真实清仓必须能进确认窗口)
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "0")]), 805.65);
+        assert_eq!(v, 0.0);
+        assert!(ok, "USDC=0 是合法零余额, 必须可信");
+
+        // ③ 空列表 → 零余额, 可信
+        let (v, ok) = resolve_spot_equity(&resp(vec![]), 805.65);
+        assert_eq!(v, 0.0);
+        assert!(ok, "空 balances = 无 USDC = 零余额, 必须可信");
+
+        // ④ 无 USDC 条目 (只有其他币) → 零余额, 可信
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("HYPE", "1000")]), 805.65);
+        assert_eq!(v, 0.0);
+        assert!(ok, "USD 计价账户无 USDC 条目即零余额");
+
+        // ⑤ 坏 total (非数字) → 占位 0, **不可信** (fail-closed)
+        let (v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "N/A")]), 805.65);
+        assert_eq!(v, 0.0);
+        assert!(
+            !ok,
+            "USDC total 非法必须判不可信 —— 否则静默 0.0 会被当成可信零余额引发时代重置"
+        );
+
+        // ⑥ 坏 total (空串) → 不可信
+        let (_v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "")]), 805.65);
+        assert!(!ok, "空串 total 同样必须不可信");
+
+        // ⑦ 非有限 (inf / NaN) → 不可信
+        let (_v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "inf")]), 805.65);
+        assert!(!ok, "inf 必须不可信");
+        let (_v, ok) = resolve_spot_equity(&resp(vec![bal("USDC", "NaN")]), 805.65);
+        assert!(!ok, "NaN 必须不可信");
+    }
 
     fn meta(name: &str) -> hyperliquid_rust_sdk::AssetMeta {
         hyperliquid_rust_sdk::AssetMeta {

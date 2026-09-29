@@ -1,5 +1,5 @@
 use crate::alert::TelegramAlert;
-use crate::breaker::BreakerMonitor;
+use crate::breaker::{BreakerMonitor, ZERO_EQUITY_CONFIRM_CYCLES};
 use crate::config::*;
 use crate::db;
 use crate::db::*;
@@ -104,18 +104,53 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let current_equity = equity_res.account_value;
         println!("[Engine] Initial account equity: ${:.2}", current_equity);
 
-        let mut breaker = BreakerMonitor::load_or_init(&conn, current_equity, Some(alert.clone()))?;
+        let mut breaker = BreakerMonitor::load_or_init(
+            &conn,
+            current_equity,
+            equity_res.equity_trusted,
+            Some(alert.clone()),
+        )?;
 
         // 未注资启动: 做时代重置 (对齐 Python engine.py:138 `apply_fresh_start('unfunded at startup')`)。
-        // 否则旧资金时代的 peak 残留 → 重入金后新资金 < 旧峰值×90% → 永久熔断拦开仓。
+        // 否则旧时代的 peak 残留 → 重入金后新资金 < 旧峰值×90% → 永久熔断拦开仓。
+        //
+        // 但零权益可能只是取数抖动 (字段解析失败 / 现货查询被 429 打挂) 而非真的
+        // 没钱 —— 那类零值一旦触发重置就会清掉 peak/连亏/熔断闩锁, 永久改写风控基准。
+        //
+        // 与运行期 `check_and_update` 共用同一确认窗口: 启动只算**第 1 个周期**,
+        // 不能单点写入。真实清仓是持久状态, 启动后首个主循环周期即满足窗口;
+        // 取数抖动则连启动这一关都过不去。
         if current_equity <= 0.0 {
-            if let Ok(true) = breaker.apply_fresh_start(&conn, "unfunded at startup") {
+            if !equity_res.equity_trusted {
+                eprintln!(
+                    "[Engine] Initial equity ${:.2} is NOT trusted (取数降级) — fail-closed: \
+                     跳过时代重置, 保持既有风控状态 (peak/consecutive_losses/kill_switch 不变)",
+                    current_equity
+                );
                 alert
                     .send(&format!(
-                        "\u{26A0}\u{FE0F} <b>账户未注资</b>\n当前权益 ${:.2} — 已做时代重置 (清 peak/连亏/熔断闩锁)\n入金后即可正常交易。",
+                        "⚠️ <b>权益取数不可信</b>\n初始权益 ${:.2} 但取数降级 \
+                         (主 DEX 字段解析失败或现货 USDC 查询失败)。\n已<b>跳过</b>时代重置, \
+                         风控基准保持不变。\n若为 429 导致, 通常下一周期自动恢复; 若持续请人工核查。",
                         current_equity
                     ))
                     .await;
+            } else {
+                eprintln!(
+                    "[Engine] Initial equity ${:.2} (trusted, non-positive) — 计入归零确认窗口, \
+                     满 {} 个可信周期后才做时代重置",
+                    current_equity, ZERO_EQUITY_CONFIRM_CYCLES
+                );
+                let allowed = breaker.check_and_update(
+                    &conn,
+                    current_equity,
+                    Utc::now(),
+                    equity_res.equity_trusted,
+                )?;
+                if !allowed {
+                    // 未满窗口或已重置, 两种情况都返回 false; 由后续周期继续推进。
+                    println!("[Breaker] Startup zero-equity: 未完成时代重置确认, 禁止开仓。");
+                }
             }
         }
 
@@ -256,14 +291,35 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let current_equity = equity.account_value;
             let active_pos_count = positions.len();
 
-            let eq_record = EquityRecord {
-                ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                equity: current_equity,
-                capital: current_equity,
-                positions: active_pos_count as i64,
-            };
-            let _ = eq_record.insert(&self.conn);
-            let _ = set_shadow_float(&self.conn, "capital", current_equity);
+            // 取数不可信时不写 equity 表, 也不覆写 capital 影子键 —— 否则半口径值
+            // (主 DEX 解析出正值但现货查询失败) 或静默 0.0 会污染账本曲线与看板
+            // 口径 (2026-09-21 与 09-29 两次云端实证: 事后无法从账本区分真实归零
+            // 与取数抖动)。这里只告警; 风控放行由 breaker 的 fail-closed 负责。
+            if !equity.equity_trusted {
+                eprintln!(
+                    "[Equity] WARN: equity ${:.2} untrusted (主 DEX 字段解析失败或现货 USDC \
+                     查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键",
+                    current_equity
+                );
+                let _ = self
+                    .alert
+                    .send(&format!(
+                        "⚠️ <b>权益取数不可信</b>\n本轮权益 ${:.2} 但取数降级, \
+                         已跳过落库并禁止新开仓。风控基准保持不变。\n若为 HTTP 429 导致通常下一周期恢复; \
+                         若持续请人工核查。",
+                        current_equity
+                    ))
+                    .await;
+            } else {
+                let eq_record = EquityRecord {
+                    ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+                    equity: current_equity,
+                    capital: current_equity,
+                    positions: active_pos_count as i64,
+                };
+                let _ = eq_record.insert(&self.conn);
+                let _ = set_shadow_float(&self.conn, "capital", current_equity);
+            }
 
             let mut total_notional = 0.0;
             let mut snapshots = Vec::new();
@@ -318,9 +374,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             };
             let _ = set_shadow_float(&self.conn, "exposure_pct", exposure_pct);
 
-            let _ = self
-                .breaker
-                .check_and_update(&self.conn, current_equity, now)?;
+            let _ = self.breaker.check_and_update(
+                &self.conn,
+                current_equity,
+                now,
+                equity.equity_trusted,
+            )?;
 
             println!(
                 "[Heartbeat] Equity: ${:.2} | Margin: ${:.2} | Positions: {} | Exposure: {:.1}%",
@@ -417,9 +476,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 3. 检查断路器熔断
         let equity = self.broker.get_equity().await?;
         let current_equity = equity.account_value;
-        let breaker_allowed = self
-            .breaker
-            .check_and_update(&self.conn, current_equity, now)?;
+        let breaker_allowed = self.breaker.check_and_update(
+            &self.conn,
+            current_equity,
+            now,
+            equity.equity_trusted,
+        )?;
         if !breaker_allowed {
             println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
         }

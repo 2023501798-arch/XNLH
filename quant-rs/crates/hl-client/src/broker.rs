@@ -98,6 +98,8 @@ impl Broker for NullBroker {
             total_ntl_pos: 0.0,
             total_raw_usd: 500.0,
             withdrawable: 500.0,
+            // 合成常量, 非真实取数 — 绝不作为真实归零的证据
+            equity_trusted: false,
             updated_at: chrono::Utc::now(),
         })
     }
