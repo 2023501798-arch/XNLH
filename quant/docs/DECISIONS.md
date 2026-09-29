@@ -17,6 +17,49 @@ related:
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-09-25 (资金链路防护三道锁 T-FIX-05..07 + 工具链去腐化与 Clippy/fmt 硬门禁恢复 T-FIX-08)
 
+## 2026-09-29 (选股流动性门禁失明 incident 与双侧修复)
+
+### [DEC-20260929-01] 24H 成交额门禁双侧失效的发现与修复 (T-FIX-12)
+- **决策时间**: 2026-09-29
+- **背景**:
+  1. **Python 侧 — 键名不匹配静默失效**: 门禁映射表由 alpha_os.db 的 ohlcv_1h 构建
+     (键为裸名 NCLD), 查找用 universe.db symbols 表的名字 (HL 全名 XYZ-NCLD) —
+     symbol in vol_percentile_map 恒 False, 不进 if、无 else 无告警, 对全部 XYZ-
+     前缀的 HIP-2 标静默放行 (asset_score_v2.py 历史缺陷, 09-29 生产换池暴露)。
+  2. **Python 侧 — 别名盲区 (第二层)**: HL 短代码与库全名是两套名字
+     (XYZ-SKHX ↔ SKHYNIX, XYZ-SMSN ↔ SAMSUNG), 前缀/USDT 变体覆盖不到; 实测
+     119 个宇宙符号中 17 个在成交额表无条目 (含旧池成员 SMSN/SKHX), 门禁被跳过。
+     symbols.base_asset 存的正是库侧名 — 用它补注册。
+  3. **Rust 侧 — 门禁整体关闭**: bins/xnlh-ops/src/main.rs run_rotate 向
+     run_rotation 传 vol_percentile_map=None, 全符号无门禁; 且注释停留在旧阈值
+     20.0 (实为 50.0, DEC-20260919-03 时代口径)。
+  4. **同源核验的覆盖盲区**: 09-25 的 Python vs Rust Top5 100% 一致之所以通过,
+     是因为当天分歧未被触发 (门禁只做减法且 Rust 侧无门禁) — 两侧错误路径在
+     当天的数据上恰好输出一致。同源对账通过不等于实现正确。
+- **决策**:
+  1. Python: _vol_key_variants 统一名字变体 (XYZ- 全名/裸名/USDT 互达),
+     map 构建与查找双端归一;_extend_vol_map_with_aliases 用
+     symbols.base_asset 补注册别名; 各补回归单测。
+  2. Rust: universe-engine 新增 build_vol_percentile_map / vol_key_variants /
+     lookup_vol_pct / extend_vol_map_with_aliases (与 Python 同口径), run_rotate
+     构造并传入 map (fail-open 时打 WARN); 门禁查找改归一化; 更新过期注释。
+  3. 测试隔离修复: test_rotation_freeze 补 monkeypatch
+     universe.asset_score_v2._DB_PATH — 该模块顶部拷贝了 _DB_PATH 绑定,
+     不补则测试内 compute_asset_scores 读真实 dev 库 (修复后暴露)。
+- **影响**: quant/universe/asset_score_v2.py, quant/tests/test_volume_gate_keys.py,
+  quant/tests/test_rotation_freeze.py, quant-rs/crates/universe-engine/src/
+  asset_score_v2.rs, quant-rs/bins/xnlh-ops/src/main.rs。
+- **验证**: Python 6/6 新单测 + 248 全量通过; Rust 21/21 (universe-engine),
+  clippy -D warnings 0, fmt 0 diff, workspace 全绿; code_check 13/13;
+  **双端实盘数据对账: 同步云端三库后 Python 与 Rust 目标池逐字一致** =
+  [XYZ-NBIS, XYZ-KIOXIA, XYZ-SNDK, XYZ-ARM, XYZ-SKHX]; NCLD (vol_pct=13.1)/
+  SOFTBANK (36.4) 双侧判 FAIL 淘汰; SKHX/SMSN 别名补注册后百分位 94.4/93.5
+  纳入门禁。残余跳过项 15 个全部是 alpha_os 无 K 线的商品/指数/外汇,
+  选股引擎同样无法评估。
+- **未决 (需用户拍板)**: 生产 pool_symbols 当前仍是坏门禁写入的 5 标的 (含
+  NCLD/SOFTBANK)。今日门禁 ON 无新开仓, 恢复开仓前需用修复后端到端重跑
+  换池 (run_daily 常规路径或 deploy + rotate --write) — 未写生产, 待确认。
+
 ## 2026-09-25 (资金链路防护与工具链去腐化)
 
 ### [DEC-20260925-01] 实盘资金链路防护三道锁：持仓视图降级守卫 + 稳定业务键/超时保留锁 + 外部平仓原子幂等 (T-FIX-05..07)

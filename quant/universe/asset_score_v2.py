@@ -180,6 +180,60 @@ def _compute_long_term_rank(raw_list: List[dict], cfg: dict) -> List[float]:
 
 # ===== 第二层: Recent Health (只淘汰) =====
 
+def _vol_key_variants(symbol: str) -> list:
+    """一个符号在选股链路里可能出现的所有名字形式 (2026-09-29 修: 门禁失明)。
+
+    历史成因: universe.db symbols 表存 HL 全名 (XYZ-NCLD), 而 alpha_os.db 的
+    ohlcv_1h 存裸名 (NCLD) — 门禁查找 symbol in vol_percentile_map 因此恒 False,
+    对全部 HIP-2 (XYZ-) 标的静默失效 (2026-09-29 实测: NCLD pct=14 / SOFTBANK
+    pct=37 进生产池)。binance 时代的 USDT 后缀形式一并覆盖。
+    """
+    if not symbol:
+        return []
+    base = symbol[:-4] if symbol.endswith('USDT') else symbol
+    out = {symbol, base, base + 'USDT'}
+    if base.startswith('XYZ-'):
+        out.add(base[4:])          # XYZ-NCLD -> NCLD
+        out.add(base[4:] + 'USDT')  # binance 时代的裸名 USDT 形式
+    else:
+        out.add('XYZ-' + base)     # NCLD -> XYZ-NCLD
+    return [s for s in out if s]
+
+
+def _extend_vol_map_with_aliases(vol_percentile_map: dict, alias_rows) -> None:
+    """用 symbols 表的 (symbol, base_asset) 把库侧百分位补注册到宇宙侧名字。
+
+    2026-09-29 第二层修复: HL 短代码与 alpha_os 全名是两套名字 (XYZ-SKHX ->
+    SKHYNIX, XYZ-SMSN -> SAMSUNG), 仅靠前缀/USDT 变体覆盖不到 — 实测 119 个宇宙
+    符号中 17 个在成交额表里无条目 (含旧池成员 SMSN), 门禁被静默跳过。
+    symbols.base_asset 存的正是库侧名字, 用它补注册。
+    """
+    if not vol_percentile_map or not alias_rows:
+        return
+    for a_sym, a_base in alias_rows:
+        if not a_sym or not a_base:
+            continue
+        pct = None
+        for k in _vol_key_variants(a_base):
+            if k in vol_percentile_map:
+                pct = vol_percentile_map[k]
+                break
+        if pct is None:
+            continue
+        for k in _vol_key_variants(a_sym):
+            vol_percentile_map[k] = pct
+
+
+def _lookup_vol_pct(vol_percentile_map: dict, symbol: str):
+    """按归一化形式查成交额百分位; 查不到返回 None (调用方按无数据处理)。"""
+    if not vol_percentile_map or not symbol:
+        return None
+    for key in _vol_key_variants(symbol):
+        if key in vol_percentile_map:
+            return vol_percentile_map[key]
+    return None
+
+
 def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
                          vol_percentile_map: dict = None) -> dict:
     """检查近期健康度与流动性门禁: PASS / FAIL
@@ -190,6 +244,8 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
       1. 近 30D 期望 < min_exp_30d (严重恶化)
       2. 近 30D PF < min_pf_30d (严重恶化)
       3. 近期趋势斜率 < max_decay_trend (持续恶化)
+      4. 24H 成交额百分位 < min_volume_percentile (流动性不足, 相对全库)
+         — 2026-09-29 修复前对 XYZ- 前缀的 HIP-2 标静默失效, 见 _vol_key_variants
 
     Returns:
         {
@@ -270,9 +326,9 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
         reasons.append(f"trend={trend:.4f}<{thresholds['max_decay_trend']}")
 
     min_vol_pctile = thresholds.get('min_volume_percentile', 0.0)
-    if min_vol_pctile > 0 and vol_percentile_map and symbol in vol_percentile_map:
-        sym_vol_pct = vol_percentile_map[symbol]
-        if sym_vol_pct < min_vol_pctile:
+    if min_vol_pctile > 0:
+        sym_vol_pct = _lookup_vol_pct(vol_percentile_map, symbol)
+        if sym_vol_pct is not None and sym_vol_pct < min_vol_pctile:
             reasons.append(f"vol_pctile={sym_vol_pct:.1f}<{min_vol_pctile} (流动性不足)")
 
     passed = len(reasons) == 0
@@ -485,9 +541,20 @@ def compute_asset_scores(eval_date: str,
                     if n_vol > 1:
                         for idx, (sym, val) in enumerate(v_vals):
                             pct = idx / (n_vol - 1) * 100.0
-                            vol_percentile_map[sym] = pct
-                            vol_percentile_map[sym + 'USDT'] = pct
-                            vol_percentile_map[sym.replace('USDT', '')] = pct
+                            # 2026-09-29: 注册全部名字变体 (XYZ- 全名/裸名/USDT),
+                            # 否则宇宙名与库名不一致时门禁静默失效
+                            for key in _vol_key_variants(sym):
+                                vol_percentile_map[key] = pct
+
+                # 2026-09-29 第二层: HL 短代码别名 (XYZ-SKHX -> SKHYNIX) —
+                # symbols.base_asset 是库侧名字, 把百分位补注册到宇宙侧名字,
+                # 否则这批符号门禁被静默跳过 (实测 17/119 个, 含 SMSN/SKHX)。
+                try:
+                    alias_rows = conn.execute(
+                        'SELECT symbol, base_asset FROM symbols').fetchall()
+                except Exception:
+                    alias_rows = []
+                _extend_vol_map_with_aliases(vol_percentile_map, alias_rows)
 
         # ===== Step 4: Recent Health & Liquidity 淘汰 =====
         survivors = []

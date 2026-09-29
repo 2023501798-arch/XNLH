@@ -10,7 +10,8 @@
 //!
 //!   2. Recent Health (只淘汰不抬人):
 //!      近 30D/60D: Exp + PF + Trend + 流动性百分位
-//!      淘汰条件: exp < -0.3 或 pf < 0.7 或 trend < -0.15 或 vol_percentile < 20.0
+//!      淘汰条件: exp < -0.3 或 pf < 0.7 或 trend < -0.15 或 vol_percentile < 50.0
+//!      (2026-09-29: 成交额百分位阈值与 Python 对齐为 50.0; 旧注释 20.0 已废止)
 //!
 //!   3. ATR 链式重排:
 //!      L_score 差 <= 5.0 (tie_range) 视作同档, 同档内按当日 ATR 百分位差 > 20% (pct_diff) 链式交换
@@ -65,7 +66,8 @@ pub struct RecentHealthConfig {
 impl Default for RecentHealthConfig {
     // 必须与 Python (quant/universe/config.py .recent_health) 逐项一致。
     // 此前 min_exp_30d -0.3 (Python 0.0)、min_pf_30d 0.7 (Python 1.0)、
-    // min_volume_percentile 20.0 (Python 50.0), 且缺 min_trades_30d。
+    // min_volume_percentile 50.0 (与 Python config.py:278 对齐; 旧值 20.0 已废止),
+    // min_trades_30d 8 (T-74 小样本豁免, 与 Python 对齐)。
     fn default() -> Self {
         Self {
             min_exp_30d: 0.0,
@@ -305,6 +307,103 @@ pub struct RecentHealthResult {
     pub reason: String,
 }
 
+/// 一个符号在选股链路里的所有名字形式 (2026-09-29 修: XYZ- 门禁失明)。
+///
+/// universe.db 的 symbols 表存 HL 全名 (XYZ-NCLD), 而 alpha_os 的 ohlcv_1h
+/// 存裸名 (NCLD); binance 时代的 USDT 后缀一并覆盖。修复前门禁
+/// v_map.get(symbol) 对 XYZ- 前缀符号恒 None, 静默失效。
+pub fn vol_key_variants(symbol: &str) -> Vec<String> {
+    if symbol.is_empty() {
+        return Vec::new();
+    }
+    let base = symbol.strip_suffix("USDT").unwrap_or(symbol);
+    let mut out: Vec<String> = vec![
+        symbol.to_string(),
+        base.to_string(),
+        format!("{}USDT", base),
+    ];
+    if let Some(stripped) = base.strip_prefix("XYZ-") {
+        out.push(stripped.to_string());
+        out.push(format!("{}USDT", stripped));
+    } else {
+        out.push(format!("XYZ-{}", base));
+    }
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// 用 (宇宙名, 库侧名) 列表把库侧百分位补注册到宇宙侧名字 (2026-09-29 第二层修复)。
+/// HL 短代码与 alpha_os 全名是两套名字 (XYZ-SKHX -> SKHYNIX), 仅靠前缀变体
+/// 覆盖不到; universe.symbols.base_asset 存的正是库侧名字。
+pub fn extend_vol_map_with_aliases(
+    map: &mut HashMap<String, f64>,
+    alias_rows: &[(String, Option<String>)],
+) {
+    for (u_sym, base) in alias_rows {
+        let Some(base) = base else { continue };
+        if u_sym.is_empty() || base.is_empty() {
+            continue;
+        }
+        let Some(pct) = lookup_vol_pct(map, base) else {
+            continue;
+        };
+        for key in vol_key_variants(u_sym) {
+            map.insert(key, pct);
+        }
+    }
+}
+
+/// 按归一化形式查成交额百分位 (与 Python _lookup_vol_pct 同源)。
+pub fn lookup_vol_pct(map: &HashMap<String, f64>, symbol: &str) -> Option<f64> {
+    vol_key_variants(symbol)
+        .iter()
+        .find_map(|k| map.get(k).copied())
+}
+
+/// 按 Python asset_score_v2.run_scoring 的同源口径构造 24H 成交额百分位映射:
+/// 每符号取最新 24 根 1H bar (ts <= eval_date 23:59:59) 的 sum(close*volume),
+/// 全库按成交额排序后 idx/(n-1)*100; 键注册全部名字变体。
+/// 查询失败返回 Err (与 Python 双源失败即中止选股的 fail-closed 口径一致)。
+pub fn build_vol_percentile_map(
+    kline_conn: &Connection,
+    eval_date: &str,
+) -> Result<HashMap<String, f64>, rusqlite::Error> {
+    let cutoff = format!("{} 23:59:59", eval_date);
+    let mut stmt = kline_conn.prepare(
+        "SELECT symbol, sum(close * volume) as vol_24h
+         FROM (
+            SELECT symbol, close, volume,
+                   row_number() over (partition by symbol order by ts desc) as rn
+            FROM ohlcv_1h WHERE ts <= ?1
+         )
+         WHERE rn <= 24
+         GROUP BY symbol",
+    )?;
+    let rows = stmt.query_map([cutoff], |r| {
+        let sym: String = r.get(0)?;
+        let vol: Option<f64> = r.get(1)?;
+        Ok((sym, vol.unwrap_or(0.0)))
+    })?;
+    let mut vals: Vec<(String, f64)> = Vec::new();
+    for r in rows {
+        let (s, v) = r?;
+        vals.push((s, v));
+    }
+    vals.sort_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal));
+    let n = vals.len();
+    let mut map: HashMap<String, f64> = HashMap::new();
+    if n > 1 {
+        for (idx, (sym, _)) in vals.iter().enumerate() {
+            let pct = idx as f64 / (n as f64 - 1.0) * 100.0;
+            for key in vol_key_variants(sym) {
+                map.insert(key, pct);
+            }
+        }
+    }
+    Ok(map)
+}
+
 /// 第二层 Recent Health 检查 (PASS / FAIL)
 pub fn check_recent_health(
     conn: &Connection,
@@ -392,7 +491,10 @@ pub fn check_recent_health(
 
     let note = if low_sample {
         let t_val = trades_30d.unwrap_or(0);
-        format!("[LOW_SAMPLE trades_30d={}<{}: exp/pf 判据豁免]", t_val, th.min_trades_30d)
+        format!(
+            "[LOW_SAMPLE trades_30d={}<{}: exp/pf 判据豁免]",
+            t_val, th.min_trades_30d
+        )
     } else {
         if e30 < th.min_exp_30d {
             reasons.push(format!("exp_30d={:.3}<{}", e30, th.min_exp_30d));
@@ -409,7 +511,8 @@ pub fn check_recent_health(
 
     if th.min_volume_percentile > 0.0 {
         if let Some(v_map) = vol_percentile_map {
-            if let Some(&sym_vol_pct) = v_map.get(symbol) {
+            // 2026-09-29: 归一化查找, 覆盖 XYZ- 全名/裸名/USDT 三种形式
+            if let Some(sym_vol_pct) = lookup_vol_pct(v_map, symbol) {
                 if sym_vol_pct < th.min_volume_percentile {
                     reasons.push(format!(
                         "vol_pctile={:.1}<{} (流动性不足)",
@@ -676,5 +779,121 @@ mod tests {
         assert_eq!(res.trades_30d, Some(6));
         assert!(res.passed, "应通过 T-74 样本不足豁免: {}", res.reason);
         assert!(res.reason.contains("LOW_SAMPLE"));
+    }
+
+    // ---- 2026-09-29 成交额门禁键名失明 incident 回归 ----
+
+    #[test]
+    fn test_vol_key_variants_cover_all_forms() {
+        let v = vol_key_variants("XYZ-NCLD");
+        assert!(v.contains(&"XYZ-NCLD".to_string()));
+        assert!(v.contains(&"NCLD".to_string()));
+        assert!(v.contains(&"NCLDUSDT".to_string()));
+        let v2 = vol_key_variants("NCLD");
+        assert!(v2.contains(&"XYZ-NCLD".to_string()));
+        let v3 = vol_key_variants("SNDKUSDT");
+        assert!(v3.contains(&"SNDK".to_string()));
+        assert!(v3.contains(&"XYZ-SNDK".to_string()));
+        assert!(vol_key_variants("").is_empty());
+    }
+
+    #[test]
+    fn test_lookup_vol_pct_cross_forms() {
+        let mut m = HashMap::new();
+        m.insert("NCLD".to_string(), 14.0);
+        assert_eq!(lookup_vol_pct(&m, "XYZ-NCLD"), Some(14.0));
+        let mut m2 = HashMap::new();
+        m2.insert("XYZ-NCLD".to_string(), 37.0);
+        assert_eq!(lookup_vol_pct(&m2, "NCLD"), Some(37.0));
+        assert_eq!(lookup_vol_pct(&m, "XYZ-OTHER"), None);
+    }
+
+    #[test]
+    fn test_build_vol_percentile_map_registers_variants() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, close REAL, volume REAL);",
+        )
+        .unwrap();
+        // 两个符号: NCLD 成交额低, SNDK 成交额高; 各写 30 根
+        for i in 0..30 {
+            let ts = format!("2026-09-28 {:02}:00:00", i % 24);
+            conn.execute(
+                "INSERT INTO ohlcv_1h VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![ts, "NCLD", 10.0, 100.0],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO ohlcv_1h VALUES (?1, ?2, ?3, ?4)",
+                rusqlite::params![ts, "SNDK", 10.0, 10000.0],
+            )
+            .unwrap();
+        }
+        let m = build_vol_percentile_map(&conn, "2026-09-29").unwrap();
+        // 裸名与 XYZ- 全名都必须有键
+        assert!(m.contains_key("NCLD"));
+        assert!(m.contains_key("XYZ-NCLD"));
+        assert!(m.contains_key("SNDK"));
+        // NCLD = 低成交额 -> 百分位 0; SNDK = 100
+        assert_eq!(lookup_vol_pct(&m, "XYZ-NCLD"), Some(0.0));
+        assert_eq!(lookup_vol_pct(&m, "XYZ-SNDK"), Some(100.0));
+    }
+
+    #[test]
+    fn test_extend_vol_map_with_aliases() {
+        // 第二层修复回归: 库侧名 (SKHYNIX) 的百分位必须补注册到宇宙侧名 (XYZ-SKHX)
+        let mut m = HashMap::new();
+        m.insert("SKHYNIX".to_string(), 90.0);
+        let rows: Vec<(String, Option<String>)> = vec![
+            ("XYZ-SKHX".to_string(), Some("SKHYNIX".to_string())),
+            ("XYZ-BAD".to_string(), None),
+            (String::new(), Some("SKHYNIX".to_string())),
+        ];
+        extend_vol_map_with_aliases(&mut m, &rows);
+        assert_eq!(lookup_vol_pct(&m, "XYZ-SKHX"), Some(90.0));
+        assert_eq!(lookup_vol_pct(&m, "SKHX"), Some(90.0));
+        assert!(lookup_vol_pct(&m, "XYZ-BAD").is_none());
+    }
+    #[test]
+    fn test_recent_health_volume_gate_fires_for_xyz_symbol() {
+        // 回归: 修复前 Rust rotate 传 None + 键名不匹配, 门禁对 XYZ- 符号全失效
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE rolling_eval (
+                symbol TEXT, eval_date TEXT, window TEXT, expectancy REAL, pf REAL, trades INTEGER
+            );",
+        )
+        .unwrap();
+        for (d, e) in [
+            ("01", 0.010),
+            ("08", 0.011),
+            ("15", 0.012),
+            ("22", 0.013),
+            ("25", 0.014),
+        ] {
+            conn.execute(
+                "INSERT INTO rolling_eval VALUES (?1, ?2, '30D', ?3, 1.5, 20)",
+                rusqlite::params!["XYZ-NCLD", format!("2026-09-{}", d), e],
+            )
+            .unwrap();
+        }
+        let cfg = AssetScoreV2Config::default();
+
+        // 库名裸名形式的映射表 (与线上同构): 低百分位必须 FAIL
+        let mut low = HashMap::new();
+        low.insert("NCLD".to_string(), 14.0);
+        let r = check_recent_health(&conn, "XYZ-NCLD", "2026-09-29", &cfg, Some(&low)).unwrap();
+        assert!(!r.passed, "低成交额百分位必须判 FAIL: {}", r.reason);
+        assert!(
+            r.reason.contains("vol_pctile=14.0<50"),
+            "reason 应含流动性不足说明: {}",
+            r.reason
+        );
+
+        // 高百分位不因流动性被踢
+        let mut ok = HashMap::new();
+        ok.insert("NCLD".to_string(), 70.0);
+        let r2 = check_recent_health(&conn, "XYZ-NCLD", "2026-09-29", &cfg, Some(&ok)).unwrap();
+        assert!(r2.passed, "高百分位不应被流动性门禁拦: {}", r2.reason);
     }
 }

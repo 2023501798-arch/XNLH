@@ -28,6 +28,10 @@ def temp_universe_db(tmp_path, monkeypatch):
     dbp = str(tmp_path / "universe.db")
     monkeypatch.setattr(ucfg, "_DB_PATH", dbp)
     monkeypatch.setattr('universe.db._DB_PATH', dbp)
+    # asset_score_v2 在模块顶部拷贝了 _DB_PATH 绑定 (from .config import _DB_PATH),
+    # monkeypatch config 对象影响不到它 — 不补这行, compute_asset_scores 在测试里
+    # 会读真实 dev 库 (2026-09-29 门禁修复后暴露: v2 轮换 demote 掉 mock 晋升的 AAA)。
+    monkeypatch.setattr('universe.asset_score_v2._DB_PATH', dbp)
     monkeypatch.setenv("XNLH_UNIVERSE_DB", dbp)
     init_db(dbp)
     yield dbp

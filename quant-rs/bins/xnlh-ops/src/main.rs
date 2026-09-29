@@ -2587,11 +2587,66 @@ async fn run_rotate(
             .with_context(|| format!("非法日期格式: {}", s))?,
         None => chrono::Utc::now().date_naive(),
     };
+    let eval_date_str = today_date.format("%Y-%m-%d").to_string();
+
+    // 2026-09-29: 24H 成交额百分位映射 (与 Python asset_score_v2.run_scoring 同源口径)。
+    // 修复前此处传 None, 流动性门禁对全部符号失效 (min_volume_percentile=50 形同虚设)。
+    let kline_db = if let Some(p) = db_opt {
+        Some(p)
+    } else {
+        let p = detect_data_dir().join("hyperliquid_1h.db");
+        if p.exists() {
+            Some(p)
+        } else {
+            None
+        }
+    };
+    let mut vol_map = match kline_db.as_ref() {
+        Some(p) => {
+            let kc = Connection::open_with_flags(p, OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .with_context(|| format!("打开 K 线库失败: {}", p.display()))?;
+            Some(universe_engine::asset_score_v2::build_vol_percentile_map(
+                &kc,
+                &eval_date_str,
+            )?)
+        }
+        None => None,
+    };
+    // 2026-09-29 第二层: HL 短代码别名补注册 (universe.symbols.base_asset 是库侧
+    // 名字, 如 XYZ-SKHX -> SKHYNIX)。不补则这批符号门禁被跳过 (实测 17/119)。
+    if let Some(ref mut m) = vol_map {
+        let mut stmt = conn
+            .prepare("SELECT symbol, base_asset FROM symbols")
+            .context("读取 symbols 别名表失败")?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, r.get::<_, Option<String>>(1)?))
+            })
+            .context("查询 symbols 别名表失败")?;
+        let mut alias_rows: Vec<(String, Option<String>)> = Vec::new();
+        for row in rows {
+            alias_rows.push(row?);
+        }
+        let n_before = m.len();
+        universe_engine::asset_score_v2::extend_vol_map_with_aliases(m, &alias_rows);
+        println!(
+            "  [gate] 别名补注册: +{} 键 (宇宙名 <- 库侧名)",
+            m.len() - n_before
+        );
+    }
+
+    match vol_map.as_ref() {
+        Some(m) => println!(
+            "  [gate] 24H 成交额映射: {} 键 (min_volume_percentile=50.0)",
+            m.len()
+        ),
+        None => println!("  [gate] WARN: 未找到 K 线库, 成交额门禁本次不生效 (fail-open)"),
+    }
 
     println!("================================================================");
     println!("  [xnlh-ops rotate] 选股状态机与慢速轮换 (AssetScore v2 + 14D)");
     println!("================================================================");
-    let rep = universe_engine::registry::run_rotation(&conn, today_date, force, None)?;
+    let rep = universe_engine::registry::run_rotation(&conn, today_date, force, vol_map.as_ref())?;
     println!(
         "  评估日期: {} | 轮换到期: {} | 距上次: {} 天",
         rep.today, rep.due, rep.elapsed_days
@@ -2610,7 +2665,9 @@ async fn run_rotate(
         // DEC-20260925-02 已闭环同源性，具备接管能力；未带 --write 时维持只读演练防误触。
         let should_write = write || allow_deprecated_algo;
         if !should_write {
-            println!("  [GUARD] 未携带 --write，已跳过写入 trading_log.db pool_symbols (只读演练模式)。");
+            println!(
+                "  [GUARD] 未携带 --write，已跳过写入 trading_log.db pool_symbols (只读演练模式)。"
+            );
         } else {
             let trading_db = match db_trading_opt {
                 Some(p) => p,

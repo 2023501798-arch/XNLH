@@ -42,6 +42,10 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- `T-FIX-12` **选股 24H 成交额门禁双侧失效** (2026-09-29 incident): `done` (代码修复 + 双侧单测 + 实盘数据双端对账一致; 详见 DEC-20260929-01)。
+  - 根因: Python 键名不匹配 (XYZ- 全名 vs 裸名) + 别名盲区 (SKHX/SKHYNIX); Rust 侧整个 map 传 None 门禁全灭。
+  - 实盘数据复跑结果: 目标池 = NBIS/KIOXIA/SNDK/ARM/SKHX (NCLD 13.1 百分位、SOFTBANK 36.4 被判淘汰)。
+  - **未决 (待用户拍板)**: 生产 pool_symbols 仍是坏门禁写入的 5 标的; 门禁 ON 期间无新开仓, 恢复前需用修复后重新换池。
 - `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过)
 - `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
 - `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化)
