@@ -27,7 +27,8 @@ related:
   ② **日股会话误判**（DEC-20260929-02/T-42）：KIOXIA/SOFTBANK 落 `Default=Us` → is_eod 反置 + 东证假日不拦；补 `JP_STOCK_CODES` + `JP_HOLIDAYS_2026` + `SessionType::Jp` 路由。Python 蓝本未动（KIOXIA 经指纹判 KR，与 JP 同时窗，收益口径零变化，实测 30 信号全落 UTC 1-5 点）。
 - **Rust 接管前三件套（本地已完成，未提交未部署 / DEC-20260929-03）**: 未收敛 Telegram 告警、breadth 门禁 `universe.db kv` 镜像（fail-closed）+ 周二周报推送、选股日报 `xnlh-ops universe-report [--push]`（落 `daily_reports`）；有进有出场景双轨对账：轮换层（标的/L_score/state_log 文本/最终池）**100% 同源**。
 - **本地门禁基线**: `cargo test --workspace` 142 passed / 0 failed；`cargo clippy --workspace --all-targets -- -D warnings` 0 error；`cargo fmt --all -- --check` 0 diff；`pytest` 248 passed / 3 skipped（基线不变）；`code_check.py` **13/13 PASS**。
-- **未决项**: ① `T-OPS-07` 逐标的七态状态机移植（切换前置）② 日股信号窗靠成交量指纹"借住"KR 同时窗（KIOXIA 实测 61.1% vs 60% 门槛，仅高 1.1pp）③ `state_log` 14:29 `--force-rotate` 控制台打印与落库断更异常 ④ EU 会话假日表（宇宙内无欧股标的）。
+- **未决项**: ① `T-OPS-07` 逐标的七态状态机移植（Rust 接管切换前置）② 日股信号窗靠成交量指纹"借住"KR 同时窗（KIOXIA 实测 61.1% vs 60% 门槛，仅高 1.1pp）③ EU 会话假日表（宇宙内无欧股标的）。
+  - 已收口 (2026-09-29 深夜): `T-FIX-14` state_log "断更" 为 **phantom** —— 12:15 cron 日志尾部被误认为 14:29 手动运行输出；当日三次运行 (12:15 旧代码 8 条 / ~13:35 修复后 4 条 / 14:29 收敛 0 条) 与 state_log 342 条全对账一致，账本完整可信。
 - as_of_utc: 2026-09-29T15:30:00Z
 
 ## 2026-09-25 部署（T-FIX-05..11 资金链路防护、回滚留底加固与门禁全绿）

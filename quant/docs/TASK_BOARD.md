@@ -16,7 +16,7 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-29 23:20 BJT (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
+> **最后刷新**: 2026-09-30 00:20 BJT (T-FIX-14 收口：state_log 无断更，日志误读致 phantom，账本完整可信) (T-OPS-06 接管前三缺口补齐 + 有进有出场景双轨对账通过；新登记 T-OPS-07 逐标的七态状态机移植为切换前置；证据见 ROTATE_TAKEOVER_PARITY_20260929.md / DEC-20260929-03)
 
 ---
 
@@ -70,10 +70,12 @@ related:
   - 事实: Rust `signal_session_is_kr` 与 Python `classify_session` 对 Jp 标的均无显式时段映射，靠成交量指纹落 KR 同时窗；KIOXIA 实测 KR 窗 (UTC 0-6) 量占比 **61.1%**，判据门槛 60% —— 仅高 1.1pp。
   - 风险: 指纹跌穿门槛返回 None → 信号窗**静默翻美股 13-20**，而 is_eod/东证假日仍按东京规则 → 重新制造 T-42 式割裂；Python 选股侧会同源翻转 (收益口径一起错)。
   - 范围: `signal_session_is_kr` / Python `classify_session` 对 `SessionType::Jp` 显式映射 UTC 0-6 窗 (不依赖指纹)，补双侧单测；收益数字预期不变 (JP 与 KR 同时窗)。
-- `T-FIX-14` **`state_log` 断更异常 (14:29 `--force-rotate` 只打印不落库)**: `open` (2026-09-29 发现，未定位)
-  - 事实: 14:29 UTC 手动 `run_daily --force-rotate` 控制台打印 9 条状态转换 (含 KORU PRODUCTION→SHADOW 等 12:15 轮前旧状态)，但 `state_log` 最后条目停在 13:36:05 (12:15 cron 轮)，云端确认只有一个 universe.db (`/opt/xnlh/quant/universe/universe.db`)，已排除双库/路径解析问题。
-  - 排查方向: `registry.update_symbol_state` / `evaluate_transitions` 调用链中是否存在写 symbols 表但不写 state_log 的路径；或该进程读到的是过期连接/快照导致状态判断与落库对象不一致。
-  - 性质: 运营结果正确 (池与 PRODUCTION 集合均符合预期)，但状态机可审计性有缺口；**排查任务，勿动生产库**。
+- [x] `T-FIX-14` **`state_log` "断更" 异常 — 实为日志误读，非缺陷** (`done` / 2026-09-29 收口)
+  - 原判据: 14:29 手动 `--force-rotate` 似打印 9 条转换而 `state_log` 止于 13:36:05。
+  - 真相: 云端 `universe.log` 只记录过一次运行 —— `12:15 UTC cron` (日志 mtime 12:17:14, `Transitions: 8`，即 state_log 331-338，旧代码坏门禁下 NCLD/SOFTBANK 进池)。昨日所谓"14:29 控制台输出"实为该日志尾部被误认；手动运行输出走 SSH 控制台、不落 `universe.log`。
+  - 当日三次运行全对账: ① 12:15 cron (旧代码, 8 条, 331-338) → ② ~13:35 手动 (修复后代码, 4 条, 339-342: NCLD/SOFTBANK 被门槛拦出, ARM/SKHX 进) → ③ 14:29 `--force-rotate` (池已收敛, 0 调整, 仅 kv/daily_reports/breadth 写入, universe.db mtime 14:29:22, state_log 零新增)。
+  - 代码侧确认: `db.update_symbol_state` 单连接单事务 (`UPDATE symbols` + `INSERT state_log` + `commit`)，无吞错、无"只改状态不记账"路径；每条 print 均紧随成功写入之后。
+  - 遗留小事 (不阻断): 手动运行输出不进 `universe.log`，易造成下次误读 —— 建议手动跑选股时重定向进日志或在 runbook 标注。
 - **其余所有 T-OPS 外测运维工具项**: `[x] 全部验毕交付，单测 6/6 通过`
 
 > **本轮防护与门禁修复完成口径**: T-FIX-05..11 与 T-OPS-08 已全部落实与单测回归通过；`cargo fmt --check`、`cargo clippy --workspace -- -D warnings`、`cargo test --workspace` (101 项)、`go test ./...` (7/7 包)、`code_check.py --skip-blind` (13/13) 及双引擎 `compare_rust_py.py` 全绿。
