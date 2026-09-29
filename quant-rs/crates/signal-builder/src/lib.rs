@@ -41,7 +41,14 @@ pub const EU_STOCK_CODES: &[&str] = &[
     "SAP", "ASML", "MC", "NESN", "NOVN", "ROG", "LIN", "AZN", "SHEL", "LVMH",
 ];
 
-pub const JP_STOCK_CODES: &[&str] = &["TYO7203", "TYO6758", "TYO9984", "TYO8306", "TYO6861"];
+pub const JP_STOCK_CODES: &[&str] = &[
+    "TYO7203", "TYO6758", "TYO9984", "TYO8306", "TYO6861",
+    // 2026-09-29 (T-42 收口): HL xyz DEX 上的日股以公司名上架, 非东证代码 —
+    // KIOXIA 进生产池时静态表未收录, classify_session 落 Default=Us,
+    // 引擎 is_eod/休市按美景区间执行 (东京正盘强平/东京深夜放行, 完全反置)。
+    // SOFTBANK (软银集团 9984.TO) 同源补录; 成交量指纹实测 80.2% 集中于 UTC 0-6 窗口。
+    "KIOXIA", "SOFTBANK",
+];
 
 pub fn classify_session(sym: &str) -> SessionType {
     let base = sym.replace("XYZ-", "").replace("USDT", "").to_uppercase();
@@ -411,6 +418,10 @@ mod tests {
         assert_eq!(classify_session("ASML"), SessionType::Eu);
         assert_eq!(classify_session("XYZ-VOD.L"), SessionType::Eu);
         assert_eq!(classify_session("TYO7203"), SessionType::Jp);
+        // 2026-09-29 T-42 回归: HL 公司名形式的日股必须判 Jp (修复前落 Default=Us)
+        assert_eq!(classify_session("KIOXIA"), SessionType::Jp);
+        assert_eq!(classify_session("XYZ-KIOXIA"), SessionType::Jp);
+        assert_eq!(classify_session("SOFTBANK"), SessionType::Jp);
         assert_eq!(classify_session("XYZ-SNDK"), SessionType::Us);
     }
 }

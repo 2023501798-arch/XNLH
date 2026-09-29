@@ -2220,6 +2220,28 @@ mod tests {
     use chrono::TimeZone;
 
     #[test]
+    fn test_is_eod_jp_symbol_uses_tokyo_hours() {
+        // 2026-09-29 T-42 回归: KIOXIA (日股) 曾被静态表漏收落 Default=Us,
+        // 导致 is_eod 完全反置 (东京正盘判强平/东京深夜放行)。修复后必须按 JP 判。
+        let utc = chrono::Utc;
+        // 东京正盘 02:00 UTC (= JST 11:00): 不是 EOD
+        let tokyo_am = utc.with_ymd_and_hms(2026, 9, 29, 2, 0, 0).unwrap();
+        assert!(!is_eod("KIOXIA", tokyo_am), "东京正盘不得判 EOD");
+        assert!(!is_eod("XYZ-KIOXIA", tokyo_am));
+        // 东京收盘后 07:00 UTC (= JST 16:00): 是 EOD (强平)
+        let tokyo_pm = utc.with_ymd_and_hms(2026, 9, 29, 7, 0, 0).unwrap();
+        assert!(is_eod("KIOXIA", tokyo_pm), "东京收盘后必须判 EOD");
+        // 对照: 美股 SNDK — is_eod 语义 = 在 13-20 会话窗之外即日终态
+        // 07:00 UTC (盘前窗外) → true; 15:00 UTC (窗内) → false
+        assert!(is_eod("SNDK", tokyo_pm), "SNDK 07:00 UTC 在窗外, 应判 EOD");
+        let us_am = utc.with_ymd_and_hms(2026, 9, 29, 15, 0, 0).unwrap();
+        assert!(!is_eod("SNDK", us_am), "SNDK 15:00 UTC 在窗内, 非 EOD");
+        // 对照: 韩股 SKHYNIX 与 JP 同时窗 (0-6 UTC 交易, 06:00 强平)
+        assert!(!is_eod("SKHYNIX", tokyo_am));
+        assert!(is_eod("SKHYNIX", tokyo_pm));
+    }
+
+    #[test]
     fn test_parse_exit_fill_unfilled_is_zero() {
         // P0 回归 (幻觉平仓): IOC 未成交的终态必须解析为 0 成交。
         // 旧 bug 把非 Filled 当全部成交 → 假 trade 入账 + 熔断被假 PnL 污染 +

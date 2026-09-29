@@ -60,6 +60,42 @@ related:
   NCLD/SOFTBANK)。今日门禁 ON 无新开仓, 恢复开仓前需用修复后端到端重跑
   换池 (run_daily 常规路径或 deploy + rotate --write) — 未写生产, 待确认。
 
+## 2026-09-29 (日股时段误判修复 T-42 收口)
+
+### [DEC-20260929-02] KIOXIA 入池暴露日股会话误判: 静态分类表补录 + 东证假日表 (T-42)
+- **决策时间**: 2026-09-29
+- **背景**:
+  1. **误判链**: `classify_session` 的静态表只收录东证代码形式 (TYO7203 等), 而 HL
+     xyz DEX 上的日股以公司名上架 — KIOXIA 五张表全不中, 落 Default=Us。
+  2. **后果 (is_eod 反置)**: 引擎 is_eod 对 Us 判 '13-20 UTC 之外即日终态' — 翻成
+     KIOXIA: 东京正盘 (00-06 UTC) 被判日终强平+禁开; 东京深夜 (13-20 UTC) 反成唯一
+     放行窗口。开盘突破策略在错误会话上运行, 假信号与滑点直接放大。
+  3. **休市兜底错**: market_calendar 的 Jp 分支暂借美股表 — 东证假日 (9/22 国民の休日
+     等) 不拦截; 美国假日反误伤日股。该模块注释自留 '待有该市场标的时补表' — KIOXIA
+     即触发条件。
+  4. **信号层未受影响 (实测)**: 因子侧 signal_session_is_kr 走成交量指纹 (KIOXIA
+     UTC 0-6 窗口占 60.8% → 判 KR 时辰), 与 JP 窗口重合, 双端信号口径不变 —
+     坏的只是引擎层 (is_eod/holiday) 的静态分类。
+- **决策**:
+  1. `signal-builder` JP_STOCK_CODES 补录 KIOXIA / SOFTBANK (软银 9984.TO; 成交量
+     指纹实测 80.2% 集中 UTC 0-6);
+  2. `market_calendar` 新增 JP_HOLIDAYS_2026 (2026 东证法定假日 19 天; 星期规则
+     已用 Python 核准 — 成人/海/敬老=当月第 N 周一, 5/3 周日→5/6 振替; 春分 3/20、
+     秋分 9/23 为公布值), closed_reason 路由 Jp → 东证表; EU 仍借美股表 (无标的);
+  3. 回归测试: classify_session(KIOXIA/XYZ-KIOXIA/SOFTBANK)==Jp;
+     is_eod 东京时辰行为 (正盘非 EOD/收盘后 EOD, 对照 SNDK/SKHYNIX);
+     closed_reason(Jp) 拦 9/22·5/6、放 11/26·9/24。
+- **影响**: quant-rs/crates/signal-builder/src/lib.rs,
+  quant-rs/bins/xnlh-real/src/{market_calendar.rs, engine.rs}。
+- **验证**: cargo test (signal-builder/xnlh-real/universe-engine) 全绿;
+  clippy -D warnings 0; fmt 0 diff; code_check 13/13。
+- **未决 (需部署生效)**: 云端 xnlh-real 为旧二进制, KIOXIA 此刻在引擎池内 —
+  本次修复须随二进制部署上云才生效; 门禁 ON 期间无新开仓, 构成安全窗口,
+  但门禁恢复前必须完成部署 (与 volume-gate 修复同批)。
+- **备注**: Python 冻结蓝图 classify_session 无 JP 类型, KIOXIA 经成交量指纹判
+  'KR' (同时窗) — 蓝图层行为与引擎信号层一致, 不动 (改静态表反而会使蓝图信号
+  翻去美区, 造成孪生分叉)。蓝图假日表无 JP 覆盖, 属冻结层已知缺口, 不影响生产。
+
 ## 2026-09-25 (资金链路防护与工具链去腐化)
 
 ### [DEC-20260925-01] 实盘资金链路防护三道锁：持仓视图降级守卫 + 稳定业务键/超时保留锁 + 外部平仓原子幂等 (T-FIX-05..07)

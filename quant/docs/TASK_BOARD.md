@@ -46,6 +46,12 @@ related:
   - 根因: Python 键名不匹配 (XYZ- 全名 vs 裸名) + 别名盲区 (SKHX/SKHYNIX); Rust 侧整个 map 传 None 门禁全灭。
   - 实盘数据复跑结果: 目标池 = NBIS/KIOXIA/SNDK/ARM/SKHX (NCLD 13.1 百分位、SOFTBANK 36.4 被判淘汰)。
   - **未决 (待用户拍板)**: 生产 pool_symbols 仍是坏门禁写入的 5 标的; 门禁 ON 期间无新开仓, 恢复前需用修复后重新换池。
+- `T-42` **非 KR/US 时段会话扩展 (日股)**: `done` (2026-09-29, 详见 DEC-20260929-02)。
+  - 触发: KIOXIA (日股) 经选股进生产池, 静态分类表只收 TYO 代码 → KIOXIA 落 Default=Us → 引擎 is_eod 反置 (东京正盘强平/深夜放行) + 东证假日不拦。
+  - 修复: JP_STOCK_CODES 补 KIOXIA/SOFTBANK (成交量指纹实测佐证); market_calendar 新增 2026 东证假日表并路由; 双侧回归测试 3 组。
+  - 信号层未受影响: 因子侧走成交量指纹判 KR 时辰, 与 JP 窗口重合, 双端信号口径不变。
+  - **未决 (需部署生效)**: 云端 xnlh-real 是旧二进制, KIOXIA 此刻在池内; 门禁 ON 是安全窗口, 恢复前必须完成二进制部署 (与 volume-gate 修复同批)。
+  - EU 分支仍借美股表 (宇宙内无欧股标的, 维持原状)。
 - `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过)
 - `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
 - `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化)
