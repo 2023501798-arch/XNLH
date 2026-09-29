@@ -121,9 +121,16 @@ pub fn detect_session_by_volume(bars: &[Bar]) -> Option<SessionType> {
 /// 判定信号生成该用韩股时段还是美股时段 — 完整复刻 Python `classify_session` 的优先级:
 ///   1. US_SESSION_OVERRIDE (EWY/EWJ: 原生韩盘但冻结为美盘)
 ///   2. CRYPTO_SYMBOLS (Python 在成交量探测之前就返回 CRYPTO)
-///   3. KR_STOCK_CODES 静态种子表
-///   4. 成交量指纹兜底
-///   5. 默认美股时段
+///   3. SessionType::Jp 显式映射 (TSE 与 KRX 同为 UTC 0..6 窗, 不依赖指纹)
+///   4. KR_STOCK_CODES 静态种子表
+///   5. 成交量指纹兜底
+///   6. 默认美股时段
+///
+/// T-FIX-13 (2026-09-29 发现): 此前 Jp 只能靠第 5 步指纹落 KR 窗。KIOXIA 实测
+/// KR 窗占比 61.15%, 距 60% 门槛仅 1.15pp; 14 日回看已跌至 55.77% (None)。
+/// 指纹一旦 None, 信号窗静默翻美股 (13..20), 而 `is_eod`/东证假日仍按 JP 规则 —
+/// 即 T-42 的割裂以另一种方式复现。Python 蓝本同样经指纹判 KR (冻结层), 故
+/// 收益口径两侧一致、不引入分叉; 本步只把"恰好落在正确窗口"变成结构性保证。
 pub fn signal_session_is_kr(sym: &str, bars: &[Bar]) -> bool {
     let base = sym
         .trim()
@@ -135,6 +142,10 @@ pub fn signal_session_is_kr(sym: &str, bars: &[Bar]) -> bool {
     }
     if CRYPTO_SYMBOLS.contains(&base.as_str()) {
         return false;
+    }
+    if JP_STOCK_CODES.contains(&base.as_str()) {
+        // TSE 与 KRX 交易窗同为 UTC 0..6 — 显式映射, 不依赖成交量指纹。
+        return true;
     }
     if is_korean_symbol(sym) {
         return true;
@@ -423,5 +434,61 @@ mod tests {
         assert_eq!(classify_session("XYZ-KIOXIA"), SessionType::Jp);
         assert_eq!(classify_session("SOFTBANK"), SessionType::Jp);
         assert_eq!(classify_session("XYZ-SNDK"), SessionType::Us);
+    }
+
+    /// T-FIX-13 回归: 日股必须落在 KR 同时窗 (UTC 0..6), 且**不依赖成交量指纹**。
+    ///
+    /// 空 bars 让指纹必然返回 None — 修复前 KIOXIA 走 `detect_session_by_volume` 兜底,
+    /// 而 KIOXIA 实测 KR 窗占比 61.15% (14 日回看 55.77%), 一旦跌穿 60% 门槛即
+    /// 静默翻美股窗, 与 `is_eod` 的 JP 规则割裂 (T-42 事故的复现路径)。
+    #[test]
+    fn test_jp_symbols_use_kr_window_without_volume_fingerprint() {
+        for sym in [
+            "KIOXIA",
+            "XYZ-KIOXIA",
+            "SOFTBANK",
+            "XYZ-SOFTBANK",
+            "TYO7203",
+        ] {
+            assert!(
+                signal_session_is_kr(sym, &[]),
+                "{sym} must resolve to the KR/JP window without a volume fingerprint"
+            );
+        }
+        // 对照: 美股与加密不得被显式映射带偏。
+        assert!(!signal_session_is_kr("SNDK", &[]));
+        assert!(!signal_session_is_kr("XYZ-SNDK", &[]));
+        assert!(!signal_session_is_kr("BTC", &[]));
+        assert!(!signal_session_is_kr("EWY", &[])); // 冻结决策覆盖优先于一切
+    }
+
+    /// T-FIX-13 回归: Jp 标的的信号窗/EOD 小时与 KR 一致 (同为 UTC 0..6)。
+    #[test]
+    fn test_jp_symbol_signal_windows_match_kr() {
+        // 构造 UTC 0..=6 的日股 bar — 修复前因指纹缺失会退回美股窗 13..20,
+        // 该日一个信号都不产生。
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+        let mut bars = Vec::new();
+        for h in 0..=6u32 {
+            bars.push(Bar {
+                symbol: "KIOXIA".to_string(),
+                timestamp: chrono::DateTime::from_naive_utc_and_offset(
+                    day.and_hms_opt(h, 0, 0).unwrap(),
+                    chrono::Utc,
+                ),
+                open: 100.0,
+                high: 100.0 + h as f64,
+                low: 99.0,
+                close: 100.0 + h as f64,
+                volume: 10.0,
+            });
+        }
+        // 开盘 bar 定 range; 第 3 根 (h=2) 放量突破 — 突破 bar 落入 KR 入场窗 1..=3。
+        let res = build_breakout_opening_signal("KIOXIA", &bars, 3, 0.40, 0.10, false);
+        assert!(
+            res.signals.contains(&1),
+            "KIOXIA must produce a signal inside the UTC 0..=6 window (got {:?})",
+            res.signals
+        );
     }
 }

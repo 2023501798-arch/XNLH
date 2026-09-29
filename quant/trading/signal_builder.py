@@ -13,6 +13,15 @@ KR_STOCK_CODES = {'SAMSUNG', 'SKHYNIX', 'SKHY', 'KORU', 'DRAM',
 # v2.0 实测美盘信号表现更优 (90D Exp +0.56% vs +0.05%) — 维持美股时段。
 US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
 
+# 日股标的种子清单 (T-FIX-13, 2026-09-29 收口; 与 Rust `JP_STOCK_CODES` 同源)。
+# 收录动因: HL xyz DEX 上的日股以公司名上架 (非东证代码), KIOXIA 进生产池前
+# 该表缺失, `classify_session` 落 Default=Us, 引擎 is_eod 完全反置 (T-42)。
+# 本表另解 T-FIX-13: 日股此前只靠成交量指纹落 KR 同时窗, KIOXIA 实测 KR 窗
+# 占比 61.15% (14 日回看 55.77%), 距 60% 门槛极近 — 指纹一旦 None 信号窗即
+# 静默翻美股, 与 is_eod/东证假日割裂。显式收录用结构性保证替代"恰好落对"。
+# TSE 与 KRX 交易窗同为 UTC 0..6, 收益口径与修复前一致。
+JP_STOCK_CODES = {'KIOXIA', 'SOFTBANK'}
+
 
 # 纯 Crypto 标的集合 (24/7 全天候交易，无 EOD 强制平仓)
 CRYPTO_SYMBOLS = {
@@ -26,6 +35,7 @@ CRYPTO_SYMBOLS = {
 def classify_session(sym: str) -> str:
     """分类标的交易时段属性 (解耦非韩即美二元假设):
     - 'KR': 韩国股票 (KST 09:00-15:30 = UTC 00:00-06:00, 06:00 UTC EOD)
+      —— 亦覆盖日股 (TSE 同为 UTC 00:00-06:00, T-FIX-13 显式映射, 见 JP_STOCK_CODES)
     - 'CRYPTO': 24/7 全天候加密货币 (全天候交易，豁免 EOD 强制清仓)
     - 'US': 美股股票代币 (UTC 13:00-20:00, 20:00 UTC EOD)
     """
@@ -36,6 +46,9 @@ def classify_session(sym: str) -> str:
         return 'US'
     if base in CRYPTO_SYMBOLS:
         return 'CRYPTO'
+    # T-FIX-13: 日股显式映射到 KR 同时窗 (TSE/KRX 同为 UTC 0..6), 不依赖指纹。
+    if base in JP_STOCK_CODES:
+        return 'KR'
     try:
         from config.symbol_pool import SYMBOL_MAP
         if base in SYMBOL_MAP:

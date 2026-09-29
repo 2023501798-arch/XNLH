@@ -90,7 +90,7 @@ def test_override_and_fingerprint_in_throat(tmp_path, monkeypatch):
 
 
 def test_ohlcv_1h_schema_detected_properly(tmp_path):
-    """测试现役 alpha_os.db / hyperliquid_1h.db 的 ohlcv_1h 表结构 (TEXT ts)."""
+    """测试现役 alpha_os.db / hyperliquid_1h.db 的 ohlcv_1h 表结构 (TEXT ts)。"""
     db = str(tmp_path / 'alpha_os.db')
     conn = sqlite3.connect(db)
     conn.execute(
@@ -109,4 +109,30 @@ def test_ohlcv_1h_schema_detected_properly(tmp_path):
     conn.close()
     clear_cache()
     assert detect_by_volume('ORCL', db_path=db) == 'US'
+
+
+def test_jp_symbols_classify_kr_window(tmp_path, monkeypatch):
+    """T-FIX-13 蓝本侧回归: 日股必须落在 KR 同时窗, 且**不依赖成交量指纹**。
+
+    Python 蓝本 `classify_session` 无独立 JP 类型 (冻结层), 日股经 JP_STOCK_CODES
+    显式映射为 'KR' —— 与 Rust 引擎 `signal_session_is_kr` 的 Jp 显式映射同窗
+    (UTC 0..6), 两侧收益口径一致。
+
+    本测试把指纹数据源换成"美股压倒性"的库以证明显式映射优先于指纹:
+    修复前 KIOXIA/SOFTBANK 只靠 `detect_by_volume`, 数据一偏即静默翻 'US',
+    而 `is_eod`/东证假日仍按 JP 规则 → T-42 式割裂复现。
+    """
+    db = _make_db(tmp_path, kr_v=10.0, us_v=100.0, sym='KIOXIA')
+    clear_cache()
+    from trading import signal_builder as sb
+    import config.session_detect as sd
+
+    monkeypatch.setattr(sd, '_default_db', lambda: db)
+    # 指纹被引向 US 仍须返回 KR —— 显式映射替代"恰好落对窗口"。
+    assert sb.classify_session('KIOXIA') == 'KR'
+    assert sb.classify_session('XYZ-KIOXIA') == 'KR'
+    assert sb.classify_session('SOFTBANK') == 'KR'
+    assert sb.classify_session('XYZ-SOFTBANK') == 'KR'
+    # 对照: 美股与冻结例外不得被带偏。
+    assert sb.classify_session('XYZ-SNDK') == 'US'
 
