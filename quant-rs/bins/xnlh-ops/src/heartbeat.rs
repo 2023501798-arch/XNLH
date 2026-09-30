@@ -1,5 +1,5 @@
 use anyhow::{Context, Result};
-use chrono::{DateTime, NaiveDateTime, TimeZone, Utc};
+use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
@@ -10,6 +10,8 @@ use std::time::Duration;
 /// 原 90 分钟在每小时后半段 (:35~:55) 会将上一小时合规 K 线误判为 stale 导致假警。
 pub const BAR_MAX_AGE_MIN: f64 = 150.0;
 pub const EQUITY_MAX_AGE_MIN: f64 = 10.0;
+/// 面包度门禁容差: 每日 07:15 UTC 调度一次, 36 小时容纳一次正常调度 + 12h 缓冲。
+pub const BREADTH_GATE_MAX_AGE_MIN: f64 = 36.0 * 60.0; // 2160 分钟
 #[allow(dead_code)]
 pub const DEFAULT_FAIL_THRESHOLD: u32 = 3;
 pub const ALERT_COOLDOWN_S: f64 = 900.0;
@@ -47,6 +49,10 @@ pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {
         .or_else(|_| {
             NaiveDateTime::parse_from_str(s, "%Y-%m-%dT%H:%M:%S")
                 .map(|dt| Utc.from_utc_datetime(&dt))
+        })
+        .or_else(|_| {
+            NaiveDate::parse_from_str(s, "%Y-%m-%d")
+                .map(|d| Utc.from_utc_datetime(&d.and_hms_opt(0, 0, 0).unwrap()))
         })
         .ok()
 }
@@ -283,6 +289,50 @@ pub fn check_signals(
                 problems.push("equity: no rows".to_string());
             }
         }
+
+        // 信号 3: trading_log.db shadow_state breadth_gate_state (T-OPS-24)
+        let bg_res: Result<Option<String>, _> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+                |r| r.get(0),
+            )
+            .optional();
+
+        match bg_res {
+            Ok(Some(raw)) if !raw.is_empty() => {
+                let asof = serde_json::from_str::<serde_json::Value>(&raw)
+                    .ok()
+                    .and_then(|v| v.get("asof").and_then(|s| s.as_str()).map(ToString::to_string));
+                match asof {
+                    Some(asof_str) => match age_minutes(&asof_str, now) {
+                        Some(age) => {
+                            if age > BREADTH_GATE_MAX_AGE_MIN {
+                                problems.push(format!(
+                                    "breadth_gate_state stale {:.1}h",
+                                    age / 60.0
+                                ));
+                            }
+                        }
+                        None => {
+                            problems.push(format!(
+                                "breadth_gate_state parse asof error '{}'",
+                                asof_str
+                            ));
+                        }
+                    },
+                    None => {
+                        problems.push("breadth_gate_state missing asof".to_string());
+                    }
+                }
+            }
+            Ok(_) => {
+                problems.push("breadth_gate_state: not found in shadow_state".to_string());
+            }
+            Err(e) => {
+                problems.push(format!("query shadow_state error: {}", e));
+            }
+        }
     } else {
         problems.push("cannot open trading_log.db".to_string());
     }
@@ -440,6 +490,10 @@ mod tests {
                 symbol TEXT PRIMARY KEY,
                 config TEXT,
                 updated_at TEXT
+            );
+            CREATE TABLE shadow_state (
+                key TEXT PRIMARY KEY,
+                value TEXT
             );",
         )
         .unwrap();
@@ -495,11 +549,12 @@ mod tests {
             &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
         );
 
-        // 1. 均为空 -> 两项均报错
+        // 1. 均为空 -> 三项均报错 (bar, equity, breadth_gate_state)
         let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
-        assert_eq!(probs.len(), 2);
+        assert_eq!(probs.len(), 3);
         assert!(probs[0].contains("NVDA: no bars"));
         assert!(probs[1].contains("equity: no rows"));
+        assert!(probs[2].contains("breadth_gate_state: not found"));
 
         // 2. 插入新鲜数据
         let a_conn = Connection::open(&alpha_db).unwrap();
@@ -515,16 +570,29 @@ mod tests {
                 [],
             )
             .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
 
         let probs_ok = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
         assert!(probs_ok.is_empty(), "新鲜数据应无告警: {:?}", probs_ok);
 
-        // 3. 数据陈旧 (K 线 > 150min, equity > 10min)
+        // 3. 数据陈旧 (K 线 > 150min, equity > 10min, 但门禁在 36h 内仍有效)
         let later = now + chrono::Duration::minutes(160);
         let probs_stale = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], later);
         assert_eq!(probs_stale.len(), 2);
         assert!(probs_stale[0].contains("bar stale"));
         assert!(probs_stale[1].contains("equity stale"));
+
+        // 4. 门禁陈旧 (> 36h)
+        let much_later = now + chrono::Duration::hours(37);
+        let probs_gate_stale =
+            check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], much_later);
+        assert_eq!(probs_gate_stale.len(), 3);
+        assert!(probs_gate_stale[2].contains("breadth_gate_state stale 38.0h"));
 
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
@@ -679,6 +747,12 @@ mod tests {
             .execute(
                 "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)",
                 [],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
             )
             .unwrap();
 

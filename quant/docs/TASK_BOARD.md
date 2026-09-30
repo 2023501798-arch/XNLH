@@ -16,8 +16,8 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-30 20:30 BJT (T-FIX-17 面板私钥加固已上线并推送 `c77ff4a`; 待办已分类登记为 T-OPS-14..24)
->   - **当前 open 项全景**: `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-14` 面板降权 · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` 门禁翻转即时通知 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-FIX-15` 选股数据保鲜 fail-closed
+> **最后刷新**: 2026-10-01 02:05 BJT (T-OPS-24 门禁翻转即时通知与新鲜度告警已落地)
+>   - **当前 open 项全景**: `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-14` 面板降权 · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ⚠ **状态锚点 (时效 2026-09-30 20:30 BJT, 过期请重新核验)**: 生产 active / 空仓 / Breadth Gate ON / `peak_equity` 已恢复真实峰值 805.651642 / HEAD == origin/main == `d06edf1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
 
@@ -129,16 +129,10 @@ related:
   - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
   - 范围: ① 在本地库所在目录放 `README.mirror` 写明"陈旧快照, 禁止据此推断云端"; ② `healthcheck.py` 输出本地库 mtime 与云端差值; ③ 文档 (CLAUDE.md DB 矩阵) 标注本地副本仅作离线回测/投研用途。
   - 顺带: 确认 `data/bus-ts.db` / `bank equinox` 等命名不明的库是否为残留, 是则归档。
-- [ ] `T-OPS-24` **Breadth Gate 状态翻转即时 Telegram 通知** (T-OBS-16 的依赖项; 用户 2026-09-30 提出): `open`
-  - 现状 (2026-09-30 实证): 门禁翻转**无任何通知**。`breadth_gate_weekly_message` 仅在 `finalize_rotation()` 内发送, 而该函数只被 `rotate` 调用 → 只有周二轮换或 `--force` 才发一次; 07:15 `breadth --refresh --write` 每日判定落库但静默; `xnlh-real` 读门禁处无告警。全仓 7 个 `send_telegram` 调用点无一覆盖状态翻转。
-  - 需求: 门禁 `state` 在 `ON`/`OFF` 之间翻转时立即推送, 让"该盯第一笔成交"被动可达, 无需每日看面板。
-  - 落点: `quant-rs/bins/xnlh-ops/src/breadth.rs` 的 `--write` 路径 —— 写库前读上一次的 `state`, 与本次判定不同则 `heartbeat::send_telegram`。
-  - 设计要点: ① 首次运行 (无历史状态) 只记录不推送, 避免上线当天误报; ② 推送内容含 `b_now` / `b_ref_7d` / `drop_pp` / 翻转方向 / 对开仓的含义 (OFF → "开仓窗恢复, 关注第一笔成交"); ③ 推送失败不得阻断判定落库 (与现有告警类失败一致: 落库优先, 失败仅 eprintln); ④ 用 HTML 转义, 与其余告警一致。
-  - 单测: 翻转 ON→OFF 与 OFF→ON 各一条 (注入假 shadow_state + mock HTTP); 状态不变不推送; 推送失败仍成功写库。
-  - **硬前置 (2026-09-30 复核确认, 缺此项则翻转通知可能永不触发)**: 必须先做**门禁状态新鲜度告警**。`breadth_gate_state` 的 `day`/`asof` 字段记录本次判定时间, 若 07:15 cron 悄悄失败, 该值会停在旧日期但格式完好 —— 届时翻转检测永远等不到变化。故本项须与 freshness 检查**同一批落地**, 不得先上翻转通知后补 freshness。
-  - freshness 现状: `preflight.rs` 第 6 项"门禁/风控"**只查可读性** (能否解析出 `b_now`), 不查 `day`/`asof`; 心跳 (`heartbeat.rs`) 的检查项只有 active/pool_symbols 等, 完全不含门禁新鲜度。→ 实测确认两处均无覆盖, 需新增。
-  - 注意: 属生产代码改动, 需走完整门禁 + 部署流程; 与 T-OPS-18 的 Rust 改动可考虑同批, 但本项只碰 `breadth.rs`, 独立风险低。
-  - 相关: 兜底渠道是每日 `preflight --push` (00:45/12:45) 的自检结果含门禁行 —— 本项落地后可考虑从 preflight 里去掉该行或保留作冗余。
+- [x] `T-OPS-24` **Breadth Gate 状态翻转即时 Telegram 通知与新鲜度告警** (2026-09-30 落地并验证): `done`
+  - 现状与落点: 在 `quant-rs/bins/xnlh-ops/src/main.rs:run_breadth` `--write` 路径增加旧状态读取比对；当状态翻转 (`ON <-> OFF`) 且有旧状态（防首次误报）时，立即通过 `heartbeat::send_telegram` 推送 HTML 通知（含最新指标、数据截面与交易含义）；推送失败不阻断 SQLite 落库。
+  - 前置已同批落地: 在 `heartbeat.rs:check_signals` 新增 `breadth_gate_state` 36h 新鲜度判定（作为信号 3 与 K 线、equity 并列监控）；在 `preflight.rs:static_checks` 第 6 项新增 `asof` 解析与过期报警 (`[STALE xx.xh]`)。
+  - 验证: `cargo test -p xnlh-ops` 49 项单测全通（新增翻转检测、消息格式化、特殊字符转义、新鲜度与超时告警），`code_check.py` 13/13 全通。
 - [ ] `T-OPS-23` **搬迁前重算生产 import 闭包并核对清单自洽性**: `open` (T-OPS-18 的前置)
   - 事实: 2026-09-30 的闭包分析结论正确 (生产 24 文件, trading/ 占 12), 但汇报时几处数字不自洽 (一处说闭包外 17、一处说退役 14、列名只有 12, 26=12+14 与 17 对不上)。
   - 范围: 重算并列一张表, 每个文件标明 生产闭包 / 测试引用 / 脚本引用 / 孤立 四类之一, 总数核对无误; 搬迁以该表为唯一依据。

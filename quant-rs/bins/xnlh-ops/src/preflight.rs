@@ -69,6 +69,13 @@ fn parse_b_now(json: &str) -> Option<f64> {
         .and_then(|s| s.trim().parse::<f64>().ok())
 }
 
+/// 从 breadth_gate_state JSON 里提取 asof (T-OPS-24)
+fn parse_asof(json: &str) -> Option<String> {
+    serde_json::from_str::<serde_json::Value>(json)
+        .ok()
+        .and_then(|v| v.get("asof").and_then(|s| s.as_str()).map(ToString::to_string))
+}
+
 /// 静态检查 (无网络): 时钟 / 磁盘 / 服务 / 引擎活性 / 日志 / 门禁 / 信号链路 / 降级计数
 pub fn static_checks(
     data_dir: &Path,
@@ -189,7 +196,7 @@ pub fn static_checks(
         ));
     }
 
-    // 6. 门禁与风控状态可读
+    // 6. 门禁与风控状态可读及新鲜度 (T-OPS-24)
     match Connection::open_with_flags(trading_db, OpenFlags::SQLITE_OPEN_READ_ONLY) {
         Ok(conn) => {
             let breadth = shadow_get(&conn, "breadth_gate_state").unwrap_or_default();
@@ -198,21 +205,44 @@ pub fn static_checks(
             let reason = shadow_get(&conn, "kill_switch_reason").unwrap_or_default();
             let losses = shadow_get(&conn, "consecutive_losses").unwrap_or_default();
             out.push(match b_now {
-                Some(b) => mk(
-                    "门禁/风控",
-                    if stopped == "1" {
+                Some(b) => {
+                    let asof = parse_asof(&breadth);
+                    let age_hours = asof
+                        .as_deref()
+                        .and_then(crate::heartbeat::parse_any_datetime)
+                        .map(|dt| (now - dt).num_seconds() as f64 / 3600.0);
+                    let is_stale = match age_hours {
+                        Some(h) => h > 36.0,
+                        None => true,
+                    };
+
+                    let level = if stopped == "1" {
                         Level::Fail
+                    } else if is_stale {
+                        Level::Warn
                     } else {
                         Level::Ok
-                    },
-                    format!(
-                        "breadth B={:.2}% | 熔断={} {} | 连亏={}",
-                        b * 100.0,
-                        if stopped == "1" { "开(停手)" } else { "关" },
-                        reason,
-                        losses
-                    ),
-                ),
+                    };
+
+                    let stale_note = match age_hours {
+                        Some(h) if h > 36.0 => format!(" [STALE {:.1}h]", h),
+                        None => " [asof缺失]".to_string(),
+                        _ => String::new(),
+                    };
+
+                    mk(
+                        "门禁/风控",
+                        level,
+                        format!(
+                            "breadth B={:.2}%{} | 熔断={} {} | 连亏={}",
+                            b * 100.0,
+                            stale_note,
+                            if stopped == "1" { "开(停手)" } else { "关" },
+                            reason,
+                            losses
+                        ),
+                    )
+                }
                 None => mk(
                     "门禁/风控",
                     Level::Warn,
@@ -637,5 +667,21 @@ mod tests {
         assert_eq!(text.lines().count(), 1, "全绿应压成一行: {}", text);
         assert!(text.contains("2/2 全绿"), "{}", text);
         assert!(text.contains("放行"), "{}", text);
+    }
+
+    #[test]
+    fn test_parse_asof_and_freshness() {
+        let json = r#"{"asof":"2026-09-20 11:00:00","b_now":0.6714,"n_elig":70}"#;
+        assert_eq!(parse_asof(json), Some("2026-09-20 11:00:00".to_string()));
+
+        let now = crate::heartbeat::parse_any_datetime("2026-09-20 12:00:00").unwrap();
+        let dt = crate::heartbeat::parse_any_datetime("2026-09-20 11:00:00").unwrap();
+        let age_hours = (now - dt).num_seconds() as f64 / 3600.0;
+        assert!((age_hours - 1.0).abs() < 1e-6);
+        assert!(age_hours <= 36.0, "1 小时数据为新鲜数据");
+
+        let stale_now = crate::heartbeat::parse_any_datetime("2026-09-22 00:00:00").unwrap();
+        let stale_age_hours = (stale_now - dt).num_seconds() as f64 / 3600.0;
+        assert!(stale_age_hours > 36.0, "37 小时数据应判为陈旧");
     }
 }

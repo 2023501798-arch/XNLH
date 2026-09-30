@@ -76,6 +76,71 @@ pub struct BreadthJudgeResult {
     pub reason: Option<String>,
 }
 
+/// 格式化门禁状态翻转时的 Telegram HTML 告警消息 (T-OPS-24)
+pub fn format_breadth_flip_message(prev_state: &str, cur: &BreadthJudgeResult) -> String {
+    let icon = match cur.state.as_str() {
+        "OFF" => "🟢",
+        "ON" => "🔴",
+        _ => "⚠️",
+    };
+    let implication = match cur.state.as_str() {
+        "OFF" => "<b>恢复开仓</b> (请关注第一笔成交)",
+        "ON" => "<b>拦截开仓</b> (仅允许平仓/止盈止损)",
+        _ => "<b>Fail-Closed 拦截开仓</b>",
+    };
+    let b_now_str = cur
+        .b_now
+        .map(|v| format!("{:.1}%", v * 100.0))
+        .unwrap_or_else(|| "N/A".to_string());
+    let b_ref_str = cur
+        .b_ref_7d
+        .map(|v| format!("{:.1}%", v * 100.0))
+        .unwrap_or_else(|| "N/A".to_string());
+    let drop_pp_str = cur
+        .drop_pp
+        .map(|v| format!("{:+.1}pp", v))
+        .unwrap_or_else(|| "N/A".to_string());
+    let asof_str = cur.asof.as_deref().unwrap_or("N/A");
+
+    let mut msg = format!(
+        "{icon} <b>【面包度门禁状态翻转: {cur_state}】</b>\n\n\
+        状态变动: <code>{prev_state}</code> ➔ <b>{cur_state}</b>\n\
+        交易影响: {implication}\n\
+        最新指标: B={b_now_str}, 7日高点={b_ref_str}, 跌幅={drop_pp_str}, 合格标的={n_elig}\n\
+        数据截面 (asof): <code>{asof_str}</code>",
+        icon = icon,
+        cur_state = cur.state,
+        prev_state = prev_state,
+        implication = implication,
+        b_now_str = b_now_str,
+        b_ref_str = b_ref_str,
+        drop_pp_str = drop_pp_str,
+        n_elig = cur.n_elig,
+        asof_str = asof_str,
+    );
+
+    if let Some(r) = &cur.reason {
+        let escaped = r.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        msg.push_str(&format!("\n原因: {}", escaped));
+    }
+    if cur.needs_human {
+        msg.push_str("\n⚠ <b>提示: 活跃已超 7 天无恢复 — 需人工重判</b>");
+    }
+
+    msg
+}
+
+/// 判定是否应触发门禁状态翻转告警 (T-OPS-24)
+/// - 首次运行 (prev_state 为 None 或空) -> false (防上线首跑假警)
+/// - 新旧状态相同 -> false (无翻转)
+/// - 新旧状态不同且有有效旧状态 -> true (触发翻转)
+pub fn should_alert_breadth_flip(prev_state: Option<&str>, cur_state: &str) -> bool {
+    match prev_state {
+        Some(prev) if !prev.is_empty() && prev != cur_state => true,
+        _ => false,
+    }
+}
+
 #[derive(Debug, Clone)]
 struct BreadthCycle {
     trigger: NaiveDate,
@@ -1052,4 +1117,94 @@ mod tests {
             "GAPPY (vol=NaN) 不得计入低波剔除"
         );
     }
+
+    #[test]
+    fn test_format_breadth_flip_message_on_to_off() {
+        let cur = BreadthJudgeResult {
+            asof: Some("2026-10-01 07:00:00".to_string()),
+            day: Some("2026-10-01".to_string()),
+            n_elig: 68,
+            b_now: Some(0.485),
+            b_ref_7d: Some(0.620),
+            drop_pp: Some(-13.5),
+            new_trigger: false,
+            state: "OFF".to_string(),
+            cycle: None,
+            needs_human: false,
+            reason: None,
+        };
+        let msg = format_breadth_flip_message("ON", &cur);
+        assert!(msg.contains("🟢"), "OFF 状态图标应为 🟢: {}", msg);
+        assert!(msg.contains("恢复开仓"), "OFF 应提示恢复开仓: {}", msg);
+        assert!(msg.contains("<code>ON</code> ➔ <b>OFF</b>"), "翻转路径显示: {}", msg);
+        assert!(msg.contains("B=48.5%"), "指标应含 B=48.5%: {}", msg);
+        assert!(msg.contains("7日高点=62.0%"), "指标应含 7日高点: {}", msg);
+        assert!(msg.contains("跌幅=-13.5pp"), "指标应含 跌幅: {}", msg);
+        assert!(msg.contains("合格标的=68"), "指标应含 合格标的数: {}", msg);
+        assert!(msg.contains("2026-10-01 07:00:00"), "需包含 asof: {}", msg);
+    }
+
+    #[test]
+    fn test_format_breadth_flip_message_off_to_on() {
+        let cur = BreadthJudgeResult {
+            asof: Some("2026-09-30 07:00:00".to_string()),
+            day: Some("2026-09-30".to_string()),
+            n_elig: 70,
+            b_now: Some(0.4714),
+            b_ref_7d: Some(0.6429),
+            drop_pp: Some(-17.1),
+            new_trigger: true,
+            state: "ON".to_string(),
+            cycle: None,
+            needs_human: false,
+            reason: None,
+        };
+        let msg = format_breadth_flip_message("OFF", &cur);
+        assert!(msg.contains("🔴"), "ON 状态图标应为 🔴: {}", msg);
+        assert!(msg.contains("拦截开仓"), "ON 应提示拦截开仓: {}", msg);
+        assert!(msg.contains("<code>OFF</code> ➔ <b>ON</b>"), "翻转路径显示: {}", msg);
+        assert!(msg.contains("B=47.1%"), "指标应含 B: {}", msg);
+    }
+
+    #[test]
+    fn test_format_breadth_flip_message_needs_human_and_fail_escapes() {
+        let cur = BreadthJudgeResult {
+            asof: None,
+            day: None,
+            n_elig: 0,
+            b_now: None,
+            b_ref_7d: None,
+            drop_pp: None,
+            new_trigger: false,
+            state: "FAIL".to_string(),
+            cycle: None,
+            needs_human: true,
+            reason: Some("DB <error & retry>".to_string()),
+        };
+        let msg = format_breadth_flip_message("ON", &cur);
+        assert!(msg.contains("⚠️"), "FAIL 状态图标应为 ⚠️: {}", msg);
+        assert!(msg.contains("Fail-Closed 拦截开仓"), "FAIL 影响: {}", msg);
+        assert!(msg.contains("DB &lt;error &amp; retry&gt;"), "HTML 特殊字符必须转义: {}", msg);
+        assert!(msg.contains("活跃已超 7 天无恢复 — 需人工重判"), "needs_human 必须附带警告: {}", msg);
+    }
+
+    #[test]
+    fn test_should_alert_breadth_flip() {
+        // 1. 首次运行 (无历史状态) -> 不推送
+        assert!(!should_alert_breadth_flip(None, "ON"));
+        assert!(!should_alert_breadth_flip(None, "OFF"));
+        assert!(!should_alert_breadth_flip(Some(""), "ON"));
+
+        // 2. 状态未变 -> 不推送
+        assert!(!should_alert_breadth_flip(Some("ON"), "ON"));
+        assert!(!should_alert_breadth_flip(Some("OFF"), "OFF"));
+        assert!(!should_alert_breadth_flip(Some("FAIL"), "FAIL"));
+
+        // 3. 状态翻转 -> 触发推送
+        assert!(should_alert_breadth_flip(Some("ON"), "OFF"));
+        assert!(should_alert_breadth_flip(Some("OFF"), "ON"));
+        assert!(should_alert_breadth_flip(Some("FAIL"), "OFF"));
+        assert!(should_alert_breadth_flip(Some("ON"), "FAIL"));
+    }
 }
+

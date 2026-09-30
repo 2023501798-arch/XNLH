@@ -555,6 +555,38 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
             [],
         )?;
 
+        // T-OPS-24: 检查状态翻转 (在写入覆盖前读取旧状态, 首次无历史状态不误报)
+        let prev_val: Option<String> = trading_conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()
+            .unwrap_or(None);
+
+        let prev_state = prev_val.and_then(|val| {
+            serde_json::from_str::<serde_json::Value>(&val)
+                .ok()
+                .and_then(|v| v.get("state").and_then(|s| s.as_str()).map(ToString::to_string))
+        });
+
+        if breadth::should_alert_breadth_flip(prev_state.as_deref(), &res.state) {
+            let prev = prev_state.as_deref().unwrap_or("UNKNOWN");
+            println!(
+                "  🔔 检测到门禁状态翻转: {} -> {}，正在推送 Telegram 通知...",
+                prev, res.state
+            );
+            heartbeat::load_dotenv();
+            let client = reqwest::Client::new();
+            let msg = breadth::format_breadth_flip_message(prev, &res);
+            if heartbeat::send_telegram(&client, &msg).await {
+                println!("  [OK] Telegram 翻转通知已送达");
+            } else {
+                eprintln!("  [WARN] Telegram 翻转通知发送失败或未配置 (不阻断落库)");
+            }
+        }
+
         let json_val = serde_json::to_string(&res)?;
         trading_conn.execute(
             "INSERT INTO shadow_state (key, value) VALUES (?1, ?2)
