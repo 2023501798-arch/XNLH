@@ -71,7 +71,7 @@ def run_ssh(remote_cmd: str, timeout: int = 30):
         return False, '', f'SSH command timed out after {timeout} seconds'
 
 
-def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 180):
+def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 600):
     cmd = [
         'scp', '-C', '-O', '-i', KEY, '-P', str(PORT),
         '-o', f'ProxyCommand={SSH_PROXY}',
@@ -297,6 +297,7 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
     # 1. 远端建目录并留底备份现役二进制
     run_ssh(f"mkdir -p {REMOTE_BIN_DIR} {REMOTE_BACKUP_DIR}")
     backup_remote_binaries(dry_run=dry_run)
+    run_ssh(f"rm -f {REMOTE_BIN_PATH}.tmp {REMOTE_OPS_BIN_PATH}.tmp")
 
     # 2. 上传二进制到临时文件
     print("  [Upload] 正在传输 ELF 二进制文件至云端...")
