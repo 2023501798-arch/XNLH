@@ -16,7 +16,9 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-09-30 04:08 BJT (T-FIX-13 / T-FIX-16 已分批部署；云端 SHA256 与 release 产物一致；本地代码提交待文档收口后推送)
+> **最后刷新**: 2026-09-30 20:30 BJT (T-FIX-17 面板私钥加固已上线并推送 `c77ff4a`; 待办已分类登记为 T-OPS-14..23)
+>   - **当前 open 项全景**: `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-14` 面板降权 · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-FIX-15` 选股数据保鲜 fail-closed
+>   - **均不阻断当前运行**: 生产 active / 空仓 / 门禁 ON / `peak_equity` 已恢复为真实峰值 805.651642
 
 ---
 
@@ -42,6 +44,23 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-FIX-17` **面板进程持有 Agent 私钥 (全网开放进程内存含可下单凭据)** (2026-09-30 修复、验证、部署、收口; commits `e5621da` + `c77ff4a`): `done`
+  - 事实: `quant/dashboard/app.py` 顶层 `load_dotenv('/opt/xnlh/.env')` 把含 `HL_AGENT_PRIVATE_KEY` 的主 env 读进 Flask 进程。该进程监听 `0.0.0.0:5002`、裸 Flask、**无访问日志**。私钥虽不能提现但可下单, 一旦存在路径穿越/模板注入类漏洞即可达且无迹可查。
+  - 根因两条 (第二条由部署后启动失败暴露): ① 显式 `load_dotenv('/opt/xnlh/.env')`; ② **Flask 自身** `app.run()` 内部调 `flask.cli.load_dotenv()`, 默认读 cwd 的 `.env` —— 只改第①条它仍会把私钥读回来。
+  - 修复: ① 只 `load_dotenv('/opt/xnlh/.env.dashboard')` (服务器已建, 0600, admin 所有, 仅 `DASHBOARD_USER/PASS` + `EXCHANGE_TYPE` + `HL_MASTER_ADDRESS`, 无私钥); 显式逃生口 `DASHBOARD_ENV_FILE` 保留给本地开发; ② `app.run(..., load_dotenv=False)` —— Flask 官方参数, `inspect.signature(Flask.run)` 在 flask 3.1.3 上证实含该参数; **刻意不 monkeypatch `flask.cli.load_dotenv`** (改第三方库内部实现, 升级后可能静默失效); ③ 运行时护栏: `__main__` 扫 `os.environ` (含运行期 load_dotenv 写入层), 出现 `HL_AGENT_PRIVATE_KEY`/`API_SECRET`/`TELEGRAM_BOT_TOKEN`/`XNLH_TESTNET_SECRET`/`BINANCE_API_*` 即 `SystemExit` 拒绝启动并点名变量名。
+  - **踩坑记录**: 曾用 systemd `InaccessiblePaths=/opt/xnlh/.env` 做文件系统层防护, 结果 Flask 自身读 `.env` 时抛 `PermissionError`, 面板进 auto-restart 死循环 (`NRestarts=13` 实测)。已从 unit 移除, 改由「app.py 不加载 + 函数内容护栏」兜底; 文件系统层隔离 (面板低权限用户) 拆为独立项 T-OPS-14。
+  - **验证方法论修正**: 一度用 `/proc/<pid>/environ` 无私钥作为证据 —— 无效。该文件只是 exec 时点快照, `load_dotenv` 运行期写入的 `DASHBOARD_USER`/`DASHBOARD_PASS` 同样不在列表里, 故"列表无私钥"在修复前后都成立, 不能证明任何事。有效证据是代码层 (三处 `load_dotenv` 指向 + Flask 隐式加载已关) 与运行时护栏 (强制生效, 不依赖观察)。
+  - 测试 3 项 (`quant/tests/test_dashboard_env_isolation.py`): cwd 放含假私钥的 `.env` + 合法 `.env.dashboard` → 假私钥不进 `os.environ` 且不覆盖既有凭据; 干净 env 注入假私钥跑 `__main__` → 必须 `SystemExit` 且点名私钥变量 (`runpy` + `Flask.run` 打桩成哨兵, 区分"被拦下"与"到达 run"); 干净 env → 必须能到达 `app.run`, 护栏不误伤。
+  - **生产验收**: active / `NRestarts=0` / 匿名访问 401; 交易引擎未碰 (`peak_equity=805.651642` / `kill_switch_stopped=0` / trades=20)。本地 HEAD == origin/main == `c77ff4a`。
+  - 未决 (纵深防御, 独立立项): 主 `.env` 仍为 `admin:admin 0600` 且引擎与面板同为 admin 用户 → 路径穿越类漏洞在文件系统层仍可读到文件内容。**不得**把引擎提权到 root (反方向); 正确做法见 T-OPS-14。
+- [ ] `T-OBS-16` **Breadth Gate 转 OFF 后盯第一笔成交**: `open` (等待门禁恢复, 无固定时点)
+  - 触发条件: `shadow_state.breadth_gate_state` 的 `state` 由 `ON` 转 `OFF`, 引擎恢复开仓。
+  - 当前状态 (2026-09-30 12:00 UTC): `state=ON`, `b_now=0.4714`, 7 日回撤 `-17.1pp`, 解除条件为 `B_now >= 45% && 回撤 <= -10pp` 的恢复规则; 0 持仓, 最后一笔成交 2026-09-28 06:00 UTC, trades=20。
+  - 关注点: ① 成交标的应在 `pool_symbols` (ARM/KIOXIA/NBIS/SKHYNIX/SNDK) 内; ② 入场小时应落在该标的交易窗 (KR/JP = UTC 0-6, US = 13-20); ③ 滑点与手续费是否符合 `config.rs` 基线 (`fee_taker=0.000086` / `slippage=0.0003` / `stop_slippage_mult=3.0`); ④ 是否立刻挂上交易所条件止损单。
+- [ ] `T-OBS-17` **10 月 6 日前后人工重看 Breadth Gate 判定**: `open` (日历触发项)
+  - 时点: 约 2026-10-06 (T-FIX-12 的 volume-gate 修复 + T-42 日股会话修复 + T-FIX-13 信号窗显式映射均已部署后的第一个完整周二选股周期)。
+  - 为什么: 门禁判定依赖 `alpha_os.db` 全宇宙保鲜, 而 09-29 那轮有 4 个非池内标的重试打满仍 429 (T-FIX-15 登记的静默降级形态); 需确认池内 5 标的 K 线新鲜度与 `n_elig` 是否稳定。
+  - 顺带核: B_now 计算用的 `n_elig` 口径是否与 `check_breadth.py` 一致。
 - [x] `T-FIX-16` **瞬时权益归零触发 FRESH-START 时代重置, 永久改写风控基准** (2026-09-30 修复、验证、部署; 详见 DEC-20260930-05): `done` (commit `59f8d67`, deployed 2026-09-29 19:57:55 UTC)
   - 事实 (2026-09-29 云端实证): 生产端记录过一次瞬时 `Equity: $0`, 紧邻 HTTP 429; 随后执行 FRESH-START reset, `peak_equity` 由 `$805.65` → `0`, 而 `load_or_init` 的 `filter(v > 0.0)` 跳过 0 值 → 峰值基准永久改写为新权益 `$785.76`。同一抖动还清了 `consecutive_losses` 与熔断闩锁。
   - 根因: `get_equity` 有两条**静默**产出 `account_value: 0.0` 并作为 `Ok` 返回的路径 —— ① 主 DEX `account_value.parse().unwrap_or(0.0)` 把字段缺失/非数字转成 0.0; ② `user_token_balances` 查询失败被 `if let Ok(..)` 吞掉。breaker 的 `check_and_update` 只看数值不看成因, 单周期 `<=0` 即重置。
@@ -76,6 +95,40 @@ related:
   - 风险: 此刻切 cron，新标的永停 UNSEEN 无法晋级、劣化标的不进 DECAY/QUARANTINE，"入选快/出选慢"防线只剩 Top5 搅动。
   - 范围: `universe-engine::registry` 补全六条转换判据 (含 `_count_1h_bars` 等价的 K 线计数与 score history 连续确认) + 单测；完成后按 §四 方法复跑双轨对账 (预期 Python/Rust 转换集完全一致)。
   - 验收: ① 同输入副本下 Python 与 Rust 的 transitions 集合逐条一致 (含 reason 文本)；② cargo test / clippy -D warnings / fmt 全绿；③ code_check 13/13。
+- [ ] `T-OPS-14` **面板降权 + 主 `.env` 文件系统层隔离** (T-FIX-17 的纵深防御项, 独立立项): `open`
+  - 现状: T-FIX-17 已关掉"私钥进入面板进程内存"这条主路径 (代码层 + 运行时护栏)。但 `/opt/xnlh/.env` 仍是 `admin:admin 0600`, 而**引擎与面板同为 admin 用户** → 路径穿越类漏洞在文件系统层仍可读到文件内容。
+  - **禁止方向**: 不得把引擎 `xnlh-real` 提权到 root —— 那会调高最重要进程的权限, 是反方向。
+  - 正确做法: 面板 (`xnlh-dashboard.service`) 换成独立低权限用户, `.env` 保持引擎用户属主, 面板即读不到。
+  - 技术要点 (易漏): SQLite WAL 模式下只读连接也需访问 `-shm` / `-wal`, 故数据库目录要给共享用户组设权限; 面板还读 `data/logs/*.log` (含 `engine_restart.log` 展示), log 目录同样要处理。不是改个 `User=` 就完。
+  - 验收: ① 面板进程 `id` 为非 admin 低权限用户; ② `sudo -u <paneluser> test -r /opt/xnlh/.env` 失败; ③ 面板各页面与 API 仍正常 (账户/持仓/净值/日志); ④ `-shm`/`-wal` 权限正确, 无 `disk I/O error` / `database is locked`。
+- [ ] `T-OPS-18` **`hl/__init__.py` 拆分 + `quant` 退役代码入 `legacy/`**: `open` (依赖 10-06 选股跑完后部署)
+  - 动因: `quant/hl/__init__.py` 把 `broker` 与 `signer` 一并 re-export → 任何 `import quant.hl.<子模块>` 都会连带加载下单/签名代码。生产入口 (dashboard / market_collector / run_daily) 实际只用 `hl.symbols` 与 `hl.client`, 不需要它们进内存。
+  - 闭包实证 (2026-09-30 AST 静态分析, 3 个生产入口): 生产仅 24 个文件; `hl/` 中只有 `symbols.py` 在生产闭包内。
+  - 范围: ① `hl/__init__.py` 去掉 `signer`/`broker` 的 re-export (改为显式子模块导入); ② 退役文件入 `quant/legacy/` (`run_real.py` / `hl/broker.py` / `hl/signer.py` / `hl/signal_auditor.py` / `hl/rotation_driver.py` / `trading/{engine,portfolio,portfolio_manager,risk,order_manager,monitor,snapshot,event_log,exchange,exit_rules,alpha_engine,bar_watch,daily_report,shadow_exchange}.py` 等闭包外文件); ③ 同步处理引用它们的测试 (测试是 code_check 门禁, 不能删了之)。
+  - 前置: 10 月 6 日 12:15 UTC 选股跑完并验证后再部署; 部署后跑 code_check + healthcheck + import 冒烟。
+  - 收益: 生产进程不再加载下单/签名代码路径; 部署清单可随之收敛, 把死代码从服务器清出去 (需单独做清理, 部署脚本不会自动删远端旧文件)。
+- [ ] `T-OPS-19` **`quant/trading/` 正名: 文档"冻结"改为"生产共享库"** (零风险, 仅文档): `open`
+  - 事实: `CLAUDE.md` 称 `quant/trading/` 为"冻结废弃的 Python 实盘引擎遗留", 并只把 `state.py` 列为生产例外。AST 闭包实证**推翻**该说法: 生产闭包内 trading/ 有 **12 个文件** (`signal_builder` / `strategy_config` / `pool_bridge` / `state` / `alert` / `db` / `models` / `factor_base` / `factors/*` / `health` / `drawdown_monitor` / `__init__`), 其中 `pool_bridge.py` 是换池写库唯一路径, `signal_builder.py` 是 AGENTS.md 铁律 2 要求的 Rust 同源蓝本。
+  - 风险: 名字与事实不符, 谁按"冻结"清理就会切断生产换池链路。
+  - 范围: 仅改 `CLAUDE.md` / `AGENTS.md` / `quant/docs/SYSTEM_MANUAL.md` 措辞为"生产共享库 (含已退役的历史实盘引擎残留)"; 文件**原地不动** (signal_builder/strategy_config 还牵着 Rust 对账、参数哈希与体检 MD5 清单里的路径, 搬动收益仅是名字好看)。
+  - 顺带补齐: 把 24 个生产闭包文件列成表附在 SYSTEM_MANUAL, 作为后续搬迁依据。
+- [ ] `T-OPS-20` **测试基线环境隔离: `test_pyo3_acceleration.py` 不再依赖 `/mnt/d` SQLite**: `open`
+  - 现状: WSL `/mnt/d` (9p) 上 SQLite 读 `data/alpha_os.db` 必报 `disk I/O error` (同文件拷到 `/tmp` 后 301472 行正常读出, 已证实为文件系统限制而非代码问题)。该测试第 18 行刻意直读该路径, 导致 3 个用例恒 FAIL。
+  - 影响: code_check 的 TESTS 门禁基线常带红, 真问题会被淹掉。
+  - 范围: 改为从 `/tmp` 副本读取 (fixture 内 `shutil.copy`), 副本不可得则 `pytest.skip(reason=...)` 明确标记而非 FAIL; 顺带在 skip 原因里写清 WSL 9p 限制。
+  - 关联: DATA / RUST_PARITY / OPS_PARITY 门禁也读同一库, 同源问题; 若统一处理需评估是否给 code_check 加"库副本化"前处理。
+- [ ] `T-OPS-21` **面板护栏加"内容判据", 堵住换变量名的缺口** (几行, 下次动 `app.py` 顺手带): `open`
+  - 现状: T-FIX-17 的护栏按**变量名**黑名单拦 (`HL_AGENT_PRIVATE_KEY` / `API_SECRET` / ...)。换个不认识的名字就漏。
+  - 补法: 再加一条按**值形态**判断 —— 环境里任何变量的值若匹配 `^0x[0-9a-fA-F]{64}$` 或 `^[0-9a-fA-F]{64}$` (私钥典型形态), 不管变量叫什么一律拒绝启动。
+  - 验收: 测试注入 `SOME_RANDOM_NAME=0x<64 hex>` → 必须 SystemExit; 注入正常 URL/数字/短十六进制 → 不得误伤。
+- [ ] `T-OPS-22` **本地 `data/` 陈旧库镜像治理 (09-29 虚惊的根因)**: `open`
+  - 事实: 本地 `data/` 是云端陈旧快照, 却与真库同形同名。2026-09-30 曾据本地库得出"09-29 14:26 熔断停机 / 37.94% 回撤"的结论, 云端实证为**假象** —— 云端 equity 表全天 30 秒一行全为 785.76 无异常行, `peak_equity` 亦从未被改写。本地那条 `kill_switch_reason` / `stopped_at` 不对应云端任何事件。
+  - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
+  - 范围: ① 在本地库所在目录放 `README.mirror` 写明"陈旧快照, 禁止据此推断云端"; ② `healthcheck.py` 输出本地库 mtime 与云端差值; ③ 文档 (CLAUDE.md DB 矩阵) 标注本地副本仅作离线回测/投研用途。
+  - 顺带: 确认 `data/bus-ts.db` / `bank equinox` 等命名不明的库是否为残留, 是则归档。
+- [ ] `T-OPS-23` **搬迁前重算生产 import 闭包并核对清单自洽性**: `open` (T-OPS-18 的前置)
+  - 事实: 2026-09-30 的闭包分析结论正确 (生产 24 文件, trading/ 占 12), 但汇报时几处数字不自洽 (一处说闭包外 17、一处说退役 14、列名只有 12, 26=12+14 与 17 对不上)。
+  - 范围: 重算并列一张表, 每个文件标明 生产闭包 / 测试引用 / 脚本引用 / 孤立 四类之一, 总数核对无误; 搬迁以该表为唯一依据。
 - `T-FIX-15` **选股数据保鲜按生产池标的 fail-closed**: `open` / **低优先级、非阻断、非事故** (2026-09-29 云上检查发现，用户 09-30 定型口径，今日不写码)
   - 事实: 周二 `step15_refresh_data` 有 4 个非池内标的重试打满仍 429 (`BRENTOIL/CL/EBAY/JP225`)，被记成 no_data，整轮仍报 103 success / 0 fail 并照常完成选股写池；fail-closed 现按**整轮成功率**判定，未单独要求生产池内标的保鲜成功。当日池内 5 标的 K 线均新鲜至 16:00 UTC，无实际影响。
   - 风险 (潜在): 若 429 打中池内标的，该标的 1H bar 旧一小时仍会照常参与打分，并成为实盘信号输入，且无告警 —— 静默降级。
