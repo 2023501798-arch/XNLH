@@ -1670,6 +1670,26 @@ def api_pool():
 if __name__ == '__main__':
     if not os.environ.get('DASHBOARD_USER') or not os.environ.get('DASHBOARD_PASS'):
         raise SystemExit('Refusing to start dashboard without explicit credentials')
+    # 2026-09-30 运行时护栏: 面板是只读渲染进程, 绝不该持有任何交易凭钥。
+    # 代码层面已保证只 load .env.dashboard + Flask 隐式 load_dotenv 关掉, 但那是
+    # 静态证据; 这里在启动时直接检查 os.environ (含运行期 load_dotenv 写入的变量,
+    # /proc/<pid>/environ 看不到这部分), 出现私钥/token 名字就**拒绝启动**并大声失败,
+    # 而不是悄悄把凭据带进一个对全网开放的进程。
+    _FORBIDDEN_ENV = (
+        'HL_AGENT_PRIVATE_KEY',   # Agent 委托签名私钥 (可下单)
+        'HL_MASTER_SECRET',
+        'API_SECRET', 'BINANCE_API_SECRET', 'BINANCE_API_KEY', 'OKX_API_SECRET',
+        'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID',
+        'XNLH_TESTNET_KEY', 'XNLH_TESTNET_SECRET',
+    )
+    _found = [k for k in _FORBIDDEN_ENV if os.environ.get(k)]
+    if _found:
+        raise SystemExit(
+            'Refusing to start dashboard: trading credentials present in environment: '
+            + ', '.join(sorted(_found))
+            + ' — 面板只读渲染, 不得持有私钥/token。请检查 app.py 的 load_dotenv 调用'
+              '与 systemd unit 的 Environment/EnvironmentFile, 确认只加载 .env.dashboard。'
+        )
     # 2026-09-30: Flask 的 app.run() 内部会调 flask.cli.load_dotenv(), 默认读取
     # 当前工作目录的 .env (即 /opt/xnlh/.env, 含 HL_AGENT_PRIVATE_KEY)。这会绕过
     # app.py 只为面板加载 .env.dashboard 的设计, 把私钥重新读进面板进程内存。
