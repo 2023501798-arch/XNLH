@@ -33,10 +33,19 @@ import trading.factors  # 确保自动注册因子库
 app = Flask(__name__)
 
 # Load dotenv to read credentials
+# 2026-09-30 安全加固: 面板只读渲染, 绝不需要 Agent 私钥 / API secret / Telegram token。
+#   旧实现 load_dotenv('/opt/xnlh/.env') 会把 HL_AGENT_PRIVATE_KEY 等凭据加载进这个
+#   对全网开放 (0.0.0.0:5002) 的 Flask 进程内存。裸 Flask + 无访问日志, 一旦存在
+#   路径穿越/模板注入/调试端点类漏洞, 私钥即在可达范围且无迹可查。
+#   改为只加载面板专用 .env.dashboard (不含私钥), 并由 systemd InaccessiblePaths 兜底。
 from dotenv import load_dotenv
 cur_dir = os.path.dirname(os.path.abspath(__file__))
-load_dotenv(os.path.join(cur_dir, '..', '.env'))
-load_dotenv('/opt/xnlh/.env')  # Remote server fallback
+load_dotenv(os.path.join(cur_dir, '..', '.env.dashboard'))   # 面板专用 (无私钥)
+load_dotenv('/opt/xnlh/.env.dashboard')                       # 服务器同款
+# 本地开发如需非敏感变量, 显式用 DASHBOARD_ENV_FILE 指向, 不再隐式读主 .env
+_extra_env = os.environ.get('DASHBOARD_ENV_FILE')
+if _extra_env:
+    load_dotenv(_extra_env)
 
 @app.before_request
 def check_authentication():
@@ -1661,7 +1670,13 @@ def api_pool():
 if __name__ == '__main__':
     if not os.environ.get('DASHBOARD_USER') or not os.environ.get('DASHBOARD_PASS'):
         raise SystemExit('Refusing to start dashboard without explicit credentials')
+    # 2026-09-30: Flask 的 app.run() 内部会调 flask.cli.load_dotenv(), 默认读取
+    # 当前工作目录的 .env (即 /opt/xnlh/.env, 含 HL_AGENT_PRIVATE_KEY)。这会绕过
+    # app.py 只为面板加载 .env.dashboard 的设计, 把私钥重新读进面板进程内存。
+    # 用 Flask 官方参数 load_dotenv=False 关掉 (flask 3.1.3 已确认签名含该参数,
+    # inspect.signature(Flask.run) 验证过)。不 monkeypatch flask.cli.load_dotenv ——
+    # 那是改第三方库内部实现, 升级后可能静默失效。
     host = os.environ.get('DASHBOARD_HOST', '0.0.0.0')
     port = int(os.environ.get('DASHBOARD_PORT', 5002))
-    app.run(host=host, port=port, debug=False, threaded=True)
+    app.run(host=host, port=port, debug=False, load_dotenv=False, threaded=True)
 

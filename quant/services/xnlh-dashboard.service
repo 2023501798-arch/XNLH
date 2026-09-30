@@ -14,5 +14,15 @@ MemoryMax=512M
 StandardOutput=append:/opt/xnlh/data/logs/dashboard.log
 StandardError=append:/opt/xnlh/data/logs/dashboard.log
 
+# 2026-09-30 安全加固 (面板私钥暴露)
+# 面板是裸 Flask 且监听 0.0.0.0:5002, 只读渲染 DB。
+# 防护分两层:
+#   ① app.py 只 load_dotenv('/opt/xnlh/.env.dashboard'), 不读主 .env (无私钥);
+#   ② 主 .env 属主改为 root:root + 0600, admin 身份读不到, 路径穿越也拿不到内容。
+# 刻意**不用** InaccessiblePaths: Flask 自带 cli.load_dotenv() 在 app.run() 时读取 .env,
+# 屏蔽后它抛 PermissionError 直接让进程退出 (实测 status=1/FAILURE)。
+# 引擎 (xnlh-real.service) 也以 admin 运行, 需同步改为 root 属主 + 由 engine 自身
+# 提权读取路径 — 见 quant/docs/DECISIONS.md, 未确认前**不要**动主 .env 属主。
+
 [Install]
 WantedBy=multi-user.target
