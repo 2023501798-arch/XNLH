@@ -20,7 +20,7 @@ US_SESSION_OVERRIDE = {'EWY', 'EWJ'}
 # 占比 61.15% (14 日回看 55.77%), 距 60% 门槛极近 — 指纹一旦 None 信号窗即
 # 静默翻美股, 与 is_eod/东证假日割裂。显式收录用结构性保证替代"恰好落对"。
 # TSE 与 KRX 交易窗同为 UTC 0..6, 收益口径与修复前一致。
-JP_STOCK_CODES = {'KIOXIA', 'SOFTBANK'}
+JP_STOCK_CODES = {'KIOXIA', 'SOFTBANK', 'IBIDEN'}
 
 
 # 纯 Crypto 标的集合 (24/7 全天候交易，无 EOD 强制平仓)

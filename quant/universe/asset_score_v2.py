@@ -234,6 +234,115 @@ def _lookup_vol_pct(vol_percentile_map: dict, symbol: str):
     return None
 
 
+def build_vol_percentile_map(eval_date: str = None, conn=None) -> dict:
+    """构建 24H 成交额百分位映射表 (用于流动性门禁)。
+
+    fail-closed: 门禁无法计算 = 宁可不选股, 不带病放行。
+    主源 alpha_os.db + 兜底 stock_perp.db, 双双失败则抛出 RuntimeError。
+    返回包含各名字变体 (XYZ- 全名/裸名/USDT) 及别名 (base_asset) 的百分位字典。
+    """
+    if eval_date is None:
+        eval_date = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+    import pandas as pd
+    df_vol = None
+    errors = []
+    try:
+        from quant.config.paths import get_db_path
+        alpha_db = get_db_path('alpha_os.db')
+        ed_str = f"{eval_date} 23:59:59"
+        conn_alpha = sqlite3.connect(alpha_db)
+        df_vol = pd.read_sql("""
+            SELECT symbol, sum(close * volume) as vol_24h
+            FROM (
+                SELECT symbol, close, volume,
+                       row_number() over (partition by symbol order by ts desc) as rn
+                FROM ohlcv_1h
+                WHERE ts <= ?
+            )
+            WHERE rn <= 24
+            GROUP BY symbol
+        """, conn_alpha, params=(ed_str,))
+        conn_alpha.close()
+    except Exception as e1:
+        errors.append(f'alpha_os: {type(e1).__name__}: {str(e1)[:120]}')
+        df_vol = None
+
+    if df_vol is None or df_vol.empty:
+        try:
+            conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
+            cursor_sp = conn_sp.cursor()
+            sp_tables = [r[0] for r in cursor_sp.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
+            if 'ohlcv_1h' in sp_tables:
+                ed_str = f"{eval_date} 23:59:59"
+                df_vol = pd.read_sql("""
+                    SELECT symbol, sum(close * volume) as vol_24h
+                    FROM (
+                        SELECT symbol, close, volume,
+                               row_number() over (partition by symbol order by ts desc) as rn
+                        FROM ohlcv_1h
+                        WHERE ts <= ?
+                    )
+                    WHERE rn <= 24
+                    GROUP BY symbol
+                """, conn_sp, params=(ed_str,))
+            elif 'ohlcv' in sp_tables:
+                ed_dt = pd.to_datetime(eval_date, utc=True)
+                eval_ts_ms = int(ed_dt.timestamp() * 1000)
+                df_vol = pd.read_sql("""
+                    SELECT symbol, sum(close * volume) as vol_24h
+                    FROM (
+                        SELECT symbol, close, volume,
+                               row_number() over (partition by symbol order by ts desc) as rn
+                        FROM ohlcv
+                        WHERE interval='1h' AND ts <= ?
+                    )
+                    WHERE rn <= 24
+                    GROUP BY symbol
+                """, conn_sp, params=(eval_ts_ms,))
+            conn_sp.close()
+        except Exception as e2:
+            errors.append(f'hyperliquid_1h: {type(e2).__name__}: {str(e2)[:120]}')
+            df_vol = None
+
+    if df_vol is None or df_vol.empty:
+        _msg = (f'[volume-gate] 24H 成交额查询双源失败, 流动性门禁不可用 — '
+                f'中止选股 (fail-closed): {"; ".join(errors) or "两源均返回空"}')
+        print(f'CRITICAL: {_msg}')
+        try:
+            from trading.alert import TelegramAlert
+            TelegramAlert().error(_msg)
+        except Exception:
+            pass
+        raise RuntimeError(_msg)
+
+    vol_percentile_map = {}
+    if not df_vol.empty:
+        v_vals = sorted([(r['symbol'], float(r['vol_24h'])) for _, r in df_vol.iterrows()],
+                        key=lambda x: x[1])
+        n_vol = len(v_vals)
+        if n_vol > 1:
+            for idx, (sym, val) in enumerate(v_vals):
+                pct = idx / (n_vol - 1) * 100.0
+                for key in _vol_key_variants(sym):
+                    vol_percentile_map[key] = pct
+
+    # 别名补注册
+    close_conn = False
+    if conn is None:
+        conn = sqlite3.connect(_DB_PATH)
+        close_conn = True
+    try:
+        alias_rows = conn.execute('SELECT symbol, base_asset FROM symbols').fetchall()
+        _extend_vol_map_with_aliases(vol_percentile_map, alias_rows)
+    except Exception:
+        pass
+    finally:
+        if close_conn:
+            conn.close()
+
+    return vol_percentile_map
+
+
 def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
                          vol_percentile_map: dict = None) -> dict:
     """检查近期健康度与流动性门禁: PASS / FAIL
@@ -328,7 +437,9 @@ def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,
     min_vol_pctile = thresholds.get('min_volume_percentile', 0.0)
     if min_vol_pctile > 0:
         sym_vol_pct = _lookup_vol_pct(vol_percentile_map, symbol)
-        if sym_vol_pct is not None and sym_vol_pct < min_vol_pctile:
+        if sym_vol_pct is None:
+            reasons.append("vol_pctile=None (无法获取成交额数据，拒绝准入)")
+        elif sym_vol_pct < min_vol_pctile:
             reasons.append(f"vol_pctile={sym_vol_pct:.1f}<{min_vol_pctile} (流动性不足)")
 
     passed = len(reasons) == 0
@@ -458,103 +569,12 @@ def compute_asset_scores(eval_date: str,
                     atr_percentile_map[sym] = idx / (n_atr - 1) * 100.0
 
         # ===== 计算 24H 成交额百分位映射 (用于流动性门禁) =====
-        # fail-closed (2026-09-01): 门禁无法计算 = 宁可不选股, 不带病放行。
-        # 旧版 except:pass 静默吞错 → 门禁空转 (SOXL/AAOI 类标的无差别放行),
-        # 现改为 alpha_os 主源 + stock_perp 兜底, 双双失败则告警并中止选股。
         if vol_percentile_map is None:
-            vol_percentile_map = {}
             min_vol_pctile = cfg.get('recent_health', {}).get('min_volume_percentile', 0.0)
             if min_vol_pctile > 0:
-                import pandas as pd
-                df_vol = None
-                errors = []
-                try:
-                    from quant.config.paths import get_db_path
-                    alpha_db = get_db_path('alpha_os.db')
-                    ed_str = f"{eval_date} 23:59:59"
-                    conn_alpha = sqlite3.connect(alpha_db)
-                    df_vol = pd.read_sql("""
-                        SELECT symbol, sum(close * volume) as vol_24h
-                        FROM (
-                            SELECT symbol, close, volume,
-                                   row_number() over (partition by symbol order by ts desc) as rn
-                            FROM ohlcv_1h
-                            WHERE ts <= ?
-                        )
-                        WHERE rn <= 24
-                        GROUP BY symbol
-                    """, conn_alpha, params=(ed_str,))
-                    conn_alpha.close()
-                except Exception as e1:
-                    errors.append(f'alpha_os: {type(e1).__name__}: {str(e1)[:120]}')
-                    df_vol = None
-                if df_vol is None or df_vol.empty:
-                    try:
-                        conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
-                        cursor_sp = conn_sp.cursor()
-                        sp_tables = [r[0] for r in cursor_sp.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
-                        if 'ohlcv_1h' in sp_tables:
-                            ed_str = f"{eval_date} 23:59:59"
-                            df_vol = pd.read_sql("""
-                                SELECT symbol, sum(close * volume) as vol_24h
-                                FROM (
-                                    SELECT symbol, close, volume,
-                                           row_number() over (partition by symbol order by ts desc) as rn
-                                    FROM ohlcv_1h
-                                    WHERE ts <= ?
-                                )
-                                WHERE rn <= 24
-                                GROUP BY symbol
-                            """, conn_sp, params=(ed_str,))
-                        elif 'ohlcv' in sp_tables:
-                            ed_dt = pd.to_datetime(eval_date, utc=True)
-                            eval_ts_ms = int(ed_dt.timestamp() * 1000)
-                            df_vol = pd.read_sql("""
-                                SELECT symbol, sum(close * volume) as vol_24h
-                                FROM (
-                                    SELECT symbol, close, volume,
-                                           row_number() over (partition by symbol order by ts desc) as rn
-                                    FROM ohlcv
-                                    WHERE interval='1h' AND ts <= ?
-                                )
-                                WHERE rn <= 24
-                                GROUP BY symbol
-                            """, conn_sp, params=(eval_ts_ms,))
-                        conn_sp.close()
-                    except Exception as e2:
-                        errors.append(f'hyperliquid_1h: {type(e2).__name__}: {str(e2)[:120]}')
-                        df_vol = None
-                if df_vol is None or df_vol.empty:
-                    _msg = (f'[volume-gate] 24H 成交额查询双源失败, 流动性门禁不可用 — '
-                            f'中止选股 (fail-closed): {"; ".join(errors) or "两源均返回空"}')
-                    print(f'CRITICAL: {_msg}')
-                    try:
-                        from trading.alert import TelegramAlert
-                        TelegramAlert().error(_msg)
-                    except Exception:
-                        pass
-                    raise RuntimeError(_msg)
-                if not df_vol.empty:
-                    v_vals = sorted([(r['symbol'], float(r['vol_24h'])) for _, r in df_vol.iterrows()],
-                                    key=lambda x: x[1])
-                    n_vol = len(v_vals)
-                    if n_vol > 1:
-                        for idx, (sym, val) in enumerate(v_vals):
-                            pct = idx / (n_vol - 1) * 100.0
-                            # 2026-09-29: 注册全部名字变体 (XYZ- 全名/裸名/USDT),
-                            # 否则宇宙名与库名不一致时门禁静默失效
-                            for key in _vol_key_variants(sym):
-                                vol_percentile_map[key] = pct
-
-                # 2026-09-29 第二层: HL 短代码别名 (XYZ-SKHX -> SKHYNIX) —
-                # symbols.base_asset 是库侧名字, 把百分位补注册到宇宙侧名字,
-                # 否则这批符号门禁被静默跳过 (实测 17/119 个, 含 SMSN/SKHX)。
-                try:
-                    alias_rows = conn.execute(
-                        'SELECT symbol, base_asset FROM symbols').fetchall()
-                except Exception:
-                    alias_rows = []
-                _extend_vol_map_with_aliases(vol_percentile_map, alias_rows)
+                vol_percentile_map = build_vol_percentile_map(eval_date=eval_date, conn=conn)
+            else:
+                vol_percentile_map = {}
 
         # ===== Step 4: Recent Health & Liquidity 淘汰 =====
         survivors = []

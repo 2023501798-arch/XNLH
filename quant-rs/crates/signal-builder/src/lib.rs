@@ -47,7 +47,8 @@ pub const JP_STOCK_CODES: &[&str] = &[
     // KIOXIA 进生产池时静态表未收录, classify_session 落 Default=Us,
     // 引擎 is_eod/休市按美景区间执行 (东京正盘强平/东京深夜放行, 完全反置)。
     // SOFTBANK (软银集团 9984.TO) 同源补录; 成交量指纹实测 80.2% 集中于 UTC 0-6 窗口。
-    "KIOXIA", "SOFTBANK",
+    // IBIDEN (揖斐电 4062.T) 生产池候选标的, 补录以防 fall-through 到 US。
+    "KIOXIA", "SOFTBANK", "IBIDEN",
 ];
 
 pub fn classify_session(sym: &str) -> SessionType {
@@ -433,6 +434,8 @@ mod tests {
         assert_eq!(classify_session("KIOXIA"), SessionType::Jp);
         assert_eq!(classify_session("XYZ-KIOXIA"), SessionType::Jp);
         assert_eq!(classify_session("SOFTBANK"), SessionType::Jp);
+        assert_eq!(classify_session("IBIDEN"), SessionType::Jp);
+        assert_eq!(classify_session("XYZ-IBIDEN"), SessionType::Jp);
         assert_eq!(classify_session("XYZ-SNDK"), SessionType::Us);
     }
 

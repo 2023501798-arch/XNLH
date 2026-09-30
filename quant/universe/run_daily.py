@@ -120,6 +120,43 @@ def step15_refresh_data():
         print(f'  WARNING: exchangeInfo 获取失败, 本次无退市豁免: {e}')
     n, failed = refresh_stock_perp(listed=listed)
     print(f'  新增 {n} 根 1H K线, 拉取失败标的 {len(failed)}')
+
+    # T-FIX-15 (fail-closed): 检查生产池标的拉新状态。
+    # 若当前 PRODUCTION 或 trading_log.db pool_symbols 中有标的拉新失败，严禁带病计算，中止选股。
+    if failed:
+        from .db import get_symbols_by_state
+        from quant.hl.symbols import get_symbol_resolver
+        resolver = get_symbol_resolver()
+        prod_symbols = {s['symbol'] for s in get_symbols_by_state('PRODUCTION')}
+        try:
+            from trading.db import get_connection
+            with get_connection('trading_log.db') as t_conn:
+                rows = t_conn.execute("SELECT symbol FROM pool_symbols").fetchall()
+                prod_symbols.update(r[0] for r in rows)
+        except Exception:
+            pass
+
+        norm_prod = set()
+        for s in prod_symbols:
+            norm_prod.add(s)
+            norm_prod.add(resolver.to_hl_symbol(s))
+            norm_prod.add(resolver.from_hl_symbol(s))
+            norm_prod.add(s.replace('XYZ-', '').replace('USDT', ''))
+
+        failed_pool = [sym for sym, err in failed if sym in norm_prod or resolver.from_hl_symbol(sym) in norm_prod]
+        if failed_pool:
+            msg = (f"[T-FIX-15] 生产池关键标的拉新失败: {failed_pool} — "
+                   f"中止选股 (fail-closed, 拒绝带病计算)")
+            print(f"CRITICAL: {msg}")
+            try:
+                from trading.alert import TelegramAlert
+                TelegramAlert().error(msg)
+            except Exception:
+                pass
+            raise RuntimeError(msg)
+        else:
+            print(f"  WARNING: 非生产池标的拉取失败 ({len(failed)} 个): {[f[0] for f in failed[:5]]}...")
+
     assert_fresh(listed=listed)
     print('  新鲜度断言通过: 全部在市标的 1H ≤36h')
 

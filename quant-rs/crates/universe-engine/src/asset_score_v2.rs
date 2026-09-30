@@ -520,6 +520,8 @@ pub fn check_recent_health(
                         sym_vol_pct, th.min_volume_percentile
                     ));
                 }
+            } else {
+                reasons.push("vol_pctile=None (无法获取成交额数据，拒绝准入)".to_string());
             }
         }
     }
@@ -896,5 +898,27 @@ mod tests {
         ok.insert("NCLD".to_string(), 70.0);
         let r2 = check_recent_health(&conn, "XYZ-NCLD", "2026-09-29", &cfg, Some(&ok)).unwrap();
         assert!(r2.passed, "高百分位不应被流动性门禁拦: {}", r2.reason);
+    }
+
+    #[test]
+    fn test_recent_health_volume_gate_fails_when_symbol_missing() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch(
+            "CREATE TABLE rolling_eval (
+                symbol TEXT, eval_date TEXT, window TEXT, expectancy REAL, pf REAL, trades INTEGER
+            );",
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO rolling_eval VALUES ('XYZ-NCLD', '2026-09-25', '30D', 0.014, 1.5, 20)",
+            [],
+        )
+        .unwrap();
+        let cfg = AssetScoreV2Config::default();
+        let mut map = HashMap::new();
+        map.insert("OTHERCO".to_string(), 80.0);
+        let r = check_recent_health(&conn, "XYZ-NCLD", "2026-09-29", &cfg, Some(&map)).unwrap();
+        assert!(!r.passed, "无成交额数据的标的必须拒入 (fail-closed)");
+        assert!(r.reason.contains("无法获取成交额数据"));
     }
 }

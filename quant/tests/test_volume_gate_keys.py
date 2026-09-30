@@ -93,9 +93,10 @@ def test_extend_vol_map_with_aliases():
     assert 'XYZ-BAD' not in m  # base_asset 为空不动
 
 
-def test_missing_symbol_in_map_is_skipped():
-    """映射表无此符号 (新上市无数据) 时保持跳过, 不误杀"""
+def test_missing_symbol_in_map_is_failed():
+    """映射表无此符号 (无成交额数据) 时必须拒入 (fail-closed, 宁缺毋滥)"""
     conn = _gate_db()
     r = _check_recent_health('XYZ-NCLD', '2026-09-29', conn, _cfg(), {'OTHERCO': 14.0})
-    assert r['pass'] is True
+    assert r['pass'] is False
+    assert '无法获取成交额数据' in r['reason']
 
