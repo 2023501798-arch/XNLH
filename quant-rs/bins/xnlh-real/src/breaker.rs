@@ -61,7 +61,13 @@ pub const ZERO_EQUITY_CONFIRM_CYCLES: u32 = 3;
 /// 为什么需要退避: 重试挂在 `check_and_update` 入口, 而写库与下单/止损在同一
 /// 线程。DB 长时间被占时若无退避, 每个 30 秒周期都会白等一次 busy_timeout (3s)
 /// —— 风控循环被持续拖慢, 且重复尝试几乎不可能成功。
-pub const PERSIST_RETRY_MIN_GAP: Duration = Duration::hours(1);
+///
+/// 为什么是 45 秒而不是 1 小时: 退避只用于避免"持续性故障下反复无谓重试",
+/// 不能长到把想堵的缺口又打开 —— trip 落库因一次短暂锁失败后, 若整整一小时
+/// 才重试, 这一小时内引擎重启照样丢熔断闩锁。45 秒 > 一个 30 秒周期 (确保
+/// 不会连续两周期都撞锁), 又远小于"重启窗口"的量级。
+/// (原先设成 1 小时是误与告警限频同值, 已修正。)
+pub const PERSIST_RETRY_MIN_GAP: Duration = Duration::seconds(45);
 
 impl BreakerMonitor {
     /// 从 `shadow_state` 恢复风控基准; 无持久化值时以 `current_equity` 起算。
@@ -554,11 +560,13 @@ impl BreakerMonitor {
     ///
     /// 内存状态为准, 这里只补 DB 副本。成功则清标记。
     ///
-    /// **退避**: 失败后至少间隔 `PERSIST_RETRY_MIN_GAP` 才再试。否则 DB 长时间
-    /// 被占时, 每个 30 秒周期都会白等一次 busy_timeout (3s) —— 而写库与下单/
-    /// 止损在同一线程, 等于把风控循环持续拖慢, 且几乎不可能成功。
-    /// 1 小时的依据: 与告警限频同量级, 既不会让 DB 短暂抖动后迟迟不补,
-    /// 也不会在持续性故障时反复无谓重试。
+    /// **退避**: 失败后至少间隔 `PERSIST_RETRY_MIN_GAP` (45 秒) 才再试。否则 DB
+    /// 长时间被占时, 每个 30 秒周期都会白等一次 busy_timeout (3s) —— 而写库与
+    /// 下单/止损在同一线程, 等于把风控循环持续拖慢, 且几乎不可能成功。
+    ///
+    /// **首次重试不延迟**: `last_persist_attempt` 只在本函数内记录, 原始失败
+    /// 写入 (`trip` / peak / 冷却路径) 不记它。因此第一次失败后的第一次重试
+    /// 就发生在下一个 `check_and_update` 周期, 之后才开始受退避约束。
     pub fn retry_pending_persist(&mut self, conn: &Connection) {
         if !self.pending_persist {
             return;
@@ -834,8 +842,12 @@ mod tests {
 
     /// T-DB-01: 重试必须有退避 —— 否则 DB 长时间被占时, 每个 30 秒周期都会
     /// 白等一次 busy_timeout, 把同线程的下单/止损一起拖慢。
+    ///
+    /// 同时验证"**首次重试不延迟**": `last_persist_attempt` 只在
+    /// `retry_pending_persist` 内记录, 原始失败写入不记它, 所以第一次失败后的
+    /// 第一次重试就在下一周期进行 (不被退避推迟)。
     #[test]
-    fn test_persist_retry_has_backoff() {
+    fn test_persist_retry_has_backoff_and_first_retry_is_immediate() {
         let dir = std::env::temp_dir().join("xnlh_backoff_test");
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
@@ -861,10 +873,17 @@ mod tests {
         m.trip(&conn, "x".to_string(), Utc::now());
         assert!(m.pending_persist);
 
-        // 第一次重试: 必须真正尝试 (失败)
+        // ★ 首次重试不得被推迟: 原始失败写入不记 attempt 时间
+        assert!(
+            m.last_persist_attempt.is_none(),
+            "原始失败写入不得记录重试时间 — 否则第一次重试也会被退避推迟"
+        );
         m.retry_pending_persist(&conn);
         assert!(m.pending_persist, "锁仍被占, 应保持待持久化");
-        assert!(m.last_persist_attempt.is_some(), "必须记录尝试时间");
+        assert!(
+            m.last_persist_attempt.is_some(),
+            "第一次重试必须真正发生 (记录 attempt 时间)"
+        );
 
         // 退避窗口内的第二次: 必须直接跳过 (不再触碰 DB)
         let before = m.last_persist_attempt;
