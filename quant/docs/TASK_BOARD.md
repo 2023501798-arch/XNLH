@@ -87,15 +87,16 @@ related:
   - 信号层未受影响: 因子侧走成交量指纹判 KR 时辰, 与 JP 窗口重合, 双端信号口径不变。
   - **部署收口**: Rust 会话分类修复随 2026-09-29 12:35~13:00 UTC `deploy_rust_binary.py` 批次上线 (当时 `xnlh-real` SHA 前缀 `1e4d8c6d`)，服务验收 active；后续信号窗口风险由 T-FIX-13 以独立批次补齐。
   - EU 分支仍借美股表 (宇宙内无欧股标的, 维持原状)。
-- `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过)
-- `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发)
-- `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化)
-- `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**: `done` (cargo fmt 0 diff, cargo clippy -D warnings 0 error, workspace 单测全绿)
+- `T-FIX-05` **持仓视图降级时禁止外部平仓误判**: `done` (evaluate_exits_and_risk 与对账均加降级拦截，合并持仓视图，单测通过) — 完整条目见下方 `T-FIX-05`
+- `T-FIX-06` **入场下单模糊结果按 cloid 闭环**: `done` (K线稳定 trade_id/cloid、pending 锁超时自愈、未知网络超时保留锁拦截重发) — 完整条目见下方 `T-FIX-06`
+- `T-FIX-07` **外部平仓账务写入幂等化**: `done` (确定性 trade_id、唯一索引约束、insert_or_ignore 与 SQLite 事务原子化) — 完整条目见下方 `T-FIX-07`
+- `T-FIX-08` **恢复 Rust workspace 格式与 Clippy 硬门禁**: `done` (cargo fmt 0 diff, cargo clippy -D warnings 0 error, workspace 单测全绿) — 完整条目见下方 `T-FIX-08`
 - `T-FIX-09` **生产部署二进制留底与秒级 Rust 回退**: `done` (deploy_rust_binary.py 废除切回 Python 危险逻辑，自动备份 .bak-<sha>，支持 --rollback [sha])
 - `T-FIX-10` **HTTP 429 错误保真与退避阶梯优化**: `done` (hl-client post_with_retry 消除 Unknown HTTP error 吞没，退避阶梯 200/600/1500ms)
 - `T-FIX-11` **选股运维写生产池护栏与估值透明度**: `done` (xnlh-ops rotate 增 --allow-deprecated-algo 守卫，reconcile 标显式 estimated)
-- `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `done` (实现 xnlh-ctl compare，只读调度纯 Rust backtest-cli 毫秒级单射对账，单测与实盘 100% 吻合闭环)
+- `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `done` (实现 xnlh-ctl compare，只读调度纯 Rust backtest-cli 毫秒级单射对账，单测与实盘 100% 吻合闭环) — 完整闭环记录见 `T-OPS-12G`
 - `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `blocked_pending_T-OPS-07` (决策层同源已双轨对账确认；收尾三件套 2026-09-29 补齐，见 DEC-20260929-03 与 [ROTATE_TAKEOVER_PARITY_20260929.md](ROTATE_TAKEOVER_PARITY_20260929.md)；**切换前置 = T-OPS-07 逐标的七态状态机移植完成并复测**)
+  > ⚠ **ID 澄清 (T-DOC-03, 2026-10-02)**: 本条的 `T-OPS-06`/`T-OPS-07` 指**选股轮换接管与七态状态机**这一语义链 (见 `DECISIONS.md` DEC-20260929-03 / `ROTATE_TAKEOVER_PARITY_20260929.md` / `AGENTS.md` §4 规则6)。09-23 轮次中两条同名 Go 条目已相应改编号为 **`T-OPS-06G`** / **`T-OPS-07G`**，避免与上述语义混淆后误判"阻断项已完成"而提前切 cron。
 - `T-OPS-07` **逐标的七态状态机移植到 Rust (`evaluate_transitions` 同源)**: `open` (2026-09-29 双轨对账发现，阻断 T-OPS-06 cron 切换)
   - 缺口事实: Python `registry.evaluate_transitions` 的逐标的转换 (UNSEEN→QUALIFIED 720 根 1H bar 门槛 / QUALIFIED→SHADOW 分数连续 2 次 ≥50 / SHADOW→PRODUCTION 连续 3 次 ≥65 且无重大 decay / PRODUCTION→DECAY 连续 2 次 <45 且 30D+60D PF 双恶化 / DECAY→QUARANTINE 连续 3 次 / QUARANTINE→QUALIFIED 连续 2 次 ≥55) 在 Rust `registry.rs` 一行未实现；对账实测 Python 额外产出 META/QCOM QUALIFIED→SHADOW 两条而 Rust 无。
   - 风险: 此刻切 cron，新标的永停 UNSEEN 无法晋级、劣化标的不进 DECAY/QUARANTINE，"入选快/出选慢"防线只剩 Top5 搅动。
@@ -158,7 +159,7 @@ related:
   - **事故根因**: 多会话共用同一工作树。为避免复发: (a) 部署清单新增硬前置 `git diff <部署提交> -- 相关文件` 必须为空, 汇报附关键常量的 `git show` 结果; (b) 并行会话改用独立 `git worktree`; (c) `382f135` 的错误陈述未改历史, 由后续提交与本条目更正。
   - **复审修正 (用户 2026-10-01, 已改)**: 重试退避初版误设 1 小时 (与告警限频同值) → 改为 45 秒; 1 小时会让"trip 落库短暂失败后的一小时内重启照样丢熔断闩锁", 正是要堵的缺口。同时补测试钉住"首次重试不延迟": `last_persist_attempt` 只在 `retry_pending_persist` 内记录, 原始失败写入不记它。
   - **移交**: ① `xnlh-ops` 剩余约 20 处裸连接**未改** (多只读/低频, 待 T-OPS-24 完成后同批); ② 3 秒只是缓冲非保证 —— Python 周二事务若 >3 秒, `equity`/`capital`/`position_snapshots` 仍会失败 (已加日志但**无重试, 会丢点**); **2026-10-06 选股后必须查一次日志里的 `[T-DB-01]` 行**, 直接判断 3 秒够不够。
-- [ ] `T-DOC-03` **任务面板 ID 撞名: 架构速览区与正文/归档区语义相反, 误判可致换池风险失控**: `open`
+- [x] `T-DOC-03` **任务面板 ID 撞名: 架构速览区与正文/归档区语义相反, 误判可致换池风险失控**: `done` (2026-10-02 由 omp 解撞, commit 见 PR)
   - 事实: `TASK_BOARD.md` 有两套并存的 ID 命名空间。line 80-99 / 176 的「架构边界速览」用**裸 ID 行**速记, 与下方正文顶格条目、以及下沉归档后的条目**大面积语义冲突**:
     - `T-OPS-06`: 速览 = "资产池 14 天轮换接管, `blocked_pending_T-OPS-07`" (未切换); 09-23 轮次条目 = "Go 基础底座实装" `done`
     - `T-OPS-07`: 速览 = "逐标的七态状态机移植, `open`, **阻断 T-OPS-06 cron 切换**"; 09-23 轮次条目 = "Go 工程护栏" `done`
@@ -249,7 +250,7 @@ related:
     - `trades [--limit N]`: 最近平仓成交对账表与胜率指标汇总（实测 33ms）。
   - 验收与回滚: 已通过独立复验，`deploy.py --dry-run` 0 断链，现货兜底逐比特吻合。
 
-- [x] `T-OPS-07` **Go 模块工程护栏、轻契约与顶层门禁接入 (已交付 / 2026-09-23 验毕)**
+- [x] `T-OPS-07G` **Go 模块工程护栏、轻契约与顶层门禁接入 (已交付 / 2026-09-23 验毕)**
   - owner: quant-team | status: done (2026-09-23)
   - 交付物:
     1. `quant/scripts/code_check.py` 接入第 12 道门禁 `GO`（`go vet` + `go test` + `GOTOOLCHAIN=local go build`，实测 12/12 PASS）；
@@ -303,7 +304,7 @@ related:
     5. **实测闭环**: 本地端口实测 HTML 挂载 200 OK、`/api/equity`、`/api/trade_stats`、`/api/system_status` 核心数据精准响应。
   - 验收证据: 单元测试 4 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
-- [x] `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full`) (100% 同源闭环 / DEC-20260925-02)**
+- [x] `T-OPS-06G` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full`) (100% 同源闭环 / DEC-20260925-02)**
   - owner: quant-team | status: ready_for_cutover (2026-09-25)
   - 闭环事实: 2026-09-20 起经由提交 `bc5e542`、`28712d1`、`85e2683`、`10b18c5`，Rust 选股引擎已完整实现 AssetScore v2 与七态慢速状态机，5 步全量数据管线打通；2026-09-25 实盘核验 Python vs Rust Top 5 标的、排名与换防动作 100% 逐字吻合，DEC-20260925-02 批准由纯 Rust `xnlh-ops rotate --full --write` 于下周二（2026-09-29 12:15 UTC）接管生产换池。
 
@@ -344,7 +345,7 @@ related:
     4. **实测完整闭环**: 实测 `trip --confirm --reason 'ops_verification_probe'` 写入云端落库，紧跟 `status` 验证断路器精准变为 `[TRIPPED (已熔断)]`（触发时间与原因吻合）；随后实测 `untrip --confirm` 成功复位云端状态为 `[NORMAL (正常运行)]`。
   - 验收证据: 单元测试 3 项全通过，顶层门禁 `code_check.py` 12/12 PASS。
 
-- [x] `T-OPS-12` **实盘 vs 回测孪生逐笔同源对账闭环 (闭环 G2 缺口) (已交付 / 2026-09-26 验毕)**
+- [x] `T-OPS-12G` **实盘 vs 回测孪生逐笔同源对账闭环 (闭环 G2 缺口) (已交付 / 2026-09-26 验毕)**
   - owner: quant-team | status: done (2026-09-26)
   - 交付物: `quant-go/pkg/ops/compare.go` 与 `xnlh-ctl compare` 子命令。
   - 核心防护与实测:
