@@ -308,3 +308,21 @@ func TestServe_NewEndpointsData(t *testing.T) {
 	}
 }
 
+func TestServe_HostSecurityGuard(t *testing.T) {
+	dbPath, _, _ := createTestDB(t)
+	cfg := &config.Config{TradingDBPath: dbPath}
+
+	os.Unsetenv("DASHBOARD_USER")
+	os.Unsetenv("DASHBOARD_PASS")
+
+	// 1. 公网/非回环地址且未配置密码 -> 必须安全拦截 (fail-closed)
+	err := RunServer(cfg, ServerOptions{
+		Host:   "0.0.0.0",
+		Port:   18080,
+		NoAuth: false,
+	})
+	if err == nil || !strings.Contains(err.Error(), "安全拦截") {
+		t.Errorf("期望安全拦截公网无密监听, 得到 err=%v", err)
+	}
+}
+

@@ -238,7 +238,9 @@ func printUsage(w io.Writer) {
     show              查看当前生效配置 (敏感信息自动脱敏)
     check             检查配置文件、数据库与私钥连通性
   serve               启动单文件轻量无依赖监控面板 (替代 Python Flask app.py)
+    --host <HOST>     监听地址 (默认 127.0.0.1 安全回环)
     --port <PORT>     监听端口 (默认 8080)
+    --no-auth         禁用 Basic Auth 登录认证 (仅限内网/回环)
   version             查看版本信息
   help                查看帮助信息`)
 }
@@ -646,6 +648,7 @@ func runDiffCmd(args []string, cfg *config.Config, p *output.Printer) int {
 func runServeCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
 	fs.SetOutput(p.Stderr())
+	host := fs.String("host", "127.0.0.1", "面板 HTTP 监听地址 (默认 127.0.0.1 安全回环)")
 	port := fs.Int("port", 8080, "面板 HTTP 监听端口")
 	noAuth := fs.Bool("no-auth", false, "禁用 Basic Auth 登录认证")
 	if err := fs.Parse(args); err != nil {
@@ -667,6 +670,7 @@ func runServeCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	}
 
 	opts := serve.ServerOptions{
+		Host:   *host,
 		Port:   *port,
 		NoAuth: *noAuth,
 	}

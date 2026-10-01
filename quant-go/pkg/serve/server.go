@@ -19,6 +19,7 @@ import (
 
 // ServerOptions HTTP 面板服务器选项
 type ServerOptions struct {
+	Host              string
 	Port              int
 	NoAuth            bool
 	ExternalStaticDir string
@@ -88,15 +89,28 @@ func BuildHandler(cfg *config.Config, opts ServerOptions) http.Handler {
 	return handler
 }
 
-// RunServer 启动 HTTP 监控面板服务 (T-OPS-05)
+// RunServer 启动 HTTP 监控面板服务 (T-OPS-05 & T-OPS-25)
 func RunServer(cfg *config.Config, opts ServerOptions) error {
+	if opts.Host == "" {
+		opts.Host = "127.0.0.1"
+	}
 	if opts.Port <= 0 {
 		opts.Port = 8080
 	}
 
+	// 安全硬门禁: 严格限制公网暴露 (T-OPS-25)
+	// 若监听在非本地回环地址 (非 127.0.0.1 / localhost / ::1), 必须配置 DASHBOARD_USER 和 DASHBOARD_PASS,
+	// 否则拒绝启动 (fail-closed)，除非显式传入 --no-auth 声明已知风险
+	isLoopback := opts.Host == "127.0.0.1" || opts.Host == "localhost" || opts.Host == "::1"
+	expectedUser := os.Getenv("DASHBOARD_USER")
+	expectedPass := os.Getenv("DASHBOARD_PASS")
+	if !isLoopback && !opts.NoAuth && (expectedUser == "" || expectedPass == "") {
+		return fmt.Errorf("安全拦截: 非本地回环监听 (%s) 必须配置 DASHBOARD_USER 和 DASHBOARD_PASS 环境变量，或显式传入 --no-auth 确认风险", opts.Host)
+	}
+
 	handler := BuildHandler(cfg, opts)
 
-	addr := fmt.Sprintf("0.0.0.0:%d", opts.Port)
+	addr := fmt.Sprintf("%s:%d", opts.Host, opts.Port)
 	server := &http.Server{
 		Addr:         addr,
 		Handler:      handler,
@@ -109,16 +123,15 @@ func RunServer(cfg *config.Config, opts ServerOptions) error {
 	fmt.Println("======================================================================")
 	fmt.Println("  XNLH 统一极速轻量监控面板 (xnlh-ctl serve)")
 	fmt.Println("======================================================================")
-	fmt.Printf("  监听地址:       http://127.0.0.1:%d\n", opts.Port)
+	fmt.Printf("  监听地址:       http://%s:%d\n", opts.Host, opts.Port)
 	fmt.Printf("  数据源:         %s\n", cfg.TradingDBPath)
 	if opts.NoAuth {
 		fmt.Printf("  鉴权状态:       \033[33m[DISABLED (--no-auth)]\033[0m\n")
 	} else {
-		expectedUser := os.Getenv("DASHBOARD_USER")
 		if expectedUser != "" {
 			fmt.Printf("  鉴权状态:       \033[32m[BASIC AUTH ENABLED (User: %s)]\033[0m\n", expectedUser)
 		} else {
-			fmt.Printf("  鉴权状态:       \033[36m[OPEN (未设置 DASHBOARD_USER 环境变量)]\033[0m\n")
+			fmt.Printf("  鉴权状态:       \033[36m[OPEN (本地回环免密; 未设置 DASHBOARD_USER)]\033[0m\n")
 		}
 	}
 	fmt.Println("  冷启动耗时:     < 5ms (单静态二进制，0 Python 依赖)")
