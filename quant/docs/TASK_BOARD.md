@@ -48,6 +48,13 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-FIX-23` **跨语言全量缺陷治理与生产接缝收口** (2026-10-02 修复、全套单测与13道门禁全过、已部署; harness: agy, commit `3cd5ab6`): `done`
+  - 事实: `T-REVIEW-01-report.md` 指出系统存在 23 项 Medium 缺陷与接缝风险，涵盖 Rust 引擎（缺键 fail-open、断路器连亏落库未置 pending、整点重试缺失、出场记录漏算资金费）、Python 端（run_daily 无 flock、空池保护缺失、回测资金费按 8h 计算与 HL 股票 1h 不符、回撤边界不对称）以及 Go 端（应急面板日损未动态计算、trip shell 注入风险、untrip 越权清零连亏、deploy 非原子、diff 快照非原子、常驻池查询错误指向 universe.db）。
+  - 修复:
+    1. Rust: `gate.rs` 缺 key fail-closed 对称；`breaker.rs` 连亏与日损 DB 错误标记 `pending_persist` 并在后续周期重试；`main.rs` 整点前 15m 错误增加 15s 退避重试；`engine.rs` 出场补齐预估资金费与 shadow 写入告警；
+    2. Python: `run_daily.py` 首行加 `fcntl.flock`；`sync_pool` 增加空池异常；`portfolio_engine.py` 支持 1h 资金费结算；`drawdown_monitor.py` 阈值对齐 `>=`；`CLAUDE.md` 补全 `oos_parity` 写入登记；
+    3. Go: `api.go` 动态计算日损并透传 500 错误；`control.go` 走 Base64 管道防注入，`BuildUntripSQL` 移除清零连亏；`deploy.go` 透传配置与 pre-mv SHA 校验；`diff.go` 改用 `.backup` 原子快照；`check.go` 查生产 `trading_log.db` 的 `pool_symbols`；补全 Go 单元测试套件（`go test ./...` 7/7 package 全通）。
+  - 验证: `cargo test` 65+49+5 项全通；`go test -v ./...` 全通；`pytest` 256 项全通；`code_check.py` 13/13 PASS；`compare_rust_py.py` 0 discrepancies；线上部署后 `healthcheck.py` 14/14 PASS；`peak_equity=805.651642` 完整无漂移。
 - [x] `T-DOC-06` **文档口径澄清 (20% 保证金 vs 40% 名义仓位) 与 2027 休市日历补全** (2026-10-02 修复、双端单测、门禁全过; harness: agy, branch: `agy/T-DOC-06-clarity-and-anti-rot`): `done`
   - 事实: `CLAUDE.md` 将 `WEIGHT_PER_ASSET = 0.20` 表述为"单笔名义上限为总资金的 20%"，与代码中 2x 杠杆下实际 40% 名义敞口矛盾；`market_calendar.rs` 仅含 2026 年法定假日，进入 2027 年后开仓拦截将静默失效。
   - 修复: `CLAUDE.md` 修正为"单笔保证金分配为总资金的 20%，在 2.0x 杠杆下名义敞口上限为 40%，5 仓严格等权打满 200% 名义杠杆"；`market_calendar.rs` 与 Python `market_calendar.py` 均补充 2027 年美股、韩股、日股法定假日表并按年份自适应匹配。

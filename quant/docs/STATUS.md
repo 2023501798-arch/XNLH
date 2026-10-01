@@ -15,6 +15,30 @@ related:
 
 # Production Status
 
+## 2026-10-02 部署（T-FIX-23 跨语言缺陷治理、资金费补齐与生产稳态验收）
+- **deployed**: 2026-10-01 19:52 UTC `deploy_rust_binary.py` + 19:53 UTC `deploy.py --no-restart-real` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
+  - `xnlh-real` SHA256: `cbd76bd8543709d6a263c934ca4b43866eaa61989b0f0213c87e9e168889b7fc` (备份留底为 `/opt/xnlh/bin/xnlh-real.bak-7bad98f3`);
+  - `xnlh-ops` SHA256: `bced62a243010cf44ec112398caced6ad43e4240cb21884507b55fe9c4d5f53c`;
+  - 生产服务验收: `xnlh-real` active (PID 2040156, 常驻 8.9MB), `xnlh-dashboard` active;
+  - 对应发布 commit: `3cd5ab6` (以及后续看板同步 `f1c9e1e`)。
+- **最新生产资金与风控现状**:
+  - 账户净值: `$785.76`，保证金占用 `$0.00`，持仓数 `0`，历史交易 `20` 笔;
+  - 风控基准: `peak_equity=805.651642` 完好未被抖动重置;
+  - 大盘门禁: Breadth Gate **ON** (`b_now: 0.5286, drop: -11.4pp`)，闭门拦截新开仓;
+  - 资产池: `ARM, KIOXIA, NBIS, SKHYNIX, SNDK` (5 标的等权 0.20，热装载完毕)。
+- **核心修复落地 (T-FIX-23 / CON-002 / GO_OPS_CONTRACT)**:
+  1. 撮合与风控: `gate.rs` 缺 key fail-closed 对称；`breaker.rs` 连亏与日损落库错误补偿机制（标记 `pending_persist` 防止重启失忆）；整点 K 线同步失败 15s 退避重试；出场记账与对账记录预估资金费（`funding_paid`）。
+  2. 选股与回测: `run_daily.py` flock 互斥防踩踏；`sync_pool` 空池拦截保护；`portfolio_engine.py` 支持 1h 股票资金费结算；最大回撤边界对齐 `>=`。
+  3. 运维端安全: `control.go` trip 命令走 Base64 管道杜绝 Shell 注入；untrip 剥离越权清零连亏；deploy 增加 pre-mv SHA 强校验；diff 快照改为 `.backup` 原子备份；常驻池查询修正为 `trading_log.db` 的 `pool_symbols`；补全 Go 单元测试套件。
+- **全系统体检门禁**:
+  - `cargo test --workspace` 160+ passed;
+  - `go test ./...` 7/7 package passed;
+  - `pytest quant/tests/` 256 passed / 3 skipped;
+  - `python quant/scripts/compare_rust_py.py` 0 discrepancies;
+  - `python quant/scripts/code_check.py` 13/13 PASS;
+  - 云端 `python quant/scripts/healthcheck.py` 14/14 PASS (关键代码文件 MD5 100% 同步).
+- **as_of_utc**: 2026-10-01T20:25:00Z
+
 ## 2026-09-29 当前生产快照（as_of 2026-09-29T19:59:55Z）
 - **分批部署**: T-FIX-13 于 19:53:55 UTC 部署，commit `58b16d2`，当批 `xnlh-real` SHA256 `db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac`；T-FIX-16 于 19:57:55 UTC 部署，commit `59f8d67`，最终 `xnlh-real` SHA256 `67b9b3db3093aed32850d7bdff651b919e1a1eb5486914cc640f9fac47a8b3a9`。两批均使用 `deploy_rust_binary.py`，分别留有旧二进制备份；两次部署前均确认空仓，生产服务验收为 `active`。
 - **最新只读验收**: 19:59:55 UTC 远端 SHA256 与本地 release 产物一致；服务自 19:57:55 UTC 运行；整点 FeedSync 已更新池内 ARM/KIOXIA/NBIS/SKHYNIX/SNDK，Breadth Gate ON 并拦截新开仓；权益 `$785.76`、持仓 0。此次只替换 Rust 二进制，没有写入风控影子状态或重置 peak/kill-switch 历史。
