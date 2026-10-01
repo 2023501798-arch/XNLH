@@ -48,6 +48,10 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-FIX-18` **DEX 掉线降级状态持久化与防幽灵撤止损** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-18-dex-drop-sl`): `done`
+  - 事实: `quant-rs/crates/hl-client/src/client.rs` 在 `do_full` 扫描时以 `*act = hit_dexs;` 直接覆盖活跃 DEX 列表。若某有仓 DEX 发生临时网络故障，它不在 `hit_dexs` 中导致被剔除；下轮非全量扫描不再扫描该 DEX，`any_failed=false` 导致 `positions_degraded=false` 错误复位。`engine.rs:1668` 守卫被绕过，误判持仓被外部平仓，写幽灵平仓记录并调用 `cancel_exchange_sl` 撤销交易所真实在挂的止损单，使真实持仓裸奔。
+  - 修复: 抽纯函数 `sync_active_dexs`。只有当某 DEX 明确返回成功响应且持仓全为 0 时才允许移出 `active_dexs`；请求失败的 DEX 既不在 hit 也不在 empty_success，必须保留在列表中，确保后续轮询持续探测并维持 `positions_degraded = true`。
+  - 验证: 单元测试 `test_sync_active_dexs_preserves_failing_dex` (覆盖失败保留、0 仓剔除、新仓合流三场景)；13 道门禁全部通过。
 - [x] `T-FIX-17` **面板进程持有 Agent 私钥 (全网开放进程内存含可下单凭据)** (2026-09-30 修复、验证、部署、收口; commits `e5621da` + `c77ff4a`): `done`
   - 事实: `quant/dashboard/app.py` 顶层 `load_dotenv('/opt/xnlh/.env')` 把含 `HL_AGENT_PRIVATE_KEY` 的主 env 读进 Flask 进程。该进程监听 `0.0.0.0:5002`、裸 Flask、**无访问日志**。私钥虽不能提现但可下单, 一旦存在路径穿越/模板注入类漏洞即可达且无迹可查。
   - 根因两条 (第二条由部署后启动失败暴露): ① 显式 `load_dotenv('/opt/xnlh/.env')`; ② **Flask 自身** `app.run()` 内部调 `flask.cli.load_dotenv()`, 默认读 cwd 的 `.env` —— 只改第①条它仍会把私钥读回来。

@@ -178,6 +178,27 @@ pub fn apply_builder_dex_asset_ids(
     universe.len()
 }
 
+/// 同步活跃 DEX 列表 (T-FIX-18):
+/// 1. 扫描中有持仓的 DEX 必须加入或保留在 `act`
+/// 2. 只有当 DEX 明确返回成功响应且持仓全为 0 时, 才允许从 `act` 剔除
+/// 3. 若某 DEX 请求失败/超时, 既不在 hit 也不在 empty_success, 保留在 `act` 中,
+///    确保后续节流轮询中持续探测该 DEX, 并维持 `positions_degraded = true`,
+///    绝不误判清空导致外部平仓与止损单误撤。
+pub fn sync_active_dexs(
+    act: &mut Vec<String>,
+    hit_dexs: &[String],
+    empty_success_dexs: &[String],
+) {
+    for d in hit_dexs {
+        if !act.contains(d) {
+            act.push(d.clone());
+        }
+    }
+    for d in empty_success_dexs {
+        act.retain(|x| x != d);
+    }
+}
+
 /// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
 /// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
 async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
@@ -566,6 +587,7 @@ impl HlClient {
             }
         }
         let mut hit_dexs: Vec<String> = Vec::new();
+        let mut empty_success_dexs: Vec<String> = Vec::new();
         let mut any_failed = false;
         for (i, dex) in dex_list.into_iter().enumerate() {
             // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
@@ -607,12 +629,14 @@ impl HlClient {
                     continue;
                 }
             };
+            let mut dex_has_pos = false;
             for asset_pos in state.asset_positions {
                 let pos = asset_pos.position;
                 let size: f64 = pos.szi.parse().unwrap_or(0.0);
                 if size.abs() < 1e-8 {
                     continue;
                 }
+                dex_has_pos = true;
                 if let Some(d) = dex {
                     let name = d.to_string();
                     if !hit_dexs.contains(&name) {
@@ -645,19 +669,16 @@ impl HlClient {
                     max_leverage: pos.max_leverage,
                 });
             }
+            if let Some(d) = dex {
+                if !dex_has_pos {
+                    empty_success_dexs.push(d.to_string());
+                }
+            }
         }
 
         {
             let mut act = self.active_dexs.lock().unwrap();
-            if do_full {
-                *act = hit_dexs;
-            } else {
-                for d in hit_dexs {
-                    if !act.contains(&d) {
-                        act.push(d);
-                    }
-                }
-            }
+            sync_active_dexs(&mut act, &hit_dexs, &empty_success_dexs);
         }
         *self.position_cache.lock().unwrap() = Some((std::time::Instant::now(), positions.clone()));
         *self.positions_degraded.lock().unwrap() = any_failed;
@@ -1535,5 +1556,35 @@ mod tests {
         assert_eq!(from_hl_api_coin("xyz:SKHX"), "SKHYNIX");
         assert_eq!(from_hl_api_coin("BTC"), "BTC", "主 DEX 裸名原样");
         assert_eq!(from_hl_api_coin("xyz:AAPL"), "AAPL");
+    }
+
+    // T-FIX-18: DEX 掉线不得从 active_dexs 剔除 (防 positions_degraded 误清零导致误平仓与撤止损)
+    #[test]
+    fn test_sync_active_dexs_preserves_failing_dex() {
+        let mut act = vec!["xyz".to_string(), "flx".to_string()];
+
+        // 场景 1: xyz 请求失败 (既不在 hit 也不在 empty_success), flx 成功且为 0 仓
+        let hit = vec![];
+        let empty_success = vec!["flx".to_string()];
+        sync_active_dexs(&mut act, &hit, &empty_success);
+
+        // 验证: xyz 依然必须保留在 act 中! 只有明确 0 仓的 flx 被移出
+        assert_eq!(act, vec!["xyz".to_string()]);
+
+        // 场景 2: xyz 再次失败, 新增 vntl 发现有仓位
+        let hit = vec!["vntl".to_string()];
+        let empty_success = vec![];
+        sync_active_dexs(&mut act, &hit, &empty_success);
+
+        // 验证: xyz 依然保留, vntl 加入
+        assert_eq!(act, vec!["xyz".to_string(), "vntl".to_string()]);
+
+        // 场景 3: xyz 最终恢复并明确 0 仓
+        let hit = vec![];
+        let empty_success = vec!["xyz".to_string()];
+        sync_active_dexs(&mut act, &hit, &empty_success);
+
+        // 验证: xyz 安全移出, vntl 仍有仓保留
+        assert_eq!(act, vec!["vntl".to_string()]);
     }
 }
