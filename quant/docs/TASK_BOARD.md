@@ -16,8 +16,8 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-01 02:10 BJT (新增 T-SEC-01/02 · T-DB-01 · T-DOC-02 · T-OBS-18; T-SEC-01 为最高优先级)
->   - ⛔ **最高优先级 `T-SEC-01` (agent 生产权限收紧)**: 该事项完成前, **agent 不得再对生产服务器执行任何写操作** (部署/重启/改文件/改 systemd 全停)。只读取证 (status/journalctl/tail/grep) 不受限; 读生产库仍须等 `T-OBS-18` 显式授权。
+> **最后刷新**: 2026-10-01 02:25 BJT (T-SEC-01 按用户决定冻结; 新增 T-DB-01 · T-DOC-02 · T-OBS-18)
+>   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 已冻结, **勿重复提请**; agent 仍带 sudo, 生产写操作按需执行 (每次动手前先说明要做什么)。
 >   - **当前 open 项全景**: `T-SEC-01` agent 权限边界 · `T-SEC-02` authorized_keys 清理 · `T-DB-01` Rust busy_timeout + 风控写入吞错 · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-18` 滑点汇总 (等 T-SEC-01) · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ⚠ **状态锚点 (时效 2026-09-30 20:30 BJT, 过期请重新核验)**: 生产 active / 空仓 / Breadth Gate ON / `peak_equity` 已恢复真实峰值 805.651642 / HEAD == origin/main == `d06edf1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
@@ -130,7 +130,8 @@ related:
   - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
   - 范围: ① 在本地库所在目录放 `README.mirror` 写明"陈旧快照, 禁止据此推断云端"; ② `healthcheck.py` 输出本地库 mtime 与云端差值; ③ 文档 (CLAUDE.md DB 矩阵) 标注本地副本仅作离线回测/投研用途。
   - 顺带: 确认 `data/bus-ts.db` / `bank equinox` 等命名不明的库是否为残留, 是则归档。
-- [ ] `T-SEC-01` **收紧 agent 对生产服务器的权限边界** (用户 2026-09-30 定为最高优先级; 完成前 agent 不得再碰生产写操作): `open`
+- [ ] `T-SEC-01` **收紧 agent 对生产服务器的权限边界** (用户 2026-10-01 决定**维持现状, 暂不收紧**; 仅在用户主动提起时再议): `open` (已冻结 — 勿重复提请)
+  - **用户决定 (2026-10-01)**: 不做任何改动 —— 不建专用 key、不改 sudoers、不删旧 key。理由: 嫌麻烦。**后续会话读到本条时不要再次提请**, 除非用户自己提起; 若届时想改, 最小动作是把 agent 用户移出 `sudo` 组 (`sudo deluser <user> sudo`, 注意 `deploy_rust_binary.py` 依赖 sudo, 之后 Rust 部署需用户本人执行)。
   - 现状 (2026-09-30 自查交代): agent 持有 admin SSH key (`xnlh-new`, Windows 与 WSL 各一份副本) + sudo NOPASSWD, **无任何技术限制**。本会话实际做过的写操作: `sudo systemctl restart xnlh-dashboard`、`sudo cp` 覆盖 `/opt/xnlh/quant/dashboard/app.py` 与 `/etc/systemd/system/xnlh-dashboard.service`、创建 `/opt/xnlh/.env.dashboard` + chmod/chown。其中面板加固中间数步是**连续执行**, 用户看到的是结果而非逐步确认 → 证明约束只靠 agent 自觉, 不可靠。
   - **目标形态: agent 完全不要 sudo**。只保留读日志/查状态; 部署、改 systemd、改 crontab 由用户本人执行, 或走用户手动触发的部署脚本。
   - 防提权要点 (用户指定): ① sudoers 若允许以 root 运行某脚本, 而该脚本 agent 可写 → 改脚本再 sudo 运行, 白名单形同虚设。**被 sudo 调用的脚本必须 root 所有且 agent 不可写**; ② 白名单不放任何能起 shell / 编辑文件的命令 (`sudo cp` / `sudo vim` / `sudo sh` / 带通配符的 systemctl)。
@@ -156,7 +157,7 @@ related:
   - 顺带: 全文检索其它文档是否还有同类"预期已发生"式表述。
 - [ ] `T-OBS-18` **实盘成交滑点与成交质量汇总 (从生产库只读取取)**: `open` (2026-09-30 用户要求, 权限收紧后再做)
   - 要求 (用户指定): ① **数据源必须是云端生产库** —— 本地 `data/` 是陈旧快照, 曾致"09-29 假回撤"误判 (见 T-OPS-22); 取数方式用 `.backup` 副本再分析, **不直连主库**; ② 按标的分类列出, **尤其是新换进的薄流动性标的** (KIOXIA/SKHX 等); ③ **写清滑点定义** —— 成交价对信号价, 还是对下一根开盘价, 二者不可混用; ④ 手续费与**部分成交 (partial fill)** 单独列出; ⑤ 结论仅作参考: 当前样本仅 20 笔。
-  - 前置: 待 T-SEC-01 (agent 权限收紧) 完成后再执行 —— 本项目涉及读生产库, 属敏感操作。
+  - 前置: 无硬依赖 (T-SEC-01 已冻结); 执行时仍需用户点头 —— 本项目涉及读生产库, 属敏感操作, 且必须走 `.backup` 副本而非直连主库。
 - [x] `T-OPS-24` **Breadth Gate 状态翻转即时 Telegram 通知与新鲜度告警** (2026-09-30 落地并验证): `done`
   - 现状与落点: 在 `quant-rs/bins/xnlh-ops/src/main.rs:run_breadth` `--write` 路径增加旧状态读取比对；当状态翻转 (`ON <-> OFF`) 且有旧状态（防首次误报）时，立即通过 `heartbeat::send_telegram` 推送 HTML 通知（含最新指标、数据截面与交易含义）；推送失败不阻断 SQLite 落库。
   - 前置已同批落地: 在 `heartbeat.rs:check_signals` 新增 `breadth_gate_state` 36h 新鲜度判定（作为信号 3 与 K 线、equity 并列监控）；在 `preflight.rs:static_checks` 第 6 项新增 `asof` 解析与过期报警 (`[STALE xx.xh]`)。
