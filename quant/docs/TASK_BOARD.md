@@ -16,8 +16,9 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-01 02:05 BJT (T-OPS-24 门禁翻转即时通知与新鲜度告警已落地)
->   - **当前 open 项全景**: `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-14` 面板降权 · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-FIX-15` 选股数据保鲜 fail-closed
+> **最后刷新**: 2026-10-01 02:10 BJT (新增 T-SEC-01/02 · T-DB-01 · T-DOC-02 · T-OBS-18; T-SEC-01 为最高优先级)
+>   - ⛔ **最高优先级 `T-SEC-01` (agent 生产权限收紧)**: 该事项完成前, **agent 不得再对生产服务器执行任何写操作** (部署/重启/改文件/改 systemd 全停)。只读取证 (status/journalctl/tail/grep) 不受限; 读生产库仍须等 `T-OBS-18` 显式授权。
+>   - **当前 open 项全景**: `T-SEC-01` agent 权限边界 · `T-SEC-02` authorized_keys 清理 · `T-DB-01` Rust busy_timeout + 风控写入吞错 · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-18` 滑点汇总 (等 T-SEC-01) · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ⚠ **状态锚点 (时效 2026-09-30 20:30 BJT, 过期请重新核验)**: 生产 active / 空仓 / Breadth Gate ON / `peak_equity` 已恢复真实峰值 805.651642 / HEAD == origin/main == `d06edf1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
 
@@ -129,6 +130,33 @@ related:
   - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
   - 范围: ① 在本地库所在目录放 `README.mirror` 写明"陈旧快照, 禁止据此推断云端"; ② `healthcheck.py` 输出本地库 mtime 与云端差值; ③ 文档 (CLAUDE.md DB 矩阵) 标注本地副本仅作离线回测/投研用途。
   - 顺带: 确认 `data/bus-ts.db` / `bank equinox` 等命名不明的库是否为残留, 是则归档。
+- [ ] `T-SEC-01` **收紧 agent 对生产服务器的权限边界** (用户 2026-09-30 定为最高优先级; 完成前 agent 不得再碰生产写操作): `open`
+  - 现状 (2026-09-30 自查交代): agent 持有 admin SSH key (`xnlh-new`, Windows 与 WSL 各一份副本) + sudo NOPASSWD, **无任何技术限制**。本会话实际做过的写操作: `sudo systemctl restart xnlh-dashboard`、`sudo cp` 覆盖 `/opt/xnlh/quant/dashboard/app.py` 与 `/etc/systemd/system/xnlh-dashboard.service`、创建 `/opt/xnlh/.env.dashboard` + chmod/chown。其中面板加固中间数步是**连续执行**, 用户看到的是结果而非逐步确认 → 证明约束只靠 agent 自觉, 不可靠。
+  - **目标形态: agent 完全不要 sudo**。只保留读日志/查状态; 部署、改 systemd、改 crontab 由用户本人执行, 或走用户手动触发的部署脚本。
+  - 防提权要点 (用户指定): ① sudoers 若允许以 root 运行某脚本, 而该脚本 agent 可写 → 改脚本再 sudo 运行, 白名单形同虚设。**被 sudo 调用的脚本必须 root 所有且 agent 不可写**; ② 白名单不放任何能起 shell / 编辑文件的命令 (`sudo cp` / `sudo vim` / `sudo sh` / 带通配符的 systemctl)。
+  - 执行方式 (用户指定): **用户本人用 `visudo` 改**, agent 不得自行修改 sudoers; 保持一个已登录 root 会话, 新开窗口验证新 key 可用后再退出, 避免自锁。
+  - 密钥治理: 建 agent 专用 key 时**只保留一份副本**; 旧 `xnlh-new` 确认从服务器 `authorized_keys` 移除 (当前该文件有 3 把 key, 详见 T-SEC-02)。
+  - 可自查项 (用户指定): agent 自述"未读 `.env` 的值"可由用户独立验证 —— 查服务器 shell 历史与 `/var/log/auth.log`。
+  - 验收: ① agent 的 key 无法 `sudo` 任何命令; ② 仍可 SSH 登录并执行只读命令 (`systemctl status` / `journalctl` / `tail` 日志); ③ 用户本人的部署/重启路径不受影响; ④ `authorized_keys` 只剩经确认的 key。
+- [ ] `T-SEC-02` **清理 `authorized_keys` 中来源不明的两把公钥** (用户 2026-09-30 决定暂不删除, 仅登记): `open`
+  - 现状: `/home/admin/.ssh/authorized_keys` 有 3 把 —— `SHA256:q53PnkC2…` `Man Shan Ji@A-A` (唯一成功登录过, 日常使用) / `SHA256:YWF34YM…` `hatch` (coding agent 平台命名, 从未成功登录) / `SHA256:G0O5Xz1…` `swas-imported-key` (521-bit ECDSA, 无 comment, 从未成功登录, mtime 2026-09-25 18:03:49)。
+  - 用户口径 (2026-09-30): 不删。`swas-imported-key` 疑为阿里云轻量控制台导入的密钥对; `hatch` 来源待用户想起后再定。
+  - 风险备忘: 这两把现在仍然有效 —— 谁持有对应私钥即可登录 admin。用户若日后想清理, 需保留一个已登录会话再操作。
+  - 纳入 T-SEC-01 的验收④: 至少确认 `q53PnkC2` 那把仍是用户本人在用。
+- [ ] `T-DB-01` **Rust 侧 SQLite 未设 `busy_timeout`, 且风控相关写入被 `let _ =` 吞掉** (用户 2026-09-30 定为优先): `open`
+  - 事实一 (已核实): Python 侧 `sqlite3.connect(..., timeout=30.0)` (`quant/trading/db.py:25` + `data_refresh.py` 4 处); Rust 侧**全部**裸 `Connection::open` (`xnlh-real/src/db.rs:5` `open_db` + `heartbeat.rs` 6 处 + `breadth.rs` 4 处 + `main.rs` 等), **无 `busy_timeout`、无 pragma** → rusqlite 默认 0, 遇锁**立即返回 `SQLITE_BUSY`** 而非等待。
+  - 事实二 (需逐条梳理): Rust 多处写入用 `let _ =` 静默吞错。WAL 模式下读不阻塞, 故真正冲突只在**写-写**之间; 争用库为 `alpha_os.db` (Python 周二全宇宙保鲜 vs Rust 整点写池内 5 标的)。
+  - **用户关注的核心**: 被吞掉的写入里**有没有 `shadow_state` (熔断状态) / 仓位快照 / `equity`** —— 这些是被风控读取的数据, equity 丢点可能影响回撤判断与 T-FIX-16 的 equity trust guard。
+  - 范围: ① 逐条梳理 `let _ =` 对应的写入, 标出**风控相关** (`shadow_state` / `equity` / `position_snapshots` / `trades`) 与**非风控** (event_log / signals / 日志类); ② 风控相关写入失败**至少打日志**, 关键项 (peak_equity / kill_switch / equity) 应告警; ③ 所有 Rust 连接统一设 `busy_timeout` (建议 5~30s, 由写冲突时长定); ④ 检查 Python 周二写入事务能否分批/缩短, 避免长时间占写锁。
+  - 验收: ① 全 Rust 连接有统一 `busy_timeout` (可用 `grep` 或单测证明); ② 风控写入失败有可见日志/告警 (不再静默); ③ 压测: 并发写 `alpha_os.db` 下 Rust 侧零 `SQLITE_BUSY` 失败; ④ Python 周二写入事务持锁时长可测量且低于阈值。
+- [ ] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `open`
+  - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 均写"待下周二（2026-09-29 12:15 UTC）正式接管" —— 接管**未发生** (被 T-OPS-07 阻断), 文档未更新。
+  - 对照: `AGENTS.md:46` 表述**准确** ("still runs through ... run_daily cron; Rust cron takeover remains blocked on T-OPS-07")。**仅 SYSTEM_MANUAL 过期**, 更正此前"两份都不符"的说法。
+  - 范围: 改为"接管已就绪但被 T-OPS-07 阻塞, 当前仍由 Python `quant.universe.run_daily` cron 执行"; 与 AGENTS.md 口径统一。
+  - 顺带: 全文检索其它文档是否还有同类"预期已发生"式表述。
+- [ ] `T-OBS-18` **实盘成交滑点与成交质量汇总 (从生产库只读取取)**: `open` (2026-09-30 用户要求, 权限收紧后再做)
+  - 要求 (用户指定): ① **数据源必须是云端生产库** —— 本地 `data/` 是陈旧快照, 曾致"09-29 假回撤"误判 (见 T-OPS-22); 取数方式用 `.backup` 副本再分析, **不直连主库**; ② 按标的分类列出, **尤其是新换进的薄流动性标的** (KIOXIA/SKHX 等); ③ **写清滑点定义** —— 成交价对信号价, 还是对下一根开盘价, 二者不可混用; ④ 手续费与**部分成交 (partial fill)** 单独列出; ⑤ 结论仅作参考: 当前样本仅 20 笔。
+  - 前置: 待 T-SEC-01 (agent 权限收紧) 完成后再执行 —— 本项目涉及读生产库, 属敏感操作。
 - [x] `T-OPS-24` **Breadth Gate 状态翻转即时 Telegram 通知与新鲜度告警** (2026-09-30 落地并验证): `done`
   - 现状与落点: 在 `quant-rs/bins/xnlh-ops/src/main.rs:run_breadth` `--write` 路径增加旧状态读取比对；当状态翻转 (`ON <-> OFF`) 且有旧状态（防首次误报）时，立即通过 `heartbeat::send_telegram` 推送 HTML 通知（含最新指标、数据截面与交易含义）；推送失败不阻断 SQLite 落库。
   - 前置已同批落地: 在 `heartbeat.rs:check_signals` 新增 `breadth_gate_state` 36h 新鲜度判定（作为信号 3 与 K 线、equity 并列监控）；在 `preflight.rs:static_checks` 第 6 项新增 `asof` 解析与过期报警 (`[STALE xx.xh]`)。
