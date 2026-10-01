@@ -16,11 +16,12 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-01 15:20 BJT/UTC (T-DB-01 已部署上线; xnlh-real = `afa53a87…`, 由干净检出 `395bf2b` 构建)
+> **最后刷新**: 2026-10-01 23:55 BJT (T-DB-01 两阶段部署: `afa53a87…`→`7bad98f3…`; CLAUDE.md §1a 硬规则已入宪法)
 >   - ⚠ **T-DB-01 部署后必办 (2026-10-06 选股之后)**: 查 `journalctl -u xnlh-real` 与 `trading.log` 里的 `[T-DB-01]` 行 —— 若出现 `equity/capital/position_snapshots` 写入失败, 说明 3 秒 `busy_timeout` 不够 (Python 周二写入事务持锁超过 3 秒), 需按 `T-DB-01` 移交项处理 (那三处已加日志但无重试, 会丢点)。
+>   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
 >   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` xnlh-ops 剩余 ~20 处裸连接 busy_timeout (与 T-OPS-24 同批) · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
->   - ⚠ **状态锚点 (时效 2026-10-01 15:20 UTC, 过期请重新核验)**: `xnlh-real` = `afa53a87…` (T-DB-01, 2026-10-01 15:10 UTC 部署), active, `NRestarts=0`, 空仓, Breadth Gate ON, `peak_equity=805.651642`, equity 每 30s 连续, journal 无 `[T-DB-01]`; HEAD == origin/main == `395bf2b`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
+>   - ⚠ **状态锚点 (时效 2026-10-01 23:55 BJT, 过期请重新核验)**: `xnlh-real` = `7bad98f3…` (T-DB-01 含 45 秒退避, 2026-10-01 15:48 UTC 部署, commit `13f12e6`), active, `NRestarts=0`, 空仓 (`trades_since_restart=0`), Breadth Gate ON, `peak_equity=805.651642` 未被重置, equity 每 30s 连续, journal 无 `[T-DB-01]`; HEAD == origin/main 见 `git log -1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
 
 ---
@@ -153,7 +154,8 @@ related:
   - **用户关注的核心**: 被吞掉的写入里**有没有 `shadow_state` (熔断状态) / 仓位快照 / `equity`** —— 这些是被风控读取的数据, equity 丢点可能影响回撤判断与 T-FIX-16 的 equity trust guard。
   - 范围: ① 逐条梳理 `let _ =` 对应的写入, 标出**风控相关** (`shadow_state` / `equity` / `position_snapshots` / `trades`) 与**非风控** (event_log / signals / 日志类); ② 风控相关写入失败**至少打日志**, 关键项 (peak_equity / kill_switch / equity) 应告警; ③ 所有 Rust 连接统一设 `busy_timeout` (建议 5~30s, 由写冲突时长定); ④ 检查 Python 周二写入事务能否分批/缩短, 避免长时间占写锁。
   - 验收: ① 全 Rust 连接有统一 `busy_timeout` (可用 `grep` 或单测证明); ② 风控写入失败有可见日志/告警 (不再静默); ③ 压测: 并发写 `alpha_os.db` 下 Rust 侧零 `SQLITE_BUSY` 失败; ④ Python 周二写入事务持锁时长可测量且低于阈值。
-  - **部署收口 (2026-10-01 15:10 UTC)**: `xnlh-real` 替换为 `afa53a87bdcaf327d8c5075f92e924d47b8b0cb52cf199b81d9a9d302192669c` (由 `git worktree` 检出 `395bf2b` 的**干净树**构建, 已规避并行会话未提交的 T-OPS-24 改动), 旧 binary 备份 `xnlh-real.bak-6306b8fd`。部署前后 `shadow_state` 九个 key 逐项一致 (`peak_equity=805.651642` 未被重置), 重启后 `NRestarts=0`、equity 每 30s 连续有新行、journal 无 `[T-DB-01]`。
+  - **部署收口 (分两次, 教训已固化)**: ① 第一次 2026-10-01 15:10 UTC 部署 `afa53a87…` (检出 `395bf2b` 干净树构建) —— 但 45 秒退避改动**当时未提交**, 躺在我方工作树里, 因此该 binary 实际仍是 **1 小时** 退避; 我方汇报与 `382f135` 一度误称"已改 45 秒"。② 第二次 2026-10-01 15:48 UTC 部署 `7bad98f370bb42d45a5a8c29934d249a90dcc07b125aacc37c94caeec3eab66a` (commit `13f12e6`, 同样从干净 worktree 检出构建), **此次已用 `git show 13f12e6:… | grep PERSIST_RETRY_MIN_GAP` 证明源码层常量为 45 秒, 并在提交前做了 `git diff <提交> -- 文件` 为空的检查**。两次部署后 `shadow_state` 九个 key 均与各自基线逐项一致 (`peak_equity=805.651642` 未被重置), `NRestarts=0`, equity 每 30s 连续, journal 无 `[T-DB-01]`。备份: `bak-6306b8fd` (T-DB-01 之前) 与 `bak-afa53a87` (第一次部署) 均已保留。
+  - **事故根因**: 多会话共用同一工作树。为避免复发: (a) 部署清单新增硬前置 `git diff <部署提交> -- 相关文件` 必须为空, 汇报附关键常量的 `git show` 结果; (b) 并行会话改用独立 `git worktree`; (c) `382f135` 的错误陈述未改历史, 由后续提交与本条目更正。
   - **复审修正 (用户 2026-10-01, 已改)**: 重试退避初版误设 1 小时 (与告警限频同值) → 改为 45 秒; 1 小时会让"trip 落库短暂失败后的一小时内重启照样丢熔断闩锁", 正是要堵的缺口。同时补测试钉住"首次重试不延迟": `last_persist_attempt` 只在 `retry_pending_persist` 内记录, 原始失败写入不记它。
   - **移交**: ① `xnlh-ops` 剩余约 20 处裸连接**未改** (多只读/低频, 待 T-OPS-24 完成后同批); ② 3 秒只是缓冲非保证 —— Python 周二事务若 >3 秒, `equity`/`capital`/`position_snapshots` 仍会失败 (已加日志但**无重试, 会丢点**); **2026-10-06 选股后必须查一次日志里的 `[T-DB-01]` 行**, 直接判断 3 秒够不够。
 - [ ] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `open`
