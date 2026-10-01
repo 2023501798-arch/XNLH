@@ -60,3 +60,25 @@ def test_engine_holiday_guard_wiring():
     assert 'signal BLOCKED by holiday guard' in src
     # 守卫必须在 allocate (资产组合分配) 之前拦截
     assert src.index('is_market_holiday') < src.index('Portfolio Manager...')
+
+
+def test_holidays_2027():
+    """T-DOC-06: 验证 2027 年法定节假日拦截"""
+    # 2027-01-18 美股 MLK Day (周一)
+    target_us = date(2027, 1, 18)
+    is_hol, name = is_market_holiday('ORCLUSDT', target_us)
+    assert is_hol is True
+    assert 'Martin Luther King' in name
+    # 韩股不受影响
+    is_hol_kr, _ = is_market_holiday('SAMSUNGUSDT', target_us)
+    assert is_hol_kr is False
+
+    # 2027-03-01 韩股三一节 (周一)
+    target_kr = date(2027, 3, 1)
+    is_hol_kr, name_kr = is_market_holiday('SAMSUNGUSDT', target_kr)
+    assert is_hol_kr is True
+    assert 'Independence Movement Day' in name_kr
+    # 美股不受影响
+    is_hol_us, _ = is_market_holiday('ORCLUSDT', target_kr)
+    assert is_hol_us is False
+

@@ -44,6 +44,38 @@ KR_HOLIDAYS_2026 = {
 }
 
 
+# === 2027 年度美股休市日历 (NYSE / NASDAQ 官方全日休市) (T-DOC-06) ===
+US_HOLIDAYS_2027 = {
+    date(2027, 1, 1): "New Year's Day (元旦)",
+    date(2027, 1, 18): "Martin Luther King Jr. Day (马丁·路德·金日)",
+    date(2027, 2, 15): "Presidents' Day / Washington's Birthday (总统日)",
+    date(2027, 3, 26): "Good Friday (耶稣受难日)",
+    date(2027, 5, 31): "Memorial Day (阵亡将士纪念日)",
+    date(2027, 6, 18): "Juneteenth observed (六月节独立日补休)",
+    date(2027, 7, 5): "Independence Day observed (独立日补休)",
+    date(2027, 9, 6): "Labor Day (劳动节)",
+    date(2027, 11, 25): "Thanksgiving Day (感恩节)",
+    date(2027, 12, 24): "Christmas Day observed (圣诞节补休)",
+}
+
+# === 2027 年度韩股休市日历 (KRX 韩国交易所官方全日休市) (T-DOC-06) ===
+KR_HOLIDAYS_2027 = {
+    date(2027, 1, 1): "New Year's Day (元旦)",
+    date(2027, 2, 8): "Seollal (农历春节)",
+    date(2027, 2, 9): "Seollal Substitute Holiday (农历春节补休)",
+    date(2027, 3, 1): "Independence Movement Day (三一节)",
+    date(2027, 5, 5): "Children's Day (儿童节)",
+    date(2027, 5, 13): "Buddha's Birthday (佛诞节)",
+    date(2027, 8, 16): "Liberation Day observed (光复节补休)",
+    date(2027, 9, 14): "Chuseok Eve (中秋节前夕)",
+    date(2027, 9, 15): "Chuseok (中秋节正日)",
+    date(2027, 9, 16): "Chuseok翌日 (中秋节翌日)",
+    date(2027, 10, 4): "National Foundation Day observed (开天节补休)",
+    date(2027, 10, 11): "Hangul Day observed (韩文节补休)",
+    date(2027, 12, 31): "Year-end Market Closing (年终休市日)",
+}
+
+
 def is_regular_session(market: str, now: datetime) -> bool:
     """Research-session tag, separate from the strategy's frozen UTC windows.
 
@@ -101,8 +133,12 @@ def is_market_holiday(symbol: str, target_date: Optional[date] = None) -> Tuple[
     if is_kr:
         if target_date in KR_HOLIDAYS_2026:
             return True, f"KRX: {KR_HOLIDAYS_2026[target_date]}"
+        if target_date in KR_HOLIDAYS_2027:
+            return True, f"KRX: {KR_HOLIDAYS_2027[target_date]}"
     else:
         if target_date in US_HOLIDAYS_2026:
             return True, f"US: {US_HOLIDAYS_2026[target_date]}"
+        if target_date in US_HOLIDAYS_2027:
+            return True, f"US: {US_HOLIDAYS_2027[target_date]}"
 
     return False, ""

@@ -48,6 +48,22 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-DOC-06` **文档口径澄清 (20% 保证金 vs 40% 名义仓位) 与 2027 休市日历补全** (2026-10-02 修复、双端单测、门禁全过; harness: agy, branch: `agy/T-DOC-06-clarity-and-anti-rot`): `done`
+  - 事实: `CLAUDE.md` 将 `WEIGHT_PER_ASSET = 0.20` 表述为"单笔名义上限为总资金的 20%"，与代码中 2x 杠杆下实际 40% 名义敞口矛盾；`market_calendar.rs` 仅含 2026 年法定假日，进入 2027 年后开仓拦截将静默失效。
+  - 修复: `CLAUDE.md` 修正为"单笔保证金分配为总资金的 20%，在 2.0x 杠杆下名义敞口上限为 40%，5 仓严格等权打满 200% 名义杠杆"；`market_calendar.rs` 与 Python `market_calendar.py` 均补充 2027 年美股、韩股、日股法定假日表并按年份自适应匹配。
+  - 验证: Rust 新增 `test_holidays_2027`；Python 新增 `test_holidays_2027`；双端单测全绿。
+- [x] `T-OPS-25` **xnlh-ctl serve 绑定地址收敛、公网鉴权硬护栏与 404 静态资源清理** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-OPS-25-serve-hardening`): `done`
+  - 事实: `quant-go/pkg/serve/server.go` 默认绑定 `0.0.0.0`，且未配置密码时静默免密放行，存在非本地回环未授权公网访问风险；前端模板 `terminal_v6.html` 引用了未内嵌且不存在的 `/static/video/wallpaper.mp4`，导致启动后请求 404。
+  - 修复: 默认监听地址收敛为 `127.0.0.1`；增加公网监听安全硬护栏（非本地回环且未配密码直接 fail-closed 拒绝启动，除非显式 `--no-auth`）；前端模板移除 404 的 video 标签，统一使用已内嵌的 `wallpaper.jpg`，Python 与 Go 双端模板 SHA256 100% 同步。
+  - 验证: 新增 `TestServe_HostSecurityGuard` 单测；Go vet / test / build 全通；13 道门禁全绿。
+- [x] `T-FIX-22` **Rust signal-builder 补齐时间戳去重 parity 与行为级单测** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-22-signal-dedup-parity`): `done`
+  - 事实: Python `build_breakout_opening_signal` 包含 `df.drop_duplicates(subset=['ts'], keep='last')`，而 Rust `signal-builder` 缺乏时间戳去重。当输入数据包含重复时间戳时，Rust 与 Python 的 EMA 计算和开盘区间判定会产生差异；且原实现缺乏 `build_breakout_opening_signal` 本体行为单测 (T-TEST-01)。
+  - 修复: 在 `quant-rs/crates/signal-builder/src/lib.rs` 中增加单调递增快速路径，慢速路径稳定排序并提取每个时间戳的最后一条记录 (`keep='last'`)，在去重序列上计算指标并安全回填原始维度（丢弃的重复 bar 置 0 / None）。新增 `dedup_bars_keep_last` 公共函数；修正 `BreakoutFactor::default()` 阈值与 presets 对齐为 0.38/0.55。
+  - 验证: 新增单测覆盖去重保留最后一条、乱序重排、含重复 bar 的突破信号与止损计算、Mode B 开多/持仓/EOD 清零行为；双引擎对账 `compare_rust_py.py` 0 discrepancies；13 道门禁全绿。
+- [x] `T-FIX-21` **仪表盘彻底只读化与消除写锁/DDL** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-21-dashboard-readonly`): `done`
+  - 事实: `quant/dashboard/app.py` 中 `/api/risk_status` 和 `/api/engine_config` 每请求实例化 `DrawdownMonitor()`，调用 `get_connection()` 进而执行 `CREATE TABLE IF NOT EXISTS shadow_state` 和 `PRAGMA journal_mode=WAL; commit()`，对生产库打开可写连接并下发 DDL，违反仪表盘 0 写入原则。同时 4 处连接缺失 `PRAGMA query_only = ON`。
+  - 修复: 实现纯只读 `_get_breaker_state()` 直接查询 `shadow_state`，移除 `DrawdownMonitor` 实例化；在所有 SQLite 连接后显式执行 `PRAGMA query_only = ON`。
+  - 验证: 新增 `quant/tests/test_dashboard_readonly.py` (含空表回退、真实键值读取、端到端接口测试)；13 道门禁全绿。
 - [x] `T-FIX-20` **交易库 open_db 补全 WAL pragma 显式激活** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-20-db-wal-pragma`): `done`
   - 事实: `quant-rs/bins/xnlh-real/src/db.rs:open_db` 仅设置 `busy_timeout` 与建表 DDL，从未显式下发 `PRAGMA journal_mode=WAL`。若由 Rust 侧重建库，将隐式运行在 DELETE/rollback 模式，加剧并发读写撞锁风险。
   - 修复: 在 `open_db` 建表批处理最前端显式加入 `PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;`，确保无论库从何处创建均具备 WAL 并发保护。

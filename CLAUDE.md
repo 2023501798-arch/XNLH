@@ -72,7 +72,7 @@ related:
 3. **主干门禁与生产锚定**: `main` 为唯一受保护发布基线。分支提 PR 或本地合入前，必须在 WSL 跑通 13 道硬门禁（`code_check.py`）；生产部署二进制严格基于 `main` 分支已验证的 commit SHA，严禁从未合入的特性分支直接部署上线。
 
 ### 2. 现役风控参数与硬限制 (`quant-rs/bins/xnlh-real/src/config.rs` & `breaker.rs`)
-- **单标的仓位硬顶**: `WEIGHT_PER_ASSET = 0.20`（单笔名义上限为总资金的 20%，严格等权）。
+- **单标的仓位硬顶**: `WEIGHT_PER_ASSET = 0.20`（单笔保证金分配为总资金的 20%，在 2.0x 杠杆下名义敞口上限为 40%，5 仓严格等权打满 200% 名义杠杆）。
 - **累计最大回撤熔断**: `MAX_DRAWDOWN_LIMIT = 0.10`（高位回撤 ≥10% 自动熔断停机，写入 `shadow_state` 并推 Telegram 告警）。
 - **单日亏损熔断**: `DAILY_LOSS_LIMIT = 0.05`（单日亏损 ≥5% 自动熔断停机）。
 - **连续亏损熔断**: `CONSECUTIVE_LOSS_LIMIT = 6`（连续亏损 6 笔自动熔断停机）。

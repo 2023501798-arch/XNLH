@@ -72,6 +72,58 @@ const JP_HOLIDAYS_2026: &[(u32, u32, &str)] = &[
     (12, 31, "Year-end Final Trading Day"),
 ];
 
+/// 2027 美股法定休市日 (NYSE/NASDAQ) (T-DOC-06 / rust M1)
+const US_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
+    (1, 1, "New Year's Day"),
+    (1, 18, "Martin Luther King Jr. Day"),
+    (2, 15, "Presidents' Day"),
+    (3, 26, "Good Friday"),
+    (5, 31, "Memorial Day"),
+    (6, 18, "Juneteenth observed"),
+    (7, 5, "Independence Day observed"),
+    (9, 6, "Labor Day"),
+    (11, 25, "Thanksgiving Day"),
+    (12, 24, "Christmas Day observed"),
+];
+
+/// 2027 韩股 (KRX) 法定休市日
+const KR_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
+    (1, 1, "New Year's Day"),
+    (2, 8, "Seollal"),
+    (2, 9, "Seollal Substitute Holiday"),
+    (3, 1, "Independence Movement Day"),
+    (5, 5, "Children's Day"),
+    (5, 13, "Buddha's Birthday"),
+    (8, 16, "Liberation Day observed"),
+    (9, 14, "Chuseok Eve"),
+    (9, 15, "Chuseok"),
+    (9, 16, "Chuseok翌日"),
+    (10, 4, "National Foundation Day observed"),
+    (10, 11, "Hangul Day observed"),
+    (12, 31, "Year-end Market Closing"),
+];
+
+/// 2027 日股 (TSE 东京交易所) 法定休市日
+const JP_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
+    (1, 1, "New Year's Day"),
+    (1, 11, "Coming of Age Day"),
+    (2, 11, "National Foundation Day"),
+    (2, 23, "Emperor's Birthday"),
+    (3, 22, "Vernal Equinox Day observed"),
+    (4, 29, "Showa Day"),
+    (5, 3, "Constitution Memorial Day"),
+    (5, 4, "Greenery Day"),
+    (5, 5, "Children's Day"),
+    (7, 19, "Marine Day"),
+    (8, 11, "Mountain Day"),
+    (9, 20, "Respect for the Aged Day"),
+    (9, 23, "Autumnal Equinox Day"),
+    (10, 11, "Sports Day"),
+    (11, 3, "Culture Day"),
+    (11, 23, "Labour Thanksgiving Day"),
+    (12, 31, "Year-end Final Trading Day"),
+];
+
 /// 是否休市; `None` = 可正常开仓。
 /// 返回原因字符串用于写入 signals 表的 BLOCKED 记录。
 pub fn closed_reason(session: SessionType, date: NaiveDate) -> Option<String> {
@@ -85,12 +137,16 @@ pub fn closed_reason(session: SessionType, date: NaiveDate) -> Option<String> {
         return Some(format!("Weekend ({})", date.format("%a")));
     }
 
-    let (m, d) = (date.month(), date.day());
+    let (y, m, d) = (date.year(), date.month(), date.day());
     // 2026-09-29 (T-42 收口): KIOXIA 入池后 JP 有真实标的, 启用东证假日表。
     // EU 仍无标的, 暂借美股表 (待有该市场标的时补表)。
-    let table: &[(u32, u32, &str)] = match session {
-        SessionType::Kr => KR_HOLIDAYS_2026,
-        SessionType::Jp => JP_HOLIDAYS_2026,
+    // T-DOC-06: 区分 2026 与 2027 年份，杜绝 2027-01-01 起休市拦截失效
+    let table: &[(u32, u32, &str)] = match (session, y) {
+        (SessionType::Kr, 2027) => KR_HOLIDAYS_2027,
+        (SessionType::Kr, _) => KR_HOLIDAYS_2026,
+        (SessionType::Jp, 2027) => JP_HOLIDAYS_2027,
+        (SessionType::Jp, _) => JP_HOLIDAYS_2026,
+        (_, 2027) => US_HOLIDAYS_2027,
         _ => US_HOLIDAYS_2026,
     };
 
@@ -152,4 +208,27 @@ mod tests {
         assert!(closed_reason(SessionType::Us, d(2026, 9, 21)).is_none());
         assert!(closed_reason(SessionType::Kr, d(2026, 9, 21)).is_none());
     }
+
+    /// T-DOC-06: 2027 年度法定假日拦截与非对称测试
+    #[test]
+    fn test_holidays_2027() {
+        // 1. 元旦 2027-01-01 (周五): 全体休市
+        assert!(closed_reason(SessionType::Us, d(2027, 1, 1)).is_some());
+        assert!(closed_reason(SessionType::Kr, d(2027, 1, 1)).is_some());
+        assert!(closed_reason(SessionType::Jp, d(2027, 1, 1)).is_some());
+
+        // 2. 美股 MLK Day 2027-01-18 (周一): 美股休市, 韩股/日股正常
+        assert!(closed_reason(SessionType::Us, d(2027, 1, 18)).is_some());
+        assert!(closed_reason(SessionType::Kr, d(2027, 1, 18)).is_none());
+        assert!(closed_reason(SessionType::Jp, d(2027, 1, 18)).is_none());
+
+        // 3. 韩股三一节 2027-03-01 (周一): 韩股休市, 美股正常
+        assert!(closed_reason(SessionType::Kr, d(2027, 3, 1)).is_some());
+        assert!(closed_reason(SessionType::Us, d(2027, 3, 1)).is_none());
+
+        // 4. 日股成人日 2027-01-11 (周一): 日股休市, 美股正常
+        assert!(closed_reason(SessionType::Jp, d(2027, 1, 11)).is_some());
+        assert!(closed_reason(SessionType::Us, d(2027, 1, 11)).is_none());
+    }
 }
+
