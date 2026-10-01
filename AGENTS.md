@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-01T16:18:14Z
+updated_utc: 2026-10-02T00:00:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -92,5 +92,19 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 3. **主干门禁与生产锚定**: `main` 为唯一受保护发布基线。分支提 PR 或本地合入前，必须在 WSL 跑通 13 道硬门禁（`code_check.py`）；生产部署二进制严格基于 `main` 分支已验证的 commit SHA，严禁从未合入的特性分支直接部署上线。
 4. **建分支必须显式指定基点**: 一律先 `git fetch origin`，再用 `git checkout -b <harness>/<task-id>-<desc> origin/main` 创建分支。裸 `git checkout -b <branch>` 会从**当前所在分支**岔出——若当时停留在别人的特性分支上，会把对方未合入的提交夹带进自己的分支（2026-10-02 实测事故：`omp/T-DOC-03-panel-id-dedup` 误带 agy 的 `9c452f5`，靠 `git log --oneline main..omp/...` 发现后删除重建）。
 5. **提 PR 前自查基点**: `git log --oneline origin/main..<branch>`，独有提交必须全部属于自己；一旦发现别人的提交，立即删除重建，不得将错就错提 PR。
+
+### 7. Agent 日常工作流铁律 (2026-10-02 用户定稿, 从 T-DB-01 部署事故与多 agent 踩踏现场提炼)
+
+1. **Commit message 必须写"为什么", 不只写"是什么"**: 半年后回看, `Merge remote-tracking branch 'origin/X' into main` 这种系统默认信息无法回答"当时解决了什么冲突、为什么这样解"。格式: `<type>(<scope>): <做了什么> — <为什么/代价>`. 合并提交必须写明冲突内容与取舍依据, 不得留默认信息。(`18f6ae8` 是反例: 只留下 `resolve AGENTS.md §6 conflict`, 冲突实质已不可考。)
+
+2. **部署前记下生产正在跑的 SHA, 回退时不用翻垃圾堆**: 每次部署前先记录**当前生产**的 `binary sha256` + **来源 commit** (二元组), 与部署后新值一起写入 `TASK_BOARD.md` 状态锚点。`deploy_rust_binary.py` 已自动留 `.bak-<sha>` 备份, 但"该回退到哪个 sha"仍依赖人事先记下。
+
+3. **TASK_BOARD.md 状态当天更新, 不得口头传递**: 多 agent 时代"谁在干什么"不能靠对话记忆。开工改状态 (`open` → `in_progress`, 注明 harness 与分支), 收工改状态 (`done` 或移交项)。2026-10-02 现场: omp 因看不见 agy 正在起草提案, 差点把 agy 的提交夹带合入 —— 根因是状态不可见, 不是恶意。
+
+4. **门禁是"门", 单测是"网", 二者不可互替**: `code_check.py` 13 道全绿只证明没撞已知红线。对"错一次就真亏钱"的代码 —— 信号函数 (`build_breakout_opening_signal` / `signal-builder`)、熔断逻辑 (`breaker.rs`)、仓位与下单路径 —— 必须有**行为级单测**罩着 (边界值、状态迁移、失败注入)。现状: `breaker.rs` 20 项覆盖充分; **`quant-rs/crates/signal-builder` 仅 3 项且不覆盖函数本体, 已立项 `T-TEST-01`**。
+
+5. **每天收工前 push, 哪怕只是分支**: `D:\XNLH` 工作树里未推送的内容, 硬盘一挂即真丢失。分支本身就是异地备份 —— 这也是 `§6` 分支隔离的附带收益, 不构成"必须合入 main"的压力。
+
+6. **不知道就说不知道, 未验证不得写成事实**: 汇报中区分"已验证"与"推断"。`T-DB-01` 两次部署均声称"退避已改 45 秒", 但第一次实际携带 1 小时 (改动未提交), 直到 `git show <commit> | grep` 才证伪 —— 事后补的证据链比事前的一句断言值钱。
 
 Refer to `CLAUDE.md` and `quant/docs/SYSTEM_MANUAL.md` for full project documentation.

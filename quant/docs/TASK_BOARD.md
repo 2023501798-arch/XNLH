@@ -16,10 +16,10 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-01 23:55 BJT (T-DB-01 两阶段部署: `afa53a87…`→`7bad98f3…`; CLAUDE.md §1a 硬规则已入宪法)
+> **最后刷新**: 2026-10-02 00:10 BJT (T-DOC-03 合入 main; AGENTS.md §7 日常工作流铁律新增; 新立项 T-TEST-01)
 >   - ⚠ **T-DB-01 部署后必办 (2026-10-06 选股之后)**: 查 `journalctl -u xnlh-real` 与 `trading.log` 里的 `[T-DB-01]` 行 —— 若出现 `equity/capital/position_snapshots` 写入失败, 说明 3 秒 `busy_timeout` 不够 (Python 周二写入事务持锁超过 3 秒), 需按 `T-DB-01` 移交项处理 (那三处已加日志但无重试, 会丢点)。
 >   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
->   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` xnlh-ops 剩余 ~20 处裸连接 busy_timeout (与 T-OPS-24 同批) · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · **`T-DOC-03` 面板 ID 撞名 (误判可致换池风险失控, 归档前必须先解)** · `T-FIX-15` 选股数据保鲜 fail-closed
+>   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` xnlh-ops 剩余 ~20 处裸连接 busy_timeout (与 T-OPS-24 同批) · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` **signal-builder 行为级单测缺口 (下单决策入口无单测, 中优先级)** · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
 >   - ⚠ **状态锚点 (时效 2026-10-01 23:55 BJT, 过期请重新核验)**: `xnlh-real` = `7bad98f3…` (T-DB-01 含 45 秒退避, 2026-10-01 15:48 UTC 部署, commit `13f12e6`), active, `NRestarts=0`, 空仓 (`trades_since_restart=0`), Breadth Gate ON, `peak_equity=805.651642` 未被重置, equity 每 30s 连续, journal 无 `[T-DB-01]`; HEAD == origin/main 见 `git log -1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
@@ -168,6 +168,12 @@ related:
   - 范围: ① 全表 ID 唯一化 (建议 09-23 Go 轮次那批改用 `T-GO-xx` 前缀, 与 `T-OPS`/`T-FIX` 分离); ② 同步修正 `AGENTS.md`、`T-DOC-02`、速览区的所有交叉引用; ③ 唯一化完成后**才能**做 done 条目下沉归档 (此前归档会把冲突放大成两份相反状态)。
   - 验收: `grep -o 'T-[A-Z]*-[0-9]*'` 统计下每个 ID 在"顶格条目"与"速览行"中各只对应**唯一语义**; 引用 `T-OPS-07` 的文档全部指向七态移植; code_check 通过。
   - 优先级: 高于纯排版类归档 (当前 24 条 done 占 156 行 = 面板 40%), 因为错误状态比长面板更危险。
+- [ ] `T-TEST-01` **`signal-builder` 行为级单测不足: 497 行仅 3 项, 且不覆盖 `build_breakout_opening_signal` 本体**: `open` (2026-10-02 omp 上下文维护时发现, 依 `AGENTS.md` §7.4 立项)
+  - 事实: `quant-rs/crates/signal-builder/src/lib.rs` 497 行, 现仅 3 个测试 (`test_classify_session_all_types` / `test_jp_symbols_use_kr_window_without_volume_fingerprint` / `test_jp_symbol_signal_windows_match_kr`), 全部属**时段与会话窗口分类**, 无一触及 `build_breakout_opening_signal` 的突破判定本体。
+  - 风险: 该函数是 Rust 侧**唯一的下单决策入口**, `AGENTS.md` §4.2 要求其与 Python 侧逐行为同源 (`compare_rust_py.py` 是**进程级**对账, 不是单测)。进程级对账只在"双方都跑同一输入"时有效, 无法覆盖: 边界价差 (突破阈值 ±1 tick)、零量/低量 K 线、跨时段 bar、盘整无突破 等**函数级**语义。任一 LS 侧语义漂移, 若不巧未被对账输入命中, 直接变成实盘错单。
+  - 范围: ① 突破方向与阈值边界 (精确等于 / 高一 tick / 低一 tick); ② 零成交量与缩量 K 线不得产生信号; ③ `EXIT`/观望态的返回契约; ④ 与 Python `build_breakout_opening_signal` 的**同源断言** (同一 fixture 下两端输出逐字一致, 可复用 `compare_rust_py.py` 的 fixture 构造方式, 但降为单测)。
+  - 验收: ① 新增测试 ≥8 项且全部通过; ② `cargo test -p signal-builder` 全绿; ③ clippy `-D warnings` 无警告; ④ 任一新用例在 Rust 侧被改动逻辑后**必须失败** (反向验证测试有效, 非空跑)。
+  - 优先级: 中。不与 10-06 选股硬时点冲突, 但应在下一次改信号逻辑前完成。
 - [ ] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `open`
   - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 均写"待下周二（2026-09-29 12:15 UTC）正式接管" —— 接管**未发生** (被 T-OPS-07 阻断), 文档未更新。
   - 对照: `AGENTS.md:46` 表述**准确** ("still runs through ... run_daily cron; Rust cron takeover remains blocked on T-OPS-07")。**仅 SYSTEM_MANUAL 过期**, 更正此前"两份都不符"的说法。
