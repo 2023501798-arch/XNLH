@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-01T16:10:00Z
+updated_utc: 2026-10-01T16:18:14Z
 supersedes: null
 related:
   - AGENTS.md
@@ -163,3 +163,4 @@ quant-go/bin/xnlh-ctl diff
 4. **禁止在 Windows PowerShell / CMD 直接跑 Python/测试脚本**：必须经由 `wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && <cmd>"`。
 5. **禁止私钥或敏感配置硬编码入库**：私钥仅存放在 `.env` 并受 `.gitignore` 保护，只读审计脚本一律使用公钥地址。
 6. **部署必须先本地后云端**：严禁在云端服务器直接 `git pull` 或手动改动生产代码；必须本地测试通过后通过标准部署脚本同步。
+7. **分支基点必须显式声明**：新建分支一律先 `git fetch origin`，再 `git checkout -b <harness>/<task-id>-<desc> origin/main`；禁止裸 `git checkout -b` 从当前分支岔出。提 PR 前 `git log --oneline origin/main..<branch>` 自查，独有提交必须全是自己的（2026-10-02 `omp` 分支误带 agy 提交 `9c452f5` 事故教训）。

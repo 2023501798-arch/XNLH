@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-11T06:46:00Z
+updated_utc: 2026-10-01T16:18:14Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -46,3 +46,4 @@ related:
 5. **判断与操作分离**：纯计算/逻辑评估（无副作用）与实际执行/IO操作彻底解耦。
 6. **错误必须有用**：Error/Exception 必须携带调用上下文与现场关键参数（标的、价格、行号等），不报空泛错误。
 7. **变更高度聚焦**：每次修改与提交保持单一职责，严禁借机格式化或顺手改动无关代码。
+8. **分支基点显式声明**：`git checkout -b <harness>/<task-id>-<desc> origin/main`（先 `git fetch origin`）；提 PR 前 `git log --oneline origin/main..<branch>` 自查无夹带。
