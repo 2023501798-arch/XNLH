@@ -1640,19 +1640,27 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 );
             }
 
-            // 换防 (档位漂移): 先挂新 (arm_exchange_sl 写入新键) → 再撤旧 — E03 先挂后撤
+            // 换防 (档位漂移): 必须新单挂设成功后, 才允许撤销旧单 (E03 先挂后撤原子保障, T-FIX-19)
             let old_cloid = stored_cloid;
-            self.arm_exchange_sl(sym, direction, expected, pos.size.abs(), now)
+            let armed_ok = self
+                .arm_exchange_sl(sym, direction, expected, pos.size.abs(), now)
                 .await;
-            if let Some(old) = old_cloid {
-                if old != "DRY_RUN" {
-                    if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
-                        eprintln!(
-                            "[SL-Guard] Warning: failed to cancel replaced SL for {}: {}",
-                            sym, e
-                        );
+            if armed_ok {
+                if let Some(old) = old_cloid {
+                    if old != "DRY_RUN" {
+                        if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
+                            eprintln!(
+                                "[SL-Guard] Warning: failed to cancel replaced SL for {}: {}",
+                                sym, e
+                            );
+                        }
                     }
                 }
+            } else {
+                eprintln!(
+                    "[SL-Guard] Warning: arming new SL failed for {}; keeping existing exchange SL intact",
+                    sym
+                );
             }
         }
     }
@@ -3038,6 +3046,111 @@ mod tests {
         async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
             hl_client::NullBroker.update_leverage(s, l, c).await
         }
+    }
+
+    struct ArmFailBroker {
+        cancelled_cloids: Arc<std::sync::Mutex<Vec<String>>>,
+    }
+
+    impl hl_client::Broker for ArmFailBroker {
+        async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+            hl_client::NullBroker.get_positions().await
+        }
+        async fn get_equity(&self) -> Result<HlEquity> {
+            hl_client::NullBroker.get_equity().await
+        }
+        async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+            hl_client::NullBroker.get_all_mids().await
+        }
+        async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+            hl_client::NullBroker.get_candles(s, i, st, et).await
+        }
+        async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+            hl_client::NullBroker.get_asset_metas().await
+        }
+        async fn place_order(&self, _intent: OrderIntent) -> Result<OrderExecutionResult> {
+            anyhow::bail!("simulated 429 rate limit error")
+        }
+        async fn cancel_by_cloid(&self, _s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+            self.cancelled_cloids.lock().unwrap().push(c.to_hex());
+            Ok(CancelOutcome::Cancelled)
+        }
+        async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_oid(s, o).await
+        }
+        async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+            hl_client::NullBroker.get_open_orders().await
+        }
+        fn positions_degraded(&self) -> bool {
+            false
+        }
+        async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+            hl_client::NullBroker.update_leverage(s, l, c).await
+        }
+    }
+
+    #[tokio::test]
+    async fn test_tfix19_arm_failure_preserves_existing_exchange_sl() {
+        // T-FIX-19: 换防时若挂新单失败 (例如 429 限流)，绝对不得撤销旧止损单，避免持仓裸奔
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let cancelled = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ArmFailBroker {
+            cancelled_cloids: cancelled.clone(),
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "ARM";
+        let old_cloid = "11111111111111111111111111111111";
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 101.6).unwrap();
+
+        // 尝试执行换防 (保本升级): 但下单失败 (返回 429)
+        engine
+            .ensure_exchange_sls(&[tfix03_long_position(sym)], &HashSet::new(), Utc::now())
+            .await;
+
+        // 核心断言 1: 旧止损单绝不得被撤销!
+        assert!(
+            cancelled.lock().unwrap().is_empty(),
+            "挂新单失败时绝对不得撤销旧止损单 (防裸奔)"
+        );
+
+        // 核心断言 2: 本地键依然指向旧单, 保持交易所保护在案
+        assert_eq!(
+            get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
+            old_cloid,
+            "旧 cloid 键必须保留"
+        );
+        let px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
+        assert_eq!(px, 97.0, "旧 sl_px 必须保留");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
     }
 
     #[tokio::test]
