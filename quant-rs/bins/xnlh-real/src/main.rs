@@ -162,6 +162,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     }
 
     let mut last_hour_synced = boot_time.hour();
+    let mut last_hourly_attempt: Option<Instant> = None;
     let mut last_equity_record = Instant::now();
 
     // 订阅 WebSocket 实时全市场价格流 (0 毫秒人为休眠，全双工事件驱动)
@@ -239,15 +240,34 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                 // 该小时同步+入场评估整小时缺失且无兜底; 现在错过 00 分窗口会在本小时
                 // 任意后续时刻自愈触发 (晚触发只损失及时性, 不损失整小时窗口)。
                 let current_hour = now.hour();
-                if current_hour != last_hour_synced && (now.minute() > 0 || now.second() >= 1) {
+                let in_window = now.minute() < 15 && (now.minute() > 0 || now.second() >= 1);
+                let can_retry = match last_hourly_attempt {
+                    Some(last) => last.elapsed() >= Duration::from_secs(15),
+                    None => true,
+                };
+
+                if current_hour != last_hour_synced && in_window && can_retry {
                     println!(
                         "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
                         now.format("%Y-%m-%d %H:%M:%S")
                     );
-                    last_hour_synced = current_hour;
-                    if let Err(e) = engine.sync_candles_and_evaluate_entries(now).await {
-                        eprintln!("[Hourly Trigger] Error during hourly cycle: {}", e);
+                    last_hourly_attempt = Some(Instant::now());
+                    match engine.sync_candles_and_evaluate_entries(now).await {
+                        Ok(()) => {
+                            last_hour_synced = current_hour;
+                            last_hourly_attempt = None;
+                        }
+                        Err(e) => {
+                            eprintln!(
+                                "[Hourly Trigger] Error during hourly cycle (will retry in 15s): {}",
+                                e
+                            );
+                        }
                     }
+                } else if current_hour != last_hour_synced && now.minute() >= 15 {
+                    // 超过 15 分钟窗口放弃本轮重试，推进时钟避免后续周期无谓触发
+                    last_hour_synced = current_hour;
+                    last_hourly_attempt = None;
                 }
             }
         }

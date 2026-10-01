@@ -254,13 +254,14 @@ if [ -f "$DB" ]; then
     REASON=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_reason';" 2>/dev/null || echo "")
     EQ_ROW=$(sqlite3 "$DB" "SELECT ts, equity, positions FROM equity ORDER BY rowid DESC LIMIT 1;" 2>/dev/null || echo "")
     BREADTH=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='breadth_gate_state';" 2>/dev/null || echo "")
-    LATEST_TRADE=$(sqlite3 "$DB" "SELECT ts FROM trades ORDER BY rowid DESC LIMIT 1;" 2>/dev/null || echo "")
+    POOL=$(sqlite3 "$DB" "SELECT group_concat(symbol, ',') FROM (SELECT symbol FROM pool_symbols ORDER BY symbol);" 2>/dev/null || echo "")
 fi
 
-UNIV_DB="/opt/xnlh/quant/universe/universe.db"
-POOL=""
-if [ -f "$UNIV_DB" ]; then
-    POOL=$(sqlite3 "$UNIV_DB" "SELECT group_concat(symbol, ',') FROM (SELECT symbol FROM pool_symbols WHERE is_active=1 ORDER BY symbol);" 2>/dev/null || echo "")
+if [ -z "$POOL" ]; then
+    UNIV_DB="/opt/xnlh/quant/universe/universe.db"
+    if [ -f "$UNIV_DB" ]; then
+        POOL=$(sqlite3 "$UNIV_DB" "SELECT group_concat(symbol, ',') FROM (SELECT symbol FROM pool_symbols WHERE is_active=1 ORDER BY symbol);" 2>/dev/null || echo "")
+    fi
 fi
 
 DISK=$(df -h /opt/xnlh 2>/dev/null | awk 'NR==2{print $5}')

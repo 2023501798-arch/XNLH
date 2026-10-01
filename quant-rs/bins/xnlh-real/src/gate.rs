@@ -41,7 +41,11 @@ pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> 
 
     let val = match raw_val {
         Some(v) => v,
-        None => return Ok(GateDecision::Open),
+        None => {
+            return Err(GateError::StateUnavailable(
+                "breadth_gate_state key missing from shadow_state".to_string(),
+            ))
+        }
     };
 
     let payload: BreadthGatePayload = serde_json::from_str(&val).map_err(|e| {
@@ -61,4 +65,68 @@ pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> 
     }
 
     Ok(GateDecision::Open)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rusqlite::Connection;
+
+    fn setup_test_db() -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute(
+            "CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT)",
+            [],
+        )
+        .unwrap();
+        conn
+    }
+
+    #[test]
+    fn test_missing_key_returns_err_fail_closed() {
+        let conn = setup_test_db();
+        let res = check_breadth_gate(&conn);
+        assert!(res.is_err(), "missing key must return Err (fail-closed)");
+        if let Err(GateError::StateUnavailable(msg)) = res {
+            assert!(msg.contains("missing from shadow_state"));
+        } else {
+            panic!("unexpected error variant: {:?}", res);
+        }
+    }
+
+    #[test]
+    fn test_gate_on_returns_closed() {
+        let conn = setup_test_db();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?)",
+            [r#"{"state":"ON","day":"2026-10-02","b_now":0.45,"drop_pp":-12.0}"#],
+        )
+        .unwrap();
+        let res = check_breadth_gate(&conn).unwrap();
+        assert!(matches!(res, GateDecision::Closed { .. }));
+    }
+
+    #[test]
+    fn test_gate_off_returns_open() {
+        let conn = setup_test_db();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?)",
+            [r#"{"state":"OFF","day":"2026-10-02","b_now":0.65,"drop_pp":5.0}"#],
+        )
+        .unwrap();
+        let res = check_breadth_gate(&conn).unwrap();
+        assert_eq!(res, GateDecision::Open);
+    }
+
+    #[test]
+    fn test_invalid_json_returns_err() {
+        let conn = setup_test_db();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', 'invalid-json')",
+            [],
+        )
+        .unwrap();
+        let res = check_breadth_gate(&conn);
+        assert!(res.is_err(), "malformed json must return Err (fail-closed)");
+    }
 }

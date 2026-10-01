@@ -39,6 +39,7 @@ class PortfolioBacktestEngine:
                  fixed_sl=0.05, trailing_sl=0.04, take_profit=0.05,
                  fee_taker=0.0005, fee_maker=0.0002, slippage=0.0005,
                  stop_slippage_mult=3.0, funding_rate_per_8h=0.0001,
+                 funding_interval_hours=8,
                  max_hold_hours=24, bar_hours=6,
                  max_positions=3, sweep_last_position=True, sweep_reserve=0.98,
                  kill_switch_dd=0.10, kill_switch_daily_loss=0.05,
@@ -53,6 +54,7 @@ class PortfolioBacktestEngine:
         self.slippage = slippage
         self.stop_slip = slippage * stop_slippage_mult
         self.funding_rate_per_8h = funding_rate_per_8h
+        self.funding_interval_hours = int(funding_interval_hours)
         self.max_hold = max(1, int(round(max_hold_hours / float(bar_hours))))
         self.bar_hours = bar_hours
         self.max_positions = max_positions
@@ -71,9 +73,12 @@ class PortfolioBacktestEngine:
     # ----------------------------------------------------------
 
     def _funding_between(self, t0, t1) -> int:
-        """统计 (t0, t1] 区间内的 8h 资金费结算点个数。"""
+        """统计 (t0, t1] 区间内的资金费结算点个数。"""
         if self.funding_rate_per_8h <= 0:
             return 0
+        if self.funding_interval_hours == 1:
+            delta_sec = (t1 - t0).total_seconds()
+            return max(0, int(delta_sec // 3600))
         count, day = 0, t0.normalize()
         while day <= t1:
             for hh in FUNDING_HOURS:
@@ -150,7 +155,8 @@ class PortfolioBacktestEngine:
             exit_notional = p['qty'] * exit_price
             fee_exit_val = exit_notional * fee_exit
             funding_count = self._funding_between(p['entry_ts'], ts)
-            funding_val = notional * (funding_count * self.funding_rate_per_8h)
+            rate = (self.funding_rate_per_8h / 8.0) if self.funding_interval_hours == 1 else self.funding_rate_per_8h
+            funding_val = notional * (funding_count * rate)
             entry_fee = p.get('entry_fee', notional * self.fee_taker)
             net_pnl = upnl - entry_fee - fee_exit_val - funding_val
             cash += p['locked'] + upnl - fee_exit_val - funding_val

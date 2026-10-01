@@ -202,11 +202,9 @@ related:
   - 范围: ① 突破方向与阈值边界 (精确等于 / 高一 tick / 低一 tick); ② 零成交量与缩量 K 线不得产生信号; ③ `EXIT`/观望态的返回契约; ④ 与 Python `build_breakout_opening_signal` 的**同源断言** (同一 fixture 下两端输出逐字一致, 可复用 `compare_rust_py.py` 的 fixture 构造方式, 但降为单测)。
   - 验收: ① 新增测试 ≥8 项且全部通过; ② `cargo test -p signal-builder` 全绿; ③ clippy `-D warnings` 无警告; ④ 任一新用例在 Rust 侧被改动逻辑后**必须失败** (反向验证测试有效, 非空跑)。
   - 优先级: 中。不与 10-06 选股硬时点冲突, 但应在下一次改信号逻辑前完成。
-- [ ] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `open`
-  - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 均写"待下周二（2026-09-29 12:15 UTC）正式接管" —— 接管**未发生** (被 T-OPS-07 阻断), 文档未更新。
-  - 对照: `AGENTS.md:46` 表述**准确** ("still runs through ... run_daily cron; Rust cron takeover remains blocked on T-OPS-07")。**仅 SYSTEM_MANUAL 过期**, 更正此前"两份都不符"的说法。
-  - 范围: 改为"接管已就绪但被 T-OPS-07 阻塞, 当前仍由 Python `quant.universe.run_daily` cron 执行"; 与 AGENTS.md 口径统一。
-  - 顺带: 全文检索其它文档是否还有同类"预期已发生"式表述。
+- [x] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `done` (2026-10-02 修正并与 AGENTS.md 口径对齐; harness: agy)
+  - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 曾写"待下周二（2026-09-29 12:15 UTC）正式接管"，而接管被 T-OPS-07 阻断，实际生产仍由 Python run_daily cron 运行。
+  - 修复: `SYSTEM_MANUAL.md` 更新为"接管已就绪但被 T-OPS-07 阻塞，生产当前仍由 Python `quant.universe.run_daily` cron 执行；在此之前不得切换生产 cron"，与 `AGENTS.md` 口径严格统一。
 - [ ] `T-OBS-18` **实盘成交滑点与成交质量汇总 (从生产库只读取取)**: `open` (2026-09-30 用户要求, 权限收紧后再做)
   - 要求 (用户指定): ① **数据源必须是云端生产库** —— 本地 `data/` 是陈旧快照, 曾致"09-29 假回撤"误判 (见 T-OPS-22); 取数方式用 `.backup` 副本再分析, **不直连主库**; ② 按标的分类列出, **尤其是新换进的薄流动性标的** (KIOXIA/SKHX 等); ③ **写清滑点定义** —— 成交价对信号价, 还是对下一根开盘价, 二者不可混用; ④ 手续费与**部分成交 (partial fill)** 单独列出; ⑤ 结论仅作参考: 当前样本仅 20 笔。
   - 前置: 无硬依赖 (T-SEC-01 已冻结); 执行时仍需用户点头 —— 本项目涉及读生产库, 属敏感操作, 且必须走 `.backup` 副本而非直连主库。

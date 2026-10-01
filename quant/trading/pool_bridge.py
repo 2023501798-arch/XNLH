@@ -154,6 +154,8 @@ def sync_pool(pool_symbols, prices=None, persist=True):
         SYMBOL_CONFIG, WEIGHTS, UNIVERSE, register_symbol,
     )
     pool_symbols = list(dict.fromkeys(pool_symbols))
+    if not pool_symbols:
+        raise ValueError("sync_pool received empty pool_symbols — refusing to persist empty pool")
     prices = prices or {}
     prev = list(UNIVERSE)
     added = [s for s in pool_symbols if s not in prev]

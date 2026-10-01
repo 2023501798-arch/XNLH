@@ -30,7 +30,8 @@ RESULTS = []
 
 def record(name, ok, detail=''):
     RESULTS.append((name, ok, detail))
-    print(f"  [{'PASS' if ok else 'FAIL'}] {name}" + (f" — {detail}" if detail else ''))
+    status_str = 'PASS' if ok is True else ('SKIP' if ok == 'SKIP' else 'FAIL')
+    print(f"  [{status_str}] {name}" + (f" — {detail}" if detail else ''))
 
 
 def sh(cmd, cwd=None):
@@ -216,7 +217,7 @@ def check_data():
 
 def check_blind(skip=False):
     if skip:
-        record('BLIND', True, 'skipped (--skip-blind)')
+        record('BLIND', 'SKIP', 'skipped (--skip-blind)')
         return
     ok, out = sh(f'"{sys.executable}" -m quant.universe.rolling_backtest '
                  f'--mode v2 --pool 5 --days 14 --capital 500')
@@ -238,7 +239,7 @@ def check_go():
     """Go 外测运维模块静态门禁: 静态资源同源比对 + go vet + go test + 构建核验。"""
     go_dir = os.path.join(ROOT, 'quant-go')
     if not os.path.exists(go_dir):
-        record('GO', True, 'quant-go 目录不存在，跳过')
+        record('GO', False, 'quant-go 目录缺失，门禁失败')
         return
 
     ok_which, _ = sh('which go || where go')
@@ -370,9 +371,15 @@ if __name__ == '__main__':
     check_go()
     check_docs_audit()
     print('=' * 70)
-    failed = [n for n, ok, _ in RESULTS if not ok]
-    print(f"  RESULT: {len(RESULTS) - len(failed)}/{len(RESULTS)} PASS"
-          + (f"  FAILED: {failed}" if failed else ""))
+    failed = [n for n, ok, _ in RESULTS if ok is False]
+    skipped = [n for n, ok, _ in RESULTS if ok == 'SKIP']
+    passed = [n for n, ok, _ in RESULTS if ok is True]
+    summary = f"  RESULT: {len(passed)}/{len(RESULTS)} PASS"
+    if skipped:
+        summary += f" ({len(skipped)} SKIPPED: {skipped})"
+    if failed:
+        summary += f"  FAILED: {failed}"
+    print(summary)
     sys.exit(1 if failed else 0)
 
 

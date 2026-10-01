@@ -36,7 +36,7 @@ related:
 | 数据库 | 真实路径 (云端 / 本地) | 数据表 | 写入方 (明确职责) | 只读方 | 职责与约束 |
 |---|---|---|---|---|---|
 | **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real` (独占)** | Python 看板、`compare_trades.py`、Go `xnlh-ctl` | 生产交易账本、实时净值流水与持仓快照。任何 Python 生产任务**绝对零写入**这些表。 |
-| **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `shadow_state` | **Rust `xnlh-real`**<br/>*(注: `run_daily.py` 周二镜像写入 `breadth_gate_state`)* | Python 看板、`doctor` | 风控状态机与大盘门禁快照。 |
+| **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `shadow_state` | **Rust `xnlh-real`**<br/>*(注: `run_daily.py` 周二镜像写入 `breadth_gate_state`; `oos_parity.py --auto` 告警去重写入 `oos_gate_last_alert`)* | Python 看板、`doctor` | 风控状态机与大盘门禁快照。 |
 | **`trading_log.db`** | `/opt/xnlh/data/`<br/>`data/` | `pool_symbols` | **Python `run_daily.py`**<br/>*(注: 待 Rust rotate 完成对账后接管)* | Rust `xnlh-real`、Python 看板、`heartbeat` | 当前生效的交易资产池 (5 标的)。仅在双周换池时单事务原子覆写。 |
 | **`alpha_os.db`** | `/opt/xnlh/data/`<br/>`data/` | `ohlcv_1h` (标的 K 线) | **Rust `xnlh-real`** (整点池内 5 标的)<br/>**Rust `xnlh-ops breadth`** (每日 07:15 全宇宙拉新)<br/>**Python `run_daily.py`** (周二 12:15 全宇宙拉新) | Python 看板、策略信号计算 | 驱动实盘突破信号与大盘面包度判定的行情总库。 |
 | **`alpha_os.db`** | `/opt/xnlh/data/`<br/>`data/` | `breadth_gate_state` | **Rust `xnlh-ops breadth`** (每日 07:15 主写)<br/>**Python `run_daily.py`** (周二 12:15 同步判定) | Rust `xnlh-real` (开盘前读取门禁状态) | 判定 20 日线宽度并写入门禁状态。 |

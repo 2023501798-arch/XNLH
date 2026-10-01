@@ -181,19 +181,26 @@ func fetchRemoteRawSnapshot(runner *SSHRunner) (string, error) {
 			echo "ERR:DB_NOT_FOUND"
 			exit 0
 		fi
+		TMP_BAK="/tmp/xnlh_diff_$$.db"
+		sqlite3 "$DB" ".backup $TMP_BAK"
+		TARGET="$TMP_BAK"
+		if [ ! -f "$TARGET" ]; then
+			TARGET="$DB"
+		fi
 		echo "---TABLES---"
 		for t in trades equity position_snapshots signals event_log shadow_state; do
-			cnt=$(sqlite3 "$DB" "SELECT count(*) FROM $t;" 2>/dev/null || echo -1)
+			cnt=$(sqlite3 "$TARGET" "SELECT count(*) FROM $t;" 2>/dev/null || echo -1)
 			echo "$t:$cnt"
 		done
 		echo "---EQUITY---"
-		sqlite3 -separator '|' "$DB" "SELECT ts, equity, capital, positions FROM equity ORDER BY ts DESC LIMIT 1;" 2>/dev/null
+		sqlite3 -separator '|' "$TARGET" "SELECT ts, equity, capital, positions FROM equity ORDER BY ts DESC LIMIT 1;" 2>/dev/null
 		echo "---BREAKER---"
-		sqlite3 -separator '|' "$DB" "SELECT (SELECT value FROM shadow_state WHERE key='kill_switch_stopped'), (SELECT value FROM shadow_state WHERE key='kill_switch_reason');" 2>/dev/null
+		sqlite3 -separator '|' "$TARGET" "SELECT (SELECT value FROM shadow_state WHERE key='kill_switch_stopped'), (SELECT value FROM shadow_state WHERE key='kill_switch_reason');" 2>/dev/null
 		echo "---POSITIONS---"
-		sqlite3 -separator '|' "$DB" "SELECT symbol, size FROM position_snapshots WHERE ts = (SELECT MAX(ts) FROM position_snapshots) AND symbol != '__FLAT__' AND size != 0;" 2>/dev/null
+		sqlite3 -separator '|' "$TARGET" "SELECT symbol, size FROM position_snapshots WHERE ts = (SELECT MAX(ts) FROM position_snapshots) AND symbol != '__FLAT__' AND size != 0;" 2>/dev/null
 		echo "---SHADOW---"
-		sqlite3 -separator '|' "$DB" "SELECT key, value FROM shadow_state WHERE key IN ('peak_equity', 'day_start_equity', 'daily_anchor_day', 'consecutive_losses') OR key LIKE 'alloc_%' ORDER BY key;" 2>/dev/null
+		sqlite3 -separator '|' "$TARGET" "SELECT key, value FROM shadow_state WHERE key IN ('peak_equity', 'day_start_equity', 'daily_anchor_day', 'consecutive_losses') OR key LIKE 'alloc_%' ORDER BY key;" 2>/dev/null
+		rm -f "$TMP_BAK"
 	`
 	out, err := runner.RunSSH(remoteScript)
 	if err != nil {

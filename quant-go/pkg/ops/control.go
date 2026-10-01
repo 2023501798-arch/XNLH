@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"time"
@@ -47,7 +48,7 @@ func BuildTripSQL(reason string, now time.Time) string {
 func BuildUntripSQL() string {
 	return "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0'); " +
 		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ''); " +
-		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0');"
+		"DELETE FROM shadow_state WHERE key = 'stopped_at';"
 }
 
 // RunControl 执行拉停与断路器应急控制
@@ -181,7 +182,8 @@ func executeTrip(runner *SSHRunner, reason string) (int, error) {
 	fmt.Printf("[trip] 正在向云端数据库注入熔断闩锁 (原因: %s)...\n", reason)
 
 	sql := BuildTripSQL(reason, time.Now())
-	remoteCmd := fmt.Sprintf(`sqlite3 /opt/xnlh/data/trading_log.db "%s"`, sql)
+	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
+	remoteCmd := fmt.Sprintf(`echo "%s" | base64 -d | sqlite3 /opt/xnlh/data/trading_log.db`, b64)
 	_, err := runner.RunSSH(remoteCmd)
 	if err != nil {
 		return 1, fmt.Errorf("写入熔断状态失败: %w", err)
@@ -195,7 +197,8 @@ func executeUntrip(runner *SSHRunner) (int, error) {
 	fmt.Println("[untrip] 正在复位云端断路器状态...")
 
 	sql := BuildUntripSQL()
-	remoteCmd := fmt.Sprintf(`sqlite3 /opt/xnlh/data/trading_log.db "%s"`, sql)
+	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
+	remoteCmd := fmt.Sprintf(`echo "%s" | base64 -d | sqlite3 /opt/xnlh/data/trading_log.db`, b64)
 	_, err := runner.RunSSH(remoteCmd)
 	if err != nil {
 		return 1, fmt.Errorf("复位断路器失败: %w", err)

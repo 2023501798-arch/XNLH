@@ -475,6 +475,19 @@ def step5_report():
 
 
 def main():
+    # CON-002 §4.3: Live execution code MUST acquire process lock (flock) on the first line.
+    lock_file = None
+    lock_path = os.environ.get('XNLH_RUN_DAILY_LOCK', '/tmp/xnlh_run_daily.lock')
+    try:
+        import fcntl
+        lock_file = open(lock_path, 'w')
+        fcntl.flock(lock_file.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except (ImportError, AttributeError):
+        pass  # Non-Unix environments (Windows dev)
+    except (BlockingIOError, OSError) as e:
+        print(f"  [FATAL] Another instance of run_daily is already running (locked at {lock_path}): {e}")
+        sys.exit(1)
+
     init_db()
 
     args = sys.argv[1:]

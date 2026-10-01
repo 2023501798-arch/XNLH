@@ -35,8 +35,8 @@ func TestBuildUntripSQL(t *testing.T) {
 	if !strings.Contains(sql, "kill_switch_stopped', '0'") {
 		t.Errorf("kill_switch_stopped 未置 0: %s", sql)
 	}
-	if !strings.Contains(sql, "consecutive_losses', '0'") {
-		t.Errorf("consecutive_losses 未清零: %s", sql)
+	if strings.Contains(sql, "consecutive_losses") {
+		t.Errorf("untrip 不得越权清零 consecutive_losses: %s", sql)
 	}
 }
 

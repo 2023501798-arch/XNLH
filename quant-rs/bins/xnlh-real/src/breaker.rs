@@ -347,22 +347,42 @@ impl BreakerMonitor {
                 current_equity
             };
             // 新交易日锚点持久化 (重启不洗白)
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
-                params![self.day_start_equity.to_string()],
-            );
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
-                params![today],
-            );
+            let persist_anchor = (|| -> Result<()> {
+                let tx = conn.unchecked_transaction()?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
+                    params![self.day_start_equity.to_string()],
+                )?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+                    params![today],
+                )?;
+                tx.commit()?;
+                Ok(())
+            })();
+            if let Err(e) = persist_anchor {
+                self.pending_persist = true;
+                eprintln!(
+                    "[Breaker] [T-DB-01] 日损锚点持久化失败 (内存已生效, 下周期重试): {}",
+                    e
+                );
+                self.alert_persist_failure("日损锚点", &e);
+            }
         } else if self.day_start_equity <= 0.0 {
             // 启动时取数不可信导致锚点为 0 (reviewer 2026-09-30 指出的路径):
             // 首个可信周期立即补建锚点, 避免日损闸门在当天持续失效。
             self.day_start_equity = current_equity;
-            let _ = conn.execute(
+            if let Err(e) = conn.execute(
                 "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
                 params![self.day_start_equity.to_string()],
-            );
+            ) {
+                self.pending_persist = true;
+                eprintln!(
+                    "[Breaker] [T-DB-01] day_start_equity 补建持久化失败 (内存已生效, 下周期重试): {}",
+                    e
+                );
+                self.alert_persist_failure("day_start_equity 补建", &e);
+            }
         }
 
         if current_equity > self.peak_equity {
@@ -632,6 +652,16 @@ impl BreakerMonitor {
                 )?;
             }
         }
+        if self.day_start_equity > 0.0 {
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
+                params![self.day_start_equity.to_string()],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+                params![self.current_day],
+            )?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -642,10 +672,17 @@ impl BreakerMonitor {
         } else {
             self.consecutive_losses = 0;
         }
-        let _ = conn.execute(
+        if let Err(e) = conn.execute(
             "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', ?)",
             params![self.consecutive_losses.to_string()],
-        );
+        ) {
+            self.pending_persist = true;
+            eprintln!(
+                "[Breaker] [T-DB-01] consecutive_losses 持久化失败 (内存已生效, 下周期重试): {}",
+                e
+            );
+            self.alert_persist_failure("consecutive_losses", &e);
+        }
         Ok(())
     }
 }
@@ -1306,4 +1343,49 @@ mod tests {
         let now = Utc.with_ymd_and_hms(2026, 9, 17, 12, 0, 0).unwrap();
         assert!(!m.check_and_update(&conn, 107.9, now, true).unwrap());
     }
+
+    #[test]
+    fn test_consecutive_losses_persist_failure_marks_pending() {
+        let dir = std::env::temp_dir().join("xnlh_consec_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("c.db");
+        {
+            let conn0 = Connection::open(&db).unwrap();
+            conn0
+                .execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+                .unwrap();
+        }
+
+        let conn_read = Connection::open(&db).unwrap();
+        let mut m = BreakerMonitor::load_or_init(&conn_read, 100.0, true, None).unwrap();
+        assert!(!m.pending_persist);
+
+        // 用独立连接持排他写锁，阻塞 record_trade_result 的写入
+        let locker = Connection::open(&db).unwrap();
+        locker.execute_batch("BEGIN EXCLUSIVE;").unwrap();
+
+        m.record_trade_result(&conn_read, -5.0).unwrap();
+        assert_eq!(m.consecutive_losses, 1);
+        assert!(
+            m.pending_persist,
+            "failed write to shadow_state must mark pending_persist=true"
+        );
+
+        // 释放锁后，retry_pending_persist 应能写成功并清空 pending_persist
+        locker.execute_batch("COMMIT;").unwrap();
+        m.retry_pending_persist(&conn_read);
+        assert!(!m.pending_persist);
+
+        let val: String = conn_read
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'consecutive_losses'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(val, "1");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }
+

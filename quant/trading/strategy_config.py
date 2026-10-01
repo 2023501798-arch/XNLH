@@ -65,10 +65,13 @@ def register_symbol(symbol: str, config: Dict[str, Any], weight: float = None,
     if base != symbol:
         SYMBOL_CONFIG.setdefault(base, config)
     if weight is not None:
-        config['weight'] = float(weight)
-        WEIGHTS[symbol] = float(weight)
+        w_val = float(weight)
+        if not (0.0 <= w_val <= 1.0 + 1e-6):
+            raise ValueError(f"Weight {w_val} for {symbol} must be between 0.0 and 1.0")
+        config['weight'] = w_val
+        WEIGHTS[symbol] = w_val
         if base != symbol:
-            WEIGHTS.setdefault(base, float(weight))
+            WEIGHTS.setdefault(base, w_val)
         if symbol not in UNIVERSE:
             UNIVERSE.append(symbol)
     if persist:

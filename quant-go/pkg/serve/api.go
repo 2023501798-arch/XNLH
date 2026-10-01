@@ -311,6 +311,13 @@ func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {
 		consecLosses, _ = strconv.Atoi(val)
 	}
 
+	dailyLossPct := 0.0
+	if val, ok := database.GetShadowStateKey("day_start_equity"); ok {
+		if dayStart, err := strconv.ParseFloat(val, 64); err == nil && dayStart > 0 && currEquity < dayStart {
+			dailyLossPct = (dayStart - currEquity) / dayStart * 100.0
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]interface{}{
 		"is_stopped":             stopped,
 		"stop_reason":            reason,
@@ -320,7 +327,7 @@ func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {
 		"max_drawdown_pct":       10.0,
 		"consecutive_losses":     consecLosses,
 		"max_consecutive_losses": 6,
-		"daily_loss_pct":         0.0,
+		"daily_loss_pct":         round2(dailyLossPct),
 		"max_daily_loss_pct":     5.0,
 		"recent_cb_events":       []interface{}{},
 	})
@@ -347,7 +354,7 @@ func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) 
 		},
 		"risk_params": map[string]interface{}{
 			"fixed_sl":      0.03,
-			"trailing_sl":   0.02,
+			"trailing_sl":   0.015,
 			"be_threshold":  0.015,
 			"be_buffer":     0.002,
 			"take_profit":   0.08,

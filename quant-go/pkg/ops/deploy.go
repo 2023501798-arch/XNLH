@@ -265,7 +265,19 @@ type SSHRunner struct {
 }
 
 func NewSSHRunner() *SSHRunner {
-	host := os.Getenv("XNLH_SSH_HOST")
+	return NewSSHRunnerWithConfig(nil)
+}
+
+func NewSSHRunnerWithConfig(cfg *config.Config) *SSHRunner {
+	host := ""
+	key := ""
+	if cfg != nil {
+		host = cfg.CloudHost
+		key = cfg.SSHKeyPath
+	}
+	if host == "" {
+		host = os.Getenv("XNLH_SSH_HOST")
+	}
 	if host == "" {
 		host = DefaultHost
 	}
@@ -273,7 +285,9 @@ func NewSSHRunner() *SSHRunner {
 	if port == "" {
 		port = DefaultPort
 	}
-	key := os.Getenv("XNLH_SSH_KEY")
+	if key == "" {
+		key = os.Getenv("XNLH_SSH_KEY")
+	}
 	if key == "" {
 		home, _ := os.UserHomeDir()
 		key = filepath.Join(home, ".ssh", "xnlh-new")
@@ -490,16 +504,17 @@ func DeployBinary(projectRoot string, runner *SSHRunner, opts DeployOptions) err
 	if err := runner.RunSCP(localBin, "/opt/xnlh/bin/xnlh-real.tmp"); err != nil {
 		return fmt.Errorf("上传 xnlh-real 失败: %w", err)
 	}
+
+	// 校验远端 .tmp sha (替换前校验，保证原子替换产物 100% 完整)
+	verifySha, err := runner.RunSSH("sha256sum /opt/xnlh/bin/xnlh-real.tmp | cut -d' ' -f1")
+	if err != nil || strings.TrimSpace(verifySha) != shaReal {
+		return fmt.Errorf("远端 xnlh-real.tmp SHA256 校验不匹配 (local=%s, remote=%s, err=%v)", shaReal[:16], strings.TrimSpace(verifySha), err)
+	}
+	fmt.Printf("  [OK] 远端 xnlh-real.tmp SHA256 校验强一致: %s\n", shaReal[:16])
+
 	if _, err := runner.RunSSH("chmod +x /opt/xnlh/bin/xnlh-real.tmp && mv -f /opt/xnlh/bin/xnlh-real.tmp /opt/xnlh/bin/xnlh-real"); err != nil {
 		return fmt.Errorf("替换 xnlh-real 失败: %w", err)
 	}
-
-	// 校验远端 sha
-	verifySha, _ := runner.RunSSH("sha256sum /opt/xnlh/bin/xnlh-real | cut -d' ' -f1")
-	if strings.TrimSpace(verifySha) != shaReal {
-		return fmt.Errorf("远端 xnlh-real SHA256 校验不匹配 (local=%s, remote=%s)", shaReal[:16], verifySha[:16])
-	}
-	fmt.Printf("  [OK] 远端 xnlh-real SHA256 校验强一致: %s\n", shaReal[:16])
 
 	// 4. 处理 xnlh-ops 留底与替换 (若有)
 	if hasOps {
@@ -513,14 +528,16 @@ func DeployBinary(projectRoot string, runner *SSHRunner, opts DeployOptions) err
 
 		fmt.Println("  [Upload] 传输 xnlh-ops 至 /opt/xnlh/bin/xnlh-ops.tmp...")
 		if err := runner.RunSCP(localOpsBin, "/opt/xnlh/bin/xnlh-ops.tmp"); err != nil {
-			fmt.Printf("  [WARN] 上传 xnlh-ops 失败: %v\n", err)
-		} else {
-			runner.RunSSH("chmod +x /opt/xnlh/bin/xnlh-ops.tmp && mv -f /opt/xnlh/bin/xnlh-ops.tmp /opt/xnlh/bin/xnlh-ops")
-			verifyOpsSha, _ := runner.RunSSH("sha256sum /opt/xnlh/bin/xnlh-ops | cut -d' ' -f1")
-			if strings.TrimSpace(verifyOpsSha) == shaOps {
-				fmt.Printf("  [OK] 远端 xnlh-ops SHA256 校验强一致: %s\n", shaOps[:16])
-			}
+			return fmt.Errorf("上传 xnlh-ops 失败: %w", err)
 		}
+		verifyOpsSha, err := runner.RunSSH("sha256sum /opt/xnlh/bin/xnlh-ops.tmp | cut -d' ' -f1")
+		if err != nil || strings.TrimSpace(verifyOpsSha) != shaOps {
+			return fmt.Errorf("远端 xnlh-ops.tmp SHA256 校验不匹配 (local=%s, remote=%s, err=%v)", shaOps[:16], strings.TrimSpace(verifyOpsSha), err)
+		}
+		if _, err := runner.RunSSH("chmod +x /opt/xnlh/bin/xnlh-ops.tmp && mv -f /opt/xnlh/bin/xnlh-ops.tmp /opt/xnlh/bin/xnlh-ops"); err != nil {
+			return fmt.Errorf("替换 xnlh-ops 失败: %w", err)
+		}
+		fmt.Printf("  [OK] 远端 xnlh-ops SHA256 校验强一致: %s\n", shaOps[:16])
 	}
 
 	return nil

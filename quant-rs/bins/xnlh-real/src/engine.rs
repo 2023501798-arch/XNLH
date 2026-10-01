@@ -73,9 +73,22 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         );
 
         // 2. 加载资产元数据
-        let mut metas = broker.get_asset_metas().await.unwrap_or_default();
+        let mut metas = match broker.get_asset_metas().await {
+            Ok(m) => m,
+            Err(e) => {
+                eprintln!(
+                    "[Engine] Warning: failed to fetch asset metas from broker: {}. Falling back to default metas for pool symbols.",
+                    e
+                );
+                std::collections::HashMap::new()
+            }
+        };
         for sym in &active_pool {
             if !metas.contains_key(sym) {
+                eprintln!(
+                    "[Engine] Asset meta missing for pool symbol {}; using fallback default (sz_decimals=2, px_decimals=4, min_order=10.0)",
+                    sym
+                );
                 metas.insert(sym.clone(), AssetMeta::new(2, 4, 10.0));
             }
         }
@@ -742,8 +755,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 };
                 let gross_pnl = (fill_px - entry_px.as_f64()) * actual_size;
                 let fee_total = (entry_px.as_f64() + fill_px) * filled_qty * FEE_TAKER;
-                let net_pnl = gross_pnl - fee_total;
                 let entry_notional = entry_px.as_f64() * filled_qty;
+                let hold_hours = (now - entry_time_dt).num_hours().max(0) as f64;
+                let est_funding = (entry_notional * hold_hours * 0.0001 * 1e6).round() / 1e6;
+                let net_pnl = gross_pnl - fee_total - est_funding;
                 let net_pnl_pct = if entry_notional > 0.0 {
                     net_pnl / entry_notional
                 } else {
@@ -772,7 +787,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     confidence: 1.0,
                     reason: exit_sig.reason.to_string(),
                     signal_period: now.format("%Y-%m-%d-%H").to_string(),
-                    funding_paid: 0.0,
+                    funding_paid: est_funding,
                     signal_open_price: entry_px.as_f64(),
                 };
 
@@ -1334,13 +1349,25 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             });
 
             // E01: 数据库落库与告警异常隔离保护
-            let _ = set_shadow_str(&self.conn, &last_sig_key, &today_period);
-            // 峰值锚点以实际成交均价初始化 (非决策时 mid), 跟踪止损基准更真实
-            let _ = set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px);
-            let _ = set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339());
-            // 记录实际开仓价: 对账平仓 (交易所触发单成交时引擎无成交回报) 重建账目用
-            let _ = set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px);
-            let _ = delete_shadow_key(&self.conn, &pending_key); // 成功建仓后解除 pending 状态
+            for (k, res) in [
+                ("last_sig", set_shadow_str(&self.conn, &last_sig_key, &today_period)),
+                ("peak", set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px)),
+                ("entry_time", set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339())),
+                ("entry_px", set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px)),
+            ] {
+                if let Err(e) = res {
+                    eprintln!(
+                        "[Entry] [E01 Warning] Failed to persist shadow key {} for {}: {}",
+                        k, sym, e
+                    );
+                }
+            }
+            if let Err(e) = delete_shadow_key(&self.conn, &pending_key) {
+                eprintln!(
+                    "[Entry] [E01 Warning] Failed to delete pending key for {}: {}",
+                    sym, e
+                );
+            }
             let _ = db::insert_event(
                 &self.conn,
                 &now.to_rfc3339(),
@@ -1359,7 +1386,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let sl_dir = if is_long { 1 } else { -1 };
             let sl_pct =
                 effective_sl_pct(factor_out.suggested_stop.map(|p| p.as_f64()), entry_fill_px);
-            let _ = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct);
+            if let Err(e) = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct) {
+                eprintln!(
+                    "[Entry] [E01 Warning] Failed to persist sl_pct for {}: {}",
+                    sym, e
+                );
+            }
             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
             let sl_armed = self
                 .arm_exchange_sl(sym, sl_dir, sl_px, actual_fill_sz, now)
@@ -1749,15 +1781,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let actual_size = if direction == 1 { size } else { -size };
                 let gross_pnl = (exit_px - ep) * actual_size;
                 let fee_total = (ep + exit_px) * size * FEE_TAKER;
-                let net_pnl = gross_pnl - fee_total;
+                let (entry_time_dt, _) = resolve_entry_time(&self.conn, &sym, now);
+                let hold_hours = (now - entry_time_dt).num_hours().max(0) as f64;
                 let entry_notional = ep * size;
+                let est_funding = (entry_notional * hold_hours * 0.0001 * 1e6).round() / 1e6;
+                let net_pnl = gross_pnl - fee_total - est_funding;
                 let net_pnl_pct = if entry_notional > 0.0 {
                     net_pnl / entry_notional
                 } else {
                     0.0
                 };
 
-                let (entry_time_dt, _) = resolve_entry_time(&self.conn, &sym, now);
                 let trade_id = format!("EXT_{}_{}", sym, entry_time_dt.format("%Y%m%d_%H%M%S"));
                 let trade_rec = LiveTradeRecord {
                     ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
@@ -1781,7 +1815,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     confidence: 1.0,
                     reason: reason.to_string(),
                     signal_period: now.format("%Y-%m-%d-%H").to_string(),
-                    funding_paid: 0.0,
+                    funding_paid: est_funding,
                     signal_open_price: ep,
                 };
 

@@ -48,7 +48,7 @@ related:
 > ```
 > 数据采集与保鲜已内嵌到 Rust 实盘引擎 `xnlh-real` 的整点事件驱动轨 — 每小时 XX:00:01 精准直连 HL API 拉取当前**活跃池** 5 标的闭合 1H K 线写入 `alpha_os.db`（跟随 `pool_symbols` 表），并完成面包度门禁判定与突破评估，彻底解决数据断流问题。
 > Telegram 告警 (@XNLH_bot) 已配置 — 信号/开仓/平仓/异常/池装载均有自动实时推送。
-> **自动轮换**: 资产池 14 天慢速轮换（数据管线 → AssetScore v2 三层打分 → 七态慢速状态机 → Top 5 生产池安全换防落库）。Rust `xnlh-ops rotate --full --write` 已完成 100% 同源对齐（`DEC-20260925-02`/`05` 补齐 T-74 豁免与前视封死），具备生产接管能力，待下周二（2026-09-29 12:15 UTC）正式接管；Python `run_daily.py` 保留对照。
+> **自动轮换**: 资产池 14 天慢速轮换（数据管线 → AssetScore v2 三层打分 → 七态慢速状态机 → Top 5 生产池安全换防落库）。Rust 接管已就绪但被 T-OPS-07（七态状态机迁移与双轨对账）阻塞，生产当前仍由 Python `quant.universe.run_daily` cron 执行；在此之前不得切换生产 cron。
 > **大盘门禁**: 每日 07:15 UTC 由 `/opt/xnlh/bin/xnlh-ops breadth --refresh --write` 自动拉新全宇宙行情并判定落库（2026-09-22 由 12:15 错峰至此，见 §4.4-2）。
 
 ---
@@ -124,7 +124,7 @@ related:
 
 ### 4.4 已知接缝与纪律（2026-09-21 审计）
 
-1. **Rust 选股轮换接管**: 此前 DEC-20260919-03 的不等价问题已于 2026-09-20 经由提交 `bc5e542`、`85e2683`、`10b18c5` 彻底修复，2026-09-25 实测 Top 5 名单与状态机流转 100% 逐字吻合（依据 `DEC-20260925-02`）。`xnlh-ops rotate --full --write` 已就绪，待 2026-09-29 轮换生效。
+1. **Rust 选股轮换接管**: 此前 DEC-20260919-03 的不等价问题已修复，`xnlh-ops rotate --full --write` 已就绪，但接管目前被 T-OPS-07（七态状态机迁移与双轨对账）阻塞，在此之前不得切换生产 cron；生产仍由 Python `quant.universe.run_daily` 执行。
 2. **周二 12:15 双刷新 — 已解决 (2026-09-22)**: 每日 breadth cron 与周二 run_daily 曾同在 12:15 全宇宙刷新 alpha_os.db。写幂等 + 双双失败非致命 (均告警不中止), 但属计划内浪费。**已错峰: breadth 12:15 → 07:15 UTC** (用户裁定, 韩股 06:00 收盘后一小时; `deploy.py CRON_BREADTH_DAILY` 与云端 crontab 同步落地; 当日已补跑一次判定)。
 3. **池热切换首次实战 = 2026-09-29** (下次轮换动作日): 检查项 — 引擎日志应出现 `Dynamic pool rotation detected` 且 FeedSync 标的随之切换; 若无该行而 pool_symbols 已变, 查 `[Engine] Pool reload failed` 留痕 (2026-09-21 新增)。
 4. **池加载失败留痕**: pool_symbols 为空时引擎保留旧池继续交易 (fail-safe) 并打日志, 不再静默; 桥接侧空池会推 Telegram。

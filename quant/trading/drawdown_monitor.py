@@ -83,8 +83,8 @@ class DrawdownMonitor:
         should_stop = False
         stop_reason = ''
 
-        # Check max drawdown
-        if drawdown_pct > self.max_drawdown_pct:
+        # Check max drawdown (使用 >= 包含边界值，对齐 Rust 断路器与宪法)
+        if drawdown_pct >= self.max_drawdown_pct:
             should_stop = True
             stop_reason = f'最大回撤 {drawdown_pct:.1%} 超过限制 {self.max_drawdown_pct:.1%}'
 

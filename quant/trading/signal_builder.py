@@ -50,16 +50,6 @@ def classify_session(sym: str) -> str:
     if base in JP_STOCK_CODES:
         return 'KR'
     try:
-        from config.symbol_pool import SYMBOL_MAP
-        if base in SYMBOL_MAP:
-            info = SYMBOL_MAP[base]
-            if info.get('type') == 'CRYPTO_PERP' or info.get('sessions') == '24_7':
-                return 'CRYPTO'
-            elif info.get('sessions') == 'US_MARKET':
-                return 'US'
-    except Exception:
-        pass
-    try:
         from config.session_detect import detect_by_volume
         v_res = detect_by_volume(base)
         if v_res == 'KR':

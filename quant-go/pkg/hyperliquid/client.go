@@ -169,11 +169,19 @@ func (c *Client) FetchAllPositions(ctx context.Context, userAddress string) ([]O
 	close(resCh)
 
 	var allPos []OnchainPosition
+	var failedDEXs []string
 	for r := range resCh {
 		if r.err != nil {
-			continue // 容忍个别小 DEX 超时
+			failedDEXs = append(failedDEXs, r.dex)
+			continue
 		}
 		allPos = append(allPos, r.positions...)
+	}
+	if len(failedDEXs) == len(KnownDEXs) {
+		return nil, fmt.Errorf("所有 DEX 扫描均失败: %s", strings.Join(failedDEXs, ", "))
+	}
+	if len(failedDEXs) > 0 {
+		fmt.Printf("  [WARN] 部分 DEX 持仓扫描失败 (可能遗漏仓位): %s\n", strings.Join(failedDEXs, ", "))
 	}
 	return allPos, nil
 }
@@ -269,11 +277,19 @@ func (c *Client) FetchAllOpenTriggerOrders(ctx context.Context, userAddress stri
 	close(resCh)
 
 	var allOrders []TriggerOrder
+	var failedOrderDEXs []string
 	for r := range resCh {
 		if r.err != nil {
+			failedOrderDEXs = append(failedOrderDEXs, r.dex)
 			continue
 		}
 		allOrders = append(allOrders, r.orders...)
+	}
+	if len(failedOrderDEXs) == len(KnownDEXs) {
+		return nil, fmt.Errorf("所有 DEX 止损单扫描均失败: %s", strings.Join(failedOrderDEXs, ", "))
+	}
+	if len(failedOrderDEXs) > 0 {
+		fmt.Printf("  [WARN] 部分 DEX 止损单扫描失败: %s\n", strings.Join(failedOrderDEXs, ", "))
 	}
 	return allOrders, nil
 }
