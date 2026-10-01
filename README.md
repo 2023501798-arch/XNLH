@@ -1,12 +1,18 @@
 <div align="center">
   <img src="assets/banner.svg" width="420" alt="XNLH — 慢工 · 细活">
 
+  ![Python](https://img.shields.io/badge/-Python-3776AB?logo=python&logoColor=white&style=flat-square)
+  ![Rust](https://img.shields.io/badge/-Rust-000000?logo=rust&logoColor=white&style=flat-square)
+  ![Go](https://img.shields.io/badge/-Go-00ADD8?logo=go&logoColor=white&style=flat-square)
+
   > 慢工，细活 —— 一套为自己打造的模块化量化交易与投研平台。
 
-  [架构一览](#架构一览) · [两条规矩](#两条规矩) · [文档地图](#文档地图) · [协作方式](#协作方式) · [本地门禁](#本地门禁)
+  [架构](#架构一览) · [规矩](#两条规矩) · [文档](#文档地图) · [协作](#协作方式) · [命令](#常用命令)
 </div>
 
 ---
+
+这是我给自己造的一套交易机器：Rust 在生产环境里跑实盘，Go 管运维和应急，Python 退到后面做因子研究和看盘。机器负责干活，人负责想清楚。
 
 ## 架构一览
 
@@ -40,7 +46,20 @@ flowchart TB
 
 多 Agent 分支协作流：每个任务独立分支（`<harness>/<task-id>-<desc>`），提 PR 验收，`main` 为唯一发布基线，合入前须通过全部硬门禁。细则见 [`AGENTS.md`](AGENTS.md) §6。
 
-## 本地门禁
+## 目录结构
+
+```
+XNLH/
+├── quant/          # Python 投研：因子、选股、只读看盘
+├── quant-rs/       # Rust 生产：xnlh-real 实盘引擎、xnlh-ops 运维
+├── quant-go/       # Go 管控：xnlh-ctl 工具箱
+├── quant/docs/     # 台账：SYSTEM_MANUAL、DECISIONS、TASK_BOARD
+├── AGENTS.md       # Agent 执行铁律
+├── CLAUDE.md       # 平台宪法
+└── GEMINI.md       # 协作准则
+```
+
+## 常用命令
 
 ```bash
 python quant/scripts/code_check.py   # 13 道硬门禁，全绿才合入
