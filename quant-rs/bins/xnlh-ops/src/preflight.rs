@@ -73,7 +73,11 @@ fn parse_b_now(json: &str) -> Option<f64> {
 fn parse_asof(json: &str) -> Option<String> {
     serde_json::from_str::<serde_json::Value>(json)
         .ok()
-        .and_then(|v| v.get("asof").and_then(|s| s.as_str()).map(ToString::to_string))
+        .and_then(|v| {
+            v.get("asof")
+                .and_then(|s| s.as_str())
+                .map(ToString::to_string)
+        })
 }
 
 /// 静态检查 (无网络): 时钟 / 磁盘 / 服务 / 引擎活性 / 日志 / 门禁 / 信号链路 / 降级计数

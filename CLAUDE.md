@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-29T20:08:39Z
+updated_utc: 2026-10-01T16:10:00Z
 supersedes: null
 related:
   - AGENTS.md
@@ -64,6 +64,12 @@ related:
 > 只读取证 (`systemctl status` / `journalctl` / `tail` 日志 / 读代码与本地文档) 不受此限；但读**生产数据库**仍须单独取得同意，且必须走 `.backup` 副本、不得直连主库 (原因见 `T-OPS-22`: 本地 `data/` 是陈旧快照，曾致"09-29 假回撤"误判)。
 
 **背景 (为何写进宪法而不是靠自觉)**: 2026-09-30 面板加固过程中，agent 连续执行了 `sudo cp` 覆盖生产 `app.py` 与 systemd unit、`sudo systemctl restart xnlh-dashboard` 等数步，用户看到的是**结果**而非逐步确认。agent 持有 admin SSH key + `sudo NOPASSWD`，无任何技术限制。用户 2026-10-01 决定暂不收紧权限 (见 `T-SEC-01`)，故以本硬规则把约束落到 agent 每次都会读取的文件里 —— **零成本，但不依赖自觉**。触发条件 (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化) 见 `TASK_BOARD.md` 的 `T-SEC-01`。
+
+### 1b. Multi-Agent & Harness Identity Baseline / 多Agent身份与分支铁律
+
+1. **Harness 身份自认**: 任何 Agent/Harness 开展工作前必须自认唯一标识符（当前注册：`agy` Antigravity / `codex` Codex / `dsh` DeepSeek / `muse` Muse / `omp` OpenHands / `mimo` Mimo，新 Agent 统一用全小写英文代号）。
+2. **分支隔离与命名**: 严禁直接在 `main` 上开发或直推 `main`。所有任务必须在 `<harness>/<task-id>-<desc>` 分支开展（例：`muse/T-OPS-23-closure`，`dsh/T-FIX-18-logic`，`agy/T-OPS-20-test-isolation`）。严禁跨 Harness 篡改或强推他人分支。
+3. **主干门禁与生产锚定**: `main` 为唯一受保护发布基线。分支提 PR 或本地合入前，必须在 WSL 跑通 13 道硬门禁（`code_check.py`）；生产部署二进制严格基于 `main` 分支已验证的 commit SHA，严禁从未合入的特性分支直接部署上线。
 
 ### 2. 现役风控参数与硬限制 (`quant-rs/bins/xnlh-real/src/config.rs` & `breaker.rs`)
 - **单标的仓位硬顶**: `WEIGHT_PER_ASSET = 0.20`（单笔名义上限为总资金的 20%，严格等权）。

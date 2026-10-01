@@ -120,7 +120,10 @@ pub fn format_breadth_flip_message(prev_state: &str, cur: &BreadthJudgeResult) -
     );
 
     if let Some(r) = &cur.reason {
-        let escaped = r.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;");
+        let escaped = r
+            .replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;");
         msg.push_str(&format!("\n原因: {}", escaped));
     }
     if cur.needs_human {
@@ -1136,7 +1139,11 @@ mod tests {
         let msg = format_breadth_flip_message("ON", &cur);
         assert!(msg.contains("🟢"), "OFF 状态图标应为 🟢: {}", msg);
         assert!(msg.contains("恢复开仓"), "OFF 应提示恢复开仓: {}", msg);
-        assert!(msg.contains("<code>ON</code> ➔ <b>OFF</b>"), "翻转路径显示: {}", msg);
+        assert!(
+            msg.contains("<code>ON</code> ➔ <b>OFF</b>"),
+            "翻转路径显示: {}",
+            msg
+        );
         assert!(msg.contains("B=48.5%"), "指标应含 B=48.5%: {}", msg);
         assert!(msg.contains("7日高点=62.0%"), "指标应含 7日高点: {}", msg);
         assert!(msg.contains("跌幅=-13.5pp"), "指标应含 跌幅: {}", msg);
@@ -1162,7 +1169,11 @@ mod tests {
         let msg = format_breadth_flip_message("OFF", &cur);
         assert!(msg.contains("🔴"), "ON 状态图标应为 🔴: {}", msg);
         assert!(msg.contains("拦截开仓"), "ON 应提示拦截开仓: {}", msg);
-        assert!(msg.contains("<code>OFF</code> ➔ <b>ON</b>"), "翻转路径显示: {}", msg);
+        assert!(
+            msg.contains("<code>OFF</code> ➔ <b>ON</b>"),
+            "翻转路径显示: {}",
+            msg
+        );
         assert!(msg.contains("B=47.1%"), "指标应含 B: {}", msg);
     }
 
@@ -1184,8 +1195,16 @@ mod tests {
         let msg = format_breadth_flip_message("ON", &cur);
         assert!(msg.contains("⚠️"), "FAIL 状态图标应为 ⚠️: {}", msg);
         assert!(msg.contains("Fail-Closed 拦截开仓"), "FAIL 影响: {}", msg);
-        assert!(msg.contains("DB &lt;error &amp; retry&gt;"), "HTML 特殊字符必须转义: {}", msg);
-        assert!(msg.contains("活跃已超 7 天无恢复 — 需人工重判"), "needs_human 必须附带警告: {}", msg);
+        assert!(
+            msg.contains("DB &lt;error &amp; retry&gt;"),
+            "HTML 特殊字符必须转义: {}",
+            msg
+        );
+        assert!(
+            msg.contains("活跃已超 7 天无恢复 — 需人工重判"),
+            "needs_human 必须附带警告: {}",
+            msg
+        );
     }
 
     #[test]
@@ -1207,4 +1226,3 @@ mod tests {
         assert!(should_alert_breadth_flip(Some("ON"), "FAIL"));
     }
 }
-

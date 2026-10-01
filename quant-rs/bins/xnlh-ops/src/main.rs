@@ -572,7 +572,11 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
         let prev_state = prev_val.and_then(|val| {
             serde_json::from_str::<serde_json::Value>(&val)
                 .ok()
-                .and_then(|v| v.get("state").and_then(|s| s.as_str()).map(ToString::to_string))
+                .and_then(|v| {
+                    v.get("state")
+                        .and_then(|s| s.as_str())
+                        .map(ToString::to_string)
+                })
         });
 
         if breadth::should_alert_breadth_flip(prev_state.as_deref(), &res.state) {

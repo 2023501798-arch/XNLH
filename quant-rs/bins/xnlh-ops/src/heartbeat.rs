@@ -303,15 +303,17 @@ pub fn check_signals(
             Ok(Some(raw)) if !raw.is_empty() => {
                 let asof = serde_json::from_str::<serde_json::Value>(&raw)
                     .ok()
-                    .and_then(|v| v.get("asof").and_then(|s| s.as_str()).map(ToString::to_string));
+                    .and_then(|v| {
+                        v.get("asof")
+                            .and_then(|s| s.as_str())
+                            .map(ToString::to_string)
+                    });
                 match asof {
                     Some(asof_str) => match age_minutes(&asof_str, now) {
                         Some(age) => {
                             if age > BREADTH_GATE_MAX_AGE_MIN {
-                                problems.push(format!(
-                                    "breadth_gate_state stale {:.1}h",
-                                    age / 60.0
-                                ));
+                                problems
+                                    .push(format!("breadth_gate_state stale {:.1}h", age / 60.0));
                             }
                         }
                         None => {
