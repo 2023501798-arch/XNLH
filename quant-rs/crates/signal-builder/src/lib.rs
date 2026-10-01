@@ -182,7 +182,115 @@ pub struct SignalResult {
     pub sl_prices: Vec<Option<f64>>,
 }
 
+/// 按时间戳排序并去重 (保留相同时间戳的最后一条记录, 对齐 Python `df.sort_values('ts').drop_duplicates(subset=['ts'], keep='last')`)
+pub fn dedup_bars_keep_last(bars: &[Bar]) -> Vec<Bar> {
+    let n = bars.len();
+    if n <= 1 {
+        return bars.to_vec();
+    }
+    let mut is_strictly_sorted = true;
+    for i in 1..n {
+        if bars[i].timestamp <= bars[i - 1].timestamp {
+            is_strictly_sorted = false;
+            break;
+        }
+    }
+    if is_strictly_sorted {
+        return bars.to_vec();
+    }
+
+    let mut indexed_bars: Vec<(usize, &Bar)> = bars.iter().enumerate().collect();
+    indexed_bars.sort_by(|a, b| match a.1.timestamp.cmp(&b.1.timestamp) {
+        std::cmp::Ordering::Equal => a.0.cmp(&b.0),
+        other => other,
+    });
+
+    let mut clean_bars = Vec::with_capacity(n);
+    for i in 0..indexed_bars.len() {
+        if i + 1 < indexed_bars.len() && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp {
+            continue;
+        }
+        clean_bars.push(indexed_bars[i].1.clone());
+    }
+    clean_bars
+}
+
+/// 全系统标准开盘突破信号生成函数 (纯 Mode B 真突破, 实盘与回测 100% 物理同源共享)
+///
+/// 包含按时间戳去重逻辑 (keep last, 对齐 Python `df.drop_duplicates(subset=['ts'], keep='last')`)。
 pub fn build_breakout_opening_signal(
+    sym: &str,
+    bars: &[Bar],
+    hold_hours: usize,
+    wick_threshold: f64,
+    body_threshold: f64,
+    enable_sweep: bool,
+) -> SignalResult {
+    let n = bars.len();
+    if n == 0 {
+        return SignalResult {
+            signals: Vec::new(),
+            sl_prices: Vec::new(),
+        };
+    }
+
+    // 快速路径: 检查时间戳是否已经严格单调递增 (无重复、已排序)
+    let mut is_strictly_sorted = true;
+    for i in 1..n {
+        if bars[i].timestamp <= bars[i - 1].timestamp {
+            is_strictly_sorted = false;
+            break;
+        }
+    }
+
+    if is_strictly_sorted {
+        return build_breakout_opening_signal_inner(
+            sym,
+            bars,
+            hold_hours,
+            wick_threshold,
+            body_threshold,
+            enable_sweep,
+        );
+    }
+
+    // 慢速路径: 存在重复时间戳或乱序，对齐 Python df.sort_values('ts').drop_duplicates(subset=['ts'], keep='last')
+    let mut indexed_bars: Vec<(usize, &Bar)> = bars.iter().enumerate().collect();
+    indexed_bars.sort_by(|a, b| match a.1.timestamp.cmp(&b.1.timestamp) {
+        std::cmp::Ordering::Equal => a.0.cmp(&b.0),
+        other => other,
+    });
+
+    let mut kept: Vec<(usize, &Bar)> = Vec::with_capacity(n);
+    for i in 0..indexed_bars.len() {
+        if i + 1 < indexed_bars.len() && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp {
+            continue;
+        }
+        kept.push(indexed_bars[i]);
+    }
+
+    let clean_bars: Vec<Bar> = kept.iter().map(|&(_, b)| (*b).clone()).collect();
+    let clean_res = build_breakout_opening_signal_inner(
+        sym,
+        &clean_bars,
+        hold_hours,
+        wick_threshold,
+        body_threshold,
+        enable_sweep,
+    );
+
+    let mut signals = vec![0; n];
+    let mut sl_prices = vec![None; n];
+
+    for (k, &(orig_idx, _)) in kept.iter().enumerate() {
+        signals[orig_idx] = clean_res.signals[k];
+        sl_prices[orig_idx] = clean_res.sl_prices[k];
+    }
+
+    SignalResult { signals, sl_prices }
+}
+
+fn build_breakout_opening_signal_inner(
     sym: &str,
     bars: &[Bar],
     hold_hours: usize,
@@ -375,8 +483,8 @@ impl Default for BreakoutFactor {
     fn default() -> Self {
         Self {
             hold_hours: 3,
-            wick_threshold: 0.40,
-            body_threshold: 0.50,
+            wick_threshold: 0.38,
+            body_threshold: 0.55,
             enable_sweep: false,
         }
     }
@@ -440,10 +548,6 @@ mod tests {
     }
 
     /// T-FIX-13 回归: 日股必须落在 KR 同时窗 (UTC 0..6), 且**不依赖成交量指纹**。
-    ///
-    /// 空 bars 让指纹必然返回 None — 修复前 KIOXIA 走 `detect_session_by_volume` 兜底,
-    /// 而 KIOXIA 实测 KR 窗占比 61.15% (14 日回看 55.77%), 一旦跌穿 60% 门槛即
-    /// 静默翻美股窗, 与 `is_eod` 的 JP 规则割裂 (T-42 事故的复现路径)。
     #[test]
     fn test_jp_symbols_use_kr_window_without_volume_fingerprint() {
         for sym in [
@@ -468,8 +572,6 @@ mod tests {
     /// T-FIX-13 回归: Jp 标的的信号窗/EOD 小时与 KR 一致 (同为 UTC 0..6)。
     #[test]
     fn test_jp_symbol_signal_windows_match_kr() {
-        // 构造 UTC 0..=6 的日股 bar — 修复前因指纹缺失会退回美股窗 13..20,
-        // 该日一个信号都不产生。
         let day = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
         let mut bars = Vec::new();
         for h in 0..=6u32 {
@@ -494,4 +596,111 @@ mod tests {
             res.signals
         );
     }
+
+    /// T-FIX-22: dedup_bars_keep_last 单元测试
+    #[test]
+    fn test_dedup_bars_keep_last() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+        let dt = |h: u32, m: u32| {
+            chrono::DateTime::from_naive_utc_and_offset(
+                day.and_hms_opt(h, m, 0).unwrap(),
+                chrono::Utc,
+            )
+        };
+
+        // 场景 1: 已排序且无重复
+        let clean = vec![
+            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.5, volume: 100.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 10.5, high: 12.0, low: 10.0, close: 11.5, volume: 200.0 },
+        ];
+        let out_clean = dedup_bars_keep_last(&clean);
+        assert_eq!(out_clean.len(), 2);
+        assert_eq!(out_clean[0].close, 10.5);
+        assert_eq!(out_clean[1].close, 11.5);
+
+        // 场景 2: 含重复时间戳 (保留最后一条)
+        let dup = vec![
+            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.0, volume: 100.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.5, low: 9.0, close: 10.8, volume: 150.0 }, // keep this
+            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 10.8, high: 13.0, low: 10.5, close: 12.0, volume: 250.0 },
+        ];
+        let out_dup = dedup_bars_keep_last(&dup);
+        assert_eq!(out_dup.len(), 2);
+        assert_eq!(out_dup[0].close, 10.8);
+        assert_eq!(out_dup[0].high, 11.5);
+        assert_eq!(out_dup[1].close, 12.0);
+
+        // 场景 3: 时间戳乱序 + 重复
+        let disordered = vec![
+            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 11.0, high: 12.0, low: 10.0, close: 11.5, volume: 200.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 10.5, low: 9.5, close: 10.0, volume: 100.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.2, volume: 120.0 }, // keep this
+        ];
+        let out_disordered = dedup_bars_keep_last(&disordered);
+        assert_eq!(out_disordered.len(), 2);
+        assert_eq!(out_disordered[0].timestamp, dt(13, 0));
+        assert_eq!(out_disordered[0].close, 10.2);
+        assert_eq!(out_disordered[1].timestamp, dt(14, 0));
+    }
+
+    /// T-FIX-22 & T-TEST-01: build_breakout_opening_signal 重复时间戳与本体逻辑测试
+    #[test]
+    fn test_build_breakout_opening_signal_with_duplicates_and_behavior() {
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap(); // 周五
+        let dt = |h: u32| {
+            chrono::DateTime::from_naive_utc_and_offset(
+                day.and_hms_opt(h, 0, 0).unwrap(),
+                chrono::Utc,
+            )
+        };
+
+        // 构造干净的美股 sequence (UTC 13-20)
+        // 13:00 开盘 bar (Range High: 102.0, Range Low: 98.0)
+        // 14:00 放量大阳突破 bar (Open 101, High 106, Low 100.5, Close 105) -> Mode B Long
+        // 15:00 持仓 bar
+        // 16:00 持仓 bar
+        // 20:00 EOD bar (必须清 0)
+        let clean_bars = vec![
+            Bar { symbol: "SNDK".into(), timestamp: dt(13), open: 100.0, high: 102.0, low: 98.0, close: 101.0, volume: 100.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(14), open: 101.0, high: 106.0, low: 100.5, close: 105.0, volume: 500.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(15), open: 105.0, high: 107.0, low: 104.0, close: 106.0, volume: 200.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(16), open: 106.0, high: 106.5, low: 105.0, close: 105.5, volume: 150.0 },
+            Bar { symbol: "SNDK".into(), timestamp: dt(20), open: 105.0, high: 105.5, low: 104.5, close: 105.0, volume: 100.0 },
+        ];
+
+        let clean_res = build_breakout_opening_signal("SNDK", &clean_bars, 3, 0.38, 0.55, false);
+        assert_eq!(clean_res.signals.len(), 5);
+        assert_eq!(clean_res.signals[0], 0); // 13:00 定区间, 不入场
+        assert_eq!(clean_res.signals[1], 1); // 14:00 突破开多
+        assert_eq!(clean_res.signals[2], 1); // hold bar 1
+        assert_eq!(clean_res.signals[3], 1); // hold bar 2
+        assert_eq!(clean_res.signals[4], 0); // 20:00 EOD 硬清仓
+
+        // 校验止损价: Mode B 为 entry_bar.open * 0.997 = 101.0 * 0.997 = 100.697
+        let expected_sl = 101.0 * 0.997;
+        assert!((clean_res.sl_prices[1].unwrap() - expected_sl).abs() < 1e-4);
+
+        // 现在注入一个重复的时间戳: 在 14:00 处插入一个旧的脏 bar
+        let dirty_bars = vec![
+            clean_bars[0].clone(),
+            // 脏 bar: 同样是 14:00, 但 close 99 (假未突破)
+            Bar { symbol: "SNDK".into(), timestamp: dt(14), open: 100.0, high: 101.0, low: 98.0, close: 99.0, volume: 50.0 },
+            clean_bars[1].clone(), // 真正的 14:00 bar (keep last)
+            clean_bars[2].clone(),
+            clean_bars[3].clone(),
+            clean_bars[4].clone(),
+        ];
+
+        let dirty_res = build_breakout_opening_signal("SNDK", &dirty_bars, 3, 0.38, 0.55, false);
+        assert_eq!(dirty_res.signals.len(), 6, "Output length must match input bars length");
+        assert_eq!(dirty_res.signals[0], 0);
+        assert_eq!(dirty_res.signals[1], 0, "Duplicate bar must be 0 (superseded)");
+        assert_eq!(dirty_res.sl_prices[1], None, "Duplicate bar sl must be None");
+        assert_eq!(dirty_res.signals[2], 1, "Last occurrence of 14:00 must receive breakout signal");
+        assert!((dirty_res.sl_prices[2].unwrap() - expected_sl).abs() < 1e-4);
+        assert_eq!(dirty_res.signals[3], 1);
+        assert_eq!(dirty_res.signals[4], 1);
+        assert_eq!(dirty_res.signals[5], 0);
+    }
 }
+
