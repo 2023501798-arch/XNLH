@@ -48,6 +48,10 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [x] `T-FIX-19` **止损换防原子保障 (新单挂成才撤旧单)** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-19-sl-arm-atomic`): `done`
+  - 事实: `quant-rs/bins/xnlh-real/src/engine.rs:1645-1649` 在 `ensure_exchange_sls` 止损换防逻辑中丢弃了 `arm_exchange_sl` 返回的 `bool`。若新单挂设因 429 限流或瞬态网络抖动失败，引擎仍无条件执行 `cancel_sl_cloid_hex` 撤销交易所旧止损单，导致盘口失去保护性止损且被 60 秒节流拦截，使真实持仓裸奔。
+  - 修复: 校验 `arm_exchange_sl` 返回值。严格要求只有当新止损单挂设成功 (`armed_ok == true`) 时才允许撤销旧单；若新单挂设失败，完整保留交易所旧止损单与本地追踪键，杜绝盘口裸奔窗口。
+  - 验证: 新增单测 `test_tfix19_arm_failure_preserves_existing_exchange_sl` (模拟 429 注入，断言旧单零撤销、旧键完整保留)；`xnlh-real` 58 项单测全绿。
 - [x] `T-FIX-18` **DEX 掉线降级状态持久化与防幽灵撤止损** (2026-10-02 修复、单测、门禁全过; harness: agy, branch: `agy/T-FIX-18-dex-drop-sl`): `done`
   - 事实: `quant-rs/crates/hl-client/src/client.rs` 在 `do_full` 扫描时以 `*act = hit_dexs;` 直接覆盖活跃 DEX 列表。若某有仓 DEX 发生临时网络故障，它不在 `hit_dexs` 中导致被剔除；下轮非全量扫描不再扫描该 DEX，`any_failed=false` 导致 `positions_degraded=false` 错误复位。`engine.rs:1668` 守卫被绕过，误判持仓被外部平仓，写幽灵平仓记录并调用 `cancel_exchange_sl` 撤销交易所真实在挂的止损单，使真实持仓裸奔。
   - 修复: 抽纯函数 `sync_active_dexs`。只有当某 DEX 明确返回成功响应且持仓全为 0 时才允许移出 `active_dexs`；请求失败的 DEX 既不在 hit 也不在 empty_success，必须保留在列表中，确保后续轮询持续探测并维持 `positions_degraded = true`。
