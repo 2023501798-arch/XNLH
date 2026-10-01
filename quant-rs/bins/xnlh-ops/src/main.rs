@@ -547,6 +547,10 @@ async fn run_breadth(args: &BreadthArgs) -> Result<()> {
         let trading_conn = Connection::open(&trading_db_path).with_context(|| {
             format!("打开 trading_log 数据库失败: {}", trading_db_path.display())
         })?;
+        // T-DB-01: rusqlite 默认 busy_timeout=0, 遇锁立即 SQLITE_BUSY 而非等待。
+        // `breadth --write` 会与 xnlh-real 的整点写/equity 落库争同一库。
+        // 3 秒足够覆盖 WAL 下的常规写冲突。
+        trading_conn.busy_timeout(std::time::Duration::from_millis(3000))?;
         trading_conn.execute(
             "CREATE TABLE IF NOT EXISTS shadow_state (
                 key TEXT PRIMARY KEY,

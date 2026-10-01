@@ -136,8 +136,8 @@ pub fn format_breadth_flip_message(prev_state: &str, cur: &BreadthJudgeResult) -
 /// - 新旧状态不同且有有效旧状态 -> true (触发翻转)
 pub fn should_alert_breadth_flip(prev_state: Option<&str>, cur_state: &str) -> bool {
     match prev_state {
-        Some(prev) if !prev.is_empty() && prev != cur_state => true,
-        _ => false,
+        Some(prev) => !prev.is_empty() && prev != cur_state,
+        None => false,
     }
 }
 

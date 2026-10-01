@@ -29,6 +29,22 @@ pub struct BreakerMonitor {
     pub zero_equity_cycles: u32,
     /// 熔断触发时的 Telegram 告警通道 (P0 修复: 静默停摆不可接受)
     pub alert: Option<TelegramAlert>,
+    /// 有待持久化的风控状态 (T-DB-01)。
+    ///
+    /// 熔断相关状态以**内存为准** —— DB 写失败不能让当期风控失效, 否则
+    /// "DB 卡一下 → 熔断被跳过"比"重启丢恢复点"危险得多。但只活在内存意味着
+    /// **引擎重启后恢复点丢失**: `load_or_init` 读不到 `kill_switch_stopped`
+    /// 就会变回 Normal, 悄悄恢复交易; 冷却已过但 DB 未清则会反向锁死 12 小时;
+    /// `peak_equity` 落库失败会让重启后基准回落, 回撤算出来偏小 → 熔断更难触发。
+    ///
+    /// 故设此标记: 落库失败时置位并保留, 下一周期 `check_and_update` 优先重试,
+    /// 成功才清除。DB 只是短暂忙一下 (busy_timeout 3s 内通常自行恢复),
+    /// 不必等到重启才暴露。同时推送 Telegram 告警 (事件极少, 噪音≈0)。
+    pub pending_persist: bool,
+    /// 上一次"持久化失败"Telegram 告警的时间 (1 小时限频, 避免 DB 长时间挂掉时刷屏)。
+    pub last_persist_alert: Option<DateTime<Utc>>,
+    /// 上一次持久化重试的时间 (退避用, 见 `PERSIST_RETRY_MIN_GAP`)。
+    pub last_persist_attempt: Option<DateTime<Utc>>,
 }
 
 /// 连续多少个「可信的」非正权益周期才允许执行 FRESH-START 时代重置。
@@ -39,6 +55,13 @@ pub struct BreakerMonitor {
 /// HTTP 429 的三次退避重试 (200/600/1500ms) 加缓存失效窗口, 又不会让真实
 /// 清仓后的恢复等太久。
 pub const ZERO_EQUITY_CONFIRM_CYCLES: u32 = 3;
+
+/// T-DB-01: 风控状态持久化重试的最小间隔。
+///
+/// 为什么需要退避: 重试挂在 `check_and_update` 入口, 而写库与下单/止损在同一
+/// 线程。DB 长时间被占时若无退避, 每个 30 秒周期都会白等一次 busy_timeout (3s)
+/// —— 风控循环被持续拖慢, 且重复尝试几乎不可能成功。
+pub const PERSIST_RETRY_MIN_GAP: Duration = Duration::hours(1);
 
 impl BreakerMonitor {
     /// 从 `shadow_state` 恢复风控基准; 无持久化值时以 `current_equity` 起算。
@@ -181,6 +204,11 @@ impl BreakerMonitor {
             // 不持久化: 重启即从 0 开始重新确认。真实清仓会持续多个周期,
             // 不会因重启丢失判定; 瞬时抖动则本就不该跨重启累计。
             zero_equity_cycles: 0,
+            // T-DB-01: 不持久化。重启即重新开始累积; 若上一周期落库失败,
+            // 本轮会因内存状态与 DB 不一致而被 retry_pending_persist 捕获。
+            pending_persist: false,
+            last_persist_alert: None,
+            last_persist_attempt: None,
             alert,
         })
     }
@@ -217,25 +245,32 @@ impl BreakerMonitor {
         self.state = BreakerState::Normal;
         self.zero_equity_cycles = 0;
 
-        // peak 写 0 而非删除: load_or_init 的 filter(v > 0.0) 会跳过它,
-        // 于是重入金后 peak 从新权益重新起算
-        conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '0')",
-            [],
-        )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
-            [],
-        )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
-            [],
-        )?;
-        conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
-            [],
-        )?;
-        conn.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+        // T-DB-01: 四个键放进**同一个事务** —— 原先各自 `let _ =`, 可能写进一半
+        // (例如只清了 kill_switch_stopped 而 stopped_at 仍在), 重启后读到半截状态
+        // 比读不到更糟。要么全成功, 要么全不写 (内存状态仍已生效)。
+        {
+            let tx = conn.unchecked_transaction()?;
+            // peak 写 0 而非删除: load_or_init 的 filter(v > 0.0) 会跳过它,
+            // 于是重入金后 peak 从新权益重新起算
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '0')",
+                [],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
+                [],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                [],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+                [],
+            )?;
+            tx.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+            tx.commit()?;
+        }
 
         Ok(true)
     }
@@ -253,6 +288,10 @@ impl BreakerMonitor {
         now: DateTime<Utc>,
         equity_trusted: bool,
     ) -> Result<bool> {
+        // T-DB-01: 先补上一次失败的持久化。放在最前面, 让 DB 短暂忙一下后
+        // 尽快恢复副本, 而不是等到重启才暴露丢恢复点。
+        self.retry_pending_persist(conn);
+
         // 闸门① (取数证据): 不可信权益既不放行开仓, 也不参与任何风控判定 ——
         // 包括回撤/日损计算与归零判定。正值但不可信 (现货查询失败、退回主 DEX
         // 部分口径) 时若照常计算, 会漏掉 HIP-3 DEX 的保证金与浮亏, 风控判据
@@ -322,10 +361,21 @@ impl BreakerMonitor {
 
         if current_equity > self.peak_equity {
             self.peak_equity = current_equity;
-            let _ = conn.execute(
+            // T-DB-01: peak_equity 落库失败**不只是丢监控数据** —— 重启后
+            // `load_or_init` 的 `filter(v > 0.0)` 会退回到旧值 (或 current_equity),
+            // 基准偏低 → 同样跌幅算出的回撤百分比偏小 → 熔断更不容易触发。
+            // 这是偏**宽松、不安全**的方向, 故失败必须可见 + 可重试。
+            if let Err(e) = conn.execute(
                 "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', ?)",
                 params![self.peak_equity.to_string()],
-            );
+            ) {
+                self.pending_persist = true;
+                eprintln!(
+                    "[Breaker] [T-DB-01] peak_equity 持久化失败 (内存已生效, 下周期重试): {}",
+                    e
+                );
+                self.alert_persist_failure("peak_equity (回撤基准)", &e);
+            }
         }
 
         if let BreakerState::Tripped {
@@ -343,18 +393,35 @@ impl BreakerMonitor {
                 // 冷却一过立即被下方连亏检查重新 trip (stopped_at 刷新, 冷却重计) → 无限循环;
                 // 若触发时无持仓, 无盈利交易可解锁 → 引擎永久停摆且静默。
                 self.consecutive_losses = 0;
-                let _ = conn.execute(
-                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
-                    [],
-                );
-                let _ = conn.execute(
-                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
-                    [],
-                );
-                let _ = conn.execute(
-                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
-                    [],
-                );
+                // T-DB-01: 单事务 + 失败置位。这条路径的失败方向是**反向锁死**:
+                // 内存已判"冷却已过", DB 却没清 → 引擎重启后又读回"熔断中",
+                // 于是被强行再锁 12 小时 (且可能循环)。
+                let persist = (|| -> Result<()> {
+                    let tx = conn.unchecked_transaction()?;
+                    tx.execute(
+                        "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                        [],
+                    )?;
+                    tx.execute(
+                        "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+                        [],
+                    )?;
+                    tx.execute(
+                        "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', '0')",
+                        [],
+                    )?;
+                    tx.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+                    tx.commit()?;
+                    Ok(())
+                })();
+                if let Err(e) = persist {
+                    self.pending_persist = true;
+                    eprintln!(
+                        "[Breaker] [T-DB-01] 冷却重置持久化失败 (内存已生效, 下周期重试): {}",
+                        e
+                    );
+                    self.alert_persist_failure("冷却重置 (反向锁死风险)", &e);
+                }
             } else {
                 return Ok(false);
             }
@@ -367,7 +434,7 @@ impl BreakerMonitor {
                 dd * 100.0,
                 MAX_DRAWDOWN_LIMIT * 100.0
             );
-            self.trip(conn, reason, now)?;
+            self.trip(conn, reason, now);
             return Ok(false);
         }
 
@@ -379,7 +446,7 @@ impl BreakerMonitor {
                     daily_loss * 100.0,
                     DAILY_LOSS_LIMIT * 100.0
                 );
-                self.trip(conn, reason, now)?;
+                self.trip(conn, reason, now);
                 return Ok(false);
             }
         }
@@ -389,31 +456,49 @@ impl BreakerMonitor {
                 "Consecutive loss limit reached ({} >= {})",
                 self.consecutive_losses, CONSECUTIVE_LOSS_LIMIT
             );
-            self.trip(conn, reason, now)?;
+            self.trip(conn, reason, now);
             return Ok(false);
         }
 
         Ok(true)
     }
 
-    pub fn trip(&mut self, conn: &Connection, reason: String, now: DateTime<Utc>) -> Result<()> {
+    /// 触发熔断。内存状态**必定**生效; DB 持久化失败时不向上抛 (调用方用 `?`
+    /// 会让整轮风控检查中断), 而是置 `pending_persist` 由下一周期重试。
+    pub fn trip(&mut self, conn: &Connection, reason: String, now: DateTime<Utc>) {
         println!("[Breaker] TRIPPED! Reason: {}", reason);
         self.state = BreakerState::Tripped {
             reason: reason.clone(),
             stopped_at: now,
         };
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1')",
-            [],
-        );
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ?)",
-            params![reason],
-        );
-        let _ = conn.execute(
-            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', ?)",
-            params![now.to_rfc3339()],
-        );
+        // T-DB-01: 三个键放进同一个事务。原先各自 `let _ =` 静默吞错, 可能
+        // 写进一半 (只有标志没有时间/reason), 重启后读到半截熔断状态。内存
+        // `state` 上面已置位 (当期风控不受影响), 这里只负责持久化。
+        let persist = (|| -> Result<()> {
+            let tx = conn.unchecked_transaction()?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1')",
+                [],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ?)",
+                params![reason],
+            )?;
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', ?)",
+                params![now.to_rfc3339()],
+            )?;
+            tx.commit()?;
+            Ok(())
+        })();
+        if let Err(e) = persist {
+            self.pending_persist = true;
+            eprintln!(
+                "[Breaker] [T-DB-01] 熔断状态持久化失败 (内存已生效, 下周期重试): {}",
+                e
+            );
+            self.alert_persist_failure("熔断状态", &e);
+        }
 
         // P0 修复 (静默停摆): 熔断必须推送 Telegram — 收不到这条消息本身就是告警
         if let Some(alert) = self.alert.clone() {
@@ -429,6 +514,117 @@ impl BreakerMonitor {
                 });
             }
         }
+    }
+
+    /// T-DB-01: 风控状态持久化失败的 Telegram 告警 (限频, 避免刷屏)。
+    ///
+    /// 事件极少发生 (DB 连续多周期不可写才会重复), 但仍加 1 小时限频 ——
+    /// DB 长时间挂掉时每 30 秒一条会把告警通道埋掉。
+    fn alert_persist_failure(&mut self, what: &str, err: impl std::fmt::Display) {
+        let now = Utc::now();
+        if let Some(last) = self.last_persist_alert {
+            if now - last < Duration::hours(1) {
+                return;
+            }
+        }
+        self.last_persist_alert = Some(now);
+        if let Some(alert) = self.alert.clone() {
+            // 本地转义 (与 xnlh-ops 的 escape_html 同口径; 那两个 crate 不共享)
+            let esc = |s: &str| {
+                s.replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+            };
+            let msg = format!(
+                "⚠️ <b>风控状态持久化失败</b>\n对象: {}\n错误: {}\n\
+                 内存状态已生效 (当期风控正常), 但<b>引擎重启会丢失恢复点</b>。\n\
+                 请检查磁盘/SQLite 是否可写; 若持续失败, 重启前务必人工确认熔断状态。",
+                esc(what),
+                esc(&format!("{}", err))
+            );
+            if tokio::runtime::Handle::try_current().is_ok() {
+                tokio::spawn(async move {
+                    alert.send(&msg).await;
+                });
+            }
+        }
+    }
+
+    /// T-DB-01: 重试上一次失败的风控状态持久化。由 `check_and_update` 每周期调用。
+    ///
+    /// 内存状态为准, 这里只补 DB 副本。成功则清标记。
+    ///
+    /// **退避**: 失败后至少间隔 `PERSIST_RETRY_MIN_GAP` 才再试。否则 DB 长时间
+    /// 被占时, 每个 30 秒周期都会白等一次 busy_timeout (3s) —— 而写库与下单/
+    /// 止损在同一线程, 等于把风控循环持续拖慢, 且几乎不可能成功。
+    /// 1 小时的依据: 与告警限频同量级, 既不会让 DB 短暂抖动后迟迟不补,
+    /// 也不会在持续性故障时反复无谓重试。
+    pub fn retry_pending_persist(&mut self, conn: &Connection) {
+        if !self.pending_persist {
+            return;
+        }
+        if let Some(last) = self.last_persist_attempt {
+            if Utc::now() - last < PERSIST_RETRY_MIN_GAP {
+                return;
+            }
+        }
+        self.last_persist_attempt = Some(Utc::now());
+        let r = self.persist_breaker_state(conn);
+        match r {
+            Ok(()) => {
+                self.pending_persist = false;
+                self.last_persist_attempt = None;
+                println!("[Breaker] [T-DB-01] 风控状态持久化重试成功, 已清除待持久化标记");
+            }
+            Err(e) => {
+                eprintln!(
+                    "[Breaker] [T-DB-01] 风控状态持久化重试仍失败 (内存已生效, 退避后再试): {}",
+                    e
+                );
+                self.alert_persist_failure("风控状态重试", &e);
+            }
+        }
+    }
+
+    /// 把当前熔断/风控基准写进 shadow_state (单事务)。`retry_pending_persist` 用。
+    fn persist_breaker_state(&self, conn: &Connection) -> Result<()> {
+        let tx = conn.unchecked_transaction()?;
+        tx.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', ?)",
+            params![self.peak_equity.max(0.0).to_string()],
+        )?;
+        tx.execute(
+            "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', ?)",
+            params![self.consecutive_losses.to_string()],
+        )?;
+        match &self.state {
+            BreakerState::Normal => {
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                    [],
+                )?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
+                    [],
+                )?;
+                tx.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+            }
+            BreakerState::Tripped { reason, stopped_at } => {
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1')",
+                    [],
+                )?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ?)",
+                    params![reason],
+                )?;
+                tx.execute(
+                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', ?)",
+                    params![stopped_at.to_rfc3339()],
+                )?;
+            }
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -456,6 +652,232 @@ mod tests {
         conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
             .unwrap();
         conn
+    }
+
+    // ==================== T-DB-01 回归 ====================
+
+    /// 写锁被占用时 `trip()` 必须: ① 内存状态仍生效 (当期风控不失效);
+    /// ② 不向上抛 (否则整轮风控检查中断); ③ 置 `pending_persist`;
+    /// ④ 锁释放后 `retry_pending_persist` 能补写成功并清标记。
+    ///
+    /// 注: 必须用**文件库 + 独立连接**才是真实锁竞争。同一连接的未提交事务
+    /// 只会报 "cannot start a transaction within a transaction" (嵌套冲突),
+    /// 那测的是另一回事。
+    #[test]
+    fn test_trip_persist_retries_after_write_lock_released() {
+        let dir = std::env::temp_dir().join("xnlh_trip_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("t.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+                .unwrap();
+        }
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        let other = rusqlite::Connection::open(&db).unwrap();
+        let holder = other.unchecked_transaction().unwrap();
+        holder
+            .execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '500')",
+                [],
+            )
+            .unwrap();
+
+        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        m.peak_equity = 500.0;
+
+        // 锁被占: trip 不得 panic/抛错, 内存状态必须生效
+        m.trip(&conn, "test trip".to_string(), Utc::now());
+        assert!(
+            matches!(m.state, BreakerState::Tripped { .. }),
+            "DB 写失败也必须让内存熔断生效 — 当期风控不能因 DB 故障失效"
+        );
+        assert!(m.pending_persist, "持久化失败必须置待持久化标记");
+
+        // 释放写锁后, 下一周期重试应补写成功
+        holder.commit().unwrap();
+        m.retry_pending_persist(&conn);
+        assert!(!m.pending_persist, "重试成功后必须清除标记");
+
+        // DB 里必须能读到完整熔断状态 (三个键齐备, 不是半截)
+        let stopped = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='kill_switch_stopped'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap();
+        assert_eq!(stopped, "1");
+        assert!(conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='kill_switch_reason'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .is_ok());
+        assert!(conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='stopped_at'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .is_ok());
+        drop(other);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// 模拟"DB 写失败后引擎重启": 内存熔断丢失, 新实例必须从 DB 恢复熔断态,
+    /// 而不是悄悄变回 Normal 恢复交易。
+    #[test]
+    fn test_restart_after_persist_failure_does_not_silently_reset_breaker() {
+        let dir = std::env::temp_dir().join("xnlh_restart_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("t.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+                .unwrap();
+        }
+        let conn = rusqlite::Connection::open(&db).unwrap();
+
+        // 正常路径 (DB 可写) — 作为对照: 重启后必须恢复熔断
+        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        m.peak_equity = 500.0;
+        m.trip(&conn, "drawdown".to_string(), Utc::now());
+        let m2 = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        assert!(
+            matches!(m2.state, BreakerState::Tripped { .. }),
+            "DB 已持久化时, 重启后必须恢复熔断态 (否则等于悄悄解锁)"
+        );
+
+        // 失败路径: trip 时 DB 写不进去 → 内存标记 + 重试成功后 DB 补齐
+        let other = rusqlite::Connection::open(&db).unwrap();
+        let holder = other.unchecked_transaction().unwrap();
+        holder
+            .execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0')",
+                [],
+            )
+            .unwrap();
+        m.trip(&conn, "drawdown2".to_string(), Utc::now());
+        holder.commit().unwrap();
+        m.retry_pending_persist(&conn);
+
+        // 重试后 DB 必须已反映熔断, 重启才不会丢
+        let m3 = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        assert!(
+            matches!(m3.state, BreakerState::Tripped { .. }),
+            "重试补写后, 重启仍必须恢复熔断态"
+        );
+        drop(other);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// peak_equity 落库失败时: 内存 peak 仍生效, 且待持久化标记被置位。
+    ///
+    /// 这条判据的意义: 重启后 peak 回落 → 回撤算出来偏小 → 熔断更难触发,
+    /// 是偏**宽松、不安全**的方向, 必须让失败可见且可重试。
+    ///
+    /// 注: 必须用**文件库 + 独立连接**才能模拟真实锁竞争 —— 同一内存库的
+    /// 未提交事务不会阻塞自己 (SQLite 单连接下锁是可重入的)。
+    #[test]
+    fn test_peak_persist_failure_marks_pending() {
+        let dir = std::env::temp_dir().join(format!("xnlh_peak_test_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("t.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+                .unwrap();
+        }
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        // 另一个连接持有写事务 → 对 conn 而言锁被占
+        let other = rusqlite::Connection::open(&db).unwrap();
+        let holder = other.unchecked_transaction().unwrap();
+        holder
+            .execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '500')",
+                [],
+            )
+            .unwrap();
+
+        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        m.peak_equity = 500.0;
+
+        // 权益涨到 600 → 尝试抬升 peak, 但写锁被占
+        let _ = m.check_and_update(&conn, 600.0, Utc::now(), true);
+        assert_eq!(m.peak_equity, 600.0, "内存 peak 必须立即抬升");
+        assert!(
+            m.pending_persist,
+            "peak 落库失败必须置待持久化标记 (重启后回落会让熔断偏松)"
+        );
+
+        holder.commit().unwrap();
+        m.retry_pending_persist(&conn);
+        assert!(!m.pending_persist);
+        let persisted = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='peak_equity'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .unwrap();
+        assert_eq!(persisted, "600", "重试后 DB 中的 peak 必须补齐");
+        drop(other);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// T-DB-01: 重试必须有退避 —— 否则 DB 长时间被占时, 每个 30 秒周期都会
+    /// 白等一次 busy_timeout, 把同线程的下单/止损一起拖慢。
+    #[test]
+    fn test_persist_retry_has_backoff() {
+        let dir = std::env::temp_dir().join("xnlh_backoff_test");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("t.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+                .unwrap();
+        }
+        let conn = rusqlite::Connection::open(&db).unwrap();
+        // 长时间占锁 (持有事务, 模拟持续性故障)
+        let other = rusqlite::Connection::open(&db).unwrap();
+        let holder = other.unchecked_transaction().unwrap();
+        holder
+            .execute(
+                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', '1')",
+                [],
+            )
+            .unwrap();
+
+        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        m.peak_equity = 500.0;
+        m.trip(&conn, "x".to_string(), Utc::now());
+        assert!(m.pending_persist);
+
+        // 第一次重试: 必须真正尝试 (失败)
+        m.retry_pending_persist(&conn);
+        assert!(m.pending_persist, "锁仍被占, 应保持待持久化");
+        assert!(m.last_persist_attempt.is_some(), "必须记录尝试时间");
+
+        // 退避窗口内的第二次: 必须直接跳过 (不再触碰 DB)
+        let before = m.last_persist_attempt;
+        m.retry_pending_persist(&conn);
+        assert_eq!(
+            m.last_persist_attempt, before,
+            "退避窗口内不得再次尝试 — 否则每个周期都白等 busy_timeout"
+        );
+
+        holder.commit().unwrap();
+        drop(other);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

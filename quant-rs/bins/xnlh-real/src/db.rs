@@ -1,8 +1,30 @@
 use anyhow::Result;
 use rusqlite::{params, Connection};
 
+/// 所有 Rust 侧 SQLite 连接的 busy_timeout (毫秒)。
+///
+/// 为什么需要: rusqlite 默认 0 —— 遇锁**立即**返回 `SQLITE_BUSY` 而非等待。
+/// 生产上 Python (`run_daily` 周二全宇宙保鲜) 与 Rust (`xnlh-real` 整点写池内
+/// 5 标的) 会同时写 `alpha_os.db`; 默认值下 Rust 侧写入会直接失败, 而多数调用点
+/// 用 `let _ =` 静默吞掉 → 表现为"记录悄悄少了"。
+///
+/// 为什么是 3000ms 而不是更长: 写库与下单/止损在同一线程, 阻塞会拖慢风控响应。
+/// 3 秒足以覆盖 WAL 模式下的常规写冲突, 又不至于让风控循环明显停顿。
+/// 真要长期持锁的是 Python 周二写入事务, 那个应由 T-DB-01 的分批缩短解决。
+pub const BUSY_TIMEOUT_MS: u32 = 3000;
+
+/// 给连接设置统一 busy_timeout (供 open_db 与 open_with_flags 等路径复用)。
+pub fn open_with_busy_timeout(conn: Connection) -> Result<Connection> {
+    conn.busy_timeout(std::time::Duration::from_millis(BUSY_TIMEOUT_MS as u64))?;
+    Ok(conn)
+}
+
+/// 打开数据库并应用统一的 busy_timeout, 然后建表 (幂等)。
+///
+/// **新代码一律走这个函数**, 不要直接用 `Connection::open` ——
+/// 否则又会漏掉 busy_timeout 设置。
 pub fn open_db(path: &std::path::Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
+    let conn = open_with_busy_timeout(Connection::open(path)?)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT);
          CREATE TABLE IF NOT EXISTS pool_symbols (symbol TEXT PRIMARY KEY, config TEXT, updated_at TEXT);
@@ -490,7 +512,10 @@ pub fn save_candles_to_alpha_os(
     if bars.is_empty() {
         return Ok(0);
     }
-    let mut conn = Connection::open(alpha_db_path)?;
+    // T-DB-01: 这是 xnlh-real 整点写 alpha_os.db 的路径, 而 Python `run_daily`
+    // 周二会对同一个库做全宇宙保鲜写入 —— 正是两 Rust/Python 写-写争用的所在。
+    // 原先裸 Connection::open (busy_timeout=0) 会让这里的写入在锁竞争中直接失败。
+    let mut conn = open_with_busy_timeout(Connection::open(alpha_db_path)?)?;
     conn.execute_batch(
         "CREATE TABLE IF NOT EXISTS ohlcv_1h (
             ts TEXT,

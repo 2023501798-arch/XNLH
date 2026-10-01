@@ -317,8 +317,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     capital: current_equity,
                     positions: active_pos_count as i64,
                 };
-                let _ = eq_record.insert(&self.conn);
-                let _ = set_shadow_float(&self.conn, "capital", current_equity);
+                // T-DB-01: equity / capital 是回撤与日损判定的数据来源, 也是
+                // 面板与对账的唯一曲线源。原先 `let _ =` 静默吞错, 丢点只能
+                // 事后从"时间戳跳变"里猜。失败必须响一声。
+                if let Err(e) = eq_record.insert(&self.conn) {
+                    eprintln!(
+                        "[Equity] [T-DB-01] equity 表写入失败 @ {}: {}",
+                        eq_record.ts, e
+                    );
+                }
+                if let Err(e) = set_shadow_float(&self.conn, "capital", current_equity) {
+                    eprintln!("[Equity] [T-DB-01] capital 影子键写入失败: {}", e);
+                }
             }
 
             let mut total_notional = 0.0;
@@ -365,7 +375,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 });
             }
             if !snapshots.is_empty() {
-                let _ = db::insert_position_snapshots(&self.conn, &snapshots);
+                // T-DB-01: 仓位快照丢点会让面板/日报读到幽灵持仓或滞后一拍,
+                // 且 MAX(ts) 停住会让消费者误判"仍有仓"。失败必须可见。
+                if let Err(e) = db::insert_position_snapshots(&self.conn, &snapshots) {
+                    eprintln!(
+                        "[Equity] [T-DB-01] position_snapshots 写入失败 ({} 条 @ {}): {}",
+                        snapshots.len(),
+                        now.format("%Y-%m-%d %H:%M:%S"),
+                        e
+                    );
+                }
             }
             let exposure_pct = if current_equity > 0.0 {
                 (total_notional / current_equity) * 100.0
