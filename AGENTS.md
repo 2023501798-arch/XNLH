@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-29T20:08:39Z
+updated_utc: 2026-10-01T16:18:14Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -85,5 +85,9 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
   python quant/scripts/code_check.py
   python quant/scripts/healthcheck.py
   ```
+
+### 6. Branch Base-Point Discipline / 分支基点铁律
+1. **建分支必须显式指定基点**: 一律先 `git fetch origin`，再用 `git checkout -b <harness>/<task-id>-<desc> origin/main` 创建分支。裸 `git checkout -b <branch>` 会从**当前所在分支**岔出——若当时停留在别人的特性分支上，会把对方未合入的提交夹带进自己的分支（2026-10-02 实测事故：`omp/T-DOC-03-panel-id-dedup` 误带 agy 的 `9c452f5`，靠 `git log --oneline main..omp/...` 发现后删除重建）。
+2. **提 PR 前自查基点**: `git log --oneline origin/main..<branch>`，独有提交必须全部属于自己；一旦发现别人的提交，立即删除重建，不得将错就错提 PR。
 
 Refer to `CLAUDE.md` and `quant/docs/SYSTEM_MANUAL.md` for full project documentation.
