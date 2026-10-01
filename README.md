@@ -1,11 +1,11 @@
 <div align="center">
-  <img src="assets/banner.svg" width="420" alt="XNLH — 慢工 · 细活">
+  <img src="assets/banner.svg" width="420" alt="XNLH">
 
   ![Python](https://img.shields.io/badge/-Python-3776AB?logo=python&logoColor=white&style=flat-square)
   ![Rust](https://img.shields.io/badge/-Rust-000000?logo=rust&logoColor=white&style=flat-square)
   ![Go](https://img.shields.io/badge/-Go-00ADD8?logo=go&logoColor=white&style=flat-square)
 
-  > 慢工，细活 —— 一套为自己打造的模块化量化交易与投研平台。
+  > 个人量化交易系统 —— Rust 跑实盘，Go 做运维，Python 做投研。
 
   [架构](#架构一览) · [规矩](#两条规矩) · [文档](#文档地图) · [协作](#协作方式) · [命令](#常用命令)
 </div>
