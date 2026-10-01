@@ -1,16 +1,31 @@
-# XNLH
+<div align="center">
+  <img src="assets/banner.svg" width="420" alt="XNLH — 慢工 · 细活">
 
-> 慢工，细活 —— 一套为自己打造的模块化量化交易与投研平台。
+  > 慢工，细活 —— 一套为自己打造的模块化量化交易与投研平台。
 
-**XNLH** 以三线架构运行：Rust 扛生产实盘，Go 做机动运维，Python 退守因子投研与看盘。各管一摊，互不越界。
+  [架构一览](#架构一览) · [造器三则](#造器三则) · [文档地图](#文档地图) · [协作方式](#协作方式) · [本地门禁](#本地门禁)
+</div>
+
+---
 
 ## 架构一览
 
-| 层次 | 载体 | 职责 |
-|---|---|---|
-| **Rust 生产核心** | `quant-rs/`（`xnlh-real`、`xnlh-ops`） | 实盘撮合、交易风控、定时运维 |
-| **Go 机动管控** | `quant-go/`（`xnlh-ctl`） | 运维工具箱、代码部署、应急管控 |
-| **Python 投研** | `quant/` | 因子研究、选股打分、只读看盘 |
+三线并行，各管一摊，互不越界。
+
+```mermaid
+flowchart TB
+    PY["Python 投研层 · quant/<br/>因子研究 · 选股打分 · 只读看盘"]
+    GO["Go 机动管控 · xnlh-ctl<br/>部署 · 运维工具箱 · 应急管控"]
+    RS["Rust 生产核心 · xnlh-real / xnlh-ops<br/>实盘撮合 · 交易风控 · 定时运维"]
+    PY -->|投研沉淀| RS
+    GO -->|部署与管控| RS
+```
+
+## 造器三则
+
+- 简单清晰可控，胜过聪明复杂。
+- 架构稳不稳，和策略赚不赚钱，是两回事。
+- 一次特例，不配一条新规则。
 
 ## 文档地图
 
@@ -34,4 +49,8 @@ python quant/scripts/code_check.py   # 13 道硬门禁，全绿才合入
 
 ---
 
+<div align="center">
+
 *Build the machine, let the machine work.*
+
+</div>
