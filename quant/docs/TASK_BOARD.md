@@ -16,10 +16,11 @@ related:
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-01 02:25 BJT (T-SEC-01 按用户决定冻结; 新增 T-DB-01 · T-DOC-02 · T-OBS-18)
->   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 已冻结, **勿重复提请**; agent 仍带 sudo, 生产写操作按需执行 (每次动手前先说明要做什么)。
->   - **当前 open 项全景**: `T-SEC-01` agent 权限边界 · `T-SEC-02` authorized_keys 清理 · `T-DB-01` Rust busy_timeout + 风控写入吞错 · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (等 10-06 选股后) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OBS-18` 滑点汇总 (等 T-SEC-01) · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-FIX-15` 选股数据保鲜 fail-closed
->   - ⚠ **状态锚点 (时效 2026-09-30 20:30 BJT, 过期请重新核验)**: 生产 active / 空仓 / Breadth Gate ON / `peak_equity` 已恢复真实峰值 805.651642 / HEAD == origin/main == `d06edf1`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
+> **最后刷新**: 2026-10-01 15:20 BJT/UTC (T-DB-01 已部署上线; xnlh-real = `afa53a87…`, 由干净检出 `395bf2b` 构建)
+>   - ⚠ **T-DB-01 部署后必办 (2026-10-06 选股之后)**: 查 `journalctl -u xnlh-real` 与 `trading.log` 里的 `[T-DB-01]` 行 —— 若出现 `equity/capital/position_snapshots` 写入失败, 说明 3 秒 `busy_timeout` 不够 (Python 周二写入事务持锁超过 3 秒), 需按 `T-DB-01` 移交项处理 (那三处已加日志但无重试, 会丢点)。
+>   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` xnlh-ops 剩余 ~20 处裸连接 busy_timeout (与 T-OPS-24 同批) · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 · `T-OBS-17` 10-06 重看门禁 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-FIX-15` 选股数据保鲜 fail-closed
+>   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
+>   - ⚠ **状态锚点 (时效 2026-10-01 15:20 UTC, 过期请重新核验)**: `xnlh-real` = `afa53a87…` (T-DB-01, 2026-10-01 15:10 UTC 部署), active, `NRestarts=0`, 空仓, Breadth Gate ON, `peak_equity=805.651642`, equity 每 30s 连续, journal 无 `[T-DB-01]`; HEAD == origin/main == `395bf2b`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。同日顺带做 `T-OBS-17` 重看门禁判定。
 
 ---
@@ -130,8 +131,10 @@ related:
   - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
   - 范围: ① 在本地库所在目录放 `README.mirror` 写明"陈旧快照, 禁止据此推断云端"; ② `healthcheck.py` 输出本地库 mtime 与云端差值; ③ 文档 (CLAUDE.md DB 矩阵) 标注本地副本仅作离线回测/投研用途。
   - 顺带: 确认 `data/bus-ts.db` / `bank equinox` 等命名不明的库是否为残留, 是则归档。
-- [ ] `T-SEC-01` **收紧 agent 对生产服务器的权限边界** (用户 2026-10-01 决定**维持现状, 暂不收紧**; 仅在用户主动提起时再议): `open` (已冻结 — 勿重复提请)
-  - **用户决定 (2026-10-01)**: 不做任何改动 —— 不建专用 key、不改 sudoers、不删旧 key。理由: 嫌麻烦。**后续会话读到本条时不要再次提请**, 除非用户自己提起; 若届时想改, 最小动作是把 agent 用户移出 `sudo` 组 (`sudo deluser <user> sudo`, 注意 `deploy_rust_binary.py` 依赖 sudo, 之后 Rust 部署需用户本人执行)。
+- [ ] `T-SEC-01` **收紧 agent 对生产服务器的权限边界** (用户 2026-10-01 决定**维持现状, 暂不收紧**): `open` (冻结 — 满足触发条件时必须重新提请)
+  - **用户决定 (2026-10-01)**: 暂不做任何改动 —— 不建专用 key、不改 sudoers、不删旧 key。理由: 嫌麻烦。**风险不因该决定消失, 只是决定现在不处理。**
+  - ⚠ **冻结的解除条件 (满足任一即必须重新提请, 不再受"暂不提"约束)**: ① **加资金之前** (入金/增资/抬杠杆前); ② **开始让 agent 长时间无人看管之前** (无人值守的定时任务/长跑批处理/跨夜自动执行); ③ 生产账户规模或杠杆发生数量级变化; ④ 用户主动提起。
+  - 若届时想改, 最小动作: 把 agent 用户移出 `sudo` 组 (`sudo deluser <user> sudo`)。**注意 `deploy_rust_binary.py` 依赖 sudo**, 之后 Rust 二进制部署需用户本人执行; 禁 sudo 前请确认部署路径已安排。
   - 现状 (2026-09-30 自查交代): agent 持有 admin SSH key (`xnlh-new`, Windows 与 WSL 各一份副本) + sudo NOPASSWD, **无任何技术限制**。本会话实际做过的写操作: `sudo systemctl restart xnlh-dashboard`、`sudo cp` 覆盖 `/opt/xnlh/quant/dashboard/app.py` 与 `/etc/systemd/system/xnlh-dashboard.service`、创建 `/opt/xnlh/.env.dashboard` + chmod/chown。其中面板加固中间数步是**连续执行**, 用户看到的是结果而非逐步确认 → 证明约束只靠 agent 自觉, 不可靠。
   - **目标形态: agent 完全不要 sudo**。只保留读日志/查状态; 部署、改 systemd、改 crontab 由用户本人执行, 或走用户手动触发的部署脚本。
   - 防提权要点 (用户指定): ① sudoers 若允许以 root 运行某脚本, 而该脚本 agent 可写 → 改脚本再 sudo 运行, 白名单形同虚设。**被 sudo 调用的脚本必须 root 所有且 agent 不可写**; ② 白名单不放任何能起 shell / 编辑文件的命令 (`sudo cp` / `sudo vim` / `sudo sh` / 带通配符的 systemctl)。
@@ -144,12 +147,15 @@ related:
   - 用户口径 (2026-09-30): 不删。`swas-imported-key` 疑为阿里云轻量控制台导入的密钥对; `hatch` 来源待用户想起后再定。
   - 风险备忘: 这两把现在仍然有效 —— 谁持有对应私钥即可登录 admin。用户若日后想清理, 需保留一个已登录会话再操作。
   - 纳入 T-SEC-01 的验收④: 至少确认 `q53PnkC2` 那把仍是用户本人在用。
-- [ ] `T-DB-01` **Rust 侧 SQLite 未设 `busy_timeout`, 且风控相关写入被 `let _ =` 吞掉** (用户 2026-09-30 定为优先): `open`
+- [x] `T-DB-01` **Rust 侧 SQLite 未设 `busy_timeout`, 且风控相关写入被 `let _ =` 吞掉** (2026-10-01 代码修复 + 单测 + 部署; commit `395bf2b`): `done`
   - 事实一 (已核实): Python 侧 `sqlite3.connect(..., timeout=30.0)` (`quant/trading/db.py:25` + `data_refresh.py` 4 处); Rust 侧**全部**裸 `Connection::open` (`xnlh-real/src/db.rs:5` `open_db` + `heartbeat.rs` 6 处 + `breadth.rs` 4 处 + `main.rs` 等), **无 `busy_timeout`、无 pragma** → rusqlite 默认 0, 遇锁**立即返回 `SQLITE_BUSY`** 而非等待。
   - 事实二 (需逐条梳理): Rust 多处写入用 `let _ =` 静默吞错。WAL 模式下读不阻塞, 故真正冲突只在**写-写**之间; 争用库为 `alpha_os.db` (Python 周二全宇宙保鲜 vs Rust 整点写池内 5 标的)。
   - **用户关注的核心**: 被吞掉的写入里**有没有 `shadow_state` (熔断状态) / 仓位快照 / `equity`** —— 这些是被风控读取的数据, equity 丢点可能影响回撤判断与 T-FIX-16 的 equity trust guard。
   - 范围: ① 逐条梳理 `let _ =` 对应的写入, 标出**风控相关** (`shadow_state` / `equity` / `position_snapshots` / `trades`) 与**非风控** (event_log / signals / 日志类); ② 风控相关写入失败**至少打日志**, 关键项 (peak_equity / kill_switch / equity) 应告警; ③ 所有 Rust 连接统一设 `busy_timeout` (建议 5~30s, 由写冲突时长定); ④ 检查 Python 周二写入事务能否分批/缩短, 避免长时间占写锁。
   - 验收: ① 全 Rust 连接有统一 `busy_timeout` (可用 `grep` 或单测证明); ② 风控写入失败有可见日志/告警 (不再静默); ③ 压测: 并发写 `alpha_os.db` 下 Rust 侧零 `SQLITE_BUSY` 失败; ④ Python 周二写入事务持锁时长可测量且低于阈值。
+  - **部署收口 (2026-10-01 15:10 UTC)**: `xnlh-real` 替换为 `afa53a87bdcaf327d8c5075f92e924d47b8b0cb52cf199b81d9a9d302192669c` (由 `git worktree` 检出 `395bf2b` 的**干净树**构建, 已规避并行会话未提交的 T-OPS-24 改动), 旧 binary 备份 `xnlh-real.bak-6306b8fd`。部署前后 `shadow_state` 九个 key 逐项一致 (`peak_equity=805.651642` 未被重置), 重启后 `NRestarts=0`、equity 每 30s 连续有新行、journal 无 `[T-DB-01]`。
+  - **复审修正 (用户 2026-10-01, 已改)**: 重试退避初版误设 1 小时 (与告警限频同值) → 改为 45 秒; 1 小时会让"trip 落库短暂失败后的一小时内重启照样丢熔断闩锁", 正是要堵的缺口。同时补测试钉住"首次重试不延迟": `last_persist_attempt` 只在 `retry_pending_persist` 内记录, 原始失败写入不记它。
+  - **移交**: ① `xnlh-ops` 剩余约 20 处裸连接**未改** (多只读/低频, 待 T-OPS-24 完成后同批); ② 3 秒只是缓冲非保证 —— Python 周二事务若 >3 秒, `equity`/`capital`/`position_snapshots` 仍会失败 (已加日志但**无重试, 会丢点**); **2026-10-06 选股后必须查一次日志里的 `[T-DB-01]` 行**, 直接判断 3 秒够不够。
 - [ ] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `open`
   - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 均写"待下周二（2026-09-29 12:15 UTC）正式接管" —— 接管**未发生** (被 T-OPS-07 阻断), 文档未更新。
   - 对照: `AGENTS.md:46` 表述**准确** ("still runs through ... run_daily cron; Rust cron takeover remains blocked on T-OPS-07")。**仅 SYSTEM_MANUAL 过期**, 更正此前"两份都不符"的说法。
