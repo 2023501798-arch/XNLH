@@ -26,7 +26,9 @@ pub fn open_with_busy_timeout(conn: Connection) -> Result<Connection> {
 pub fn open_db(path: &std::path::Path) -> Result<Connection> {
     let conn = open_with_busy_timeout(Connection::open(path)?)?;
     conn.execute_batch(
-        "CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT);
+        "PRAGMA journal_mode=WAL;
+         PRAGMA synchronous=NORMAL;
+         CREATE TABLE IF NOT EXISTS shadow_state (key TEXT PRIMARY KEY, value TEXT);
          CREATE TABLE IF NOT EXISTS pool_symbols (symbol TEXT PRIMARY KEY, config TEXT, updated_at TEXT);
          CREATE TABLE IF NOT EXISTS trades (
              ts TEXT, trade_id TEXT, symbol TEXT, direction TEXT, alpha_name TEXT,
@@ -665,5 +667,22 @@ mod key_registry_tests {
         clear_sl_keys(&conn, "X").unwrap();
         assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_none());
         assert!(get_shadow_float(&conn, &k_sl_px("X")).is_none());
+    }
+
+    #[test]
+    fn test_open_db_enforces_wal_journal_mode() {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let temp_dir = std::env::temp_dir();
+        let db_path = temp_dir.join(format!("test_wal_{}_{}.db", std::process::id(), n));
+        let conn = open_db(&db_path).unwrap();
+
+        let mode: String = conn
+            .query_row("PRAGMA journal_mode;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(mode.to_uppercase(), "WAL", "open_db 必须显式激活 WAL 模式");
+
+        drop(conn);
+        let _ = std::fs::remove_file(&db_path);
     }
 }
