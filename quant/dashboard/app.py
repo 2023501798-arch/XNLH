@@ -359,6 +359,7 @@ def _get_ledger_base_and_peak():
     shadow 无权益记录时回退 INITIAL_CAPITAL。"""
     try:
         conn = sqlite3.connect(DB_TRADING, timeout=10)
+        conn.execute("PRAGMA query_only = ON")
         custom_base = conn.execute(
             "SELECT value FROM shadow_state WHERE key='base_capital'").fetchone()
         peak = conn.execute("SELECT MAX(equity) FROM equity").fetchone()
@@ -1210,6 +1211,7 @@ def api_data_center():
         tables = []
         try:
             conn = sqlite3.connect(path, timeout=5)
+            conn.execute("PRAGMA query_only = ON")
             cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
             for row in cursor.fetchall():
                 tname = row[0]
@@ -1293,18 +1295,41 @@ def api_market_radar():
     return jsonify(get_cached('market_radar', 1.5, _get_market_radar_data))
 
 
+def _get_breaker_state():
+    """纯只读读取熔断器状态 (避开 DrawdownMonitor 实例化的写锁与 DDL)"""
+    is_stopped = False
+    stop_reason = ''
+    consecutive_losses = 0
+    try:
+        rows = query_db(DB_TRADING, "SELECT key, value FROM shadow_state WHERE key IN ('kill_switch_stopped', 'kill_switch_reason', 'consecutive_losses')")
+        for r in rows:
+            k, v = r.get('key'), r.get('value')
+            if k == 'kill_switch_stopped' and v is not None:
+                is_stopped = str(v).lower() in ('1', 'true')
+            elif k == 'kill_switch_reason' and v:
+                stop_reason = str(v)
+            elif k == 'consecutive_losses' and v is not None:
+                try:
+                    consecutive_losses = int(v)
+                except (ValueError, TypeError):
+                    consecutive_losses = 0
+    except Exception:
+        pass
+    return {
+        'is_stopped': is_stopped,
+        'stop_reason': stop_reason,
+        'consecutive_losses': consecutive_losses,
+        'max_drawdown_pct': 0.10,
+        'max_consecutive_losses': 6,
+        'max_daily_loss_pct': 0.05,
+        'cooldown_hours': 12,
+    }
+
+
 @app.route('/api/risk_status')
 def api_risk_status():
-    """风控熔断状态 — 读取 DrawdownMonitor 状态。"""
-    # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
-    # v6.3 面板适配 (2026-08-23 审计修复): 全局单例是 Flask 进程启动时的快照 —
-    # 引擎在自己进程里更新 shadow_state, 面板永远读不到 (熔断阈值改 6 后面板
-    # 仍显示 3 即此根因)。改为每请求新建实例, 从 DB 加载引擎落库的最新真相。
-    try:
-        from trading.drawdown_monitor import DrawdownMonitor
-        drawdown_monitor = DrawdownMonitor()
-    except Exception:
-        from trading.drawdown_monitor import drawdown_monitor
+    """风控熔断状态 — 纯只读读取 shadow_state 与 equity 表。"""
+    breaker_state = _get_breaker_state()
 
     # 基础资金/峰值 — 账本感知 (未注资 → 0, 入金后以入金时刻权益为基准)
     base_capital, display_peak = _get_ledger_base_and_peak()
@@ -1313,6 +1338,7 @@ def api_risk_status():
     current_equity = base_capital
     try:
         conn = sqlite3.connect(DB_TRADING, timeout=10)
+        conn.execute("PRAGMA query_only = ON")
         row = conn.execute("SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1").fetchone()
         if row:
             current_equity = row[0]
@@ -1328,6 +1354,7 @@ def api_risk_status():
     try:
         _day = datetime.now(timezone.utc).strftime('%Y-%m-%d')
         conn = sqlite3.connect(DB_TRADING, timeout=10)
+        conn.execute("PRAGMA query_only = ON")
         row = conn.execute(
             "SELECT COALESCE(SUM(pnl), 0) FROM trades WHERE exit_time LIKE ? OR exit_time LIKE ?",
             (f"{_day}T%", f"{_day} %")).fetchone()
@@ -1353,17 +1380,17 @@ def api_risk_status():
         "SELECT timestamp as ts, event_type, data as detail FROM event_log WHERE event_type='circuit_breaker' ORDER BY timestamp DESC LIMIT 5")
 
     return jsonify({
-        'is_stopped': drawdown_monitor.is_stopped,  # P3-2: 不再硬编码 False
-        'stop_reason': drawdown_monitor.stop_reason or '',
+        'is_stopped': breaker_state['is_stopped'],
+        'stop_reason': breaker_state['stop_reason'],
         'peak_equity': state.peak_equity,
         'current_equity': state.current_equity,
         'drawdown_pct': round(state.drawdown_pct * 100, 2),
-        'max_drawdown_pct': round(drawdown_monitor.max_drawdown_pct * 100, 2),
-        'consecutive_losses': getattr(drawdown_monitor, 'consecutive_losses', 0),
-        'max_consecutive_losses': getattr(drawdown_monitor, 'max_consecutive_losses', 3),
+        'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
+        'consecutive_losses': breaker_state['consecutive_losses'],
+        'max_consecutive_losses': breaker_state['max_consecutive_losses'],
         'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
         'daily_pnl_pct': round(state.daily_loss_pct * 100, 2),
-        'max_daily_loss_pct': round(drawdown_monitor.max_daily_loss_pct * 100, 2),
+        'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
         'recent_cb_events': cb_events,
     })
 
@@ -1399,8 +1426,7 @@ def api_engine_config():
     except Exception as e:
         return jsonify({'error': f'presets 读取失败: {e}'}), 500
     try:
-        from trading.drawdown_monitor import DrawdownMonitor
-        dm = DrawdownMonitor()
+        breaker_state = _get_breaker_state()
         exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
         exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
         account_address = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
@@ -1415,10 +1441,10 @@ def api_engine_config():
             'risk_params': risk_params,
             'leverage': leverage,
             'breaker': {
-                'max_consecutive_losses': dm.max_consecutive_losses,
-                'cooldown_hours': dm.cooldown_hours,
-                'max_drawdown_pct': round(dm.max_drawdown_pct * 100, 2),
-                'max_daily_loss_pct': round(dm.max_daily_loss_pct * 100, 2),
+                'max_consecutive_losses': breaker_state['max_consecutive_losses'],
+                'cooldown_hours': breaker_state['cooldown_hours'],
+                'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
+                'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
             },
         })
     except Exception as e:
