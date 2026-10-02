@@ -53,7 +53,7 @@ related:
 
 ### 🎯 当前活动任务收敛 (Active Focus)
 - [x] `T-FIX-23` **跨语言全量缺陷治理与生产接缝收口** (2026-10-02 修复、全套单测与13道门禁全过、已部署; harness: agy, commit `3cd5ab6`): `done`
-  - 事实: `T-REVIEW-01-report.md` 指出系统存在 23 项 Medium 缺陷与接缝风险，涵盖 Rust 引擎（缺键 fail-open、断路器连亏落库未置 pending、整点重试缺失、出场记录漏算资金费）、Python 端（run_daily 无 flock、空池保护缺失、回测资金费按 8h 计算与 HL 股票 1h 不符、回撤边界不对称）以及 Go 端（应急面板日损未动态计算、trip shell 注入风险、untrip 越权清零连亏、deploy 非原子、diff 快照非原子、常驻池查询错误指向 universe.db）。
+  - 事实 (自包含, 不依赖外部文件): 外部只读审计曾指出系统存在 23 项 Medium 缺陷与接缝风险, 分布为 —— Rust 引擎: 缺键 fail-open、断路器连亏落库未置 pending、整点重试缺失、出场记录漏算资金费; Python 端: `run_daily` 无 flock、空池保护缺失、回测资金费按 8h 计算与 HL 股票 1h 不符、回撤边界不对称; Go 端: 应急面板日损未动态计算、trip shell 注入风险、untrip 越权清零连亏、deploy 非原子、diff 快照非原子、常驻池查询错误指向 `universe.db`。⚠ 该审计的原始报告文件 (`T-REVIEW-01-report.md`) **未入库** —— 由外部审计生成于宿主机, agy 2026-10-02 直接读取后修复并登记, 漏了拷入仓库; 本条目已改为自包含以消除悬空引用 (2026-10-02 omp 排查面板 ID 唯一性时发现)。
   - 修复:
     1. Rust: `gate.rs` 缺 key fail-closed 对称；`breaker.rs` 连亏与日损 DB 错误标记 `pending_persist` 并在后续周期重试；`main.rs` 整点前 15m 错误增加 15s 退避重试；`engine.rs` 出场补齐预估资金费与 shadow 写入告警；
     2. Python: `run_daily.py` 首行加 `fcntl.flock`；`sync_pool` 增加空池异常；`portfolio_engine.py` 支持 1h 资金费结算；`drawdown_monitor.py` 阈值对齐 `>=`；`CLAUDE.md` 补全 `oos_parity` 写入登记；
