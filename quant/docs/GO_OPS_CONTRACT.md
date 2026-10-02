@@ -114,7 +114,7 @@ related:
 2. **工具链本地向下兼容**：
    - `go.mod` 保持 `go 1.22` 标准，支持宿主机本地原生 Go（如 `go1.22.2`）通过 `GOTOOLCHAIN=local` 直接构建，严禁在构建期静默拉取外部 Go toolchain；
 3. **交付产物单二进制**：
-   - 产物编译为单一静态文件 `quant-go/bin/xnlh-ctl`（大小 ~15MB），可在主流 Linux/WSL 环境免安装即用。
+   - 产物编译为单一静态文件 `quant-go/bin/xnlh-ctl`（2026-10-02 实测 10,739,972 B ≈ 10.2 MiB；早期交付记录中的 ~15MB 为当时值），可在主流 Linux/WSL 环境免安装即用。
 
 ---
 

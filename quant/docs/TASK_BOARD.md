@@ -113,13 +113,19 @@ related:
   - 范围: 改成 **metas 获取失败时跳过本期开仓** (只做平仓/对账/止损维护), 与 gate fail-closed 同口径; 或缺 meta 的单个标的跳过而其余照常。倾向前者, 简单且不会出现"部分标的精度错"。
   - 验收: ① 单测: metas 返回 Err → 本期无开仓动作但平仓路径正常; ② `cargo test -p xnlh-real` 全绿; ③ clippy `-D warnings` 无告警。
   - 优先级: 低。现实触发概率小 (metas 来自公开 info 端点, 且失败时 eprintln 已有痕迹), 但与同批修复的 fail-closed 主旨不一致, 记下待收口。
-- [ ] `T-TEST-02` **`breaker.rs` 持久化测试用固定名临时目录, 并发跑测互相破坏**: `open` (2026-10-02 并发跑测污染实证; 用户已定: 部署完成后再修, 现在不动 `breaker.rs`)
+- [x] `T-TEST-03` **worktree 缺 gitignored 资产导致门禁假红, 已固化进 `AGENTS.md` §6.6**: `done` (2026-10-02 omp; 与 T-TEST-02 同批提交)
+  - 事实: `git worktree add` 只恢复被跟踪文件, `data/*.db`、`quant/universe/universe.db`、`quant-rs/target/` 均不在库内。不补就跑 `code_check.py` 会 FAIL `BLIND`/`DATA`/`INTEGRATION`/`RUST_PARITY`/`OPS_PARITY` 五项 (`no such table: asset_scores` / `alpha_os.db 0 字节` / `xnlh-ops binary not found`)。
+  - 实证: T-DOC-07 纯文档改动在未补资产的 worktree 上 8/13, 软链主树库 + `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli` 后 13/13。**危险在于它长得像回归** —— 据它回滚会回掉正确代码。
+  - 附带发现: worktree 里 `data/trading_log.db` 可能是磁盘残留实体文件 (仅 13 张表, 缺 `position_snapshots`/`pool_symbols`), 须改为软链; 其末行 equity 为 `2026-09-29 19:53:35 / 500.0`, 佐证 `T-OPS-22` 本地陈旧快照真实在误导人。
+  - 收口: `AGENTS.md` §6.6 写入"worktree 建完必须补资产与产物", 含固定四步 (软链 `data/*.db` 与 `universe.db` → 确认 `trading_log.db` 是软链 → 构建三个二进制 → 复跑 13/13 才算就绪), 并注明 WSL `/mnt/d` SQLite 读 `alpha_os.db` 报 `disk I/O error` 需拷 `/tmp` (即 `verify_live_universe_parity.py` 未接门禁的原因之一)。
+- [ ] `T-TEST-02` **`breaker.rs` 持久化测试用固定名临时目录, 并发跑测互相破坏**: `in_progress` (harness **omp**, branch `omp/T-TEST-02-test-isolation`; 2026-10-02 认领并已改, 待用户确认合入 — `breaker.rs` 属 §7.3 风控路径)
+  - 阻塞已解除: 原顾虑是"会让待部署提交变大", 而 `fd5b2e7` 已于 2026-10-02 13:31:09 UTC 部署完毕, 该顾虑过期 (用户 2026-10-02 确认可动)。
   - 事实: `breaker.rs` 有 4 个测试用**固定**目录名且开头 `remove_dir_all`: `xnlh_trip_test` (L713) / `xnlh_restart_test` (L780) / `xnlh_backoff_test` (L888) / `xnlh_consec_test` (L1349)。同文件已有正确写法可参照: `format!("xnlh_peak_test_{}", std::process::id())` (L834)。
   - 实证 (2026-10-02): 单个 `cargo test --bin xnlh-real` 进程内并行执行时**稳态通过** (66/66), 但同时启动第二轮 (或两个 agent 各跑一次) 必然互删对方的库 → 报 `database is locked` / `attempt to write a readonly database` / `disk I/O error`, 呈现 2~4 个**假失败**, 失败集合每次不同。曾据此误判为 `3cd5ab6` 引入回归, 独立 worktree 单跑后证伪 (13f12e6 / 3cd5ab6 / e7c1ba4 均通过)。
   - 影响: ① 误报回归, 浪费排查时间; ② 更危险的是**误导归因** —— 可能回滚掉没有问题的代码。
   - 范围: ① 4 个固定目录改为 `format!("xnlh_xxx_test_{}_{}", 测试名, std::process::id())`, 与 `xnlh_peak_test_{pid}` 同口径; ② 结尾 `remove_dir_all` 改为 `let _ =` 已有, 保持; ③ 不改任何断言与业务逻辑; ④ 修完连跑 3 次 + 同时跑两轮验证。
   - 验收: ① 同时启动两轮 `cargo test --bin xnlh-real` 均 66/66 通过; ② `git diff` 只触及目录名构造, 无断言变化; ③ code_check 13/13。
-  - 时机: **T-DB-01 相关部署完成之后**。现在修会让待部署提交变大、多一轮审阅, 且该问题不影响线上。
+  - **完成情况 (2026-10-02)**: 4 处目录名统一改为 `format!("xnlh_xxx_test_{}", std::process::id())` (与 L834 既有写法同口径); 断言与业务逻辑**零变化** (`git diff` 仅 4 行目录名构造)。验收按用户要求用**同时跑两轮**: 两轮均 `66 passed; 0 failed` (此前同时两轮必现 2~4 个假失败)。
 - [ ] `T-FIX-26` **`arm_exchange_sl` 应直接返回新 cloid, T-FIX-19 兜底不要再从 shadow 重读**: `open` (2026-10-02 审查 `f74fc49` 提法; 低优先级, 不阻塞)
   - 事实: `f74fc49` 的兜底清理用 `get_shadow_str(&self.conn, &k_sl_cloid(sym))` 取 keep_hex。若"换防挂单成功 + 写 shadow 静默失败 + 撤旧单也失败"三件事同时发生, 读到的会是**旧** cloid → 保留旧单、撤掉新单。终态仍只剩一张止损单 (不会反向开仓, `reduce_only` 已核实), 只是**档位没升级**。
   - 范围: `arm_exchange_sl` 返回值从 `bool` 改为 `Option<String>` (成功时返回新 cloid_hex), 调用方直接用返回值, 不再从 DB 读; `k_sl_cloid` 的写入仍保留 (重启恢复需要)。

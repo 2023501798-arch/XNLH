@@ -320,7 +320,7 @@ related:
   3. **前端资源双端 SHA256 门禁守护**: 同步对齐前端静态代码，并在 `quant/scripts/code_check.py` 的 `check_go` 中引入静态资源 SHA256 同源校验，只要任一端修改未同步直接阻断门禁；
   4. **全端点集成测试闭环**: `server_test.go` 扩充至 19 个端点覆盖，并针对业务字段与数据格式增加深度断言。
 - **影响**: `quant-go/pkg/serve/`, `quant/scripts/code_check.py`。
-- **验证**: `quant-go` 7/7 package 单元测试全绿；重新编译 `xnlh-ctl`（15MB 单静态二进制）；`code_check.py --skip-blind` 13/13 PASS。
+- **验证**: `quant-go` 7/7 package 单元测试全绿；重新编译 `xnlh-ctl`（当时 15MB 单静态二进制；2026-10-02 复测已降至 10,739,972 B ≈ 10.2 MiB）；`code_check.py --skip-blind` 13/13 PASS。
 
 
 

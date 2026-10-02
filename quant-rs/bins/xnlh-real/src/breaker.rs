@@ -710,7 +710,7 @@ mod tests {
     /// 那测的是另一回事。
     #[test]
     fn test_trip_persist_retries_after_write_lock_released() {
-        let dir = std::env::temp_dir().join("xnlh_trip_test");
+        let dir = std::env::temp_dir().join(format!("xnlh_trip_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("t.db");
@@ -777,7 +777,7 @@ mod tests {
     /// 而不是悄悄变回 Normal 恢复交易。
     #[test]
     fn test_restart_after_persist_failure_does_not_silently_reset_breaker() {
-        let dir = std::env::temp_dir().join("xnlh_restart_test");
+        let dir = std::env::temp_dir().join(format!("xnlh_restart_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("t.db");
@@ -885,7 +885,7 @@ mod tests {
     /// 第一次重试就在下一周期进行 (不被退避推迟)。
     #[test]
     fn test_persist_retry_has_backoff_and_first_retry_is_immediate() {
-        let dir = std::env::temp_dir().join("xnlh_backoff_test");
+        let dir = std::env::temp_dir().join(format!("xnlh_backoff_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("t.db");
@@ -1346,7 +1346,7 @@ mod tests {
 
     #[test]
     fn test_consecutive_losses_persist_failure_marks_pending() {
-        let dir = std::env::temp_dir().join("xnlh_consec_test");
+        let dir = std::env::temp_dir().join(format!("xnlh_consec_test_{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         let db = dir.join("c.db");

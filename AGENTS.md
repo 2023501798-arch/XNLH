@@ -92,6 +92,9 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 3. **主干门禁与生产锚定**: `main` 为唯一受保护发布基线。分支提 PR 或本地合入前，必须在 WSL 跑通 13 道硬门禁（`code_check.py`）；生产部署二进制严格基于 `main` 分支已验证的 commit SHA，严禁从未合入的特性分支直接部署上线。
 4. **建分支必须显式指定基点**: 一律先 `git fetch origin`，再用 `git checkout -b <harness>/<task-id>-<desc> origin/main` 创建分支。裸 `git checkout -b <branch>` 会从**当前所在分支**岔出——若当时停留在别人的特性分支上，会把对方未合入的提交夹带进自己的分支（2026-10-02 实测事故：`omp/T-DOC-03-panel-id-dedup` 误带 agy 的 `9c452f5`，靠 `git log --oneline main..omp/...` 发现后删除重建）。
 5. **提 PR 前自查基点**: `git log --oneline origin/main..<branch>`，独有提交必须全部属于自己；一旦发现别人的提交，立即删除重建，不得将错就错提 PR。
+6. **worktree 建完必须补 gitignored 资产与编译产物, 否则门禁假红**: `git worktree add` 只恢复被跟踪的文件, `data/*.db`、`quant/universe/universe.db` 与 `quant-rs/target/` 都**不在**版本库内。不补就跑 `code_check.py`, 会 FAIL 掉 `BLIND` / `DATA` / `INTEGRATION` / `RUST_PARITY` / `OPS_PARITY` 五项 (`no such table: asset_scores`、`alpha_os.db 0 字节`、`xnlh-ops binary not found`) — 那是环境缺失, **不是回归**, 但极易被误判成回归从而回滚正确代码 (2026-10-02 T-DOC-07 实证: 同一份纯文档改动, 未补资产 8/13, 补齐后 13/13)。
+   - 固定四步: ① `ln -sfn /mnt/d/XNLH/data/<name>.db <wt>/data/<name>.db` (对 `alpha_os.db` / `hyperliquid_1h.db` 等, 以及 `quant/universe/universe.db`); ② 若 `<wt>/data/trading_log.db` 是残留实体文件而非软链, 改为软链 (磁盘残留可能只有 13 张表, 缺 `position_snapshots`/`pool_symbols`); ③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`; ④ 复跑 `code_check.py` 必须 13/13 才算环境就绪。
+   - 另注: WSL `/mnt/d` 上直接 SQLite 读 `alpha_os.db` 会报 `disk I/O error` (见 `T-OPS-20`), 拷到 `/tmp` 才正常 — 这也是 `verify_live_universe_parity.py` 尚未接门禁的原因之一。
 
 ### 7. Agent 日常工作流铁律 (2026-10-02 用户定稿, 从 T-DB-01 部署事故与多 agent 踩踏现场提炼)
 
