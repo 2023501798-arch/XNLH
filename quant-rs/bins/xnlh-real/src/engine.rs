@@ -1708,6 +1708,22 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 sym, e
                             );
                         }
+                        // T-FIX-19 收尾: arm_exchange_sl 成功时已把 k_sl_cloid
+                        // 覆写为新 cloid, 旧 cloid 就此失去引用。若只打日志,
+                        // 旧止损单会永久留在交易所 (虽为 reduce_only 不会反向
+                        // 开仓, 但同标的并存两张触发价不同的止损单)。立即按
+                        // 交易所实况兜底: keep_hex 传新 cloid, 清掉该标的
+                        // 其它保护性触发单。复用 arm 成功路径已在用的同一
+                        // 函数, 不引入新逻辑。
+                        if let Some(keep) = get_shadow_str(&self.conn, &k_sl_cloid(sym)) {
+                            if keep != "DRY_RUN" {
+                                println!(
+                                    "[SL-Guard] Retrying stale SL cleanup by open orders for {}",
+                                    sym
+                                );
+                                self.cancel_other_sl_orders(sym, &keep).await;
+                            }
+                        }
                     }
                 }
             } else {
@@ -3205,6 +3221,165 @@ mod tests {
         );
         let px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
         assert_eq!(px, 97.0, "旧 sl_px 必须保留");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    /// T-FIX-19 收尾: 挂新单成功但按 cloid 撤旧单失败时, 必须立即按交易所实况
+    /// 兜底清理 (`cancel_other_sl_orders`), 否则 k_sl_cloid 已被覆写为新 cloid,
+    /// 旧单失去引用并永久留在交易所 (同标的并存两张止损)。
+    struct ArmOkCancelFailBroker {
+        cancelled_oids: Arc<std::sync::Mutex<Vec<u64>>>,
+        open_orders: Arc<std::sync::Mutex<Vec<HlOpenOrder>>>,
+        new_cloid_hex: Arc<std::sync::Mutex<Option<String>>>,
+    }
+
+    impl hl_client::Broker for ArmOkCancelFailBroker {
+        async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+            hl_client::NullBroker.get_positions().await
+        }
+        async fn get_equity(&self) -> Result<HlEquity> {
+            hl_client::NullBroker.get_equity().await
+        }
+        async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+            hl_client::NullBroker.get_all_mids().await
+        }
+        async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+            hl_client::NullBroker.get_candles(s, i, st, et).await
+        }
+        async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+            hl_client::NullBroker.get_asset_metas().await
+        }
+        async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+            *self.new_cloid_hex.lock().unwrap() = Some(intent.client_order_id.to_hex());
+            self.open_orders.lock().unwrap().push(HlOpenOrder {
+                symbol: intent.symbol.clone(),
+                oid: 999,
+                limit_px: intent.price.unwrap(),
+                quantity: intent.quantity,
+                side: if intent.is_buy {
+                    "B".into()
+                } else {
+                    "A".into()
+                },
+                timestamp_ms: 0,
+                is_trigger: true,
+                trigger_condition: Some("Price below 97.0".into()),
+                cloid: Some(intent.client_order_id.to_hex()),
+                reduce_only: intent.reduce_only,
+            });
+            hl_client::NullBroker.place_order(intent).await
+        }
+        async fn cancel_by_cloid(&self, _s: &Symbol, _c: ClientOrderId) -> Result<CancelOutcome> {
+            anyhow::bail!("simulated cancel_by_cloid failure")
+        }
+        async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+            self.cancelled_oids.lock().unwrap().push(o);
+            self.open_orders.lock().unwrap().retain(|x| x.oid != o);
+            let _ = s;
+            Ok(CancelOutcome::Cancelled)
+        }
+        async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+            Ok(self.open_orders.lock().unwrap().clone())
+        }
+        fn positions_degraded(&self) -> bool {
+            false
+        }
+        async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+            hl_client::NullBroker.update_leverage(s, l, c).await
+        }
+    }
+
+    #[tokio::test]
+    async fn test_tfix19_cancel_failure_triggers_stale_cleanup() {
+        // 场景: 档位漂移触发换防 → 新单挂成功 → 按 cloid 撤旧单失败
+        // 断言: 必须走 cancel_other_sl_orders 兜底, 用 cancel_by_oid 清掉旧单,
+        //       且**不得**撤掉刚挂成功的新单。
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+
+        let old_cloid_hex = "11111111111111111111111111111111";
+        let cancelled_oids = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let open_orders = Arc::new(std::sync::Mutex::new(vec![HlOpenOrder {
+            symbol: Symbol::new("ARM"),
+            oid: 1001,
+            limit_px: Price::new(97.0).unwrap(),
+            quantity: Quantity::new(1.0).unwrap(),
+            side: "A".to_string(),
+            timestamp_ms: 0,
+            is_trigger: true,
+            trigger_condition: Some("Price below 97.0".to_string()),
+            cloid: Some(old_cloid_hex.to_string()),
+            reduce_only: true,
+        }]));
+        let new_cloid_hex = Arc::new(std::sync::Mutex::new(None));
+        let broker = ArmOkCancelFailBroker {
+            cancelled_oids: cancelled_oids.clone(),
+            open_orders: open_orders.clone(),
+            new_cloid_hex: new_cloid_hex.clone(),
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "ARM";
+        // 旧止损在 97.0, peak 101.6 → 保本升级后档位漂移 > 0.1% → 触发换防
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid_hex).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 101.6).unwrap();
+
+        engine
+            .ensure_exchange_sls(&[tfix03_long_position(sym)], &HashSet::new(), Utc::now())
+            .await;
+
+        // 新单必须挂成功, 且 k_sl_cloid 已指向新单
+        let new_hex = new_cloid_hex.lock().unwrap().clone();
+        assert!(new_hex.is_some(), "新止损单必须挂成功");
+        assert_eq!(
+            get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(),
+            new_hex.clone().unwrap(),
+            "arm 成功后 k_sl_cloid 必须指向新单"
+        );
+        // 兜底清理: 必须用 cancel_by_oid 撤掉旧单 (oid 1001)
+        let oids = cancelled_oids.lock().unwrap().clone();
+        assert!(
+            oids.contains(&1001),
+            "按 cloid 撤旧失败后必须按 oid 兜底撤掉旧单, 实际 cancelled={:?}",
+            oids
+        );
+        // 新单不得被撤 (keep_hex = 新 cloid)
+        assert_eq!(
+            oids.len(),
+            1,
+            "只应撤掉旧单, 新单必须保留, 实际 cancelled={:?}",
+            oids
+        );
+        // 交易所侧最终只剩新单
+        let remain = open_orders.lock().unwrap().clone();
+        assert_eq!(remain.len(), 1, "交易所侧应只剩一张止损单");
+        assert_eq!(remain[0].cloid.as_deref(), new_hex.as_deref());
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
