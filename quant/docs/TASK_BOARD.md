@@ -99,7 +99,18 @@ related:
   - 现状: `xnlh-real` 引擎内对此**只有 `eprintln!`** (`engine.rs:271` / `:1708` "[Reconcile] WARN: Broker positions view degraded..."), **没有任何 Telegram 推送**。全部 `send_telegram` 调用点都在 `xnlh-ops` (heartbeat), 引擎无告警通道。所以日常看 dashboard 的人不会知道, 故障可能持续数小时/数天无人发现。
   - 影响: ① `reconcile_external_closes` 被跳过 → 外部平仓 (含**用户手动在交易所平仓**) 不被引擎识别, 平仓后引擎仍认为持仓在, 下一周期可能**给已平掉的仓位补挂交易所 SL** (孤儿触发单, 要等降级解除才撤); ② 外部平仓的账户重建 (`EXT_*` trade 记录) 也不发生。
   - 范围: ① 引擎侧 `positions_degraded` 连续为 true 超过 N 分钟时推 Telegram (可复用 breaker 的 `alert` 注入通道, 与 `alert_persist_failure` 同款限频); ② 告警文案必须写明"已暂停外部平仓对账, 此时人工平仓不会被引擎识别"; ③ 与 `T-OPS-24` (gate 翻转告警) 同一批实现。
-  - 验收: ① 单测覆盖"持续降级 → 触发告警"与"降级解除 → 不再触发"; ② 生产实测一次 (构造 DEX 查询失败场景或临时停网) 见到 Telegram 消息; ③ code_check 13/13。
+  - 验收: ① 单测覆盖"持续降级 → 触发告警"与"降级解除 → 不再触发"; ② 集成测试 (打桩 broker 返回 degraded) 验证告警通道被调用且**限频生效** (不每秒轰炸); ③ 若条件允许, 在测试网跑一次 DEX 查询失败场景确认 Telegram 到达; ④ code_check 13/13。**不得在实盘人为制造降级状态** (用户 2026-10-02 明确禁止 — 实盘降级会暂停外部平仓对账, 期间任何手动平仓都不被引擎识别, 人为制造它等于自己拆防线)。
+- [ ] `T-OBS-20` **gate 数据过期无检查: `state` 为 "OFF" 但 `day`/`asof` 是旧值时引擎仍开门**: `open` (2026-10-02 审查 `3cd5ab6` 发现)
+  - 事实 (已核实代码): `check_breadth_gate` (`quant-rs/bins/xnlh-real/src/gate.rs:25`) 只做三件事 —— ① key 缺失 → `StateUnavailable` 报错; ② JSON 解析失败 → 报错; ③ `state == "ON"` → `Closed`, **其余一律 `Open`**。payload 里已反序列化 `day: Option<String>` 但**只用于拼 reason 字符串, 不参与判断**。
+  - 后果: `xnlh-ops breadth` 07:15 cron 连续几天不跑, `breadth_gate_state` 键仍在、`state` 仍是旧 "OFF" → 引擎持续开门开仓, 而大盘宽度可能早已恶化。`3cd5ab6` 的 fail-closed 改动只覆盖"数据缺失/损坏", **不覆盖"数据过期"**。
+  - 范围: ① 读 `day` (或 payload 的 `asof`), 与当前 UTC 日期比较, 超过 1 个自然日 → 视为 `StateUnavailable` (fail-closed, 与缺失同口径); ② 保持"今天已跑过即放行"——同一天内重复判断不该因时刻差异误报; ③ 补单测: 当天数据放行 / 昨天数据报错 / 跨周末(周五跑, 周一读)的边界。
+  - 验收: ① 新增 ≥3 项单测; ② `cargo test -p xnlh-real gate` 全绿; ③ 不复现"旧 value + state=OFF → Open"。
+  - 优先级: 中高。与 `T-OPS-24` 的 freshness 告警是同一问题的两个面 (一个告警、一个拦截), 建议同批。
+- [ ] `T-FIX-25` **`get_asset_metas` 失败时用默认精度开仓, 与 fail-closed 方向不一致**: `open` (2026-10-02 审查 `3cd5ab6` 发现, 优先级最低)
+  - 事实: `engine.rs:73` 附近把 `broker.get_asset_metas().await.unwrap_or_default()` 改成 match + eprintln 降级 (可观测性提升是好的), 但失败时仍 `HashMap::new()`, 随后对每个池内标的插入 `AssetMeta::new(2, 4, 10.0)` **继续开仓**。若某标的真实 `sz_decimals` 不是 2 或 `min_order` 不是 10, 下单数量/价格精度会被交易所拒或四舍五入出错。
+  - 范围: 改成 **metas 获取失败时跳过本期开仓** (只做平仓/对账/止损维护), 与 gate fail-closed 同口径; 或缺 meta 的单个标的跳过而其余照常。倾向前者, 简单且不会出现"部分标的精度错"。
+  - 验收: ① 单测: metas 返回 Err → 本期无开仓动作但平仓路径正常; ② `cargo test -p xnlh-real` 全绿; ③ clippy `-D warnings` 无告警。
+  - 优先级: 低。现实触发概率小 (metas 来自公开 info 端点, 且失败时 eprintln 已有痕迹), 但与同批修复的 fail-closed 主旨不一致, 记下待收口。
 - [ ] `T-OBS-16` **Breadth Gate 转 OFF 后盯第一笔成交**: `open` (等待门禁恢复, 无固定时点)
   - **追加核查项 (2026-10-02, 源于 `3cd5ab6`/`2edd00e` 上线后)**: 第一笔成交 (无论开仓还是换防) 后必须逐项确认 —— ① **交易所侧确实挂着止损单** (用 `xnlh-ctl reconcile` 或链上 `get_open_orders` 核对, 不能只看本地 `shadow_state` 键); ② 引擎日志出现过 `[SL-Guard]` 行 (换防路径 `T-FIX-19` 只被单测覆盖, 生产空仓至今未真实触发过); ③ `journalctl -u xnlh-real` 无 `[SL-Guard] Warning: arming new SL failed` (若出现, 说明挂了新单失败但已正确保留旧单 —— 此时旧单仍在保护, 但**档位没升级**, 需人工确认是否要补挂)。
   - 背景: `2edd00e` (T-FIX-19) 把"无条件撤旧单"改成"新单挂成功才撤旧", 是修真实裸奔风险的; 但**该路径在生产从未跑过**, 只有 `test_tfix19_arm_failure_preserves_existing_exchange_sl` 一项故障注入测试 (注入 429 后断言旧 cloid 不被撤、`k_sl_cloid`/`k_sl_px` 保留)。本次将其升级为第一笔成交的必检项。
