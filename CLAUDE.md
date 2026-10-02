@@ -25,7 +25,7 @@ related:
 |---|---|---|---|
 | **Rust 生产核心** | `quant-rs/` (`xnlh-real`, `xnlh-ops`) | `xnlh-real.service` (常驻)<br/>`xnlh-ops` (cron 调度) | **实盘撮合与交易风控**：每小时整点拉 K 线、Dual-Mode 1H 突破下单、保本损挂单、超时平仓；每日 07:15 面包度计算、每 5min 心跳、链上逐笔对账。 |
 | **Python 分析与看盘** | `quant/` (`dashboard/`, `universe/`, `research/`) | `xnlh-dashboard.service` (端口 5002)<br/>`run_daily.py` (周二 12:15 cron) | **数据展示与选股打分**：Web 作战大屏纯只读渲染；每周二 12:15 UTC 跑全市场数据保鲜与 AssetScore v2 打分，按 14 天周期写入新标的池。 |
-| **Go 机动管控** | `quant-go/` (`xnlh-ctl`) | 单静态二进制 (15MB)<br/>手动按需调用 | **外部运维工具箱**：零私钥全系统秒级体检 (`check`)、跨 DEX 链上资产审计 (`account`)、数据库差分核对 (`diff`)、安全快照拉取 (`sync`) 与应急轻量面板 (`serve`)。 |
+| **Go 机动管控** | `quant-go/` (`xnlh-ctl`) | 单静态二进制 (10.2MiB)<br/>手动按需调用 | **外部运维工具箱**：零私钥全系统秒级体检 (`check`)、跨 DEX 链上资产审计 (`account`)、数据库差分核对 (`diff`)、安全快照拉取 (`sync`) 与应急轻量面板 (`serve`)。 |
 
 ---
 

@@ -21,7 +21,7 @@ related:
 >   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
 >   - ✅ **双 agent 先后部署生产 (已立规 §7.3)**: omp 15:48 UTC 部署 `7bad98f3` 后, agy 19:52 UTC 部署 `cbd76bd8` (commit `3cd5ab6`), **未先取得用户批准** —— 用户 2026-10-02 已读核查报告确认不回滚, 并追加 §7.3 "只有 omp 有部署权 + 每次部署须用户批准 + 记录四要素 + 风控路径合入需确认 + 并行 harness 独立 worktree"。
 >   - ✅ **`cbd76bd8` 来源已实证 (2026-10-02 只读核查)**: 在干净检出 `3cd5ab6` 上重新构建, `sha256` 与线上**逐字节一致** (`cbd76bd8543709d6…`), 该 binary 确由 `3cd5ab6` 构建, 无夹带。同时确认 45 秒退避与 `test_persist_retry_has_backoff_and_first_retry_is_immediate` 均在 `3cd5ab6` 内; `shadow_state` 九个 key 与 `7bad98f3` 基线逐项一致 (`peak_equity=805.651642` 未重置); 零重启、无 panic、`[T-DB-01]` 0 行; `cargo test --workspace` 174 passed / code_check 13/13 / healthcheck 14/14。**注意**: `healthcheck` 的 MD5 只覆盖 `deploy.py` 的 Python 清单, **不含 Rust 二进制** — 该 PASS 不对二进制来源作证。
->   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-TEST-02` breaker 测试固定临时目录 (部署后再修)** · **`T-FIX-25` get_asset_metas 降级开仓** · **`T-FIX-26` arm_exchange_sl 直接返回 cloid** · `T-FIX-15` 选股数据保鲜 fail-closed
+>   - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-TEST-02` breaker 测试固定临时目录 (部署后再修) · `T-DOC-07` 文档五处不一致收口 (in_progress, omp)** · **`T-FIX-25` get_asset_metas 降级开仓** · **`T-FIX-26` arm_exchange_sl 直接返回 cloid** · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
 >   - ⚠ **状态锚点 (时效 2026-10-02 13:35 UTC, 过期请重新核验)**: `xnlh-real` = `2e74930963a1b935b94f49f2e4d6df44da9907c10870c3774b9623b68bb37e55` (来源 commit `fd5b2e7` = T-DOC-06 栈 + T-FIX-19 兜底, 2026-10-02 13:31:09 UTC 部署, `AGENTS.md §7.3` 立规后**首次合规部署**), active, `NRestarts=0`, 空仓 (`trades_since_restart=0`), Breadth Gate ON, `peak_equity=805.651642` 未被重置, equity 每 30s 连续, journal 无 panic/`[T-DB-01]`/`[SL-Guard]`; HEAD == origin/main == `fd5b2e7`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📋 **`fd5b2e7` 部署四要素 (§7.3 首次实战)**: ① 来源 commit `fd5b2e7` (main, 已 push; worktree `git status --short` = 0 行, `git show fd5b2e7:quant-rs/bins/xnlh-real/src/engine.rs | grep` 证实 `est_funding = 0.0_f64` 两处、无 `hold_hours` 代码、`0.0001` 仅存于 `funding_rate_per_8h` 配置项); ② binary sha256 `2e749309…` (远端 `.new` 与本地构建**替换前**即比对一致, 且确认 ELF 魔数 `7f 45 4c 46`); ③ 批准人 = 用户 (2026-10-02 对话明确批准), 部署时刻 13:31:09 UTC; ④ 备份 `.bak-cbd76bd8` (sha256 已验 = `cbd76bd8543709d6…`, 未覆盖 `.bak-7bad98f3`/`.bak-6306b8fd`)。**窗口**: 13:11 (整点后 12.1 min, 距下整点 47.9 min, 无 07:15 冲突)。
@@ -40,7 +40,7 @@ related:
   └── xnlh-dashboard.service     : Python Flask 5002 端口 (本地打磨验证期暂不替换)
 
 [本地开发机 (Local WSL / Dev)] ────────── (单静态二进制高频运维 + 独立异构判官)
-  ├── quant-go/bin/xnlh-ctl      : 全能外测与运维主控 (单静态 15MB, 涵盖体检/审计/对账/穿透/部署/面板)
+  ├── quant-go/bin/xnlh-ctl      : 全能外测与运维主控 (单静态 10.2MiB, 涵盖体检/审计/对账/穿透/部署/面板)
   │     ├── check / trades       : 毫秒级本地体检与最近平仓对账
   │     ├── account / liquidity  : 零私钥全 11 DEX 链上资产与 L2 深度滑点穿透
   │     ├── probe / diff / sync  : 单标的穿透、本地 vs 云端差分对账与防 WAL 撕裂镜像
@@ -125,6 +125,16 @@ related:
   - 范围: `arm_exchange_sl` 返回值从 `bool` 改为 `Option<String>` (成功时返回新 cloid_hex), 调用方直接用返回值, 不再从 DB 读; `k_sl_cloid` 的写入仍保留 (重启恢复需要)。
   - 验收: ① 桩一个"写 shadow 必失败"的 broker/连接, 断言撤掉的是旧单、保留的是新单; ② `cargo test -p xnlh-real` 全绿; ③ clippy 干净。
   - 优先级: 低。三重失败同时发生的概率极低, 且最坏结果只是档位未升级 (旧单仍在保护仓位)。
+- [ ] `T-DOC-07` **文档五处不一致收口: unit/env example 注释、`InaccessiblePaths` 口径、`xnlh-ctl` 体积、parity 脚本未登记**: `in_progress` (harness **omp**, branch `omp/T-DOC-07-doc-consistency`, 2026-10-02 认领)
+  - 背景: dsh 2026-10-02 全量复核 `17eab0c..HEAD` (59 文件/4116 行) 时发现 5 处台账未记的不一致; omp 复核后确认 4 处成立、1 处 (`.env` 属主) 实为**分时态表述缺失**而非事实冲突 —— 09-30 曾改过又回退, 现状仍 `admin:admin 0600` (T-OPS-14)。**先认领再改**, 避免与 dsh 同改一批文件 (AGENTS.md §7.4)。
+  - 改动 (纯文档, 零代码, 与 10-06 无耦合):
+    ① `quant/services/xnlh-dashboard.service`: 把"09-30 已执行又回退的属主变更"与"当前结论 (admin:admin 0600, 未确认前不动)"分开写并标注时态; 同时把"刻意不用 `InaccessiblePaths`"的理由 (Flask `cli.load_dotenv()` 读不到 → PermissionError → 进程退出 → systemd restart 死循环) 由注释升级为该 unit 的明确决策;
+    ② `.env.dashboard.example`: 原称"systemd `InaccessiblePaths` 兜底", 与 unit 明确**刻意不用**相反 —— 以 unit 为准更正;
+    ③ `quant/scripts/verify_live_universe_parity.py` (258 行) 全仓零引用: 未进 `code_check.py` 13 道门禁、未登记 `INDEX.md`、未进 `scripts/README.md` A~E 分类 (MOD-014) —— 按"已登记、未验收"写入 A 类第 7 项;
+    ④ `xnlh-ctl` 体积: CLAUDE.md/TASK_BOARD 写 15MB, 实测 10,739,972 B (≈10.2 MiB, 2026-10-02 dsh 复测 + omp 本地复核一致)。**历史交付记录保留当时值并加注现测**, 不作为现状陈述; 同时修掉一处被误改的内存指标 (`< 15MB` 是内存, 非体积)。
+  - ③ 的前置 (采纳 dsh 提法): **不接门禁**。本地 `data/` 是陈旧快照 (T-OPS-22), 且 WSL `/mnt/d` 上 SQLite 读 `alpha_os.db` 报 `disk I/O error` (T-OPS-20, 拷到 `/tmp` 才正常)。此时接入只会假红/假绿, 违背 A 类定位。接入待 T-OPS-20 解决后单独立项。
+  - 验收: ① 五处文本逐条比对无矛盾; ② `code_check.py` 13/13 (DOCS_AUDIT 仍 PASS); ③ `git diff --stat` 只含文档 (`.env.dashboard.example` / `xnlh-dashboard.service` / `CLAUDE.md` / `scripts/README.md` / `TASK_BOARD.md`), 无代码改动; ④ 未触碰 `AGENTS.md` 宪法正文与 `T-FIX-22` 的业务逻辑。
+  - 移交: `T-TEST-01` (signal-builder 行为级覆盖核验) 可复用本脚本输出作验收依据之一; `T-OPS-22` 治理方案另立 (不动本地 `data/`)。
 - [ ] `T-OBS-16` **Breadth Gate 转 OFF 后盯第一笔成交**: `open` (等待门禁恢复, 无固定时点)
   - **追加核查项 (2026-10-02, 源于 `3cd5ab6`/`2edd00e` 上线后)**: 第一笔成交 (无论开仓还是换防) 后必须逐项确认 —— ① **交易所侧确实挂着止损单** (用 `xnlh-ctl reconcile` 或链上 `get_open_orders` 核对, 不能只看本地 `shadow_state` 键); ② 引擎日志出现过 `[SL-Guard]` 行 (换防路径 `T-FIX-19` 只被单测覆盖, 生产空仓至今未真实触发过); ③ `journalctl -u xnlh-real` 无 `[SL-Guard] Warning: arming new SL failed` (若出现, 说明挂了新单失败但已正确保留旧单 —— 此时旧单仍在保护, 但**档位没升级**, 需人工确认是否要补挂)。
   - 背景: `2edd00e` (T-FIX-19) 把"无条件撤旧单"改成"新单挂成功才撤旧", 是修真实裸奔风险的; 但**该路径在生产从未跑过**, 只有 `test_tfix19_arm_failure_preserves_existing_exchange_sl` 一项故障注入测试 (注入 429 后断言旧 cloid 不被撤、`k_sl_cloid`/`k_sl_px` 保留)。本次将其升级为第一笔成交的必检项。
@@ -294,7 +304,7 @@ related:
    - `xnlh-ops`（生产服务器内部带私钥运维：cron 面包度拉新、心跳自检、紧急清场 `cancel-all`）；
    - **终态**：生产服务器仅运行已编译纯二进制，云端彻底卸载 Python 运行时。
 2. **Go 外测运维与管控 (Ops & Control Tier)**：
-   - 产物：`quant-go/bin/xnlh-ctl`（单静态二进制 ~15MB，本地/外测节点免安装运行，冷启动 < 5ms）；
+   - 产物：`quant-go/bin/xnlh-ctl`（单静态二进制 ~10.2MiB，本地/外测节点免安装运行，冷启动 < 5ms）；
    - **核心职责**：零私钥全 DEX 链上穿透、毫秒级本地体检与平仓对账、流动性深度探针、极速发布、轻量级无依赖监控面板；
    - **终态**：开发者/运维人员的所有高频日常交互，全部收归单二进制工具，告别 30+ 秒 Python 解释器等待。
 3. **Python 离线研究沙盒 (Research Tier)**：
@@ -371,7 +381,7 @@ related:
   - 目标: 淘汰内存占用 150MB、冷启动慢的 Python Flask 面板（`app.py`）。
   - 交付物: `quant-go/pkg/serve/` 全套实现（内嵌静态资产、系统探针、15 个核心只读 REST API、Gzip 中间件、Basic Auth 中间件）与 `xnlh-ctl serve` 命令。
   - 核心防护与实测:
-    1. **静态全内嵌，防二进制膨胀**: HTML/CSS/JS/Manifest/Poster 采用 `//go:embed` 打包，`wallpaper.mp4` 大媒体严格排除在二进制外（防止膨胀 14MB+），改为磁盘动态探测流式分发；二进制严格维持在 15MB；
+    1. **静态全内嵌，防二进制膨胀**: HTML/CSS/JS/Manifest/Poster 采用 `//go:embed` 打包，`wallpaper.mp4` 大媒体严格排除在二进制外（防止膨胀 14MB+），改为磁盘动态探测流式分发；二进制体积当时约 15MB (2026-10-02 复测 10,739,972 B ≈ 10.2 MiB, 后续构建更小)；
     2. **冷启动与资源飞跃**: 启动耗时由 Python Flask 的 ~2.5s 骤降至 `< 5ms`，内存占用由 150MB 降至 `< 15MB`；
     3. **时序与数据安全**: `/api/equity` 内存反转为升序（oldest first），确保前端资金折线图渲染无逆转；全链路 SQLite `mode=ro` 只读；
     4. **鉴权兼容**: 支持 `DASHBOARD_USER`/`DASHBOARD_PASS` 安全环境变量鉴权与 `--no-auth` 调试模式；未鉴权与错误鉴权精准 401 拦截，正确鉴权 200 放行；
@@ -384,7 +394,7 @@ related:
 
 - [x] `T-OPS-08` **Go 极速监控面板全端点契约补齐与前端双副本防漂移 (100% 契约闭环 / DEC-20260925-06)**
   - owner: quant-team | status: ready_for_cutover (2026-09-25)
-  - 闭环事实: 逆向对齐前端 `panel.js` 全部 17 个端点，补齐 `/api/price_history`, `/api/market_radar`, `/api/data_center`, `/api/factors` 4 个核心端点；重构 `HandlePositionMonitor`（补充 `details` 字典）与 `HandleFastPoll` 聚合数据，根治高频轮询抹空前端的缺陷；同步补齐前端徽章并实装 `code_check` 前端三文件 SHA256 同源校验门禁；扩充 `server_test.go` 覆盖 19 个端点业务断言；单静态 15MB 二进制 `xnlh-ctl` 构建就绪，具备生产平滑替代 Python Flask 的完整能力。
+  - 闭环事实: 逆向对齐前端 `panel.js` 全部 17 个端点，补齐 `/api/price_history`, `/api/market_radar`, `/api/data_center`, `/api/factors` 4 个核心端点；重构 `HandlePositionMonitor`（补充 `details` 字典）与 `HandleFastPoll` 聚合数据，根治高频轮询抹空前端的缺陷；同步补齐前端徽章并实装 `code_check` 前端三文件 SHA256 同源校验门禁；扩充 `server_test.go` 覆盖 19 个端点业务断言；单静态二进制 (当时 ~15MB) `xnlh-ctl` 构建就绪，具备生产平滑替代 Python Flask 的完整能力。
 
 - [x] `T-OPS-09` **云端生产数据库安全拉取与快照镜像 (`xnlh-ctl sync`) (已交付 / 2026-09-23 验毕)**
   - owner: quant-team | status: done (2026-09-23)
