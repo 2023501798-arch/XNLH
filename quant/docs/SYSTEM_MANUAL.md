@@ -231,9 +231,8 @@ curl -s -X POST https://api.telegram.org/bot$TELEGRAM_BOT_TOKEN/sendMessage -d c
   且 `B <= 55%`。原口径 "相对 7 天前下降 >=10pp" 在断崖行情下会整体跳过 —— 单日跌幅可超过
   45~55% 触发区宽度 (10pp) 时, "仍在高位" 与 "跌够 10pp" 两个条件在时间上永不重叠;
   恢复链不变: 触发后先跌破 30% (B_COLD) → 首次回升 → 次日恢复;
-- **引擎行为**: run_cycle 读镜像, ON → 每周期日志 `breadth gate ON, skip signal generation`,
-  只拦新开仓 (持仓/止损/止盈/EOD 照常); 读状态异常 → fail-open 放行 + Telegram 告警;
-  判定 FAIL → 镜像不覆盖, 沿用上周状态 (fail-closed);
+- **引擎行为**: `run_cycle` 读镜像, **ON → 判定为 `Closed` (禁止新开仓)**, 每整点在 `/opt/xnlh/data/logs/trading.log` 打 `[Gate] Breadth gate CLOSED: breadth gate ON (day: …, b_now: …, drop: …pp). Skip opening entries.`; 只拦新开仓 (持仓/止损/止盈/EOD 照常); 读状态异常 (`StateUnavailable`: key 缺失 / JSON 损坏 / DB 读失败) → fail-closed 禁止开仓 (已是 Rust 侧 `3cd5ab6` 起的行为); 判定 FAIL → 镜像不覆盖, 沿用上周状态。
+  - ⚠ **排查提示**: 引擎 `println!`/`eprintln!` 走 `StandardOutput=append:/opt/xnlh/data/logs/trading.log`, **不进 journald** —— `journalctl -u xnlh-real` 只有 systemd 自身数行, 查 `[Gate]`/`[Breaker]`/`[SL-Guard]` 等引擎日志必须 `grep` 上述文件 (2026-10-02 曾据 journalctl 空结果误判"无日志输出")。
 - **看状态**: 面板服务区门禁状态行 / `ssh xnlh-aliyun` 后
   `sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='breadth_gate_state'"`
   / CLI 复判 `python quant/scripts/check_breadth.py`;
