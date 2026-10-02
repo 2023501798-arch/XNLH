@@ -756,8 +756,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let gross_pnl = (fill_px - entry_px.as_f64()) * actual_size;
                 let fee_total = (entry_px.as_f64() + fill_px) * filled_qty * FEE_TAKER;
                 let entry_notional = entry_px.as_f64() * filled_qty;
-                let hold_hours = (now - entry_time_dt).num_hours().max(0) as f64;
-                let est_funding = (entry_notional * hold_hours * 0.0001 * 1e6).round() / 1e6;
+                // 资金费暂记 0.0 (2026-10-02 回退 `3cd5ab6` 的估算值): 曾用
+                // `notional × hold_hours × 0.0001` 估算并从 net_pnl 扣除, 但
+                // ① 该值是编造的 —— 真实费率随标的与时刻变化, HL 各 DEX 不同;
+                // ② net_pnl 直接进 `record_trade_result`, 其正负决定
+                //    `consecutive_losses` (连亏 6 次即熔断停机) —— 用估算值
+                //    改实盘熔断输入, 边缘盈利单会被翻成亏损单;
+                // ③ `hold_hours` 来自 `resolve_entry_time`, entry_time 陈旧时
+                //    无上限, 估算费被同比例放大;
+                // ④ 与真实值混写同一 `funding_paid` 列, 污染回测与标的评分。
+                // 本策略 MAX_HOLD_HOURS=3 且 EOD 强平, 真实资金费接近 0,
+                // 恒 0 的偏差远小于无上限估算。待接入真实资金费流水后再填。
+                let est_funding = 0.0_f64;
                 let net_pnl = gross_pnl - fee_total - est_funding;
                 let net_pnl_pct = if entry_notional > 0.0 {
                     net_pnl / entry_notional
@@ -1350,10 +1360,22 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
             // E01: 数据库落库与告警异常隔离保护
             for (k, res) in [
-                ("last_sig", set_shadow_str(&self.conn, &last_sig_key, &today_period)),
-                ("peak", set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px)),
-                ("entry_time", set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339())),
-                ("entry_px", set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px)),
+                (
+                    "last_sig",
+                    set_shadow_str(&self.conn, &last_sig_key, &today_period),
+                ),
+                (
+                    "peak",
+                    set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px),
+                ),
+                (
+                    "entry_time",
+                    set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339()),
+                ),
+                (
+                    "entry_px",
+                    set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px),
+                ),
             ] {
                 if let Err(e) = res {
                     eprintln!(
@@ -1782,9 +1804,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let gross_pnl = (exit_px - ep) * actual_size;
                 let fee_total = (ep + exit_px) * size * FEE_TAKER;
                 let (entry_time_dt, _) = resolve_entry_time(&self.conn, &sym, now);
-                let hold_hours = (now - entry_time_dt).num_hours().max(0) as f64;
                 let entry_notional = ep * size;
-                let est_funding = (entry_notional * hold_hours * 0.0001 * 1e6).round() / 1e6;
+                // 资金费暂记 0.0 —— 与上方正常平仓路径同口径, 理由见该处注释
+                // (估算值会改熔断输入 + hold_hours 无上限 + 污染 funding_paid 列)。
+                let est_funding = 0.0_f64;
                 let net_pnl = gross_pnl - fee_total - est_funding;
                 let net_pnl_pct = if entry_notional > 0.0 {
                     net_pnl / entry_notional

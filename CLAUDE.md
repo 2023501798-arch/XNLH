@@ -67,6 +67,8 @@ related:
 
 ### 1b. Multi-Agent & Harness Identity Baseline / 多Agent身份与分支铁律
 
+> ⚠ **部署权归口 (2026-10-02 追加, 与 `AGENTS.md` §7.3 同义, 两处必须同步阅读)**: **只有 `omp` 拥有生产部署权**; 其他 harness 不得部署或重启任何服务。每次部署必须取得**用户明确批准**, 并记录四要素: 来源 commit 哈希 / `git diff <commit> -- 相关文件` 为空 / `binary sha256` / 批准人与时刻。风控路径 (`xnlh-real/src/{engine,breaker,gate}.rs`、`hl-client`、下单与仓位路径) 合入 `main` 前需用户确认。并行 harness 各用独立 `git worktree`, 不得共用 `/mnt/d/XNLH`。本条的 `GEMINI.md` 镜像待补 (2026-10-02 时有未提交修改, 未触碰)。
+
 1. **Harness 身份自认**: 任何 Agent/Harness 开展工作前必须自认唯一标识符（当前注册：`agy` Antigravity / `codex` Codex / `dsh` DeepSeek / `muse` Muse / `omp` OpenHands / `mimo` Mimo，新 Agent 统一用全小写英文代号）。
 2. **分支隔离与命名**: 严禁直接在 `main` 上开发或直推 `main`。所有任务必须在 `<harness>/<task-id>-<desc>` 分支开展（例：`muse/T-OPS-23-closure`，`dsh/T-FIX-18-logic`，`agy/T-OPS-20-test-isolation`）。严禁跨 Harness 篡改或强推他人分支。
 3. **主干门禁与生产锚定**: `main` 为唯一受保护发布基线。分支提 PR 或本地合入前，必须在 WSL 跑通 13 道硬门禁（`code_check.py`）；生产部署二进制严格基于 `main` 分支已验证的 commit SHA，严禁从未合入的特性分支直接部署上线。
