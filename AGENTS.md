@@ -5,7 +5,7 @@ type: constitution
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-02T00:00:00Z
+updated_utc: 2026-10-02T00:50:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -99,12 +99,18 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 
 2. **部署前记下生产正在跑的 SHA, 回退时不用翻垃圾堆**: 每次部署前先记录**当前生产**的 `binary sha256` + **来源 commit** (二元组), 与部署后新值一起写入 `TASK_BOARD.md` 状态锚点。`deploy_rust_binary.py` 已自动留 `.bak-<sha>` 备份, 但"该回退到哪个 sha"仍依赖人事先记下。
 
-3. **TASK_BOARD.md 状态当天更新, 不得口头传递**: 多 agent 时代"谁在干什么"不能靠对话记忆。开工改状态 (`open` → `in_progress`, 注明 harness 与分支), 收工改状态 (`done` 或移交项)。2026-10-02 现场: omp 因看不见 agy 正在起草提案, 差点把 agy 的提交夹带合入 —— 根因是状态不可见, 不是恶意。
+3. **只有 `omp` 一个 harness 拥有生产部署权**: 其他 harness (`agy` / `muse` / `codex` / `dsh` / `mimo`) **不得部署**, 不得在服务器上写入或重启任何服务。这不是信任问题, 是**避免两个 agent 在无协调的情况下先后替换生产二进制** —— 2026-10-01~02 已发生一次 (omp 15:48 UTC 部署 `7bad98f3` 后, agy 19:52 UTC 部署 `cbd76bd8`, omp 无任何告警通道), 与"改了没提交"同源但后果更大: 前者丢一个补丁, 后者让生产跑着无人审批过的二进制。
+   - **每次部署必须取得用户明确批准**, 且部署记录四要素齐全: ① 来源 commit 哈希; ② `git diff <commit> -- 相关文件` 为空 (干净树证明); ③ `binary sha256`; ④ 批准人与部署时刻。
+   - **风控路径合入 `main` 前需用户确认**: `xnlh-real/src/{engine,breaker,gate}.rs`、`hl-client`、下单与仓位路径。其余 (文档/测试/Go 工具) 走 §6.3 的 `code_check` 13 道门禁即可。
+   - **并行 harness 各用独立 `git worktree`**, 不得共用同一工作树 (`/mnt/d/XNLH`) —— 共用一个树时, "改了没提交"与"误带他人提交"两类事故都会发生。
+   - 若需真正拦住而非依赖自觉: 收走其他 harness 的 SSH key 与 `sudo NOPASSWD` (见 `T-SEC-01`, 用户当前决定推迟; 再次触发时应重新评估)。
 
-4. **门禁是"门", 单测是"网", 二者不可互替**: `code_check.py` 13 道全绿只证明没撞已知红线。对"错一次就真亏钱"的代码 —— 信号函数 (`build_breakout_opening_signal` / `signal-builder`)、熔断逻辑 (`breaker.rs`)、仓位与下单路径 —— 必须有**行为级单测**罩着 (边界值、状态迁移、失败注入)。现状: `breaker.rs` 20 项覆盖充分; **`quant-rs/crates/signal-builder` 仅 3 项且不覆盖函数本体, 已立项 `T-TEST-01`**。
+4. **TASK_BOARD.md 状态当天更新, 不得口头传递**: 多 agent 时代"谁在干什么"不能靠对话记忆。开工改状态 (`open` → `in_progress`, 注明 harness 与分支), 收工改状态 (`done` 或移交项)。2026-10-02 现场: omp 因看不见 agy 正在起草提案, 差点把 agy 的提交夹带合入 —— 根因是状态不可见, 不是恶意。
 
-5. **每天收工前 push, 哪怕只是分支**: `D:\XNLH` 工作树里未推送的内容, 硬盘一挂即真丢失。分支本身就是异地备份 —— 这也是 `§6` 分支隔离的附带收益, 不构成"必须合入 main"的压力。
+5. **门禁是"门", 单测是"网", 二者不可互替**: `code_check.py` 13 道全绿只证明没撞已知红线。对"错一次就真亏钱"的代码 —— 信号函数 (`build_breakout_opening_signal` / `signal-builder`)、熔断逻辑 (`breaker.rs`)、仓位与下单路径 —— 必须有**行为级单测**罩着 (边界值、状态迁移、失败注入)。现状: `breaker.rs` 20 项覆盖充分; `signal-builder` 已由 3 项增至 5 项且已有测试直接调 `build_breakout_opening_signal`, 覆盖是否够由 `T-TEST-01` 核验。
 
-6. **不知道就说不知道, 未验证不得写成事实**: 汇报中区分"已验证"与"推断"。`T-DB-01` 两次部署均声称"退避已改 45 秒", 但第一次实际携带 1 小时 (改动未提交), 直到 `git show <commit> | grep` 才证伪 —— 事后补的证据链比事前的一句断言值钱。
+6. **每天收工前 push, 哪怕只是分支**: `D:\XNLH` 工作树里未推送的内容, 硬盘一挂即真丢失。分支本身就是异地备份 —— 这也是 `§6` 分支隔离的附带收益, 不构成"必须合入 main"的压力。
+
+7. **不知道就说不知道, 未验证不得写成事实**: 汇报中区分"已验证"与"推断"。`T-DB-01` 两次部署均声称"退避已改 45 秒", 但第一次实际携带 1 小时 (改动未提交), 直到 `git show <commit> | grep` 才证伪 —— 事后补的证据链比事前的一句断言值钱。
 
 Refer to `CLAUDE.md` and `quant/docs/SYSTEM_MANUAL.md` for full project documentation.
