@@ -337,6 +337,43 @@ related:
 - **验证**: 常量证明 — 兜底残留 (T-FIX-19 收尾 / ArmOkCancelFailBroker / Retrying stale SL cleanup) = **0 处**; T-FIX-19 本体 (`armed_ok` / `arming new SL failed`) = 3 处保留。部署后 `shadow_state` 九键逐项一致 (`peak_equity=805.651642` 未重置), equity 30s 节拍无 >90s 缺口, `trades_since_restart=0`, panic/ERROR/`[T-DB-01]`/`StateUnavailable` 均 0。
 - **部署四要素 (§7.3)**: ① 来源 commit `31bec9ba27f686cf5b43f554ac00093075493f3c` (main, 已 push; worktree `git status --short` = 0 行); ② binary sha256 `ba8a464a5bdb682e05a577afe2bed82ebcc80d8ad0106ecde41543254276870b` (替换前即比对 ELF `7f 45 4c 46` 与 sha256, 字节数 7643640); ③ 批准人 = 用户 (2026-10-03 对话批准 `481895b` 合入与部署); ④ 部署时刻 2026-10-03 **08:27:15 UTC**, 备份 `.bak-2e749309` (sha256 已验 = `2e74930963a1b935…`, 未覆盖任何历史备份)。
 
+#### 部署/回滚时间线 (2026-10-03, 事实按 `trading.log` 启动行与 `systemctl status` 提取)
+
+| 时间 (UTC) | 动作 | 二进制 sha256 | 结果 |
+|---|---|---|---|
+| 01:48:20 | systemd 停停旧服务 (`2e749309`, MainPID 2062784) | `2e749309…` (停) | clean stop |
+| 01:48:20 | `sudo mv` 原子替换 + `systemctl restart` | — | 替换完成 |
+| **01:48:27** | 新二进制**首次启动并完整跑通** | **`ba8a464a…`** | 见下方启动块证据 — **实际健康** |
+| ~01:48:40 | omp 用 **Git-Bash 侧 ssh** 读 `systemctl is-active` → `inactive` / `MainPID=0` | — | **假信号**(通道问题, 非服务故障) |
+| ~01:48:40 | 按"任一项不达标立即回滚"执行回滚: `sudo cp .bak-fd5b2e7 → .rb` + `sudo mv` + `restart` | `2e749309…` (恢复) | **无谓回滚** |
+| 01:48:56 | 旧二进制重新启动 | `2e749309…` | active |
+| **01:49:03** | 旧二进制 Boot 初始周期 (回滚后稳态锚点) | `2e749309…` | 正常, 见启动块证据 |
+| 08:27:00 | 重新部署: `sudo mv` + `restart` (§7.3 四要素齐全) | — | 替换完成 |
+| **08:27:08** | 新二进制启动首周期 | **`ba8a464a…`** | FeedSync 360 bars → Gate ON (`b_now=0.5857`) → Signal 5 条 ✓ |
+| **08:27:15** | 服务 active, MainPID 2088285 | `ba8a464a…` | **本次为正式生效部署** |
+| 09:00:01 | 新二进制首个正式整点周期 | `ba8a464a…` | 同路径, `b_now=0.5857` 一致 ✓ |
+
+**启动块证据 (证明 01:48 那次并非失败)** — `trading.log` L18350 起, `ba8a464a` 在 01:48:27 完整启动: 加锁 (`/opt/xnlh/data/real_engine.lock`) → 连 DB → HL client 合并 129 个 HIP-2 资产 / 解析 10 个 HIP-3 DEX → 加载 5 个池标的 → 双向交易范围 → WS Feed 连接并订阅 AllMids → 三个标的设 2x isolated → 初始权益 $785.76 → 进入事件驱动双轨 loop → **`[Boot] Running initial cycle ... at 2026-10-03 01:48:27 UTC`** → FeedSync 360 bars → `[Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-02, b_now: Some(0.5429), drop: Some(-10.0)pp)` → 持久化 5 条信号 → WebSocket live stream ACTIVE。**无 panic、无 ERROR。**
+
+**回滚后 (01:49:03) 同一条路径的证据** 见 L18396 起: 旧二进制同样完整启动, Boot 周期 FeedSync 360 bars → Gate ON (`b_now=0.5429`, 与 01:48 一致) → Signal 5 条。
+
+**结论**: 01:48 的部署**实际成功**, 回滚由一次**假阴性**触发 (Git-Bash 侧 ssh 读 systemd 状态拿到过期快照)。真正的问题是**判据通道不可信**, 不是二进制。该教训已固化为 `AGENTS.md` §7.9 (读服务状态只用 WSL 侧 + 双口径) 与 §9 的推论修正。
+
+**备份链 (只读 `sha256sum /opt/xnlh/bin/xnlh-real.bak-*`, 无 sudo)**:
+
+```
+2e74930963a1b935b94f49f2e4d6df44da9907c10870c3774b9623b68bb37e55  xnlh-real.bak-2e749309   7643448  Oct  3 08:27
+2e74930963a1b935b94f49f2e4d6df44da9907c10870c3774b9623b68bb37e55  xnlh-real.bak-fd5b2e7     7643448  Oct  2 13:30
+6306b8fd84008d27de4378dfa608404de448f23aee67b2c183585bfff75dfd20  xnlh-real.bak-6306b8fd    7595832  Sep 30 18:28
+67b9b3db3093aed32850d7bdff651b919e1a1eb5486914cc640f9fac47a8b3a9  xnlh-real.bak-67b9b3db    7595768  Sep 30 18:28
+7bad98f370bb42d45a5a8c29934d249a90dcc07b125aacc37c94caeec3eab66a  xnlh-real.bak-7bad98f3    7616536  Oct  1 19:50
+afa53a87bdcaf327d8c5075f92e924d47b8b0cb52cf199b81d9a9d302192669c  xnlh-real.bak-afa53a87    7616536  Oct  1 15:01
+cbd76bd8543709d6a263c934ca4b43866eaa61989b0f0213c87e9e168889b7fc  xnlh-real.bak-cbd76bd8    7645560  Oct  1 19:51
+db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac  xnlh-real.bak-db013f03    7591608  Sep 29 19:57
+```
+
+注: `.bak-2e749309` 与 `.bak-fd5b2e7` 内容相同 (同一 `fd5b2e7` 构建), 前者为 08:27 那次部署所建、后者为 10-02 所建; 二者均为有效回滚点。
+
 > ⚠ **本条目为补登 (T-DOC-10)**: 上述合入与部署发生时**未同步登记 DEC / 工单 / 状态锚点**, 记录只活在 commit message 里, 且 commit message 未写批准人 — 违反 `AGENTS.md` §7.1 (commit 写为什么) 与 §7.2 (部署记二元组)。omp 2026-10-03 自查发现并由 dsh 验收时指出 (三个口子), 现补登。
 > 📌 **同类缺口 (尚未补, 待立项)**: 10-01~02 的 `T-FIX-16`~`T-FIX-23` (agy `3cd5ab6`)、`T-OPS-25`、`T-DB-01` (omp `395bf2b`/`13f12e6`)、`T-TEST-02` (omp `fefe429`) 均无独立 DEC 条目, 只有 TASK_BOARD 工单。是否需要为"生产二进制变更"统一补 DEC, 由用户定。
 
