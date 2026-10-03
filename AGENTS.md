@@ -116,4 +116,33 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 
 7. **不知道就说不知道, 未验证不得写成事实**: 汇报中区分"已验证"与"推断"。`T-DB-01` 两次部署均声称"退避已改 45 秒", 但第一次实际携带 1 小时 (改动未提交), 直到 `git show <commit> | grep` 才证伪 —— 事后补的证据链比事前的一句断言值钱。
 
+8. **生产二进制变更必须在 `DECISIONS.md` 建档** (2026-10-03 用户定调, 以 `DEC-20261003-01` 为界):
+
+- **规则**: 自 `DEC-20261003-01` 起, **凡替换生产二进制的变更** (即走 §7.3 四要素的部署), 必须在 `quant/docs/DECISIONS.md` 立条目, 写明背景 / 决策 / 影响 / 验证 / 部署四要素。`TASK_BOARD.md` 工单与 commit message 不足以替代 —— 前者会被翻牌归档, 后者不回答"当时为什么这么定"。
+- **不回溯**: 2026-10-03 之前的生产变更 (`T-FIX-16`~`T-FIX-23` / `T-OPS-25` / `T-DB-01` / `T-TEST-02`) **不补写 DEC** —— 其背景、diff、门禁与验证在 `TASK_BOARD.md` 与 commit message 中已自包含且可追溯, 回头补写属纯文书返工, 且易引发文档冲突。历史以 TASK_BOARD 归档为准。
+- **缘起**: `481895b` (回退 T-FIX-19 外层兜底) 合入并部署时**只记在 commit message 里**, 全仓无 DEC / 工单 / 状态锚点, 且未写批准人 —— 由 dsh 验收时发现, omp 以 `T-DOC-10` 补登为 `DEC-20261003-01`。
+- **配套**: 台账状态当天更新 (§7.4) 与"完成即翻牌"是本条的常见断裂点 —— `T-FIX-26` 的缺陷已被 revert 消除, 工单却仍挂 `open`, 导致下一个 agent 可能去做一件已被消除的事。**合入与部署同一天内, 工单状态、open 全景、状态锚点三处必须同步。**
+
+---
+
+
+
+9. **读服务状态只用 WSL 侧 `ssh xnlh-aliyun`, 且要双口径**:
+
+- **规则**: 查 `xnlh-real` 等服务状态, 用 WSL 侧 `ssh xnlh-aliyun "systemctl is-active …"`, 并同时看 `systemctl status` 首段 (`Active: active (running) since …`)。**不要**用 Git-Bash 侧 ssh 读 systemd。
+- **缘起**: 2026-10-03 01:48 部署后, Git-Bash 侧 ssh 返回 `is-active = inactive` / `MainPID = 0`, 据此执行了回滚。同一时刻 WSL 侧读为 `active (running)`, 而 `trading.log` 证明新二进制已完整启动 (加锁/连 DB/加载池/接 WS/同步 360 根 K 线/gate 判定/持久化信号) —— **假信号导致一次无谓回滚**。
+- **推论**: "某项不达标就回滚"的规则本身没错, 但**判据必须来自可信通道**。出现不达标时, 先换通道复读一次再决定; 换通道后仍不达标才动手。
+
+10. **传文件优先 `scp -O -C` + gzip, 不要拆 ssh 块**:
+
+- **规则**: 往服务器传二进制/大文件, 用 WSL 侧 `ssh xnlh-aliyun` + `scp -O -C <gzip 文件>`, **不要**拆成 N 个 ssh 连接传 base64。传后必须 `sha256sum` 两端比对。
+- **缘起**: 2026-10-02 部署时把 7.6 MB 二进制拆成 156 个独立 ssh 连接传 base64, 耗时 **593 秒** —— 当时只因发现 Git-Bash 侧 `scp` 与 `ProxyCommand` 不兼容就一路将就, **从未测试 WSL 侧通道**。而 WSL `~/.ssh/config` 里一直配着 `xnlh-aliyun` (走 `xnlh-proxy-pick.sh`)。改用 `scp -O -C` 传 3.4 MB gzip 后 **26 秒**到端, 快约 35 倍; 单次部署全程从 ~10 分钟降到 80 秒。
+- **推论**: 遇到工具不兼容时, 先花 30 秒测替代通道, 不要让"最初的失败方案"变成默认方案。
+
+11. **引擎日志在 `trading.log`, 不在 journald**:
+
+- **规则**: 查引擎 `println!` 输出 (`[Gate]` / `[Breaker]` / `[SL-Guard]` / `[T-DB-01]` 等), 用 `grep <关键词> /opt/xnlh/data/logs/trading.log`。**不要**用 `journalctl -u xnlh-real` —— 该 unit 是 `StandardOutput=append:...`, 日志不进 journald, `journalctl` 只有 systemd 自身数行。
+- **缘起**: 2026-10-02 据 `journalctl` grep `[Gate]` 为空, 断言"gate ON 态无日志输出, 是既有行为"。实际 ON 态正是打日志的分支, `trading.log` 里有 108 条。**且 `SYSTEM_MANUAL.md` 早已写明"不走 journald, 看文件"** —— 不是新知识, 是验证时没查已有文档。
+- **推论**: "查不到"要先排除**通道问题**, 再下"没有"的结论; 且下结论前先查库里是否已有记录。
+
 Refer to `CLAUDE.md` and `quant/docs/SYSTEM_MANUAL.md` for full project documentation.
