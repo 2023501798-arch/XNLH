@@ -326,6 +326,23 @@ related:
 
 ---
 
+### [DEC-20261003-01] 回退 T-FIX-19 外层兜底清理 (`481895b`) 与 10-01~02 批次记录补登
+
+- **决策时间**: 2026-10-03 (回退代码由 agy 于 10-02 提交, 用户 10-03 批准合入与部署)
+- **背景**:
+  1. **冗余安全网**: `bda1524` (omp, T-DOC-06 栈) 在 `ensure_exchange_sls` 外层加了"按 cloid 撤旧单失败后再调一次 `cancel_other_sl_orders`"的兜底。但 `arm_exchange_sl` 成功路径**内部**（[engine.rs:1538](../../../quant-rs/bins/xnlh-real/src/engine.rs) `place_order` 的 `Ok(_)` 分支）本就调用 `cancel_other_sl_orders(sym, &cloid_hex)` 按交易所实况清理该标的其它保护性触发单 — 外层那次是重复劳动。
+  2. **更隐蔽的缺陷**: 外层兜底从 `shadow_state` 重读 `k_sl_cloid` 作 `keep_hex`。若"挂新成功 + 写 shadow 静默失败 + 撤旧单也失败"三者同时发生, 读到的是**旧** cloid → 保留旧单、撤掉新单。此即 omp 自报的 `T-FIX-26`。虽最坏结果只是档位未升级 (仍只剩一张 reduce-only 止损单, 不会反向开仓), 但方向与 `arm_exchange_sl` 内部清理相反。
+- **决策**: `revert` 掉 `bda1524` 的 175 行 (兜底逻辑 + `ArmOkCancelFailBroker` 测试), **不动 T-FIX-19 本体** (`2edd00e` 的 `armed_ok` 守卫 — 仅在新单挂成功后才撤旧单, 保留)。比"改对"更省事: 内部清理已覆盖全部常规路径, 外层网只有成本没有收益。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs` **−175 行**。合入 `31bec9b` (merge of `481895b`)。
+- **验证**: 常量证明 — 兜底残留 (T-FIX-19 收尾 / ArmOkCancelFailBroker / Retrying stale SL cleanup) = **0 处**; T-FIX-19 本体 (`armed_ok` / `arming new SL failed`) = 3 处保留。部署后 `shadow_state` 九键逐项一致 (`peak_equity=805.651642` 未重置), equity 30s 节拍无 >90s 缺口, `trades_since_restart=0`, panic/ERROR/`[T-DB-01]`/`StateUnavailable` 均 0。
+- **部署四要素 (§7.3)**: ① 来源 commit `31bec9ba27f686cf5b43f554ac00093075493f3c` (main, 已 push; worktree `git status --short` = 0 行); ② binary sha256 `ba8a464a5bdb682e05a577afe2bed82ebcc80d8ad0106ecde41543254276870b` (替换前即比对 ELF `7f 45 4c 46` 与 sha256, 字节数 7643640); ③ 批准人 = 用户 (2026-10-03 对话批准 `481895b` 合入与部署); ④ 部署时刻 2026-10-03 **08:27:15 UTC**, 备份 `.bak-2e749309` (sha256 已验 = `2e74930963a1b935…`, 未覆盖任何历史备份)。
+
+> ⚠ **本条目为补登 (T-DOC-10)**: 上述合入与部署发生时**未同步登记 DEC / 工单 / 状态锚点**, 记录只活在 commit message 里, 且 commit message 未写批准人 — 违反 `AGENTS.md` §7.1 (commit 写为什么) 与 §7.2 (部署记二元组)。omp 2026-10-03 自查发现并由 dsh 验收时指出 (三个口子), 现补登。
+> 📌 **同类缺口 (尚未补, 待立项)**: 10-01~02 的 `T-FIX-16`~`T-FIX-23` (agy `3cd5ab6`)、`T-OPS-25`、`T-DB-01` (omp `395bf2b`/`13f12e6`)、`T-TEST-02` (omp `fefe429`) 均无独立 DEC 条目, 只有 TASK_BOARD 工单。是否需要为"生产二进制变更"统一补 DEC, 由用户定。
+
+
+---
+
 ## 早期架构决策历史归档
 
 > 2026-09-20 及更早期的历史架构决策记录（DEC-20260910-01 ~ DEC-20260920-05 等 18 项决策）已归档至 [archive/docs/DECISIONS_ARCHIVE_20260920.md](../../archive/docs/DECISIONS_ARCHIVE_20260920.md)，历史全文亦由 Git 提交记录永久保存。
