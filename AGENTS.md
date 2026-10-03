@@ -130,9 +130,16 @@ wsl -d Ubuntu-24.04 bash -lc "<command>"
 
 9. **读服务状态只用 WSL 侧 `ssh xnlh-aliyun`, 且要双口径**:
 
-- **规则**: 查 `xnlh-real` 等服务状态, 用 WSL 侧 `ssh xnlh-aliyun "systemctl is-active …"`, 并同时看 `systemctl status` 首段 (`Active: active (running) since …`)。**不要**用 Git-Bash 侧 ssh 读 systemd。
+- **规则**: 查 `xnlh-real` 等服务状态, 用 WSL 侧 `ssh xnlh-aliyun "systemctl is-active …"`, 并同时看 `systemctl status` 首段 (`Active: active (running) since …`) 与 `ActiveEnterTimestamp` / `MainPID`。**不要**用 Git-Bash 侧 ssh 读 systemd。
+  - **判决纪律 (2026-10-03 用户追加)**: **命令失败或空输出不得解释为服务 inactive**。若 `is-active` 返回 `inactive` / `MainPID=0`, 必须先确认该读取**本身成功** (ssh 退出码 0、输出非空), 再用**第二个独立通道** (`systemctl status` 首段 / `trading.log` 是否有新启动行 / `ps -p <MainPID>`) 复验, 才可下"服务不在运行"的结论。同一会话里前后矛盾 (如回滚后 `show` 仍报 inactive) 就是判据可疑的信号。
 - **缘起**: 2026-10-03 01:48 部署后, Git-Bash 侧 ssh 返回 `is-active = inactive` / `MainPID = 0`, 据此执行了回滚。同一时刻 WSL 侧读为 `active (running)`, 而 `trading.log` 证明新二进制已完整启动 (加锁/连 DB/加载池/接 WS/同步 360 根 K 线/gate 判定/持久化信号) —— **假信号导致一次无谓回滚**。
-- **推论**: "某项不达标"时**先换可信通道复读一次**; 仍不达标的, **空仓时停下来问用户, 不得自行回滚**; 只有在服务经可信通道确认不可用**且存在持仓暴露风险**时, 才可先回滚再报告。(2026-10-03 反例: 空仓 + gate ON 状态下据一次假 `inactive` 自行回滚, 属不必要的生产写入。)
+- **推论 (2026-10-03 用户定稿)**: 出现不达标时, **先换通道复读一次**; 仍不达标的, **空仓时停下来问用户, 不得自行回滚**; 只有在服务经可信通道确认不可用**且存在持仓暴露风险**时, 才可先回滚再报告。(反例: 空仓 + gate ON 状态下据一次未复验的 `inactive` 自行回滚, 属不必要的生产写入, 且当时回滚依据的根因至今未证实。)
+- **根因现状 (2026-10-03 实查, 三条假说均被否证)**: 01:48 读到 `inactive`/`MainPID=0` 的原因**仍未查明**, 以下假说均已被实验推翻, **不得当作结论引用**:
+  ① "Git-Bash 侧 ssh 读 systemd 拿过期快照" — 否证: 同一条命令现在复读 5/5 返回正确值 (与 WSL 侧一致);
+  ② "稳态下就不可信" — 否证: 同上, 稳态 5/5 正确;
+  ③ "restart 后未等待导致的过渡态" — 否证: 用 `xnlh-dashboard` 做非破坏性验证, `restart` 后**无 sleep** 立即读仍得到 `active` + 正确 `MainPID`。
+  - **已证实的事实**: `journalctl -u xnlh-real --since '2026-10-03 01:48:00' --until '2026-10-03 01:50:00'` 只有四条 systemd 记录 — 01:48:20 (部署 restart) 与 01:48:56 (回滚 restart) 各一组, **两次均为 `Deactivated successfully`** (systemd 主动停), **无 `Main process exited` / `Failed` / auto-restart**。故新二进制自 01:48:20 起持续运行 36 秒至被主动停止, 与 `trading.log` 的 Boot 时间戳 (01:48:27 启动 / 01:49:03 回滚后) 吻合 — **01:48 那次部署实际成功, 回滚确属无谓**。
+  - 因此本条的**规则部分 (用 WSL 侧 + 双口径 + 判决纪律) 独立成立且必须遵守**; 但**归因部分应记为"读取结果异常, 成因未明"**, 不得写成"Git-Bash 通道问题"这类已被否证的结论。后续若再出现同类现象, 按判决纪律取双通道证据并当场留存原始输出。
 
 10. **传文件优先 `scp -O -C` + gzip, 不要拆 ssh 块**:
 
