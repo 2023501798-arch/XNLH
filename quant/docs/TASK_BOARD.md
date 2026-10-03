@@ -18,6 +18,15 @@ related:
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
 > **最后刷新**: 2026-10-02 00:10 BJT (T-DOC-03 合入 main; AGENTS.md §7 日常工作流铁律新增; 新立项 T-TEST-01)
 >   - ⚠ **T-DB-01 部署后必办 (2026-10-06 选股之后, 2026-10-03 用户修订查法)**: 用 `grep 'T-DB-01' /opt/xnlh/data/logs/trading.log*` (引擎日志走 `StandardOutput=append` 不进 journald; logrotate 周日凌晨轮转, 故用 `trading.log*` 同时覆盖 `.1`) —— 若出现 `equity/capital/position_snapshots` 写入失败, 说明 3 秒 `busy_timeout` 不够 (Python 周二写入事务持锁超过 3 秒), 需按 `T-DB-01` 移交项处理 (那三处已加日志但无重试, 会丢点)。**必须同时取一个正向对照** (如 `grep -c '\[Gate\]' .../trading.log*` 的总行数, 或 `[Heartbeat]` 行数) 以证明文件被读到 — 避免"0 行"实际是文件不存在/未匹配造成的假阴性。
+>   - 🔍 **10-06 写库失败标记全清单 (2026-10-03 用户要求, 从 `xnlh-real` 源码逐条提取)**: 只 grep `[T-DB-01]` 会漏 — **该标签只打在 breaker 路径**, `equity`/`capital`/`position_snapshots` 的失败虽也带它, 但**入场/出场/对账路径的写键失败一律是 `[E01 Warning]`**, 与 `[T-DB-01]` 无关。故须一并 grep 以下全部标记:
+>     - `[T-DB-01]` — breaker 风控状态持久化 (含重试成功/重试仍失败), 以及 `[Equity] [T-DB-01]` 下的 `equity 表写入失败` / `capital 影子键写入失败` / `position_snapshots 写入失败`;
+>     - `[E01 Warning]` — 落库与告警异常隔离 (三种前缀: `[Exit] [E01 Warning]` = trade record 插入失败 + breaker 更新失败; `[Entry] [E01 Warning]` = shadow key `last_sig`/`peak`/`entry_time`/`entry_px` 写入失败 + pending key 删除失败 + `sl_pct` 写入失败; `[Reconcile] [E01 Warning]` = 外部平仓重建后 breaker 更新失败);
+>     - `[Breaker] [T-DB-01]` — 连亏 / 日损锚点 / 锚点补建持久化失败 (文案: `持久化失败` 与 `风控状态持久化重试仍失败`);
+>     - `[SL-Guard] Warning` — 撤旧止损失败 / `arming new SL failed` / `cannot verify open orders` (T-FIX-18/19 相关);
+>     - `[Signal] Failed to insert` — signal contexts / signal records 两条;
+>     - `[Equity] WARN: equity ... untrusted` — 取数不可信时 fail-closed **不落 equity 表** (非写入失败, 但同样造成 equity 缺口, 必须计入);
+>     - `[Reconcile] WARN: Broker positions view degraded` — 降级期间跳过外部平仓对账 (T-OBS-19 的告警缺口, 暂无 Telegram)。
+>     - 正向对照仍取 `[Gate]` / `[Heartbeat]` 总行数; 另需查 `healthcheck.py --quick` 与 `journalctl` 无新增 panic/ERROR。
 >   - ⚠ **T-DB-01 第二判据 (比日志行更可靠)**: `equity` 表相邻时间戳间隔 > 90 秒的缺口。写库与下单/止损同线程, 写入失败会直接丢点; 而 `[T-DB-01]` 只在 breaker 路径打, `equity`/`capital`/`position_snapshots` 失败不打该标签。
 >   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
 >   - ✅ **双 agent 先后部署生产 (已立规 §7.3)**: omp 15:48 UTC 部署 `7bad98f3` 后, agy 19:52 UTC 部署 `cbd76bd8` (commit `3cd5ab6`), **未先取得用户批准** —— 用户 2026-10-02 已读核查报告确认不回滚, 并追加 §7.3 "只有 omp 有部署权 + 每次部署须用户批准 + 记录四要素 + 风控路径合入需确认 + 并行 harness 独立 worktree"。
