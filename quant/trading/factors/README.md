@@ -29,7 +29,7 @@ related:
 
 ### 第一步：创建因子文件
 在 `quant/trading/factors/` 目录下新建 Python 文件，如 `my_alpha.py`。
-直接复制 [`quant/trading/factors/template_factor.py`](file:///d:/XNLH/quant/trading/factors/template_factor.py) 作为起点。
+直接复制 [`template_factor.py`](template_factor.py) 作为起点。
 
 ### 第二步：继承 `BaseFactor` 并注册
 使用 `@FactorRegistry.register` 类装饰器，实现 `compute_signal` 与批量回测 `compute_signals_df` 纯函数：
@@ -56,7 +56,7 @@ class MyAlphaFactor(BaseFactor):
 ```
 
 ### 第三步：在 `__init__.py` 中引入
-在 [`quant/trading/factors/__init__.py`](file:///d:/XNLH/quant/trading/factors/__init__.py) 中加入一行：
+在 [`__init__.py`](__init__.py) 中加入一行：
 ```python
 from trading.factors.my_alpha import MyAlphaFactor
 FactorRegistry.register(MyAlphaFactor())

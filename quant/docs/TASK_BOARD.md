@@ -237,7 +237,7 @@ related:
 - [x] `T-FIX-26` **`arm_exchange_sl` 应直接返回新 cloid, T-FIX-19 兜底不要再从 shadow 重读**: `done` (2026-10-03 由 `481895b` revert **整体消除**, 无需改代码; 记录补登于 `DEC-20261003-01`)
   - 事实: `f74fc49`/`bda1524` 的兜底清理用 `get_shadow_str(&self.conn, &k_sl_cloid(sym))` 取 keep_hex。若"换防挂单成功 + 写 shadow 静默失败 + 撤旧单也失败"三件事同时发生, 读到的会是**旧** cloid → 保留旧单、撤掉新单。终态仍只剩一张止损单 (不会反向开仓, `reduce_only` 已核实), 只是**档位没升级**。
   - **关闭理由**: 携带该缺陷的代码 (bda1524, 175 行) 已于 `481895b` 整体回退 — 因为 `arm_exchange_sl` 成功路径内部本就调用 `cancel_other_sl_orders(sym, &cloid_hex)`, 外层兜底是冗余的, 删掉比改对更省事。故 `arm_exchange_sl` 改返回 `Option<String>` 这一"改法"**不再需要**。
-  - 剩余 `k_sl_cloid` 读取均正当 (dsh 2026-10-03 复核): [engine.rs:600](../../../quant-rs/bins/xnlh-real/src/engine.rs) 判断"有没有交易所 SL 在守护" (非 keep_hex 用途); [engine.rs:1671](../../../quant-rs/bins/xnlh-real/src/engine.rs) 读 `stored_cloid`/`stored_px` 判断档位是否漂移 (`needs_arm`)。
+  - 剩余 `k_sl_cloid` 读取均正当 (dsh 2026-10-03 复核): [engine.rs:600](../../quant-rs/bins/xnlh-real/src/engine.rs) 判断"有没有交易所 SL 在守护" (非 keep_hex 用途); [engine.rs:1671](../../quant-rs/bins/xnlh-real/src/engine.rs) 读 `stored_cloid`/`stored_px` 判断档位是否漂移 (`needs_arm`)。
   - 移交: 若将来**又**出现"需在 `ensure_exchange_sls` 层清理"的诉求, 应直接把 `arm_exchange_sl` 返回值改为 `Option<String>` 而非从 DB 重读; 在那之前不需要任何改动。
 - [x] `T-DOC-07` **文档五处不一致收口: unit/env example 注释、`InaccessiblePaths` 口径、`xnlh-ctl` 体积、parity 脚本未登记**: `done` (2026-10-02 修复、审批合入 `418e70b` + `fefe429`; harness: **omp**, branch `omp/T-DOC-07-doc-consistency`)
   - 背景: dsh 2026-10-02 全量复核 `17eab0c..HEAD` (59 文件/4116 行) 时发现 5 处台账未记的不一致; omp 复核后确认 4 处成立、1 处 (`.env` 属主) 实为**分时态表述缺失**而非事实冲突 —— 09-30 曾改过又回退, 现状仍 `admin:admin 0600` (T-OPS-14)。**先认领再改**, 避免与 dsh 同改一批文件 (AGENTS.md §7.4)。
@@ -307,7 +307,7 @@ related:
 - `T-FIX-10` **HTTP 429 错误保真与退避阶梯优化**: `done` (hl-client post_with_retry 消除 Unknown HTTP error 吞没，退避阶梯 200/600/1500ms)
 - `T-FIX-11` **选股运维写生产池护栏与估值透明度**: `done` (xnlh-ops rotate 增 --allow-deprecated-algo 守卫，reconcile 标显式 estimated)
 - `T-OPS-12` **实盘 vs 回测逐笔孪生对账 (AUD-001 G2)**: `done` (实现 xnlh-ctl compare，只读调度纯 Rust backtest-cli 毫秒级单射对账，单测与实盘 100% 吻合闭环) — 完整闭环记录见 `T-OPS-12G`
-- `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `blocked_pending_T-OPS-07` (决策层同源已双轨对账确认；收尾三件套 2026-09-29 补齐，见 DEC-20260929-03 与 [ROTATE_TAKEOVER_PARITY_20260929.md](ROTATE_TAKEOVER_PARITY_20260929.md)；**切换前置 = T-OPS-07 逐标的七态状态机移植完成并复测**)
+- `T-OPS-06` **资产池 14 天轮换调度接管 (`xnlh-ops rotate --full --write`)**: `blocked_pending_T-OPS-07` (决策层同源已双轨对账确认；收尾三件套 2026-09-29 补齐，见 DEC-20260929-03 与 [ROTATE_TAKEOVER_PARITY_20260929.md](../../archive/docs/ROTATE_TAKEOVER_PARITY_20260929.md)；**切换前置 = T-OPS-07 逐标的七态状态机移植完成并复测**)
   > ⚠ **ID 澄清 (T-DOC-03, 2026-10-02)**: 本条的 `T-OPS-06`/`T-OPS-07` 指**选股轮换接管与七态状态机**这一语义链 (见 `DECISIONS.md` DEC-20260929-03 / `ROTATE_TAKEOVER_PARITY_20260929.md` / `AGENTS.md` §4 规则6)。09-23 轮次中两条同名 Go 条目已相应改编号为 **`T-OPS-06G`** / **`T-OPS-07G`**，避免与上述语义混淆后误判"阻断项已完成"而提前切 cron。
 - `T-OPS-07` **逐标的七态状态机移植到 Rust (`evaluate_transitions` 同源)**: `open` (2026-09-29 双轨对账发现，阻断 T-OPS-06 cron 切换)
   - 缺口事实: Python `registry.evaluate_transitions` 的逐标的转换 (UNSEEN→QUALIFIED 720 根 1H bar 门槛 / QUALIFIED→SHADOW 分数连续 2 次 ≥50 / SHADOW→PRODUCTION 连续 3 次 ≥65 且无重大 decay / PRODUCTION→DECAY 连续 2 次 <45 且 30D+60D PF 双恶化 / DECAY→QUARANTINE 连续 3 次 / QUARANTINE→QUALIFIED 连续 2 次 ≥55) 在 Rust `registry.rs` 一行未实现；对账实测 Python 额外产出 META/QCOM QUALIFIED→SHADOW 两条而 Rust 无。

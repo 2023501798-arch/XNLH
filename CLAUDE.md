@@ -32,6 +32,7 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | 生产部署与备份 | `quant/scripts/deploy_rust_binary.py` (Rust) / `quant-go/bin/xnlh-ctl deploy` | 报备四要素等用户批准，禁止私自执行 |
 | 全量代码合入门禁 | `quant/scripts/code_check.py` | 提 PR 合入前必跑；纯文档修改免跑 |
 | 临时测试与排查脚本 | 唯一目录：`scratch/` | 随用随清，严禁入 git |
+| 文档地图与资产台账 | `README.md` §文档地图 | 全仓严格锁定 20 篇活跃文档上限 |
 
 ---
 

@@ -20,7 +20,7 @@ related:
 > 本目录 = **冻结基准（Python 对照镜像）**：保留用于双端同源物理对账与单测，
 > **严禁作为生产进程运行**（归档声明见 `archive/README.md`；旧入口 `quant/run_real.py` 已退役）。
 > 引擎期模块（`engine.py` / `risk.py` / `order_manager.py` / `alpha_engine.py` …）不再驱动生产；
-> 生产执行与风控的权威描述见 `quant/docs/SYSTEM_MANUAL.md`（§四 全链路数据流）与 `RUST_ENGINE_CONTRACT.md`。
+> 生产执行与风控的权威描述见 `CLAUDE.md` 与 `quant-rs/README.md`。
 
 ---
 
@@ -50,6 +50,5 @@ related:
 ## 三、纪律
 
 1. 本目录代码**不得启动为生产进程**（AGENTS.md 铁律）；研究、回测、对账、面板可引用。
-2. 修改 `signal_builder.py` 等**对账蓝本**前，先跑双端对账（`compare_rust_py` / `compare_rolling_rust_py`），
-   维持"Python 回测 = Rust 引擎 = 实盘"三方同源。
-3. 生产执行、门禁、熔断、SL 机制的权威描述**不在本文件**——见 `SYSTEM_MANUAL §四` 与 `RUST_ENGINE_CONTRACT.md`。
+2. 修改 `signal_builder.py` 等**对账蓝本**前，先跑双端对账（`compare_rust_py.py`），维持"Python 回测 = Rust 引擎 = 实盘"三方同源。
+3. 生产执行、门禁、熔断、SL 机制的权威描述见 `CLAUDE.md` 与 `quant-rs/README.md`。

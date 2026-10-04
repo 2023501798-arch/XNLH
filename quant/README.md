@@ -47,7 +47,7 @@ related:
                       trading_log.db(账本) / universe.db(选股状态) — 全 UTC
 ```
 
-**全链路数据流（选股 → 执行 → 观测）权威描述**: `docs/SYSTEM_MANUAL.md` §四。
+**全链路数据流（选股 → 执行 → 观测）权威描述**: 见 `CLAUDE.md` 与 `quant-rs/README.md`。
 
 ---
 
@@ -61,11 +61,11 @@ related:
 | **`quant/universe/`** | 选股生产链路：`AssetScore v2`、七态状态机、14D 轮换、面包度门禁 | [universe/README.md](universe/README.md) |
 | **`quant/backtest/`** | 永续合约高保真仿真回测 (`SLTPEngine` Python 蓝本)、冻结预设与同源对账 | [backtest/README.md](backtest/README.md) |
 | **`quant/research/`** | 独立因子投研沙盒（只读，四道量化硬门禁） | [research/README.md](research/README.md) |
-| **`quant/data/`** | 数据管理与时序存储（hyperliquid_1h / alpha_os 血缘见 MOD-007）| [data/README.md](data/README.md) |
+| **`quant/data/`** | 数据管理与时序存储（SQLite 存储与清洗契约）| [data/README.md](data/README.md) |
 | **`quant/dashboard/`** | 只读作战监控面板（Flask :5002 + WS 跳价 + 状态雷达） | [dashboard/README.md](dashboard/README.md) |
 | **`quant/hl/`** | Hyperliquid L1 接入、Agent 签名与协议网关 | [hl/README.md](hl/README.md) |
-| **`quant/scripts/`** | 部署/体检/对账/门禁工具集（`deploy` / `healthcheck` / `code_check` / `compare_*`） | [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) §十二 |
-| **`quant/services/`** | 生产系统服务单元配置模板 (systemd / logrotate / needrestart-exempt) | [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) §三 |
+| **`quant/scripts/`** | 门禁判官、生产发布与对照组工具集（现役 18 脚本职责矩阵） | [scripts/README.md](scripts/README.md) |
+| **`quant/services/`** | 生产系统服务单元配置模板 (systemd / logrotate) | `quant/services/` |
 
 ---
 
@@ -85,33 +85,28 @@ related:
 ## 💻 四、标准操作命令 (Standard CLI)
 
 ```bash
-# 1. 全系统一键体检 (云端服务/池完整性/数据保鲜/代码MD5同源)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/healthcheck.py --quick"
+# 1. 全系统一键体检 (Go 极速工具, ~30ms)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl check"
 
 # 2. 本地代码门禁一键质检 (语法/未定义变量/单测/参数白盒审计)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/code_check.py"
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/code_check.py"
 
-# 3. 官方标准 14D 滚动走步回测 (+9.07% 旧基准)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14"
+# 3. 官方标准 14D 滚动走步回测
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python -m quant.universe.rolling_backtest --mode v2 --pool 5 --days 14"
 
-# 4. 实盘 vs 回测逐笔同源对账单
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_trades.py --limit 15"
+# 4. 实盘 vs 回测逐笔同源对账单 (Go 极速工具)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl trades --limit 15"
 
 # 5. Python vs Rust 双引擎物理微观对账
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rust_py.py"
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_rust_py.py"
 ```
 
 ---
 
 ## 📚 五、核心设计与治理文档
 
-- [CLAUDE.md](../CLAUDE.md) — 系统全局架构宪法与上下文地图
+- [CLAUDE.md](../CLAUDE.md) — 系统全局架构宪法与任务映射表
 - [AGENTS.md](../AGENTS.md) — 运行环境准则与标准命令
-- [docs/INDEX.md](docs/INDEX.md) — **全局文档索引总表（唯一登记处）**
+- [docs/STATUS.md](docs/STATUS.md) — 实盘与策略监控指标现状
 - [docs/TASK_BOARD.md](docs/TASK_BOARD.md) — 任务调度总看板与交接港
 - [docs/DECISIONS.md](docs/DECISIONS.md) — 架构决策记录台账 (ADR)
-- [docs/SYSTEM_MANUAL.md](docs/SYSTEM_MANUAL.md) — 生产运维手册（含 §四 全链路数据流）
-- [docs/RUST_ENGINE_CONTRACT.md](docs/RUST_ENGINE_CONTRACT.md) — Rust 实盘引擎架构契约（验收硬门禁）
-- [../archive/docs/RUNBOOK_SHORT_ROLLOUT.md](../archive/docs/RUNBOOK_SHORT_ROLLOUT.md) — 做空观察期 SOP (已归档)：部署陷阱 / 观察清单 / 回滚
-- [docs/METHODOLOGY.md](docs/METHODOLOGY.md) — 量化方法论、验证体系与工程卫生准则
-- [docs/BACKTEST_ARCHITECTURE.md](docs/BACKTEST_ARCHITECTURE.md) — 回测架构与无前视规范
