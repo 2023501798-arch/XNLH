@@ -16,9 +16,9 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | 周二选股打分/换池 | `quant/universe/run_daily.py` ↔ `quant/universe/asset_score_v2.py` | `pytest quant/tests/test_rotation_freeze.py` |
 | 实盘对账与健康检查 | `quant-go/bin/xnlh-ctl` (`check` / `trades`) | `quant-go/bin/xnlh-ctl check` (30ms) |
 | 生产部署与备份 | `quant/scripts/deploy_rust_binary.py` (Rust) / `quant-go/bin/xnlh-ctl deploy` | 报备四要素等用户批准，禁止私自执行 |
-| 全量代码合入门禁 | `quant/scripts/code_check.py` | 提 PR 合入前必跑；纯文档修改免跑 |
+| 全量代码合入门禁 | `quant/scripts/code_check.py` | 提 PR 合入前必跑；纯文档见 AGENTS §1 |
 | 临时测试与排查脚本 | 唯一目录：`scratch/` | 随用随清，严禁入 git |
-| 文档地图与资产台账 | `README.md` §文档地图 | 全仓严格锁定 20 篇活跃文档上限 |
+| 文档地图与资产台账 | `README.md` §文档地图 | 上限与例外见 README.md「规则约束」 |
 
 ---
 
@@ -26,14 +26,18 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 
 生产数据库位于 `/opt/xnlh/data/` 与 `/opt/xnlh/quant/universe/`（本地对应 `data/`）：
 
-| 数据库 | 核心数据表 | 独占写入方 | 只读方 | 业务约束 |
+| 数据库 | 核心数据表 | 写入方 | 只读方 | 业务约束 |
 |---|---|---|---|---|
-| `trading_log.db` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real`** | Python 看板, 对账工具 | 核心账本，Python 严禁写入 |
-| `trading_log.db` | `pool_symbols` | **Python `run_daily.py`** | Rust `xnlh-real`, 看板 | 双周换池单事务原子写 (5 标的) |
-| `alpha_os.db` | `ohlcv_1h` | **Rust `xnlh-real`** (池内) / **`xnlh-ops`** (全宇宙) | 策略信号, 看板 | 行情总库，整点拉取 |
-| `universe.db` | `symbols`, `asset_scores`, `rolling_eval` | **Python `run_daily.py`** | 看板, 选股对账 | 选股引擎内部状态与打分 |
+| `trading_log.db` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real`** (独占) | Python 看板, 对账工具 | 核心账本，Python 严禁写入 |
+| `trading_log.db` | `shadow_state` | **Rust `xnlh-real`** / **`xnlh-ops breadth`** (07:15) / **Python `run_daily`** (周二镜像) / **`oos_parity.py --auto`** (历史预注册门禁告警) | 看板, 对账工具, `xnlh-real gate.rs` | 门禁状态与选股/熔断影子键 |
+| `trading_log.db` | `pool_symbols` | **Python `run_daily.py`** (独占) | Rust `xnlh-real`, 看板 | 双周换池单事务原子写 (5 标的) |
+| `alpha_os.db` | `ohlcv_1h` | **Rust `xnlh-real`** (池内) / **`xnlh-ops`** (全宇宙) | 策略信号, 面包度计算, 看板 | 行情总库，整点拉取 |
+| `hyperliquid_1h.db` | `ohlcv_1h` | **Python `run_daily.py`** | 选股打分, 离线回测与研究 | 历史 1H K 线库 |
+| `universe.db` | `symbols`, `asset_scores`, `rolling_eval` | **Python `run_daily.py`** (独占) | 看板, 选股对账 | 选股引擎内部状态与打分 |
 
 - 看板进程 (`quant/dashboard/app.py`) 全局只读 (`mode=ro`)，禁止任何写操作。
+- `quant/trading/` 虽禁作实盘主进程，但仍为选股在役依赖（`run_daily` 经 `trading.state` 写 `shadow_state`，12 个文件在 import 闭包中随部署上云）。
+- **资金安全底线**：Master 钱包冷存资金所有权，云端仅持有无提现权限的 Agent Wallet 代理私钥。
 
 ---
 

@@ -57,7 +57,7 @@ flowchart TB
 | 19 | 协议接入 | [`quant/hl/README.md`](quant/hl/README.md) | Hyperliquid L1 接入封装、只读客户端与 Agent Wallet 签名 |
 | 20 | 监控看板 | [`quant/dashboard/README.md`](quant/dashboard/README.md) | 作战监控看板运行规范（全局只读 `mode=ro`） |
 
-> **规则约束**：全仓活跃文档严格上限锁定为 20 篇，严禁随意增生。历史探索与退役文档一律收拢至 `archive/`。
+> **规则约束**：全仓活跃文档上限 20 篇，严禁随意增生。`quant/research/` 内的研究规格、登记与报告不占名额，须在 `quant/research/README.md` 留索引，研究结束后归入 `archive/`。历史探索与退役文档一律收拢至 `archive/`。
 
 ## 协作方式
 
