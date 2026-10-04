@@ -15,6 +15,12 @@ related:
 
 # Production Status
 
+## 费率口径基准
+- **HL xyz**: 代币股票单边 0.864 bps（交易所 userFills 账单 61 笔实测）；
+- **HL 加密永续**: 约 4.32 bps（推导，未实测）；
+- **MSTR 等加密相关标的**: 未核实；
+- **币安旧基线**: 以 `quant/backtest/presets.py` 为准。
+
 ## 2026-10-02 部署（T-FIX-23 跨语言缺陷治理、资金费补齐与生产稳态验收）
 - **deployed**: 2026-10-01 19:52 UTC `deploy_rust_binary.py` + 19:53 UTC `deploy.py --no-restart-real` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
   - `xnlh-real` SHA256: `cbd76bd8543709d6a263c934ca4b43866eaa61989b0f0213c87e9e168889b7fc` (备份留底为 `/opt/xnlh/bin/xnlh-real.bak-7bad98f3`);
