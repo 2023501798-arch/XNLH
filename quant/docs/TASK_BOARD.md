@@ -31,7 +31,7 @@ related:
 >   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
 >   - ✅ **双 agent 先后部署生产 (已立规 §7.3)**: omp 15:48 UTC 部署 `7bad98f3` 后, agy 19:52 UTC 部署 `cbd76bd8` (commit `3cd5ab6`), **未先取得用户批准** —— 用户 2026-10-02 已读核查报告确认不回滚, 并追加 §7.3 "只有 omp 有部署权 + 每次部署须用户批准 + 记录四要素 + 风控路径合入需确认 + 并行 harness 独立 worktree"。
 >   - ✅ **`cbd76bd8` 来源已实证 (2026-10-02 只读核查)**: 在干净检出 `3cd5ab6` 上重新构建, `sha256` 与线上**逐字节一致** (`cbd76bd8543709d6…`), 该 binary 确由 `3cd5ab6` 构建, 无夹带。同时确认 45 秒退避与 `test_persist_retry_has_backoff_and_first_retry_is_immediate` 均在 `3cd5ab6` 内; `shadow_state` 九个 key 与 `7bad98f3` 基线逐项一致 (`peak_equity=805.651642` 未重置); 零重启、无 panic、`[T-DB-01]` 0 行; `cargo test --workspace` 174 passed / code_check 13/13 / healthcheck 14/14。**注意**: `healthcheck` 的 MD5 只覆盖 `deploy.py` 的 Python 清单, **不含 Rust 二进制** — 该 PASS 不对二进制来源作证。
-> - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-FIX-25` get_asset_metas 降级开仓** · `T-FIX-15` 选股数据保鲜 fail-closed
+> - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-RES-02` 订单流 1H 入场过滤器可行性 (agy, 等 N 回传分流)** · **`T-RES-03` 订单流廉价代理 108 只长历史 (agy, 并行)** · **`T-FIX-25` get_asset_metas 降级开仓** · `T-FIX-15` 选股数据保鲜 fail-closed
 >   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
 >   - ⚠ **状态锚点 (时效 2026-10-03 08:40 UTC, 过期请重新核验)**: `xnlh-real` = `ba8a464a5bdb682e05a577afe2bed82ebcc80d8ad0106ecde41543254276870b` (来源 commit `31bec9b` = `481895b` revert 掉 bda1524 的 T-FIX-19 外层兜底清理, engine.rs −175 行, 2026-10-03 08:27:15 UTC 部署, 用户批准; 详见 `DEC-20261003-01`), active, `NRestarts=0`, 空仓 (`trades_since_restart=0`), Breadth Gate ON, `peak_equity=805.651642` 未被重置, equity 30s 节拍无 >90s 缺口, panic/ERROR/`[T-DB-01]`/`StateUnavailable` 均 0; HEAD == origin/main == `31bec9b`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📋 **`fd5b2e7` 部署四要素 (§7.3 首次实战)**: ① 来源 commit `fd5b2e7` (main, 已 push; worktree `git status --short` = 0 行, `git show fd5b2e7:quant-rs/bins/xnlh-real/src/engine.rs | grep` 证实 `est_funding = 0.0_f64` 两处、无 `hold_hours` 代码、`0.0001` 仅存于 `funding_rate_per_8h` 配置项); ② binary sha256 `2e749309…` (远端 `.new` 与本地构建**替换前**即比对一致, 且确认 ELF 魔数 `7f 45 4c 46`); ③ 批准人 = 用户 (2026-10-02 对话明确批准), 部署时刻 13:31:09 UTC; ④ 备份 `.bak-cbd76bd8` (sha256 已验 = `cbd76bd8543709d6…`, 未覆盖 `.bak-7bad98f3`/`.bak-6306b8fd`)。**窗口**: 13:11 (整点后 12.1 min, 距下整点 47.9 min, 无 07:15 冲突)。
@@ -63,6 +63,31 @@ related:
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
+- [ ] `T-RES-02` **订单流做 1H 入场过滤器的可行性判定 (用户 2026-10-04 立项: 先判能不能验证, 再决定做不做)** : `open` (harness: **omp 派活 / agy 执行**; agy 只读, 产出落 `d:\agy_research`, 约 1 小时)
+  - **用户原始判断 (本条的立项依据, 必须完整带入 agy)**:
+    - **判断 1 (措辞收窄)**: 凛冬堡"被动挂单死于逆选择"的结论封存时要写成 — **"在 14 天样本、taker 成本、5s 快照粒度下不可行"**, **不得写"彻底验死"**。原因: 有一部分是 5s 快照模拟不了排队位置与撤单时序造成的, **属模拟局限, 非市场结论**。结论本身不改, 今后不再投入时间。
+    - **判断 2 (方向对, 瓶颈是样本量)**: 订单流做 1H 入场过滤方向正确, 但有三个硬问题: ① Trades 只覆盖 20 只美股/半导体标的, 生产主战场是 108 个加密与衍生品标的, **两者交集多大还不知道**; ② 14 天里 1H 突破信号在这 20 只上可能只有几十个, 过滤器要证明"被剔除的单显著更差", **几十个样本统计功效不够**; ③ 这批数据已被 5s 和 1m 两轮实验用过, **再测只能预先登记假设, 不能边看边调**。
+  - **第 1 步 → agy (只读, 约 1 小时)**:
+    1. **20 只 Trades 标的与 108 只生产标的的交集清单** (omp 已预查, **仅供参考, agy 须独立复算**: `alpha_os.db` 生产宇宙 **108** 只; `trades` 目录 **6** 只 — MU/NVDA/SKHX/SNDK/SPCX/TSLA, 其中 **5 只在生产宇宙** (SKHX 是韩股, 在生产库但**未入选股白名单** `universe.db symbols`); `market_data` 20 只中 18 只在生产宇宙);
+    2. **用生产的 1H 突破规则 (`quant/trading/signal_builder.py::build_breakout_opening_signal`, 纯 Mode B, params 默认), 在这 14 天内的 20 只标的上跑信号**, 报告 — **总信号数 N (这是分流判据, 必须明确给出)** / 过面包度门禁后的数量 / 按标的的分布 / **白天与夜间周末的分布** (美股标的在非交易时段订单流性质可能完全不同);
+    3. **报告 Trades 采集器当前是否还在持续写入, 以及能否扩展到加密标的** (只回答能不能, **不得改**)。已知事实 (omp 2026-10-04 实测, agy 须自行复核): 采集器 `quant/scripts/market_collector.py` 进程**当前未运行**, `market_data` 与 `trades` 最新分片均停在 `20261004_08` / `20261004_12` (约 12 小时无新分片), 但分片文件**未开始 TTL 淘汰** (14 天 TTL 从最后一次写入起算), 数据仍在。
+  - **特征定义 (预先登记, 不许事后改)** — 最多测 **3 个特征**, 每个特征 **1 个阈值**, 登记在测试前; **所有试过的变体数量写进报告**, 作为多重检验计数:
+    - 两个周期: **15m 与 1H**;
+    - **买卖主动净额占比**: (B 成交额 − A 成交额) / 总成交额;
+    - **大单占比**: 阈值取**该标的此前 7 天成交额的 90 分位** (只能用过去数据, **不得用全样本**);
+    - **CVD 与价格斜率背离**;
+    - **信号在 K 线收盘时判定**, 只用**时间戳早于收盘**的成交, **下一根开盘入场**, 不得前视。
+  - **派活纪律 (硬约束)**: 10-06 12:15 UTC 前**不碰生产**, 不合并风险路径代码; 所有产出落 `d:\agy_research` (agy 的独立 worktree, 分支 `agy/T-RES-01-cleanup`; 该工作树现有 2 个未跟踪脚本 `audit_hft_reality.py` / `scalping_audit_suite.py`, 去留由 agy 自行决定); **omp 不写 `d:\agy_research`** (跨 harness 互不越界)。
+- [ ] `T-RES-03` **订单流做 1H 入场过滤器 — 廉价代理先行 (108 只长历史 1H, 用户 2026-10-04 与 T-RES-02 同批立项)** : `open` (harness: **omp 派活 / agy 执行**, 只读)
+  - **动机**: Hyperliquid K 线没有主动买卖拆分, 但有 `volume` 与成交笔数。样本量比 14 天大得多。**代理有效才说明订单流值得精细化; 代理无效, 订单流版很可能也不值得投入** — 这是省掉正式实验的过滤器。
+  - **待测的 4 个代理指标 (假突破过滤)**:
+    1. 突破 K 线的**收盘位置** (收在振幅的哪个位置);
+    2. **成交量相对 N 小时均值的 z 分数**;
+    3. **振幅扩张比**;
+    4. **成交笔数强度**。
+  - **数据源**: 生产同源 `alpha_os.db` (`quant/data/alpha_os.db` 软链 → `data/alpha_os.db`, 108 标的, 301,472 根 1H bar, `2026-01-28 14:00 → 2026-09-29 12:00` UTC, omp 2026-10-04 实测)。
+  - **与 T-RES-02 的关系**: 两项**并行**, 都只读。第 3 步不需要等第 1 步的 N。**信号数 N 由 T-RES-02 第 1 步产出** (用户凭它决定走哪条分支), T-RES-03 只提供"代理是否有效"这一独立判据。
+  - **纪律**: 同样受"特征预登记 + 变体计数"约束; 不得因看到结果回头改指标定义。
 - [x] `T-FIX-23` **跨语言全量缺陷治理与生产接缝收口** (2026-10-02 修复、全套单测与13道门禁全过、已部署; harness: agy, commit `3cd5ab6`): `done`
   - 事实 (自包含, 不依赖外部文件): 外部只读审计曾指出系统存在 23 项 Medium 缺陷与接缝风险, 分布为 —— Rust 引擎: 缺键 fail-open、断路器连亏落库未置 pending、整点重试缺失、出场记录漏算资金费; Python 端: `run_daily` 无 flock、空池保护缺失、回测资金费按 8h 计算与 HL 股票 1h 不符、回撤边界不对称; Go 端: 应急面板日损未动态计算、trip shell 注入风险、untrip 越权清零连亏、deploy 非原子、diff 快照非原子、常驻池查询错误指向 `universe.db`。⚠ 该审计的原始报告文件 (`T-REVIEW-01-report.md`) **未入库** —— 由外部审计生成于宿主机, agy 2026-10-02 直接读取后修复并登记, 漏了拷入仓库; 本条目已改为自包含以消除悬空引用 (2026-10-02 omp 排查面板 ID 唯一性时发现)。
   - 修复:
