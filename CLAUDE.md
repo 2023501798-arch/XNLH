@@ -1,21 +1,21 @@
 ---
 doc_id: CON-001
-title: XNLH 平台系统架构与数据权限契约
+title: XNLH 系统架构与数据权限契约
 type: standard
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-05T00:10:00Z
+updated_utc: 2026-10-05T00:30:00Z
 supersedes: null
 related:
   - AGENTS.md
+  - GEMINI.md
   - quant/docs/SYSTEM_MANUAL.md
-  - quant/docs/STATUS.md
 ---
 
 # XNLH 系统架构与数据权限契约
 
-本文档定义 XNLH 系统的三线架构划分、数据库读写权限矩阵及核心风控参数。所有 Agent 行为规范与操作流程见 `AGENTS.md`。
+本文档定义系统的三线架构划分、生产数据库读写权限矩阵及核心风控参数。操作行为边界遵循 `AGENTS.md`，代码编写规范遵循 `GEMINI.md`。
 
 ---
 
@@ -49,7 +49,7 @@ related:
 
 ---
 
-## 三、风控参数与硬限制 (`quant-rs/bins/xnlh-real/src/config.rs`)
+## 三、现役风控参数与硬限制 (`quant-rs/bins/xnlh-real/src/config.rs`)
 
 - **单标的仓位上限**: `WEIGHT_PER_ASSET = 0.20`（单笔保证金分配为总资金 20%，2.0x 杠杆下名义敞口 40%，5 仓打满 200% 名义杠杆）。
 - **累计最大回撤熔断**: `MAX_DRAWDOWN_LIMIT = 0.10`（高位回撤 ≥10% 自动熔断停机，写入 `shadow_state` 并推 Telegram 告警）。
