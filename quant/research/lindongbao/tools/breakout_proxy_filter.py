@@ -99,6 +99,36 @@ THRESHOLDS = {
 N_WINDOW = 24             # 代理指标的滚动窗口: 24 根 1H ≈ 1 天
 MIN_HISTORY = 72          # 与 signal_builder.min_history_bars 对齐 (EMA21 预热)
 
+# ════════════════════════════════════════════════════════════════════════
+# 两套规格 (2026-10-04, DEC-20261004-01-R1)
+# ════════════════════════════════════════════════════════════════════════
+# SPEC_AGY  — agy 登记的**原始**规格 (单变量登记, 三项合取)。用户 2026-10-04 裁定:
+#             omp 早前的 O1 加了新指标 TRADE_INT 且用弱阈值, **不能否证 agy 的结论**。
+# SPEC_OMP1 — omp 早前跑的那套 (四项全票)。**保留作对照, 不作结论**。
+#
+# 已实证的归因 (omp 2026-10-04, 新鲜服务器副本, N=3653):
+#   SPEC_AGY                      保留 +0.611bp   (基线 -10.321bp)   ← 有效
+#   SPEC_OMP1 (含 TRADE_INT>=1)   保留 -24.731bp                     ← 变劣
+#   加 TRADE_INT 到 SPEC_AGY 后    保留  -1.147bp, 保留率 34.4%→4.9%   ← 归因所在
+#   TRADE_INT 单独                 保留 -14.745bp (全场最差)
+#   => TRADE_INT 是**降级实现** (alpha_os 无成交笔数列, 用 volume 变异系数顶替),
+#      它单独即负向, 并在合取里毁掉其余三项的正面效果。
+SPEC_AGY = {
+    "VOL_ZSCORE": 1.5,          # 放量确认
+    "CLOSE_POS_LONG": 0.70,     # 多: 收在振幅上 70% 以上
+    "CLOSE_POS_SHORT": 0.30,    # 空: 收在振幅下 30% 以下
+    "RANGE_EXP": 1.5,           # 振幅扩张
+}
+SPEC_OMP1 = {
+    "CLOSE_POS": 0.50,
+    "VOL_ZSCORE": 0.00,
+    "RANGE_EXP": 1.00,
+    "TRADE_INT": 1.00,          # 降级实现, 已实证负向 — 仅作对照
+}
+
+# 活跃规格 (跑哪一套由 --spec 选择; 默认 AGY, 因为 OMP1 已被实证污染)
+ACTIVE_SPEC = "AGY"
+
 # 已试变体数: 本工具上线 (2026-10-04) 前, 该数据/该假设已被以下尝试消耗过。
 #   - agy 的 5s L2 轮 (hft_ofi_alpha / scalping_audit_suite): VOL_ZSCORE p=0.0434,
 #     Bonferroni 校正后不显著 → 计入 1 次 (该指标"已被看过数据")
@@ -106,6 +136,28 @@ MIN_HISTORY = 72          # 与 signal_builder.min_history_bars 对齐 (EMA21 �
 #   - 本次为第 3 次尝试同一族假设 (成交量类代理)。
 # 报告必须把这个数如实带出, 不得因"重新预登记"就把它清零。
 PRIOR_VARIANTS = 2
+
+# ════════════════════════════════════════════════════════════════════════
+# 变体计数诚实清单 (2026-10-04 用户裁定重列, 替代上面的 PRIOR_VARIANTS)
+# ════════════════════════════════════════════════════════════════════════
+# 用户指出 omp 原报"累计 3"偏低。按真实清单重列 (见 DEC-20261004-01-R1):
+#
+#   # | 变体                                              | 归属/口径
+#  ---+---------------------------------------------------+---------------------
+#   1 | agy 特征 1 (VOL_ZSCORE, 5s L2 轮)                | p=0.0063→0.0434
+#   2 | agy 特征 2 (另两个已登记特征)                     | 详见 agy 报告
+#   3 | agy 特征 3                                        | 同上
+#   4 | agy `vol_z` 重定义一次                            | 口径变更
+#   5 | omp 本轮 1H 四指标 (OMP1, 含 TRADE_INT)          | 已实证被污染
+#   6 | omp 1m 量价比 (screen_symbols 族)                | 未显著
+#   7 | 本次 agy 规格独立复现 (SPEC_AGY)                 | 本轮
+#   8 | (若计 ATR 分位对照)                              | 混杂控制, 非预测变体
+#
+# → 预测性变体 = **7** (不计 #8, 它是控制项); 含控制项 = 8。
+# 显著性门槛: agy 的 VOL_ZSCORE p=0.0063 × 7 = 0.0441, × 8 = 0.0504
+#   → **正好卡在 0.05 临界线上**, 不得宣称"显著"。
+VARIANT_INVENTORY_PREDICTIVE = 7
+VARIANT_INVENTORY_WITH_CONTROL = 8
 
 
 # ════════════════════════════════════════════════════════════════════════
@@ -186,6 +238,39 @@ def find_entries(df: pd.DataFrame, sig_df: pd.DataFrame) -> pd.DataFrame:
 # ════════════════════════════════════════════════════════════════════════
 # 收益 (同一引擎, 与官方基线同口径)
 # ════════════════════════════════════════════════════════════════════════
+
+def spec_keep(ev: pd.DataFrame, spec: str) -> pd.Series:
+    """按规格判定保留。spec: 'AGY' | 'OMP1'"""
+    if spec == "AGY":
+        cp = np.where(ev["dir"] == 1,
+                      ev["CLOSE_POS"] >= SPEC_AGY["CLOSE_POS_LONG"],
+                      ev["CLOSE_POS"] <= SPEC_AGY["CLOSE_POS_SHORT"])
+        return ((ev["VOL_ZSCORE"] >= SPEC_AGY["VOL_ZSCORE"]) &
+                pd.Series(cp, index=ev.index) &
+                (ev["RANGE_EXP"] >= SPEC_AGY["RANGE_EXP"]))
+    # OMP1 (已实证被 TRADE_INT 污染, 仅作对照)
+    return ((ev["CLOSE_POS"] >= SPEC_OMP1["CLOSE_POS"]) &
+            (ev["VOL_ZSCORE"] >= SPEC_OMP1["VOL_ZSCORE"]) &
+            (ev["RANGE_EXP"] >= SPEC_OMP1["RANGE_EXP"]) &
+            (ev["TRADE_INT"] >= SPEC_OMP1["TRADE_INT"]))
+
+
+def _ensure_atr(d: pd.DataFrame) -> pd.DataFrame:
+    """滚动 ATR(14) 与其在 336 根 (14 天) 滚动窗内的分位。
+
+    分位只用**当日及更早**的 336 根 (rolling(336).apply 内比较), 不含未来 → 因果。
+    """
+    if "ATR_PCTILE" in d.columns:
+        return d
+    tr = pd.concat([d["high"] - d["low"],
+                    (d["high"] - d["close"].shift()).abs(),
+                    (d["low"] - d["close"].shift()).abs()], axis=1).max(axis=1)
+    d = d.copy()
+    d["_atr14"] = tr.rolling(14, min_periods=14).mean()
+    d["ATR_PCTILE"] = d["_atr14"].rolling(336, min_periods=48).apply(
+        lambda x: (x.iloc[:-1] < x.iloc[-1]).mean() if len(x) > 1 else np.nan, raw=False)
+    return d
+
 
 def trade_returns(sym: str, sig_win: pd.DataFrame, engine_params: dict) -> pd.DataFrame:
     """对单标的窗口跑 SLTPEngine, 返回逐笔 (含 entry_idx 以便与代理量对齐)。"""

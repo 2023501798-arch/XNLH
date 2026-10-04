@@ -76,3 +76,6 @@ quant/research/lindongbao/data/
 *.tmp
 *.swp
 .DS_Store
+
+# research throwaway: fresh server DB copy (local only, never commit)
+.research_tmp/
