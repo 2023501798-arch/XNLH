@@ -52,3 +52,13 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 | `sync_market_data.py` | 存量数据同步 | 受回归测试保护 |
 
 > 历史一次性及废弃脚本已归档至 `archive/scripts/`。
+
+---
+
+## 5. 新建 worktree 后补 gitignored 资产四步
+
+① `ln -sfn` 链接 `data/*.db` 与 `quant/universe/universe.db`；  
+② `trading_log.db` 若是残留实体文件，改成软链；  
+③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`；  
+④ 复跑 `python quant/scripts/code_check.py` 必须 13/13 PASS。
+
