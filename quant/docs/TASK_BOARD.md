@@ -173,6 +173,13 @@ related:
   - 测试 3 项 (`quant/tests/test_dashboard_env_isolation.py`): cwd 放含假私钥的 `.env` + 合法 `.env.dashboard` → 假私钥不进 `os.environ` 且不覆盖既有凭据; 干净 env 注入假私钥跑 `__main__` → 必须 `SystemExit` 且点名私钥变量 (`runpy` + `Flask.run` 打桩成哨兵, 区分"被拦下"与"到达 run"); 干净 env → 必须能到达 `app.run`, 护栏不误伤。
   - **生产验收**: active / `NRestarts=0` / 匿名访问 401; 交易引擎未碰 (`peak_equity=805.651642` / `kill_switch_stopped=0` / trades=20)。本地 HEAD == origin/main == `c77ff4a`。
   - 未决 (纵深防御, 独立立项): 主 `.env` 仍为 `admin:admin 0600` 且引擎与面板同为 admin 用户 → 路径穿越类漏洞在文件系统层仍可读到文件内容。**不得**把引擎提权到 root (反方向); 正确做法见 T-OPS-14。
+- [ ] `T-OPS-26` **`xnlh-ops breadth --refresh` 部分失败静默, 全宇宙 1H 数据停止更新**: `open` (2026-10-04 omp 只读核查发现; 优先级 **高** — 影响门禁判据与研究管道)
+  - 事实 (实测, 服务器 `/opt/xnlh/data/alpha_os.db`, `.backup` 副本只读): 2026-10-04 06:00 **之前**全宇宙 **101~104 只每小时**都在写; **06:00 之后只剩池内 5 只** (ARM/KIOXIA/NBIS/SKHYNIX/SNDK)。
+  - 同日 07:15 breadth cron **跑了且判定成功** (`数据截止 2026-10-04 06:00`, `B_now=57%`, `n_elig=70`, gate ON 已写 `shadow_state`) — **但 `--refresh` 只拉到 30/104 标的、累计新增 694 根**, 其余 74 只失败且**无告警、无非零退出码迹象**。
+  - 影响: ① 门禁判据的 `n_elig` 会随陈旧化缓慢退化 (本次已只有 70, 远低于文档记的 174+); ② 覆盖率 <80% 的日子本应 fail-closed 剔除, 但**部分失败不走这条路径**; ③ **研究侧向前纸面记录 (`T-RES-06`) 若依赖服务器全宇宙整点数据会静默缺数** — 已改为独立只读拉取。
+  - 范围: 核对 `xnlh-ops breadth --refresh` 的失败处理 (是否只 `continue` 不汇总); 拉到 0 根或失败比例超阈值时**显式告警 + 非零退出**; 保留上一轮成功分片不因本次部分失败被清。
+  - 验收: ① 人为注入若干标的失败 (只读/测试环境, **不得在实盘制造**) → 必须告警且退出码非零; ② 正常日不受影响; ③ `cargo test -p xnlh-ops` 全绿; ④ `code_check.py` 13/13。
+  - 注: 引擎侧整点 `FeedSync` 正常 (池内 5 只每分钟级节流, 360 根/次), 实盘交易**不受影响**; 受影响的是全宇宙行情与门禁/研究依赖。
 - [ ] `T-OBS-19` **`positions_degraded` 持续为 true 时无 Telegram 告警, 且外部平仓拦截长期生效无人感知**: `open` (2026-10-02 只读核查发现; 归 `T-OPS-24` 同批处理)
   - 事实 (已核实代码): `T-FIX-18` (`96a293f`) 修复后, **持过仓的 DEX 一旦查询失败就会一直留在 `active_dexs`** —— 这是保护性正确取舍 (防止误剔除导致误平仓/撤止损), 但副作用是该 DEX 长期故障时 `positions_degraded` 持续为 true。
   - 现状: `xnlh-real` 引擎内对此**只有 `eprintln!`** (`engine.rs:271` / `:1708` "[Reconcile] WARN: Broker positions view degraded..."), **没有任何 Telegram 推送**。全部 `send_telegram` 调用点都在 `xnlh-ops` (heartbeat), 引擎无告警通道。所以日常看 dashboard 的人不会知道, 故障可能持续数小时/数天无人发现。
