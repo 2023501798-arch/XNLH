@@ -16,6 +16,8 @@ related:
 
 所有 Agent 与自动化工具的通用执行规程。系统架构见 `CLAUDE.md`，编码与沟通见 `GEMINI.md`。
 
+> **必读指针**：动规则、做决策、接任务前，`quant/docs/DECISIONS.md` 与 `quant/docs/TASK_BOARD.md` 是必读，不是可查。
+
 ---
 
 ## 1. 运行环境与分级验证 (Verification Tiers)
