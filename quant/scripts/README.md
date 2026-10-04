@@ -113,3 +113,13 @@ related:
 已退役或一次性脚本，永久移入归档目录，不在日常开发视野内：
 - `split_databases.py`：2026-08 历史分库一次性迁移脚本；
 - `test_monday_signal_order.py`：历史周一信号顺序单次测试脚本。
+
+---
+
+## 六、新建 worktree 后补 gitignored 资产四步
+
+① `ln -sfn` 链接 `data/*.db` 与 `quant/universe/universe.db`；  
+② `trading_log.db` 若是残留实体文件，改成软链；  
+③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`；  
+④ 复跑 `python quant/scripts/code_check.py` 必须 13/13 PASS。
+
