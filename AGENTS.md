@@ -5,7 +5,7 @@ type: standard
 status: active
 owner: quant-team
 created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-05T00:45:00Z
+updated_utc: 2026-10-05T00:55:00Z
 supersedes: null
 related:
   - CLAUDE.md
@@ -33,10 +33,20 @@ related:
 
 ---
 
-## 2. 行为边界护栏 (Operational Guardrails)
+## 2. 仓库整洁与工作区纪律 (Repository Hygiene)
+
+1. **临时排查唯一定点**：所有排查、探针、实验、一次性脚本**唯一定点存放在 `scratch/`**。严禁在根目录或业务目录（`quant/`、`quant-rs/`）随地创建（如 `_tmp_*.py`、`test_*.sh` 等）。
+2. **临时脚本随用随清**：`scratch/` 内的脚本生命周期仅限当次排查，得出结论后立即删除，严禁堆积遗留。
+3. **工作树零污染不变量**：任何任务收工或提交前，工作树必须保持纯净。`git status -s` 严禁出现未跟踪的死文件或垃圾产物。
+4. **废弃死代码即时归档**：历史探索产物、单日过程报告必须移入 `archive/` 或依托 Git 历史回溯，严禁在活跃业务目录堆积死代码与失效文档。
+5. **Worktree 生命周期管理**：并行工作使用的独立 worktree，在分支合入或任务完结后必须立即注销并物理删除（如 `git worktree remove`），严禁遗留僵尸工作树。
+
+---
+
+## 3. 行为边界护栏 (Operational Guardrails)
 
 ### Always (必须做到)
-1. **统一临时目录**：所有排查、实验、一次性脚本**唯一定点存放在 `scratch/`**，用完即删。
+1. **遵守整洁纪律**：排查一律进 `scratch/`，收工保持工作树干净。
 2. **工作树隔离**：并行工作必须使用独立 `git worktree`，严禁共用主工作树。
 3. **显式分支基点**：分支一律基于最新远程主干创建：
    ```bash
@@ -52,13 +62,13 @@ related:
 
 ### Never (绝对禁止)
 1. 严禁直接推送到 `main` 分支。
-2. 严禁在项目根目录或业务目录（`quant/`、`quant-rs/` 等）下随地创建临时文件（如 `_tmp_*.py`）。
+2. 严禁在项目根目录或业务目录下随地创建临时排查文件。
 3. 严禁绕过 WSL 直接在 Windows PowerShell/CMD 运行项目 Python/Shell 脚本。
 4. 严禁未经授权连接生产执行任何写操作或自行回滚。
 
 ---
 
-## 3. 生产运维与服务核查规范
+## 4. 生产运维与服务核查规范
 
 1. **查验服务状态 (WSL 侧)**：
    ```bash
@@ -74,7 +84,7 @@ related:
 
 ---
 
-## 4. 系统量化不变量
+## 5. 系统量化不变量
 
 1. **时区唯一性**：全系统时间戳必须且仅能为 **UTC** (`YYYY-MM-DD HH:MM:SS`)。
 2. **信号物理同源**：实盘与回测共用同一信号函数 `build_breakout_opening_signal`。
