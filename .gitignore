@@ -57,14 +57,11 @@ target/
 # Generated HTML deliverable packages
 llm-trading-phase01-review/
 
-# Temp
-_tmp_*
-_*.py
-!quant/scripts/_server_*.py
-!__init__.py
-deep_analysis_output.txt
-quant/scratch/
+# Temp (all temporary scripts MUST go to scratch/)
 scratch/
+quant/scratch/
+archive/legacy_options/archive/_explore_db.py
+deep_analysis_output.txt
 .qoder/
 
 .workbuddy-ai/
