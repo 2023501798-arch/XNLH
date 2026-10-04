@@ -1,18 +1,3 @@
----
-doc_id: STA-001
-title: XNLH 生产基线现行状态快照
-type: status
-status: active
-owner: quant-team
-created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-09-29T20:08:39Z
-supersedes: REP-008
-related:
-  - CLAUDE.md
-  - quant/docs/TASK_BOARD.md
-  - quant/docs/DECISIONS.md
----
-
 # Production Status
 
 ## 费率口径基准

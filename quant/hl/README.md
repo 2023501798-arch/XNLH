@@ -1,21 +1,7 @@
----
-doc_id: MOD-008
-title: Hyperliquid 去中心化 L1 子系统架构手册
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-06T00:00:00Z
-updated_utc: 2026-09-11T06:42:00Z
-supersedes: null
-related:
-  - quant/README.md
-  - quant/docs/SYSTEM_MANUAL.md
----
-
 # Hyperliquid 去中心化 L1 量化交易子系统架构手册
 
 > **最后核验**: 2026-09-11 (code_check 7/7 PASS, audit_hl_liquidity 5/5 PASS)  
-> **割接状态**: 2026-09-12 已完成币安→HL 主网割接（SOP 底稿见 git 历史）；现行运维见 `quant/docs/SYSTEM_MANUAL.md`。
+> **割接状态**: 2026-09-12 已完成币安→HL 主网割接（SOP 底稿见 git 历史）；现行运维见 `quant-go/README.md` (`xnlh-ctl`) 与 `CLAUDE.md`。
 
 ---
 
@@ -71,7 +57,7 @@ quant/hl/
 
 ### Phase 3: 生产割接上线 `[DONE - 2026-09-12 割接完毕]`
 - **目标**: 将交易主引擎切换至 Hyperliquid。
-- **割接记录**: 2026-09-12 美股休市期间完成 20 分钟关停、备份归档、初始化与主网启动（割接 SOP 底稿见 git 历史）。现行运维见 `quant/docs/SYSTEM_MANUAL.md`。
+- **割接记录**: 2026-09-12 美股休市期间完成 20 分钟关停、备份归档、初始化与主网启动（割接 SOP 底稿见 git 历史）。现行运维见 `quant-go/README.md` (`xnlh-ctl`) 与 `CLAUDE.md`。
 
 ---
 

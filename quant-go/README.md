@@ -1,22 +1,8 @@
----
-doc_id: MOD-013
-title: Go 外测机动运维与统一管控工具集
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-23T08:00:00Z
-updated_utc: 2026-09-24T14:20:00Z
-supersedes: null
-related:
-  - quant/docs/GO_OPS_CONTRACT.md
-  - quant/docs/INDEX.md
----
-
 # Go 外测机动运维与统一管控工具集 (`quant-go`)
 
 > **模块定位**: XNLH 平台三线架构中的外测运维与交互管控层（Ops & Control Tier）  
 > **核心产物**: `bin/xnlh-ctl`（单静态二进制，冷启动 < 5ms，零私钥，自适应网络代理）  
-> **设计契约**: 严格遵循 [GO_OPS_CONTRACT.md](../quant/docs/GO_OPS_CONTRACT.md)
+> **设计契约**: 遵循 `CLAUDE.md` 生产数据库单一事实源与全局只读安全红线（生产库强制 `mode=ro`）
 
 ---
 

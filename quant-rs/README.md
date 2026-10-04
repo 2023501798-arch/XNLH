@@ -1,24 +1,9 @@
----
-doc_id: MOD-010
-title: Rust 生产核心 — 实盘引擎、运维工具链与高性能计算层
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-02T00:00:00Z
-updated_utc: 2026-09-20T16:20:00Z
-supersedes: null
-related:
-  - quant/README.md
-  - quant/docs/RUST_ENGINE_CONTRACT.md
-  - quant/docs/STATUS.md
----
-
 # quant-rs — Rust 生产核心（实盘引擎 · 运维工具链 · 高性能计算层）
 
 > **定位 (2026-09-20)**: XNLH 的**生产执行核心** —— 实盘交易引擎 (`xnlh-real`) 与运维工具链 (`xnlh-ops`)
 > 均以编译二进制常驻云端；Python 侧退居选股、面板与研究。工作区共 **18,338 行 / 6 个二进制 / 7 个 crate / 89 项单测**。
-> **核心铁律**: 回测/研究侧 crate 必须与 Python 蓝本**逐笔同源**（`compare_rust_py.py` / `compare_rolling_rust_py.py` 门禁）；
-> 实盘侧 crate 服从 `quant/docs/RUST_ENGINE_CONTRACT.md` 的强类型契约（`rust_contract_audit.py` 自动审计）。
+> **核心铁律**: 回测/研究侧 crate 必须与 Python 蓝本**逐笔同源**（`compare_rust_py.py` 门禁）；
+> 实盘侧 crate 服从 `CLAUDE.md §2 生产数据库读写矩阵` 与强类型契约（`rust_contract_audit.py` 自动审计）。
 
 ---
 
@@ -84,13 +69,13 @@ related:
 
 ```bash
 # 双引擎逐笔同源（Python vs Rust 全量历史）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rust_py.py"
-# 滚动选股/回测双端逐期对账（含同源前置校验）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rolling_rust_py.py"
-# 实盘 vs 回测逐笔对账（需本地 K 线库新鲜）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_trades.py --limit 15"
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/compare_rust_py.py"
+
+# 实盘 vs 回测逐笔对账 (Go 极速工具)
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && quant-go/bin/xnlh-ctl trades --limit 15"
+
 # 契约审计（实盘域强类型契约）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/rust_contract_audit.py"
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/rust_contract_audit.py"
 ```
 
 ---
@@ -99,12 +84,10 @@ wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/rust_contr
 
 ```bash
 # 全量单测 (89 项)
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH/quant-rs bash -l -c "cargo test --workspace"
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH/quant-rs && cargo test --workspace"
 
 # 发布版二进制（xnlh-real / xnlh-ops / 回测 CLI / PyO3）
-wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH/quant-rs bash -l -c "cargo build --release"
-
-# PyO3 桥更新后需手动安装到 venv（见 quant/core/rust_accel.py 说明）
+wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH/quant-rs && cargo build --release"
 ```
 
 > 部署：实盘二进制走 `python quant/scripts/deploy_rust_binary.py`（脏树拒绝 + 部署前强制重建）；

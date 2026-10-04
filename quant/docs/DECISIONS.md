@@ -1,17 +1,3 @@
----
-doc_id: DEC-001
-title: XNLH 架构决策集中记录台账 (ADR)
-type: decision
-status: active
-owner: quant-team
-created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-29T20:08:39Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - quant/docs/STATUS.md
----
-
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
@@ -125,7 +111,7 @@ related:
 - **验证**: cargo test --workspace 142 passed / 0 failed; cargo clippy --workspace
   --all-targets -D warnings 0 error; cargo fmt 0 diff; pytest 248 passed (基线不变);
   code_check 13/13 PASS; 实库日报演练 51KB 渲染正常。完整证据见
-  [ROTATE_TAKEOVER_PARITY_20260929.md](ROTATE_TAKEOVER_PARITY_20260929.md)。
+  [ROTATE_TAKEOVER_PARITY_20260929.md](../../archive/docs/ROTATE_TAKEOVER_PARITY_20260929.md)。
 - **未决**: 本轮改动**未提交未部署**; cron 切换 (T-OPS-06) 须待 T-OPS-07 状态机移植
   完成后重新对账, 并由用户逐次批准部署。
 
@@ -419,7 +405,7 @@ related:
 
 - **决策时间**: 2026-10-03 (回退代码由 agy 于 10-02 提交, 用户 10-03 批准合入与部署)
 - **背景**:
-  1. **冗余安全网**: `bda1524` (omp, T-DOC-06 栈) 在 `ensure_exchange_sls` 外层加了"按 cloid 撤旧单失败后再调一次 `cancel_other_sl_orders`"的兜底。但 `arm_exchange_sl` 成功路径**内部**（[engine.rs:1538](../../../quant-rs/bins/xnlh-real/src/engine.rs) `place_order` 的 `Ok(_)` 分支）本就调用 `cancel_other_sl_orders(sym, &cloid_hex)` 按交易所实况清理该标的其它保护性触发单 — 外层那次是重复劳动。
+  1. **冗余安全网**: `bda1524` (omp, T-DOC-06 栈) 在 `ensure_exchange_sls` 外层加了"按 cloid 撤旧单失败后再调一次 `cancel_other_sl_orders`"的兜底。但 `arm_exchange_sl` 成功路径**内部**（[engine.rs:1538](../../quant-rs/bins/xnlh-real/src/engine.rs) `place_order` 的 `Ok(_)` 分支）本就调用 `cancel_other_sl_orders(sym, &cloid_hex)` 按交易所实况清理该标的其它保护性触发单 — 外层那次是重复劳动。
   2. **更隐蔽的缺陷**: 外层兜底从 `shadow_state` 重读 `k_sl_cloid` 作 `keep_hex`。若"挂新成功 + 写 shadow 静默失败 + 撤旧单也失败"三者同时发生, 读到的是**旧** cloid → 保留旧单、撤掉新单。此即 omp 自报的 `T-FIX-26`。虽最坏结果只是档位未升级 (仍只剩一张 reduce-only 止损单, 不会反向开仓), 但方向与 `arm_exchange_sl` 内部清理相反。
 - **决策**: `revert` 掉 `bda1524` 的 175 行 (兜底逻辑 + `ArmOkCancelFailBroker` 测试), **不动 T-FIX-19 本体** (`2edd00e` 的 `armed_ok` 守卫 — 仅在新单挂成功后才撤旧单, 保留)。比"改对"更省事: 内部清理已覆盖全部常规路径, 外层网只有成本没有收益。
 - **影响**: `quant-rs/bins/xnlh-real/src/engine.rs` **−175 行**。合入 `31bec9b` (merge of `481895b`)。

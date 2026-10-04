@@ -1,16 +1,3 @@
----
-doc_id: MOD-007
-title: 数据管理与时序存储子系统
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-21T18:10:00Z
-supersedes: null
-related:
-  - quant/README.md
----
-
 # quant/data/ — 数据管理与时序存储子系统
 
 > **核心铁律**: 任何新模块严禁手写 `INSERT INTO ohlcv_*` 或裸 SQL 乱序直查，必须统一经由 `market_store.py` 读写。
@@ -88,9 +75,8 @@ related:
 ## 🧪 三、沙盒研究数据血缘 (`quant/research/lindongbao/data/`)
 
 | 目录 / 文件 | 体积 | 上游来源 | 抓取器 / 生成脚本 | 状态与纪律 |
-|:---|:---:|:---|:---|:---|
-| **`raw10y/`** | 7.3 MB | ⭐ Yahoo Finance (`chart API` + `period1/period2` 10年窗口 + `adjclose` 复权) | `quant/research/lindongbao/sleeve_universe_fetch.py --recent 10` | **现役研究数据**：包含 24 只核心美股/ETF 10 年真实复权日线。 |
-| **`hl_universe_spot_10y.csv`** | 7.4 MB | 同上（全量合并版） | `quant/research/lindongbao/sleeve_universe_fetch.py` | 现役研究数据汇总。 |
+| **`raw10y/`** | 7.3 MB | ⭐ Yahoo Finance (`chart API` + `period1/period2` 10年窗口 + `adjclose` 复权) | Yahoo Finance API 离线归档 | **现役研究数据**：包含 24 只核心美股/ETF 10 年真实复权日线。 |
+| **`hl_universe_spot_10y.csv`** | 7.4 MB | 同上（全量合并版） | 历史生成汇总 | 现役研究数据汇总。 |
 | **`_deprecated/`** | 2.2 MB | ⚠️ Yahoo `range=max`（未复权 + 静默降采样） | 早期旧脚本 | 🔴 **已作废**：未复权导致拆股/分红失真，且静默降采样，**结论一律作废不得引用**。 |
 
 ---

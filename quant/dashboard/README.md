@@ -1,16 +1,3 @@
----
-doc_id: MOD-006
-title: 实时作战监控面板 (terminal_v6)
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-11T06:30:00Z
-supersedes: null
-related:
-  - quant/README.md
----
-
 # XNLH Web Dashboard (terminal_v6)
 
 > 当前版本: **V6.4** (`templates/terminal_v6.html`)  
