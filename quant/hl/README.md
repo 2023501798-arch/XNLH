@@ -1,17 +1,3 @@
----
-doc_id: MOD-008
-title: Hyperliquid 去中心化 L1 子系统架构手册
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-06T00:00:00Z
-updated_utc: 2026-09-11T06:42:00Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - quant-go/README.md
----
-
 # Hyperliquid 去中心化 L1 量化交易子系统架构手册
 
 > **最后核验**: 2026-09-11 (code_check 7/7 PASS, audit_hl_liquidity 5/5 PASS)  

@@ -1,17 +1,3 @@
----
-doc_id: MOD-013
-title: Go 外测机动运维与统一管控工具集
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-23T08:00:00Z
-updated_utc: 2026-09-24T14:20:00Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - quant/docs/STATUS.md
----
-
 # Go 外测机动运维与统一管控工具集 (`quant-go`)
 
 > **模块定位**: XNLH 平台三线架构中的外测运维与交互管控层（Ops & Control Tier）  

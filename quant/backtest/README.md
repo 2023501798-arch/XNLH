@@ -1,16 +1,3 @@
----
-doc_id: MOD-005
-title: 高保真永续合约回测引擎与对账体系
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-11T06:30:00Z
-supersedes: null
-related:
-  - quant/README.md
----
-
 # quant/backtest/ — 高保真永续合约回测引擎
 
 > **版本定位**: 永续合约高保真仿真回测引擎，负责策略与因子的历史推演、无前视走步检验、滑点与动态费率核算及同源对账。  

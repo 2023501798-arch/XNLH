@@ -1,17 +1,3 @@
----
-doc_id: MOD-014
-title: XNLH 脚本职责与状态矩阵
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-24T04:30:00Z
-updated_utc: 2026-10-05T01:30:00Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - AGENTS.md
----
-
 # 脚本职责与状态矩阵 (`quant/scripts/`)
 
 运维主命令已全面收拢至 Go 二进制 (`quant-go/bin/xnlh-ctl`)。

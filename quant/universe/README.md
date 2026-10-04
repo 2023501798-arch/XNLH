@@ -1,16 +1,3 @@
----
-doc_id: MOD-004
-title: 策略—资产适配选股与自适应池轮换
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-11T06:38:00Z
-supersedes: null
-related:
-  - quant/README.md
----
-
 # Universe Engine — 策略—资产适配选股与自适应池轮换
 
 > V3.2 | 2026-09-11 | 策略—资产历史适配度模型定位明确 + 选股插件化解耦架构立项 (T-19) + ER(24) 只读特征入库；官方唯一基线 +9.07%  

@@ -1,17 +1,3 @@
----
-doc_id: DEC-001
-title: XNLH 架构决策集中记录台账 (ADR)
-type: decision
-status: active
-owner: quant-team
-created_utc: 2026-08-16T00:00:00Z
-updated_utc: 2026-09-29T20:08:39Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - quant/docs/STATUS.md
----
-
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"

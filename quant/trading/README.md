@@ -1,17 +1,3 @@
----
-doc_id: MOD-002
-title: 交易域模块 — 冻结基准 (Python) 与选股/面板在役依赖
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-21T04:40:00Z
-supersedes: null
-related:
-  - quant/README.md
-  - quant-rs/README.md
----
-
 # quant/trading/ — 交易域模块：冻结基准与在役依赖
 
 > **现状（2026-09-21）**：生产实盘执行已由纯 Rust 引擎承担 —— `quant-rs` 的 `xnlh-real`

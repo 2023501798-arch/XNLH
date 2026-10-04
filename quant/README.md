@@ -1,16 +1,3 @@
----
-doc_id: MOD-001
-title: quant 顶层模块与子系统导航
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-21T04:45:00Z
-supersedes: null
-related:
-  - CLAUDE.md
----
-
 # XNLH — 模块化量化交易与投研平台 (Quantitative Trading Platform)
 
 > **版本定位**: 企业级模块化量化交易系统 —— **生产执行核心 = 纯 Rust**（`quant-rs/`），

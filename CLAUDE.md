@@ -1,17 +1,3 @@
----
-doc_id: CON-001
-title: XNLH 系统架构与任务映射契约
-type: standard
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-05T00:45:00Z
-supersedes: null
-related:
-  - AGENTS.md
-  - GEMINI.md
----
-
 # CLAUDE.md
 
 XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离线投研与周二选股、Go 运维工具。

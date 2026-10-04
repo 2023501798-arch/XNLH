@@ -1,17 +1,3 @@
----
-doc_id: MOD-010
-title: Rust 生产核心 — 实盘引擎、运维工具链与高性能计算层
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-02T00:00:00Z
-updated_utc: 2026-09-20T16:20:00Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - quant/docs/STATUS.md
----
-
 # quant-rs — Rust 生产核心（实盘引擎 · 运维工具链 · 高性能计算层）
 
 > **定位 (2026-09-20)**: XNLH 的**生产执行核心** —— 实盘交易引擎 (`xnlh-real`) 与运维工具链 (`xnlh-ops`)

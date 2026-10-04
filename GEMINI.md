@@ -1,16 +1,3 @@
----
-doc_id: CON-003
-title: XNLH 协作与编码规范
-type: standard
-status: active
-owner: quant-team
-created_utc: 2026-09-11T06:46:00Z
-updated_utc: 2026-10-05T00:30:00Z
-supersedes: null
-related:
-  - AGENTS.md
----
-
 # GEMINI.md
 
 本文件定义与用户的沟通交互约束及工程代码编写规范。

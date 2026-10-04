@@ -1,17 +1,3 @@
----
-doc_id: TSK-001
-title: XNLH 项目任务总看板与模型交接港
-type: task
-status: active
-owner: quant-team
-created_utc: 2026-09-08T00:00:00Z
-updated_utc: 2026-09-29T20:08:39Z
-supersedes: REP-002
-related:
-  - quant/docs/STATUS.md
-  - archive/docs/RUNBOOK_SHORT_ROLLOUT.md
----
-
 # XNLH 项目任务总看板与模型交接港 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  

@@ -1,16 +1,3 @@
----
-doc_id: MOD-003
-title: 即插即用量化因子开发指南
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-07T00:00:00Z
-updated_utc: 2026-09-11T06:42:00Z
-supersedes: null
-related:
-  - quant/trading/README.md
----
-
 # XNLH 即插即用量化因子开发指南 (Pluggable Factor Guide)
 
 > **最后核验**: 2026-09-21

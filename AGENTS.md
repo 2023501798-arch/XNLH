@@ -1,17 +1,3 @@
----
-doc_id: CON-002
-title: XNLH Agent 操作规程与行为契约
-type: standard
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-10-05T00:55:00Z
-supersedes: null
-related:
-  - CLAUDE.md
-  - GEMINI.md
----
-
 # AGENTS.md
 
 所有 Agent 与自动化工具的通用执行规程。系统架构见 `CLAUDE.md`，编码与沟通见 `GEMINI.md`。

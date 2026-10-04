@@ -1,16 +1,3 @@
----
-doc_id: MOD-007
-title: 数据管理与时序存储子系统
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-08-20T00:00:00Z
-updated_utc: 2026-09-21T18:10:00Z
-supersedes: null
-related:
-  - quant/README.md
----
-
 # quant/data/ — 数据管理与时序存储子系统
 
 > **核心铁律**: 任何新模块严禁手写 `INSERT INTO ohlcv_*` 或裸 SQL 乱序直查，必须统一经由 `market_store.py` 读写。

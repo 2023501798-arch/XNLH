@@ -1,17 +1,3 @@
----
-doc_id: MOD-015
-title: XNLH 量化投研模块说明
-type: module
-status: active
-owner: quant-team
-created_utc: 2026-09-14T00:00:00Z
-updated_utc: 2026-10-05T01:30:00Z
-supersedes: null
-related:
-  - quant/docs/DECISIONS.md
-  - quant/research/REGISTRY.md
----
-
 # 量化投研模块 (`quant/research/`)
 
 负责离线因子挖掘、IC 分析与市场状态画像。
