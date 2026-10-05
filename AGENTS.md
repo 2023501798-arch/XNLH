@@ -48,12 +48,12 @@
 4. **提交附带动机**：Commit 信息必须为 `<type>(<scope>): <做了什么> — <为什么>`。
 5. **推送写全目标**：`git push origin HEAD:refs/heads/<分支>`，禁止裸 `git push`（裸 push 会把当前所在的本地分支推上去，包括本地 `main`）。
 6. **每天收工前推送自己的分支**；开工与收工当天更新 `TASK_BOARD.md` 状态，状态不口头传递。
-7. **开工先自认身份**：声明自己的 harness 代号（`agy` / `codex` / `dsh` / `omp` / `mimo` / `muse`，新 Agent 用全小写英文），分支名和 `TASK_BOARD.md` 记录都用它。
+7. **开工先自认身份**：声明自己的代号（全小写英文），分支名和 `TASK_BOARD.md` 记录都用它。
 
 ### Ask First (必须经用户明确批准)
 1. **主干合入**：任何分支合入 `main` **必须由用户显式批准**，严禁 Agent 自审自合入，纯文档也一样。合入请求一条消息说清：分支名、`git diff --stat origin/main..<分支>`、门禁结果。多个分支攒批，每天最多问一次，用户回“合”才合。
 2. **生产服务器操作**：生产环境默认只读。只读取证（`systemctl status`、`journalctl`、`tail` 日志、读代码）不用问；读**生产数据库**须单独取得同意，且只用 `.backup` 副本、不直连主库。往服务器放脚本也算写入。任何生产写入（部署、修改配置/crontab、重启服务、回滚、凭据读写、`sudo`），必须在当次会话逐条说明内容并取得用户明确授权。
-3. **部署与回滚**：**只有 `omp` 拥有生产部署与回滚权**，其他 harness 不得在服务器上写入。替换生产二进制之前，向用户报备：来源 commit SHA、`git diff <commit>` 为空的证明、二进制 sha256、**前基线**（`peak_equity` / kill switch / `consecutive_losses` / capital / equity 节拍与最新时间戳 / gate 状态 / 当前运行 sha256）、回滚命令，**转 Claude 确认**，收到用户“执行”后方可操作。
+3. **部署与回滚**：生产部署与回滚必须当次会话逐条取得用户明确授权，未经授权不得在服务器上写入。替换生产二进制之前，向用户报备：来源 commit SHA、`git diff <commit>` 为空的证明、二进制 sha256、**前基线**（`peak_equity` / kill switch / `consecutive_losses` / capital / equity 节拍与最新时间戳 / gate 状态 / 当前运行 sha256）、回滚命令，收到用户“执行”后方可操作。
 4. **核心风控修改**：修改风控路径（`config.rs`、`breaker.rs`、`engine.rs`、`gate.rs`、`hl-client`、下单与仓位路径），合入前必须单独取得用户确认。
 5. **规则文件**：`AGENTS.md` / `CLAUDE.md` / `GEMINI.md` / `README.md` 的任何改动（含精简、合并），单独把 diff 给用户看，等“合”。diff 中删除或弱化“必须 / 须 / 禁止 / 不得 / 需用户确认”，或新增“免 / 可直接 / 无需 / 可攒批”的，一律按放宽权限处理，不攒批（见 `DEC-20261003-02`）。
 6. **目录搬迁与重构**：目录级搬迁、模块拆分、import 路径重写（会被生产进程加载），先出计划（含 import 闭包重算）并取得确认。
