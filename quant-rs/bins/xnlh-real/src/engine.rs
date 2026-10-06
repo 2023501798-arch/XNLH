@@ -492,8 +492,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
+        // T-OBS-23: 不带前导 \n — 它会让 ts_println! 的时间戳落在空行之后,
+        // 该行自身没有前缀 (实测 42 行里有 1 行如此)。分隔空行由日志消费者
+        // 或 grep -c 负责, 不该由内容行自带。
         ts_println!(
-            "\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===",
+            "[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===",
             now_str
         );
 

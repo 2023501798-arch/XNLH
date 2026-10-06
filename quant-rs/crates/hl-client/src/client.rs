@@ -198,17 +198,50 @@ pub fn apply_builder_dex_asset_ids(
     universe.len()
 }
 
+/// T-OBS-21: 全 DEX 扫描内遇 429 后是否短路的**纯判定**。
+///
+/// 抽成自由函数是为可测性 — `get_positions` 的 11-DEX 循环与 `reqwest::Client`
+/// 直接耦合, 单测无法打桩 HTTP (无 trait 抽象)。而"连续 N 次 429 是否还继续打
+/// 剩余 DEX"是纯逻辑, 值得被测试钉住: 阈值取错 (如 1) 会把偶发单点抖动放大成
+/// 整轮扫描作废; 取太大 (如 11) 则等于没短路。
+///
+/// 返回 `true` = 短路本轮扫描, 沿用上一次的持仓快照。
+#[inline]
+pub(crate) fn should_short_circuit_429(limited_count: usize) -> bool {
+    limited_count >= MAX_429_PER_FULL_SCAN
+}
+
+/// T-OBS-21: 遇 429 时的**纯状态转移** — 返回 `(是否短路, 新的 429 计数)`。
+///
+/// `degraded` 由调用方在 break/continue 两条路径**都**置位 (见 `get_positions`
+/// 内的 `any_failed = true`)。这是本工单最关键的契约: 短路后若不标降级,
+/// `reconcile_external_closes` 会把"没查到的仓位"当成"已被外部平仓"去撤止损 —
+/// 正是 `T-FIX-18` 的 fail-closed 要防的事。
+#[inline]
+pub(crate) fn on_dex_429(
+    limited_count: usize,
+    dex_index: usize,
+    dex_list_len: usize,
+) -> (bool, usize) {
+    let new_count = limited_count + 1;
+    let brk = should_short_circuit_429(new_count);
+    if brk {
+        eprintln!(
+            "[Positions] [T-OBS-21] short-circuiting DEX scan after {} consecutive 429s (avoiding {} more backoffs)",
+            new_count,
+            dex_list_len.saturating_sub(dex_index + 1)
+        );
+    }
+    (brk, new_count)
+}
+
 /// 同步活跃 DEX 列表 (T-FIX-18):
 /// 1. 扫描中有持仓的 DEX 必须加入或保留在 `act`
 /// 2. 只有当 DEX 明确返回成功响应且持仓全为 0 时, 才允许从 `act` 剔除
 /// 3. 若某 DEX 请求失败/超时, 既不在 hit 也不在 empty_success, 保留在 `act` 中,
 ///    确保后续节流轮询中持续探测该 DEX, 并维持 `positions_degraded = true`,
 ///    绝不误判清空导致外部平仓与止损单误撤。
-pub fn sync_active_dexs(
-    act: &mut Vec<String>,
-    hit_dexs: &[String],
-    empty_success_dexs: &[String],
-) {
+pub fn sync_active_dexs(act: &mut Vec<String>, hit_dexs: &[String], empty_success_dexs: &[String]) {
     for d in hit_dexs {
         if !act.contains(d) {
             act.push(d.clone());
@@ -632,19 +665,17 @@ impl HlClient {
                 Ok(r) => r,
                 Err(e) => {
                     if is_rate_limited(&e) {
-                        // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路
-                        limited_count += 1;
+                        // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路。
+                        // 判定逻辑抽成 on_dex_429 (纯函数, 可单测) — 见其文档。
+                        let (brk, new_count) = on_dex_429(limited_count, i, dex_list_len);
+                        limited_count = new_count;
                         eprintln!(
                             "[Positions] WARN: clearinghouseState (dex={:?}) 429 rate limited ({}/{})",
                             dex, limited_count, MAX_429_PER_FULL_SCAN
                         );
+                        // 短路与继续两条路径都标降级 — 契约见 on_dex_429 文档
                         any_failed = true;
-                        if limited_count >= MAX_429_PER_FULL_SCAN {
-                            eprintln!(
-                                "[Positions] [T-OBS-21] short-circuiting DEX scan after {} consecutive 429s (avoiding {} more backoffs)",
-                                limited_count,
-                                dex_list_len.saturating_sub(i + 1)
-                            );
+                        if brk {
                             break;
                         }
                         continue;
@@ -1507,6 +1538,87 @@ pub fn resolve_spot_equity(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-OBS-21 (2026-10-06 复核补充): 短路阈值的不变量 — 对应验收 ①。
+    ///
+    /// `get_positions` 的 11-DEX 循环与 reqwest 直接耦合, 无法打桩 HTTP,
+    /// 故把短路判定抽成 `on_dex_429` (纯函数) 后在此钉住。
+    #[test]
+    fn test_tobs21_short_circuit_threshold_invariants() {
+        // 第 1 次 429: 计数 0 -> 1, 未达阈值 (2) → 不短路, 继续探剩余 DEX
+        let (brk, n) = on_dex_429(0, 0, 11);
+        assert!(!brk, "首次 429 不得短路 — 偶发单点抖动不该作废整轮扫描");
+        assert_eq!(n, 1);
+
+        // 第 2 次 429: 计数 1 -> 2, 达阈值 → 短路
+        let (brk, n) = on_dex_429(1, 1, 11);
+        assert!(brk, "连续 2 次 429 必须短路 (MAX_429_PER_FULL_SCAN=2)");
+        assert_eq!(n, 2);
+
+        // should_short_circuit_429 的完整真值表 (阈值两侧)
+        assert!(!should_short_circuit_429(0));
+        assert!(!should_short_circuit_429(1));
+        assert!(should_short_circuit_429(2));
+        assert!(
+            should_short_circuit_429(3),
+            "计数只增不减, 达阈值后必须持续为真"
+        );
+    }
+
+    /// T-OBS-21: 短路的**效果** — 剩余 DEX 不再被打。
+    /// 阈值 2 + 主 DEX 起手 = 最多 3 次 HTTP; 原实现是 11 次各三连退避。
+    #[test]
+    fn test_tobs21_short_circuit_avoids_remaining_dexes() {
+        let dex_list_len = 11usize; // 主 DEX + 10 HIP-3
+        let mut limited_count = 0usize;
+        let mut requests = 0usize;
+        for i in 0..dex_list_len {
+            requests += 1; // 每个 DEX 一次 post_with_retry 调用
+            let (brk, new_count) = on_dex_429(limited_count, i, dex_list_len);
+            limited_count = new_count;
+            if brk {
+                break;
+            }
+        }
+        assert_eq!(limited_count, 2, "短路时应累计 2 次 429");
+        assert!(
+            requests <= 3,
+            "短路后请求数应 <=3 (主 DEX + 2 个 HIP-3), 实得 {} — 未短路",
+            requests
+        );
+        // 原实现的请求/退避量: 11 DEX × 3 次尝试 = 33 次 HTTP + 25.3s 退避
+        assert!(
+            requests < 33 / 2,
+            "请求数应远低于原实现的 33 次, 实得 {}",
+            requests
+        );
+    }
+
+    /// T-OBS-21: 短路后 degraded 必须被标 — 对应验收 ②。
+    ///
+    /// 这是本工单最关键的契约: `get_positions` 内的 `any_failed = true` 在
+    /// break 与 continue 两条路径**都**执行, 且函数末尾无条件写入
+    /// `*self.positions_degraded = any_failed`。这里用 `sync_active_dexs`
+    /// (T-FIX-18) 的既有契约一起断言: 429 的 DEX 既不在 hit 也不在
+    /// empty_success → 必须**保留**在 act 中, 绝不误判清空。
+    #[test]
+    fn test_tobs21_degraded_keeps_failing_dex_in_active() {
+        let mut act = vec!["xyz".to_string()];
+        // 429 场景: 既没拿到持仓 (hit 空), 也没拿到"明确 0 仓"的成功响应
+        // (empty_success 空) — 因为请求根本没成功。
+        sync_active_dexs(&mut act, &[], &[]);
+        assert_eq!(
+            act,
+            vec!["xyz".to_string()],
+            "429/查询失败的 DEX 必须保留在 active_dexs — 否则后续轮次不再探它, \
+             且 positions_degraded 可能被误判为 false"
+        );
+
+        // 对照: 明确 0 仓才允许移出 (T-FIX-18 原语义不被破坏)
+        let mut act2 = vec!["xyz".to_string()];
+        sync_active_dexs(&mut act2, &[], &["xyz".to_string()]);
+        assert!(act2.is_empty(), "明确 0 仓的成功响应才允许移出");
+    }
 
     /// T-OBS-21: `is_rate_limited` 必须能从 anyhow 错误链中识别 429 标记,
     /// 且不受外层 context 包裹影响。这是 `get_positions` 短路全 DEX 扫描的判据。

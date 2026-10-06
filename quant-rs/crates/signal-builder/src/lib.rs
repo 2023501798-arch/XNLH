@@ -916,10 +916,19 @@ mod tests {
         assert_eq!(res.signals[1], 0, "上影线过大的假突破必须被拒绝");
     }
 
-    /// 契约: `build_breakout_opening_signal` **不内部排序** — 调用方必须先调
-    /// `dedup_bars_keep_last` (它才负责排序 + 去重)。乱序直接喂入会按原顺序处理,
-    /// 首根被当作开盘 bar, 结果不可信。
-    /// 这条边界必须钉住: 上游 (引擎/回测) 若忘记先 dedup, 信号会静默错乱。
+    /// ⚠ 契约分叉记录 (2026-10-06 复核, 由 dsh 要求核对 Python 侧时发现):
+    /// Rust 侧 `build_breakout_opening_signal` **不内部排序/去重**, 调用方须先
+    /// 调 `dedup_bars_keep_last`; 而 Python 侧 `signal_builder.py:124-128`
+    /// **内部就做了** `sort_values('ts')` + `duplicated(keep='last')`。
+    ///
+    /// 即两端**并不同源** — 违反 `AGENTS.md` 铁律 2。已立项 `T-OPS-29`。
+    /// 本测试的职责是把 Rust 侧现状钉住 (修 Rust 对齐 Python 时, 这里会失败,
+    /// 从而提醒同步 review 调用方), 而不是宣称现状正确。
+    ///
+    /// 注意: 我最初的判断"Python 同源实现很可能是同样契约"是**错的** —
+    /// 实测 Python 才是内部排序的那一侧, 而 Rust 侧的所有生产调用方都没调
+    /// `dedup_bars_keep_last` (grep 只见测试引用)。教训: 判断同源契约不能靠
+    /// 推断, 必须两端都读代码。
     #[test]
     fn test_ttest01_caller_must_dedup_first_no_internal_sort() {
         let day = ttest01_day();

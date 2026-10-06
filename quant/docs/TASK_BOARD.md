@@ -381,7 +381,17 @@
     - **防复活断言反向验证 (不是只信写对)**: 临时把文件搬回 `quant/run_real.py` 跑门禁 → `[FAIL] DOCS_AUDIT — T-OPS-18: quant/run_real.py 复活 … 严禁复活`, `12/13 PASS` 并指明原因; 撤销后恢复 13/13。断言实证有效。
     - **deploy 验收**: `deploy.py --dry-run` 的 upload 清单里 `run_real` 出现 **0 次** (工单验收项, 防止 deploy 报缺文件)。
     - **门禁**: `code_check.py` 13/13 PASS (TESTS 256 passed / 3 skipped; SYNTAX 129→128 files, 因 `run_real.py` 移出 `quant/` 树)。
-: (a) 是否按上述收敛范围执行 ①; (b) `quant/trading/` 是否另立 `T-OPS-28`; (c) 服务器 `/opt/xnlh/quant/run_real.py` 的物理删除是否授权 (生产写入, 按 §3 Ask First 第 2 条需逐条授权)。
+- [ ] `T-OPS-29` **信号同源分叉: Rust 侧 `build_breakout_opening_signal` 不内部排序/去重, Python 侧内部就做 (违反铁律 2)**: `open` (2026-10-06 dsh 要求核对 Python 侧时发现; **优先级高**, 属实盘正确性)
+  - **事实 (两端代码实证, 非推断)**:
+    - **Python** `quant/trading/signal_builder.py:124-128` — `df.sort_values('ts').reset_index(drop=True)` + `df[~df['ts'].duplicated(keep='last')]`: **内部排序 + 按 ts 去重 (keep last)**。
+    - **Rust** `quant-rs/crates/signal-builder/src/lib.rs` — `build_breakout_opening_signal` **原样处理**, 排序/去重是调用方职责 (须先调 `dedup_bars_keep_last`, 其文档明示对齐 Python 的 `sort_values + drop_duplicates(keep='last')`)。
+    - **Rust 侧生产调用方一个都没调 `dedup_bars_keep_last`** — grep 全 `quant-rs/` 只见测试引用 (`test_dedup_bars_keep_last` / `test_ttest01_*`), 无任何生产调用点。
+  - **后果**: 同一份**乱序**或**含重复 ts** 的 bars, 两端会给出**不同信号**。乱序时 Rust 侧首根被当作开盘 bar → 信号整体错位; 重复 ts 时 Rust 侧不会 keep-last → 假 bar 可触发假突破。直接违反 `AGENTS.md` §5 系统量化不变量 2 (信号物理同源)。
+  - **为何现在才暴露**: `compare_rust_py.py` 是**进程级**对账, 只在"双方都跑同一输入"时有效; 而生产喂给两端的 bars 若都已由上游排好序且无重复, 分歧不显现。本次是 `T-TEST-01` 补 Rust 单测时, 我用"实现会内部排序"的假设写测试被失败推翻, 才逐端读代码发现的。
+  - **我的判断错误 (记录在案)**: 发现 Rust 不排序时, 我判断"Python 同源实现很可能也是同样契约, 改 Rust 会制造单侧漂移", 于是**只改测试不改实现**。dsh 要求核对 Python 侧后发现判断相反 — Python 一直是内部排序, **Rust 才是漂移的那一侧**。教训: 同源契约不能靠推断, 必须两端都读代码。
+  - **范围 (推荐方向)**: ① 在 Rust 的 `build_breakout_opening_signal` 入口加与 Python 同口径的 sort + dedup(keep last), 使**单侧自洽**; ② 保留 `dedup_bars_keep_last` 作为 pub 函数 (已有测试), 但内部改为调用它以消重复; ③ 补 Rust 侧契约测试: 乱序/重复 ts 输入下与 Python 侧同 fixture 输出一致; ④ `compare_rust_py.py` 增加**乱序 + 重复 ts** 的对账用例 (当前只测有序输入); ⑤ 回归 `cargo test --workspace` + `code_check.py` + `compare_rust_py.py`。
+  - **验收**: ① 同一份乱序/重复 ts fixture, Rust 与 Python 输出逐 bar 一致 (ts + signal + sl_price); ② `compare_rust_py.py` 新增用例 PASS; ③ 全量门禁 13/13; ④ 部署前留观察期 (改的是信号入口, 空仓期部署)。
+  - **优先级**: 高 — 但**不阻塞** 10-13 换池 (换池不经过本函数; 本函数只影响入场信号)。建议与 C 组 (引擎二进制改动) 同批评估。
 - [ ] `T-OPS-28` **`quant/trading/` 闭包外模块的退役判定与归档** (`T-OPS-18` ② 拆出, 2026-10-06): `open` (依赖 `T-OPS-19` 正名完成后做; **未取得用户确认前不动代码**)
   - **拆分原因**: `T-OPS-18` 原范围把 `quant/trading/` 一大批文件列为退役, 但今天的闭包复核发现该目录**不是整体退役** —— `pool_bridge.py` (换池写库唯一路径) / `bar_watch.py` / `engine.py` 等仍被 `run_daily` 与 `dashboard` 实际加载, 有 11 个外部引用方。逐册判定需再花一轮 AST 闭包重算, 且动的是活代码, 不宜与 `T-OPS-18` 的 `run_real.py` 归档混在一批。
   - **已知边界 (2026-10-06 grep 实测, 非 AST 精算)**: `quant/trading/` 外部引用方 11 个; 生产闭包内 12 个文件 (见 `T-OPS-19` 的列表); 工单 `T-OPS-18` 原文列的 14 个候选退役文件中, 哪些真在闭包外**尚未逐一验证**。
