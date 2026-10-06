@@ -36,9 +36,29 @@ const DEX_SCAN_GAP_MS: u64 = 150;
 /// 429 后又退避重试, 形成"失败→重试→更多请求"的雪崩。缓存后降到 ~40 次/分钟。
 const POSITION_CACHE_SECS: u64 = 3;
 /// 权益缓存秒数。`get_equity` 内部要发**两次**请求 (`user_state` + `user_token_balances`),
-/// 主循环 1s 一次 = **120 次/分钟** —— 与持仓查询叠加后再次触发 429。
+/// 主循环 1s 一次 = **120 次/分钟** — 与持仓查询叠加后再次触发 429。
 /// 权益用于回撤/熔断判定, 5 秒粒度足够 (非高频交易场景)。
 const EQUITY_CACHE_SECS: u64 = 5;
+/// T-OBS-21 (2026-10-06): 一次全 DEX 扫描内允许的最大 429 次数, 超过即短路本轮。
+///
+/// 背景 (实测闭环): 2026-10-06 12:15 选股 (`run_daily` step1.5 串行拉 104 标的)
+/// 打满 HL 出口额度, 引擎同分钟的 11 DEX 全扫全部吃到 429。原行为是 11 个 DEX
+/// **各自**三连退避 (`delays = [200, 600, 1500]`, 同步 `sleep`) = 11 × 2.3s = 25.3s,
+/// 再加 DEX 间 150ms gap, 单次全扫最坏 ≈ 26.8s; 实测 equity 节拍被拖到 62 秒。
+///
+/// 429 的语义是"额度已满, 别再打了"——在同一次扫描内继续打剩余 DEX 只会让限流
+/// 持续更久, 且每个 DEX 拿到的仍是失败。故第 2 个 DEX 也 429 时直接放弃本轮,
+/// 沿用上一次的持仓快照 (`cached_positions` 由调用方在 degraded 分支合并保护)。
+/// 阈值取 2 而非 1: 偶发单点抖动不该让整轮扫描作废, 但第 2 次连续 429 已足以
+/// 判定"额度耗尽"而非"偶发"。
+const MAX_429_PER_FULL_SCAN: usize = 2;
+/// T-OBS-21: 429 场景下的短退避序列 (毫秒)。
+///
+/// `post_with_retry` 的默认序列 `[200, 600, 1500]` 对**网络错误**合理, 但对
+/// 429 是在错误的消息上加码 —— 限流期间多打两次只会延长限流窗口。429 时改用
+/// 单次 250ms 短退避后即放弃 (由调用方决定是否重试/短路), 把最坏拖尾从
+/// 2.3s 降到 0.25s。
+const BACKOFF_429_MS: u64 = 250;
 
 #[derive(Serialize)]
 struct CandleReqBody<'a> {
@@ -589,6 +609,10 @@ impl HlClient {
         let mut hit_dexs: Vec<String> = Vec::new();
         let mut empty_success_dexs: Vec<String> = Vec::new();
         let mut any_failed = false;
+        // T-OBS-21: 本轮扫描已遇到的 429 次数。达到 MAX_429_PER_FULL_SCAN 即短路 —
+        // 额度的语义是"别再打了", 继续打剩余 DEX 只会延长限流窗口且仍拿不到数据。
+        let mut limited_count = 0usize;
+        let dex_list_len = dex_list.len(); // into_iter 前取长度, 供短路时报告剩余数
         for (i, dex) in dex_list.into_iter().enumerate() {
             // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
             if i > 0 {
@@ -607,6 +631,24 @@ impl HlClient {
             let resp = match self.post_with_retry(&payload).await {
                 Ok(r) => r,
                 Err(e) => {
+                    if is_rate_limited(&e) {
+                        // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路
+                        limited_count += 1;
+                        eprintln!(
+                            "[Positions] WARN: clearinghouseState (dex={:?}) 429 rate limited ({}/{})",
+                            dex, limited_count, MAX_429_PER_FULL_SCAN
+                        );
+                        any_failed = true;
+                        if limited_count >= MAX_429_PER_FULL_SCAN {
+                            eprintln!(
+                                "[Positions] [T-OBS-21] short-circuiting DEX scan after {} consecutive 429s (avoiding {} more backoffs)",
+                                limited_count,
+                                dex_list_len.saturating_sub(i + 1)
+                            );
+                            break;
+                        }
+                        continue;
+                    }
                     eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) request failed, skipping: {}", dex, e);
                     any_failed = true;
                     continue;
@@ -1309,10 +1351,20 @@ impl HlClient {
     }
 
     /// T-64: HTTP 请求带 429 退避与重试机制 (指数退避)
+    /// T-OBS-21 (2026-10-06): 429 与网络错误必须可区分。
+    ///
+    /// 原实现两者都走 `delays = [200, 600, 1500]` 指数退避后重试三次 —— 对网络
+    /// 错误合理 (瞬时丢包重试能救回), 但对 429 是在错误的消息上加码: 限流期间
+    /// 多打两次只会延长限流窗口, 且 11 个 DEX 各自三连退避让单次全扫描的最坏拖尾
+    /// 达到 11 × 2.3s ≈ 25s (实测 equity 节拍被拖到 62 秒)。
+    ///
+    /// 现在 429 走**单次 250ms 短退避后即放弃**, 网络错误沿用原指数序列。
+    /// 调用方 (`get_positions`) 据 `is_rate_limited` 短路本轮全 DEX 扫描。
     async fn post_with_retry<T: Serialize + ?Sized>(&self, body: &T) -> Result<reqwest::Response> {
-        let delays = [200, 600, 1500];
+        let net_delays = [200u64, 600, 1500];
         let mut last_err = anyhow!("Unknown HTTP error");
-        for (i, delay_ms) in delays.iter().enumerate() {
+        let mut rate_limited = false;
+        for (i, _) in net_delays.iter().enumerate() {
             match self
                 .http
                 .post(self.config.info_url())
@@ -1327,27 +1379,67 @@ impl HlClient {
                         last_err = anyhow!(
                             "Hyperliquid/CloudFront 429 Rate Limited (attempt {}/{}): status={}, body={}",
                             i + 1,
-                            delays.len(),
+                            net_delays.len(),
                             status,
                             text_sample
                         );
+                        rate_limited = true;
+                        // 429: 单次短退避后即放弃 — 限流期间继续打只会延长窗口
                         println!(
-                            "[HL Client] [T-64] {} Backing off for {}ms...",
-                            last_err, delay_ms
+                            "[HL Client] [T-OBS-21] 429 rate limited — short backoff {}ms then give up this request",
+                            BACKOFF_429_MS
                         );
-                        tokio::time::sleep(Duration::from_millis(*delay_ms)).await;
-                        continue;
+                        tokio::time::sleep(Duration::from_millis(BACKOFF_429_MS)).await;
+                        break;
                     }
                     return Ok(resp);
                 }
                 Err(e) => {
                     last_err = anyhow!("HTTP send error: {}", e);
-                    tokio::time::sleep(Duration::from_millis(*delay_ms)).await;
+                    if i + 1 < net_delays.len() {
+                        tokio::time::sleep(Duration::from_millis(net_delays[i])).await;
+                    }
                 }
             }
         }
-        Err(last_err)
+        // 让调用方能区分"额度耗尽"与"网络抖动" — 前者应短路本轮扫描, 后者可降级继续
+        if rate_limited {
+            Err(RateLimited { source: last_err }.into())
+        } else {
+            Err(last_err)
+        }
     }
+}
+
+/// T-OBS-21 (2026-10-06): HL 限流 (HTTP 429) 错误。
+///
+/// 与普通网络错误区分的原因: 429 的语义是"额度已满, 别再打了"。11 个 DEX 的
+/// 全扫描若每个都三连指数退避 (`[200,600,1500]`), 最坏拖尾 11 × 2.3s ≈ 25s,
+/// 实测 2026-10-06 12:15 把 equity 节拍拖到 62 秒。调用方 (`get_positions`)
+/// 见此错误即短路本轮全 DEX 扫描, 沿用上一次的持仓快照。
+#[derive(Debug)]
+pub struct RateLimited {
+    /// 原始的 anyhow 错误 (保留上下文与 HTTP 响应体样本)。
+    pub source: anyhow::Error,
+}
+
+impl std::fmt::Display for RateLimited {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "rate limited: {}", self.source)
+    }
+}
+
+impl std::error::Error for RateLimited {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        Some(self.source.as_ref())
+    }
+}
+
+/// 判断一个 `anyhow::Error` 是否由 429 限流引起。
+///
+/// 用 `downcast_ref` 而非字符串匹配: 类型安全, 不受错误文案改动影响。
+pub fn is_rate_limited(err: &anyhow::Error) -> bool {
+    err.downcast_ref::<RateLimited>().is_some()
 }
 
 /// 从现货 USDC 响应解析统一账户权益, 并判定该数据是否足以支撑风控判定。
@@ -1415,6 +1507,48 @@ pub fn resolve_spot_equity(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// T-OBS-21: `is_rate_limited` 必须能从 anyhow 错误链中识别 429 标记,
+    /// 且不受外层 context 包裹影响。这是 `get_positions` 短路全 DEX 扫描的判据。
+    #[test]
+    fn test_is_rate_limited_detection() {
+        // 1. 直接构造的 RateLimited 应被识别
+        let inner = anyhow!("HTTP 429: Too Many Requests");
+        let rl = RateLimited { source: inner };
+        let err: anyhow::Error = rl.into();
+        assert!(is_rate_limited(&err), "RateLimited 必须被识别");
+
+        // 2. 被 context 层层包裹后仍应识别 (anyhow 的错误链向下查找)
+        let inner = anyhow!("HTTP 429: Too Many Requests");
+        let rl = RateLimited { source: inner };
+        let wrapped: anyhow::Error = anyhow::Error::new(rl).context("get_positions failed");
+        assert!(
+            is_rate_limited(&wrapped),
+            "context 包裹后 RateLimited 仍须被识别"
+        );
+
+        // 3. 普通网络错误不应误判 (否则会误短路扫描)
+        let net_err = anyhow!("HTTP send error: connection reset");
+        assert!(!is_rate_limited(&net_err), "普通网络错误不得判为限流");
+    }
+
+    /// T-OBS-21: RateLimited 的 Display/source 必须保留原始错误上下文,
+    /// 否则日志里只剩 "rate limited" 而无 HTTP 响应体样本, 排障要重新加日志。
+    #[test]
+    fn test_rate_limited_preserves_context() {
+        let inner = anyhow!("Hyperliquid/CloudFront 429 (attempt 1/3): body=null");
+        let rl = RateLimited { source: inner };
+        let disp = format!("{}", rl);
+        assert!(
+            disp.contains("429") && disp.contains("attempt 1/3"),
+            "Display 必须保留原始上下文, 实得: {}",
+            disp
+        );
+        assert!(
+            std::error::Error::source(&rl).is_some(),
+            "source() 应返回原始错误"
+        );
+    }
 
     fn bal(coin: &str, total: &str) -> hyperliquid_rust_sdk::UserTokenBalance {
         hyperliquid_rust_sdk::UserTokenBalance {

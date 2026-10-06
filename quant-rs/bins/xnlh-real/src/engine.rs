@@ -44,6 +44,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub closed_this_cycle: HashSet<String>,
     /// 孤儿 sl_cloid 的连续观察轮次 (达阈值才撤, 避免单次 API 抖动误撤活仓止损)
     pub orphan_rounds: HashMap<String, u32>,
+    /// T-OBS-19/22: 引擎降级事件告警聚合器 (三类事件, 限频 + 恢复通知)
+    pub degrade: crate::degrade::DegradeNotifier,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -55,6 +57,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         cfg: &AppConfig,
     ) -> Result<Self> {
         let alert = TelegramAlert::from_env();
+        // T-OBS-19/22: 降级告警需要一份 alert 副本 (结构体字段会 move 掉原值,
+        // 而 breaker 也持有同一通道的一份, 三者共享同一 token/chat_id)
+        let alert_for_degrade = alert.clone();
 
         // 1. 资产池接口装载标的
         let active_pool = pool.load_symbols(&conn, cfg.allow_default_pool)?;
@@ -223,6 +228,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             sl_armed_at: HashMap::new(),
             closed_this_cycle: HashSet::new(),
             orphan_rounds: HashMap::new(),
+            degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
         })
     }
 
@@ -235,6 +241,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     pub fn has_active_positions(&self) -> bool {
         !self.cached_positions.is_empty()
+    }
+
+    /// T-OBS-22: 上报"出场风控评估整拍失败"。
+    ///
+    /// 与 `degrade.observe` 分开的原因: `evaluate_exits_and_risk` 内部若在
+    /// `get_positions()` 处就 `?` 提前返回, 函数末尾的统一 `observe` 不会被执行,
+    /// 三类事件里最严重的这一类就漏报了。故由调用方 (`main.rs` 的错误分支)
+    /// 在提前返回路径上直接调本方法上报。
+    pub fn report_exit_risk_failure(&mut self) {
+        self.degrade
+            .observe(&[crate::degrade::DegradeKind::ExitRiskFailed]);
     }
 
     pub async fn evaluate_exits_fast(
@@ -267,6 +284,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut positions = self.broker.get_positions().await?;
         let degraded = self.broker.positions_degraded();
 
+        // T-OBS-19/22: 上报本轮观测到的降级事件 (空切片 = 本轮无降级, 组件据静默
+        // 时长判定恢复)。三类事件共用一次 observe, 内部独立限频与恢复。
+        let mut seen_degrade: Vec<crate::degrade::DegradeKind> = Vec::new();
+        if degraded {
+            seen_degrade.push(crate::degrade::DegradeKind::PositionsDegraded);
+        }
+
         if degraded {
             eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
             // 降级保护: 合并返回的 positions 到 cached_positions，不删除缺失 DEX 标的
@@ -295,9 +319,24 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
             drop_just_closed(&mut positions, &closed_snapshot, &self.closed_this_cycle);
             // 第二层防御: 确保每个持仓都有交易所侧 SL 触发单兜底 (缺则补挂, 错则换防)
-            self.ensure_exchange_sls(&positions, &closed_snapshot, now)
+            let sl_failed = self
+                .ensure_exchange_sls(&positions, &closed_snapshot, now)
                 .await;
+            // T-OBS-22: 挂设失败的标的 = 交易所侧无硬止损, 上报降级事件
+            if !sl_failed.is_empty() {
+                seen_degrade.push(crate::degrade::DegradeKind::SlArmFailed);
+                eprintln!(
+                    "[DegradeNotifier] {} 标的交易所侧止损挂设失败 (无硬止损, 60s 后重试): {:?}",
+                    sl_failed.len(),
+                    sl_failed
+                );
+            }
         }
+
+        // T-OBS-19/22: 统一上报本轮降级事件 (含"无事件"以判定恢复)。
+        // 放在这里而不是各分支内: 三类事件共用一个 observe, 恢复判定需要看到
+        // "本轮没有某事件"这个事实, 逐分支上报会漏掉恢复。
+        self.degrade.observe(&seen_degrade);
 
         if record_equity {
             let equity = self.broker.get_equity().await?;
@@ -1637,6 +1676,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 
     /// 确保每个持仓都有正确档位的交易所侧 SL (缺则补挂 / 档位漂移则换防; 60s 节流)
+    ///
+    /// T-OBS-22: 返回本轮挂设失败的标的列表 (空 = 全部就绪)。调用方
+    /// (`evaluate_exits_and_risk`) 据它上报 `SlArmFailed` 降级事件 ——
+    /// 挂设失败意味着该标的交易所侧无硬止损, 此前只有 eprintln。
     async fn ensure_exchange_sls(
         &mut self,
         positions: &[HlPosition],
@@ -1644,7 +1687,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 已在入口 clear() 过 → 守卫恒为空集, 形同虚设 (详见调用处注释)。
         closed_snapshot: &HashSet<String>,
         now: DateTime<Utc>,
-    ) {
+    ) -> Vec<String> {
+        // 本轮挂设失败的标的 (仅用于上报, 不改任何控制流)
+        let mut sl_arm_failed: Vec<String> = Vec::new();
         for pos in positions {
             let sym = pos.symbol.as_str();
             // 本轮刚平掉: 轮初快照已过期, 再补挂就是孤儿单
@@ -1715,8 +1760,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     "[SL-Guard] Warning: arming new SL failed for {}; keeping existing exchange SL intact",
                     sym
                 );
+                // T-OBS-22: 挂 SL 失败 = 该标的交易所侧无硬止损 (60s 后重试)。
+                // 此前只 eprintln, 外部零感知; 现在累计并由 evaluate_exits_and_risk
+                // 末尾统一 observe 发送告警。
+                sl_arm_failed.push(sym.to_string());
             }
         }
+        sl_arm_failed
     }
 
     /// 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓)

@@ -2,6 +2,7 @@ mod alert;
 mod breaker;
 mod config;
 mod db;
+mod degrade;
 mod engine;
 mod gate;
 mod lock;
@@ -230,6 +231,10 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                 // 1. 同步仓位与出场比对
                 if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
                     eprintln!("[Risk] Error during exit risk evaluation: {}", e);
+                    // T-OBS-22: 该拍内平仓对账/软止损止盈/保本锁/熔断判定全部跳过,
+                    // equity 也不落库。此前只有 eprintln, 外部零感知 —— 直接上报,
+                    // 因为这里是错误提前返回点, engine 内的统一 observe 不会被执行到。
+                    engine.report_exit_risk_failure();
                 }
                 if need_record_equity {
                     last_equity_record = Instant::now();
