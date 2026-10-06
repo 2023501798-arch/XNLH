@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港 (Handover Dock)  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-02 00:10 BJT (T-DOC-03 合入 main; AGENTS.md §7 日常工作流铁律新增; 新立项 T-TEST-01)
+> **最后刷新**: 2026-10-06 03:45 UTC (dsh: 更正 `T-OPS-26` 证据误读 — `--refresh` 的 `30/104` 系进度行、全宇宙保鲜为**日频**口径; 同步更正 `T-RES-06` 数据依赖与 10-06 选币核对项。上一版 2026-10-02 00:10 BJT)
 >   - ⚠ **T-DB-01 部署后必办 (2026-10-06 选股之后, 2026-10-03 用户修订查法)**: 用 `grep 'T-DB-01' /opt/xnlh/data/logs/trading.log*` (引擎日志走 `StandardOutput=append` 不进 journald; logrotate 周日凌晨轮转, 故用 `trading.log*` 同时覆盖 `.1`) —— 若出现 `equity/capital/position_snapshots` 写入失败, 说明 3 秒 `busy_timeout` 不够 (Python 周二写入事务持锁超过 3 秒), 需按 `T-DB-01` 移交项处理 (那三处已加日志但无重试, 会丢点)。**必须同时取一个正向对照** (如 `grep -c '\[Gate\]' .../trading.log*` 的总行数, 或 `[Heartbeat]` 行数) 以证明文件被读到 — 避免"0 行"实际是文件不存在/未匹配造成的假阴性。
 >   - 🔍 **10-06 写库失败标记全清单 (2026-10-03 用户要求, 从 `xnlh-real` 源码逐条提取)**: 只 grep `[T-DB-01]` 会漏 — 源码核实该标签共 **11 处**: `breaker.rs` 8 处 (日损锚点 / `day_start_equity` 补建 / `peak_equity` / 冷却重置 / 熔断状态 / 重试成功 / 重试仍失败 / `consecutive_losses`), `engine.rs` 3 处 (`equity 表写入失败` / `capital 影子键写入失败` / `position_snapshots 写入失败`)。**但入场/出场/对账路径的 shadow 键与 trade record 写入失败走的是 `[E01 Warning]`, 与 `[T-DB-01]` 无关** — 那才是真正的漏检面。故须一并 grep 以下全部标记:
 >     - `[T-DB-01]` — breaker 风控状态持久化 (含重试成功/重试仍失败), 以及 `[Equity] [T-DB-01]` 下的 `equity 表写入失败` / `capital 影子键写入失败` / `position_snapshots 写入失败`;
@@ -17,18 +17,17 @@
 >   - ⚠ **T-DB-01 曾有一次"改了没提交"事故 (教训已固化)**: 45 秒退避改动在 `395bf2b` 之后躺在工作树里未提交, 而第一次部署恰好从 `395bf2b` 的干净检出构建 —— 两次部署的 clean 假设互相抵消, 导致线上 binary `afa53a87` 里退避仍是 **1 小时**, 而 `382f135` 的文档却写着"已改 45 秒"。已于 **`13f12e6`(15:48 UTC) 重新提交并重新部署**为 `7bad98f3…`。**部署清单新增硬性前置**: `git diff <部署提交> -- 相关文件` 必须为空, 且汇报里附 `git show <提交>:文件 | grep <关键常量>` 的结果。并行会话应各自使用独立 `git worktree`, 不要共用同一工作树。
 >   - ✅ **双 agent 先后部署生产 (已立规 §7.3)**: omp 15:48 UTC 部署 `7bad98f3` 后, agy 19:52 UTC 部署 `cbd76bd8` (commit `3cd5ab6`), **未先取得用户批准** —— 用户 2026-10-02 已读核查报告确认不回滚, 并追加 §7.3 "只有 omp 有部署权 + 每次部署须用户批准 + 记录四要素 + 风控路径合入需确认 + 并行 harness 独立 worktree"。
 >   - ✅ **`cbd76bd8` 来源已实证 (2026-10-02 只读核查)**: 在干净检出 `3cd5ab6` 上重新构建, `sha256` 与线上**逐字节一致** (`cbd76bd8543709d6…`), 该 binary 确由 `3cd5ab6` 构建, 无夹带。同时确认 45 秒退避与 `test_persist_retry_has_backoff_and_first_retry_is_immediate` 均在 `3cd5ab6` 内; `shadow_state` 九个 key 与 `7bad98f3` 基线逐项一致 (`peak_equity=805.651642` 未重置); 零重启、无 panic、`[T-DB-01]` 0 行; `cargo test --workspace` 174 passed / code_check 13/13 / healthcheck 14/14。**注意**: `healthcheck` 的 MD5 只覆盖 `deploy.py` 的 Python 清单, **不含 Rust 二进制** — 该 PASS 不对二进制来源作证。
-> - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-RES-02` 订单流 1H 入场过滤器可行性 (已封存, 见 DEC-20261004-02)** · **`T-RES-04` 候选登记簿 Bonferroni 分母=158 (agy 补候选清单)** · **`T-RES-05` 容量规则先行: 子账户方案 (agy 起草/omp 复现, 风险路径)** · **`T-RES-06` 向前纸面记录 60 信号或 60 天** · `T-FIX-25` get_asset_metas 降级开仓 · `T-FIX-15` 选股数据保鲜 fail-closed
+> - **当前 open 项全景**: `T-SEC-01` (已冻结, 见解除条件) · `T-SEC-02` authorized_keys · `T-OPS-14` 面板降权 · `T-OPS-07` (阻断 Rust 换池接管) · `T-OPS-18` legacy 搬迁 (**等 10-06 选股后**) · `T-OPS-19` 文档正名 · `T-OPS-20` 测试基线隔离 · `T-OPS-21` 护栏内容判据 · `T-OPS-22` 本地陈旧库治理 · `T-OPS-23` 闭包清单重算 · `T-OPS-24` gate 翻转告警 + busy_timeout + **positions_degraded 告警 (T-OBS-19)** · `T-OBS-18` 滑点汇总 · `T-OBS-16` 盯第一笔成交 (含 SL/`[SL-Guard]` 核验) · `T-OBS-17` 10-06 重看门禁 · `T-OBS-19` positions_degraded 无告警 · `T-OBS-20` gate 无数据新鲜度检查 · `T-DOC-02` SYSTEM_MANUAL 接管表述过期 · `T-TEST-01` signal-builder 覆盖度核验 · **`T-RES-02` 订单流 1H 入场过滤器可行性 (已封存, 见 DEC-20261004-02)** · **`T-RES-04` 候选登记簿 Bonferroni 分母=158 (agy 补候选清单)** · **`T-RES-05` 容量规则先行: 子账户方案 (agy 起草/omp 复现, 风险路径)** · **`T-RES-06` 向前纸面记录 60 信号或 60 天** · `T-FIX-25` get_asset_metas 降级开仓 · `T-FIX-15` 选股数据保鲜 fail-closed · `T-OPS-26` breadth --refresh 部分失败静默 (低)
 >   - ℹ️ **agent 权限维持现状 (用户 2026-10-01 决定)**: 不建专用 key / 不改 sudoers / 不删旧 key。`T-SEC-01` 冻结但有**解除条件** (加资金前 / 长时间无人看管前 / 规模或杠杆数量级变化时必须重新提请), 不是"永远不提"。另有一条硬规则见 CLAUDE.md: sudo、生产写操作、凭据文件读写, **必须先说明并等用户明确同意**。
 >   - ⚠ **状态锚点 (时效 2026-10-03 08:40 UTC, 过期请重新核验)**: `xnlh-real` = `ba8a464a5bdb682e05a577afe2bed82ebcc80d8ad0106ecde41543254276870b` (来源 commit `31bec9b` = `481895b` revert 掉 bda1524 的 T-FIX-19 外层兜底清理, engine.rs −175 行, 2026-10-03 08:27:15 UTC 部署, 用户批准; 详见 `DEC-20261003-01`), active, `NRestarts=0`, 空仓 (`trades_since_restart=0`), Breadth Gate ON, `peak_equity=805.651642` 未被重置, equity 30s 节拍无 >90s 缺口, panic/ERROR/`[T-DB-01]`/`StateUnavailable` 均 0; HEAD == origin/main == `31bec9b`。**该结论随时效过期, 变化后的"没问题"比没有说明更易误导** — 执行任何动作前先用 `healthcheck.py --quick` 复核。
 >   - 📋 **`fd5b2e7` 部署四要素 (§7.3 首次实战)**: ① 来源 commit `fd5b2e7` (main, 已 push; worktree `git status --short` = 0 行, `git show fd5b2e7:quant-rs/bins/xnlh-real/src/engine.rs | grep` 证实 `est_funding = 0.0_f64` 两处、无 `hold_hours` 代码、`0.0001` 仅存于 `funding_rate_per_8h` 配置项); ② binary sha256 `2e749309…` (远端 `.new` 与本地构建**替换前**即比对一致, 且确认 ELF 魔数 `7f 45 4c 46`); ③ 批准人 = 用户 (2026-10-02 对话明确批准), 部署时刻 13:31:09 UTC; ④ 备份 `.bak-cbd76bd8` (sha256 已验 = `cbd76bd8543709d6…`, 未覆盖 `.bak-7bad98f3`/`.bak-6306b8fd`)。**窗口**: 13:11 (整点后 12.1 min, 距下整点 47.9 min, 无 07:15 冲突)。
 >   - ⏳ **待办: 14:00 UTC 后复看一次引擎日志** —— 新代码第一次完整跑完一个整点周期, 需确认 gate 未报 `StateUnavailable`、无 panic、无 `[SL-Guard]` 异常 (空仓下不应有换防)。
 >   - 📅 **下一个硬时点**: `2026-10-06 12:15 UTC` 选股 (cron `15 12 * * 2`)。跑完后才能部署 `T-OPS-18`; 手机日历**直接设 UTC 12:15** (让设备自己换算时区, 别手算)。
 >     - **同日 `T-OBS-17` 重看门禁判定** (2026-10-03 用户补充查法): 除 `grep '\[Gate\]' .../trading.log | tail -5` 看 day/b_now/drop_pp 外, **还要带上** ① 07:15 的 breadth 刷新结果 (`b_now` 与是否翻状态, 见 `breadth_gate.log` 或 `shadow_state.breadth_gate_state` 的 `day`/`asof`/`b_now`); ② 选股结果 (`run_daily` 当日日志/输出的 Top5 与是否换池)。
->     - **🆕 选币前的数据降级核对 (2026-10-04 用户补项, 源于 `T-OPS-26`)**: `T-OPS-26` 实测 10-04 07:15 breadth 的 `--refresh` **只拉到 30/104 标的**, 全宇宙 06:00 后仅剩池内 5 只在写, `n_elig` 退化到 **70** (文档记 174+)。**故 10-06 12:15 选币之前必须先记下**:
->       ① **07:15 breadth 的成功标的数与 `n_elig`** (对比 104/174 两个参照, 看降级是否持续);
->       ② **`run_daily` 选股实际读到的标的数** (`alpha_os.db` DISTINCT symbol 与 `universe.db symbols` 分别记);
->       ③ **判定 12:15 的选股是否跑在同样的降级数据上** — 若 07:15 仍是 30/104 量级, 则选股打分用的是**陈旧宇宙**, 本周换池结论须标注"基于降级数据", **不得**当作正常换池处理。
->       - 读法 (只读): `tail /opt/xnlh/data/logs/breadth_gate.log` 看"累计新增 N 根"与"数据截止"; `shadow_state.breadth_gate_state` 的 `n_elig`; 服务器 `.backup` 副本上 `SELECT COUNT(DISTINCT symbol) FROM ohlcv_1h WHERE ts >= <07:15 当小时>`。
+>     - **✅ 选币前数据留痕 (2026-10-04 立 / 2026-10-06 dsh 更正口径)**: 原「数据降级核对」所依据的 `T-OPS-26` 证据已证伪 (见该工单): `--refresh` 的 `30/104` 是**进度行** (`refresh.rs:459` `i % 30 == 0`), 非成功数; 实测 **09-27~10-05 连续 9 轮 `失败标的: 0`、`合格标的` 恒为 70**。全宇宙保鲜是**日频**口径 (每日 07:15 补至当日 06:00), 池内 5 只才按小时写; 门禁按日频计算, 日频保鲜即够用。故**不再做降级判定**, 只例行留痕:
+>       - 记 07:15 的 `新增根数 / 失败标的数 / n_elig` 与 `run_daily` 读到的标的数;
+>       - `n_elig ≈ 70` 是**正常值** (09-15 基线 68, 连续 9 轮未变), 不再与「174+」比较 (该参照系分库前 227 标的时代旧值);
+>       - 读法 (只读): `tail /opt/xnlh/data/logs/breadth_gate.log`。
 
 ---
 
@@ -119,8 +118,8 @@
   - **用户定稿的样本外定义**: 真样本外只有两种 —— ① 筛选截止日之后的新数据; ② 筛选没用过的标的。**在已看过的 4 个月里做 OOS 分段 / 标的分半只算弱验证。**
   - **做法**: 冻结配置后, 每天用**只读拉取**的新 1H K 线离线算信号, **只记录不下单、不碰生产**。攒到 **60 个信号** 或 **60 个自然日** 再判, **门槛不降**。
   - **数据依赖 (omp 2026-10-04 三通道核验 + 管道实测, 结论已更正)**: `xnlh-real` active, equity 写到 `2026-10-04 14:40:01` (30s 节拍); 引擎整点 `FeedSync` 正常写**池内 5 只** (360 根/次); `[Gate]` 判定正常 (ON 拦截)。**"alpha_os 止于 09-29" 是纯本地快照问题, 服务器健康 (313,463 行 / 10-04 13:00)。**
-    - ⚠ **但全宇宙数据不可依赖**: 实测 10-04 **06:00 之前**全宇宙 101~104 只每小时在写, **06:00 之后只剩池内 5 只** — 07:15 breadth cron 判定成功但 `--refresh` 只拉到 **30/104**, 其余**静默失败** (`T-OPS-26`)。
-    - → **故 `T-RES-06` 必须走 omp 独立只读拉取全宇宙 1H K 线**, 不得假设服务器整点补齐。拉取频率/回溯窗口/失败处理由 omp 在 `T-RES-05` 容量规则同批定。
+    - ✅ **原「全宇宙数据不可依赖」的前提已证伪 (2026-10-06 dsh)**: 服务器全宇宙 1H 数据为**日频**保鲜 (每日 07:15 `--refresh` 补至当日 06:00), 池内 5 只按小时写 —— 这是设计口径, 不是停更; `T-OPS-26` 的 `30/104` 系进度行误读, 实测 **09-27~10-05 连续 9 轮失败标的均为 0**。
+    - → 由该错误前提推出的「必须独立拉取」**不再成立**。独立拉取是否仍有价值 (如不受服务器变更影响、可回填历史) 由用户在 `T-RES-05` 容量规则同批决定; 在此之前按服务器日频数据记, 不得默认建第二套采集。
   - **前置**: 每个候选的规格冻结 (agy 起草 + omp 复现) 后才开始记; 未冻结不得开记。
 - [ ] `T-RES-07` **agy 按用户三条修正重写 H1~H4 规格 (顺序第 ③ 步, 只出文档不回测)** : `open` (2026-10-04 派活; agy 执行, 产出落 `d:\agy_research`, 规格贴用户)
   - **派活单**: `d:\XNLH\reports\T-RES-07_dispatch_agy_20261004.md` (本地, `reports/` gitignored; **已按用户七点原文重写, 取代 omp 早前版本**)
@@ -183,13 +182,15 @@
   - 测试 3 项 (`quant/tests/test_dashboard_env_isolation.py`): cwd 放含假私钥的 `.env` + 合法 `.env.dashboard` → 假私钥不进 `os.environ` 且不覆盖既有凭据; 干净 env 注入假私钥跑 `__main__` → 必须 `SystemExit` 且点名私钥变量 (`runpy` + `Flask.run` 打桩成哨兵, 区分"被拦下"与"到达 run"); 干净 env → 必须能到达 `app.run`, 护栏不误伤。
   - **生产验收**: active / `NRestarts=0` / 匿名访问 401; 交易引擎未碰 (`peak_equity=805.651642` / `kill_switch_stopped=0` / trades=20)。本地 HEAD == origin/main == `c77ff4a`。
   - 未决 (纵深防御, 独立立项): 主 `.env` 仍为 `admin:admin 0600` 且引擎与面板同为 admin 用户 → 路径穿越类漏洞在文件系统层仍可读到文件内容。**不得**把引擎提权到 root (反方向); 正确做法见 T-OPS-14。
-- [ ] `T-OPS-26` **`xnlh-ops breadth --refresh` 部分失败静默, 全宇宙 1H 数据停止更新**: `open` (2026-10-04 omp 只读核查发现; 优先级 **高** — 影响门禁判据与研究管道)
-  - 事实 (实测, 服务器 `/opt/xnlh/data/alpha_os.db`, `.backup` 副本只读): 2026-10-04 06:00 **之前**全宇宙 **101~104 只每小时**都在写; **06:00 之后只剩池内 5 只** (ARM/KIOXIA/NBIS/SKHYNIX/SNDK)。
-  - 同日 07:15 breadth cron **跑了且判定成功** (`数据截止 2026-10-04 06:00`, `B_now=57%`, `n_elig=70`, gate ON 已写 `shadow_state`) — **但 `--refresh` 只拉到 30/104 标的、累计新增 694 根**, 其余 74 只失败且**无告警、无非零退出码迹象**。
-  - 影响: ① 门禁判据的 `n_elig` 会随陈旧化缓慢退化 (本次已只有 70, 远低于文档记的 174+); ② 覆盖率 <80% 的日子本应 fail-closed 剔除, 但**部分失败不走这条路径**; ③ **研究侧向前纸面记录 (`T-RES-06`) 若依赖服务器全宇宙整点数据会静默缺数** — 已改为独立只读拉取。
-  - 范围: 核对 `xnlh-ops breadth --refresh` 的失败处理 (是否只 `continue` 不汇总); 拉到 0 根或失败比例超阈值时**显式告警 + 非零退出**; 保留上一轮成功分片不因本次部分失败被清。
+- [ ] `T-OPS-26` **`xnlh-ops breadth --refresh` 部分失败静默 (代码侧健壮性)**: `open` (2026-10-04 omp 立项; **2026-10-06 dsh 复核后降级为「低」** — 原「全宇宙 1H 数据停止更新」与「`n_elig` 退化」两条证据均不成立, 见下)
+  - **原证据 (2026-10-04 omp) 与复核结论 (2026-10-06 dsh, 只读 `breadth_gate.log` + `breadth_gate.log.1`)**:
+    - ❌ 「`--refresh` 只拉到 30/104」: `30/104、60/104、90/104、104/104` 是**进度行** —— `refresh.rs:459` `if verbose && (i % 30 == 0 || i == syms.len())`, 每处理 30 个标的打印一次, 与成败无关。判定行是 `[REFRESH] … 失败标的: N`。
+    - ❌ 「`n_elig` 退化到 70 (文档记 174+)」: 实测 **09-27~10-05 连续 9 轮 `失败标的: 0`、`合格标的` 恒为 70**; 70 是正常值 (09-15 基线 68), 「174+」系分库前 227 标的时代旧值, 参照无效。
+    - ❌ 「06:00 之后全宇宙停止更新」: 全宇宙库为**日频**保鲜 (每日 07:15 补至当日 06:00), 池内 5 只按小时写 —— 设计口径; 门禁本身按日频计算 (`check_breadth.py` 的 `close.resample('1D').last()`), 日频保鲜即够用。原观测把 bar 时间戳读成了写入活动。
+  - **仍然成立的 (代码侧)**: 真出现部分失败时, 失败清单仅在 `verbose` 下打印前 5 条 (`refresh.rs:471-483`), `breadth --refresh` **不设非零退出码、无 Telegram** (`main.rs:392-403`); 硬异常也只打 WARN 继续。这是「将来真出事时无人知晓」的健壮性缺口, 非当期故障。
+  - 范围: 失败比例超阈值 (或拉到 0 根) 时**显式告警 + 非零退出**; 保留上一轮成功分片不因本次部分失败被清。
   - 验收: ① 人为注入若干标的失败 (只读/测试环境, **不得在实盘制造**) → 必须告警且退出码非零; ② 正常日不受影响; ③ `cargo test -p xnlh-ops` 全绿; ④ `code_check.py` 13/13。
-  - 注: 引擎侧整点 `FeedSync` 正常 (池内 5 只每分钟级节流, 360 根/次), 实盘交易**不受影响**; 受影响的是全宇宙行情与门禁/研究依赖。
+  - 注: 实盘交易与门禁判定**均未受影响** (连续 9 轮全成功, 门禁按设计翻转)。
 - [ ] `T-OBS-19` **`positions_degraded` 持续为 true 时无 Telegram 告警, 且外部平仓拦截长期生效无人感知**: `open` (2026-10-02 只读核查发现; 归 `T-OPS-24` 同批处理)
   - 事实 (已核实代码): `T-FIX-18` (`96a293f`) 修复后, **持过仓的 DEX 一旦查询失败就会一直留在 `active_dexs`** —— 这是保护性正确取舍 (防止误剔除导致误平仓/撤止损), 但副作用是该 DEX 长期故障时 `positions_degraded` 持续为 true。
   - 现状: `xnlh-real` 引擎内对此**只有 `eprintln!`** (`engine.rs:271` / `:1708` "[Reconcile] WARN: Broker positions view degraded..."), **没有任何 Telegram 推送**。全部 `send_telegram` 调用点都在 `xnlh-ops` (heartbeat), 引擎无告警通道。所以日常看 dashboard 的人不会知道, 故障可能持续数小时/数天无人发现。

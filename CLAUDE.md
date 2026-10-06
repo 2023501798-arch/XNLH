@@ -31,7 +31,7 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | `trading_log.db` | `trades`, `equity`, `position_snapshots` | **Rust `xnlh-real`** (独占) | Python 看板, 对账工具 | 核心账本，Python 严禁写入 |
 | `trading_log.db` | `shadow_state` | **Rust `xnlh-real`** / **`xnlh-ops breadth`** (07:15) / **Python `run_daily`** (周二镜像) / **`oos_parity.py --auto`** (历史预注册门禁告警) | 看板, 对账工具, `xnlh-real gate.rs` | 门禁状态与选股/熔断影子键 |
 | `trading_log.db` | `pool_symbols` | **Python `run_daily.py`** (独占) | Rust `xnlh-real`, 看板 | 双周换池单事务原子写 (5 标的) |
-| `alpha_os.db` | `ohlcv_1h` | **Rust `xnlh-real`** (池内) / **`xnlh-ops`** (全宇宙) | 策略信号, 面包度计算, 看板 | 行情总库，整点拉取 |
+| `alpha_os.db` | `ohlcv_1h` | **Rust `xnlh-real`** (池内 5 标的, 整点) / **`xnlh-ops`** (全宇宙, 每日 07:15 补至当日 06:00) | 策略信号, 面包度计算, 看板 | 行情总库；池内按小时、全宇宙按**日频**刷新 |
 | `hyperliquid_1h.db` | `ohlcv_1h` | **Python `run_daily.py`** | 选股打分, 离线回测与研究 | 历史 1H K 线库 |
 | `universe.db` | `symbols`, `asset_scores`, `rolling_eval` | **Python `run_daily.py`** (独占) | 看板, 选股对账 | 选股引擎内部状态与打分 |
 
