@@ -56,11 +56,12 @@ INTERVAL_MS_MAP = {'15m': 900_000, '30m': 1_800_000, '1h': 3_600_000,
 # 62 秒。HL `candleSnapshot` weight=2, 限频 1200 weight/min ≈ 600 req/min;
 # 引擎稳态自身只占很小一部分, 选股侧不应长时间吃满。
 # 0.08s gap ≈ 12.5 req/s = 750 req/min, 留出 ~20% 空隙给引擎的对账/心跳。
-# 退避上限 5s: 既不让坏标的无限重打, 也不让单标的拖尾过长 (104 标的最坏
-# 多加 104 × 5s = 8.7min, 但仅在全标的连续失败时出现, 实测 104/104 成功时
-# 额外耗时 = 104 × 0.08s ≈ 8.3s, 可忽略)。
+# 实测 104/104 成功时额外耗时 = 104 × 0.08s ≈ 8.3s, 可忽略。
+#
+# 注: 单标的内部的失败退避 (feed_watch.fetch_candles 的 1s/2s 指数退避,
+# 最多 3 次) **不在本模块改** — 那是防御性下限, 保护的是"数据不丢";
+# 本工单的根因是请求密度, 故只在此处加间隔。
 ALPHA_REQ_GAP_SECS = 0.08
-ALPHA_BACKOFF_MAX_SECS = 5.0
 
 
 def _interval_ms(interval):
@@ -386,9 +387,10 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
     指数退避 (1s/2s) 后立刻重打, 与引擎的 `get_positions` 11 DEX 全扫共用
     同一个 HL 出口额度。12:15 选股那一分钟实测 5 个标的被打满 429, 引擎
     同期 17 条 429 + 23 条 positions degraded + equity 节拍被拖到 62 秒。
-    现加两道限速, 不改变成功率口径 (失败仍计入 failed, 仍只 WARN 不 abort):
-      ① 请求间隔 ALPHA_REQ_GAP_SECS — 平滑请求速率, 给引擎留出额度空隙;
-      ② 失败退避改为**指数递增且带上限**, 不再 1s/2s 匀速连打。
+
+    现加请求间隔 ALPHA_REQ_GAP_SECS 平滑请求速率, 给引擎留出额度空隙。
+    **不改变任何控制流与成功率口径**: 失败仍计入 failed, 仍只 WARN 不 abort
+    (T-FIX-15 的 fail-closed 只覆盖生产池标的), 落库仍单事务, 分页逻辑不变。
     """
     conn = sqlite3.connect(db_path or _alpha_os_db_path(), timeout=30)
     _fetch = fetch_page or _fetch_page

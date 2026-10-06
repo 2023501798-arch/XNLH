@@ -209,6 +209,10 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                         let now = Utc::now();
                         if let Err(e) = engine.evaluate_exits_fast(&mids, now).await {
                             ts_eprintln!("[Fast Exit] Error during WS exit check: {}", e);
+                            // T-OBS-22: WS 毫秒轨是平仓评估的高频通道 (cached_positions
+                            // + 最新 mid), 失败意味着该拍软止损/止盈不评估 —— 与 1s 轨
+                            // 的 ExitRiskFailed 同源同后果, 一并上报。
+                            engine.report_exit_risk_failure();
                         }
                     }
                 }
