@@ -373,7 +373,15 @@
     - **范围收敛为三步 (逐个可独立回退)**: ① `run_real.py` → `archive/legacy/`; ② `quant/trading/` 的退役判定**拆为独立工单 `T-OPS-28`** (它有 11 个外部引用方, 且 `pool_bridge` / `bar_watch` / `engine` 仍被 run_daily 与 dashboard 实际加载, 属活代码, 逐册判定需再花一轮闭包重算); ③ `hl/__init__.py` 已做完。
     - **① 的同批副作用 (不做则 deploy 报缺文件)**: `deploy.py:83` 移除部署条目; `deploy.py:342` 字符串清单移除; `code_check.py:341` 断言改为 "archive/legacy/run_real.py 存在且 quant/run_real.py 不存在" (**防止复活, 比原断言更强**, 对应 `AGENTS.md` Never 第 7 条); 两个测试改用 archive 路径 import (保留回归覆盖, 不 skip)。
     - **① 的验收**: `grep -rn 'import run_real\|from quant.run_real\|quant\.run_real'` 全仓 = 0; `code_check.py` 13/13 PASS (含改造后的复活防护断言); `deploy.py --dry-run` 文件清单与真实文件一致。
-    - **需用户确认的三点**: (a) 是否按上述收敛范围执行 ①; (b) `quant/trading/` 是否另立 `T-OPS-28`; (c) 服务器 `/opt/xnlh/quant/run_real.py` 的物理删除是否授权 (生产写入, 按 §3 Ask First 第 2 条需逐条授权)。
+  - **✅ ①②③ 全部执行完毕 (2026-10-06, 用户一次批三点)**:
+    - **① 归档完成**: `quant/run_real.py` → `archive/legacy/run_real.py` (git mv 保留历史); 新建 `archive/legacy/README.md` 记录归档原因 / 同批引用处理 / 防复活约束。 同批副作用 4 处全部处理: `deploy.py:83` 部署条目移除、`deploy.py:342` tar 清单移除、`code_check.py:341` 改为**双向断言** (归档副本必须存在 + 原路径必须不存在)、两个测试改读归档路径。
+    - **② `T-OPS-28` 已立**: `open`, 依赖 `T-OPS-19` (已完成), **未取得用户确认前不动代码**。
+    - **③ 服务器文件已删**: 删除前核对本地归档副本与服务器文件 **md5 逐字节一致** (`232cff2083a708cefc56f3765e5e7ae0`), 确认无归档损失; 删除后 `xnlh-real` / `xnlh-dashboard` 均 `active`, `NRestarts=0`, equity 仍实时写入 (15:19:09), binary sha256 未变 (`ba8a464a…`), 日志 0 panic/ERROR, 无 `__pycache__` 残留。
+    - **测试接线踩坑 (记录)**: `test_run_real_hl.py` 的 import 原先靠自身 `sys.path.insert(0, quant/)`; 归档后 pytest 下该路径不含 `archive/legacy/` 而失败 (单独 `python -c` 却能成, 因 conftest 未参与)。**修在 conftest** — `quant/tests/conftest.py` 统一插入 `archive/legacy/` (单一事实源), 测试文件只留注释; 否则将来每一个引用归档代码的测试都要重复一遍 path 设置。
+    - **防复活断言反向验证 (不是只信写对)**: 临时把文件搬回 `quant/run_real.py` 跑门禁 → `[FAIL] DOCS_AUDIT — T-OPS-18: quant/run_real.py 复活 … 严禁复活`, `12/13 PASS` 并指明原因; 撤销后恢复 13/13。断言实证有效。
+    - **deploy 验收**: `deploy.py --dry-run` 的 upload 清单里 `run_real` 出现 **0 次** (工单验收项, 防止 deploy 报缺文件)。
+    - **门禁**: `code_check.py` 13/13 PASS (TESTS 256 passed / 3 skipped; SYNTAX 129→128 files, 因 `run_real.py` 移出 `quant/` 树)。
+: (a) 是否按上述收敛范围执行 ①; (b) `quant/trading/` 是否另立 `T-OPS-28`; (c) 服务器 `/opt/xnlh/quant/run_real.py` 的物理删除是否授权 (生产写入, 按 §3 Ask First 第 2 条需逐条授权)。
 - [ ] `T-OPS-28` **`quant/trading/` 闭包外模块的退役判定与归档** (`T-OPS-18` ② 拆出, 2026-10-06): `open` (依赖 `T-OPS-19` 正名完成后做; **未取得用户确认前不动代码**)
   - **拆分原因**: `T-OPS-18` 原范围把 `quant/trading/` 一大批文件列为退役, 但今天的闭包复核发现该目录**不是整体退役** —— `pool_bridge.py` (换池写库唯一路径) / `bar_watch.py` / `engine.py` 等仍被 `run_daily` 与 `dashboard` 实际加载, 有 11 个外部引用方。逐册判定需再花一轮 AST 闭包重算, 且动的是活代码, 不宜与 `T-OPS-18` 的 `run_real.py` 归档混在一批。
   - **已知边界 (2026-10-06 grep 实测, 非 AST 精算)**: `quant/trading/` 外部引用方 11 个; 生产闭包内 12 个文件 (见 `T-OPS-19` 的列表); 工单 `T-OPS-18` 原文列的 14 个候选退役文件中, 哪些真在闭包外**尚未逐一验证**。

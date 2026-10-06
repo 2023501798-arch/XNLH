@@ -343,6 +343,23 @@ def check_docs_audit():
             if 'status_check.py' in req_content:
                 problems.append("quant/requirements.txt: 引用了已删除的 status_check.py")
 
+        # T-OPS-18 (2026-10-06): run_real.py 防复活断言 (双向)。
+        # 该文件是 Rust 化之前的 Python 实盘引擎入口, 已归档至
+        # archive/legacy/run_real.py, 全仓 import 引用 = 0。
+        # AGENTS.md Never 第 7 条禁止复活已归档模块, 这里把它变成门禁可判定的:
+        # 归档副本必须存在 (否则等于"删了但没留档"), 原路径必须不存在 (否则复活)。
+        _legacy_rr = os.path.join(ROOT, 'archive', 'legacy', 'run_real.py')
+        _live_rr = os.path.join(QUANT, 'run_real.py')
+        if not os.path.exists(_legacy_rr):
+            problems.append(
+                "T-OPS-18: archive/legacy/run_real.py 缺失 — 退役代码必须有归档副本"
+            )
+        if os.path.exists(_live_rr):
+            problems.append(
+                "T-OPS-18: quant/run_real.py 复活 — 该文件已退役归档 "
+                "(archive/legacy/run_real.py), 严禁复活 (AGENTS.md Never 第 7 条)"
+            )
+
     env_ex = os.path.join(ROOT, '.env.example')
     if os.path.exists(env_ex):
         with open(env_ex, encoding='utf-8') as f:

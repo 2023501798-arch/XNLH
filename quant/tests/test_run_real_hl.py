@@ -5,6 +5,10 @@ Unit Tests for run_real Multi-Exchange Data Feed & Auth (实盘入口双交易�
   1. fetch_realtime_klines 在 Hyperliquid 模式下正确调用 HL candleSnapshot 并入库 alpha_os.db
   2. fetch_realtime_klines 在 Binance 模式下保持向后兼容
   3. exchange_type 动态鉴权分支正确校验必要环境变量
+
+T-OPS-18 (2026-10-06): run_real.py 已退役归档至 archive/legacy/ (Python 实盘
+引擎入口, 生产由 Rust xnlh-real 承担)。本测试**保留** — 它覆盖的双交易所
+数据馈送逻辑仍是历史资产, 且归档文件里那份实现未被删除。改为从归档路径导入。
 """
 
 import os
@@ -13,8 +17,8 @@ import sqlite3
 import pytest
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-
+# T-OPS-18 (2026-10-06): run_real.py 已退役归档至 archive/legacy/ — 该目录由
+# quant/tests/conftest.py 统一插入 sys.path (单一事实源), 此处直接 import 即可。
 from run_real import fetch_realtime_klines
 
 
