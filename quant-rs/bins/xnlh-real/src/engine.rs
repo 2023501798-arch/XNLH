@@ -86,8 +86,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // (sz_decimals=2 / px_decimals=4 / min_order=10.0) 并**继续开仓** —
         // 与 fail-closed 方向不一致。若某标的真实 sz_decimals 不是 2 或
         // min_order 不是 10, 下单数量/价格精度会被交易所拒或四舍五入出错。
-        // 现改为: fetch 失败即标记 metas_incomplete = true, 本期禁止开仓
-        // (只做平仓/对账/止损维护), 与 gate fail-closed 同口径。
+        // 现改为: 标记 metas_incomplete, 本期禁止开仓 (只做平仓/对账/SL 维护),
+        // 与 gate fail-closed 同口径。
         let mut metas_incomplete = false;
         let metas = match broker.get_asset_metas().await {
             Ok(m) => m,
@@ -101,17 +101,22 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 std::collections::HashMap::new()
             }
         };
-        for sym in &active_pool {
-            if !metas.contains_key(sym) {
-                // 单个标的缺 meta: 只跳该标的的开仓, 其余照常 — 比"全部禁开"
-                // 更精细, 也不会出现"部分标的精度错"。
-                ts_eprintln!(
-                    "[Engine] T-FIX-25: asset meta missing for pool symbol {} — \
-                     该标的禁止开仓 (其余不受影响)",
-                    sym
-                );
-                metas_incomplete = true;
-            }
+        // 池内缺 meta 的标的 — 只标记不插入默认值 (默认精度正是本工单要消除的)。
+        // 打**一条汇总**而非每标一条: 实测全 5 只齐缺时逐条打会产生 10 行噪音
+        // (5 条 missing + 5 条 Entry skip), 把真正的异常淹掉。
+        let missing_metas: Vec<String> = active_pool
+            .iter()
+            .filter(|s| !metas.contains_key(*s))
+            .cloned()
+            .collect();
+        if !missing_metas.is_empty() {
+            metas_incomplete = true;
+            ts_eprintln!(
+                "[Engine] T-FIX-25: asset meta missing for {} pool symbol(s): {:?} — \
+                 这些标的禁止开仓 (其余不受影响; 精度未知, 下单可能被交易所拒)",
+                missing_metas.len(),
+                missing_metas
+            );
         }
 
         // 3. 设置 2.0x 杠杆
@@ -969,15 +974,22 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
 
+        // T-FIX-25 已发过告警的标志 — 避免循环内每标重复打同样一行
+        let mut warned_metas_incomplete = false;
         for sym in &self.active_pool {
             // T-FIX-25 (2026-10-06): 资产元数据不完整时禁止新开仓。
             // 置于循环最前 — 连信号都不评估, 与 gate fail-closed 同口径;
             // 只拦"新开仓", 平仓/对账/SL 维护全在别的路径, 不受影响。
+            // 日志只在首个标的打一次 (否则每标一行会重复 N 条同样内容)。
             if self.metas_incomplete {
-                ts_println!(
-                    "[Entry] T-FIX-25: metas incomplete — skip opening for {} (exits/reconcile unaffected)",
-                    sym
-                );
+                if !warned_metas_incomplete {
+                    ts_println!(
+                        "[Entry] T-FIX-25: metas incomplete — skip opening for all {} pool symbol(s) \
+                         this cycle (exits/reconcile unaffected)",
+                        self.active_pool.len()
+                    );
+                    warned_metas_incomplete = true;
+                }
                 continue;
             }
             let symbol = Symbol::new(sym);

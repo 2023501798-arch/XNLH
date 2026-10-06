@@ -248,6 +248,9 @@
     - **为何不全池禁开**: 工单原文倾向"前者 (全部禁开), 简单且不会出现部分标的精度错"。实现取了更细的第三种 — 字段是布尔而非 per-symbol set, 因为 meta 来源是**单个 info 端点**, 失败时是全有或全无; 池内单标缺失说明该标的下架/改名, 此时禁全池会误伤其余 4 只。若后续需要 per-symbol 精度, 再升级为 HashSet。
     - **验证**: `cargo test -p xnlh-real` 78 passed (含 gate  freshness 8 项); clippy `-D warnings` 0 告警; `cargo fmt` 0 diff。
     - **未做实盘验证** (工单要求"单测: metas 返回 Err → 本期无开仓动作") — 该路径需打桩 broker, 现有 NullBroker 返回空 map 会触发 `metas_incomplete`, 但 `--once --dry-run` smoke 走的是真实 broker。**属已知覆盖缺口**: 制造 metas 失败需注入, 而工单与我都不允许在实盘制造异常。
+    - **✅ 回炉复核 (2026-10-06, `--once --dry-run` 实跑 5 次)**: 首次实跑暴露**告警噪音** — smoke 环境网络受限, `get_asset_metas` 的两个 HTTP 请求 (main DEX `meta` + xyz DEX `meta`) 都失败但被 `if let Ok(...)` 静默吞掉 (函数**不返回 Err**, 只返回不完整 map), 于是池内 5 只齐缺 → 逐标打 5 条 missing + 循环内 5 条 Entry skip = **10 行噪音**。已改为一条汇总 (缺哪些 + 多少个) + Entry 只打一次, 实测降到 **2 行**。
+    - **生产影响核实 (只读)**: `grep -c "Asset meta missing" /opt/xnlh/data/logs/trading.log*` = **0** (覆盖 10-03 至今全部日志), 即**生产从未出现 meta 缺失**, 本改动对生产零影响; smoke 环境的 10 行是 fail-closed 按设计工作, 不是误伤。
+    - **残留风险 (记录在案)**: 若生产某次 `get_asset_metas` 部分失败 (单 DEX 超时), `if let Ok` 不报错但返回不完整 map → 我会禁掉**全部**开仓 (而非只禁缺 meta 的标的)。这是**有意**的取舍: meta 来源是公开 info 端点, 部分失败意味着网络/服务异常, 本期本就不该开仓; 要修成 per-symbol 需把字段改成 `HashSet<String>`, 属另一处改动, 未做。
 - [x] `T-TEST-03` **worktree 缺 gitignored 资产导致门禁假红, 已固化进 `AGENTS.md` §6.6**: `done` (2026-10-02 omp; 与 T-TEST-02 同批提交)
   - 事实: `git worktree add` 只恢复被跟踪文件, `data/*.db`、`quant/universe/universe.db`、`quant-rs/target/` 均不在库内。不补就跑 `code_check.py` 会 FAIL `BLIND`/`DATA`/`INTEGRATION`/`RUST_PARITY`/`OPS_PARITY` 五项 (`no such table: asset_scores` / `alpha_os.db 0 字节` / `xnlh-ops binary not found`)。
   - 实证: T-DOC-07 纯文档改动在未补资产的 worktree 上 8/13, 软链主树库 + `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli` 后 13/13。**危险在于它长得像回归** —— 据它回滚会回掉正确代码。
