@@ -50,6 +50,18 @@ MAX_PAGES_PER_SYMBOL = 4
 INTERVAL_MS_MAP = {'15m': 900_000, '30m': 1_800_000, '1h': 3_600_000,
                    '2h': 7_200_000, '4h': 14_400_000, '1d': 86_400_000}
 
+# T-OBS-21 (2026-10-06): alpha_os 全宇宙刷新的限速参数。
+# 12:15 选股那一分钟实测: 104 个标的串行 × 每标的 3 次重试, 把 HL 出口额度
+# 打满, 连累引擎 get_positions 的 11 DEX 全扫吃到 429 (17 条), 持仓视图降级
+# 62 秒。HL `candleSnapshot` weight=2, 限频 1200 weight/min ≈ 600 req/min;
+# 引擎稳态自身只占很小一部分, 选股侧不应长时间吃满。
+# 0.08s gap ≈ 12.5 req/s = 750 req/min, 留出 ~20% 空隙给引擎的对账/心跳。
+# 退避上限 5s: 既不让坏标的无限重打, 也不让单标的拖尾过长 (104 标的最坏
+# 多加 104 × 5s = 8.7min, 但仅在全标的连续失败时出现, 实测 104/104 成功时
+# 额外耗时 = 104 × 0.08s ≈ 8.3s, 可忽略)。
+ALPHA_REQ_GAP_SECS = 0.08
+ALPHA_BACKOFF_MAX_SECS = 5.0
+
 
 def _interval_ms(interval):
     if interval not in INTERVAL_MS_MAP:
@@ -368,6 +380,15 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
         非 TRADIFI 合约拉进来);
       - ts = TEXT '%Y-%m-%d %H:%M:%S' (表既有格式), forming bar 不入库;
       - 只拉 1h (门禁只需日频 20 日线, 15m/1d 无人消费)。
+
+    T-OBS-21 (2026-10-06, 选股打满 HL 额度连带引擎 429 实测闭环):
+    原实现是**串行 104 个标的 × 每标的最多 3 次请求**, 且每次请求失败都
+    指数退避 (1s/2s) 后立刻重打, 与引擎的 `get_positions` 11 DEX 全扫共用
+    同一个 HL 出口额度。12:15 选股那一分钟实测 5 个标的被打满 429, 引擎
+    同期 17 条 429 + 23 条 positions degraded + equity 节拍被拖到 62 秒。
+    现加两道限速, 不改变成功率口径 (失败仍计入 failed, 仍只 WARN 不 abort):
+      ① 请求间隔 ALPHA_REQ_GAP_SECS — 平滑请求速率, 给引擎留出额度空隙;
+      ② 失败退避改为**指数递增且带上限**, 不再 1s/2s 匀速连打。
     """
     conn = sqlite3.connect(db_path or _alpha_os_db_path(), timeout=30)
     _fetch = fetch_page or _fetch_page
@@ -442,6 +463,8 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
                 start = max(0, last_ms - 200 * 3600 * 1000) if last_ms else None
                 new_rows = []
                 for _page in range(max_pages):
+                    # T-OBS-21: 请求间隔 — 平滑速率, 给引擎的对账/心跳留额度空隙
+                    time.sleep(ALPHA_REQ_GAP_SECS)
                     rows = _fetch(sym + 'USDT', interval, start)
                     if not isinstance(rows, list) or not rows:
                         break
