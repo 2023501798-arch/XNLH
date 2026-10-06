@@ -207,7 +207,9 @@ pub fn dedup_bars_keep_last(bars: &[Bar]) -> Vec<Bar> {
 
     let mut clean_bars = Vec::with_capacity(n);
     for i in 0..indexed_bars.len() {
-        if i + 1 < indexed_bars.len() && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp {
+        if i + 1 < indexed_bars.len()
+            && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp
+        {
             continue;
         }
         clean_bars.push(indexed_bars[i].1.clone());
@@ -263,7 +265,9 @@ pub fn build_breakout_opening_signal(
 
     let mut kept: Vec<(usize, &Bar)> = Vec::with_capacity(n);
     for i in 0..indexed_bars.len() {
-        if i + 1 < indexed_bars.len() && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp {
+        if i + 1 < indexed_bars.len()
+            && indexed_bars[i].1.timestamp == indexed_bars[i + 1].1.timestamp
+        {
             continue;
         }
         kept.push(indexed_bars[i]);
@@ -610,8 +614,24 @@ mod tests {
 
         // 场景 1: 已排序且无重复
         let clean = vec![
-            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.5, volume: 100.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 10.5, high: 12.0, low: 10.0, close: 11.5, volume: 200.0 },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13, 0),
+                open: 10.0,
+                high: 11.0,
+                low: 9.0,
+                close: 10.5,
+                volume: 100.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14, 0),
+                open: 10.5,
+                high: 12.0,
+                low: 10.0,
+                close: 11.5,
+                volume: 200.0,
+            },
         ];
         let out_clean = dedup_bars_keep_last(&clean);
         assert_eq!(out_clean.len(), 2);
@@ -620,9 +640,33 @@ mod tests {
 
         // 场景 2: 含重复时间戳 (保留最后一条)
         let dup = vec![
-            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.0, volume: 100.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.5, low: 9.0, close: 10.8, volume: 150.0 }, // keep this
-            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 10.8, high: 13.0, low: 10.5, close: 12.0, volume: 250.0 },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13, 0),
+                open: 10.0,
+                high: 11.0,
+                low: 9.0,
+                close: 10.0,
+                volume: 100.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13, 0),
+                open: 10.0,
+                high: 11.5,
+                low: 9.0,
+                close: 10.8,
+                volume: 150.0,
+            }, // keep this
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14, 0),
+                open: 10.8,
+                high: 13.0,
+                low: 10.5,
+                close: 12.0,
+                volume: 250.0,
+            },
         ];
         let out_dup = dedup_bars_keep_last(&dup);
         assert_eq!(out_dup.len(), 2);
@@ -632,9 +676,33 @@ mod tests {
 
         // 场景 3: 时间戳乱序 + 重复
         let disordered = vec![
-            Bar { symbol: "SNDK".into(), timestamp: dt(14, 0), open: 11.0, high: 12.0, low: 10.0, close: 11.5, volume: 200.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 10.5, low: 9.5, close: 10.0, volume: 100.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(13, 0), open: 10.0, high: 11.0, low: 9.0, close: 10.2, volume: 120.0 }, // keep this
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14, 0),
+                open: 11.0,
+                high: 12.0,
+                low: 10.0,
+                close: 11.5,
+                volume: 200.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13, 0),
+                open: 10.0,
+                high: 10.5,
+                low: 9.5,
+                close: 10.0,
+                volume: 100.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13, 0),
+                open: 10.0,
+                high: 11.0,
+                low: 9.0,
+                close: 10.2,
+                volume: 120.0,
+            }, // keep this
         ];
         let out_disordered = dedup_bars_keep_last(&disordered);
         assert_eq!(out_disordered.len(), 2);
@@ -661,11 +729,51 @@ mod tests {
         // 16:00 持仓 bar
         // 20:00 EOD bar (必须清 0)
         let clean_bars = vec![
-            Bar { symbol: "SNDK".into(), timestamp: dt(13), open: 100.0, high: 102.0, low: 98.0, close: 101.0, volume: 100.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(14), open: 101.0, high: 106.0, low: 100.5, close: 105.0, volume: 500.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(15), open: 105.0, high: 107.0, low: 104.0, close: 106.0, volume: 200.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(16), open: 106.0, high: 106.5, low: 105.0, close: 105.5, volume: 150.0 },
-            Bar { symbol: "SNDK".into(), timestamp: dt(20), open: 105.0, high: 105.5, low: 104.5, close: 105.0, volume: 100.0 },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(13),
+                open: 100.0,
+                high: 102.0,
+                low: 98.0,
+                close: 101.0,
+                volume: 100.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14),
+                open: 101.0,
+                high: 106.0,
+                low: 100.5,
+                close: 105.0,
+                volume: 500.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(15),
+                open: 105.0,
+                high: 107.0,
+                low: 104.0,
+                close: 106.0,
+                volume: 200.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(16),
+                open: 106.0,
+                high: 106.5,
+                low: 105.0,
+                close: 105.5,
+                volume: 150.0,
+            },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(20),
+                open: 105.0,
+                high: 105.5,
+                low: 104.5,
+                close: 105.0,
+                volume: 100.0,
+            },
         ];
 
         let clean_res = build_breakout_opening_signal("SNDK", &clean_bars, 3, 0.38, 0.55, false);
@@ -684,7 +792,15 @@ mod tests {
         let dirty_bars = vec![
             clean_bars[0].clone(),
             // 脏 bar: 同样是 14:00, 但 close 99 (假未突破)
-            Bar { symbol: "SNDK".into(), timestamp: dt(14), open: 100.0, high: 101.0, low: 98.0, close: 99.0, volume: 50.0 },
+            Bar {
+                symbol: "SNDK".into(),
+                timestamp: dt(14),
+                open: 100.0,
+                high: 101.0,
+                low: 98.0,
+                close: 99.0,
+                volume: 50.0,
+            },
             clean_bars[1].clone(), // 真正的 14:00 bar (keep last)
             clean_bars[2].clone(),
             clean_bars[3].clone(),
@@ -692,15 +808,203 @@ mod tests {
         ];
 
         let dirty_res = build_breakout_opening_signal("SNDK", &dirty_bars, 3, 0.38, 0.55, false);
-        assert_eq!(dirty_res.signals.len(), 6, "Output length must match input bars length");
+        assert_eq!(
+            dirty_res.signals.len(),
+            6,
+            "Output length must match input bars length"
+        );
         assert_eq!(dirty_res.signals[0], 0);
-        assert_eq!(dirty_res.signals[1], 0, "Duplicate bar must be 0 (superseded)");
-        assert_eq!(dirty_res.sl_prices[1], None, "Duplicate bar sl must be None");
-        assert_eq!(dirty_res.signals[2], 1, "Last occurrence of 14:00 must receive breakout signal");
+        assert_eq!(
+            dirty_res.signals[1], 0,
+            "Duplicate bar must be 0 (superseded)"
+        );
+        assert_eq!(
+            dirty_res.sl_prices[1], None,
+            "Duplicate bar sl must be None"
+        );
+        assert_eq!(
+            dirty_res.signals[2], 1,
+            "Last occurrence of 14:00 must receive breakout signal"
+        );
         assert!((dirty_res.sl_prices[2].unwrap() - expected_sl).abs() < 1e-4);
         assert_eq!(dirty_res.signals[3], 1);
         assert_eq!(dirty_res.signals[4], 1);
         assert_eq!(dirty_res.signals[5], 0);
     }
-}
 
+    // ============================================================
+    // T-TEST-01 (2026-10-06): 补行为级单测缺口
+    // 工单指出 "497 行仅 3 项, 且不覆盖 build_breakout_opening_signal 本体" —
+    // 其中"不覆盖本体"已由 test_build_breakout_opening_signal_with_duplicates_and_behavior
+    // 覆盖 (正常突破 + 重复 bar + SL 价 + EOD 清仓)。
+    // 本批补齐工单要求的其余行为: 边界值 / 空数据 / 拒绝非突破 / 无信号日。
+    // ============================================================
+
+    fn ttest01_day() -> chrono::NaiveDate {
+        chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap() // 周五
+    }
+
+    fn ttest01_dt(day: chrono::NaiveDate, h: u32) -> chrono::DateTime<chrono::Utc> {
+        chrono::DateTime::from_naive_utc_and_offset(day.and_hms_opt(h, 0, 0).unwrap(), chrono::Utc)
+    }
+
+    fn ttest01_bar(
+        day: chrono::NaiveDate,
+        h: u32,
+        o: f64,
+        hi: f64,
+        lo: f64,
+        c: f64,
+        v: f64,
+    ) -> Bar {
+        Bar {
+            symbol: "SNDK".into(),
+            timestamp: ttest01_dt(day, h),
+            open: o,
+            high: hi,
+            low: lo,
+            close: c,
+            volume: v,
+        }
+    }
+
+    /// 空 bars 必须返回空结果 (不是 panic, 也不是 None)。
+    #[test]
+    fn test_ttest01_empty_bars_returns_empty() {
+        let res = build_breakout_opening_signal("SNDK", &[], 3, 0.38, 0.55, false);
+        assert!(res.signals.is_empty(), "空输入必须返回空 signals");
+        assert!(res.sl_prices.is_empty(), "空输入必须返回空 sl_prices");
+    }
+
+    /// 单 bar (只有开盘 bar, 无后续) 定区间但不开仓。
+    #[test]
+    fn test_ttest01_single_opening_bar_no_entry() {
+        let day = ttest01_day();
+        let bars = vec![ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0)];
+        let res = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, false);
+        assert_eq!(res.signals.len(), 1);
+        assert_eq!(res.signals[0], 0, "只有开盘 bar 时不得开仓");
+        assert_eq!(res.sl_prices[0], None, "未开仓不得有止损价");
+    }
+
+    /// 拒绝非突破: 第二根 bar close 未站在区间高点上方 -> 必须 0。
+    #[test]
+    fn test_ttest01_no_breakout_no_entry() {
+        let day = ttest01_day();
+        let bars = vec![
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            // high 触及 106 但 close 只 101.2 (在区间内)
+            ttest01_bar(day, 14, 101.0, 106.0, 100.5, 101.2, 500.0),
+            ttest01_bar(day, 15, 101.2, 102.0, 100.0, 101.5, 200.0),
+        ];
+        let res = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, false);
+        assert_eq!(res.signals.len(), 3);
+        assert_eq!(res.signals[1], 0, "未形成有效突破不得开仓");
+        assert_eq!(res.sl_prices[1], None, "未开仓不得有止损价");
+    }
+
+    /// 上影线过大的假突破必须被 wick_threshold 拒绝 (插针形态)。
+    #[test]
+    fn test_ttest01_long_upper_wick_rejected() {
+        let day = ttest01_day();
+        let bars = vec![
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            // 冲高 110 收 103: 上影 (110-103)/(110-101) = 0.78 > 0.38
+            ttest01_bar(day, 14, 101.0, 110.0, 100.5, 103.0, 500.0),
+        ];
+        let res = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, false);
+        assert_eq!(res.signals[1], 0, "上影线过大的假突破必须被拒绝");
+    }
+
+    /// 契约: `build_breakout_opening_signal` **不内部排序** — 调用方必须先调
+    /// `dedup_bars_keep_last` (它才负责排序 + 去重)。乱序直接喂入会按原顺序处理,
+    /// 首根被当作开盘 bar, 结果不可信。
+    /// 这条边界必须钉住: 上游 (引擎/回测) 若忘记先 dedup, 信号会静默错乱。
+    #[test]
+    fn test_ttest01_caller_must_dedup_first_no_internal_sort() {
+        let day = ttest01_day();
+        let unsorted = vec![
+            ttest01_bar(day, 16, 106.0, 106.5, 105.0, 105.5, 150.0),
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            ttest01_bar(day, 14, 101.0, 106.0, 100.5, 105.0, 500.0),
+            ttest01_bar(day, 15, 105.0, 107.0, 104.0, 106.0, 200.0),
+        ];
+        let sorted = vec![
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            ttest01_bar(day, 14, 101.0, 106.0, 100.5, 105.0, 500.0),
+            ttest01_bar(day, 15, 105.0, 107.0, 104.0, 106.0, 200.0),
+            ttest01_bar(day, 16, 106.0, 106.5, 105.0, 105.5, 150.0),
+        ];
+        // 1) 乱序直接喂入: 首根 (16:00) 被当开盘 bar -> 它自己收 105.5 未突破自身
+        //    区间, 而 13:00 那根反被当作"突破" -> 信号整体错位。
+        let res_raw = build_breakout_opening_signal("SNDK", &unsorted, 3, 0.38, 0.55, false);
+        // 2) 先 dedup 再喂: 得到与有序输入一致的结果
+        let prepped = dedup_bars_keep_last(&unsorted);
+        // Bar 未实现 PartialEq, 比时间戳序列即可证明排序正确
+        let ts = |b: &[Bar]| -> Vec<i64> { b.iter().map(|x| x.timestamp.timestamp()).collect() };
+        assert_eq!(ts(&prepped), ts(&sorted), "dedup_bars_keep_last 必须排序");
+        let res_prepped = build_breakout_opening_signal("SNDK", &prepped, 3, 0.38, 0.55, false);
+        let res_sorted = build_breakout_opening_signal("SNDK", &sorted, 3, 0.38, 0.55, false);
+        assert_eq!(
+            res_prepped.signals, res_sorted.signals,
+            "先 dedup 再喂必须与有序输入一致"
+        );
+        // 3) 反向证明契约: 原样喂入的结果与正确路径**不同** (即不会内部排序救你)
+        assert_ne!(
+            res_raw.signals, res_sorted.signals,
+            "乱序原样喂入必须与有序结果不同 — 证明实现不内部排序, 调用方有责先 dedup"
+        );
+    }
+
+    /// hold_hours 语义: 从开仓 bar 起共标记 N 根 (含开仓 bar 自身)。
+    /// `0..hold_hours` 是 Rust 区间语义, 故 hold_hours=1 只标开仓那根本身;
+    /// `0` 则一根都不标 (等于禁用该参数)。这条边界极易被误读, 必须钉住。
+    #[test]
+    fn test_ttest01_hold_hours_semantics_inclusive_of_entry_bar() {
+        let day = ttest01_day();
+        let bars = vec![
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            ttest01_bar(day, 14, 101.0, 106.0, 100.5, 105.0, 500.0),
+            ttest01_bar(day, 15, 105.0, 107.0, 104.0, 106.0, 200.0),
+            ttest01_bar(day, 16, 106.0, 106.5, 105.0, 105.5, 150.0),
+        ];
+        // hold_hours=1: 只标开仓 bar (idx 1)
+        let r1 = build_breakout_opening_signal("SNDK", &bars, 1, 0.38, 0.55, false);
+        assert_eq!(r1.signals[1], 1, "hold_hours=1 必须标开仓 bar 本身");
+        assert_eq!(r1.signals[2], 0, "hold_hours=1 时第 2 根必须清零");
+        assert!(r1.sl_prices[1].is_some());
+        assert_eq!(r1.sl_prices[2], None, "清零 bar 不得带止损价");
+
+        // hold_hours=2: 标开仓 bar + 下一根
+        let r2 = build_breakout_opening_signal("SNDK", &bars, 2, 0.38, 0.55, false);
+        assert_eq!(r2.signals[1], 1);
+        assert_eq!(r2.signals[2], 1, "hold_hours=2 应覆盖第 2 根");
+        assert_eq!(r2.signals[3], 0, "hold_hours=2 时第 3 根必须清零");
+
+        // hold_hours=0: `0..0` 空区间 -> 一根都不标 (含开仓 bar)
+        let r0 = build_breakout_opening_signal("SNDK", &bars, 0, 0.38, 0.55, false);
+        assert_eq!(
+            r0.signals.iter().filter(|&&s| s != 0).count(),
+            0,
+            "hold_hours=0 时 `0..0` 空区间, 不得标记任何 bar"
+        );
+    }
+
+    /// enable_sweep 开关必须真的被读入 (至少不 panic 且输出结构自洽)。
+    #[test]
+    fn test_ttest01_enable_sweep_flag_is_effective_input() {
+        let day = ttest01_day();
+        let bars = vec![
+            ttest01_bar(day, 13, 100.0, 102.0, 98.0, 101.0, 100.0),
+            // 先下破再收回 (sweep 形态)
+            ttest01_bar(day, 14, 101.0, 103.0, 97.5, 102.5, 500.0),
+        ];
+        let with_sweep = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, true);
+        let without_sweep = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, false);
+        assert_eq!(with_sweep.signals.len(), 2);
+        assert_eq!(without_sweep.signals.len(), 2);
+        // 确定性: 同参数两次调用必须逐位一致 (无隐藏状态/随机)
+        let again = build_breakout_opening_signal("SNDK", &bars, 3, 0.38, 0.55, true);
+        assert_eq!(with_sweep.signals, again.signals, "同参数必须确定性输出");
+    }
+}

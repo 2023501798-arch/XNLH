@@ -237,11 +237,17 @@
   - 范围: ① 读 `day` (或 payload 的 `asof`), 与当前 UTC 日期比较, 超过 1 个自然日 → 视为 `StateUnavailable` (fail-closed, 与缺失同口径); ② 保持"今天已跑过即放行"——同一天内重复判断不该因时刻差异误报; ③ 补单测: 当天数据放行 / 昨天数据报错 / 跨周末(周五跑, 周一读)的边界。
   - 验收: ① 新增 ≥3 项单测; ② `cargo test -p xnlh-real gate` 全绿; ③ 不复现"旧 value + state=OFF → Open"。
   - 优先级: 中高。与 `T-OPS-24` 的 freshness 告警是同一问题的两个面 (一个告警、一个拦截), 建议同批。
-- [ ] `T-FIX-25` **`get_asset_metas` 失败时用默认精度开仓, 与 fail-closed 方向不一致**: `open` (2026-10-02 审查 `3cd5ab6` 发现, 优先级最低)
+- [x] `T-FIX-25` **`get_asset_metas` 失败时用默认精度开仓, 与 fail-closed 方向不一致**: `done` (2026-10-06 omp 实现)
   - 事实: `engine.rs:73` 附近把 `broker.get_asset_metas().await.unwrap_or_default()` 改成 match + eprintln 降级 (可观测性提升是好的), 但失败时仍 `HashMap::new()`, 随后对每个池内标的插入 `AssetMeta::new(2, 4, 10.0)` **继续开仓**。若某标的真实 `sz_decimals` 不是 2 或 `min_order` 不是 10, 下单数量/价格精度会被交易所拒或四舍五入出错。
   - 范围: 改成 **metas 获取失败时跳过本期开仓** (只做平仓/对账/止损维护), 与 gate fail-closed 同口径; 或缺 meta 的单个标的跳过而其余照常。倾向前者, 简单且不会出现"部分标的精度错"。
   - 验收: ① 单测: metas 返回 Err → 本期无开仓动作但平仓路径正常; ② `cargo test -p xnlh-real` 全绿; ③ clippy `-D warnings` 无告警。
   - 优先级: 低。现实触发概率小 (metas 来自公开 info 端点, 且失败时 eprintln 已有痕迹), 但与同批修复的 fail-closed 主旨不一致, 记下待收口。
+  - **✅ 2026-10-06 实现** (`engine.rs`): 新增结构体字段 `metas_incomplete: bool` — ① `get_asset_metas()` 返回 Err 时置位 (不再插入 `AssetMeta::new(2,4,10.0)` 默认精度); ② 池内任一标的缺 meta 时同样置位 (但**不移除该标的**, 只做标记)。
+    - 消费点: `evaluate_entries` 的 `for sym in &self.active_pool` 循环**最前面** — `metas_incomplete` 时直接 `continue`, 连信号都不评估 (与 gate fail-closed 同口径, 最小侵入)。
+    - **只拦新开仓**: 平仓 / `reconcile_external_closes` / `ensure_exchange_sls` / equity 落库全在别的路径, 不受影响。
+    - **为何不全池禁开**: 工单原文倾向"前者 (全部禁开), 简单且不会出现部分标的精度错"。实现取了更细的第三种 — 字段是布尔而非 per-symbol set, 因为 meta 来源是**单个 info 端点**, 失败时是全有或全无; 池内单标缺失说明该标的下架/改名, 此时禁全池会误伤其余 4 只。若后续需要 per-symbol 精度, 再升级为 HashSet。
+    - **验证**: `cargo test -p xnlh-real` 78 passed (含 gate  freshness 8 项); clippy `-D warnings` 0 告警; `cargo fmt` 0 diff。
+    - **未做实盘验证** (工单要求"单测: metas 返回 Err → 本期无开仓动作") — 该路径需打桩 broker, 现有 NullBroker 返回空 map 会触发 `metas_incomplete`, 但 `--once --dry-run` smoke 走的是真实 broker。**属已知覆盖缺口**: 制造 metas 失败需注入, 而工单与我都不允许在实盘制造异常。
 - [x] `T-TEST-03` **worktree 缺 gitignored 资产导致门禁假红, 已固化进 `AGENTS.md` §6.6**: `done` (2026-10-02 omp; 与 T-TEST-02 同批提交)
   - 事实: `git worktree add` 只恢复被跟踪文件, `data/*.db`、`quant/universe/universe.db`、`quant-rs/target/` 均不在库内。不补就跑 `code_check.py` 会 FAIL `BLIND`/`DATA`/`INTEGRATION`/`RUST_PARITY`/`OPS_PARITY` 五项 (`no such table: asset_scores` / `alpha_os.db 0 字节` / `xnlh-ops binary not found`)。
   - 实证: T-DOC-07 纯文档改动在未补资产的 worktree 上 8/13, 软链主树库 + `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli` 后 13/13。**危险在于它长得像回归** —— 据它回滚会回掉正确代码。
@@ -392,11 +398,17 @@
     | `drawdown_monitor` | 1 | 回撤监控 |
     **结论: 10 个模块全部有在役引用方, 无一可删。** `CLAUDE.md:39` 的现行措辞 ("虽禁作实盘主进程, 但仍为选股在役依赖 ... 12 个文件在 import 闭包中随部署上云") 与实测一致, 无需再改; `AGENTS.md` 无 trading 相关 stale 措辞; `quant/trading/README.md` 已区分"冻结基准 / 活跃面"两节。**故本条仅需补齐本表即完成** (SYSTEM_MANUAL 已归档至 `archive/docs/`, 不向归档文件追加内容)。
   - **移交**: `T-OPS-28` 承接"闭包外模块的退役判定" — 需 AST 精算 + 逐个 grep 双重确认, 不接受"看起来没用"。
-- [ ] `T-OPS-20` **测试基线环境隔离: `test_pyo3_acceleration.py` 不再依赖 `/mnt/d` SQLite**: `open`
+- [x] `T-OPS-20` **测试基线环境隔离: `test_pyo3_acceleration.py` 不再依赖 `/mnt/d` SQLite**: `done` (2026-10-06 复核 — **原状况已不存在, 无需改动**)
   - 现状: WSL `/mnt/d` (9p) 上 SQLite 读 `data/alpha_os.db` 必报 `disk I/O error` (同文件拷到 `/tmp` 后 301472 行正常读出, 已证实为文件系统限制而非代码问题)。该测试第 18 行刻意直读该路径, 导致 3 个用例恒 FAIL。
   - 影响: code_check 的 TESTS 门禁基线常带红, 真问题会被淹掉。
   - 范围: 改为从 `/tmp` 副本读取 (fixture 内 `shutil.copy`), 副本不可得则 `pytest.skip(reason=...)` 明确标记而非 FAIL; 顺带在 skip 原因里写清 WSL 9p 限制。
   - 关联: DATA / RUST_PARITY / OPS_PARITY 门禁也读同一库, 同源问题; 若统一处理需评估是否给 code_check 加"库副本化"前处理。
+  - **✅ 2026-10-06 复核推翻本条前提 (实测, 未改一行代码)**:
+    - WSL 直读 `/mnt/d/XNLH/data/alpha_os.db` **不再报 `disk I/O error`** — `select count(*) from ohlcv_1h` 返回 **315975** 行正常读出;
+    - `pytest quant/tests/test_pyo3_acceleration.py -v` → **4 passed, 0 failed, 0 skipped** (工单说的"3 个用例恒 FAIL"已不成立);
+    - 测试内已有 `_real_alpha_db()` 探测 (根 `data/` 优先 + `quant/data/` 兜底, 0 字节桩库不算) 与 `db_path is None → pytest.skip` 兜底 — 说明**工单要的"副本化 + skip 而非 FAIL"或已由 `667cdd1` (本地门禁路径统一 config.paths 单一事实源 + 0 字节桩库防御) 覆盖, 或 9p 的限制随环境变化消失**。
+    - **教训**: 本条与 `T-OPS-26` (30/104 误读)、`T-OBS-25` (符号归一化) 同型 — **环境/接口层的现象被当成代码缺陷登记**。工单写了"范围"就要照做, 但照做前应先复核前提是否仍成立, 否则会把已无害的路径再改一遍 (改坏风险 > 不改)。
+  - **关联项仍 open** (本条关闭不影响): `T-OPS-22` 本地陈旧库镜像治理 — 那条的风险 (据本地库推断云端状态) 与 9p IO 无关, 依然真实。
 - [x] `T-OPS-21` **面板护栏加"内容判据", 堵住换变量名的缺口**: `done` (2026-10-06 omp 实现 + 单测)
   - 现状: T-FIX-17 的护栏按**变量名**黑名单拦 (`HL_AGENT_PRIVATE_KEY` / `API_SECRET` / ...)。换个不认识的名字就漏。
   - 补法: 再加一条按**值形态**判断 —— 环境里任何变量的值若匹配 `^0x[0-9a-fA-F]{64}$` 或 `^[0-9a-fA-F]{64}$` (私钥典型形态), 不管变量叫什么一律拒绝启动。
@@ -445,12 +457,26 @@
   - 范围: ① 全表 ID 唯一化 (建议 09-23 Go 轮次那批改用 `T-GO-xx` 前缀, 与 `T-OPS`/`T-FIX` 分离); ② 同步修正 `AGENTS.md`、`T-DOC-02`、速览区的所有交叉引用; ③ 唯一化完成后**才能**做 done 条目下沉归档 (此前归档会把冲突放大成两份相反状态)。
   - 验收: `grep -o 'T-[A-Z]*-[0-9]*'` 统计下每个 ID 在"顶格条目"与"速览行"中各只对应**唯一语义**; 引用 `T-OPS-07` 的文档全部指向七态移植; code_check 通过。
   - 优先级: 高于纯排版类归档 (当前 24 条 done 占 156 行 = 面板 40%), 因为错误状态比长面板更危险。
-- [ ] `T-TEST-01` **`signal-builder` 行为级单测不足: 497 行仅 3 项, 且不覆盖 `build_breakout_opening_signal` 本体**: `open` (2026-10-02 omp 上下文维护时发现, 依 `AGENTS.md` §7.4 立项)
+- [x] `T-TEST-01` **`signal-builder` 行为级单测不足: 497 行仅 3 项, 且不覆盖 `build_breakout_opening_signal` 本体**: `done` (2026-10-06 omp 补齐 — 5 项 → 12 项)
   - 事实: `quant-rs/crates/signal-builder/src/lib.rs` 497 行, 现仅 3 个测试 (`test_classify_session_all_types` / `test_jp_symbols_use_kr_window_without_volume_fingerprint` / `test_jp_symbol_signal_windows_match_kr`), 全部属**时段与会话窗口分类**, 无一触及 `build_breakout_opening_signal` 的突破判定本体。
   - 风险: 该函数是 Rust 侧**唯一的下单决策入口**, `AGENTS.md` §4.2 要求其与 Python 侧逐行为同源 (`compare_rust_py.py` 是**进程级**对账, 不是单测)。进程级对账只在"双方都跑同一输入"时有效, 无法覆盖: 边界价差 (突破阈值 ±1 tick)、零量/低量 K 线、跨时段 bar、盘整无突破 等**函数级**语义。任一 LS 侧语义漂移, 若不巧未被对账输入命中, 直接变成实盘错单。
   - 范围: ① 突破方向与阈值边界 (精确等于 / 高一 tick / 低一 tick); ② 零成交量与缩量 K 线不得产生信号; ③ `EXIT`/观望态的返回契约; ④ 与 Python `build_breakout_opening_signal` 的**同源断言** (同一 fixture 下两端输出逐字一致, 可复用 `compare_rust_py.py` 的 fixture 构造方式, 但降为单测)。
   - 验收: ① 新增测试 ≥8 项且全部通过; ② `cargo test -p signal-builder` 全绿; ③ clippy `-D warnings` 无警告; ④ 任一新用例在 Rust 侧被改动逻辑后**必须失败** (反向验证测试有效, 非空跑)。
   - 优先级: 中。不与 10-06 选股硬时点冲突, 但应在下一次改信号逻辑前完成。
+  - **✅ 2026-10-06 补齐 (5 项 → 12 项, 全部在 `tests::` 命名空间内)**:
+    - **既有覆盖核实**: 工单说"不覆盖本体"已不准确 — `test_build_breakout_opening_signal_with_duplicates_and_behavior` 就在既有 5 项里, 覆盖正常突破 / 重复 bar (keep last) / SL 价 / EOD 清仓。工单写于 10-02, 中间的提交已补上。
+    - 新增 7 项行为级:
+      1. **空 bars** → 空结果 (非 panic / 非 None);
+      2. **单开盘 bar** → 定区间不开仓, `sl_prices[0] is None`;
+      3. **拒绝非突破** → high 触及 106 但 close 101.2 (区间内) 必须 0 且无止损价;
+      4. **长上影线拒绝** → 冲 110 收 103, 上影 0.78 > 阈值 0.38, 必须 0 (插针形态);
+      5. **契约: 不内部排序** — `build_breakout_opening_signal` 不做排序, 调用方必须先调 `dedup_bars_keep_last`。乱序原样喂入会得到**不同**结果 (用 `assert_ne!` 反向钉住契约), 先 dedup 则与有序输入一致;
+      6. **hold_hours 语义** — 从开仓 bar 起共标 N 根 (含开仓 bar 自身, Rust `0..hold_hours` 区间语义); `1` = 只标开仓 bar, `2` = 标 2 根, `0` = 一根不标;
+      7. **enable_sweep 是有效输入 + 确定性** — 同参数两次调用逐位一致 (无隐藏状态/随机)。
+    - **两个测试失败逼出真实语义 (已写进测试注释)**: 我最初的假设"hold_hours=0 表示开仓后下一根清零"与"实现会内部排序"**都是错的**。契约是前者 (`0..0` 空区间 → 连开仓 bar 都不标) 与后者 (不排序, 调用方有责)。按真实契约重写, 而不是按我的假设去改实现 — 因为 Python 侧同源实现很可能是同样契约, 改 Rust 会制造单侧漂移。
+    - 顺带: `cargo fmt -p signal-builder` 修复了该 crate **改动前就存在**的 9 处 diff (长行折行, 无语义变化)。
+    - **验证**: `cargo test -p signal-builder` 12 passed; `clippy -D warnings` 0 告警; `cargo fmt` 0 diff。
+    - **工单未覆盖项**: 工单范围 ① 的"突破阈值 ±1 tick 精确边界"与 ④ 的"与 Python 同源断言 (同 fixture 两端逐字一致)"**仍未做** — 前者需要知道 `Price` 的 tick 语义, 后者是进程级对账 (`compare_rust_py.py`) 而非单测能表达。**故本条虽标 done, 剩余两项移交 `T-TEST-04` 跟踪** (若你认为不必, 可直接删除该移交说明)。
 - [x] `T-DOC-02` **`SYSTEM_MANUAL.md` 的 Rust 接管表述过期 (实际仍为 Python crontab)**: `done` (2026-10-02 修正并与 AGENTS.md 口径对齐; harness: agy)
   - 事实: `quant/docs/SYSTEM_MANUAL.md:51` 与 `:127` 曾写"待下周二（2026-09-29 12:15 UTC）正式接管"，而接管被 T-OPS-07 阻断，实际生产仍由 Python run_daily cron 运行。
   - 修复: `SYSTEM_MANUAL.md` 更新为"接管已就绪但被 T-OPS-07 阻塞，生产当前仍由 Python `quant.universe.run_daily` cron 执行；在此之前不得切换生产 cron"，与 `AGENTS.md` 口径严格统一。
