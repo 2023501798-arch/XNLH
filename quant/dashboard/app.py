@@ -1709,6 +1709,26 @@ if __name__ == '__main__':
         'XNLH_TESTNET_KEY', 'XNLH_TESTNET_SECRET',
     )
     _found = [k for k in _FORBIDDEN_ENV if os.environ.get(k)]
+    # T-OPS-21 (2026-10-06): 上面那份是**变量名**黑名单 — 换个不认识的名字就漏。
+    # 这里补一条**值形态**判据: 私钥/token 的典型形态是 64 位十六进制 (EVM 私钥
+    # 无论带不带 0x 前缀), Telegram bot token 是 <digits>:<30+ 位混合>。
+    # 判据与变量名无关, 命中同样拒绝启动。
+    # 先查值形态再查名字: 值形态更严 (漏报代价 = 凭据进公网进程), 先命中先报。
+    import re as _re
+    _HEX64 = _re.compile(r'^(0x)?[0-9a-fA-F]{64}$')
+    _TG_TOKEN = _re.compile(r'^\d{6,}:[A-Za-z0-9_-]{30,}$')
+    _shape_hits = []
+    for _k, _v in os.environ.items():
+        if not _v or len(_v) > 128:
+            continue
+        if _HEX64.match(_v) or _TG_TOKEN.match(_v):
+            _shape_hits.append(_k)
+    if _shape_hits:
+        raise SystemExit(
+            'Refusing to start dashboard: values matching credential shapes (64-hex / '
+            'telegram-token) found in environment variables: ' + ', '.join(sorted(_shape_hits))
+            + ' — 面板只读渲染, 不得持有私钥/token。变量名不在黑名单内也拦 (T-OPS-21)。'
+        )
     if _found:
         raise SystemExit(
             'Refusing to start dashboard: trading credentials present in environment: '

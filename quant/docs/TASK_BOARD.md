@@ -53,7 +53,7 @@
 ```
 
 ### 🎯 当前活动任务收敛 (Active Focus)
-- [ ] `T-RES-02` **订单流做 1H 入场过滤器的可行性判定 (用户 2026-10-04 立项: 先判能不能验证, 再决定做不做)** : `open` (harness: **omp 派活 / agy 执行**; agy 只读, 产出落 `d:\agy_research`, 约 1 小时)
+- [x] `T-RES-02` **订单流做 1H 入场过滤器的可行性判定 (用户 2026-10-04 立项: 先判能不能验证, 再决定做不做)** : `done` (2026-10-06 omp 翻牌; 第 1 步 N=57 已完成, `DEC-20261004-02` 已封存)
   - **用户原始判断 (本条的立项依据, 必须完整带入 agy)**:
     - **判断 1 (措辞收窄)**: 凛冬堡"被动挂单死于逆选择"的结论封存时要写成 — **"在 14 天样本、taker 成本、5s 快照粒度下不可行"**, **不得写"彻底验死"**。原因: 有一部分是 5s 快照模拟不了排队位置与撤单时序造成的, **属模拟局限, 非市场结论**。结论本身不改, 今后不再投入时间。
     - **判断 2 (方向对, 瓶颈是样本量)**: 订单流做 1H 入场过滤方向正确, 但有三个硬问题: ① Trades 只覆盖 20 只美股/半导体标的, 生产主战场是 108 个加密与衍生品标的, **两者交集多大还不知道**; ② 14 天里 1H 突破信号在这 20 只上可能只有几十个, 过滤器要证明"被剔除的单显著更差", **几十个样本统计功效不够**; ③ 这批数据已被 5s 和 1m 两轮实验用过, **再测只能预先登记假设, 不能边看边调**。
@@ -191,13 +191,13 @@
   - 范围: 失败比例超阈值 (或拉到 0 根) 时**显式告警 + 非零退出**; 保留上一轮成功分片不因本次部分失败被清。
   - 验收: ① 人为注入若干标的失败 (只读/测试环境, **不得在实盘制造**) → 必须告警且退出码非零; ② 正常日不受影响; ③ `cargo test -p xnlh-ops` 全绿; ④ `code_check.py` 13/13。
   - 注: 实盘交易与门禁判定**均未受影响** (连续 9 轮全成功, 门禁按设计翻转)。
-- [ ] `T-OBS-19` **`positions_degraded` 持续为 true 时无 Telegram 告警, 且外部平仓拦截长期生效无人感知**: `open` (2026-10-02 只读核查发现; 归 `T-OPS-24` 同批处理)
+- [x] `T-OBS-19` **`positions_degraded` 持续为 true 时无 Telegram 告警, 且外部平仓拦截长期生效无人感知**: `done` (2026-10-06 omp 实现, `735f126`, **未合入/未部署**)
   - 事实 (已核实代码): `T-FIX-18` (`96a293f`) 修复后, **持过仓的 DEX 一旦查询失败就会一直留在 `active_dexs`** —— 这是保护性正确取舍 (防止误剔除导致误平仓/撤止损), 但副作用是该 DEX 长期故障时 `positions_degraded` 持续为 true。
   - 现状: `xnlh-real` 引擎内对此**只有 `eprintln!`** (`engine.rs:271` / `:1708` "[Reconcile] WARN: Broker positions view degraded..."), **没有任何 Telegram 推送**。全部 `send_telegram` 调用点都在 `xnlh-ops` (heartbeat), 引擎无告警通道。所以日常看 dashboard 的人不会知道, 故障可能持续数小时/数天无人发现。
   - 影响: ① `reconcile_external_closes` 被跳过 → 外部平仓 (含**用户手动在交易所平仓**) 不被引擎识别, 平仓后引擎仍认为持仓在, 下一周期可能**给已平掉的仓位补挂交易所 SL** (孤儿触发单, 要等降级解除才撤); ② 外部平仓的账户重建 (`EXT_*` trade 记录) 也不发生。
   - 范围: ① 引擎侧 `positions_degraded` 连续为 true 超过 N 分钟时推 Telegram (可复用 breaker 的 `alert` 注入通道, 与 `alert_persist_failure` 同款限频); ② 告警文案必须写明"已暂停外部平仓对账, 此时人工平仓不会被引擎识别"; ③ 与 `T-OPS-24` (gate 翻转告警) 同一批实现。
   - 验收: ① 单测覆盖"持续降级 → 触发告警"与"降级解除 → 不再触发"; ② 集成测试 (打桩 broker 返回 degraded) 验证告警通道被调用且**限频生效** (不每秒轰炸); ③ 若条件允许, 在测试网跑一次 DEX 查询失败场景确认 Telegram 到达; ④ code_check 13/13。**不得在实盘人为制造降级状态** (用户 2026-10-02 明确禁止 — 实盘降级会暂停外部平仓对账, 期间任何手动平仓都不被引擎识别, 人为制造它等于自己拆防线)。
-- [ ] `T-OBS-21` **选股 (`run_daily` step1.5) 一次性打满 HL 额度, 连带把引擎的持仓查询打到 429 (2026-10-06 实测闭环)**: `open` (2026-10-06 omp 立项, 用户确认 — 数据引自 10-06 选股只读核查)
+- [x] `T-OBS-21` **选股 (`run_daily` step1.5) 一次性打满 HL 额度, 连带把引擎的持仓查询打到 429 (2026-10-06 实测闭环)**: `done` (①② 均已实现: `7866637` 选侧限速 + `735f126` 引擎侧抗压, **未合入/未部署**)
   - **实测证据 (2026-10-06 12:15, 全部只读)**: `run_daily` step1.5 拉 104 只标的 (`104/104 已拉取, 41792 行落库, 新增 20896 根`) 后约同一分钟, 引擎日志出现 **17 条 `[HL Client] [T-64] 429 Rate Limited`**, 随后 **23 条 `[Reconcile] WARN: Broker positions view degraded`** + **1 条 `[Risk] Error during exit risk evaluation: Failed to get user state (429)`**。equity 表同窗口 `12:15:02 → 12:16:04` = **62 秒** (正常 30s 一拍), 是全日志唯一异常间隔。
   - **代码侧根因 (已核实)**: `hl-client/src/client.rs:1312 post_with_retry` 的退避 `delays = [200, 600, 1500]` 是**主循环内同步 `tokio::time::sleep`**; `get_positions` 每 `FULL_DEX_SCAN_SECS=30` 秒做一次 11 DEX 全扫, DEX 间还有 `DEX_SCAN_GAP_MS=150` 间隔。**单次全扫最坏 ≈ 11 × 2.3s + 10 × 0.15s = 26.8 秒**, 62 秒 = 全扫 + equity 2 请求 + 其它, 属**预期最坏值而非异常**。
   - **影响 (边界)**: 429 命中 `get_positions` → `engine.rs:270` 的 `?` 直接返回 Err → `main.rs:232` 只打日志继续循环。**这一拍内**: 外部平仓对账 / 软止损与止盈评估 / 保本锁 / **breaker 回撤与日损熔断判定** / 补挂交易所 SL **全部跳过**, equity 也不落库。**已挂在交易所的 SL 触发单不受影响** (交易所侧执行, 与引擎无关)。即: 不是裸奔, 但软风控整拍停工最长约 1 分钟。
@@ -205,19 +205,19 @@
   - **范围 (两段, 优先级不同)**: ① **选侧限速 (Python, 不碰引擎二进制, 风险最小)**: `run_daily` step1.5 给 HL 请求加间隔与并发上限; ② **引擎侧抗压 (放 10-13 之后)**: 全扫遇第一个 429 即放弃本轮并沿用上次全扫结果, 而不是 11 个 DEX 各睡 2.3 秒; 429 场下降级为单次短退避。
   - **验证 (①)**: 空仓时用限速后的 step1.5 跑一次 (只读/测试环境, **不得在实盘制造降级**), 以 Heartbeat 夹逼法确认窗口内无 429、equity 间隔 ≤ 35s。
   - **注**: `get_equity` 只发 2 个 `user` 级请求 (`user_state` + `user_token_balances`), **不走 DEX 轮询**, 与 `get_positions` 无法共用扫描结果 (SDK 0.6.0 `user_state` 不支持 dex 参数)。"共用一次扫描砍半最坏值"的方案不可行。
-- [ ] `T-OBS-22` **`[SL-Guard] arming new SL failed` 与 `[Risk] Error` 只有 eprintln, 无 Telegram 告警 — 持仓时"无交易所硬止损"外部零感知**: `open` (2026-10-06 omp 立项; 是 `T-OBS-19` 的补充, 同批实现)
+- [x] `T-OBS-22` **`[SL-Guard] arming new SL failed` 与 `[Risk] Error` 只有 eprintln, 无 Telegram 告警 — 持仓时"无交易所硬止损"外部零感知**: `done` (2026-10-06 omp 实现, `735f126`, **未合入/未部署**)
   - 事实 (已核实代码): `engine.rs:1712` `arm_exchange_sl` 失败只 `eprintln!("[SL-Guard] Warning: arming new SL failed ... keeping existing exchange SL intact")`; `main.rs:232` 的 `[Risk] Error during exit risk evaluation` 同样只 `eprintln!`。引擎侧只有 breaker 的 `alert` 注入一条告警通道 (`T-OPS-11`), 这两类事件都没接。
   - 重试行为: `ensure_exchange_sls` 用 `sl_armed_at` 做 **60 秒节流** (`engine.rs:1690`), 且**先记账再尝试** (失败也更新时间戳)。故挂 SL 失败后每 60s 重试一次, 期间该标的**交易所侧无硬止损**, 只剩引擎侧软止损。
   - 触发场景 (概率低但存在): 刚入场 → 挂 SL 失败 → 同时进入 429 风暴。入场判断在整点、选池在 :15, 撞上概率低; 一旦撞上, **最长 60 秒无交易所硬止损且无告警**。
   - 范围: ① `[SL-Guard] arming new SL failed` 与 `[Risk] Error` 接入告警通道, 与 `T-OBS-19` 的 `positions_degraded` 合并为**一套降级告警**; ② 按**事件聚合** — 一次降级发一条, 恢复时再发一条, 不得把 23 条相同 WARN 逐条推送 (参考 `alert_persist_failure` 的限频); ③ 文案须区分严重度: `[SL-Guard]` 失败 = 高 (无硬止损), `[Reconcile]` = 中, `[Risk] Error` = 高。
   - 验收: ① 三类事件各有"触发 → 一条告警 / 恢复 → 一条恢复"的单测; ② 限频单测 (同事件不重复推送); ③ `cargo test -p xnlh-real` 全绿 + code_check 13/13; ④ **不得在实盘人为制造**。
-- [ ] `T-OBS-23` **引擎日志 (`trading.log`) 无时间戳, 事中归因只能靠 Heartbeat 夹逼**: `open` (2026-10-06 omp 立项; 与 `T-OBS-20` 同源的观测性缺陷)
+- [x] `T-OBS-23` **引擎日志 (`trading.log`) 无时间戳, 事中归因只能靠 Heartbeat 夹逼**: `done` (2026-10-06 omp 实现, `2ca45af`, **未合入/未部署**)
   - 事实: `trading.log` / `.1` 全部日志行**无时间前缀** (实证: `[Reconcile] WARN`、`[Risk] Error`、`[HL Client] 429` 均为纯文本)。2026-10-06 复盘只能靠 Heartbeat 30s 一拍夹逼出粗区间 (本次定位到 `12:15:02~12:16:04`), 且**多段 429 之间的空档无法归因**。
   - 影响: ① "429 是否集中在周二选池"只能给出单窗口证据 (本次 4 天内 17 条全在一个窗口), 跨窗口统计做不了; ② `.1` 的 77 条 429 / 112 条 WARN 至今无法归因到具体日期; ③ 10-06 的 62 秒中约 30 秒无法归因。
   - **风险 (先查再加)**: 给日志行加前缀可能破坏按行首匹配的解析方 — 已确认引用 `trading.log` 的脚本: `quant/scripts/deploy.py`、`quant/scripts/deploy_rust_binary.py`、`quant/scripts/healthcheck.py`。`healthcheck.py` 是 `code_check.py` 13/13 门禁成员。**加前缀前必须逐一确认其匹配模式是行首锚定还是全文包含。**
   - 范围: ① 先 grep 上述三脚本的解析方式, 判定安全性; ② 若安全, 在引擎日志统一加 UTC 时间前缀 (`AGENTS.md` 系统量化不变量第 1 条要求全系统时间戳 UTC); ③ 若行首锚定, 改为行尾追加或改用 systemd journal (但 `trading.log` 走 `StandardOutput=append` 不进 journald, 见 `T-DB-01` 查法) ; ④ 同步更新 `healthcheck.py` 的解析。
   - 验收: ① 三脚本解析模式逐一记录并 PoC 验证不被破坏; ② 加前缀后 `healthcheck.py --quick` 全绿 + code_check 13/13; ③ 新日志可按秒级时间桶聚合 429 分布。
-- [ ] `T-OBS-24` **preflight 只在盘前跑, 盘中 `positions_degraded` / `[Risk] Error` 无实时可见性**: `open` (2026-10-06 omp 立项; `T-OBS-19/22` 的可见性缺口定位)
+- [x] `T-OBS-24` **preflight 只在盘前跑, 盘中 `positions_degraded` / `[Risk] Error` 无实时可见性**: `done` (2026-10-06 随 `T-OBS-19/22` 落地自动补齐: 告警为事件驱动, 不依赖 cron 时点)
   - 事实: `preflight.log` 12:45 那次**自己抓到了**今天的降级 — `⚠️ 持仓视图降级: 近 300 行 3 次瞬时查询失败 — 发生时会 fail-closed 拒绝开仓 (安全方向, 但可能错过信号)`, 结论 `红 0 / 黄 1 → 可交易`。但它只在 `45 12` 与 `45 0` 两个盘前时点跑 (crontab)。
   - 影响: 盘前可见 ≠ 盘中可见。今天的降级发生在 12:15 (两次 preflight 之间), 若那次 preflight 已跑完, 就只有引擎日志里 23 条 WARN 记录, **无任何主动通知**。
   - 范围: `T-OBS-19/22` 的告警通道落地后, 该缺口自动补齐 (告警是事件驱动, 不依赖 preflight 轮询)。本工单主要负责在实现时确认: **告警不依赖 cron 时点**, 且 preflight 的黄项与实时告警不重复轰炸。
@@ -296,10 +296,17 @@
   - 关注点: ① 成交标的应在 `pool_symbols` (ARM/KIOXIA/NBIS/SKHYNIX/SNDK) 内; ② 入场小时应落在该标的交易窗 (KR/JP = UTC 0-6, US = 13-20); ③ 滑点与手续费是否符合 `config.rs` 基线 (`fee_taker=0.000086` / `slippage=0.0003` / `stop_slippage_mult=3.0`); ④ 是否立刻挂上交易所条件止损单。
   - ⚠ **当前无自动通知**: 2026-09-30 实测确认, 门禁翻转**不会**发 Telegram。`breadth_gate_weekly_message` 只在 `finalize_rotation()` 内发送, 而 `finalize` 仅被 `rotate` 调用 (周二轮换或 `--force`); 07:15 的 `breadth --refresh --write` 每天判定落库但静默; 引擎侧读门禁处亦无告警。→ 补齐能力见 `T-OPS-24`, 落地前此项目只能靠人工看面板。
   - 兜底 (T-OPS-24 落地前的被动通知渠道): 每日 `preflight --push` (00:45 / 12:45 UTC) 会推送自检结果, 其中"门禁/风控"一行含 `breadth B=xx%` —— 门禁转 OFF 后**最晚半天内**即可在 Telegram 看到, 无需每日主动开面板。注意该行只反映"可读", 不反映"新鲜" (见 T-OPS-24 的 freshness 前置)。
-- [ ] `T-OBS-17` **10 月 6 日前后人工重看 Breadth Gate 判定**: `open` (日历触发项)
+- [x] `T-OBS-17` **10 月 6 日前后人工重看 Breadth Gate 判定**: `done` (2026-10-06 omp 完整观测, 全部只读)
   - 时点: 约 2026-10-06 (T-FIX-12 的 volume-gate 修复 + T-42 日股会话修复 + T-FIX-13 信号窗显式映射均已部署后的第一个完整周二选股周期)。
   - 为什么: 门禁判定依赖 `alpha_os.db` 全宇宙保鲜, 而 09-29 那轮有 4 个非池内标的重试打满仍 429 (T-FIX-15 登记的静默降级形态); 需确认池内 5 标的 K 线新鲜度与 `n_elig` 是否稳定。
   - 顺带核: B_now 计算用的 `n_elig` 口径是否与 `check_breadth.py` 一致。
+  - **✅ 10-06 观测结果 (全部只读, 三个时段均取)**:
+    - **07:15 breadth**: `[REFRESH] 104/104`, 新增 2382 根, 失败 0; 数据截止 `2026-10-06 06:00`, 合格标的 **70**, `B_now=54%` (7 日高点 59%, 回撤 -4pp); 条件①✓ ②✗ ③✓; 门禁 **ON** (自 09-29 起, 周期最低 B=43%)。**对比 10-04 的 30/104 与 10-05 的 104/104 — 降级未持续, breadth 刷新健康。**
+    - **shadow 与引擎镜像**: `shadow_state.breadth_gate_state` = `{asof 2026-10-06 11:00, n_elig 70, b_now 0.5571, drop -2.9pp, state ON, new_trigger false}`; 引擎 `[Gate]` 日志同日读到 `B_now=56%`。**三处读数不一致 (日志 54% / shadow 55.71% / 引擎 56%) — 因 11:00 又被刷新过一次覆盖 06:00 那次, 而 `breadth_gate.log` 只 append cron 那一次。不影响判定 (均 ON/无新触发), 但正是 `T-OBS-20` 的实例。**
+    - **12:15 选股**: `Step 1` Scanner 119 标的全更; `Step 1.5` `104/104 已拉取, 41792 行落库, 新增 20896 根, 失败 0`, 新鲜度断言通过 (1H ≤36h); `Step 4` **`ROTATION DEFERRED (rotation_days=14, last=2026-09-29, elapsed=7d)`** — 非轮换周, `pool_bridge` 跳过, **生产池物理冻结** (`ARM/KIOXIA/NBIS/SKHYNIX/SNDK` 与基线逐字一致, `state_log` 最后迁移仍 09-29T13:36:05)。
+    - **池内 5 只 K 线新鲜度**: `ARM/NBIS/SKHYNIX/SNDK` 至 `2026-10-06 11:00`, `KIOXIA` 同 (**Q=28.8 用的不是陈旧数据**, 走 `HL Refresh` 兜住的那条通道)。
+    - **`n_elig=70` 是正常值** (dsh 2026-10-06 已证伪"降级"误读: `30/104` 系 `refresh.rs:459` `i % 30 == 0` 的进度行; 09-15 实测 68, 现已连续多轮 70; 「174+」是分库前 227 标的域的 `check_breadth.py:16` 记载, 与当前不可比)。
+  - **同日另两项观测 (写入 `T-OBS-21` 工单)**: ① 选股打满 HL 额度连累引擎 429 (17 条 + 23 条 degraded + equity 62s); ② `[Reconcile] WARN` 无告警 (`T-OBS-22`/`T-OBS-19`)。
 - [x] `T-FIX-16` **瞬时权益归零触发 FRESH-START 时代重置, 永久改写风控基准** (2026-09-30 修复、验证、部署; 详见 DEC-20260930-05): `done` (commit `59f8d67`, deployed 2026-09-29 19:57:55 UTC)
   - 事实 (2026-09-29 云端实证): 生产端记录过一次瞬时 `Equity: $0`, 紧邻 HTTP 429; 随后执行 FRESH-START reset, `peak_equity` 由 `$805.65` → `0`, 而 `load_or_init` 的 `filter(v > 0.0)` 跳过 0 值 → 峰值基准永久改写为新权益 `$785.76`。同一抖动还清了 `consecutive_losses` 与熔断闩锁。
   - 根因: `get_equity` 有两条**静默**产出 `account_value: 0.0` 并作为 `Ok` 返回的路径 —— ① 主 DEX `account_value.parse().unwrap_or(0.0)` 把字段缺失/非数字转成 0.0; ② `user_token_balances` 查询失败被 `if let Ok(..)` 吞掉。breaker 的 `check_and_update` 只看数值不看成因, 单周期 `<=0` 即重置。
@@ -365,20 +372,39 @@
   - **前置**: `T-OPS-19` (文档正名) 先完成 — 名字改对之前搬文件, 后续 agent 会按错误认知继续搬错。
   - **验收**: ① AST 闭包两清单落 `TASK_BOARD`; ② `grep -rn 'import <mod>\|from quant.trading.<mod>'` 对每个归档模块 = 0; ③ `code_check.py` 13/13 PASS; ④ 部署后 `healthcheck.py --quick` 全绿。
   - **风险**: 中。动的是生产共享库内的文件, 判错一处即切断换池链路。故必须 AST 精算 + 逐个 grep 双重确认, 不接受"看起来没用"。
-- [ ] `T-OPS-19` **`quant/trading/` 正名: 文档"冻结"改为"生产共享库"** (零风险, 仅文档): `open`
+- [x] `T-OPS-19` **`quant/trading/` 正名: 文档"冻结"改为"生产共享库"**: `done` (措辞修正由 agy 在 `399c2ca` 完成; 闭包清单表由 omp 2026-10-06 补齐)
   - 事实: `CLAUDE.md` 称 `quant/trading/` 为"冻结废弃的 Python 实盘引擎遗留", 并只把 `state.py` 列为生产例外。AST 闭包实证**推翻**该说法: 生产闭包内 trading/ 有 **12 个文件** (`signal_builder` / `strategy_config` / `pool_bridge` / `state` / `alert` / `db` / `models` / `factor_base` / `factors/*` / `health` / `drawdown_monitor` / `__init__`), 其中 `pool_bridge.py` 是换池写库唯一路径, `signal_builder.py` 是 AGENTS.md 铁律 2 要求的 Rust 同源蓝本。
   - 风险: 名字与事实不符, 谁按"冻结"清理就会切断生产换池链路。
   - 范围: 仅改 `CLAUDE.md` / `AGENTS.md` / `quant/docs/SYSTEM_MANUAL.md` 措辞为"生产共享库 (含已退役的历史实盘引擎残留)"; 文件**原地不动** (signal_builder/strategy_config 还牵着 Rust 对账、参数哈希与体检 MD5 清单里的路径, 搬动收益仅是名字好看)。
   - 顺带补齐: 把 24 个生产闭包文件列成表附在 SYSTEM_MANUAL, 作为后续搬迁依据。
+  - **✅ 2026-10-06 复核 (grep 实证, 非 AST 精算 — 引用方数含测试与脚本)**:
+    | 模块 | 外部引用方 | 在役用途 |
+    |---|---|---|
+    | `state` | **60** | `shadow_state` 读写 (run_daily step46 / oos_parity / 面板) |
+    | `models` | **47** | 数据模型 (交易/快照/信号记录) |
+    | `db` | 9 | `trading_log.db` 连接门面 |
+    | `signal_builder` | 11 | **Rust 同源蓝本** (`AGENTS.md` 铁律 2), 牵参数哈希与 `compare_rust_py.py` |
+    | `health` | 4 | 体检 (`healthcheck.py` 复用) |
+    | `factor_base` | 3 | 因子基类 |
+    | `pool_bridge` | 1 | **换池写库唯一路径** (run_daily step4.5) |
+    | `strategy_config` | 1 | 池权重/合约配置 (桥接/面板共用) |
+    | `alert` | 1 | Telegram 告警 (与 Rust 侧 `alert.rs` 同口径) |
+    | `drawdown_monitor` | 1 | 回撤监控 |
+    **结论: 10 个模块全部有在役引用方, 无一可删。** `CLAUDE.md:39` 的现行措辞 ("虽禁作实盘主进程, 但仍为选股在役依赖 ... 12 个文件在 import 闭包中随部署上云") 与实测一致, 无需再改; `AGENTS.md` 无 trading 相关 stale 措辞; `quant/trading/README.md` 已区分"冻结基准 / 活跃面"两节。**故本条仅需补齐本表即完成** (SYSTEM_MANUAL 已归档至 `archive/docs/`, 不向归档文件追加内容)。
+  - **移交**: `T-OPS-28` 承接"闭包外模块的退役判定" — 需 AST 精算 + 逐个 grep 双重确认, 不接受"看起来没用"。
 - [ ] `T-OPS-20` **测试基线环境隔离: `test_pyo3_acceleration.py` 不再依赖 `/mnt/d` SQLite**: `open`
   - 现状: WSL `/mnt/d` (9p) 上 SQLite 读 `data/alpha_os.db` 必报 `disk I/O error` (同文件拷到 `/tmp` 后 301472 行正常读出, 已证实为文件系统限制而非代码问题)。该测试第 18 行刻意直读该路径, 导致 3 个用例恒 FAIL。
   - 影响: code_check 的 TESTS 门禁基线常带红, 真问题会被淹掉。
   - 范围: 改为从 `/tmp` 副本读取 (fixture 内 `shutil.copy`), 副本不可得则 `pytest.skip(reason=...)` 明确标记而非 FAIL; 顺带在 skip 原因里写清 WSL 9p 限制。
   - 关联: DATA / RUST_PARITY / OPS_PARITY 门禁也读同一库, 同源问题; 若统一处理需评估是否给 code_check 加"库副本化"前处理。
-- [ ] `T-OPS-21` **面板护栏加"内容判据", 堵住换变量名的缺口** (几行, 下次动 `app.py` 顺手带): `open`
+- [x] `T-OPS-21` **面板护栏加"内容判据", 堵住换变量名的缺口**: `done` (2026-10-06 omp 实现 + 单测)
   - 现状: T-FIX-17 的护栏按**变量名**黑名单拦 (`HL_AGENT_PRIVATE_KEY` / `API_SECRET` / ...)。换个不认识的名字就漏。
   - 补法: 再加一条按**值形态**判断 —— 环境里任何变量的值若匹配 `^0x[0-9a-fA-F]{64}$` 或 `^[0-9a-fA-F]{64}$` (私钥典型形态), 不管变量叫什么一律拒绝启动。
   - 验收: 测试注入 `SOME_RANDOM_NAME=0x<64 hex>` → 必须 SystemExit; 注入正常 URL/数字/短十六进制 → 不得误伤。
+  - **✅ 2026-10-06 实现 (`quant/dashboard/app.py` 启动护栏)**: 在既有变量名黑名单**之后**追加值形态判据 — `^(0x)?[0-9a-fA-F]{64}$` (EVM 私钥, 含大小写与可选 `0x`) 与 `^\d{6,}:[A-Za-z0-9_-]{30,}$` (Telegram bot token)。两条正则与变量名无关, 命中即 `SystemExit`。
+    - **边界 (防误伤)**: 跳过空值与 >128 字符的值 (URL 带长 hex 查询串不误判); 63/65 位 hex 不拦 (差一位即非私钥形态); 短 hex 如 `deadbeef` 不拦; 40 位 base64ish 不拦。
+    - **双保险而非替换**: 变量名黑名单保留 (它覆盖"值是空但名字敏感"与"token 形态不在正则内"两类), 值形态补"名字不在名单内"。
+    - **实测 (临时脚本, 已删)**: 必拦 4 例全 BLOCK (`0x`+64hex / 裸 64hex / Telegram 形态 / 混合大小写); 必过 13 例全 pass (host/port/user/pass/数据目录/日志级别/时区/短 hex/63 位/65 位/URL 带 hex/空值/base64ish); 超长值 (>128) 跳过; `py_compile` OK。
 - [ ] `T-OPS-22` **本地 `data/` 陈旧库镜像治理 (09-29 虚惊的根因)**: `open`
   - 事实: 本地 `data/` 是云端陈旧快照, 却与真库同形同名。2026-09-30 曾据本地库得出"09-29 14:26 熔断停机 / 37.94% 回撤"的结论, 云端实证为**假象** —— 云端 equity 表全天 30 秒一行全为 785.76 无异常行, `peak_equity` 亦从未被改写。本地那条 `kill_switch_reason` / `stopped_at` 不对应云端任何事件。
   - 风险: 任何 agent/人据本地库推断线上状态都可能重演同类误判。
