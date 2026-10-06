@@ -23,30 +23,34 @@ from quant.hl.symbols import get_symbol_resolver
 
 resolver = get_symbol_resolver()
 
-# 别名映射补充 (如 SAMSUNG -> XYZ-SMSN, SKHYNIX -> XYZ-SKHX)
-HL_ALIAS = {
-    'SAMSUNG': 'XYZ-SMSN',
-    'SAMSUNGUSDT': 'XYZ-SMSN',
-    'SKHYNIX': 'XYZ-SKHX',
-    'SKHYNIXUSDT': 'XYZ-SKHX',
-}
-
+# T-OBS-25 (2026-10-06 整理收口): 选股结果的符号归一化。
+#
+# 原实现用 `f"XYZ-{s}"` 硬拼, 而 alpha_os.db / hyperliquid_1h.db 里存的是
+# **裸名** (AAPL / ARM / SKHYNIX) — 于是 `load_hl_ohlcv` 第一查 (XYZ- 全名)
+# 恒空, 第二查 (裸名) 才命中; 但对跨所别名 (SAMSUNG / SKHYNIX, 库全名是
+# XYZ-SMSN / XYZ-SKHX) 两查都空, 整标的静默缺席回测。
+# 2026-10-06 实测: 官方基准 backtest_hl_baseline 在一致快照上跑出 **0 笔**,
+# 全期 NO_DATA/INTERCEPTED, 资金恒 $500 — 日志 25+ 条
+# "XYZ-V / XYZ-WMT 双源均无 1H 数据"。该基线已长期不可复现。
+#
+# 改用已有 SymbolResolver (单一事实源, 与选股/引擎/门禁同源), 它同时处理
+# XYZ- 前缀剥离、USDT 后缀与跨所别名。
 def get_hl_symbol(sym):
-    s = sym.replace('USDT', '').strip().upper()
-    if s in HL_ALIAS:
-        return HL_ALIAS[s]
-    cand = f"XYZ-{s}"
-    return cand
+    """归一化为库内实际存储的裸名 (alpha_os.db 口径)。"""
+    bare = resolver.from_hl_symbol(sym.replace('USDT', '').strip().upper())
+    return bare
 
 def load_hl_ohlcv(symbol, conn):
     """从 hyperliquid_1h.db 加载标的 K 线并归一化"""
+    # T-OBS-25: get_hl_symbol 已归一为库内裸名 (含跨所别名), 不再需要
+    # "先 XYZ- 再裸名" 的两查。保留一次裸名兜底以兼容库内残留的
+    # XYZ- 全名行 (2026-09 之前写入的历史数据)。
     hl_sym = get_hl_symbol(symbol)
     df = pd.read_sql(
         "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts",
         conn, params=(hl_sym,)
     )
-    if df.empty:
-        # 尝试直接名字
+    if df.empty and hl_sym != symbol:
         df = pd.read_sql(
             "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts",
             conn, params=(symbol.replace('USDT', ''),)
