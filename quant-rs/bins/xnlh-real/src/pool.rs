@@ -1,3 +1,4 @@
+use crate::tslog::ts_println;
 use anyhow::{anyhow, Result};
 use quant_core::ledger::PoolSymbolRecord;
 use rusqlite::Connection;
@@ -14,7 +15,7 @@ impl UniversePool for SqliteUniversePool {
         let active = PoolSymbolRecord::load_active_symbols(conn)?;
         if active.is_empty() {
             if allow_default {
-                println!("[Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1");
+                ts_println!("[Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1");
                 Ok(vec!["SNDK".to_string(), "SPCX".to_string()])
             } else {
                 Err(anyhow!("pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)"))

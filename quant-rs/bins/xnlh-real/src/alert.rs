@@ -1,3 +1,4 @@
+use crate::tslog::{ts_eprintln, ts_println};
 use std::env;
 
 #[derive(Clone)]
@@ -41,17 +42,17 @@ impl TelegramAlert {
                 let status = resp.status();
                 let body = resp.text().await.unwrap_or_default();
                 let head: String = body.chars().take(200).collect();
-                eprintln!("[Alert] Telegram HTML 发送失败 ({}): {}", status, head);
+                ts_eprintln!("[Alert] Telegram HTML 发送失败 ({}): {}", status, head);
                 let plain = serde_json::json!({ "chat_id": self.chat_id, "text": text });
                 match self.client.post(&url).json(&plain).send().await {
                     Ok(r) if r.status().is_success() => {
-                        println!("[Alert] Telegram 已降级纯文本重发成功");
+                        ts_println!("[Alert] Telegram 已降级纯文本重发成功");
                     }
-                    Ok(r) => eprintln!("[Alert] Telegram 纯文本重发失败: {}", r.status()),
-                    Err(e) => eprintln!("[Alert] Telegram 纯文本重发异常: {}", e),
+                    Ok(r) => ts_eprintln!("[Alert] Telegram 纯文本重发失败: {}", r.status()),
+                    Err(e) => ts_eprintln!("[Alert] Telegram 纯文本重发异常: {}", e),
                 }
             }
-            Err(e) => eprintln!("[Alert] Telegram send failed: {}", e),
+            Err(e) => ts_eprintln!("[Alert] Telegram send failed: {}", e),
         }
     }
 }

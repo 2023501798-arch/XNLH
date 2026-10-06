@@ -1,5 +1,6 @@
 use crate::alert::TelegramAlert;
 use crate::config::{CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS, DAILY_LOSS_LIMIT, MAX_DRAWDOWN_LIMIT};
+use crate::tslog::{ts_eprintln, ts_println};
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
 use rusqlite::{params, Connection};
@@ -241,7 +242,7 @@ impl BreakerMonitor {
             return Ok(false);
         }
 
-        eprintln!(
+        ts_eprintln!(
             "[Breaker] FRESH-START reset ({}): peak {:.2}->0, consecutive_losses {}->0, kill_switch ->Normal",
             reason, self.peak_equity, self.consecutive_losses
         );
@@ -304,7 +305,7 @@ impl BreakerMonitor {
         // 建立在低估的权益上; 这类周期一律拦下开仓, 等取数恢复。
         if !equity_trusted {
             self.zero_equity_cycles = 0;
-            eprintln!(
+            ts_eprintln!(
                 "[Breaker] Equity {:.2} not trusted (取数降级) — fail-closed: 禁止开仓, \
                  不做回撤/归零判定, 保持既有风控基准",
                 current_equity
@@ -321,7 +322,7 @@ impl BreakerMonitor {
             // 也很难连续命中; 真实清仓则是持久状态。
             self.zero_equity_cycles = self.zero_equity_cycles.saturating_add(1);
             if self.zero_equity_cycles < ZERO_EQUITY_CONFIRM_CYCLES {
-                eprintln!(
+                ts_eprintln!(
                     "[Breaker] Trusted zero/negative equity {:.2} ({}/{}) — 待连续确认后再做时代重置",
                     current_equity,
                     self.zero_equity_cycles,
@@ -362,7 +363,7 @@ impl BreakerMonitor {
             })();
             if let Err(e) = persist_anchor {
                 self.pending_persist = true;
-                eprintln!(
+                ts_eprintln!(
                     "[Breaker] [T-DB-01] 日损锚点持久化失败 (内存已生效, 下周期重试): {}",
                     e
                 );
@@ -377,7 +378,7 @@ impl BreakerMonitor {
                 params![self.day_start_equity.to_string()],
             ) {
                 self.pending_persist = true;
-                eprintln!(
+                ts_eprintln!(
                     "[Breaker] [T-DB-01] day_start_equity 补建持久化失败 (内存已生效, 下周期重试): {}",
                     e
                 );
@@ -396,7 +397,7 @@ impl BreakerMonitor {
                 params![self.peak_equity.to_string()],
             ) {
                 self.pending_persist = true;
-                eprintln!(
+                ts_eprintln!(
                     "[Breaker] [T-DB-01] peak_equity 持久化失败 (内存已生效, 下周期重试): {}",
                     e
                 );
@@ -410,7 +411,7 @@ impl BreakerMonitor {
         } = self.state
         {
             if now - stopped_at > Duration::hours(COOLDOWN_HOURS) {
-                println!(
+                ts_println!(
                     "[Breaker] Cooldown expired (was tripped for: {}). Resetting to Normal.",
                     reason
                 );
@@ -442,7 +443,7 @@ impl BreakerMonitor {
                 })();
                 if let Err(e) = persist {
                     self.pending_persist = true;
-                    eprintln!(
+                    ts_eprintln!(
                         "[Breaker] [T-DB-01] 冷却重置持久化失败 (内存已生效, 下周期重试): {}",
                         e
                     );
@@ -492,7 +493,7 @@ impl BreakerMonitor {
     /// 触发熔断。内存状态**必定**生效; DB 持久化失败时不向上抛 (调用方用 `?`
     /// 会让整轮风控检查中断), 而是置 `pending_persist` 由下一周期重试。
     pub fn trip(&mut self, conn: &Connection, reason: String, now: DateTime<Utc>) {
-        println!("[Breaker] TRIPPED! Reason: {}", reason);
+        ts_println!("[Breaker] TRIPPED! Reason: {}", reason);
         self.state = BreakerState::Tripped {
             reason: reason.clone(),
             stopped_at: now,
@@ -519,7 +520,7 @@ impl BreakerMonitor {
         })();
         if let Err(e) = persist {
             self.pending_persist = true;
-            eprintln!(
+            ts_eprintln!(
                 "[Breaker] [T-DB-01] 熔断状态持久化失败 (内存已生效, 下周期重试): {}",
                 e
             );
@@ -602,10 +603,10 @@ impl BreakerMonitor {
             Ok(()) => {
                 self.pending_persist = false;
                 self.last_persist_attempt = None;
-                println!("[Breaker] [T-DB-01] 风控状态持久化重试成功, 已清除待持久化标记");
+                ts_println!("[Breaker] [T-DB-01] 风控状态持久化重试成功, 已清除待持久化标记");
             }
             Err(e) => {
-                eprintln!(
+                ts_eprintln!(
                     "[Breaker] [T-DB-01] 风控状态持久化重试仍失败 (内存已生效, 退避后再试): {}",
                     e
                 );
@@ -677,7 +678,7 @@ impl BreakerMonitor {
             params![self.consecutive_losses.to_string()],
         ) {
             self.pending_persist = true;
-            eprintln!(
+            ts_eprintln!(
                 "[Breaker] [T-DB-01] consecutive_losses 持久化失败 (内存已生效, 下周期重试): {}",
                 e
             );

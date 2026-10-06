@@ -6,6 +6,7 @@ use crate::db::*;
 use crate::gate::{check_breadth_gate, GateDecision};
 use crate::market_calendar;
 use crate::pool::UniversePool;
+use crate::tslog::{ts_eprintln, ts_println};
 use anyhow::Result;
 use chrono::{DateTime, Timelike, Utc};
 use hl_client::{
@@ -63,12 +64,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         // 1. 资产池接口装载标的
         let active_pool = pool.load_symbols(&conn, cfg.allow_default_pool)?;
-        println!(
+        ts_println!(
             "[Engine] Loaded {} active pool symbols: {:?}",
             active_pool.len(),
             active_pool
         );
-        println!(
+        ts_println!(
             "[Engine] 方向范围: {}",
             if cfg.allow_short {
                 "双向 (多 + 空)"
@@ -81,7 +82,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut metas = match broker.get_asset_metas().await {
             Ok(m) => m,
             Err(e) => {
-                eprintln!(
+                ts_eprintln!(
                     "[Engine] Warning: failed to fetch asset metas from broker: {}. Falling back to default metas for pool symbols.",
                     e
                 );
@@ -90,7 +91,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         };
         for sym in &active_pool {
             if !metas.contains_key(sym) {
-                eprintln!(
+                ts_eprintln!(
                     "[Engine] Asset meta missing for pool symbol {}; using fallback default (sz_decimals=2, px_decimals=4, min_order=10.0)",
                     sym
                 );
@@ -108,11 +109,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     .update_leverage(&symbol, LEVERAGE as u32, false)
                     .await
                 {
-                    Ok(()) => println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
-                    Err(e2) => eprintln!(
+                    Ok(()) => ts_println!("[Engine] {} set 2x isolated (cross unsupported)", sym),
+                    Err(e2) => {
+                        ts_eprintln!(
                         "[Engine] Warning: failed to set 2x leverage on {}: cross={} / isolated={}",
                         sym, e, e2
-                    ),
+                    )
+                    }
                 }
             }
         }
@@ -120,7 +123,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 4. 查询初始净值与装载断路器
         let equity_res = broker.get_equity().await?;
         let current_equity = equity_res.account_value;
-        println!("[Engine] Initial account equity: ${:.2}", current_equity);
+        ts_println!("[Engine] Initial account equity: ${:.2}", current_equity);
 
         let mut breaker = BreakerMonitor::load_or_init(
             &conn,
@@ -140,7 +143,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 取数抖动则连启动这一关都过不去。
         if current_equity <= 0.0 {
             if !equity_res.equity_trusted {
-                eprintln!(
+                ts_eprintln!(
                     "[Engine] Initial equity ${:.2} is NOT trusted (取数降级) — fail-closed: \
                      跳过时代重置, 保持既有风控状态 (peak/consecutive_losses/kill_switch 不变)",
                     current_equity
@@ -154,10 +157,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     ))
                     .await;
             } else {
-                eprintln!(
+                ts_eprintln!(
                     "[Engine] Initial equity ${:.2} (trusted, non-positive) — 计入归零确认窗口, \
                      满 {} 个可信周期后才做时代重置",
-                    current_equity, ZERO_EQUITY_CONFIRM_CYCLES
+                    current_equity,
+                    ZERO_EQUITY_CONFIRM_CYCLES
                 );
                 let allowed = breaker.check_and_update(
                     &conn,
@@ -167,7 +171,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 )?;
                 if !allowed {
                     // 未满窗口或已重置, 两种情况都返回 false; 由后续周期继续推进。
-                    println!("[Breaker] Startup zero-equity: 未完成时代重置确认, 禁止开仓。");
+                    ts_println!("[Breaker] Startup zero-equity: 未完成时代重置确认, 禁止开仓。");
                 }
             }
         }
@@ -195,7 +199,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // T-46: 启动自检并归档过旧的 event_log
         if let Ok(archived) = db::archive_event_log(&conn, 30) {
             if archived > 0 {
-                println!(
+                ts_println!(
                     "[DB] Archived {} old event_log records (> 30 days)",
                     archived
                 );
@@ -204,7 +208,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 清理过旧的 position_snapshots (> 30 天)
         if let Ok(cleaned) = db::cleanup_position_snapshots(&conn, 30) {
             if cleaned > 0 {
-                println!(
+                ts_println!(
                     "[DB] Cleaned {} old position snapshots (> 30 days)",
                     cleaned
                 );
@@ -292,7 +296,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
 
         if degraded {
-            eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
+            ts_eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
             // 降级保护: 合并返回的 positions 到 cached_positions，不删除缺失 DEX 标的
             for p in &positions {
                 if let Some(existing) = self
@@ -325,7 +329,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // T-OBS-22: 挂设失败的标的 = 交易所侧无硬止损, 上报降级事件
             if !sl_failed.is_empty() {
                 seen_degrade.push(crate::degrade::DegradeKind::SlArmFailed);
-                eprintln!(
+                ts_eprintln!(
                     "[DegradeNotifier] {} 标的交易所侧止损挂设失败 (无硬止损, 60s 后重试): {:?}",
                     sl_failed.len(),
                     sl_failed
@@ -348,7 +352,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 口径 (2026-09-21 与 09-29 两次云端实证: 事后无法从账本区分真实归零
             // 与取数抖动)。这里只告警; 风控放行由 breaker 的 fail-closed 负责。
             if !equity.equity_trusted {
-                eprintln!(
+                ts_eprintln!(
                     "[Equity] WARN: equity ${:.2} untrusted (主 DEX 字段解析失败或现货 USDC \
                      查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键",
                     current_equity
@@ -373,13 +377,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 面板与对账的唯一曲线源。原先 `let _ =` 静默吞错, 丢点只能
                 // 事后从"时间戳跳变"里猜。失败必须响一声。
                 if let Err(e) = eq_record.insert(&self.conn) {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Equity] [T-DB-01] equity 表写入失败 @ {}: {}",
-                        eq_record.ts, e
+                        eq_record.ts,
+                        e
                     );
                 }
                 if let Err(e) = set_shadow_float(&self.conn, "capital", current_equity) {
-                    eprintln!("[Equity] [T-DB-01] capital 影子键写入失败: {}", e);
+                    ts_eprintln!("[Equity] [T-DB-01] capital 影子键写入失败: {}", e);
                 }
             }
 
@@ -430,7 +435,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // T-DB-01: 仓位快照丢点会让面板/日报读到幽灵持仓或滞后一拍,
                 // 且 MAX(ts) 停住会让消费者误判"仍有仓"。失败必须可见。
                 if let Err(e) = db::insert_position_snapshots(&self.conn, &snapshots) {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Equity] [T-DB-01] position_snapshots 写入失败 ({} 条 @ {}): {}",
                         snapshots.len(),
                         now.format("%Y-%m-%d %H:%M:%S"),
@@ -452,9 +457,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 equity.equity_trusted,
             )?;
 
-            println!(
+            ts_println!(
                 "[Heartbeat] Equity: ${:.2} | Margin: ${:.2} | Positions: {} | Exposure: {:.1}%",
-                current_equity, equity.total_margin_used, active_pos_count, exposure_pct
+                current_equity,
+                equity.total_margin_used,
+                active_pos_count,
+                exposure_pct
             );
         }
 
@@ -463,7 +471,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
         let now_str = now.format("%Y-%m-%d %H:%M:%S UTC").to_string();
-        println!(
+        ts_println!(
             "\n[Hourly Cycle] === Hour Boundary & Feed Sync at {} ===",
             now_str
         );
@@ -472,16 +480,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         match self.pool.load_symbols(&self.conn, false) {
             Ok(fresh_pool) => {
                 if !fresh_pool.is_empty() && fresh_pool != self.active_pool {
-                    println!(
+                    ts_println!(
                         "[Engine] Dynamic pool rotation detected: {:?} -> {:?}",
-                        self.active_pool, fresh_pool
+                        self.active_pool,
+                        fresh_pool
                     );
                     self.active_pool = fresh_pool;
                 }
             }
             // 加载失败 (pool_symbols 为空): 保留旧池继续交易是 fail-safe,
             // 但必须留痕 —— 否则池子将永久冻结在旧名单而日志无迹可循。
-            Err(e) => eprintln!("[Engine] Pool reload failed, keeping current pool: {}", e),
+            Err(e) => ts_eprintln!("[Engine] Pool reload failed, keeping current pool: {}", e),
         }
 
         // 1. 并发/逐一拉取池内标的最近 72 小时 1H K 线并写入 alpha_os.db (核心保鲜)
@@ -502,10 +511,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     pool_bars.insert(sym.clone(), b);
                 }
                 Ok(_) => {
-                    eprintln!("[FeedSync] Warning: 0 candles returned for {}", sym);
+                    ts_eprintln!("[FeedSync] Warning: 0 candles returned for {}", sym);
                 }
                 Err(e) => {
-                    eprintln!("[FeedSync] Failed to fetch candles for {}: {}", sym, e);
+                    ts_eprintln!("[FeedSync] Failed to fetch candles for {}: {}", sym, e);
                 }
             }
         }
@@ -513,13 +522,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if !all_bars_to_sync.is_empty() {
             match db::save_candles_to_alpha_os(&self.alpha_db_path, &all_bars_to_sync) {
                 Ok(cnt) => {
-                    println!(
+                    ts_println!(
                         "[FeedSync] Successfully synced {} bars to alpha_os.db for {:?}",
-                        cnt, self.active_pool
+                        cnt,
+                        self.active_pool
                     );
                 }
                 Err(e) => {
-                    eprintln!("[FeedSync] Error saving candles to alpha_os.db: {}", e);
+                    ts_eprintln!("[FeedSync] Error saving candles to alpha_os.db: {}", e);
                 }
             }
         }
@@ -529,14 +539,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let (gate_allowed, gate_reason) = match &gate_res {
             Ok(GateDecision::Open) => (true, String::new()),
             Ok(GateDecision::Closed { reason }) => {
-                println!(
+                ts_println!(
                     "[Gate] Breadth gate CLOSED: {}. Skip opening entries.",
                     reason
                 );
                 (false, reason.clone())
             }
             Err(e) => {
-                eprintln!(
+                ts_eprintln!(
                     "[Gate] Breadth gate check ERROR: {}. Fail-closed active.",
                     e
                 );
@@ -554,14 +564,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             equity.equity_trusted,
         )?;
         if !breaker_allowed {
-            println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
+            ts_println!("[Breaker] Trading stopped by circuit breaker. Skip opening entries.");
         }
 
         // 4. 检查当前持仓
         let positions = self.broker.get_positions().await?;
         let at_max_positions = positions.len() >= MAX_POSITIONS;
         if at_max_positions {
-            println!(
+            ts_println!(
                 "[Engine] Max concurrent positions ({}) reached. Skip opening.",
                 MAX_POSITIONS
             );
@@ -597,7 +607,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let cur_px = match mids.get(sym) {
                 Some(p) => *p,
                 None => {
-                    eprintln!("[Exit] No mid price found for {}. Skip exit check.", sym);
+                    ts_eprintln!("[Exit] No mid price found for {}. Skip exit check.", sym);
                     continue;
                 }
             };
@@ -605,7 +615,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let entry_px = match pos.entry_price {
                 Some(p) => p,
                 None => {
-                    eprintln!("[Exit] Position {} has invalid entry price.", sym);
+                    ts_eprintln!("[Exit] Position {} has invalid entry price.", sym);
                     continue;
                 }
             };
@@ -686,14 +696,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 ) {
                     Ok(sig) => sig,
                     Err(e) => {
-                        eprintln!("[Exit] Error evaluating exit for {}: {}", sym, e);
+                        ts_eprintln!("[Exit] Error evaluating exit for {}: {}", sym, e);
                         None
                     }
                 }
             };
 
             if let Some(exit_sig) = exit_decision {
-                println!(
+                ts_println!(
                     "[Exit] Triggered exit on {}: {:?} at ${:.4} (Reason: {})",
                     sym,
                     exit_sig.kind,
@@ -717,16 +727,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 let abs_sz = pos.size.abs();
                 if abs_sz <= 1e-8 || !abs_sz.is_finite() {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Exit] WARN: 标的 {} 平仓数量无效 (size={})，跳过本次平仓发单",
-                        sym, pos.size
+                        sym,
+                        pos.size
                     );
                     continue;
                 }
                 let Some(close_qty) = Quantity::new(abs_sz) else {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Exit] ERROR: 标的 {} 平仓数量构建失败 (size={})，跳过本次平仓发单",
-                        sym, pos.size
+                        sym,
+                        pos.size
                     );
                     continue;
                 };
@@ -747,16 +759,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let (filled_qty, fill_px) = if !self.dry_run {
                     match self.broker.place_order(order_intent).await {
                         Ok(outcome) => {
-                            println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                            ts_println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
                             parse_exit_fill(&outcome.outcome, cur_px.as_f64())
                         }
                         Err(e) => {
-                            eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
+                            ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
                             continue;
                         }
                     }
                 } else {
-                    println!(
+                    ts_println!(
                         "[Exit] [DRY RUN] Would close position on {} with cloid {}",
                         sym,
                         cloid.to_hex()
@@ -769,7 +781,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // peak/entry_time 键被删 (跟踪止损锚点重置) + 假平仓告警, 而仓位实际仍敞口。
                 // 正确语义 (对齐入场路径 E04): 零成交 → 不记账/不清键/不告警, 下一周期自动重试。
                 if filled_qty <= 0.0 {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Exit] Close order NOT filled for {}. Position remains open; will retry next cycle.",
                         sym
                     );
@@ -779,7 +791,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // E02: 部分成交 (Partial Fill) 管理 — 若成交不足请求量，仅按实际成交核算并保留残仓追踪
                 let is_partial = filled_qty < req_qty - 1e-6;
                 if is_partial {
-                    println!(
+                    ts_println!(
                         "[Exit] WARNING [E02]: Partial fill on close for {}: filled {} < requested {}. Retaining remaining position tracking.",
                         sym, filled_qty, req_qty
                     );
@@ -842,9 +854,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
                 if let Err(e) = trade_rec.insert(&self.conn) {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
-                        sym, e
+                        sym,
+                        e
                     );
                 }
                 let _ = db::insert_event(
@@ -864,9 +877,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     ),
                 );
                 if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
-                        sym, e
+                        sym,
+                        e
                     );
                 }
 
@@ -944,7 +958,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let bars = match pool_bars.get(sym) {
                 Some(b) if b.len() >= 10 => b,
                 _ => {
-                    println!("[Entry] Insufficient candles for {}. Skip.", sym);
+                    ts_println!("[Entry] Insufficient candles for {}. Skip.", sym);
                     continue;
                 }
             };
@@ -1062,7 +1076,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     None => (false, false),
                 };
             if pending_expired && !degraded && !is_held {
-                println!(
+                ts_println!(
                     "[Entry] Expired pending fill lock (>120s) cleared for {}",
                     sym
                 );
@@ -1097,9 +1111,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 } else {
                     "BLOCKED".to_string()
                 };
-                println!(
+                ts_println!(
                     "[Entry] Signal for {} {} | Reason: {}",
-                    sym, status, reason_text
+                    sym,
+                    status,
+                    reason_text
                 );
                 sig_records.push(db::SignalLogRecord {
                     ts: now.to_rfc3339(),
@@ -1151,7 +1167,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let qty = match round_size(&meta, raw_qty) {
                 Some(q) => q,
                 None => {
-                    println!("[Entry] Sized quantity too small for {}. Skip.", sym);
+                    ts_println!("[Entry] Sized quantity too small for {}. Skip.", sym);
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
                         symbol: sym.clone(),
@@ -1171,7 +1187,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             };
 
             if qty.as_f64() * cur_px.as_f64() < meta.min_cost {
-                println!("[Entry] Notional below min_cost ($10) for {}. Skip.", sym);
+                ts_println!("[Entry] Notional below min_cost ($10) for {}. Skip.", sym);
                 sig_records.push(db::SignalLogRecord {
                     ts: now.to_rfc3339(),
                     symbol: sym.clone(),
@@ -1189,7 +1205,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
 
-            println!(
+            ts_println!(
                 "[Entry] SIGNAL DETECTED [{}]: {} {} | Qty: {} | Price: ${:.4} | Reason: {}",
                 self.factor.name(),
                 if is_long { "Buy" } else { "Sell" },
@@ -1207,9 +1223,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let sl_v = sl.as_f64();
                 let gap_through = if is_long { px <= sl_v } else { px >= sl_v };
                 if gap_through {
-                    println!(
+                    ts_println!(
                         "[Entry] {} GAP through dynamic SL (price={:.4} sl={:.4}); skip entry",
-                        sym, px, sl_v
+                        sym,
+                        px,
+                        sl_v
                     );
                     let _ = db::insert_event(
                         &self.conn,
@@ -1261,7 +1279,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let place_res = if !self.dry_run {
                 self.broker.place_order(order_intent).await
             } else {
-                println!(
+                ts_println!(
                     "[Entry] [DRY RUN] Would place {} order for {} with cloid {}",
                     if is_long { "buy" } else { "sell" },
                     sym,
@@ -1295,7 +1313,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .filter(|v| v.is_finite() && *v > 0.0)
                             .unwrap_or(cur_px.as_f64());
                         if f_sz <= 0.0 {
-                            println!(
+                            ts_println!(
                                 "[Entry] Order filled 0 size for {}. Releasing pending lock.",
                                 sym
                             );
@@ -1316,17 +1334,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             });
                             continue;
                         }
-                        println!(
+                        ts_println!(
                             "[Entry] Order placed and filled for {}: qty {} @ {:.4}",
-                            sym, f_sz, f_px
+                            sym,
+                            f_sz,
+                            f_px
                         );
                         (f_sz, f_px)
                     }
                     other => {
                         // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
-                        println!(
+                        ts_println!(
                             "[Entry] Order not filled ({:?}), releasing pending lock for {}",
-                            other, sym
+                            other,
+                            sym
                         );
                         let _ = delete_shadow_key(&self.conn, &pending_key);
                         sig_records.push(db::SignalLogRecord {
@@ -1356,13 +1377,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         || err_msg.contains("Order has duplicate cloid");
 
                     if is_deterministic_reject {
-                        eprintln!(
+                        ts_eprintln!(
                             "[Entry] Order rejected deterministically for {}: {}. Releasing pending lock.",
                             sym, err_msg
                         );
                         let _ = delete_shadow_key(&self.conn, &pending_key);
                     } else {
-                        eprintln!(
+                        ts_eprintln!(
                             "[Entry] Order placement returned ambiguous network error for {}: {}. Retaining pending lock to prevent duplicate entry.",
                             sym, err_msg
                         );
@@ -1417,16 +1438,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 ),
             ] {
                 if let Err(e) = res {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Entry] [E01 Warning] Failed to persist shadow key {} for {}: {}",
-                        k, sym, e
+                        k,
+                        sym,
+                        e
                     );
                 }
             }
             if let Err(e) = delete_shadow_key(&self.conn, &pending_key) {
-                eprintln!(
+                ts_eprintln!(
                     "[Entry] [E01 Warning] Failed to delete pending key for {}: {}",
-                    sym, e
+                    sym,
+                    e
                 );
             }
             let _ = db::insert_event(
@@ -1448,9 +1472,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let sl_pct =
                 effective_sl_pct(factor_out.suggested_stop.map(|p| p.as_f64()), entry_fill_px);
             if let Err(e) = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct) {
-                eprintln!(
+                ts_eprintln!(
                     "[Entry] [E01 Warning] Failed to persist sl_pct for {}: {}",
-                    sym, e
+                    sym,
+                    e
                 );
             }
             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
@@ -1479,12 +1504,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
 
         if let Err(e) = db::insert_signal_contexts(&self.conn, &ctx_records) {
-            eprintln!("[Signal] Failed to insert signal contexts: {}", e);
+            ts_eprintln!("[Signal] Failed to insert signal contexts: {}", e);
         }
         if let Err(e) = db::insert_signal_records(&self.conn, &sig_records) {
-            eprintln!("[Signal] Failed to insert signal records: {}", e);
+            ts_eprintln!("[Signal] Failed to insert signal records: {}", e);
         } else {
-            println!(
+            ts_println!(
                 "[Signal] Persisted {} signal records to trading_log.db",
                 sig_records.len()
             );
@@ -1519,9 +1544,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let trigger_px = match Price::new(trigger_px_val) {
             Some(p) => p,
             None => {
-                eprintln!(
+                ts_eprintln!(
                     "[SL-Guard] Invalid trigger price for {} ({:.4}); skip arming",
-                    sym, trigger_px_val
+                    sym,
+                    trigger_px_val
                 );
                 return false;
             }
@@ -1529,9 +1555,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let quantity = match Quantity::new(qty) {
             Some(q) => q,
             None => {
-                eprintln!(
+                ts_eprintln!(
                     "[SL-Guard] Invalid quantity for {} ({:.6}); skip arming",
-                    sym, qty
+                    sym,
+                    qty
                 );
                 return false;
             }
@@ -1541,7 +1568,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if self.dry_run {
             let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
             let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), "DRY_RUN");
-            println!(
+            ts_println!(
                 "[SL-Guard] [DRY RUN] Would arm exchange SL for {}: trigger {:.4} qty {:.4}",
                 sym,
                 trigger_px.as_f64(),
@@ -1585,7 +1612,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     None,
                     Some(&json!({ "trigger_px": trigger_px.as_f64(), "qty": qty }).to_string()),
                 );
-                println!(
+                ts_println!(
                     "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
                     sym,
                     trigger_px.as_f64(),
@@ -1595,7 +1622,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             Err(e) => {
                 // 挂设失败不阻断交易 — 引擎侧 IOC 止损仍有效; ensure_exchange_sls 按 60s 节流补挂
-                eprintln!(
+                ts_eprintln!(
                     "[SL-Guard] FAILED to arm exchange SL for {}: {} (engine-side stop remains active)",
                     sym, e
                 );
@@ -1612,9 +1639,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let orders = match self.broker.get_open_orders().await {
             Ok(o) => o,
             Err(e) => {
-                eprintln!(
+                ts_eprintln!(
                     "[SL-Guard] Warning: cannot verify open orders for {}, skip stale cleanup: {}",
-                    sym, e
+                    sym,
+                    e
                 );
                 return;
             }
@@ -1634,10 +1662,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 continue;
             }
             match self.broker.cancel_by_oid(&Symbol::new(sym), o.oid).await {
-                Ok(_) => println!("[SL-Guard] Cancelled stale SL for {} (oid {})", sym, o.oid),
-                Err(e) => eprintln!(
+                Ok(_) => ts_println!("[SL-Guard] Cancelled stale SL for {} (oid {})", sym, o.oid),
+                Err(e) => ts_eprintln!(
                     "[SL-Guard] Warning: failed to cancel stale SL for {} (oid {}): {}",
-                    sym, o.oid, e
+                    sym,
+                    o.oid,
+                    e
                 ),
             }
         }
@@ -1649,10 +1679,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             if hex != "DRY_RUN" {
                 // 成功也必须留痕: 否则"日志里没撤单记录"无法区分"没撤"与"撤了没打印"
                 match self.cancel_sl_cloid_hex(sym, hex).await {
-                    Ok(()) => println!("[SL-Guard] Cancelled exchange SL for {}", sym),
-                    Err(e) => eprintln!(
+                    Ok(()) => ts_println!("[SL-Guard] Cancelled exchange SL for {}", sym),
+                    Err(e) => ts_eprintln!(
                         "[SL-Guard] Warning: failed to cancel SL trigger for {}: {}",
-                        sym, e
+                        sym,
+                        e
                     ),
                 }
             }
@@ -1733,7 +1764,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.sl_armed_at.insert(sym.to_string(), now);
 
             if is_be {
-                println!(
+                ts_println!(
                     "[SL-Guard] Upgrading exchange SL to breakeven for {} (peak: {:.4}, entry: {:.4} -> be_sl: {:.4})",
                     sym, peak_f64, entry_f64, expected
                 );
@@ -1748,15 +1779,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 if let Some(old) = old_cloid {
                     if old != "DRY_RUN" {
                         if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
-                            eprintln!(
+                            ts_eprintln!(
                                 "[SL-Guard] Warning: failed to cancel replaced SL for {}: {}",
-                                sym, e
+                                sym,
+                                e
                             );
                         }
                     }
                 }
             } else {
-                eprintln!(
+                ts_eprintln!(
                     "[SL-Guard] Warning: arming new SL failed for {}; keeping existing exchange SL intact",
                     sym
                 );
@@ -1778,7 +1810,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         now: DateTime<Utc>,
     ) -> Result<()> {
         if self.broker.positions_degraded() {
-            eprintln!("[Reconcile] WARN: Broker positions view degraded. Skipping external close reconciliation.");
+            ts_eprintln!("[Reconcile] WARN: Broker positions view degraded. Skipping external close reconciliation.");
             return Ok(());
         }
 
@@ -1895,7 +1927,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let tx = self.conn.transaction()?;
                 let inserted = trade_rec.insert_or_ignore(&tx)?;
                 if !inserted {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Reconcile] External close record for {} ({}) already exists, skipping duplicate insertion",
                         sym, trade_rec.trade_id
                     );
@@ -1919,9 +1951,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
                 if inserted {
                     if let Err(e) = self.breaker.record_trade_result(&tx, net_pnl) {
-                        eprintln!(
+                        ts_eprintln!(
                             "[Reconcile] [E01 Warning] Failed to update breaker for {}: {}",
-                            sym, e
+                            sym,
+                            e
                         );
                     }
                 }
@@ -1929,9 +1962,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 let _ = db::clear_position_keys(&tx, &sym);
                 tx.commit()?;
 
-                println!(
+                ts_println!(
                     "[Reconcile] External close booked for {}: {} @ {:.4} (PnL {:.2})",
-                    sym, exit_type, exit_px, net_pnl
+                    sym,
+                    exit_type,
+                    exit_px,
+                    net_pnl
                 );
                 if inserted {
                     self.alert
@@ -1941,7 +1977,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         .await;
                 }
             } else {
-                eprintln!(
+                ts_eprintln!(
                     "[Reconcile] {} closed externally but entry data unavailable; cleaning keys only",
                     sym
                 );
@@ -1993,13 +2029,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     *e
                 };
                 if n < ORPHAN_CONFIRM_ROUNDS {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Reconcile] Orphan sl_cloid candidate for {} ({}/{}), holding",
-                        sym, n, ORPHAN_CONFIRM_ROUNDS
+                        sym,
+                        n,
+                        ORPHAN_CONFIRM_ROUNDS
                     );
                     continue;
                 }
-                eprintln!(
+                ts_eprintln!(
                     "[Reconcile] Orphan sl_cloid confirmed for {} — cancelling and cleaning",
                     sym
                 );
@@ -2381,9 +2419,11 @@ pub fn resolve_entry_time(
         let secs = (now - dt).num_seconds().max(0);
         let h = (secs / 3600) as usize;
         let _ = set_shadow_str(conn, &entry_time_key, &dt.to_rfc3339());
-        println!(
+        ts_println!(
             "[Exit] Recovered entry_time for {} from event_log: {} (held {}h)",
-            sym, dt, h
+            sym,
+            dt,
+            h
         );
         return (dt, h);
     }

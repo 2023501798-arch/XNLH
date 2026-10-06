@@ -231,4 +231,3 @@ mod tests {
         assert!(closed_reason(SessionType::Us, d(2027, 1, 11)).is_none());
     }
 }
-

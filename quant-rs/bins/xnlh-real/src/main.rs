@@ -8,6 +8,7 @@ mod gate;
 mod lock;
 mod market_calendar;
 mod pool;
+mod tslog;
 
 use chrono::{Timelike, Utc};
 use clap::Parser;
@@ -19,6 +20,8 @@ use pool::SqliteUniversePool;
 use signal_builder::{BreakoutFactor, SignalFactor};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
+
+use crate::tslog::{ts_eprintln, ts_println};
 
 #[derive(Parser, Debug)]
 #[command(name = "xnlh-real", about = "XNLH — 官方实盘执行引擎 (100% Rust)")]
@@ -34,19 +37,19 @@ struct Cli {
 
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
-    println!("============================================================");
-    println!("  XNLH Real Trading Engine (Rust Production Binary)");
-    println!("============================================================");
+    ts_println!("============================================================");
+    ts_println!("  XNLH Real Trading Engine (Rust Production Binary)");
+    ts_println!("============================================================");
 
     let param_hash = calculate_params_hash();
-    println!("[Config] Single Source of Truth Param Hash: {}", param_hash);
+    ts_println!("[Config] Single Source of Truth Param Hash: {}", param_hash);
     // C-09 (2026-09-21): 参数哈希 fail-closed 断言 —— 与此前仅"打印不校验"不同,
     // 参数静默漂移 (改了常量没同步基准) 将直接拒绝启动, 部署前本地 smoke 即可拦截。
     if let Err(e) = config::assert_params_hash() {
-        eprintln!("[Config] FATAL: {}", e);
+        ts_eprintln!("[Config] FATAL: {}", e);
         std::process::exit(2);
     }
-    println!(
+    ts_println!(
         "[Config] Baseline: body={:.2}, wick={:.2}, hold={}h | sl={:.1}%, be={:.1}%(buf={:.3}%), trail={:.1}%, tp={:.1}% | fee={:.6} | mdd={:.0}%, dl={:.0}%, consec={}, cool={}h",
         config::BODY_THRESHOLD, config::WICK_THRESHOLD, config::MAX_HOLD_HOURS,
         config::FIXED_SL * 100.0, config::BE_THRESHOLD * 100.0, config::BE_BUFFER * 100.0, config::TRAILING_SL * 100.0, config::TAKE_PROFIT * 100.0,
@@ -60,28 +63,28 @@ async fn main() -> anyhow::Result<()> {
     }
 
     if app_cfg.dry_run {
-        println!("[Mode] DRY RUN MODE ACTIVE (No orders will be placed)");
+        ts_println!("[Mode] DRY RUN MODE ACTIVE (No orders will be placed)");
     } else {
-        println!("[Mode] REAL LIVE PRODUCTION MODE");
+        ts_println!("[Mode] REAL LIVE PRODUCTION MODE");
     }
 
     let lock_path = app_cfg.data_dir.join("real_engine.lock");
     let _lock = match ProcessLock::acquire(&lock_path) {
         Ok(l) => {
-            println!(
+            ts_println!(
                 "[Lock] Acquired exclusive process lock: {}",
                 lock_path.display()
             );
             l
         }
         Err(e) => {
-            eprintln!("[Lock] Fatal: {}", e);
+            ts_eprintln!("[Lock] Fatal: {}", e);
             std::process::exit(1);
         }
     };
 
     let db_path = app_cfg.data_dir.join("trading_log.db");
-    println!("[DB] Connecting to database: {}", db_path.display());
+    ts_println!("[DB] Connecting to database: {}", db_path.display());
     let conn = db::open_db(&db_path)?;
 
     // 组装因子与选股池 (Trait 解耦)
@@ -93,10 +96,10 @@ async fn main() -> anyhow::Result<()> {
     };
     let pool = SqliteUniversePool;
 
-    println!("[HL] Initializing Hyperliquid Client from environment...");
+    ts_println!("[HL] Initializing Hyperliquid Client from environment...");
     match HlClient::from_env().await {
         Ok(hl) => {
-            println!(
+            ts_println!(
                 "[Engine] Assembling engine with Factor: {}, Broker: Hyperliquid",
                 factor.name()
             );
@@ -105,8 +108,8 @@ async fn main() -> anyhow::Result<()> {
         }
         Err(e) => {
             if app_cfg.dry_run {
-                println!("[HL] Notice: Credentials not found ({}), running with NullBroker in DRY-RUN mode.", e);
-                println!(
+                ts_println!("[HL] Notice: Credentials not found ({}), running with NullBroker in DRY-RUN mode.", e);
+                ts_println!(
                     "[Engine] Assembling engine with Factor: {}, Broker: NullBroker",
                     factor.name()
                 );
@@ -115,7 +118,7 @@ async fn main() -> anyhow::Result<()> {
                         .await?;
                 run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
             } else {
-                eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
+                ts_eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
                 std::process::exit(1);
             }
         }
@@ -134,13 +137,13 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     poll_interval_secs: u64,
 ) -> anyhow::Result<()> {
     let poll_interval_secs = poll_interval_secs.max(1);
-    println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
-    println!(
+    ts_println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
+    ts_println!(
         "[Loop] REST 兜底轨周期: {}s (POLL_INTERVAL_SECS)",
         poll_interval_secs
     );
     if poll_interval_secs > 5 {
-        eprintln!(
+        ts_eprintln!(
             "[Loop] ⚠ POLL_INTERVAL_SECS={}s 偏大: 该轨是 WS 失活时的出场兜底, \
              周期越大出场延迟越高 (默认 1s)。确认这是有意的。",
             poll_interval_secs
@@ -149,16 +152,16 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 
     // 0. 启动时强制执行一次完整周期 (保证 boot 即同步 alpha_os.db K 线并校验状态)
     let boot_time = Utc::now();
-    println!(
+    ts_println!(
         "[Boot] Running initial cycle to synchronize candles and check state at {}",
         boot_time.format("%Y-%m-%d %H:%M:%S UTC")
     );
     if let Err(e) = engine.run_cycle().await {
-        eprintln!("[Boot] Initial cycle warning: {}", e);
+        ts_eprintln!("[Boot] Initial cycle warning: {}", e);
     }
 
     if once {
-        println!("[Loop] Run-once flag active. Exiting.");
+        ts_println!("[Loop] Run-once flag active. Exiting.");
         return Ok(());
     }
 
@@ -169,7 +172,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     // 订阅 WebSocket 实时全市场价格流 (0 毫秒人为休眠，全双工事件驱动)
     let mut price_stream = engine.broker.subscribe_mids();
     if price_stream.is_some() {
-        println!(
+        ts_println!(
             "[Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE."
         );
     }
@@ -205,7 +208,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                     if engine.has_active_positions() {
                         let now = Utc::now();
                         if let Err(e) = engine.evaluate_exits_fast(&mids, now).await {
-                            eprintln!("[Fast Exit] Error during WS exit check: {}", e);
+                            ts_eprintln!("[Fast Exit] Error during WS exit check: {}", e);
                         }
                     }
                 }
@@ -221,7 +224,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                     && last_ws_event.elapsed() >= Duration::from_secs(300)
                     && last_ws_warn.elapsed() >= Duration::from_secs(300)
                 {
-                    eprintln!(
+                    ts_eprintln!(
                         "[Loop] WARNING: WebSocket mids stream silent for {}s — fast-exit track degraded; 1s REST track remains active",
                         last_ws_event.elapsed().as_secs()
                     );
@@ -230,7 +233,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 
                 // 1. 同步仓位与出场比对
                 if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
-                    eprintln!("[Risk] Error during exit risk evaluation: {}", e);
+                    ts_eprintln!("[Risk] Error during exit risk evaluation: {}", e);
                     // T-OBS-22: 该拍内平仓对账/软止损止盈/保本锁/熔断判定全部跳过,
                     // equity 也不落库。此前只有 eprintln, 外部零感知 —— 直接上报,
                     // 因为这里是错误提前返回点, engine 内的统一 observe 不会被执行到。
@@ -252,7 +255,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                 };
 
                 if current_hour != last_hour_synced && in_window && can_retry {
-                    println!(
+                    ts_println!(
                         "\n[Hourly Trigger] Hour boundary reached: {} (UTC). Syncing candles & evaluating entries.",
                         now.format("%Y-%m-%d %H:%M:%S")
                     );
@@ -263,7 +266,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                             last_hourly_attempt = None;
                         }
                         Err(e) => {
-                            eprintln!(
+                            ts_eprintln!(
                                 "[Hourly Trigger] Error during hourly cycle (will retry in 15s): {}",
                                 e
                             );

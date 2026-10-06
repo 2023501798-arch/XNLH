@@ -34,6 +34,7 @@
 //! 只是把"哪些事件该发"收拢到单一组件, 便于单测。
 
 use crate::alert::TelegramAlert;
+use crate::tslog::ts_println;
 use chrono::{DateTime, Duration, Utc};
 use std::collections::HashMap;
 
@@ -48,9 +49,9 @@ const RECOVER_CLEAR_SECS: i64 = 60;
 /// 引擎降级事件的类别。
 ///
 /// 三类对应三处代码位置, 严重度不同 (影响见模块注释):
-/// - `PositionsDegraded` — 中: 外部平仓对账被跳过 (fail-closed 方向, 但人工平仓不被识别)
-/// - `ExitRiskFailed` — 高: 该拍内软风控整拍停工 (含 breaker 回撤/日损判定)
-/// - `SlArmFailed` — 高: 该标的交易所侧无硬止损, 每 60s 重试
+///   - `PositionsDegraded` — 中: 外部平仓对账被跳过 (fail-closed 方向, 但人工平仓不被识别)
+///   - `ExitRiskFailed` — 高: 该拍内软风控整拍停工 (含 breaker 回撤/日损判定)
+///   - `SlArmFailed` — 高: 该标的交易所侧无硬止损, 每 60s 重试
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum DegradeKind {
     PositionsDegraded,
@@ -241,7 +242,7 @@ impl DegradeNotifier {
                 kind.impact()
             )
         };
-        println!(
+        ts_println!(
             "[DegradeNotifier] {} ({}){}",
             if recovered { "recovered" } else { "alert" },
             kind.key(),
