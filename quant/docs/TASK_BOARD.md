@@ -50,14 +50,8 @@
 
 ### 第一档：当前可执行（只读 / 离线 / 文档整理）
 
-- [ ] `T-OPS-31` **全库数据清单与跨语言环境基线梳理**: `open` (2026-10-07 立项, 只读)
-  - **背景**: 库路径有软链混淆 (`hyperliquid_1h.db -> alpha_os.db`)，且存在 site-packages 内 `quant_rs` 与工作区同名误区。
-  - **事实确认**:
-    1. 生产服务器 `xnlh-aliyun` **未安装 `quant_rs`**，全 Python 进程在纯 Python 降级模式平稳运行；
-    2. 本地 WSL `site-packages/quant_rs` 是 `quant-rs/crates/quant-pyo3` 编译的 `.so` 扩展，非纯 Python 包；
-    3. `alpha_os.db` 的 `ohlcv_1h` 具主键 `(ts, symbol)`，整点 FeedSync 显式剔除 forming bar，入库幂等无重复乱序。
-  - **范围**: 交付数据清单文档（6 库真实路径、软链、最新时间戳、符号风格、表结构）；明确 `quant_rs` 跨端基线。
-  - **验收**: 库清单齐备，无断链无假设。
+- [x] `T-OPS-31` **全库数据清单与跨语言环境基线梳理**: `done` (2026-10-07 agy 交付)
+  - **交付物**: [quant/data/README.md](file:///d:/XNLH/quant/data/README.md) 第二节完整入账 6 库物理路径、软链拓扑、行数与时序格式、符号命名风格 (`XYZ-` vs 裸名)、同名表 (`daily_reports`) 与 site-packages `quant_rs` 同名不同物包事实确认。
 
 - [ ] `T-OPS-22` **本地 `data/` 陈旧镜像隔离标记 (`README.mirror`)**: `open`
   - **动因**: 本地 `data/` 是云端拉取的离线快照，曾因时效滞后引发“09-29 假熔断”误判。
