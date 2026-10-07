@@ -383,6 +383,47 @@
   **两个 message 里的"代理路线否定"均不成立**, 已被本条 (DEC-20261004-02) 取代。原因见 §背景 1~5: 该数字来自被 `TRADE_INT` 污染的合取规格, 按 agy 冻结规格重跑后为 **+0.611bp**, 且决定性检验表明"有提升但统计不成立"。**commit 历史未重写** (已 push, 且内容本身仍是有效数据), 读者以本条与工单 `T-RES-03` 为准。
   - 教训: commit message 写结论有风险 — 结论会被后续检验推翻, 而 message 不可变。**结论应写在可修订的文档 (DEC/工单), message 只写做了什么。**
 
+### [DEC-20261007-01] `e1f9884` 部署: 429 短路 + 降级告警 + 日志时间戳 (omp/T-DOC-20 收口)
+- **决策时间**: 2026-10-07 04:40 UTC · **确认人**: 用户 (对话明确 "执行")
+- **背景**: `omp/T-DOC-20-obs-tickets` 16 提交经 dsh 逐项自跑证据复核 (指出 Go 清单漏同步 / `T-OPS-29` 误报两处硬伤, 均已修复并复跑 13/13) 后, 用户批准合入 main 并部署。
+- **决策**: 部署 `e1f9884` 的 `xnlh-real` release; `xnlh-ops` 本轮**不动**。
+  - **四要素**:
+    1. 来源 commit `e1f9884` (== origin/main == HEAD, fast-forward 无 merge commit);
+       `git status --short` = 空; `git show e1f9884:<file> | grep` 三项关键改动均在该 commit 内 (429 短路 12 处 / tslog 宏 1 / `DegradeKind` 38 处) — **无夹带** (`T-DB-01` 事故硬性前置);
+    2. binary sha256 `fdd606c3bc44ce977df6879c7381a4e60a65c66021be3fedb8ee6633e2dea1a9` (7829400 B, ELF `7f 45 4c 46`);
+    3. 批准人 = 用户 (2026-10-07 对话 "执行");
+    4. 部署时刻 04:40:23 UTC (替换) / 04:42:16 UTC (restart 完成)。
+  - **传输**: gzip + `scp -O -C`, 两级 sha256 一致 (`fd667600...`); 解压后 sha256/ELF/size 三项 MATCH; 替换前 `cp -p` 备份, `mv` 原子替换。
+- **前基线 (04:38 UTC 实取)**: active / `NRestarts=0`; binary `ba8a464a5bdb682e05a577afe2bed82ebcc80d8ad0106ecde41543254276870b` (7643640 B); 9 个 `.bak-*` 在位;
+  - 风控: `peak_equity=805.651642` · `capital=785.76031` · `day_start_equity=785.76031` (anchor 2026-10-07) · `consecutive_losses=0` · `kill_switch_stopped=0` · `exposure_pct=0`;
+  - `breadth_gate_state`: ON, b_now=0.5571, n_elig=70, drop=-2.9pp,
+    new_trigger=false, cycle.trigger=2026-09-29, min_b=0.4286;
+  - 节拍: equity 最新 04:38:26, 近 2h 231 行; trades 20 行 (最后 2026-09-28) → **空仓**;
+  - 失败基线: `trading.log`=23, `trading.log.1`=116 (历史存量)。
+- **回滚**:
+  ```bash
+  ssh xnlh-aliyun "sudo mv /opt/xnlh/bin/xnlh-real.bak-ba8a464a /opt/xnlh/bin/xnlh-real \
+    && sudo systemctl restart xnlh-real"
+  ```
+  - `.bak-ba8a464a` sha256 已核 = `ba8a464a...` (与替换前一致); 新 binary 副本留 `/opt/xnlh/bin/xnlh-real.new-fdd606c3` (命名即"新", 避免与 .bak-* 混淆)。
+- **影响**: ① 429 短路 — 全 DEX 扫描最坏 26.8s → 0.8s; ② 三类降级告警进 Telegram, **事件聚合** (一次降级一条 + 恢复一条, 不逐条刷); ③ 日志 UTC 时间戳 (129 处);
+  ④ 选侧限速 (Python, 下次 12:15 生效); ⑤ gate 数据过期 fail-closed; ⑥ `T-FIX-25` metas fail-closed; ⑦ 面板值形态护栏。
+- **验证 (部署后逐项复核查, 全过)**:
+  - 运行 binary sha256 = `fdd606c3...` (与四要素 ② 一致);
+  - `NRestarts=0`, MainPID 2188302, RSS 20MB (限 512M);
+  - 启动链: Param Hash `bd92ed9d...` → Lock → 5 symbols loaded → 双向 →
+    Initial equity $785.76 → FeedSync 360 bars ×5 → WS 0ms exit ACTIVE;
+  - 时间戳生效: 重启后新日志 26 行全带前缀 (旧行无前缀属预期);
+  - gate 复现: `CLOSED: ON (day 2026-10-06, b_now 0.5571, drop -2.9pp)` — 与前基线一致;
+  - 新增失败标记 = **0** (panic / ERROR / [E01] / [T-DB-01] / [SL-Guard] Warning);
+  - 风控键未重置: `peak_equity=805.651642` / `capital=785.76031` / `consecutive_losses=0` / `exposure_pct=0`;
+  - equity 节拍恢复: 04:42:24 → 04:42:57 → 04:43:28 (30s), 值不变。
+- **留档**:
+  - `d1cf362` (`hl/__init__.py` 拆分) 按用户要求 **10-13 之后**才生效 — 随 main 上云但仅影响 Python import,
+    与 Rust binary 无关; 届时回退只需 revert 该 commit 并重跑 deploy。
+  - `T-OPS-18` 服务器清理已先行 (`/opt/xnlh/quant/run_real.py` 已删, main 的 `deploy.py` 也已移除该条目) → 本次不会把它传回。
+  - 观察期至 10-13: 每日复核 ① 429/T-DB-01/E01 标记 ② equity >90s 缺口 ③ gate 是否翻转。
+
 ### [DEC-20261003-02] 规则文件修改分级: 放宽权限单独确认, 其余可攒批 (附机械判定)
 
 - **决策时间**: 2026-10-03
