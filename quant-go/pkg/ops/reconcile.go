@@ -98,15 +98,21 @@ func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) er
 		})
 	}
 
-	// 4. 比对持仓 (Positions)
+	// 4. 比对持仓 (Positions, 使用 NormalizeSymbol 规范化对齐别名)
 	remotePosMap := make(map[string]hyperliquid.OnchainPosition)
 	for _, p := range onchain.Positions {
-		remotePosMap[strings.ToUpper(p.Symbol)] = p
+		norm := hyperliquid.NormalizeSymbol(p.Symbol)
+		if norm != "" {
+			remotePosMap[norm] = p
+		}
 	}
 
 	localPosMap := make(map[string]db.PositionSnapshot)
 	for _, lp := range localPositions {
-		localPosMap[strings.ToUpper(lp.Symbol)] = lp
+		norm := hyperliquid.NormalizeSymbol(lp.Symbol)
+		if norm != "" {
+			localPosMap[norm] = lp
+		}
 	}
 
 	// 扫描所有标的并集
@@ -168,11 +174,22 @@ func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) er
 		}
 	}
 
-	// 5. 比对保护挂单 (Orders)
+	// 5. 比对保护挂单 (Orders, 支持别名候选与 NormalizeCloid 归一)
 	for _, o := range onchain.OpenOrders {
-		sym := strings.ToUpper(o.Symbol)
-		dbCloid, _ := localDB.GetShadowStateKey("sl_cloid_" + sym)
-		dbSlPx, hasSlPx := localDB.GetShadowFloat("sl_px_" + sym)
+		normSym := hyperliquid.NormalizeSymbol(o.Symbol)
+		cands := []string{normSym, o.Symbol, "XYZ-" + normSym}
+		var dbCloid string
+		var dbSlPx float64
+		var hasSlPx bool
+
+		for _, cand := range cands {
+			if dbCloid == "" {
+				dbCloid, _ = localDB.GetShadowStateKey("sl_cloid_" + cand)
+			}
+			if !hasSlPx {
+				dbSlPx, hasSlPx = localDB.GetShadowFloat("sl_px_" + cand)
+			}
+		}
 
 		status := StatusMatch
 		cause := "止损单已在交易所排队并受本地跟踪"
@@ -184,7 +201,7 @@ func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) er
 			if hasSlPx {
 				delta = fmt.Sprintf("%.4f", math.Abs(o.TriggerPx-dbSlPx))
 			}
-			if o.Cloid != "" && dbCloid != "" && o.Cloid != dbCloid {
+			if o.Cloid != "" && dbCloid != "" && hyperliquid.NormalizeCloid(o.Cloid) != hyperliquid.NormalizeCloid(dbCloid) {
 				status = StatusDiff
 				cause = "CLOID 不匹配 (可能发生过止损单重新挂置更新)"
 			}
@@ -195,7 +212,7 @@ func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) er
 
 		items = append(items, ReconcileItem{
 			Category:    "ORDER",
-			Symbol:      sym,
+			Symbol:      normSym,
 			Status:      status,
 			RemoteVal:   fmt.Sprintf("trigger=%.4f (OID=%d)", o.TriggerPx, o.OID),
 			LocalVal:    localVal,

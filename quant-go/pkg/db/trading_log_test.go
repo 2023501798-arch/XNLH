@@ -55,6 +55,12 @@ func createTestDB(t *testing.T) string {
 		key TEXT PRIMARY KEY,
 		value TEXT
 	);
+
+	CREATE TABLE pool_symbols (
+		symbol TEXT PRIMARY KEY,
+		config TEXT NOT NULL,
+		updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+	);
 	`
 	if _, err := conn.Exec(schema); err != nil {
 		t.Fatalf("初始化表结构失败: %v", err)
@@ -367,3 +373,75 @@ func TestParseDBTime(t *testing.T) {
 		}
 	}
 }
+
+func TestRiskAndPoolQueries(t *testing.T) {
+	dbPath := createTestDB(t)
+
+	conn, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("打开写连接失败: %v", err)
+	}
+	defer conn.Close()
+
+	_, err = conn.Exec(`
+		INSERT INTO shadow_state (key, value) VALUES
+			('consecutive_losses', '2'),
+			('peak_equity', '805.65'),
+			('sl_alert_ARM', '1'),
+			('sl_alert_BTC', '0'),
+			('sl_px_ARM', '140.5'),
+			('sl_pct_ARM', '0.02'),
+			('sl_cloid_ARM', '0xabc123');
+
+		INSERT INTO pool_symbols (symbol, config) VALUES
+			('ARM', '{}'),
+			('NBIS', '{}'),
+			('BTC', '{}');
+	`)
+	if err != nil {
+		t.Fatalf("插入测试数据失败: %v", err)
+	}
+
+	database, err := OpenReadOnly(dbPath)
+	if err != nil {
+		t.Fatalf("OpenReadOnly 失败: %v", err)
+	}
+	defer database.Close()
+
+	// 1. consecutive_losses
+	losses, ok := database.GetConsecutiveLosses()
+	if !ok || losses != 2 {
+		t.Errorf("GetConsecutiveLosses() = (%v, %v), expected (2, true)", losses, ok)
+	}
+
+	// 2. peak_equity
+	peak, ok := database.GetPeakEquity()
+	if !ok || peak != 805.65 {
+		t.Errorf("GetPeakEquity() = (%v, %v), expected (805.65, true)", peak, ok)
+	}
+
+	// 3. active sl alerts
+	alerts, err := database.GetActiveSlAlerts()
+	if err != nil {
+		t.Fatalf("GetActiveSlAlerts 失败: %v", err)
+	}
+	if len(alerts) != 1 || alerts[0].Symbol != "ARM" {
+		t.Errorf("GetActiveSlAlerts() = %v, expected [ARM]", alerts)
+	}
+
+	// 4. sl settings
+	slPx, slPct, cloid, has := database.GetSlSettings("ARM")
+	if !has || slPx != 140.5 || slPct != 0.02 || cloid != "0xabc123" {
+		t.Errorf("GetSlSettings(ARM) = (%v, %v, %v, %v), expected (140.5, 0.02, 0xabc123, true)", slPx, slPct, cloid, has)
+	}
+
+	// 5. pool symbols
+	syms, err := database.GetActivePoolSymbols()
+	if err != nil {
+		t.Fatalf("GetActivePoolSymbols 失败: %v", err)
+	}
+	if len(syms) != 3 {
+		t.Errorf("GetActivePoolSymbols() len = %d, expected 3", len(syms))
+	}
+}
+

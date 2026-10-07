@@ -26,17 +26,44 @@ func RunProbe(ctx context.Context, cfg *config.Config, targetSymbol string) erro
 	if err == nil {
 		defer database.Close()
 		fmt.Println("[本地引擎记录]")
-		entryTime, hasEntry := database.GetShadowStateKey("entry_time_" + targetSymbol)
-		slPx, hasSl := database.GetShadowFloat("sl_px_" + targetSymbol)
-		cloid, hasCloid := database.GetShadowStateKey("sl_cloid_" + targetSymbol)
-		peak, hasPeak := database.GetShadowFloat("peak_" + targetSymbol)
+		normSym := hyperliquid.NormalizeSymbol(targetSymbol)
+		cands := []string{targetSymbol, normSym, "XYZ-" + normSym}
 
-		if hasEntry || hasSl || hasCloid || hasPeak {
+		var entryTime, cloid, slAlert string
+		var slPx, peak, slPct float64
+		var hasEntry, hasSl, hasCloid, hasPeak, hasSlPct, hasSlAlert bool
+
+		for _, cand := range cands {
+			if !hasEntry {
+				entryTime, hasEntry = database.GetShadowStateKey("entry_time_" + cand)
+			}
+			if !hasSl {
+				slPx, hasSl = database.GetShadowFloat("sl_px_" + cand)
+			}
+			if !hasCloid {
+				cloid, hasCloid = database.GetShadowStateKey("sl_cloid_" + cand)
+			}
+			if !hasPeak {
+				peak, hasPeak = database.GetShadowFloat("peak_" + cand)
+			}
+			if !hasSlPct {
+				slPct, hasSlPct = database.GetShadowFloat("sl_pct_" + cand)
+			}
+			if !hasSlAlert {
+				slAlert, hasSlAlert = database.GetShadowStateKey("sl_alert_" + cand)
+			}
+		}
+
+		if hasEntry || hasSl || hasCloid || hasPeak || hasSlAlert {
 			if hasEntry {
 				fmt.Printf("  • 入场时间戳 (entry_time): %s\n", entryTime)
 			}
 			if hasSl {
-				fmt.Printf("  • 期望止损价 (sl_px):      %.4f\n", slPx)
+				pctTag := ""
+				if hasSlPct {
+					pctTag = fmt.Sprintf(" (%.2f%%)", slPct*100.0)
+				}
+				fmt.Printf("  • 期望止损价 (sl_px):      %.4f%s\n", slPx, pctTag)
 			}
 			if hasCloid {
 				fmt.Printf("  • 止损挂单 (sl_cloid):     %s\n", cloid)
@@ -44,18 +71,21 @@ func RunProbe(ctx context.Context, cfg *config.Config, targetSymbol string) erro
 			if hasPeak {
 				fmt.Printf("  • 极值高点 (peak):         %.4f\n", peak)
 			}
+			if hasSlAlert {
+				fmt.Printf("  • 🚨 止损警报 (sl_alert):  %s (连续失败正在限频报警中!)\n", slAlert)
+			}
 		} else {
 			fmt.Println("  • shadow_state 中无该标的活跃键值 (当前未跟踪)")
 		}
 
-		// 检查本地最新快照中是否存在该标的
+		// 检查本地最新快照中是否存在该标的 (支持别名归一)
 		latestSnaps, _ := database.GetLatestPositions()
 		foundInSnap := false
 		for _, s := range latestSnaps {
-			if strings.EqualFold(s.Symbol, targetSymbol) {
+			if hyperliquid.IsSameAsset(s.Symbol, targetSymbol) {
 				foundInSnap = true
-				fmt.Printf("  • 本地最新快照: size=%.4f, entry=%.4f, mark=%.4f (时间: %s)\n",
-					s.Size, s.EntryPrice, s.MarkPrice, s.Timestamp)
+				fmt.Printf("  • 本地最新快照: %s size=%.4f, entry=%.4f, mark=%.4f (时间: %s)\n",
+					s.Symbol, s.Size, s.EntryPrice, s.MarkPrice, s.Timestamp)
 			}
 		}
 		if !foundInSnap && len(latestSnaps) > 0 {
@@ -98,7 +128,7 @@ func RunProbe(ctx context.Context, cfg *config.Config, targetSymbol string) erro
 		} else {
 			foundPos := false
 			for _, p := range pr.pos {
-				if strings.EqualFold(p.Symbol, targetSymbol) {
+				if hyperliquid.IsSameAsset(p.Symbol, targetSymbol) {
 					foundPos = true
 					dexStr := "main"
 					if p.DEX != "" {
@@ -119,7 +149,7 @@ func RunProbe(ctx context.Context, cfg *config.Config, targetSymbol string) erro
 		} else {
 			foundOrd := false
 			for _, o := range or.ords {
-				if strings.EqualFold(o.Symbol, targetSymbol) {
+				if hyperliquid.IsSameAsset(o.Symbol, targetSymbol) {
 					foundOrd = true
 					dexStr := "main"
 					if o.DEX != "" {

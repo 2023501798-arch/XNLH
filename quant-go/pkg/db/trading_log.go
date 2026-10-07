@@ -292,6 +292,78 @@ func (d *DB) IsBreakerTripped() (bool, string) {
 	return false, ""
 }
 
+// GetConsecutiveLosses 读取连亏计数 (连续亏损达到 6 次触发熔断)
+func (d *DB) GetConsecutiveLosses() (int, bool) {
+	val, ok := d.GetShadowStateKey("consecutive_losses")
+	if !ok {
+		return 0, false
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(val))
+	if err != nil {
+		return 0, false
+	}
+	return n, true
+}
+
+// GetPeakEquity 读取历史最高权益 (用于回撤熔断基准)
+func (d *DB) GetPeakEquity() (float64, bool) {
+	return d.GetShadowFloat("peak_equity")
+}
+
+// SlAlertItem 表示硬止损挂设连续失败告警
+type SlAlertItem struct {
+	Symbol    string `json:"symbol"`
+	AlertTime string `json:"alert_time"`
+}
+
+// GetActiveSlAlerts 查询当前处于挂设硬止损连续失败告警中的标的列表 (sl_alert_*)
+func (d *DB) GetActiveSlAlerts() ([]SlAlertItem, error) {
+	keys, err := d.GetAllShadowKeys("sl_alert_")
+	if err != nil {
+		return nil, err
+	}
+	var alerts []SlAlertItem
+	for _, k := range keys {
+		sym := strings.TrimPrefix(k, "sl_alert_")
+		if val, ok := d.GetShadowStateKey(k); ok && val != "" && val != "0" && strings.ToLower(val) != "false" {
+			alerts = append(alerts, SlAlertItem{
+				Symbol:    sym,
+				AlertTime: val,
+			})
+		}
+	}
+	return alerts, nil
+}
+
+// GetSlSettings 读取标的的硬止损配置信息 (sl_px_{sym}, sl_pct_{sym}, sl_cloid_{sym})
+func (d *DB) GetSlSettings(sym string) (slPx float64, slPct float64, cloid string, has bool) {
+	px, okPx := d.GetShadowFloat("sl_px_" + sym)
+	pct, okPct := d.GetShadowFloat("sl_pct_" + sym)
+	cid, okCid := d.GetShadowStateKey("sl_cloid_" + sym)
+	if !okPx && !okPct && !okCid {
+		return 0, 0, "", false
+	}
+	return px, pct, cid, true
+}
+
+// GetActivePoolSymbols 从 pool_symbols 表读取当前生效的活跃资产池标的
+func (d *DB) GetActivePoolSymbols() ([]string, error) {
+	rows, err := d.conn.Query("SELECT symbol FROM pool_symbols ORDER BY symbol")
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var symbols []string
+	for rows.Next() {
+		var sym string
+		if err := rows.Scan(&sym); err == nil && strings.TrimSpace(sym) != "" {
+			symbols = append(symbols, strings.TrimSpace(sym))
+		}
+	}
+	return symbols, nil
+}
+
 // TableStats 返回各核心表的记录条数
 func (d *DB) TableStats() map[string]int64 {
 	stats := make(map[string]int64)

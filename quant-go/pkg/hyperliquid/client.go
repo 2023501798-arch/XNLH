@@ -556,11 +556,7 @@ func (c *Client) post(ctx context.Context, body interface{}) ([]byte, error) {
 }
 
 func normalizeCoin(coin string) string {
-	parts := strings.Split(coin, ":")
-	if len(parts) > 1 {
-		return parts[1]
-	}
-	return coin
+	return NormalizeSymbol(coin)
 }
 
 // L2Level 单档订单簿挂单
@@ -580,11 +576,12 @@ type L2Book struct {
 	Asks      []L2Level `json:"asks"`
 }
 
-// GetL2Book 获取标的当前 L2 订单簿
+// GetL2Book 获取标的当前 L2 订单簿 (自动解析别名与 DEX 前缀)
 func (c *Client) GetL2Book(ctx context.Context, coin string) (*L2Book, error) {
+	apiCoin := ToAPICoin(coin)
 	reqBody := map[string]interface{}{
 		"type": "l2Book",
-		"coin": coin,
+		"coin": apiCoin,
 	}
 
 	respBytes, err := c.post(ctx, reqBody)
@@ -606,8 +603,13 @@ func (c *Client) GetL2Book(ctx context.Context, coin string) (*L2Book, error) {
 		return nil, fmt.Errorf("解析 l2Book 响应失败: %w", err)
 	}
 
+	normCoin := normalizeCoin(raw.Coin)
+	if normCoin == "" {
+		normCoin = NormalizeSymbol(coin)
+	}
+
 	book := &L2Book{
-		Coin: raw.Coin,
+		Coin: normCoin,
 		Time: raw.Time,
 	}
 

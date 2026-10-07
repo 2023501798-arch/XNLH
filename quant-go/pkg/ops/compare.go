@@ -16,6 +16,7 @@ import (
 
 	"xnlh/ops/pkg/config"
 	"xnlh/ops/pkg/db"
+	"xnlh/ops/pkg/hyperliquid"
 	"xnlh/ops/pkg/output"
 )
 
@@ -97,17 +98,9 @@ type CompareOptions struct {
 	JSON         bool
 }
 
-// NormalizeSymbol 标准化标的代码 (统一去除 XYZ- 前缀、:USDT / USDT 后缀及冒号前缀)
+// NormalizeSymbol 标准化标的代码 (代理至统一权威 hyperliquid.NormalizeSymbol)
 func NormalizeSymbol(s string) string {
-	s = strings.ToUpper(strings.TrimSpace(s))
-	s = strings.TrimSuffix(s, ":USDT")
-	s = strings.TrimSuffix(s, "USDT")
-	if idx := strings.LastIndex(s, ":"); idx >= 0 {
-		s = s[idx+1:]
-	}
-	s = strings.TrimPrefix(s, "XYZ-")
-	s = strings.TrimSuffix(s, "USDT")
-	return s
+	return hyperliquid.NormalizeSymbol(s)
 }
 
 // ParseDirection 解析开仓方向 (1 为 LONG, -1 为 SHORT, 0 为未知)
@@ -298,8 +291,11 @@ func FindRustBacktestCLI(cfg *config.Config, customPath string) (string, error) 
 	candidates := []string{
 		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "release", "backtest-cli"),
 		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "release", "backtest-cli.exe"),
+		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "debug", "backtest-cli"),
+		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "debug", "backtest-cli.exe"),
 		"./quant-rs/target/release/backtest-cli",
 		"quant-rs/target/release/backtest-cli",
+		"./quant-rs/target/debug/backtest-cli",
 	}
 
 	for _, cand := range candidates {

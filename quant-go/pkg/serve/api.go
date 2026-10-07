@@ -13,6 +13,7 @@ import (
 
 	"xnlh/ops/pkg/config"
 	"xnlh/ops/pkg/db"
+	"xnlh/ops/pkg/hyperliquid"
 )
 
 // APIHandler 封装只读 API 处理器
@@ -47,7 +48,43 @@ func openReadOnlyDB(dbPath string) (*sql.DB, error) {
 }
 
 func (h *APIHandler) getPoolSymbols() []string {
+	if database, err := h.openDB(); err == nil {
+		defer database.Close()
+		if syms, err := database.GetActivePoolSymbols(); err == nil && len(syms) > 0 {
+			return syms
+		}
+	}
 	return []string{"BTC", "ETH", "ARM", "NBIS", "SAMSUNG"}
+}
+
+func symbolQueryCandidates(sym string) []string {
+	norm := hyperliquid.NormalizeSymbol(sym)
+	candidates := []string{sym}
+	if norm != sym {
+		candidates = append(candidates, norm)
+	}
+	if !strings.HasPrefix(sym, "XYZ-") {
+		candidates = append(candidates, "XYZ-"+sym)
+		if norm != sym {
+			candidates = append(candidates, "XYZ-"+norm)
+		}
+	} else {
+		naked := strings.TrimPrefix(sym, "XYZ-")
+		candidates = append(candidates, naked)
+		normNaked := hyperliquid.NormalizeSymbol(naked)
+		if normNaked != naked {
+			candidates = append(candidates, normNaked)
+		}
+	}
+	seen := make(map[string]bool)
+	var list []string
+	for _, c := range candidates {
+		if !seen[c] {
+			seen[c] = true
+			list = append(list, c)
+		}
+	}
+	return list
 }
 
 func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
@@ -667,18 +704,25 @@ func (h *APIHandler) HandlePriceHistory(w http.ResponseWriter, r *http.Request) 
 	defer conn.Close()
 
 	for _, sym := range symbols {
-		rows, err := conn.Query("SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", sym)
-		if err != nil {
-			continue
-		}
 		var closes []float64
-		for rows.Next() {
-			var c sql.NullFloat64
-			if err := rows.Scan(&c); err == nil && c.Valid {
-				closes = append(closes, c.Float64)
+		for _, cand := range symbolQueryCandidates(sym) {
+			rows, err := conn.Query("SELECT close FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 48", cand)
+			if err != nil {
+				continue
+			}
+			var cur []float64
+			for rows.Next() {
+				var c sql.NullFloat64
+				if err := rows.Scan(&c); err == nil && c.Valid {
+					cur = append(cur, c.Float64)
+				}
+			}
+			rows.Close()
+			if len(cur) > 0 {
+				closes = cur
+				break
 			}
 		}
-		rows.Close()
 
 		for i, j := 0, len(closes)-1; i < j; i, j = i+1, j-1 {
 			closes[i], closes[j] = closes[j], closes[i]
@@ -726,27 +770,34 @@ func (h *APIHandler) getMarketRadarData() []MarketRadarItem {
 	current1HStart := time.Date(nowUTC.Year(), nowUTC.Month(), nowUTC.Day(), nowUTC.Hour(), 0, 0, 0, time.UTC).Format("2006-01-02 15:04:05")
 
 	for _, sym := range symbols {
-		rows, err := conn.Query("SELECT ts, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 30", sym)
-		if err != nil {
-			continue
-		}
-
 		type bar struct {
 			ts  string
 			c   float64
 			vol float64
 		}
 		var bars []bar
-		for rows.Next() {
-			var ts string
-			var c, vol sql.NullFloat64
-			if err := rows.Scan(&ts, &c, &vol); err == nil && c.Valid {
-				if ts < current1HStart {
-					bars = append(bars, bar{ts: ts, c: c.Float64, vol: vol.Float64})
+
+		for _, cand := range symbolQueryCandidates(sym) {
+			rows, err := conn.Query("SELECT ts, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts DESC LIMIT 30", cand)
+			if err != nil {
+				continue
+			}
+			var curBars []bar
+			for rows.Next() {
+				var ts string
+				var c, vol sql.NullFloat64
+				if err := rows.Scan(&ts, &c, &vol); err == nil && c.Valid {
+					if ts < current1HStart {
+						curBars = append(curBars, bar{ts: ts, c: c.Float64, vol: vol.Float64})
+					}
 				}
 			}
+			rows.Close()
+			if len(curBars) > 0 {
+				bars = curBars
+				break
+			}
 		}
-		rows.Close()
 
 		if len(bars) == 0 {
 			radar = append(radar, MarketRadarItem{

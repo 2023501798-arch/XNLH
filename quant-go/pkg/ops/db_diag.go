@@ -23,24 +23,43 @@ type DBDiagOptions struct {
 
 // FreshnessItem 单表新鲜度报告
 type FreshnessItem struct {
-	DBName     string    `json:"db_name"`
-	Table      string    `json:"table"`
-	LatestTS   string    `json:"latest_ts"`
-	RowCount   int64     `json:"row_count"`
-	Age        string    `json:"age"`
-	IsStale    bool      `json:"is_stale"`
-	Threshold  string    `json:"threshold"`
-	Status     string    `json:"status"` // "OK", "STALE", "EMPTY", "MISSING"
+	DBName    string `json:"db_name"`
+	Table     string `json:"table"`
+	LatestTS  string `json:"latest_ts"`
+	RowCount  int64  `json:"row_count"`
+	Age       string `json:"age"`
+	IsStale   bool   `json:"is_stale"`
+	Threshold string `json:"threshold"`
+	Status    string `json:"status"` // "OK", "STALE", "EMPTY", "MISSING"
+}
+
+// EquityGap 记录丢点区间
+type EquityGap struct {
+	PrevTS string  `json:"prev_ts"`
+	NextTS string  `json:"next_ts"`
+	GapSec float64 `json:"gap_seconds"`
+}
+
+// EquityContinuityReport 连续性报告
+type EquityContinuityReport struct {
+	DBPath          string      `json:"db_path"`
+	PointsChecked   int         `json:"points_checked"`
+	MaxGapSec       float64     `json:"max_gap_sec"`
+	GapThresholdSec float64     `json:"gap_threshold_sec"`
+	GapsCount       int         `json:"gaps_count"`
+	Gaps            []EquityGap `json:"gaps,omitempty"`
+	Status          string      `json:"status"` // "OK", "GAP_DETECTED", "NO_DATA", "ERR"
+	Detail          string      `json:"detail"`
 }
 
 // DBStatsItem 数据库指标报告
 type DBStatsItem struct {
-	Name        string `json:"name"`
-	Path        string `json:"path"`
+	Name        string  `json:"name"`
+	Path        string  `json:"path"`
 	SizeMB      float64 `json:"size_mb"`
-	JournalMode string `json:"journal_mode"`
-	Integrity   string `json:"integrity"` // "ok" or error
-	TableCount  int    `json:"table_count"`
+	JournalMode string  `json:"journal_mode"`
+	Integrity   string  `json:"integrity"` // "ok" or error
+	TableCount  int     `json:"table_count"`
 }
 
 // RunDBDiag 执行 SQLite 多维只读诊断 (第九轮: 严格只读 mode=ro)
@@ -60,6 +79,8 @@ func RunDBDiag(ctx context.Context, cfg *config.Config, p *output.Printer, opts 
 	switch action {
 	case "freshness":
 		return runFreshnessCheck(ctx, cfg, dbMap, p)
+	case "continuity":
+		return runContinuityCheck(ctx, cfg, dbMap, p)
 	case "integrity":
 		return runIntegrityCheck(ctx, dbMap, p)
 	case "stats":
@@ -67,8 +88,126 @@ func RunDBDiag(ctx context.Context, cfg *config.Config, p *output.Printer, opts 
 	case "tables":
 		return runTablesCheck(ctx, dbMap, opts.TargetDB, p)
 	default:
-		return fmt.Errorf("未知 db 动作: %s (可选: freshness, integrity, stats, tables)", action)
+		return fmt.Errorf("未知 db 动作: %s (可选: freshness, continuity, integrity, stats, tables)", action)
 	}
+}
+
+// CheckEquityContinuity 检查 trading_log.db 中 equity 表最近 24 小时的采样连续性 (阈值默认 90 秒)
+func CheckEquityContinuity(ctx context.Context, tradingDBPath string, gapThreshold time.Duration) EquityContinuityReport {
+	if gapThreshold <= 0 {
+		gapThreshold = 90 * time.Second
+	}
+	report := EquityContinuityReport{
+		DBPath:          tradingDBPath,
+		GapThresholdSec: gapThreshold.Seconds(),
+		Status:          "OK",
+	}
+
+	if _, err := os.Stat(tradingDBPath); err != nil {
+		report.Status = "ERR"
+		report.Detail = "数据库文件不存在"
+		return report
+	}
+
+	d, err := db.OpenReadOnly(tradingDBPath)
+	if err != nil {
+		report.Status = "ERR"
+		report.Detail = fmt.Sprintf("无法只读打开数据库: %v", err)
+		return report
+	}
+	defer d.Close()
+
+	var maxTSStr sql.NullString
+	_ = d.RawConn().QueryRowContext(ctx, "SELECT max(ts) FROM equity").Scan(&maxTSStr)
+	if !maxTSStr.Valid || maxTSStr.String == "" {
+		report.Status = "NO_DATA"
+		report.Detail = "equity 表无数据"
+		return report
+	}
+
+	maxT, err := db.ParseDBTime(maxTSStr.String)
+	if err != nil {
+		report.Status = "ERR"
+		report.Detail = fmt.Sprintf("解析最大时间戳失败: %v", err)
+		return report
+	}
+
+	startTime := maxT.Add(-24 * time.Hour)
+	startTimeStr := startTime.UTC().Format("2006-01-02 15:04:05")
+
+	rows, err := d.RawConn().QueryContext(ctx, "SELECT ts FROM equity WHERE ts >= ? ORDER BY ts ASC", startTimeStr)
+	if err != nil {
+		report.Status = "ERR"
+		report.Detail = fmt.Sprintf("查询 equity 失败: %v", err)
+		return report
+	}
+	defer rows.Close()
+
+	var prevT time.Time
+	var prevTS string
+	var maxGap float64
+
+	for rows.Next() {
+		var ts string
+		if err := rows.Scan(&ts); err != nil {
+			continue
+		}
+		tParsed, errParse := db.ParseDBTime(ts)
+		if errParse != nil {
+			continue
+		}
+
+		report.PointsChecked++
+		if !prevT.IsZero() {
+			gap := tParsed.Sub(prevT).Seconds()
+			if gap > maxGap {
+				maxGap = gap
+			}
+			if gap > gapThreshold.Seconds() {
+				report.Gaps = append(report.Gaps, EquityGap{
+					PrevTS: prevTS,
+					NextTS: ts,
+					GapSec: gap,
+				})
+			}
+		}
+		prevT = tParsed
+		prevTS = ts
+	}
+
+	report.MaxGapSec = maxGap
+	report.GapsCount = len(report.Gaps)
+	if report.GapsCount > 0 {
+		report.Status = "GAP_DETECTED"
+		report.Detail = fmt.Sprintf("检出 %d 次采样间隔超过 %.0f 秒", report.GapsCount, gapThreshold.Seconds())
+	} else {
+		report.Status = "OK"
+		report.Detail = "未发现丢点"
+	}
+
+	return report
+}
+
+func runContinuityCheck(ctx context.Context, cfg *config.Config, dbMap map[string]string, p *output.Printer) error {
+	report := CheckEquityContinuity(ctx, dbMap["trading"], 90*time.Second)
+	if p.Format() == output.FormatJSON {
+		return p.PrintJSON(report)
+	}
+
+	p.PrintInfo("\n=== XNLH 账户权益序列采样连续性核查 (阈值: %.0fs) ===\n\n", report.GapThresholdSec)
+	p.PrintInfo("  数据库路径: %s\n", report.DBPath)
+	p.PrintInfo("  扫描点数:   %d\n", report.PointsChecked)
+	p.PrintInfo("  最大间隔:   %.1fs\n", report.MaxGapSec)
+	p.PrintInfo("  检出断档:   %d 次\n", report.GapsCount)
+	p.PrintInfo("  状态:       %s\n\n", report.Status)
+	if len(report.Gaps) > 0 {
+		p.PrintInfo("断档明细列表:\n")
+		for i, g := range report.Gaps {
+			p.PrintInfo("  %d. %s -> %s (断档时长: %.1fs)\n", i+1, g.PrevTS, g.NextTS, g.GapSec)
+		}
+		p.PrintInfo("\n")
+	}
+	return nil
 }
 
 func runFreshnessCheck(ctx context.Context, cfg *config.Config, dbMap map[string]string, p *output.Printer) error {
@@ -76,18 +215,19 @@ func runFreshnessCheck(ctx context.Context, cfg *config.Config, dbMap map[string
 	var items []FreshnessItem
 
 	checks := []struct {
-		dbKey      string
-		dbName     string
-		table      string
-		tsCol      string
+		dbKey          string
+		dbName         string
+		table          string
+		tsCol          string
 		staleThreshold time.Duration
 	}{
 		{"trading", "trading_log.db", "equity", "ts", 20 * time.Minute},
 		{"trading", "trading_log.db", "position_snapshots", "ts", 20 * time.Minute},
 		{"trading", "trading_log.db", "trades", "ts", 48 * time.Hour},
-		{"trading", "trading_log.db", "pool_symbols", "selected_at", 8 * 24 * time.Hour},
-		{"universe", "universe.db", "rolling_eval", "evaluated_at", 8 * 24 * time.Hour},
-		{"universe", "universe.db", "asset_scores", "scored_at", 8 * 24 * time.Hour},
+		{"trading", "trading_log.db", "event_log", "timestamp", 24 * time.Hour},
+		{"trading", "trading_log.db", "pool_symbols", "updated_at", 15 * 24 * time.Hour},
+		{"universe", "universe.db", "rolling_eval", "evaluated_at", 15 * 24 * time.Hour},
+		{"universe", "universe.db", "asset_scores", "scored_at", 15 * 24 * time.Hour},
 	}
 
 	for _, c := range checks {
@@ -163,12 +303,14 @@ func runFreshnessCheck(ctx context.Context, cfg *config.Config, dbMap map[string
 		})
 	}
 
+	contReport := CheckEquityContinuity(ctx, dbMap["trading"], 90*time.Second)
 	duration := time.Since(start).Milliseconds()
 
 	if p.Format() == output.FormatJSON {
 		return p.PrintJSON(map[string]interface{}{
-			"duration_ms": duration,
-			"items":       items,
+			"duration_ms":       duration,
+			"items":             items,
+			"equity_continuity": contReport,
 		})
 	}
 
@@ -195,6 +337,21 @@ func runFreshnessCheck(ctx context.Context, cfg *config.Config, dbMap map[string
 			it.DBName, it.Table, statusTag, it.RowCount, it.Age, it.Threshold, it.LatestTS)
 	}
 	p.PrintInfo(strings.Repeat("-", 100) + "\n\n")
+
+	p.PrintInfo("--- 账户权益序列采样连续性 (最近 24h, 阈值 90s) ---\n")
+	if contReport.Status == "OK" {
+		p.PrintInfo("  \033[32m[PASS]\033[0m 采样点: %d, 最大间隔: %.1fs, 丢点次数 (>90s): 0\n\n",
+			contReport.PointsChecked, contReport.MaxGapSec)
+	} else if contReport.Status == "GAP_DETECTED" {
+		p.PrintInfo("  \033[33m[WARN]\033[0m 采样点: %d, 最大间隔: %.1fs, 检出 %d 次丢点 (>90s):\n",
+			contReport.PointsChecked, contReport.MaxGapSec, contReport.GapsCount)
+		for _, g := range contReport.Gaps {
+			p.PrintInfo("    - %s -> %s (间隔 %.1fs)\n", g.PrevTS, g.NextTS, g.GapSec)
+		}
+		p.PrintInfo("\n")
+	} else {
+		p.PrintInfo("  [%s] %s\n\n", contReport.Status, contReport.Detail)
+	}
 	return nil
 }
 
@@ -359,8 +516,8 @@ func detectTimestampColumn(ctx context.Context, d *db.DB, table string) string {
 	defer rows.Close()
 
 	candidates := []string{
-		"ts", "timestamp", "eval_date", "selected_at", "evaluated_at", "scored_at",
-		"created_at", "updated_at", "time", "date", "entry_time",
+		"ts", "timestamp", "eval_date", "updated_at", "selected_at", "evaluated_at", "scored_at",
+		"created_at", "time", "date", "entry_time",
 	}
 	candMap := make(map[string]int)
 	for i, c := range candidates {

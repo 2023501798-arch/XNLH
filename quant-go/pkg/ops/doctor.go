@@ -61,6 +61,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 		d, errDB := db.OpenReadOnly(cfg.TradingDBPath)
 		if errDB == nil {
 			stats := d.TableStats()
+			alerts, _ := d.GetActiveSlAlerts()
 			_ = d.Close()
 			results = append(results, DoctorResult{
 				Category: "DATABASE",
@@ -69,6 +70,18 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 				Latency:  output.FormatDuration(time.Since(dbStart)),
 				Detail:   fmt.Sprintf("只读可达 (trades: %d, equity: %d)", stats["trades"], stats["equity"]),
 			})
+			if len(alerts) > 0 {
+				var alertSyms []string
+				for _, a := range alerts {
+					alertSyms = append(alertSyms, a.Symbol)
+				}
+				results = append(results, DoctorResult{
+					Category: "RISK",
+					Name:     "交易所硬止损挂设状态",
+					Status:   "WARN",
+					Detail:   fmt.Sprintf("检出 %d 个标的挂 SL 连续重试失败报警: %s", len(alerts), strings.Join(alertSyms, ", ")),
+				})
+			}
 		} else {
 			results = append(results, DoctorResult{
 				Category: "DATABASE",
@@ -163,7 +176,8 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 			REAL=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
 			DASH=$(systemctl is-active xnlh-dashboard.service 2>/dev/null || echo "inactive")
 			BREAKER=$(sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null || echo 0)
-			echo "REAL:$REAL,DASH:$DASH,BREAKER:$BREAKER"
+			SL_ALERTS=$(sqlite3 /opt/xnlh/data/trading_log.db "SELECT group_concat(replace(key, 'sl_alert_', '')) FROM shadow_state WHERE key LIKE 'sl_alert_%';" 2>/dev/null || echo "")
+			echo "REAL:$REAL,DASH:$DASH,BREAKER:$BREAKER,SL_ALERTS:$SL_ALERTS"
 		`)
 		sshLatency := time.Since(sshStart)
 		if errSSH == nil {
@@ -209,6 +223,22 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 					Status:   "PASS",
 					Detail:   "正常放行 (未熔断)",
 				})
+			}
+
+			if idx := strings.Index(checkOut, "SL_ALERTS:"); idx >= 0 {
+				tail := checkOut[idx+len("SL_ALERTS:"):]
+				if nl := strings.Index(tail, "\n"); nl >= 0 {
+					tail = tail[:nl]
+				}
+				tail = strings.TrimSpace(tail)
+				if tail != "" {
+					results = append(results, DoctorResult{
+						Category: "RISK",
+						Name:     "云端交易所硬止损状态",
+						Status:   "WARN",
+						Detail:   fmt.Sprintf("标的 [%s] 连续挂 SL 失败正在限频报警中！", tail),
+					})
+				}
 			}
 		} else {
 			results = append(results, DoctorResult{

@@ -16,7 +16,7 @@ func TestNormalizeCoin(t *testing.T) {
 		expected string
 	}{
 		{"BTC", "BTC"},
-		{"xyz:SMSN", "SMSN"},
+		{"xyz:SMSN", "SAMSUNG"},
 		{"flx:NVDA", "NVDA"},
 		{"ETH", "ETH"},
 	}
@@ -109,7 +109,7 @@ func TestFetchAllPositions(t *testing.T) {
 		if p.Symbol == "BTC" && p.DEX == "" && p.Size == 0.5 && p.EntryPx == 60000.0 && p.Unrealized == 250.0 {
 			foundBTC = true
 		}
-		if p.Symbol == "SMSN" && p.DEX == "xyz" && p.Size == -2.0 && p.EntryPx == 850.0 && p.Unrealized == 12.5 {
+		if p.Symbol == "SAMSUNG" && p.DEX == "xyz" && p.Size == -2.0 && p.EntryPx == 850.0 && p.Unrealized == 12.5 {
 			foundSMSN = true
 		}
 	}
@@ -276,7 +276,7 @@ func TestGetL2Book(t *testing.T) {
 
 		if req["type"] == "l2Book" {
 			coin, _ := req["coin"].(string)
-			if coin == "ERROR" {
+			if coin == "ERROR" || coin == "xyz:ERROR" {
 				http.Error(w, "internal server error", http.StatusInternalServerError)
 				return
 			}

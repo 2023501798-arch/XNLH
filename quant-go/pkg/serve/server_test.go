@@ -326,3 +326,60 @@ func TestServe_HostSecurityGuard(t *testing.T) {
 	}
 }
 
+func TestServe_DynamicPoolAndSymbolCandidates(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "trading_log.db")
+	alphaPath := filepath.Join(tmpDir, "alpha_os.db")
+
+	conn, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("创建 db 失败: %v", err)
+	}
+	defer conn.Close()
+
+	_, _ = conn.Exec(`
+		CREATE TABLE pool_symbols (symbol TEXT PRIMARY KEY, config TEXT, updated_at TEXT);
+		INSERT INTO pool_symbols VALUES ('SAMSUNG', '{}', '2026-10-08 00:00:00');
+	`)
+
+	alphaConn, err := sql.Open("sqlite", alphaPath)
+	if err != nil {
+		t.Fatalf("创建 alpha db 失败: %v", err)
+	}
+	defer alphaConn.Close()
+
+	_, _ = alphaConn.Exec(`
+		CREATE TABLE ohlcv_1h (ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL);
+		INSERT INTO ohlcv_1h VALUES ('2026-10-08 00:00:00', 'XYZ-SAMSUNG', 100.0, 105.0, 95.0, 102.0, 500.0);
+	`)
+
+	cfg := &config.Config{
+		TradingDBPath: dbPath,
+		AlphaOSDBPath: alphaPath,
+	}
+	h := NewAPIHandler(cfg)
+
+	// 1. 测试动态池
+	syms := h.getPoolSymbols()
+	if len(syms) != 1 || syms[0] != "SAMSUNG" {
+		t.Errorf("getPoolSymbols() = %v, expected [SAMSUNG]", syms)
+	}
+
+	// 2. 测试 HandlePriceHistory 跨 XYZ- 前缀获取行情
+	req := httptest.NewRequest("GET", "/api/price_history", nil)
+	rec := httptest.NewRecorder()
+	h.HandlePriceHistory(rec, req)
+	if rec.Code != http.StatusOK {
+		t.Errorf("HandlePriceHistory status = %d", rec.Code)
+	}
+	var res map[string][]float64
+	if err := json.Unmarshal(rec.Body.Bytes(), &res); err != nil {
+		t.Fatalf("反序列化 price_history 失败: %v", err)
+	}
+	closes, ok := res["SAMSUNG"]
+	if !ok || len(closes) != 1 || closes[0] != 102.0 {
+		t.Errorf("res[SAMSUNG] = %v, expected [102.0]", closes)
+	}
+}
+
+
