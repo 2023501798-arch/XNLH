@@ -90,19 +90,15 @@ def test_py_hold_hours_two_covers_two_bars():
 
 
 def test_py_sorts_and_dedups_internally_documented():
-    """⚠ 已证实的分叉 (2026-10-06 复核): Python 侧**内部**排序 + 按 ts 去重
-    (signal_builder.py:124-128), Rust 侧**不排序不去重** (要求调用方先调
-    `dedup_bars_keep_last`)。
+    """Python 侧契约: **内部**排序 + 按 ts 去重 (keep last), 见
+    signal_builder.py:124-128。
 
-    本测试的职责是**把这个分叉钉住**, 而不是掩盖它:
-      - Python: `df.sort_values('ts')` + `df[~df['ts'].duplicated(keep='last')]`
-      - Rust:  `build_breakout_opening_signal` 原样处理, 排序/去重是调用方职责
-
-    后果: 同一份乱序或有重复 ts 的 bars, 两端会给出不同信号 — 违反
-    `AGENTS.md` 铁律 2 (信号物理同源)。已立项 `T-OPS-29` 跟踪修复。
-
-    若 Rust 侧改为内部排序 (与 Python 对齐, 推荐方向), 本测试帮助确认
-    Python 侧行为不变。
+    2026-10-07 复核更正: Rust 侧**同样**做内部排序/去重 (lib.rs 的
+    is_strictly_sorted 双路径, 由 920b3a9 / T-FIX-22 引入, commit message
+    明写 "enforce Rust/Python signal parity on duplicate timestamp inputs")。
+    我曾据 Rust 输出按输入顺序回填误判"Rust 不排序"并立 T-OPS-29 工单 —
+    **那是误报, 已撤回**。两端本来就同源, 本条测试保留: 它钉住 Python 侧
+    行为, 是"两端都要有测试"这条要求的 Python 那一侧。
     """
     df = _bars(CLEAN)
     ordered_sig = _signals(df, hold_hours=3)
@@ -113,7 +109,7 @@ def test_py_sorts_and_dedups_internally_documented():
     shuffled_sig = _signals(shuffled, hold_hours=3)
     assert shuffled_sig == ordered_sig, (
         "Python 侧内部排序后, 乱序输入必须与有序输入一致 — "
-        "若失败说明该行为被改, 需同步 review Rust 侧 (T-OPS-29)"
+        "若失败说明该行为被改, 需同步 review Rust 侧"
     )
 
     # 重复 ts (keep last): 后写入的 bar 覆盖先前的

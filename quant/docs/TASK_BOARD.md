@@ -7,7 +7,7 @@
 >     - **分支**: `omp/T-DOC-20-obs-tickets` = `1703f0d` (13 commits, 0 未推送, **全未合入 main**; main = `02b0f73`)
 >     - **本轮做完 (12 张工单)**: `T-OBS-17/19/21/22/23/24` 翻牌, `T-RES-02` 翻牌, `T-OPS-19/21` 实现, `T-OPS-20` 复核关闭 (前提已不成立, 一行未改), `T-OBS-20` gate 新鲜度, `T-TEST-01` (5→12 项), `T-FIX-25` metas fail-closed, `T-OPS-25` 官方基准符号归一化 (0笔→76笔), `T-OPS-18` ①②③ 全部执行完。
 >     - **⚠ 三件未闭环 (接手人必读)**:
->       1. **`T-OPS-29` 同源分叉未修** — Rust `build_breakout_opening_signal` 不内部排序/去重, Python `signal_builder.py:124-128` 内部就做; 且 Rust 生产调用方**一个都没调** `dedup_bars_keep_last` (grep 只见测试引用)。违反铁律 2。优先级高但不報塞 10-13。
+>       1. ~~**`T-OPS-29` 同源分叉未修**~~ — **[误报, 2026-10-07 已撤回]** (详见该工单撤回记录; Rust 侧由 `920b3a9` 起就内部排序/去重, 与 Python 同源)
 >       2. **C 组 6 个提交未过 dsh 独立复核** — `735f126` / `2ca45af` / `ac963a1` / `acac0a6` / `e89a622` / `2a7cf64` (改引擎二进制)。否则不得部署。
 >       3. **`d1cf362` (T-OPS-18① __init__ 拆分) 按用户要求放 10-13 之后** — 避免大换血当天多一个变量。
 >     - **合并建议 (用户 dsh 定的 A/B/C 组)**:
@@ -395,7 +395,7 @@
     - **防复活断言反向验证 (不是只信写对)**: 临时把文件搬回 `quant/run_real.py` 跑门禁 → `[FAIL] DOCS_AUDIT — T-OPS-18: quant/run_real.py 复活 … 严禁复活`, `12/13 PASS` 并指明原因; 撤销后恢复 13/13。断言实证有效。
     - **deploy 验收**: `deploy.py --dry-run` 的 upload 清单里 `run_real` 出现 **0 次** (工单验收项, 防止 deploy 报缺文件)。
     - **门禁**: `code_check.py` 13/13 PASS (TESTS 256 passed / 3 skipped; SYNTAX 129→128 files, 因 `run_real.py` 移出 `quant/` 树)。
-- [ ] `T-OPS-29` **信号同源分叉: Rust 侧 `build_breakout_opening_signal` 不内部排序/去重, Python 侧内部就做 (违反铁律 2)**: `open` (2026-10-06 dsh 要求核对 Python 侧时发现; **优先级高**, 属实盘正确性)
+- [x] `T-OPS-29` **信号同源分叉 (误报, 已撤回)**: `done` (2026-10-07 dsh 独立复核推翻, omp 自证后撤回)
   - **事实 (两端代码实证, 非推断)**:
     - **Python** `quant/trading/signal_builder.py:124-128` — `df.sort_values('ts').reset_index(drop=True)` + `df[~df['ts'].duplicated(keep='last')]`: **内部排序 + 按 ts 去重 (keep last)**。
     - **Rust** `quant-rs/crates/signal-builder/src/lib.rs` — `build_breakout_opening_signal` **原样处理**, 排序/去重是调用方职责 (须先调 `dedup_bars_keep_last`, 其文档明示对齐 Python 的 `sort_values + drop_duplicates(keep='last')`)。
@@ -406,6 +406,25 @@
   - **范围 (推荐方向)**: ① 在 Rust 的 `build_breakout_opening_signal` 入口加与 Python 同口径的 sort + dedup(keep last), 使**单侧自洽**; ② 保留 `dedup_bars_keep_last` 作为 pub 函数 (已有测试), 但内部改为调用它以消重复; ③ 补 Rust 侧契约测试: 乱序/重复 ts 输入下与 Python 侧同 fixture 输出一致; ④ `compare_rust_py.py` 增加**乱序 + 重复 ts** 的对账用例 (当前只测有序输入); ⑤ 回归 `cargo test --workspace` + `code_check.py` + `compare_rust_py.py`。
   - **验收**: ① 同一份乱序/重复 ts fixture, Rust 与 Python 输出逐 bar 一致 (ts + signal + sl_price); ② `compare_rust_py.py` 新增用例 PASS; ③ 全量门禁 13/13; ④ 部署前留观察期 (改的是信号入口, 空仓期部署)。
   - **优先级**: 高 — 但**不阻塞** 10-13 换池 (换池不经过本函数; 本函数只影响入场信号)。建议与 C 组 (引擎二进制改动) 同批评估。
+  - **[x] 撤回记录 (2026-10-07, dsh 独立复核 + omp 自证)**: **本条是误报, 定性作废。**
+    - **dsh 的三条独立证据**: ① 代码本体 — `build_breakout_opening_signal` 有**双路径**: `is_strictly_sorted` 检测为真走快速路径, 否则走慢速路径
+      (`lib.rs:257` 起) 做 `sort_by` + 重复 ts 跳过 (keep last),
+      注释明写"对齐 Python df.sort_values + keep=last", 算完按 `orig_idx` **回填原始维度**; ② 同文件的 T-FIX-22 老测试
+      (`test_build_breakout_opening_signal_with_duplicates_and_behavior`, line 716) 断言 "Last occurrence of 14:00 must receive breakout signal"
+      — 即**一直在断言内部去重**, 且一直通过; ③ git 史 — 慢速路径由 `920b3a9` (T-FIX-22, 10-02) 引入, commit message
+      明写 "enforce Rust/Python signal parity on duplicate timestamp inputs"。
+    - **omp 的错误 (已自证)**: 我只读了 `pub fn build_breakout_opening_signal` 的入口就断言"Rust 不排序", 没读到 250 行的慢速路径。
+      而我那条 `assert_ne!` 测试之所以绿, 是因为**回填用 `orig_idx`** (输出按输入顺序排列, 不是排序后顺序) —
+      我把"输出数组顺序 != 排序后顺序"误读成"没排序"。**输出顺序与是否排序无关。**
+    - **omp 自证 (2026-10-07, 在主工作树实跑)**: 把该测试改写为按 `ts -> signal` 映射比较后仍通过 —
+      证明乱序喂入与有序喂入**语义一致**, 即内部排序确实生效; 同时保留"输出长度 == 输入长度"
+      与 "dedup_bars_keep_last 排序正确"两条断言。
+    - **修正 (不做任何实现改动)**: Rust 测试改名 `test_ttest01_output_refilled_in_input_order_internal_sort` (原名 `_no_internal_sort` 与事实相反) 并重写注释;
+      Python 契约测试的 docstring 同步更正, **测试本身保留** (它钉住 Python 侧行为, 是"两端都要有测试"的一半)。
+    - **教训 (两条, 都比误报本身重要)**: ① 判同源契约**必须读完实现**, 不能据片段下结论 — 我为此立了工单、
+      写了错误的测试注释、还在交接区把它列为"三件未闭环"之首, 误导了下一位; ② 测试绿不等于测试的**注释**对 —
+      `assert_ne!` 通过了我却没验证它通过的原因, 因果倒置。
+    - **不要做的事**: **不要"修 Rust 对齐 Python"** — 该行为自 10-02 起就存在且正确, 按误报动手会白改甚至改坏。
 - [ ] `T-OPS-28` **`quant/trading/` 闭包外模块的退役判定与归档** (`T-OPS-18` ② 拆出, 2026-10-06): `open` (依赖 `T-OPS-19` 正名完成后做; **未取得用户确认前不动代码**)
   - **拆分原因**: `T-OPS-18` 原范围把 `quant/trading/` 一大批文件列为退役, 但今天的闭包复核发现该目录**不是整体退役** —— `pool_bridge.py` (换池写库唯一路径) / `bar_watch.py` / `engine.py` 等仍被 `run_daily` 与 `dashboard` 实际加载, 有 11 个外部引用方。逐册判定需再花一轮 AST 闭包重算, 且动的是活代码, 不宜与 `T-OPS-18` 的 `run_real.py` 归档混在一批。
   - **已知边界 (2026-10-06 grep 实测, 非 AST 精算)**: `quant/trading/` 外部引用方 11 个; 生产闭包内 12 个文件 (见 `T-OPS-19` 的列表); 工单 `T-OPS-18` 原文列的 14 个候选退役文件中, 哪些真在闭包外**尚未逐一验证**。

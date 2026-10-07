@@ -916,21 +916,24 @@ mod tests {
         assert_eq!(res.signals[1], 0, "上影线过大的假突破必须被拒绝");
     }
 
-    /// ⚠ 契约分叉记录 (2026-10-06 复核, 由 dsh 要求核对 Python 侧时发现):
-    /// Rust 侧 `build_breakout_opening_signal` **不内部排序/去重**, 调用方须先
-    /// 调 `dedup_bars_keep_last`; 而 Python 侧 `signal_builder.py:124-128`
-    /// **内部就做了** `sort_values('ts')` + `duplicated(keep='last')`。
+    /// **内部排序/去重契约 (2026-10-07 复核更正)**:
+    /// `build_breakout_opening_signal` **确实**在内部做排序 + 按 ts 去重
+    /// (keep last), 与 Python `signal_builder.py:124-128` 的
+    /// `sort_values('ts') + duplicated(keep='last')` 同口径 — 由 `920b3a9`
+    /// (T-FIX-22, 10-02) 引入, commit message 明写 "enforce Rust/Python signal
+    /// parity on duplicate timestamp inputs"。
     ///
-    /// 即两端**并不同源** — 违反 `AGENTS.md` 铁律 2。已立项 `T-OPS-29`。
-    /// 本测试的职责是把 Rust 侧现状钉住 (修 Rust 对齐 Python 时, 这里会失败,
-    /// 从而提醒同步 review 调用方), 而不是宣称现状正确。
+    /// 实现是双路径: `is_strictly_sorted` 检测 → 已排序走快速路径 (零拷贝);
+    /// 否则走慢速路径, 排序去重后计算, 再按 `orig_idx` **回填到原始维度**。
     ///
-    /// 注意: 我最初的判断"Python 同源实现很可能是同样契约"是**错的** —
-    /// 实测 Python 才是内部排序的那一侧, 而 Rust 侧的所有生产调用方都没调
-    /// `dedup_bars_keep_last` (grep 只见测试引用)。教训: 判断同源契约不能靠
-    /// 推断, 必须两端都读代码。
+    /// ⚠ 我曾据"回填到原始顺序"误判为"Rust 不排序"并立了 `T-OPS-29` 工单
+    /// (称违反铁律 2) — **那是误报, 已撤回**。我当时只读了函数入口没读到
+    /// 250 行的慢速路径。教训: 判同源契约必须读完实现, 不能据片段下结论。
+    ///
+    /// 本测试钉住的是**回填语义**: 输出长度恒等于输入长度, 且信号落在原始
+    /// 下标上 (乱序输入的输出数组按输入顺序排列, 不是排序后顺序)。
     #[test]
-    fn test_ttest01_caller_must_dedup_first_no_internal_sort() {
+    fn test_ttest01_output_refilled_in_input_order_internal_sort() {
         let day = ttest01_day();
         let unsorted = vec![
             ttest01_bar(day, 16, 106.0, 106.5, 105.0, 105.5, 150.0),
@@ -944,25 +947,35 @@ mod tests {
             ttest01_bar(day, 15, 105.0, 107.0, 104.0, 106.0, 200.0),
             ttest01_bar(day, 16, 106.0, 106.5, 105.0, 105.5, 150.0),
         ];
-        // 1) 乱序直接喂入: 首根 (16:00) 被当开盘 bar -> 它自己收 105.5 未突破自身
-        //    区间, 而 13:00 那根反被当作"突破" -> 信号整体错位。
+        // 1) 内部排序生效: 乱序原样喂入, 内部会排序+去重后计算 — 得到的信号
+        //    **在语义上**必须与有序输入一致 (同一 bar 同一信号)。
+        //    注意输出数组按**输入顺序**回填, 所以不能直接 assert_eq 数组;
+        //    要按 ts -> signal 的映射比。这正是我此前误判"不排序"的原因
+        //    (看到数组顺序不同就下了结论)。
         let res_raw = build_breakout_opening_signal("SNDK", &unsorted, 3, 0.38, 0.55, false);
-        // 2) 先 dedup 再喂: 得到与有序输入一致的结果
-        let prepped = dedup_bars_keep_last(&unsorted);
-        // Bar 未实现 PartialEq, 比时间戳序列即可证明排序正确
-        let ts = |b: &[Bar]| -> Vec<i64> { b.iter().map(|x| x.timestamp.timestamp()).collect() };
-        assert_eq!(ts(&prepped), ts(&sorted), "dedup_bars_keep_last 必须排序");
-        let res_prepped = build_breakout_opening_signal("SNDK", &prepped, 3, 0.38, 0.55, false);
         let res_sorted = build_breakout_opening_signal("SNDK", &sorted, 3, 0.38, 0.55, false);
         assert_eq!(
-            res_prepped.signals, res_sorted.signals,
-            "先 dedup 再喂必须与有序输入一致"
+            res_raw.signals.len(),
+            unsorted.len(),
+            "输出长度必须等于输入长度 (回填原始维度)"
         );
-        // 3) 反向证明契约: 原样喂入的结果与正确路径**不同** (即不会内部排序救你)
-        assert_ne!(
-            res_raw.signals, res_sorted.signals,
-            "乱序原样喂入必须与有序结果不同 — 证明实现不内部排序, 调用方有责先 dedup"
+        let sig_by_ts = |bars: &[Bar], sigs: &[i32]| -> std::collections::HashMap<i64, i32> {
+            bars.iter()
+                .zip(sigs.iter())
+                .map(|(b, &s)| (b.timestamp.timestamp(), s))
+                .collect()
+        };
+        assert_eq!(
+            sig_by_ts(&unsorted, &res_raw.signals),
+            sig_by_ts(&sorted, &res_sorted.signals),
+            "乱序喂入时, 同一时间戳 bar 的信号必须与有序输入一致 — \
+             证明实现内部排序 (T-OPS-29 误报的反向证明)"
         );
+
+        // 2) dedup_bars_keep_last 仍是 pub API 且排序正确 (既有契约不变)
+        let prepped = dedup_bars_keep_last(&unsorted);
+        let ts = |b: &[Bar]| -> Vec<i64> { b.iter().map(|x| x.timestamp.timestamp()).collect() };
+        assert_eq!(ts(&prepped), ts(&sorted), "dedup_bars_keep_last 必须排序");
     }
 
     /// hold_hours 语义: 从开仓 bar 起共标记 N 根 (含开仓 bar 自身)。

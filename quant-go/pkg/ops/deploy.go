@@ -118,8 +118,11 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 	}
 
 	// 5. 静态登记清单
+	// T-OPS-18 (2026-10-07): quant/run_real.py 已退役归档至 archive/legacy/
+	// (Python 实盘引擎入口, 生产由 Rust xnlh-real 承担, import 引用 = 0)。
+	// 该条目未同步移除曾导致 GO 门禁红 (TestPackManifestTarGz stat 失败) 与
+	// `xnlh-ctl deploy --dry-run` 的 "[MISSING] quant/run_real.py"。
 	staticEntries := []DeployItem{
-		{LocalPath: "quant/run_real.py", RemoteDir: "quant/"},
 		{LocalPath: "quant/data/market_store.py", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/hl_meta.json", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/market_calendar.py", RemoteDir: "quant/data/"},

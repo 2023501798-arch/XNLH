@@ -34,8 +34,29 @@ func TestCollectManifest(t *testing.T) {
 		t.Fatalf("CollectManifest 报错: %v", err)
 	}
 
-	if len(plan) != 71 {
-		t.Errorf("期望清单包含 71 个条目，实际得到 %d 个", len(plan))
+	// T-OPS-18 (2026-10-07): 71 → 70 — quant/run_real.py 已归档至
+	// archive/legacy/ 并从静态登记清单移除。该计数是"Python deploy.py 与 Go
+	// 清单 100% 同源"不变量的守门值, 改清单必须同步改这里, 否则 GO 门禁红。
+	if len(plan) != 70 {
+		t.Errorf("期望清单包含 70 个条目，实际得到 %d 个", len(plan))
+	}
+
+	// T-OPS-18: 归档文件绝不回路部署清单 (防复活)
+	for _, it := range plan {
+		if strings.Contains(it.LocalPath, "archive/") || strings.Contains(it.LocalPath, "legacy/") {
+			t.Errorf("归档路径出现在部署清单中: %s", it.LocalPath)
+		}
+	}
+
+	// T-OPS-18 (2026-10-07 新增): 清单里每个文件必须真实存在。
+	// 这是本次事故的直接守门 — `862f1f1` 删了 quant/run_real.py 却漏改 Go 清单,
+	// 直到这里才以 stat 失败的形式暴露 (GO 门禁红 + `xnlh-ctl deploy` 失效)。
+	// 只查计数是不够的 (70 这个数字本身可能是"少一个也对"), 逐个 stat 才堵得住。
+	for _, it := range plan {
+		p := filepath.Join(root, filepath.FromSlash(it.LocalPath))
+		if _, err := os.Stat(p); err != nil {
+			t.Errorf("部署清单引用不存在的文件: %s (%v)", it.LocalPath, err)
+		}
 	}
 
 	// 检查不可包含 .db 或 .env
@@ -113,9 +134,12 @@ func TestComputeMD5AndSHA256(t *testing.T) {
 func TestPackManifestTarGz(t *testing.T) {
 	root := findProjectRoot(t)
 	// 取前 3 个项目测试打包
+	// T-OPS-18 (2026-10-07): 原用 quant/run_real.py 作第三个样本, 该文件已归档至
+	// archive/legacy/ — 本地不存在导致 PackManifestTarGz stat 失败 (GO 门禁红)。
+	// 换成同目录的另一个真实文件, 保持"跨两个 RemoteDir"的覆盖意图。
 	testItems := []DeployItem{
 		{LocalPath: "quant/requirements.txt", RemoteDir: "quant/"},
-		{LocalPath: "quant/run_real.py", RemoteDir: "quant/"},
+		{LocalPath: "quant/hl/__init__.py", RemoteDir: "quant/hl/"},
 	}
 
 	tarPath, err := PackManifestTarGz(root, testItems)
