@@ -13,22 +13,6 @@
 import sys
 import os
 
-# ---------------------------------------------------------
-# 进程锁：确保 Real 引擎单例运行，防止重复启动导致双倍仓位
-# ---------------------------------------------------------
-lock_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real_engine.lock')
-try:
-    lock_fd = open(lock_file_path, 'w')
-    if os.name == 'posix':
-        import fcntl
-        fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    else:
-        import msvcrt
-        msvcrt.locking(lock_fd.fileno(), msvcrt.LK_NBLCK, 1)
-except Exception as e:
-    print(f"CRITICAL: 另一个 Real 引擎进程正在运行中！获取进程锁失败: {e}")
-    sys.exit(1)
-
 cur_dir = os.path.dirname(os.path.abspath(__file__))
 # cur_dir 必须排在 /opt/xnlh 之前 — 否则 import trading 会命中
 # 顶层旧包 /opt/xnlh/trading 而不是本目录的 quant/trading
@@ -215,6 +199,22 @@ def cycle_hook():
 
 
 if __name__ == '__main__':
+    # ---------------------------------------------------------
+    # 进程锁：确保 Real 引擎单例运行，防止重复启动导致双倍仓位
+    # ---------------------------------------------------------
+    lock_file_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'real_engine.lock')
+    try:
+        lock_fd = open(lock_file_path, 'w')
+        if os.name == 'posix':
+            import fcntl
+            fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        else:
+            import msvcrt
+            msvcrt.locking(lock_fd.fileno(), msvcrt.LK_NBLCK, 1)
+    except Exception as e:
+        print(f"CRITICAL: 另一个 Real 引擎进程正在运行中！获取进程锁失败: {e}")
+        sys.exit(1)
+
     from trading.engine import TradingEngine
 
     exchange_type = (os.getenv('EXCHANGE_TYPE') or 'binance').lower()
