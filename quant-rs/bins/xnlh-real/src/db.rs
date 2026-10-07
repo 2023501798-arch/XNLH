@@ -170,6 +170,10 @@ pub fn k_sl_px(sym: &str) -> String {
 pub fn k_sl_cloid(sym: &str) -> String {
     format!("sl_cloid_{sym}")
 }
+/// T-OBS-22: 交易所侧 SL 连续失败告警的上次触发时间 (RFC3339 字符串, 300s 标的级限频防风暴)
+pub fn k_sl_alert(sym: &str) -> String {
+    format!("sl_alert_{sym}")
+}
 pub fn k_entry_time(sym: &str) -> String {
     format!("entry_time_{sym}")
 }
@@ -209,7 +213,7 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
 
 /// 清掉交易所侧 SL 的本地键 (撤单后调用)
 pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
-    for k in [k_sl_cloid(sym), k_sl_px(sym)] {
+    for k in [k_sl_cloid(sym), k_sl_px(sym), k_sl_alert(sym)] {
         delete_shadow_key(conn, &k)?;
     }
     Ok(())
@@ -636,6 +640,7 @@ mod key_registry_tests {
     fn test_shadow_key_registry() {
         assert_eq!(k_sl_cloid("NBIS"), "sl_cloid_NBIS");
         assert_eq!(k_sl_px("NBIS"), "sl_px_NBIS");
+        assert_eq!(k_sl_alert("NBIS"), "sl_alert_NBIS");
         assert_eq!(k_entry_time("NBIS"), "entry_time_NBIS");
         assert_eq!(k_entry_px("NBIS"), "entry_px_NBIS");
         assert_eq!(k_pending_fill("NBIS"), "pending_fill_NBIS");
@@ -655,6 +660,7 @@ mod key_registry_tests {
         set_shadow_str(&conn, &k_pending_fill("X"), "p").unwrap();
         set_shadow_str(&conn, &k_sl_cloid("X"), "0x").unwrap();
         set_shadow_float(&conn, &k_sl_px("X"), 3.0).unwrap();
+        set_shadow_str(&conn, &k_sl_alert("X"), "alert_time").unwrap();
 
         clear_position_keys(&conn, "X").unwrap();
         assert!(get_shadow_float(&conn, &k_peak("X")).is_none());
@@ -663,10 +669,12 @@ mod key_registry_tests {
         assert!(get_shadow_str(&conn, &k_pending_fill("X")).is_none());
         // SL 键属另一族, 清持仓不应连带清掉
         assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_some());
+        assert!(get_shadow_str(&conn, &k_sl_alert("X")).is_some());
 
         clear_sl_keys(&conn, "X").unwrap();
         assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_none());
         assert!(get_shadow_float(&conn, &k_sl_px("X")).is_none());
+        assert!(get_shadow_str(&conn, &k_sl_alert("X")).is_none());
     }
 
     #[test]

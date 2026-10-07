@@ -1636,40 +1636,98 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             },
         };
 
-        match self.broker.place_order(intent).await {
-            Ok(_) => {
-                // E03 先挂后撤: 新单就位后再清该标的的其它保护单 (排除刚挂的新单)。
-                // 2026-09-21: 原实现是"挂前清残留", 但其判据 (tpsl == "sl") 恒假等于没清;
-                // 修活判据的同时把清理挪到挂单成功之后 —— 否则换防会出现"撤旧→挂新"
-                // 之间的裸奔窗口, 且挂新失败时要裸奔到 60s 重试。
-                self.cancel_other_sl_orders(sym, &cloid_hex).await;
-                let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
-                let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
-                let _ = db::insert_event(
-                    &self.conn,
-                    &now.to_rfc3339(),
-                    "sl_armed",
-                    Some(sym),
-                    None,
-                    Some(&json!({ "trigger_px": trigger_px.as_f64(), "qty": qty }).to_string()),
-                );
-                ts_println!(
-                    "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
-                    sym,
-                    trigger_px.as_f64(),
-                    qty
-                );
-                true
-            }
-            Err(e) => {
-                // 挂设失败不阻断交易 — 引擎侧 IOC 止损仍有效; ensure_exchange_sls 按 60s 节流补挂
-                ts_eprintln!(
-                    "[SL-Guard] FAILED to arm exchange SL for {}: {} (engine-side stop remains active)",
-                    sym, e
-                );
-                false
+        const MAX_SL_ATTEMPTS: usize = 3;
+        const RETRY_BACKOFF_MS: [u64; 2] = [250, 500];
+
+        let mut last_err = String::new();
+        for attempt in 1..=MAX_SL_ATTEMPTS {
+            match self.broker.place_order(intent.clone()).await {
+                Ok(_) => {
+                    if attempt > 1 {
+                        ts_println!(
+                            "[SL-Guard] Exchange-side SL armed for {} on attempt {}/{} after retry",
+                            sym,
+                            attempt,
+                            MAX_SL_ATTEMPTS
+                        );
+                    }
+                    // E03 先挂后撤: 新单就位后再清该标的的其它保护单 (排除刚挂的新单)。
+                    // 2026-09-21: 原实现是"挂前清残留", 但其判据 (tpsl == "sl") 恒假等于没清;
+                    // 修活判据的同时把清理挪到挂单成功之后 —— 否则换防会出现"撤旧→挂新"
+                    // 之间的裸奔窗口, 且挂新失败时要裸奔到 60s 重试。
+                    self.cancel_other_sl_orders(sym, &cloid_hex).await;
+                    let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
+                    let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
+                    let _ = delete_shadow_key(&self.conn, &k_sl_alert(sym));
+                    let _ = db::insert_event(
+                        &self.conn,
+                        &now.to_rfc3339(),
+                        "sl_armed",
+                        Some(sym),
+                        None,
+                        Some(&json!({ "trigger_px": trigger_px.as_f64(), "qty": qty }).to_string()),
+                    );
+                    ts_println!(
+                        "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
+                        sym,
+                        trigger_px.as_f64(),
+                        qty
+                    );
+                    return true;
+                }
+                Err(e) => {
+                    last_err = e.to_string();
+                    if attempt < MAX_SL_ATTEMPTS {
+                        let delay_ms = RETRY_BACKOFF_MS[attempt - 1];
+                        ts_eprintln!(
+                            "[SL-Guard] Attempt {}/{} to arm exchange SL for {} failed: {}; retrying in {}ms...",
+                            attempt,
+                            MAX_SL_ATTEMPTS,
+                            sym,
+                            last_err,
+                            delay_ms
+                        );
+                        tokio::time::sleep(std::time::Duration::from_millis(delay_ms)).await;
+                    }
+                }
             }
         }
+
+        // T-OBS-22: 3 次尝试全部失败 — 终态失败处理
+        // 挂设失败不阻断交易 — 引擎侧 IOC 止损仍有效; ensure_exchange_sls 按 60s 节流补挂
+        ts_eprintln!(
+            "[SL-Guard] CRITICAL: FAILED to arm exchange SL for {} after {} attempts: {} (engine-side stop remains active)",
+            sym,
+            MAX_SL_ATTEMPTS,
+            last_err
+        );
+
+        // 防报警风暴: 同一标的 300 秒内仅直报一次
+        let alert_key = k_sl_alert(sym);
+        let should_alert = match get_shadow_str(&self.conn, &alert_key) {
+            Some(last_alert_str) => match DateTime::parse_from_rfc3339(&last_alert_str) {
+                Ok(last_dt) => (now - last_dt.with_timezone(&Utc)).num_seconds() >= 300,
+                Err(_) => true,
+            },
+            None => true,
+        };
+
+        if should_alert {
+            let _ = set_shadow_str(&self.conn, &alert_key, &now.to_rfc3339());
+            let has_existing_sl = get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some();
+            self.alert
+                .send(&fmt_sl_critical_alert(
+                    sym,
+                    trigger_px.as_f64(),
+                    qty,
+                    &last_err,
+                    has_existing_sl,
+                    now,
+                ))
+                .await;
+        }
+
+        false
     }
 
     /// 清掉该标的在交易所的**其它**保护性触发单 (保留 keep_hex 这张) —— 按交易所
@@ -2413,6 +2471,36 @@ fn fmt_external_close_alert(
         entry_px,
         net_pnl,
         exit_kind_zh(exit_kind, ""),
+        beijing_time(now),
+    )
+}
+
+/// T-OBS-22: 交易所侧硬止损挂设连续重试失败紧急告警 (HTML 格式)
+fn fmt_sl_critical_alert(
+    sym: &str,
+    trigger_px: f64,
+    qty: f64,
+    err: &str,
+    has_existing_sl: bool,
+    now: DateTime<Utc>,
+) -> String {
+    let esc = |s: &str| {
+        s.replace('&', "&amp;")
+            .replace('<', "&lt;")
+            .replace('>', "&gt;")
+    };
+    let status_desc = if has_existing_sl {
+        "⚠️ <b>换防/更新失败，旧交易所止损单仍保留在案</b>"
+    } else {
+        "🚨 <b>持仓当前无交易所硬止损保护，仅靠引擎内存止损兜底！</b>"
+    };
+    format!(
+        "🚨 <b>[SL-Guard] 交易所硬止损挂设连续 3 次失败</b>\n标的: <b>{}</b> · 数量: {:.4}\n触发价: ${:.4}\n重试: 3 次均失败 (退避 250ms/500ms)\n原因: {}\n{}\n北京时间: {}",
+        sym,
+        qty,
+        trigger_px,
+        esc(err),
+        status_desc,
         beijing_time(now),
     )
 }
@@ -3506,5 +3594,189 @@ mod tests {
         assert!(Quantity::new(f64::NAN).is_none());
         assert!(Quantity::new(f64::INFINITY).is_none());
         assert!(Quantity::new(0.5).is_some());
+    }
+
+    struct RetryMockBroker {
+        fail_times: Arc<std::sync::atomic::AtomicUsize>,
+        call_count: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    impl hl_client::Broker for RetryMockBroker {
+        async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+            hl_client::NullBroker.get_positions().await
+        }
+        async fn get_equity(&self) -> Result<HlEquity> {
+            hl_client::NullBroker.get_equity().await
+        }
+        async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+            hl_client::NullBroker.get_all_mids().await
+        }
+        async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+            hl_client::NullBroker.get_candles(s, i, st, et).await
+        }
+        async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+            hl_client::NullBroker.get_asset_metas().await
+        }
+        async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+            let count = self.call_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let limit = self.fail_times.load(std::sync::atomic::Ordering::SeqCst);
+            if count < limit {
+                anyhow::bail!("HTTP 429 Rate Limited: try again later");
+            }
+            Ok(OrderExecutionResult {
+                symbol: intent.symbol,
+                client_order_id: intent.client_order_id,
+                outcome: OrderOutcome::WaitingForTrigger,
+            })
+        }
+        async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_cloid(s, c).await
+        }
+        async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_oid(s, o).await
+        }
+        async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+            hl_client::NullBroker.get_open_orders().await
+        }
+        fn positions_degraded(&self) -> bool {
+            false
+        }
+        async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+            hl_client::NullBroker.update_leverage(s, l, c).await
+        }
+    }
+
+    #[test]
+    fn test_tobs22_fmt_sl_critical_alert_formatting_and_escaping() {
+        let now = Utc::now();
+        let raw_err = "429 Rate Limit <cf-ray: 12345> & status=429";
+        let msg_no_existing =
+            fmt_sl_critical_alert("XYZ-BOT", 12.3456, 100.0, raw_err, false, now);
+        assert!(msg_no_existing.contains("&lt;cf-ray: 12345&gt; &amp; status=429"));
+        assert!(msg_no_existing.contains("无交易所硬止损保护，仅靠引擎内存止损兜底"));
+        assert!(msg_no_existing.contains("XYZ-BOT"));
+        assert!(msg_no_existing.contains("12.3456"));
+        assert!(msg_no_existing.contains("退避 250ms/500ms"));
+
+        let msg_with_existing =
+            fmt_sl_critical_alert("XYZ-BOT", 12.3456, 100.0, raw_err, true, now);
+        assert!(msg_with_existing.contains("换防/更新失败，旧交易所止损单仍保留在案"));
+    }
+
+    #[tokio::test]
+    async fn test_tobs22_arm_exchange_sl_retries_and_succeeds_on_second_attempt() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let broker = RetryMockBroker {
+            fail_times: Arc::new(std::sync::atomic::AtomicUsize::new(1)),
+            call_count: calls.clone(),
+        };
+        let engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "XYZ-BOT";
+        let now = Utc::now();
+        let ok = engine.arm_exchange_sl(sym, 1, 95.0, 10.0, now).await;
+        assert!(ok, "第 2 次重试成功时应返回 true");
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            2,
+            "第 2 次成功应恰好调用 2 次 place_order"
+        );
+        assert!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).is_some());
+        assert_eq!(
+            get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap(),
+            95.0
+        );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tobs22_arm_exchange_sl_fails_after_3_attempts_and_records_alert_throttling() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let broker = RetryMockBroker {
+            fail_times: Arc::new(std::sync::atomic::AtomicUsize::new(99)),
+            call_count: calls.clone(),
+        };
+        let engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "XYZ-BOT";
+        let t0 = Utc::now();
+        let ok = engine.arm_exchange_sl(sym, 1, 95.0, 10.0, t0).await;
+        assert!(!ok, "3 次全部失败应返回 false");
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            3,
+            "必须恰好尝试 3 次后放弃"
+        );
+
+        let alert_ts = get_shadow_str(&engine.conn, &k_sl_alert(sym));
+        assert!(alert_ts.is_some(), "3 次失败后必须记录告警时间戳以限频");
+
+        let t1 = t0 + chrono::Duration::seconds(10);
+        let ok2 = engine.arm_exchange_sl(sym, 1, 95.0, 10.0, t1).await;
+        assert!(!ok2);
+        assert_eq!(
+            calls.load(std::sync::atomic::Ordering::SeqCst),
+            6,
+            "第二次调用又尝试了 3 次"
+        );
+        let alert_ts_after = get_shadow_str(&engine.conn, &k_sl_alert(sym)).unwrap();
+        assert_eq!(
+            alert_ts_after,
+            alert_ts.unwrap(),
+            "300s 内限频不得覆写首发告警时间戳"
+        );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
     }
 }
