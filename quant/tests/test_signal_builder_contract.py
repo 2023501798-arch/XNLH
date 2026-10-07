@@ -96,7 +96,7 @@ def test_py_sorts_and_dedups_internally_documented():
     2026-10-07 复核更正: Rust 侧**同样**做内部排序/去重 (lib.rs 的
     is_strictly_sorted 双路径, 由 920b3a9 / T-FIX-22 引入, commit message
     明写 "enforce Rust/Python signal parity on duplicate timestamp inputs")。
-    我曾据 Rust 输出按输入顺序回填误判"Rust 不排序"并立 T-OPS-29 工单 —
+    我曾据 Rust 输出按输入顺序回填误判"Rust 不排序"并立 T-OPS-30 工单 —
     **那是误报, 已撤回**。两端本来就同源, 本条测试保留: 它钉住 Python 侧
     行为, 是"两端都要有测试"这条要求的 Python 那一侧。
     """
