@@ -381,7 +381,35 @@
   - `9e72f0f` — "→ 代理路线否定, 订单流转向影子攒样本(仅设计未部署)"
   - `54409b1` — "代理路线否定(保留组每笔-24.85bp vs 无过滤-9.52bp, 分月4/4同向)"
   **两个 message 里的"代理路线否定"均不成立**, 已被本条 (DEC-20261004-02) 取代。原因见 §背景 1~5: 该数字来自被 `TRADE_INT` 污染的合取规格, 按 agy 冻结规格重跑后为 **+0.611bp**, 且决定性检验表明"有提升但统计不成立"。**commit 历史未重写** (已 push, 且内容本身仍是有效数据), 读者以本条与工单 `T-RES-03` 为准。
-  - 教训: commit message 写结论有风险 — 结论会被后续检验推翻, 而 message 不可变。**结论应写在可修订的文档 (DEC/工单), message 只写做了什么。**
+
+## 2026-10-08 (挂交易所 SL 遇 429 增加 3 次退避重试与 Telegram 直报 T-OBS-22 部署)
+
+### [DEC-20261008-01] `7ab2686` 部署: 交易所 SL 挂单 429 退避 3 次重试与 TG 告警 (T-OBS-22 收口)
+- **决策时间**: 2026-10-08 07:42 UTC · **确认人**: 用户 (对话明确 "执行")
+- **背景**: 开仓入场后若挂交易所硬止损单遇 429 限速或瞬断，需要重试兜底并对失守情况直发告警，避免无硬止损暴露 (`T-OBS-22`)。
+- **决策**: 部署 `7ab2686` 的 `xnlh-real` release 二进制；`xnlh-ops` 本轮**不动**。
+  - **四要素**:
+    1. 来源 commit `7ab2686` (== origin/main == HEAD, fast-forward 无 merge commit)；`git status -s` = 空；
+    2. binary sha256 `221821ee8bd243b4f83962d25450fd326dec11a06b8b3e384e3ca791c7815737` (7,840,152 B, ELF 64-bit stripped)；
+    3. 批准人 = 用户 (2026-10-08 07:41 UTC 对话 "执行")；
+    4. 部署时刻 07:42:05 UTC (替换并 restart 完成)。
+  - **传输**: gzip + `scp -O -C`，两级 sha256 一致 (`2af6122b...`)；解压后 sha256 MATCH (`221821ee...`)；替换前备份为 `xnlh-real.bak-fdd606c3`，`mv` 原子替换。
+- **前基线 (07:42 UTC 实取)**: active / MainPID 2188302; binary `fdd606c3...` (7,829,400 B);
+  - 风控: `peak_equity=805.651642` · `capital=785.76` · `consecutive_losses=0` · `kill_switch_stopped=0` · `exposure_pct=0` (0 持仓);
+  - `breadth_gate_state`: ON, b_now=0.4143, drop=-17.1pp (CLOSED: ON);
+  - 节拍: equity 30s 连续心跳，最新时间戳无断连。
+- **回滚**:
+  ```bash
+  ssh xnlh-aliyun "sudo cp -p /opt/xnlh/bin/xnlh-real.bak-fdd606c3 /opt/xnlh/bin/xnlh-real \
+    && sudo systemctl restart xnlh-real"
+  ```
+- **影响**: ① `engine.rs` `arm_exchange_sl` 挂交易所 SL 遇 429/瞬断增加 3 次渐进退避重试 (250ms/500ms)；② 连续 3 次失败直发 Telegram 紧急告警 (HTML 转义 + 300s 标的级限频防风暴)；③ 闭环保护开仓后硬止损在位。
+- **验证 (部署后逐项复核, 全过)**:
+  - 运行 binary sha256 = `221821ee...` (一致);
+  - MainPID 2216052, RSS 8.4MB (限 512MB);
+  - 启动链: Lock -> SQLite -> 5 symbols loaded -> 0 持仓 -> WebSocket live stream connected (0ms 退出监控 ACTIVE);
+  - 风控键保持未变: peak_equity=805.651642 / capital=$785.76 / consecutive_losses=0 / exposure=0.0%;
+  - 节拍正常: 30s 心跳持续输出。
 
 ### [DEC-20261007-01] `e1f9884` 部署: 429 短路 + 降级告警 + 日志时间戳 (omp/T-DOC-20 收口)
 - **决策时间**: 2026-10-07 04:40 UTC · **确认人**: 用户 (对话明确 "执行")
