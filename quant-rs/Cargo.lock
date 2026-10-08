@@ -1622,6 +1622,7 @@ dependencies = [
  "futures-util",
  "hyperliquid_rust_sdk",
  "quant-core",
+ "reqwest 0.11.27",
  "reqwest 0.12.28",
  "serde",
  "serde_json",

@@ -50,6 +50,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub orphan_rounds: HashMap<String, u32>,
     /// T-OBS-19/22: 引擎降级事件告警聚合器 (三类事件, 限频 + 恢复通知)
     pub degrade: crate::degrade::DegradeNotifier,
+    /// T-OPS-36: 出场下单退避冷却 (symbol → 冷却截止时刻, 平仓单被拒或失败时防止 WS 快速轨逐 tick 轰炸)
+    pub exit_cooldowns: HashMap<String, DateTime<Utc>>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -254,6 +256,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             metas_incomplete,
             orphan_rounds: HashMap::new(),
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
+            exit_cooldowns: HashMap::new(),
         })
     }
 
@@ -277,6 +280,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     pub fn report_exit_risk_failure(&mut self) {
         self.degrade
             .observe(&[crate::degrade::DegradeKind::ExitRiskFailed]);
+    }
+
+    /// T-OPS-36: 记录标的平仓退避冷却 (默认 5 秒)
+    pub fn record_exit_cooldown(&mut self, sym: &str, now: DateTime<Utc>) {
+        self.exit_cooldowns
+            .insert(sym.to_string(), now + chrono::Duration::seconds(5));
+    }
+
+    /// T-OPS-36: 检查标的是否正处于平仓退避冷却期
+    pub fn is_in_exit_cooldown(&self, sym: &str, now: DateTime<Utc>) -> bool {
+        match self.exit_cooldowns.get(sym) {
+            Some(expiry) => now < *expiry,
+            None => false,
+        }
     }
 
     pub async fn evaluate_exits_fast(
@@ -628,6 +645,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Result<()> {
         for pos in positions {
             let sym = pos.symbol.as_str();
+            // T-OPS-36: 若该标的正处于平仓退避冷却期，跳过本 tick 发单，避免持续向 /exchange 刷被拒单
+            if self.is_in_exit_cooldown(sym, now) {
+                continue;
+            }
             let cur_px = match mids.get(sym) {
                 Some(p) => *p,
                 None => {
@@ -788,6 +809,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         }
                         Err(e) => {
                             ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
+                            self.record_exit_cooldown(sym, now);
                             continue;
                         }
                     }
@@ -809,6 +831,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         "[Exit] Close order NOT filled for {}. Position remains open; will retry next cycle.",
                         sym
                     );
+                    self.record_exit_cooldown(sym, now);
                     continue;
                 }
 
@@ -930,6 +953,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     self.cancel_exchange_sl(sym).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                    self.exit_cooldowns.remove(sym);
                 }
                 // 部分成交 (E02): 交易所触发单保留 — reduce_only 语义触发时自动按剩余仓位裁剪
 
@@ -3774,6 +3798,216 @@ mod tests {
             alert_ts_after,
             alert_ts.unwrap(),
             "300s 内限频不得覆写首发告警时间戳"
+        );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    struct ExitInspectBroker {
+        placed_intents: Arc<std::sync::Mutex<Vec<OrderIntent>>>,
+        should_fail: bool,
+    }
+
+    impl hl_client::Broker for ExitInspectBroker {
+        async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+            hl_client::NullBroker.get_positions().await
+        }
+        async fn get_equity(&self) -> Result<HlEquity> {
+            hl_client::NullBroker.get_equity().await
+        }
+        async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+            hl_client::NullBroker.get_all_mids().await
+        }
+        async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+            hl_client::NullBroker.get_candles(s, i, st, et).await
+        }
+        async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+            hl_client::NullBroker.get_asset_metas().await
+        }
+        async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+            self.placed_intents.lock().unwrap().push(intent.clone());
+            if self.should_fail {
+                anyhow::bail!("Order would increase position size while reduce only");
+            }
+            Ok(OrderExecutionResult {
+                symbol: intent.symbol,
+                client_order_id: intent.client_order_id,
+                outcome: OrderOutcome::Filled {
+                    oid: 8888,
+                    avg_px: intent
+                        .price
+                        .map(|p| p.as_f64().to_string())
+                        .unwrap_or_else(|| "100.0".to_string()),
+                    total_sz: intent.quantity.as_f64().to_string(),
+                },
+            })
+        }
+        async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_cloid(s, c).await
+        }
+        async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+            hl_client::NullBroker.cancel_by_oid(s, o).await
+        }
+        async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+            hl_client::NullBroker.get_open_orders().await
+        }
+        fn positions_degraded(&self) -> bool {
+            false
+        }
+        async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+            hl_client::NullBroker.update_leverage(s, l, c).await
+        }
+    }
+
+    #[tokio::test]
+    async fn test_tops36_evaluate_exits_emits_reduce_only_ioc_order() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "XYZ-NBIS";
+        let now = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.5,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 10.0,
+            max_leverage: 2,
+        };
+
+        let mut mids = HashMap::new();
+        // 现价 96.0，穿透 3% 止损线 (97.0)
+        mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+        let res = engine.evaluate_exits(&[pos], &mids, now).await;
+        assert!(res.is_ok());
+
+        let placed = intents.lock().unwrap();
+        assert_eq!(placed.len(), 1, "应发出 1 笔平仓指令");
+        let order = &placed[0];
+        assert_eq!(order.symbol.as_str(), sym);
+        assert_eq!(order.is_buy, false, "多头平仓必须为卖出");
+        assert_eq!(
+            order.reduce_only, true,
+            "出场市价单必须严格为 reduce_only (Q3 核心契约)"
+        );
+        assert_eq!(order.quantity.as_f64(), 1.5);
+        assert!(matches!(
+            order.kind,
+            OrderKind::Limit { tif: OrderTif::Ioc }
+        ));
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops36_ws_exit_cooldown_prevents_tick_spam_on_rejection() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: true, // 模拟被交易所 429 或 reduce_only 拒单
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "XYZ-ARM";
+        let t0 = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 2.0,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 10.0,
+            max_leverage: 2,
+        };
+
+        let mut mids = HashMap::new();
+        mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+        // 第 1 拍: 下单失败，记录冷却
+        let _ = engine.evaluate_exits(&[pos.clone()], &mids, t0).await;
+        assert_eq!(intents.lock().unwrap().len(), 1, "第 1 拍尝试发单");
+        assert!(engine.is_in_exit_cooldown(sym, t0 + chrono::Duration::milliseconds(100)));
+
+        // 第 2 拍: 仅相隔 200ms (模拟高频 WS tick)，由于处于冷却期，必须跳过发单
+        let t1 = t0 + chrono::Duration::milliseconds(200);
+        let _ = engine.evaluate_exits(&[pos.clone()], &mids, t1).await;
+        assert_eq!(
+            intents.lock().unwrap().len(),
+            1,
+            "冷却期内的后续行情 tick 不得重复发单轰炸交易所 (防 /exchange 刷爆)"
+        );
+
+        // 第 3 拍: 6 秒后冷却自然到期，允许下一轮重试
+        let t2 = t0 + chrono::Duration::seconds(6);
+        let _ = engine.evaluate_exits(&[pos], &mids, t2).await;
+        assert_eq!(
+            intents.lock().unwrap().len(),
+            2,
+            "冷却过期后方可再次尝试发单"
         );
 
         drop(engine);

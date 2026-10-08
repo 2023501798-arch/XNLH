@@ -13,6 +13,7 @@ anyhow.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
+reqwest_011 = { package = "reqwest", version = "0.11", default-features = false, features = ["json", "rustls-tls"] }
 tokio-tungstenite = { version = "0.20", features = ["connect"] }
 futures-util = "0.3"
 hyperliquid_rust_sdk = "0.6.0"

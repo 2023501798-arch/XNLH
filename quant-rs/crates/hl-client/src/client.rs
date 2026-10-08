@@ -305,6 +305,8 @@ pub struct HlClient {
     /// 上次查到有持仓的 DEX — 稳态只查这些, 避免每轮扫全部 10 个 HIP-3 DEX 触发 429
     active_dexs: std::sync::Mutex<Vec<String>>,
     last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
+    /// T-OPS-36: 429 限流静默退避冷却截止时刻 (退避期内停止向 CloudFront 发送试探请求)
+    pub rate_limit_cooldown_until: std::sync::Mutex<Option<std::time::Instant>>,
     /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
     position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
     equity_cache: std::sync::Mutex<Option<(std::time::Instant, HlEquity)>>,
@@ -325,8 +327,14 @@ impl HlClient {
             .parse()
             .map_err(|e| anyhow!("Failed to parse agent private key: {}", e))?;
 
+        // T-OPS-36: 为底层 SDK 注入带 5s 应用层超时的 HTTP 客户端，避免 /info 与 /exchange 无限挂起
+        let sdk_http = reqwest_011::Client::builder()
+            .timeout(Duration::from_secs(5))
+            .build()
+            .unwrap_or_default();
+
         let info = Arc::new(
-            InfoClient::new(None, Some(base_url))
+            InfoClient::new(Some(sdk_http.clone()), Some(base_url))
                 .await
                 .map_err(|e| anyhow!("Failed to create InfoClient: {:?}", e))?,
         );
@@ -361,7 +369,7 @@ impl HlClient {
         }
 
         let mut exchange = ExchangeClient::new(
-            None,
+            Some(sdk_http),
             wallet,
             Some(base_url),
             Some(combined_meta),
@@ -504,6 +512,7 @@ impl HlClient {
             perp_dex_names,
             active_dexs: std::sync::Mutex::new(Vec::new()),
             last_full_dex_scan: std::sync::Mutex::new(None),
+            rate_limit_cooldown_until: std::sync::Mutex::new(None),
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
@@ -617,6 +626,21 @@ impl HlClient {
             }
         }
 
+        // T-OPS-36: 429 限流静默冷却保护 — 若处于退避期，停止发起网络试探并沿用降级快照
+        {
+            let cooldown = self.rate_limit_cooldown_until.lock().unwrap();
+            if let Some(until) = *cooldown {
+                if std::time::Instant::now() < until {
+                    *self.positions_degraded.lock().unwrap() = true;
+                    let cache = self.position_cache.lock().unwrap();
+                    if let Some((_, cached)) = cache.as_ref() {
+                        return Ok(cached.clone());
+                    }
+                    return Ok(Vec::new());
+                }
+            }
+        }
+
         // 全量扫描按 FULL_DEX_SCAN_SECS 节流: 稳态只查主 DEX + 上次有仓的 DEX。
         // 不节流时 1s 主循环 × 11 DEX = 660 次/分钟, 启动实测直接被打到 429。
         let do_full = {
@@ -676,6 +700,9 @@ impl HlClient {
                         // 短路与继续两条路径都标降级 — 契约见 on_dex_429 文档
                         any_failed = true;
                         if brk {
+                            // T-OPS-36: 触发短路后设置 15 秒静默退避，避免每拍试探延长网关限流惩罚
+                            *self.rate_limit_cooldown_until.lock().unwrap() =
+                                Some(std::time::Instant::now() + Duration::from_secs(15));
                             break;
                         }
                         continue;
