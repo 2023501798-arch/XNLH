@@ -755,7 +755,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     Some(peak_px),
                     hours_held,
                 ) {
-                    Ok(sig) => sig,
+                    Ok(Some(sig)) => {
+                        // T-OPS-42 单一裁决官原则 (Single Decider):
+                        // 若交易所已挂设硬止损单 (has_exchange_sl)，基线固定止损由交易所撮合引擎执行；
+                        // 本地绝不抢发市价单，杜绝与交易所争抢引发 reduce-only 拒单与冷却报警。
+                        // 仅当为 TakeProfit / Timeout / BreakEven / Trailing 时本地才发单。
+                        if has_exchange_sl && sig.kind == ExitKind::StopLoss {
+                            None
+                        } else {
+                            Some(sig)
+                        }
+                    }
+                    Ok(None) => None,
                     Err(e) => {
                         ts_eprintln!("[Exit] Error evaluating exit for {}: {}", sym, e);
                         None
@@ -1668,7 +1679,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         };
 
         const MAX_SL_ATTEMPTS: usize = 3;
-        const RETRY_BACKOFF_MS: [u64; 2] = [250, 500];
+        // T-OPS-42: 压缩挂 SL 瞬断快速重试间隔为 50ms/100ms，杜绝主调用卡顿
+        const RETRY_BACKOFF_MS: [u64; 2] = [50, 100];
 
         let mut last_err = String::new();
         for attempt in 1..=MAX_SL_ATTEMPTS {
@@ -4085,6 +4097,83 @@ mod tests {
 
         assert!(engine.incomplete_symbols.contains("ARM"), "ARM 应被跳过");
         assert!(!engine.incomplete_symbols.contains("NVDA"), "NVDA meta 完整应允许正常开仓");
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops42_single_decider_avoids_duplicate_market_order_when_exchange_sl_armed() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let sym = "XYZ-NBIS";
+        let now = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.5,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 10.0,
+            max_leverage: 2,
+        };
+
+        let mut mids = HashMap::new();
+        // 现价 96.0，穿透 3% 止损线 (97.0)
+        mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+        // 场景 A: 交易所已挂设 SL (has_exchange_sl = true)
+        // 单一裁决官原则: 本地绝不发市价单，交给交易所撮合
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), "0x12345678").unwrap();
+        let res = engine.evaluate_exits(&[pos.clone()], &mids, now).await;
+        assert!(res.is_ok());
+        {
+            let placed = intents.lock().unwrap();
+            assert_eq!(placed.len(), 0, "交易所已有 SL 时，本地不得重复发市价单抢平");
+        }
+
+        // 场景 B: 交易所未挂设 SL (has_exchange_sl = false)
+        // 本地接管兜底，应发出 1 笔 IOC 市价平仓单
+        let _ = delete_shadow_key(&engine.conn, &k_sl_cloid(sym));
+        let res2 = engine.evaluate_exits(&[pos], &mids, now).await;
+        assert!(res2.is_ok());
+        {
+            let placed = intents.lock().unwrap();
+            assert_eq!(placed.len(), 1, "交易所无 SL 时，本地必须发出市价兜底平仓单");
+        }
 
         drop(engine);
         let _ = std::fs::remove_file(&path);

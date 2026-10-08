@@ -58,7 +58,7 @@ const MAX_429_PER_FULL_SCAN: usize = 2;
 /// 429 是在错误的消息上加码 —— 限流期间多打两次只会延长限流窗口。429 时改用
 /// 单次 250ms 短退避后即放弃 (由调用方决定是否重试/短路), 把最坏拖尾从
 /// 2.3s 降到 0.25s。
-const BACKOFF_429_MS: u64 = 250;
+// T-OPS-42: BACKOFF_429_MS removed (zero-sleep instant short-circuit)
 
 #[derive(Serialize)]
 struct CandleReqBody<'a> {
@@ -702,7 +702,7 @@ impl HlClient {
                         if brk {
                             // T-OPS-36: 触发短路后设置 15 秒静默退避，避免每拍试探延长网关限流惩罚
                             *self.rate_limit_cooldown_until.lock().unwrap() =
-                                Some(std::time::Instant::now() + Duration::from_secs(15));
+                                Some(std::time::Instant::now() + Duration::from_secs(5));
                             break;
                         }
                         continue;
@@ -1444,10 +1444,8 @@ impl HlClient {
                         rate_limited = true;
                         // 429: 单次短退避后即放弃 — 限流期间继续打只会延长窗口
                         println!(
-                            "[HL Client] [T-OBS-21] 429 rate limited — short backoff {}ms then give up this request",
-                            BACKOFF_429_MS
+                            "[HL Client] [T-OBS-21] 429 rate limited — short-circuit immediately without sleep"
                         );
-                        tokio::time::sleep(Duration::from_millis(BACKOFF_429_MS)).await;
                         break;
                     }
                     return Ok(resp);

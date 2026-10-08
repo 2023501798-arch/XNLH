@@ -25,7 +25,7 @@ def get_connection(db_name="trading_log.db"):
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
         # T-OPS-41: 显式设置 30s 锁等待与 WAL 模式，杜绝跨语言/跨进程并发锁冲突
-        conn.execute("PRAGMA busy_timeout = 30000;")
+        conn.execute("PRAGMA busy_timeout = 5000;")
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         yield conn

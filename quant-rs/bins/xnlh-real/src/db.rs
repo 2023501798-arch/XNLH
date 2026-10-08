@@ -11,7 +11,7 @@ use rusqlite::{params, Connection};
 /// 为什么是 3000ms 而不是更长: 写库与下单/止损在同一线程, 阻塞会拖慢风控响应。
 /// 3 秒足以覆盖 WAL 模式下的常规写冲突, 又不至于让风控循环明显停顿。
 /// 真要长期持锁的是 Python 周二写入事务, 那个应由 T-DB-01 的分批缩短解决。
-pub const BUSY_TIMEOUT_MS: u32 = 3000;
+pub const BUSY_TIMEOUT_MS: u32 = 5000;
 
 /// 给连接设置统一 busy_timeout (供 open_db 与 open_with_flags 等路径复用)。
 pub fn open_with_busy_timeout(conn: Connection) -> Result<Connection> {
