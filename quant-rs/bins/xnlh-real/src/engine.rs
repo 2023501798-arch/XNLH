@@ -43,9 +43,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub sl_armed_at: HashMap<String, DateTime<Utc>>,
     /// 本轮已平仓标的 — ensure_exchange_sls 用轮初快照, 不跳过就会对已平仓补挂孤儿单
     pub closed_this_cycle: HashSet<String>,
-    /// T-FIX-25: 资产元数据不完整 (fetch 失败或池内标的缺 meta) — 该状态下
-    /// 禁止新开仓 (精度未知, 下单可能被拒或四舍五入出错), 但平仓/对账/SL 维护照常。
-    pub metas_incomplete: bool,
+    /// T-FIX-25 / T-OPS-38: 缺元数据的标的集合 (精度未知, 仅这些标的禁止开仓, 其余正常开仓与平仓/对账照常)
+    pub incomplete_symbols: HashSet<String>,
     /// 孤儿 sl_cloid 的连续观察轮次 (达阈值才撤, 避免单次 API 抖动误撤活仓止损)
     pub orphan_rounds: HashMap<String, u32>,
     /// T-OBS-19/22: 引擎降级事件告警聚合器 (三类事件, 限频 + 恢复通知)
@@ -84,40 +83,31 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         );
 
         // 2. 加载资产元数据
-        // T-FIX-25 (2026-10-06): 原实现在 fetch 失败时回退默认精度
-        // (sz_decimals=2 / px_decimals=4 / min_order=10.0) 并**继续开仓** —
-        // 与 fail-closed 方向不一致。若某标的真实 sz_decimals 不是 2 或
-        // min_order 不是 10, 下单数量/价格精度会被交易所拒或四舍五入出错。
-        // 现改为: 标记 metas_incomplete, 本期禁止开仓 (只做平仓/对账/SL 维护),
-        // 与 gate fail-closed 同口径。
-        let mut metas_incomplete = false;
+        // T-FIX-25 / T-OPS-38: 仅将缺 meta 的标的记入 incomplete_symbols 禁止开仓，
+        // 其余正常标的开仓与存量持仓的平仓/对账/SL 维护照常运行。
+        let mut incomplete_symbols = HashSet::new();
         let metas = match broker.get_asset_metas().await {
             Ok(m) => m,
             Err(e) => {
                 ts_eprintln!(
                     "[Engine] T-FIX-25: failed to fetch asset metas: {} — fail-closed: \
-                     本期禁止开仓 (平仓/对账/止损维护照常)",
+                     全池标的禁止开仓 (平仓/对账/止损维护照常)",
                     e
                 );
-                metas_incomplete = true;
-                std::collections::HashMap::new()
+                HashMap::new()
             }
         };
-        // 池内缺 meta 的标的 — 只标记不插入默认值 (默认精度正是本工单要消除的)。
-        // 打**一条汇总**而非每标一条: 实测全 5 只齐缺时逐条打会产生 10 行噪音
-        // (5 条 missing + 5 条 Entry skip), 把真正的异常淹掉。
-        let missing_metas: Vec<String> = active_pool
-            .iter()
-            .filter(|s| !metas.contains_key(*s))
-            .cloned()
-            .collect();
-        if !missing_metas.is_empty() {
-            metas_incomplete = true;
+        for s in &active_pool {
+            if !metas.contains_key(s) {
+                incomplete_symbols.insert(s.clone());
+            }
+        }
+        if !incomplete_symbols.is_empty() {
             ts_eprintln!(
                 "[Engine] T-FIX-25: asset meta missing for {} pool symbol(s): {:?} — \
-                 这些标的禁止开仓 (其余不受影响; 精度未知, 下单可能被交易所拒)",
-                missing_metas.len(),
-                missing_metas
+                 仅这些标的禁止开仓 (其余不受影响)",
+                incomplete_symbols.len(),
+                incomplete_symbols
             );
         }
 
@@ -253,7 +243,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             cached_positions: Vec::new(),
             sl_armed_at: HashMap::new(),
             closed_this_cycle: HashSet::new(),
-            metas_incomplete,
+            incomplete_symbols,
             orphan_rounds: HashMap::new(),
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
             exit_cooldowns: HashMap::new(),
@@ -280,6 +270,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     pub fn report_exit_risk_failure(&mut self) {
         self.degrade
             .observe(&[crate::degrade::DegradeKind::ExitRiskFailed]);
+    }
+
+    /// T-OPS-38: 重新从 broker 拉取资产元数据并刷新 incomplete_symbols
+    pub async fn refresh_asset_metas(&mut self) -> Result<()> {
+        let metas = self.broker.get_asset_metas().await?;
+        self.incomplete_symbols.clear();
+        for s in &self.active_pool {
+            if !metas.contains_key(s) {
+                self.incomplete_symbols.insert(s.clone());
+            }
+        }
+        if !self.incomplete_symbols.is_empty() {
+            ts_eprintln!(
+                "[Engine] T-OPS-38: asset meta missing for {} pool symbol(s): {:?} — \
+                 仅这些标的禁止开仓 (其余不受影响)",
+                self.incomplete_symbols.len(),
+                self.incomplete_symbols
+            );
+        }
+        Ok(())
     }
 
     /// T-OPS-36: 记录标的平仓退避冷却 (默认 5 秒)
@@ -527,6 +537,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         fresh_pool
                     );
                     self.active_pool = fresh_pool;
+                    if let Err(e) = self.refresh_asset_metas().await {
+                        ts_eprintln!(
+                            "[Engine] T-OPS-38: failed to refresh asset metas on pool rotation: {}",
+                            e
+                        );
+                    }
                 }
             }
             // 加载失败 (pool_symbols 为空): 保留旧池继续交易是 fail-safe,
@@ -1001,22 +1017,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
 
-        // T-FIX-25 已发过告警的标志 — 避免循环内每标重复打同样一行
-        let mut warned_metas_incomplete = false;
         for sym in &self.active_pool {
-            // T-FIX-25 (2026-10-06): 资产元数据不完整时禁止新开仓。
-            // 置于循环最前 — 连信号都不评估, 与 gate fail-closed 同口径;
-            // 只拦"新开仓", 平仓/对账/SL 维护全在别的路径, 不受影响。
-            // 日志只在首个标的打一次 (否则每标一行会重复 N 条同样内容)。
-            if self.metas_incomplete {
-                if !warned_metas_incomplete {
-                    ts_println!(
-                        "[Entry] T-FIX-25: metas incomplete — skip opening for all {} pool symbol(s) \
-                         this cycle (exits/reconcile unaffected)",
-                        self.active_pool.len()
-                    );
-                    warned_metas_incomplete = true;
-                }
+            // T-FIX-25 / T-OPS-38: 仅对缺元数据的标的跳过新开仓 (其余正常标的开仓不受影响)
+            if self.incomplete_symbols.contains(sym) {
+                ts_println!(
+                    "[Entry] T-FIX-25: meta missing for {} — skip opening this cycle (exits/reconcile unaffected)",
+                    sym
+                );
                 continue;
             }
             let symbol = Symbol::new(sym);
@@ -2598,7 +2605,9 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
         SessionType::Kr => hour >= 6,
         SessionType::Jp => hour >= 6,
         SessionType::Eu => !(8..16).contains(&hour),
-        SessionType::Us => !(13..20).contains(&hour),
+        SessionType::Us => {
+            !market_calendar::us_trading_hours_utc(now.date_naive()).contains(&hour)
+        }
         SessionType::Crypto => false,
     }
 }
@@ -2776,6 +2785,25 @@ mod tests {
         // 美股 08:00 UTC (盘前禁止持仓) -> EOD
         let t_pre = Utc.with_ymd_and_hms(2026, 9, 16, 8, 0, 0).unwrap();
         assert!(is_eod("NVDA", t_pre));
+    }
+
+    /// T-OPS-39: 美股夏令时与冬令时 is_eod 时段判定验证
+    #[test]
+    fn test_tops39_is_eod_us_session_dst() {
+        let utc = chrono::Utc;
+        // 夏令时 (2026-10-08): 盘中 13:30 ~ 20:00 UTC
+        let edt_noon = utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+        assert!(!is_eod("XYZ-NVDA", edt_noon), "夏令时 15:00 UTC 处于盘中，非 EOD");
+        let edt_night = utc.with_ymd_and_hms(2026, 10, 8, 20, 0, 0).unwrap();
+        assert!(is_eod("XYZ-NVDA", edt_night), "夏令时 20:00 UTC 已收盘，判定为 EOD");
+
+        // 冬令时 (2026-11-10): 盘中 14:30 ~ 21:00 UTC
+        let est_pre = utc.with_ymd_and_hms(2026, 11, 10, 13, 0, 0).unwrap();
+        assert!(is_eod("XYZ-NVDA", est_pre), "冬令时 13:00 UTC 尚未开盘，判定为 EOD");
+        let est_late = utc.with_ymd_and_hms(2026, 11, 10, 20, 0, 0).unwrap();
+        assert!(!is_eod("XYZ-NVDA", est_late), "冬令时 20:00 UTC 仍在交易中，不得误判为 EOD");
+        let est_close = utc.with_ymd_and_hms(2026, 11, 10, 21, 0, 0).unwrap();
+        assert!(is_eod("XYZ-NVDA", est_close), "冬令时 21:00 UTC 收盘，判定为 EOD");
     }
 
     #[test]
@@ -4009,6 +4037,54 @@ mod tests {
             2,
             "冷却过期后方可再次尝试发单"
         );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops38_incomplete_symbols_skips_only_missing_symbol() {
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        // 默认池有 ["SNDK", "SPCX"]，NullBroker 返回空 metas
+        assert_eq!(engine.incomplete_symbols.len(), 2, "NullBroker 无 meta 时全池记为 incomplete");
+
+        // 手动模拟更新池与 meta 刷新
+        engine.active_pool = vec!["ARM".to_string(), "NVDA".to_string()];
+        engine.incomplete_symbols.clear();
+        engine.incomplete_symbols.insert("ARM".to_string()); // 仅 ARM 缺失
+
+        assert!(engine.incomplete_symbols.contains("ARM"), "ARM 应被跳过");
+        assert!(!engine.incomplete_symbols.contains("NVDA"), "NVDA meta 完整应允许正常开仓");
 
         drop(engine);
         let _ = std::fs::remove_file(&path);

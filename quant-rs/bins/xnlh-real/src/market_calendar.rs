@@ -124,6 +124,32 @@ const JP_HOLIDAYS_2027: &[(u32, u32, &str)] = &[
     (12, 31, "Year-end Final Trading Day"),
 ];
 
+/// T-OPS-39: 判断指定 UTC 日期是否处于美股夏令时 (EDT)
+/// 规则: 3 月第二个周日 ~ 11 月第一个周日
+pub fn is_us_daylight_saving(date: NaiveDate) -> bool {
+    let year = date.year();
+    let march_first = NaiveDate::from_ymd_opt(year, 3, 1).unwrap();
+    let days_to_first_sun = (7 - march_first.weekday().num_days_from_sunday()) % 7;
+    let second_sunday_march = march_first + chrono::Duration::days((days_to_first_sun + 7) as i64);
+
+    let nov_first = NaiveDate::from_ymd_opt(year, 11, 1).unwrap();
+    let days_to_nov_sun = (7 - nov_first.weekday().num_days_from_sunday()) % 7;
+    let first_sunday_nov = nov_first + chrono::Duration::days(days_to_nov_sun as i64);
+
+    date >= second_sunday_march && date < first_sunday_nov
+}
+
+/// T-OPS-39: 返回美股常规交易时段对应的 UTC 小时区间 (包含盘中，不含收盘后)
+/// EDT (夏令时): 13:30 ~ 20:00 UTC，对应小时 13..20 (13,14,15,16,17,18,19)
+/// EST (冬令时): 14:30 ~ 21:00 UTC，对应小时 14..21 (14,15,16,17,18,19,20)
+pub fn us_trading_hours_utc(date: NaiveDate) -> std::ops::Range<u32> {
+    if is_us_daylight_saving(date) {
+        13..20
+    } else {
+        14..21
+    }
+}
+
 /// 是否休市; `None` = 可正常开仓。
 /// 返回原因字符串用于写入 signals 表的 BLOCKED 记录。
 pub fn closed_reason(session: SessionType, date: NaiveDate) -> Option<String> {
@@ -229,5 +255,20 @@ mod tests {
         // 4. 日股成人日 2027-01-11 (周一): 日股休市, 美股正常
         assert!(closed_reason(SessionType::Jp, d(2027, 1, 11)).is_some());
         assert!(closed_reason(SessionType::Us, d(2027, 1, 11)).is_none());
+    }
+
+    /// T-OPS-39: 美股冬令时/夏令时交易时段判定验证
+    #[test]
+    fn test_tops39_us_daylight_saving_and_trading_hours() {
+        // 2026 夏令时: 2026-03-08 开始，2026-11-01 结束
+        assert!(!is_us_daylight_saving(d(2026, 3, 7)), "夏令时前一天为冬令时");
+        assert!(is_us_daylight_saving(d(2026, 3, 8)), "3 月第二个周日进入夏令时");
+        assert!(is_us_daylight_saving(d(2026, 10, 8)), "10 月处于夏令时");
+        assert!(!is_us_daylight_saving(d(2026, 11, 1)), "11 月第一个周日切回冬令时");
+        assert!(!is_us_daylight_saving(d(2026, 12, 15)), "12 月处于冬令时");
+
+        // 时段区间
+        assert_eq!(us_trading_hours_utc(d(2026, 10, 8)), 13..20, "夏令时盘中 UTC 13..20");
+        assert_eq!(us_trading_hours_utc(d(2026, 11, 10)), 14..21, "冬令时盘中 UTC 14..21");
     }
 }
