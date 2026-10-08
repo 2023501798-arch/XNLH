@@ -36,7 +36,9 @@ def _cfg_from_universe_table(symbol):
     """从 universe.symbols 表解析精度四件套; 缺列/NULL 返回 None。"""
     try:
         import sqlite3
-        conn = sqlite3.connect(_universe_db_path())
+        # T-OPS-41: 配置 30s 繁忙等待与 PRAGMA busy_timeout
+        conn = sqlite3.connect(_universe_db_path(), timeout=30.0)
+        conn.execute("PRAGMA busy_timeout = 30000;")
         try:
             row = conn.execute(
                 "SELECT step_size, min_qty, min_cost, price_precision FROM symbols "

@@ -61,7 +61,9 @@ INTERVAL_MS_MAP = {'15m': 900_000, '30m': 1_800_000, '1h': 3_600_000,
 # 注: 单标的内部的失败退避 (feed_watch.fetch_candles 的 1s/2s 指数退避,
 # 最多 3 次) **不在本模块改** — 那是防御性下限, 保护的是"数据不丢";
 # 本工单的根因是请求密度, 故只在此处加间隔。
-ALPHA_REQ_GAP_SECS = 0.08
+# T-OPS-40: 0.08s (750 req/min) 超过 HL candleSnapshot weight=2 限频 (1200 weight/min = 600 req/min)。
+# 调整为 0.25s (240 req/min = 480 weight/min)，确保占用 ≤40% 额度，为同机 Rust 实盘对账与出场留足配额。
+ALPHA_REQ_GAP_SECS = 0.25
 
 
 def _interval_ms(interval):
@@ -213,7 +215,8 @@ def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
             return sym, None, f"{type(e).__name__}: {str(e)[:50]}"
 
     pulled = []
-    with ThreadPoolExecutor(max_workers=6) as ex:
+    # T-OPS-40: 降低全宇宙拉取并发至 3，避免 6 线程瞬发请求并发打满单 ECS IP
+    with ThreadPoolExecutor(max_workers=3) as ex:
         futs = [ex.submit(_pull_one, s) for s in symbols]
         for done, fut in enumerate(as_completed(futs), 1):
             sym, candles, err = fut.result()

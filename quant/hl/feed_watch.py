@@ -115,8 +115,14 @@ class FeedWatcher:
                 if resp.status_code in (400, 404, 500):
                     logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (symbol unavailable, skip)")
                     break
+                if resp.status_code == 429:
+                    # T-OPS-40: 遇到 429 限流时大幅退避 5s/10s，等待 CloudFront 限流窗口解除，防止频繁打扰
+                    logger.warning(f"[Feed Watch] HTTP 429 Rate Limited for {symbol} (attempt {attempt+1}/3, backing off {5.0 * (attempt + 1)}s)")
+                    if attempt < 2:
+                        time.sleep(5.0 * (attempt + 1))
+                    continue
                 logger.warning(f"[Feed Watch] HTTP {resp.status_code} for {symbol} (attempt {attempt+1}/3)")
-                # T-31b: 非 200 (429/5xx) 无间隔连打会放大限频风暴 — 与异常分支同款指数退避
+                # T-31b: 非 200 (5xx 等) 指数退避
                 if attempt < 2:
                     time.sleep(1.0 * (attempt + 1))
             except Exception as e:

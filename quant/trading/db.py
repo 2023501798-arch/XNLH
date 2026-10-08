@@ -24,7 +24,8 @@ def get_connection(db_name="trading_log.db"):
     db_path = get_db_path(db_name)
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
-        # Enable WAL mode for concurrency between trading loop, data collector and dashboard Flask app
+        # T-OPS-41: 显式设置 30s 锁等待与 WAL 模式，杜绝跨语言/跨进程并发锁冲突
+        conn.execute("PRAGMA busy_timeout = 30000;")
         conn.execute("PRAGMA journal_mode=WAL;")
         conn.execute("PRAGMA synchronous=NORMAL;")
         yield conn
