@@ -49,8 +49,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub orphan_rounds: HashMap<String, u32>,
     /// T-OBS-19/22: 引擎降级事件告警聚合器 (三类事件, 限频 + 恢复通知)
     pub degrade: crate::degrade::DegradeNotifier,
-    /// T-OPS-36: 出场下单退避冷却 (symbol → 冷却截止时刻, 平仓单被拒或失败时防止 WS 快速轨逐 tick 轰炸)
-    pub exit_cooldowns: HashMap<String, DateTime<Utc>>,
+    /// 飞行中的入场开仓标的 (纯内存作用域, 发单中防重发, IOC 回执返回立即移除, 彻底拔除 SQLite 120s 锁)
+    pub in_flight_entries: HashSet<String>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -246,7 +246,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             incomplete_symbols,
             orphan_rounds: HashMap::new(),
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
-            exit_cooldowns: HashMap::new(),
+            in_flight_entries: HashSet::new(),
         })
     }
 
@@ -292,19 +292,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
-    /// T-OPS-36: 记录标的平仓退避冷却 (默认 5 秒)
-    pub fn record_exit_cooldown(&mut self, sym: &str, now: DateTime<Utc>) {
-        self.exit_cooldowns
-            .insert(sym.to_string(), now + chrono::Duration::seconds(5));
-    }
-
-    /// T-OPS-36: 检查标的是否正处于平仓退避冷却期
-    pub fn is_in_exit_cooldown(&self, sym: &str, now: DateTime<Utc>) -> bool {
-        match self.exit_cooldowns.get(sym) {
-            Some(expiry) => now < *expiry,
-            None => false,
-        }
-    }
 
     pub async fn evaluate_exits_fast(
         &mut self,
@@ -661,10 +648,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Result<()> {
         for pos in positions {
             let sym = pos.symbol.as_str();
-            // T-OPS-36: 若该标的正处于平仓退避冷却期，跳过本 tick 发单，避免持续向 /exchange 刷被拒单
-            if self.is_in_exit_cooldown(sym, now) {
-                continue;
-            }
             let cur_px = match mids.get(sym) {
                 Some(p) => *p,
                 None => {
@@ -835,8 +818,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             parse_exit_fill(&outcome.outcome, cur_px.as_f64())
                         }
                         Err(e) => {
-                            ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, e);
-                            self.record_exit_cooldown(sym, now);
+                            let err_msg = e.to_string();
+                            let err_lower = err_msg.to_lowercase();
+                            let is_reduce_only = err_lower.contains("reduce-only")
+                                || err_lower.contains("reduce_only")
+                                || err_lower.contains("reduce only");
+                            if is_reduce_only {
+                                ts_println!(
+                                    "[Exit] Position {} already closed on exchange (reduce-only rejection: {}). Syncing local state.",
+                                    sym, err_msg
+                                );
+                                self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                                self.closed_this_cycle.insert(sym.to_string());
+                                let _ = delete_shadow_key(&self.conn, &k_peak(sym));
+                                let _ = delete_shadow_key(&self.conn, &k_entry_time(sym));
+                                let _ = delete_shadow_key(&self.conn, &k_entry_px(sym));
+                                let _ = delete_shadow_key(&self.conn, &k_sl_cloid(sym));
+                                let _ = delete_shadow_key(&self.conn, &k_sl_px(sym));
+                                continue;
+                            }
+                            ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, err_msg);
                             continue;
                         }
                     }
@@ -858,7 +859,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         "[Exit] Close order NOT filled for {}. Position remains open; will retry next cycle.",
                         sym
                     );
-                    self.record_exit_cooldown(sym, now);
                     continue;
                 }
 
@@ -980,7 +980,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     self.cancel_exchange_sl(sym).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
-                    self.exit_cooldowns.remove(sym);
                 }
                 // 部分成交 (E02): 交易所触发单保留 — reduce_only 语义触发时自动按剩余仓位裁剪
 
@@ -1055,9 +1054,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let factor_out = self.factor.evaluate(sym, bars);
 
             let is_held = held_symbols.contains(sym);
-            if is_held {
-                let _ = delete_shadow_key(&self.conn, &k_pending_fill(sym));
-            }
             let degraded = self.broker.positions_degraded();
             let eod = is_eod(sym, now);
             let last_sig_key = k_last_signal_hour(sym);
@@ -1144,27 +1140,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let market_closed =
                 market_calendar::closed_reason(classify_session(sym), now.date_naive());
 
-            // T-FIX-06 守卫: 检查 pending 锁是否处于有效活跃状态，以及是否超时需要自愈
-            let (has_pending_fill, pending_expired) =
-                match get_shadow_str(&self.conn, &k_pending_fill(sym)) {
-                    Some(val) => {
-                        let ts = val
-                            .split('|')
-                            .next()
-                            .and_then(|s| s.parse::<i64>().ok())
-                            .unwrap_or(0);
-                        let expired = (now.timestamp() - ts) > 120;
-                        (!expired, expired)
-                    }
-                    None => (false, false),
-                };
-            if pending_expired && !degraded && !is_held {
-                ts_println!(
-                    "[Entry] Expired pending fill lock (>120s) cleared for {}",
-                    sym
-                );
-                let _ = delete_shadow_key(&self.conn, &k_pending_fill(sym));
-            }
+            // 纯内存飞行中发单锁防重 (彻底消灭 SQLite 120s 锁)
+            let has_pending_fill = self.in_flight_entries.contains(sym);
 
             let block_reason = if degraded {
                 Some("Positions view degraded (DEX query failed)")
@@ -1355,9 +1332,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 kind: OrderKind::Limit { tif: OrderTif::Ioc },
             };
 
-            let pending_key = k_pending_fill(sym);
-            let pending_val = format!("{}|{}", now.timestamp(), today_period);
-            let _ = set_shadow_str(&self.conn, &pending_key, &pending_val);
+            self.in_flight_entries.insert(sym.to_string());
 
             let place_res = if !self.dry_run {
                 self.broker.place_order(order_intent).await
@@ -1397,10 +1372,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .unwrap_or(cur_px.as_f64());
                         if f_sz <= 0.0 {
                             ts_println!(
-                                "[Entry] Order filled 0 size for {}. Releasing pending lock.",
+                                "[Entry] Order filled 0 size for {}. Releasing in-flight entry.",
                                 sym
                             );
-                            let _ = delete_shadow_key(&self.conn, &pending_key);
+                            self.in_flight_entries.remove(sym);
                             sig_records.push(db::SignalLogRecord {
                                 ts: now.to_rfc3339(),
                                 symbol: sym.clone(),
@@ -1426,13 +1401,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         (f_sz, f_px)
                     }
                     other => {
-                        // E04: 非 Filled 终态 (如 Canceled/Rejected)，立即清除 pending 锁，防止永久去重锁死
                         ts_println!(
-                            "[Entry] Order not filled ({:?}), releasing pending lock for {}",
+                            "[Entry] Order not filled ({:?}), releasing in-flight entry for {}",
                             other,
                             sym
                         );
-                        let _ = delete_shadow_key(&self.conn, &pending_key);
+                        self.in_flight_entries.remove(sym);
                         sig_records.push(db::SignalLogRecord {
                             ts: now.to_rfc3339(),
                             symbol: sym.clone(),
@@ -1453,24 +1427,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 },
                 Err(e) => {
                     let err_msg = e.to_string();
-                    let is_deterministic_reject = err_msg.contains("rejected order")
-                        || err_msg.contains("Order error")
-                        || err_msg.contains("Insufficient")
-                        || err_msg.contains("invalid price")
-                        || err_msg.contains("Order has duplicate cloid");
-
-                    if is_deterministic_reject {
-                        ts_eprintln!(
-                            "[Entry] Order rejected deterministically for {}: {}. Releasing pending lock.",
-                            sym, err_msg
-                        );
-                        let _ = delete_shadow_key(&self.conn, &pending_key);
-                    } else {
-                        ts_eprintln!(
-                            "[Entry] Order placement returned ambiguous network error for {}: {}. Retaining pending lock to prevent duplicate entry.",
-                            sym, err_msg
-                        );
-                    }
+                    self.in_flight_entries.remove(sym);
+                    ts_eprintln!(
+                        "[Entry] Order placement error for {}: {}.",
+                        sym, err_msg
+                    );
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
                         symbol: sym.clone(),
@@ -1529,13 +1490,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     );
                 }
             }
-            if let Err(e) = delete_shadow_key(&self.conn, &pending_key) {
-                ts_eprintln!(
-                    "[Entry] [E01 Warning] Failed to delete pending key for {}: {}",
-                    sym,
-                    e
-                );
-            }
+            self.in_flight_entries.remove(sym);
             let _ = db::insert_event(
                 &self.conn,
                 &now.to_rfc3339(),
@@ -3976,7 +3931,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn test_tops36_ws_exit_cooldown_prevents_tick_spam_on_rejection() {
+    async fn test_tops43_reduce_only_rejection_immediately_cleans_position_without_cooldown() {
         let path = tfix03_test_db_path();
         let conn = db::open_db(&path).unwrap();
         let cfg = AppConfig {
@@ -3996,7 +3951,7 @@ mod tests {
         let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
         let broker = ExitInspectBroker {
             placed_intents: intents.clone(),
-            should_fail: true, // 模拟被交易所 429 或 reduce_only 拒单
+            should_fail: true, // 模拟被交易所返回 reduce-only 拒单 (说明交易所硬止损单已平仓)
         };
         let mut engine = RealTradingEngine::new(
             Arc::new(broker),
@@ -4023,31 +3978,30 @@ mod tests {
             margin_used: 10.0,
             max_leverage: 2,
         };
+        engine.cached_positions = vec![pos.clone()];
 
         let mut mids = HashMap::new();
         mids.insert(sym.to_string(), Price::new(96.0).unwrap());
 
-        // 第 1 拍: 下单失败，记录冷却
+        // 第 1 拍: 下单遇 reduce-only 拒绝，引擎立即认清链上已平，清理本地缓存
         let _ = engine.evaluate_exits(&[pos.clone()], &mids, t0).await;
-        assert_eq!(intents.lock().unwrap().len(), 1, "第 1 拍尝试发单");
-        assert!(engine.is_in_exit_cooldown(sym, t0 + chrono::Duration::milliseconds(100)));
+        assert_eq!(intents.lock().unwrap().len(), 1, "第 1 拍尝试发平仓单");
+        assert!(
+            engine.cached_positions.is_empty(),
+            "遇 reduce-only 拒单必须立即清理本地持仓缓存"
+        );
+        assert!(
+            engine.closed_this_cycle.contains(sym),
+            "标的必须记录进 closed_this_cycle 防补挂孤儿 SL"
+        );
 
-        // 第 2 拍: 仅相隔 200ms (模拟高频 WS tick)，由于处于冷却期，必须跳过发单
+        // 第 2 拍: 仅相隔 200ms (模拟高频 WS tick)，由于持仓已被清理，不再发单轰炸交易所
         let t1 = t0 + chrono::Duration::milliseconds(200);
-        let _ = engine.evaluate_exits(&[pos.clone()], &mids, t1).await;
+        let _ = engine.evaluate_exits_fast(&mids, t1).await;
         assert_eq!(
             intents.lock().unwrap().len(),
             1,
-            "冷却期内的后续行情 tick 不得重复发单轰炸交易所 (防 /exchange 刷爆)"
-        );
-
-        // 第 3 拍: 6 秒后冷却自然到期，允许下一轮重试
-        let t2 = t0 + chrono::Duration::seconds(6);
-        let _ = engine.evaluate_exits(&[pos], &mids, t2).await;
-        assert_eq!(
-            intents.lock().unwrap().len(),
-            2,
-            "冷却过期后方可再次尝试发单"
+            "持仓已清空后，后续行情 tick 绝不发单轰炸交易所"
         );
 
         drop(engine);

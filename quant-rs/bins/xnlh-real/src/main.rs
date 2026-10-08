@@ -167,6 +167,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
 
     let mut last_hour_synced = boot_time.hour();
     let mut last_hourly_attempt: Option<Instant> = None;
+    let mut last_reconcile = Instant::now();
     let mut last_equity_record = Instant::now();
 
     // 订阅 WebSocket 实时全市场价格流 (0 毫秒人为休眠，全双工事件驱动)
@@ -222,6 +223,10 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
             _ = sync_interval.tick() => {
                 let now = Utc::now();
                 let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
+                let has_pos = engine.has_active_positions();
+                let need_reconcile = need_record_equity
+                    || (has_pos && last_reconcile.elapsed() >= Duration::from_secs(5))
+                    || last_reconcile.elapsed() >= Duration::from_secs(30);
 
                 // WS 失活告警 (5 分钟静默, 同样每 5 分钟最多提醒一次)
                 if price_stream.is_some()
@@ -229,22 +234,25 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
                     && last_ws_warn.elapsed() >= Duration::from_secs(300)
                 {
                     ts_eprintln!(
-                        "[Loop] WARNING: WebSocket mids stream silent for {}s — fast-exit track degraded; 1s REST track remains active",
+                        "[Loop] WARNING: WebSocket mids stream silent for {}s — fast-exit track degraded; REST track remains active",
                         last_ws_event.elapsed().as_secs()
                     );
                     last_ws_warn = Instant::now();
                 }
 
-                // 1. 同步仓位与出场比对
-                if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
-                    ts_eprintln!("[Risk] Error during exit risk evaluation: {}", e);
-                    // T-OBS-22: 该拍内平仓对账/软止损止盈/保本锁/熔断判定全部跳过,
-                    // equity 也不落库。此前只有 eprintln, 外部零感知 —— 直接上报,
-                    // 因为这里是错误提前返回点, engine 内的统一 observe 不会被执行到。
-                    engine.report_exit_risk_failure();
-                }
-                if need_record_equity {
-                    last_equity_record = Instant::now();
+                // 1. 低频对账与风险评估 (无仓 30s / 有仓 5s 节拍, 消除每秒盲目 REST 扫描堵死 WS 的严重瓶颈)
+                if need_reconcile {
+                    last_reconcile = Instant::now();
+                    if let Err(e) = engine.evaluate_exits_and_risk(now, need_record_equity).await {
+                        ts_eprintln!("[Risk] Error during exit risk evaluation: {}", e);
+                        // T-OBS-22: 该拍内平仓对账/软止损止盈/保本锁/熔断判定全部跳过,
+                        // equity 也不落库。此前只有 eprintln, 外部零感知 —— 直接上报,
+                        // 因为这里是错误提前返回点, engine 内的统一 observe 不会被执行到。
+                        engine.report_exit_risk_failure();
+                    }
+                    if need_record_equity {
+                        last_equity_record = Instant::now();
+                    }
                 }
 
                 // 2. UTC 整点精准事件驱动 (整点后 ≥1 秒的任意时刻触发，且本小时未执行过)。
