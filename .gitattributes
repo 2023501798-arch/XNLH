@@ -1,3 +1,38 @@
+# 默认所有文本文件使用 LF 行尾，消除 WSL 与 Windows 跨盘环境下的 CRLF 告警与差异污染
+* text=auto eol=lf
+
+# 常见源码、脚本与配置文件明确指定 LF
+*.rs text eol=lf
+*.py text eol=lf
+*.go text eol=lf
+*.sh text eol=lf
+*.md text eol=lf
+*.toml text eol=lf
+*.json text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.html text eol=lf
+*.css text eol=lf
+*.js text eol=lf
+*.sql text eol=lf
+
+# 二进制文件严禁行尾转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.db binary
+*.sqlite binary
+*.sqlite3 binary
+*.so binary
+*.dll binary
+*.exe binary
+*.gz binary
+*.tar binary
+*.zip binary
+*.pyc binary
+
 # 部署到 Linux 的配置文件必须保持 LF —— CRLF 会让 systemd / logrotate 解析出隐患
 quant/services/*.service text eol=lf
 quant/services/xnlh-logrotate text eol=lf
