@@ -400,7 +400,8 @@
   - 节拍: equity 30s 连续心跳，最新时间戳无断连。
 - **回滚**:
   ```bash
-  ssh xnlh-aliyun "sudo cp -p /opt/xnlh/bin/xnlh-real.bak-fdd606c3 /opt/xnlh/bin/xnlh-real \
+  ssh xnlh-aliyun "sudo cp -p /opt/xnlh/bin/xnlh-real.bak-fdd606c3 /opt/xnlh/bin/xnlh-real.rollback \
+    && sudo mv /opt/xnlh/bin/xnlh-real.rollback /opt/xnlh/bin/xnlh-real \
     && sudo systemctl restart xnlh-real"
   ```
 - **影响**: ① `engine.rs` `arm_exchange_sl` 挂交易所 SL 遇 429/瞬断增加 3 次渐进退避重试 (250ms/500ms)；② 连续 3 次失败直发 Telegram 紧急告警 (HTML 转义 + 300s 标的级限频防风暴)；③ 闭环保护开仓后硬止损在位。
