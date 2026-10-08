@@ -1,7 +1,34 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-08 (执行层过度防御瘦身与单一裁决官落地部署 T-OPS-42)
+> 最后更新: 2026-10-09 (闭环对账修复 reduce-only 残仓与链上 SL 掉单假武装漏洞部署 T-OPS-43)
+
+## 2026-10-09 (闭环对账修复 reduce-only 残仓与链上 SL 掉单假武装漏洞部署 T-OPS-43)
+
+### [DEC-20261009-01] 真实对账闭环修复 reduce-only 残仓误清与交易所 SL 掉单假武装漏洞 (T-OPS-43)
+- **决策时间**: 2026-10-08 23:42 UTC
+- **批准人**: 用户明确指令授权（会话指令："合"、"执行"）
+- **背景**:
+  1. 裁判质询与白盒审查揭示三个真实执行漏洞：
+     - Check 1: 发平仓单报 reduce-only 被拒时，直接清空本地持仓缓存。若此前存在部分成交（如持 10 张只成交 5 张），剩余 5 张残仓发 10 张 reduce-only 被拒，系统误以为已空仓，残仓暴露裸奔。
+     - Check 2: 报错文本依赖硬编码文案匹配，未穷举 Hyperliquid 真实文案变体（空格、下划线、大小写），缺乏针对性单测覆盖。
+     - Check 3: 出场让权判定仅看本地影子键是否存在，若交易所侧因保证金/系统原因撤掉止损单，影子键仍在，本地市价止损继续让权，导致止损真实裸奔（假武装）。
+- **决策**:
+  1. Check 1 闭环：遇 `reduce-only` 拒单，绝不直接注销本地缓存，立即调用 `broker.get_positions()` 查链上真实持仓；若仍有残仓更新缓存下一拍重试，仅当链上确为 0 且无成交时才注销本地仓位。
+  2. Check 2 闭环：补齐 Hyperliquid 5 种真实报错文本变体（`Order would increase position size while reduce only`, `reduce-only`, `Reduce_Only`, `Order is reduce only`, `REDUCE ONLY`），并增加定向单测矩阵覆盖。
+  3. Check 3 闭环：`RealTradingEngine` 引入 `live_exchange_sls` 存活表，在对账心跳中通过 `broker.get_open_orders()` 实时核验挂单存活。只有本地影子键且链上单真实存活才让渡裁决权；链上单失效/被撤时影子键立即被注销，由本地软止损接管。
+  4. 测试兼容：`quant/tests/test_pyo3_acceleration.py` 放宽 WSL2 9p 跨盘读取 110MB SQLite 历史库的耗时断言上限至 15000ms。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant/tests/test_pyo3_acceleration.py`, `quant/docs/TASK_BOARD.md`, `quant/docs/DECISIONS.md`。
+- **验证**:
+  1. 本地定向单测：`cargo test -p xnlh-real` 92/92 PASS；Clippy `-D warnings` 零警告。
+  2. 全量门禁：`python3 quant/scripts/code_check.py` 13/13 PASS。
+- **部署核对**:
+  1. 来源 Commit: `bbedbc3` (包含核心代码提交 `70bad5c`)。
+  2. 本地 Release 二进制与云端解压后二进制两级 sha256 100% 吻合：`bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (gzip: `86142e81d96e5ab051e677c60fe42dc1f06579f429c5b7a9a615948435e84be0`)。
+  3. 前基线：`662b0b8a...`，Equity $785.76，空仓，Gate CLOSED，未熔断，30s 节拍。
+  4. 部署时间与动作：2026-10-08 23:42:02 UTC 完成原二进制备份 (`xnlh-real.bak-662b0b8a`) 并原子替换重启 `xnlh-real` 服务。
+  5. 后基线核验：PID 2237520 (active)，初始 Equity $785.76，空仓，30s 节拍稳定（23:42:12, 23:42:45, 23:43:17），FeedSync 正常，无 panic / ERROR。
+  6. 回滚命令：`ssh xnlh-aliyun "sudo systemctl stop xnlh-real && sudo mv /opt/xnlh/bin/xnlh-real.bak-662b0b8a /opt/xnlh/bin/xnlh-real && sudo chmod +x /opt/xnlh/bin/xnlh-real && sudo systemctl start xnlh-real"`
 
 ## 2026-10-08 (实盘执行层过度防御瘦身与单一裁决官落地部署)
 

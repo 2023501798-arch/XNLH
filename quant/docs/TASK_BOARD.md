@@ -9,12 +9,12 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **二进制 SHA256**: `221821ee8bd243b4f83962d25450fd326dec11a06b8b3e384e3ca791c7815737` (7,840,152 B, ELF 64-bit)
-- **来源 Commit**: `7ab2686` (部署建档见 `DEC-20261008-01`, 2026-10-08 07:42:05 UTC restart)
-- **运行状态**: `xnlh-real.service` active / MainPID 2216052 / `NRestarts=0` / RSS ~8.4MB / 0 持仓 / Breadth Gate ON
+- **二进制 SHA256**: `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (7,848,344 B, ELF 64-bit)
+- **来源 Commit**: `bbedbc3` (部署建档见 `DEC-20261009-01`, 2026-10-08 23:42:02 UTC restart)
+- **运行状态**: `xnlh-real.service` active / MainPID 2237520 / `NRestarts=0` / RSS ~7.2MB / 0 持仓 / Breadth Gate ON
 - **风控核心键**: `peak_equity=805.651642` (未被重置), `equity` 30s 连续写入, 日志带 UTC 时间戳
 - **异常计数**: panic / ERROR / `[T-DB-01]` / `[E01 Warning]` / `[SL-Guard] Warning` 均为 0
-- **回滚备份**: `/opt/xnlh/bin/xnlh-real.bak-fdd606c3` (sha256: `fdd606c3...`)
+- **回滚备份**: `/opt/xnlh/bin/xnlh-real.bak-662b0b8a` (sha256: `662b0b8a...`)
 - **下一个硬时点**: **2026-10-13 12:15 UTC** (周二选股换池 cron `15 12 * * 2`, P11 窗口 09-29~10-13 结算)
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
