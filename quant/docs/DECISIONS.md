@@ -1,7 +1,31 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-09-30 (日股信号窗改显式映射 T-FIX-13 / 瞬时权益归零不得触发时代重置 T-FIX-16)
+> 最后更新: 2026-10-08 (执行层过度防御瘦身与单一裁决官落地部署 T-OPS-42)
+
+## 2026-10-08 (实盘执行层过度防御瘦身与单一裁决官落地部署)
+
+### [DEC-20261008-01] 执行链路过度防御清理、出场单一裁决官与生产二进制替换 (T-OPS-42)
+- **决策时间**: 2026-10-08 15:13 UTC
+- **批准人**: 用户明确指令授权（会话指令："合"、"替换"、"执行"）
+- **背景**:
+  1. 系统历史上因多次事故累加防御创口贴：平仓报 reduce-only 后加 5s 局部冷却退避（`exit_cooldowns`）；入场向 SQLite 写入 `pending_fill` 并死等 120s 锁；主循环每秒无差别向 Hyperliquid 发送 REST `get_positions` 和 `get_all_mids` 扫描。
+  2. 上述创口贴导致：平仓单与链上止损竞态产生假报警并局部拒平仓；入场写库死等且进程重启遗留锁死；每秒 HTTP 请求跑满 IP 频控、拖垮 WebSocket 毫秒实时价格流；交易所挂有 3% 硬止损时本地仍并发抢发市价单造成重复下单与拒单。
+- **决策**:
+  1. 彻底移除 `exit_cooldowns`：遇 `reduce-only`（覆盖短横线/下划线/空格文本）直接确认交易所硬止损已平仓，立即移除本地持仓缓存并标记 `closed_this_cycle`，下一拍不再重复发单。
+  2. 移除 `pending_fill` 120s 库锁：替换为纯内存原子集合 `in_flight_entries: HashSet<String>`，仅在 IOC 市价单往返的数十毫秒内锁定防重，回执返回立即释放，重启零残留。
+  3. 解耦主循环 REST 对账与 WS 行情流：将每秒无差别 REST 扫描降频为节拍驱动（无仓 30s / 有仓 5s），彻底释放 WebSocket 0ms 行情流并消灭 95% 无谓 HTTP 往返；保留 WS 静默 5 分钟告警。
+  4. 确立出场单一裁决官：交易所挂有硬止损单时不抢发本地市价单；挂 SL 退避压缩至 50ms/100ms；统一跨语言 SQLite `busy_timeout` 为 5000ms；移除 HL Client 底层 429 的同步休眠 250ms（冻结 5s 快速短路）。
+- **影响**: `quant-rs/bins/xnlh-real/src/engine.rs`, `quant-rs/bins/xnlh-real/src/main.rs`, `quant-rs/bins/xnlh-real/src/db.rs`, `quant-rs/crates/hl-client/src/client.rs`, `quant/trading/db.py`, `quant/trading/pool_bridge.py`, `quant/docs/TASK_BOARD.md`。
+- **验证**:
+  1. 本地定向单测：`cargo test -p xnlh-real` 88/88 PASS；Clippy `-D warnings` 零警告。
+  2. 全量门禁：`python quant/scripts/code_check.py` 13/13 PASS。
+- **部署核对**:
+  1. 来源 Commit: `d20cc18` (基于 main 干净提交)。
+  2. 本地 Release 二进制与云端解压后二进制两级 sha256 100% 吻合：`662b0b8ae8ed702058b2d08f2fdec8013ff7d9f34134049d061dbb5195d451b4`。
+  3. 前基线：`221821ee...`，Equity $785.76，空仓，Gate CLOSED，未熔断。
+  4. 部署时间与动作：2026-10-08 15:13:48 UTC 完成原二进制备份 (`xnlh-real.bak_221821ee`) 并重启 `xnlh-real` 服务。
+  5. 后基线核验：PID 2229867 (active)，初始 Equity $785.76，空仓，30s 节拍正常，`xnlh-ops doctor` 0 报警通过。
 
 ## 2026-09-29 (选股流动性门禁失明 incident 与双侧修复)
 
