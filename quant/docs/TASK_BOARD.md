@@ -63,8 +63,8 @@
 ### 二、换池后高危防身与架构收口（实盘代码 / 引擎 / 数据）
 
 - [x] `T-OPS-42` **执行链路过度防御瘦身与出场单一裁决官落地**: `done` (branch `agy/T-OPS-42-trading-core-slimming-decoupling`)
-  - **动因**: 全系统存在多达 18 处同步阻塞点（最坏耗时 27.7s）；出场逻辑中交易所硬止损单与本地市价止损发单竞态打架；SQLite 锁等待 3s 迎战 Python 30s 倒挂。
-  - **交付**: ① 统一 SQLite `busy_timeout` 为 5000ms 消除跨进程锁倒挂；② 剔除 HL Client 429 同步 sleep 250ms，瞬时短路冷却收敛至 5s；③ 确立出场单一裁决官：有交易所硬止损时本地绝不抢发市价平仓单，挂 SL 重试退避压缩至 50ms/100ms；④ 本地全量门禁 13/13 PASS。
+  - **动因**: 全系统存在多达 18 处同步阻塞点（最坏耗时 27.7s）；出场逻辑中交易所硬止损单与本地市价止损发单竞态打架；SQLite 锁等待 3s 迎战 Python 30s 倒挂；入场 pending_fill 占用 120s 锁；每秒 REST 轮询堵塞 WS 行情流。
+  - **交付**: ① 统一 SQLite `busy_timeout` 为 5000ms 消除跨进程锁倒挂；② 剔除 HL Client 429 同步 sleep 250ms，瞬时短路冷却收敛至 5s；③ 确立出场单一裁决官：有交易所硬止损时本地绝不抢发市价平仓单，挂 SL 重试退避压缩至 50ms/100ms；④ 彻底移除 `exit_cooldowns`，平仓遇 `reduce-only` 拒单立即认清并瞬时清理本地缓存；⑤ 移除 `pending_fill` SQLite 写入与 120s 死等，改用纯内存原子集合 `in_flight_entries`；⑥ 主循环 REST 请求降频为无仓 30s / 有仓 5s 节拍，彻底解耦并释放 WS 毫秒行情流；⑦ 本地全量门禁 13/13 PASS。
 
 - [x] `T-OBS-22` **`[SL-Guard]` 挂 SL 失败与 429 报错重试兜底**: `done` (branch `agy/T-OBS-22-sl-retry-429`)
   - **动因**: 生产实盘已在 `engine.rs` 增加 429 短路保护，但入场开仓后若挂交易所 SL 遭遇 429 触发限速，须明确重试窗口与持仓暴露兜底。
