@@ -82,8 +82,26 @@ def run_py_engine(conn, sym, cfg):
 
 
 def run_rust_engine(db_path, sym, cfg):
-    bin_path = os.path.join(_PROJECT_DIR, 'quant-rs', 'target', 'release', 'backtest-cli')
-    if not os.path.exists(bin_path):
+    target_env = os.environ.get('CARGO_TARGET_DIR')
+    candidates = []
+    if target_env:
+        candidates.extend([
+            os.path.join(target_env, 'release', 'backtest-cli'),
+            os.path.join(target_env, 'debug', 'backtest-cli'),
+        ])
+    home_dir = os.path.expanduser('~')
+    candidates.extend([
+        os.path.join(home_dir, '.cargo_target_cache', 'xnlh', 'release', 'backtest-cli'),
+        os.path.join(home_dir, '.cargo_target_cache', 'release', 'backtest-cli'),
+        os.path.join(_PROJECT_DIR, 'quant-rs', 'target', 'release', 'backtest-cli'),
+        os.path.join(_PROJECT_DIR, 'quant-rs', 'target', 'debug', 'backtest-cli'),
+    ])
+    bin_path = None
+    for cand in candidates:
+        if os.path.exists(cand):
+            bin_path = cand
+            break
+    if not bin_path:
         bin_path = 'backtest-cli'
 
     cmd = [

@@ -288,7 +288,22 @@ func FindRustBacktestCLI(cfg *config.Config, customPath string) (string, error) 
 		return "", fmt.Errorf("指定的 Rust 回测二进制不存在: %s", customPath)
 	}
 
-	candidates := []string{
+	var candidates []string
+	if targetEnv := os.Getenv("CARGO_TARGET_DIR"); targetEnv != "" {
+		candidates = append(candidates,
+			filepath.Join(targetEnv, "release", "backtest-cli"),
+			filepath.Join(targetEnv, "debug", "backtest-cli"),
+		)
+	}
+	if homeDir, err := os.UserHomeDir(); err == nil {
+		candidates = append(candidates,
+			filepath.Join(homeDir, ".cargo_target_cache", "xnlh", "release", "backtest-cli"),
+			filepath.Join(homeDir, ".cargo_target_cache", "xnlh", "debug", "backtest-cli"),
+			filepath.Join(homeDir, ".cargo_target_cache", "release", "backtest-cli"),
+			filepath.Join(homeDir, ".cargo_target_cache", "debug", "backtest-cli"),
+		)
+	}
+	candidates = append(candidates,
 		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "release", "backtest-cli"),
 		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "release", "backtest-cli.exe"),
 		filepath.Join(cfg.ProjectRoot, "quant-rs", "target", "debug", "backtest-cli"),
@@ -296,7 +311,7 @@ func FindRustBacktestCLI(cfg *config.Config, customPath string) (string, error) 
 		"./quant-rs/target/release/backtest-cli",
 		"quant-rs/target/release/backtest-cli",
 		"./quant-rs/target/debug/backtest-cli",
-	}
+	)
 
 	for _, cand := range candidates {
 		if fi, err := os.Stat(cand); err == nil && !fi.IsDir() {
