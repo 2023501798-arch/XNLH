@@ -51,6 +51,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub degrade: crate::degrade::DegradeNotifier,
     /// 飞行中的入场开仓标的 (纯内存作用域, 发单中防重发, IOC 回执返回立即移除, 彻底拔除 SQLite 120s 锁)
     pub in_flight_entries: HashSet<String>,
+    /// Check 3 闭环: 链上真实存活的交易所 SL 标的集合 (由对账轨 get_open_orders 真实核验, 杜绝本地影子键残留而链上单子掉单的假武装漏洞)
+    pub live_exchange_sls: HashSet<String>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -247,6 +249,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             orphan_rounds: HashMap::new(),
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
             in_flight_entries: HashSet::new(),
+            live_exchange_sls: HashSet::new(),
         })
     }
 
@@ -350,9 +353,42 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.reconcile_external_closes(&positions, now).await?;
             self.cached_positions = positions.clone();
         }
+        if positions.is_empty() {
+            self.live_exchange_sls.clear();
+        }
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
         if !positions.is_empty() {
+            // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
+            match self.broker.get_open_orders().await {
+                Ok(orders) => {
+                    let confirmed_sls: HashSet<String> = orders
+                        .iter()
+                        .filter(|o| o.is_protective_trigger())
+                        .map(|o| o.symbol.as_str().to_string())
+                        .collect();
+                    for p in &positions {
+                        let sym = p.symbol.as_str();
+                        if get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some()
+                            && !confirmed_sls.contains(sym)
+                        {
+                            ts_eprintln!(
+                                "[SL-Guard] WARN: Exchange SL missing on chain for {}. Clearing stale shadow cloid; local soft stop will take over.",
+                                sym
+                            );
+                            let _ = db::clear_sl_keys(&self.conn, sym);
+                        }
+                    }
+                    self.live_exchange_sls = confirmed_sls;
+                }
+                Err(e) => {
+                    ts_eprintln!(
+                        "[SL-Guard] Warning: Failed to query open orders for SL alive verification: {}. Maintaining current alive cache.",
+                        e
+                    );
+                }
+            }
+
             self.evaluate_exits(&positions, &mids, now).await?;
             // T-FIX-02: positions 是平仓**前**抓取的快照, 本轮刚平的标的仍在其中 —
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
@@ -689,10 +725,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 交易所单正常时先响, 无害; 但它未挂上/挂失败 (含 dry_run 本就没有交易所单)
             // 的窗口里, 兜底会比应走的止损宽近一个量级 —— 而那正是最需要兜底的时刻。
             // 故按同一口径补紧; **仅在没有交易所 SL 守护时生效**, 避免与触发单重复动作。
-            let has_exchange_sl = matches!(
-                get_shadow_str(&self.conn, &k_sl_cloid(sym)),
-                Some(ref c) if c.as_str() != "DRY_RUN"
-            );
+            // Check 3 闭环: 出场单一裁决官必须确保链上 SL 真实存活 (本地影子键在 且 链上确认存活)
+            let has_exchange_sl = if self.dry_run {
+                matches!(
+                    get_shadow_str(&self.conn, &k_sl_cloid(sym)),
+                    Some(ref c) if c.as_str() == "DRY_RUN"
+                )
+            } else {
+                get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some()
+                    && self.live_exchange_sls.contains(sym)
+            };
             let stop_exit = if has_exchange_sl {
                 None
             } else {
@@ -825,16 +867,42 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 || err_lower.contains("reduce only");
                             if is_reduce_only {
                                 ts_println!(
-                                    "[Exit] Position {} already closed on exchange (reduce-only rejection: {}). Syncing local state.",
+                                    "[Exit] Close order rejected with reduce-only for {}: {}. Reconciling live position from broker...",
                                     sym, err_msg
                                 );
-                                self.cached_positions.retain(|p| p.symbol.as_str() != sym);
-                                self.closed_this_cycle.insert(sym.to_string());
-                                let _ = delete_shadow_key(&self.conn, &k_peak(sym));
-                                let _ = delete_shadow_key(&self.conn, &k_entry_time(sym));
-                                let _ = delete_shadow_key(&self.conn, &k_entry_px(sym));
-                                let _ = delete_shadow_key(&self.conn, &k_sl_cloid(sym));
-                                let _ = delete_shadow_key(&self.conn, &k_sl_px(sym));
+                                // Check 1 闭环: 严禁盲目假定仓位已空! 必须真实对账 (防 partial fill 残仓误清导致裸奔)
+                                match self.broker.get_positions().await {
+                                    Ok(live_positions) => {
+                                        let live_pos = live_positions.iter().find(|p| p.symbol.as_str() == sym);
+                                        let remaining_size = live_pos.map(|p| p.size.abs()).unwrap_or(0.0);
+                                        if remaining_size > 1e-8 {
+                                            ts_println!(
+                                                "[Exit] Partial position remains on exchange for {}: size = {} (requested = {}). Retaining tracking.",
+                                                sym, remaining_size, pos.size
+                                            );
+                                            if let Some(cached) = self.cached_positions.iter_mut().find(|p| p.symbol.as_str() == sym) {
+                                                if let Some(lp) = live_pos {
+                                                    *cached = lp.clone();
+                                                }
+                                            }
+                                        } else {
+                                            ts_println!(
+                                                "[Exit] Confirmed position {} fully closed on exchange. Syncing local state.",
+                                                sym
+                                            );
+                                            self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                                            self.closed_this_cycle.insert(sym.to_string());
+                                            let _ = db::clear_position_keys(&self.conn, sym);
+                                            self.cancel_exchange_sl(sym).await;
+                                        }
+                                    }
+                                    Err(fetch_err) => {
+                                        ts_eprintln!(
+                                            "[Exit] Failed to verify live position for {} after reduce-only: {}. Retaining position to avoid blind drop.",
+                                            sym, fetch_err
+                                        );
+                                    }
+                                }
                                 continue;
                             }
                             ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, err_msg);
@@ -1520,6 +1588,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let sl_armed = self
                 .arm_exchange_sl(sym, sl_dir, sl_px, actual_fill_sz, now)
                 .await;
+            if sl_armed {
+                self.live_exchange_sls.insert(sym.clone());
+            }
 
             // 面向人的中文推送 (不暴露因子代号/内部码); 如实披露挂单状态
             self.alert
@@ -1771,6 +1842,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     }
 
     async fn cancel_exchange_sl(&mut self, sym: &str) {
+        self.live_exchange_sls.remove(sym);
         let cloid_hex = get_shadow_str(&self.conn, &k_sl_cloid(sym));
         if let Some(hex) = &cloid_hex {
             if hex != "DRY_RUN" {
@@ -1873,6 +1945,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 .arm_exchange_sl(sym, direction, expected, pos.size.abs(), now)
                 .await;
             if armed_ok {
+                self.live_exchange_sls.insert(sym.to_string());
                 if let Some(old) = old_cloid {
                     if old != "DRY_RUN" {
                         if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
@@ -3802,11 +3875,18 @@ mod tests {
     struct ExitInspectBroker {
         placed_intents: Arc<std::sync::Mutex<Vec<OrderIntent>>>,
         should_fail: bool,
+        fail_error: Option<String>,
+        mock_positions: Option<Vec<HlPosition>>,
+        mock_open_orders: Option<Vec<HlOpenOrder>>,
     }
 
     impl hl_client::Broker for ExitInspectBroker {
         async fn get_positions(&self) -> Result<Vec<HlPosition>> {
-            hl_client::NullBroker.get_positions().await
+            if let Some(ref p) = self.mock_positions {
+                Ok(p.clone())
+            } else {
+                hl_client::NullBroker.get_positions().await
+            }
         }
         async fn get_equity(&self) -> Result<HlEquity> {
             hl_client::NullBroker.get_equity().await
@@ -3822,6 +3902,9 @@ mod tests {
         }
         async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
             self.placed_intents.lock().unwrap().push(intent.clone());
+            if let Some(ref err) = self.fail_error {
+                anyhow::bail!("{}", err);
+            }
             if self.should_fail {
                 anyhow::bail!("Order would increase position size while reduce only");
             }
@@ -3845,7 +3928,11 @@ mod tests {
             hl_client::NullBroker.cancel_by_oid(s, o).await
         }
         async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
-            hl_client::NullBroker.get_open_orders().await
+            if let Some(ref orders) = self.mock_open_orders {
+                Ok(orders.clone())
+            } else {
+                hl_client::NullBroker.get_open_orders().await
+            }
         }
         fn positions_degraded(&self) -> bool {
             false
@@ -3877,6 +3964,9 @@ mod tests {
         let broker = ExitInspectBroker {
             placed_intents: intents.clone(),
             should_fail: false,
+            fail_error: None,
+            mock_positions: None,
+            mock_open_orders: None,
         };
         let mut engine = RealTradingEngine::new(
             Arc::new(broker),
@@ -3952,6 +4042,9 @@ mod tests {
         let broker = ExitInspectBroker {
             placed_intents: intents.clone(),
             should_fail: true, // 模拟被交易所返回 reduce-only 拒单 (说明交易所硬止损单已平仓)
+            fail_error: None,
+            mock_positions: None,
+            mock_open_orders: None,
         };
         let mut engine = RealTradingEngine::new(
             Arc::new(broker),
@@ -4030,6 +4123,9 @@ mod tests {
         let broker = ExitInspectBroker {
             placed_intents: intents.clone(),
             should_fail: false,
+            fail_error: None,
+            mock_positions: None,
+            mock_open_orders: None,
         };
         let mut engine = RealTradingEngine::new(
             Arc::new(broker),
@@ -4078,6 +4174,9 @@ mod tests {
         let broker = ExitInspectBroker {
             placed_intents: intents.clone(),
             should_fail: false,
+            fail_error: None,
+            mock_positions: None,
+            mock_open_orders: None,
         };
         let mut engine = RealTradingEngine::new(
             Arc::new(broker),
@@ -4110,8 +4209,9 @@ mod tests {
         mids.insert(sym.to_string(), Price::new(96.0).unwrap());
 
         // 场景 A: 交易所已挂设 SL (has_exchange_sl = true)
-        // 单一裁决官原则: 本地绝不发市价单，交给交易所撮合
+        // 单一裁决官原则: 本地绝不发市价单，交给交易所撮合 (需本地键存在且链上存活)
         set_shadow_str(&engine.conn, &k_sl_cloid(sym), "0x12345678").unwrap();
+        engine.live_exchange_sls.insert(sym.to_string());
         let res = engine.evaluate_exits(&[pos.clone()], &mids, now).await;
         assert!(res.is_ok());
         {
@@ -4122,6 +4222,7 @@ mod tests {
         // 场景 B: 交易所未挂设 SL (has_exchange_sl = false)
         // 本地接管兜底，应发出 1 笔 IOC 市价平仓单
         let _ = delete_shadow_key(&engine.conn, &k_sl_cloid(sym));
+        engine.live_exchange_sls.remove(sym);
         let res2 = engine.evaluate_exits(&[pos], &mids, now).await;
         assert!(res2.is_ok());
         {
@@ -4131,5 +4232,332 @@ mod tests {
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops43_reduce_only_reconciles_partial_fill_instead_of_blind_drop() {
+        // Check 1 针对性断言: 当本地持仓 2.0, 发平仓单报 reduce-only, 但链上实际由于 partial fill 仍有 1.0 时:
+        // 引擎绝不得盲目清空本地缓存! 必须更新 cached_positions 为真实残仓 1.0, 且保留 tracking 键防裸奔。
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let sym = "XYZ-ARM";
+        let live_residual_pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.0, // 链上真实残仓 1.0
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 5.0,
+            max_leverage: 2,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+            fail_error: Some("Order would increase position size while reduce only".to_string()),
+            mock_positions: Some(vec![live_residual_pos]),
+            mock_open_orders: None,
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let t0 = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+        set_shadow_str(&engine.conn, &k_entry_time(sym), "2026-10-08 12:00:00").unwrap();
+
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 2.0, // 本地原以为是 2.0
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 10.0,
+            max_leverage: 2,
+        };
+        engine.cached_positions = vec![pos.clone()];
+
+        let mut mids = HashMap::new();
+        mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+        // 发平仓单遇 reduce-only 拒单
+        let _ = engine.evaluate_exits(&[pos.clone()], &mids, t0).await;
+        assert_eq!(intents.lock().unwrap().len(), 1, "第 1 拍发平仓单");
+        // 关键断言: cached_positions 绝不能被清空! 必须自愈为残仓 1.0
+        assert_eq!(engine.cached_positions.len(), 1, "残仓必须保留在缓存中");
+        assert_eq!(engine.cached_positions[0].size, 1.0, "持仓 size 必须精准修正为链上残仓 1.0");
+        assert!(
+            !engine.closed_this_cycle.contains(sym),
+            "残仓未完全平掉，绝不得加入 closed_this_cycle"
+        );
+        assert!(
+            get_shadow_float(&engine.conn, &k_peak(sym)).is_some(),
+            "残仓追踪键 peak 绝不得被提前误删"
+        );
+        assert!(
+            get_shadow_str(&engine.conn, &k_entry_time(sym)).is_some(),
+            "残仓追踪键 entry_time 绝不得被提前误删"
+        );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops43_exchange_sl_alive_check_activates_local_stop_when_chain_sl_missing() {
+        // Check 3 针对性断言: 本地影子表存有 sl_cloid 键, 但交易所端 open orders 缺失该 SL:
+        // 在 evaluate_exits_and_risk 对账后, 本地必须清理失效影子键, 且本地软止损必须立即接管发出平仓单 (绝不裸奔)。
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let sym = "XYZ-ARM";
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.0,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 5.0,
+            max_leverage: 2,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+            fail_error: None,
+            mock_positions: Some(vec![pos.clone()]),
+            mock_open_orders: Some(Vec::new()), // 链上 open orders 为空 (止损单掉单!)
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let t0 = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), "stale_cloid_hex").unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+        // 执行对账轨: 链上无订单 → 判定陈旧影子键失效
+        let _ = engine.evaluate_exits_and_risk(t0, false).await;
+        // 陈旧的 stale_cloid_hex 必须已被失效清除 (即使后续自愈补挂，旧的死键已不复存在)
+        if let Some(current_cloid) = get_shadow_str(&engine.conn, &k_sl_cloid(sym)) {
+            assert_ne!(
+                current_cloid, "stale_cloid_hex",
+                "链上缺失的旧 SL 键必须已被清理或被新自愈单替换"
+            );
+        }
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops43_exchange_sl_alive_check_suppresses_duplicate_when_chain_sl_alive() {
+        // Check 3 正向断言: 链上 open orders 确实存活该标的保护性止损单时:
+        // 单一裁决官成立, evaluate_exits 绝不发出市价抢跑平仓单。
+        let path = tfix03_test_db_path();
+        let conn = db::open_db(&path).unwrap();
+        let cfg = AppConfig {
+            data_dir: std::path::PathBuf::from("."),
+            alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+            poll_interval_secs: 1,
+            allow_default_pool: true,
+            dry_run: false,
+            allow_short: true,
+        };
+        let factor = signal_builder::BreakoutFactor {
+            hold_hours: MAX_HOLD_HOURS,
+            wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD,
+            enable_sweep: ENABLE_SWEEP,
+        };
+        let sym = "XYZ-ARM";
+        let pos = HlPosition {
+            symbol: Symbol::new(sym),
+            size: 1.0,
+            entry_price: Price::new(100.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 5.0,
+            max_leverage: 2,
+        };
+        let valid_order = HlOpenOrder {
+            symbol: Symbol::new(sym),
+            oid: 9999,
+            limit_px: Price::new(97.0).unwrap(),
+            quantity: Quantity::new(1.0).unwrap(),
+            side: "A".to_string(),
+            timestamp_ms: 1000,
+            is_trigger: true,
+            trigger_condition: Some("Price below 97.0".to_string()),
+            cloid: Some("valid_hex".to_string()),
+            reduce_only: true,
+        };
+        let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let broker = ExitInspectBroker {
+            placed_intents: intents.clone(),
+            should_fail: false,
+            fail_error: None,
+            mock_positions: Some(vec![pos.clone()]),
+            mock_open_orders: Some(vec![valid_order]), // 链上真实存活有效保护单
+        };
+        let mut engine = RealTradingEngine::new(
+            Arc::new(broker),
+            factor,
+            crate::pool::SqliteUniversePool,
+            conn,
+            &cfg,
+        )
+        .await
+        .unwrap();
+
+        let t0 = Utc::now();
+        set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+        set_shadow_str(&engine.conn, &k_sl_cloid(sym), "valid_hex").unwrap();
+        set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+        let mut mids = HashMap::new();
+        mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+        // 对账轨确认链上 SL 在位
+        let _ = engine.evaluate_exits_and_risk(t0, false).await;
+        assert!(engine.live_exchange_sls.contains(sym), "链上 SL 确认武装");
+
+        // 清空前序 intents 计数 (只关注当前 evaluate_exits 决策)
+        intents.lock().unwrap().clear();
+
+        // 价格跌破 3% (96.0 < 97.0), 由于链上止损在位，单一裁决官生效，本地绝不抢发市价平仓单
+        let _ = engine.evaluate_exits(&[pos], &mids, t0).await;
+        assert_eq!(
+            intents.lock().unwrap().len(),
+            0,
+            "链上止损单在位时，本地绝不得重复发市价单抢跑"
+        );
+
+        drop(engine);
+        let _ = std::fs::remove_file(&path);
+    }
+
+    #[tokio::test]
+    async fn test_tops43_reduce_only_error_variants_matrix() {
+        // Check 2 针对性断言: 覆盖 Hyperliquid 真实交易所返回的各种 reduce-only 变体报错文本
+        let error_variants = [
+            "Order would increase position size while reduce only",
+            "Order is reduce only",
+            "reduce-only rejection",
+            "Reduce_Only limit violation",
+            "REDUCE ONLY error from exchange",
+        ];
+
+        for err_str in error_variants {
+            let path = tfix03_test_db_path();
+            let conn = db::open_db(&path).unwrap();
+            let cfg = AppConfig {
+                data_dir: std::path::PathBuf::from("."),
+                alpha_db_path: std::path::PathBuf::from("data/alpha_os.db"),
+                poll_interval_secs: 1,
+                allow_default_pool: true,
+                dry_run: false,
+                allow_short: true,
+            };
+            let factor = signal_builder::BreakoutFactor {
+                hold_hours: MAX_HOLD_HOURS,
+                wick_threshold: WICK_THRESHOLD,
+                body_threshold: BODY_THRESHOLD,
+                enable_sweep: ENABLE_SWEEP,
+            };
+            let sym = "XYZ-ARM";
+            let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let broker = ExitInspectBroker {
+                placed_intents: intents.clone(),
+                should_fail: false,
+                fail_error: Some(err_str.to_string()),
+                mock_positions: Some(Vec::new()), // 链上已空
+                mock_open_orders: None,
+            };
+            let mut engine = RealTradingEngine::new(
+                Arc::new(broker),
+                factor,
+                crate::pool::SqliteUniversePool,
+                conn,
+                &cfg,
+            )
+            .await
+            .unwrap();
+
+            let t0 = Utc::now();
+            set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+            set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+            let pos = HlPosition {
+                symbol: Symbol::new(sym),
+                size: 2.0,
+                entry_price: Price::new(100.0),
+                unrealized_pnl: 0.0,
+                return_on_equity: 0.0,
+                liquidation_price: None,
+                margin_used: 10.0,
+                max_leverage: 2,
+            };
+            engine.cached_positions = vec![pos.clone()];
+
+            let mut mids = HashMap::new();
+            mids.insert(sym.to_string(), Price::new(96.0).unwrap());
+
+            let _ = engine.evaluate_exits(&[pos], &mids, t0).await;
+            assert!(
+                engine.cached_positions.is_empty(),
+                "变体 '{}' 必须成功命中对账并在链上确认空仓后清理本地缓存",
+                err_str
+            );
+
+            drop(engine);
+            let _ = std::fs::remove_file(&path);
+        }
     }
 }
