@@ -1,20 +1,20 @@
 """
-Code Check — 一键代码检验门禁 (git 前必跑)
+Code Check — 一键代码检验门禁 (分级加速版)
 ============================================
-聚合十三道检查, 任一失败退出码非零:
-  1. BLIND       v2 盲测冒烟 (--skip-blind 可跳过, ~40s)
-  2. DATA        四库完整性: 时间戳格式统一 / 无重复 / 时序单调 / 行数>0
-  3. SYNTAX      全活跃 Python 文件 ast.parse
-  4. F821        ruff 未定义名称扫描 (py_compile 查不出 NameError)
-  5. PARAM_AUDIT 白盒参数一致性与跨端同源审计 (T-14 杜绝默认值断链)
-  6. TESTS       pytest quant/tests (真测试套件)
-  7. PARITY_CONTRACT 跨模块契约审计 (T-15)
-  8. INTEGRAT    选股<->交易全链 verify_integration.py (EXIT=0)
-  9. RUST_PARITY Python vs Rust 双引擎逐笔物理同源对账 compare_rust_py.py
-  10. RUST_CONTRACT 实盘域与回测域契约审计
-  11. OPS_PARITY Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py
-  12. GO         vet / test / build 全通 (Go 1.22 原生构建)
-  13. DOCS_AUDIT 文档与代码同源防腐门禁 (幽灵文件/过时实体/硬编码动态池)
+聚合十三道检查, 区分日常快速门禁与发布全量门禁:
+  日常快速模式 (默认 / --fast, ≤25s):
+    - 静态与语法: SYNTAX + F821 + DOCS_AUDIT
+    - 契约与同源: PARAM_AUDIT + RUST_CONTRACT + PARITY_CONTRACT
+    - 数据与环境: DATA + GO (vet + test)
+    - 核心单测:   TESTS (定向运行关键回归套件)
+  全量发布模式 (--full, 13/13 PASS):
+    - 涵盖快速模式全部项
+    - BLIND (14天滚动盲测冒烟)
+    - TESTS (全量 pytest 套件)
+    - INTEGRATION (选股交易全链 verify_integration.py)
+    - RUST_PARITY (compare_rust_py.py 双引擎逐笔对账)
+    - OPS_PARITY (verify_ops_parity.py Ops 双端长周期对账)
+    - GO (构建核验 bin/xnlh-ctl)
 """
 import ast
 import hashlib
@@ -22,16 +22,18 @@ import os
 import sqlite3
 import subprocess
 import sys
+import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 QUANT = os.path.join(ROOT, 'quant')
 RESULTS = []
 
 
-def record(name, ok, detail=''):
-    RESULTS.append((name, ok, detail))
+def record(name, ok, detail='', elapsed=None):
+    RESULTS.append((name, ok, detail, elapsed))
     status_str = 'PASS' if ok is True else ('SKIP' if ok == 'SKIP' else 'FAIL')
-    print(f"  [{status_str}] {name}" + (f" — {detail}" if detail else ''))
+    t_str = f" ({max(0.0, elapsed):5.2f}s)" if elapsed is not None else ""
+    print(f"  [{status_str}] {name:<16}{t_str}" + (f" — {detail}" if detail else ''), flush=True)
 
 
 def sh(cmd, cwd=None):
@@ -41,6 +43,7 @@ def sh(cmd, cwd=None):
 
 
 def check_syntax():
+    t0 = time.monotonic()
     bad = []
     count = 0
     for dirpath, dirs, files in os.walk(QUANT):
@@ -53,43 +56,59 @@ def check_syntax():
                     ast.parse(open(p, encoding='utf-8').read())
                 except SyntaxError as e:
                     bad.append(f"{os.path.relpath(p, QUANT)}:{e.lineno}")
-    record('SYNTAX', not bad, f"{count} files" + (f"; BAD: {bad[:3]}" if bad else ''))
+    record('SYNTAX', not bad, f"{count} files" + (f"; BAD: {bad[:3]}" if bad else ''), elapsed=time.monotonic() - t0)
 
 
 def check_f821():
-    """F821 未定义名称扫描。ruff 优先用项目 .venv 内的二进制;
+    """F821 未定义名称扫描。ruff 优先用虚拟环境与 PATH 中的原生二进制 (0.1s 极速);
     两处都不可用直接判 FAIL 并给出安装指引 — 本检查因两次实盘路径漏网而设,
     静默跳过等于没有。"""
-    venv_ruff = os.path.join(ROOT, '.venv', 'Scripts', 'ruff.exe')
-    if not os.path.exists(venv_ruff):
-        venv_ruff = os.path.join(ROOT, '.venv', 'bin', 'ruff')
-    if os.path.exists(venv_ruff):
-        cmd = '"' + venv_ruff + '" check --select F821 --exclude archive,.venv,node_modules quant'
+    t0 = time.monotonic()
+    ruff_cands = [
+        os.path.join(os.path.dirname(sys.executable), 'ruff'),
+        os.path.join(os.path.dirname(sys.executable), 'ruff.exe'),
+        os.path.join(ROOT, '.venv', 'Scripts', 'ruff.exe'),
+        os.path.join(ROOT, '.venv', 'bin', 'ruff'),
+    ]
+    venv_ruff = next((p for p in ruff_cands if os.path.exists(p)), None)
+    if not venv_ruff:
+        import shutil
+        venv_ruff = shutil.which('ruff')
+    if venv_ruff:
+        cmd = f'"{venv_ruff}" check --select F821 --exclude archive,.venv,node_modules quant'
         ok, out = sh(cmd)
         bad = [l for l in out.splitlines() if 'F821' in l]
         detail = (str(len(bad)) + ' undefined' + ('; ' + str(bad[:2]) if bad else '')) if bad else 'all clean'
-        record('F821', ok and not bad, detail)
+        record('F821', ok and not bad, detail, elapsed=time.monotonic() - t0)
         return
     ok, out = sh(f'"{sys.executable}" -m ruff check --select F821 --exclude archive,.venv,node_modules quant')
     if 'No module named' in out:
-        record('F821', False, 'ruff 不可用 — 请 pip install ruff (本检查不允许静默跳过)')
+        record('F821', False, 'ruff 不可用 — 请 pip install ruff (本检查不允许静默跳过)', elapsed=time.monotonic() - t0)
         return
     bad = [l for l in out.splitlines() if 'F821' in l]
-    record('F821', ok and not bad, (str(len(bad)) + ' undefined') if bad else 'all clean')
+    record('F821', ok and not bad, (str(len(bad)) + ' undefined') if bad else 'all clean', elapsed=time.monotonic() - t0)
 
 
 def check_param_audit():
     """T-14: 白盒参数一致性审计。验证 RiskController/TradingEngine 默认值与 presets 100% 同源对齐。"""
+    t0 = time.monotonic()
     ok, out = sh(f'"{sys.executable}" quant/scripts/param_audit.py')
     lines = [l.strip() for l in out.splitlines() if '审计' in l or '吻合' in l or '失败' in l]
     detail = lines[-1] if lines else ('ok' if ok else 'failed')
-    record('PARAM_AUDIT', ok, detail)
+    record('PARAM_AUDIT', ok, detail, elapsed=time.monotonic() - t0)
 
 
-def check_tests():
-    ok, out = sh(f'"{sys.executable}" -m pytest tests -q --tb=no', cwd=QUANT)
+def check_tests(full=False):
+    t0 = time.monotonic()
+    if not full:
+        # 日常核心测试套件: 覆盖预设冻结断言、风控回归守卫、工单防腐守卫
+        cmd = f'"{sys.executable}" -m pytest tests/test_backtest_presets.py tests/test_risk_review_regressions.py tests/test_task_board_regressions.py -q --tb=no'
+    else:
+        cmd = f'"{sys.executable}" -m pytest tests -q --tb=no'
+    ok, out = sh(cmd, cwd=QUANT)
     tail = [l for l in out.splitlines() if l.strip()][-1:] or ['?']
-    record('TESTS', ok, tail[0].strip())
+    prefix = "" if full else "[core] "
+    record('TESTS', ok, prefix + tail[0].strip(), elapsed=time.monotonic() - t0)
 
 
 def check_parity_contract():
@@ -97,28 +116,37 @@ def check_parity_contract():
 
     This tests the acceptance contract, not equivalence of production trades.
     """
+    t0 = time.monotonic()
     ok, out = sh(f'"{sys.executable}" -m pytest quant/tests/test_risk_review_regressions.py -k r02 -q --tb=short')
-    record('PARITY_CONTRACT', ok and 'passed' in out, out.strip().splitlines()[-1] if out.strip() else 'no output')
+    record('PARITY_CONTRACT', ok and 'passed' in out, out.strip().splitlines()[-1] if out.strip() else 'no output', elapsed=time.monotonic() - t0)
 
 
-def check_integration():
+def check_integration(full=False):
+    t0 = time.monotonic()
+    if not full:
+        record('INTEGRATION', 'SKIP', '跳过选股全链集成仿真 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
+        return
     ok, out = sh(f'"{sys.executable}" quant/scripts/verify_integration.py')
     line = [l for l in out.splitlines() if 'RESULT' in l]
-    record('INTEGRATION', ok and '0 FAIL' in out, line[0].strip() if line else out[-80:])
+    record('INTEGRATION', ok and '0 FAIL' in out, line[0].strip() if line else out[-80:], elapsed=time.monotonic() - t0)
 
 
-def check_rust_parity():
+def check_rust_parity(full=False):
     """Python vs Rust 双引擎逐笔物理同源 (Rust 源码改动后必须先 cargo build --release)。
 
     背景: 2026-09-15 Mode A 退役提交只改了 Python signal_builder, Rust signal-builder
     仍是双模态, compare_rust_py 报 1103 处差异, 而当时 8/8 门禁全绿 — 该对账不在门禁内。
     """
+    t0 = time.monotonic()
+    if not full:
+        record('RUST_PARITY', 'SKIP', '跳过双引擎逐笔物理对账 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
+        return
     ok, out = sh(f'"{sys.executable}" quant/scripts/compare_rust_py.py')
     line = [l for l in out.splitlines() if 'RESULT' in l]
     detail = line[0].strip() if line else out[-80:]
     if ok and '0 discrepancies' not in out:
         detail += ' | 提示: Rust 源码改动后需先 cargo build --release'
-    record('RUST_PARITY', ok and '0 discrepancies' in out, detail)
+    record('RUST_PARITY', ok and '0 discrepancies' in out, detail, elapsed=time.monotonic() - t0)
 
 
 def check_rust_contract():
@@ -128,9 +156,10 @@ def check_rust_contract():
     通过标准 = 实盘域 ERROR 0；行内 `@contract-exempt:...` 为人工复核豁免（见脚本头），
     WARN 为疑似级不阻塞。
     """
+    t0 = time.monotonic()
     ok, out = sh(f'"{sys.executable}" quant/scripts/rust_contract_audit.py')
     line = [l for l in out.splitlines() if '汇总:' in l]
-    record('RUST_CONTRACT', ok, line[0].strip() if line else out[-80:])
+    record('RUST_CONTRACT', ok, line[0].strip() if line else out[-80:], elapsed=time.monotonic() - t0)
 
 
 def _q(db, sql, params=()):
@@ -164,17 +193,18 @@ def _resolve_db(name):
 
 
 def check_data():
+    t0 = time.monotonic()
     problems = []
     a_db = _resolve_db('alpha_os.db')
     if not a_db:
-        record('DATA', False, 'alpha_os.db 不存在或为空壳 (0 字节)')
+        record('DATA', False, 'alpha_os.db 不存在或为空壳 (0 字节)', elapsed=time.monotonic() - t0)
         return
     # 0 字节/损坏库也要走 FAIL 分支而不是把 code_check 炸掉 (此前 OperationalError
     # 直接抛异常终止整个门禁流程 —— 一个数据门禁不该有让全部门禁瘫痪的能力)
     try:
         n_t = _q(a_db, "SELECT COUNT(*) FROM ohlcv_1h WHERE ts LIKE '%T%'")[0][0]
     except sqlite3.Error as e:
-        record('DATA', False, f'alpha_os.db 不可用 ({e}); 0 字节或损坏')
+        record('DATA', False, f'alpha_os.db 不可用 ({e}); 0 字节或损坏', elapsed=time.monotonic() - t0)
         return
     if n_t:
         problems.append(f'{n_t} 条 T 格式残留')
@@ -212,39 +242,50 @@ def check_data():
                 problems.append(f'hyperliquid_1h 1H 过期 {age_d:.1f} 天 (>7) — '
                                 f'跑 python -m quant.universe.data_refresh')
     record('DATA', not problems, '; '.join(problems) if problems else
-           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的{sp_note}, 格式统一无重复")
+           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的{sp_note}, 格式统一无重复",
+           elapsed=time.monotonic() - t0)
 
 
-def check_blind(skip=False):
+def check_blind(full=False, skip=False):
+    t0 = time.monotonic()
+    if not full:
+        record('BLIND', 'SKIP', '跳过 14 天滚动盲测 (快速模式; 提 PR/合主干请跑 --full)', elapsed=time.monotonic() - t0)
+        return
     if skip:
-        record('BLIND', 'SKIP', 'skipped (--skip-blind)')
+        record('BLIND', 'SKIP', 'skipped (--skip-blind)', elapsed=time.monotonic() - t0)
         return
     ok, out = sh(f'"{sys.executable}" -m quant.universe.rolling_backtest '
                  f'--mode v2 --pool 5 --days 14 --capital 500')
     line = [l for l in out.splitlines() if 'Total Return' in l]
     overlap_free = '[U-1] overlap guard' in out
     record('BLIND', ok and overlap_free,
-           (line[0].strip() if line else out[-60:]) + (' | U-1 guard ON' if overlap_free else ' | ⚠ guard 未打印'))
+           (line[0].strip() if line else out[-60:]) + (' | U-1 guard ON' if overlap_free else ' | ⚠ guard 未打印'),
+           elapsed=time.monotonic() - t0)
 
 
-def check_ops_parity():
+def check_ops_parity(full=False):
     """Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py。"""
+    t0 = time.monotonic()
+    if not full:
+        record('OPS_PARITY', 'SKIP', '跳过 Ops 双端长周期对账 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
+        return
     ok, out = sh(f'"{sys.executable}" quant/scripts/verify_ops_parity.py')
     line = [l for l in out.splitlines() if 'ALL OPS PARITY' in l]
     detail = line[0].strip() if line else out[-80:]
-    record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail)
+    record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail, elapsed=time.monotonic() - t0)
 
 
-def check_go():
+def check_go(full=False):
     """Go 外测运维模块静态门禁: 静态资源同源比对 + go vet + go test + 构建核验。"""
+    t0 = time.monotonic()
     go_dir = os.path.join(ROOT, 'quant-go')
     if not os.path.exists(go_dir):
-        record('GO', False, 'quant-go 目录缺失，门禁失败')
+        record('GO', False, 'quant-go 目录缺失，门禁失败', elapsed=time.monotonic() - t0)
         return
 
     ok_which, _ = sh('which go || where go')
     if not ok_which:
-        record('GO', False, '系统未找到 go 编译环境')
+        record('GO', False, '系统未找到 go 编译环境', elapsed=time.monotonic() - t0)
         return
 
     # 1. 静态资源同源防腐校验 (防止 Python 与 Go 双端前端副本漂移)
@@ -263,25 +304,29 @@ def check_go():
                 h_py = hashlib.sha256(fp.read()).hexdigest()
                 h_go = hashlib.sha256(fg.read()).hexdigest()
                 if h_py != h_go:
-                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致')
+                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致', elapsed=time.monotonic() - t0)
                     return
 
     ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
     if not ok_vet:
-        record('GO', False, f'go vet 失败: {out_vet[:100].strip()}')
+        record('GO', False, f'go vet 失败: {out_vet[:100].strip()}', elapsed=time.monotonic() - t0)
         return
 
     ok_test, out_test = sh('go test ./...', cwd=go_dir)
     if not ok_test:
-        record('GO', False, f'go test 失败: {out_test[:100].strip()}')
+        record('GO', False, f'go test 失败: {out_test[:100].strip()}', elapsed=time.monotonic() - t0)
+        return
+
+    if not full:
+        record('GO', True, '静态同源 / vet / test 全通 (快速模式; --full 跑完整构建)', elapsed=time.monotonic() - t0)
         return
 
     ok_build, out_build = sh('GOTOOLCHAIN=local go build -buildvcs=false -trimpath -ldflags="-s -w" -o bin/xnlh-ctl ./cmd/xnlh-ctl', cwd=go_dir)
     if not ok_build:
-        record('GO', False, f'原生构建失败: {out_build[:100].strip()}')
+        record('GO', False, f'原生构建失败: {out_build[:100].strip()}', elapsed=time.monotonic() - t0)
         return
 
-    record('GO', True, '静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)')
+    record('GO', True, '静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)', elapsed=time.monotonic() - t0)
 
 
 def check_docs_audit():
@@ -291,6 +336,7 @@ def check_docs_audit():
       2. 扫描活跃生产链路 docstring，禁止残留已淘汰的 Binance 股票永续描述
       3. 扫描模块文档，禁止静态硬编码动态轮换池标的 (防止时间流逝自动腐化)
     """
+    t0 = time.monotonic()
     import re
     problems = []
     for dirpath, dirs, files in os.walk(QUANT):
@@ -367,36 +413,46 @@ def check_docs_audit():
                 problems.append(".env.example: 残留已弃用的 BINANCE_API_KEY 字段")
 
     ok = len(problems) == 0
-    record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README/依赖清单/环境模板 100% 同源无过时残留')
+    record('DOCS_AUDIT', ok, '; '.join(problems) if problems else 'README/依赖清单/环境模板 100% 同源无过时残留', elapsed=time.monotonic() - t0)
 
 
 if __name__ == '__main__':
-    print('=' * 70)
-    print('  XNLH Code Check — 一键检验门禁')
-    print('=' * 70)
-    check_blind(skip='--skip-blind' in sys.argv)
+    full_mode = '--full' in sys.argv
+    skip_blind = '--skip-blind' in sys.argv
+    mode_desc = "全量发布门禁 (13/13 完整验证)" if full_mode else "日常快速门禁 (≤25s 极速回归, --full 可切全量)"
+
+    t_start = time.monotonic()
+    print('=' * 75)
+    print(f'  XNLH Code Check — {mode_desc}')
+    print('=' * 75)
+    check_blind(full=full_mode, skip=skip_blind)
     check_data()
     check_syntax()
     check_f821()
     check_param_audit()
-    check_tests()
+    check_tests(full=full_mode)
     check_parity_contract()
-    check_integration()
-    check_rust_parity()
+    check_integration(full=full_mode)
+    check_rust_parity(full=full_mode)
     check_rust_contract()
-    check_ops_parity()
-    check_go()
+    check_ops_parity(full=full_mode)
+    check_go(full=full_mode)
     check_docs_audit()
-    print('=' * 70)
-    failed = [n for n, ok, _ in RESULTS if ok is False]
-    skipped = [n for n, ok, _ in RESULTS if ok == 'SKIP']
-    passed = [n for n, ok, _ in RESULTS if ok is True]
-    summary = f"  RESULT: {len(passed)}/{len(RESULTS)} PASS"
+
+    total_elapsed = time.monotonic() - t_start
+    print('=' * 75)
+    failed = [n for n, ok, _, _ in RESULTS if ok is False]
+    skipped = [n for n, ok, _, _ in RESULTS if ok == 'SKIP']
+    passed = [n for n, ok, _, _ in RESULTS if ok is True]
+
+    summary = f"  RESULT: {len(passed)}/{len(RESULTS)} PASS [总耗时: {total_elapsed:.2f}s]"
     if skipped:
         summary += f" ({len(skipped)} SKIPPED: {skipped})"
     if failed:
         summary += f"  FAILED: {failed}"
     print(summary)
+
+    if not full_mode and not failed:
+        print("  💡 提示: 日常快速门禁已全通。提 PR 或合入 main 前请跑 python quant/scripts/code_check.py --full")
+    print('=' * 75)
     sys.exit(1 if failed else 0)
-
-
