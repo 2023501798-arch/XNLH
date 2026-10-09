@@ -11,6 +11,7 @@ from quant.backtest.pipeline.types import (
     UniverseAsset,
     GateDecision,
     BacktestTrade,
+    SignalEvent,
     PeriodResult,
     BacktestResult,
 )
@@ -23,6 +24,7 @@ from quant.backtest.pipeline.base import (
 )
 from quant.backtest.pipeline.engine import PipelineBacktestEngine
 from quant.backtest.pipeline.storage import ExperimentStore
+from quant.backtest.pipeline.reporter import BacktestReporter, OFFICIAL_BASELINE
 from quant.backtest.pipeline.operators import (
     MomentumV2UniverseOperator,
     RandomUniverseOperator,
@@ -34,12 +36,15 @@ from quant.backtest.pipeline.operators import (
     CustomSignalOperator,
     PlanCExitOperator,
     GenericSLTPExitOperator,
+    DualResolutionExitOperator,
+    simulate_dual_resolution_rust,
 )
 
 __all__ = [
     'UniverseAsset',
     'GateDecision',
     'BacktestTrade',
+    'SignalEvent',
     'PeriodResult',
     'BacktestResult',
     'BacktestContext',
@@ -49,6 +54,8 @@ __all__ = [
     'BaseExitOperator',
     'PipelineBacktestEngine',
     'ExperimentStore',
+    'BacktestReporter',
+    'OFFICIAL_BASELINE',
     'MomentumV2UniverseOperator',
     'RandomUniverseOperator',
     'StaticUniverseOperator',
@@ -59,4 +66,6 @@ __all__ = [
     'CustomSignalOperator',
     'PlanCExitOperator',
     'GenericSLTPExitOperator',
+    'DualResolutionExitOperator',
+    'simulate_dual_resolution_rust',
 ]

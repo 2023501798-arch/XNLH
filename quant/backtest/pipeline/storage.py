@@ -47,9 +47,15 @@ class ExperimentStore:
                     avg_win_pct REAL NOT NULL,
                     avg_loss_pct REAL NOT NULL,
                     config_fingerprint TEXT,
-                    config_json TEXT
+                    config_json TEXT,
+                    tags TEXT DEFAULT ''
                 )
             """)
+
+            # 兼容性无损平滑迁移: 确保旧库包含 tags 列
+            col_names = [r[1] for r in conn.execute("PRAGMA table_info(experiments)").fetchall()]
+            if 'tags' not in col_names and 'id' in col_names:
+                conn.execute("ALTER TABLE experiments ADD COLUMN tags TEXT DEFAULT ''")
             conn.execute("""
                 CREATE TABLE IF NOT EXISTS experiment_curves (
                     experiment_id TEXT NOT NULL,
@@ -85,14 +91,18 @@ class ExperimentStore:
         result: BacktestResult,
         name: str,
         description: str = "",
+        tags: Optional[List[str]] = None,
     ) -> str:
         """持久化回测实验并返回唯一实验编号"""
         now_utc = datetime.now(timezone.utc)
         exp_id = f"EXP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{int(now_utc.timestamp() * 1000) % 10000:04d}"
 
+        tags_str = ",".join([t.strip().lower() for t in tags if t.strip()]) if tags else ""
+
         ops = result.operator_names
         config_payload = {
             'operators': ops,
+            'tags': [t.strip().lower() for t in tags if t.strip()] if tags else [],
             'summary': {
                 'initial_capital': result.initial_capital,
                 'final_equity': result.final_equity,
@@ -109,8 +119,8 @@ class ExperimentStore:
                     universe_op, gate_op, signal_op, exit_op,
                     initial_capital, final_equity, total_ret_pct, mdd_pct,
                     total_trades, win_rate_pct, profit_factor, payoff_ratio,
-                    avg_win_pct, avg_loss_pct, config_fingerprint, config_json
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    avg_win_pct, avg_loss_pct, config_fingerprint, config_json, tags
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 exp_id,
                 now_utc.isoformat(),
@@ -132,15 +142,19 @@ class ExperimentStore:
                 result.avg_loss_pct,
                 result.config_fingerprint,
                 json.dumps(config_payload, ensure_ascii=False),
+                tags_str,
             ))
 
-            # 保存净值曲线
+            # 保存净值曲线 (严格防主键覆盖)
             if not result.equity_curve.empty:
                 curve_rows = []
-                for _, row in result.equity_curve.iterrows():
-                    ts_val = str(row.get('timestamp', ''))
-                    eq_val = float(row.get('equity', 0.0))
-                    dd_val = float(row.get('drawdown_pct', 0.0))
+                for idx, row in result.equity_curve.iterrows():
+                    raw_ts = row.get('timestamp') if hasattr(row, 'get') else None
+                    ts_val = str(raw_ts).strip() if raw_ts is not None else ""
+                    if not ts_val:
+                        ts_val = f"bar_{idx}"
+                    eq_val = float(row.get('equity', 0.0) if hasattr(row, 'get') else 0.0)
+                    dd_val = float(row.get('drawdown_pct', 0.0) if hasattr(row, 'get') else 0.0)
                     curve_rows.append((exp_id, ts_val, eq_val, dd_val))
                 conn.executemany("""
                     INSERT OR REPLACE INTO experiment_curves (experiment_id, ts, equity, drawdown_pct)
@@ -179,18 +193,32 @@ class ExperimentStore:
 
         return exp_id
 
-    def list_experiments(self, limit: int = 50) -> List[Dict[str, Any]]:
-        """获取实验列表概览"""
+    def list_experiments(self, tag: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
+        """获取实验列表概览，支持按标签过滤"""
         with sqlite3.connect(self.db_path) as conn:
             conn.row_factory = sqlite3.Row
-            rows = conn.execute("""
-                SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
-                       initial_capital, final_equity, total_ret_pct, mdd_pct,
-                       total_trades, win_rate_pct, profit_factor
-                FROM experiments
-                ORDER BY created_at DESC
-                LIMIT ?
-            """, (limit,)).fetchall()
+            if tag:
+                # 过滤并清洗标签输入
+                tag_clean = tag.strip().lower().replace('%', '').replace('_', '')
+                tag_norm = f"%{tag_clean}%"
+                rows = conn.execute("""
+                    SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
+                           initial_capital, final_equity, total_ret_pct, mdd_pct,
+                           total_trades, win_rate_pct, profit_factor, tags
+                    FROM experiments
+                    WHERE LOWER(tags) LIKE ?
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                """, (tag_norm, limit)).fetchall()
+            else:
+                rows = conn.execute("""
+                    SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
+                           initial_capital, final_equity, total_ret_pct, mdd_pct,
+                           total_trades, win_rate_pct, profit_factor, tags
+                    FROM experiments
+                    ORDER BY created_at DESC
+                    LIMIT ?
+                """, (limit,)).fetchall()
             return [dict(r) for r in rows]
 
     def get(self, experiment_id: str) -> Optional[Dict[str, Any]]:
@@ -251,4 +279,41 @@ class ExperimentStore:
                 'win_rate_diff': e2['win_rate_pct'] - e1['win_rate_pct'],
                 'pf_diff': e2['profit_factor'] - e1['profit_factor'],
             }
+        }
+
+    def compare_to_baseline(self, exp_id: str) -> Dict[str, Any]:
+        """将指定实验与官方 Plan C 基线对比差分"""
+        e = self.get(exp_id)
+        if not e:
+            raise ValueError(f"实验对比失败: {exp_id} 不存在")
+
+        baseline = {
+            'id': 'OFFICIAL_BASELINE',
+            'name': 'Plan C Official Baseline',
+            'ret': 28.58,
+            'mdd': -4.12,
+            'trades': 76,
+            'win_rate': 63.2,
+            'pf': 2.38,
+        }
+        exp_summary = {
+            'id': e['id'],
+            'name': e['name'],
+            'ret': e['total_ret_pct'],
+            'mdd': e['mdd_pct'],
+            'trades': e['total_trades'],
+            'win_rate': e['win_rate_pct'],
+            'pf': e['profit_factor'],
+        }
+        diff = {
+            'ret_diff': exp_summary['ret'] - baseline['ret'],
+            'mdd_diff': exp_summary['mdd'] - baseline['mdd'],
+            'trades_diff': exp_summary['trades'] - baseline['trades'],
+            'win_rate_diff': exp_summary['win_rate'] - baseline['win_rate'],
+            'pf_diff': exp_summary['pf'] - baseline['pf'],
+        }
+        return {
+            'baseline': baseline,
+            'experiment': exp_summary,
+            'diff': diff,
         }

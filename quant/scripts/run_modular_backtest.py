@@ -25,6 +25,7 @@ for p in [_PROJECT_DIR, _QUANT_DIR]:
 from quant.backtest.pipeline import (
     PipelineBacktestEngine,
     ExperimentStore,
+    BacktestReporter,
     MomentumV2UniverseOperator,
     RandomUniverseOperator,
     StaticUniverseOperator,
@@ -46,6 +47,8 @@ def parse_args():
                         help="开仓信号算子 (默认: breakout)")
     parser.add_argument("--exit", choices=["planc"], default="planc",
                         help="出场状态机算子 (默认: planc)")
+    parser.add_argument("--backend", choices=["python", "rust"], default="python",
+                        help="出场撮合后端引擎 (默认: python, 可选: rust)")
     parser.add_argument("--symbols", type=str, default="",
                         help="当 universe=static 时指定标的列表，逗号分隔")
     parser.add_argument("--seed", type=int, default=42,
@@ -56,12 +59,20 @@ def parse_args():
                         help="初始本金 (默认: 500.0)")
     parser.add_argument("--name", type=str, default="",
                         help="实验名称备注")
+    parser.add_argument("--tags", type=str, default="",
+                        help="实验分类标签，多个逗号分隔 (例如: baseline,rust)")
+    parser.add_argument("--export-md", type=str, default="",
+                        help="导出 Markdown 格式回测报告至指定文件路径")
     parser.add_argument("--no-save", action="store_true",
                         help="不持久化到 experiments.db")
     parser.add_argument("--list", action="store_true",
                         help="列出历史回测实验")
+    parser.add_argument("--tag-filter", type=str, default="",
+                        help="配合 --list 使用，按标签过滤实验")
     parser.add_argument("--compare", nargs=2, metavar=("EXP1", "EXP2"),
                         help="对比两组实验指标")
+    parser.add_argument("--compare-baseline", type=str, metavar="EXP_ID",
+                        help="将指定历史实验直接与官方 Plan C 基线对比")
     return parser.parse_args()
 
 
@@ -71,16 +82,20 @@ def main():
 
     # 1. 列表模式
     if args.list:
-        experiments = store.list_experiments(limit=20)
-        print("\n" + "=" * 88)
-        print(f"  {'实验编号':<24} | {'总收益':<8} | {'MDD':<8} | {'交易数':<6} | {'胜率':<6} | {'PF':<5} | {'名称'}")
-        print("-" * 88)
+        tag_f = args.tag_filter.strip() if args.tag_filter else None
+        experiments = store.list_experiments(tag=tag_f, limit=20)
+        filter_hint = f" (过滤标签: {tag_f})" if tag_f else ""
+        print("\n" + "=" * 98)
+        print(f"  【历史回测实验台账】{filter_hint}")
+        print(f"  {'实验编号':<24} | {'总收益':<8} | {'MDD':<8} | {'交易数':<6} | {'胜率':<6} | {'PF':<5} | {'标签':<12} | {'名称'}")
+        print("-" * 98)
         if not experiments:
-            print("  暂无历史实验记录")
+            print("  暂无匹配的历史实验记录")
         for e in experiments:
+            tags_disp = (e.get('tags') or '')[:12]
             print(f"  {e['id']:<24} | {e['total_ret_pct']:+6.2f}% | {e['mdd_pct']:5.2f}% | "
-                  f"{e['total_trades']:4d}笔 | {e['win_rate_pct']:4.1f}% | {e['profit_factor']:4.2f} | {e['name']}")
-        print("=" * 88 + "\n")
+                  f"{e['total_trades']:4d}笔 | {e['win_rate_pct']:4.1f}% | {e['profit_factor']:4.2f} | {tags_disp:<12} | {e['name']}")
+        print("=" * 98 + "\n")
         return
 
     # 2. 对比模式
@@ -100,7 +115,24 @@ def main():
         print("=" * 70 + "\n")
         return
 
-    # 3. 运行回测
+    # 3. 与官方基准对比模式
+    if args.compare_baseline:
+        exp_id = args.compare_baseline.strip()
+        comp = store.compare_to_baseline(exp_id)
+        b, e, d = comp['baseline'], comp['experiment'], comp['diff']
+        print("\n" + "=" * 72)
+        print(f"  【官方 Plan C 基线穿透对比】 实验编号: {exp_id}")
+        print("-" * 72)
+        print(f"  指标              {'官方基线 (Plan C)':<20} {'当前实验':<20} {'相对差异 (Δ)'}")
+        print(f"  总收益率:         {b['ret']:+7.2f}%             {e['ret']:+7.2f}%             {d['ret_diff']:+7.2f}%")
+        print(f"  最大回撤:         {b['mdd']:7.2f}%              {e['mdd']:7.2f}%              {d['mdd_diff']:+7.2f}%")
+        print(f"  总交易笔数:       {b['trades']:4d} 笔              {e['trades']:4d} 笔              {d['trades_diff']:+4d} 笔")
+        print(f"  胜率:             {b['win_rate']:5.1f}%              {e['win_rate']:5.1f}%              {d['win_rate_diff']:+5.1f}%")
+        print(f"  获利因子 (PF):    {b['pf']:5.2f}               {e['pf']:5.2f}               {d['pf_diff']:+5.2f}")
+        print("=" * 72 + "\n")
+        return
+
+    # 4. 运行回测
     # 算子组装
     if args.universe == "random":
         universe_op = RandomUniverseOperator(seed=args.seed)
@@ -114,7 +146,7 @@ def main():
 
     gate_op = PassThroughGateOperator() if args.gate == "passthrough" else BreadthGateOperator()
     signal_op = BreakoutSignalOperator()
-    exit_op = PlanCExitOperator()
+    exit_op = PlanCExitOperator(backend=args.backend)
 
     engine = PipelineBacktestEngine(
         universe=universe_op,
@@ -123,16 +155,33 @@ def main():
         exit=exit_op,
         initial_capital=args.capital,
         pool_size=args.pool,
+        backend=args.backend,
     )
 
     print("\n[Pipeline] 启动回测...")
     res = engine.run()
-    print(res.summary())
 
+    exp_name = args.name or f"{universe_op.name} + {gate_op.name} + {exit_op.name}"
+    exp_id = None
+
+    # 持久化实验记录 (先入库获取全局唯一流水号)
     if not args.no_save:
-        exp_name = args.name or f"{universe_op.name} + {gate_op.name} + {exit_op.name}"
-        exp_id = store.save(res, name=exp_name)
-        print(f"\n[Storage] 实验已保存至 experiments.db | 实验编号: {exp_id}\n")
+        tag_list = [t.strip() for t in args.tags.split(",") if t.strip()]
+        if args.backend != "python":
+            tag_list.append(args.backend)
+        exp_id = store.save(res, name=exp_name, tags=tag_list)
+
+    # 综合富看板报告输出 (首屏印刻实验流水号与拓扑名称)
+    reporter = BacktestReporter(res, experiment_id=exp_id, name=exp_name)
+    print(reporter.generate_console_report())
+
+    # 可选导出 Markdown 报告
+    if args.export_md:
+        md_path = reporter.export_markdown_report(args.export_md, title=f"XNLH 回测实验报告 - {exp_name}")
+        print(f"[Report] Markdown 报告已导出至: {md_path}")
+
+    if exp_id:
+        print(f"[Storage] 实验已保存至 experiments.db | 实验编号: {exp_id}\n")
 
 
 if __name__ == '__main__':

@@ -18,6 +18,8 @@ from quant.backtest.pipeline.operators.signal import (
 from quant.backtest.pipeline.operators.exit import (
     PlanCExitOperator,
     GenericSLTPExitOperator,
+    DualResolutionExitOperator,
+    simulate_dual_resolution_rust,
 )
 
 __all__ = [
@@ -31,4 +33,6 @@ __all__ = [
     'CustomSignalOperator',
     'PlanCExitOperator',
     'GenericSLTPExitOperator',
+    'DualResolutionExitOperator',
+    'simulate_dual_resolution_rust',
 ]

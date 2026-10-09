@@ -27,6 +27,77 @@ class GateDecision:
 
 
 @dataclass
+class SignalEvent:
+    """统一多周期策略信号契约 (支持 1s 到 1d 全周期)
+
+    统一以 UTC 毫秒时间戳为物理时钟，解耦 bar_index 与步数依赖。
+    """
+    timestamp_ms: int          # UTC 毫秒时间戳 (产生信号的已确认 Bar 闭合时间)
+    symbol: str                # 标的代码 (如 "BTC-USDT" 或 "BTC")
+    direction: int             # 1: Long, -1: Short, 0: Close/Flat
+    order_type: str = "MARKET" # "MARKET" (市价吃单) 或 "LIMIT" (限价挂单)
+    limit_price: float = 0.0   # 挂单限价 (市价单填 0.0)
+    size_or_weight: float = 0.2# 仓位分配 (名义金额或资金池权重 0.0~1.0)
+    sl_price: Optional[float] = None # 硬止损绝对价格 (None 代表交由引擎默认 ATR 止损)
+    tp_price: Optional[float] = None # 止盈绝对价格 (None 代表无硬止盈)
+    max_holding_sec: int = 10800     # 绝对物理持仓超时（秒，默认 3 小时 = 10800s）
+    ttl_ms: int = 0            # 挂单生存时间 TTL (毫秒，0 代表当根/即时有效)
+    max_participation_rate: float = 0.05  # 单笔允许吞噬当前 Bar 成交量的上限比例 (5%)
+    metadata: Dict[str, Any] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        """边界值防御性校验: 保证无效或非物理状态无法被构造，错误必须携带现场关键参数"""
+        if self.direction not in (1, -1, 0):
+            raise ValueError(
+                f"SignalEvent direction 必须为 1 (多), -1 (空), 或 0 (平仓)，实际收到: {self.direction} (标的={self.symbol})"
+            )
+        if self.order_type.upper() not in ("MARKET", "LIMIT"):
+            raise ValueError(
+                f"SignalEvent order_type 仅支持 'MARKET' 或 'LIMIT'，实际收到: {self.order_type!r} (标的={self.symbol})"
+            )
+        if self.timestamp_ms <= 0:
+            raise ValueError(
+                f"SignalEvent timestamp_ms 必须为合法正毫秒时间戳，实际收到: {self.timestamp_ms} (标的={self.symbol})"
+            )
+        if self.max_holding_sec <= 0:
+            raise ValueError(
+                f"SignalEvent max_holding_sec 必须 > 0，实际收到: {self.max_holding_sec} (标的={self.symbol})"
+            )
+        if not (0.0 < self.max_participation_rate <= 1.0):
+            raise ValueError(
+                f"SignalEvent max_participation_rate 必须在 (0.0, 1.0] 区间，实际收到: {self.max_participation_rate} (标的={self.symbol})"
+            )
+        if self.order_type.upper() == "LIMIT" and self.limit_price <= 0.0:
+            raise ValueError(
+                f"SignalEvent 限价单必须指定正限价 limit_price > 0.0，实际收到: {self.limit_price} (标的={self.symbol})"
+            )
+        if self.sl_price is not None and self.sl_price <= 0.0:
+            raise ValueError(
+                f"SignalEvent sl_price 必须 > 0.0，实际收到: {self.sl_price} (标的={self.symbol})"
+            )
+        if self.tp_price is not None and self.tp_price <= 0.0:
+            raise ValueError(
+                f"SignalEvent tp_price 必须 > 0.0，实际收到: {self.tp_price} (标的={self.symbol})"
+            )
+
+    def to_dict(self) -> Dict[str, Any]:
+        return {
+            'timestamp_ms': self.timestamp_ms,
+            'symbol': self.symbol,
+            'direction': self.direction,
+            'order_type': self.order_type,
+            'limit_price': self.limit_price,
+            'size_or_weight': self.size_or_weight,
+            'sl_price': self.sl_price,
+            'tp_price': self.tp_price,
+            'max_holding_sec': self.max_holding_sec,
+            'ttl_ms': self.ttl_ms,
+            'max_participation_rate': self.max_participation_rate,
+            'metadata': self.metadata,
+        }
+
+
+@dataclass
 class BacktestTrade:
     """单笔成交交易明细 (与 SLTPEngine 输出对齐)"""
     symbol: str

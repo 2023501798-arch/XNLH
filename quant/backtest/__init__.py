@@ -20,6 +20,8 @@ _EXPORTS = {
     'assert_real_params_hash': ('.presets', 'assert_real_params_hash'),
     'PipelineBacktestEngine': ('.pipeline', 'PipelineBacktestEngine'),
     'ExperimentStore': ('.pipeline', 'ExperimentStore'),
+    'SignalEvent': ('.pipeline', 'SignalEvent'),
+    'DuckDBCatalog': ('.adapter', 'DuckDBCatalog'),
 }
 
 

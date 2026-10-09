@@ -44,11 +44,17 @@ class PipelineBacktestEngine:
         warmup_bars: int = 200,
         db_path_ohlcv: Optional[str] = None,
         db_path_alpha: Optional[str] = None,
+        catalog: Optional[Any] = None,
+        context: Optional[BacktestContext] = None,
+        backend: Optional[str] = None,
     ):
         self.universe = universe
         self.gate = gate
         self.signal = signal
         self.exit = exit
+        if backend and hasattr(self.exit, 'backend'):
+            self.exit.backend = backend.lower()
+        self.backend = getattr(self.exit, 'backend', 'python')
         self.initial_capital = initial_capital
         self.pool_size = pool_size
         self.forward_days = forward_days
@@ -56,13 +62,16 @@ class PipelineBacktestEngine:
         self.warmup_bars = warmup_bars
         self.db_path_ohlcv = db_path_ohlcv
         self.db_path_alpha = db_path_alpha
+        self.catalog = catalog
+        self.context = context
 
     def run(self) -> BacktestResult:
         """执行端到端管道回测"""
         # 1. 构建回测上下文
-        context = BacktestContext(
+        context = self.context or BacktestContext(
             db_path_ohlcv=self.db_path_ohlcv,
             db_path_alpha=self.db_path_alpha,
+            catalog=self.catalog,
         )
 
         # 2. 准备历史评估日期并执行 U-1 贪心防重叠过滤
@@ -242,8 +251,18 @@ class PipelineBacktestEngine:
         avg_loss = (tot_loss / len(loss_trades) * 100.0) if loss_trades else 0.0
         payoff = (avg_win / avg_loss) if avg_loss > 0 else 0.0
 
+        # 构建对齐的绝对时间序列 (首点对齐至首个周期起点前一小时)
+        if all_bar_timestamps and len(all_bar_timestamps) == len(bar_eq) - 1:
+            first_dt = pd.to_datetime(all_bar_timestamps[0], utc=True) - pd.Timedelta(hours=1)
+            full_ts = [str(first_dt)] + [str(t) for t in all_bar_timestamps]
+        elif len(all_bar_timestamps) == len(bar_eq):
+            full_ts = [str(t) for t in all_bar_timestamps]
+        else:
+            full_ts = [f"bar_{i}" for i in range(len(bar_eq))]
+
         # 构建净值曲线 DataFrame
         eq_df = pd.DataFrame({
+            'timestamp': full_ts,
             'equity': bar_eq,
             'peak': peak_bar,
             'drawdown_pct': ((bar_eq - peak_bar) / peak_bar) * 100.0,
@@ -277,19 +296,33 @@ class PipelineBacktestEngine:
         )
 
     def _dict_to_trade(self, t: Dict[str, Any]) -> BacktestTrade:
-        """字典转换为强类型 BacktestTrade"""
+        """字典转换为强类型 BacktestTrade (深度兼容 Python 与 Rust 字典键名)"""
+        raw_et = t.get('entry_time')
+        raw_xt = t.get('exit_time')
+        entry_ts = pd.to_datetime(raw_et, utc=True) if raw_et is not None else None
+        exit_ts = pd.to_datetime(raw_xt, utc=True) if raw_xt is not None else None
+
+        pos_val = t.get('pos')
+        if pos_val is None:
+            pos_val = t.get('direction', 1)
+
+        exit_type = t.get('exit_type') or t.get('exit_reason', 'unknown')
+        pnl_val = t.get('pnl_pct')
+        if pnl_val is None:
+            pnl_val = t.get('net_return', 0.0)
+
         return BacktestTrade(
             symbol=t.get('symbol', 'UNKNOWN'),
             entry_idx=t.get('entry_idx', 0),
             exit_idx=t.get('exit_idx', 0),
-            entry_time=t.get('entry_time'),
-            exit_time=t.get('exit_time'),
-            pos=t.get('pos', 1),
+            entry_time=entry_ts,
+            exit_time=exit_ts,
+            pos=pos_val,
             entry_price=t.get('entry_price', 0.0),
             exit_price=t.get('exit_price', 0.0),
-            exit_type=t.get('exit_type', 'unknown'),
+            exit_type=exit_type,
             bars_held=t.get('bars_held', 0),
-            pnl_pct=t.get('pnl_pct', 0.0),
+            pnl_pct=pnl_val,
             capital_return=t.get('capital_return', 0.0),
             mae=t.get('mae', 0.0),
             mfe=t.get('mfe', 0.0),

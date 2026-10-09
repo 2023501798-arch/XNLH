@@ -13,7 +13,9 @@ from quant.backtest.pipeline.types import (
     UniverseAsset,
     GateDecision,
     BacktestTrade,
+    SignalEvent,
 )
+from quant.backtest.adapter.duckdb_catalog import DuckDBCatalog
 
 
 import os
@@ -50,7 +52,8 @@ def resolve_valid_db_path(db_name: str, given_path: Optional[str] = None) -> str
 class BacktestContext:
     """回测全局上下文环境与统一数据缓存
 
-    负责集中式管理行情缓存、评估指标数据及数据库连接，避免算子重复访问 SQLite。
+    负责集中式管理行情缓存、评估指标数据及数据库连接，优先命中 DuckDB/Parquet 列存，
+    若缺失则自动降级读取 SQLite。
     """
 
     def __init__(
@@ -58,38 +61,55 @@ class BacktestContext:
         db_path_ohlcv: Optional[str] = None,
         db_path_alpha: Optional[str] = None,
         db_path_universe: Optional[str] = None,
+        catalog: Optional[DuckDBCatalog] = None,
     ):
         self.db_path_ohlcv = resolve_valid_db_path('hyperliquid_1h.db', db_path_ohlcv)
         self.db_path_alpha = resolve_valid_db_path('alpha_os.db', db_path_alpha)
         self.db_path_universe = db_path_universe
+        self.catalog = catalog or DuckDBCatalog()
         self.ohlcv_cache: Dict[str, pd.DataFrame] = {}
         self.eval_df: Optional[pd.DataFrame] = None
         self.breadth_cycles: Optional[List[dict]] = None
         self.extra: Dict[str, Any] = {}
 
-    def get_ohlcv(self, symbol: str) -> pd.DataFrame:
-        """从内存缓存或数据库加载标的 1H K 线"""
-        if symbol in self.ohlcv_cache:
+    def get_ohlcv(self, symbol: str, freq: str = "1h") -> pd.DataFrame:
+        """从内存缓存、DuckDB Parquet 列存或 SQLite 数据库加载标的 K 线"""
+        cache_key = f"{symbol}_{freq}"
+        if cache_key in self.ohlcv_cache:
+            return self.ohlcv_cache[cache_key]
+        if symbol in self.ohlcv_cache and freq == "1h":
             return self.ohlcv_cache[symbol]
 
-        # 尝试通过标准化解析加载
+        # 1. 优先尝试从 DuckDB/Parquet 列存极速加载
+        if self.catalog and self.catalog.has_parquet(symbol, freq=freq):
+            df = self.catalog.query_ohlcv(symbol, freq=freq)
+            if not df.empty:
+                self.ohlcv_cache[cache_key] = df
+                if freq == "1h":
+                    self.ohlcv_cache[symbol] = df
+                return df
+
+        # 2. 降级回退至 SQLite 读取 (采用只读 URI 模式，避免写锁干扰)
         from quant.hl.symbols import get_symbol_resolver
         resolver = get_symbol_resolver()
         hl_sym = resolver.from_hl_symbol(symbol.replace('USDT', '').strip().upper())
 
-        conn = sqlite3.connect(self.db_path_ohlcv)
+        table_name = f"ohlcv_{freq.lower()}"
+        conn = sqlite3.connect(f"file:{self.db_path_ohlcv}?mode=ro", uri=True)
         try:
             df = pd.read_sql(
-                "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts",
+                f"SELECT ts, open, high, low, close, volume FROM {table_name} WHERE symbol=? ORDER BY ts",
                 conn,
                 params=(hl_sym,),
             )
             if df.empty and hl_sym != symbol:
                 df = pd.read_sql(
-                    "SELECT ts, open, high, low, close, volume FROM ohlcv_1h WHERE symbol=? ORDER BY ts",
+                    f"SELECT ts, open, high, low, close, volume FROM {table_name} WHERE symbol=? ORDER BY ts",
                     conn,
                     params=(symbol.replace('USDT', ''),),
                 )
+        except (sqlite3.OperationalError, sqlite3.DatabaseError):
+            df = pd.DataFrame()
         finally:
             conn.close()
 
@@ -99,9 +119,11 @@ class BacktestContext:
         # 毫秒时间戳与数值转换
         df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
         for col in ['open', 'high', 'low', 'close', 'volume']:
-            df[col] = pd.to_numeric(df[col], errors='coerce')
+            df[col] = pd.to_numeric(df[col], errors='coerce').astype('float64')
 
-        self.ohlcv_cache[symbol] = df
+        self.ohlcv_cache[cache_key] = df
+        if freq == "1h":
+            self.ohlcv_cache[symbol] = df
         return df
 
 

@@ -1,8 +1,24 @@
 use chrono::{DateTime, Timelike, Utc};
 use quant_core::{BacktestStats, Bar, Price, Symbol, Trade};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
+
+pub mod guards;
+pub mod multi_res;
+
+pub use guards::{CapacityCheckResult, CapacityPolicy, MicrostructureGuardConfig};
+pub use multi_res::{run_dual_resolution_simulation, CoarseSignal, FineBar};
+
+pub fn calculate_detailed_stats(
+    config: &EngineConfig,
+    trades: &[DetailedTrade],
+    equity_curve: &[f64],
+) -> HashMap<String, serde_json::Value> {
+    RustSLTPEngine::calculate_detailed_stats_for_config(config, trades, equity_curve)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
 pub struct EngineConfig {
     pub fixed_sl: f64,
     pub trailing_sl: f64,
@@ -22,6 +38,43 @@ pub struct EngineConfig {
     pub max_hold: usize,
     pub reentry_block: bool,
     pub bars_per_year: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetailedTrade {
+    pub symbol: String,
+    pub entry_idx: usize,
+    pub exit_idx: usize,
+    pub direction: i32,
+    pub pos: i32,
+    pub entry_time: DateTime<Utc>,
+    pub exit_time: DateTime<Utc>,
+    pub entry_price: f64,
+    pub exit_price: f64,
+    pub exit_type: String,
+    pub exit_reason: String,
+    pub gross_return: f64,
+    pub fee_total: f64,
+    pub fee_paid: f64,
+    pub funding_paid: f64,
+    pub net_return: f64,
+    pub capital_return: f64,
+    #[serde(rename = "return")]
+    pub return_val: f64,
+    pub pos_size: f64,
+    pub leverage: f64,
+    pub bars_held: usize,
+    pub mae: f64,
+    pub mfe: f64,
+    pub initial_stop: f64,
+    pub pnl_pct: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct DetailedSimulationResult {
+    pub stats: HashMap<String, serde_json::Value>,
+    pub trades: Vec<DetailedTrade>,
+    pub equity_curve: Vec<f64>,
 }
 
 impl Default for EngineConfig {
@@ -143,19 +196,55 @@ impl RustSLTPEngine {
         }
     }
 
-    /// 运行严格物理撮合回测 (100% 物理映射 quant/backtest/engine.py 蓝本)
+    /// 运行严格物理撮合回测 (向后兼容入口: 委托至 run_detailed)
     pub fn run(
         &self,
         bars: &[Bar],
         signals: &[i32],
         sl_prices: &[Option<f64>],
     ) -> (BacktestStats, Vec<Trade>, Vec<f64>) {
+        let detailed = self.run_detailed(bars, signals, sl_prices);
+        let legacy_trades: Vec<Trade> = detailed
+            .trades
+            .iter()
+            .map(|dt| Trade {
+                symbol: dt.symbol.clone(),
+                direction: dt.direction,
+                entry_time: dt.entry_time,
+                exit_time: dt.exit_time,
+                entry_price: dt.entry_price,
+                exit_price: dt.exit_price,
+                gross_pnl_pct: dt.gross_return,
+                net_pnl_pct: dt.net_return,
+                exit_reason: dt.exit_type.clone(),
+                bars_held: dt.bars_held,
+                fee_paid: dt.fee_total,
+            })
+            .collect();
+        let stats = self.calculate_stats(&legacy_trades, &detailed.equity_curve);
+        (stats, legacy_trades, detailed.equity_curve)
+    }
+
+    /// 运行细粒度物理撮合回测 (输出包含完整交易明细与盯市账本的 DetailedSimulationResult)
+    pub fn run_detailed(
+        &self,
+        bars: &[Bar],
+        signals: &[i32],
+        sl_prices: &[Option<f64>],
+    ) -> DetailedSimulationResult {
         let n = bars.len();
         if n < 2 {
-            return (BacktestStats::default(), Vec::new(), vec![1.0; n]);
+            let mut empty_stats = HashMap::new();
+            empty_stats.insert("TotalRet%".to_string(), serde_json::json!(0.0));
+            empty_stats.insert("Trades".to_string(), serde_json::json!(0));
+            return DetailedSimulationResult {
+                stats: empty_stats,
+                trades: Vec::new(),
+                equity_curve: vec![1.0; n],
+            };
         }
 
-        let mut trades = Vec::new();
+        let mut trades: Vec<DetailedTrade> = Vec::new();
         let mut bar_pos = vec![0i32; n];
         let mut bar_pos_size = vec![self.config.pos_size; n];
 
@@ -169,6 +258,8 @@ impl RustSLTPEngine {
         let mut tp_price = 0.0f64;
         let mut bars_held = 0usize;
         let mut current_funding = 0.0f64;
+        let mut current_mae = 0.0f64;
+        let mut current_mfe = 0.0f64;
 
         let stop_slip = self.config.slippage * self.config.stop_slippage_mult;
         let sl_active = self.config.fixed_sl > 0.0 || self.config.trailing_sl > 0.0;
@@ -189,7 +280,6 @@ impl RustSLTPEngine {
                 bars_held += 1;
 
                 // 1. 信号平仓 (Signal Exit) / 反向平仓 (Signal Reversal)
-                // Python 蓝本 line 150: if new_sig == 0 or (new_sig != 0 and new_sig != pos):
                 if new_sig == 0 || (new_sig != 0 && new_sig != pos) {
                     let exit_type = if new_sig == 0 {
                         "signal_exit"
@@ -201,7 +291,7 @@ impl RustSLTPEngine {
                     } else {
                         o * (1.0 + self.config.slippage)
                     };
-                    self.record_trade(
+                    self.record_detailed_trade(
                         &mut trades,
                         &bars[0].symbol,
                         pos,
@@ -215,10 +305,12 @@ impl RustSLTPEngine {
                         bars_held,
                         self.config.fee_taker,
                         current_funding,
+                        current_mae,
+                        current_mfe,
+                        initial_stop,
                     );
                     pos = 0;
                     bars_held = 0;
-                    // 原子反转: signal_reversal 不设 action_taken, 让 Phase B 在同一 bar 开新仓
                     if exit_type == "signal_exit" {
                         action_taken = true;
                     }
@@ -226,15 +318,17 @@ impl RustSLTPEngine {
 
                 // 2. 如果未发生信号平仓，盘中检查止损 / 止盈 / 超时
                 if !action_taken && pos != 0 {
+                    // 动态更新 MAE / MFE (与 Python 蓝本 line 175-180 严格对齐)
+                    if pos == 1 {
+                        current_mae = current_mae.min(l / entry_price - 1.0);
+                        current_mfe = current_mfe.max(h / entry_price - 1.0);
+                    } else {
+                        current_mae = current_mae.min(1.0 - h / entry_price);
+                        current_mfe = current_mfe.max(1.0 - l / entry_price);
+                    }
+
                     // 2a. 更新 trailing stop (Python 蓝本 line 179: i >= 2 时取 bars[i-1] 闭合 bar 极值, 零前视)
-                    // T-65 (2026-09-15): 补上**三段式保本**分支 —— 此前只移植了 else 分支
-                    // (纯 trailing), 使 Rust 孪生完全缺失 be_threshold/be_buffer 保本锁,
-                    // 而 Python presets.BREAKOUT_V20 默认启用 (0.015 / 0.002)。
-                    // 这是滚动组合层收益差的根因: Rust 少一道浮盈保护, 交易以更深回撤出局。
-                    // 语义与 Python 逐行对齐: be_threshold>0 时, 浮盈未达标则**完全不更新**
-                    // 止损 (trailing 亦不启动); 达标后止损抬到 入场价±be_buffer, 与 trailing 取更优者。
                     if self.config.trailing_sl > 0.0 && i >= 2 {
-                        // 极值锚点更新 (零前视: 取已闭合的上一根 bar 的 H/L)
                         if pos == 1 {
                             if bars[i - 1].high > peak_price {
                                 peak_price = bars[i - 1].high;
@@ -242,7 +336,6 @@ impl RustSLTPEngine {
                         } else if bars[i - 1].low < peak_price {
                             peak_price = bars[i - 1].low;
                         }
-                        // 保本/跟踪档位 —— 与实盘 evaluate_exit 共享同一实现 (ratchet_stop)
                         let (new_stop, _is_be) =
                             ratchet_stop(&self.config, pos, entry_price, peak_price, stop_price);
                         stop_price = new_stop;
@@ -267,7 +360,7 @@ impl RustSLTPEngine {
                             } else {
                                 "fixed_sl"
                             };
-                            self.record_trade(
+                            self.record_detailed_trade(
                                 &mut trades,
                                 &bars[0].symbol,
                                 pos,
@@ -281,6 +374,9 @@ impl RustSLTPEngine {
                                 bars_held,
                                 self.config.fee_taker,
                                 current_funding,
+                                current_mae,
+                                current_mfe,
+                                initial_stop,
                             );
                             pos = 0;
                             bars_held = 0;
@@ -296,7 +392,7 @@ impl RustSLTPEngine {
                             } else {
                                 "fixed_sl"
                             };
-                            self.record_trade(
+                            self.record_detailed_trade(
                                 &mut trades,
                                 &bars[0].symbol,
                                 pos,
@@ -310,6 +406,9 @@ impl RustSLTPEngine {
                                 bars_held,
                                 self.config.fee_taker,
                                 current_funding,
+                                current_mae,
+                                current_mfe,
+                                initial_stop,
                             );
                             pos = 0;
                             bars_held = 0;
@@ -322,7 +421,7 @@ impl RustSLTPEngine {
                         if pos == 1 && h >= tp_price {
                             let exit_p = (if o >= tp_price { o } else { tp_price })
                                 * (1.0 - self.config.slippage);
-                            self.record_trade(
+                            self.record_detailed_trade(
                                 &mut trades,
                                 &bars[0].symbol,
                                 pos,
@@ -336,6 +435,9 @@ impl RustSLTPEngine {
                                 bars_held,
                                 self.config.fee_maker,
                                 current_funding,
+                                current_mae,
+                                current_mfe,
+                                initial_stop,
                             );
                             pos = 0;
                             bars_held = 0;
@@ -343,7 +445,7 @@ impl RustSLTPEngine {
                         } else if pos == -1 && l <= tp_price {
                             let exit_p = (if o <= tp_price { o } else { tp_price })
                                 * (1.0 + self.config.slippage);
-                            self.record_trade(
+                            self.record_detailed_trade(
                                 &mut trades,
                                 &bars[0].symbol,
                                 pos,
@@ -357,6 +459,9 @@ impl RustSLTPEngine {
                                 bars_held,
                                 self.config.fee_maker,
                                 current_funding,
+                                current_mae,
+                                current_mfe,
+                                initial_stop,
                             );
                             pos = 0;
                             bars_held = 0;
@@ -374,7 +479,7 @@ impl RustSLTPEngine {
                         } else {
                             o * (1.0 + self.config.slippage)
                         };
-                        self.record_trade(
+                        self.record_detailed_trade(
                             &mut trades,
                             &bars[0].symbol,
                             pos,
@@ -388,6 +493,9 @@ impl RustSLTPEngine {
                             bars_held,
                             self.config.fee_taker,
                             current_funding,
+                            current_mae,
+                            current_mfe,
+                            initial_stop,
                         );
                         pos = 0;
                         bars_held = 0;
@@ -423,6 +531,8 @@ impl RustSLTPEngine {
                 };
                 bars_held = 0;
                 current_funding = 0.0;
+                current_mae = 0.0;
+                current_mfe = 0.0;
 
                 // 止损价初始化 (优先取动态结构止损, 但受 fixed_sl 硬截断约束, 取更紧者对齐实盘)
                 stop_price = if let Some(Some(sl)) = sl_prices.get(sig_bar) {
@@ -457,7 +567,7 @@ impl RustSLTPEngine {
                         } else {
                             stop_price * (1.0 - stop_slip)
                         };
-                        self.record_trade(
+                        self.record_detailed_trade(
                             &mut trades,
                             &bars[0].symbol,
                             pos,
@@ -471,6 +581,9 @@ impl RustSLTPEngine {
                             0,
                             self.config.fee_taker,
                             current_funding,
+                            0.0,
+                            0.0,
+                            initial_stop,
                         );
                         pos = 0;
                         bars_held = 0;
@@ -481,7 +594,7 @@ impl RustSLTPEngine {
                         } else {
                             stop_price * (1.0 + stop_slip)
                         };
-                        self.record_trade(
+                        self.record_detailed_trade(
                             &mut trades,
                             &bars[0].symbol,
                             pos,
@@ -495,6 +608,9 @@ impl RustSLTPEngine {
                             0,
                             self.config.fee_taker,
                             current_funding,
+                            0.0,
+                            0.0,
+                            initial_stop,
                         );
                         pos = 0;
                         bars_held = 0;
@@ -506,7 +622,7 @@ impl RustSLTPEngine {
                     if pos == 1 && h >= tp_price {
                         let exit_p = (if o >= tp_price { o } else { tp_price })
                             * (1.0 - self.config.slippage);
-                        self.record_trade(
+                        self.record_detailed_trade(
                             &mut trades,
                             &bars[0].symbol,
                             pos,
@@ -520,13 +636,16 @@ impl RustSLTPEngine {
                             0,
                             self.config.fee_maker,
                             current_funding,
+                            0.0,
+                            0.0,
+                            initial_stop,
                         );
                         pos = 0;
                         bars_held = 0;
                     } else if pos == -1 && l <= tp_price {
                         let exit_p = (if o <= tp_price { o } else { tp_price })
                             * (1.0 + self.config.slippage);
-                        self.record_trade(
+                        self.record_detailed_trade(
                             &mut trades,
                             &bars[0].symbol,
                             pos,
@@ -540,6 +659,9 @@ impl RustSLTPEngine {
                             0,
                             self.config.fee_maker,
                             current_funding,
+                            0.0,
+                            0.0,
+                            initial_stop,
                         );
                         pos = 0;
                         bars_held = 0;
@@ -564,7 +686,7 @@ impl RustSLTPEngine {
             } else {
                 last_close * (1.0 + self.config.slippage)
             };
-            self.record_trade(
+            self.record_detailed_trade(
                 &mut trades,
                 &bars[0].symbol,
                 pos,
@@ -578,6 +700,9 @@ impl RustSLTPEngine {
                 bars_held,
                 self.config.fee_taker,
                 current_funding,
+                current_mae,
+                current_mfe,
+                initial_stop,
             );
         }
 
@@ -586,15 +711,19 @@ impl RustSLTPEngine {
             self.calculate_mark_to_market_equity(bars, &trades, &bar_pos, &bar_pos_size);
 
         // 计算全景统计指标
-        let stats = self.calculate_stats(&trades, &equity_curve);
-        (stats, trades, equity_curve)
+        let stats = self.calculate_detailed_stats(&trades, &equity_curve);
+        DetailedSimulationResult {
+            stats,
+            trades,
+            equity_curve,
+        }
     }
 
     /// 严格复刻 Python SLTPEngine line 471-520: 逐 bar 盯市资金曲线
     fn calculate_mark_to_market_equity(
         &self,
         bars: &[Bar],
-        trades: &[Trade],
+        trades: &[DetailedTrade],
         bar_pos: &[i32],
         bar_pos_size: &[f64],
     ) -> Vec<f64> {
@@ -616,19 +745,12 @@ impl RustSLTPEngine {
         let mut fee_at_bar = vec![0.0f64; n];
 
         for t in trades {
-            // 通过时间戳定位 entry_idx 和 exit_idx
-            let e = bars
-                .iter()
-                .position(|b| b.timestamp == t.entry_time)
-                .unwrap_or(0);
-            let x = bars
-                .iter()
-                .position(|b| b.timestamp == t.exit_time)
-                .unwrap_or(n - 1);
+            let e = t.entry_idx;
+            let x = t.exit_idx;
             let sz = self.config.pos_size * self.config.leverage;
             let d = t.direction as f64;
 
-            let exit_fee = if t.exit_reason.starts_with("take_profit") {
+            let exit_fee = if t.exit_type.starts_with("take_profit") {
                 self.config.fee_maker
             } else {
                 self.config.fee_taker
@@ -682,13 +804,13 @@ impl RustSLTPEngine {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn record_trade(
+    fn record_detailed_trade(
         &self,
-        trades: &mut Vec<Trade>,
+        trades: &mut Vec<DetailedTrade>,
         symbol: &str,
         pos: i32,
-        _entry_idx: usize,
-        _exit_idx: usize,
+        entry_idx: usize,
+        exit_idx: usize,
         entry_time: DateTime<Utc>,
         exit_time: DateTime<Utc>,
         entry_price: f64,
@@ -697,29 +819,227 @@ impl RustSLTPEngine {
         bars_held: usize,
         exit_fee: f64,
         funding_paid: f64,
+        mae: f64,
+        mfe: f64,
+        initial_stop: f64,
     ) {
-        let gross_pnl = if pos == 1 {
-            (exit_price - entry_price) / entry_price
+        let gross_pnl = if entry_price > 0.0 {
+            if pos == 1 {
+                (exit_price - entry_price) / entry_price
+            } else {
+                (entry_price - exit_price) / entry_price
+            }
         } else {
-            (entry_price - exit_price) / entry_price
+            0.0
         };
 
         let total_fee = self.config.fee_taker + exit_fee;
         let net_pnl = gross_pnl - total_fee - funding_paid;
+        let cap_return = net_pnl * self.config.pos_size * self.config.leverage;
 
-        trades.push(Trade {
+        trades.push(DetailedTrade {
             symbol: symbol.to_string(),
+            entry_idx,
+            exit_idx,
             direction: pos,
+            pos,
             entry_time,
             exit_time,
             entry_price,
             exit_price,
-            gross_pnl_pct: gross_pnl,
-            net_pnl_pct: net_pnl,
+            exit_type: exit_reason.to_string(),
             exit_reason: exit_reason.to_string(),
-            bars_held,
+            gross_return: gross_pnl,
+            fee_total: total_fee,
             fee_paid: total_fee,
+            funding_paid: if funding_paid.is_finite() {
+                (funding_paid * 1e6).round() / 1e6
+            } else {
+                0.0
+            },
+            net_return: net_pnl,
+            capital_return: cap_return,
+            return_val: cap_return,
+            pos_size: self.config.pos_size,
+            leverage: self.config.leverage,
+            bars_held,
+            mae: if mae.is_finite() {
+                (mae * 1e6).round() / 1e6
+            } else {
+                0.0
+            },
+            mfe: if mfe.is_finite() {
+                (mfe * 1e6).round() / 1e6
+            } else {
+                0.0
+            },
+            initial_stop,
+            pnl_pct: net_pnl,
         });
+    }
+
+    fn calculate_detailed_stats(
+        &self,
+        trades: &[DetailedTrade],
+        equity_curve: &[f64],
+    ) -> HashMap<String, serde_json::Value> {
+        Self::calculate_detailed_stats_for_config(&self.config, trades, equity_curve)
+    }
+
+    pub fn calculate_detailed_stats_for_config(
+        config: &EngineConfig,
+        trades: &[DetailedTrade],
+        equity_curve: &[f64],
+    ) -> HashMap<String, serde_json::Value> {
+        let mut stats = HashMap::new();
+        let n_bars = equity_curve.len();
+        let total_trades = trades.len();
+
+        let final_eq = equity_curve.last().copied().unwrap_or(1.0);
+        let total_ret = final_eq - 1.0;
+        let total_return_pct = total_ret * 100.0;
+
+        let ann_ret = if n_bars > 0 && total_ret > -1.0 {
+            (1.0 + total_ret).powf(config.bars_per_year / n_bars as f64) - 1.0
+        } else {
+            -1.0
+        };
+
+        // 计算最大回撤 (MDD)
+        let mut peak = 1.0f64;
+        let mut mdd = 0.0f64;
+        for &e in equity_curve {
+            if e > peak {
+                peak = e;
+            }
+            let dd = (e - peak) / peak;
+            if dd < mdd {
+                mdd = dd;
+            }
+        }
+
+        // WR and PF based on capital_return (对齐 Python 审计要求)
+        let cap_rets: Vec<f64> = trades.iter().map(|t| t.capital_return).collect();
+        let net_price_rets: Vec<f64> = trades.iter().map(|t| t.net_return).collect();
+        let wins: Vec<f64> = cap_rets.iter().copied().filter(|&r| r > 0.0).collect();
+        let losses: Vec<f64> = cap_rets.iter().copied().filter(|&r| r <= 0.0).collect();
+
+        let wr = if total_trades > 0 {
+            (wins.len() as f64 / total_trades as f64) * 100.0
+        } else {
+            0.0
+        };
+
+        let total_win: f64 = wins.iter().sum();
+        let total_loss: f64 = losses.iter().sum::<f64>().abs();
+        let pf = if total_loss > 0.0 {
+            total_win / total_loss
+        } else if total_win > 0.0 {
+            99.0
+        } else {
+            0.0
+        };
+
+        let avg_win = if !wins.is_empty() {
+            (total_win / wins.len() as f64) * 100.0
+        } else {
+            0.0
+        };
+
+        let avg_loss = if !losses.is_empty() {
+            (total_loss / losses.len() as f64) * 100.0
+        } else {
+            0.0
+        };
+
+        let avg_hold = if total_trades > 0 {
+            trades.iter().map(|t| t.bars_held as f64).sum::<f64>() / total_trades as f64
+        } else {
+            0.0
+        };
+
+        let mut exit_types: HashMap<String, usize> = HashMap::new();
+        for t in trades {
+            *exit_types.entry(t.exit_type.clone()).or_insert(0) += 1;
+        }
+
+        let calmar = if mdd.abs() > 1e-9 {
+            let c = ann_ret / mdd.abs();
+            if c.is_finite() { c } else { 0.0 }
+        } else {
+            0.0
+        };
+
+        // Sharpe
+        let mut log_rets: Vec<f64> = Vec::with_capacity(n_bars.saturating_sub(1));
+        for i in 1..n_bars {
+            let prev = equity_curve[i - 1];
+            let cur = equity_curve[i];
+            if prev > 0.0 && cur > 0.0 {
+                log_rets.push((cur / prev).ln());
+            }
+        }
+        let vol = if log_rets.len() > 1 {
+            let mean = log_rets.iter().sum::<f64>() / log_rets.len() as f64;
+            let var = log_rets.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
+                / (log_rets.len() - 1) as f64; // ddof=1
+            let v = var.sqrt() * config.bars_per_year.sqrt();
+            if v.is_finite() { v } else { 0.0 }
+        } else {
+            0.0
+        };
+        let sharpe = if vol > 1e-9 {
+            let s = (ann_ret - 0.02) / vol;
+            if s.is_finite() { s } else { 0.0 }
+        } else {
+            0.0
+        };
+
+        let cap_exp = if !cap_rets.is_empty() {
+            let ce = (cap_rets.iter().sum::<f64>() / cap_rets.len() as f64) * 100.0;
+            if ce.is_finite() { ce } else { 0.0 }
+        } else {
+            0.0
+        };
+
+        let price_exp = if !net_price_rets.is_empty() {
+            let pe = (net_price_rets.iter().sum::<f64>() / net_price_rets.len() as f64) * 100.0;
+            if pe.is_finite() { pe } else { 0.0 }
+        } else {
+            0.0
+        };
+
+        let mut recon = 1.0f64;
+        for t in trades {
+            recon *= 1.0 + t.capital_return;
+        }
+        if !recon.is_finite() {
+            recon = 1.0;
+        }
+
+        let round_2 = |v: f64| if v.is_finite() { (v * 100.0).round() / 100.0 } else { 0.0 };
+        let round_1 = |v: f64| if v.is_finite() { (v * 10.0).round() / 10.0 } else { 0.0 };
+        let round_3 = |v: f64| if v.is_finite() { (v * 1000.0).round() / 1000.0 } else { 0.0 };
+        let round_6 = |v: f64| if v.is_finite() { (v * 1000000.0).round() / 1000000.0 } else { 0.0 };
+
+        stats.insert("AnnRet%".to_string(), serde_json::json!(round_2(ann_ret * 100.0)));
+        stats.insert("TotalRet%".to_string(), serde_json::json!(round_2(total_return_pct)));
+        stats.insert("MDD%".to_string(), serde_json::json!(round_2(mdd * 100.0)));
+        stats.insert("Calmar".to_string(), serde_json::json!(round_2(calmar)));
+        stats.insert("Sharpe".to_string(), serde_json::json!(round_3(sharpe)));
+        stats.insert("Trades".to_string(), serde_json::json!(total_trades));
+        stats.insert("WR%".to_string(), serde_json::json!(round_1(wr)));
+        stats.insert("PF".to_string(), serde_json::json!(round_2(pf)));
+        stats.insert("Capital_Expectancy%".to_string(), serde_json::json!(round_2(cap_exp)));
+        stats.insert("Price_Net_Expectancy%".to_string(), serde_json::json!(round_2(price_exp)));
+        stats.insert("AvgWin%".to_string(), serde_json::json!(round_2(avg_win)));
+        stats.insert("AvgLoss%".to_string(), serde_json::json!(round_2(avg_loss)));
+        stats.insert("AvgHold".to_string(), serde_json::json!(round_1(avg_hold)));
+        stats.insert("ExitTypes".to_string(), serde_json::json!(exit_types));
+        stats.insert("Vol%".to_string(), serde_json::json!(round_2(vol * 100.0)));
+        stats.insert("ledger_b_final".to_string(), serde_json::json!(round_6(recon)));
+
+        stats
     }
 
     fn calculate_stats(&self, trades: &[Trade], eq_curve: &[f64]) -> BacktestStats {
