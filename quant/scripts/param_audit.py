@@ -141,6 +141,23 @@ def _audit_rust_config():
     else:
         record("RUST_CFG_COUNT", True, f"常量数 {len(consts)} 与门禁登记一致")
 
+    # L2: 回测与实盘 15 字段 SHA256 签名统合审计
+    from backtest.presets import (
+        EXPECTED_REAL_PARAM_HASH,
+        REAL_PARAM_HASH,
+    )
+    rust_hash_match = re.search(r'pub const EXPECTED_PARAM_HASH\s*:\s*&str\s*=\s*"([^"]+)";', src)
+    if rust_hash_match:
+        rust_expected_hash = rust_hash_match.group(1).strip()
+        ok_rust_py_expected = (rust_expected_hash == EXPECTED_REAL_PARAM_HASH)
+        record("PARITY_RUST_EXPECTED_PARAM_HASH", ok_rust_py_expected,
+               f"Rust EXPECTED_PARAM_HASH ({rust_expected_hash}) == Python ({EXPECTED_REAL_PARAM_HASH})")
+        ok_real_calc = (REAL_PARAM_HASH == rust_expected_hash)
+        record("PARITY_REAL_PARAM_SHA256", ok_real_calc,
+               f"Python REAL_PARAM_HASH ({REAL_PARAM_HASH}) == Rust ({rust_expected_hash})")
+    else:
+        record("PARITY_RUST_EXPECTED_PARAM_HASH", False, "未在 config.rs 解析到 EXPECTED_PARAM_HASH")
+
 
 def run_audit() -> bool:
     print("=" * 78)

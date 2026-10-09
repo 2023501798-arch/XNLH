@@ -14,7 +14,12 @@ for p in [_PROJECT_DIR, _QUANT_DIR]:
         sys.path.insert(0, p)
 
 from quant.backtest.engine import SLTPEngine
-from quant.backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
+from quant.backtest.presets import (
+    BREAKOUT_V20,
+    BREAKOUT_V20_SIGNAL,
+    REAL_PARAM_HASH,
+    assert_real_params_hash,
+)
 from quant.trading.signal_builder import build_breakout_opening_signal
 from quant.trading.factor_base import FactorRegistry
 import quant.trading.factors
@@ -253,8 +258,10 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
     }
 
 if __name__ == '__main__':
+    assert_real_params_hash()
     print("\n" + "=" * 90)
     print("  【真机同源实测】在 Hyperliquid 真实历史 K 线数据库上跑 Plan C 滚动盲测")
+    print(f"  参数签名 (SHA256): {REAL_PARAM_HASH}")
     print("=" * 90)
     res = run_hl_twin_backtest()
     print(f"\n  初始资金:   ${res['initial_capital']:.2f}")

@@ -70,7 +70,7 @@
     3. 执行 `cargo fmt` 修复格式差异，实现 Q2 静态检查全通。
   - **属性**: 纯离线单测，不碰线上，零生产风险。
 
-- [ ] `T-OPS-44` **回测与实盘参数哈希签名算法统合 (L2)**: `open`
+- [x] `T-OPS-44` **回测与实盘参数哈希签名算法统合 (L2)**: `done` (branch `agy/T-OPS-44-unify-param-sha256-hash`)
   - **动因**: 实盘启动算 15 项参数 SHA256（`bd92ed9d`），回测算旧指纹（`build_param_hash`），两端算法脱节，回测无法自证参数一致。
   - **范围**:
     1. 在 Python 端实现与 Rust `config.rs::calculate_params_hash` 逐字节同源的 15 字段 SHA256；

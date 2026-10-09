@@ -14,6 +14,10 @@ _EXPORTS = {
     'BREAKOUT_V20': ('.presets', 'BREAKOUT_V20'),
     'BREAKOUT_V20_SIGNAL': ('.presets', 'BREAKOUT_V20_SIGNAL'),
     'PARAM_HASH': ('.presets', 'PARAM_HASH'),
+    'EXPECTED_REAL_PARAM_HASH': ('.presets', 'EXPECTED_REAL_PARAM_HASH'),
+    'REAL_PARAM_HASH': ('.presets', 'REAL_PARAM_HASH'),
+    'calculate_real_params_hash': ('.presets', 'calculate_real_params_hash'),
+    'assert_real_params_hash': ('.presets', 'assert_real_params_hash'),
 }
 
 

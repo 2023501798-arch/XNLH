@@ -75,3 +75,74 @@ def build_param_hash(engine=None, signal=None):
 
 
 PARAM_HASH = build_param_hash()
+
+# C-09 / L-02 跨端参数统合: 与 Rust 生产引擎 config.rs::EXPECTED_PARAM_HASH 逐位同源
+EXPECTED_REAL_PARAM_HASH = (
+    "bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85"
+)
+
+
+def calculate_real_params_hash(
+    leverage: float = 2.0,
+    weight_per_asset: float = 0.20,
+    max_positions: int = 5,
+    fixed_sl: float = 0.03,
+    be_threshold: float = 0.015,
+    be_buffer: float = 0.002,
+    trailing_sl: float = 0.015,
+    take_profit: float = 0.08,
+    max_hold_hours: int = 3,
+    enable_sweep: bool = False,
+    fee_taker: float = 0.000086,
+    max_drawdown_limit: float = 0.10,
+    daily_loss_limit: float = 0.05,
+    consecutive_loss_limit: int = 6,
+    cooldown_hours: int = 12,
+) -> str:
+    """与 Rust 生产引擎 bins/xnlh-real/src/config.rs::calculate_params_hash 逐字节同源的 15 字段 SHA256 签名。
+
+    L2 规范: 保证回测与实盘参数签名算法统合，可相互自证。
+    """
+    import hashlib
+
+    sweep_str = "true" if enable_sweep else "false"
+    s = (
+        f"lev={leverage:.2f};w={weight_per_asset:.2f};max_p={max_positions};"
+        f"sl={fixed_sl:.4f};be_th={be_threshold:.4f};be_buf={be_buffer:.4f};"
+        f"trail={trailing_sl:.4f};tp={take_profit:.4f};hold={max_hold_hours};"
+        f"sweep={sweep_str};fee={fee_taker:.6f};mdd={max_drawdown_limit:.2f};"
+        f"daily={daily_loss_limit:.2f};consec={consecutive_loss_limit};cooldown={cooldown_hours}"
+    )
+    return hashlib.sha256(s.encode("utf-8")).hexdigest()
+
+
+REAL_PARAM_HASH = calculate_real_params_hash(
+    leverage=BREAKOUT_V20["leverage"],
+    weight_per_asset=0.20,
+    max_positions=5,
+    fixed_sl=BREAKOUT_V20["fixed_sl"],
+    be_threshold=BREAKOUT_V20["be_threshold"],
+    be_buffer=BREAKOUT_V20["be_buffer"],
+    trailing_sl=BREAKOUT_V20["trailing_sl"],
+    take_profit=BREAKOUT_V20["take_profit"],
+    max_hold_hours=BREAKOUT_V20["max_hold"],
+    enable_sweep=BREAKOUT_V20_SIGNAL["enable_sweep"],
+    fee_taker=0.000086,
+    max_drawdown_limit=0.10,
+    daily_loss_limit=0.05,
+    consecutive_loss_limit=6,
+    cooldown_hours=12,
+)
+
+
+def assert_real_params_hash() -> None:
+    """L2 运行时断言: 回测与实盘 15 字段 SHA256 签名必须严格等于 EXPECTED_REAL_PARAM_HASH。"""
+    actual = REAL_PARAM_HASH
+    if actual != EXPECTED_REAL_PARAM_HASH:
+        raise ValueError(
+            f"回测参数签名漂移 (L2 fail-closed)!\n"
+            f"  期望: {EXPECTED_REAL_PARAM_HASH}\n"
+            f"  实际: {actual}\n"
+            f"  若为有意改动，请同步更新 Rust config.rs 与 presets.py 中的 EXPECTED_REAL_PARAM_HASH。"
+        )
+

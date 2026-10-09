@@ -69,3 +69,30 @@ def test_p4_public_api_from_package_root():
     eng = SLTPEngine(**BREAKOUT_V20)
     assert eng.fixed_sl == 0.03 and eng.take_profit == 0.08
 
+
+def test_p5_real_param_hash_parity():
+    """L2: 回测与实盘 15 字段 SHA256 签名统合 (防漂移与相互自证)。"""
+    from backtest.presets import (
+        EXPECTED_REAL_PARAM_HASH,
+        REAL_PARAM_HASH,
+        calculate_real_params_hash,
+        assert_real_params_hash,
+    )
+
+    # 1. 签名完全等于预期常量
+    assert REAL_PARAM_HASH == EXPECTED_REAL_PARAM_HASH
+    assert REAL_PARAM_HASH == "bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85"
+
+    # 2. 正常断言不抛异常
+    assert_real_params_hash()
+
+    # 3. 任何参数微调必须导致哈希敏感变化 (反向测试)
+    mutated = calculate_real_params_hash(fixed_sl=0.031)
+    assert mutated != REAL_PARAM_HASH
+    assert len(mutated) == 64
+
+    # 4. package 根导出兼容性
+    from backtest import REAL_PARAM_HASH as _rph, assert_real_params_hash as _arph  # noqa: F401
+    assert _rph == REAL_PARAM_HASH
+
+
