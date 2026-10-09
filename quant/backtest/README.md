@@ -39,6 +39,7 @@
 
 | 模块文件 | 核心职责与设计说明 |
 |:---|:---|
+| **`pipeline/`** | **四阶段模块化管道回测引擎**：解耦抽象 `Universe`（选池）/ `Gate`（门禁）/ `Signal`（信号）/ `Exit`（出场）四阶段标准算子，提供实验台账持久化（`ExperimentStore` 至 `experiments.db`）。 |
 | **`engine.py`** | `SLTPEngine` 核心仿真引擎：实现完整的持仓状态机、动态止损、跟踪止损、时间止损与账户收益曲线计算。 |
 | **`presets.py`** | 策略参数唯一事实源：固化各版本策略的冻结超参数字典（如 `BREAKOUT_V20`）与 `PARAM_HASH` 指纹校验。 |
 | **`portfolio_engine.py`** | 投资组合级回测器：模拟多资产在共享保证金池下的资金竞争、仓位配比与并发限制。 |
@@ -59,13 +60,18 @@
 ## 💻 四、标准操作命令
 
 ```bash
-# 1. 对指定标的执行标准回测
+# 1. 运行模块化管道标准回测与消融对照
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/run_modular_backtest.py"
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/run_modular_backtest.py --gate passthrough"
+wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/run_modular_backtest.py --universe random"
+
+# 2. 对指定标的执行单标的标准回测
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/backtest/backtest_cli.py --symbol SNDK"
 
-# 2. 执行实盘与回测同源对账
+# 3. 执行实盘与回测同源对账
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_trades.py --limit 15"
 
-# 3. 执行 Python 与 Rust 双引擎对账
+# 4. 执行 Python 与 Rust 双引擎对账
 wsl -d Ubuntu-24.04 --cd /mnt/d/XNLH bash -l -c "python quant/scripts/compare_rust_py.py"
 ```
 

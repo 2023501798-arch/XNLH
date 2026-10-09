@@ -60,7 +60,20 @@
 
 ---
 
-### 二、13 项验收标准专项补缺（离线与演练工单）
+- [x] `T-RES-08` **标准模块化流水线回测引擎建设 (Universe -> Gate -> Signal -> Exit)**: `done` (branch `agy/T-RES-08-modular-backtest-engine-foundation`)
+  - **动因**: 现有回测逻辑强耦合在单一 `SLTPEngine` 大循环，选池、门禁与开仓散落在外部脚本硬编码；缺乏乐高式自由插拔与对比实验能力；缺乏统一结构化实验持久化。
+  - **交付**: 
+    1. 构建四阶段解耦算子标准抽象与强类型契约 (`quant/backtest/pipeline/`)：
+       - `UniverseOperator`: MomentumV2 (生产同源) / RandomUniverse (科学对照) / StaticUniverse / AtrUniverse;
+       - `GateOperator`: BreadthGate (急坠拦截同源) / PassThroughGate (消融对照);
+       - `SignalOperator`: BreakoutSignal (突破 N=57, 引线实体过滤, 动态止损);
+       - `ExitOperator`: PlanCExit (1.5% BE + 1.5% Trailing + 3% 结构止损 + 8% TP + 3h 超时, Taker/Maker 分腿费率与劣价滑点放大);
+    2. 实现 `PipelineBacktestEngine` 调度执行器与等权/加权组合聚合，产出强类型 `BacktestResult`；
+    3. 实现 `ExperimentStore` 结构化持久化至 `data/experiments.db`，支持实验列表读取与双实验指标差分对比；
+    4. 交付生产级 CLI 工具 `quant/scripts/run_modular_backtest.py`；
+    5. 编写单元与物理同源测试 `test_modular_backtest_pipeline.py`：基线 Plan C 精确吻合官方指标 `+28.58% / 76 笔 / MDD -4.12% / 胜率 63.2%`；消融实验精确吻合 `+22.33% / 137 笔 / MDD -7.05%`；
+    6. 本地全量门禁 13/13 PASS。
+  - **属性**: 纯离线架构升级，零生产风险。
 
 - [x] `T-TEST-05` **核心风控规则反向变红单测与格式化补齐 (Q2 / Q3)**: `done` (branch `agy/T-TEST-05-safety-rule-negative-tests-and-fmt`)
   - **动因**: 5% 单日亏损熔断（`DAILY_LOSS_LIMIT`）、单标的 20% 仓位上限（`WEIGHT_PER_ASSET`）、3 小时超时强平（`MAX_HOLD_HOURS`）缺乏反向单测，改坏参数系统不报错；`cargo fmt --check` 存在超长断言换行差异。

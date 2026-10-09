@@ -1,0 +1,254 @@
+"""
+回测实验持久化台账 (Experiment Store)
+======================================
+将管道回测产出的 BacktestResult 结构化持久化至 experiments.db，
+提供实验版本化管理、收益曲线提取、交易回溯及多策略对比分析能力。
+"""
+import os
+import json
+import sqlite3
+from datetime import datetime, timezone
+from typing import Dict, List, Optional, Any
+
+import pandas as pd
+from quant.config.paths import get_db_path
+from quant.backtest.pipeline.types import BacktestResult, BacktestTrade
+
+
+class ExperimentStore:
+    """实验台账持久化服务"""
+
+    def __init__(self, db_path: Optional[str] = None):
+        self.db_path = db_path or get_db_path('experiments.db')
+        self._init_db()
+
+    def _init_db(self):
+        """初始化实验数据表"""
+        os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS experiments (
+                    id TEXT PRIMARY KEY,
+                    created_at TEXT NOT NULL,
+                    name TEXT NOT NULL,
+                    description TEXT,
+                    universe_op TEXT NOT NULL,
+                    gate_op TEXT NOT NULL,
+                    signal_op TEXT NOT NULL,
+                    exit_op TEXT NOT NULL,
+                    initial_capital REAL NOT NULL,
+                    final_equity REAL NOT NULL,
+                    total_ret_pct REAL NOT NULL,
+                    mdd_pct REAL NOT NULL,
+                    total_trades INTEGER NOT NULL,
+                    win_rate_pct REAL NOT NULL,
+                    profit_factor REAL NOT NULL,
+                    payoff_ratio REAL NOT NULL,
+                    avg_win_pct REAL NOT NULL,
+                    avg_loss_pct REAL NOT NULL,
+                    config_fingerprint TEXT,
+                    config_json TEXT
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS experiment_curves (
+                    experiment_id TEXT NOT NULL,
+                    ts TEXT NOT NULL,
+                    equity REAL NOT NULL,
+                    drawdown_pct REAL NOT NULL,
+                    PRIMARY KEY (experiment_id, ts)
+                )
+            """)
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS experiment_trades (
+                    experiment_id TEXT NOT NULL,
+                    trade_idx INTEGER NOT NULL,
+                    symbol TEXT NOT NULL,
+                    entry_time TEXT,
+                    exit_time TEXT,
+                    pos INTEGER NOT NULL,
+                    entry_price REAL NOT NULL,
+                    exit_price REAL NOT NULL,
+                    exit_type TEXT NOT NULL,
+                    bars_held INTEGER NOT NULL,
+                    pnl_pct REAL NOT NULL,
+                    capital_return REAL NOT NULL,
+                    mae REAL,
+                    mfe REAL,
+                    PRIMARY KEY (experiment_id, trade_idx)
+                )
+            """)
+            conn.commit()
+
+    def save(
+        self,
+        result: BacktestResult,
+        name: str,
+        description: str = "",
+    ) -> str:
+        """持久化回测实验并返回唯一实验编号"""
+        now_utc = datetime.now(timezone.utc)
+        exp_id = f"EXP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{int(now_utc.timestamp() * 1000) % 10000:04d}"
+
+        ops = result.operator_names
+        config_payload = {
+            'operators': ops,
+            'summary': {
+                'initial_capital': result.initial_capital,
+                'final_equity': result.final_equity,
+                'total_ret_pct': result.total_ret_pct,
+                'mdd_pct': result.mdd_pct,
+                'total_trades': result.total_trades,
+            }
+        }
+
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute("""
+                INSERT INTO experiments (
+                    id, created_at, name, description,
+                    universe_op, gate_op, signal_op, exit_op,
+                    initial_capital, final_equity, total_ret_pct, mdd_pct,
+                    total_trades, win_rate_pct, profit_factor, payoff_ratio,
+                    avg_win_pct, avg_loss_pct, config_fingerprint, config_json
+                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """, (
+                exp_id,
+                now_utc.isoformat(),
+                name,
+                description,
+                ops.get('universe', 'Unknown'),
+                ops.get('gate', 'Unknown'),
+                ops.get('signal', 'Unknown'),
+                ops.get('exit', 'Unknown'),
+                result.initial_capital,
+                result.final_equity,
+                result.total_ret_pct,
+                result.mdd_pct,
+                result.total_trades,
+                result.win_rate_pct,
+                result.profit_factor,
+                result.payoff_ratio,
+                result.avg_win_pct,
+                result.avg_loss_pct,
+                result.config_fingerprint,
+                json.dumps(config_payload, ensure_ascii=False),
+            ))
+
+            # 保存净值曲线
+            if not result.equity_curve.empty:
+                curve_rows = []
+                for _, row in result.equity_curve.iterrows():
+                    ts_val = str(row.get('timestamp', ''))
+                    eq_val = float(row.get('equity', 0.0))
+                    dd_val = float(row.get('drawdown_pct', 0.0))
+                    curve_rows.append((exp_id, ts_val, eq_val, dd_val))
+                conn.executemany("""
+                    INSERT OR REPLACE INTO experiment_curves (experiment_id, ts, equity, drawdown_pct)
+                    VALUES (?, ?, ?, ?)
+                """, curve_rows)
+
+            # 保存成交交易
+            if result.trades:
+                trade_rows = []
+                for idx, t in enumerate(result.trades):
+                    trade_rows.append((
+                        exp_id,
+                        idx,
+                        t.symbol,
+                        str(t.entry_time) if t.entry_time else None,
+                        str(t.exit_time) if t.exit_time else None,
+                        t.pos,
+                        t.entry_price,
+                        t.exit_price,
+                        t.exit_type,
+                        t.bars_held,
+                        t.pnl_pct,
+                        t.capital_return,
+                        t.mae,
+                        t.mfe,
+                    ))
+                conn.executemany("""
+                    INSERT OR REPLACE INTO experiment_trades (
+                        experiment_id, trade_idx, symbol, entry_time, exit_time,
+                        pos, entry_price, exit_price, exit_type, bars_held,
+                        pnl_pct, capital_return, mae, mfe
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                """, trade_rows)
+
+            conn.commit()
+
+        return exp_id
+
+    def list_experiments(self, limit: int = 50) -> List[Dict[str, Any]]:
+        """获取实验列表概览"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            rows = conn.execute("""
+                SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
+                       initial_capital, final_equity, total_ret_pct, mdd_pct,
+                       total_trades, win_rate_pct, profit_factor
+                FROM experiments
+                ORDER BY created_at DESC
+                LIMIT ?
+            """, (limit,)).fetchall()
+            return [dict(r) for r in rows]
+
+    def get(self, experiment_id: str) -> Optional[Dict[str, Any]]:
+        """获取单个实验完整详情"""
+        with sqlite3.connect(self.db_path) as conn:
+            conn.row_factory = sqlite3.Row
+            row = conn.execute("SELECT * FROM experiments WHERE id=?", (experiment_id,)).fetchone()
+            if not row:
+                return None
+            res = dict(row)
+
+            # 获取净值曲线
+            curve_rows = conn.execute(
+                "SELECT ts, equity, drawdown_pct FROM experiment_curves WHERE experiment_id=? ORDER BY ts",
+                (experiment_id,)
+            ).fetchall()
+            res['equity_curve'] = [dict(c) for c in curve_rows]
+
+            # 获取交易列表
+            trade_rows = conn.execute(
+                "SELECT * FROM experiment_trades WHERE experiment_id=? ORDER BY trade_idx",
+                (experiment_id,)
+            ).fetchall()
+            res['trades'] = [dict(t) for t in trade_rows]
+
+            return res
+
+    def compare(self, exp_id_1: str, exp_id_2: str) -> Dict[str, Any]:
+        """两组实验的指标差分对比"""
+        e1 = self.get(exp_id_1)
+        e2 = self.get(exp_id_2)
+        if not e1 or not e2:
+            raise ValueError(f"实验对比失败: {exp_id_1} 或 {exp_id_2} 不存在")
+
+        return {
+            'experiment_1': {
+                'id': e1['id'],
+                'name': e1['name'],
+                'ret': e1['total_ret_pct'],
+                'mdd': e1['mdd_pct'],
+                'trades': e1['total_trades'],
+                'win_rate': e1['win_rate_pct'],
+                'pf': e1['profit_factor'],
+            },
+            'experiment_2': {
+                'id': e2['id'],
+                'name': e2['name'],
+                'ret': e2['total_ret_pct'],
+                'mdd': e2['mdd_pct'],
+                'trades': e2['total_trades'],
+                'win_rate': e2['win_rate_pct'],
+                'pf': e2['profit_factor'],
+            },
+            'diff': {
+                'ret_diff': e2['total_ret_pct'] - e1['total_ret_pct'],
+                'mdd_diff': e2['mdd_pct'] - e1['mdd_pct'],
+                'trades_diff': e2['total_trades'] - e1['total_trades'],
+                'win_rate_diff': e2['win_rate_pct'] - e1['win_rate_pct'],
+                'pf_diff': e2['profit_factor'] - e1['profit_factor'],
+            }
+        }

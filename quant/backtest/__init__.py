@@ -18,6 +18,8 @@ _EXPORTS = {
     'REAL_PARAM_HASH': ('.presets', 'REAL_PARAM_HASH'),
     'calculate_real_params_hash': ('.presets', 'calculate_real_params_hash'),
     'assert_real_params_hash': ('.presets', 'assert_real_params_hash'),
+    'PipelineBacktestEngine': ('.pipeline', 'PipelineBacktestEngine'),
+    'ExperimentStore': ('.pipeline', 'ExperimentStore'),
 }
 
 
