@@ -77,6 +77,7 @@
 | 目录 / 文件 | 状态 | 职责与封存说明 |
 |---|---|---|
 | [`archive/legacy/run_real.py`](legacy/run_real.py) | **已退役实盘入口** | Python 旧实盘引擎入口，线上服务已由 Rust `xnlh-real` 完全替代。<br>受门禁 `code_check.py` (T-OPS-18) 强校验保护：必须保留归档副本以证明退役，同时全仓禁止 import，严禁复活。 |
+| [`archive/legacy/trading/`](legacy/trading/README.md) | **已退役交易模块** | 早期 Python 实盘时代的 12 个执行层、订单流与仓位管理代码（`T-OPS-28`）。线上实盘已彻底由纯 Rust 接管，打包封存保留。 |
 | [`archive/legacy_dca/`](legacy_dca/README.md) | **已停用独立子系统** | 早期针对 OKX 平台的合约定投系统（包含定投引擎、回测对比与简易看板，2026-08 停用）。 |
 | [`archive/legacy_options/`](legacy_options/README.md) & [`archive/legacy_options_rs/`](legacy_options_rs/) | **已封存研发原型** | 欧式期权量化子系统 Python 原型与 Rust 核心实现（因缺乏真实历史数据源未完成验收，封存归档）。 |
 

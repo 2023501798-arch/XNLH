@@ -105,7 +105,7 @@ def test_r05_manifest_is_cwd_independent_and_code_only(monkeypatch, tmp_path):
     importlib.reload(deploy)
     assert deploy.FILES == before
     paths = {p for p, _ in deploy.FILES}
-    assert {'quant/hl/broker.py', 'quant/backtest/presets.py', 'quant/trading/exit_rules.py'} <= paths
+    assert {'quant/hl/broker.py', 'quant/backtest/presets.py', 'quant/trading/signal_builder.py'} <= paths
     assert not any(p.endswith(('.db', '.env')) for p in paths)
     assert set(healthcheck.PARITY_FILES) == paths
     monkeypatch.setattr('sys.argv', ['deploy.py', '--full'])
