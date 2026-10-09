@@ -261,14 +261,31 @@ mod tests {
     #[test]
     fn test_tops39_us_daylight_saving_and_trading_hours() {
         // 2026 夏令时: 2026-03-08 开始，2026-11-01 结束
-        assert!(!is_us_daylight_saving(d(2026, 3, 7)), "夏令时前一天为冬令时");
-        assert!(is_us_daylight_saving(d(2026, 3, 8)), "3 月第二个周日进入夏令时");
+        assert!(
+            !is_us_daylight_saving(d(2026, 3, 7)),
+            "夏令时前一天为冬令时"
+        );
+        assert!(
+            is_us_daylight_saving(d(2026, 3, 8)),
+            "3 月第二个周日进入夏令时"
+        );
         assert!(is_us_daylight_saving(d(2026, 10, 8)), "10 月处于夏令时");
-        assert!(!is_us_daylight_saving(d(2026, 11, 1)), "11 月第一个周日切回冬令时");
+        assert!(
+            !is_us_daylight_saving(d(2026, 11, 1)),
+            "11 月第一个周日切回冬令时"
+        );
         assert!(!is_us_daylight_saving(d(2026, 12, 15)), "12 月处于冬令时");
 
         // 时段区间
-        assert_eq!(us_trading_hours_utc(d(2026, 10, 8)), 13..20, "夏令时盘中 UTC 13..20");
-        assert_eq!(us_trading_hours_utc(d(2026, 11, 10)), 14..21, "冬令时盘中 UTC 14..21");
+        assert_eq!(
+            us_trading_hours_utc(d(2026, 10, 8)),
+            13..20,
+            "夏令时盘中 UTC 13..20"
+        );
+        assert_eq!(
+            us_trading_hours_utc(d(2026, 11, 10)),
+            14..21,
+            "冬令时盘中 UTC 14..21"
+        );
     }
 }

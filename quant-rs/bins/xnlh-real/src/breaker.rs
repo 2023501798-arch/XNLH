@@ -1388,4 +1388,59 @@ mod tests {
         assert_eq!(val, "1");
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    #[test]
+    fn test_daily_loss_limit_reverse_and_boundary() {
+        let conn = mkconn();
+        let now = Utc::now();
+        let today = now.format("%Y-%m-%d").to_string();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+            params![today],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state (key, value) VALUES ('day_start_equity', '100.0')",
+            [],
+        )
+        .unwrap();
+
+        // 1. 正常边界: 日损 4.9% (< 5.0% DAILY_LOSS_LIMIT), 必须正常放行 (Ok(true)) 且保持 Normal 状态
+        let mut m = BreakerMonitor::load_or_init(&conn, 95.1, true, None).unwrap();
+        assert_eq!(m.state, BreakerState::Normal);
+        let allow = m.check_and_update(&conn, 95.1, now, true).unwrap();
+        assert!(allow, "日损 4.9% 未达到 5% 限额，必须允许交易");
+        assert_eq!(m.state, BreakerState::Normal, "状态必须维持 Normal");
+
+        // 2. 恰好触碰 5.0% 边界: (100.0 - 95.0) / 100.0 = 5.0% == 5.0%, 必须触发熔断 (Ok(false))
+        let mut m2 = BreakerMonitor::load_or_init(&conn, 95.0, true, None).unwrap();
+        let allow2 = m2.check_and_update(&conn, 95.0, now, true).unwrap();
+        assert!(!allow2, "日损恰好 5.0% 必须拦截交易");
+        match &m2.state {
+            BreakerState::Tripped { reason, .. } => {
+                assert!(
+                    reason.contains("Daily loss limit exceeded"),
+                    "熔断原因必须包含 Daily loss limit exceeded: {}",
+                    reason
+                );
+            }
+            _ => panic!("日损 5.0% 状态必须为 Tripped"),
+        }
+
+        // 3. 超出边界: 日损 5.1% (94.9), 必须明确拦截并落库 kill_switch_stopped = 1
+        let mut m3 = BreakerMonitor::load_or_init(&conn, 94.9, true, None).unwrap();
+        let allow3 = m3.check_and_update(&conn, 94.9, now, true).unwrap();
+        assert!(!allow3, "日损 5.1% 必须拦截交易");
+        let stopped: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key = 'kill_switch_stopped'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            stopped, "1",
+            "日损触发后 kill_switch_stopped 必须持久化为 1"
+        );
+    }
 }

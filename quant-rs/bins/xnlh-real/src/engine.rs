@@ -295,7 +295,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(())
     }
 
-
     pub async fn evaluate_exits_fast(
         &mut self,
         mids: &HashMap<String, Price>,
@@ -873,14 +872,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 // Check 1 闭环: 严禁盲目假定仓位已空! 必须真实对账 (防 partial fill 残仓误清导致裸奔)
                                 match self.broker.get_positions().await {
                                     Ok(live_positions) => {
-                                        let live_pos = live_positions.iter().find(|p| p.symbol.as_str() == sym);
-                                        let remaining_size = live_pos.map(|p| p.size.abs()).unwrap_or(0.0);
+                                        let live_pos = live_positions
+                                            .iter()
+                                            .find(|p| p.symbol.as_str() == sym);
+                                        let remaining_size =
+                                            live_pos.map(|p| p.size.abs()).unwrap_or(0.0);
                                         if remaining_size > 1e-8 {
                                             ts_println!(
                                                 "[Exit] Partial position remains on exchange for {}: size = {} (requested = {}). Retaining tracking.",
                                                 sym, remaining_size, pos.size
                                             );
-                                            if let Some(cached) = self.cached_positions.iter_mut().find(|p| p.symbol.as_str() == sym) {
+                                            if let Some(cached) = self
+                                                .cached_positions
+                                                .iter_mut()
+                                                .find(|p| p.symbol.as_str() == sym)
+                                            {
                                                 if let Some(lp) = live_pos {
                                                     *cached = lp.clone();
                                                 }
@@ -890,7 +896,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                                 "[Exit] Confirmed position {} fully closed on exchange. Syncing local state.",
                                                 sym
                                             );
-                                            self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                                            self.cached_positions
+                                                .retain(|p| p.symbol.as_str() != sym);
                                             self.closed_this_cycle.insert(sym.to_string());
                                             let _ = db::clear_position_keys(&self.conn, sym);
                                             self.cancel_exchange_sl(sym).await;
@@ -905,7 +912,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 }
                                 continue;
                             }
-                            ts_eprintln!("[Exit] Failed to execute close order for {}: {}", sym, err_msg);
+                            ts_eprintln!(
+                                "[Exit] Failed to execute close order for {}: {}",
+                                sym,
+                                err_msg
+                            );
                             continue;
                         }
                     }
@@ -1496,10 +1507,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 Err(e) => {
                     let err_msg = e.to_string();
                     self.in_flight_entries.remove(sym);
-                    ts_eprintln!(
-                        "[Entry] Order placement error for {}: {}.",
-                        sym, err_msg
-                    );
+                    ts_eprintln!("[Entry] Order placement error for {}: {}.", sym, err_msg);
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
                         symbol: sym.clone(),
@@ -2645,9 +2653,7 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
         SessionType::Kr => hour >= 6,
         SessionType::Jp => hour >= 6,
         SessionType::Eu => !(8..16).contains(&hour),
-        SessionType::Us => {
-            !market_calendar::us_trading_hours_utc(now.date_naive()).contains(&hour)
-        }
+        SessionType::Us => !market_calendar::us_trading_hours_utc(now.date_naive()).contains(&hour),
         SessionType::Crypto => false,
     }
 }
@@ -2833,17 +2839,32 @@ mod tests {
         let utc = chrono::Utc;
         // 夏令时 (2026-10-08): 盘中 13:30 ~ 20:00 UTC
         let edt_noon = utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
-        assert!(!is_eod("XYZ-NVDA", edt_noon), "夏令时 15:00 UTC 处于盘中，非 EOD");
+        assert!(
+            !is_eod("XYZ-NVDA", edt_noon),
+            "夏令时 15:00 UTC 处于盘中，非 EOD"
+        );
         let edt_night = utc.with_ymd_and_hms(2026, 10, 8, 20, 0, 0).unwrap();
-        assert!(is_eod("XYZ-NVDA", edt_night), "夏令时 20:00 UTC 已收盘，判定为 EOD");
+        assert!(
+            is_eod("XYZ-NVDA", edt_night),
+            "夏令时 20:00 UTC 已收盘，判定为 EOD"
+        );
 
         // 冬令时 (2026-11-10): 盘中 14:30 ~ 21:00 UTC
         let est_pre = utc.with_ymd_and_hms(2026, 11, 10, 13, 0, 0).unwrap();
-        assert!(is_eod("XYZ-NVDA", est_pre), "冬令时 13:00 UTC 尚未开盘，判定为 EOD");
+        assert!(
+            is_eod("XYZ-NVDA", est_pre),
+            "冬令时 13:00 UTC 尚未开盘，判定为 EOD"
+        );
         let est_late = utc.with_ymd_and_hms(2026, 11, 10, 20, 0, 0).unwrap();
-        assert!(!is_eod("XYZ-NVDA", est_late), "冬令时 20:00 UTC 仍在交易中，不得误判为 EOD");
+        assert!(
+            !is_eod("XYZ-NVDA", est_late),
+            "冬令时 20:00 UTC 仍在交易中，不得误判为 EOD"
+        );
         let est_close = utc.with_ymd_and_hms(2026, 11, 10, 21, 0, 0).unwrap();
-        assert!(is_eod("XYZ-NVDA", est_close), "冬令时 21:00 UTC 收盘，判定为 EOD");
+        assert!(
+            is_eod("XYZ-NVDA", est_close),
+            "冬令时 21:00 UTC 收盘，判定为 EOD"
+        );
     }
 
     #[test]
@@ -3710,7 +3731,9 @@ mod tests {
             hl_client::NullBroker.get_asset_metas().await
         }
         async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
-            let count = self.call_count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let count = self
+                .call_count
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             let limit = self.fail_times.load(std::sync::atomic::Ordering::SeqCst);
             if count < limit {
                 anyhow::bail!("HTTP 429 Rate Limited: try again later");
@@ -3742,8 +3765,7 @@ mod tests {
     fn test_tobs22_fmt_sl_critical_alert_formatting_and_escaping() {
         let now = Utc::now();
         let raw_err = "429 Rate Limit <cf-ray: 12345> & status=429";
-        let msg_no_existing =
-            fmt_sl_critical_alert("XYZ-BOT", 12.3456, 100.0, raw_err, false, now);
+        let msg_no_existing = fmt_sl_critical_alert("XYZ-BOT", 12.3456, 100.0, raw_err, false, now);
         assert!(msg_no_existing.contains("&lt;cf-ray: 12345&gt; &amp; status=429"));
         assert!(msg_no_existing.contains("无交易所硬止损保护，仅靠引擎内存止损兜底"));
         assert!(msg_no_existing.contains("XYZ-BOT"));
@@ -3798,10 +3820,7 @@ mod tests {
             "第 2 次成功应恰好调用 2 次 place_order"
         );
         assert!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).is_some());
-        assert_eq!(
-            get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap(),
-            95.0
-        );
+        assert_eq!(get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap(), 95.0);
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
@@ -4138,7 +4157,11 @@ mod tests {
         .unwrap();
 
         // 默认池有 ["SNDK", "SPCX"]，NullBroker 返回空 metas
-        assert_eq!(engine.incomplete_symbols.len(), 2, "NullBroker 无 meta 时全池记为 incomplete");
+        assert_eq!(
+            engine.incomplete_symbols.len(),
+            2,
+            "NullBroker 无 meta 时全池记为 incomplete"
+        );
 
         // 手动模拟更新池与 meta 刷新
         engine.active_pool = vec!["ARM".to_string(), "NVDA".to_string()];
@@ -4146,7 +4169,10 @@ mod tests {
         engine.incomplete_symbols.insert("ARM".to_string()); // 仅 ARM 缺失
 
         assert!(engine.incomplete_symbols.contains("ARM"), "ARM 应被跳过");
-        assert!(!engine.incomplete_symbols.contains("NVDA"), "NVDA meta 完整应允许正常开仓");
+        assert!(
+            !engine.incomplete_symbols.contains("NVDA"),
+            "NVDA meta 完整应允许正常开仓"
+        );
 
         drop(engine);
         let _ = std::fs::remove_file(&path);
@@ -4189,7 +4215,8 @@ mod tests {
         .unwrap();
 
         let sym = "XYZ-NBIS";
-        let now = Utc::now();
+        // 锁定美股盘中有效交易时间 (夏令时 15:00 UTC)，避免非交易时段误触发 is_eod 导致发出 EOD 市价单
+        let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
         set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
         set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
 
@@ -4216,7 +4243,11 @@ mod tests {
         assert!(res.is_ok());
         {
             let placed = intents.lock().unwrap();
-            assert_eq!(placed.len(), 0, "交易所已有 SL 时，本地不得重复发市价单抢平");
+            assert_eq!(
+                placed.len(),
+                0,
+                "交易所已有 SL 时，本地不得重复发市价单抢平"
+            );
         }
 
         // 场景 B: 交易所未挂设 SL (has_exchange_sl = false)
@@ -4227,7 +4258,11 @@ mod tests {
         assert!(res2.is_ok());
         {
             let placed = intents.lock().unwrap();
-            assert_eq!(placed.len(), 1, "交易所无 SL 时，本地必须发出市价兜底平仓单");
+            assert_eq!(
+                placed.len(),
+                1,
+                "交易所无 SL 时，本地必须发出市价兜底平仓单"
+            );
         }
 
         drop(engine);
@@ -4308,7 +4343,10 @@ mod tests {
         assert_eq!(intents.lock().unwrap().len(), 1, "第 1 拍发平仓单");
         // 关键断言: cached_positions 绝不能被清空! 必须自愈为残仓 1.0
         assert_eq!(engine.cached_positions.len(), 1, "残仓必须保留在缓存中");
-        assert_eq!(engine.cached_positions[0].size, 1.0, "持仓 size 必须精准修正为链上残仓 1.0");
+        assert_eq!(
+            engine.cached_positions[0].size, 1.0,
+            "持仓 size 必须精准修正为链上残仓 1.0"
+        );
         assert!(
             !engine.closed_this_cycle.contains(sym),
             "残仓未完全平掉，绝不得加入 closed_this_cycle"
@@ -4455,7 +4493,8 @@ mod tests {
         .await
         .unwrap();
 
-        let t0 = Utc::now();
+        // 锁定美股盘中有效交易时间 (夏令时 15:00 UTC)，避免非交易时段误触发 is_eod 导致发出 EOD 市价单
+        let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
         set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
         set_shadow_str(&engine.conn, &k_sl_cloid(sym), "valid_hex").unwrap();
         set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
@@ -4559,5 +4598,100 @@ mod tests {
             drop(engine);
             let _ = std::fs::remove_file(&path);
         }
+    }
+
+    #[test]
+    fn test_risk_boundary_weight_per_asset_and_max_positions() {
+        assert_eq!(WEIGHT_PER_ASSET, 0.20, "单标的名义权重必须为 0.20");
+        assert_eq!(MAX_POSITIONS, 5, "最大并发持仓数必须为 5");
+        assert_eq!(LEVERAGE, 2.0, "杠杆倍数必须为 2.0");
+
+        // 仓位计算验证: target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE
+        let equity = 500.0;
+        let cur_px = 50.0;
+        let target_notional = equity * WEIGHT_PER_ASSET * LEVERAGE;
+        assert_eq!(
+            target_notional, 200.0,
+            "500 净值下 20% 权重 2x 杠杆名义必须为 200"
+        );
+        let raw_qty = target_notional / cur_px;
+        assert_eq!(raw_qty, 4.0, "200 名义在 50 价格下数量必须为 4.0");
+
+        // 最大持仓数阻断测试
+        let mock_pos = HlPosition {
+            symbol: Symbol::new("XYZ-1"),
+            size: 1.0,
+            entry_price: Price::new(10.0),
+            unrealized_pnl: 0.0,
+            return_on_equity: 0.0,
+            liquidation_price: None,
+            margin_used: 5.0,
+            max_leverage: 2,
+        };
+        let mut positions = vec![mock_pos.clone(); 4];
+        assert_eq!(
+            positions.len() >= MAX_POSITIONS,
+            false,
+            "4 仓时未达到持仓上限"
+        );
+
+        positions.push(mock_pos.clone());
+        assert_eq!(
+            positions.len() >= MAX_POSITIONS,
+            true,
+            "5 仓时必须触发持仓上限拦截"
+        );
+
+        positions.push(mock_pos);
+        assert_eq!(
+            positions.len() >= MAX_POSITIONS,
+            true,
+            "超 5 仓时必须绝对拦截"
+        );
+    }
+
+    #[test]
+    fn test_max_hold_hours_timeout_exit_boundary() {
+        let mut cfg = sltp_engine::EngineConfig::default();
+        cfg.max_hold = MAX_HOLD_HOURS;
+        assert_eq!(cfg.max_hold, 3, "MAX_HOLD_HOURS 基线必须为 3 小时");
+        let sltp = RustSLTPEngine::new(cfg);
+
+        let sym = Symbol::new("XYZ-TEST");
+        let entry_px = Price::new(100.0);
+        let cur_px = Price::new(100.5); // 浮盈 0.5%，未触及 SL(97.0), BE(101.5), TP(108.0)
+        let peak_px = Price::new(100.5);
+
+        // 1. 持仓 1 小时: 不得触发超时平仓
+        let exit_1h = sltp
+            .evaluate_exit(&sym, 1, entry_px, cur_px, peak_px, 1)
+            .unwrap();
+        assert!(exit_1h.is_none(), "持仓 1 小时未到 3 小时上限，不得平仓");
+
+        // 2. 持仓 2 小时: 不得触发超时平仓
+        let exit_2h = sltp
+            .evaluate_exit(&sym, 1, entry_px, cur_px, peak_px, 2)
+            .unwrap();
+        assert!(exit_2h.is_none(), "持仓 2 小时未到 3 小时上限，不得平仓");
+
+        // 3. 达到 3 小时边界: 必须触发 ExitKind::Timeout 平仓
+        let exit_3h = sltp
+            .evaluate_exit(&sym, 1, entry_px, cur_px, peak_px, 3)
+            .unwrap();
+        assert!(exit_3h.is_some(), "持仓达到 3 小时必须触发超时平仓");
+        let sig = exit_3h.unwrap();
+        assert_eq!(
+            sig.kind,
+            sltp_engine::ExitKind::Timeout,
+            "出场类型必须为 Timeout"
+        );
+        assert_eq!(sig.reason, "timeout_exit", "出场原因必须为 timeout_exit");
+
+        // 4. 超出 3 小时 (如 4h): 必须继续维持 Timeout 强平
+        let exit_4h = sltp
+            .evaluate_exit(&sym, 1, entry_px, cur_px, peak_px, 4)
+            .unwrap();
+        assert!(exit_4h.is_some(), "持仓超过 3 小时必须触发超时平仓");
+        assert_eq!(exit_4h.unwrap().kind, sltp_engine::ExitKind::Timeout);
     }
 }

@@ -62,7 +62,7 @@
 
 ### 二、13 项验收标准专项补缺（离线与演练工单）
 
-- [ ] `T-TEST-05` **核心风控规则反向变红单测与格式化补齐 (Q2 / Q3)**: `open`
+- [x] `T-TEST-05` **核心风控规则反向变红单测与格式化补齐 (Q2 / Q3)**: `done` (branch `agy/T-TEST-05-safety-rule-negative-tests-and-fmt`)
   - **动因**: 5% 单日亏损熔断（`DAILY_LOSS_LIMIT`）、单标的 20% 仓位上限（`WEIGHT_PER_ASSET`）、3 小时超时强平（`MAX_HOLD_HOURS`）缺乏反向单测，改坏参数系统不报错；`cargo fmt --check` 存在超长断言换行差异。
   - **范围**:
     1. 在 `breaker.rs` 增加 `daily_loss >= 5%` 触发熔断断言；
