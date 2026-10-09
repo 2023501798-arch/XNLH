@@ -51,17 +51,14 @@ DB_ALPHA_REGISTRY = DATA_ROOT / 'alpha_registry.db'
 DB_BINANCE_METRICS = DATA_ROOT / 'binance_metrics.db'
 # DB_MARKET_DATA: duckdb 文件已删除, 不再使用
 
-# 日志目录
+# 日志目录 (纯路径常量声明, 严禁在模块顶层自动 mkdir 产生幽灵空目录)
 LOG_DIR = PROJECT_ROOT / 'logs'
-LOG_DIR.mkdir(parents=True, exist_ok=True)
 
 # 报告目录
 REPORT_DIR = PROJECT_ROOT / 'reports'
-REPORT_DIR.mkdir(parents=True, exist_ok=True)
 
 # 备份目录
 BACKUP_DIR = DATA_ROOT / 'backup'
-BACKUP_DIR.mkdir(parents=True, exist_ok=True)
 
 # ============================================================
 # 交易配置
