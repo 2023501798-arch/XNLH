@@ -23,6 +23,7 @@ related:
 | 文件 | 原路径 | 性质 |
 |:---|:---|:---|
 | `run_real.py` | `quant/run_real.py` | Python 实盘引擎入口 (1H 开盘突破, Mode B) |
+| `trading/` | `quant/trading/` | 早期 Python 实盘时代的 12 个执行层、订单流与仓位管理代码 (`T-OPS-28`) |
 
 ## 二、为什么退役
 
@@ -30,12 +31,11 @@ related:
 REST 1s 兜底、UTC 整点入场), 见 `archive/README.md` 的架构收敛记录
 (`DEC-20260917-01` / `DEC-20260917-02`)。
 
-`run_real.py` 是 Rust 化**之前**的 Python 引擎入口。实测它已完全脱离生产链路:
+`run_real.py` 及 `trading/` 内历史模块是 Rust 化**之前**的 Python 实盘产物。实测它们已完全脱离生产链路:
 
-- **import 引用 = 0** — 全仓 7 处命中全部是字符串 (部署清单 / 门禁断言 / 注释 / 测试文件名),
-  无任何 `import run_real` 或 `from quant.run_real import`;
-- **生产 crontab 无它**, systemd unit 数 = 0;
-- 服务器上的残留文件由部署清单 (`deploy.py`) 带上云, 不是调度目标。
+- **生产 crontab 无它们**, systemd unit 数 = 0;
+- **实盘核心由 Rust 纯二进制常驻执行**;
+- `trading/` 历史代码详见 [`trading/README.md`](trading/README.md)。
 
 ## 三、归档时同步处理的引用 (否则 deploy 报缺文件)
 
@@ -46,6 +46,7 @@ REST 1s 兜底、UTC 整点入场), 见 `archive/README.md` 的架构收敛记�
 | `quant/scripts/code_check.py:341` | 断言 `run_real.py` 不出现在 requirements 描述里 | 改为**双向断言** — 归档路径存在且原路径不存在 (**防复活**) |
 | `quant/tests/test_run_real_hl.py` | 引用原路径 | 改 import 归档路径 (保留回归覆盖, 不 skip) |
 | `quant/tests/test_pool_rotation_roundtrip.py` | 引用原路径 | 同上 |
+| `quant/trading/__init__.py` | 无挂载 | 透明挂载 `archive/legacy/trading` 兼容历史单测 |
 
 ## 四、防复活约束
 
@@ -55,6 +56,5 @@ REST 1s 兜底、UTC 整点入场), 见 `archive/README.md` 的架构收敛记�
 ## 五、关联
 
 - `T-OPS-18` — 本归档是该工单的第 ② 段 (第 ① 段 `hl/__init__.py` 拆分见 commit `d1cf362`)
-- `T-OPS-28` — `quant/trading/` 闭包外模块的退役判定 (另立, 依赖 `T-OPS-19` 正名, **未取得
-  用户确认前不动代码**)
+- `T-OPS-28` — `quant/trading/` 闭包外退役模块归档 (2026-10-09 结项，详见 [`trading/README.md`](trading/README.md))
 - `T-OPS-25` — 同批发现的官方基准符号归一化失效 (已修复, 0 笔 → 76 笔)

@@ -39,7 +39,6 @@
 | **`data/hyperliquid_1h.db`** | `data/alpha_os.db` | **是** (`-> alpha_os.db`) | 96 MB | 同 `alpha_os.db` (本地开发机软链同源) | 同 `alpha_os.db` | **裸名** | 本地同源只读 (云端曾为 223MB 独立库) |
 | **`data/trading_log.db`** | `data/trading_log.db` | 否 (实体) | 11 MB | `equity` (2.4万) · `position_snapshots` (5.1万) · `signals` (3220) · `trades` (20) · `pool_symbols` (5) · `shadow_state` (15) · `signal_context` (101) | 混合: 撮合带 ISO 8601 offset, 快照空格隔开 | **裸名** (`ARM`, `KIOXIA`, `NBIS`, `SNDK`) | `xnlh-real` (实盘撮合与风控) + 周二写池 |
 | **`quant/universe/universe.db`** | `quant/universe/universe.db` | 否 (实体) | 4.2 MB | `rolling_eval` (8763) · `asset_scores` (2520) · `context_features` (2475) · `symbols` (119) · `state_log` (342) · `daily_reports` (11) | 日频 `YYYY-MM-DD` / 状态表 ISO 8601 | **`XYZ-` 前缀** (`XYZ-AAPL`, `XYZ-ARM`, `XYZ-NVDA`) | `run_daily` (周二 12:15 UTC 轮换) |
-| **`quant/data/market_summary.db`** | `quant/data/market_summary.db` | 否 (实体) | 484 MB | `minute_summary` (40.4万) · `_minute_parts` (40.8万) · `_meta_ingested_files` (6752) | `ts_min` (Unix epoch 整秒) | **裸名** (`AAPL`, `AMD`, `DRAM`) | L2 盘口分片离线聚合脚本 |
 | **`data/bus-ts.db`** | `data/bus-ts.db` | 否 (实体) | 120 KB | `threads` · `agents` · `state_snapshots` | ISO 8601 UTC | N/A (消息总线状态) | 外部 Harness 协调总线 |
 | `quant/data/alpha_os.db` | `data/alpha_os.db` | **是** (`-> ../../data/alpha_os.db`) | 96 MB | 向后兼容软链 | - | - | - |
 | `quant/data/hyperliquid_1h.db`| `data/alpha_os.db` | **是** (`-> ../../data/hyperliquid_1h.db`) | 96 MB | 向后兼容软链 | - | - | - |
@@ -75,6 +74,7 @@
 ### 4. 历史退役 (勿复活)
 
 - `stock_perp.db` (币安股票永续, 冻结于 2026-08-20) — 随币安退役删除
+- `market_summary.db` (484MB L2 聚合库) 及 `market_data/`、`trades/` (1.5GB 旧切片) — 2026-10-09 清退删除 (`T-CLEAN-02`)
 - `signal_audit.db` / `universe_hl.db` — Python 时代产物, 已不存在
 - `strategy_config` 表 — 2026-09-21 删除 (写方仅退役引擎; 面板参数卡改接 `presets` 权威预设)
 

@@ -21,17 +21,15 @@
 | `alert.py` | Telegram 告警（Python 侧：选股/桥接/门禁周报）| run_daily 各步 |
 | `signal_builder.py` | 信号函数 **Python 蓝本**（与 Rust `signal-builder` 物理同源）| 面板重算 / 对账 / 研究 / `config/market_calendar` |
 | `factor_base.py` + `factors/` | 因子框架与注册表（面板展示与研究用）| 面板 `/api/*` |
-| `drawdown_monitor.py` / `health.py` | 面板健康检查（只读）| 面板 `/api/health` |
+| `health.py` | 面板健康检查（只读）| 面板 `/api/health` |
 | `models.py` | 订单/信号数据结构（工具链与测试共用）| `quant/hl` / 审计工具 |
+| `risk.py` / `engine.py` / `alpha_engine.py` | 参数交叉审计对象与集成验证蓝本 | `param_audit.py` / `verify_integration.py` |
 
-## 二、冻结镜像（保留作对照与单测目标，不驱动生产）
+## 二、历史退役归档（`T-OPS-28` 归档至 `archive/legacy/trading/`）
 
-`engine.py`（`TradingEngine` 主状态机）/ `risk.py` / `order_manager.py` / `alpha_engine.py` /
-`portfolio.py` / `portfolio_manager.py` / `bar_watch.py` / `monitor.py` / `snapshot.py` /
-`exit_rules.py` / `daily_report.py` / `event_log.py` / `exchange.py` /
-`shadow_exchange.py`（已废弃概念）。
+以下 12 个早期 Python 实盘时代的执行层、订单流与仓位监控模块已于 2026-10-09 完整归档至 [`archive/legacy/trading/`](../../archive/legacy/trading/README.md)，并通过 `quant/trading/__init__.py` 透明兼容挂载供历史单测寻址：
 
-其中 `param_audit.py` 等本地门禁仍会读 `engine/risk` 的常量做**参数交叉核对** —— 这是"基准"价值的来源，不要删。
+`exchange.py` / `shadow_exchange.py` / `order_manager.py` / `portfolio.py` / `portfolio_manager.py` / `drawdown_monitor.py` / `bar_watch.py` / `event_log.py` / `exit_rules.py` / `monitor.py` / `snapshot.py` / `daily_report.py`。
 
 ## 三、纪律
 

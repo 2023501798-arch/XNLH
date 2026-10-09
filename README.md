@@ -50,9 +50,9 @@ flowchart TB
 | 12 | 量化投研 | [`quant/research/README.md`](quant/research/README.md) | 离线因子研发与画像分析定位说明 |
 | 13 | 量化投研 | [`quant/research/REGISTRY.md`](quant/research/REGISTRY.md) | Alpha 因子候选与淘汰登记册 |
 | 14 | 选股引擎 | [`quant/universe/README.md`](quant/universe/README.md) | 选股池引擎：AssetScore v2 评分体系、双周轮换状态机与硬门禁 |
-| 15 | 交易核心 | [`quant/trading/README.md`](quant/trading/README.md) | 交易核心状态流转、出场规则（Plan C 保本损、跟踪止盈） |
+| 15 | 交易核心 | [`quant/trading/README.md`](quant/trading/README.md) | 在役选股/面板依赖、对账蓝本与退役模块归档挂载规范 |
 | 16 | 因子框架 | [`quant/trading/factors/README.md`](quant/trading/factors/README.md) | 插件化 Alpha 因子框架接口契约与开发规范 |
-| 17 | 数据存储 | [`quant/data/README.md`](quant/data/README.md) | 数据存储分层、清洗契约与多源行情更新机制 |
+| 17 | 数据存储 | [`quant/data/README.md`](quant/data/README.md) | 数据存储分层、清洗契约与根目录单一事实源拓扑 |
 | 18 | 回测系统 | [`quant/backtest/README.md`](quant/backtest/README.md) | SLTP 高保真回测引擎使用说明与预设冻结参数 |
 | 19 | 协议接入 | [`quant/hl/README.md`](quant/hl/README.md) | Hyperliquid L1 接入封装、只读客户端与 Agent Wallet 签名 |
 | 20 | 监控看板 | [`quant/dashboard/README.md`](quant/dashboard/README.md) | 作战监控看板运行规范（全局只读 `mode=ro`） |

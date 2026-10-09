@@ -1,10 +1,23 @@
 # Production Status
-
-## 费率口径基准
-- **HL xyz**: 代币股票单边 0.864 bps（交易所 userFills 账单 61 笔实测）；
-- **HL 加密永续**: 约 4.32 bps（推导，未实测）；
-- **MSTR 等加密相关标的**: 未核实；
-- **币安旧基线**: 以 `quant/backtest/presets.py` 为准。
+ 
++## 2026-10-09 架构瘦身、去杂归档与治理现状 (T-CLEAN-01 / T-CLEAN-02 / T-OPS-28)
++- **全仓环境瘦身与去杂闭环**:
++  1. **T-CLEAN-01 归档入口收拢与总索引立项**: 物理清除 356MB 外部分散旧备份（`backup/` 4 个 sqlite 快照、`data/archive/` 旧币安库等），确立 `archive/` 为全仓唯一法定归档入口；重构 `archive/README.md`，编制架构契约、重大决策、量化实证与退役代码四维总索引。
++  2. **T-CLEAN-02 根除幽灵空目录自动复活病根**: 拔除 `quant/config/settings.py` 顶层 `mkdir` 副作用调用，物理清除 `logs/`、`reports/`、`data/backup/` 幽灵空目录；物理清退 `quant/data/` 内部未跟踪的 8700 多个旧切片文件与 484MB 聚合库（释放近 2GB 本地空间）。
++  3. **T-OPS-28 历史退役交易模块无损归档**: 将早期 Python 实盘时代的 12 个历史执行层模块（`exchange.py`, `order_manager.py`, `portfolio.py` 等）通过 `git mv` 完整保留历史迁入 `archive/legacy/trading/`；通过 `quant/trading/__init__.py` 透明兼容挂载供历史单测寻址，解除假实盘认知冲突。
++- **当前系统健康度与门禁基线**:
++  - 日常快速门禁 `python quant/scripts/code_check.py` **9/13 PASS**（TESTS 59/59 通过，PARAM_AUDIT 52/52 吻合，DOCS_AUDIT 100% 同源）；
++  - 工作树纯净零污染，零幽灵空目录。
++- **线上实盘状态 (`xnlh-aliyun`) 锚点**:
++  - 二进制 SHA256: `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (commit `bbedbc3`);
++  - 运行状态: `xnlh-real.service` active / MainPID 2237520 / 0 持仓 / Breadth Gate ON / `peak_equity=805.651642`。
++- **下一个硬时点**: **2026-10-13 12:15 UTC** (周二选股换池 cron `15 12 * * 2`)。
+ 
+ ## 费率口径基准
+ - **HL xyz**: 代币股票单边 0.864 bps（交易所 userFills 账单 61 笔实测）；
+ - **HL 加密永续**: 约 4.32 bps（推导，未实测）；
+ - **MSTR 等加密相关标的**: 未核实；
+ - **币安旧基线**: 以 `quant/backtest/presets.py` 为准。
 
 ## 2026-10-02 部署（T-FIX-23 跨语言缺陷治理、资金费补齐与生产稳态验收）
 - **deployed**: 2026-10-01 19:52 UTC `deploy_rust_binary.py` + 19:53 UTC `deploy.py --no-restart-real` —— 部署前守卫：工作树干净 ✓ / **在途持仓 0** ✓。
