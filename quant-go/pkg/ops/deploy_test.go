@@ -1,8 +1,11 @@
 package ops
 
 import (
+	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -34,11 +37,25 @@ func TestCollectManifest(t *testing.T) {
 		t.Fatalf("CollectManifest 报错: %v", err)
 	}
 
-	// T-OPS-18 (2026-10-07): 71 → 70 — quant/run_real.py 已归档至
-	// archive/legacy/ 并从静态登记清单移除。该计数是"Python deploy.py 与 Go
-	// 清单 100% 同源"不变量的守门值, 改清单必须同步改这里, 否则 GO 门禁红。
-	if len(plan) != 70 {
-		t.Errorf("期望清单包含 70 个条目，实际得到 %d 个", len(plan))
+	// 文件数量不能证明同源：归档会改变 glob，漏文件与重复文件也可能相互抵消。
+	// 只加载 Python 模块中的 FILES；run_path 不调用 main，不连接服务器。
+	cmd := exec.Command("python3", "-c",
+		"import json,runpy,sys; print(json.dumps(runpy.run_path(sys.argv[1])['FILES']))",
+		filepath.Join(root, "quant", "scripts", "deploy.py"))
+	output, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("读取 Python 部署清单失败: %v (%s)", err, output)
+	}
+	var pythonPlan [][2]string
+	if err := json.Unmarshal(output, &pythonPlan); err != nil {
+		t.Fatalf("Python 部署清单 JSON 无效: %v", err)
+	}
+	goPlan := make([][2]string, 0, len(plan))
+	for _, it := range plan {
+		goPlan = append(goPlan, [2]string{it.LocalPath, it.RemoteDir})
+	}
+	if !reflect.DeepEqual(goPlan, pythonPlan) {
+		t.Errorf("Go/Python 部署路径及目标目录不一致:\nGo: %v\nPython: %v", goPlan, pythonPlan)
 	}
 
 	// T-OPS-18: 归档文件绝不回路部署清单 (防复活)

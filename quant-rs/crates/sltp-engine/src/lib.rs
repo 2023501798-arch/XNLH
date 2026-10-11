@@ -178,11 +178,21 @@ pub fn ratchet_stop(
 
 pub struct RustSLTPEngine {
     pub config: EngineConfig,
+    entry_permissions: Vec<bool>,
 }
 
 impl RustSLTPEngine {
     pub fn new(config: EngineConfig) -> Self {
-        Self { config }
+        Self {
+            config,
+            entry_permissions: Vec::new(),
+        }
+    }
+
+    /// Execution-bar permissions only restrict new entries; exits keep running.
+    pub fn with_entry_permissions(mut self, permissions: Vec<bool>) -> Self {
+        self.entry_permissions = permissions;
+        self
     }
 
     /// 资金费结算点判断: UTC 00:00, 08:00, 16:00
@@ -505,7 +515,12 @@ impl RustSLTPEngine {
             }
 
             // === Phase B: 开仓入场 ===
-            if pos == 0 && new_sig != 0 && !action_taken {
+            if pos == 0
+                && new_sig != 0
+                && !action_taken
+                && (self.entry_permissions.is_empty()
+                    || self.entry_permissions.get(i) == Some(&true))
+            {
                 // reentry_block: 阻断同向信号中段延续 (Python line 326: new_sig == signal.iloc[i-2])
                 if self.config.reentry_block && i >= 2 && new_sig == signals[i - 2] {
                     bar_pos[i] = pos;
@@ -965,7 +980,11 @@ impl RustSLTPEngine {
 
         let calmar = if mdd.abs() > 1e-9 {
             let c = ann_ret / mdd.abs();
-            if c.is_finite() { c } else { 0.0 }
+            if c.is_finite() {
+                c
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
@@ -984,27 +1003,43 @@ impl RustSLTPEngine {
             let var = log_rets.iter().map(|x| (x - mean).powi(2)).sum::<f64>()
                 / (log_rets.len() - 1) as f64; // ddof=1
             let v = var.sqrt() * config.bars_per_year.sqrt();
-            if v.is_finite() { v } else { 0.0 }
+            if v.is_finite() {
+                v
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
         let sharpe = if vol > 1e-9 {
             let s = (ann_ret - 0.02) / vol;
-            if s.is_finite() { s } else { 0.0 }
+            if s.is_finite() {
+                s
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
 
         let cap_exp = if !cap_rets.is_empty() {
             let ce = (cap_rets.iter().sum::<f64>() / cap_rets.len() as f64) * 100.0;
-            if ce.is_finite() { ce } else { 0.0 }
+            if ce.is_finite() {
+                ce
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
 
         let price_exp = if !net_price_rets.is_empty() {
             let pe = (net_price_rets.iter().sum::<f64>() / net_price_rets.len() as f64) * 100.0;
-            if pe.is_finite() { pe } else { 0.0 }
+            if pe.is_finite() {
+                pe
+            } else {
+                0.0
+            }
         } else {
             0.0
         };
@@ -1017,27 +1052,66 @@ impl RustSLTPEngine {
             recon = 1.0;
         }
 
-        let round_2 = |v: f64| if v.is_finite() { (v * 100.0).round() / 100.0 } else { 0.0 };
-        let round_1 = |v: f64| if v.is_finite() { (v * 10.0).round() / 10.0 } else { 0.0 };
-        let round_3 = |v: f64| if v.is_finite() { (v * 1000.0).round() / 1000.0 } else { 0.0 };
-        let round_6 = |v: f64| if v.is_finite() { (v * 1000000.0).round() / 1000000.0 } else { 0.0 };
+        let round_2 = |v: f64| {
+            if v.is_finite() {
+                (v * 100.0).round() / 100.0
+            } else {
+                0.0
+            }
+        };
+        let round_1 = |v: f64| {
+            if v.is_finite() {
+                (v * 10.0).round() / 10.0
+            } else {
+                0.0
+            }
+        };
+        let round_3 = |v: f64| {
+            if v.is_finite() {
+                (v * 1000.0).round() / 1000.0
+            } else {
+                0.0
+            }
+        };
+        let round_6 = |v: f64| {
+            if v.is_finite() {
+                (v * 1000000.0).round() / 1000000.0
+            } else {
+                0.0
+            }
+        };
 
-        stats.insert("AnnRet%".to_string(), serde_json::json!(round_2(ann_ret * 100.0)));
-        stats.insert("TotalRet%".to_string(), serde_json::json!(round_2(total_return_pct)));
+        stats.insert(
+            "AnnRet%".to_string(),
+            serde_json::json!(round_2(ann_ret * 100.0)),
+        );
+        stats.insert(
+            "TotalRet%".to_string(),
+            serde_json::json!(round_2(total_return_pct)),
+        );
         stats.insert("MDD%".to_string(), serde_json::json!(round_2(mdd * 100.0)));
         stats.insert("Calmar".to_string(), serde_json::json!(round_2(calmar)));
         stats.insert("Sharpe".to_string(), serde_json::json!(round_3(sharpe)));
         stats.insert("Trades".to_string(), serde_json::json!(total_trades));
         stats.insert("WR%".to_string(), serde_json::json!(round_1(wr)));
         stats.insert("PF".to_string(), serde_json::json!(round_2(pf)));
-        stats.insert("Capital_Expectancy%".to_string(), serde_json::json!(round_2(cap_exp)));
-        stats.insert("Price_Net_Expectancy%".to_string(), serde_json::json!(round_2(price_exp)));
+        stats.insert(
+            "Capital_Expectancy%".to_string(),
+            serde_json::json!(round_2(cap_exp)),
+        );
+        stats.insert(
+            "Price_Net_Expectancy%".to_string(),
+            serde_json::json!(round_2(price_exp)),
+        );
         stats.insert("AvgWin%".to_string(), serde_json::json!(round_2(avg_win)));
         stats.insert("AvgLoss%".to_string(), serde_json::json!(round_2(avg_loss)));
         stats.insert("AvgHold".to_string(), serde_json::json!(round_1(avg_hold)));
         stats.insert("ExitTypes".to_string(), serde_json::json!(exit_types));
         stats.insert("Vol%".to_string(), serde_json::json!(round_2(vol * 100.0)));
-        stats.insert("ledger_b_final".to_string(), serde_json::json!(round_6(recon)));
+        stats.insert(
+            "ledger_b_final".to_string(),
+            serde_json::json!(round_6(recon)),
+        );
 
         stats
     }

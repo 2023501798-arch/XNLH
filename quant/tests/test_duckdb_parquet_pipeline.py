@@ -173,7 +173,7 @@ from quant.backtest.pipeline.operators import (
 
 
 def test_pipeline_duckdb_baseline_parity(temp_parquet_dir):
-    """端到端验证: 将核心标的置入 DuckDB/Parquet 底座后，Pipeline 产出与官方基线 76笔/+28.58% 绝对物理对齐"""
+    """同一快照的 Parquet 回放与 T-BT-01 因果口径回归一致。"""
     db_ohlcv = resolve_valid_db_path("hyperliquid_1h.db")
     db_alpha = resolve_valid_db_path("alpha_os.db")
     if not (os.path.exists(db_ohlcv) and os.path.getsize(db_ohlcv) > 1024):
@@ -205,11 +205,11 @@ def test_pipeline_duckdb_baseline_parity(temp_parquet_dir):
     result = engine.run()
 
     # 3. 断言与官方基线指标 100% 同源对齐
-    assert result.total_trades == 76, f"预期 76 笔，实际 {result.total_trades}"
-    assert np.isclose(result.total_ret_pct, 28.58, atol=0.01), f"预期 +28.58%，实际 {result.total_ret_pct:.2f}%"
-    assert np.isclose(result.final_equity, 642.88, atol=0.02), f"预期 $642.88，实际 {result.final_equity:.2f}"
-    assert np.isclose(result.mdd_pct, -4.12, atol=0.01), f"预期 MDD -4.12%，实际 {result.mdd_pct:.2f}%"
-    assert np.isclose(result.win_rate_pct, 63.2, atol=0.1), f"预期胜率 63.2%，实际 {result.win_rate_pct:.1f}%"
+    assert result.total_trades == 96
+    assert np.isclose(result.total_ret_pct, 26.95039046132704, atol=1e-5)
+    assert np.isclose(result.final_equity, 634.7519523066352, atol=1e-5)
+    assert np.isclose(result.mdd_pct, -4.26, atol=0.01)
+    assert np.isclose(result.win_rate_pct, 57.3, atol=0.1)
 
 
 def test_exit_operator_rust_vs_python_parity():
@@ -264,7 +264,7 @@ def test_exit_operator_rust_vs_python_parity():
 
 
 def test_pipeline_rust_backend_baseline_parity(temp_parquet_dir):
-    """端到端验证: Rust (quant_rs) 后端运行 PipelineBacktestEngine 与官方基线 76笔/+28.58% 绝对物理对齐"""
+    """Rust 回放与同一快照的 Python 因果回放一致。"""
     try:
         import quant_rs
         if not hasattr(quant_rs, "run_sltp_simulation"):
@@ -303,11 +303,11 @@ def test_pipeline_rust_backend_baseline_parity(temp_parquet_dir):
     result = engine.run()
 
     # 3. 断言与基线指标严格 100% 物理对齐
-    assert result.total_trades == 76, f"预期 76 笔，实际 {result.total_trades}"
-    assert np.isclose(result.total_ret_pct, 28.58, atol=0.01), f"预期 +28.58%，实际 {result.total_ret_pct:.2f}%"
-    assert np.isclose(result.final_equity, 642.88, atol=0.02), f"预期 $642.88，实际 {result.final_equity:.2f}"
-    assert np.isclose(result.mdd_pct, -4.12, atol=0.01), f"预期 MDD -4.12%，实际 {result.mdd_pct:.2f}%"
-    assert np.isclose(result.win_rate_pct, 63.2, atol=0.1), f"预期胜率 63.2%，实际 {result.win_rate_pct:.1f}%"
+    assert result.total_trades == 96
+    assert np.isclose(result.total_ret_pct, 26.95039046132704, atol=1e-5)
+    assert np.isclose(result.final_equity, 634.7519523066352, atol=1e-5)
+    assert np.isclose(result.mdd_pct, -4.26, atol=0.01)
+    assert np.isclose(result.win_rate_pct, 57.3, atol=0.1)
 
 
 def test_exit_operator_rust_invalid_inputs_defenses():
@@ -371,10 +371,12 @@ def test_dual_resolution_exit_operator_and_microstructure_guards():
     }, index=timestamps)
 
     signals = pd.Series([0] * 10, index=timestamps)
-    signals.iloc[0] = 1 # 第 0 根 bar 产生做多信号
+    signals.iloc[:6] = 1  # 同向持仓信号连续；归零应真实触发 signal_exit。
 
     # 1. 正常运行 (无延迟，无容量限制)
     op_normal = DualResolutionExitOperator(
+        bar_hours=1 / 60,
+        max_hold=30,
         execution_lag_ms=0,
         max_participation_rate=0.5,
         capacity_policy="unlimited",
@@ -387,6 +389,7 @@ def test_dual_resolution_exit_operator_and_microstructure_guards():
 
     # 2. 盘口容量硬拦截 (设置订单量超过限制被直接拒单)
     op_reject = DualResolutionExitOperator(
+        bar_hours=1 / 60,
         execution_lag_ms=0,
         max_participation_rate=0.01, # 允许 50 * 0.01 = 0.5，而订单 100.0 超限
         capacity_policy="reject",
@@ -396,6 +399,7 @@ def test_dual_resolution_exit_operator_and_microstructure_guards():
 
     # 3. 超长物理时延导致信号无法成交
     op_delayed = DualResolutionExitOperator(
+        bar_hours=1 / 60,
         execution_lag_ms=3600000, # 延迟 1 小时，数据只有 10 分钟
         max_participation_rate=0.5,
         capacity_policy="unlimited",
@@ -547,7 +551,7 @@ def test_backtest_reporter_and_experiment_store_enhancements(tmp_path):
     reporter = BacktestReporter(result, experiment_id="EXP_TEST_M5", name="M5 Unit Test")
     console_report = reporter.generate_console_report()
     assert "核心绩效指标" in console_report
-    assert "官方基准穿透对照" in console_report
+    assert "历史定档参考" in console_report
     assert "分期推进与门禁状态" in console_report
     assert "核心标的盈亏分布" in console_report
     assert "出场类型与微观行为审计" in console_report
@@ -582,6 +586,7 @@ def test_backtest_reporter_and_experiment_store_enhancements(tmp_path):
     # 基线差分对比
     diff_report = store.compare_to_baseline(exp_id)
     assert diff_report['baseline']['ret'] == 28.58
+    assert diff_report['comparable'] is False
     assert np.isclose(diff_report['experiment']['ret'], 7.1, atol=0.01)
     assert np.isclose(diff_report['diff']['ret_diff'], 7.1 - 28.58, atol=0.01)
 

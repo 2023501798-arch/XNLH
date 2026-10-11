@@ -35,10 +35,14 @@ def _simulate_rust_or_python(
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], pd.Series]:
     """根据 backend 参数调度 Rust 极速编译内核或 Python 纯解释内核"""
     if backend.lower() == "rust" and HAS_QUANT_RS:
-        return _simulate_rust(params, df_window, signal_series, sl_prices)
+        stats, trades, equity = _simulate_rust(params, df_window, signal_series, sl_prices)
+        stats['Backend'] = 'rust'
+        return stats, trades, equity
     if backend.lower() == "rust" and not HAS_QUANT_RS:
         logger.warning("quant_rs 未安装或缺少 run_sltp_simulation，自动降级为 Python SLTPEngine 后端")
-    return _simulate_python(params, df_window, signal_series, sl_prices)
+    stats, trades, equity = _simulate_python(params, df_window, signal_series, sl_prices)
+    stats['Backend'] = 'python'
+    return stats, trades, equity
 
 
 def _simulate_python(
@@ -49,11 +53,16 @@ def _simulate_python(
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], pd.Series]:
     """Python 官方 SLTPEngine 回测执行路径"""
     engine = SLTPEngine(**params)
-    return engine.run(
+    stats, trades, equity = engine.run(
         df=df_window,
         signal=signal_series,
         sl_prices=sl_prices,
+        entry_allowed=df_window.get('entry_allowed'),
     )
+    for trade in trades:
+        trade['entry_time'] = pd.to_datetime(df_window.index[int(trade['entry_idx'])], utc=True)
+        trade['exit_time'] = pd.to_datetime(df_window.index[int(trade['exit_idx'])], utc=True)
+    return stats, trades, equity
 
 
 def _simulate_rust(
@@ -63,6 +72,8 @@ def _simulate_rust(
     sl_prices: Optional[pd.Series],
 ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], pd.Series]:
     """Rust quant_rs.run_sltp_simulation 极速编译撮合执行路径"""
+    if 'entry_allowed' in df_window and not getattr(quant_rs, 'supports_entry_permissions', lambda: False)():
+        raise RuntimeError('Rust 扩展不支持期内开仓门禁，请重新编译 quant_rs')
     n = len(df_window)
     if n < 2:
         empty_stats = {'TotalRet%': 0.0, 'Trades': 0}
@@ -108,6 +119,7 @@ def _simulate_rust(
     sl_list = sl_prices.reindex(df_window.index).fillna(0.0).astype(float).tolist() if sl_prices is not None else None
 
     config_json = json.dumps(params)
+    permissions = {'entry_allowed': df_window['entry_allowed'].astype(bool).tolist()} if 'entry_allowed' in df_window else {}
     raw_res = quant_rs.run_sltp_simulation(
         opens=opens,
         highs=highs,
@@ -119,6 +131,7 @@ def _simulate_rust(
         sl_prices=sl_list,
         config_json=config_json,
         symbol=sym,
+        **permissions,
     )
     res = json.loads(raw_res)
     stats = res.get('stats', {})
@@ -180,13 +193,15 @@ class PlanCExitOperator(BaseExitOperator):
         signal_series: pd.Series,
         sl_prices: Optional[pd.Series] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], pd.Series]:
-        return _simulate_rust_or_python(
+        result = _simulate_rust_or_python(
             params=self.params,
             df_window=df_window,
             signal_series=signal_series,
             sl_prices=sl_prices,
             backend=self.backend,
         )
+        self.last_backend = result[0]['Backend']
+        return result
 
 
 class GenericSLTPExitOperator(BaseExitOperator):
@@ -209,13 +224,15 @@ class GenericSLTPExitOperator(BaseExitOperator):
         signal_series: pd.Series,
         sl_prices: Optional[pd.Series] = None,
     ) -> Tuple[Dict[str, Any], List[Dict[str, Any]], pd.Series]:
-        return _simulate_rust_or_python(
+        result = _simulate_rust_or_python(
             params=self.params,
             df_window=df_window,
             signal_series=signal_series,
             sl_prices=sl_prices,
             backend=self.backend,
         )
+        self.last_backend = result[0]['Backend']
+        return result
 
 
 def simulate_dual_resolution_rust(
@@ -275,9 +292,12 @@ def simulate_dual_resolution_rust(
         raise ValueError(f"df_fine 缺失时间索引或 ts 列 (标的={sym})")
 
     sig_json = json.dumps(coarse_signals)
+    if 'entry_allowed' in df_fine and not getattr(quant_rs, 'supports_entry_permissions', lambda: False)():
+        raise RuntimeError('Rust 扩展不支持期内开仓门禁，请重新编译 quant_rs')
     cfg_json = json.dumps(engine_config) if engine_config else None
     guards_json = json.dumps(guards_config) if guards_config else None
 
+    permissions = {'entry_allowed': df_fine['entry_allowed'].astype(bool).tolist()} if 'entry_allowed' in df_fine else {}
     raw_json = quant_rs.run_dual_resolution_simulation_py(
         signals_json=sig_json,
         fine_opens=opens,
@@ -288,6 +308,7 @@ def simulate_dual_resolution_rust(
         fine_timestamps_ms=ts_ms,
         config_json=cfg_json,
         guards_json=guards_json,
+        **permissions,
     )
 
     parsed = json.loads(raw_json)
@@ -361,8 +382,14 @@ class DualResolutionExitOperator(BaseExitOperator):
         if self.backend == "rust" and HAS_DUAL_RES:
             signals_list = []
             sym = df_window['symbol'].iloc[0] if 'symbol' in df_window.columns and not df_window['symbol'].empty else "UNKNOWN"
-            for idx, sig_val in signal_series.items():
-                if sig_val in (1, -1):
+            # 行情索引是开盘时刻；完整 OHLC 信号在一个 bar 之后才可见。
+            interval_ms = int(float(self.engine_params.get('bar_hours', 1.0)) * 3600 * 1000)
+            if interval_ms <= 0:
+                raise ValueError('DualResolutionExitOperator bar_hours 必须为正')
+            for idx, sig_val in signal_series.reindex(df_window.index).fillna(0).items():
+                if sig_val not in (-1, 0, 1):
+                    raise ValueError(f'双分辨率信号方向非法: symbol={sym}, timestamp={idx}, signal={sig_val}')
+                if sig_val in (1, -1, 0):
                     row = df_window.loc[idx]
                     ts = idx
                     if isinstance(ts, pd.Timestamp):
@@ -387,28 +414,23 @@ class DualResolutionExitOperator(BaseExitOperator):
 
                     signals_list.append({
                         "symbol": str(sym),
-                        "timestamp_ms": ts_ms,
+                        "timestamp_ms": ts_ms + interval_ms,
                         "direction": int(sig_val),
                         "ref_price": close_px,
                         "sl_price": float(sl_val) if sl_val is not None else None,
                         "tp_price": None,
-                        "max_holding_sec": int(self.engine_params.get("max_hold", 3) * 3600),
+                        "max_holding_sec": int(self.engine_params.get("max_hold", 3) * interval_ms / 1000),
                         "order_qty": 100.0,
                     })
 
-            return simulate_dual_resolution_rust(
+            result = simulate_dual_resolution_rust(
                 coarse_signals=signals_list,
                 df_fine=df_window,
                 engine_config=self.engine_params,
                 guards_config=self.guards_config,
             )
+            self.last_backend = 'rust'
+            return result
 
-        # 降级回退
-        return _simulate_rust_or_python(
-            params=self.engine_params,
-            df_window=df_window,
-            signal_series=signal_series,
-            sl_prices=sl_prices,
-            backend="python",
-        )
+        raise RuntimeError(f'双分辨率撮合需要 Rust 双分辨率后端: requested={self.backend}, available={HAS_DUAL_RES}')
 

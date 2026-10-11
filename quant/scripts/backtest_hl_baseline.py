@@ -84,7 +84,7 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
     # 数据目录以 config.paths 单一事实源为准 (旧硬编码 quant/data/ 已随数据迁移失效,
     # 2026-09-21 修复; 与 compare_equity_curves / code_check 同款收口)
     from config.paths import get_db_path
-    conn_hl = sqlite3.connect(get_db_path('hyperliquid_1h.db'))
+    conn_hl = sqlite3.connect(f"file:{get_db_path('hyperliquid_1h.db')}?mode=ro", uri=True)
     
     # 2. 配置 SLTPEngine 参数 (Hyperliquid 真实参数)
     engine_params = copy.deepcopy(BREAKOUT_V20)
@@ -168,7 +168,6 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
                     'n_trades': stats['Trades'],
                     'ret': stats['TotalRet%']
                 })
-                all_trades_hl.extend(trades)
                 
         if not sym_results:
             all_periods_hl.append({
@@ -188,22 +187,24 @@ def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002,
             if all_idx is None:
                 all_idx = eq.index
             else:
-                all_idx = all_idx.intersection(eq.index)
+                all_idx = all_idx.union(eq.index)
                 
         if all_idx is None or len(all_idx) < 5:
             continue
             
         weight = 1.0 / 5.0  # Top 5 均分
-        portfolio_rets = pd.Series(0.0, index=all_idx)
+        all_idx = all_idx.sort_values()
+        portfolio_curve = pd.Series(1.0, index=all_idx)
         for eq in all_eq.values():
-            aligned = eq.reindex(all_idx).ffill()
-            portfolio_rets += weight * aligned.pct_change().fillna(0.0)
+            aligned = eq.reindex(all_idx).ffill().fillna(1.0)
+            portfolio_curve += weight * (aligned - 1.0)
             
-        week_eq = np.cumprod(1.0 + portfolio_rets.values)
+        week_eq = portfolio_curve.values
         week_ret = float(week_eq[-1] - 1.0)
         bar_level_equity = portfolio_equity * week_eq
         all_bar_equity.append(bar_level_equity)
         portfolio_equity *= (1.0 + week_ret)
+        all_trades_hl.extend(t for result in sym_results for t in result['trades'])
         
         all_periods_hl.append({
             'period': p['period'],

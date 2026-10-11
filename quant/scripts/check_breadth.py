@@ -107,7 +107,7 @@ CRYPTO_EXCLUSIONS = {
 
 
 def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,
-                 align_universe=True):
+                 align_universe=True, asof=None):
     """面包度序列 (美股/韩股同源口径 + 部署防护 + 低波过滤 + 纯股票雷达)。
 
     返回 (b, ref, n_elig, data_end):
@@ -115,9 +115,15 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
       ref   — 对齐到 b 索引的 7 天前参照;
       n_elig— 每日合格标的数 (上市满 30 交易日)。
     """
-    conn = sqlite3.connect(db_path)
+    conn = sqlite3.connect(f"file:{db_path}?mode=ro", uri=True)
     try:
-        data_end = conn.execute("SELECT max(ts) FROM ohlcv_1h").fetchone()[0]
+        cutoff = (pd.to_datetime(asof, utc=True) - pd.Timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S') if asof is not None else None
+        sample = conn.execute('SELECT ts FROM ohlcv_1h WHERE ts IS NOT NULL LIMIT 1').fetchone()
+        numeric_ts = bool(sample and isinstance(sample[0], (int, float)))
+        if cutoff is not None and numeric_ts:
+            cutoff = int(pd.to_datetime(cutoff, utc=True).timestamp() * 1000)
+        data_end = conn.execute("SELECT max(ts) FROM ohlcv_1h WHERE (? IS NULL OR ts <= ?)",
+                                (cutoff, cutoff)).fetchone()[0]
         # 同源归并 (2026-09-12): T-21 后 alpha_os 同一标的存在 XYZ-/清洁 双命名行,
         # 若按原始串各成一列, 双方覆盖互补 → 任意单日 cov≈50% 恒低于 0.80 地板。
         # 同时宇宙对齐当前可交易域 (HL HIP-2 股票): 币安时代冻结遗留标的有累计
@@ -139,10 +145,14 @@ def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclu
                 continue
             if exclude_crypto and (base in CRYPTO_EXCLUSIONS or sym in CRYPTO_EXCLUSIONS):
                 continue
-            rows = conn.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=?", (sym,)).fetchall()
+            rows = conn.execute("SELECT ts, close FROM ohlcv_1h WHERE symbol=? AND (? IS NULL OR ts <= ?) ORDER BY ts",
+                                (sym, cutoff, cutoff)).fetchall()
             if len(rows) < 200:
                 continue
-            s = pd.Series({pd.Timestamp(ts): c for ts, c in rows})
+            # 批量解析时间，避免每个回测截止点逐行构造 Timestamp。
+            s = pd.Series([close for _, close in rows],
+                          index=pd.to_datetime([ts for ts, _ in rows], unit='ms' if numeric_ts else None,
+                                               utc=True).tz_localize(None))
             # ts 秒级漂移对齐: 归整到小时整点, 同小时去重保留最后
             s.index = s.index.floor('h')
             s = s[~s.index.duplicated(keep='last')]

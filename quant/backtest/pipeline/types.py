@@ -149,6 +149,9 @@ class PeriodResult:
     cumulative_equity: float
     total_trades: int
     trades: List[BacktestTrade] = field(default_factory=list)
+    gate_history: List[Dict[str, Any]] = field(default_factory=list)
+    data_coverage: Dict[str, Any] = field(default_factory=dict)
+    asset_pnl: Dict[str, float] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -157,10 +160,15 @@ class PeriodResult:
             'gate': self.gate_decision.reason,
             'passed': self.gate_decision.passed,
             'assets': [a.symbol for a in self.selected_assets],
+            'asset_weights': {a.symbol: a.weight for a in self.selected_assets},
+            'gate_metadata': self.gate_decision.metadata,
             'period_ret_pct': self.period_ret * 100.0,
             'cumulative_equity': self.cumulative_equity,
             'total_trades': self.total_trades,
             'trades_count': len(self.trades),
+            'gate_history': self.gate_history,
+            'data_coverage': self.data_coverage,
+            'asset_pnl': self.asset_pnl,
         }
 
 
@@ -182,6 +190,8 @@ class BacktestResult:
     equity_curve: pd.DataFrame  # 列: timestamp, equity, drawdown_pct
     operator_names: Dict[str, str] = field(default_factory=dict)
     config_fingerprint: str = ""
+    run_config: Dict[str, Any] = field(default_factory=dict)
+    data_manifest: Dict[str, Any] = field(default_factory=dict)
 
     def summary(self) -> str:
         lines = [
@@ -227,6 +237,8 @@ class BacktestResult:
             'avg_loss_pct': self.avg_loss_pct,
             'operator_names': self.operator_names,
             'config_fingerprint': self.config_fingerprint,
+            'run_config': self.run_config,
+            'data_manifest': self.data_manifest,
             'periods': [p.to_dict() for p in self.periods],
             'trades': [t.to_dict() for t in self.trades],
         }

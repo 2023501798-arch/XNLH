@@ -24,12 +24,11 @@ from quant.config.paths import get_db_path, PROJECT_ROOT, QUANT_DIR
 
 def resolve_valid_db_path(db_name: str, given_path: Optional[str] = None) -> str:
     """解析有效数据库路径 (>1KB)，消除 pytest 临时目录隔离或空桩文件影响"""
-    if given_path and os.path.exists(given_path):
-        try:
-            if os.path.getsize(given_path) > 1024:
-                return given_path
-        except OSError:
-            pass
+    if given_path is not None:
+        path = os.path.abspath(os.fspath(given_path))
+        if not os.path.isfile(path):
+            raise FileNotFoundError(f"显式回测数据源不存在: {db_name}={path}")
+        return path
 
     try:
         p_cfg = get_db_path(db_name)
@@ -65,8 +64,10 @@ class BacktestContext:
     ):
         self.db_path_ohlcv = resolve_valid_db_path('hyperliquid_1h.db', db_path_ohlcv)
         self.db_path_alpha = resolve_valid_db_path('alpha_os.db', db_path_alpha)
-        self.db_path_universe = db_path_universe
-        self.catalog = catalog or DuckDBCatalog()
+        from quant.universe.config import _DB_PATH
+        self.db_path_universe = resolve_valid_db_path('universe.db', db_path_universe) if db_path_universe is not None else _DB_PATH
+        # 显式 SQLite 是数据选择，不允许被默认目录中的 Parquet 偷换。
+        self.catalog = catalog if catalog is not None else (DuckDBCatalog() if db_path_ohlcv is None else None)
         self.ohlcv_cache: Dict[str, pd.DataFrame] = {}
         self.eval_df: Optional[pd.DataFrame] = None
         self.breadth_cycles: Optional[List[dict]] = None
@@ -84,6 +85,7 @@ class BacktestContext:
         if self.catalog and self.catalog.has_parquet(symbol, freq=freq):
             df = self.catalog.query_ohlcv(symbol, freq=freq)
             if not df.empty:
+                self.extra.setdefault('ohlcv_sources', {})[cache_key] = self.catalog.get_parquet_path(symbol, freq)
                 self.ohlcv_cache[cache_key] = df
                 if freq == "1h":
                     self.ohlcv_cache[symbol] = df
@@ -108,8 +110,8 @@ class BacktestContext:
                     conn,
                     params=(symbol.replace('USDT', ''),),
                 )
-        except (sqlite3.OperationalError, sqlite3.DatabaseError):
-            df = pd.DataFrame()
+        except (sqlite3.OperationalError, sqlite3.DatabaseError) as exc:
+            raise ValueError(f"回测行情读取失败: source={self.db_path_ohlcv}, symbol={symbol}, table={table_name}: {exc}") from exc
         finally:
             conn.close()
 
@@ -117,11 +119,14 @@ class BacktestContext:
             return pd.DataFrame()
 
         # 毫秒时间戳与数值转换
-        df['ts'] = pd.to_datetime(df['ts'], utc=True).values.astype('int64') // 10**6
+        ts = df['ts']
+        unit = 'ms' if pd.api.types.is_numeric_dtype(ts) else None
+        df['ts'] = pd.to_datetime(ts, unit=unit, utc=True).astype('int64') // 10**6
         for col in ['open', 'high', 'low', 'close', 'volume']:
             df[col] = pd.to_numeric(df[col], errors='coerce').astype('float64')
 
         self.ohlcv_cache[cache_key] = df
+        self.extra.setdefault('ohlcv_sources', {})[cache_key] = self.db_path_ohlcv
         if freq == "1h":
             self.ohlcv_cache[symbol] = df
         return df

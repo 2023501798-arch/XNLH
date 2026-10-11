@@ -1,15 +1,12 @@
 #![allow(clippy::useless_conversion)]
 
-use chrono::DateTime;
+use chrono::{DateTime, TimeZone, Utc};
 use portfolio_engine::rolling::{parse_breadth_gate_windows, run_rolling_backtest_with_config};
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 use quant_core::Bar;
 use serde::Deserialize;
-use sltp_engine::{
-    run_dual_resolution_simulation, CoarseSignal, EngineConfig, FineBar,
-    MicrostructureGuardConfig, RustSLTPEngine,
-};
+use sltp_engine::{CoarseSignal, EngineConfig, FineBar, MicrostructureGuardConfig, RustSLTPEngine};
 use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::BufReader;
@@ -88,7 +85,7 @@ fn run_rolling_backtest(
 }
 
 #[pyfunction]
-#[pyo3(signature = (opens, highs, lows, closes, timestamps_ms, signals, volumes=None, sl_prices=None, config_json=None, symbol=None))]
+#[pyo3(signature = (opens, highs, lows, closes, timestamps_ms, signals, volumes=None, sl_prices=None, config_json=None, symbol=None, entry_allowed=None))]
 #[allow(clippy::too_many_arguments)]
 fn run_sltp_simulation(
     opens: Vec<f64>,
@@ -101,8 +98,17 @@ fn run_sltp_simulation(
     sl_prices: Option<Vec<f64>>,
     config_json: Option<&str>,
     symbol: Option<&str>,
+    entry_allowed: Option<Vec<bool>>,
 ) -> PyResult<String> {
     let n = opens.len();
+    if entry_allowed
+        .as_ref()
+        .is_some_and(|values| values.len() != n)
+    {
+        return Err(PyValueError::new_err(
+            "entry_allowed length must match execution bars",
+        ));
+    }
     if n != highs.len()
         || n != lows.len()
         || n != closes.len()
@@ -166,7 +172,15 @@ fn run_sltp_simulation(
         let l = lows[i];
         let c = closes[i];
 
-        if !o.is_finite() || o <= 0.0 || !h.is_finite() || h <= 0.0 || !l.is_finite() || l <= 0.0 || !c.is_finite() || c <= 0.0 {
+        if !o.is_finite()
+            || o <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !l.is_finite()
+            || l <= 0.0
+            || !c.is_finite()
+            || c <= 0.0
+        {
             return Err(PyValueError::new_err(format!(
                 "Invalid price (non-positive or non-finite) at index {} for symbol {}: open={}, high={}, low={}, close={}",
                 i, sym, o, h, l, c
@@ -202,7 +216,13 @@ fn run_sltp_simulation(
     let sl_opt: Vec<Option<f64>> = match sl_prices {
         Some(vec) => vec
             .into_iter()
-            .map(|v| if v.is_finite() && v > 0.0 { Some(v) } else { None })
+            .map(|v| {
+                if v.is_finite() && v > 0.0 {
+                    Some(v)
+                } else {
+                    None
+                }
+            })
             .collect(),
         None => vec![None; n],
     };
@@ -214,7 +234,8 @@ fn run_sltp_simulation(
         _ => EngineConfig::default(),
     };
 
-    let engine = RustSLTPEngine::new(config);
+    let engine =
+        RustSLTPEngine::new(config).with_entry_permissions(entry_allowed.unwrap_or_default());
     let result = engine.run_detailed(&bars, &signals, &sl_opt);
 
     serde_json::to_string(&result)
@@ -222,7 +243,7 @@ fn run_sltp_simulation(
 }
 
 #[pyfunction]
-#[pyo3(signature = (signals_json, fine_opens, fine_highs, fine_lows, fine_closes, fine_volumes, fine_timestamps_ms, config_json=None, guards_json=None))]
+#[pyo3(signature = (signals_json, fine_opens, fine_highs, fine_lows, fine_closes, fine_volumes, fine_timestamps_ms, config_json=None, guards_json=None, entry_allowed=None))]
 #[allow(clippy::too_many_arguments)]
 fn run_dual_resolution_simulation_py(
     signals_json: &str,
@@ -234,8 +255,17 @@ fn run_dual_resolution_simulation_py(
     fine_timestamps_ms: Vec<i64>,
     config_json: Option<&str>,
     guards_json: Option<&str>,
+    entry_allowed: Option<Vec<bool>>,
 ) -> PyResult<String> {
     let n = fine_opens.len();
+    if entry_allowed
+        .as_ref()
+        .is_some_and(|values| values.len() != n)
+    {
+        return Err(PyValueError::new_err(
+            "entry_allowed length must match fine execution bars",
+        ));
+    }
     if fine_highs.len() != n
         || fine_lows.len() != n
         || fine_closes.len() != n
@@ -253,15 +283,37 @@ fn run_dual_resolution_simulation_py(
     })?;
 
     for (s_idx, sig) in coarse_signals.iter().enumerate() {
+        if Utc
+            .timestamp_millis_opt(sig.timestamp_ms)
+            .single()
+            .is_none()
+        {
+            return Err(PyValueError::new_err(format!(
+                "Out-of-range signal UTC timestamp {} at signal index {}",
+                sig.timestamp_ms, s_idx
+            )));
+        }
+        if sig.max_holding_sec == 0 {
+            return Err(PyValueError::new_err(format!(
+                "max_holding_sec must be positive at signal index {}",
+                s_idx
+            )));
+        }
         if sig.timestamp_ms <= 0 {
             return Err(PyValueError::new_err(format!(
                 "Invalid non-positive signal timestamp {} at signal index {}",
                 sig.timestamp_ms, s_idx
             )));
         }
-        if sig.direction != 1 && sig.direction != -1 {
+        if s_idx > 0 && sig.timestamp_ms <= coarse_signals[s_idx - 1].timestamp_ms {
             return Err(PyValueError::new_err(format!(
-                "Invalid signal direction {} (must be 1 or -1) at signal index {}",
+                "Signals must have strictly increasing timestamps at signal index {}",
+                s_idx
+            )));
+        }
+        if !matches!(sig.direction, -1..=1) {
+            return Err(PyValueError::new_err(format!(
+                "Invalid signal direction {} (must be -1, 0 or 1) at signal index {}",
                 sig.direction, s_idx
             )));
         }
@@ -298,6 +350,12 @@ fn run_dual_resolution_simulation_py(
     let mut fine_bars = Vec::with_capacity(n);
     for i in 0..n {
         let ts_val = fine_timestamps_ms[i];
+        if Utc.timestamp_millis_opt(ts_val).single().is_none() {
+            return Err(PyValueError::new_err(format!(
+                "Out-of-range fine UTC timestamp {} at index {}",
+                ts_val, i
+            )));
+        }
         if ts_val <= 0 {
             return Err(PyValueError::new_err(format!(
                 "Invalid non-positive timestamp {} at index {}",
@@ -307,7 +365,9 @@ fn run_dual_resolution_simulation_py(
         if i > 0 && ts_val <= fine_timestamps_ms[i - 1] {
             return Err(PyValueError::new_err(format!(
                 "Non-monotonic fine timestamp anomaly at index {}: current={}, previous={}",
-                i, ts_val, fine_timestamps_ms[i - 1]
+                i,
+                ts_val,
+                fine_timestamps_ms[i - 1]
             )));
         }
 
@@ -317,7 +377,15 @@ fn run_dual_resolution_simulation_py(
         let c = fine_closes[i];
         let v = fine_volumes[i];
 
-        if !o.is_finite() || o <= 0.0 || !h.is_finite() || h <= 0.0 || !l.is_finite() || l <= 0.0 || !c.is_finite() || c <= 0.0 {
+        if !o.is_finite()
+            || o <= 0.0
+            || !h.is_finite()
+            || h <= 0.0
+            || !l.is_finite()
+            || l <= 0.0
+            || !c.is_finite()
+            || c <= 0.0
+        {
             return Err(PyValueError::new_err(format!(
                 "Non-positive or non-finite price at index {}: O={}, H={}, L={}, C={}",
                 i, o, h, l, c
@@ -349,12 +417,21 @@ fn run_dual_resolution_simulation_py(
 
     let guards: MicrostructureGuardConfig = match guards_json {
         Some(s) if !s.trim().is_empty() => serde_json::from_str(s).map_err(|e| {
-            PyValueError::new_err(format!("Invalid guards_json for MicrostructureGuardConfig: {}", e))
+            PyValueError::new_err(format!(
+                "Invalid guards_json for MicrostructureGuardConfig: {}",
+                e
+            ))
         })?,
         _ => MicrostructureGuardConfig::default(),
     };
 
-    let result = run_dual_resolution_simulation(&coarse_signals, &fine_bars, &config, &guards);
+    let result = sltp_engine::multi_res::run_dual_resolution_simulation_with_permissions(
+        &coarse_signals,
+        &fine_bars,
+        &config,
+        &guards,
+        &entry_allowed.unwrap_or_default(),
+    );
 
     serde_json::to_string(&result)
         .map_err(|e| PyValueError::new_err(format!("Serialization error: {}", e)))
@@ -362,6 +439,11 @@ fn run_dual_resolution_simulation_py(
 
 #[pyfunction]
 fn supports_runtime_breadth() -> bool {
+    true
+}
+
+#[pyfunction]
+fn supports_entry_permissions() -> bool {
     true
 }
 
@@ -383,5 +465,6 @@ fn quant_rs(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(run_sltp_simulation, m)?)?;
     m.add_function(wrap_pyfunction!(run_dual_resolution_simulation_py, m)?)?;
     m.add_function(wrap_pyfunction!(supports_runtime_breadth, m)?)?;
+    m.add_function(wrap_pyfunction!(supports_entry_permissions, m)?)?;
     Ok(())
 }

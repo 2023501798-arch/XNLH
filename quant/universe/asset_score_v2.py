@@ -234,7 +234,8 @@ def _lookup_vol_pct(vol_percentile_map: dict, symbol: str):
     return None
 
 
-def build_vol_percentile_map(eval_date: str = None, conn=None) -> dict:
+def build_vol_percentile_map(eval_date: str = None, conn=None, *, asof=None,
+                             db_path_alpha=None) -> dict:
     """构建 24H 成交额百分位映射表 (用于流动性门禁)。
 
     fail-closed: 门禁无法计算 = 宁可不选股, 不带病放行。
@@ -248,53 +249,67 @@ def build_vol_percentile_map(eval_date: str = None, conn=None) -> dict:
     errors = []
     try:
         from quant.config.paths import get_db_path
-        alpha_db = get_db_path('alpha_os.db')
-        ed_str = f"{eval_date} 23:59:59"
-        conn_alpha = sqlite3.connect(alpha_db)
-        df_vol = pd.read_sql("""
+        alpha_db = db_path_alpha or get_db_path('alpha_os.db')
+        # ts 是 1H bar 的开盘时间，决策时刻尚未闭合的 bar 不可见。
+        ed_str = (pd.to_datetime(asof, utc=True) - pd.Timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S') if asof is not None else f"{eval_date} 23:59:59"
+        comparison = '<='
+        conn_alpha = sqlite3.connect(f"file:{alpha_db}?mode=ro", uri=True)
+        try:
+            sample = conn_alpha.execute('SELECT ts FROM ohlcv_1h WHERE ts IS NOT NULL LIMIT 1').fetchone()
+            if sample and isinstance(sample[0], (int, float)):
+                ed_str = int(pd.to_datetime(ed_str, utc=True).timestamp() * 1000)
+            df_vol = pd.read_sql(f"""
             SELECT symbol, sum(close * volume) as vol_24h
             FROM (
                 SELECT symbol, close, volume,
                        row_number() over (partition by symbol order by ts desc) as rn
                 FROM ohlcv_1h
-                WHERE ts <= ?
+                WHERE ts {comparison} ?
             )
             WHERE rn <= 24
             GROUP BY symbol
-        """, conn_alpha, params=(ed_str,))
-        conn_alpha.close()
+            """, conn_alpha, params=(ed_str,))
+        finally:
+            conn_alpha.close()
     except Exception as e1:
         errors.append(f'alpha_os: {type(e1).__name__}: {str(e1)[:120]}')
         df_vol = None
 
-    if df_vol is None or df_vol.empty:
+    if (df_vol is None or df_vol.empty) and db_path_alpha is None:
         try:
             conn_sp = sqlite3.connect(_STOCK_PERP_DB_PATH)
             cursor_sp = conn_sp.cursor()
             sp_tables = [r[0] for r in cursor_sp.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
             if 'ohlcv_1h' in sp_tables:
-                ed_str = f"{eval_date} 23:59:59"
-                df_vol = pd.read_sql("""
+                ed_str = (pd.to_datetime(asof, utc=True) - pd.Timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S') if asof is not None else f"{eval_date} 23:59:59"
+                sample = conn_sp.execute('SELECT ts FROM ohlcv_1h WHERE ts IS NOT NULL LIMIT 1').fetchone()
+                if sample and isinstance(sample[0], (int, float)):
+                    ed_str = int(pd.to_datetime(ed_str, utc=True).timestamp() * 1000)
+                comparison = '<='
+                df_vol = pd.read_sql(f"""
                     SELECT symbol, sum(close * volume) as vol_24h
                     FROM (
                         SELECT symbol, close, volume,
                                row_number() over (partition by symbol order by ts desc) as rn
                         FROM ohlcv_1h
-                        WHERE ts <= ?
+                        WHERE ts {comparison} ?
                     )
                     WHERE rn <= 24
                     GROUP BY symbol
                 """, conn_sp, params=(ed_str,))
             elif 'ohlcv' in sp_tables:
-                ed_dt = pd.to_datetime(eval_date, utc=True)
+                ed_dt = pd.to_datetime(asof if asof is not None else eval_date, utc=True)
+                if asof is not None:
+                    ed_dt -= pd.Timedelta(hours=1)
                 eval_ts_ms = int(ed_dt.timestamp() * 1000)
-                df_vol = pd.read_sql("""
+                comparison = '<='
+                df_vol = pd.read_sql(f"""
                     SELECT symbol, sum(close * volume) as vol_24h
                     FROM (
                         SELECT symbol, close, volume,
                                row_number() over (partition by symbol order by ts desc) as rn
                         FROM ohlcv
-                        WHERE interval='1h' AND ts <= ?
+                        WHERE interval='1h' AND ts {comparison} ?
                     )
                     WHERE rn <= 24
                     GROUP BY symbol
@@ -308,11 +323,12 @@ def build_vol_percentile_map(eval_date: str = None, conn=None) -> dict:
         _msg = (f'[volume-gate] 24H 成交额查询双源失败, 流动性门禁不可用 — '
                 f'中止选股 (fail-closed): {"; ".join(errors) or "两源均返回空"}')
         print(f'CRITICAL: {_msg}')
-        try:
-            from trading.alert import TelegramAlert
-            TelegramAlert().error(_msg)
-        except Exception:
-            pass
+        if asof is None:
+            try:
+                from trading.alert import TelegramAlert
+                TelegramAlert().error(_msg)
+            except Exception:
+                pass
         raise RuntimeError(_msg)
 
     vol_percentile_map = {}
@@ -495,7 +511,9 @@ def compute_asset_scores(eval_date: str,
                            db_path: str = None,
                            pool_size: int = None,
                            min_evals: int = None,
-                           vol_percentile_map: dict = None) -> List[dict]:
+                           vol_percentile_map: dict = None,
+                           context_before: str = None,
+                           read_only: bool = False) -> List[dict]:
     """计算所有标的的三层评估
 
     流程:
@@ -513,11 +531,17 @@ def compute_asset_scores(eval_date: str,
     cfg = ASSET_SCORE_V2
     # U-4 修复: 允许调用方覆盖最低评估次数门槛 (CLI --min-evals 此前被静默忽略)
     effective_min_evals = min_evals if min_evals is not None else cfg['min_evals']
-    conn = sqlite3.connect(db_path or _DB_PATH)
+    source = db_path or _DB_PATH
+    conn = sqlite3.connect(f"file:{source}?mode=ro", uri=True) if read_only else sqlite3.connect(source)
     conn.row_factory = sqlite3.Row
     # P# 修复 (2026-08-22 回炉): 主函数连接改由 try/finally 保证关闭 — 原实现仅在
     #   空结果早退与正常收尾两处 close, 中途抛异常会泄漏 sqlite 连接。
     try:
+        # 日级特征没有发布时刻；零点回测保守地只采用此前评估日。
+        context_date = eval_date
+        if context_before is not None:
+            context_date = conn.execute('SELECT max(eval_date) FROM context_features WHERE eval_date < ?',
+                                        (context_before,)).fetchone()[0] or ''
         # 获取所有标的
         if symbols is None:
             symbols = [r[0] for r in conn.execute(
@@ -557,7 +581,7 @@ def compute_asset_scores(eval_date: str,
         atr_rows = conn.execute('''
             SELECT symbol, atr_pct FROM context_features
             WHERE eval_date=?
-        ''', (eval_date,)).fetchall()
+        ''', (context_date,)).fetchall()
 
         atr_percentile_map = {}
         if atr_rows:
@@ -583,7 +607,7 @@ def compute_asset_scores(eval_date: str,
             health = _check_recent_health(sym, eval_date, conn, cfg, vol_percentile_map)
             r['recent_health'] = health
             # 记录 ATR 信息 (不做门禁!)
-            atr_info = _get_atr_info(sym, eval_date, conn, atr_percentile_map)
+            atr_info = _get_atr_info(sym, context_date, conn, atr_percentile_map)
             r['atr_info'] = atr_info
             if health['pass']:
                 survivors.append(r)

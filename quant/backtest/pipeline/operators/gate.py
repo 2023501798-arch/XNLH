@@ -1,7 +1,7 @@
 """
 环境门禁阶段算子集合 (Gate Operators)
 =====================================
-提供生产同源的面包度急坠门禁、全通消融对照门禁及自定义阈值门禁。
+提供按历史行情重建的面包度急坠门禁与全通消融对照门禁。
 """
 from typing import List, Optional
 import pandas as pd
@@ -11,10 +11,10 @@ from quant.backtest.pipeline.types import UniverseAsset, GateDecision
 
 
 class BreadthGateOperator(BaseGateOperator):
-    """【生产同源】全市场面包度急坠门禁算子
+    """按决策前已收盘行情重建的全市场面包度门禁。
 
     基于全市场站上 20 日均线标的比例与急坠周期扫描，
-    若轮换日处于见顶急坠态，立即执行强制空仓拦截，规避系统性下行贝塔。
+    不使用今天的标的快照追判过去；不能据此声称复现了历史生产状态。
     """
 
     def __init__(self, db_path_alpha: Optional[str] = None):
@@ -38,42 +38,41 @@ class BreadthGateOperator(BaseGateOperator):
                 metadata={"detail": "资产池为空"},
             )
 
-        # 2. 上下文懒加载面包度扫描周期
-        if context.breadth_cycles is None:
-            from quant.scripts.check_breadth import load_breadth, scan_cycles
-            alpha_db = self._db_path_alpha or context.db_path_alpha or context.db_path_ohlcv
+        from quant.scripts.check_breadth import load_breadth, scan_cycles, state_asof
+        ed = pd.to_datetime(eval_date, utc=True)
+        ed_naive = ed.tz_localize(None).normalize()
+        alpha_db = self._db_path_alpha or context.db_path_alpha
+        # 按决策时刻缓存截断后的序列，不能从全历史扫描结果判断过去。
+        cache = context.extra.setdefault('breadth_asof', {})
+        key = (str(alpha_db), ed.isoformat())
+        if key not in cache:
             try:
-                b_seq, ref_seq, _, _ = load_breadth(alpha_db)
-                if not b_seq.empty:
-                    context.breadth_cycles = scan_cycles(b_seq, ref_seq)
-                else:
-                    context.breadth_cycles = []
-            except Exception as e:
-                # 无法加载时降级放行并记录告警
-                return GateDecision(
-                    passed=True,
-                    reason="GATE_ERROR_FALLTHROUGH",
-                    metadata={"error": str(e)},
-                )
-
-        # 3. 若无有效扫描周期，放行
-        if not context.breadth_cycles:
-            return GateDecision(passed=True, reason="ACTIVE", metadata={"detail": "无活跃周期"})
-
-        # 4. 判定 eval_date 当日所处状态
-        from quant.scripts.check_breadth import state_asof
-        ed_naive = pd.Timestamp(eval_date).tz_localize(None).normalize()
-        st = state_asof(context.breadth_cycles, ed_naive)
+                # Reconstructed daily closes are available from the following UTC day.
+                b_seq, ref_seq, n_elig, data_end = load_breadth(alpha_db, asof=ed.normalize(), align_universe=False)
+                expected_day = ed_naive - pd.Timedelta(days=1)
+                if b_seq.empty or b_seq.index[-1] != expected_day:
+                    return GateDecision(False, 'GATE_NO_DATA', {'asof': ed.isoformat(), 'data_end': data_end})
+                metrics = {'asof': ed.isoformat(), 'data_end': data_end,
+                           'source_policy': 'historical-bars-universe', 'sampling': 'previous-complete-utc-day',
+                           'breadth': float(b_seq.iloc[-1]), 'eligible_symbols': int(n_elig.iloc[-1]),
+                           'reference': None if pd.isna(ref_seq.iloc[-1]) else float(ref_seq.iloc[-1])}
+                cache[key] = (scan_cycles(b_seq, ref_seq), bool(pd.isna(ref_seq.iloc[-1])), metrics)
+            except Exception as exc:
+                raise RuntimeError(f'门禁输入无效: source={alpha_db}, asof={ed.isoformat()}: {exc}') from exc
+        cycles, ref_insufficient, metrics = cache[key]
+        st = state_asof(cycles, ed_naive)
 
         if st is not None:
             trig_date = st['trigger'].strftime('%Y-%m-%d') if hasattr(st['trigger'], 'strftime') else str(st['trigger'])
             return GateDecision(
                 passed=False,
                 reason="BREADTH_CRASH_INTERCEPTED",
-                metadata={"trigger_date": trig_date, "state": st},
+                metadata={**metrics, "trigger_date": trig_date, "state": st},
             )
 
-        return GateDecision(passed=True, reason="ACTIVE")
+        metadata = {'warmup_lookback': 'insufficient'} if ref_insufficient else {}
+        metadata.update(metrics)
+        return GateDecision(passed=True, reason="ACTIVE", metadata=metadata)
 
 
 class PassThroughGateOperator(BaseGateOperator):

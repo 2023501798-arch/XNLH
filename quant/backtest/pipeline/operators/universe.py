@@ -37,13 +37,15 @@ class MomentumV2UniverseOperator(BaseUniverseOperator):
     ) -> List[UniverseAsset]:
         # 上下文单例缓存 eval_df
         if context.eval_df is None:
-            context.eval_df = rb.load_eval_data()
+            context.eval_df = rb.load_eval_data(context.db_path_universe)
 
         pool = rb.select_pool_v2(
             eval_date=eval_date,
             eval_df=context.eval_df,
             pool_size=pool_size,
             min_evals=self.min_evals,
+            db_path=context.db_path_universe,
+            db_path_alpha=context.db_path_alpha,
         )
 
         assets: List[UniverseAsset] = []
@@ -72,7 +74,6 @@ class RandomUniverseOperator(BaseUniverseOperator):
 
     def __init__(self, seed: int = 42):
         self.seed = seed
-        self._rng = random.Random(seed)
 
     @property
     def name(self) -> str:
@@ -85,14 +86,16 @@ class RandomUniverseOperator(BaseUniverseOperator):
         pool_size: int = 5,
     ) -> List[UniverseAsset]:
         if context.eval_df is None:
-            context.eval_df = rb.load_eval_data()
+            context.eval_df = rb.load_eval_data(context.db_path_universe)
 
-        all_syms = sorted(list(context.eval_df['symbol'].unique()))
+        history = context.eval_df[context.eval_df['eval_date'] < eval_date]
+        all_syms = sorted(history['symbol'].unique())
         if len(all_syms) < pool_size:
             chosen = all_syms
         else:
             # 确定性伪随机采样
-            chosen = self._rng.sample(all_syms, pool_size)
+            # 同一日期的选择不依赖此前跑过多少次实验。
+            chosen = random.Random(f"{self.seed}:{pd.Timestamp(eval_date).isoformat()}").sample(all_syms, pool_size)
 
         weight = 1.0 / float(len(chosen)) if chosen else 0.0
         return [
@@ -144,7 +147,8 @@ class AtrUniverseOperator(BaseUniverseOperator):
         context: BacktestContext,
         pool_size: int = 5,
     ) -> List[UniverseAsset]:
-        pool = rb.select_pool_atr(eval_date=eval_date, pool_size=pool_size)
+        pool = rb.select_pool_atr(eval_date=eval_date, pool_size=pool_size,
+                                  db_path=context.db_path_universe)
         weight = 1.0 / float(len(pool)) if pool else 0.0
         return [
             UniverseAsset(

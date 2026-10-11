@@ -70,7 +70,7 @@ var (
 	}
 )
 
-// CollectManifest 严格构建与 Python deploy.py 等价的部署清单 (81 项)
+// CollectManifest 构建与 Python deploy.py 等价的部署清单；数量随在役文件变化。
 func CollectManifest(projectRoot string) ([]DeployItem, error) {
 	var rawItems []DeployItem
 

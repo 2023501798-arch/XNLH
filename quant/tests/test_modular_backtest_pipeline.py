@@ -2,9 +2,8 @@
 模块化回测管道物理同源与可插拔性验收测试
 ==========================================
 核心保证:
-  1. 基线配置必须与官方基线 (Plan C + Breadth + Momentum Top 5) 100% 物理同源，
-     逐笔精确对齐 76 笔、+28.58% 收益、-4.12% MDD;
-  2. 消融实验 (PassThroughGate) 精确对齐 132 笔、+24.21% 收益;
+  1. 修正因果时序后的固定本地快照回归，不把历史 +28.58% 强行作为新口径目标;
+  2. 消融实验使用相同快照、信号和资金聚合口径;
   3. 算子自由插拔 (RandomUniverse 等) 零报错驱动;
   4. 实验持久化台账 (ExperimentStore) 完整落库与比对。
 """
@@ -26,7 +25,7 @@ from quant.backtest.pipeline import (
 
 
 def test_pipeline_baseline_parity():
-    """【基线物理同源性】Plan C 标准流水线必须精确输出 +28.58% / 76 笔"""
+    """T-BT-01 当前快照的保守因果回放；正式历史基线不在此重新定档。"""
     engine = PipelineBacktestEngine(
         universe=MomentumV2UniverseOperator(min_evals=2),
         gate=BreadthGateOperator(),
@@ -40,23 +39,26 @@ def test_pipeline_baseline_parity():
     res = engine.run()
 
     # 1. 验证总账核心指标
-    assert res.total_trades == 76, f"预期 76 笔交易, 实际: {res.total_trades}"
-    assert round(res.total_ret_pct, 2) == 28.58, f"预期 +28.58% 收益, 实际: {res.total_ret_pct:.2f}%"
-    assert round(res.final_equity, 2) == 642.88, f"预期期末净值 $642.88, 实际: ${res.final_equity:.2f}"
-    assert round(res.mdd_pct, 2) == -4.12, f"预期最大回撤 -4.12%, 实际: {res.mdd_pct:.2f}%"
-    assert round(res.win_rate_pct, 1) == 63.2, f"预期胜率 63.2%, 实际: {res.win_rate_pct:.1f}%"
-    assert round(res.profit_factor, 2) == 2.38, f"预期获利因子 2.38, 实际: {res.profit_factor:.2f}"
-    assert round(res.payoff_ratio, 2) == 1.39, f"预期盈亏比 1.39, 实际: {res.payoff_ratio:.2f}"
+    assert res.data_manifest['sources']['alpha']['sha256'] == '439a49b6321c80db8941c794b66cba00e0146dc0c840fd797c511b056e3f37c5'
+    assert res.data_manifest['sources']['universe']['sha256'] == '647a2185233dbd36694c80d2047e142ff4c6687764d3a00b2584f31f05d0a168'
+    assert res.total_trades == 96
+    assert round(res.total_ret_pct, 2) == 26.95
+    assert round(res.final_equity, 2) == 634.75
+    assert round(res.mdd_pct, 2) == -4.26
+    assert round(res.win_rate_pct, 1) == 57.3
+    assert round(res.profit_factor, 2) == 2.10
+    assert round(res.payoff_ratio, 2) == 1.57
 
     # 2. 验证分期门禁状态
     active_periods = [p for p in res.periods if p.gate_decision.reason == 'ACTIVE']
     intercepted_periods = [p for p in res.periods if p.gate_decision.reason == 'BREADTH_CRASH_INTERCEPTED']
-    assert len(active_periods) == 4, f"预期 4 个活跃放行期, 实际: {len(active_periods)}"
-    assert len(intercepted_periods) == 3, f"预期 3 个急坠拦截期, 实际: {len(intercepted_periods)}"
+    assert len(active_periods) == 5, f"预期 5 个活跃放行期, 实际: {len(active_periods)}"
+    assert len(intercepted_periods) == 2
+    assert len([p for p in res.periods if p.gate_decision.reason == 'GATE_NO_DATA']) == 0
 
 
 def test_pipeline_ablation_passthrough_gate():
-    """【消融实验】全通门禁 (PassThroughGate) 必须精确输出 137 笔、+22.33%"""
+    """同一快照的新口径全通消融：135 笔、+22.03%。"""
     engine = PipelineBacktestEngine(
         universe=MomentumV2UniverseOperator(min_evals=2),
         gate=PassThroughGateOperator(),
@@ -69,10 +71,10 @@ def test_pipeline_ablation_passthrough_gate():
     )
     res = engine.run()
 
-    assert res.total_trades == 137, f"预期 137 笔交易, 实际: {res.total_trades}"
-    assert round(res.total_ret_pct, 2) == 22.33, f"预期 +22.33% 收益, 实际: {res.total_ret_pct:.2f}%"
-    assert round(res.mdd_pct, 2) == -7.05, f"预期最大回撤 -7.05%, 实际: {res.mdd_pct:.2f}%"
-    assert round(res.win_rate_pct, 1) == 54.0, f"预期胜率 54.0%, 实际: {res.win_rate_pct:.1f}%"
+    assert res.total_trades == 135
+    assert round(res.total_ret_pct, 2) == 22.03
+    assert round(res.mdd_pct, 2) == -7.67
+    assert round(res.win_rate_pct, 1) == 53.3
 
 
 def test_pipeline_pluggable_random_universe():
@@ -121,13 +123,13 @@ def test_experiment_store_persistence():
         exp_list = store.list_experiments()
         assert len(exp_list) == 1
         assert exp_list[0]['id'] == exp_id
-        assert exp_list[0]['total_trades'] == 76
+        assert exp_list[0]['total_trades'] == 96
 
         # 3. 读取详情
         detail = store.get(exp_id)
         assert detail is not None
         assert detail['name'] == "Plan C 官方基线同源复现"
-        assert len(detail['trades']) == 76
+        assert len(detail['trades']) == 96
         assert len(detail['equity_curve']) > 0
 
         # 4. 对比功能
@@ -144,7 +146,7 @@ def test_experiment_store_persistence():
 
         diff_res = store.compare(exp_id, exp_id_comp)
         assert 'diff' in diff_res
-        assert diff_res['diff']['trades_diff'] == 137 - 76
+        assert diff_res['diff']['trades_diff'] == comp_res.total_trades - res.total_trades
     finally:
         if os.path.exists(tmp_db):
             os.remove(tmp_db)

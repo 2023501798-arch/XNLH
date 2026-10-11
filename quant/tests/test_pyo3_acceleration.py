@@ -74,8 +74,7 @@ def test_rust_rolling_backtest_baseline_parity():
 
 
 def test_rust_rolling_backtest_breadth_gate():
-    """T-33: 门禁语义不变量 — 开启门禁应拦截部分交易, 且在急坠周避免亏损
-    (黄金值随数据演化已废除; 本测试守护的是门禁的因果作用而非具体数字)"""
+    """门禁阻止新开仓，记录决策原因；收益高低不属于门禁行为契约。"""
     if not is_rust_available():
         pytest.skip("quant_rs 模块不可用")
 
@@ -92,10 +91,29 @@ def test_rust_rolling_backtest_breadth_gate():
     no_gate = run_rust_rolling_backtest(breadth_gate=False, **common)
     gated = run_rust_rolling_backtest(breadth_gate=True, **common)
 
-    # 门禁开 → 拦截部分交易 (样本减少), 且净值不低于无门禁 (急坠周被挡在外面)
+    # 1. 门禁开 → 拦截部分交易 (样本严格减少)
     assert gated["total_trades"] < no_gate["total_trades"], '门禁应拦截部分交易'
-    assert gated["final_equity"] >= no_gate["final_equity"] - 0.01, \
-        f"门禁开启不应降低净值: gated={gated['final_equity']:.2f} vs no_gate={no_gate['final_equity']:.2f}"
+
+    # 2. 行为断言: 逐期核对 — 被门禁拦截的周期 (如急坠周或预热不足周) 交易数严格为 0
+    gated_periods = {p['eval_date'].strftime('%Y-%m-%d'): p for p in gated['periods']}
+    no_gate_periods = {p['eval_date'].strftime('%Y-%m-%d'): p for p in no_gate['periods']}
+
+    intercepted_count = 0
+    for dt_str, gp in gated_periods.items():
+        np = no_gate_periods.get(dt_str)
+        if np is not None and np['n_assets'] > 0:
+            if gp['n_assets'] == 0:
+                intercepted_count += 1
+                assert gp['week_ret'] == 0.0, f"{dt_str} 拦截期收益应为 0"
+
+    assert intercepted_count >= 1, '门禁应至少在某期生效拦截'
+
+    for period in gated['periods']:
+        decision = period['gate_decision']
+        if not decision['passed']:
+            assert decision['reason'] in ('BREADTH_CRASH_INTERCEPTED', 'GATE_NO_DATA')
+            assert period['total_trades'] == 0
+            assert period['week_ret'] == 0
 
 
 def test_rust_rolling_backtest_hyperliquid_fee():

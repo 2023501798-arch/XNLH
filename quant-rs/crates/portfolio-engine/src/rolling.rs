@@ -5,7 +5,7 @@ use rusqlite::Connection;
 use serde::{Deserialize, Serialize};
 use signal_builder::build_breakout_opening_signal;
 use sltp_engine::{EngineConfig, RustSLTPEngine};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 /// Historical test fixture; enabled gates require caller-provided runtime windows.
@@ -651,75 +651,15 @@ pub fn run_rolling_backtest_with_strategy(
 
             all_bar_equity.extend_from_slice(&port_res.equity);
         } else {
-            // === 模式 A: 基准等权对账模式 (100% 还原 Python rolling_backtest.py) ===
-            // 找共同 index 对齐
-            let mut common_ts: Option<Vec<DateTime<Utc>>> = None;
-            for (_, res) in &sym_results {
-                match &common_ts {
-                    None => common_ts = Some(res.timestamps.clone()),
-                    Some(prev) => {
-                        let cur_set: HashSet<DateTime<Utc>> =
-                            res.timestamps.iter().cloned().collect();
-                        let filtered: Vec<DateTime<Utc>> = prev
-                            .iter()
-                            .filter(|t| cur_set.contains(t))
-                            .cloned()
-                            .collect();
-                        common_ts = Some(filtered);
-                    }
-                }
-            }
-
-            let common_ts = match common_ts {
-                Some(ts) if ts.len() >= 5 => ts,
-                _ => continue,
-            };
-
-            let n_bars = common_ts.len();
-            let weight = 1.0 / (pool_size as f64);
-            let mut portfolio_rets = vec![0.0f64; n_bars];
-
-            for (sym, res) in &sym_results {
-                symbol_stats.push(SymbolPeriodStat {
-                    symbol: sym.clone(),
-                    trades: res.stats.total_trades,
-                    total_ret_pct: res.stats.total_return_pct,
-                    win_rate_pct: res.stats.win_rate,
-                });
-
-                // 构建 ts -> equity 映射
-                let ts_map: HashMap<DateTime<Utc>, f64> = res
-                    .timestamps
-                    .iter()
-                    .cloned()
-                    .zip(res.eq.iter().cloned())
-                    .collect();
-
-                let mut last_val = res.eq[0];
-                let mut rets = vec![0.0f64; n_bars];
-                for (b_idx, t) in common_ts.iter().enumerate() {
-                    let cur_val = ts_map.get(t).copied().unwrap_or(last_val);
-                    if b_idx > 0 && last_val > 0.0 {
-                        rets[b_idx] = cur_val / last_val - 1.0;
-                    }
-                    last_val = cur_val;
-                }
-
-                for b_idx in 0..n_bars {
-                    portfolio_rets[b_idx] += weight * rets[b_idx];
-                }
-            }
-
-            // 逐 bar 复利累计
-            let mut cum_mult = 1.0f64;
-            let mut bar_eqs = Vec::with_capacity(n_bars);
-            for &r in &portfolio_rets {
-                cum_mult *= 1.0 + r;
-                bar_eqs.push(equity_start * cum_mult);
-            }
-
-            week_ret = cum_mult - 1.0;
-            current_equity *= 1.0 + week_ret;
+            // === 模式 A: 基准等权对账模式 (100% 还原 Python rolling_backtest.py 固定资金分仓) ===
+            let (ret, bar_eqs, stats) =
+                match aggregate_benchmark_sleeves(&sym_results, pool_size, equity_start) {
+                    Some(res) => res,
+                    None => continue,
+                };
+            week_ret = ret;
+            current_equity = equity_start * (1.0 + week_ret);
+            symbol_stats = stats;
             total_trades = sym_results
                 .iter()
                 .map(|(_, res)| res.stats.total_trades)
@@ -853,9 +793,117 @@ pub fn run_rolling_backtest_with_strategy(
     })
 }
 
+/// T-BT-03: Benchmark 模式固定资金分仓聚合 (与 Python rolling_backtest.py 对齐)
+///
+/// 核心因果与账本不变量:
+/// 1. 联合时间轴 (Union Timeline): 标的异步/分段开盘不截断整体时间轴，消除 intersection 丢收益缺陷；
+/// 2. 固定资金分仓 (Fixed Capital Sleeves): 每标的分配初始 1/N 资金，期间不发生隐式再平衡；
+/// 3. 前向填充与现金保持: 未开盘或缺席标的对应资金保持 1.0 (现金)，开盘后按最新净值前向填充 (ffill)。
+pub(crate) fn aggregate_benchmark_sleeves(
+    sym_results: &[(String, SymbolWindowBacktest)],
+    pool_size: usize,
+    equity_start: f64,
+) -> Option<(f64, Vec<f64>, Vec<SymbolPeriodStat>)> {
+    let mut union_ts_set: BTreeSet<DateTime<Utc>> = BTreeSet::new();
+    for (_, res) in sym_results {
+        for ts in &res.timestamps {
+            union_ts_set.insert(*ts);
+        }
+    }
+
+    if union_ts_set.len() < 5 {
+        return None;
+    }
+
+    let union_ts: Vec<DateTime<Utc>> = union_ts_set.into_iter().collect();
+    let n_bars = union_ts.len();
+    let weight = 1.0 / (pool_size as f64);
+    let mut portfolio_curve = vec![1.0f64; n_bars];
+    let mut symbol_stats = Vec::new();
+
+    for (sym, res) in sym_results {
+        symbol_stats.push(SymbolPeriodStat {
+            symbol: sym.clone(),
+            trades: res.stats.total_trades,
+            total_ret_pct: res.stats.total_return_pct,
+            win_rate_pct: res.stats.win_rate,
+        });
+
+        let ts_map: HashMap<DateTime<Utc>, f64> = res
+            .timestamps
+            .iter()
+            .cloned()
+            .zip(res.eq.iter().cloned())
+            .collect();
+
+        let mut last_val: Option<f64> = None;
+        for (b_idx, t) in union_ts.iter().enumerate() {
+            let cur_val = match ts_map.get(t) {
+                Some(&v) => {
+                    last_val = Some(v);
+                    v
+                }
+                None => last_val.unwrap_or(1.0),
+            };
+            portfolio_curve[b_idx] += weight * (cur_val - 1.0);
+        }
+    }
+
+    let final_mult = *portfolio_curve.last().unwrap_or(&1.0);
+    let week_ret = final_mult - 1.0;
+    let bar_eqs: Vec<f64> = portfolio_curve.iter().map(|&m| equity_start * m).collect();
+
+    Some((week_ret, bar_eqs, symbol_stats))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn test_benchmark_fixed_capital_sleeve_and_union_ts() {
+        let t0 = Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap();
+        let t1 = Utc.with_ymd_and_hms(2026, 6, 1, 1, 0, 0).unwrap();
+        let t2 = Utc.with_ymd_and_hms(2026, 6, 1, 2, 0, 0).unwrap();
+        let t3 = Utc.with_ymd_and_hms(2026, 6, 1, 3, 0, 0).unwrap();
+        let t4 = Utc.with_ymd_and_hms(2026, 6, 1, 4, 0, 0).unwrap();
+        let t5 = Utc.with_ymd_and_hms(2026, 6, 1, 5, 0, 0).unwrap();
+
+        let res_a = SymbolWindowBacktest {
+            bars: vec![],
+            signals: vec![],
+            trades: vec![],
+            eq: vec![1.0, 1.05, 1.10, 1.15, 1.20],
+            timestamps: vec![t0, t1, t2, t3, t4],
+            stats: BacktestStats::default(),
+        };
+
+        let res_b = SymbolWindowBacktest {
+            bars: vec![],
+            signals: vec![],
+            trades: vec![],
+            eq: vec![1.0, 1.0, 1.0, 1.0, 1.0],
+            timestamps: vec![t1, t2, t3, t4, t5],
+            stats: BacktestStats::default(),
+        };
+
+        let sym_results = vec![("A".to_string(), res_a), ("B".to_string(), res_b)];
+
+        let (ret2, bar_eqs2, _) = aggregate_benchmark_sleeves(&sym_results, 2, 100.0).unwrap();
+        assert_eq!(bar_eqs2.len(), 6, "Union should span all 6 timestamps");
+        assert!(
+            (ret2 - 0.10).abs() < 1e-12,
+            "50%/50% sleeve return should be exactly +10%"
+        );
+        assert!((bar_eqs2.last().unwrap() - 110.0).abs() < 1e-12);
+
+        let (ret4, bar_eqs4, _) = aggregate_benchmark_sleeves(&sym_results, 4, 100.0).unwrap();
+        assert!(
+            (ret4 - 0.05).abs() < 1e-12,
+            "Sleeve with cash component return should be +5%"
+        );
+        assert!((bar_eqs4.last().unwrap() - 105.0).abs() < 1e-12);
+    }
 
     #[test]
     fn test_load_breadth_gate_windows_and_matching() {

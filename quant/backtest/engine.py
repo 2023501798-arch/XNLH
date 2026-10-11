@@ -92,12 +92,14 @@ class SLTPEngine:
         self.max_drawdown_pct = max_drawdown_pct  # 最大回撤熔断 (0.15 = 15%)
 
     def run(self, df, signal, sl_prices=None, pos_weights=None, sl_column=None,
-            atr=None, adx=None):
+            atr=None, adx=None, entry_allowed=None):
         """
         运行回测 (无缝贴合双轨账本 + MAE/MFE + 显式 entry_idx)
         """
         signal = signal.reindex(df.index).fillna(0).astype(int)
         n = len(df)
+        # Permissions belong to the execution bar, independently of strategy direction.
+        permissions = np.ones(n, dtype=bool) if entry_allowed is None else entry_allowed.reindex(df.index).fillna(False).to_numpy(dtype=bool)
 
         # 自动推导 bars_per_year (如 6H 换算 1460, 4H 换算 2190)
         if n > 1 and hasattr(df.index, 'freq') and df.index.freq is not None:
@@ -334,7 +336,7 @@ class SLTPEngine:
                         action_taken = True
 
             # === Phase B: 入场 ===
-            if pos == 0 and new_sig != 0 and not action_taken:
+            if pos == 0 and new_sig != 0 and not action_taken and permissions[i]:
                 # v1.3 reentry_block: 同方向信号延续 = 已交易过的 episode, 不重进
                 # (新 episode = 信号从 0 变非零; 反向信号 = 新逻辑, 允许)
                 # new_sig = signal.iloc[i-1] (上一bar的信号, 本bar开盘执行),

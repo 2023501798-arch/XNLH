@@ -2,13 +2,14 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-09 18:28 UTC (agy: 结项 T-RES-08 模块化混合回测底座与实验分析体系落地)  
+> **最后刷新**: 2026-10-11 12:40 UTC (codex: T-BT-04 本地补全与门禁通过，待用户批准合入)
 
 ---
 
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
+- 以下为历史生产状态锚点；本轮未检查云端实时状态。
 - **二进制 SHA256**: `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (7,848,344 B, ELF 64-bit)
 - **来源 Commit**: `bbedbc3` (部署建档见 `DEC-20261009-01`, 2026-10-08 23:42:02 UTC restart)
 - **运行状态**: `xnlh-real.service` active / MainPID 2237520 / `NRestarts=0` / RSS ~7.2MB / 0 持仓 / Breadth Gate ON
@@ -38,6 +39,34 @@
 ---
 
 ## 🎯 任务全景与聚焦调度
+
+- [x] `T-BT-04` **回测补全与发布候选收口**: `ready_for_user_merge_approval`（执行: `codex`; 分支 `codex/T-BT-04-backtest-completion`）
+  - **授权**: 用户明确要求“剩下的你做了吧，把整套回测系统补全完整”。接手 agy `2aae483` 的已验收补丁；本分支基于 `origin/main=a9f1aeb`，不合入主干、不操作生产。
+  - **范围**: 修复 Go 清单测试；补门禁冷启动、刷新时点和持仓出场回归；完善原生入口输入签名与门禁诊断、实验比较/部分窗口标注及 CLI 输入边界。核查本地 P11 门禁证据，明确历史重建与实盘历史的差别，不按收益改规则。研究、面板和目录搬迁不在本轮范围。
+  - **交付**: 合并候选补丁后补齐三种后端的执行 bar 开仓权限（关门只禁入场、持仓照常出场）；可选期内刷新/UTC 偏移、日期筛选和显式源库；数据异常直接抛出，冷启动不特判日期；保存逐次门禁决策、窗口实际截止、UTC 成交与止损/资金费。原生桥签名输入数据库/WAL、池文件、代码及生效配置，检测运行中输入变化；实验比较标注不同口径，标的美元贡献使用当期真实分仓资金。
+  - **验证**: `python quant/scripts/code_check.py --full` 实际 13/13 PASS（431.16s），Python 311 passed / 3 skipped；Go 同源/vet/test/build 通过；Rust workspace check/clippy/test 与 fmt 通过，契约实盘域 ERROR=0；单标的双端对账 0 discrepancies。新回归包括三后端关门后超时出场、期内恢复、旧周期延续、冷启动、来源突变、缺席资金留现金、异步两标的完整管道净值对账与 UTC 落库。全量后最后输入错误顺序/亏损符号修正再做定向 3 passed。
+  - **CLI 实测**: `python quant/scripts/run_modular_backtest.py --start 2026-06-23 --end 2026-06-23 --no-save --export-md scratch/t-bt-04-cli.md`，报告导出成功，P5 ACTIVE / 14 笔 / +15.70% / 期末 578.51。临时报告已删；常规当前快照回归仍为 96 笔 / +26.95% / 期末 634.75，不替代历史正式锚点。
+  - **使用**: 默认保持轮换日起点门禁；`--gate-refresh-hours 24 --gate-refresh-offset-hours 7.25` 在 UTC 07:15 刷新上一完整 UTC 日重建状态，已有仓位继续出场。源库可用 `--db-ohlcv`、`--db-alpha`、`--db-universe` 显式指定；`--experiment-db` 指定台账，`--no-save` 不创建台账。
+  - **剩余边界**: 本地软件补件完成；T-BT-02 的历史成员/刷新快照与 P11 尾部数据没有被补造，历史实盘精确复现仍未完成。自检通过不等于独立第二审或用户批准。未合入 main、未连接生产、未部署。
+
+- [x] `T-BT-01` **因果时序、双分辨率账本与输入来源修复**: `incorporated`（codex 原候选 `c8aaf7c`；由 T-BT-03 补原生入口，本轮统一纳入 T-BT-04）
+  - 决策前行情截断、真实权重/现金分仓、信号收盘钟与旧信号去重、盯市/期末结算、随机池历史候选、有效参数及来源签名均保留。不借收益变化重锁历史正式基线。
+
+- [x] `T-BT-03` **反重力补件验收**: `requested_fixes_passed`（agy `2aae483`; codex 验收记录 `b026e5b`）
+  - 冷启动参照不足不再被当成急坠；真实缺失/陈旧仍阻止开仓。已有 Python/Rust 实际入口曲线对账通过，本轮再补无镜像依赖的合成双端流水线对账。
+  - 测试区分固定分仓与动态再平衡的输出，不宣称实际改写 Rust 源码做过突变实验。原 GO 阻塞由 T-TEST-06 处理；旧交付不等于批准合入。
+
+- [ ] `T-BT-02` **历史实盘门禁复现**: `local_review_done_historical_snapshot_missing`（omp 取证已收；codex 复核有修正）
+  - 本地 trading_log.db 09-29 02:00、03:00、04:00 UTC 三条 SAMSUNG BLOCKED 原始 reason 均含 `day: 2026-09-28, b_now: Some(0.4714), drop: Some(-32.9)pp`。“47.14% 只属于 10-07，09-29 无该证据”的交付说法不成立；后来重算出同一比例不能覆盖原始记录。
+  - 无新触发不等于门禁 OFF：旧触发态须经恢复确认。omp 把 7 个 no-trigger 日称为可开仓日，没有提供对应状态机恢复证据，该结论不采纳。新增回归覆盖无新触发但旧周期仍关闭。
+  - 修正回测在决策前截断，不用当前成员快照追判过去；默认轮换日起点判定。可选期内刷新仅禁止新入场，持仓继续出场；采样使用上一完整 UTC 日，不冒称生产 07:15 部分日数据/历史写库节拍的精确复现。
+  - 数据边界：alpha 截止 2026-10-08 06:00 UTC；缺历史成员快照、逐次刷新数据及 gate 状态留档，P11 尾部缺数据。不得用日期特判、整期人为拦截或未来历史填平。未连接生产。
+  - 来源指纹：alpha `439a49b6321c80db8941c794b66cba00e0146dc0c840fd797c511b056e3f37c5`；trading `96a0d1fc3ff0fe6af4a94bf5428c707ab9cfb4a6580e353ffcae9b9d581c0b2e`；universe `647a2185233dbd36694c80d2047e142ff4c6687764d3a00b2584f31f05d0a168`。
+  - 重读证据：WSL 本地只读 SQLite 查询 `SELECT ts,symbol,status,reason FROM signals WHERE ts LIKE ? AND status=? ORDER BY ts`，参数 `2026-09-29%`、`BLOCKED`；日内刷新/成员历史未补齐前，本单不标为完整实盘复现完成。
+
+- [x] `T-TEST-06` **Go 部署清单同源检查**: `fixed_in_T-BT-04`（codex，本地测试，无部署）
+  - 两端实际都是 58 项。删除旧数量断言，逐项比较 Python FILES 与 Go 清单的本地路径、目标目录；保留文件存在性、关键依赖及敏感/归档文件禁区。Go 只在测试中加载 Python 模块，不调用部署 main。
+  - 定向 `go test ./pkg/ops -run TestCollectManifest -count=1` 通过；全仓门禁记录随 T-BT-04 交付更新。
 
 ```
 【硬时点：2026-10-13 12:15 UTC】 ───> 资产池 14 天轮换调度 (Python run_daily / universe.db 写池)

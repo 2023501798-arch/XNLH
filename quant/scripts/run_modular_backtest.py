@@ -57,6 +57,17 @@ def parse_args():
                         help="资产池大小 (默认: 5)")
     parser.add_argument("--capital", type=float, default=500.0,
                         help="初始本金 (默认: 500.0)")
+    parser.add_argument('--start', help='首个评估日下限（UTC，包含）')
+    parser.add_argument('--end', help='末个评估日上限（UTC，包含）')
+    parser.add_argument('--forward-days', type=int, default=14)
+    parser.add_argument('--rotation-days', type=int, default=14)
+    parser.add_argument('--warmup-bars', type=int, default=200)
+    parser.add_argument('--gate-refresh-hours', type=int, help='期内门禁刷新间隔；默认仅轮换日起点判定')
+    parser.add_argument('--gate-refresh-offset-hours', type=float, default=0.0, help='相对 UTC 零点的刷新偏移，例如 7.25 为 07:15')
+    parser.add_argument('--db-ohlcv', help='显式离线行情 SQLite 路径')
+    parser.add_argument('--db-alpha', help='显式门禁/选股行情 SQLite 路径')
+    parser.add_argument('--db-universe', help='显式评估记录 SQLite 路径')
+    parser.add_argument('--experiment-db', help='实验台账 SQLite 路径')
     parser.add_argument("--name", type=str, default="",
                         help="实验名称备注")
     parser.add_argument("--tags", type=str, default="",
@@ -78,7 +89,7 @@ def parse_args():
 
 def main():
     args = parse_args()
-    store = ExperimentStore()
+    store = ExperimentStore(args.experiment_db) if (args.list or args.compare or args.compare_baseline) else None
 
     # 1. 列表模式
     if args.list:
@@ -102,6 +113,7 @@ def main():
     if args.compare:
         exp1, exp2 = args.compare
         diff = store.compare(exp1, exp2)
+        print(f"  比较口径: {diff['comparison_note']}")
         print("\n" + "=" * 70)
         print(f"  实验对比: {exp1} vs {exp2}")
         print("-" * 70)
@@ -119,6 +131,7 @@ def main():
     if args.compare_baseline:
         exp_id = args.compare_baseline.strip()
         comp = store.compare_to_baseline(exp_id)
+        print(f"  比较口径: {comp['comparison_note']}")
         b, e, d = comp['baseline'], comp['experiment'], comp['diff']
         print("\n" + "=" * 72)
         print(f"  【官方 Plan C 基线穿透对比】 实验编号: {exp_id}")
@@ -140,6 +153,8 @@ def main():
         universe_op = AtrUniverseOperator()
     elif args.universe == "static":
         syms = [s.strip() for s in args.symbols.split(",") if s.strip()]
+        if len(set(syms)) != len(syms) or len(syms) != args.pool:
+            raise ValueError('--symbols 必须提供与 --pool 数量相同的不同标的')
         universe_op = StaticUniverseOperator(symbols=syms)
     else:
         universe_op = MomentumV2UniverseOperator(min_evals=2)
@@ -156,6 +171,16 @@ def main():
         initial_capital=args.capital,
         pool_size=args.pool,
         backend=args.backend,
+        forward_days=args.forward_days,
+        rotation_days=args.rotation_days,
+        warmup_bars=args.warmup_bars,
+        start_date=args.start,
+        end_date=args.end,
+        gate_refresh_hours=args.gate_refresh_hours,
+        gate_refresh_offset_hours=args.gate_refresh_offset_hours,
+        db_path_ohlcv=args.db_ohlcv,
+        db_path_alpha=args.db_alpha,
+        db_path_universe=args.db_universe,
     )
 
     print("\n[Pipeline] 启动回测...")
@@ -166,6 +191,7 @@ def main():
 
     # 持久化实验记录 (先入库获取全局唯一流水号)
     if not args.no_save:
+        store = ExperimentStore(args.experiment_db)
         tag_list = [t.strip() for t in args.tags.split(",") if t.strip()]
         if args.backend != "python":
             tag_list.append(args.backend)

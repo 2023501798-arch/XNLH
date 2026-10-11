@@ -30,6 +30,7 @@ import sys
 import os
 import sqlite3
 import argparse
+from contextlib import closing
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -53,7 +54,7 @@ import quant.trading.factors  # 自动注册所有可用因子
 from quant.universe.config import _STOCK_PERP_DB_PATH, _DB_PATH, ASSET_SCORE_V2
 
 
-def load_eval_data():
+def load_eval_data(db_path=None):
     """加载历史评估数据 — 从 universe.db 读取 (与生产 momentum_selector 完全同源)
     
     数据来源: asset_scores 表
@@ -63,7 +64,7 @@ def load_eval_data():
     这样选股用的信号 = 生产环境实际用的信号, 不再有口径差异
     """
     import sqlite3 as _sql
-    conn = _sql.connect(_DB_PATH)
+    conn = _sql.connect(f"file:{db_path or _DB_PATH}?mode=ro", uri=True)
     conn.row_factory = _sql.Row
     rows = conn.execute('''
         SELECT symbol, eval_date, expectancy_30d, lifecycle, quality_score
@@ -131,7 +132,7 @@ def select_pool(eval_date, eval_df, pool_size=10, min_evals=2):
 
 
 def select_pool_v2(eval_date, eval_df, pool_size=10, min_evals=2,
-                   db_path=None, atr_gate=True):
+                   db_path=None, atr_gate=True, db_path_alpha=None):
     """选股 (AssetScore v2): 三层架构
     
     1. LongTerm Strength — 全历史主排序 (percentile rank 0~100)
@@ -151,8 +152,13 @@ def select_pool_v2(eval_date, eval_df, pool_size=10, min_evals=2,
     # 使用 eval_date 严格 < T 的数据 (与旧版 select_pool 一致)
     # 但 context_features 用 eval_date = T 当日 (当日 ATR 是已知的)
     # U-4 修复: min_evals 真正透传 (此前 CLI --min-evals 在 v2 模式被静默忽略)
+    from quant.universe.asset_score_v2 import build_vol_percentile_map
+    with closing(sqlite3.connect(f"file:{db_path or _DB_PATH}?mode=ro", uri=True)) as conn:
+        vol_map = build_vol_percentile_map(ed_str, conn=conn, asof=eval_date,
+                                            db_path_alpha=db_path_alpha)
     results = compute_asset_scores(ed_str, db_path=db_path, pool_size=pool_size,
-                                   min_evals=min_evals)
+                                   min_evals=min_evals, vol_percentile_map=vol_map,
+                                   context_before=ed_str, read_only=True)
     
     # 转成与旧版兼容的格式
     pool = []
@@ -274,16 +280,16 @@ def select_pool_atr(eval_date, pool_size=10, min_evals=2, db_path=None):
     """
     import sqlite3 as _sql
     _db = db_path or _DB_PATH
-    conn = _sql.connect(_db)
+    conn = _sql.connect(f"file:{_db}?mode=ro", uri=True)
     conn.row_factory = _sql.Row
     
     ed_str = eval_date.strftime('%Y-%m-%d') if hasattr(eval_date, 'strftime') else str(eval_date)[:10]
     
-    # 取当日所有标的的 ATR
+    # 日级特征不能在当天零点使用；只读此前最近评估日。
     rows = conn.execute('''
         SELECT symbol, atr_pct
         FROM context_features
-        WHERE eval_date = ?
+        WHERE eval_date = (SELECT max(eval_date) FROM context_features WHERE eval_date < ?)
         ORDER BY atr_pct DESC
     ''', (ed_str,)).fetchall()
     conn.close()
@@ -495,18 +501,13 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             ohlcv_cache[sym.replace('USDT', '')] = df_sym
     conn.close()
     
-    breadth_cycles = None
+    breadth_operator = None
     if breadth_gate:
-        try:
-            from quant.scripts.check_breadth import load_breadth, scan_cycles
-            b_seq, ref_seq, _, _ = load_breadth(active_db)
-            if not b_seq.empty:
-                breadth_cycles = scan_cycles(b_seq, ref_seq)
-                if verbose:
-                    print(f"  [Breadth Gate] 面包度门禁已就绪, 识别历史周期数: {len(breadth_cycles)}")
-        except Exception as _e:
-            if verbose:
-                print(f"  [Breadth Gate] 无法加载面包度数据: {_e}")
+        from quant.backtest.pipeline.base import BacktestContext
+        from quant.backtest.pipeline.operators.gate import BreadthGateOperator
+        from quant.backtest.pipeline.types import UniverseAsset
+        breadth_context = BacktestContext(db_path_alpha=active_db)
+        breadth_operator = BreadthGateOperator()
 
     all_periods = []
     all_weekly_rets = []
@@ -534,7 +535,8 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             pool = select_pool_mr(eval_df, ohlcv_cache, pool_size=pool_size,
                                   asof_ts_ms=start_ts_probe)
         elif selection_mode == 'v2':
-            pool = select_pool_v2(ed, eval_df, pool_size=pool_size, min_evals=min_evals)
+            pool = select_pool_v2(ed, eval_df, pool_size=pool_size, min_evals=min_evals,
+                                  db_path_alpha=active_db)
         elif selection_mode == 'atr':
             pool = select_pool_atr(ed, pool_size=pool_size, min_evals=min_evals)
         else:
@@ -549,15 +551,12 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             continue
         
         # === 面包度门禁检测 (Breadth Gate: 见顶急坠态在轮换日空仓拦截) ===
-        if breadth_gate and breadth_cycles:
-            from quant.scripts.check_breadth import state_asof
-            ed_naive = pd.Timestamp(ed).tz_localize(None).normalize()
-            st = state_asof(breadth_cycles, ed_naive)
-            if st is not None:
-                trig_date = st['trigger'].strftime('%Y-%m-%d')
+        if breadth_operator is not None:
+            gate_decision = breadth_operator.evaluate(ed, [UniverseAsset(p['symbol']) for p in pool], breadth_context)
+            if not gate_decision.passed:
                 if verbose:
                     print(f"  P{i+1:2d} {ed.strftime('%Y-%m-%d')} [{mode_used}] "
-                          f"| [BREADTH GATE] 门禁生效拦截 (Trigger {trig_date}) "
+                          f"| [BREADTH GATE] {gate_decision.reason} "
                           f"| 0 traded | week_ret=+0.00% trades=0 equity={portfolio_equity:.2f}U")
                 all_periods.append({
                     'period': i + 1,
@@ -613,21 +612,22 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
             if all_idx is None:
                 all_idx = eq.index
             else:
-                all_idx = all_idx.intersection(eq.index)
+                all_idx = all_idx.union(eq.index)
         
         if all_idx is None or len(all_idx) < 5:
             continue
         
         n_assets = len(sym_results)
         weight = 1.0 / (pool_size if pool_size is not None else 5)
-        portfolio_rets = pd.Series(0.0, index=all_idx)
+        all_idx = all_idx.sort_values()
+        portfolio_curve = pd.Series(1.0, index=all_idx)
         for eq in all_eq.values():
-            aligned = eq.reindex(all_idx).ffill()
-            rets = aligned.pct_change().fillna(0.0)
-            portfolio_rets += weight * rets
+            aligned = eq.reindex(all_idx).ffill().fillna(1.0)
+            portfolio_curve += weight * (aligned - 1.0)
         
         # 本周权益 (复利)
-        week_eq = np.cumprod(1.0 + portfolio_rets.values)
+        week_eq = portfolio_curve.values
+        portfolio_rets = portfolio_curve.pct_change().fillna(portfolio_curve.iloc[0] - 1.0)
         week_ret = float(week_eq[-1] - 1.0)
         prev_week_ret = week_ret  # 弱周期探测器: 传递给下一期
         all_weekly_rets.append(portfolio_rets.values)

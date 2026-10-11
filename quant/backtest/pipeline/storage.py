@@ -7,12 +7,19 @@
 import os
 import json
 import sqlite3
+import uuid
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Any
 
 import pandas as pd
 from quant.config.paths import get_db_path
 from quant.backtest.pipeline.types import BacktestResult, BacktestTrade
+
+
+def _json_timestamp(value):
+    if isinstance(value, (datetime, pd.Timestamp)):
+        return pd.to_datetime(value, utc=True).strftime('%Y-%m-%d %H:%M:%S')
+    raise TypeError(f'实验元数据无法序列化: {type(value).__name__}')
 
 
 class ExperimentStore:
@@ -84,6 +91,10 @@ class ExperimentStore:
                     PRIMARY KEY (experiment_id, trade_idx)
                 )
             """)
+            trade_columns = {row[1] for row in conn.execute('PRAGMA table_info(experiment_trades)')}
+            for column in ('initial_stop', 'funding_paid'):
+                if column not in trade_columns:
+                    conn.execute(f'ALTER TABLE experiment_trades ADD COLUMN {column} REAL DEFAULT 0')
             conn.commit()
 
     def save(
@@ -95,13 +106,16 @@ class ExperimentStore:
     ) -> str:
         """持久化回测实验并返回唯一实验编号"""
         now_utc = datetime.now(timezone.utc)
-        exp_id = f"EXP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{int(now_utc.timestamp() * 1000) % 10000:04d}"
+        exp_id = f"EXP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex}"
 
         tags_str = ",".join([t.strip().lower() for t in tags if t.strip()]) if tags else ""
 
         ops = result.operator_names
         config_payload = {
             'operators': ops,
+            'run_config': result.run_config,
+            'data_manifest': result.data_manifest,
+            'periods': [p.to_dict() for p in result.periods],
             'tags': [t.strip().lower() for t in tags if t.strip()] if tags else [],
             'summary': {
                 'initial_capital': result.initial_capital,
@@ -123,7 +137,7 @@ class ExperimentStore:
                 ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """, (
                 exp_id,
-                now_utc.isoformat(),
+                now_utc.strftime('%Y-%m-%d %H:%M:%S'),
                 name,
                 description,
                 ops.get('universe', 'Unknown'),
@@ -141,7 +155,7 @@ class ExperimentStore:
                 result.avg_win_pct,
                 result.avg_loss_pct,
                 result.config_fingerprint,
-                json.dumps(config_payload, ensure_ascii=False),
+                json.dumps(config_payload, ensure_ascii=False, default=_json_timestamp, allow_nan=False),
                 tags_str,
             ))
 
@@ -169,8 +183,8 @@ class ExperimentStore:
                         exp_id,
                         idx,
                         t.symbol,
-                        str(t.entry_time) if t.entry_time else None,
-                        str(t.exit_time) if t.exit_time else None,
+                        _json_timestamp(t.entry_time) if t.entry_time is not None else None,
+                        _json_timestamp(t.exit_time) if t.exit_time is not None else None,
                         t.pos,
                         t.entry_price,
                         t.exit_price,
@@ -180,13 +194,15 @@ class ExperimentStore:
                         t.capital_return,
                         t.mae,
                         t.mfe,
+                        t.initial_stop,
+                        t.funding_paid,
                     ))
                 conn.executemany("""
                     INSERT OR REPLACE INTO experiment_trades (
                         experiment_id, trade_idx, symbol, entry_time, exit_time,
                         pos, entry_price, exit_price, exit_type, bars_held,
-                        pnl_pct, capital_return, mae, mfe
-                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        pnl_pct, capital_return, mae, mfe, initial_stop, funding_paid
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """, trade_rows)
 
             conn.commit()
@@ -253,7 +269,28 @@ class ExperimentStore:
         if not e1 or not e2:
             raise ValueError(f"实验对比失败: {exp_id_1} 或 {exp_id_2} 不存在")
 
+        def identity(experiment):
+            payload = json.loads(experiment.get('config_json') or '{}')
+            manifest = payload.get('data_manifest', {})
+            config = payload.get('run_config', {})
+            if not manifest or not config:
+                return None
+            sources = {name: (item.get('sha256'), item.get('wal', {}).get('sha256'))
+                       for name, item in manifest.get('sources', {}).items()}
+            memory = {symbol: item.get('sha256') for symbol, item in manifest.get('ohlcv', {}).items()
+                      if item.get('source') == 'in-memory'}
+            return {'sources': sources, 'evaluation': manifest.get('evaluation'), 'in_memory_ohlcv': memory,
+                    'code': manifest.get('code'), 'schedule': config.get('schedule'),
+                    'gate_schedule': config.get('gate_schedule'), 'gate_refresh_hours': config.get('gate_refresh_hours'),
+                    'gate_refresh_offset_hours': config.get('gate_refresh_offset_hours'),
+                    'gate_source_policy': config.get('gate_source_policy'), 'aggregation': config.get('aggregation')}
+
+        left, right = identity(e1), identity(e2)
+        comparable = left is not None and left == right
+
         return {
+            'comparable': comparable,
+            'comparison_note': '输入快照、代码与回放时间口径一致；策略参数差异见配置。' if comparable else '输入、代码或时间口径不同/缺少签名；差值仅供查看，不能直接归因于策略改进。',
             'experiment_1': {
                 'id': e1['id'],
                 'name': e1['name'],
@@ -314,6 +351,8 @@ class ExperimentStore:
         }
         return {
             'baseline': baseline,
+            'comparable': False,
+            'comparison_note': '历史基线使用旧回测时序；仅供追溯，不能据差值判断策略改进。',
             'experiment': exp_summary,
             'diff': diff,
         }

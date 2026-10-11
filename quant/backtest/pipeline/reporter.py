@@ -17,7 +17,7 @@ import pandas as pd
 from quant.backtest.pipeline.types import BacktestResult, BacktestTrade
 
 
-# 官方权威基准常数 (2026-10-08 定档 Plan C 权威指标)
+# 历史定档数值保留追溯；T-BT-01 修正时序后不可当作同口径基准。
 OFFICIAL_BASELINE = {
     "name": "Official Plan C Baseline",
     "total_ret_pct": 28.58,
@@ -66,6 +66,12 @@ class BacktestReporter:
         lines.append(sep_single)
 
         # 1. 核心指标概览
+        lines.append(f"  门禁采样: {self.result.run_config.get('gate_schedule', '未记录')}；历史行情重建不等同于历史实盘状态")
+        for period in self.result.periods:
+            incomplete = {symbol: item.get('observed_end') for symbol, item in period.data_coverage.get('assets', {}).items()
+                          if item.get('ends_before_window')}
+            if incomplete:
+                lines.append(f"  未完整覆盖: Period {period.period_idx} 请求截止 {period.data_coverage.get('requested_end')}；各标的实际截止 {incomplete}")
         lines.append("  [1] 核心绩效指标 (Performance Overview)")
         lines.append(
             f"    初始本金:   ${self.result.initial_capital:<10.2f} | "
@@ -79,7 +85,7 @@ class BacktestReporter:
         )
         # 期望收益安全计算 (防 NaN 崩溃)
         win_rate_ratio = self.result.win_rate_pct / 100.0 if np.isfinite(self.result.win_rate_pct) else 0.0
-        exp_ret = self.result.avg_win_pct * win_rate_ratio + self.result.avg_loss_pct * (1.0 - win_rate_ratio)
+        exp_ret = self.result.avg_win_pct * win_rate_ratio - abs(self.result.avg_loss_pct) * (1.0 - win_rate_ratio)
         exp_ret_val = exp_ret if np.isfinite(exp_ret) else 0.0
 
         lines.append(
@@ -89,12 +95,12 @@ class BacktestReporter:
         )
         lines.append(
             f"    平均盈利:   {self.result.avg_win_pct:+6.2f}%     | "
-            f"平均亏损:   {self.result.avg_loss_pct:+6.2f}%"
+            f"平均亏损:   {-abs(self.result.avg_loss_pct):+6.2f}%"
         )
         lines.append(sep_single)
 
         # 2. 官方基准对照卡 (Baseline Parity Card)
-        lines.append("  [2] 官方基准穿透对照 (Benchmark Parity)")
+        lines.append("  [2] 历史定档参考 (不同口径，差值不代表策略改进)")
         diff_ret = self.result.total_ret_pct - OFFICIAL_BASELINE["total_ret_pct"]
         diff_mdd = self.result.mdd_pct - OFFICIAL_BASELINE["mdd_pct"]
         diff_trd = self.result.total_trades - OFFICIAL_BASELINE["total_trades"]
@@ -188,7 +194,9 @@ class BacktestReporter:
 
 ---
 
-## 2. 核心绩效与官方基准对照
+## 2. 核心绩效与历史定档参考
+
+历史 +28.58% 使用旧决策时间与门禁行为；本表差值不可作为同数据、同口径的策略改进证据。
 
 | 评估指标 | 当前实验 | 官方基线 (Plan C) | 相对差异 (Δ) |
 | :--- | :--- | :--- | :--- |
@@ -225,6 +233,11 @@ class BacktestReporter:
             for e in self._calc_exit_distribution():
                 md_content += f"| `{e['exit_type']}` | {e['count']} | {e['ratio']:.1f}% | {e['win_rate']:.1f}% | {e['avg_ret']:+.2f}% |\n"
 
+        md_content += f"\n门禁采样：`{self.result.run_config.get('gate_schedule', '未记录')}`。历史行情重建不等同于历史实盘状态。\n"
+        for period in self.result.periods:
+            for symbol, item in period.data_coverage.get('assets', {}).items():
+                if item.get('ends_before_window'):
+                    md_content += f"\n- 未完整覆盖：Period {period.period_idx} / {symbol}，请求截止 `{period.data_coverage.get('requested_end')}`，实际截止 `{item.get('observed_end')}`。\n"
         with open(output_path, 'w', encoding='utf-8') as f:
             f.write(md_content)
 
@@ -249,7 +262,9 @@ class BacktestReporter:
         for sym, grp in df_trades.groupby('symbol'):
             n = len(grp)
             wr = (grp['is_win'].sum() / n) * 100.0 if n > 0 else 0.0
-            pnl_dlr = float(grp['capital_return'].sum() * self.result.initial_capital)
+            # Period allocations and compounded starting capital determine dollar contribution.
+            attributed = [period.asset_pnl[sym] for period in self.result.periods if sym in period.asset_pnl]
+            pnl_dlr = float(sum(attributed)) if attributed else float('nan')
             raw_avg = grp['pnl_pct'].mean()
             avg_r = float(raw_avg * 100.0) if pd.notna(raw_avg) else 0.0
             summary.append({

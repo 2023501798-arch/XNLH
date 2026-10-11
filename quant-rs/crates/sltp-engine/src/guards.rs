@@ -1,9 +1,10 @@
 use serde::{Deserialize, Serialize};
 
 /// 盘口容量约束策略
-#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 pub enum CapacityPolicy {
     /// 允许无限容量 (低频回测默认)
+    #[default]
     Unlimited,
     /// 超量拒单: 当订单规模超出盘口参与率上限时直接拒绝成交
     Reject,
@@ -12,12 +13,6 @@ pub enum CapacityPolicy {
         /// 每超出一倍容量额度的附加滑点乘数 (例如 0.001 代表超限 100% 增加 10bps 滑点)
         penalty_rate: f64,
     },
-}
-
-impl Default for CapacityPolicy {
-    fn default() -> Self {
-        Self::Unlimited
-    }
 }
 
 /// 高频微观物理防线配置
@@ -57,11 +52,15 @@ impl MicrostructureGuardConfig {
     /// 纯函数：根据订单量与当前 Bar 成交量评估盘口容量防线
     pub fn evaluate_capacity(&self, order_qty: f64, bar_volume: f64) -> CapacityCheckResult {
         if !order_qty.is_finite() || order_qty <= 0.0 {
-            return CapacityCheckResult::Allowed { extra_slippage: 0.0 };
+            return CapacityCheckResult::Allowed {
+                extra_slippage: 0.0,
+            };
         }
 
         if matches!(self.capacity_policy, CapacityPolicy::Unlimited) {
-            return CapacityCheckResult::Allowed { extra_slippage: 0.0 };
+            return CapacityCheckResult::Allowed {
+                extra_slippage: 0.0,
+            };
         }
 
         // 若参与率配置非法 (NaN、<=0)，开启容量约束时直接拒单防御
@@ -89,7 +88,9 @@ impl MicrostructureGuardConfig {
         }
 
         if order_qty <= max_allowed {
-            return CapacityCheckResult::Allowed { extra_slippage: 0.0 };
+            return CapacityCheckResult::Allowed {
+                extra_slippage: 0.0,
+            };
         }
 
         // 超量情况处理
@@ -114,7 +115,9 @@ impl MicrostructureGuardConfig {
                 };
                 CapacityCheckResult::Allowed { extra_slippage }
             }
-            CapacityPolicy::Unlimited => CapacityCheckResult::Allowed { extra_slippage: 0.0 },
+            CapacityPolicy::Unlimited => CapacityCheckResult::Allowed {
+                extra_slippage: 0.0,
+            },
         }
     }
 
@@ -133,7 +136,12 @@ mod tests {
     fn test_capacity_unlimited_always_passes() {
         let guard = MicrostructureGuardConfig::default();
         let res = guard.evaluate_capacity(1000.0, 10.0);
-        assert_eq!(res, CapacityCheckResult::Allowed { extra_slippage: 0.0 });
+        assert_eq!(
+            res,
+            CapacityCheckResult::Allowed {
+                extra_slippage: 0.0
+            }
+        );
     }
 
     #[test]
@@ -145,7 +153,12 @@ mod tests {
         };
         // 允许上限: 1000 * 0.05 = 50.0
         let pass = guard.evaluate_capacity(40.0, 1000.0);
-        assert_eq!(pass, CapacityCheckResult::Allowed { extra_slippage: 0.0 });
+        assert_eq!(
+            pass,
+            CapacityCheckResult::Allowed {
+                extra_slippage: 0.0
+            }
+        );
 
         let reject = guard.evaluate_capacity(60.0, 1000.0);
         assert_eq!(
@@ -161,7 +174,9 @@ mod tests {
     fn test_capacity_impact_penalty() {
         let guard = MicrostructureGuardConfig {
             max_participation_rate: 0.10, // 允许 10%
-            capacity_policy: CapacityPolicy::ImpactPenalty { penalty_rate: 0.002 },
+            capacity_policy: CapacityPolicy::ImpactPenalty {
+                penalty_rate: 0.002,
+            },
             ..Default::default()
         };
         // 允许上限: 100.0。若下单 200.0，超额 100.0，超额比例 1.0 -> 附加滑点 0.002
@@ -193,13 +208,40 @@ mod tests {
         };
 
         // 1. 非法 order_qty (<=0 或 NaN)
-        assert_eq!(guard.evaluate_capacity(0.0, 1000.0), CapacityCheckResult::Allowed { extra_slippage: 0.0 });
-        assert_eq!(guard.evaluate_capacity(-10.0, 1000.0), CapacityCheckResult::Allowed { extra_slippage: 0.0 });
-        assert_eq!(guard.evaluate_capacity(f64::NAN, 1000.0), CapacityCheckResult::Allowed { extra_slippage: 0.0 });
+        assert_eq!(
+            guard.evaluate_capacity(0.0, 1000.0),
+            CapacityCheckResult::Allowed {
+                extra_slippage: 0.0
+            }
+        );
+        assert_eq!(
+            guard.evaluate_capacity(-10.0, 1000.0),
+            CapacityCheckResult::Allowed {
+                extra_slippage: 0.0
+            }
+        );
+        assert_eq!(
+            guard.evaluate_capacity(f64::NAN, 1000.0),
+            CapacityCheckResult::Allowed {
+                extra_slippage: 0.0
+            }
+        );
 
         // 2. 零成交量或 NaN 成交量 (有订单时拒单)
-        assert_eq!(guard.evaluate_capacity(10.0, 0.0), CapacityCheckResult::Rejected { order_qty: 10.0, max_allowed: 0.0 });
-        assert_eq!(guard.evaluate_capacity(10.0, f64::NAN), CapacityCheckResult::Rejected { order_qty: 10.0, max_allowed: 0.0 });
+        assert_eq!(
+            guard.evaluate_capacity(10.0, 0.0),
+            CapacityCheckResult::Rejected {
+                order_qty: 10.0,
+                max_allowed: 0.0
+            }
+        );
+        assert_eq!(
+            guard.evaluate_capacity(10.0, f64::NAN),
+            CapacityCheckResult::Rejected {
+                order_qty: 10.0,
+                max_allowed: 0.0
+            }
+        );
 
         // 3. 非法 max_participation_rate
         let dirty_guard = MicrostructureGuardConfig {
@@ -207,14 +249,28 @@ mod tests {
             capacity_policy: CapacityPolicy::Reject,
             ..Default::default()
         };
-        assert_eq!(dirty_guard.evaluate_capacity(10.0, 1000.0), CapacityCheckResult::Rejected { order_qty: 10.0, max_allowed: 0.0 });
+        assert_eq!(
+            dirty_guard.evaluate_capacity(10.0, 1000.0),
+            CapacityCheckResult::Rejected {
+                order_qty: 10.0,
+                max_allowed: 0.0
+            }
+        );
 
         // 4. 冲击滑点时非法 penalty_rate
         let dirty_penalty_guard = MicrostructureGuardConfig {
             max_participation_rate: 0.05,
-            capacity_policy: CapacityPolicy::ImpactPenalty { penalty_rate: f64::NAN },
+            capacity_policy: CapacityPolicy::ImpactPenalty {
+                penalty_rate: f64::NAN,
+            },
             ..Default::default()
         };
-        assert_eq!(dirty_penalty_guard.evaluate_capacity(100.0, 1000.0), CapacityCheckResult::Rejected { order_qty: 100.0, max_allowed: 50.0 });
+        assert_eq!(
+            dirty_penalty_guard.evaluate_capacity(100.0, 1000.0),
+            CapacityCheckResult::Rejected {
+                order_qty: 100.0,
+                max_allowed: 50.0
+            }
+        );
     }
 }
