@@ -20,9 +20,15 @@ if not os.environ.get('XNLH_DATA_DIR'):
     if _is_server:
         os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 # Add project root to sys.path so trading modules are importable
+# 注意: 此处 _project_root 实际指向 quant/ (trading.* 的父包), 不是仓库根。
+# T-BT-06: 实验页需要 import quant.backtest.pipeline.storage, 故额外把仓库根
+# 加入 sys.path (与 quant/config/__init__.py 的 `from config.settings import *`
+# 所需的 quant/ 自身在路径上并存, 两者都要在)。
 _project_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-if _project_root not in sys.path:
-    sys.path.insert(0, _project_root)
+_repo_root = os.path.dirname(_project_root)
+for _p in (_repo_root, _project_root):
+    if _p not in sys.path:
+        sys.path.insert(0, _p)
 
 # Symbol universe from central config (single source of truth)
 from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG, CURRENT_VERSION
@@ -1691,6 +1697,132 @@ def api_pool():
     except Exception:
         pass
     return jsonify(out)
+
+
+# ===== 回测实验台账 (experiments.db) — 只读视图 (T-BT-06) =====
+# 复用 ExperimentStore 的既有读取/比较逻辑, 页面不另写计算公式。
+# read_only=True 跳过建表/迁移副作用且连接强制 mode=ro, 请求路径不可能创建或改写库。
+DB_EXPERIMENTS = os.path.join(_DATA_DIR, 'experiments.db')
+
+
+def _experiment_store():
+    """只读实验台账; 库文件不存在时 available=False, 由调用方提示, 不新建空库。"""
+    from quant.backtest.pipeline.storage import ExperimentStore
+    return ExperimentStore(DB_EXPERIMENTS, read_only=True)
+
+
+def _experiment_config_payload(detail):
+    """解析 config_json; 非 dict 或坏 JSON 一律返回空 dict, 由调用方按缺失处理。"""
+    raw = detail.get('config_json') if isinstance(detail, dict) else None
+    if not raw:
+        return {}
+    try:
+        payload = json.loads(raw)
+    except Exception:
+        return {}
+    return payload if isinstance(payload, dict) else {}
+
+
+# 新代码 (>= 581ad42) 才写入这三个键; 更早的记录没有, 曲线也可能坍缩成单点。
+_REQUIRED_CONFIG_KEYS = ('run_config', 'data_manifest', 'periods')
+
+
+def _experiment_field_gaps(detail):
+    """旧记录缺字段提示 — 只报告事实, 不补造、不静默隐藏。
+
+    只统计 detail 中真实存在的字段: 列表行没有 trades/equity_curve
+    (list_experiments 不查这两张表), 相应项保持 None 而不是谎报 0。
+    """
+    payload = _experiment_config_payload(detail)
+    missing = [k for k in _REQUIRED_CONFIG_KEYS if not payload.get(k)]
+    gaps = {
+        'missing_config_keys': missing,
+        'has_source_signature': bool(payload.get('data_manifest')),
+    }
+    if 'trades' in detail:
+        trades = detail.get('trades') or []
+        gaps['trades_total'] = len(trades)
+        gaps['trades_without_time'] = sum(
+            1 for t in trades if not t.get('entry_time') or not t.get('exit_time'))
+    if 'equity_curve' in detail:
+        curve = detail.get('equity_curve') or []
+        gaps['curve_points'] = len(curve)
+        gaps['curve_collapsed'] = bool(curve) and all(
+            not str(c.get('ts') or '').strip() for c in curve)
+    return gaps
+
+
+@app.route('/experiments')
+def experiments_page():
+    """本地回测实验页面 (只读)"""
+    return render_template('experiments.html')
+
+
+@app.route('/api/experiments')
+def api_experiments():
+    """实验列表概览"""
+    store = _experiment_store()
+    if not store.available:
+        return jsonify({'error': 'experiments.db 不存在', 'path': DB_EXPERIMENTS,
+                        'hint': '可先用 quant/scripts/run_modular_backtest.py 生成实验'}), 404
+    try:
+        rows = store.list_experiments(limit=50)
+    except Exception as exc:
+        return jsonify({'error': f'读取实验列表失败: {exc}', 'path': DB_EXPERIMENTS}), 500
+    out = []
+    for r in rows:
+        item = dict(r)
+        item['gaps'] = _experiment_field_gaps(item)
+        out.append(item)
+    return jsonify({'count': len(out), 'experiments': out, 'path': DB_EXPERIMENTS})
+
+
+@app.route('/api/experiments/<path:experiment_id>')
+def api_experiment_detail(experiment_id):
+    """单个实验完整详情 (参数/数据覆盖/门禁历史/净值曲线/交易明细)"""
+    store = _experiment_store()
+    if not store.available:
+        return jsonify({'error': 'experiments.db 不存在', 'path': DB_EXPERIMENTS}), 404
+    try:
+        detail = store.get(experiment_id)
+    except Exception as exc:
+        return jsonify({'error': f'读取实验失败: {exc}', 'path': DB_EXPERIMENTS}), 500
+    if not detail:
+        return jsonify({'error': '实验记录不存在', 'id': experiment_id}), 404
+    detail['gaps'] = _experiment_field_gaps(detail)
+    try:
+        payload = json.loads(detail.get('config_json') or '{}')
+    except Exception:
+        payload = {}
+    detail['config'] = payload
+    return jsonify(detail)
+
+
+@app.route('/api/experiments/compare')
+def api_experiments_compare():
+    """两条实验比较 — 直接返回 ExperimentStore.compare 的既有结论"""
+    left = (request.args.get('a') or '').strip()
+    right = (request.args.get('b') or '').strip()
+    if not left or not right:
+        return jsonify({'error': '缺少参数: 需要 a 与 b 两个实验编号'}), 400
+    store = _experiment_store()
+    if not store.available:
+        return jsonify({'error': 'experiments.db 不存在', 'path': DB_EXPERIMENTS}), 404
+    try:
+        result = store.compare(left, right)
+    except ValueError as exc:
+        return jsonify({'error': str(exc), 'a': left, 'b': right}), 404
+    except Exception as exc:
+        return jsonify({'error': f'比较失败: {exc}'}), 500
+    gaps = {}
+    for exp_id in (left, right):
+        try:
+            detail = store.get(exp_id)
+        except Exception:
+            detail = None
+        gaps[exp_id] = _experiment_field_gaps(detail) if detail else None
+    result['gaps'] = gaps
+    return jsonify(result)
 
 
 if __name__ == '__main__':

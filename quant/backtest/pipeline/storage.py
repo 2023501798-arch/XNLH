@@ -23,11 +23,28 @@ def _json_timestamp(value):
 
 
 class ExperimentStore:
-    """实验台账持久化服务"""
+    """实验台账持久化服务
 
-    def __init__(self, db_path: Optional[str] = None):
+    read_only=True 用于只读消费方 (看板/审计页): 跳过 _init_db 的建目录、
+    建表与 ALTER 迁移副作用, 且连接一律走 `mode=ro`, 库不存在时直接判定
+    不可用而不是新建空库。绝不由请求路径触发表结构变更。
+    """
+
+    def __init__(self, db_path: Optional[str] = None, read_only: bool = False):
         self.db_path = db_path or get_db_path('experiments.db')
+        self.read_only = bool(read_only)
+        if self.read_only:
+            # 只读模式不建库、不建目录、不迁移; 文件不存在即标记不可用。
+            self.available = os.path.isfile(self.db_path)
+            return
+        self.available = True
         self._init_db()
+
+    def _connect(self):
+        """统一连接入口: 只读模式强制 `mode=ro`, 写路径维持原行为。"""
+        if self.read_only:
+            return sqlite3.connect(f'file:{self.db_path}?mode=ro', uri=True)
+        return sqlite3.connect(self.db_path)
 
     def _init_db(self):
         """初始化实验数据表"""
@@ -211,7 +228,7 @@ class ExperimentStore:
 
     def list_experiments(self, tag: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:
         """获取实验列表概览，支持按标签过滤"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             if tag:
                 # 过滤并清洗标签输入
@@ -220,7 +237,7 @@ class ExperimentStore:
                 rows = conn.execute("""
                     SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
                            initial_capital, final_equity, total_ret_pct, mdd_pct,
-                           total_trades, win_rate_pct, profit_factor, tags
+                           total_trades, win_rate_pct, profit_factor, tags, config_json
                     FROM experiments
                     WHERE LOWER(tags) LIKE ?
                     ORDER BY created_at DESC
@@ -230,7 +247,7 @@ class ExperimentStore:
                 rows = conn.execute("""
                     SELECT id, created_at, name, universe_op, gate_op, signal_op, exit_op,
                            initial_capital, final_equity, total_ret_pct, mdd_pct,
-                           total_trades, win_rate_pct, profit_factor, tags
+                           total_trades, win_rate_pct, profit_factor, tags, config_json
                     FROM experiments
                     ORDER BY created_at DESC
                     LIMIT ?
@@ -239,7 +256,7 @@ class ExperimentStore:
 
     def get(self, experiment_id: str) -> Optional[Dict[str, Any]]:
         """获取单个实验完整详情"""
-        with sqlite3.connect(self.db_path) as conn:
+        with self._connect() as conn:
             conn.row_factory = sqlite3.Row
             row = conn.execute("SELECT * FROM experiments WHERE id=?", (experiment_id,)).fetchone()
             if not row:

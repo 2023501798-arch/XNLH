@@ -40,6 +40,21 @@
 
 ## 🎯 任务全景与聚焦调度
 
+- [ ] `T-BT-06` **最小本地回测实验页面**: `in_progress`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
+  - **授权**: 用户要求"下一步做最小的本地实验页面"，并批准工单；只读展示，不接生产、不部署。
+  - **范围**: 复用现有 Flask 面板与 `experiments.db`，新增"实验"页面及必要只读接口。页面只做实验列表、实验详情（参数/数据覆盖/门禁记录/净值曲线/交易明细）、两条实验比较、旧记录缺字段提示、区分轮换日期筛选与实际回放起止。**本轮不加入回测启动、参数编辑和条件组合。**
+  - **实现约束**: 复用 `ExperimentStore` 既有读取与比较逻辑，不另写计算公式；页面请求必须只读，不创建或修改数据库；数据库不存在/记录不存在/读取失败分别提示；沿用现有界面风格；不增加服务、队列、第二套数据库或新前端框架；不改研究页面或目录结构。
+  - **关键设计**: `ExperimentStore.__init__` 原有 `_init_db()` 会 `os.makedirs` + `sqlite3.connect`（库不存在即新建）+ `CREATE TABLE IF NOT EXISTS` + 条件 `ALTER TABLE`，直接用于请求路径会违反"页面只读"。故新增 `read_only=True`：跳过建表迁移、连接强制 `mode=ro`、库文件不存在时 `available=False` 交由调用方提示。
+  - **改动文件**: `quant/backtest/pipeline/storage.py`（只读模式 + `list_experiments` 增选 `config_json`）、`quant/dashboard/app.py`（`/experiments` 页与 3 个只读 API + 仓库根入 `sys.path`）、`quant/dashboard/templates/experiments.html`（新页面）、`quant/tests/test_experiment_page_readonly.py`（新回归）。
+  - **页面入口**: `http://<host>:5002/experiments`（与实盘终端同端口，Basic 认证同 `DASHBOARD_USER`/`DASHBOARD_PASS`）。本地实测：`XNLH_DATA_DIR=<隔离目录> DASHBOARD_PORT=5099 python quant/dashboard/app.py`。
+  - **只读 API**: `GET /api/experiments`（列表，含字段缺口标记）、`GET /api/experiments/<id>`（详情：config_json 解析出的 run_config/data_manifest/periods + equity_curve + trades + 缺口）、`GET /api/experiments/compare?a=&b=`（直接转发 `ExperimentStore.compare` 结论 + 两侧字段缺口）。库不存在 404、记录不存在 404、缺参数 400、读取失败 500、未认证 401，均已实测。
+  - **隔离实测（2026-10-11，浏览器 CDP 驱动 + 截图）**: 隔离库含两条字段完整新实验（`EXP-20261011-144134-fc0ad967…` / `EXP-20261011-144144-e5fb3778…`，各 673 曲线点、40 笔交易、时间与止损资金费齐全）与一条旧记录（`EXP-20261009-113401-1372`）。八个视图截图：`01-list` / `02-detail-params` / `03-detail-coverage` / `04-detail-curve` / `05-detail-trades` / `06-compare-same` / `07-compare-old` / `08-old-record`，均渲染真实数据。同配置比较 `comparable=True` 且 diff 全 0；新旧比较 `comparable=False` 并明示"缺 run_config/data_manifest/periods；76/76 笔无成交时间；净值曲线坍缩"。
+  - **库不变性**: 页面操作前后隔离库 md5 由 `924995a7…` 保持（无 `-wal`/`-shm` 旁文件生成）；原 `data/experiments.db` md5 `a972098e…`、mtime 2026-10-10 01:33 全程未变。
+  - **测试**: 新增 `quant/tests/test_experiment_page_readonly.py` 7 项全过（只读不建库/不迁移/写入必失败/旧库 schema 不被 ALTER/list 列不回归/旧记录缺口/缺签名不可比/不存在报错）；`test_backtest_audit_regressions.py` + `test_backtest_fixes.py` 44 passed 1 skipped；全量 `pytest quant/tests/` **318 passed / 3 skipped**。
+  - **已知坑（非本轮引入）**: 新 worktree 缺 gitignored 数据时 `test_modular_backtest_pipeline.py::test_pipeline_baseline_parity` 会失败（它断言真实 `alpha_os.db`/`universe.db` 的 sha256）。已按 `quant/scripts/README.md` §5 补软链后通过；在未改动的干净 worktree 上用 `git stash` 复现过同样失败，确认与本轮改动无关。
+  - **踩坑**: ① `edit`/`write` 工具按主工作树路径落盘，分支 worktree 需用脚本内 `python` 文本替换或 `cp` 迁移（本轮三次误写主树均已撤销）；② Chrome 会拒绝为"URL 内联凭据"的文档构造同源 `fetch`，截图需用 CDP `Network.setExtraHTTPHeaders` 预置 Basic 头，否则页面子请求全失败（测试手法问题，非页面缺陷）；③ WSL 侧 `cd` 到绝对路径后 `pwd` 可能被改写，git 操作用 `git -C` 规避。
+  - **剩余边界**: 未跑全量门禁前不宣称可合入；本轮不含回测启动、参数编辑与条件组合；未合入 main、未连接生产、未部署。
+
 - [x] `T-BT-05` **新版本回测结果隔离落库验收**: `merged_main_c5e5bda`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, 已合入 `main@c5e5bda`）
   - **授权**: 用户要求"新版本回测结果的隔离落库验收"；只读验证现有能力，不修改业务代码，不连接生产。
   - **动因**: `T-BT-04` 的 `581ad42` 补齐了 `run_config`/`data_manifest`/`periods`/UTC 成交时间/`initial_stop`/`funding_paid` 落库，但本地 `data/experiments.db` 唯一记录写于 `581ad42` 之前（2026-10-09 11:34），上述字段全部为空，导致面板四区块中三区块无数据。旧记录没有来源签名，`compare()` 无法证实可比性而返回 `comparable=False`，这是预期的保护行为。本轮用新代码在隔离副本中重跑，逐项验收落库完整性。
