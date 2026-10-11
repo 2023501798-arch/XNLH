@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-11 14:10 UTC (omp: T-BT-05 隔离落库验收文案修正；T-BT-04 已合入 `main@581ad42`)
+> **最后刷新**: 2026-10-11 14:30 UTC (omp: T-BT-05 已合入 `main@c5e5bda`)
 
 ---
 
@@ -40,7 +40,7 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-BT-05` **新版本回测结果隔离落库验收**: `verified`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, worktree `/home/man_shan_ji/wt/omp-T-BT-05-backtest-isolation`）
+- [x] `T-BT-05` **新版本回测结果隔离落库验收**: `merged_main_c5e5bda`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, 已合入 `main@c5e5bda`）
   - **授权**: 用户要求"新版本回测结果的隔离落库验收"；只读验证现有能力，不修改业务代码，不连接生产。
   - **动因**: `T-BT-04` 的 `581ad42` 补齐了 `run_config`/`data_manifest`/`periods`/UTC 成交时间/`initial_stop`/`funding_paid` 落库，但本地 `data/experiments.db` 唯一记录写于 `581ad42` 之前（2026-10-09 11:34），上述字段全部为空，导致面板四区块中三区块无数据。旧记录没有来源签名，`compare()` 无法证实可比性而返回 `comparable=False`，这是预期的保护行为。本轮用新代码在隔离副本中重跑，逐项验收落库完整性。
   - **范围**: 轮换日期筛选为 `--start 2026-06-23 --end 2026-07-07`；实际回放区间为该窗口起共 2 个轮换期（forward_days=14），故曲线实际截止 **2026-07-20 23:00:00 UTC**，晚于 `--end` 所指的评估日。用 `data/experiments.db` 的 ext4 副本做唯一写入目标（`--experiment-db` 显式指定），行情/alpha/universe 通过软链定位源库（软链本身不提供只读保护，只读由运行前后源库指纹一致佐证）；显式 `--db-ohlcv`/`--db-alpha`/`--db-universe` 避免新 worktree 缺 gitignored 数据时误用默认路径；禁用 dotenv 不读凭据；固定日期/配置/输入连续跑两条新实验。**不调参追求收益，不写新回测实现，不跑全量门禁。**
