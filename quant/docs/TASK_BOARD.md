@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-11 12:40 UTC (codex: T-BT-04 本地补全与门禁通过，待用户批准合入)
+> **最后刷新**: 2026-10-11 14:10 UTC (omp: T-BT-05 隔离落库验收文案修正；T-BT-04 已合入 `main@581ad42`)
 
 ---
 
@@ -42,24 +42,30 @@
 
 - [x] `T-BT-05` **新版本回测结果隔离落库验收**: `verified`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, worktree `/home/man_shan_ji/wt/omp-T-BT-05-backtest-isolation`）
   - **授权**: 用户要求"新版本回测结果的隔离落库验收"；只读验证现有能力，不修改业务代码，不连接生产。
-  - **动因**: `T-BT-04` 的 `581ad42` 补齐了 `run_config`/`data_manifest`/`periods`/UTC 成交时间/`initial_stop`/`funding_paid` 落库，但本地 `data/experiments.db` 唯一记录写于 `581ad42` 之前（2026-10-09 11:34），上述字段全部为空，导致面板四区块中三区块无数据、`compare()` 对该记录退化为"缺签名"假阴性。本轮用新代码在隔离副本中重跑，逐项验收落库完整性。
-  - **范围**: 用 `data/experiments.db` 的 ext4 副本做唯一写入目标（`--experiment-db` 显式指定），行情/alpha/universe 用只读软链指向原库；显式 `--db-ohlcv`/`--db-alpha`/`--db-universe` 避免新 worktree 缺 gitignored 数据时误用默认路径；禁用 dotenv 不读凭据；固定日期/配置/输入连续跑两条新实验。**不调参追求收益，不写新回测实现，不跑全量门禁。**
+  - **动因**: `T-BT-04` 的 `581ad42` 补齐了 `run_config`/`data_manifest`/`periods`/UTC 成交时间/`initial_stop`/`funding_paid` 落库，但本地 `data/experiments.db` 唯一记录写于 `581ad42` 之前（2026-10-09 11:34），上述字段全部为空，导致面板四区块中三区块无数据。旧记录没有来源签名，`compare()` 无法证实可比性而返回 `comparable=False`，这是预期的保护行为。本轮用新代码在隔离副本中重跑，逐项验收落库完整性。
+  - **范围**: 轮换日期筛选为 `--start 2026-06-23 --end 2026-07-07`；实际回放区间为该窗口起共 2 个轮换期（forward_days=14），故曲线实际截止 **2026-07-20 23:00:00 UTC**，晚于 `--end` 所指的评估日。用 `data/experiments.db` 的 ext4 副本做唯一写入目标（`--experiment-db` 显式指定），行情/alpha/universe 通过软链定位源库（软链本身不提供只读保护，只读由运行前后源库指纹一致佐证）；显式 `--db-ohlcv`/`--db-alpha`/`--db-universe` 避免新 worktree 缺 gitignored 数据时误用默认路径；禁用 dotenv 不读凭据；固定日期/配置/输入连续跑两条新实验。**不调参追求收益，不写新回测实现，不跑全量门禁。**
   - **执行命令**（两条除 `--name`/`--tags` 外完全相同，均在 worktree 内、WSL 侧执行）:
     `/home/man_shan_ji/xnlh-venv/bin/python quant/scripts/run_modular_backtest.py --start 2026-06-23 --end 2026-07-07 --universe momentum --gate breadth --signal breakout --exit planc --backend python --pool 5 --capital 500.0 --forward-days 14 --rotation-days 14 --warmup-bars 200 --seed 42 --db-ohlcv /home/man_shan_ji/bt05_isolated/data/alpha_os.db --db-alpha /home/man_shan_ji/bt05_isolated/data/alpha_os.db --db-universe /home/man_shan_ji/bt05_isolated/data/universe.db --experiment-db /home/man_shan_ji/bt05_isolated/data/experiments.db --name ... --tags ... --export-md ...`
   - **记录 ID**: A=`EXP-20261011-135419-ff9a905675d640e2bbd68258dde92668`（tags `bt05,probe,run-a`）；B=`EXP-20261011-135434-9303bc1831f0424d8addad2367f0f20b`（tags `bt05,probe,run-b`）。旧记录=`EXP-20261009-113401-1372`。
   - **验收结果（全部通过）**:
     1. `run_config`/`data_manifest`/`periods` 三键两条新记录均非空（periods 各 2 期）；旧记录三键皆缺。
-    2. 净值曲线各 **673** 点，`ts` 无空值，字符串排序 = 时间排序（首 `2026-06-22 23:00:00` eq=500.0000，末 `2026-07-20 23:00:00` eq=604.8268）；旧记录仅 1 点且 `ts=''`。
+    2. 净值曲线各 **673** 点，`ts` 无空值，字符串排序 = 时间排序（首 `2026-06-22 23:00:00` eq=500.0000，末 `2026-07-20 23:00:00` eq=604.8268，即轮换期 P5+P6 回放末端）；旧记录仅 1 点且 `ts=''`。
     3. 交易各 **40** 笔，`entry_time`/`exit_time` 100% 非 NULL；`initial_stop`/`funding_paid` 100% 有值（样本 `XYZ-ARM 2026-06-24 17:00:00 → 19:00:00, stop=357.47923, funding=0.0`）；旧记录 76 笔时间全 NULL、`initial_stop` 全 0。
     4. 数据覆盖可查：P5/P6 各 5 标的，`requested_end`/`observed_end`/`ends_before_window` 齐备，本轮两期 `未完整覆盖=0`；`gate_history` 每期 1 条（asof/reason=ACTIVE）；`asset_pnl` 5 条且合计与期收益吻合（P5 78.5092 / P6 26.3176）。不完整区间标记能力由既有定向测试 `test_partial_coverage_and_comparison_provenance` 证明（2 passed）。
     5. 同配置比较：`comparable=True`，note="输入快照、代码与回放时间口径一致"；净值/交易/MDD diff 全为 0；673 曲线点逐点一致；40 笔交易排除 `experiment_id` 主键后 **15 列逐行完全一致**；汇总指标与 `config_fingerprint`（`02737cde…`）逐项相同。
     6. 新旧比较：`comparable=False`，note="输入、代码或时间口径不同/缺少签名；差值仅供查看，不能直接归因于策略改进"，旧记录缺失键实测为 `['run_config','data_manifest','periods']`。**未补造旧字段、未删除旧记录**（原库 md5 `a972098e…`、mtime 2026-10-10 01:33 均与运行前一致）。
   - **输入指纹**（两条全等）：`data_manifest.fingerprint=a5557f48ffbcbd1d0af41e694b102734c790882ec255bcf32fb4dfb50115d4e1`；sources ohlcv/alpha=`439a49b6321c80db…`(alpha_os.db 111247360B)、universe=`647a2185233dbd36…`(universe.db 4673536B)；evaluation 2730 行 sha256 `5287d1a128023e74…`；`config_fingerprint=02737cdebd7b12e1…`；`gate_schedule=rotation-start`、`gate_source_policy=historical-bars-universe`、`aggregation=fixed-capital-sleeves`。
   - **隔离与凭据**: dotenv 探针实测 `load_dotenv` 调用 **0 次**；`os.environ` 无私钥/令牌类变量；主 `.env` mtime/size 未变。原 `alpha_os.db`/`trading_log.db`/`experiments.db`/`universe.db` 的 md5 与 mtime 运行前后逐项一致。
-  - **踩坑记录**: Windows 侧 `git worktree add /mnt/d/...` 会把路径当相对路径解析，生成 `D:/mnt/d/XNLH-wt/...` 嵌套目录；且 `/d/XNLH-wt` 与 WSL `/mnt/d/XNLH-wt` 是同一目录，`rm -rf` 会误删真实 worktree。本轮已重建，worktree 最终落在 ext4（`/home/man_shan_ji/wt/…`），任务结束后随 worktree 一并注销。
-  - **剩余边界**: 只证明"新代码能生成适合面板展示、可追溯且可比较的实验"，不证明策略有效性；本轮窗口 2026-06-23~07-07 仅 2 期且覆盖完整，不完整区间的标记路径仅由单测覆盖而非本轮回放；历史实盘门禁精确复现仍属 T-BT-02。未合入 main、未连接生产、未部署。
+  - **误删 worktree 的影响 (2026-10-11, 补充于文案修正轮)**: 清理嵌套残留目录时 `rm -rf /d/XNLH-wt` 连带删除了当时位于 `/mnt/d/XNLH-wt/omp-T-BT-05-backtest-isolation` 的真实 worktree（Windows `/d/XNLH-wt` 与 WSL `/mnt/d/XNLH-wt` 是同一目录）。
+  - 删除的工作树: `/mnt/d/XNLH-wt/omp-T-BT-05-backtest-isolation`，分支 `omp/T-BT-05-backtest-isolation`，内含当时已提交的 `0e2e75a`（TASK_BOARD 登记）。
+  - 未提交内容: 无。该 worktree 内唯一改动就是 `0e2e75a` 本身，删除前 `git status` 为空；实验副本与报告在 WSL home（`/home/man_shan_ji/bt05_isolated`），不在 worktree 内，未受影响。
+  - 重建恢复: 从分支 `omp/T-BT-05-backtest-isolation`（远程已有 `0e2e75a`）重新 `git worktree add`，HEAD 仍为 `0e2e75a`，工作树内容与删除前一致；重建后位置改到 ext4 `/home/man_shan_ji/wt/omp-T-BT-05-backtest-isolation`。
+  - 无法确认: 被删工作树内是否残留过未被 git 跟踪的本地文件（如编辑器临时文件）——`rm -rf` 无日志，删除前也未做 `git status --porcelain -uall` 之外的盘点，故**未知**；可确认的是 git 跟踪内容零丢失。
+  - **环境现象归因 (2026-10-11 14:10 UTC, 用户指正后修正)**: 早前交付把两处现象归因为"Bash 分号切断变量作用域"与"WSL /tmp 退出即清空"，**均不成立**——分号不天然切断变量作用域，`/tmp` 也不会因退出一次命令会话自然清空。真实原因**未定位**，需查引用方式、路径解析与清理过程本身，不得沿用旧归因。
+  - **剩余边界**: 只证明"新代码能生成适合面板展示、可追溯且可比较的实验"，不证明策略有效性；本轮轮换日期筛选 2026-06-23~07-07 仅 2 期且覆盖完整（回放实际延伸至 07-20 23:00 UTC），不完整区间的标记路径仅由单测覆盖而非本轮回放；历史实盘门禁精确复现仍属 T-BT-02。未合入 main、未连接生产、未部署。
 
-- [x] `T-BT-04` **回测补全与发布候选收口**: `ready_for_user_merge_approval`（执行: `codex`; 分支 `codex/T-BT-04-backtest-completion`）
+- [x] `T-BT-04` **回测补全与发布候选收口**: `merged_main_581ad42`（执行: `codex`; 分支 `codex/T-BT-04-backtest-completion`）
+  - **状态更新 (2026-10-11 14:10 UTC, omp 核对)**: 已合入 `main`，`main` 与 `origin/main` 同为 `581ad420b14df7fb3fc383d22552404c29981013`（2026-10-11 20:43:23 +0800）。以下为当时的验收过程记录，原样保留，仅状态由"待用户批准合入"更正为已合入。
   - **授权**: 用户明确要求“剩下的你做了吧，把整套回测系统补全完整”。接手 agy `2aae483` 的已验收补丁；本分支基于 `origin/main=a9f1aeb`，不合入主干、不操作生产。
   - **范围**: 修复 Go 清单测试；补门禁冷启动、刷新时点和持仓出场回归；完善原生入口输入签名与门禁诊断、实验比较/部分窗口标注及 CLI 输入边界。核查本地 P11 门禁证据，明确历史重建与实盘历史的差别，不按收益改规则。研究、面板和目录搬迁不在本轮范围。
   - **交付**: 合并候选补丁后补齐三种后端的执行 bar 开仓权限（关门只禁入场、持仓照常出场）；可选期内刷新/UTC 偏移、日期筛选和显式源库；数据异常直接抛出，冷启动不特判日期；保存逐次门禁决策、窗口实际截止、UTC 成交与止损/资金费。原生桥签名输入数据库/WAL、池文件、代码及生效配置，检测运行中输入变化；实验比较标注不同口径，标的美元贡献使用当期真实分仓资金。
