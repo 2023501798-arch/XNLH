@@ -2,19 +2,20 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 13:02 UTC (codex: T-OPS-46 流程与补部署候选准备完成；副本核查及生产写入待批准)
+> **最后刷新**: 2026-10-12 15:05 UTC (codex: T-OPS-46 今晚副本核查与单文件限速补部署完成；等待 10-13 换池验收；文档未合 main)
 
 ---
 
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- 以下为历史生产状态锚点；本轮未检查云端实时状态。
+- 以下是 2026-10-12 本次核查的有时点证据；服务核对至 15:05:15 UTC，数据库副本 14:45:27–14:45:31 UTC，不能代替下一次现场检查。
 - **二进制 SHA256**: `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (7,848,344 B, ELF 64-bit)
 - **来源 Commit**: `bbedbc3` (部署建档见 `DEC-20261009-01`, 2026-10-08 23:42:02 UTC restart)
-- **运行状态**: `xnlh-real.service` active / MainPID 2237520 / `NRestarts=0` / RSS ~7.2MB / 0 持仓 / Breadth Gate ON
-- **风控核心键**: `peak_equity=805.651642` (未被重置), `equity` 30s 连续写入, 日志带 UTC 时间戳
-- **异常计数**: panic / ERROR / `[T-DB-01]` / `[E01 Warning]` / `[SL-Guard] Warning` 均为 0
+- **运行状态**: `xnlh-real.service` active / MainPID 2244459 / `NRestarts=0` / 启动于 10-09 05:44:08 UTC；副本及后续 heartbeat 为 0 持仓。Breadth Gate ON (禁止新开仓，asof 10-12 06:00 UTC，`needs_human=true`)，不因换池自动记作已恢复。
+- **风控核心键**: 副本 `peak_equity=805.651642`、`capital=785.76031`、`consecutive_losses=0`、`kill_switch_stopped=0`；最新 equity 10-12 14:45:19 UTC / 785.76031 / 0 仓。实际记录窗口 10-11 14:45:51 至 10-12 14:45:19，相邻最大间隔 35s，>90s 为 0；窗口外不作结论。
+- **异常计数**: 原 10-09 历史锚点为 0；本轮未重新统计全部日级 panic / ERROR / `[T-DB-01]` / `[E01 Warning]` / `[SL-Guard] Warning，不将局部日志查验升级为全天保证。
+- **轮换前置**: 副本 `last_rotation_date=2026-09-29`，14 天后为 10-13；PRODUCTION 与账本池均为 ARM / KIOXIA / NBIS / SKHYNIX / SNDK，各 20%。`data_refresh.py` 单文件补部署已完成，见 `DEC-20261012-02`；12:45 UTC preflight 8/8。选股数据及评分仍截至 10-06，等待明日 cron 拉新与评分，不预记新鲜度通过。
 - **回滚备份**: `/opt/xnlh/bin/xnlh-real.bak-662b0b8a` (sha256: `662b0b8a...`)
 - **下一个硬时点**: **2026-10-13 12:15 UTC** (周二选股换池 cron `15 12 * * 2`, P11 窗口 09-29~10-13 结算)
 
@@ -184,11 +185,14 @@
 
 ### 一、硬时点准备（2026-10-13 12:15 UTC）
 
-- [ ] `T-OPS-46` **资产池 14 天到期轮换与换池后任务安排 (P11 / P12)**: `plan_ready_pending_snapshot_and_refresh_deploy_approval`（统筹 / 验收: `codex`; 文档分支 `codex/T-OPS-46-rotation-acceptance-plan`; 基点 `origin/main=e32b3af`）
-  - **登记 / 授权**: 2026-10-12 12:35 UTC；用户要求今晚确定明日换池流程、成功条件与后续任务。当前授权流程准备、分支内文档记录及非数据库只读取证；生产数据库副本核查与任何生产写操作仍按 AGENTS §3 单独取得明确授权。
+- [ ] `T-OPS-46` **资产池 14 天到期轮换与换池后任务安排 (P11 / P12)**: `baseline_verified_refresh_deployed_pending_rotation`（统筹 / 验收: `codex`; 文档分支 `codex/T-OPS-46-rotation-acceptance-plan`; 基点 `origin/main=e32b3af`）
+  - **初始登记 / 授权**: 2026-10-12 12:35 UTC；用户要求今晚确定明日换池流程、成功条件与后续任务。最初只授权流程准备、分支内文档记录及非数据库只读取证；生产副本与补部署随后逐项报备并取得下述具体授权。
+  - **执行授权 / 开工核对**: 在上文已逐项报备单文件补部署与今晚 / 明日前置 / 换池后三次副本核查后，用户于同一会话明确回复“继续”，再次要求“继续任务吧”；codex 按该具体范围执行，不包含 main 合入、重启、回滚或手动换池。2026-10-12 14:39:11 UTC 经现有 10808 SOCKS 通道核对：服务 active/running、PID 2244459、NRestarts=0，`/proc/2244459/exe` 与磁盘二进制 SHA 均为 `bfdbcd48…`；旧 `data_refresh.py` SHA 仍为 `00f37b05…`，无运行中的 `run_daily`。12:45 UTC preflight 8/8；四个逻辑数据库解析为不同实体，副本与补部署开始前尚未执行。
   - **今晚非数据库核查 (2026-10-12 12:40:43 UTC)**: 云端为 UTC；admin crontab 仍有 `15 12 * * 2` 的 Python `run_daily`，未带 `--data-only` / `--force-rotate` / `--skip-refresh` / `--eval-only`。`xnlh-real` active/running、PID 2244459、NRestarts=0；磁盘二进制 SHA256 为 `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90`。近期心跳显示权益 $785.76、0 持仓；仅证明核查时状态，不代替明日复核。已读到的最近 preflight 记录为 10-12 00:45 UTC，后续记录尚未读取。
-  - **文件版本核查 / 今晚待处理缺口**: 线上 `run_daily.py` / `hl/client.py` / `hl/symbols.py` 的字节 SHA 不同仅由 CRLF 引起，生成同一 CRLF 字节后与线上 SHA 全等。`pool_bridge.py` 对应 Git `3cd5ab6` 的 CRLF 版本，与当前主线仅差一处连接 timeout / busy_timeout 设置，不在今晚补部署范围。`data_refresh.py` 对应 Git `f9be8bf` 的 CRLF 版本，线上 SHA `00f37b05e9db2727d92abb9cdcbca928b97a49345c827aea9d44911d9e87c0c8`；缺当前主线已有的并发 `6→3` 与 alpha_os 请求前 `0.25s` 间隔。已追到 `run_daily.step15_refresh_data()` 实际调用这两条路径；不能把“限速工具就绪”当成线上已具备上述改动，也不据此保证明日会失败。后续两次 SSH banner 超时，未据此判服务器故障；进一步取证与写入先确认连接恢复。
-  - **已准备的单文件补部署候选（未执行）**: 来源 `e32b3af6e7a51ebcb36d0d4d4ac98d54aa2f77e9`，该提交与本地 `quant/universe/data_refresh.py` 的 diff 为空；补丁源提交 `04b34ce` 已在主干，不新增代码。本地包 `scratch/rotation-20261013/data_refresh.py.gz` 的 SHA256 为 `574da2409d3c747bccf2f2e700e2bcd61b5ef43356b3fdc12816af0f923fb070`，解压源码 SHA256 为 `d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade`。待明确批准后：确认没有 `run_daily` 在执行且旧文件 SHA 仍为 `00f37b05…`；只在 `/tmp/xnlh-rotation-20261013-file-update/` 留存原文件并上传 / 解压包、比对压缩与源码两级 SHA；用 `sudo install -m 644` 到目标同目录临时文件，再 `sudo mv` 原子替换 `/opt/xnlh/quant/universe/data_refresh.py`，核对 SHA / 只读 AST 语法 / 服务与日志。无需重启引擎，不改 cron、策略、风控、池或数据库。回滚候选命令为 `sudo install -m 644 /tmp/xnlh-rotation-20261013-file-update/data_refresh.before.py /opt/xnlh/quant/universe/data_refresh.py`；实际回滚另获授权。创建 / 清理专用临时文件与 sudo 替换属于需批准的生产写操作，暂未执行。
+  - **文件版本核查 (补部署前)**: 线上 `run_daily.py` / `hl/client.py` / `hl/symbols.py` 的字节 SHA 不同仅由 CRLF 引起，生成同一 CRLF 字节后与线上 SHA 全等。`pool_bridge.py` 对应 Git `3cd5ab6` 的 CRLF 版本，与当前主线仅差一处连接 timeout / busy_timeout 设置，不在今晚补部署范围。原 `data_refresh.py` 对应 Git `f9be8bf` 的 CRLF 版本，旧 SHA `00f37b05e9db2727d92abb9cdcbca928b97a49345c827aea9d44911d9e87c0c8`；缺主干已有的并发 `6→3` 与 alpha_os 请求前 `0.25s` 间隔。已追到 `run_daily.step15_refresh_data()` 实际调用这两条路径。SSH banner 超时后通过现有 10808 SOCKS 通道恢复，未更改代理 / SSH 配置，未据超时判服务器故障；该缺口已按下文单文件补部署处理。
+  - **单文件补部署已完成 (14:46:56 UTC)**: 来源 `e32b3af6e7a51ebcb36d0d4d4ac98d54aa2f77e9`，本地主树 HEAD 与该 SHA 相同，`quant/universe/data_refresh.py` 的 diff 为空；补丁源提交 `04b34ce` 已在主干，不新增代码。gzip SHA `574da2409d3c747bccf2f2e700e2bcd61b5ef43356b3fdc12816af0f923fb070`；新源码 SHA `d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade`。核对无 `run_daily` 且旧 SHA 未变后，备份、双 SHA / AST 验证，通过同目录 `sudo install -m 644` + `sudo mv -T` 原子替换。服务 PID 2244459 / NRestarts=0 保持，14:48:32 heartbeat 仍为 $785.76 / 0 仓；未重启、未换池或改门禁。回滚候选为 `sudo install -m 644 /tmp/xnlh-rotation-20261013-file-update/data_refresh.before.py /opt/xnlh/quant/universe/data_refresh.py`，未执行且须另获授权。完整记录见 `DEC-20261012-02`；实际拉新节拍与 429 情况待明日 cron 观察。
+  - **今晚副本结论**: 14:45:27–14:45:31 UTC 在线备份四库，双层传输 SHA 与逐库 SHA 匹配，仅查询本地只读副本。`last_rotation_date=2026-09-29`，10-13 到期；两处池归一后均为 ARM / KIOXIA / NBIS / SKHYNIX / SNDK，5×0.2；0 仓、未熔断、连续亏损 0。选股库五标的最新 ts 为 10-06 12:00、评分日 10-06，需等待明日拉新 / 评分；alpha 五标的为 10-12 13:00，不能替代选股库。Gate ON / `needs_human=true` 保留原恢复逻辑；账本 20 笔均早于当前引擎部署，当前版本 L4 成交样本为 0。副本与证据保留在 `scratch/rotation-20261013/baseline/`；不同采集时刻不冒称四库原子快照，也不覆盖在役本地镜像。
+  - **收工核对 (15:05:15 UTC)**: 源码新 SHA 与原文件备份 SHA 再次匹配；PID 2244459 / active / NRestarts=0。15:00:02 保存 5 条信号，日志中 NBIS 受 breadth gate ON 拦截；heartbeat 延续到 15:05:10、$785.76 / 0 仓。服务器 baseline 专用临时目录及上传 / 解压中间文件已清理，只保留报备的原源码回滚备份；本地四库副本 / manifest / inspection / 收据保留，临时脚本与传输包随结论清理。
   - **调度 / 验收依据**: 生产继续使用既有 Python cron；T-OPS-06/07 保持挂起。源码 `run_daily.step4_rotate()` 仅在到期且生产集合收敛到目标集合时写 `last_rotation_date`，目标可以与旧池相同；`step45_bridge()` 失败仍可能打印 `Done`。Rust 在整点入场周期读取 `pool_symbols`，不是独立 `pool_monitor` 线程即时切换；因此退出码、TG 文案和 preflight 都不能单独作为换池成功证据。
   - **明日固定检查点 (2026-10-13，UTC)**:
     1. **11:45**: 复核调度、进程、近期 heartbeat / FeedSync / Gate / preflight 日志；经授权取得账本、选股状态、门禁行情及选股行情四个逻辑源的 `.backup` 副本（按真实物理路径去重），记录原池、持仓、最后轮换日期与数据截止，确认是否真到 14 天轮换日。已有持仓逐项记录与后续对账，不人为强平凑空仓。
@@ -198,10 +202,10 @@
     5. **14:00–14:15**: 延迟项作第二次加载与一致性复核；14:15 仍无闭合证据则本次验收记为未完成，保存失败阶段与证据，转有范围的异常工单，不无限等待或自动重跑。
   - **到期轮换成功须同时满足**: 数据更新与评估完成；`universe.db` 本次目标 = PRODUCTION 集合，恰好 5 个不同标的，`last_rotation_date=2026-10-13`；经现有符号契约归一后，`trading_log.db:pool_symbols` 的集合与权重一致；写池后的整点运行日志证明引擎使用该池且无加载 / 元数据失败；服务未意外退出、heartbeat 延续，原有持仓及止损状态得到对账。池不变时不要求出现 `Dynamic pool rotation` 日志，也不要求实际成交或盈利；Gate 关闭可以是正常状态，不据此强行放行。若副本证明尚未到期，记录为正常非轮换周并校准日程，不强制制造换池。
   - **异常处理顺序**: 先定位拉新 / 评分收敛 / 写池桥接 / 引擎加载 / 存量持仓的实际失败阶段，再给单一问题工单。读取服务与日志不自动变成重启授权；部署、回滚、配置修改、手动换池、风控改动分别报备审批。未收敛或桥接失败时不得仅因旧池仍在运行就判成功。
-  - **副本核查待授权动作**: 今晚基线、明日 11:45 前置、写池及整点后验收共三次；逐库只读 `.backup` 输出到 `/tmp/xnlh-rotation-20261013-{baseline,pre,post}/`。逻辑源为账本 `trading_log.db`、门禁行情 `alpha_os.db`、选股行情 `hyperliquid_1h.db`（默认逻辑路径 `/opt/xnlh/data/`），以及选股状态 `/opt/xnlh/quant/universe/universe.db`；先用公开配置路径与 `readlink -f` 确认实际文件，路径别名指向同一实体时仅备份一次。不能因为本地 hyperliquid 与 alpha 为软链同源，就假定云端选股行情源也相同。按既有 gzip + scp 配方下载到本地 `scratch/rotation-20261013/`，只查询本地副本并记录各副本 UTC 时点与 sha256。创建及清理这三个专用临时目录都属于需授权的生产文件写操作；不在源库执行业务查询或写入，不读取凭据，暂未执行。
+  - **已批准三次副本核查**: 今晚 baseline 已完成；明日 11:45 前置、写池及整点后验收仍待检查点触发。逐库只读 SQLite online backup（与 `.backup` 相同 API）输出到 `/tmp/xnlh-rotation-20261013-{baseline,pre,post}/`，源库不执行业务 SQL。逻辑源为账本 `trading_log.db`、门禁行情 `alpha_os.db`、选股行情 `hyperliquid_1h.db`（公开路径 `/opt/xnlh/data/`），以及 `/opt/xnlh/quant/universe/universe.db`；按真实物理路径去重。gzip + `scp -O -C` 下载至本地 `scratch/rotation-20261013/`，检查压缩 / 解压与各库 SHA，仅查询本地副本；创建及清理专用临时目录已含在此次具体报备中。不读取凭据、不更新源库；未创建定时或后台自动任务。
   - **换池后推进顺序**: 当晚只完成结果与证据登记，异常优先；通过本次验收后再观察次日行情刷新、heartbeat、Gate 及首笔交易（若出现），无新增异常再进入可选工程。先拆一张本地实验页面撤除工单，保留后端只读修复与既有生产监控；再核查 T-OBS-26 的性能证据，已有 `hl-client` 5s 权益缓存，不能沿用“11 个 DEX SQLite 全扫”的旧动因直接改资金路径；T-OPS-32 最后先出三端符号契约与软链依赖清单，经计划批准再逐处改。目录只处理已证实退役项，`export_to_parquet.py` 保留手动 CLI 可能性，未核实用途不归档。
   - **13 项准则的使用**: E1/E2/E5 随本次观察留带时间窗的证据；E3 与首笔成交检查遇实际事件再记录；L4 按当前版本与可比样本积累，不将历史 20 笔自动算作当前版本样本。Q1 的 20 次记录、Q3 突变验证、L3 独立重建等缺口仍是待补证据，不因“已落地”文案冒记通过，也不一起升级为明日工程任务。研究继续不在本轮范围，工程同时只推进一张工单。
-  - **文档候选 / 验证 / 边界**: 本分支包含 T-DOC-37 的状态回写，替代单独再合 `codex/T-DOC-37-merge-status`。已有 `run_daily` 与 Rust 整点调用链、Git 版本与线上五份源码指纹、主线既有权益缓存作为依据，Markdown 与 `git diff --check` 通过；仅修改本看板，不新增文档、不改代码、不跑门禁。临时探针脚本随结论清理，部署包作为待审批产物留在 `scratch/rotation-20261013/`。本次生产仅读取服务、crontab、日志与五份选股源码，未查生产数据库、未部署、未重启；明日现场验收尚未执行，不凭当前状态预先保证换池成功。
+  - **文档候选 / 验证 / 边界**: 本分支包含 T-DOC-37 的状态回写，替代单独再合 `codex/T-DOC-37-merge-status`；只修改本看板与 DECISIONS，不新增文档或业务代码，按文档级核对内容 / `git diff --check`，不重复跑全量门禁。本次已按授权在线备份四库、下载只读核查并补部署一份在役源码，未更新源库、未重启服务或修改 cron / 池 / 门禁。探针与执行脚本随结论清理，副本及指纹证据保留以供明日前后比较；原源码备份保留供报备回滚。明日验收尚未执行，不预记换池成功。
 
 ---
 

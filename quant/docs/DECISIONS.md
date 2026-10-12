@@ -1,7 +1,24 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-12 (T-DOC-37 文档校准；补记已合入状态，未连接生产)
+> 最后更新: 2026-10-12 (T-OPS-46 单文件限速补部署与轮换前副本核查；明日换池尚待验收)
+
+## 2026-10-12 (轮换前数据拉新限速补部署)
+
+### [DEC-20261012-02] 补部署主干已有的 data_refresh 限速，保留轮换前证据 (T-OPS-46)
+- **执行者 / 批准人 / 授权登记**: codex / 用户；本会话逐项报备单文件补部署和今晚、换池前、换池后三次副本核查后，用户回复“继续”，再明确要求“继续任务吧”。2026-10-12 14:39:11 UTC 执行前登记与现状核对；消息未提供独立 UTC 元数据，不将登记时刻冒称原消息发送时刻。授权限于报备的补部署及专用临时文件 / 副本，不含 main 合入、服务重启、回滚或手动换池。
+- **背景**: 线上 `data_refresh.py` 字节对应 Git `f9be8bf` 的 CRLF 版本，缺主干已合入的 `04b34ce` 请求节拍调整；`run_daily.step15_refresh_data()` 实际调用相关路径。其他已核查文件的换行差异不是逻辑漂移；`pool_bridge.py` 的 timeout 差异留在原范围外。本轮先确认无运行中的 `run_daily`，避免替换正在执行的选股任务。
+- **决策 / 影响**: 仅替换 `/opt/xnlh/quant/universe/data_refresh.py`：HL 拉新 worker `6→3`，alpha_os 拉新每次请求前等待 `0.25s`。采用当前已合入源码，不新增策略或风控改动；不执行拉新、换池、下单或门禁重置，不改 cron，不重启 Rust 引擎。实际请求限速效果留待 10-13 既有 cron 首次运行观察，本次不保证不会出现 429。
+- **来源 / 干净证明**: `e32b3af6e7a51ebcb36d0d4d4ac98d54aa2f77e9`；部署脚本检查本地主树 HEAD 等于该 SHA，且 `git diff HEAD -- quant/universe/data_refresh.py` 为空。源码 SHA256 `d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade`；gzip SHA256 `574da2409d3c747bccf2f2e700e2bcd61b5ef43356b3fdc12816af0f923fb070`。
+- **前基线 (副本截止 2026-10-12 14:45:27–14:45:31 UTC)**: 原源码 SHA256 `00f37b05e9db2727d92abb9cdcbca928b97a49345c827aea9d44911d9e87c0c8`；运行与磁盘二进制 SHA 均为 `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90`；PID 2244459 / active / NRestarts=0。账本 `peak_equity=805.651642`、`capital=785.76031`、`consecutive_losses=0`、`kill_switch_stopped=0`；最新 equity 为 `2026-10-12 14:45:19` / 785.76031 / 0 仓；门禁状态 ON，asof `2026-10-12 06:00:00`，`needs_human=true`，不作为换池失败或强行开门依据。
+- **部署 / 验证**: 2026-10-12 14:46:56 UTC，经已有 10808 SOCKS 通道完成 gzip + `scp -O -C`、压缩 / 解压双 SHA 检查，原文件备份至 `/tmp/xnlh-rotation-20261013-file-update/data_refresh.before.py`。对暂存源码做 AST 检查；`sudo -n install -m 644` 到目标同目录 `.data_refresh.T-OPS-46.tmp`，再 `sudo -n mv -T` 原子替换；安装后 AST 与源码 SHA 再次通过。PID、服务启动时间、NRestarts 与二进制保持原值；14:46:57、14:47:27、14:48:01、14:48:32 心跳仍为 $785.76 / 0 仓。仅证明该观察窗口，未重新统计全天异常。
+- **回滚候选 (未执行，须另获授权)**: `sudo install -m 644 /tmp/xnlh-rotation-20261013-file-update/data_refresh.before.py /opt/xnlh/quant/universe/data_refresh.py`；恢复后应核对旧 SHA `00f37b05…`。原文件备份保留到换池验收，不自动回滚。
+- **收工复核 / 临时文件**: 15:05:15 UTC 源码与旧备份 SHA 再次匹配，服务仍为 PID 2244459 / active / NRestarts=0；15:00:02 保存 5 条信号，NBIS 受 ON 门禁拦截，heartbeat 至 15:05:10 仍为 $785.76 / 0 仓。服务器 baseline 临时副本目录及源码 gzip / 解压中间件已清理，仅保留原文件备份；本地保留四库副本与 manifest / inspection / 收据，清理当次脚本和传输包。
+- **副本过程 / 可追溯性**: 四个公开逻辑路径解析为不同实体。只读源连接调用 SQLite online backup API，将 WAL 中已提交内容包含在副本内；所有业务 SQL 仅查询下载到本地的 `mode=ro&immutable=1` 副本。四库依次采集，跨库非原子快照。副本及各自 UTC / SHA 记录在本地 `scratch/rotation-20261013/baseline/manifest.json`，核查结果在同目录 `inspection.json`；不覆盖本地在役 `data/` 镜像。传输 gzip SHA `8c33819f62b294d98879fb4669bd0f8330a86c87986195dd4a63615a276411e1`，解压 tar SHA `b4fc68d67e809ae7d0ede83d132bb5073cdbf460b9de8f523fa24cd82699deb1`，下载及四份副本 SHA 均匹配。
+- **四库副本 SHA256**: trading `66b82e725f01de72e981ff265cf332ffda851b883b113a081387ac6c8abecec0`；alpha `6ff4a9bbe5f3c82aabc5af8c80be038bbbc2afe81378ca73e9a46630481ffc98`；选股行情 `419d554355a30cd387bf6b9b35a8abe9282f19b544d16179c53dc3352e9da505`；universe `e441d3b371748dc778dfc3c0ee34feff5b7eeafa2902856ff3a30083292a2bbf`。
+- **副本结论**: `universe.kv(k,v)` 中 `last_rotation_date=2026-09-29`，按 14 天口径 10-13 到期。PRODUCTION 与账本池按 `symbols.base_asset` 对齐均为 ARM / KIOXIA / NBIS / SKHYNIX / SNDK，每项 weight=0.2。选股库五标的最新 ts 均为 10-06 12:00，最新评分日为 10-06，需等待明日 cron 拉新及评分；alpha 五标的最新 ts 均为 10-12 13:00，不能用它替代选股库新鲜度。账本仍为历史 20 笔，最近退出 09-28；当前 10-08 引擎部署后的成交样本为 0，L4 不预记通过。
+- **E1 时间窗证据 / 复核 SQL**: 账本副本 `SELECT ts FROM equity WHERE ts>='2026-10-11 14:45:27' ORDER BY ts` 得到 2693 行，实际首末为 10-11 14:45:51 至 10-12 14:45:19；逐相邻 UTC 秒差最大 35s，>90s 为 0 次。可在同一副本执行 `WITH g AS (SELECT ts,unixepoch(ts)-unixepoch(lag(ts) OVER (ORDER BY ts)) AS gap FROM equity WHERE ts>='2026-10-11 14:45:27') SELECT COUNT(*),MAX(gap),SUM(gap>90) FROM g` 复核。不将此窗口外或镜像历史的缺口记为本次生产异常。
+- **后续边界**: T-OPS-46 状态是“今晚基线与补部署完成，等待到期换池验收”；三次副本授权中的明日前置及换池后尚未执行，未建立后台自动任务。文档记录在独立分支，未合 main；没有新增业务代码，按文档级检查，不重复跑全量门禁。明日仍须核对目标 / PRODUCTION / 账本池 / 实际整点加载与连续性，不能仅以 Done 或 8/8 判断成功。
 
 ## 2026-10-12 (用户批准后的主干快进推送)
 
