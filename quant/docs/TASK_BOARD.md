@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 12:13 UTC (codex: T-DOC-37 已合入 `main@e32b3af`；未连接生产)
+> **最后刷新**: 2026-10-12 13:02 UTC (codex: T-OPS-46 流程与补部署候选准备完成；副本核查及生产写入待批准)
 
 ---
 
@@ -184,13 +184,24 @@
 
 ### 一、硬时点准备（2026-10-13 12:15 UTC）
 
-- [ ] **资产池 14 天到期轮换调度与入库核验 (P11 结算 / P12 启动)**: `open`
-  - **调度机制**: 云端周二 cron `15 12 * * 2` 调用 Python `run_daily.py` (内调 `pool_bridge.py`)。
-  - **硬性验收**: 
-    1. 选出新一期 5 只资产标的，写入 `quant/universe/universe.db`；
-    2. 同步写入 `data/trading_log.db` 的 `pool_symbols`；
-    3. 生产 Rust `xnlh-real` 进程（`pool_monitor` 线程）平稳热感知新池，不发生 panic 或进程退出。
-  - **前置准备**: 确认 Python 限速工具就绪（防打满 HL 额度），换池前后核验 0 持仓或持仓平移状态。
+- [ ] `T-OPS-46` **资产池 14 天到期轮换与换池后任务安排 (P11 / P12)**: `plan_ready_pending_snapshot_and_refresh_deploy_approval`（统筹 / 验收: `codex`; 文档分支 `codex/T-OPS-46-rotation-acceptance-plan`; 基点 `origin/main=e32b3af`）
+  - **登记 / 授权**: 2026-10-12 12:35 UTC；用户要求今晚确定明日换池流程、成功条件与后续任务。当前授权流程准备、分支内文档记录及非数据库只读取证；生产数据库副本核查与任何生产写操作仍按 AGENTS §3 单独取得明确授权。
+  - **今晚非数据库核查 (2026-10-12 12:40:43 UTC)**: 云端为 UTC；admin crontab 仍有 `15 12 * * 2` 的 Python `run_daily`，未带 `--data-only` / `--force-rotate` / `--skip-refresh` / `--eval-only`。`xnlh-real` active/running、PID 2244459、NRestarts=0；磁盘二进制 SHA256 为 `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90`。近期心跳显示权益 $785.76、0 持仓；仅证明核查时状态，不代替明日复核。已读到的最近 preflight 记录为 10-12 00:45 UTC，后续记录尚未读取。
+  - **文件版本核查 / 今晚待处理缺口**: 线上 `run_daily.py` / `hl/client.py` / `hl/symbols.py` 的字节 SHA 不同仅由 CRLF 引起，生成同一 CRLF 字节后与线上 SHA 全等。`pool_bridge.py` 对应 Git `3cd5ab6` 的 CRLF 版本，与当前主线仅差一处连接 timeout / busy_timeout 设置，不在今晚补部署范围。`data_refresh.py` 对应 Git `f9be8bf` 的 CRLF 版本，线上 SHA `00f37b05e9db2727d92abb9cdcbca928b97a49345c827aea9d44911d9e87c0c8`；缺当前主线已有的并发 `6→3` 与 alpha_os 请求前 `0.25s` 间隔。已追到 `run_daily.step15_refresh_data()` 实际调用这两条路径；不能把“限速工具就绪”当成线上已具备上述改动，也不据此保证明日会失败。后续两次 SSH banner 超时，未据此判服务器故障；进一步取证与写入先确认连接恢复。
+  - **已准备的单文件补部署候选（未执行）**: 来源 `e32b3af6e7a51ebcb36d0d4d4ac98d54aa2f77e9`，该提交与本地 `quant/universe/data_refresh.py` 的 diff 为空；补丁源提交 `04b34ce` 已在主干，不新增代码。本地包 `scratch/rotation-20261013/data_refresh.py.gz` 的 SHA256 为 `574da2409d3c747bccf2f2e700e2bcd61b5ef43356b3fdc12816af0f923fb070`，解压源码 SHA256 为 `d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade`。待明确批准后：确认没有 `run_daily` 在执行且旧文件 SHA 仍为 `00f37b05…`；只在 `/tmp/xnlh-rotation-20261013-file-update/` 留存原文件并上传 / 解压包、比对压缩与源码两级 SHA；用 `sudo install -m 644` 到目标同目录临时文件，再 `sudo mv` 原子替换 `/opt/xnlh/quant/universe/data_refresh.py`，核对 SHA / 只读 AST 语法 / 服务与日志。无需重启引擎，不改 cron、策略、风控、池或数据库。回滚候选命令为 `sudo install -m 644 /tmp/xnlh-rotation-20261013-file-update/data_refresh.before.py /opt/xnlh/quant/universe/data_refresh.py`；实际回滚另获授权。创建 / 清理专用临时文件与 sudo 替换属于需批准的生产写操作，暂未执行。
+  - **调度 / 验收依据**: 生产继续使用既有 Python cron；T-OPS-06/07 保持挂起。源码 `run_daily.step4_rotate()` 仅在到期且生产集合收敛到目标集合时写 `last_rotation_date`，目标可以与旧池相同；`step45_bridge()` 失败仍可能打印 `Done`。Rust 在整点入场周期读取 `pool_symbols`，不是独立 `pool_monitor` 线程即时切换；因此退出码、TG 文案和 preflight 都不能单独作为换池成功证据。
+  - **明日固定检查点 (2026-10-13，UTC)**:
+    1. **11:45**: 复核调度、进程、近期 heartbeat / FeedSync / Gate / preflight 日志；经授权取得三库 `.backup` 副本，记录原池、持仓、最后轮换日期与数据截止，确认是否真到 14 天轮换日。已有持仓逐项记录与后续对账，不人为强平凑空仓。
+    2. **12:15**: 由已有 cron 运行；观察进程与选股日志，不人工再起第二个 `run_daily`，不加 `--force-rotate`、不改参数或门禁。
+    3. **12:30**: 检查任务是否启动及是否有持续进展、拉新失败、未收敛或桥接失败；任务仍运行且有进展时记为进行中，不因未打印结束行判失败。
+    4. **13:00–13:15**: 若已在 13:00 前完成写池，核对第一个整点加载与新池 FeedSync / 元数据状态、进程连续性。若写池晚于该整点，记为延迟，验收顺延至写池后的第一个整点；13:15 给出成功 / 延迟 / 异常的阶段判定。
+    5. **14:00–14:15**: 延迟项作第二次加载与一致性复核；14:15 仍无闭合证据则本次验收记为未完成，保存失败阶段与证据，转有范围的异常工单，不无限等待或自动重跑。
+  - **到期轮换成功须同时满足**: 数据更新与评估完成；`universe.db` 本次目标 = PRODUCTION 集合，恰好 5 个不同标的，`last_rotation_date=2026-10-13`；经现有符号契约归一后，`trading_log.db:pool_symbols` 的集合与权重一致；写池后的整点运行日志证明引擎使用该池且无加载 / 元数据失败；服务未意外退出、heartbeat 延续，原有持仓及止损状态得到对账。池不变时不要求出现 `Dynamic pool rotation` 日志，也不要求实际成交或盈利；Gate 关闭可以是正常状态，不据此强行放行。若副本证明尚未到期，记录为正常非轮换周并校准日程，不强制制造换池。
+  - **异常处理顺序**: 先定位拉新 / 评分收敛 / 写池桥接 / 引擎加载 / 存量持仓的实际失败阶段，再给单一问题工单。读取服务与日志不自动变成重启授权；部署、回滚、配置修改、手动换池、风控改动分别报备审批。未收敛或桥接失败时不得仅因旧池仍在运行就判成功。
+  - **副本核查待授权动作**: 今晚基线、明日 11:45 前置、写池及整点后验收共三次；逐库只读 `.backup` 输出到 `/tmp/xnlh-rotation-20261013-{baseline,pre,post}/`，源为 `/opt/xnlh/data/{trading_log.db,alpha_os.db}` 与 `/opt/xnlh/quant/universe/universe.db`。按既有 gzip + scp 配方下载到本地 `scratch/rotation-20261013/`，只查询本地副本并记录各副本 UTC 时点与 sha256。创建及清理这三个专用临时目录都属于需授权的生产文件写操作；不在源库执行业务查询或写入，不读取凭据，暂未执行。
+  - **换池后推进顺序**: 当晚只完成结果与证据登记，异常优先；通过本次验收后再观察次日行情刷新、heartbeat、Gate 及首笔交易（若出现），无新增异常再进入可选工程。先拆一张本地实验页面撤除工单，保留后端只读修复与既有生产监控；再核查 T-OBS-26 的性能证据，已有 `hl-client` 5s 权益缓存，不能沿用“11 个 DEX SQLite 全扫”的旧动因直接改资金路径；T-OPS-32 最后先出三端符号契约与软链依赖清单，经计划批准再逐处改。目录只处理已证实退役项，`export_to_parquet.py` 保留手动 CLI 可能性，未核实用途不归档。
+  - **13 项准则的使用**: E1/E2/E5 随本次观察留带时间窗的证据；E3 与首笔成交检查遇实际事件再记录；L4 按当前版本与可比样本积累，不将历史 20 笔自动算作当前版本样本。Q1 的 20 次记录、Q3 突变验证、L3 独立重建等缺口仍是待补证据，不因“已落地”文案冒记通过，也不一起升级为明日工程任务。研究继续不在本轮范围，工程同时只推进一张工单。
+  - **文档候选 / 验证 / 边界**: 本分支包含 T-DOC-37 的状态回写，替代单独再合 `codex/T-DOC-37-merge-status`。已有 `run_daily` 与 Rust 整点调用链、Git 版本与线上五份源码指纹、主线既有权益缓存作为依据，Markdown 与 `git diff --check` 通过；仅修改本看板，不新增文档、不改代码、不跑门禁。临时探针脚本随结论清理，部署包作为待审批产物留在 `scratch/rotation-20261013/`。本次生产仅读取服务、crontab、日志与五份选股源码，未查生产数据库、未部署、未重启；明日现场验收尚未执行，不凭当前状态预先保证换池成功。
 
 ---
 
@@ -256,10 +267,10 @@
   - **动因**: 实盘 Rust 与 Python 近期修复与增添状态（SL 告警、连亏、峰值、14天换池），Go 控制台需同步对齐符号契约、风控全景与质检规则。
   - **交付**: ① 统一权威符号契约 `symbols.go`（别名、前缀双向兼容、CLOID 归一）；② 探针与对账解决假阴性与虚假差异；③ DB 与状态看板升级风控全景（连亏/峰值/回撤/SL告警）；④ 数据库新鲜度阈值校准为 15 天，新增 equity 90s 连续性丢点核查；⑤ 监控面板去硬编码动态池；⑥ Go 单测、静态检查与构建 100% 通过。
 
-- [ ] `T-OBS-26` **`get_equity` 性能收敛与单周期缓存优化**: `open`
-  - **动因**: 整点开仓循环与断路器更新时，`get_equity` 会频繁全表扫描 SQLite 11 个 DEX 资金统计，浪费 IO 与 CPU。
-  - **范围**: 在 `engine.rs` 引入 tick/周期级缓存，同一评估周期内复用 equity 读数，杜绝循环内重复全扫。
-  - **执行节点**: 待 10-13 换池平稳后开工。
+- [ ] `T-OBS-26` **`get_equity` 性能证据核查与可选优化**: `needs_performance_evidence`
+  - **现状校准 (T-OPS-46)**: 当前 `hl-client/src/client.rs` 已有 `EQUITY_CACHE_SECS=5`；缓存未命中时查询 `user_state` / `user_token_balances`，不是原文所称的“全表扫描 SQLite 11 个 DEX 资金统计”。
+  - **范围**: 先只读取证，核查整点周期的实际耗时、缓存命中与网络请求数量，再判断额外 tick 缓存是否有可测收益；无有效瓶颈证据时不改资金路径。若实施，单独分支、定向回归，资金路径合入前另行确认。
+  - **执行节点**: 换池通过验收及次日运行观察后，排在本地实验页面撤除之后；不是明日换池前置。
 
 - [ ] `T-OPS-32` **标的符号命名与单一契约收口（消除 6 处分叉与软链）**: `open`
   - **现状**: 符号转换散落在 Python（`symbols.py`）、Rust（`hl-client` / `refresh`）、Go 三端共 6 处；本地 `hyperliquid_1h.db` 依赖软链指向 `alpha_os.db`。
