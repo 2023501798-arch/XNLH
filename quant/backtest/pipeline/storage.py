@@ -40,6 +40,19 @@ class ExperimentStore:
         self.available = True
         self._init_db()
 
+    def _reject_if_read_only(self, operation: str):
+        """只读实例一律拒绝写入。
+
+        只看连接的 `mode=ro` 不够: SQLite 的只读连接只拦 SQL 写入, 拦不住
+        `sqlite3.connect(path)` 本身 —— 库不存在时它会**新建空库**。看板这类
+        只读消费方一旦误调写入方法, 既可能改库也可能造库, 故在方法入口就挡死。
+        """
+        if self.read_only:
+            raise PermissionError(
+                f'ExperimentStore 处于只读模式, 拒绝执行 {operation}; '
+                f'db_path={self.db_path}'
+            )
+
     def _connect(self):
         """统一连接入口: 只读模式强制 `mode=ro`, 写路径维持原行为。"""
         if self.read_only:
@@ -48,6 +61,7 @@ class ExperimentStore:
 
     def _init_db(self):
         """初始化实验数据表"""
+        self._reject_if_read_only('_init_db()')
         os.makedirs(os.path.dirname(os.path.abspath(self.db_path)), exist_ok=True)
         with sqlite3.connect(self.db_path) as conn:
             conn.execute("""
@@ -122,6 +136,7 @@ class ExperimentStore:
         tags: Optional[List[str]] = None,
     ) -> str:
         """持久化回测实验并返回唯一实验编号"""
+        self._reject_if_read_only('save()')
         now_utc = datetime.now(timezone.utc)
         exp_id = f"EXP-{now_utc.strftime('%Y%m%d-%H%M%S')}-{uuid.uuid4().hex}"
 

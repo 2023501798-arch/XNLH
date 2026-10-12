@@ -40,7 +40,7 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [ ] `T-BT-06` **最小本地回测实验页面**: `in_progress`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
+- [x] `T-BT-06` **最小本地回测实验页面**: `rework_passed_pending_merge`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
   - **授权**: 用户要求"下一步做最小的本地实验页面"，并批准工单；只读展示，不接生产、不部署。
   - **范围**: 复用现有 Flask 面板与 `experiments.db`，新增"实验"页面及必要只读接口。页面只做实验列表、实验详情（参数/数据覆盖/门禁记录/净值曲线/交易明细）、两条实验比较、旧记录缺字段提示、区分轮换日期筛选与实际回放起止。**本轮不加入回测启动、参数编辑和条件组合。**
   - **实现约束**: 复用 `ExperimentStore` 既有读取与比较逻辑，不另写计算公式；页面请求必须只读，不创建或修改数据库；数据库不存在/记录不存在/读取失败分别提示；沿用现有界面风格；不增加服务、队列、第二套数据库或新前端框架；不改研究页面或目录结构。
@@ -53,7 +53,14 @@
   - **测试**: 新增 `quant/tests/test_experiment_page_readonly.py` 7 项全过（只读不建库/不迁移/写入必失败/旧库 schema 不被 ALTER/list 列不回归/旧记录缺口/缺签名不可比/不存在报错）；`test_backtest_audit_regressions.py` + `test_backtest_fixes.py` 44 passed 1 skipped；全量 `pytest quant/tests/` **318 passed / 3 skipped**。
   - **已知坑（非本轮引入）**: 新 worktree 缺 gitignored 数据时 `test_modular_backtest_pipeline.py::test_pipeline_baseline_parity` 会失败（它断言真实 `alpha_os.db`/`universe.db` 的 sha256）。已按 `quant/scripts/README.md` §5 补软链后通过；在未改动的干净 worktree 上用 `git stash` 复现过同样失败，确认与本轮改动无关。
   - **踩坑**: ① `edit`/`write` 工具按主工作树路径落盘，分支 worktree 需用脚本内 `python` 文本替换或 `cp` 迁移（本轮三次误写主树均已撤销）；② Chrome 会拒绝为"URL 内联凭据"的文档构造同源 `fetch`，截图需用 CDP `Network.setExtraHTTPHeaders` 预置 Basic 头，否则页面子请求全失败（测试手法问题，非页面缺陷）；③ WSL 侧 `cd` 到绝对路径后 `pwd` 可能被改写，git 操作用 `git -C` 规避。
-  - **剩余边界**: 未跑全量门禁前不宣称可合入；本轮不含回测启动、参数编辑与条件组合；未合入 main、未连接生产、未部署。
+  - **验收返工 (2026-10-12, 用户提出 4 项问题, 已全部修复并复测)**:
+    1. **只读模式未约束 save()**: `ExperimentStore(read_only=True).save()` 原走可写连接, 实测能把记录写进已存在库 (记录数 1→2, md5 变化)。已加 `_reject_if_read_only()` 守卫, `save()` 与 `_init_db()` 入口即抛 `PermissionError`; 目标库不存在时既不建库也不建目录。反向测试 3 项。
+    2. **列表"版本/日期"取错字段**: 原版本列显示 `signal_op`、日期列显示曲线点数默认值"0 点曲线"。已改为取 `run_config.version` 与 `run_config.schedule.eval_dates` 范围, 缺失显示"未记录"而非 0。截图 `r01-list.png` 中新记录显示 `backtest-causal-v1` / `2026-06-23 ~ 2026-07-07`, 旧记录两列均"未记录"。
+    3. **"完整"提示判定不足**: 原参数页只查 `run_config.version` 就宣称"来源签名完整", 交易页只查时间就宣称"止损和资金费全部齐备"。已改为按实际字段分别判定并各自出提示: 来源签名 (`run_config`/`data_manifest`/`periods`)、数据覆盖 (`periods[].data_coverage.assets`)、交易时间、`initial_stop`、`funding_paid`。**`funding_paid=0` 视为有效值**, 只有 `NULL` 计入未记录; 旧库 `ALTER TABLE` 补列的默认 0 会额外标注"符合迁移默认值特征, 不能视为原始记录已落库"。
+    4. **损坏配置误报 404**: `json.JSONDecodeError` 是 `ValueError` 子类, 被 `except ValueError` 抢先捕获, 损坏的 `config_json` 被报成"记录不存在"(404)。已用 `isinstance(exc, json.JSONDecodeError)` 分支区分: 数据损坏返回 **500** 并提示"属于数据问题, 不是记录缺失", 记录不存在仍为 404。
+  - **返工验证**: 定向测试 `test_experiment_page_readonly.py` **11 passed**; 全量 `pytest quant/tests/` **318 passed / 3 skipped**; `code_check.py --full` **13/13 PASS** (OPS_PARITY 需先 `cargo build --release --bin xnlh-ops`, 属 worktree 缺构建产物的既有依赖, 与本轮改动无关)。隔离库 CDP 截图 9 张 (`r01`~`r09`) + 旧记录参数页补拍 1 张, 均核对渲染文本。错误路径实测: 损坏 config → 500, 记录不存在 → 404, 缺参 → 400, 未认证 → 401, 空数据目录 → 404 且不新建库文件。页面操作前后隔离库 md5 不变, 无 `-wal`/`-shm` 旁文件。
+  - **返工中的交叉测试污染 (2026-10-12, 根因已定位并修复)**: 首轮全量 pytest 出现 `test_engine_fixes_20260816.py::test_r11_reconcile_idempotent_by_exchange_trade_id` 失败 (单独跑通过, 干净 worktree 全量也通过)。根因是测试用 `importlib` 加载 `app.py` 取字段缺口 helper, 拖进 `trading.*` 全局状态污染同会话后续测试。已将判定逻辑抽为纯函数模块 `quant/dashboard/experiment_gaps.py` (无 IO / 无 Flask 依赖), `app.py` 与测试改为从同一处导入。修复后全量 **322 passed / 3 skipped**。
+  - **剩余边界**: 只证明"新代码能生成适合面板展示、可追溯且可比较的实验"与"页面只读契约成立", 不证明策略有效性; 本轮不含回测启动、参数编辑与条件组合; `test_modular_backtest_pipeline.py::test_pipeline_baseline_parity` 依赖 worktree 补 gitignored 数据软链 (`quant/scripts/README.md` §5)。未合入 main、未连接生产、未部署。
 
 - [x] `T-BT-05` **新版本回测结果隔离落库验收**: `merged_main_c5e5bda`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, 已合入 `main@c5e5bda`）
   - **授权**: 用户要求"新版本回测结果的隔离落库验收"；只读验证现有能力，不修改业务代码，不连接生产。

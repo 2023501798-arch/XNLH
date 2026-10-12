@@ -1723,33 +1723,15 @@ def _experiment_config_payload(detail):
     return payload if isinstance(payload, dict) else {}
 
 
-# 新代码 (>= 581ad42) 才写入这三个键; 更早的记录没有, 曲线也可能坍缩成单点。
-_REQUIRED_CONFIG_KEYS = ('run_config', 'data_manifest', 'periods')
-
-
-def _experiment_field_gaps(detail):
-    """旧记录缺字段提示 — 只报告事实, 不补造、不静默隐藏。
-
-    只统计 detail 中真实存在的字段: 列表行没有 trades/equity_curve
-    (list_experiments 不查这两张表), 相应项保持 None 而不是谎报 0。
-    """
-    payload = _experiment_config_payload(detail)
-    missing = [k for k in _REQUIRED_CONFIG_KEYS if not payload.get(k)]
-    gaps = {
-        'missing_config_keys': missing,
-        'has_source_signature': bool(payload.get('data_manifest')),
-    }
-    if 'trades' in detail:
-        trades = detail.get('trades') or []
-        gaps['trades_total'] = len(trades)
-        gaps['trades_without_time'] = sum(
-            1 for t in trades if not t.get('entry_time') or not t.get('exit_time'))
-    if 'equity_curve' in detail:
-        curve = detail.get('equity_curve') or []
-        gaps['curve_points'] = len(curve)
-        gaps['curve_collapsed'] = bool(curve) and all(
-            not str(c.get('ts') or '').strip() for c in curve)
-    return gaps
+# 字段完整性判定抽到独立纯函数模块 (无 IO / 无 Flask 依赖), 面板与测试共用同一处实现。
+# 抽出的动机: 原先测试用 importlib 加载 app.py 取 helper, 会拖进 trading.* 全局状态,
+# 污染同会话后续测试 (实测 test_r11_reconcile_idempotent 在全量 pytest 下失败)。
+from quant.dashboard.experiment_gaps import (
+    REQUIRED_CONFIG_KEYS as _REQUIRED_CONFIG_KEYS,
+    config_payload as _experiment_config_payload,
+    config_payload as _experiment_config_payload_or_none,
+    field_gaps as _experiment_field_gaps,
+)
 
 
 @app.route('/experiments')
@@ -1790,11 +1772,13 @@ def api_experiment_detail(experiment_id):
     if not detail:
         return jsonify({'error': '实验记录不存在', 'id': experiment_id}), 404
     detail['gaps'] = _experiment_field_gaps(detail)
-    try:
-        payload = json.loads(detail.get('config_json') or '{}')
-    except Exception:
-        payload = {}
-    detail['config'] = payload
+    if detail['gaps'].get('config_unreadable'):
+        # config_json 损坏: 明确报数据问题, 不返回空 config 让页面误以为无参数
+        return jsonify({'error': '实验配置解析失败',
+                        'detail': detail['gaps'].get('config_parse_error'),
+                        'id': experiment_id,
+                        'hint': 'config_json 损坏; 交易与曲线仍可读, 参数部分不可用'}), 500
+    detail['config'] = _experiment_config_payload(detail)
     return jsonify(detail)
 
 
@@ -1811,6 +1795,13 @@ def api_experiments_compare():
     try:
         result = store.compare(left, right)
     except ValueError as exc:
+        # 记录不存在 -> 404。注意 json.JSONDecodeError 也是 ValueError 子类,
+        # 必须先判它再判普通 ValueError, 否则损坏的 config_json 会被误报成
+        # "记录不存在"(404), 掩盖真实的数据读取/解析失败。
+        if isinstance(exc, json.JSONDecodeError):
+            return jsonify({'error': f'实验配置解析失败: {exc}',
+                            'a': left, 'b': right,
+                            'hint': 'config_json 损坏; 属于数据问题, 不是记录缺失'}), 500
         return jsonify({'error': str(exc), 'a': left, 'b': right}), 404
     except Exception as exc:
         return jsonify({'error': f'比较失败: {exc}'}), 500

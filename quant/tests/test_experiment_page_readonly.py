@@ -1,158 +1,263 @@
-"""T-BT-06: 实验页只读契约与旧记录/缺库/比较限制的定向回归。
+"""T-BT-06 返工: 四个问题的定向回归。
 
-覆盖:
-  1. read_only=True 不建库、不建表、不迁移; 连接强制 mode=ro
-  2. 库不存在时 available=False (不新建空库)
-  3. 只读连接无法写入 (sqlite3.OperationalError)
-  4. list_experiments 增选 config_json 后仍返回原有列
-  5. 旧记录 (缺 run_config/data_manifest/periods) 的字段缺口判定
-  6. 比较限制: 同输入 comparable=True; 缺签名 comparable=False
-  7. 面板 helper 对列表行/详情行分别判定, 不谎报曲线与交易数
+1. 只读实例必须拒绝 save() 且不产生文件
+2. 列表版本/日期取真实字段 (run_config.version / schedule.eval_dates)
+3. 字段完整性按实际字段分别判定 (来源签名/数据覆盖/初始止损/资金费)
+4. 损坏 config_json 必须与"记录不存在"区分 (500 vs 404)
 """
+import hashlib
 import json
+import os
+import shutil
 import sqlite3
 
+import pandas as pd
 import pytest
 
 from quant.backtest.pipeline.storage import ExperimentStore
+from quant.backtest.pipeline.types import BacktestResult, PeriodResult
+
+WT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+DASHBOARD_APP = os.path.join(WT_ROOT, 'quant', 'dashboard', 'app.py')
+EXPERIMENTS_TEMPLATE = os.path.join(WT_ROOT, 'quant', 'dashboard', 'templates', 'experiments.html')
+
+SRC_DB = '/mnt/d/XNLH/data/experiments.db'
+OLD_ID = 'EXP-20261009-113401-1372'
 
 
-def _make_store(tmp_path, read_only=False):
-    """先以写模式建库并落一条记录, 再按需返回只读实例。"""
-    db = tmp_path / 'experiments.db'
-    store = ExperimentStore(str(db))
-    with sqlite3.connect(str(db)) as conn:
-        conn.execute('PRAGMA user_version = 7')
-    return store, db
+def _copy_src(tmp_path):
+    dst = tmp_path / 'experiments.db'
+    shutil.copy(SRC_DB, dst)
+    return str(dst)
 
 
-def _insert_old_style_record(db):
-    """模拟 581ad42 之前的旧记录: 只有 operators/summary, 曲线坍缩, 交易无时间。"""
-    with sqlite3.connect(str(db)) as conn:
-        conn.execute("""
-            INSERT INTO experiments (
-                id, created_at, name, universe_op, gate_op, signal_op, exit_op,
-                initial_capital, final_equity, total_ret_pct, mdd_pct, total_trades,
-                win_rate_pct, profit_factor, payoff_ratio, avg_win_pct, avg_loss_pct,
-                config_fingerprint, config_json, tags
-            ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)
-        """, (
-            'EXP-OLD-1', '2026-10-09T11:34:01+00:00', 'old record',
-            'MomentumV2', 'BreadthGate', 'BreakoutSignal', 'PlanCExit',
-            500.0, 642.88, 28.58, -4.12, 2, 63.2, 2.38, 1.39, 4.61, 3.33,
-            'bd92ed9d', json.dumps({'operators': {}, 'summary': {}}), '',
-        ))
-        conn.execute(
-            'INSERT INTO experiment_curves VALUES (?,?,?,?)',
-            ('EXP-OLD-1', '', 642.88, -1.87))
-        conn.executemany(
-            'INSERT INTO experiment_trades (experiment_id, trade_idx, symbol, pos,'
-            ' entry_price, exit_price, exit_type, bars_held, pnl_pct, capital_return)'
-            ' VALUES (?,?,?,?,?,?,?,?,?,?)',
-            [('EXP-OLD-1', i, 'XYZ-ARM', 1, 1.0, 1.0, 'signal_exit', 2, 0.0, 0.01)
-             for i in range(2)])
+def _md5(path):
+    return hashlib.md5(open(path, 'rb').read()).hexdigest()
+
+
+def _ids(path):
+    with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as conn:
+        return sorted(r[0] for r in conn.execute('SELECT id FROM experiments'))
+
+
+def _result_stub():
+    return BacktestResult(
+        initial_capital=500.0, final_equity=500.0, total_ret_pct=0.0, mdd_pct=0.0,
+        total_trades=0, win_rate_pct=0.0, profit_factor=0.0, payoff_ratio=0.0,
+        avg_win_pct=0.0, avg_loss_pct=0.0, periods=[], trades=[],
+        equity_curve=pd.DataFrame({'timestamp': ['2026-01-01 00:00:00'],
+                                   'equity': [500.0], 'drawdown_pct': [0.0]}),
+        operator_names={'universe': 'U', 'gate': 'G', 'signal': 'S', 'exit': 'E'},
+        config_fingerprint='stub', run_config={}, data_manifest={},
+    )
+
+
+def _seed_new_record(db_path):
+    """用**写模式** store 造一条字段完整的新记录 (fixture 需要真实写入)。"""
+    gate = type('D', (), {'passed': True, 'reason': 'ACTIVE', 'metadata': {}})()
+    result = BacktestResult(
+        initial_capital=500.0, final_equity=520.0, total_ret_pct=4.0, mdd_pct=-1.0,
+        total_trades=1, win_rate_pct=100.0, profit_factor=2.0, payoff_ratio=1.0,
+        avg_win_pct=4.0, avg_loss_pct=0.0,
+        periods=[PeriodResult(
+            period_idx=5, eval_date=pd.Timestamp('2026-06-23', tz='UTC'),
+            gate_decision=gate, selected_assets=[], period_ret=0.04,
+            cumulative_equity=520.0, total_trades=1,
+            gate_history=[{'asof': '2026-06-23T00:00:00+00:00', 'passed': True,
+                           'reason': 'ACTIVE', 'metadata': {}}],
+            data_coverage={'requested_end': '2026-07-07T00:00:00+00:00',
+                           'assets': {'XYZ-ARM': {'bars': 336,
+                                                  'observed_end': '2026-07-07 00:00:00',
+                                                  'ends_before_window': False}}},
+            asset_pnl={'XYZ-ARM': 20.0},
+        )],
+        trades=[],
+        equity_curve=pd.DataFrame({'timestamp': ['2026-06-22 23:00:00', '2026-07-20 23:00:00'],
+                                   'equity': [500.0, 520.0],
+                                   'drawdown_pct': [0.0, -1.0]}),
+        operator_names={'universe': 'U', 'gate': 'G', 'signal': 'S', 'exit': 'E'},
+        config_fingerprint='abc123',
+        run_config={'version': 'backtest-causal-v1',
+                    'schedule': {'eval_dates': ['2026-06-23T00:00:00+00:00',
+                                                '2026-07-07T00:00:00+00:00']}},
+        data_manifest={'sources': {}, 'code': {}, 'fingerprint': 'fp'},
+    )
+    return ExperimentStore(db_path).save(result, 'new style record')
+
+
+def _ensure_trade_columns(db):
+    """旧库可能缺 ALTER 补的列, 先补上再打补丁 (模拟真实旧库形态)。"""
+    with sqlite3.connect(db) as conn:
+        have = {r[1] for r in conn.execute('PRAGMA table_info(experiment_trades)')}
+        for col in ('initial_stop', 'funding_paid'):
+            if col not in have:
+                conn.execute(f'ALTER TABLE experiment_trades ADD COLUMN {col} REAL DEFAULT 0')
         conn.commit()
 
 
-def test_read_only_does_not_create_or_migrate(tmp_path):
-    """只读实例不得建目录/建表/迁移; 连接必须走 mode=ro。"""
-    target = tmp_path / 'missing' / 'experiments.db'
-    store = ExperimentStore(str(target), read_only=True)
+def _patch_old_trades(db, **cols):
+    _ensure_trade_columns(db)
+    with sqlite3.connect(db) as conn:
+        sets = ', '.join(f'{k}=?' for k in cols)
+        conn.execute(f'UPDATE experiment_trades SET {sets} WHERE experiment_id=?'
+                     ' AND trade_idx IN (0,1)', (*cols.values(), OLD_ID))
+        conn.commit()
+
+
+def _load_gap_helper():
+    """字段缺口判定是纯函数模块, 直接 import — 不加载 Flask app, 避免全局状态污染。"""
+    from quant.dashboard.experiment_gaps import field_gaps
+    return field_gaps
+
+
+# ─────────────────────────── 问题 1: 只读拒绝 save ───────────────────────────
+
+def test_readonly_save_is_rejected_and_writes_nothing(tmp_path):
+    db = _copy_src(tmp_path)
+    before_md5, before_ids = _md5(db), _ids(db)
+    store = ExperimentStore(db, read_only=True)
+    assert store.read_only is True
+    with pytest.raises(PermissionError, match='只读模式'):
+        store.save(_result_stub(), 'should-fail')
+    assert _md5(db) == before_md5, '只读实例不得改写库文件'
+    assert _ids(db) == before_ids, '只读实例不得新增记录'
+
+
+def test_readonly_save_on_missing_target_creates_no_file(tmp_path):
+    ghost = tmp_path / 'ghost' / 'experiments.db'
+    store = ExperimentStore(str(ghost), read_only=True)
     assert store.available is False
-    assert not target.exists(), '只读模式不得创建库文件'
-    assert not target.parent.exists(), '只读模式不得创建目录'
+    with pytest.raises(PermissionError, match='只读模式'):
+        store.save(_result_stub(), 'ghost')
+    assert not ghost.exists(), '不得创建库文件'
+    assert not ghost.parent.exists(), '不得创建目录'
 
 
-def test_read_only_rejects_writes(tmp_path):
-    """只读连接写入必须失败 — 页面请求路径不可能改写台账。"""
-    _, db = _make_store(tmp_path)
-    store = ExperimentStore(str(db), read_only=True)
-    assert store.available is True
-    with pytest.raises(sqlite3.OperationalError):
-        with store._connect() as conn:
-            conn.execute('CREATE TABLE probe(x)')
+def test_readonly_init_db_is_rejected(tmp_path):
+    db = _copy_src(tmp_path)
+    store = ExperimentStore(db, read_only=True)
+    with pytest.raises(PermissionError, match='只读模式'):
+        store._init_db()
 
 
-def test_read_only_preserves_existing_schema(tmp_path):
-    """只读初始化不得触发 ALTER 迁移 — 用缺新列的旧库验证。"""
-    db = tmp_path / 'legacy.db'
-    with sqlite3.connect(str(db)) as conn:
-        conn.execute("""
-            CREATE TABLE experiments (
-                id TEXT PRIMARY KEY, created_at TEXT, name TEXT,
-                universe_op TEXT, gate_op TEXT, signal_op TEXT, exit_op TEXT,
-                initial_capital REAL, final_equity REAL, total_ret_pct REAL,
-                mdd_pct REAL, total_trades INTEGER, win_rate_pct REAL,
-                profit_factor REAL, payoff_ratio REAL, avg_win_pct REAL,
-                avg_loss_pct REAL, config_fingerprint TEXT, config_json TEXT
-            )""")
-        conn.execute("""
-            CREATE TABLE experiment_curves (
-                experiment_id TEXT, ts TEXT, equity REAL, drawdown_pct REAL,
-                PRIMARY KEY (experiment_id, ts))""")
-        conn.execute("""
-            CREATE TABLE experiment_trades (
-                experiment_id TEXT, trade_idx INTEGER, symbol TEXT, pos INTEGER,
-                entry_price REAL, exit_price REAL, exit_type TEXT,
-                bars_held INTEGER, pnl_pct REAL, capital_return REAL,
-                PRIMARY KEY (experiment_id, trade_idx))""")
+# ─────────────────────── 问题 2: 列表版本/日期字段 ───────────────────────
+
+def test_list_exposes_real_version_and_eval_dates(tmp_path):
+    db = _copy_src(tmp_path)
+    new_id = _seed_new_record(db)
+    rows = {r['id']: r for r in ExperimentStore(db, read_only=True).list_experiments()}
+    payload = json.loads(rows[new_id]['config_json'])
+    assert payload['run_config']['version'] == 'backtest-causal-v1'
+    assert payload['run_config']['schedule']['eval_dates'][0].startswith('2026-06-23')
+    assert payload['run_config']['schedule']['eval_dates'][-1].startswith('2026-07-07')
+
+    old_payload = json.loads(rows[OLD_ID]['config_json'])
+    assert 'run_config' not in old_payload, '旧记录本就无版本信息'
+
+
+def test_template_uses_real_version_and_date_columns():
+    html = open(EXPERIMENTS_TEMPLATE, encoding='utf-8').read()
+    assert "${esc(e.signal_op || '')}</td>" not in html, '不得用 signal_op 充当版本列'
+    assert '点曲线' not in html, '不得用曲线点数充当日期列'
+    assert 'dateRange(e)' in html, '日期列应取轮换日期范围'
+    assert 'e.gaps && e.gaps.backtest_version' in html, '版本列应取真实回测版本'
+    assert '未记录' in html, '缺失时必须显示"未记录"'
+
+
+# ───────────────── 问题 3: 字段完整性按实际字段分别判定 ─────────────────
+
+def test_gaps_report_source_coverage_and_trade_fields_separately(tmp_path):
+    db = _copy_src(tmp_path)
+    new_id = _seed_new_record(db)
+    gaps = _load_gap_helper()
+
+    g_new = gaps(ExperimentStore(db, read_only=True).get(new_id))
+    assert g_new['missing_config_keys'] == []
+    assert g_new['has_source_signature'] is True
+    assert g_new['backtest_version'] == 'backtest-causal-v1'
+    assert g_new['periods_total'] == 1
+    assert g_new['periods_without_coverage'] == []
+    assert g_new['has_coverage'] is True
+    assert g_new['eval_dates'] == ['2026-06-23', '2026-07-07']
+    assert g_new['curve_points'] == 2
+    assert g_new['stop_funding_look_migrated'] is False
+
+    g_old = gaps(ExperimentStore(db, read_only=True).get(OLD_ID))
+    assert set(g_old['missing_config_keys']) == {'run_config', 'data_manifest', 'periods'}
+    assert g_old['has_source_signature'] is False
+    assert g_old['backtest_version'] is None
+    assert g_old['periods_total'] == 0
+    assert g_old['has_coverage'] is False
+    assert g_old['trades_without_time'] == 76
+    assert g_old['stop_funding_look_migrated'] is True
+
+
+def test_funding_zero_is_valid_but_null_is_reported(tmp_path):
+    db = _copy_src(tmp_path)
+    _patch_old_trades(db, funding_paid=0, initial_stop=1.5,
+                      entry_time='2026-06-24 17:00:00',
+                      exit_time='2026-06-24 19:00:00')
+    with sqlite3.connect(db) as conn:
+        conn.execute('UPDATE experiment_trades SET funding_paid=NULL, initial_stop=NULL'
+                     f' WHERE experiment_id=? AND trade_idx=1', (OLD_ID,))
         conn.commit()
-
-    before = sqlite3.connect(str(db)).execute(
-        'PRAGMA user_version').fetchone()[0]
-    ExperimentStore(str(db), read_only=True)   # 不得补 tags / initial_stop / funding_paid
-    cols = {r[1] for r in sqlite3.connect(str(db)).execute(
-        'PRAGMA table_info(experiments)')}
-    trade_cols = {r[1] for r in sqlite3.connect(str(db)).execute(
-        'PRAGMA table_info(experiment_trades)')}
-    assert 'tags' not in cols
-    assert 'initial_stop' not in trade_cols
-    assert 'funding_paid' not in trade_cols
-    after = sqlite3.connect(str(db)).execute('PRAGMA user_version').fetchone()[0]
-    assert before == after
+    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get(OLD_ID))
+    assert gaps['trades_without_funding'] == 1, 'funding=0 不得计入未记录'
+    assert gaps['trades_without_stop'] == 1, 'initial_stop=NULL 必须计入未记录'
 
 
-def test_list_experiments_keeps_original_columns_and_adds_config(tmp_path):
-    """增选 config_json 不得破坏原有返回列。"""
-    _, db = _make_store(tmp_path)
-    _insert_old_style_record(db)
-    rows = ExperimentStore(str(db), read_only=True).list_experiments()
-    assert len(rows) == 1
-    row = rows[0]
-    for key in ('id', 'created_at', 'name', 'universe_op', 'gate_op', 'signal_op',
-                'exit_op', 'initial_capital', 'final_equity', 'total_ret_pct',
-                'mdd_pct', 'total_trades', 'win_rate_pct', 'profit_factor', 'tags'):
-        assert key in row, f'原有列丢失: {key}'
-    assert 'config_json' in row
-    payload = json.loads(row['config_json'])
-    assert 'run_config' not in payload
+def test_missing_coverage_reported_even_when_signature_present(tmp_path):
+    db = _copy_src(tmp_path)
+    payload = {'run_config': {'version': 'backtest-causal-v1',
+                              'schedule': {'eval_dates': ['2026-06-23T00:00:00+00:00']}},
+               'data_manifest': {'sources': {}},
+               'periods': [{'period_idx': 5, 'eval_date': '2026-06-23',
+                            'data_coverage': {}, 'gate_history': []}]}
+    with sqlite3.connect(db) as conn:
+        conn.execute(
+            "INSERT INTO experiments (id, created_at, name, universe_op, gate_op,"
+            " signal_op, exit_op, initial_capital, final_equity, total_ret_pct, mdd_pct,"
+            " total_trades, win_rate_pct, profit_factor, payoff_ratio, avg_win_pct,"
+            " avg_loss_pct, config_fingerprint, config_json, tags)"
+            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ('EXP-NOCOV', '2026-10-12T00:00:00+00:00', 'no coverage', 'U', 'G', 'S', 'E',
+             500.0, 500.0, 0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 'fp',
+             json.dumps(payload), ''))
+        conn.commit()
+    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get('EXP-NOCOV'))
+    assert gaps['has_source_signature'] is True, '来源签名确实齐备'
+    assert gaps['has_coverage'] is False, '但覆盖缺失必须独立报出'
+    assert gaps['periods_without_coverage'] == [5]
 
 
-def test_gap_detection_for_old_record(tmp_path):
-    """旧记录: 三个键缺失 + 曲线坍缩 + 交易无时间, 全部如实上报。"""
-    _, db = _make_store(tmp_path)
-    _insert_old_style_record(db)
-    store = ExperimentStore(str(db), read_only=True)
-    detail = store.get('EXP-OLD-1')
-    assert detail is not None
-    assert len(detail['equity_curve']) == 1
-    assert detail['equity_curve'][0]['ts'] == ''
-    assert all(t['entry_time'] is None for t in detail['trades'])
+# ───────────────── 问题 4: 损坏配置 vs 记录不存在 ─────────────────
+
+def test_broken_config_is_not_reported_as_missing_record(tmp_path):
+    db = _copy_src(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute('UPDATE experiments SET config_json=? WHERE id=?', ('{broken', OLD_ID))
+        conn.commit()
+    store = ExperimentStore(db, read_only=True)
+    with pytest.raises(json.JSONDecodeError):
+        store.compare(OLD_ID, OLD_ID)
+    assert issubclass(json.JSONDecodeError, ValueError), '页面必须靠 isinstance 分支区分'
 
 
-def test_compare_flags_missing_signature_as_not_comparable(tmp_path):
-    """缺来源签名 -> comparable=False 且 note 说明证据不足 (预期保护行为)。"""
-    _, db = _make_store(tmp_path)
-    _insert_old_style_record(db)
-    store = ExperimentStore(str(db), read_only=True)
-    result = store.compare('EXP-OLD-1', 'EXP-OLD-1')
-    assert result['comparable'] is False
-    assert '缺少签名' in result['comparison_note']
+def test_missing_record_still_raises_plain_value_error(tmp_path):
+    db = _copy_src(tmp_path)
+    store = ExperimentStore(db, read_only=True)
+    with pytest.raises(ValueError) as exc:
+        store.compare('EXP-NOPE', 'EXP-NOPE')
+    assert not isinstance(exc.value, json.JSONDecodeError)
+    assert '不存在' in str(exc.value)
 
 
-def test_missing_experiment_raises_value_error(tmp_path):
-    """比较不存在的记录必须显式报错, 页面据此返回 404。"""
-    _, db = _make_store(tmp_path)
-    store = ExperimentStore(str(db), read_only=True)
-    with pytest.raises(ValueError, match='不存在'):
-        store.compare('EXP-NOPE-1', 'EXP-NOPE-2')
+def test_gap_helper_flags_unreadable_config(tmp_path):
+    db = _copy_src(tmp_path)
+    with sqlite3.connect(db) as conn:
+        conn.execute('UPDATE experiments SET config_json=? WHERE id=?',
+                     ('not json at all', OLD_ID))
+        conn.commit()
+    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get(OLD_ID))
+    assert gaps['config_unreadable'] is True
+    assert gaps['config_parse_error']

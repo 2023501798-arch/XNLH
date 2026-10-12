@@ -108,7 +108,7 @@
         <table class="exp-table">
           <thead>
             <tr>
-              <th>名称</th><th>生成时间</th><th>版本</th><th>日期</th>
+              <th>名称</th><th>生成时间</th><th>回测版本</th><th>轮换日期</th>
               <th>收益</th><th>MDD</th><th>交易</th><th>记录</th>
             </tr>
           </thead>
@@ -152,6 +152,12 @@ const num = (v, d = 2) => (typeof v === 'number' && isFinite(v) ? v.toFixed(d) :
 const sgn = (v, d = 2) => (typeof v === 'number' && isFinite(v) ? (v >= 0 ? '+' : '') + v.toFixed(d) : '--');
 const cls = (v) => (typeof v === 'number' && v < 0 ? 'neg' : 'pos');
 const short = (id) => (id || '').length > 22 ? id.slice(0, 22) + '…' : (id || '');
+// 轮换日期筛选范围: 取 run_config.schedule.eval_dates 的首末; 未记录就明说
+const dateRange = (e) => {
+  const d = (e.gaps && e.gaps.eval_dates) || [];
+  if (!d.length) return '<span class="dim">未记录</span>';
+  return d.length === 1 ? esc(d[0]) : esc(d[0]) + ' ~ ' + esc(d[d.length - 1]);
+};
 
 function banner(html, kind) {
   $('exp-banner').innerHTML = html
@@ -190,8 +196,8 @@ async function loadList() {
     return `<tr class="row-btn" data-id="${esc(e.id)}">
       <td>${esc(e.name || '未命名')}<div class="dim" style="font-size:11px">${gapBadge}${esc(e.tags || '')}</div></td>
       <td class="mono dim">${esc((e.created_at || '').replace('T', ' ').slice(0, 19))}</td>
-      <td class="dim">${esc(e.signal_op || '')}</td>
-      <td class="mono dim">${esc((e.gaps && e.gaps.curve_points) || 0)} 点曲线</td>
+      <td class="dim">${esc(e.gaps && e.gaps.backtest_version) || '<span class="dim">未记录</span>'}</td>
+      <td class="mono dim">${dateRange(e)}</td>
       <td class="mono ${cls(e.total_ret_pct)}">${sgn(e.total_ret_pct)}%</td>
       <td class="mono ${cls(e.mdd_pct)}">${num(e.mdd_pct)}%</td>
       <td class="mono">${esc(e.total_trades)}</td>
@@ -259,14 +265,28 @@ function renderDetail() {
       html += '</tbody></table></div>';
     }
 
-    const gaps = [];
-    if (!rc.version) gaps.push('run_config.version 未记录');
-    if (!(g.missing_config_keys || []).includes('run_config') === false) gaps.push('run_config 缺失');
-    if (gaps.length) {
-      html += `<div class="note">该记录缺少配置来源签名相关字段：${esc(gaps.join('、'))}。` +
-              '此为旧版本回测写入所致，未作补造。</div>';
+    // 字段完整性按实际字段分别判断: 来源签名 / 数据覆盖 各自独立上报,
+    // 任一缺失都不被另一项的齐备掩盖。
+    const notes = [];
+    const missCfg = g.missing_config_keys || [];
+    if (g.config_unreadable) {
+      notes.push({ t: 'config_json 解析失败，参数不可读：' + (g.config_parse_error || '未知错误'), ok: false });
+    } else if (missCfg.length) {
+      notes.push({ t: '来源签名缺字段：' + missCfg.join('、') + '（旧版本回测写入所致，未作补造）', ok: false });
     } else {
-      html += '<div class="note ok">参数与配置来源签名完整，可追溯。</div>';
+      notes.push({ t: '来源签名完整（run_config / data_manifest / periods 齐备）', ok: true });
+    }
+    if (!rc.version) notes.push({ t: '回测版本未记录', ok: false });
+    if (g.periods_total === 0) {
+      notes.push({ t: '数据覆盖未记录（periods 缺失）', ok: false });
+    } else if ((g.periods_without_coverage || []).length) {
+      notes.push({ t: '数据覆盖缺失的分期：P' + g.periods_without_coverage.join('、P'), ok: false });
+    } else {
+      notes.push({ t: '数据覆盖已记录（' + g.periods_total + ' 个分期）', ok: true });
+    }
+    for (const n of notes) {
+      html += n.ok ? `<div class="note ok">${esc(n.t)}</div>`
+                   : `<div class="note">${esc(n.t)}</div>`;
     }
     $('detail-body').innerHTML = html;
     return;
@@ -382,11 +402,28 @@ function renderDetail() {
     </tr>`;
   }
   html += '</tbody></table></div>';
-  if (noTime) {
-    html += `<div class="note">${noTime}/${trades.length} 笔交易缺少入场/出场时间。` +
-            '此为旧版本回测未落库 UTC 成交时间所致，未作补造。</div>';
-  } else {
-    html += '<div class="note ok">全部交易均含 UTC 入场/出场时间、初始止损与资金费。</div>';
+  const noStop = trades.filter((t) => t.initial_stop === null || t.initial_stop === undefined).length;
+  const noFunding = trades.filter((t) => t.funding_paid === null || t.funding_paid === undefined).length;
+  const tn = [];
+  tn.push(noTime
+    ? `${noTime}/${trades.length} 笔缺少 UTC 入场/出场时间（旧版本回测未落库，未作补造）`
+    : `全部 ${trades.length} 笔均含 UTC 入场/出场时间`);
+  // initial_stop / funding_paid: 0 是有效值, 只有 null/undefined 才算未记录
+  tn.push(noStop
+    ? `${noStop}/${trades.length} 笔未记录初始止损`
+    : `全部 ${trades.length} 笔均记录初始止损`);
+  tn.push(noFunding
+    ? `${noFunding}/${trades.length} 笔未记录资金费`
+    : `全部 ${trades.length} 笔均记录资金费（0 表示该期无资金费，属有效值）`);
+  for (const line of tn) {
+    const bad = /缺少|未记录/.test(line);
+    html += bad ? `<div class="note">${esc(line)}</div>`
+                : `<div class="note ok">${esc(line)}</div>`;
+  }
+  // 旧库经 ALTER TABLE 补的列默认 0, 不能冒充原始记录
+  if (d.gaps && d.gaps.stop_funding_look_migrated) {
+    html += '<div class="note">初始止损与资金费全为 0 且成交时间缺失，符合"ALTER TABLE 补列默认值"特征，' +
+            '不能视为原始记录已落库。</div>';
   }
   $('detail-body').innerHTML = html;
 }
