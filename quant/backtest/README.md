@@ -206,7 +206,12 @@ wsl -d Ubuntu-24.04 bash -lc "cd /mnt/d/XNLH && python quant/scripts/run_modular
 | 以编程方式跑管道 | `quant.backtest.pipeline.engine.PipelineBacktestEngine` | 嵌入研究流程、批量参数扫描 |
 
 ```python
-import sys; sys.path.insert(0, '.')          # 仓库根
+import sys
+sys.path.insert(0, '.')      # 仓库根 (import quant.* 需要)
+sys.path.insert(0, 'quant')  # quant/ 自身 (quant/config/__init__.py 里
+                             #   `from config.settings import *` 需要; 只加仓库根会报
+                             #   ModuleNotFoundError: No module named 'config')
+
 from quant.backtest.pipeline import (
     PipelineBacktestEngine, ExperimentStore,
     MomentumV2UniverseOperator, BreadthGateOperator,
@@ -224,6 +229,28 @@ exp_id = ExperimentStore('data/experiments.db').save(result, name='custom exit')
 print(exp_id, result.total_ret_pct)
 ```
 
+### 自定义因子接入契约 (`CustomSignalOperator`)
+
+`CustomSignalOperator(func, name=...)` 接收 `func(symbol, ohlcv_window, context) -> DataFrame`，
+让你不改引擎就能换信号逻辑。**三个必须遵守的契约**（实测踩出，违反直接抛错）：
+
+| # | 契约 | 违反后果 |
+|:--|:--|:--|
+| 1 | **`ts` 列必须转回 tz-aware datetime**。引擎调用你之前已把 ts 转成字符串（`pipeline/engine.py:224`），之后会 `set_index('ts')` 与 `pd.Timestamp` 比较 | `TypeError: '>=' not supported between instances of 'str' and 'Timestamp'` |
+| 2 | **不要用 `.values` 取 ts**（丢时区变 naive）| `TypeError: Invalid comparison between dtype=datetime64[ns] and Timestamp` |
+| 3 | **必须保留原始 OHLC 列**（`open`/`high`/`low`/`close`）。出场算子要读它们撮合 | `KeyError: 'open'` |
+
+即：`out = df.copy()`，再 `out['ts'] = pd.to_datetime(df['ts'], utc=True)`、
+`out['signal'] = ...`、`out['sl_price'] = ...`，整体返回。
+
+参照实现：`quant/tests/test_custom_factor_acceptance.py` 的 `_ma_factor`
+（N 根收盘价均值交叉 + 固定 2% 止损，刻意简单以便手工核算），同时示范了
+真实成交、前视免疫、费用净值核算、落库、同配置复跑一致的完整验收写法。
+
+> 在仓库根执行；若从别处运行，把前两行换成对应的绝对路径。
+> `PYTHONPATH` 未被预设时上述两行就是必需的——已实测：只加仓库根会报
+> `ModuleNotFoundError: No module named 'config'`。
+
 ---
 
 ## 🚨 八、常见错误
@@ -238,7 +265,9 @@ print(exp_id, result.total_ret_pct)
 | `sqlite3.OperationalError: unable to open database file` | 只读模式下库文件不存在 | 只读模式不建库；确认路径或先跑一次回测 |
 | `RuntimeError: 回测输入数据库在运行期间变化` | 运行期间源库被改写（含 WAL） | 用固定离线快照重跑；别在回测跑的时候写源库 |
 | 报告里出现"未完整覆盖" | 该期某些标的的数据在实际窗口结束前就断了 | 正常提示，不是错误；但结论要按实际覆盖区间解读 |
-| `ModuleNotFoundError: No module named 'quant'` / `'config'` | 少了 `sys.path` 引导 | 在仓库根执行，或 `sys.path.insert(0, '.')` + `sys.path.insert(0, 'quant')` 都用上 |
+| `ModuleNotFoundError: No module named 'quant'` | 少了仓库根 | `sys.path.insert(0, '.')`（在仓库根执行时可省） |
+| `ModuleNotFoundError: No module named 'config'` | 只加了仓库根，没加 `quant/` | 再补 `sys.path.insert(0, 'quant')`；`quant/config/__init__.py` 有 `from config.settings import *` |
+| `sqlite3.OperationalError: no such column: tags` | 实验台账是旧格式（缺 `tags` 列） | 该库由旧版本写入；查询走只读路径不会补列。用当前代码跑一次回测生成新台账，或对旧库单独做只读兼容查询 |
 
 ---
 

@@ -1,5 +1,12 @@
 """T-BT-07: CLI 查询模式只读边界 + 文档一致性的定向回归。
 
+旧格式实验库 (缺 tags/config_json 列) 的只读行为另见
+`test_backtest_legacy_db_readonly.py` — 早先这里有个测试建了 legacy.db
+却查询固定的 q.db, 断言 vacuously 通过, 已删除并由那个文件正确覆盖。
+"""
+
+"""T-BT-07: CLI 查询模式只读边界 + 文档一致性的定向回归。
+
 覆盖:
   1. --list / --compare / --compare-baseline 不得创建或迁移实验库
   2. 台账不存在时明确报错并非零退出 (SystemExit 2)
@@ -41,40 +48,6 @@ def test_query_modes_never_create_db(tmp_path, mode):
         f'查询模式 {mode} 新建了实验库; stdout={r.stdout[-300:]} stderr={r.stderr[-300:]}')
     assert r.returncode == 2, f'应明确报错并非零退出, 实际 rc={r.returncode}'
     assert '实验台账不存在' in r.stdout, '必须给出可操作的错误提示'
-
-
-def test_query_modes_do_not_migrate_existing_db(tmp_path):
-    """已存在的旧 schema 库不得被查询模式 ALTER 补列。"""
-    import sqlite3
-    target = tmp_path / 'legacy.db'
-    with sqlite3.connect(str(target)) as conn:
-        conn.execute("""
-            CREATE TABLE experiments (
-                id TEXT PRIMARY KEY, created_at TEXT, name TEXT,
-                universe_op TEXT, gate_op TEXT, signal_op TEXT, exit_op TEXT,
-                initial_capital REAL, final_equity REAL, total_ret_pct REAL,
-                mdd_pct REAL, total_trades INTEGER, win_rate_pct REAL,
-                profit_factor REAL, payoff_ratio REAL, avg_win_pct REAL,
-                avg_loss_pct REAL, config_fingerprint TEXT, config_json TEXT
-            )""")
-        conn.execute("""
-            CREATE TABLE experiment_curves (
-                experiment_id TEXT, ts TEXT, equity REAL, drawdown_pct REAL,
-                PRIMARY KEY (experiment_id, ts))""")
-        conn.execute("""
-            CREATE TABLE experiment_trades (
-                experiment_id TEXT, trade_idx INTEGER, symbol TEXT, pos INTEGER,
-                entry_price REAL, exit_price REAL, exit_type TEXT,
-                bars_held INTEGER, pnl_pct REAL, capital_return REAL,
-                PRIMARY KEY (experiment_id, trade_idx))""")
-        conn.commit()
-
-    before = os.path.getmtime(str(target))
-    _run_cli(tmp_path, '--list')
-    cols = {r[1] for r in sqlite3.connect(str(target)).execute(
-        'PRAGMA table_info(experiments)')}
-    assert 'tags' not in cols, '查询模式不得触发 ALTER 迁移'
-    assert os.path.getmtime(str(target)) == before, '查询模式不得改写库文件'
 
 
 def test_query_mode_reports_missing_records_clearly(tmp_path):

@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 06:20 UTC (omp: T-BT-07 回测调用收口与目录清点，待批准合入)
+> **最后刷新**: 2026-10-12 07:30 UTC (omp: T-BT-07 二轮返工三项修复，待批准合入)
 
 ---
 
@@ -62,6 +62,14 @@
     - **撤除候选 (纯页面)**: `quant/dashboard/experiment_gaps.py` (95 行)、`quant/dashboard/templates/experiments.html` (492 行)、`quant/dashboard/app.py` 中实验相关段 (约 31 行: `DB_EXPERIMENTS`、`_experiment_store`、3 个路由)、`quant/tests/test_experiment_page_readonly.py` (200 行)。
     - **撤除顺序建议**: ① 先把 `test_experiment_page_readonly.py` 里与"只读守卫/查询边界"相关的用例并入 `test_backtest_entry_readonly.py`; ② 删 3 个路由 + `_experiment_store` + `DB_EXPERIMENTS` + 模板 + `experiment_gaps.py`; ③ 评估 `app.py` 为 import `quant.*` 而加的仓库根 `sys.path` 是否还有其他需要, 无则一并回退; ④ 跑全量门禁确认原有监控功能 (`/`、`/api/*`) 不受影响。
     - **明确不做**: 搬目录、删文件、改 import 路径 — 等用户批准撤除计划后再单独开工。
+  - **二轮返工 (2026-10-12, 用户复核发现 3 项验收漏项, 已全部修复并复测)**:
+    1. **Python API 文档示例跑不通**: 清除 `PYTHONPATH` 后按 README 导入报 `No module named 'config'` — 因为 `quant/config/__init__.py` 有 `from config.settings import *`, 要求 `quant/` 自身也在 `sys.path` 上, 只加仓库根不够。README 示例已改为两行引导 (`sys.path.insert(0, '.')` + `sys.path.insert(0, 'quant')`) 并注明原因; **已实际执行完整示例** (非仅验证导入): 清空 `PYTHONPATH` 后跑通 `PipelineBacktestEngine(... exit=GenericSLTPExitOperator(backend='rust')).run()` + 落库, 得到 `EXP-20261012-065844-b5bc3b6c…` / `+21.15%` / 96 笔 / 7 期 / 1572 曲线点 / `backend: rust` / config 三键齐备。常见错误表补了 `No module named 'config'` 与旧库缺列两条。
+    2. **旧库测试查错了数据库**: 原 `test_query_modes_do_not_migrate_existing_db` 建了 `legacy.db` 却通过 `_run_cli(tmp_path, ...)` 查固定的 `q.db`, 早早走"台账不存在"分支退出, **从没碰过待测库**, 断言 vacuously 通过。已删除该测试, 新建 `quant/tests/test_backtest_legacy_db_readonly.py` (**5 passed**) 正确覆盖, 并实测确认真实契约: `--list` 的 SQL 显式选 `tags`/`config_json`, 旧库无这些列 -> `OperationalError: no such column: tags`; 只读模式**不补列** (那会改写库), 契约是"明确报错且不改库"; 而 `--compare` 走 `SELECT *` 不依赖 `tags`, 旧库上**能**工作并因 `config_json` 为空对象而正确给出 `comparable=False` ("缺少签名")。测试用 md5+mtime_ns+size+schema+行数五重快照断言库完全不变, 并断言只读连接不产生 `-wal`/`-shm` 旁文件。
+    3. **缺自定义因子的完整验收**: 新增 `quant/tests/test_custom_factor_acceptance.py` (**6 passed**), 用一个简单诚实的 MA 方向因子 (N=12 根收盘价均值交叉, 固定 2% 止损, 不追求赚钱) 经 `CustomSignalOperator` 接入现有引擎, 验证五项: **A** 产生真实成交 (非空跑, 字段齐全); **B** 前视免疫 — 追加 100 根人为剧烈变动的未来数据后, 过去 ≥380 行信号逐行不变; **C** 费用与净值核算 — 手工复核四条恒等式 (`total_ret_pct` 与 `final/initial` 一致、曲线首末与汇总一致、`mdd_pct` 等于曲线最小回撤、每笔资金收益方向与 pnl 一致) + 费率参数确实非零; **D** 可落库 — config 三键齐备、算子名反映自定义因子、含数据指纹、曲线与交易明细落库; **E** 同配置复跑一致 — 收益/净值/MDD/交易数全同、曲线逐点一致、交易逐行一致、`compare()` 判 `comparable=True` 且 diff 为 0。
+    - **接入引擎的三个坑 (已写进测试注释, 供后续因子参考)**: ① 引擎调用信号算子前已把 ts 转字符串 (`pipeline/engine.py:224`), 随后 `set_index('ts')` 与 `pd.Timestamp` 比较 — 算子必须把 ts 转回 **tz-aware** datetime, 否则抛 `TypeError: '>=' not supported between 'str' and 'Timestamp'`; ② 用 `.values` 会丢时区变 naive, 同样报错, 必须保留 Series; ③ 输出必须**保留原始 OHLC 列** — 出场算子要读 open/high/low/close 撮合, 只返回 signal/sl_price 会 `KeyError: 'open'`。
+  - **二轮验证**: `test_backtest_entry_readonly.py` 10 passed (删掉查错库那条后)、`test_backtest_legacy_db_readonly.py` 5 passed、`test_custom_factor_acceptance.py` 6 passed; 全量 `pytest quant/tests/` 与 `code_check.py --full` 见门禁记录。
+  - **`export_to_parquet.py` 定位修正**: 用户指出它是**独立 CLI**, 不能仅凭没有代码引用就判定废弃。工单已撤回"归档候选"结论, 保留为"零代码引用的独立工具, 去留需单独评估"。
+
   - **剩余边界**: 本轮不搬目录、不删文件、不改 import 路径; 未合入 main、未连接生产、未部署。
 
 - [x] `T-BT-06` **最小本地回测实验页面**: `merged_main_b212926`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
