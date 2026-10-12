@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 07:30 UTC (omp: T-BT-07 二轮返工三项修复，待批准合入)
+> **最后刷新**: 2026-10-12 09:20 UTC (omp: T-BT-07 三轮返工 — 修正因子止损方向并补多空可控行情回归，待批准合入)
 
 ---
 
@@ -67,7 +67,19 @@
     2. **旧库测试查错了数据库**: 原 `test_query_modes_do_not_migrate_existing_db` 建了 `legacy.db` 却通过 `_run_cli(tmp_path, ...)` 查固定的 `q.db`, 早早走"台账不存在"分支退出, **从没碰过待测库**, 断言 vacuously 通过。已删除该测试, 新建 `quant/tests/test_backtest_legacy_db_readonly.py` (**5 passed**) 正确覆盖, 并实测确认真实契约: `--list` 的 SQL 显式选 `tags`/`config_json`, 旧库无这些列 -> `OperationalError: no such column: tags`; 只读模式**不补列** (那会改写库), 契约是"明确报错且不改库"; 而 `--compare` 走 `SELECT *` 不依赖 `tags`, 旧库上**能**工作并因 `config_json` 为空对象而正确给出 `comparable=False` ("缺少签名")。测试用 md5+mtime_ns+size+schema+行数五重快照断言库完全不变, 并断言只读连接不产生 `-wal`/`-shm` 旁文件。
     3. **缺自定义因子的完整验收**: 新增 `quant/tests/test_custom_factor_acceptance.py` (**6 passed**), 用一个简单诚实的 MA 方向因子 (N=12 根收盘价均值交叉, 固定 2% 止损, 不追求赚钱) 经 `CustomSignalOperator` 接入现有引擎, 验证五项: **A** 产生真实成交 (非空跑, 字段齐全); **B** 前视免疫 — 追加 100 根人为剧烈变动的未来数据后, 过去 ≥380 行信号逐行不变; **C** 费用与净值核算 — 手工复核四条恒等式 (`total_ret_pct` 与 `final/initial` 一致、曲线首末与汇总一致、`mdd_pct` 等于曲线最小回撤、每笔资金收益方向与 pnl 一致) + 费率参数确实非零; **D** 可落库 — config 三键齐备、算子名反映自定义因子、含数据指纹、曲线与交易明细落库; **E** 同配置复跑一致 — 收益/净值/MDD/交易数全同、曲线逐点一致、交易逐行一致、`compare()` 判 `comparable=True` 且 diff 为 0。
     - **接入引擎的三个坑 (已写进测试注释, 供后续因子参考)**: ① 引擎调用信号算子前已把 ts 转字符串 (`pipeline/engine.py:224`), 随后 `set_index('ts')` 与 `pd.Timestamp` 比较 — 算子必须把 ts 转回 **tz-aware** datetime, 否则抛 `TypeError: '>=' not supported between 'str' and 'Timestamp'`; ② 用 `.values` 会丢时区变 naive, 同样报错, 必须保留 Series; ③ 输出必须**保留原始 OHLC 列** — 出场算子要读 open/high/low/close 撮合, 只返回 signal/sl_price 会 `KeyError: 'open'`。
+  - **三轮返工 (2026-10-12, codex 复核发现自定义因子样例的止损方向错误, 已修复)**:
+    1. **`_ma_factor` 止损方向反了**: 原写法 `sl = df['close'] * 0.98` 对多空**都用** entry 下方 2%。空单止损必须在 entry **上方**, 否则方向错误。已改为 `sl = df['close'] * (1.0 - STOP_PCT * signal)` — 多单 `*0.98`、空单 `*1.02`、FLAT `*1.0`。
+    2. **旧样例不能证明多空都已验收**: codex 实测"有空信号但成交全是多单"。已复现确认: 真实行情窗口 2026-06-23~07-07 下 261 笔成交**全部是多单, 0 笔空单** — 所以旧测试从未走过空单路径, 方向错误因此被掩盖。
+    3. **根因 (引擎开盘跳空守卫)**: `SLTPEngine` (`quant/backtest/engine.py:352-356`) 开仓前检查 `if new_sig == -1 and o >= pre_sl: skip`。空单止损被设在 entry 下方时 `o >= pre_sl` 恒成立, **每一个空单信号都在开仓前被拒绝** — 这就是"有空信号却零空单成交"的机理。新增 `test_engine_gap_guard_rejects_wrong_side_short_entries` 直接复现该守卫逻辑作为根因证据。
+  - **三轮新增可控行情回归** (`quant/tests/test_custom_factor_acceptance.py`, 现 **9 passed**): 构造确定性合成行情 (900 根小时线, 跌→涨→跌三段趋势 + 周期波动, 时间轴覆盖 06-23 评估窗口, 固定 5 个合成标的走 `StaticUniverseOperator`), 复用 `CustomSignalOperator` 与现有撮合/流水线:
+    - **多空都能成交**: 新写法 195 笔 = 多 95 / 空 100
+    - **止损方向正确**: 多单 `initial_stop < entry_price`、空单 `initial_stop > entry_price`, 幅度在 (0, 3%] (引擎 `fixed_sl=3%` 硬截断)
+    - **旧写法会失败 (反向验证)**: 旧写法同一条合成行情只有 95 笔且**全是多单、0 空单**, 多单数与新写法一致 (证明旧写法只破坏空单路径)
+    - **可落库 + 复跑一致**: config 三键齐备、算子名 `SynthMA`、含数据指纹; 同配置复跑收益/净值/MDD/交易数全同、曲线逐点一致、交易逐行一致、`compare()` 判 `comparable=True` 且 diff 为 0
+    - 保留原有真实行情样例, 但注明其局限 (该窗口无空单, 多空验收由合成行情用例负责); 前视免疫与费用净值核算改用合成行情后更快更稳
+  - **接入引擎的坑 (补记)**: ① `db_path_*` 不能给 `None` — provenance 会 `os.path.realpath()` 它们, 否则 `source_versions()` 抛 TypeError; ② 用 `MomentumV2UniverseOperator` 会去真实 `universe.db` 选真实标的, 与合成行情对不上导致窗口内 0 根 bar — 可控行情必须配 `StaticUniverseOperator` 固定合成标的; ③ 合成行情的时间轴必须覆盖评估窗口 (早初版从 2026-01-01 起铺, 窗口在 06-23, 结果 0 根 bar)。
   - **二轮验证**: `test_backtest_entry_readonly.py` 10 passed (删掉查错库那条后)、`test_backtest_legacy_db_readonly.py` 5 passed、`test_custom_factor_acceptance.py` 6 passed; 全量 `pytest quant/tests/` 与 `code_check.py --full` 见门禁记录。
+  - **三轮验证**: `test_custom_factor_acceptance.py` **9 passed**; 全量 `pytest quant/tests/` 与 `code_check.py --full` 见门禁记录。
   - **`export_to_parquet.py` 定位修正**: 用户指出它是**独立 CLI**, 不能仅凭没有代码引用就判定废弃。工单已撤回"归档候选"结论, 保留为"零代码引用的独立工具, 去留需单独评估"。
 
   - **剩余边界**: 本轮不搬目录、不删文件、不改 import 路径; 未合入 main、未连接生产、未部署。
