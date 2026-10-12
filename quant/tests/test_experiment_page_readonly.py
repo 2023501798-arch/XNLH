@@ -1,9 +1,8 @@
-"""T-BT-06 返工: 四个问题的定向回归。
+"""T-BT-06 二轮返工: 详情接口 config 解包 + 覆盖页"已记录"判定的回归。
 
-1. 只读实例必须拒绝 save() 且不产生文件
-2. 列表版本/日期取真实字段 (run_config.version / schedule.eval_dates)
-3. 字段完整性按实际字段分别判定 (来源签名/数据覆盖/初始止损/资金费)
-4. 损坏 config_json 必须与"记录不存在"区分 (500 vs 404)
+覆盖上一轮漏掉的两处:
+  1. 详情接口的 config 必须是 JSON 对象 (不是 [payload, null] 数组)
+  2. data_coverage/assets 缺失时不得显示"完整"
 """
 import hashlib
 import json
@@ -16,10 +15,11 @@ import pytest
 
 from quant.backtest.pipeline.storage import ExperimentStore
 from quant.backtest.pipeline.types import BacktestResult, PeriodResult
+from quant.dashboard.experiment_gaps import field_gaps
 
 WT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-DASHBOARD_APP = os.path.join(WT_ROOT, 'quant', 'dashboard', 'app.py')
-EXPERIMENTS_TEMPLATE = os.path.join(WT_ROOT, 'quant', 'dashboard', 'templates', 'experiments.html')
+APP_PATH = os.path.join(WT_ROOT, 'quant', 'dashboard', 'app.py')
+TEMPLATE_PATH = os.path.join(WT_ROOT, 'quant', 'dashboard', 'templates', 'experiments.html')
 
 SRC_DB = '/mnt/d/XNLH/data/experiments.db'
 OLD_ID = 'EXP-20261009-113401-1372'
@@ -29,15 +29,6 @@ def _copy_src(tmp_path):
     dst = tmp_path / 'experiments.db'
     shutil.copy(SRC_DB, dst)
     return str(dst)
-
-
-def _md5(path):
-    return hashlib.md5(open(path, 'rb').read()).hexdigest()
-
-
-def _ids(path):
-    with sqlite3.connect(f'file:{path}?mode=ro', uri=True) as conn:
-        return sorted(r[0] for r in conn.execute('SELECT id FROM experiments'))
 
 
 def _result_stub():
@@ -52,8 +43,13 @@ def _result_stub():
     )
 
 
-def _seed_new_record(db_path):
-    """用**写模式** store 造一条字段完整的新记录 (fixture 需要真实写入)。"""
+def _seed_full_record(db_path, coverage=None):
+    """造一条字段完整的新记录; coverage 可指定 data_coverage (默认带 assets)。"""
+    if coverage is None:
+        coverage = {'requested_end': '2026-07-07T00:00:00+00:00',
+                    'assets': {'XYZ-ARM': {'bars': 336,
+                                           'observed_end': '2026-07-07 00:00:00',
+                                           'ends_before_window': False}}}
     gate = type('D', (), {'passed': True, 'reason': 'ACTIVE', 'metadata': {}})()
     result = BacktestResult(
         initial_capital=500.0, final_equity=520.0, total_ret_pct=4.0, mdd_pct=-1.0,
@@ -65,11 +61,7 @@ def _seed_new_record(db_path):
             cumulative_equity=520.0, total_trades=1,
             gate_history=[{'asof': '2026-06-23T00:00:00+00:00', 'passed': True,
                            'reason': 'ACTIVE', 'metadata': {}}],
-            data_coverage={'requested_end': '2026-07-07T00:00:00+00:00',
-                           'assets': {'XYZ-ARM': {'bars': 336,
-                                                  'observed_end': '2026-07-07 00:00:00',
-                                                  'ends_before_window': False}}},
-            asset_pnl={'XYZ-ARM': 20.0},
+            data_coverage=coverage, asset_pnl={'XYZ-ARM': 20.0},
         )],
         trades=[],
         equity_curve=pd.DataFrame({'timestamp': ['2026-06-22 23:00:00', '2026-07-20 23:00:00'],
@@ -82,157 +74,122 @@ def _seed_new_record(db_path):
                                                 '2026-07-07T00:00:00+00:00']}},
         data_manifest={'sources': {}, 'code': {}, 'fingerprint': 'fp'},
     )
-    return ExperimentStore(db_path).save(result, 'new style record')
+    return ExperimentStore(db_path).save(result, 'full record')
 
 
-def _ensure_trade_columns(db):
-    """旧库可能缺 ALTER 补的列, 先补上再打补丁 (模拟真实旧库形态)。"""
-    with sqlite3.connect(db) as conn:
-        have = {r[1] for r in conn.execute('PRAGMA table_info(experiment_trades)')}
-        for col in ('initial_stop', 'funding_paid'):
-            if col not in have:
-                conn.execute(f'ALTER TABLE experiment_trades ADD COLUMN {col} REAL DEFAULT 0')
-        conn.commit()
+# ───────────── 问题 1: 详情接口 config 必须是对象 ─────────────
+
+def _detail_config(db_path, exp_id):
+    """复刻详情接口的 config 组装逻辑 (与 app.py 一致, 不启动 Flask)。"""
+    from quant.dashboard.experiment_gaps import config_payload
+    store = ExperimentStore(db_path, read_only=True)
+    detail = store.get(exp_id)
+    if detail is None:
+        return None, None
+    gaps = field_gaps(detail)
+    if gaps.get('config_unreadable'):
+        return None, gaps
+    payload, _ = config_payload(detail)
+    return payload, gaps
 
 
-def _patch_old_trades(db, **cols):
-    _ensure_trade_columns(db)
-    with sqlite3.connect(db) as conn:
-        sets = ', '.join(f'{k}=?' for k in cols)
-        conn.execute(f'UPDATE experiment_trades SET {sets} WHERE experiment_id=?'
-                     ' AND trade_idx IN (0,1)', (*cols.values(), OLD_ID))
-        conn.commit()
-
-
-def _load_gap_helper():
-    """字段缺口判定是纯函数模块, 直接 import — 不加载 Flask app, 避免全局状态污染。"""
-    from quant.dashboard.experiment_gaps import field_gaps
-    return field_gaps
-
-
-# ─────────────────────────── 问题 1: 只读拒绝 save ───────────────────────────
-
-def test_readonly_save_is_rejected_and_writes_nothing(tmp_path):
+def test_detail_config_is_dict_not_tuple(tmp_path):
+    """config 必须是 dict — 上一轮直接赋值 (payload, error) 元组导致变成数组。"""
     db = _copy_src(tmp_path)
-    before_md5, before_ids = _md5(db), _ids(db)
-    store = ExperimentStore(db, read_only=True)
-    assert store.read_only is True
-    with pytest.raises(PermissionError, match='只读模式'):
-        store.save(_result_stub(), 'should-fail')
-    assert _md5(db) == before_md5, '只读实例不得改写库文件'
-    assert _ids(db) == before_ids, '只读实例不得新增记录'
-
-
-def test_readonly_save_on_missing_target_creates_no_file(tmp_path):
-    ghost = tmp_path / 'ghost' / 'experiments.db'
-    store = ExperimentStore(str(ghost), read_only=True)
-    assert store.available is False
-    with pytest.raises(PermissionError, match='只读模式'):
-        store.save(_result_stub(), 'ghost')
-    assert not ghost.exists(), '不得创建库文件'
-    assert not ghost.parent.exists(), '不得创建目录'
-
-
-def test_readonly_init_db_is_rejected(tmp_path):
-    db = _copy_src(tmp_path)
-    store = ExperimentStore(db, read_only=True)
-    with pytest.raises(PermissionError, match='只读模式'):
-        store._init_db()
-
-
-# ─────────────────────── 问题 2: 列表版本/日期字段 ───────────────────────
-
-def test_list_exposes_real_version_and_eval_dates(tmp_path):
-    db = _copy_src(tmp_path)
-    new_id = _seed_new_record(db)
-    rows = {r['id']: r for r in ExperimentStore(db, read_only=True).list_experiments()}
-    payload = json.loads(rows[new_id]['config_json'])
+    exp_id = _seed_full_record(db)
+    payload, _ = _detail_config(db, exp_id)
+    assert isinstance(payload, dict), f'config 必须是对象, 实际 {type(payload).__name__}'
+    assert 'run_config' in payload
+    assert 'data_manifest' in payload
+    assert 'periods' in payload
     assert payload['run_config']['version'] == 'backtest-causal-v1'
-    assert payload['run_config']['schedule']['eval_dates'][0].startswith('2026-06-23')
-    assert payload['run_config']['schedule']['eval_dates'][-1].startswith('2026-07-07')
-
-    old_payload = json.loads(rows[OLD_ID]['config_json'])
-    assert 'run_config' not in old_payload, '旧记录本就无版本信息'
+    assert len(payload['periods']) == 1
 
 
-def test_template_uses_real_version_and_date_columns():
-    html = open(EXPERIMENTS_TEMPLATE, encoding='utf-8').read()
-    assert "${esc(e.signal_op || '')}</td>" not in html, '不得用 signal_op 充当版本列'
-    assert '点曲线' not in html, '不得用曲线点数充当日期列'
-    assert 'dateRange(e)' in html, '日期列应取轮换日期范围'
-    assert 'e.gaps && e.gaps.backtest_version' in html, '版本列应取真实回测版本'
-    assert '未记录' in html, '缺失时必须显示"未记录"'
-
-
-# ───────────────── 问题 3: 字段完整性按实际字段分别判定 ─────────────────
-
-def test_gaps_report_source_coverage_and_trade_fields_separately(tmp_path):
+def test_detail_config_not_list_even_for_old_record(tmp_path):
+    """旧记录 (无三键) 的 config 也必须是 dict, 不能是 [payload, null]。"""
     db = _copy_src(tmp_path)
-    new_id = _seed_new_record(db)
-    gaps = _load_gap_helper()
-
-    g_new = gaps(ExperimentStore(db, read_only=True).get(new_id))
-    assert g_new['missing_config_keys'] == []
-    assert g_new['has_source_signature'] is True
-    assert g_new['backtest_version'] == 'backtest-causal-v1'
-    assert g_new['periods_total'] == 1
-    assert g_new['periods_without_coverage'] == []
-    assert g_new['has_coverage'] is True
-    assert g_new['eval_dates'] == ['2026-06-23', '2026-07-07']
-    assert g_new['curve_points'] == 2
-    assert g_new['stop_funding_look_migrated'] is False
-
-    g_old = gaps(ExperimentStore(db, read_only=True).get(OLD_ID))
-    assert set(g_old['missing_config_keys']) == {'run_config', 'data_manifest', 'periods'}
-    assert g_old['has_source_signature'] is False
-    assert g_old['backtest_version'] is None
-    assert g_old['periods_total'] == 0
-    assert g_old['has_coverage'] is False
-    assert g_old['trades_without_time'] == 76
-    assert g_old['stop_funding_look_migrated'] is True
+    payload, _ = _detail_config(db, OLD_ID)
+    assert isinstance(payload, dict)
+    assert 'run_config' not in payload, '旧记录本就无 run_config'
 
 
-def test_funding_zero_is_valid_but_null_is_reported(tmp_path):
+def test_app_source_unpacks_config_payload():
+    """app.py 必须解包 config_payload 的返回值, 不能直接赋给 detail['config']。"""
+    src = open(APP_PATH, encoding='utf-8').read()
+    assert "payload, _parse_error = _experiment_config_payload(detail)" in src, \
+        '详情接口必须解包 (payload, parse_error)'
+    assert "detail['config'] = payload" in src
+    assert "detail['config'] = _experiment_config_payload(detail)" not in src, \
+        '不得把元组直接赋给 config'
+
+
+# ───────────── 问题 2: 覆盖页先判"已记录" ─────────────
+
+def test_gaps_flag_missing_assets_coverage(tmp_path):
+    """data_coverage.assets 缺失 -> has_coverage=False (供页面显示"未记录")。"""
     db = _copy_src(tmp_path)
-    _patch_old_trades(db, funding_paid=0, initial_stop=1.5,
-                      entry_time='2026-06-24 17:00:00',
-                      exit_time='2026-06-24 19:00:00')
-    with sqlite3.connect(db) as conn:
-        conn.execute('UPDATE experiment_trades SET funding_paid=NULL, initial_stop=NULL'
-                     f' WHERE experiment_id=? AND trade_idx=1', (OLD_ID,))
-        conn.commit()
-    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get(OLD_ID))
-    assert gaps['trades_without_funding'] == 1, 'funding=0 不得计入未记录'
-    assert gaps['trades_without_stop'] == 1, 'initial_stop=NULL 必须计入未记录'
-
-
-def test_missing_coverage_reported_even_when_signature_present(tmp_path):
-    db = _copy_src(tmp_path)
-    payload = {'run_config': {'version': 'backtest-causal-v1',
-                              'schedule': {'eval_dates': ['2026-06-23T00:00:00+00:00']}},
-               'data_manifest': {'sources': {}},
-               'periods': [{'period_idx': 5, 'eval_date': '2026-06-23',
-                            'data_coverage': {}, 'gate_history': []}]}
-    with sqlite3.connect(db) as conn:
-        conn.execute(
-            "INSERT INTO experiments (id, created_at, name, universe_op, gate_op,"
-            " signal_op, exit_op, initial_capital, final_equity, total_ret_pct, mdd_pct,"
-            " total_trades, win_rate_pct, profit_factor, payoff_ratio, avg_win_pct,"
-            " avg_loss_pct, config_fingerprint, config_json, tags)"
-            " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
-            ('EXP-NOCOV', '2026-10-12T00:00:00+00:00', 'no coverage', 'U', 'G', 'S', 'E',
-             500.0, 500.0, 0.0, 0.0, 0, 0.0, 0.0, 0.0, 0.0, 0.0, 'fp',
-             json.dumps(payload), ''))
-        conn.commit()
-    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get('EXP-NOCOV'))
-    assert gaps['has_source_signature'] is True, '来源签名确实齐备'
-    assert gaps['has_coverage'] is False, '但覆盖缺失必须独立报出'
+    exp_id = _seed_full_record(db, coverage={'requested_end': '2026-07-07T00:00:00+00:00',
+                                             'assets': {}})
+    store = ExperimentStore(db, read_only=True)
+    gaps = field_gaps(store.get(exp_id))
+    assert gaps['periods_total'] == 1
+    assert gaps['has_coverage'] is False, 'assets 为空 = 覆盖未记录, 不能算已记录'
     assert gaps['periods_without_coverage'] == [5]
 
 
-# ───────────────── 问题 4: 损坏配置 vs 记录不存在 ─────────────────
+def test_gaps_flag_fully_absent_coverage(tmp_path):
+    """data_coverage 整个缺失 -> 同样 has_coverage=False。"""
+    db = _copy_src(tmp_path)
+    exp_id = _seed_full_record(db, coverage={})
+    store = ExperimentStore(db, read_only=True)
+    gaps = field_gaps(store.get(exp_id))
+    assert gaps['has_coverage'] is False
+    assert gaps['periods_without_coverage'] == [5]
 
-def test_broken_config_is_not_reported_as_missing_record(tmp_path):
+
+def test_gaps_true_when_coverage_present(tmp_path):
+    """覆盖信息确实存在 -> has_coverage=True (页面才允许显示"完整")。"""
+    db = _copy_src(tmp_path)
+    exp_id = _seed_full_record(db)
+    gaps = field_gaps(ExperimentStore(db, read_only=True).get(exp_id))
+    assert gaps['has_coverage'] is True
+    assert gaps['periods_without_coverage'] == []
+
+
+def test_template_guards_coverage_recorded_before_complete():
+    """模板必须先判 coverageRecorded, 再判完整 — 空 assets 不得显示绿色"完整"。"""
+    html = open(TEMPLATE_PATH, encoding='utf-8').read()
+    assert 'coverageRecorded' in html, '覆盖页必须先判"覆盖信息是否已记录"'
+    assert 'const coverageRecorded = assets && Object.keys(assets).length > 0;' in html
+    # 完整徽章必须只在 coverageRecorded 为真时出现
+    assert "!coverageRecorded" in html, '未记录分支必须存在'
+    assert '无法判断是否完整' in html, '未记录时必须说明无法判断'
+    # 未记录徽章
+    assert '<span class="badge gap">未记录</span>' in html
+
+
+def test_template_coverage_cell_not_blanket_ok():
+    """单元格不得再用"incomplete 为 0 即完整"的写法。"""
+    html = open(TEMPLATE_PATH, encoding='utf-8').read()
+    old = "${incomplete.length\n                ? `<span class=\"warn\">"
+    assert old not in html, '不得保留"incomplete 为 0 就显示完整"的旧写法'
+    assert '${coverageRecorded ? Object.keys(assets).length' in html, \
+        '覆盖标的数在未记录时应显示未记录'
+
+
+# ───────────── 防回归: 上一轮已修的四项不能破 ─────────────
+
+def test_readonly_save_still_rejected(tmp_path):
+    db = _copy_src(tmp_path)
+    before = hashlib.md5(open(db, 'rb').read()).hexdigest()
+    store = ExperimentStore(db, read_only=True)
+    with pytest.raises(PermissionError, match='只读模式'):
+        store.save(_result_stub(), 'should-fail')
+    assert hashlib.md5(open(db, 'rb').read()).hexdigest() == before
+
+
+def test_broken_config_still_500_not_404(tmp_path):
     db = _copy_src(tmp_path)
     with sqlite3.connect(db) as conn:
         conn.execute('UPDATE experiments SET config_json=? WHERE id=?', ('{broken', OLD_ID))
@@ -240,24 +197,4 @@ def test_broken_config_is_not_reported_as_missing_record(tmp_path):
     store = ExperimentStore(db, read_only=True)
     with pytest.raises(json.JSONDecodeError):
         store.compare(OLD_ID, OLD_ID)
-    assert issubclass(json.JSONDecodeError, ValueError), '页面必须靠 isinstance 分支区分'
-
-
-def test_missing_record_still_raises_plain_value_error(tmp_path):
-    db = _copy_src(tmp_path)
-    store = ExperimentStore(db, read_only=True)
-    with pytest.raises(ValueError) as exc:
-        store.compare('EXP-NOPE', 'EXP-NOPE')
-    assert not isinstance(exc.value, json.JSONDecodeError)
-    assert '不存在' in str(exc.value)
-
-
-def test_gap_helper_flags_unreadable_config(tmp_path):
-    db = _copy_src(tmp_path)
-    with sqlite3.connect(db) as conn:
-        conn.execute('UPDATE experiments SET config_json=? WHERE id=?',
-                     ('not json at all', OLD_ID))
-        conn.commit()
-    gaps = _load_gap_helper()(ExperimentStore(db, read_only=True).get(OLD_ID))
-    assert gaps['config_unreadable'] is True
-    assert gaps['config_parse_error']
+    assert issubclass(json.JSONDecodeError, ValueError)

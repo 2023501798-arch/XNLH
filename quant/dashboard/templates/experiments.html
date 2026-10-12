@@ -306,7 +306,11 @@ function renderDetail() {
       for (const p of periods) {
         const cov = p.data_coverage || {};
         const assets = cov.assets || {};
-        const incomplete = Object.entries(assets).filter(([, v]) => v && v.ends_before_window);
+        // 先判"覆盖信息是否已记录", 再判"是否完整"。
+        // assets 为空 = 没有覆盖记录, 不是"没有不完整区间" — 不能显示绿色"完整"。
+        const coverageRecorded = assets && Object.keys(assets).length > 0;
+        const incomplete = coverageRecorded
+          ? Object.entries(assets).filter(([, v]) => v && v.ends_before_window) : [];
         const gh = p.gate_history || [];
         html += `<tr>
           <td class="mono">P${esc(p.period_idx)}</td>
@@ -314,12 +318,14 @@ function renderDetail() {
           <td class="mono ${cls(p.period_ret_pct)}">${sgn(p.period_ret_pct)}%</td>
           <td class="mono">${esc(p.total_trades)}</td>
           <td>${esc(p.gate || '')}${p.passed ? '' : ' <span class="badge gap">拦截</span>'}</td>
-          <td class="mono">${Object.keys(assets).length}</td>
-          <td>${incomplete.length
-                ? `<span class="warn">${incomplete.length} 个</span><div class="dim" style="font-size:11px">` +
-                  incomplete.map(([s, v]) => `${esc(s)} 止于 ${esc((v.observed_end || '').replace('T', ' ').slice(0, 19))}`).join('<br>') + '</div>'
-                : '<span class="badge ok">完整</span>'}</td>
-          <td class="mono dim">${esc((cov.requested_end || '').replace('T', ' ').slice(0, 19))}</td>
+          <td class="mono">${coverageRecorded ? Object.keys(assets).length : '<span class="dim">未记录</span>'}</td>
+          <td>${!coverageRecorded
+                ? '<span class="badge gap">未记录</span><div class="dim" style="font-size:11px">无法判断是否完整</div>'
+                : (incomplete.length
+                  ? `<span class="warn">${incomplete.length} 个</span><div class="dim" style="font-size:11px">` +
+                    incomplete.map(([s, v]) => `${esc(s)} 止于 ${esc((v.observed_end || '').replace('T', ' ').slice(0, 19))}`).join('<br>') + '</div>'
+                  : '<span class="badge ok">完整</span>')}</td>
+          <td class="mono dim">${cov.requested_end ? esc(cov.requested_end.replace('T', ' ').slice(0, 19)) : '<span class="dim">未记录</span>'}</td>
           <td class="mono dim">${gh.length} 条<div style="font-size:11px">` +
             gh.map((x) => `${esc((x.asof || '').replace('T', ' ').slice(0, 19))} ${esc(x.reason || '')}`).join('<br>') +
           '</div></td></tr>';

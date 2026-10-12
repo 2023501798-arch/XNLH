@@ -1711,16 +1711,6 @@ def _experiment_store():
     return ExperimentStore(DB_EXPERIMENTS, read_only=True)
 
 
-def _experiment_config_payload(detail):
-    """解析 config_json; 非 dict 或坏 JSON 一律返回空 dict, 由调用方按缺失处理。"""
-    raw = detail.get('config_json') if isinstance(detail, dict) else None
-    if not raw:
-        return {}
-    try:
-        payload = json.loads(raw)
-    except Exception:
-        return {}
-    return payload if isinstance(payload, dict) else {}
 
 
 # 字段完整性判定抽到独立纯函数模块 (无 IO / 无 Flask 依赖), 面板与测试共用同一处实现。
@@ -1778,7 +1768,11 @@ def api_experiment_detail(experiment_id):
                         'detail': detail['gaps'].get('config_parse_error'),
                         'id': experiment_id,
                         'hint': 'config_json 损坏; 交易与曲线仍可读, 参数部分不可用'}), 500
-    detail['config'] = _experiment_config_payload(detail)
+    # config_payload() 返回 (payload, parse_error) 元组 — 必须解包。
+    # 之前直接赋值导致响应里 config 变成 [payload, null] 数组, 前端取不到
+    # run_config/periods, 参数与分期详情全变成"未记录"。
+    payload, _parse_error = _experiment_config_payload(detail)
+    detail['config'] = payload
     return jsonify(detail)
 
 
