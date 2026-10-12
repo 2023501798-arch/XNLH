@@ -87,9 +87,25 @@ def parse_args():
     return parser.parse_args()
 
 
+def _query_store(experiment_db):
+    """查询模式专用: 只读实验台账。
+
+    列举/比较/基线对比都是纯查询, 不得触发建表或迁移; 库不存在时明确告知,
+    不静默新建空库 (否则一次 --list 就会凭空造出 experiments.db)。
+    """
+    store = ExperimentStore(experiment_db, read_only=True)
+    if not store.available:
+        print(f"\n[错误] 实验台账不存在: {store.db_path}")
+        print("       尚未生成过实验, 或 --experiment-db 指向了错误路径。")
+        print("       先跑一次回测生成实验 (不加 --no-save), 或用 --db-universe 等参数确认数据路径。")
+        raise SystemExit(2)
+    return store
+
+
 def main():
     args = parse_args()
-    store = ExperimentStore(args.experiment_db) if (args.list or args.compare or args.compare_baseline) else None
+    store = _query_store(args.experiment_db) if (
+        args.list or args.compare or args.compare_baseline) else None
 
     # 1. 列表模式
     if args.list:

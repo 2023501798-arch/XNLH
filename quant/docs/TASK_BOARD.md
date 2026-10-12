@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 05:08 UTC (codex: T-BT-06 已确认合入 `main@b212926`；T-DOC-36 规则候选待单独批准)
+> **最后刷新**: 2026-10-12 06:20 UTC (omp: T-BT-07 回测调用收口与目录清点，待批准合入)
 
 ---
 
@@ -44,6 +44,25 @@
   - **登记时间**: 2026-10-12 05:08 UTC；用户在本会话选择“那就原先的呗”。本分支基于最新 `origin/main=b212926`，仅准备永久规则候选及相关状态记录。
   - **范围**: 仅调整 `AGENTS.md` §3 Never 1：已验收、已报备并得到用户明确批准的分支或提交，允许显式快进推送 `refs/heads/main`；保留逐次批准，禁止强推、主干开发和主干提交。其余生产、风控、规则文件审批及验证要求不变。
   - **验证 / 审批**: 纯文档，检查内容、排版与 `git diff --check`，不跑全量门禁。本改动属于放宽权限，按 §3 Ask First 5 / `DEC-20261003-02` 单独展示规则 diff 并等待用户批准；候选尚未合入，不将流程选择冒记成对具体 diff 的批准。
+
+- [x] `T-BT-07` **回测 Agent 调用收口与目录整理计划**: `verified_pending_merge`（执行: `omp`; 分支 `omp/T-BT-07-backtest-entry`）
+  - **授权**: 用户要求"回测 Agent 调用收口与目录整理计划"; 不新增功能、不操作生产。
+  - **动因**: 回测主入口早已存在 (`run_modular_backtest.py`, 支持运行/保存/列举/比较), 但调用文档仍指向不存在的 `backtest_cli.py`, 脚本职责矩阵漏了现役主入口, 且 CLI 的列举/比较模式用**可写**方式初始化实验库。
+  - **修复 1 — CLI 查询模式只读化**: `--list` / `--compare` / `--compare-baseline` 原先走 `ExperimentStore(args.experiment_db)` (可写), 触发 `_init_db()` 的 mkdir + CREATE TABLE + ALTER。实测库不存在时一次 `--list` 会凭空造出 28672 字节的空台账 (3 张表), `--compare` 同样。已改为 `_query_store()`: `read_only=True` + 库不存在时明确报错并 `SystemExit(2)`。运行模式 (无查询 flag) 仍可正常落库。
+  - **修复 2 — 文档**: 重写 `quant/backtest/README.md`: 主入口与各入口分工、参数全表 (算子/回测设定/门禁刷新/数据路径/输出/查询)、数据路径与输出、实验查询与比较 (含可比性规则与旧记录局限)、需 Python API 的 7 项能力 (附示例)、9 类常见错误及处理。删掉失效的 `backtest_cli.py --symbol SNDK` 命令, 给出替代用法 `--universe static --symbols <CODE> --pool 1`。更新 `quant/scripts/README.md` 职责矩阵, 把 `run_modular_backtest.py` 标为**现役主入口**并说明查询模式只读边界。**未新增说明文档** (沿用既有两篇)。
+  - **验证 3 — 只按文档走通全流程** (未写任何临时回测脚本): ① 主入口默认路径跑一次回测 -> `+26.95% / 96 笔 / MDD -4.26%` (与 TASK_BOARD 记录的当前快照回归数字一致, 证明文档可复现); ② `--list` 列出 3 条; ③ `--list --tag-filter bt07` 精确过滤; ④ `--compare` 新旧两条 -> 明确"输入、代码或时间口径不同/缺少签名; 差值仅供查看, 不能直接归因于策略改进"; ⑤ `--compare-baseline` 与官方 Plan C 穿透对比; ⑥ `--universe static --symbols XYZ-ARM --pool 1` 单标的替代用法跑通; ⑦ 指向不存在台账的 `--list` 报错退出码 2 且**未建库**。
+  - **测试**: 新增 `quant/tests/test_backtest_entry_readonly.py` **11 passed** — 四种查询模式均不建库、旧 schema 库不被 ALTER、记录不存在时明确报错且不改库、运行模式仍可写、文档不含失效命令式引用、职责矩阵含主入口、README 覆盖必需章节。
+  - **目录清点 (在役 / 归档候选, 附引用证据)**:
+    - `quant/backtest/` 下 18 个 `.py` **全部在役**, 每个都有 ≥2 处代码引用 (`presets.py` 22、`engine.py` 14、`pipeline/engine.py` 14、`base.py` 7、`portfolio_engine.py` 4、其余 2~4)。**无孤儿候选**。
+    - `quant/scripts/export_to_parquet.py` — **归档候选**: 全仓 (quant/ quant-rs/ quant-go/ README) 检索 `export_to_parquet` 仅命中其自身 docstring 与 `scratch/` 清点笔记, **零代码引用**; 也未出现在 `quant/scripts/README.md` 职责矩阵。它依赖的 `DuckDBCatalog` (`quant/backtest/adapter/duckdb_catalog.py`) 另有 2 处在役引用, **撤它不影响在役代码**。建议移入 `archive/scripts/`, 但**本轮不搬不删**。
+    - 回测脚本在役清单: `run_modular_backtest.py` (主入口, 3 引用)、`backtest_hl_baseline.py` (正式基线来源, 4 引用)、`compare_trades.py` (2)、`compare_rust_py.py` (7)。
+  - **实验页新增代码撤除计划 (T-BT-06 引入, 方向已调整, 本轮只列计划不动手)**:
+    - 用户明确"把这件事推进成给你操作的面板, 方向偏了"; 要的是 **agent 有固定入口、随手能跑完整回测**, 人通过清楚的目录和说明掌握系统。故实验页应撤除, 但**后端修复必须保留**。
+    - **保留 (后端修复, 与页面无关)**: `quant/backtest/pipeline/storage.py` 的 `read_only=True` 模式 + `_reject_if_read_only()` 守卫 + `list_experiments` 增选 `config_json`; `quant/scripts/run_modular_backtest.py` 的 `_query_store()` 只读查询。这些正是本工单修复 1 的基础。
+    - **撤除候选 (纯页面)**: `quant/dashboard/experiment_gaps.py` (95 行)、`quant/dashboard/templates/experiments.html` (492 行)、`quant/dashboard/app.py` 中实验相关段 (约 31 行: `DB_EXPERIMENTS`、`_experiment_store`、3 个路由)、`quant/tests/test_experiment_page_readonly.py` (200 行)。
+    - **撤除顺序建议**: ① 先把 `test_experiment_page_readonly.py` 里与"只读守卫/查询边界"相关的用例并入 `test_backtest_entry_readonly.py`; ② 删 3 个路由 + `_experiment_store` + `DB_EXPERIMENTS` + 模板 + `experiment_gaps.py`; ③ 评估 `app.py` 为 import `quant.*` 而加的仓库根 `sys.path` 是否还有其他需要, 无则一并回退; ④ 跑全量门禁确认原有监控功能 (`/`、`/api/*`) 不受影响。
+    - **明确不做**: 搬目录、删文件、改 import 路径 — 等用户批准撤除计划后再单独开工。
+  - **剩余边界**: 本轮不搬目录、不删文件、不改 import 路径; 未合入 main、未连接生产、未部署。
 
 - [x] `T-BT-06` **最小本地回测实验页面**: `merged_main_b212926`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
   - **状态核对 (2026-10-12 05:08 UTC, codex)**: 本地 `main` 与 `origin/main` 均为 `b2129260e292389caaf615d89078051aeb4248d3`；该提交已完成独立接口复核与 10 项定向测试，当前推送核对返回 `Everything up-to-date`。omp 最终交付记录为全量 321 passed / 3 skipped、`code_check.py --full` 13/13 PASS (443.96s)。以下保留开发与返工过程记录。
