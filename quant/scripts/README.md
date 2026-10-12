@@ -9,7 +9,7 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 
 | 脚本 | 核心职责 | 调用路径 |
 | :--- | :--- | :--- |
-| `code_check.py` | 全系统聚合门禁 (AST/参数/物理撮合/Ops/Go单测) | 提 PR 合入前必跑 |
+| `code_check.py` | 全系统聚合门禁 (AST/参数/物理撮合/Ops/Go单测) | 日常默认快速模式；提 PR 合入前必跑 `python quant/scripts/code_check.py --full`；纯文档见 AGENTS §1 |
 | `param_audit.py` | 白盒参数 50/50 项跨端同源审计 | 由 `code_check.py` 调度 |
 | `verify_integration.py` | 选股输出到撮合装载全链集成门禁 | 由 `code_check.py` 调度 |
 | `compare_rust_py.py` | Python 回测 vs Rust 引擎逐笔物理撮合对账 | 由 `code_check.py` 调度 |
@@ -64,5 +64,5 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 ① `ln -sfn` 链接 `data/*.db` 与 `quant/universe/universe.db`；  
 ② `trading_log.db` 若是残留实体文件，改成软链；  
 ③ `cargo build --release --bin xnlh-real --bin xnlh-ops --bin backtest-cli`；  
-④ 复跑 `python quant/scripts/code_check.py` 必须 13/13 PASS。
+④ 复跑 `python quant/scripts/code_check.py --full` 必须 13/13 PASS。
 

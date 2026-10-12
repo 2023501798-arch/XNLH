@@ -16,7 +16,7 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | 周二选股打分/换池 | `quant/universe/run_daily.py` ↔ `quant/universe/asset_score_v2.py` | `pytest quant/tests/test_rotation_freeze.py` |
 | 实盘对账与健康检查 | `quant-go/bin/xnlh-ctl` (`check` / `trades`) | `quant-go/bin/xnlh-ctl check` (30ms) |
 | 生产部署与备份 | `quant/scripts/deploy_rust_binary.py` (Rust) / `quant-go/bin/xnlh-ctl deploy` | 报备四要素等用户批准，禁止私自执行 |
-| 全量代码合入门禁 | `quant/scripts/code_check.py` | 提 PR 合入前必跑；纯文档见 AGENTS §1 |
+| 全量代码合入门禁 | `quant/scripts/code_check.py` | `python quant/scripts/code_check.py --full`，提 PR 合入前必跑；纯文档见 AGENTS §1 |
 | 临时测试与排查脚本 | 唯一目录：`scratch/` | 随用随清，严禁入 git |
 | 文档地图与资产台账 | `README.md` §文档地图 | 上限与例外见 README.md「规则约束」 |
 

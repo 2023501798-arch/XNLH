@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-12 09:20 UTC (omp: T-BT-07 三轮返工 — 修正因子止损方向并补多空可控行情回归，待批准合入)
+> **最后刷新**: 2026-10-12 11:26 UTC (codex: T-DOC-37 文档校准完成，待用户批准合入；主干 `8691641`)
 
 ---
 
@@ -21,7 +21,7 @@
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
   - 脚本与命令: `PYTHONPATH=. python quant/scripts/backtest_hl_baseline.py`
-  - 参数口径: **Plan C** 策略参数 (3% 硬止损 + 1.5% BE + 0.2% 缓冲 + 1.5% 移动止损 + 8% 止盈 + 3h 超时 + HL VIP0 费率 0.86bps)，策略层入参与实盘 `config.rs` 一致；注意两端参数签名函数未统一 (回测为 `presets.build_param_hash`，实盘为 `config.calculate_params_hash` 且含风控项)，回测原生不输出实盘的 `bd92ed9d` 签名。
+  - 参数口径: **Plan C** 策略参数 (3% 硬止损 + 1.5% BE + 0.2% 缓冲 + 1.5% 移动止损 + 8% 止盈 + 3h 超时 + HL VIP0 费率 0.86bps)，策略层入参与实盘 `config.rs` 一致。当前 `presets.calculate_real_params_hash()` 与 Rust `config.calculate_params_hash()` 使用同一 15 字段 SHA256 口径；基准脚本启动时执行 `assert_real_params_hash()` 并输出 `bd92ed9d…`（T-OPS-44）。`presets.build_param_hash` 是另一个回测配置指纹，不能用它代替生产参数签名。上述收益保留为历史正式锚点，当前快照回归结果见 T-BT-04 / T-BT-07，未重新定档；本轮未核对生产启动日志。
   - 对应一致快照锚点 (2026-10-07 05:48 UTC 拉取, 本地 integrity_check 全 OK):
     - `data/alpha_os.db`: `d6d9dc8f9c490c0685e660b2130495199a52c6642d5ad2cb3671659df2176a0c`
     - `data/trading_log.db`: `21b2e5c20f62296310b3bf72ed95429abc0f1ac83589a48009609a114596d2f1`
@@ -40,12 +40,20 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-DOC-36` **明确用户批准后的主干快进推送**: `ready_for_rule_diff_approval`（执行: `codex`; 分支 `codex/T-DOC-36-approved-fast-forward-merge`）
-  - **登记时间**: 2026-10-12 05:08 UTC；用户在本会话选择“那就原先的呗”。本分支基于最新 `origin/main=b212926`，仅准备永久规则候选及相关状态记录。
-  - **范围**: 仅调整 `AGENTS.md` §3 Never 1：已验收、已报备并得到用户明确批准的分支或提交，允许显式快进推送 `refs/heads/main`；保留逐次批准，禁止强推、主干开发和主干提交。其余生产、风控、规则文件审批及验证要求不变。
-  - **验证 / 审批**: 纯文档，检查内容、排版与 `git diff --check`，不跑全量门禁。本改动属于放宽权限，按 §3 Ask First 5 / `DEC-20261003-02` 单独展示规则 diff 并等待用户批准；候选尚未合入，不将流程选择冒记成对具体 diff 的批准。
+- [x] `T-DOC-37` **现役上下文与文档状态校准**: `verified_pending_merge`（执行: `codex`; 分支 `codex/T-DOC-37-context-calibration`; 基点 `origin/main=8691641`）
+  - **登记 / 授权**: 2026-10-12 11:19 UTC；用户明确要求“那你规划一下吧，文档这类轻活你干就可以了”。授权分支内文档修改，主干合入仍待单独批准。
+  - **计划 / 范围**: 校准 `AGENTS.md`、`CLAUDE.md`、根 `README.md`、`quant/scripts/README.md`、本看板与 `DECISIONS.md` 六份现有文档。补齐全量门禁 `--full`；回写 T-DOC-36 / T-BT-07 已合入状态；更正 L2 签名说明，保留历史收益与开发记录。
+  - **验证 (2026-10-12 11:26 UTC)**: 已对照门禁源码的默认快速 / `--full` 分支、L2 两端签名定义与基准入口、已合入提交的主干祖先关系；检查 20 项文档地图及研究规格例外索引、本地链接目标、代码围栏、19 项脚本职责清单与 `git diff --check`。仅六份既有 Markdown 有改动；`AGENTS.md` 只补 `--full`，权限护栏未变；历史正式收益行原样保留。纯文档未跑代码门禁。
+  - **状态回写候选**: 本工单包含 `omp/T-BT-07-merge-status@a07a7c5` 的业务状态回写；该候选的 `18:10 UTC` 在本轮核查时尚未到达，不沿用，也不把提交时间当作合入发生时间。改用本轮实际 UTC 核查时点，本候选合入后无需重复合入这两行状态候选；远程分支保留，未删除。
+  - **边界**: 不新增文档、不搬目录、不改业务代码与数据库、不连接生产。规则文件 diff 单独展示，待用户批准。
 
-- [x] `T-BT-07` **回测 Agent 调用收口与目录整理计划**: `verified_pending_merge`（执行: `omp`; 分支 `omp/T-BT-07-backtest-entry`）
+- [x] `T-DOC-36` **明确用户批准后的主干快进推送**: `merged_main_1ce3568`（执行: `codex`; 分支 `codex/T-DOC-36-approved-fast-forward-merge`）
+  - **登记时间**: 2026-10-12 05:08 UTC；用户在本会话选择“那就原先的呗”。登记时分支基于 `origin/main=b212926`，准备永久规则候选及相关状态记录。
+  - **范围**: 仅调整 `AGENTS.md` §3 Never 1：已验收、已报备并得到用户明确批准的分支或提交，允许显式快进推送 `refs/heads/main`；保留逐次批准，禁止强推、主干开发和主干提交。其余生产、风控、规则文件审批及验证要求不变。
+  - **验证 / 审批**: 纯文档，已检查内容、排版与 `git diff --check`，未跑全量门禁。规则 diff 单独展示后，用户明确回复“合”；来源提交 `1ce35682a59cf56fbb8a9cad6178f4820d786225`。T-DOC-37 于 2026-10-12 11:19 UTC 核对该提交已包含在 `origin/main=8691641`，没有新增合入授权或生产授权。
+
+- [x] `T-BT-07` **回测 Agent 调用收口与目录整理计划**: `merged_main_8691641`（执行: `omp`; 分支 `omp/T-BT-07-backtest-entry`）
+  - **状态核对 (2026-10-12 11:19 UTC, codex)**: 用户已报告合入完成；本轮 `git fetch origin` 后，本地 `main` 与 `origin/main` 均为 `8691641e09e00a7d31a2e61bb23c481ae2560d87`。以下保留原开发与验收过程记录；该核查时点不冒称合入发生时点。面板撤除、`export_to_parquet.py` 去留评估与目录搬迁未在本工单执行。
   - **授权**: 用户要求"回测 Agent 调用收口与目录整理计划"; 不新增功能、不操作生产。
   - **动因**: 回测主入口早已存在 (`run_modular_backtest.py`, 支持运行/保存/列举/比较), 但调用文档仍指向不存在的 `backtest_cli.py`, 脚本职责矩阵漏了现役主入口, 且 CLI 的列举/比较模式用**可写**方式初始化实验库。
   - **修复 1 — CLI 查询模式只读化**: `--list` / `--compare` / `--compare-baseline` 原先走 `ExperimentStore(args.experiment_db)` (可写), 触发 `_init_db()` 的 mkdir + CREATE TABLE + ALTER。实测库不存在时一次 `--list` 会凭空造出 28672 字节的空台账 (3 张表), `--compare` 同样。已改为 `_query_store()`: `read_only=True` + 库不存在时明确报错并 `SystemExit(2)`。运行模式 (无查询 flag) 仍可正常落库。

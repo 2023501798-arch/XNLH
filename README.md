@@ -46,7 +46,7 @@ flowchart TB
 | 8 | 全局事实源 | [`quant/docs/TASK_BOARD.md`](quant/docs/TASK_BOARD.md) | 任务调度总看板、各工单状态（OPEN / ACTIVE / BLOCKED / DONE） |
 | 9 | 全局事实源 | [`quant/docs/DECISIONS.md`](quant/docs/DECISIONS.md) | 架构与业务决策不可推翻台账、生产发布流水记录 (ADR) |
 | 10 | Python 总包 | [`quant/README.md`](quant/README.md) | Python 离线投研与周二选股子系统总览与目录结构 |
-| 11 | 脚本工具 | [`quant/scripts/README.md`](quant/scripts/README.md) | 现役 18 脚本职责矩阵（6 门禁判官 + 5 生产发布 + 1 回测 + 6 对照组） |
+| 11 | 脚本工具 | [`quant/scripts/README.md`](quant/scripts/README.md) | 现役 19 脚本职责矩阵（6 门禁判官 + 5 生产发布 + 2 回测 + 6 对照组） |
 | 12 | 量化投研 | [`quant/research/README.md`](quant/research/README.md) | 离线因子研发与画像分析定位说明 |
 | 13 | 量化投研 | [`quant/research/REGISTRY.md`](quant/research/REGISTRY.md) | Alpha 因子候选与淘汰登记册 |
 | 14 | 选股引擎 | [`quant/universe/README.md`](quant/universe/README.md) | 选股池引擎：AssetScore v2 评分体系、双周轮换状态机与硬门禁 |
@@ -80,7 +80,8 @@ XNLH/
 ## 常用命令
 
 ```bash
-python quant/scripts/code_check.py   # 13 道硬门禁，全绿才合入
+python quant/scripts/code_check.py          # 日常快速检查
+python quant/scripts/code_check.py --full   # 13 道硬门禁，全绿才合入
 ```
 
 ---
