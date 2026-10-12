@@ -59,7 +59,7 @@
 6. **目录搬迁与重构**：目录级搬迁、模块拆分、import 路径重写（会被生产进程加载），先出计划（含 import 闭包重算）并取得确认。
 
 ### Never (绝对禁止)
-1. 严禁直接推送到 `main` 分支；严禁在本地 `main` 上提交，本地 `main` 只做 `git merge --ff-only origin/main`。
+1. 严禁未经用户明确批准推送到 `main` 分支。已验收并按 §3 Ask First 1 报备的分支或提交，得到用户明确批准后，允许显式推送到 `refs/heads/main`，且必须为快进更新；严禁强推或覆盖主干历史。严禁在本地 `main` 上开发或提交，本地 `main` 只做 `git merge --ff-only origin/main`。
 2. 严禁在项目根目录或业务目录下随地创建临时排查文件。
 3. 严禁绕过 WSL 直接在 Windows PowerShell/CMD 运行项目 Python/Shell 脚本。
 4. 严禁未经授权连接生产执行任何写操作或自行回滚。

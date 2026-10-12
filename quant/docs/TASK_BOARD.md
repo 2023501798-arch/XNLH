@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-11 14:30 UTC (omp: T-BT-05 已合入 `main@c5e5bda`)
+> **最后刷新**: 2026-10-12 05:08 UTC (codex: T-BT-06 已确认合入 `main@b212926`；T-DOC-36 规则候选待单独批准)
 
 ---
 
@@ -40,7 +40,13 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-BT-06` **最小本地回测实验页面**: `rework_passed_pending_merge`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
+- [x] `T-DOC-36` **明确用户批准后的主干快进推送**: `ready_for_rule_diff_approval`（执行: `codex`; 分支 `codex/T-DOC-36-approved-fast-forward-merge`）
+  - **登记时间**: 2026-10-12 05:08 UTC；用户在本会话选择“那就原先的呗”。本分支基于最新 `origin/main=b212926`，仅准备永久规则候选及相关状态记录。
+  - **范围**: 仅调整 `AGENTS.md` §3 Never 1：已验收、已报备并得到用户明确批准的分支或提交，允许显式快进推送 `refs/heads/main`；保留逐次批准，禁止强推、主干开发和主干提交。其余生产、风控、规则文件审批及验证要求不变。
+  - **验证 / 审批**: 纯文档，检查内容、排版与 `git diff --check`，不跑全量门禁。本改动属于放宽权限，按 §3 Ask First 5 / `DEC-20261003-02` 单独展示规则 diff 并等待用户批准；候选尚未合入，不将流程选择冒记成对具体 diff 的批准。
+
+- [x] `T-BT-06` **最小本地回测实验页面**: `merged_main_b212926`（执行: `omp`; 分支 `omp/T-BT-06-experiment-page`）
+  - **状态核对 (2026-10-12 05:08 UTC, codex)**: 本地 `main` 与 `origin/main` 均为 `b2129260e292389caaf615d89078051aeb4248d3`；该提交已完成独立接口复核与 10 项定向测试，当前推送核对返回 `Everything up-to-date`。omp 最终交付记录为全量 321 passed / 3 skipped、`code_check.py --full` 13/13 PASS (443.96s)。以下保留开发与返工过程记录。
   - **授权**: 用户要求"下一步做最小的本地实验页面"，并批准工单；只读展示，不接生产、不部署。
   - **范围**: 复用现有 Flask 面板与 `experiments.db`，新增"实验"页面及必要只读接口。页面只做实验列表、实验详情（参数/数据覆盖/门禁记录/净值曲线/交易明细）、两条实验比较、旧记录缺字段提示、区分轮换日期筛选与实际回放起止。**本轮不加入回测启动、参数编辑和条件组合。**
   - **实现约束**: 复用 `ExperimentStore` 既有读取与比较逻辑，不另写计算公式；页面请求必须只读，不创建或修改数据库；数据库不存在/记录不存在/读取失败分别提示；沿用现有界面风格；不增加服务、队列、第二套数据库或新前端框架；不改研究页面或目录结构。
@@ -64,7 +70,7 @@
     2. **覆盖页仍可能误标"完整"**: 页面只按"不完整数量为 0"判完整, `data_coverage.assets` 缺失时得到空集合, 于是显示绿色"完整"。已改为先判 `coverageRecorded` (assets 非空) 再判完整; 未记录显示 `未记录 / 无法判断是否完整` 徽章, 覆盖标的数与请求截止同步显示"未记录"。回归测试覆盖 assets 为空、data_coverage 整个缺失、覆盖确实存在三种形态, 另有模板断言防止旧写法回归。
   - **二轮验证**: 定向测试 **10 passed**; 全量 `pytest quant/tests/` 见门禁记录; `code_check.py --full` 见门禁记录; 隔离进程请求详情接口实测 `config` 为 `dict` 且含三键, `run_config.version=backtest-causal-v1`, `periods` 2 个; CDP 截图 6 张 (`s01new`/`s02nocov`/`s03old` 各 params+coverage), 渲染文本核对: 新实验详情显示真实版本与算子拓扑、覆盖页两期绿色"完整"; 覆盖缺失记录显示 `未记录 / 无法判断是否完整` (badge `gap`), 参数页提示"数据覆盖缺失的分期：P5"; 旧记录三键缺失、版本"未记录"、覆盖页提示 periods 缺失。
   - **返工中的交叉测试污染 (2026-10-12, 根因已定位并修复)**: 首轮全量 pytest 出现 `test_engine_fixes_20260816.py::test_r11_reconcile_idempotent_by_exchange_trade_id` 失败 (单独跑通过, 干净 worktree 全量也通过)。根因是测试用 `importlib` 加载 `app.py` 取字段缺口 helper, 拖进 `trading.*` 全局状态污染同会话后续测试。已将判定逻辑抽为纯函数模块 `quant/dashboard/experiment_gaps.py` (无 IO / 无 Flask 依赖), `app.py` 与测试改为从同一处导入。修复后全量 **322 passed / 3 skipped**。
-  - **剩余边界**: 只证明"新代码能生成适合面板展示、可追溯且可比较的实验"与"页面只读契约成立", 不证明策略有效性; 本轮不含回测启动、参数编辑与条件组合; `test_modular_backtest_pipeline.py::test_pipeline_baseline_parity` 依赖 worktree 补 gitignored 数据软链 (`quant/scripts/README.md` §5)。未合入 main、未连接生产、未部署。
+  - **剩余边界**: 只证明"新代码能生成适合面板展示、可追溯且可比较的实验"与"页面只读契约成立", 不证明策略有效性; 本轮不含回测启动、参数编辑与条件组合; `test_modular_backtest_pipeline.py::test_pipeline_baseline_parity` 依赖 worktree 补 gitignored 数据软链 (`quant/scripts/README.md` §5)。已合入 `main@b212926`；未连接生产、未部署。
 
 - [x] `T-BT-05` **新版本回测结果隔离落库验收**: `merged_main_c5e5bda`（执行: `omp`; 分支 `omp/T-BT-05-backtest-isolation`, 已合入 `main@c5e5bda`）
   - **授权**: 用户要求"新版本回测结果的隔离落库验收"；只读验证现有能力，不修改业务代码，不连接生产。
