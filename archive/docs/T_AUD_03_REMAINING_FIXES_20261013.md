@@ -27,7 +27,9 @@
 - Rust workspace全部通过；最后xnlh-real定向全包113 passed。fmt --check与clippy --workspace -D warnings通过；release已按本分支源重建。
 - Rust契约实盘ERROR0/WARN14：13处原有WARN；新增1处为dry-run临时目录取时间作唯一名，被C-08误认为交易幂等键。人工核对它不参与任何订单ID；不把WARN伪装成0，也未开展领域类型重构。回测域91处既有记录。
 - Go全包测试/vet通过，缺库/坏库/陈旧/非法风险值的真实HTTP handler反向用例通过。
-- 原四个本地输入数据库前后SHA：有差异，详见交付inputs-after.json；不声称全部未变。测试用WSL私有副本，软链映射指向私有alpha，未写原库。生产13:02副本清单仅作为历史实体证据，未新读生产库。
+- 本地输入指纹：alpha_os.db、experiments.db、universe.db前后SHA未变；根trading_log.db从d42acffe…变为a20e6f22…（mtime15:34 UTC）。本批测试用WSL私有副本；私有账本回归产生23交易/5536事件，根账本仍20交易/5532事件、63051权益且最新权益10-07 05:44:12。指纹变化来源未确认，不能按本批证据宣称原四库完全不变；不擅自恢复/覆盖原库。并行omp工作区的账本是指向根库的软链，后续执行可能写本地状态的门禁应先使用副本；软链事实不能单独证明此次变化由omp造成。诊断SQL为各表COUNT/MAX(ts)与event_log末5条，结果留在local-db-drift.json。
+- 生产13:02副本清单仅作为历史实体证据，本轮未新读生产库、未连接生产执行操作。
+
 
 ## 产物及审批
 
