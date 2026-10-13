@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-13 15:05 UTC (omp: T-AUD-08 实验页面撤除已按方案 A 实施并验证，待核心批准合入；本轮未跑 code_check --full、未部署、未连生产)
+> **最后刷新**: 2026-10-13 15:35 UTC (omp: T-AUD-08 实验页面撤除已实施并通过 code_check --full 13/13，待核心批准合入；未部署、未连生产)
 
 ---
 
@@ -291,7 +291,7 @@
   - **动因**: 实盘 Rust 与 Python 近期修复与增添状态（SL 告警、连亏、峰值、14天换池），Go 控制台需同步对齐符号契约、风控全景与质检规则。
   - **交付**: ① 统一权威符号契约 `symbols.go`（别名、前缀双向兼容、CLOID 归一）；② 探针与对账解决假阴性与虚假差异；③ DB 与状态看板升级风控全景（连亏/峰值/回撤/SL告警）；④ 数据库新鲜度阈值校准为 15 天，新增 equity 90s 连续性丢点核查；⑤ 监控面板去硬编码动态池；⑥ Go 单测、静态检查与构建 100% 通过。
 
-- [x] `T-AUD-08` **本地实验页面撤除 (T-BT-07 遗留 / T-OPS-46 后续顺序第 1 项)**: `implemented_verified_pending_merge`（实施/验证: `omp`; 分支 `omp/T-AUD-08-experiment-page-removal`; 基点 `origin/main=a32e500`；用户已批准方案 A）
+- [x] `T-AUD-08` **本地实验页面撤除 (T-BT-07 遗留 / T-OPS-46 后续顺序第 1 项)**: `gate_13_13_pending_merge`（实施/验证: `omp`; 分支 `omp/T-AUD-08-experiment-page-removal`; 基点 `origin/main=a32e500`；用户已批准方案 A）
   - **动因**: 用户明确"把这件事推进成给你操作的面板, 方向偏了"; 要的是 agent 有固定入口、随手能跑完整回测, 人通过清楚的目录和说明掌握系统。故 T-BT-06 引入的实验页面应撤除, **后端只读修复必须保留**。按 T-OPS-46 换池后推进顺序, 本项排第 1 位 (T-OBS-26 之前、T-OPS-32 最后)。
   - **授权**: 2026-10-13 用户回复 "A" 批准方案 A (连 `experiment_gaps.py` 模块一并删除, `field_gaps` 3 项用例随之删除)。
   - **实施结果 (2026-10-13 15:05 UTC, 实际改动)**:
@@ -311,6 +311,11 @@
     3. 关联回归: `test_backtest_legacy_db_readonly.py` + `test_backtest_audit_regressions.py` + `test_dashboard_env_isolation.py` **39 passed / 1 skipped** (skip 为 `alpha_os.db` 数据守卫, 与本次无关)。
     4. **面板冒烟 (隔离进程, DASHBOARD_PORT=5077, 隔离 XNLH_DATA_DIR)**: 未认证 `/` 与 `/api/overview` 均 **401** (fail-closed 未破); 认证后 `/` + 11 个 `/api/*` (overview / position_monitor / equity / trade_stats / risk_status / trades / signals / factors / market_radar / system_status / pool) **全部 200, 无 5xx**; `/experiments` 与 `/api/experiments*` 三个路径**全部 404**; 首页 HTML **零 experiment 字样**; app 进程存活; `app.log` 无 traceback/error。
     5. 残留 grep: `quant/` 下无 `experiment_gaps` / `experiments.html` / `DB_EXPERIMENTS` / `_experiment_store` / `_experiment_field_gaps` / `_experiment_config_payload` 的**在役代码引用** (仅 TASK_BOARD 历史记录与测试注释提及, 属预期)。
+  - **全量门禁 (2026-10-13 15:30 UTC, `code_check.py --full`, 431.52s)**: **13/13 PASS** — BLIND +14.51% / DATA / SYNTAX 139 files / F821 / PARAM_AUDIT 52-52 / **TESTS 338 passed 3 skipped** / PARITY_CONTRACT / **INTEGRATION 6 PASS 0 FAIL** / RUST_PARITY 0 discrepancies / RUST_CONTRACT ERROR 0 WARN 13 / **OPS_PARITY 100% Match** / GO / DOCS_AUDIT。
+  - **首轮 10/13 的两项 FAIL 均为 worktree 环境缺失, 与本轮改动无关, 已独立复现并补齐后转绿**:
+    1. `TESTS` 首轮 4 errors — `test_modular_backtest_pipeline.py` 的 `baseline_inputs` fixture 用 `Path(original).resolve(strict=True)` 解析 `hyperliquid_1h.db`, worktree 缺该软链故 `FileNotFoundError`。补 `data/hyperliquid_1h.db` 软链后该文件 **5 passed**; 全量 TESTS 随之 338 passed。
+    2. `OPS_PARITY` 首轮 FAIL — `xnlh-ops` 二进制未构建。在 worktree 内 `cargo build --release --bin xnlh-ops --offline` (2m18s) 后转绿 (100% Match)。未触碰主树 `target/`, 避免干扰他人构建。
+    3. 首轮 `INTEGRATION` 报 "4 PASS / 2 FAIL" 但单独跑 `verify_integration.py` 是 **6 PASS / 0 FAIL** — 属 TESTS 失败项在同一会话内的连带表现, 非真实集成缺陷; 补齐软链后同序重跑即 6 PASS / 0 FAIL。
   - **保留项核对**: `ExperimentStore` 只读模式 + 写保护、`run_modular_backtest.py` 的 `_query_store()` 只读查询、运行/`--list`/`--compare`/`--compare-baseline` 五种 CLI 模式、生产监控首页与既有 API — **均未触碰**, 由上述测试与冒烟覆盖证明。
   - **未做**: 未跑 `code_check.py --full` (按 AGENTS §1 分级 3, 合入前必跑, 留给合入候选); 未部署、未连生产、未读生产库、未动 Gate; 未搬目录、未动 `export_to_parquet.py`、未碰 T-OBS-26 / T-OPS-32。
   - **引用核查结论 (基点 a32e500, 全仓 grep 含 .py/.html/.md/.rs/.go/.sh/.yml/.service)**:
