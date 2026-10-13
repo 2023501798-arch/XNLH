@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-13 16:31:02 UTC（codex：T-AUD-03已合3173a50，T-AUD-08已纳入联合对象277b1ba；联合13/13通过，授权快进合入，未部署）
+> **最后刷新**: 2026-10-13 18:13:03 UTC（codex：T-DEP-20261014已独立验收，运行/载荷/原件备份匹配；Gate仍ON；仅文档候选待批准合入）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -10,15 +10,14 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- 以下是 2026-10-12 本次核查的有时点证据；服务核对至 15:05:15 UTC，数据库副本 14:45:27–14:45:31 UTC，不能代替下一次现场检查。
-- **二进制 SHA256**: `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90` (7,848,344 B, ELF 64-bit)
-- **来源 Commit**: `bbedbc3` (部署建档见 `DEC-20261009-01`, 2026-10-08 23:42:02 UTC restart)
-- **运行状态**: `xnlh-real.service` active / MainPID 2244459 / `NRestarts=0` / 启动于 10-09 05:44:08 UTC；副本及后续 heartbeat 为 0 持仓。Breadth Gate ON (禁止新开仓，asof 10-12 06:00 UTC，`needs_human=true`)，不因换池自动记作已恢复。
-- **风控核心键**: 副本 `peak_equity=805.651642`、`capital=785.76031`、`consecutive_losses=0`、`kill_switch_stopped=0`；最新 equity 10-12 14:45:19 UTC / 785.76031 / 0 仓。实际记录窗口 10-11 14:45:51 至 10-12 14:45:19，相邻最大间隔 35s，>90s 为 0；窗口外不作结论。
-- **异常计数**: 原 10-09 历史锚点为 0；本轮未重新统计全部日级 panic / ERROR / `[T-DB-01]` / `[E01 Warning]` / `[SL-Guard] Warning，不将局部日志查验升级为全天保证。
-- **轮换前置**: 副本 `last_rotation_date=2026-09-29`，14 天后为 10-13；PRODUCTION 与账本池均为 ARM / KIOXIA / NBIS / SKHYNIX / SNDK，各 20%。`data_refresh.py` 单文件补部署已完成，见 `DEC-20261012-02`；12:45 UTC preflight 8/8。选股数据及评分仍截至 10-06，等待明日 cron 拉新与评分，不预记新鲜度通过。
-- **回滚备份**: `/opt/xnlh/bin/xnlh-real.bak-662b0b8a` (sha256: `662b0b8a...`)
-- **下一个硬时点**: **2026-10-13 12:15 UTC** (周二选股换池 cron `15 12 * * 2`, P11 窗口 09-29~10-13 结算)
+- **证据时点**：生产文件、服务与日志由codex只读核对至2026-10-13 17:55:46 UTC；账本副本截至2026-10-13 17:24:28 UTC。两类证据分别记录，不以历史镜像代替当前数据库。
+- **来源 / SHA**：生产业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085；运行与磁盘xnlh-real均f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad；xnlh-ops为4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；全部13个发布目标与批准清单一致。
+- **服务**：xnlh-real active/MainPID2349429/NRestarts0，启动2026-10-13 17:23:46 UTC；xnlh-dashboard active/MainPID2349434；unit与既有07:15 UTC广度cron保持。
+- **资金 / 风控**：17:24:28副本权益/capital785.76031、peak805.651642、连亏0、kill0、day_start_equity785.76031、空仓__FLAT__；20笔历史成交，最新2026-09-28，副本范围无新成交。与codex16:49:14副本逐字段核对一致；omp另报告17:19现场基线。
+- **运行窗口**：启动后心跳2026-10-13 17:23:57 UTC至2026-10-13 17:55:34 UTC，最大间隔34.0s，>90s为0；本次所读日志窗口未见panic/ERROR/SL-Guard Warning，不外推全天或未来。
+- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池2026-10-13 12:17:40 UTC；新引擎实际加载。Gate ON，day10-13/asof11:00 UTC/B21.43%/needs_human=true/resume空，副本前后同值，启动日志确认拦截开仓。自然恢复与首笔成交仍待未来观察，不手动开门。
+- **回滚资产**：/opt/xnlh/backup/deploy-1cb52f6中的13个原件SHA均匹配旧基线；另有发布manifest，共14文件。rollback.sh在本地scratch/deploy-1cb52f6/，云端同目录没有该脚本。只有获得单独回滚授权后才从WSL通过SSH stdin执行本地命令，不覆盖数据库、不自动回滚。
+- **历史锚点**：原10-12旧版本/旧池记录保留在DEC-20261012-02及Git历史；本节采用上述新时点，不能把旧bbedbc3/PID2244459继续写成当前在役。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
@@ -200,6 +199,24 @@
 - [x] `T-BT-03` **反重力补件验收**: `requested_fixes_passed`（agy `2aae483`; codex 验收记录 `b026e5b`）
   - 冷启动参照不足不再被当成急坠；真实缺失/陈旧仍阻止开仓。已有 Python/Rust 实际入口曲线对账通过，本轮再补无镜像依赖的合成双端流水线对账。
   - 测试区分固定分仓与动态再平衡的输出，不宣称实际改写 Rust 源码做过突变实验。原 GO 阻塞由 T-TEST-06 处理；旧交付不等于批准合入。
+
+- [x] `T-DEP-20261014` **生产发布 1cb52f6 部署 (执行人 omp, 验收 codex)**: `deployed_accepted_pending_docs_merge`（执行/验证: `omp`; 验收: `codex`; 分支 `omp/T-DEP-20261014-production-deploy`; 基点 `origin/main=1cb52f6`）
+  - **授权 / 交接**: 用户先批准 codex 报备范围，随后明确 "等等，你让 omp 执行吧"，执行人改为 omp，不重复申请同一授权。交接文件 `scratch/deploy-1cb52f6/handoff-to-omp.md`。业务来源固定完整 commit `1cb52f6a319e0e4a891bc1480c90c926c17ef085`（即当前 `origin/main`；13 个目标文件与 `origin/main` 零差异，不夹入其他改动）。
+  - **批准范围**: gzip + `scp -O -C` 暂存传输与压缩/解压两级 SHA 核验；保留原二进制/源码备份；替换两 Rust 二进制与 11 个现役 Python/静态文件；停止并重启 `xnlh-real`、重启 `xnlh-dashboard`；部署后再取 SQLite backup 副本、下载只读核查并清理本次临时目录。**不含** main 合入、回滚、调度/参数/凭据变更、试单、untrip 或手动 Gate 复位。
+  - **部署前基线刷新 (17:19:23 UTC, 未沿用 16:49 旧副本)**: active / MainPID 2244459 / NRestarts 0；磁盘与 `/proc/2244459/exe` SHA 均 `bfdbcd48…`，`xnlh-ops` `bced62a2…`，unit `ec96015e…`；无 `run_daily`；心跳 17:19:12（31s 前）Equity $785.76 / 0 仓；Gate ON（b_now 0.2143 / drop -25.7pp）。
+  - **暂存核验 (停服前完成)**: 压缩层 `722e2488…` / 解压层 `de0fa07f…` 与 manifest 一致；包内 13 文件 SHA 逐项匹配，包内实际10个Python文件，omp原报告AST条数写9；codex本轮对相同SHA载荷独立AST核查10/10通过；生产侧 13 个 prior SHA **13/13 MATCH 零漂移**；运行 SHA、13s 前零持仓、无 `run_daily` 再核通过。
+  - **备份 / 替换 / 重启**: 备份至 `/opt/xnlh/backup/deploy-1cb52f6/`（14 个文件含 manifest，逐项复核）；停服前 `install -m` 到同目录 `.stage-1cb52f6` 并逐个复核 → `systemctl stop xnlh-real`（确认 MainPID=0）→ `mv -T` 原子替换并逐文件复核 → 重启两服务。替换后无 `.stage-` 残留。
+  - **部署后状态 (17:23:50 UTC部署后核验)**: `xnlh-real` active / MainPID **2349429** / NRestarts **0** / ActiveEnter 17:23:46 UTC；`xnlh-dashboard` active / MainPID **2349434**。运行与磁盘 `xnlh-real` SHA 均 `f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`；`xnlh-ops` `4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01`。参数签名 `bd92ed9d…` 与 Baseline 全部与生产基线一致；`REAL LIVE PRODUCTION MODE`；独占锁已获取；加载池 `["CRWV","GME","HIMS","SAMSUNG","SOXL"]`；WS Feed 已连接。
+  - **风控 / 资金前后对比 (本地只读副本, 逐字段一致)**: `peak_equity` 805.651642、`capital`/`equity` 785.76031、`consecutive_losses` 0、`kill_switch_stopped` 0（reason 空）、`day_start_equity` 785.76031、`exposure_pct` 0；最新 equity 17:24:28 / 0 仓 / `__FLAT__`；最新成交仍 2026-09-28，**无新成交**；`pool_symbols` 5 标的 weight 0.2 / updated_at 12:17:40 未变。
+  - **Gate 未动**: `breadth_gate_state` 与部署前逐字段一致（ON / asof 2026-10-13 11:00 / b_now 0.2143 / drop -25.7pp / needs_human true / cycle.resume null）；重启后 17:23:58 日志仍 `Breadth gate CLOSED ... Skip opening entries.`。**未 untrip、未手动开门、未试单**。
+  - **部署后副本 / 清理**: 四库 (`trading_log` / `alpha_os` / `hyperliquid_1h` / `universe`) SQLite 在线 backup，源库 `mode=ro`，四库 `integrity_check` 均 `ok`；下载层 SHA `8d520418…` 与远端一致，本地只读核查于 `scratch/deploy-1cb52f6/post-verify/`。远端 `/tmp/xnlh-deploy-1cb52f6` 已清理；`/opt/xnlh/backup/deploy-1cb52f6` 回滚资产保留。
+  - **面板**: 未认证 401（fail-closed）；认证后 7 个只读 API 全 200（equity 785.76031 / position_count 0 / consec 0）；`/experiments` 与 `/api/experiments*` 全 **404**（实验页面已随 T-AUD-08 撤除）。新 `app.py` SHA `2e4e7d62…`，只读护栏 `mode=ro` + `query_only = ON` 在位。
+  - **广度自动开仓 (核查结论, 非本轮事件)**: 恢复需连续 2~3 个有效日确认，`needs_human` 非永久锁；引擎下一有效入场周期重读 Gate，仍受持仓/熔断/时段/去重/名额/真实信号约束，OFF 不等于强制下单。当前市场仍 ON，**未发生恢复后成交，不把代码核查记成真实开仓已验收**；未来自然恢复时需核对 OFF 落库、下个入场周期与首笔成交/SL 日志。
+  - **回滚预案 (未执行, 须另获授权)**: 逐文件恢复 `/opt/xnlh/backup/deploy-1cb52f6` 原件后重启两服务，不恢复/覆盖生产数据库；命令见 `scratch/deploy-1cb52f6/rollback.sh`（旧 SHA `bfdbcd48…` / `bced62a2…`）。正常发布失败不自动回滚。
+  - **未做**: 未合 main、未回滚、未改 cron/unit/凭据/阈值、未触发换池/拉新/订单/untrip/Gate 复位、未重跑耗时全量门禁（业务不变，已有联合 13/13 与 26 项定向）、未人工执行生产库业务 SQL 写操作。
+  - **codex独立验收（2026-10-13 18:13:03 UTC）**：13个生产目标/实际进程SHA、13个旧备份SHA均匹配；本地四库SHA、下载包SHA与integrity_check独立通过；Gate、资金/风控核心键、池与交易数量在副本范围一致。详细证据及边界见[验收记录](../../archive/docs/PRODUCTION_DEPLOYMENT_ACCEPTANCE_20261014.md)。
+  - **交付文字纠正**：10个Python文件；14备份文件=13原件+manifest；云端无rollback.sh，回滚命令只在本地准备。源库未人工业务SQL写入，不否认引擎初始化归档96条旧event及正常落盘。未在生产补传脚本或执行回滚。
+  - **DECISIONS**: [DEC-20261014-01](DECISIONS.md) 已登记授权人/时刻与实际结果。
 
 - [ ] `T-BT-02` **历史实盘门禁复现**: `local_review_done_historical_snapshot_missing`（omp 取证已收；codex 复核有修正）
   - 本地 trading_log.db 09-29 02:00、03:00、04:00 UTC 三条 SAMSUNG BLOCKED 原始 reason 均含 `day: 2026-09-28, b_now: Some(0.4714), drop: Some(-32.9)pp`。“47.14% 只属于 10-07，09-29 无该证据”的交付说法不成立；后来重算出同一比例不能覆盖原始记录。

@@ -3,6 +3,29 @@
 > 记录"为什么"，而不是"是什么"
 > 最后更新: 2026-10-12 (T-OPS-46 单文件限速补部署与轮换前副本核查；明日换池尚待验收)
 
+## 2026-10-14 (生产发布 1cb52f6 部署与验收登记 T-DEP-20261014)
+
+### [DEC-20261014-01] 生产发布 1cb52f6 部署与验收登记 (执行人 omp)
+
+- **背景 / 决策 / 影响 / 验证 / 部署**
+  - **背景**: 用户先批准 codex 报备的发布范围，随后明确 "等等，你让 omp 执行吧"，将执行人改为 omp；codex 负责验收。业务来源固定为完整 commit `1cb52f6a319e0e4a891bc1480c90c926c17ef085`（该 commit 即当前 `origin/main`，本地主树 HEAD 与其一致，13 个目标文件与 `origin/main` 零差异）。授权范围：gzip + `scp -O -C` 暂存传输与压缩/解压两级 SHA 核验；保留原二进制/源码备份；替换两份 Rust 二进制与 11 个现役 Python/静态文件；停止并重启 `xnlh-real`、重启 `xnlh-dashboard`；部署后再取 SQLite backup 副本、下载只读核查并清理本次临时目录。不含 main 合入、回滚、调度/参数/凭据变更、试单、untrip 或手动 Gate 复位。
+  - **执行人 / 分支 / 登记**: `omp`；分支 `omp/T-DEP-20261014-production-deploy`（基点 `origin/main=1cb52f6`，worktree `scratch/omp-T-DEP-20261014-deploy`）；登记时刻 2026-10-13 17:19 UTC（执行前）。
+  - **部署前现场基线刷新 (17:19:23 UTC，未沿用 16:49 旧副本)**: `xnlh-real` active / MainPID **2244459** / NRestarts **0** / 启动 2026-10-09 05:44:08 UTC；磁盘与 `/proc/2244459/exe` 的 `xnlh-real` SHA 均 `bfdbcd48…`，`xnlh-ops` `bced62a2…`，unit `ec96015e…`（与本地一致，故不替换 unit、不 daemon-reload）；无 `run_daily` 进程；最近心跳 17:19:12（31s 前）Equity $785.76 / Positions 0；Gate 仍 ON（day 2026-10-13 / b_now 0.2143 / drop -25.7pp）。
+  - **暂存核验（替换与停服前全部完成）**: 压缩层 `722e2488…`、解压层 `de0fa07f…` 与 manifest 一致；包内 13 个文件 SHA 逐项匹配 manifest（`bin/xnlh-real` `f69dc785…`、`bin/xnlh-ops` `4b13d19b…` 及 11 个 Python/静态文件），包内实际10个Python文件，omp原报告AST条数写9；codex本轮对相同SHA载荷独立AST核查10/10通过；生产侧 13 个目标文件 prior SHA **13/13 MATCH 零漂移**；再核运行 SHA、心跳 13s 前零持仓、无 `run_daily`。
+  - **备份与替换**: 原两二进制与 11 文件备份至 `/opt/xnlh/backup/deploy-1cb52f6/`（含 `release-manifest.json`，共 14 个文件，逐项复核 SHA 与 prior 一致）；停服前 `install -m` 到同目录 `.stage-1cb52f6` 临时文件并逐个复核，再 `systemctl stop xnlh-real`（确认 MainPID=0）、`mv -T` 原子替换、逐文件复核新 SHA，最后重启两服务。跨文件发布不宣称原子事务；替换后无 `.stage-` 残留。
+  - **部署后状态 (17:23:50 UTC部署后核验)**: `xnlh-real` active / MainPID **2349429** / NRestarts **0** / ActiveEnter 17:23:46 UTC；`xnlh-dashboard` active / MainPID **2349434**。运行 `/proc/2349429/exe` 与磁盘 `/opt/xnlh/bin/xnlh-real` SHA 均为 `f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`；`/opt/xnlh/bin/xnlh-ops` `4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01`。启动参数签名 `bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85`；Baseline `body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h`，与生产基线一致。`[Mode] REAL LIVE PRODUCTION MODE`，独占锁 `/opt/xnlh/data/real_engine.lock` 已获取。引擎加载 5 个池符号 `["CRWV","GME","HIMS","SAMSUNG","SOXL"]`，WS Feed 已连接，CRWV/GME 设 2x isolated。
+  - **风控与资金前后对比（本地只读副本）**: `peak_equity` 805.651642、`capital`/`equity` 785.76031、`consecutive_losses` 0、`kill_switch_stopped` 0（reason 空）、`day_start_equity` 785.76031、`exposure_pct` 0 —— 与部署前副本逐字段一致；最新 equity 17:24:28 UTC / 0 仓 / 快照 `__FLAT__`；最新成交仍为 2026-09-28，**无新成交**。`pool_symbols` 5 标的 weight 均 0.2、updated_at 12:17:40 UTC（换池结果未被改动）。
+  - **Gate 未被改动**: `breadth_gate_state` = `{"asof":"2026-10-13 11:00:00","day":"2026-10-13","n_elig":70,"b_now":0.2143,"b_ref_7d":0.4714,"drop_pp":-25.7,"new_trigger":false,"state":"ON","cycle":{"trigger":"2026-09-29","below_30":"2026-10-08","rise":null,"resume":null,"min_b":0.2143},"needs_human":true,"reason":null}`，与部署前一致；重启后 17:23:58 引擎日志仍为 `Breadth gate CLOSED: breadth gate ON ... Skip opening entries.`。**未 untrip、未手动开门、未试单**。
+  - **部署后数据库副本与清理**: 在同一临时目录对 `trading_log.db` / `alpha_os.db` / `hyperliquid_1h.db` / `universe.db` 做 SQLite 在线 backup（源库 `mode=ro`，未执行业务 SQL），四库 `integrity_check` 均 `ok`；SHA 逐库记录并打包下载至本地只读核查（`scratch/deploy-1cb52f6/post-verify/`），下载层 SHA `8d52041879f13b09c294cbd3a1efda8c9a3a3019b83099656df38551aa51fdd4` 与远端一致。远端 `/tmp/xnlh-deploy-1cb52f6` 已清理；`/opt/xnlh/backup/deploy-1cb52f6` 回滚资产保留。
+  - **面板验证**: 未认证 `/` 与 `/api/*` 返回 **401**（fail-closed）；认证后 `/api/overview`、`/api/position_monitor`、`/api/risk_status`、`/api/equity`、`/api/trades`、`/api/system_status`、`/api/pool` 全部 **200**，`equity 785.76031` / `position_count 0` / `consecutive_losses 0`；`/experiments` 与 `/api/experiments*` 全部 **404**（实验页面已随 T-AUD-08 撤除）。新 `app.py` SHA `2e4e7d62…` 与发布清单一致，只读护栏 `mode=ro` + `PRAGMA query_only = ON` 在位。
+  - **广度恢复后自动开仓（核查结论，非本轮事件）**: 07:15 UTC cron 实为 `xnlh-ops breadth --refresh --write`；恢复需"跌破 30% 后回升 ≥10pp 且连续 2 个有效日确认"或"B ≥45% 且 7 日跌幅修复至 10pp 内、连续 3 日确认"，确认日次日为 resume。`needs_human` 是超过 7 日未恢复的告警字段，非永久锁。引擎在下一有效入场周期重新读取 Gate，仍受可信持仓、熔断、时段、每日去重、仓位名额与真实突破信号约束；OFF 不等于强制下单。当前市场仍 ON，**未发生恢复后成交，不得把代码核查写成真实开仓已验收**；未来自然恢复时需核对 OFF 落库/告警、下个入场周期与首笔成交/SL 日志。
+  - **回滚预案（未执行，须另获授权）**: 逐文件恢复 `/opt/xnlh/backup/deploy-1cb52f6` 原件（两二进制 + 11 文件），再重启两服务；不恢复/覆盖生产数据库。精确命令见 `scratch/deploy-1cb52f6/rollback.sh`（旧 binary 预期 SHA `bfdbcd48…` / `bced62a2…`）。正常发布失败不自动回滚。
+  - **未做**: 未合入 main；未回滚；未改 cron、unit、凭据、策略与风控阈值；未触发换池、拉新、订单、untrip 或 Gate 复位；未重新跑耗时全量门禁（业务不变，已有联合 13/13、26 项门禁/广度定向与隔离真实 binary smoke）；未人工对生产数据库执行业务 SQL 写操作（Rust 引擎正常落盘继续）。
+  - **批准人 / 时刻**: 用户 2026-10-13（"执行" + "等等，你让 omp 执行吧"）；本登记由 omp 于 2026-10-13 17:19–17:26 UTC 实际执行后补记，交 codex 验收。
+
+- **codex独立验收（2026-10-13 18:13:03 UTC登记）**：读取线上源文件/服务/日志/备份，未直查生产数据库、未新增备份或写入；13载荷与运行SHA匹配批准候选，13原件备份匹配旧SHA。四库本地副本及压缩包SHA/integrity_check通过，资金、核心风控键、Gate、池与交易数量核对一致。运行日志核查至2026-10-13 17:55:46 UTC，部署后心跳最大间隔34.0s。验收结论为部署本体通过，文档候选待用户批准合入；自然OFF后的真实开仓仍未发生。本分支包含omp原登记并保留43b9f10完整来源引用，修正旧在役锚点、10个Python文件和看板相对链接；不修改业务代码。
+- **回滚入口校准**：线上/opt/xnlh/backup/deploy-1cb52f6/rollback.sh不存在；此前交付中的该命令不可用。本地scratch/deploy-1cb52f6/rollback.sh语法核查通过，所引用13个线上原件逐一验证；另有manifest，共14个备份文件。须单独批准后从WSL以ssh xnlh-aliyun 'bash -s'读取本地rollback.sh标准输入执行，不在本轮补传或执行。详见[验收记录](../../archive/docs/PRODUCTION_DEPLOYMENT_ACCEPTANCE_20261014.md)。
+
 ## 2026-10-12 (轮换前数据拉新限速补部署)
 
 ### [DEC-20261012-02] 补部署主干已有的 data_refresh 限速，保留轮换前证据 (T-OPS-46)
