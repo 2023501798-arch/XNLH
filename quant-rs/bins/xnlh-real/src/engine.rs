@@ -53,6 +53,8 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub in_flight_entries: HashSet<String>,
     /// Check 3 闭环: 链上真实存活的交易所 SL 标的集合 (由对账轨 get_open_orders 真实核验, 杜绝本地影子键残留而链上单子掉单的假武装漏洞)
     pub live_exchange_sls: HashSet<String>,
+    /// Explicitly absent/incompatible SLs must be replaced without losing the old cloid.
+    pub sl_repair_required: HashSet<String>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -250,6 +252,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
             in_flight_entries: HashSet::new(),
             live_exchange_sls: HashSet::new(),
+            sl_repair_required: HashSet::new(),
         })
     }
 
@@ -335,25 +338,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if degraded {
             ts_eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
             // 降级保护: 合并返回的 positions 到 cached_positions，不删除缺失 DEX 标的
-            for p in &positions {
-                if let Some(existing) = self
-                    .cached_positions
-                    .iter_mut()
-                    .find(|cp| cp.symbol == p.symbol)
-                {
-                    *existing = p.clone();
-                } else {
-                    self.cached_positions.push(p.clone());
-                }
-            }
+            self.update_cached_positions(&positions, true);
         } else {
             // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
             // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
             self.reconcile_external_closes(&positions, now).await?;
-            self.cached_positions = positions.clone();
+            self.update_cached_positions(&positions, false);
         }
-        if positions.is_empty() {
+        if positions.is_empty() && !degraded {
             self.live_exchange_sls.clear();
+            self.sl_repair_required.clear();
         }
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
@@ -361,21 +355,32 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
             match self.broker.get_open_orders().await {
                 Ok(orders) => {
-                    let confirmed_sls: HashSet<String> = orders
+                    let confirmed_sls: HashSet<String> = positions
                         .iter()
-                        .filter(|o| o.is_protective_trigger())
-                        .map(|o| o.symbol.as_str().to_string())
+                        .filter(|p| {
+                            let sym = p.symbol.as_str();
+                            let cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
+                            let px =
+                                get_shadow_float(&self.conn, &k_sl_px(sym)).and_then(Price::new);
+                            match (cloid, px) {
+                                (Some(cloid), Some(px)) => orders
+                                    .iter()
+                                    .any(|order| confirms_owned_stop(order, p, &cloid, px)),
+                                _ => false,
+                            }
+                        })
+                        .map(|p| p.symbol.as_str().to_string())
                         .collect();
                     for p in &positions {
                         let sym = p.symbol.as_str();
-                        if get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some()
-                            && !confirmed_sls.contains(sym)
-                        {
+                        if !confirmed_sls.contains(sym) {
+                            self.sl_repair_required.insert(sym.to_string());
                             ts_eprintln!(
-                                "[SL-Guard] WARN: Exchange SL missing on chain for {}. Clearing stale shadow cloid; local soft stop will take over.",
+                                "[SL-Guard] WARN: Owned SL missing or incompatible for {}. Local soft stop remains active; replacement preserves the old cloid until new protection is accepted.",
                                 sym
                             );
-                            let _ = db::clear_sl_keys(&self.conn, sym);
+                        } else {
+                            self.sl_repair_required.remove(sym);
                         }
                     }
                     self.live_exchange_sls = confirmed_sls;
@@ -872,6 +877,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 // Check 1 闭环: 严禁盲目假定仓位已空! 必须真实对账 (防 partial fill 残仓误清导致裸奔)
                                 match self.broker.get_positions().await {
                                     Ok(live_positions) => {
+                                        if self.broker.positions_degraded() {
+                                            self.update_cached_positions(&live_positions, true);
+                                            ts_eprintln!(
+                                                "[Exit] Position verification degraded for {} after reduce-only. Retaining tracking and SL keys; an incomplete empty view cannot confirm a close.",
+                                                sym
+                                            );
+                                            continue;
+                                        }
                                         let live_pos = live_positions
                                             .iter()
                                             .find(|p| p.symbol.as_str() == sym);
@@ -899,6 +912,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                             self.cached_positions
                                                 .retain(|p| p.symbol.as_str() != sym);
                                             self.closed_this_cycle.insert(sym.to_string());
+                                            self.in_flight_entries.remove(sym);
+                                            self.sl_repair_required.remove(sym);
                                             let _ = db::clear_position_keys(&self.conn, sym);
                                             self.cancel_exchange_sl(sym).await;
                                         }
@@ -1103,10 +1118,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             .map(|p| p.symbol.as_str().to_string())
             .collect();
         let today_period = format!("{}-d", now.format("%Y-%m-%d"));
+        // Rotated-out holdings and unconfirmed orders also occupy the account-wide limit.
+        let mut occupied: HashSet<String> = current_positions
+            .iter()
+            .filter(|p| p.size.is_finite() && p.size.abs() > 1e-8)
+            .map(|p| p.symbol.as_str().to_string())
+            .chain(self.in_flight_entries.iter().cloned())
+            .collect();
         let mut sig_records: Vec<db::SignalLogRecord> = Vec::new();
         let mut ctx_records: Vec<db::SignalContextRecord> = Vec::new();
-
-        for sym in &self.active_pool {
+        let active_pool = self.active_pool.clone();
+        for sym in &active_pool {
             // T-FIX-25 / T-OPS-38: 仅对缺元数据的标的跳过新开仓 (其余正常标的开仓不受影响)
             if self.incomplete_symbols.contains(sym) {
                 ts_println!(
@@ -1238,7 +1260,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 Some(gate_reason)
             } else if !breaker_allowed {
                 Some("Circuit breaker stopped")
-            } else if at_max_positions {
+            } else if at_max_positions || occupied.len() >= MAX_POSITIONS {
                 Some("Max positions reached")
             } else {
                 None
@@ -1438,12 +1460,31 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     OrderOutcome::Filled {
                         avg_px, total_sz, ..
                     } => {
-                        // NaN/inf 防御: Rust 的 "NaN".parse::<f64>() 会成功, 必须过滤非有限值
-                        let f_sz = total_sz
+                        // A malformed fill acknowledgement is unknown, not a confirmed zero fill.
+                        let fill_size = total_sz
                             .parse::<f64>()
                             .ok()
-                            .filter(|v| v.is_finite() && *v > 0.0)
-                            .unwrap_or(0.0);
+                            .filter(|v| v.is_finite() && *v >= 0.0);
+                        let Some(f_sz) = fill_size else {
+                            occupied.insert(sym.clone());
+                            ts_eprintln!("[Entry] Invalid fill quantity for {}: {:?}; retaining the entry slot until reconciliation.", sym, total_sz);
+                            sig_records.push(db::SignalLogRecord {
+                                ts: now.to_rfc3339(),
+                                symbol: sym.clone(),
+                                direction: dir,
+                                score: factor_out.score,
+                                confidence: factor_out.confidence,
+                                reason: format!(
+                                    "{} bar={} | Invalid fill quantity {:?}",
+                                    self.factor.name(),
+                                    last_bar_ts,
+                                    total_sz
+                                ),
+                                alpha_name: self.factor.name().to_string(),
+                                status: "PENDING".to_string(),
+                            });
+                            continue;
+                        };
                         let f_px = avg_px
                             .parse::<f64>()
                             .ok()
@@ -1481,11 +1522,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     }
                     other => {
                         ts_println!(
-                            "[Entry] Order not filled ({:?}), releasing in-flight entry for {}",
+                            "[Entry] Order outcome unconfirmed ({:?}); retaining the entry slot for {}",
                             other,
                             sym
                         );
-                        self.in_flight_entries.remove(sym);
+                        occupied.insert(sym.clone());
                         sig_records.push(db::SignalLogRecord {
                             ts: now.to_rfc3339(),
                             symbol: sym.clone(),
@@ -1499,14 +1540,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 other
                             ),
                             alpha_name: self.factor.name().to_string(),
-                            status: "FAILED".to_string(),
+                            status: "PENDING".to_string(),
                         });
                         continue;
                     }
                 },
                 Err(e) => {
                     let err_msg = e.to_string();
-                    self.in_flight_entries.remove(sym);
+                    let rejected = e.downcast_ref::<hl_client::OrderRejected>().is_some();
+                    if rejected {
+                        self.in_flight_entries.remove(sym);
+                    } else {
+                        occupied.insert(sym.clone());
+                    }
                     ts_eprintln!("[Entry] Order placement error for {}: {}.", sym, err_msg);
                     sig_records.push(db::SignalLogRecord {
                         ts: now.to_rfc3339(),
@@ -1521,11 +1567,28 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             e
                         ),
                         alpha_name: self.factor.name().to_string(),
-                        status: "FAILED".to_string(),
+                        status: if rejected { "FAILED" } else { "PENDING" }.to_string(),
                     });
                     continue;
                 }
             };
+
+            occupied.insert(sym.clone());
+            let new_position = HlPosition {
+                symbol: symbol.clone(),
+                size: if is_long {
+                    actual_fill_sz
+                } else {
+                    -actual_fill_sz
+                },
+                entry_price: Price::new(entry_fill_px),
+                unrealized_pnl: 0.0,
+                return_on_equity: 0.0,
+                liquidation_price: None,
+                margin_used: actual_fill_sz * entry_fill_px / LEVERAGE,
+                max_leverage: LEVERAGE as u32,
+            };
+            self.update_cached_positions(&[new_position], true);
 
             sig_records.push(db::SignalLogRecord {
                 ts: now.to_rfc3339(),
@@ -1633,10 +1696,38 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
 
         if let Ok(fresh_positions) = self.broker.get_positions().await {
-            self.cached_positions = fresh_positions;
+            self.update_cached_positions(&fresh_positions, self.broker.positions_degraded());
         }
 
         Ok(())
+    }
+
+    /// Only a complete view can remove missing positions. Positive observations confirm
+    /// an unacknowledged entry; absence cannot settle an ambiguous submission.
+    fn update_cached_positions(&mut self, positions: &[HlPosition], degraded: bool) {
+        if !degraded {
+            self.cached_positions = positions.to_vec();
+        } else {
+            for p in positions {
+                if !p.size.is_finite() || p.size.abs() <= 1e-8 {
+                    continue;
+                }
+                if let Some(cached) = self
+                    .cached_positions
+                    .iter_mut()
+                    .find(|c| c.symbol == p.symbol)
+                {
+                    *cached = p.clone();
+                } else {
+                    self.cached_positions.push(p.clone());
+                }
+            }
+        }
+        for p in positions {
+            if p.size.is_finite() && p.size.abs() > 1e-8 {
+                self.in_flight_entries.remove(p.symbol.as_str());
+            }
+        }
     }
 
     // ==========================================================
@@ -1728,10 +1819,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             MAX_SL_ATTEMPTS
                         );
                     }
-                    // E03 先挂后撤: 新单就位后再清该标的的其它保护单 (排除刚挂的新单)。
-                    // 2026-09-21: 原实现是"挂前清残留", 但其判据 (tpsl == "sl") 恒假等于没清;
-                    // 修活判据的同时把清理挪到挂单成功之后 —— 否则换防会出现"撤旧→挂新"
-                    // 之间的裸奔窗口, 且挂新失败时要裸奔到 60s 重试。
+                    // E03: replacement acceptance precedes cancellation of the recorded old SL.
+                    // Symbol-only cleanup could cancel an unrelated manual TP.
                     self.cancel_other_sl_orders(sym, &cloid_hex).await;
                     let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
                     let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
@@ -1807,50 +1896,31 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         false
     }
 
-    /// 清掉该标的在交易所的**其它**保护性触发单 (保留 keep_hex 这张) —— 按交易所
-    /// 实况清理, 不依赖本地键, 键丢失 (崩溃/竞态) 后的孤儿单也能清掉。
-    /// 调用时机 = 新单挂成之后 (E03 先挂后撤, 无裸奔窗口)。
-    /// 查询失败时不撤 —— 宁可留一张旧单, 也不能在查不清时盲撤。
+    /// After replacement acceptance, cancel only the previously recorded owned SL.
+    /// Untracked triggers (including manual TP) are never cancelled by symbol alone.
     async fn cancel_other_sl_orders(&self, sym: &str, keep_hex: &str) {
-        let orders = match self.broker.get_open_orders().await {
-            Ok(o) => o,
-            Err(e) => {
-                ts_eprintln!(
-                    "[SL-Guard] Warning: cannot verify open orders for {}, skip stale cleanup: {}",
-                    sym,
-                    e
-                );
-                return;
-            }
+        // Replacement owns exactly the recorded old cloid, never every trigger on a coin.
+        let Some(old_hex) = get_shadow_str(&self.conn, &k_sl_cloid(sym)) else {
+            return;
         };
-        for o in orders {
-            // 保护单 = 触发 + reduce-only; 旧判据 `tpsl == Some("sl")` 恒假
-            // (HL 响应无该字段) 导致本清理路径曾整体失效 (2026-09-21 修复)。
-            if o.symbol.as_str() != sym || !o.is_protective_trigger() {
-                continue;
-            }
-            let is_keep = o
-                .cloid
-                .as_deref()
-                .map(|c| c.eq_ignore_ascii_case(keep_hex))
-                .unwrap_or(false);
-            if is_keep {
-                continue;
-            }
-            match self.broker.cancel_by_oid(&Symbol::new(sym), o.oid).await {
-                Ok(_) => ts_println!("[SL-Guard] Cancelled stale SL for {} (oid {})", sym, o.oid),
-                Err(e) => ts_eprintln!(
-                    "[SL-Guard] Warning: failed to cancel stale SL for {} (oid {}): {}",
-                    sym,
-                    o.oid,
-                    e
-                ),
-            }
+        if old_hex == "DRY_RUN"
+            || parse_cloid_hex(&old_hex).is_some_and(|old| Some(old) == parse_cloid_hex(keep_hex))
+        {
+            return;
+        }
+        match self.cancel_sl_cloid_hex(sym, &old_hex).await {
+            Ok(()) => ts_println!("[SL-Guard] Cancelled previous owned SL for {}", sym),
+            Err(e) => ts_eprintln!(
+                "[SL-Guard] Warning: failed to cancel previous owned SL for {}: {}",
+                sym,
+                e
+            ),
         }
     }
 
     async fn cancel_exchange_sl(&mut self, sym: &str) {
         self.live_exchange_sls.remove(sym);
+        self.sl_repair_required.remove(sym);
         let cloid_hex = get_shadow_str(&self.conn, &k_sl_cloid(sym));
         if let Some(hex) = &cloid_hex {
             if hex != "DRY_RUN" {
@@ -1924,11 +1994,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let stored_cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
             let stored_px = get_shadow_float(&self.conn, &k_sl_px(sym));
 
-            let needs_arm = match (&stored_cloid, stored_px) {
-                (None, _) => true,       // 无触发单 (重启/挂设失败)
-                (Some(_), None) => true, // 状态不完整
-                (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001, // 档位漂移 (旧仓残单 / 保本升级)
-            };
+            let needs_arm = self.sl_repair_required.contains(sym)
+                || match (&stored_cloid, stored_px) {
+                    (None, _) => true,       // 无触发单 (重启/挂设失败)
+                    (Some(_), None) => true, // 状态不完整
+                    (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001, // 档位漂移 (旧仓残单 / 保本升级)
+                };
             if !needs_arm {
                 continue;
             }
@@ -1948,23 +2019,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
 
             // 换防 (档位漂移): 必须新单挂设成功后, 才允许撤销旧单 (E03 先挂后撤原子保障, T-FIX-19)
-            let old_cloid = stored_cloid;
             let armed_ok = self
                 .arm_exchange_sl(sym, direction, expected, pos.size.abs(), now)
                 .await;
             if armed_ok {
+                self.sl_repair_required.remove(sym);
                 self.live_exchange_sls.insert(sym.to_string());
-                if let Some(old) = old_cloid {
-                    if old != "DRY_RUN" {
-                        if let Err(e) = self.cancel_sl_cloid_hex(sym, &old).await {
-                            ts_eprintln!(
-                                "[SL-Guard] Warning: failed to cancel replaced SL for {}: {}",
-                                sym,
-                                e
-                            );
-                        }
-                    }
-                }
+                // arm_exchange_sl already cancels the recorded old SL after acceptance.
             } else {
                 ts_eprintln!(
                     "[SL-Guard] Warning: arming new SL failed for {}; keeping existing exchange SL intact",
@@ -2586,7 +2647,11 @@ fn fmt_sl_critical_alert(
 
 /// cloid hex ("0x" + 32 hex) → ClientOrderId (撤旧单用)
 fn parse_cloid_hex(hex: &str) -> Option<ClientOrderId> {
-    let h = hex.trim().trim_start_matches("0x");
+    let trimmed = hex.trim();
+    let h = trimmed
+        .strip_prefix("0x")
+        .or_else(|| trimmed.strip_prefix("0X"))
+        .unwrap_or(trimmed);
     if h.len() != 32 {
         return None;
     }
@@ -2656,6 +2721,52 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
         SessionType::Us => !market_calendar::us_trading_hours_utc(now.date_naive()).contains(&hour),
         SessionType::Crypto => false,
     }
+}
+
+/// Only our correctly directed, sufficiently sized SL can suppress the local stop.
+fn confirms_owned_stop(
+    order: &hl_client::HlOpenOrder,
+    position: &HlPosition,
+    expected_cloid: &str,
+    expected_stop: Price,
+) -> bool {
+    if !order.is_protective_trigger()
+        || order.symbol != position.symbol
+        || !position.size.is_finite()
+        || position.size.abs() <= 1e-8
+    {
+        return false;
+    }
+    let Some(expected_id) = parse_cloid_hex(expected_cloid) else {
+        return false;
+    };
+    if order.cloid.as_deref().and_then(parse_cloid_hex) != Some(expected_id) {
+        return false;
+    }
+    let (side, condition) = if position.size > 0.0 {
+        ("A", "price below ")
+    } else {
+        ("B", "price above ")
+    };
+    if !order.side.eq_ignore_ascii_case(side)
+        || order.quantity.as_f64() + position.size.abs().max(1.0) * 1e-8 < position.size.abs()
+    {
+        return false;
+    }
+    let text = order
+        .trigger_condition
+        .as_deref()
+        .unwrap_or("")
+        .trim()
+        .to_ascii_lowercase();
+    let trigger = text
+        .strip_prefix(condition)
+        .and_then(|value| value.trim().parse::<f64>().ok())
+        .and_then(Price::new);
+    trigger.is_some_and(|px| {
+        // Same 0.1% price-drift tolerance as ensure_exchange_sls (wire price rounding).
+        (px.as_f64() - expected_stop.as_f64()).abs() / expected_stop.as_f64() <= 0.001
+    })
 }
 
 #[cfg(test)]
@@ -4472,7 +4583,7 @@ mod tests {
             timestamp_ms: 1000,
             is_trigger: true,
             trigger_condition: Some("Price below 97.0".to_string()),
-            cloid: Some("valid_hex".to_string()),
+            cloid: Some("0x22222222222222222222222222222222".to_string()),
             reduce_only: true,
         };
         let intents = Arc::new(std::sync::Mutex::new(Vec::new()));
@@ -4496,7 +4607,12 @@ mod tests {
         // 锁定美股盘中有效交易时间 (夏令时 15:00 UTC)，避免非交易时段误触发 is_eod 导致发出 EOD 市价单
         let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
         set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
-        set_shadow_str(&engine.conn, &k_sl_cloid(sym), "valid_hex").unwrap();
+        set_shadow_str(
+            &engine.conn,
+            &k_sl_cloid(sym),
+            "0x22222222222222222222222222222222",
+        )
+        .unwrap();
         set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
         set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
 
@@ -4694,4 +4810,6 @@ mod tests {
         assert!(exit_4h.is_some(), "持仓超过 3 小时必须触发超时平仓");
         assert_eq!(exit_4h.unwrap().kind, sltp_engine::ExitKind::Timeout);
     }
+
+    include!("position_protection_tests.rs");
 }

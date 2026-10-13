@@ -917,7 +917,13 @@ impl HlClient {
             };
             let items = match raw.as_array() {
                 Some(a) => a,
-                None => continue,
+                None => {
+                    errors.push(format!(
+                        "dex={:?}: frontendOpenOrders expected an array",
+                        dex
+                    ));
+                    continue;
+                }
             };
             for o in items {
                 let coin = o.get("coin").and_then(|c| c.as_str()).unwrap_or("");
@@ -969,14 +975,11 @@ impl HlClient {
             }
         }
 
-        if res.is_empty() && !errors.is_empty() {
+        if !errors.is_empty() {
             anyhow::bail!(
-                "frontendOpenOrders 全部 DEX 查询失败: {}",
+                "frontendOpenOrders 查询不完整，不能确认止损覆盖: {}",
                 errors.join("; ")
             );
-        }
-        for e in errors {
-            eprintln!("[HL Client] WARN: get_open_orders 部分失败 — {}", e);
         }
         Ok(res)
     }
@@ -1117,23 +1120,39 @@ impl HlClient {
                                 outcome = OrderOutcome::Success;
                             }
                             ExchangeDataStatus::Error(err) => {
-                                return Err(anyhow!("Order error on {}: {}", symbol, err));
+                                return Err(crate::models::OrderRejected(format!(
+                                    "Order error on {}: {}",
+                                    symbol, err
+                                ))
+                                .into());
                             }
                         }
                     }
                 }
 
+                if matches!(outcome, OrderOutcome::Filled { .. }) {
+                    // A pre-entry cached view must not erase a newly acknowledged fill.
+                    *self.position_cache.lock().unwrap() = None;
+                    *self.equity_cache.lock().unwrap() = None;
+                    let api_coin = resolve_hl_api_coin(symbol.as_str());
+                    if let Some((dex, _)) = api_coin.split_once(':') {
+                        let mut active = self.active_dexs.lock().unwrap();
+                        if !active.iter().any(|known| known == dex) {
+                            active.push(dex.to_string());
+                        }
+                    }
+                }
                 Ok(OrderExecutionResult {
                     symbol,
                     client_order_id,
                     outcome,
                 })
             }
-            ExchangeResponseStatus::Err(err) => Err(anyhow!(
+            ExchangeResponseStatus::Err(err) => Err(crate::models::OrderRejected(format!(
                 "Hyperliquid rejected order for {}: {}",
-                symbol,
-                err
-            )),
+                symbol, err
+            ))
+            .into()),
         }
     }
 

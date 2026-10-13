@@ -1,6 +1,18 @@
 use quant_core::{ClientOrderId, Price, Quantity, Symbol, Timestamp};
 use serde::{Deserialize, Serialize};
 
+/// A terminal exchange rejection is distinct from a lost acknowledgement/transport error.
+#[derive(Debug)]
+pub struct OrderRejected(pub String);
+
+impl std::fmt::Display for OrderRejected {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl std::error::Error for OrderRejected {}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct HlPosition {
     pub symbol: Symbol,
