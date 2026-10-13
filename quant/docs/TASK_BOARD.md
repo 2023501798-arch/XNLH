@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-13 14:47 UTC (omp: T-AUD-08 实验页面撤除最小实施计划完成引用核查并登记，待用户批准后实施；本轮未删文件、未改业务代码、未跑全量门禁)
+> **最后刷新**: 2026-10-13 15:05 UTC (omp: T-AUD-08 实验页面撤除已按方案 A 实施并验证，待核心批准合入；本轮未跑 code_check --full、未部署、未连生产)
 
 ---
 
@@ -291,9 +291,28 @@
   - **动因**: 实盘 Rust 与 Python 近期修复与增添状态（SL 告警、连亏、峰值、14天换池），Go 控制台需同步对齐符号契约、风控全景与质检规则。
   - **交付**: ① 统一权威符号契约 `symbols.go`（别名、前缀双向兼容、CLOID 归一）；② 探针与对账解决假阴性与虚假差异；③ DB 与状态看板升级风控全景（连亏/峰值/回撤/SL告警）；④ 数据库新鲜度阈值校准为 15 天，新增 equity 90s 连续性丢点核查；⑤ 监控面板去硬编码动态池；⑥ Go 单测、静态检查与构建 100% 通过。
 
-- [ ] `T-AUD-08` **本地实验页面撤除 (T-BT-07 遗留 / T-OPS-46 后续顺序第 1 项)**: `plan_pending_approval`（计划/核查: `omp`; 分支 `omp/T-AUD-08-experiment-page-removal`; 基点 `origin/main=a32e500`）
+- [x] `T-AUD-08` **本地实验页面撤除 (T-BT-07 遗留 / T-OPS-46 后续顺序第 1 项)**: `implemented_verified_pending_merge`（实施/验证: `omp`; 分支 `omp/T-AUD-08-experiment-page-removal`; 基点 `origin/main=a32e500`；用户已批准方案 A）
   - **动因**: 用户明确"把这件事推进成给你操作的面板, 方向偏了"; 要的是 agent 有固定入口、随手能跑完整回测, 人通过清楚的目录和说明掌握系统。故 T-BT-06 引入的实验页面应撤除, **后端只读修复必须保留**。按 T-OPS-46 换池后推进顺序, 本项排第 1 位 (T-OBS-26 之前、T-OPS-32 最后)。
-  - **本轮边界 (2026-10-13)**: 只做引用核查与撤除计划, 未删任何文件、未改业务代码、未跑全量门禁、未连生产。撤除计划按 T-BT-07 既定约定先获用户批准, 等批准后再实施。
+  - **授权**: 2026-10-13 用户回复 "A" 批准方案 A (连 `experiment_gaps.py` 模块一并删除, `field_gaps` 3 项用例随之删除)。
+  - **实施结果 (2026-10-13 15:05 UTC, 实际改动)**:
+    | 文件 | 实际 |
+    |---|---|
+    | `quant/dashboard/app.py` | 1865 → **1754** 行 (删 1702–1810 共 109 行 + 段间 2 个空行) |
+    | `quant/dashboard/experiment_gaps.py` | **已删** (95 行) |
+    | `quant/dashboard/templates/experiments.html` | **已删** (492 行) |
+    | `quant/tests/test_experiment_page_readonly.py` | **已删** (200 行) |
+    | `quant/tests/test_backtest_entry_readonly.py` | 7 → **12** 用例 (迁入 2 项, +约 60 行) |
+    | 净变更 | **−896 行** |
+  - **`sys.path` 注入块按核查结论保留** (第 22–31 行): 第 1596 行 `quant.hl.symbols` (T-73) 也依赖 `_repo_root`, 不可回退。
+  - **测试迁移**: 2 项已迁入 `test_backtest_entry_readonly.py`, 且**改为自建库** — 原测试的 `SRC_DB = '/mnt/d/XNLH/data/experiments.db'` 是环境耦合 (Windows 路径在 WSL pytest 下不可用), 迁移版用 `ExperimentStore(db).save(_result_stub(), ...)` 自造记录。`field_gaps` 3 项按方案 A 删除。
+  - **验证 (定向 + 冒烟, 未跑全量门禁)**:
+    1. 迁移前基线: 原 `test_experiment_page_readonly.py` **10 passed** (确认待迁用例原本通过, 未搬失败用例)。
+    2. 迁移后: `test_backtest_entry_readonly.py` **12 passed**。
+    3. 关联回归: `test_backtest_legacy_db_readonly.py` + `test_backtest_audit_regressions.py` + `test_dashboard_env_isolation.py` **39 passed / 1 skipped** (skip 为 `alpha_os.db` 数据守卫, 与本次无关)。
+    4. **面板冒烟 (隔离进程, DASHBOARD_PORT=5077, 隔离 XNLH_DATA_DIR)**: 未认证 `/` 与 `/api/overview` 均 **401** (fail-closed 未破); 认证后 `/` + 11 个 `/api/*` (overview / position_monitor / equity / trade_stats / risk_status / trades / signals / factors / market_radar / system_status / pool) **全部 200, 无 5xx**; `/experiments` 与 `/api/experiments*` 三个路径**全部 404**; 首页 HTML **零 experiment 字样**; app 进程存活; `app.log` 无 traceback/error。
+    5. 残留 grep: `quant/` 下无 `experiment_gaps` / `experiments.html` / `DB_EXPERIMENTS` / `_experiment_store` / `_experiment_field_gaps` / `_experiment_config_payload` 的**在役代码引用** (仅 TASK_BOARD 历史记录与测试注释提及, 属预期)。
+  - **保留项核对**: `ExperimentStore` 只读模式 + 写保护、`run_modular_backtest.py` 的 `_query_store()` 只读查询、运行/`--list`/`--compare`/`--compare-baseline` 五种 CLI 模式、生产监控首页与既有 API — **均未触碰**, 由上述测试与冒烟覆盖证明。
+  - **未做**: 未跑 `code_check.py --full` (按 AGENTS §1 分级 3, 合入前必跑, 留给合入候选); 未部署、未连生产、未读生产库、未动 Gate; 未搬目录、未动 `export_to_parquet.py`、未碰 T-OBS-26 / T-OPS-32。
   - **引用核查结论 (基点 a32e500, 全仓 grep 含 .py/.html/.md/.rs/.go/.sh/.yml/.service)**:
     1. `experiment_gaps.py` 仅被 `app.py:1719` 一处 import (无动态导入、无其他引用)。
     2. `templates/experiments.html` 仅被 `app.py:1730` 的 `render_template` 引用; `terminal_v6.html` / `panel.js` / `manifest.json` **零实验引用** — 即生产监控首页**无任何导航入口**指向实验页, 撤除不影响现役 UI。

@@ -1,12 +1,5 @@
 """T-BT-07: CLI 查询模式只读边界 + 文档一致性的定向回归。
 
-旧格式实验库 (缺 tags/config_json 列) 的只读行为另见
-`test_backtest_legacy_db_readonly.py` — 早先这里有个测试建了 legacy.db
-却查询固定的 q.db, 断言 vacuously 通过, 已删除并由那个文件正确覆盖。
-"""
-
-"""T-BT-07: CLI 查询模式只读边界 + 文档一致性的定向回归。
-
 覆盖:
   1. --list / --compare / --compare-baseline 不得创建或迁移实验库
   2. 台账不存在时明确报错并非零退出 (SystemExit 2)
@@ -14,12 +7,20 @@
   4. 文档不得引用不存在的入口 (backtest_cli.py)
   5. 脚本职责矩阵必须包含现役主入口
   6. 回测 README 必须写清主入口/参数/查询比较/常见错误
+  7. ExperimentStore 只读契约本体 (T-AUD-08 自 test_experiment_page_readonly.py 迁入):
+     只读模式拒绝写操作且不改库; 损坏 config_json 抛 JSONDecodeError 而非普通 ValueError
 """
+import hashlib
+import json
 import os
 import subprocess
 import sys
 
+import pandas as pd
 import pytest
+
+from quant.backtest.pipeline.storage import ExperimentStore
+from quant.backtest.pipeline.types import BacktestResult, PeriodResult
 
 WT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 CLI = os.path.join(WT_ROOT, 'quant', 'scripts', 'run_modular_backtest.py')
@@ -132,3 +133,57 @@ def test_backtest_readme_covers_required_sections():
 def _md5(path):
     import hashlib
     return hashlib.md5(open(path, 'rb').read()).hexdigest()
+
+
+# ───────────── ExperimentStore 只读契约本体 ─────────────
+# T-AUD-08: 实验页面撤除时从 test_experiment_page_readonly.py 迁入。
+# 这两项与页面无关, 删页面即丢覆盖, 故迁到本文件 (同属"回测台账只读契约"主题)。
+# 自建库而非复制 /mnt/d/XNLH/data/experiments.db — 原测试的 SRC_DB 是环境耦合。
+
+
+def _result_stub():
+    return BacktestResult(
+        initial_capital=500.0, final_equity=500.0, total_ret_pct=0.0, mdd_pct=0.0,
+        total_trades=0, win_rate_pct=0.0, profit_factor=0.0, payoff_ratio=0.0,
+        avg_win_pct=0.0, avg_loss_pct=0.0, periods=[], trades=[],
+        equity_curve=pd.DataFrame({'timestamp': ['2026-01-01 00:00:00'],
+                                   'equity': [500.0], 'drawdown_pct': [0.0]}),
+        operator_names={'universe': 'U', 'gate': 'G', 'signal': 'S', 'exit': 'E'},
+        config_fingerprint='stub', run_config={}, data_manifest={},
+    )
+
+
+def test_readonly_store_rejects_write_and_never_touches_file(tmp_path):
+    """只读模式必须拒绝写操作, 且拒绝之后库内容一字不变。"""
+    db = str(tmp_path / 'experiments.db')
+    ExperimentStore(db).save(_result_stub(), 'seed')          # 先造一条记录
+    before = _md5(db)
+
+    store = ExperimentStore(db, read_only=True)
+    assert store.available is True
+    with pytest.raises(PermissionError, match='只读模式'):
+        store.save(_result_stub(), 'should-fail')
+
+    assert _md5(db) == before, '只读模式连失败也不得改写库'
+    assert not os.path.exists(db + '-wal'), '只读连接不得产生 WAL'
+    assert not os.path.exists(db + '-shm'), '只读连接不得产生 SHM'
+
+
+def test_broken_config_raises_json_error_not_plain_value_error(tmp_path):
+    """损坏的 config_json 必须抛 json.JSONDecodeError, 不能被 except ValueError 抢捕获。
+
+    这是 T-BT-06 三轮返工的成果: JSONDecodeError 是 ValueError 子类, 调用方若按
+    普通 ValueError 处理就会把"数据读取/解析失败"误报成"记录不存在"(404), 掩盖真实
+    数据问题。面板撤除后该语义仍由 CLI/API 消费者依赖, 契约不能随页面一起消失。
+    """
+    db = str(tmp_path / 'experiments.db')
+    exp_id = ExperimentStore(db).save(_result_stub(), 'seed')
+    import sqlite3
+    with sqlite3.connect(db) as conn:
+        conn.execute('UPDATE experiments SET config_json=? WHERE id=?', ('{broken', exp_id))
+        conn.commit()
+
+    store = ExperimentStore(db, read_only=True)
+    with pytest.raises(json.JSONDecodeError):
+        store.compare(exp_id, exp_id)
+    assert issubclass(json.JSONDecodeError, ValueError), '该断言是上面 raise 的前提'
