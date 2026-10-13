@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-13 13:52:27 UTC (codex: T-AUD-02 F05/F06门禁隔离修复，定向及全量验证执行中；未合main/未部署)
+> **最后刷新**: 2026-10-13 14:12:30 UTC (codex: 六项修复验证完成13/13，候选T-AUD-02待核心批准/合入；今日换池已验收，未部署)
 
 ---
 
@@ -41,16 +41,17 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [ ] T-AUD-02 **门禁网络与数据库输入隔离（F05/F06）**: in_progress_verification（实施/验收 codex；分支 codex/T-AUD-02-gate-isolation；基点 origin/main=0a292bae26dcf08235f8fe785426402eadb5fcfe）。
+- [ ] T-AUD-02 **门禁网络与数据库输入隔离（F05/F06）**: verified_pending_core_approval_and_merge（实施/验收 codex；分支 codex/T-AUD-02-gate-isolation；基点 origin/main=0a292bae26dcf08235f8fe785426402eadb5fcfe）。
   - **授权 / 登记**: 用户本轮明确要求继续修复、推进验收；登记时点 2026-10-13 13:52:27 UTC。分支由最新远程main创建，再重放codex自己的T-AUD-01提交为0a371aa，保留四项核心修复；不包含main合入或生产操作授权。
   - **F05**: Go对账保留公开RunReconcile入口与只读客户端；内部事实读取依赖可注入，单测固定账户事实并验证错误原因传播，不再向真实交易所请求。20次定向重复通过，Go全包测试通过。
   - **F06**: 模块级fixture从只读源backup到测试私有库；主回归沿用全部原收益、笔数、回撤、胜率与门禁断言，确认通过后登记实际评估行/已消费K线内容签名02940db6…。保留回测输出的原文件指纹审计记录；测试不再把SQLite物理布局指纹当作策略输入身份。新增反向断言证明K线/评估内容变化会改签名，文件路径/物理布局变化不会。
-  - **边界 / 当前验证**: 实盘策略与风控参数不变；回测测试仍需指定离线数据源，实际历史输入改变必须失败，不能自动更新黄金结果。定向Python与全量门禁运行中；13/13通过前不报备合入。
+  - **最终验证 (2026-10-13 14:12:30 UTC)**: 全量13/13 PASS（455.50s），Python346 passed/3 skipped；定向模块5 passed、Go对账20次通过及全包/vet通过；Rust四项修复的102+11+3用例、fmt/clippy、双端对账结果保持。六项修复待用户批准核心diff及main合入，未部署。详细记录：[T-AUD-02](../../archive/docs/T_AUD_02_GATE_ISOLATION_20261013.md)。
+  - **输入边界**: 实盘策略与风控参数不变；测试仍需要离线历史数据，输入内容改变须失败，不自动调整黄金收益断言。旧全量11/13保留为历史失败证据；中断那轮不当作验收记录。
 
 
-- [ ] `T-AUD-01` **第一批持仓保护修复**: `implemented_local_gate_blocked_F05_F06`（实施/验收 `codex`；分支 `codex/T-AUD-01-position-protection`；基点 `0a292bae26dcf08235f8fe785426402eadb5fcfe`）。
+- [ ] `T-AUD-01` **第一批持仓保护修复**: `verified_in_T-AUD-02_pending_core_approval`（实施/验收 `codex`；分支 `codex/T-AUD-01-position-protection`；基点 `0a292bae26dcf08235f8fe785426402eadb5fcfe`）。
   - **开工 / 授权**: 2026-10-13 10:53:21 UTC；用户明确“那现在开始着手吧？”及中断后“继续”，授权本地四项修复；不含main合入、部署、重启、门禁重置或生产写入。
-  - **子工单实施状态**: `T-AUD-F07/F08/F11/F12` 均 `implemented_local_pending_acceptance`，实施者codex、共享同一引擎分支避免并改。审核队列先前的queued状态为登记时点；以本工单实际实施状态为准。其余11项未开工。
+  - **子工单实施状态**: `T-AUD-F07/F08/F11/F12` 均 `verified_pending_core_approval`，实施者codex、共享同一引擎分支避免并改。审核队列先前的queued状态为登记时点；以本工单实际实施状态为准。其余11项未开工。
   - **边界 / 验证计划**: 正式回归先复现四个失败，再修止损归属/方向/覆盖数量、三入口降级裁定、拒单后的可信零仓确认、循环内持仓名额。阈值/策略参数保持；定向Rust测试、clippy/fmt/契约及主干候选全量门禁；先人工核对副作用与陈旧产物。
   - **审批**: engine/hl-client属核心下单和仓位路径，交付时单独展示核心diff供批准；本地修复不自动合入或部署。今晚T-OPS-46取证按既定范围优先。
   - **验证 / 断点 (2026-10-13 13:01:02 UTC)**: 四个原始回归先0 passed/4 failed，修复后引擎102 + hl-client 11单元/3接口通过；fmt/clippy通过，契约实盘ERROR0/WARN13；release重建后的信号对账0 discrepancies、OPS对账及集成通过。全量门禁11/13（554.23s），Python344 passed/3 skipped/1 failed；失败已独立复现为F06 universe快照指纹漂移及F05 Go网络单测超时，未调收益/指纹断言。合入仍阻塞，不报备成可合入候选。
@@ -201,7 +202,10 @@
 
 ### 一、硬时点准备（2026-10-13 12:15 UTC）
 
-- [ ] `T-OPS-46` **资产池 14 天到期轮换与换池后任务安排 (P11 / P12)**: `baseline_verified_refresh_deployed_pending_rotation`（统筹 / 验收: `codex`; 文档分支 `codex/T-OPS-46-rotation-acceptance-plan`; 基点 `origin/main=e32b3af`）
+> **本轮完成证据（2026-10-13 14:12:30 UTC）**：13:02四库副本逐级SHA与integrity_check通过；新池CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池12:17:40、轮换日期10-13；13:00:01引擎实际加载同池，13:00:02补入360根bar，五标的行情已补至12:00。进程与原二进制保持，0持仓；账本11:46:24–13:01:55最大权益间隔64s、>90s为0。Gate ON/needs_human=true单列人工判定，不恢复开仓。旧last_bridge_ok键不作为本次桥接判据。授权专用远端备份输出已于14:02:46清理；未强制换池或重启。细节见T-AUD-02归档记录。
+
+
+- [x] `T-OPS-46` **资产池 14 天到期轮换与换池后任务安排 (P11 / P12)**: `rotation_verified_20261013`（统筹 / 验收: `codex`; 文档分支 `codex/T-OPS-46-rotation-acceptance-plan`; 基点 `origin/main=e32b3af`）
   - **初始登记 / 授权**: 2026-10-12 12:35 UTC；用户要求今晚确定明日换池流程、成功条件与后续任务。最初只授权流程准备、分支内文档记录及非数据库只读取证；生产副本与补部署随后逐项报备并取得下述具体授权。
   - **执行授权 / 开工核对**: 在上文已逐项报备单文件补部署与今晚 / 明日前置 / 换池后三次副本核查后，用户于同一会话明确回复“继续”，再次要求“继续任务吧”；codex 按该具体范围执行，不包含 main 合入、重启、回滚或手动换池。2026-10-12 14:39:11 UTC 经现有 10808 SOCKS 通道核对：服务 active/running、PID 2244459、NRestarts=0，`/proc/2244459/exe` 与磁盘二进制 SHA 均为 `bfdbcd48…`；旧 `data_refresh.py` SHA 仍为 `00f37b05…`，无运行中的 `run_daily`。12:45 UTC preflight 8/8；四个逻辑数据库解析为不同实体，副本与补部署开始前尚未执行。
   - **今晚非数据库核查 (2026-10-12 12:40:43 UTC)**: 云端为 UTC；admin crontab 仍有 `15 12 * * 2` 的 Python `run_daily`，未带 `--data-only` / `--force-rotate` / `--skip-refresh` / `--eval-only`。`xnlh-real` active/running、PID 2244459、NRestarts=0；磁盘二进制 SHA256 为 `bfdbcd4839759edf95703d126f73ef819a0484fef71f84b9da8ad7c35767ae90`。近期心跳显示权益 $785.76、0 持仓；仅证明核查时状态，不代替明日复核。已读到的最近 preflight 记录为 10-12 00:45 UTC，后续记录尚未读取。
