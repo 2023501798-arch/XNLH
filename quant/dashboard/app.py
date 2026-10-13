@@ -371,7 +371,7 @@ def _get_ledger_base_and_peak():
     base 优先读取 shadow_state 中的 base_capital (支持动态/追加入金配置);
     未配置时回退账本首条 >0 的权益 (即入金时刻的实际余额);
     未注资 (账本为空或全零) → base=0, 显示中性状态, 不虚构 1000 基线。
-    shadow 无权益记录时回退 INITIAL_CAPITAL。"""
+    无权益记录或读取失败不虚构资金基线。"""
     conn = None
     try:
         conn = _open_readonly_db(DB_TRADING, timeout=10)
@@ -425,15 +425,25 @@ def api_overview():
 
     equity = query_db(DB_TRADING, 'SELECT * FROM equity ORDER BY ts DESC LIMIT 1')
     # 持仓数改走引擎真源 (position_snapshots), 不再读死表 shadow_positions
-    positions = engine_positions()
+    status_error = None
+    try:
+        positions = engine_positions()
+    except ValueError as e:
+        positions = None
+        status_error = str(e)
+    if not equity or 'error' in equity[0]:
+        status_error = status_error or 'Latest equity unavailable'
 
     exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
     exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
     return jsonify({
+        'valid': status_error is None,
+        'status': 'available' if status_error is None else 'unavailable',
+        'error': status_error,
         'services': services,
         'databases': dbs,
         'equity': equity[0] if (equity and 'error' not in equity[0]) else None,
-        'open_positions': len(positions),
+        'open_positions': len(positions) if positions is not None else None,
         'exchange': exchange_type,
         'exchange_badge': exchange_label,
         'factor': getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h'),

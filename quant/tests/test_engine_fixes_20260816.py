@@ -851,12 +851,15 @@ def test_r12_dashboard_api_auth_and_smoke():
     r = client.get('/api/overview')
     assert r.status_code == 401, '无凭据访问必须 401'
 
-    # 带正确凭据 → 200 + JSON 结构 (空库 fail-soft)
+    # 带正确凭据 → 200 + 概览结构；空库必须明确未知，不冒称空仓/正常
     cred = base64.b64encode(b'tester:secret').decode()
     r = client.get('/api/overview', headers={'Authorization': f'Basic {cred}'})
     assert r.status_code == 200
     data = r.get_json()
     assert isinstance(data, dict), 'overview 必须返回 JSON dict'
+    assert data['valid'] is False
+    assert data['open_positions'] is None
+    assert data['error'], '缺少仓位快照必须明确报告未知'
 
     # 清理: 移除测试凭据, 防止污染其他测试
     os.environ.pop('DASHBOARD_USER', None)
