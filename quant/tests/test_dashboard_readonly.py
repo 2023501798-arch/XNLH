@@ -1,7 +1,7 @@
 """Dashboard read-only behavior & breaker state test.
 Verifies:
   1. _get_breaker_state reads shadow_state without DrawdownMonitor instantiation.
-  2. Fallback defaults align with config.
+  2. Missing risk evidence is unavailable rather than normal.
   3. API endpoints /api/risk_status and /api/engine_config respond cleanly without DB write locks.
 """
 import os
@@ -17,7 +17,7 @@ import dashboard.app as dash_app
 
 
 def test_get_breaker_state_defaults(tmp_path, monkeypatch):
-    """When shadow_state is missing or empty, returns sensible defaults."""
+    """Missing shadow state is unknown; no normal funding or breaker status is invented."""
     db_file = tmp_path / "trading_log.db"
     conn = sqlite3.connect(db_file)
     conn.execute("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT)")
@@ -25,14 +25,9 @@ def test_get_breaker_state_defaults(tmp_path, monkeypatch):
     conn.close()
 
     monkeypatch.setattr(dash_app, "DB_TRADING", str(db_file))
-    state = dash_app._get_breaker_state()
-    assert state['is_stopped'] is False
-    assert state['stop_reason'] == ''
-    assert state['consecutive_losses'] == 0
-    assert state['max_drawdown_pct'] == 0.10
-    assert state['max_consecutive_losses'] == 6
-    assert state['max_daily_loss_pct'] == 0.05
-    assert state['cooldown_hours'] == 12
+    with pytest.raises(ValueError, match='unavailable'):
+        dash_app._get_breaker_state()
+
 
 
 def test_get_breaker_state_with_data(tmp_path, monkeypatch):
@@ -44,6 +39,8 @@ def test_get_breaker_state_with_data(tmp_path, monkeypatch):
         ('kill_switch_stopped', '1'),
         ('kill_switch_reason', 'MDD exceeded 10%'),
         ('consecutive_losses', '4'),
+        ('peak_equity', '500'),
+        ('day_start_equity', '500'),
     ])
     conn.commit()
     conn.close()
@@ -60,10 +57,16 @@ def test_api_risk_status_and_engine_config_readonly(tmp_path, monkeypatch):
     db_file = tmp_path / "trading_log.db"
     conn = sqlite3.connect(db_file)
     conn.execute("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT)")
-    conn.execute("CREATE TABLE equity (equity REAL, timestamp TEXT)")
+    conn.execute("CREATE TABLE equity (equity REAL, ts TEXT)")
     conn.execute("CREATE TABLE trades (symbol TEXT, pnl REAL, exit_time TEXT)")
     conn.execute("CREATE TABLE event_log (timestamp TEXT, event_type TEXT, data TEXT)")
-    conn.execute("INSERT INTO equity VALUES (500.0, '2026-10-01 00:00:00')")
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    conn.execute("INSERT INTO equity VALUES (500.0, ?)", (now.strftime('%Y-%m-%d %H:%M:%S'),))
+    conn.executemany("INSERT INTO shadow_state VALUES (?,?)", [
+        ('kill_switch_stopped','0'), ('consecutive_losses','0'),
+        ('peak_equity','500'), ('day_start_equity','500'),
+        ('daily_anchor_day', now.strftime('%Y-%m-%d'))])
     conn.commit()
     conn.close()
 

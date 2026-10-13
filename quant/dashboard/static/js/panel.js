@@ -150,7 +150,7 @@ async function fetchStats() {
 
 async function fetchRisk() {
   const d = await api('/api/risk_status');
-  if (d && !d.error) DATA.risk = d;
+  DATA.risk = (d && d.valid === true) ? d : { valid: false, error: (d && d.error) || '风险数据不可用或已过期' };
 }
 
 // v6.1 (2026-08-23): 选股桥接/轮换/双库新鲜度
@@ -1160,6 +1160,11 @@ function renderRisk() {
   const el = document.getElementById('risk-body');
   if (!el) return;
 
+  if (d.valid !== true) {
+    el.innerHTML = '<div class="risk-status-pill suspended">⚠ 风险状态未确认 — ' + esc(d.error || '正在读取数据') + '</div>';
+    return;
+  }
+
   function barCls(pct) { return pct >= 80 ? 'danger' : pct >= 50 ? 'warn' : 'safe'; }
   const ddMax = (typeof d.max_drawdown_pct === 'number' && d.max_drawdown_pct > 0) ? d.max_drawdown_pct : 10;
   const ddVal = (typeof d.drawdown_pct === 'number' && !isNaN(d.drawdown_pct)) ? d.drawdown_pct : 0;
@@ -1172,7 +1177,7 @@ function renderRisk() {
   const dlMax = (typeof d.max_daily_loss_pct === 'number' && d.max_daily_loss_pct > 0) ? d.max_daily_loss_pct : 5;
   const dlVal = (typeof d.daily_loss_pct === 'number' && !isNaN(d.daily_loss_pct)) ? d.daily_loss_pct : 0;
   // 日内止损监控亏损消耗：当日收益为正 (盈利) 时亏损消耗为 0；为负时消耗为绝对值
-  const dlLoss = dlVal < 0 ? Math.abs(dlVal) : 0;
+  const dlLoss = Math.max(0, dlVal);
   const dlFill = Math.min((dlLoss / dlMax) * 100, 100);
 
   el.innerHTML = `
@@ -1199,7 +1204,7 @@ function renderRisk() {
         <span class="risk-val">${fmt(dlLoss, 1)}% / ${fmt(dlMax, 0)}%</span>
       </div>
       <div class="risk-status-pill ${d.is_stopped ? 'suspended' : 'active'}">
-        ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● ACTIVE — 风控全部通过 (2x CROSS)'}
+        ${d.is_stopped ? '⛔ 触发熔断 — ' + esc(d.stop_reason) : '● 熔断未触发 — 开仓仍受风控与 Gate 约束'}
       </div>
     </div>
   `;

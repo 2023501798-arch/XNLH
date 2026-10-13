@@ -9,6 +9,10 @@ Deploy Rust Binary — 将生产 xnlh-real.service 热替换为 100% Rust 二进
 """
 import argparse
 import hashlib
+import tempfile
+import gzip
+import shlex
+import shutil
 import os
 import subprocess
 import sys
@@ -131,9 +135,14 @@ def check_local_binary():
         sys.exit(1)
 
     # 验证本地二进制可运行
-    smoke_env = os.environ.copy()
+    smoke_env = {k: v for k, v in os.environ.items()
+                 if not any(token in k.upper() for token in ('PRIVATE_KEY', 'SECRET', 'TOKEN', 'API_KEY', 'PASSWORD'))}
     smoke_env['XNLH_ALLOW_DEFAULT_POOL'] = '1'
-    test_run = subprocess.run([LOCAL_BIN, '--once', '--dry-run'], cwd=ROOT, capture_output=True, text=True, env=smoke_env)
+    with tempfile.TemporaryDirectory(prefix='xnlh-smoke-') as smoke_dir:
+        smoke_env['XNLH_DATA_DIR'] = smoke_dir
+        smoke_env['XNLH_ALPHA_DB'] = os.path.join(smoke_dir, 'alpha_os.db')
+        test_run = subprocess.run([LOCAL_BIN, '--once', '--dry-run'], cwd=smoke_dir,
+                                  capture_output=True, text=True, env=smoke_env)
     if test_run.returncode != 0:
         print(f"  [FAIL] 本地 --dry-run 冒烟测试失败: {test_run.stderr}")
         sys.exit(1)
@@ -299,48 +308,51 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
     backup_remote_binaries(dry_run=dry_run)
     run_ssh(f"rm -f {REMOTE_BIN_PATH}.tmp {REMOTE_OPS_BIN_PATH}.tmp")
 
-    # 2. 上传二进制到临时文件
-    print("  [Upload] 正在传输 ELF 二进制文件至云端...")
-    ok, _, err = run_scp_upload(LOCAL_BIN, f"{REMOTE_BIN_PATH}.tmp")
-    if not ok:
-        print(f"  [FAIL] 二进制上传失败: {err}")
-        sys.exit(3)
-
-    # 3. 替换并赋权
-    run_ssh(f"chmod +x {REMOTE_BIN_PATH}.tmp && mv -f {REMOTE_BIN_PATH}.tmp {REMOTE_BIN_PATH}")
-
-    # 核验远端哈希
-    ok, remote_sha, _ = run_ssh(f"sha256sum {REMOTE_BIN_PATH} | cut -d' ' -f1")
-    if ok and remote_sha.strip() == sha:
-        print(f"  [OK] 远端 xnlh-real SHA256 校验强一致: {sha[:16]}...")
-    else:
-        print(f"  [WARN] SHA256 校验不匹配: local={sha[:8]} vs remote={remote_sha[:8]}")
-
-    # 3.1 同步上传 xnlh-ops 二进制 (若本地已编译)
+    # Stage and verify every required artifact before replacing either binary.
+    artifacts = [(LOCAL_BIN, REMOTE_BIN_PATH, sha)]
     if os.path.exists(LOCAL_OPS_BIN):
-        print("  [Upload] 正在传输 xnlh-ops 二进制文件至云端...")
-        ok_ops, _, err_ops = run_scp_upload(LOCAL_OPS_BIN, f"{REMOTE_OPS_BIN_PATH}.tmp")
-        if ok_ops:
-            run_ssh(f"chmod +x {REMOTE_OPS_BIN_PATH}.tmp && mv -f {REMOTE_OPS_BIN_PATH}.tmp {REMOTE_OPS_BIN_PATH}")
-            print("  [OK] 远端 xnlh-ops 同步就位 (/opt/xnlh/bin/xnlh-ops)")
-        else:
-            print(f"  [WARN] xnlh-ops 上传失败: {err_ops}")
+        artifacts.append((LOCAL_OPS_BIN, REMOTE_OPS_BIN_PATH, compute_sha256(LOCAL_OPS_BIN)))
+    for local, remote, expected in artifacts:
+        with tempfile.TemporaryDirectory(prefix='xnlh-upload-') as directory:
+            packed = os.path.join(directory, 'binary.gz')
+            with open(local, 'rb') as source, gzip.open(packed, 'wb') as target:
+                shutil.copyfileobj(source, target)
+            packed_sha = compute_sha256(packed)
+            ok, _, err = run_scp_upload(packed, remote + '.tmp.gz')
+            if not ok:
+                raise RuntimeError(f'Upload failed before activation: {remote}: {err}')
+            ok, digest, err = run_ssh(f"sha256sum {shlex.quote(remote + '.tmp.gz')}")
+            if not ok or not digest.split() or digest.split()[0] != packed_sha:
+                raise RuntimeError(f'Compressed SHA verification failed before activation: {remote}: {err}')
+            ok, _, err = run_ssh(f"gzip -dc {shlex.quote(remote + '.tmp.gz')} > {shlex.quote(remote + '.tmp')}")
+            if not ok:
+                raise RuntimeError(f'Decompression failed before activation: {remote}: {err}')
+            ok, digest, err = run_ssh(f"sha256sum {shlex.quote(remote + '.tmp')}")
+            if not ok or not digest.split() or digest.split()[0] != expected:
+                raise RuntimeError(f'Binary SHA verification failed before activation: {remote}: {err}')
 
-    # 4. 备份原服务文件
-    run_ssh(f"cp -f {REMOTE_SERVICE_PATH} {REMOTE_SVC_BAK}")
-    print(f"  [Backup] 已备份原服务配置至 {REMOTE_SVC_BAK}")
-
-    # 5. 上传并安装新服务文件
     ok, _, err = run_scp_upload(LOCAL_SERVICE, "/tmp/xnlh-real.service")
     if not ok:
-        print(f"  [FAIL] 上传 service 配置失败: {err}")
-        sys.exit(4)
+        raise RuntimeError(f'Service upload failed before activation: {err}')
+    ok, digest, err = run_ssh("sha256sum /tmp/xnlh-real.service")
+    if not ok or not digest.split() or digest.split()[0] != compute_sha256(LOCAL_SERVICE):
+        raise RuntimeError(f'Service SHA verification failed before activation: {err}')
 
-    run_ssh(f"sudo cp -f /tmp/xnlh-real.service {REMOTE_SERVICE_PATH} && rm -f /tmp/xnlh-real.service")
+    ok, _, err = run_ssh(f"cp -f {REMOTE_SERVICE_PATH} {REMOTE_SVC_BAK}")
+    if not ok:
+        raise RuntimeError(f'Service backup failed before activation: {err}')
+    for _, remote, _ in artifacts:
+        ok, _, err = run_ssh(f"chmod +x {shlex.quote(remote + '.tmp')} && mv -f {shlex.quote(remote + '.tmp')} {shlex.quote(remote)}")
+        if not ok:
+            raise RuntimeError(f'Binary activation failed: {remote}: {err}')
 
-    # 6. 原子热切换
+    ok, _, err = run_ssh(f"sudo cp -f /tmp/xnlh-real.service {REMOTE_SERVICE_PATH} && rm -f /tmp/xnlh-real.service")
+    if not ok:
+        raise RuntimeError(f'Service installation failed; restart not requested: {err}')
     print("  [Switch] 重载 systemd 并启动 Rust 引擎服务...")
-    run_ssh("sudo systemctl daemon-reload && sudo systemctl restart xnlh-real")
+    ok, _, err = run_ssh("sudo systemctl daemon-reload && sudo systemctl restart xnlh-real")
+    if not ok:
+        raise RuntimeError(f'Service restart command failed; activation not confirmed: {err}')
 
     print("[5/5] 云端服务验收与健康巡检...")
     time.sleep(3)
@@ -350,8 +362,7 @@ def execute_cutover(dry_run: bool, allow_dirty: bool = False):
         print("  正在读取错误日志...")
         _, err_log, _ = run_ssh("journalctl -u xnlh-real -n 20 --no-pager")
         print(err_log)
-        print("  正在执行自动回滚...")
-        execute_rollback(dry_run=False)
+        print("  未执行自动回滚；需交叉核查进程与日志，并按审批规则执行回滚。")
         sys.exit(5)
 
     print("  [OK] xnlh-real 服务 active (running)")

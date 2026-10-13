@@ -2,6 +2,7 @@ package ops
 
 import (
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -27,28 +28,48 @@ type ControlOptions struct {
 	Status  bool // 仅查看状态
 }
 
-// BuildTripSQL 纯函数：构建注入熔断的 SQLite 命令
-func BuildTripSQL(reason string, now time.Time) string {
+// Commands and acknowledgements are separate from mirror state keys. An older engine
+// leaves the command pending rather than falsely reporting that it stopped/restored trading.
+func buildBreakerRequestSQL(action, reason string, now time.Time) (string, string) {
 	if strings.TrimSpace(reason) == "" {
 		reason = "manual_emergency_trip_by_ops"
 	}
-	// 转义单引号防 SQL 注入
-	escapedReason := strings.ReplaceAll(reason, "'", "''")
-	ts := now.UTC().Format(time.RFC3339)
-
-	return fmt.Sprintf(
-		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '1'); "+
-			"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '%s'); "+
-			"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('stopped_at', '%s');",
-		escapedReason, ts,
-	)
+	id := now.UTC().Format(time.RFC3339Nano) + "-" + action
+	payload, _ := json.Marshal(map[string]string{"id": id, "action": action, "reason": reason})
+	escaped := strings.ReplaceAll(string(payload), "'", "''")
+	return fmt.Sprintf("BEGIN IMMEDIATE; INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breaker_control_request', '%s'); COMMIT;", escaped), id
 }
 
-// BuildUntripSQL 纯函数：构建复位熔断的 SQLite 命令
+func BuildTripSQL(reason string, now time.Time) string {
+	sql, _ := buildBreakerRequestSQL("trip", reason, now)
+	return sql
+}
+
 func BuildUntripSQL() string {
-	return "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_stopped', '0'); " +
-		"INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', ''); " +
-		"DELETE FROM shadow_state WHERE key = 'stopped_at';"
+	sql, _ := buildBreakerRequestSQL("untrip", "", time.Now())
+	return sql
+}
+
+type controlRunner interface{ RunSSH(string) (string, error) }
+
+func submitBreakerRequest(runner controlRunner, action, reason string) (int, error) {
+	sql, id := buildBreakerRequestSQL(action, reason, time.Now())
+	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
+	command := fmt.Sprintf("echo \"%s\" | base64 -d | sqlite3 /opt/xnlh/data/trading_log.db", b64)
+	if _, err := runner.RunSSH(command); err != nil {
+		return 1, fmt.Errorf("write breaker %s request: %w", action, err)
+	}
+	fmt.Printf("  [WRITTEN] 控制请求已写入: %s\n", id)
+	ack, err := runner.RunSSH("sqlite3 /opt/xnlh/data/trading_log.db \"SELECT value FROM shadow_state WHERE key='breaker_control_ack';\"")
+	if err != nil {
+		return 2, fmt.Errorf("request written, adoption unconfirmed: %w", err)
+	}
+	if strings.TrimSpace(ack) != id {
+		fmt.Println("  [PENDING] 引擎尚未确认采纳；未确认停止或恢复，需核查引擎日志/确认键。")
+		return 2, nil
+	}
+	fmt.Println("  [ADOPTED] 引擎已采纳请求；是否允许开仓仍受真实风控和Gate约束。")
+	return 0, nil
 }
 
 // RunControl 执行拉停与断路器应急控制
@@ -93,14 +114,14 @@ func printControlConfirmationWarning(opts ControlOptions) {
 		fmt.Println("  - 存量持仓与止损挂单保留在交易所链上，不会自动市价平仓。")
 		fmt.Println("  - 执行请携带: --confirm")
 	case ActionTrip:
-		fmt.Println("  ⚠ 警告: 即将向云端生产数据库注入硬熔断闩锁 (kill_switch_stopped=1)！")
-		fmt.Println("  - 实盘引擎下个秒级周期将 fail-closed 停止一切新开仓；")
+		fmt.Println("  ⚠ 警告: 即将向云端生产数据库写入 trip 控制请求（需引擎确认采纳）！")
+		fmt.Println("  - 实盘引擎采纳请求后的风控周期将拦截新开仓；")
 		fmt.Println("  - 存量持仓仍将继续遵守出场规则（止损/止盈/超时）；")
 		fmt.Printf("  - 熔断原因: %s\n", opts.Reason)
 		fmt.Println("  - 执行请携带: --confirm")
 	case ActionUntrip:
-		fmt.Println("  ⚠ 警告: 即将复位云端生产硬熔断闩锁 (kill_switch_stopped=0)！")
-		fmt.Println("  - 实盘引擎将在下个扫描周期恢复新开仓判定；")
+		fmt.Println("  ⚠ 警告: 即将向云端生产数据库写入 untrip 控制请求（需引擎确认采纳）！")
+		fmt.Println("  - 实盘引擎采纳请求后会重新检查风控和Gate，不保证恢复开仓；")
 		fmt.Println("  - 请确认黑天鹅或引发连续亏损的异常行情已完全排除。")
 		fmt.Println("  - 执行请携带: --confirm")
 	}
@@ -235,34 +256,9 @@ func executeHalt(runner *SSHRunner) (int, error) {
 }
 
 func executeTrip(runner *SSHRunner, reason string) (int, error) {
-	if strings.TrimSpace(reason) == "" {
-		reason = "manual_emergency_trip_by_ops"
-	}
-	fmt.Printf("[trip] 正在向云端数据库注入熔断闩锁 (原因: %s)...\n", reason)
-
-	sql := BuildTripSQL(reason, time.Now())
-	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
-	remoteCmd := fmt.Sprintf(`echo "%s" | base64 -d | sqlite3 /opt/xnlh/data/trading_log.db`, b64)
-	_, err := runner.RunSSH(remoteCmd)
-	if err != nil {
-		return 1, fmt.Errorf("写入熔断状态失败: %w", err)
-	}
-
-	fmt.Println("  [OK] 熔断状态已持久化落库。引擎将在下个秒级循环停止开仓。")
-	return 0, nil
+	return submitBreakerRequest(runner, "trip", reason)
 }
 
 func executeUntrip(runner *SSHRunner) (int, error) {
-	fmt.Println("[untrip] 正在复位云端断路器状态...")
-
-	sql := BuildUntripSQL()
-	b64 := base64.StdEncoding.EncodeToString([]byte(sql))
-	remoteCmd := fmt.Sprintf(`echo "%s" | base64 -d | sqlite3 /opt/xnlh/data/trading_log.db`, b64)
-	_, err := runner.RunSSH(remoteCmd)
-	if err != nil {
-		return 1, fmt.Errorf("复位断路器失败: %w", err)
-	}
-
-	fmt.Println("  [OK] 断路器已复位为 Normal (kill_switch_stopped=0)。")
-	return 0, nil
+	return submitBreakerRequest(runner, "untrip", "")
 }

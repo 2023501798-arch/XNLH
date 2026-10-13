@@ -592,13 +592,13 @@ class SLTPEngine:
             dict: 标准化报告
         """
         import json
-        from datetime import datetime
+        from datetime import datetime, timezone
 
         tdf = SLTPEngine.trades_to_df(trades)
 
         report = {
             'strategy': strategy_name,
-            'generated_at': datetime.now().isoformat(),
+            'generated_at': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
             'params': params or {},
             'performance': {
                 'total_return_pct': stats.get('TotalRet%', 0),

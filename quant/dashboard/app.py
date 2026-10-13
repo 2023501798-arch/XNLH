@@ -124,16 +124,24 @@ def get_cached(key, ttl_seconds, fetcher_func):
     return data
 
 
+def _open_readonly_db(db_path, timeout=5):
+    """mode=ro refuses to create missing files, unlike PRAGMA query_only after open."""
+    conn = sqlite3.connect(Path(db_path).resolve().as_uri() + '?mode=ro',
+                           uri=True, timeout=timeout)
+    return conn
+
+
 def query_db(db_path, sql, params=()):
+    conn = None
     try:
-        conn = sqlite3.connect(db_path, timeout=5)
-        conn.execute("PRAGMA query_only = ON")
+        conn = _open_readonly_db(db_path)
         conn.row_factory = sqlite3.Row
-        rows = conn.execute(sql, params).fetchall()
-        conn.close()
-        return [dict(r) for r in rows]
+        return [dict(r) for r in conn.execute(sql, params).fetchall()]
     except Exception as e:
         return [{'error': str(e)}]
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 # 引擎不写 shadow_positions / active_stop_orders; 真源是
@@ -146,19 +154,20 @@ def engine_positions():
     entry_time/unrealized_pnl。size 带符号 (正=多)。
 
     引擎平仓后不再写 position_snapshots, MAX(ts) 停在有仓的最后一刻 —
-    加 5 分钟时效窗口: 超出则认为引擎已清仓/宕机, 返回空。
+    加 5 分钟时效窗口: 超出则标记数据不可用；过期不能证明清仓。
     """
     # 先查最新快照的时间戳, 超过 5 分钟视为过期
     ts_rows = query_db(DB_TRADING, "SELECT MAX(ts) AS max_ts FROM position_snapshots")
     if not ts_rows or 'error' in ts_rows[0] or not ts_rows[0]['max_ts']:
-        return []
+        raise ValueError('Position snapshot unavailable')
     try:
         from datetime import datetime, timezone, timedelta
         max_ts = datetime.strptime(ts_rows[0]['max_ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
-        if datetime.now(timezone.utc) - max_ts > timedelta(minutes=5):
-            return []  # 快照已过期 — 引擎未写入新数据 (平仓或宕机)
-    except Exception:
-        return []
+        age = datetime.now(timezone.utc) - max_ts
+        if age > timedelta(minutes=5) or age < timedelta(seconds=-5):
+            raise ValueError('Position snapshot stale or future-dated')
+    except (TypeError, ValueError) as e:
+        raise ValueError('Position snapshot timestamp invalid or stale') from e
 
     rows = query_db(DB_TRADING, """
         SELECT symbol, size, entry_price, mark_price
@@ -166,8 +175,8 @@ def engine_positions():
         WHERE ts = (SELECT MAX(ts) FROM position_snapshots)
           AND ABS(size) > 1e-8
     """)
-    if not rows or 'error' in rows[0]:
-        return []
+    if rows and 'error' in rows[0]:
+        raise ValueError('Position snapshot query failed')
     # entry_time 不在 position_snapshots 里, 从 shadow_state 补
     times = {}
     for r in query_db(DB_TRADING,
@@ -363,8 +372,9 @@ def _get_ledger_base_and_peak():
     未配置时回退账本首条 >0 的权益 (即入金时刻的实际余额);
     未注资 (账本为空或全零) → base=0, 显示中性状态, 不虚构 1000 基线。
     shadow 无权益记录时回退 INITIAL_CAPITAL。"""
+    conn = None
     try:
-        conn = sqlite3.connect(DB_TRADING, timeout=10)
+        conn = _open_readonly_db(DB_TRADING, timeout=10)
         conn.execute("PRAGMA query_only = ON")
         custom_base = conn.execute(
             "SELECT value FROM shadow_state WHERE key='base_capital'").fetchone()
@@ -380,12 +390,15 @@ def _get_ledger_base_and_peak():
         if first and first[0] is not None:
             base = float(first[0])
         elif peak and peak[0] is None:
-            base = INITIAL_CAPITAL  # 空表 (shadow 初启, 无任何记录)
+            base = 0.0  # No ledger evidence means no invented capital baseline
         else:
             base = 0.0  # 有记录但全零 → 实盘未注资
         return base, max(base, peak_val)
     except Exception:
-        return INITIAL_CAPITAL, INITIAL_CAPITAL
+        return 0.0, 0.0
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def _get_base_capital():
@@ -550,6 +563,8 @@ def api_equity():
     limit = request.args.get('limit', 2000, type=int)
     limit = max(1, min(limit, 2000))  # Clamp to safe range
     rows = query_db(DB_TRADING, f'SELECT * FROM equity ORDER BY rowid DESC LIMIT {limit}')
+    if rows and 'error' in rows[0]:
+        return jsonify({'valid': False, 'status': 'unavailable', 'error': rows[0]['error']}), 503
     rows.reverse()  # oldest first → left side of chart
     return jsonify(rows)
 
@@ -578,7 +593,10 @@ def api_decisions():
 @app.route('/api/positions')
 def api_positions():
     # 引擎真源 (position_snapshots 最新一批), 不再读死表 shadow_positions
-    return jsonify(engine_positions())
+    try:
+        return jsonify(engine_positions())
+    except ValueError as e:
+        return jsonify({'valid': False, 'status': 'unavailable', 'error': str(e)}), 503
 
 
 @app.route('/api/intents')
@@ -792,21 +810,20 @@ def _get_position_monitor_data():
     current_equity = base_capital
     
     try:
-        conn = sqlite3.connect(DB_TRADING, timeout=5)
-        conn.execute("PRAGMA query_only = ON")
-        row = conn.execute("SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1").fetchone()
-        if row:
-            current_equity = row[0]
-        conn.close()
-    except Exception:
-        pass
-
-    # Get real-time cached prices
+        rows = query_db(DB_TRADING, "SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1")
+        if not rows or 'error' in rows[0]:
+            raise ValueError('Latest equity unavailable')
+        latest = rows[0]
+        asof = datetime.strptime(latest['ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - asof).total_seconds()
+        current_equity = float(latest['equity'])
+        if age > 90 or age < -5 or not np.isfinite(current_equity) or current_equity < 0:
+            raise ValueError('Latest equity stale or invalid')
+        positions = engine_positions()
+    except (KeyError, TypeError, ValueError) as e:
+        return {'valid': False, 'status': 'unavailable', 'error': str(e),
+                'equity': None, 'position_count': None}
     prices = get_realtime_prices()
-
-    # 当前持仓 + 交易所侧止损价 (引擎真源; 起不再读死表
-    # shadow_positions / active_stop_orders)
-    positions = engine_positions()
     stop_map = engine_stop_prices()
 
     # Calculate PnL
@@ -878,6 +895,7 @@ def _get_position_monitor_data():
         dynamic_equity = current_equity - snapshot_pnl + total_pnl
 
     return {
+        'valid': True,
         'position_count': len(valid_positions),
         'base_capital': total_deposits,
         'total_pnl': round(dynamic_equity - base_capital, 2),
@@ -893,7 +911,8 @@ def _get_position_monitor_data():
 @app.route('/api/position_monitor')
 def api_position_monitor():
     """实时仓位监控 - 浮动盈亏 (内存微缓存 1.5s)。"""
-    return jsonify(get_cached('position_monitor', 1.5, _get_position_monitor_data))
+    data = get_cached('position_monitor', 1.5, _get_position_monitor_data)
+    return jsonify(data), 200 if data.get('valid') else 503
 
 
 def _get_trade_stats_data():
@@ -978,11 +997,12 @@ def _get_factors_data():
     from trading.signal_builder import build_breakout_opening_signal
 
     results = []
+    conn = None
     try:
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
 
-        conn = sqlite3.connect(DB_ALPHA, timeout=5)
+        conn = _open_readonly_db(DB_ALPHA, timeout=5)
         conn.execute("PRAGMA query_only = ON")
         factor = FactorRegistry.get(CURRENT_VERSION.factor)
         for symbol in pool_symbols():  # v6.2: 信号面板随池轮换
@@ -1041,6 +1061,9 @@ def _get_factors_data():
         results.clear()
         for symbol in pool_symbols():
             results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
+    finally:
+        if conn is not None:
+            conn.close()
 
     return results
 
@@ -1215,8 +1238,9 @@ def api_data_center():
             continue
         size_mb = round(p.stat().st_size / 1024 / 1024, 2)
         tables = []
+        conn = None
         try:
-            conn = sqlite3.connect(path, timeout=5)
+            conn = _open_readonly_db(path, timeout=5)
             conn.execute("PRAGMA query_only = ON")
             cursor = conn.execute("SELECT name FROM sqlite_master WHERE type='table'")
             for row in cursor.fetchall():
@@ -1231,6 +1255,9 @@ def api_data_center():
             conn.close()
         except:
             pass
+        finally:
+            if conn is not None:
+                conn.close()
         dbs.append({
             'name': name,
             'size_mb': size_mb,
@@ -1242,8 +1269,9 @@ def api_data_center():
 def _get_market_radar_data():
     """momentum_breakout 标的市场雷达数据提取器 (带缓存)。"""
     radar = []
+    conn = None
     try:
-        conn = sqlite3.connect(DB_ALPHA, timeout=5)
+        conn = _open_readonly_db(DB_ALPHA, timeout=5)
         conn.execute("PRAGMA query_only = ON")
         now_utc = datetime.now(timezone.utc)
         current_1h_start = now_utc.replace(minute=0, second=0, microsecond=0)
@@ -1292,6 +1320,9 @@ def _get_market_radar_data():
         conn.close()
     except Exception as e:
         radar = [{'error': str(e)}]
+    finally:
+        if conn is not None:
+            conn.close()
     return radar
 
 
@@ -1302,103 +1333,59 @@ def api_market_radar():
 
 
 def _get_breaker_state():
-    """纯只读读取熔断器状态 (避开 DrawdownMonitor 实例化的写锁与 DDL)"""
-    is_stopped = False
-    stop_reason = ''
-    consecutive_losses = 0
-    try:
-        rows = query_db(DB_TRADING, "SELECT key, value FROM shadow_state WHERE key IN ('kill_switch_stopped', 'kill_switch_reason', 'consecutive_losses')")
-        for r in rows:
-            k, v = r.get('key'), r.get('value')
-            if k == 'kill_switch_stopped' and v is not None:
-                is_stopped = str(v).lower() in ('1', 'true')
-            elif k == 'kill_switch_reason' and v:
-                stop_reason = str(v)
-            elif k == 'consecutive_losses' and v is not None:
-                try:
-                    consecutive_losses = int(v)
-                except (ValueError, TypeError):
-                    consecutive_losses = 0
-    except Exception:
-        pass
-    return {
-        'is_stopped': is_stopped,
-        'stop_reason': stop_reason,
-        'consecutive_losses': consecutive_losses,
-        'max_drawdown_pct': 0.10,
-        'max_consecutive_losses': 6,
-        'max_daily_loss_pct': 0.05,
-        'cooldown_hours': 12,
-    }
+    rows = query_db(DB_TRADING, "SELECT key, value FROM shadow_state WHERE key IN ('kill_switch_stopped', 'kill_switch_reason', 'consecutive_losses', 'peak_equity', 'day_start_equity', 'daily_anchor_day')")
+    if not rows or 'error' in rows[0]:
+        raise ValueError('Breaker state unavailable')
+    values = {r['key']: r['value'] for r in rows}
+    if values.get('kill_switch_stopped') not in ('0', '1'):
+        raise ValueError('Breaker stopped state missing or invalid')
+    losses = int(values['consecutive_losses'])
+    peak = float(values['peak_equity'])
+    anchor = float(values['day_start_equity'])
+    if losses < 0 or not np.isfinite(peak) or not np.isfinite(anchor) or peak < 0 or anchor < 0:
+        raise ValueError('Breaker risk values invalid')
+    return {'max_drawdown_pct': 0.10, 'max_consecutive_losses': 6, 'max_daily_loss_pct': 0.05, 'cooldown_hours': 12,
+            'is_stopped': values['kill_switch_stopped'] == '1',
+            'stop_reason': values.get('kill_switch_reason', ''),
+            'consecutive_losses': losses, 'peak_equity': peak,
+            'day_start_equity': anchor, 'daily_anchor_day': values.get('daily_anchor_day')}
 
 
 @app.route('/api/risk_status')
 def api_risk_status():
-    """风控熔断状态 — 纯只读读取 shadow_state 与 equity 表。"""
-    breaker_state = _get_breaker_state()
-
-    # 基础资金/峰值 — 账本感知 (未注资 → 0, 入金后以入金时刻权益为基准)
-    base_capital, display_peak = _get_ledger_base_and_peak()
-
-    # 从 equity 表读取最新权益（包含已实现 + 未实现盈亏，由引擎每次循环更新）
-    current_equity = base_capital
+    """Unavailable/stale ledger evidence must never be shown as a normal funded account."""
     try:
-        conn = sqlite3.connect(DB_TRADING, timeout=10)
-        conn.execute("PRAGMA query_only = ON")
-        row = conn.execute("SELECT equity FROM equity ORDER BY rowid DESC LIMIT 1").fetchone()
-        if row:
-            current_equity = row[0]
-        conn.close()
-    except:
-        pass
-
-    # 回撤：以账本峰值计算; 未注资 (peak=0) 时显示 0
-    display_peak = max(display_peak, current_equity) if current_equity > 0 else max(display_peak, 0)
-    drawdown_pct = (display_peak - current_equity) / display_peak if display_peak > 0 else 0
-    # P2: 当日已实现盈亏 → daily_loss_pct (UTC 日, 双格式时间戳兼容)
-    daily_pnl = 0.0
-    try:
-        _day = datetime.now(timezone.utc).strftime('%Y-%m-%d')
-        conn = sqlite3.connect(DB_TRADING, timeout=10)
-        conn.execute("PRAGMA query_only = ON")
-        row = conn.execute(
-            "SELECT COALESCE(SUM(pnl), 0) FROM trades WHERE exit_time LIKE ? OR exit_time LIKE ?",
-            (f"{_day}T%", f"{_day} %")).fetchone()
-        if row:
-            daily_pnl = float(row[0] or 0)
-        conn.close()
-    except Exception:
-        pass
-    daily_loss_pct = (daily_pnl / base_capital) if base_capital > 0 else 0.0
-
-    # 构造只读 state 对象用于展示
-    from collections import namedtuple
-    DrawdownStateView = namedtuple('DrawdownStateView', ['peak_equity', 'current_equity', 'drawdown_pct', 'daily_loss_pct'])
-    state = DrawdownStateView(
-        peak_equity=display_peak,
-        current_equity=current_equity,
-        drawdown_pct=drawdown_pct,
-        daily_loss_pct=daily_loss_pct
-    )
-
-    # Get latest event_log entries for circuit breaker events
-    cb_events = query_db(DB_TRADING,
-        "SELECT timestamp as ts, event_type, data as detail FROM event_log WHERE event_type='circuit_breaker' ORDER BY timestamp DESC LIMIT 5")
-
-    return jsonify({
-        'is_stopped': breaker_state['is_stopped'],
-        'stop_reason': breaker_state['stop_reason'],
-        'peak_equity': state.peak_equity,
-        'current_equity': state.current_equity,
-        'drawdown_pct': round(state.drawdown_pct * 100, 2),
-        'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
-        'consecutive_losses': breaker_state['consecutive_losses'],
-        'max_consecutive_losses': breaker_state['max_consecutive_losses'],
-        'daily_loss_pct': round(state.daily_loss_pct * 100, 2),
-        'daily_pnl_pct': round(state.daily_loss_pct * 100, 2),
-        'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
-        'recent_cb_events': cb_events,
-    })
+        state = _get_breaker_state()
+        rows = query_db(DB_TRADING, "SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1")
+        if not rows or 'error' in rows[0]:
+            raise ValueError('Latest equity unavailable')
+        latest = rows[0]
+        asof = datetime.strptime(latest['ts'], '%Y-%m-%d %H:%M:%S').replace(tzinfo=timezone.utc)
+        age = (datetime.now(timezone.utc) - asof).total_seconds()
+        if age < -5 or age > 90:
+            raise ValueError('Latest equity stale or future-dated')
+        equity = float(latest['equity'])
+        if not np.isfinite(equity) or equity < 0:
+            raise ValueError('Latest equity invalid')
+        peak = state['peak_equity']
+        anchor = state['day_start_equity']
+        today = datetime.now(timezone.utc).strftime('%Y-%m-%d')
+        if state['daily_anchor_day'] != today:
+            raise ValueError('Daily risk anchor is stale or missing')
+        dd = max(0.0, (peak - equity) / peak * 100) if peak > 0 else 0.0
+        loss = max(0.0, (anchor - equity) / anchor * 100) if anchor > 0 else 0.0
+        events = query_db(DB_TRADING, "SELECT timestamp as ts, event_type, data as detail FROM event_log WHERE event_type='circuit_breaker' ORDER BY timestamp DESC LIMIT 5")
+        return jsonify({'valid': True, 'status': 'available', 'asof': latest['ts'],
+            'is_stopped': state['is_stopped'], 'stop_reason': state['stop_reason'],
+            'peak_equity': peak, 'current_equity': equity, 'drawdown_pct': round(dd, 2),
+            'consecutive_losses': state['consecutive_losses'], 'max_consecutive_losses': 6,
+            'daily_loss_pct': round(loss, 2), 'daily_pnl_pct': round(-loss, 2),
+            'max_drawdown_pct': 10.0, 'max_daily_loss_pct': 5.0,
+            'recent_cb_events': events if not events or 'error' not in events[0] else [],
+            'events_valid': not events or 'error' not in events[0]})
+    except (KeyError, TypeError, ValueError, OverflowError) as e:
+        return jsonify({'valid': False, 'status': 'unavailable', 'error': str(e),
+                        'is_stopped': None, 'current_equity': None, 'peak_equity': None}), 503
 
 
 @app.route('/api/engine_config')

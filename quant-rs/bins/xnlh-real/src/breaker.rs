@@ -3,7 +3,7 @@ use crate::config::{CONSECUTIVE_LOSS_LIMIT, COOLDOWN_HOURS, DAILY_LOSS_LIMIT, MA
 use crate::tslog::{ts_eprintln, ts_println};
 use anyhow::Result;
 use chrono::{DateTime, Duration, Utc};
-use rusqlite::{params, Connection};
+use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -185,15 +185,24 @@ impl BreakerMonitor {
         } else {
             saved_day_start.unwrap_or(0.0)
         };
+        let mut pending_persist = false;
         if equity_trusted && (!same_day || saved_day_start.is_none()) {
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
-                params![day_start_equity.to_string()],
-            );
-            let _ = conn.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
-                params![today],
-            );
+            let persist = (|| -> Result<()> {
+                let tx = conn.unchecked_transaction()?;
+                tx.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
+                           params![day_start_equity.to_string()])?;
+                tx.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
+                           params![today])?;
+                tx.commit()?;
+                Ok(())
+            })();
+            if let Err(e) = persist {
+                pending_persist = true;
+                ts_eprintln!(
+                    "[Breaker] [T-DB-01] initial daily anchor persistence failed: {}",
+                    e
+                );
+            }
         }
 
         Ok(Self {
@@ -207,13 +216,17 @@ impl BreakerMonitor {
             },
             consecutive_losses,
             day_start_equity,
-            current_day: today,
+            current_day: if equity_trusted {
+                today
+            } else {
+                saved_anchor_day.unwrap_or_default()
+            },
             // 不持久化: 重启即从 0 开始重新确认。真实清仓会持续多个周期,
             // 不会因重启丢失判定; 瞬时抖动则本就不该跨重启累计。
             zero_equity_cycles: 0,
             // T-DB-01: 不持久化。重启即重新开始累积; 若上一周期落库失败,
             // 本轮会因内存状态与 DB 不一致而被 retry_pending_persist 捕获。
-            pending_persist: false,
+            pending_persist,
             last_persist_alert: None,
             last_persist_attempt: None,
             alert,
@@ -238,6 +251,7 @@ impl BreakerMonitor {
         if self.peak_equity <= 0.0
             && self.consecutive_losses == 0
             && self.state == BreakerState::Normal
+            && self.day_start_equity <= 0.0
         {
             return Ok(false);
         }
@@ -251,6 +265,9 @@ impl BreakerMonitor {
         self.consecutive_losses = 0;
         self.state = BreakerState::Normal;
         self.zero_equity_cycles = 0;
+        self.day_start_equity = 0.0;
+        self.current_day.clear();
+        self.pending_persist = true;
 
         // T-DB-01: 四个键放进**同一个事务** —— 原先各自 `let _ =`, 可能写进一半
         // (例如只清了 kill_switch_stopped 而 stopped_at 仍在), 重启后读到半截状态
@@ -275,8 +292,9 @@ impl BreakerMonitor {
                 "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('kill_switch_reason', '')",
                 [],
             )?;
-            tx.execute("DELETE FROM shadow_state WHERE key = 'stopped_at'", [])?;
+            tx.execute("DELETE FROM shadow_state WHERE key IN ('stopped_at', 'daily_anchor_day', 'day_start_equity')", [])?;
             tx.commit()?;
+            self.pending_persist = false;
         }
 
         Ok(true)
@@ -298,6 +316,19 @@ impl BreakerMonitor {
         // T-DB-01: 先补上一次失败的持久化。放在最前面, 让 DB 短暂忙一下后
         // 尽快恢复副本, 而不是等到重启才暴露丢恢复点。
         self.retry_pending_persist(conn);
+        // Commands are independent of mirror keys, so persistence retries cannot erase them.
+        // A deferred untrip must never wash out an unpersisted internal trip.
+        match self.consume_control_request(conn, now) {
+            Ok(true) => {}
+            Ok(false) => return Ok(false),
+            Err(e) => {
+                ts_eprintln!(
+                    "[Breaker] control request unavailable/invalid: {} — entries blocked",
+                    e
+                );
+                return Ok(false);
+            }
+        }
 
         // 闸门① (取数证据): 不可信权益既不放行开仓, 也不参与任何风控判定 ——
         // 包括回撤/日损计算与归零判定。正值但不可信 (现货查询失败、退回主 DEX
@@ -313,7 +344,11 @@ impl BreakerMonitor {
             return Ok(false);
         }
 
-        if !current_equity.is_finite() || current_equity <= 0.0 {
+        if !current_equity.is_finite() {
+            self.zero_equity_cycles = 0;
+            return Ok(false);
+        }
+        if current_equity <= 0.0 {
             // 权益归零 = 清零/重入金时代边界, 必须先做时代重置再谈回撤 ——
             // 否则旧时代 peak 会把零权益算成 -100% 回撤误挂熔断, 入金后继续拦开仓。
             //
@@ -338,51 +373,15 @@ impl BreakerMonitor {
         self.zero_equity_cycles = 0;
 
         let today = now.format("%Y-%m-%d").to_string();
-        if today != self.current_day {
-            // 新交易日锚点: 默认以本期权益起算; 但若 min(旧锚点, 现权益) 更小则取更小者 ——
-            // 防止跨日前一次取数抖动把锚点抬高从而放大当日亏损余额。
-            self.current_day = today.clone();
-            self.day_start_equity = if self.day_start_equity > 0.0 {
-                self.day_start_equity.min(current_equity)
-            } else {
-                current_equity
-            };
-            // 新交易日锚点持久化 (重启不洗白)
-            let persist_anchor = (|| -> Result<()> {
-                let tx = conn.unchecked_transaction()?;
-                tx.execute(
-                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
-                    params![self.day_start_equity.to_string()],
-                )?;
-                tx.execute(
-                    "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
-                    params![today],
-                )?;
-                tx.commit()?;
-                Ok(())
-            })();
-            if let Err(e) = persist_anchor {
-                self.pending_persist = true;
-                ts_eprintln!(
-                    "[Breaker] [T-DB-01] 日损锚点持久化失败 (内存已生效, 下周期重试): {}",
-                    e
-                );
-                self.alert_persist_failure("日损锚点", &e);
-            }
-        } else if self.day_start_equity <= 0.0 {
-            // 启动时取数不可信导致锚点为 0 (reviewer 2026-09-30 指出的路径):
-            // 首个可信周期立即补建锚点, 避免日损闸门在当天持续失效。
+        if today != self.current_day || self.day_start_equity <= 0.0 {
+            // The first trusted equity of this UTC day establishes its own loss anchor.
+            // A prior profitable day's lower anchor must not dilute today's losses.
+            self.current_day = today;
             self.day_start_equity = current_equity;
-            if let Err(e) = conn.execute(
-                "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('day_start_equity', ?)",
-                params![self.day_start_equity.to_string()],
-            ) {
+            if let Err(e) = self.persist_breaker_state(conn) {
                 self.pending_persist = true;
-                ts_eprintln!(
-                    "[Breaker] [T-DB-01] day_start_equity 补建持久化失败 (内存已生效, 下周期重试): {}",
-                    e
-                );
-                self.alert_persist_failure("day_start_equity 补建", &e);
+                ts_eprintln!("[Breaker] [T-DB-01] daily anchor persistence failed: {}", e);
+                self.alert_persist_failure("daily anchor", &e);
             }
         }
 
@@ -617,6 +616,10 @@ impl BreakerMonitor {
 
     /// 把当前熔断/风控基准写进 shadow_state (单事务)。`retry_pending_persist` 用。
     fn persist_breaker_state(&self, conn: &Connection) -> Result<()> {
+        self.persist_state_and_ack(conn, None)
+    }
+
+    fn persist_state_and_ack(&self, conn: &Connection, ack: Option<&str>) -> Result<()> {
         let tx = conn.unchecked_transaction()?;
         tx.execute(
             "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('peak_equity', ?)",
@@ -662,9 +665,80 @@ impl BreakerMonitor {
                 "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('daily_anchor_day', ?)",
                 params![self.current_day],
             )?;
+        } else {
+            tx.execute(
+                "DELETE FROM shadow_state WHERE key IN ('day_start_equity', 'daily_anchor_day')",
+                [],
+            )?;
+        }
+        if let Some(id) = ack {
+            tx.execute("INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('breaker_control_ack', ?)", [id])?;
         }
         tx.commit()?;
         Ok(())
+    }
+
+    /// An acknowledgement means the command was adopted, never that risk/gate permits entry.
+    fn consume_control_request(&mut self, conn: &Connection, now: DateTime<Utc>) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Request {
+            id: String,
+            action: String,
+            reason: String,
+        }
+        let payload: Option<String> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_request'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        let Some(payload) = payload else {
+            return Ok(true);
+        };
+        let request: Request = serde_json::from_str(&payload)?;
+        anyhow::ensure!(!request.id.is_empty(), "empty breaker control request id");
+        let ack: Option<String> = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if ack.as_deref() == Some(&request.id) {
+            return Ok(true);
+        }
+        match request.action.as_str() {
+            "trip" => {
+                self.state = BreakerState::Tripped {
+                    reason: format!("manual ops trip: {}", request.reason),
+                    stopped_at: now,
+                };
+            }
+            "untrip" => {
+                if self.pending_persist {
+                    ts_eprintln!(
+                        "[Breaker] untrip {} deferred: internal state persistence pending",
+                        request.id
+                    );
+                    return Ok(false);
+                }
+                self.state = BreakerState::Normal;
+            }
+            action => anyhow::bail!("invalid breaker control action: {}", action),
+        }
+        // Persist mirror state and acknowledgement atomically. Retry errors remain fail-closed.
+        if let Err(e) = self.persist_state_and_ack(conn, Some(&request.id)) {
+            self.pending_persist = true;
+            self.alert_persist_failure("control acknowledgement", &e);
+            return Ok(false);
+        }
+        ts_println!(
+            "[Breaker] adopted control request {} ({})",
+            request.id,
+            request.action
+        );
+        Ok(true)
     }
 
     pub fn record_trade_result(&mut self, conn: &Connection, pnl: f64) -> Result<()> {
@@ -698,6 +772,189 @@ mod tests {
         conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
             .unwrap();
         conn
+    }
+
+    #[test]
+    fn audit_daily_loss_after_profitable_previous_day() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        let today = Utc::now();
+        assert!(m.check_and_update(&conn, 1200.0, today, true).unwrap());
+        let tomorrow = today + Duration::days(1);
+        assert!(m.check_and_update(&conn, 1200.0, tomorrow, true).unwrap());
+        assert!(!m.check_and_update(&conn, 1100.0, tomorrow, true).unwrap());
+        assert_eq!(m.day_start_equity, 1200.0);
+    }
+
+    #[test]
+    fn audit_prior_day_anchor_after_untrusted_restart() {
+        let conn = mkconn();
+        let yesterday = (Utc::now() - Duration::days(1))
+            .format("%Y-%m-%d")
+            .to_string();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES ('daily_anchor_day', ?)",
+            [&yesterday],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES ('day_start_equity', '1000')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES ('peak_equity', '1200')",
+            [],
+        )
+        .unwrap();
+        let mut m = BreakerMonitor::load_or_init(&conn, 0.0, false, None).unwrap();
+        assert!(!m.check_and_update(&conn, 0.0, Utc::now(), false).unwrap());
+        assert!(m.check_and_update(&conn, 1200.0, Utc::now(), true).unwrap());
+        assert!(!m.check_and_update(&conn, 1100.0, Utc::now(), true).unwrap());
+    }
+
+    #[test]
+    fn audit_fresh_start_redeposit_same_day() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        for _ in 0..ZERO_EQUITY_CONFIRM_CYCLES {
+            assert!(!m.check_and_update(&conn, 0.0, Utc::now(), true).unwrap());
+        }
+        let mut restarted = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
+        assert!(restarted
+            .check_and_update(&conn, 500.0, Utc::now(), true)
+            .unwrap());
+        assert_eq!(restarted.day_start_equity, 500.0);
+        assert!(!restarted
+            .check_and_update(&conn, 474.0, Utc::now(), true)
+            .unwrap());
+    }
+
+    #[test]
+    fn audit_ops_trip_write_lock_retains_request_and_retries_ack_atomically() {
+        let path = std::env::temp_dir().join(format!("taud03-control-{}.db", uuid::Uuid::new_v4())); // @contract-exempt:C-08 isolated test DB filename, not a trading id
+        let conn = Connection::open(&path).unwrap();
+        conn.execute_batch("CREATE TABLE shadow_state(key TEXT PRIMARY KEY,value TEXT)")
+            .unwrap();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        ops_request(&conn, "locked-trip", "trip");
+        let other = Connection::open(&path).unwrap();
+        let lock = other.unchecked_transaction().unwrap();
+        lock.execute(
+            "INSERT OR REPLACE INTO shadow_state VALUES ('test-lock','1')",
+            [],
+        )
+        .unwrap();
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+        assert!(m.pending_persist);
+        assert!(conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .is_err());
+        lock.commit().unwrap();
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        assert_eq!(
+            conn.query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "locked-trip"
+        );
+        let state = m.state.clone();
+        assert!(!m
+            .check_and_update(&conn, 1000.0, Utc::now() + Duration::minutes(1), true)
+            .unwrap());
+        assert_eq!(
+            m.state, state,
+            "duplicate command must not restart cooldown"
+        );
+        drop(other);
+        drop(conn);
+        let _ = std::fs::remove_file(path);
+    }
+    fn ops_request(conn: &Connection, id: &str, action: &str) {
+        let payload = serde_json::json!({"id": id, "action": action, "reason": "audit"});
+        conn.execute(
+            "INSERT OR REPLACE INTO shadow_state VALUES ('breaker_control_request', ?)",
+            [payload.to_string()],
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn audit_ops_control_is_adopted_and_not_replayed_on_restart() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        ops_request(&conn, "trip-1", "trip");
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+        let ack: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(ack, "trip-1");
+        ops_request(&conn, "untrip-2", "untrip");
+        assert!(m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        m.trip(&conn, "later internal trip".into(), Utc::now());
+        let mut restarted = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        assert!(!restarted
+            .check_and_update(&conn, 1000.0, Utc::now(), true)
+            .unwrap());
+        // Already consumed untrip cannot erase a later internal trip after restart.
+        assert!(matches!(restarted.state, BreakerState::Tripped { .. }));
+    }
+
+    #[test]
+    fn audit_ops_untrip_cannot_bypass_real_loss_or_pending_trip() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        m.trip(&conn, "internal".into(), Utc::now());
+        m.pending_persist = true;
+        m.last_persist_attempt = Some(Utc::now());
+        ops_request(&conn, "deferred", "untrip");
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+        assert!(conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .is_err());
+        m.last_persist_attempt = None;
+        assert!(!m.check_and_update(&conn, 949.0, Utc::now(), true).unwrap());
+        assert!(matches!(m.state, BreakerState::Tripped { .. }));
+        // New command was adopted, but the unchanged 5% risk limit immediately re-trips.
+        assert_eq!(
+            conn.query_row(
+                "SELECT value FROM shadow_state WHERE key='breaker_control_ack'",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+            "deferred"
+        );
+    }
+
+    #[test]
+    fn audit_malformed_control_blocks_entries_without_breaker_error() {
+        let conn = mkconn();
+        let mut m = BreakerMonitor::load_or_init(&conn, 1000.0, true, None).unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES ('breaker_control_request', 'bad-json')",
+            [],
+        )
+        .unwrap();
+        assert!(!m.check_and_update(&conn, 1000.0, Utc::now(), true).unwrap());
     }
 
     // ==================== T-DB-01 回归 ====================
@@ -841,6 +1098,8 @@ mod tests {
                 .unwrap();
         }
         let conn = rusqlite::Connection::open(&db).unwrap();
+        // Initialise the daily anchor before taking the write lock: this test isolates peak persistence.
+        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
         // 另一个连接持有写事务 → 对 conn 而言锁被占
         let other = rusqlite::Connection::open(&db).unwrap();
         let holder = other.unchecked_transaction().unwrap();
@@ -851,7 +1110,6 @@ mod tests {
             )
             .unwrap();
 
-        let mut m = BreakerMonitor::load_or_init(&conn, 500.0, true, None).unwrap();
         m.peak_equity = 500.0;
 
         // 权益涨到 600 → 尝试抬升 peak, 但写锁被占
@@ -968,6 +1226,7 @@ mod tests {
         let conn = mkconn();
         let mut m = BreakerMonitor::load_or_init(&conn, 100.0, true, None).unwrap();
         m.peak_equity = 0.0;
+        m.day_start_equity = 0.0;
         m.consecutive_losses = 0;
         m.state = BreakerState::Normal;
         assert!(

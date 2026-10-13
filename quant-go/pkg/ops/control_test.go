@@ -1,6 +1,9 @@
 package ops
 
 import (
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -13,14 +16,14 @@ func TestBuildTripSQL(t *testing.T) {
 
 	// 1. 默认原因
 	sqlDefault := BuildTripSQL("", now)
-	if !strings.Contains(sqlDefault, "'manual_emergency_trip_by_ops'") {
+	if !strings.Contains(sqlDefault, "manual_emergency_trip_by_ops") {
 		t.Errorf("默认原因未填充: %s", sqlDefault)
 	}
-	if !strings.Contains(sqlDefault, "'2026-09-23T12:00:00Z'") {
+	if !strings.Contains(sqlDefault, "2026-09-23T12:00:00Z-trip") {
 		t.Errorf("时间戳未格式化: %s", sqlDefault)
 	}
-	if !strings.Contains(sqlDefault, "kill_switch_stopped', '1'") {
-		t.Errorf("kill_switch_stopped 未置 1: %s", sqlDefault)
+	if !strings.Contains(sqlDefault, "breaker_control_request") {
+		t.Errorf("trip 请求未生成: %s", sqlDefault)
 	}
 
 	// 2. 自定义原因与 SQL 转义
@@ -32,8 +35,8 @@ func TestBuildTripSQL(t *testing.T) {
 
 func TestBuildUntripSQL(t *testing.T) {
 	sql := BuildUntripSQL()
-	if !strings.Contains(sql, "kill_switch_stopped', '0'") {
-		t.Errorf("kill_switch_stopped 未置 0: %s", sql)
+	if !strings.Contains(sql, "untrip") {
+		t.Errorf("untrip 请求未生成: %s", sql)
 	}
 	if strings.Contains(sql, "consecutive_losses") {
 		t.Errorf("untrip 不得越权清零 consecutive_losses: %s", sql)
@@ -57,5 +60,46 @@ func TestRunControl_NoConfirm(t *testing.T) {
 	codeUntrip, err := RunControl(cfg, ControlOptions{Action: ActionUntrip, Confirm: false})
 	if codeUntrip != 1 || err != nil {
 		t.Errorf("期望无 confirm 返回 1 且 err=nil, 得到: code=%d, err=%v", codeUntrip, err)
+	}
+}
+
+type fakeControlRunner struct {
+	writeErr error
+	ackErr   error
+	adopt    bool
+	id       string
+}
+
+func (f *fakeControlRunner) RunSSH(command string) (string, error) {
+	if strings.Contains(command, "base64 -d") {
+		encoded := strings.Split(command, "\"")[1]
+		payload, _ := base64.StdEncoding.DecodeString(encoded)
+		sql := string(payload)
+		start := strings.Index(sql, "VALUES ('breaker_control_request', '") + len("VALUES ('breaker_control_request', '")
+		end := strings.LastIndex(sql, "'); COMMIT;")
+		var request map[string]string
+		_ = json.Unmarshal([]byte(strings.ReplaceAll(sql[start:end], "''", "'")), &request)
+		f.id = request["id"]
+		return "", f.writeErr
+	}
+	if f.adopt {
+		return f.id, f.ackErr
+	}
+	return "old-ack", f.ackErr
+}
+func TestControlRequestAdoptionIsNotAssumed(t *testing.T) {
+	for _, tc := range []struct {
+		adopt bool
+		want  int
+	}{{false, 2}, {true, 0}} {
+		f := &fakeControlRunner{adopt: tc.adopt}
+		code, err := submitBreakerRequest(f, "trip", "ops didn't like risk")
+		if err != nil || code != tc.want {
+			t.Fatalf("code=%d err=%v", code, err)
+		}
+	}
+	f := &fakeControlRunner{writeErr: fmt.Errorf("write failed")}
+	if code, err := submitBreakerRequest(f, "untrip", ""); code != 1 || err == nil {
+		t.Fatal("write failure must be an error")
 	}
 }

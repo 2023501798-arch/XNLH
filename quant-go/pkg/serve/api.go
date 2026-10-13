@@ -100,7 +100,7 @@ func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {
 func (h *APIHandler) HandleEquity(w http.ResponseWriter, r *http.Request) {
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 	defer database.Close()
@@ -119,7 +119,7 @@ func (h *APIHandler) HandleEquity(w http.ResponseWriter, r *http.Request) {
 		limit,
 	)
 	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 	defer rows.Close()
@@ -163,17 +163,33 @@ func (h *APIHandler) HandleTrades(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, trades)
 }
 
+func validateSnapshot(database *db.DB) error {
+	var latest sql.NullString
+	if err := database.RawConn().QueryRow("SELECT MAX(ts) FROM position_snapshots").Scan(&latest); err != nil {
+		return fmt.Errorf("position snapshot unavailable: %w", err)
+	}
+	ts, err := time.Parse("2006-01-02 15:04:05", latest.String)
+	if !latest.Valid || err != nil || time.Since(ts) > 5*time.Minute || time.Until(ts) > 5*time.Second {
+		return fmt.Errorf("position snapshot missing, stale or invalid")
+	}
+	return nil
+}
+
 func (h *APIHandler) HandlePositions(w http.ResponseWriter, r *http.Request) {
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 	defer database.Close()
 
+	if err := validateSnapshot(database); err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": err.Error()})
+		return
+	}
 	positions, err := database.GetLatestPositions()
 	if err != nil {
-		writeJSON(w, http.StatusOK, []interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 
@@ -280,7 +296,7 @@ func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
 	defer database.Close()
 
 	var (
-		total, wins, losses int
+		total, wins, losses          int
 		realizedPnL, avgWin, avgLoss float64
 	)
 
@@ -320,53 +336,68 @@ func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {
+	unavailable := func(reason string) {
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{
+			"valid": false, "status": "unavailable", "error": reason,
+			"is_stopped": nil, "current_equity": nil, "peak_equity": nil,
+		})
+	}
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{"is_stopped": false})
+		unavailable(err.Error())
 		return
 	}
 	defer database.Close()
-
-	stopped, reason := database.IsBreakerTripped()
-	peakEquity, _ := database.GetShadowFloat("peak_equity")
-	if peakEquity <= 0 {
-		peakEquity = 1000.0
+	eq, err := database.GetLatestEquity()
+	if err != nil || eq == nil {
+		unavailable("latest equity unavailable")
+		return
 	}
-
-	currEquity := peakEquity
-	if eq, _ := database.GetLatestEquity(); eq != nil && eq.Equity > 0 {
-		currEquity = eq.Equity
+	ts, err := time.Parse("2006-01-02 15:04:05", eq.Timestamp)
+	if err != nil || time.Since(ts) > 90*time.Second || time.Until(ts) > 5*time.Second ||
+		math.IsNaN(eq.Equity) || math.IsInf(eq.Equity, 0) || eq.Equity < 0 {
+		unavailable("latest equity stale or invalid")
+		return
 	}
-
-	ddPct := 0.0
-	if peakEquity > 0 && currEquity < peakEquity {
-		ddPct = (peakEquity - currEquity) / peakEquity * 100.0
+	stopped, ok := database.GetShadowStateKey("kill_switch_stopped")
+	if !ok || (stopped != "0" && stopped != "1") {
+		unavailable("breaker stopped state missing or invalid")
+		return
 	}
-
-	consecLosses := 0
-	if val, ok := database.GetShadowStateKey("consecutive_losses"); ok {
-		consecLosses, _ = strconv.Atoi(val)
+	peak, ok := database.GetShadowFloat("peak_equity")
+	if !ok || math.IsNaN(peak) || math.IsInf(peak, 0) || peak < 0 {
+		unavailable("peak equity missing or invalid")
+		return
 	}
-
-	dailyLossPct := 0.0
-	if val, ok := database.GetShadowStateKey("day_start_equity"); ok {
-		if dayStart, err := strconv.ParseFloat(val, 64); err == nil && dayStart > 0 && currEquity < dayStart {
-			dailyLossPct = (dayStart - currEquity) / dayStart * 100.0
-		}
+	rawLosses, ok := database.GetShadowStateKey("consecutive_losses")
+	losses, err := strconv.Atoi(rawLosses)
+	if !ok || err != nil || losses < 0 {
+		unavailable("loss count missing or invalid")
+		return
 	}
-
+	anchor, ok := database.GetShadowFloat("day_start_equity")
+	day, hasDay := database.GetShadowStateKey("daily_anchor_day")
+	if !ok || !hasDay || day != time.Now().UTC().Format("2006-01-02") ||
+		math.IsNaN(anchor) || math.IsInf(anchor, 0) || anchor < 0 {
+		unavailable("daily loss anchor missing, stale or invalid")
+		return
+	}
+	reason, _ := database.GetShadowStateKey("kill_switch_reason")
+	dd, daily := 0.0, 0.0
+	if peak > 0 {
+		dd = math.Max(0, (peak-eq.Equity)/peak*100)
+	}
+	if anchor > 0 {
+		daily = math.Max(0, (anchor-eq.Equity)/anchor*100)
+	}
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"is_stopped":             stopped,
-		"stop_reason":            reason,
-		"peak_equity":            round2(peakEquity),
-		"current_equity":         round2(currEquity),
-		"drawdown_pct":           round2(ddPct),
-		"max_drawdown_pct":       10.0,
-		"consecutive_losses":     consecLosses,
-		"max_consecutive_losses": 6,
-		"daily_loss_pct":         round2(dailyLossPct),
-		"max_daily_loss_pct":     5.0,
-		"recent_cb_events":       []interface{}{},
+		"valid": true, "status": "available", "asof": eq.Timestamp,
+		"is_stopped": stopped == "1", "stop_reason": reason,
+		"peak_equity": peak, "current_equity": eq.Equity,
+		"drawdown_pct": round2(dd), "max_drawdown_pct": 10.0,
+		"consecutive_losses": losses, "max_consecutive_losses": 6,
+		"daily_loss_pct": round2(daily), "max_daily_loss_pct": 5.0,
+		"recent_cb_events": []interface{}{},
 	})
 }
 
@@ -403,11 +434,11 @@ func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) 
 func (h *APIHandler) HandleSystemStatus(w http.ResponseWriter, r *http.Request) {
 	status := CollectSystemStatus()
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"cpu":         status.CPUPercent,
-		"mem":         status.MemPercent,
-		"disk_pct":    status.DiskPercent,
-		"us_market":   status.USMarket,
-		"services":    status.Services,
+		"cpu":       status.CPUPercent,
+		"mem":       status.MemPercent,
+		"disk_pct":  status.DiskPercent,
+		"us_market": status.USMarket,
+		"services":  status.Services,
 	})
 }
 
@@ -430,34 +461,33 @@ func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interface{} {
-	baseCapital := 1000.0
-	currEquity := 1000.0
+	unavailable := func(reason string) map[string]interface{} {
+		return map[string]interface{}{"valid": false, "status": "unavailable", "error": reason,
+			"equity": nil, "position_count": nil, "base_capital": nil}
+	}
+	if database == nil {
+		return unavailable("database unavailable")
+	}
+	eq, err := database.GetLatestEquity()
+	if err != nil || eq == nil {
+		return unavailable("latest equity unavailable")
+	}
+	ts, err := time.Parse("2006-01-02 15:04:05", eq.Timestamp)
+	if err != nil || time.Since(ts) > 90*time.Second || time.Until(ts) > 5*time.Second ||
+		math.IsNaN(eq.Equity) || math.IsInf(eq.Equity, 0) || eq.Equity < 0 {
+		return unavailable("latest equity stale or invalid")
+	}
+	if err := validateSnapshot(database); err != nil {
+		return unavailable(err.Error())
+	}
+	positions, err := database.GetLatestPositions()
+	if err != nil {
+		return unavailable(err.Error())
+	}
+	baseCapital, currEquity := eq.Capital, eq.Equity
 	details := make(map[string]map[string]interface{})
 	var posViews []map[string]interface{}
 	prices := make(map[string]map[string]interface{})
-
-	if database == nil {
-		return map[string]interface{}{
-			"position_count": 0,
-			"base_capital":   baseCapital,
-			"total_pnl":      0.0,
-			"total_value":    0.0,
-			"equity":         currEquity,
-			"details":        details,
-			"positions":      posViews,
-			"prices":         prices,
-		}
-	}
-
-	if eq, _ := database.GetLatestEquity(); eq != nil {
-		currEquity = eq.Equity
-		currCapital := eq.Capital
-		if currCapital > 0 {
-			baseCapital = currCapital
-		}
-	}
-
-	positions, _ := database.GetLatestPositions()
 	totalVal := 0.0
 	totalPnL := 0.0
 	posCount := 0
@@ -549,6 +579,7 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 	}
 
 	return map[string]interface{}{
+		"valid":          true,
 		"position_count": posCount,
 		"base_capital":   baseCapital,
 		"total_pnl":      round2(totalPnL),
@@ -563,24 +594,32 @@ func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interfac
 func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Request) {
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 	defer database.Close()
 
 	pmData := h.getPositionMonitorData(database)
+	if pmData["valid"] != true {
+		writeJSON(w, http.StatusServiceUnavailable, pmData)
+		return
+	}
 	writeJSON(w, http.StatusOK, pmData)
 }
 
 func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {
 	database, err := h.openDB()
 	if err != nil {
-		writeJSON(w, http.StatusOK, map[string]interface{}{})
+		writeJSON(w, http.StatusServiceUnavailable, map[string]interface{}{"valid": false, "error": "ledger unavailable"})
 		return
 	}
 	defer database.Close()
 
 	pmData := h.getPositionMonitorData(database)
+	if pmData["valid"] != true {
+		writeJSON(w, http.StatusServiceUnavailable, pmData)
+		return
+	}
 
 	sigRows, _ := database.RawConn().Query(`
 		SELECT ts, symbol, direction, strength, status, reason, entry_price, stop_loss_price
@@ -1031,4 +1070,3 @@ func (h *APIHandler) HandleFactors(w http.ResponseWriter, r *http.Request) {
 	factors := h.getFactorsData(database)
 	writeJSON(w, http.StatusOK, factors)
 }
-

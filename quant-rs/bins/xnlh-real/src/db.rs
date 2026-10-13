@@ -288,8 +288,18 @@ pub struct PositionSnapshot {
 }
 
 pub fn insert_position_snapshots(conn: &Connection, snapshots: &[PositionSnapshot]) -> Result<()> {
+    let Some(first) = snapshots.first() else {
+        return Ok(());
+    };
+    anyhow::ensure!(
+        snapshots.iter().all(|s| s.ts == first.ts),
+        "snapshot batch must have one UTC timestamp"
+    );
+    let tx = conn.unchecked_transaction()?;
+    // Consumers read MAX(ts). A later batch in the same second replaces the whole batch.
+    tx.execute("DELETE FROM position_snapshots WHERE ts = ?", [&first.ts])?;
     for s in snapshots {
-        conn.execute(
+        tx.execute(
             "INSERT INTO position_snapshots (ts, symbol, size, entry_price, mark_price, notional, notional_pct, equity)
              VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
             params![
@@ -304,6 +314,7 @@ pub fn insert_position_snapshots(conn: &Connection, snapshots: &[PositionSnapsho
             ],
         )?;
     }
+    tx.commit()?;
     Ok(())
 }
 

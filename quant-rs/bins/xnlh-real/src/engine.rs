@@ -116,7 +116,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
 
         // 3. 设置 2.0x 杠杆
-        for sym in &active_pool {
+        for sym in active_pool.iter().filter(|_| !cfg.dry_run) {
             let symbol = Symbol::new(sym);
             // 股票 perp (xyz DEX) 只支持 isolated — cross 失败属预期, 不应刷 Warning
             // (否则每轮 8 条噪音会淹没真正的异常)。都失败才是真问题。
@@ -686,6 +686,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         mids: &HashMap<String, Price>,
         now: DateTime<Utc>,
     ) -> Result<()> {
+        self.update_cached_positions(positions, true);
         for pos in positions {
             let sym = pos.symbol.as_str();
             let cur_px = match mids.get(sym) {
@@ -916,6 +917,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                             self.sl_repair_required.remove(sym);
                                             let _ = db::clear_position_keys(&self.conn, sym);
                                             self.cancel_exchange_sl(sym).await;
+                                            if let Err(e) =
+                                                self.publish_cached_position_snapshot(now, mids)
+                                            {
+                                                ts_eprintln!("[Exit] [T-DB-01] confirmed close snapshot failed: {}", e);
+                                            }
                                         }
                                     }
                                     Err(fetch_err) => {
@@ -1056,24 +1062,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 // 同时撤销交易所侧 SL 触发单 (残存触发单会威胁未来重新建仓的同一标的)
                 if !is_partial {
                     let _ = db::clear_position_keys(&self.conn, sym);
-                    // 平仓瞬间补一条空仓快照: 常规快照受 record_equity 30 秒节流,
-                    // 不补的话面板/日报要等最多 30 秒才从"有仓"变"空仓"
-                    let _ = db::insert_position_snapshots(
-                        &self.conn,
-                        &[db::PositionSnapshot {
-                            ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                            symbol: "__FLAT__".to_string(),
-                            size: 0.0,
-                            entry_price: 0.0,
-                            mark_price: 0.0,
-                            notional: 0.0,
-                            notional_pct: 0.0,
-                            equity: get_shadow_float(&self.conn, "capital").unwrap_or(0.0),
-                        }],
-                    );
                     self.cancel_exchange_sl(sym).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                } else if let Some(cached) = self
+                    .cached_positions
+                    .iter_mut()
+                    .find(|p| p.symbol.as_str() == sym)
+                {
+                    cached.size = pos.size.signum() * (req_qty - filled_qty).max(0.0);
+                }
+                if let Err(e) = self.publish_cached_position_snapshot(now, mids) {
+                    ts_eprintln!(
+                        "[Exit] [T-DB-01] residual snapshot persistence failed: {}",
+                        e
+                    );
                 }
                 // 部分成交 (E02): 交易所触发单保留 — reduce_only 语义触发时自动按剩余仓位裁剪
 
@@ -1098,6 +1101,59 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         }
         Ok(())
+    }
+
+    /// A close is a per-symbol event; publish a complete residual account batch.
+    fn publish_cached_position_snapshot(
+        &self,
+        now: DateTime<Utc>,
+        mids: &HashMap<String, Price>,
+    ) -> Result<()> {
+        let equity = get_shadow_float(&self.conn, "capital").unwrap_or(0.0);
+        let ts = now.format("%Y-%m-%d %H:%M:%S").to_string();
+        let mut snapshots: Vec<_> = self
+            .cached_positions
+            .iter()
+            .filter(|p| p.size.abs() > 1e-8)
+            .map(|p| {
+                let entry = p.entry_price.map(|x| x.as_f64()).unwrap_or(0.0);
+                let mark = mids
+                    .get(p.symbol.as_str())
+                    .map(|x| x.as_f64())
+                    .unwrap_or(entry);
+                let notional = p.size.abs() * mark;
+                db::PositionSnapshot {
+                    ts: ts.clone(),
+                    symbol: p.symbol.as_str().to_string(),
+                    size: p.size,
+                    entry_price: entry,
+                    mark_price: mark,
+                    notional,
+                    notional_pct: if equity > 0.0 {
+                        notional / equity * 100.0
+                    } else {
+                        0.0
+                    },
+                    equity,
+                }
+            })
+            .collect();
+        if snapshots.is_empty() {
+            if self.broker.positions_degraded() {
+                return Ok(());
+            }
+            snapshots.push(db::PositionSnapshot {
+                ts,
+                symbol: "__FLAT__".into(),
+                size: 0.0,
+                entry_price: 0.0,
+                mark_price: 0.0,
+                notional: 0.0,
+                notional_pct: 0.0,
+                equity,
+            });
+        }
+        db::insert_position_snapshots(&self.conn, &snapshots)
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1940,6 +1996,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
     /// 按 hex cloid 撤单 (AlreadyGone = 已成交/已撤, 视为成功)
     async fn cancel_sl_cloid_hex(&self, sym: &str, hex: &str) -> Result<()> {
+        if self.dry_run {
+            return Ok(());
+        }
         let Some(cloid) = parse_cloid_hex(hex) else {
             anyhow::bail!("unparseable cloid hex: {}", hex);
         };

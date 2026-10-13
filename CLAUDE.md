@@ -35,6 +35,8 @@ XNLH 多资产量化交易系统。三线架构：Rust 生产撮合、Python 离
 | `hyperliquid_1h.db` | `ohlcv_1h` | **Python `run_daily.py`** | 选股打分, 离线回测与研究 | 历史 1H K 线库 |
 | `universe.db` | `symbols`, `asset_scores`, `rolling_eval` | **Python `run_daily.py`** (独占) | 看板, 选股对账 | 选股引擎内部状态与打分 |
 
+- **环境实体区别（F04，2026-10-13 核对）**：上述表描述生产逻辑职责。生产13:02副本清单记录四个不同实体；本地 data/hyperliquid_1h.db -> alpha_os.db 是同一物理行情库的两个入口，不能按独立写权限域或两份备份描述。以 Path.resolve() 与设备/inode识别实体，备份按实体去重并保留逻辑名映射；只读方两条入口均须只读打开。当前保留别名，拔链/分库/路径重写仍按AGENTS先审批计划。本地镜像不代表当前生产新鲜度。
+
 - 看板进程 (`quant/dashboard/app.py`) 全局只读 (`mode=ro`)，禁止任何写操作。
 - `quant/trading/` 虽禁作实盘主进程，但仍为选股在役依赖（`run_daily` 经 `trading.state` 写 `shadow_state`，12 个文件在 import 闭包中随部署上云）。
 - **资金安全底线**：Master 钱包冷存资金所有权，云端仅持有无提现权限的 Agent Wallet 代理私钥。

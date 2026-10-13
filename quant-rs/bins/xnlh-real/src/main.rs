@@ -68,6 +68,22 @@ async fn main() -> anyhow::Result<()> {
         ts_println!("[Mode] REAL LIVE PRODUCTION MODE");
     }
 
+    let _dry_run_directory = if app_cfg.dry_run {
+        // @contract-exempt:C-08 dry-run-only temporary directory uniqueness; never an order/position id
+        let path = std::env::temp_dir().join(format!(
+            "xnlh-dry-run-{}-{}",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap_or_default()
+        ));
+        std::fs::create_dir(&path)?;
+        app_cfg.data_dir = path.clone();
+        app_cfg.alpha_db_path = path.join("alpha_os.db");
+        app_cfg.allow_default_pool = true;
+        Some(DryRunDirectory(path))
+    } else {
+        None
+    };
+
     let lock_path = app_cfg.data_dir.join("real_engine.lock");
     let _lock = match ProcessLock::acquire(&lock_path) {
         Ok(l) => {
@@ -96,35 +112,31 @@ async fn main() -> anyhow::Result<()> {
     };
     let pool = SqliteUniversePool;
 
-    ts_println!("[HL] Initializing Hyperliquid Client from environment...");
-    match HlClient::from_env().await {
-        Ok(hl) => {
-            ts_println!(
-                "[Engine] Assembling engine with Factor: {}, Broker: Hyperliquid",
-                factor.name()
-            );
-            let engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
-            run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
-        }
-        Err(e) => {
-            if app_cfg.dry_run {
-                ts_println!("[HL] Notice: Credentials not found ({}), running with NullBroker in DRY-RUN mode.", e);
-                ts_println!(
-                    "[Engine] Assembling engine with Factor: {}, Broker: NullBroker",
-                    factor.name()
-                );
-                let engine =
-                    RealTradingEngine::new(Arc::new(NullBroker), factor, pool, conn, &app_cfg)
-                        .await?;
-                run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
-            } else {
-                ts_eprintln!("[HL] Fatal: Failed to initialize Hyperliquid client: {}", e);
-                std::process::exit(1);
-            }
-        }
+    if app_cfg.dry_run {
+        // Offline means no credential lookup, HTTP/WS client, or exchange mutations.
+        let engine =
+            RealTradingEngine::new(Arc::new(NullBroker), factor, pool, conn, &app_cfg).await?;
+        run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
+    } else {
+        let hl = HlClient::from_env().await?;
+        let engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
+        run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
     }
 
     Ok(())
+}
+
+struct DryRunDirectory(std::path::PathBuf);
+impl Drop for DryRunDirectory {
+    fn drop(&mut self) {
+        if let Err(e) = std::fs::remove_dir_all(&self.0) {
+            ts_eprintln!(
+                "[Mode] dry-run directory cleanup failed ({}): {}",
+                self.0.display(),
+                e
+            );
+        }
+    }
 }
 
 async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(

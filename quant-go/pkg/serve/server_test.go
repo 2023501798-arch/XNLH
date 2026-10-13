@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 	"xnlh/ops/pkg/config"
@@ -39,12 +40,16 @@ func createTestDB(t *testing.T) (string, string, string) {
 		t.Fatalf("建表失败: %v", err)
 	}
 
-	_, _ = conn.Exec("INSERT INTO equity VALUES ('2026-09-23 12:00:00', 800.0, 790.0, 1)")
+	_, _ = conn.Exec("INSERT INTO equity VALUES (?, 800.0, 790.0, 1)", time.Now().UTC().Format("2006-01-02 15:04:05"))
 	_, _ = conn.Exec("INSERT INTO trades VALUES ('2026-09-23 12:00:00', 'T1', 'ARM', 'LONG', 120.0, 125.0, '2026-09-23 11:00:00', '2026-09-23 12:00:00', 'take_profit', 5.0, 0.04, 0.1)")
-	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, '2026-09-23 12:00:00')")
+	_, _ = conn.Exec("INSERT INTO position_snapshots VALUES ('NBIS', 5.0, 100.0, 105.0, ?)", time.Now().UTC().Format("2006-01-02 15:04:05"))
 	_, _ = conn.Exec("INSERT INTO signals VALUES ('2026-09-23 12:00:00', 'BTC', 'LONG', 1.0, 'ACTIVE', 'breakout', 60000.0, 58000.0, 'dual_mode_1h', 0.8, 0.9)")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('kill_switch_stopped', '0')")
 	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('peak_equity', '810.0')")
+
+	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('consecutive_losses', '0')")
+	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('day_start_equity', '810')")
+	_, _ = conn.Exec("INSERT INTO shadow_state VALUES ('daily_anchor_day', ?)", time.Now().UTC().Format("2006-01-02"))
 
 	// alpha_os.db
 	alphaConn, err := sql.Open("sqlite", alphaPath)
@@ -382,4 +387,56 @@ func TestServe_DynamicPoolAndSymbolCandidates(t *testing.T) {
 	}
 }
 
-
+func TestRiskUnavailableNeverFabricatesNormalCapital(t *testing.T) {
+	for _, kind := range []string{"missing", "corrupt", "schema", "stale", "invalid", "zero"} {
+		t.Run(kind, func(t *testing.T) {
+			path, _, _ := createTestDB(t)
+			switch kind {
+			case "missing":
+				path = filepath.Join(t.TempDir(), "missing.db")
+			case "corrupt":
+				if err := os.WriteFile(path, []byte("not sqlite"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			default:
+				conn, err := sql.Open("sqlite", path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				switch kind {
+				case "schema":
+					_, err = conn.Exec("DROP TABLE shadow_state")
+				case "stale":
+					_, err = conn.Exec("UPDATE equity SET ts='2026-01-01 00:00:00'")
+				case "invalid":
+					_, err = conn.Exec("UPDATE shadow_state SET value='oops' WHERE key='consecutive_losses'")
+				case "zero":
+					_, err = conn.Exec("UPDATE equity SET equity=0")
+				}
+				_ = conn.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			recorder := httptest.NewRecorder()
+			h := NewAPIHandler(&config.Config{TradingDBPath: path})
+			h.HandleRiskStatus(recorder, httptest.NewRequest("GET", "/api/risk_status", nil))
+			var result map[string]interface{}
+			if err := json.Unmarshal(recorder.Body.Bytes(), &result); err != nil {
+				t.Fatal(err)
+			}
+			if kind == "zero" {
+				if recorder.Code != 200 || result["current_equity"] != float64(0) || result["valid"] != true {
+					t.Fatalf("%s", recorder.Body.String())
+				}
+			} else if recorder.Code != 503 || result["valid"] != false || result["is_stopped"] != nil || result["current_equity"] != nil {
+				t.Fatalf("unavailable shown as normal: %d %s", recorder.Code, recorder.Body.String())
+			}
+			if kind == "missing" {
+				if _, err := os.Stat(path); !os.IsNotExist(err) {
+					t.Fatal("read created database")
+				}
+			}
+		})
+	}
+}

@@ -219,6 +219,16 @@ def step4_rotate(force=False):
     conn.execute("CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT)")
     row = conn.execute("SELECT v FROM kv WHERE k='last_rotation_date'").fetchone()
     conn.commit()
+    pending = conn.execute("SELECT v FROM kv WHERE k='rotation_bridge_pending'").fetchone()
+    if pending:
+        import json
+        decision = json.loads(pending[0])
+        current = sorted(s['symbol'] for s in get_all_symbols() if s.get('state') == 'PRODUCTION')
+        conn.close()
+        if current != decision['pool']:
+            raise RuntimeError('Pending rotation pool changed; refusing to bridge a different decision')
+        print('  [rotate] Pending bridge: retry the frozen pool without rotating again')
+        return True
 
     due = True
     if row and not force:
@@ -263,9 +273,11 @@ def step4_rotate(force=False):
 
     converged = (target is not None and prod_after == target)
     if converged:
-        conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (today,))
+        import json
+        decision = json.dumps({'date': today, 'pool': sorted(prod_after)})
+        conn.execute("INSERT OR REPLACE INTO kv VALUES ('rotation_bridge_pending', ?)", (decision,))
         conn.commit()
-        print(f"  轮换已收敛到 v2 目标池, 盖章 {today}")
+        print(f"  轮换已收敛到 v2 目标池，等待桥接提交 {today}")
     else:
         try:
             from trading.alert import TelegramAlert
@@ -277,14 +289,32 @@ def step4_rotate(force=False):
             pass
         print("  [rotate] 未收敛 — 不盖章 (防静默冻结), 已推 Telegram; 下次自动尝试=下周二")
     conn.close()
+    if not converged:
+        raise RuntimeError('Rotation did not converge; no completion stamp written')
     return True
+
+
+def _finish_rotation_bridge():
+    """Stamp only after the frozen registry pool has been committed to the trading pool."""
+    import json
+    from .config import _DB_PATH
+    with sqlite3.connect(_DB_PATH) as conn:
+        pending = conn.execute("SELECT v FROM kv WHERE k='rotation_bridge_pending'").fetchone()
+        if not pending:
+            raise RuntimeError('Bridge succeeded but pending rotation decision is missing')
+        decision = json.loads(pending[0])
+        current = sorted(s['symbol'] for s in get_all_symbols() if s.get('state') == 'PRODUCTION')
+        if current != decision['pool']:
+            raise RuntimeError('Registry pool changed during bridge; refusing completion stamp')
+        conn.execute("INSERT OR REPLACE INTO kv VALUES ('last_rotation_date', ?)", (decision['date'],))
+        conn.execute("DELETE FROM kv WHERE k='rotation_bridge_pending'")
 
 
 def step45_bridge():
     """选股池 → 交易模块 桥接 (2026-08-22 验收立项; 2026-08-23 审计修复)
 
     把当前 PRODUCTION 池同步进交易配置 (等权分配, 精度三级回退解析)。
-    返回 True/False 仅作语义标记 (桥接失败已推 Telegram; 引擎维持旧池运行,
+    返回 True/False 由主流程检查并决定是否提交轮换日期 (桥接失败已推 Telegram; 引擎维持旧池运行,
     由整点热切换机制在写入成功后自动装载, 不依赖任何重启握手)。
 
     2026-08-23 审计修复:
@@ -336,7 +366,7 @@ def step45_bridge():
         print("  引擎将在下个整点周期自动热装载新池 (无需重启)")
         return True
     except Exception as e:
-        print(f"  [PoolBridge] FAILED (非阻断): {type(e).__name__}: {e}")
+        print(f"  [PoolBridge] FAILED: {type(e).__name__}: {e}")
         _alert_bridge_fail(f'{type(e).__name__}: {str(e)[:150]}')
         return False
 
@@ -538,7 +568,12 @@ def main():
 
     due_rotate = step4_rotate(force=force_rotate)
     if due_rotate:
-        step45_bridge()
+        if not step45_bridge():
+            print("  [FATAL] Rotation bridge failed; decision remains pending for retry")
+            if lock_file is not None:
+                lock_file.close()
+            sys.exit(1)
+        _finish_rotation_bridge()
     else:
         print("\n  [Bridge] 非轮换周 (due=False) — 跳过 pool_bridge, 生产池维持物理冻结")
     step46_breadth_gate()
@@ -547,6 +582,8 @@ def main():
     print("\n" + "=" * 70)
     print("  Done!")
     print("=" * 70)
+    if lock_file is not None:
+        lock_file.close()
 
 
 if __name__ == '__main__':

@@ -816,3 +816,110 @@ async fn test_taud01_partial_views_merge_and_complete_views_replace() {
     drop(engine);
     let _ = std::fs::remove_file(path);
 }
+
+#[tokio::test]
+async fn test_taud03_one_exit_publishes_survivors_and_same_second_final_flat() {
+    let path = taud01_db();
+    let broker = PositionOrderSpyBroker { placed: Arc::new(std::sync::Mutex::new(Vec::new())) };
+    let mut engine = RealTradingEngine::new(Arc::new(broker),
+        signal_builder::BreakoutFactor { hold_hours: MAX_HOLD_HOURS, wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD, enable_sweep: ENABLE_SWEEP },
+        crate::pool::SqliteUniversePool, db::open_db(&path).unwrap(), &taud01_cfg()).await.unwrap();
+    engine.breaker.trip(&engine.conn, "audit manual stop".into(), Utc::now());
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let positions = vec![taud01_pos("XYZ-ARM", 1.0), taud01_pos("XYZ-NBIS", 1.0)];
+    for p in &positions {
+        set_shadow_float(&engine.conn, &k_entry_px(p.symbol.as_str()), 100.0).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_pct(p.symbol.as_str()), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(p.symbol.as_str()), 100.0).unwrap();
+        set_shadow_str(&engine.conn, &k_entry_time(p.symbol.as_str()), &now.to_rfc3339()).unwrap();
+    }
+    let mut mids = HashMap::from([
+        ("XYZ-ARM".to_string(), Price::new(96.0).unwrap()),
+        ("XYZ-NBIS".to_string(), Price::new(100.0).unwrap()),
+    ]);
+    engine.evaluate_exits(&positions, &mids, now).await.unwrap();
+    let rows: Vec<(String,f64)> = engine.conn.prepare("SELECT symbol,size FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)")
+        .unwrap().query_map([],|r| Ok((r.get(0)?,r.get(1)?))).unwrap().map(|r|r.unwrap()).collect();
+    assert_eq!(rows, vec![("XYZ-NBIS".into(),1.0)]);
+    let survivors = engine.cached_positions.clone();
+    mids.insert("XYZ-NBIS".into(), Price::new(96.0).unwrap());
+    engine.evaluate_exits(&survivors, &mids, now).await.unwrap();
+    let rows: Vec<String> = engine.conn.prepare("SELECT symbol FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)")
+        .unwrap().query_map([],|r|r.get(0)).unwrap().map(|r|r.unwrap()).collect();
+    assert_eq!(rows, vec!["__FLAT__"]);
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_taud03_partial_close_keeps_remaining_size_in_full_batch() {
+    let path = taud01_db();
+    let broker = PositionOrderSpyBroker { placed: Arc::new(std::sync::Mutex::new(Vec::new())) };
+    let mut engine = RealTradingEngine::new(Arc::new(broker),
+        signal_builder::BreakoutFactor { hold_hours: MAX_HOLD_HOURS, wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD, enable_sweep: ENABLE_SWEEP },
+        crate::pool::SqliteUniversePool, db::open_db(&path).unwrap(), &taud01_cfg()).await.unwrap();
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let positions = vec![taud01_pos("XYZ-ARM",2.0), taud01_pos("XYZ-NBIS",1.0)];
+    for p in &positions {
+        set_shadow_float(&engine.conn, &k_entry_px(p.symbol.as_str()), 100.0).unwrap();
+        set_shadow_float(&engine.conn, &k_sl_pct(p.symbol.as_str()), 0.03).unwrap();
+        set_shadow_float(&engine.conn, &k_peak(p.symbol.as_str()), 100.0).unwrap();
+        set_shadow_str(&engine.conn, &k_entry_time(p.symbol.as_str()), &now.to_rfc3339()).unwrap();
+    }
+    let mids = HashMap::from([("XYZ-ARM".into(),Price::new(96.0).unwrap()), ("XYZ-NBIS".into(),Price::new(100.0).unwrap())]);
+    engine.evaluate_exits(&positions,&mids,now).await.unwrap();
+    assert_eq!(engine.cached_positions.len(),2);
+    let size: f64 = engine.conn.query_row("SELECT size FROM position_snapshots WHERE symbol='XYZ-ARM'",[],|r|r.get(0)).unwrap();
+    assert_eq!(size,1.0);
+    assert!(get_shadow_str(&engine.conn,&k_entry_time("XYZ-ARM")).is_some());
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+struct LeverageSpyBroker(Arc<std::sync::Mutex<u32>>);
+impl hl_client::Broker for LeverageSpyBroker {
+    fn positions_degraded(&self) -> bool { false }
+    async fn get_positions(&self) -> Result<Vec<HlPosition>> { hl_client::NullBroker.get_positions().await }
+    async fn get_equity(&self) -> Result<HlEquity> { hl_client::NullBroker.get_equity().await }
+    async fn get_all_mids(&self) -> Result<HashMap<String,Price>> { hl_client::NullBroker.get_all_mids().await }
+    async fn get_candles(&self,s:&Symbol,i:&str,a:i64,b:i64)->Result<Vec<Bar>> { hl_client::NullBroker.get_candles(s,i,a,b).await }
+    async fn get_asset_metas(&self)->Result<HashMap<String,AssetMeta>> { hl_client::NullBroker.get_asset_metas().await }
+    async fn place_order(&self,i:OrderIntent)->Result<OrderExecutionResult> { *self.0.lock().unwrap()+=1; hl_client::NullBroker.place_order(i).await }
+    async fn cancel_by_cloid(&self,s:&Symbol,c:ClientOrderId)->Result<CancelOutcome> { *self.0.lock().unwrap()+=1; hl_client::NullBroker.cancel_by_cloid(s,c).await }
+    async fn cancel_by_oid(&self,s:&Symbol,o:u64)->Result<CancelOutcome> { *self.0.lock().unwrap()+=1; hl_client::NullBroker.cancel_by_oid(s,o).await }
+    async fn get_open_orders(&self)->Result<Vec<HlOpenOrder>> { hl_client::NullBroker.get_open_orders().await }
+    async fn update_leverage(&self,s:&Symbol,l:u32,c:bool)->Result<()> { *self.0.lock().unwrap()+=1; hl_client::NullBroker.update_leverage(s,l,c).await }
+}
+
+#[tokio::test]
+async fn test_taud03_dry_run_constructor_never_writes_exchange() {
+    let path=taud01_db();
+    let writes=Arc::new(std::sync::Mutex::new(0));
+    let mut cfg=taud01_cfg();
+    cfg.dry_run=true;
+    let engine=RealTradingEngine::new(Arc::new(LeverageSpyBroker(writes.clone())),
+        signal_builder::BreakoutFactor { hold_hours: MAX_HOLD_HOURS, wick_threshold: WICK_THRESHOLD,
+            body_threshold: BODY_THRESHOLD, enable_sweep: ENABLE_SWEEP },
+        crate::pool::SqliteUniversePool, db::open_db(&path).unwrap(), &cfg).await.unwrap();
+    assert_eq!(*writes.lock().unwrap(),0);
+    drop(engine);
+    let _=std::fs::remove_file(path);
+}
+
+#[test]
+fn test_taud03_snapshot_batch_failure_rolls_back_same_second_replacement() {
+    let path=taud01_db();
+    let conn=db::open_db(&path).unwrap();
+    let snapshot=db::PositionSnapshot { ts:"2026-10-13 12:00:00".into(),symbol:"ARM".into(),
+        size:1.0,entry_price:100.0,mark_price:100.0,notional:100.0,notional_pct:10.0,equity:1000.0 };
+    db::insert_position_snapshots(&conn,std::slice::from_ref(&snapshot)).unwrap();
+    conn.execute_batch("CREATE TRIGGER reject_bad_snapshot BEFORE INSERT ON position_snapshots WHEN NEW.symbol='FAIL' BEGIN SELECT RAISE(ABORT,'injected failure'); END;").unwrap();
+    let mut bad=snapshot.clone();
+    bad.symbol="FAIL".into();
+    assert!(db::insert_position_snapshots(&conn,&[snapshot,bad]).is_err());
+    let (symbol,count):(String,u32)=conn.query_row("SELECT symbol,COUNT(*) FROM position_snapshots",[],|r|Ok((r.get(0)?,r.get(1)?))).unwrap();
+    assert_eq!((symbol,count),("ARM".into(),1));
+    drop(conn); let _=std::fs::remove_file(path);
+}

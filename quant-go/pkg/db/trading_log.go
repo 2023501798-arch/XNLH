@@ -57,6 +57,10 @@ func OpenReadOnly(dbPath string) (*DB, error) {
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 失败 (%s): %w", dbPath, err)
 	}
+	if err := conn.Ping(); err != nil {
+		_ = conn.Close()
+		return nil, fmt.Errorf("open read-only SQLite (%s): %w", dbPath, err)
+	}
 	conn.SetMaxOpenConns(5)
 	conn.SetMaxIdleConns(2)
 	return &DB{conn: conn, path: dbPath}, nil
@@ -132,9 +136,9 @@ func (d *DB) GetLatestPositions() ([]PositionSnapshot, error) {
 func (d *DB) GetLatestEquity() (*EquityRecord, error) {
 	row := d.conn.QueryRow("SELECT ts, equity, capital, positions FROM equity ORDER BY ts DESC LIMIT 1")
 	var (
-		tsStr string
+		tsStr   string
 		eq, cap float64
-		pos    int
+		pos     int
 	)
 	if err := row.Scan(&tsStr, &eq, &cap, &pos); err != nil {
 		if err == sql.ErrNoRows {
