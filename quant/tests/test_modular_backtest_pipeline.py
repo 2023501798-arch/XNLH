@@ -8,7 +8,12 @@
   4. 实验持久化台账 (ExperimentStore) 完整落库与比对。
 """
 import os
+from contextlib import closing
+from copy import deepcopy
+from pathlib import Path
+import sqlite3
 import tempfile
+from types import SimpleNamespace
 import pytest
 import numpy as np
 
@@ -22,9 +27,57 @@ from quant.backtest.pipeline import (
     BreakoutSignalOperator,
     PlanCExitOperator,
 )
+from quant.backtest.pipeline.base import BacktestContext
+from quant.backtest.pipeline.provenance import fingerprint
 
 
-def test_pipeline_baseline_parity():
+@pytest.fixture(scope='module')
+def baseline_inputs(tmp_path_factory):
+    """Private snapshots prevent other tests or local tools from changing an input mid-run."""
+    source = BacktestContext()
+    directory = tmp_path_factory.mktemp('pipeline-baseline')
+    paths = {}
+    copied = {}
+    for role, original in [('ohlcv', source.db_path_ohlcv), ('alpha', source.db_path_alpha),
+                           ('universe', source.db_path_universe)]:
+        original = Path(original).resolve(strict=True)
+        if original not in copied:
+            target = directory / f'{role}.db'
+            with closing(sqlite3.connect(original.as_uri() + '?mode=ro', uri=True)) as reader:
+                with closing(sqlite3.connect(target)) as writer:
+                    reader.backup(writer)
+            copied[original] = str(target)
+        paths[f'db_path_{role}'] = copied[original]
+    return paths
+
+
+def baseline_input_fingerprint(result):
+    """Sign evaluated rows and consumed bars; SQLite page layout is not strategy input."""
+    return fingerprint({
+        'evaluation': result.data_manifest['evaluation'],
+        'ohlcv': {symbol: {key: entry[key] for key in ('rows', 'columns', 'sha256')}
+                  for symbol, entry in result.data_manifest['ohlcv'].items()},
+    })
+
+
+def test_baseline_signature_tracks_inputs_not_sqlite_layout():
+    manifest = {'evaluation': {'rows': 2, 'columns': ['symbol', 'eval_date'], 'sha256': 'eval'},
+                'ohlcv': {'XYZ-ARM': {'rows': 200, 'columns': ['close'], 'sha256': 'bars', 'source': '/old.db'}},
+                'sources': {'alpha': {'sha256': 'old-sqlite-layout'}}}
+    result = SimpleNamespace(data_manifest=manifest)
+    original = baseline_input_fingerprint(result)
+    changed = deepcopy(manifest)
+    changed['sources']['alpha']['sha256'] = 'vacuumed-sqlite-layout'
+    changed['ohlcv']['XYZ-ARM']['source'] = '/private-copy.db'
+    assert baseline_input_fingerprint(SimpleNamespace(data_manifest=changed)) == original
+    changed['ohlcv']['XYZ-ARM']['sha256'] = 'different-bars'
+    assert baseline_input_fingerprint(SimpleNamespace(data_manifest=changed)) != original
+    changed = deepcopy(manifest)
+    changed['evaluation']['sha256'] = 'different-evaluations'
+    assert baseline_input_fingerprint(SimpleNamespace(data_manifest=changed)) != original
+
+
+def test_pipeline_baseline_parity(baseline_inputs):
     """T-BT-01 当前快照的保守因果回放；正式历史基线不在此重新定档。"""
     engine = PipelineBacktestEngine(
         universe=MomentumV2UniverseOperator(min_evals=2),
@@ -35,12 +88,11 @@ def test_pipeline_baseline_parity():
         pool_size=5,
         forward_days=14,
         rotation_days=14,
+        **baseline_inputs,
     )
     res = engine.run()
 
     # 1. 验证总账核心指标
-    assert res.data_manifest['sources']['alpha']['sha256'] == '439a49b6321c80db8941c794b66cba00e0146dc0c840fd797c511b056e3f37c5'
-    assert res.data_manifest['sources']['universe']['sha256'] == '647a2185233dbd36694c80d2047e142ff4c6687764d3a00b2584f31f05d0a168'
     assert res.total_trades == 96
     assert round(res.total_ret_pct, 2) == 26.95
     assert round(res.final_equity, 2) == 634.75
@@ -55,9 +107,13 @@ def test_pipeline_baseline_parity():
     assert len(active_periods) == 5, f"预期 5 个活跃放行期, 实际: {len(active_periods)}"
     assert len(intercepted_periods) == 2
     assert len([p for p in res.periods if p.gate_decision.reason == 'GATE_NO_DATA']) == 0
+    # Register a logical input identity only after all unchanged result guards pass.
+    assert baseline_input_fingerprint(res) == '02940db659549ad1b56ede812bcae2dd552594c2cb529d2d1ecb785cb35e9fcc', (
+        '固定回归快照的实际输入已变化；恢复指定离线快照，不调整收益断言适配新数据。'
+    )
 
 
-def test_pipeline_ablation_passthrough_gate():
+def test_pipeline_ablation_passthrough_gate(baseline_inputs):
     """同一快照的新口径全通消融：135 笔、+22.03%。"""
     engine = PipelineBacktestEngine(
         universe=MomentumV2UniverseOperator(min_evals=2),
@@ -68,6 +124,7 @@ def test_pipeline_ablation_passthrough_gate():
         pool_size=5,
         forward_days=14,
         rotation_days=14,
+        **baseline_inputs,
     )
     res = engine.run()
 
@@ -77,7 +134,7 @@ def test_pipeline_ablation_passthrough_gate():
     assert round(res.win_rate_pct, 1) == 53.3
 
 
-def test_pipeline_pluggable_random_universe():
+def test_pipeline_pluggable_random_universe(baseline_inputs):
     """【乐高式插拔测试】随机选股对照组可顺畅运行产出结果"""
     engine = PipelineBacktestEngine(
         universe=RandomUniverseOperator(seed=42),
@@ -88,6 +145,7 @@ def test_pipeline_pluggable_random_universe():
         pool_size=5,
         forward_days=14,
         rotation_days=14,
+        **baseline_inputs,
     )
     res = engine.run()
     assert res.initial_capital == 500.0
@@ -96,7 +154,7 @@ def test_pipeline_pluggable_random_universe():
     assert not res.equity_curve.empty
 
 
-def test_experiment_store_persistence():
+def test_experiment_store_persistence(baseline_inputs):
     """【实验台账入库测试】结果落库、列表查询、详情读取及差分对比"""
     with tempfile.NamedTemporaryFile(suffix='.db', delete=False) as f:
         tmp_db = f.name
@@ -112,6 +170,7 @@ def test_experiment_store_persistence():
             exit=PlanCExitOperator(),
             initial_capital=500.0,
             pool_size=5,
+            **baseline_inputs,
         )
         res = engine.run()
 

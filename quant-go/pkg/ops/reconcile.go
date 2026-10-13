@@ -43,18 +43,25 @@ type ReconcileReport struct {
 	Items      []ReconcileItem `json:"items"`
 }
 
+type accountSummaryReader interface {
+	FetchAccountSummary(context.Context, string) (*hyperliquid.AccountSummary, error)
+}
+
 // RunReconcile 运行纯只读对账审计器 (第十二轮: 绝对不发起任何交易或修复)
 func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) error {
 	if cfg.AccountAddress == "" {
 		return fmt.Errorf("未配置账户地址，无法比对链上事实")
 	}
+	return runReconcile(ctx, cfg, p, hyperliquid.NewClient())
+}
 
+// Tests supply account facts here; the production entry keeps the normal read-only client.
+func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, reader accountSummaryReader) error {
 	start := time.Now()
 	var items []ReconcileItem
 
 	// 1. 抓取链上事实 (零私钥只读)
-	hlClient := hyperliquid.NewClient()
-	onchain, errOnchain := hlClient.FetchAccountSummary(ctx, cfg.AccountAddress)
+	onchain, errOnchain := reader.FetchAccountSummary(ctx, cfg.AccountAddress)
 	if errOnchain != nil {
 		return fmt.Errorf("拉取链上账户事实失败: %w", errOnchain)
 	}
