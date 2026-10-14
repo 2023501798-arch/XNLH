@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-14 04:50:46 UTC（codex：本地尾项收尾完成；旧部署验收文档已合28f405b；三Python补发布待具体批准，历史证据与符号计划分别留明状态）
+> **最后刷新**: 2026-10-14 08:38:13 UTC（codex：三Python补发布已执行且独立验收通过，文档候选待合；运行日志至08:34:11 UTC、账本副本时点单独保留）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -10,13 +10,14 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **证据时点**：生产文件、服务与日志由codex只读核对至2026-10-13 17:55:46 UTC；账本副本截至2026-10-13 17:24:28 UTC。两类证据分别记录，不以历史镜像代替当前数据库。
-- **来源 / SHA**：生产业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085；运行与磁盘xnlh-real均f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad；xnlh-ops为4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；全部13个发布目标与批准清单一致。
-- **服务**：xnlh-real active/MainPID2349429/NRestarts0，启动2026-10-13 17:23:46 UTC；xnlh-dashboard active/MainPID2349434；unit与既有07:15 UTC广度cron保持。
+- **证据时点**：生产文件/服务由codex只读核对至2026-10-14 08:34:34 UTC，运行日志至08:34:11 UTC；账本副本仍截至2026-10-13 17:24:28 UTC。两类证据分别记录，不以历史镜像代替当前数据库。
+- **来源 / SHA**：生产业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085；运行与磁盘xnlh-real均f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad；xnlh-ops为4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；原13个发布目标经上轮验收与批准清单一致；本次另补三份Python（feed_watch.py、trading/db.py、trading/pool_bridge.py），来源28f405b8528d5f470db1329098c606cdeb0f7510，磁盘新SHA均匹配，Rust二进制不变。
+- **服务**：xnlh-real active/MainPID2349429/NRestarts0，启动2026-10-13 17:23:46 UTC；xnlh-dashboard active/MainPID2358253/NRestarts0，启动2026-10-14 07:26:15 UTC；collector active/MainPID1755712/NRestarts0/启动2026-09-22 06:13:47 UTC。本次补发布仅重启dashboard，未改unit或既有广度cron。
 - **资金 / 风控**：17:24:28副本权益/capital785.76031、peak805.651642、连亏0、kill0、day_start_equity785.76031、空仓__FLAT__；20笔历史成交，最新2026-09-28，副本范围无新成交。与codex16:49:14副本逐字段核对一致；omp另报告17:19现场基线。
-- **运行窗口**：启动后心跳2026-10-13 17:23:57 UTC至2026-10-13 17:55:34 UTC，最大间隔34.0s，>90s为0；本次所读日志窗口未见panic/ERROR/SL-Guard Warning，不外推全天或未来。
-- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池2026-10-13 12:17:40 UTC；新引擎实际加载。Gate ON，day10-13/asof11:00 UTC/B21.43%/needs_human=true/resume空，副本前后同值，启动日志确认拦截开仓。自然恢复与首笔成交仍待未来观察，不手动开门。
+- **运行窗口**：本次所读心跳2026-10-14 07:23:04 UTC至08:34:11 UTC，134点，最大间隔34.0s、>90s为0；该日志窗口未见panic/ERROR/SL-Guard Warning，08:00五标的360 bars同步。不替代equity表或全天采集完整性审计。
+- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池2026-10-13 12:17:40 UTC；新引擎实际加载。门禁副本仍为历史day10-13/asof11:00 UTC/B21.43%/needs_human=true/resume空；本次08:00:02 UTC日志为Gate ON/CLOSED，day10-14、B21.43%、drop-12.9pp，拦截新入场。未重读门禁表或当前成交账本。自然恢复与首笔成交仍待未来观察，不手动开门。
 - **回滚资产**：/opt/xnlh/backup/deploy-1cb52f6中的13个原件SHA均匹配旧基线；另有发布manifest，共14文件。rollback.sh在本地scratch/deploy-1cb52f6/，云端同目录没有该脚本。只有获得单独回滚授权后才从WSL通过SSH stdin执行本地命令，不覆盖数据库、不自动回滚。
+- **三Python补发布回滚资产**：/opt/xnlh/backup/T-CLOSE-20261014-python中的三旧源码SHA、manifest及当次服务基线JSON均由codex核对。回滚入口为本地scratch/closeout-20261014/rollback.sh经SSH stdin执行，须另获批准；不覆盖数据库。
 - **历史锚点**：原10-12旧版本/旧池记录保留在DEC-20261012-02及Git历史；本节采用上述新时点，不能把旧bbedbc3/PID2244459继续写成当前在役。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
@@ -41,17 +42,20 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-CLOSE-20261014` **工作尾项与旧记录收尾**: `local_completed_pending_docs_merge`（codex；分支codex/T-CLOSE-20261014-system-tail；基点origin/main@28f405b）。
+- [x] `T-CLOSE-20261014` **工作尾项与旧记录收尾**: `merged_main_66259b0`（codex；原分支codex/T-CLOSE-20261014-system-tail；基点origin/main@28f405b）。
   - 登记2026-10-14 01:10:18 UTC；用户明确“这些工作收尾”，授权本地整理、既有补丁验证、完成工作区清理及计划准备。主干合入、三个Python文件补部署/面板重启、符号/路径改造分别按既有规则取得具体批准；不将广义收尾视为旧生产授权扩展。
   - 范围：完整审核报告归档；更正已合/已部署与历史待办口径；核验三个现役Python差异补发布；核查T-BT-02现存证据/T-OBS-26现有性能证据；整理T-OPS-32调用闭包与最小变更计划；保留真实事件观察和缺证据状态。
   - 临时证据：scratch/closeout-20261014/。业务源文件不改，不新增研究或服务；已完成worktree先确认无未提交内容/活动进程，并保存其独有收据后再注销。远程追溯分支保留，不强推或覆盖。
-  - **收尾结果**：完整历史审核归档；旧部署/已合状态校准；三个已结束worktree收据保存后注销。四模块定向20通过、三源码AST/固定commit字节一致、模拟429及SQLite实效核验。T-OBS-26不追加优化；T-BT-02历史证据阻塞；T-OPS-32计划待确认。详见[尾项结论与最小计划](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)，主干合入和补发布仍未执行。
+  - **收尾结果**：完整历史审核归档；旧部署/已合状态校准；三个已结束worktree收据保存后注销。四模块定向20通过、三源码AST/固定commit字节一致、模拟429及SQLite实效核验。T-OBS-26不追加优化；T-BT-02历史证据阻塞；T-OPS-32计划待确认。详见[尾项结论与最小计划](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。上述04:50历史结论后文档已合main66259b0，三Python补发布及验收已完成，最新状态见T-DEP-20261014-PY。
 
-- [ ] `T-DEP-20261014-PY` **三份现役Python补发布**: `prepared_pending_production_approval`（codex；固定源码28f405b）。
-  - 仅feed_watch.py、trading/db.py、trading/pool_bridge.py；候选/现场旧SHA、gzip与tar SHA、验证、原件备份、回滚与不变范围均在[补发布候选](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。01:18:07 UTC仍为旧SHA；不是已部署。
-  - 候选动作：传输/核验/备份/逐文件原子替换/仅重启dashboard/验证及任务暂存清理。Rust与collector不重启；不访问生产库、改调度或Gate。执行前须用户明确批准本清单，现有收尾授权不包含此写入。
+- [x] `T-DEP-20261014-PY` **三份现役Python补发布**: `deployed_accepted_pending_docs_merge`（agy执行、codex独立验收；固定源码28f405b；文档待单独批准合入main）。
+  - 仅 feed_watch.py、trading/db.py、trading/pool_bridge.py；候选/现场旧 SHA、gzip 与 tar SHA、验证、原件备份、回滚与不变范围均在[补发布候选](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
+  - **接手与返工（2026-10-14 07:09:25 UTC）**：codex 完成预检清单 25 项隔离验证与脚本修正。
+  - **授权执行与部署后验收（2026-10-14 07:27:04 UTC）**：用户会话明确回复“执行”，agy 基于 origin/main@66259b0 创建独立分支 agy/T-DEP-20261014-PY-execute 分段执行。Step 0~5 退出码全 0。三源文件从旧 SHA 原子替换为新 SHA（5688ed34…, cc31ed92…, c94569fbc8…），AST 验证通过；原件与基线/manifest 备份至 `/opt/xnlh/backup/T-CLOSE-20261014-python/`；仅重启 dashboard（新 MainPID 2358253，07:26:15 UTC active），real（PID 2349429）与 collector（PID 1755712）未重启、运行 Rust SHA 保持一致；日志心跳新鲜无异常，面板 5002 未认证 401 通过；/tmp 暂存清理完毕。未读取生产数据库，未改 Gate，未合入 main。详见[部署执行与验收记录](../../archive/docs/T_DEP_20261014_PY_PREFLIGHT_AGY.md)。
+  - **codex独立验收（2026-10-14 08:34:34 UTC）**：agy@739c5c11b0274a3715366b246f54305c56948c6d；三源码/三原件备份/两备份JSON匹配，real与collector状态/启动/SHA保持，dashboard新启动，401及暂存清理通过。心跳07:23:04–08:34:11最大34s，08:00已同步五标的行情，Gate日志day10-14仍ON。不读生产库，不写生产，未证明自然恢复开仓或429实效。本候选codex/T-DEP-20261014-PY-acceptance-final统一纳入原取证、返工和部署记录，旧分支保留，合入后无需重复合旧文档分支。
 
-- [x] `T-AUD-20261013` **八块审核与历史报告归档**: `review_complete_report_restored_pending_docs_merge`。
+
+- [x] `T-AUD-20261013` **八块审核与历史报告归档**: `review_complete_report_restored_main_66259b0`。
   - 历史报告来自review-rework@1c71502，已收十五项确认问题及未验证边界；修复状态以T-AUD-01/02/03和T-DEP为准，不重新导入旧queued看板。见[完整历史审核](../../archive/docs/SYSTEM_AUDIT_20261013.md)。
 
 - [x] T-AUD-04 **T-AUD-03与omp页面撤除联合验收及顺序合入**: merged_joint_tree_277b1ba（执行codex；分支codex/T-AUD-04-joint-verification）。

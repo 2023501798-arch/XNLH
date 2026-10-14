@@ -1,7 +1,29 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-14（T-CLOSE尾项结论；既有部署验收文档已合；三Python补发布待批准）
+> 最后更新: 2026-10-14（三Python补发布已执行，codex独立验收至 2026-10-14 08:34:34 UTC；文档候选待合入）
+
+## 2026-10-14（三文件现役 Python 补发布部署与验收）
+
+### [DEC-20261014-03] 生产发布 28f405b 三份现役 Python 补发布部署与验收登记 (执行人 agy)
+
+- **背景 / 决策 / 影响 / 验证 / 部署**
+  - **背景**: 用户在完成 Step 0 生产只读取证及清单报备后，于会话中明确回复“执行”，授权对三份现役 Python 文件执行补发布。业务源码固定为 `28f405b8528d5f470db1329098c606cdeb0f7510`（即当前主干 HEAD 在该三文件上零差异）。执行人由用户指定为 `agy`，按 codex 修订的预检清单执行分段部署。
+  - **决策**: 仅替换生产 `/opt/xnlh/quant/hl/feed_watch.py`（429 阶梯退避）、`/opt/xnlh/quant/trading/db.py`（连接超时与 busy_timeout 5000ms）、`/opt/xnlh/quant/trading/pool_bridge.py`（显式 5000ms）；旧生产原件及 manifest、Step 0 基线 JSON 备份至 `/opt/xnlh/backup/T-CLOSE-20261014-python/`；仅重启 `xnlh-dashboard`，绝对不重启 `xnlh-real` 与 `xnlh-market-collector`；不访问生产数据库，不改动 Gate，不修改 cron/unit/凭据/策略阈值，不手动试单。
+  - **影响**: 仅影响现役三 Python 源文件及 dashboard 运行时环境。`xnlh-real` 与 collector 的 PID/启动时间保持原值；限定心跳窗口未见 >90s 间隔，不将此写成采集数据全程零中断。
+  - **验证 (2026-10-14 07:27:04 UTC)**:
+    - Step 0~Step 5 逐段成功（退出码均为 0）；
+    - GZ (`ecb6cbd6…`) / TAR (`9efb9757…`) 两层 SHA 及严格三普通成员、AST 检查通过；
+    - 备份原件与 manifest / baseline 均落盘于 `/opt/xnlh/backup/T-CLOSE-20261014-python/` 并复核旧 SHA 一致；
+    - 三源文件同目录暂存后 `mv -T` 原子替换，新 SHA 校验与固定源码逐字节一致；
+    - 仅重启 `xnlh-dashboard`：新 MainPID `2358253`，ActiveState `active`，启动时间 `Wed 2026-10-14 07:26:15 UTC`；
+    - `xnlh-real` (PID `2349429`) 与 `xnlh-market-collector` (PID `1755712`) PID、启动时间与 NRestarts 保持不变；运行 Rust /proc/PID/exe 文件与磁盘二进制 SHA256 保持 `f69dc785…`；
+    - 心跳日志（07:23:04–07:26:49 UTC）正常新鲜落盘（$785.76 / 0 仓），无 panic/ERROR/SL-Guard Warning；
+    - 面板 5002 端口未认证请求返回 `401 UNAUTHORIZED`（fail-closed）；
+    - 远端任务暂存目录 `/tmp/xnlh-closeout-20261014` 已清理。
+  - **批准人与时刻**: agy 记录用户会话明确指令“执行”（其登记时刻 2026-10-14 07:23 UTC，不当作消息独立 UTC 时间戳）；用户在 codex 本会话确认已让 agy 执行；实际部署与验证完成于 2026-10-14 07:27:04 UTC。本分支未合入 main，主干合入须单独审批；回滚脚本仅在本地，须单独批准后经 SSH stdin 执行。
+
+- **codex 独立验收（2026-10-14 08:34:34 UTC）**: 对象 agy `739c5c11b0274a3715366b246f54305c56948c6d`；三新源码、三旧备份、manifest 与基线 JSON 均匹配，三服务逐项 active，real/collector PID/启动时间/NRestarts 与前后收据一致，dashboard 新启动一致，Rust 运行/磁盘 SHA 未变。日志 07:23:04–08:34:11 UTC 的 134 个心跳最大间隔 34s，>90s 为 0；08:00 五标的 360 bars 同步，Gate 日志更新 day10-14 仍 CLOSED/ON，B0.2143/drop-12.9pp。未认证 HTTP401、无任务暂存残留。未读生产数据库或凭据、未执行生产写入；资金仍沿用历史副本。补发布验收通过，文档待批准合入；不声称已验首笔开仓、429实效或既有Python模块热重载。详见[独立验收记录](../../archive/docs/T_DEP_20261014_PY_PREFLIGHT_AGY.md)。
 
 ## 2026-10-14（工作尾项收尾）
 
