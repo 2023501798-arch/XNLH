@@ -1,6 +1,7 @@
 # T-DEP-20261014 独立部署验收
 
 - 审核者codex；登记2026-10-13 18:13:03 UTC；业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085。
+- 后续状态：用户明确“合入吧”，本验收文档已随main@28f405b合入；下面“候选/未合main”均为当时登记，不是当前待合任务。三Python补发布另见[SYSTEM_CLOSEOUT_20261014.md](SYSTEM_CLOSEOUT_20261014.md)。
 - omp交付文档提交43b9f10eb50d0ef03ffeaed2b6e3f13d250243ab，仅DECISIONS/TASK_BOARD两份文档。本候选以最新origin/main为基点承接该两份登记文本，保留来源引用并增加codex自己的验收/文案校准；未改写omp分支历史，未合main。
 - 本轮只读生产文件、进程、服务、crontab与日志；业务SQL只查已有本地只读immutable backup副本。未新增生产备份、写脚本、改配置、重启、回滚或开门。
 

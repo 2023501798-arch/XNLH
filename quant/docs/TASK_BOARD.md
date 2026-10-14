@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-13 18:13:03 UTC（codex：T-DEP-20261014已独立验收，运行/载荷/原件备份匹配；Gate仍ON；仅文档候选待批准合入）
+> **最后刷新**: 2026-10-14 04:50:46 UTC（codex：本地尾项收尾完成；旧部署验收文档已合28f405b；三Python补发布待具体批准，历史证据与符号计划分别留明状态）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -40,6 +40,19 @@
 ---
 
 ## 🎯 任务全景与聚焦调度
+
+- [x] `T-CLOSE-20261014` **工作尾项与旧记录收尾**: `local_completed_pending_docs_merge`（codex；分支codex/T-CLOSE-20261014-system-tail；基点origin/main@28f405b）。
+  - 登记2026-10-14 01:10:18 UTC；用户明确“这些工作收尾”，授权本地整理、既有补丁验证、完成工作区清理及计划准备。主干合入、三个Python文件补部署/面板重启、符号/路径改造分别按既有规则取得具体批准；不将广义收尾视为旧生产授权扩展。
+  - 范围：完整审核报告归档；更正已合/已部署与历史待办口径；核验三个现役Python差异补发布；核查T-BT-02现存证据/T-OBS-26现有性能证据；整理T-OPS-32调用闭包与最小变更计划；保留真实事件观察和缺证据状态。
+  - 临时证据：scratch/closeout-20261014/。业务源文件不改，不新增研究或服务；已完成worktree先确认无未提交内容/活动进程，并保存其独有收据后再注销。远程追溯分支保留，不强推或覆盖。
+  - **收尾结果**：完整历史审核归档；旧部署/已合状态校准；三个已结束worktree收据保存后注销。四模块定向20通过、三源码AST/固定commit字节一致、模拟429及SQLite实效核验。T-OBS-26不追加优化；T-BT-02历史证据阻塞；T-OPS-32计划待确认。详见[尾项结论与最小计划](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)，主干合入和补发布仍未执行。
+
+- [ ] `T-DEP-20261014-PY` **三份现役Python补发布**: `prepared_pending_production_approval`（codex；固定源码28f405b）。
+  - 仅feed_watch.py、trading/db.py、trading/pool_bridge.py；候选/现场旧SHA、gzip与tar SHA、验证、原件备份、回滚与不变范围均在[补发布候选](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。01:18:07 UTC仍为旧SHA；不是已部署。
+  - 候选动作：传输/核验/备份/逐文件原子替换/仅重启dashboard/验证及任务暂存清理。Rust与collector不重启；不访问生产库、改调度或Gate。执行前须用户明确批准本清单，现有收尾授权不包含此写入。
+
+- [x] `T-AUD-20261013` **八块审核与历史报告归档**: `review_complete_report_restored_pending_docs_merge`。
+  - 历史报告来自review-rework@1c71502，已收十五项确认问题及未验证边界；修复状态以T-AUD-01/02/03和T-DEP为准，不重新导入旧queued看板。见[完整历史审核](../../archive/docs/SYSTEM_AUDIT_20261013.md)。
 
 - [x] T-AUD-04 **T-AUD-03与omp页面撤除联合验收及顺序合入**: merged_joint_tree_277b1ba（执行codex；分支codex/T-AUD-04-joint-verification）。
   - **具体授权**: 用户明确“验证完成后你告诉他合入，你自己也合入确定好顺序”；登记2026-10-13 16:11:37 UTC。已报备3173a50核心/CLAUDE候选与b692d62页面撤除范围；授权验证后的main快进合入，不包含部署、生产写入或Gate恢复。
@@ -200,8 +213,8 @@
   - 冷启动参照不足不再被当成急坠；真实缺失/陈旧仍阻止开仓。已有 Python/Rust 实际入口曲线对账通过，本轮再补无镜像依赖的合成双端流水线对账。
   - 测试区分固定分仓与动态再平衡的输出，不宣称实际改写 Rust 源码做过突变实验。原 GO 阻塞由 T-TEST-06 处理；旧交付不等于批准合入。
 
-- [x] `T-DEP-20261014` **生产发布 1cb52f6 部署 (执行人 omp, 验收 codex)**: `deployed_accepted_pending_docs_merge`（执行/验证: `omp`; 验收: `codex`; 分支 `omp/T-DEP-20261014-production-deploy`; 基点 `origin/main=1cb52f6`）
-  - **授权 / 交接**: 用户先批准 codex 报备范围，随后明确 "等等，你让 omp 执行吧"，执行人改为 omp，不重复申请同一授权。交接文件 `scratch/deploy-1cb52f6/handoff-to-omp.md`。业务来源固定完整 commit `1cb52f6a319e0e4a891bc1480c90c926c17ef085`（即当前 `origin/main`；13 个目标文件与 `origin/main` 零差异，不夹入其他改动）。
+- [x] `T-DEP-20261014` **生产发布 1cb52f6 部署 (执行人 omp, 验收 codex)**: `deployed_accepted_docs_merged_28f405b`（执行/验证: `omp`; 验收: `codex`; 分支 `omp/T-DEP-20261014-production-deploy`; 基点 `origin/main=1cb52f6`）
+  - **授权 / 交接**: 用户先批准 codex 报备范围，随后明确 "等等，你让 omp 执行吧"，执行人改为 omp，不重复申请同一授权。交接文件 `scratch/deploy-1cb52f6/handoff-to-omp.md`。业务来源固定完整 commit `1cb52f6a319e0e4a891bc1480c90c926c17ef085`（执行前的 `origin/main`；13 个目标文件当时与其零差异，不夹入其他改动）。
   - **批准范围**: gzip + `scp -O -C` 暂存传输与压缩/解压两级 SHA 核验；保留原二进制/源码备份；替换两 Rust 二进制与 11 个现役 Python/静态文件；停止并重启 `xnlh-real`、重启 `xnlh-dashboard`；部署后再取 SQLite backup 副本、下载只读核查并清理本次临时目录。**不含** main 合入、回滚、调度/参数/凭据变更、试单、untrip 或手动 Gate 复位。
   - **部署前基线刷新 (17:19:23 UTC, 未沿用 16:49 旧副本)**: active / MainPID 2244459 / NRestarts 0；磁盘与 `/proc/2244459/exe` SHA 均 `bfdbcd48…`，`xnlh-ops` `bced62a2…`，unit `ec96015e…`；无 `run_daily`；心跳 17:19:12（31s 前）Equity $785.76 / 0 仓；Gate ON（b_now 0.2143 / drop -25.7pp）。
   - **暂存核验 (停服前完成)**: 压缩层 `722e2488…` / 解压层 `de0fa07f…` 与 manifest 一致；包内 13 文件 SHA 逐项匹配，包内实际10个Python文件，omp原报告AST条数写9；codex本轮对相同SHA载荷独立AST核查10/10通过；生产侧 13 个 prior SHA **13/13 MATCH 零漂移**；运行 SHA、13s 前零持仓、无 `run_daily` 再核通过。
@@ -216,15 +229,16 @@
   - **未做**: 未合 main、未回滚、未改 cron/unit/凭据/阈值、未触发换池/拉新/订单/untrip/Gate 复位、未重跑耗时全量门禁（业务不变，已有联合 13/13 与 26 项定向）、未人工执行生产库业务 SQL 写操作。
   - **codex独立验收（2026-10-13 18:13:03 UTC）**：13个生产目标/实际进程SHA、13个旧备份SHA均匹配；本地四库SHA、下载包SHA与integrity_check独立通过；Gate、资金/风控核心键、池与交易数量在副本范围一致。详细证据及边界见[验收记录](../../archive/docs/PRODUCTION_DEPLOYMENT_ACCEPTANCE_20261014.md)。
   - **交付文字纠正**：10个Python文件；14备份文件=13原件+manifest；云端无rollback.sh，回滚命令只在本地准备。源库未人工业务SQL写入，不否认引擎初始化归档96条旧event及正常落盘。未在生产补传脚本或执行回滚。
-  - **DECISIONS**: [DEC-20261014-01](DECISIONS.md) 已登记授权人/时刻与实际结果。
+  - **DECISIONS**: [DEC-20261014-01](DECISIONS.md) 已登记授权人/时刻与实际结果。用户随后明确“合入吧”，独立验收文档已合main@28f405b；正文“未合main”为执行部署时点，不是当前待办。本轮补发三Python另见T-DEP-20261014-PY。
 
-- [ ] `T-BT-02` **历史实盘门禁复现**: `local_review_done_historical_snapshot_missing`（omp 取证已收；codex 复核有修正）
+- [ ] `T-BT-02` **历史实盘门禁复现**: `blocked_historical_evidence`（omp 取证已收；codex 复核有修正）
   - 本地 trading_log.db 09-29 02:00、03:00、04:00 UTC 三条 SAMSUNG BLOCKED 原始 reason 均含 `day: 2026-09-28, b_now: Some(0.4714), drop: Some(-32.9)pp`。“47.14% 只属于 10-07，09-29 无该证据”的交付说法不成立；后来重算出同一比例不能覆盖原始记录。
   - 无新触发不等于门禁 OFF：旧触发态须经恢复确认。omp 把 7 个 no-trigger 日称为可开仓日，没有提供对应状态机恢复证据，该结论不采纳。新增回归覆盖无新触发但旧周期仍关闭。
   - 修正回测在决策前截断，不用当前成员快照追判过去；默认轮换日起点判定。可选期内刷新仅禁止新入场，持仓继续出场；采样使用上一完整 UTC 日，不冒称生产 07:15 部分日数据/历史写库节拍的精确复现。
   - 数据边界：alpha 截止 2026-10-08 06:00 UTC；缺历史成员快照、逐次刷新数据及 gate 状态留档，P11 尾部缺数据。不得用日期特判、整期人为拦截或未来历史填平。未连接生产。
   - 来源指纹：alpha `439a49b6321c80db8941c794b66cba00e0146dc0c840fd797c511b056e3f37c5`；trading `96a0d1fc3ff0fe6af4a94bf5428c707ab9cfb4a6580e353ffcae9b9d581c0b2e`；universe `647a2185233dbd36694c80d2047e142ff4c6687764d3a00b2584f31f05d0a168`。
   - 重读证据：WSL 本地只读 SQLite 查询 `SELECT ts,symbol,status,reason FROM signals WHERE ts LIKE ? AND status=? ORDER BY ts`，参数 `2026-09-29%`、`BLOCKED`；日内刷新/成员历史未补齐前，本单不标为完整实盘复现完成。
+  - **本次收尾**：复核已下载副本schema及旧输入限制；现有材料未形成整个历史区间的完整成员/刷新快照链。原P11尾部缺口对应旧快照，不把新副本拼接当历史as-of证据。仅在获得可靠原时点输入后重开，不再按普通代码修复排队；软件因果回放已完成。见收尾报告。
 
 - [x] `T-TEST-06` **Go 部署清单同源检查**: `fixed_in_T-BT-04`（codex，本地测试，无部署）
   - 两端实际都是 58 项。删除旧数量断言，逐项比较 Python FILES 与 Go 清单的本地路径、目标目录；保留文件存在性、关键依赖及敏感/归档文件禁区。Go 只在测试中加载 Python 模块，不调用部署 main。
@@ -232,7 +246,7 @@
 
 ```
 【硬时点：2026-10-13 12:15 UTC】 ───> 资产池 14 天轮换调度 (Python run_daily / universe.db 写池)
-【换池后高危防身与架构收口】 ──────> 挂 SL 防 429(T-OBS-22) / 扫库收敛(T-OBS-26) / 符号收口(T-OPS-32) / 闭包清理(T-OPS-28)
+【换池后高危防身与架构收口】 ──────> 挂 SL 防 429(T-OBS-22) / 权益动因核查已完成(T-OBS-26) / 符号计划待确认(T-OPS-32) / 闭包清理已完成(T-OPS-28)
 【日常运维巡检 Checklist】 ────────> 首笔成交(T-OBS-16) / 门禁日志(T-OBS-17) / 滑点(T-OBS-18) / 降级(T-OBS-19/24)
 【挂起 / 冻结 / 历史归档】 ─────────> 权限冻结(T-SEC-01/02) / 状态机过度工程挂起(T-OPS-07/06) / 远期投研移入README
 ```
@@ -418,15 +432,14 @@
 
 ---
 
-- [ ] `T-OBS-26` **`get_equity` 性能证据核查与可选优化**: `needs_performance_evidence`
-  - **现状校准 (T-OPS-46)**: 当前 `hl-client/src/client.rs` 已有 `EQUITY_CACHE_SECS=5`；缓存未命中时查询 `user_state` / `user_token_balances`，不是原文所称的“全表扫描 SQLite 11 个 DEX 资金统计”。
-  - **范围**: 先只读取证，核查整点周期的实际耗时、缓存命中与网络请求数量，再判断额外 tick 缓存是否有可测收益；无有效瓶颈证据时不改资金路径。若实施，单独分支、定向回归，资金路径合入前另行确认。
-  - **执行节点**: 换池通过验收及次日运行观察后，排在本地实验页面撤除之后；不是明日换池前置。
+- [x] `T-OBS-26` **`get_equity` 现有证据与优化动因核查**: `reviewed_no_additional_optimization`（codex，T-CLOSE-20261014）
+  - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
+  - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **标的符号命名与单一契约收口（消除 6 处分叉与软链）**: `open`
-  - **现状**: 符号转换散落在 Python（`symbols.py`）、Rust（`hl-client` / `refresh`）、Go 三端共 6 处；本地 `hyperliquid_1h.db` 依赖软链指向 `alpha_os.db`。
-  - **范围**: ① 建立强类型单一符号转换契约，彻底统一 `XYZ-`、裸名转换规范；② 消除业务代码对软链 `hyperliquid_1h.db` 的直接依赖，彻底拔掉软链。
-  - **执行节点**: 待 10-13 换池平稳后开工。
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `plan_ready_pending_confirmation`（codex，T-CLOSE-20261014）
+  - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。
+  - [具体计划与调用边界](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)：先共用契约用例/现有适配入口，再复核生产、手动CLI、测试及研究的潜在闭包，按角色显式选择物理库；全调用方覆盖后才评估本地拔链，生产两实体不合并。
+  - 依AGENTS §3 Ask First 6先确认计划再改路径；核心适配diff/规则文件/合入/生产操作后续各自审批。未拔链、未改import或数据库，不借此扩大研究/搬目录范围。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
 
