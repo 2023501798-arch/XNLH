@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-14 08:59:46 UTC（codex：固定协作与短上下文接力；部署验收记录已合50edd10，Q3工单待反馈；本约定文档候选待合）
+> **最后刷新**: 2026-10-14 12:12:17 UTC（codex：Q3限定突变交付审阅通过，文档候选待合；下一单L3待派，保留协作约定与既有生产证据时点）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -12,8 +12,8 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：三 Python 补发布及验收记录已合 main@50edd10；Q3 工单已交用户转发 agy，尚未收到报告。后续 Q3 → L3 → Q1，T-OPS-32 仍待计划确认；真实事件观察和历史证据阻塞各按条件处理。
-- **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定在 codex/T-DOC-20261014-brain-handoff 文档分支保存，待下一批批准合入；新会话先读本节、DECISIONS 与任务实际证据，未合入时不能假定 main 已含该约定。
+- **当前接力**：三 Python 补发布及验收记录已合 main@50edd10；Q3返工c83ebce已完成证据审阅，限定五个代表突变，文档候选待合；L3待派。后续 Q3 → L3 → Q1，T-OPS-32 仍待计划确认；真实事件观察和历史证据阻塞各按条件处理。
+- **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
 
@@ -51,6 +51,18 @@
 ---
 
 ## 🎯 任务全景与聚焦调度
+
+- [x] `T-VERIFY-20261014-Q3` **五条风控边界突变验证**: `evidence_reviewed_pending_docs_merge`（agy执行、codex审阅；返工c83ebce；基线origin/main@2e94b09）。
+  - 授权 / 返工：依据 codex 审阅意见（`codex/T-VERIFY-20261014-Q3-review@1a8cfa0`）完成证据校准与边界收窄；只做离线验证与证据登记，不修改业务代码，不部署，不连接生产。
+  - 五项实测与杀死测试：
+    1. 日损 5% (`DAILY_LOSS_LIMIT = 0.05`，`breaker.rs:469`)：`>=` 突变为 `>`，由 `breaker::tests::test_daily_loss_limit_reverse_and_boundary` 杀死（退出码 101，`breaker.rs:1677` 捕获 5.0% 临界拦截）；
+    2. 最大回撤 10% (`MAX_DRAWDOWN_LIMIT = 0.10`，`breaker.rs:457`)：旁路熔断条件，由 `breaker::tests::test_mdd_trip_uses_persisted_peak` 杀死（退出码 101，`breaker.rs:1604` 捕获 10.08% 回撤未熔断；未覆盖 10.00% 绝对等号边界）；
+    3. 连续亏损 6 次 (`CONSECUTIVE_LOSS_LIMIT = 6`，`breaker.rs:480`)：`>=` 突变为 `>`，由 `breaker::tests::test_consecutive_trip_and_persistence` 杀死（退出码 101，`breaker.rs:1576` 捕获 6 连亏未熔断）；
+    4. 单标的仓位上限 20% (`WEIGHT_PER_ASSET = 0.20`，`config.rs:20`)：突变为 `0.25`，由 `engine::tests::test_risk_boundary_weight_per_asset_and_max_positions` 杀死（退出码 101，`engine.rs:4780` 捕获常量不符；验证 20% 资金权重与 2.0x 杠杆下 40% 名义敞口契约及 5 仓容量限制，未调用真实下单网络链路）；
+    5. 持仓超时 3h (`MAX_HOLD_HOURS = 3`，`crates/sltp-engine/src/lib.rs:1286`)：`>=` 突变为 `>`，由 `engine::tests::test_max_hold_hours_timeout_exit_boundary` 杀死（退出码 101，`engine.rs:4856` 捕获 3h 未平仓；仅测试多单与整数小时，空单超时出场分支未突变）。
+  - 验证规程与闭环：五项均在隔离 worktree 中执行“基准PASS(0) -> 最小突变 -> 突变杀死(101) -> 恢复一致(SHA256匹配) -> 复测PASS(0)”，业务代码 0 变更，未操作生产。
+  - 报告归档：完整真实 git diff、代码位置、断言行号与收窄边界见 [Q3风控边界突变验证报告](../../archive/docs/Q3_MUTATION_VERIFICATION_20261014.md)。
+  - **codex审阅（2026-10-14 12:12:17 UTC）**：三个源SHA与五组突变Git对象哈希、hunk及目标断言一致；主干协作段保留，最终业务差分为空。执行结果来自agy报告，codex未复跑cargo；限定五个代表突变，不升格全链路证明。统一文档候选codex/T-VERIFY-20261014-Q3-acceptance补上[原返工审阅](../../archive/docs/Q3_MUTATION_REVIEW_20261014.md)，待批准合入；L3下一张。
 
 - [x] `T-CLOSE-20261014` **工作尾项与旧记录收尾**: `merged_main_66259b0`（codex；原分支codex/T-CLOSE-20261014-system-tail；基点origin/main@28f405b）。
   - 登记2026-10-14 01:10:18 UTC；用户明确“这些工作收尾”，授权本地整理、既有补丁验证、完成工作区清理及计划准备。主干合入、三个Python文件补部署/面板重启、符号/路径改造分别按既有规则取得具体批准；不将广义收尾视为旧生产授权扩展。
