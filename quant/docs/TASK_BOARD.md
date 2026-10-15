@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-15 08:45:00 UTC（agy: 完成T-OPS-32最终发布验证与全量门禁13/13；通过Hyperliquid公开API合法增量同步scratch私有库，分立新鲜快照与冻结基准两套输入；全量门禁13/13 PASS；历史93笔更正为“本轮未复现，历史根因未定位”；未合main、未操作生产）
+> **最后刷新**: 2026-10-15 09:16:27 UTC（codex：xyz最小修复与原始13/13门禁验收通过，校准行情闭合和输入证据范围；统一候选待批，未部署）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -506,9 +506,9 @@
       2. 候选验证：在候选分支上运行 `test_duckdb_parquet_pipeline.py` 与 `test_modular_backtest_pipeline.py` 全部 17/17 PASS，其中 `test_pipeline_baseline_parity`、`test_pipeline_duckdb_baseline_parity`、`test_pipeline_rust_backend_baseline_parity` 均为 96 笔成交（100% 对齐基准），`test_pipeline_ablation_passthrough_gate` 严格为 135 笔；
       3. 定性结论：本轮在基准回归与全量套件中均严格产出 96 笔成交（与主干 100% 一致），93 笔未再次复现；历史单次运行 93 笔的具体根因未定位，不在看板断定为数据污染；严格保持 96 笔与 135 笔断言不变。
     - 新鲜数据与两套输入分立：
-      1. 本地原库 `/mnt/d/XNLH/data/alpha_os.db`（MAX(ts)=2026-10-08 06:00:00，>7天）保持 100% 只读未动；
-      2. 复制至 scratch 私有路径 `/mnt/d/XNLH/scratch/fresh_data/alpha_os.db`，通过 Hyperliquid 公开无需凭据 API（104 只在市标的）增量同步 20,899 根闭合 1H K 线，最新时间戳至 `2026-10-15 08:00:00 UTC`（距今 0.01 天）；
-      3. 两套输入严格隔离：DATA 门禁与 ops/breadth 检查使用 scratch 新鲜数据（`XNLH_DATA_DIR`）；历史基准回归与 pytest 套件基于测试隔离机制回退至冻结输入。
+      1. agy报告源库只读未动；codex事后只读取证MAX(ts)=2026-10-08 06:00:00、mtime仍10-08，补存当前SHA。缺少本次门禁执行前后的全量源指纹，不把事后统计写成独立证明全过程原库不变；
+      2. scratch私有alpha_os.db经公开无需凭据API刷新104标的，日志返回20,899条行情记录，含别名落库41,798行，并非20,899根独立新增且全部闭合的K线。事后副本379,691行、MAX(ts)=2026-10-15 08:00:00；198行是刷新结束08:15:39时尚未收盘的08:00 bar。该刷新路径未过滤open_time+1h>now；本单只校准证据，不扩大成生产故障结论；
+      3. DATA/ops通过XNLH_DATA_DIR读取scratch/fresh_data，私有hyperliquid_1h.db指向同目录alpha_os.db；pytest的conftest另设临时目录，历史测试有路径回退，并使用worktree的universe副本及root/data链接。两类输入有意分开，但缺各子进程实际命中/逻辑指纹清单，不能称所有测试严格隔离；源码中已知路径回退继续由独立计划bd4ff36处理，本单不改路径。
     - 全量门禁验证：
       - `code_check.py --full` 取得 **13/13 PASS**（总耗时 465.96s）：
         - `[PASS] BLIND` (40.76s) — Total Return: +14.55% | U-1 guard ON
@@ -529,6 +529,7 @@
       - 严禁借机扩大至三端重构、拔软链或物理库路径搬迁；
       - 整个 `T-OPS-32` 总项继续保留 `phase1_partial_evidence_accepted_path_plan_pending`，不勾完成；
       - 候选仅推送到独立分支，未合入 main，未连接或操作生产。
+  - **codex最终验收（2026-10-15 09:14:18 UTC登记）**：对象eee8b50；业务代码与两测试文件逐字节等同此前已独立36项通过的6a955c3，本轮复用该结果，不重复跑全量。直接读取agy原始task-84412.log，13/13、367 passed/5 skipped、465.96s与报告逐项一致；首轮12/13 OPS_PARITY失败也留证。补正闭合bar/记录数及输入隔离表述，归档事后输入指纹、来源和原始门禁输出。符号最小修复验收通过，统一候选codex/T-OPS-32-python-xyz-acceptance待批准合入；历史93根因、总项路径计划及L3独立构建缺口继续保留，未部署。详见[发布验证验收](../../archive/docs/T_OPS_32_PYTHON_XYZ_RELEASE_ACCEPTANCE_20261015.md)。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
 
