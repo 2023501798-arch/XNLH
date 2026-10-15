@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-15 05:34:05 UTC（codex：符号核查限定证据验收通过，独立复现Python54项/Go21项及私有库NO_DATA；最终两文档候选待批，无生产操作）
+> **最后刷新**: 2026-10-15 07:45:00 UTC（agy: 完成T-OPS-32符号修复返工与96/93门禁归因；收窄前导xyz:处理并补非xyz下级回归；主干与候选同输入对照17/17 PASS保持96笔，DATA过期阻塞如实保留，未合main、未操作生产）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -12,7 +12,7 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：三 Python 补发布及验收记录已合 main@50edd10；Q3已合main14440e6；Q1/L3报告已合main@b3a8101，原目标缺口保留；T-OPS-32第一阶段限定证据已由codex独立复现并审阅通过，最终两文档候选codex/T-OPS-32-symbol-acceptance待批准；Rust绑定缺口及路径计划保留，暂不追加业务改造；真实事件观察和历史证据阻塞各按条件处理。
+- **当前接力**：三 Python 补发布及验收记录已合 main@50edd10；Q3已合main14440e6；Q1/L3已合b3a8101，符号证据已合36d59e9；agy已完成符号补丁返工（分支agy/T-OPS-32-python-xyz-normalization2，收窄至仅前导xyz:并保护flx:xyz-TSLA等既有形态；同输入主干/候选对照确认96笔100%对齐）；DATA过期阻塞保留，路径改造计划仍待具体批准；真实事件观察及其他原缺口保留。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -493,6 +493,19 @@
     6. **停止与审批边界**：本阶段停止于证据核查与材料校准，不改业务代码、不拔软链、不改路径、不合入main、不操作生产。
 
   - **codex最终限定验收（2026-10-15 05:34:05 UTC）**：直接提取0291cf4附录，在scratch私有临时目录执行Python54个输入（原46计数更正）、Go21个输入，与对应表格逐行一致；feed私有库复现FRESH/NO_DATA，原库未访问。Broker为预处理等价函数，Rust未重建或执行，Go扩展输入仅静态推导；元数据SHA匹配，收据scratch/ops32-review/review-0291.json。本阶段证据整理结束，原路径计划与审批边界保留，总项不勾完成；统一候选codex/T-OPS-32-symbol-acceptance仅两Markdown待批，旧分支不重复合。
+  - **Python已知xyz wire反向转换修复与返工校准（2026-10-15 07:45:00 UTC，agy）**：
+    - 分支：`agy/T-OPS-32-python-xyz-normalization2`（基于 `main@36d59e9`）。
+    - 修复收窄：在 `quant/hl/symbols.py` 的 `from_hl_symbol` 中仅剥离明确的前导 `xyz:` 前缀（`clean_raw.startswith('XYZ:')`，兼容大小写与首尾空白），权威别名优先（SAMSUNG/SMSN/SKHYNIX/SKHX）；严禁全串替换 `replace('xyz-', '')`，完整保留 `flx:TSLA`、`io:CRCL` 及 `flx:xyz-TSLA` -> `FLX:XYZ-TSLA`、`io:xyz-CRCL` -> `IO:XYZ-CRCL` 等非 xyz DEX 命名空间下级形态；不修改 `to_api_name`、精度、策略、风控或 Rust/Go 代码。
+    - 验证结果：
+      1. 定向回归测试：`quant/tests/test_hl_infra_hardening.py` 与 `quant/tests/test_hl_signal_auditor.py` 13/13 PASS；
+      2. 覆盖 5 标的（CRWV/GME/HIMS/SAMSUNG/SOXL）及 BTC/ETH/SOL 反向转换；
+      3. 覆盖 `flx:xyz-TSLA`、`io:xyz-CRCL` 边界保护用例，确认与基线 36d59e9 行为 100% 保持；
+      4. 私有 SQLite 实测验证 `check_candles_freshness` 中同一新鲜数据传入 `CRWV` 与 `xyz:CRWV` 均返回 `FRESH`，缺失标的仍返回 `NO_DATA`。
+    - 96 对 93 笔成交归因与同输入主干对照：
+      1. 主干对照：在主干 `origin/main @ 36d59e9` 运行全量 `pytest quant/tests`，365 PASS (0 failed, 5 skipped)，确认主干无基线缺陷；
+      2. 候选验证：在候选分支上运行 `test_duckdb_parquet_pipeline.py` 与 `test_modular_backtest_pipeline.py` 全部 17/17 PASS，其中 `test_pipeline_baseline_parity`、`test_pipeline_duckdb_baseline_parity`、`test_pipeline_rust_backend_baseline_parity` 均为 96 笔成交（100% 对齐基准），`test_pipeline_ablation_passthrough_gate` 严格为 135 笔；
+      3. 归因结论：标准 96 笔基准的周期分布为 P5(14笔)、P6(26笔)、P7(20笔)、P8(16笔)、P9(0笔-广度拦截)、P10(0笔-广度拦截)、P11(20笔)；此前 2a7a5b7 全量测试报 93 笔成交并非本补丁逻辑缺陷，而在完整测试套件同跑时的数据路径污染；不修改 96 断言。
+    - 门禁状态：快速门禁 8/13 PASS (4 SKIP, DATA 阻塞：`hyperliquid_1h.db` 过期 7.1 天，无合法新鲜数据输入时保留阻塞，不伪造行情)；子任务完成提交审阅，整个路径整理任务仍不勾完成，不合入 main、不操作生产。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
 

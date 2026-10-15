@@ -148,11 +148,31 @@ class SymbolResolver:
         return f"XYZ-{sym_clean.replace('USDT', '')}"
 
     def from_hl_symbol(self, hl_symbol: str) -> str:
-        """Hyperliquid 官方标的代码 -> 内部统一清洁代码"""
-        clean_raw = hl_symbol.strip().upper()
+        """Hyperliquid 官方标的代码 -> 内部统一清洁代码。
+
+        契约与转换规则:
+        1. 权威别名优先: 如 'SMSN', 'XYZ-SMSN', 'XYZ:SMSN' 映射为 'SAMSUNG'。
+        2. 仅剥离明确的前导 'xyz:' (交易所 wire 前缀, 大小写无关)。
+        3. 保留非 xyz DEX 命名空间 (如 'flx:TSLA', 'io:CRCL', 'flx:xyz-TSLA'), 严禁无条件 split 冒号,
+           防止多 DEX 架构下跨命名空间同名标的发生资产混淆 (遵循 HIP-2 隔离约束)。
+        4. 保持既有行为: 剥离 'XYZ-' 与 'USDT' 后缀并转大写。
+        """
+        if not hl_symbol:
+            return ""
+
+        s = hl_symbol.strip()
+        if not s:
+            return ""
+
+        clean_raw = s.upper()
         if clean_raw in REVERSE_CROSS_ALIASES:
             return REVERSE_CROSS_ALIASES[clean_raw]
-        clean = hl_symbol.replace('XYZ-', '').replace('USDT', '').strip().upper()
+
+        curr = s
+        if clean_raw.startswith('XYZ:'):
+            curr = curr[4:].strip()
+
+        clean = curr.replace('XYZ-', '').replace('USDT', '').strip().upper()
         if clean in REVERSE_CROSS_ALIASES:
             return REVERSE_CROSS_ALIASES[clean]
         return clean

@@ -94,6 +94,44 @@ def test_feed_watcher_sync_and_freshness():
         assert res["details"]["AAPL"]["last_ts"] == "2026-09-07 04:00:00"
 
 
+def test_feed_watcher_freshness_xyz_wire_normalization():
+    """T-OPS-32: 验证私有 SQLite 中 CRWV 与 xyz:CRWV 均能返回 FRESH，缺失标的返回 NO_DATA"""
+    with tempfile.TemporaryDirectory() as tmpdir:
+        test_db = os.path.join(tmpdir, "test_freshness.db")
+        watcher = FeedWatcher(db_path=test_db)
+
+        # 写入一条当前 UTC 时间的新鲜 CRWV 数据
+        now_str = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S")
+        with sqlite3.connect(test_db) as conn:
+            conn.execute("""
+                CREATE TABLE ohlcv_1h (
+                    ts TEXT, symbol TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL,
+                    PRIMARY KEY (ts, symbol)
+                )
+            """)
+            conn.execute(
+                "INSERT INTO ohlcv_1h VALUES (?, ?, 100.0, 105.0, 99.0, 102.0, 1000.0)",
+                (now_str, "CRWV")
+            )
+            conn.commit()
+
+        # 1. 传入规范名 "CRWV" -> 返回 FRESH
+        res_canon = watcher.check_candles_freshness(["CRWV"], max_lag_hours=2.0, target_db=test_db)
+        assert res_canon["is_fresh"] is True
+        assert res_canon["details"]["CRWV"]["status"] == "FRESH"
+
+        # 2. 传入 wire 名 "xyz:CRWV" (反向规范化后同样命中库内 "CRWV") -> 返回 FRESH
+        res_wire = watcher.check_candles_freshness(["xyz:CRWV"], max_lag_hours=2.0, target_db=test_db)
+        assert res_wire["is_fresh"] is True
+        assert res_wire["details"]["CRWV"]["status"] == "FRESH"
+
+        # 3. 真正缺失的标的保持 NO_DATA
+        res_missing = watcher.check_candles_freshness(["UNKNOWN_SYM", "xyz:MISSING_SYM"], max_lag_hours=2.0, target_db=test_db)
+        assert res_missing["is_fresh"] is False
+        assert res_missing["details"]["UNKNOWN_SYM"]["status"] == "NO_DATA"
+        assert res_missing["details"]["MISSING_SYM"]["status"] == "NO_DATA"
+
+
 def test_signal_auditor_insufficient_data():
     """验证 K 线不足 25 根时正确保护返回 INSUFFICIENT_DATA"""
     with tempfile.TemporaryDirectory() as tmpdir:

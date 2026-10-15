@@ -234,3 +234,43 @@ def test_client_validate_url_and_fake_ip():
         validate_url("http://localhost:8080")
     with pytest.raises(HyperliquidConfigError):
         validate_url("ftp://api.hyperliquid.xyz")
+
+
+def test_from_hl_symbol_xyz_wire_and_namespace_isolation():
+    """T-OPS-32: 验证 from_hl_symbol 规范化解析 wire 名、保留非 xyz 命名空间及别名兼容"""
+    resolver = SymbolResolver()
+
+    # 1. 在役 5 标的及主流币反向转换
+    for sym in ["CRWV", "GME", "HIMS", "SOXL"]:
+        assert resolver.from_hl_symbol(sym) == sym
+        assert resolver.from_hl_symbol(f"XYZ-{sym}") == sym
+        assert resolver.from_hl_symbol(f"xyz:{sym}") == sym
+        assert resolver.from_hl_symbol(f"XYZ:{sym}") == sym
+        assert resolver.from_hl_symbol(f"  xyz:{sym.lower()}  ") == sym
+
+    for crypto in ["BTC", "ETH", "SOL"]:
+        assert resolver.from_hl_symbol(crypto) == crypto
+        assert resolver.from_hl_symbol(f"  {crypto.lower()}  ") == crypto
+
+    # 2. 韩国股票别名权威反向映射保持
+    for samsung_variant in ["SAMSUNG", "SMSN", "XYZ-SMSN", "xyz:SMSN", "xyz:smsn", "  xyz:SMSN  ", "XYZ:SMSN"]:
+        assert resolver.from_hl_symbol(samsung_variant) == "SAMSUNG"
+
+    for skhynix_variant in ["SKHYNIX", "SKHX", "XYZ-SKHX", "xyz:SKHX", "xyz:skhx", "  xyz:SKHX  ", "XYZ:SKHX"]:
+        assert resolver.from_hl_symbol(skhynix_variant) == "SKHYNIX"
+
+    # 3. 非 xyz DEX 命名空间严格保留 (不剥离冒号，防跨 DEX 同名资产混淆)
+    assert resolver.from_hl_symbol("flx:TSLA") == "FLX:TSLA"
+    assert resolver.from_hl_symbol("io:CRCL") == "IO:CRCL"
+    assert resolver.from_hl_symbol("vntl:PURR") == "VNTL:PURR"
+    assert resolver.from_hl_symbol("FLX-TSLA") == "FLX-TSLA"
+
+    # 4. 非 xyz 命名空间下级形态严格保留 (防过度替换非前导 xyz-)
+    assert resolver.from_hl_symbol("flx:xyz-TSLA") == "FLX:XYZ-TSLA"
+    assert resolver.from_hl_symbol("io:xyz-CRCL") == "IO:XYZ-CRCL"
+
+    # 5. 历史 USDT 后缀兼容与防御
+    assert resolver.from_hl_symbol("BTCUSDT") == "BTC"
+    assert resolver.from_hl_symbol("AAPLUSDT") == "AAPL"
+    assert resolver.from_hl_symbol("XYZ-AAPLUSDT") == "AAPL"
+    assert resolver.from_hl_symbol("") == ""
