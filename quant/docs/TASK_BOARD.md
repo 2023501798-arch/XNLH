@@ -52,7 +52,7 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`accepted_pending_merge`（codex；主干2eb4818，agy12729fb，登记2026-10-15 14:25:56 UTC）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。统一候选codex/T-OPS-32-backtest-source-acceptance业务与测试逐字节同12729fb，仅追加文档；待批准合入，未部署、不操作生产。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
+- [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`accepted_pending_merge`（codex；主干2eb4818，agy12729fb，登记2026-10-15 14:25:56 UTC）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。统一候选codex/T-OPS-32-backtest-source-acceptance业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档；待批准合入，未部署、不操作生产。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
 - [ ] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`confirmed_existing_pending_fix`（P1；codex）。2eb4818与87383bc的真实engine→save→compare已分别独立复现：合成Parquet帧SHA及manifest指纹不同，仍comparable=True；12729fb未修改storage比较逻辑。继承缺陷独立处理，不混入本次路径修复；证据a72f868归档及上述报告附录可追溯。后续覆盖不同内容同/不同路径、同内容换路径、混合源及缺证据旧记录；不新建实验平台，不据此推断生产事故。
 
 - [ ] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `partial_evidence_reviewed_unmet_targets_retained`（agy执行、codex主审；基线origin/main@14440e6）。

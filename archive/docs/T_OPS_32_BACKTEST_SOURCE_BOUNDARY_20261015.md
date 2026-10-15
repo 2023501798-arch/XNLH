@@ -159,7 +159,7 @@ XNLH_DATA_DIR=/mnt/d/XNLH/scratch/fresh_data python quant/scripts/code_check.py 
 ## codex最终限定验收（2026-10-15 14:25:56 UTC）
 
 - 对象：12729fb8b30f8c3931c922a8c8e950c71aadd9e2；基线2eb4818；统一候选codex/T-OPS-32-backtest-source-acceptance。
-- 结论：本次用户批准的四条离线回测目录边界验收通过；不将T-OPS-32其余方向或生产状态一起标为通过。代码来自agy三提交0613668/87383bc/12729fb，统一候选保存同样业务/测试内容，只追加验收文档与看板。
+- 结论：本次用户批准的四条离线回测目录边界验收通过；不将T-OPS-32其余方向或生产状态一起标为通过。代码来自agy三提交0613668/87383bc/12729fb，统一候选保存同样业务源码及测试逻辑，另补验收文档与看板并规范化测试末尾空行。
 - 独立运行19边界+3关键SQLite/Parquet/Rust基线，22 passed/37.76s、0skip，退出0。旧阻塞R1/R2/R3/R4及缺alpha消费者越界已在限定范围关闭；不需要再让agy反复修同一单。
 - 额外真实入口探针：环境全局B有效alpha，显式data_dir=A缺alpha，A有行情/评估桩库。Context保留A/alpha_os.db意图；真实Engine→Momentum消费前抛FileNotFoundError，评分函数未进入；Breadth仅尝试A的只读连接并抛带A路径的RuntimeError。未连接B或stock_perp。探针全部使用合成数据，完整脚本/源码指纹/收据在下方，不冒称生产复现或历史收益验证。
 - code-reviewer独立静态核查新增diff，确认缺alpha不再以None传给默认库发现，未发现新增可确认阻塞；该静态结果不代替上述实际运行。
