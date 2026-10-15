@@ -16,9 +16,13 @@ from quant.config.paths import PROJECT_ROOT
 class DuckDBCatalog:
     """DuckDB 行情数据目录与投影查询器"""
 
-    def __init__(self, base_dir: Optional[str] = None):
+    def __init__(self, base_dir: Optional[str] = None, data_dir: Optional[str] = None):
         if base_dir:
-            self.base_dir = os.path.abspath(base_dir)
+            self.base_dir = os.path.abspath(os.fspath(base_dir))
+        elif data_dir:
+            self.base_dir = os.path.join(os.path.abspath(os.fspath(data_dir)), "parquet", "ohlcv")
+        elif os.environ.get('XNLH_DATA_DIR'):
+            self.base_dir = os.path.join(os.path.abspath(os.environ['XNLH_DATA_DIR']), "parquet", "ohlcv")
         else:
             self.base_dir = os.path.join(str(PROJECT_ROOT), "data", "parquet", "ohlcv")
         self._con: Optional[duckdb.DuckDBPyConnection] = None

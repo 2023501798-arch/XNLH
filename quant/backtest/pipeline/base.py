@@ -22,37 +22,79 @@ import os
 from quant.config.paths import get_db_path, PROJECT_ROOT, QUANT_DIR
 
 
-def resolve_valid_db_path(db_name: str, given_path: Optional[str] = None) -> str:
-    """解析有效数据库路径 (>1KB)，消除 pytest 临时目录隔离或空桩文件影响"""
+def resolve_valid_db_path(
+    db_name: str,
+    given_path: Optional[str] = None,
+    data_dir: Optional[str] = None,
+    required: bool = True,
+) -> Optional[str]:
+    """解析数据库路径。
+
+    优先级规则（严格分层，禁止静默跨目录换源）：
+      1. 显式文件优先：given_path 显式提供时，必须存在，缺失时抛 FileNotFoundError；
+      2. 显式数据目录：若显式提供了 data_dir 参数，
+         必须且仅在指定目录下查找，缺失时明确抛 FileNotFoundError，严禁跨目录回退到项目根或 quant/data；
+      3. 未配置显式目录时自动发现：保持向后兼容的自动发现逻辑 (XNLH_DATA_DIR -> get_db_path -> PROJECT_ROOT/data -> QUANT_DIR/data)。
+    """
+    # 1. 显式文件优先
     if given_path is not None:
         path = os.path.abspath(os.fspath(given_path))
         if not os.path.isfile(path):
             raise FileNotFoundError(f"显式回测数据源不存在: {db_name}={path}")
         return path
 
+    # 若 db_name 自身即为物理存在的显式文件路径
+    if os.path.dirname(db_name) and os.path.isfile(db_name):
+        return os.path.abspath(os.fspath(db_name))
+
+    # 2. 显式指定目录：data_dir > XNLH_DATA_DIR (前两种指定目录缺所需库时不得跨目录取旧库)
+    specified_dir = None
+    if data_dir is not None:
+        specified_dir = os.path.abspath(os.fspath(data_dir))
+    elif os.environ.get('XNLH_DATA_DIR'):
+        specified_dir = os.path.abspath(os.fspath(os.environ['XNLH_DATA_DIR']))
+
+    if specified_dir is not None:
+        target = os.path.join(specified_dir, db_name)
+        if os.path.isfile(target):
+            return target
+        if required:
+            raise FileNotFoundError(f"指定数据目录缺少所需数据库: {db_name}={target}")
+        return None
+
+    # 3. 均未配置时自动发现 (保持原有兼容行为)
     try:
         p_cfg = get_db_path(db_name)
-        if os.path.exists(p_cfg) and os.path.getsize(p_cfg) > 1024:
+        if os.path.isfile(p_cfg) and os.path.getsize(p_cfg) > 1024:
             return p_cfg
     except Exception:
         pass
 
     p_root = os.path.join(str(PROJECT_ROOT), 'data', db_name)
-    if os.path.exists(p_root) and os.path.getsize(p_root) > 1024:
+    if os.path.isfile(p_root) and os.path.getsize(p_root) > 1024:
         return p_root
 
     p_quant = os.path.join(str(QUANT_DIR), 'data', db_name)
-    if os.path.exists(p_quant) and os.path.getsize(p_quant) > 1024:
+    if os.path.isfile(p_quant) and os.path.getsize(p_quant) > 1024:
         return p_quant
 
-    return get_db_path(db_name)
+    if required:
+        fallback = get_db_path(db_name)
+        if os.path.isfile(fallback):
+            return fallback
+        raise FileNotFoundError(f"未配置数据目录且自动发现未找到数据库: {db_name}")
+    return None
 
 
 class BacktestContext:
     """回测全局上下文环境与统一数据缓存
 
-    负责集中式管理行情缓存、评估指标数据及数据库连接，优先命中 DuckDB/Parquet 列存，
-    若缺失则自动降级读取 SQLite。
+    负责集中式管理行情缓存、评估指标数据及数据库连接。
+    数据源解析优先级：
+      1. 显式文件 (db_path_ohlcv / db_path_alpha / db_path_universe) > 显式数据目录 (data_dir / XNLH_DATA_DIR) > 自动发现；
+      2. 显式目录缺库时直接抛出 FileNotFoundError，严禁跨目录静默读取旧库；
+      3. 默认 Parquet 与 SQLite 跟随同一数据目录 (data_dir/parquet/ohlcv)；
+      4. 显式 SQLite 且未注入 catalog 时，严禁默认 Parquet 覆盖显式 SQLite；显式注入 catalog 仍然生效。
     """
 
     def __init__(
@@ -61,13 +103,56 @@ class BacktestContext:
         db_path_alpha: Optional[str] = None,
         db_path_universe: Optional[str] = None,
         catalog: Optional[DuckDBCatalog] = None,
+        data_dir: Optional[str] = None,
     ):
-        self.db_path_ohlcv = resolve_valid_db_path('hyperliquid_1h.db', db_path_ohlcv)
-        self.db_path_alpha = resolve_valid_db_path('alpha_os.db', db_path_alpha)
-        from quant.universe.config import _DB_PATH
-        self.db_path_universe = resolve_valid_db_path('universe.db', db_path_universe) if db_path_universe is not None else _DB_PATH
-        # 显式 SQLite 是数据选择，不允许被默认目录中的 Parquet 偷换。
-        self.catalog = catalog if catalog is not None else (DuckDBCatalog() if db_path_ohlcv is None else None)
+        # 指定数据目录优先级：入参 data_dir > 环境变量 XNLH_DATA_DIR
+        if data_dir is not None:
+            self.data_dir = os.path.abspath(os.fspath(data_dir))
+        elif os.environ.get('XNLH_DATA_DIR'):
+            self.data_dir = os.path.abspath(os.fspath(os.environ['XNLH_DATA_DIR']))
+        else:
+            self.data_dir = None
+
+        ohlcv_required = True if (db_path_ohlcv is not None or (self.data_dir is not None and catalog is None) or catalog is None) else False
+        self.db_path_ohlcv = resolve_valid_db_path('hyperliquid_1h.db', db_path_ohlcv, data_dir=self.data_dir, required=ohlcv_required)
+
+        # alpha_os.db：显式文件覆盖 > 指定目录 (self.data_dir/alpha_os.db) > 自动发现
+        if db_path_alpha is not None:
+            self.db_path_alpha = resolve_valid_db_path('alpha_os.db', db_path_alpha, data_dir=self.data_dir, required=True)
+        elif self.data_dir is not None:
+            # 严格锚定指定目录，绝不跨目录回退外部库；若消费时不存在则在消费处报错
+            self.db_path_alpha = os.path.join(self.data_dir, 'alpha_os.db')
+        else:
+            self.db_path_alpha = resolve_valid_db_path('alpha_os.db', required=False)
+
+        # universe.db：显式文件覆盖 > 指定目录 (self.data_dir/universe.db) > 自动发现
+        if db_path_universe is not None:
+            self.db_path_universe = resolve_valid_db_path('universe.db', db_path_universe, data_dir=self.data_dir, required=True)
+        elif self.data_dir is not None:
+            # 严格锚定指定目录，绝不跨目录回退外部 _DB_PATH；若消费时不存在则在消费处报错
+            self.db_path_universe = os.path.join(self.data_dir, 'universe.db')
+        else:
+            from quant.universe.config import _DB_PATH
+            self.db_path_universe = _DB_PATH
+
+        # 默认 Parquet 与 SQLite 跟随同一数据目录:
+        # 1. 显式 catalog: 优先由调用方决定，不擅自覆盖
+        # 2. 显式 SQLite (db_path_ohlcv 显式提供) 且未注入 catalog:
+        #    保留现有保护，禁止默认目录中的 Parquet 偷换显式 SQLite
+        # 3. 未显式提供 SQLite:
+        #    默认 catalog 采用所选数据目录中的 parquet/ohlcv
+        if catalog is not None:
+            self.catalog = catalog
+        elif db_path_ohlcv is None:
+            parquet_dir = (
+                os.path.join(self.data_dir, "parquet", "ohlcv")
+                if self.data_dir
+                else None
+            )
+            self.catalog = DuckDBCatalog(base_dir=parquet_dir)
+        else:
+            self.catalog = None
+
         self.ohlcv_cache: Dict[str, pd.DataFrame] = {}
         self.eval_df: Optional[pd.DataFrame] = None
         self.breadth_cycles: Optional[List[dict]] = None
@@ -110,7 +195,7 @@ class BacktestContext:
                     conn,
                     params=(symbol.replace('USDT', ''),),
                 )
-        except (sqlite3.OperationalError, sqlite3.DatabaseError) as exc:
+        except Exception as exc:
             raise ValueError(f"回测行情读取失败: source={self.db_path_ohlcv}, symbol={symbol}, table={table_name}: {exc}") from exc
         finally:
             conn.close()

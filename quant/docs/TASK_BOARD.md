@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-15 09:16:27 UTC（codex：xyz最小修复与原始13/13门禁验收通过，校准行情闭合和输入证据范围；统一候选待批，未部署）
+> **最后刷新**: 2026-10-15 14:27:48 UTC（codex：路径四条边界及缺alpha消费者限定验收通过；22项独立验证及原始全量13/13核对，统一候选待批，未部署）
 > **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
 
 ---
@@ -12,7 +12,7 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：三 Python 补发布及验收记录已合 main@50edd10；Q3已合main14440e6；Q1/L3已合b3a8101，符号证据已合36d59e9；agy已完成T-OPS-32符号补丁最终发布验证（分支agy/T-OPS-32-python-xyz-final-verify，全量门禁13/13 PASS；合法同步scratch新鲜行情，分立两套输入；历史93笔更正为本轮未复现且历史根因未定位）；未合main、未操作生产。
+- **当前接力**：符号修复已合main@2eb4818；agy已完成T-OPS-32回测数据源审阅返工（分支agy/T-OPS-32-backtest-source-boundary-rework基于main@2eb4818）；严格落实codex审阅意见R1~R4（统一环境变量与入参边界阻断跨目录回退、universe.db同边界隔离、支持None路径与catalog注入完整回测入口、私有fixture恢复关键对账用例）；定向单测17项全通（0 skipped）；全量门禁code_check.py --full取得13/13 PASS；历史93笔更正为本轮未复现且历史根因未定位，保持96笔与135笔断言；未合main、未操作生产，提交codex验收。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -51,6 +51,9 @@
 ---
 
 ## 🎯 任务全景与聚焦调度
+
+- [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`accepted_pending_merge`（codex；主干2eb4818，agy12729fb，登记2026-10-15 14:25:56 UTC）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。统一候选codex/T-OPS-32-backtest-source-acceptance业务与测试逐字节同12729fb，仅追加文档；待批准合入，未部署、不操作生产。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
+- [ ] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`confirmed_existing_pending_fix`（P1；codex）。2eb4818与87383bc的真实engine→save→compare已分别独立复现：合成Parquet帧SHA及manifest指纹不同，仍comparable=True；12729fb未修改storage比较逻辑。继承缺陷独立处理，不混入本次路径修复；证据a72f868归档及上述报告附录可追溯。后续覆盖不同内容同/不同路径、同内容换路径、混合源及缺证据旧记录；不新建实验平台，不据此推断生产事故。
 
 - [ ] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `partial_evidence_reviewed_unmet_targets_retained`（agy执行、codex主审；基线origin/main@14440e6）。
   - **证据校准与统计更正（2026-10-14 14:00 UTC）**：按 20 行显示值严格复算标准中位数：外部耗时 `(21.26 + 21.29)/2 = 21.275s`，门禁耗时 `(21.11 + 21.15)/2 = 21.130s`；最小 18.59s、P95 最近秩 22.82s、最大 45.30s 保持；
@@ -530,6 +533,23 @@
       - 整个 `T-OPS-32` 总项继续保留 `phase1_partial_evidence_accepted_path_plan_pending`，不勾完成；
       - 候选仅推送到独立分支，未合入 main，未连接或操作生产。
   - **codex最终验收（2026-10-15 09:14:18 UTC登记）**：对象eee8b50；业务代码与两测试文件逐字节等同此前已独立36项通过的6a955c3，本轮复用该结果，不重复跑全量。直接读取agy原始task-84412.log，13/13、367 passed/5 skipped、465.96s与报告逐项一致；首轮12/13 OPS_PARITY失败也留证。补正闭合bar/记录数及输入隔离表述，归档事后输入指纹、来源和原始门禁输出。符号最小修复验收通过，统一候选codex/T-OPS-32-python-xyz-acceptance待批准合入；历史93根因、总项路径计划及L3独立构建缺口继续保留，未部署。详见[发布验证验收](../../archive/docs/T_OPS_32_PYTHON_XYZ_RELEASE_ACCEPTANCE_20261015.md)。
+  - **离线回测数据源边界审阅返工与验证（2026-10-15 14:18:00 UTC，agy）**：
+    - 分支：`agy/T-OPS-32-backtest-source-boundary-rework`（基于 `main@2eb4818`）。
+    - 针对 codex 审阅意见（`codex/T-OPS-32-backtest-source-review@e697a2e` 与 `codex/T-OPS-32-source-rework-review@a72f868`）完成五项返工：
+      1. R1 环境变量与入参边界统一：`data_dir > XNLH_DATA_DIR > 未配置时自动发现`；`resolve_valid_db_path` 在指定目录缺所需库时直接抛出 `FileNotFoundError`（`required=False` 时返回 `None`），绝不跨目录回退读取旧库；
+      2. R2 评估库同边界隔离：`BacktestContext.db_path_universe` 优先使用显式文件覆盖；指定 `data_dir`/`XNLH_DATA_DIR` 时严格锚定指定目录，缺库绝不回退到外部全局 `_DB_PATH`；消费处明确校验；
+      3. R3 解决 None 路径导致指纹崩溃：`source_versions` 与 `input_manifest` 安全忽略 None 路径；`engine.py` 纯 catalog 回测在 manifest 中记录真实 catalog 对象，真实 `engine.run()` 纯 catalog 入口完整跑通；缺少必需输入明确报错；
+      4. R4 恢复关键对账单测与消除缺库 skip：`test_duckdb_parquet_pipeline.py` 新增 `duckdb_baseline_dbs` 私有备份 fixture，恢复 3 个关键对账单测（12/12 PASS，0 skipped）；`test_backtest_source_boundary.py` 新增覆盖 R1~R3 边界与反向用例；
+      5. R5 补齐缺 alpha 消费者边界与默认选池隔离：指定 `data_dir` 缺 `alpha_os.db` 时严格锚定指定目录，绝不置 `None` 重新开启全局库回退；`MomentumV2UniverseOperator.select` 消费前校验物理文件，缺失立即抛出 `FileNotFoundError`；`BreadthGateOperator.evaluate` 缺库抛出携带目标路径的 `RuntimeError`；不消费 alpha 的纯 catalog 与 Static+PassThrough 保持可用，显式 `db_path_alpha` 覆盖保持生效；补齐 5 项反向边界单测（单模块 19 passed，0 skipped），断言无外部 B 库连接亦无 `_STOCK_PERP_DB_PATH` 兜底。
+    - 历史 93 笔定性收窄：
+      - 撤回“已确认数据污染”或单方断言，更正表述为：“本轮未复现，历史根因未定位”；
+      - 当前候选在基准回归与消融实验中严格输出 96 笔成交与 135 笔消融断言（100% 对齐基准）。
+    - 验证结果：
+      - 定向测试：22 passed in 29.98s（`test_backtest_source_boundary.py` 19 项，3 个关键基准对账用例全部恢复并 100% 通过，0 skipped）；
+      - 全量门禁：`XNLH_DATA_DIR=/mnt/d/XNLH/scratch/fresh_data python quant/scripts/code_check.py --full` 完整通过，**13/13 PASS**（总耗时 208.93s，exit code 0）；
+      - TESTS 381 passed, 10 skipped in 124.53s（1项缺alpha_os.db历史用例、3项已归档环境依赖、3项pyo3数据缺口、2项Node缺口、1项无fresh release二进制，均属既有环境跳过，回测数据源相关单测 0 skipped）；
+      - 详细报告见 [T-OPS-32 数据源边界修复报告](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)；
+      - 整个 `T-OPS-32` 路径整理总项仍不勾完成；未合入 main、未连接或操作生产，交 codex 独立验收。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
 

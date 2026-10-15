@@ -64,6 +64,7 @@ def parse_args():
     parser.add_argument('--warmup-bars', type=int, default=200)
     parser.add_argument('--gate-refresh-hours', type=int, help='期内门禁刷新间隔；默认仅轮换日起点判定')
     parser.add_argument('--gate-refresh-offset-hours', type=float, default=0.0, help='相对 UTC 零点的刷新偏移，例如 7.25 为 07:15')
+    parser.add_argument('--data-dir', help='显式数据根目录（包含行情库、alpha库或列存目录）')
     parser.add_argument('--db-ohlcv', help='显式离线行情 SQLite 路径')
     parser.add_argument('--db-alpha', help='显式门禁/选股行情 SQLite 路径')
     parser.add_argument('--db-universe', help='显式评估记录 SQLite 路径')
@@ -197,6 +198,7 @@ def main():
         db_path_ohlcv=args.db_ohlcv,
         db_path_alpha=args.db_alpha,
         db_path_universe=args.db_universe,
+        data_dir=args.data_dir,
     )
 
     print("\n[Pipeline] 启动回测...")

@@ -15,10 +15,72 @@ import pytest
 import numpy as np
 import pandas as pd
 
+from pathlib import Path
+import sqlite3
+from contextlib import closing
+from typing import Optional
+
 from quant.backtest.adapter.duckdb_catalog import DuckDBCatalog
 from quant.backtest.pipeline.types import SignalEvent
 from quant.backtest.pipeline.base import BacktestContext, resolve_valid_db_path
 from quant.backtest.pipeline.engine import PipelineBacktestEngine
+
+
+def _find_baseline_source(db_name: str) -> Optional[str]:
+    candidates = [
+        os.path.join(os.environ.get('BASELINE_DATA_DIR', ''), db_name),
+        f"/mnt/d/XNLH/data/{db_name}",
+        f"/mnt/d/XNLH/quant/universe/{db_name}",
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'data', db_name),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'quant', 'universe', db_name),
+    ]
+    for c in candidates:
+        if os.path.isfile(c) and os.path.getsize(c) > 1024:
+            return os.path.abspath(c)
+    return None
+
+
+@pytest.fixture(scope='module')
+def duckdb_baseline_dbs(tmp_path_factory):
+    """为 DuckDB 对账回归提供私有独立镜像库，消除对全局路径/软链的依赖并恢复关键对账。"""
+    src_ohlcv = _find_baseline_source("hyperliquid_1h.db")
+    src_alpha = _find_baseline_source("alpha_os.db")
+    src_univ = _find_baseline_source("universe.db")
+    if not src_ohlcv or not src_alpha:
+        pytest.skip("基准数据源 hyperliquid_1h.db / alpha_os.db 不可用，跳过集成对账")
+
+    d = tmp_path_factory.mktemp("duckdb-baseline")
+    target_ohlcv = str(d / "hyperliquid_1h.db")
+    target_alpha = str(d / "alpha_os.db")
+    for src, dst in [(src_ohlcv, target_ohlcv), (src_alpha, target_alpha)]:
+        with closing(sqlite3.connect(f"file:{src}?mode=ro", uri=True)) as r:
+            with closing(sqlite3.connect(dst)) as w:
+                r.backup(w)
+
+    target_univ = None
+    if src_univ:
+        target_univ = str(d / "universe.db")
+        with closing(sqlite3.connect(f"file:{src_univ}?mode=ro", uri=True)) as r:
+            with closing(sqlite3.connect(target_univ)) as w:
+                r.backup(w)
+
+    old_env = os.environ.get('XNLH_DATA_DIR')
+    os.environ['XNLH_DATA_DIR'] = str(d)
+    from quant.config.session_detect import _cache
+    _cache.clear()
+
+    yield {
+        'ohlcv': target_ohlcv,
+        'alpha': target_alpha,
+        'universe': target_univ,
+        'dir': str(d),
+    }
+
+    if old_env is not None:
+        os.environ['XNLH_DATA_DIR'] = old_env
+    else:
+        os.environ.pop('XNLH_DATA_DIR', None)
+    _cache.clear()
 
 
 @pytest.fixture
@@ -137,17 +199,14 @@ def test_duckdb_catalog_missing_columns_validation(temp_parquet_dir):
         catalog.export_df_to_parquet(bad_df, "BTC")
 
 
-def test_backtest_context_duckdb_hit_and_parity(temp_parquet_dir):
+def test_backtest_context_duckdb_hit_and_parity(duckdb_baseline_dbs, temp_parquet_dir):
     """验证 BacktestContext 优先命中 DuckDB 且与 SQLite 数据完全一致"""
-    db_ohlcv = resolve_valid_db_path("hyperliquid_1h.db")
-    if not os.path.exists(db_ohlcv) or os.path.getsize(db_ohlcv) <= 1024:
-        pytest.skip("hyperliquid_1h.db 不可用，跳过集成比对")
+    db_ohlcv = duckdb_baseline_dbs['ohlcv']
 
     # 1. 从原装 SQLite 获取标的真实数据
     ctx_sqlite = BacktestContext(db_path_ohlcv=db_ohlcv)
     df_sqlite = ctx_sqlite.get_ohlcv("BTC")
-    if df_sqlite.empty:
-        pytest.skip("BTC 数据在 SQLite 中为空，跳过")
+    assert not df_sqlite.empty, "BTC 数据在 SQLite 中不应为空"
 
     # 2. 将数据写入 temp_parquet_dir
     catalog = DuckDBCatalog(base_dir=temp_parquet_dir)
@@ -172,16 +231,15 @@ from quant.backtest.pipeline.operators import (
 )
 
 
-def test_pipeline_duckdb_baseline_parity(temp_parquet_dir):
+def test_pipeline_duckdb_baseline_parity(duckdb_baseline_dbs, temp_parquet_dir):
     """同一快照的 Parquet 回放与 T-BT-01 因果口径回归一致。"""
-    db_ohlcv = resolve_valid_db_path("hyperliquid_1h.db")
-    db_alpha = resolve_valid_db_path("alpha_os.db")
-    if not (os.path.exists(db_ohlcv) and os.path.getsize(db_ohlcv) > 1024):
-        pytest.skip("hyperliquid_1h.db 不可用，跳过基线对齐")
+    db_ohlcv = duckdb_baseline_dbs['ohlcv']
+    db_alpha = duckdb_baseline_dbs['alpha']
+    db_univ = duckdb_baseline_dbs.get('universe')
 
     # 1. 导出 BTC, ETH, SOL 等核心标的到 Parquet
     catalog = DuckDBCatalog(base_dir=temp_parquet_dir)
-    ctx_init = BacktestContext(db_path_ohlcv=db_ohlcv, db_path_alpha=db_alpha)
+    ctx_init = BacktestContext(db_path_ohlcv=db_ohlcv, db_path_alpha=db_alpha, db_path_universe=db_univ)
     for sym in ['BTC', 'ETH', 'SOL', 'AVAX', 'BNB', 'DOGE', 'NEAR', 'SUI', 'APT', 'LINK', 'SNDK', 'SPCX']:
         df_sym = ctx_init.get_ohlcv(sym)
         if not df_sym.empty:
@@ -263,7 +321,7 @@ def test_exit_operator_rust_vs_python_parity():
     assert np.isclose(py_stats['TotalRet%'], rs_stats['TotalRet%'], atol=0.01)
 
 
-def test_pipeline_rust_backend_baseline_parity(temp_parquet_dir):
+def test_pipeline_rust_backend_baseline_parity(duckdb_baseline_dbs, temp_parquet_dir):
     """Rust 回放与同一快照的 Python 因果回放一致。"""
     try:
         import quant_rs
@@ -272,14 +330,13 @@ def test_pipeline_rust_backend_baseline_parity(temp_parquet_dir):
     except ImportError:
         pytest.skip("quant_rs 未安装，跳过")
 
-    db_ohlcv = resolve_valid_db_path("hyperliquid_1h.db")
-    db_alpha = resolve_valid_db_path("alpha_os.db")
-    if not (os.path.exists(db_ohlcv) and os.path.getsize(db_ohlcv) > 1024):
-        pytest.skip("hyperliquid_1h.db 不可用，跳过基线对齐")
+    db_ohlcv = duckdb_baseline_dbs['ohlcv']
+    db_alpha = duckdb_baseline_dbs['alpha']
+    db_univ = duckdb_baseline_dbs.get('universe')
 
     # 1. 导出核心标的到 Parquet
     catalog = DuckDBCatalog(base_dir=temp_parquet_dir)
-    ctx_init = BacktestContext(db_path_ohlcv=db_ohlcv, db_path_alpha=db_alpha)
+    ctx_init = BacktestContext(db_path_ohlcv=db_ohlcv, db_path_alpha=db_alpha, db_path_universe=db_univ)
     for sym in ['BTC', 'ETH', 'SOL', 'AVAX', 'BNB', 'DOGE', 'NEAR', 'SUI', 'APT', 'LINK', 'SNDK', 'SPCX']:
         df_sym = ctx_init.get_ohlcv(sym)
         if not df_sym.empty:
@@ -297,6 +354,7 @@ def test_pipeline_rust_backend_baseline_parity(temp_parquet_dir):
         rotation_days=14,
         db_path_ohlcv=db_ohlcv,
         db_path_alpha=db_alpha,
+        db_path_universe=db_univ,
         catalog=catalog,
     )
 

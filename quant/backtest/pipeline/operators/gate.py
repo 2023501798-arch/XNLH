@@ -3,6 +3,7 @@
 =====================================
 提供按历史行情重建的面包度急坠门禁与全通消融对照门禁。
 """
+import os
 from typing import List, Optional
 import pandas as pd
 
@@ -42,6 +43,9 @@ class BreadthGateOperator(BaseGateOperator):
         ed = pd.to_datetime(eval_date, utc=True)
         ed_naive = ed.tz_localize(None).normalize()
         alpha_db = self._db_path_alpha or context.db_path_alpha
+        if not alpha_db:
+            target = os.path.join(context.data_dir, 'alpha_os.db') if context.data_dir else 'alpha_os.db'
+            raise RuntimeError(f'门禁输入无效: source={target}, asof={ed.isoformat()}: alpha 数据库未配置或不存在')
         # 按决策时刻缓存截断后的序列，不能从全历史扫描结果判断过去。
         cache = context.extra.setdefault('breadth_asof', {})
         key = (str(alpha_db), ed.isoformat())

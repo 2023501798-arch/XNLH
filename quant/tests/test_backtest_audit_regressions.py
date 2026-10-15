@@ -17,6 +17,18 @@ from quant.backtest.pipeline.types import UniverseAsset
 from quant.universe.asset_score_v2 import build_vol_percentile_map
 
 
+@pytest.fixture(autouse=True)
+def _audit_regression_private_fixture(tmp_path, monkeypatch):
+    data_dir = tmp_path / 'private_backtest_env'
+    data_dir.mkdir(parents=True, exist_ok=True)
+    for name in ('hyperliquid_1h.db', 'alpha_os.db', 'universe.db'):
+        db_file = data_dir / name
+        with sqlite3.connect(db_file) as conn:
+            conn.execute('CREATE TABLE IF NOT EXISTS ohlcv_1h(symbol TEXT, ts TEXT, open REAL, high REAL, low REAL, close REAL, volume REAL)')
+            conn.execute('CREATE TABLE IF NOT EXISTS asset_scores(symbol TEXT, score REAL, eval_date TEXT)')
+    monkeypatch.setenv('XNLH_DATA_DIR', str(data_dir))
+
+
 def make_alpha(path, numeric=False):
     with sqlite3.connect(path) as conn:
         ts_type = 'INTEGER' if numeric else 'TEXT'

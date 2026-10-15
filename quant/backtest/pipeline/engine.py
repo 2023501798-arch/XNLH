@@ -53,6 +53,7 @@ class PipelineBacktestEngine:
         gate_refresh_offset_hours: float = 0.0,
         start_date: Optional[str] = None,
         end_date: Optional[str] = None,
+        data_dir: Optional[str] = None,
     ):
         self.universe = universe
         self.gate = gate
@@ -71,6 +72,7 @@ class PipelineBacktestEngine:
         self.db_path_universe = db_path_universe
         self.catalog = catalog
         self.context = context
+        self.data_dir = data_dir
         if not np.isfinite(initial_capital) or initial_capital <= 0:
             raise ValueError('initial_capital 必须为有限正数')
         if any(not isinstance(value, int) or value <= 0 for value in (pool_size, forward_days, rotation_days, warmup_bars)):
@@ -94,17 +96,30 @@ class PipelineBacktestEngine:
             db_path_alpha=self.db_path_alpha,
             db_path_universe=self.db_path_universe,
             catalog=self.catalog,
+            data_dir=self.data_dir,
         )
         context.extra.pop('breadth_asof', None)
 
         # 2. 准备历史评估日期并执行 U-1 贪心防重叠过滤
-        source_paths = {'ohlcv': context.db_path_ohlcv, 'alpha': context.db_path_alpha,
-                        'universe': context.db_path_universe}
+        source_paths = {}
+        if context.db_path_ohlcv and os.path.isfile(context.db_path_ohlcv):
+            source_paths['ohlcv'] = context.db_path_ohlcv
+        if context.db_path_alpha and os.path.isfile(context.db_path_alpha):
+            source_paths['alpha'] = context.db_path_alpha
+        if context.db_path_universe and os.path.isfile(context.db_path_universe):
+            source_paths['universe'] = context.db_path_universe
         gate_source = getattr(self.gate, '_db_path_alpha', None)
-        if gate_source is not None:
+        if gate_source is not None and os.path.isfile(gate_source):
             source_paths['gate'] = gate_source
+
+        # 行情数据源校验：必须具备 SQLite 文件或可用 catalog
+        if not context.db_path_ohlcv and context.catalog is None:
+            raise FileNotFoundError("未配置行情数据源: 缺少 db_path_ohlcv 且无可用 catalog")
+
         initial_versions = source_versions(source_paths.values())
         if context.eval_df is None:
+            if not context.db_path_universe or not os.path.isfile(context.db_path_universe):
+                raise FileNotFoundError(f"回测评估数据源不存在: universe.db={context.db_path_universe}")
             context.eval_df = rb.load_eval_data(context.db_path_universe)
         if context.eval_df.empty:
             raise ValueError(f'回测评估日为空: source={context.db_path_universe}')
@@ -118,6 +133,11 @@ class PipelineBacktestEngine:
                 if os.path.exists(wal):
                     files[resolved]['wal'] = file_manifest(wal)
             sources[key] = files[resolved]
+        if context.catalog is not None:
+            sources['catalog'] = {
+                'type': 'duckdb_catalog',
+                'base_dir': os.path.realpath(context.catalog.base_dir),
+            }
         data_manifest = {'evaluation': frame_manifest(context.eval_df), 'ohlcv': {}, 'sources': sources}
         data_manifest['code'] = code_manifest()
         eval_dates_all = sorted(context.eval_df['eval_date'].unique())

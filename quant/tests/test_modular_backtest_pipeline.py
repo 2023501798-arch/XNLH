@@ -14,6 +14,7 @@ from pathlib import Path
 import sqlite3
 import tempfile
 from types import SimpleNamespace
+from typing import Optional
 import pytest
 import numpy as np
 
@@ -31,24 +32,63 @@ from quant.backtest.pipeline.base import BacktestContext
 from quant.backtest.pipeline.provenance import fingerprint
 
 
+def _find_baseline_source(db_name: str) -> Optional[Path]:
+    """显式寻找基准测试数据源候选，消除对 resolve_valid_db_path 静默跨目录回退的依赖。"""
+    candidates = [
+        Path(os.environ.get('BASELINE_DATA_DIR', '')) / db_name,
+        Path('/mnt/d/XNLH/data') / db_name,
+        Path('/mnt/d/XNLH/quant/universe') / db_name,
+        Path(__file__).resolve().parents[2] / 'data' / db_name,
+        Path(__file__).resolve().parents[1] / 'universe' / db_name,
+    ]
+    for cand in candidates:
+        if cand.is_file() and cand.stat().st_size > 1024:
+            return cand
+    return None
+
+
 @pytest.fixture(scope='module')
 def baseline_inputs(tmp_path_factory):
     """Private snapshots prevent other tests or local tools from changing an input mid-run."""
-    source = BacktestContext()
+    roles = [
+        ('ohlcv', 'hyperliquid_1h.db'),
+        ('alpha', 'alpha_os.db'),
+        ('universe', 'universe.db'),
+    ]
+    sources = {}
+    for role, db_name in roles:
+        src = _find_baseline_source(db_name)
+        if not src:
+            pytest.skip(f"基线数据源 {db_name} 不存在或不可用，跳过基线回归测试")
+        sources[role] = src.resolve(strict=True)
+
     directory = tmp_path_factory.mktemp('pipeline-baseline')
     paths = {}
-    copied = {}
-    for role, original in [('ohlcv', source.db_path_ohlcv), ('alpha', source.db_path_alpha),
-                           ('universe', source.db_path_universe)]:
-        original = Path(original).resolve(strict=True)
-        if original not in copied:
-            target = directory / f'{role}.db'
+    std_files = {
+        'ohlcv': 'hyperliquid_1h.db',
+        'alpha': 'alpha_os.db',
+        'universe': 'universe.db',
+    }
+    for role, original in sources.items():
+        target = directory / std_files[role]
+        if not target.exists():
             with closing(sqlite3.connect(original.as_uri() + '?mode=ro', uri=True)) as reader:
                 with closing(sqlite3.connect(target)) as writer:
                     reader.backup(writer)
-            copied[original] = str(target)
-        paths[f'db_path_{role}'] = copied[original]
-    return paths
+        paths[f'db_path_{role}'] = str(target)
+
+    old_env = os.environ.get('XNLH_DATA_DIR')
+    os.environ['XNLH_DATA_DIR'] = str(directory)
+    from quant.config.session_detect import _cache
+    _cache.clear()
+
+    yield paths
+
+    if old_env is not None:
+        os.environ['XNLH_DATA_DIR'] = old_env
+    else:
+        os.environ.pop('XNLH_DATA_DIR', None)
+    _cache.clear()
 
 
 def baseline_input_fingerprint(result):
@@ -199,6 +239,7 @@ def test_experiment_store_persistence(baseline_inputs):
             exit=PlanCExitOperator(),
             initial_capital=500.0,
             pool_size=5,
+            **baseline_inputs,
         )
         comp_res = comp_engine.run()
         exp_id_comp = store.save(comp_res, name="消融对照组 (无门禁)")

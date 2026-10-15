@@ -3,6 +3,7 @@
 =====================================
 提供生产同源的 Momentum V2 选池、随机选股对照组、固定标的池及 ATR 波动率选池。
 """
+import os
 import random
 from typing import List, Optional
 import pandas as pd
@@ -35,8 +36,17 @@ class MomentumV2UniverseOperator(BaseUniverseOperator):
         context: BacktestContext,
         pool_size: int = 5,
     ) -> List[UniverseAsset]:
+        # 校验 alpha_os.db 存在性：实际消费 alpha 的入口必须在消费前明确报告缺失，禁止回退全局或历史库
+        alpha_db = context.db_path_alpha
+        if not alpha_db or not os.path.isfile(alpha_db):
+            target = alpha_db or (os.path.join(context.data_dir, 'alpha_os.db') if context.data_dir else 'alpha_os.db')
+            raise FileNotFoundError(f"MomentumV2 选池所需 alpha 数据库不存在: {target}")
+
         # 上下文单例缓存 eval_df
         if context.eval_df is None:
+            if not context.db_path_universe or not os.path.isfile(context.db_path_universe):
+                target_u = context.db_path_universe or (os.path.join(context.data_dir, 'universe.db') if context.data_dir else 'universe.db')
+                raise FileNotFoundError(f"MomentumV2 选池所需 universe 数据库不存在: {target_u}")
             context.eval_df = rb.load_eval_data(context.db_path_universe)
 
         pool = rb.select_pool_v2(

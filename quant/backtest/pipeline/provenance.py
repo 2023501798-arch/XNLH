@@ -58,6 +58,8 @@ def file_manifest(path):
 def source_versions(paths):
     versions = {}
     for source in paths:
+        if source is None:
+            continue
         path = os.path.realpath(os.fspath(source))
         for candidate in (path, path + '-wal'):
             stat = os.stat(candidate) if os.path.exists(candidate) else None
@@ -88,6 +90,8 @@ def input_manifest(paths):
     """Sign actual files, including SQLite WAL content when present."""
     result = {}
     for name, path in paths.items():
+        if path is None:
+            continue
         entry = file_manifest(path)
         wal = os.path.realpath(os.fspath(path)) + '-wal'
         if os.path.isfile(wal) and os.path.getsize(wal):
