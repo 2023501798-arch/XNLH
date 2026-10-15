@@ -2,8 +2,8 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-15 14:27:48 UTC（codex：路径四条边界及缺alpha消费者限定验收通过；22项独立验证及原始全量13/13核对，统一候选待批，未部署）
-> **历史刷新**: 2026-10-13 15:40:49 UTC (codex: 前批六项已合a32e500；剩余九项仓内验证完成13/13，T-AUD-03待核心/CLAUDE批准及合入，未部署)
+> **最后刷新**: 2026-10-15 17:11:56 UTC（codex：Parquet身份修复独立验收通过，原始全量13/13核对；统一候选待批准合入，未部署）
+> **历史刷新**: 2026-10-15 14:27:48 UTC（codex：路径四条边界及缺alpha消费者限定验收通过；22项独立验证及原始全量13/13核对，统一候选已合入 main@0a35148）
 
 ---
 
@@ -12,7 +12,7 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：符号修复已合main@2eb4818；agy已完成T-OPS-32回测数据源审阅返工（分支agy/T-OPS-32-backtest-source-boundary-rework基于main@2eb4818）；严格落实codex审阅意见R1~R4（统一环境变量与入参边界阻断跨目录回退、universe.db同边界隔离、支持None路径与catalog注入完整回测入口、私有fixture恢复关键对账用例）；定向单测17项全通（0 skipped）；全量门禁code_check.py --full取得13/13 PASS；历史93笔更正为本轮未复现且历史根因未定位，保持96笔与135笔断言；未合main、未操作生产，提交codex验收。
+- **当前接力**：T-OPS-32回测数据源边界已合main@0a35148；Parquet身份修复09d217d通过codex限定独立复核及全量日志核对；统一候选codex/T-BT-20261016-parquet-acceptance待用户批准。旧预审/返工文档已纳入，无需重复合旧分支。今晚本单收尾，不启动新任务；未操作生产。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -52,8 +52,8 @@
 
 ## 🎯 任务全景与聚焦调度
 
-- [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`accepted_pending_merge`（codex；主干2eb4818，agy12729fb，登记2026-10-15 14:25:56 UTC）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。统一候选codex/T-OPS-32-backtest-source-acceptance业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档；待批准合入，未部署、不操作生产。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
-- [ ] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`confirmed_existing_pending_fix`（P1；codex）。2eb4818与87383bc的真实engine→save→compare已分别独立复现：合成Parquet帧SHA及manifest指纹不同，仍comparable=True；12729fb未修改storage比较逻辑。继承缺陷独立处理，不混入本次路径修复；证据a72f868归档及上述报告附录可追溯。后续覆盖不同内容同/不同路径、同内容换路径、混合源及缺证据旧记录；不新建实验平台，不据此推断生产事故。
+- [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`merged_main_0a35148`（codex验收，用户明确批准“合入”并快进合入 main@0a35148）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收合入，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
+- [x] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`accepted_pending_merge`（codex，来源agy@09d217d；2026-10-15 17:11:56 UTC）。六场景独立6 passed/8.96s、原三个缺证据反例修复；最终业务/测试与已验版本一致。原始全量13/13、387pass/10skip、457.39s已核对；日志EXIT_CODE=True不是数值退出码收据，结合脚本退出契约接受。跳过及既有OPS二进制证据边界保留。统一候选codex/T-BT-20261016-parquet-acceptance待批准合入，未部署。详见[最终验收与完整日志](../../archive/docs/T_BT_20261015_PARQUET_INPUT_IDENTITY.md)及[独立复核](../../archive/docs/T_BT_20261015_PARQUET_PREREVIEW_CODEX.md)。
 
 - [ ] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `partial_evidence_reviewed_unmet_targets_retained`（agy执行、codex主审；基线origin/main@14440e6）。
   - **证据校准与统计更正（2026-10-14 14:00 UTC）**：按 20 行显示值严格复算标准中位数：外部耗时 `(21.26 + 21.29)/2 = 21.275s`，门禁耗时 `(21.11 + 21.15)/2 = 21.130s`；最小 18.59s、P95 最近秩 22.82s、最大 45.30s 保持；
@@ -549,7 +549,7 @@
       - 全量门禁：`XNLH_DATA_DIR=/mnt/d/XNLH/scratch/fresh_data python quant/scripts/code_check.py --full` 完整通过，**13/13 PASS**（总耗时 208.93s，exit code 0）；
       - TESTS 381 passed, 10 skipped in 124.53s（1项缺alpha_os.db历史用例、3项已归档环境依赖、3项pyo3数据缺口、2项Node缺口、1项无fresh release二进制，均属既有环境跳过，回测数据源相关单测 0 skipped）；
       - 详细报告见 [T-OPS-32 数据源边界修复报告](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)；
-      - 整个 `T-OPS-32` 路径整理总项仍不勾完成；未合入 main、未连接或操作生产，交 codex 独立验收。
+      - 本子项已由用户明确批准合入 main@0a35148；整个 `T-OPS-32` 路径整理总项继续保留 `phase1_partial_evidence_accepted_path_plan_pending`，不勾完成。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
 

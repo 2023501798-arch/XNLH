@@ -303,26 +303,145 @@ class ExperimentStore:
 
         def identity(experiment):
             payload = json.loads(experiment.get('config_json') or '{}')
-            manifest = payload.get('data_manifest', {})
-            config = payload.get('run_config', {})
-            if not manifest or not config:
-                return None
-            sources = {name: (item.get('sha256'), item.get('wal', {}).get('sha256'))
-                       for name, item in manifest.get('sources', {}).items()}
-            memory = {symbol: item.get('sha256') for symbol, item in manifest.get('ohlcv', {}).items()
-                      if item.get('source') == 'in-memory'}
-            return {'sources': sources, 'evaluation': manifest.get('evaluation'), 'in_memory_ohlcv': memory,
-                    'code': manifest.get('code'), 'schedule': config.get('schedule'),
-                    'gate_schedule': config.get('gate_schedule'), 'gate_refresh_hours': config.get('gate_refresh_hours'),
-                    'gate_refresh_offset_hours': config.get('gate_refresh_offset_hours'),
-                    'gate_source_policy': config.get('gate_source_policy'), 'aggregation': config.get('aggregation')}
+            manifest = payload.get('data_manifest')
+            config = payload.get('run_config')
+            if not manifest or not config or not isinstance(manifest, dict) or not isinstance(config, dict):
+                return None, ['缺少 run_config 或 data_manifest 审计记录']
 
-        left, right = identity(e1), identity(e2)
-        comparable = left is not None and left == right
+            missing = []
+
+            # 1. 评估日历摘要
+            evaluation = manifest.get('evaluation')
+            eval_sha = evaluation.get('sha256') if isinstance(evaluation, dict) else None
+            if not eval_sha:
+                missing.append('缺少评估日历摘要')
+
+            # 2. 代码版本签名 (核对实际 Python 源码文件摘要，允许纯 Python 环境下 installed_quant_rs 为 None)
+            code = manifest.get('code')
+            if not code or not isinstance(code, dict):
+                missing.append('缺少代码签名摘要')
+            else:
+                source_files = {k: v for k, v in code.items() if k != 'installed_quant_rs'}
+                if not source_files:
+                    missing.append('代码签名缺少 Python 源码文件摘要')
+                elif not all(isinstance(v, str) and len(v) == 64 for v in source_files.values()):
+                    missing.append('源码文件摘要存在缺失或格式无效')
+
+                rs_info = code.get('installed_quant_rs')
+                if rs_info is not None:
+                    if not isinstance(rs_info, dict) or not rs_info.get('sha256'):
+                        missing.append('已记录的 Rust 扩展缺少 sha256 摘要')
+
+            # 3. 基础物理数据源 (SQLite 等)
+            raw_sources = manifest.get('sources')
+            if raw_sources is None or not isinstance(raw_sources, dict):
+                missing.append('缺少数据源记录')
+                raw_sources = {}
+
+            sources = {}
+            for name in sorted(raw_sources.keys()):
+                item = raw_sources[name]
+                if not isinstance(item, dict):
+                    missing.append(f'数据源 {name} 格式无效')
+                    continue
+                if item.get('type') == 'duckdb_catalog':
+                    # 列存目录由实际消费的 ohlcv 帧摘要校验，不比较物理路径
+                    continue
+                file_sha = item.get('sha256')
+                if not file_sha:
+                    missing.append(f'物理数据源 {name} 缺少文件 sha256 摘要')
+                    continue
+                wal_info = item.get('wal')
+                wal_sha = None
+                if wal_info is not None:
+                    if not isinstance(wal_info, dict) or not wal_info.get('sha256'):
+                        missing.append(f'物理数据源 {name} 的 WAL 记录缺少 sha256 摘要')
+                    else:
+                        wal_sha = wal_info.get('sha256')
+                sources[name] = (file_sha, wal_sha)
+
+            # 4. K 线行情数据摘要 (统一核对标的 DataFrame 内容指纹，涵盖内存、Parquet 与 SQLite 实际消费帧)
+            raw_ohlcv = manifest.get('ohlcv')
+            if raw_ohlcv is None or not isinstance(raw_ohlcv, dict):
+                missing.append('缺少标的行情记录')
+                raw_ohlcv = {}
+
+            ohlcv = {}
+            for sym in sorted(raw_ohlcv.keys()):
+                item = raw_ohlcv[sym]
+                if not isinstance(item, dict):
+                    missing.append(f'标的 {sym} 行情记录格式无效')
+                    continue
+                frame_sha = item.get('sha256')
+                if not frame_sha:
+                    missing.append(f'标的 {sym} 缺少 K 线帧摘要')
+                    continue
+                ohlcv[sym] = frame_sha
+
+            # 若配置了 catalog 列存，实际行情内容必须由 ohlcv 帧摘要提供证据，SQLite 签名不能替代
+            has_catalog = any(isinstance(item, dict) and item.get('type') == 'duckdb_catalog'
+                              for item in raw_sources.values()) or 'catalog' in raw_sources
+            if has_catalog and not ohlcv:
+                missing.append('列存行情缺少标的帧摘要')
+            elif 'ohlcv' not in sources and not ohlcv:
+                missing.append('缺少行情数据摘要')
+
+            # 5. 调度口径
+            schedule = config.get('schedule')
+            if not schedule or not isinstance(schedule, dict):
+                missing.append('缺少回测调度配置')
+
+            if missing:
+                return None, missing
+
+            ident = {
+                'sources': sources,
+                'evaluation': eval_sha,
+                'ohlcv': ohlcv,
+                'code': code,
+                'schedule': schedule,
+                'gate_schedule': config.get('gate_schedule'),
+                'gate_refresh_hours': config.get('gate_refresh_hours'),
+                'gate_refresh_offset_hours': config.get('gate_refresh_offset_hours'),
+                'gate_source_policy': config.get('gate_source_policy'),
+                'aggregation': config.get('aggregation'),
+            }
+            return ident, []
+
+        left, missing_1 = identity(e1)
+        right, missing_2 = identity(e2)
+
+        if left is not None and right is not None and left == right:
+            comparable = True
+            comparison_note = '输入快照、代码与回放时间口径一致；策略参数差异见配置。'
+        else:
+            comparable = False
+            all_missing = list(dict.fromkeys(missing_1 + missing_2))
+            if all_missing:
+                comparison_note = f'输入、代码或时间口径不同/缺少签名（缺口: {", ".join(all_missing)}）；差值仅供查看，不能直接归因于策略改进。'
+            elif left is not None and right is not None:
+                diffs = []
+                if left['sources'] != right['sources']:
+                    diffs.append('基础数据源(SQLite/WAL)不一致')
+                if left['ohlcv'] != right['ohlcv']:
+                    diffs.append('标的行情数据(OHLCV)不一致')
+                if left['evaluation'] != right['evaluation']:
+                    diffs.append('评估日历不一致')
+                if left['code'] != right['code']:
+                    diffs.append('回测代码版本不一致')
+                if left['schedule'] != right['schedule']:
+                    diffs.append('回测调度口径不一致')
+                for k in ('gate_schedule', 'gate_refresh_hours', 'gate_refresh_offset_hours', 'gate_source_policy', 'aggregation'):
+                    if left.get(k) != right.get(k):
+                        diffs.append(f'{k} 不一致')
+                reason = f"差异: {', '.join(diffs)}" if diffs else ""
+                comparison_note = f'输入、代码或时间口径不同/缺少签名（{reason}）；差值仅供查看，不能直接归因于策略改进。' if reason else '输入、代码或时间口径不同/缺少签名；差值仅供查看，不能直接归因于策略改进。'
+            else:
+                comparison_note = '输入、代码或时间口径不同/缺少签名；差值仅供查看，不能直接归因于策略改进。'
 
         return {
             'comparable': comparable,
-            'comparison_note': '输入快照、代码与回放时间口径一致；策略参数差异见配置。' if comparable else '输入、代码或时间口径不同/缺少签名；差值仅供查看，不能直接归因于策略改进。',
+            'comparison_note': comparison_note,
             'experiment_1': {
                 'id': e1['id'],
                 'name': e1['name'],
