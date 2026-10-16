@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 12:25:00 UTC（agy：T-FIX-20261016-SL-01 完成最小修复与5项针对性测试；fmt/clippy通过；基线main@0d83c21；交codex预审；未修改业务策略，未操作生产）  
+> **最后刷新**: 2026-10-16 12:49:00 UTC（agy：T-FIX-20261016-SL-01 完成 codex 预审返工 R1/R2/R3；解决告警假恢复、恢复 dry-run 模拟补挂/档位更新行为、补充跨60s恢复/有效vs缺失补挂/部分成交与拒单不误清持仓用例；定向 9/9 PASS，fmt/clippy 0告警；提交推送交 codex 复核；未跑全量，未合 main，未操作生产）  
 > **历史刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
 
 ---
@@ -89,7 +89,7 @@
 ### 2026-10-16 当前收尾清单（codex）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
-- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`code_and_tests_ready_for_review`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01最小修复：引入orders_query_unknown状态、Err分支清空live_exchange_sls、evaluate_exits按状态解绑抑制、ensure_exchange_sls未知时暂停盲挂、复用DegradeNotifier(SlQueryDegraded)；补齐5项针对性单元测试全部通过（多空破位软止损接管、结构SL优先兜底、未知暂停盲挂换防、重启未知与软兜底、告警观测与恢复）；fmt/clippy通过；未跑全量，未合main，未操作生产，交codex预审。
+- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`code_and_tests_ready_for_review`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01返工：1) R1 修复告警假恢复（report_exit_risk_failure与统一observe在orders_query_unknown时持续维持SlQueryDegraded）；2) R2 撤回无关dry-run提前返回，未知守卫仅限真实交易所发单，保留dry-run模拟补挂与档位更新；3) R3 补齐跨60s静默可信恢复、重启有效vs缺失正常补挂、部分成交残仓保留与reduce-only拒单不误清持仓测试，针对性测试 9/9 PASS（相邻保护单 7/7 PASS）；fmt/clippy通过；未跑全量，未合main，未操作生产，提交推送交codex复核。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。

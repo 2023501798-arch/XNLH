@@ -1407,12 +1407,391 @@ async fn test_stop01_degrade_alarm_observed_and_recovers() {
 
     // 发生查询失败 -> 观测到 SlQueryDegraded 告警状态
     engine.evaluate_exits_and_risk(t0, false).await.expect("cycle 1 must succeed");
+    assert!(engine.orders_query_unknown);
     assert!(engine.degrade.is_notifying(crate::degrade::DegradeKind::SlQueryDegraded));
 
-    // 恢复正常查询 (返回空订单) -> 静默不足 60 秒前保持 notifying
+    // 恢复正常查询 (返回空订单) -> 解除 orders_query_unknown，但静默不足 60 秒前保持 notifying
     *open_orders_mock.lock().unwrap() = Ok(Vec::new());
     engine.evaluate_exits_and_risk(t0 + chrono::Duration::seconds(10), false).await.expect("cycle 2 must succeed");
+    assert!(!engine.orders_query_unknown);
     assert!(engine.degrade.is_notifying(crate::degrade::DegradeKind::SlQueryDegraded), "静默不足 60 秒前不发恢复");
+
+    // 跨越 60 秒静默 -> 触发恢复通知并清除 notifying 状态
+    engine.degrade.age_event_for_test(crate::degrade::DegradeKind::SlQueryDegraded, 61);
+    engine.evaluate_exits_and_risk(t0 + chrono::Duration::seconds(70), false).await.expect("cycle 3 must succeed");
+    assert!(!engine.degrade.is_notifying(crate::degrade::DegradeKind::SlQueryDegraded), "可信恢复且静默跨越 60 秒后必须恢复正常");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+/// 验收用例 6: R1 防回归 — 未知状态未解除时，即使时间超过 60 秒且调用了 report_exit_risk_failure 亦绝不误报恢复
+#[tokio::test]
+async fn test_stop01_unknown_state_never_falsely_recovers_without_successful_query() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let pos_long = taud01_pos(sym, 1.0);
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos_long.clone()]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Err(anyhow::anyhow!("503 Service Unavailable"))));
+    let placed_intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let broker = Arc::new(Stop01SpyBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+        placed_intents: placed_intents.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .expect("init must succeed");
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+
+    // 1. 查询失败进入未知状态并告警
+    engine.evaluate_exits_and_risk(t0, false).await.expect("cycle 1 must succeed");
+    assert!(engine.orders_query_unknown);
+    assert!(engine.degrade.is_notifying(crate::degrade::DegradeKind::SlQueryDegraded));
+
+    // 2. 模拟静默超过 61 秒，随后出现持仓/出场整拍异常，调用 report_exit_risk_failure
+    engine.degrade.age_event_for_test(crate::degrade::DegradeKind::SlQueryDegraded, 61);
+    engine.report_exit_risk_failure();
+
+    // 核心断言: orders_query_unknown 持续为 true，且 SlQueryDegraded 绝不能被误判为恢复！
+    assert!(engine.orders_query_unknown);
+    assert!(
+        engine.degrade.is_notifying(crate::degrade::DegradeKind::SlQueryDegraded),
+        "没有成功的订单查询解除未知状态时，report_exit_risk_failure 绝不得导致假恢复"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+/// 验收用例 7: R2 防回归 — dry-run 模式下正确记录模拟武装并更新价格档位，且不发出真实下单
+#[tokio::test]
+async fn test_stop01_dry_run_arms_and_updates_price_brackets_without_live_orders() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let mut cfg = taud01_cfg();
+    cfg.dry_run = true; // 启用 dry-run
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let pos_long = taud01_pos(sym, 1.0);
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos_long.clone()]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Ok(Vec::new())));
+    let placed_intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let broker = Arc::new(Stop01SpyBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+        placed_intents: placed_intents.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .expect("init must succeed");
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t_entry = t0 - chrono::Duration::hours(1);
+    set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+    set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+    set_shadow_str(&engine.conn, &k_entry_time(sym), &t_entry.to_rfc3339()).unwrap();
+
+    // 1. 初始无 SL 影子键 -> dry-run 成功模拟武装 (写入 DRY_RUN cloid 与 97.0 止损价)
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+    engine.evaluate_exits_and_risk(t0, false).await.expect("cycle 1 must succeed");
+
+    let cloid = get_shadow_str(&engine.conn, &k_sl_cloid(sym));
+    assert_eq!(cloid.as_deref(), Some("DRY_RUN"), "dry-run 必须写入 DRY_RUN cloid");
+    let px = get_shadow_float(&engine.conn, &k_sl_px(sym));
+    assert_eq!(px, Some(97.0), "dry-run 必须记录模拟止损触发价 97.0");
+    assert!(engine.live_exchange_sls.contains(sym));
+    assert_eq!(placed_intents.lock().unwrap().len(), 0, "dry-run 绝不得向交易所发出真实下单");
+
+    // 2. 价格上涨刷新 peak (例如 peak 106.0 -> 产生保本档位升级 100.2)
+    let t1 = t0 + chrono::Duration::seconds(65); // 跨越 60s 节流窗口
+    set_shadow_float(&engine.conn, &k_peak(sym), 106.0).unwrap();
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(105.0).unwrap());
+    engine.evaluate_exits_and_risk(t1, false).await.expect("cycle 2 must succeed");
+
+    let updated_px = get_shadow_float(&engine.conn, &k_sl_px(sym)).unwrap();
+    assert!(
+        (updated_px - 100.2).abs() < 1e-3,
+        "dry-run 必须成功将价格档位升级至保本价 100.2, 实际: {}",
+        updated_px
+    );
+    assert_eq!(placed_intents.lock().unwrap().len(), 0, "档位升级在 dry-run 下亦不得发出真实下单");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+/// 验收用例 8: R3 验证 — 重启未知状态暂停补挂，恢复可信查询后准确区分“有效SL已在位”与“缺失SL正常补挂”
+#[tokio::test]
+async fn test_stop01_restart_recovery_distinguishes_valid_sl_and_missing_sl() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym_valid = "XYZ-VALID";
+    let sym_missing = "XYZ-MISS";
+
+    let pos_valid = taud01_pos(sym_valid, 1.0);
+    let pos_missing = taud01_pos(sym_missing, 1.0);
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t_entry = t0 - chrono::Duration::hours(1);
+
+    // 设置 valid 标的的影子键 (预期 97.0)
+    set_shadow_float(&conn, &k_sl_pct(sym_valid), 0.03).unwrap();
+    set_shadow_str(&conn, &k_sl_cloid(sym_valid), "0x11111111111111111111111111111111").unwrap();
+    set_shadow_float(&conn, &k_sl_px(sym_valid), 97.0).unwrap();
+    set_shadow_float(&conn, &k_peak(sym_valid), 100.0).unwrap();
+    set_shadow_str(&conn, &k_entry_time(sym_valid), &t_entry.to_rfc3339()).unwrap();
+
+    // 设置 missing 标的的影子键 (预期 97.0)
+    set_shadow_float(&conn, &k_sl_pct(sym_missing), 0.03).unwrap();
+    set_shadow_str(&conn, &k_sl_cloid(sym_missing), "0x22222222222222222222222222222222").unwrap();
+    set_shadow_float(&conn, &k_sl_px(sym_missing), 97.0).unwrap();
+    set_shadow_float(&conn, &k_peak(sym_missing), 100.0).unwrap();
+    set_shadow_str(&conn, &k_entry_time(sym_missing), &t_entry.to_rfc3339()).unwrap();
+
+    let valid_sl_order = HlOpenOrder {
+        symbol: Symbol::new(sym_valid),
+        oid: 1001,
+        limit_px: Price::new(97.0).unwrap(),
+        quantity: Quantity::new(1.0).unwrap(),
+        side: "A".to_string(),
+        timestamp_ms: 1000,
+        is_trigger: true,
+        trigger_condition: Some("Price below 97.0".to_string()),
+        cloid: Some("0x11111111111111111111111111111111".to_string()),
+        reduce_only: true,
+    };
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos_valid.clone(), pos_missing.clone()]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    // 重启首轮查询失败 (503)
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Err(anyhow::anyhow!("503 Service Unavailable"))));
+    let placed_intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let broker = Arc::new(Stop01SpyBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+        placed_intents: placed_intents.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .expect("init must succeed");
+
+    mids_mock.lock().unwrap().insert(sym_valid.to_string(), Price::new(100.0).unwrap());
+    mids_mock.lock().unwrap().insert(sym_missing.to_string(), Price::new(100.0).unwrap());
+
+    // 1. 重启首轮查询失败 -> 未知状态成立，暂停补挂
+    engine.evaluate_exits_and_risk(t0, false).await.expect("cycle 1 must succeed");
+    assert!(engine.orders_query_unknown);
+    assert_eq!(placed_intents.lock().unwrap().len(), 0, "未知状态下严禁盲目补挂");
+
+    // 2. 恢复可信订单查询: valid 标的存在匹配 SL，missing 标的没有任何 SL
+    *open_orders_mock.lock().unwrap() = Ok(vec![valid_sl_order]);
+    placed_intents.lock().unwrap().clear();
+
+    let t1 = t0 + chrono::Duration::seconds(1);
+    engine.evaluate_exits_and_risk(t1, false).await.expect("cycle 2 must succeed");
+    assert!(!engine.orders_query_unknown, "恢复可信查询后未知标志消除");
+
+    // 验证 valid 标的被确认有效，不重复补挂
+    assert!(engine.live_exchange_sls.contains(sym_valid));
+    assert!(!engine.sl_repair_required.contains(sym_valid));
+
+    // 验证 missing 标的识别缺失并正常补挂成功 (补挂后已确认为有效存活单)
+    assert!(engine.live_exchange_sls.contains(sym_missing), "missing 标的补挂成功后应记录为有效武装");
+    let missing_arms: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.symbol.as_str() == sym_missing && matches!(i.kind, hl_client::OrderKind::Trigger { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(missing_arms.len(), 1, "missing 标的必须在恢复可信查询后正常补挂止损单");
+
+    let valid_arms: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.symbol.as_str() == sym_valid && matches!(i.kind, hl_client::OrderKind::Trigger { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(valid_arms.len(), 0, "valid 标的绝不得重复补挂");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+struct Stop01RejectBroker {
+    positions: Arc<std::sync::Mutex<Vec<HlPosition>>>,
+    mids: Arc<std::sync::Mutex<HashMap<String, Price>>>,
+    open_orders_mock: Arc<std::sync::Mutex<Result<Vec<HlOpenOrder>>>>,
+}
+
+impl hl_client::Broker for Stop01RejectBroker {
+    async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+        Ok(self.positions.lock().unwrap().clone())
+    }
+    async fn get_equity(&self) -> Result<HlEquity> {
+        Ok(HlEquity {
+            account_value: 1000.0,
+            total_raw_usd: 1000.0,
+            total_margin_used: 10.0,
+            total_ntl_pos: 100.0,
+            withdrawable: 1000.0,
+            equity_trusted: true,
+            updated_at: Utc::now(),
+        })
+    }
+    async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        Ok(self.mids.lock().unwrap().clone())
+    }
+    async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+        hl_client::NullBroker.get_candles(s, i, st, et).await
+    }
+    async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+        hl_client::NullBroker.get_asset_metas().await
+    }
+    async fn place_order(&self, _intent: OrderIntent) -> Result<OrderExecutionResult> {
+        anyhow::bail!("Order rejected by exchange: reduce-only size exceeded")
+    }
+    async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+        hl_client::NullBroker.cancel_by_cloid(s, c).await
+    }
+    async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+        hl_client::NullBroker.cancel_by_oid(s, o).await
+    }
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        match &*self.open_orders_mock.lock().unwrap() {
+            Ok(orders) => Ok(orders.clone()),
+            Err(e) => anyhow::bail!("{}", e),
+        }
+    }
+    fn positions_degraded(&self) -> bool {
+        false
+    }
+    async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+        hl_client::NullBroker.update_leverage(s, l, c).await
+    }
+}
+
+/// 验收用例 9: R3 验证 — 未知状态下部分成交对账仅更新残仓，且本地出场遭遇 reduce-only 拒单时不误清本地持仓
+#[tokio::test]
+async fn test_stop01_unknown_state_partial_fill_and_reduce_only_rejection_retains_position() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    // 初始持仓 1.0
+    let pos = taud01_pos(sym, 1.0);
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t_entry = t0 - chrono::Duration::hours(1);
+    set_shadow_float(&conn, &k_sl_pct(sym), 0.03).unwrap();
+    set_shadow_str(&conn, &k_sl_cloid(sym), "0x11111111111111111111111111111111").unwrap();
+    set_shadow_float(&conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_float(&conn, &k_peak(sym), 100.0).unwrap();
+    set_shadow_str(&conn, &k_entry_time(sym), &t_entry.to_rfc3339()).unwrap();
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    // 订单查询失败 (500)
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Err(anyhow::anyhow!("500 Internal Error"))));
+
+    let broker = Arc::new(Stop01RejectBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .expect("init must succeed");
+
+    // 1. 部分成交: 交易所仓位由于部分成交从 1.0 变更为 0.4
+    positions_mock.lock().unwrap()[0].size = 0.4;
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+
+    // 运行对账周期
+    engine.evaluate_exits_and_risk(t0, false).await.expect("cycle 1 must succeed");
+    assert!(engine.orders_query_unknown);
+    // 验证本地 cached_positions 保持 0.4 残仓，绝对未误清持仓
+    assert_eq!(engine.cached_positions.len(), 1);
+    assert!((engine.cached_positions[0].size - 0.4).abs() < 1e-6, "部分成交后必须保留 0.4 残仓");
+
+    // 2. 价格破位 (mid 96.0 < 97.0)，本地触发软止损试图发出平仓单，但遭到交易所 reduce-only 拒单
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(96.0).unwrap());
+    let t1 = t0 + chrono::Duration::seconds(1);
+    let res = engine.evaluate_exits_and_risk(t1, false).await;
+    // 遇到 reduce-only 拒单时，evaluate_exits 会从 broker 实时对账并保留 tracking，函数正常返回 Ok(())
+    assert!(res.is_ok(), "遇到 reduce-only 拒单时，引擎应当对账实盘仓位并安全恢复，而非异常终止");
+
+    // 核心断言: 拒单后本地持仓缓存绝不能被误清，依然保留 0.4 残仓与 broker 一致
+    assert_eq!(engine.cached_positions.len(), 1, "reduce-only 拒单绝不能误清持仓");
+    assert!((engine.cached_positions[0].size - 0.4).abs() < 1e-6);
 
     drop(engine);
     let _ = std::fs::remove_file(path);

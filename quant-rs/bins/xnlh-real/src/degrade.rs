@@ -272,6 +272,13 @@ impl DegradeNotifier {
     pub fn is_notifying(&self, kind: DegradeKind) -> bool {
         self.states.get(&kind).map(|s| s.notifying).unwrap_or(false)
     }
+
+    /// 仅限单测: 手动将指定事件的 last_seen 前移若干秒, 用于精确测试静默恢复判定
+    #[cfg(test)]
+    pub fn age_event_for_test(&mut self, kind: DegradeKind, seconds: i64) {
+        let st = self.state_mut(kind);
+        st.last_seen = Some(Utc::now() - Duration::seconds(seconds));
+    }
 }
 
 #[cfg(test)]
