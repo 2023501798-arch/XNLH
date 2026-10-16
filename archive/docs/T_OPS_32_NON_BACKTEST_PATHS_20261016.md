@@ -1,145 +1,314 @@
-# T-OPS-32 非回测调用方数据路径核查与处置建议报告
+# T-OPS-32 非回测调用方数据路径核查与事实边界报告（返工校准版）
 
 > **工单编号**: T-OPS-32-non-backtest-paths  
-> **核查时点**: 2026-10-16 06:28:00 UTC  
+> **核查时点**: 2026-10-16 06:42:00 UTC  
 > **基线主干**: `origin/main @ 4244367fb85c82c677f1843a6b5d531987b060a1`  
-> **分支名称**: `agy/T-OPS-20261016-non-backtest-paths`  
-> **核心护栏**: 不搬目录、不拔软链、不改业务代码、不跑全量门禁、不连生产
+> **候选分支**: `agy/T-OPS-20261016-non-backtest-paths`  
+> **审阅指针**: `85c0be8:archive/docs/T_OPS_32_NON_BACKTEST_PREREVIEW_CODEX_20261016.md`  
+> **核心护栏**: 不搬目录、不拔软链、不改业务代码、不跑全量门禁、不连生产、总项不勾完成
 
 ---
 
-## 一、核查背景与目标
+## 一、核查背景与范围定位
 
-前序工单 `T-OPS-32` 的回测数据源边界修复（Parquet/SQLite 隔离、显式数据源传参、禁止回退隐式历史库）已由 codex 验收并通过用户批准合入 `main@0a35148`。  
-本轮核查旨在对全仓所有**非回测调用方**（Universe 选股域、Trading 交易域、Dashboard 面板域、Rust 实盘/运维引擎、Go 运维控制台、Ops 运维脚本）的数据路径现状、单一权威（`config.paths`）依从性以及跨环境一致性进行彻底摸底，重点评估“是否需要搬迁目录”与“是否需要拔除软链”，给出终审处置建议。
+前序工单 `T-OPS-32` 的离线回测数据源边界修复（Parquet/SQLite 隔离、显式数据源传参、缺库阻断回退）已由 codex 验收并通过用户明确批准合入 `main@0a35148`。  
+本轮核查旨在对全仓除回测外的**非回测调用方**（Universe 选股域、Trading 交易域、Dashboard 面板域、Rust 实盘/运维引擎、Go 运维控制台、Ops 巡检脚本）的数据路径解析规则、回退链条及环境遵从性进行精确取证。
+
+### 核心结论更正与边界声明（对照 R1~R3）
+1. **撤回过满结论**：撤回原报告中“所有非回测路径全局受环境变量控制”、“绝无串库风险”、“总项证据完整可关闭”等断言；
+2. **确认存在路径回退与硬编码例外**：
+   - 当 `XNLH_DATA_DIR` 指向目录缺少有效行情库时，Universe 与 Dashboard 存在跨目录回退到 `quant/data/` 的真实分支；
+   - Go `db diag` 诊断命令写死 `quant/data/hyperliquid_1h.db`，不遵从 `cfg.DataDir`；
+   - Rust `xnlh-ops` 各子命令对 `universe.db` 的解析规则不统一（部分固定绝对路径，部分走相对探测与数据目录回退）；
+   - `quant/hl/feed_watch.py` 默认写死 `quant/data/alpha_os.db`，未接入统一路径解析器。
+3. **保持现状的工程理由**：不搬目录、不拔软链的依据是当前多组件契约现状与兼容成本，并非“架构上唯一最优证明”。本地工作区为软链单实体别名，而生产历史环境为两个独立物理库文件，两端状态明确区分。
+4. **总项状态处理**：本次限定核查完成并登记已知行为；`T-OPS-32` 总项继续保持未完成，不要求本单强行整改历史遗留路径。
 
 ---
 
-## 二、六大非回测领域数据路径现状盘点
-
-经过对仓内全部代码（Python / Rust / Go / Shell）的静态引用检索与跨模块依赖闭包分析，各组件数据路径解析现状如下：
+## 二、六大非回测领域真实路径矩阵与例外盘点
 
 ### 1. Universe 选股与特征计算域 (`quant/universe/`)
-- **主数据库 (`universe.db`)**:
-  - **解析代码**: `quant/universe/config.py:16`  
+- **选股数据库 (`universe.db`)**:
+  - **代码位置**: `quant/universe/config.py:16`  
     `_DB_PATH = Path(__file__).resolve().parent / "universe.db"`
-  - **路径契约**: 显式锚定在 `quant/universe/universe.db`，**不读取 `XNLH_DATA_DIR`**。
+  - **行为**: 显式锚定为 `quant/universe/universe.db`，**不读取 `XNLH_DATA_DIR`**。
   - **调用者**: `run_daily.py`、`data_refresh.py`、`asset_score_v2.py`、`context_features.py`、`registry.py`。
-  - **生产部署对齐**: `deploy.py` 的白名单明确将本地 `quant/universe/universe.db` 同步上传至云端 `/opt/xnlh/quant/universe/universe.db`，与代码路径严格对称。
-- **关联行情数据库 (`stock_perp.db` / `hyperliquid_1h.db`)**:
-  - **解析代码**: `quant/universe/config.py:32-47`  
-    `_HL_1H_DB_PATH` 优先通过 `config.paths.get_db_path('hyperliquid_1h.db')` 解析；回退路径 `quant/data/hyperliquid_1h.db` 具备 `> 1024` 字节有效性校验。
-  - **路径契约**: 优先遵从 `XNLH_DATA_DIR`。
+  - **业务属性说明**: `universe.db` 包含标的池、流动性与质量评分、门禁与调仓状态等持久业务事实（历史快照大小约 4.6MB，来源 2026-10-14 副本），非纯临时缓存。
+- **关联行情数据库 (`_HL_1H_DB_PATH` / `_STOCK_PERP_DB_PATH`)**:
+  - **代码位置**: `quant/universe/config.py:26-36`
+  - **真实分支逻辑**:
+    ```python
+    try:
+        from quant.config.paths import get_db_path
+        _HL_1H_DB_PATH = get_db_path('hyperliquid_1h.db')
+        if not _valid_db(_HL_1H_DB_PATH):
+            _fallback = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+            if _valid_db(_fallback):
+                _HL_1H_DB_PATH = _fallback
+    except Exception:
+        _HL_1H_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+    ```
+  - **【已知例外 1】跨目录回退**: 若 `XNLH_DATA_DIR` 目录中无有效行情库（`_valid_db` 即 `<= 1024` 字节），只要 `quant/data/hyperliquid_1h.db` 候选存在且有效，仍会跨目录回退至 `quant/data/hyperliquid_1h.db`。
 
 ### 2. Trading 交易与持久化域 (`quant/trading/`)
-- **交易日志与状态库 (`trading_log.db`)**:
-  - **解析代码**: `quant/trading/db.py:6-20`  
-    首选 `from config.paths import get_db_path as _paths_resolver`，解析为 `DATA_DIR / 'trading_log.db'`。
-  - **路径契约**: 严格受 `XNLH_DATA_DIR` 控制；在环境变量未设置时回退至 `PROJECT_ROOT / 'data' / 'trading_log.db'`。
+- **交易日志库 (`trading_log.db`)**:
+  - **代码位置**: `quant/trading/db.py:6-20`  
+    优先 `from config.paths import get_db_path`，解析为 `DATA_DIR / 'trading_log.db'`；回退至 `DATA_ROOT` 或模块相对路径 `../../data/trading_log.db`。受 `XNLH_DATA_DIR` 控制。
 - **选股与交易桥接 (`quant/trading/pool_bridge.py`)**:
-  - **解析代码**: `_universe_db_path()` 直接引用 `quant.universe.config._DB_PATH`，确保选股库位置与 Universe 模块物理同一。
-  - **交易库连接**: 写入 `trading_log.db` 统一调用 `quant.trading.db.get_connection`，杜绝孤立路径。
-- **实时喂价监控 (`quant/trading/hl/feed_watch.py`)**:
-  - **解析代码**: 默认参数 `db_path = config.paths.get_db_path('hyperliquid_1h.db')`，遵从统一路径解析器。
+  - **代码位置**: `quant/trading/pool_bridge.py:17-19`  
+    `_universe_db_path()` 直接导入 `quant.universe.config._DB_PATH`，保证与选股域物理路径一致。
+- **行情拉取保鲜 (`quant/hl/feed_watch.py`)**:
+  - **代码位置**: `quant/hl/feed_watch.py:34`  
+    `_DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "alpha_os.db")`
+  - **【已知例外 2】硬编码相对路径**: 默认写死为 `quant/data/alpha_os.db`，未引用 `config.paths`，不读取 `XNLH_DATA_DIR`，仅支持 CLI 参数 `--db` 覆盖。
 
 ### 3. Dashboard 监控面板域 (`quant/dashboard/app.py`)
-- **解析逻辑**:
-  - `_DATA_DIR = Path(os.environ.get('XNLH_DATA_DIR', str(PROJECT_ROOT / 'data')))`
-  - `DB_TRADING = _DATA_DIR / 'trading_log.db'`
-  - `DB_ALPHA = _DATA_DIR / 'alpha_os.db'`
-  - `STOCK_PERP_DB = _DATA_DIR / 'stock_perp.db'`
-  - `UNIVERSE_DB = PROJECT_ROOT / 'quant' / 'universe' / 'universe.db'`
-- **生产环境配置**: 生产 systemd 配置文件（`xnlh-dashboard.service`）显式注入 `Environment="XNLH_DATA_DIR=/opt/xnlh/data"`，面板读取的交易库与行情库完全对接云端主数据目录，选股库与代码树中的 `quant/universe/universe.db` 保持一致。
+- **数据目录基础解析**:
+  - **代码位置**: `quant/dashboard/app.py:18-21, 103-108`  
+    未设置 `XNLH_DATA_DIR` 且存在 `/opt/xnlh/data` 目录时注入 `/opt/xnlh/data`；否则回退至项目根目录 `data/`。
+  - `DB_TRADING`、`DB_ALPHA` 均拼接在 `_DATA_DIR` 下。
+- **选股与行情数据库解析**:
+  - **代码位置**: `quant/dashboard/app.py:1458-1463`
+  - **真实分支逻辑**:
+    ```python
+    UNIVERSE_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'universe', 'universe.db')
+    STOCK_PERP_DB = os.path.join(_DATA_DIR, 'hyperliquid_1h.db')
+    if not os.path.exists(STOCK_PERP_DB):
+        STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hyperliquid_1h.db')
+    if not os.path.exists(STOCK_PERP_DB):
+        STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'stock_perp.db')
+    ```
+  - **【已知例外 3】多级跨目录回退**: `STOCK_PERP_DB` 优先在 `_DATA_DIR` 探测 `hyperliquid_1h.db`；若缺失则依次回退至 `quant/data/hyperliquid_1h.db` 与 `quant/data/stock_perp.db`。不能将交易库受控等同于行情库受控。
 
-### 4. Rust 引擎与运维二进制 (`quant-rs/`)
-- **实盘引擎 (`quant-rs/xnlh-real/src/config.rs:189-204`)**:
+### 4. Rust 实盘引擎与运维二进制 (`quant-rs/`)
+- **实盘引擎 (`quant-rs/bins/xnlh-real/src/config.rs:100-117`)**:
   - **解析顺序**:
-    1. 环境变量 `XNLH_DATA_DIR`；
-    2. 生产默认路径 `/opt/xnlh/data`（若存在）；
-    3. 本地开发目录探测：通过 `has_valid_db` 依序探测 `data/` 与 `quant/data/`；
-    4. 兜底回退 `data/`。
-- **运维工具 (`quant-rs/xnlh-ops/src/main.rs:21-41`)**:
-  - **数据目录**: `detect_data_dir()` 优先 `XNLH_DATA_DIR`，其次 `/opt/xnlh/data`，再次 `data/`。
-  - **选股数据库**: 显式检查 `/opt/xnlh/quant/universe/universe.db` 与 `quant/universe/universe.db`，与 Python Universe 路径完全对齐。
+    1. 环境变量 `XNLH_DATA_DIR`（只要设置即采用，不要求目录事先存在，后续执行 `fs::create_dir_all`）；
+    2. 未设置时，若 `/opt/xnlh/data` 存在则采用；
+    3. 本地有效库探测（`has_valid_db`）：依序探测 `data`、`quant/data`、`../quant/data`；
+    4. 兜底回退 `data`。
+- **运维二进制 (`quant-rs/bins/xnlh-ops/src/main.rs`)**:
+  - **数据目录探测 (`main.rs:356-370`)**:
+    ```rust
+    fn detect_data_dir() -> PathBuf {
+        if let Ok(dir) = std::env::var("XNLH_DATA_DIR") {
+            let p = PathBuf::from(dir);
+            if p.exists() {
+                return p;
+            }
+        }
+        if has_valid_db(std::path::Path::new("data")) {
+            return PathBuf::from("data");
+        }
+        if has_valid_db(std::path::Path::new("quant/data")) {
+            return PathBuf::from("quant/data");
+        }
+        PathBuf::from("data")
+    }
+    ```
+    - **【已知例外 4】存在性前置要求与无 `/opt` 检查**: 仅当 `XNLH_DATA_DIR` 指向路径**已存在**时才生效；且未像 `xnlh-real` 那样检查 `/opt/xnlh/data`。
+  - **子命令对 `universe.db` 路径规则不一致 (`main.rs`)**:
+    - **【已知例外 5】子命令差异**:
+      - `cmd_sync_symbols` (行 1491)、`cmd_verify_universe` (行 1745)、`cmd_inspect_universe` (行 1963)：未提供 `--universe-db` override 时，默认固定为绝对路径 `/opt/xnlh/quant/universe/universe.db`；
+      - `cmd_check_breadth_gate` 等 (行 2592, 2631, 2865)：先探测相对路径 `quant/universe/universe.db`，未命中时回退 `detect_data_dir().join("universe.db")`。
 
-### 5. Go 运维控制台 (`quant-go/pkg/config/paths.go`)
-- **解析顺序**:
-  - `resolveDataDir()` 优先检查环境变量 `XNLH_DATA_DIR`，其次 `/opt/xnlh/data`，再次本地 `data/`。
-  - `TradingDBPath`、`AlphaOSDBPath` 均拼接在 `dataDir` 下。
-  - `UniverseDBPath` 优先检查 `quant/universe/universe.db`，未命中时回退 `dataDir/universe.db`。
+### 5. Go 运维控制台 (`quant-go/`)
+- **通用配置解析器 (`quant-go/pkg/config/paths.go:97-108, 310-328`)**:
+  - `resolveDataDir()`: `XNLH_DATA_DIR` > `/opt/xnlh/data` (若为目录) > 候选列表 (`/mnt/d/XNLH/data`, `D:\XNLH\data`, `./data`, `../data`) > `./data`。
+  - `tradingDB`: 优先 `dataDir/trading_log.db`；若 stat 失败，探测 `filepath.Dir(dataDir)/quant/data/trading_log.db`。
+  - `universeDB`: 优先 `projectRoot/quant/universe/universe.db`；若 stat 失败，回退 `dataDir/universe.db`。
+- **数据库诊断工具 (`quant-go/pkg/ops/db_diag.go:72-77`)**:
+  ```go
+  dbMap := map[string]string{
+      "trading":  cfg.TradingDBPath,
+      "universe": cfg.UniverseDBPath,
+      "alpha":    cfg.AlphaOSDBPath,
+      "hl":       filepath.Join(cfg.ProjectRoot, "quant", "data", "hyperliquid_1h.db"),
+  }
+  ```
+  - **【已知例外 6】诊断工具硬编码**: `hl` 数据库直接硬编码在 `quant/data/hyperliquid_1h.db`，不走 `cfg.DataDir` 数据目录。
 
 ### 6. Ops 巡检与门禁脚本 (`quant/scripts/`)
-- `check_breadth.py`: `_find_db()` 统一收口至 `config.paths.DB_ALPHA_OS`（T-69 修复），优先 `XNLH_DATA_DIR`，消除了历史影子库覆盖缺陷。
-- `healthcheck.py`: 云端专属巡检脚本，固定检查 `/opt/xnlh/data/` 下各库及 `/opt/xnlh/quant/universe/universe.db`。
-- `code_check.py`: 全量门禁统一调用 `config.paths.get_db_path`，并通过 `> 1024` 字节校验过滤有效库。
+- `check_breadth.py`: `_find_db()` 收口至 `config.paths.DB_ALPHA_OS`（T-69 修复），优先 `XNLH_DATA_DIR`。
+- `healthcheck.py`: 云端专属巡检，固定指向 `/opt/xnlh/data/` 下各库及 `/opt/xnlh/quant/universe/universe.db`。
+- `code_check.py`: 统一调用 `config.paths.get_db_path`，具备 `> 1024` 字节过滤。
 
 ---
 
-## 三、环境遵从性验证结果
+## 三、环境隔离实测证据（独立子进程探针）
 
-在 WSL 独立环境下验证路径解析器对默认环境与自定义 `XNLH_DATA_DIR` 的表现：
+为彻底消除 Python `sys.modules` 中 `config.paths` 与 `quant.config.paths` 模块导入期缓存干扰，在 WSL 独立环境下通过 `subprocess.run` 启动独立 Python 解释器，测量以下三组场景。
 
+### 1. 探针脚本源码 (`scratch/non_backtest_path_probe.py`)
+```python
+import os, sys, json, tempfile, subprocess
+from pathlib import Path
+
+root_dir = Path(__file__).resolve().parents[1]
+
+def run_probe_subprocess(env_overrides, code_snippet):
+    env = os.environ.copy()
+    env.update(env_overrides)
+    cmd = [sys.executable, "-c", code_snippet]
+    proc = subprocess.run(cmd, cwd=str(root_dir), env=env, capture_output=True, text=True)
+    if proc.returncode != 0:
+        raise RuntimeError(f"Subprocess failed with code {proc.returncode}:\n{proc.stderr}")
+    return json.loads(proc.stdout)
+
+# 场景 1: 默认环境 (未设置 XNLH_DATA_DIR)
+code_default = """
+import os, sys, json
+from pathlib import Path
+root = Path.cwd()
+sys.path[:0] = [str(root), str(root / 'quant')]
+
+import config.paths as cp
+import quant.universe.config as uc
+import quant.trading.db as tdb
+import quant.hl.feed_watch as fw
+import quant.dashboard.app as dsh
+
+res = {
+    "cp_DATA_DIR": str(cp.DATA_DIR),
+    "cp_DB_ALPHA_OS": str(cp.DB_ALPHA_OS),
+    "uc__DB_PATH": str(uc._DB_PATH),
+    "uc__HL_1H_DB_PATH": str(uc._HL_1H_DB_PATH),
+    "tdb_trading_log": str(tdb.get_db_path("trading_log.db")),
+    "dsh_DB_TRADING": str(dsh.DB_TRADING),
+    "dsh_DB_ALPHA": str(dsh.DB_ALPHA),
+    "dsh_STOCK_PERP_DB": str(dsh.STOCK_PERP_DB),
+    "dsh_UNIVERSE_DB": str(dsh.UNIVERSE_DB),
+    "fw_DEFAULT_DB_PATH": str(fw._DEFAULT_DB_PATH),
+}
+print(json.dumps(res))
+"""
+
+# 场景 2: 自定义有效环境 (XNLH_DATA_DIR 包含有效库)
+code_custom_valid = """
+import os, sys, json
+from pathlib import Path
+root = Path.cwd()
+sys.path[:0] = [str(root), str(root / 'quant')]
+
+import config.paths as cp
+import quant.universe.config as uc
+import quant.trading.db as tdb
+import quant.dashboard.app as dsh
+
+res = {
+    "cp_DATA_DIR": str(cp.DATA_DIR),
+    "cp_DB_ALPHA_OS": str(cp.DB_ALPHA_OS),
+    "uc__DB_PATH": str(uc._DB_PATH),
+    "uc__HL_1H_DB_PATH": str(uc._HL_1H_DB_PATH),
+    "tdb_trading_log": str(tdb.get_db_path("trading_log.db")),
+    "dsh_DB_TRADING": str(dsh.DB_TRADING),
+    "dsh_DB_ALPHA": str(dsh.DB_ALPHA),
+    "dsh_STOCK_PERP_DB": str(dsh.STOCK_PERP_DB),
+}
+print(json.dumps(res))
+"""
+
+# 场景 3: 模拟旧候选存在时的跨目录回退 (codex 复现对齐)
+code_fallback_mocked = """
+import os, sys, json, runpy
+from pathlib import Path
+from unittest.mock import patch
+
+root = Path.cwd()
+sys.path[:0] = [str(root), str(root / 'quant')]
+
+fallback = str(Path('quant/data/hyperliquid_1h.db').resolve())
+real_exists, real_size = os.path.exists, os.path.getsize
+def mock_exists(p):
+    return True if os.fspath(p) == fallback else real_exists(p)
+def mock_size(p):
+    return 2048 if os.fspath(p) == fallback else real_size(p)
+
+with patch('os.path.exists', side_effect=mock_exists), patch('os.path.getsize', side_effect=mock_size):
+    uc = runpy.run_path('quant/universe/config.py')
+    import quant.dashboard.app as dsh
+
+res = {
+    "uc_fallback_target": fallback,
+    "uc__HL_1H_DB_PATH": str(uc['_HL_1H_DB_PATH']),
+    "uc_did_fallback": str(uc['_HL_1H_DB_PATH']) == fallback,
+    "dsh_STOCK_PERP_DB": str(dsh.STOCK_PERP_DB),
+    "dsh_fallback_target": str(Path('quant/data/stock_perp.db').resolve()),
+}
+print(json.dumps(res))
+"""
+```
+
+### 2. 探针完整原始输出 (exit_code: 0)
 ```json
 {
-  "default_resolution": {
-    "env_data_dir": null,
-    "config_paths_data_dir": ".../data",
-    "config_paths_alpha": ".../data/alpha_os.db",
-    "universe_config_db_path": ".../quant/universe/universe.db",
-    "universe_config_stock_perp_path": ".../data/hyperliquid_1h.db",
-    "trading_db_path": ".../data/trading_log.db",
-    "pool_bridge_universe_path": ".../quant/universe/universe.db",
-    "check_breadth_db_path": ".../data/alpha_os.db"
-  },
-  "custom_resolution": {
-    "env_data_dir": "/tmp/test_custom_data_dir",
-    "config_paths_data_dir": "/tmp/test_custom_data_dir",
-    "config_paths_alpha": "/tmp/test_custom_data_dir/alpha_os.db",
-    "universe_config_db_path": ".../quant/universe/universe.db",
-    "universe_config_stock_perp_path": "/tmp/test_custom_data_dir/hyperliquid_1h.db",
-    "trading_db_path": "/tmp/test_custom_data_dir/trading_log.db",
-    "pool_bridge_universe_path": ".../quant/universe/universe.db",
-    "check_breadth_db_path": "/tmp/test_custom_data_dir/alpha_os.db"
+  "status": "success",
+  "exit_code": 0,
+  "scenarios": {
+    "scenario_1_default_env": {
+      "cp_DATA_DIR": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data",
+      "cp_DB_ALPHA_OS": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data/alpha_os.db",
+      "uc__DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/universe/universe.db",
+      "uc__HL_1H_DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data/hyperliquid_1h.db",
+      "tdb_trading_log": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data/trading_log.db",
+      "dsh_DB_TRADING": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data/trading_log.db",
+      "dsh_DB_ALPHA": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/data/alpha_os.db",
+      "dsh_STOCK_PERP_DB": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/stock_perp.db",
+      "dsh_UNIVERSE_DB": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/universe/universe.db",
+      "fw_DEFAULT_DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/alpha_os.db"
+    },
+    "scenario_2_custom_valid_env": {
+      "cp_DATA_DIR": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11",
+      "cp_DB_ALPHA_OS": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/alpha_os.db",
+      "uc__DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/universe/universe.db",
+      "uc__HL_1H_DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/hyperliquid_1h.db",
+      "tdb_trading_log": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/trading_log.db",
+      "dsh_DB_TRADING": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/trading_log.db",
+      "dsh_DB_ALPHA": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/alpha_os.db",
+      "dsh_STOCK_PERP_DB": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/scratch/valid_data_ljt0qk11/hyperliquid_1h.db"
+    },
+    "scenario_3_cross_directory_fallback": {
+      "uc_fallback_target": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/hyperliquid_1h.db",
+      "uc__HL_1H_DB_PATH": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/hyperliquid_1h.db",
+      "uc_did_fallback": true,
+      "dsh_STOCK_PERP_DB": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/hyperliquid_1h.db",
+      "dsh_fallback_target": "/mnt/d/XNLH-wt/agy-T-OPS-20261016-non-backtest-paths/quant/data/stock_perp.db"
+    }
   }
 }
 ```
 
-**验证结论**:
-- `XNLH_DATA_DIR` 对除 `universe.db` 以外的所有数据路径（`alpha_os.db`、`trading_log.db`、`hyperliquid_1h.db` 等）具备全局控制力；
-- `universe.db` 始终保持在 `quant/universe/` 代码目录树内，两套环境保持恒定。
+### 3. 证据性质分类标注
+- **【实测验证】**: 上述三组 Python 独立子进程路径解析，确认了在缺少有效库且存在历史旧候选时跨目录回退分支真实被触发（`uc_did_fallback: true`）；
+- **【静态源码推导】**: Go `db_diag.go` 的硬编码写死、Rust `xnlh-ops` 各子命令的绝对路径硬编码与探测逻辑不一致、`feed_watch.py` 的默认路径写死；
+- **【未验证项】**: 本轮未连接生产服务器，未读写云端生产数据库，未重新编译或执行 Rust/Go 二进制。
 
 ---
 
-## 四、“不搬目录、不拔软链”的技术根因与风险分析
+## 四、“不搬目录、不拔软链”的技术依据与实体区分
 
-### 1. 为什么坚决不搬 `quant/universe/universe.db` 目录？
-1. **多语言与多组件契约已固化**:
-   - Python 端：`quant.universe.config._DB_PATH`、`trading.pool_bridge`、`dashboard.app.UNIVERSE_DB`；
-   - Rust 端：`xnlh-ops` 运维二进制直接硬编码探测 `quant/universe/universe.db`；
-   - Go 端：`pkg/config/paths.go` 优先探测 `quant/universe/universe.db`；
-   - 生产运维：`deploy.py` 发布清单、`healthcheck.py` 巡检脚本均以 `/opt/xnlh/quant/universe/universe.db` 为唯一基准。
-2. **搬迁的副作用极大**:
-   - 搬迁会导致发布清单失效、生产云端正在运行的巡检与运维命令找不到目标、正在运行的 Dashboard 面板丢失选股池数据。
-   - `universe.db` 本身仅 4.6MB，属于代码模块附属的选股元数据缓存，放置在 `quant/universe/` 下符合职责内聚，无需强行搬迁至全局数据目录。
+### 1. 本地软链与生产历史的实体区分
+- **本地开发与门禁环境**:  
+  `data/hyperliquid_1h.db` 是指向 `data/alpha_os.db` 的符号链接（`symlink`），两者共享同一底层 inode，是**单个物理实体的两个名称别名**。
+- **生产历史环境**:  
+  依据生产历史核查证据与只读取证记录（`T-CLOSE-20261014`），云端 `/opt/xnlh/data/alpha_os.db` 与 `/opt/xnlh/data/hyperliquid_1h.db` 历史上是**两个独立的物理数据库文件**（具有不同的修改时戳与尺寸）。不能将本地的软链别名混同为生产环境的单写共享。
 
-### 2. 为什么坚决不拔除 `data/hyperliquid_1h.db -> alpha_os.db` 软链？
-1. **物理单写与零冗余同步**:
-   - 行情数据量大（100MB+），`ohlcv_1h` 表是全系统核心行情底座。
-   - 实盘数据拉取和 Python 采集器向 `alpha_os.db` 持续追加；
-   - 回测模块与门禁审计工具（`code_check.py`）历史沿用 `hyperliquid_1h.db` 这一规范命名。
-2. **拔除软链的破坏性**:
-   - 若拔除软链且拆成两个独立物理库，必然引入庞大的跨库数据同步脚本，极易导致两库数据窗口不一致、门禁因数据过期拦截，或产生双倍磁盘占用；
-   - 软链在 Linux/WSL 环境下提供了“零复制、强一致、双接口名兼容”的最简工程解，完全满足当前系统需求。
+### 2. 保持现状的工程决策理由
+1. **多端依赖兼容成本**:
+   - `quant/universe/universe.db` 被 `quant.universe`、`trading.pool_bridge`、`quant/dashboard`、`deploy.py`、`healthcheck.py` 以及 Rust/Go 工具链深度引用。在没有出现真实生产冲突的前提下，强行搬迁目录会破坏既有部署白名单与巡检脚本；
+   - 拔除本地软链需要将门禁、历史测试与工具链的命名全部重写或引入跨库复制，改动面大且容易引入回归。
+2. **决策定性**:
+   - 维持现状是基于**控制工程复杂度、规避多端部署破坏性、保持现有已验收契约**的审慎工程决策，不拔高为“理论上唯一绝对无风险的设计”。
 
 ---
 
-## 五、核查总结与处置建议
+## 五、核查结论与收尾建议
 
-1. **核查结论**:
-   - 仓内所有非回测调用方（Universe、Trading、Dashboard、Rust、Go、Scripts）的数据路径解析清晰、职责明确，生产与开发环境对称性良好；
-   - 回测域的数据源边界已通过 `T-OPS-32` 前序补丁彻底隔离，非回测域未发现由于路径引起的隐式数据污染或跨域串库风险；
-   - “不搬目录、不拔软链”是保障系统生产稳定与架构精简的最优方案。
-
+1. **核查任务定性**:
+   - 本轮非回测路径核查已完成事实摸底与证据校准，澄清了六大领域的真实路径分支、已知回退及硬编码例外；
+   - 确认了在特定缺库场景下存在跨目录回退分支；但未见生产进程正在发生串库的证据。
 2. **处置建议**:
-   - **保持现状，不修改任何业务代码**；
-   - `T-OPS-32` 剩余的非回测路径核查项正式以“现状合理、证据充分、保持现状”为结论结项，建议看板状态推进为完成收尾。
+   - **保持现状，不修改业务代码**；
+   - 登记已知例外（Universe 回退、Dashboard 回退、Go `db diag` 硬编码、Rust `xnlh-ops` 子命令差异、`feed_watch.py` 默认路径），作为未来特定模块演进时的参考台账，不列为本轮紧急缺陷；
+   - 本次非回测路径限定核查建议结束，`T-OPS-32` 总项继续保留（不打勾），等待后续统一调度。

@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 06:30:00 UTC（agy：T-OPS-32非回测调用方数据路径核查完成，不搬目录不拔软链证据归档，纯文档建议收尾，未改业务代码、未部署）
+> **最后刷新**: 2026-10-16 06:45:00 UTC（agy：T-OPS-32非回测路径核查校准完成，已知回退与子命令例外已登记，不搬目录不拔软链，总项不勾完成待codex复核）
 > **历史刷新**: 2026-10-15 17:11:56 UTC（codex：Parquet身份修复独立验收通过，原始全量13/13核对；统一候选待批准合入，未部署）
 
 ---
@@ -12,7 +12,7 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：T-OPS-32回测数据源边界已合main@0a35148；非回测调用方路径核查完成（agy/T-OPS-20261016-non-backtest-paths），不搬目录、不拔软链证据齐全，建议本单正式收尾；未改业务代码、未操作生产。
+- **当前接力**：T-OPS-32非回测调用方路径核查校准完成（agy/T-OPS-20261016-non-backtest-paths），已知跨目录回退、Go硬编码与Rust子命令差异已如实登记，撤回过满结论，不改业务代码、不拔链、不搬目录，总项不勾完成；未操作生产。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -550,16 +550,19 @@
       - TESTS 381 passed, 10 skipped in 124.53s（1项缺alpha_os.db历史用例、3项已归档环境依赖、3项pyo3数据缺口、2项Node缺口、1项无fresh release二进制，均属既有环境跳过，回测数据源相关单测 0 skipped）；
       - 详细报告见 [T-OPS-32 数据源边界修复报告](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)；
       - 本子项已由用户明确批准合入 main@0a35148；整个 `T-OPS-32` 路径整理总项继续保留 `phase1_partial_evidence_accepted_path_plan_pending`，不勾完成。
-  - **非回测调用方数据路径核查与不搬目录不拔软链证据（2026-10-16 06:30:00 UTC，agy）**：
+  - **非回测调用方数据路径核查与事实边界校准（2026-10-16 06:45:00 UTC，agy）**：
     - 分支：`agy/T-OPS-20261016-non-backtest-paths`（基于 `main@4244367`）。
-    - 范围与护栏：遵循用户明确护栏（**不搬目录、不拔软链**），纯文档核查，不修改业务代码，不运行耗时全量门禁，不操作生产。
-    - 梳理范围：覆盖 Universe 选股/保鲜、Trading 实盘桥接/持久化、Dashboard 面板、Rust 实盘/运维引擎、Go 运维控制台、Ops 巡检脚本六大非回测领域。
-    - 核心事实与环境遵从性：
-      1. `quant.config.paths` 为单一数据权威，`XNLH_DATA_DIR` 对除 `universe.db` 外的所有核心数据路径（`alpha_os.db`、`trading_log.db`、`hyperliquid_1h.db`）具备全局控制力；
-      2. `universe.db` 显式锚定在 `quant/universe/universe.db`，由 `deploy.py` 上传至 `/opt/xnlh/quant/universe/universe.db`，与 Python Universe、Python Dashboard、Pool Bridge、Rust `xnlh-ops`、Go `xnlh-ctl`、生产巡检保持统一物理契约。搬迁至数据目录将破坏发布清单、多端巡检与正在运行的面板服务，副作用极大，且该库仅 4.6MB，内聚在模块内最为合理；
-      3. `data/hyperliquid_1h.db -> alpha_os.db` 软链在单写机制下实现了 100MB+ 行情表的零冗余共享，兼顾了生产写入（`alpha_os.db`）与回测/门禁审计（`hyperliquid_1h.db`）的历史规范命名。拔除软链必然引入双库同步或导致门禁数据缺失，软链为零成本最优解；
-      4. 回测边界已在 `main@0a35148` 严格隔离，非回测域未见路径混淆或隐式串库风险。
-    - 处置建议：保持现状，不修改任何业务代码；`T-OPS-32` 全部证据链完整，建议正式完成收尾并关闭。
+    - 针对 codex 审阅意见（`85c0be8`）按 R1~R3 完成事实校准与证据返工：
+      1. 撤回“无串库风险”、“全局受控”、“总项证据完整可关闭”等过满结论；
+      2. 路径矩阵与已知例外登记：
+         - Universe（`quant/universe/config.py:26-36`）：环境目录缺有效行情库（<=1024B）时，只要 `quant/data/hyperliquid_1h.db` 存在且有效，仍会跨目录回退；
+         - Dashboard（`quant/dashboard/app.py:1459-1463`）：`STOCK_PERP_DB` 优先 `_DATA_DIR`，缺库时回退 `quant/data/hyperliquid_1h.db`，再回退 `quant/data/stock_perp.db`；
+         - Go 诊断（`quant-go/pkg/ops/db_diag.go:72-77`）：`hl` 路径写死 `quant/data/hyperliquid_1h.db`，不走 `cfg.DataDir`；
+         - Rust 差异（`quant-rs/bins/xnlh-ops/src/main.rs`）：`detect_data_dir()` 仅当环境变量目录已存在才生效；多个子命令（`cmd_sync_symbols` 等）默认绝对路径 `/opt/xnlh/quant/universe/universe.db`，其他分支才探测相对路径；
+         - 行情保鲜（`quant/hl/feed_watch.py:34`）：默认写死 `quant/data/alpha_os.db`，未接入统一路径解析器；
+      3. 实体区分与工程依据：明确区分本地软链单实体别名与生产历史两个独立物理库文件；不搬目录、不拔软链基于多端现有契约与兼容成本，不扩大工程范围；
+      4. 独立子进程实测：归档完整三场景探针脚本与无省略原始 JSON 输出（exit code 0），验证了缺库且存在旧候选时的跨目录回退行为；
+      5. 状态处理：本次非回测限定核查结束；整个 `T-OPS-32` 总项继续保留 `phase1_partial_evidence_accepted_path_plan_pending`，不勾完成。
     - 详细报告见 [T-OPS-32 非回测调用方数据路径核查报告](../../archive/docs/T_OPS_32_NON_BACKTEST_PATHS_20261016.md)。
 
 - [x] `T-OPS-28` **`quant/trading/` 闭包外退役模块归档**: `done` (12 个历史执行层模块无损移入 `archive/legacy/trading/`，通过 `__init__.py` 透明挂载兼容历史回归单测，主业务目录瘦身 50%)
