@@ -52,6 +52,8 @@
 
 ## 🎯 任务全景与聚焦调度
 
+- [ ] `T-OPS-32-non-backtest-paths` **非回测路径报告预审**：`evidence_rework_required`（codex；agy@a5d8ab9，2026-10-16）。源码确认Universe/Dashboard跨目录回退、Go诊断独立路径及Rust子命令差异；独立真实Universe配置+mock文件存在性探针证实指定目录缺库仍选旧路径，未打开数据库。不能接受“全局控制/无串库风险/总项证据完整”；只校准文档证据，不搬目录、不拔链、不改业务。详见[限定预审与返工要求](../../archive/docs/T_OPS_32_NON_BACKTEST_PREREVIEW_CODEX_20261016.md)。
+
 - [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`merged_main_0a35148`（codex验收，用户明确批准“合入”并快进合入 main@0a35148）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收合入，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
 - [x] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`accepted_pending_merge`（codex，来源agy@09d217d；2026-10-15 17:11:56 UTC）。六场景独立6 passed/8.96s、原三个缺证据反例修复；最终业务/测试与已验版本一致。原始全量13/13、387pass/10skip、457.39s已核对；日志EXIT_CODE=True不是数值退出码收据，结合脚本退出契约接受。跳过及既有OPS二进制证据边界保留。统一候选codex/T-BT-20261016-parquet-acceptance待批准合入，未部署。详见[最终验收与完整日志](../../archive/docs/T_BT_20261015_PARQUET_INPUT_IDENTITY.md)及[独立复核](../../archive/docs/T_BT_20261015_PARQUET_PREREVIEW_CODEX.md)。
 
