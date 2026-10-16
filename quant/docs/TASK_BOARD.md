@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 12:49:00 UTC（agy：T-FIX-20261016-SL-01 完成 codex 预审返工 R1/R2/R3；解决告警假恢复、恢复 dry-run 模拟补挂/档位更新行为、补充跨60s恢复/有效vs缺失补挂/部分成交与拒单不误清持仓用例；定向 9/9 PASS，fmt/clippy 0告警；提交推送交 codex 复核；未跑全量，未合 main，未操作生产）  
+> **最后刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
 > **历史刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
 
 ---
@@ -90,10 +90,10 @@
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
 - [ ] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`ready_for_final_acceptance`（agy；基于main@0d83c21；2026-10-16）。按序汇入STOP-01（1ef9860/f07a69b/ec38b1d/3a3f2b5/4495734）与门禁修复（07e43e1/a6b3962）；全量门禁 code_check.py --full 实测 13/13 PASS（耗时292.66s，REAL_EXIT_CODE=0），TESTS 403 passed, 6 skipped，输入来源与日志落盘至 scratch/code_check_full_combined.log；未合main，未操作生产，提交推送交codex最终验收。
-- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`ready_for_final_acceptance`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01业务修复与预审：1) R1 修复告警假恢复（report_exit_risk_failure与统一observe在orders_query_unknown时持续维持SlQueryDegraded）；2) R2 撤回无关dry-run提前返回，未知守卫仅限真实交易所发单，保留dry-run模拟补挂与档位更新；3) R3 补齐跨60s静默可信恢复、重启有效vs缺失正常补挂、残仓对账验证（模拟外部仓位变动更新残仓且reduce-only拒单不误清持仓）测试，针对性测试 9/9 PASS（相邻保护单 7/7 PASS）；4) xnlh-real 全部 122 项单测 PASS；5) 历史门禁实测 12/13 PASS（存量4项TESTS失败已拆单解决）；汇总候选通过全量门禁 13/13 PASS（REAL_EXIT_CODE=0）。
+- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
 - [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交ec38b1d；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。
-- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`ready_for_final_acceptance`（agy；提交07e43e1；2026-10-16）。针对源边界测试在本地存在SQLite时无法命中catalog-only/missing-input断言的问题，增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS；全量门禁 TESTS 403 passed / 6 skipped，退出码 0。
-- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`ready_for_final_acceptance`（agy；提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest中breadth_gate=True初始化gate_context时只传alpha未传ohlcv导致误查环境变量/外部库的缺陷，改为显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖错误显式源报错不回退、独立空XNLH_DATA_DIR及环境内冲突假行情库三种情况；pyo3测试5/5 PASS；全量门禁 13/13 PASS（REAL_EXIT_CODE=0）。
+- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
+- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
