@@ -49,7 +49,10 @@ if _PROJECT_DIR not in sys.path:
 from quant.backtest.engine import SLTPEngine
 from quant.backtest.presets import BREAKOUT_V20, BREAKOUT_V20_SIGNAL
 from quant.trading.signal_builder import build_breakout_opening_signal
-from quant.trading.factor_base import FactorRegistry
+try:
+    from trading.factor_base import FactorRegistry, BaseFactor
+except ImportError:
+    from quant.trading.factor_base import FactorRegistry, BaseFactor
 import quant.trading.factors  # 自动注册所有可用因子
 from quant.universe.config import _STOCK_PERP_DB_PATH, _DB_PATH, ASSET_SCORE_V2
 
@@ -357,6 +360,57 @@ def load_ohlcv(symbol, conn):
     return pd.DataFrame()
 
 
+def _supports_batch_signals(factor) -> bool:
+    """检查因子对象是否具备有效的批量信号生成接口 compute_signals_df。"""
+    fn = getattr(factor, 'compute_signals_df', None)
+    if not callable(fn):
+        return False
+    # BaseFactor 基类定义了默认桩实现 (返回 None)，未显式重写时视为不支持批量接口
+    cls = type(factor)
+    if getattr(cls, 'compute_signals_df', None) is BaseFactor.compute_signals_df:
+        return False
+    try:
+        from quant.trading.factor_base import BaseFactor as _AltBase
+        if getattr(cls, 'compute_signals_df', None) is _AltBase.compute_signals_df:
+            return False
+    except Exception:
+        pass
+    return True
+
+
+def _get_factor_from_registry(name: str):
+    """从 FactorRegistry 获取因子实例，兼顾 trading 与 quant.trading 导入空间。"""
+    f = FactorRegistry.get(name)
+    if f is not None:
+        return f
+    try:
+        import sys
+        for mod_name in ('trading.factor_base', 'quant.trading.factor_base'):
+            mod = sys.modules.get(mod_name)
+            if mod and hasattr(mod, 'FactorRegistry'):
+                inst = mod.FactorRegistry.get(name)
+                if inst is not None:
+                    return inst
+    except Exception:
+        pass
+    return None
+
+
+def resolve_backtest_factor(factor_name: str):
+    """解析并校验回测因子模型，防止未知或不支持批量接口的模型静默回退突破。"""
+    if factor_name == 'dual_mode_1h':
+        return 'dual_mode_1h'
+
+    factor = _get_factor_from_registry(factor_name)
+    if factor is None:
+        raise ValueError(f"未知的策略因子模型: '{factor_name}'，未在 FactorRegistry 中注册")
+
+    if not _supports_batch_signals(factor):
+        raise ValueError(f"策略因子模型: '{factor_name}' 未实现批量接口 compute_signals_df，无法在滚动回测中使用")
+
+    return factor
+
+
 def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mode_1h'):
     """在 [start_ts, end_ts) 窗口跑 v2.0 SLTPEngine 回测
     
@@ -365,6 +419,9 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
       - SLTPEngine: new_sig = signal.iloc[i-1] (上一 bar 信号, 本 bar 开盘执行)
       - build_breakout_opening_signal / FactorRegistry: 只用当前 bar 及历史数据
     """
+    # 优先校验模型名称与批量接口契约: 参数错误在短数据提前返回前必须被识别
+    resolved_factor = resolve_backtest_factor(factor_name)
+
     # 回测窗口数据
     df = ohlcv[(ohlcv['ts'] >= start_ts_ms) & (ohlcv['ts'] < end_ts_ms)].copy()
     if len(df) < 24:
@@ -383,15 +440,16 @@ def backtest_window(symbol, ohlcv, start_ts_ms, end_ts_ms, factor_name='dual_mod
     full['symbol'] = base_symbol
     
     # 生成信号 (全量, 包含 warmup — 但信号只在回测窗口内有效)
-    factor = FactorRegistry.get(factor_name)
-    if factor is not None and hasattr(factor, 'compute_signals_df'):
-        sig_df = factor.compute_signals_df(base_symbol, full, params=BREAKOUT_V20_SIGNAL)
-    else:
+    if resolved_factor == 'dual_mode_1h':
         sig_df = build_breakout_opening_signal(base_symbol, full, **BREAKOUT_V20_SIGNAL)
+    else:
+        sig_df = resolved_factor.compute_signals_df(base_symbol, full, params=BREAKOUT_V20_SIGNAL)
     if sig_df is None or len(sig_df) < 10:
         return None
     
     d = sig_df.set_index('ts')
+    if not isinstance(d.index, pd.DatetimeIndex):
+        d.index = pd.to_datetime(d.index, utc=True)
     start_dt = pd.Timestamp(start_ts_ms, unit='ms', tz='UTC')
     end_dt = pd.Timestamp(end_ts_ms, unit='ms', tz='UTC')
     
@@ -444,6 +502,9 @@ def run_rolling_backtest(pool_size=10, forward_days=7, initial_capital=500.0,
     Returns:
         dict: 完整回测结果 (权益曲线、各期明细、统计)
     """
+    # 入口快速防御校验模型名称
+    resolve_backtest_factor(factor)
+
     eval_df = load_eval_data()
     eval_dates_all = sorted(eval_df['eval_date'].unique())
 
