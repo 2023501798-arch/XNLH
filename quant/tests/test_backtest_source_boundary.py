@@ -58,6 +58,31 @@ def _make_sample_parquet(catalog: DuckDBCatalog, symbol: str, close_price: float
     return catalog.export_df_to_parquet(df, symbol, freq="1h")
 
 
+@pytest.fixture
+def isolated_discovery_env(tmp_path, monkeypatch):
+    """隔离自动发现环境，保证测试在无可用外部 SQLite 数据源的环境中运行。"""
+    empty_root = tmp_path / "empty_env"
+    empty_data = empty_root / "data"
+    empty_data.mkdir(parents=True, exist_ok=True)
+    monkeypatch.delenv("XNLH_DATA_DIR", raising=False)
+    monkeypatch.setattr("quant.backtest.pipeline.base.PROJECT_ROOT", empty_root)
+    monkeypatch.setattr("quant.backtest.pipeline.base.QUANT_DIR", empty_root / "quant")
+    monkeypatch.setattr("quant.backtest.pipeline.base.get_db_path", lambda name: str(empty_data / name))
+    try:
+        import config.paths as cfg_paths
+        monkeypatch.setattr(cfg_paths, "PROJECT_ROOT", empty_root)
+        monkeypatch.setattr(cfg_paths, "DATA_DIR", empty_data)
+    except Exception:
+        pass
+    try:
+        import quant.config.paths as q_cfg_paths
+        monkeypatch.setattr(q_cfg_paths, "PROJECT_ROOT", empty_root)
+        monkeypatch.setattr(q_cfg_paths, "DATA_DIR", empty_data)
+    except Exception:
+        pass
+    return empty_root
+
+
 def test_r1_explicit_data_dir_missing_never_falls_back(tmp_path):
     """R1: 显式 data_dir 缺库，即使外部存在旧库，也必须明确抛出 FileNotFoundError，绝不跨目录取旧库。"""
     from quant.backtest.pipeline import base
@@ -151,9 +176,8 @@ def test_r2_explicit_db_path_universe_override_preserved(tmp_path):
     assert ctx.db_path_universe == str(custom_univ)
 
 
-def test_r3_catalog_only_engine_run_completes_with_manifest(tmp_path, monkeypatch):
+def test_r3_catalog_only_engine_run_completes_with_manifest(tmp_path, isolated_discovery_env):
     """R3: 纯 catalog 注入模式下，真实 PipelineBacktestEngine.run() 零报错跑通并生成完整 manifest，绝无 TypeError。"""
-    monkeypatch.delenv("XNLH_DATA_DIR", raising=False)
     cat_dir = str(tmp_path / "parquet")
     cat = DuckDBCatalog(base_dir=cat_dir)
 
@@ -199,9 +223,8 @@ def test_r3_catalog_only_engine_run_completes_with_manifest(tmp_path, monkeypatc
     cat.close()
 
 
-def test_r3_missing_required_inputs_raises_with_context(tmp_path, monkeypatch):
+def test_r3_missing_required_inputs_raises_with_context(isolated_discovery_env):
     """R3: 缺失必需输入时以携带具体角色与路径的明确错误失败，绝非空泛的 TypeError。"""
-    monkeypatch.delenv("XNLH_DATA_DIR", raising=False)
     with pytest.raises(FileNotFoundError, match="hyperliquid_1h.db"):
         BacktestContext()
 
