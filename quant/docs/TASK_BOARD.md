@@ -89,7 +89,8 @@
 ### 2026-10-16 当前收尾清单（codex）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
-- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`code_and_tests_ready_for_review`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01返工：1) R1 修复告警假恢复（report_exit_risk_failure与统一observe在orders_query_unknown时持续维持SlQueryDegraded）；2) R2 撤回无关dry-run提前返回，未知守卫仅限真实交易所发单，保留dry-run模拟补挂与档位更新；3) R3 补齐跨60s静默可信恢复、重启有效vs缺失正常补挂、部分成交残仓保留与reduce-only拒单不误清持仓测试，针对性测试 9/9 PASS（相邻保护单 7/7 PASS）；fmt/clippy通过；未跑全量，未合main，未操作生产，提交推送交codex复核。
+- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`ready_for_final_review`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01返工与全量门禁实测：1) R1 修复告警假恢复（report_exit_risk_failure与统一observe在orders_query_unknown时持续维持SlQueryDegraded）；2) R2 撤回无关dry-run提前返回，未知守卫仅限真实交易所发单，保留dry-run模拟补挂与档位更新；3) R3 补齐跨60s静默可信恢复、重启有效vs缺失正常补挂、残仓对账验证（模拟外部仓位变动更新残仓且reduce-only拒单不误清持仓）测试，针对性测试 9/9 PASS（相邻保护单 7/7 PASS）；4) xnlh-real 全部 122 项单测 PASS；5) code_check.py --full 门禁实测 12/13 PASS（耗时215.78s），唯一失败项 TESTS（4 failed, 398 passed, 6 skipped）确认为 main 主干存量失败并在干净主仓复现（2项因存在本地行情库致catalog/missing分支未报错，2项因pytest临时隔离目录缺失db_path_ohlcv），6 skipped 属环境依赖（K线种子/已归档db_cleanup、Node unavailable、fresh release binary未编译），退出码非0，按规范不修改回测追绿；未扩入STOP-02/03，未合main，未操作生产，提交推送交codex最终验收。
+- [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交5db9d35；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
