@@ -88,8 +88,9 @@
 
 ### 2026-10-16 当前收尾清单（codex）
 
-- [x] `T-OPS-32-non-backtest-paths` **非回测路径限定核查**：`accepted_pending_merge_known_exceptions_retained`（codex；agy@63ce16b，2026-10-16）。独立3场景路径复测含缺库mock回退，未打开现役库；真实回退/硬编码记录保留，不改业务。总项T-OPS-32未完成，维持不搬目录不拔链。路径核查文档纳入本批统一候选待批准，未另跑全量或操作生产。
-- [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`accepted_pending_user_merge`（codex；基点4244367；2026-10-16 11:03:36 UTC）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。仅模型分派两非Markdown文件逐字节同07f223d及原全量13/13版本；其余文档。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
+- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`ready_for_review`（agy；提交779bccc；2026-10-16）。针对源边界测试在本地存在SQLite时无法命中catalog-only/missing-input断言的问题，增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，在构造本地库干扰下亦100%隔离通过。
+- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`ready_for_review`（agy；提交5f517f9；2026-10-16）。修复run_rust_rolling_backtest中breadth_gate=True初始化gate_context时只传alpha未传ohlcv导致误查环境变量/外部库的缺陷，改为显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖错误显式源报错不回退、独立空XNLH_DATA_DIR及环境内冲突假行情库三种情况；pyo3测试5/5 PASS；四个原失败用例+新增用例5/5 PASS，真实退出码REAL_EXIT_CODE=0已留存；未放宽全局缺库约束，未改门禁算法。
+- [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
