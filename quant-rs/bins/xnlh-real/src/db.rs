@@ -371,8 +371,19 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         open_db_with_conn(&conn).unwrap();
 
+        let now = chrono::Utc::now();
+        // 新数据: 1 小时前 (明确处于 30 天保留窗口内)
+        let recent_ts = (now - chrono::Duration::hours(1))
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
+        // 过旧数据: 60 天前 (明确远离 30 天过期边界)
+        let old_ts_rfc = (now - chrono::Duration::days(60)).to_rfc3339();
+        let old_ts_std = (now - chrono::Duration::days(60))
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
+
         let snaps = vec![PositionSnapshot {
-            ts: "2026-09-16 20:00:00".to_string(),
+            ts: recent_ts.clone(),
             symbol: "SNDK".to_string(),
             size: 2.5,
             entry_price: 100.0,
@@ -391,8 +402,8 @@ mod tests {
         // 插入过旧快照并清理
         conn.execute(
             "INSERT INTO position_snapshots (ts, symbol, size, entry_price, mark_price, notional, notional_pct, equity)
-             VALUES ('2026-01-01T00:00:00Z', 'OLD', 1.0, 10.0, 10.0, 10.0, 0.02, 500.0)",
-            [],
+             VALUES (?, 'OLD', 1.0, 10.0, 10.0, 10.0, 0.02, 500.0)",
+            params![old_ts_rfc],
         )
         .unwrap();
         let cleaned = cleanup_position_snapshots(&conn, 30).unwrap();
@@ -405,14 +416,14 @@ mod tests {
         // 插入测试 event_log (一条旧的，一条新的)
         conn.execute(
             "INSERT INTO event_log (event_type, symbol, trade_id, data, created_at)
-             VALUES ('capital_updated', 'SNDK', 'T1', '{}', '2026-01-01 00:00:00')",
-            [],
+             VALUES ('capital_updated', 'SNDK', 'T1', '{}', ?)",
+            params![old_ts_std],
         )
         .unwrap();
         conn.execute(
             "INSERT INTO event_log (event_type, symbol, trade_id, data, created_at)
-             VALUES ('capital_updated', 'SNDK', 'T2', '{}', '2026-09-16 20:00:00')",
-            [],
+             VALUES ('capital_updated', 'SNDK', 'T2', '{}', ?)",
+            params![recent_ts],
         )
         .unwrap();
 
