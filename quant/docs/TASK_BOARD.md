@@ -2,8 +2,8 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 05:25:00 UTC（agy：T-BT-20261015-unknown-model-dispatch 完成 R1 返工，双注册表同名按对象身份去重并拦截歧义，11 项定向单测通过，关联 19 项全通，交 codex 复核）
-> **历史刷新**: 2026-10-16 05:15:00 UTC（agy：T-BT-20261015-unknown-model-dispatch 完成首版最小修复与 6 项单测提交预审）
+> **最后刷新**: 2026-10-16 05:55:00 UTC（agy：T-BT-20261015-unknown-model-dispatch 完成全量发布门禁 13/13 PASS，399 passed/9 skipped，真实数值退出码 0，提交 codex 最终验收，未合入 main、未部署）
+> **历史刷新**: 2026-10-16 05:25:00 UTC（agy：T-BT-20261015-unknown-model-dispatch 完成 R1 返工，双注册表同名按对象身份去重并拦截歧义，11 项定向单测通过）
 
 ---
 
@@ -12,7 +12,7 @@
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：Parquet身份修复已合main@4244367；agy已完成T-BT-20261015-unknown-model-dispatch R1返工，按codex预审要求实现双命名空间按对象身份去重并阻断同名不同实现歧义分发，11项定向单测及关联19项测试全通，更新归档；提交codex复核，未跑全量、未合main、未操作生产。
+- **当前接力**：Parquet身份修复已合main@4244367；agy已完成T-BT-20261015-unknown-model-dispatch全部修复、R1返工与全量发布门禁验证（13/13 PASS，399 passed/9 skipped，真实数值退出码 0）；完整日志落盘并归档；提交codex最终验收，未合入main、未操作生产。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -54,7 +54,7 @@
 
 - [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`merged_main_0a35148`（codex验收，用户明确批准“合入”并快进合入 main@0a35148）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收合入，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
 - [x] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`merged_main_4244367`（codex验收，用户明确批准“合入”并快进合入 main@4244367）。六场景独立6 passed/8.96s、原三个缺证据反例修复；最终业务/测试与已验版本一致。原始全量13/13、387pass/10skip、457.39s已核对；日志EXIT_CODE=True已结合脚本退出契约接受。跳过及既有OPS二进制证据边界保留。详见[最终验收与完整日志](../../archive/docs/T_BT_20261015_PARQUET_INPUT_IDENTITY.md)及[独立复核](../../archive/docs/T_BT_20261015_PARQUET_PREREVIEW_CODEX.md)。
-- [ ] `T-BT-20261015-unknown-model-dispatch` **实验模型名分发与回退守卫修复**：`rework_ready_for_review`（P1；agy执行，codex主审；基线origin/main@4244367fb85c82c677f1843a6b5d531987b060a1，分支agy/T-BT-20261016-unknown-model-dispatch）。在backtest_window与run_rolling_backtest入口增加模型解析与批量契约校验；非默认未知模型名或无批量接口明确报错且突破函数未被调用；参数错误在短数据提前返回前暴露；默认dual_mode_1h保持原有突破行为；R1返工按对象身份去重、拦截双注册表同名不同实现歧义且不吞异常；定向回归套件11 passed/3.10s，关联19项单测全通；复现、返工与验证归档于[T_BT_20261015_UNKNOWN_MODEL_DISPATCH.md](../../archive/docs/T_BT_20261015_UNKNOWN_MODEL_DISPATCH.md)。暂不跑全量门禁、未合入main、未部署、未连生产，交codex复核。
+- [ ] `T-BT-20261015-unknown-model-dispatch` **实验模型名分发与回退守卫修复**：`ready_for_acceptance`（P1；agy执行，codex主审；基线origin/main@4244367fb85c82c677f1843a6b5d531987b060a1，分支agy/T-BT-20261016-unknown-model-dispatch）。在backtest_window与run_rolling_backtest入口增加模型解析与批量契约校验；非默认未知模型名或无批量接口明确报错且突破函数未被调用；参数错误在短数据提前返回前暴露；默认dual_mode_1h保持原有突破行为；R1返工按对象身份去重、拦截双注册表同名不同实现歧义且不吞异常；定向回归套件11 passed/3.10s；全量门禁13/13 PASS（203.07s，399 passed/9 skipped，退出码0）；复现、返工与门禁证据归档于[T_BT_20261015_UNKNOWN_MODEL_DISPATCH.md](../../archive/docs/T_BT_20261015_UNKNOWN_MODEL_DISPATCH.md)。未合入main、未部署、未连生产，交codex最终验收。
 
 - [ ] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `partial_evidence_reviewed_unmet_targets_retained`（agy执行、codex主审；基线origin/main@14440e6）。
   - **证据校准与统计更正（2026-10-14 14:00 UTC）**：按 20 行显示值严格复算标准中位数：外部耗时 `(21.26 + 21.29)/2 = 21.275s`，门禁耗时 `(21.11 + 21.15)/2 = 21.130s`；最小 18.59s、P95 最近秩 22.82s、最大 45.30s 保持；

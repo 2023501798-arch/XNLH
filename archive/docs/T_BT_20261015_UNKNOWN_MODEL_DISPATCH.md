@@ -106,8 +106,52 @@ quant/tests/test_model_dispatch_regressions.py ...........               [100%]
 
 ---
 
-## 六、未验证项与边界
+---
 
-1. **未运行全量门禁**: 按照工单要求，本轮完成 R1 返工定向测试后提交，交 codex 复核；复核通过后再安排最终 `code_check.py --full`。
-2. **未连接生产 / 未部署 / 未合入 main**: 代码保持在独立分支 `agy/T-BT-20261016-unknown-model-dispatch`。
+## 六、全量发布门禁 (`code_check.py --full`)
+
+- **运行环境**: WSL (Ubuntu-24.04), worktree `agy-T-BT-20261016-unknown-model-dispatch`
+- **运行命令**:
+  ```bash
+  XNLH_DATA_DIR=/mnt/d/XNLH/scratch/fresh_data /home/man_shan_ji/xnlh-venv/bin/python quant/scripts/code_check.py --full
+  ```
+- **退出码证据**: 真实数值退出码 `NUMERIC_EXIT_CODE=0`（由 WSL scratch 脚本在 Python 退出后立即捕获落盘）
+- **总耗时**: 203.07s
+- **门禁结果**: **13/13 PASS**
+  - `[PASS] BLIND` (34.21s) — Total Return: +14.55% | U-1 guard ON
+  - `[PASS] DATA` ( 2.61s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 0.7 天前), 格式统一无重复
+  - `[PASS] SYNTAX` ( 0.88s) — 143 files
+  - `[PASS] F821` ( 0.14s) — all clean
+  - `[PASS] PARAM_AUDIT` ( 2.20s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  - `[PASS] TESTS` (123.42s) — 399 passed, 9 skipped in 122.40s (0:02:02)
+  - `[PASS] PARITY_CONTRACT` ( 2.62s) — 2 passed, 20 deselected in 2.06s
+  - `[PASS] INTEGRATION` (13.92s) — RESULT: 6 PASS / 0 FAIL
+  - `[PASS] RUST_PARITY` ( 3.54s) — RESULT: 0 discrepancies
+  - `[PASS] RUST_CONTRACT` ( 0.79s) — 汇总: 实盘域 ERROR 0 / WARN 14 ｜ 回测域记录 91 处（豁免）
+  - `[PASS] OPS_PARITY` (13.24s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  - `[PASS] GO` ( 5.29s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  - `[PASS] DOCS_AUDIT` ( 0.22s) — README/依赖清单/环境模板 100% 同源无过时残留
+
+- **TESTS 9 项 Skip 清单与原因 (与主干基线完全一致)**:
+  1. `quant/tests/test_backtest_audit_regressions.py:298`: `alpha_os.db 不存在`
+  2. `quant/tests/test_engine_fixes_20260816.py:187`: `环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x`
+  3. `quant/tests/test_engine_fixes_20260816.py:322`: `环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x`
+  4. `quant/tests/test_engine_fixes_20260816.py:431`: `环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x`
+  5. `quant/tests/test_pyo3_acceleration.py:48`: `数据文件不存在 (alpha_os.db 或池子快照)`
+  6. `quant/tests/test_pyo3_acceleration.py:87`: `数据文件不存在 (alpha_os.db 或池子快照)`
+  7. `quant/tests/test_pyo3_acceleration.py:131`: `数据文件不存在 (alpha_os.db 或池子快照)`
+  8. `quant/tests/test_system_audit_remaining.py:255` (case 1): `Node unavailable: frontend behaviour not verified in this environment`
+  9. `quant/tests/test_system_audit_remaining.py:255` (case 2): `Node unavailable: frontend behaviour not verified in this environment`
+  *(注：第 10 项 fresh release smoke 单测在已有本地 release 二进制缓存下直接执行通过，模型分发与回测相关单测 0 skipped)*
+
+- **原始完整日志**:
+  - 路径: `/mnt/d/XNLH/scratch/code_check_full_20261016_model_dispatch.log`
+  - SHA256: `cd30277a922835deb075f94b085e90b5c1eaaccd6c248a00d7b60207c868acd5`
+
+---
+
+## 七、未验证项与边界说明
+
+1. **未连接生产 / 未部署 / 未合入 main**: 代码保持在独立分支 `agy/T-BT-20261016-unknown-model-dispatch`，等待 codex 最终验收及用户显式批准合入。
+2. **跳过项边界保留**: 9 项跳过测试保留原有外部环境依赖边界，未在此单进行破坏性强行抹平。
 
