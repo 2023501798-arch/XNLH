@@ -53,3 +53,5 @@ ENV: XNLH_DATA_DIR=/mnt/d/XNLH/scratch/fresh_data
 
 REAL_EXIT_CODE=0
 ```
+
+最终diff --check另发现两份新增测试文件EOF多余空行，codex仅删除空白，未改测试语句或业务实现；按文本级检查，不重复全量门禁。上文逐字节一致结论针对业务候选20c6cb8；最终验收分支含此明确格式增量。

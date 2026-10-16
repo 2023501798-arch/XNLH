@@ -184,4 +184,3 @@ def test_rust_rolling_backtest_gate_context_source_isolation(tmp_path, monkeypat
     res_conflict = run_rust_rolling_backtest(db_path=db_path, **common)
     assert res_conflict["total_trades"] == res_isolated["total_trades"]
     assert res_conflict["final_equity"] == res_isolated["final_equity"]
-

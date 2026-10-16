@@ -1796,4 +1796,3 @@ async fn test_stop01_unknown_state_residual_position_reconcile_and_reduce_only_r
     drop(engine);
     let _ = std::fs::remove_file(path);
 }
-
