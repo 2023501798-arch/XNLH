@@ -55,6 +55,9 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub live_exchange_sls: HashSet<String>,
     /// Explicitly absent/incompatible SLs must be replaced without losing the old cloid.
     pub sl_repair_required: HashSet<String>,
+    /// T-FIX-20261016-SL-01: 链上订单查询状态是否未知 (Err/超时/429)。
+    /// 未知时绝不无限沿用旧 alive 缓存压制本地软止损兜底, 同时绝不盲目补挂或换防止损单。
+    pub orders_query_unknown: bool,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -253,6 +256,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             in_flight_entries: HashSet::new(),
             live_exchange_sls: HashSet::new(),
             sl_repair_required: HashSet::new(),
+            orders_query_unknown: false,
         })
     }
 
@@ -348,6 +352,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if positions.is_empty() && !degraded {
             self.live_exchange_sls.clear();
             self.sl_repair_required.clear();
+            self.orders_query_unknown = false;
         }
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
@@ -355,6 +360,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
             match self.broker.get_open_orders().await {
                 Ok(orders) => {
+                    self.orders_query_unknown = false;
                     let confirmed_sls: HashSet<String> = positions
                         .iter()
                         .filter(|p| {
@@ -386,8 +392,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     self.live_exchange_sls = confirmed_sls;
                 }
                 Err(e) => {
+                    self.orders_query_unknown = true;
+                    // T-FIX-20261016-SL-01: 查询失败进入未知状态, 绝不能无限沿用旧存活缓存压制本地软止损兜底!
+                    self.live_exchange_sls.clear();
+                    seen_degrade.push(crate::degrade::DegradeKind::SlQueryDegraded);
                     ts_eprintln!(
-                        "[SL-Guard] Warning: Failed to query open orders for SL alive verification: {}. Maintaining current alive cache.",
+                        "[SL-Guard] Warning: Failed to query open orders for SL alive verification: {}. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming.",
                         e
                     );
                 }
@@ -737,7 +747,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     Some(ref c) if c.as_str() == "DRY_RUN"
                 )
             } else {
-                get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some()
+                !self.orders_query_unknown
+                    && get_shadow_str(&self.conn, &k_sl_cloid(sym)).is_some()
                     && self.live_exchange_sls.contains(sym)
             };
             let stop_exit = if has_exchange_sl {
@@ -2027,6 +2038,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Vec<String> {
         // 本轮挂设失败的标的 (仅用于上报, 不改任何控制流)
         let mut sl_arm_failed: Vec<String> = Vec::new();
+        if self.dry_run {
+            return Vec::new();
+        }
+        // T-FIX-20261016-SL-01: 订单查询状态未知 (orders_query_unknown) 时,
+        // 绝不因旧 repair 标记、重启旧影子键或价格档位漂移而盲目向交易所补挂/换防止损单!
+        // 必须等待恢复可信的链上事实后再做处理, 杜绝产生双重挂单或重复挂单。
+        if self.orders_query_unknown {
+            ts_println!(
+                "[SL-Guard] Open orders query is unknown; pausing exchange SL arm/repair until verified onchain facts arrive."
+            );
+            return Vec::new();
+        }
         for pos in positions {
             let sym = pos.symbol.as_str();
             // 本轮刚平掉: 轮初快照已过期, 再补挂就是孤儿单
