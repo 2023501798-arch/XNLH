@@ -338,7 +338,7 @@ import tempfile
 
 report = Path('archive/docs/T_OPS_32_NON_BACKTEST_PATHS_20261016.md').read_text()
 fence = chr(96) * 3
-snippet = report.split('### 1. 探针脚本源码', 1)[1].split(fence + 'python', 1)[1].split(fence, 1)[0]
+snippet = report.split('## 三、环境隔离实测证据', 1)[1].split(fence + 'python', 1)[1].split(fence, 1)[0]
 namespace = {'__file__': __file__}
 exec(compile(snippet, 'archived_probe_helpers', 'exec'), namespace)
 os.environ.pop('XNLH_DATA_DIR', None)
