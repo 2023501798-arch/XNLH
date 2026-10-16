@@ -278,8 +278,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     /// 三类事件里最严重的这一类就漏报了。故由调用方 (`main.rs` 的错误分支)
     /// 在提前返回路径上直接调本方法上报。
     pub fn report_exit_risk_failure(&mut self) {
-        self.degrade
-            .observe(&[crate::degrade::DegradeKind::ExitRiskFailed]);
+        let mut seen = vec![crate::degrade::DegradeKind::ExitRiskFailed];
+        // T-FIX-20261016-SL-01: 未解除未知状态前, 必须持续保留 SlQueryDegraded 降级事件,
+        // 绝不能因提前报错跳过订单查询而导致告警组件误判定为"已连续静默恢复"。
+        if self.orders_query_unknown {
+            seen.push(crate::degrade::DegradeKind::SlQueryDegraded);
+        }
+        self.degrade.observe(&seen);
     }
 
     /// T-OPS-38: 重新从 broker 拉取资产元数据并刷新 incomplete_symbols
@@ -420,6 +425,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     sl_failed
                 );
             }
+        }
+
+        // T-FIX-20261016-SL-01: 未知状态未被可信查询或可信空仓解除时, 持续维持降级事件, 杜绝误报恢复
+        if self.orders_query_unknown
+            && !seen_degrade.contains(&crate::degrade::DegradeKind::SlQueryDegraded)
+        {
+            seen_degrade.push(crate::degrade::DegradeKind::SlQueryDegraded);
         }
 
         // T-OBS-19/22: 统一上报本轮降级事件 (含"无事件"以判定恢复)。
@@ -2038,13 +2050,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Vec<String> {
         // 本轮挂设失败的标的 (仅用于上报, 不改任何控制流)
         let mut sl_arm_failed: Vec<String> = Vec::new();
-        if self.dry_run {
-            return Vec::new();
-        }
         // T-FIX-20261016-SL-01: 订单查询状态未知 (orders_query_unknown) 时,
-        // 绝不因旧 repair 标记、重启旧影子键或价格档位漂移而盲目向交易所补挂/换防止损单!
-        // 必须等待恢复可信的链上事实后再做处理, 杜绝产生双重挂单或重复挂单。
-        if self.orders_query_unknown {
+        // 真实交易所操作必须暂停, 绝不因旧 repair 标记、重启旧影子键或价格档位漂移
+        // 而盲目向交易所补挂/换防止损单! 等待恢复可信的链上事实后再处理, 杜绝重复下单。
+        // dry-run 模式仅更新模拟影子键与打印, 无真实下单, 保留原模拟武装/档位更新行为。
+        if !self.dry_run && self.orders_query_unknown {
             ts_println!(
                 "[SL-Guard] Open orders query is unknown; pausing exchange SL arm/repair until verified onchain facts arrive."
             );
