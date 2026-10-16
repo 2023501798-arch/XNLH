@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
+> **最后刷新**: 2026-10-16（codex：两项gate修复预审通过，独立24 passed/0 skip；待与STOP01汇总后最终门禁，未合main、未连接生产）
 > **历史刷新**: 2026-10-15 14:27:48 UTC（codex：路径四条边界及缺alpha消费者限定验收通过；22项独立验证及原始全量13/13核对，统一候选已合入 main@0a35148）
 
 ---
@@ -88,8 +88,8 @@
 
 ### 2026-10-16 当前收尾清单（codex）
 
-- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`ready_for_review`（agy；提交779bccc；2026-10-16）。针对源边界测试在本地存在SQLite时无法命中catalog-only/missing-input断言的问题，增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，在构造本地库干扰下亦100%隔离通过。
-- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`ready_for_review`（agy；提交5f517f9；2026-10-16）。修复run_rust_rolling_backtest中breadth_gate=True初始化gate_context时只传alpha未传ohlcv导致误查环境变量/外部库的缺陷，改为显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖错误显式源报错不回退、独立空XNLH_DATA_DIR及环境内冲突假行情库三种情况；pyo3测试5/5 PASS；四个原失败用例+新增用例5/5 PASS，真实退出码REAL_EXIT_CODE=0已留存；未放宽全局缺库约束，未改门禁算法。
+- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`prereview_passed_pending_combined_gate`（codex；候选1d64ae2）。fixture隔离发现根，保留真实engine和缺库断言；独立source+PyO3全套24通过/0skip/退出0。详见[预审](../../archive/docs/GATE_SOURCE_PREREVIEW_CODEX_20261016.md)。待与STOP01汇总，未合main。
+- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`prereview_passed_pending_combined_gate`（codex；候选1d64ae2）。真实滚动入口显式绑定OHLCV/alpha，独立验证空目录/冲突库/错误显式源及原四失败均通过；未改全局路径约束和门禁算法。范围限定run_rust_rolling_backtest，load_runtime_breadth_windows另待核实；待汇总最终门禁与用户批准。
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
 
 
