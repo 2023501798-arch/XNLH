@@ -1726,9 +1726,9 @@ impl hl_client::Broker for Stop01RejectBroker {
     }
 }
 
-/// 验收用例 9: R3 验证 — 未知状态下部分成交对账仅更新残仓，且本地出场遭遇 reduce-only 拒单时不误清本地持仓
+/// 验收用例 9: R3 验证 — 未知状态下残仓对账验证（模拟外部仓位变动更新残仓，且本地出场遭遇 reduce-only 拒单时不误清本地持仓）
 #[tokio::test]
-async fn test_stop01_unknown_state_partial_fill_and_reduce_only_rejection_retains_position() {
+async fn test_stop01_unknown_state_residual_position_reconcile_and_reduce_only_retains_position() {
     let path = taud01_db();
     let conn = db::open_db(&path).unwrap();
     let cfg = taud01_cfg();
@@ -1771,7 +1771,7 @@ async fn test_stop01_unknown_state_partial_fill_and_reduce_only_rejection_retain
     .await
     .expect("init must succeed");
 
-    // 1. 部分成交: 交易所仓位由于部分成交从 1.0 变更为 0.4
+    // 1. 残仓对账验证: 交易所外部仓位从 1.0 变更为 0.4 残仓
     positions_mock.lock().unwrap()[0].size = 0.4;
     mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
 
@@ -1780,7 +1780,7 @@ async fn test_stop01_unknown_state_partial_fill_and_reduce_only_rejection_retain
     assert!(engine.orders_query_unknown);
     // 验证本地 cached_positions 保持 0.4 残仓，绝对未误清持仓
     assert_eq!(engine.cached_positions.len(), 1);
-    assert!((engine.cached_positions[0].size - 0.4).abs() < 1e-6, "部分成交后必须保留 0.4 残仓");
+    assert!((engine.cached_positions[0].size - 0.4).abs() < 1e-6, "对账后必须保留 0.4 残仓");
 
     // 2. 价格破位 (mid 96.0 < 97.0)，本地触发软止损试图发出平仓单，但遭到交易所 reduce-only 拒单
     mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(96.0).unwrap());
