@@ -57,6 +57,7 @@ pub enum DegradeKind {
     PositionsDegraded,
     ExitRiskFailed,
     SlArmFailed,
+    SlQueryDegraded,
 }
 
 impl DegradeKind {
@@ -66,6 +67,7 @@ impl DegradeKind {
             DegradeKind::PositionsDegraded => "positions_degraded",
             DegradeKind::ExitRiskFailed => "exit_risk_failed",
             DegradeKind::SlArmFailed => "sl_arm_failed",
+            DegradeKind::SlQueryDegraded => "sl_query_degraded",
         }
     }
 
@@ -75,6 +77,7 @@ impl DegradeKind {
             DegradeKind::PositionsDegraded => "持仓视图降级",
             DegradeKind::ExitRiskFailed => "出场风控评估失败",
             DegradeKind::SlArmFailed => "交易所侧止损挂设失败",
+            DegradeKind::SlQueryDegraded => "止损查询降级 (状态未知)",
         }
     }
 
@@ -98,6 +101,10 @@ impl DegradeKind {
             DegradeKind::SlArmFailed => {
                 "该标的<b>交易所侧无硬止损</b>, 仅剩引擎侧软止损。 \
                  系统每 60 秒重试一次。若同时进入限流风暴, 最长 60 秒无硬止损。"
+            }
+            DegradeKind::SlQueryDegraded => {
+                "订单查询失败导致交易所止损存活状态未知。已暂停已有仓位补挂换防; \
+                 若价格破位, 本地软止损正常执行平仓兜底。"
             }
         }
     }
@@ -193,6 +200,7 @@ impl DegradeNotifier {
             DegradeKind::PositionsDegraded,
             DegradeKind::ExitRiskFailed,
             DegradeKind::SlArmFailed,
+            DegradeKind::SlQueryDegraded,
         ];
         for kind in kinds {
             if seen.contains(&kind) {
@@ -276,10 +284,12 @@ mod tests {
         assert_eq!(DegradeKind::PositionsDegraded.key(), "positions_degraded");
         assert_eq!(DegradeKind::ExitRiskFailed.key(), "exit_risk_failed");
         assert_eq!(DegradeKind::SlArmFailed.key(), "sl_arm_failed");
+        assert_eq!(DegradeKind::SlQueryDegraded.key(), "sl_query_degraded");
         for k in [
             DegradeKind::PositionsDegraded,
             DegradeKind::ExitRiskFailed,
             DegradeKind::SlArmFailed,
+            DegradeKind::SlQueryDegraded,
         ] {
             assert!(!k.title().is_empty());
             assert!(!k.impact().is_empty());
@@ -296,6 +306,12 @@ mod tests {
         assert!(
             DegradeKind::SlArmFailed.impact().contains("无硬止损"),
             "SlArmFailed 的 impact 必须点明无硬止损"
+        );
+        assert!(
+            DegradeKind::SlQueryDegraded
+                .impact()
+                .contains("订单查询失败导致交易所止损存活状态未知"),
+            "SlQueryDegraded 的 impact 必须点明查询失败状态未知"
         );
     }
 
