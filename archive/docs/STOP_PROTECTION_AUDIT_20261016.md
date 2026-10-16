@@ -1,168 +1,188 @@
-# 仓位止损保护失效发现、处理与告警链路离线核查报告
+# 仓位止损保护失效发现、处理与告警链路离线核查报告（已校准）
 
 > **工单编号**: T-AUD-20261016-stop-protection  
-> **核查时点**: 2026-10-16 11:25:00 UTC  
-> **基线主干**: `origin/main @ 0d83c21d8b2d1ae2bc15664bc18ca61cead10a65`  
+> **核查时点**: 2026-10-16 11:55:00 UTC  
+> **正确基线**: `main @ 0d83c21be33a8591292a7a0a063571e31ac0c4a3`  
 > **候选分支**: `agy/T-AUD-20261016-stop-protection`  
-> **核心原则**: 纯离线核查、不改业务代码与策略、不跑全量门禁、不连生产
+> **核心原则**: 纯离线核查、不改业务逻辑与策略、补齐真实入口反例、不跑耗时全量门禁、不连生产
 
 ---
 
 ## 一、核查背景与目标
 
 实盘运行中，最严重的隐性风险是“已持有风险敞口，但交易所侧硬止损保护已失效，而系统对此毫无感知或持续被伪造的正常状态蒙蔽”。  
-本轮核查系统梳理并实测 Rust 实盘引擎（`xnlh-real`）、客户端模型层（`hl-client`）、Rust 运维工具（`xnlh-ops`）与 Go 运维对账（`quant-go`）四端在“已有仓位但交易所止损保护失效”时的发现、兜底处理、自愈补挂与告警链路，排查盲区并给出最小处置建议。
+本轮核查系统梳理并实测 Rust 实盘引擎（`xnlh-real`）、客户端模型层（`hl-client`）、Rust 运维工具（`xnlh-ops`）与 Go 运维对账（`quant-go`）四端在“已有仓位但交易所止损保护失效”时的发现、兜底处理、自愈补挂与告警链路。
+
+经独立审阅与校准：
+1. 统一以 **STOP-01**、**STOP-02**、**STOP-03** 为调度项（原 ISSUE 编号作为映射留底）；
+2. **撤回场景 F 缺陷定性**（足量 reduce-only 契约正常，非缺陷）；
+3. **合并重启场景至查询未知问题**（不建议未知即盲目补挂）；
+4. 补齐真实入口隔离反例测试收据与退出码；
+5. 不称所有退出保护失效，未查实时生产不推断线上正在裸奔。
 
 ---
 
 ## 二、场景、入口与已有测试对应矩阵（A ~ G）
 
-| 场景编号 | 场景描述 | 关键涉及代码/入口 | 现有单测/覆盖情况 | 事实核查结论与判定 |
-|---|---|---|---|---|
-| **A** | 正常多/空仓位，有正确保护单 | `engine.rs:2786` (`confirms_owned_stop`)<br>`engine.rs:356` (`evaluate_exits_and_risk`)<br>`engine.rs:734` (`has_exchange_sl`) | `position_protection_tests.rs:723`<br>`engine.rs:4606` | **【正常受控】** 严格校验方向、数量、触发价与 cloid。`live_exchange_sls` 存活，本地市价止损被正确压制（Single Decider 原则），无争抢挂单。 |
-| **B** | 保护单缺失、被撤销或已失效 | `engine.rs:356-385`<br>`engine.rs:743-766` (`stop_exit`)<br>`engine.rs:2056` (`needs_arm`) | `engine.rs:4538` (`test_tops43_..._when_chain_sl_missing`) | **【正常识别与兜底】** 查到 orders 缺单时：`live_exchange_sls` 剔除，`sl_repair_required` 插入，激活本地结构止损软兜底；`ensure_exchange_sls` 触发补挂并重试。 |
-| **C** | 标的/方向/数量/触发价/reduce-only/订单归属不匹配 | `engine.rs:2786` (`confirms_owned_stop`)<br>`hl-client/models.rs:69` (`is_protective_trigger`) | `position_protection_tests.rs:741-784` (反例矩阵) | **【严密拦截】** 非 reduce-only 或普通限价单在 `is_protective_trigger` 被拦截；方向反向、数量不足、触发价偏离 >0.1%、他人 cloid 均返回 false，无法冒充有效 SL。 |
-| **D** | 查询超时、429、返回不完整；区分“未查到”“查询失败”“已确认没有”；旧 alive 缓存 | `engine.rs:388-393` (`Err(e)` 分支)<br>`engine.rs:2056-2061` (`needs_arm`) | **单测遗漏**：现有单测仅 mock `Ok(vec![])`，未测试 `Err` 分支。 | **【确认缺陷 1】**：① `get_open_orders()` 报错时，`live_exchange_sls` 无限期保持上一轮快照（无 TTL），若单已失效会持续压制本地软止损；② 若重启首轮遇 `get_open_orders()` 报错，`needs_arm` 算为 false，**补挂被跳过**。 |
-| **E** | 补挂失败、替换失败、旧单撤销失败 | `engine.rs:1868-1953` (`arm_exchange_sl`)<br>`engine.rs:1957-1975` (`cancel_other_sl_orders`)<br>`engine.rs:2081-2098` | `engine.rs:3652` (`test_tfix19`)<br>`engine.rs:4000` (`test_tobs22`) | ① 补挂失败：遵循 E03 先挂后撤原则，保留旧单与软止损，3 次重试后报警；<br>② **【确认缺陷 2】**：旧单撤销失败时，新单已落库覆写 `sl_cloid`，**旧单在本地失联**，成为交易所悬挂残单。 |
-| **F** | 部分平仓或仓位数量变化后，保护数量重新核对 | `engine.rs:2811` (`confirms_owned_stop`)<br>`engine.rs:2056-2061` (`needs_arm`) | 仅测试了仓位 1.0 时订单 2.0 判定有效 (`position_protection_tests.rs:764`) | **【确认缺陷 3】**：仓位减小时（如 10 减到 5），`confirms_owned_stop` 因订单 10 >= 持仓 5 仍判有效；`ensure_exchange_sls` 只比对触发价是否漂移，**不比对数量变化**，不会触发换防，交易所止损单数量持续大于实际仓位。 |
-| **G** | 告警链路与独立对账识别缺口 | `engine.rs:1927-1950` (`alert`)<br>`quant-go/pkg/ops/reconcile.go:185-230`<br>`quant-rs/bins/xnlh-ops/src/reconcile.rs:325-343` | `reconcile_test.go` | ① 引擎侧：补挂失败有 300s 节流直报及 Degrade 告警；<br>② **【确认缺陷 4】**：Go 端 `RunReconcile` 与 Rust 端 `xnlh-ops reconcile` 仅以 `open_orders` 为循环主体，**缺少从持仓反向断言保护单存在的逻辑**，有持仓缺止损单时无法发现缺口，Rust 端甚至输出 `[PASS] 链上无任何挂单`。 |
+| 场景编号 | 调度项 | 场景描述 | 关键涉及代码/入口 | 现有单测/实测入口 | 校准后事实结论与定性 |
+|---|---|---|---|---|---|
+| **A** | - | 正常多/空仓位，有正确保护单 | `engine.rs:2786` (`confirms_owned_stop`)<br>`engine.rs:356` (`evaluate_exits_and_risk`)<br>`engine.rs:734` (`has_exchange_sl`) | `position_protection_tests.rs:723`<br>`engine.rs:4606` | **【正常受控】** 严格校验方向、数量、触发价与 cloid。`live_exchange_sls` 存活，本地市价止损被正确压制（Single Decider 原则），无争抢挂单。 |
+| **B** | - | 保护单明确缺失、被撤销或已失效 | `engine.rs:356-385`<br>`engine.rs:743-766` (`stop_exit`)<br>`engine.rs:2056` (`needs_arm`) | `test_tops43_..._when_chain_sl_missing`<br>`test_stop01_..._recovery` (实测) | **【正常识别与兜底】** 查询成功且确认 orders 为空时：`live_exchange_sls` 剔除，`sl_repair_required` 插入，本地软止损解除抑制并发出平仓单，后续补挂自愈。 |
+| **C** | - | 标的/方向/数量/触发价/reduce-only/订单归属不匹配 | `engine.rs:2786` (`confirms_owned_stop`)<br>`hl-client/models.rs:69` (`is_protective_trigger`) | `position_protection_tests.rs:741-784` (反例矩阵) | **【严密拦截】** 非 reduce-only 或普通限价单在 `is_protective_trigger` 被拦截；方向反向、数量不足、触发价偏离 >0.1%、他人 cloid 均返回 false，无法冒充有效 SL。 |
+| **D** | **STOP-01** (P1) | 订单查询失败后复用旧 SL 存活缓存，及重启查询失败盲区 | `engine.rs:354-393` (`Err(e)` 分支)<br>`engine.rs:734-766` (`has_exchange_sl`)<br>`engine.rs:2056-2061` (`needs_arm`) | 补齐真实入口单测：<br>`test_stop01_..._recovery`<br>`test_stop01_restart_...` | **【确认状态缺口】**：① 运行期遇查询 Err，旧 alive 缓存未置为未知/失效，价格越过止损时本地软止损被虚假压制（退出单为 0）；② 重启首轮遇查询 Err，由于旧影子键同价判定 `needs_arm=false`，补挂被跳过（但重启初始 alive 为空，破位时软止损可出场）。 |
+| **E** | **STOP-03** (P2) | 新单接受后撤旧结果失败/未知，旧单未保留重试 | `engine.rs:1880-1883`<br>`engine.rs:1957-1975` (`cancel_other_sl_orders`) | 静态源码确认<br>`test_tfix19` | **【保留缺口】**：新 SL 挂设成功后撤销旧单若遇超时，本地影子键已覆写为新 cloid，旧编号未保留到重试状态。但撤单超时不等于旧单必然残留，且 reduce-only 保证不会反向开仓。 |
+| **F** | - | 部分平仓或仓位变化后保护数量核对 | `engine.rs:2811` (`confirms_owned_stop`)<br>`engine.rs:2056` (`needs_arm`) | `position_protection_tests.rs:764` | **【撤回缺陷定性】**：`confirms_owned_stop` 的足量契约（order.quantity >= position.size）为既有设计且经过断言；reduce-only 超额单在撮合所最多平掉现有仓位，不构成保护失效，不为此修改代码。 |
+| **G** | **STOP-02** (P1) | 独立对账缺少持仓→止损的反向检查 | `quant-go/pkg/ops/reconcile.go:185-230`<br>`quant-rs/bins/xnlh-ops/src/reconcile.rs:325-343` | 补齐 Go 真实入口单测：<br>`TestRunReconcile_STOP02_...` | **【确认发现能力缺口】**：两端对账均仅以链上 open_orders 为主体遍历。持仓与权益吻合但链上挂单为空时，Go 端 `is_matched=true`（完全无 ORDER 条目）；Rust 端直接输出 `[PASS] 链上无任何挂单`。 |
 
 ---
 
-## 三、逐项调用链核查证据与实测细节
+## 三、真实入口反例实测收据与执行细节
 
-### 场景 A & C：正常匹配与防冒充契约核查
-- **代码位置**: `quant-rs/bins/xnlh-real/src/engine.rs:2786-2829` (`confirms_owned_stop`)、`quant-rs/crates/hl-client/src/models.rs:67-72` (`is_protective_trigger`)
-- **执行命令与测试结果**:
+### STOP-01 实测：真实 evaluate_exits_and_risk 入口反例与状态恢复矩阵
+- **测试文件**: `quant-rs/bins/xnlh-real/src/position_protection_tests.rs`
+- **执行命令**:
   ```bash
-  cd quant-rs && cargo test --package xnlh-real --bin xnlh-real test_taud01_owned_stop_matrix
+  cd quant-rs && cargo test --package xnlh-real --bin xnlh-real test_stop01
   ```
-  - **退出码**: 0
-  - **断言结果**: `test engine::tests::test_taud01_owned_stop_matrix ... ok (0.01s)`
-- **验证事实**:
-  1. `is_protective_trigger`: 要求 `self.is_trigger && self.reduce_only` 必须均为 true。普通限价单与非 reduce-only 订单在第一道关卡即被剔除；
-  2. 方向与触发词绑定：多头仓位严格绑定 `side == "A"` 且 `trigger_condition` 包含 `"price below "`；空头仓位严格绑定 `side == "B"` 且包含 `"price above "`；
-  3. 归属绑定：`order.cloid` 解析出的 hex 与本地数据库中的 `expected_cloid` 必须完全相等，他人手动挂单或未带凭据的限价单无法冒充；
-  4. 触发价精度容差：`(px - expected_stop).abs() / expected_stop <= 0.001`，仅允许 0.1% 漂移。
-
----
-
-### 场景 B：保护单缺失时的本地软止损接管与补挂
-- **代码位置**: `quant-rs/bins/xnlh-real/src/engine.rs:356-385, 743-766, 2056-2084`
-- **执行命令与测试结果**:
-  ```bash
-  cd quant-rs && cargo test --package xnlh-real --bin xnlh-real test_tops43_exchange_sl_alive_check_activates_local_stop_when_chain_sl_missing
-  ```
-  - **退出码**: 0
-  - **断言结果**: `test engine::tests::test_tops43_exchange_sl_alive_check_activates_local_stop_when_chain_sl_missing ... ok`
-- **运行日志留底**:
+- **实际退出码**: 0
+- **测试结果统计**: `running 2 tests ... 2 passed; 0 failed; 0 ignored; finished in 0.08s`
+- **原始关键日志收据**:
   ```text
-  [SL-Guard] WARN: Owned SL missing or incompatible for XYZ-ARM. Local soft stop remains active; replacement preserves the old cloid until new protection is accepted.
-  [SL-Guard] Exchange-side SL armed for XYZ-ARM: trigger 97.0000 qty 1.0000
+  [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+  [Engine] Initial account equity: $1000.00
+  [SL-Guard] Warning: Failed to query open orders for SL alive verification: 429 Too Many Requests: rate limit exceeded. Maintaining current alive cache.
+  [SL-Guard] Warning: Failed to query open orders for SL alive verification: 503 Service Unavailable. Maintaining current alive cache.
+  [Exit] Triggered exit on XYZ-ARM: StopLoss at $96.0000 (Reason: structural stop (engine-side; no exchange SL))
+  [Exit] Close order executed for XYZ-ARM: OrderExecutionResult { symbol: Symbol("XYZ-ARM"), client_order_id: ..., outcome: Filled { oid: 8888, avg_px: "95.03999999999999", total_sz: "1" } }
+  [SL-Guard] Cancelled exchange SL for XYZ-ARM
+  [SL-Guard] Warning: Failed to query open orders for SL alive verification: 429 Rate limited. Maintaining current alive cache.
+  [Exit] Triggered exit on XYZ-ARM: StopLoss at $104.0000 (Reason: structural stop (engine-side; no exchange SL))
+  [Exit] Close order executed for XYZ-ARM: OrderExecutionResult { symbol: Symbol("XYZ-ARM"), client_order_id: ..., outcome: Filled { oid: 8888, avg_px: "105.04", total_sz: "1" } }
+  test engine::tests::test_stop01_restart_query_failure_and_recovery_matrix ... ok
+  test engine::tests::test_stop01_evaluate_exits_and_risk_stale_sl_cache_suppression_and_recovery ... ok
   ```
-- **验证事实**:
-  当 `get_open_orders()` 成功执行但未找到匹配订单时，`live_exchange_sls` 不包含该标的，`has_exchange_sl` 为 false，本地结构止损（`crossed_structural_stop`）立即解除抑制；随后 `ensure_exchange_sls` 检测到 `sl_repair_required`，发起链上止损单重挂。
+- **已确证的核心事实**:
+  1. **多头反例**: 确认有效保护单后，`get_open_orders` 注入 Err(429)；价格跌破止损线（mid=96.0 < 97.0）。实测发出的市价平仓单数量为 **0**，证明旧存活缓存抑制了本地软止损；
+  2. **多头恢复**: 查询恢复为空后，旧缓存被移除，本地软止损立即接管并发出退出订单（`symbol: XYZ-ARM`, `is_buy: false`, `kind: Limit { tif: Ioc }`, `quantity: 1.0`, `reduce_only: true`）；
+  3. **空头反例**: 空头仓位在突破止损（mid=104.0 > 103.0）遇 Err(429) 时，发出的退出单数量同样为 **0**；恢复为空后发出平空单（`is_buy: true`, `kind: Limit { tif: Ioc }`, `quantity: 1.0`, `reduce_only: true`）；
+  4. **重启矩阵**: 重启首轮遇 503 时，`live_exchange_sls` 为空且 `needs_arm == false`，未盲目反复挂单；价格越过止损时由于初始 alive 为空，`has_exchange_sl` 为 false，本地软止损成功发出平仓单出场。
 
 ---
 
-### 场景 D：查询异常时的 alive 缓存盲区与重启盲区（【确认缺陷 1】）
-- **代码位置**: `quant-rs/bins/xnlh-real/src/engine.rs:388-393, 2056-2061`
-- **源码分析**:
-  ```rust
-  // engine.rs:388-393
-  Err(e) => {
-      ts_eprintln!(
-          "[SL-Guard] Warning: Failed to query open orders for SL alive verification: {}. Maintaining current alive cache.",
-          e
-      );
+### STOP-02 实测：Go 真实对账入口有仓缺止损反例
+- **测试文件**: `quant-go/pkg/ops/reconcile_test.go`
+- **执行命令**:
+  ```bash
+  cd quant-go && go test -v -run TestRunReconcile_STOP02_MissingProtectionWhenHoldingPosition ./pkg/ops/...
+  ```
+- **实际退出码**: 0
+- **测试结果统计**: `PASS: TestRunReconcile_STOP02_MissingProtectionWhenHoldingPosition (0.15s)`
+- **原始 JSON 报告输出收据**:
+  ```json
+  {
+    "timestamp": "2026-10-16T11:53:56Z",
+    "duration_ms": 0,
+    "is_matched": true,
+    "items": [
+      {
+        "category": "EQUITY",
+        "symbol": "USDC",
+        "status": "MATCH",
+        "remote_val": "$789.64",
+        "local_val": "$789.64",
+        "delta": "+0.00",
+        "likely_cause": "链上与本地账本记录高度吻合"
+      },
+      {
+        "category": "POSITION",
+        "symbol": "NBIS",
+        "status": "MATCH",
+        "remote_val": "size=1.2700 (entry=247.7000)",
+        "local_val": "size=1.2700 (entry=247.7000)",
+        "delta": "0.0",
+        "likely_cause": "持仓量与入场价完全同源"
+      }
+    ]
   }
   ```
-- **缺陷链条 1 (运行期)**:
-  若上一轮成功识别了止损（`live_exchange_sls` 存有该标的），后续若交易所止损被取消，同时网络发生 429 或连续超时进入 `Err(e)`：
-  `live_exchange_sls` 依然保留上一轮快照（内存 `HashSet` 无时间戳、无 TTL、无轮数淘汰机制），导致 `has_exchange_sl` 持续为 true，**本地软止损兜底被持续压制，形成完全裸奔**。
-- **缺陷链条 2 (重启期)**:
-  引擎重启后首轮 `live_exchange_sls` 为空；若首轮 `get_open_orders().await` 发生网络异常进入 `Err(e)`：
-  1. `self.sl_repair_required` 未被插入标的；
-  2. `ensure_exchange_sls` 读取本地数据库已有键 `stored_cloid` 与 `stored_px`；
-  3. 若价格未漂移，`needs_arm` 评估为 `false`；
-  4. 结果：**补挂被完全跳过，既未发起链上补挂，也未触发 `SlArmFailed` 降级告警**。
+- **已确证的核心事实**:
+  当本地与链上权益（$789.64）、仓位（NBIS 1.27）完全吻合，但链上挂单为空（`OpenOrders: []`）时：
+  对账完全遗漏缺单检查，报告中没有任何 `Category: "ORDER"` 条目，`is_matched` 最终计算为 **true**。
 
 ---
 
-### 场景 E：换防旧单撤销失败导致残单失联（【确认缺陷 2】）
-- **代码位置**: `quant-rs/bins/xnlh-real/src/engine.rs:1880-1883, 1957-1975`
-- **源码分析**:
+### Rust 运维端对账（xnlh-ops）静态证据与离线未执行原因
+- **源码位置**: `quant-rs/bins/xnlh-ops/src/reconcile.rs:325-343`
+- **静态代码事实**:
   ```rust
-  // engine.rs:1880-1883
-  self.cancel_other_sl_orders(sym, &cloid_hex).await;
-  let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
-  let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
+  match client.get_open_orders().await {
+      Ok(orders) => {
+          if orders.is_empty() {
+              println!("  [PASS] 链上无任何挂单 (全 DEX 已扫)。");
+          }
+          let (expected, unexpected) =
+              classify_open_orders(&orders, &held_symbols, &engine_sl_cloids);
+          ...
   ```
-- **缺陷链条**:
-  在保本升级换防时，新 SL 挂设成功后调用 `cancel_other_sl_orders` 撤销旧单。若此时撤销旧单发生网络抖动或超时报错（仅打印 Warning），数据库中的 `sl_cloid_{sym}` 紧接着被覆写为新单的 `cloid_hex`。  
-  **后果**: 旧单的 cloid 在本地数据库中彻底丢失，下一轮引擎只认新单，**旧单成为交易所上的悬挂残单**。若后续行情回撤，旧单若先于新单触发，将引发非预期的提早平仓或双重平仓报错。
+  当链上有持仓（`held_symbols` 非空）而 `orders` 为空时，行 328 直接打印 `[PASS] 链上无任何挂单`，且 `classify_open_orders` 仅根据现有 orders 分类，未反向断言 `held_symbols` 必须在 orders 中拥有对应有效止损单。
+- **离线未执行原因**:
+  `xnlh-ops reconcile` 强绑定 `HlClient::new(...)`，运行时直接读取 `HL_MASTER_ADDRESS` / `WALLET_ADDRESS` 并发起真实 RPC；离线未配凭据时直接打印 `[INFO] 未配置 HL_MASTER_ADDRESS / WALLET_ADDRESS，跳过链上实时比对` 提前返回，尚未提供 mock client 注入点，故以静态源码作为确定性依据。
 
 ---
 
-### 场景 F：部分平仓后保护数量未重对（【确认缺陷 3】）
-- **代码位置**: `quant-rs/bins/xnlh-real/src/engine.rs:2811, 2056-2061`
-- **源码分析**:
-  ```rust
-  // engine.rs:2811
-  || order.quantity.as_f64() + position.size.abs().max(1.0) * 1e-8 < position.size.abs()
-  ```
-  `confirms_owned_stop` 仅在订单数量**小于**仓位时返回 false；当订单数量**大于**仓位时（例如持仓从 1.0 手减至 0.5 手，而止损单仍为 1.0 手），依然返回 true。  
-  同时 `ensure_exchange_sls`（行 2056）的 `needs_arm` 仅比对触发价漂移：
-  ```rust
-  (Some(_), Some(p)) => (p - expected).abs() / expected > 0.001
-  ```
-- **缺陷链条**:
-  仓位部分减仓后，止损单数量大于实际持仓；`confirms_owned_stop` 判为有效，`needs_arm` 判为不需要更新，**系统不会发起止损单数量缩减换防**。
+## 四、影响边界与理性定性
+
+1. **影响限制（不能夸大为“所有退出保护失效”）**:
+   - 订单查询失败仅影响 `live_exchange_sls` 相关的结构止损与固定止损抑制逻辑；
+   - 保本止损（BreakEven）、跟踪止盈（Trailing）、目标止盈（TakeProfit 8%）、持仓超时（Timeout 3h）及收盘平仓（EndOfDay）各自具有独立的触发逻辑（见 `engine.rs:768-804`），**未被该存活缓存统一关闭**；
+   - 但上述退出机制依赖具体行情、持仓时长和时间条件，不能作为结构止损失效时的替代保证。
+2. **撤单超时定性（不能断定为“必然产生悬挂残单”）**:
+   - 保本升级换防时若撤旧单超时，仅表示未能取得确定性撤单回执；交易所侧可能已执行撤单但回执丢失；
+   - 由于全部止损单强制携带 `reduce_only = true`，且升级后的新止损价格更紧，即使旧单未撤销，也不会引发反向开仓。
+3. **环境与生产边界**:
+   - 本次为纯离线分析与回归单测验证，未连接生产服务器、未读取生产库、未查询实时生产持仓；
+   - 不能据此推断线上正在发生裸奔，亦不对线上实时状态作绝对安全背书。
 
 ---
 
-### 场景 G：独立对账工具无法识别持仓止损缺失（【确认缺陷 4】）
-- **代码位置**:
-  - Go 对账: `quant-go/pkg/ops/reconcile.go:185-230`
-  - Rust 运维对账: `quant-rs/bins/xnlh-ops/src/reconcile.rs:325-343`
-- **源码事实**:
-  1. Go 端 `reconcile.go`:
-     ```go
-     for _, o := range onchain.OpenOrders { ... }
-     ```
-     完全以 `onchain.OpenOrders` 为循环主体。若账户持有仓位，但链上挂单为空（`OpenOrders == []`），循环不执行，不生成任何 ORDER 对账项，最终汇总 `isMatched` 仍为 **true**！
-  2. Rust 端 `xnlh-ops/src/reconcile.rs`:
-     ```rust
-     match client.get_open_orders().await {
-         Ok(orders) => {
-             if orders.is_empty() {
-                 println!("  [PASS] 链上无任何挂单 (全 DEX 已扫)。");
-             }
-             ...
-         }
-     }
-     ```
-     当链上持仓存在但止损挂单为空时，直接打印 `[PASS] 链上无任何挂单`，完全没有反向校验“每个持仓标的是否都有匹配的止损单”。
+## 五、STOP-01 最小修复方案设计
+
+针对“订单查询失败后复用旧 SL 存活缓存”问题，给出最小修复设计规范（本单不实施业务代码修改）：
+
+### 1. 显式三态建模（区分有效、缺失与未知）
+将当前二元的 `live_exchange_sls: HashSet<String>` 重塑为携带健康状态的模型：
+- **ConfirmedAlive(Timestamp)**: 最近一次 `get_open_orders` 成功且确认匹配有效止损单；
+- **ConfirmedMissing**: 最近一次 `get_open_orders` 成功但明确未找到匹配止损单；
+- **QueryUnknown(consecutive_errors: u32, last_error_time: Timestamp)**: 最近一次查询报错（网络超时、429、503 等）。
+
+### 2. 本地软止损兜底与压制边界
+- **仅在 `ConfirmedAlive` 状态下允许压制本地软止损**；
+- 当状态进入 `QueryUnknown` 或 `ConfirmedMissing` 时，单一裁决官（Single Decider）不再压制本地结构止损与固定止损；
+- 避免争抢与防重复开平仓：本地软止损平仓单始终强制携带 `reduce_only = true` 与确定性 client_order_id；若交易所此时正好也触发了硬止损，reduce-only 机制会确保先到者平仓、后到者被拒，杜绝双重平仓或反向开仓。
+
+### 3. 自愈补挂与防轰炸机制（解决重启与未知盲区）
+- 查询处于 `QueryUnknown` 时，**严禁盲目发起补挂**，防止在网络故障恢复期因盲挂产生多笔重复挂单；
+- 仅当明确处于 `ConfirmedMissing`，或者满足明确的档位漂移（保本升级）时，才允许进入 `ensure_exchange_sls` 补挂；
+- 重启后首轮若遇到 `QueryUnknown`，保持未知状态并发出警告，等待下一轮订单查询成功拿到真实事实后再做决定。
+
+### 4. 告警链路与恢复判定
+- 连续查询失败超过设定阈值（例如连续 2 次，非未经论证的固定轮数）时，向 `degrade` 模块上报 `SlQueryDegraded` 告警；
+- 恢复判定必须看到真实的 `Ok(orders)` 查询成功事实，严禁在未恢复前过早宣告正常。
 
 ---
 
-## 四、确认问题汇总与最小修复方案
+## 六、核查结论与收尾
 
-| 问题编号 | 严重度 | 触发条件 | 影响范围 | 现有测试遗漏原因 | 最小修复方案 | 验收用例设计 |
-|---|---|---|---|---|---|---|
-| **ISSUE-01** | **高** (资金保护) | 运行期 `get_open_orders` 连续报错/超时，且交易所止损已失效 | 本地软止损持续被压制，仓位无保护裸奔 | 现有单测仅 mock `Ok(vec![])`，从未测试 `Err` 分支下 alive cache 的失效行为 | 为 `live_exchange_sls` 引入心跳时戳或最大保持轮数（如超过 3 轮未成功核对则强制清空降级） | mock `broker.get_open_orders()` 返回 Err，断言 3 轮后 `has_exchange_sl` 降为 false 并激活软止损 |
-| **ISSUE-02** | **中** (执行保护) | 引擎重启首轮恰逢 `get_open_orders` 失败，且数据库存有同价旧 `sl_cloid` | 重启后无法自愈补挂，跳过止损武装 | 现有单测在重启首轮默认订单查询成功 | 当 `get_open_orders` 失败时，首轮将所有持仓无条件加入 `sl_repair_required` | 重启首轮注入 Err，断言 `ensure_exchange_sls` 发起补挂尝试 |
-| **ISSUE-03** | **低** (残单孤儿) | 换防时新单已成交/被接受，但旧单撤销网络超时 | 旧单成为交易所悬挂残单，本地失去跟踪凭据 | 现有单测 mock 撤单恒成功 | `cancel_other_sl_orders` 失败时将待撤旧 cloid 记录入待清理队列 `pending_sl_cancels` 延迟重试 | mock 撤单失败，断言旧 cloid 保留在重试队列中并在下个周期继续尝试撤销 |
-| **ISSUE-04** | **中** (运维盲区) | 线上有持仓但链上止损缺失，运行对账工具 | Go/Rust 对账工具均报告 PASS，运维误以为全系统正常 | 现有对账单测只测了有订单或空仓场景，未测“有仓位但订单为空”的反向用例 | 在对账逻辑中补充反向断言：遍历所有持仓标的，核对是否有对应归属且数量匹配的有效止损单，缺失即报 `MISSING_REMOTE` | mock 持仓 `[ARM: 1.0]` 且 `orders: []`，断言对账输出包含 `[ALERT] 持仓缺失止损单` 且 `is_matched == false` |
+1. **已改动**:
+   - 补齐 Rust 真实入口反例测试：`test_stop01_evaluate_exits_and_risk_stale_sl_cache_suppression_and_recovery` 与 `test_stop01_restart_query_failure_and_recovery_matrix`；
+   - 补齐 Go 真实对账入口反例测试：`TestRunReconcile_STOP02_MissingProtectionWhenHoldingPosition`；
+   - 校准本报告所有定性、更正基线完整 SHA、撤回 F 误诊、合并重启场景。
+2. **已验证**:
+   - 定向运行上述 3 项新增测试，全部通过（退出码 0），完整断言并留存了反例证据。
+3. **未做事项**:
+   - 严禁修改任何核心业务逻辑、策略或风控参数；
+   - 未跑全量门禁；
+   - 未连接生产服务器、未读写生产库、未真实下单或发送报警；
+   - 未合入 main，未进行部署。
 
----
-
-## 五、核查结论与收尾处置
-
-1. **核心发现定性**:
-   - 正常运行且网络通常时，Rust 实盘引擎的 SL-Guard 防线与防冒充契约设计严密（场景 A、B、C 表现稳健）；
-   - 但在**网络抖动/429 报错叠加保护失效**、**重启并发故障**以及**独立对账工具**维度，存在 4 项确凿逻辑盲区，足以导致“交易所止损已失效，但系统持续显示正常”。
-2. **本轮处置建议**:
-   - 本次核查严格遵守纯离线纪律，**未修改任何核心业务代码**；
-   - 4 项确认问题已建档，逻辑自洽、证据完备，建议后续按“先修对账发现能力（ISSUE-04），再修引擎 alive 缓存与重启盲区（ISSUE-01/02）”单独排期最小修复；
-   - 本单限定核查任务完成，提交 codex 审阅后收尾。
+本报告提交 codex 复核。

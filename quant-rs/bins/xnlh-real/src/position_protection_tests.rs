@@ -923,3 +923,397 @@ fn test_taud03_snapshot_batch_failure_rolls_back_same_second_replacement() {
     assert_eq!((symbol,count),("ARM".into(),1));
     drop(conn); let _=std::fs::remove_file(path);
 }
+
+// -----------------------------------------------------------------------------
+// STOP-01: 真实 evaluate_exits_and_risk 入口反例与状态恢复矩阵
+// -----------------------------------------------------------------------------
+struct Stop01SpyBroker {
+    positions: Arc<std::sync::Mutex<Vec<HlPosition>>>,
+    mids: Arc<std::sync::Mutex<HashMap<String, Price>>>,
+    open_orders_mock: Arc<std::sync::Mutex<Result<Vec<HlOpenOrder>>>>,
+    placed_intents: Arc<std::sync::Mutex<Vec<OrderIntent>>>,
+}
+
+impl hl_client::Broker for Stop01SpyBroker {
+    async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+        Ok(self.positions.lock().unwrap().clone())
+    }
+    async fn get_equity(&self) -> Result<HlEquity> {
+        Ok(HlEquity {
+            account_value: 1000.0,
+            total_raw_usd: 1000.0,
+            total_margin_used: 10.0,
+            total_ntl_pos: 100.0,
+            withdrawable: 1000.0,
+            equity_trusted: true,
+            updated_at: Utc::now(),
+        })
+    }
+    async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        Ok(self.mids.lock().unwrap().clone())
+    }
+    async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {
+        hl_client::NullBroker.get_candles(s, i, st, et).await
+    }
+    async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+        hl_client::NullBroker.get_asset_metas().await
+    }
+    async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {
+        self.placed_intents.lock().unwrap().push(intent.clone());
+        Ok(OrderExecutionResult {
+            symbol: intent.symbol,
+            client_order_id: intent.client_order_id,
+            outcome: OrderOutcome::Filled {
+                oid: 8888,
+                avg_px: intent
+                    .price
+                    .map(|p| p.as_f64().to_string())
+                    .unwrap_or_else(|| "100.0".to_string()),
+                total_sz: intent.quantity.as_f64().to_string(),
+            },
+        })
+    }
+    async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+        hl_client::NullBroker.cancel_by_cloid(s, c).await
+    }
+    async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+        hl_client::NullBroker.cancel_by_oid(s, o).await
+    }
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        match &*self.open_orders_mock.lock().unwrap() {
+            Ok(orders) => Ok(orders.clone()),
+            Err(e) => anyhow::bail!("{}", e),
+        }
+    }
+    fn positions_degraded(&self) -> bool {
+        false
+    }
+    async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {
+        hl_client::NullBroker.update_leverage(s, l, c).await
+    }
+}
+
+#[tokio::test]
+async fn test_stop01_evaluate_exits_and_risk_stale_sl_cache_suppression_and_recovery() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let pos_long = taud01_pos(sym, 1.0);
+    let valid_sl_order = HlOpenOrder {
+        symbol: Symbol::new(sym),
+        oid: 1001,
+        limit_px: Price::new(97.0).unwrap(),
+        quantity: Quantity::new(1.0).unwrap(),
+        side: "A".to_string(),
+        timestamp_ms: 1000,
+        is_trigger: true,
+        trigger_condition: Some("Price below 97.0".to_string()),
+        cloid: Some("0x11111111111111111111111111111111".to_string()),
+        reduce_only: true,
+    };
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos_long.clone()]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Ok(vec![valid_sl_order.clone()])));
+    let placed_intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let broker = Arc::new(Stop01SpyBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+        placed_intents: placed_intents.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t_entry = t0 - chrono::Duration::hours(1);
+    set_shadow_float(&engine.conn, &k_sl_pct(sym), 0.03).unwrap();
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), "0x11111111111111111111111111111111").unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+    set_shadow_str(&engine.conn, &k_entry_time(sym), &t_entry.to_rfc3339()).unwrap();
+
+    // -------------------------------------------------------------------------
+    // 阶段 1 (多头正常在位确认): mid=100.0, 链上返回合法保护单
+    // -------------------------------------------------------------------------
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+    assert!(
+        engine.live_exchange_sls.contains(sym),
+        "正常查询成功时，live_exchange_sls 必须正确确认在位"
+    );
+    assert_eq!(
+        placed_intents.lock().unwrap().len(),
+        0,
+        "正常持仓未触发止损时，绝不发出任何订单"
+    );
+
+    // -------------------------------------------------------------------------
+    // 阶段 2 (反例证实: 订单查询失败 + 价格跌破止损线 96.0 < 97.0)
+    // -------------------------------------------------------------------------
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(96.0).unwrap());
+    *open_orders_mock.lock().unwrap() = Err(anyhow::anyhow!("429 Too Many Requests: rate limit exceeded"));
+    placed_intents.lock().unwrap().clear();
+
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+
+    // 事实记录 1: 旧 alive 缓存被永久保持，未被置为未知或失效
+    assert!(
+        engine.live_exchange_sls.contains(sym),
+        "反例证实: 查询 Err(429) 时，旧存活缓存 live_exchange_sls 仍保留标的"
+    );
+
+    // 事实记录 2: 统计发出的市价平仓单。由于 has_exchange_sl 仍为 true，本地软止损被完全压制！
+    let exit_orders: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(
+        exit_orders.len(),
+        0,
+        "反例证实: 因旧存活缓存压制，价格跌破止损后未发出任何市价平仓单，本地软止损被完全抑制"
+    );
+
+    // -------------------------------------------------------------------------
+    // 阶段 3a (查询恢复且链上有单): mid=96.0, 链上单仍然存活
+    // -------------------------------------------------------------------------
+    *open_orders_mock.lock().unwrap() = Ok(vec![valid_sl_order.clone()]);
+    placed_intents.lock().unwrap().clear();
+
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+    assert!(engine.live_exchange_sls.contains(sym));
+    let duplicate_exits: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(
+        duplicate_exits.len(),
+        0,
+        "单一裁决官生效: 链上止损在位时，本地不发出抢跑市价单"
+    );
+
+    // -------------------------------------------------------------------------
+    // 阶段 3b (查询恢复但链上确认无单): mid=96.0, 掉单/失效已确认
+    // -------------------------------------------------------------------------
+    *open_orders_mock.lock().unwrap() = Ok(Vec::new());
+    placed_intents.lock().unwrap().clear();
+
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+
+    // 事实记录 3: 查询恢复为空后，旧缓存被移除，本地软止损解除抑制，立刻发出平仓单！
+    assert!(
+        !engine.live_exchange_sls.contains(sym),
+        "恢复查询并确认无单后，live_exchange_sls 必须被剔除"
+    );
+    let recovery_exits: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(
+        recovery_exits.len(),
+        1,
+        "确认缺单后，本地软止损必须立即接管发出平仓单"
+    );
+    let order = &recovery_exits[0];
+    assert_eq!(order.symbol.as_str(), sym);
+    assert!(!order.is_buy, "平多单必须为卖出 (is_buy == false)");
+    assert_eq!(order.kind, hl_client::OrderKind::Limit { tif: hl_client::OrderTif::Ioc });
+    assert_eq!(order.quantity, Quantity::new(1.0).unwrap());
+    assert!(order.reduce_only);
+
+    // -------------------------------------------------------------------------
+    // 阶段 4 (空头仓位反例): Short 仓位 entry=100.0, 止损 103.0, mid=104.0
+    // -------------------------------------------------------------------------
+    let pos_short = taud01_pos(sym, -1.0);
+    *positions_mock.lock().unwrap() = vec![pos_short.clone()];
+    let short_sl_order = HlOpenOrder {
+        symbol: Symbol::new(sym),
+        oid: 2001,
+        limit_px: Price::new(103.0).unwrap(),
+        quantity: Quantity::new(1.0).unwrap(),
+        side: "B".to_string(),
+        timestamp_ms: 1000,
+        is_trigger: true,
+        trigger_condition: Some("Price above 103.0".to_string()),
+        cloid: Some("0x22222222222222222222222222222222".to_string()),
+        reduce_only: true,
+    };
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), "0x22222222222222222222222222222222").unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 103.0).unwrap();
+    set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+
+    // 空头正常在位确认 (mid 100.0)
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+    *open_orders_mock.lock().unwrap() = Ok(vec![short_sl_order.clone()]);
+    placed_intents.lock().unwrap().clear();
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+    assert!(engine.live_exchange_sls.contains(sym));
+
+    // 空头遇到查询 Err + 价格涨破止损线 104.0 > 103.0
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(104.0).unwrap());
+    *open_orders_mock.lock().unwrap() = Err(anyhow::anyhow!("429 Rate limited"));
+    placed_intents.lock().unwrap().clear();
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+
+    // 事实记录 4: 空头同样被旧存活缓存压制，未发出 CloseShort 平仓单
+    assert!(engine.live_exchange_sls.contains(sym));
+    let short_exit_orders: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(
+        short_exit_orders.len(),
+        0,
+        "反例证实: 空头在查询失败且破位时，同样因旧缓存被抑制，无 CloseShort 单"
+    );
+
+    // 空头恢复查询且确认无单 -> 接管发出 CloseShort 单
+    *open_orders_mock.lock().unwrap() = Ok(Vec::new());
+    placed_intents.lock().unwrap().clear();
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+    assert!(!engine.live_exchange_sls.contains(sym));
+    let short_recovery_exits: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(short_recovery_exits.len(), 1, "空头缺单恢复后立即接管平仓");
+    assert!(short_recovery_exits[0].is_buy, "平空单必须为买入 (is_buy == true)");
+    assert_eq!(short_recovery_exits[0].kind, hl_client::OrderKind::Limit { tif: hl_client::OrderTif::Ioc });
+    assert_eq!(short_recovery_exits[0].quantity, Quantity::new(1.0).unwrap());
+    assert!(short_recovery_exits[0].reduce_only);
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_stop01_restart_query_failure_and_recovery_matrix() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let pos_long = taud01_pos(sym, 1.0);
+
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t_entry = t0 - chrono::Duration::hours(1);
+    // 模拟上一进程遗留在 SQLite 数据库中的影子状态 (档位匹配 97.0，未发生漂移)
+    set_shadow_float(&conn, &k_sl_pct(sym), 0.03).unwrap();
+    set_shadow_str(&conn, &k_sl_cloid(sym), "0x11111111111111111111111111111111").unwrap();
+    set_shadow_float(&conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_float(&conn, &k_peak(sym), 100.0).unwrap();
+    set_shadow_str(&conn, &k_entry_time(sym), &t_entry.to_rfc3339()).unwrap();
+
+    let positions_mock = Arc::new(std::sync::Mutex::new(vec![pos_long.clone()]));
+    let mids_mock = Arc::new(std::sync::Mutex::new(HashMap::new()));
+    // 重启首轮查询失败 (503 Service Unavailable)
+    let open_orders_mock = Arc::new(std::sync::Mutex::new(Err(anyhow::anyhow!("503 Service Unavailable"))));
+    let placed_intents = Arc::new(std::sync::Mutex::new(Vec::new()));
+
+    let broker = Arc::new(Stop01SpyBroker {
+        positions: positions_mock.clone(),
+        mids: mids_mock.clone(),
+        open_orders_mock: open_orders_mock.clone(),
+        placed_intents: placed_intents.clone(),
+    });
+
+    let mut engine = RealTradingEngine::new(
+        broker,
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    // -------------------------------------------------------------------------
+    // 场景 A: 价格处于正常区间 (mid=100.0)，首轮查询失败
+    // -------------------------------------------------------------------------
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(100.0).unwrap());
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+
+    // 验证状态:
+    // 1. live_exchange_sls 初始为空，查询失败后仍为空
+    assert!(!engine.live_exchange_sls.contains(sym));
+    // 2. sl_repair_required 未插入该标的 (因为 Err 分支跳过了标记)
+    assert!(!engine.sl_repair_required.contains(sym));
+    // 3. needs_arm 为 false (价格未漂移且不在 repair)，因此未盲目反复挂单
+    let sl_arm_orders: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| matches!(i.kind, hl_client::OrderKind::Trigger { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        sl_arm_orders.len(),
+        0,
+        "重启遇到查询失败时，由于状态未知且价格未漂移，系统未盲目补挂新止损单"
+    );
+
+    // -------------------------------------------------------------------------
+    // 场景 B: 价格越过止损 (mid=96.0 < 97.0)，查询持续 Err
+    // -------------------------------------------------------------------------
+    mids_mock.lock().unwrap().insert(sym.to_string(), Price::new(96.0).unwrap());
+    placed_intents.lock().unwrap().clear();
+    let _ = engine.evaluate_exits_and_risk(t0, false).await;
+
+    // 验证事实: 重启后 live_exchange_sls 为空，因此 has_exchange_sl = false！
+    // 软止损不会受到旧 alive 缓存的虚假抑制，成功发出市价平仓单接管！
+    let restart_exit_orders: Vec<OrderIntent> = placed_intents
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|i| i.reduce_only && matches!(i.kind, hl_client::OrderKind::Limit { .. }))
+        .cloned()
+        .collect();
+    assert_eq!(
+        restart_exit_orders.len(),
+        1,
+        "重启后由于 live_exchange_sls 为空，软止损未被抑制，破位时成功发出平仓单"
+    );
+    assert!(!restart_exit_orders[0].is_buy, "平多单为卖出 (is_buy == false)");
+    assert_eq!(restart_exit_orders[0].kind, hl_client::OrderKind::Limit { tif: hl_client::OrderTif::Ioc });
+    assert_eq!(restart_exit_orders[0].quantity, Quantity::new(1.0).unwrap());
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
