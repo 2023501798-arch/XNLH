@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16 12:49:00 UTC（agy：T-FIX-20261016-SL-01 完成 codex 预审返工 R1/R2/R3；解决告警假恢复、恢复 dry-run 模拟补挂/档位更新行为、补充跨60s恢复/有效vs缺失补挂/部分成交与拒单不误清持仓用例；定向 9/9 PASS，fmt/clippy 0告警；提交推送交 codex 复核；未跑全量，未合 main，未操作生产）  
+> **最后刷新**: 2026-10-16（codex：STOP01代码/日期修复认可；全量12/13，主干四失败独立复现，拆分fixture隔离和Rust回测gate上下文调用缺陷，待最小修复；未合main、未连接生产）
 > **历史刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
 
 ---
@@ -89,8 +89,10 @@
 ### 2026-10-16 当前收尾清单（codex）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
-- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`ready_for_final_review`（agy；基线main@0d83c21；2026-10-16）。完成STOP-01返工与全量门禁实测：1) R1 修复告警假恢复（report_exit_risk_failure与统一observe在orders_query_unknown时持续维持SlQueryDegraded）；2) R2 撤回无关dry-run提前返回，未知守卫仅限真实交易所发单，保留dry-run模拟补挂与档位更新；3) R3 补齐跨60s静默可信恢复、重启有效vs缺失正常补挂、残仓对账验证（模拟外部仓位变动更新残仓且reduce-only拒单不误清持仓）测试，针对性测试 9/9 PASS（相邻保护单 7/7 PASS）；4) xnlh-real 全部 122 项单测 PASS；5) code_check.py --full 门禁实测 12/13 PASS（耗时215.78s），唯一失败项 TESTS（4 failed, 398 passed, 6 skipped）确认为 main 主干存量失败并在干净主仓复现（2项因存在本地行情库致catalog/missing分支未报错，2项因pytest临时隔离目录缺失db_path_ohlcv），6 skipped 属环境依赖（K线种子/已归档db_cleanup、Node unavailable、fresh release binary未编译），退出码非0，按规范不修改回测追绿；未扩入STOP-02/03，未合main，未操作生产，提交推送交codex最终验收。
-- [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交5db9d35；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。
+- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`code_review_passed_full_gate_blocked`（codex；候选f407e15）。业务预审及日期修复认可；全量12/13不能合入。四项Python失败在main独立复现，拆成以下两单；门禁日志EXIT_CODE为空须补真实值。详见[门禁审阅](../../archive/docs/STOP01_GATE_REVIEW_CODEX_20261016.md)。STOP02/03独立，未连接生产。
+- [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交5db9d35；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。 codex独立定向1项通过，生产清理逻辑未变。
+- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离两项数据源边界测试的本地库发现前提**：`ready_for_implementation`（codex；P2；主干继承）。两项用例清掉环境变量后发现真实根库，None/缺库断言失败；仅修fixture控制输入，保留真实入口与断言，不挪真实库、不skip。证据见上门禁审阅。
+- [ ] `T-BT-20261016-rust-gate-context-source` **修复Rust回测门禁上下文遗漏显式OHLCV角色**：`ready_for_implementation`（codex；P1；主干继承）。rust_accel.py:146仅给db_path_alpha，默认ohlcv另查环境目录，导致明确指定有效db_path仍失败。最小修调用者上下文，保留全局严格路径约束；私有正向/冲突环境/显式源错误反向验证，先预审后全量。未改Rust模型/参数。证据见上门禁审阅。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
