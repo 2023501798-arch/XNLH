@@ -143,7 +143,8 @@ def run_rust_rolling_backtest(
         from quant.backtest.pipeline.base import BacktestContext
         from quant.backtest.pipeline.operators.gate import BreadthGateOperator
         from quant.backtest.pipeline.types import UniverseAsset
-        gate_context = BacktestContext(db_path_alpha=db_path)
+        # gate 上下文显式绑定调用方 db_path 作为行情与 alpha 角色，避免误查外部环境/目录中的 hyperliquid_1h.db
+        gate_context = BacktestContext(db_path_ohlcv=db_path, db_path_alpha=db_path)
         gate = BreadthGateOperator(db_path)
         windows = []
         last_kept = None
