@@ -379,21 +379,54 @@ def _supports_batch_signals(factor) -> bool:
 
 
 def _get_factor_from_registry(name: str):
-    """从 FactorRegistry 获取因子实例，兼顾 trading 与 quant.trading 导入空间。"""
-    f = FactorRegistry.get(name)
-    if f is not None:
-        return f
-    try:
-        import sys
-        for mod_name in ('trading.factor_base', 'quant.trading.factor_base'):
-            mod = sys.modules.get(mod_name)
-            if mod and hasattr(mod, 'FactorRegistry'):
-                inst = mod.FactorRegistry.get(name)
-                if inst is not None:
-                    return inst
-    except Exception:
-        pass
-    return None
+    """从已加载的 FactorRegistry 空间获取因子实例，兼顾 trading 与 quant.trading 导入。
+
+    按对象身份 (id) 去重:
+      - 仅一侧注册或两侧引用同一对象: 返回该唯一对象
+      - 两侧存在不同对象同名冲突: 明确抛出 ValueError，指出模型名及来源命名空间，禁止首命中选择
+      - 未找到: 返回 None
+    """
+    import sys
+    registries = []
+    seen_reg_ids = set()
+
+    for ns in ('trading.factor_base', 'quant.trading.factor_base'):
+        mod = sys.modules.get(ns)
+        if mod and hasattr(mod, 'FactorRegistry'):
+            reg = mod.FactorRegistry
+            if id(reg) not in seen_reg_ids:
+                seen_reg_ids.add(id(reg))
+                registries.append((ns, reg))
+
+    if id(FactorRegistry) not in seen_reg_ids:
+        seen_reg_ids.add(id(FactorRegistry))
+        registries.append(('current_scope', FactorRegistry))
+
+    candidates = []
+    for ns, reg in registries:
+        factor = reg.get(name)
+        if factor is not None:
+            candidates.append((ns, factor))
+
+    if not candidates:
+        return None
+
+    # 按对象身份去重
+    unique_factors = []
+    seen_ids = set()
+    for ns, fac in candidates:
+        if id(fac) not in seen_ids:
+            seen_ids.add(id(fac))
+            unique_factors.append((ns, fac))
+
+    if len(unique_factors) == 1:
+        return unique_factors[0][1]
+
+    # 存在不同对象同名冲突，明确报错并列出来源 namespace
+    conflict_desc = ', '.join(f"'{ns}' ({type(fac).__name__})" for ns, fac in candidates)
+    raise ValueError(
+        f"策略因子模型: '{name}' 在多个注册表命名空间存在冲突的不同实现: [{conflict_desc}]，禁止歧义分发"
+    )
 
 
 def resolve_backtest_factor(factor_name: str):
