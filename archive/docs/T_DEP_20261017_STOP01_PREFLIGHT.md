@@ -2,20 +2,20 @@
 
 - **任务编号**：`T-DEP-20261017-SL01`
 - **执行角色**：`agy`
-- **编制时刻**：`2026-10-17 03:50:00 UTC`
+- **编制时刻**：`2026-10-17 04:05:00 UTC`
 - **代码基线**：`origin/main @ e23f5db941f0fa6e4de6dac6868b72073b4bc342`
-- **当前状态**：`preflight_ready_for_review`（发布准备已就绪，未合 main，未连接生产数据库，未执行生产写入）
+- **当前状态**：`preflight_scheme_revised_ready_for_review`（方案按 codex 审阅返工补齐，未合 main，未连接生产数据库，未执行生产写入）
 
 ---
 
-## 1. 来源与发布产物规范
+## 1. 来源与本地发布产物规范
 
 ### 1.1 源码基线与工作树状态
-- **基线 Commit SHA**：`e23f5db941f0fa6e4de6dac6868b72073b4bc342`
-- **源码工作树状态**：干净（`git status` 无未跟踪文件、无本地修改，完全同源）。
-- **已复用门禁证据**：`code_check.py --full` 全量门禁 13/13 PASS（耗时 292.66s，`REAL_EXIT_CODE=0`，TESTS 403 passed / 6 skipped），原始证据已落盘至 `scratch/code_check_full_combined.log`（SHA256: `d9164ef0fd1216724a3d628b1b60dede4906d4cc709af4a691a8646efa8254ad`）。
+- **基线 Commit SHA**：`e23f5db941f0fa6e4de6dac6868b72073b4bc342`（已核实主干包含统一汇总提交 `e23f5db`）。
+- **源码工作树状态**：纯净（`git status -s` 无任何未跟踪死文件或本地修改，Rust 源码与 `Cargo.lock` 相对 `e23f5db` 完全无差分）。
+- **门禁证据复用**：复用统一验收全量门禁证据 `code_check.py --full` 13/13 PASS（耗时 292.66s，`REAL_EXIT_CODE=0`，TESTS 403 passed / 6 skipped），原始日志记录于 `scratch/code_check_full_combined.log`（SHA256: `d9164ef0fd1216724a3d628b1b60dede4906d4cc709af4a691a8646efa8254ad`），本次不再重复运行全量门禁。
 
-### 1.2 本地构建发布物详情
+### 1.2 本地构建发布物与两级 SHA256 固化
 - **构建工具链**：
   - `rustc 1.99.0 (b940084d7 2026-09-28)`
   - `cargo 1.99.0 (5f94df478 2026-08-27)`
@@ -23,124 +23,309 @@
   ```bash
   cd quant-rs && cargo build --release --bin xnlh-real
   ```
-- **发布产物路径**：`quant-rs/target/release/xnlh-real`
-- **产物文件大小**：`7,881,848` 字节
-- **产物 SHA256**：
-  ```text
-  123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06
-  ```
-- **运行依赖（ldd 动态链接分析）**：
-  ```text
-  linux-vdso.so.1
-  libssl.so.3 => /lib/x86_64-linux-gnu/libssl.so.3
-  libcrypto.so.3 => /lib/x86_64-linux-gnu/libcrypto.so.3
-  libgcc_s.so.1 => /lib/x86_64-linux-gnu/libgcc_s.so.1
-  libm.so.6 => /lib/x86_64-linux-gnu/libm.so.6
-  libc.so.6 => /lib/x86_64-linux-gnu/libc.so.6
-  /lib64/ld-linux-x86-64.so.2
-  ```
-- **发布最小性保证**：仅发布二进制文件 `xnlh-real`；不顺带更新 `xnlh-ops`、Go 面板或任何 Python 脚本。严禁在本地启动连接真实账户的交易引擎。
+- **本地未压缩产物**：
+  - 文件路径：`quant-rs/target/release/xnlh-real`
+  - 产物大小：`7,881,848` 字节
+  - 产物 SHA256：
+    ```text
+    123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06
+    ```
+- **本地提前固化 gzip 压缩包**：
+  - 压缩命令：
+    ```bash
+    gzip -c quant-rs/target/release/xnlh-real > quant-rs/target/release/xnlh-real-123815cb.gz
+    ```
+  - 压缩包路径：`quant-rs/target/release/xnlh-real-123815cb.gz`
+  - 压缩包大小：`3,774,137` 字节
+  - 压缩包 SHA256：
+    ```text
+    b2c1d0b199103ec1b1ca6db6d2764f7b1191388b9c8e0c80a9915cfe418c4c05
+    ```
+  - 解压回环校验：`gzip -dc quant-rs/target/release/xnlh-real-123815cb.gz | sha256sum` 实测严格匹配 `123815cb...`。
+
+### 1.3 动态库与符号兼容性分析
+- **本地 ELF 符号版本依赖（`objdump -p` 提取）**：
+  - `libc.so.6`：GLIBC_2.2.5 ~ GLIBC_2.34（最高符号依赖版本为 `GLIBC_2.34`）
+  - `libm.so.6`：GLIBC_2.2.5, GLIBC_2.29
+  - `libssl.so.3` / `libcrypto.so.3`：`OPENSSL_3.0.0`
+  - `libgcc_s.so.1`：GCC_3.0, GCC_3.3, GCC_4.2.0
+- **目标服务器动态库环境（2026-10-17 04:03:45 UTC 只读核对）**：
+  - 操作系统：Linux 6.8.0-63-generic x86_64 (Ubuntu 24.04 LTS)
+  - 目标 GLIBC：`Ubuntu GLIBC 2.39-0ubuntu8.9`（版本 2.39 $\ge$ 2.34，完全兼容）
+  - 目标 OpenSSL：`OpenSSL 3.0.13 30 Jan 2024`（$\ge$ 3.0.0，完全兼容）
+- **结论**：远端现有动态链接库符号版本完全满足本地发布 ELF 要求，运行时无需额外安装依赖包。
+- **发布最小性限制**：仅发布二进制文件 `xnlh-real`；不顺带更新 `xnlh-ops`、Go 面板或任何 Python/Shell 脚本。本地严禁启动真实交易引擎。
 
 ---
 
 ## 2. 生产环境只读取证现状
 
-取证时刻：`2026-10-17 03:49:00 UTC`，通过 WSL 侧 `ssh xnlh-aliyun` 严格执行只读查询（无 sudo、无写入、未读取生产数据库与凭据）：
+取证时刻：`2026-10-17 04:03:45 UTC`，通过 WSL 侧 `ssh xnlh-aliyun` 执行严格只读查询（无 sudo、无写入、未读取生产数据库与凭据）：
 
-### 2.1 现役服务与进程状态
-- **服务状态**：`active (running)`（`systemctl is-active xnlh-real` 返回 `active`，退出码 0）
-- **现役 MainPID**：`2349429`
-- **启动时间**：`Tue 2026-10-13 17:23:46 UTC`（已平稳运行 3 天 10 小时）
-- **重启计数**：`NRestarts=0`
-- **内存占用**：`23.2M`（峰值 `24.5M`，上限 `512.0M`）
-- **CPU 累计**：`4min 14s`
-
-### 2.2 现役二进制与磁盘信息
-- **现役目标路径**：`/opt/xnlh/bin/xnlh-real`
-- **现役文件大小**：`7,878,648` 字节
-- **现役 SHA256**：
+### 2.1 现役服务与进程双重核对
+- **服务状态**：`active (running)`（退出码 0）
+- **现役 MainPID 前后复核**：取证开始前为 `2349429`，取证结束后为 `2349429`，**无漂移**。
+- **运行进程 `/proc/2349429/exe` SHA256**：
   ```text
   f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad
   ```
-- **磁盘空间**：`/dev/vda3` 总量 40G，已用 9.9G，可用 28G，使用率 27%（空间充裕）。
+- **磁盘文件 `/opt/xnlh/bin/xnlh-real` SHA256**：
+  ```text
+  f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad
+  ```
+- **Inode 指向对照**：
+  - `/opt/xnlh/bin/xnlh-real`：Inode `1309757`，属主 `root:root`，权限 `755`，大小 `7,878,648` 字节，时间 `Oct 13 17:23`。
+  - `/proc/2349429/exe`：指向 `/opt/xnlh/bin/xnlh-real`，指向完全同源。
+- **运行产物归属说明**：线上未发现独立部署 manifest 文本，精确源码 commit 保留为“未知/以 DECISIONS.md 历史记录为准”，不单靠磁盘 SHA 倒推完整源码。
+- **重启计数与运行时间**：启动时间 `Tue 2026-10-13 17:23:46 UTC`，连续运行 3 天 10 小时，`NRestarts=0`（注意：`NRestarts=0` 仅作为启动初期的计数收据，绝不等于服务全部健康保证）。
+- **内存占用**：`23.2M`（峰值 `24.5M`，Limit `512.0M`）。
+- **磁盘空间**：`/dev/vda3` 总量 40G，已用 9.9G，可用 28G，使用率 27%（空间充足）。
 
-### 2.3 近期日志节拍
-- **最新心跳（2026-10-17 03:49:01 UTC）**：
-  `[Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%`
-- **心跳周期**：约 30~33 秒输出一次，节拍均匀稳定；
-- **WS Feed**：`03:38:19 UTC` 触发过轻量重连后即刻重新订阅 `AllMids`，连接正常，双轨循环 ACTIVE。
+---
 
-### 2.4 证据边界与待授权项声明
+## 3. 前后基线指标清单与待授权 SQLite Backup 方案
+
 > [!IMPORTANT]
-> **证据边界说明**：运行日志仅代表对应时间点的心跳打印记录，**绝不能**据旧日志直接断言当前线上持仓或资金绝对安全。
-> 按照授权边界，完整的底层资金（`capital` / `equity`）、持仓明细、风控状态（`peak_equity` / `consecutive_losses`）及 Gate 状态持久化于生产数据库 `/opt/xnlh/data/trading_log.db`，本轮未读生产库。**真实基线列为“待用户明确授权后，通过 `.backup` 副本核查”**。
+> **证据边界说明**：心跳日志仅反映历史打印时点，绝不能据此断言线上当前绝对空仓或无风险。
+> 按照行为护栏，生产数据库默认只读，且严禁直连生产主库。底层真实资金、持仓与风控状态必须通过 `.backup` 副本核验。**本节所有数据库操作均列为“待用户明确授权后执行”，当前未获授权，绝对不执行。**
+
+### 3.1 核心易变基线核对清单
+
+| 序号 | 基线指标 | 待查询字段 / 概念 | 期望稳态值 / 检查要求 |
+|---|---|---|---|
+| 1 | `positions` | 活跃持仓标的与数量 | `amount == 0`（必须确认无活跃持仓；若有持仓暂停评估） |
+| 2 | `peak_equity` | 历史最高权益 | 数值与历史基线一致（如 `805.651642`），记录最新数值 |
+| 3 | `kill_switch` | 熔断状态及原因 | 必须为非触发稳态（`0` / `None`） |
+| 4 | `consecutive_losses`| 连续亏损次数 | 记录当前计数值（基线预期 `0`） |
+| 5 | `daily_loss_baseline`| 当日亏损基准 | 记录当日基准金额 |
+| 6 | `capital` / `equity` | 最新持久化资本与权益 | 记录最新数值及对应时间戳节拍 |
+| 7 | `gate_status` | 各交易 Gate 状态 | 记录当前各 Gate（如波动率门禁、价差门禁等）开闭状态 |
+| 8 | `protection_orders` | 活跃止损挂单及追踪键 | 确认是否存在活跃未平挂单或影子键 |
+
+### 3.2 待授权只读 SQLite Backup 操作方案（阶段一报批项）
+获得用户授权后，执行以下命令提取只读副本并进行本地只读核查：
+1. **创建专属临时目录**：
+   ```bash
+   ssh xnlh-aliyun "mkdir -p /tmp/xnlh-deploy-sl01-e23f5db"
+   ```
+2. **只读方式生成一致性备份**（源库使用只读模式 `mode=ro`，绝不锁定主库写操作）：
+   ```bash
+   ssh xnlh-aliyun "sqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' '.backup /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup'"
+   ```
+3. **两级核验并下载至本地**：
+   ```bash
+   ssh xnlh-aliyun "sha256sum /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup && gzip -c /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup > /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz && sha256sum /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz"
+   scp -O -C xnlh-aliyun:/tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz /mnt/d/XNLH/scratch/
+   ```
+4. **清理专属临时目录**（严格限定路径，绝不执行无参数的 `rm -rf /tmp/*`）：
+   ```bash
+   ssh xnlh-aliyun "rm -rf /tmp/xnlh-deploy-sl01-e23f5db"
+   ```
+5. **本地只读核查 SQL**：
+   在本地对下载的副本执行只读查询，核实上述 8 项基线。
+6. **漂移暂停准则**：若发现当前存在未平仓位（`positions` 表有非零持仓）、熔断处于触发态或参数发生漂移，立即暂停部署流程，向用户报告现场，重新评估，绝不强行推进。
 
 ---
 
-## 3. 标准部署操作规程（等待授权）
+## 4. 生产部署标准规程（阶段二，待用户明确授权“执行”）
 
-本节内容为标准操作方案，**当前阶段仅作方案审阅，未获用户明确回复“执行”前严禁运行任何写入命令**。
+**当前未获授权，严禁执行下列任何写入或重启命令。**
 
-### 3.1 传输与两级哈希校验
-1. 本地打包并计算 gzip 哈希：
+### 4.1 传输包与解压硬断言
+1. 本地传输已固化的 gzip 包到远端专用临时目录：
    ```bash
-   gzip -c /mnt/d/XNLH-wt/agy-T-DEP-20261017-SL01-preflight/quant-rs/target/release/xnlh-real > /tmp/xnlh-real-123815cb.gz
-   sha256sum /tmp/xnlh-real-123815cb.gz
+   ssh xnlh-aliyun "mkdir -p /tmp/xnlh-deploy-sl01-e23f5db"
+   scp -O -C quant-rs/target/release/xnlh-real-123815cb.gz xnlh-aliyun:/tmp/xnlh-deploy-sl01-e23f5db/
    ```
-2. 通过 scp 传输至生产机器临时目录：
+2. 远端两级哈希与字节数硬断言解压（非零退出保证）：
    ```bash
-   scp -O -C /tmp/xnlh-real-123815cb.gz xnlh-aliyun:/tmp/
-   ```
-3. 远端校验压缩包哈希、解压并比对二进制哈希：
-   ```bash
-   ssh xnlh-aliyun "sha256sum /tmp/xnlh-real-123815cb.gz && gzip -dc /tmp/xnlh-real-123815cb.gz > /tmp/xnlh-real.new-123815cb && chmod +x /tmp/xnlh-real.new-123815cb && sha256sum /tmp/xnlh-real.new-123815cb"
-   ```
-   **门禁条件**：远端解压后 SHA256 必须严格等于 `123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06`，字节数必须等于 `7,881,848`。不符立即终止。
+   ssh xnlh-aliyun 'bash -euo pipefail -c "
+   GZIP_EXP=\"b2c1d0b199103ec1b1ca6db6d2764f7b1191388b9c8e0c80a9915cfe418c4c05\"
+   NEW_EXP=\"123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06\"
+   GZIP_FILE=\"/tmp/xnlh-deploy-sl01-e23f5db/xnlh-real-123815cb.gz\"
+   EXT_FILE=\"/tmp/xnlh-deploy-sl01-e23f5db/xnlh-real\"
 
-### 3.2 备份与原子替换
-1. 备份现役二进制：
-   ```bash
-   ssh xnlh-aliyun "sudo cp -p /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-real.bak-f69dc785 && sha256sum /opt/xnlh/bin/xnlh-real.bak-f69dc785"
-   ```
-   **核查**：备份 SHA256 必须严格等于 `f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`。
-2. 原子替换二进制：
-   ```bash
-   ssh xnlh-aliyun "sudo mv /tmp/xnlh-real.new-123815cb /opt/xnlh/bin/xnlh-real && sudo chown root:root /opt/xnlh/bin/xnlh-real && sudo chmod 755 /opt/xnlh/bin/xnlh-real"
+   # 1. 校验 gzip 哈希与大小
+   GZIP_ACT=\$(sha256sum \"\${GZIP_FILE}\" | awk \"{print \\\$1}\")
+   [ \"\${GZIP_ACT}\" = \"\${GZIP_EXP}\" ] || { echo \"ERROR: Gzip SHA mismatch: \${GZIP_ACT}\" >&2; exit 1; }
+   [ \$(stat -c %s \"\${GZIP_FILE}\") -eq 3774137 ] || { echo \"ERROR: Gzip size mismatch\" >&2; exit 1; }
+
+   # 2. 解压并校验二进制哈希与大小
+   gzip -dc \"\${GZIP_FILE}\" > \"\${EXT_FILE}\"
+   NEW_ACT=\$(sha256sum \"\${EXT_FILE}\" | awk \"{print \\\$1}\")
+   [ \"\${NEW_ACT}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Extracted binary SHA mismatch: \${NEW_ACT}\" >&2; exit 1; }
+   [ \$(stat -c %s \"\${EXT_FILE}\") -eq 7881848 ] || { echo \"ERROR: Extracted binary size mismatch\" >&2; exit 1; }
+   echo \"Gzip & Extracted binary integrity verified successfully.\"
+   "'
    ```
 
-### 3.3 服务重启与验证
-1. 重启 systemd 服务：
-   ```bash
-   ssh xnlh-aliyun "sudo systemctl restart xnlh-real"
-   ```
-2. 双通道状态交叉验证（遵守 AGENTS.md §4.1 纪律）：
-   ```bash
-   ssh xnlh-aliyun "systemctl is-active xnlh-real && systemctl status xnlh-real --no-pager | head -n 12"
-   ssh xnlh-aliyun "ps -ef | grep xnlh-real | grep -v grep"
-   ```
-   **要求**：状态必须为 `active (running)`，MainPID 变更为新 PID，NRestarts 为 0。
-3. 检查启动日志块（首周期 Boot 行为）：
-   ```bash
-   ssh xnlh-aliyun "tail -n 35 /opt/xnlh/data/logs/trading.log"
-   ```
-   **要求**：确认新二进制启动，加锁正常，WS 连接建立，AllMids 订阅成功，无 panic、无 ERROR。
+### 4.2 同目录 Stage 与唯一备份重入保护
+由于 `/tmp` 与 `/opt` 可能位于不同文件系统或分区，且权限必须在替换生效前设置完备，必须在目标同目录 `/opt/xnlh/bin/` 创建 stage 文件：
+```bash
+ssh xnlh-aliyun 'bash -euo pipefail -c "
+NEW_EXP=\"123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06\"
+OLD_EXP=\"f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad\"
+EXT_FILE=\"/tmp/xnlh-deploy-sl01-e23f5db/xnlh-real\"
+STAGE_FILE=\"/opt/xnlh/bin/xnlh-real.stage-123815cb\"
+BAK_FILE=\"/opt/xnlh/bin/xnlh-real.bak-f69dc785\"
+
+# 1. 在同目录下创建 stage 文件，并在替换前设置好 root:root 与 755 权限
+sudo install -m 755 -o root -g root \"\${EXT_FILE}\" \"\${STAGE_FILE}\"
+STAGE_ACT=\$(sha256sum \"\${STAGE_FILE}\" | awk \"{print \\\$1}\")
+[ \"\${STAGE_ACT}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Stage SHA mismatch: \${STAGE_ACT}\" >&2; exit 1; }
+[ \$(stat -c %s \"\${STAGE_FILE}\") -eq 7881848 ] || { echo \"ERROR: Stage size mismatch\" >&2; exit 1; }
+
+# 2. 备份现役二进制（重入保护：已存在则仅核验，避免意外覆盖）
+if [ -f \"\${BAK_FILE}\" ]; then
+    EXIST_BAK_ACT=\$(sha256sum \"\${BAK_FILE}\" | awk \"{print \\\$1}\")
+    [ \"\${EXIST_BAK_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Existing backup SHA mismatch: \${EXIST_BAK_ACT}\" >&2; exit 1; }
+else
+    sudo cp -p /opt/xnlh/bin/xnlh-real \"\${BAK_FILE}\"
+    NEW_BAK_ACT=\$(sha256sum \"\${BAK_FILE}\" | awk \"{print \\\$1}\")
+    [ \"\${NEW_BAK_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Created backup SHA mismatch: \${NEW_BAK_ACT}\" >&2; exit 1; }
+fi
+echo \"Stage file ready and backup verified.\"
+"'
+```
+
+### 4.3 停服务确认与同目录 POSIX 原子替换
+```bash
+ssh xnlh-aliyun 'bash -euo pipefail -c "
+NEW_EXP=\"123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06\"
+STAGE_FILE=\"/opt/xnlh/bin/xnlh-real.stage-123815cb\"
+TARGET_FILE=\"/opt/xnlh/bin/xnlh-real\"
+
+# 1. 停止现役服务
+sudo systemctl stop xnlh-real
+
+# 2. 硬断言确认服务已停止、MainPID 归零
+IS_ACT=\$(systemctl is-active xnlh-real || true)
+PID_ACT=\$(systemctl show xnlh-real -p MainPID --value)
+[ \"\${IS_ACT}\" = \"inactive\" ] || { echo \"ERROR: Service still active: \${IS_ACT}\" >&2; exit 1; }
+[ \"\${PID_ACT}\" = \"0\" ] || { echo \"ERROR: MainPID not 0: \${PID_ACT}\" >&2; exit 1; }
+
+# 3. 同目录原子重命名替换 (mv -T 为 POSIX renameat 原子系统调用)
+sudo mv -T \"\${STAGE_FILE}\" \"\${TARGET_FILE}\"
+
+# 4. 替换后磁盘二进制核验
+REPLACED_ACT=\$(sha256sum \"\${TARGET_FILE}\" | awk \"{print \\\$1}\")
+[ \"\${REPLACED_ACT}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Replaced binary SHA mismatch\" >&2; exit 1; }
+
+# 5. 启动服务
+sudo systemctl start xnlh-real
+"'
+```
+
+### 4.4 启动后双通道交叉核验与日志检查
+```bash
+ssh xnlh-aliyun 'bash -euo pipefail -c "
+NEW_EXP=\"123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06\"
+
+# 1. 服务 active 状态确认
+systemctl is-active xnlh-real
+
+# 2. 获取新 MainPID 并确认非 0
+NEW_PID=\$(systemctl show xnlh-real -p MainPID --value)
+[ \"\${NEW_PID}\" != \"0\" ] || { echo \"ERROR: New MainPID is 0\" >&2; exit 1; }
+
+# 3. 双通道验证运行进程 /proc/PID/exe 与磁盘二进制 SHA
+PROC_SHA=\$(sha256sum \"/proc/\${NEW_PID}/exe\" | awk \"{print \\\$1}\")
+DISK_SHA=\$(sha256sum /opt/xnlh/bin/xnlh-real | awk \"{print \\\$1}\")
+[ \"\${PROC_SHA}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Running process SHA mismatch: \${PROC_SHA}\" >&2; exit 1; }
+[ \"\${DISK_SHA}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Disk binary SHA mismatch: \${DISK_SHA}\" >&2; exit 1; }
+
+echo \"Service successfully started with PID=\${NEW_PID}, dual SHA256 verified.\"
+"'
+```
+清理专用临时目录：
+```bash
+ssh xnlh-aliyun "rm -rf /tmp/xnlh-deploy-sl01-e23f5db"
+```
+检查启动日志：
+```bash
+ssh xnlh-aliyun "tail -n 40 /opt/xnlh/data/logs/trading.log"
+```
+**要求**：确认首周期 Boot 打印正常、独占锁获取成功、WebSocket 正常连接订阅、无 panic、无 ERROR。
 
 ---
 
-## 4. 回滚方案与停止条件
+## 5. 回滚方案与授权边界
 
-### 4.1 一键回滚命令
-若服务未能正常进入 `active`、启动后出现 panic、或首个周期内异常退出，立即执行回滚：
-```bash
-ssh xnlh-aliyun "sudo systemctl stop xnlh-real && sudo cp -p /opt/xnlh/bin/xnlh-real.bak-f69dc785 /opt/xnlh/bin/xnlh-real && sudo chmod 755 /opt/xnlh/bin/xnlh-real && sudo systemctl start xnlh-real"
-```
-**回滚验证**：
-```bash
-ssh xnlh-aliyun "sha256sum /opt/xnlh/bin/xnlh-real && systemctl is-active xnlh-real && systemctl status xnlh-real --no-pager | head -n 10"
-```
-确认回滚后二进制恢复为 `f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`，服务恢复 active。
+### 5.1 回滚授权边界
+> [!CAUTION]
+> **绝对禁止自动化回滚**：任何脚本在部署发生异常时，**严禁自行触发回滚操作**。
+> 异常发生时必须立即中断并退出非 0，保留现场日志与状态，向用户汇报；**仅在当次会话收到用户明确授权（如用户回复“执行回滚”）后方可执行**。
 
-### 4.2 停止条件与异常处置
-- **持仓与状态漂移**：部署前若通过 `.backup` 副本核查发现当前存在未平持仓或风控熔断处于非稳态，停止部署，向用户报告现场，重新评估，绝不强行重启；
-- **传输校验失败**：若远端解压后 SHA256 与本地编译产物不一致，立即删除 `/tmp/` 临时文件，停止部署；
-- **重启后 30 秒无响应**：若 `systemctl status` 读数异常或未能正常启动，立刻执行回滚命令并保留现场日志。
+### 5.2 触发回滚的判定条件清单（供报批参考）
+若出现以下任一情况，立即停止部署流程并向用户报备请求回滚授权：
+1. 重启后 30 秒内服务未能进入 `active (running)`，或 MainPID 始终为 0；
+2. 服务反复重启（NRestarts 递增）或发生 SIGSEGV/panic 崩溃；
+3. 新运行进程 `/proc/$PID/exe` SHA256 与 `123815cb...` 不符；
+4. 启动首周期内出现不可逆的内部状态异常且无法通过重连自愈。
+
+### 5.3 经哈希校验的原子回滚规程（需用户单独授权）
+获得回滚授权后，执行下列命令进行同目录原子恢复（**绝对禁止覆盖生产数据库**）：
+```bash
+ssh xnlh-aliyun 'bash -euo pipefail -c "
+OLD_EXP=\"f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad\"
+BAK_FILE=\"/opt/xnlh/bin/xnlh-real.bak-f69dc785\"
+ROLLBACK_STAGE=\"/opt/xnlh/bin/xnlh-real.rollback-stage\"
+TARGET_FILE=\"/opt/xnlh/bin/xnlh-real\"
+
+# 1. 停止异常服务并确认 MainPID 为 0
+sudo systemctl stop xnlh-real
+PID_ACT=\$(systemctl show xnlh-real -p MainPID --value)
+[ \"\${PID_ACT}\" = \"0\" ] || { echo \"ERROR: MainPID not 0 during rollback stop\" >&2; exit 1; }
+
+# 2. 严格核验备份文件 SHA 与大小
+BAK_ACT=\$(sha256sum \"\${BAK_FILE}\" | awk \"{print \\\$1}\")
+[ \"\${BAK_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Backup file corrupted: \${BAK_ACT}\" >&2; exit 1; }
+[ \$(stat -c %s \"\${BAK_FILE}\") -eq 7878648 ] || { echo \"ERROR: Backup size mismatch\" >&2; exit 1; }
+
+# 3. 同目录 Stage 准备
+sudo install -m 755 -o root -g root \"\${BAK_FILE}\" \"\${ROLLBACK_STAGE}\"
+STAGE_ACT=\$(sha256sum \"\${ROLLBACK_STAGE}\" | awk \"{print \\\$1}\")
+[ \"\${STAGE_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Rollback stage SHA mismatch\" >&2; exit 1; }
+
+# 4. 同目录原子恢复
+sudo mv -T \"\${ROLLBACK_STAGE}\" \"\${TARGET_FILE}\"
+
+# 5. 启动恢复后的旧服务
+sudo systemctl start xnlh-real
+RESTORED_PID=\$(systemctl show xnlh-real -p MainPID --value)
+[ \"\${RESTORED_PID}\" != \"0\" ] || { echo \"ERROR: Rollback MainPID is 0\" >&2; exit 1; }
+
+# 6. 验证恢复后运行与磁盘 SHA
+PROC_SHA=\$(sha256sum \"/proc/\${RESTORED_PID}/exe\" | awk \"{print \\\$1}\")
+DISK_SHA=\$(sha256sum \"\${TARGET_FILE}\" | awk \"{print \\\$1}\")
+[ \"\${PROC_SHA}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Rollback running SHA mismatch\" >&2; exit 1; }
+[ \"\${DISK_SHA}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Rollback disk SHA mismatch\" >&2; exit 1; }
+
+echo \"Rollback completed successfully, verified PID=\${RESTORED_PID} and old SHA.\"
+"'
+```
+
+---
+
+## 6. 服务异常停止与实盘观察准则
+
+1. **超时与启动失败现场保留**：若执行启动后 30 秒内未能正常运行，提取 `systemctl status xnlh-real -n 50 --no-pager` 与 `journalctl -u xnlh-real -n 50 --no-pager` 输出留存现场，绝不静默覆盖。
+2. **故障演练免责与观察准则**：
+   - 服务重启成功且心跳正常，**仅代表二进制替换完成与基础通信建立，绝不代表 STOP-01 实盘故障演练已验收**；
+   - **严禁线上人为试单、严禁人为强开 Gate、严禁人为向生产注入故障或切断网络**；
+   - 保持实盘运行在自然行情事件中，通过日后偶发的订单查询降级或真实行情波动持续观察本地兜底止损链。
+
+---
+
+## 7. 分阶段报批与授权请求清单
+
+为严格遵守行为护栏，避免一次性大颗粒度授权，本任务拆分为两个递进审批阶段：
+
+### 阶段一：生产数据库只读 Backup 与基线核实（当前请求）
+- **请求内容**：授权连接 `xnlh-aliyun`，在 `/tmp/xnlh-deploy-sl01-e23f5db/` 目录下通过 `mode=ro` 只读创建 `trading_log.db` 的 `.backup` 副本，下载至本地只读核实 8 项基线，核实后立即清理该专用临时目录。
+- **授权口令建议**：用户明确回复“**执行备份**”。
+
+### 阶段二：生产二进制原子替换与服务重启（后续请求）
+- **前提条件**：阶段一基线核验通过，确认无活跃持仓且状态平稳。
+- **请求内容**：授权上传已固化的 gzip 包、同目录 stage、原子 rename 替换、重启并校验双 SHA。
+- **授权口令建议**：用户明确回复“**执行部署**”。
