@@ -11,8 +11,8 @@ quant/scripts/verify_ops_parity.py — Ops 生产双端 (Python vs Rust) 100% �
      - 同源运行时对账由 --refresh-full 专项门禁覆盖 (双库复制 + EXCEPT)
   3. heartbeat:
      - 监控池解析与过期判定逻辑比对
-  4. reconcile:
-     - trades 逐笔对账及仓位核查无异常运行 (exit code 0)
+  4. reconcile (隔离 CLI 失败保护契约):
+     - 验证在隔离无凭据环境下命令必须 Fail-Closed 明确拒绝执行并退出非 0 (包含缺配置诊断)，绝不静默 exit 0 或虚假通过
 
 专项模式 (--refresh-full): P1-2 验收关键门固化 —
   复制 alpha_os.db 双副本, Rust/Python 并行跑真实增量拉新 (HL API),
@@ -168,27 +168,92 @@ def check_heartbeat_parity(rust_bin):
     return True
 
 
+SENSITIVE_OPS_KEYS = [
+    # 真实代理私钥与各私钥别名 (必须严禁泄露至子进程)
+    'HL_AGENT_PRIVATE_KEY',
+    'AGENT_PRIVATE_KEY',
+    'HL_PRIVATE_KEY',
+    'HL_SECRET_KEY',
+    'HYPERLIQUID_PRIVATE_KEY',
+    # 账户主地址与钱包别名
+    'HL_MASTER_ADDRESS',
+    'HL_ACCOUNT_ADDRESS',
+    'HL_WALLET_ADDRESS',
+    'WALLET_ADDRESS',
+    # 其它敏感/环境参数
+    'HL_VAULT_ADDRESS',
+]
+
+
+def evaluate_isolated_reconcile_outcome(code, stdout, stderr, env):
+    """纯逻辑断言: 验证隔离 CLI 失败保护契约 (Fail-Closed)。
+    返回 (ok: bool, msg: str)。
+    
+    必须满足:
+    1. 传入子进程的环境变量严禁包含任何私钥或账户地址 (隔离契约)
+    2. 命令退出码必须非 0 (严禁无配置时意外成功 exit 0)
+    3. 错误诊断输出必须明确包含 '未配置 HL_MASTER_ADDRESS' (拒绝无关失败)
+    4. 严禁打印正常执行通过标记或标题
+    """
+    for k in SENSITIVE_OPS_KEYS:
+        if k in env:
+            return False, f"Isolation breach: sensitive key {k} present in child environment"
+
+    if code == 0:
+        return False, "Rust reconcile unexpectedly succeeded without account configured (exit 0)"
+
+    err_output = f"{stdout}\n{stderr}"
+    if "未配置 HL_MASTER_ADDRESS" not in err_output:
+        return False, f"Rust reconcile failed with unexpected error (code {code}):\n{err_output}"
+
+    if "[PASS]" in stdout or "实盘状态对账与链上一致性核查" in stdout:
+        return False, f"Rust reconcile printed normal pass markers under missing account state:\n{stdout}"
+
+    return True, "valid"
+
+
 def check_reconcile_parity(rust_bin):
     """验证 xnlh-ops reconcile 的隔离 CLI 失败保护契约 (Fail-Closed):
-    在未配置交易凭据与主地址的环境下，命令必须明确拒绝执行并退出非 0，
-    严禁静默视为成功或输出虚假通过标记。
+    在未配置交易凭据与主地址的环境下，命令必须明确拒绝执行并退出非 0 (包含缺配置诊断)，
+    严禁静默视为成功 (exit 0) 或输出虚假通过标记。
     运行时持仓保护契约与各种异常分类已由单测 81 项深度覆盖。"""
     print("--- [3/4] Checking Reconcile (Isolated CLI Failure Guard Contract) ---")
     import tempfile
 
-    # 1. 隔离环境变量: 清理账户地址及私钥，设置占位 token 阻止 dotenv 读取
+    # 0. 契约反例与边界自检: 确保正常 exit 0、无关失败、私钥泄漏、虚假通过标记均被拒绝
+    dummy_clean = {'TELEGRAM_BOT_TOKEN': 'disabled_for_ops_parity_check'}
+    # 反例 1: 意外 exit 0 -> 必须拒绝
+    ok_ex0, _ = evaluate_isolated_reconcile_outcome(0, "ok", "", dummy_clean)
+    if ok_ex0:
+        print("  [FAIL] Contract regression: exit 0 was unexpectedly accepted")
+        return False
+    # 反例 2: 无关错误 (未包含缺账户诊断) -> 必须拒绝
+    ok_unrelated, _ = evaluate_isolated_reconcile_outcome(1, "", "database disk image is malformed", dummy_clean)
+    if ok_unrelated:
+        print("  [FAIL] Contract regression: unrelated error was unexpectedly accepted")
+        return False
+    # 反例 3: 虚假 PASS 标记 -> 必须拒绝
+    ok_fake_pass, _ = evaluate_isolated_reconcile_outcome(1, "[PASS] done", "未配置 HL_MASTER_ADDRESS", dummy_clean)
+    if ok_fake_pass:
+        print("  [FAIL] Contract regression: fake pass marker was unexpectedly accepted")
+        return False
+    # 反例 4: 环境变量包含敏感私钥 -> 必须拒绝
+    ok_leak, _ = evaluate_isolated_reconcile_outcome(1, "", "未配置 HL_MASTER_ADDRESS", {'HL_AGENT_PRIVATE_KEY': 'dummy'})
+    if ok_leak:
+        print("  [FAIL] Contract regression: leaked HL_AGENT_PRIVATE_KEY was unexpectedly accepted")
+        return False
+
+    # 1. 隔离环境变量: 从 os.environ 复制并彻底剔除全部私钥与账户别名
     clean_env = os.environ.copy()
-    for k in [
-        'HL_MASTER_ADDRESS',
-        'HL_ACCOUNT_ADDRESS',
-        'HL_WALLET_ADDRESS',
-        'WALLET_ADDRESS',
-        'HL_PRIVATE_KEY',
-        'HL_SECRET_KEY',
-        'HYPERLIQUID_PRIVATE_KEY',
-    ]:
+    for k in SENSITIVE_OPS_KEYS:
         clean_env.pop(k, None)
     clean_env['TELEGRAM_BOT_TOKEN'] = 'disabled_for_ops_parity_check'
+
+    # 定向断言: 确保 clean_env 绝对不包含任何敏感变量
+    for k in SENSITIVE_OPS_KEYS:
+        if k in clean_env:
+            print(f"  [FAIL] Isolation breach: {k} found in clean_env before execution")
+            return False
 
     # 2. 独立临时目录 (防止意外读取 cwd 下的 .env)，无 shell 直接调用
     with tempfile.TemporaryDirectory(prefix="ops_parity_rec_") as tmp_cwd:
@@ -213,18 +278,10 @@ def check_reconcile_parity(rust_bin):
             print(f"  [FAIL] Failed to execute Rust reconcile under isolated environment: {e}")
             return False
 
-    # 3. 严格断言: 必须非 0 退出，且错误诊断必须明确为缺账户配置
-    if code == 0:
-        print(f"  [FAIL] Rust reconcile unexpectedly succeeded without account configured (exit 0)")
-        return False
-
-    err_output = f"{stdout}\n{stderr}"
-    if "未配置 HL_MASTER_ADDRESS" not in err_output:
-        print(f"  [FAIL] Rust reconcile failed with unexpected error (code {code}):\n{err_output}")
-        return False
-
-    if "[PASS]" in stdout or "实盘状态对账与链上一致性核查" in stdout:
-        print(f"  [FAIL] Rust reconcile printed normal pass markers under missing account state:\n{stdout}")
+    # 3. 严格断言实际执行结果
+    ok, reason = evaluate_isolated_reconcile_outcome(code, stdout, stderr, clean_env)
+    if not ok:
+        print(f"  [FAIL] {reason}")
         return False
 
     print("  [PASS] Isolated CLI failure guard contract valid (missing account fails-closed)")

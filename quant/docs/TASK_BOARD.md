@@ -1,7 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-17（agy：完成 T-FIX-20261017-STOP02-RS 最终门禁收尾：业务代码锁定 fb17fc5，微调 verify_ops_parity.py 适配隔离 CLI 失败保护契约；构建 release xnlh-ops 并核查命中；subprocess 直捕全量门禁 code_check.py --full 13/13 PASS，proc_returncode: 0，原样日志与独立 JSON 落盘；分支 agy/T-FIX-20261017-STOP02-RS，提交交 codex 最终验收）
+> **最后刷新**: 2026-10-17（agy：完成 T-FIX-20261017-STOP02-RS 门禁收尾与隔离加固：业务代码保持 fb17fc5；verify_ops_parity.py 隔离环境补齐 HL_AGENT_PRIVATE_KEY 清理与反例拒绝性自检；核清旧收据 WSL2 墙钟步进计时差异；基于 monotonic 捕获新最终全量门禁 13/13 PASS，proc_returncode: 0，耗时 338.57s vs 日志 338.47s 吻合；更正报告 client.rs 源码引用；分支 agy/T-FIX-20261017-STOP02-RS，提交交 codex 最终验收）
 > **历史刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
 
 ---
@@ -94,7 +94,7 @@
 - [x] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`merged_main_e23f5db`（提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖三种边界情况；pyo3测试5/5 PASS。
 - [x] `T-DEP-20261017-SL01` **STOP-01 生产发布执行与前后基线验证**：`deployed_and_verified`（agy；基线main@e23f5db；2026-10-17 04:55:06 UTC）。用户于 04:48:30 UTC 明确授权“执行部署”：1) 停服前硬断言当前运行/磁盘旧 SHA（`f69dc785...`，PID 2349429）零漂移；2) 远端解压两级哈希核验、同目录 stage、备份旧版、停服 MainPID=0 验证、`mv -T` 原子替换、启动服务；3) 启动后交叉核验服务 active、新 MainPID 2548010、双通道运行/磁盘双 SHA（`123815cb...`）；4) 部署前后各取一次只读 SQLite backup，严格核对账面持仓（`__FLAT__`）、资金/权益（$785.76031）、连亏（0）、熔断（0）、Gate（ON），确认无异常漂移；首周期日志正常，专属临时目录已彻底清理。详见 [DEC-20261017-01](DECISIONS.md#dec-20261017-01-生产发布-e23f5db-核心引擎-xnlh-real-stop-01-部署与前后基线验证登记-执行人-agy)。
 - [x] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_8c1aaca`（用户已明确批准“合”，已快进合入 main@8c1aaca；2026-10-17）。落实工单 A 反向核查与全量门禁收据（13/13 PASS，proc_returncode: 0）。
-- [ ] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_final_acceptance`（agy；基于 origin/main@8c1aaca；分支 `agy/T-FIX-20261017-STOP02-RS`；2026-10-17）。落实工单 B 返工（24d2776）与门禁收尾（8de716a）：1) 业务代码锁定 fb17fc5，81/81 单测 PASS，clippy 零警告，fmt clean；2) 校准报告恢复测试声明（查询外手动复位）；3) 适配 verify_ops_parity.py 隔离 CLI 失败保护契约（缺账户配置明确退出非 0）；4) 全新构建 release 产物（SHA 5974d055...），subprocess 直捕全量门禁 code_check.py --full 实测 13/13 PASS（耗时 308.50s，proc_returncode: 0），TESTS 404 passed / 5 skipped；原样日志（fd61c81c...）与独立 JSON 已留底。详见 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md)。提交推送交 codex 最终验收；不合 main，未连接生产，未部署。
+- [ ] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_final_acceptance`（agy；基于 origin/main@8c1aaca；分支 `agy/T-FIX-20261017-STOP02-RS`；2026-10-17）。落实工单 B 最终验收门禁复核（5af4690）：1) 业务代码锁定 fb17fc5，81/81 单测 PASS，clippy 零警告，fmt clean；2) 隔离环境补齐 `HL_AGENT_PRIVATE_KEY` 彻底清理并加入反例自检，探针验证子进程零泄漏；3) 顶层 docstring 同步失败保护新契约；4) 核清并说明旧收据 WSL2 墙钟步进计时差异（旧证据完整保留）；5) monotonic 严格包围最终全量门禁实测 13/13 PASS（耗时 338.57s，proc_returncode: 0，日志 338.47s，TESTS 404 passed / 5 skipped），新原样日志（ac81ce00...）与全元数据 JSON 落盘，包装器源码已入报告；6) 更正报告 client.rs 源码引用与 NaN 穿透真实分析。详见 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md)。提交推送交 codex 最终验收；不合 main，未连接生产，未部署。
 - [ ] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失**：`logged_for_codex_work_order`（agy 取证；2026-10-17）。静态代码取证确认 `quant-rs/crates/hl-client/src/client.rs:735` 存在 `pos.szi.parse().unwrap_or(0.0)`，解析失败在小额过滤（`< 1e-8`）中被跳过且未置 `any_failed`，NaN 亦逃逸为空仓。本单在运维层通过严格 Fail-Closed 防御，但源端缺口保留，已在 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md) 记录取证与改造建议，不越权改动共享客户端，待 codex 另出工单按核心风控路径审批。
 
 
