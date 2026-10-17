@@ -1,7 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-17（agy：完成 T-FIX-20261017-STOP02-GO Go 对账入口最小修复与定向取证，交 codex 预审；Rust 子项 B 暂不动，未合 main，未部署）
+> **最后刷新**: 2026-10-17（agy：完成 T-FIX-20261017-STOP02-GO 本地全量门禁 13/13 PASS 收尾，已交付原始日志与退出码；分支 agy/T-FIX-20261017-STOP02-GO，交 codex 最终验收；Rust 子项 B 暂不动，未合 main，未部署）
 > **历史刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
 
 ---
@@ -93,7 +93,7 @@
 - [x] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`merged_main_e23f5db`（提交07e43e1；2026-10-16）。增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，全量门禁 TESTS 403 passed / 6 skipped。
 - [x] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`merged_main_e23f5db`（提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖三种边界情况；pyo3测试5/5 PASS。
 - [x] `T-DEP-20261017-SL01` **STOP-01 生产发布执行与前后基线验证**：`deployed_and_verified`（agy；基线main@e23f5db；2026-10-17 04:55:06 UTC）。用户于 04:48:30 UTC 明确授权“执行部署”：1) 停服前硬断言当前运行/磁盘旧 SHA（`f69dc785...`，PID 2349429）零漂移；2) 远端解压两级哈希核验、同目录 stage、备份旧版、停服 MainPID=0 验证、`mv -T` 原子替换、启动服务；3) 启动后交叉核验服务 active、新 MainPID 2548010、双通道运行/磁盘双 SHA（`123815cb...`）；4) 部署前后各取一次只读 SQLite backup，严格核对账面持仓（`__FLAT__`）、资金/权益（$785.76031）、连亏（0）、熔断（0）、Gate（ON），确认无异常漂移；首周期日志正常，专属临时目录已彻底清理。详见 [DEC-20261017-01](DECISIONS.md#dec-20261017-01-生产发布-e23f5db-核心引擎-xnlh-real-stop-01-部署与前后基线验证登记-执行人-agy)。
-- [ ] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_review`（agy；基于 origin/main@ac40d8d；分支 `agy/T-FIX-20261017-STOP02-GO`；2026-10-17）。落实工单 A（52d25f5）并完成两轮复核（b699ce7 / bc32b93）：1) R1 正向验证触发指示符，HTTP side 严格解析不默认 SELL；针对 szi 缺失/解析失败/NaN/Inf 严格阻断报错，防止无法解析数量时变成假空仓；2) R2 严格区分保护证据与引擎归属，双方 CLOID 均有效吻合才 MATCH，缺归属报 MISSING_LOCAL 且严禁宣称受本地跟踪；3) R3 分离非零持仓（1e-8）、数量覆盖（1e-8）与对账比对容差（0.0001）；4) R4 对齐 Rust 相对 0.1% 价格容差，避免圆整误报，覆盖跨尺度标的；5) R5 引入 mutex 消除 DiagnosticWriter 并发竞争；6) 校正 HTTP 测试 DEX 作用域，增加合法 side 正向对照与非法持仓 CLI exit 2 回归；7) 定向回归、-race 竞态（三包全量 pass）、gofmt/govet 全绿。详见 [STOP02_GO_20261017.md](../../archive/docs/STOP02_GO_20261017.md)。交 codex 复核；Rust 子项 B 暂不动，未合 main，未部署生产。
+- [ ] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_codex_final_acceptance`（agy；基于 origin/main@ac40d8d；分支 `agy/T-FIX-20261017-STOP02-GO`；2026-10-17）。落实工单 A（52d25f5）并完成两轮预审（3c9d452 预审通过），在 WSL 独立 worktree 跑通本地全量门禁 `code_check.py --full` 达到 13/13 PASS（耗时 208.85s，REAL_EXIT_CODE=0，原始日志 `scratch/code_check_full_stop02_go.log`），TESTS 399 passed / 10 skipped，无任何测试失败。详见 [STOP02_GO_20261017.md](../../archive/docs/STOP02_GO_20261017.md)。交 codex 最终验收；Rust 子项 B 暂不动，未合 main，未部署生产。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
