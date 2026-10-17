@@ -23,6 +23,9 @@ const (
 // KnownDEXs 已知活跃的 Builder DEX 列表
 var KnownDEXs = []string{"", "xyz", "flx", "vntl", "hyna", "km", "abcd", "cash", "para", "mkts", "io"}
 
+// DiagnosticWriter 用于输出只读客户端的诊断/告警日志 (默认 stderr，防止污染 stdout JSON)
+var DiagnosticWriter io.Writer = os.Stderr
+
 // Client 封装只读 Hyperliquid API 请求 (零私钥)
 type Client struct {
 	httpClient *http.Client
@@ -88,6 +91,17 @@ func NewClientWithProxy(proxyStr string) *Client {
 	}
 }
 
+// NewClientWithBaseURL 创建指定 httpClient 与 baseURL 的客户端 (用于离线/集成单测与 httptest)
+func NewClientWithBaseURL(httpClient *http.Client, baseURL string) *Client {
+	if httpClient == nil {
+		httpClient = &http.Client{Timeout: 6 * time.Second}
+	}
+	return &Client{
+		httpClient: httpClient,
+		baseURL:    baseURL,
+	}
+}
+
 // OnchainPosition 表示链上实际持仓
 type OnchainPosition struct {
 	Symbol        string  `json:"symbol"`
@@ -131,20 +145,28 @@ type UserFill struct {
 
 // AccountSummary 表示账户概览
 type AccountSummary struct {
-	AccountValue    float64           `json:"account_value"`
-	TotalMarginUsed float64           `json:"total_margin_used"`
-	Withdrawable    float64           `json:"withdrawable"`
-	BalanceSource   string            `json:"balance_source"`
-	Positions       []OnchainPosition `json:"positions"`
-	OpenOrders      []TriggerOrder    `json:"open_orders"`
-	LatencyMs       int64             `json:"latency_ms"`
-	QueryTime       time.Time         `json:"query_time"`
+	AccountValue       float64           `json:"account_value"`
+	TotalMarginUsed    float64           `json:"total_margin_used"`
+	Withdrawable       float64           `json:"withdrawable"`
+	BalanceSource      string            `json:"balance_source"`
+	Positions          []OnchainPosition `json:"positions"`
+	OpenOrders         []TriggerOrder    `json:"open_orders"`
+	LatencyMs          int64             `json:"latency_ms"`
+	QueryTime          time.Time         `json:"query_time"`
+	FailedPositionDEXs []string          `json:"failed_position_dexs,omitempty"`
+	FailedOrderDEXs    []string          `json:"failed_order_dexs,omitempty"`
+	IsComplete         bool              `json:"is_complete"`
 }
 
 // FetchAllPositions 并发扫描全 11 个 DEX，获取所有链上活跃持仓
 func (c *Client) FetchAllPositions(ctx context.Context, userAddress string) ([]OnchainPosition, error) {
+	pos, _, err := c.fetchAllPositions(ctx, userAddress)
+	return pos, err
+}
+
+func (c *Client) fetchAllPositions(ctx context.Context, userAddress string) ([]OnchainPosition, []string, error) {
 	if userAddress == "" {
-		return nil, fmt.Errorf("userAddress 不能为空")
+		return nil, nil, fmt.Errorf("userAddress 不能为空")
 	}
 
 	type result struct {
@@ -178,12 +200,12 @@ func (c *Client) FetchAllPositions(ctx context.Context, userAddress string) ([]O
 		allPos = append(allPos, r.positions...)
 	}
 	if len(failedDEXs) == len(KnownDEXs) {
-		return nil, fmt.Errorf("所有 DEX 扫描均失败: %s", strings.Join(failedDEXs, ", "))
+		return nil, failedDEXs, fmt.Errorf("所有 DEX 扫描均失败: %s", strings.Join(failedDEXs, ", "))
 	}
 	if len(failedDEXs) > 0 {
-		fmt.Printf("  [WARN] 部分 DEX 持仓扫描失败 (可能遗漏仓位): %s\n", strings.Join(failedDEXs, ", "))
+		fmt.Fprintf(DiagnosticWriter, "  [WARN] 部分 DEX 持仓扫描失败 (可能遗漏仓位): %s\n", strings.Join(failedDEXs, ", "))
 	}
-	return allPos, nil
+	return allPos, failedDEXs, nil
 }
 
 func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex string) ([]OnchainPosition, error) {
@@ -251,8 +273,13 @@ func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex stri
 
 // FetchAllOpenTriggerOrders 并发扫描全 DEX 的未成交触发止损单
 func (c *Client) FetchAllOpenTriggerOrders(ctx context.Context, userAddress string) ([]TriggerOrder, error) {
+	ords, _, err := c.fetchAllOpenTriggerOrders(ctx, userAddress)
+	return ords, err
+}
+
+func (c *Client) fetchAllOpenTriggerOrders(ctx context.Context, userAddress string) ([]TriggerOrder, []string, error) {
 	if userAddress == "" {
-		return nil, fmt.Errorf("userAddress 不能为空")
+		return nil, nil, fmt.Errorf("userAddress 不能为空")
 	}
 
 	type result struct {
@@ -286,12 +313,12 @@ func (c *Client) FetchAllOpenTriggerOrders(ctx context.Context, userAddress stri
 		allOrders = append(allOrders, r.orders...)
 	}
 	if len(failedOrderDEXs) == len(KnownDEXs) {
-		return nil, fmt.Errorf("所有 DEX 止损单扫描均失败: %s", strings.Join(failedOrderDEXs, ", "))
+		return nil, failedOrderDEXs, fmt.Errorf("所有 DEX 止损单扫描均失败: %s", strings.Join(failedOrderDEXs, ", "))
 	}
 	if len(failedOrderDEXs) > 0 {
-		fmt.Printf("  [WARN] 部分 DEX 止损单扫描失败: %s\n", strings.Join(failedOrderDEXs, ", "))
+		fmt.Fprintf(DiagnosticWriter, "  [WARN] 部分 DEX 止损单扫描失败: %s\n", strings.Join(failedOrderDEXs, ", "))
 	}
-	return allOrders, nil
+	return allOrders, failedOrderDEXs, nil
 }
 
 func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string) ([]TriggerOrder, error) {
@@ -368,25 +395,27 @@ func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*
 	start := time.Now()
 
 	type posRes struct {
-		pos []OnchainPosition
-		err error
+		pos        []OnchainPosition
+		failedDEXs []string
+		err        error
 	}
 	type ordRes struct {
-		ords []TriggerOrder
-		err  error
+		ords       []TriggerOrder
+		failedDEXs []string
+		err        error
 	}
 
 	posCh := make(chan posRes, 1)
 	ordCh := make(chan ordRes, 1)
 
 	go func() {
-		p, err := c.FetchAllPositions(ctx, userAddress)
-		posCh <- posRes{pos: p, err: err}
+		p, failed, err := c.fetchAllPositions(ctx, userAddress)
+		posCh <- posRes{pos: p, failedDEXs: failed, err: err}
 	}()
 
 	go func() {
-		o, err := c.FetchAllOpenTriggerOrders(ctx, userAddress)
-		ordCh <- ordRes{ords: o, err: err}
+		o, failed, err := c.fetchAllOpenTriggerOrders(ctx, userAddress)
+		ordCh <- ordRes{ords: o, failedDEXs: failed, err: err}
 	}()
 
 	// 主 DEX clearinghouseState 获取权益数字
@@ -461,14 +490,17 @@ func (c *Client) FetchAccountSummary(ctx context.Context, userAddress string) (*
 	}
 
 	return &AccountSummary{
-		AccountValue:    accVal,
-		TotalMarginUsed: marginUsed,
-		Withdrawable:    withdr,
-		BalanceSource:   source,
-		Positions:       pr.pos,
-		OpenOrders:      or.ords,
-		LatencyMs:       time.Since(start).Milliseconds(),
-		QueryTime:       time.Now().UTC(),
+		AccountValue:       accVal,
+		TotalMarginUsed:    marginUsed,
+		Withdrawable:       withdr,
+		BalanceSource:      source,
+		Positions:          pr.pos,
+		OpenOrders:         or.ords,
+		LatencyMs:          time.Since(start).Milliseconds(),
+		QueryTime:          time.Now().UTC(),
+		FailedPositionDEXs: pr.failedDEXs,
+		FailedOrderDEXs:    or.failedDEXs,
+		IsComplete:         len(pr.failedDEXs) == 0 && len(or.failedDEXs) == 0,
 	}, nil
 }
 
@@ -645,4 +677,3 @@ func (c *Client) GetL2Book(ctx context.Context, coin string) (*L2Book, error) {
 
 	return book, nil
 }
-

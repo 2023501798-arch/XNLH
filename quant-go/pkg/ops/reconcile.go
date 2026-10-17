@@ -43,38 +43,65 @@ type ReconcileReport struct {
 	Items      []ReconcileItem `json:"items"`
 }
 
-type accountSummaryReader interface {
+// HasMissingProtection 检查是否存在持仓保护缺失或挂单异常 (ORDER 类别状态为 MISSING_REMOTE 或 DIFF)
+func (r *ReconcileReport) HasMissingProtection() bool {
+	for _, it := range r.Items {
+		if it.Category == "ORDER" && (it.Status == StatusMissingRemote || it.Status == StatusDiff) {
+			return true
+		}
+	}
+	return false
+}
+
+// AccountSummaryReader 统一账户概览只读接口
+type AccountSummaryReader interface {
 	FetchAccountSummary(context.Context, string) (*hyperliquid.AccountSummary, error)
 }
 
 // RunReconcile 运行纯只读对账审计器 (第十二轮: 绝对不发起任何交易或修复)
-func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) error {
+func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) (*ReconcileReport, error) {
+	return RunReconcileWithReader(ctx, cfg, p, hyperliquid.NewClient())
+}
+
+// RunReconcileWithReader 使用指定 reader 运行纯只读对账审计器 (用于生产或离线离网单测)
+func RunReconcileWithReader(ctx context.Context, cfg *config.Config, p *output.Printer, reader AccountSummaryReader) (*ReconcileReport, error) {
 	if cfg.AccountAddress == "" {
-		return fmt.Errorf("未配置账户地址，无法比对链上事实")
+		return nil, fmt.Errorf("未配置账户地址，无法比对链上事实")
 	}
-	return runReconcile(ctx, cfg, p, hyperliquid.NewClient())
+	return runReconcile(ctx, cfg, p, reader)
 }
 
 // Tests supply account facts here; the production entry keeps the normal read-only client.
-func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, reader accountSummaryReader) error {
+func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, reader AccountSummaryReader) (*ReconcileReport, error) {
 	start := time.Now()
 	var items []ReconcileItem
 
 	// 1. 抓取链上事实 (零私钥只读)
 	onchain, errOnchain := reader.FetchAccountSummary(ctx, cfg.AccountAddress)
 	if errOnchain != nil {
-		return fmt.Errorf("拉取链上账户事实失败: %w", errOnchain)
+		return nil, fmt.Errorf("拉取链上账户事实失败: %w", errOnchain)
+	}
+	if len(onchain.FailedPositionDEXs) > 0 || len(onchain.FailedOrderDEXs) > 0 {
+		return nil, fmt.Errorf("拉取链上账户事实不完整: 部分 DEX 扫描失败 (持仓失败 DEX: [%s], 订单失败 DEX: [%s])",
+			strings.Join(onchain.FailedPositionDEXs, ", "),
+			strings.Join(onchain.FailedOrderDEXs, ", "))
 	}
 
 	// 2. 读取本地数据库快照
 	localDB, errDB := db.OpenReadOnly(cfg.TradingDBPath)
 	if errDB != nil {
-		return fmt.Errorf("打开本地数据库失败 (%s): %w", cfg.TradingDBPath, errDB)
+		return nil, fmt.Errorf("打开本地数据库失败 (%s): %w", cfg.TradingDBPath, errDB)
 	}
 	defer localDB.Close()
 
-	localEq, _ := localDB.GetLatestEquity()
-	localPositions, _ := localDB.GetLatestPositions()
+	localEq, errEq := localDB.GetLatestEquity()
+	if errEq != nil {
+		return nil, fmt.Errorf("读取本地权益失败: %w", errEq)
+	}
+	localPositions, errPos := localDB.GetLatestPositions()
+	if errPos != nil {
+		return nil, fmt.Errorf("读取本地持仓失败: %w", errPos)
+	}
 
 	// 3. 比对权益 (Equity)
 	if localEq != nil {
@@ -181,10 +208,15 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 		}
 	}
 
-	// 5. 比对保护挂单 (Orders, 支持别名候选与 NormalizeCloid 归一)
-	for _, o := range onchain.OpenOrders {
-		normSym := hyperliquid.NormalizeSymbol(o.Symbol)
-		cands := []string{normSym, o.Symbol, "XYZ-" + normSym}
+	// 5. 反向持仓核对保护单 (从链上可信非零持仓反向核查交易所是否存在有效 SL)
+	matchedOrderOIDs := make(map[uint64]bool)
+
+	for _, p := range onchain.Positions {
+		if math.Abs(p.Size) < 0.0001 {
+			continue
+		}
+		normSym := hyperliquid.NormalizeSymbol(p.Symbol)
+		cands := []string{normSym, p.Symbol, "XYZ-" + normSym}
 		var dbCloid string
 		var dbSlPx float64
 		var hasSlPx bool
@@ -198,23 +230,116 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 			}
 		}
 
-		status := StatusMatch
-		cause := "止损单已在交易所排队并受本地跟踪"
-		delta := "-"
+		// 在 onchain.OpenOrders 中寻找匹配当前持仓的有效止损单
+		var bestOrd *hyperliquid.TriggerOrder
+		for idx := range onchain.OpenOrders {
+			candOrd := &onchain.OpenOrders[idx]
+			if matchedOrderOIDs[candOrd.OID] {
+				continue
+			}
+			ok, _ := isQualifyingStopLoss(p, *candOrd)
+			if !ok {
+				continue
+			}
+			// 优先匹配本地记录的 CLOID
+			if dbCloid != "" && candOrd.Cloid != "" &&
+				hyperliquid.NormalizeCloid(candOrd.Cloid) == hyperliquid.NormalizeCloid(dbCloid) {
+				bestOrd = candOrd
+				break
+			}
+			// 其次若价格相符且未选定，暂存候选
+			if bestOrd == nil {
+				bestOrd = candOrd
+			}
+		}
+
+		if bestOrd != nil {
+			matchedOrderOIDs[bestOrd.OID] = true
+			status := StatusMatch
+			cause := "止损单已在交易所排队并受本地跟踪"
+			delta := "-"
+			localVal := "(无挂单记录)"
+
+			if dbCloid != "" || hasSlPx {
+				localVal = fmt.Sprintf("trigger=%.4f", dbSlPx)
+				if hasSlPx {
+					delta = fmt.Sprintf("%.4f", math.Abs(bestOrd.TriggerPx-dbSlPx))
+				}
+				if bestOrd.Cloid != "" && dbCloid != "" &&
+					hyperliquid.NormalizeCloid(bestOrd.Cloid) != hyperliquid.NormalizeCloid(dbCloid) {
+					status = StatusDiff
+					cause = "CLOID 不匹配 (可能发生过止损单重新挂置更新)"
+				} else if hasSlPx && math.Abs(bestOrd.TriggerPx-dbSlPx) > 0.0001 {
+					status = StatusDiff
+					cause = "止损触发价与本地记录不一致"
+				}
+			} else {
+				status = StatusMissingLocal
+				cause = "链上存在有效保护单，但本地 shadow_state 未记录该 CLOID (存在保护证据但归属未核实)"
+			}
+
+			items = append(items, ReconcileItem{
+				Category:    "ORDER",
+				Symbol:      normSym,
+				Status:      status,
+				RemoteVal:   fmt.Sprintf("trigger=%.4f (OID=%d)", bestOrd.TriggerPx, bestOrd.OID),
+				LocalVal:    localVal,
+				Delta:       delta,
+				LikelyCause: cause,
+			})
+		} else {
+			status := StatusMissingRemote
+			remoteVal := "(缺失有效止损)"
+			cause := "链上持有非零仓位但未检出有效止损单保护"
+			localVal := "(无挂单记录)"
+			if dbCloid != "" || hasSlPx {
+				localVal = fmt.Sprintf("trigger=%.4f", dbSlPx)
+				cause = "本地记录了止损参数，但链上未检出有效止损单保护"
+			}
+
+			items = append(items, ReconcileItem{
+				Category:    "ORDER",
+				Symbol:      normSym,
+				Status:      status,
+				RemoteVal:   remoteVal,
+				LocalVal:    localVal,
+				Delta:       "-",
+				LikelyCause: cause,
+			})
+		}
+	}
+
+	// 6. 核验剩余交易所挂单 (孤儿挂单、多余挂单或未通过保护判据的挂单)
+	for _, o := range onchain.OpenOrders {
+		if matchedOrderOIDs[o.OID] {
+			continue
+		}
+		normSym := hyperliquid.NormalizeSymbol(o.Symbol)
+		var dbCloid string
+		var dbSlPx float64
+		var hasSlPx bool
+		cands := []string{normSym, o.Symbol, "XYZ-" + normSym}
+		for _, cand := range cands {
+			if dbCloid == "" {
+				dbCloid, _ = localDB.GetShadowStateKey("sl_cloid_" + cand)
+			}
+			if !hasSlPx {
+				dbSlPx, hasSlPx = localDB.GetShadowFloat("sl_px_" + cand)
+			}
+		}
+
+		status := StatusMissingLocal
+		cause := "链上存在挂单，但本地 shadow_state 未记录该 CLOID"
 		localVal := "(无挂单记录)"
+		delta := "-"
 
 		if dbCloid != "" || hasSlPx {
 			localVal = fmt.Sprintf("trigger=%.4f", dbSlPx)
 			if hasSlPx {
 				delta = fmt.Sprintf("%.4f", math.Abs(o.TriggerPx-dbSlPx))
 			}
-			if o.Cloid != "" && dbCloid != "" && hyperliquid.NormalizeCloid(o.Cloid) != hyperliquid.NormalizeCloid(dbCloid) {
-				status = StatusDiff
-				cause = "CLOID 不匹配 (可能发生过止损单重新挂置更新)"
-			}
-		} else {
-			status = StatusMissingLocal
-			cause = "链上存在挂单，但本地 shadow_state 未记录该 CLOID"
+			status = StatusDiff
+			cause = "链上存在未有效保护持仓的挂单 (可能为孤儿挂单或参数不符)"
 		}
 
 		items = append(items, ReconcileItem{
@@ -230,7 +355,7 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 
 	duration := time.Since(start).Milliseconds()
 
-	// 6. 判定总体对账吻合度
+	// 7. 判定总体对账吻合度
 	isMatched := true
 	for _, it := range items {
 		if it.Status != StatusMatch {
@@ -247,11 +372,68 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 	}
 
 	if p.Format() == output.FormatJSON {
-		return p.PrintJSON(report)
+		if err := p.PrintJSON(report); err != nil {
+			return nil, err
+		}
+		return &report, nil
 	}
 
 	printReconcileReport(report, p)
-	return nil
+	return &report, nil
+}
+
+// isQualifyingStopLoss 判断 trigger order 是否构成对持仓 pos 的有效止损保护
+func isQualifyingStopLoss(pos hyperliquid.OnchainPosition, o hyperliquid.TriggerOrder) (bool, string) {
+	// 1. 数值有效性: 触发价与挂单量必须正且有限
+	if math.IsNaN(o.TriggerPx) || math.IsInf(o.TriggerPx, 0) || o.TriggerPx <= 0 {
+		return false, "触发价无效或小于等于零"
+	}
+	if math.IsNaN(o.Size) || math.IsInf(o.Size, 0) || o.Size <= 0 {
+		return false, "挂单数量无效或小于等于零"
+	}
+	if math.IsNaN(pos.Size) || math.IsInf(pos.Size, 0) || math.Abs(pos.Size) < 0.0001 {
+		return false, "持仓量为零或无效"
+	}
+
+	// 2. Reduce-Only 属性
+	if !o.IsReduceOnly {
+		return false, "非 reduce-only 挂单"
+	}
+
+	// 3. 市场边界 (DEX 与标的隔离)
+	if !strings.EqualFold(strings.TrimSpace(pos.DEX), strings.TrimSpace(o.DEX)) {
+		return false, "DEX 市场不一致"
+	}
+	if hyperliquid.NormalizeSymbol(pos.Symbol) != hyperliquid.NormalizeSymbol(o.Symbol) {
+		return false, "标的不一致"
+	}
+
+	// 4. 方向与触发条件判断 (严禁将止盈单充当止损)
+	cond := strings.ToLower(strings.TrimSpace(o.TriggerCondition))
+	if pos.Size > 0 { // 多头持仓: 必须卖出平仓，且在价格跌落时触发 (<=, <, below)
+		if !strings.EqualFold(o.Side, "SELL") && !strings.EqualFold(o.Side, "S") {
+			return false, "多头持仓需卖出平仓单"
+		}
+		if strings.Contains(cond, ">") || strings.Contains(cond, "above") ||
+			strings.Contains(cond, "take profit") || strings.Contains(cond, "tp") {
+			return false, "触发条件为向上触发或止盈单，非有效止损"
+		}
+	} else { // 空头持仓: 必须买入平仓，且在价格上涨时触发 (>=, >, above)
+		if !strings.EqualFold(o.Side, "BUY") && !strings.EqualFold(o.Side, "B") {
+			return false, "空头持仓需买入平仓单"
+		}
+		if strings.Contains(cond, "<") || strings.Contains(cond, "below") ||
+			strings.Contains(cond, "take profit") || strings.Contains(cond, "tp") {
+			return false, "触发条件为向下触发或止盈单，非有效止损"
+		}
+	}
+
+	// 5. 充分覆盖语义: 允许减仓后挂单数量偏大，但数量不足判缺陷 (沿用 0.0001 容差)
+	if o.Size < math.Abs(pos.Size)-0.0001 {
+		return false, "挂单数量不足以覆盖持仓"
+	}
+
+	return true, ""
 }
 
 func printReconcileReport(r ReconcileReport, p *output.Printer) {

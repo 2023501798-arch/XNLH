@@ -755,13 +755,26 @@ func runDoctorCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	return 0
 }
 
+var reconcileReader ops.AccountSummaryReader
+
 func runReconcileCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
 	defer cancel()
 
-	if err := ops.RunReconcile(ctx, cfg, p); err != nil {
+	var report *ops.ReconcileReport
+	var err error
+	if reconcileReader != nil {
+		report, err = ops.RunReconcileWithReader(ctx, cfg, p, reconcileReader)
+	} else {
+		report, err = ops.RunReconcile(ctx, cfg, p)
+	}
+
+	if err != nil {
 		p.PrintError("对账异常: %v", err)
 		return 2
+	}
+	if report != nil && report.HasMissingProtection() {
+		return 1
 	}
 	return 0
 }
@@ -801,5 +814,3 @@ func runDBCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	}
 	return 0
 }
-
-

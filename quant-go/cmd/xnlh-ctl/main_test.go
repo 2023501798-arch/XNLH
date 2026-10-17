@@ -2,9 +2,49 @@ package main
 
 import (
 	"bytes"
+	"context"
+	"database/sql"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	_ "modernc.org/sqlite"
+	"xnlh/ops/pkg/hyperliquid"
+	"xnlh/ops/pkg/ops"
 )
+
+type cliMockReader struct {
+	summary *hyperliquid.AccountSummary
+	err     error
+}
+
+func (m cliMockReader) FetchAccountSummary(ctx context.Context, addr string) (*hyperliquid.AccountSummary, error) {
+	return m.summary, m.err
+}
+
+func setupTestDB(t *testing.T, dbPath string) {
+	t.Helper()
+	d, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatalf("连接 db 失败: %v", err)
+	}
+	defer d.Close()
+
+	sqlStmt := `
+		CREATE TABLE equity (ts TEXT, equity REAL, capital REAL, positions INTEGER);
+		CREATE TABLE position_snapshots (symbol TEXT, size REAL, entry_price REAL, mark_price REAL, ts TEXT);
+		CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);
+		INSERT INTO equity VALUES ('2026-09-24T17:00:00Z', 789.64, 789.64, 1);
+		INSERT INTO position_snapshots VALUES ('NBIS', 1.27, 247.70, 248.00, '2026-09-24T17:00:00Z');
+		INSERT INTO shadow_state VALUES ('sl_cloid_NBIS', '0xabc123');
+		INSERT INTO shadow_state VALUES ('sl_px_NBIS', '240.0000');
+	`
+	if _, err := d.Exec(sqlStmt); err != nil {
+		t.Fatalf("初始化测试 db 失败: %v", err)
+	}
+}
 
 func TestRunApp_NoArgs(t *testing.T) {
 	var stdout, stderr bytes.Buffer
@@ -137,5 +177,153 @@ func TestRunApp_ConfigShowAndCheck(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "配置环境诊断") {
 		t.Errorf("config check 未包含诊断标题: %s", stdout.String())
+	}
+}
+
+func TestRunApp_ReconcileCLI_MissingProtection_Exit1(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbDir := filepath.Join(tmpDir, "data")
+	_ = os.MkdirAll(dbDir, 0755)
+	dbPath := filepath.Join(dbDir, "trading_log.db")
+	setupTestDB(t, dbPath)
+
+	origRoot := os.Getenv("XNLH_PROJECT_ROOT")
+	origData := os.Getenv("XNLH_DATA_DIR")
+	origAddr := os.Getenv("HL_MASTER_ADDRESS")
+	defer func() {
+		os.Setenv("XNLH_PROJECT_ROOT", origRoot)
+		os.Setenv("XNLH_DATA_DIR", origData)
+		os.Setenv("HL_MASTER_ADDRESS", origAddr)
+		reconcileReader = nil
+	}()
+
+	os.Setenv("XNLH_PROJECT_ROOT", tmpDir)
+	os.Setenv("XNLH_DATA_DIR", dbDir)
+	os.Setenv("HL_MASTER_ADDRESS", "0x48DD016824F6977211e894ca89AAbFfEB529dD46")
+
+	// 注入无保护单的链上事实
+	reconcileReader = cliMockReader{
+		summary: &hyperliquid.AccountSummary{
+			AccountValue: 789.64,
+			Positions: []hyperliquid.OnchainPosition{
+				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+			},
+			OpenOrders: []hyperliquid.TriggerOrder{}, // 缺止损挂单
+		},
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runApp([]string{"reconcile", "--json"}, &stdout, &stderr)
+	if code != 1 {
+		t.Fatalf("缺止损保护时 CLI 期望退出码 1，实际得到 %d, stderr: %s", code, stderr.String())
+	}
+
+	var rep ops.ReconcileReport
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
+		t.Fatalf("stdout 必须输出合法 JSON: %v, raw: %s", err, stdout.String())
+	}
+	if rep.IsMatched {
+		t.Errorf("期望 IsMatched=false")
+	}
+	if !rep.HasMissingProtection() {
+		t.Errorf("期望 HasMissingProtection=true")
+	}
+}
+
+func TestRunApp_ReconcileCLI_Matched_Exit0(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbDir := filepath.Join(tmpDir, "data")
+	_ = os.MkdirAll(dbDir, 0755)
+	dbPath := filepath.Join(dbDir, "trading_log.db")
+	setupTestDB(t, dbPath)
+
+	origRoot := os.Getenv("XNLH_PROJECT_ROOT")
+	origData := os.Getenv("XNLH_DATA_DIR")
+	origAddr := os.Getenv("HL_MASTER_ADDRESS")
+	defer func() {
+		os.Setenv("XNLH_PROJECT_ROOT", origRoot)
+		os.Setenv("XNLH_DATA_DIR", origData)
+		os.Setenv("HL_MASTER_ADDRESS", origAddr)
+		reconcileReader = nil
+	}()
+
+	os.Setenv("XNLH_PROJECT_ROOT", tmpDir)
+	os.Setenv("XNLH_DATA_DIR", dbDir)
+	os.Setenv("HL_MASTER_ADDRESS", "0x48DD016824F6977211e894ca89AAbFfEB529dD46")
+
+	// 注入匹配的挂单
+	reconcileReader = cliMockReader{
+		summary: &hyperliquid.AccountSummary{
+			AccountValue: 789.64,
+			Positions: []hyperliquid.OnchainPosition{
+				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+			},
+			OpenOrders: []hyperliquid.TriggerOrder{
+				{
+					Symbol:           "NBIS",
+					DEX:              "",
+					Side:             "SELL",
+					Size:             1.27,
+					OID:              999,
+					Cloid:            "0xabc123",
+					TriggerCondition: "<= 240.0",
+					TriggerPx:        240.0,
+					IsReduceOnly:     true,
+				},
+			},
+		},
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runApp([]string{"reconcile", "--json"}, &stdout, &stderr)
+	if code != 0 {
+		t.Fatalf("全部匹配时 CLI 期望退出码 0，实际得到 %d, stderr: %s", code, stderr.String())
+	}
+
+	var rep ops.ReconcileReport
+	if err := json.Unmarshal(stdout.Bytes(), &rep); err != nil {
+		t.Fatalf("stdout 必须输出合法 JSON: %v, raw: %s", err, stdout.String())
+	}
+	if !rep.IsMatched {
+		t.Errorf("期望 IsMatched=true")
+	}
+}
+
+func TestRunApp_ReconcileCLI_IncompleteDEX_Exit2(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbDir := filepath.Join(tmpDir, "data")
+	_ = os.MkdirAll(dbDir, 0755)
+	dbPath := filepath.Join(dbDir, "trading_log.db")
+	setupTestDB(t, dbPath)
+
+	origRoot := os.Getenv("XNLH_PROJECT_ROOT")
+	origData := os.Getenv("XNLH_DATA_DIR")
+	origAddr := os.Getenv("HL_MASTER_ADDRESS")
+	defer func() {
+		os.Setenv("XNLH_PROJECT_ROOT", origRoot)
+		os.Setenv("XNLH_DATA_DIR", origData)
+		os.Setenv("HL_MASTER_ADDRESS", origAddr)
+		reconcileReader = nil
+	}()
+
+	os.Setenv("XNLH_PROJECT_ROOT", tmpDir)
+	os.Setenv("XNLH_DATA_DIR", dbDir)
+	os.Setenv("HL_MASTER_ADDRESS", "0x48DD016824F6977211e894ca89AAbFfEB529dD46")
+
+	// 注入部分 DEX 查询失败
+	reconcileReader = cliMockReader{
+		summary: &hyperliquid.AccountSummary{
+			AccountValue:       789.64,
+			FailedPositionDEXs: []string{"flx"},
+		},
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runApp([]string{"reconcile", "--json"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("查询不完整时 CLI 期望退出码 2，实际得到 %d", code)
+	}
+	if !strings.Contains(stderr.String(), "对账异常") || !strings.Contains(stderr.String(), "拉取链上账户事实不完整") {
+		t.Errorf("stderr 期望包含不完整提示，得到: %s", stderr.String())
 	}
 }
