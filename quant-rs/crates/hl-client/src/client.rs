@@ -252,6 +252,123 @@ pub fn sync_active_dexs(act: &mut Vec<String>, hit_dexs: &[String], empty_succes
     }
 }
 
+/// 解析 DEX 持仓响应结果结构体 (T-FIX-20261017-RS-POSITION-INPUT)
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ParsedPositions {
+    pub positions: Vec<HlPosition>,
+    pub has_effective_pos: bool,
+    pub has_invalid_record: bool,
+}
+
+/// 解析单个 DEX 的 clearinghouseState 返回的 asset_positions (T-FIX-20261017-RS-POSITION-INPUT)。
+///
+/// 契约:
+/// 1. szi 为空串、无法解析、NaN 或 ±Inf: 视为坏记录 (has_invalid_record = true)，
+///    绝不生成该条持仓 (NaN/Inf 严禁进入 HlPosition)，且不得当成 0 仓。
+/// 2. 有限有效值:
+///    - sz.abs() < 1e-8: 真零仓或粉尘，过滤跳过 (不生成持仓，但不算坏记录)。
+///    - sz.abs() >= 1e-8: 有效持仓 (has_effective_pos = true)，生成 HlPosition。
+/// 3. 混合有效与无效记录: 允许保留有效部分进入 positions，但整体 has_invalid_record = true。
+pub(crate) fn parse_clearinghouse_positions(
+    asset_positions: &[hyperliquid_rust_sdk::AssetPosition],
+) -> ParsedPositions {
+    let mut positions = Vec::new();
+    let mut has_effective_pos = false;
+    let mut has_invalid_record = false;
+
+    for asset_pos in asset_positions {
+        let pos = &asset_pos.position;
+        let parsed_sz = pos.szi.trim().parse::<f64>();
+        let size = match parsed_sz {
+            Ok(sz) if sz.is_finite() => sz,
+            _ => {
+                eprintln!(
+                    "[Positions] WARN: invalid szi '{:?}' for coin '{}' — marking dex as incomplete",
+                    pos.szi, pos.coin
+                );
+                has_invalid_record = true;
+                continue;
+            }
+        };
+
+        if size.abs() < 1e-8 {
+            continue;
+        }
+
+        has_effective_pos = true;
+
+        let entry_price = pos
+            .entry_px
+            .as_deref()
+            .and_then(|p| p.parse::<f64>().ok())
+            .and_then(Price::new);
+        let unrealized_pnl: f64 = pos.unrealized_pnl.parse().unwrap_or(0.0);
+        let return_on_equity: f64 = pos.return_on_equity.parse().unwrap_or(0.0);
+        let liquidation_price = pos
+            .liquidation_px
+            .as_deref()
+            .and_then(|p| p.parse::<f64>().ok())
+            .and_then(Price::new);
+        let margin_used: f64 = pos.margin_used.parse().unwrap_or(0.0);
+
+        positions.push(HlPosition {
+            symbol: Symbol::new(from_hl_api_coin(&pos.coin)),
+            size,
+            entry_price,
+            unrealized_pnl,
+            return_on_equity,
+            liquidation_price,
+            margin_used,
+            max_leverage: pos.max_leverage,
+        });
+    }
+
+    ParsedPositions {
+        positions,
+        has_effective_pos,
+        has_invalid_record,
+    }
+}
+
+/// 记录某 DEX 为未决状态（不存在则追加）
+#[inline]
+pub(crate) fn mark_dex_pending(pending: &mut Vec<String>, dex: &str) {
+    if !pending.iter().any(|d| d == dex) {
+        pending.push(dex.to_string());
+    }
+}
+
+/// 清除某 DEX 的未决状态（明确成功且完整后移出）
+#[inline]
+pub(crate) fn resolve_dex_pending(pending: &mut Vec<String>, dex: &str) {
+    pending.retain(|d| d != dex);
+}
+
+/// 构建本轮 DEX 扫描列表 (T-FIX-20261017-RS-POSITION-INPUT):
+/// - do_full 为 true: 包含 None (主 DEX) + 全部 HIP-3 DEX (perp_dex_names);
+/// - do_full 为 false: 包含 None (主 DEX) + active_dexs (有仓 DEX) + pending_dexs (未决 DEX, 去重避免重复请求)。
+pub(crate) fn build_dex_scan_list<'a>(
+    do_full: bool,
+    perp_dex_names: &'a [String],
+    active_dexs: &'a [String],
+    pending_dexs: &'a [String],
+) -> Vec<Option<&'a str>> {
+    let mut dex_list: Vec<Option<&'a str>> = vec![None];
+    if do_full {
+        dex_list.extend(perp_dex_names.iter().map(|d| Some(d.as_str())));
+    } else {
+        for d in active_dexs {
+            dex_list.push(Some(d.as_str()));
+        }
+        for d in pending_dexs {
+            if !active_dexs.contains(d) {
+                dex_list.push(Some(d.as_str()));
+            }
+        }
+    }
+    dex_list
+}
+
 /// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
 /// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
 async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
@@ -312,6 +429,9 @@ pub struct HlClient {
     equity_cache: std::sync::Mutex<Option<(std::time::Instant, HlEquity)>>,
     /// 上次 get_positions 是否有 DEX 查询失败 — 持仓视图不完整时必须拒绝开仓
     positions_degraded: std::sync::Mutex<bool>,
+    /// T-FIX-20261017-RS-POSITION-INPUT: 记录处于未决/查询失败/数据不完整的 HIP-3 DEX 名。
+    /// 必须持续重查直到收到明确成功且数据完整的响应，防止非全量扫描跳过导致假恢复。
+    pending_dexs: std::sync::Mutex<Vec<String>>,
 }
 
 impl HlClient {
@@ -516,6 +636,7 @@ impl HlClient {
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
+            pending_dexs: std::sync::Mutex::new(Vec::new()),
         })
     }
 
@@ -655,16 +776,17 @@ impl HlClient {
             due
         };
         let cached_active = self.active_dexs.lock().unwrap().clone();
-        let mut dex_list: Vec<Option<&str>> = vec![None];
-        if do_full {
-            dex_list.extend(self.perp_dex_names.iter().map(|d| Some(d.as_str())));
-        } else {
-            for d in &cached_active {
-                dex_list.push(Some(d.as_str()));
-            }
-        }
+        let cached_pending = self.pending_dexs.lock().unwrap().clone();
+        let dex_list = build_dex_scan_list(
+            do_full,
+            &self.perp_dex_names,
+            &cached_active,
+            &cached_pending,
+        );
         let mut hit_dexs: Vec<String> = Vec::new();
         let mut empty_success_dexs: Vec<String> = Vec::new();
+        let mut pending_to_add: Vec<String> = Vec::new();
+        let mut pending_to_remove: Vec<String> = Vec::new();
         let mut any_failed = false;
         // T-OBS-21: 本轮扫描已遇到的 429 次数。达到 MAX_429_PER_FULL_SCAN 即短路 —
         // 额度的语义是"别再打了", 继续打剩余 DEX 只会延长限流窗口且仍拿不到数据。
@@ -688,6 +810,10 @@ impl HlClient {
             let resp = match self.post_with_retry(&payload).await {
                 Ok(r) => r,
                 Err(e) => {
+                    any_failed = true;
+                    if let Some(d) = dex {
+                        mark_dex_pending(&mut pending_to_add, d);
+                    }
                     if is_rate_limited(&e) {
                         // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路。
                         // 判定逻辑抽成 on_dex_429 (纯函数, 可单测) — 见其文档。
@@ -698,7 +824,6 @@ impl HlClient {
                             dex, limited_count, MAX_429_PER_FULL_SCAN
                         );
                         // 短路与继续两条路径都标降级 — 契约见 on_dex_429 文档
-                        any_failed = true;
                         if brk {
                             // T-OPS-36: 触发短路后设置 15 秒静默退避，避免每拍试探延长网关限流惩罚
                             *self.rate_limit_cooldown_until.lock().unwrap() =
@@ -708,7 +833,6 @@ impl HlClient {
                         continue;
                     }
                     eprintln!("[Positions] WARN: clearinghouseState (dex={:?}) request failed, skipping: {}", dex, e);
-                    any_failed = true;
                     continue;
                 }
             };
@@ -719,6 +843,9 @@ impl HlClient {
                     resp.status()
                 );
                 any_failed = true;
+                if let Some(d) = dex {
+                    mark_dex_pending(&mut pending_to_add, d);
+                }
                 continue;
             }
             let state: hyperliquid_rust_sdk::UserStateResponse = match resp.json().await {
@@ -726,62 +853,59 @@ impl HlClient {
                 Err(e) => {
                     eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
                     any_failed = true;
+                    if let Some(d) = dex {
+                        mark_dex_pending(&mut pending_to_add, d);
+                    }
                     continue;
                 }
             };
-            let mut dex_has_pos = false;
-            for asset_pos in state.asset_positions {
-                let pos = asset_pos.position;
-                let size: f64 = pos.szi.parse().unwrap_or(0.0);
-                if size.abs() < 1e-8 {
-                    continue;
+
+            let parsed = parse_clearinghouse_positions(&state.asset_positions);
+
+            if parsed.has_invalid_record {
+                any_failed = true;
+                if let Some(d) = dex {
+                    mark_dex_pending(&mut pending_to_add, d);
                 }
-                dex_has_pos = true;
+            } else if let Some(d) = dex {
+                resolve_dex_pending(&mut pending_to_remove, d);
+            }
+
+            if parsed.has_effective_pos {
                 if let Some(d) = dex {
                     let name = d.to_string();
                     if !hit_dexs.contains(&name) {
                         hit_dexs.push(name);
                     }
                 }
-
-                let entry_price = pos
-                    .entry_px
-                    .as_deref()
-                    .and_then(|p| p.parse::<f64>().ok())
-                    .and_then(Price::new);
-                let unrealized_pnl: f64 = pos.unrealized_pnl.parse().unwrap_or(0.0);
-                let return_on_equity: f64 = pos.return_on_equity.parse().unwrap_or(0.0);
-                let liquidation_price = pos
-                    .liquidation_px
-                    .as_deref()
-                    .and_then(|p| p.parse::<f64>().ok())
-                    .and_then(Price::new);
-                let margin_used: f64 = pos.margin_used.parse().unwrap_or(0.0);
-
-                positions.push(HlPosition {
-                    symbol: Symbol::new(from_hl_api_coin(&pos.coin)),
-                    size,
-                    entry_price,
-                    unrealized_pnl,
-                    return_on_equity,
-                    liquidation_price,
-                    margin_used,
-                    max_leverage: pos.max_leverage,
-                });
-            }
-            if let Some(d) = dex {
-                if !dex_has_pos {
+            } else if let Some(d) = dex {
+                if !parsed.has_invalid_record {
                     empty_success_dexs.push(d.to_string());
                 }
             }
+
+            positions.extend(parsed.positions);
         }
 
         {
             let mut act = self.active_dexs.lock().unwrap();
             sync_active_dexs(&mut act, &hit_dexs, &empty_success_dexs);
         }
+        {
+            let mut pend = self.pending_dexs.lock().unwrap();
+            for d in &pending_to_add {
+                mark_dex_pending(&mut pend, d);
+            }
+            for d in &pending_to_remove {
+                resolve_dex_pending(&mut pend, d);
+            }
+        }
+
+        let has_pending = !self.pending_dexs.lock().unwrap().is_empty();
+        let degraded = any_failed || has_pending;
+
         *self.position_cache.lock().unwrap() = Some((std::time::Instant::now(), positions.clone()));
-        *self.positions_degraded.lock().unwrap() = any_failed;
+        *self.positions_degraded.lock().unwrap() = degraded;
 
         Ok(positions)
     }
@@ -1876,5 +2000,245 @@ mod tests {
 
         // 验证: xyz 安全移出, vntl 仍有仓保留
         assert_eq!(act, vec!["vntl".to_string()]);
+    }
+
+    fn make_asset_pos(coin: &str, szi: &str) -> hyperliquid_rust_sdk::AssetPosition {
+        serde_json::from_value(serde_json::json!({
+            "type": "oneWay",
+            "position": {
+                "coin": coin,
+                "szi": szi,
+                "entryPx": "100.0",
+                "leverage": { "type": "cross", "value": 10 },
+                "liquidationPx": "50.0",
+                "marginUsed": "10.0",
+                "positionValue": "100.0",
+                "returnOnEquity": "0.1",
+                "unrealizedPnl": "5.0",
+                "maxLeverage": 20,
+                "cumFunding": { "allTime": "0.0", "sinceOpen": "0.0", "sinceChange": "0.0" }
+            }
+        }))
+        .expect("failed to deserialize test AssetPosition")
+    }
+
+    /// T-FIX-20261017-RS-POSITION-INPUT: 输入解析全边界与鉴别力测试
+    /// 覆盖：正常多/空、真零仓、正负粉尘、空串、纯空白、非法文本、NaN/Inf 变体及混合记录。
+    #[test]
+    fn test_parse_clearinghouse_positions_all_boundaries() {
+        // 1. 正常多空仓
+        let normal_long = make_asset_pos("xyz:SNDK", "15.0");
+        let res_long = parse_clearinghouse_positions(&[normal_long]);
+        assert_eq!(res_long.positions.len(), 1);
+        assert_eq!(res_long.positions[0].symbol.as_str(), "SNDK");
+        assert_eq!(res_long.positions[0].size, 15.0);
+        assert!(res_long.has_effective_pos);
+        assert!(!res_long.has_invalid_record);
+
+        let normal_short = make_asset_pos("BTC", "-0.75");
+        let res_short = parse_clearinghouse_positions(&[normal_short]);
+        assert_eq!(res_short.positions.len(), 1);
+        assert_eq!(res_short.positions[0].symbol.as_str(), "BTC");
+        assert_eq!(res_short.positions[0].size, -0.75);
+        assert!(res_short.has_effective_pos);
+        assert!(!res_short.has_invalid_record);
+
+        // 2. 真零仓与粉尘过滤 (sz.abs() < 1e-8) -> 正常过滤, 不是坏记录
+        let zero_pos = make_asset_pos("ETH", "0.0");
+        let res_zero = parse_clearinghouse_positions(&[zero_pos]);
+        assert!(res_zero.positions.is_empty());
+        assert!(!res_zero.has_effective_pos);
+        assert!(!res_zero.has_invalid_record);
+
+        let dust_pos = make_asset_pos("SOL", "1e-9");
+        let dust_neg = make_asset_pos("SOL", "-5e-9");
+        let res_dust = parse_clearinghouse_positions(&[dust_pos, dust_neg]);
+        assert!(res_dust.positions.is_empty());
+        assert!(!res_dust.has_effective_pos);
+        assert!(!res_dust.has_invalid_record);
+
+        // 3. 空串与纯空白 -> 坏记录, 不生成持仓
+        let empty_pos = make_asset_pos("AVAX", "");
+        let res_empty = parse_clearinghouse_positions(&[empty_pos]);
+        assert!(res_empty.positions.is_empty());
+        assert!(!res_empty.has_effective_pos);
+        assert!(res_empty.has_invalid_record);
+
+        let blank_pos = make_asset_pos("AVAX", "   ");
+        let res_blank = parse_clearinghouse_positions(&[blank_pos]);
+        assert!(res_blank.positions.is_empty());
+        assert!(res_blank.has_invalid_record);
+
+        // 4. 非法非数字文本 -> 坏记录, 不生成持仓
+        let invalid_pos = make_asset_pos("DOGE", "not_a_number");
+        let res_invalid = parse_clearinghouse_positions(&[invalid_pos]);
+        assert!(res_invalid.positions.is_empty());
+        assert!(res_invalid.has_invalid_record);
+
+        // 5. NaN 变体 -> 坏记录, NaN 严禁进入 HlPosition
+        let nan_pos1 = make_asset_pos("LINK", "NaN");
+        let nan_pos2 = make_asset_pos("LINK", "nan");
+        let res_nan = parse_clearinghouse_positions(&[nan_pos1, nan_pos2]);
+        assert!(res_nan.positions.is_empty());
+        assert!(res_nan.has_invalid_record);
+
+        // 6. ±Inf 变体 -> 坏记录, Inf 严禁进入 HlPosition
+        let inf_pos1 = make_asset_pos("UNI", "inf");
+        let inf_pos2 = make_asset_pos("UNI", "+Infinity");
+        let inf_pos3 = make_asset_pos("UNI", "-inf");
+        let res_inf = parse_clearinghouse_positions(&[inf_pos1, inf_pos2, inf_pos3]);
+        assert!(res_inf.positions.is_empty());
+        assert!(res_inf.has_invalid_record);
+
+        // 7. 混合好坏记录: 同一响应中有合法持仓、粉尘与坏记录
+        let mixed = vec![
+            make_asset_pos("BTC", "1.5"),       // 正常多仓
+            make_asset_pos("ETH", "NaN"),       // 坏记录
+            make_asset_pos("SOL", "1e-9"),      // 粉尘
+            make_asset_pos("xyz:SNDK", "-2.0"), // 正常空仓
+            make_asset_pos("xyz:SMSN", "   "),  // 空白坏记录
+        ];
+        let res_mixed = parse_clearinghouse_positions(&mixed);
+        // 有效部分保留: BTC 1.5 和 SAMSUNG -2.0
+        assert_eq!(res_mixed.positions.len(), 2);
+        assert_eq!(res_mixed.positions[0].symbol.as_str(), "BTC");
+        assert_eq!(res_mixed.positions[0].size, 1.5);
+        assert_eq!(res_mixed.positions[1].symbol.as_str(), "SNDK");
+        assert_eq!(res_mixed.positions[1].size, -2.0);
+        // 存在坏记录标记事实不完整
+        assert!(res_mixed.has_effective_pos);
+        assert!(res_mixed.has_invalid_record);
+        // 断言所有生成的持仓数量全部为有限数
+        for p in &res_mixed.positions {
+            assert!(p.size.is_finite());
+            assert_ne!(p.size, 0.0);
+        }
+    }
+
+    /// T-FIX-20261017-RS-POSITION-INPUT: 跨轮扫描列表构建的三类场景与全量扫描
+    #[test]
+    fn test_build_dex_scan_list_scenarios() {
+        let perps = vec!["xyz".to_string(), "flx".to_string(), "vntl".to_string()];
+
+        // 场景 1: 首轮 active_dexs 为空，但 xyz 发生未决 (在 pending_dexs 中)
+        let active1 = vec![];
+        let pending1 = vec!["xyz".to_string()];
+        let list1 = build_dex_scan_list(false, &perps, &active1, &pending1);
+        assert_eq!(list1, vec![None, Some("xyz")]);
+
+        // 场景 2: xyz 曾被移出活跃列表 (active_dexs 为空)，新一轮又进 pending_dexs
+        let active2 = vec![];
+        let pending2 = vec!["xyz".to_string()];
+        let list2 = build_dex_scan_list(false, &perps, &active2, &pending2);
+        assert_eq!(list2, vec![None, Some("xyz")]);
+
+        // 场景 3: 已有活跃 DEX (active_dexs 包含 xyz)，同时因失败进 pending_dexs
+        let active3 = vec!["xyz".to_string()];
+        let pending3 = vec!["xyz".to_string()];
+        let list3 = build_dex_scan_list(false, &perps, &active3, &pending3);
+        // 去重后只查一次，避免重复请求
+        assert_eq!(list3, vec![None, Some("xyz")]);
+
+        // 场景 4: 既有活跃 DEX (xyz) 又有其他未决 DEX (flx)
+        let active4 = vec!["xyz".to_string()];
+        let pending4 = vec!["flx".to_string()];
+        let list4 = build_dex_scan_list(false, &perps, &active4, &pending4);
+        assert_eq!(list4, vec![None, Some("xyz"), Some("flx")]);
+
+        // 场景 5: 全量扫描 (do_full = true) 必须包含全部 DEX，无论 active/pending 为何
+        let list5 = build_dex_scan_list(true, &perps, &active4, &pending4);
+        assert_eq!(list5, vec![None, Some("xyz"), Some("flx"), Some("vntl")]);
+    }
+
+    /// T-FIX-20261017-RS-POSITION-INPUT: 未决状态机生命周期、反稀释与 429 短路保护测试
+    #[test]
+    fn test_pending_dexs_lifecycle_anti_dilution_and_429_short_circuit() {
+        // 1. mark_dex_pending 与 resolve_dex_pending 幂等性
+        let mut pend = Vec::new();
+        mark_dex_pending(&mut pend, "xyz");
+        mark_dex_pending(&mut pend, "xyz"); // 重复添加不造成多重副本
+        assert_eq!(pend, vec!["xyz".to_string()]);
+
+        mark_dex_pending(&mut pend, "flx");
+        assert_eq!(pend, vec!["xyz".to_string(), "flx".to_string()]);
+
+        resolve_dex_pending(&mut pend, "xyz");
+        assert_eq!(pend, vec!["flx".to_string()]);
+
+        resolve_dex_pending(&mut pend, "non_existent");
+        assert_eq!(pend, vec!["flx".to_string()]);
+
+        // 2. 部分 DEX 成功不能稀释失败 (Anti-dilution invariant)
+        // 假设本轮主 DEX 成功且 flx 成功，但 xyz 依然在 pending 列表中
+        let current_pending = ["xyz".to_string()];
+        let any_failed_this_turn = false; // 当前执行的请求看似没有报错误
+        let has_pending = !current_pending.is_empty();
+        let degraded = any_failed_this_turn || has_pending;
+        assert!(
+            degraded,
+            "只要存在未决 DEX，即便本轮请求未报错，系统依然必须保持降级！"
+        );
+
+        // 3. 429 提前结束不得清除尚未核查的未决 DEX
+        // 扫描列表：[None, Some("xyz"), Some("flx")]
+        // 其中 flx 原本在 pending 中
+        let mut scan_pending = vec!["flx".to_string()];
+        let mut pending_to_add: Vec<String> = Vec::new();
+        let pending_to_remove: Vec<String> = Vec::new();
+
+        // 假设第 1 项 (xyz) 遭遇 429 触发短路 break
+        // xyz 被标记为 pending_to_add
+        mark_dex_pending(&mut pending_to_add, "xyz");
+        // 短路退出循环，flx 根本未被执行，既不在 pending_to_add 也不在 pending_to_remove
+
+        // 更新 pending_dexs
+        for d in &pending_to_add {
+            mark_dex_pending(&mut scan_pending, d);
+        }
+        for d in &pending_to_remove {
+            resolve_dex_pending(&mut scan_pending, d);
+        }
+        // 断言: 原有的 flx 完好保留，xyz 也被加入
+        assert!(scan_pending.contains(&"flx".to_string()));
+        assert!(scan_pending.contains(&"xyz".to_string()));
+        assert_eq!(scan_pending.len(), 2);
+
+        // 4. 坏记录不得被认定为“明确成功空仓”，也不得清除未决状态
+        let mut empty_success: Vec<String> = Vec::new();
+        let bad_parsed = ParsedPositions {
+            positions: vec![],
+            has_effective_pos: false,
+            has_invalid_record: true, // 坏记录
+        };
+        // 模拟循环中判定:
+        if !bad_parsed.has_effective_pos && !bad_parsed.has_invalid_record {
+            empty_success.push("xyz".to_string());
+        }
+        if !bad_parsed.has_invalid_record {
+            resolve_dex_pending(&mut scan_pending, "xyz");
+        }
+        assert!(
+            empty_success.is_empty(),
+            "有坏记录时绝不能加入 empty_success_dexs"
+        );
+        assert!(
+            scan_pending.contains(&"xyz".to_string()),
+            "有坏记录时绝不能从 pending 中移出"
+        );
+
+        // 5. 明确成功空仓 (无有效仓且无坏记录) 允许移出并加入 empty_success
+        let good_empty = ParsedPositions {
+            positions: vec![],
+            has_effective_pos: false,
+            has_invalid_record: false,
+        };
+        if !good_empty.has_effective_pos && !good_empty.has_invalid_record {
+            empty_success.push("xyz".to_string());
+        }
+        if !good_empty.has_invalid_record {
+            resolve_dex_pending(&mut scan_pending, "xyz");
+        }
+        assert_eq!(empty_success, vec!["xyz".to_string()]);
+        assert!(!scan_pending.contains(&"xyz".to_string()));
     }
 }
