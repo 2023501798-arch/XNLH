@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
+> **最后刷新**: 2026-10-17（codex：STOP01生产部署独立验收，05:07:22运行/磁盘新SHA与旧备份匹配，PID2548010稳定；文档统一候选待批准，生产DB未重读）
 > **历史刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
 
 ---
@@ -15,7 +15,7 @@
 - **执行与审阅顺序**：agy先复现旧实现失败→最小修复→定向单测及真实入口验证→提交/推送草稿交codex审关键差分→问题处理后再跑最终全量门禁→codex最终验收。过程中用提交SHA、实际输入/后端和原始日志交接；预审不是用户批准或最终验收，也不替代AGENTS要求的含代码主干候选全量门禁13/13。
 - **减少无效往返**：定向阶段尽早发现调用链遗漏；失败按证据定位，有新增改动/失败或未解决疑点再追加验证，避免多轮完整门禁后才发现同类问题。关键用例实际执行与skip原因分开核对；主审发现问题时区分补丁回归与主干继承缺陷，后者单列工单，不自动塞入当前任务（紧迫资金/执行风险优先处置）。目标是减少返工及用户转发负担，同时保留独立核查深度；审批边界仍按AGENTS执行。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：主干4244367；本批统一候选codex/T-CLOSE-20261016-batch已汇总模型分派修复、两项限定核查与此前方向/经验文档，待用户明确批准合main，旧候选不再分别合入。Go显示缺陷延期、路径例外及总项T-OPS-32未完成；Q1/L3与观察/冻结项保留。用户确认突破模型冻结，接下来只检查执行与异常发现，不改信号/参数。合入后下一场景是仓位止损保护离线核查，目前未开工。
+- **当前接力**：业务主干e23f5db；STOP01已合入并部署，新SHA123815cb…、PID2548010。codex于2026-10-17 05:07:22 UTC独立只读核验通过，部署文档统一候选待用户批准合main。下一单STOP02独立止损保护对账，后续STOP03撤旧单追踪；先离线，不扩大生产写入。历史证据缺口与冻结项保留。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -53,15 +53,14 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **证据时点**：生产文件/服务由codex只读核对至2026-10-14 08:34:34 UTC，运行日志至08:34:11 UTC；账本副本仍截至2026-10-13 17:24:28 UTC。两类证据分别记录，不以历史镜像代替当前数据库。
-- **来源 / SHA**：生产业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085；运行与磁盘xnlh-real均f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad；xnlh-ops为4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；原13个发布目标经上轮验收与批准清单一致；本次另补三份Python（feed_watch.py、trading/db.py、trading/pool_bridge.py），来源28f405b8528d5f470db1329098c606cdeb0f7510，磁盘新SHA均匹配，Rust二进制不变。
-- **服务**：xnlh-real active/MainPID2349429/NRestarts0，启动2026-10-13 17:23:46 UTC；xnlh-dashboard active/MainPID2358253/NRestarts0，启动2026-10-14 07:26:15 UTC；collector active/MainPID1755712/NRestarts0/启动2026-09-22 06:13:47 UTC。本次补发布仅重启dashboard，未改unit或既有广度cron。
-- **资金 / 风控**：17:24:28副本权益/capital785.76031、peak805.651642、连亏0、kill0、day_start_equity785.76031、空仓__FLAT__；20笔历史成交，最新2026-09-28，副本范围无新成交。与codex16:49:14副本逐字段核对一致；omp另报告17:19现场基线。
-- **运行窗口**：本次所读心跳2026-10-14 07:23:04 UTC至08:34:11 UTC，134点，最大间隔34.0s、>90s为0；该日志窗口未见panic/ERROR/SL-Guard Warning，08:00五标的360 bars同步。不替代equity表或全天采集完整性审计。
-- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池2026-10-13 12:17:40 UTC；新引擎实际加载。门禁副本仍为历史day10-13/asof11:00 UTC/B21.43%/needs_human=true/resume空；本次08:00:02 UTC日志为Gate ON/CLOSED，day10-14、B21.43%、drop-12.9pp，拦截新入场。未重读门禁表或当前成交账本。自然恢复与首笔成交仍待未来观察，不手动开门。
-- **回滚资产**：/opt/xnlh/backup/deploy-1cb52f6中的13个原件SHA均匹配旧基线；另有发布manifest，共14文件。rollback.sh在本地scratch/deploy-1cb52f6/，云端同目录没有该脚本。只有获得单独回滚授权后才从WSL通过SSH stdin执行本地命令，不覆盖数据库、不自动回滚。
-- **三Python补发布回滚资产**：/opt/xnlh/backup/T-CLOSE-20261014-python中的三旧源码SHA、manifest及当次服务基线JSON均由codex核对。回滚入口为本地scratch/closeout-20261014/rollback.sh经SSH stdin执行，须另获批准；不覆盖数据库。
-- **历史锚点**：原10-12旧版本/旧池记录保留在DEC-20261012-02及Git历史；本节采用上述新时点，不能把旧bbedbc3/PID2244459继续写成当前在役。
+- **证据时点**：agy部署收据截至2026-10-17 04:55:06 UTC，前后backup为agy报告；codex于05:07:22 UTC独立核对服务、运行/磁盘与旧备份SHA，所读日志至05:07:07 UTC。本轮未重读生产数据库。
+- **来源 / SHA**：生产业务来源 e23f5db941f0fa6e4de6dac6868b72073b4bc342；运行与磁盘 xnlh-real 均 123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06（大小 7,881,848 字节）；xnlh-ops 为 4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；本次仅发布 xnlh-real 单一产物。
+- **服务**：codex于05:07:22 UTC独立读取xnlh-real active/MainPID2548010/NRestarts0，启动04:52:00 UTC，前后PID相同；dashboard/collector本轮未独立刷新，旧服务锚点不当实时状态。
+- **资金 / 风控**：agy报告04:52:18副本equity/capital785.76031、peak805.651642、连亏0、kill0、day_start785.76031、__FLAT__；副本已清理，本轮codex未重验。独立所读05:07:07心跳为$785.76/0仓，仅该日志时点，交易所视图仍未知。
+- **运行窗口**：codex独立读04:49:26–05:07:07窗口，包含重启/独占锁/WS订阅及05:00整点360 bars同步、5信号写入；所读窗口未见panic/ERROR，参数签名bd92ed9d…与前基线一致，不声称全历史零异常。
+- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL 各 20%；广度门禁 ON/CLOSED（day 2026-10-16、asof 06:00:00 UTC、b_now 18.57%、drop -14.3pp），拦截新入场。交易所实时挂单/持仓未核查（记为未知）。
+- **回滚资产**：/opt/xnlh/bin/xnlh-real.bak-f69dc785（SHA: f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad，大小 7,878,648 字节）。回滚须用户另行明确授权，同目录 stage 原子恢复，不触碰数据库。
+- **历史锚点**：原 10-13 部署 f69dc785/PID2349429 记录保留在 DEC-20261014-03 与 Git 历史；本节采用上述 10-17 新时点与新 MainPID 2548010。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
@@ -89,14 +88,15 @@
 ### 2026-10-16 当前收尾清单（codex）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
-- [ ] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`ready_for_final_acceptance`（agy；基于main@0d83c21；2026-10-16）。按序汇入STOP-01（1ef9860/f07a69b/ec38b1d/3a3f2b5/4495734）与门禁修复（07e43e1/a6b3962）；全量门禁 code_check.py --full 实测 13/13 PASS（耗时292.66s，REAL_EXIT_CODE=0），TESTS 403 passed, 6 skipped，输入来源与日志落盘至 scratch/code_check_full_combined.log；未合main，未操作生产，提交推送交codex最终验收。
-- [ ] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
-- [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交ec38b1d；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。
-- [ ] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
-- [ ] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`verified_pending_user_merge`（codex；汇总业务候选20c6cb8）。代码与已审版本一致，原始全量13/13、REAL_EXIT_CODE=0已核对；403 passed/6 skipped的覆盖边界保留。详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)。待用户批准核心执行路径及main合入，未部署。
+- [x] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`merged_main_e23f5db`（用户已明确批准合入，主干已核实 main@e23f5db；详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)）。按序选入STOP-01（1ef9860/f07a69b/ec38b1d/3a3f2b5/4495734）与门禁修复（07e43e1/a6b3962）；全量门禁 code_check.py --full 实测 13/13 PASS（耗时292.66s，REAL_EXIT_CODE=0），TESTS 403 passed, 6 skipped。
+- [x] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`deployed_independently_verified`（codex；来源e23f5db）。05:07:22 UTC独立确认运行/磁盘新SHA123815cb…、服务active/PID2548010/NRestarts0；自然故障事件下真实止损成交仍待观察，不以部署成功替代。
+- [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`merged_main_e23f5db`（提交ec38b1d；2026-10-16）。针对主干继承的测试日期依赖，改用相对当前 UTC 的新/旧时间，远离30天边界；单测 1/1 PASS，xnlh-real 122/122 PASS。
+- [x] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`merged_main_e23f5db`（提交07e43e1；2026-10-16）。增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，全量门禁 TESTS 403 passed / 6 skipped。
+- [x] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`merged_main_e23f5db`（提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖三种边界情况；pyo3测试5/5 PASS。
+- [x] `T-DEP-20261017-SL01` **STOP01生产发布**：`deployed_accepted_docs_pending_merge`（agy执行、codex独立核验；2026-10-17）。运行/磁盘新SHA与本地产物一致，旧备份f69dc785…正确、临时目录不存在、所读心跳与整点运行正常。前后backup为agy报告，本轮未重验；无新生产写入。详见[独立验收](../../archive/docs/T_DEP_20261017_SL01_ACCEPTANCE_CODEX.md)，文档待用户批准合main。
 
 
-- **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
+- **历史核对基线（保留当时记录）**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
 - **本批三项处理结果**：未知模型分派已修并验收、待本候选合入；Go配置来源核查已结束，已知手动面板显示缺陷延期；非回测路径限定核查结束，回退/硬编码例外及T-OPS-32总项保留。后两项是有边界的处置结论，不称业务缺陷已修或全系统无风险。本批没有新增待实施的模型/目录重构工单。
 - **文档收尾1批**：此前未合方向与经验c50028c已纳入本统一候选，原文档来源可追溯，不再分开合。用户批准后才合main；并非已经合入。
 - **证据保留2项**：Q1完整20轮每轮≤25s及全量20次未满足；L3独立环境/release重建未验证。原标准不删，当前不自动开长耗时重跑或安装环境任务。
