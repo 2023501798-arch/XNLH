@@ -1,8 +1,8 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-17（agy：完成 T-FIX-20261017-STOP02-RS 门禁收尾与隔离加固：业务代码保持 fb17fc5；verify_ops_parity.py 隔离环境补齐 HL_AGENT_PRIVATE_KEY 清理与反例拒绝性自检；核清旧收据 WSL2 墙钟步进计时差异；基于 monotonic 捕获新最终全量门禁 13/13 PASS，proc_returncode: 0，耗时 338.57s vs 日志 338.47s 吻合；更正报告 client.rs 源码引用；分支 agy/T-FIX-20261017-STOP02-RS，提交交 codex 最终验收）
-> **历史刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
+> **最后刷新**: 2026-10-17（qdr：T-FIX-20261017-RS-POSITION-INPUT 第一阶段离线核查完成——独立复现 hl-client get_positions 非法 szi 静默归零、命名 DEX 被记“明确空仓”且降级漏标，另确认 NaN/Inf 尺寸穿透；最小修复方案与未验证边界见报告，分支 qdr/T-FIX-20261017-RS-POSITION-INPUT，提交交 codex 验收）
+> **历史刷新**: 2026-10-17（agy：STOP02-RS 门禁收尾与隔离加固，业务代码锁定 fb17fc5，13/13 PASS 交 codex 最终验收）；2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
 
 ---
 
@@ -95,7 +95,7 @@
 - [x] `T-DEP-20261017-SL01` **STOP-01 生产发布执行与前后基线验证**：`deployed_and_verified`（agy；基线main@e23f5db；2026-10-17 04:55:06 UTC）。用户于 04:48:30 UTC 明确授权“执行部署”：1) 停服前硬断言当前运行/磁盘旧 SHA（`f69dc785...`，PID 2349429）零漂移；2) 远端解压两级哈希核验、同目录 stage、备份旧版、停服 MainPID=0 验证、`mv -T` 原子替换、启动服务；3) 启动后交叉核验服务 active、新 MainPID 2548010、双通道运行/磁盘双 SHA（`123815cb...`）；4) 部署前后各取一次只读 SQLite backup，严格核对账面持仓（`__FLAT__`）、资金/权益（$785.76031）、连亏（0）、熔断（0）、Gate（ON），确认无异常漂移；首周期日志正常，专属临时目录已彻底清理。详见 [DEC-20261017-01](DECISIONS.md#dec-20261017-01-生产发布-e23f5db-核心引擎-xnlh-real-stop-01-部署与前后基线验证登记-执行人-agy)。
 - [x] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_8c1aaca`（用户已明确批准“合”，已快进合入 main@8c1aaca；2026-10-17）。落实工单 A 反向核查与全量门禁收据（13/13 PASS，proc_returncode: 0）。
 - [ ] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_final_acceptance`（agy；基于 origin/main@8c1aaca；分支 `agy/T-FIX-20261017-STOP02-RS`；2026-10-17）。落实工单 B 最终验收门禁复核（5af4690）：1) 业务代码锁定 fb17fc5，81/81 单测 PASS，clippy 零警告，fmt clean；2) 隔离环境补齐 `HL_AGENT_PRIVATE_KEY` 彻底清理并加入反例自检，探针验证子进程零泄漏；3) 顶层 docstring 同步失败保护新契约；4) 核清并说明旧收据 WSL2 墙钟步进计时差异（旧证据完整保留）；5) monotonic 严格包围最终全量门禁实测 13/13 PASS（耗时 338.57s，proc_returncode: 0，日志 338.47s，TESTS 404 passed / 5 skipped），新原样日志（ac81ce00...）与全元数据 JSON 落盘，包装器源码已入报告；6) 更正报告 client.rs 源码引用与 NaN 穿透真实分析。详见 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md)。提交推送交 codex 最终验收；不合 main，未连接生产，未部署。
-- [ ] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失**：`logged_for_codex_work_order`（agy 取证；2026-10-17）。静态代码取证确认 `quant-rs/crates/hl-client/src/client.rs:735` 存在 `pos.szi.parse().unwrap_or(0.0)`，解析失败在小额过滤（`< 1e-8`）中被跳过且未置 `any_failed`，NaN 亦逃逸为空仓。本单在运维层通过严格 Fail-Closed 防御，但源端缺口保留，已在 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md) 记录取证与改造建议，不越权改动共享客户端，待 codex 另出工单按核心风控路径审批。
+- [ ] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失（第一阶段离线核查）**：`phase1_review_complete_pending_codex_acceptance`（agy 静态取证 + qdr 独立复现；基线 `7d5c76f`；2026-10-17）。静态取证确认 `client.rs:735` 的 `pos.szi.parse().unwrap_or(0.0)`；qdr 用真实 SDK `UserStateResponse` 解析 + 真实 `sync_active_dexs` 离线复现：① 空串/非法 szi → 静默归零、`any_failed=false`、命名 DEX 被记入 `empty_success_dexs` 并移出 `active_dexs`（主 DEX 同样每轮丢弃），下游引擎可在 120s 宽限后把该仓当外部平仓（补记假成交 + 撤交易所止损）；② `NaN/inf/-Infinity` 解析成功并穿透 1e-8 过滤，以非有限尺寸下发，引擎侧平仓/补挂 SL 均被强类型拒绝并告警；③ 缺失 `szi`/`assetPositions` 为整包解析失败、降级正常（fail-closed）。报告含最小修复方案（仅 client.rs：非法/非有限 szi 标记 DEX 降级且不记 empty_success）、必要正反对照与未验证边界：[T_FIX_20261017_RS_POSITION_INPUT.md](../../archive/docs/T_FIX_20261017_RS_POSITION_INPUT.md)。本阶段未改业务代码、未合 main、未部署；修复触及核心风控路径（hl-client），实施与合入须另行审批。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
