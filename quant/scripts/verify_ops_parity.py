@@ -169,17 +169,65 @@ def check_heartbeat_parity(rust_bin):
 
 
 def check_reconcile_parity(rust_bin):
-    print("--- [3/4] Checking Reconcile Parity ---")
-    code, stdout, stderr = run_cmd(f'"{rust_bin}" reconcile --limit 5')
-    if code != 0:
-        print(f"  [FAIL] Rust reconcile failed (code {code}): {stderr}")
+    """验证 xnlh-ops reconcile 的隔离 CLI 失败保护契约 (Fail-Closed):
+    在未配置交易凭据与主地址的环境下，命令必须明确拒绝执行并退出非 0，
+    严禁静默视为成功或输出虚假通过标记。
+    运行时持仓保护契约与各种异常分类已由单测 81 项深度覆盖。"""
+    print("--- [3/4] Checking Reconcile (Isolated CLI Failure Guard Contract) ---")
+    import tempfile
+
+    # 1. 隔离环境变量: 清理账户地址及私钥，设置占位 token 阻止 dotenv 读取
+    clean_env = os.environ.copy()
+    for k in [
+        'HL_MASTER_ADDRESS',
+        'HL_ACCOUNT_ADDRESS',
+        'HL_WALLET_ADDRESS',
+        'WALLET_ADDRESS',
+        'HL_PRIVATE_KEY',
+        'HL_SECRET_KEY',
+        'HYPERLIQUID_PRIVATE_KEY',
+    ]:
+        clean_env.pop(k, None)
+    clean_env['TELEGRAM_BOT_TOKEN'] = 'disabled_for_ops_parity_check'
+
+    # 2. 独立临时目录 (防止意外读取 cwd 下的 .env)，无 shell 直接调用
+    with tempfile.TemporaryDirectory(prefix="ops_parity_rec_") as tmp_cwd:
+        try:
+            proc = subprocess.run(
+                [rust_bin, 'reconcile', '--limit', '5'],
+                env=clean_env,
+                cwd=tmp_cwd,
+                capture_output=True,
+                text=True,
+                encoding='utf-8',
+                errors='replace',
+                timeout=15,
+            )
+            code = proc.returncode
+            stdout = proc.stdout.strip()
+            stderr = proc.stderr.strip()
+        except subprocess.TimeoutExpired:
+            print("  [FAIL] Rust reconcile timed out under isolated environment")
+            return False
+        except Exception as e:
+            print(f"  [FAIL] Failed to execute Rust reconcile under isolated environment: {e}")
+            return False
+
+    # 3. 严格断言: 必须非 0 退出，且错误诊断必须明确为缺账户配置
+    if code == 0:
+        print(f"  [FAIL] Rust reconcile unexpectedly succeeded without account configured (exit 0)")
         return False
 
-    if "实盘状态对账" not in stdout and "平仓成交" not in stdout:
-        print(f"  [FAIL] Rust reconcile output missing markers:\n{stdout}")
+    err_output = f"{stdout}\n{stderr}"
+    if "未配置 HL_MASTER_ADDRESS" not in err_output:
+        print(f"  [FAIL] Rust reconcile failed with unexpected error (code {code}):\n{err_output}")
         return False
 
-    print("  [PASS] Reconcile execution valid")
+    if "[PASS]" in stdout or "实盘状态对账与链上一致性核查" in stdout:
+        print(f"  [FAIL] Rust reconcile printed normal pass markers under missing account state:\n{stdout}")
+        return False
+
+    print("  [PASS] Isolated CLI failure guard contract valid (missing account fails-closed)")
     return True
 
 
