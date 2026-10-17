@@ -23,8 +23,25 @@ const (
 // KnownDEXs 已知活跃的 Builder DEX 列表
 var KnownDEXs = []string{"", "xyz", "flx", "vntl", "hyna", "km", "abcd", "cash", "para", "mkts", "io"}
 
-// DiagnosticWriter 用于输出只读客户端的诊断/告警日志 (默认 stderr，防止污染 stdout JSON)
-var DiagnosticWriter io.Writer = os.Stderr
+var (
+	diagnosticMu     sync.Mutex
+	DiagnosticWriter io.Writer = os.Stderr
+)
+
+// SetDiagnosticWriter 安全设置只读客户端的诊断输出目标 (防并发写竞态)
+func SetDiagnosticWriter(w io.Writer) {
+	diagnosticMu.Lock()
+	defer diagnosticMu.Unlock()
+	DiagnosticWriter = w
+}
+
+func logDiagnosticWarning(format string, a ...interface{}) {
+	diagnosticMu.Lock()
+	defer diagnosticMu.Unlock()
+	if DiagnosticWriter != nil {
+		fmt.Fprintf(DiagnosticWriter, format, a...)
+	}
+}
 
 // Client 封装只读 Hyperliquid API 请求 (零私钥)
 type Client struct {
@@ -203,7 +220,7 @@ func (c *Client) fetchAllPositions(ctx context.Context, userAddress string) ([]O
 		return nil, failedDEXs, fmt.Errorf("所有 DEX 扫描均失败: %s", strings.Join(failedDEXs, ", "))
 	}
 	if len(failedDEXs) > 0 {
-		fmt.Fprintf(DiagnosticWriter, "  [WARN] 部分 DEX 持仓扫描失败 (可能遗漏仓位): %s\n", strings.Join(failedDEXs, ", "))
+		logDiagnosticWarning("  [WARN] 部分 DEX 持仓扫描失败 (可能遗漏仓位): %s\n", strings.Join(failedDEXs, ", "))
 	}
 	return allPos, failedDEXs, nil
 }
@@ -316,7 +333,7 @@ func (c *Client) fetchAllOpenTriggerOrders(ctx context.Context, userAddress stri
 		return nil, failedOrderDEXs, fmt.Errorf("所有 DEX 止损单扫描均失败: %s", strings.Join(failedOrderDEXs, ", "))
 	}
 	if len(failedOrderDEXs) > 0 {
-		fmt.Fprintf(DiagnosticWriter, "  [WARN] 部分 DEX 止损单扫描失败: %s\n", strings.Join(failedOrderDEXs, ", "))
+		logDiagnosticWarning("  [WARN] 部分 DEX 止损单扫描失败: %s\n", strings.Join(failedOrderDEXs, ", "))
 	}
 	return allOrders, failedOrderDEXs, nil
 }
@@ -366,9 +383,12 @@ func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string)
 		limPx, _ := strconv.ParseFloat(o.LimitPx, 64)
 		sz, _ := strconv.ParseFloat(o.Sz, 64)
 		sym := normalizeCoin(o.Coin)
-		side := "SELL"
-		if strings.ToUpper(o.Side) == "B" || strings.ToUpper(o.Side) == "BUY" {
+		rawSide := strings.ToUpper(strings.TrimSpace(o.Side))
+		side := rawSide
+		if rawSide == "B" || rawSide == "BUY" {
 			side = "BUY"
+		} else if rawSide == "A" || rawSide == "S" || rawSide == "SELL" {
+			side = "SELL"
 		}
 		list = append(list, TriggerOrder{
 			Symbol:           sym,

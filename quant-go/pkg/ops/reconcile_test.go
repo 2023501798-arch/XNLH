@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -886,8 +887,8 @@ func TestRunReconcile_HTTPTest_ClientToSummaryToReconcile(t *testing.T) {
 		p := output.NewPrinter(&stdout, &stderr, output.FormatJSON, true, false, false)
 
 		origWriter := hyperliquid.DiagnosticWriter
-		hyperliquid.DiagnosticWriter = &stderr
-		defer func() { hyperliquid.DiagnosticWriter = origWriter }()
+		hyperliquid.SetDiagnosticWriter(&stderr)
+		defer func() { hyperliquid.SetDiagnosticWriter(origWriter) }()
 
 		_, errReconcile := runReconcile(context.Background(), cfg, p, client)
 		if errReconcile == nil || !strings.Contains(errReconcile.Error(), "拉取链上账户事实不完整") {
@@ -924,5 +925,325 @@ func TestRunReconcile_HTTPTest_ClientToSummaryToReconcile(t *testing.T) {
 		if strings.Contains(stdout.String(), "[WARN]") {
 			t.Errorf("stdout 严禁包含 [WARN] 污染: %s", stdout.String())
 		}
+	}
+}
+
+// TestRunReconcile_STOP02_BoundaryRegressions 验证 R1-R4 返工后的正确对账语义回归
+func TestRunReconcile_STOP02_BoundaryRegressions(t *testing.T) {
+	cases := []struct {
+		name              string
+		expectMatched     bool
+		expectMissingProt bool
+		expectStatus      ReconcileStatus
+		causeCheck        string
+	}{
+		{
+			name:              "empty_condition",
+			expectMatched:     false,
+			expectMissingProt: true,
+			expectStatus:      StatusMissingRemote,
+			causeCheck:        "未检出有效止损单保护",
+		},
+		{
+			name:              "missing_remote_cloid",
+			expectMatched:     false,
+			expectMissingProt: false,
+			expectStatus:      StatusMissingLocal,
+			causeCheck:        "缺少 CLOID 归属证据",
+		},
+		{
+			name:              "price_only_tracking",
+			expectMatched:     false,
+			expectMissingProt: false,
+			expectStatus:      StatusMissingLocal,
+			causeCheck:        "缺少 CLOID 归属证据",
+		},
+		{
+			name:              "tiny_unprotected",
+			expectMatched:     false,
+			expectMissingProt: true,
+			expectStatus:      StatusMissingRemote,
+			causeCheck:        "未检出有效止损单保护",
+		},
+		{
+			name:              "tiny_undercovered",
+			expectMatched:     false,
+			expectMissingProt: true,
+			expectStatus:      StatusMissingRemote,
+			causeCheck:        "未检出有效止损单保护",
+		},
+		{
+			name:              "rounded_stop_price",
+			expectMatched:     true,
+			expectMissingProt: false,
+			expectStatus:      StatusMatch,
+			causeCheck:        "受本地跟踪",
+		},
+		{
+			name:              "price_drift_exceeded",
+			expectMatched:     false,
+			expectMissingProt: true,
+			expectStatus:      StatusDiff,
+			causeCheck:        "止损触发价与本地记录不一致",
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			dbPath := filepath.Join(tmp, "trading_log.db")
+			createMockTradingDB(t, dbPath)
+			d, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Exec("INSERT INTO shadow_state VALUES ('sl_cloid_NBIS','0xabc123'),('sl_px_NBIS','240')"); err != nil {
+				t.Fatal(err)
+			}
+			pos := hyperliquid.OnchainPosition{Symbol: "NBIS", DEX: "", Size: 1.27, EntryPx: 247.70}
+			order := hyperliquid.TriggerOrder{
+				Symbol:           "NBIS",
+				DEX:              "",
+				Side:             "SELL",
+				Size:             1.27,
+				OID:              8888,
+				Cloid:            "0xabc123",
+				TriggerCondition: "Price below 240",
+				TriggerPx:        240,
+				LimitPx:          238,
+				IsReduceOnly:     true,
+			}
+			orders := []hyperliquid.TriggerOrder{order}
+
+			switch tc.name {
+			case "empty_condition":
+				orders[0].TriggerCondition = ""
+			case "missing_remote_cloid":
+				orders[0].Cloid = ""
+			case "price_only_tracking":
+				if _, err := d.Exec("DELETE FROM shadow_state WHERE key='sl_cloid_NBIS'"); err != nil {
+					t.Fatal(err)
+				}
+			case "tiny_unprotected":
+				pos.Size = 0.00005
+				orders = nil
+				if _, err := d.Exec("UPDATE position_snapshots SET size=?", pos.Size); err != nil {
+					t.Fatal(err)
+				}
+			case "tiny_undercovered":
+				pos.Size = 0.0002
+				orders[0].Size = 0.00011 // 55% 覆盖率
+				if _, err := d.Exec("UPDATE position_snapshots SET size=?", pos.Size); err != nil {
+					t.Fatal(err)
+				}
+			case "rounded_stop_price":
+				orders[0].TriggerPx = 240.1 // 漂移 0.0417% <= 0.1% 容差
+				orders[0].TriggerCondition = "Price below 240.1"
+			case "price_drift_exceeded":
+				orders[0].TriggerPx = 240.5 // 漂移 0.208% > 0.1% 容差
+				orders[0].TriggerCondition = "Price below 240.5"
+			}
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			var out, diag bytes.Buffer
+			printer := output.NewPrinter(&out, &diag, output.FormatJSON, true, false, false)
+			cfg := &config.Config{TradingDBPath: dbPath, AccountAddress: "0xABC"}
+			source := fixedAccountSummary{value: &hyperliquid.AccountSummary{
+				AccountValue: 789.64,
+				Positions:    []hyperliquid.OnchainPosition{pos},
+				OpenOrders:   orders,
+				IsComplete:   true,
+			}}
+			report, err := runReconcile(context.Background(), cfg, printer, source)
+			if err != nil {
+				t.Fatalf("runReconcile 失败: %v", err)
+			}
+
+			if report.IsMatched != tc.expectMatched {
+				t.Errorf("%s: 期望 IsMatched=%v, 实际=%v", tc.name, tc.expectMatched, report.IsMatched)
+			}
+			if report.HasMissingProtection() != tc.expectMissingProt {
+				t.Errorf("%s: 期望 HasMissingProtection=%v, 实际=%v", tc.name, tc.expectMissingProt, report.HasMissingProtection())
+			}
+
+			var found *ReconcileItem
+			for idx := range report.Items {
+				it := &report.Items[idx]
+				if it.Category == "ORDER" && it.Symbol == "NBIS" {
+					found = it
+					break
+				}
+			}
+			if found == nil {
+				t.Fatalf("%s: 未找到 NBIS ORDER 条目", tc.name)
+			}
+			if found.Status != tc.expectStatus {
+				t.Errorf("%s: 期望 ORDER Status=%s, 实际=%s", tc.name, tc.expectStatus, found.Status)
+			}
+			if !strings.Contains(found.LikelyCause, tc.causeCheck) {
+				t.Errorf("%s: 期望原因包含 %q, 实际=%q", tc.name, tc.causeCheck, found.LikelyCause)
+			}
+			if !tc.expectMatched && tc.expectStatus != StatusMatch && strings.Contains(found.LikelyCause, "受本地跟踪") {
+				t.Errorf("%s: 未确认匹配时严禁断言为受本地跟踪", tc.name)
+			}
+		})
+	}
+}
+
+// TestRunReconcile_STOP02_MultiPriceScales 验证多价格尺度 (高价 BTC / 低价 DOGE) 相对 0.1% 容差正确性
+func TestRunReconcile_STOP02_MultiPriceScales(t *testing.T) {
+	cases := []struct {
+		name          string
+		symbol        string
+		posSize       float64
+		localSlPx     float64
+		orderTrigger  float64
+		expectMatched bool
+	}{
+		// 高价标的 BTC: 期望 60000, 0.1% 容差为 60
+		{"BTC_within_tolerance", "BTC", 0.1, 60000.0, 60050.0, true},   // +50 (0.0833% <= 0.1%)
+		{"BTC_exceeds_tolerance", "BTC", 0.1, 60000.0, 60100.0, false}, // +100 (0.1667% > 0.1%)
+		// 低价标的 DOGE: 期望 0.12, 0.1% 容差为 0.00012
+		{"DOGE_within_tolerance", "DOGE", 1000.0, 0.12, 0.1201, true},   // +0.0001 (0.0833% <= 0.1%)
+		{"DOGE_exceeds_tolerance", "DOGE", 1000.0, 0.12, 0.1203, false}, // +0.0003 (0.25% > 0.1%)
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmp := t.TempDir()
+			dbPath := filepath.Join(tmp, "trading_log.db")
+			createMockTradingDB(t, dbPath)
+			d, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			cloidKey := fmt.Sprintf("sl_cloid_%s", tc.symbol)
+			pxKey := fmt.Sprintf("sl_px_%s", tc.symbol)
+			if _, err := d.Exec("INSERT INTO shadow_state VALUES (?, '0xabc123'), (?, ?)", cloidKey, pxKey, fmt.Sprintf("%.6f", tc.localSlPx)); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Exec("DELETE FROM position_snapshots"); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Exec("INSERT INTO position_snapshots VALUES (?, ?, ?, ?, '2026-09-24T17:00:00Z')", tc.symbol, tc.posSize, tc.localSlPx*1.05, tc.localSlPx*1.05); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := d.Exec("UPDATE equity SET equity=10000.0, capital=10000.0"); err != nil {
+				t.Fatal(err)
+			}
+			if err := d.Close(); err != nil {
+				t.Fatal(err)
+			}
+
+			pos := hyperliquid.OnchainPosition{Symbol: tc.symbol, Size: tc.posSize, EntryPx: tc.localSlPx * 1.05}
+			order := hyperliquid.TriggerOrder{
+				Symbol:           tc.symbol,
+				Side:             "SELL",
+				Size:             tc.posSize,
+				OID:              9999,
+				Cloid:            "0xabc123",
+				TriggerCondition: fmt.Sprintf("Price below %.4f", tc.orderTrigger),
+				TriggerPx:        tc.orderTrigger,
+				IsReduceOnly:     true,
+			}
+
+			var out, diag bytes.Buffer
+			printer := output.NewPrinter(&out, &diag, output.FormatJSON, true, false, false)
+			cfg := &config.Config{TradingDBPath: dbPath, AccountAddress: "0xABC"}
+			source := fixedAccountSummary{value: &hyperliquid.AccountSummary{
+				AccountValue: 10000.0,
+				Positions:    []hyperliquid.OnchainPosition{pos},
+				OpenOrders:   []hyperliquid.TriggerOrder{order},
+				IsComplete:   true,
+			}}
+			report, err := runReconcile(context.Background(), cfg, printer, source)
+			if err != nil {
+				t.Fatalf("runReconcile 失败: %v", err)
+			}
+			if report.IsMatched != tc.expectMatched {
+				t.Errorf("%s: 期望 IsMatched=%v, 实际=%v", tc.name, tc.expectMatched, report.IsMatched)
+			}
+		})
+	}
+}
+
+// TestRunReconcile_HTTPTest_InvalidSide 验证从 HTTP 链路解析出的非有效 side 不会误判为有效止损
+func TestRunReconcile_HTTPTest_InvalidSide(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]interface{}
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		reqType, _ := body["type"].(string)
+
+		switch reqType {
+		case "clearinghouseState":
+			_ = json.NewEncoder(w).Encode(map[string]interface{}{
+				"marginSummary": map[string]interface{}{
+					"accountValue":    "789.64",
+					"totalMarginUsed": "100.0",
+				},
+				"withdrawable": "689.64",
+				"assetPositions": []map[string]interface{}{
+					{
+						"position": map[string]interface{}{
+							"coin":          "NBIS",
+							"szi":           "1.27",
+							"entryPx":       "247.70",
+							"unrealizedPnl": "0.0",
+							"liquidationPx": "180.0",
+						},
+					},
+				},
+			})
+		case "frontendOpenOrders":
+			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
+				{
+					"coin":             "NBIS",
+					"oid":              8888,
+					"cloid":            "0xabc123",
+					"side":             "NOT_A_SIDE", // 错误的方向指示符
+					"sz":               "1.27",
+					"triggerCondition": "Price below 240",
+					"triggerPx":        "240.0",
+					"limitPx":          "238.0",
+					"reduceOnly":       true,
+					"orderType":        "Stop Loss",
+				},
+			})
+		}
+	}))
+	defer server.Close()
+
+	tmpDir := t.TempDir()
+	dbPath := filepath.Join(tmpDir, "trading_log.db")
+	createMockTradingDB(t, dbPath)
+	d, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, _ = d.Exec("INSERT INTO shadow_state VALUES ('sl_cloid_NBIS','0xabc123'),('sl_px_NBIS','240')")
+	_ = d.Close()
+
+	cfg := &config.Config{
+		ProjectRoot:    tmpDir,
+		DataDir:        tmpDir,
+		TradingDBPath:  dbPath,
+		AccountAddress: "0x48DD016824F6977211e894ca89AAbFfEB529dD46",
+	}
+
+	client := hyperliquid.NewClientWithBaseURL(server.Client(), server.URL)
+	var stdout, stderr bytes.Buffer
+	p := output.NewPrinter(&stdout, &stderr, output.FormatJSON, true, false, false)
+
+	report, errReconcile := runReconcile(context.Background(), cfg, p, client)
+	if errReconcile != nil {
+		t.Fatalf("runReconcile 期望成功返回对账单，得到: %v", errReconcile)
+	}
+	if report.IsMatched {
+		t.Errorf("HTTP 订单包含无效 side 时严禁 IsMatched=true (假绿)")
+	}
+	if !report.HasMissingProtection() {
+		t.Errorf("HTTP 订单包含无效 side 时必须判定 HasMissingProtection=true")
 	}
 }

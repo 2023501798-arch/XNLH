@@ -212,7 +212,7 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 	matchedOrderOIDs := make(map[uint64]bool)
 
 	for _, p := range onchain.Positions {
-		if math.Abs(p.Size) < 0.0001 {
+		if math.Abs(p.Size) <= 1e-8 {
 			continue
 		}
 		normSym := hyperliquid.NormalizeSymbol(p.Symbol)
@@ -265,17 +265,36 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 				if hasSlPx {
 					delta = fmt.Sprintf("%.4f", math.Abs(bestOrd.TriggerPx-dbSlPx))
 				}
-				if bestOrd.Cloid != "" && dbCloid != "" &&
-					hyperliquid.NormalizeCloid(bestOrd.Cloid) != hyperliquid.NormalizeCloid(dbCloid) {
-					status = StatusDiff
-					cause = "CLOID 不匹配 (可能发生过止损单重新挂置更新)"
-				} else if hasSlPx && math.Abs(bestOrd.TriggerPx-dbSlPx) > 0.0001 {
-					status = StatusDiff
-					cause = "止损触发价与本地记录不一致"
+			}
+
+			normRemoteCloid := hyperliquid.NormalizeCloid(bestOrd.Cloid)
+			normLocalCloid := hyperliquid.NormalizeCloid(dbCloid)
+
+			priceMismatch := false
+			if hasSlPx && dbSlPx > 0 {
+				relDiff := math.Abs(bestOrd.TriggerPx-dbSlPx) / dbSlPx
+				if relDiff > 0.001 {
+					priceMismatch = true
 				}
+			}
+
+			if dbCloid != "" && bestOrd.Cloid != "" && normRemoteCloid == normLocalCloid {
+				if priceMismatch {
+					status = StatusDiff
+					cause = fmt.Sprintf("止损触发价与本地记录不一致 (偏离 > 0.1%%, remote=%.4f, local=%.4f)", bestOrd.TriggerPx, dbSlPx)
+				} else {
+					status = StatusMatch
+					cause = "止损单已在交易所排队并受本地跟踪"
+				}
+			} else if dbCloid != "" && bestOrd.Cloid != "" && normRemoteCloid != normLocalCloid {
+				status = StatusDiff
+				cause = "CLOID 不匹配 (可能发生过止损单重新挂置更新)"
+			} else if bestOrd.Cloid == "" {
+				status = StatusMissingLocal
+				cause = "链上存在有效保护单，但挂单缺少 CLOID 归属证据 (存在保护证据但归属未核实)"
 			} else {
 				status = StatusMissingLocal
-				cause = "链上存在有效保护单，但本地 shadow_state 未记录该 CLOID (存在保护证据但归属未核实)"
+				cause = "链上存在有效保护单，但本地 shadow_state 缺少 CLOID 归属证据 (存在保护证据但归属未核实)"
 			}
 
 			items = append(items, ReconcileItem{
@@ -391,7 +410,7 @@ func isQualifyingStopLoss(pos hyperliquid.OnchainPosition, o hyperliquid.Trigger
 	if math.IsNaN(o.Size) || math.IsInf(o.Size, 0) || o.Size <= 0 {
 		return false, "挂单数量无效或小于等于零"
 	}
-	if math.IsNaN(pos.Size) || math.IsInf(pos.Size, 0) || math.Abs(pos.Size) < 0.0001 {
+	if math.IsNaN(pos.Size) || math.IsInf(pos.Size, 0) || math.Abs(pos.Size) <= 1e-8 {
 		return false, "持仓量为零或无效"
 	}
 
@@ -408,28 +427,33 @@ func isQualifyingStopLoss(pos hyperliquid.OnchainPosition, o hyperliquid.Trigger
 		return false, "标的不一致"
 	}
 
-	// 4. 方向与触发条件判断 (严禁将止盈单充当止损)
+	// 4. 方向与触发条件判断 (必须正向证明有效平仓方向与触发条件，严禁将止盈单充当止损)
 	cond := strings.ToLower(strings.TrimSpace(o.TriggerCondition))
 	if pos.Size > 0 { // 多头持仓: 必须卖出平仓，且在价格跌落时触发 (<=, <, below)
-		if !strings.EqualFold(o.Side, "SELL") && !strings.EqualFold(o.Side, "S") {
+		if !strings.EqualFold(o.Side, "SELL") && !strings.EqualFold(o.Side, "S") && !strings.EqualFold(o.Side, "A") {
 			return false, "多头持仓需卖出平仓单"
 		}
-		if strings.Contains(cond, ">") || strings.Contains(cond, "above") ||
-			strings.Contains(cond, "take profit") || strings.Contains(cond, "tp") {
-			return false, "触发条件为向上触发或止盈单，非有效止损"
+		hasDownward := strings.Contains(cond, "below") || strings.Contains(cond, "<=") || strings.Contains(cond, "<")
+		hasUpward := strings.Contains(cond, "above") || strings.Contains(cond, ">=") || strings.Contains(cond, ">")
+		isTP := strings.Contains(cond, "take profit") || cond == "tp" || strings.HasPrefix(cond, "tp ") || strings.HasSuffix(cond, " tp") || strings.Contains(cond, " tp ")
+		if !hasDownward || hasUpward || isTP {
+			return false, "触发条件未包含有效向下触发指示符 (below/<) 或包含矛盾/止盈指示符"
 		}
 	} else { // 空头持仓: 必须买入平仓，且在价格上涨时触发 (>=, >, above)
 		if !strings.EqualFold(o.Side, "BUY") && !strings.EqualFold(o.Side, "B") {
 			return false, "空头持仓需买入平仓单"
 		}
-		if strings.Contains(cond, "<") || strings.Contains(cond, "below") ||
-			strings.Contains(cond, "take profit") || strings.Contains(cond, "tp") {
-			return false, "触发条件为向下触发或止盈单，非有效止损"
+		hasUpward := strings.Contains(cond, "above") || strings.Contains(cond, ">=") || strings.Contains(cond, ">")
+		hasDownward := strings.Contains(cond, "below") || strings.Contains(cond, "<=") || strings.Contains(cond, "<")
+		isTP := strings.Contains(cond, "take profit") || cond == "tp" || strings.HasPrefix(cond, "tp ") || strings.HasSuffix(cond, " tp") || strings.Contains(cond, " tp ")
+		if !hasUpward || hasDownward || isTP {
+			return false, "触发条件未包含有效向上触发指示符 (above/>) 或包含矛盾/止盈指示符"
 		}
 	}
 
-	// 5. 充分覆盖语义: 允许减仓后挂单数量偏大，但数量不足判缺陷 (沿用 0.0001 容差)
-	if o.Size < math.Abs(pos.Size)-0.0001 {
+	// 5. 充分覆盖语义: 允许减仓后挂单数量偏大，但数量不足判缺陷 (对齐 Rust 容差契约)
+	eps := math.Max(math.Abs(pos.Size), 1.0) * 1e-8
+	if o.Size+eps < math.Abs(pos.Size) {
 		return false, "挂单数量不足以覆盖持仓"
 	}
 
