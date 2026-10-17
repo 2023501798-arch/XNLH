@@ -369,6 +369,91 @@ pub(crate) fn build_dex_scan_list<'a>(
     dex_list
 }
 
+/// 跟踪单轮 DEX 扫描的未决变更与成功事实 (T-FIX-20261017-RS-POSITION-INPUT)
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct DexScanBatchOutcome {
+    pub hit_dexs: Vec<String>,
+    pub empty_success_dexs: Vec<String>,
+    pub pending_to_add: Vec<String>,
+    pub pending_to_remove: Vec<String>,
+    pub any_failed: bool,
+}
+
+impl DexScanBatchOutcome {
+    pub(crate) fn new() -> Self {
+        Self::default()
+    }
+
+    /// 标记某个命名 DEX 访问失败或数据不完整（网络/HTTP/JSON/坏数据）
+    pub(crate) fn record_failure(&mut self, dex: Option<&str>) {
+        self.any_failed = true;
+        if let Some(d) = dex {
+            mark_dex_pending(&mut self.pending_to_add, d);
+        }
+    }
+
+    /// 记录某个命名 DEX 的解析结果
+    pub(crate) fn record_parsed(&mut self, dex: Option<&str>, parsed: &ParsedPositions) {
+        if parsed.has_invalid_record {
+            // 坏记录标记失败并加入未决
+            self.any_failed = true;
+            if let Some(d) = dex {
+                mark_dex_pending(&mut self.pending_to_add, d);
+            }
+        } else if let Some(d) = dex {
+            // R1 修复: 收到可信完整成功响应，向 pending_to_remove 追加该 DEX，供后续解除
+            mark_dex_pending(&mut self.pending_to_remove, d);
+        }
+
+        if parsed.has_effective_pos {
+            if let Some(d) = dex {
+                let name = d.to_string();
+                if !self.hit_dexs.contains(&name) {
+                    self.hit_dexs.push(name);
+                }
+            }
+        } else if let Some(d) = dex {
+            // 只有既无有效仓位又无坏记录，才算明确成功空仓
+            if !parsed.has_invalid_record {
+                self.empty_success_dexs.push(d.to_string());
+            }
+        }
+    }
+
+    /// R2 修复: 当发生 429 短路等提前中断时，将扫描列表中尚未执行的全部剩余命名 DEX 纳入未决
+    pub(crate) fn record_short_circuit_skipped<'a, I>(&mut self, remaining_dexs: I)
+    where
+        I: IntoIterator<Item = Option<&'a str>>,
+    {
+        self.any_failed = true;
+        for d in remaining_dexs.into_iter().flatten() {
+            mark_dex_pending(&mut self.pending_to_add, d);
+        }
+    }
+
+    /// 将本轮累积的状态原子提交到持久状态 (active_dexs, pending_dexs)，并计算最终降级状态
+    pub(crate) fn commit(
+        self,
+        active_dexs: &mut Vec<String>,
+        pending_dexs: &mut Vec<String>,
+    ) -> bool {
+        // 1. 同步 active_dexs
+        sync_active_dexs(active_dexs, &self.hit_dexs, &self.empty_success_dexs);
+
+        // 2. 更新 pending_dexs: 先添加待决项，再解除成功项
+        for d in &self.pending_to_add {
+            mark_dex_pending(pending_dexs, d);
+        }
+        for d in &self.pending_to_remove {
+            resolve_dex_pending(pending_dexs, d);
+        }
+
+        // 3. 计算本轮最终降级状态 (反稀释不变量)
+        let has_pending = !pending_dexs.is_empty();
+        self.any_failed || has_pending
+    }
+}
+
 /// perpDexs 返回 [null, {name:"xyz",...}] — 数组下标即 perp_dex_index。
 /// 解析失败退回实测事实 (主网 xyz=index 1) 并 WARN — 不静默跳过注入。
 async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {
@@ -783,16 +868,12 @@ impl HlClient {
             &cached_active,
             &cached_pending,
         );
-        let mut hit_dexs: Vec<String> = Vec::new();
-        let mut empty_success_dexs: Vec<String> = Vec::new();
-        let mut pending_to_add: Vec<String> = Vec::new();
-        let mut pending_to_remove: Vec<String> = Vec::new();
-        let mut any_failed = false;
+        let mut outcome = DexScanBatchOutcome::new();
         // T-OBS-21: 本轮扫描已遇到的 429 次数。达到 MAX_429_PER_FULL_SCAN 即短路 —
         // 额度的语义是"别再打了", 继续打剩余 DEX 只会延长限流窗口且仍拿不到数据。
         let mut limited_count = 0usize;
         let dex_list_len = dex_list.len(); // into_iter 前取长度, 供短路时报告剩余数
-        for (i, dex) in dex_list.into_iter().enumerate() {
+        for (i, dex) in dex_list.iter().copied().enumerate() {
             // 请求间留间隔 — 见 DEX_SCAN_GAP_MS 注释 (防 CloudFront 突发限流)
             if i > 0 {
                 tokio::time::sleep(Duration::from_millis(DEX_SCAN_GAP_MS)).await;
@@ -810,10 +891,7 @@ impl HlClient {
             let resp = match self.post_with_retry(&payload).await {
                 Ok(r) => r,
                 Err(e) => {
-                    any_failed = true;
-                    if let Some(d) = dex {
-                        mark_dex_pending(&mut pending_to_add, d);
-                    }
+                    outcome.record_failure(dex);
                     if is_rate_limited(&e) {
                         // 429: 短退避已在 post_with_retry 内完成, 这里只计数并短路。
                         // 判定逻辑抽成 on_dex_429 (纯函数, 可单测) — 见其文档。
@@ -823,8 +901,10 @@ impl HlClient {
                             "[Positions] WARN: clearinghouseState (dex={:?}) 429 rate limited ({}/{})",
                             dex, limited_count, MAX_429_PER_FULL_SCAN
                         );
-                        // 短路与继续两条路径都标降级 — 契约见 on_dex_429 文档
                         if brk {
+                            // R2: 429 短路时，将扫描列表中尚未执行的全部剩余命名 DEX 纳入未决
+                            outcome
+                                .record_short_circuit_skipped(dex_list.iter().skip(i + 1).copied());
                             // T-OPS-36: 触发短路后设置 15 秒静默退避，避免每拍试探延长网关限流惩罚
                             *self.rate_limit_cooldown_until.lock().unwrap() =
                                 Some(std::time::Instant::now() + Duration::from_secs(5));
@@ -842,67 +922,29 @@ impl HlClient {
                     dex,
                     resp.status()
                 );
-                any_failed = true;
-                if let Some(d) = dex {
-                    mark_dex_pending(&mut pending_to_add, d);
-                }
+                outcome.record_failure(dex);
                 continue;
             }
             let state: hyperliquid_rust_sdk::UserStateResponse = match resp.json().await {
                 Ok(s) => s,
                 Err(e) => {
                     eprintln!("[Positions] WARN: failed to parse clearinghouseState (dex={:?}): {}, skipping", dex, e);
-                    any_failed = true;
-                    if let Some(d) = dex {
-                        mark_dex_pending(&mut pending_to_add, d);
-                    }
+                    outcome.record_failure(dex);
                     continue;
                 }
             };
 
             let parsed = parse_clearinghouse_positions(&state.asset_positions);
-
-            if parsed.has_invalid_record {
-                any_failed = true;
-                if let Some(d) = dex {
-                    mark_dex_pending(&mut pending_to_add, d);
-                }
-            } else if let Some(d) = dex {
-                resolve_dex_pending(&mut pending_to_remove, d);
-            }
-
-            if parsed.has_effective_pos {
-                if let Some(d) = dex {
-                    let name = d.to_string();
-                    if !hit_dexs.contains(&name) {
-                        hit_dexs.push(name);
-                    }
-                }
-            } else if let Some(d) = dex {
-                if !parsed.has_invalid_record {
-                    empty_success_dexs.push(d.to_string());
-                }
-            }
-
+            // R1: 成功响应通过 record_parsed 记录到 pending_to_remove 解除队列
+            outcome.record_parsed(dex, &parsed);
             positions.extend(parsed.positions);
         }
 
-        {
+        let degraded = {
             let mut act = self.active_dexs.lock().unwrap();
-            sync_active_dexs(&mut act, &hit_dexs, &empty_success_dexs);
-        }
-        {
             let mut pend = self.pending_dexs.lock().unwrap();
-            for d in &pending_to_add {
-                mark_dex_pending(&mut pend, d);
-            }
-            for d in &pending_to_remove {
-                resolve_dex_pending(&mut pend, d);
-            }
-        }
-
-        let has_pending = !self.pending_dexs.lock().unwrap().is_empty();
-        let degraded = any_failed || has_pending;
+            outcome.commit(&mut act, &mut pend)
+        };
 
         *self.position_cache.lock().unwrap() = Some((std::time::Instant::now(), positions.clone()));
         *self.positions_degraded.lock().unwrap() = degraded;
@@ -2150,95 +2192,204 @@ mod tests {
         assert_eq!(list5, vec![None, Some("xyz"), Some("flx"), Some("vntl")]);
     }
 
-    /// T-FIX-20261017-RS-POSITION-INPUT: 未决状态机生命周期、反稀释与 429 短路保护测试
+    /// T-FIX-20261017-RS-POSITION-INPUT (R1 修复验证):
+    /// 首轮失败 → 局部重查 → 持续失败 → 明确可信成功后真实 pending 解除并恢复正常
     #[test]
-    fn test_pending_dexs_lifecycle_anti_dilution_and_429_short_circuit() {
-        // 1. mark_dex_pending 与 resolve_dex_pending 幂等性
-        let mut pend = Vec::new();
-        mark_dex_pending(&mut pend, "xyz");
-        mark_dex_pending(&mut pend, "xyz"); // 重复添加不造成多重副本
-        assert_eq!(pend, vec!["xyz".to_string()]);
+    fn test_pending_dexs_lifecycle_full_recovery_via_outcome() {
+        let perps = vec!["xyz".to_string(), "flx".to_string()];
+        let mut active_dexs = Vec::new();
+        let mut pending_dexs = Vec::new();
 
-        mark_dex_pending(&mut pend, "flx");
-        assert_eq!(pend, vec!["xyz".to_string(), "flx".to_string()]);
+        // --- 第 1 轮: 全量扫描 (初始 active/pending 均为空) ---
+        let list1 = build_dex_scan_list(true, &perps, &active_dexs, &pending_dexs);
+        assert_eq!(list1, vec![None, Some("xyz"), Some("flx")]);
 
-        resolve_dex_pending(&mut pend, "xyz");
-        assert_eq!(pend, vec!["flx".to_string()]);
+        let mut outcome1 = DexScanBatchOutcome::new();
+        // 主 DEX (None) 成功，无仓位
+        let parsed_main = parse_clearinghouse_positions(&[]);
+        outcome1.record_parsed(None, &parsed_main);
+        // xyz 查询失败
+        outcome1.record_failure(Some("xyz"));
+        // flx 成功空仓
+        let parsed_flx = parse_clearinghouse_positions(&[]);
+        outcome1.record_parsed(Some("flx"), &parsed_flx);
 
-        resolve_dex_pending(&mut pend, "non_existent");
-        assert_eq!(pend, vec!["flx".to_string()]);
+        let degraded1 = outcome1.commit(&mut active_dexs, &mut pending_dexs);
+        assert!(degraded1, "第 1 轮 xyz 失败，必须降级");
+        assert_eq!(
+            pending_dexs,
+            vec!["xyz".to_string()],
+            "xyz 必须处于未决队列中"
+        );
+        assert!(active_dexs.is_empty(), "flx 空仓移出，xyz 失败不进 active");
 
-        // 2. 部分 DEX 成功不能稀释失败 (Anti-dilution invariant)
-        // 假设本轮主 DEX 成功且 flx 成功，但 xyz 依然在 pending 列表中
-        let current_pending = ["xyz".to_string()];
-        let any_failed_this_turn = false; // 当前执行的请求看似没有报错误
-        let has_pending = !current_pending.is_empty();
-        let degraded = any_failed_this_turn || has_pending;
-        assert!(
-            degraded,
-            "只要存在未决 DEX，即便本轮请求未报错，系统依然必须保持降级！"
+        // --- 第 2 轮: 局部扫描 (非全量) 重查 xyz ---
+        let list2 = build_dex_scan_list(false, &perps, &active_dexs, &pending_dexs);
+        assert_eq!(
+            list2,
+            vec![None, Some("xyz")],
+            "非全量扫描必须包含未决的 xyz"
         );
 
-        // 3. 429 提前结束不得清除尚未核查的未决 DEX
-        // 扫描列表：[None, Some("xyz"), Some("flx")]
-        // 其中 flx 原本在 pending 中
-        let mut scan_pending = vec!["flx".to_string()];
-        let mut pending_to_add: Vec<String> = Vec::new();
-        let pending_to_remove: Vec<String> = Vec::new();
+        let mut outcome2 = DexScanBatchOutcome::new();
+        outcome2.record_parsed(None, &parsed_main);
+        // xyz 再次失败 (例如返回坏记录)
+        let bad_pos = make_asset_pos("xyz:SNDK", "NaN");
+        let parsed_bad = parse_clearinghouse_positions(&[bad_pos]);
+        outcome2.record_parsed(Some("xyz"), &parsed_bad);
 
-        // 假设第 1 项 (xyz) 遭遇 429 触发短路 break
-        // xyz 被标记为 pending_to_add
-        mark_dex_pending(&mut pending_to_add, "xyz");
-        // 短路退出循环，flx 根本未被执行，既不在 pending_to_add 也不在 pending_to_remove
-
-        // 更新 pending_dexs
-        for d in &pending_to_add {
-            mark_dex_pending(&mut scan_pending, d);
-        }
-        for d in &pending_to_remove {
-            resolve_dex_pending(&mut scan_pending, d);
-        }
-        // 断言: 原有的 flx 完好保留，xyz 也被加入
-        assert!(scan_pending.contains(&"flx".to_string()));
-        assert!(scan_pending.contains(&"xyz".to_string()));
-        assert_eq!(scan_pending.len(), 2);
-
-        // 4. 坏记录不得被认定为“明确成功空仓”，也不得清除未决状态
-        let mut empty_success: Vec<String> = Vec::new();
-        let bad_parsed = ParsedPositions {
-            positions: vec![],
-            has_effective_pos: false,
-            has_invalid_record: true, // 坏记录
-        };
-        // 模拟循环中判定:
-        if !bad_parsed.has_effective_pos && !bad_parsed.has_invalid_record {
-            empty_success.push("xyz".to_string());
-        }
-        if !bad_parsed.has_invalid_record {
-            resolve_dex_pending(&mut scan_pending, "xyz");
-        }
-        assert!(
-            empty_success.is_empty(),
-            "有坏记录时绝不能加入 empty_success_dexs"
-        );
-        assert!(
-            scan_pending.contains(&"xyz".to_string()),
-            "有坏记录时绝不能从 pending 中移出"
+        let degraded2 = outcome2.commit(&mut active_dexs, &mut pending_dexs);
+        assert!(degraded2, "第 2 轮 xyz 依然失败，必须保持降级");
+        assert_eq!(
+            pending_dexs,
+            vec!["xyz".to_string()],
+            "xyz 必须依然在 pending 中"
         );
 
-        // 5. 明确成功空仓 (无有效仓且无坏记录) 允许移出并加入 empty_success
-        let good_empty = ParsedPositions {
-            positions: vec![],
-            has_effective_pos: false,
-            has_invalid_record: false,
-        };
-        if !good_empty.has_effective_pos && !good_empty.has_invalid_record {
-            empty_success.push("xyz".to_string());
-        }
-        if !good_empty.has_invalid_record {
-            resolve_dex_pending(&mut scan_pending, "xyz");
-        }
-        assert_eq!(empty_success, vec!["xyz".to_string()]);
-        assert!(!scan_pending.contains(&"xyz".to_string()));
+        // --- 第 3 轮: 局部扫描，xyz 明确可信成功 (无坏记录) ---
+        let list3 = build_dex_scan_list(false, &perps, &active_dexs, &pending_dexs);
+        assert_eq!(list3, vec![None, Some("xyz")]);
+
+        let mut outcome3 = DexScanBatchOutcome::new();
+        outcome3.record_parsed(None, &parsed_main);
+        // xyz 成功返回有效持仓
+        let good_pos = make_asset_pos("xyz:SNDK", "10.0");
+        let parsed_good = parse_clearinghouse_positions(&[good_pos]);
+        outcome3.record_parsed(Some("xyz"), &parsed_good);
+
+        // 验证 R1 核心修复: outcome3.pending_to_remove 必须正确收集到 "xyz"
+        assert_eq!(outcome3.pending_to_remove, vec!["xyz".to_string()]);
+
+        let degraded3 = outcome3.commit(&mut active_dexs, &mut pending_dexs);
+        // 核心断言: xyz 成功解除，pending 清空，系统完全恢复！
+        assert!(!degraded3, "第 3 轮 xyz 明确成功后，降级必须彻底解除！");
+        assert!(pending_dexs.is_empty(), "pending_dexs 必须被清空");
+        assert_eq!(
+            active_dexs,
+            vec!["xyz".to_string()],
+            "xyz 有仓位，必须进入 active_dexs"
+        );
+    }
+
+    /// T-FIX-20261017-RS-POSITION-INPUT (R2 修复验证):
+    /// 全量扫描 429 短路遗漏新 DEX → 已尝试项恢复后仍降级 → 新 DEX 自身核查后才恢复
+    #[test]
+    fn test_short_circuit_unscanned_dex_tracking_and_recovery() {
+        let perps = vec!["xyz".to_string(), "flx".to_string(), "vntl".to_string()];
+        let mut active_dexs = Vec::new();
+        let mut pending_dexs = Vec::new();
+
+        // --- 第 1 轮: 全量扫描，在 xyz 处发生 429 短路 ---
+        let list1 = build_dex_scan_list(true, &perps, &active_dexs, &pending_dexs);
+        assert_eq!(list1, vec![None, Some("xyz"), Some("flx"), Some("vntl")]);
+
+        let mut outcome1 = DexScanBatchOutcome::new();
+        // 主 DEX 成功
+        let parsed_main = parse_clearinghouse_positions(&[]);
+        outcome1.record_parsed(None, &parsed_main);
+
+        // xyz (index 1) 遭遇 429 触发短路 break
+        outcome1.record_failure(Some("xyz"));
+        // R2: 短路时将后续未执行的全部剩余项 [flx, vntl] 纳入未决
+        outcome1.record_short_circuit_skipped(list1.iter().skip(2).copied());
+
+        let degraded1 = outcome1.commit(&mut active_dexs, &mut pending_dexs);
+        assert!(degraded1, "发生 429 短路必须降级");
+        // 核心断言 (R2): 未执行的 flx 与 vntl 必须全部被安全纳入 pending_dexs！
+        assert_eq!(
+            pending_dexs,
+            vec!["xyz".to_string(), "flx".to_string(), "vntl".to_string()],
+            "短路跳过的所有后续必要 DEX 必须被登记入 pending"
+        );
+
+        // --- 第 2 轮: 局部扫描，已尝试项 xyz 恢复，但 flx/vntl 尚未成功 ---
+        let list2 = build_dex_scan_list(false, &perps, &active_dexs, &pending_dexs);
+        // 断言: 局部扫描必须覆盖所有未决的 DEX！
+        assert_eq!(
+            list2,
+            vec![None, Some("xyz"), Some("flx"), Some("vntl")],
+            "非全量扫描必须包含此前短路跳过的全部 DEX"
+        );
+
+        let mut outcome2 = DexScanBatchOutcome::new();
+        outcome2.record_parsed(None, &parsed_main);
+        // xyz 本轮恢复成功 (明确 0 仓)
+        outcome2.record_parsed(Some("xyz"), &parsed_main);
+        // flx 本轮依然请求失败
+        outcome2.record_failure(Some("flx"));
+        // vntl 本轮依然请求失败
+        outcome2.record_failure(Some("vntl"));
+
+        let degraded2 = outcome2.commit(&mut active_dexs, &mut pending_dexs);
+        // 核心断言 (反稀释): xyz 虽然恢复，但未核查的 flx/vntl 仍失败，系统绝不得误报正常！
+        assert!(degraded2, "已尝试项恢复不能代替未核查项，系统必须维持降级");
+        assert!(
+            !pending_dexs.contains(&"xyz".to_string()),
+            "xyz 应已成功解除"
+        );
+        assert_eq!(
+            pending_dexs,
+            vec!["flx".to_string(), "vntl".to_string()],
+            "尚未核查成功的 flx 和 vntl 必须牢固留在 pending"
+        );
+
+        // --- 第 3 轮: flx 与 vntl 自身明确可信成功 ---
+        let mut outcome3 = DexScanBatchOutcome::new();
+        outcome3.record_parsed(None, &parsed_main);
+        outcome3.record_parsed(Some("flx"), &parsed_main);
+        outcome3.record_parsed(Some("vntl"), &parsed_main);
+
+        let degraded3 = outcome3.commit(&mut active_dexs, &mut pending_dexs);
+        // 核心断言: 全部 DEX 自身明确核查成功后，才完全解除降级！
+        assert!(!degraded3, "全部 DEX 自身成功后方可解除降级");
+        assert!(pending_dexs.is_empty(), "pending_dexs 必须彻底清空");
+    }
+
+    /// T-FIX-20261017-RS-POSITION-INPUT: 混合好坏记录与反稀释不变量测试
+    #[test]
+    fn test_mixed_bad_records_and_anti_dilution_invariants() {
+        let mut active_dexs = Vec::new();
+        let mut pending_dexs = Vec::new();
+
+        // 1. 同一 DEX 内部好坏混合
+        let mixed = vec![
+            make_asset_pos("xyz:SNDK", "10.0"), // 有效多仓
+            make_asset_pos("xyz:SMSN", "NaN"),  // 坏记录
+        ];
+        let parsed_mixed = parse_clearinghouse_positions(&mixed);
+        assert!(parsed_mixed.has_effective_pos);
+        assert!(parsed_mixed.has_invalid_record);
+
+        let mut outcome = DexScanBatchOutcome::new();
+        outcome.record_parsed(Some("xyz"), &parsed_mixed);
+
+        // 断言: 有效持仓被保留在 hit_dexs，但因坏记录必须加入 pending_to_add，绝不进 pending_to_remove
+        assert_eq!(outcome.hit_dexs, vec!["xyz".to_string()]);
+        assert_eq!(outcome.pending_to_add, vec!["xyz".to_string()]);
+        assert!(
+            outcome.pending_to_remove.is_empty(),
+            "有坏记录时绝不能加入解除队列"
+        );
+        assert!(
+            outcome.empty_success_dexs.is_empty(),
+            "有坏记录时绝不能认定为明确空仓"
+        );
+
+        let degraded = outcome.commit(&mut active_dexs, &mut pending_dexs);
+        assert!(degraded, "混合坏记录必须触发降级");
+        assert!(
+            pending_dexs.contains(&"xyz".to_string()),
+            "xyz 必须处于未决队列中"
+        );
+
+        // 2. 多 DEX 间反稀释: 主 DEX 与 flx 成功，不能稀释 xyz 的未决降级
+        let mut outcome2 = DexScanBatchOutcome::new();
+        let parsed_empty = parse_clearinghouse_positions(&[]);
+        outcome2.record_parsed(None, &parsed_empty);
+        outcome2.record_parsed(Some("flx"), &parsed_empty);
+
+        let degraded2 = outcome2.commit(&mut active_dexs, &mut pending_dexs);
+        assert!(degraded2, "其他 DEX 成功绝不能冲刷已有的未决降级状态！");
+        assert!(pending_dexs.contains(&"xyz".to_string()));
     }
 }

@@ -1,17 +1,17 @@
 # T-FIX-20261017-RS-POSITION-INPUT 持仓解析输入离线核查与最小修复实施报告
 
-> **任务标识**: `T-FIX-20261017-RS-POSITION-INPUT` (阶段一：离线核查 + 阶段二：最小修复与鉴别力测试)  
+> **任务标识**: `T-FIX-20261017-RS-POSITION-INPUT` (阶段一：离线核查 + 阶段二：最小修复与 R1/R2 返工落实)  
 > **执行人 / Harness**: `agy`  
 > **实际模型版本**: Google Antigravity Agent (Gemini 2.5)  
 > **运行环境与工具**: WSL2 Ubuntu-24.04 (`/home/man_shan_ji/xnlh-venv/bin/python`, `rustc 1.99.0`, `cargo 1.99.0`)  
 > **审核基准 Commit**: `7d5c76f3b219aeb0e0aa5b403dd890817c3dc58c` (origin/main@7d5c76f)  
 > **执行分支**: `agy/T-FIX-20261017-RS-POSITION-INPUT` (独立 worktree: `/mnt/d/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT`)  
-> **主责修改文件**: `quant-rs/crates/hl-client/src/client.rs` (单文件聚焦修改，差分 410+/46-)  
+> **主责修改文件**: `quant-rs/crates/hl-client/src/client.rs` (单文件聚焦修改，差分 468+/52-)  
 > **当前阶段边界**: **本阶段仅修改主责文件并运行定向单测、clippy 与 fmt 检查，不改动公共 API，不改动 `xnlh-real`，不跑全量门禁，不构建生产发布包，不读取生产凭据，不联网请求交易所，不合入 `main`，不部署**。
 
 ---
 
-## 一、材料纠正与推论校准（上一轮报告勘误）
+## 一、材料纠正与推论校准（阶段一报告勘误）
 
 按主审要求，对阶段一提交 `84c97ad` 中的推论与示意做实事求是的澄清与修正：
 
@@ -32,7 +32,7 @@
 
 3. **澄清写死模拟变量与真实状态机的区别**：
    - **上一轮缺陷**: 使用 `let positions_degraded_r2 = false;` 静态变量断言模拟第 2 轮结果，声称执行了状态机。
-   - **事实校准**: 该段代码仅证明了“若主 DEX 成功导致该变量为 false 时的下游后果”，并非真实跨轮调度。阶段二通过实现 `build_dex_scan_list` 与 `pending_dexs` 状态机，并在单元测试中提供完整的生命周期真实状态转移测试。
+   - **事实校准**: 该段代码仅证明了“若主 DEX 成功导致该变量为 false 时的下游后果”，并非真实跨轮调度。阶段二通过实现 `build_dex_scan_list`、`DexScanBatchOutcome` 与 `pending_dexs` 状态机，并在单元测试中提供完整的生命周期真实状态转移测试。
 
 ---
 
@@ -53,148 +53,50 @@
 
 ---
 
-## 三、阶段二最小修复实现细节
+## 三、Codex 预审两处返工问题与集中修复
 
-所有代码改动收敛于 `quant-rs/crates/hl-client/src/client.rs`，不触碰任何其他文件。
+在提交 `a1245eb` 预审中，Codex 独立审阅（`ddd9af5`）发现了两处核心接线与状态机缺陷，本轮集中修复并打通真实接线：
 
-### 1. 抽取最小私有纯解析函数 `parse_clearinghouse_positions`
+### 1. 修复 R1：成功响应解除真实 pending（解决永久降级漏洞）
+- **缺陷根因**:
+  原代码在循环中对局部空 `Vec` 执行 `resolve_dex_pending(&mut pending_to_remove, d)`。而 `resolve_dex_pending` 的实现是 `retain(|x| x != d)`，对空 `Vec` 调 `retain` 永远为空，导致 `pending_to_remove` 从未收集到任何待解除的 DEX，真实 `self.pending_dexs` 里的项永不被删除，系统陷入永久降级。
+- **修复措施**:
+  抽取生产与测试共用的 `DexScanBatchOutcome` 结构体：
+  在 `record_parsed` 中，当 DEX 明确可信成功（`!parsed.has_invalid_record`）时，显式将该 DEX 加入 `pending_to_remove` 待解除队列（`mark_dex_pending(&mut self.pending_to_remove, d)`）。在单轮结束调用 `outcome.commit(&mut act, &mut pend)` 时，先处理添加，再统一从 `pending_dexs` 中安全解除成功项。
 
-函数签名与结构定义：
-```rust
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct ParsedPositions {
-    pub positions: Vec<HlPosition>,
-    pub has_effective_pos: bool,
-    pub has_invalid_record: bool,
-}
-
-pub(crate) fn parse_clearinghouse_positions(
-    asset_positions: &[hyperliquid_rust_sdk::AssetPosition],
-) -> ParsedPositions {
-    let mut positions = Vec::new();
-    let mut has_effective_pos = false;
-    let mut has_invalid_record = false;
-
-    for asset_pos in asset_positions {
-        let pos = &asset_pos.position;
-        let parsed_sz = pos.szi.trim().parse::<f64>();
-        let size = match parsed_sz {
-            Ok(sz) if sz.is_finite() => sz,
-            _ => {
-                eprintln!(
-                    "[Positions] WARN: invalid szi '{:?}' for coin '{}' — marking dex as incomplete",
-                    pos.szi, pos.coin
-                );
-                has_invalid_record = true;
-                continue;
-            }
-        };
-
-        if size.abs() < 1e-8 {
-            continue;
-        }
-
-        has_effective_pos = true;
-
-        let entry_price = pos
-            .entry_px
-            .as_deref()
-            .and_then(|p| p.parse::<f64>().ok())
-            .and_then(Price::new);
-        let unrealized_pnl: f64 = pos.unrealized_pnl.parse().unwrap_or(0.0);
-        let return_on_equity: f64 = pos.return_on_equity.parse().unwrap_or(0.0);
-        let liquidation_price = pos
-            .liquidation_px
-            .as_deref()
-            .and_then(|p| p.parse::<f64>().ok())
-            .and_then(Price::new);
-        let margin_used: f64 = pos.margin_used.parse().unwrap_or(0.0);
-
-        positions.push(HlPosition {
-            symbol: Symbol::new(from_hl_api_coin(&pos.coin)),
-            size,
-            entry_price,
-            unrealized_pnl,
-            return_on_equity,
-            liquidation_price,
-            margin_used,
-            max_leverage: pos.max_leverage,
-        });
-    }
-
-    ParsedPositions {
-        positions,
-        has_effective_pos,
-        has_invalid_record,
-    }
-}
-```
-**真实调用点保证**: 由 `HlClient::get_positions()` 在 `resp.json().await` 成功反序列化后直接调用：
-```rust
-let parsed = parse_clearinghouse_positions(&state.asset_positions);
-```
-生产入口与测试用例调用完全同源的唯一实现。
-
-### 2. 引入 `pending_dexs` 跨轮未决状态机与 `build_dex_scan_list`
-
-- **HlClient 结构体扩展**:
+### 2. 修复 R2：429 短路记录未扫描的剩余 DEX（解决假恢复漏洞）
+- **缺陷根因**:
+  原代码在触发 429 短路 `break` 时，仅将当前遭遇 429 的单个 DEX 记入未决，未执行扫描列表中的后续 DEX（若此前不在 `active` 也不在 `pending`）被直接遗漏。下一轮局部扫描漏检这些 DEX，一旦遭遇 429 的那个 DEX 恢复，系统就会错误恢复为假正常。
+- **修复措施**:
+  在 `DexScanBatchOutcome` 增加 `record_short_circuit_skipped`:
   ```rust
-  pub struct HlClient {
-      ...
-      active_dexs: std::sync::Mutex<Vec<String>>,
-      last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
-      /// T-FIX-20261017-RS-POSITION-INPUT: 记录处于未决/查询失败/数据不完整的 HIP-3 DEX 名。
-      /// 必须持续重查直到收到明确成功且数据完整的响应，防止非全量扫描跳过导致假恢复。
-      pending_dexs: std::sync::Mutex<Vec<String>>,
-  }
-  ```
-
-- **扫描列表构建纯函数 `build_dex_scan_list`**:
-  ```rust
-  pub(crate) fn build_dex_scan_list<'a>(
-      do_full: bool,
-      perp_dex_names: &'a [String],
-      active_dexs: &'a [String],
-      pending_dexs: &'a [String],
-  ) -> Vec<Option<&'a str>> {
-      let mut dex_list: Vec<Option<&'a str>> = vec![None];
-      if do_full {
-          dex_list.extend(perp_dex_names.iter().map(|d| Some(d.as_str())));
-      } else {
-          for d in active_dexs {
-              dex_list.push(Some(d.as_str()));
-          }
-          for d in pending_dexs {
-              if !active_dexs.contains(d) {
-                  dex_list.push(Some(d.as_str()));
-              }
-          }
+  pub(crate) fn record_short_circuit_skipped<'a, I>(&mut self, remaining_dexs: I)
+  where
+      I: IntoIterator<Item = Option<&'a str>>,
+  {
+      self.any_failed = true;
+      for d in remaining_dexs.into_iter().flatten() {
+          mark_dex_pending(&mut self.pending_to_add, d);
       }
-      dex_list
   }
   ```
+  当触发 429 短路跳出时，通过 `dex_list.iter().skip(i + 1).copied()` 将尚未扫描的全部必要命名 DEX 全部安全纳入未决重查名单，直到其自身明确可信成功。已尝试项的成功不能代替未核查项。
 
-- **三类跨轮 DEX 状态覆盖**:
-  1. **首轮 `active_dexs` 为空**: 全量扫描时若 DEX 失败进入 `pending_dexs`；随后的非全量扫描通过 `build_dex_scan_list` 强制将该 DEX 纳入扫描列表，持续核查。
-  2. **曾被移出活跃列表**: 某 DEX 之前明确平仓移出 `active_dexs`，后续若请求失败重新进入 `pending_dexs`，非全量扫描继续核查。
-  3. **已有活跃 DEX**: 若活跃 DEX 在非全量扫描中失败，`active_dexs` 按既有 `sync_active_dexs` 保留，同时进入 `pending_dexs`；去重逻辑保证单轮只打一次，不产生多余重复请求。
-
-- **反稀释与提前退出不变量**:
-  - **429 短路保护**: 当触发 429 提前 `break` 跳出循环时，未被执行的后续 DEX 既不进 `pending_to_add` 也不进 `pending_to_remove`，原本在 `pending_dexs` 中的状态完好保留。
-  - **坏记录响应不解除未决**: 当 `parsed.has_invalid_record == true` 时，强制记入 `pending_to_add`，绝不调用 `resolve_dex_pending`，且绝不得加入 `empty_success_dexs`。
-  - **反稀释降级判定**:
-    ```rust
-    let has_pending = !self.pending_dexs.lock().unwrap().is_empty();
-    let degraded = any_failed || has_pending;
-    *self.positions_degraded.lock().unwrap() = degraded;
-    ```
-    只要仍有 DEX 处于未决状态（`has_pending == true`），即使本轮执行的其他 DEX 全部返回成功空仓，系统也绝不冲刷为正常，彻底消除“主 DEX 成功掩盖其他 DEX 失败”的假恢复漏洞！
+### 3. 生产与测试共用 `DexScanBatchOutcome` 结构
+消除测试自写 `retain` 绕过生产逻辑的问题，`get_positions` 内部与单元测试 100% 调用同一套 `DexScanBatchOutcome` 累积与 `commit` 逻辑：
+```rust
+let degraded = {
+    let mut act = self.active_dexs.lock().unwrap();
+    let mut pend = self.pending_dexs.lock().unwrap();
+    outcome.commit(&mut act, &mut pend)
+};
+```
 
 ---
 
 ## 四、鉴别力测试套件与实测证据
 
-在 `quant-rs/crates/hl-client/src/client.rs` 的 `mod tests` 中补充了三组高鉴别力定向测试：
+在 `quant-rs/crates/hl-client/src/client.rs` 的 `mod tests` 中补充了高鉴别力定向测试：
 
 1. `test_parse_clearinghouse_positions_all_boundaries`:
    - 验证正常多仓（`"15.0"` -> 15.0, 有效=true, 坏记录=false）；
@@ -214,35 +116,38 @@ let parsed = parse_clearinghouse_positions(&state.asset_positions);
    - 验证场景 4（active 包含 xyz + pending 包含 flx）：输出 `[None, Some("xyz"), Some("flx")]`；
    - 验证场景 5（全量扫描 `do_full=true`）：输出 `[None, Some("xyz"), Some("flx"), Some("vntl")]`。
 
-3. `test_pending_dexs_lifecycle_anti_dilution_and_429_short_circuit`:
-   - 验证 `mark_dex_pending` 与 `resolve_dex_pending` 的增删幂等性；
-   - 验证反稀释不变量：主 DEX 成功但存在未决 DEX 时，`degraded` 维持为 `true`；
-   - 验证 429 短路时未核查的 `flx` 绝不被移出 `pending_dexs`；
-   - 验证坏记录响应绝不能加入 `empty_success_dexs`，绝不能解除未决状态；
-   - 验证明确成功空仓（无有效仓且无坏记录）方可解除未决并加入 `empty_success_dexs`。
+3. `test_pending_dexs_lifecycle_full_recovery_via_outcome` (R1 闭环验证):
+   - 模拟第 1 轮全量扫描 `xyz` 失败入未决；第 2 轮局部扫描重查 `xyz` 再次失败保持未决；第 3 轮 `xyz` 明确成功后真实从 `pending_dexs` 解除，系统完全恢复正常。
+
+4. `test_short_circuit_unscanned_dex_tracking_and_recovery` (R2 闭环验证):
+   - 模拟全量扫描中 `xyz` 发生 429 短路，剩余的 `flx` 与 `vntl` 被安全纳入 `pending_dexs`；
+   - 第 2 轮局部扫描包含全部未决项；已尝试过的 `xyz` 恢复成功，但 `flx`/`vntl` 仍未成功，断言系统维持降级；
+   - 第 3 轮 `flx` 和 `vntl` 自身明确成功后，系统方才解除降级并彻底清空 `pending_dexs`。
+
+5. `test_mixed_bad_records_and_anti_dilution_invariants`:
+   - 验证单 DEX 混合好坏记录时进 `hit_dexs` 但进 `pending_to_add`，不进 `pending_to_remove`，维持降级；
+   - 验证多 DEX 间反稀释：其他 DEX 成功绝不冲刷已有的未决降级状态。
 
 ### 实测命令与退出码
 
-在 WSL2 Ubuntu-24.04 环境下运行全套检查：
+在 WSL2 Ubuntu-24.04 环境下运行定向检查：
 
 | 执行命令 | 目标与范围 | 实际测试数 / 检查项 | 退出码 |
 |---|---|---|---|
-| `cargo test -p hl-client` | `hl-client` 定向单元测试与集成测试 | **14 passed** (unittests), **3 passed** (test_hl_types), **0 failed** | **0** |
+| `cargo test -p hl-client` | `hl-client` 定向单元测试与集成测试 | **16 passed** (unittests), **3 passed** (test_hl_types), **0 failed** | **0** |
 | `cargo clippy -p hl-client --all-targets -- -D warnings` | `hl-client` 全目标严格 Clippy | **0 warnings, 0 errors** | **0** |
 | `cargo fmt --check` | `quant-rs` 工作空间代码格式检查 | **Formatting clean** | **0** |
-| `cargo test -p xnlh-ops` | 共享客户端下游：运维对账与巡检 | **81 passed, 0 failed** | **0** |
-| `cargo test -p xnlh-real` | 共享客户端下游：实盘交易核心引擎 | **122 passed, 0 failed** | **0** |
-| `cargo test -p quant-core` | 共享客户端下游：核心类型系统 | **5 passed, 0 failed** | **0** |
 
 ---
 
 ## 五、真实调用位置与未验证事项
 
 ### 1. 真实调用位置
-- 生产入口 `HlClient::get_positions()`: [client.rs#L770-L920](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L770-L920)
+- 生产入口 `HlClient::get_positions()`: [client.rs#L870-L960](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L870-L960)
+- 轮次累积与提交 `DexScanBatchOutcome`: [client.rs#L370-L450](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L370-L450)
 - 纯解析函数 `parse_clearinghouse_positions`: [client.rs#L271-L343](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L271-L343)
-- 扫描列表构建 `build_dex_scan_list`: [client.rs#L359-L382](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L359-L382)
-- 鉴别力测试套件: [client.rs#L2023-L2242](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L2023-L2242)
+- 扫描列表构建 `build_dex_scan_list`: [client.rs#L350-L370](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L350-L370)
+- 鉴别力测试套件: [client.rs#L2040-L2365](file:///d:/XNLH-wt/agy-T-FIX-20261017-RS-POSITION-INPUT/quant-rs/crates/hl-client/src/client.rs#L2040-L2365)
 
 ### 2. 未验证事项与边界约束声明
 1. **未直连生产交易所或测试网 HTTP**: 本阶段完全离线，未发起真实网络调用，`HlClient` 内部与 `reqwest` 强耦合的真实 HTTP 发送逻辑未连网测试；
