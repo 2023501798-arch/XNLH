@@ -53,15 +53,14 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **证据时点**：生产文件/服务由codex只读核对至2026-10-14 08:34:34 UTC，运行日志至08:34:11 UTC；账本副本仍截至2026-10-13 17:24:28 UTC。两类证据分别记录，不以历史镜像代替当前数据库。
-- **来源 / SHA**：生产业务来源1cb52f6a319e0e4a891bc1480c90c926c17ef085；运行与磁盘xnlh-real均f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad；xnlh-ops为4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；原13个发布目标经上轮验收与批准清单一致；本次另补三份Python（feed_watch.py、trading/db.py、trading/pool_bridge.py），来源28f405b8528d5f470db1329098c606cdeb0f7510，磁盘新SHA均匹配，Rust二进制不变。
-- **服务**：xnlh-real active/MainPID2349429/NRestarts0，启动2026-10-13 17:23:46 UTC；xnlh-dashboard active/MainPID2358253/NRestarts0，启动2026-10-14 07:26:15 UTC；collector active/MainPID1755712/NRestarts0/启动2026-09-22 06:13:47 UTC。本次补发布仅重启dashboard，未改unit或既有广度cron。
-- **资金 / 风控**：17:24:28副本权益/capital785.76031、peak805.651642、连亏0、kill0、day_start_equity785.76031、空仓__FLAT__；20笔历史成交，最新2026-09-28，副本范围无新成交。与codex16:49:14副本逐字段核对一致；omp另报告17:19现场基线。
-- **运行窗口**：本次所读心跳2026-10-14 07:23:04 UTC至08:34:11 UTC，134点，最大间隔34.0s、>90s为0；该日志窗口未见panic/ERROR/SL-Guard Warning，08:00五标的360 bars同步。不替代equity表或全天采集完整性审计。
-- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL各20%，写池2026-10-13 12:17:40 UTC；新引擎实际加载。门禁副本仍为历史day10-13/asof11:00 UTC/B21.43%/needs_human=true/resume空；本次08:00:02 UTC日志为Gate ON/CLOSED，day10-14、B21.43%、drop-12.9pp，拦截新入场。未重读门禁表或当前成交账本。自然恢复与首笔成交仍待未来观察，不手动开门。
-- **回滚资产**：/opt/xnlh/backup/deploy-1cb52f6中的13个原件SHA均匹配旧基线；另有发布manifest，共14文件。rollback.sh在本地scratch/deploy-1cb52f6/，云端同目录没有该脚本。只有获得单独回滚授权后才从WSL通过SSH stdin执行本地命令，不覆盖数据库、不自动回滚。
-- **三Python补发布回滚资产**：/opt/xnlh/backup/T-CLOSE-20261014-python中的三旧源码SHA、manifest及当次服务基线JSON均由codex核对。回滚入口为本地scratch/closeout-20261014/rollback.sh经SSH stdin执行，须另获批准；不覆盖数据库。
-- **历史锚点**：原10-12旧版本/旧池记录保留在DEC-20261012-02及Git历史；本节采用上述新时点，不能把旧bbedbc3/PID2244459继续写成当前在役。
+- **证据时点**：生产文件/服务由 agy 于 2026-10-17 04:55:06 UTC 部署验证完毕，运行日志至 04:52:11 UTC；账本副本截至 04:52:18 UTC。两类证据分别记录。
+- **来源 / SHA**：生产业务来源 e23f5db941f0fa6e4de6dac6868b72073b4bc342；运行与磁盘 xnlh-real 均 123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06（大小 7,881,848 字节）；xnlh-ops 为 4b13d19b1592a1b9e57a7350b338512be5695e5ae5083f38d393360e161d3c01；本次仅发布 xnlh-real 单一产物。
+- **服务**：xnlh-real active/MainPID2548010/NRestarts0，启动 2026-10-17 04:52:00 UTC；xnlh-dashboard active/MainPID2358253；collector active/MainPID1755712。
+- **资金 / 风控**：04:52:18 副本权益/capital 785.76031、peak 805.651642、连亏 0、kill 0、day_start_equity 785.76031、空仓 __FLAT__；20 笔历史成交（最新 2026-09-28 KORU），副本范围无新成交。
+- **运行窗口**：本次所读心跳 2026-10-17 04:52:11 UTC（$785.76 / 0 仓 / 0.0% 敞口），五标的 360 bars 同步，广度门禁 CLOSED (ON)，未见 panic/ERROR。
+- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL 各 20%；广度门禁 ON/CLOSED（day 2026-10-16、asof 06:00:00 UTC、b_now 18.57%、drop -14.3pp），拦截新入场。交易所实时挂单/持仓未核查（记为未知）。
+- **回滚资产**：/opt/xnlh/bin/xnlh-real.bak-f69dc785（SHA: f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad，大小 7,878,648 字节）。回滚须用户另行明确授权，同目录 stage 原子恢复，不触碰数据库。
+- **历史锚点**：原 10-13 部署 f69dc785/PID2349429 记录保留在 DEC-20261014-03 与 Git 历史；本节采用上述 10-17 新时点与新 MainPID 2548010。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
@@ -90,11 +89,11 @@
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
 - [x] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`merged_main_e23f5db`（用户已明确批准合入，主干已核实 main@e23f5db；详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)）。按序选入STOP-01（1ef9860/f07a69b/ec38b1d/3a3f2b5/4495734）与门禁修复（07e43e1/a6b3962）；全量门禁 code_check.py --full 实测 13/13 PASS（耗时292.66s，REAL_EXIT_CODE=0），TESTS 403 passed, 6 skipped。
-- [x] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`merged_main_e23f5db_pending_deploy`（已合入主干；**尚未部署生产**）。代码与已审版本一致，全量13/13与真实退出码0已留存；待发布前准备完成后报备授权部署。
+- [x] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`deployed_production_verified`（已合入主干 `e23f5db`；于 2026-10-17 04:55:06 UTC **已成功部署生产**并完成前后基线双 SQLite backup 核验，新 MainPID 2548010，运行/磁盘双 SHA 吻合）。
 - [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`merged_main_e23f5db`（提交ec38b1d；2026-10-16）。针对主干继承的测试日期依赖，改用相对当前 UTC 的新/旧时间，远离30天边界；单测 1/1 PASS，xnlh-real 122/122 PASS。
 - [x] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`merged_main_e23f5db`（提交07e43e1；2026-10-16）。增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，全量门禁 TESTS 403 passed / 6 skipped。
 - [x] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`merged_main_e23f5db`（提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖三种边界情况；pyo3测试5/5 PASS。
-- [ ] `T-DEP-20261017-SL01` **STOP-01 生产发布预检准备**：`baseline_verified_ready_for_deploy_approval`（agy；基线main@e23f5db；2026-10-17）。用户于 04:19:14 UTC 明确授权只读取证：1) 在服务器专属临时目录创建只读 SQLite backup，两级哈希校验（raw: b221688d... 15.8MB，gz: d7a2905b... 2.76MB）无损下载后已彻底清理远端目录；2) 本地只读核验 8 项核心基线，确认 04:20:01 UTC 账面空仓、广度门禁拦新仓、权益与风控平稳，交易所实时持仓/挂单按规程记为未知；3) 发布方案 [T_DEP_20261017_STOP01_PREFLIGHT.md](../../archive/docs/T_DEP_20261017_STOP01_PREFLIGHT.md) 已补充停服前当前运行/磁盘旧 SHA 漂移硬断言与阶段二执行清单。未合 main、未执行生产写入替换，等待部署授权。
+- [x] `T-DEP-20261017-SL01` **STOP-01 生产发布执行与前后基线验证**：`deployed_and_verified`（agy；基线main@e23f5db；2026-10-17 04:55:06 UTC）。用户于 04:48:30 UTC 明确授权“执行部署”：1) 停服前硬断言当前运行/磁盘旧 SHA（`f69dc785...`，PID 2349429）零漂移；2) 远端解压两级哈希核验、同目录 stage、备份旧版、停服 MainPID=0 验证、`mv -T` 原子替换、启动服务；3) 启动后交叉核验服务 active、新 MainPID 2548010、双通道运行/磁盘双 SHA（`123815cb...`）；4) 部署前后各取一次只读 SQLite backup，严格核对账面持仓（`__FLAT__`）、资金/权益（$785.76031）、连亏（0）、熔断（0）、Gate（ON），确认无异常漂移；首周期日志正常，专属临时目录已彻底清理。详见 [DEC-20261017-01](DECISIONS.md#dec-20261017-01-生产发布-e23f5db-核心引擎-xnlh-real-stop-01-部署与前后基线验证登记-执行人-agy)。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。

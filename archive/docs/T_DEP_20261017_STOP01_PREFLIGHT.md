@@ -2,9 +2,9 @@
 
 - **任务编号**：`T-DEP-20261017-SL01`
 - **执行角色**：`agy`
-- **编制时刻**：`2026-10-17 04:25:00 UTC`
+- **编制时刻**：`2026-10-17 04:55:00 UTC`
 - **代码基线**：`origin/main @ e23f5db941f0fa6e4de6dac6868b72073b4bc342`
-- **当前状态**：`baseline_verified_ready_for_deploy_approval`（已获授权完成生产数据库只读副本取证核对，8项基线无漂移；发布方案已就绪；未合 main，未执行生产写入替换，等待部署授权）
+- **当前状态**：`deployed_and_verified`（用户已明确授权执行部署，原子替换完成，服务运行正常，双通道双 SHA 吻合，前后 SQLite backup 核验无漂移）
 
 ---
 
@@ -333,20 +333,54 @@ echo \"Rollback completed successfully, verified PID=\${RESTORED_PID} and old SH
 - **核验结论**：8 项核心指标核查完毕，实测确认 **04:20:01 UTC 账面空仓**，记录中的广度门禁拦截新仓（asof: 2026-10-16 06:00:00），账面权益与风控指标平稳；交易所实时持仓与未结订单按规程记为未知；
 - **清理结果**：远端专属临时目录 `/tmp/xnlh-deploy-sl01-e23f5db` 已彻底清理核验完毕。
 
-### 阶段二：生产二进制原子替换与服务重启（当前报批清单）
-- **前提条件**：阶段一基线核验已完成，账面空仓，满足部署准入；部署执行前增加停服前当前运行/磁盘旧 SHA 硬断言；
-- **执行步骤清单（获批后单批执行）**：
-  1. 上传已固化的本地 gzip 包 (`b2c1d0b1...`) 至专属目录 `/tmp/xnlh-deploy-sl01-e23f5db/`；
-  2. 远端校验 gzip SHA 与大小，解压并校验提取二进制 SHA (`123815cb...`) 与大小；
-  3. 同目录 Stage：以 `install -m 755 -o root -g root` 在 `/opt/xnlh/bin/` 创建 stage 文件并核验哈希；
-  4. 备份现役二进制至 `/opt/xnlh/bin/xnlh-real.bak-f69dc785`（重入保护：已存在则仅核验）；
-  5. **停服前硬断言**：刷新服务 PID，硬断言运行进程与磁盘目标旧 SHA 必须为 `f69dc785...`，漂移立即非 0 中断退出；
-  6. 停止现役服务，硬断言确认 `is-active == inactive` 且 `MainPID == 0`；
-  7. 同目录原子替换：执行 `sudo mv -T` 重命名替换；
-  8. 启动服务，双通道核验新 MainPID 非 0、运行 `/proc/PID/exe` 与磁盘二进制 SHA 均为 `123815cb...`；
-  9. 检查首周期日志 Boot 行为，清理专属临时目录。
-- **授权指令建议**：用户明确回复“**执行部署**”。
+### 阶段二：生产二进制原子替换与服务重启（已完成）
+- **授权记录**：用户于 `2026-10-17 04:48:30 UTC` 明确回复“执行部署”，授权按既定清单执行原子替换、前后 SQLite backup 对照与重启核验。
+- **执行时刻**：`2026-10-17 04:49:40 ~ 04:55:06 UTC`。
+- **部署状态**：已成功完成，新服务运行正常，前后基线核验无漂移。
 
 ### 异常回滚授权边界（备用）
 - **回滚条件**：启动失败、30 秒内未能 active、新 SHA 不符、或首周期发生 panic；
 - **回滚规程**：保留现场日志，必须由用户单独明确授权（建议口令：“**执行回滚**”），采用同目录 stage 与 `mv -T` 恢复旧版二进制，绝对不触碰生产数据库。
+
+---
+
+## 8. 生产部署实测执行结果收据（2026-10-17 04:55:06 UTC）
+
+1. **部署前即时 Backup 验证（04:49:50 UTC）**：
+   - 原始备份 SHA256：`e33f08622e49a62ebcc9c8a1edb55c31c8342b732cf61566bb219de2ffed2429`
+   - 账面基线核对：`symbol: __FLAT__`，`size: 0.0`，`notional: 0.0`，`kill_switch_stopped = 0`，`consecutive_losses = 0`，`capital = 785.76031`，`breadth_gate_state: ON`，确认空仓平稳无漂移。
+2. **发布物上传与远端两级哈希核验**：
+   - 远端压缩包 SHA256：`b2c1d0b199103ec1b1ca6db6d2764f7b1191388b9c8e0c80a9915cfe418c4c05`（3,774,137 字节，匹配）；
+   - 远端解压二进制 SHA256：`123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06`（7,881,848 字节，匹配）。
+3. **停服前运行与磁盘旧 SHA 硬断言**：
+   - 当前 PID `2349429`；
+   - `/proc/2349429/exe` SHA256：`f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`（匹配）；
+   - `/opt/xnlh/bin/xnlh-real` 磁盘 SHA256：`f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad`（7,878,648 字节，匹配）；目标零漂移。
+4. **同目录 Stage 与唯一备份创建**：
+   - Stage 文件：`/opt/xnlh/bin/xnlh-real.stage-123815cb`（755 root:root，SHA 匹配 `123815cb...`）；
+   - 备份文件：`/opt/xnlh/bin/xnlh-real.bak-f69dc785`（已创建，SHA 匹配 `f69dc785...`）。
+5. **停服与原子重命名替换**：
+   - 服务停止确认：`is-active == inactive`，`MainPID == 0`；
+   - 原子替换：`sudo mv -T /opt/xnlh/bin/xnlh-real.stage-123815cb /opt/xnlh/bin/xnlh-real`，磁盘新文件 SHA256 严格等于 `123815cb...`；
+   - 启动服务：`sudo systemctl start xnlh-real`。
+6. **启动后双通道交叉核验**：
+   - 服务状态：`active (running)`；
+   - 新 MainPID：`2548010`；
+   - 运行进程 `/proc/2548010/exe` SHA256：`123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06`；
+   - 磁盘文件 `/opt/xnlh/bin/xnlh-real` SHA256：`123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06`；
+   - 双通道双 SHA256 严格吻合。
+7. **首周期 Boot 行为核对**：
+   - 启动时间：`2026-10-17 04:52:00 UTC`；
+   - 独占进程锁获取成功，连接 Hyperliquid WS 订阅 AllMids，加载 5 标的；
+   - 归档 5395 条 >30 天历史事件日志；
+   - 首心跳（`04:52:11 UTC`）：`Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%`；
+   - 门禁日志：`Breadth gate CLOSED: breadth gate ON (day: 2026-10-16, b_now: Some(0.1857), drop: Some(-14.3)pp). Skip opening entries.`；
+   - 无 panic，无 ERROR。
+8. **部署后即时 Backup 验证（04:52:18 UTC）**：
+   - 原始备份 SHA256：`72485777fafa4f523b3b5e62a8c541540fae987686426b3542d479dde35e732d`；
+   - 最新持仓快照（`04:52:08 UTC`）：`__FLAT__`，size=0.0，notional=0.0；
+   - 最新 equity 记录（`04:52:08 UTC`）：`equity: 785.76031`，`capital: 785.76031`，`positions: 0`；
+   - 状态记录：`peak_equity: 805.651642`，`consecutive_losses: 0`，`kill_switch_stopped: 0`，`day_start_equity: 785.76031`；
+   - 确认新引擎启动后账面与数据链持久化写入完全正常。
+9. **专属临时目录清理核验**：
+   - 远端 `/tmp/xnlh-deploy-sl01-e23f5db` 经 `rm -rf` 后确认彻底清除不存在。
