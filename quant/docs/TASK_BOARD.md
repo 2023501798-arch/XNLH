@@ -1,7 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-17（agy：补采 T-FIX-20261017-STOP02-GO 全量门禁直捕收据 v2，如实撤回旧日志手工替换表述，交付未篡改日志 SHA 与独立 JSON proc_returncode 0；分支 agy/T-FIX-20261017-STOP02-GO，交 codex 最终验收）
+> **最后刷新**: 2026-10-17（agy：落实 T-FIX-20261017-STOP02-RS 工单 B，实现 Rust 运维对账从远端持仓反查有效止损、只读打开交易库及全链路编排测试，77/77 PASS，零 warning，出具 STOP02_RS_20261017 证据报告；分支 agy/T-FIX-20261017-STOP02-RS，交 codex 预审）
 > **历史刷新**: 2026-10-16（codex：STOP01/日期及两项gate修复汇总验收通过；原始全量13/13、退出0已核对，源码与预审版本一致；待用户批准合main，未部署、未连接生产）
 
 ---
@@ -93,7 +93,9 @@
 - [x] `T-TEST-20261016-source-fixture-isolation` **隔离源边界测试发现根**：`merged_main_e23f5db`（提交07e43e1；2026-10-16）。增加isolated_discovery_env fixture隔离自动发现环境，消除对本地既有行情库的隐式依赖并保留原断言；定向19/19 PASS，全量门禁 TESTS 403 passed / 6 skipped。
 - [x] `T-BT-20261016-rust-gate-context-source` **修复rust_accel门禁上下文遗漏显式行情源**：`merged_main_e23f5db`（提交a6b3962；2026-10-16）。修复run_rust_rolling_backtest显式绑定调用方db_path作为行情与alpha角色；补齐回归用例覆盖三种边界情况；pyo3测试5/5 PASS。
 - [x] `T-DEP-20261017-SL01` **STOP-01 生产发布执行与前后基线验证**：`deployed_and_verified`（agy；基线main@e23f5db；2026-10-17 04:55:06 UTC）。用户于 04:48:30 UTC 明确授权“执行部署”：1) 停服前硬断言当前运行/磁盘旧 SHA（`f69dc785...`，PID 2349429）零漂移；2) 远端解压两级哈希核验、同目录 stage、备份旧版、停服 MainPID=0 验证、`mv -T` 原子替换、启动服务；3) 启动后交叉核验服务 active、新 MainPID 2548010、双通道运行/磁盘双 SHA（`123815cb...`）；4) 部署前后各取一次只读 SQLite backup，严格核对账面持仓（`__FLAT__`）、资金/权益（$785.76031）、连亏（0）、熔断（0）、Gate（ON），确认无异常漂移；首周期日志正常，专属临时目录已彻底清理。详见 [DEC-20261017-01](DECISIONS.md#dec-20261017-01-生产发布-e23f5db-核心引擎-xnlh-real-stop-01-部署与前后基线验证登记-执行人-agy)。
-- [ ] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`ready_for_codex_final_acceptance`（agy；基于 origin/main@ac40d8d；分支 `agy/T-FIX-20261017-STOP02-GO`；2026-10-17）。落实工单 A（52d25f5）并完成两轮预审（3c9d452 预审通过）。已补采门禁直捕收据：保留旧日志并如实撤回手工修改表述，使用 Python 独立包装器直捕获得全新未修改日志（`scratch/code_check_full_stop02_go_v2.log`，SHA256: `76bff8f1...`）与独立 JSON 收据（`proc_returncode: 0`，耗时 216.87s，13/13 PASS，TESTS 399 passed / 10 skipped）。详见 [STOP02_GO_20261017.md](../../archive/docs/STOP02_GO_20261017.md)。交 codex 最终验收；Rust 子项 B 暂不动，未合 main，未部署生产。
+- [x] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_8c1aaca`（用户已明确批准“合”，已快进合入 main@8c1aaca；2026-10-17）。落实工单 A 反向核查与全量门禁收据（13/13 PASS，proc_returncode: 0）。
+- [ ] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`draft_ready_for_review`（agy；基于 origin/main@8c1aaca；分支 `agy/T-FIX-20261017-STOP02-RS`；2026-10-17）。落实工单 B（e4d97b3）：1) 从远端持仓反查有效止损，对齐 engine.rs:confirms_owned_stop 契约（正向解析触发条件、0.1% 漂移容差、epsilon 覆盖、CLOID 128-bit 归属判断）；2) 区分 OwnedMatch、UnknownAttribution 与 MissingProtection，滞留挂单/孤儿单全链路报警阻断；3) 只读打开交易库，杜绝自动建库与 SQL 隐式转换/flatten 吞错；4) 引入 ReconcileBroker 契约并提供 MockBroker（写方法必 panic）；5) 定向单测 77/77 PASS，clippy 0 warning，fmt clean。详见 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md)。提交推送交 codex 预审；暂不跑全量门禁，不合 main，未连接生产，未部署。
+- [ ] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失**：`logged_for_codex_work_order`（agy 取证；2026-10-17）。静态代码取证确认 `quant-rs/crates/hl-client/src/client.rs:735` 存在 `pos.szi.parse().unwrap_or(0.0)`，解析失败在小额过滤（`< 1e-8`）中被跳过且未置 `any_failed`，NaN 亦逃逸为空仓。本单在运维层通过严格 Fail-Closed 防御，但源端缺口保留，已在 [STOP02_RS_20261017.md](../../archive/docs/STOP02_RS_20261017.md) 记录取证与改造建议，不越权改动共享客户端，待 codex 另出工单按核心风控路径审批。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
