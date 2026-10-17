@@ -2,7 +2,7 @@
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **核心原则**: 事实单一权威、断点精确到命令、零口头假承诺、严格区分离线开发与生产运行  
-> **最后刷新**: 2026-10-17（codex：发布方案d9a971d返工复核，第一阶段数据库backup核查可报批；gzip SHA独立匹配，部署与回滚尚未授权）
+> **最后刷新**: 2026-10-17（codex：独立核对本地backup两级SHA/完整性及04:20:01账面基线；部署仍缺实时持仓/订单证据边界及停服前旧SHA硬断言，未执行部署）
 > **历史刷新**: 2026-10-16 11:03:36 UTC（codex：四候选汇总、看板状态统一；仅模型分派代码沿用已核对13/13，待用户批准；未刷新生产）
 
 ---
@@ -89,7 +89,7 @@
 ### 2026-10-16 当前收尾清单（codex）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
-- [ ] `T-DEP-20261017-SL01` **STOP01发布准备**：`phase1_backup_ready_pending_user_authorization`（codex复核agy@d9a971d）。第一阶段限专属临时目录的trading_log.db只读backup/下载/本地只读核查/核验后清理；待用户明确授权。读取真实position_snapshots、equity及shadow_state，陈旧/缺失记录标未知，不能以影子键确认交易所止损存活。阶段二部署前还须刷新旧SHA硬断言及易变基线，另行报批，未部署。详见[发布审阅与返工结论](../../archive/docs/T_DEP_20261017_SL01_REVIEW_CODEX.md)。
+- [ ] `T-DEP-20261017-SL01` **STOP01发布准备**：`backup_verified_final_execution_checks_pending`（codex复核agy@c5ab8da）。本地副本SHA与integrity_check通过，04:20:01 UTC账面空仓、权益785.76031、熔断未触发、广度记录ON；不等同当前交易所无单。纠正绝对结论，补停服前实时旧SHA硬断言与最新持仓/订单取证边界后报批。无新生产DB读取或部署授权。详见[发布审阅](../../archive/docs/T_DEP_20261017_SL01_REVIEW_CODEX.md)。
 - [x] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`merged_main_e23f5db`（用户已明确批准合入，codex核实main已包含最终候选；未声称批准的精确UTC时刻）。统一验收和全量13/13证据保留，生产尚未发布。
 - [x] `T-FIX-20261016-SL-01` **修复订单查询失败后旧SL存活缓存仍压制本地止损**：`merged_main_e23f5db_pending_deploy`（codex核实）。代码验收与合入完成，生产发布单独推进；不声称线上原缺陷已修。
 - [x] `T-TEST-20261016-db-date-fixture` **修复快照与归档测试固定日期随时间失效问题**：`fixed_and_verified`（agy；提交ec38b1d；2026-10-16）。针对主干继承的测试日期依赖（test_position_snapshots_and_archive 固定 2026-09-16 随时间越过 30 天边界被清理），改用相对当前 UTC 的新/旧时间（1h前 / 60d前），远离30天边界；保留清旧留新与归档断言，生产清理逻辑零改动；单测 1/1 PASS，xnlh-real 122/122 PASS。
