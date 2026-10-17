@@ -107,16 +107,19 @@
 
 | 序号 | 基线指标 | 取证来源与实际查询 | 实测数值 / 现场记录 | 稳态评估结论 |
 |---|---|---|---|---|
-| 1 | `positions` | `position_snapshots` 最新记录 (`2026-10-17 04:20:01`)；近 7 天非 FLAT 过滤 | `symbol: __FLAT__`, `size: 0.0`, `notional: 0.0`；近 7 天非 FLAT 快照为 `0`；历史上最近非 FLAT 快照为 `2026-09-28 05:59:56`（KORU） | **确认完全空仓稳态** |
+| 1 | `positions` | `position_snapshots` 与 `equity` 最新记录 (`2026-10-17 04:20:01 UTC`)；近 7 天过滤 | `symbol: __FLAT__`, `size: 0.0`, `notional: 0.0`；近 7 天非 FLAT 快照为 `0`；历史最近非 FLAT 为 `2026-09-28 05:59:56`（KORU）；`equity` 表 `positions=0` | **确认 04:20:01 UTC 账面空仓** |
 | 2 | `peak_equity` | `shadow_state` 表 `key = 'peak_equity'` | `805.651642` | **与历史基线完全吻合** |
 | 3 | `kill_switch` | `shadow_state` 表 `key = 'kill_switch_stopped'` 与 `kill_switch_reason` | `kill_switch_stopped = 0`, `kill_switch_reason = ""` | **熔断处于未触发稳态** |
 | 4 | `consecutive_losses`| `shadow_state` 表 `key = 'consecutive_losses'` | `0` | **处于正常稳态** |
 | 5 | `daily_loss_baseline`| `shadow_state` 表 `daily_anchor_day` 与 `day_start_equity` | `daily_anchor_day = 2026-10-17`, `day_start_equity = 785.76031` | **处于正常稳态** |
-| 6 | `capital` / `equity` | `equity` 表最新记录 (`2026-10-17 04:20:01`)；`shadow_state` 表 | `equity: 785.76031`, `capital: 785.76031`, `positions: 0`, `exposure_pct: 0` | **与最新心跳完全吻合** |
-| 7 | `gate_status` | `shadow_state` 表 `breadth_gate_state` | `{"asof":"2026-10-16 06:00:00","day":"2026-10-16","n_elig":70,"b_now":0.1857,"b_ref_7d":0.3286,"drop_pp":-14.3,"new_trigger":false,"state":"ON","cycle":{"trigger":"2026-09-29","below_30":"2026-10-08","rise":null,"resume":null,"min_b":0.1143},"needs_human":true,"reason":null}` | **广度门禁开启（ON），无开仓可能** |
-| 8 | `protection_orders` | `event_log` 最新记录与 `trades` 总数 | 最新事件 `2026-09-28 06:00:01`（`position_closed`）；总成交 `20` 笔（最新 `2026-09-28 06:00:00` KORU）；无任何未闭环保护挂单 | **无残留保护单或影子键** |
+| 6 | `capital` / `equity` | `equity` 表最新记录 (`2026-10-17 04:20:01 UTC`)；`shadow_state` 表 | `equity: 785.76031`, `capital: 785.76031`, `positions: 0`；`shadow_state.exposure_pct: 0` | **账面权益与资金平稳**（注：exposure 0% 来源于 shadow_state 记录及账面计算，非 equity 表原生字段） |
+| 7 | `gate_status` | `shadow_state` 表 `breadth_gate_state` | `{"asof":"2026-10-16 06:00:00","day":"2026-10-16","n_elig":70,"b_now":0.1857,"b_ref_7d":0.3286,"drop_pp":-14.3,"new_trigger":false,"state":"ON","cycle":{"trigger":"2026-09-29","below_30":"2026-10-08","rise":null,"resume":null,"min_b":0.1143},"needs_human":true,"reason":null}` | **记录中的广度门禁拦截新仓**（保留历史计算时点 `asof: 2026-10-16 06:00:00`，不写成 10-17 实时重算） |
+| 8 | `protection_orders` 与交易所实时未结订单 | `event_log` 最新记录与 `trades` 总数；交易所公开只读接口核对边界 | 最新事件 `2026-09-28 06:00:01`（`position_closed`）；无 SL 影子键；总成交 20 笔（最新 `2026-09-28 06:00:00` KORU） | **交易所实时挂单与持仓状态：未知 / 未核查**（历史日志与无 SL 影子键不能证明交易所 openOrders 为空；因非私密文档未含公开账户地址，且严禁读取生产 `.env` 凭据，无法免签核查，明确标记未知，不假设无单） |
 
-- **综合漂移评估**：8 项指标实测全部处于稳态，线上真实数据库确认当前绝对空仓、无任何挂单或未决状态、无资金/熔断漂移，**符合生产二进制替换的准入条件**。
+- **综合评估与结论校准**：
+  - **账面状态**：实测确认 **04:20:01 UTC 账面空仓**，记录中的广度门禁拦截新仓，账面权益与风控指标平稳；
+  - **交易所实时状态**：未结挂单及实时持仓因无公钥地址且不读凭据，明确登记为**未知 / 未核查**；
+  - **准入控制**：在后续部署执行步骤中，停服前必须刷新并硬断言当前运行与磁盘旧 SHA（`f69dc785...`），目标漂移即刻终止。
 
 ---
 
@@ -152,8 +155,8 @@
    "'
    ```
 
-### 4.2 同目录 Stage 与唯一备份重入保护
-由于 `/tmp` 与 `/opt` 可能位于不同文件系统或分区，且权限必须在替换生效前设置完备，必须在目标同目录 `/opt/xnlh/bin/` 创建 stage 文件：
+### 4.2 停服前旧 SHA 硬断言、同目录 Stage 与唯一备份重入保护
+由于 `/tmp` 与 `/opt` 可能位于不同文件系统或分区，且权限必须在替换生效前设置完备，必须在目标同目录 `/opt/xnlh/bin/` 创建 stage 文件。同时，在执行停服与替换前，必须硬断言当前目标运行进程与磁盘文件旧 SHA，**即使备份已存在也绝不能跳过目标校验**：
 ```bash
 ssh xnlh-aliyun 'bash -euo pipefail -c "
 NEW_EXP=\"123815cb76a20126b730185dab7e93a447f76dc695d86216cb0c704656ebde06\"
@@ -161,23 +164,34 @@ OLD_EXP=\"f69dc7859eebb9d7b12ff4b3257c6ddea2b561d6f221fd962679b8ee4c0d65ad\"
 EXT_FILE=\"/tmp/xnlh-deploy-sl01-e23f5db/xnlh-real\"
 STAGE_FILE=\"/opt/xnlh/bin/xnlh-real.stage-123815cb\"
 BAK_FILE=\"/opt/xnlh/bin/xnlh-real.bak-f69dc785\"
+TARGET_FILE=\"/opt/xnlh/bin/xnlh-real\"
 
-# 1. 在同目录下创建 stage 文件，并在替换前设置好 root:root 与 755 权限
+# 1. 停服前刷新服务 PID 并硬断言当前运行进程与磁盘二进制旧 SHA（即使备份已存在也必须验证目标未漂移）
+PRE_PID=\$(systemctl show xnlh-real -p MainPID --value)
+[ \"\${PRE_PID}\" != \"0\" ] || { echo \"ERROR: Service is not running before stop\" >&2; exit 1; }
+PRE_PROC_SHA=\$(sha256sum \"/proc/\${PRE_PID}/exe\" | awk \"{print \\\$1}\")
+PRE_DISK_SHA=\$(sha256sum \"\${TARGET_FILE}\" | awk \"{print \\\$1}\")
+PRE_DISK_SIZE=\$(stat -c %s \"\${TARGET_FILE}\")
+[ \"\${PRE_PROC_SHA}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Pre-stop running process SHA drift: \${PRE_PROC_SHA} != \${OLD_EXP}\" >&2; exit 1; }
+[ \"\${PRE_DISK_SHA}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Pre-stop disk binary SHA drift: \${PRE_DISK_SHA} != \${OLD_EXP}\" >&2; exit 1; }
+[ \${PRE_DISK_SIZE} -eq 7878648 ] || { echo \"ERROR: Pre-stop disk binary size drift: \${PRE_DISK_SIZE}\" >&2; exit 1; }
+
+# 2. 在同目录下创建 stage 文件，并在替换前设置好 root:root 与 755 权限
 sudo install -m 755 -o root -g root \"\${EXT_FILE}\" \"\${STAGE_FILE}\"
 STAGE_ACT=\$(sha256sum \"\${STAGE_FILE}\" | awk \"{print \\\$1}\")
 [ \"\${STAGE_ACT}\" = \"\${NEW_EXP}\" ] || { echo \"ERROR: Stage SHA mismatch: \${STAGE_ACT}\" >&2; exit 1; }
 [ \$(stat -c %s \"\${STAGE_FILE}\") -eq 7881848 ] || { echo \"ERROR: Stage size mismatch\" >&2; exit 1; }
 
-# 2. 备份现役二进制（重入保护：已存在则仅核验，避免意外覆盖）
+# 3. 备份现役二进制（重入保护：已存在则仅核验，避免意外覆盖）
 if [ -f \"\${BAK_FILE}\" ]; then
     EXIST_BAK_ACT=\$(sha256sum \"\${BAK_FILE}\" | awk \"{print \\\$1}\")
     [ \"\${EXIST_BAK_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Existing backup SHA mismatch: \${EXIST_BAK_ACT}\" >&2; exit 1; }
 else
-    sudo cp -p /opt/xnlh/bin/xnlh-real \"\${BAK_FILE}\"
+    sudo cp -p \"\${TARGET_FILE}\" \"\${BAK_FILE}\"
     NEW_BAK_ACT=\$(sha256sum \"\${BAK_FILE}\" | awk \"{print \\\$1}\")
     [ \"\${NEW_BAK_ACT}\" = \"\${OLD_EXP}\" ] || { echo \"ERROR: Created backup SHA mismatch: \${NEW_BAK_ACT}\" >&2; exit 1; }
 fi
-echo \"Stage file ready and backup verified.\"
+echo \"Pre-stop target SHA verified, stage file ready, and backup confirmed.\"
 "'
 ```
 
@@ -316,10 +330,23 @@ echo \"Rollback completed successfully, verified PID=\${RESTORED_PID} and old SH
 
 ### 阶段一：生产数据库只读 Backup 与基线核实（已完成）
 - **授权记录**：用户已明确授权“执行”，于 `2026-10-17 04:22:35 UTC` 成功创建只读 backup 副本并完成本地核验；
-- **核验结论**：8 项核心指标（持仓、资金、权益、连亏、熔断、Gate、成交保护）全部核验通过，确认线上绝对空仓且处于稳态，无任何漂移；
-- **清理结果**：远端专属临时目录 `/tmp/xnlh-deploy-sl01-e23f5db` 已彻底清理核实。
+- **核验结论**：8 项核心指标核查完毕，实测确认 **04:20:01 UTC 账面空仓**，记录中的广度门禁拦截新仓（asof: 2026-10-16 06:00:00），账面权益与风控指标平稳；交易所实时持仓与未结订单按规程记为未知；
+- **清理结果**：远端专属临时目录 `/tmp/xnlh-deploy-sl01-e23f5db` 已彻底清理核验完毕。
 
-### 阶段二：生产二进制原子替换与服务重启（当前待授权）
-- **前提条件**：阶段一基线核验已完全通过，无活跃持仓，满足部署稳态准入；
-- **请求内容**：授权按第 4 节规程上传已固化的 gzip 包至专属目录、同目录 stage 设置权限、原子 rename 替换、重启并双通道校验双 SHA 与首周期日志；
-- **授权口令建议**：用户明确回复“**执行部署**”。
+### 阶段二：生产二进制原子替换与服务重启（当前报批清单）
+- **前提条件**：阶段一基线核验已完成，账面空仓，满足部署准入；部署执行前增加停服前当前运行/磁盘旧 SHA 硬断言；
+- **执行步骤清单（获批后单批执行）**：
+  1. 上传已固化的本地 gzip 包 (`b2c1d0b1...`) 至专属目录 `/tmp/xnlh-deploy-sl01-e23f5db/`；
+  2. 远端校验 gzip SHA 与大小，解压并校验提取二进制 SHA (`123815cb...`) 与大小；
+  3. 同目录 Stage：以 `install -m 755 -o root -g root` 在 `/opt/xnlh/bin/` 创建 stage 文件并核验哈希；
+  4. 备份现役二进制至 `/opt/xnlh/bin/xnlh-real.bak-f69dc785`（重入保护：已存在则仅核验）；
+  5. **停服前硬断言**：刷新服务 PID，硬断言运行进程与磁盘目标旧 SHA 必须为 `f69dc785...`，漂移立即非 0 中断退出；
+  6. 停止现役服务，硬断言确认 `is-active == inactive` 且 `MainPID == 0`；
+  7. 同目录原子替换：执行 `sudo mv -T` 重命名替换；
+  8. 启动服务，双通道核验新 MainPID 非 0、运行 `/proc/PID/exe` 与磁盘二进制 SHA 均为 `123815cb...`；
+  9. 检查首周期日志 Boot 行为，清理专属临时目录。
+- **授权指令建议**：用户明确回复“**执行部署**”。
+
+### 异常回滚授权边界（备用）
+- **回滚条件**：启动失败、30 秒内未能 active、新 SHA 不符、或首周期发生 panic；
+- **回滚规程**：保留现场日志，必须由用户单独明确授权（建议口令：“**执行回滚**”），采用同目录 stage 与 `mv -T` 恢复旧版二进制，绝对不触碰生产数据库。
