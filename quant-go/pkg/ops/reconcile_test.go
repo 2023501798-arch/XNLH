@@ -1169,81 +1169,214 @@ func TestRunReconcile_STOP02_MultiPriceScales(t *testing.T) {
 	}
 }
 
-// TestRunReconcile_HTTPTest_InvalidSide 验证从 HTTP 链路解析出的非有效 side 不会误判为有效止损
-func TestRunReconcile_HTTPTest_InvalidSide(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body map[string]interface{}
-		_ = json.NewDecoder(r.Body).Decode(&body)
-		reqType, _ := body["type"].(string)
+// TestRunReconcile_HTTPTest_ScopedDEXAndPositionValidation 验证真实 HTTP 调用链中 DEX 隔离、side 有效性与 szi 解析异常传播
+func TestRunReconcile_HTTPTest_ScopedDEXAndPositionValidation(t *testing.T) {
+	cases := []struct {
+		name              string
+		posSizeStr        string
+		posSizeVal        float64
+		orderSide         string
+		orderTriggerCond  string
+		orderTriggerPx    float64
+		dbIsFlat          bool
+		dbSlPx            float64
+		expectErr         bool
+		expectMatched     bool
+		expectMissingProt bool
+	}{
+		{
+			name:              "valid_side_match",
+			posSizeStr:        "1.27",
+			posSizeVal:        1.27,
+			orderSide:         "A", // 合法 SELL / Ask
+			orderTriggerCond:  "Price below 240",
+			orderTriggerPx:    240.0,
+			dbIsFlat:          false,
+			dbSlPx:            240.0,
+			expectErr:         false,
+			expectMatched:     true,
+			expectMissingProt: false,
+		},
+		{
+			name:              "invalid_side_rejected",
+			posSizeStr:        "1.27",
+			posSizeVal:        1.27,
+			orderSide:         "NOT_A_SIDE", // 无效 side
+			orderTriggerCond:  "Price below 240",
+			orderTriggerPx:    240.0,
+			dbIsFlat:          false,
+			dbSlPx:            240.0,
+			expectErr:         false,
+			expectMatched:     false,
+			expectMissingProt: true,
+		},
+		{
+			name:       "bad_position_size_nan",
+			posSizeStr: "not-a-number",
+			orderSide:  "",
+			dbIsFlat:   true,
+			expectErr:  true,
+		},
+		{
+			name:       "bad_position_size_empty",
+			posSizeStr: "",
+			orderSide:  "",
+			dbIsFlat:   true,
+			expectErr:  true,
+		},
+		{
+			name:       "bad_position_size_inf",
+			posSizeStr: "Infinity",
+			orderSide:  "",
+			dbIsFlat:   true,
+			expectErr:  true,
+		},
+		{
+			name:              "valid_zero_size_filtered_to_flat",
+			posSizeStr:        "0",
+			orderSide:         "",
+			dbIsFlat:          true,
+			expectErr:         false,
+			expectMatched:     true,
+			expectMissingProt: false,
+		},
+		{
+			name:              "valid_short_position_match",
+			posSizeStr:        "-1.27",
+			posSizeVal:        -1.27,
+			orderSide:         "B", // 合法 BUY / Bid
+			orderTriggerCond:  "Price above 250",
+			orderTriggerPx:    250.0,
+			dbIsFlat:          false,
+			dbSlPx:            250.0,
+			expectErr:         false,
+			expectMatched:     true,
+			expectMissingProt: false,
+		},
+	}
 
-		switch reqType {
-		case "clearinghouseState":
-			_ = json.NewEncoder(w).Encode(map[string]interface{}{
-				"marginSummary": map[string]interface{}{
-					"accountValue":    "789.64",
-					"totalMarginUsed": "100.0",
-				},
-				"withdrawable": "689.64",
-				"assetPositions": []map[string]interface{}{
-					{
-						"position": map[string]interface{}{
-							"coin":          "NBIS",
-							"szi":           "1.27",
-							"entryPx":       "247.70",
-							"unrealizedPnl": "0.0",
-							"liquidationPx": "180.0",
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			tmpDir := t.TempDir()
+			dbPath := filepath.Join(tmpDir, "trading_log.db")
+			createMockTradingDB(t, dbPath)
+			d, err := sql.Open("sqlite", dbPath)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.dbIsFlat {
+				if _, err := d.Exec("DELETE FROM position_snapshots"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Exec("INSERT INTO position_snapshots VALUES ('__FLAT__',0,0,0,'2026-09-24T17:00:00Z')"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Exec("DELETE FROM shadow_state WHERE key LIKE 'sl_%'"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Exec("UPDATE equity SET positions=0"); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				if _, err := d.Exec("DELETE FROM position_snapshots"); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Exec("INSERT INTO position_snapshots VALUES ('NBIS', ?, 247.70, 248.00, '2026-09-24T17:00:00Z')", tc.posSizeVal); err != nil {
+					t.Fatal(err)
+				}
+				if _, err := d.Exec("INSERT INTO shadow_state VALUES ('sl_cloid_NBIS','0xabc123'),('sl_px_NBIS', ?)", fmt.Sprintf("%.4f", tc.dbSlPx)); err != nil {
+					t.Fatal(err)
+				}
+			}
+			_ = d.Close()
+
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				var req struct {
+					Type string `json:"type"`
+					DEX  string `json:"dex"`
+				}
+				if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+					t.Error(err)
+					return
+				}
+				switch req.Type {
+				case "clearinghouseState":
+					positions := []any{}
+					// 仅目标主 DEX ("") 返回 NBIS，其余所有 Builder DEX 返回空切片
+					if req.DEX == "" {
+						positions = append(positions, map[string]any{
+							"position": map[string]any{
+								"coin":          "NBIS",
+								"szi":           tc.posSizeStr,
+								"entryPx":       "247.70",
+								"unrealizedPnl": "0.0",
+								"liquidationPx": "180.0",
+							},
+						})
+					}
+					_ = json.NewEncoder(w).Encode(map[string]any{
+						"marginSummary": map[string]string{
+							"accountValue":    "789.64",
+							"totalMarginUsed": "0.0",
 						},
-					},
-				},
-			})
-		case "frontendOpenOrders":
-			_ = json.NewEncoder(w).Encode([]map[string]interface{}{
-				{
-					"coin":             "NBIS",
-					"oid":              8888,
-					"cloid":            "0xabc123",
-					"side":             "NOT_A_SIDE", // 错误的方向指示符
-					"sz":               "1.27",
-					"triggerCondition": "Price below 240",
-					"triggerPx":        "240.0",
-					"limitPx":          "238.0",
-					"reduceOnly":       true,
-					"orderType":        "Stop Loss",
-				},
-			})
-		}
-	}))
-	defer server.Close()
+						"withdrawable":   "789.64",
+						"assetPositions": positions,
+					})
+				case "frontendOpenOrders":
+					orders := []any{}
+					// 仅目标主 DEX ("") 在有挂单测试时返回挂单，其余所有 Builder DEX 返回空切片
+					if req.DEX == "" && tc.orderSide != "" {
+						orders = append(orders, map[string]any{
+							"coin":             "NBIS",
+							"oid":              8888,
+							"cloid":            "0xabc123",
+							"side":             tc.orderSide,
+							"sz":               "1.27",
+							"triggerCondition": tc.orderTriggerCond,
+							"triggerPx":        fmt.Sprintf("%.4f", tc.orderTriggerPx),
+							"limitPx":          "238.0",
+							"reduceOnly":       true,
+							"orderType":        "Stop Market",
+						})
+					}
+					_ = json.NewEncoder(w).Encode(orders)
+				default:
+					_ = json.NewEncoder(w).Encode(map[string]any{"balances": []any{}})
+				}
+			}))
+			defer server.Close()
 
-	tmpDir := t.TempDir()
-	dbPath := filepath.Join(tmpDir, "trading_log.db")
-	createMockTradingDB(t, dbPath)
-	d, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, _ = d.Exec("INSERT INTO shadow_state VALUES ('sl_cloid_NBIS','0xabc123'),('sl_px_NBIS','240')")
-	_ = d.Close()
+			cfg := &config.Config{
+				ProjectRoot:    tmpDir,
+				DataDir:        tmpDir,
+				TradingDBPath:  dbPath,
+				AccountAddress: "0x48DD016824F6977211e894ca89AAbFfEB529dD46",
+			}
 
-	cfg := &config.Config{
-		ProjectRoot:    tmpDir,
-		DataDir:        tmpDir,
-		TradingDBPath:  dbPath,
-		AccountAddress: "0x48DD016824F6977211e894ca89AAbFfEB529dD46",
-	}
+			client := hyperliquid.NewClientWithBaseURL(server.Client(), server.URL)
+			var stdout, stderr bytes.Buffer
+			p := output.NewPrinter(&stdout, &stderr, output.FormatJSON, true, false, false)
 
-	client := hyperliquid.NewClientWithBaseURL(server.Client(), server.URL)
-	var stdout, stderr bytes.Buffer
-	p := output.NewPrinter(&stdout, &stderr, output.FormatJSON, true, false, false)
+			report, errReconcile := runReconcile(context.Background(), cfg, p, client)
+			if tc.expectErr {
+				if errReconcile == nil {
+					t.Fatalf("%s: 期望报错阻断，但得到成功 report", tc.name)
+				}
+				if stdout.Len() != 0 {
+					t.Errorf("%s: 发生异常时 stdout 严禁输出成功对账单", tc.name)
+				}
+				return
+			}
 
-	report, errReconcile := runReconcile(context.Background(), cfg, p, client)
-	if errReconcile != nil {
-		t.Fatalf("runReconcile 期望成功返回对账单，得到: %v", errReconcile)
-	}
-	if report.IsMatched {
-		t.Errorf("HTTP 订单包含无效 side 时严禁 IsMatched=true (假绿)")
-	}
-	if !report.HasMissingProtection() {
-		t.Errorf("HTTP 订单包含无效 side 时必须判定 HasMissingProtection=true")
+			if errReconcile != nil {
+				t.Fatalf("%s: 期望 runReconcile 成功，实际报错: %v", tc.name, errReconcile)
+			}
+			if report.IsMatched != tc.expectMatched {
+				t.Errorf("%s: 期望 IsMatched=%v, 实际=%v", tc.name, tc.expectMatched, report.IsMatched)
+			}
+			if report.HasMissingProtection() != tc.expectMissingProt {
+				t.Errorf("%s: 期望 HasMissingProtection=%v, 实际=%v", tc.name, tc.expectMissingProt, report.HasMissingProtection())
+			}
+		})
 	}
 }

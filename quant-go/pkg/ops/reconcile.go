@@ -86,6 +86,11 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 			strings.Join(onchain.FailedPositionDEXs, ", "),
 			strings.Join(onchain.FailedOrderDEXs, ", "))
 	}
+	for _, p := range onchain.Positions {
+		if math.IsNaN(p.Size) || math.IsInf(p.Size, 0) {
+			return nil, fmt.Errorf("链上持仓数量非法 (标的: %s, DEX: %q, size: %v)", p.Symbol, p.DEX, p.Size)
+		}
+	}
 
 	// 2. 读取本地数据库快照
 	localDB, errDB := db.OpenReadOnly(cfg.TradingDBPath)

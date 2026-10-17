@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"math"
 	"net"
 	"net/http"
 	"net/url"
@@ -262,7 +263,17 @@ func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex stri
 	var list []OnchainPosition
 	for _, ap := range parsed.AssetPositions {
 		p := ap.Position
-		sz, _ := strconv.ParseFloat(p.Szi, 64)
+		sziStr := strings.TrimSpace(p.Szi)
+		if sziStr == "" {
+			return nil, fmt.Errorf("DEX %q 标的 %s 持仓数量 szi 缺失", dex, p.Coin)
+		}
+		sz, err := strconv.ParseFloat(sziStr, 64)
+		if err != nil {
+			return nil, fmt.Errorf("DEX %q 标的 %s 持仓数量 szi 解析失败 (%q): %w", dex, p.Coin, p.Szi, err)
+		}
+		if math.IsNaN(sz) || math.IsInf(sz, 0) {
+			return nil, fmt.Errorf("DEX %q 标的 %s 持仓数量 szi 为非有限数值 (%v)", dex, p.Coin, sz)
+		}
 		if sz == 0 {
 			continue
 		}

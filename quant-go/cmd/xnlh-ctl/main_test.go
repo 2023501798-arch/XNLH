@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"strings"
@@ -325,5 +326,49 @@ func TestRunApp_ReconcileCLI_IncompleteDEX_Exit2(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "对账异常") || !strings.Contains(stderr.String(), "拉取链上账户事实不完整") {
 		t.Errorf("stderr 期望包含不完整提示，得到: %s", stderr.String())
+	}
+}
+
+func TestRunApp_ReconcileCLI_BadPositionSize_Exit2(t *testing.T) {
+	tmpDir := t.TempDir()
+	dbDir := filepath.Join(tmpDir, "data")
+	_ = os.MkdirAll(dbDir, 0755)
+	dbPath := filepath.Join(dbDir, "trading_log.db")
+	setupTestDB(t, dbPath)
+
+	origRoot := os.Getenv("XNLH_PROJECT_ROOT")
+	origData := os.Getenv("XNLH_DATA_DIR")
+	origAddr := os.Getenv("HL_MASTER_ADDRESS")
+	defer func() {
+		os.Setenv("XNLH_PROJECT_ROOT", origRoot)
+		os.Setenv("XNLH_DATA_DIR", origData)
+		os.Setenv("HL_MASTER_ADDRESS", origAddr)
+		reconcileReader = nil
+	}()
+
+	os.Setenv("XNLH_PROJECT_ROOT", tmpDir)
+	os.Setenv("XNLH_DATA_DIR", dbDir)
+	os.Setenv("HL_MASTER_ADDRESS", "0x48DD016824F6977211e894ca89AAbFfEB529dD46")
+
+	// 注入持仓数量非法 (NaN) 的链上事实
+	reconcileReader = cliMockReader{
+		summary: &hyperliquid.AccountSummary{
+			AccountValue: 789.64,
+			Positions: []hyperliquid.OnchainPosition{
+				{Symbol: "NBIS", Size: math.NaN(), EntryPx: 247.70},
+			},
+		},
+	}
+
+	var stdout, stderr bytes.Buffer
+	code := runApp([]string{"reconcile", "--json"}, &stdout, &stderr)
+	if code != 2 {
+		t.Fatalf("持仓数量非法时 CLI 期望退出码 2，实际得到 %d, stdout: %s", code, stdout.String())
+	}
+	if stdout.Len() != 0 {
+		t.Errorf("持仓数量非法时 stdout 严禁输出对账成功报告: %s", stdout.String())
+	}
+	if !strings.Contains(stderr.String(), "链上持仓数量非法") {
+		t.Errorf("stderr 期望包含数量非法提示，得到: %s", stderr.String())
 	}
 }
