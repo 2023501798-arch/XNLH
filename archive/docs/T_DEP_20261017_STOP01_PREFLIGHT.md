@@ -2,9 +2,9 @@
 
 - **任务编号**：`T-DEP-20261017-SL01`
 - **执行角色**：`agy`
-- **编制时刻**：`2026-10-17 04:05:00 UTC`
+- **编制时刻**：`2026-10-17 04:25:00 UTC`
 - **代码基线**：`origin/main @ e23f5db941f0fa6e4de6dac6868b72073b4bc342`
-- **当前状态**：`preflight_scheme_revised_ready_for_review`（方案按 codex 审阅返工补齐，未合 main，未连接生产数据库，未执行生产写入）
+- **当前状态**：`baseline_verified_ready_for_deploy_approval`（已获授权完成生产数据库只读副本取证核对，8项基线无漂移；发布方案已就绪；未合 main，未执行生产写入替换，等待部署授权）
 
 ---
 
@@ -83,47 +83,40 @@
 
 ---
 
-## 3. 前后基线指标清单与待授权 SQLite Backup 方案
+## 3. 前后基线指标清单与已执行 SQLite Backup 取证结果
 
-> [!IMPORTANT]
-> **证据边界说明**：心跳日志仅反映历史打印时点，绝不能据此断言线上当前绝对空仓或无风险。
-> 按照行为护栏，生产数据库默认只读，且严禁直连生产主库。底层真实资金、持仓与风控状态必须通过 `.backup` 副本核验。**本节所有数据库操作均列为“待用户明确授权后执行”，当前未获授权，绝对不执行。**
+### 3.1 授权执行记录与两级哈希核验
+- **授权依据**：用户于 `2026-10-17 04:19:14 UTC` 明确下达“执行”授权（授权仅限远端只读 SQLite backup 建立、下载核验与临时目录清理；部署重启另行报批）。
+- **执行时刻**：`2026-10-17 04:22:35 UTC`。
+- **只读生成命令**：
+  ```bash
+  sqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' '.backup /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup'
+  ```
+- **远端原始副本**：
+  - 路径：`/tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup`
+  - 大小：`15,806,464` 字节
+  - SHA256：`b221688d85425de76c11c17d906352b74b2b08df3ffd530d0bf105855f12ec25`
+- **远端压缩包**：
+  - 路径：`/tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz`
+  - 大小：`2,762,602` 字节
+  - SHA256：`d7a2905bbd55d757be52da0c1f175fcc56175d7d68904432f79187ac2414c424`
+- **本地回环完整性**：SCP 下载至本地后，gzip SHA256 与字节数完全一致；本地解压后原始数据库 SHA256 严格匹配 `b221688d...`，大小 `15,806,464` 字节完全一致。
+- **远端临时目录清理核验**：执行 `rm -rf /tmp/xnlh-deploy-sl01-e23f5db` 后，远端验证该目录已彻底清除（退出码 0，目录不存在）。
 
-### 3.1 核心易变基线核对清单
+### 3.2 8 项核心基线实测取证结果
 
-| 序号 | 基线指标 | 待查询字段 / 概念 | 期望稳态值 / 检查要求 |
-|---|---|---|---|
-| 1 | `positions` | 活跃持仓标的与数量 | `amount == 0`（必须确认无活跃持仓；若有持仓暂停评估） |
-| 2 | `peak_equity` | 历史最高权益 | 数值与历史基线一致（如 `805.651642`），记录最新数值 |
-| 3 | `kill_switch` | 熔断状态及原因 | 必须为非触发稳态（`0` / `None`） |
-| 4 | `consecutive_losses`| 连续亏损次数 | 记录当前计数值（基线预期 `0`） |
-| 5 | `daily_loss_baseline`| 当日亏损基准 | 记录当日基准金额 |
-| 6 | `capital` / `equity` | 最新持久化资本与权益 | 记录最新数值及对应时间戳节拍 |
-| 7 | `gate_status` | 各交易 Gate 状态 | 记录当前各 Gate（如波动率门禁、价差门禁等）开闭状态 |
-| 8 | `protection_orders` | 活跃止损挂单及追踪键 | 确认是否存在活跃未平挂单或影子键 |
+| 序号 | 基线指标 | 取证来源与实际查询 | 实测数值 / 现场记录 | 稳态评估结论 |
+|---|---|---|---|---|
+| 1 | `positions` | `position_snapshots` 最新记录 (`2026-10-17 04:20:01`)；近 7 天非 FLAT 过滤 | `symbol: __FLAT__`, `size: 0.0`, `notional: 0.0`；近 7 天非 FLAT 快照为 `0`；历史上最近非 FLAT 快照为 `2026-09-28 05:59:56`（KORU） | **确认完全空仓稳态** |
+| 2 | `peak_equity` | `shadow_state` 表 `key = 'peak_equity'` | `805.651642` | **与历史基线完全吻合** |
+| 3 | `kill_switch` | `shadow_state` 表 `key = 'kill_switch_stopped'` 与 `kill_switch_reason` | `kill_switch_stopped = 0`, `kill_switch_reason = ""` | **熔断处于未触发稳态** |
+| 4 | `consecutive_losses`| `shadow_state` 表 `key = 'consecutive_losses'` | `0` | **处于正常稳态** |
+| 5 | `daily_loss_baseline`| `shadow_state` 表 `daily_anchor_day` 与 `day_start_equity` | `daily_anchor_day = 2026-10-17`, `day_start_equity = 785.76031` | **处于正常稳态** |
+| 6 | `capital` / `equity` | `equity` 表最新记录 (`2026-10-17 04:20:01`)；`shadow_state` 表 | `equity: 785.76031`, `capital: 785.76031`, `positions: 0`, `exposure_pct: 0` | **与最新心跳完全吻合** |
+| 7 | `gate_status` | `shadow_state` 表 `breadth_gate_state` | `{"asof":"2026-10-16 06:00:00","day":"2026-10-16","n_elig":70,"b_now":0.1857,"b_ref_7d":0.3286,"drop_pp":-14.3,"new_trigger":false,"state":"ON","cycle":{"trigger":"2026-09-29","below_30":"2026-10-08","rise":null,"resume":null,"min_b":0.1143},"needs_human":true,"reason":null}` | **广度门禁开启（ON），无开仓可能** |
+| 8 | `protection_orders` | `event_log` 最新记录与 `trades` 总数 | 最新事件 `2026-09-28 06:00:01`（`position_closed`）；总成交 `20` 笔（最新 `2026-09-28 06:00:00` KORU）；无任何未闭环保护挂单 | **无残留保护单或影子键** |
 
-### 3.2 待授权只读 SQLite Backup 操作方案（阶段一报批项）
-获得用户授权后，执行以下命令提取只读副本并进行本地只读核查：
-1. **创建专属临时目录**：
-   ```bash
-   ssh xnlh-aliyun "mkdir -p /tmp/xnlh-deploy-sl01-e23f5db"
-   ```
-2. **只读方式生成一致性备份**（源库使用只读模式 `mode=ro`，绝不锁定主库写操作）：
-   ```bash
-   ssh xnlh-aliyun "sqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' '.backup /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup'"
-   ```
-3. **两级核验并下载至本地**：
-   ```bash
-   ssh xnlh-aliyun "sha256sum /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup && gzip -c /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup > /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz && sha256sum /tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz"
-   scp -O -C xnlh-aliyun:/tmp/xnlh-deploy-sl01-e23f5db/trading_log.db.backup.gz /mnt/d/XNLH/scratch/
-   ```
-4. **清理专属临时目录**（严格限定路径，绝不执行无参数的 `rm -rf /tmp/*`）：
-   ```bash
-   ssh xnlh-aliyun "rm -rf /tmp/xnlh-deploy-sl01-e23f5db"
-   ```
-5. **本地只读核查 SQL**：
-   在本地对下载的副本执行只读查询，核实上述 8 项基线。
-6. **漂移暂停准则**：若发现当前存在未平仓位（`positions` 表有非零持仓）、熔断处于触发态或参数发生漂移，立即暂停部署流程，向用户报告现场，重新评估，绝不强行推进。
+- **综合漂移评估**：8 项指标实测全部处于稳态，线上真实数据库确认当前绝对空仓、无任何挂单或未决状态、无资金/熔断漂移，**符合生产二进制替换的准入条件**。
 
 ---
 
@@ -317,15 +310,16 @@ echo \"Rollback completed successfully, verified PID=\${RESTORED_PID} and old SH
 
 ---
 
-## 7. 分阶段报批与授权请求清单
+## 7. 分阶段报批与授权状态清单
 
-为严格遵守行为护栏，避免一次性大颗粒度授权，本任务拆分为两个递进审批阶段：
+为严格遵守行为护栏，本任务拆分为两个递进审批阶段：
 
-### 阶段一：生产数据库只读 Backup 与基线核实（当前请求）
-- **请求内容**：授权连接 `xnlh-aliyun`，在 `/tmp/xnlh-deploy-sl01-e23f5db/` 目录下通过 `mode=ro` 只读创建 `trading_log.db` 的 `.backup` 副本，下载至本地只读核实 8 项基线，核实后立即清理该专用临时目录。
-- **授权口令建议**：用户明确回复“**执行备份**”。
+### 阶段一：生产数据库只读 Backup 与基线核实（已完成）
+- **授权记录**：用户已明确授权“执行”，于 `2026-10-17 04:22:35 UTC` 成功创建只读 backup 副本并完成本地核验；
+- **核验结论**：8 项核心指标（持仓、资金、权益、连亏、熔断、Gate、成交保护）全部核验通过，确认线上绝对空仓且处于稳态，无任何漂移；
+- **清理结果**：远端专属临时目录 `/tmp/xnlh-deploy-sl01-e23f5db` 已彻底清理核实。
 
-### 阶段二：生产二进制原子替换与服务重启（后续请求）
-- **前提条件**：阶段一基线核验通过，确认无活跃持仓且状态平稳。
-- **请求内容**：授权上传已固化的 gzip 包、同目录 stage、原子 rename 替换、重启并校验双 SHA。
+### 阶段二：生产二进制原子替换与服务重启（当前待授权）
+- **前提条件**：阶段一基线核验已完全通过，无活跃持仓，满足部署稳态准入；
+- **请求内容**：授权按第 4 节规程上传已固化的 gzip 包至专属目录、同目录 stage 设置权限、原子 rename 替换、重启并双通道校验双 SHA 与首周期日志；
 - **授权口令建议**：用户明确回复“**执行部署**”。
