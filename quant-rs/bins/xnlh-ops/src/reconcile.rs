@@ -221,9 +221,17 @@ pub fn query_shadow_sl_keys(
             cloids.insert(normalize_symbol(sym), v.clone());
             cloids.insert(sym.to_string(), v);
         } else if let Some(sym) = k.strip_prefix("sl_px_") {
-            if let Ok(px) = v.parse::<f64>() {
-                prices.insert(normalize_symbol(sym), px);
-                prices.insert(sym.to_string(), px);
+            let norm = normalize_symbol(sym);
+            match v.parse::<f64>() {
+                Ok(px) if px.is_finite() && px > 0.0 => {
+                    prices.insert(norm, px);
+                    prices.insert(sym.to_string(), px);
+                }
+                _ => {
+                    // 非法数字、零、负数、NaN/Inf: 记录为 -1.0 明确标记无效凭据，禁止充当合法基准价格
+                    prices.insert(norm, -1.0);
+                    prices.insert(sym.to_string(), -1.0);
+                }
             }
         }
     }
@@ -439,43 +447,67 @@ pub fn audit_position_protections(
             Some((ord, trigger_px, cloid_matched)) => {
                 protected_order_oids.insert(ord.oid);
                 if cloid_matched {
-                    // 本地预期止损价容差核对 (0.1% 漂移容差)
-                    let price_match = if let Some(exp_px) = expected_sl_px {
-                        (trigger_px - exp_px).abs() / exp_px <= 0.001
-                    } else {
-                        true
-                    };
-
-                    if price_match {
-                        reports.push(PositionProtectionReport {
-                            symbol: norm_pos_sym.clone(),
-                            position_size: size,
-                            status: ProtectionStatus::OwnedMatch,
-                            matched_order_oid: Some(ord.oid),
-                            matched_cloid: ord.cloid.clone(),
-                            trigger_px: Some(trigger_px),
-                            detail: format!(
-                                "[OK] 有效止损保护 (CLOID 与本地一致): 触发价 ${:.4}, 挂单量 {:.4} (oid {})",
-                                trigger_px,
-                                ord.quantity.as_f64(),
-                                ord.oid
-                            ),
-                        });
-                    } else {
-                        reports.push(PositionProtectionReport {
-                            symbol: norm_pos_sym.clone(),
-                            position_size: size,
-                            status: ProtectionStatus::UnknownAttribution,
-                            matched_order_oid: Some(ord.oid),
-                            matched_cloid: ord.cloid.clone(),
-                            trigger_px: Some(trigger_px),
-                            detail: format!(
-                                "[ALERT] 保护单触发价与本地预期偏离超 0.1%: 链上 ${:.4} vs 本地 ${:.4} (oid {})",
-                                trigger_px,
-                                expected_sl_px.unwrap_or(0.0),
-                                ord.oid
-                            ),
-                        });
+                    match expected_sl_px {
+                        Some(exp_px) if exp_px.is_finite() && exp_px > 0.0 => {
+                            let rel_diff = (trigger_px - exp_px).abs() / exp_px;
+                            if rel_diff <= 0.001 {
+                                reports.push(PositionProtectionReport {
+                                    symbol: norm_pos_sym.clone(),
+                                    position_size: size,
+                                    status: ProtectionStatus::OwnedMatch,
+                                    matched_order_oid: Some(ord.oid),
+                                    matched_cloid: ord.cloid.clone(),
+                                    trigger_px: Some(trigger_px),
+                                    detail: format!(
+                                        "[OK] 有效止损保护 (CLOID 与本地一致): 触发价 ${:.4}, 挂单量 {:.4} (oid {})",
+                                        trigger_px,
+                                        ord.quantity.as_f64(),
+                                        ord.oid
+                                    ),
+                                });
+                            } else {
+                                reports.push(PositionProtectionReport {
+                                    symbol: norm_pos_sym.clone(),
+                                    position_size: size,
+                                    status: ProtectionStatus::UnknownAttribution,
+                                    matched_order_oid: Some(ord.oid),
+                                    matched_cloid: ord.cloid.clone(),
+                                    trigger_px: Some(trigger_px),
+                                    detail: format!(
+                                        "[ALERT] 保护单触发价与本地预期偏离超 0.1%: 链上 ${:.4} vs 本地 ${:.4} (oid {})",
+                                        trigger_px, exp_px, ord.oid
+                                    ),
+                                });
+                            }
+                        }
+                        Some(_) => {
+                            reports.push(PositionProtectionReport {
+                                symbol: norm_pos_sym.clone(),
+                                position_size: size,
+                                status: ProtectionStatus::UnknownAttribution,
+                                matched_order_oid: Some(ord.oid),
+                                matched_cloid: ord.cloid.clone(),
+                                trigger_px: Some(trigger_px),
+                                detail: format!(
+                                    "[ALERT] 本地止损价记录无效或非正有限值: 触发价 ${:.4} (oid {}) 无法核验基准价格",
+                                    trigger_px, ord.oid
+                                ),
+                            });
+                        }
+                        None => {
+                            reports.push(PositionProtectionReport {
+                                symbol: norm_pos_sym.clone(),
+                                position_size: size,
+                                status: ProtectionStatus::UnknownAttribution,
+                                matched_order_oid: Some(ord.oid),
+                                matched_cloid: ord.cloid.clone(),
+                                trigger_px: Some(trigger_px),
+                                detail: format!(
+                                    "[WARN] 存在有效挂单 (oid {}) 且 CLOID 吻合，但本地缺少基准止损价凭据 (sl_px): 归属未知",
+                                    ord.oid
+                                ),
+                            });
+                        }
                     }
                 } else {
                     reports.push(PositionProtectionReport {
@@ -631,19 +663,7 @@ pub async fn run_reconcile_with_broker<B: ReconcileBroker, W: std::io::Write>(
         user_address
     )?;
 
-    // 3. 检查 DEX 掉线降级状态 (Fail-Closed)
-    if broker.positions_degraded() {
-        summary.positions_degraded = true;
-        summary
-            .errors
-            .push("持仓数据降级: 部分 DEX 查询失败，持仓事实不完整".to_string());
-        writeln!(
-            out,
-            "  [FAIL] 持仓数据降级: 至少一个 DEX 查询失败，拒绝视为全部正常"
-        )?;
-    }
-
-    // 4. 查询链上持仓
+    // 3. 查询链上持仓 (先查询，后读取本轮降级标记)
     let hl_positions = match broker.get_positions().await {
         Ok(pos) => pos,
         Err(e) => {
@@ -653,6 +673,19 @@ pub async fn run_reconcile_with_broker<B: ReconcileBroker, W: std::io::Write>(
             return Ok(summary);
         }
     };
+
+    // 4. 查询完成后读取本轮降级标记 (Fail-Closed: 取数不完整拒绝断言正常)
+    if broker.positions_degraded() {
+        summary.positions_degraded = true;
+        summary
+            .errors
+            .push("持仓数据降级: 至少一个 DEX 查询失败，远端持仓事实不完整".to_string());
+        writeln!(
+            out,
+            "  [FAIL] 持仓数据降级: 至少一个 DEX 查询失败，远端持仓事实不完整拒绝视为全部正常"
+        )?;
+        return Ok(summary);
+    }
 
     let mut on_chain_raw = Vec::new();
     for p in &hl_positions {
@@ -847,6 +880,14 @@ pub async fn run_reconcile_with_broker<B: ReconcileBroker, W: std::io::Write>(
     Ok(summary)
 }
 
+/// 生产实际调用的对账结果判定与错误出口转换
+pub fn evaluate_reconcile_result(summary: &ReconcileSummary) -> Result<()> {
+    if !summary.is_all_clean() {
+        anyhow::bail!("对账核查未通过: {}", summary.error_summary());
+    }
+    Ok(())
+}
+
 /// 生产命令行入口
 pub async fn run_reconcile(limit: usize, trading_db_path: &Path) -> Result<()> {
     crate::heartbeat::load_dotenv();
@@ -864,9 +905,7 @@ pub async fn run_reconcile(limit: usize, trading_db_path: &Path) -> Result<()> {
     let summary =
         run_reconcile_with_broker(limit, trading_db_path, &client, &user_addr, &mut stdout).await?;
 
-    if !summary.is_all_clean() {
-        anyhow::bail!("对账核查未通过: {}", summary.error_summary());
-    }
+    evaluate_reconcile_result(&summary)?;
 
     Ok(())
 }
@@ -1180,8 +1219,10 @@ mod tests {
         )];
         let mut cloids = HashMap::new();
         cloids.insert("SAMSUNG".to_string(), valid_cloid.to_string());
+        let mut prices = HashMap::new();
+        prices.insert("SAMSUNG".to_string(), 97.0);
         let (reports, used_oids) =
-            audit_position_protections(&positions, &orders, &cloids, &HashMap::new());
+            audit_position_protections(&positions, &orders, &cloids, &prices);
         assert_eq!(reports.len(), 1);
         assert_eq!(reports[0].status, ProtectionStatus::OwnedMatch);
         assert!(used_oids.contains(&106));
@@ -1994,5 +2035,312 @@ mod tests {
         .unwrap();
         assert!(res2.is_all_clean(), "{:?}", res2.error_summary());
         assert_eq!(res2.owned_match_count, 1);
+    }
+
+    // 31. R1 修复验证：查询过程中发生 DEX 掉线 (false -> true)，必须被捕获阻断；下一轮恢复 (true -> false)
+    struct DynamicDegradedBroker {
+        positions: Vec<hl_client::HlPosition>,
+        orders: Vec<hl_client::HlOpenOrder>,
+        degraded: std::sync::Arc<AtomicBool>,
+        flip_on_query: std::sync::Arc<AtomicBool>,
+    }
+
+    impl ReconcileBroker for DynamicDegradedBroker {
+        async fn get_positions(&self) -> Result<Vec<hl_client::HlPosition>> {
+            if self.flip_on_query.load(Ordering::SeqCst) {
+                // 模拟查询中途某 DEX 失败，原子标志翻转为 true 并返回空集合
+                self.degraded.store(true, Ordering::SeqCst);
+                return Ok(vec![]);
+            }
+            Ok(self.positions.clone())
+        }
+        async fn get_open_orders(&self) -> Result<Vec<hl_client::HlOpenOrder>> {
+            Ok(self.orders.clone())
+        }
+        fn positions_degraded(&self) -> bool {
+            self.degraded.load(Ordering::SeqCst)
+        }
+    }
+
+    #[tokio::test]
+    async fn test_degraded_during_fetch_and_recovery() {
+        let tmp = TestDir::new("xnlh_ops_dyn_deg");
+        let db = setup_test_db(&tmp);
+        let degraded = std::sync::Arc::new(AtomicBool::new(false));
+        let flip = std::sync::Arc::new(AtomicBool::new(true));
+
+        let broker = DynamicDegradedBroker {
+            positions: vec![],
+            orders: vec![],
+            degraded: degraded.clone(),
+            flip_on_query: flip.clone(),
+        };
+
+        // 第 1 轮：查询前 degraded=false，但在 get_positions 中翻转为 true
+        let mut out1 = Vec::new();
+        let r1 = run_reconcile_with_broker(
+            20,
+            &db,
+            &broker,
+            "0x1111111111111111111111111111111111111111",
+            &mut out1,
+        )
+        .await
+        .unwrap();
+
+        assert!(broker.positions_degraded());
+        assert!(!r1.is_all_clean(), "查询中途降级必须判定为不通过");
+        assert!(r1.positions_degraded);
+        let text1 = String::from_utf8_lossy(&out1);
+        assert!(text1.contains("[FAIL] 持仓数据降级"));
+        assert!(!text1.contains("[PASS] 链上账户空仓且无任何挂单"));
+
+        // 第 2 轮：同一 broker 恢复为正常 (flip=false, degraded=false)
+        flip.store(false, Ordering::SeqCst);
+        degraded.store(false, Ordering::SeqCst);
+        let mut out2 = Vec::new();
+        let r2 = run_reconcile_with_broker(
+            20,
+            &db,
+            &broker,
+            "0x1111111111111111111111111111111111111111",
+            &mut out2,
+        )
+        .await
+        .unwrap();
+
+        assert!(!broker.positions_degraded());
+        assert!(r2.is_all_clean(), "恢复后必须判定为通过");
+        assert!(!r2.positions_degraded);
+        let text2 = String::from_utf8_lossy(&out2);
+        assert!(text2.contains("[PASS] 链上账户空仓且无任何挂单"));
+    }
+
+    // 32. R2 修复验证：缺失、非数字、非正数、NaN/Inf 本地止损价绝不能判定为 OwnedMatch，必须为 UnknownAttribution
+    #[tokio::test]
+    async fn test_missing_or_bad_stop_price_rejects_owned_match() {
+        let invalid_cases = vec![
+            None,
+            Some("not-a-price"),
+            Some("-97.0"),
+            Some("0.0"),
+            Some("NaN"),
+            Some("inf"),
+        ];
+
+        let cloid = "0x0123456789abcdef0123456789abcdef";
+
+        for bad_px in invalid_cases {
+            let tmp = TestDir::new("xnlh_ops_bad_px");
+            let db = setup_test_db(&tmp);
+            {
+                let conn = Connection::open(&db).unwrap();
+                conn.execute(
+                    "INSERT INTO position_snapshots VALUES ('2026-10-17 12:00:00','SAMSUNG',10.0,100.0)",
+                    [],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO shadow_state VALUES ('sl_cloid_SAMSUNG', ?1)",
+                    [cloid],
+                )
+                .unwrap();
+                if let Some(px_str) = bad_px {
+                    conn.execute(
+                        "INSERT INTO shadow_state VALUES ('sl_px_SAMSUNG', ?1)",
+                        [px_str],
+                    )
+                    .unwrap();
+                }
+            }
+
+            let broker = MockReconcileBroker::new(
+                vec![mk_pos("SAMSUNG", 10.0)],
+                vec![mk_order_full(
+                    "SAMSUNG",
+                    "A",
+                    10.0,
+                    true,
+                    true,
+                    Some("Price below 97.0"),
+                    Some(cloid),
+                    888,
+                )],
+                false,
+            );
+
+            let mut out = Vec::new();
+            let r = run_reconcile_with_broker(
+                20,
+                &db,
+                &broker,
+                "0x1111111111111111111111111111111111111111",
+                &mut out,
+            )
+            .await
+            .unwrap();
+
+            assert!(
+                !r.is_all_clean(),
+                "bad_px={:?} 时绝不能判定全部正常",
+                bad_px
+            );
+            assert_eq!(
+                r.owned_match_count, 0,
+                "bad_px={:?} 时绝不能计入 owned_match_count",
+                bad_px
+            );
+            assert_eq!(
+                r.unknown_attribution_count, 1,
+                "bad_px={:?} 时必须归入 unknown_attribution_count",
+                bad_px
+            );
+        }
+
+        // 正向对照组：合法正数价格 97.0 且在容差内 -> OwnedMatch
+        {
+            let tmp = TestDir::new("xnlh_ops_good_px");
+            let db = setup_test_db(&tmp);
+            {
+                let conn = Connection::open(&db).unwrap();
+                conn.execute(
+                    "INSERT INTO position_snapshots VALUES ('2026-10-17 12:00:00','SAMSUNG',10.0,100.0)",
+                    [],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO shadow_state VALUES ('sl_cloid_SAMSUNG', ?1)",
+                    [cloid],
+                )
+                .unwrap();
+                conn.execute(
+                    "INSERT INTO shadow_state VALUES ('sl_px_SAMSUNG', '97.0')",
+                    [],
+                )
+                .unwrap();
+            }
+
+            let broker = MockReconcileBroker::new(
+                vec![mk_pos("SAMSUNG", 10.0)],
+                vec![mk_order_full(
+                    "SAMSUNG",
+                    "A",
+                    10.0,
+                    true,
+                    true,
+                    Some("Price below 97.0"),
+                    Some(cloid),
+                    889,
+                )],
+                false,
+            );
+
+            let mut out = Vec::new();
+            let r = run_reconcile_with_broker(
+                20,
+                &db,
+                &broker,
+                "0x1111111111111111111111111111111111111111",
+                &mut out,
+            )
+            .await
+            .unwrap();
+
+            assert!(r.is_all_clean(), "合法价格必须全部通过");
+            assert_eq!(r.owned_match_count, 1);
+            assert_eq!(r.unknown_attribution_count, 0);
+        }
+    }
+
+    // 33. R3 修复验证：evaluate_reconcile_result 命令出口转换行为测试
+    #[test]
+    fn test_evaluate_reconcile_result_behavior() {
+        // 场景 1: 完全正常 -> Ok(())
+        let clean = ReconcileSummary {
+            owned_match_count: 1,
+            ..Default::default()
+        };
+        assert!(evaluate_reconcile_result(&clean).is_ok());
+
+        // 场景 2: 缺止损保护 -> Err 且包含错误细节
+        let missing = ReconcileSummary {
+            missing_protection_count: 1,
+            ..Default::default()
+        };
+        let err1 = evaluate_reconcile_result(&missing).unwrap_err();
+        assert!(err1.to_string().contains("存在 1 笔持仓缺少有效止损"));
+
+        // 场景 3: 归属未知 -> Err 且包含归属未知
+        let unknown = ReconcileSummary {
+            unknown_attribution_count: 2,
+            ..Default::default()
+        };
+        let err2 = evaluate_reconcile_result(&unknown).unwrap_err();
+        assert!(err2.to_string().contains("存在 2 笔止损单归属未知"));
+
+        // 场景 4: DEX 降级 -> Err
+        let deg = ReconcileSummary {
+            positions_degraded: true,
+            errors: vec!["持仓数据降级".to_string()],
+            ..Default::default()
+        };
+        let err3 = evaluate_reconcile_result(&deg).unwrap_err();
+        assert!(err3.to_string().contains("持仓数据降级"));
+
+        // 场景 5: 查询失败 -> Err
+        let q_err = ReconcileSummary {
+            query_failed: true,
+            errors: vec!["网络超时".to_string()],
+            ..Default::default()
+        };
+        let err4 = evaluate_reconcile_result(&q_err).unwrap_err();
+        assert!(err4.to_string().contains("网络超时"));
+
+        // 场景 6: 滞留挂单 -> Err
+        let unexp = ReconcileSummary {
+            unexpected_orders_count: 1,
+            ..Default::default()
+        };
+        let err5 = evaluate_reconcile_result(&unexp).unwrap_err();
+        assert!(err5.to_string().contains("存在 1 笔未归因/滞留挂单"));
+    }
+
+    // 34. R3 边界回归：缺少 trades 表分支绝不能掩盖前置保护与对账错误
+    #[tokio::test]
+    async fn test_missing_trades_table_does_not_mask_error() {
+        let tmp = TestDir::new("xnlh_ops_no_trades");
+        let db = tmp.path().join("no_trades.db");
+        // 仅建 position_snapshots，不建 trades 表
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE position_snapshots (
+                    ts TEXT NOT NULL, symbol TEXT NOT NULL,
+                    size REAL NOT NULL, entry_price REAL);
+                 INSERT INTO position_snapshots VALUES ('2026-10-17 12:00:00','SAMSUNG',10.0,100.0);",
+            )
+            .unwrap();
+        }
+
+        // 有仓无单（严重缺陷）
+        let broker = MockReconcileBroker::new(vec![mk_pos("SAMSUNG", 10.0)], vec![], false);
+        let mut out = Vec::new();
+        let summary = run_reconcile_with_broker(
+            20,
+            &db,
+            &broker,
+            "0x1111111111111111111111111111111111111111",
+            &mut out,
+        )
+        .await
+        .unwrap();
+
+        // 验证 summary 保持缺保护报警
+        assert!(!summary.is_all_clean());
+        assert_eq!(summary.missing_protection_count, 1);
+
+        // 验证生产出口判定返回 Err，绝不被 trades 表缺失的空分支覆盖
+        let err = evaluate_reconcile_result(&summary).unwrap_err();
+        assert!(err.to_string().contains("存在 1 笔持仓缺少有效止损"));
     }
 }
