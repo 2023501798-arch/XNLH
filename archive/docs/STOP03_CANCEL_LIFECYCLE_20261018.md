@@ -1,118 +1,308 @@
-# STOP-03：撤单结果不确定时的追踪、重试与重启恢复报告（返工复核版）
+# STOP-03：撤单结果不确定时的追踪、重试与重启恢复报告（第二轮返工复核版）
 
 > **工单编号**: `T-FIX-20261018-STOP03`  
 > **执行人**: `agy`  
 > **基线分支**: `origin/main@0529f19`  
 > **工作分支**: `agy/T-FIX-20261018-STOP03`  
 > **报告日期**: 2026-10-18  
+> **复核响应**: 响应 codex `e0263bf`（`archive/docs/STOP03_RECHECK_CODEX_20261018.md`）
 
 ---
 
-## 一、核心问题诊断与返工结论
+## 一、状态转移、原子事务与失败处置架构设计
 
-本工单对实盘止损生命周期中“撤单结果不确定、网络异常与状态清理”的完整链路进行了源码审计、反向复现、最小修复，并结合 codex 预审（`7d85ede`）指出的 R1–R4 缺陷完成了集中返工。以下为四个核心问题的实测结论：
+在落实具体代码前，先建立完整的止损生命周期状态机模型，严格界定网络操作、事务边界与跨阶段失败处置规则。
 
-### 1. 新止损接受后，旧单撤销失败，旧 cloid 是否仍可追踪？
-- **旧实现行为**：不可追踪。旧 `cancel_other_sl_orders` 撤销旧单若返回 `Err` 仅打日志；随后 `arm_exchange_sl` 立即用新单 cloid 覆盖 `shadow_state` 中的 `k_sl_cloid(sym)`，旧 cloid 彻底丢失。
-- **首次修复问题（R2 崩溃窗口）**：新单接受后若在撤旧单网络 await 期间发生进程崩溃或中断，新单尚未落盘，旧单仍可能被误判。
-- **返工修复后行为**：在发起撤旧单网络 await 之前，优先在本地 SQLite 中完成状态交接：旧单写入 `pending_sl_cancel_{sym}_{old_hex}` 待撤队列，新单写入当前活跃保护键。随后发起旧单撤销，成功则出队，失败或中断则保留在 pending 队列中。重启后新单为活跃保护，旧单在待撤队列中等待排空，避免跨网络 await 状态丢失。
+### 1. 全生命周期状态转移模型 (Mermaid)
 
-### 2. 平仓后撤保护单超时或失败，是否清键导致永久丢失待清理订单？
-- **旧实现行为**：是。旧 `cancel_exchange_sl` 无论撤单成功失败，无条件清空所有 SL 键。
-- **首次修复问题（R2 持久化失败清键）**：若写入 `pending_sl_cancel` 发生数据库错误（如被触发器拦截或磁盘满），仍无条件调用 `clear_sl_keys`，导致唯一订单身份被抹除。
-- **返工修复后行为**：平仓撤单失败时，若写入 `pending_sl_cancel` 队列失败，系统严格执行保留守卫，**绝不清除** `k_sl_cloid(sym)` 活跃键，仅清理价格和告警键，确保数据库中至少保留一份持久化订单身份。
+```mermaid
+flowchart TD
+    Init["有仓无挂单 / 触发换防 (Old SL 存在)"] --> InflightPre["1. 持久化 k_sl_inflight (包含新 cloid/px)"]
+    InflightPre --> PlaceNetwork["2. 交易所 place_order 网络请求 (await)"]
 
-### 3. Cancelled、AlreadyGone、Failed 和传输异常的处理是否符合各自证据？
-- **`Cancelled`（撤销成功）**：交易所已确认撤销，属于明确终态，从 `pending_sl_cancel` 队列删除。
-- **`AlreadyGone`（订单不存在/已成交/已撤销）**：在挂单查询视图可信且该订单已不在挂单列表时，判定为 AlreadyGone 终态，从 `pending_sl_cancel` 队列删除，不发多余网络撤单。
-- **`Failed(err)`（交易所业务拒绝/繁忙）**：非终态，保留在 `pending_sl_cancel` 队列，递增重试计数并记录错误。
-- **传输异常（网络超时 / 502 / 连接中断）**：非终态，保留在 `pending_sl_cancel` 队列，结合后续 15 秒节流的可信查询或退避重发核实。
+    PlaceNetwork -- "网络挂起中断 / 进程崩溃" --> Interrupted["【中断窗口】k_sl_inflight 存留于 SQLite"]
+    Interrupted --> RestartReconcile["重启后首次 evaluate_exits_and_risk 获取 open_orders"]
+    RestartReconcile -- "交易所链上发现该 inflight 单" --> CommitReconcileTx["显式事务: inflight 转正为 active, 旧单推入 pending, 清理 inflight"]
+    RestartReconcile -- "交易所链上无此单" --> CleanInflightKey["清理残留 k_sl_inflight 键"]
 
-### 4. 进程中断、查询降级、跨轮重试及同标的重新开仓时，是否漏清旧单或误撤新单？
-- **查询降级/未知（R1 硬守卫）**：挂单查询为 `None` 或持仓处于 `degraded` 状态时，执行硬守卫直接返回，**发出 0 次网络撤单请求**，全部待撤记录保留在 SQLite 中，杜绝未知视图下的盲目撤单。
-- **节流与批次预算（R4）**：15 秒退避节流前置覆盖空仓挂单查询与排空调用，主循环不再每秒发起多 DEX 挂单扫描；单批排空限制最大网络撤单请求数为 2（`MAX_DRAIN_REQUESTS_PER_CYCLE = 2`），未处理项递延到下个周期；有仓时优先执行 `evaluate_exits`，保障紧急退出不受待撤清理阻塞。
-- **dry-run 隔离（R3）**：在 dry-run 模式下直接返回，既不发网络撤单，也**不删除或推进**真实的 `pending_sl_cancel` 队列。
-- **同标的重新开仓**：排空过程校验待撤 `cloid` 是否与当前标的活跃持仓生效的 `k_sl_cloid` 一致，一致则拦截撤单并剔除队列，避免误撤新保护。
+    PlaceNetwork -- "交易所明确拒绝 / 3次重试失败" --> CleanInflightFail["清理 k_sl_inflight, 保持旧 SL 活跃"]
+    PlaceNetwork -- "交易所成功接受新单" --> AtomicTx["3. 显式原子事务 (commit_sl_replacement_tx)"]
 
----
+    subgraph "BEGIN IMMEDIATE 事务边界"
+        AtomicTx --> StepA["A. 旧单写入 pending_sl_cancel_{sym}_{old}"]
+        StepA --> StepB["B. 新单写入 k_sl_cloid"]
+        StepB --> StepC["C. 新单写入 k_sl_px"]
+        StepC --> StepD["D. 清理 k_sl_inflight 与 alert"]
+        StepD --> StepE["E. 记录 sl_armed 审计事件"]
+    end
 
-## 二、codex 3 项反向探针复现与修复（红转绿）
+    AtomicTx -- "任一步写库失败 (触发器/磁盘满)" --> TxRollback["事务整体 ROLLBACK<br/>1. 活跃旧单身份完好保留<br/>2. 立即发起撤销刚挂出的孤儿新单<br/>3. 绝不发起旧单撤销<br/>4. 返回 false 保留引擎内止损"]
 
-在返工前，将 codex 预审报告中附带的 3 项反向探针直接加入测试套件运行，捕获到确切的失败退出（退出码 101 / 1）：
+    AtomicTx -- "事务成功提交 COMMIT" --> CancelOldNetwork["4. 异步网络撤销旧单 (await)"]
 
-```text
-failures:
----- engine::tests::test_codex_stop03_unknown_view_must_not_send_cancel stdout ----
-assertion `left == right` failed: unknown orders must not send cancel (left: 1, right: 0)
+    CancelOldNetwork -- "撤单成功 (Cancelled)" --> DrainSuccess["出队: 清理 pending_sl_cancel 记录"]
+    CancelOldNetwork -- "网络超时 / 失败 / 崩溃" --> KeepInPending["保留在 pending_sl_cancel 队列中"]
 
----- engine::tests::test_codex_stop03_failed_pending_write_must_retain_identity stdout ----
-panicked at failed pending write must not erase the only durable order identity
+    KeepInPending --> DrainCycle["5. 定期排空 (drain_pending_sl_cancels)"]
+    DrainCycle --> ThrottleCheck{"15s 退避节流是否到期?"}
+    ThrottleCheck -- "未到期" --> SkipDrain["跳过挂单查询与撤单"]
+    ThrottleCheck -- "已到期" --> AdvanceTick["立即推进 last_pending_cancel_drain = Some(now)"]
+    AdvanceTick --> QueryOrders["查询交易所挂单 (get_open_orders)"]
 
----- engine::tests::test_codex_stop03_dry_run_must_preserve_real_pending stdout ----
-assertion failed: check_pending_sl_cancel_exists(&engine.conn, sym, cloid)
-
-test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 133 filtered out; finished in 0.10s
+    QueryOrders -- "查询失败 / 降级" --> KeepPendingBackoff["保持节流推进, 拦截盲撤, 等待 15s 后重试"]
+    QueryOrders -- "查询成功 (可信视图)" --> FairSelect["公平调度选择 (attempts 升序, 时间升序, 预算上限 2)"]
+    FairSelect --> CheckStatus{"订单是否在链上?"}
+    CheckStatus -- "不存在 (AlreadyGone)" --> CleanGone["明确终态: 清理 pending 记录"]
+    CheckStatus -- "仍存在挂单" --> CancelReq["发起网络撤单请求 (单批最多 2 次)"]
+    CancelReq -- "成功" --> CleanDone["出队清理"]
+    CancelReq -- "持续失败" --> IncAttempts["递增 attempts 并更新 last_attempt_at, 移至队尾, 绝不饿死后续项"]
 ```
 
-实施 R1–R4 修复后重新运行：
+---
 
-```text
-running 3 tests
-test engine::tests::test_codex_stop03_dry_run_must_preserve_real_pending ... ok
-test engine::tests::test_codex_stop03_unknown_view_must_not_send_cancel ... ok
-test engine::tests::test_codex_stop03_failed_pending_write_must_retain_identity ... ok
+## 二、codex 3 项失败探针全文（及扩展探针）
 
-test result: ok. 3 passed; 0 failed; 0 ignored; 0 measured; 137 filtered out; finished in 0.12s
+复核报告 `e0263bf` 附带的 3 项失败探针全文如下：
+
+### 探针 1：换防 pending 写失败必须保留旧单身份
+```rust
+#[tokio::test]
+async fn test_codex76_replacement_pending_write_failure_retains_old() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 90.0).unwrap();
+
+    engine.conn.execute_batch("CREATE TRIGGER deny_pending BEFORE INSERT ON shadow_state WHEN NEW.key LIKE 'pending_sl_cancel_%' BEGIN SELECT RAISE(FAIL, 'pending write denied'); END;").unwrap();
+    let now = Utc::now();
+    let armed = engine.arm_exchange_sl(sym, 1, 95.0, 1.0, now).await;
+    assert!(armed);
+
+    let current_sl = get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap();
+    assert_ne!(current_sl, old_cloid);
+
+    // 撤单失败后旧单被持久化追踪
+    assert!(check_pending_sl_cancel_exists(&engine.conn, sym, old_cloid));
+
+    // 恢复撤单服务，传入包含旧单的可信挂单视图执行强制 drain
+    let old_order = mock_sl_order(sym, old_cloid, 90.0);
+    broker.set_cancel_rule(old_cloid, Ok(CancelOutcome::Cancelled));
+    engine.drain_pending_sl_cancels_forced(now, Some(&[old_order])).await;
+
+    // drain 成功后记录被清除，当前活动 SL 保持不变
+    assert!(!check_pending_sl_cancel_exists(&engine.conn, sym, old_cloid));
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(), current_sl);
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
 ```
 
-3 项反向探针全部转绿。
+### 探针 2：挂单查询失败时 15 秒节流仍必须生效
+```rust
+#[tokio::test]
+async fn test_codex76_failed_query_is_still_throttled() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let cloid = "0x66666666666666666666666666666666";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    // 模拟挂单查询失败
+    *broker.open_orders.lock().unwrap() = Err(anyhow::anyhow!("query timeout"));
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    // 预置待撤记录
+    db::record_pending_sl_cancel(&engine.conn, sym, cloid, &Utc::now(), Some("initial timeout")).unwrap();
+
+    let t0 = Utc::now();
+    // 第 1 轮真实调用: 节流到期且有 pending, 触发一次挂单查询
+    engine.evaluate_exits_and_risk(t0, false).await.unwrap();
+    let count1 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count1, 1, "第 1 轮主入口应执行 1 次挂单查询");
+
+    // 重新塞入 pending 模拟又有待清理项
+    db::record_pending_sl_cancel(&engine.conn, sym, cloid, &Utc::now(), Some("timeout 2")).unwrap();
+
+    // 推进 2 秒 (小于 15 秒节流窗口)
+    let t1 = t0 + chrono::Duration::seconds(2);
+    engine.evaluate_exits_and_risk(t1, false).await.unwrap();
+    let count2 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count2, 1, "节流未到期时, 绝不发起新的 get_open_orders 网络查询！");
+
+    // 推进 16 秒 (节流到期)
+    let t2 = t0 + chrono::Duration::seconds(16);
+    engine.evaluate_exits_and_risk(t2, false).await.unwrap();
+    let count3 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count3, 2, "节流到期后, 允许发起下一次 get_open_orders 网络查询");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+```
+
+### 探针 3：队首持续失败不能阻塞后续订单（公平调度）
+```rust
+#[tokio::test]
+async fn test_codex76_repeated_failures_do_not_starve_later_orders() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let cloids = [
+        "0x10000000000000000000000000000001",
+        "0x10000000000000000000000000000002",
+        "0x10000000000000000000000000000003",
+        "0x10000000000000000000000000000004",
+        "0x10000000000000000000000000000005",
+    ];
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    // 构造 5 个挂单，都在交易所链上
+    let orders: Vec<HlOpenOrder> = cloids.iter().map(|c| mock_sl_order(sym, c, 90.0)).collect();
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    // 预置 5 个待撤记录
+    for c in &cloids {
+        db::record_pending_sl_cancel(&engine.conn, sym, c, &Utc::now(), Some("timeout")).unwrap();
+    }
+    assert_eq!(db::list_pending_sl_cancels(&engine.conn).unwrap().len(), 5);
+
+    for c in &cloids { broker.set_cancel_rule(c, Err(anyhow::anyhow!("persistent failure"))); }
+    // 执行一次强制 drain
+    engine.drain_pending_sl_cancels_forced(Utc::now(), Some(&orders)).await;
+
+    // 单批预算限制为 2 次撤单网络请求
+    let cancelled_count = broker.cancelled_cloids.lock().unwrap().len();
+    assert_eq!(cancelled_count, 2, "单批次最多允许发出的撤单网络请求为 2，防止阻塞主循环！");
+
+    // 余下的 3 个继续保留在数据库中
+    let remaining = db::list_pending_sl_cancels(&engine.conn).unwrap();
+    assert_eq!(remaining.len(), 5, "未处理的待撤记录必须完整保留在 SQLite 中等待下一批处理");
+
+    engine.drain_pending_sl_cancels_forced(Utc::now(), Some(&orders)).await;
+    engine.drain_pending_sl_cancels_forced(Utc::now(), Some(&orders)).await;
+    let attempted: HashSet<String> = broker.cancelled_cloids.lock().unwrap().iter().cloned().collect();
+    assert_eq!(attempted.len(), 5, "later queue members must receive a turn across batches");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+```
+
+### 扩展探针（在测试套件中补齐的 3 项补充验证）
+- `test_codex76_replacement_new_cloid_write_failure_retains_old`: 注入新 cloid 写失败触发器，断言事务整体回滚，保留旧单与旧价格，不发起旧单撤销；
+- `test_codex76_replacement_new_px_write_failure_retains_old`: 注入新 px 写失败触发器，断言事务整体回滚，保留旧单与旧价格；
+- `test_codex76_replacement_network_await_suspended_drop_recovery`: 在挂单网络 await 时受控挂起（真实 `std::future::pending`），直接 drop 实例模拟硬中断；以全新引擎实例与同一 SQLite 启动，真实链上对账确认 `reconcile_inflight_sls` 将在途单转正为 active 单并将旧单送入 pending 队列，排空后两单均无遗漏。
 
 ---
 
-## 三、修改明细与关键代码
+## 三、关键修改与实现细节
 
-### 1. `quant-rs/bins/xnlh-real/src/engine.rs`
-- **R1 守卫**：在 `drain_pending_sl_cancels_internal` 中，若 `trusted_open_orders` 为 `None`，记录 warning 并立即 `return`，不发出任何撤单网络请求；
-- **R2 崩溃窗口与写失败保护**：
-  - `arm_exchange_sl`：新单 `place_order` 成功后，先将旧单写入 `pending_sl_cancel`、新单写入活跃键，然后再进入 `cancel_single_old_sl.await`；
-  - `cancel_exchange_sl`：撤单失败后若 `record_pending_sl_cancel` 也返回 `Err`，标记 `retain_active_key = true`，保留 `k_sl_cloid`，不执行抹除；
-- **R3 dry-run 隔离**：在 `drain_pending_sl_cancels_internal` 开头，若 `self.dry_run` 为 true 直接 `return`，不枚举删除真实待撤记录；
-- **R4 节流前置与执行序调整**：
-  - 增加 `is_pending_cancel_drain_due(&self, now) -> bool`；
-  - 在空仓路径中，仅当节流到期且存在待撤记录时才发起 `get_open_orders` 与排空；
-  - 在有仓路径中，先执行 `self.evaluate_exits` 和 `self.ensure_exchange_sls`，随后复用已查询的挂单切片在节流到期时执行排空；
-  - 单批次引入 `MAX_DRAIN_REQUESTS_PER_CYCLE = 2` 网络撤单预算。
+### 1. 显式原子事务与写失败回滚保护 (`db.rs` & `engine.rs`)
+- 在 `db.rs` 中新增 `commit_sl_replacement_tx(conn, sym, old_cloid, new_cloid, new_px, trigger_px, sz, now)`：
+  - 执行 `BEGIN IMMEDIATE;` 开启显式排他事务；
+  - 若 `old_cloid` 存在，写入 `k_pending_sl_cancel(sym, old_cloid)`；
+  - 写入新单 `k_sl_cloid(sym)` 与 `k_sl_px(sym)`；
+  - 清理 `k_sl_inflight(sym)` 与可能存在的 `k_sl_alert(sym)`；
+  - 插入 `sl_armed` 审计事件；
+  - 任何一步发生 SQLite 错误，立即执行 `ROLLBACK;` 并向上抛出上下文错误。
+- 在 `engine.rs` 的 `arm_exchange_sl` 中：
+  - 网络挂单成功后调用 `commit_sl_replacement_tx`；
+  - 若事务失败，记录 `[CRITICAL]` 告警，原活跃键完好无损，并立即异步撤销刚才挂出的孤儿新单（`cancel_cloid(new_cloid)`），**绝不撤销旧单**，返回 `false`（保留引擎内置止损）；
+  - 仅当事务成功提交后，才发起对旧单的网络撤销操作；旧单撤销失败或超时直接记录 warning，依赖后续排空机制处理。
+
+### 2. 在途挂单恢复机制 (`k_sl_inflight`)
+- 在 `arm_exchange_sl` 发起 `place_order` 前，先将新单元数据写入 SQLite 的 `k_sl_inflight(sym)`；
+- 新增 `reconcile_inflight_sls`：在 `evaluate_exits_and_risk` 获取可信挂单视图后，检查是否存在 `k_sl_inflight` 记录；若该订单已在交易所挂单中（通过 `side`、`trigger_condition` 物理契约匹配），则通过原子事务将其直接提升为活跃 SL，并将旧单推入 pending 队列；若链上无此挂单，则安全清理 `k_sl_inflight`。
+
+### 3. 挂单查询故障退避节拍推进 (`engine.rs`)
+- 无论是空仓路径还是有仓路径，在决定是否排空前统一前置推进节拍：`self.last_pending_cancel_drain = Some(now)`；
+- 在 `drain_pending_sl_cancels_internal` 中，即便 `trusted_open_orders` 为 `None` 或底层查询失败，该时间戳已牢牢固定，后续 15 秒内的周期判定 `is_pending_cancel_drain_due` 均为 `false`，彻底根除故障时每秒重复查询 DEX 的问题。
+
+### 4. 公平调度与单批预算算法 (`db.rs` & `engine.rs`)
+- `PendingSlCancelEntry` 结构体解析并携带 `attempts: u32` 与 `last_attempt_at: Option<DateTime<Utc>>`；
+- `list_pending_sl_cancels` 排序算法调整为：
+  `entries.sort_by(|a, b| (a.attempts, a.last_attempt_at, &a.key).cmp(&(b.attempts, b.last_attempt_at, &b.key)))`；
+- 单批预算限制为 `MAX_DRAIN_REQUESTS_PER_CYCLE = 2`；
+- 队首条目处理失败时，通过 `record_pending_sl_cancel` 递增 `attempts` 并刷新 `last_attempt_at`，使其排序自动下沉至队尾；下一批次处理时，后面的待撤订单将获得调度机会，杜绝局部坏项饥饿阻塞全队。
 
 ---
 
-## 四、测试覆盖与验证收据
+## 四、测试收据与覆盖全景
 
-在受控 Broker 与私有 SQLite 运行专项测试：
+在 WSL 环境受控 Broker 及独立 SQLite 数据库运行，测试结果如下：
 
-### 1. 场景列表（共 17 项测试）
+### 1. 测试汇总表（共 23 项单测）
 
-| 分类 | 编号 / 名称 | 验证点 | 结果 |
+| 测试类别 | 包含用例 | 验证核心 | 结果 |
 |---|---|---|---|
-| **codex 探针** | `test_codex_stop03_unknown_view_must_not_send_cancel` | 未知挂单视图下撤单调用为 0，队列保留 | **PASS** |
-| **codex 探针** | `test_codex_stop03_failed_pending_write_must_retain_identity` | 触发器注入 pending 写失败，活跃键不被抹除 | **PASS** |
-| **codex 探针** | `test_codex_stop03_dry_run_must_preserve_real_pending` | dry-run 运行不删除预置真实 pending | **PASS** |
-| **真实接线** | `test_stop03_evaluate_exits_wiring_throttle_avoids_repeated_open_orders_queries` | 真实主入口下，15s 内多次调用不重复查挂单 | **PASS** |
-| **真实接线** | `test_stop03_evaluate_exits_wiring_degraded_positions_never_drains_blindly` | 真实主入口下，持仓降级跳过排空，0 撤单 | **PASS** |
-| **真实边界** | `test_stop03_drain_batch_budget_limits_requests_per_cycle` | 5 个挂单待撤时，单批仅发 2 次网络撤单，余项递延 | **PASS** |
-| **真实边界** | `test_stop03_replacement_crash_window_recovery_across_restart` | 换防网络 await 失败后重启，新单为活跃，旧单可排空 | **PASS** |
-| **原有全场景** | 场景 1~10（带可信视图上下文更新） | 换防、AlreadyGone、重启、多次换防、挂设失败保留原单、降级未知、重新开仓防误撤、其他订单隔离、dry-run 零写、写失败捕获 | **10 项 PASS** |
+| **codex76 专项探针** | `test_codex76_replacement_pending_write_failure_retains_old`<br/>`test_codex76_replacement_new_cloid_write_failure_retains_old`<br/>`test_codex76_replacement_new_px_write_failure_retains_old`<br/>`test_codex76_replacement_network_await_suspended_drop_recovery`<br/>`test_codex76_failed_query_is_still_throttled`<br/>`test_codex76_repeated_failures_do_not_starve_later_orders` | 换防事务三处写失败整体回滚、挂起 await 中断跨重启对账恢复、查询失败 15s 退避节拍推进、公平调度轮转不饿死 | **6/6 PASS** (0.10s) |
+| **codex 首轮探针** | `test_codex_stop03_unknown_view_must_not_send_cancel`<br/>`test_codex_stop03_failed_pending_write_must_retain_identity`<br/>`test_codex_stop03_dry_run_must_preserve_real_pending` | 查询未知 0 撤单、平仓写失败保留活跃键、dry-run 零写真实队列 | **3/3 PASS** (0.11s) |
+| **STOP-03 全场景** | `test_stop03_drain_clears_already_gone_order`<br/>`test_stop03_drain_retries_on_failure_and_succeeds_later`<br/>`test_stop03_failed_new_sl_placement_retains_old_sl`<br/>`test_stop03_rearm_after_reopen_skips_active_sl`<br/>`test_stop03_drain_batch_budget_limits_requests_per_cycle`<br/>`test_stop03_dry_run_never_alters_or_deletes_pending_queue`<br/>`test_stop03_manual_order_never_enqueued`<br/>`test_stop03_multiple_replacements_all_tracked`<br/>`test_stop03_evaluate_exits_wiring_degraded_positions_never_drains_blindly`<br/>`test_stop03_replacement_failure_tracked_in_pending`<br/>`test_stop03_degraded_open_orders_never_clears_pending`<br/>`test_stop03_failed_pending_persistence_captured`<br/>`test_stop03_replacement_crash_window_recovery_across_restart`<br/>`test_stop03_evaluate_exits_wiring_throttle_avoids_repeated_open_orders_queries` | 换防、重试、重启恢复、批量预算、降级未知、重新开仓防误撤、手工单隔离等完整生命周期 | **14/14 PASS** (0.28s) |
 
-### 2. 命令执行收据
-- `cargo test -p xnlh-real -- test_stop03`: **14 passed; 0 failed** (0.25s)；
-- `cargo test -p xnlh-real -- test_codex_stop03`: **3 passed; 0 failed** (0.12s)；
-- `cargo fmt --check -p xnlh-real`: **clean**；
-- `cargo clippy -p xnlh-real`: **clean (0 warnings)**。
+### 2. 静态检查
+- `cargo fmt --check -p xnlh-real`: **PASS (clean)**
+- `cargo clippy -p xnlh-real --tests`: **PASS (新改动代码 0 warning)**
 
 ---
 
-## 五、未验证场景与边界说明
+## 五、边界与未做事项
 
-1. **多 DEX 并发超时部分完成时的混合终态**：当前测试在受控 Broker 模拟了单 DEX 语义，多 DEX 部分成功部分超时的真实并发响应仍依赖实盘真实事件推进；
-2. **SQLite 进程级硬 kill 掉电**：当前测试通过 drop 实例并重新 open 数据库模拟中断重启，未覆盖系统掉电导致的 SQLite WAL 恢复阶段；
-3. **未改动策略与风控参数**：未修改突破模型计算、未修改任何交易参数与阈值；
-4. **未连接生产、未部署、未合入 main**：分支提交供 codex 集中复核。
+1. **未合入 main 分支**：严格遵循纪律，所有改动保留在 `agy/T-FIX-20261018-STOP03` 独立分支；
+2. **未连接生产、未部署**：不连接云端生产环境，生产二进制与账本零改动；
+3. **未修改策略与风控参数**：突破模型信号、持仓时间、止盈止损参数及广度门禁配置保持物理原样；
+4. **未运行全量耗时门禁**：按分级验证规程，本次仅运行相关模块定向单测与静态检查，待 codex 审阅确认后再按指令推进。

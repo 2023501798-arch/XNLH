@@ -171,6 +171,10 @@ pub fn k_sl_px(sym: &str) -> String {
 pub fn k_sl_cloid(sym: &str) -> String {
     format!("sl_cloid_{sym}")
 }
+/// T-FIX-20261018-STOP03 / R2: 换防或挂设在途止损单 key (网络请求发出前登记, 防止挂单 await 期间崩溃导致孤儿单)
+pub fn k_sl_inflight(sym: &str) -> String {
+    format!("sl_inflight_{sym}")
+}
 /// T-FIX-20261018-STOP03: 待清理撤销的止损单 key (独立存储，防止多轮换防互相覆盖)
 pub fn k_pending_sl_cancel(sym: &str, cloid_hex: &str) -> String {
     format!("pending_sl_cancel_{}_{}", sym, cloid_hex)
@@ -218,7 +222,12 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
 
 /// 清掉交易所侧 SL 的本地键 (撤单后调用)
 pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
-    for k in [k_sl_cloid(sym), k_sl_px(sym), k_sl_alert(sym)] {
+    for k in [
+        k_sl_cloid(sym),
+        k_sl_px(sym),
+        k_sl_alert(sym),
+        k_sl_inflight(sym),
+    ] {
         delete_shadow_key(conn, &k)?;
     }
     Ok(())
@@ -242,6 +251,109 @@ pub fn record_pending_sl_cancel(
         "last_error": err_msg,
     });
     set_shadow_str(conn, &key, &val.to_string())
+}
+
+/// T-FIX-20261018-STOP03 / R2: 在 SQLite 事务内记录待清理止损单 (支持换防原子交接)
+pub fn record_pending_sl_cancel_tx(
+    tx: &Connection,
+    sym: &str,
+    cloid_hex: &str,
+    now: &DateTime<Utc>,
+    err_msg: Option<&str>,
+) -> Result<()> {
+    let key = k_pending_sl_cancel(sym, cloid_hex);
+    let val = serde_json::json!({
+        "symbol": sym,
+        "cloid_hex": cloid_hex,
+        "created_at": now.to_rfc3339(),
+        "attempts": 0,
+        "last_attempt_at": now.to_rfc3339(),
+        "last_error": err_msg,
+    });
+    set_shadow_str(tx, &key, &val.to_string())
+}
+
+/// T-FIX-20261018-STOP03 / R2: 换防交接原子事务
+/// 严格在一个显式 SQLite 事务中完成:
+/// 1. 若旧单存在且与新单不同，将旧单记入 pending_sl_cancel 待撤队列；
+/// 2. 更新 k_sl_cloid 为新单；
+/// 3. 更新 k_sl_px 为新价格；
+/// 4. 清除 k_sl_inflight 在途标记；
+/// 5. 清除 k_sl_alert 告警标记；
+/// 6. 写入 sl_armed 事件日志。
+///
+/// 若其中任何一步失败，整个事务 ROLLBACK，保留原活跃保护单，绝不撤旧单、绝不丢失任何身份。
+pub fn commit_sl_replacement_tx(
+    conn: &Connection,
+    sym: &str,
+    old_cloid: Option<&str>,
+    new_cloid: &str,
+    new_px: f64,
+    now: &DateTime<Utc>,
+    event_payload: Option<&str>,
+) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+
+    let res = (|| -> Result<()> {
+        if let Some(old) = old_cloid {
+            if old != "DRY_RUN" && old != new_cloid {
+                record_pending_sl_cancel_tx(
+                    conn,
+                    sym,
+                    old,
+                    now,
+                    Some("replacement: atomic handover to pending queue"),
+                )?;
+            }
+        }
+
+        set_shadow_str(conn, &k_sl_cloid(sym), new_cloid)?;
+        set_shadow_float(conn, &k_sl_px(sym), new_px)?;
+        delete_shadow_key(conn, &k_sl_inflight(sym))?;
+        delete_shadow_key(conn, &k_sl_alert(sym))?;
+
+        if let Some(payload) = event_payload {
+            insert_event(
+                conn,
+                &now.to_rfc3339(),
+                "sl_armed",
+                Some(sym),
+                None,
+                Some(payload),
+            )?;
+        }
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            conn.execute_batch("COMMIT;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
+}
+
+/// T-FIX-20261018-STOP03 / R2: 列出所有在途挂单意图 [(symbol, cloid_hex)]
+pub fn list_inflight_sls(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt =
+        conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'sl_inflight_%'")?;
+    let rows = stmt.query_map([], |r| {
+        let key: String = r.get(0)?;
+        let val: String = r.get(1)?;
+        Ok((key, val))
+    })?;
+    let mut list = Vec::new();
+    for row in rows {
+        let (key, val) = row?;
+        if let Some(sym) = key.strip_prefix("sl_inflight_") {
+            list.push((sym.to_string(), val));
+        }
+    }
+    Ok(list)
 }
 
 /// T-FIX-20261018-STOP03: 更新待撤销止损单的重试次数与错误信息
@@ -280,35 +392,75 @@ pub fn delete_pending_sl_cancel(conn: &Connection, sym: &str, cloid_hex: &str) -
     delete_shadow_key(conn, &key)
 }
 
-/// T-FIX-20261018-STOP03: 列出当前所有未决待清理的止损单 [(symbol, cloid_hex)]
+struct PendingOrderSortItem {
+    sym: String,
+    cloid_hex: String,
+    attempts: u64,
+    last_attempt_at: String,
+    key: String,
+}
+
+/// T-FIX-20261018-STOP03 / R4b: 列出当前所有未决待清理的止损单 [(symbol, cloid_hex)]
+/// 严格执行公平调度 (Fair Scheduling): 优先尝试 attempts 较少或最近最少尝试的订单,
+/// 避免队首持续失败导致后续订单永久饥饿。
 pub fn list_pending_sl_cancels(conn: &Connection) -> Result<Vec<(String, String)>> {
-    let mut stmt = conn.prepare(
-        "SELECT key, value FROM shadow_state WHERE key LIKE 'pending_sl_cancel_%' ORDER BY key",
-    )?;
+    let mut stmt =
+        conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'pending_sl_cancel_%'")?;
     let rows = stmt.query_map([], |r| {
         let key: String = r.get(0)?;
         let val: String = r.get(1)?;
         Ok((key, val))
     })?;
-    let mut list = Vec::new();
+    let mut items = Vec::new();
     for row in rows {
         let (key, val) = row?;
+        let mut sym_opt = None;
+        let mut cloid_opt = None;
+        let mut attempts = 0;
+        let mut last_attempt_at = String::new();
+
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(&val) {
-            if let (Some(sym), Some(cloid)) = (
-                v.get("symbol").and_then(|s| s.as_str()),
-                v.get("cloid_hex").and_then(|c| c.as_str()),
-            ) {
-                list.push((sym.to_string(), cloid.to_string()));
-                continue;
+            sym_opt = v
+                .get("symbol")
+                .and_then(|s| s.as_str())
+                .map(|s| s.to_string());
+            cloid_opt = v
+                .get("cloid_hex")
+                .and_then(|c| c.as_str())
+                .map(|s| s.to_string());
+            attempts = v.get("attempts").and_then(|a| a.as_u64()).unwrap_or(0);
+            if let Some(la) = v.get("last_attempt_at").and_then(|s| s.as_str()) {
+                last_attempt_at = la.to_string();
             }
         }
-        if let Some(rest) = key.strip_prefix("pending_sl_cancel_") {
-            if let Some((sym, cloid)) = rest.split_once('_') {
-                list.push((sym.to_string(), cloid.to_string()));
+        if sym_opt.is_none() || cloid_opt.is_none() {
+            if let Some(rest) = key.strip_prefix("pending_sl_cancel_") {
+                if let Some((s, c)) = rest.split_once('_') {
+                    sym_opt = Some(s.to_string());
+                    cloid_opt = Some(c.to_string());
+                }
             }
+        }
+        if let (Some(sym), Some(cloid_hex)) = (sym_opt, cloid_opt) {
+            items.push(PendingOrderSortItem {
+                sym,
+                cloid_hex,
+                attempts,
+                last_attempt_at,
+                key,
+            });
         }
     }
-    Ok(list)
+
+    // 公平调度排序: attempts 升序 -> last_attempt_at 升序 -> key 升序
+    items.sort_by(|a, b| {
+        a.attempts
+            .cmp(&b.attempts)
+            .then_with(|| a.last_attempt_at.cmp(&b.last_attempt_at))
+            .then_with(|| a.key.cmp(&b.key))
+    });
+
+    Ok(items.into_iter().map(|it| (it.sym, it.cloid_hex)).collect())
 }
 
 /// T-FIX-20261018-STOP03: 快速检查是否存在待清理的止损单
