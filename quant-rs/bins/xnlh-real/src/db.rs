@@ -332,6 +332,89 @@ pub fn commit_sl_replacement_tx(
     }
 }
 
+/// T-FIX-20261018-STOP03 / C2: 原子转存并替换在途订单身份
+/// 当再次 arm_exchange_sl 遇到此前未决的 inflight SL 时，必须在同一 IMMEDIATE 事务中：
+/// 1. 将 old_inflight 写入 pending_sl_cancel 队列；
+/// 2. 将 k_sl_inflight 更新为 new_inflight。
+///
+/// 若写入 pending 失败，整个事务 ROLLBACK，保留原 old_inflight，绝不被新登记覆盖。
+pub fn supersede_inflight_sl_tx(
+    conn: &Connection,
+    sym: &str,
+    old_inflight: &str,
+    new_inflight: &str,
+    now: &DateTime<Utc>,
+    reason: Option<&str>,
+) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+
+    let res = (|| -> Result<()> {
+        if old_inflight != "DRY_RUN" && old_inflight != new_inflight {
+            record_pending_sl_cancel_tx(
+                conn,
+                sym,
+                old_inflight,
+                now,
+                reason.or(Some("unresolved inflight superseded by new arm")),
+            )?;
+        }
+        set_shadow_str(conn, &k_sl_inflight(sym), new_inflight)?;
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            conn.execute_batch("COMMIT;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
+}
+
+/// T-FIX-20261018-STOP03 / C2: 原子转存孤儿在途单至 pending_sl_cancel 并删除 inflight 键
+/// 当空仓或孤儿对账发现链上挂单时，必须在同一 IMMEDIATE 事务中：
+/// 1. 将 inflight_cloid 写入 pending_sl_cancel 队列；
+/// 2. 删除 k_sl_inflight。
+///
+/// 若写入 pending 失败，整个事务 ROLLBACK，保留原 k_sl_inflight 身份，绝不丢单。
+pub fn transfer_inflight_to_pending_tx(
+    conn: &Connection,
+    sym: &str,
+    inflight_cloid: &str,
+    now: &DateTime<Utc>,
+    reason: Option<&str>,
+) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+
+    let res = (|| -> Result<()> {
+        if inflight_cloid != "DRY_RUN" {
+            record_pending_sl_cancel_tx(
+                conn,
+                sym,
+                inflight_cloid,
+                now,
+                reason.or(Some("orphan inflight on empty position")),
+            )?;
+        }
+        delete_shadow_key(conn, &k_sl_inflight(sym))?;
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            conn.execute_batch("COMMIT;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
+}
+
 /// T-FIX-20261018-STOP03 / R2: 列出所有在途挂单意图 [(symbol, cloid_hex)]
 pub fn list_inflight_sls(conn: &Connection) -> Result<Vec<(String, String)>> {
     let mut stmt =

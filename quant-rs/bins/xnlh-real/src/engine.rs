@@ -1913,33 +1913,43 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             },
         };
 
-        // T-FIX-20261018-STOP03 / S2: 检查是否存在旧的未决在途登记，原子转存入 pending_sl_cancel 绝不静默覆盖
+        // T-FIX-20261018-STOP03 / C2: 检查是否存在旧的未决在途登记，原子转存入 pending_sl_cancel 并更新新在途身份
+        // 若转存事务失败，严禁覆盖旧在途身份，立即中止挂单，绝不丢失未决订单身份！
         if let Some(existing_inflight) = get_shadow_str(&self.conn, &db::k_sl_inflight(sym)) {
             if existing_inflight != cloid_hex {
                 ts_eprintln!(
-                    "[SL-Guard] Warning: found unresolved inflight SL {} for {} before arming new {}; transferring old to pending_sl_cancel",
+                    "[SL-Guard] Warning: found unresolved inflight SL {} for {} before arming new {}; atomically superseding to pending_sl_cancel",
                     existing_inflight,
                     sym,
                     cloid_hex
                 );
-                let _ = db::record_pending_sl_cancel(
+                if let Err(e) = db::supersede_inflight_sl_tx(
                     &self.conn,
                     sym,
                     &existing_inflight,
+                    &cloid_hex,
                     &now,
                     Some("unresolved inflight superseded by new arm"),
-                );
+                ) {
+                    ts_eprintln!(
+                        "[SL-Guard] [CRITICAL] Failed to atomically transfer existing inflight SL {} to pending for {}: {}. Aborting arm to preserve order identity!",
+                        existing_inflight,
+                        sym,
+                        e
+                    );
+                    return false;
+                }
             }
-        }
-
-        // T-FIX-20261018-STOP03 / R2: 登记在途挂单标记 (网络请求发出前登记, 防止挂单 await 期间崩溃导致孤儿单)
-        if let Err(e) = set_shadow_str(&self.conn, &db::k_sl_inflight(sym), &cloid_hex) {
-            ts_eprintln!(
-                "[SL-Guard] Failed to record inflight SL intent for {}: {}. Aborting arm.",
-                sym,
-                e
-            );
-            return false;
+        } else {
+            // T-FIX-20261018-STOP03 / R2: 无旧在途登记时，登记在途挂单标记 (网络请求发出前登记, 防止挂单 await 期间崩溃导致孤儿单)
+            if let Err(e) = set_shadow_str(&self.conn, &db::k_sl_inflight(sym), &cloid_hex) {
+                ts_eprintln!(
+                    "[SL-Guard] Failed to record inflight SL intent for {}: {}. Aborting arm.",
+                    sym,
+                    e
+                );
+                return false;
+            }
         }
 
         const MAX_SL_ATTEMPTS: usize = 3;
@@ -2094,42 +2104,44 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         false
     }
 
-    /// T-FIX-20261018-STOP03 / S4: 从交易所挂单中解析真实止损触发价 (绝不用 limit_px 冒充 trigger_px!)
-    pub fn extract_order_trigger_px(order: &hl_client::HlOpenOrder) -> Option<f64> {
-        if !order.is_trigger {
-            return None;
-        }
-        let text = order
-            .trigger_condition
-            .as_deref()?
-            .trim()
-            .to_ascii_lowercase();
-        for prefix in ["price below ", "price above ", "triggered at "] {
-            if let Some(rest) = text.strip_prefix(prefix) {
-                if let Ok(px) = rest.trim().parse::<f64>() {
-                    if px > 0.0 {
-                        return Some(px);
-                    }
-                }
-            }
-        }
-        for token in text.split_whitespace() {
-            if let Ok(px) = token.parse::<f64>() {
-                if px > 0.0 {
-                    return Some(px);
-                }
-            }
-        }
-        None
+    /// T-FIX-20261018-STOP03 / C3: 严格复用交易所保护性止损单判定约束。
+    /// 必须同时满足:
+    /// 1. order.is_protective_trigger() (is_trigger && reduce_only)
+    /// 2. 标的一致 (order.symbol == position.symbol)
+    /// 3. 持仓大小有效且有限 (pos.size.is_finite() && pos.size.abs() > 1e-8)
+    /// 4. 平仓方向正确 (多头仓位 => side "A" (卖出); 空头仓位 => side "B" (买入))
+    /// 5. 委托数量完全覆盖持仓数量 (order.quantity.as_f64() + epsilon >= pos.size.abs())
+    /// 6. 触发条件方向匹配 (多头 => "price below <px>"; 空头 => "price above <px>")
+    /// 7. 触发价格有效、有限且大于 0 (Price::new(val) 校验，拒绝 inf/nan/负数)
+    pub fn validate_order_protective_stop(
+        order: &hl_client::HlOpenOrder,
+        position: &HlPosition,
+    ) -> Option<Price> {
+        validate_order_protective_stop(order, position)
     }
 
-    /// T-FIX-20261018-STOP03 / R2 / S3 / S4: 对账并恢复跨网络 await 中断的在途 SL
+    /// T-FIX-20261018-STOP03 / C1 / C2 / C3: 对账并恢复跨网络 await 中断的在途 SL
     pub fn reconcile_inflight_sls(
         &mut self,
         open_orders: &[hl_client::HlOpenOrder],
         now: DateTime<Utc>,
     ) {
-        self.last_pending_cancel_drain = Some(now);
+        // C1 约束: 恢复函数绝不拥有/修改 drain 节拍!
+        // 彻底移除 self.last_pending_cancel_drain = Some(now);
+
+        // R3 / C3 约束: dry-run 模式下绝不删除或修改真实在途身份
+        if self.dry_run {
+            return;
+        }
+
+        // C3 约束: 持仓降级期间无法确定标的真实持仓状态，保留未决状态，绝不盲目转正或清理孤儿单
+        if self.broker.positions_degraded() {
+            ts_eprintln!(
+                "[SL-Guard] Positions degraded; skipping inflight SL reconciliation to retain unresolved intents."
+            );
+            return;
+        }
+
         let inflights = match db::list_inflight_sls(&self.conn) {
             Ok(list) => list,
             Err(e) => {
@@ -2146,68 +2158,90 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             });
 
             if let Some(order) = on_chain {
-                // S3 约束: 检查是否为空仓 (无活跃持仓且无本地持仓意图)
-                // 若空仓，链上挂单为孤儿单，不能转正为有效持仓保护，应转存入 pending 队列交由排空撤销
-                let is_flat = self.cached_positions.is_empty()
-                    && get_shadow_float(&self.conn, &k_peak(&sym)).is_none()
-                    && get_shadow_str(&self.conn, &k_sl_cloid(&sym)).is_none();
+                // C3 约束: 基于当前标的真实可信持仓判断是有效持仓恢复还是空仓孤儿单
+                let current_pos = self
+                    .cached_positions
+                    .iter()
+                    .find(|p| p.symbol.as_str() == sym && p.size.abs() > 1e-8);
 
-                if is_flat {
-                    ts_eprintln!(
-                        "[SL-Guard] In-flight SL {} on chain for {} but account is flat. Recording to pending_sl_cancel as orphan for cancellation.",
-                        inflight_cloid,
-                        sym
-                    );
-                    let _ = db::record_pending_sl_cancel(
-                        &self.conn,
-                        &sym,
-                        &inflight_cloid,
-                        &now,
-                        Some("orphan inflight on empty position"),
-                    );
-                    let _ = delete_shadow_key(&self.conn, &db::k_sl_inflight(&sym));
-                    continue;
-                }
+                match current_pos {
+                    Some(pos) => {
+                        // 有仓恢复: 必须通过严格保护单约束校验 (reduce-only, 平仓方向, 数量覆盖, 触发方向, 有限正价格)
+                        let Some(trigger_px) = Self::validate_order_protective_stop(order, pos)
+                        else {
+                            ts_eprintln!(
+                                "[SL-Guard] [WARN] In-flight SL {} on chain for {} failed protective validation (pos: size {:.4}, order: side {}, reduce_only {}, qty {:.4}, condition {:?}). Retaining in-flight intent without replacing active SL.",
+                                inflight_cloid,
+                                sym,
+                                pos.size,
+                                order.side,
+                                order.reduce_only,
+                                order.quantity.as_f64(),
+                                order.trigger_condition
+                            );
+                            continue;
+                        };
 
-                // S4 约束: 提取真实触发价 (绝不用 limit_px 冒充 trigger_px!)
-                let trigger_px = match Self::extract_order_trigger_px(order) {
-                    Some(px) => px,
-                    None => {
-                        ts_eprintln!(
-                            "[SL-Guard] [CRITICAL] Reconciled in-flight SL {} on chain for {} but missing or unparseable trigger_condition ({:?}). Cannot promote without valid trigger price; retaining in-flight intent.",
+                        let prev_cloid = get_shadow_str(&self.conn, &k_sl_cloid(&sym));
+                        ts_println!(
+                            "[SL-Guard] Reconciled in-flight SL {} on chain for {} (trigger {:.4}). Promoting to active SL via atomic transaction.",
                             inflight_cloid,
                             sym,
-                            order.trigger_condition
+                            trigger_px.as_f64()
                         );
-                        continue;
+                        if let Err(e) = db::commit_sl_replacement_tx(
+                            &self.conn,
+                            &sym,
+                            prev_cloid.as_deref(),
+                            &inflight_cloid,
+                            trigger_px.as_f64(),
+                            &now,
+                            Some(
+                                &json!({
+                                    "reconciled": true,
+                                    "trigger_px": trigger_px.as_f64(),
+                                    "limit_px": order.limit_px.as_f64(),
+                                    "cloid": inflight_cloid,
+                                })
+                                .to_string(),
+                            ),
+                        ) {
+                            ts_eprintln!(
+                                "[SL-Guard] [CRITICAL] Failed to commit replacement transaction during reconcile for {} {}: {}. Retaining in-flight intent.",
+                                sym,
+                                inflight_cloid,
+                                e
+                            );
+                        } else {
+                            self.live_exchange_sls.insert(sym.to_string());
+                            self.sl_repair_required.remove(&sym);
+                        }
                     }
-                };
-
-                let prev_cloid = get_shadow_str(&self.conn, &k_sl_cloid(&sym));
-                ts_println!(
-                    "[SL-Guard] Reconciled in-flight SL {} on chain for {} (trigger {:.4}). Promoting to active SL via atomic transaction.",
-                    inflight_cloid,
-                    sym,
-                    trigger_px
-                );
-                let _ = db::commit_sl_replacement_tx(
-                    &self.conn,
-                    &sym,
-                    prev_cloid.as_deref(),
-                    &inflight_cloid,
-                    trigger_px,
-                    &now,
-                    Some(
-                        &json!({
-                            "reconciled": true,
-                            "trigger_px": trigger_px,
-                            "limit_px": order.limit_px.as_f64(),
-                            "cloid": inflight_cloid,
-                        })
-                        .to_string(),
-                    ),
-                );
+                    None => {
+                        // C3 约束: 该标的当前无持仓 (可信空仓)，链上挂单为孤儿单
+                        // C2 约束: 原子转入 pending_sl_cancel 并删除 inflight。写 pending 失败绝不删除 inflight!
+                        ts_eprintln!(
+                            "[SL-Guard] In-flight SL {} on chain for {} but symbol is flat. Transferring to pending_sl_cancel as orphan for cancellation.",
+                            inflight_cloid,
+                            sym
+                        );
+                        if let Err(e) = db::transfer_inflight_to_pending_tx(
+                            &self.conn,
+                            &sym,
+                            &inflight_cloid,
+                            &now,
+                            Some("orphan inflight on empty position"),
+                        ) {
+                            ts_eprintln!(
+                                "[SL-Guard] [CRITICAL] Failed to atomically transfer orphan inflight SL {} to pending: {}. Retaining in-flight identity!",
+                                inflight_cloid,
+                                e
+                            );
+                        }
+                    }
+                }
             } else {
+                // 挂单查询中未发现该在途单 (未成交或已被交易所拒绝)
                 ts_println!(
                     "[SL-Guard] In-flight SL {} for {} not found on chain. Clearing stale in-flight key.",
                     inflight_cloid,
@@ -3269,6 +3303,50 @@ pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {
     }
 }
 
+/// T-FIX-20261018-STOP03 / C3: 严格复用交易所保护性止损单判定约束。
+/// 必须同时满足:
+/// 1. order.is_protective_trigger() (is_trigger && reduce_only)
+/// 2. 标的一致 (order.symbol == position.symbol)
+/// 3. 持仓大小有效且有限 (pos.size.is_finite() && pos.size.abs() > 1e-8)
+/// 4. 平仓方向正确 (多头仓位 => side "A" (卖出); 空头仓位 => side "B" (买入))
+/// 5. 委托数量完全覆盖持仓数量 (order.quantity.as_f64() + epsilon >= pos.size.abs())
+/// 6. 触发条件方向匹配 (多头 => "price below <px>"; 空头 => "price above <px>")
+/// 7. 触发价格有效、有限且大于 0 (Price::new(val) 校验，拒绝 inf/nan/负数)
+pub fn validate_order_protective_stop(
+    order: &hl_client::HlOpenOrder,
+    position: &HlPosition,
+) -> Option<Price> {
+    if !order.is_protective_trigger()
+        || order.symbol != position.symbol
+        || !position.size.is_finite()
+        || position.size.abs() <= 1e-8
+    {
+        return None;
+    }
+    let (expected_side, condition) = if position.size > 0.0 {
+        ("A", "price below ")
+    } else {
+        ("B", "price above ")
+    };
+    if !order.side.eq_ignore_ascii_case(expected_side) {
+        return None;
+    }
+    if order.quantity.as_f64() + position.size.abs().max(1.0) * 1e-8 < position.size.abs() {
+        return None;
+    }
+    let text = order
+        .trigger_condition
+        .as_deref()?
+        .trim()
+        .to_ascii_lowercase();
+    let val_str = text.strip_prefix(condition)?;
+    let val = val_str.trim().parse::<f64>().ok()?;
+    if !val.is_finite() || val <= 0.0 {
+        return None;
+    }
+    Price::new(val)
+}
+
 /// Only our correctly directed, sufficiently sized SL can suppress the local stop.
 fn confirms_owned_stop(
     order: &hl_client::HlOpenOrder,
@@ -3276,43 +3354,17 @@ fn confirms_owned_stop(
     expected_cloid: &str,
     expected_stop: Price,
 ) -> bool {
-    if !order.is_protective_trigger()
-        || order.symbol != position.symbol
-        || !position.size.is_finite()
-        || position.size.abs() <= 1e-8
-    {
-        return false;
-    }
     let Some(expected_id) = parse_cloid_hex(expected_cloid) else {
         return false;
     };
     if order.cloid.as_deref().and_then(parse_cloid_hex) != Some(expected_id) {
         return false;
     }
-    let (side, condition) = if position.size > 0.0 {
-        ("A", "price below ")
-    } else {
-        ("B", "price above ")
-    };
-    if !order.side.eq_ignore_ascii_case(side)
-        || order.quantity.as_f64() + position.size.abs().max(1.0) * 1e-8 < position.size.abs()
-    {
+    let Some(trigger) = validate_order_protective_stop(order, position) else {
         return false;
-    }
-    let text = order
-        .trigger_condition
-        .as_deref()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
-    let trigger = text
-        .strip_prefix(condition)
-        .and_then(|value| value.trim().parse::<f64>().ok())
-        .and_then(Price::new);
-    trigger.is_some_and(|px| {
-        // Same 0.1% price-drift tolerance as ensure_exchange_sls (wire price rounding).
-        (px.as_f64() - expected_stop.as_f64()).abs() / expected_stop.as_f64() <= 0.001
-    })
+    };
+    // Same 0.1% price-drift tolerance as ensure_exchange_sls (wire price rounding).
+    (trigger.as_f64() - expected_stop.as_f64()).abs() / expected_stop.as_f64() <= 0.001
 }
 
 #[cfg(test)]

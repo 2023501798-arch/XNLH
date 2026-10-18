@@ -1242,6 +1242,7 @@ async fn test_codex76_replacement_network_await_suspended_drop_recovery() {
         max_leverage: 2,
     };
     *broker.positions.lock().unwrap() = vec![pos];
+    restarted_engine.last_pending_cancel_drain = Some(now);
 
     let t1 = now + chrono::Duration::seconds(5);
     restarted_engine.evaluate_exits_and_risk(t1, false).await.unwrap();
@@ -1680,8 +1681,6 @@ async fn test_codex15_recovery_preserves_trigger_not_limit() {
     .await
     .unwrap();
 
-    restarted_engine.reconcile_inflight_sls(&[old_order.clone(), placed_order.clone()], now);
-    assert_eq!(get_shadow_float(&restarted_engine.conn, &k_sl_px(sym)), Some(95.0), "trigger price must not be replaced by limit price");
     let pos = HlPosition {
         symbol: Symbol::new(sym),
         size: 1.0,
@@ -1692,7 +1691,12 @@ async fn test_codex15_recovery_preserves_trigger_not_limit() {
         margin_used: 10.0,
         max_leverage: 2,
     };
-    *broker.positions.lock().unwrap() = vec![pos];
+    *broker.positions.lock().unwrap() = vec![pos.clone()];
+    restarted_engine.cached_positions = vec![pos];
+    restarted_engine.last_pending_cancel_drain = Some(now);
+
+    restarted_engine.reconcile_inflight_sls(&[old_order.clone(), placed_order.clone()], now);
+    assert_eq!(get_shadow_float(&restarted_engine.conn, &k_sl_px(sym)), Some(95.0), "trigger price must not be replaced by limit price");
 
     let t1 = now + chrono::Duration::seconds(5);
     restarted_engine.evaluate_exits_and_risk(t1, false).await.unwrap();
@@ -1711,5 +1715,637 @@ async fn test_codex15_recovery_preserves_trigger_not_limit() {
     assert_eq!(get_shadow_str(&restarted_engine.conn, &k_sl_cloid(sym)).unwrap(), *inflight_cloid);
 
     drop(restarted_engine);
+    let _ = std::fs::remove_file(path);
+}
+
+// ============================================================
+// T-FIX-20261018-STOP03 / C1-C3: 状态转移、转存原子性及保护校验完备性测试
+// ============================================================
+
+#[tokio::test]
+async fn test_codex78_positions_path_actually_drains() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    let pending = "0x33333333333333333333333333333333";
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_float(&engine.conn, &k_peak(sym), 100.0).unwrap();
+    *broker.positions.lock().unwrap() = vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    }];
+    let mut active = mock_sl_order(sym, old_cloid, 97.0);
+    active.side = "A".into();
+    active.trigger_condition = Some("Price below 97.0".into());
+    *broker.open_orders.lock().unwrap() = Ok(vec![active, mock_sl_order(sym, pending, 90.0)]);
+    db::record_pending_sl_cancel(&engine.conn, sym, pending, &Utc::now(), Some("retry")).unwrap();
+    let now = Utc::now();
+    for seconds in [0, 16, 32] {
+        engine
+            .evaluate_exits_and_risk(now + chrono::Duration::seconds(seconds), false)
+            .await
+            .unwrap();
+    }
+    assert!(
+        broker.cancelled_cloids.lock().unwrap().contains(&pending.to_string()),
+        "normal nonflat main loop must actually retry pending cancels"
+    );
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_failed_supersede_transfer_preserves_identity() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    let unresolved = "0x33333333333333333333333333333333";
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine
+        .conn
+        .execute_batch(
+            "CREATE TRIGGER deny_pending BEFORE INSERT ON shadow_state WHEN NEW.key LIKE 'pending_sl_cancel_%' BEGIN SELECT RAISE(FAIL, 'pending denied'); END;",
+        )
+        .unwrap();
+    broker.place_should_fail.store(true, Ordering::SeqCst);
+    engine.arm_exchange_sl(sym, 1, 95.0, 1.0, Utc::now()).await;
+    assert!(
+        get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref() == Some(unresolved)
+            || check_pending_sl_cancel_exists(&engine.conn, sym, unresolved),
+        "failed transfer must not permit overwriting unresolved identity"
+    );
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_failed_orphan_transfer_preserves_identity() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    let unresolved = "0x33333333333333333333333333333333";
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine
+        .conn
+        .execute_batch(
+            "CREATE TRIGGER deny_pending BEFORE INSERT ON shadow_state WHEN NEW.key LIKE 'pending_sl_cancel_%' BEGIN SELECT RAISE(FAIL, 'pending denied'); END;",
+        )
+        .unwrap();
+    engine.reconcile_inflight_sls(&[mock_sl_order(sym, unresolved, 95.0)], Utc::now());
+    assert!(
+        get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref() == Some(unresolved)
+            || check_pending_sl_cancel_exists(&engine.conn, sym, unresolved),
+        "failed orphan transfer must retain inflight"
+    );
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_invalid_recovered_order_never_replaces_valid_sl() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    let unresolved = "0x33333333333333333333333333333333";
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+    let mut bad = mock_sl_order(sym, unresolved, 95.0);
+    bad.side = "B".into();
+    bad.reduce_only = false;
+    bad.quantity = Quantity::new(0.1).unwrap();
+    bad.trigger_condition = Some("Price above 95.0".into());
+    engine.reconcile_inflight_sls(&[bad], Utc::now());
+    assert_eq!(
+        get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(),
+        Some(old_cloid),
+        "wrong-direction undersized nonreduce order cannot supersede valid SL"
+    );
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+// ------------------------------------------------------------
+// 单字段破坏与正反向完备测试
+// ------------------------------------------------------------
+
+#[tokio::test]
+async fn test_codex78_reconcile_rejects_non_reduce_only() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 97.0).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = false; // 唯一破坏点: 非 reduce_only
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid), "非 reduce-only 严禁替换原有效止损");
+    assert_eq!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref(), Some(unresolved), "校验失败保留在途意图");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_rejects_wrong_side() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0, // 多头仓位
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "B".into(); // 唯一破坏点: 多头平仓应为 A，误为 B
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid), "平仓方向错误严禁替换有效止损");
+    assert_eq!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref(), Some(unresolved));
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_rejects_undersized_quantity() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0, // 持仓 1.0
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = true;
+    order.quantity = Quantity::new(0.5).unwrap(); // 唯一破坏点: 委托量不足覆盖持仓
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid), "数量不足覆盖严禁替换有效止损");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_rejects_wrong_condition_direction() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price above 95.0".into()); // 唯一破坏点: 多头止损误设为 price above
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid), "触发条件方向错误严禁替换有效止损");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_rejects_non_finite_or_zero_price() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    for bad_cond in ["Price below 0.0", "Price below -10.0", "Price below NaN", "Price below Inf"] {
+        let mut order = mock_sl_order(sym, unresolved, 95.0);
+        order.side = "A".into();
+        order.reduce_only = true;
+        order.quantity = Quantity::new(1.0).unwrap();
+        order.trigger_condition = Some(bad_cond.into());
+
+        engine.reconcile_inflight_sls(&[order], Utc::now());
+        assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid), "非有限/非正触发价严禁替换: {}", bad_cond);
+    }
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_positions_degraded_retains_inflight() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.degraded.store(true, Ordering::SeqCst); // 模拟持仓降级
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    // 降级时严禁转正也严禁清键，必须保留在途身份与原保护单
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid));
+    assert_eq!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref(), Some(unresolved));
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_dry_run_retains_inflight() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+    engine.dry_run = true; // 模拟 dry-run 模式
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(old_cloid));
+    assert_eq!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref(), Some(unresolved));
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_valid_long_protection_promotes() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 90.0).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0, // 多头
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 95.0);
+    order.side = "A".into();
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price below 95.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    // 成功转正核验:
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(unresolved));
+    assert_eq!(get_shadow_float(&engine.conn, &k_sl_px(sym)), Some(95.0));
+    assert!(check_pending_sl_cancel_exists(&engine.conn, sym, old_cloid));
+    assert!(db::list_inflight_sls(&engine.conn).unwrap().is_empty());
+    assert!(engine.live_exchange_sls.contains(sym));
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_reconcile_valid_short_protection_promotes() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 110.0).unwrap();
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    engine.cached_positions.push(HlPosition {
+        symbol: Symbol::new(sym),
+        size: -1.0, // 空头
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    });
+
+    let mut order = mock_sl_order(sym, unresolved, 105.0);
+    order.side = "B".into(); // 空头平仓买入
+    order.reduce_only = true;
+    order.quantity = Quantity::new(1.0).unwrap();
+    order.trigger_condition = Some("Price above 105.0".into());
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    // 成功转正核验:
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).as_deref(), Some(unresolved));
+    assert_eq!(get_shadow_float(&engine.conn, &k_sl_px(sym)), Some(105.0));
+    assert!(check_pending_sl_cancel_exists(&engine.conn, sym, old_cloid));
+    assert!(db::list_inflight_sls(&engine.conn).unwrap().is_empty());
+    assert!(engine.live_exchange_sls.contains(sym));
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex78_orphan_transfer_success_moves_to_pending() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let unresolved = "0x33333333333333333333333333333333";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    let mut engine = RealTradingEngine::new(broker, factor, crate::pool::SqliteUniversePool, conn, &cfg).await.unwrap();
+
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), unresolved).unwrap();
+    // 标的可信空仓 (cached_positions 中无该标的)
+    let order = mock_sl_order(sym, unresolved, 95.0);
+
+    engine.reconcile_inflight_sls(&[order], Utc::now());
+    // 孤儿单成功转存入 pending_sl_cancel，并在途键已被清除
+    assert!(check_pending_sl_cancel_exists(&engine.conn, sym, unresolved));
+    assert!(db::list_inflight_sls(&engine.conn).unwrap().is_empty());
+    drop(engine);
     let _ = std::fs::remove_file(path);
 }
