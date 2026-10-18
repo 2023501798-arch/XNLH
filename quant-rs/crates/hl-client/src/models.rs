@@ -156,6 +156,8 @@ pub struct OrderFillSummary {
     pub total_sz: f64,
     /// 真实成交加权均价 (严格 > 0.0 且有限)
     pub avg_px: f64,
+    /// 首笔成交时间戳 (UTC 毫秒，用于真实开仓持有计时起点)
+    pub first_fill_time_ms: Option<i64>,
     /// 最后一笔成交时间戳 (UTC 毫秒)
     pub last_fill_time_ms: Option<i64>,
     /// 包含的成交记录条数

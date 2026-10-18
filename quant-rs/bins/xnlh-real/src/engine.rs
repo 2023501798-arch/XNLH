@@ -370,12 +370,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         // 用 mem::take 而非"循环末尾 clear": 末尾 clear 一旦中途 `?` 提前返回,
         // 符号会永久留在集合里 → 该标的从此不再补挂 SL, 比原缺陷更危险。
         let closed_snapshot = std::mem::take(&mut self.closed_this_cycle);
+
         let mut positions = self.broker.get_positions().await?;
         let degraded = self.broker.positions_degraded();
 
-        // T-FIX-20261018-OPEN01 / R4: 在出场与风控循环中常驻恢复在途意图，优先于出场/止损依赖的元数据
+        // T-FIX-20261018-OPEN01 / R4 & B4: 使用本轮统一的持仓快照恢复在途意图，杜绝旧空快照覆盖新恢复持仓
         if !self.dry_run && !self.in_flight_entries.is_empty() {
-            if let Err(e) = self.reconcile_inflight_entries(now).await {
+            if let Err(e) = self
+                .reconcile_inflight_entries_with_positions(&positions, degraded, now)
+                .await
+            {
                 ts_eprintln!("[Exit&Risk] Reconcile inflight entries warning: {}", e);
             }
         }
@@ -1940,6 +1944,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         }
     }
 
+    /// B4: 合并或更新单标的缓存持仓 (杜绝替换完整缓存导致抹去其他标的)
+    fn update_single_cached_position(&mut self, pos: &HlPosition) {
+        if !pos.size.is_finite() || pos.size.abs() <= 1e-8 {
+            self.cached_positions.retain(|c| c.symbol != pos.symbol);
+            return;
+        }
+        if let Some(cached) = self
+            .cached_positions
+            .iter_mut()
+            .find(|c| c.symbol == pos.symbol)
+        {
+            *cached = pos.clone();
+        } else {
+            self.cached_positions.push(pos.clone());
+        }
+        if db::get_shadow_str(&self.conn, &db::k_entry_inflight(pos.symbol.as_str())).is_none() {
+            self.in_flight_entries.remove(pos.symbol.as_str());
+        }
+    }
+
     // ==========================================================
     // 交易所侧 SL 触发单 (第二层防御, P1-4)
     // ----------------------------------------------------------
@@ -2610,6 +2634,27 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if self.dry_run {
             return Ok(());
         }
+        let (positions, degraded) = match self.broker.get_positions().await {
+            Ok(p) => (p, self.broker.positions_degraded()),
+            Err(e) => {
+                ts_eprintln!("[EntryReconcile] Broker get_positions failed: {}", e);
+                (Vec::new(), true)
+            }
+        };
+        self.reconcile_inflight_entries_with_positions(&positions, degraded, now)
+            .await
+    }
+
+    /// B4: 使用传入的持仓快照核实并恢复在途意图，保证单轮快照与恢复更新的一致性
+    pub async fn reconcile_inflight_entries_with_positions(
+        &mut self,
+        positions: &[HlPosition],
+        degraded: bool,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        if self.dry_run {
+            return Ok(());
+        }
 
         let scan = match db::list_inflight_entries(&self.conn) {
             Ok(s) => s,
@@ -2638,15 +2683,6 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if scan.valid_entries.is_empty() {
             return Ok(());
         }
-
-        // 获取当前最新仓位视图及降级标志
-        let (positions, degraded) = match self.broker.get_positions().await {
-            Ok(p) => (p, self.broker.positions_degraded()),
-            Err(e) => {
-                ts_eprintln!("[EntryReconcile] Broker get_positions failed: {}", e);
-                (Vec::new(), true)
-            }
-        };
 
         for intent in scan.valid_entries {
             let sym = intent.symbol.clone();
@@ -2688,8 +2724,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     let entry_fill_px = fills.avg_px;
                     let sl_dir = intent.direction;
                     let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
+                    // B3: 必须使用首笔成交时间，杜绝多笔成交导致开仓时间被动顺延
                     let entry_time_str = fills
-                        .last_fill_time_ms
+                        .first_fill_time_ms
                         .filter(|&ms| ms > 0)
                         .and_then(DateTime::from_timestamp_millis)
                         .map(|dt| dt.to_rfc3339())
@@ -2718,37 +2755,51 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         .find(|p| p.symbol == symbol && p.size.abs() > 0.0);
                     match current_pos {
                         None => {
-                            // 成交后在恢复前已平仓: 已闭合生命周期不得重新造仓或挂孤儿SL，不覆盖现有仓位与peak
+                            let created_dt = DateTime::parse_from_rfc3339(&intent.created_at)
+                                .map(|dt| dt.with_timezone(&Utc))
+                                .unwrap_or(now);
+                            let age_secs = (now - created_dt).num_seconds();
+
+                            if age_secs < 60 {
+                                // 刚成交不久但 clearinghouseState 暂未同步仓位 (API 缓存延迟)
+                                // B4 铁律: 证据不足绝不能声称已闭合，保留意图与内存锁等待下一轮快照 ("恢复中查询从空变有仓")
+                                ts_println!(
+                                    "[EntryReconcile] Order filled for {} cloid {} but position not visible on exchange yet (age {}s < 60s). Retaining inflight entry to observe subsequent cycle.",
+                                    sym,
+                                    intent.cloid_hex,
+                                    age_secs
+                                );
+                                self.in_flight_entries.insert(sym.clone());
+                                continue;
+                            }
+
+                            // 超过 60 秒且确无持仓，确认已平仓: 原子落盘去重、审计事件与清理意图
                             ts_println!(
-                                "[EntryReconcile] Position already closed for {} cloid {}. Closing inflight lifecycle without recreating position.",
+                                "[EntryReconcile] Position confirmed closed on exchange for {} cloid {}. Closing inflight lifecycle atomically.",
                                 sym,
                                 intent.cloid_hex
                             );
-                            let del_res = db::delete_inflight_entry(&self.conn, &sym);
-                            if let Err(e) = del_res {
+                            let commit = db::ClosedFillCommit {
+                                symbol: &sym,
+                                trade_id: &intent.trade_id,
+                                cloid_hex: &intent.cloid_hex,
+                                oid,
+                                fill_sz: actual_fill_sz,
+                                fill_px: entry_fill_px,
+                                today_period: &intent.today_period,
+                                last_sig_key: &format!("last_sig_{sym}"),
+                                closed_time: &now.to_rfc3339(),
+                            };
+                            let res = db::commit_inflight_closed_fill_tx(&self.conn, &commit);
+                            if let Err(e) = res {
                                 ts_eprintln!(
-                                    "[EntryReconcile] Failed to delete inflight entry for closed pos {}: {}. Retaining memory lock.",
+                                    "[EntryReconcile] Failed to commit closed fill transaction for {}: {}. Retaining memory lock.",
                                     sym,
                                     e
                                 );
+                                self.in_flight_entries.insert(sym.clone());
                             } else {
                                 self.in_flight_entries.remove(&sym);
-                                let _ = db::insert_event(
-                                    &self.conn,
-                                    &now.to_rfc3339(),
-                                    "entry_fill_already_closed",
-                                    Some(&sym),
-                                    Some(&intent.trade_id),
-                                    Some(
-                                        &serde_json::json!({
-                                            "cloid": intent.cloid_hex,
-                                            "oid": oid,
-                                            "fill_sz": actual_fill_sz,
-                                            "fill_px": entry_fill_px,
-                                        })
-                                        .to_string(),
-                                    ),
-                                );
                             }
                         }
                         Some(pos) => {
@@ -2758,6 +2809,54 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     "[EntryReconcile] [CRITICAL] Direction conflict for {}: intent is {}, but exchange position is {}. Retaining intent for manual inspection.",
                                     sym, sl_dir, pos_dir
                                 );
+                                self.in_flight_entries.insert(sym.clone());
+                                continue;
+                            }
+
+                            // B2: 归属核查 (trade lifecycle & size consistency)
+                            let existing_trade_id =
+                                db::get_shadow_str(&self.conn, &db::k_entry_trade_id(&sym));
+                            let attribution_conflict = match existing_trade_id {
+                                Some(ref tid) if tid != &intent.trade_id => {
+                                    ts_eprintln!(
+                                        "[EntryReconcile] [CRITICAL] Trade lifecycle conflict for {}: existing trade_id {}, incoming intent trade_id {}. Retaining intent.",
+                                        sym, tid, intent.trade_id
+                                    );
+                                    true
+                                }
+                                None => {
+                                    if let Some(ep) =
+                                        db::get_shadow_float(&self.conn, &db::k_entry_px(&sym))
+                                    {
+                                        ts_eprintln!(
+                                            "[EntryReconcile] [CRITICAL] Existing position metadata detected for {} (entry_px={}) without matching trade_id {}. Retaining intent.",
+                                            sym, ep, intent.trade_id
+                                        );
+                                        true
+                                    } else if pos.size.abs() > actual_fill_sz + 1e-5 {
+                                        ts_eprintln!(
+                                            "[EntryReconcile] [CRITICAL] Position size discrepancy for {}: exchange pos {} > fill sz {}. Retaining intent.",
+                                            sym, pos.size.abs(), actual_fill_sz
+                                        );
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                                Some(_) => {
+                                    if pos.size.abs() > actual_fill_sz + 1e-5 {
+                                        ts_eprintln!(
+                                            "[EntryReconcile] [CRITICAL] Position size discrepancy for {}: exchange pos {} > fill sz {}. Retaining intent.",
+                                            sym, pos.size.abs(), actual_fill_sz
+                                        );
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+                            };
+
+                            if attribution_conflict {
                                 self.in_flight_entries.insert(sym.clone());
                                 continue;
                             }
@@ -2791,10 +2890,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 self.in_flight_entries.remove(&sym);
                             }
 
-                            // 更新缓存持仓为交易所真实持仓 (非合成持仓)
-                            self.update_cached_positions(std::slice::from_ref(pos), false);
+                            // B4: 更新单标的缓存持仓 (杜绝替换完整缓存导致抹去其他标的)
+                            self.update_single_cached_position(pos);
 
-                            // 无论事务提交成功与否，挂交易所止损保护真实持仓
+                            // 挂交易所止损保护真实持仓
                             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
                             let _ = self
                                 .arm_exchange_sl(&sym, sl_dir, sl_px, remaining_exposure, now)
@@ -2817,7 +2916,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         let sl_dir = intent.direction;
                         let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
                         let entry_time_str = f
-                            .last_fill_time_ms
+                            .first_fill_time_ms
                             .filter(|&ms| ms > 0)
                             .and_then(DateTime::from_timestamp_millis)
                             .map(|dt| dt.to_rfc3339())
@@ -2846,36 +2945,48 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .find(|p| p.symbol == symbol && p.size.abs() > 0.0);
                         match current_pos {
                             None => {
+                                let created_dt = DateTime::parse_from_rfc3339(&intent.created_at)
+                                    .map(|dt| dt.with_timezone(&Utc))
+                                    .unwrap_or(now);
+                                let age_secs = (now - created_dt).num_seconds();
+
+                                if age_secs < 60 {
+                                    ts_println!(
+                                        "[EntryReconcile] Partial fill for {} cloid {} but position not visible on exchange yet (age {}s < 60s). Retaining inflight entry.",
+                                        sym,
+                                        intent.cloid_hex,
+                                        age_secs
+                                    );
+                                    self.in_flight_entries.insert(sym.clone());
+                                    continue;
+                                }
+
                                 ts_println!(
-                                    "[EntryReconcile] Partial fill position already closed for {} cloid {}. Closing inflight lifecycle.",
+                                    "[EntryReconcile] Partial fill position confirmed closed on exchange for {} cloid {}. Closing inflight lifecycle.",
                                     sym,
                                     intent.cloid_hex
                                 );
-                                let del_res = db::delete_inflight_entry(&self.conn, &sym);
-                                if let Err(e) = del_res {
+                                let commit = db::ClosedFillCommit {
+                                    symbol: &sym,
+                                    trade_id: &intent.trade_id,
+                                    cloid_hex: &intent.cloid_hex,
+                                    oid,
+                                    fill_sz: actual_fill_sz,
+                                    fill_px: entry_fill_px,
+                                    today_period: &intent.today_period,
+                                    last_sig_key: &format!("last_sig_{sym}"),
+                                    closed_time: &now.to_rfc3339(),
+                                };
+                                let res = db::commit_inflight_closed_fill_tx(&self.conn, &commit);
+                                if let Err(e) = res {
                                     ts_eprintln!(
-                                        "[EntryReconcile] Failed to delete inflight entry for closed partial pos {}: {}. Retaining memory lock.",
+                                        "[EntryReconcile] Failed to commit closed fill transaction for partial pos {}: {}. Retaining memory lock.",
                                         sym,
                                         e
                                     );
+                                    self.in_flight_entries.insert(sym.clone());
                                 } else {
                                     self.in_flight_entries.remove(&sym);
-                                    let _ = db::insert_event(
-                                        &self.conn,
-                                        &now.to_rfc3339(),
-                                        "entry_fill_already_closed",
-                                        Some(&sym),
-                                        Some(&intent.trade_id),
-                                        Some(
-                                            &serde_json::json!({
-                                                "cloid": intent.cloid_hex,
-                                                "oid": oid,
-                                                "fill_sz": actual_fill_sz,
-                                                "fill_px": entry_fill_px,
-                                            })
-                                            .to_string(),
-                                        ),
-                                    );
                                 }
                             }
                             Some(pos) => {
@@ -2884,6 +2995,28 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     ts_eprintln!(
                                         "[EntryReconcile] [CRITICAL] Direction conflict for partial fill {}: intent is {}, pos is {}. Retaining intent.",
                                         sym, sl_dir, pos_dir
+                                    );
+                                    self.in_flight_entries.insert(sym.clone());
+                                    continue;
+                                }
+
+                                // B2: 归属核查
+                                let existing_trade_id =
+                                    db::get_shadow_str(&self.conn, &db::k_entry_trade_id(&sym));
+                                let attribution_conflict = match existing_trade_id {
+                                    Some(ref tid) if tid != &intent.trade_id => true,
+                                    None => {
+                                        db::get_shadow_float(&self.conn, &db::k_entry_px(&sym))
+                                            .is_some()
+                                            || (pos.size.abs() > actual_fill_sz + 1e-5)
+                                    }
+                                    Some(_) => pos.size.abs() > actual_fill_sz + 1e-5,
+                                };
+
+                                if attribution_conflict {
+                                    ts_eprintln!(
+                                        "[EntryReconcile] [CRITICAL] Attribution conflict for partial fill {}. Retaining intent.",
+                                        sym
                                     );
                                     self.in_flight_entries.insert(sym.clone());
                                     continue;
@@ -2916,7 +3049,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     self.in_flight_entries.remove(&sym);
                                 }
 
-                                self.update_cached_positions(std::slice::from_ref(pos), false);
+                                self.update_single_cached_position(pos);
 
                                 let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
                                 let _ = self
@@ -2952,31 +3085,24 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             sym,
                             intent.cloid_hex
                         );
-                        let del_res = db::delete_inflight_entry(&self.conn, &sym);
+                        let commit = db::CancelledCommit {
+                            symbol: &sym,
+                            trade_id: &intent.trade_id,
+                            cloid_hex: &intent.cloid_hex,
+                            oid,
+                            cancel_time: &now.to_rfc3339(),
+                            reason: "terminal cancel with 0 fill",
+                        };
+                        let del_res = db::commit_inflight_cancelled_tx(&self.conn, &commit);
                         if let Err(e) = del_res {
                             ts_eprintln!(
-                                "[EntryReconcile] Failed to delete inflight entry for cancelled {}: {}. Retaining memory lock.",
+                                "[EntryReconcile] Failed to commit cancelled transaction for {}: {}. Retaining memory lock.",
                                 sym,
                                 e
                             );
                             self.in_flight_entries.insert(sym.clone());
                         } else {
                             self.in_flight_entries.remove(&sym);
-                            let _ = db::insert_event(
-                                &self.conn,
-                                &now.to_rfc3339(),
-                                "entry_cancelled",
-                                Some(&sym),
-                                Some(&intent.trade_id),
-                                Some(
-                                    &serde_json::json!({
-                                        "reason": "terminal cancel with 0 fill",
-                                        "cloid": intent.cloid_hex,
-                                        "oid": oid,
-                                    })
-                                    .to_string(),
-                                ),
-                            );
                         }
                     }
                 }
@@ -2995,7 +3121,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         let sl_dir = intent.direction;
                         let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
                         let entry_time_str = f
-                            .last_fill_time_ms
+                            .first_fill_time_ms
                             .filter(|&ms| ms > 0)
                             .and_then(DateTime::from_timestamp_millis)
                             .map(|dt| dt.to_rfc3339())
@@ -3017,35 +3143,72 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             {
                                 let pos_dir = if pos.size > 0.0 { 1 } else { -1 };
                                 if pos_dir == sl_dir {
-                                    let remaining_exposure = pos.size.abs();
-                                    // 未终态部分成交: 落盘元数据, 但不删除在途意图!
-                                    let last_sig_key = format!("last_sig_{sym}");
-                                    let commit = db::EntryFillCommit {
-                                        symbol: &sym,
-                                        trade_id: &intent.trade_id,
-                                        direction: sl_dir,
-                                        fill_sz: actual_fill_sz,
-                                        fill_px: entry_fill_px,
-                                        sl_pct,
-                                        entry_time: &entry_time_str,
-                                        today_period: &intent.today_period,
-                                        last_sig_key: &last_sig_key,
-                                        delete_inflight: false,
+                                    // B2: 归属核查
+                                    let existing_trade_id =
+                                        db::get_shadow_str(&self.conn, &db::k_entry_trade_id(&sym));
+                                    let attribution_conflict = match existing_trade_id {
+                                        Some(ref tid) if tid != &intent.trade_id => true,
+                                        None => {
+                                            db::get_shadow_float(&self.conn, &db::k_entry_px(&sym))
+                                                .is_some()
+                                                || (pos.size.abs() > actual_fill_sz + 1e-5)
+                                        }
+                                        Some(_) => pos.size.abs() > actual_fill_sz + 1e-5,
                                     };
-                                    let _ = db::commit_entry_fill_tx(&self.conn, &commit);
 
-                                    self.update_cached_positions(std::slice::from_ref(pos), false);
+                                    if attribution_conflict {
+                                        ts_eprintln!(
+                                            "[EntryReconcile] [CRITICAL] Attribution conflict for partial open {}. Retaining intent.",
+                                            sym
+                                        );
+                                        self.in_flight_entries.insert(sym.clone());
+                                    } else {
+                                        let remaining_exposure = pos.size.abs();
+                                        // 未终态部分成交: 落盘元数据, 但不删除在途意图!
+                                        let last_sig_key = format!("last_sig_{sym}");
+                                        let commit = db::EntryFillCommit {
+                                            symbol: &sym,
+                                            trade_id: &intent.trade_id,
+                                            direction: sl_dir,
+                                            fill_sz: actual_fill_sz,
+                                            fill_px: entry_fill_px,
+                                            sl_pct,
+                                            entry_time: &entry_time_str,
+                                            today_period: &intent.today_period,
+                                            last_sig_key: &last_sig_key,
+                                            delete_inflight: false,
+                                        };
+                                        let commit_res =
+                                            db::commit_entry_fill_tx(&self.conn, &commit);
+                                        if let Err(ref e) = commit_res {
+                                            ts_eprintln!(
+                                                "[EntryReconcile] [E01 Warning] Failed to commit partial fill transaction for {}: {}. Retaining inflight entry.",
+                                                sym,
+                                                e
+                                            );
+                                            self.in_flight_entries.insert(sym.clone());
+                                        } else {
+                                            self.update_single_cached_position(pos);
 
-                                    let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
-                                    let _ = self
-                                        .arm_exchange_sl(
-                                            &sym,
-                                            sl_dir,
-                                            sl_px,
-                                            remaining_exposure,
-                                            now,
-                                        )
-                                        .await;
+                                            let sl_px =
+                                                sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                                            let _ = self
+                                                .arm_exchange_sl(
+                                                    &sym,
+                                                    sl_dir,
+                                                    sl_px,
+                                                    remaining_exposure,
+                                                    now,
+                                                )
+                                                .await;
+                                        }
+                                    }
+                                } else {
+                                    ts_eprintln!(
+                                        "[EntryReconcile] [CRITICAL] Direction conflict for partial open {}: intent is {}, pos is {}. Retaining intent.",
+                                        sym, sl_dir, pos_dir
+                                    );
+                                    self.in_flight_entries.insert(sym.clone());
                                 }
                             }
                         }

@@ -90,25 +90,56 @@
 | 5B | `test_audit_case5_corrupted_intents_fail_closed` | R5 | 坏 JSON/NaN 锁标的；无法识别标的全局阻止新开仓 | PASS |
 | 6A | `test_audit_case6_short_entry_and_gate_closed_protection` | 基础空头 | 空头持仓恢复、止损买单挂设、Gate CLOSED 仍受保护 | PASS |
 | 6B | `test_audit_case6_peak_protection_and_tx_rollback` | R6 | 推进峰值 220.0 遇迟到恢复 200.0 不回退；事务回滚 | PASS |
+| B2 | `test_audit_b2_conflicting_position_attribution_retains_intent_and_params` | B2 | 异生命周期/冲突仓位：绝不覆盖另仓参数，绝不挂错误止损，保留意图 | PASS |
+| B3 | `test_audit_b3_incremental_partial_fills_and_first_fill_time_pinned` | B3 | 分批递增成交：更新加权均价与止损，首笔成交时间冻结，peak不回退，记录增量事件 | PASS |
+| B4-A | `test_audit_b4_multi_symbol_cache_isolation_no_wipeout` | B4 | 多标的并存：恢复单标的持仓绝不抹除其他标的的既有缓存持仓 | PASS |
+| B4-B | `test_audit_b4_clearinghouse_delay_empty_then_open_retained` | B4 | 清算层缓存延迟返回空仓时保留意图不误删，次轮有仓成功恢复 | PASS |
 
 ---
 
-## 三、受影响 Crate 回归与质量检查
+## 三、复核意见 (B1–B4) 集中返工落地说明
+
+响应 `codex @ 457c93b:archive/docs/OPEN01_RECHECK_CODEX_20261018.md` 的四项重点要求：
+
+1. **B1: 成交集合完整性与探针固化**
+   - 将 codex 3 项独立探针引入为 `hl-client` 正式回归用例；
+   - `parse_order_status_and_fills` 严格比对累计数量与 `orig_sz - sz`，数量不足/超额/查询失败均保持 `Unknown`；
+   - `unknownOid` 时若存在匹配 cloid 成交，保留 `Unknown` 证据不误判为 `NotFound`；
+   - `tid == 0` 时采用 `(time_ms, px, sz, fee)` 联合去重，杜绝缺 tid 记录被误去重。
+
+2. **B2: 订单、成交与持仓归属严格校验**
+   - 校验 order side 与 fill side 一致性；
+   - 双向单射校验：同 oid 异 cloid、同 cloid 异 oid 严格判定 `Unknown`；
+   - 引擎侧核查持仓归属：校验 `k_entry_trade_id` 匹配、持仓量不超成交量，冲突时保留意图报警，绝不把现存另仓参数改成本意图或挂错误保护。
+
+3. **B3: 未终态分批成交增量更新与首笔成交时间冻结**
+   - `OrderFillSummary` 增加 `first_fill_time_ms`，引擎开仓持有时间统一锚定首笔成交时间，后续分批成交与多次恢复绝不顺延；
+   - 绑定 `trade_id` 增量更新累计加权均价 `entry_px` 与相应止损 `sl_pct`；推进中的 `peak` 绝不回退；
+   - 幂等审计：首笔成交记录 `position_opened`，后续增量记录 `position_fill_increment`。
+
+4. **B4: 原子终态与快照隔离**
+   - 新增 `commit_inflight_closed_fill_tx` 与 `commit_inflight_cancelled_tx`，去重、审计与清理同事务保证；
+   - 实现 `update_single_cached_position`，单标的更新/合并，杜绝替换整个切片抹杀其他标的；
+   - `evaluate_exits_and_risk` 采用单轮统一持仓快照，杜绝旧空快照覆盖新恢复持仓。
+
+---
+
+## 四、受影响 Crate 回归与质量检查
 
 1. **定向审计测试**:
    ```bash
-   cargo test -p xnlh-real -- test_audit_case
-   # test result: ok. 17 passed; 0 failed; 0 ignored; 0 measured; 165 filtered out; finished in 0.14s
+   cargo test -p xnlh-real -- test_audit_
+   # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.15s
    ```
 2. **`hl-client` 测试**:
    ```bash
    cargo test -p hl-client
-   # 17 passed (lib) + 3 passed (integration) = 20 passed; 0 failed
+   # 23 passed (lib) + 3 passed (integration) = 26 passed; 0 failed
    ```
 3. **`xnlh-real` 全量单测**:
    ```bash
    cargo test -p xnlh-real
-   # test result: ok. 182 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 15.13s
+   # test result: ok. 186 passed; 0 failed; 0 ignored; 0 measured; finished in 15.08s
    ```
 4. **格式化与 Clippy**:
    ```bash
@@ -116,3 +147,4 @@
    cargo clippy -p xnlh-real -p hl-client -- -D warnings
    # Finished dev profile, 0 errors, 0 warnings
    ```
+

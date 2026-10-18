@@ -501,6 +501,7 @@ async fn test_audit_case1_not_found_safety_window_guard() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -606,6 +607,7 @@ async fn test_audit_case2_partial_fill_cancelled_protection_and_accounting() {
             fills: Some(hl_client::OrderFillSummary {
                 total_sz: 0.35,
                 avg_px: 200.5,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             }),
@@ -726,6 +728,7 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
             fills: Some(hl_client::OrderFillSummary {
                 total_sz: 0.35,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             }),
@@ -866,6 +869,7 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -992,6 +996,7 @@ async fn test_audit_case4_transaction_failure_still_arms_sl() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -1253,6 +1258,7 @@ async fn test_audit_case6_short_entry_and_gate_closed_protection() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 198.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -1371,6 +1377,7 @@ async fn test_audit_case2_limit_vs_actual_fill_price() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 199.6,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 2,
             },
@@ -1444,7 +1451,7 @@ async fn test_audit_case3_already_closed_no_zombie_pos_or_sl() {
         bar_time: "20261008_150000".to_string(),
         today_period: "2026-10-08-d".to_string(),
         suggested_stop_val: Some(194.0),
-        created_at: now.to_rfc3339(),
+        created_at: (now - chrono::Duration::seconds(120)).to_rfc3339(),
     };
     db::record_entry_intent(&engine.conn, &intent).unwrap();
     engine.in_flight_entries.insert(sym.to_string());
@@ -1457,7 +1464,8 @@ async fn test_audit_case3_already_closed_no_zombie_pos_or_sl() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
-                last_fill_time_ms: Some(now.timestamp_millis()),
+                first_fill_time_ms: Some((now - chrono::Duration::seconds(120)).timestamp_millis()),
+                last_fill_time_ms: Some((now - chrono::Duration::seconds(120)).timestamp_millis()),
                 fill_count: 1,
             },
         }),
@@ -1549,6 +1557,7 @@ async fn test_audit_case3_partial_reduction_protects_remaining_exposure() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -1642,6 +1651,7 @@ async fn test_audit_case3_conflicting_direction_retains_intent() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -1726,6 +1736,7 @@ async fn test_audit_case4_exits_loop_restores_before_protection_and_dry_run() {
             fills: hl_client::OrderFillSummary {
                 total_sz: 1.0,
                 avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
                 last_fill_time_ms: Some(now.timestamp_millis()),
                 fill_count: 1,
             },
@@ -1880,7 +1891,7 @@ async fn test_audit_case6_peak_protection_and_tx_rollback() {
         body_threshold: BODY_THRESHOLD,
         enable_sweep: ENABLE_SWEEP,
     };
-    let mut engine = RealTradingEngine::new(
+    let engine = RealTradingEngine::new(
         broker.clone(),
         factor,
         crate::pool::SqliteUniversePool,
@@ -1918,6 +1929,459 @@ async fn test_audit_case6_peak_protection_and_tx_rollback() {
         peak_after, 220.0,
         "重复或迟到恢复绝不得使已有推进的 peak 价格回退！"
     );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 12 (B2): 订单与持仓归属严格校验 (异生命周期/冲突仓位绝不提交覆盖)
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_b2_conflicting_position_attribution_retains_intent_and_params() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-B2-ATTR";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    // 1. 模拟数据库中已存在同标的另一生命周期仓位 (例如人工开仓或先前订单 TRD_EXISTING)
+    db::set_shadow_str(&engine.conn, &db::k_entry_trade_id(sym), "TRD_EXISTING").unwrap();
+    db::set_shadow_float(&engine.conn, &db::k_entry_px(sym), 150.0).unwrap();
+    db::set_shadow_float(&engine.conn, &db::k_sl_pct(sym), 0.05).unwrap();
+
+    // 2. 传入属于另一意图 TRD_NEW 的成交订单
+    let cloid_hex = "0x22222222222222222222222222222222";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: cloid_hex.to_string(),
+        trade_id: "TRD_NEW".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    broker.set_order_status(
+        cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 9901,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    // 交易所持仓量为 1.0
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(150.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 150.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    // 3. 执行对账
+    let res = engine.reconcile_inflight_entries(now).await;
+    assert!(res.is_ok());
+
+    // 契约断言 (B2):
+    // ① 原意图不得删除/释放，内存锁槽保留
+    assert!(
+        engine.in_flight_entries.contains(sym),
+        "归属冲突时，原在途意图内存锁必须保留以待人工排查"
+    );
+    assert!(
+        db::get_inflight_entry(&engine.conn, sym).unwrap().is_some(),
+        "归属冲突时，数据库中的在途意图绝不得删除"
+    );
+
+    // ② 绝不得覆盖已有仓位的元数据
+    let tid_after = db::get_shadow_str(&engine.conn, &db::k_entry_trade_id(sym)).unwrap();
+    assert_eq!(tid_after, "TRD_EXISTING", "绝不得篡改已有仓位的 trade_id 归属！");
+    let ep_after = db::get_shadow_float(&engine.conn, &db::k_entry_px(sym)).unwrap();
+    assert_eq!(ep_after, 150.0, "绝不得覆盖已有仓位的开仓均价！");
+
+    // ③ 绝不得向交易所挂错误保护止损
+    let sl_orders = broker.placed_orders.lock().unwrap().clone();
+    assert!(
+        sl_orders.is_empty(),
+        "归属冲突时绝不得用新意图参数挂错误止损！"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 13 (B3): 递增分批成交更新累计均价与止损，首笔成交时间保持冻结
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_b3_incremental_partial_fills_and_first_fill_time_pinned() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-B3-INCR";
+    let t0 = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let t1 = t0 + chrono::Duration::minutes(5);
+
+    let cloid_hex = "0x33333333333333333333333333333333";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: cloid_hex.to_string(),
+        trade_id: "TRD_INCR_1".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 120.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(95.0),
+        created_at: t0.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    // 第一轮: 首次部分成交 0.4 @ 100.0 (首笔成交时间 t0)
+    broker.set_order_status(
+        cloid_hex,
+        Ok(OrderStatusQuery::Open {
+            oid: 8801,
+            limit_px: 120.0,
+            orig_sz: 1.0,
+            remaining_sz: 0.6,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.4,
+                avg_px: 100.0,
+                first_fill_time_ms: Some(t0.timestamp_millis()),
+                last_fill_time_ms: Some(t0.timestamp_millis()),
+                fill_count: 1,
+            }),
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.4,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 0.4 * 100.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(t0).await.unwrap();
+
+    // 校验第 1 轮状态:
+    assert_eq!(db::get_shadow_float(&engine.conn, &db::k_entry_px(sym)).unwrap(), 100.0);
+    let entry_time_1 = db::get_shadow_str(&engine.conn, &db::k_entry_time(sym)).unwrap();
+    assert_eq!(entry_time_1, t0.to_rfc3339());
+    assert_eq!(db::get_shadow_float(&engine.conn, &db::k_peak(sym)).unwrap(), 100.0);
+
+    // 假设在持仓期间价格推进，peak 更新为 105.0
+    db::set_shadow_float(&engine.conn, &db::k_peak(sym), 105.0).unwrap();
+
+    // 第二轮: 剩余 0.6 成交 @ 110.0，累计 1.0 @ 106.0，最后一笔时间为 t1
+    broker.set_order_status(
+        cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 8801,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 106.0,
+                first_fill_time_ms: Some(t0.timestamp_millis()),
+                last_fill_time_ms: Some(t1.timestamp_millis()),
+                fill_count: 2,
+            },
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(106.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 1.0 * 106.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(t1).await.unwrap();
+
+    // 校验第 2 轮状态 (B3 契约):
+    // ① 首笔成交时间绝不顺延至 t1，必须牢牢冻结在 t0！
+    let entry_time_2 = db::get_shadow_str(&engine.conn, &db::k_entry_time(sym)).unwrap();
+    assert_eq!(entry_time_2, t0.to_rfc3339(), "开仓持有时间必须锚定首笔成交时间，绝不随后续成交顺延！");
+
+    // ② 累计均价更新为 106.0
+    let entry_px_2 = db::get_shadow_float(&engine.conn, &db::k_entry_px(sym)).unwrap();
+    assert_eq!(entry_px_2, 106.0, "分批成交推进后，entry_px 必须更新为累计加权均价！");
+
+    // ③ peak 保护: 105.0 推进值与 106.0 比较，取 max(105, 106) = 106.0，绝不回退
+    let peak_2 = db::get_shadow_float(&engine.conn, &db::k_peak(sym)).unwrap();
+    assert!(peak_2 >= 105.0, "推进 peak 绝不回退");
+
+    // ④ 审计事件追溯: position_opened 只有 1 条，新增 1 条 position_fill_increment
+    let opened_cnt: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND trade_id = 'TRD_INCR_1';",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(opened_cnt, 1, "position_opened 事件必须幂等唯一");
+
+    let incr_cnt: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_fill_increment' AND trade_id = 'TRD_INCR_1';",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(incr_cnt, 1, "必须记录增量成交事件 position_fill_increment");
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 14 (B4): 多标的持仓缓存隔离 (更新 A 不抹去 B)
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_b4_multi_symbol_cache_isolation_no_wipeout() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym_a = "SYM_A";
+    let sym_b = "SYM_B";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    // 1. 预设引擎内存中已存在标的 A 的持仓
+    let pos_a = HlPosition {
+        symbol: Symbol::new(sym_a),
+        size: 2.0,
+        entry_price: Price::new(50.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 100.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    };
+    engine.cached_positions = vec![pos_a.clone()];
+
+    // 2. 标的 B 在途意图完全成交
+    let cloid_b = "0x44444444444444444444444444444444";
+    let intent_b = db::InflightEntryIntent {
+        symbol: sym_b.to_string(),
+        cloid_hex: cloid_b.to_string(),
+        trade_id: "TRD_B_FILL".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 100.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(95.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent_b).unwrap();
+    engine.in_flight_entries.insert(sym_b.to_string());
+
+    broker.set_order_status(
+        cloid_b,
+        Ok(OrderStatusQuery::Filled {
+            oid: 9902,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 100.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    let pos_b = HlPosition {
+        symbol: Symbol::new(sym_b),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 100.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    };
+    broker.set_positions(vec![pos_a.clone(), pos_b.clone()]);
+
+    // 3. 执行对账
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言 (B4):
+    // ① 标的 A 的持仓必须完好无损保留在 cached_positions 中，绝未被抹去！
+    assert!(
+        engine.cached_positions.iter().any(|p| p.symbol.as_str() == sym_a),
+        "B4 铁律: 单标的恢复绝不得抹除其他标的的既有缓存持仓！"
+    );
+    assert!(
+        engine.cached_positions.iter().any(|p| p.symbol.as_str() == sym_b),
+        "标的 B 必须成功合并入 cached_positions"
+    );
+    assert_eq!(engine.cached_positions.len(), 2);
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 15 (B4): 恢复中从空变有仓 (clearinghouse 缓存延迟时保留意图，不误删)
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_b4_clearinghouse_delay_empty_then_open_retained() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-B4-DELAY";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    let cloid_hex = "0x55555555555555555555555555555555";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: cloid_hex.to_string(),
+        trade_id: "TRD_B4_DELAY".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(), // 刚创建 0 秒
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    // 撮合端: 已 Filled
+    broker.set_order_status(
+        cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 9903,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    // 第一拍: clearinghouseState 存在缓存延迟，返回空仓！
+    broker.set_positions(vec![]);
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言 (B4):
+    // age < 60s 且无已平仓事实证据时，绝不得武断当作已平仓删除意图！必须保留等待下一拍！
+    assert!(
+        engine.in_flight_entries.contains(sym),
+        "清算层缓存延迟返回空仓时，意图内存锁必须保留"
+    );
+    assert!(
+        db::get_inflight_entry(&engine.conn, sym).unwrap().is_some(),
+        "清算层缓存延迟返回空仓时，数据库在途意图必须保留"
+    );
+
+    // 第二拍: 10 秒后清算层缓存更新，返回真实持仓 ("从空变有仓")
+    let now_2 = now + chrono::Duration::seconds(10);
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(now_2).await.unwrap();
+
+    // 此时持仓恢复成功，落库并释放意图
+    assert!(!engine.in_flight_entries.contains(sym));
+    assert!(db::get_inflight_entry(&engine.conn, sym).unwrap().is_none());
+    assert!(engine.cached_positions.iter().any(|p| p.symbol.as_str() == sym));
 
     drop(engine);
     let _ = std::fs::remove_file(&path);

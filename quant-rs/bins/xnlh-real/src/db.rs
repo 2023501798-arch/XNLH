@@ -209,6 +209,9 @@ pub fn k_peak(sym: &str) -> String {
 pub fn k_last_signal_hour(sym: &str) -> String {
     format!("last_signal_hour_{sym}")
 }
+pub fn k_entry_trade_id(sym: &str) -> String {
+    format!("entry_trade_id_{sym}")
+}
 
 /// 清掉一个标的的全部持仓跟踪键 (平仓成功时调用)
 pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
@@ -218,6 +221,7 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
         k_entry_px(sym),
         k_sl_pct(sym),
         k_pending_fill(sym),
+        k_entry_trade_id(sym),
     ] {
         delete_shadow_key(conn, &k)?;
     }
@@ -653,6 +657,7 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
         )?;
 
         // R6: Peak 保护 —— 绝不覆盖回退已有推进的 peak
+        // R6 / B3: Peak 保护 —— 绝不覆盖回退已有推进的 peak
         let existing_peak = get_shadow_float(conn, &k_peak(commit.symbol));
         let new_peak = match existing_peak {
             Some(curr) => {
@@ -666,20 +671,38 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
         };
         set_shadow_float(conn, &k_peak(commit.symbol), new_peak)?;
 
-        // R6: entry_time 与 entry_px 保护 —— 若已存在同标的开仓记录则不盲目覆盖
-        if get_shadow_str(conn, &k_entry_time(commit.symbol)).is_none() {
-            set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
+        // B2 / B3: 生命周期与 trade_id 绑定核查
+        let existing_trade_id = get_shadow_str(conn, &k_entry_trade_id(commit.symbol));
+        match existing_trade_id {
+            Some(ref tid) if tid == commit.trade_id => {
+                // 同一生命周期内的后续成交（分批成交/部分成交推进）:
+                // 保持首笔成交 entry_time 不变，更新累计加权均价 entry_px 与对应 sl_pct
+                set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
+                set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+            }
+            Some(ref tid) => {
+                // 异生命周期/冲突仓位: 绝不覆盖另仓参数！
+                anyhow::bail!(
+                    "trade lifecycle conflict for {}: existing trade {}, incoming trade {}",
+                    commit.symbol,
+                    tid,
+                    commit.trade_id
+                );
+            }
+            None => {
+                // 首次落盘: 记录 trade_id、首笔成交 entry_time、成交均价 entry_px 与对应 sl_pct
+                set_shadow_str(conn, &k_entry_trade_id(commit.symbol), commit.trade_id)?;
+                set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
+                set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
+                set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+            }
         }
-        if get_shadow_float(conn, &k_entry_px(commit.symbol)).is_none() {
-            set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
-        }
-        set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
 
         if commit.delete_inflight {
             delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
         }
 
-        // R6: 幂等写入 event_log: 相同 trade_id 绝不重复记账；查询错误必须传播不被稀释
+        // B3: 记录/更新事件 —— 审计可追溯且无重复重复记账
         let exists: i64 = conn.query_row(
             "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND trade_id = ?1;",
             params![commit.trade_id],
@@ -700,7 +723,125 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 Some(commit.trade_id),
                 Some(&payload.to_string()),
             )?;
+        } else {
+            let payload = serde_json::json!({
+                "cum_entry_px": commit.fill_px,
+                "cum_size": commit.fill_sz,
+                "direction": commit.direction,
+            });
+            insert_event(
+                conn,
+                commit.entry_time,
+                "position_fill_increment",
+                Some(commit.symbol),
+                Some(commit.trade_id),
+                Some(&payload.to_string()),
+            )?;
         }
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            if let Err(e) = conn.execute_batch("COMMIT;") {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e.into());
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
+}
+
+pub struct ClosedFillCommit<'a> {
+    pub symbol: &'a str,
+    pub trade_id: &'a str,
+    pub cloid_hex: &'a str,
+    pub oid: u64,
+    pub fill_sz: f64,
+    pub fill_px: f64,
+    pub today_period: &'a str,
+    pub last_sig_key: &'a str,
+    pub closed_time: &'a str,
+}
+
+/// B4: 已成交但在恢复前已平仓的原子落盘事务 (去重、审计与清理同事务保证)
+pub fn commit_inflight_closed_fill_tx(conn: &Connection, commit: &ClosedFillCommit) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+    let res = (|| -> Result<()> {
+        set_shadow_str(conn, commit.last_sig_key, commit.today_period)?;
+        set_shadow_str(
+            conn,
+            &k_last_signal_hour(commit.symbol),
+            commit.today_period,
+        )?;
+        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+        delete_shadow_key(conn, &k_entry_trade_id(commit.symbol))?;
+
+        let payload = serde_json::json!({
+            "cloid": commit.cloid_hex,
+            "oid": commit.oid,
+            "fill_sz": commit.fill_sz,
+            "fill_px": commit.fill_px,
+        });
+        insert_event(
+            conn,
+            commit.closed_time,
+            "entry_fill_already_closed",
+            Some(commit.symbol),
+            Some(commit.trade_id),
+            Some(&payload.to_string()),
+        )?;
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            if let Err(e) = conn.execute_batch("COMMIT;") {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e.into());
+            }
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
+}
+
+pub struct CancelledCommit<'a> {
+    pub symbol: &'a str,
+    pub trade_id: &'a str,
+    pub cloid_hex: &'a str,
+    pub oid: u64,
+    pub cancel_time: &'a str,
+    pub reason: &'a str,
+}
+
+/// B4: 终态取消 (0 成交) 的原子落盘事务 (审计与删除同事务保证)
+pub fn commit_inflight_cancelled_tx(conn: &Connection, commit: &CancelledCommit) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+    let res = (|| -> Result<()> {
+        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+        delete_shadow_key(conn, &k_entry_trade_id(commit.symbol))?;
+
+        let payload = serde_json::json!({
+            "reason": commit.reason,
+            "cloid": commit.cloid_hex,
+            "oid": commit.oid,
+        });
+        insert_event(
+            conn,
+            commit.cancel_time,
+            "entry_cancelled",
+            Some(commit.symbol),
+            Some(commit.trade_id),
+            Some(&payload.to_string()),
+        )?;
         Ok(())
     })();
 
