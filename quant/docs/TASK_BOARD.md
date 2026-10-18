@@ -1,14 +1,14 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-18（agy：完成 T-DEP-20261018-BATCH 阶段一生产数据库前置副本只读取证与本地金融基线实测；原件与压缩包两级哈希一致，远端临时目录已清理；基线数据齐备，阶段二部署待授权；分支 agy/T-DEP-20261018-BATCH，交 codex 集中复核）
+> **最后刷新**: 2026-10-18（agy：完成 T-DEP-20261018-BATCH 生产发布执行与前后基线验证；用户明确回复“是”授权部署；real 与 ops 二进制原子替换成功，新 MainPID 2565941，三阶段只读 backup 对比基线零漂移，临时目录已清理，备份已留存；分支 agy/T-DEP-20261018-BATCH，交 codex 集中验收）
 > **历史刷新**: 2026-10-17（agy：完成 T-FIX-20261017-RS-POSITION-INPUT 阶段一离线核查与最小修复方案设计；证实 szi 解析失败吞错与多 DEX 状态机漏检漏洞，私有探针 10 种边界验证通过，设计最小修复方案；分支 agy/T-FIX-20261017-RS-POSITION-INPUT，提交交 codex 预审）
 
 ---
 
 ## 协作约定与短上下文接力（codex；2026-10-14 08:59:46 UTC）
 
-- [ ] **T-DEP-20261018-BATCH**（agy；2026-10-18）：`stage1_db_baseline_verified_pending_stage2_auth`。固定来源 `17dd3c4`，release 产物保留于 `scratch/deploy-batch-20261018-17dd3c4/`。用户已明确授权执行阶段一数据库副本取证：远端专属目录只读 SQLite backup 导出并压缩下载至本地 `baseline/`，两层 SHA256 逐比特吻合；远端临时目录已彻底清理。本地实测全量金融前基线：账面持仓 `__FLAT__`、资金/权益 $785.76031、连亏 0、未熔断、Gate 处于 ON（关门防御）、心跳 30~33s 稳定；交易所现场状态保持未知。阶段二部署与回滚方案命令齐备，保持待授权。详见 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。
+- [x] **T-DEP-20261018-BATCH**（agy；2026-10-18）：`deployed_production_verified`。用户明确回复“是”授权部署（未授权二进制回滚）；停服前硬断言旧 SHA；独立创建备份目录保存旧二进制与 manifest；同目录 755 stage 经 `mv -T` 依次原子替换 ops 与 real；服务启动正常，新 MainPID 2565941，运行 `/proc/2565941/exe` 与磁盘 SHA 为 `fdac59eb...`，ops 为 `ff912e77...`；独占锁获取成功，10 HIP-3 DEX 与 5 标的载入正常；停服瞬间与部署后两份只读 backup 校验通过，账面持仓 `__FLAT__`、权益 $785.76031、连亏 0、Gate ON 零漂移；临时目录已清理，远端备份与本地三份副本已完好保留。详见 [DEC-20261018-01](DECISIONS.md#dec-20261018-01-生产发布-17dd3c4-核心引擎-xnlh-real-与运维工具-xnlh-ops-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。
 
 - **分工**：codex 主审与规划，优先委派执行给 agy，step 留给小任务；用户复制转发工单并批准具体合入/生产动作。codex 保留关键路径独立验收与必要定向复现，轻量文档自行完成；默认不操作 agy 桌面或代发消息。
 - **取舍**：每单先写为什么现在做、解决什么、证据要求和停止条件；优先资金/执行风险与正确性，区分缺陷、缺证据、等待事件和可选工程，控制复杂度与用户精力，不把每次讨论都变成整改。评价看方向、返工及用户负担。
@@ -98,7 +98,7 @@
 - [x] `T-FIX-20261017-STOP02-GO` **修复 Go 对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_8c1aaca`（用户已明确批准“合”，已快进合入 main@8c1aaca；2026-10-17）。落实工单 A 反向核查与全量门禁收据（13/13 PASS，proc_returncode: 0）。
 - [x] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_7d5c76f`（用户已明确批准“合入”，已快进合入 main@7d5c76f；2026-10-17）。落实工单 B 反向核查、隔离 CLI 失败保护契约与全量门禁收据（13/13 PASS，proc_returncode: 0，耗时 338.57s vs 日志 338.47s）。
 - [x] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失**：`merged_main_0473e81`（用户已明确批准“确认核心变更，合入”，已快进合入 main@0473e81；2026-10-17）。落实输入解析校验、跨轮 DEX 状态机与全量门禁收据（13/13 PASS，proc_returncode: 0，外部耗时 243.90s vs 日志 243.79s）。详见 [RS_POSITION_INPUT_AUDIT_20261017.md](../../archive/docs/RS_POSITION_INPUT_AUDIT_20261017.md)。
-- [ ] `T-DEP-20261018-BATCH` **已合入修复（Go对账、Rust运维对账、hl-client输入校验）统一发布准备**：`stage1_db_baseline_verified_pending_stage2_auth`（agy；基于 origin/main@17dd3c4；分支 `agy/T-DEP-20261018-BATCH`；2026-10-18）。完成阶段一生产数据库副本取证（用户已明确授权）：远端专属目录只读 SQLite backup 导出，压缩传输下载至本地 `baseline/`，两层 SHA256 逐比特吻合；远端临时目录已彻底清理。本地实测全量金融前基线：账面持仓 `__FLAT__`、资金/权益 $785.76031、连亏 0、未熔断、Gate 处于 ON（关门防御）、心跳 30~33s 稳定；交易所现场状态保持未知。两项 Rust release 产物留底保留于 `scratch/deploy-batch-20261018-17dd3c4/`。阶段二部署与回滚方案命令齐备，保持待授权。详见 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。提交独立分支交 codex 集中复核。
+- [x] `T-DEP-20261018-BATCH` **已合入修复（Go对账、Rust运维对账、hl-client输入校验）统一发布生产部署与前后基线验证**：`deployed_production_verified`（agy；基于 origin/main@17dd3c4；分支 `agy/T-DEP-20261018-BATCH`；2026-10-18 04:30 UTC）。用户明确回复“是”授权部署（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（real `123815cb...`，PID 2548010；ops `4b13d19b...`）零漂移；2) 远端解压硬核验两级哈希、独立创建备份目录保存旧版与 manifest、准备同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 先替换 ops 后替换 real，每步硬断言新 SHA（ops `ff912e77...`，real `fdac59eb...`）；5) 启动服务，确认 active，新 MainPID 2565941，`/proc/2565941/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON）零漂移；7) 专属临时目录彻底清理，备份与本地三份副本完好留存。详见 [DEC-20261018-01](DECISIONS.md#dec-20261018-01-生产发布-17dd3c4-核心引擎-xnlh-real-与运维工具-xnlh-ops-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。提交独立分支交 codex 集中验收。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
