@@ -111,7 +111,9 @@ impl hl_client::Broker for AuditMockBroker {
         let res = if let Some(queued) = self.place_order_queue.lock().unwrap().pop_front() {
             queued
         } else if let Some(ref def) = *self.default_place_result.lock().unwrap() {
-            def.as_ref().map(|r| r.clone()).map_err(|e| anyhow::anyhow!("{}", e))
+            def.as_ref()
+                .map(|r| r.clone())
+                .map_err(|e| anyhow::anyhow!("{}", e))
         } else {
             Ok(OrderExecutionResult {
                 symbol: intent.symbol.clone(),
@@ -231,7 +233,9 @@ async fn test_audit_case1_persistence_failure_zero_placement() {
     let sym = "XYZ-PERSIST";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -251,7 +255,15 @@ async fn test_audit_case1_persistence_failure_zero_placement() {
 
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -291,7 +303,9 @@ async fn test_audit_case1_timeout_retained_and_terminal_cancel_released() {
     let sym = "XYZ-TIMEOUT";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -305,20 +319,36 @@ async fn test_audit_case1_timeout_retained_and_terminal_cancel_released() {
 
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
 
     assert!(engine.in_flight_entries.contains(sym));
     let inflight_list = db::list_inflight_entries(&engine.conn).unwrap();
-    assert_eq!(inflight_list.len(), 1);
-    let saved_cloid = inflight_list[0].cloid_hex.clone();
+    assert_eq!(inflight_list.valid_entries.len(), 1);
+    let saved_cloid = inflight_list.valid_entries[0].cloid_hex.clone();
 
     // 2. 第二轮评估: 内存锁槽拦截，绝不重发
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -329,8 +359,9 @@ async fn test_audit_case1_timeout_retained_and_terminal_cancel_released() {
         &saved_cloid,
         Ok(OrderStatusQuery::Cancelled {
             oid: 1001,
-            cum_sz: 0.0,
-            avg_px: None,
+            orig_sz: 1.0,
+            remaining_sz: 1.0,
+            fills: None,
         }),
     );
 
@@ -342,7 +373,10 @@ async fn test_audit_case1_timeout_retained_and_terminal_cancel_released() {
         "终态 0 成交必须释放锁槽"
     );
     assert!(
-        db::list_inflight_entries(&engine.conn).unwrap().is_empty(),
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .is_empty(),
         "持久化在途记录必须清理"
     );
 
@@ -360,7 +394,7 @@ async fn test_audit_case1_timeout_retained_and_terminal_cancel_released() {
     let _ = std::fs::remove_file(&path);
 }
 
-/// 场景 1C: NotFound 查无记录在安全窗口内禁止自行解锁，安全期后确认无单无持仓才安全释放
+/// 场景 1C / R1: NotFound 绝不凭时间或空仓自行解锁，持续保留意图与防重，直到迟到事实消歧
 #[tokio::test]
 async fn test_audit_case1_not_found_safety_window_guard() {
     let path = taud01_db();
@@ -384,7 +418,9 @@ async fn test_audit_case1_not_found_safety_window_guard() {
     let sym = "XYZ-NOTFOUND";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -396,33 +432,47 @@ async fn test_audit_case1_not_found_safety_window_guard() {
     broker.queue_place_result(Err(anyhow::anyhow!("timeout")));
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
 
     let inflight = db::list_inflight_entries(&engine.conn).unwrap();
-    let cloid_hex = inflight[0].cloid_hex.clone();
+    let cloid_hex = inflight.valid_entries[0].cloid_hex.clone();
 
     // 订单状态报告 NotFound (查无记录)
     broker.set_order_status(&cloid_hex, Ok(OrderStatusQuery::NotFound));
 
-    // 1. 在安全确认期内 (创建后 30 秒)
+    // 1. 在 30 秒时核验
     let early_check = now + chrono::Duration::seconds(30);
-    engine.reconcile_inflight_entries(early_check).await.unwrap();
+    engine
+        .reconcile_inflight_entries(early_check)
+        .await
+        .unwrap();
 
-    // 契约断言: 30 秒内禁止凭空仓或查无记录自行解锁，防止迟到成交导致双开！
+    // 契约断言: 30 秒内禁止自行解锁
     assert!(
         engine.in_flight_entries.contains(sym),
-        "120s 安全期内绝不得自行解锁"
+        "30s 时 NotFound 绝不得自行解锁"
     );
     assert_eq!(
-        db::list_inflight_entries(&engine.conn).unwrap().len(),
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .len(),
         1,
-        "120s 安全期内绝不得删除意图"
+        "30s 时绝不得删除意图"
     );
 
-    // 2. 超过 120 秒安全期 (130 秒) 且确认 open_orders 与持仓均为空
+    // 2. 超过 120 秒 (130 秒、300 秒) 且确认 open_orders 与持仓均为空: R1 铁律禁止释放！
     let mature_check = now + chrono::Duration::seconds(130);
     engine
         .reconcile_inflight_entries(mature_check)
@@ -430,13 +480,58 @@ async fn test_audit_case1_not_found_safety_window_guard() {
         .unwrap();
 
     assert!(
+        engine.in_flight_entries.contains(sym),
+        "R1 铁律: 超过 120 秒的 NotFound 仍绝不得凭空仓自行释放锁槽！"
+    );
+    assert_eq!(
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .len(),
+        1,
+        "R1 铁律: 超过 120 秒的 NotFound 意图必须继续保留"
+    );
+
+    // 3. 5 分钟后迟到成交到达: 终态事实消歧，成功恢复持仓并解除在途
+    let late_now = now + chrono::Duration::seconds(300);
+    broker.set_order_status(
+        &cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 9999,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(late_now).await.unwrap();
+
+    assert!(
         !engine.in_flight_entries.contains(sym),
-        "超过安全期且多重核实后方可安全释放锁槽"
+        "迟到成交核实后原子释放锁槽"
     );
     assert!(
-        db::list_inflight_entries(&engine.conn).unwrap().is_empty(),
-        "超时后确认流单意图清理"
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .is_empty(),
+        "迟到成交核实后意图完成交接清理"
     );
+    assert_eq!(engine.cached_positions.len(), 1);
+    assert_eq!(engine.cached_positions[0].size, 1.0);
 
     drop(engine);
     let _ = std::fs::remove_file(&path);
@@ -470,7 +565,9 @@ async fn test_audit_case2_partial_fill_cancelled_protection_and_accounting() {
     let sym = "XYZ-PARTIAL";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -483,23 +580,47 @@ async fn test_audit_case2_partial_fill_cancelled_protection_and_accounting() {
     broker.queue_place_result(Err(anyhow::anyhow!("timeout")));
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
 
     let inflight = db::list_inflight_entries(&engine.conn).unwrap();
-    let cloid_hex = inflight[0].cloid_hex.clone();
+    let cloid_hex = inflight.valid_entries[0].cloid_hex.clone();
 
     // 撮合端事实: 订单部分成交 0.35 股后剩余被取消 (avg_px = 200.5)
     broker.set_order_status(
         &cloid_hex,
         Ok(OrderStatusQuery::Cancelled {
             oid: 8888,
-            cum_sz: 0.35,
-            avg_px: Some(200.5),
+            orig_sz: 1.0,
+            remaining_sz: 0.65,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.35,
+                avg_px: 200.5,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            }),
         }),
     );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.35,
+        entry_price: Price::new(200.5),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 0.35 * 200.5 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
 
     // 执行对账恢复
     engine.reconcile_inflight_entries(now).await.unwrap();
@@ -564,7 +685,9 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
     let sym = "XYZ-OPENPARTIAL";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -576,13 +699,21 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
     broker.queue_place_result(Err(anyhow::anyhow!("timeout")));
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
 
     let inflight = db::list_inflight_entries(&engine.conn).unwrap();
-    let cloid_hex = inflight[0].cloid_hex.clone();
+    let cloid_hex = inflight.valid_entries[0].cloid_hex.clone();
 
     // 撮合端事实: 订单仍为 Open，原 1.0，剩余 0.65 (已成交 0.35)
     broker.set_order_status(
@@ -592,8 +723,24 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
             limit_px: 200.0,
             orig_sz: 1.0,
             remaining_sz: 0.65,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.35,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            }),
         }),
     );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.35,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 0.35 * 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
 
     engine.reconcile_inflight_entries(now).await.unwrap();
 
@@ -612,7 +759,10 @@ async fn test_audit_case2_open_partial_fill_protected_and_retained() {
     // 锁槽和在途意图依然保持，等待剩余委托的最终结果
     assert!(engine.in_flight_entries.contains(sym));
     assert_eq!(
-        db::list_inflight_entries(&engine.conn).unwrap().len(),
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .len(),
         1,
         "未终态订单继续保留在途意图"
     );
@@ -643,9 +793,16 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
         broker.set_place_order_hook(move |intent| {
             let conn = db::open_db(&db_path_clone).unwrap();
             let inflight = db::list_inflight_entries(&conn).unwrap();
-            assert_eq!(inflight.len(), 1, "发单前必须已持久化在途意图");
-            assert_eq!(inflight[0].symbol, "XYZ-INTERRUPT");
-            assert_eq!(inflight[0].cloid_hex, intent.client_order_id.to_hex());
+            assert_eq!(
+                inflight.valid_entries.len(),
+                1,
+                "发单前必须已持久化在途意图"
+            );
+            assert_eq!(inflight.valid_entries[0].symbol, "XYZ-INTERRUPT");
+            assert_eq!(
+                inflight.valid_entries[0].cloid_hex,
+                intent.client_order_id.to_hex()
+            );
             *saved_cloid_clone.lock().unwrap() = intent.client_order_id.to_hex();
         });
 
@@ -667,7 +824,9 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
 
         engine.active_pool = vec![sym.to_string()];
         engine.incomplete_symbols.clear();
-        engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+        engine
+            .metas
+            .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
         let bars = taud01_bars(sym, now);
         let mut pool_bars = HashMap::new();
@@ -680,7 +839,15 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
 
         engine
             .evaluate_entries(
-                &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+                &[],
+                &mids,
+                1000.0,
+                now,
+                &pool_bars,
+                true,
+                "ALLOWED",
+                true,
+                false,
             )
             .await
             .unwrap();
@@ -696,10 +863,24 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
         &cloid_hex,
         Ok(OrderStatusQuery::Filled {
             oid: 9999,
-            total_sz: 1.0,
-            avg_px: 200.0,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
         }),
     );
+    broker2.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
 
     let factor2 = signal_builder::BreakoutFactor {
         hold_hours: MAX_HOLD_HOURS,
@@ -725,14 +906,14 @@ async fn test_audit_case3_await_interrupted_restart_reconciled() {
 
     // 2 小时后执行循环
     let restart_now = now + chrono::Duration::hours(2);
-    engine2.reconcile_inflight_entries(restart_now).await.unwrap();
+    engine2
+        .reconcile_inflight_entries(restart_now)
+        .await
+        .unwrap();
 
     // 契约断言 2: 开仓时间严格恢复为原意图创建时间，绝不重置为 restart_now
     let (resolved_time, held_hours) = resolve_entry_time(&engine2.conn, sym, restart_now);
-    assert_eq!(
-        resolved_time, now,
-        "开仓时间必须无损恢复为原始发单时间"
-    );
+    assert_eq!(resolved_time, now, "开仓时间必须无损恢复为原始发单时间");
     assert_eq!(held_hours, 2, "持仓时间精准计为 2 小时");
 
     // 契约断言 3: 当天去重标记 k_last_signal_hour 正确保存
@@ -777,7 +958,9 @@ async fn test_audit_case4_transaction_failure_still_arms_sl() {
     let sym = "XYZ-TXFAIL";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -806,10 +989,24 @@ async fn test_audit_case4_transaction_failure_still_arms_sl() {
         &intent.cloid_hex,
         Ok(OrderStatusQuery::Filled {
             oid: 7777,
-            total_sz: 1.0,
-            avg_px: 200.0,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
         }),
     );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
 
     // 破坏 event_log 表，导致 commit_entry_fill_tx 在事务内失败
     engine.conn.execute_batch("DROP TABLE event_log;").unwrap();
@@ -875,6 +1072,7 @@ async fn test_audit_case4_idempotent_reconcile_no_duplicate_events() {
         entry_time: &now.to_rfc3339(),
         today_period: "2026-10-08-d",
         last_sig_key: "last_sig_XYZ-IDEMPOTENT",
+        delete_inflight: true,
     };
 
     // 第一次提交事务
@@ -891,7 +1089,10 @@ async fn test_audit_case4_idempotent_reconcile_no_duplicate_events() {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(event_cnt, 1, "重复提交事务不得生成多条 position_opened 事件");
+    assert_eq!(
+        event_cnt, 1,
+        "重复提交事务不得生成多条 position_opened 事件"
+    );
 
     drop(engine);
     let _ = std::fs::remove_file(&path);
@@ -925,7 +1126,9 @@ async fn test_audit_case5_run_once_query_failure_and_degraded_safe() {
     let sym = "XYZ-DEGRADE";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -959,7 +1162,15 @@ async fn test_audit_case5_run_once_query_failure_and_degraded_safe() {
     // 执行真实 evaluate_entries
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, true, "ALLOWED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -1007,7 +1218,9 @@ async fn test_audit_case6_short_entry_and_gate_closed_protection() {
     let sym = "XYZ-SHORT";
     engine.active_pool = vec![sym.to_string()];
     engine.incomplete_symbols.clear();
-    engine.metas.insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
+    engine
+        .metas
+        .insert(sym.to_string(), AssetMeta::new(2, 4, 10.0));
 
     let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
     let bars = taud01_bars(sym, now);
@@ -1037,8 +1250,12 @@ async fn test_audit_case6_short_entry_and_gate_closed_protection() {
         &intent.cloid_hex,
         Ok(OrderStatusQuery::Filled {
             oid: 6601,
-            total_sz: 1.0,
-            avg_px: 198.0,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 198.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
         }),
     );
     broker.set_positions(vec![HlPosition {
@@ -1055,7 +1272,15 @@ async fn test_audit_case6_short_entry_and_gate_closed_protection() {
     // 模拟广度门禁 CLOSED: gate_allowed = false
     engine
         .evaluate_entries(
-            &[], &mids, 1000.0, now, &pool_bars, false, "GATE_CLOSED", true, false,
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            false,
+            "GATE_CLOSED",
+            true,
+            false,
         )
         .await
         .unwrap();
@@ -1088,6 +1313,610 @@ async fn test_audit_case6_short_entry_and_gate_closed_protection() {
         armed_sl_px > 198.0,
         "空头止损触发价 ({}) 必须高于入场价 (198.0)",
         armed_sl_px
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 7 (R2): 委托限价严禁充当成交均价，真实 userFills 加权均价记账与止损
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_case2_limit_vs_actual_fill_price() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R2-AVG";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    // 预置在途意图: 委托限价 202.0
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: "0x22222222222222222222222222222222".to_string(),
+        trade_id: "TRD_R2_1".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 202.0, // 委托限价 202.0
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(190.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    // 交易所事实: 实际加权均价 199.6 (非委托限价 202.0)
+    // 真实成交由两笔构成: 0.4 @ 199.0 + 0.6 @ 200.0 = 199.6
+    broker.set_order_status(
+        &intent.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 3301,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 199.6,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 2,
+            },
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(199.6),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 199.6 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言: entry_px 必须落盘真实成交均价 199.6，严禁被委托限价 202.0 冒充！
+    let persisted_entry_px = db::get_shadow_float(&engine.conn, &db::k_entry_px(sym)).unwrap();
+    assert_eq!(
+        persisted_entry_px, 199.6,
+        "入场价格必须为真实成交均价 199.6，严禁为限价 202.0"
+    );
+
+    // 止损触发价基于真实均价 199.6 计算 (fixed_sl 3%: 199.6 * 0.97 = 193.612, 结构 190 更宽松取 3%)
+    let persisted_sl_px = db::get_shadow_float(&engine.conn, &db::k_sl_px(sym)).unwrap();
+    assert!(
+        (persisted_sl_px - (199.6 * (1.0 - crate::config::FIXED_SL))).abs() < 1e-4,
+        "止损价格必须严格基于真实成交均价 199.6 计算"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 8 (R3): 历史成交与当前敞口解耦 — 已平仓/部分减仓/冲突仓位
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_case3_already_closed_no_zombie_pos_or_sl() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R3-CLOSED";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: "0x33333333333333333333333333333333".to_string(),
+        trade_id: "TRD_R3_CLOSED".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    // 交易所事实: 历史订单确实成交了，但目前仓位已平 (positions 为空)
+    broker.set_order_status(
+        &intent.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 4401,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    broker.set_positions(vec![]); // 已平仓！
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言:
+    // 1. 绝不得重新造出僵尸持仓
+    assert!(
+        engine
+            .cached_positions
+            .iter()
+            .all(|p| p.symbol.as_str() != sym),
+        "已平仓生命周期绝不得在本地重新构建僵尸仓位！"
+    );
+    // 2. 绝不得挂出孤儿止损单
+    let sl_orders = broker.placed_orders.lock().unwrap().clone();
+    assert!(
+        sl_orders.is_empty(),
+        "已平仓标的绝不得向交易所补挂孤儿止损单！"
+    );
+    // 3. 意图生命周期安全结束，锁槽释放
+    assert!(!engine.in_flight_entries.contains(sym));
+    assert!(db::list_inflight_entries(&engine.conn)
+        .unwrap()
+        .valid_entries
+        .is_empty());
+
+    // 4. 事件日志记录 entry_fill_already_closed
+    let evt_cnt: i64 = engine
+        .conn
+        .query_row(
+            "SELECT count(*) FROM event_log WHERE symbol = ? AND event_type = 'entry_fill_already_closed'",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(evt_cnt, 1);
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn test_audit_case3_partial_reduction_protects_remaining_exposure() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R3-REDUCE";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: "0x33333333333333333333333333333334".to_string(),
+        trade_id: "TRD_R3_REDUCE".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    // 交易所事实: 历史成交 1.0，但当前仓位已被部分平掉/减仓至 0.4
+    broker.set_order_status(
+        &intent.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 4402,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.4,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 0.4 * 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言:
+    // 1. cached_positions 保持真实剩余敞口 0.4
+    let pos = engine
+        .cached_positions
+        .iter()
+        .find(|p| p.symbol.as_str() == sym)
+        .unwrap();
+    assert_eq!(pos.size, 0.4);
+
+    // 2. 止损保护数量严格为剩余敞口 0.4，绝不能按历史成交 1.0 挂止损！
+    let sl_orders: Vec<OrderIntent> = broker
+        .placed_orders
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|o| o.reduce_only)
+        .cloned()
+        .collect();
+    assert_eq!(sl_orders.len(), 1);
+    assert_eq!(
+        sl_orders[0].quantity.as_f64(),
+        0.4,
+        "减仓后止损保护必须严格保护剩余敞口 0.4"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn test_audit_case3_conflicting_direction_retains_intent() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R3-CONFLICT";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    // 多头意图 (direction = 1)
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: "0x33333333333333333333333333333335".to_string(),
+        trade_id: "TRD_R3_CONFLICT".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    broker.set_order_status(
+        &intent.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 4403,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    // 交易所当前持仓为空头 (-1.0)！方向冲突！
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: -1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言: 方向冲突时保留在途意图，绝不修改现有仓位或挂错单！
+    assert!(engine.in_flight_entries.contains(sym));
+    assert_eq!(
+        db::list_inflight_entries(&engine.conn)
+            .unwrap()
+            .valid_entries
+            .len(),
+        1
+    );
+    let sl_orders = broker.placed_orders.lock().unwrap().clone();
+    assert!(sl_orders.is_empty(), "冲突仓位绝不盲目挂错止损单");
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 9 (R4): 恢复接入常驻循环，优先于原元数据依赖保护；dry_run 隔离
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_case4_exits_loop_restores_before_protection_and_dry_run() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R4-RESTORE";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 30, 0).unwrap(); // 非整点 (15:30)
+
+    let intent = db::InflightEntryIntent {
+        symbol: sym.to_string(),
+        cloid_hex: "0x44444444444444444444444444444444".to_string(),
+        trade_id: "TRD_R4_1".to_string(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".to_string(),
+        today_period: "2026-10-08-d".to_string(),
+        suggested_stop_val: Some(196.0), // 结构止损 2%
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.in_flight_entries.insert(sym.to_string());
+
+    broker.set_order_status(
+        &intent.cloid_hex,
+        Ok(OrderStatusQuery::Filled {
+            oid: 5501,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 200.0 / LEVERAGE,
+        max_leverage: LEVERAGE as u32,
+    }]);
+
+    // 调用非整点常驻出场与风控循环 (无需等待下一小时 evaluate_entries)
+    engine.evaluate_exits_and_risk(now, false).await.unwrap();
+
+    // 契约断言:
+    // 1. 原元数据 k_sl_pct 已被恢复为结构止损 2% (0.02)，而不是未恢复时的兜底 3% (0.03)！
+    let restored_sl_pct = db::get_shadow_float(&engine.conn, &db::k_sl_pct(sym)).unwrap();
+    assert!(
+        (restored_sl_pct - 0.02).abs() < 1e-4,
+        "常驻循环中必须先恢复原元数据，防止误用 3% 兜底覆盖"
+    );
+    assert!(!engine.in_flight_entries.contains(sym));
+
+    // 2. dry_run 模式测试: dry_run 下绝不执行恢复的真实交易所副作用
+    engine.dry_run = true;
+    engine.in_flight_entries.insert(sym.to_string());
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    assert!(
+        engine.in_flight_entries.contains(sym),
+        "dry_run 模式下跳过恢复，不产生外部查询与副作用"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 10 (R5): 坏意图 fail-closed 锁定，无法识别标的则全局阻断新开仓
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_case5_corrupted_intents_fail_closed() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+
+    // 注入坏意图 1: 定位明确的 symbol 但数值损坏 (target_qty = NaN)
+    let bad_val_nan = serde_json::json!({
+        "symbol": "XYZ-CORRUPT",
+        "cloid_hex": "0x11111111111111111111111111111111",
+        "trade_id": "TRD_BAD_1",
+        "direction": 1,
+        "target_qty": f64::NAN,
+        "limit_px": 200.0,
+        "bar_time": "20261008_150000",
+        "today_period": "2026-10-08-d",
+        "suggested_stop_val": null,
+        "created_at": "2026-10-08T15:00:00Z"
+    });
+    db::set_shadow_str(
+        &conn,
+        "entry_inflight_XYZ-CORRUPT",
+        &bad_val_nan.to_string(),
+    )
+    .unwrap();
+
+    let scan = db::list_inflight_entries(&conn).unwrap();
+    assert!(scan.valid_entries.is_empty());
+    assert!(
+        scan.corrupted_symbols.iter().any(|s| s == "XYZ-CORRUPT"),
+        "损坏行必须识别出 symbol 并锁定"
+    );
+
+    // 注入坏意图 2: 无法识别 symbol 的损坏 key
+    db::set_shadow_str(&conn, "entry_inflight_", "corrupted_json").unwrap();
+    let scan2 = db::list_inflight_entries(&conn).unwrap();
+    assert!(
+        scan2.unidentifiable_corrupted,
+        "无法识别标的的损坏必须标记 unidentifiable"
+    );
+
+    // 引擎重启加载该数据库
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    // 契约断言:
+    // 1. XYZ-CORRUPT 被装入 in_flight_entries 锁定
+    assert!(engine.in_flight_entries.contains("XYZ-CORRUPT"));
+    // 2. 全局 entries_blocked_due_to_db_corruption 被置为 true
+    assert!(engine.entries_blocked_due_to_db_corruption);
+
+    // 3. 评估开仓: 必须 fail-closed 退出，绝不发单
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let bars = taud01_bars("XYZ-CORRUPT", now);
+    let mut pool_bars = HashMap::new();
+    pool_bars.insert("XYZ-CORRUPT".to_string(), bars);
+    let mids = HashMap::new();
+
+    engine
+        .evaluate_entries(
+            &[],
+            &mids,
+            1000.0,
+            now,
+            &pool_bars,
+            true,
+            "ALLOWED",
+            true,
+            false,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        broker.placed_orders.lock().unwrap().len(),
+        0,
+        "数据库损坏必须阻断开仓"
+    );
+
+    drop(engine);
+    let _ = std::fs::remove_file(&path);
+}
+
+// =========================================================================
+// 场景 11 (R6): 推进峰值不回退覆盖，删除失败绝不释放内存锁
+// =========================================================================
+
+#[tokio::test]
+async fn test_audit_case6_peak_protection_and_tx_rollback() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+
+    let sym = "XYZ-R6-PEAK";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+
+    // 预先写入已经推进的高位 peak 220.0
+    db::set_shadow_float(&engine.conn, &db::k_peak(sym), 220.0).unwrap();
+
+    // 成交价格为 200.0
+    let commit = db::EntryFillCommit {
+        symbol: sym,
+        trade_id: "TRD_R6_PEAK",
+        direction: 1, // 多头
+        fill_sz: 1.0,
+        fill_px: 200.0,
+        sl_pct: 0.03,
+        entry_time: &now.to_rfc3339(),
+        today_period: "2026-10-08-d",
+        last_sig_key: "last_sig_XYZ-R6-PEAK",
+        delete_inflight: true,
+    };
+
+    db::commit_entry_fill_tx(&engine.conn, &commit).unwrap();
+
+    // 契约断言: peak 绝不回退到 200.0，必须维持已推进的 220.0！
+    let peak_after = db::get_shadow_float(&engine.conn, &db::k_peak(sym)).unwrap();
+    assert_eq!(
+        peak_after, 220.0,
+        "重复或迟到恢复绝不得使已有推进的 peak 价格回退！"
     );
 
     drop(engine);

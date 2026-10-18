@@ -1,7 +1,7 @@
 use crate::config::HlConfig;
 use crate::models::{
-    CancelOutcome, HlEquity, HlFill, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent,
-    OrderKind, OrderOutcome, OrderStatusQuery, OrderTif,
+    CancelOutcome, HlEquity, HlFill, HlOpenOrder, HlPosition, OrderExecutionResult,
+    OrderFillSummary, OrderIntent, OrderKind, OrderOutcome, OrderStatusQuery, OrderTif,
 };
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
@@ -1014,6 +1014,10 @@ impl HlClient {
                     .to_string(),
                 oid: f.get("oid").and_then(|v| v.as_u64()).unwrap_or(0),
                 tid: f.get("tid").and_then(|v| v.as_u64()).unwrap_or(0),
+                cloid: f
+                    .get("cloid")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string()),
             });
         }
         res.sort_by_key(|a| std::cmp::Reverse(a.time_ms));
@@ -1423,17 +1427,30 @@ impl HlClient {
         cloid: ClientOrderId,
     ) -> Result<OrderStatusQuery> {
         let master = self.config.master_address;
+        let cloid_hex = cloid.to_hex();
         let payload = serde_json::json!({
             "type": "orderStatus",
             "user": master,
-            "oid": cloid.to_hex(),
+            "oid": cloid_hex,
         });
         let resp = self.post_with_retry(&payload).await?;
         if !resp.status().is_success() {
             anyhow::bail!("orderStatus HTTP {}", resp.status());
         }
         let raw: serde_json::Value = resp.json().await?;
-        parse_order_status_response(&raw, symbol)
+
+        let fills = match self.get_my_trades(None).await {
+            Ok(f) => f,
+            Err(e) => {
+                eprintln!(
+                    "[HlClient] Failed to fetch userFills during query_order_by_cloid for {}: {}",
+                    symbol, e
+                );
+                Vec::new()
+            }
+        };
+
+        parse_order_status_and_fills(&raw, &fills, symbol, &cloid_hex)
     }
 
     pub async fn update_leverage(
@@ -1765,10 +1782,18 @@ pub fn resolve_spot_equity(
     }
 }
 
-/// 解析 Hyperliquid orderStatus 响应并映射为结构化 OrderStatusQuery (判断与操作分离)
-pub fn parse_order_status_response(
+/// 解析 Hyperliquid orderStatus 响应并结合真实成交回报映射为结构化 OrderStatusQuery (判断与操作分离)
+/// 契约 (R2 & R3):
+/// 1. 严格校验标的 coin 必须存在且匹配，校验 cloid (若存在) 必须匹配，校验 side 必须匹配；
+/// 2. 严格校验限价、origSz、sz 必须是有限正数，且 orig_sz >= sz (否则报错 Unknown)；
+/// 3. Filled 或部分成交必须按真实 fills 聚合成交数量与加权均价，严禁使用委托限价冒充；
+/// 4. 若订单状态为 Filled 或部分成交，但无对应真实成交记录，必须返回 Unknown("missing fills for filled/partial order")；
+/// 5. 0 成交 Cancelled 仅在 origSz == sz 且无任何成交记录时确认；
+pub fn parse_order_status_and_fills(
     raw: &serde_json::Value,
+    fills: &[HlFill],
     expected_symbol: &Symbol,
+    expected_cloid_hex: &str,
 ) -> Result<OrderStatusQuery> {
     let status_str = raw.get("status").and_then(|v| v.as_str()).unwrap_or("");
     if status_str == "unknownOid" {
@@ -1800,9 +1825,17 @@ pub fn parse_order_status_response(
         }
     };
 
-    let coin = order_obj.get("coin").and_then(|c| c.as_str()).unwrap_or("");
+    // 1. 标的核对 (R3: 缺失 coin 或符号不符严格拒绝)
+    let coin = match order_obj.get("coin").and_then(|c| c.as_str()) {
+        Some(c) if !c.is_empty() => c,
+        _ => {
+            return Ok(OrderStatusQuery::Unknown(
+                "missing or empty coin".to_string(),
+            ))
+        }
+    };
     let parsed_sym = from_hl_api_coin(coin);
-    if !parsed_sym.is_empty() && parsed_sym != expected_symbol.as_str() {
+    if parsed_sym != expected_symbol.as_str() {
         return Ok(OrderStatusQuery::Unknown(format!(
             "symbol mismatch: expected {}, got {}",
             expected_symbol.as_str(),
@@ -1810,52 +1843,182 @@ pub fn parse_order_status_response(
         )));
     }
 
-    let oid = order_obj.get("oid").and_then(|v| v.as_u64()).unwrap_or(0);
-    let parse_f64 = |k: &str| {
-        order_obj
+    // 2. cloid 核对 (R3: 若响应包含 cloid 则必须严格与意图 cloid_hex 一致)
+    if !expected_cloid_hex.is_empty() {
+        if let Some(resp_cloid) = order_obj.get("cloid").and_then(|v| v.as_str()) {
+            if !resp_cloid.is_empty() && resp_cloid != expected_cloid_hex {
+                return Ok(OrderStatusQuery::Unknown(format!(
+                    "cloid mismatch: expected {}, got {}",
+                    expected_cloid_hex, resp_cloid
+                )));
+            }
+        }
+    }
+
+    // 3. reduce_only 检查 (入场单绝不应是 reduce_only)
+    if let Some(ro) = order_obj.get("reduceOnly").and_then(|v| v.as_bool()) {
+        if ro {
+            return Ok(OrderStatusQuery::Unknown(
+                "entry order cannot be reduceOnly".to_string(),
+            ));
+        }
+    }
+
+    let oid = match order_obj.get("oid").and_then(|v| v.as_u64()) {
+        Some(id) if id > 0 => id,
+        _ => {
+            return Ok(OrderStatusQuery::Unknown(
+                "invalid or missing oid".to_string(),
+            ))
+        }
+    };
+
+    // 4. 解析数值并校验非负且有限 (R2: 严禁默认 0, 严禁 NaN/Inf, 严格有限约束)
+    let parse_finite_num = |k: &str| -> Result<f64, String> {
+        let val_opt = order_obj
             .get(k)
             .and_then(|v| v.as_str())
             .and_then(|s| s.parse::<f64>().ok())
-            .or_else(|| order_obj.get(k).and_then(|v| v.as_f64()))
-            .unwrap_or(0.0)
+            .or_else(|| order_obj.get(k).and_then(|v| v.as_f64()));
+        match val_opt {
+            Some(v) if v.is_finite() && v >= 0.0 => Ok(v),
+            Some(v) => Err(format!(
+                "field {} is invalid non-finite or negative: {}",
+                k, v
+            )),
+            None => Err(format!("missing or unparseable field {}", k)),
+        }
     };
 
-    let limit_px = parse_f64("limitPx");
-    let orig_sz = parse_f64("origSz");
-    let sz = parse_f64("sz");
+    let limit_px = match parse_finite_num("limitPx") {
+        Ok(v) if v > 0.0 => v,
+        Ok(_) => return Ok(OrderStatusQuery::Unknown("limitPx must be > 0".to_string())),
+        Err(e) => return Ok(OrderStatusQuery::Unknown(e)),
+    };
+
+    let orig_sz = match parse_finite_num("origSz") {
+        Ok(v) if v > 0.0 => v,
+        Ok(_) => return Ok(OrderStatusQuery::Unknown("origSz must be > 0".to_string())),
+        Err(e) => return Ok(OrderStatusQuery::Unknown(e)),
+    };
+
+    let sz = match parse_finite_num("sz") {
+        Ok(v) => v,
+        Err(e) => return Ok(OrderStatusQuery::Unknown(e)),
+    };
+
+    if sz > orig_sz {
+        return Ok(OrderStatusQuery::Unknown(format!(
+            "numerical discrepancy: remaining sz {} > origSz {}",
+            sz, orig_sz
+        )));
+    }
+
+    // 5. 聚合与此订单匹配的真实成交事实 (按 oid 与 cloid 匹配)
+    let mut matched_fills: Vec<&HlFill> = fills
+        .iter()
+        .filter(|f| {
+            f.symbol == *expected_symbol
+                && (f.oid == oid
+                    || (!expected_cloid_hex.is_empty()
+                        && f.cloid.as_deref() == Some(expected_cloid_hex)))
+        })
+        .collect();
+
+    // 去重 (相同 tid 仅保留一份)
+    matched_fills.sort_by_key(|f| f.tid);
+    matched_fills.dedup_by_key(|f| f.tid);
+
+    let (fill_summary_opt, fill_sum_sz) = if matched_fills.is_empty() {
+        (None, 0.0)
+    } else {
+        let mut total_sz = 0.0;
+        let mut cost = 0.0;
+        let mut max_time = None;
+        for f in &matched_fills {
+            if !f.sz.is_finite() || f.sz <= 0.0 || !f.px.is_finite() || f.px <= 0.0 {
+                return Ok(OrderStatusQuery::Unknown(
+                    "invalid non-finite fill sz/px".to_string(),
+                ));
+            }
+            total_sz += f.sz;
+            cost += f.px * f.sz;
+            max_time = Some(max_time.map_or(f.time_ms, |m: i64| m.max(f.time_ms)));
+        }
+        if total_sz <= 0.0 || !total_sz.is_finite() || !cost.is_finite() {
+            return Ok(OrderStatusQuery::Unknown(
+                "aggregated fill size/cost invalid".to_string(),
+            ));
+        }
+        let avg_px = cost / total_sz;
+        (
+            Some(OrderFillSummary {
+                total_sz,
+                avg_px,
+                last_fill_time_ms: max_time,
+                fill_count: matched_fills.len(),
+            }),
+            total_sz,
+        )
+    };
 
     match inner_status {
         "filled" => {
-            let total_sz = if orig_sz > 0.0 { orig_sz } else { sz };
-            Ok(OrderStatusQuery::Filled {
-                oid,
-                total_sz,
-                avg_px: limit_px,
-            })
+            // R2: 成交必须有真实成交事实！不能拿委托限价冒充
+            match fill_summary_opt {
+                Some(summary) => Ok(OrderStatusQuery::Filled {
+                    oid,
+                    fills: summary,
+                }),
+                None => Ok(OrderStatusQuery::Unknown(
+                    "order reported filled but no matching userFills records found".to_string(),
+                )),
+            }
         }
         "canceled" | "marginCanceled" | "rejected" => {
-            let cum_sz = if orig_sz > sz {
-                (orig_sz - sz).max(0.0)
+            if fill_sum_sz > 0.0 || orig_sz > sz + 1e-8 {
+                // 部分成交后取消
+                match fill_summary_opt {
+                    Some(summary) => Ok(OrderStatusQuery::Cancelled {
+                        oid,
+                        orig_sz,
+                        remaining_sz: sz,
+                        fills: Some(summary),
+                    }),
+                    None => Ok(OrderStatusQuery::Unknown(
+                        "order partially filled and cancelled but no matching userFills found"
+                            .to_string(),
+                    )),
+                }
             } else {
-                0.0
-            };
-            Ok(OrderStatusQuery::Cancelled {
-                oid,
-                cum_sz,
-                avg_px: if cum_sz > 0.0 { Some(limit_px) } else { None },
-            })
+                // 确认 0 成交取消
+                Ok(OrderStatusQuery::Cancelled {
+                    oid,
+                    orig_sz,
+                    remaining_sz: sz,
+                    fills: None,
+                })
+            }
         }
         "open" => Ok(OrderStatusQuery::Open {
             oid,
             limit_px,
             orig_sz,
             remaining_sz: sz,
+            fills: fill_summary_opt,
         }),
         other => Ok(OrderStatusQuery::Unknown(format!(
             "unrecognized order status: {}",
             other
         ))),
     }
+}
+
+pub fn parse_order_status_response(
+    raw: &serde_json::Value,
+    expected_symbol: &Symbol,
+) -> Result<OrderStatusQuery> {
+    parse_order_status_and_fills(raw, &[], expected_symbol, "")
 }
 
 #[cfg(test)]
@@ -2509,41 +2672,85 @@ mod tests {
     #[test]
     fn test_parse_order_status_response_scenarios() {
         let sym = Symbol::new("SNDK");
+        let cloid = "0x11111111111111111111111111111111";
 
         // 1. unknownOid -> NotFound
         let raw_not_found = serde_json::json!({
             "status": "unknownOid"
         });
         assert_eq!(
-            parse_order_status_response(&raw_not_found, &sym).unwrap(),
+            parse_order_status_and_fills(&raw_not_found, &[], &sym, cloid).unwrap(),
             OrderStatusQuery::NotFound
         );
 
-        // 2. filled
+        // 2. filled 但提供了真实 fills (R2: 限价 202.0 但真实成交 199.0 与 200.0, 均价必须为 199.6)
         let raw_filled = serde_json::json!({
             "status": "order",
             "order": {
                 "order": {
                     "coin": "xyz:SNDK",
                     "side": "B",
-                    "limitPx": "100.5",
-                    "sz": "10.0",
-                    "origSz": "10.0",
-                    "oid": 12345
+                    "limitPx": "202.0",
+                    "sz": "1.0",
+                    "origSz": "1.0",
+                    "oid": 12345,
+                    "cloid": cloid
                 },
                 "status": "filled"
             }
         });
-        assert_eq!(
-            parse_order_status_response(&raw_filled, &sym).unwrap(),
-            OrderStatusQuery::Filled {
+        let fills = vec![
+            HlFill {
+                symbol: sym.clone(),
+                side: "buy".to_string(),
+                px: 199.0,
+                sz: 0.4,
+                time_ms: 1000,
+                fee: 0.1,
+                closed_pnl: 0.0,
+                dir: "Open Long".to_string(),
                 oid: 12345,
-                total_sz: 10.0,
-                avg_px: 100.5
+                tid: 1,
+                cloid: Some(cloid.to_string()),
+            },
+            HlFill {
+                symbol: sym.clone(),
+                side: "buy".to_string(),
+                px: 200.0,
+                sz: 0.6,
+                time_ms: 2000,
+                fee: 0.1,
+                closed_pnl: 0.0,
+                dir: "Open Long".to_string(),
+                oid: 12345,
+                tid: 2,
+                cloid: Some(cloid.to_string()),
+            },
+        ];
+        let res = parse_order_status_and_fills(&raw_filled, &fills, &sym, cloid).unwrap();
+        match res {
+            OrderStatusQuery::Filled { oid, fills } => {
+                assert_eq!(oid, 12345);
+                assert!((fills.total_sz - 1.0).abs() < 1e-6);
+                assert!(
+                    (fills.avg_px - 199.6).abs() < 1e-6,
+                    "真实均价必须为 199.6，绝不能使用委托限价 202.0"
+                );
+                assert_eq!(fills.last_fill_time_ms, Some(2000));
             }
-        );
+            other => panic!("expected Filled, got {:?}", other),
+        }
 
-        // 3. canceled 零成交
+        // 3. filled 但缺少真实 fills (R2: 事实不足保持未知，绝不拿限价冒充)
+        let res_no_fills = parse_order_status_and_fills(&raw_filled, &[], &sym, cloid).unwrap();
+        match res_no_fills {
+            OrderStatusQuery::Unknown(msg) => {
+                assert!(msg.contains("no matching userFills records found"));
+            }
+            other => panic!("expected Unknown when fills missing, got {:?}", other),
+        }
+
+        // 4. canceled 确认 0 成交 (origSz == sz 且无成交记录)
         let raw_cancelled_zero = serde_json::json!({
             "status": "order",
             "order": {
@@ -2553,21 +2760,23 @@ mod tests {
                     "limitPx": "100.5",
                     "sz": "10.0",
                     "origSz": "10.0",
-                    "oid": 12346
+                    "oid": 12346,
+                    "cloid": cloid
                 },
                 "status": "canceled"
             }
         });
         assert_eq!(
-            parse_order_status_response(&raw_cancelled_zero, &sym).unwrap(),
+            parse_order_status_and_fills(&raw_cancelled_zero, &[], &sym, cloid).unwrap(),
             OrderStatusQuery::Cancelled {
                 oid: 12346,
-                cum_sz: 0.0,
-                avg_px: None
+                orig_sz: 10.0,
+                remaining_sz: 10.0,
+                fills: None
             }
         );
 
-        // 4. canceled 部分成交 (orig 10.0, sz 4.0 -> cum 6.0)
+        // 5. canceled 部分成交但缺少 fills -> Unknown
         let raw_cancelled_partial = serde_json::json!({
             "status": "order",
             "order": {
@@ -2577,22 +2786,38 @@ mod tests {
                     "limitPx": "100.5",
                     "sz": "4.0",
                     "origSz": "10.0",
-                    "oid": 12347
+                    "oid": 12347,
+                    "cloid": cloid
                 },
                 "status": "canceled"
             }
         });
-        assert_eq!(
-            parse_order_status_response(&raw_cancelled_partial, &sym).unwrap(),
-            OrderStatusQuery::Cancelled {
-                oid: 12347,
-                cum_sz: 6.0,
-                avg_px: Some(100.5)
-            }
-        );
+        let res_partial_no_fills =
+            parse_order_status_and_fills(&raw_cancelled_partial, &[], &sym, cloid).unwrap();
+        assert!(matches!(res_partial_no_fills, OrderStatusQuery::Unknown(_)));
 
-        // 5. open 挂单
-        let raw_open = serde_json::json!({
+        // 6. 异常非法数值 (NaN/Inf/sz > origSz/负数) -> 严格返回 Unknown
+        let raw_bad_num = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "limitPx": "NaN",
+                    "sz": "10.0",
+                    "origSz": "10.0",
+                    "oid": 12348
+                },
+                "status": "open"
+            }
+        });
+        assert!(matches!(
+            parse_order_status_and_fills(&raw_bad_num, &[], &sym, cloid).unwrap(),
+            OrderStatusQuery::Unknown(_)
+        ));
+
+        // 7. cloid 不匹配防混淆
+        let raw_cloid_mismatch = serde_json::json!({
             "status": "order",
             "order": {
                 "order": {
@@ -2601,41 +2826,15 @@ mod tests {
                     "limitPx": "100.5",
                     "sz": "10.0",
                     "origSz": "10.0",
-                    "oid": 12348
+                    "oid": 12349,
+                    "cloid": "0x99999999999999999999999999999999"
                 },
                 "status": "open"
             }
         });
-        assert_eq!(
-            parse_order_status_response(&raw_open, &sym).unwrap(),
-            OrderStatusQuery::Open {
-                oid: 12348,
-                limit_px: 100.5,
-                orig_sz: 10.0,
-                remaining_sz: 10.0
-            }
-        );
-
-        // 6. 标的不匹配防混淆
-        let raw_mismatch = serde_json::json!({
-            "status": "order",
-            "order": {
-                "order": {
-                    "coin": "xyz:SMSN",
-                    "side": "B",
-                    "limitPx": "100.5",
-                    "sz": "10.0",
-                    "origSz": "10.0",
-                    "oid": 12349
-                },
-                "status": "filled"
-            }
-        });
-        match parse_order_status_response(&raw_mismatch, &sym).unwrap() {
-            OrderStatusQuery::Unknown(msg) => {
-                assert!(msg.contains("symbol mismatch"));
-            }
-            other => panic!("expected Unknown symbol mismatch, got {:?}", other),
-        }
+        assert!(matches!(
+            parse_order_status_and_fills(&raw_cloid_mismatch, &[], &sym, cloid).unwrap(),
+            OrderStatusQuery::Unknown(_)
+        ));
     }
 }

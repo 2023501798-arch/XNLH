@@ -84,6 +84,7 @@ pub struct HlFill {
     pub dir: String,
     pub oid: u64,
     pub tid: u64,
+    pub cloid: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,7 +149,20 @@ pub enum CancelOutcome {
     Failed(String),
 }
 
-/// 订单查询结果代数类型 (契约: 严禁裸 String，覆盖订单终态与部分成交)
+/// 真实成交事实聚合结果 (契约: 数量与加权均价必须严格为有限正数，绝不允许用委托限价冒充)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct OrderFillSummary {
+    /// 实际累计成交数量 (严格 > 0.0 且有限)
+    pub total_sz: f64,
+    /// 真实成交加权均价 (严格 > 0.0 且有限)
+    pub avg_px: f64,
+    /// 最后一笔成交时间戳 (UTC 毫秒)
+    pub last_fill_time_ms: Option<i64>,
+    /// 包含的成交记录条数
+    pub fill_count: usize,
+}
+
+/// 订单查询结果代数类型 (契约: 严禁裸 String，严格区分订单挂单状态与真实成交事实)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum OrderStatusQuery {
     /// 订单未找到（例如在撮合引擎查无此单且 userFills 中也无此单）
@@ -159,19 +173,27 @@ pub enum OrderStatusQuery {
         limit_px: f64,
         orig_sz: f64,
         remaining_sz: f64,
+        fills: Option<OrderFillSummary>,
     },
-    /// 订单已完全成交
-    Filled {
-        oid: u64,
-        total_sz: f64,
-        avg_px: f64,
-    },
-    /// 订单已取消/流单（含部分成交后剩余取消）
+    /// 订单已完全成交 (必须提供真实成交事实，不能用限价冒充)
+    Filled { oid: u64, fills: OrderFillSummary },
+    /// 订单已取消/流单（含 0 成交取消与部分成交后取消）
     Cancelled {
         oid: u64,
-        cum_sz: f64,
-        avg_px: Option<f64>,
+        orig_sz: f64,
+        remaining_sz: f64,
+        fills: Option<OrderFillSummary>,
     },
-    /// 无法确定状态（如解析异常、响应结构未知等）
+    /// 无法确定状态（如解析异常、响应结构未知、缺失真实 fills 等）
     Unknown(String),
+}
+
+impl OrderStatusQuery {
+    pub fn fills(&self) -> Option<&OrderFillSummary> {
+        match self {
+            Self::Filled { fills, .. } => Some(fills),
+            Self::Cancelled { fills, .. } | Self::Open { fills, .. } => fills.as_ref(),
+            _ => None,
+        }
+    }
 }

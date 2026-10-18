@@ -1,7 +1,10 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
+use quant_core::ClientOrderId;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
+
+use crate::ts_eprintln;
 
 /// 所有 Rust 侧 SQLite 连接的 busy_timeout (毫秒)。
 ///
@@ -522,22 +525,91 @@ pub fn get_inflight_entry(conn: &Connection, sym: &str) -> Result<Option<Infligh
     }
 }
 
-/// 列出所有在途开仓意图
-pub fn list_inflight_entries(conn: &Connection) -> Result<Vec<InflightEntryIntent>> {
+/// 在途意图扫描结果 (R5: fail-closed 契约)
+#[derive(Debug, Clone, PartialEq)]
+pub struct InflightScanResult {
+    /// 经过严格校验的有效在途意图
+    pub valid_entries: Vec<InflightEntryIntent>,
+    /// 可明确标的但负载损坏的标的列表（必须在内存锁槽锁定）
+    pub corrupted_symbols: Vec<String>,
+    /// 存在无法明确标的的损坏行或读取失败（必须全局阻止新开仓）
+    pub unidentifiable_corrupted: bool,
+}
+
+/// 列出所有在途开仓意图 (R5: 逐行校验字段完整性与有效性)
+pub fn list_inflight_entries(conn: &Connection) -> Result<InflightScanResult> {
     let mut stmt =
-        conn.prepare("SELECT value FROM shadow_state WHERE key LIKE 'entry_inflight_%'")?;
+        conn.prepare("SELECT key, value FROM shadow_state WHERE key LIKE 'entry_inflight_%'")?;
+    let mut valid_entries = Vec::new();
+    let mut corrupted_symbols = Vec::new();
+    let mut unidentifiable_corrupted = false;
+
     let rows = stmt.query_map([], |r| {
-        let val: String = r.get(0)?;
-        Ok(val)
+        let key: String = r.get(0)?;
+        let val: String = r.get(1)?;
+        Ok((key, val))
     })?;
-    let mut list = Vec::new();
+
     for row in rows {
-        let val_str = row?;
-        if let Ok(intent) = serde_json::from_str::<InflightEntryIntent>(&val_str) {
-            list.push(intent);
+        let (key, val_str) = match row {
+            Ok(kv) => kv,
+            Err(e) => {
+                ts_eprintln!("[DB] Failed to read inflight row from shadow_state: {}", e);
+                unidentifiable_corrupted = true;
+                continue;
+            }
+        };
+
+        let sym_from_key = key
+            .strip_prefix("entry_inflight_")
+            .map(|s| s.trim().to_string())
+            .filter(|s| !s.is_empty());
+
+        let parsed: Result<InflightEntryIntent, _> = serde_json::from_str(&val_str);
+        match parsed {
+            Ok(intent) => {
+                // R5: 严格验证 key-symbol 绑定、必填身份、方向、有限正数与 UTC 字段
+                let valid_sym = sym_from_key.as_deref() == Some(&intent.symbol);
+                let valid_dir = intent.direction == 1 || intent.direction == -1;
+                let valid_qty = intent.target_qty > 0.0 && intent.target_qty.is_finite();
+                let valid_px = intent.limit_px > 0.0 && intent.limit_px.is_finite();
+                let valid_cloid = ClientOrderId::from_hex(&intent.cloid_hex).is_ok();
+                let valid_utc = chrono::DateTime::parse_from_rfc3339(&intent.created_at).is_ok();
+
+                if valid_sym && valid_dir && valid_qty && valid_px && valid_cloid && valid_utc {
+                    valid_entries.push(intent);
+                } else {
+                    ts_eprintln!(
+                        "[DB] Validation failed for inflight entry key {}: fail-closed lock engaged.",
+                        key
+                    );
+                    if let Some(s) = sym_from_key {
+                        corrupted_symbols.push(s);
+                    } else {
+                        unidentifiable_corrupted = true;
+                    }
+                }
+            }
+            Err(e) => {
+                ts_eprintln!(
+                    "[DB] Failed to parse inflight JSON for key {}: {}. Fail-closed lock engaged.",
+                    key,
+                    e
+                );
+                if let Some(s) = sym_from_key {
+                    corrupted_symbols.push(s);
+                } else {
+                    unidentifiable_corrupted = true;
+                }
+            }
         }
     }
-    Ok(list)
+
+    Ok(InflightScanResult {
+        valid_entries,
+        corrupted_symbols,
+        unidentifiable_corrupted,
+    })
 }
 
 /// 物理删除在途开仓意图
@@ -556,20 +628,19 @@ pub struct EntryFillCommit<'a> {
     pub entry_time: &'a str,
     pub today_period: &'a str,
     pub last_sig_key: &'a str,
+    pub delete_inflight: bool,
 }
 
 /// T-FIX-20261018-OPEN01: 开仓成交落盘原子事务
 /// 严格在一个显式 IMMEDIATE 事务中完成：
 /// 1. 更新 last_sig 信号周期去重；
 /// 2. 更新 k_last_signal_hour 去重；
-/// 3. 更新 k_peak 为成交均价；
-/// 4. 更新 k_entry_time 为真实入场时间（或原请求时间，严禁重置为当前 now）；
-/// 5. 更新 k_entry_px 为成交均价；
-/// 6. 更新 k_sl_pct 为根据原始建议止损重新计算的 effective_sl_pct；
-/// 7. 物理删除 k_entry_inflight 意图；
-/// 8. 幂等插入 event_log 中的 position_opened 事件（同 trade_id 仅记录一次）。
-///
-/// 若其中任何一步失败，整个事务 ROLLBACK，保留在途意图，不丢失防重与错误证据。
+/// 3. 更新 k_peak: R6 保护已有峰值，多头取 max(peak, fill_px)，空头取 min(peak, fill_px)；
+/// 4. 更新 k_entry_time: 若已存在则不覆盖，保护已有生命周期时间；
+/// 5. 更新 k_entry_px: 若已存在则不覆盖；
+/// 6. 更新 k_sl_pct 为真实结构止损；
+/// 7. 根据 delete_inflight 决定是否删除在途意图（部分成交保留意图）；
+/// 8. 幂等插入 event_log 中的 position_opened 事件（相同 trade_id 不重复，错误严谨传播）。
 pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE;")?;
 
@@ -580,18 +651,40 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
             &k_last_signal_hour(commit.symbol),
             commit.today_period,
         )?;
-        set_shadow_float(conn, &k_peak(commit.symbol), commit.fill_px)?;
-        set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
-        set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
-        set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
-        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
 
-        // 幂等写入 event_log: 相同 trade_id 绝不重复记账
+        // R6: Peak 保护 —— 绝不覆盖回退已有推进的 peak
+        let existing_peak = get_shadow_float(conn, &k_peak(commit.symbol));
+        let new_peak = match existing_peak {
+            Some(curr) => {
+                if commit.direction > 0 {
+                    curr.max(commit.fill_px)
+                } else {
+                    curr.min(commit.fill_px)
+                }
+            }
+            None => commit.fill_px,
+        };
+        set_shadow_float(conn, &k_peak(commit.symbol), new_peak)?;
+
+        // R6: entry_time 与 entry_px 保护 —— 若已存在同标的开仓记录则不盲目覆盖
+        if get_shadow_str(conn, &k_entry_time(commit.symbol)).is_none() {
+            set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
+        }
+        if get_shadow_float(conn, &k_entry_px(commit.symbol)).is_none() {
+            set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
+        }
+        set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+
+        if commit.delete_inflight {
+            delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+        }
+
+        // R6: 幂等写入 event_log: 相同 trade_id 绝不重复记账；查询错误必须传播不被稀释
         let exists: i64 = conn.query_row(
             "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND trade_id = ?1;",
             params![commit.trade_id],
             |row| row.get(0),
-        ).unwrap_or(0);
+        )?;
 
         if exists == 0 {
             let payload = serde_json::json!({
@@ -613,7 +706,10 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
 
     match res {
         Ok(()) => {
-            conn.execute_batch("COMMIT;")?;
+            if let Err(e) = conn.execute_batch("COMMIT;") {
+                let _ = conn.execute_batch("ROLLBACK;");
+                return Err(e.into());
+            }
             Ok(())
         }
         Err(e) => {
