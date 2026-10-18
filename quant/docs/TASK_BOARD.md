@@ -8,6 +8,8 @@
 
 ## 协作约定与短上下文接力（codex；2026-10-14 08:59:46 UTC）
 
+- [ ] **T-FIX-20261018-STOP03**（codex；2026-10-18）：`prereview_changes_required`。候选agy@46acc87未通过预审：R1查询未知/持仓降级缺撤单硬守卫，R2持久化失败仍清键/覆写且跨await恢复未补齐，R3dry-run删除真实pending，R4新增全DEX查询在节流之外且批量无请求预算。真实引擎反向探针与自带用例分别验证，细节及可复现代码见[集中预审](../../archive/docs/STOP03_PREREVIEW_CODEX_20261018.md)。仅离线审阅，未合main、未部署，核心路径合入仍待单独批准。
+
 - **codex验收补记（2026-10-18 04:34:43 UTC）**：T-DEP-20261018-BATCH 限定发布验收通过；real新PID2565941、运行/磁盘fdac59eb、ops磁盘ff912e77、旧备份摘要与清理均只读独立核实，三份本地副本关键资金/风控/Gate逐字段一致。最新所见心跳04:34:30，NRestarts=0。未验证交易所实时挂单、自然成交或ops真实缺保护事件，不升级原观察项。统一文档候选 `codex/T-DEP-20261018-BATCH-acceptance` 待用户批准，代替本批此前预检/基线/agy文档候选分别合入；当前main未改变。详见部署报告第9节。
 
 - [x] **T-DEP-20261018-BATCH**（agy；2026-10-18）：`deployed_production_verified`。用户明确回复“是”授权部署（未授权二进制回滚）；停服前硬断言旧 SHA；独立创建备份目录保存旧二进制与 manifest；同目录 755 stage 经 `mv -T` 依次原子替换 ops 与 real；服务启动正常，新 MainPID 2565941，运行 `/proc/2565941/exe` 与磁盘 SHA 为 `fdac59eb...`，ops 为 `ff912e77...`；独占锁获取成功，10 HIP-3 DEX 与 5 标的载入正常；停服瞬间与部署后两份只读 backup 校验通过，账面持仓 `__FLAT__`、权益 $785.76031、连亏 0、Gate ON 零漂移；临时目录已清理，远端备份与本地三份副本已完好保留。详见 [DEC-20261018-01](DECISIONS.md#dec-20261018-01-生产发布-17dd3c4-核心引擎-xnlh-real-与运维工具-xnlh-ops-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。
