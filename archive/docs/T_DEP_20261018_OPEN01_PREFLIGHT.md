@@ -1,0 +1,245 @@
+# T-DEP-20261018-OPEN01 生产发布预检方案（仅准备、不执行部署）
+
+> **任务编号**: `T-DEP-20261018-OPEN01-preflight`
+> **执行角色**: `agy`
+> **编制时刻**: 2026-10-18 15:45 UTC
+> **代码基线**: `origin/main @ 99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c`
+> **发布产物范围**: 发布 `xnlh-real`（核心交易引擎）与 `xnlh-ops`（运维与对账工具）双二进制；本批修改了共享底层 crate `hl-client`，两份产物均全新构建；不修改 Go 面板、Python 或生产环境配置；不修改策略与风控参数。
+> **当前状态**: `preflight_ready_pending_review_and_authorization`（发布物构建、隔离冒烟实测与生产只读取证全部通过，已固化两份发布物与清单；未经用户明确授权，不读取生产数据库、不上传文件、不执行部署、不重启服务）。
+
+---
+
+## 一、固定来源与本地构建产物固化
+
+### 1.1 源码基线与工作树纯净性核验
+- **基线 Commit**: `99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c`（OPEN01 最终通过 13/13 全量门禁并快进合入 main 的固定提交）；
+- **工作分支**: `agy/T-DEP-20261018-OPEN01-preflight`；
+- **工作树状态**: 纯净，`git status -s` 无任何未跟踪死文件或临时杂质；
+- **发布范围明确**: 因本批修改了 `quant-rs/crates/hl-client` 共享库，生产环境消费该库的两个二进制 `xnlh-real` 与 `xnlh-ops` 必须同步全新构建发布，严禁沿用旧缓存二进制冒充新版本。
+
+### 1.2 本地 Release 构建环境与两级 SHA256 固化
+- **构建工具链**:
+  - `rustc 1.99.0 (b940084d7 2026-09-28)`
+  - `cargo 1.99.0 (5f94df478 2026-08-27)`
+- **构建命令**:
+  ```bash
+  cd quant-rs && cargo build --release -p xnlh-real -p xnlh-ops
+  ```
+  （在全新隔离 worktree 下无既有 release target 缓存，由 cargo 基于 `99cd4a6` 源码全新编译全部依赖及目标二进制，耗时 2m 43s，退出码 0）。
+- **固定产物保存目录（主仓独立持久化）**:
+  `/mnt/d/XNLH/scratch/deploy-open01-99cd4a6/`
+- **产物两级哈希与大小**:
+
+| 文件名 | 类型 | 字节数 (Bytes) | SHA256 校验和 |
+|---|---|---:|---|
+| `xnlh-real` | ELF 64-bit LSB executable (未压缩原件) | 8,140,760 | `80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471` |
+| `xnlh-real.gz` | gzip 压缩传输包 (`gzip -9 -c`) | 3,859,877 | `d6d2ca00ee9fc1e89d106de77cec6b99bae285bb7adbfbc0a8b723ec7ee7d0e5` |
+| `xnlh-ops` | ELF 64-bit LSB executable (未压缩原件) | 8,211,032 | `03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d` |
+| `xnlh-ops.gz` | gzip 压缩传输包 (`gzip -9 -c`) | 3,928,454 | `21a9062fca9dc3df6e3e8e7a24fe8d879b7f308ef29fa356682accb58ab8e15a` |
+
+- **解压回环校验 (Decompression Loop Check)**:
+  ```bash
+  gzip -dc /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/xnlh-real.gz | sha256sum
+  # 实测返回: 80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471  - (100% 吻合)
+  gzip -dc /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/xnlh-ops.gz | sha256sum
+  # 实测返回: 03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d  - (100% 吻合)
+  ```
+
+### 1.3 参数签名与基线核对
+运行新二进制 `xnlh-real --help` 实测输出：
+- **参数签名 (Single Source of Truth Param Hash)**:
+  `bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85`（与生产正式基线完全一致，零漂移）；
+- **策略基线**:
+  `body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h`。
+
+---
+
+## 二、新二进制隔离 Dry-Run 冒烟实测
+
+复用工程标准测试 `test_actual_binary_dry_run_ignores_credentials_and_real_ledger_paths`，在严格隔离环境下执行冒烟验证：
+
+### 2.1 隔离防护条件
+1. **私有临时目录**: 使用隔离私有临时路径，真实业务数据库路径由环境变量重定向至假哨兵目录；
+2. **假格式凭据**: 注入格式合法但完全虚构的测试凭据 (`HL_AGENT_PRIVATE_KEY="0x"+"1"*64`, `HL_MASTER_ADDRESS="0x"+"2"*40`)；
+3. **不可达代理**: 注入 `HTTP_PROXY="http://127.0.0.1:1"`, `HTTPS_PROXY="http://127.0.0.1:1"`；这不是系统级防火墙或网络命名空间隔离证明；
+4. **哨兵文件防篡改**: 预置 `trading_log.db`、`alpha_os.db`、`real_engine.lock` 并填充哨兵内容 `b"must not touch"`。
+
+### 2.2 实测结果收据
+- **执行命令**:
+  ```bash
+  pytest quant/tests/test_system_audit_remaining.py -k test_actual_binary_dry_run_ignores_credentials_and_real_ledger_paths -v
+  ```
+- **测试收据**:
+  `quant/tests/test_system_audit_remaining.py::test_actual_binary_dry_run_ignores_credentials_and_real_ledger_paths PASSED [100%]` (耗时 1.94s, 退出码 0)；
+- **命中核验与行为断言**:
+  - 进程返回值严格为 0；
+  - 哨兵目录内 `trading_log.db`、`alpha_os.db`、`real_engine.lock` 字节内容 100% 未被触碰；
+  - 进程内部安全重定向连接至私有临时库 `/tmp/xnlh-dry-run-*`；
+  - 退出后私有临时目录已被干净自动销毁，零文件泄漏。
+
+---
+
+## 三、生产服务器只读取证现状
+
+取证时刻：`2026-10-18 15:41:31 UTC`，WSL 侧通过只读 SSH 查询（无 sudo、无写入、未读取生产数据库与凭据）：
+
+### 3.1 现役服务与进程基线
+| 项目 | 实测状态 / 证据值 |
+|---|---|
+| **服务状态** | `active (running)` (退出码 0) |
+| **现役 MainPID** | `2572245` |
+| **连续重启计数 (NRestarts)** | `0` (运行稳定) |
+| **激活时间戳** | `Sun 2026-10-18 09:09:19 UTC` (已平稳运行约 6.5 小时) |
+| **运行进程 SHA (`/proc/2572245/exe`)** | `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60` |
+| **现役磁盘 real SHA (`/opt/xnlh/bin/xnlh-real`)** | `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60` (7,972,888 字节) |
+| **现役磁盘 ops SHA (`/opt/xnlh/bin/xnlh-ops`)** | `ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14` (8,209,048 字节) |
+| **双通道一致性** | 运行进程 SHA 与磁盘 real SHA 100% 吻合 |
+
+### 3.2 运行心跳与调度窗口核查
+- **心跳日志 (最新截取至 15:41:31 UTC)**:
+  `2026-10-18 15:41:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%`
+  （连续产生新鲜心跳，每 30s 节拍，未见 panic、未见 ERROR、未见 Warning）；
+- **调度冲突排查 (Crontab)**:
+  - `*/5` 分钟执行 ops heartbeat（下一个整 5 分触发点在 `xx:x5:00` / `xx:x0:00`）；
+  - `30 *` 分钟执行 ops doctor；
+  - 关键日频任务在 `03:00`、`03:10`（备份）、`07:15`（门禁）、`12:15`、`13:00`、`21:00`；
+  - **避让窗口建议**: 部署操作避开整 5 分钟边缘（如 `15:45`），在心跳间隔平稳期（如 `xx:x1 ~ xx:x4`）推进。
+
+---
+
+## 四、前基线待核项与申请授权取只读副本范围
+
+为落实“不能沿用早前空仓记录、部署前核验生产真实基线”的铁律，在获得用户明确授权前，**尚未读取生产数据库**。
+
+### 4.1 待核实的前基线字段清单
+需通过即时只读 `.backup` 副本核对以下要素：
+1. **账本权益与资金**: `equity` 最新记录的 equity/capital/positions及UTC时间；`shadow_state` 的peak_equity/day_start_equity/daily_anchor_day/exposure_pct，保留字段来源；不能把这些都称equity表原生字段；
+2. **账面持仓快照**: `position_snapshots` 最新ts对应完整批次，不只读取最后一行；核对所有标的、方向和数量是否仅有 `__FLAT__`。这不证明交易所实时持仓/挂单已核查；
+3. **连亏与熔断状态**: `consecutive_losses` 是否为 0，`kill_switch_stopped` 是否为 0；
+4. **广度门禁状态**: 读取 `shadow_state.breadth_gate_state` 完整内容及asof/day/cycle，不把ON误称允许开仓；
+5. **在途意图与未决队列**: 扫描 `shadow_state` 的 `entry_inflight_*`、`sl_inflight_*`、`pending_sl_cancel_*`、`sl_cloid_*` 及实际持久化相关键。sqlite_sequence是自增序号，不是订单未决证据；缺键只证明账本未记录；
+6. **最新成交事实**: `trades` 表确认自上次核验后是否有新成交记录产生。
+
+### 4.2 申请取只读副本的具体范围与操作命令
+此步骤仅需用户回复授权（如“允许取副本”）：
+```bash
+# 1. 远端创建专属临时目录并导出只读副本（mode=ro 严格不直连写主库）
+ssh xnlh-aliyun 'mkdir -p /tmp/xnlh-deploy-open01-99cd4a6 && sqlite3 "file:/opt/xnlh/data/trading_log.db?mode=ro" ".backup /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db" && gzip -c -9 /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db > /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db.gz && sha256sum /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db.gz'
+
+# 2. 本地通过 scp -O -C 下载至本地留存目录
+mkdir -p /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/baseline
+scp -O -C xnlh-aliyun:/tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db.gz /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/baseline/
+
+# 3. 本地先核对gzip SHA、解压后原件SHA及大小、回环一致性与integrity_check
+# 使用mode=ro&immutable=1只读本地副本，完成上述基线核查并保存原始证据
+
+# 4. 仅在本地下载与校验全部成功后，精确清理本批远端临时目录
+# 清理前确认绝对路径恰为 /tmp/xnlh-deploy-open01-99cd4a6，无不明既存内容
+# 失败则保留远端证据，不先删除，不使用DB通配符清理
+```
+*(上述命令当前未执行，等待用户明确批准后方可执行)*。
+
+---
+
+## 五、最小部署实施清单（待授权执行）
+
+本清单须待用户逐条审查并明确回复（如“执行部署”）后方可启动：
+
+1. **上传并校验双二进制**:
+   - 上传 `xnlh-real.gz` 与 `xnlh-ops.gz` 至云端 `/tmp/xnlh-deploy-open01-99cd4a6/`；
+   - 远端校验 gzip SHA256，解压后核对原件 SHA256（`80fb4cf1...` 与 `03370ad0...`）与大小。
+2. **独立备份旧版本原件**:
+   - 创建备份目录 `/opt/xnlh/backup/deploy-open01-20261018-99cd4a6/`；
+   - 备份旧版原件：
+     `/opt/xnlh/bin/xnlh-real` -> `xnlh-real.bak-20b9bf18`（硬校验 SHA: `20b9bf18...`）
+     `/opt/xnlh/bin/xnlh-ops` -> `xnlh-ops.bak-ff912e77`（硬校验 SHA: `ff912e77...`）
+   - 写入 `manifest.sha256` 并在备份目录内运行 `sha256sum -c manifest.sha256` 确认通过。
+3. **同目录 Stage 暂存**:
+   - 在 `/opt/xnlh/bin/` 创建：
+     `/opt/xnlh/bin/xnlh-ops.stage-99cd4a6`（权限 755 root:root）
+     `/opt/xnlh/bin/xnlh-real.stage-99cd4a6`（权限 755 root:root）
+   - 逐个校验 stage 文件 SHA256 与大小。
+4. **停服并取第二份 stopped 副本**:
+   - 停服前即时动态读取MainPID，断言运行/proc、磁盘real均为旧20b9bf18完整SHA，ops为旧ff912e77完整SHA；此前备份存在也不能跳过旧现场漂移检查；
+   - 核对新鲜基线及无冲突关键运维任务，stage/备份/manifest均预先验证完成；若出现真实持仓/未决状态或摘要漂移，停止并报告，不套用空仓方案；
+   - 执行 `sudo -n systemctl stop xnlh-real`；
+   - 硬断言 `inactive`、`MainPID=0`，且 `pgrep -x xnlh-real` 无残留；
+   - 停服瞬间导出第二份只读 backup `trading_log_stopped.db`，两级摘要及本地完整批次、资金风控/Gate/未决状态核验成功后才继续替换；
+5. **原子替换顺序（先运维工具，后核心引擎）**:
+   - 先原子替换 ops: `sudo -n mv -T /opt/xnlh/bin/xnlh-ops.stage-99cd4a6 /opt/xnlh/bin/xnlh-ops`（硬断言磁盘新 SHA 为 `03370ad0...`）；
+   - 后原子替换 real: `sudo -n mv -T /opt/xnlh/bin/xnlh-real.stage-99cd4a6 /opt/xnlh/bin/xnlh-real`（硬断言磁盘新 SHA 为 `80fb4cf1...`）。
+6. **启动服务与双通道校验**:
+   - 启动：`sudo -n systemctl start xnlh-real`；
+   - 确认状态 `active`，获取新 MainPID；
+   - 硬校验 `/proc/<new_pid>/exe` SHA256 必须严格为 `80fb4cf1...`；
+   - 验证单源配置参数签名 `bd92ed9d...` 零漂移；独占锁获取成功；标的池同步正常；连续新鲜心跳产生。
+7. **导出第三份 deployed 副本并核验基线一致性**:
+   - 导出 `trading_log_deployed.db` 下载对比前基线，确认资金、持仓、Gate 零异常漂移。
+8. **清理现场**:
+   - 确认 stage 文件已由 `mv -T` 原子消费；
+   - 物理删除云端专属临时目录 `/tmp/xnlh-deploy-open01-99cd4a6`。
+
+---
+
+## 六、失败处置及回滚方案
+
+### 6.1 触发回滚条件
+- 替换后磁盘 SHA 或启动后运行 `/proc/<pid>/exe` SHA 不匹配；
+- 启动后未能正常获取独占锁或报 panic/ERROR；
+- 参数签名发生漂移（非 `bd92ed9d...`）；
+- 启动 90 秒内未能产生有效新鲜心跳。
+
+### 6.2 回滚命令清单（报备留存，未经用户授权绝不执行）
+若需回滚，必须先确认停服（`MainPID=0`），随后从备份目录原子还原旧版本：
+```bash
+set -euo pipefail
+backup_dir=/opt/xnlh/backup/deploy-open01-20261018-99cd4a6
+old_real_sha=20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60
+old_ops_sha=ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14
+
+# 1. 停服确认
+sudo -n systemctl stop xnlh-real
+test "$(systemctl is-active xnlh-real || :)" = inactive
+test "$(systemctl show -p MainPID --value xnlh-real)" = 0
+if pgrep -x xnlh-real; then exit 1; fi
+
+# 2. 校验备份文件完整性
+printf '%s  %s\n' "$old_real_sha" "$backup_dir/xnlh-real.bak-20b9bf18" | sha256sum -c -
+printf '%s  %s\n' "$old_ops_sha" "$backup_dir/xnlh-ops.bak-ff912e77" | sha256sum -c -
+
+# 3. 准备同目录回滚 stage 文件
+sudo -n install -o root -g root -m 755 "$backup_dir/xnlh-real.bak-20b9bf18" /opt/xnlh/bin/xnlh-real.rollback
+sudo -n install -o root -g root -m 755 "$backup_dir/xnlh-ops.bak-ff912e77" /opt/xnlh/bin/xnlh-ops.rollback
+
+# 4. 原子替换还原
+sudo -n mv -T /opt/xnlh/bin/xnlh-ops.rollback /opt/xnlh/bin/xnlh-ops
+printf '%s  %s\n' "$old_ops_sha" /opt/xnlh/bin/xnlh-ops | sha256sum -c -
+
+sudo -n mv -T /opt/xnlh/bin/xnlh-real.rollback /opt/xnlh/bin/xnlh-real
+printf '%s  %s\n' "$old_real_sha" /opt/xnlh/bin/xnlh-real | sha256sum -c -
+
+# 5. 启动旧版本并核验
+sudo -n systemctl start xnlh-real
+systemctl is-active --quiet xnlh-real
+pid=$(systemctl show -p MainPID --value xnlh-real)
+[[ "$pid" =~ ^[1-9][0-9]*$ ]]
+printf '%s  %s\n' "$old_real_sha" "/proc/$pid/exe" | sha256sum -c -
+```
+*(注意：若新版本已产生真实新持仓或在途成交，不能直接套用空仓回滚，必须先人工介入评估持仓归属，禁止粗暴回滚导致真实仓位脱保)*。
+
+---
+
+## 七、当前结论
+
+本方案严格遵守只读与隔离纪律，仅完成本地构建、原件与 gzip 固化、解压回环校验、参数签名确认、隔离 dry-run 冒烟以及生产服务器基础状态与调度的只读取证。**未读取生产数据库、未上传文件、未 stage、未备份生产二进制、未停启服务。**
+当前提交并推送独立分支 `agy/T-DEP-20261018-OPEN01-preflight` 交付 codex 集中审核，随后向用户申请具体生产动作（只读副本取证及部署）授权。
+
+## 八、codex 独立预检与执行边界校准
+
+codex核对来源99cd4a6的quant-rs业务差分为空；主仓固化两原件及两gzip实际SHA均与本报告表格一致，预检worktree的release二进制SHA也吻合。独立运行现有实际二进制dry-run测试：1 passed、28 deselected、1.83秒、退出0，未重复全量门禁。此处未声称独立重建或本轮独立生产取证；第三节线上状态来自agy15:41:31 UTC历史取证。
+
+本轮仅直接修正文档中的字段来源、最新持仓完整批次、订单键范围、下载先验后清理及停服前旧SHA检查，不让agy另做一轮文案返工。产物准备通过，资金/风控最新基线仍待用户授权新副本。
+
+下一阶段授权仅限：agy在 `/tmp/xnlh-deploy-open01-99cd4a6/` 从trading_log.db创建SQLite backup，gzip、记录两级摘要与大小，通过scp -O -C下载至本地baseline，校验并只读核查资金/持仓/Gate/未决键，成功后清理该精确远端临时目录；不读凭据、不上传程序、不备份/暂存二进制、不停启服务、不试单、不改Gate。仅用户明确批准后执行。
+
+后续部署审批须另列双二进制替换、停启、stopped/deployed副本和清理范围。若在尚未替换任何二进制时中止且旧摘要不变，恢复旧服务是否授权须在部署审批时明确；一旦替换后失败，保留日志和新旧版本状态，未经明确批准不自行回滚。ops与real可能处于不同替换阶段，回滚须逐文件核实现场。旧版不识别entry_inflight新语义，有持仓/未决时不能直接空仓回滚。
