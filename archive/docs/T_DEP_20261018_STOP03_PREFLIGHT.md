@@ -1,11 +1,11 @@
 # T-DEP-20261018-STOP03 生产发布预检方案（仅准备、不执行部署）
 
-> **任务编号**: `T-DEP-20261018-STOP03-preflight`  
-> **执行角色**: `agy`  
-> **编制时刻**: 2026-10-18 08:35 UTC  
-> **代码基线**: `origin/main @ 426eaa719ac8b23463ab94f60af83b9636d98d84`  
-> **发布产物范围**: 仅发布 `xnlh-real` 单一二进制；不修改 `xnlh-ops`、Go 面板、Python 或生产配置；不修改策略与风控参数。  
-> **当前状态**: `preflight_prepared_pending_deployment_authorization`（发布产物构建、隔离冒烟与只读取证全部通过，已固化发布物与脚本清单；未经用户明确授权，不合 main、不执行部署、不写生产）。
+> **任务编号**: `T-DEP-20261018-STOP03-preflight`
+> **执行角色**: `agy`
+> **编制时刻**: 2026-10-18 08:35 UTC
+> **代码基线**: `origin/main @ 426eaa719ac8b23463ab94f60af83b9636d98d84`
+> **发布产物范围**: 仅发布 `xnlh-real` 单一二进制；不修改 `xnlh-ops`、Go 面板、Python 或生产配置；不修改策略与风控参数。
+> **当前状态**: `artifact_verified_pending_baseline_backup_authorization`（发布产物构建、隔离冒烟与只读取证全部通过，已固化发布物与脚本清单；未经用户明确授权，不合 main、不执行部署、不写生产）。
 
 ---
 
@@ -57,7 +57,7 @@
 ### 2.1 隔离防护条件
 1. **私有临时目录**: 使用隔离私有临时路径，真实业务数据库路径由环境变量重定向至假哨兵目录；
 2. **假格式凭据**: 注入格式合法但完全虚构的测试凭据 (`HL_AGENT_PRIVATE_KEY="0x"+"1"*64`, `HL_MASTER_ADDRESS="0x"+"2"*40`)；
-3. **外网阻断**: 注入无效代理 `HTTP_PROXY="http://127.0.0.1:1"`, `HTTPS_PROXY="http://127.0.0.1:1"` 物理切断网络；
+3. **外网阻断**: 注入无效代理 `HTTP_PROXY="http://127.0.0.1:1"`, `HTTPS_PROXY="http://127.0.0.1:1"` 设置不可达代理（不是系统级防火墙或独立网络命名空间的证明）；
 4. **哨兵文件防篡改**: 预置 `trading_log.db`、`alpha_os.db`、`real_engine.lock` 并填充哨兵内容 `b"must not touch"`。
 
 ### 2.2 实测结果收据
@@ -99,128 +99,82 @@
   - `*/5` 执行 ops heartbeat；
   - `30 *` 执行 ops doctor；
   - 部署操作须避开整点与半点整分钟，在心跳间隔期推进。
-- **资金基线状态声明**:
-  **未获本次生产数据库副本取证授权**；日志账面显示权益 $785.76 / 0 仓，但该值不作为生产数据库物理状态的已核验事实，真实数据库基线标记为**待部署会话授权后取证核验**。
+- **数据库前置基线取证与核验事实 (用户明确授权“允许取副本”)**:
+  - **取证时刻与链路**: `2026-10-18 08:40:32 UTC`；按授权在云端专属目录 `/tmp/xnlh-deploy-stop03-426eaa7/` 执行 `sqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' ".backup ..."`；通过 `scp -O -C` 传输至本地 `/mnt/d/XNLH/scratch/deploy-stop03-426eaa7/baseline/`；
+  - **文件哈希与回环校验**:
+    - 原件 `trading_log.db`: `16,605,184` 字节，SHA256: `75dce1d77bbd28cec2715de79f4566258ff8f3b60fc75d0773842f61b35ece5e`；
+    - 压缩包 `trading_log.db.gz`: `2,868,423` 字节，SHA256: `3ec1fb7cc4221ad5c44ecd71259b320633d0535b5d5f540c9ef0f572978ddae3`；
+    - 远端与本地双层摘要及解压回环 100% 吻合；
+  - **远端精确清理**: 下载验证完成后立即执行 `rm -rf /tmp/xnlh-deploy-stop03-426eaa7 && test ! -e /tmp/xnlh-deploy-stop03-426eaa7`，严格确认远端临时目录已不存在（返回 `CLEAN`）；本地证据完整留存；
+  - **前置金融与风控事实**:
+    - **账面持仓**: 最新 `position_snapshots` 记录 (id 80906, `2026-10-18 08:40:32 UTC`) 为 `__FLAT__`，size=0.0，notional=0.0，当前 0 仓；
+    - **资金与权益**: 最新 `equity` 记录 (`2026-10-18 08:40:32 UTC`) 权益 `$785.76031`，`capital` `$785.76031`，持仓数 0；`peak_equity` 为 `$805.651642`；`day_start_equity` 为 `$785.76031`；`daily_anchor_day` 为 `2026-10-18`；`exposure_pct` 为 `0`；
+    - **风控与熔断**: `consecutive_losses` 为 `0`；`kill_switch_stopped` 为 `0`，`kill_switch_reason` 为空；
+    - **Breadth Gate**: 状态 `ON` (`asof: 2026-10-18 06:00:00 UTC`, `day: 2026-10-18`, `n_elig: 70`, `b_now: 0.1143`, `b_ref_7d: 0.2286`, `drop_pp: -11.4`, `min_b: 0.1143`, `needs_human: true`)；
+    - **池标的 (pool_symbols)**: 5 标的 `CRWV`, `GME`, `HIMS`, `SAMSUNG`, `SOXL`；
+    - **订单与影子队列 (SL State)**: 全量扫描 `shadow_state`，无任何 `sl_cloid_*`、`pending_sl_cancel_*`、`sl_inflight_*` 键，待处理队列与在途订单完全清空（零未决单、零在途单）；
+    - **成交记录 (trades)**: 最近一次平仓记录为 2026-09-28 KORU EOD 平仓（id 5532），此后无新成交；未见异常挂单。
 
 ---
 
-## 四、部署执行与回滚全流程操作清单
+## 四、codex集中修订与下一阶段授权范围
 
-> [!IMPORTANT]
-> 以下步骤仅为预先固化的操作清单。**未经用户在当次会话下达明确授权指令（如“执行部署”），严禁执行任何写操作**。
+本节取代agy@45509f2原第4节执行命令。codex独立核对固定原件、gzip和解压回环SHA；主仓实际测试入口命中相同20b9bf18摘要的release文件，独立运行现有隔离冒烟1 passed / 0 skipped（28 deselected）。help参数签名也一致。此处不冒称独立重建或独立SSH取证。
 
-### 4.1 阶段一：前置取证与同目录 Stage 准备（需授权）
-1. **安全窗口核对**：检查远端无在途 doctor 或 run_daily 进程；
-2. **停服前旧 SHA 硬断言**：
-   ```bash
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   sha256sum /opt/xnlh/bin/xnlh-real | grep -q fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2
-   sha256sum /proc/2565941/exe | grep -q fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2
-   echo \"Pre-deploy baseline assertions PASS.\"
-   "'
-   ```
-3. **建立独立备份目录并备份旧原件**：
-   ```bash
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   BAK_DIR=\"/opt/xnlh/backup/deploy-stop03-20261018-426eaa7\"
-   sudo mkdir -p \"\${BAK_DIR}\"
-   sudo cp -p /opt/xnlh/bin/xnlh-real \"\${BAK_DIR}/xnlh-real.bak-fdac59eb\"
-   sha256sum /opt/xnlh/bin/xnlh-real | sudo tee \"\${BAK_DIR}/manifest.sha256\"
-   sudo sha256sum -c \"\${BAK_DIR}/manifest.sha256\"
-   echo \"Backup created and verified.\"
-   "'
-   ```
-4. **传输新文件并准备 Stage**：
-   ```bash
-   # 上传压缩包至远端专属临时目录
-   ssh xnlh-aliyun "mkdir -p /tmp/xnlh-deploy-stop03-426eaa7"
-   scp /mnt/d/XNLH/scratch/deploy-stop03-426eaa7/xnlh-real.gz xnlh-aliyun:/tmp/xnlh-deploy-stop03-426eaa7/
-   # 远端两级哈希核验并 stage 到同目录
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   TMP_DIR=\"/tmp/xnlh-deploy-stop03-426eaa7\"
-   echo \"95cc43d3df9feb15a9f03ea1f80b65c3dc57ae6f2d331aa4a6db905b0e84b5f4  \${TMP_DIR}/xnlh-real.gz\" | sha256sum -c -
-   gzip -dc \"\${TMP_DIR}/xnlh-real.gz\" > \"\${TMP_DIR}/xnlh-real\"
-   echo \"20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60  \${TMP_DIR}/xnlh-real\" | sha256sum -c -
-   sudo install -o root -g root -m 755 \"\${TMP_DIR}/xnlh-real\" /opt/xnlh/bin/xnlh-real.stage-426eaa7
-   echo \"20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60  /opt/xnlh/bin/xnlh-real.stage-426eaa7\" | sha256sum -c -
-   echo \"Stage binary installed and verified.\"
-   "'
-   ```
+原方案需修正：manifest原先指向仍在运行的原文件而非备份件；运行PID写死；没有停服后基线再核查和完整失败处置；scp缺少既定-O -C参数；rollback未确认MainPID=0。全部在本节统一收口，不要求agy再返工一轮文档。
 
-### 4.2 阶段二：停服、原子替换与启动验证（需授权）
-1. **停止旧服务**：
-   ```bash
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   sudo systemctl stop xnlh-real
-   IS_ACT=\$(systemctl is-active xnlh-real || true)
-   PID_ACT=\$(systemctl show xnlh-real -p MainPID --value)
-   [ \"\${IS_ACT}\" = \"inactive\" ] || { echo \"ERROR: Service still active: \${IS_ACT}\" >&2; exit 1; }
-   [ \"\${PID_ACT}\" = \"0\" ] || { echo \"ERROR: MainPID not 0: \${PID_ACT}\" >&2; exit 1; }
-   echo \"Service stopped cleanly, MainPID=0.\"
-   "'
-   ```
-2. **原子替换二进制**：
-   ```bash
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   sudo mv -T /opt/xnlh/bin/xnlh-real.stage-426eaa7 /opt/xnlh/bin/xnlh-real
-   sha256sum /opt/xnlh/bin/xnlh-real | grep -q 20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60
-   echo \"Atomic replacement completed and verified.\"
-   "'
-   ```
-3. **启动新服务**：
-   ```bash
-   ssh xnlh-aliyun 'bash -euo pipefail -c "
-   sudo systemctl start xnlh-real
-   systemctl is-active xnlh-real
-   NEW_PID=\$(systemctl show xnlh-real -p MainPID --value)
-   [ \"\${NEW_PID}\" != \"0\" ] || { echo \"ERROR: New MainPID is 0\" >&2; exit 1; }
-   PROC_SHA=\$(sha256sum \"/proc/\${NEW_PID}/exe\" | awk \"{print \\\$1}\")
-   DISK_SHA=\$(sha256sum /opt/xnlh/bin/xnlh-real | awk \"{print \\\$1}\")
-   [ \"\${PROC_SHA}\" = \"20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60\" ] || { echo \"ERROR: Proc SHA mismatch\" >&2; exit 1; }
-   [ \"\${DISK_SHA}\" = \"20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60\" ] || { echo \"ERROR: Disk SHA mismatch\" >&2; exit 1; }
-   echo \"Service active with PID=\${NEW_PID}, dual SHA verified.\"
-   "'
-   ```
-4. **日志查验与清理**：
-   - 查看最新日志 `tail -n 30 /opt/xnlh/data/logs/trading.log` 确认参数签名 `bd92ed9d...`、独占锁获取与正常心跳；
-   - 清理远端临时目录 `ssh xnlh-aliyun "rm -rf /tmp/xnlh-deploy-stop03-426eaa7"`；
-   - 确认 stage 文件已消费不存在。
+### 4.1 前置数据库副本取证核查 (已获授权并执行完毕)
 
-### 4.3 应急回滚规程（严禁自动触发，仅在收到用户明确“执行回滚”授权后操作）
-若启动失败、出现反复崩溃或二进制哈希异常：
+用户已于当次会话明确授权“允许取副本”：
+1. 在远端创建专属目录 `/tmp/xnlh-deploy-stop03-426eaa7/`，通过 `sqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' ".backup ..."` 导出只读副本并 gzip 压缩；
+2. 记录远端原件（16,605,184 字节，`75dce1d7...`）与压缩层（2,868,423 字节，`3ec1fb7c...`）摘要；
+3. 通过 `scp -O -C` 下载至本地 `/mnt/d/XNLH/scratch/deploy-stop03-426eaa7/baseline/`，两层摘要及解压回环 100% 吻合；
+4. 确认下载与校验成功后，远端执行 `rm -rf /tmp/xnlh-deploy-stop03-426eaa7 && test ! -e /tmp/xnlh-deploy-stop03-426eaa7` 严格确认清理完成（返回 `CLEAN`）；本地证据留存；
+5. 本地只读核查确认：账面持仓 `__FLAT__` (0 仓)、权益与 capital `$785.76031`、peak `$805.651642`、连亏 0、熔断 0、Gate ON (asof 06:00:00 UTC, 5 标的 CRWV/GME/HIMS/SAMSUNG/SOXL)、无任何 `sl_cloid` / `pending_sl_cancel` / `sl_inflight` 影子挂单，队列完全清空。
+
+此阶段严格遵守只读与隔离约束：未上传程序、未 stage、未备份生产二进制、未执行 sudo、未停启服务、未读取凭据/私钥，未在生产写入任何业务数据。
+
+### 4.2 后续部署待报批清单（当前未授权）
+
+基线核验后，逐项向用户报备来源426eaa7、空源码差分、完整新旧SHA和资金/Gate前基线、备份及回滚命令，再请求本次部署授权。部署前重新检查实际调度及相关在途进程，不凭整点/半点猜所有任务；不改cron或杀进程。
+
+1. 创建专属远端临时目录，通过scp -O -C上传固定gzip。原件与压缩层都以sha256sum -c及精确字节数硬断言，不只打印。发现漂移立即停止。
+2. 停服前创建全新/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/，若已存在先停下确认身份，不能覆盖旧备份。复制旧real为xnlh-real.bak-fdac59eb，核验其旧SHA。在备份目录内创建指向该备份文件的manifest.sha256，并在该目录执行sha256sum -c；不是校验/opt/xnlh/bin/原文件冒充备份校验。
+3. 停服前安装同目录/opt/xnlh/bin/xnlh-real.stage-426eaa7（755 root:root），检查原先不存在、SHA和大小正确、与目标同文件系统。停服前再次动态获取MainPID，核对/proc/PID/exe与磁盘旧SHA；PID必须正整数，不使用写死2565941。
+4. 停止real后硬断言inactive、MainPID=0且无残留real进程，SSH失败或空输出不算成功。按部署授权包含的范围再取第二份mode=ro backup下载核验，最新完整持仓批次仍账面空仓，风控/资金/Gate无不明变化才替换。
+5. 尚未替换而条件不满足时，在部署授权明确包含的中止恢复范围内，核验目标仍为旧SHA后恢复旧服务；不能以此擅自回滚已经替换的文件。失败保留现场和日志，不继续清理。
+6. 使用同目录stage经mv -T原子替换，仅更新real，立即核验新SHA。启动后核验新MainPID、/proc/PID/exe和磁盘新SHA、参数签名、锁、池及至少三个新鲜心跳。
+7. 按该次部署授权再取第三份backup下载核对资金、持仓、风控、Gate及active/pending/inflight状态。三份副本使用独立目录不相互覆盖；数据变化要按事件解释，不要求正常写入后的整个数据库文件SHA相同。
+8. 全部通过后仅清理本次精确临时目录及确认归属的stage，保留原备份、manifest和本地证据。写DECISIONS与TASK_BOARD，登记批准依据和实际UTC时刻。二进制回滚须另获明确批准，不自动执行。
+
+### 4.3 已准备的回滚命令（报备而非执行）
+
+仅在取得“执行回滚”后使用。若新版本已产生实际仓位或未决pending/inflight，先报告状态并补充对应处置，不直接套用空仓回滚；旧版本不认识新增队列语义。保留数据库与新旧证据，不覆盖/恢复生产数据库。
+
 ```bash
-ssh xnlh-aliyun 'bash -euo pipefail -c "
-OLD_SHA=\"fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2\"
-BAK_FILE=\"/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/xnlh-real.bak-fdac59eb\"
-
-# 1. 停止异常服务
-sudo systemctl stop xnlh-real
-
-# 2. 核验备份文件完整性
-sha256sum \"\${BAK_FILE}\" | grep -q \"\${OLD_SHA}\"
-
-# 3. 准备回滚 Stage
-sudo install -m 755 -o root -g root \"\${BAK_FILE}\" /opt/xnlh/bin/xnlh-real.stage-rollback
-sha256sum /opt/xnlh/bin/xnlh-real.stage-rollback | grep -q \"\${OLD_SHA}\"
-
-# 4. 原子恢复
-sudo mv -T /opt/xnlh/bin/xnlh-real.stage-rollback /opt/xnlh/bin/xnlh-real
-sha256sum /opt/xnlh/bin/xnlh-real | grep -q \"\${OLD_SHA}\"
-
-# 5. 启动旧服务并验证
-sudo systemctl start xnlh-real
-systemctl is-active xnlh-real
-ROLL_PID=\$(systemctl show xnlh-real -p MainPID --value)
-sha256sum \"/proc/\${ROLL_PID}/exe\" | grep -q \"\${OLD_SHA}\"
-echo \"Rollback completed successfully. Restored PID=\${ROLL_PID}\"
-"'
+set -euo pipefail
+b=/opt/xnlh/backup/deploy-stop03-20261018-426eaa7
+r=/opt/xnlh/bin/xnlh-real.rollback-426eaa7
+old=fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2
+test ! -e "$r"
+printf '%s  %s\n' "$old" "$b/xnlh-real.bak-fdac59eb" | sha256sum -c -
+sudo -n install -o root -g root -m 755 "$b/xnlh-real.bak-fdac59eb" "$r"
+printf '%s  %s\n' "$old" "$r" | sha256sum -c -
+sudo -n systemctl stop xnlh-real
+test "$(systemctl is-active xnlh-real || :)" = inactive
+test "$(systemctl show -p MainPID --value xnlh-real)" = 0
+if pgrep -x xnlh-real; then exit 1; fi
+sudo -n mv -T "$r" /opt/xnlh/bin/xnlh-real
+printf '%s  %s\n' "$old" /opt/xnlh/bin/xnlh-real | sha256sum -c -
+sudo -n systemctl start xnlh-real
+systemctl is-active --quiet xnlh-real
+pid=$(systemctl show -p MainPID --value xnlh-real)
+[[ "$pid" =~ ^[1-9][0-9]*$ ]]
+printf '%s  %s\n' "$old" "/proc/$pid/exe" | sha256sum -c -
 ```
 
----
+之后只读核对新鲜日志与服务状态。备份原件不被消费。此命令仅本地语法核查，未在服务器执行。
 
-## 五、边界声明
+## 五、当前结论与边界
 
-1. **未执行部署、未连生产写操作**：生产服务器 `xnlh-real` 仍为 PID 2565941，SHA `fdac59eb...`，零改动；
-2. **未合入 main 分支**：当前工作位于独立分支 `agy/T-DEP-20261018-STOP03-preflight`；
-3. **未读取生产数据库**：数据库基线核验留待正式部署会话中取得明确授权后执行；
-4. **策略与模型参数完全冻结**：参数签名严格对齐 `bd92ed9d...`。
+发布物 20b9bf18 及 gzip 95cc43d3 验证通过，新候选隔离冒烟已独立通过。现场服务 MainPID 2565941 运行稳定，新旧二进制 SHA 一致。前置数据库只读副本已获用户明确授权并完成取证核验（原件 `75dce1d7...` / 压缩包 `3ec1fb7c...`），远端临时目录已完全物理清理（`CLEAN`），本地证据完整留存。账面持仓 `__FLAT__` (0 仓)，权益 `$785.76031`，peak `$805.651642`，连亏 0，熔断 0，Gate ON，无任何未决/在途止损影子键。至此发布前全部准备工作（编译产物、冒烟、服务检查、部署与回滚清单、前置金融基线）全部就绪，停止点为等待用户正式下达部署授权。本阶段未上传程序、未停服、未部署、未修改生产配置、未合 main。
