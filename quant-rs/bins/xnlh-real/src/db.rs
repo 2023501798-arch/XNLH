@@ -212,6 +212,9 @@ pub fn k_last_signal_hour(sym: &str) -> String {
 pub fn k_entry_trade_id(sym: &str) -> String {
     format!("entry_trade_id_{sym}")
 }
+pub fn k_entry_sz(sym: &str) -> String {
+    format!("entry_sz_{sym}")
+}
 
 /// 清掉一个标的的全部持仓跟踪键 (平仓成功时调用)
 pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
@@ -222,6 +225,7 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
         k_sl_pct(sym),
         k_pending_fill(sym),
         k_entry_trade_id(sym),
+        k_entry_sz(sym),
     ] {
         delete_shadow_key(conn, &k)?;
     }
@@ -503,12 +507,50 @@ pub struct InflightEntryIntent {
     pub created_at: String, // UTC RFC3339
 }
 
+impl InflightEntryIntent {
+    /// R5 / C4: 坏意图语义严苛校验 (必填身份、trade_id、方向、有限正数、UTC、建议止损)
+    pub fn validate(&self) -> Result<()> {
+        if self.symbol.trim().is_empty() {
+            anyhow::bail!("symbol is empty");
+        }
+        if self.trade_id.trim().is_empty() {
+            anyhow::bail!("trade_id is empty");
+        }
+        ClientOrderId::from_hex(&self.cloid_hex)
+            .map_err(|e| anyhow::anyhow!("invalid cloid_hex {}: {}", self.cloid_hex, e))?;
+        if self.direction != 1 && self.direction != -1 {
+            anyhow::bail!("invalid direction {}", self.direction);
+        }
+        if !self.target_qty.is_finite() || self.target_qty <= 0.0 {
+            anyhow::bail!("invalid target_qty {}", self.target_qty);
+        }
+        if !self.limit_px.is_finite() || self.limit_px <= 0.0 {
+            anyhow::bail!("invalid limit_px {}", self.limit_px);
+        }
+        if self.bar_time.trim().is_empty() {
+            anyhow::bail!("bar_time is empty");
+        }
+        if self.today_period.trim().is_empty() {
+            anyhow::bail!("today_period is empty");
+        }
+        if let Some(stop) = self.suggested_stop_val {
+            if !stop.is_finite() || stop <= 0.0 {
+                anyhow::bail!("invalid suggested_stop_val {}", stop);
+            }
+        }
+        chrono::DateTime::parse_from_rfc3339(&self.created_at)
+            .map_err(|e| anyhow::anyhow!("invalid created_at {}: {}", self.created_at, e))?;
+        Ok(())
+    }
+}
+
 pub fn k_entry_inflight(sym: &str) -> String {
     format!("entry_inflight_{sym}")
 }
 
 /// 发单前原子持久化开仓意图至 shadow_state
 pub fn record_entry_intent(conn: &Connection, intent: &InflightEntryIntent) -> Result<()> {
+    intent.validate()?;
     let key = k_entry_inflight(&intent.symbol);
     let val = serde_json::to_string(intent)?;
     set_shadow_str(conn, &key, &val)
@@ -523,6 +565,7 @@ pub fn get_inflight_entry(conn: &Connection, sym: &str) -> Result<Option<Infligh
             let parsed = serde_json::from_str::<InflightEntryIntent>(&val_str).map_err(|e| {
                 anyhow::anyhow!("Failed to parse inflight entry for {}: {}", sym, e)
             })?;
+            parsed.validate()?;
             Ok(Some(parsed))
         }
         None => Ok(None),
@@ -572,15 +615,10 @@ pub fn list_inflight_entries(conn: &Connection) -> Result<InflightScanResult> {
         let parsed: Result<InflightEntryIntent, _> = serde_json::from_str(&val_str);
         match parsed {
             Ok(intent) => {
-                // R5: 严格验证 key-symbol 绑定、必填身份、方向、有限正数与 UTC 字段
+                // R5 / C4: 严格验证 key-symbol 绑定与全体必填强校验
                 let valid_sym = sym_from_key.as_deref() == Some(&intent.symbol);
-                let valid_dir = intent.direction == 1 || intent.direction == -1;
-                let valid_qty = intent.target_qty > 0.0 && intent.target_qty.is_finite();
-                let valid_px = intent.limit_px > 0.0 && intent.limit_px.is_finite();
-                let valid_cloid = ClientOrderId::from_hex(&intent.cloid_hex).is_ok();
-                let valid_utc = chrono::DateTime::parse_from_rfc3339(&intent.created_at).is_ok();
 
-                if valid_sym && valid_dir && valid_qty && valid_px && valid_cloid && valid_utc {
+                if valid_sym && intent.validate().is_ok() {
                     valid_entries.push(intent);
                 } else {
                     ts_eprintln!(
@@ -671,14 +709,27 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
         };
         set_shadow_float(conn, &k_peak(commit.symbol), new_peak)?;
 
-        // B2 / B3: 生命周期与 trade_id 绑定核查
+        // B2 / B3 / C4: 生命周期与 trade_id 绑定核查、成交数量单调递增保证
         let existing_trade_id = get_shadow_str(conn, &k_entry_trade_id(commit.symbol));
+        let prev_fill_sz = get_shadow_float(conn, &k_entry_sz(commit.symbol)).unwrap_or(0.0);
+
         match existing_trade_id {
             Some(ref tid) if tid == commit.trade_id => {
-                // 同一生命周期内的后续成交（分批成交/部分成交推进）:
-                // 保持首笔成交 entry_time 不变，更新累计加权均价 entry_px 与对应 sl_pct
-                set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
-                set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+                // 不接受倒退的累计量或覆盖已推进的首笔时间/均价
+                if commit.fill_sz < prev_fill_sz - 1e-7 {
+                    anyhow::bail!(
+                        "reverted cumulative fill size for {}: prev {}, incoming {}",
+                        commit.symbol,
+                        prev_fill_sz,
+                        commit.fill_sz
+                    );
+                }
+                // 仅当累计成交量实质增加时，才更新加权均价与对应 sl_pct
+                if commit.fill_sz > prev_fill_sz + 1e-7 {
+                    set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
+                    set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+                    set_shadow_float(conn, &k_entry_sz(commit.symbol), commit.fill_sz)?;
+                }
             }
             Some(ref tid) => {
                 // 异生命周期/冲突仓位: 绝不覆盖另仓参数！
@@ -690,19 +741,31 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 );
             }
             None => {
-                // 首次落盘: 记录 trade_id、首笔成交 entry_time、成交均价 entry_px 与对应 sl_pct
+                // 首次落盘: 记录 trade_id、首笔成交 entry_time、成交均价 entry_px 与对应 sl_pct 及累计成交量
                 set_shadow_str(conn, &k_entry_trade_id(commit.symbol), commit.trade_id)?;
                 set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
                 set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
                 set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+                set_shadow_float(conn, &k_entry_sz(commit.symbol), commit.fill_sz)?;
             }
         }
 
+        // C4: 删除在途意图前核对归属
         if commit.delete_inflight {
+            if let Some(cur_intent) = get_inflight_entry(conn, commit.symbol)? {
+                if cur_intent.trade_id != commit.trade_id {
+                    anyhow::bail!(
+                        "inflight entry intent replaced for {}: expected trade_id {}, found {}",
+                        commit.symbol,
+                        commit.trade_id,
+                        cur_intent.trade_id
+                    );
+                }
+            }
             delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
         }
 
-        // B3: 记录/更新事件 —— 审计可追溯且无重复重复记账
+        // B3 / C4: 记录/更新事件 —— 仅在有实质成交增量时写入，杜绝伪增量刷屏
         let exists: i64 = conn.query_row(
             "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND trade_id = ?1;",
             params![commit.trade_id],
@@ -723,7 +786,7 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 Some(commit.trade_id),
                 Some(&payload.to_string()),
             )?;
-        } else {
+        } else if commit.fill_sz > prev_fill_sz + 1e-7 {
             let payload = serde_json::json!({
                 "cum_entry_px": commit.fill_px,
                 "cum_size": commit.fill_sz,
@@ -772,14 +835,40 @@ pub struct ClosedFillCommit<'a> {
 pub fn commit_inflight_closed_fill_tx(conn: &Connection, commit: &ClosedFillCommit) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE;")?;
     let res = (|| -> Result<()> {
+        // C4: 核对在途意图归属，防止并发旧任务误删新意图
+        if let Some(cur_intent) = get_inflight_entry(conn, commit.symbol)? {
+            if cur_intent.trade_id != commit.trade_id || cur_intent.cloid_hex != commit.cloid_hex {
+                anyhow::bail!(
+                    "inflight entry intent conflict for {}: expected trade_id {} cloid {}, found trade_id {} cloid {}",
+                    commit.symbol,
+                    commit.trade_id,
+                    commit.cloid_hex,
+                    cur_intent.trade_id,
+                    cur_intent.cloid_hex
+                );
+            }
+            delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+        }
+
+        // C4: 核对 entry_trade_id 归属再清理
+        if let Some(existing_tid) = get_shadow_str(conn, &k_entry_trade_id(commit.symbol)) {
+            if existing_tid != commit.trade_id {
+                anyhow::bail!(
+                    "trade lifecycle conflict for {}: existing trade_id {}, commit trade_id {}",
+                    commit.symbol,
+                    existing_tid,
+                    commit.trade_id
+                );
+            }
+            clear_position_keys(conn, commit.symbol)?;
+        }
+
         set_shadow_str(conn, commit.last_sig_key, commit.today_period)?;
         set_shadow_str(
             conn,
             &k_last_signal_hour(commit.symbol),
             commit.today_period,
         )?;
-        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
-        delete_shadow_key(conn, &k_entry_trade_id(commit.symbol))?;
 
         let payload = serde_json::json!({
             "cloid": commit.cloid_hex,
@@ -826,8 +915,33 @@ pub struct CancelledCommit<'a> {
 pub fn commit_inflight_cancelled_tx(conn: &Connection, commit: &CancelledCommit) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE;")?;
     let res = (|| -> Result<()> {
-        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
-        delete_shadow_key(conn, &k_entry_trade_id(commit.symbol))?;
+        // C4: 核对在途意图归属
+        if let Some(cur_intent) = get_inflight_entry(conn, commit.symbol)? {
+            if cur_intent.trade_id != commit.trade_id || cur_intent.cloid_hex != commit.cloid_hex {
+                anyhow::bail!(
+                    "inflight entry intent conflict for {}: expected trade_id {} cloid {}, found trade_id {} cloid {}",
+                    commit.symbol,
+                    commit.trade_id,
+                    commit.cloid_hex,
+                    cur_intent.trade_id,
+                    cur_intent.cloid_hex
+                );
+            }
+            delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+        }
+
+        // C4: 取消路径核对 entry_trade_id 归属
+        if let Some(existing_tid) = get_shadow_str(conn, &k_entry_trade_id(commit.symbol)) {
+            if existing_tid != commit.trade_id {
+                anyhow::bail!(
+                    "trade lifecycle conflict for {}: existing trade_id {}, cancelled trade_id {}",
+                    commit.symbol,
+                    existing_tid,
+                    commit.trade_id
+                );
+            }
+            clear_position_keys(conn, commit.symbol)?;
+        }
 
         let payload = serde_json::json!({
             "reason": commit.reason,
@@ -858,6 +972,16 @@ pub fn commit_inflight_cancelled_tx(conn: &Connection, commit: &CancelledCommit)
             Err(e)
         }
     }
+}
+
+/// C2: 检查 trades 表中是否存在该 trade_id 的已平仓结案记录 (权威退出事实依据)
+pub fn has_closed_trade_for_id(conn: &Connection, trade_id: &str) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM trades WHERE trade_id = ?1 LIMIT 1;",
+        params![trade_id],
+        |_| Ok(()),
+    )
+    .is_ok()
 }
 
 struct PendingOrderSortItem {

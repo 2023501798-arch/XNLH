@@ -124,24 +124,61 @@
 
 ---
 
-## 四、受影响 Crate 回归与质量检查
+## 四、第三轮复核意见 (C1–C4) 返工落地清单
 
-1. **定向审计测试**:
+针对 codex 第三轮集中复核报告（`2a4c9e5:archive/docs/OPEN01_RECHECK3_CODEX_20261018.md`）指出的两处阻塞与 C1–C4 重点要求，完成全面修复与加固：
+
+1. **C1: 未终态部分成交落盘失败风控保护解耦**
+   - 彻底解耦业务风控动作与本地元数据事务：当 SQLite 事务（如 `commit_entry_fill_tx`）执行失败时，内存中仍然知道当前真实持仓和加权均价，依然执行 `arm_exchange_sl` 挂出交易所减仓止损单；
+   - 事务失败时严格保留在途开仓意图（`InflightEntryIntent`）和内存锁，防止生命周期中途脱轨，并在后续轮次继续重试落盘；
+   - **回归覆盖**: `codex_open01_partial_db_failure_must_still_protect` 实测通过（断言 reduce_only 止损单发出且意图保留）。
+
+2. **C2: 彻底切除“请求超过60秒＋空仓＝已平仓”推断**
+   - 彻底切除基于订单年龄（`age > 60s`）和当前空仓擅自结案的臆测逻辑；
+   - 引入严格权威事实核验：仅当本地账本 `trades` 表已存在该 `trade_id` 对应的权威平仓记录（`db::has_closed_trade_for_id`）时，才允许注销意图与清理持仓键；
+   - 若交易所暂未显示仓位且无平仓证据，必须作为清算延迟处理，持续保留在途意图与内存锁；
+   - **回归覆盖**: `codex_open01_sixty_seconds_is_not_exit_proof` 实测通过（即便 61s 且空仓仍严格保留意图）。
+
+3. **C3: 持久化意图约束带入真实 HTTP 查询与解析核验**
+   - 定义强类型 `OrderQueryExpectation { direction, target_qty, since_ms }`，由引擎持久化意图注入 Broker 查询；
+   - `get_my_trades` 补齐时间窗限制、多页翻页拉取（当单页达到 2000 条时推进 `startTime`）、严格 side 解析（仅接受合法 "B"/"A"，非法或缺失严格跳过，严禁默认 sell）；
+   - `parse_order_status_and_fills` 强校验订单 side vs 意图 direction、订单 origSz vs 意图 target_qty，不符立即判 Unknown；
+   - 修复 `1e-5` 阈值截断缺陷，保留 `1e-6` 合法小额成交；
+   - `unknownOid` 但在 `userFills` 存在匹配成交时，返回强类型 `Unknown { reason, fills: Some(summary) }`，引擎识别后在有对应持仓时保护性建档并挂设止损保护；
+   - **回归覆盖**: `client.rs` 单测全部适配并新增 C3 专项用例，引擎层 `codex_c3_unknown_status_with_fills_protects_existing_position` 实测通过。
+
+4. **C4: 快照重复恢复幂等与事务生命周期原子核验**
+   - 持久化记录 `entry_sz`，在 `commit_entry_fill_tx` 中比较前序累计成交量，严格拒绝倒退量；
+   - 相同成交快照重复恢复时不重复写入 `position_fill_increment` 事件，仅在成交量发生真实递增时更新均价并记录事件；
+   - `commit_entry_fill_tx`, `commit_inflight_closed_fill_tx`, `commit_inflight_cancelled_tx` 在 SQL 事务内部原子核对在途意图的 `trade_id` 与 `cloid_hex`，不匹配则拒绝删除意图，核对持仓归属再清理持仓键；
+   - `InflightEntryIntent::validate(&self)` 落实必填项（symbol, trade_id, bar_time, today_period）、有效 direction、有限正数（target_qty, limit_px）、有效 UTC 与 suggested_stop_val 语义强校验；
+   - **回归覆盖**: `codex_c4_idempotent_reconcile_no_pseudo_incremental_event`, `codex_c4_reject_regressive_cum_qty`, `codex_c4_atomic_trade_id_mismatch_rejection` 实测通过。
+
+---
+
+## 五、受影响 Crate 回归与质量检查
+
+1. **Codex 专项探针与反向回归**:
+   ```bash
+   cargo test -p xnlh-real codex_ -- --nocapture
+   # test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; finished in 0.11s
+   ```
+2. **定向审计测试**:
    ```bash
    cargo test -p xnlh-real -- test_audit_
-   # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.15s
+   # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.34s
    ```
-2. **`hl-client` 测试**:
+3. **`hl-client` 测试**:
    ```bash
    cargo test -p hl-client
-   # 23 passed (lib) + 3 passed (integration) = 26 passed; 0 failed
+   # 25 passed (lib) + 3 passed (integration) = 28 passed; 0 failed
    ```
-3. **`xnlh-real` 全量单测**:
+4. **`xnlh-real` 全量单测**:
    ```bash
    cargo test -p xnlh-real
-   # test result: ok. 186 passed; 0 failed; 0 ignored; 0 measured; finished in 15.08s
+   # test result: ok. 192 passed; 0 failed; 0 ignored; 0 measured; finished in 16.23s
    ```
-4. **格式化与 Clippy**:
+5. **格式化与 Clippy**:
    ```bash
    cargo fmt --check
    cargo clippy -p xnlh-real -p hl-client -- -D warnings

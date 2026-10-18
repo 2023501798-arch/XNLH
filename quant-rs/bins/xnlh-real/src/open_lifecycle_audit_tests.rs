@@ -184,6 +184,7 @@ impl hl_client::Broker for AuditMockBroker {
         &self,
         _symbol: &Symbol,
         cloid: ClientOrderId,
+        _expected: Option<hl_client::OrderQueryExpectation>,
     ) -> Result<OrderStatusQuery> {
         let hex = cloid.to_hex();
         let guard = self.order_status_queries.lock().unwrap();
@@ -1454,6 +1455,12 @@ async fn test_audit_case3_already_closed_no_zombie_pos_or_sl() {
         created_at: (now - chrono::Duration::seconds(120)).to_rfc3339(),
     };
     db::record_entry_intent(&engine.conn, &intent).unwrap();
+    // C2: 权威平仓证据 — 系统 trades 表已有该 trade_id 的平仓记录
+    engine.conn.execute(
+        "INSERT INTO trades (ts, trade_id, symbol, direction, alpha_name, entry_price, exit_price, entry_time, exit_time, exit_type, pnl, pnl_pct, fee_total, score, confidence, reason, signal_period)
+         VALUES (?1, ?2, ?3, 'LONG', 'breakout', 200.0, 205.0, ?1, ?1, 'TP', 5.0, 0.025, 0.1, 1.0, 1.0, 'take_profit', '2026-10-08-d')",
+        rusqlite::params![now.to_rfc3339(), intent.trade_id, sym],
+    ).unwrap();
     engine.in_flight_entries.insert(sym.to_string());
 
     // 交易所事实: 历史订单确实成交了，但目前仓位已平 (positions 为空)
@@ -2385,4 +2392,454 @@ async fn test_audit_b4_clearinghouse_delay_empty_then_open_retained() {
 
     drop(engine);
     let _ = std::fs::remove_file(&path);
+}
+
+#[tokio::test]
+async fn codex_open01_partial_db_failure_must_still_protect() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    let sym = "XYZ-PROBE";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let cloid = "0x11111111111111111111111111111111";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: cloid.into(),
+        trade_id: "TRD_PROBE".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 202.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(196.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    engine.metas.insert(sym.into(), AssetMeta::new(2, 4, 10.0));
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.5,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 50.0,
+        max_leverage: 2,
+    }]);
+    broker.set_order_status(
+        cloid,
+        Ok(OrderStatusQuery::Open {
+            oid: 999,
+            limit_px: 202.0,
+            orig_sz: 1.0,
+            remaining_sz: 0.5,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.5,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            }),
+        }),
+    );
+    engine.conn.execute_batch("DROP TABLE event_log;").unwrap();
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    let count = broker
+        .placed_orders
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|x| x.reduce_only)
+        .count();
+    assert!(
+        count > 0,
+        "partial fill persisted unsuccessfully, but protection requests = {count}"
+    );
+}
+
+#[tokio::test]
+async fn codex_open01_sixty_seconds_is_not_exit_proof() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    let sym = "XYZ-PROBE";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let cloid = "0x11111111111111111111111111111111";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: cloid.into(),
+        trade_id: "TRD_PROBE".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 202.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(196.0),
+        created_at: (now - chrono::Duration::seconds(61)).to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    broker.set_positions(vec![]);
+    broker.set_order_status(
+        cloid,
+        Ok(OrderStatusQuery::Filled {
+            oid: 999,
+            fills: hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            },
+        }),
+    );
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    assert!(
+        db::get_inflight_entry(&engine.conn, sym).unwrap().is_some(),
+        "intent deleted although fill occurred now and no exit evidence exists"
+    );
+}
+
+#[tokio::test]
+async fn codex_c4_idempotent_reconcile_no_pseudo_incremental_event() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    let sym = "XYZ-IDEMPOTENT";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let cloid = "0x22222222222222222222222222222222";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: cloid.into(),
+        trade_id: "TRD_IDEM".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 202.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(196.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.5,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 100.0,
+        max_leverage: 3,
+    }]);
+    broker.set_order_status(
+        cloid,
+        Ok(OrderStatusQuery::Open {
+            oid: 1001,
+            limit_px: 202.0,
+            orig_sz: 1.0,
+            remaining_sz: 0.5,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.5,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            }),
+        }),
+    );
+
+    // 第一轮对账: 产生首次成交事件 position_opened
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    let opened1: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let incr1: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_fill_increment' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(opened1, 1, "First reconcile must emit exactly 1 position_opened event");
+    assert_eq!(incr1, 0, "First reconcile has no incremental fill event yet");
+
+    // 第二轮对账: 相同的成交快照重复恢复，严禁产生伪 position_opened 或伪 position_fill_increment
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    let opened2: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let incr2: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_fill_increment' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(opened2, 1, "Duplicate snapshot must NOT emit duplicate position_opened");
+    assert_eq!(incr2, 0, "Duplicate snapshot must NOT emit pseudo fill increment event");
+
+    // 第三轮对账: 发生真实增量成交 (0.5 -> 0.8)
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 0.8,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 160.0,
+        max_leverage: 3,
+    }]);
+    broker.set_order_status(
+        cloid,
+        Ok(OrderStatusQuery::Open {
+            oid: 1001,
+            limit_px: 202.0,
+            orig_sz: 1.0,
+            remaining_sz: 0.2,
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 0.8,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis() + 1000),
+                fill_count: 2,
+            }),
+        }),
+    );
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    let incr3: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_fill_increment' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(incr3, 1, "Real fill increment must emit exactly 1 position_fill_increment event");
+
+    // 第四轮对账: 重复恢复 0.8 成交快照，增量事件数严格维持 1，绝不虚增
+    engine.reconcile_inflight_entries(now).await.unwrap();
+    let incr4: i64 = engine
+        .conn
+        .query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_fill_increment' AND symbol = ?1",
+            rusqlite::params![sym],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(incr4, 1, "Duplicate incremental snapshot must NOT emit extra fill increment event");
+}
+
+#[tokio::test]
+async fn codex_c4_reject_regressive_cum_qty() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let sym = "XYZ-REGRESS";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: "0x44444444444444444444444444444444".into(),
+        trade_id: "TRD_REGRESS".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(194.0),
+        created_at: "2026-10-08T15:00:00Z".into(),
+    };
+    db::record_entry_intent(&conn, &intent).unwrap();
+
+    // 记录初始成交 0.6
+    let commit1 = db::EntryFillCommit {
+        symbol: sym,
+        trade_id: &intent.trade_id,
+        direction: intent.direction,
+        fill_sz: 0.6,
+        fill_px: 200.0,
+        sl_pct: 0.03,
+        entry_time: "2026-10-08T15:00:01Z",
+        today_period: &intent.today_period,
+        last_sig_key: "last_sig_XYZ-REGRESS",
+        delete_inflight: false,
+    };
+    db::commit_entry_fill_tx(&conn, &commit1).unwrap();
+
+    // 尝试提交倒退的累计成交量 0.5，必须严格拒绝
+    let commit_regress = db::EntryFillCommit {
+        symbol: sym,
+        trade_id: &intent.trade_id,
+        direction: intent.direction,
+        fill_sz: 0.5,
+        fill_px: 200.0,
+        sl_pct: 0.03,
+        entry_time: "2026-10-08T15:00:02Z",
+        today_period: &intent.today_period,
+        last_sig_key: "last_sig_XYZ-REGRESS",
+        delete_inflight: false,
+    };
+    let err = db::commit_entry_fill_tx(&conn, &commit_regress);
+    assert!(err.is_err(), "Regressive cumulative fill qty must be rejected");
+}
+
+#[tokio::test]
+async fn codex_c4_atomic_trade_id_mismatch_rejection() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let sym = "XYZ-ATOMIC-MISMATCH";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: "0x77777777777777777777777777777777".into(),
+        trade_id: "TRD_NEW".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(194.0),
+        created_at: "2026-10-08T15:00:00Z".into(),
+    };
+    db::record_entry_intent(&conn, &intent).unwrap();
+
+    // 旧任务尝试用不匹配的 trade_id 提交已取消结案，必须拒绝并不删除新意图
+    let cancel_commit = db::CancelledCommit {
+        symbol: sym,
+        trade_id: "TRD_OLD_STALE",
+        cloid_hex: "0x77777777777777777777777777777777",
+        oid: 555,
+        cancel_time: "2026-10-08T15:00:05Z",
+        reason: "stale_cancel",
+    };
+    let err = db::commit_inflight_cancelled_tx(&conn, &cancel_commit);
+    assert!(err.is_err(), "Mismatching trade_id in cancel tx must be rejected");
+    assert!(
+        db::get_inflight_entry(&conn, sym).unwrap().is_some(),
+        "New intent must be preserved when stale task tries to delete it"
+    );
+}
+
+#[tokio::test]
+async fn codex_c3_unknown_status_with_fills_protects_existing_position() {
+    let path = taud01_db();
+    let broker = Arc::new(AuditMockBroker::new());
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    let sym = "XYZ-UNKNOWN-FILLS";
+    let now = Utc.with_ymd_and_hms(2026, 10, 8, 15, 0, 0).unwrap();
+    let cloid = "0x88888888888888888888888888888888";
+    let intent = db::InflightEntryIntent {
+        symbol: sym.into(),
+        cloid_hex: cloid.into(),
+        trade_id: "TRD_UNKNOWN_PROTECT".into(),
+        direction: 1,
+        target_qty: 1.0,
+        limit_px: 200.0,
+        bar_time: "20261008_150000".into(),
+        today_period: "2026-10-08-d".into(),
+        suggested_stop_val: Some(194.0),
+        created_at: now.to_rfc3339(),
+    };
+    db::record_entry_intent(&engine.conn, &intent).unwrap();
+    broker.set_positions(vec![HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(200.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 100.0,
+        max_leverage: 3,
+    }]);
+    broker.set_order_status(
+        cloid,
+        Ok(OrderStatusQuery::Unknown {
+            reason: "unknownOid".into(),
+            fills: Some(hl_client::OrderFillSummary {
+                total_sz: 1.0,
+                avg_px: 200.0,
+                first_fill_time_ms: Some(now.timestamp_millis()),
+                last_fill_time_ms: Some(now.timestamp_millis()),
+                fill_count: 1,
+            }),
+        }),
+    );
+
+    engine.reconcile_inflight_entries(now).await.unwrap();
+
+    // 契约断言:
+    // 1. 识别到未知单但有成交事实且当前有仓位，必须挂出止损保护单
+    let placed = broker.placed_orders.lock().unwrap().clone();
+    assert!(
+        placed.iter().any(|o| o.reduce_only),
+        "SL protection must be armed for unknown status with fill evidence"
+    );
+    // 2. 在途意图必须保留
+    assert!(
+        db::get_inflight_entry(&engine.conn, sym).unwrap().is_some(),
+        "Intent must be retained for unknown status"
+    );
 }

@@ -164,6 +164,14 @@ pub struct OrderFillSummary {
     pub fill_count: usize,
 }
 
+/// 订单查询预期约束 (带入真实 HTTP 链路验证)
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+pub struct OrderQueryExpectation {
+    pub direction: Option<i32>,
+    pub target_qty: Option<f64>,
+    pub since_ms: Option<i64>,
+}
+
 /// 订单查询结果代数类型 (契约: 严禁裸 String，严格区分订单挂单状态与真实成交事实)
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum OrderStatusQuery {
@@ -186,16 +194,21 @@ pub enum OrderStatusQuery {
         remaining_sz: f64,
         fills: Option<OrderFillSummary>,
     },
-    /// 无法确定状态（如解析异常、响应结构未知、缺失真实 fills 等）
-    Unknown(String),
+    /// 无法确定终态状态（如解析异常、响应结构未知、缺失真实 fills 等，但可携带已知已绑定的成交事实）
+    Unknown {
+        reason: String,
+        fills: Option<OrderFillSummary>,
+    },
 }
 
 impl OrderStatusQuery {
     pub fn fills(&self) -> Option<&OrderFillSummary> {
         match self {
             Self::Filled { fills, .. } => Some(fills),
-            Self::Cancelled { fills, .. } | Self::Open { fills, .. } => fills.as_ref(),
-            _ => None,
+            Self::Cancelled { fills, .. }
+            | Self::Open { fills, .. }
+            | Self::Unknown { fills, .. } => fills.as_ref(),
+            Self::NotFound => None,
         }
     }
 }

@@ -24,11 +24,12 @@ pub trait Broker: Send + Sync {
         -> Result<CancelOutcome>;
     async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;
     async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;
-    /// 按 cloid 核实订单终态与成交事实
+    /// 按 cloid 核实订单终态与成交事实 (带入预期方向与数量校验)
     async fn query_order_by_cloid(
         &self,
         _symbol: &Symbol,
         _cloid: ClientOrderId,
+        _expected: Option<crate::models::OrderQueryExpectation>,
     ) -> Result<crate::models::OrderStatusQuery> {
         Ok(crate::models::OrderStatusQuery::NotFound)
     }
@@ -85,8 +86,9 @@ impl Broker for crate::client::HlClient {
         &self,
         symbol: &Symbol,
         cloid: ClientOrderId,
+        expected: Option<crate::models::OrderQueryExpectation>,
     ) -> Result<crate::models::OrderStatusQuery> {
-        self.query_order_by_cloid(symbol, cloid).await
+        self.query_order_by_cloid(symbol, cloid, expected).await
     }
     fn positions_degraded(&self) -> bool {
         self.positions_degraded()
@@ -184,6 +186,7 @@ impl Broker for NullBroker {
         &self,
         _symbol: &Symbol,
         _cloid: ClientOrderId,
+        _expected: Option<crate::models::OrderQueryExpectation>,
     ) -> Result<crate::models::OrderStatusQuery> {
         Ok(crate::models::OrderStatusQuery::NotFound)
     }

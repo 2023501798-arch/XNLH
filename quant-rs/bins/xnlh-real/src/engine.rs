@@ -2704,7 +2704,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // 保持内存锁槽占满，防止并发/下一轮抢跑
             self.in_flight_entries.insert(sym.clone());
 
-            let query_res = self.broker.query_order_by_cloid(&symbol, cloid).await;
+            let intent_since_ms = DateTime::parse_from_rfc3339(&intent.created_at)
+                .map(|dt| (dt.timestamp_millis() - 60_000).max(0))
+                .ok();
+            let expectation = hl_client::OrderQueryExpectation {
+                direction: Some(intent.direction),
+                target_qty: Some(intent.target_qty),
+                since_ms: intent_since_ms,
+            };
+            let query_res = self
+                .broker
+                .query_order_by_cloid(&symbol, cloid, Some(expectation))
+                .await;
             let status = match query_res {
                 Ok(s) => s,
                 Err(e) => {
@@ -2755,51 +2766,42 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         .find(|p| p.symbol == symbol && p.size.abs() > 0.0);
                     match current_pos {
                         None => {
-                            let created_dt = DateTime::parse_from_rfc3339(&intent.created_at)
-                                .map(|dt| dt.with_timezone(&Utc))
-                                .unwrap_or(now);
-                            let age_secs = (now - created_dt).num_seconds();
-
-                            if age_secs < 60 {
-                                // 刚成交不久但 clearinghouseState 暂未同步仓位 (API 缓存延迟)
-                                // B4 铁律: 证据不足绝不能声称已闭合，保留意图与内存锁等待下一轮快照 ("恢复中查询从空变有仓")
+                            // C2: 请求年龄不能证明平仓！必须具有权威退出事实依据 (如 trades 表中已平仓结案记录)
+                            if db::has_closed_trade_for_id(&self.conn, &intent.trade_id) {
                                 ts_println!(
-                                    "[EntryReconcile] Order filled for {} cloid {} but position not visible on exchange yet (age {}s < 60s). Retaining inflight entry to observe subsequent cycle.",
+                                    "[EntryReconcile] Position confirmed closed in trades table for {} trade_id {}. Closing inflight lifecycle atomically.",
                                     sym,
-                                    intent.cloid_hex,
-                                    age_secs
+                                    intent.trade_id
                                 );
-                                self.in_flight_entries.insert(sym.clone());
-                                continue;
-                            }
-
-                            // 超过 60 秒且确无持仓，确认已平仓: 原子落盘去重、审计事件与清理意图
-                            ts_println!(
-                                "[EntryReconcile] Position confirmed closed on exchange for {} cloid {}. Closing inflight lifecycle atomically.",
-                                sym,
-                                intent.cloid_hex
-                            );
-                            let commit = db::ClosedFillCommit {
-                                symbol: &sym,
-                                trade_id: &intent.trade_id,
-                                cloid_hex: &intent.cloid_hex,
-                                oid,
-                                fill_sz: actual_fill_sz,
-                                fill_px: entry_fill_px,
-                                today_period: &intent.today_period,
-                                last_sig_key: &format!("last_sig_{sym}"),
-                                closed_time: &now.to_rfc3339(),
-                            };
-                            let res = db::commit_inflight_closed_fill_tx(&self.conn, &commit);
-                            if let Err(e) = res {
-                                ts_eprintln!(
-                                    "[EntryReconcile] Failed to commit closed fill transaction for {}: {}. Retaining memory lock.",
-                                    sym,
-                                    e
-                                );
-                                self.in_flight_entries.insert(sym.clone());
+                                let commit = db::ClosedFillCommit {
+                                    symbol: &sym,
+                                    trade_id: &intent.trade_id,
+                                    cloid_hex: &intent.cloid_hex,
+                                    oid,
+                                    fill_sz: actual_fill_sz,
+                                    fill_px: entry_fill_px,
+                                    today_period: &intent.today_period,
+                                    last_sig_key: &format!("last_sig_{sym}"),
+                                    closed_time: &now.to_rfc3339(),
+                                };
+                                let res = db::commit_inflight_closed_fill_tx(&self.conn, &commit);
+                                if let Err(e) = res {
+                                    ts_eprintln!(
+                                        "[EntryReconcile] Failed to commit closed fill transaction for {}: {}. Retaining memory lock.",
+                                        sym,
+                                        e
+                                    );
+                                    self.in_flight_entries.insert(sym.clone());
+                                } else {
+                                    self.in_flight_entries.remove(&sym);
+                                }
                             } else {
-                                self.in_flight_entries.remove(&sym);
+                                ts_println!(
+                                    "[EntryReconcile] Order filled for {} cloid {} but position not visible on exchange and no exit proof found. Retaining inflight entry.",
+                                    sym,
+                                    intent.cloid_hex
+                                );
+                                self.in_flight_entries.insert(sym.clone());
                             }
                         }
                         Some(pos) => {
@@ -2945,48 +2947,43 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .find(|p| p.symbol == symbol && p.size.abs() > 0.0);
                         match current_pos {
                             None => {
-                                let created_dt = DateTime::parse_from_rfc3339(&intent.created_at)
-                                    .map(|dt| dt.with_timezone(&Utc))
-                                    .unwrap_or(now);
-                                let age_secs = (now - created_dt).num_seconds();
-
-                                if age_secs < 60 {
+                                // C2: 请求年龄不能证明平仓！必须具有权威退出事实依据 (如 trades 表中已平仓结案记录)
+                                if db::has_closed_trade_for_id(&self.conn, &intent.trade_id) {
                                     ts_println!(
-                                        "[EntryReconcile] Partial fill for {} cloid {} but position not visible on exchange yet (age {}s < 60s). Retaining inflight entry.",
+                                        "[EntryReconcile] Partial fill position confirmed closed in trades table for {} trade_id {}. Closing inflight lifecycle.",
                                         sym,
-                                        intent.cloid_hex,
-                                        age_secs
+                                        intent.trade_id
                                     );
-                                    self.in_flight_entries.insert(sym.clone());
-                                    continue;
-                                }
-
-                                ts_println!(
-                                    "[EntryReconcile] Partial fill position confirmed closed on exchange for {} cloid {}. Closing inflight lifecycle.",
-                                    sym,
-                                    intent.cloid_hex
-                                );
-                                let commit = db::ClosedFillCommit {
-                                    symbol: &sym,
-                                    trade_id: &intent.trade_id,
-                                    cloid_hex: &intent.cloid_hex,
-                                    oid,
-                                    fill_sz: actual_fill_sz,
-                                    fill_px: entry_fill_px,
-                                    today_period: &intent.today_period,
-                                    last_sig_key: &format!("last_sig_{sym}"),
-                                    closed_time: &now.to_rfc3339(),
-                                };
-                                let res = db::commit_inflight_closed_fill_tx(&self.conn, &commit);
-                                if let Err(e) = res {
-                                    ts_eprintln!(
-                                        "[EntryReconcile] Failed to commit closed fill transaction for partial pos {}: {}. Retaining memory lock.",
-                                        sym,
-                                        e
-                                    );
-                                    self.in_flight_entries.insert(sym.clone());
+                                    let commit = db::ClosedFillCommit {
+                                        symbol: &sym,
+                                        trade_id: &intent.trade_id,
+                                        cloid_hex: &intent.cloid_hex,
+                                        oid,
+                                        fill_sz: actual_fill_sz,
+                                        fill_px: entry_fill_px,
+                                        today_period: &intent.today_period,
+                                        last_sig_key: &format!("last_sig_{sym}"),
+                                        closed_time: &now.to_rfc3339(),
+                                    };
+                                    let res =
+                                        db::commit_inflight_closed_fill_tx(&self.conn, &commit);
+                                    if let Err(e) = res {
+                                        ts_eprintln!(
+                                            "[EntryReconcile] Failed to commit closed fill transaction for partial pos {}: {}. Retaining memory lock.",
+                                            sym,
+                                            e
+                                        );
+                                        self.in_flight_entries.insert(sym.clone());
+                                    } else {
+                                        self.in_flight_entries.remove(&sym);
+                                    }
                                 } else {
-                                    self.in_flight_entries.remove(&sym);
+                                    ts_println!(
+                                        "[EntryReconcile] Partial fill for {} cloid {} but position not visible on exchange and no exit proof found. Retaining inflight entry.",
+                                        sym,
+                                        intent.cloid_hex
+                                    );
+                                    self.in_flight_entries.insert(sym.clone());
                                 }
                             }
                             Some(pos) => {
@@ -3187,21 +3184,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                                 e
                                             );
                                             self.in_flight_entries.insert(sym.clone());
-                                        } else {
-                                            self.update_single_cached_position(pos);
-
-                                            let sl_px =
-                                                sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
-                                            let _ = self
-                                                .arm_exchange_sl(
-                                                    &sym,
-                                                    sl_dir,
-                                                    sl_px,
-                                                    remaining_exposure,
-                                                    now,
-                                                )
-                                                .await;
                                         }
+
+                                        self.update_single_cached_position(pos);
+
+                                        let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                                        let _ = self
+                                            .arm_exchange_sl(
+                                                &sym,
+                                                sl_dir,
+                                                sl_px,
+                                                remaining_exposure,
+                                                now,
+                                            )
+                                            .await;
                                     }
                                 } else {
                                     ts_eprintln!(
@@ -3234,14 +3230,92 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     self.in_flight_entries.insert(sym.clone());
                 }
 
-                OrderStatusQuery::Unknown(ref msg) => {
+                OrderStatusQuery::Unknown {
+                    ref reason,
+                    ref fills,
+                } => {
                     ts_eprintln!(
                         "[EntryReconcile] Order status unknown for {} cloid {}: {}. Retaining inflight entry.",
                         sym,
                         intent.cloid_hex,
-                        msg
+                        reason
                     );
                     self.in_flight_entries.insert(sym.clone());
+
+                    if let Some(ref f) = fills {
+                        if !degraded {
+                            let current_pos = positions
+                                .iter()
+                                .find(|p| p.symbol == symbol && p.size.abs() > 0.0);
+                            if let Some(pos) = current_pos {
+                                let sl_dir = intent.direction;
+                                let pos_dir = if pos.size > 0.0 { 1 } else { -1 };
+                                if pos_dir == sl_dir {
+                                    let actual_fill_sz = f.total_sz;
+                                    let entry_fill_px = f.avg_px;
+                                    let sl_pct =
+                                        effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
+                                    let entry_time_str = f
+                                        .first_fill_time_ms
+                                        .filter(|&ms| ms > 0)
+                                        .and_then(DateTime::from_timestamp_millis)
+                                        .map(|dt| dt.to_rfc3339())
+                                        .unwrap_or_else(|| intent.created_at.clone());
+
+                                    let existing_trade_id =
+                                        db::get_shadow_str(&self.conn, &db::k_entry_trade_id(&sym));
+                                    let attribution_conflict = match existing_trade_id {
+                                        Some(ref tid) if tid != &intent.trade_id => true,
+                                        None => {
+                                            db::get_shadow_float(&self.conn, &db::k_entry_px(&sym))
+                                                .is_some()
+                                                || (pos.size.abs() > actual_fill_sz + 1e-5)
+                                        }
+                                        Some(_) => pos.size.abs() > actual_fill_sz + 1e-5,
+                                    };
+
+                                    if !attribution_conflict {
+                                        let remaining_exposure = pos.size.abs();
+                                        let last_sig_key = format!("last_sig_{sym}");
+                                        let commit = db::EntryFillCommit {
+                                            symbol: &sym,
+                                            trade_id: &intent.trade_id,
+                                            direction: sl_dir,
+                                            fill_sz: actual_fill_sz,
+                                            fill_px: entry_fill_px,
+                                            sl_pct,
+                                            entry_time: &entry_time_str,
+                                            today_period: &intent.today_period,
+                                            last_sig_key: &last_sig_key,
+                                            delete_inflight: false,
+                                        };
+                                        let commit_res =
+                                            db::commit_entry_fill_tx(&self.conn, &commit);
+                                        if let Err(ref e) = commit_res {
+                                            ts_eprintln!(
+                                                "[EntryReconcile] Failed to commit partial fill metadata for unknown order {}: {}.",
+                                                sym,
+                                                e
+                                            );
+                                        }
+
+                                        self.update_single_cached_position(pos);
+
+                                        let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                                        let _ = self
+                                            .arm_exchange_sl(
+                                                &sym,
+                                                sl_dir,
+                                                sl_px,
+                                                remaining_exposure,
+                                                now,
+                                            )
+                                            .await;
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
         }
