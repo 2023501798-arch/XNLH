@@ -4,7 +4,7 @@
 - **基线**: `origin/main @ 4f03675`
 - **分支**: `agy/T-FIX-20261018-OPEN01`
 - **预审意见来源**: `codex @ 3c03e17:archive/docs/OPEN01_PREREVIEW_CODEX_20261018.md`
-- **验证结论**: 定向审计测试 17/17 PASS，`xnlh-real` 182/182 PASS，`hl-client` 20/20 PASS，`quant-core` 6/6 PASS，`cargo fmt --check` 与 `cargo clippy -D warnings` 全绿通过。暂不跑全量门禁，提交独立分支交 `codex` 集中复核。
+- **验证结论**: 定向审计测试 17/17 PASS，`xnlh-real` 192/192 PASS，`hl-client` 38/38 PASS，`quant-core` 6/6 PASS，`cargo fmt --check` 与 `cargo clippy -D warnings` 全绿通过。全量发布门禁 `code_check.py --full` 13/13 PASS（耗时 357.84s，`proc_returncode: 0`）。提交独立分支交 `codex` 集中终验。
 
 ---
 
@@ -306,4 +306,66 @@
   * 语义冲突：C-03 契约原意约束发单与在途订单必须具备确定性强类型 `ClientOrderId`，杜绝 `Option`；而 `HlFill` 是对外部交易所只读成交回报的物理映射（手工单/非 API 成交返回中 `cloid` 为 null 故为 Option）；
   * 豁免要求：契约审计器规定此类合法协议映射行需在行内标注豁免标识（如 `// @contract-exempt:C-03 ...`）；
   * 执行纪律：本轮严格遵守“固定 6146998 业务源码不变、失败原样报告不修改断言迁就”要求，未擅自修改 `models.rs` 添加豁免注释，真实如实记录 `proc_returncode: 1` 退出码收据与失败日志，交由 codex 终验定夺。
+
+### 5. 豁免登记后全量门禁重新验证（13/13 PASS，proc_returncode: 0）
+
+在获得用户明确指示“这处注释修正属于当前修复范围，不需要再单独申请本地修改授权”后，执行最小范围修正：
+1. 仅在 `quant-rs/crates/hl-client/src/models.rs:87` 为 `HlFill.cloid` 添加行内 `@contract-exempt:C-03` 注释（明确交易所成交回报 `userFills` 物理映射，网页端/手工成交无 cloid 故为 Option）；
+2. 在 `archive/docs/RUST_ENGINE_CONTRACT.md` 第六节登记豁免（C-03 豁免由 3 处增至 4 处，全量豁免增至 8 处，明确不放宽发单或恢复身份校验）；
+3. 运行 `rust_contract_audit.py` 确认实盘域达到 `ERROR 0 / WARN 16`；
+4. 提交修正代码 `8ffb30a41e102fc4f7661a745b4b55b639b0a146`；
+5. 在相同隔离环境与受控测试数据下对新候选 `8ffb30a` 重新运行一次 `code_check.py --full`，保留此前 12/13 失败记录（`code_check_receipt_open01_final.json`，`code_check_full_open01.log`）不覆盖，将本次完整输出与退出码直接捕获并持久化为独立文件。
+
+#### 门禁 13 项执行明细（13/13 PASS）
+
+```text
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] BLIND            (41.50s) — Total Return:        +14.55% | U-1 guard ON
+  [PASS] DATA             ( 3.20s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 3.1 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 0.99s) — 143 files
+  [PASS] F821             ( 0.17s) — all clean
+  [PASS] PARAM_AUDIT      ( 2.31s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            (260.35s) — 403 passed, 6 skipped in 259.30s (0:04:19)
+  [PASS] PARITY_CONTRACT  ( 2.73s) — 2 passed, 20 deselected in 2.20s
+  [PASS] INTEGRATION      (17.71s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] RUST_PARITY      ( 3.68s) — RESULT: 0 discrepancies
+  [PASS] RUST_CONTRACT    ( 1.02s) — 汇总: 实盘域 ERROR 0 / WARN 16   ｜   回测域记录 92 处（豁免）
+  [PASS] OPS_PARITY       (18.41s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] GO               ( 5.39s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] DOCS_AUDIT       ( 0.27s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 357.71s]
+===========================================================================
+```
+
+#### 独立 JSON 进程退出收据 (`scratch/code_check_receipt_open01_pass.json`)
+
+```json
+{
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "interpreter": "/home/man_shan_ji/xnlh-venv/bin/python",
+  "interpreter_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "cwd": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01",
+  "env_xnlh_data_dir": "/mnt/d/XNLH/scratch/fresh_data",
+  "git_commit": "8ffb30a41e102fc4f7661a745b4b55b639b0a146",
+  "ops_bin_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/quant-rs/target/release/xnlh-ops",
+  "ops_bin_size_bytes": 8211032,
+  "ops_bin_sha256": "03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d",
+  "backtest_cli_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/quant-rs/target/release/backtest-cli",
+  "backtest_cli_size_bytes": 2794896,
+  "backtest_cli_sha256": "1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f",
+  "proc_returncode": 0,
+  "elapsed_seconds_monotonic": 357.84,
+  "time_start_utc": "2026-10-18T15:22:07.762128+00:00",
+  "time_end_utc": "2026-10-18T15:27:40.309740+00:00",
+  "log_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/scratch/code_check_full_open01_pass.log"
+}
+```
+
 
