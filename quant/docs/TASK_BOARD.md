@@ -1,8 +1,8 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-18（agy：完成 T-DEP-20261018-BATCH 生产发布执行与前后基线验证；用户明确回复“是”授权部署；real 与 ops 二进制原子替换成功，新 MainPID 2565941，三阶段只读 backup 对比基线零漂移，临时目录已清理，备份已留存；分支 agy/T-DEP-20261018-BATCH，交 codex 集中验收）
-> **历史刷新**: 2026-10-17（agy：完成 T-FIX-20261017-RS-POSITION-INPUT 阶段一离线核查与最小修复方案设计；证实 szi 解析失败吞错与多 DEX 状态机漏检漏洞，私有探针 10 种边界验证通过，设计最小修复方案；分支 agy/T-FIX-20261017-RS-POSITION-INPUT，提交交 codex 预审）
+> **最后刷新**: 2026-10-18（agy：完成 T-FIX-20261018-STOP03 撤单结果不确定时的追踪、重试与重启恢复最小修复；完成旧实现换防覆盖与平仓删键丢失反向复现；引入 k_pending_sl_cancel 持久化追踪队列、15s 退避节流、防误撤当前新保护守卫与可信查询终态清理；10 大场景定向单测 100% 通过（10/10 PASS），xnlh-real 133/133 PASS，clippy/fmt 0 告警；分支 agy/T-FIX-20261018-STOP03，交 codex 集中预审）
+> **历史刷新**: 2026-10-18（agy：完成 T-DEP-20261018-BATCH 生产发布执行与前后基线验证；用户明确回复“是”授权部署；real 与 ops 二进制原子替换成功，新 MainPID 2565941，三阶段只读 backup 对比基线零漂移，临时目录已清理，备份已留存；分支 agy/T-DEP-20261018-BATCH，交 codex 集中验收）
 
 ---
 
@@ -101,6 +101,7 @@
 - [x] `T-FIX-20261017-STOP02-RS` **修复 Rust 运维对账入口有仓缺止损仍全部匹配的观测缺陷**：`merged_main_7d5c76f`（用户已明确批准“合入”，已快进合入 main@7d5c76f；2026-10-17）。落实工单 B 反向核查、隔离 CLI 失败保护契约与全量门禁收据（13/13 PASS，proc_returncode: 0，耗时 338.57s vs 日志 338.47s）。
 - [x] `T-FIX-20261017-RS-POSITION-INPUT` **源端继承风险：hl-client 持仓解析失败吞错与降级缺失**：`merged_main_0473e81`（用户已明确批准“确认核心变更，合入”，已快进合入 main@0473e81；2026-10-17）。落实输入解析校验、跨轮 DEX 状态机与全量门禁收据（13/13 PASS，proc_returncode: 0，外部耗时 243.90s vs 日志 243.79s）。详见 [RS_POSITION_INPUT_AUDIT_20261017.md](../../archive/docs/RS_POSITION_INPUT_AUDIT_20261017.md)。
 - [x] `T-DEP-20261018-BATCH` **已合入修复（Go对账、Rust运维对账、hl-client输入校验）统一发布生产部署与前后基线验证**：`deployed_production_verified`（agy；基于 origin/main@17dd3c4；分支 `agy/T-DEP-20261018-BATCH`；2026-10-18 04:30 UTC）。用户明确回复“是”授权部署（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（real `123815cb...`，PID 2548010；ops `4b13d19b...`）零漂移；2) 远端解压硬核验两级哈希、独立创建备份目录保存旧版与 manifest、准备同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 先替换 ops 后替换 real，每步硬断言新 SHA（ops `ff912e77...`，real `fdac59eb...`）；5) 启动服务，确认 active，新 MainPID 2565941，`/proc/2565941/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON）零漂移；7) 专属临时目录彻底清理，备份与本地三份副本完好留存。详见 [DEC-20261018-01](DECISIONS.md#dec-20261018-01-生产发布-17dd3c4-核心引擎-xnlh-real-与运维工具-xnlh-ops-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_BATCH_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_BATCH_PREFLIGHT.md)。提交独立分支交 codex 集中验收。
+- [ ] `T-FIX-20261018-STOP03` **撤单结果不确定时的追踪、重试与重启恢复**：`completed_pending_review`（agy；基于 origin/main@0529f19；分支 `agy/T-FIX-20261018-STOP03`；2026-10-18）。完成 1) 编写真实入口反向测试精确复现换防覆盖旧单丢失与平仓清键丢单两大缺陷；2) 在 `db.rs` 引入 `k_pending_sl_cancel` 独立键与标准 CRUD/探测函数；3) 在 `engine.rs` 中为 `cancel_other_sl_orders` 与 `cancel_exchange_sl` 接入失败转入持久化队列逻辑；4) 实现 `drain_pending_sl_cancels`，落实 15s 退避节流、活跃持仓防误撤守卫与可信 `open_orders` 终态（`AlreadyGone`）判定，在持仓与空仓周期驱动排空；5) 编写 10 大核心场景定向单测（覆盖恢复成功、终态判定、重启恢复、多次换防多旧单、新单挂设失败旧保护不撤、查询降级不盲清、重新开仓防误撤新单、手工单隔离、dry-run 零写与必要平仓不阻断、持久化失败捕获），实测 10/10 PASS，全量 xnlh-real 133/133 PASS，clippy/fmt 0 告警。详见 [STOP03_CANCEL_LIFECYCLE_20261018.md](../../archive/docs/STOP03_CANCEL_LIFECYCLE_20261018.md)。提交独立分支交 codex 预审，不合 main，不连生产，不部署。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。

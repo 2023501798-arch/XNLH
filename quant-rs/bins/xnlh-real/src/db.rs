@@ -1,4 +1,5 @@
 use anyhow::Result;
+use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection};
 
 /// 所有 Rust 侧 SQLite 连接的 busy_timeout (毫秒)。
@@ -170,6 +171,10 @@ pub fn k_sl_px(sym: &str) -> String {
 pub fn k_sl_cloid(sym: &str) -> String {
     format!("sl_cloid_{sym}")
 }
+/// T-FIX-20261018-STOP03: 待清理撤销的止损单 key (独立存储，防止多轮换防互相覆盖)
+pub fn k_pending_sl_cancel(sym: &str, cloid_hex: &str) -> String {
+    format!("pending_sl_cancel_{}_{}", sym, cloid_hex)
+}
 /// T-OBS-22: 交易所侧 SL 连续失败告警的上次触发时间 (RFC3339 字符串, 300s 标的级限频防风暴)
 pub fn k_sl_alert(sym: &str) -> String {
     format!("sl_alert_{sym}")
@@ -217,6 +222,103 @@ pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
         delete_shadow_key(conn, &k)?;
     }
     Ok(())
+}
+
+/// T-FIX-20261018-STOP03: 记录撤销失败/未决的止损单到 shadow_state 进行持久化追踪
+pub fn record_pending_sl_cancel(
+    conn: &Connection,
+    sym: &str,
+    cloid_hex: &str,
+    now: &DateTime<Utc>,
+    err_msg: Option<&str>,
+) -> Result<()> {
+    let key = k_pending_sl_cancel(sym, cloid_hex);
+    let val = serde_json::json!({
+        "symbol": sym,
+        "cloid_hex": cloid_hex,
+        "created_at": now.to_rfc3339(),
+        "attempts": 1,
+        "last_attempt_at": now.to_rfc3339(),
+        "last_error": err_msg,
+    });
+    set_shadow_str(conn, &key, &val.to_string())
+}
+
+/// T-FIX-20261018-STOP03: 更新待撤销止损单的重试次数与错误信息
+pub fn update_pending_sl_cancel_attempt(
+    conn: &Connection,
+    sym: &str,
+    cloid_hex: &str,
+    now: &DateTime<Utc>,
+    err_msg: &str,
+) -> Result<()> {
+    let key = k_pending_sl_cancel(sym, cloid_hex);
+    let mut attempts = 1;
+    let mut created_at = now.to_rfc3339();
+    if let Some(existing_val) = get_shadow_str(conn, &key) {
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&existing_val) {
+            attempts = v.get("attempts").and_then(|a| a.as_u64()).unwrap_or(0) + 1;
+            if let Some(c) = v.get("created_at").and_then(|c| c.as_str()) {
+                created_at = c.to_string();
+            }
+        }
+    }
+    let val = serde_json::json!({
+        "symbol": sym,
+        "cloid_hex": cloid_hex,
+        "created_at": created_at,
+        "attempts": attempts,
+        "last_attempt_at": now.to_rfc3339(),
+        "last_error": err_msg,
+    });
+    set_shadow_str(conn, &key, &val.to_string())
+}
+
+/// T-FIX-20261018-STOP03: 撤销成功或确认终态后，从 shadow_state 物理删除待清理记录
+pub fn delete_pending_sl_cancel(conn: &Connection, sym: &str, cloid_hex: &str) -> Result<()> {
+    let key = k_pending_sl_cancel(sym, cloid_hex);
+    delete_shadow_key(conn, &key)
+}
+
+/// T-FIX-20261018-STOP03: 列出当前所有未决待清理的止损单 [(symbol, cloid_hex)]
+pub fn list_pending_sl_cancels(conn: &Connection) -> Result<Vec<(String, String)>> {
+    let mut stmt = conn.prepare(
+        "SELECT key, value FROM shadow_state WHERE key LIKE 'pending_sl_cancel_%' ORDER BY key",
+    )?;
+    let rows = stmt.query_map([], |r| {
+        let key: String = r.get(0)?;
+        let val: String = r.get(1)?;
+        Ok((key, val))
+    })?;
+    let mut list = Vec::new();
+    for row in rows {
+        let (key, val) = row?;
+        if let Ok(v) = serde_json::from_str::<serde_json::Value>(&val) {
+            if let (Some(sym), Some(cloid)) = (
+                v.get("symbol").and_then(|s| s.as_str()),
+                v.get("cloid_hex").and_then(|c| c.as_str()),
+            ) {
+                list.push((sym.to_string(), cloid.to_string()));
+                continue;
+            }
+        }
+        if let Some(rest) = key.strip_prefix("pending_sl_cancel_") {
+            if let Some((sym, cloid)) = rest.split_once('_') {
+                list.push((sym.to_string(), cloid.to_string()));
+            }
+        }
+    }
+    Ok(list)
+}
+
+/// T-FIX-20261018-STOP03: 快速检查是否存在待清理的止损单
+pub fn has_pending_sl_cancels(conn: &Connection) -> bool {
+    conn.query_row(
+        "SELECT 1 FROM shadow_state WHERE key LIKE 'pending_sl_cancel_%' LIMIT 1",
+        [],
+        |_| Ok(()),
+    )
+    .is_ok()
 }
 
 /// 写一条事件。调用方一律用 `let _ =` —— 事件写入失败绝不能影响交易。
@@ -697,6 +799,45 @@ mod key_registry_tests {
         assert!(get_shadow_str(&conn, &k_sl_cloid("X")).is_none());
         assert!(get_shadow_float(&conn, &k_sl_px("X")).is_none());
         assert!(get_shadow_str(&conn, &k_sl_alert("X")).is_none());
+    }
+
+    #[test]
+    fn test_pending_sl_cancel_lifecycle() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE shadow_state (key TEXT PRIMARY KEY, value TEXT);")
+            .unwrap();
+
+        assert!(!has_pending_sl_cancels(&conn));
+        let now = Utc::now();
+
+        record_pending_sl_cancel(&conn, "XYZ", "0x1111", &now, Some("network timeout")).unwrap();
+        assert!(has_pending_sl_cancels(&conn));
+
+        let cancels = list_pending_sl_cancels(&conn).unwrap();
+        assert_eq!(cancels.len(), 1);
+        assert_eq!(cancels[0], ("XYZ".to_string(), "0x1111".to_string()));
+
+        // 追加第二个标的待清理
+        record_pending_sl_cancel(&conn, "ABC", "0x2222", &now, Some("rate limit")).unwrap();
+        let cancels2 = list_pending_sl_cancels(&conn).unwrap();
+        assert_eq!(cancels2.len(), 2);
+
+        // 更新重试状态
+        update_pending_sl_cancel_attempt(&conn, "XYZ", "0x1111", &now, "second fail").unwrap();
+        let val_str = get_shadow_str(&conn, &k_pending_sl_cancel("XYZ", "0x1111")).unwrap();
+        let v: serde_json::Value = serde_json::from_str(&val_str).unwrap();
+        assert_eq!(v["attempts"].as_u64(), Some(2));
+        assert_eq!(v["last_error"].as_str(), Some("second fail"));
+
+        // 删除第一条
+        delete_pending_sl_cancel(&conn, "XYZ", "0x1111").unwrap();
+        let cancels3 = list_pending_sl_cancels(&conn).unwrap();
+        assert_eq!(cancels3.len(), 1);
+        assert_eq!(cancels3[0], ("ABC".to_string(), "0x2222".to_string()));
+
+        // 删除第二条
+        delete_pending_sl_cancel(&conn, "ABC", "0x2222").unwrap();
+        assert!(!has_pending_sl_cancels(&conn));
     }
 
     #[test]
