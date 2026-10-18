@@ -1,8 +1,8 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-18（agy：在用户明确授权后，从服务器 /tmp/xnlh-deploy-open01-99cd4a6/ 导出只读 .backup 副本并下载核验；两级摘要 62bfc6f4... 与 3b1b0821... 严格吻合；本地核验 ts=16:08:21 权益 $785.76031、最新持仓批次严格为 __FLAT__ 0 仓、连亏 0、熔断 0、Gate ON、在途与未决订单键为 0；远端专属临时目录已精确物理清理返回 CLEAN；两份发布物及前基线全部就绪，待申请生产部署授权；分支 agy/T-DEP-20261018-OPEN01-preflight）
-> **历史刷新**: 2026-10-18（agy：T-FIX-20261018-OPEN01 已经用户批准快进合入 main@99cd4a6、尚未部署；基于 99cd4a6 建立独立分支 agy/T-DEP-20261018-OPEN01-preflight 并全新构建 release 版 xnlh-real 与 xnlh-ops，留存两级 SHA 与解压回环，验证参数签名 bd92ed9d... 零漂移与隔离 dry-run 冒烟；生产服务只读取证完成，未读取生产数据库、未上传、未部署；形成最小部署清单与回滚方案交 codex 审核，待授权获取前基线副本）
+> **最后刷新**: 2026-10-18（agy：在用户明确回复“执行部署”授权后，完成 OPEN-01 双产物 xnlh-real 与 xnlh-ops 生产发布；两份新产物原子替换上线，新 MainPID 2581079，运行与磁盘 SHA256 吻合 [real 80fb4cf1..., ops 03370ad0...]；参数签名 bd92ed9d... 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；部署前后三份只读 backup 校验通过，账面持仓 __FLAT__ 0 仓、权益 $785.76031、连亏 0、Gate ON、0 未决单零漂移；临时目录已清理返回 CLEAN，远端备份与本地三份副本完好留存；详见 DEC-20261018-03 与 T_DEP_20261018_OPEN01_PREFLIGHT.md；分支 agy/T-DEP-20261018-OPEN01-preflight）
+> **历史刷新**: 2026-10-18（agy：在用户明确授权后，从服务器 /tmp/xnlh-deploy-open01-99cd4a6/ 导出只读 .backup 副本并下载核验；两级摘要 62bfc6f4... 与 3b1b0821... 严格吻合；本地核验 ts=16:08:21 权益 $785.76031、最新持仓批次严格为 __FLAT__ 0 仓、连亏 0、熔断 0、Gate ON、在途与未决订单键为 0；远端专属临时目录已精确物理清理返回 CLEAN；两份发布物及前基线全部就绪）
 
 ---
 
@@ -58,14 +58,14 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **证据时点**：生产文件/服务由 agy 于 2026-10-18 09:13:00 UTC 部署验证完毕，运行日志至 09:10:04 UTC；账本副本截至 09:11:30 UTC。两类证据分别记录。
-- **来源 / SHA**：生产业务来源 426eaa719ac8b23463ab94f60af83b9636d98d84；运行与磁盘 xnlh-real 均 20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60（大小 7,972,888 字节）；xnlh-ops 为 ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14（8,209,048 字节）；本次仅发布 xnlh-real 单一产物。
-- **服务**：xnlh-real active/MainPID2572245/NRestarts0，启动 2026-10-18 09:09:19 UTC；xnlh-dashboard active；collector active。
-- **资金 / 风控**：09:11:30 副本权益/capital 785.76031、peak 805.651642、连亏 0、kill 0、day_start_equity 785.76031、空仓 __FLAT__；20 笔历史成交（最新 2026-09-28 KORU），副本范围无新成交。
-- **运行窗口**：本次所读心跳 2026-10-18 09:10:04 UTC（$785.76 / 0 仓 / 0.0% 敞口），五标的 360 bars 同步，广度门禁 CLOSED (ON)，未见 panic/ERROR。
+- **证据时点**：生产文件/服务由 agy 于 2026-10-18 16:38:00 UTC 部署验证完毕，运行日志至 16:38:46 UTC；账本副本截至 16:35:30 UTC。两类证据分别记录。
+- **来源 / SHA**：生产业务来源 99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c；运行与磁盘 xnlh-real 均 80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471（大小 8,140,760 字节）；xnlh-ops 为 03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d（8,211,032 字节）；本次发布 xnlh-real 与 xnlh-ops 双产物。
+- **服务**：xnlh-real active/MainPID2581079/NRestarts0，启动 2026-10-18 16:35:21 UTC；xnlh-dashboard active；collector active。
+- **资金 / 风控**：16:35:30 副本权益/capital 785.76031、peak 805.651642、连亏 0、kill 0、day_start_equity 785.76031、空仓 __FLAT__；20 笔历史成交（最新 2026-09-28 KORU），副本范围无新成交。
+- **运行窗口**：本次所读心跳 2026-10-18 16:38:46 UTC（$785.76 / 0 仓 / 0.0% 敞口），五标的 360 bars 同步，广度门禁 CLOSED (ON)，未见 panic/ERROR。
 - **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL 各 20%；广度门禁 ON/CLOSED（day 2026-10-18、asof 06:00:00 UTC、b_now 11.43%、drop -11.4pp），拦截新入场。交易所实时挂单/持仓未核查（记为未知）。
-- **回滚资产**：/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/xnlh-real.bak-fdac59eb（SHA: fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2，大小 7,882,968 字节，manifest 校验通过）。回滚须用户另行明确授权，同目录 stage 原子恢复，不触碰数据库。
-- **历史锚点**：原 10-18 批次部署 fdac59eb/PID2565941 记录保留在 DEC-20261018-01 与 Git 历史；本节采用上述 10-18 STOP-03 新时点与新 MainPID 2572245。
+- **回滚资产**：/opt/xnlh/backup/deploy-open01-20261018-99cd4a6/xnlh-real.bak-20b9bf18（SHA: 20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60，大小 7,972,888 字节）与 xnlh-ops.bak-ff912e77（SHA: ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14，大小 8,209,048 字节，manifest 校验通过）。回滚须用户另行明确授权，同目录 stage 原子恢复，不触碰数据库。
+- **历史锚点**：原 10-18 批次部署 20b9bf18/PID2572245 记录保留在 DEC-20261018-02 与 Git 历史；本节采用上述 10-18 OPEN-01 新时点与新 MainPID 2581079。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
@@ -106,7 +106,7 @@
 - [x] `T-FIX-20261018-STOP03` **撤单结果不确定时的追踪、重试与重启恢复**：`merged_main_426eaa7_deployed_verified`（代码已快进合入 main@426eaa7；于 2026-10-18 09:13:00 UTC 部署上线验证完毕，新 MainPID 2572245，运行/磁盘双 SHA `20b9bf18...` 吻合）。落实 C1 剥离恢复函数节拍、C2 转存原子事务化与失败保护、C3 严格保护约束公共收口与降级隔离，全量发布门禁 13/13 PASS（耗时 378.54s，proc_returncode: 0，TESTS 404 passed / 5 skipped 0 fail）。详见 [STOP03_CANCEL_LIFECYCLE_20261018.md](../../archive/docs/STOP03_CANCEL_LIFECYCLE_20261018.md)、[STOP03_FINAL_ACCEPTANCE_CODEX_20261018.md](../../archive/docs/STOP03_FINAL_ACCEPTANCE_CODEX_20261018.md) 与 [DEC-20261018-02](DECISIONS.md#dec-20261018-02-生产发布-426eaa7-核心引擎-xnlh-real-stop-03-撤单结果不确定追踪重试与重启恢复-部署与前后基线验证登记-执行人-agy)。
 - [x] `T-DEP-20261018-STOP03` **STOP-03 生产发布执行与前后基线验证**：`deployed_production_verified`（agy；基于 origin/main@426eaa7；分支 `agy/T-DEP-20261018-STOP03-preflight`；2026-10-18 09:13 UTC）。用户明确回复“执行部署”授权（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（`fdac59eb...`，PID 2565941）零漂移；2) 远端解压硬核验两级哈希、独立创建备份目录保存旧版与 manifest、准备同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 原子替换 real，硬断言新 SHA（`20b9bf18...`）；5) 启动服务，确认 active，新 MainPID 2572245，`/proc/2572245/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）零漂移；7) 专属临时目录彻底清理，备份与本地三份副本完好留存。详见 [DEC-20261018-02](DECISIONS.md#dec-20261018-02-生产发布-426eaa7-核心引擎-xnlh-real-stop-03-撤单结果不确定追踪重试与重启恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_STOP03_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_STOP03_PREFLIGHT.md)。
 - [x] **T-FIX-20261018-OPEN01**（agy；2026-10-18）：`merged_main_99cd4a6_pending_deploy`。用户已明确回复“合入”批准，开仓生命周期与未决订单恢复修复已快进合入 main@99cd4a6（全量门禁 13/13 PASS，proc_returncode: 0，耗时 357.84s）；保留 12/13 与 13/13 完整收据；尚未部署生产。详见 [T_FIX_20261018_OPEN01_REVIEW_REPORT.md](../../archive/docs/T_FIX_20261018_OPEN01_REVIEW_REPORT.md)。
-- [ ] **T-DEP-20261018-OPEN01**（agy；2026-10-18）：`baseline_verified_pending_deploy_authorization`。基于 99cd4a6 全新构建 release 版 `xnlh-real`（8,140,760 字节，SHA `80fb4cf1...`）与 `xnlh-ops`（8,211,032 字节，SHA `03370ad0...`）；两级哈希留存，解压回环校验通过；参数签名 `bd92ed9d...` 零漂移，隔离 dry-run 冒烟通过；生产只读取证完成（PID 2572245，运行 SHA `20b9bf18...`）；经用户明确授权获取并下载即时只读 `.backup` 副本（16,605,184 字节，SHA `62bfc6f4...`），本地以 `mode=ro&immutable=1` 实测：最新权益 $785.76031、最新持仓批次（id 81738）严格为 `__FLAT__` 0 仓、连亏 0、熔断 0、Gate ON、未决挂单与影子键 0 项；远端临时目录已物理清理确认 CLEAN；未经部署授权不上传、不停服、不重启。详见 [T_DEP_20261018_OPEN01_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_OPEN01_PREFLIGHT.md)。分支 `agy/T-DEP-20261018-OPEN01-preflight`。
+- [x] **T-DEP-20261018-OPEN01**（agy；2026-10-18）：`deployed_production_verified`。用户明确回复“执行部署”授权（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（real `20b9bf18...`，PID 2572245；ops `ff912e77...`）零漂移；2) 远端独立创建备份目录保存旧版与 manifest，同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 依次原子替换 ops 与 real，硬断言新 SHA（ops `03370ad0...`，real `80fb4cf1...`）；5) 启动服务，确认 active，新 MainPID 2581079，`/proc/2581079/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）零漂移；7) 专属临时目录彻底清理返回 CLEAN，远端备份与本地三份副本完好留存。详见 [DEC-20261018-03](DECISIONS.md#dec-20261018-03-生产发布-99cd4a6-核心引擎-xnlh-real-与运维工具-xnlh-ops-open-01-开仓生命周期与未决订单恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_OPEN01_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_OPEN01_PREFLIGHT.md)。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。

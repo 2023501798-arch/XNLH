@@ -1,11 +1,11 @@
-# T-DEP-20261018-OPEN01 生产发布预检方案（仅准备、不执行部署）
+# T-DEP-20261018-OPEN01 生产发布方案与实施收据
 
 > **任务编号**: `T-DEP-20261018-OPEN01-preflight`
 > **执行角色**: `agy`
 > **编制时刻**: 2026-10-18 15:45 UTC
 > **代码基线**: `origin/main @ 99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c`
 > **发布产物范围**: 发布 `xnlh-real`（核心交易引擎）与 `xnlh-ops`（运维与对账工具）双二进制；本批修改了共享底层 crate `hl-client`，两份产物均全新构建；不修改 Go 面板、Python 或生产环境配置；不修改策略与风控参数。
-> **当前状态**: `baseline_verified_pending_deploy_authorization`（发布物构建、隔离冒烟实测、生产只读取证及最新只读数据库基线核验全部通过，已固化两份发布物、真实前基线与回滚方案；未经用户明确授权，不上传文件、不执行部署、不重启服务）。
+> **当前状态**: `deployed_production_verified`（用户明确回复“执行部署”授权；两份新产物原子替换上线，新 MainPID 2581079，运行与磁盘 SHA 严格吻合；参数签名 bd92ed9d... 零漂移，连续产生新鲜心跳；部署前后三份只读 backup 校验通过，账面持仓 __FLAT__ 0 仓、权益 $785.76031、连亏 0、Gate ON、0 未决单零漂移；临时目录已精确物理清理返回 CLEAN，远端备份与本地三份副本完好留存）。
 
 ---
 
@@ -254,3 +254,66 @@ codex核对来源99cd4a6的quant-rs业务差分为空；主仓固化两原件及
 下一阶段授权仅限：agy在 `/tmp/xnlh-deploy-open01-99cd4a6/` 从trading_log.db创建SQLite backup，gzip、记录两级摘要与大小，通过scp -O -C下载至本地baseline，校验并只读核查资金/持仓/Gate/未决键，成功后清理该精确远端临时目录；不读凭据、不上传程序、不备份/暂存二进制、不停启服务、不试单、不改Gate。仅用户明确批准后执行。
 
 后续部署审批须另列双二进制替换、停启、stopped/deployed副本和清理范围。若在尚未替换任何二进制时中止且旧摘要不变，恢复旧服务是否授权须在部署审批时明确；一旦替换后失败，保留日志和新旧版本状态，未经明确批准不自行回滚。ops与real可能处于不同替换阶段，回滚须逐文件核实现场。旧版不识别entry_inflight新语义，有持仓/未决时不能直接空仓回滚。
+
+---
+
+## 九、生产部署执行与前后基线验证收据 (2026-10-18 16:33 ~ 16:38 UTC)
+
+### 9.1 用户明确授权与执行范围
+- 用户在会话中明确回复“执行部署”，授权本次部署 real 与 ops 双二进制；
+- 授权范围包含：上传、备份、暂存 stage、停服、核查停服 stopped 副本、原子替换 ops 与 real、启动验收、核查 deployed 部署后副本及现场清理；
+- 未授权二进制回滚，未修改 Gate 状态、未手动试单、未修改任何策略配置与生产环境变量。
+
+### 9.2 停服前断言与文件暂存
+- **停服前旧 SHA 硬断言**:
+  - 当前运行 MainPID `2572245`；
+  - `/proc/2572245/exe` 与磁盘 real SHA 均为 `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60`；
+  - ops 磁盘 SHA 为 `ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14`，严格零漂移；
+- **上传与校验**:
+  - `xnlh-real.gz`（3,859,877 字节，SHA `d6d2ca00...`）与 `xnlh-ops.gz`（3,928,454 字节，SHA `21a9062f...`）上传至 `/tmp/xnlh-deploy-open01-99cd4a6/`；
+  - 远端解压后原件 SHA256 吻合（real `80fb4cf1...`，ops `03370ad0...`）；
+- **远端备份保留**:
+  - 独立备份目录 `/opt/xnlh/backup/deploy-open01-20261018-99cd4a6/`；
+  - 保存 `xnlh-real.bak-20b9bf18`（7,972,888 字节，SHA `20b9bf18...`）与 `xnlh-ops.bak-ff912e77`（8,209,048 字节，SHA `ff912e77...`）；
+  - `manifest.sha256` 校验全部通过留存；
+- **同目录 Stage 准备**:
+  - `/opt/xnlh/bin/xnlh-ops.stage-99cd4a6`（8,211,032 字节，755 root:root，SHA `03370ad0...`）；
+  - `/opt/xnlh/bin/xnlh-real.stage-99cd4a6`（8,140,760 字节，755 root:root，SHA `80fb4cf1...`）。
+
+### 9.3 停服与停服瞬间（stopped）第二份只读副本核验
+- **停服命令**: `sudo -n systemctl stop xnlh-real`；
+- **状态验证**: `inactive`，`MainPID=0`，无残留 `xnlh-real` 进程；
+- **第二份副本导出**:
+  - 远端通过 SQLite `.backup` 导出 `/tmp/xnlh-deploy-open01-99cd4a6/trading_log_stopped.db`；
+  - 原件大小 16,605,184 字节，SHA256 `0d2d7cb5f404fbbbf42cd26c47322300d0d5a2a8d1701f52b01e190f7f592050`；
+  - gzip 压缩包大小 3,243,156 字节，SHA256 `94fa018b5d3fb464733e5d25397f072d165661f7842c6baadab98bacb1dc4ccb`；
+  - 下载至本地 `/mnt/d/XNLH/scratch/deploy-open01-99cd4a6/stopped/` 校验；
+  - 本地只读核验：最新快照 `id=81785, ts='2026-10-18 16:33:32'`，`__FLAT__` 0 仓，权益 `$785.76031`，Gate ON，0 影子单。
+
+### 9.4 原子替换、服务启动与运行验收
+- **原子替换**:
+  - `sudo -n mv -T /opt/xnlh/bin/xnlh-ops.stage-99cd4a6 /opt/xnlh/bin/xnlh-ops`，断言磁盘 SHA 为 `03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d`；
+  - `sudo -n mv -T /opt/xnlh/bin/xnlh-real.stage-99cd4a6 /opt/xnlh/bin/xnlh-real`，断言磁盘 SHA 为 `80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471`；
+- **启动服务**: `sudo -n systemctl start xnlh-real`；
+- **运行核验**:
+  - 状态 `active`，新 MainPID 为 **`2581079`**；
+  - 运行 `/proc/2581079/exe` SHA256 严格为 `80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471`；
+  - 单源参数签名 `bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85` 零漂移；
+  - 独占锁 `/opt/xnlh/data/real_engine.lock` 成功获取；
+  - 10 HIP-3 DEX 汇聚与 5 标的选池加载正常；
+  - 连续产生新鲜心跳（16:35:32, 16:36:06, 16:36:37, 16:37:11, 16:37:41, 16:38:15, 16:38:46 等）；
+  - 停服中断窗口约 1 分 50 秒。
+
+### 9.5 部署后（deployed）第三份只读副本核验
+- **第三份副本导出**:
+  - 远端通过 SQLite `.backup` 导出 `/tmp/xnlh-deploy-open01-99cd4a6/trading_log_deployed.db`；
+  - 原件大小 16,605,184 字节，SHA256 `0048958f244f533e0c93d738b19968a1507a40708a966a52f28c82049129f110`；
+  - gzip 压缩包大小 3,243,308 字节，SHA256 `82faef4c3e8fc55ca7055a1e98deafad539c0b78689da0bf984399539b40aec9`；
+  - 下载至本地 `/mnt/d/XNLH/scratch/deploy-open01-99cd4a6/deployed/` 校验；
+  - 本地只读核验：最新快照 `id=81786, ts='2026-10-18 16:35:30'`，`__FLAT__` 0 仓，权益 `$785.76031`，0 未决键，前后基线严格一致零异常漂移。
+
+### 9.6 现场清理与收工留痕
+- 远端执行：`rm -rf /tmp/xnlh-deploy-open01-99cd4a6`，验证返回 `CLEAN`；
+- stage 文件已由 `mv -T` 原子消费无残留；
+- 远端备份 `/opt/xnlh/backup/deploy-open01-20261018-99cd4a6/` 留存；
+- 本地 `/mnt/d/XNLH/scratch/deploy-open01-99cd4a6/` 下保留发布物、gzip、manifest 以及三份副本（baseline, stopped, deployed）原件与压缩包，证据完备。
