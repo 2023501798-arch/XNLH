@@ -134,18 +134,18 @@
 
 此阶段严格遵守只读与隔离约束：未上传程序、未 stage、未备份生产二进制、未执行 sudo、未停启服务、未读取凭据/私钥，未在生产写入任何业务数据。
 
-### 4.2 后续部署待报批清单（当前未授权）
+### 4.2 生产部署执行全流程 (用户明确授权“执行部署”，已执行完毕)
 
-基线核验后，逐项向用户报备来源426eaa7、空源码差分、完整新旧SHA和资金/Gate前基线、备份及回滚命令，再请求本次部署授权。部署前重新检查实际调度及相关在途进程，不凭整点/半点猜所有任务；不改cron或杀进程。
+用户于 2026-10-18 在会话中明确回复“执行部署”，授权本次部署 real，包含上传、备份、暂存、停启服务、停服后及部署后副本核查和清理（未授权二进制回滚）：
 
-1. 创建专属远端临时目录，通过scp -O -C上传固定gzip。原件与压缩层都以sha256sum -c及精确字节数硬断言，不只打印。发现漂移立即停止。
-2. 停服前创建全新/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/，若已存在先停下确认身份，不能覆盖旧备份。复制旧real为xnlh-real.bak-fdac59eb，核验其旧SHA。在备份目录内创建指向该备份文件的manifest.sha256，并在该目录执行sha256sum -c；不是校验/opt/xnlh/bin/原文件冒充备份校验。
-3. 停服前安装同目录/opt/xnlh/bin/xnlh-real.stage-426eaa7（755 root:root），检查原先不存在、SHA和大小正确、与目标同文件系统。停服前再次动态获取MainPID，核对/proc/PID/exe与磁盘旧SHA；PID必须正整数，不使用写死2565941。
-4. 停止real后硬断言inactive、MainPID=0且无残留real进程，SSH失败或空输出不算成功。按部署授权包含的范围再取第二份mode=ro backup下载核验，最新完整持仓批次仍账面空仓，风控/资金/Gate无不明变化才替换。
-5. 尚未替换而条件不满足时，在部署授权明确包含的中止恢复范围内，核验目标仍为旧SHA后恢复旧服务；不能以此擅自回滚已经替换的文件。失败保留现场和日志，不继续清理。
-6. 使用同目录stage经mv -T原子替换，仅更新real，立即核验新SHA。启动后核验新MainPID、/proc/PID/exe和磁盘新SHA、参数签名、锁、池及至少三个新鲜心跳。
-7. 按该次部署授权再取第三份backup下载核对资金、持仓、风控、Gate及active/pending/inflight状态。三份副本使用独立目录不相互覆盖；数据变化要按事件解释，不要求正常写入后的整个数据库文件SHA相同。
-8. 全部通过后仅清理本次精确临时目录及确认归属的stage，保留原备份、manifest和本地证据。写DECISIONS与TASK_BOARD，登记批准依据和实际UTC时刻。二进制回滚须另获明确批准，不自动执行。
+1. **上传并校验**: 创建远端 `/tmp/xnlh-deploy-stop03-426eaa7/`，通过 `scp -O -C` 上传固定的 `xnlh-real.gz`。远端校验 `95cc43d3...  xnlh-real.gz` OK；解压后校验 `20b9bf18...  xnlh-real` OK，字节数 7,972,888；
+2. **备份旧版本**: 创建全新备份目录 `/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/`，备份旧版为 `xnlh-real.bak-fdac59eb` 并生成 `manifest.sha256`，在备份目录内实测 `sha256sum -c manifest.sha256` 返回 OK；
+3. **暂存 stage 二进制**: 安装同目录 `/opt/xnlh/bin/xnlh-real.stage-426eaa7`（755 root:root），核验 SHA 为 `20b9bf18...`，字节数 7,972,888；停服前动态核查 MainPID `2565941`，运行与磁盘 SHA 均为 `fdac59eb...` 零漂移；
+4. **停服并取第二份 stopped 副本**: `sudo -n systemctl stop xnlh-real`，硬断言 `inactive`、`MainPID=0` 且 `pgrep -x xnlh-real` 无残留进程；停服瞬间以 `mode=ro` 导出第二份只读 backup `trading_log_stopped.db`（原件 SHA `0822d6bc...`，压缩包 SHA `4473bead...`），下载至本地 `scratch/deploy-stop03-426eaa7/stopped/` 经 Python 脚本核验：账面持仓 `__FLAT__` 0 仓，权益 `$785.76031`，连亏 0，未熔断，Gate ON，0 SL 影子单；
+5. **原子替换并启动**: 使用同目录 stage 经 `sudo -n mv -T /opt/xnlh/bin/xnlh-real.stage-426eaa7 /opt/xnlh/bin/xnlh-real` 原子替换，硬断言磁盘 SHA 为 `20b9bf18...`；启动 real 服务，状态 `active`，新 MainPID 为 `2572245`，运行进程 `/proc/2572245/exe` SHA256 严格为 `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60`；
+6. **运行状态与心跳核实**: 单源配置参数签名 `bd92ed9d...` 零漂移；独占锁 `/opt/xnlh/data/real_engine.lock` 获取成功；10 HIP-3 DEX 汇聚与 5 标的选池加载正常；持续输出新鲜心跳（09:09:31, 09:10:04 等）；
+7. **取第三份 deployed 副本并核对**: 启动后以 `mode=ro` 导出第三份只读 backup `trading_log_deployed.db`（原件 SHA `65b09057...`，压缩包 SHA `3f0f32db...`），下载至本地 `scratch/deploy-stop03-426eaa7/deployed/` 经 Python 脚本比对：账面持仓 `__FLAT__` 0 仓，权益 `$785.76031`，连亏 0，未熔断，Gate ON，0 SL 影子单，前后基线零异常漂移；
+8. **清理现场与保留备份**: 确认 stage 文件已由 `mv -T` 原子消费；远端专属临时目录 `/tmp/xnlh-deploy-stop03-426eaa7` 彻底删除（验证返回 `CLEAN`）；远端旧二进制备份及本地三份独立副本（`baseline/`, `stopped/`, `deployed/`）完整保留。
 
 ### 4.3 已准备的回滚命令（报备而非执行）
 
@@ -175,6 +175,7 @@ printf '%s  %s\n' "$old" "/proc/$pid/exe" | sha256sum -c -
 
 之后只读核对新鲜日志与服务状态。备份原件不被消费。此命令仅本地语法核查，未在服务器执行。
 
-## 五、当前结论与边界
+## 五、部署完成结论与边界
 
-发布物 20b9bf18 及 gzip 95cc43d3 验证通过，新候选隔离冒烟已独立通过。现场服务 MainPID 2565941 运行稳定，新旧二进制 SHA 一致。前置数据库只读副本已获用户明确授权并完成取证核验（原件 `75dce1d7...` / 压缩包 `3ec1fb7c...`），远端临时目录已完全物理清理（`CLEAN`），本地证据完整留存。账面持仓 `__FLAT__` (0 仓)，权益 `$785.76031`，peak `$805.651642`，连亏 0，熔断 0，Gate ON，无任何未决/在途止损影子键。至此发布前全部准备工作（编译产物、冒烟、服务检查、部署与回滚清单、前置金融基线）全部就绪，停止点为等待用户正式下达部署授权。本阶段未上传程序、未停服、未部署、未修改生产配置、未合 main。
+STOP-03 核心交易引擎（`origin/main@426eaa7`，release `20b9bf18...`）已成功部署至线上生产环境。服务状态 active，新 MainPID 为 `2572245`，运行进程 `/proc/2572245/exe` 与磁盘二进制 SHA 严格为 `20b9bf18...` 吻合；参数签名 `bd92ed9d...` 零漂移；部署前后三份只读 SQLite backup 逐字段核查严格一致（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）；远端备份与本地三份副本完好留存，专属临时目录已物理清理。线上未改动 Gate、未试单，二进制回滚须另获明确批准。详见 [DEC-20261018-02](DECISIONS.md#dec-20261018-02-生产发布-426eaa7-核心引擎-xnlh-real-stop-03-撤单结果不确定追踪重试与重启恢复-部署与前后基线验证登记-执行人-agy)。
+

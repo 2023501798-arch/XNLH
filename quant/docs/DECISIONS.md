@@ -1,7 +1,40 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-18（已合入修复统一发布 xnlh-real 与 xnlh-ops 生产部署与前后基线验证登记，执行人 agy）
+> 最后更新: 2026-10-18（STOP-03 核心交易引擎 xnlh-real 生产部署与前后基线验证登记，执行人 agy）
+
+## 2026-10-18（STOP-03 核心交易引擎生产部署与前后基线验证）
+
+### [DEC-20261018-02] 生产发布 426eaa7 核心引擎 xnlh-real (STOP-03 撤单结果不确定追踪、重试与重启恢复) 部署与前后基线验证登记 (执行人 agy)
+
+- **背景 / 决策 / 影响 / 验证 / 部署**
+  - **背景**: 针对撤单结果不确定时的追踪、重试与重启恢复缺陷（STOP-03），在完成 C1 剥离恢复函数节拍、C2 转存原子事务化与失败保护、C3 严格保护约束公共收口与降级隔离，全量发布门禁 13/13 PASS，代码合入 `main@426eaa7` 之后；在完成本地 release 确定性构建（SHA256 `20b9bf18...`）、两级哈希留底、隔离 dry-run 冒烟测试及前置数据库副本取证（`75dce1d7...`，账面持仓 `__FLAT__` 0 仓，权益 `$785.76031`，Gate ON，影子单队列空）后，用户在会话中明确回复“执行部署”，授权本次部署 real，包含上传、备份、暂存、停启服务、停服后及部署后副本核查和清理（未授权二进制回滚）。agy 按照预检清单及第 4 节严格硬断言执行生产部署与全量验证。
+  - **决策**:
+    - 发布生产二进制 `/opt/xnlh/bin/xnlh-real`（7,972,888 字节，SHA256 `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60`）；
+    - 不更新 `xnlh-ops`、不改动 Go 工具、配置、参数或任何策略代码；
+    - 执行停服前运行与磁盘旧 SHA（real `fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2`，PID 2565941）硬断言；
+    - 独立创建全新备份目录 `/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/` 保存旧版 `xnlh-real.bak-fdac59eb` 并生成 `manifest.sha256` 校验；
+    - 在同目录 `/opt/xnlh/bin/` 创建 stage 文件 `/opt/xnlh/bin/xnlh-real.stage-426eaa7`（755 root:root）并核验新 SHA；
+    - 停服硬断言确认 `inactive`、`MainPID=0`，无残留 real 进程；停服瞬间导出第二份 mode=ro backup 下载核验空仓基线；
+    - 同目录 `mv -T` 原子替换 real，硬断言磁盘新 SHA；启动 real 服务；
+    - 启动后核验新 MainPID（2572245）、运行 `/proc/2572245/exe` 与磁盘新 SHA `20b9bf18...`、参数签名 `bd92ed9d...` 零漂移、独占锁、标的池加载及连续新鲜心跳；
+    - 导出第三份 mode=ro backup 下载比对前后基线一致性；
+    - 清理远端专属临时目录 `/tmp/xnlh-deploy-stop03-426eaa7/`，确认 stage 文件已被原子消费，保留远端备份与本地三份副本及证据。
+  - **影响**:
+    - 替换并重启生产核心交易引擎 `xnlh-real`；
+    - 现役其他服务（`xnlh-dashboard`、`xnlh-market-collector`）不受影响，保持运行；
+    - 服务停服中断窗口约 3 分钟（含停服瞬间第二份只读 backup 导出、压缩下载与本地硬断言核验）。
+  - **验证 (2026-10-18 09:04 ~ 09:13 UTC)**:
+    - 停服前旧 SHA 断言：当前 PID 2565941 运行 `/proc/2565941/exe` 与磁盘 SHA 均为 `fdac59eb89c56d0804d9b4b28d95efd25ce317bae4248b0b132a7c02bfc163a2`，无漂移；
+    - 备份创建与校验：`/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/` 下 `xnlh-real.bak-fdac59eb` 经 `manifest.sha256` 校验全部 OK；
+    - 同目录 stage 创建与核验：`/opt/xnlh/bin/xnlh-real.stage-426eaa7` 权限 755 root:root，新 SHA `20b9bf18...` 及大小 7,972,888 字节硬校验 OK；
+    - 停服确认：`systemctl stop xnlh-real` 后，确认 `inactive`、`MainPID=0`，无残留 real 进程；
+    - 停服后第二份 backup（09:06:18 UTC）：原件 SHA `0822d6bc9f055d44a5e88de62961039623f19a74614f4dab36bb2c7c0cf0172b`，压缩包 SHA `4473bead2ef0b12b327edc921e16411df0407b9eaa3004161c5de637e997330d`；本地核验实测快照为 `__FLAT__`，equity `$785.76031`，0 仓，连亏 0，未熔断，Gate ON，0 SL 影子单；
+    - 原子替换与启动：`mv -T` 原子替换 real，立即断言磁盘新 SHA；启动 real 服务，状态 `active`，新 MainPID `2572245`，运行 `/proc/2572245/exe` SHA256 严格为 `20b9bf18...`；
+    - 运行状态核实：参数签名 `bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85` 零漂移；独占锁 `/opt/xnlh/data/real_engine.lock` 成功获取；10 HIP-3 DEX 汇聚与 5 标的选池加载正常；持续产生新鲜心跳（09:09:31, 09:10:04 等）；
+    - 部署后第三份 backup（09:11:30 UTC）：原件 SHA `65b09057deeed9cb3af8e08a3d08f07ef7b51c2c2ba69e9e3ace0ed740594507`，压缩包 SHA `3f0f32db86d62682982ac7ca2b87af5ab8fb172e8d8e543f7cc237e89e7fb16a`；本地核验实测快照严格为 `__FLAT__`，equity `$785.76031`，0 仓，连亏 0，Gate ON，无任何 SL 影子键，前后基线零异常漂移；
+    - 远端清理：stage 文件已被原子消费，专属临时目录 `/tmp/xnlh-deploy-stop03-426eaa7` 已彻底删除（返回 `CLEAN`）。
+  - **批准人与时刻**: 用户在会话中明确回复“执行部署”，授权仅更新 real 的生产部署、暂存、备份、停启服务及三份副本验证（未授权二进制回滚）；实际执行完成于 2026-10-18 09:13 UTC。
 
 ## 2026-10-18（已合入修复统一发布生产部署与前后基线验证）
 
