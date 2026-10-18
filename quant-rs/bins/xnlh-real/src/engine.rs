@@ -361,8 +361,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.live_exchange_sls.clear();
             self.sl_repair_required.clear();
             self.orders_query_unknown = false;
-            // T-FIX-20261018-STOP03: 空仓时也排空可能残留的 pending_sl_cancel 队列
-            if db::has_pending_sl_cancels(&self.conn) {
+            // T-FIX-20261018-STOP03 / R4: 节流到期且确实存在待撤记录时, 才发起挂单查询与排空
+            // 避免每秒主循环反复启动昂贵的多 DEX 挂单查询
+            if self.is_pending_cancel_drain_due(now) && db::has_pending_sl_cancels(&self.conn) {
                 let open_orders_res = self.broker.get_open_orders().await;
                 let trusted_orders = match open_orders_res {
                     Ok(ref orders) => Some(orders.as_slice()),
@@ -374,6 +375,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         let mids = self.broker.get_all_mids().await.unwrap_or_default();
 
         if !positions.is_empty() {
+            let mut cached_open_orders = None;
             // Check 3 闭环: 核查链上保护单真实存活状态 (杜绝影子键存在但链上单子已失效的假武装漏洞)
             match self.broker.get_open_orders().await {
                 Ok(orders) => {
@@ -407,7 +409,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         }
                     }
                     self.live_exchange_sls = confirmed_sls;
-                    self.drain_pending_sl_cancels(now, Some(&orders)).await;
+                    cached_open_orders = Some(orders);
                 }
                 Err(e) => {
                     self.orders_query_unknown = true;
@@ -418,10 +420,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         "[SL-Guard] Warning: Failed to query open orders for SL alive verification: {}. State transitioned to unknown; local soft stop unsuppressed, pausing blind re-arming.",
                         e
                     );
-                    self.drain_pending_sl_cancels(now, None).await;
                 }
             }
 
+            // 【第一优先级】优先执行仓位退出与风险平仓！绝不被待撤清理阻塞！
             self.evaluate_exits(&positions, &mids, now).await?;
             // T-FIX-02: positions 是平仓**前**抓取的快照, 本轮刚平的标的仍在其中 —
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
@@ -438,6 +440,15 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     sl_failed.len(),
                     sl_failed
                 );
+            }
+
+            // 【待撤排空】退出和保护挂设完成后，若节流到期且存在待撤记录，复用已查到的挂单视图进行 drain
+            if !degraded
+                && self.is_pending_cancel_drain_due(now)
+                && db::has_pending_sl_cancels(&self.conn)
+            {
+                self.drain_pending_sl_cancels(now, cached_open_orders.as_deref())
+                    .await;
             }
         }
 
@@ -1912,9 +1923,36 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             MAX_SL_ATTEMPTS
                         );
                     }
-                    // E03: replacement acceptance precedes cancellation of the recorded old SL.
-                    // Symbol-only cleanup could cancel an unrelated manual TP.
-                    self.cancel_other_sl_orders(sym, &cloid_hex, now).await;
+
+                    // T-FIX-20261018-STOP03 / R2: 原子状态交接与消除跨 await 崩溃窗口
+                    // 在执行任何后续危险网络操作 (如 cancel_other_sl_orders) 之前,
+                    // 先在本地 SQLite 完成新旧订单身份的原子交接:
+                    // 1. 若存在旧单且不同于新单, 立即记入 pending_sl_cancel;
+                    // 2. 将新单记录为活跃保护 (cloid, px, event).
+                    let prev_cloid = get_shadow_str(&self.conn, &k_sl_cloid(sym));
+                    if let Some(ref old_hex) = prev_cloid {
+                        if old_hex != "DRY_RUN"
+                            && parse_cloid_hex(old_hex)
+                                .is_some_and(|old| Some(old) != parse_cloid_hex(&cloid_hex))
+                        {
+                            if let Err(e) = db::record_pending_sl_cancel(
+                                &self.conn,
+                                sym,
+                                old_hex,
+                                &now,
+                                Some("replacement: queued before cancel await"),
+                            ) {
+                                ts_eprintln!(
+                                    "[SL-Guard] [CRITICAL] Failed to queue old SL {} into pending_sl_cancel for {}: {}",
+                                    old_hex,
+                                    sym,
+                                    e
+                                );
+                            }
+                        }
+                    }
+
+                    // 立即持久化新单为当前活跃止损
                     let _ = set_shadow_str(&self.conn, &k_sl_cloid(sym), &cloid_hex);
                     let _ = set_shadow_float(&self.conn, &k_sl_px(sym), trigger_px.as_f64());
                     let _ = delete_shadow_key(&self.conn, &k_sl_alert(sym));
@@ -1926,6 +1964,18 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         None,
                         Some(&json!({ "trigger_px": trigger_px.as_f64(), "qty": qty }).to_string()),
                     );
+
+                    // 此时新单已入库，旧单已入待撤队列。即便在以下 await 过程中发生进程中断/崩溃，
+                    // 重启后新单依然是活跃止损，旧单依然在 pending 队列中由 drain 排空，绝不丢失、绝不误撤！
+                    if let Some(ref old_hex) = prev_cloid {
+                        if old_hex != "DRY_RUN"
+                            && parse_cloid_hex(old_hex)
+                                .is_some_and(|old| Some(old) != parse_cloid_hex(&cloid_hex))
+                        {
+                            self.cancel_single_old_sl(sym, old_hex, now).await;
+                        }
+                    }
+
                     ts_println!(
                         "[SL-Guard] Exchange-side SL armed for {}: trigger {:.4} qty {:.4}",
                         sym,
@@ -1989,44 +2039,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         false
     }
 
-    /// After replacement acceptance, cancel only the previously recorded owned SL.
-    /// Untracked triggers (including manual TP) are never cancelled by symbol alone.
-    /// T-FIX-20261018-STOP03: 撤销失败或超时必须持久化到 pending_sl_cancel 队列，绝不静默丢失。
-    async fn cancel_other_sl_orders(&self, sym: &str, keep_hex: &str, now: DateTime<Utc>) {
-        // Replacement owns exactly the recorded old cloid, never every trigger on a coin.
-        let Some(old_hex) = get_shadow_str(&self.conn, &k_sl_cloid(sym)) else {
-            return;
-        };
-        if old_hex == "DRY_RUN"
-            || parse_cloid_hex(&old_hex).is_some_and(|old| Some(old) == parse_cloid_hex(keep_hex))
-        {
-            return;
-        }
-        match self.cancel_sl_cloid_hex(sym, &old_hex).await {
+    /// T-FIX-20261018-STOP03 / R2: 换防后撤销已在 pending_sl_cancel 登记的旧单。
+    async fn cancel_single_old_sl(&self, sym: &str, old_hex: &str, now: DateTime<Utc>) {
+        match self.cancel_sl_cloid_hex(sym, old_hex).await {
             Ok(()) => {
                 ts_println!("[SL-Guard] Cancelled previous owned SL for {}", sym);
-                let _ = db::delete_pending_sl_cancel(&self.conn, sym, &old_hex);
+                let _ = db::delete_pending_sl_cancel(&self.conn, sym, old_hex);
             }
             Err(e) => {
                 ts_eprintln!(
-                    "[SL-Guard] Warning: failed to cancel previous owned SL for {}: {}; recording to pending_sl_cancel",
+                    "[SL-Guard] Warning: failed to cancel previous owned SL for {}: {}; preserved in pending_sl_cancel",
                     sym,
                     e
                 );
-                if let Err(db_err) = db::record_pending_sl_cancel(
+                let _ = db::update_pending_sl_cancel_attempt(
                     &self.conn,
                     sym,
-                    &old_hex,
+                    old_hex,
                     &now,
-                    Some(&e.to_string()),
-                ) {
-                    ts_eprintln!(
-                        "[SL-Guard] [CRITICAL] Failed to persist pending_sl_cancel for {} {}: {}",
-                        sym,
-                        old_hex,
-                        db_err
-                    );
-                }
+                    &e.to_string(),
+                );
             }
         }
     }
@@ -2037,8 +2069,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         self.live_exchange_sls.remove(sym);
         self.sl_repair_required.remove(sym);
         let cloid_hex = get_shadow_str(&self.conn, &k_sl_cloid(sym));
+        let mut retain_active_key = false;
+
         if let Some(hex) = &cloid_hex {
-            if hex != "DRY_RUN" {
+            if hex != "DRY_RUN" && !self.dry_run {
                 match self.cancel_sl_cloid_hex(sym, hex).await {
                     Ok(()) => {
                         ts_println!("[SL-Guard] Cancelled exchange SL for {}", sym);
@@ -2058,17 +2092,33 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             Some(&e.to_string()),
                         ) {
                             ts_eprintln!(
-                                "[SL-Guard] [CRITICAL] Failed to persist pending_sl_cancel for {} {}: {}",
+                                "[SL-Guard] [CRITICAL] Failed to persist pending_sl_cancel for {} {}: {}; RETAINING active shadow key to prevent identity loss!",
                                 sym,
                                 hex,
                                 db_err
                             );
+                            retain_active_key = true;
                         }
                     }
                 }
             }
         }
-        let _ = db::clear_sl_keys(&self.conn, sym);
+
+        if retain_active_key {
+            // R2 铁律: 写 pending 失败绝不能清除活跃 key，否则唯一身份彻底丢失！
+            // 仅清理价格和告警键，保留 k_sl_cloid 保证重启或后续轮次仍能找到该订单身份！
+            let _ = delete_shadow_key(&self.conn, &k_sl_px(sym));
+            let _ = delete_shadow_key(&self.conn, &k_sl_alert(sym));
+        } else {
+            let _ = db::clear_sl_keys(&self.conn, sym);
+        }
+    }
+
+    pub fn is_pending_cancel_drain_due(&self, now: DateTime<Utc>) -> bool {
+        match self.last_pending_cancel_drain {
+            Some(last) => (now - last).num_seconds() >= 15,
+            None => true,
+        }
     }
 
     /// T-FIX-20261018-STOP03: 异步排空并重试所有未决的止损单撤销操作。
@@ -2078,14 +2128,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         trusted_open_orders: Option<&[hl_client::HlOpenOrder]>,
         force: bool,
     ) {
+        // R3 约束: dry-run 既不发撤单请求，也绝不删除或推进真实的 pending 队列！
         if self.dry_run {
-            if let Ok(pending) = db::list_pending_sl_cancels(&self.conn) {
-                for (sym, hex) in pending {
-                    let _ = db::delete_pending_sl_cancel(&self.conn, &sym, &hex);
-                }
-            }
             return;
         }
+
+        // R1 约束: 当 trusted_open_orders 为 None (即挂单查询未知或降级) 时，
+        // 绝不盲目发出撤单请求！保留所有 pending 记录等待下一次可信查询。
+        let Some(open_orders) = trusted_open_orders else {
+            ts_eprintln!(
+                "[SL-Drain] Open orders unknown or degraded; skipping pending SL cancel drain to prevent blind cancellations"
+            );
+            return;
+        };
 
         if !force {
             if let Some(last_drain) = self.last_pending_cancel_drain {
@@ -2107,6 +2162,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         if pending.is_empty() {
             return;
         }
+
+        // R4 约束: 单批次网络撤单请求预算，防止清理过多订单长时间阻塞主循环
+        const MAX_DRAIN_REQUESTS_PER_CYCLE: usize = 2;
+        let mut cancel_requests_sent = 0;
 
         for (sym, hex) in pending {
             if hex == "DRY_RUN" {
@@ -2146,23 +2205,32 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
 
             // 守卫 2: 可信查询终态确认 (AlreadyGone)
-            if let Some(orders) = trusted_open_orders {
-                let is_open_on_exchange = orders.iter().any(|o| {
-                    o.symbol.as_str() == sym
-                        && o.cloid.as_deref().and_then(parse_cloid_hex) == Some(target_cloid)
-                });
-                if !is_open_on_exchange {
-                    ts_println!(
-                        "[SL-Drain] Verified pending SL order {} for {} is absent from trusted open orders (AlreadyGone); clearing pending cancel",
-                        hex,
-                        sym
-                    );
-                    let _ = db::delete_pending_sl_cancel(&self.conn, &sym, &hex);
-                    continue;
-                }
+            let is_open_on_exchange = open_orders.iter().any(|o| {
+                o.symbol.as_str() == sym
+                    && o.cloid.as_deref().and_then(parse_cloid_hex) == Some(target_cloid)
+            });
+            if !is_open_on_exchange {
+                ts_println!(
+                    "[SL-Drain] Verified pending SL order {} for {} is absent from trusted open orders (AlreadyGone); clearing pending cancel",
+                    hex,
+                    sym
+                );
+                let _ = db::delete_pending_sl_cancel(&self.conn, &sym, &hex);
+                continue;
+            }
+
+            // 守卫 3: 单批请求预算检查 (仅限制真实网络撤单)
+            if cancel_requests_sent >= MAX_DRAIN_REQUESTS_PER_CYCLE {
+                ts_eprintln!(
+                    "[SL-Drain] Reached batch request budget ({}/{}); remaining pending cancels deferred to next interval",
+                    cancel_requests_sent,
+                    MAX_DRAIN_REQUESTS_PER_CYCLE
+                );
+                break;
             }
 
             // 执行撤单请求
+            cancel_requests_sent += 1;
             match self.cancel_sl_cloid_hex(&sym, &hex).await {
                 Ok(()) => {
                     ts_println!(
