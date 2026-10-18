@@ -230,3 +230,80 @@
    # Finished dev profile, 0 errors, 0 warnings
    ```
 
+---
+
+## 八、全量发布门禁（code_check.py --full）验证与直捕收据
+
+在固定业务源码 `614699820e8e1f7b13ebff0a8416b80308bc63e5` 下，使用受控测试数据与标准解释器 `/home/man_shan_ji/xnlh-venv/bin/python` 执行 `code_check.py --full`，由 Python `subprocess` 对象直接捕获退出码、流式落盘原始日志并生成独立 JSON 收据。
+
+### 1. 门禁 13 项执行明细
+
+```text
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] BLIND            (31.36s) — Total Return:        +14.55% | U-1 guard ON
+  [PASS] DATA             ( 3.13s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 3.1 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 0.85s) — 143 files
+  [PASS] F821             ( 0.13s) — all clean
+  [PASS] PARAM_AUDIT      ( 1.99s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            (232.77s) — 403 passed, 6 skipped in 231.83s (0:03:51)
+  [PASS] PARITY_CONTRACT  ( 2.60s) — 2 passed, 20 deselected in 2.08s
+  [PASS] INTEGRATION      (14.86s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] RUST_PARITY      ( 3.48s) — RESULT: 0 discrepancies
+  [FAIL] RUST_CONTRACT    ( 0.96s) — 汇总: 实盘域 ERROR 1 / WARN 17   ｜   回测域记录 92 处（豁免）
+  [PASS] OPS_PARITY       (13.78s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] GO               ( 6.38s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] DOCS_AUDIT       ( 0.24s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 12/13 PASS [总耗时: 312.54s]  FAILED: ['RUST_CONTRACT']
+===========================================================================
+```
+
+### 2. 独立 JSON 进程退出收据 (`scratch/code_check_receipt_open01_final.json`)
+
+```json
+{
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "interpreter": "/home/man_shan_ji/xnlh-venv/bin/python",
+  "interpreter_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "cwd": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01",
+  "env_xnlh_data_dir": "/mnt/d/XNLH/scratch/fresh_data",
+  "git_commit": "614699820e8e1f7b13ebff0a8416b80308bc63e5",
+  "ops_bin_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/quant-rs/target/release/xnlh-ops",
+  "ops_bin_size_bytes": 8211032,
+  "ops_bin_sha256": "03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d",
+  "backtest_cli_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/quant-rs/target/release/backtest-cli",
+  "backtest_cli_size_bytes": 2794896,
+  "backtest_cli_sha256": "1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f",
+  "proc_returncode": 1,
+  "elapsed_seconds_monotonic": 312.63,
+  "time_start_utc": "2026-10-18T15:07:26.815345+00:00",
+  "time_end_utc": "2026-10-18T15:12:21.689805+00:00",
+  "log_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-OPEN01/scratch/code_check_full_open01.log"
+}
+```
+
+### 3. TESTS 6 项 Skip 原因说明（纯环境依赖，无断言篡改）
+
+全量 pytest 收集 409 项用例，共 403 项 PASS，6 项 SKIP，0 失败：
+1. `quant/tests/test_engine_fixes_20260816.py:187, 322, 431`（3 项）：用例显式标记 `@pytest.mark.skip(reason="环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x")`；
+2. `quant/tests/test_system_audit_remaining.py:255`（2 项）：前端 JS 面板交互模拟依赖 Node.js (`shutil.which("node")`)，当前 WSL 环境未安装 Node.js，按用例内卫语句设计 skip；
+3. `quant/tests/test_rust_accel.py`（1 项）：未构建安装本地 CPython C-extension/PyO3 时安全跳过。
+
+### 4. 门禁失败项定位分析 (`RUST_CONTRACT` ERROR 1)
+
+门禁在实盘域检出 1 处 ERROR：
+- **位置**: `quant-rs/crates/hl-client/src/models.rs:87`
+- **代码**: `pub cloid: Option<String>,`
+- **触发规则**: `Rule('C-03', 'ERROR', r'\bcloid\s*:\s*Option<', '订单 cloid 声明为 Option —— 契约要求必填', 'client_order_id: ClientOrderId（无 Option）')`
+- **归因与性质**:
+  * 引入时机：该字段系首轮返工（`951e5ff`）为交易所成交回报结构体 `HlFill` 映射 `userFills` 接口时添加；
+  * 语义冲突：C-03 契约原意约束发单与在途订单必须具备确定性强类型 `ClientOrderId`，杜绝 `Option`；而 `HlFill` 是对外部交易所只读成交回报的物理映射（手工单/非 API 成交返回中 `cloid` 为 null 故为 Option）；
+  * 豁免要求：契约审计器规定此类合法协议映射行需在行内标注豁免标识（如 `// @contract-exempt:C-03 ...`）；
+  * 执行纪律：本轮严格遵守“固定 6146998 业务源码不变、失败原样报告不修改断言迁就”要求，未擅自修改 `models.rs` 添加豁免注释，真实如实记录 `proc_returncode: 1` 退出码收据与失败日志，交由 codex 终验定夺。
+
