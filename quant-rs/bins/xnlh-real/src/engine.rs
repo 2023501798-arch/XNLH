@@ -5411,4 +5411,5 @@ mod tests {
 
     include!("position_protection_tests.rs");
     include!("stop03_cancel_lifecycle_tests.rs");
+    include!("open_lifecycle_audit_tests.rs");
 }
