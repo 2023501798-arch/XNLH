@@ -156,27 +156,55 @@
 
 ---
 
-## 五、受影响 Crate 回归与质量检查
+## 五、第四轮复核意见 (D1–D3) 返工落地清单
+
+针对 codex 第四轮复核清单（`65b57a5:archive/docs/OPEN01_RECHECK4_CODEX_20261018.md`）指出的反例与 D1–D3 重点要求，完成全面修复与加固：
+
+1. **D1: 订单状态与真实成交数量矛盾统一校验**
+   - 在 `parse_order_status_and_fills` 中，无论订单汇报状态是 `canceled` 还是 `open`，只要存在成交汇总 `summary`，统一校验 `(summary.total_sz - expected_fill_sz).abs() <= 1e-5`；
+   - 当订单汇报成交为 0（如 `canceled` 且 `orig_sz == sz`），但底层 `userFills` 存在真实匹配成交时，严格判定为事实矛盾，返回强类型 `Unknown { reason: "order reports zero/contradictory fills but fills exist", fills: Some(summary) }`，绝不确认为终态 `Cancelled` 结束追踪；
+   - **回归覆盖**: 固化 codex 失败探针为正式回归用例 `client::tests::codex_recheck4_cancel_contradiction_must_not_be_terminal`。
+
+2. **D2: unknownOid 统一复用严格去重、身份核验与聚合**
+   - 彻底切除 `unknownOid` 分支独立手写的宽松累加算法，提取公共纯函数 `aggregate_matched_fills`；
+   - 普通订单分支与 `unknownOid` 分支严格共用同一套校验逻辑：
+     * 符号与方向双重核对（对比委托与意图方向一致性，非法 side 强类型拒绝）；
+     * 身份核验与单射约束（oid、cloid 冲突校验，多个不同 oid 冲突判定 Unknown）；
+     * 稳定唯一去重（优先 `tid > 0`，当 `tid == 0` 时联合 `(time_ms, px, sz, fee)` 键去重），杜绝同一笔成交被重复累计（彻底解决 6 变 12 的漏洞）；
+     * 有限正数与 target_qty 上界约束；
+   - **回归覆盖**: 固化 codex 失败探针为正式回归用例 `client::tests::codex_recheck4_unknown_oid_fills_must_deduplicate`。
+
+3. **D3: HTTP 分页重叠边界、截断与饱和错误拦截**
+   - Hyperliquid `get_my_trades` 翻页采用重叠推进策略：以当前页最大时间戳 `page_max_time` 作为下一页的 `startTime`（Hyperliquid 为 inclusive 语义），保证同毫秒记录不丢失；
+   - 跨页基于稳定身份去重（tid 或联合键），防止重叠记录重复；
+   - 同毫秒饱和无进展检测：若单页达到 2000 条上限但去重后未获得任何新进展，明确向调用方报错（`同毫秒数据量超过单页限制且无法推进`），禁止静默当作完整成功；
+   - 翻页预算上限检测：若达到 5 页（10,000 条）上限仍未拉完，判定窗口截断，显式报错拦截；
+   - 坏记录强类型拦截：遇到解析错误行直接阻断，禁止静默丢弃稀释；
+   - 本地 HTTP Mock 验证：在 `config.rs` 中增加 `custom_info_url`，并基于轻量 tokio mock HTTP 服务编写了 5 项端到端本地用例（重叠翻页去重、同毫秒饱和报错、页数耗尽截断报错、坏条目强校验拦截、429 短路拦截）。
+
+---
+
+## 六、受影响 Crate 回归与质量检查
 
 1. **Codex 专项探针与反向回归**:
    ```bash
    cargo test -p xnlh-real codex_ -- --nocapture
-   # test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; finished in 0.11s
+   # test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; finished in 0.09s
    ```
 2. **定向审计测试**:
    ```bash
    cargo test -p xnlh-real -- test_audit_
-   # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.34s
+   # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.14s
    ```
-3. **`hl-client` 测试**:
+3. **`hl-client` 测试 (含 D1/D2 探针及 D3 本地 HTTP Mock)**:
    ```bash
    cargo test -p hl-client
-   # 25 passed (lib) + 3 passed (integration) = 28 passed; 0 failed
+   # 32 passed (lib) + 3 passed (integration) = 35 passed; 0 failed; finished in 4.76s
    ```
 4. **`xnlh-real` 全量单测**:
    ```bash
    cargo test -p xnlh-real
-   # test result: ok. 192 passed; 0 failed; 0 ignored; 0 measured; finished in 16.23s
+   # test result: ok. 192 passed; 0 failed; 0 ignored; 0 measured; finished in 16.31s
    ```
 5. **格式化与 Clippy**:
    ```bash

@@ -9,6 +9,7 @@ pub struct HlConfig {
     pub master_address: H160,
     pub is_testnet: bool,
     pub vault_address: Option<H160>,
+    pub custom_info_url: Option<String>,
 }
 
 impl HlConfig {
@@ -55,10 +56,19 @@ impl HlConfig {
             master_address,
             is_testnet,
             vault_address,
+            custom_info_url: None,
         })
     }
 
-    pub fn info_url(&self) -> &'static str {
+    pub fn with_custom_info_url(mut self, url: impl Into<String>) -> Self {
+        self.custom_info_url = Some(url.into());
+        self
+    }
+
+    pub fn info_url(&self) -> &str {
+        if let Some(ref url) = self.custom_info_url {
+            return url.as_str();
+        }
         if self.is_testnet {
             "https://api.hyperliquid-testnet.xyz/info"
         } else {

@@ -964,11 +964,11 @@ impl HlClient {
     /// since_ms 为 None 时取最近 fills, 否则走 userFillsByTime (入场时间戳过滤)。
     pub async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<HlFill>> {
         let master = self.config.master_address;
-        let mut all_fills = Vec::new();
+        let mut all_fills: Vec<HlFill> = Vec::new();
         let mut cur_since = since_ms;
         let max_pages = 5;
 
-        for _page in 0..max_pages {
+        for page in 0..max_pages {
             let payload = match cur_since {
                 Some(t) => serde_json::json!({
                     "type": "userFillsByTime", "user": master, "startTime": t
@@ -976,6 +976,9 @@ impl HlClient {
                 None => serde_json::json!({"type": "userFills", "user": master}),
             };
             let resp = self.post_with_retry(&payload).await?;
+            if !resp.status().is_success() {
+                anyhow::bail!("userFills HTTP {}", resp.status());
+            }
             let raw: serde_json::Value = resp.json().await?;
             let items = match raw.as_array() {
                 Some(a) => a,
@@ -987,74 +990,136 @@ impl HlClient {
             }
 
             let mut page_fills = Vec::new();
-            let mut latest_time = 0i64;
+            let mut page_max_time = 0i64;
+
             for f in items {
                 let coin = f.get("coin").and_then(|c| c.as_str()).unwrap_or("");
                 if coin.is_empty() {
-                    continue;
+                    anyhow::bail!("corrupted fill record in userFills: missing coin in {}", f);
                 }
                 let raw_side = match f.get("side").and_then(|v| v.as_str()) {
                     Some(s) if !s.trim().is_empty() => s.trim().to_uppercase(),
-                    _ => continue,
+                    _ => anyhow::bail!("corrupted fill record in userFills: missing side in {}", f),
                 };
                 let side = if raw_side.starts_with('B') {
                     "buy".to_string()
                 } else if raw_side.starts_with('A') || raw_side.starts_with('S') {
                     "sell".to_string()
                 } else {
-                    continue; // 严格校验：缺或非法 side 绝不静默默认 sell
+                    anyhow::bail!(
+                        "corrupted fill record in userFills: unrecognized side in {}",
+                        f
+                    );
                 };
 
-                let num = |k: &str| {
-                    f.get(k)
+                let parse_num = |k: &str| -> Result<f64> {
+                    let val_opt = f
+                        .get(k)
                         .and_then(|v| v.as_str())
                         .and_then(|s| s.parse::<f64>().ok())
-                        .or_else(|| f.get(k).and_then(|v| v.as_f64()))
-                        .unwrap_or(0.0)
+                        .or_else(|| f.get(k).and_then(|v| v.as_f64()));
+                    match val_opt {
+                        Some(v) if v.is_finite() && v >= 0.0 => Ok(v),
+                        Some(v) => Err(anyhow!(
+                            "field {} is invalid non-finite or negative: {}",
+                            k,
+                            v
+                        )),
+                        None => Err(anyhow!("missing field {}", k)),
+                    }
                 };
+
+                let px = parse_num("px")?;
+                let sz = parse_num("sz")?;
+                if px <= 0.0 || sz <= 0.0 {
+                    anyhow::bail!(
+                        "corrupted fill record in userFills: px and sz must be > 0 in {}",
+                        f
+                    );
+                }
+                let fee = parse_num("fee").unwrap_or(0.0);
+                let closed_pnl = parse_num("closedPnl").unwrap_or(0.0);
+
                 let time_ms = match f.get("time").and_then(|v| v.as_i64()) {
                     Some(t) if t > 0 => t,
-                    _ => continue,
+                    _ => anyhow::bail!("corrupted fill record in userFills: invalid time in {}", f),
                 };
-                if time_ms > latest_time {
-                    latest_time = time_ms;
+                if time_ms > page_max_time {
+                    page_max_time = time_ms;
                 }
+
+                let oid = match f.get("oid").and_then(|v| v.as_u64()) {
+                    Some(id) if id > 0 => id,
+                    _ => anyhow::bail!("corrupted fill record in userFills: invalid oid in {}", f),
+                };
+                let tid = f.get("tid").and_then(|v| v.as_u64()).unwrap_or(0);
+                let cloid = f
+                    .get("cloid")
+                    .and_then(|v| v.as_str())
+                    .map(|s| s.to_string());
+
                 page_fills.push(HlFill {
                     symbol: Symbol::new(from_hl_api_coin(coin)),
                     side,
-                    px: num("px"),
-                    sz: num("sz"),
+                    px,
+                    sz,
                     time_ms,
-                    fee: num("fee"),
-                    closed_pnl: num("closedPnl"),
+                    fee,
+                    closed_pnl,
                     dir: f
                         .get("dir")
                         .and_then(|v| v.as_str())
                         .unwrap_or("")
                         .to_string(),
-                    oid: match f.get("oid").and_then(|v| v.as_u64()) {
-                        Some(id) if id > 0 => id,
-                        _ => continue,
-                    },
-                    tid: f.get("tid").and_then(|v| v.as_u64()).unwrap_or(0),
-                    cloid: f
-                        .get("cloid")
-                        .and_then(|v| v.as_str())
-                        .map(|s| s.to_string()),
+                    oid,
+                    tid,
+                    cloid,
                 });
             }
 
-            all_fills.extend(page_fills);
+            // 跨页稳定去重合并
+            let mut added_count = 0;
+            for f in page_fills {
+                let is_dup = all_fills.iter().any(|u| {
+                    if f.tid > 0 && u.tid > 0 {
+                        f.tid == u.tid
+                    } else {
+                        f.oid == u.oid
+                            && f.time_ms == u.time_ms
+                            && f.px.to_bits() == u.px.to_bits()
+                            && f.sz.to_bits() == u.sz.to_bits()
+                            && f.fee.to_bits() == u.fee.to_bits()
+                    }
+                });
+                if !is_dup {
+                    all_fills.push(f);
+                    added_count += 1;
+                }
+            }
 
+            // 单页未达 2000 或未设置按时间过滤，说明无后续分页，正常结束
             if since_ms.is_none() || items.len() < 2000 {
                 break;
             }
 
-            if latest_time > 0 {
-                cur_since = Some(latest_time + 1);
-            } else {
-                break;
+            // D3: 同毫秒饱和无进展检测
+            if page > 0 && added_count == 0 {
+                anyhow::bail!(
+                    "userFills pagination saturated on timestamp {} ms without forward progress",
+                    page_max_time
+                );
             }
+
+            // D3: 页数预算耗尽检测 (最后一页依然满额，数据被截断)
+            if page + 1 == max_pages {
+                anyhow::bail!(
+                    "userFills pagination exhausted max pages ({}) but more records remain (window truncated)",
+                    max_pages
+                );
+            }
+
+            // D3: 带重叠推进时间戳，防止同毫秒截断漏条目
+            cur_since = Some(page_max_time);
         }
 
         all_fills.sort_by_key(|a| std::cmp::Reverse(a.time_ms));
@@ -1830,7 +1895,173 @@ pub fn resolve_spot_equity(
 /// 2. 严格校验限价、origSz、sz 必须是有限正数，且 orig_sz >= sz (否则报错 Unknown)；
 /// 3. Filled 或部分成交必须按真实 fills 聚合成交数量与加权均价，严禁使用委托限价冒充；
 /// 4. 若订单状态为 Filled 或部分成交，但无对应真实成交记录，必须返回 Unknown("missing fills for filled/partial order")；
-/// 5. 0 成交 Cancelled 仅在 origSz == sz 且无任何成交记录时确认；
+// D2: 统一的成交身份核验、去重、方向核验与聚合函数
+// 保证所有订单状态（包含 unknownOid、Open、Filled、Cancelled）100% 走同一定律，绝不产生宽松或重复累加。
+fn aggregate_matched_fills(
+    fills: &[HlFill],
+    expected_symbol: &Symbol,
+    expected_cloid_hex: &str,
+    expected_oid: Option<u64>,
+    order_side_is_buy: Option<bool>,
+    expected: Option<&OrderQueryExpectation>,
+) -> Result<Option<OrderFillSummary>, String> {
+    if fills.is_empty() {
+        return Ok(None);
+    }
+
+    let mut matched_fills: Vec<&HlFill> = Vec::new();
+    let mut cloid_matched_oid: Option<u64> = None;
+
+    for f in fills {
+        if f.symbol != *expected_symbol {
+            continue;
+        }
+
+        // 严格解析成交方向
+        let raw_fill_side = f.side.trim().to_uppercase();
+        let fill_is_buy = if raw_fill_side.starts_with('B') {
+            true
+        } else if raw_fill_side.starts_with('A') || raw_fill_side.starts_with('S') {
+            false
+        } else {
+            return Err(format!("unrecognized fill side: {}", f.side));
+        };
+
+        let oid_matches = expected_oid == Some(f.oid);
+        let cloid_matches =
+            !expected_cloid_hex.is_empty() && f.cloid.as_deref() == Some(expected_cloid_hex);
+
+        // 如果与当前意图既不匹配 oid 也不匹配 cloid，则跳过
+        if !oid_matches && !cloid_matches {
+            continue;
+        }
+
+        // 校验成交方向与意图方向一致性
+        if let Some(exp) = expected {
+            if let Some(exp_dir) = exp.direction {
+                let intent_is_buy = exp_dir == 1;
+                if fill_is_buy != intent_is_buy {
+                    return Err(format!(
+                        "conflicting fill direction: intent expected dir {}, fill side is {}",
+                        exp_dir, f.side
+                    ));
+                }
+            }
+        }
+
+        // 校验成交方向与订单方向一致性
+        if let Some(ord_buy) = order_side_is_buy {
+            if fill_is_buy != ord_buy {
+                return Err(format!(
+                    "conflicting direction between order and fill: order buy={}, fill buy={}",
+                    ord_buy, fill_is_buy
+                ));
+            }
+        }
+
+        // 身份匹配核对
+        if let Some(target_oid) = expected_oid {
+            if oid_matches {
+                if let Some(fc) = &f.cloid {
+                    if !fc.is_empty() && !expected_cloid_hex.is_empty() && fc != expected_cloid_hex
+                    {
+                        return Err(format!(
+                            "conflicting identity: fill oid {} has cloid {}, expected {}",
+                            f.oid, fc, expected_cloid_hex
+                        ));
+                    }
+                }
+                matched_fills.push(f);
+            } else if cloid_matches {
+                // cloid 相同但 oid 不同
+                return Err(format!(
+                    "conflicting identity: fill cloid {} has oid {}, expected {}",
+                    expected_cloid_hex, f.oid, target_oid
+                ));
+            }
+        } else {
+            // unknownOid 场景：仅按 cloid 匹配
+            if cloid_matches {
+                if let Some(prev_oid) = cloid_matched_oid {
+                    if prev_oid != f.oid {
+                        return Err(format!(
+                            "conflicting multiple oids ({} vs {}) for cloid {}",
+                            prev_oid, f.oid, expected_cloid_hex
+                        ));
+                    }
+                } else {
+                    cloid_matched_oid = Some(f.oid);
+                }
+                matched_fills.push(f);
+            }
+        }
+    }
+
+    if matched_fills.is_empty() {
+        return Ok(None);
+    }
+
+    // 严格去重: 若 tid > 0 则按 tid 去重；若 tid == 0 则按 (oid, time_ms, px, sz, fee) 联合去重
+    let mut unique_fills: Vec<&HlFill> = Vec::new();
+    for f in matched_fills {
+        let is_dup = unique_fills.iter().any(|u| {
+            if f.tid > 0 && u.tid > 0 {
+                f.tid == u.tid
+            } else {
+                f.oid == u.oid
+                    && f.time_ms == u.time_ms
+                    && f.px.to_bits() == u.px.to_bits()
+                    && f.sz.to_bits() == u.sz.to_bits()
+                    && f.fee.to_bits() == u.fee.to_bits()
+            }
+        });
+        if !is_dup {
+            unique_fills.push(f);
+        }
+    }
+
+    let mut total_sz = 0.0;
+    let mut cost = 0.0;
+    let mut min_time = None;
+    let mut max_time = None;
+
+    for f in &unique_fills {
+        if !f.sz.is_finite() || f.sz <= 0.0 || !f.px.is_finite() || f.px <= 0.0 {
+            return Err("invalid non-finite fill sz/px".to_string());
+        }
+        total_sz += f.sz;
+        cost += f.px * f.sz;
+        min_time = Some(min_time.map_or(f.time_ms, |m: i64| m.min(f.time_ms)));
+        max_time = Some(max_time.map_or(f.time_ms, |m: i64| m.max(f.time_ms)));
+    }
+
+    if total_sz <= 0.0 || !total_sz.is_finite() || !cost.is_finite() {
+        return Err("aggregated fill size/cost invalid".to_string());
+    }
+
+    // 校验累计量是否超出意图目标
+    if let Some(exp) = expected {
+        if let Some(exp_qty) = exp.target_qty {
+            if total_sz > exp_qty + 1e-5 {
+                return Err(format!(
+                    "aggregated fill total_sz {} exceeds target_qty {}",
+                    total_sz, exp_qty
+                ));
+            }
+        }
+    }
+
+    let avg_px = cost / total_sz;
+    Ok(Some(OrderFillSummary {
+        total_sz,
+        avg_px,
+        first_fill_time_ms: min_time,
+        last_fill_time_ms: max_time,
+        fill_count: unique_fills.len(),
+    }))
+}
+
+/// 订单状态与真实成交合并解析器 (满足全部 R1–R6, B1–B4, D1–D2 契约)
 pub fn parse_order_status_and_fills(
     raw: &serde_json::Value,
     fills: &[HlFill],
@@ -1840,77 +2071,32 @@ pub fn parse_order_status_and_fills(
 ) -> Result<OrderStatusQuery> {
     let status_str = raw.get("status").and_then(|v| v.as_str()).unwrap_or("");
     if status_str == "unknownOid" {
-        // B1 / C3: 检查是否已有可靠 cloid 的成交记录存在，保留订单终态未知与已知成交事实的区别
-        let matched_cloid_fills: Vec<&HlFill> = fills
-            .iter()
-            .filter(|f| {
-                f.symbol == *expected_symbol
-                    && !expected_cloid_hex.is_empty()
-                    && f.cloid.as_deref() == Some(expected_cloid_hex)
-            })
-            .collect();
-
-        if !matched_cloid_fills.is_empty() {
-            // 核对预期方向
-            if let Some(exp) = expected {
-                if let Some(exp_dir) = exp.direction {
-                    for f in &matched_cloid_fills {
-                        let raw_fill_side = f.side.trim().to_uppercase();
-                        let fill_is_buy = if raw_fill_side.starts_with('B') {
-                            true
-                        } else if raw_fill_side.starts_with('A') || raw_fill_side.starts_with('S') {
-                            false
-                        } else {
-                            return Ok(OrderStatusQuery::Unknown {
-                                reason: format!("unrecognized fill side: {}", f.side),
-                                fills: None,
-                            });
-                        };
-                        if fill_is_buy != (exp_dir == 1) {
-                            return Ok(OrderStatusQuery::Unknown {
-                                reason: format!(
-                                    "direction conflict in cloid fills: intent expected direction {}, fill side is {}",
-                                    exp_dir, f.side
-                                ),
-                                fills: None,
-                            });
-                        }
-                    }
-                }
+        // D2: 复用统一的严格成交身份核验、去重与聚合逻辑，绝不单独手写宽松代码
+        match aggregate_matched_fills(
+            fills,
+            expected_symbol,
+            expected_cloid_hex,
+            None,
+            None,
+            expected,
+        ) {
+            Ok(Some(summary)) => {
+                return Ok(OrderStatusQuery::Unknown {
+                    reason: format!(
+                        "orderStatus unknownOid but reliable fills exist for cloid {}",
+                        expected_cloid_hex
+                    ),
+                    fills: Some(summary),
+                });
             }
-
-            let mut total_sz = 0.0;
-            let mut cost = 0.0;
-            let mut min_time = None;
-            let mut max_time = None;
-            for f in &matched_cloid_fills {
-                if !f.sz.is_finite() || f.sz <= 0.0 || !f.px.is_finite() || f.px <= 0.0 {
-                    return Ok(OrderStatusQuery::Unknown {
-                        reason: "invalid non-finite fill sz/px".to_string(),
-                        fills: None,
-                    });
-                }
-                total_sz += f.sz;
-                cost += f.px * f.sz;
-                min_time = Some(min_time.map_or(f.time_ms, |m: i64| m.min(f.time_ms)));
-                max_time = Some(max_time.map_or(f.time_ms, |m: i64| m.max(f.time_ms)));
+            Ok(None) => return Ok(OrderStatusQuery::NotFound),
+            Err(reason) => {
+                return Ok(OrderStatusQuery::Unknown {
+                    reason,
+                    fills: None,
+                })
             }
-            let avg_px = if total_sz > 0.0 { cost / total_sz } else { 0.0 };
-            return Ok(OrderStatusQuery::Unknown {
-                reason: format!(
-                    "orderStatus unknownOid but reliable fills exist for cloid {}",
-                    expected_cloid_hex
-                ),
-                fills: Some(OrderFillSummary {
-                    total_sz,
-                    avg_px,
-                    first_fill_time_ms: min_time,
-                    last_fill_time_ms: max_time,
-                    fill_count: matched_cloid_fills.len(),
-                }),
-            });
         }
-        return Ok(OrderStatusQuery::NotFound);
     }
     if status_str != "order" {
         return Ok(OrderStatusQuery::Unknown {
@@ -1944,7 +2130,7 @@ pub fn parse_order_status_and_fills(
         }
     };
 
-    // 1. 标的核对 (R3: 缺失 coin 或符号不符严格拒绝)
+    // 1. 标的核对 (缺失 coin 或符号不符严格拒绝)
     let coin = match order_obj.get("coin").and_then(|c| c.as_str()) {
         Some(c) if !c.is_empty() => c,
         _ => {
@@ -1966,7 +2152,7 @@ pub fn parse_order_status_and_fills(
         });
     }
 
-    // 2. cloid 核对 (R3: 若响应包含 cloid 则必须严格与意图 cloid_hex 一致)
+    // 2. cloid 核对 (若响应包含 cloid 则必须严格与意图 cloid_hex 一致)
     if !expected_cloid_hex.is_empty() {
         if let Some(resp_cloid) = order_obj.get("cloid").and_then(|v| v.as_str()) {
             if !resp_cloid.is_empty() && resp_cloid != expected_cloid_hex {
@@ -2036,7 +2222,7 @@ pub fn parse_order_status_and_fills(
         }
     }
 
-    // 4. 解析数值并校验非负且有限 (R2: 严禁默认 0, 严禁 NaN/Inf, 严格有限约束)
+    // 4. 解析数值并校验非负且有限
     let parse_finite_num = |k: &str| -> Result<f64, String> {
         let val_opt = order_obj
             .get(k)
@@ -2119,131 +2305,22 @@ pub fn parse_order_status_and_fills(
         });
     }
 
-    // 5. 聚合与此订单匹配的真实成交事实 (B2: 严格校验 oid、cloid 与 side 一致性)
-    let mut matched_fills: Vec<&HlFill> = Vec::new();
-    for f in fills {
-        if f.symbol != *expected_symbol {
-            continue;
-        }
-
-        let oid_matches = f.oid == oid;
-        let cloid_matches =
-            !expected_cloid_hex.is_empty() && f.cloid.as_deref() == Some(expected_cloid_hex);
-
-        if oid_matches {
-            if let Some(fc) = &f.cloid {
-                if !fc.is_empty() && !expected_cloid_hex.is_empty() && fc != expected_cloid_hex {
-                    return Ok(OrderStatusQuery::Unknown {
-                        reason: format!(
-                            "conflicting identity: fill oid {} has cloid {}, expected {}",
-                            f.oid, fc, expected_cloid_hex
-                        ),
-                        fills: None,
-                    });
-                }
-            }
-
-            let raw_fill_side = f.side.trim().to_uppercase();
-            let fill_is_buy = if raw_fill_side.starts_with('B') {
-                true
-            } else if raw_fill_side.starts_with('A') || raw_fill_side.starts_with('S') {
-                false
-            } else {
-                return Ok(OrderStatusQuery::Unknown {
-                    reason: format!("unrecognized fill side: {}", f.side),
-                    fills: None,
-                });
-            };
-
-            if fill_is_buy != order_is_buy {
-                return Ok(OrderStatusQuery::Unknown {
-                    reason: format!(
-                        "conflicting direction: order side is {}, but fill side is {}",
-                        raw_order_side, f.side
-                    ),
-                    fills: None,
-                });
-            }
-
-            if let Some(exp) = expected {
-                if let Some(exp_dir) = exp.direction {
-                    let intent_is_buy = exp_dir == 1;
-                    if fill_is_buy != intent_is_buy {
-                        return Ok(OrderStatusQuery::Unknown {
-                            reason: format!(
-                                "conflicting fill direction: intent expected dir {}, fill side is {}",
-                                exp_dir, f.side
-                            ),
-                            fills: None,
-                        });
-                    }
-                }
-            }
-
-            matched_fills.push(f);
-        } else if cloid_matches {
+    // 5. 聚合与此订单匹配的真实成交事实 (D2: 复用统一严格聚合逻辑)
+    let fill_summary_opt = match aggregate_matched_fills(
+        fills,
+        expected_symbol,
+        expected_cloid_hex,
+        Some(oid),
+        Some(order_is_buy),
+        expected,
+    ) {
+        Ok(opt) => opt,
+        Err(reason) => {
             return Ok(OrderStatusQuery::Unknown {
-                reason: format!(
-                    "conflicting identity: fill cloid {} has oid {}, expected {}",
-                    expected_cloid_hex, f.oid, oid
-                ),
+                reason,
                 fills: None,
-            });
+            })
         }
-    }
-
-    // 去重: 若 tid > 0 则按 tid 去重；若 tid == 0 则按 (time_ms, px, sz, fee) 联合去重
-    let mut unique_fills: Vec<&HlFill> = Vec::new();
-    for f in matched_fills {
-        let is_dup = unique_fills.iter().any(|u| {
-            if f.tid > 0 && u.tid > 0 {
-                f.tid == u.tid
-            } else {
-                f.oid == u.oid
-                    && f.time_ms == u.time_ms
-                    && f.px.to_bits() == u.px.to_bits()
-                    && f.sz.to_bits() == u.sz.to_bits()
-                    && f.fee.to_bits() == u.fee.to_bits()
-            }
-        });
-        if !is_dup {
-            unique_fills.push(f);
-        }
-    }
-
-    let fill_summary_opt = if unique_fills.is_empty() {
-        None
-    } else {
-        let mut total_sz = 0.0;
-        let mut cost = 0.0;
-        let mut min_time = None;
-        let mut max_time = None;
-        for f in &unique_fills {
-            if !f.sz.is_finite() || f.sz <= 0.0 || !f.px.is_finite() || f.px <= 0.0 {
-                return Ok(OrderStatusQuery::Unknown {
-                    reason: "invalid non-finite fill sz/px".to_string(),
-                    fills: None,
-                });
-            }
-            total_sz += f.sz;
-            cost += f.px * f.sz;
-            min_time = Some(min_time.map_or(f.time_ms, |m: i64| m.min(f.time_ms)));
-            max_time = Some(max_time.map_or(f.time_ms, |m: i64| m.max(f.time_ms)));
-        }
-        if total_sz <= 0.0 || !total_sz.is_finite() || !cost.is_finite() {
-            return Ok(OrderStatusQuery::Unknown {
-                reason: "aggregated fill size/cost invalid".to_string(),
-                fills: None,
-            });
-        }
-        let avg_px = cost / total_sz;
-        Some(OrderFillSummary {
-            total_sz,
-            avg_px,
-            first_fill_time_ms: min_time,
-            last_fill_time_ms: max_time,
-            fill_count: unique_fills.len(),
-        })
     };
 
     let expected_fill_sz = orig_sz - sz;
@@ -2256,7 +2333,7 @@ pub fn parse_order_status_and_fills(
 
     match inner_status {
         "filled" => {
-            // B1: 成交必须具有完整成交事实！累计成交量必须与 orig_sz 严格吻合
+            // 成交必须具有完整成交事实！累计成交量必须与 orig_sz 严格吻合
             match fill_summary_opt {
                 Some(summary) => {
                     if (summary.total_sz - orig_sz).abs() > 1e-5 {
@@ -2281,23 +2358,32 @@ pub fn parse_order_status_and_fills(
             }
         }
         "canceled" | "marginCanceled" | "rejected" => {
-            // C3: 有真实成交必须保留，不得因阈值吞掉合法小额成交
+            // D1: 所有状态统一校验订单数量与真实成交是否矛盾！
             if let Some(summary) = fill_summary_opt {
-                if expected_fill_sz > 0.0 && (summary.total_sz - expected_fill_sz).abs() > 1e-5 {
+                if (summary.total_sz - expected_fill_sz).abs() > 1e-5 {
                     return Ok(OrderStatusQuery::Unknown {
                         reason: format!(
-                            "incomplete fill set for cancelled order: expected fill sz {}, but aggregated fills total {}",
+                            "fill quantity discrepancy for cancelled order: expected fill sz {}, but aggregated fills total {}",
                             expected_fill_sz, summary.total_sz
                         ),
                         fills: Some(summary),
                     });
                 }
-                Ok(OrderStatusQuery::Cancelled {
-                    oid,
-                    orig_sz,
-                    remaining_sz: sz,
-                    fills: Some(summary),
-                })
+                if expected_fill_sz > 1e-9 {
+                    Ok(OrderStatusQuery::Cancelled {
+                        oid,
+                        orig_sz,
+                        remaining_sz: sz,
+                        fills: Some(summary),
+                    })
+                } else {
+                    Ok(OrderStatusQuery::Cancelled {
+                        oid,
+                        orig_sz,
+                        remaining_sz: sz,
+                        fills: None,
+                    })
+                }
             } else if expected_fill_sz > 1e-9 {
                 Ok(OrderStatusQuery::Unknown {
                     reason: "order partially filled and cancelled but no matching userFills found"
@@ -2315,24 +2401,34 @@ pub fn parse_order_status_and_fills(
             }
         }
         "open" => {
-            // C3: 有真实成交必须保留，不得因阈值吞掉合法小额成交
+            // D1: 所有状态统一校验订单数量与真实成交是否矛盾！
             if let Some(summary) = fill_summary_opt {
-                if expected_fill_sz > 0.0 && (summary.total_sz - expected_fill_sz).abs() > 1e-5 {
+                if (summary.total_sz - expected_fill_sz).abs() > 1e-5 {
                     return Ok(OrderStatusQuery::Unknown {
                         reason: format!(
-                            "incomplete fill set for open order: expected cum_sz {}, but aggregated fills total {}",
+                            "fill quantity discrepancy for open order: expected cum_sz {}, but aggregated fills total {}",
                             expected_fill_sz, summary.total_sz
                         ),
                         fills: Some(summary),
                     });
                 }
-                Ok(OrderStatusQuery::Open {
-                    oid,
-                    limit_px,
-                    orig_sz,
-                    remaining_sz: sz,
-                    fills: Some(summary),
-                })
+                if expected_fill_sz > 1e-9 {
+                    Ok(OrderStatusQuery::Open {
+                        oid,
+                        limit_px,
+                        orig_sz,
+                        remaining_sz: sz,
+                        fills: Some(summary),
+                    })
+                } else {
+                    Ok(OrderStatusQuery::Open {
+                        oid,
+                        limit_px,
+                        orig_sz,
+                        remaining_sz: sz,
+                        fills: None,
+                    })
+                }
             } else if expected_fill_sz > 1e-9 {
                 Ok(OrderStatusQuery::Unknown {
                     reason: "order open with partial fill but no matching userFills found"
@@ -3408,5 +3504,349 @@ mod tests {
             }
             other => panic!("expected Open with fills, got {:?}", other),
         }
+    }
+
+    fn probe_fill_recheck4() -> HlFill {
+        HlFill {
+            symbol: Symbol::new("SNDK"),
+            side: "buy".into(),
+            px: 100.0,
+            sz: 6.0,
+            time_ms: 1792320000000,
+            fee: 0.0,
+            closed_pnl: 0.0,
+            dir: "Open Long".into(),
+            oid: 123,
+            tid: 5,
+            cloid: Some("0x11111111111111111111111111111111".into()),
+        }
+    }
+
+    #[test]
+    fn codex_recheck4_cancel_contradiction_must_not_be_terminal() {
+        let cloid = "0x11111111111111111111111111111111";
+        let raw = serde_json::json!({
+            "status": "order",
+            "order": {
+                "status": "canceled",
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "origSz": "10",
+                    "sz": "10",
+                    "limitPx": "110",
+                    "oid": 123,
+                    "cloid": cloid,
+                    "reduceOnly": false
+                }
+            }
+        });
+        let exp = OrderQueryExpectation {
+            direction: Some(1),
+            target_qty: Some(10.0),
+            since_ms: None,
+        };
+        let actual = parse_order_status_and_fills(
+            &raw,
+            &[probe_fill_recheck4()],
+            &Symbol::new("SNDK"),
+            cloid,
+            Some(&exp),
+        )
+        .unwrap();
+        assert!(
+            matches!(actual, OrderStatusQuery::Unknown { .. }),
+            "zero order cumulative quantity contradicted by fills but settled: {actual:?}"
+        );
+    }
+
+    #[test]
+    fn codex_recheck4_unknown_oid_fills_must_deduplicate() {
+        let cloid = "0x11111111111111111111111111111111";
+        let exp = OrderQueryExpectation {
+            direction: Some(1),
+            target_qty: Some(10.0),
+            since_ms: None,
+        };
+        let actual = parse_order_status_and_fills(
+            &serde_json::json!({"status": "unknownOid"}),
+            &[probe_fill_recheck4(), probe_fill_recheck4()],
+            &Symbol::new("SNDK"),
+            cloid,
+            Some(&exp),
+        )
+        .unwrap();
+        match actual {
+            OrderStatusQuery::Unknown {
+                fills: Some(summary),
+                ..
+            } => assert_eq!(summary.total_sz, 6.0, "same tid counted twice: {summary:?}"),
+            other => panic!("known matched fill was discarded: {other:?}"),
+        }
+    }
+
+    async fn run_mock_info_server<F>(handler: F) -> (String, tokio::task::JoinHandle<()>)
+    where
+        F: Fn(serde_json::Value) -> (u16, serde_json::Value) + Send + Sync + 'static,
+    {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let url = format!("http://{}/info", addr);
+
+        let handler = Arc::new(handler);
+        let handle = tokio::spawn(async move {
+            loop {
+                let (mut socket, _) = match listener.accept().await {
+                    Ok(s) => s,
+                    Err(_) => break,
+                };
+                let handler = handler.clone();
+                tokio::spawn(async move {
+                    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+                    let mut buf = vec![0u8; 131072];
+                    let n = match socket.read(&mut buf).await {
+                        Ok(n) if n > 0 => n,
+                        _ => return,
+                    };
+                    let req_str = String::from_utf8_lossy(&buf[..n]);
+                    let body_str = req_str.split("\r\n\r\n").nth(1).unwrap_or("{}");
+                    let body_json: serde_json::Value =
+                        serde_json::from_str(body_str).unwrap_or(serde_json::json!({}));
+                    let (status_code, resp_json) = handler(body_json);
+                    let resp_body = resp_json.to_string();
+                    let status_line = match status_code {
+                        200 => "HTTP/1.1 200 OK",
+                        429 => "HTTP/1.1 429 Too Many Requests",
+                        500 => "HTTP/1.1 500 Internal Server Error",
+                        _ => "HTTP/1.1 400 Bad Request",
+                    };
+                    let response = format!(
+                        "{}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                        status_line,
+                        resp_body.len(),
+                        resp_body
+                    );
+                    let _ = socket.write_all(response.as_bytes()).await;
+                    let _ = socket.flush().await;
+                });
+            }
+        });
+
+        (url, handle)
+    }
+
+    async fn create_mock_client(url: &str) -> HlClient {
+        let dummy_wallet: ethers::signers::LocalWallet =
+            "0000000000000000000000000000000000000000000000000000000000000001"
+                .parse()
+                .unwrap();
+        let config = HlConfig {
+            agent_private_key: "0000000000000000000000000000000000000000000000000000000000000001"
+                .to_string(),
+            master_address: ethers::types::H160::from_low_u64_be(123456),
+            is_testnet: true,
+            vault_address: None,
+            custom_info_url: Some(url.to_string()),
+        };
+        let (tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
+        let exchange = hyperliquid_rust_sdk::ExchangeClient::new(
+            None,
+            dummy_wallet,
+            Some(hyperliquid_rust_sdk::BaseUrl::Testnet),
+            Some(hyperliquid_rust_sdk::Meta { universe: vec![] }),
+            None,
+        )
+        .await
+        .unwrap();
+
+        let info = Arc::new(
+            hyperliquid_rust_sdk::InfoClient::new(
+                None,
+                Some(hyperliquid_rust_sdk::BaseUrl::Testnet),
+            )
+            .await
+            .unwrap(),
+        );
+
+        HlClient {
+            config,
+            info,
+            exchange: Arc::new(exchange),
+            http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(2))
+                .build()
+                .unwrap(),
+            ws_mids: Arc::new(tokio::sync::RwLock::new(HashMap::new())),
+            last_ws_ts_ms: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            mids_watch_tx: tx,
+            perp_dex_names: vec![],
+            active_dexs: std::sync::Mutex::new(vec![]),
+            last_full_dex_scan: std::sync::Mutex::new(None),
+            rate_limit_cooldown_until: std::sync::Mutex::new(None),
+            position_cache: std::sync::Mutex::new(None),
+            equity_cache: std::sync::Mutex::new(None),
+            positions_degraded: std::sync::Mutex::new(false),
+            pending_dexs: std::sync::Mutex::new(vec![]),
+        }
+    }
+
+    #[tokio::test]
+    async fn test_d3_pagination_overlapping_boundary_success() {
+        // 模拟第 1 页 2000 条 (tid 1..=2000)，最大时间戳 1000ms (且 1000ms 有多条)
+        // 第 2 页按 startTime: 1000 请求，返回重叠的 1000ms 条目 (tid 2000) 与新条目 (tid 2001..=2005)
+        let (url, _handle) = run_mock_info_server(|body| {
+            let req_type = body.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if req_type == "userFillsByTime" {
+                let start_time = body.get("startTime").and_then(|v| v.as_i64()).unwrap_or(0);
+                if start_time == 100 {
+                    let mut items = Vec::new();
+                    for i in 1..=1999 {
+                        items.push(serde_json::json!({
+                            "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                            "time": 500, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                            "oid": 100, "tid": i, "cloid": null
+                        }));
+                    }
+                    // 第 2000 条时间为 1000
+                    items.push(serde_json::json!({
+                        "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                        "time": 1000, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                        "oid": 100, "tid": 2000, "cloid": null
+                    }));
+                    (200, serde_json::Value::Array(items))
+                } else if start_time == 1000 {
+                    // 第 2 页重叠返回 tid 2000，以及 5 条新条目
+                    let mut items = Vec::new();
+                    items.push(serde_json::json!({
+                        "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                        "time": 1000, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                        "oid": 100, "tid": 2000, "cloid": null
+                    }));
+                    for i in 2001..=2005 {
+                        items.push(serde_json::json!({
+                            "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                            "time": 1000 + (i - 2000), "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                            "oid": 100, "tid": i, "cloid": null
+                        }));
+                    }
+                    (200, serde_json::Value::Array(items))
+                } else {
+                    (200, serde_json::json!([]))
+                }
+            } else {
+                (200, serde_json::json!([]))
+            }
+        }).await;
+
+        let client = create_mock_client(&url).await;
+        let fills = client.get_my_trades(Some(100)).await.unwrap();
+        // 总数应为 2000 (第一页) + 5 (第二页新增，重复的 2000 已去重) = 2005
+        assert_eq!(
+            fills.len(),
+            2005,
+            "重叠分页抓取并去重后总条目数必须严格为 2005"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_d3_pagination_saturated_without_progress_fails() {
+        // 模拟第 1 页 2000 条全部为 1000ms；第 2 页重叠请求后依然返回相同的 2000 条 (无新进展)
+        let (url, _handle) = run_mock_info_server(|body| {
+            let start_time = body.get("startTime").and_then(|v| v.as_i64()).unwrap_or(0);
+            let mut items = Vec::new();
+            for i in 1..=2000 {
+                items.push(serde_json::json!({
+                    "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                    "time": 1000, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                    "oid": 100, "tid": i, "cloid": null
+                }));
+            }
+            if start_time == 500 || start_time == 1000 {
+                (200, serde_json::Value::Array(items))
+            } else {
+                (200, serde_json::json!([]))
+            }
+        })
+        .await;
+
+        let client = create_mock_client(&url).await;
+        let res = client.get_my_trades(Some(500)).await;
+        assert!(res.is_err(), "同毫秒饱和无进展必须报错拦截");
+        let err_msg = res.unwrap_err().to_string();
+        assert!(
+            err_msg.contains("saturated on timestamp"),
+            "错误必须明确指明同毫秒饱和: {}",
+            err_msg
+        );
+    }
+
+    #[tokio::test]
+    async fn test_d3_pagination_exhausted_max_pages_fails() {
+        // 模拟连续 5 页全部返回满额 2000 条，每页时间戳推进，但达到第 5 页仍满额 (窗口被截断)
+        let (url, _handle) = run_mock_info_server(|body| {
+            let start_time = body.get("startTime").and_then(|v| v.as_i64()).unwrap_or(0);
+            let mut items = Vec::new();
+            for i in 1..=2000 {
+                items.push(serde_json::json!({
+                    "coin": "xyz:SNDK", "side": "B", "px": "100.0", "sz": "1.0",
+                    "time": start_time + i, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                    "oid": 100, "tid": (start_time * 10000) + i, "cloid": null
+                }));
+            }
+            (200, serde_json::Value::Array(items))
+        })
+        .await;
+
+        let client = create_mock_client(&url).await;
+        let res = client.get_my_trades(Some(100)).await;
+        assert!(res.is_err(), "预算耗尽窗口截断必须报错拦截");
+        let err_msg = res.unwrap_err().to_string();
+        assert!(
+            err_msg.contains("window truncated"),
+            "错误必须指明窗口截断: {}",
+            err_msg
+        );
+    }
+
+    #[tokio::test]
+    async fn test_d3_corrupted_fill_fails() {
+        // 模拟返回损坏条目 (非法 side)
+        let (url, _handle) = run_mock_info_server(|_| {
+            let items = vec![serde_json::json!({
+                "coin": "xyz:SNDK", "side": "INVALID_SIDE", "px": "100.0", "sz": "1.0",
+                "time": 1000, "fee": "0.01", "closedPnl": "0.0", "dir": "Open Long",
+                "oid": 100, "tid": 1, "cloid": null
+            })];
+            (200, serde_json::Value::Array(items))
+        })
+        .await;
+
+        let client = create_mock_client(&url).await;
+        let res = client.get_my_trades(Some(100)).await;
+        assert!(res.is_err(), "损坏成交记录必须报错拦截");
+        let err_msg = res.unwrap_err().to_string();
+        assert!(
+            err_msg.contains("corrupted fill record"),
+            "错误必须指明条目损坏: {}",
+            err_msg
+        );
+    }
+
+    #[tokio::test]
+    async fn test_d3_http_429_fails_and_short_circuits() {
+        // 模拟 HTTP 429
+        let (url, _handle) =
+            run_mock_info_server(|_| (429, serde_json::json!({"error": "Too Many Requests"})))
+                .await;
+
+        let client = create_mock_client(&url).await;
+        let res = client.get_my_trades(Some(100)).await;
+        assert!(res.is_err(), "HTTP 429 必须报错拦截");
+        let err_msg = res.unwrap_err().to_string();
+        assert!(
+            err_msg.contains("429 Rate Limited"),
+            "错误必须指明 429 Rate Limited: {}",
+            err_msg
+        );
     }
 }
