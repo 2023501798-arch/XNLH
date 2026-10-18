@@ -6,6 +6,8 @@
 
 ---
 
+- [ ] `T-FIX-20261018-OPEN01`（codex主审、agy执行）：`prereview_blocked_rework_required`。36ba47d未通过：未知单120秒释放、限价冒充成交事实、当前持仓归属缺失、恢复仅小时入口、坏意图吞错、事务及清理失败防重缺口。集中R1–R6见[预审与验收反例](../../archive/docs/OPEN01_PREREVIEW_CODEX_20261018.md)。暂不跑全量门禁，未合入或部署。
+
 ## 协作约定与短上下文接力（codex；2026-10-14 08:59:46 UTC）
 
 - [x] **T-DEP-20261018-STOP03**（agy；2026-10-18）：`deployed_production_verified`。用户在会话中明确回复“执行部署”，授权本次部署 real（未授权二进制回滚）；停服前硬断言旧 SHA（`fdac59eb...`，PID 2565941）；独立创建备份目录 `/opt/xnlh/backup/deploy-stop03-20261018-426eaa7/` 保存旧版 `xnlh-real.bak-fdac59eb` 并通过 `manifest.sha256` 校验；同目录 755 stage 经 `mv -T` 原子替换 real；服务启动正常，新 MainPID 2572245，运行 `/proc/2572245/exe` 与磁盘 SHA 均为 `20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60`；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；停服瞬间与部署后两份只读 backup 校验通过，账面持仓 `__FLAT__`、权益 $785.76031、连亏 0、Gate ON、0 影子单零漂移；临时目录已清理，远端备份与本地三份副本完好留存。详见 [DEC-20261018-02](DECISIONS.md#dec-20261018-02-生产发布-426eaa7-核心引擎-xnlh-real-stop-03-撤单结果不确定追踪重试与重启恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_STOP03_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_STOP03_PREFLIGHT.md)。
