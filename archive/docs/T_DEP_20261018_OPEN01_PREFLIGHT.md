@@ -61,7 +61,7 @@
 ### 2.1 隔离防护条件
 1. **私有临时目录**: 使用隔离私有临时路径，真实业务数据库路径由环境变量重定向至假哨兵目录；
 2. **假格式凭据**: 注入格式合法但完全虚构的测试凭据 (`HL_AGENT_PRIVATE_KEY="0x"+"1"*64`, `HL_MASTER_ADDRESS="0x"+"2"*40`)；
-3. **外网阻断**: 注入无效代理 `HTTP_PROXY="http://127.0.0.1:1"`, `HTTPS_PROXY="http://127.0.0.1:1"` 设置不可达代理；
+3. **不可达代理**: 注入 `HTTP_PROXY="http://127.0.0.1:1"`, `HTTPS_PROXY="http://127.0.0.1:1"`；这不是系统级防火墙或网络命名空间隔离证明；
 4. **哨兵文件防篡改**: 预置 `trading_log.db`、`alpha_os.db`、`real_engine.lock` 并填充哨兵内容 `b"must not touch"`。
 
 ### 2.2 实测结果收据
@@ -113,11 +113,11 @@
 
 ### 4.1 待核实的前基线字段清单
 需通过即时只读 `.backup` 副本核对以下要素：
-1. **真实权益与资金**: `equity` 表最新一条记录，核对 equity、capital、peak_equity、day_start_equity；
-2. **真实持仓快照**: `position_snapshots` 表最新一条记录，确认是否依然为 `__FLAT__` (0 仓)；
+1. **账本权益与资金**: `equity` 最新记录的 equity/capital/positions及UTC时间；`shadow_state` 的peak_equity/day_start_equity/daily_anchor_day/exposure_pct，保留字段来源；不能把这些都称equity表原生字段；
+2. **账面持仓快照**: `position_snapshots` 最新ts对应完整批次，不只读取最后一行；核对所有标的、方向和数量是否仅有 `__FLAT__`。这不证明交易所实时持仓/挂单已核查；
 3. **连亏与熔断状态**: `consecutive_losses` 是否为 0，`kill_switch_stopped` 是否为 0；
-4. **广度门禁状态**: `breadth_gate` 是否依然为 `ON`；
-5. **在途意图与未决队列**: 扫描 `sqlite_sequence`、`shadow_state` 及新表，确认是否有未决开仓意图（`entry_inflight_*`）或在途止损（`sl_inflight_*`）；
+4. **广度门禁状态**: 读取 `shadow_state.breadth_gate_state` 完整内容及asof/day/cycle，不把ON误称允许开仓；
+5. **在途意图与未决队列**: 扫描 `shadow_state` 的 `entry_inflight_*`、`sl_inflight_*`、`pending_sl_cancel_*`、`sl_cloid_*` 及实际持久化相关键。sqlite_sequence是自增序号，不是订单未决证据；缺键只证明账本未记录；
 6. **最新成交事实**: `trades` 表确认自上次核验后是否有新成交记录产生。
 
 ### 4.2 申请取只读副本的具体范围与操作命令
@@ -130,10 +130,12 @@ ssh xnlh-aliyun 'mkdir -p /tmp/xnlh-deploy-open01-99cd4a6 && sqlite3 "file:/opt/
 mkdir -p /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/baseline
 scp -O -C xnlh-aliyun:/tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db.gz /mnt/d/XNLH/scratch/deploy-open01-99cd4a6/baseline/
 
-# 3. 远端即时清理该临时副本
-ssh xnlh-aliyun 'rm -f /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db*'
+# 3. 本地先核对gzip SHA、解压后原件SHA及大小、回环一致性与integrity_check
+# 使用mode=ro&immutable=1只读本地副本，完成上述基线核查并保存原始证据
 
-# 4. 本地核对 SHA256 并使用 Python 脚本只读核查前基线字段
+# 4. 仅在本地下载与校验全部成功后，精确清理本批远端临时目录
+# 清理前确认绝对路径恰为 /tmp/xnlh-deploy-open01-99cd4a6，无不明既存内容
+# 失败则保留远端证据，不先删除，不使用DB通配符清理
 ```
 *(上述命令当前未执行，等待用户明确批准后方可执行)*。
 
@@ -158,9 +160,11 @@ ssh xnlh-aliyun 'rm -f /tmp/xnlh-deploy-open01-99cd4a6/trading_log_preflight.db*
      `/opt/xnlh/bin/xnlh-real.stage-99cd4a6`（权限 755 root:root）
    - 逐个校验 stage 文件 SHA256 与大小。
 4. **停服并取第二份 stopped 副本**:
+   - 停服前即时动态读取MainPID，断言运行/proc、磁盘real均为旧20b9bf18完整SHA，ops为旧ff912e77完整SHA；此前备份存在也不能跳过旧现场漂移检查；
+   - 核对新鲜基线及无冲突关键运维任务，stage/备份/manifest均预先验证完成；若出现真实持仓/未决状态或摘要漂移，停止并报告，不套用空仓方案；
    - 执行 `sudo -n systemctl stop xnlh-real`；
    - 硬断言 `inactive`、`MainPID=0`，且 `pgrep -x xnlh-real` 无残留；
-   - 停服瞬间导出第二份只读 backup `trading_log_stopped.db` 下载核对持仓基线。
+   - 停服瞬间导出第二份只读 backup `trading_log_stopped.db`，两级摘要及本地完整批次、资金风控/Gate/未决状态核验成功后才继续替换；
 5. **原子替换顺序（先运维工具，后核心引擎）**:
    - 先原子替换 ops: `sudo -n mv -T /opt/xnlh/bin/xnlh-ops.stage-99cd4a6 /opt/xnlh/bin/xnlh-ops`（硬断言磁盘新 SHA 为 `03370ad0...`）；
    - 后原子替换 real: `sudo -n mv -T /opt/xnlh/bin/xnlh-real.stage-99cd4a6 /opt/xnlh/bin/xnlh-real`（硬断言磁盘新 SHA 为 `80fb4cf1...`）。
@@ -229,3 +233,13 @@ printf '%s  %s\n' "$old_real_sha" "/proc/$pid/exe" | sha256sum -c -
 
 本方案严格遵守只读与隔离纪律，仅完成本地构建、原件与 gzip 固化、解压回环校验、参数签名确认、隔离 dry-run 冒烟以及生产服务器基础状态与调度的只读取证。**未读取生产数据库、未上传文件、未 stage、未备份生产二进制、未停启服务。**
 当前提交并推送独立分支 `agy/T-DEP-20261018-OPEN01-preflight` 交付 codex 集中审核，随后向用户申请具体生产动作（只读副本取证及部署）授权。
+
+## 八、codex 独立预检与执行边界校准
+
+codex核对来源99cd4a6的quant-rs业务差分为空；主仓固化两原件及两gzip实际SHA均与本报告表格一致，预检worktree的release二进制SHA也吻合。独立运行现有实际二进制dry-run测试：1 passed、28 deselected、1.83秒、退出0，未重复全量门禁。此处未声称独立重建或本轮独立生产取证；第三节线上状态来自agy15:41:31 UTC历史取证。
+
+本轮仅直接修正文档中的字段来源、最新持仓完整批次、订单键范围、下载先验后清理及停服前旧SHA检查，不让agy另做一轮文案返工。产物准备通过，资金/风控最新基线仍待用户授权新副本。
+
+下一阶段授权仅限：agy在 `/tmp/xnlh-deploy-open01-99cd4a6/` 从trading_log.db创建SQLite backup，gzip、记录两级摘要与大小，通过scp -O -C下载至本地baseline，校验并只读核查资金/持仓/Gate/未决键，成功后清理该精确远端临时目录；不读凭据、不上传程序、不备份/暂存二进制、不停启服务、不试单、不改Gate。仅用户明确批准后执行。
+
+后续部署审批须另列双二进制替换、停启、stopped/deployed副本和清理范围。若在尚未替换任何二进制时中止且旧摘要不变，恢复旧服务是否授权须在部署审批时明确；一旦替换后失败，保留日志和新旧版本状态，未经明确批准不自行回滚。ops与real可能处于不同替换阶段，回滚须逐文件核实现场。旧版不识别entry_inflight新语义，有持仓/未决时不能直接空仓回滚。
