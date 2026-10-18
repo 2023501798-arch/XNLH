@@ -184,22 +184,39 @@
 
 ---
 
-## 六、受影响 Crate 回归与质量检查
+## 六、第五轮复核意见 (E1) 有符号字段解析修复
+
+针对 codex 第五轮复核清单（`80b010d:archive/docs/OPEN01_RECHECK5_CODEX_20261018.md`）指出的解析器回归问题，完成最小定向修复：
+
+1. **E1: 有符号成交字段（fee、closedPnl）与价格数量正数约束解耦**
+   - 将数值解析拆分为两套明确语义的解析器：
+     * `parse_positive_num`: 必填字段，严格校验有限正数（`v.is_finite() && v > 0.0`），专用于 `px` 与 `sz`；
+     * `parse_signed_num`: 选填字段，允许合法有限有符号数（`v.is_finite()`），专用于 `fee` 与 `closedPnl`；
+   - 彻底解决合法亏损（如 `closedPnl = -12.5`）与负手续费（如 `fee = -0.01`）被静默置零的问题，完整保留原始有符号浮点值；
+   - 保持字段损坏时的强类型阻断：选填项缺省或为 null/空串时默认 `0.0`，但若存在且为非法字符、`NaN`、`Infinity` 或 `-Infinity` 时，严格抛出 `corrupted fill record` 错误，禁止静默吞错伪造数据。
+2. **回归覆盖与参数化矩阵**:
+   - 固化 codex 失败探针：`client::tests::codex_signed_fill_values_must_survive_http_parsing`；
+   - 参数化值域测试：`client::tests::test_e1_signed_fill_values_matrix`，覆盖负数、正数、零值及缺省/null；
+   - 参数化非法值拦截：`client::tests::test_e1_invalid_fill_values_rejected`，覆盖坏字符串、NaN、Infinity、非正 px/sz 的强类型报错阻断。
+
+---
+
+## 七、受影响 Crate 回归与质量检查
 
 1. **Codex 专项探针与反向回归**:
    ```bash
    cargo test -p xnlh-real codex_ -- --nocapture
-   # test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; finished in 0.09s
+   # test result: ok. 9 passed; 0 failed; 0 ignored; 0 measured; finished in 1.18s
    ```
 2. **定向审计测试**:
    ```bash
    cargo test -p xnlh-real -- test_audit_
    # test result: ok. 21 passed; 0 failed; 0 ignored; 0 measured; finished in 0.14s
    ```
-3. **`hl-client` 测试 (含 D1/D2 探针及 D3 本地 HTTP Mock)**:
+3. **`hl-client` 测试 (含 D1/D2 探针、D3 HTTP Mock 及 E1 有符号矩阵)**:
    ```bash
    cargo test -p hl-client
-   # 32 passed (lib) + 3 passed (integration) = 35 passed; 0 failed; finished in 4.76s
+   # 35 passed (lib) + 3 passed (integration) = 38 passed; 0 failed; finished in 29.10s
    ```
 4. **`xnlh-real` 全量单测**:
    ```bash

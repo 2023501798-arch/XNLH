@@ -1012,33 +1012,83 @@ impl HlClient {
                     );
                 };
 
-                let parse_num = |k: &str| -> Result<f64> {
-                    let val_opt = f
-                        .get(k)
-                        .and_then(|v| v.as_str())
-                        .and_then(|s| s.parse::<f64>().ok())
-                        .or_else(|| f.get(k).and_then(|v| v.as_f64()));
-                    match val_opt {
-                        Some(v) if v.is_finite() && v >= 0.0 => Ok(v),
-                        Some(v) => Err(anyhow!(
-                            "field {} is invalid non-finite or negative: {}",
-                            k,
-                            v
-                        )),
-                        None => Err(anyhow!("missing field {}", k)),
+                let parse_positive_num = |k: &str| -> Result<f64> {
+                    let val_opt = match f.get(k) {
+                        None | Some(serde_json::Value::Null) => {
+                            anyhow::bail!("missing field {}", k)
+                        }
+                        Some(serde_json::Value::String(s)) => {
+                            let trimmed = s.trim();
+                            match trimmed.parse::<f64>() {
+                                Ok(v) if v.is_finite() && v > 0.0 => v,
+                                Ok(v) => anyhow::bail!(
+                                    "field {} is non-positive or non-finite: {}",
+                                    k,
+                                    v
+                                ),
+                                Err(_) => {
+                                    anyhow::bail!("field {} is not a valid number: '{}'", k, s)
+                                }
+                            }
+                        }
+                        Some(serde_json::Value::Number(n)) => match n.as_f64() {
+                            Some(v) if v.is_finite() && v > 0.0 => v,
+                            Some(v) => {
+                                anyhow::bail!("field {} is non-positive or non-finite: {}", k, v)
+                            }
+                            None => {
+                                anyhow::bail!("field {} could not be converted to f64: {}", k, n)
+                            }
+                        },
+                        Some(_) => anyhow::bail!("field {} has unexpected JSON type in {}", k, f),
+                    };
+                    Ok(val_opt)
+                };
+
+                let parse_signed_num = |k: &str| -> Result<f64> {
+                    match f.get(k) {
+                        None | Some(serde_json::Value::Null) => Ok(0.0),
+                        Some(serde_json::Value::String(s)) => {
+                            let trimmed = s.trim();
+                            if trimmed.is_empty() {
+                                Ok(0.0)
+                            } else {
+                                match trimmed.parse::<f64>() {
+                                    Ok(v) if v.is_finite() => Ok(v),
+                                    Ok(v) => anyhow::bail!("field {} is non-finite: {}", k, v),
+                                    Err(_) => {
+                                        anyhow::bail!("field {} is not a valid number: '{}'", k, s)
+                                    }
+                                }
+                            }
+                        }
+                        Some(serde_json::Value::Number(n)) => match n.as_f64() {
+                            Some(v) if v.is_finite() => Ok(v),
+                            Some(v) => anyhow::bail!("field {} is non-finite: {}", k, v),
+                            None => {
+                                anyhow::bail!("field {} could not be converted to f64: {}", k, n)
+                            }
+                        },
+                        Some(_) => anyhow::bail!("field {} has unexpected JSON type in {}", k, f),
                     }
                 };
 
-                let px = parse_num("px")?;
-                let sz = parse_num("sz")?;
-                if px <= 0.0 || sz <= 0.0 {
-                    anyhow::bail!(
-                        "corrupted fill record in userFills: px and sz must be > 0 in {}",
-                        f
-                    );
-                }
-                let fee = parse_num("fee").unwrap_or(0.0);
-                let closed_pnl = parse_num("closedPnl").unwrap_or(0.0);
+                let px = match parse_positive_num("px") {
+                    Ok(v) => v,
+                    Err(e) => anyhow::bail!("corrupted fill record in userFills: {} in {}", e, f),
+                };
+                let sz = match parse_positive_num("sz") {
+                    Ok(v) => v,
+                    Err(e) => anyhow::bail!("corrupted fill record in userFills: {} in {}", e, f),
+                };
+                let fee = match parse_signed_num("fee") {
+                    Ok(v) => v,
+                    Err(e) => anyhow::bail!("corrupted fill record in userFills: {} in {}", e, f),
+                };
+                let closed_pnl = match parse_signed_num("closedPnl") {
+                    Ok(v) => v,
+                    Err(e) => anyhow::bail!("corrupted fill record in userFills: {} in {}", e, f),
+                };
 
                 let time_ms = match f.get("time").and_then(|v| v.as_i64()) {
                     Some(t) if t > 0 => t,
@@ -3848,5 +3898,140 @@ mod tests {
             "错误必须指明 429 Rate Limited: {}",
             err_msg
         );
+    }
+
+    #[tokio::test]
+    async fn codex_signed_fill_values_must_survive_http_parsing() {
+        let (url, handle) = run_mock_info_server(|_| {
+            (
+                200,
+                serde_json::json!([{
+                    "coin": "xyz:SNDK", "side": "A", "px": "100", "sz": "1", "time": 1000,
+                    "fee": "-0.01", "closedPnl": "-12.5", "dir": "Close Long", "oid": 123, "tid": 42
+                }]),
+            )
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let fills = client.get_my_trades(Some(100)).await.unwrap();
+        handle.abort();
+        assert_eq!(fills.len(), 1);
+        assert_eq!(
+            (fills[0].closed_pnl, fills[0].fee),
+            (-12.5, -0.01),
+            "legal signed fill values were silently replaced"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_e1_signed_fill_values_matrix() {
+        // 参数化测试：正数、零、负数以及缺省/null 字段
+        let test_cases = vec![
+            // (fee_str, pnl_str, expected_fee, expected_pnl)
+            (Some("-0.01"), Some("-12.5"), -0.01, -12.5),
+            (Some("0.05"), Some("25.75"), 0.05, 25.75),
+            (Some("0.0"), Some("0.0"), 0.0, 0.0),
+            (Some(""), Some(""), 0.0, 0.0),
+            (None, None, 0.0, 0.0),
+        ];
+
+        for (fee_opt, pnl_opt, exp_fee, exp_pnl) in test_cases {
+            let mut item = serde_json::json!({
+                "coin": "xyz:SNDK",
+                "side": "A",
+                "px": "100.0",
+                "sz": "1.0",
+                "time": 1000,
+                "dir": "Close Long",
+                "oid": 123,
+                "tid": 42
+            });
+            if let Some(f) = fee_opt {
+                item["fee"] = serde_json::Value::String(f.to_string());
+            }
+            if let Some(p) = pnl_opt {
+                item["closedPnl"] = serde_json::Value::String(p.to_string());
+            }
+
+            let (url, handle) =
+                run_mock_info_server(move |_| (200, serde_json::Value::Array(vec![item.clone()])))
+                    .await;
+
+            let client = create_mock_client(&url).await;
+            let fills = client.get_my_trades(Some(100)).await.unwrap();
+            handle.abort();
+            assert_eq!(fills.len(), 1);
+            assert!(
+                (fills[0].fee - exp_fee).abs() < 1e-9,
+                "fee mismatch for {:?}: got {}, expected {}",
+                fee_opt,
+                fills[0].fee,
+                exp_fee
+            );
+            assert!(
+                (fills[0].closed_pnl - exp_pnl).abs() < 1e-9,
+                "closed_pnl mismatch for {:?}: got {}, expected {}",
+                pnl_opt,
+                fills[0].closed_pnl,
+                exp_pnl
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn test_e1_invalid_fill_values_rejected() {
+        // 参数化测试：非法字段必须报错拦截，禁止静默伪造默认值
+        let invalid_cases = vec![
+            ("fee", "not_a_number"),
+            ("fee", "NaN"),
+            ("fee", "Infinity"),
+            ("closedPnl", "corrupted"),
+            ("closedPnl", "NaN"),
+            ("closedPnl", "-Infinity"),
+            ("px", "0"),
+            ("px", "-100"),
+            ("px", "NaN"),
+            ("sz", "0"),
+            ("sz", "-1"),
+            ("sz", "Infinity"),
+        ];
+
+        for (field, val) in invalid_cases {
+            let mut item = serde_json::json!({
+                "coin": "xyz:SNDK",
+                "side": "B",
+                "px": "100.0",
+                "sz": "1.0",
+                "time": 1000,
+                "fee": "0.01",
+                "closedPnl": "0.0",
+                "dir": "Open Long",
+                "oid": 123,
+                "tid": 42
+            });
+            item[field] = serde_json::Value::String(val.to_string());
+
+            let (url, handle) =
+                run_mock_info_server(move |_| (200, serde_json::Value::Array(vec![item.clone()])))
+                    .await;
+
+            let client = create_mock_client(&url).await;
+            let res = client.get_my_trades(Some(100)).await;
+            handle.abort();
+            assert!(
+                res.is_err(),
+                "invalid value '{}' for field '{}' must be rejected",
+                val,
+                field
+            );
+            let err_msg = res.unwrap_err().to_string();
+            assert!(
+                err_msg.contains("corrupted fill record"),
+                "error must mention corrupted fill record for {}='{}': {}",
+                field,
+                val,
+                err_msg
+            );
+        }
     }
 }
