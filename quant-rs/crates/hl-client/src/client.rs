@@ -1,7 +1,7 @@
 use crate::config::HlConfig;
 use crate::models::{
     CancelOutcome, HlEquity, HlFill, HlOpenOrder, HlPosition, OrderExecutionResult, OrderIntent,
-    OrderKind, OrderOutcome, OrderTif,
+    OrderKind, OrderOutcome, OrderStatusQuery, OrderTif,
 };
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
@@ -1416,6 +1416,26 @@ impl HlClient {
         }
     }
 
+    /// 按 cloid 核查订单终态与成交事实
+    pub async fn query_order_by_cloid(
+        &self,
+        symbol: &Symbol,
+        cloid: ClientOrderId,
+    ) -> Result<OrderStatusQuery> {
+        let master = self.config.master_address;
+        let payload = serde_json::json!({
+            "type": "orderStatus",
+            "user": master,
+            "oid": cloid.to_hex(),
+        });
+        let resp = self.post_with_retry(&payload).await?;
+        if !resp.status().is_success() {
+            anyhow::bail!("orderStatus HTTP {}", resp.status());
+        }
+        let raw: serde_json::Value = resp.json().await?;
+        parse_order_status_response(&raw, symbol)
+    }
+
     pub async fn update_leverage(
         &self,
         symbol: &Symbol,
@@ -1742,6 +1762,99 @@ pub fn resolve_spot_equity(
             );
             (0.0, false)
         }
+    }
+}
+
+/// 解析 Hyperliquid orderStatus 响应并映射为结构化 OrderStatusQuery (判断与操作分离)
+pub fn parse_order_status_response(
+    raw: &serde_json::Value,
+    expected_symbol: &Symbol,
+) -> Result<OrderStatusQuery> {
+    let status_str = raw.get("status").and_then(|v| v.as_str()).unwrap_or("");
+    if status_str == "unknownOid" {
+        return Ok(OrderStatusQuery::NotFound);
+    }
+    if status_str != "order" {
+        return Ok(OrderStatusQuery::Unknown(format!(
+            "unexpected response root status: {}",
+            raw
+        )));
+    }
+
+    let order_wrapper = match raw.get("order") {
+        Some(w) => w,
+        None => return Ok(OrderStatusQuery::Unknown("missing order field".to_string())),
+    };
+
+    let inner_status = order_wrapper
+        .get("status")
+        .and_then(|v| v.as_str())
+        .unwrap_or("");
+
+    let order_obj = match order_wrapper.get("order") {
+        Some(o) => o,
+        None => {
+            return Ok(OrderStatusQuery::Unknown(
+                "missing inner order object".to_string(),
+            ))
+        }
+    };
+
+    let coin = order_obj.get("coin").and_then(|c| c.as_str()).unwrap_or("");
+    let parsed_sym = from_hl_api_coin(coin);
+    if !parsed_sym.is_empty() && parsed_sym != expected_symbol.as_str() {
+        return Ok(OrderStatusQuery::Unknown(format!(
+            "symbol mismatch: expected {}, got {}",
+            expected_symbol.as_str(),
+            parsed_sym
+        )));
+    }
+
+    let oid = order_obj.get("oid").and_then(|v| v.as_u64()).unwrap_or(0);
+    let parse_f64 = |k: &str| {
+        order_obj
+            .get(k)
+            .and_then(|v| v.as_str())
+            .and_then(|s| s.parse::<f64>().ok())
+            .or_else(|| order_obj.get(k).and_then(|v| v.as_f64()))
+            .unwrap_or(0.0)
+    };
+
+    let limit_px = parse_f64("limitPx");
+    let orig_sz = parse_f64("origSz");
+    let sz = parse_f64("sz");
+
+    match inner_status {
+        "filled" => {
+            let total_sz = if orig_sz > 0.0 { orig_sz } else { sz };
+            Ok(OrderStatusQuery::Filled {
+                oid,
+                total_sz,
+                avg_px: limit_px,
+            })
+        }
+        "canceled" | "marginCanceled" | "rejected" => {
+            let cum_sz = if orig_sz > sz {
+                (orig_sz - sz).max(0.0)
+            } else {
+                0.0
+            };
+            Ok(OrderStatusQuery::Cancelled {
+                oid,
+                cum_sz,
+                avg_px: if cum_sz > 0.0 { Some(limit_px) } else { None },
+            })
+        }
+        "open" => Ok(OrderStatusQuery::Open {
+            oid,
+            limit_px,
+            orig_sz,
+            remaining_sz: sz,
+        }),
+        other => Ok(OrderStatusQuery::Unknown(format!(
+            "unrecognized order status: {}",
+            other
+        ))),
     }
 }
 
@@ -2391,5 +2504,138 @@ mod tests {
         let degraded2 = outcome2.commit(&mut active_dexs, &mut pending_dexs);
         assert!(degraded2, "其他 DEX 成功绝不能冲刷已有的未决降级状态！");
         assert!(pending_dexs.contains(&"xyz".to_string()));
+    }
+
+    #[test]
+    fn test_parse_order_status_response_scenarios() {
+        let sym = Symbol::new("SNDK");
+
+        // 1. unknownOid -> NotFound
+        let raw_not_found = serde_json::json!({
+            "status": "unknownOid"
+        });
+        assert_eq!(
+            parse_order_status_response(&raw_not_found, &sym).unwrap(),
+            OrderStatusQuery::NotFound
+        );
+
+        // 2. filled
+        let raw_filled = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "limitPx": "100.5",
+                    "sz": "10.0",
+                    "origSz": "10.0",
+                    "oid": 12345
+                },
+                "status": "filled"
+            }
+        });
+        assert_eq!(
+            parse_order_status_response(&raw_filled, &sym).unwrap(),
+            OrderStatusQuery::Filled {
+                oid: 12345,
+                total_sz: 10.0,
+                avg_px: 100.5
+            }
+        );
+
+        // 3. canceled 零成交
+        let raw_cancelled_zero = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "limitPx": "100.5",
+                    "sz": "10.0",
+                    "origSz": "10.0",
+                    "oid": 12346
+                },
+                "status": "canceled"
+            }
+        });
+        assert_eq!(
+            parse_order_status_response(&raw_cancelled_zero, &sym).unwrap(),
+            OrderStatusQuery::Cancelled {
+                oid: 12346,
+                cum_sz: 0.0,
+                avg_px: None
+            }
+        );
+
+        // 4. canceled 部分成交 (orig 10.0, sz 4.0 -> cum 6.0)
+        let raw_cancelled_partial = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "limitPx": "100.5",
+                    "sz": "4.0",
+                    "origSz": "10.0",
+                    "oid": 12347
+                },
+                "status": "canceled"
+            }
+        });
+        assert_eq!(
+            parse_order_status_response(&raw_cancelled_partial, &sym).unwrap(),
+            OrderStatusQuery::Cancelled {
+                oid: 12347,
+                cum_sz: 6.0,
+                avg_px: Some(100.5)
+            }
+        );
+
+        // 5. open 挂单
+        let raw_open = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SNDK",
+                    "side": "B",
+                    "limitPx": "100.5",
+                    "sz": "10.0",
+                    "origSz": "10.0",
+                    "oid": 12348
+                },
+                "status": "open"
+            }
+        });
+        assert_eq!(
+            parse_order_status_response(&raw_open, &sym).unwrap(),
+            OrderStatusQuery::Open {
+                oid: 12348,
+                limit_px: 100.5,
+                orig_sz: 10.0,
+                remaining_sz: 10.0
+            }
+        );
+
+        // 6. 标的不匹配防混淆
+        let raw_mismatch = serde_json::json!({
+            "status": "order",
+            "order": {
+                "order": {
+                    "coin": "xyz:SMSN",
+                    "side": "B",
+                    "limitPx": "100.5",
+                    "sz": "10.0",
+                    "origSz": "10.0",
+                    "oid": 12349
+                },
+                "status": "filled"
+            }
+        });
+        match parse_order_status_response(&raw_mismatch, &sym).unwrap() {
+            OrderStatusQuery::Unknown(msg) => {
+                assert!(msg.contains("symbol mismatch"));
+            }
+            other => panic!("expected Unknown symbol mismatch, got {:?}", other),
+        }
     }
 }

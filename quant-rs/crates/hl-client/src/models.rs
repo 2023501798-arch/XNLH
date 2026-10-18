@@ -147,3 +147,31 @@ pub enum CancelOutcome {
     AlreadyGone,
     Failed(String),
 }
+
+/// 订单查询结果代数类型 (契约: 严禁裸 String，覆盖订单终态与部分成交)
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub enum OrderStatusQuery {
+    /// 订单未找到（例如在撮合引擎查无此单且 userFills 中也无此单）
+    NotFound,
+    /// 订单仍处于挂单中（例如部分成交或尚未成交）
+    Open {
+        oid: u64,
+        limit_px: f64,
+        orig_sz: f64,
+        remaining_sz: f64,
+    },
+    /// 订单已完全成交
+    Filled {
+        oid: u64,
+        total_sz: f64,
+        avg_px: f64,
+    },
+    /// 订单已取消/流单（含部分成交后剩余取消）
+    Cancelled {
+        oid: u64,
+        cum_sz: f64,
+        avg_px: Option<f64>,
+    },
+    /// 无法确定状态（如解析异常、响应结构未知等）
+    Unknown(String),
+}

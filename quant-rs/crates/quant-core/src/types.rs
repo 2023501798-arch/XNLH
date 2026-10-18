@@ -140,6 +140,13 @@ impl ClientOrderId {
     pub fn to_hex(&self) -> String {
         format!("0x{:032x}", self.0)
     }
+
+    pub fn from_hex(s: &str) -> std::result::Result<Self, String> {
+        let clean = s.trim().strip_prefix("0x").unwrap_or(s.trim());
+        u128::from_str_radix(clean, 16)
+            .map(Self)
+            .map_err(|e| format!("invalid hex for ClientOrderId '{}': {}", s, e))
+    }
 }
 
 impl fmt::Display for ClientOrderId {
@@ -228,6 +235,24 @@ mod tests {
 
         let tp = ClientOrderId::derive(&tid, OrderPurpose::TakeProfit, 1);
         assert_ne!(first, tp);
+    }
+
+    #[test]
+    fn test_cloid_hex_roundtrip() {
+        let tid = TradeId::new("TRD_20261018_TEST");
+        let cloid = ClientOrderId::derive(&tid, OrderPurpose::Entry, 1);
+        let hex = cloid.to_hex();
+        assert!(hex.starts_with("0x"));
+        assert_eq!(hex.len(), 34);
+
+        let parsed = ClientOrderId::from_hex(&hex).expect("valid hex");
+        assert_eq!(parsed, cloid);
+
+        let parsed_no_prefix =
+            ClientOrderId::from_hex(&hex[2..]).expect("valid hex without prefix");
+        assert_eq!(parsed_no_prefix, cloid);
+
+        assert!(ClientOrderId::from_hex("0xinvalid").is_err());
     }
 
     #[test]

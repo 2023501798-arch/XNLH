@@ -11,7 +11,7 @@ use anyhow::Result;
 use chrono::{DateTime, Timelike, Utc};
 use hl_client::{
     Broker, CancelOutcome, HlPosition, OrderExecutionResult, OrderIntent, OrderKind, OrderOutcome,
-    OrderTif,
+    OrderStatusQuery, OrderTif,
 };
 use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{
@@ -236,6 +236,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
         }
 
+        let mut in_flight_entries = HashSet::new();
+        if let Ok(inflight_list) = db::list_inflight_entries(&conn) {
+            for item in inflight_list {
+                in_flight_entries.insert(item.symbol);
+            }
+        }
+
         Ok(Self {
             broker,
             factor,
@@ -255,7 +262,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             incomplete_symbols,
             orphan_rounds: HashMap::new(),
             degrade: crate::degrade::DegradeNotifier::new(Some(alert_for_degrade)),
-            in_flight_entries: HashSet::new(),
+            in_flight_entries,
             live_exchange_sls: HashSet::new(),
             sl_repair_required: HashSet::new(),
             orders_query_unknown: false,
@@ -1223,6 +1230,9 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         breaker_allowed: bool,
         at_max_positions: bool,
     ) -> Result<()> {
+        // T-FIX-20261018-OPEN01: 开仓前对账在途开仓意图，无损恢复持仓/止损/去重或释放终态
+        self.reconcile_inflight_entries(now).await?;
+
         let held_symbols: Vec<String> = current_positions
             .iter()
             .map(|p| p.symbol.as_str().to_string())
@@ -1543,6 +1553,46 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 kind: OrderKind::Limit { tif: OrderTif::Ioc },
             };
 
+            let intent_record = db::InflightEntryIntent {
+                symbol: sym.to_string(),
+                cloid_hex: cloid.to_hex(),
+                trade_id: trade_id.clone(),
+                direction: if is_long { 1 } else { -1 },
+                target_qty: qty.as_f64(),
+                limit_px: limit_px
+                    .map(|p| p.as_f64())
+                    .unwrap_or_else(|| cur_px.as_f64() * if is_long { 1.01 } else { 0.99 }),
+                bar_time: bar_time_str.clone(),
+                today_period: today_period.clone(),
+                suggested_stop_val: factor_out.suggested_stop.map(|p| p.as_f64()),
+                created_at: now.to_rfc3339(),
+            };
+
+            // 发单前原子持久化在途开仓意图至 SQLite (写入失败则绝不发单)
+            if let Err(e) = db::record_entry_intent(&self.conn, &intent_record) {
+                ts_eprintln!(
+                    "[Entry] Failed to persist entry intent for {}: {}. Aborting placement.",
+                    sym,
+                    e
+                );
+                sig_records.push(db::SignalLogRecord {
+                    ts: now.to_rfc3339(),
+                    symbol: sym.clone(),
+                    direction: dir,
+                    score: factor_out.score,
+                    confidence: factor_out.confidence,
+                    reason: format!(
+                        "{} bar={} | Intent persistence failed: {}",
+                        self.factor.name(),
+                        last_bar_ts,
+                        e
+                    ),
+                    alpha_name: self.factor.name().to_string(),
+                    status: "FAILED".to_string(),
+                });
+                continue;
+            }
+
             self.in_flight_entries.insert(sym.to_string());
 
             let place_res = if !self.dry_run {
@@ -1606,6 +1656,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 sym
                             );
                             self.in_flight_entries.remove(sym);
+                            let _ = db::delete_inflight_entry(&self.conn, sym);
                             sig_records.push(db::SignalLogRecord {
                                 ts: now.to_rfc3339(),
                                 symbol: sym.clone(),
@@ -1660,6 +1711,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     let rejected = e.downcast_ref::<hl_client::OrderRejected>().is_some();
                     if rejected {
                         self.in_flight_entries.remove(sym);
+                        let _ = db::delete_inflight_entry(&self.conn, sym);
                     } else {
                         occupied.insert(sym.clone());
                     }
@@ -1711,60 +1763,36 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 status: "EXECUTED".to_string(),
             });
 
-            // E01: 数据库落库与告警异常隔离保护
-            for (k, res) in [
-                (
-                    "last_sig",
-                    set_shadow_str(&self.conn, &last_sig_key, &today_period),
-                ),
-                (
-                    "peak",
-                    set_shadow_float(&self.conn, &k_peak(sym), entry_fill_px),
-                ),
-                (
-                    "entry_time",
-                    set_shadow_str(&self.conn, &k_entry_time(sym), &now.to_rfc3339()),
-                ),
-                (
-                    "entry_px",
-                    set_shadow_float(&self.conn, &k_entry_px(sym), entry_fill_px),
-                ),
-            ] {
-                if let Err(e) = res {
-                    ts_eprintln!(
-                        "[Entry] [E01 Warning] Failed to persist shadow key {} for {}: {}",
-                        k,
-                        sym,
-                        e
-                    );
-                }
-            }
-            self.in_flight_entries.remove(sym);
-            let _ = db::insert_event(
-                &self.conn,
-                &now.to_rfc3339(),
-                "position_opened",
-                Some(sym),
-                Some(&trade_id),
-                Some(&json!({ "entry_px": entry_fill_px, "size": actual_fill_sz }).to_string()),
-            );
-
-            // 第二层防御 (P1-4): 建仓即挂交易所侧 SL 触发单 — 引擎崩溃/宕机时持仓仍有硬止损
-            // T-75 两处修正:
-            //  ① direction 此前硬编码 1, 空头入场也挂了下方止损(方向反了);
-            //     本段是多空共用路径 (见 is_buy: is_long), 必须按方向取。
-            //  ② 止损百分比取 min(FIXED_SL, 信号结构止损) 更紧者, 对齐
-            //     Python engine.py:1263 与回测口径; 并持久化供换防复用。
+            // T-FIX-20261018-OPEN01: 数据库落库原子事务与挂止损保护解耦
+            // 止损百分比取 min(FIXED_SL, 信号结构止损) 更紧者, 对齐 Python 与回测口径
             let sl_dir = if is_long { 1 } else { -1 };
             let sl_pct =
                 effective_sl_pct(factor_out.suggested_stop.map(|p| p.as_f64()), entry_fill_px);
-            if let Err(e) = set_shadow_float(&self.conn, &db::k_sl_pct(sym), sl_pct) {
+
+            let commit = db::EntryFillCommit {
+                symbol: sym,
+                trade_id: &trade_id,
+                direction: sl_dir,
+                fill_sz: actual_fill_sz,
+                fill_px: entry_fill_px,
+                sl_pct,
+                entry_time: &now.to_rfc3339(),
+                today_period: &today_period,
+                last_sig_key: &last_sig_key,
+            };
+
+            if let Err(e) = db::commit_entry_fill_tx(&self.conn, &commit) {
                 ts_eprintln!(
-                    "[Entry] [E01 Warning] Failed to persist sl_pct for {}: {}",
+                    "[Entry] [E01 Warning] Failed to commit fill transaction for {}: {}. Retaining inflight entry.",
                     sym,
                     e
                 );
+            } else {
+                self.in_flight_entries.remove(sym);
             }
+
+            // 第二层防御 (P1-4): 建仓即挂交易所侧 SL 触发单 — 引擎崩溃/宕机时持仓仍有硬止损
+            // 关键契约: 即使本地 SQLite 写入失败，绝不提前退出，必须继续尝试挂交易所止损！
             let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
             let sl_armed = self
                 .arm_exchange_sl(sym, sl_dir, sl_px, actual_fill_sz, now)
@@ -1807,6 +1835,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
 
         if let Ok(fresh_positions) = self.broker.get_positions().await {
             self.update_cached_positions(&fresh_positions, self.broker.positions_degraded());
+            if let Ok(inflight) = db::list_inflight_entries(&self.conn) {
+                for item in inflight {
+                    self.in_flight_entries.insert(item.symbol);
+                }
+            }
         }
 
         Ok(())
@@ -2503,6 +2536,321 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) {
         self.drain_pending_sl_cancels_internal(now, trusted_open_orders)
             .await;
+    }
+
+    /// T-FIX-20261018-OPEN01: 对账并恢复在途开仓意图 (核实终态与成交事实，禁止 120s / 空仓自行解锁)
+    pub async fn reconcile_inflight_entries(&mut self, now: DateTime<Utc>) -> Result<()> {
+        let inflight_list = match db::list_inflight_entries(&self.conn) {
+            Ok(list) => list,
+            Err(e) => {
+                ts_eprintln!("[EntryReconcile] Error listing inflight entries: {}", e);
+                return Err(e);
+            }
+        };
+
+        if inflight_list.is_empty() {
+            return Ok(());
+        }
+
+        for intent in inflight_list {
+            let sym = intent.symbol.clone();
+            let symbol = Symbol::new(&sym);
+            let cloid = match ClientOrderId::from_hex(&intent.cloid_hex) {
+                Ok(c) => c,
+                Err(e) => {
+                    ts_eprintln!(
+                        "[EntryReconcile] Invalid cloid_hex {} for {}: {}. Retaining inflight entry.",
+                        intent.cloid_hex,
+                        sym,
+                        e
+                    );
+                    self.in_flight_entries.insert(sym);
+                    continue;
+                }
+            };
+
+            // 保持内存锁槽占满，防止并发/下一轮抢跑
+            self.in_flight_entries.insert(sym.clone());
+
+            let query_res = self.broker.query_order_by_cloid(&symbol, cloid).await;
+            let status = match query_res {
+                Ok(s) => s,
+                Err(e) => {
+                    ts_eprintln!(
+                        "[EntryReconcile] Broker query error for {} cloid {}: {}. Retaining inflight entry.",
+                        sym,
+                        intent.cloid_hex,
+                        e
+                    );
+                    continue;
+                }
+            };
+
+            match status {
+                OrderStatusQuery::Filled {
+                    oid,
+                    total_sz,
+                    avg_px,
+                } => {
+                    let actual_fill_sz = total_sz;
+                    let entry_fill_px = if avg_px > 0.0 {
+                        avg_px
+                    } else {
+                        intent.limit_px
+                    };
+                    let sl_dir = intent.direction;
+                    let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
+
+                    ts_println!(
+                        "[EntryReconcile] Order filled for {} cloid {}: qty {} @ {:.4} (oid={})",
+                        sym,
+                        intent.cloid_hex,
+                        actual_fill_sz,
+                        entry_fill_px,
+                        oid
+                    );
+
+                    let last_sig_key = format!("last_sig_{sym}");
+                    let commit = db::EntryFillCommit {
+                        symbol: &sym,
+                        trade_id: &intent.trade_id,
+                        direction: sl_dir,
+                        fill_sz: actual_fill_sz,
+                        fill_px: entry_fill_px,
+                        sl_pct,
+                        entry_time: &intent.created_at,
+                        today_period: &intent.today_period,
+                        last_sig_key: &last_sig_key,
+                    };
+
+                    let commit_res = db::commit_entry_fill_tx(&self.conn, &commit);
+                    if let Err(ref e) = commit_res {
+                        ts_eprintln!(
+                            "[EntryReconcile] [E01 Warning] Failed to commit fill transaction for {}: {}. Retaining inflight entry.",
+                            sym,
+                            e
+                        );
+                    } else {
+                        self.in_flight_entries.remove(&sym);
+                    }
+
+                    // 更新本地缓存持仓
+                    let new_position = HlPosition {
+                        symbol: symbol.clone(),
+                        size: if sl_dir > 0 {
+                            actual_fill_sz
+                        } else {
+                            -actual_fill_sz
+                        },
+                        entry_price: Price::new(entry_fill_px),
+                        unrealized_pnl: 0.0,
+                        return_on_equity: 0.0,
+                        liquidation_price: None,
+                        margin_used: actual_fill_sz * entry_fill_px / LEVERAGE,
+                        max_leverage: LEVERAGE as u32,
+                    };
+                    self.update_cached_positions(&[new_position], true);
+
+                    if commit_res.is_err() {
+                        self.in_flight_entries.insert(sym.clone());
+                    }
+
+                    // 即使本地数据库事务提交失败，也必须继续尝试挂交易所止损保护真实持仓
+                    let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                    let _ = self
+                        .arm_exchange_sl(&sym, sl_dir, sl_px, actual_fill_sz, now)
+                        .await;
+                }
+
+                OrderStatusQuery::Cancelled {
+                    oid,
+                    cum_sz,
+                    avg_px,
+                } => {
+                    if cum_sz > 0.0 {
+                        // 部分成交后被取消: 必须按照实际成交数量进行元数据落盘并挂止损保护
+                        let actual_fill_sz = cum_sz;
+                        let entry_fill_px = avg_px.unwrap_or(intent.limit_px);
+                        let sl_dir = intent.direction;
+                        let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
+
+                        ts_println!(
+                            "[EntryReconcile] Order partially filled and cancelled for {} cloid {}: cum_qty {} @ {:.4} (oid={})",
+                            sym,
+                            intent.cloid_hex,
+                            actual_fill_sz,
+                            entry_fill_px,
+                            oid
+                        );
+
+                        let last_sig_key = format!("last_sig_{sym}");
+                        let commit = db::EntryFillCommit {
+                            symbol: &sym,
+                            trade_id: &intent.trade_id,
+                            direction: sl_dir,
+                            fill_sz: actual_fill_sz,
+                            fill_px: entry_fill_px,
+                            sl_pct,
+                            entry_time: &intent.created_at,
+                            today_period: &intent.today_period,
+                            last_sig_key: &last_sig_key,
+                        };
+
+                        let commit_res = db::commit_entry_fill_tx(&self.conn, &commit);
+                        if let Err(ref e) = commit_res {
+                            ts_eprintln!(
+                                "[EntryReconcile] [E01 Warning] Failed to commit partial fill transaction for {}: {}. Retaining inflight entry.",
+                                sym,
+                                e
+                            );
+                        } else {
+                            self.in_flight_entries.remove(&sym);
+                        }
+
+                        let new_position = HlPosition {
+                            symbol: symbol.clone(),
+                            size: if sl_dir > 0 {
+                                actual_fill_sz
+                            } else {
+                                -actual_fill_sz
+                            },
+                            entry_price: Price::new(entry_fill_px),
+                            unrealized_pnl: 0.0,
+                            return_on_equity: 0.0,
+                            liquidation_price: None,
+                            margin_used: actual_fill_sz * entry_fill_px / LEVERAGE,
+                            max_leverage: LEVERAGE as u32,
+                        };
+                        self.update_cached_positions(&[new_position], true);
+
+                        if commit_res.is_err() {
+                            self.in_flight_entries.insert(sym.clone());
+                        }
+
+                        let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                        let _ = self
+                            .arm_exchange_sl(&sym, sl_dir, sl_px, actual_fill_sz, now)
+                            .await;
+                    } else {
+                        // 确认 0 成交流单/拒单: 核对无冲突持仓后，安全解除未决状态
+                        let has_pos = self
+                            .cached_positions
+                            .iter()
+                            .any(|p| p.symbol == symbol && p.size.abs() > 0.0);
+                        if has_pos {
+                            ts_eprintln!(
+                                "[EntryReconcile] Discrepancy for {}: order cancelled with 0 fill but position exists. Retaining inflight entry.",
+                                sym
+                            );
+                            continue;
+                        }
+
+                        ts_println!(
+                            "[EntryReconcile] Confirmed terminal cancellation with 0 fill for {} cloid {}. Releasing entry slot.",
+                            sym,
+                            intent.cloid_hex
+                        );
+                        let _ = db::delete_inflight_entry(&self.conn, &sym);
+                        self.in_flight_entries.remove(&sym);
+                        let _ = db::insert_event(
+                            &self.conn,
+                            &now.to_rfc3339(),
+                            "entry_cancelled",
+                            Some(&sym),
+                            Some(&intent.trade_id),
+                            Some(&serde_json::json!({ "reason": "terminal cancel with 0 fill", "cloid": intent.cloid_hex, "oid": oid }).to_string()),
+                        );
+                    }
+                }
+
+                OrderStatusQuery::Open {
+                    oid,
+                    limit_px,
+                    orig_sz,
+                    remaining_sz,
+                } => {
+                    let cum_sz = (orig_sz - remaining_sz).max(0.0);
+                    if cum_sz > 0.0 {
+                        // 未终态但已有部分成交: 挂设止损保护已成交部分，继续保持在途追踪剩余数量
+                        let entry_fill_px = limit_px;
+                        let sl_dir = intent.direction;
+                        let sl_pct = effective_sl_pct(intent.suggested_stop_val, entry_fill_px);
+                        let sl_px = sl_trigger_price(entry_fill_px, sl_dir, sl_pct);
+                        let _ = self.arm_exchange_sl(&sym, sl_dir, sl_px, cum_sz, now).await;
+                    }
+                    ts_println!(
+                        "[EntryReconcile] Order still open for {} cloid {}: remaining {}/{} (oid={}). Retaining inflight entry.",
+                        sym,
+                        intent.cloid_hex,
+                        remaining_sz,
+                        orig_sz,
+                        oid
+                    );
+                }
+
+                OrderStatusQuery::NotFound => {
+                    // 查无此单: 禁止立即单方面判定未成交。必须核验 open_orders、持仓及时间窗口
+                    let open_orders_ok = match self.broker.get_open_orders().await {
+                        Ok(orders) => !orders.iter().any(|o| o.symbol == symbol),
+                        Err(e) => {
+                            ts_eprintln!(
+                                "[EntryReconcile] Failed to check open_orders for NotFound {}: {}",
+                                sym,
+                                e
+                            );
+                            false
+                        }
+                    };
+
+                    let has_pos = self
+                        .cached_positions
+                        .iter()
+                        .any(|p| p.symbol == symbol && p.size.abs() > 0.0);
+
+                    // 检查是否已超过安全窗口 (120 秒)
+                    let age_secs = DateTime::parse_from_rfc3339(&intent.created_at)
+                        .map(|t| (now - t.with_timezone(&Utc)).num_seconds())
+                        .unwrap_or(0);
+
+                    if open_orders_ok && !has_pos && age_secs >= 120 {
+                        ts_println!(
+                            "[EntryReconcile] Confirmed NotFound with no open order and no position after {}s for {} cloid {}. Safely releasing entry slot.",
+                            age_secs,
+                            sym,
+                            intent.cloid_hex
+                        );
+                        let _ = db::delete_inflight_entry(&self.conn, &sym);
+                        self.in_flight_entries.remove(&sym);
+                        let _ = db::insert_event(
+                            &self.conn,
+                            &now.to_rfc3339(),
+                            "entry_abandoned",
+                            Some(&sym),
+                            Some(&intent.trade_id),
+                            Some(&serde_json::json!({ "reason": "not found and no position after safety window", "age_secs": age_secs }).to_string()),
+                        );
+                    } else {
+                        ts_println!(
+                            "[EntryReconcile] Order NotFound for {} cloid {} but within safety window (age={}s) or open/position unverified. Retaining inflight entry.",
+                            sym,
+                            intent.cloid_hex,
+                            age_secs
+                        );
+                    }
+                }
+
+                OrderStatusQuery::Unknown(ref msg) => {
+                    ts_eprintln!(
+                        "[EntryReconcile] Order status unknown for {} cloid {}: {}. Retaining inflight entry.",
+                        sym,
+                        intent.cloid_hex,
+                        msg
+                    );
+                }
+            }
+        }
+
+        Ok(())
     }
 
     /// 按 hex cloid 撤单 (AlreadyGone = 已成交/已撤, 视为成功)
@@ -5411,4 +5759,5 @@ mod tests {
 
     include!("position_protection_tests.rs");
     include!("stop03_cancel_lifecycle_tests.rs");
+    include!("open_lifecycle_audit_tests.rs");
 }

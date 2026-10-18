@@ -1,6 +1,7 @@
 use anyhow::Result;
 use chrono::{DateTime, Utc};
 use rusqlite::{params, Connection};
+use serde::{Deserialize, Serialize};
 
 /// 所有 Rust 侧 SQLite 连接的 busy_timeout (毫秒)。
 ///
@@ -478,6 +479,148 @@ pub fn update_pending_sl_cancel_attempt(
 pub fn delete_pending_sl_cancel(conn: &Connection, sym: &str, cloid_hex: &str) -> Result<()> {
     let key = k_pending_sl_cancel(sym, cloid_hex);
     delete_shadow_key(conn, &key)
+}
+
+/// T-FIX-20261018-OPEN01: 开仓在途意图持久化强类型契约
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct InflightEntryIntent {
+    pub symbol: String,
+    pub cloid_hex: String,
+    pub trade_id: String,
+    pub direction: i32, // 1 for Long, -1 for Short
+    pub target_qty: f64,
+    pub limit_px: f64,
+    pub bar_time: String,
+    pub today_period: String,
+    pub suggested_stop_val: Option<f64>,
+    pub created_at: String, // UTC RFC3339
+}
+
+pub fn k_entry_inflight(sym: &str) -> String {
+    format!("entry_inflight_{sym}")
+}
+
+/// 发单前原子持久化开仓意图至 shadow_state
+pub fn record_entry_intent(conn: &Connection, intent: &InflightEntryIntent) -> Result<()> {
+    let key = k_entry_inflight(&intent.symbol);
+    let val = serde_json::to_string(intent)?;
+    set_shadow_str(conn, &key, &val)
+}
+
+/// 获取单个标的的在途开仓意图
+#[allow(dead_code)]
+pub fn get_inflight_entry(conn: &Connection, sym: &str) -> Result<Option<InflightEntryIntent>> {
+    let key = k_entry_inflight(sym);
+    match get_shadow_str(conn, &key) {
+        Some(val_str) => {
+            let parsed = serde_json::from_str::<InflightEntryIntent>(&val_str).map_err(|e| {
+                anyhow::anyhow!("Failed to parse inflight entry for {}: {}", sym, e)
+            })?;
+            Ok(Some(parsed))
+        }
+        None => Ok(None),
+    }
+}
+
+/// 列出所有在途开仓意图
+pub fn list_inflight_entries(conn: &Connection) -> Result<Vec<InflightEntryIntent>> {
+    let mut stmt =
+        conn.prepare("SELECT value FROM shadow_state WHERE key LIKE 'entry_inflight_%'")?;
+    let rows = stmt.query_map([], |r| {
+        let val: String = r.get(0)?;
+        Ok(val)
+    })?;
+    let mut list = Vec::new();
+    for row in rows {
+        let val_str = row?;
+        if let Ok(intent) = serde_json::from_str::<InflightEntryIntent>(&val_str) {
+            list.push(intent);
+        }
+    }
+    Ok(list)
+}
+
+/// 物理删除在途开仓意图
+pub fn delete_inflight_entry(conn: &Connection, sym: &str) -> Result<()> {
+    delete_shadow_key(conn, &k_entry_inflight(sym))
+}
+
+/// 开仓成交落盘数据封装
+pub struct EntryFillCommit<'a> {
+    pub symbol: &'a str,
+    pub trade_id: &'a str,
+    pub direction: i32,
+    pub fill_sz: f64,
+    pub fill_px: f64,
+    pub sl_pct: f64,
+    pub entry_time: &'a str,
+    pub today_period: &'a str,
+    pub last_sig_key: &'a str,
+}
+
+/// T-FIX-20261018-OPEN01: 开仓成交落盘原子事务
+/// 严格在一个显式 IMMEDIATE 事务中完成：
+/// 1. 更新 last_sig 信号周期去重；
+/// 2. 更新 k_last_signal_hour 去重；
+/// 3. 更新 k_peak 为成交均价；
+/// 4. 更新 k_entry_time 为真实入场时间（或原请求时间，严禁重置为当前 now）；
+/// 5. 更新 k_entry_px 为成交均价；
+/// 6. 更新 k_sl_pct 为根据原始建议止损重新计算的 effective_sl_pct；
+/// 7. 物理删除 k_entry_inflight 意图；
+/// 8. 幂等插入 event_log 中的 position_opened 事件（同 trade_id 仅记录一次）。
+///
+/// 若其中任何一步失败，整个事务 ROLLBACK，保留在途意图，不丢失防重与错误证据。
+pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Result<()> {
+    conn.execute_batch("BEGIN IMMEDIATE;")?;
+
+    let res = (|| -> Result<()> {
+        set_shadow_str(conn, commit.last_sig_key, commit.today_period)?;
+        set_shadow_str(
+            conn,
+            &k_last_signal_hour(commit.symbol),
+            commit.today_period,
+        )?;
+        set_shadow_float(conn, &k_peak(commit.symbol), commit.fill_px)?;
+        set_shadow_str(conn, &k_entry_time(commit.symbol), commit.entry_time)?;
+        set_shadow_float(conn, &k_entry_px(commit.symbol), commit.fill_px)?;
+        set_shadow_float(conn, &k_sl_pct(commit.symbol), commit.sl_pct)?;
+        delete_shadow_key(conn, &k_entry_inflight(commit.symbol))?;
+
+        // 幂等写入 event_log: 相同 trade_id 绝不重复记账
+        let exists: i64 = conn.query_row(
+            "SELECT COUNT(*) FROM event_log WHERE event_type = 'position_opened' AND trade_id = ?1;",
+            params![commit.trade_id],
+            |row| row.get(0),
+        ).unwrap_or(0);
+
+        if exists == 0 {
+            let payload = serde_json::json!({
+                "entry_px": commit.fill_px,
+                "size": commit.fill_sz,
+                "direction": commit.direction,
+            });
+            insert_event(
+                conn,
+                commit.entry_time,
+                "position_opened",
+                Some(commit.symbol),
+                Some(commit.trade_id),
+                Some(&payload.to_string()),
+            )?;
+        }
+        Ok(())
+    })();
+
+    match res {
+        Ok(()) => {
+            conn.execute_batch("COMMIT;")?;
+            Ok(())
+        }
+        Err(e) => {
+            let _ = conn.execute_batch("ROLLBACK;");
+            Err(e)
+        }
+    }
 }
 
 struct PendingOrderSortItem {
