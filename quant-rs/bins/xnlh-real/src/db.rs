@@ -220,14 +220,9 @@ pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {
     Ok(())
 }
 
-/// 清掉交易所侧 SL 的本地键 (撤单后调用)
+/// 清掉交易所侧 SL 的本地键 (撤单后调用，仅清理 active 键，inflight 由其专属对账生命周期管理)
 pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {
-    for k in [
-        k_sl_cloid(sym),
-        k_sl_px(sym),
-        k_sl_alert(sym),
-        k_sl_inflight(sym),
-    ] {
+    for k in [k_sl_cloid(sym), k_sl_px(sym), k_sl_alert(sym)] {
         delete_shadow_key(conn, &k)?;
     }
     Ok(())
@@ -354,6 +349,16 @@ pub fn list_inflight_sls(conn: &Connection) -> Result<Vec<(String, String)>> {
         }
     }
     Ok(list)
+}
+
+/// T-FIX-20261018-STOP03 / S3: 检查是否存在任何未决的在途挂单意图
+pub fn has_inflight_sls(conn: &Connection) -> bool {
+    let mut stmt =
+        match conn.prepare("SELECT 1 FROM shadow_state WHERE key LIKE 'sl_inflight_%' LIMIT 1") {
+            Ok(s) => s,
+            Err(_) => return false,
+        };
+    stmt.exists([]).unwrap_or(false)
 }
 
 /// T-FIX-20261018-STOP03: 更新待撤销止损单的重试次数与错误信息

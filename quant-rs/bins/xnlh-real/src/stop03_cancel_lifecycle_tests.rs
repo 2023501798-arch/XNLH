@@ -17,6 +17,7 @@ struct Stop03ControlBroker {
     // 是否模拟持仓查询降级
     degraded: Arc<AtomicBool>,
     get_open_orders_count: Arc<AtomicUsize>,
+    pub all_cancel_fail: Arc<AtomicBool>,
 }
 
 impl Stop03ControlBroker {
@@ -32,6 +33,7 @@ impl Stop03ControlBroker {
             place_hang_enabled: Arc::new(AtomicBool::new(false)),
             degraded: Arc::new(AtomicBool::new(false)),
             get_open_orders_count: Arc::new(AtomicUsize::new(0)),
+            all_cancel_fail: Arc::new(AtomicBool::new(false)),
         }
     }
 
@@ -78,6 +80,9 @@ impl hl_client::Broker for Stop03ControlBroker {
     async fn cancel_by_cloid(&self, _s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
         let hex = c.to_hex();
         self.cancelled_cloids.lock().unwrap().push(hex.clone());
+        if self.all_cancel_fail.load(Ordering::SeqCst) {
+            anyhow::bail!("transport cancel timeout");
+        }
         let rules = self.cancel_rules.lock().unwrap();
         if let Some(rule) = rules.get(&hex) {
             match rule {
@@ -1371,5 +1376,340 @@ async fn test_codex76_repeated_failures_do_not_starve_later_orders() {
     let attempted: HashSet<String> = broker.cancelled_cloids.lock().unwrap().iter().cloned().collect();
     assert_eq!(attempted.len(), 5, "later queue members must receive a turn across batches");
     drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex15_main_loop_actually_drains() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let cloid = "0x66666666666666666666666666666666";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    // 模拟挂单查询成功返回空列表
+    *broker.open_orders.lock().unwrap() = Ok(vec![]);
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    // 预置待撤记录
+    db::record_pending_sl_cancel(&engine.conn, sym, cloid, &Utc::now(), Some("initial timeout")).unwrap();
+
+    let t0 = Utc::now();
+    // 第 1 轮真实调用: 节流到期且有 pending, 触发一次挂单查询
+    engine.evaluate_exits_and_risk(t0, false).await.unwrap();
+    assert!(!check_pending_sl_cancel_exists(&engine.conn, sym, cloid), "real main loop must drain a confirmed absent order");
+    let count1 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count1, 1, "第 1 轮主入口应执行 1 次挂单查询");
+
+    // 重新塞入 pending 模拟又有待清理项
+    db::record_pending_sl_cancel(&engine.conn, sym, cloid, &Utc::now(), Some("timeout 2")).unwrap();
+
+    // 推进 2 秒 (小于 15 秒节流窗口)
+    let t1 = t0 + chrono::Duration::seconds(2);
+    engine.evaluate_exits_and_risk(t1, false).await.unwrap();
+    let count2 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count2, 1, "节流未到期时, 绝不发起新的 get_open_orders 网络查询！");
+
+    // 推进 16 秒 (节流到期)
+    let t2 = t0 + chrono::Duration::seconds(16);
+    engine.evaluate_exits_and_risk(t2, false).await.unwrap();
+    let count3 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count3, 2, "节流到期后, 允许发起下一次 get_open_orders 网络查询");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex15_compensating_cancel_failure_keeps_new_identity() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.set_cancel_rule(old_cloid, Err(anyhow::anyhow!("transport timeout")));
+
+    let engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 90.0).unwrap();
+
+    // 注入失败 1: 阻止 pending_sl_cancel 写入，验证原子事务回滚与旧单身份保留
+    engine.conn.execute_batch("CREATE TRIGGER deny_pending BEFORE INSERT ON shadow_state WHEN NEW.key LIKE 'pending_sl_cancel_%' BEGIN SELECT RAISE(FAIL, 'pending write denied'); END;").unwrap();
+    broker.all_cancel_fail.store(true, Ordering::SeqCst);
+    let now = Utc::now();
+    let armed = engine.arm_exchange_sl(sym, 1, 95.0, 1.0, now).await;
+    assert!(!armed, "换防持久化事务写入失败时必须返回 false，绝不冒充成功！");
+
+    let current_sl = get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap();
+    assert_eq!(current_sl, old_cloid, "事务回滚后，旧止损单身份完好保留在活跃键中，绝不丢失！");
+
+    // 旧单绝不能被发起撤单
+    assert!(
+        !broker
+            .cancelled_cloids
+            .lock()
+            .unwrap()
+            .contains(&old_cloid.to_string()),
+        "事务回滚时绝不能向交易所发出旧单撤单请求！"
+    );
+
+    let new_hex = broker.placed_intents.lock().unwrap().last().unwrap().client_order_id.to_hex();
+    assert!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).as_deref() == Some(new_hex.as_str()) || check_pending_sl_cancel_exists(&engine.conn, sym, &new_hex), "failed compensation must retain accepted new order identity");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex15_transport_errors_keep_inflight() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x55555555555555555555555555555555";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    // 模拟新挂单失败
+    broker.place_should_fail.store(true, Ordering::SeqCst);
+
+    let engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 90.0).unwrap();
+
+    let now = Utc::now();
+    let armed = engine.arm_exchange_sl(sym, 1, 95.0, 1.0, now).await;
+    assert!(!armed, "新单挂设失败必须返回 false");
+
+    // 旧保护必须依然完好无损
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(), old_cloid);
+    // 旧单绝不能出现在 cancelled_cloids 列表中
+    let cancelled = broker.cancelled_cloids.lock().unwrap();
+    assert!(!cancelled.contains(&old_cloid.to_string()));
+    assert!(!check_pending_sl_cancel_exists(&engine.conn, sym, old_cloid));
+
+    assert!(get_shadow_str(&engine.conn, &db::k_sl_inflight(sym)).is_some(), "transport Err is not proof of rejection");
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex15_flat_inflight_only_gets_reconciled() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let cloid = "0x66666666666666666666666666666666";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    // 模拟挂单查询成功返回空列表
+    *broker.open_orders.lock().unwrap() = Ok(vec![]);
+
+    let mut engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    // 预置待撤记录
+    set_shadow_str(&engine.conn, &db::k_sl_inflight(sym), cloid).unwrap();
+
+    let t0 = Utc::now();
+    // 第 1 轮真实调用: 节流到期且有 pending, 触发一次挂单查询
+    engine.evaluate_exits_and_risk(t0, false).await.unwrap();
+    let count1 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count1, 1, "第 1 轮主入口应执行 1 次挂单查询");
+
+    // 重新塞入 pending 模拟又有待清理项
+    db::record_pending_sl_cancel(&engine.conn, sym, cloid, &Utc::now(), Some("timeout 2")).unwrap();
+
+    // 推进 2 秒 (小于 15 秒节流窗口)
+    let t1 = t0 + chrono::Duration::seconds(2);
+    engine.evaluate_exits_and_risk(t1, false).await.unwrap();
+    let count2 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count2, 1, "节流未到期时, 绝不发起新的 get_open_orders 网络查询！");
+
+    // 推进 16 秒 (节流到期)
+    let t2 = t0 + chrono::Duration::seconds(16);
+    engine.evaluate_exits_and_risk(t2, false).await.unwrap();
+    let count3 = broker.get_open_orders_count.load(Ordering::SeqCst);
+    assert_eq!(count3, 2, "节流到期后, 允许发起下一次 get_open_orders 网络查询");
+
+    drop(engine);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_codex15_recovery_preserves_trigger_not_limit() {
+    let path = taud01_db();
+    let conn = db::open_db(&path).unwrap();
+    let cfg = taud01_cfg();
+    let factor = signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    };
+    let sym = "XYZ-ARM";
+    let old_cloid = "0x11111111111111111111111111111111";
+
+    let broker = Arc::new(Stop03ControlBroker::new());
+    broker.place_hang_enabled.store(true, Ordering::SeqCst);
+    let notify = broker.place_hang_notify.clone();
+
+    let engine = RealTradingEngine::new(
+        broker.clone(),
+        factor.clone(),
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    set_shadow_str(&engine.conn, &k_sl_cloid(sym), old_cloid).unwrap();
+    set_shadow_float(&engine.conn, &k_sl_px(sym), 90.0).unwrap();
+
+    let now = Utc::now();
+    // 启动换防任务并在网络挂起处捕获中断
+    {
+        let arm_fut = engine.arm_exchange_sl(sym, 1, 95.0, 1.0, now);
+        tokio::pin!(arm_fut);
+
+        tokio::select! {
+            _ = &mut arm_fut => panic!("arm_fut should not return while network is hung"),
+            _ = notify.notified() => {},
+        }
+        // 离开此作用域即 drop arm_fut，模拟网络挂起 await 中断/超时/进程崩溃
+    }
+
+    // 验证现场:
+    // 1. 在途意图 sl_inflight 必须已写入 SQLite
+    let inflights = db::list_inflight_sls(&engine.conn).unwrap();
+    assert_eq!(inflights.len(), 1, "网络挂起中断前必须已持久化在途意图");
+    let (inflight_sym, inflight_cloid) = &inflights[0];
+    assert_eq!(inflight_sym, sym);
+
+    // 2. 原主键 k_sl_cloid 仍为 old_cloid (未被覆盖)
+    assert_eq!(get_shadow_str(&engine.conn, &k_sl_cloid(sym)).unwrap(), old_cloid);
+
+    // 3. 旧单绝未被撤销
+    assert!(!broker.cancelled_cloids.lock().unwrap().contains(&old_cloid.to_string()));
+
+    // 模拟进程崩溃/重启: drop 旧 engine，使用同一个 SQLite 库创建新 engine 实例
+    drop(engine);
+
+    // 在交易所链上, 该在途订单确实挂单成功了 (符合网络断开但链上挂单成功的真实场景)
+    let mut placed_order = mock_sl_order(sym, inflight_cloid, 95.0);
+    placed_order.limit_px = Price::new(93.1).unwrap();
+    placed_order.side = "A".to_string(); // 多头平仓止损卖单
+    placed_order.trigger_condition = Some("Price below 95.0".to_string());
+    let mut old_order = mock_sl_order(sym, old_cloid, 90.0);
+    old_order.side = "A".to_string();
+    old_order.trigger_condition = Some("Price below 90.0".to_string());
+    *broker.open_orders.lock().unwrap() = Ok(vec![old_order.clone(), placed_order.clone()]);
+    broker.place_hang_enabled.store(false, Ordering::SeqCst);
+
+    let conn2 = db::open_db(&path).unwrap();
+    set_shadow_float(&conn2, &k_peak(sym), 100.0).unwrap();
+    set_shadow_float(&conn2, &k_sl_pct(sym), 0.05).unwrap();
+
+    let mut restarted_engine = RealTradingEngine::new(
+        broker.clone(),
+        factor,
+        crate::pool::SqliteUniversePool,
+        conn2,
+        &cfg,
+    )
+    .await
+    .unwrap();
+
+    restarted_engine.reconcile_inflight_sls(&[old_order.clone(), placed_order.clone()], now);
+    assert_eq!(get_shadow_float(&restarted_engine.conn, &k_sl_px(sym)), Some(95.0), "trigger price must not be replaced by limit price");
+    let pos = HlPosition {
+        symbol: Symbol::new(sym),
+        size: 1.0,
+        entry_price: Price::new(100.0),
+        unrealized_pnl: 0.0,
+        return_on_equity: 0.0,
+        liquidation_price: None,
+        margin_used: 10.0,
+        max_leverage: 2,
+    };
+    *broker.positions.lock().unwrap() = vec![pos];
+
+    let t1 = now + chrono::Duration::seconds(5);
+    restarted_engine.evaluate_exits_and_risk(t1, false).await.unwrap();
+
+    // 重启后对账核验:
+    // 1. 在途订单已在事务中被转正为当前活跃止损！
+    assert_eq!(get_shadow_str(&restarted_engine.conn, &k_sl_cloid(sym)).unwrap(), *inflight_cloid);
+    // 2. 旧订单已自动移入 pending_sl_cancel 队列！
+    assert!(check_pending_sl_cancel_exists(&restarted_engine.conn, sym, old_cloid));
+    // 3. 在途键已被清除
+    assert!(db::list_inflight_sls(&restarted_engine.conn).unwrap().is_empty());
+
+    // 推进排空 drain，旧单被可靠清理
+    restarted_engine.drain_pending_sl_cancels_forced(t1, Some(&[old_order])).await;
+    assert!(!check_pending_sl_cancel_exists(&restarted_engine.conn, sym, old_cloid));
+    assert_eq!(get_shadow_str(&restarted_engine.conn, &k_sl_cloid(sym)).unwrap(), *inflight_cloid);
+
+    drop(restarted_engine);
     let _ = std::fs::remove_file(path);
 }
