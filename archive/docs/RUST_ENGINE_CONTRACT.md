@@ -467,8 +467,8 @@ crates/
 | C-09 参数单一事实源 | **2026-09-21 补完**：`EXPECTED_PARAM_HASH` 常量 + 启动 fail-closed 断言（`assert_params_hash`）+ 单测守护 | ✅（此前仅打印不校验）|
 | C-10 可观测性 | 告警失败落 trading.log + **2026-09-21 补纯文本降级重发**；重投队列/4096 切分未实现 | ⚠ 部分：按当前体量**显式降级为远期**（不再计为验收缺口）|
 
-**豁免登记（代码内 `@contract-exempt` 全量 7 处）**：
-C-03 ×3 —— `HlOpenOrder.cloid` 只读 DTO（外部订单本可无 cloid）/ 信号日志 `status` 报表字段（非订单状态机）/
+**豁免登记（代码内 `@contract-exempt` 全量 8 处）**：
+C-03 ×4 —— `HlOpenOrder.cloid` 只读 DTO（外部订单本可无 cloid）/ `HlFill.cloid` 只读 DTO（交易所成交回报 `userFills` 外部成交本可无 cloid，不放宽发单或恢复身份校验）/ 信号日志 `status` 报表字段（非订单状态机）/
 `cancel_all_orders` 紧急清场设计本意；C-05 ×2 —— `parse_any_datetime` 解析中间态；
 C-06 ×2 —— 唯一取整实现内部。
 

@@ -84,7 +84,7 @@ pub struct HlFill {
     pub dir: String,
     pub oid: u64,
     pub tid: u64,
-    pub cloid: Option<String>,
+    pub cloid: Option<String>, // @contract-exempt:C-03 交易所成交回报 (userFills) 协议字段, 网页端/手工成交无 cloid 故为 Option
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
