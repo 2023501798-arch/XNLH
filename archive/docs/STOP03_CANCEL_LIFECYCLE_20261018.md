@@ -1,11 +1,12 @@
-# STOP-03：撤单结果不确定时的追踪、重试与重启恢复报告（第四轮集中返工复核版）
+# STOP-03：撤单结果不确定时的追踪、重试与重启恢复报告（最终全量门禁验收版）
 
 > **工单编号**: `T-FIX-20261018-STOP03`  
 > **执行人**: `agy`  
 > **基线分支**: `origin/main@0529f19`  
 > **工作分支**: `agy/T-FIX-20261018-STOP03`  
+> **固定业务源码 Commit**: `df19be9eb7e7dc777586ad6ca952870497d3c610`  
 > **报告日期**: 2026-10-18  
-> **复核响应**: 响应 codex `7ebfdf6`（`archive/docs/STOP03_RECHECK3_CODEX_20261018.md`），集中解决 C1–C3 三组缺陷。
+> **复核响应**: 响应 codex `7ebfdf6` 预审与 `4bdb5dc` 预审通过报告（`archive/docs/STOP03_PREREVIEW_PASS_CODEX_20261018.md`），固定 `df19be9` 业务源码，完成全量门禁 `code_check.py --full` (13/13 PASS) 直捕验证。
 
 ---
 
@@ -372,9 +373,72 @@ test result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 137 filtered out; f
 
 ---
 
-## 五、边界与未做事项
+## 五、全量发布门禁验证（13/13 PASS）与直捕收据
+
+在固定业务源码 `df19be9eb7e7dc777586ad6ca952870497d3c610` 下，通过独立包装器 `scratch/run_gate_capture.py` 使用标准解释器 `/home/man_shan_ji/xnlh-venv/bin/python` 执行 `code_check.py --full`，由 Python `subprocess` 对象直接捕获退出码、流式落盘原始日志并生成独立 JSON 收据。
+
+### 1. 门禁 13 项执行明细
+
+```text
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] BLIND            (42.96s) — Total Return:        +14.55% | U-1 guard ON
+  [PASS] DATA             ( 4.07s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 2.8 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 1.08s) — 143 files
+  [PASS] F821             ( 0.30s) — all clean
+  [PASS] PARAM_AUDIT      ( 2.92s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            (259.44s) — 404 passed, 5 skipped in 258.28s (0:04:18)
+  [PASS] PARITY_CONTRACT  ( 2.88s) — 2 passed, 20 deselected in 2.32s
+  [PASS] INTEGRATION      (16.42s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] RUST_PARITY      ( 3.88s) — RESULT: 0 discrepancies
+  [PASS] RUST_CONTRACT    ( 1.02s) — 汇总: 实盘域 ERROR 0 / WARN 15   ｜   回测域记录 92 处（豁免）
+  [PASS] OPS_PARITY       (15.99s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] GO               (27.29s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] DOCS_AUDIT       ( 0.30s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 378.54s]
+===========================================================================
+```
+
+### 2. TESTS 5 项 Skip 原因说明（纯环境依赖，无断言篡改）
+全量 pytest 收集 409 项用例，共 404 项 PASS，5 项 SKIP，0 失败：
+1. `quant/tests/test_engine_fixes_20260816.py:187, 322, 431`（3 项）：用例显式标记 `@pytest.mark.skip(reason="环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x")`；
+2. `quant/tests/test_system_audit_remaining.py:255`（2 项）：前端 JS 面板交互模拟依赖 Node.js (`shutil.which("node")`)，当前 WSL 环境未安装 Node.js，按用例内卫语句设计 skip (`"Node unavailable: frontend behaviour not verified in this environment"`)。
+
+### 3. 独立 JSON 进程退出收据 (`scratch/code_check_receipt_stop03_final.json`)
+```json
+{
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "interpreter": "/home/man_shan_ji/xnlh-venv/bin/python",
+  "interpreter_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "cwd": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-STOP03",
+  "env_xnlh_data_dir": "/mnt/d/XNLH/scratch/fresh_data",
+  "git_commit": "df19be9eb7e7dc777586ad6ca952870497d3c610",
+  "ops_bin_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-STOP03/quant-rs/target/release/xnlh-ops",
+  "ops_bin_size_bytes": 8207800,
+  "ops_bin_sha256": "5974d055cb4a77e8c454d09d0d960169792c0aebea3152581d42fba69cb21934",
+  "backtest_cli_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-STOP03/quant-rs/target/release/backtest-cli",
+  "backtest_cli_size_bytes": 2794896,
+  "backtest_cli_sha256": "1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f",
+  "proc_returncode": 0,
+  "elapsed_seconds_monotonic": 378.65,
+  "time_start_utc": "2026-10-18T07:36:32.806619+00:00",
+  "time_end_utc": "2026-10-18T07:42:23.939106+00:00",
+  "log_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261018-STOP03/scratch/code_check_full_stop03_final.log",
+  "log_sha256": "ad3d74aedaf787bba8835470a6b31518be0e2fe60aff126976a14493d0a254e3"
+}
+```
+
+---
+
+## 六、边界与未做事项
 
 1. **未合入 main 分支**：严格遵循规程，所有修改保留在 `agy/T-FIX-20261018-STOP03` 独立分支；
 2. **未连接云端生产、未部署**：生产运行二进制、配置文件与生产数据库零改动；
 3. **未修改突破模型与风控参数**：未修改任何策略因子计算、未修改任何止盈止损与门禁阈值；
-4. **未运行耗时全量门禁**：按分级验证规程，仅运行相关模块定向单测与静态检查，待 codex 复核通过后再推进。
+4. **业务源码完全冻结**：业务代码完全固定在 `df19be9eb7e7dc777586ad6ca952870497d3c610`，本轮仅登记全量门禁原始收据与文档更新，交由 codex 最终验收。
