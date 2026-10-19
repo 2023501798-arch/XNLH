@@ -402,32 +402,28 @@ func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {
 }
 
 func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) {
-	account := h.cfg.AccountAddress
-	if account == "" {
-		account = "0x0000000000000000000000000000000000000000"
+	account := strings.TrimSpace(h.cfg.AccountAddress)
+
+	// 账户地址与运行参数可用性解耦：保留真实合法配置来源地址，无地址或非法全零地址返回空字符串，绝不伪造全零地址
+	var accountAddress string
+	if account != "" && account != "0x0000000000000000000000000000000000000000" {
+		accountAddress = account
 	}
+
+	// 明确声明无可信运行配置源状态 (Fail-Safe: 不返回伪造版本、旧池或硬编码策略参数)
 	writeJSON(w, http.StatusOK, map[string]interface{}{
-		"version":         "BREAKOUT_V20",
-		"factor":          "dual_mode_1h",
-		"symbols":         []string{"BTC", "ETH", "ARM", "NBIS", "SAMSUNG"},
-		"leverage":        2.0,
-		"max_positions":   5,
+		"status":          "unknown",
+		"status_reason":   "no_trusted_runtime_config_source",
+		"version":         "",
+		"factor":          "",
+		"factor_display":  "",
+		"symbols":         []string{},
+		"leverage":        nil,
+		"max_positions":   nil,
 		"exchange":        "Hyperliquid L1",
-		"account_address": account,
-		"factor_params": map[string]interface{}{
-			"hold_hours":     3,
-			"wick_threshold": 0.35,
-			"body_threshold": 0.40,
-			"enable_sweep":   true,
-		},
-		"risk_params": map[string]interface{}{
-			"fixed_sl":      0.03,
-			"trailing_sl":   0.015,
-			"be_threshold":  0.015,
-			"be_buffer":     0.002,
-			"take_profit":   0.08,
-			"max_positions": 5,
-		},
+		"account_address": accountAddress,
+		"factor_params":   nil,
+		"risk_params":     nil,
 	})
 }
 

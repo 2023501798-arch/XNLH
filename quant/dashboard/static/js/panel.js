@@ -161,20 +161,44 @@ async function fetchPool() {
 
 let _hlWebDataSubscribed = false;
 
+function isValidAccountAddress(addr) {
+  if (typeof addr !== 'string') return false;
+  const a = addr.trim().toLowerCase();
+  if (!/^0x[0-9a-f]{40}$/.test(a)) return false;
+  if (a === '0x0000000000000000000000000000000000000000') return false;
+  return true;
+}
+
+function isFinitePositiveNumber(v) {
+  return typeof v === 'number' && Number.isFinite(v) && v > 0;
+}
+
 // v6.3 (2026-08-23): 引擎运行配置 — 策略参数/风控阈值随引擎装载真相
+// 2026-10-19 修复: 无可信配置、请求失败或异常时即时使旧缓存失效，严禁继续显示上次配置为有效；
+// 账户地址与策略参数可用性解耦，严格过滤零地址防止无效订阅
 async function fetchConfig() {
-  const d = await api('/api/engine_config');
-  if (d && !d.error) {
+  try {
+    const d = await api('/api/engine_config');
+    if (!d || d.error || typeof d !== 'object') {
+      DATA.config = null;
+      renderParams();
+      return;
+    }
     DATA.config = d;
-    if (d.account_address && _liveWsObj && _liveWsObj.readyState === WebSocket.OPEN && !_hlWebDataSubscribed) {
+    renderParams();
+
+    if (isValidAccountAddress(d.account_address) && _liveWsObj && _liveWsObj.readyState === WebSocket.OPEN && !_hlWebDataSubscribed) {
       try {
         _liveWsObj.send(JSON.stringify({
           method: 'subscribe',
-          subscription: { type: 'webData2', user: d.account_address }
+          subscription: { type: 'webData2', user: d.account_address.trim() }
         }));
         _hlWebDataSubscribed = true;
       } catch (e) {}
     }
+  } catch (e) {
+    DATA.config = null;
+    renderParams();
   }
 }
 
@@ -299,97 +323,144 @@ function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
   return g;
 }
 // FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染
-// (引擎启动回写的运行真相), 无数据时回退冻结文案; 权重与时段随池/会话组动态生成
+// (引擎启动回写的运行真相), 无可信数据时如实显示未知，严禁伪造默认参数或拼装有效 PARAM_HASH
 // v6.5 面板适配: PARAM_HASH 与杠杆同样改为运行真相派生 — 参数卡全要素零手工维护
 function renderParams() {
   const el = document.getElementById('params-text');
   if (!el) return;
   const c = DATA.config;
-  const rp = c ? (c.risk_params || {}) : {};
-  const fp = c ? (c.factor_params || {}) : {};
-  const pct = function(v) { return (v != null) ? Math.round(v * 1000) / 10 + '%' : '--'; };
-  // 2026-09-21: 信号模式随 enable_sweep 显示 —— 此前恒文案 "MODE A/B", 而 Mode A(插针)
-  // 已于 2026-09-15 退役, 面板长期展示与现行纯 Mode B 不符的旧真相。
-  const sweepOn = c ? (fp.enable_sweep !== false) : false;
-  const mode = c
-    ? (sweepOn
-        ? 'MODE A liquidity sweep (wick&ge;' + pct(fp.wick_threshold) +
-          ') / MODE B clean breakout (body&ge;' + pct(fp.body_threshold) + ')'
-        : '纯 MODE B clean breakout (body&ge;' + pct(fp.body_threshold) +
-          ', wick&ge;' + pct(fp.wick_threshold) + ') · Mode A 插针已退役')
-    : '纯 MODE B clean breakout (body≥0.55) · Mode A 插针已退役';
-  const line2 = c
-    ? 'HOLD ' + (fp.hold_hours != null ? fp.hold_hours : '--') +
-      'h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL ' + pct(rp.fixed_sl) +
-      ' · trailing ' + pct(rp.trailing_sl) + (rp.be_threshold ? ' (BE ' + pct(rp.be_threshold) + ')' : '') +
-      ' · TP ' + pct(rp.take_profit) +
-      ' · maxpos ' + (rp.max_positions != null ? rp.max_positions : '--')
-    : 'HOLD 3h · dynamic SL prior-2-bar extreme &plusmn;0.3% · hard SL 3.0% · trailing 1.5% · TP 15%';
-  // 杠杆单一事实源 = engine_config.leverage (strategy_config.LEVERAGE 回写)
-  const lev = (c && c.leverage != null && !isNaN(parseFloat(c.leverage))) ? parseFloat(c.leverage) : 2.0;
-  const levTxt = (Math.round(lev * 10) / 10) + 'x';
+  const isUnknown = !c || c.status === 'unknown';
+  const fp = (!isUnknown && typeof c.factor_params === 'object' && c.factor_params !== null) ? c.factor_params : null;
+  const rp = (!isUnknown && typeof c.risk_params === 'object' && c.risk_params !== null) ? c.risk_params : null;
+  const pct = function(v) { return isFinitePositiveNumber(v) ? (Math.round(v * 1000) / 10 + '%') : '--'; };
+
+  // 信号模式检查: 严格要求 enable_sweep 为布尔型，缺失不得被当作开启
+  const hasSweep = fp && typeof fp.enable_sweep === 'boolean';
+  const sweepOn = hasSweep ? fp.enable_sweep : null;
+  let mode = '信号模式未知 (无可信运行配置 · 待同步)';
+  if (hasSweep) {
+    mode = sweepOn
+      ? 'MODE A liquidity sweep (wick&ge;' + pct(fp.wick_threshold) +
+        ') / MODE B clean breakout (body&ge;' + pct(fp.body_threshold) + ')'
+      : '纯 MODE B clean breakout (body&ge;' + pct(fp.body_threshold) +
+        ', wick&ge;' + pct(fp.wick_threshold) + ') · Mode A 插针已退役';
+  }
+
+  const holdH = (fp && isFinitePositiveNumber(fp.hold_hours)) ? fp.hold_hours : null;
+  const wickThresh = (fp && isFinitePositiveNumber(fp.wick_threshold)) ? fp.wick_threshold : null;
+  const bodyThresh = (fp && isFinitePositiveNumber(fp.body_threshold)) ? fp.body_threshold : null;
+
+  const fixedSl = (rp && isFinitePositiveNumber(rp.fixed_sl)) ? rp.fixed_sl : null;
+  const trailSl = (rp && isFinitePositiveNumber(rp.trailing_sl)) ? rp.trailing_sl : null;
+  const beThresh = (rp && isFinitePositiveNumber(rp.be_threshold)) ? rp.be_threshold : null;
+  const tp = (rp && isFinitePositiveNumber(rp.take_profit)) ? rp.take_profit : null;
+  const maxPos = (rp && isFinitePositiveNumber(rp.max_positions)) ? rp.max_positions : null;
+
+  let line2 = '出场与风控参数未知 (无可信运行配置)';
+  if (fp || rp) {
+    line2 = 'HOLD ' + (holdH != null ? holdH + 'h' : '--') +
+      ' · dynamic SL 前2根极值±0.3% · hard SL ' + pct(fixedSl) +
+      ' · trailing ' + pct(trailSl) + (beThresh ? ' (BE ' + pct(beThresh) + ')' : '') +
+      ' · TP ' + pct(tp) +
+      ' · maxpos ' + (maxPos != null ? maxPos : '--');
+  }
+
+  // 杠杆单一事实源 = engine_config.leverage (非有限正数不予采信，不默认回退 2.0x)
+  const lev = (!isUnknown && isFinitePositiveNumber(c.leverage)) ? c.leverage : null;
+  const levTxt = lev != null ? ((Math.round(lev * 10) / 10) + 'x') : '--';
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
     .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · EOD ' + SESSIONS[k].eodText + ' hard flat')
     .join(' · ');
+
+  const versionLine = (c && c.version && typeof c.version === 'string' && c.version.trim())
+    ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + (c.factor_display || c.factor || '') + '</span>'
+    : '<br><span style="opacity:.55">运行配置状态: 未知 / 待同步</span>';
+
   el.innerHTML =
     mode + '<br>' + line2 + '<br>' +
-    'leverage ' + levTxt + ' · ' + wtxt + ' · ' + (sess || '--') +
-    (c && c.version ? '<br><span style="opacity:.55">config ' + c.version + ' · ' + (c.factor_display || c.factor) + '</span>' : '');
-  // PARAM_HASH 行 — 由运行参数拼装, 参数变更自动跟随 (无 config 时回退冻结哈希文案)
+    'leverage ' + levTxt + ' · ' + (wtxt || '--') + ' · ' + (sess || '--') +
+    versionLine;
+
+  // PARAM_HASH 行 — 由运行参数拼装, 任何关键参数缺失或不可信时显示未知, 严禁拼出伪造有效签名
   const hashEl = document.getElementById('param-hash-line');
   if (hashEl) {
-    hashEl.textContent = c
-      ? 'FROZEN PARAMS · PARAM_HASH mb1h_h' + (fp.hold_hours != null ? fp.hold_hours : '?') +
-        '_w' + Math.round((fp.wick_threshold || 0) * 100) +
-        '_b' + Math.round((fp.body_threshold || 0) * 100) +
-        '_sl' + Math.round((rp.fixed_sl || 0) * 100) +
-        '_ts' + Math.round((rp.trailing_sl || 0) * 1000) +
-        '_' + levTxt.replace('.0', '') + '_rb1'
-      : 'FROZEN PARAMS · PARAM_HASH mb1h_h3_w38_b55_sl3_ts15_2x_rb1';
+    const canComputeHash = holdH != null && wickThresh != null && bodyThresh != null &&
+      fixedSl != null && trailSl != null && lev != null;
+    if (canComputeHash) {
+      hashEl.textContent = 'FROZEN PARAMS · PARAM_HASH mb1h_h' + holdH +
+        '_w' + Math.round(wickThresh * 100) +
+        '_b' + Math.round(bodyThresh * 100) +
+        '_sl' + Math.round(fixedSl * 100) +
+        '_ts' + Math.round(trailSl * 1000) +
+        '_' + levTxt.replace('.0', '') + '_rb1';
+    } else {
+      hashEl.textContent = 'PARAM_HASH 未知 (无有效运行参数)';
+    }
   }
-  // 面板标题副标 — 版本随 config 走, 不再写死日期
-  const verSub = document.getElementById('params-ver-sub');
-  if (verSub) verSub.textContent = c ? ((c.version || '--') + ' frozen · ' + (c.factor_display || c.factor || '')) : '--';
-  const posSub = document.getElementById('pos-lev-sub');
-  if (posSub) posSub.textContent = levTxt + ' leverage';
 
-  // 动态同步到 5 大策略规范卡片 (覆盖 HTML 默认文案, 始终反映实盘引擎最新真相)
+  // 面板标题副标 — 版本随可信 config 走, 无有效版本显示未知
+  const verSub = document.getElementById('params-ver-sub');
+  if (verSub) {
+    if (c && c.version && typeof c.version === 'string' && c.version.trim()) {
+      verSub.textContent = c.version + ' · ' + (c.factor_display || c.factor || '');
+    } else {
+      verSub.textContent = '运行配置未知 (无可信源)';
+    }
+  }
+  const posSub = document.getElementById('pos-lev-sub');
+  if (posSub) {
+    posSub.textContent = lev != null ? (levTxt + ' leverage') : '-- leverage';
+  }
+
+  // 动态同步到 5 大策略规范卡片 (无可信配置时如实显示未知，严禁预置虚假数值冒充实盘真相)
   const factorDescEl = document.getElementById('spec-factor-desc');
   if (factorDescEl) {
-    const hTxt = (fp.hold_hours != null) ? fp.hold_hours : 3;
-    factorDescEl.textContent = `美股与韩股开盘前 ${hTxt} 小时窗口量化捕捉`;
+    factorDescEl.textContent = holdH != null
+      ? `美股与韩股开盘前 ${holdH} 小时窗口量化捕捉`
+      : '持仓捕捉窗口未知 (无可信配置)';
   }
   const trigRulesEl = document.getElementById('spec-trigger-rules');
   if (trigRulesEl) {
-    const wPct = pct(fp.wick_threshold != null ? fp.wick_threshold : 0.38);
-    const bPct = pct(fp.body_threshold != null ? fp.body_threshold : 0.55);
-    trigRulesEl.textContent = `顺势放量真突破 (实体 Body≥${bPct} · 停用插针扫荡)`;
+    if (bodyThresh != null) {
+      trigRulesEl.textContent = `顺势放量真突破 (实体 Body≥${pct(bodyThresh)}${sweepOn === false ? ' · 停用插针扫荡' : ''})`;
+    } else {
+      trigRulesEl.textContent = '突破触发规则未知 (无可信配置)';
+    }
   }
   const exitRulesEl = document.getElementById('spec-exit-rules');
   if (exitRulesEl) {
-    const hTxt = (fp.hold_hours != null) ? fp.hold_hours : 3;
-    const slPct = pct(rp.fixed_sl != null ? rp.fixed_sl : 0.03);
-    const tpPct = pct(rp.take_profit != null ? rp.take_profit : 0.08);
-    exitRulesEl.textContent = `持仓 ${hTxt}H · 动态SL 前2根极值±0.3% · 硬止损 ${slPct} · 止盈 ${tpPct}`;
+    if (holdH != null && fixedSl != null && tp != null) {
+      exitRulesEl.textContent = `持仓 ${holdH}H · 动态SL 前2根极值±0.3% · 硬止损 ${pct(fixedSl)} · 止盈 ${pct(tp)}`;
+    } else {
+      exitRulesEl.textContent = '出场止盈止损规则未知 (无可信配置)';
+    }
   }
   const exitDescEl = document.getElementById('spec-exit-desc');
   if (exitDescEl) {
-    const bePct = pct(rp.be_threshold != null ? rp.be_threshold : 0.015);
-    const tsPct = pct(rp.trailing_sl != null ? rp.trailing_sl : 0.015);
-    exitDescEl.textContent = `保本损 ${bePct} · 移动止损 ${tsPct} · 每日 EOD 强制平仓`;
+    if (beThresh != null && trailSl != null) {
+      exitDescEl.textContent = `保本损 ${pct(beThresh)} · 移动止损 ${pct(trailSl)} · 每日 EOD 强制平仓`;
+    } else {
+      exitDescEl.textContent = '保本损与移动止损规则未知 (无可信配置)';
+    }
   }
   const levRulesEl = document.getElementById('spec-leverage-rules');
   if (levRulesEl) {
-    const maxPos = (rp.max_positions != null) ? rp.max_positions : 5;
-    const eachPct = Math.round(100 / maxPos);
-    levRulesEl.textContent = `${levTxt} 杠杆 · CROSS 全仓保证金 · ${maxPos} 标的均分 (各 ${eachPct}%)`;
+    if (lev != null && maxPos != null) {
+      const eachPct = Math.round(100 / maxPos);
+      levRulesEl.textContent = `${levTxt} 杠杆 · CROSS 全仓保证金 · ${maxPos} 标的均分 (各 ${eachPct}%)`;
+    } else {
+      levRulesEl.textContent = '杠杆与分配规则未知 (无可信配置)';
+    }
   }
   const levDescEl = document.getElementById('spec-leverage-desc');
   if (levDescEl) {
-    const maxPos = (rp.max_positions != null) ? rp.max_positions : 5;
-    levDescEl.textContent = `持仓上限 ${maxPos} 标的 · 动态风控熔断保护`;
+    if (maxPos != null) {
+      levDescEl.textContent = `持仓上限 ${maxPos} 标的 · 动态风控熔断保护`;
+    } else {
+      levDescEl.textContent = '持仓上限未知 (无可信配置)';
+    }
   }
 }
 
@@ -1020,23 +1091,26 @@ function renderTrades() {
   let cards = '';
   // Open positions first
   (DATA.openPositions || []).forEach(p => {
-    const isLong = p.side === 'long';
-    const t = p.entry_time ? p.entry_time.slice(5, 16).replace('T', ' ') : '--';
+    const isLong = p && p.side === 'long';
+    const sideTxt = (p && typeof p.side === 'string') ? p.side.toUpperCase() : '--';
+    const sym = (p && p.symbol) ? p.symbol : '--';
+    const t = (p && p.entry_time) ? p.entry_time.slice(5, 16).replace('T', ' ') : '--';
+    const px = (p && p.entry_price != null) ? fmtPrice(p.entry_price) : '--';
     html += `<tr>
       <td>${t}</td>
-      <td>${p.symbol}</td>
-      <td class="${isLong ? 'side-long' : 'side-short'}">${p.side.toUpperCase()}</td>
-      <td>${fmtPrice(p.entry_price)}</td>
+      <td>${sym}</td>
+      <td class="${isLong ? 'side-long' : 'side-short'}">${sideTxt}</td>
+      <td>${px}</td>
       <td>--</td>
       <td>--</td>
       <td>--</td>
       <td><span class="tag-open">OPEN</span></td>
     </tr>`;
     cards += `<div class="trade-card">
-      <div class="tc-top"><span class="tc-sym">${p.symbol}</span>
-        <span class="${isLong ? 'side-long' : 'side-short'}">${p.side.toUpperCase()}</span>
+      <div class="tc-top"><span class="tc-sym">${sym}</span>
+        <span class="${isLong ? 'side-long' : 'side-short'}">${sideTxt}</span>
         <span class="tc-time">${t}</span></div>
-      <div class="tc-bottom"><span>入场 ${fmtPrice(p.entry_price)}</span><span class="tag-open">OPEN</span></div>
+      <div class="tc-bottom"><span>入场 ${px}</span><span class="tag-open">OPEN</span></div>
     </div>`;
   });
   // Recent closed trades
@@ -1636,8 +1710,8 @@ function startLiveWS() {
       try {
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids' } }));
         _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'allMids', dex: 'xyz' } }));
-        if (DATA.config && DATA.config.account_address) {
-          _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address } }));
+        if (DATA.config && isValidAccountAddress(DATA.config.account_address)) {
+          _liveWsObj.send(JSON.stringify({ method: 'subscribe', subscription: { type: 'webData2', user: DATA.config.account_address.trim() } }));
           _hlWebDataSubscribed = true;
         }
       } catch (e) {}
