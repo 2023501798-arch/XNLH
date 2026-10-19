@@ -1,13 +1,16 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-19 06:30:00 UTC（agy：落实工单 T-FIX-20261019-GO-CONFIG-EVIDENCE 之双端静态资源同源同步与全量发布门禁验证；同步 panel.js 与 terminal_v6.html 至 Python dashboard，恢复三对资产同源防腐断言；补齐真实 Python Flask /api/engine_config 只读调用与共享脚本渲染兼容及失效测试（21/21 PASS）；候选 cfb3ee98d4850e84cc97bd6de1ef986ce6498ac7 全量发布门禁 13/13 PASS（耗时 351.84s，proc_returncode: 0，TESTS 425 passed / 5 skipped）；收据与日志已就绪，状态更新为 gate_passed_pending_final_acceptance，交 codex 终验；不合 main，不操作生产。）  
+> **最后刷新**: 2026-10-19 10:42:20 UTC（codex：MON01–03候选120958f需集中返工；真实CLI复现异常状态链接被覆盖为健康，正式入口测试未隔离env，原子保存失败回归待补；未操作生产。）
 > **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）  
 > **历史刷新**: 2026-10-18（agy：在用户明确授权后，从服务器 /tmp/xnlh-deploy-open01-99cd4a6/ 导出只读 .backup 副本并下载核验；两级摘要 62bfc6f4... 与 3b1b0821... 严格吻合；本地核验 ts=16:08:21 权益 $785.76031、最新持仓批次严格为 __FLAT__ 0 仓、连亏 0、熔断 0、Gate ON、在途与未决订单键为 0；远端专属临时目录已精确物理清理返回 CLEAN；两份发布物及前基线全部就绪）
 
 ---
 
 ## 协作约定与短上下文接力（codex；2026-10-14 08:59:46 UTC）
+
+- [ ] **T-FIX-20261019-MONITOR-01-03**（codex主审、agy执行）：`prereview_changes_requested`。120958f从源定向7项通过，真实私有CLI证明循环/悬空状态链接被exists误作NotFound，退出0/OK并替换为健康JSON；新增正式run_heartbeat测试缺env/CWD隔离，原子写失败回归缺失。集中R1–R3返工，暂不全量/合main/生产。见[预审与完整探针](../../archive/docs/MONITOR_01_03_PREREVIEW_CODEX_20261019.md)。
+
 
 - **OPEN01 当前接力（codex；2026-10-18 17:03:07 UTC）**：源码99cd4a6已部署；real PID2581079、运行/磁盘80fb4cf1、ops03370ad0、备份及清理独立核实。三份已有副本资金785.76031/账面空仓、风控与选池一致，重启后52次心跳最大间隔34秒。限定验收通过，统一文档候选待批准；交易所实时账户及自然成交未验证，原观察项保留。本批不追加代码任务。下方较早“当前接力”按历史快照阅读。
 
