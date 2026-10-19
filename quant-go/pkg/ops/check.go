@@ -235,12 +235,57 @@ type sshCommandRunner interface {
 	RunSSH(string) (string, error)
 }
 
+// HeartbeatRemoteScriptSnippet 生成远端心跳采集核心 bash 片段 (生产与离线测试同源共用)
+func HeartbeatRemoteScriptSnippet(logPath string) string {
+	return fmt.Sprintf(`HB_PATH="%s"
+HB_EXISTS="0"
+HB_MTIME="0"
+HB_STATUS="NOT_FOUND"
+HB_READ_ERR=""
+HB_TAIL_B64=""
+if [ ! -e "$HB_PATH" ]; then
+    HB_EXISTS="0"
+    HB_STATUS="NOT_FOUND"
+elif [ ! -r "$HB_PATH" ]; then
+    HB_EXISTS="1"
+    HB_STATUS="PERMISSION_DENIED"
+    HB_READ_ERR="permission denied (file not readable)"
+else
+    HB_EXISTS="1"
+    HB_MTIME=$(stat -c %%Y "$HB_PATH" 2>/dev/null || stat -f %%m "$HB_PATH" 2>/dev/null || echo 0)
+    TAIL_OUT=$(tail -n 30 "$HB_PATH" 2>&1)
+    TAIL_RC=$?
+    if [ $TAIL_RC -ne 0 ]; then
+        HB_STATUS="TAIL_FAILED"
+        HB_READ_ERR=$(printf "%%s" "$TAIL_OUT" | tr '\n' ' ' | tr -d '\r')
+    elif [ -z "$TAIL_OUT" ]; then
+        HB_STATUS="EMPTY"
+    else
+        B64_ERR=$(mktemp 2>/dev/null || echo "/tmp/hb_b64_$$.err")
+        B64_OUT=$(printf "%%s" "$TAIL_OUT" | base64 2>"$B64_ERR")
+        B64_RC=$?
+        if [ $B64_RC -ne 0 ]; then
+            HB_STATUS="ENCODE_FAILED"
+            HB_READ_ERR="base64 failed ($B64_RC): $(cat "$B64_ERR" 2>/dev/null | tr '\n' ' ' | tr -d '\r')"
+            HB_TAIL_B64=""
+        else
+            HB_STATUS="OK"
+            HB_TAIL_B64=$(printf "%%s" "$B64_OUT" | tr -d '\r\n')
+        fi
+        rm -f "$B64_ERR" 2>/dev/null || true
+    fi
+fi
+HEARTBEAT=$(tail -n 1 "$HB_PATH" 2>/dev/null || echo "")
+`, logPath)
+}
+
 func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 	runner := NewSSHRunner()
 	if !runner.PickProxy() {
 		return 2, fmt.Errorf("SSH 代理探测失败")
 	}
-	return runRemoteCheckWithRunner(cfg, opts, runner, time.Now().UTC())
+	// 生产入口传零值时钟，使 runRemoteCheckWithRunner 在 SSH 响应返回后即时采样当前 UTC 时钟
+	return runRemoteCheckWithRunner(cfg, opts, runner, time.Time{})
 }
 
 func runRemoteCheckWithRunner(cfg *config.Config, opts CheckOptions, runner sshCommandRunner, clockNow time.Time) (int, error) {
@@ -276,35 +321,7 @@ DISK=$(df -h /opt/xnlh 2>/dev/null | awk 'NR==2{print $5}')
 MEM=$(free -m 2>/dev/null | awk 'NR==2{printf "%dMB/%dMB (%.1f%%)", $3, $2, $3*100/$2}')
 UPTIME=$(uptime -p 2>/dev/null || echo "")
 
-HB_PATH="/opt/xnlh/data/logs/heartbeat.log"
-HB_EXISTS="0"
-HB_MTIME="0"
-HB_STATUS="NOT_FOUND"
-HB_READ_ERR=""
-HB_TAIL_B64=""
-if [ ! -e "$HB_PATH" ]; then
-    HB_EXISTS="0"
-    HB_STATUS="NOT_FOUND"
-elif [ ! -r "$HB_PATH" ]; then
-    HB_EXISTS="1"
-    HB_STATUS="PERMISSION_DENIED"
-    HB_READ_ERR="permission denied (file not readable)"
-else
-    HB_EXISTS="1"
-    HB_MTIME=$(stat -c %Y "$HB_PATH" 2>/dev/null || stat -f %m "$HB_PATH" 2>/dev/null || echo 0)
-    TAIL_OUT=$(tail -n 30 "$HB_PATH" 2>&1)
-    TAIL_RC=$?
-    if [ $TAIL_RC -ne 0 ]; then
-        HB_STATUS="TAIL_FAILED"
-        HB_READ_ERR=$(printf "%s" "$TAIL_OUT" | tr '\n' ' ' | tr -d '\r')
-    elif [ -z "$TAIL_OUT" ]; then
-        HB_STATUS="EMPTY"
-    else
-        HB_STATUS="OK"
-        HB_TAIL_B64=$(printf "%s" "$TAIL_OUT" | base64 | tr -d '\r\n')
-    fi
-fi
-HEARTBEAT=$(tail -n 1 /opt/xnlh/data/logs/heartbeat.log 2>/dev/null || echo "")
+` + HeartbeatRemoteScriptSnippet("/opt/xnlh/data/logs/heartbeat.log") + `
 
 echo "SVC_REAL:$REAL"
 echo "SVC_DASH:$DASH"
@@ -519,7 +536,13 @@ echo "HEARTBEAT:$HEARTBEAT"
 			Detail:   fmt.Sprintf("时间: %s UTC", latestTrade),
 		})
 	}
-	isNewProtocol := res["HB_STATUS"] != "" || res["HB_EXISTS"] != "" || res["HB_TAIL_B64"] != ""
+	_, hasHbExists := res["HB_EXISTS"]
+	_, hasHbStatus := res["HB_STATUS"]
+	_, hasHbTailB64 := res["HB_TAIL_B64"]
+	_, hasHbMTime := res["HB_MTIME"]
+	_, hasHbReadErr := res["HB_READ_ERR"]
+	isNewProtocol := hasHbExists || hasHbStatus || hasHbTailB64 || hasHbMTime || hasHbReadErr
+
 	var hbExists bool
 	var hbMTime int64
 	var hbLogTail string
@@ -531,23 +554,44 @@ echo "HEARTBEAT:$HEARTBEAT"
 			hbMTime, _ = strconv.ParseInt(mtStr, 10, 64)
 		}
 
-		status := res["HB_STATUS"]
-		readErrMsg := res["HB_READ_ERR"]
+		status := strings.TrimSpace(res["HB_STATUS"])
+		readErrMsg := strings.TrimSpace(res["HB_READ_ERR"])
+		b64 := strings.TrimSpace(res["HB_TAIL_B64"])
 
-		if readErrMsg != "" || status == "TAIL_FAILED" || status == "PERMISSION_DENIED" {
-			hbReadErr = fmt.Errorf("远端读取心跳日志失败 (%s): %s", status, readErrMsg)
-		} else if b64 := res["HB_TAIL_B64"]; b64 != "" {
-			dec, err := base64.StdEncoding.DecodeString(b64)
-			if err != nil {
-				hbReadErr = fmt.Errorf("心跳日志 Base64 解码失败: %w", err)
+		switch status {
+		case "OK":
+			if readErrMsg != "" {
+				hbReadErr = fmt.Errorf("远端心跳状态冲突 (状态为 OK 但携带错误信息: %s)", readErrMsg)
+			} else if b64 == "" {
+				hbReadErr = fmt.Errorf("新协议心跳数据损坏 (状态为 OK 但载荷为空)")
 			} else {
-				hbLogTail = string(dec)
+				dec, err := base64.StdEncoding.DecodeString(b64)
+				if err != nil {
+					hbReadErr = fmt.Errorf("心跳日志 Base64 解码失败: %w", err)
+				} else {
+					hbLogTail = string(dec)
+				}
 			}
-		} else if status == "OK" {
-			// 远端标明 OK 但 base64 载荷为空，视为新协议数据损坏
-			hbReadErr = fmt.Errorf("新协议心跳数据损坏 (状态为 OK 但载荷为空)")
-		} else if status == "EMPTY" {
-			hbLogTail = ""
+		case "EMPTY":
+			if b64 != "" {
+				hbReadErr = fmt.Errorf("新协议心跳状态矛盾 (状态为 EMPTY 但存在载荷)")
+			} else {
+				hbLogTail = ""
+			}
+		case "NOT_FOUND":
+			if hbExists {
+				hbReadErr = fmt.Errorf("新协议心跳状态矛盾 (状态为 NOT_FOUND 但 HB_EXISTS=1)")
+			}
+			hbExists = false
+		case "PERMISSION_DENIED":
+			hbReadErr = fmt.Errorf("远端读取心跳日志失败 (PERMISSION_DENIED): %s", readErrMsg)
+		case "TAIL_FAILED":
+			hbReadErr = fmt.Errorf("远端读取心跳日志失败 (TAIL_FAILED): %s", readErrMsg)
+		case "ENCODE_FAILED":
+			hbReadErr = fmt.Errorf("远端心跳日志编码管道失败 (ENCODE_FAILED): %s", readErrMsg)
+		default:
+			// 包括 UNKNOWN_STATUS、空状态或未识别状态
+			hbReadErr = fmt.Errorf("新协议心跳状态未知或残缺 (HB_STATUS=%q, HB_EXISTS=%q)", status, res["HB_EXISTS"])
 		}
 	} else {
 		// 仅在确认连接至未提供新协议字段的旧远端时，兼容回退读取旧 HEARTBEAT 单行

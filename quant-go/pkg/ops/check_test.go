@@ -718,57 +718,101 @@ HEARTBEAT:[FAIL 1] Gate stale
 		if !strings.Contains(renderedLegacyFail, `"overall_status": "CRITICAL"`) {
 			t.Fatalf("真正旧协议失败必须报告 CRITICAL，实际输出:\n%s", renderedLegacyFail)
 		}
+
+		// 2.6 新协议未知采集状态 -> 必须拦截为 CRITICAL
+		unknownStatusOutput := buildMockRemoteProbeOutputFull(true, "UNKNOWN_STATUS", now.Unix(), "", ok, now)
+		var codeUnknownStatus int
+		renderedUnknownStatus := captureStdout(func() {
+			codeUnknownStatus, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, &fakeSSHCommandRunner{output: unknownStatusOutput}, now)
+		})
+		if codeUnknownStatus != 1 {
+			t.Fatalf("新协议未知状态在 --strict 下退出码必须为 1，实际: %d", codeUnknownStatus)
+		}
+		if strings.Contains(renderedUnknownStatus, `"overall_status": "HEALTHY"`) {
+			t.Fatalf("新协议未知状态绝不能报告 HEALTHY，实际输出:\n%s", renderedUnknownStatus)
+		}
+		if !strings.Contains(renderedUnknownStatus, "新协议心跳状态未知或残缺") {
+			t.Fatalf("必须提示新协议状态未知或残缺，实际输出:\n%s", renderedUnknownStatus)
+		}
+
+		// 2.7 新协议状态为 EMPTY 但存在有效载荷 (状态矛盾) -> 必须拦截为 CRITICAL
+		emptyWithPayloadOutput := buildMockRemoteProbeOutputFull(true, "EMPTY", now.Unix(), "", ok, now)
+		var codeEmptyWithPayload int
+		renderedEmptyWithPayload := captureStdout(func() {
+			codeEmptyWithPayload, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, &fakeSSHCommandRunner{output: emptyWithPayloadOutput}, now)
+		})
+		if codeEmptyWithPayload != 1 {
+			t.Fatalf("状态矛盾 (EMPTY 但有载荷) 在 --strict 下退出码必须为 1，实际: %d", codeEmptyWithPayload)
+		}
+		if strings.Contains(renderedEmptyWithPayload, `"overall_status": "HEALTHY"`) {
+			t.Fatalf("状态矛盾绝不能报告 HEALTHY，实际输出:\n%s", renderedEmptyWithPayload)
+		}
+		if !strings.Contains(renderedEmptyWithPayload, "新协议心跳状态矛盾") {
+			t.Fatalf("必须指出状态矛盾，实际输出:\n%s", renderedEmptyWithPayload)
+		}
+
+		// 2.8 所有 HB_* 键存在但值均为空 (残缺新协议)，同时旧 HEARTBEAT 包含有效 OK -> 严禁降级为旧协议洗白
+		allEmptyLines := strings.Split(output, "\n")
+		for i, line := range allEmptyLines {
+			if strings.HasPrefix(line, "HB_") {
+				allEmptyLines[i] = strings.SplitN(line, ":", 2)[0] + ":"
+			}
+		}
+		emptyKeysOutput := strings.Join(allEmptyLines, "\n")
+		var codeEmptyKeys int
+		renderedEmptyKeys := captureStdout(func() {
+			codeEmptyKeys, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, &fakeSSHCommandRunner{output: emptyKeysOutput}, now)
+		})
+		if codeEmptyKeys != 1 {
+			t.Fatalf("所有新键存在但为空在 --strict 下退出码必须为 1，实际: %d", codeEmptyKeys)
+		}
+		if strings.Contains(renderedEmptyKeys, `"overall_status": "HEALTHY"`) {
+			t.Fatalf("新键残缺绝不能借旧 HEARTBEAT 报告 HEALTHY，实际输出:\n%s", renderedEmptyKeys)
+		}
+
+		// 2.9 时钟接线对照：响应后取时 (zero clock) 与请求前提前时钟 (non-zero clock)
+		// 模拟远端在 SSH 期间产出最新心跳 (以当前真实时刻为准)
+		nowCurrent := time.Now().UTC()
+		freshOk := "[OK] " + nowCurrent.Format("2006-01-02 15:04:05")
+		healthyCurrent := buildMockRemoteProbeOutput(true, nowCurrent.Unix(), freshOk, nowCurrent)
+
+		// 提前 5 秒的非零时钟 (模拟请求前时钟): 相对响应中的当前秒判定为未来时间 -> 退出 1
+		var codePreClock int
+		renderedPreClock := captureStdout(func() {
+			codePreClock, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, &fakeSSHCommandRunner{output: healthyCurrent}, nowCurrent.Add(-5*time.Second))
+		})
+		if codePreClock != 1 || !strings.Contains(renderedPreClock, "心跳时间来自未来") {
+			t.Fatalf("提前时钟必须拦截为来自未来 CRIT，实际 code=%d, 输出:\n%s", codePreClock, renderedPreClock)
+		}
+
+		// 响应后采样时钟 (零值 clock): 采样在 SSH 之后，不产生未来错误 -> 退出 0
+		var codePostClock int
+		renderedPostClock := captureStdout(func() {
+			codePostClock, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, &fakeSSHCommandRunner{output: healthyCurrent}, time.Time{})
+		})
+		if codePostClock != 0 || strings.Contains(renderedPostClock, "心跳时间来自未来") {
+			t.Fatalf("响应后采样时钟绝不能产生未来错误，实际 code=%d, 输出:\n%s", codePostClock, renderedPostClock)
+		}
 	})
 }
 
 // ----------------------------------------------------------------------------
-// 四、本地受控 Fixture 执行真实采集脚本片段验证
+// 四、本地受控 Fixture 执行真实采集脚本片段验证 (复用生产脚本同源函数)
 // ----------------------------------------------------------------------------
 
 func TestRemoteHeartbeatBashSnippet_LocalFixture(t *testing.T) {
-	// 验证实际 bash 脚本在私有文件 fixture 上的行为
 	tempDir := t.TempDir()
 
-	bashTemplate := `
-HB_PATH="%s"
-HB_EXISTS="0"
-HB_MTIME="0"
-HB_STATUS="NOT_FOUND"
-HB_READ_ERR=""
-HB_TAIL_B64=""
-if [ ! -e "$HB_PATH" ]; then
-    HB_EXISTS="0"
-    HB_STATUS="NOT_FOUND"
-elif [ ! -r "$HB_PATH" ]; then
-    HB_EXISTS="1"
-    HB_STATUS="PERMISSION_DENIED"
-    HB_READ_ERR="permission denied (file not readable)"
-else
-    HB_EXISTS="1"
-    HB_MTIME=$(stat -c %%Y "$HB_PATH" 2>/dev/null || stat -f %%m "$HB_PATH" 2>/dev/null || echo 0)
-    TAIL_OUT=$(tail -n 30 "$HB_PATH" 2>&1)
-    TAIL_RC=$?
-    if [ $TAIL_RC -ne 0 ]; then
-        HB_STATUS="TAIL_FAILED"
-        HB_READ_ERR=$(printf "%%s" "$TAIL_OUT" | tr '\n' ' ' | tr -d '\r')
-    elif [ -z "$TAIL_OUT" ]; then
-        HB_STATUS="EMPTY"
-    else
-        HB_STATUS="OK"
-        HB_TAIL_B64=$(printf "%%s" "$TAIL_OUT" | base64 | tr -d '\r\n')
-    fi
-fi
-HEARTBEAT=$(tail -n 1 "$HB_PATH" 2>/dev/null || echo "")
-
+	runSnippet := func(filePath string, envPrefix string) map[string]string {
+		cmdStr := fmt.Sprintf(`%s
+%s
 echo "HB_EXISTS:$HB_EXISTS"
 echo "HB_STATUS:$HB_STATUS"
 echo "HB_READ_ERR:$HB_READ_ERR"
 echo "HB_TAIL_B64:$HB_TAIL_B64"
 echo "HEARTBEAT:$HEARTBEAT"
-`
+`, envPrefix, HeartbeatRemoteScriptSnippet(filePath))
 
-	runSnippet := func(filePath string) map[string]string {
-		cmdStr := fmt.Sprintf(bashTemplate, filePath)
 		cmd := exec.Command("bash", "-c", cmdStr)
 		out, err := cmd.CombinedOutput()
 		if err != nil {
@@ -787,7 +831,7 @@ echo "HEARTBEAT:$HEARTBEAT"
 
 	// 1. 文件不存在
 	t.Run("Snippet_FileNotFound", func(t *testing.T) {
-		res := runSnippet(filepath.Join(tempDir, "non_existent.log"))
+		res := runSnippet(filepath.Join(tempDir, "non_existent.log"), "")
 		if res["HB_EXISTS"] != "0" || res["HB_STATUS"] != "NOT_FOUND" {
 			t.Fatalf("文件不存在预期 HB_EXISTS=0, HB_STATUS=NOT_FOUND，实际: %v", res)
 		}
@@ -799,7 +843,7 @@ echo "HEARTBEAT:$HEARTBEAT"
 		if err := os.WriteFile(emptyPath, []byte(""), 0644); err != nil {
 			t.Fatal(err)
 		}
-		res := runSnippet(emptyPath)
+		res := runSnippet(emptyPath, "")
 		if res["HB_EXISTS"] != "1" || res["HB_STATUS"] != "EMPTY" {
 			t.Fatalf("空文件预期 HB_EXISTS=1, HB_STATUS=EMPTY，实际: %v", res)
 		}
@@ -812,7 +856,7 @@ echo "HEARTBEAT:$HEARTBEAT"
 		if err := os.WriteFile(validPath, []byte(content), 0644); err != nil {
 			t.Fatal(err)
 		}
-		res := runSnippet(validPath)
+		res := runSnippet(validPath, "")
 		if res["HB_EXISTS"] != "1" || res["HB_STATUS"] != "OK" {
 			t.Fatalf("正常文件预期 HB_EXISTS=1, HB_STATUS=OK，实际: %v", res)
 		}
@@ -834,12 +878,72 @@ echo "HEARTBEAT:$HEARTBEAT"
 		if err := os.WriteFile(unreadablePath, []byte("secret"), 0000); err != nil {
 			t.Fatal(err)
 		}
-		// 如果运行在 root 环境则权限检查可能被绕过，仅在非 root 时校验
 		if os.Geteuid() != 0 {
-			res := runSnippet(unreadablePath)
+			res := runSnippet(unreadablePath, "")
 			if res["HB_EXISTS"] != "1" || res["HB_STATUS"] != "PERMISSION_DENIED" {
 				t.Fatalf("无读权限预期 HB_EXISTS=1, HB_STATUS=PERMISSION_DENIED，实际: %v", res)
 			}
 		}
 	})
+
+	// 5. 编码器异常且输出部分合法 Base64: 必须捕获非零退出码并清除载荷
+	t.Run("Snippet_EncoderFailureWithPartialOutput", func(t *testing.T) {
+		logPath := filepath.Join(tempDir, "encoder_fail.log")
+		content := "[OK] 2026-10-19 12:00:00\n[FAIL 1] latest run failed\n"
+		if err := os.WriteFile(logPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		binDir := filepath.Join(tempDir, "bin")
+		if err := os.MkdirAll(binDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		fakeB64 := filepath.Join(binDir, "base64")
+		script := `#!/bin/sh
+printf "%s" "W09LXSAyMDI2LTEwLTE5IDEyOjAwOjAw"
+exit 13
+`
+		if err := os.WriteFile(fakeB64, []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runSnippet(logPath, fmt.Sprintf(`export PATH="%s:$PATH"`, binDir))
+		if res["HB_STATUS"] != "ENCODE_FAILED" {
+			t.Fatalf("编码器失败时预期 HB_STATUS=ENCODE_FAILED，实际: %s", res["HB_STATUS"])
+		}
+		if res["HB_TAIL_B64"] != "" {
+			t.Fatalf("编码器失败时部分载荷必须清空，实际残留: %s", res["HB_TAIL_B64"])
+		}
+		if !strings.Contains(res["HB_READ_ERR"], "base64 failed (13)") {
+			t.Fatalf("HB_READ_ERR 未包含编码器退出码: %s", res["HB_READ_ERR"])
+		}
+	})
+}
+
+// ----------------------------------------------------------------------------
+// 五、生产包装入口接线回归 (验证生产调用使用响应后采样时钟)
+// ----------------------------------------------------------------------------
+
+func TestRunRemoteCheck_ProductionWrapperWiring(t *testing.T) {
+	now := time.Now().UTC()
+	ok := fmt.Sprintf("[heartbeat] 监控池: [\"CRWV\"]\n[OK] %s\n", now.Format("2006-01-02 15:04:05"))
+	healthyOutput := buildMockRemoteProbeOutput(true, now.Unix(), ok, now)
+
+	runner := &fakeSSHCommandRunner{output: healthyOutput}
+	cfg := &config.Config{}
+
+	var code int
+	rendered := captureStdout(func() {
+		code, _ = runRemoteCheckWithRunner(cfg, CheckOptions{Strict: true, JSON: true}, runner, time.Time{})
+	})
+
+	if code != 0 {
+		t.Fatalf("生产接线 (零值时钟) 预期退出码为 0，实际: %d, 输出:\n%s", code, rendered)
+	}
+	if strings.Contains(rendered, "心跳时间来自未来") {
+		t.Fatalf("生产接线绝不能报告时间来自未来，实际输出:\n%s", rendered)
+	}
+	if !strings.Contains(rendered, `"overall_status": "HEALTHY"`) {
+		t.Fatalf("生产接线预期报告 HEALTHY，实际输出:\n%s", rendered)
+	}
 }
