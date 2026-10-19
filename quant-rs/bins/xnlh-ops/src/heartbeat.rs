@@ -558,15 +558,29 @@ where
         Ok(st) => st,
         Err(e) => {
             eprintln!("[FAIL] 状态文件损坏或不可读: {:#}", e);
+            let mut backup_diag = None;
             if let Ok(sym_meta) = std::fs::symlink_metadata(state_file) {
                 // 仅当是普通文件时备份损坏现场；若是损坏符号链接（悬空/循环）则保持原链接现场不变
                 if sym_meta.is_file() {
                     let corrupt_bak = state_file
                         .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
-                    let _ = std::fs::copy(state_file, &corrupt_bak);
+                    if let Err(copy_err) = std::fs::copy(state_file, &corrupt_bak) {
+                        let msg = format!(
+                            "备份损坏状态文件现场失败 ({} -> {}): {}",
+                            state_file.display(),
+                            corrupt_bak.display(),
+                            copy_err
+                        );
+                        eprintln!("[FAIL] {}", msg);
+                        backup_diag = Some(msg);
+                    }
                 }
             }
-            return Err(e.context(format!("状态文件不可用: {}", state_file.display())));
+            let mut err = e.context(format!("状态文件不可用: {}", state_file.display()));
+            if let Some(diag) = backup_diag {
+                err = err.context(diag);
+            }
+            return Err(err);
         }
     };
     let (symbols, pool_src) = resolve_pool_symbols(data_dir);
@@ -1349,6 +1363,42 @@ mod tests {
             let loop_sym = temp_dir.join("loop_probe.json");
             std::os::unix::fs::symlink(&loop_sym, &loop_sym).unwrap();
             assert!(load_state(&loop_sym).is_err(), "自循环符号链接必须报错");
+        }
+
+        // 8. 损坏状态文件备份失败场景 (Unix): 只读目录下备份 copy 失败，明确诊断并附带上下文
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let ro_sub = temp_dir.join("ro_sub_corrupt");
+            std::fs::create_dir_all(&ro_sub).unwrap();
+            let ro_state = ro_sub.join("real_heartbeat_state.json");
+            std::fs::write(&ro_state, b"bad json content").unwrap();
+
+            // 设为只读 0o555，禁止在目录下生成新的 .corrupt 文件
+            std::fs::set_permissions(&ro_sub, std::fs::Permissions::from_mode(0o555)).unwrap();
+
+            let run_res_ro = run_heartbeat_internal(
+                &ro_sub,
+                &ro_state,
+                &alpha_db,
+                &trading_db,
+                3,
+                now,
+                now_s,
+                |_| async { true },
+            )
+            .await;
+
+            // 恢复权限核验
+            std::fs::set_permissions(&ro_sub, std::fs::Permissions::from_mode(0o755)).unwrap();
+
+            assert!(run_res_ro.is_err(), "只读目录下备份失败必须返回 Err");
+            let err_msg = format!("{:#}", run_res_ro.err().unwrap());
+            assert!(
+                err_msg.contains("备份损坏状态文件现场失败"),
+                "备份失败时错误上下文必须明确包含备份失败诊断: {}",
+                err_msg
+            );
         }
 
         let _ = std::fs::remove_dir_all(&temp_dir);

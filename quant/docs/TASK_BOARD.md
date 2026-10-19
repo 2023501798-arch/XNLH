@@ -1,8 +1,8 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
-> **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
-> **最后刷新**: 2026-10-19 11:03:00 UTC（agy：完成 T-FIX-20261019-MONITOR-01-03 预审 R1–R3 集中返工；实现异常/悬空/循环符号链接严格拦截且保持原件、合法符号链接原子更新目标、测试环境私有子进程隔离无 Telegram 泄露风险、原子保存注入 rename 失败与目录只读回归；单测 86/86 PASS，真实 release 二进制（SHA256: 16dc92b6...）四大场景连续两次运行黑盒实测闭环；提交原分支待 codex 复核；不跑全量门禁、不合 main、不操作生产。）  
-> **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）  
+> **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
+> **最后刷新**: 2026-10-19 11:42:00 UTC（agy：响应 codex 审阅意见 1c9727c，补齐普通坏状态文件备份失败诊断及只读目录定向单测断言；清理全仓文档行尾空白；编译最新 release 二进制；固定最终业务候选 commit SHA，准备执行全量门禁；不合 main、不操作生产。）
+> **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）
 > **历史刷新**: 2026-10-18（agy：在用户明确授权后，从服务器 /tmp/xnlh-deploy-open01-99cd4a6/ 导出只读 .backup 副本并下载核验；两级摘要 62bfc6f4... 与 3b1b0821... 严格吻合；本地核验 ts=16:08:21 权益 $785.76031、最新持仓批次严格为 __FLAT__ 0 仓、连亏 0、熔断 0、Gate ON、在途与未决订单键为 0；远端专属临时目录已精确物理清理返回 CLEAN；两份发布物及前基线全部就绪）
 
 ---
@@ -111,7 +111,7 @@
 - [x] `T-DEP-20261018-STOP03` **STOP-03 生产发布执行与前后基线验证**：`deployed_production_verified`（agy；基于 origin/main@426eaa7；分支 `agy/T-DEP-20261018-STOP03-preflight`；2026-10-18 09:13 UTC）。用户明确回复“执行部署”授权（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（`fdac59eb...`，PID 2565941）零漂移；2) 远端解压硬核验两级哈希、独立创建备份目录保存旧版与 manifest、准备同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 原子替换 real，硬断言新 SHA（`20b9bf18...`）；5) 启动服务，确认 active，新 MainPID 2572245，`/proc/2572245/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）零漂移；7) 专属临时目录彻底清理，备份与本地三份副本完好留存。详见 [DEC-20261018-02](DECISIONS.md#dec-20261018-02-生产发布-426eaa7-核心引擎-xnlh-real-stop-03-撤单结果不确定追踪重试与重启恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_STOP03_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_STOP03_PREFLIGHT.md)。
 - [x] **T-FIX-20261018-OPEN01**（agy；2026-10-18）：`merged_main_99cd4a6_deployed_accepted`。用户已明确回复“合入”批准，开仓生命周期与未决订单恢复修复已快进合入 main@99cd4a6（全量门禁 13/13 PASS，proc_returncode: 0，耗时 357.84s）；保留 12/13 与 13/13 完整收据；已部署并经 codex 限定验收，部署文档待批准合入。详见 [T_FIX_20261018_OPEN01_REVIEW_REPORT.md](../../archive/docs/T_FIX_20261018_OPEN01_REVIEW_REPORT.md)。
 - [x] **T-DEP-20261018-OPEN01**（agy；2026-10-18）：`deployed_production_verified`。用户明确回复“执行部署”授权（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（real `20b9bf18...`，PID 2572245；ops `ff912e77...`）零漂移；2) 远端独立创建备份目录保存旧版与 manifest，同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 依次原子替换 ops 与 real，硬断言新 SHA（ops `03370ad0...`，real `80fb4cf1...`）；5) 启动服务，确认 active，新 MainPID 2581079，`/proc/2581079/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）零漂移；7) 专属临时目录彻底清理返回 CLEAN，远端备份与本地三份副本完好留存。详见 [DEC-20261018-03](DECISIONS.md#dec-20261018-03-生产发布-99cd4a6-核心引擎-xnlh-real-与运维工具-xnlh-ops-open-01-开仓生命周期与未决订单恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_OPEN01_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_OPEN01_PREFLIGHT.md)。
-- [ ] **T-FIX-20261019-MONITOR-01-03**（agy；2026-10-19）：`recheck_pending`（基于 origin/main@bca404a，独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree）。MON01–03 巡检与告警失效修复及 codex 集中预审 R1–R3 返工全部完成：1) R1: 区分真正缺文件与异常状态路径，symlink_metadata 仅对真实 NotFound 判定为 cold start，循环/悬空链接返回 Err，保持符号链接原件现场不覆写，合法符号链接通过 canonicalize 目标原子写入保留链接身份；2) R2: 测试安全隔离，移除在测试进程内调用 run_heartbeat 的风险，内部逻辑用假 sender，CLI 黑盒测试采用独立子进程、私有 CWD 与临时目录、显式空 Telegram 环境变量；3) R3: 补齐原子写失败回归（save_state_with_renamer 注入 rename 失败及 0o555 只读目录权限失败，确认旧状态未清空、临时文件被清除）。单测扩展至 86/86 PASS（1.52s）；真实 release 二进制（SHA256: 16dc92b6...）四大场景（loop、dangling、valid_symlink、healthy_normal）连续两次运行离线黑盒验证全部确凿闭环；`cargo fmt` 与 `clippy -D warnings` (0 warning) 通过。提交原分支交付 codex 复核；暂不跑全量门禁、不合 main、不操作生产。详见 [T_FIX_20261019_MONITOR_01_03_REPORT.md](../../archive/docs/T_FIX_20261019_MONITOR_01_03_REPORT.md)。
+- [ ] **T-FIX-20261019-MONITOR-01-03**（agy；2026-10-19）：`code_check_pending`（基于 origin/main@bca404a，独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree）。MON01–03 巡检与告警失效修复及 codex 集中复核意见处置完毕：1) 补齐普通坏状态文件备份失败明确诊断并附加到错误上下文，补齐只读目录定向单测断言；2) 消除全仓文档行尾空白；3) 保持预审 R1–R3 确凿逻辑（悬空/循环符号链接拦截保留原件、合法符号链接原子更新目标、测试环境私有子进程隔离无 Telegram 泄露风险、原子保存注入 rename 失败与目录只读回归）；单测扩展至 86/86 PASS；`cargo fmt` 与 `clippy -D warnings` (0 warning) 通过；最新 release 二进制（SHA256: `d6141b1f...`，8,241,120 字节）；固定最终业务候选 commit SHA，进入全量发布门禁；不合 main、不操作生产。详见 [T_FIX_20261019_MONITOR_01_03_REPORT.md](../../archive/docs/T_FIX_20261019_MONITOR_01_03_REPORT.md)。
 - [x] **T-FIX-20261019-GO-CONFIG-EVIDENCE**（agy；2026-10-19）：`merged_main_bca404a_not_deployed`（用户已明确回复“合”，已快进合入 main@bca404a；本次为 Go 接口、内嵌静态脚本及前端共用资源修复，生产环境保持运行上一已验收版本，未部署，不改策略与风控规则）。落实工单及 codex 集中预审 R1-R4、R1 尾项与共用资源同步方案：1) Go API 返回明确未知状态（unknown，无可信运行配置源），剔除伪造版本与假预设，保留合法非零地址，零地址清空拦截；2) R1 统一可用性状态白名单（显式 status 仅认可 available/ok/active 等可用状态，拒绝 stale/degraded/非字符串等；显式 valid 严格判定布尔 true）与必要参数（sweep/TP/SL/杠杆/版本）判定，缺任一关键字段一律判定未知；保留完整旧响应兼容；签名明确标记为参数展示标签而非权威生产 Param Hash；3) R2 未知状态彻底清除版本与模型身份展示，可信字符串经 esc 安全转义；4) R3/共用资源同步：Go 资产 panel.js 与 terminal_v6.html 完整同步至 Python dashboard 对应路径，恢复三对资产 100% 逐字节同源防腐校验；撤回无关 renderTrades 修改，不改 Python 后端与交易逻辑；5) R4 回归套件：针对 Go 与 Python 双端参数化覆盖 21 项真实测试（含 HTTP 500、JSON reject、网络异常与真实持仓对象隔离，以及真实 Python Flask /api/engine_config 只读请求与共享脚本渲染兼容及随后失效隔离，21/21 PASS，8.99s）；6) 全量发布门禁：在实际构建后端（Rust release xnlh-ops 5974d055...、backtest-cli 1eac9f85...）与隔离数据目录（/mnt/d/XNLH/scratch/fresh_data）下，一次性跑通全量门禁 13/13 PASS（耗时 351.84s，monotonic 351.93s，子进程真实数字退出码 proc_returncode: 0，TESTS 425 passed / 5 skipped）；留存独立日志 scratch/code_check_full_go_config_shared_v2.log（SHA256: 782ca980...）与退出码收据 scratch/code_check_receipt_go_config_shared_v2.json，旧退出码 1 记录保留未覆盖。
 
 
@@ -409,7 +409,7 @@
 
 - [x] `T-RES-08` **标准模块化流水线回测引擎建设 (Universe -> Gate -> Signal -> Exit)**: `done` (branch `agy/T-RES-08-modular-backtest-engine-foundation`)
   - **动因**: 现有回测逻辑强耦合在单一 `SLTPEngine` 大循环，选池、门禁与开仓散落在外部脚本硬编码；缺乏乐高式自由插拔与对比实验能力；缺乏统一结构化实验持久化。
-  - **交付**: 
+  - **交付**:
     1. 构建四阶段解耦算子标准抽象与强类型契约 (`quant/backtest/pipeline/`)：
        - `UniverseOperator`: MomentumV2 (生产同源) / RandomUniverse (科学对照) / StaticUniverse / AtrUniverse;
        - `GateOperator`: BreadthGate (急坠拦截同源) / PassThroughGate (消融对照);
@@ -636,7 +636,7 @@
 
 - [x] `T-RES-08` **新一代模块化混合回测底座与实验分析体系 (M1~M5)**: `done` (branch `agy/T-RES-08-modular-backtest-engine-foundation`)
   - **动因**: 旧单体回测脚本耦合度高、缺乏乐高式插拔验证与实验版本化台账。
-  - **交付**: 
+  - **交付**:
     1. M1: DuckDB / Parquet 列存投影与谓词下推适配层 (`DuckDBCatalog`)；
     2. M2: `SignalEvent` 强类型全周期契约与毫秒物理时钟防前视校验；
     3. M3: Rust 撮合内核直连 (`quant_rs`)，Plan C 算子双后端对账基线 0 偏差 (76笔/+28.58%/-4.12% MDD)；

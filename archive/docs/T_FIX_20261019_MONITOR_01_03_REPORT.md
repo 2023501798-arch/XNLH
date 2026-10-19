@@ -1,13 +1,13 @@
 # T-FIX-20261019-MONITOR-01-03: 巡检与告警失效三项单批修复实施报告 (含 R1–R3 预审返工)
 
-> **工单编号**: T-FIX-20261019-MONITOR-01-03  
-> **执行人**: agy  
-> **基线分支**: `origin/main@bca404a` (独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree)  
-> **主审工单**: `archive/docs/MONITOR_FIX_WORK_ORDER_CODEX_20261019.md` (Commit: `f04e9c0`)  
-> **集中预审**: `archive/docs/MONITOR_01_03_PREREVIEW_CODEX_20261019.md` (Commit: `f090d06`)  
-> **受测产物**: `quant-rs/target/release/xnlh-ops`  
-> **产物大小**: `8,240,312` 字节  
-> **产物 SHA256**: `16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680`  
+> **工单编号**: T-FIX-20261019-MONITOR-01-03
+> **执行人**: agy
+> **基线分支**: `origin/main@bca404a` (独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree)
+> **主审工单**: `archive/docs/MONITOR_FIX_WORK_ORDER_CODEX_20261019.md` (Commit: `f04e9c0`)
+> **集中预审**: `archive/docs/MONITOR_01_03_PREREVIEW_CODEX_20261019.md` (Commit: `f090d06`)
+> **受测产物**: `quant-rs/target/release/xnlh-ops`
+> **产物大小**: `8,240,312` 字节
+> **产物 SHA256**: `16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680`
 > **纪律边界**: 本批仅修改 `heartbeat.rs` 与同 crate 单测；不拆模块、不改公共库、不改交易引擎与风控；不改连续判定阈值与现役陈旧阈值；不跑全量门禁、不合入 `main`、不操作生产。
 
 ---
@@ -168,8 +168,22 @@ test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 
 ---
 
-## 五、交付结论
+## 五、预审返工结论
 
 - codex 预审提出的 R1 (符号链接与异常路径分型)、R2 (测试自身环境隔离)、R3 (原子保存失败路径回归) 全部一次性改透闭环；
-- 定向测试扩展为 86 项全绿；真实 release 二进制（SHA256: `16dc92b6...`）黑盒验证确凿通过；
-- 提交原分支交付 codex 复核；暂不跑全量门禁、不合入 `main`、不操作生产。
+- 定向测试扩展为 86 项全绿；真实 release 二进制（SHA256: `16dc92b6...`）黑盒验证确凿通过。
+
+---
+
+## 六、集中复核响应（备份失败诊断与全量门禁推进）
+
+1. **备份失败明确诊断与错误上下文附加**:
+   - 在 `quant-rs/bins/xnlh-ops/src/heartbeat.rs` 中，当损坏状态文件为普通文件且备份 `std::fs::copy(state_file, &corrupt_bak)` 失败时，明确输出 `[FAIL] 备份损坏状态文件现场失败 ({} -> {}): ...` 并将该诊断注入错误上下文 `e.context(diag)`；
+   - 增加定向单测断言（`test_corrupt_state_handling_and_backup` 子用例 8）：在 Unix `0o555` 只读目录下损坏状态文件触发备份失败，强断言返回 `Err` 且错误链包含 `"备份损坏状态文件现场失败"`。
+2. **文档行尾空白清理**:
+   - 全面清理报告及看板文档中的行尾空白，执行 `git diff --check origin/main` 确认 100% 干净、零告警。
+3. **最新 release 二进制产物**:
+   - 路径：`quant-rs/target/release/xnlh-ops`
+   - SHA256: `d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062`
+   - 字节大小: 8,241,120 字节
+   - 定向单测：86/86 PASS；`cargo fmt` 与 `cargo clippy --all-targets -- -D warnings` 零告警通过。
