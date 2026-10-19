@@ -1,5 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+> **codex 复核 2026-10-19**：`T-FIX-20261019-MONITOR-01-03` 候选 agy@8d68077，`recheck_passed_pending_full_gate`。R1–R3 定向独立 9 passed；候选 release 完整 SHA 绑定的九场景各两次 CLI 验证通过，fmt/clippy/契约检查通过。允许最终收尾中补 best-effort 备份失败诊断及文档空白，再固定业务 SHA 跑一次全量；CLI 自动发现二进制不等于源码绑定，记录实际后端。详见 [集中复核](../../archive/docs/MONITOR_01_03_RECHECK_CODEX_20261019.md)。未合 main、未操作生产。
+
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **最后刷新**: 2026-10-19 06:30:00 UTC（agy：落实工单 T-FIX-20261019-GO-CONFIG-EVIDENCE 之双端静态资源同源同步与全量发布门禁验证；同步 panel.js 与 terminal_v6.html 至 Python dashboard，恢复三对资产同源防腐断言；补齐真实 Python Flask /api/engine_config 只读调用与共享脚本渲染兼容及失效测试（21/21 PASS）；候选 cfb3ee98d4850e84cc97bd6de1ef986ce6498ac7 全量发布门禁 13/13 PASS（耗时 351.84s，proc_returncode: 0，TESTS 425 passed / 5 skipped）；收据与日志已就绪，状态更新为 gate_passed_pending_final_acceptance，交 codex 终验；不合 main，不操作生产。）  
 > **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）  
