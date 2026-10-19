@@ -63,21 +63,101 @@ pub fn age_minutes(ts_str: &str, now: DateTime<Utc>) -> Option<f64> {
 }
 
 pub fn load_state(path: &Path) -> Result<HeartbeatState> {
-    if !path.exists() {
-        return Ok(HeartbeatState::default());
-    }
-    let content = std::fs::read_to_string(path)
-        .with_context(|| format!("读取状态文件失败: {}", path.display()))?;
+    // 检查目录项本身的元数据（不跟随符号链接），严格区分真正不存在与异常路径
+    let sym_meta = match std::fs::symlink_metadata(path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            // 真实首次冷启动：文件/目录项完全不存在
+            return Ok(HeartbeatState::default());
+        }
+        Err(e) => {
+            anyhow::bail!("无法查询状态文件元数据 ({}): {}", path.display(), e);
+        }
+    };
+
+    // 目录项已存在：若是符号链接，检查其是否可解析为合法普通文件
+    let target_path = if sym_meta.file_type().is_symlink() {
+        let canonical = match std::fs::canonicalize(path) {
+            Ok(p) => p,
+            Err(e) => {
+                anyhow::bail!(
+                    "状态文件为异常符号链接（悬空或循环）({}): {}",
+                    path.display(),
+                    e
+                );
+            }
+        };
+        let target_meta = match std::fs::metadata(&canonical) {
+            Ok(m) => m,
+            Err(e) => {
+                anyhow::bail!(
+                    "无法获取状态文件链接目标元数据 ({} -> {}): {}",
+                    path.display(),
+                    canonical.display(),
+                    e
+                );
+            }
+        };
+        if !target_meta.is_file() {
+            anyhow::bail!(
+                "状态文件链接目标不是普通文件 ({} -> {})",
+                path.display(),
+                canonical.display()
+            );
+        }
+        canonical
+    } else if sym_meta.is_dir() {
+        anyhow::bail!("状态文件路径为目录而非普通文件: {}", path.display());
+    } else if !sym_meta.is_file() {
+        anyhow::bail!("状态文件路径不是普通文件: {}", path.display());
+    } else {
+        path.to_path_buf()
+    };
+
+    let content = std::fs::read_to_string(&target_path)
+        .with_context(|| format!("读取状态文件失败: {}", target_path.display()))?;
     if content.trim().is_empty() {
-        anyhow::bail!("状态文件为空: {}", path.display());
+        anyhow::bail!("状态文件为空: {}", target_path.display());
     }
     let st = serde_json::from_str::<HeartbeatState>(&content)
-        .with_context(|| format!("状态文件反序列化失败: {}", path.display()))?;
+        .with_context(|| format!("状态文件反序列化失败: {}", target_path.display()))?;
     Ok(st)
 }
 
 pub fn save_state(path: &Path, state: &HeartbeatState) -> Result<()> {
-    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    save_state_with_renamer(path, state, |from, to| std::fs::rename(from, to))
+}
+
+pub fn save_state_with_renamer<F>(path: &Path, state: &HeartbeatState, renamer: F) -> Result<()>
+where
+    F: FnOnce(&Path, &Path) -> std::io::Result<()>,
+{
+    // 若 path 自身是合法符号链接，解析出真实目标路径，使原子替换作用于目标文件，避免破坏符号链接
+    let target_path = if let Ok(sym_meta) = std::fs::symlink_metadata(path) {
+        if sym_meta.file_type().is_symlink() {
+            let canonical = std::fs::canonicalize(path).with_context(|| {
+                format!("状态文件符号链接无法解析到真实目标: {}", path.display())
+            })?;
+            let target_meta = std::fs::metadata(&canonical).with_context(|| {
+                format!(
+                    "无法获取状态文件符号链接目标元数据: {}",
+                    canonical.display()
+                )
+            })?;
+            if !target_meta.is_file() {
+                anyhow::bail!("状态文件符号链接目标不是普通文件: {}", canonical.display());
+            }
+            canonical
+        } else if sym_meta.is_dir() {
+            anyhow::bail!("状态文件路径为目录而非普通文件: {}", path.display());
+        } else {
+            path.to_path_buf()
+        }
+    } else {
+        path.to_path_buf()
+    };
+
+    let parent = target_path.parent().unwrap_or_else(|| Path::new("."));
     if !parent.as_os_str().is_empty() {
         std::fs::create_dir_all(parent)
             .with_context(|| format!("创建状态文件父目录失败: {}", parent.display()))?;
@@ -88,7 +168,10 @@ pub fn save_state(path: &Path, state: &HeartbeatState) -> Result<()> {
     let nonce = Utc::now().timestamp_nanos_opt().unwrap_or(0);
     let tmp_path = parent.join(format!(
         ".{}.tmp.{}.{}",
-        path.file_name().and_then(|f| f.to_str()).unwrap_or("state"),
+        target_path
+            .file_name()
+            .and_then(|f| f.to_str())
+            .unwrap_or("state"),
         pid,
         nonce
     ));
@@ -109,13 +192,13 @@ pub fn save_state(path: &Path, state: &HeartbeatState) -> Result<()> {
         return Err(e);
     }
 
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
+    if let Err(e) = renamer(&tmp_path, &target_path) {
         let _ = std::fs::remove_file(&tmp_path);
         return Err(e).with_context(|| {
             format!(
                 "原子重命名替换状态文件失败: {} -> {}",
                 tmp_path.display(),
-                path.display()
+                target_path.display()
             )
         });
     }
@@ -475,12 +558,13 @@ where
         Ok(st) => st,
         Err(e) => {
             eprintln!("[FAIL] 状态文件损坏或不可读: {:#}", e);
-            if state_file.exists() {
-                let corrupt_bak = state_file
-                    .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
-                std::fs::copy(state_file, &corrupt_bak).with_context(|| {
-                    format!("备份损坏状态文件至 {} 失败", corrupt_bak.display())
-                })?;
+            if let Ok(sym_meta) = std::fs::symlink_metadata(state_file) {
+                // 仅当是普通文件时备份损坏现场；若是损坏符号链接（悬空/循环）则保持原链接现场不变
+                if sym_meta.is_file() {
+                    let corrupt_bak = state_file
+                        .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
+                    let _ = std::fs::copy(state_file, &corrupt_bak);
+                }
             }
             return Err(e.context(format!("状态文件不可用: {}", state_file.display())));
         }
@@ -1250,11 +1334,28 @@ mod tests {
         std::fs::write(&state_file, r#"{"fail_count": "string_not_int"}"#).unwrap();
         assert!(load_state(&state_file).is_err(), "字段类型错误必须报错");
 
+        // 6. 路径为目录而非文件
+        let dir_state = temp_dir.join("dir_state");
+        std::fs::create_dir_all(&dir_state).unwrap();
+        assert!(load_state(&dir_state).is_err(), "状态文件为目录时必须报错");
+
+        // 7. 符号链接异常 (Unix 特有)
+        #[cfg(unix)]
+        {
+            let dangling = temp_dir.join("dangling_probe.json");
+            std::os::unix::fs::symlink("non_existent_file.json", &dangling).unwrap();
+            assert!(load_state(&dangling).is_err(), "悬空符号链接必须报错");
+
+            let loop_sym = temp_dir.join("loop_probe.json");
+            std::os::unix::fs::symlink(&loop_sym, &loop_sym).unwrap();
+            assert!(load_state(&loop_sym).is_err(), "自循环符号链接必须报错");
+        }
+
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
     #[test]
-    fn test_atomic_save_state() {
+    fn test_atomic_save_state_failures_and_cleanup() {
         let temp_dir = std::env::temp_dir().join(format!(
             "xnlh_hb_atomic_save_{}",
             Utc::now().timestamp_nanos_opt().unwrap_or(0)
@@ -1269,6 +1370,7 @@ mod tests {
             last_daily_ping: Some("2026-09-17".to_string()),
         };
 
+        // 1. 成功原子保存与读取验证
         save_state(&state_file, &state).unwrap();
         let loaded = load_state(&state_file).unwrap();
         assert_eq!(loaded, state);
@@ -1284,28 +1386,83 @@ mod tests {
             );
         }
 
+        // 2. 注入 rename 失败场景：原状态文件保持未清空、临时文件被清除
+        let old_state = HeartbeatState {
+            fail_count: 77,
+            last_alert: 111.0,
+            last_ok: 222.0,
+            last_daily_ping: None,
+        };
+        save_state(&state_file, &old_state).unwrap();
+
+        let new_state = HeartbeatState {
+            fail_count: 0,
+            last_alert: 0.0,
+            last_ok: 999.0,
+            last_daily_ping: None,
+        };
+        let rename_err = save_state_with_renamer(&state_file, &new_state, |_, _| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "injected rename failure",
+            ))
+        });
+        assert!(rename_err.is_err(), "注入 rename 失败必须返回 Err");
+        let reloaded = load_state(&state_file).unwrap();
+        assert_eq!(
+            reloaded.fail_count, 77,
+            "rename 失败时旧状态文件必须完整保留未被提前覆盖或清空"
+        );
+        assert_eq!(reloaded.last_ok, 222.0);
+
+        // 验证 rename 失败后临时文件被清理
+        let entries2 = std::fs::read_dir(&temp_dir).unwrap();
+        for entry in entries2.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            assert!(
+                !name.contains(".tmp"),
+                "rename 失败后必须清理临时文件: {}",
+                name
+            );
+        }
+
+        // 3. 目录权限受限失败场景 (Unix)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let ro_dir = temp_dir.join("ro_dir");
+            std::fs::create_dir_all(&ro_dir).unwrap();
+            let ro_state_file = ro_dir.join("real_heartbeat_state.json");
+            save_state(&ro_state_file, &old_state).unwrap();
+
+            // 设置目录权限为 0o555 (只读不可写新文件)
+            std::fs::set_permissions(&ro_dir, std::fs::Permissions::from_mode(0o555)).unwrap();
+            let ro_save_err = save_state(&ro_state_file, &new_state);
+            assert!(ro_save_err.is_err(), "只读目录写入必须返回 Err");
+
+            // 恢复权限核验现场
+            std::fs::set_permissions(&ro_dir, std::fs::Permissions::from_mode(0o755)).unwrap();
+            let ro_reloaded = load_state(&ro_state_file).unwrap();
+            assert_eq!(
+                ro_reloaded.fail_count, 77,
+                "写临时文件失败旧状态必须完整保留"
+            );
+        }
+
+        // 4. 路径为目录时原子写报错
+        let dir_target = temp_dir.join("dir_target");
+        std::fs::create_dir_all(&dir_target).unwrap();
+        assert!(
+            save_state(&dir_target, &new_state).is_err(),
+            "状态文件路径为目录时必须返回 Err"
+        );
+
         let _ = std::fs::remove_dir_all(&temp_dir);
     }
 
-    #[tokio::test]
-    async fn test_run_heartbeat_propagates_business_failure_as_err() {
-        let temp_dir = std::env::temp_dir().join(format!(
-            "xnlh_hb_exit_propagation_{}",
-            Utc::now().timestamp_nanos_opt().unwrap_or(0)
-        ));
-        std::fs::create_dir_all(&temp_dir).unwrap();
-
-        // 场景 1: 数据库均不存在 -> 业务检查必有 problems, run_heartbeat 必须返回 Err
-        let res_fail = run_heartbeat(3, Some(temp_dir.clone())).await;
-        assert!(
-            res_fail.is_err(),
-            "业务检查失败时 run_heartbeat 必须返回 Err 传播非零退出码, 实际: {:?}",
-            res_fail
-        );
-
-        // 场景 2: 建立全量新鲜数据库 -> run_heartbeat 必须返回 Ok(())
-        let alpha_db = mk_alpha_db(&temp_dir);
-        let trading_db = mk_trading_db(&temp_dir);
+    fn mk_healthy_dbs(dir: &Path) {
+        let alpha_db = mk_alpha_db(dir);
+        let trading_db = mk_trading_db(dir);
 
         let now_str = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
         let a_conn = Connection::open(&alpha_db).unwrap();
@@ -1331,6 +1488,18 @@ mod tests {
             .unwrap();
         t_conn
             .execute(
+                "INSERT INTO pool_symbols (symbol, config, updated_at) VALUES ('SNDK', '{\"active\":true}', ?1)",
+                rusqlite::params![&now_str],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO pool_symbols (symbol, config, updated_at) VALUES ('SPCX', '{\"active\":true}', ?1)",
+                rusqlite::params![&now_str],
+            )
+            .unwrap();
+        t_conn
+            .execute(
                 "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
                 rusqlite::params![format!(
                     r#"{{"asof":"{}","state":"OFF","b_now":0.65}}"#,
@@ -1338,14 +1507,319 @@ mod tests {
                 )],
             )
             .unwrap();
+    }
 
-        let res_ok = run_heartbeat(3, Some(temp_dir.clone())).await;
-        assert!(
-            res_ok.is_ok(),
-            "全量数据新鲜健康时 run_heartbeat 必须返回 Ok(()), 实际: {:?}",
-            res_ok
-        );
+    fn get_xnlh_ops_bin() -> PathBuf {
+        if let Ok(p) = std::env::var("CARGO_BIN_EXE_xnlh-ops") {
+            let pb = PathBuf::from(p);
+            if pb.exists() {
+                return pb;
+            }
+        }
+        if let Ok(p) = std::env::var("XNLH_OPS_BIN") {
+            let pb = PathBuf::from(p);
+            if pb.exists() {
+                return pb;
+            }
+        }
+        if let Ok(cur) = std::env::current_exe() {
+            if let Some(deps) = cur.parent() {
+                if let Some(target) = deps.parent() {
+                    let bin = target.join(if cfg!(windows) {
+                        "xnlh-ops.exe"
+                    } else {
+                        "xnlh-ops"
+                    });
+                    if bin.exists() {
+                        return bin;
+                    }
+                }
+            }
+        }
+        for candidate in [
+            "quant-rs/target/debug/xnlh-ops",
+            "quant-rs/target/release/xnlh-ops",
+            "target/debug/xnlh-ops",
+            "target/release/xnlh-ops",
+            "../target/debug/xnlh-ops",
+            "../target/release/xnlh-ops",
+            "../../target/debug/xnlh-ops",
+            "../../target/release/xnlh-ops",
+        ] {
+            let pb = PathBuf::from(candidate);
+            if pb.exists() {
+                return pb.canonicalize().unwrap_or(pb);
+            }
+        }
+        panic!("无法定位 xnlh-ops 可执行文件用于 CLI 子进程测试");
+    }
+
+    #[tokio::test]
+    async fn test_run_heartbeat_internal_mock_sender() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_internal_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let state_file = temp_dir.join("real_heartbeat_state.json");
+        let alpha_db = temp_dir.join("alpha_os.db");
+        let trading_db = temp_dir.join("trading_log.db");
+
+        let now = Utc::now();
+        let now_secs = now.timestamp() as f64;
+
+        // 场景 1: 缺库 -> 返回 problems
+        let probs = run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_secs,
+            |_| async { false }, // 纯假 sender，不走真实网络或 dotenv
+        )
+        .await
+        .unwrap();
+        assert!(!probs.is_empty(), "缺库必须产生 problems");
+
+        // 场景 2: 建立全量健康数据 -> problems 为空
+        mk_healthy_dbs(&temp_dir);
+        let probs_ok = run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_secs,
+            |_| async { false },
+        )
+        .await
+        .unwrap();
+        assert!(probs_ok.is_empty(), "健康库 problems 必须为空");
 
         let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_cli_heartbeat_exit_codes_and_symlinks() {
+        let bin = get_xnlh_ops_bin();
+        assert!(
+            bin.exists(),
+            "xnlh-ops 可执行文件必须存在: {}",
+            bin.display()
+        );
+
+        let base_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_cli_suite_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&base_dir).unwrap();
+
+        // 子场景 1: 缺库 -> 真实 CLI 进程退出码 1, stdout 包含 [FAIL 1], 无 [OK]
+        {
+            let d = base_dir.join("missing_db");
+            std::fs::create_dir_all(&d).unwrap();
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.arg("heartbeat")
+                .arg("--data-dir")
+                .arg(&d)
+                .current_dir(&d)
+                .env("TELEGRAM_BOT_TOKEN", "")
+                .env("TELEGRAM_CHAT_ID", "")
+                .env("XNLH_DATA_DIR", &d);
+            let out = cmd.output().expect("执行 xnlh-ops 失败");
+            assert_eq!(out.status.code(), Some(1), "缺库必须返回非零退出码 1");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(stdout.contains("[FAIL 1]"), "stdout 必须包含 [FAIL 1]");
+            assert!(!stdout.contains("[OK]"), "stdout 绝对不能输出 [OK]");
+            let st = load_state(&d.join("real_heartbeat_state.json")).unwrap();
+            assert_eq!(st.fail_count, 1);
+        }
+
+        // 子场景 2: 循环符号链接 (cyclic symlink) -> 连续两次执行必须非零, 保持符号链接, 无 [OK]
+        #[cfg(unix)]
+        {
+            let d = base_dir.join("loop_symlink");
+            std::fs::create_dir_all(&d).unwrap();
+            mk_healthy_dbs(&d);
+            let state_file = d.join("real_heartbeat_state.json");
+            std::os::unix::fs::symlink(&state_file, &state_file).unwrap();
+            assert!(std::fs::symlink_metadata(&state_file)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+
+            for run in 1..=2 {
+                let mut cmd = std::process::Command::new(&bin);
+                cmd.arg("heartbeat")
+                    .arg("--data-dir")
+                    .arg(&d)
+                    .current_dir(&d)
+                    .env("TELEGRAM_BOT_TOKEN", "")
+                    .env("TELEGRAM_CHAT_ID", "")
+                    .env("XNLH_DATA_DIR", &d);
+                let out = cmd.output().expect("执行 xnlh-ops 失败");
+                assert_eq!(
+                    out.status.code(),
+                    Some(1),
+                    "循环链接第 {} 次运行必须退出码 1",
+                    run
+                );
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                assert!(
+                    !stdout.contains("[OK]"),
+                    "循环链接第 {} 次运行绝不能输出 [OK]",
+                    run
+                );
+                assert!(
+                    stderr.contains("异常符号链接") || stderr.contains("循环"),
+                    "stderr 必须报告异常符号链接: {}",
+                    stderr
+                );
+                assert!(
+                    std::fs::symlink_metadata(&state_file)
+                        .unwrap()
+                        .file_type()
+                        .is_symlink(),
+                    "循环链接原件绝不能被替换为普通文件"
+                );
+            }
+        }
+
+        // 子场景 3: 悬空符号链接 (dangling symlink) -> 连续两次执行必须非零, 保持符号链接, 无 [OK]
+        #[cfg(unix)]
+        {
+            let d = base_dir.join("dangling_symlink");
+            std::fs::create_dir_all(&d).unwrap();
+            mk_healthy_dbs(&d);
+            let state_file = d.join("real_heartbeat_state.json");
+            std::os::unix::fs::symlink("non_existent_target.json", &state_file).unwrap();
+            assert!(std::fs::symlink_metadata(&state_file)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+
+            for run in 1..=2 {
+                let mut cmd = std::process::Command::new(&bin);
+                cmd.arg("heartbeat")
+                    .arg("--data-dir")
+                    .arg(&d)
+                    .current_dir(&d)
+                    .env("TELEGRAM_BOT_TOKEN", "")
+                    .env("TELEGRAM_CHAT_ID", "")
+                    .env("XNLH_DATA_DIR", &d);
+                let out = cmd.output().expect("执行 xnlh-ops 失败");
+                assert_eq!(
+                    out.status.code(),
+                    Some(1),
+                    "悬空链接第 {} 次运行必须退出码 1",
+                    run
+                );
+                let stdout = String::from_utf8_lossy(&out.stdout);
+                let stderr = String::from_utf8_lossy(&out.stderr);
+                assert!(
+                    !stdout.contains("[OK]"),
+                    "悬空链接第 {} 次运行绝不能输出 [OK]",
+                    run
+                );
+                assert!(
+                    stderr.contains("异常符号链接") || stderr.contains("悬空"),
+                    "stderr 必须报告异常符号链接: {}",
+                    stderr
+                );
+                assert!(
+                    std::fs::symlink_metadata(&state_file)
+                        .unwrap()
+                        .file_type()
+                        .is_symlink(),
+                    "悬空链接原件绝不能被替换为普通文件"
+                );
+            }
+        }
+
+        // 子场景 4: 合法符号链接正常原子更新 -> 退出码 0, 输出 [OK], 保持符号链接指向, 真实目标更新
+        #[cfg(unix)]
+        {
+            let d = base_dir.join("valid_symlink");
+            std::fs::create_dir_all(&d).unwrap();
+            mk_healthy_dbs(&d);
+            let real_target = d.join("actual_target_state.json");
+            let init_state = HeartbeatState {
+                fail_count: 3,
+                last_alert: 0.0,
+                last_ok: 100.0,
+                last_daily_ping: None,
+            };
+            save_state(&real_target, &init_state).unwrap();
+
+            let state_file = d.join("real_heartbeat_state.json");
+            std::os::unix::fs::symlink("actual_target_state.json", &state_file).unwrap();
+            assert!(std::fs::symlink_metadata(&state_file)
+                .unwrap()
+                .file_type()
+                .is_symlink());
+
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.arg("heartbeat")
+                .arg("--data-dir")
+                .arg(&d)
+                .current_dir(&d)
+                .env("TELEGRAM_BOT_TOKEN", "")
+                .env("TELEGRAM_CHAT_ID", "")
+                .env("XNLH_DATA_DIR", &d);
+            let out = cmd.output().expect("执行 xnlh-ops 失败");
+            assert_eq!(
+                out.status.code(),
+                Some(0),
+                "合法符号链接全绿必须返回退出码 0"
+            );
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(stdout.contains("[OK]"), "stdout 必须包含 [OK]");
+            // 符号链接自身未被 unlink 替换
+            assert!(
+                std::fs::symlink_metadata(&state_file)
+                    .unwrap()
+                    .file_type()
+                    .is_symlink(),
+                "合法符号链接必须保持为符号链接"
+            );
+            // 真实目标文件被原子更新
+            let updated = load_state(&real_target).unwrap();
+            assert_eq!(
+                updated.fail_count, 0,
+                "真实目标文件中的 fail_count 必须被重置为 0"
+            );
+            assert!(
+                updated.last_ok > 100.0,
+                "真实目标文件中的 last_ok 必须被更新"
+            );
+        }
+
+        // 子场景 5: 全量新鲜健康数据 (普通状态文件) -> exit code 0, stdout 输出 [OK]
+        {
+            let d = base_dir.join("healthy_normal");
+            std::fs::create_dir_all(&d).unwrap();
+            mk_healthy_dbs(&d);
+            let mut cmd = std::process::Command::new(&bin);
+            cmd.arg("heartbeat")
+                .arg("--data-dir")
+                .arg(&d)
+                .current_dir(&d)
+                .env("TELEGRAM_BOT_TOKEN", "")
+                .env("TELEGRAM_CHAT_ID", "")
+                .env("XNLH_DATA_DIR", &d);
+            let out = cmd.output().expect("执行 xnlh-ops 失败");
+            assert_eq!(out.status.code(), Some(0), "健康数据普通文件必须退出码 0");
+            let stdout = String::from_utf8_lossy(&out.stdout);
+            assert!(stdout.contains("[OK]"), "stdout 必须包含 [OK]");
+            let st = load_state(&d.join("real_heartbeat_state.json")).unwrap();
+            assert_eq!(st.fail_count, 0);
+        }
+
+        let _ = std::fs::remove_dir_all(&base_dir);
     }
 }

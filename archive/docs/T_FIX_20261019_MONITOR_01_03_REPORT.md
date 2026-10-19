@@ -1,157 +1,175 @@
-# T-FIX-20261019-MONITOR-01-03: 巡检与告警失效三项单批修复实施报告
+# T-FIX-20261019-MONITOR-01-03: 巡检与告警失效三项单批修复实施报告 (含 R1–R3 预审返工)
 
 > **工单编号**: T-FIX-20261019-MONITOR-01-03  
 > **执行人**: agy  
 > **基线分支**: `origin/main@bca404a` (独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree)  
 > **主审工单**: `archive/docs/MONITOR_FIX_WORK_ORDER_CODEX_20261019.md` (Commit: `f04e9c0`)  
+> **集中预审**: `archive/docs/MONITOR_01_03_PREREVIEW_CODEX_20261019.md` (Commit: `f090d06`)  
 > **受测产物**: `quant-rs/target/release/xnlh-ops`  
-> **产物大小**: `8,235,448` 字节  
-> **产物 SHA256**: `4364f4e98b595c5509a9223c56c7169ed920cdcc28105055026b1c8cd51ea7d5`  
+> **产物大小**: `8,240,312` 字节  
+> **产物 SHA256**: `16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680`  
 > **纪律边界**: 本批仅修改 `heartbeat.rs` 与同 crate 单测；不拆模块、不改公共库、不改交易引擎与风控；不改连续判定阈值与现役陈旧阈值；不跑全量门禁、不合入 `main`、不操作生产。
 
 ---
 
 ## 一、改动清单与实现说明
 
-本次改动严格限定在 `quant-rs/bins/xnlh-ops/src/heartbeat.rs`（差分: +541 / -22 行），具体落地点如下：
+本次修改严格限定在 `quant-rs/bins/xnlh-ops/src/heartbeat.rs`，落实 MON01–MON03 基础修复及 codex 集中预审 R1–R3 返工点：
 
 ### 1. MON01：业务检查失败传播非零退出码
-- **改动位置**: `heartbeat.rs#L425-L450` (`run_heartbeat`)
+- **改动位置**: `heartbeat.rs` (`run_heartbeat`)
 - **实现逻辑**:
-  `run_heartbeat` 接收 `run_heartbeat_internal` 返回的 `problems: Vec<String>`。
-  当 `!problems.is_empty()` 时，在保留所有 stdout 诊断打印（`[FAIL n]`）及状态正常落盘之后，通过 `anyhow::bail!("heartbeat check failed ({} problems): {}", ...)` 向上抛出错误。
+  `run_heartbeat` 接收 `run_heartbeat_internal` 返回的 `problems: Vec<String>`。当 `!problems.is_empty()` 时，保留所有 stdout 诊断打印（`[FAIL n]`）及状态正常落盘后，通过 `anyhow::bail!("heartbeat check failed ({} problems): {}", ...)` 向上抛出错误。
 - **退出码传播**:
-  `main.rs` 中 `Commands::Heartbeat` 接收并返回 `Result<()>`，操作系统直接捕获非零退出码（退出码 1）。当系统无故障时正常返回 `Ok(())`（退出码 0）。
+  `main.rs` 中 `Commands::Heartbeat` 接收并返回 `Result<()>`，操作系统直接捕获数字退出码 1；全绿时返回 `Ok(())`（退出码 0）。
 
-### 2. MON02：bar/equity/Gate 三类时间源未来时间戳统一显式校验
-- **改动位置**: `heartbeat.rs#L290-L370` (`check_signals`)
+### 2. MON02：bar/equity/Gate 三类时间源未来时间戳显式校验
+- **改动位置**: `heartbeat.rs` (`check_signals`)
 - **实现逻辑**:
   三类时间源统一在计算 `age_minutes` 后先判定 `age < 0.0`：
   - **Bar**: 若 `age < 0.0`，推入 `{sym}: bar timestamp in future ({:.1}min ahead)`；
   - **Equity**: 若 `age < 0.0`，推入 `engine equity timestamp in future ({:.1}min ahead)`；
   - **Breadth Gate**: 若 `age < 0.0`，推入 `breadth_gate_state asof in future ({:.1}h ahead)`。
 - **阈值契约保留**:
-  严格沿用现役正向陈旧阈值（Bar 150m、Equity 10m、Gate 36h），不自行增加容差；等于 `now` 正常放行，非法格式仍旧报错。
+  严格沿用现役正向陈旧阈值（Bar 150m、Equity 10m、Gate 36h），等于 `now` 正常放行，非法格式报错。
 
-### 3. MON03：损坏状态文件明确失败与安全原子保存
-- **改动位置**:
-  - `load_state` (`heartbeat.rs#L65-L77`):
-    - 首次 NotFound 返回 `Ok(HeartbeatState::default())`；
-    - 文件存在但为空（0 字节）、残缺 JSON 或反序列化失败时，返回明确 `Err`，禁止静默折叠为 default。
-  - `run_heartbeat_internal` (`heartbeat.rs#L455-L475`):
-    - 坏状态处理采用最小失败路径：输出 `[FAIL] 状态文件损坏或不可读` 诊断；
-    - 保留原损坏文件原件不予清空或覆盖，并复制一份唯一 `.corrupt.<timestamp>.json` 备份；
-    - 直接返回 `Err`，不执行正常 OK 分支、不写健康 `last_ok`/`daily_ping`；
-    - 连续第二次运行因原件保留依然报告坏状态，不误判为首次启动。
-  - `save_state` (`heartbeat.rs#L79-L135`):
-    - 同目录下创建包含 PID 与纳秒 nonce 的临时文件（`.{name}.tmp.{pid}.{nonce}`）；
-    - 写完后执行 `sync_all` 刷盘，通过 `std::fs::rename` 原子替换原文件；
-    - 失败清理临时文件并返回上下文，原完整状态不被提前清空；成功不留临时残留。
+### 3. MON03 & R1：异常状态路径与符号链接严格分型拦截
+- **改动位置**: `load_state`、`save_state_with_renamer` 与 `run_heartbeat_internal`
+- **实现逻辑 (R1 返工闭环)**:
+  - **元数据严格分型**: 使用 `std::fs::symlink_metadata` 检查目录项本身（不跟随符号链接）。仅当返回错误且 `kind == io::ErrorKind::NotFound` 时，才判定为真正的首次冷启动并返回 `Ok(HeartbeatState::default())`；其他 IO 错误明确返回 `Err`。
+  - **异常符号链接拦截**: 若目录项是符号链接，通过 `std::fs::canonicalize` 解析目标。若为循环链接（`os error 40` / `ELOOP`）或悬空链接（`NotFound`），明确返回 `Err("状态文件为异常符号链接（悬空或循环）...")`；若目标不是普通文件（如指向目录）也返回 `Err`。
+  - **合法符号链接支持**: 若符号链接指向真实普通文件，`load_state` 读取真实目标；`save_state` 解析其 `canonicalize` 目标并在目标所在目录创建临时文件原子重命名替换目标，**符号链接本身保持不变（不被 unlink 或覆盖为普通文件）**。
+  - **损坏现场保护**: `run_heartbeat_internal` 仅当状态文件为普通文件时复制 `.corrupt.<ts>.json` 备份；若是异常符号链接则保持原链接现场不予修改或覆写，直接返回 `Err`。连续多次运行依然报错退出码 1，原件保持，绝不被误判为首次冷启动，也绝不覆写为健康状态。
+
+### 4. R2 & R3：测试自身隔离与失败路径回归
+- **R2 测试安全隔离**:
+  - 彻底移除直接在测试进程中调用 `run_heartbeat` 的脆弱用例，避免其扫描 `/opt/xnlh/.env`、`.env` 或继承全局环境变量导致意外向外发真实 Telegram。
+  - 新增 `test_run_heartbeat_internal_mock_sender`：内部逻辑测试全部使用纯假 sender（`|_| async { false }`），零外部网络与环境变量依赖。
+  - 新增 `test_cli_heartbeat_exit_codes_and_symlinks`：正式 CLI 黑盒测试使用独立的私有子进程、私有 CWD 与临时数据目录，显式传递 `TELEGRAM_BOT_TOKEN=""` 与 `TELEGRAM_CHAT_ID=""`，不在并行 Rust 测试进程里调用 `set_var`/`set_current_dir`。
+- **R3 原子写失败回归**:
+  - `save_state` 提炼为 `save_state_with_renamer`，默认传入 `std::fs::rename`。
+  - 新增 `test_atomic_save_state_failures_and_cleanup`：
+    1. 注入 rename 失败：验证返回 `Err`、旧状态文件完整保留（`fail_count: 77` 未被提前清空或截断）、临时文件被精确清理无遗留；
+    2. 目录只读权限失败：在只读目录（`0o555`）下尝试写状态文件，验证返回 `Err`、旧状态保留；
+    3. 路径为目录：验证直接报错，目录未被破坏。
 
 ---
 
 ## 二、先红后绿 (Red-to-Green) 验证记录
 
-### 1. 先红 (RED) 阶段：旧实现上的反向用例失败收据
-在改动业务实现前，针对三项缺陷注入反例探针，运行 `cargo test`，三个测试全部失败：
-```text
-failures:
-
----- heartbeat::tests::test_reverse_probe_corrupt_state stdout ----
-thread 'heartbeat::tests::test_reverse_probe_corrupt_state' panicked:
-assertion `left != right` failed: 坏状态文件绝不能静默折叠为 default 状态 (fail_count=0)
-  left: HeartbeatState { fail_count: 0, last_alert: 0.0, last_ok: 0.0, last_daily_ping: None }
- right: HeartbeatState { fail_count: 0, last_alert: 0.0, last_ok: 0.0, last_daily_ping: None }
-
----- heartbeat::tests::test_reverse_probe_run_heartbeat_exit_propagation stdout ----
-[heartbeat] 监控池 (code-default): ["SNDK", "SPCX"]
-[FAIL 1] alpha_os.db not found; trading_log.db not found
-thread 'heartbeat::tests::test_reverse_probe_run_heartbeat_exit_propagation' panicked:
-业务检查失败时 run_heartbeat 必须返回 Err 传播非零退出码, 实际返回: Ok(())
-
----- heartbeat::tests::test_reverse_probe_future_timestamps stdout ----
-thread 'heartbeat::tests::test_reverse_probe_future_timestamps' panicked:
-未来 Bar 必须被判定为故障, 实际输出: []
-
-failures:
-    heartbeat::tests::test_reverse_probe_corrupt_state
-    heartbeat::tests::test_reverse_probe_future_timestamps
-    heartbeat::tests::test_reverse_probe_run_heartbeat_exit_propagation
-
-test result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 81 filtered out; finished in 0.12s
+### 1. 先红 (RED) 阶段：旧实现与 R1 符号链接漏判反例收据
+在旧候选实现上运行 codex 边界探针，循环链接与悬空链接被 `Path::exists()` 错误折叠为不存在，并在随后写入时将符号链接替换为普通健康 JSON：
+```json
+{
+  "loop": {
+    "returncode": 0,
+    "is_symlink_after": false,
+    "stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 10:51:30"
+  },
+  "dangling": {
+    "returncode": 0,
+    "is_symlink_after": false,
+    "stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 10:51:30"
+  }
+}
 ```
 
-### 2. 后绿 (GREEN) 阶段：新实现正式单元测试全部通过
-实施修复后，完善为 4 组正式回归套件，全量 85 项单测 100% 通过（耗时 1.55s）：
-- `test_future_and_boundary_timestamps_per_source`: 逐一覆盖 Bar、Equity、Gate 三类源在“未来(+2h)”、“等于now”、“超期陈旧”及“无法解析”四种状态下的归属诊断，三源新鲜全绿无告警；
-- `test_corrupt_state_handling_and_backup`: 覆盖首次缺文件、旧完整格式、残缺 JSON、0 字节、类型错误，实测生成 `.corrupt` 备份、原件保留、连续二次运行仍失败；
-- `test_atomic_save_state`: 验证原子写入与无 `.tmp` 遗留；
-- `test_run_heartbeat_propagates_business_failure_as_err`: 验证业务失败 Err 传播与全绿 Ok(())。
+### 2. 后绿 (GREEN) 阶段：新实现单元与 CLI 回归套件全部通过
+实施 R1–R3 返工后，运行 `cargo test --manifest-path quant-rs/Cargo.toml -p xnlh-ops --bin xnlh-ops`，86 项测试 100% 全部通过（耗时 1.52s）：
 ```text
-running 85 tests
+running 86 tests
 ...
-test heartbeat::tests::test_atomic_save_state ... ok
+test heartbeat::tests::test_future_and_boundary_timestamps_per_source ... ok
 test heartbeat::tests::test_corrupt_state_handling_and_backup ... ok
+test heartbeat::tests::test_atomic_save_state_failures_and_cleanup ... ok
+test heartbeat::tests::test_run_heartbeat_internal_mock_sender ... ok
+test heartbeat::tests::test_cli_heartbeat_exit_codes_and_symlinks ... ok
 test heartbeat::tests::test_pool_symbols_fallback ... ok
 test heartbeat::tests::test_alert_threshold_and_cooldown ... ok
 test heartbeat::tests::test_double_signal_evaluation ... ok
 test heartbeat::tests::test_daily_ping_and_fail_reset ... ok
-test heartbeat::tests::test_run_heartbeat_propagates_business_failure_as_err ... ok
-test heartbeat::tests::test_future_and_boundary_timestamps_per_source ... ok
-...
-test result: ok. 85 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.55s
+
+test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 1.52s
 ```
 
 ---
 
 ## 三、真实 Release 二进制离线黑盒实测收据
 
-在完全隔离的私有 CWD 与临时数据目录下，设置 `TELEGRAM_BOT_TOKEN=''` 与 `TELEGRAM_CHAT_ID=''`，调用新构建的 release 二进制执行黑盒验证，原始输出如下：
+在私有临时目录下，针对新编译的 release 二进制（SHA256: `16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680`），设置私有 CWD、显式空 Telegram 环境变量，实测四大核心场景并连续两次运行：
 
 ```json
 {
-  "pa_exit": 1,
-  "pa_stdout": "[heartbeat] 监控池 (code-default): [\"SNDK\", \"SPCX\"]\n[FAIL 1] alpha_os.db not found; trading_log.db not found",
-  "st_a": {
-    "fail_count": 1,
-    "last_alert": 0.0,
-    "last_ok": 0.0,
-    "last_daily_ping": null
-  },
-  "pb_exit": 1,
-  "pb_stdout": "[heartbeat] 监控池 (pool_symbols): [\"SNDK\", \"SPCX\"]\n[FAIL 1] SNDK: bar timestamp in future (120.0min ahead)",
-  "pc1_exit": 1,
-  "pc2_exit": 1,
-  "pd_exit": 0,
-  "pd_stdout": "[heartbeat] 监控池 (pool_symbols): [\"SNDK\", \"SPCX\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 09:48:43",
-  "st_d": {
-    "fail_count": 0,
-    "last_alert": 0.0,
-    "last_ok": 1792403323.0,
-    "last_daily_ping": null
+  "binary": "/mnt/d/XNLH-wt/agy-T-FIX-20261019-MONITOR-01-03/quant-rs/target/release/xnlh-ops",
+  "sha256": "16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680",
+  "cases": {
+    "loop": {
+      "run1_code": 1,
+      "run1_stdout": "",
+      "run1_is_symlink": true,
+      "run2_code": 1,
+      "run2_stdout": "",
+      "run2_is_symlink": true,
+      "state_file_content": null
+    },
+    "dangling": {
+      "run1_code": 1,
+      "run1_stdout": "",
+      "run1_is_symlink": true,
+      "run2_code": 1,
+      "run2_stdout": "",
+      "run2_is_symlink": true,
+      "state_file_content": null
+    },
+    "valid_symlink": {
+      "run1_code": 0,
+      "run1_stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 11:00:08",
+      "run1_is_symlink": true,
+      "run2_code": 0,
+      "run2_stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 11:00:08",
+      "run2_is_symlink": true,
+      "state_file_content": "{\"fail_count\":0,\"last_alert\":0.0,\"last_ok\":1792407608.0,\"last_daily_ping\":null}"
+    },
+    "healthy_normal": {
+      "run1_code": 0,
+      "run1_stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 11:00:09",
+      "run1_is_symlink": false,
+      "run2_code": 0,
+      "run2_stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-19 11:00:09",
+      "run2_is_symlink": false,
+      "state_file_content": "{\"fail_count\":0,\"last_alert\":0.0,\"last_ok\":1792407609.0,\"last_daily_ping\":null}"
+    }
   }
 }
 ```
 
 ### 收据逐项核验结果:
-1. **场景 A (缺库)**: `pa_exit: 1`（非零退出），stdout 输出 `[FAIL 1]`，状态文件落盘保存 `fail_count: 1`；
-2. **场景 B (未来 Bar)**: `pb_exit: 1`（非零退出），stdout 输出 `[FAIL 1] SNDK: bar timestamp in future (120.0min ahead)`，不包含 `[OK]`；
-3. **场景 C (坏状态)**:
-   - 运行 1 退出码: `1`，原文件字节未变，生成了 `.corrupt` 备份；
-   - 连续运行 2 退出码: `1`，持续报错，未被当作首次启动；
-4. **场景 D (全量新鲜健康)**: `pd_exit: 0`（退出码 0），stdout 输出 `[OK]`，状态文件 `fail_count` 重置为 0，`last_ok` 正常更新。
+1. **循环链接 (`loop`)**:
+   - 第 1 次运行：退出码 1，无 `[OK]`，`is_symlink` 为 true；
+   - 第 2 次运行：退出码 1，无 `[OK]`，`is_symlink` 为 true；
+   - 原件符号链接身份完好保持，未被替换为普通文件。
+2. **悬空链接 (`dangling`)**:
+   - 第 1 次运行：退出码 1，无 `[OK]`，`is_symlink` 为 true；
+   - 第 2 次运行：退出码 1，无 `[OK]`，`is_symlink` 为 true；
+   - 原件符号链接身份完好保持，未被替换为普通文件。
+3. **合法符号链接 (`valid_symlink`)**:
+   - 连续两次运行退出码均为 0，stdout 输出 `[OK]`；
+   - 符号链接身份保持不变（`is_symlink` 为 true）；
+   - 符号链接指向的真实目标文件内容被原子更新（`fail_count: 0`, `last_ok` 更新）。
+4. **普通健康文件 (`healthy_normal`)**:
+   - 连续两次运行退出码均为 0，stdout 输出 `[OK]`，状态文件更新正常。
 
 ---
 
 ## 四、格式化与静态检查验证
 
-- **`cargo fmt --check`**: `100% PASS`（0 diff）；
-- **`cargo clippy --all-targets -- -D warnings`**: `Finished dev profile, 0 warnings`。
+- **`cargo fmt --manifest-path quant-rs/Cargo.toml --all -- --check`**: `100% PASS`（0 diff）；
+- **`cargo clippy --manifest-path quant-rs/Cargo.toml -p xnlh-ops --bin xnlh-ops --all-targets -- -D warnings`**: `Finished dev profile, 0 warnings`。
 
 ---
 
 ## 五、交付结论
 
-- MON01–03 最小单批修复与定向单测已全部完成并闭环；
-- 真实 CLI 产物与源码严格绑定；
-- 草稿就绪，交付 codex 预审；预审确认后再跑全量门禁。
+- codex 预审提出的 R1 (符号链接与异常路径分型)、R2 (测试自身环境隔离)、R3 (原子保存失败路径回归) 全部一次性改透闭环；
+- 定向测试扩展为 86 项全绿；真实 release 二进制（SHA256: `16dc92b6...`）黑盒验证确凿通过；
+- 提交原分支交付 codex 复核；暂不跑全量门禁、不合入 `main`、不操作生产。
