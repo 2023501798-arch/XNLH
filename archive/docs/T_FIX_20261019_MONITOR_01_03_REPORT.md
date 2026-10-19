@@ -5,10 +5,13 @@
 > **基线分支**: `origin/main@bca404a` (独立分支 `agy/T-FIX-20261019-MONITOR-01-03` 与独立 worktree)
 > **主审工单**: `archive/docs/MONITOR_FIX_WORK_ORDER_CODEX_20261019.md` (Commit: `f04e9c0`)
 > **集中预审**: `archive/docs/MONITOR_01_03_PREREVIEW_CODEX_20261019.md` (Commit: `f090d06`)
+> **集中复核**: `archive/docs/MONITOR_01_03_RECHECK_CODEX_20261019.md` (Commit: `1c9727c`)
+> **最终业务候选**: `ec90225801e72fa8be75f5d6867e9d3a001e99b8`
 > **受测产物**: `quant-rs/target/release/xnlh-ops`
-> **产物大小**: `8,240,312` 字节
-> **产物 SHA256**: `16dc92b6bb629d82db6f9f39828cf6a0092f9da1746f2f7173a25cfa9b2d6680`
-> **纪律边界**: 本批仅修改 `heartbeat.rs` 与同 crate 单测；不拆模块、不改公共库、不改交易引擎与风控；不改连续判定阈值与现役陈旧阈值；不跑全量门禁、不合入 `main`、不操作生产。
+> **产物大小**: `8,240,696` 字节
+> **产物 SHA256**: `d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062`
+> **门禁结果**: `code_check.py --full` 13/13 PASS (proc_returncode: 0, 耗时 207.32s)
+> **纪律边界**: 本批仅修改 `heartbeat.rs` 与同 crate 单测；不拆模块、不改公共库、不改交易引擎与风控；不改连续判定阈值与现役陈旧阈值；全量门禁 13/13 通过；不合入 `main`、不操作生产。
 
 ---
 
@@ -185,5 +188,82 @@ test result: ok. 86 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; fin
 3. **最新 release 二进制产物**:
    - 路径：`quant-rs/target/release/xnlh-ops`
    - SHA256: `d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062`
-   - 字节大小: 8,241,120 字节
+   - 字节大小: 8,240,696 字节
    - 定向单测：86/86 PASS；`cargo fmt` 与 `cargo clippy --all-targets -- -D warnings` 零告警通过。
+
+---
+
+## 七、全量发布门禁验证（13/13 PASS，数字退出码 0）
+
+在固定业务候选 `ec90225801e72fa8be75f5d6867e9d3a001e99b8` 后，在独立 worktree (`/mnt/d/XNLH-wt/agy-T-FIX-20261019-MONITOR-01-03`) 运行全量发布门禁 `python quant/scripts/code_check.py --full`：
+
+### 1. 门禁 13 项完整输出明细（13/13 PASS）
+
+```text
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] BLIND            (41.15s) — Total Return:        +14.55% | U-1 guard ON
+  [PASS] DATA             ( 3.28s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 4.0 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 0.98s) — 144 files
+  [PASS] F821             ( 0.10s) — all clean
+  [PASS] PARAM_AUDIT      ( 1.85s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            (124.75s) — 419 passed, 11 skipped in 123.83s (0:02:03)
+  [PASS] PARITY_CONTRACT  ( 2.31s) — 2 passed, 20 deselected in 1.82s
+  [PASS] INTEGRATION      (12.12s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] RUST_PARITY      ( 3.06s) — RESULT: 0 discrepancies
+  [PASS] RUST_CONTRACT    ( 0.83s) — 汇总: 实盘域 ERROR 0 / WARN 16   ｜   回测域记录 99 处（豁免）
+  [PASS] OPS_PARITY       (11.86s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] GO               ( 4.83s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] DOCS_AUDIT       ( 0.21s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 207.32s]
+===========================================================================
+```
+
+### 2. 独立结构化数字退出码收据 (`scratch/code_check_receipt_monitor_01_03_final.json`)
+
+```json
+{
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "interpreter": "/home/man_shan_ji/xnlh-venv/bin/python",
+  "interpreter_sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+  "cwd": "/mnt/d/XNLH-wt/agy-T-FIX-20261019-MONITOR-01-03",
+  "env_xnlh_data_dir": "/mnt/d/XNLH/scratch/fresh_data",
+  "git_commit": "ec90225801e72fa8be75f5d6867e9d3a001e99b8",
+  "ops_bin_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261019-MONITOR-01-03/quant-rs/target/release/xnlh-ops",
+  "ops_bin_size_bytes": 8240696,
+  "ops_bin_sha256": "d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062",
+  "backtest_cli_path": "/mnt/d/XNLH-wt/agy-T-FIX-20261019-MONITOR-01-03/quant-rs/target/release/backtest-cli",
+  "backtest_cli_size_bytes": 2793136,
+  "backtest_cli_sha256": "9e8bc87ea21fc440332c4318fa9d1d7a1e63b781c4b06c8a128149dba9abe778",
+  "proc_returncode": 0,
+  "elapsed_seconds_monotonic": 207.44,
+  "time_start_utc": "2026-10-19T11:44:38.707054+00:00",
+  "time_end_utc": "2026-10-19T11:48:06.147030+00:00",
+  "log_path": "/mnt/d/XNLH/scratch/code_check_full_monitor_01_03_final.log",
+  "log_sha256": "2ff6b360cd05dea97ffc1bf3876d41b010ab0fac9fc8320ff39962a8e0339c3b"
+}
+```
+
+### 3. 旧失败记录与测试跳过范围声明
+
+1. **旧失败收据完好保留**:
+   - `scratch/code_check_receipt_monitor_01_03_fail.json` (proc_returncode: 1, 记录因新 worktree 初始未挂载 `universe.db` 导致的 DATA 检查退出码 1 及报错现场)；
+   - `scratch/code_check_full_monitor_01_03_fail.log` 完整留存未覆盖。
+2. **测试跳过 (skipped / deselected) 范围声明**:
+   - `TESTS`: 419 passed, 11 skipped（11 项跳过系需外部生产凭据或已标记 skip 的既有用例）；
+   - `PARITY_CONTRACT`: 2 passed, 20 deselected（20 项 deselected 系按关键字过滤出针对性契约比对）；
+   - 绝未为通过门禁调整既有业务逻辑、陈旧阈值或放宽任何断言。
+
+---
+
+## 八、交付结论
+
+- 业务候选 SHA 固定为 `ec90225801e72fa8be75f5d6867e9d3a001e99b8`；
+- 全量发布门禁 13/13 PASS，数字退出码 `0`，完整原始日志与结构化收据落盘；
+- 交付 codex 终验；不合入 `main`、不操作生产。
