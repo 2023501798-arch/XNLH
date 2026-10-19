@@ -326,17 +326,32 @@ function poolGroups() { // 池内出现的会话组 {US:[sym...], KR:[sym...]}
 // (引擎启动回写的运行真相), 无可信数据时如实显示未知，严禁伪造默认参数或拼装有效 PARAM_HASH
 // v6.5 面板适配: 统一可用性/类型与必要字段判定，版本、副标题、模式、卡片与签名共用一致可信判定
 
+// 可用运行状态白名单 (显式 status 必须严格匹配白名单中的有效状态，其他状态/类型一律判定不可信)
+const TRUSTED_CONFIG_STATUS_WHITELIST = ['available', 'ok', 'active', 'ready', 'running', 'valid'];
+
 function parseTrustedConfig(c) {
   if (!c || typeof c !== 'object' || Array.isArray(c)) return null;
 
-  // 1. 显式可用性判定: status 与 valid 校验 (显式不可用不能被其他字段覆盖)
-  if (c.valid === false) return null;
-  if (typeof c.status === 'string') {
-    const s = c.status.toLowerCase().trim();
-    if (s === 'unknown' || s === 'unavailable' || s === 'disabled' || s === 'error' || s === 'failed' || s === 'invalid') {
+  // 1. 显式可用性判定 (白名单制):
+  // 1.1 显式存在 valid 字段时必须为严格布尔型 true，禁止字符串/数字/假值逃逸
+  if (c.valid !== undefined) {
+    if (typeof c.valid !== 'boolean' || c.valid !== true) {
       return null;
     }
   }
+
+  // 1.2 显式存在 status 字段时必须为非空字符串且属于明确的可用状态白名单，未识别/空串/异常类型一律视为不可信
+  if (c.status !== undefined) {
+    if (typeof c.status !== 'string') {
+      return null;
+    }
+    const s = c.status.toLowerCase().trim();
+    if (!TRUSTED_CONFIG_STATUS_WHITELIST.includes(s)) {
+      return null;
+    }
+  }
+
+  // 注: 若未提供 status 与 valid 字段，属于完整旧响应兼容路径，继续向下进行必要参数要素完整性校验
 
   // 2. 检查必要参数容器
   if (!c.factor_params || typeof c.factor_params !== 'object' || Array.isArray(c.factor_params)) return null;

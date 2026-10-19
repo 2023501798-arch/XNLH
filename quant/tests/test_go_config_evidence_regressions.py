@@ -191,6 +191,15 @@ async function runScenario() {
     };
     const cases = {
       unavailable: Object.assign({}, base, { status: 'unavailable', valid: false }),
+      stale: Object.assign({}, base, { status: 'stale' }),
+      degraded: Object.assign({}, base, { status: 'degraded' }),
+      invalid_status_type: Object.assign({}, base, { status: false }),
+      invalid_valid_type: Object.assign({}, base, { valid: 'false' }),
+      invalid_valid_zero: Object.assign({}, base, { valid: 0 }),
+      unrecognized_status: Object.assign({}, base, { status: 'custom_unrecognized_status' }),
+      empty_status: Object.assign({}, base, { status: '' }),
+      status_available: Object.assign({}, base, { status: 'available', valid: true }),
+      legacy_complete_response: base,
       missing_sweep: JSON.parse(JSON.stringify(base)),
       missing_take_profit: JSON.parse(JSON.stringify(base)),
       unknown_version: Object.assign({}, base, {
@@ -464,7 +473,7 @@ def _run_node_scenario(scenario):
 
 
 def test_codex_prereview_cases():
-    """R1 & R2 反例验证: 覆盖 codex 预审 4 种失败组合。"""
+    """R1 & R2 反例验证: 覆盖 codex 预审与复核状态校验失败组合及正向可用/旧响应兼容。"""
     res = _run_node_scenario("codex_cases")
 
     # 1. unavailable + valid=false + 完整旧字段
@@ -476,24 +485,54 @@ def test_codex_prereview_cases():
     assert "leverage --" in unavail["html"]
     assert "FROZEN PARAMS" not in unavail["hash"]
 
-    # 2. 缺失 enable_sweep 但其余完整
+    # 2. 状态白名单外/未识别状态/类型异常反例全覆盖
+    bad_status_keys = [
+        "stale",
+        "degraded",
+        "invalid_status_type",
+        "invalid_valid_type",
+        "invalid_valid_zero",
+        "unrecognized_status",
+        "empty_status",
+    ]
+    for key in bad_status_keys:
+        item = res[key]
+        assert item["hash"] == "PARAM_HASH 未知 (无有效运行参数)", f"反例 {key} 仍产生了签名"
+        assert item["version"] == "运行配置未知 (无可信源)", f"反例 {key} 仍显示了版本"
+        assert "信号模式未知" in item["html"], f"反例 {key} 仍显示了模式"
+        assert "出场与风控参数未知" in item["html"]
+        assert "leverage --" in item["html"]
+
+    # 3. 缺失 enable_sweep 但其余完整
     miss_sweep = res["missing_sweep"]
     assert miss_sweep["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
     assert miss_sweep["version"] == "运行配置未知 (无可信源)"
     assert "信号模式未知" in miss_sweep["html"]
 
-    # 3. 缺失 take_profit 但其余完整
+    # 4. 缺失 take_profit 但其余完整
     miss_tp = res["missing_take_profit"]
     assert miss_tp["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
     assert miss_tp["version"] == "运行配置未知 (无可信源)"
     assert "出场与风控参数未知" in miss_tp["html"]
 
-    # 4. unknown 状态且携带旧版本与未转义 HTML 标签
+    # 5. unknown 状态且携带旧版本与未转义 HTML 标签
     unk_ver = res["unknown_version"]
     assert unk_ver["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
     assert unk_ver["version"] == "运行配置未知 (无可信源)"
     assert "<img" not in unk_ver["html"]
     assert "<svg" not in unk_ver["html"]
+
+    # 6. 正向正例: status='available', valid=true
+    avail = res["status_available"]
+    assert "参数展示标签 (非生产权威PARAM_HASH)" in avail["hash"]
+    assert avail["version"] == "test · breakout"
+    assert "纯 MODE B" in avail["html"]
+
+    # 7. 正向正例: 兼容未带 status/valid 的既有完整旧响应
+    legacy = res["legacy_complete_response"]
+    assert "参数展示标签 (非生产权威PARAM_HASH)" in legacy["hash"]
+    assert legacy["version"] == "test · breakout"
+    assert "纯 MODE B" in legacy["html"]
 
 
 def test_cache_invalidation_real_fetch():
