@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -230,13 +231,20 @@ func runLocalCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 	return 0, nil
 }
 
-func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {
-	start := time.Now()
+type sshCommandRunner interface {
+	RunSSH(string) (string, error)
+}
 
+func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 	runner := NewSSHRunner()
 	if !runner.PickProxy() {
 		return 2, fmt.Errorf("SSH 代理探测失败")
 	}
+	return runRemoteCheckWithRunner(cfg, opts, runner, time.Now().UTC())
+}
+
+func runRemoteCheckWithRunner(cfg *config.Config, opts CheckOptions, runner sshCommandRunner, now time.Time) (int, error) {
+	start := time.Now()
 
 	remoteScript := `
 REAL=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
@@ -267,6 +275,16 @@ fi
 DISK=$(df -h /opt/xnlh 2>/dev/null | awk 'NR==2{print $5}')
 MEM=$(free -m 2>/dev/null | awk 'NR==2{printf "%dMB/%dMB (%.1f%%)", $3, $2, $3*100/$2}')
 UPTIME=$(uptime -p 2>/dev/null || echo "")
+
+HB_PATH="/opt/xnlh/data/logs/heartbeat.log"
+HB_EXISTS="0"
+HB_MTIME="0"
+HB_TAIL_B64=""
+if [ -f "$HB_PATH" ]; then
+    HB_EXISTS="1"
+    HB_MTIME=$(stat -c %Y "$HB_PATH" 2>/dev/null || stat -f %m "$HB_PATH" 2>/dev/null || echo 0)
+    HB_TAIL_B64=$(tail -n 30 "$HB_PATH" 2>/dev/null | base64 | tr -d '\r\n')
+fi
 HEARTBEAT=$(tail -n 1 /opt/xnlh/data/logs/heartbeat.log 2>/dev/null || echo "")
 
 echo "SVC_REAL:$REAL"
@@ -285,6 +303,9 @@ echo "SYS_DISK:$DISK"
 echo "SYS_MEM:$MEM"
 echo "SYS_UPTIME:$UPTIME"
 echo "LATEST_TRADE:$LATEST_TRADE"
+echo "HB_EXISTS:$HB_EXISTS"
+echo "HB_MTIME:$HB_MTIME"
+echo "HB_TAIL_B64:$HB_TAIL_B64"
 echo "HEARTBEAT:$HEARTBEAT"
 `
 	out, err := runner.RunSSH(remoteScript)
@@ -471,14 +492,32 @@ echo "HEARTBEAT:$HEARTBEAT"
 			Detail:   fmt.Sprintf("时间: %s UTC", latestTrade),
 		})
 	}
-	if hb := res["HEARTBEAT"]; hb != "" {
-		items = append(items, CheckItem{
-			Level:    "OK",
-			Category: "OPS",
-			Name:     "最近心跳巡检",
-			Detail:   hb,
-		})
+	hbExists := res["HB_EXISTS"] == "1"
+	var hbMTime int64
+	if mtStr := res["HB_MTIME"]; mtStr != "" {
+		hbMTime, _ = strconv.ParseInt(mtStr, 10, 64)
 	}
+
+	var hbLogTail string
+	if b64 := res["HB_TAIL_B64"]; b64 != "" {
+		if dec, err := base64.StdEncoding.DecodeString(b64); err == nil {
+			hbLogTail = string(dec)
+		}
+	}
+	if hbLogTail == "" && res["HEARTBEAT"] != "" {
+		hbLogTail = res["HEARTBEAT"]
+		if !hbExists && res["HB_EXISTS"] == "" {
+			hbExists = true
+		}
+	}
+
+	hbItem := EvaluateHeartbeatStatus(HeartbeatEvaluationInput{
+		FileExists: hbExists,
+		MTime:      hbMTime,
+		LogTail:    hbLogTail,
+		Now:        now,
+	})
+	items = append(items, hbItem)
 
 	duration := time.Since(start).Milliseconds()
 
@@ -559,4 +598,189 @@ func printCheckReport(r CheckReport, title string) {
 	} else {
 		fmt.Fprintf(os.Stderr, "体检结论: \033[31m[警告/异常]\033[0m 存在 CRIT 致命项！(耗时 %d ms)\n\n", r.DurationMs)
 	}
+}
+
+// HeartbeatEvaluationInput 心跳判定输入参数
+type HeartbeatEvaluationInput struct {
+	FileExists bool
+	MTime      int64 // 日志文件修改时间 (Unix 秒)
+	LogTail    string
+	ReadErr    error
+	Now        time.Time
+}
+
+// EvaluateHeartbeatStatus 纯函数：根据心跳日志及元数据评估巡检健康项 (判跑分离)
+func EvaluateHeartbeatStatus(in HeartbeatEvaluationInput) CheckItem {
+	item := CheckItem{
+		Category: "OPS",
+		Name:     "最近心跳巡检",
+	}
+
+	now := in.Now
+	if now.IsZero() {
+		now = time.Now().UTC()
+	}
+
+	// 1. 读取失败异常
+	if in.ReadErr != nil {
+		item.Level = "CRIT"
+		item.Detail = fmt.Sprintf("读取心跳日志失败: %v", in.ReadErr)
+		return item
+	}
+
+	// 2. 日志文件缺失
+	if !in.FileExists {
+		item.Level = "CRIT"
+		item.Detail = "心跳日志缺失 (/opt/xnlh/data/logs/heartbeat.log 不存在)"
+		return item
+	}
+
+	trimmedLog := strings.TrimSpace(in.LogTail)
+	// 3. 日志空白 (0 字节)
+	if trimmedLog == "" {
+		item.Level = "CRIT"
+		item.Detail = "心跳日志为空 (0 字节, 无巡检记录)"
+		return item
+	}
+
+	rawLines := strings.Split(trimmedLog, "\n")
+	var lines []string
+	for _, l := range rawLines {
+		l = strings.TrimSpace(l)
+		if l != "" {
+			lines = append(lines, l)
+		}
+	}
+	if len(lines) == 0 {
+		item.Level = "CRIT"
+		item.Detail = "心跳日志为空 (无有效记录行)"
+		return item
+	}
+
+	// 寻找最后一个 [OK] 出现的行索引
+	lastOkIdx := -1
+	var lastOkLine string
+	for i := len(lines) - 1; i >= 0; i-- {
+		if strings.Contains(lines[i], "[OK]") {
+			lastOkIdx = i
+			lastOkLine = lines[i]
+			break
+		}
+	}
+
+	// 检查在 lastOkIdx 之后是否存在明确的失败/错误/panic
+	hasSubsequentFailure := false
+	var latestFailMsg string
+	startIdx := 0
+	if lastOkIdx >= 0 {
+		startIdx = lastOkIdx + 1
+	}
+	for i := startIdx; i < len(lines); i++ {
+		l := lines[i]
+		if isFailureLine(l) {
+			hasSubsequentFailure = true
+			if latestFailMsg == "" {
+				latestFailMsg = l
+			}
+		}
+	}
+
+	// 4. 最新巡检失败 / 状态损坏 / 报错 (不能被上一条成功覆盖)
+	if lastOkIdx == -1 || hasSubsequentFailure {
+		item.Level = "CRIT"
+		failDetail := latestFailMsg
+		if failDetail == "" {
+			for i := len(lines) - 1; i >= 0; i-- {
+				if isFailureLine(lines[i]) {
+					failDetail = lines[i]
+					break
+				}
+			}
+		}
+		if failDetail == "" {
+			// 未包含显式 FAIL/Error 标识，说明日志格式未知或不完整
+			lastLine := lines[len(lines)-1]
+			item.Level = "WARN"
+			item.Detail = fmt.Sprintf("心跳日志格式未知或不完整: %s", truncateString(lastLine, 80))
+			return item
+		}
+
+		// 若有 MTime，附带失败发生时间 (距今多久)
+		if in.MTime > 0 {
+			failAge := now.Sub(time.Unix(in.MTime, 0)).Minutes()
+			if failAge < 0 {
+				failAge = 0.0
+			}
+			item.Detail = fmt.Sprintf("巡检失败 (%.1f 分钟前): %s", failAge, failDetail)
+		} else {
+			item.Detail = fmt.Sprintf("巡检失败: %s", failDetail)
+		}
+		return item
+	}
+
+	// 5. 最新记录为 [OK]，进行时间戳与时效解析
+	okIdx := strings.Index(lastOkLine, "[OK]")
+	tsCandidate := strings.TrimSpace(lastOkLine[okIdx+len("[OK]"):])
+	if len(tsCandidate) > 19 {
+		tsCandidate = tsCandidate[:19]
+	}
+
+	tParsed, err := time.Parse("2006-01-02 15:04:05", tsCandidate)
+	if err != nil {
+		item.Level = "CRIT"
+		item.Detail = fmt.Sprintf("心跳时间戳格式非法: %s", tsCandidate)
+		return item
+	}
+
+	// 未来时间校验 (容忍微小时钟漂移 60 秒)
+	if tParsed.After(now.Add(60 * time.Second)) {
+		diffMin := tParsed.Sub(now).Minutes()
+		item.Level = "CRIT"
+		item.Detail = fmt.Sprintf("心跳时间来自未来 (领先 %.1f 分钟): %s", diffMin, tsCandidate)
+		return item
+	}
+
+	// 时效判断：调度周期为 5 分钟 (CronHeartbeat */5 * * * *)
+	// 契约依据：连续 3 个周期 (15 分钟) 未更新即判定停更 (与 Equity 新鲜度 15m 契约一致)
+	ageMin := now.Sub(tParsed).Minutes()
+	if ageMin < 0 {
+		ageMin = 0.0
+	}
+
+	if ageMin > 60.0 {
+		item.Level = "CRIT"
+		item.Detail = fmt.Sprintf("心跳严重停更过期: %s (已停更 %.1f 分钟, 调度周期 5m)", tsCandidate, ageMin)
+	} else if ageMin > 15.0 {
+		item.Level = "WARN"
+		item.Detail = fmt.Sprintf("心跳停更过期: %s (已停更 %.1f 分钟, 调度周期 5m)", tsCandidate, ageMin)
+	} else {
+		item.Level = "OK"
+		item.Detail = fmt.Sprintf("正常: %s (%.1f 分钟前更新)", tsCandidate, ageMin)
+	}
+
+	return item
+}
+
+func isFailureLine(line string) bool {
+	upper := strings.ToUpper(line)
+	if strings.Contains(upper, "[FAIL") {
+		return true
+	}
+	if strings.HasPrefix(upper, "ERROR:") || strings.Contains(upper, " ERROR: ") || strings.HasPrefix(line, "Error:") {
+		return true
+	}
+	if strings.Contains(line, "panicked at") || strings.HasPrefix(line, "panic:") {
+		return true
+	}
+	if strings.Contains(line, "Caused by:") {
+		return true
+	}
+	return false
+}
+
+func truncateString(s string, maxLen int) string {
+	if len(s) <= maxLen {
+		return s
+	}
+	return s[:maxLen] + "..."
 }
