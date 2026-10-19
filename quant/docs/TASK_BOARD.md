@@ -1,5 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+> **codex 终验 2026-10-19**：`T-FIX-20261019-MONITOR-01-03` 状态 `accepted_pending_user_merge`；agy@83a74d6，业务ec90225。独立9项心跳测试通过，原始全量13/13及数字退出0、日志和两个真实后端SHA核对一致；419pass/11skip与20deselected范围保留，不把未留存的skip原因归为生产凭据。备份失败诊断已补，业务仅heartbeat.rs；相对main为3文件1339+/26−。详见 [最终限定验收](../../archive/docs/MONITOR_01_03_FINAL_ACCEPTANCE_CODEX_20261019.md)。待用户批准合入，未操作生产。
+
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港  
 > **最后刷新**: 2026-10-19 06:30:00 UTC（agy：落实工单 T-FIX-20261019-GO-CONFIG-EVIDENCE 之双端静态资源同源同步与全量发布门禁验证；同步 panel.js 与 terminal_v6.html 至 Python dashboard，恢复三对资产同源防腐断言；补齐真实 Python Flask /api/engine_config 只读调用与共享脚本渲染兼容及失效测试（21/21 PASS）；候选 cfb3ee98d4850e84cc97bd6de1ef986ce6498ac7 全量发布门禁 13/13 PASS（耗时 351.84s，proc_returncode: 0，TESTS 425 passed / 5 skipped）；收据与日志已就绪，状态更新为 gate_passed_pending_final_acceptance，交 codex 终验；不合 main，不操作生产。）  
 > **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）  
