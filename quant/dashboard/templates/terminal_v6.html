@@ -166,7 +166,7 @@
         <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
         <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
       </div>
-      <span class="audit-meta" id="params-ver-sub">momentum_breakout v2.0 冻结参数 (纯突破口径)</span>
+      <span class="audit-meta" id="params-ver-sub">运行配置未同步 (待加载)</span>
     </div>
 
     <!-- 1. 策略执行规范 -->
@@ -176,7 +176,7 @@
         <div class="spec-card">
           <div class="spec-label">核心策略模型</div>
           <div class="spec-val highlight" id="spec-factor">momentum_breakout (1H 开盘动量突破系统)</div>
-          <div class="spec-desc" id="spec-factor-desc">美股与韩股开盘前 3 小时窗口量化捕捉</div>
+          <div class="spec-desc" id="spec-factor-desc">持仓捕捉窗口待从运行配置同步</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">开盘入场窗口</div>
@@ -185,18 +185,18 @@
         </div>
         <div class="spec-card">
           <div class="spec-label">突破触发规则</div>
-          <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (实体 Body≥0.55 · 顺 EMA9 · 突破 Range H/L)</div>
-          <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤</div>
+          <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (运行阈值待同步)</div>
+          <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤 (静态规范)</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">出场与止盈止损</div>
-          <div class="spec-val" id="spec-exit-rules">持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%</div>
-          <div class="spec-desc" id="spec-exit-desc">保本损 1.5% · 移动止损 1.5% · 每日 EOD 强制平仓</div>
+          <div class="spec-val" id="spec-exit-rules">动态SL与风控退出规则 (运行阈值待同步)</div>
+          <div class="spec-desc" id="spec-exit-desc">保本损与移动止损阈值待从运行配置同步</div>
         </div>
         <div class="spec-card">
           <div class="spec-label">资金管理与杠杆</div>
-          <div class="spec-val highlight" id="spec-leverage-rules">2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分 (各 20%)</div>
-          <div class="spec-desc" id="spec-leverage-desc">持仓上限 5 标的 · 动态风控熔断保护</div>
+          <div class="spec-val highlight" id="spec-leverage-rules">全仓保证金 (运行杠杆与标的上限待同步)</div>
+          <div class="spec-desc" id="spec-leverage-desc">持仓上限与动态熔断阈值待从运行配置同步</div>
         </div>
       </div>
       <div class="params-box" style="display:none">

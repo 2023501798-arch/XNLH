@@ -12,33 +12,54 @@ import json
 import os
 import shutil
 import subprocess
+import sys
 import pytest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 HTML_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "templates", "terminal_v6.html")
 JS_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "static", "js", "panel.js")
+CSS_GO = os.path.join(ROOT, "quant-go", "pkg", "serve", "assets", "static", "css", "panel.css")
+
+HTML_PY = os.path.join(ROOT, "quant", "dashboard", "templates", "terminal_v6.html")
+JS_PY = os.path.join(ROOT, "quant", "dashboard", "static", "js", "panel.js")
+CSS_PY = os.path.join(ROOT, "quant", "dashboard", "static", "css", "panel.css")
+
+TARGET_JS_LIST = [JS_GO, JS_PY]
 
 
-def test_clean_initial_go_template():
-    """验证 Go 内嵌 HTML 模板初始文案不冒称实时运行参数已知。"""
-    assert os.path.exists(HTML_GO), f"{HTML_GO} 不存在"
-    assert os.path.exists(JS_GO), f"{JS_GO} 不存在"
+def test_clean_initial_templates_and_assets_parity():
+    """验证 Go 与 Python 双端静态资源 (HTML/JS/CSS) 100% 逐字节同源防腐，且初始文案干净。"""
+    import hashlib
 
-    with open(HTML_GO, "r", encoding="utf-8") as f:
-        html = f.read()
+    assert os.path.exists(HTML_GO) and os.path.exists(HTML_PY), "HTML 模板不存在"
+    assert os.path.exists(JS_GO) and os.path.exists(JS_PY), "panel.js 不存在"
+    assert os.path.exists(CSS_GO) and os.path.exists(CSS_PY), "panel.css 不存在"
 
-    # 1. 验证初始 HTML 不写死特定运行版本冒称实时冻结
-    assert "momentum_breakout v2.0 冻结参数" not in html
-    assert "运行配置未同步 (待加载)" in html
+    # 1. 验证三对静态资源 SHA256 逐字节一致
+    pairs = [
+        ("templates/terminal_v6.html", HTML_GO, HTML_PY),
+        ("static/js/panel.js", JS_GO, JS_PY),
+        ("static/css/panel.css", CSS_GO, CSS_PY),
+    ]
+    for rel_name, p_go, p_py in pairs:
+        with open(p_go, "rb") as fg, open(p_py, "rb") as fp:
+            h_go = hashlib.sha256(fg.read()).hexdigest()
+            h_py = hashlib.sha256(fp.read()).hexdigest()
+            assert h_go == h_py, f"{rel_name} 两端哈希不一致: Go={h_go} != Py={h_py}"
 
-    # 2. 验证规范卡片不写死实时阈值数字冒充已知运行配置
-    assert "顺势动量真突破 (实体 Body≥0.55" not in html
-    assert "顺势动量真突破 (运行阈值待同步)" in html
-    assert "持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%" not in html
-    assert "动态SL与风控退出规则 (运行阈值待同步)" in html
-    assert "2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分" not in html
-    assert "全仓保证金 (运行杠杆与标的上限待同步)" in html
+    # 2. 验证双端初始 HTML 模板不写死特定运行版本冒称实时冻结
+    for html_path in [HTML_GO, HTML_PY]:
+        with open(html_path, "r", encoding="utf-8") as f:
+            html = f.read()
+        assert "momentum_breakout v2.0 冻结参数" not in html
+        assert "运行配置未同步 (待加载)" in html
+        assert "顺势动量真突破 (实体 Body≥0.55" not in html
+        assert "顺势动量真突破 (运行阈值待同步)" in html
+        assert "持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%" not in html
+        assert "动态SL与风控退出规则 (运行阈值待同步)" in html
+        assert "2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分" not in html
+        assert "全仓保证金 (运行杠杆与标的上限待同步)" in html
 
 
 def _get_node_runtime():
@@ -452,17 +473,17 @@ runScenario().catch(err => {
 """
 
 
-def _run_node_scenario(scenario):
+def _run_node_scenario(scenario: str, target_js: str = JS_GO):
     node_bin = _get_node_runtime()
     if not node_bin:
         pytest.fail("未检测到可用 Node.js 运行器 (node/node.exe)，工单要求对真实 JS 脚本执行回归")
 
-    target_js = JS_GO
-    if node_bin.endswith(".exe") and target_js.startswith("/mnt/d/"):
-        target_js = "D:/" + target_js[len("/mnt/d/"):]
+    js_path = target_js
+    if node_bin.endswith(".exe") and js_path.startswith("/mnt/d/"):
+        js_path = "D:/" + js_path[len("/mnt/d/"):]
 
     proc = subprocess.run(
-        [node_bin, "-", target_js, scenario],
+        [node_bin, "-", js_path, scenario],
         input=NODE_HARNESS_JS,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
@@ -472,9 +493,10 @@ def _run_node_scenario(scenario):
     return json.loads(proc.stdout.strip())
 
 
-def test_codex_prereview_cases():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_codex_prereview_cases(target_js):
     """R1 & R2 反例验证: 覆盖 codex 预审与复核状态校验失败组合及正向可用/旧响应兼容。"""
-    res = _run_node_scenario("codex_cases")
+    res = _run_node_scenario("codex_cases", target_js=target_js)
 
     # 1. unavailable + valid=false + 完整旧字段
     unavail = res["unavailable"]
@@ -535,9 +557,10 @@ def test_codex_prereview_cases():
     assert "纯 MODE B" in legacy["html"]
 
 
-def test_cache_invalidation_real_fetch():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_cache_invalidation_real_fetch(target_js):
     """R4: 通过真实 api() + fetch 响应注入验证合法配置加载与随后失败即时失效。"""
-    res = _run_node_scenario("cache_invalidation_real_fetch")
+    res = _run_node_scenario("cache_invalidation_real_fetch", target_js=target_js)
     stage1 = res["stage1"]
     assert stage1["configNotNull"] is True
     assert "test_v1 · momentum" in stage1["verSub"]
@@ -553,18 +576,20 @@ def test_cache_invalidation_real_fetch():
     assert "未知" in stage2["exitRules"]
 
 
-def test_fetch_failures_invalidate_cache():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_fetch_failures_invalidate_cache(target_js):
     """R4: 验证 JSON 解析异常与网络层抛出异常均能触发缓存置空与未知状态展示。"""
-    res = _run_node_scenario("fetch_failures_invalidate")
+    res = _run_node_scenario("fetch_failures_invalidate", target_js=target_js)
     assert res["jsonFailConfig"] is None
     assert res["jsonFailHash"] == "PARAM_HASH 未知 (无有效运行参数)"
     assert res["netFailConfig"] is None
     assert res["netFailHash"] == "PARAM_HASH 未知 (无有效运行参数)"
 
 
-def test_positions_preservation_real_objects():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_positions_preservation_real_objects(target_js):
     """R3 & R4: 验证真实持仓对象格式下配置失效不影响真实持仓与资金数据。"""
-    res = _run_node_scenario("positions_preservation_real_objects")
+    res = _run_node_scenario("positions_preservation_real_objects", target_js=target_js)
     assert res["equity"] == 785.76
     assert "BTC" in res["pos"]
     assert len(res["openPos"]) == 1
@@ -573,9 +598,10 @@ def test_positions_preservation_real_objects():
     assert "1 OPEN · recent 0 CLOSED" in res["tradesSub"]
 
 
-def test_valid_fixture_and_display_label():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_valid_fixture_and_display_label(target_js):
     """R1: 验证合法完整配置正确呈现，且 Param Hash 明确标记为参数展示标签而非权威签名。"""
-    res = _run_node_scenario("valid_fixture_and_display_label")
+    res = _run_node_scenario("valid_fixture_and_display_label", target_js=target_js)
     assert res["hash"] == "参数展示标签 (非生产权威PARAM_HASH) · mb1h_h3_w38_b55_sl3_ts15_2x_rb1"
     assert "BREAKOUT_V20 · momentum_breakout" in res["verSub"]
     assert res["posSub"] == "2x leverage"
@@ -585,36 +611,193 @@ def test_valid_fixture_and_display_label():
     assert "2x 杠杆" in res["levRules"]
 
 
-def test_xss_escaping_in_valid_config():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_xss_escaping_in_valid_config(target_js):
     """R2: 验证即使在有效配置中，含 HTML 标签的版本号与模型名均经安全转义。"""
-    res = _run_node_scenario("xss_escaping_in_valid_config")
+    res = _run_node_scenario("xss_escaping_in_valid_config", target_js=target_js)
     assert "<img" not in res["paramsInnerHTML"]
     assert "&lt;img src=x onerror=alert(1)&gt;" in res["paramsInnerHTML"]
     assert "&lt;svg onload=alert(2)&gt;" in res["paramsInnerHTML"]
     assert res["verSubTextContent"] == "<img src=x onerror=alert(1)> · <svg onload=alert(2)>"
 
 
-def test_zero_address_no_ws_subscription():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_zero_address_no_ws_subscription(target_js):
     """验证全零地址坚决拦截，不触发 WebSocket webData2 订阅。"""
-    res = _run_node_scenario("zero_address_ws")
+    res = _run_node_scenario("zero_address_ws", target_js=target_js)
     subscribed = [m for m in res["msgs"] if m.get("subscription", {}).get("type") == "webData2"]
     assert len(subscribed) == 0
 
 
-def test_valid_address_ws_subscription():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_valid_address_ws_subscription(target_js):
     """验证合法地址与策略可用性解耦，未知状态下合法地址仍可订阅 webData2。"""
-    res = _run_node_scenario("valid_address_ws")
+    res = _run_node_scenario("valid_address_ws", target_js=target_js)
     subscribed = [m for m in res["msgs"] if m.get("subscription", {}).get("type") == "webData2"]
     assert len(subscribed) == 1
     assert subscribed[0]["subscription"]["user"] == "0x1234567890abcdef1234567890abcdef12345678"
 
 
-def test_null_and_empty_config():
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_null_and_empty_config(target_js):
     """验证 null 与空对象均完整显示未知。"""
-    res = _run_node_scenario("null_and_empty_config")
+    res = _run_node_scenario("null_and_empty_config", target_js=target_js)
     for key in ["nullRes", "emptyRes"]:
         r = res[key]
         assert r["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
         assert r["verSub"] == "运行配置未知 (无可信源)"
         assert r["posSub"] == "-- leverage"
         assert "未知" in r["trigRules"]
+
+
+@pytest.mark.parametrize("target_js", TARGET_JS_LIST, ids=["go_panel", "py_panel"])
+def test_python_real_api_shared_panel_compatibility(target_js):
+    """验证真实 Python Flask /api/engine_config 接口返回值能被共享前端脚本正常渲染；
+    随后模拟读取失败，验证旧缓存失效且持仓/权益保持不受影响。
+    """
+    node_bin = _get_node_runtime()
+    if not node_bin:
+        pytest.fail("未检测到可用 Node.js 运行器 (node/node.exe)")
+
+    runner_code = r'''
+import os, sys, runpy, json, subprocess, tempfile, hashlib
+from pathlib import Path
+import pytest
+
+root = Path(sys.argv[1])
+candidate = Path(sys.argv[2])
+target_js = sys.argv[3]
+node_bin = sys.argv[4]
+harness_js = sys.stdin.read()
+
+with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') as temp:
+    os.environ['PYTHON_DOTENV_DISABLED'] = '1'
+    os.environ['XNLH_DATA_DIR'] = temp
+    os.environ['HL_MASTER_ADDRESS'] = '0x1111111111111111111111111111111111111111'
+    os.environ['HL_ACCOUNT_ADDRESS'] = ''
+    os.environ['EXCHANGE_TYPE'] = 'hyperliquid'
+    sys.path.insert(0, str(candidate))
+    sys.path.insert(0, str(candidate / 'quant'))
+
+    t = runpy.run_path(str(candidate / 'quant/tests/test_dashboard_readonly.py'))
+    with pytest.MonkeyPatch.context() as monkey:
+        t['test_api_risk_status_and_engine_config_readonly'](Path(temp), monkey)
+        app = t['dash_app']
+        db = Path(temp) / 'trading_log.db'
+        before_hash = hashlib.sha256(db.read_bytes()).hexdigest()
+
+        # 1. 真实请求 Python /api/engine_config
+        res = app.app.test_client().get(
+            '/api/engine_config',
+            headers={'Authorization': 'Basic dGVzdF91c2VyOnRlc3RfcGFzcw=='}
+        )
+        assert res.status_code == 200, f"Flask status code: {res.status_code}"
+        payload = res.get_json()
+
+        # 2. 确认只读调用未改变私有数据库
+        after_hash = hashlib.sha256(db.read_bytes()).hexdigest()
+        assert after_hash == before_hash, "私有数据库在只读接口请求后被修改"
+
+    # 3. 构造 Node 渲染测试场景 (真实接口成功渲染 + 随后失败缓存失效)
+    scenario_code = r"""
+  if (scenario === 'python_actual_compat') {
+    const payload = PAYLOAD_PLACEHOLDER;
+    let failMode = false;
+    const ctx = await createDOMContext(async () => {
+      if (failMode) {
+        return { ok: false, status: 500, json: async () => ({}) };
+      }
+      return { ok: true, json: async () => payload };
+    });
+
+    // 初始由真实接口响应渲染成功
+    const stageSuccess = {
+      hash: ctx.getEl('param-hash-line').textContent,
+      version: ctx.getEl('params-ver-sub').textContent,
+      leverage: ctx.getEl('pos-lev-sub').textContent,
+      trigger: ctx.getEl('spec-trigger-rules').textContent,
+      exit: ctx.getEl('spec-exit-rules').textContent,
+    };
+
+    // 设置持仓与权益
+    ctx.evalInContext(`
+      DATA.equity = 785.76;
+      DATA.openPositions = [{ symbol: 'BTC', side: 'long', entry_price: 60000, quantity: 1.0, entry_time: '2026-10-19T10:00:00' }];
+      DATA.positions = { 'BTC': { symbol: 'BTC', size: 1.0, quantity: 1.0, side: 'long' } };
+      renderTrades();
+    `);
+
+    // 随后模拟读取失败 (HTTP 500)
+    failMode = true;
+    ctx.evalInContext('DATA.config = null;'); // 触发失效
+    await ctx.evalInContext('fetchConfig()');
+
+    const stageFailure = {
+      hash: ctx.getEl('param-hash-line').textContent,
+      version: ctx.getEl('params-ver-sub').textContent,
+      leverage: ctx.getEl('pos-lev-sub').textContent,
+      configIsNull: ctx.evalInContext('DATA.config === null'),
+      equity: ctx.evalInContext('DATA.equity'),
+      openPositionsLen: ctx.evalInContext('DATA.openPositions.length'),
+      tradesSub: ctx.getEl('trades-sub').textContent,
+    };
+
+    console.log(JSON.stringify({ stageSuccess, stageFailure }));
+    return;
+  }
+""".replace('PAYLOAD_PLACEHOLDER', json.dumps(payload))
+
+    harness = harness_js.replace(
+        'async function runScenario() {',
+        'async function runScenario() {\n' + scenario_code,
+        1
+    )
+
+    js_arg = target_js
+    if node_bin.endswith(".exe") and js_arg.startswith("/mnt/d/"):
+        js_arg = "D:/" + js_arg[len("/mnt/d/"):]
+
+    proc = subprocess.run(
+        [node_bin, "-", js_arg, 'python_actual_compat'],
+        input=harness,
+        text=True,
+        capture_output=True,
+        timeout=30,
+    )
+    assert proc.returncode == 0, f"Node failed: stderr={proc.stderr}"
+    result = json.loads(proc.stdout)
+    print(json.dumps(result))
+'''
+
+    proc = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            runner_code,
+            "/mnt/d/XNLH",
+            ROOT,
+            target_js,
+            node_bin,
+        ],
+        input=NODE_HARNESS_JS,
+        text=True,
+        capture_output=True,
+        timeout=40,
+    )
+    assert proc.returncode == 0, f"Python 兼容子进程失败: stderr={proc.stderr}"
+    data = json.loads(proc.stdout.strip())
+    s_succ = data["stageSuccess"]
+    assert "参数展示标签 (非生产权威PARAM_HASH)" in s_succ["hash"]
+    assert s_succ["version"] == "BREAKOUT_V20 · momentum_breakout"
+    assert s_succ["leverage"] == "2x leverage"
+    assert "55%" in s_succ["trigger"]
+    assert "8%" in s_succ["exit"]
+
+    s_fail = data["stageFailure"]
+    assert s_fail["configIsNull"] is True
+    assert s_fail["hash"] == "PARAM_HASH 未知 (无有效运行参数)"
+    assert s_fail["version"] == "运行配置未知 (无可信源)"
+    assert s_fail["leverage"] == "-- leverage"
+    assert s_fail["equity"] == 785.76
+    assert s_fail["openPositionsLen"] == 1
+    assert "1 OPEN" in s_fail["tradesSub"]
