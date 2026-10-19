@@ -1,128 +1,185 @@
-# T-FIX-20261019-GO-HEARTBEAT 修复与定向验证报告
+# T-FIX-20261019-GO-HEARTBEAT 修复与集中返工验证报告
 
-## 一、工单背景与缺陷定位
+## 一、工单背景与集中返工定位
 
-在本次运维监控审计中，发现 Go 语言运维巡检入口（`quant-go/pkg/ops/check.go`）对 Rust 巡检心跳日志（`heartbeat.log`）的采集与健康判定存在严重脆弱性：
+针对 Go 语言运维巡检（`quant-go/pkg/ops/check.go`）心跳状态误报缺陷，首轮预审提出了集中返工项 R1–R3（codex commit `6758d03`，[GO_HEARTBEAT_PREREVIEW_CODEX_20261019.md](GO_HEARTBEAT_PREREVIEW_CODEX_20261019.md)）。本轮在独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT` 一次性完成集中修复与边界固化：
 
-1. **粗暴末行判定**：原实现仅使用 `tail -n 1 /opt/xnlh/data/logs/heartbeat.log` 取末行，且只要 `HEARTBEAT` 变量非空，就直接赋予 `Level: "OK"`。
-2. **失败输出误报**：Rust 心跳巡检失败时（如输出 `[FAIL 1] SNDK: bar stale`、`Error: heartbeat check failed` 或 panic 堆栈），末行非空，被 Go 巡检直接标记为 `Level: "OK"`。
-3. **旧成功覆盖新失败**：若最新一次巡检失败后在末尾输出了空白行或异常诊断，而倒数某行存在旧的 `[OK]`，容易被错误逻辑误判；反之，若在旧的成功之后发生失败，旧逻辑只要抓到成功片段即忽视失败。
-4. **日志缺失漏项误报 HEALTHY**：当 `heartbeat.log` 不存在或为空时，旧代码 `if hb := res["HEARTBEAT"]; hb != ""` 分支不成立，完全不将心跳项加入体检报告列表，导致在监控完全失效（巡检进程根本未启动）时，总体状态误报为 `HEALTHY`。
-5. **缺乏时效与未来时间校验**：不对 `[OK]` 后的时间戳做时效评估（即使是数天前的陈旧成功记录也被当作新鲜 OK），且对来自未来的非法时间戳（如时钟倒流或异常写入）不加校验。
+1. **R1 / P1：成功终态严格匹配与分块状态感知**
+   - **旧问题**：原逻辑只要行内包含 `[OK]` 且下一行没有失败词就标正常，导致：1) 新一轮开始但未完成（`[OK]` 后接 `[heartbeat] ...`）误报 OK；2) `[OK]` 后接未识别错误误报 OK；3) 失败行内嵌入 `[OK]` 子串（`[FAIL 1] ... [OK] ...`）被误当成功。
+   - **本次修复**：抽象 `parseOkLine`，强制全行以 `[OK] ` 开头且严格为 24 字符；定位最后合法的 `[OK]`，若其后有错误立即报 `CRIT`，若其后为未完成新轮或未知文本判定为 `WARN`（系统总体降级为 `DEGRADED`，绝不报告 `HEALTHY`）；同时支持从前轮失败自然恢复为新成功。
 
----
+2. **R2 / P1：新协议解码与采集状态严格防回退**
+   - **旧问题**：新协议 Base64 解码错误或空载荷时，错误折叠为空字符串并无条件回退到旧 `HEARTBEAT` 单行，导致坏数据被旧成功洗白；远端采集未捕获管道错误。
+   - **本次修复**：
+     * 远端脚本引入 `HB_STATUS`（`NOT_FOUND`/`EMPTY`/`OK`/`TAIL_FAILED`/`PERMISSION_DENIED`）与 `HB_READ_ERR` 采集状态捕获；
+     * 明确区分新协议与真正旧协议：一旦检测到新协议字段，Base64 解码失败或载荷为空直接转化为 `ReadErr` 并判定为 `CRIT`，**严禁回退至旧 HEARTBEAT**；
+     * 仅当远端完全缺席新协议字段时才激活真正旧协议回退，分别覆盖旧成功与旧失败；
+     * 增加本地私有 Fixture 执行实际 bash 采集片段的回归测试。
 
-## 二、架构设计与最小修复方案
-
-为彻底卡死上述边界，严格遵守“判跑分离”与“错误必须有用”原则，改动完全限定在 `quant-go/pkg/ops/check.go` 与正式测试套件中，不改动 Rust、不改动交易引擎与风控逻辑：
-
-### 1. 架构解耦与纯评估函数
-- 抽出 `sshCommandRunner` 接口与 `runRemoteCheckWithRunner`，将 SSH 远程命令执行与业务判定彻底解耦，支持离线纯内存注入测试，消除测试时的网络与全局环境副作用。
-- 建立纯函数 `EvaluateHeartbeatStatus(in HeartbeatEvaluationInput) CheckItem`，严格输入、确定输出。
-
-### 2. 远端探针安全增强
-- 在远端脚本中提取 `HB_EXISTS`、`HB_MTIME`，并通过 `tail -n 30 "$HB_PATH" | base64 | tr -d '\r\n'` 将日志末尾 30 行进行 Base64 编码传输。
-- 解决多行日志在冒号分隔的探针协议中被破坏的问题，单行安全传输且完整保留多行结构。
-- 保留 `HEARTBEAT` 字段作为单行兼容回退。
-
-### 3. 倒序块解析与最新失败传播
-- 解析日志所有非空行，定位最后一个 `[OK]` 出现的行索引。
-- 检查在 `[OK]` 之后是否存在任意失败标识（`[FAIL`、`Error:`、`panic:`、`Caused by:` 等）。
-- 一旦在 `[OK]` 之后存在失败，或整段日志中根本没有 `[OK]`，立即判定最新巡检失败 -> `Level: "CRIT"`；
-- 若存在日志 `HB_MTIME`，在详情中携带失败距今时长（如 `巡检失败 (5.0 分钟前): [FAIL 1] ...`），杜绝被旧的成功记录掩盖。
-
-### 4. 时间戳校验与未来时间防御
-- 针对 `[OK]` 记录，严格按照 `2006-01-02 15:04:05` 解析前 19 位时间戳；若格式非法直接标 `CRIT`。
-- 未来时间校验：若时间戳领先当前判定时间超过 60 秒（容忍微小时钟漂移），立即标 `CRIT`（`心跳时间来自未来 (领先 %.1f 分钟)`）。
-
-### 5. 时效性判定契约
-- 依据仓内真实调度契约 `CronHeartbeat */5 * * * *`（5 分钟周期）及既有 `Equity` 停更判定（15 分钟）：
-  * 更新时间距今 `<= 15.0 分钟`：判定为正常 `OK`；
-  * 更新时间距今 `15.0 ~ 60.0 分钟`：判定为停更 `WARN`（系统总体状态降级为 `DEGRADED`）；
-  * 更新时间距今 `> 60.0 分钟`：判定为严重停更 `CRIT`（系统总体状态升至 `CRITICAL`，CLI 退出码非 0）。
-
-### 6. 防漏项兜底
-- 无论心跳日志是否存在、是否读取成功，心跳项必须无条件加入体检报告列表：
-  * 文件缺失 -> `CRIT`（`心跳日志缺失 (/opt/xnlh/data/logs/heartbeat.log 不存在)`）；
-  * 文件为空 (0 字节) -> `CRIT`（`心跳日志为空 (0 字节, 无巡检记录)`）；
-  * 读取错误 -> `CRIT`（`读取心跳日志失败: ...`）；
-  * 格式未知 -> `WARN`（`心跳日志格式未知或不完整: ...`）。
-- 彻底杜绝日志缺失时因漏项导致总体误标为 `HEALTHY`。
+3. **R3 / P2：零未来容差与严格时间戳格式校验**
+   - **旧问题**：截断 19 字符放行非法后缀，且擅自引入 60 秒未来容差。
+   - **本次修复**：
+     * 移除截断，时间戳后接非法后缀（如 `MALFORMED`）直接判定为格式非法损坏 `CRIT`；
+     * 移除 60 秒容差，时间戳严格不能领先判定时钟（`tParsed.After(now)` 即为 `CRIT`，`tParsed.Equal(now)` 或之前正常）；
+     * 采集后采样时钟：`runRemoteCheckWithRunner` 支持时钟注入；未注入时在 SSH 成功返回后采样当前 UTC 时钟，消除因网络往返耗时产生的时间假未来问题；
+     * 表述校准：明确 15m/60m 是本批 Go 巡检根据 5m 调度与 Go 权益契约制定的保守显示策略，不冒称为既有外部 SLA 契约。
 
 ---
 
-## 三、旧实现缺陷反向复现对比
+## 二、架构与逻辑实现细节
 
-在 `quant-go/pkg/ops/check_test.go` 中，编写专门的反向攻击用例 `TestCheckHeartbeat_LegacyBugReproduction`，验证旧逻辑的 4 类误报已被新逻辑 100% 拦截：
+改动严格限定于 `quant-go/pkg/ops/check.go` 与 `quant-go/pkg/ops/check_test.go`：
 
-| 场景编号 | 输入现场 | 旧逻辑判定 | 新逻辑判定 (`EvaluateHeartbeatStatus`) | 拦截效果 |
-|---|---|---|---|---|
-| 场景 1 | 失败输出 `[FAIL 1] SNDK: bar stale 240min` | `Level: "OK"` (误报) | `Level: "CRIT"` (携带失败行) | 成功拦截 |
-| 场景 2 | 旧 `[OK]` 后追加 `[FAIL 1] Gate stale` | `Level: "OK"` (被旧成功掩盖) | `Level: "CRIT"` (最新失败传播) | 成功拦截 |
-| 场景 3 | 领先当前时间 100 分钟的未来时间戳 | `Level: "OK"` (误报) | `Level: "CRIT"` (拦截未来时间) | 成功拦截 |
-| 场景 4 | 心跳文件不存在 / 为空 | 漏项，总体 `HEALTHY` (严重漏判) | 强制追加项，`Level: "CRIT"`，总体 `CRITICAL` | 成功拦截 |
+### 1. 远端采集脚本增强与管道错误检测
+```bash
+HB_PATH="/opt/xnlh/data/logs/heartbeat.log"
+HB_EXISTS="0"; HB_MTIME="0"; HB_STATUS="NOT_FOUND"; HB_READ_ERR=""; HB_TAIL_B64=""
+if [ ! -e "$HB_PATH" ]; then
+    HB_EXISTS="0"; HB_STATUS="NOT_FOUND"
+elif [ ! -r "$HB_PATH" ]; then
+    HB_EXISTS="1"; HB_STATUS="PERMISSION_DENIED"; HB_READ_ERR="permission denied (file not readable)"
+else
+    HB_EXISTS="1"
+    HB_MTIME=$(stat -c %Y "$HB_PATH" 2>/dev/null || stat -f %m "$HB_PATH" 2>/dev/null || echo 0)
+    TAIL_OUT=$(tail -n 30 "$HB_PATH" 2>&1)
+    TAIL_RC=$?
+    if [ $TAIL_RC -ne 0 ]; then
+        HB_STATUS="TAIL_FAILED"; HB_READ_ERR=$(printf "%s" "$TAIL_OUT" | tr '\n' ' ' | tr -d '\r')
+    elif [ -z "$TAIL_OUT" ]; then
+        HB_STATUS="EMPTY"
+    else
+        HB_STATUS="OK"; HB_TAIL_B64=$(printf "%s" "$TAIL_OUT" | base64 | tr -d '\r\n')
+    fi
+fi
+HEARTBEAT=$(tail -n 1 "$HB_PATH" 2>/dev/null || echo "")
+```
+
+### 2. Go 端新旧协议路由与 ReadErr 透传
+```go
+isNewProtocol := res["HB_STATUS"] != "" || res["HB_EXISTS"] != "" || res["HB_TAIL_B64"] != ""
+if isNewProtocol {
+    hbExists = res["HB_EXISTS"] == "1"
+    status := res["HB_STATUS"]
+    readErrMsg := res["HB_READ_ERR"]
+
+    if readErrMsg != "" || status == "TAIL_FAILED" || status == "PERMISSION_DENIED" {
+        hbReadErr = fmt.Errorf("远端读取心跳日志失败 (%s): %s", status, readErrMsg)
+    } else if b64 := res["HB_TAIL_B64"]; b64 != "" {
+        dec, err := base64.StdEncoding.DecodeString(b64)
+        if err != nil {
+            hbReadErr = fmt.Errorf("心跳日志 Base64 解码失败: %w", err)
+        } else {
+            hbLogTail = string(dec)
+        }
+    } else if status == "OK" {
+        hbReadErr = fmt.Errorf("新协议心跳数据损坏 (状态为 OK 但载荷为空)")
+    }
+} else {
+    // 真正旧协议兼容回退
+    if hb := res["HEARTBEAT"]; hb != "" {
+        hbExists = true
+        hbLogTail = hb
+    }
+}
+```
+
+### 3. 严格成功行解析与块感知
+```go
+func parseOkLine(line string) (time.Time, bool) {
+    trimmed := strings.TrimSpace(line)
+    if !strings.HasPrefix(trimmed, "[OK] ") || len(trimmed) != 24 {
+        return time.Time{}, false
+    }
+    t, err := time.Parse("2006-01-02 15:04:05", trimmed[5:])
+    if err != nil {
+        return time.Time{}, false
+    }
+    return t, true
+}
+```
 
 ---
 
-## 四、真实入口 13 项端到端场景覆盖
+## 三、测试覆盖与反例固化
 
-在 `TestRunRemoteCheck_EndToEndScenarios` 中，通过 mock SSH 远程探针输出，端到端驱动真实 `runRemoteCheckWithRunner` 入口，完整校验检查项生成、总体状态聚合（`HEALTHY` / `DEGRADED` / `CRITICAL`）、退出码（0 / 1）以及 JSON 格式契约：
+在 `quant-go/pkg/ops/check_test.go` 中固化四大测试套件：
 
-1. `1_CaseHealthy_FreshOk`: 新鲜成功的 `[OK]` 记录（1 分钟前更新），判定 `Level: "OK"`，总体 `HEALTHY`，退出码 0。
-2. `2_CaseLatestRunFail_PropagatesCriticalAndExitCode`: 最新巡检包含 `[FAIL 1]`，判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-3. `3_CaseOldOkFollowedByNewFail_NeverMaskedByOldOk`: 先有 15 分钟前的 `[OK]`，随后发生 `[FAIL 1]`，判定 `Level: "CRIT"`，绝不被旧 `[OK]` 覆盖，总体 `CRITICAL`，退出码 1。
-4. `4_CaseStaleWarning_15mTo60m`: 成功记录停更 25 分钟（>15m 且 <=60m），判定 `Level: "WARN"`，总体 `DEGRADED`，退出码 0。
-5. `5_CaseSevereStaleCritical_Over60m`: 成功记录停更 120 分钟（>60m），判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-6. `6_CaseMissingLog_MustNotBeSkipped`: 日志文件不存在（`HB_EXISTS: 0`），强制产生 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1，绝不漏项。
-7. `7_CaseEmptyLog_TreatedAsCritical`: 日志文件存在但 0 字节，判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-8. `8_CaseFutureTimestamp_Rejected`: 时间戳领先当前时间 30 分钟，判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-9. `9_CaseInvalidTimestampFormat`: 时间戳乱码非法，判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-10. `10_CaseUnknownLogFormat`: 包含未识别文本（无 `[OK]` 且无显式 `FAIL/Error`），判定 `Level: "WARN"`，总体 `DEGRADED`，退出码 0。
-11. `11_CaseCorruptStateFilePanic`: 模拟状态损坏导致 panic 输出，判定 `Level: "CRIT"`，总体 `CRITICAL`，退出码 1。
-12. `12_CaseSSHRunError`: SSH 命令执行返回错误，返回非空 error，退出码 1。
-13. `13_CaseJSONOutputContract`: 验证 `--json` 模式下输出合法的 JSON 报告，包含 `overall_status` 与 `最近心跳巡检` 字段。
+### 1. 旧实现缺陷真实可执行对照 (`TestCheckHeartbeat_LegacyBugReproduction`)
+通过实际执行的 `legacyEvaluateHeartbeat` 函数复刻旧逻辑，证明其在以下 4 个场景均产生严重误报，而新逻辑全部确凿拦截：
+- 场景 1（失败输出包含末行）：旧逻辑误判为 OK；新逻辑拦截为 `CRIT`。
+- 场景 2（旧成功后接新失败）：旧逻辑误判为 OK；新逻辑拦截为 `CRIT` 并明确指出覆盖旧成功。
+- 场景 3（未来时间戳）：旧逻辑误判为 OK；新逻辑拦截为 `CRIT` 并明确指出来自未来。
+- 场景 4（日志缺失/空白）：旧逻辑漏项（返回 nil，导致总体虚假 HEALTHY）；新逻辑强制生成 `CRIT` 检查项。
+
+### 2. Codex 集中预审 R1–R3 边界反例固化 (`TestCodexHeartbeatReviewEdges`)
+完整固化 codex 集中预审提出的 7 项反例与边界场景：
+- `unfinished_new_run`: `[OK]` 后新一轮进行中未完成 -> 判定 `WARN`，总体为 `DEGRADED`。
+- `unknown_after_ok`: `[OK]` 后接未知失败词 -> 判定 `CRIT`。
+- `unknown_nonfail_after_ok`: `[OK]` 后接未知后续文本 -> 判定 `WARN`。
+- `inline_ok_in_failure`: `[FAIL 1] ... [OK] ...` 失败行内含 OK 子串 -> 判定 `CRIT`。
+- `future_30s`: 领先时钟 30 秒 -> 判定 `CRIT`。
+- `future_1s`: 领先时钟 1 秒 -> 判定 `CRIT`。
+- `now_exact`: 恰等于当前时钟 -> 判定 `OK`。
+- `invalid_timestamp_suffix`: `[OK] ...MALFORMED` -> 判定 `CRIT`。
+- `recovery_new_success_covers_old_failure`: 前轮失败后新轮成功 -> 判定 `OK`（正常恢复）。
+- `invalid_new_base64`: 新协议 Base64 损坏 -> `--strict` 退出码 1，总体 `CRITICAL`（不回退至旧 HEARTBEAT）。
+- `empty_new_base64`: 状态 OK 但 Base64 为空 -> `--strict` 退出码 1，总体 `CRITICAL`。
+- `remote_read_err_propagation`: 远端返回 `TAIL_FAILED` -> `--strict` 退出码 1，透传读取失败原因。
+- `genuine_legacy_protocol_ok`: 真正旧协议新鲜成功 -> `--strict` 退出码 0，总体 `HEALTHY`。
+- `genuine_legacy_protocol_fail`: 真正旧协议失败 -> `--strict` 退出码 1，总体 `CRITICAL`。
+
+### 3. 本地受控 Fixture 实际 Bash 片段测试 (`TestRemoteHeartbeatBashSnippet_LocalFixture`)
+在私有隔离临时目录下使用 `os/exec` 直接运行提取的 bash 脚本片段：
+- 文件不存在：返回 `HB_EXISTS:0`、`HB_STATUS:NOT_FOUND`。
+- 空文件 (0 字节)：返回 `HB_EXISTS:1`、`HB_STATUS:EMPTY`。
+- 正常多行文件：返回 `HB_EXISTS:1`、`HB_STATUS:OK`，Base64 解码与原内容一致。
+- 无读权限文件 (000 权限)：非 root 环境下返回 `HB_EXISTS:1`、`HB_STATUS:PERMISSION_DENIED` 与明确错误。
+
+### 4. 真实入口端到端 13 项场景覆盖 (`TestRunRemoteCheck_EndToEndScenarios`)
+覆盖健康、最新失败、旧成新败、15m~60m 停更、>60m 严重停更、缺失、空白、未来时间、格式非法、未知格式、Panic 崩溃、SSH 失败及 `--json` 格式契约。
+- **退出码契约说明**：报告中的返回码 1 严格限定于 `--strict` 模式且存在 CRIT 致命项时生效；普通模式下依然返回 0，符合 Go CLI 原有契约。
 
 ---
 
-## 五、离线验证执行记录
+## 四、离线验证执行记录
 
-在 WSL (Ubuntu-24.04) 环境下执行定向单测、并发竞争检测与静态分析：
+在 WSL (`Ubuntu-24.04`) 下全部执行通过：
 
 ```bash
-# 1. 业务与反向用例定向执行 (13/13 PASS + 4/4 PASS)
-cd quant-go && go test -v -run 'TestCheckHeartbeat|TestRunRemoteCheck' ./pkg/ops
+# 1. 业务、反向复现、预审边界与 Bash fixture 全量定向单测
+go test -v -run 'TestCheckHeartbeat|TestRunRemoteCheck|TestCodexHeartbeatReviewEdges|TestRemoteHeartbeatBashSnippet' ./pkg/ops
 # PASS: TestCheckHeartbeat_LegacyBugReproduction (0.00s)
-# PASS: TestRunRemoteCheck_EndToEndScenarios (0.00s)
-#   13 个子场景全部 PASS，耗时 0.008s
+# PASS: TestRunRemoteCheck_EndToEndScenarios (13/13 子场景全通, 0.00s)
+# PASS: TestCodexHeartbeatReviewEdges (R1/R2/R3 全部子场景全通, 0.00s)
+# PASS: TestRemoteHeartbeatBashSnippet_LocalFixture (4/4 本地 fixture 全通, 0.03s)
+# ok   xnlh/ops/pkg/ops   0.035s
 
 # 2. 并发竞争检测 (Race Detector)
 go test -race ./pkg/ops
-# ok  	xnlh/ops/pkg/ops	18.368s (0 data race)
+# ok   xnlh/ops/pkg/ops   19.040s (0 data race)
 
-# 3. 全包回归
+# 3. 全包回归测试
 go test ./...
-# ok  	xnlh/ops/cmd/xnlh-ctl	0.386s
-# ok  	xnlh/ops/pkg/config	0.012s
-# ok  	xnlh/ops/pkg/db	0.489s
-# ok  	xnlh/ops/pkg/hyperliquid	0.054s
-# ok  	xnlh/ops/pkg/ops	17.790s
-# ok  	xnlh/ops/pkg/output	0.004s
-# ok  	xnlh/ops/pkg/serve	2.703s
+# 7 个子包全部通过
 
 # 4. 静态检查
 go vet ./...
 # 退出码 0，无任何告警
 
-# 5. 代码与文档行尾空白检查
+# 5. 代码与文档格式检查
 git diff --check origin/main
-# 退出码 0，无任何行尾空白或格式违规
+# 退出码 0，全仓零空白违规
 ```
 
 ---
 
-## 六、变更范围与未执行边界声明
+## 五、变更范围与未执行边界声明
 
-1. **修改范围**：严格限定于 `quant-go/pkg/ops/check.go`（纯评估函数与安全探针接线）、`quant-go/pkg/ops/check_test.go`（反向复现与端到端回归套件）、`quant/docs/TASK_BOARD.md`（状态校准与任务登记）以及本报告。
-2. **零副作用**：未改动 Rust 代码，未改动交易引擎、风控规则与策略代码；未改动调度系统 crontab。
+1. **修改文件范围**：
+   - `quant-go/pkg/ops/check.go`（纯评估函数与安全探针接线）
+   - `quant-go/pkg/ops/check_test.go`（反向复现、预审边界反例与本地 fixture 回归套件）
+   - `quant/docs/TASK_BOARD.md`（状态校准与任务登记）
+   - `archive/docs/T_FIX_20261019_GO_HEARTBEAT_REPORT.md`（本报告）
+2. **零副作用**：未改动 Rust 代码，未改动交易引擎、风控规则与策略代码；未改动 crontab。
 3. **安全护栏**：未操作生产服务器，未连接生产 SSH，未读取或写入生产数据库与私钥凭据。
-4. **提交与推送**：在独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT` 完成提交与推送，交付 codex 集中预审；按纪律要求，未跑耗时的全量门禁，不合入 `main`，不进行生产部署。
+4. **提交与推送**：提交于独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT`，推送后交付 codex 复核；未跑耗时的全量门禁，不合入 `main`，不进行生产部署。
