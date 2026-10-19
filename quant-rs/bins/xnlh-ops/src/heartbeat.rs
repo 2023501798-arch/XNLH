@@ -62,23 +62,64 @@ pub fn age_minutes(ts_str: &str, now: DateTime<Utc>) -> Option<f64> {
     Some((now - dt).num_seconds() as f64 / 60.0)
 }
 
-pub fn load_state(path: &Path) -> HeartbeatState {
-    if path.exists() {
-        if let Ok(content) = std::fs::read_to_string(path) {
-            if let Ok(st) = serde_json::from_str::<HeartbeatState>(&content) {
-                return st;
-            }
-        }
+pub fn load_state(path: &Path) -> Result<HeartbeatState> {
+    if !path.exists() {
+        return Ok(HeartbeatState::default());
     }
-    HeartbeatState::default()
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("读取状态文件失败: {}", path.display()))?;
+    if content.trim().is_empty() {
+        anyhow::bail!("状态文件为空: {}", path.display());
+    }
+    let st = serde_json::from_str::<HeartbeatState>(&content)
+        .with_context(|| format!("状态文件反序列化失败: {}", path.display()))?;
+    Ok(st)
 }
 
 pub fn save_state(path: &Path, state: &HeartbeatState) -> Result<()> {
-    if let Some(parent) = path.parent() {
-        let _ = std::fs::create_dir_all(parent);
+    let parent = path.parent().unwrap_or_else(|| Path::new("."));
+    if !parent.as_os_str().is_empty() {
+        std::fs::create_dir_all(parent)
+            .with_context(|| format!("创建状态文件父目录失败: {}", parent.display()))?;
     }
-    let s = serde_json::to_string(state)?;
-    std::fs::write(path, s)?;
+    let s = serde_json::to_string(state).with_context(|| "序列化 HeartbeatState 失败")?;
+
+    let pid = std::process::id();
+    let nonce = Utc::now().timestamp_nanos_opt().unwrap_or(0);
+    let tmp_path = parent.join(format!(
+        ".{}.tmp.{}.{}",
+        path.file_name().and_then(|f| f.to_str()).unwrap_or("state"),
+        pid,
+        nonce
+    ));
+
+    use std::io::Write;
+    let write_res = (|| -> Result<()> {
+        let mut f = std::fs::File::create(&tmp_path)
+            .with_context(|| format!("创建临时状态文件失败: {}", tmp_path.display()))?;
+        f.write_all(s.as_bytes())
+            .with_context(|| format!("写入临时状态文件失败: {}", tmp_path.display()))?;
+        f.sync_all()
+            .with_context(|| format!("同步临时状态文件失败: {}", tmp_path.display()))?;
+        Ok(())
+    })();
+
+    if let Err(e) = write_res {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(e);
+    }
+
+    if let Err(e) = std::fs::rename(&tmp_path, path) {
+        let _ = std::fs::remove_file(&tmp_path);
+        return Err(e).with_context(|| {
+            format!(
+                "原子重命名替换状态文件失败: {} -> {}",
+                tmp_path.display(),
+                path.display()
+            )
+        });
+    }
+
     Ok(())
 }
 
@@ -249,7 +290,12 @@ pub fn check_signals(
             match res {
                 Ok(Some(ts_str)) => match age_minutes(&ts_str, now) {
                     Some(age) => {
-                        if age > BAR_MAX_AGE_MIN {
+                        if age < 0.0 {
+                            problems.push(format!(
+                                "{}: bar timestamp in future ({:.1}min ahead)",
+                                sym, -age
+                            ));
+                        } else if age > BAR_MAX_AGE_MIN {
                             problems.push(format!("{}: bar stale {:.0}min", sym, age));
                         }
                     }
@@ -277,7 +323,12 @@ pub fn check_signals(
         match res {
             Ok(Some(ts_str)) if !ts_str.is_empty() => match age_minutes(&ts_str, now) {
                 Some(age) => {
-                    if age > EQUITY_MAX_AGE_MIN {
+                    if age < 0.0 {
+                        problems.push(format!(
+                            "engine equity timestamp in future ({:.1}min ahead)",
+                            -age
+                        ));
+                    } else if age > EQUITY_MAX_AGE_MIN {
                         problems.push(format!("engine equity stale {:.0}min", age));
                     }
                 }
@@ -311,7 +362,12 @@ pub fn check_signals(
                 match asof {
                     Some(asof_str) => match age_minutes(&asof_str, now) {
                         Some(age) => {
-                            if age > BREADTH_GATE_MAX_AGE_MIN {
+                            if age < 0.0 {
+                                problems.push(format!(
+                                    "breadth_gate_state asof in future ({:.1}h ahead)",
+                                    -age / 60.0
+                                ));
+                            } else if age > BREADTH_GATE_MAX_AGE_MIN {
                                 problems
                                     .push(format!("breadth_gate_state stale {:.1}h", age / 60.0));
                             }
@@ -374,7 +430,7 @@ pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBu
     let now = Utc::now();
     let now_secs = now.timestamp() as f64;
 
-    run_heartbeat_internal(
+    let problems = run_heartbeat_internal(
         &data_dir,
         &state_file,
         &alpha_db,
@@ -389,6 +445,15 @@ pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBu
         },
     )
     .await?;
+
+    if !problems.is_empty() {
+        anyhow::bail!(
+            "heartbeat check failed ({} problems): {}",
+            problems.len(),
+            problems.join("; ")
+        );
+    }
+
     Ok(())
 }
 
@@ -406,7 +471,20 @@ where
     F: Fn(&str) -> Fut,
     Fut: std::future::Future<Output = bool>,
 {
-    let mut state = load_state(state_file);
+    let mut state = match load_state(state_file) {
+        Ok(st) => st,
+        Err(e) => {
+            eprintln!("[FAIL] 状态文件损坏或不可读: {:#}", e);
+            if state_file.exists() {
+                let corrupt_bak = state_file
+                    .with_extension(format!("corrupt.{}.json", now.format("%Y%m%d_%H%M%S_%f")));
+                std::fs::copy(state_file, &corrupt_bak).with_context(|| {
+                    format!("备份损坏状态文件至 {} 失败", corrupt_bak.display())
+                })?;
+            }
+            return Err(e.context(format!("状态文件不可用: {}", state_file.display())));
+        }
+    };
     let (symbols, pool_src) = resolve_pool_symbols(data_dir);
     println!("[heartbeat] 监控池 ({}): {:?}", pool_src, symbols);
 
@@ -633,7 +711,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(load_state(&state_file).fail_count, 1);
+        assert_eq!(load_state(&state_file).unwrap().fail_count, 1);
         assert_eq!(sent_count.load(Ordering::SeqCst), 0);
 
         // 第 2 次故障 (fail_count=2, 不发告警)
@@ -653,7 +731,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(load_state(&state_file).fail_count, 2);
+        assert_eq!(load_state(&state_file).unwrap().fail_count, 2);
         assert_eq!(sent_count.load(Ordering::SeqCst), 0);
 
         // 第 3 次故障 (fail_count=3 >= 3, 触发告警)
@@ -673,7 +751,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(load_state(&state_file).fail_count, 3);
+        assert_eq!(load_state(&state_file).unwrap().fail_count, 3);
         assert_eq!(sent_count.load(Ordering::SeqCst), 1, "第 3 次必须触发告警");
 
         // 第 4 次故障 (fail_count=4, 处于 900s 冷却期内, 不得重发)
@@ -693,7 +771,7 @@ mod tests {
         )
         .await
         .unwrap();
-        assert_eq!(load_state(&state_file).fail_count, 4);
+        assert_eq!(load_state(&state_file).unwrap().fail_count, 4);
         assert_eq!(sent_count.load(Ordering::SeqCst), 1, "冷却期内严禁重复轰炸");
 
         // 第 5 次故障 (950s 后超过冷却期, 允许再次告警)
@@ -795,7 +873,7 @@ mod tests {
         .await
         .unwrap();
 
-        let st = load_state(&state_file);
+        let st = load_state(&state_file).unwrap();
         assert_eq!(st.fail_count, 0, "成功时必须清零 fail_count");
         assert_eq!(st.last_daily_ping.as_deref(), Some("2026-09-17"));
         assert_eq!(
@@ -825,6 +903,447 @@ mod tests {
             sent_count.load(Ordering::SeqCst),
             1,
             "同一 UTC 日内不得重复报平安"
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_future_and_boundary_timestamps_per_source() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_future_boundary_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let alpha_db = mk_alpha_db(&temp_dir);
+        let trading_db = mk_trading_db(&temp_dir);
+
+        let now = Utc.from_utc_datetime(
+            &NaiveDateTime::parse_from_str("2026-09-17 12:00:00", "%Y-%m-%d %H:%M:%S").unwrap(),
+        );
+
+        let set_valid_equity = |conn: &Connection| {
+            conn.execute("DELETE FROM equity", []).unwrap();
+            conn.execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:55:00', 500.0)",
+                [],
+            )
+            .unwrap();
+        };
+        let set_valid_gate = |conn: &Connection| {
+            conn.execute(
+                "DELETE FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-17 11:00:00","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
+        };
+        let set_valid_bar = |conn: &Connection| {
+            conn.execute("DELETE FROM ohlcv_1h", []).unwrap();
+            conn.execute(
+                "INSERT INTO ohlcv_1h VALUES ('2026-09-17 11:30:00', 'NVDA', 100.0, 101.0, 99.0, 100.0, 100.0)",
+                [],
+            ).unwrap();
+        };
+
+        let a_conn = Connection::open(&alpha_db).unwrap();
+        let t_conn = Connection::open(&trading_db).unwrap();
+
+        // --- 1. Bar 时间源专项测试 ---
+        set_valid_equity(&t_conn);
+        set_valid_gate(&t_conn);
+
+        // 1a. 未来 Bar (+2h)
+        a_conn.execute("DELETE FROM ohlcv_1h", []).unwrap();
+        a_conn.execute(
+            "INSERT INTO ohlcv_1h VALUES ('2026-09-17 14:00:00', 'NVDA', 100.0, 101.0, 99.0, 100.0, 100.0)",
+            [],
+        ).unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(
+            probs.len(),
+            1,
+            "未来 Bar 必须有且仅有 1 个告警: {:?}",
+            probs
+        );
+        assert!(probs[0].contains("NVDA: bar timestamp in future"));
+
+        // 1b. 等于 now 的 Bar (合法新鲜边界)
+        a_conn.execute("DELETE FROM ohlcv_1h", []).unwrap();
+        a_conn.execute(
+            "INSERT INTO ohlcv_1h VALUES ('2026-09-17 12:00:00', 'NVDA', 100.0, 101.0, 99.0, 100.0, 100.0)",
+            [],
+        ).unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert!(
+            probs.is_empty(),
+            "等于 now 的 Bar 必须被判定为正常: {:?}",
+            probs
+        );
+
+        // 1c. 超出现役阈值的陈旧 Bar (160min > 150min)
+        a_conn.execute("DELETE FROM ohlcv_1h", []).unwrap();
+        a_conn.execute(
+            "INSERT INTO ohlcv_1h VALUES ('2026-09-17 09:20:00', 'NVDA', 100.0, 101.0, 99.0, 100.0, 100.0)",
+            [],
+        ).unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("NVDA: bar stale"));
+
+        // 1d. 非法无法解析的 Bar
+        a_conn.execute("DELETE FROM ohlcv_1h", []).unwrap();
+        a_conn.execute(
+            "INSERT INTO ohlcv_1h VALUES ('corrupt-date', 'NVDA', 100.0, 101.0, 99.0, 100.0, 100.0)",
+            [],
+        ).unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("parse ts error"));
+
+        // --- 2. Equity 时间源专项测试 ---
+        set_valid_bar(&a_conn);
+        set_valid_gate(&t_conn);
+
+        // 2a. 未来 Equity (+2h)
+        t_conn.execute("DELETE FROM equity", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 14:00:00', 500.0)",
+                [],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("engine equity timestamp in future"));
+
+        // 2b. 等于 now 的 Equity (合法新鲜边界)
+        t_conn.execute("DELETE FROM equity", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 12:00:00', 500.0)",
+                [],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert!(
+            probs.is_empty(),
+            "等于 now 的 Equity 必须被判定为正常: {:?}",
+            probs
+        );
+
+        // 2c. 超出现役阈值的陈旧 Equity (15min > 10min)
+        t_conn.execute("DELETE FROM equity", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('2026-09-17 11:45:00', 500.0)",
+                [],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("engine equity stale"));
+
+        // 2d. 非法无法解析的 Equity
+        t_conn.execute("DELETE FROM equity", []).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES ('bad-equity-ts', 500.0)",
+                [],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("equity parse ts error"));
+
+        // --- 3. Breadth Gate 时间源专项测试 ---
+        set_valid_bar(&a_conn);
+        set_valid_equity(&t_conn);
+
+        // 3a. 未来 Gate (+2h)
+        t_conn
+            .execute(
+                "DELETE FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-17 14:00:00","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("breadth_gate_state asof in future"));
+
+        // 3b. 等于 now 的 Gate (合法新鲜边界)
+        t_conn
+            .execute(
+                "DELETE FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-17 12:00:00","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert!(
+            probs.is_empty(),
+            "等于 now 的 Gate 必须被判定为正常: {:?}",
+            probs
+        );
+
+        // 3c. 超出现役阈值的陈旧 Gate (37h > 36h)
+        t_conn
+            .execute(
+                "DELETE FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"2026-09-15 22:00:00","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("breadth_gate_state stale"));
+
+        // 3d. 非法无法解析的 Gate asof
+        t_conn
+            .execute(
+                "DELETE FROM shadow_state WHERE key = 'breadth_gate_state'",
+                [],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![r#"{"asof":"bad-asof-date","state":"OFF","b_now":0.65}"#],
+            )
+            .unwrap();
+        let probs = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert_eq!(probs.len(), 1);
+        assert!(probs[0].contains("breadth_gate_state parse asof error"));
+
+        // --- 4. 三源均新鲜合格 -> 全绿无告警 ---
+        set_valid_bar(&a_conn);
+        set_valid_equity(&t_conn);
+        set_valid_gate(&t_conn);
+        let probs_all_ok = check_signals(&alpha_db, &trading_db, &["NVDA".to_string()], now);
+        assert!(
+            probs_all_ok.is_empty(),
+            "三源均新鲜时必须无任何告警: {:?}",
+            probs_all_ok
+        );
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_corrupt_state_handling_and_backup() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_corrupt_suite_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        let state_file = temp_dir.join("real_heartbeat_state.json");
+        let alpha_db = mk_alpha_db(&temp_dir);
+        let trading_db = mk_trading_db(&temp_dir);
+
+        let now = Utc::now();
+        let now_s = now.timestamp() as f64;
+
+        // 1. 首次运行不存在 -> 正常返回 default 状态
+        assert!(!state_file.exists());
+        let fresh_st = load_state(&state_file).unwrap();
+        assert_eq!(fresh_st, HeartbeatState::default());
+
+        // 2. 正常旧完整 JSON 兼容
+        let valid_json =
+            r#"{"fail_count":2,"last_alert":100.0,"last_ok":200.0,"last_daily_ping":"2026-09-17"}"#;
+        std::fs::write(&state_file, valid_json).unwrap();
+        let loaded = load_state(&state_file).unwrap();
+        assert_eq!(loaded.fail_count, 2);
+        assert_eq!(loaded.last_alert, 100.0);
+        assert_eq!(loaded.last_ok, 200.0);
+        assert_eq!(loaded.last_daily_ping.as_deref(), Some("2026-09-17"));
+
+        // 3. 残缺坏 JSON -> load_state 返回 Err
+        std::fs::write(&state_file, r#"{"fail_count": "#).unwrap();
+        assert!(load_state(&state_file).is_err(), "残缺 JSON 必须报错");
+
+        // 运行 run_heartbeat_internal -> 必须返回 Err, 原文件不得被覆盖清空, 且复制 .corrupt 备份
+        let run_res = run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s,
+            |_| async { true },
+        )
+        .await;
+        assert!(
+            run_res.is_err(),
+            "状态文件损坏时 run_heartbeat_internal 必须返回 Err"
+        );
+
+        // 原文件内容依然是残缺原件
+        assert_eq!(
+            std::fs::read_to_string(&state_file).unwrap(),
+            r#"{"fail_count": "#,
+            "坏状态文件原件绝不能被静默覆写或清空"
+        );
+
+        // 存在 .corrupt 备份文件
+        let entries = std::fs::read_dir(&temp_dir).unwrap();
+        let has_corrupt_bak = entries.filter_map(|e| e.ok()).any(|e| {
+            let n = e.file_name().to_string_lossy().to_string();
+            n.contains("corrupt") && n.ends_with(".json")
+        });
+        assert!(has_corrupt_bak, "必须生成 .corrupt 备份现场文件");
+
+        // 连续第二次运行 -> 仍然返回 Err, 绝不能因为备份后把原件当成丢失自动恢复
+        let run_res_2 = run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s + 60.0,
+            |_| async { true },
+        )
+        .await;
+        assert!(run_res_2.is_err(), "连续第二次执行坏状态仍须报错");
+
+        // 4. 0 字节文件
+        std::fs::write(&state_file, b"").unwrap();
+        assert!(load_state(&state_file).is_err(), "0 字节文件必须报错");
+        let run_res_0byte = run_heartbeat_internal(
+            &temp_dir,
+            &state_file,
+            &alpha_db,
+            &trading_db,
+            3,
+            now,
+            now_s,
+            |_| async { true },
+        )
+        .await;
+        assert!(run_res_0byte.is_err(), "0 字节状态文件必须返回 Err");
+
+        // 5. 字段类型错误
+        std::fs::write(&state_file, r#"{"fail_count": "string_not_int"}"#).unwrap();
+        assert!(load_state(&state_file).is_err(), "字段类型错误必须报错");
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_atomic_save_state() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_atomic_save_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+        let state_file = temp_dir.join("real_heartbeat_state.json");
+
+        let state = HeartbeatState {
+            fail_count: 5,
+            last_alert: 12345.0,
+            last_ok: 67890.0,
+            last_daily_ping: Some("2026-09-17".to_string()),
+        };
+
+        save_state(&state_file, &state).unwrap();
+        let loaded = load_state(&state_file).unwrap();
+        assert_eq!(loaded, state);
+
+        // 验证目录中没有遗留任何临时文件
+        let entries = std::fs::read_dir(&temp_dir).unwrap();
+        for entry in entries.flatten() {
+            let name = entry.file_name().to_string_lossy().to_string();
+            assert!(
+                !name.contains(".tmp"),
+                "保存成功后不得遗留临时文件: {}",
+                name
+            );
+        }
+
+        let _ = std::fs::remove_dir_all(&temp_dir);
+    }
+
+    #[tokio::test]
+    async fn test_run_heartbeat_propagates_business_failure_as_err() {
+        let temp_dir = std::env::temp_dir().join(format!(
+            "xnlh_hb_exit_propagation_{}",
+            Utc::now().timestamp_nanos_opt().unwrap_or(0)
+        ));
+        std::fs::create_dir_all(&temp_dir).unwrap();
+
+        // 场景 1: 数据库均不存在 -> 业务检查必有 problems, run_heartbeat 必须返回 Err
+        let res_fail = run_heartbeat(3, Some(temp_dir.clone())).await;
+        assert!(
+            res_fail.is_err(),
+            "业务检查失败时 run_heartbeat 必须返回 Err 传播非零退出码, 实际: {:?}",
+            res_fail
+        );
+
+        // 场景 2: 建立全量新鲜数据库 -> run_heartbeat 必须返回 Ok(())
+        let alpha_db = mk_alpha_db(&temp_dir);
+        let trading_db = mk_trading_db(&temp_dir);
+
+        let now_str = Utc::now().format("%Y-%m-%d %H:%M:%S").to_string();
+        let a_conn = Connection::open(&alpha_db).unwrap();
+        a_conn
+            .execute(
+                "INSERT INTO ohlcv_1h VALUES (?1, 'SNDK', 100.0, 101.0, 99.0, 100.0, 100.0)",
+                rusqlite::params![&now_str],
+            )
+            .unwrap();
+        a_conn
+            .execute(
+                "INSERT INTO ohlcv_1h VALUES (?1, 'SPCX', 100.0, 101.0, 99.0, 100.0, 100.0)",
+                rusqlite::params![&now_str],
+            )
+            .unwrap();
+
+        let t_conn = Connection::open(&trading_db).unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO equity (ts, total_equity) VALUES (?1, 500.0)",
+                rusqlite::params![&now_str],
+            )
+            .unwrap();
+        t_conn
+            .execute(
+                "INSERT INTO shadow_state (key, value) VALUES ('breadth_gate_state', ?1)",
+                rusqlite::params![format!(
+                    r#"{{"asof":"{}","state":"OFF","b_now":0.65}}"#,
+                    now_str
+                )],
+            )
+            .unwrap();
+
+        let res_ok = run_heartbeat(3, Some(temp_dir.clone())).await;
+        assert!(
+            res_ok.is_ok(),
+            "全量数据新鲜健康时 run_heartbeat 必须返回 Ok(()), 实际: {:?}",
+            res_ok
         );
 
         let _ = std::fs::remove_dir_all(&temp_dir);
