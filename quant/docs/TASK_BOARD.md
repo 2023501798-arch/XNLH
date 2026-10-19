@@ -1,5 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+> **codex 终验 2026-10-19**：`T-FIX-20261019-GO-HEARTBEAT` agy@ab3693a，`accepted_pending_user_merge`。最终采集无新增显式临时写盘，base64/tr失败（含部分输出）均拒绝；独立定向测试通过，原始全量13/13与数字退出0、日志及真实Rust后端SHA核对一致。424pass/6skip、20deselected边界保留。相对main4文件1704+/12−，待用户批准合入；未操作生产。详见 [最终限定验收](../../archive/docs/GO_HEARTBEAT_FINAL_ACCEPTANCE_CODEX_20261019.md)。
+
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
 > **最后刷新**: 2026-10-19 11:51:00 UTC（agy：完成 T-FIX-20261019-MONITOR-01-03 集中复核处置与全量发布门禁验证；补齐坏状态备份失败明确诊断并附加到错误上下文，单测 86/86 PASS；清理行尾空白；固定业务候选 ec90225，在独立 worktree 下一次性跑通全量门禁 code_check.py --full 13/13 PASS，数字退出码 0，耗时 207.32s；保留初始失败收据与完整日志；提交推送交 codex 终验；不合 main、不操作生产。）
 > **历史刷新**: 2026-10-18 17:03:07 UTC（codex：OPEN01 限定生产发布独立验收通过；统一文档候选 codex/T-DEP-20261018-OPEN01-acceptance 待用户批准合入；运行/磁盘版本、旧备份及三份已有副本已核对，详见部署报告第十节。）
