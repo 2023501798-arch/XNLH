@@ -1,0 +1,24 @@
+# GO-CONFIG 最终验收
+
+- codex；业务受测 cfb3ee98d4850e84cc97bd6de1ef986ce6498ac7，交付分支 agy/T-FIX-20261019-GO-CONFIG-EVIDENCE，交付HEAD bca404a8e5a778af7d835b2db8c3d98f0ed7039e；当前主干c68b93a。
+- 结论：本批修复验收通过，等待用户明确批准合入。未合main、未连接或操作生产，不是部署批准。
+
+## 已验证
+
+1. 读取真实full日志及JSON收据，受测SHA为cfb3ee9；真实proc_returncode为0，monotonic351.93秒，门禁内351.84秒，13/13 PASS，TESTS425 passed/5 skipped。日志实际SHA与记录一致：782ca980b758689f4e0a0137c9ef931cf54bf015daa0d44dcaef87da86d09810。
+2. cfb3ee9到交付HEAD仅quant/docs/TASK_BOARD.md两行增删，无额外业务修改。相对main最终8文件、1297+/169-；code_check.py与Python app.py差分为空。
+3. 独立执行test_go_config_evidence_regressions.py：21 passed in 9.07s，退出0。覆盖两端真实脚本、状态/类型反例、未知版本与转义、请求失败缓存失效、账户订阅、持仓保持及Python真实接口兼容。未重复全量门禁或全套pytest。
+4. 三对静态资产实际SHA吻合：HTML 5bdc9b9ac3da5691e20d165b455ac1332347a17b5c1f98b485562f06894b4a96；JS 95e7296f8d89d1ce39392480a1d9ec752258867231ba9cece0fc628a9df90e15；CSS b2260d8f33e110460e455083377e7254f77b05dd01a0896632c272f91219c860。Go业务相对cba8106无变动，Python仅同步两资产，未重新带入renderTrades无关修改。
+5. 首轮12/13失败日志9323dc6d12c1c64b98ffd321fc5ba7574529524fa644bb0aba8f1aa9df935af0与退出1收据仍保留。失败源于codex原R3遗漏共用资产契约，已按f45aadc修订为保留门禁、同步两资产；不归因为agy擅自更改或放宽门禁。
+
+## 证据位置与范围
+
+- 主仓scratch/code_check_full_go_config_shared_v2.log和code_check_receipt_go_config_shared_v2.json，前轮不覆盖。
+- OPS_PARITY使用缓存ops 5974d055cb4a77e8c454d09d0d960169792c0aebea3152581d42fba69cb21934及backtest-cli 1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f；是如实记录的测试后端，不升格独立干净重建或生产运行身份验证。
+- 全量5项skip沿用原日志范围，本轮未另外跑全套pytest查skip，也不称所有环境能力已验证。新21项双端回归0skip。
+- Flask兼容用例的失败阶段手动预清了DATA.config，因此该子场景单独不能证明由fetchConfig主动清缓存；同套两端cache_invalidation_real_fetch用完整有效缓存直接注入HTTP500，独立覆盖主动失效，不影响本批验收。未来维护该用例可删除多余预清，不为此增加本轮改动/全量。
+- Python接口参数来自仓内presets，不是本次验证了线上实际引擎参数；Go没有可信来源时仍显示unknown。VM受控DOM证明实际函数行为，不声称完成浏览器像素或真实生产账户验证。
+
+## 合入及后续边界
+
+本次报批对象仅agy业务分支bca404a。旧codex工单、预审、返工和本验收文档保留为审阅证据，不要求逐个合入。主干合入与生产部署分开批准；通过本批不改策略、风险阈值或发单逻辑，不需要重发Rust。待用户批准后更新主干及看板、清理已完结工作树；本轮不追加新代码任务。
