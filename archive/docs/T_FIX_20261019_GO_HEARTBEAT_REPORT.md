@@ -2,7 +2,7 @@
 
 ## 一、工单背景与集中返工定位
 
-针对 Go 语言运维巡检（`quant-go/pkg/ops/check.go`）心跳状态误报缺陷，首轮预审提出了集中返工项 R1–R3（codex commit `6758d03`，[GO_HEARTBEAT_PREREVIEW_CODEX_20261019.md](GO_HEARTBEAT_PREREVIEW_CODEX_20261019.md)），次轮复核指出了 B1/B2 生产接线与管道错误缺口（codex commit `6d3c46e`，[GO_HEARTBEAT_RECHECK_CODEX_20261019.md](GO_HEARTBEAT_RECHECK_CODEX_20261019.md)）。本轮在独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT` 一次性完成集中修复与边界固化：
+针对 Go 语言运维巡检（`quant-go/pkg/ops/check.go`）心跳状态误报缺陷，经历两轮预审（codex commit `6758d03`、`6d3c46e`）与预审通过指引（codex commit `b506867`，[GO_HEARTBEAT_PREPASS_CODEX_20261019.md](GO_HEARTBEAT_PREPASS_CODEX_20261019.md)）。在独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT` 完成集中修复、接线闭环与编码收尾：
 
 1. **R1 / P1：成功终态严格匹配与分块状态感知**
    - **旧问题**：原逻辑只要行内包含 `[OK]` 且下一行没有失败词就标正常，导致：1) 新一轮开始但未完成（`[OK]` 后接 `[heartbeat] ...`）误报 OK；2) `[OK]` 后接未识别错误误报 OK；3) 失败行内嵌入 `[OK]` 子串（`[FAIL 1] ... [OK] ...`）被误当成功。
@@ -29,7 +29,13 @@
 
 5. **B2 / P1：键存在性分型、枚举状态一致性与脚本同源错误捕获**
    - **B2a 键存在性与状态一致性**：`isNewProtocol` 依据 map 键存在性判断（`hasHbExists || hasHbStatus || hasHbTailB64 || hasHbMTime || hasHbReadErr`），杜绝全空键伪装成旧协议；通过 `switch status` 严格校验状态一致性，未知状态（`UNKNOWN_STATUS`）、矛盾状态（`EMPTY` 但含载荷、`NOT_FOUND` 但 `HB_EXISTS=1`、`OK` 但带错误信息）及全空键新协议统一拦截为 `CRIT`，严禁借旧单行洗白。
-   - **B2b 管道错误传播与同源测试**：抽取 `HeartbeatRemoteScriptSnippet(logPath)` 公共函数，生产探针与本地测试同源共用；bash 采集片段通过临时文件捕获 `base64` stderr 与退出码，失败置 `HB_STATUS="ENCODE_FAILED"`、记录错误并清空 `HB_TAIL_B64`；测试增加受控 base64 模拟部分合法输出后退出 13 的回归断言。
+   - **B2b 管道错误传播与同源测试**：抽取 `HeartbeatRemoteScriptSnippet(logPath)` 公共函数，生产探针与本地测试同源共用；测试增加受控 base64 失败清空载荷的断言。
+
+6. **收尾：全内存只读采集与文本规范化错误闭环**
+   - **移除临时文件写操作**：彻底移除 `mktemp`、重定向落盘文件与 `rm`，避免在远端服务器产生任何写操作或遗留文件，保持运维巡检严格只读；
+   - **规范化错误闭环捕获**：在内存中执行 `NORM_OUT=$(printf "%s" "$B64_OUT" | tr -d '\r\n')`，严格校验 `NORM_RC=$?`；若 `tr` 发生异常（非零退出码，无论输出空内容还是残留部分合法 Base64），一律判定为 `HB_STATUS="ENCODE_FAILED"`、记录错误并清空载荷 `HB_TAIL_B64=""`；
+   - **避免错误处理二次依赖**：在设置 `HB_READ_ERR` 时直接使用纯变量拼接，避免再次调用管道命令；
+   - **新增测试覆盖**：覆盖编码器空输出/部分输出、规范化空输出/部分输出，以及纯只读 0 临时文件断言。
 
 ---
 
@@ -37,7 +43,7 @@
 
 改动严格限定于 `quant-go/pkg/ops/check.go` 与 `quant-go/pkg/ops/check_test.go`：
 
-### 1. 远端采集脚本增强与管道错误检测（同源共用函数）
+### 1. 远端采集脚本增强与管道错误检测（纯只读、全内存、同源共用函数）
 ```go
 // HeartbeatRemoteScriptSnippet 生成远端心跳采集核心 bash 片段 (生产与离线测试同源共用)
 func HeartbeatRemoteScriptSnippet(logPath string) string {
@@ -65,18 +71,24 @@ else
     elif [ -z "$TAIL_OUT" ]; then
         HB_STATUS="EMPTY"
     else
-        B64_ERR=$(mktemp 2>/dev/null || echo "/tmp/hb_b64_$$.err")
-        B64_OUT=$(printf "%%s" "$TAIL_OUT" | base64 2>"$B64_ERR")
+        B64_OUT=$(printf "%%s" "$TAIL_OUT" | base64 2>&1)
         B64_RC=$?
         if [ $B64_RC -ne 0 ]; then
             HB_STATUS="ENCODE_FAILED"
-            HB_READ_ERR="base64 failed ($B64_RC): $(cat "$B64_ERR" 2>/dev/null | tr '\n' ' ' | tr -d '\r')"
+            HB_READ_ERR="base64 failed ($B64_RC)"
             HB_TAIL_B64=""
         else
-            HB_STATUS="OK"
-            HB_TAIL_B64=$(printf "%%s" "$B64_OUT" | tr -d '\r\n')
+            NORM_OUT=$(printf "%%s" "$B64_OUT" | tr -d '\r\n')
+            NORM_RC=$?
+            if [ $NORM_RC -ne 0 ]; then
+                HB_STATUS="ENCODE_FAILED"
+                HB_READ_ERR="normalise failed ($NORM_RC)"
+                HB_TAIL_B64=""
+            else
+                HB_STATUS="OK"
+                HB_TAIL_B64="$NORM_OUT"
+            fi
         fi
-        rm -f "$B64_ERR" 2>/dev/null || true
     fi
 fi
 HEARTBEAT=$(tail -n 1 "$HB_PATH" 2>/dev/null || echo "")
@@ -194,11 +206,15 @@ func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {
 
 ### 3. 本地受控 Fixture 实际 Bash 片段测试 (`TestRemoteHeartbeatBashSnippet_LocalFixture`)
 在私有隔离临时目录下使用 `os/exec` 直接运行生产同源函数 `HeartbeatRemoteScriptSnippet`：
-- 文件不存在：返回 `HB_EXISTS:0`、`HB_STATUS:NOT_FOUND`。
-- 空文件 (0 字节)：返回 `HB_EXISTS:1`、`HB_STATUS:EMPTY`。
-- 正常多行文件：返回 `HB_EXISTS:1`、`HB_STATUS:OK`，Base64 解码与原内容一致。
-- 无读权限文件 (000 权限)：非 root 环境下返回 `HB_EXISTS:1`、`HB_STATUS:PERMISSION_DENIED` 与明确错误。
-- 编码器异常且输出部分合法 Base64：注入伪造 base64 输出合法内容后退出 13，返回 `HB_STATUS:ENCODE_FAILED`、`HB_TAIL_B64` 严格清空、`HB_READ_ERR` 携带退出码。
+- `Snippet_FileNotFound`: 文件不存在，返回 `HB_EXISTS:0`、`HB_STATUS:NOT_FOUND`。
+- `Snippet_EmptyFile`: 空文件 (0 字节)，返回 `HB_EXISTS:1`、`HB_STATUS:EMPTY`。
+- `Snippet_ValidFile`: 正常多行文件，返回 `HB_EXISTS:1`、`HB_STATUS:OK`，Base64 解码与原内容一致。
+- `Snippet_PermissionDenied`: 无读权限文件 (000 权限)，非 root 环境下返回 `HB_EXISTS:1`、`HB_STATUS:PERMISSION_DENIED` 与明确错误。
+- `Snippet_EncoderFailureWithEmptyOutput`: 编码器空输出并退出 13，返回 `HB_STATUS:ENCODE_FAILED`、`HB_TAIL_B64:""`、`HB_READ_ERR` 携带退出码。
+- `Snippet_EncoderFailureWithPartialOutput`: 编码器输出部分合法 Base64 并退出 13，返回 `HB_STATUS:ENCODE_FAILED`、`HB_TAIL_B64:""`、`HB_READ_ERR` 携带退出码。
+- `Snippet_NormaliseFailureWithPartialOutput`: `tr` 异常输出部分合法 Base64 并退出 17，返回 `HB_STATUS:ENCODE_FAILED`、`HB_TAIL_B64:""`、`HB_READ_ERR` 携带退出码。
+- `Snippet_NormaliseFailureWithEmptyOutput`: `tr` 异常空输出并退出 17，返回 `HB_STATUS:ENCODE_FAILED`、`HB_TAIL_B64:""`、`HB_READ_ERR` 携带退出码。
+- `Snippet_NoTemporaryFilesCreated`: 设置 `TMPDIR` 环境变量，断言执行后目录内文件数严格为 0，确保纯只读无副作用。
 
 ### 4. 生产包装入口接线回归 (`TestRunRemoteCheck_ProductionWrapperWiring`)
 验证生产真实入口传零值时钟时，在 SSH 成功返回后即时采样当前时钟，健康心跳正常报告 `HEALTHY` 且数字退出码为 0，无任何“来自未来”错误。
@@ -219,17 +235,17 @@ go test -count=1 -run 'TestCheckHeartbeat|TestRunRemoteCheck|TestCodexHeartbeat|
 # PASS: TestCheckHeartbeat_LegacyBugReproduction (0.00s)
 # PASS: TestRunRemoteCheck_EndToEndScenarios (13/13 子场景全通, 0.00s)
 # PASS: TestCodexHeartbeatReviewEdges (R1/R2/R3/B1/B2 全部子场景全通, 0.00s)
-# PASS: TestRemoteHeartbeatBashSnippet_LocalFixture (5/5 本地 fixture 全通, 0.05s)
+# PASS: TestRemoteHeartbeatBashSnippet_LocalFixture (9/9 本地 fixture 全通, 0.09s)
 # PASS: TestRunRemoteCheck_ProductionWrapperWiring (0.00s)
-# ok   xnlh/ops/pkg/ops   0.064s
+# ok   xnlh/ops/pkg/ops   0.095s
 
 # 2. 全 ops 包单测
 go test -count=1 ./pkg/ops
-# ok   xnlh/ops/pkg/ops   17.798s
+# ok   xnlh/ops/pkg/ops   25.378s
 
 # 3. 并发竞争检测 (Race Detector)
 go test -race ./pkg/ops
-# ok   xnlh/ops/pkg/ops   18.627s (0 data race)
+# ok   xnlh/ops/pkg/ops   21.482s (0 data race)
 
 # 4. 全包回归测试
 go test ./...
@@ -249,10 +265,10 @@ git diff --check origin/main
 ## 五、变更范围与未执行边界声明
 
 1. **修改文件范围**：
-   - `quant-go/pkg/ops/check.go`（同源脚本片段、生产入口响应后时钟接线、协议键存在性与状态一致性校验）
-   - `quant-go/pkg/ops/check_test.go`（反向复现、B1/B2 预审反例、同源脚本本地受控 fixture 与生产包装器用例）
+   - `quant-go/pkg/ops/check.go`（纯内存同源脚本片段、生产入口响应后时钟接线、协议键存在性与状态一致性校验）
+   - `quant-go/pkg/ops/check_test.go`（反向复现、预审反例、同源脚本 9 项本地受控 fixture 与生产包装器用例）
    - `quant/docs/TASK_BOARD.md`（状态校准与任务登记）
    - `archive/docs/T_FIX_20261019_GO_HEARTBEAT_REPORT.md`（本报告）
 2. **零副作用**：未改动 Rust 代码，未改动交易引擎、风控规则与策略代码；未改动 crontab。
 3. **安全护栏**：未操作生产服务器，未连接生产 SSH，未读取或写入生产数据库与私钥凭据。
-4. **提交与推送**：提交于独立分支 `agy/T-FIX-20261019-GO-HEARTBEAT`，推送后交付 codex 复核；未跑耗时的全量门禁，不合入 `main`，不进行生产部署。
+4. **提交与全量门禁**：固定业务提交 SHA 后，在独立 worktree 下一次性执行全量门禁 `python quant/scripts/code_check.py --full` 并保存收据；交付 codex 终验；不合入 `main`，不进行生产部署。

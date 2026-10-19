@@ -886,15 +886,47 @@ echo "HEARTBEAT:$HEARTBEAT"
 		}
 	})
 
-	// 5. 编码器异常且输出部分合法 Base64: 必须捕获非零退出码并清除载荷
-	t.Run("Snippet_EncoderFailureWithPartialOutput", func(t *testing.T) {
-		logPath := filepath.Join(tempDir, "encoder_fail.log")
+	// 5. 编码器异常且输出空内容: 必须捕获非零退出码并清除载荷
+	t.Run("Snippet_EncoderFailureWithEmptyOutput", func(t *testing.T) {
+		logPath := filepath.Join(tempDir, "encoder_fail_empty.log")
 		content := "[OK] 2026-10-19 12:00:00\n[FAIL 1] latest run failed\n"
 		if err := os.WriteFile(logPath, []byte(content), 0644); err != nil {
 			t.Fatal(err)
 		}
 
-		binDir := filepath.Join(tempDir, "bin")
+		binDir := filepath.Join(tempDir, "bin_empty")
+		if err := os.MkdirAll(binDir, 0755); err != nil {
+			t.Fatal(err)
+		}
+		fakeB64 := filepath.Join(binDir, "base64")
+		script := `#!/bin/sh
+exit 13
+`
+		if err := os.WriteFile(fakeB64, []byte(script), 0755); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runSnippet(logPath, fmt.Sprintf(`export PATH="%s:$PATH"`, binDir))
+		if res["HB_STATUS"] != "ENCODE_FAILED" {
+			t.Fatalf("编码器空输出失败时预期 HB_STATUS=ENCODE_FAILED，实际: %s", res["HB_STATUS"])
+		}
+		if res["HB_TAIL_B64"] != "" {
+			t.Fatalf("编码器失败时载荷必须为空，实际: %s", res["HB_TAIL_B64"])
+		}
+		if !strings.Contains(res["HB_READ_ERR"], "base64 failed (13)") {
+			t.Fatalf("HB_READ_ERR 未包含编码器退出码: %s", res["HB_READ_ERR"])
+		}
+	})
+
+	// 6. 编码器异常且输出部分合法 Base64: 必须捕获非零退出码并清除载荷
+	t.Run("Snippet_EncoderFailureWithPartialOutput", func(t *testing.T) {
+		logPath := filepath.Join(tempDir, "encoder_fail_partial.log")
+		content := "[OK] 2026-10-19 12:00:00\n[FAIL 1] latest run failed\n"
+		if err := os.WriteFile(logPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		binDir := filepath.Join(tempDir, "bin_partial")
 		if err := os.MkdirAll(binDir, 0755); err != nil {
 			t.Fatal(err)
 		}
@@ -916,6 +948,70 @@ exit 13
 		}
 		if !strings.Contains(res["HB_READ_ERR"], "base64 failed (13)") {
 			t.Fatalf("HB_READ_ERR 未包含编码器退出码: %s", res["HB_READ_ERR"])
+		}
+	})
+
+	// 7. 规范化步骤 (tr) 异常且输出部分内容: 必须捕获非零退出码并清除载荷
+	t.Run("Snippet_NormaliseFailureWithPartialOutput", func(t *testing.T) {
+		logPath := filepath.Join(tempDir, "norm_fail_partial.log")
+		content := "[OK] 2026-10-19 12:00:00\n[FAIL 1] latest run failed\n"
+		if err := os.WriteFile(logPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		stub := `tr() { printf "%s" "W09LXSAyMDI2LTEwLTE5IDEyOjAwOjAw"; return 17; }`
+		res := runSnippet(logPath, stub)
+		if res["HB_STATUS"] != "ENCODE_FAILED" {
+			t.Fatalf("规范化步骤失败时预期 HB_STATUS=ENCODE_FAILED，实际: %s", res["HB_STATUS"])
+		}
+		if res["HB_TAIL_B64"] != "" {
+			t.Fatalf("规范化步骤失败时部分载荷必须清空，实际残留: %s", res["HB_TAIL_B64"])
+		}
+		if !strings.Contains(res["HB_READ_ERR"], "normalise failed (17)") {
+			t.Fatalf("HB_READ_ERR 未包含规范化退出码: %s", res["HB_READ_ERR"])
+		}
+	})
+
+	// 8. 规范化步骤 (tr) 异常且输出空内容: 必须捕获非零退出码并清除载荷
+	t.Run("Snippet_NormaliseFailureWithEmptyOutput", func(t *testing.T) {
+		logPath := filepath.Join(tempDir, "norm_fail_empty.log")
+		content := "[OK] 2026-10-19 12:00:00\n[FAIL 1] latest run failed\n"
+		if err := os.WriteFile(logPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		stub := `tr() { return 17; }`
+		res := runSnippet(logPath, stub)
+		if res["HB_STATUS"] != "ENCODE_FAILED" {
+			t.Fatalf("规范化步骤失败时预期 HB_STATUS=ENCODE_FAILED，实际: %s", res["HB_STATUS"])
+		}
+		if res["HB_TAIL_B64"] != "" {
+			t.Fatalf("规范化步骤失败时载荷必须为空，实际残留: %s", res["HB_TAIL_B64"])
+		}
+		if !strings.Contains(res["HB_READ_ERR"], "normalise failed (17)") {
+			t.Fatalf("HB_READ_ERR 未包含规范化退出码: %s", res["HB_READ_ERR"])
+		}
+	})
+
+	// 9. 纯只读断言：采集过程中绝不创建任何临时文件
+	t.Run("Snippet_NoTemporaryFilesCreated", func(t *testing.T) {
+		tmpDir := t.TempDir()
+		validPath := filepath.Join(tempDir, "valid_readonly.log")
+		content := "[heartbeat] 监控池: [CRWV]\n[OK] 2026-10-19 12:00:00\n"
+		if err := os.WriteFile(validPath, []byte(content), 0644); err != nil {
+			t.Fatal(err)
+		}
+
+		res := runSnippet(validPath, fmt.Sprintf(`export TMPDIR="%s"`, tmpDir))
+		if res["HB_STATUS"] != "OK" {
+			t.Fatalf("正常文件预期 HB_STATUS=OK，实际: %v", res)
+		}
+		entries, err := os.ReadDir(tmpDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(entries) != 0 {
+			t.Fatalf("巡检采集必须严格为只读，禁止创建临时文件，实际遗留文件数: %d (%v)", len(entries), entries)
 		}
 	})
 }

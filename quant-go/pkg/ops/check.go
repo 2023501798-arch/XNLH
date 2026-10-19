@@ -261,18 +261,24 @@ else
     elif [ -z "$TAIL_OUT" ]; then
         HB_STATUS="EMPTY"
     else
-        B64_ERR=$(mktemp 2>/dev/null || echo "/tmp/hb_b64_$$.err")
-        B64_OUT=$(printf "%%s" "$TAIL_OUT" | base64 2>"$B64_ERR")
+        B64_OUT=$(printf "%%s" "$TAIL_OUT" | base64 2>&1)
         B64_RC=$?
         if [ $B64_RC -ne 0 ]; then
             HB_STATUS="ENCODE_FAILED"
-            HB_READ_ERR="base64 failed ($B64_RC): $(cat "$B64_ERR" 2>/dev/null | tr '\n' ' ' | tr -d '\r')"
+            HB_READ_ERR="base64 failed ($B64_RC)"
             HB_TAIL_B64=""
         else
-            HB_STATUS="OK"
-            HB_TAIL_B64=$(printf "%%s" "$B64_OUT" | tr -d '\r\n')
+            NORM_OUT=$(printf "%%s" "$B64_OUT" | tr -d '\r\n')
+            NORM_RC=$?
+            if [ $NORM_RC -ne 0 ]; then
+                HB_STATUS="ENCODE_FAILED"
+                HB_READ_ERR="normalise failed ($NORM_RC)"
+                HB_TAIL_B64=""
+            else
+                HB_STATUS="OK"
+                HB_TAIL_B64="$NORM_OUT"
+            fi
         fi
-        rm -f "$B64_ERR" 2>/dev/null || true
     fi
 fi
 HEARTBEAT=$(tail -n 1 "$HB_PATH" 2>/dev/null || echo "")
