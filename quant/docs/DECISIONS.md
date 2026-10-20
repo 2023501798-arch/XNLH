@@ -12,6 +12,7 @@
 - **影响**：不搬库拔链、不拆模块改import名称、不改_DB_PATH及桥接选池实体、不改Go配置.env加载、Rust交易/风控/模型。合main与生产操作另批。
 - **验证**：旧实现反例、45项Python定向、Go ops race/vet及独立审阅已完成；dotenv时序反例已修。同一业务SHA9240897最终全量13/13、直接数字退出0、436passed/6skipped；首次网络隔离环境11/13及修正环境证据均保留，详见修复报告。
 - **部署**：未批准、未执行本批上线，不继承告警工具发布权限。
+- **后续合入事实**：用户随后明确“合入”，codex已快进推送c2c7fd37d13099a9d4e80ffcf7e066f4c4b368d4并核对main/origin一致；本批仍未部署。后续Go配置与同步计划尚未确认，不视为继承首批修复授权。
 - **证据**：[批准计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)、[实施与收据](../../archive/docs/T_OPS_32_NON_BACKTEST_FIX_CODEX_20261020.md)。
 
 ## 2026-10-20（ALERT-DELIVERY 运维工具单文件发布）
