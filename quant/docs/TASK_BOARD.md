@@ -1,15 +1,20 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
-> **首批修复进度**: codex；用户已明确“按这个范围修”；5业务文件修改完成，旧实现反向用例7失败/3通过、Go三场景旧库误读已复现；最终45项Python定向、Go ops race/vet通过；真实dotenv入口漏洞已修并获独立复查，全量待运行。未合main、未部署。
+> **当前首批修复**: codex；业务9240897已修五文件路径边界、45项定向/Go race/vet/独立审查通过，最终全量13/13、数字退出0、436passed/6skip；初次11/13因额外网络namespace，源码不变修正验证环境后通过，日志保留。合并上一告警部署文档32eec64，原文档分支不再单独合。候选待用户批准，未部署本批Python/Go。
 
-> **T-OPS-32本轮**: codex；2026-10-20：完成当前源码/消费闭包复核，私有Python四场景与真实Go RunDBDiag证实显式目录缺库可读旧B。形成首批5文件路径边界计划，待具体确认；不改业务、不操作生产。上一告警已部署，文档32eec64仍待合，不重复发布。
+> **历史首批进度**: codex；用户已明确“按这个范围修”；5业务文件修改完成，旧实现反向用例7失败/3通过、Go三场景旧库误读已复现；最终45项Python定向、Go ops race/vet通过；真实dotenv入口漏洞已修并获独立复查，全量待运行。未合main、未部署。
+
+> **T-OPS-32计划阶段（历史）**: codex完成私有反例与五文件计划，用户随后明确“按这个范围修”，首批候选验证通过，详见当前进度；上一告警已部署，文档已纳入本候选。
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
-> **发布准备完成**: codex；2026-10-20 09:15 UTC：ops新产物38756e4a与gzip两层核验，现场旧ops d6141b1f及三服务身份/09:15自然巡检正常；仅更新ops、无需重启服务的计划与回滚命令已归档。尚缺本批合入批准、账本backup许可与随后部署批准；未读生产库、未写生产。
+> **历史告警准备**: codex；2026-10-20 09:15 UTC：ops新产物38756e4a与gzip两层核验，现场旧ops d6141b1f及三服务身份/09:15自然巡检正常；仅更新ops、无需重启服务的计划与回滚命令已归档。尚缺本批合入批准、账本backup许可与随后部署批准；未读生产库、未写生产。
 
-> **当前批次**: 2026-10-20 09:04:04 UTC codex：ALERT-DELIVERY离线修复与验证结束；两个确证问题已修，ops92项/20次真实进程重载及全量13/13通过；保留6skip/20deselected和真实送达/崩溃窗口边界，不连接生产或发送真实消息，候选待后续批准合入。
+> **历史告警离线**: 2026-10-20 09:04:04 UTC codex：ALERT-DELIVERY离线修复与验证结束；两个确证问题已修，ops92项/20次真实进程重载及全量13/13通过；保留6skip/20deselected和真实送达/崩溃窗口边界，不连接生产或发送真实消息，候选待后续批准合入。
 
-- [x] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`release_prepared_pending_merge_and_fresh_baseline_permission`。基线0193871，业务69b66a1：网络错误诊断去除带token的URL；heartbeat告警/日报动态文本HTML转义；私有共用HTTP实现覆盖200/错误回执/坏JSON/429/500/连接错误/10s超时，真实状态机核验失败不推进冷却、磁盘重载继续重试与成功后冷却。Rust ops整包92通过、相关用例两轮各5通过、20个真实CLI进程计数1→20；clippy/fmt通过；私有数据/固定ops与旧回测后端下全量13/13、直接数字退出0、424passed/6skipped，20deselected保留；无新豁免、不改阈值或恢复通知策略、不连接生产/真实外发。初期夹具不一致与证据边界如实留档。详见[核查、最小修复与原始收据](../../archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md)。
+- [x] **T-FIX-20261020-NONBACKTEST-BOUNDARY**（codex）：`full_gate_passed_pending_merge`。五业务文件按已批准计划修复；最终源码9240897、45项Python定向、Go ops race/vet、独立审查和最终全量13/13（436pass/6skip）通过。生产未改，T-OPS-32后批仍保留。详见[实施与原始收据](../../archive/docs/T_OPS_32_NON_BACKTEST_FIX_CODEX_20261020.md)。
+- [x] **T-DEP-20261020-ALERT-DELIVERY**（codex）：`deployed_verified_document_included_pending_merge`。09:28单文件ops38756e4a已上线，前后副本业务一致、三服务未重启、09:30自然cron成功；该部署收据纳入本候选，非本批代码上线。见[部署记录](../../archive/docs/T_DEP_20261020_ALERT_BASELINE_CODEX.md)。
+
+- [x] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`merged_main_2a0ac36_deployed_ops_38756e4a`。基线0193871，业务69b66a1：网络错误诊断去除带token的URL；heartbeat告警/日报动态文本HTML转义；私有共用HTTP实现覆盖200/错误回执/坏JSON/429/500/连接错误/10s超时，真实状态机核验失败不推进冷却、磁盘重载继续重试与成功后冷却。Rust ops整包92通过、相关用例两轮各5通过、20个真实CLI进程计数1→20；clippy/fmt通过；私有数据/固定ops与旧回测后端下全量13/13、直接数字退出0、424passed/6skipped，20deselected保留；无新豁免、不改阈值或恢复通知策略、不连接生产/真实外发。初期夹具不一致与证据边界如实留档。详见[核查、最小修复与原始收据](../../archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md)。
 > **最后刷新**: 2026-10-20 09:04:04 UTC（codex：新增ALERT-DELIVERY两项修复与完整离线验证，待后续批准合入；上一MONITOR发布文档已合0193871。当前未部署新修复。）
 > **历史刷新**: 2026-10-19 13:55:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中复核 B1/B2 意见并固化反例；B1 生产入口 runRemoteCheck 改传零值时钟，在 SSH 返回后即时采样当前 UTC 时钟，消除因网络延时导致的新心跳误判未来假告警，增加生产包装器回归用例；B2a 按 map 键存在性判断识别新协议，严格 switch 校验状态一致性，拦截 UNKNOWN_STATUS、EMPTY 带载荷、全空键新协议回退，绝不降级至旧 HEARTBEAT 洗白；B2b 生产采集脚本抽取 HeartbeatRemoteScriptSnippet 公共函数与测试同源共用，临时文件安全捕获 base64 stderr 与退出码，失败置 ENCODE_FAILED、记录错误并清空 HB_TAIL_B64，测试补齐受控 base64 失败清空载荷断言；覆盖真实缺陷复现、13 项真实入口场景、R1–R3/B1/B2 预审反例套件、5 项 Bash 同源 fixture 测试及生产 wrapper 回归全 PASS，通过 race 竞争检测（0 race）与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 13:30:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中预审返工 R1–R3 并固化反例；R1 严格独立终态解析 parseOkLine，感知分块状态，未完成新轮与未知后续文本不报 HEALTHY，支持新成功覆盖旧失败自然恢复；R2 远端采集脚本增强 HB_STATUS/HB_READ_ERR 管道错误检测，新协议解码/载荷损坏判定 CRIT 绝不回退至旧 HEARTBEAT 洗白，真正旧协议双向兼容，补本地受控 fixture 真实 bash 片段回归；R3 移除 60s 未来容差及非法后缀截断，时钟在 SSH 响应后即时采样；覆盖 4 组旧实现真实可执行对照、13 项真实入口场景、R1–R3 预审反例套件及 4 项 Bash fixture 测试全 PASS，通过 race 竞争检测与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
@@ -579,7 +584,7 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `non_backtest_batch1_targeted_passed_full_gate_pending`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `non_backtest_batch1_full_gate_passed_pending_merge`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
   - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。
   - [具体计划与调用边界](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)：先共用契约用例/现有适配入口，再复核生产、手动CLI、测试及研究的潜在闭包，按角色显式选择物理库；全调用方覆盖后才评估本地拔链，生产两实体不合并。
