@@ -1,6 +1,9 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
+> **当前批次**: 2026-10-20 codex：T-FIX-20261020-ALERT-DELIVERY，基线0193871；用户要求直接推进告警发送/失败重试/冷却与重启状态的离线核查。仅本地私有数据库及回环HTTP模拟，不读.env/真实凭据、不发送真实消息、不连接生产；先反例再修复。恢复通知仍按能力缺口登记，不擅改阈值或建立新平台。
+
+- [ ] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`offline_audit_in_progress`。独立分支`codex/T-FIX-20261020-alert-delivery`；检查真实Telegram发送实现与heartbeat持久化状态机，保留3次/900s等现役策略。冷却仅成功后推进，失败重试、恢复清零和重启重新加载需真实入口验证；仅修本批证实问题，main合入/部署另批。
 > **最后刷新**: 2026-10-20 08:12:47 UTC（codex：MONITOR三文件生产发布已获当批授权并完成；新ops/共享JS/HTML身份核验、前后backup业务字段一致、自然08:10心跳OK、未认证HTTP401、临时目录清理通过；仅dashboard新PID2613783，real/collector未重启。文档待批准合入，未回滚。）
 > **历史刷新**: 2026-10-19 13:55:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中复核 B1/B2 意见并固化反例；B1 生产入口 runRemoteCheck 改传零值时钟，在 SSH 返回后即时采样当前 UTC 时钟，消除因网络延时导致的新心跳误判未来假告警，增加生产包装器回归用例；B2a 按 map 键存在性判断识别新协议，严格 switch 校验状态一致性，拦截 UNKNOWN_STATUS、EMPTY 带载荷、全空键新协议回退，绝不降级至旧 HEARTBEAT 洗白；B2b 生产采集脚本抽取 HeartbeatRemoteScriptSnippet 公共函数与测试同源共用，临时文件安全捕获 base64 stderr 与退出码，失败置 ENCODE_FAILED、记录错误并清空 HB_TAIL_B64，测试补齐受控 base64 失败清空载荷断言；覆盖真实缺陷复现、13 项真实入口场景、R1–R3/B1/B2 预审反例套件、5 项 Bash 同源 fixture 测试及生产 wrapper 回归全 PASS，通过 race 竞争检测（0 race）与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 13:30:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中预审返工 R1–R3 并固化反例；R1 严格独立终态解析 parseOkLine，感知分块状态，未完成新轮与未知后续文本不报 HEALTHY，支持新成功覆盖旧失败自然恢复；R2 远端采集脚本增强 HB_STATUS/HB_READ_ERR 管道错误检测，新协议解码/载荷损坏判定 CRIT 绝不回退至旧 HEARTBEAT 洗白，真正旧协议双向兼容，补本地受控 fixture 真实 bash 片段回归；R3 移除 60s 未来容差及非法后缀截断，时钟在 SSH 响应后即时采样；覆盖 4 组旧实现真实可执行对照、13 项真实入口场景、R1–R3 预审反例套件及 4 项 Bash fixture 测试全 PASS，通过 race 竞争检测与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）

@@ -248,13 +248,29 @@ pub async fn send_telegram(client: &reqwest::Client, text: &str) -> bool {
         return false;
     }
     let url = format!("https://api.telegram.org/bot{}/sendMessage", token);
+    match send_telegram_request(client, &url, &chat, text).await {
+        Ok(()) => true,
+        Err(message) => {
+            println!("[WARN] {}", message);
+            false
+        }
+    }
+}
+
+// Shared HTTP implementation; production URL stays fixed above, tests use loopback only.
+async fn send_telegram_request(
+    client: &reqwest::Client,
+    url: &str,
+    chat: &str,
+    text: &str,
+) -> std::result::Result<(), String> {
     let body = serde_json::json!({
         "chat_id": chat,
         "text": text,
         "parse_mode": "HTML"
     });
     match client
-        .post(&url)
+        .post(url)
         .json(&body)
         .timeout(Duration::from_secs(10))
         .send()
@@ -265,18 +281,23 @@ pub async fn send_telegram(client: &reqwest::Client, text: &str) -> bool {
             if status.is_success() {
                 if let Ok(val) = resp.json::<serde_json::Value>().await {
                     if val.get("ok").and_then(|v| v.as_bool()).unwrap_or(false) {
-                        return true;
+                        return Ok(());
                     }
                 }
             }
-            println!("[WARN] telegram rejected: HTTP {}", status);
-            false
+            Err(format!("telegram rejected: HTTP {}", status))
         }
         Err(e) => {
-            println!("[WARN] telegram send failed: {}", e);
-            false
+            // Telegram embeds the bot token in the URL; never print that URL on failure.
+            Err(format!("telegram send failed: {}", e.without_url()))
         }
     }
+}
+
+fn telegram_html(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// 活跃交易池动态解析 (三级回退):
@@ -597,7 +618,7 @@ where
                 "✅ <b>xnlh 每日报平安</b> {} UTC\n引擎存活 · 数据新鲜 · 监控池({}): {}",
                 today,
                 pool_src,
-                symbols.join(", ")
+                telegram_html(&symbols.join(", "))
             );
             if sender(&ping_msg).await {
                 state.last_daily_ping = Some(today);
@@ -621,7 +642,7 @@ where
             "🚨 <b>xnlh-real 异常</b>\n{}\n连续失败 {} 次 / 疑似宕机 {} 分钟",
             problems
                 .iter()
-                .map(|p| format!("· {}", p))
+                .map(|p| format!("· {}", telegram_html(p)))
                 .collect::<Vec<_>>()
                 .join("\n"),
             state.fail_count,
@@ -642,6 +663,358 @@ mod tests {
     use super::*;
     use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+
+    struct DeliveryFixture {
+        dir: PathBuf,
+        alpha: PathBuf,
+        trading: PathBuf,
+        state: PathBuf,
+    }
+
+    impl DeliveryFixture {
+        fn new(symbol: &str) -> Self {
+            static NEXT_FIXTURE: AtomicUsize = AtomicUsize::new(0);
+            let root = Path::new(env!("CARGO_MANIFEST_DIR"))
+                .ancestors()
+                .nth(3)
+                .unwrap()
+                .join("scratch");
+            let dir = root.join(format!(
+                "delivery-{}-{}-{}",
+                std::process::id(),
+                Utc::now().timestamp_nanos_opt().unwrap(),
+                NEXT_FIXTURE.fetch_add(1, Ordering::SeqCst)
+            ));
+            std::fs::create_dir_all(&root).unwrap();
+            std::fs::create_dir(&dir).unwrap();
+            let alpha = mk_alpha_db(&dir);
+            let trading = mk_trading_db(&dir);
+            Connection::open(&trading)
+                .unwrap()
+                .execute(
+                    "INSERT INTO pool_symbols VALUES (?1, '{}', '2026-10-20')",
+                    [symbol],
+                )
+                .unwrap();
+            let state = dir.join("state.json");
+            Self {
+                dir,
+                alpha,
+                trading,
+                state,
+            }
+        }
+
+        fn healthy(&self, symbol: &str, now: DateTime<Utc>) {
+            let ts = now.format("%Y-%m-%d %H:%M:%S").to_string();
+            Connection::open(&self.alpha)
+                .unwrap()
+                .execute(
+                    "INSERT INTO ohlcv_1h VALUES (?1, ?2, 1, 1, 1, 1, 1)",
+                    rusqlite::params![ts, symbol],
+                )
+                .unwrap();
+            let conn = Connection::open(&self.trading).unwrap();
+            conn.execute(
+                "INSERT INTO equity (ts,total_equity) VALUES (?1,500)",
+                [&ts],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT OR REPLACE INTO shadow_state VALUES ('breadth_gate_state',?1)",
+                [serde_json::json!({"asof":ts,"state":"OFF"}).to_string()],
+            )
+            .unwrap();
+        }
+    }
+
+    impl Drop for DeliveryFixture {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_dir_all(&self.dir);
+        }
+    }
+
+    // Exercise the production HTTP implementation without env mutation or public network access.
+    async fn delivery_http_fixture(
+        status: &str,
+        body: &str,
+        stall: bool,
+    ) -> (String, tokio::task::JoinHandle<serde_json::Value>) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!(
+            "http://{}/botLOCAL_ONLY_SENTINEL/sendMessage",
+            listener.local_addr().unwrap()
+        );
+        let response=format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",body.len());
+        let server = tokio::spawn(async move {
+            let (mut socket, _) = listener.accept().await.unwrap();
+            let mut buf = Vec::new();
+            let (offset, length) = loop {
+                let mut chunk = [0u8; 2048];
+                let count = socket.read(&mut chunk).await.unwrap();
+                assert!(
+                    count > 0 && buf.len() < 65536,
+                    "incomplete HTTP fixture request"
+                );
+                buf.extend_from_slice(&chunk[..count]);
+                if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                    let header = String::from_utf8_lossy(&buf[..i]);
+                    assert!(header.starts_with("POST /botLOCAL_ONLY_SENTINEL/sendMessage HTTP/1.1"));
+                    let length = header
+                        .lines()
+                        .find_map(|line| {
+                            let (key, value) = line.split_once(':')?;
+                            key.eq_ignore_ascii_case("content-length")
+                                .then(|| value.trim().parse::<usize>().unwrap())
+                        })
+                        .unwrap();
+                    if buf.len() >= i + 4 + length {
+                        break (i + 4, length);
+                    }
+                }
+            };
+            let payload = serde_json::from_slice(&buf[offset..offset + length]).unwrap();
+            if stall {
+                tokio::time::sleep(Duration::from_secs(60)).await;
+            }
+            socket.write_all(response.as_bytes()).await.unwrap();
+            payload
+        });
+        (url, server)
+    }
+
+    #[tokio::test]
+    async fn test_delivery_http_response_contract() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        for (status, body, sent) in [
+            ("200 OK", r#"{"ok":true,"result":{"message_id":1}}"#, true),
+            (
+                "200 OK",
+                r#"{"ok":false,"description":"LOCAL_ONLY_SENTINEL"}"#,
+                false,
+            ),
+            ("200 OK", r#"{"ok":"true"}"#, false),
+            ("200 OK", r#"{}"#, false),
+            ("200 OK", "{broken", false),
+            ("200 OK", "", false),
+            (
+                "429 Too Many Requests",
+                r#"{"ok":false,"parameters":{"retry_after":30}}"#,
+                false,
+            ),
+            ("500 Internal Server Error", r#"{"ok":true}"#, false),
+        ] {
+            let (url, server) = delivery_http_fixture(status, body, false).await;
+            let result =
+                send_telegram_request(&client, &url, "offline-chat", "<b>offline</b>").await;
+            assert_eq!(result.is_ok(), sent, "{status} {body}");
+            if let Err(error) = result {
+                assert!(!error.contains("LOCAL_ONLY_SENTINEL"));
+            }
+            let payload = server.await.unwrap();
+            assert_eq!(payload["chat_id"], "offline-chat");
+            assert_eq!(payload["parse_mode"], "HTML");
+            assert_eq!(payload["text"], "<b>offline</b>");
+        }
+    }
+
+    #[tokio::test]
+    async fn test_delivery_http_timeout_is_failure() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let (url, server) = delivery_http_fixture("200 OK", r#"{"ok":true}"#, true).await;
+        let result = send_telegram_request(&client, &url, "offline-chat", "timeout").await;
+        server.abort();
+        let error = result.unwrap_err();
+        assert!(error.contains("telegram send failed"));
+        assert!(!error.contains("LOCAL_ONLY_SENTINEL"));
+    }
+
+    #[tokio::test]
+    async fn test_delivery_failed_http_retries_after_disk_reload_without_false_cooldown() {
+        let fixture = DeliveryFixture::new("NVDA");
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let start = Utc::now();
+        let old_alert = start.timestamp() as f64 - 2000.0;
+        save_state(
+            &fixture.state,
+            &HeartbeatState {
+                fail_count: 2,
+                last_alert: old_alert,
+                ..HeartbeatState::default()
+            },
+        )
+        .unwrap();
+        for (step, status, body, success) in [
+            (0, "429 Too Many Requests", r#"{"ok":false}"#, false),
+            (1, "200 OK", r#"{"ok":false}"#, false),
+            (2, "200 OK", "{broken", false),
+            (3, "200 OK", r#"{"ok":true}"#, true),
+        ] {
+            let now = start + chrono::Duration::minutes(step * 5);
+            let (url, server) = delivery_http_fixture(status, body, false).await;
+            let client = client.clone();
+            let problems = run_heartbeat_internal(
+                &fixture.dir,
+                &fixture.state,
+                &fixture.alpha,
+                &fixture.trading,
+                3,
+                now,
+                now.timestamp() as f64,
+                move |text| {
+                    let (client, url, text) = (client.clone(), url.clone(), text.to_string());
+                    async move {
+                        send_telegram_request(&client, &url, "offline-chat", &text)
+                            .await
+                            .is_ok()
+                    }
+                },
+            )
+            .await
+            .unwrap();
+            assert!(!problems.is_empty());
+            server.await.unwrap();
+            // Each call reloads the actual on-disk JSON; no state object is carried between runs.
+            let state = load_state(&fixture.state).unwrap();
+            assert_eq!(
+                state.fail_count,
+                3 + step as u32,
+                "state path {:?}, raw {:?}",
+                fixture.state,
+                std::fs::read_to_string(&fixture.state)
+            );
+            assert_eq!(
+                state.last_alert,
+                if success {
+                    now.timestamp() as f64
+                } else {
+                    old_alert
+                }
+            );
+        }
+        let now = start + chrono::Duration::minutes(20);
+        run_heartbeat_internal(
+            &fixture.dir,
+            &fixture.state,
+            &fixture.alpha,
+            &fixture.trading,
+            3,
+            now,
+            now.timestamp() as f64,
+            |_| async { panic!("Successful delivery cooldown lost after disk reload") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(load_state(&fixture.state).unwrap().fail_count, 7);
+    }
+
+    #[tokio::test]
+    async fn test_delivery_daily_failure_retry_and_existing_recovery_policy() {
+        let fixture = DeliveryFixture::new("<NVDA&>");
+        let now = Utc::now();
+        fixture.healthy("<NVDA&>", now);
+        save_state(
+            &fixture.state,
+            &HeartbeatState {
+                fail_count: 4,
+                ..HeartbeatState::default()
+            },
+        )
+        .unwrap();
+        for success in [false, true] {
+            let problems = run_heartbeat_internal(
+                &fixture.dir,
+                &fixture.state,
+                &fixture.alpha,
+                &fixture.trading,
+                3,
+                now,
+                now.timestamp() as f64,
+                |message| {
+                    assert!(message.contains("&lt;NVDA&amp;&gt;"));
+                    async move { success }
+                },
+            )
+            .await
+            .unwrap();
+            assert!(problems.is_empty());
+            let state = load_state(&fixture.state).unwrap();
+            assert_eq!(state.fail_count, 0);
+            assert_eq!(state.last_daily_ping.is_some(), success);
+            assert_eq!(state.last_ok, now.timestamp() as f64);
+        }
+        let mut state = load_state(&fixture.state).unwrap();
+        state.fail_count = 5;
+        save_state(&fixture.state, &state).unwrap();
+        assert_eq!(
+            load_state(&fixture.state).unwrap(),
+            state,
+            "state save/reload at {:?}",
+            fixture.state
+        );
+        run_heartbeat_internal(
+            &fixture.dir,
+            &fixture.state,
+            &fixture.alpha,
+            &fixture.trading,
+            3,
+            now,
+            now.timestamp() as f64,
+            |message| {
+                let message = message.to_string();
+                async move { panic!("Unexpected notification after recovery: {message}") }
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(load_state(&fixture.state).unwrap().fail_count, 0);
+    }
+
+    #[tokio::test]
+    async fn test_delivery_transport_does_not_expose_bot_token() {
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let fake_token = "123456:LOCAL_ONLY_SENTINEL";
+        let error = send_telegram_request(
+            &client,
+            &format!("http://127.0.0.1:0/bot{fake_token}/sendMessage"),
+            "offline-chat",
+            "offline-test",
+        )
+        .await
+        .unwrap_err();
+        assert!(error.contains("telegram send failed"));
+        assert!(
+            !error.contains(fake_token),
+            "token leaked in diagnostic: {error}"
+        );
+    }
+
+    #[tokio::test]
+    async fn test_delivery_heartbeat_escapes_dynamic_html() {
+        let fixture = DeliveryFixture::new("<BAD&symbol>");
+        let now = Utc::now();
+        let problems = run_heartbeat_internal(
+            &fixture.dir,
+            &fixture.state,
+            &fixture.alpha,
+            &fixture.trading,
+            1,
+            now,
+            now.timestamp() as f64,
+            |message| {
+                assert!(message.contains("<b>xnlh-real 异常</b>"));
+                assert!(
+                    message.contains("&lt;BAD&amp;symbol&gt;: no bars"),
+                    "unsafe HTML: {message}"
+                );
+                async { true }
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!problems.is_empty());
+    }
 
     fn mk_alpha_db(dir: &Path) -> PathBuf {
         let p = dir.join("alpha_os.db");
