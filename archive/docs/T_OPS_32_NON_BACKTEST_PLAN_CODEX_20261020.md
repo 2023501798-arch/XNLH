@@ -32,7 +32,7 @@ Rust：只静态核对main.rs/heartbeat.rs，本轮未构建、未运行Rust入�
 | 位置 | 当前行为 | 消费与归属 | 本批处理建议 |
 |---|---|---|---|
 | quant/universe/config.py:26-35 | 指定目录无有效HL库后回退quant/data | run_daily、data_refresh、asset_score_v2、context_features、quality_scorer、registry、rolling_engine/rolling_backtest | 仅显式目录禁止跨目录回退 |
-| quant/dashboard/app.py:1458-1463 | 指定目录无HL文件后回退两级旧路径 | /api/data_status使用query_db读取STOCK_PERP_DB；选池/评分等使用UNIVERSE_DB | 行情显式目录缺库应未知/报错，保留只读 |
+| quant/dashboard/app.py:1458-1463 | 指定目录无HL文件后回退两级旧路径 | /api/pool使用query_db读取STOCK_PERP_DB（/api/data_status只读DB_ALPHA）；选池/评分等使用UNIVERSE_DB | 行情显式目录缺库应未知/报错，保留只读 |
 | quant/hl/feed_watch.py:34,60,272 | 构造器/CLI默认写死quant/data/alpha | 手动sync/check、backfill_hl_history；data_refresh只调用fetch_candles并由外层落库 | 默认解析尊重显式目录，显式db优先；不改变外层落库 |
 | quant/hl/signal_auditor.py:41-69 | 默认行情库及审计输出固定quant/data，构造期初始化输出库 | 手动CLI及测试；未见run_daily调用其完整审计执行 | 默认尊重显式目录，两角色独立覆盖；不启用生产审计下单 |
 | quant-go/pkg/ops/db_diag.go:72-77 | hl路径硬编码ProjectRoot/quant/data | Go db tables/stats/freshness/continuity/integrity的公共dbMap | 改为cfg.DataDir/hyperliquid_1h.db；不改其他角色 |
