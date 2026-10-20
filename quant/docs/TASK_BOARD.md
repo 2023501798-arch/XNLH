@@ -1,11 +1,15 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
+> **本批基线完成**: codex；2026-10-20：用户明确“合入加允许”；main=origin/main=2a0ac36。09:20:34 UTC账本backup双层校验、完整性与只读不变性通过，09:20:13账面785.76031/空仓，峰值805.651642、熔断0、连亏0、Gate ON、未决键0；三服务身份未变、旧ops d6141b1f，远端副本目录精确清理。未部署、未重启、未查交易所实时挂单。
+
 > **发布准备完成**: codex；2026-10-20 09:15 UTC：ops新产物38756e4a与gzip两层核验，现场旧ops d6141b1f及三服务身份/09:15自然巡检正常；仅更新ops、无需重启服务的计划与回滚命令已归档。尚缺本批合入批准、账本backup许可与随后部署批准；未读生产库、未写生产。
 
 > **当前批次**: 2026-10-20 09:04:04 UTC codex：ALERT-DELIVERY离线修复与验证结束；两个确证问题已修，ops92项/20次真实进程重载及全量13/13通过；保留6skip/20deselected和真实送达/崩溃窗口边界，不连接生产或发送真实消息，候选待后续批准合入。
 
-- [x] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`release_prepared_pending_merge_and_fresh_baseline_permission`。基线0193871，业务69b66a1：网络错误诊断去除带token的URL；heartbeat告警/日报动态文本HTML转义；私有共用HTTP实现覆盖200/错误回执/坏JSON/429/500/连接错误/10s超时，真实状态机核验失败不推进冷却、磁盘重载继续重试与成功后冷却。Rust ops整包92通过、相关用例两轮各5通过、20个真实CLI进程计数1→20；clippy/fmt通过；私有数据/固定ops与旧回测后端下全量13/13、直接数字退出0、424passed/6skipped，20deselected保留；无新豁免、不改阈值或恢复通知策略、不连接生产/真实外发。初期夹具不一致与证据边界如实留档。详见[核查、最小修复与原始收据](../../archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md)。
+- [ ] **T-DEP-20261020-ALERT-DELIVERY**（codex）：`baseline_verified_pending_deploy_authorization`。ops单文件新SHA38756e4a/旧d6141b1f；09:20只读backup完成，正式上线尚需具体批准，三服务无需重启。详见[本批前基线与批准范围](../../archive/docs/T_DEP_20261020_ALERT_BASELINE_CODEX.md)。
+
+- [x] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`merged_main_2a0ac36_baseline_verified_pending_deploy_authorization`。基线0193871，业务69b66a1：网络错误诊断去除带token的URL；heartbeat告警/日报动态文本HTML转义；私有共用HTTP实现覆盖200/错误回执/坏JSON/429/500/连接错误/10s超时，真实状态机核验失败不推进冷却、磁盘重载继续重试与成功后冷却。Rust ops整包92通过、相关用例两轮各5通过、20个真实CLI进程计数1→20；clippy/fmt通过；私有数据/固定ops与旧回测后端下全量13/13、直接数字退出0、424passed/6skipped，20deselected保留；无新豁免、不改阈值或恢复通知策略、不连接生产/真实外发。初期夹具不一致与证据边界如实留档。详见[核查、最小修复与原始收据](../../archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md)。
 > **最后刷新**: 2026-10-20 09:04:04 UTC（codex：新增ALERT-DELIVERY两项修复与完整离线验证，待后续批准合入；上一MONITOR发布文档已合0193871。当前未部署新修复。）
 > **历史刷新**: 2026-10-19 13:55:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中复核 B1/B2 意见并固化反例；B1 生产入口 runRemoteCheck 改传零值时钟，在 SSH 返回后即时采样当前 UTC 时钟，消除因网络延时导致的新心跳误判未来假告警，增加生产包装器回归用例；B2a 按 map 键存在性判断识别新协议，严格 switch 校验状态一致性，拦截 UNKNOWN_STATUS、EMPTY 带载荷、全空键新协议回退，绝不降级至旧 HEARTBEAT 洗白；B2b 生产采集脚本抽取 HeartbeatRemoteScriptSnippet 公共函数与测试同源共用，临时文件安全捕获 base64 stderr 与退出码，失败置 ENCODE_FAILED、记录错误并清空 HB_TAIL_B64，测试补齐受控 base64 失败清空载荷断言；覆盖真实缺陷复现、13 项真实入口场景、R1–R3/B1/B2 预审反例套件、5 项 Bash 同源 fixture 测试及生产 wrapper 回归全 PASS，通过 race 竞争检测（0 race）与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 13:30:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中预审返工 R1–R3 并固化反例；R1 严格独立终态解析 parseOkLine，感知分块状态，未完成新轮与未知后续文本不报 HEALTHY，支持新成功覆盖旧失败自然恢复；R2 远端采集脚本增强 HB_STATUS/HB_READ_ERR 管道错误检测，新协议解码/载荷损坏判定 CRIT 绝不回退至旧 HEARTBEAT 洗白，真正旧协议双向兼容，补本地受控 fixture 真实 bash 片段回归；R3 移除 60s 未来容差及非法后缀截断，时钟在 SSH 响应后即时采样；覆盖 4 组旧实现真实可执行对照、13 项真实入口场景、R1–R3 预审反例套件及 4 项 Bash fixture 测试全 PASS，通过 race 竞争检测与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
