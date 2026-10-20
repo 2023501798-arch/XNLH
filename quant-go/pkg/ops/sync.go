@@ -38,12 +38,12 @@ func RunSync(cfg *config.Config, opts SyncOptions) (int, error) {
 		"trading": {
 			Name:       "trading_log.db",
 			RemotePath: "/opt/xnlh/data/trading_log.db",
-			LocalPath:  filepath.Join(root, "data", "trading_log.db"),
+			LocalPath:  cfg.TradingDBPath,
 		},
 		"alpha": {
 			Name:       "alpha_os.db",
 			RemotePath: "/opt/xnlh/data/alpha_os.db",
-			LocalPath:  filepath.Join(root, "data", "alpha_os.db"),
+			LocalPath:  cfg.AlphaOSDBPath,
 		},
 		"universe": {
 			Name:       "universe.db",
@@ -59,6 +59,14 @@ func RunSync(cfg *config.Config, opts SyncOptions) (int, error) {
 		targets = append(targets, t)
 	} else {
 		return 1, fmt.Errorf("未知数据库类型: %s (可选: trading, alpha, universe, all)", dbType)
+	}
+
+	// Selected trading/alpha paths are shared with readers. Never turn an
+	// incomplete Config into an implicit write to the process working directory.
+	for _, target := range targets {
+		if strings.TrimSpace(target.LocalPath) == "" || strings.IndexByte(target.LocalPath, 0) >= 0 {
+			return 1, fmt.Errorf("同步目标 %s 的本地路径无效", target.Name)
+		}
 	}
 
 	fmt.Printf("=== XNLH 云端数据库同步 (共 %d 个目标) ===\n", len(targets))

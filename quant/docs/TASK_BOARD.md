@@ -2,7 +2,7 @@
 
 > **当前接力（codex；2026-10-20 14:21:42 UTC）**：用户已批准首批合入，main=c2c7fd3；本批Python/Go未部署。下一批只读取证确认Go显式账本回退及ConfigFile目录忽略，另静态确认sync本地目标不跟随Config；两业务文件最小计划待确认，不改universe职责、不运行生产同步。
 
-- [ ] **T-OPS-32-GO-CONFIG-BATCH2**（codex）：`plan_ready_pending_confirmation`。实际LoadConfigWithOptions→RunDBDiag四场景复现及同步读写闭包核对完成，含隔离失误记录；拟修paths.go/sync.go与测试，尚未改业务。见[第二批计划及原始输出](../../archive/docs/T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md)。
+- [ ] **T-OPS-32-GO-CONFIG-BATCH2**（codex）：`targeted_passed_pending_final_gate`。旧实现反例、新实现定向与独立审查完成；含真实配置→同步→诊断读回；用户明确“按这两文件范围修”；实际LoadConfigWithOptions→RunDBDiag四场景复现及同步读写闭包核对完成，含隔离失误记录；拟修paths.go/sync.go与测试，两业务文件已改、尚未合入部署；见[修复及验证](../../archive/docs/T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md)。见[第二批计划及原始输出](../../archive/docs/T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md)。
 
 > **首批修复验收（历史）**: codex；业务9240897已修五文件路径边界、45项定向/Go race/vet/独立审查通过，最终全量13/13、数字退出0、436passed/6skip；初次11/13因额外网络namespace，源码不变修正验证环境后通过，日志保留。合并上一告警部署文档32eec64，原文档分支不再单独合。候选待用户批准，未部署本批Python/Go。
 

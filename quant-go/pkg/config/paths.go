@@ -66,7 +66,6 @@ func LoadConfig() (*Config, error) {
 // LoadConfigWithOptions 支持指定配置文件与参数覆盖
 func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {
 	projectRoot := resolveProjectRoot()
-	dataDir := resolveDataDir()
 
 	// 配置文件探测
 	envMap := make(map[string]string)
@@ -87,6 +86,12 @@ func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {
 		}
 	}
 
+	// 配置文件同样可选择数据目录；显式选择不能因缺库被旧目录覆盖。
+	dataDir, explicitDataDir, err := resolveConfiguredDataDir(envMap)
+	if err != nil {
+		return nil, err
+	}
+
 	// 1. 钱包地址解析: CLI flag > 环境变量 > .env > 空
 	address := opts.AccountAddress
 	if address == "" {
@@ -95,7 +100,7 @@ func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {
 
 	// 2. 数据库路径解析
 	tradingDB := filepath.Join(dataDir, "trading_log.db")
-	if _, err := os.Stat(tradingDB); err != nil {
+	if _, err := os.Stat(tradingDB); err != nil && !explicitDataDir {
 		cand := filepath.Join(filepath.Dir(dataDir), "quant", "data", "trading_log.db")
 		if _, errCand := os.Stat(cand); errCand == nil {
 			tradingDB = cand
@@ -305,6 +310,34 @@ func resolveAccountAddress(envMap map[string]string) string {
 		}
 	}
 	return ""
+}
+
+// resolveConfiguredDataDir preserves automatic discovery only when no directory
+// was configured. Resolving a path must not initialize a directory or database.
+func resolveConfiguredDataDir(envMap map[string]string) (string, bool, error) {
+	value, explicit := os.LookupEnv("XNLH_DATA_DIR")
+	if !explicit {
+		value, explicit = envMap["XNLH_DATA_DIR"]
+	}
+	if !explicit {
+		return resolveDataDir(), false, nil
+	}
+	value = strings.TrimSpace(value)
+	if value == "" || strings.IndexByte(value, 0) >= 0 {
+		return "", true, fmt.Errorf("XNLH_DATA_DIR 必须是非空且不含 NUL 的目录路径")
+	}
+	dir, err := filepath.Abs(value)
+	if err != nil {
+		return "", true, fmt.Errorf("解析 XNLH_DATA_DIR %q 失败: %w", value, err)
+	}
+	info, err := os.Stat(dir)
+	if err != nil && !os.IsNotExist(err) {
+		return "", true, fmt.Errorf("检查 XNLH_DATA_DIR %q 失败: %w", dir, err)
+	}
+	if err == nil && !info.IsDir() {
+		return "", true, fmt.Errorf("XNLH_DATA_DIR %q 不是目录", dir)
+	}
+	return dir, true, nil
 }
 
 func resolveDataDir() string {
