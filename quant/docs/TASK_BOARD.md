@@ -1,7 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
-> **最后刷新**: 2026-10-19 15:34:02 UTC（codex：校准三批修复均已合入、未部署；Go心跳不再列为待全量/待合入。文档维护候选待用户批准，未操作生产。）
+> **最后刷新**: 2026-10-20 07:44:46 UTC（codex：监控/面板发布准备完成；本地Go已更新，云端仅3文件候选，未上传/重启/读生产库。资金风控前基线待单独授权backup，见当日预检记录。）
 > **历史刷新**: 2026-10-19 13:55:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中复核 B1/B2 意见并固化反例；B1 生产入口 runRemoteCheck 改传零值时钟，在 SSH 返回后即时采样当前 UTC 时钟，消除因网络延时导致的新心跳误判未来假告警，增加生产包装器回归用例；B2a 按 map 键存在性判断识别新协议，严格 switch 校验状态一致性，拦截 UNKNOWN_STATUS、EMPTY 带载荷、全空键新协议回退，绝不降级至旧 HEARTBEAT 洗白；B2b 生产采集脚本抽取 HeartbeatRemoteScriptSnippet 公共函数与测试同源共用，临时文件安全捕获 base64 stderr 与退出码，失败置 ENCODE_FAILED、记录错误并清空 HB_TAIL_B64，测试补齐受控 base64 失败清空载荷断言；覆盖真实缺陷复现、13 项真实入口场景、R1–R3/B1/B2 预审反例套件、5 项 Bash 同源 fixture 测试及生产 wrapper 回归全 PASS，通过 race 竞争检测（0 race）与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 13:30:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中预审返工 R1–R3 并固化反例；R1 严格独立终态解析 parseOkLine，感知分块状态，未完成新轮与未知后续文本不报 HEALTHY，支持新成功覆盖旧失败自然恢复；R2 远端采集脚本增强 HB_STATUS/HB_READ_ERR 管道错误检测，新协议解码/载荷损坏判定 CRIT 绝不回退至旧 HEARTBEAT 洗白，真正旧协议双向兼容，补本地受控 fixture 真实 bash 片段回归；R3 移除 60s 未来容差及非法后缀截断，时钟在 SSH 响应后即时采样；覆盖 4 组旧实现真实可执行对照、13 项真实入口场景、R1–R3 预审反例套件及 4 项 Bash fixture 测试全 PASS，通过 race 竞争检测与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 11:51:00 UTC（agy：完成 T-FIX-20261019-MONITOR-01-03 集中复核处置与全量发布门禁验证；补齐坏状态备份失败明确诊断并附加到错误上下文，单测 86/86 PASS；清理行尾空白；固定业务候选 ec90225，在独立 worktree 下一次性跑通全量门禁 code_check.py --full 13/13 PASS，数字退出码 0，耗时 207.32s；保留初始失败收据与完整日志；提交推送交 codex 终验；不合 main、不操作生产。）
@@ -11,6 +11,8 @@
 ---
 
 ## 协作约定与短上下文接力（codex；2026-10-14 08:59:46 UTC）
+
+- **2026-10-20接力（codex）**：业务ab3693a不变。本地Go二进制已更新并留旧备份；服务器只读核查三服务active、real PID2581079/运行80fb4cf1，app.py一致、CSS仅换行差异。发布包仅xnlh-ops+Python面板JS/HTML，不建Go服务、不替换/重启交易引擎。Rust9/Go心跳/前端只读24项通过；尚缺授权账本backup基线与随后发布批准。详见[发布准备](../../archive/docs/T_DEP_20261020_MONITOR_PREFLIGHT_CODEX.md)。
 
 - **最新接力（codex；2026-10-19）**：主干ab3693a；GO-CONFIG、MON01–03与GO-HEARTBEAT已验收合入，未部署。下一步先准备实际运行端/受影响文件/版本差分及回滚清单，不新增代码批次。今晚云上状态仅有用户转述的15:25:01心跳等报告，本轮未独立连云或读库。旧OPEN01接力及下方阶段记录按历史快照看。详见[当日交接](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。
 
@@ -117,8 +119,9 @@
 - [x] **T-FIX-20261018-OPEN01**（agy；2026-10-18）：`merged_main_99cd4a6_deployed_accepted`。用户已明确回复“合入”批准，开仓生命周期与未决订单恢复修复已快进合入 main@99cd4a6（全量门禁 13/13 PASS，proc_returncode: 0，耗时 357.84s）；保留 12/13 与 13/13 完整收据；已部署并经 codex 限定验收，部署文档待批准合入。详见 [T_FIX_20261018_OPEN01_REVIEW_REPORT.md](../../archive/docs/T_FIX_20261018_OPEN01_REVIEW_REPORT.md)。
 - [x] **T-DEP-20261018-OPEN01**（agy；2026-10-18）：`deployed_production_verified`。用户明确回复“执行部署”授权（未授权二进制回滚）：1) 停服前硬断言旧运行/磁盘 SHA（real `20b9bf18...`，PID 2572245；ops `ff912e77...`）零漂移；2) 远端独立创建备份目录保存旧版与 manifest，同目录 755 stage 并验新 SHA；3) 停服确认 inactive 与 MainPID=0，无残留进程；停服瞬间导出第二份只读 backup 本地核验账面持仓 `__FLAT__` 且 0 仓；4) `mv -T` 依次原子替换 ops 与 real，硬断言新 SHA（ops `03370ad0...`，real `80fb4cf1...`）；5) 启动服务，确认 active，新 MainPID 2581079，`/proc/2581079/exe` 与磁盘新 SHA 吻合；参数签名 `bd92ed9d...` 零漂移，独占锁与 10 HIP-3 DEX 汇聚正常，连续产生新鲜心跳；6) 部署后导出第三份只读 backup 下载对比，全量金融基线（$785.76031 / 0 仓 / 连亏 0 / Gate ON / 0 影子单）零漂移；7) 专属临时目录彻底清理返回 CLEAN，远端备份与本地三份副本完好留存。详见 [DEC-20261018-03](DECISIONS.md#dec-20261018-03-生产发布-99cd4a6-核心引擎-xnlh-real-与运维工具-xnlh-ops-open-01-开仓生命周期与未决订单恢复-部署与前后基线验证登记-执行人-agy) 与 [T_DEP_20261018_OPEN01_PREFLIGHT.md](../../archive/docs/T_DEP_20261018_OPEN01_PREFLIGHT.md)。
 - [x] **T-FIX-20261019-MONITOR-01-03**（agy实现/codex验收）：`merged_main_83a74d6_not_deployed`。业务ec90225已通过全量13/13、数字退出0；独立9项心跳验证，坏状态/异常链接保留现场、原子保存及失败诊断已验。终验Git提交3a3c494；11项skip证据边界保留。详见[实施报告](../../archive/docs/T_FIX_20261019_MONITOR_01_03_REPORT.md)及[当日交接](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。
-- [x] **T-FIX-20261019-GO-CONFIG-EVIDENCE**（agy实现/codex验收）：`merged_main_bca404a_not_deployed`。业务cfb3ee9的配置未知状态、缓存失效、双端共用资源与真实Flask兼容已验；全量13/13、数字退出0，独立双端21项。终验Git提交9d6cbf2；本轮无新增生产部署证据，发布时区分Go与Python静态依赖。详见[当日交接与证据索引](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。
-- [x] **T-FIX-20261019-GO-HEARTBEAT**（agy实现/codex验收）：`merged_main_ab3693a_not_deployed`。严格日志终态/分块、新旧协议分型、未来时间、响应后时钟及纯内存采集错误传播已验；全量13/13、数字退出0，424passed/6skipped，独立定向通过。终验Git提交2a2c905；6项skip/20项deselected保持未验证。用户批准后已快进合入，实施worktree已移除。详见[实施报告](../../archive/docs/T_FIX_20261019_GO_HEARTBEAT_REPORT.md)及[当日交接](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。
+- [x] **T-FIX-20261019-GO-CONFIG-EVIDENCE**（agy实现/codex验收）：`merged_main_bca404a_local_go_updated_cloud_assets_pending`。业务cfb3ee9的配置未知状态、缓存失效、双端共用资源与真实Flask兼容已验；全量13/13、数字退出0，独立双端21项。终验Git提交9d6cbf2；本轮无新增生产部署证据，发布时区分Go与Python静态依赖。详见[当日交接与证据索引](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。 2026-10-20：本地Go产物已更新；云端Python共用资源仍待本批发布。
+- [x] **T-FIX-20261019-GO-HEARTBEAT**（agy实现/codex验收）：`merged_main_ab3693a_local_binary_installed`。严格日志终态/分块、新旧协议分型、未来时间、响应后时钟及纯内存采集错误传播已验；全量13/13、数字退出0，424passed/6skipped，独立定向通过。终验Git提交2a2c905；6项skip/20项deselected保持未验证。用户批准后已快进合入，实施worktree已移除。详见[实施报告](../../archive/docs/T_FIX_20261019_GO_HEARTBEAT_REPORT.md)及[当日交接](../../archive/docs/CONTEXT_CLOSEOUT_20261019.md)。 2026-10-20：本地Go CLI已原子更新，SHA8f8b96f7、旧版备份已留；不需要向当前云端新装Go服务。
+- [ ] **T-DEP-20261020-MONITOR**（codex）：`local_ready_pending_db_baseline_authorization`。业务来源ab3693a，构建前git diff/status为空；本地Go双构建一致并已更新旧备份；服务器3文件包与两级SHA已固化，云端仅只读取证。下一步单独授权交易账本backup核对资金/风控前基线，再报实际发布；仅停启dashboard，不停启real/collector。详见[清单、证据与边界](../../archive/docs/T_DEP_20261020_MONITOR_PREFLIGHT_CODEX.md)。
 
 
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
