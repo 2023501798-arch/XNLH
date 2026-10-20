@@ -35,4 +35,265 @@
 
 按Rust评审技能核对C-10告警失败可见性与敏感信息边界；生产URL构造/超时/HTML模式/bool兼容不变。未修改资金/数量/订单幂等/信号/出场/参数常量，因此不新增交易域类型或策略改造。旧调用者无需接口迁移。共用HTTP实现提取只为真实回环测试注入，不对生产公开该注入点。
 
-尚未完成：实际生产Telegram发送、故障到手机的端到端验收、真实进程崩溃点的投递一致性、独立环境构建。磁盘重载测试只模拟下轮/重启后加载，不冒称做过OS杀进程或断网。Q1/L3等旧证据缺口、恢复通知/独立看门狗方向不因本单勾完成。
+尚未完成：实际生产Telegram发送、故障到手机的端到端验收、真实进程崩溃点的投递一致性、独立环境构建。后续已补20次真实CLI进程重新启动核验（见末节），不冒称做过OS杀进程或生产断网。Q1/L3等旧证据缺口、恢复通知/独立看门狗方向不因本单勾完成。
+
+
+## 最终候选验证（2026-10-20 09:04:04 UTC）
+
+- 业务与正式测试固定在`69b66a195305d7c4dcf71ae95b11d99dd4b3cab0`；门禁开始前HEAD一致、git diff/status均空。之后只追加本报告和看板文字，不改已测Rust源码。
+- Rust ops整包92 passed（含本次6项新增），真实CLI子进程用本次固定产物；新增用例除10秒超时项外再独立重复两轮，各5通过。clippy `-p xnlh-ops -- -D warnings`与`cargo fmt -p xnlh-ops --check`通过。
+- 最终全量仅一次：`/home/man_shan_ji/xnlh-venv/bin/python quant/scripts/code_check.py --full`，13/13 PASS，直接数字`proc_returncode=0`，单调耗时345.847秒。TESTS 424 passed/6 skipped；PARITY_CONTRACT 2 passed/20 deselected；INTEGRATION 6 PASS/0FAIL；RUST_PARITY 0discrepancies；RUST_CONTRACT 实盘ERROR0/WARN16；OPS_PARITY/Go及文档审计通过。不把这些摘要当成策略盈利或实盘自然事件验收。
+- 原始日志`scratch/alert-delivery-20261020/full-gate.log` SHA256 `0f5712caa0c906c52ba0bd2fe26efe02ae68ea6e47f284968ee3c4249cd0dea5`；独立JSON收据`full-gate.json`含命令/cwd/输入/时间/真实返回码，未编辑日志、未通过shell变量拼接退出码。
+- 6项跳过使用原节点单独复核（未重跑整套pytest）：3个test_engine_fixes_20260816旧环境依赖、2个双端renderRisk因Node缺失、1个xnlh-real release缺失的dry-run。保留对应未验证范围；skip原始输出如下，不以其退出0冒称6项测试通过。
+
+```text
+ssssss                                                                   [100%]
+=========================== short test summary info ============================
+SKIPPED [1] quant/tests/test_engine_fixes_20260816.py:187: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x
+SKIPPED [1] quant/tests/test_engine_fixes_20260816.py:322: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x
+SKIPPED [1] quant/tests/test_engine_fixes_20260816.py:431: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x
+SKIPPED [2] quant/tests/test_system_audit_remaining.py:255: Node unavailable: frontend behaviour not verified in this environment
+SKIPPED [1] quant/tests/test_system_audit_remaining.py:338: fresh release binary unavailable; smoke not verified
+6 skipped in 2.45s
+```
+
+### 输入和后端绑定
+
+全量使用本worktree scratch内的私有SQLite backup，不链接共享行情原件供测试写入；hyperliquid_1h逻辑名仅指向该私有alpha。测试前后源数据库3份主文件摘要均未变（不将此表述成所有缓存/旁文件无副作用）。两份实际Rust后端亦复制到本工作树私有target并逐字节固定，避免共享缓存被其他构建覆盖。
+
+```json
+{
+  "inputs": {
+    "sources": [
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+        "sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+        "private_copy": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/full-gate-data/alpha_os.db",
+        "private_sha256": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700"
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+        "sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+        "private_copy": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/full-gate-data/universe.db",
+        "private_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+        "sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+        "private_copy": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/full-gate-data/trading_log.db",
+        "private_sha256": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+      }
+    ],
+    "private_data_dir": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/full-gate-data",
+    "backends": [
+      {
+        "name": "xnlh-ops",
+        "source": "/mnt/d/XNLH/scratch/alert-delivery-20261020/xnlh-ops",
+        "resolved": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/gate-target/release/xnlh-ops",
+        "sha256": "38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33"
+      },
+      {
+        "name": "backtest-cli",
+        "source": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+        "resolved": "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/gate-target/release/backtest-cli",
+        "sha256": "1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f"
+      }
+    ],
+    "wiring": [
+      "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/data",
+      "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/quant/universe/universe.db",
+      "/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/quant-rs/target"
+    ]
+  },
+  "environment": {
+    "python": {
+      "path": "/home/man_shan_ji/xnlh-venv/bin/python",
+      "sha256": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    },
+    "installed_quant_rs": {
+      "path": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/__init__.py",
+      "sha256": "36ba6e16646d8762c8c8a21de7bda76eea660575ff2158a6500fd6357bc16e52"
+    },
+    "source_inputs_unchanged": {
+      "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db": true,
+      "/mnt/d/XNLH/scratch/fresh_data/universe.db": true,
+      "/mnt/d/XNLH/scratch/fresh_data/trading_log.db": true
+    },
+    "backends_unchanged": {
+      "xnlh-ops": true,
+      "backtest-cli": true
+    }
+  }
+}
+```
+
+新ops release来自本业务源码，`38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33`；backtest-cli/PyO3沿用已装后端并记录实物指纹，不冒称本批独立干净重建或L3完成。测试及全量未连接生产；共用源码正常调用仍使用固定Telegram地址，但所有本批HTTP测试只连回环fake服务。
+
+### 真实进程重载补证
+
+私有NVDA空数据夹具中连续启动20个真实CLI进程，每次执行`xnlh-ops heartbeat --data-dir <private>`，业务数据故障按原契约返回1；逐次读取真实`real_heartbeat_state.json`确认fail_count严格1→20，last_alert始终0。通知变量显式空，故没有外发，也未读取.env。这是正常退出后的进程重启证据，不是发送后崩溃窗口、手机送达或生产断网演练。
+
+原并发夹具不一致保留为未完成根因归因的历史记录；新增独占目录/保存重载断言、最终整包/两次重复和20个独立进程均未再现，不据此立生产缺陷结论或放宽断言。恢复通知仍是既有能力缺口，未在本批实现。
+
+### 收尾与自审结论
+
+两项已证实问题的代码路径已修，旧冷却/成功确认/下一轮重试/日报规则保持；同一文件中测试注入的URL函数是私有实现，未新增生产可配置endpoint。错误输出只携带状态或去除URL的reqwest错误，不回显响应正文。原HTTP回执判断及调用者bool兼容保留。
+
+仓内只改heartbeat.rs、任务看板和本归档报告；临时脚本全文归档后删除、私有接线及测试数据清理，固定ops与验证收据留主仓scratch供后续审阅。当前候选待用户后续批准合入，未改main、未部署；本日已问过文档合入，不再次主动催批。没有为新增恢复通知/监控平台立额外工程单。
+
+## 临时执行脚本归档
+
+### prepare_alert_gate.py
+
+```python
+import hashlib
+import json
+import shutil
+import sqlite3
+from pathlib import Path
+
+repo=Path('/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery')
+out=Path('/mnt/d/XNLH/scratch/alert-delivery-20261020')
+data=repo/'scratch/full-gate-data'
+target=repo/'scratch/gate-target/release'
+data.mkdir(parents=True,exist_ok=False)
+target.mkdir(parents=True,exist_ok=False)
+def sha(p):return hashlib.sha256(p.read_bytes()).hexdigest()
+records=[]
+sources=Path('/mnt/d/XNLH/scratch/fresh_data')
+for name in ('alpha_os.db','universe.db','trading_log.db'):
+    src=sources/name
+    before=sha(src)
+    source=sqlite3.connect(src.as_uri()+'?mode=ro',uri=True)
+    dest=sqlite3.connect(str(data/name))
+    try:source.backup(dest)
+    finally:dest.close();source.close()
+    assert sha(src)==before
+    records.append({'source':str(src),'sha256':before,'private_copy':str(data/name),'private_sha256':sha(data/name)})
+(data/'hyperliquid_1h.db').symlink_to('alpha_os.db')
+for path,destination in ((repo/'data',data),(repo/'quant/universe/universe.db',data/'universe.db'),(repo/'quant-rs/target',target.parent)):
+    assert not path.exists() and not path.is_symlink(),str(path)
+    path.symlink_to(destination)
+bins=[]
+for name,src in [('xnlh-ops',out/'xnlh-ops'),('backtest-cli',Path('/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli'))]:
+    assert src.is_file(),str(src)
+    dst=target/name
+    shutil.copy2(src,dst)
+    assert sha(src)==sha(dst)
+    bins.append({'name':name,'source':str(src),'resolved':str(dst),'sha256':sha(dst)})
+record={'sources':records,'private_data_dir':str(data),'backends':bins,'wiring':[str(repo/'data'),str(repo/'quant/universe/universe.db'),str(repo/'quant-rs/target')]}
+(out/'gate-inputs.json').write_text(json.dumps(record,indent=2)+'\n')
+print(json.dumps(record,indent=2))
+```
+
+### run_alert_validation.py
+
+```python
+import hashlib
+import importlib.util
+import json
+import os
+import subprocess
+import sys
+import time
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT=Path('/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery')
+OUT=Path('/mnt/d/XNLH/scratch/alert-delivery-20261020')
+INPUTS=json.loads((OUT/'gate-inputs.json').read_text())
+SOURCE='69b66a195305d7c4dcf71ae95b11d99dd4b3cab0'
+def git(*args):return subprocess.check_output(['git','-C',str(ROOT),*args],text=True).strip()
+assert git('rev-parse','HEAD')==SOURCE
+assert git('diff',SOURCE)=='', 'Tracked files changed after candidate commit'
+assert git('status','--porcelain')=='', 'Worktree must be clean before validation'
+env=os.environ.copy()
+for name in list(env):
+    if any(mark in name.upper() for mark in ('TOKEN','SECRET','API_KEY','PRIVATE_KEY','PASSWORD')) or name.startswith(('HL_','BINANCE_')):
+        env.pop(name,None)
+env.update({'TELEGRAM_BOT_TOKEN':'','TELEGRAM_CHAT_ID':'','XNLH_DATA_DIR':INPUTS['private_data_dir'],
+    'PYTHON_DOTENV_DISABLED':'1','PYTHONDONTWRITEBYTECODE':'1',
+    'XNLH_OPS_BIN':str(OUT/'xnlh-ops'),'CARGO_TARGET_DIR':'/home/man_shan_ji/.cargo_target_cache/xnlh'})
+def sha(path):return hashlib.sha256(Path(path).read_bytes()).hexdigest()
+def execute(label,args,timeout):
+    log=OUT/(label+'.log')
+    receipt=OUT/(label+'.json')
+    assert not log.exists() and not receipt.exists(),label
+    start=datetime.now(timezone.utc).isoformat(); clock=time.monotonic()
+    with log.open('xb') as stream:
+        proc=subprocess.Popen(args,cwd=ROOT,env=env,stdout=stream,stderr=subprocess.STDOUT)
+        try: code=proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            proc.terminate();proc.wait(timeout=15)
+            raise
+    data={'label':label,'source_sha':SOURCE,'tracked_diff_empty':git('diff',SOURCE)=='','command':args,'cwd':str(ROOT),
+        'started_utc':start,'finished_utc':datetime.now(timezone.utc).isoformat(),'monotonic_seconds':round(time.monotonic()-clock,3),
+        'proc_returncode':code,'log':str(log),'log_sha256':sha(log),'inputs':INPUTS}
+    receipt.write_text(json.dumps(data,indent=2)+'\n')
+    print(json.dumps({'label':label,'proc_returncode':code,'seconds':data['monotonic_seconds'],'sha':data['log_sha256']}),flush=True)
+    if code:
+        print(log.read_text(errors='replace')[-10000:]);sys.exit(code)
+
+if sys.argv[1]=='rust':
+    cargo=['cargo','test','--manifest-path','quant-rs/Cargo.toml','-p','xnlh-ops','--bin','xnlh-ops']
+    execute('ops-tests-final',cargo,180)
+    for repeat in (1,2):
+        execute(f'delivery-repeat-{repeat}',cargo+['test_delivery_','--','--skip','test_delivery_http_timeout_is_failure'],90)
+    execute('clippy-final',['cargo','clippy','--manifest-path','quant-rs/Cargo.toml','-p','xnlh-ops','--','-D','warnings'],180)
+    execute('fmt-final',['cargo','fmt','--manifest-path','quant-rs/Cargo.toml','-p','xnlh-ops','--check'],60)
+elif sys.argv[1]=='gate':
+    execute('full-gate',['/home/man_shan_ji/xnlh-venv/bin/python','quant/scripts/code_check.py','--full'],1800)
+    spec=importlib.util.find_spec('quant_rs')
+    fingerprint={'python':{'path':sys.executable,'sha256':sha(Path(sys.executable).resolve())},
+        'installed_quant_rs':None if spec is None else {'path':spec.origin,'sha256':sha(spec.origin)},
+        'source_inputs_unchanged':{i['source']:sha(i['source'])==i['sha256'] for i in INPUTS['sources']},
+        'backends_unchanged':{i['name']:sha(i['resolved'])==i['sha256'] for i in INPUTS['backends']}}
+    assert all(fingerprint['source_inputs_unchanged'].values())
+    assert all(fingerprint['backends_unchanged'].values())
+    (OUT/'validation-environment.json').write_text(json.dumps(fingerprint,indent=2)+'\n')
+elif sys.argv[1]=='skips':
+    execute('retained-skips',['/home/man_shan_ji/xnlh-venv/bin/python','-m','pytest','-q','-rs',
+        'quant/tests/test_engine_fixes_20260816.py::test_r6_equity_cleanup_preserves_daily_baseline',
+        'quant/tests/test_engine_fixes_20260816.py::test_r8_full_cycle_entry_and_sl_exit_integration',
+        'quant/tests/test_engine_fixes_20260816.py::test_r9_eod_force_close',
+        'quant/tests/test_system_audit_remaining.py::test_panel_risk_render_clears_old_normal_state_when_data_unavailable',
+        'quant/tests/test_system_audit_remaining.py::test_actual_binary_dry_run_ignores_credentials_and_real_ledger_paths'],90)
+else:raise RuntimeError('Invalid phase')
+```
+
+### probe_alert_restart.py
+
+```python
+import hashlib
+import json
+import os
+import sqlite3
+import subprocess
+from pathlib import Path
+
+root=Path('/mnt/d/XNLH-wt/codex-T-FIX-20261020-alert-delivery/scratch/process-reload-probe')
+root.mkdir(exist_ok=False)
+out=Path('/mnt/d/XNLH/scratch/alert-delivery-20261020')
+binary=out/'xnlh-ops'
+with sqlite3.connect(root/'alpha_os.db') as conn:
+    conn.execute('CREATE TABLE ohlcv_1h(ts TEXT,symbol TEXT)')
+with sqlite3.connect(root/'trading_log.db') as conn:
+    conn.executescript("CREATE TABLE equity(ts TEXT);CREATE TABLE shadow_state(key TEXT PRIMARY KEY,value TEXT);CREATE TABLE pool_symbols(symbol TEXT,config TEXT);INSERT INTO pool_symbols VALUES('NVDA','{}');")
+env=os.environ.copy()
+for key in list(env):
+    if any(s in key.upper() for s in ('TOKEN','SECRET','API_KEY','PRIVATE_KEY','PASSWORD')) or key.startswith(('HL_','BINANCE_')):
+        env.pop(key,None)
+env.update({'TELEGRAM_BOT_TOKEN':'','TELEGRAM_CHAT_ID':'','XNLH_DATA_DIR':str(root)})
+steps=[]
+for attempt in range(1,21):
+    p=subprocess.run([str(binary),'heartbeat','--data-dir',str(root)],cwd=root,env=env,capture_output=True,text=True,timeout=20)
+    path=root/'real_heartbeat_state.json'
+    raw=path.read_text()
+    state=json.loads(raw)
+    steps.append({'attempt':attempt,'returncode':p.returncode,'state':state,'stdout':p.stdout,'stderr':p.stderr})
+    (out/'process-reload-probe.json').write_text(json.dumps({'binary_sha256':hashlib.sha256(binary.read_bytes()).hexdigest(),'steps':steps},indent=2)+'\n')
+    assert p.returncode==1,(attempt,p.returncode,p.stdout,p.stderr)
+    assert state['fail_count']==attempt,(attempt,state)
+    assert state['last_alert']==0.0,(attempt,state)
+print('20 real CLI process starts: failure counter persisted monotonically; unsuccessful notifications never advanced cooldown.')
+```
