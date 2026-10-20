@@ -297,3 +297,66 @@ for attempt in range(1,21):
     assert state['last_alert']==0.0,(attempt,state)
 print('20 real CLI process starts: failure counter persisted monotonically; unsuccessful notifications never advanced cooldown.')
 ```
+
+
+## 十、ops 单文件发布准备（codex；2026-10-20 09:15 UTC）
+
+本节是未执行的发布计划和已完成的只读取证；不构成合入、读生产库、写生产或回滚授权。
+
+### 来源、产物与复用验证
+
+- 远程 main 固定为 `0193871309a16e2acaf5fdcc872513355dfc6bda`；此前 MONITOR 三文件已部署并且文档已合入。
+- 本批原候选 `675994115eea094667252cf4b1b1faf3df1177f7`，业务来源 `69b66a195305d7c4dcf71ae95b11d99dd4b3cab0`；发布准备只追加本报告/看板，无业务改动。
+- `git diff 69b66a195305d7c4dcf71ae95b11d99dd4b3cab0 -- quant-rs` 为空；全树因本节文档改动不为空，不谎称全树构建自最新文档提交。已保存的构建/全量收据记录构建时源码干净，复用此前13/13及实际后端身份，不重新跑全量门禁。
+- 唯一新发布物 `xnlh-ops`：8,241,624 字节，SHA256 `38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33`。
+- 确定性 gzip（mtime=0）：3,939,870 字节，SHA256 `5f823e080a092f382c5e7931ed791e04887c23eaf105181d26477463e2548df2`；本地解压逐字节等于固定二进制。
+- 原始全量日志 SHA256 `0f5712caa0c906c52ba0bd2fe26efe02ae68ea6e47f284968ee3c4249cd0dea5` 与直接数字退出码0收据重新核对一致。6 skip及20 deselected未变成已验证。
+- 产物、压缩包及 `release-manifest.json` 在主仓 `scratch/alert-delivery-20261020/`；只读现场原文/命令/退出码在 `release-readonly-remote.log/json`，文件哈希在JSON。正式执行前重新校验这些输入。
+
+### 当前只读现场（09:15:19 UTC；不是账本/交易所证明）
+
+| 对象 | 实测 |
+|---|---|
+| real | active/running，PID2581079，NRestarts0，启动2026-10-18 16:35:21 UTC |
+| real运行/磁盘SHA | `80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471`，两者一致 |
+| dashboard | active/running，PID2613783，NRestarts0，启动2026-10-20 08:08:37 UTC |
+| collector | active/running，PID1755712，NRestarts0，启动2026-09-22 06:13:47 UTC |
+| 当前ops | `d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062`，8,240,696字节，0755/root:root |
+| 引擎日志 | 最新09:14:52 UTC，显示785.76权益/0仓；仅日志陈述，不替代资金和仓位副本核查 |
+| 自然cron | 08:55、09:00、09:05、09:10、09:15成功，未手动运行heartbeat |
+
+本轮未读取生产库、凭据或进程环境，未上传文件、sudo、重启、改cron、发送消息。生产权益完整精度、峰值、熔断、连亏、当日基准、Gate完整状态及未决键**本批均未核查**；不沿用08:09副本为新部署准入。交易所实时账户/挂单未知。
+
+### 批准后的执行范围与停止条件（计划，未执行）
+
+1. 用户明确批准主干合入后，fetch并确认最新main为本候选祖先、独有提交均属本批、差分/门禁身份无漂移，再显式快进推送main及本地ff-only同步。此步不自动包含生产权限。
+2. 单独获准生产账本取证后，在 `/tmp/xnlh-alert-delivery-20261020-69b66a1/` 用源库 `mode=ro` 创建SQLite backup，gzip+scp下载并核对两层SHA，在本地immutable只读核查完整性、最新完整持仓批次、equity/capital节拍、peak/kill switch/连亏/日基准/Gate/未决键及池。精确清理远端专属临时目录；不执行主库业务查询。若发现新仓/未决订单/风控异常或状态无法解释，停止并重新报备，不以旧空仓继续。
+3. 提交当批来源/新SHA/前基线/旧运行身份/回滚命令，取得上传、必要sudo备份安装、同目录stage与原子替换、部署后副本核查及清理的具体授权后才执行。
+4. 只替换 `/opt/xnlh/bin/xnlh-ops`，不使用会同时替换/重启real的通用部署脚本。真实引擎、采集器、面板均不重启；配置/cron/策略/Gate不改，不手动试单或触发告警。
+5. 新建独立备份 `/opt/xnlh/backup/alert-delivery-20261020-69b66a1/`，保存当前ops及manifest（源SHA/属主/模式/时间/新旧摘要）；若目录已存在只核对，不覆盖不明备份。不把更早MONITOR备份的03370ad0当本批回滚版本。上传gzip与解压层核验后，同目录暂存为 `/opt/xnlh/bin/.xnlh-ops.stage-alert-69b66a1`，0755/root:root，再核验新SHA。
+6. 原子替换前再次硬断言磁盘旧ops为d6141b1f及交易引擎运行/磁盘身份未漂移，确认备份可读且SHA匹配；任一失败停止。用同目录 `mv -T` 替换后重验新SHA/模式。原子替换只保证单文件切换，不承诺在途旧进程已结束；不杀死在途cron，不并发手动启动运维命令。
+7. 观察下一次自然cron输出及文件新身份，核对三服务PID/启动时间和引擎心跳；另取部署后backup核对业务字段而非要求动态库物理SHA相等。告警共享发送器也被其他ops调用：正常heartbeat成功仅验证正常路径，不能宣称所有告警分支/真实收件送达已经验收。出现异常保留现场并报告，不自行回滚。
+8. 精确清理当批上传/stage临时文件，保留原件备份、manifest、原始日志和本地副本。DECISIONS记录批准人与时刻、来源、影响、验证、部署；看板更新并按文档级验证交付分支，合入仍需批准。
+
+### 回滚命令（未获授权，不执行）
+
+本批仅恢复ops文件，不恢复数据库/状态文件，不重启服务；旧SHA必须为d6141b1f。以下命令仅在本批备份已按计划创建、另获回滚批准且核对当前现场后使用；前次MONITOR批次的三文件回滚脚本不适用于本批。
+
+```bash
+set -euo pipefail
+old=d6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062
+new=38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33
+backup=/opt/xnlh/backup/alert-delivery-20261020-69b66a1/xnlh-ops
+live=/opt/xnlh/bin/xnlh-ops
+stage=/opt/xnlh/bin/.xnlh-ops.rollback-alert-69b66a1
+printf '%s  %s\n' "$old" "$backup" | sha256sum -c -
+printf '%s  %s\n' "$new" "$live" | sha256sum -c -
+test ! -e "$stage"
+sudo -n install -o root -g root -m 0755 "$backup" "$stage"
+printf '%s  %s\n' "$old" "$stage" | sha256sum -c -
+printf '%s  %s\n' "$new" "$live" | sha256sum -c -
+sudo -n mv -T "$stage" "$live"
+printf '%s  %s\n' "$old" "$live" | sha256sum -c -
+```
+
+停止点：本轮准备完成；尚缺合入批准、新一批生产账本backup许可与随后部署批准。未以“继续下一项”解释为这些具体权限。
