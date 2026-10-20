@@ -2,11 +2,11 @@
 
 ## 当前结果与授权状态
 
-任务 `T-DEP-20261020-MONITOR`；用户要求codex直接接手后续工作。本轮已完成本地构建/验证、更新本地Go工具、云端服务/文件只读取证和服务器最小发布包。未上传文件、未在生产放脚本、未读生产数据库或凭据、未重启服务、未部署或回滚。
+任务 `T-DEP-20261020-MONITOR`；用户要求codex直接接手后续工作。本轮已完成本地构建/验证、更新本地Go工具、云端服务/文件只读取证和服务器最小发布包；用户随后明确回复“允许”，批准交易库只读backup取证，已完成一致性副本下载/两级摘要/本地只读核查及远端临时目录清理。未上传发布物、未在生产放脚本、未读凭据、未重启服务、未部署或回滚。
 
 业务来源固定 `ab3693ab4ed3e2dc33bd74a7ba2793634cc9b632`。构建前worktree正位于该提交，`git status --porcelain`及`git diff ab3693a`均为空，包生成器也强断言；之后才纳入昨日上下文文档50017c4（本分支重放为17ad68f）及本准备记录，业务输入未再改动。当前分支的文档差分不冒称为当时源码脏构建。
 
-剩余步骤：按AGENTS §3分别取得生产账本backup核查及实际发布授权。生产二进制替换报备要求资金/风控前基线，本轮日志不足以填满这些字段，因此不能把本记录称为已获准或全部准入完成。
+当前状态：`baseline_verified_pending_deploy_authorization`。账本backup取证已单独获准并完成（见第七节），生产部署、停启及回滚仍未授权。当前业务源码与发布物不变；执行前应刷新动态基线及旧文件身份，不把07:52快照当作持续有效保证。
 
 ## 一、云端实际运行位置（07:34:00 UTC，只读核查）
 
@@ -52,7 +52,7 @@ app.py远端SHA2e4e7d620e985a5587fb44d197982ddd7002a4e00654c098738096e628beb30d�
 - 包含且仅包含3个普通文件；无软硬链、绝对路径或..成员。gzip解压后tar SHA与每一载荷SHA已本地复核。tar元数据保留旧文件owner/mode，不借发布做权限调整。
 - 实物目录：主仓 `scratch/release-monitor-20261020/`；保留xnlh-ops、Go双构建、本地旧版备份、tar/gzip、manifest和只读证据。临时脚本归档为复现材料后删除。
 
-## 四、资金/风控前基线缺口与下一授权
+## 四、07:44阶段的前基线缺口（历史；现已由第七节补齐）
 
 | 必要字段 | 当前证据 |
 |---|---|
@@ -73,13 +73,13 @@ app.py远端SHA2e4e7d620e985a5587fb44d197982ddd7002a4e00654c098738096e628beb30d�
 
 部署后核三目标新SHA、real运行/磁盘SHA及PID未变、collector未重启、dashboard新PID/active；未认证首页/API应401，静态资源服务SHA对清单；浏览器必要时强制刷新以避旧JS缓存。认证验收不读凭据，应由已有授权通道或用户提供会话完成。下一次自然heartbeat验证新ops；不为测试手动运行会改心跳state/外发Telegram的heartbeat命令。日志异常与未完成观测如实登记。
 
-回滚亦须单独批准。回滚只从上述已校验备份同目录stage恢复3文件及各自原权限/属主，原子rename，停启dashboard；不恢复任何数据库，不重启real/collector。当前备份目录和rollback.sh尚未在服务器创建，不能把它写成已有可运行脚本。拟执行命令的完整过程为：核backup清单→同目录install old stage→stop dashboard→mv -T三文件→start dashboard→核旧SHA与引擎运行身份；正式执行前生成并审阅实际rollback脚本。
+回滚亦须单独批准。回滚只从上述已校验备份同目录stage恢复3文件及各自原权限/属主，原子rename，停启dashboard；不恢复任何数据库，不重启real/collector。当前备份目录和回滚脚本尚未在服务器创建；本地后续已固化精确回滚载荷rollback_monitor.py（第七节），不能把它写成已存在的云端脚本。拟执行命令的完整过程为：核backup清单→同目录install old stage→stop dashboard→mv -T三文件→start dashboard→核旧SHA与引擎运行身份；正式执行前生成并审阅实际rollback脚本。
 
 本方案是监控与展示更新，不以账面空仓作为必要条件强行平仓；若现场已有持仓，应记录并保护它，不能为满足基线制造交易。原自然Gate翻转/首笔成交/滑点等观察项不因发布而完成。
 
 ## 六、复现与证据附录
 
-下面manifest为本次实物身份。后续应以它而非手写短SHA构造传输/激活校验。完整原始证据留本地目录；本轮没有生产数据库副本。
+下面manifest为本次实物身份。后续应以它而非手写短SHA构造传输/激活校验。完整原始证据留本地目录；第六节为07:44阶段归档，后续已授权账本副本证据见第七节。
 
 ```json
 {
@@ -380,4 +380,274 @@ manifest['smoke']=checks
 manifest['deployment_status']='local_go_binary_installed; server_bundle_prepared_not_uploaded; database_baseline_not_authorized'
 (out/'manifest.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2))
 print(json.dumps(manifest,ensure_ascii=False,indent=2))
+```
+
+
+## 七、已授权的账本副本核查（2026-10-20 07:57:44 UTC登记）
+
+用户在本会话针对“只取交易库只读副本、核查并精确清理临时目录；不包含部署或重启”的具体请求回复“允许”。批准消息精确时间未由宿主提供；不以操作时间代替批准时间，不把本条扩成部署/回滚授权。
+
+1. 服务器 `/tmp/xnlh-monitor-preflight-20261020/` 以0700首次创建；源库只用 `file:/opt/xnlh/data/trading_log.db?mode=ro` 连接并调用SQLite backup API，不执行业务查询或写入，完整快照时间 `2026-10-20T07:52:27.823955+00:00` → `2026-10-20T07:52:27.875671+00:00`。
+2. 原库在线写入无需停服。所有业务SQL只在本地下载的独立副本上以 `mode=ro&immutable=1` 执行（immutable只用于已闭合副本），完整性检查返回ok；查询后本地副本SHA不变。
+3. 初次SCP连接banner超时；一次显式重试误用SOCKS5后再次超时。读取现有代理选择脚本确认7897为HTTP CONNECT，纠正为 `nc -X connect` 后下载同一份固定副本成功。未重新生成备份，也未将失败解释为生产故障。
+4. 仅下载gzip并核验压缩层SHA/大小，再解压核验数据库SHA/大小；本地验完后精确删除远端这两个已知普通文件并rmdir，清理收据removed=true；未递归删除其他路径。
+
+| 证据 | 字节数 | SHA256 |
+|---|---:|---|
+| trading_log_preflight.db | 16625664 | 6a2cfa08daad285c38d0fb5c8e087377b104cbd2585849e7847802b0a691241d |
+| trading_log_preflight.db.gz | 2547567 | 70c7dd61f10cf0cb2857ee19aaa4147b8811491635b98bfbf967e48491eae161 |
+
+| 基线字段 | 本地只读副本实测 |
+|---|---|
+| 最新equity/capital | 2026-10-20 07:52:20 UTC，均785.76031，positions=0 |
+| equity节拍 | 07:46:26–07:52:20 UTC，12行/11间隔，30–34秒，资金/权益逐行相同 |
+| 持仓完整批次 | 2026-10-20 07:52:20 UTC，仅id86188 / __FLAT__ / size0 / notional0 |
+| peak_equity | 805.651642 |
+| 熔断 | stopped=0，reason空 |
+| 连亏 | 0 |
+| 当日基准/anchor | 785.76031 / 2026-10-20 |
+| shadow_state exposure_pct / capital | 0 / 785.76031 |
+| Gate | ON，asof=2026-10-20 06:00:00 UTC，b_now=0.1286，drop_pp=-4.3，needs_human=True，resume=null |
+| 在途/待撤/SL身份键 | entry_inflight_ / sl_inflight_ / pending_sl_cancel_ / sl_cloid_ 共0项 |
+| 成交 | 总20笔，最新2026-09-28 06:00:00 KORU SHORT/eod；本快照未见新成交 |
+| 池 | CRWV/GME/HIMS/SAMSUNG/SOXL，各weight0.2，updated_at=2026-10-13 12:17:40 UTC |
+
+不将缺失shadow_state.equity误报为0：权益权威来源是equity表；param_hash也没有同名shadow键，本轮不以缺键推断参数变动。上述无未决键仅为账面状态，未核交易所实时账户/挂单。
+
+取副本相邻的只读服务快照：real/dashboard/collector均active/running、NRestarts0；PID分别2581079/2358253/1755712。real运行/proc/exe与磁盘均 `80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471`，旧ops仍 `03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d`。heartbeat最新OK 07:50:01 UTC；交易日志最新07:52:20 UTC，日志资金与副本一致。没有部署导致的版本/PID变化。
+
+原始本地证据：主仓 `scratch/release-monitor-20261020/baseline/` 下 `remote-backup-receipt.json`、`baseline-verification.json`、`cleanup-receipt.json`及db/gzip。副本属于本批发布证据，不因临时脚本清理而删除。
+
+### 正式发布待批准范围（未执行）
+
+- 来源/构建/3载荷SHA继续采用第二、三节与manifest；生产真实交易引擎/collector不替换、不停启，配置/cron/策略/Gate不改。
+- 拟申请：经gzip+SCP上传3文件包，复核两层及逐文件SHA；创建全新原件备份目录 `/opt/xnlh/backup/monitor-20261020-ab3693a/` 并保存三文件及元数据；同目录stage、硬断言旧文件与服务身份；只停启dashboard使共享资源一致生效；逐文件原子替换，核对新SHA、引擎原PID/运行摘要不变和新dashboard状态；等待自然heartbeat，不手动触发告警。
+- 为避免沿用过期快照，正式发布授权应明确包含执行前刷新及执行后交易库backup下载比对/精确清理，仍不写业务SQL。若未经新授权，不额外取新生产库副本。
+- 需要root权限的文件安装/属主和dashboard控制仅通过当批获准sudo执行；不安装组件、不读取.env或凭据、不试单。认证后的面板浏览尚未有会话，不以401冒称认证接口验收已通过。
+- 回滚单独批准。本地精确回滚载荷 `scratch/release-monitor-20261020/rollback_monitor.py`，SHA256 `ad9550260ad9fb18c9f60401561f8adc80503cf4e9aca6dae01c796e42ba7662`；语法解析通过且3组文件路径、旧/新SHA与mode/uid/gid已与manifest逐项校验，未在生产执行，未冒称做过生产回滚演练。未来激活时须按该脚本要求将原件保存为备份目录下同名相对路径。
+
+经单独授权后的回滚命令（当前不要执行）：
+
+```bash
+ssh -p 2222 -o BatchMode=yes xnlh-aliyun sudo -n python3 - < scratch/release-monitor-20261020/rollback_monitor.py
+```
+
+该回滚先校验3原件及当前文件身份、stage全部旧件，再停dashboard/原子恢复/启动dashboard；不恢复库，不停启real，要求real PID与运行摘要前后一致。若中途错误退出，保留现场并报告，不自动扩大动作。
+
+### 本次取证脚本归档（本地临时文件随用随清）
+
+```python
+import gzip
+import hashlib
+import json
+import sqlite3
+import subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+
+ROOT = Path('/mnt/d/XNLH/scratch/release-monitor-20261020/baseline')
+ROOT.mkdir(exist_ok=True)
+REMOTE = '/tmp/xnlh-monitor-preflight-20261020'
+REMOTE_PROGRAM = r'''
+import gzip, hashlib, json, os, sqlite3, subprocess
+from datetime import datetime, timezone
+from pathlib import Path
+d = Path('/tmp/xnlh-monitor-preflight-20261020')
+assert str(d) == '/tmp/xnlh-monitor-preflight-20261020'
+d.mkdir(mode=0o700, exist_ok=False)
+start = datetime.now(timezone.utc).isoformat()
+dest = d / 'trading_log_preflight.db'
+src = sqlite3.connect('file:/opt/xnlh/data/trading_log.db?mode=ro', uri=True, timeout=30)
+out = sqlite3.connect(str(dest))
+try:
+    src.backup(out, pages=256, sleep=0.05)
+finally:
+    out.close()
+    src.close()
+end = datetime.now(timezone.utc).isoformat()
+packed = d / 'trading_log_preflight.db.gz'
+with dest.open('rb') as inp, packed.open('xb') as raw:
+    with gzip.GzipFile(filename='', fileobj=raw, mode='wb', mtime=0, compresslevel=9) as z:
+        for chunk in iter(lambda: inp.read(1024*1024), b''):
+            z.write(chunk)
+def digest(p):
+    h=hashlib.sha256()
+    with p.open('rb') as f:
+        for chunk in iter(lambda:f.read(1024*1024),b''): h.update(chunk)
+    return {'name':p.name, 'size':p.stat().st_size, 'sha256':h.hexdigest()}
+def cmd(args):
+    p=subprocess.run(args,capture_output=True,text=True,timeout=15)
+    if p.returncode != 0: raise RuntimeError('read-only command failed: '+repr(args)+': '+p.stderr)
+    return p.stdout.strip()
+services={}
+for service in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:
+    fields=cmd(['systemctl','show',service,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'])
+    services[service]=dict(line.split('=',1) for line in fields.splitlines())
+pid=services['xnlh-real']['MainPID']
+assert int(pid)>0
+real_exe=Path('/proc')/pid/'exe'
+print(json.dumps({'backup_started_utc':start,'backup_finished_utc':end,
+    'raw':digest(dest),'gzip':digest(packed),'services':services,
+    'running_real':digest(real_exe),
+    'disk_real':digest(Path('/opt/xnlh/bin/xnlh-real')),
+    'disk_ops':digest(Path('/opt/xnlh/bin/xnlh-ops')),
+    'trading_log_tail':cmd(['tail','-n','14','/opt/xnlh/data/logs/trading.log']),
+    'heartbeat_tail':cmd(['tail','-n','10','/opt/xnlh/data/logs/heartbeat.log'])},ensure_ascii=False))
+'''
+
+def execute(args, **kwargs):
+    p = subprocess.run(args, capture_output=True, text=True, timeout=180, **kwargs)
+    if p.returncode:
+        raise RuntimeError(f'Command failed ({p.returncode}): {args!r}\n{p.stderr}')
+    return p.stdout
+
+receipt_path = ROOT / 'remote-backup-receipt.json'
+if receipt_path.exists():
+    receipt = json.loads(receipt_path.read_text())
+else:
+    receipt = json.loads(execute(['ssh', '-p', '2222', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=20', 'xnlh-aliyun', 'python3', '-'], input=REMOTE_PROGRAM))
+    receipt_path.write_text(json.dumps(receipt, ensure_ascii=False, indent=2)+'\n')
+packed = ROOT / receipt['gzip']['name']
+execute(['scp','-O','-C','-P','2222','-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p',f'xnlh-aliyun:{REMOTE}/{packed.name}',str(packed)])
+def digest(p):
+    return hashlib.sha256(p.read_bytes()).hexdigest()
+assert packed.stat().st_size == receipt['gzip']['size']
+assert digest(packed) == receipt['gzip']['sha256']
+dest = ROOT / receipt['raw']['name']
+with gzip.open(packed, 'rb') as z, dest.open('xb') as out:
+    while chunk := z.read(1024*1024): out.write(chunk)
+assert dest.stat().st_size == receipt['raw']['size']
+assert digest(dest) == receipt['raw']['sha256']
+con = sqlite3.connect(dest.as_uri()+'?mode=ro&immutable=1', uri=True)
+con.row_factory = sqlite3.Row
+def rows(sql, params=()):
+    return [dict(r) for r in con.execute(sql, params)]
+integrity = [r[0] for r in con.execute('PRAGMA integrity_check')]
+assert integrity == ['ok'], integrity
+tables = [r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")]
+keys = ['peak_equity','kill_switch_stopped','kill_switch_reason','consecutive_losses','day_start_equity','daily_anchor_day','exposure_pct','capital','equity','breadth_gate_state','param_hash']
+state = {}
+for key in keys:
+    result=con.execute('SELECT value FROM shadow_state WHERE key=?',(key,)).fetchone()
+    state[key]={'present':result is not None,'value':None if result is None else result[0]}
+latest=rows('SELECT * FROM equity ORDER BY ts DESC LIMIT 12')
+snap_ts=con.execute('SELECT MAX(ts) FROM position_snapshots').fetchone()[0]
+snap=rows('SELECT * FROM position_snapshots WHERE ts=? ORDER BY symbol,id',(snap_ts,))
+pending_keys = [r[0] for r in con.execute('SELECT key FROM shadow_state') if r[0].startswith(('entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_'))]
+trade_columns = [r[1] for r in con.execute('PRAGMA table_info(trades)')]
+trade_fields = [name for name in ['ts','symbol','direction','entry_time','exit_time','exit_type','pnl'] if name in trade_columns]
+trades=rows('SELECT '+','.join(trade_fields)+' FROM trades ORDER BY ts DESC LIMIT 1')
+cadence=[]
+for a,b in zip(latest,latest[1:]):
+    cadence.append((datetime.strptime(a['ts'],'%Y-%m-%d %H:%M:%S')-datetime.strptime(b['ts'],'%Y-%m-%d %H:%M:%S')).total_seconds())
+result={'verified_at_utc':datetime.now(timezone.utc).isoformat(),'backup_started_utc':receipt['backup_started_utc'],'backup_finished_utc':receipt['backup_finished_utc'],
+    'raw':receipt['raw'],'gzip':receipt['gzip'],'integrity_check':integrity,'tables':tables,
+    'state':state,'equity_latest_12':latest,'equity_intervals_seconds':cadence,
+    'positions_latest_batch_ts':snap_ts,'positions_latest_batch':snap,
+    'pending_key_count':len(pending_keys),'pending_key_names':pending_keys,
+    'trade_count':con.execute('SELECT COUNT(*) FROM trades').fetchone()[0],'latest_trade':trades,
+    'pool':rows('SELECT symbol,config,updated_at FROM pool_symbols ORDER BY symbol'),
+    'boundary':'账面副本，不证明交易所实时持仓/挂单；部署/重启/回滚未授权'}
+con.close()
+assert digest(dest)==receipt['raw']['sha256'], 'Local read-only inspection changed backup'
+(ROOT/'baseline-verification.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\n')
+# Precise cleanup only after both transfer hashes and local integrity have passed.
+cleanup = r'''
+from pathlib import Path
+import json
+d=Path('/tmp/xnlh-monitor-preflight-20261020')
+assert str(d.resolve())=='/tmp/xnlh-monitor-preflight-20261020' and not d.is_symlink()
+expected={'trading_log_preflight.db','trading_log_preflight.db.gz'}
+assert {p.name for p in d.iterdir()}==expected
+for name in sorted(expected):
+    p=d/name
+    assert p.is_file() and not p.is_symlink()
+    p.unlink()
+d.rmdir()
+assert not d.exists()
+print(json.dumps({'remote_temp_directory':str(d),'removed':True}))
+'''
+clean=json.loads(execute(['ssh','-p','2222','-o','BatchMode=yes','-o','ConnectTimeout=10','xnlh-aliyun','python3','-'],input=cleanup))
+(ROOT/'cleanup-receipt.json').write_text(json.dumps(clean,indent=2)+'\n')
+print(json.dumps(result,ensure_ascii=False,indent=2))
+print(json.dumps(clean))
+```
+
+### 固化的回滚载荷（本地待批准发布物，非已执行记录）
+
+```python
+"""Production rollback payload: run only after explicit per-batch user approval.
+
+Transport via SSH stdin to sudo -n python3 -, never run locally.
+"""
+import hashlib
+import os
+import subprocess
+from pathlib import Path
+
+BASE = Path('/opt/xnlh')
+BACKUP = BASE / 'backup/monitor-20261020-ab3693a'
+REAL_SHA = '80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471'
+FILES = [
+    ('bin/xnlh-ops', '03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d', 'd6141b1f11356c55b2c7b19e7e1bf7f5671ed3f8590324a49e652f104ebea062', 0o755, 0, 0),
+    ('quant/dashboard/static/js/panel.js', '1b7ac5772d198cbc029f459ef9fbd447325500da7fa2927c9243a92c78ebad55', '95e7296f8d89d1ce39392480a1d9ec752258867231ba9cece0fc628a9df90e15', 0o644, 0, 0),
+    ('quant/dashboard/templates/terminal_v6.html', '9b2ba5de2f8e7c734b5994654b751ce01fc02caf85b4a5ef42d45838ace8fff8', '5bdc9b9ac3da5691e20d165b455ac1332347a17b5c1f98b485562f06894b4a96', 0o775, 1000, 1000),
+]
+
+def check(condition, message):
+    if not condition:
+        raise RuntimeError(message)
+
+def sha(path):
+    check(path.is_file(), f'Not a regular file: {path}')
+    h = hashlib.sha256()
+    with path.open('rb') as stream:
+        for chunk in iter(lambda: stream.read(1024*1024), b''):
+            h.update(chunk)
+    return h.hexdigest()
+
+def command(*args):
+    return subprocess.run(args, check=True, capture_output=True, text=True, timeout=30).stdout.strip()
+
+def engine_identity():
+    check(command('systemctl', 'is-active', 'xnlh-real') == 'active', 'Engine is not active')
+    pid = int(command('systemctl', 'show', 'xnlh-real', '-p', 'MainPID', '--value'))
+    check(pid > 0, 'Invalid engine PID')
+    check(sha(BASE/'bin/xnlh-real') == REAL_SHA, 'Engine disk identity drift')
+    check(sha(Path('/proc')/str(pid)/'exe') == REAL_SHA, 'Engine running identity drift')
+    return pid
+
+check(os.geteuid() == 0, 'Requires explicitly authorized sudo execution on production')
+check(BASE.resolve() == BASE and BACKUP.resolve() == BACKUP, 'Unexpected or symlinked base/backup')
+pid_before = engine_identity()
+stages = []
+for rel, old, new, mode, uid, gid in FILES:
+    target, backup = BASE/rel, BACKUP/rel
+    check(target.resolve() == target and backup.resolve() == backup, 'Symlinked rollback path')
+    check(sha(backup) == old, f'Invalid original backup: {rel}')
+    check(sha(target) in (old, new), f'Unexpected deployed target: {rel}')
+    stage = target.with_name(target.name+'.rollback-stage-ab3693a')
+    with stage.open('xb') as out, backup.open('rb') as inp:
+        for chunk in iter(lambda: inp.read(1024*1024), b''):
+            out.write(chunk)
+        out.flush()
+        os.fsync(out.fileno())
+    os.chmod(stage, mode)
+    os.chown(stage, uid, gid)
+    check(sha(stage) == old, f'Rollback stage mismatch: {rel}')
+    stages.append((stage, target, old, mode, uid, gid))
+check(engine_identity() == pid_before, 'Engine changed during rollback preparation')
+# All three old payloads are staged and verified before dashboard is stopped.
+command('systemctl', 'stop', 'xnlh-dashboard')
+check(command('systemctl', 'show', 'xnlh-dashboard', '-p', 'MainPID', '--value') == '0', 'Dashboard did not stop')
+check(command('systemctl', 'show', 'xnlh-dashboard', '-p', 'ActiveState', '--value') == 'inactive', 'Dashboard still active')
+for stage, target, old, mode, uid, gid in stages:
+    os.replace(stage, target)
+    check(sha(target) == old, f'Restored hash mismatch: {target}')
+    info = target.stat()
+    check((info.st_mode & 0o777, info.st_uid, info.st_gid) == (mode, uid, gid), 'Restored metadata mismatch')
+command('systemctl', 'start', 'xnlh-dashboard')
+check(command('systemctl', 'is-active', 'xnlh-dashboard') == 'active', 'Restored dashboard is not active')
+check(engine_identity() == pid_before, 'Engine identity changed')
+print('Rollback restored three original files; dashboard active; trading engine unchanged.')
 ```
