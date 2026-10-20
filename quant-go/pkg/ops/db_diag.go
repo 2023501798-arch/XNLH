@@ -73,7 +73,7 @@ func RunDBDiag(ctx context.Context, cfg *config.Config, p *output.Printer, opts 
 		"trading":  cfg.TradingDBPath,
 		"universe": cfg.UniverseDBPath,
 		"alpha":    cfg.AlphaOSDBPath,
-		"hl":       filepath.Join(cfg.ProjectRoot, "quant", "data", "hyperliquid_1h.db"),
+		"hl":       filepath.Join(cfg.DataDir, "hyperliquid_1h.db"),
 	}
 
 	switch action {

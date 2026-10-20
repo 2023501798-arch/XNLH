@@ -11,14 +11,6 @@ from flask import Flask, render_template, jsonify, request, Response
 import pandas as pd
 import numpy as np
 
-# Set data directory default for both Flask app and imported modules
-# 2026-08-24 复审修复 (P2-4): 此处曾无条件预置 XNLH_DATA_DIR, 架空了下方
-# _DATA_DIR 的模块相对回退 (本地开发机查询全部打到不存在的 /opt/xnlh/data)。
-# 现改为: 未设置时才注入服务器默认值 — setdefault 语义, 本地回退可达。
-if not os.environ.get('XNLH_DATA_DIR'):
-    _is_server = os.path.isdir('/opt/xnlh/data')
-    if _is_server:
-        os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 # Add project root to sys.path so trading modules are importable
 # 注意: 此处 _project_root 实际指向 quant/ (trading.* 的父包), 不是仓库根。
 # T-BT-06: 实验页需要 import quant.backtest.pipeline.storage, 故额外把仓库根
@@ -52,6 +44,17 @@ load_dotenv('/opt/xnlh/.env.dashboard')                       # 服务器同款
 _extra_env = os.environ.get('DASHBOARD_ENV_FILE')
 if _extra_env:
     load_dotenv(_extra_env)
+
+# Set data directory default for both Flask app and imported modules
+# 2026-08-24 复审修复 (P2-4): 此处曾无条件预置 XNLH_DATA_DIR, 架空了下方
+# _DATA_DIR 的模块相对回退 (本地开发机查询全部打到不存在的 /opt/xnlh/data)。
+# 现改为: 未设置时才注入服务器默认值 — setdefault 语义, 本地回退可达。
+# dotenv中的目录同样是显式边界；服务器自动默认值必须在它之后填充。
+_EXPLICIT_DATA_DIR = bool(os.environ.get('XNLH_DATA_DIR'))
+if not os.environ.get('XNLH_DATA_DIR'):
+    _is_server = os.path.isdir('/opt/xnlh/data')
+    if _is_server:
+        os.environ['XNLH_DATA_DIR'] = '/opt/xnlh/data'
 
 @app.before_request
 def check_authentication():
@@ -1457,9 +1460,9 @@ def api_engine_config():
 # ===== POOL / ROTATION / UNIVERSE (v6.1 2026-08-23: 选股桥接可视化) =====
 UNIVERSE_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'universe', 'universe.db')
 STOCK_PERP_DB = os.path.join(_DATA_DIR, 'hyperliquid_1h.db')
-if not os.path.exists(STOCK_PERP_DB):
+if not _EXPLICIT_DATA_DIR and not os.path.exists(STOCK_PERP_DB):
     STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'hyperliquid_1h.db')
-if not os.path.exists(STOCK_PERP_DB):
+if not _EXPLICIT_DATA_DIR and not os.path.exists(STOCK_PERP_DB):
     STOCK_PERP_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), 'data', 'stock_perp.db')
 
 
@@ -1668,20 +1671,24 @@ def api_pool():
     # COUNT(DISTINCT symbol) 整体当作"选股库标的数"展示 (370), 与真实选股范围
     # 相差 3 倍有余, 且被误读为"分库没生效" (T-61)。
     # 现拆双口径: symbols = 股票口径 (面板主显), symbols_all = 全市场容量 (副显)。
-    sp = {}
+    sp = {'valid': False, 'status': 'unavailable',
+          'error': f'Historical candle data unavailable: {STOCK_PERP_DB}',
+          'max_age_h': None, 'symbols': None, 'symbols_all': None}
     r = query_db(STOCK_PERP_DB,
                  "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n, "
                  "COUNT(DISTINCT CASE WHEN symbol LIKE 'XYZ-%' THEN symbol END) AS n_stock "
                  "FROM ohlcv_1h")
     if r and 'error' not in r[0] and r[0].get('m') is not None:
         row = r[0]
-        sp = {'max_age_h': _age_hours(row['m']),
+        sp = {'valid': True, 'status': 'available',
+              'max_age_h': _age_hours(row['m']),
               'symbols': row.get('n_stock') or row['n'],
               'symbols_all': row['n']}
     else:
         r = query_db(STOCK_PERP_DB, "SELECT MAX(ts) AS m, COUNT(DISTINCT symbol) AS n FROM ohlcv WHERE interval='1h'")
         if r and 'error' not in r[0] and r[0].get('m') is not None:
-            sp = {'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n'],
+            sp = {'valid': True, 'status': 'available',
+                  'max_age_h': _age_hours_ms(r[0]['m']), 'symbols': r[0]['n'],
                   'symbols_all': r[0]['n']}
     out['stock_perp'] = sp
 

@@ -23,15 +23,20 @@ def _valid_db(p):
         return False
 
 
-try:
-    from quant.config.paths import get_db_path
-    _HL_1H_DB_PATH = get_db_path('hyperliquid_1h.db')
-    if not _valid_db(_HL_1H_DB_PATH):
-        _fallback = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
-        if _valid_db(_fallback):
-            _HL_1H_DB_PATH = _fallback
-except Exception:
-    _HL_1H_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+_explicit_data_dir = os.environ.get('XNLH_DATA_DIR')
+if _explicit_data_dir:
+    # 指定目录是输入边界；缺库交由消费者报告，不能混入旧布局的数据。
+    _HL_1H_DB_PATH = os.path.abspath(os.path.join(_explicit_data_dir, 'hyperliquid_1h.db'))
+else:
+    try:
+        from quant.config.paths import get_db_path
+        _HL_1H_DB_PATH = get_db_path('hyperliquid_1h.db')
+        if not _valid_db(_HL_1H_DB_PATH):
+            _fallback = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
+            if _valid_db(_fallback):
+                _HL_1H_DB_PATH = _fallback
+    except Exception:
+        _HL_1H_DB_PATH = os.path.join(_QUANT_DIR, 'data', 'hyperliquid_1h.db')
 _STOCK_PERP_DB_PATH = _HL_1H_DB_PATH  # 统一收口至 Hyperliquid 官方 1H 历史库
 
 # ===== Hyperliquid API =====

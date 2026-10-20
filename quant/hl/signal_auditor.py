@@ -15,6 +15,8 @@ Hyperliquid 纯只读实盘信号审计引擎 (Live Signal Auditor)
 import os
 import sys
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 import logging
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
@@ -42,19 +44,40 @@ _DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 _DEFAULT_AUDIT_DB = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "data", "signal_audit.db")
 
 
+def _resolve_db_path(value, default_path: str) -> str:
+    """仅未传参数时采用环境目录；显式坏路径不能触发默认回退。"""
+    if value is None:
+        directory = os.environ.get('XNLH_DATA_DIR')
+        value = os.path.join(directory, os.path.basename(default_path)) if directory else default_path
+    path = os.fspath(value)
+    if not isinstance(path, str) or not path.strip() or '\0' in path:
+        raise ValueError('Database path must be a nonempty filesystem path')
+    path = os.path.abspath(path)
+    if os.path.isdir(path):
+        raise ValueError(f'Database path is a directory: {path}')
+    return path
+
+
+
 class SignalAuditor:
     """实盘只读信号审计引擎"""
 
     def __init__(
         self,
-        db_path: str = _DEFAULT_DB_PATH,
-        audit_db_path: str = _DEFAULT_AUDIT_DB,
+        db_path: Optional[str] = None,
+        audit_db_path: Optional[str] = None,
         broker: Optional[HyperliquidBroker] = None,
         leverage: float = 2.0,
         default_weight: float = 0.20,
     ):
-        self.db_path = db_path
-        self.audit_db_path = audit_db_path
+        self.db_path = _resolve_db_path(db_path, _DEFAULT_DB_PATH)
+        self.audit_db_path = _resolve_db_path(audit_db_path, _DEFAULT_AUDIT_DB)
+        # 输出别名（含软/硬链）不得把审计DDL写进只读行情输入。
+        same_input = Path(self.db_path).resolve() == Path(self.audit_db_path).resolve()
+        if not same_input and os.path.exists(self.db_path) and os.path.exists(self.audit_db_path):
+            same_input = os.path.samefile(self.db_path, self.audit_db_path)
+        if same_input:
+            raise ValueError(f'Audit output must differ from candle input: {self.audit_db_path}')
         self.resolver = get_symbol_resolver()
         self.leverage = leverage
         self.default_weight = default_weight
@@ -91,7 +114,7 @@ class SignalAuditor:
         if not os.path.exists(self.db_path):
             return pd.DataFrame()
 
-        with sqlite3.connect(self.db_path) as conn:
+        with closing(sqlite3.connect(Path(self.db_path).as_uri() + '?mode=ro', uri=True)) as conn:
             query = """
                 SELECT ts, open, high, low, close, volume
                 FROM ohlcv_1h
@@ -260,11 +283,12 @@ def main():
     parser = argparse.ArgumentParser(description="Hyperliquid 纯只读信号审计工具")
     parser.add_argument("--symbols", type=str, default="AAPL,TSLA,BTC,ETH,SOXL", help="标的池列表 (逗号分隔)")
     parser.add_argument("--equity", type=float, default=500.0, help="参考测试净值 (USD, 默认 500)")
-    parser.add_argument("--db", type=str, default=_DEFAULT_DB_PATH, help="K 线数据库路径")
+    parser.add_argument("--db", type=str, default=None, help="K 线数据库路径 (默认遵从 XNLH_DATA_DIR)")
+    parser.add_argument("--audit-db", type=str, default=None, help="审计输出路径 (默认遵从 XNLH_DATA_DIR)")
     args = parser.parse_args()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
-    auditor = SignalAuditor(db_path=args.db)
+    auditor = SignalAuditor(db_path=args.db, audit_db_path=args.audit_db)
     results = auditor.audit_pool(symbols, current_equity=args.equity)
 
     print("\n==========================================================================================")

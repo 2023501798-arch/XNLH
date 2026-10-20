@@ -17,6 +17,8 @@ import sys
 import time
 import socket
 import sqlite3
+from contextlib import closing
+from pathlib import Path
 import logging
 import argparse
 import ipaddress
@@ -54,17 +56,32 @@ def _resolve_host_cached(hostname: str) -> str:
     return ip
 
 
+def _resolve_db_path(value, default_path: str) -> str:
+    """仅未传参数时采用环境目录；显式坏路径不能触发默认回退。"""
+    if value is None:
+        directory = os.environ.get('XNLH_DATA_DIR')
+        value = os.path.join(directory, os.path.basename(default_path)) if directory else default_path
+    path = os.fspath(value)
+    if not isinstance(path, str) or not path.strip() or '\0' in path:
+        raise ValueError('Database path must be a nonempty filesystem path')
+    path = os.path.abspath(path)
+    if os.path.isdir(path):
+        raise ValueError(f'Database path is a directory: {path}')
+    return path
+
+
+
 class FeedWatcher:
     """Hyperliquid 实时 K 线同步与保鲜检查器"""
 
-    def __init__(self, api_url: str = _DEFAULT_API_URL, db_path: str = _DEFAULT_DB_PATH):
+    def __init__(self, api_url: str = _DEFAULT_API_URL, db_path: Optional[str] = None):
         from urllib.parse import urlparse
         _host = (urlparse(api_url).hostname or "").lower()
         if _host not in _ALLOWED_API_HOSTS:
             raise ValueError(
                 f"[Feed Watch] api_url 主机不在 HL 官方白名单内: {_host} (允许: {_ALLOWED_API_HOSTS})")
         self.api_url = api_url
-        self.db_path = db_path
+        self.db_path = _resolve_db_path(db_path, _DEFAULT_DB_PATH)
         self.resolver = get_symbol_resolver()
 
     def fetch_candles(self, symbol: str, hours: int = 72) -> List[Dict[str, Any]]:
@@ -165,7 +182,7 @@ class FeedWatcher:
         :param target_db: 可选指定目标数据库路径
         :return: 成功写入的总行数
         """
-        db_file = target_db or self.db_path
+        db_file = _resolve_db_path(self.db_path if target_db is None else target_db, _DEFAULT_DB_PATH)
         os.makedirs(os.path.dirname(os.path.abspath(db_file)), exist_ok=True)
 
         total_inserted = 0
@@ -218,7 +235,7 @@ class FeedWatcher:
         :param target_db: 数据库路径
         :return: 保鲜状态字典
         """
-        db_file = target_db or self.db_path
+        db_file = _resolve_db_path(self.db_path if target_db is None else target_db, _DEFAULT_DB_PATH)
         if not os.path.exists(db_file):
             return {"is_fresh": False, "error": f"Database file not found: {db_file}", "details": {}}
 
@@ -226,35 +243,38 @@ class FeedWatcher:
         all_fresh = True
         details = {}
 
-        with sqlite3.connect(db_file) as conn:
-            for sym in symbols:
-                clean_sym = self.resolver.from_hl_symbol(sym)
-                # 支持查询 AAPL / XYZ-AAPL / AAPLUSDT
-                row = conn.execute("""
-                    SELECT MAX(ts) FROM ohlcv_1h WHERE symbol = ? OR symbol = ? OR symbol = ?
-                """, (clean_sym, f"XYZ-{clean_sym}", f"{clean_sym}USDT")).fetchone()
+        try:
+            with closing(sqlite3.connect(Path(db_file).as_uri() + '?mode=ro', uri=True)) as conn:
+                for sym in symbols:
+                    clean_sym = self.resolver.from_hl_symbol(sym)
+                    # 支持查询 AAPL / XYZ-AAPL / AAPLUSDT
+                    row = conn.execute("""
+                        SELECT MAX(ts) FROM ohlcv_1h WHERE symbol = ? OR symbol = ? OR symbol = ?
+                    """, (clean_sym, f"XYZ-{clean_sym}", f"{clean_sym}USDT")).fetchone()
 
-                last_ts_str = row[0] if row else None
-                if not last_ts_str:
-                    all_fresh = False
-                    details[clean_sym] = {"last_ts": None, "lag_hours": 9999.0, "status": "NO_DATA"}
-                    continue
-
-                try:
-                    last_dt = datetime.strptime(last_ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
-                    lag_hours = (now_utc - last_dt).total_seconds() / 3600.0
-                    is_sym_fresh = lag_hours <= max_lag_hours
-                    if not is_sym_fresh:
+                    last_ts_str = row[0] if row else None
+                    if not last_ts_str:
                         all_fresh = False
+                        details[clean_sym] = {"last_ts": None, "lag_hours": 9999.0, "status": "NO_DATA"}
+                        continue
 
-                    details[clean_sym] = {
-                        "last_ts": last_ts_str,
-                        "lag_hours": round(lag_hours, 2),
-                        "status": "FRESH" if is_sym_fresh else f"STALE (lag={lag_hours:.1f}h > {max_lag_hours}h)",
-                    }
-                except Exception as parse_err:
-                    all_fresh = False
-                    details[clean_sym] = {"last_ts": last_ts_str, "lag_hours": 9999.0, "status": f"PARSE_ERR: {parse_err}"}
+                    try:
+                        last_dt = datetime.strptime(last_ts_str, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+                        lag_hours = (now_utc - last_dt).total_seconds() / 3600.0
+                        is_sym_fresh = lag_hours <= max_lag_hours
+                        if not is_sym_fresh:
+                            all_fresh = False
+
+                        details[clean_sym] = {
+                            "last_ts": last_ts_str,
+                            "lag_hours": round(lag_hours, 2),
+                            "status": "FRESH" if is_sym_fresh else f"STALE (lag={lag_hours:.1f}h > {max_lag_hours}h)",
+                        }
+                    except Exception as parse_err:
+                        all_fresh = False
+                        details[clean_sym] = {"last_ts": last_ts_str, "lag_hours": 9999.0, "status": f"PARSE_ERR: {parse_err}"}
+        except sqlite3.Error as exc:
+            return {"is_fresh": False, "error": f"Database unavailable: {db_file}: {exc}", "details": details}
 
         return {
             "is_fresh": all_fresh,
@@ -269,11 +289,12 @@ def main():
     parser.add_argument("--sync", action="store_true", help="执行同步并入库")
     parser.add_argument("--check", action="store_true", help="仅检查保鲜度")
     parser.add_argument("--hours", type=int, default=72, help="回溯小时数 (默认 72)")
-    parser.add_argument("--db", type=str, default=_DEFAULT_DB_PATH, help="目标数据库路径")
+    parser.add_argument("--db", type=str, default=None, help="目标数据库路径 (默认 XNLH_DATA_DIR/alpha_os.db，未配置时使用历史布局)")
     args = parser.parse_args()
 
     symbols = [s.strip().upper() for s in args.symbols.split(",") if s.strip()]
     watcher = FeedWatcher(db_path=args.db)
+    args.db = watcher.db_path  # 后续检查、写入与打印必须使用同一已解析目标。
 
     if args.sync:
         print(f"[Feed Watch] 同步标的 {symbols} 到 {args.db} (最近 {args.hours} 小时)...")
@@ -283,6 +304,9 @@ def main():
     if args.check or not args.sync:
         res = watcher.check_candles_freshness(symbols, target_db=args.db)
         print("\n=== 行情保鲜状态报告 ===")
+        print(f"数据库: {watcher.db_path}")
+        if res.get("error"):
+            print(f"错误: {res['error']}")
         print(f"检查时间 (UTC): {res.get('checked_at')}")
         print(f"整体保鲜合格: {'[PASS]' if res.get('is_fresh') else '[FAIL]'}")
         for sym, d in res.get("details", {}).items():

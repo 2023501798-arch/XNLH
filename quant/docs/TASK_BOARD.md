@@ -1,5 +1,7 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+> **首批修复进度**: codex；用户已明确“按这个范围修”；5业务文件修改完成，旧实现反向用例7失败/3通过、Go三场景旧库误读已复现；最终45项Python定向、Go ops race/vet通过；真实dotenv入口漏洞已修并获独立复查，全量待运行。未合main、未部署。
+
 > **T-OPS-32本轮**: codex；2026-10-20：完成当前源码/消费闭包复核，私有Python四场景与真实Go RunDBDiag证实显式目录缺库可读旧B。形成首批5文件路径边界计划，待具体确认；不改业务、不操作生产。上一告警已部署，文档32eec64仍待合，不重复发布。
 
 > **版本定位**: 全项目统一任务调度中心、跨模型/跨会话无损交接港
@@ -577,8 +579,8 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `non_backtest_minimal_plan_ready_pending_confirmation`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
-  - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。未经计划确认不改路径。
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `non_backtest_batch1_targeted_passed_full_gate_pending`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
+  - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
   - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。
   - [具体计划与调用边界](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)：先共用契约用例/现有适配入口，再复核生产、手动CLI、测试及研究的潜在闭包，按角色显式选择物理库；全调用方覆盖后才评估本地拔链，生产两实体不合并。
   - 依AGENTS §3 Ask First 6先确认计划再改路径；核心适配diff/规则文件/合入/生产操作后续各自审批。未拔链、未改import或数据库，不借此扩大研究/搬目录范围。
