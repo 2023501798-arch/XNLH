@@ -26,7 +26,7 @@
 - Python相关6个套件：60 passed、0 skipped（13.35秒；外部13.928秒）；新增14例均是真实隔离子进程的导入/查询/写入，不以mock掉被审函数求通过。
 - Rust本包94单测 + 14原CLI + 5新CLI通过；新CLI内部覆盖缺表/坏表/空/停用/坏JSON/非bool/坏列/矛盾重复/legacy/de-dup/recovery、preflight/signals、指定账本。Rust94包含池未知后的真实注入发送器失败重试/冷却与恢复，不外发消息。
 - 本包clippy --all-targets -D warnings、fmt和契约审计通过（ERROR0/WARN16、回测101处记录）；未新增豁免或修改门禁。
-- 原日志与直接subprocess数字收据保存在scratch/path-tail-fix-20261021；最终source/新release/全量收据在完成后追加。
+- 原日志与直接subprocess数字收据保存在scratch/path-tail-fix-20261021；最终source/新release/全量收据已在后文绑定。
 
 ## 验证隔离与边界
 
@@ -98,4 +98,186 @@ with tempfile.TemporaryDirectory(dir=OUT,prefix='private-env-') as temp:
   (OUT/(label+'.json')).write_text(json.dumps(r,indent=2)+chr(10));print(label,json.dumps(r),flush=True)
   print(log.read_text()[-1600:],flush=True)
   if p.returncode:raise SystemExit(p.returncode)
+```
+
+## 固定源码与最终全量发布验证
+
+固定业务7561796ad7e1ac4b261a83ce9f9a84444f71605d，tracked diff在门禁前后均空；后续提交只更新文档，业务和测试不再改。固定源码后cargo build --release -p xnlh-ops增量验证通过，新ops SHA2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59；初次编译日志与固定提交后的构建收据分别保留。未新建依赖、未声称独立环境可重建。
+
+最终13/13、直接数字退出0，门禁145.49秒，外部单调145.706秒；TESTS450passed/6skipped，PARITY_CONTRACT2passed/20deselected。跳过/未选中的场景未验证，不因门禁整体绿而改成通过。
+
+三个输入均为本地历史镜像mode=ro backup的私有副本；hyperliquid别名仍指私有alpha同实体。原三个数据库主文件前后SHA均不变，不声称cache/sidecar均无副作用。user/mount namespace隐藏宿主.env并移除DAC覆盖能力；全量未切断网络，旧DNS/HTTP检查仍可运行，新子进程测试各自禁网。本轮无生产连接/数据库/实际Telegram送达或策略上线。
+
+原始日志、JSON与本次ops留存scratch/path-tail-fix-20261021；临时脚本/输入副本/私有软链和本任务worktree收尾清理，保留主工作树原有CLAUDE.md及.claude/settings.json删除。
+
+### 源码与产物身份
+
+```json
+{
+  "source_sha": "7561796ad7e1ac4b261a83ce9f9a84444f71605d",
+  "tracked_diff_empty": true,
+  "files_sha256": {
+    "quant/config/paths.py": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+    "quant/trading/db.py": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+    "quant/universe/data_refresh.py": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467",
+    "quant/trading/pool_bridge.py": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+    "quant/trading/state.py": "ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56",
+    "quant-rs/bins/xnlh-ops/src/heartbeat.rs": "c6706af2acd6718d4a9b8d1095ff3c579910f73af2d8bc6bea37020badcb9bea",
+    "quant-rs/bins/xnlh-ops/src/main.rs": "8e72ae1fd1314fc029eba1d936dab6655217bcedad491268c593586aa3ed13be",
+    "quant/tests/test_path_tail_readonly.py": "84677c8040663aed2e6ddc8850f4c5fad62a08056266a3714b5b3f84d1c4eca3",
+    "quant-rs/bins/xnlh-ops/tests/pool_boundary.rs": "225c6053c5e56804edf502161d8b0f6dac6799589233e1831708cfb87a87de39"
+  },
+  "release": {
+    "path": "/mnt/d/XNLH/scratch/path-tail-fix-20261021/xnlh-ops",
+    "size": 8247032,
+    "sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+    "command": [
+      "cargo",
+      "build",
+      "--release",
+      "-p",
+      "xnlh-ops"
+    ],
+    "proc_returncode": 0,
+    "seconds": 1.574,
+    "build_log_sha256": "fd1b92161a096f36553c7e7b2e9669f195902d69b7c9a4c79a7b8a7771cf12ad",
+    "initial_compile_log_sha256": "73642bbc7d42ebac611d652294d7bc989097ae3c729934a0cacf15408264a6c3",
+    "installed": false
+  }
+}
+```
+
+### 最终直接收据
+
+```json
+{
+  "source_sha": "7561796ad7e1ac4b261a83ce9f9a84444f71605d",
+  "tracked_diff_empty_before": true,
+  "tracked_diff_empty_after": true,
+  "command": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "wrapper": [
+    "setpriv",
+    "--bounding-set=-dac_override,-dac_read_search",
+    "--"
+  ],
+  "started_utc": "2026-10-21T09:35:22.428377+00:00",
+  "finished_utc": "2026-10-21T09:37:48.133863+00:00",
+  "seconds": 145.706,
+  "proc_returncode": 0,
+  "log_sha256": "6f1fa308ee53330f71fc75eee2d8976a397ffdccc8d863eb2c6a75c1cc342627",
+  "credential_paths_hidden": [
+    "/mnt/d/XNLH/.env"
+  ],
+  "network_namespace": false,
+  "private_inputs": {
+    "inputs": [
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+        "source_sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+        "private_copy": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-data/alpha_os.db",
+        "private_sha256": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700"
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+        "source_sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+        "private_copy": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-data/trading_log.db",
+        "private_sha256": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+        "source_sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+        "private_copy": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-data/universe.db",
+        "private_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+      }
+    ],
+    "backends": [
+      {
+        "source": "/mnt/d/XNLH/scratch/path-tail-fix-20261021/xnlh-ops",
+        "backend": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-target/release/xnlh-ops",
+        "sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+      },
+      {
+        "source": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+        "backend": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-target/release/backtest-cli",
+        "sha256": "1eac9f8512f864df75fd24a0f9389b4f8d9f49dd4f8d0daf6ef7cd0639a99e4f"
+      }
+    ],
+    "private_data_dir": "/home/man_shan_ji/wt/codex-path-tail-fix-20261021/scratch/gate-data"
+  },
+  "original_mainfile_hashes_after": [
+    {
+      "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+      "sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+      "unchanged": true
+    },
+    {
+      "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+      "sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+      "unchanged": true
+    },
+    {
+      "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+      "sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+      "unchanged": true
+    }
+  ]
+}
+```
+
+### 全量原始输出
+
+```text
+===========================================================================
+  XNLH Code Check — 全量发布门禁 (13/13 完整验证)
+===========================================================================
+  [PASS] BLIND            ( 4.73s) — Total Return:        +14.55% | U-1 guard ON
+  [PASS] DATA             ( 0.15s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 5.9 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 0.22s) — 146 files
+  [PASS] F821             ( 0.08s) — all clean
+  [PASS] PARAM_AUDIT      ( 1.02s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            (114.82s) — 450 passed, 6 skipped in 114.03s (0:01:54)
+  [PASS] PARITY_CONTRACT  ( 1.20s) — 2 passed, 20 deselected in 0.87s
+  [PASS] INTEGRATION      ( 1.82s) — RESULT: 6 PASS / 0 FAIL
+  [PASS] RUST_PARITY      ( 1.96s) — RESULT: 0 discrepancies
+  [PASS] RUST_CONTRACT    ( 0.38s) — 汇总: 实盘域 ERROR 0 / WARN 16   ｜   回测域记录 101 处（豁免）
+  [PASS] OPS_PARITY       ( 1.51s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)
+  [PASS] GO               (17.59s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)
+  [PASS] DOCS_AUDIT       ( 0.00s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 13/13 PASS [总耗时: 145.49s]
+===========================================================================
+```
+
+### 实际全量驱动
+
+```python
+from pathlib import Path
+import subprocess,os,json,time,datetime,hashlib,re,sys
+ROOT=Path('/mnt/d/XNLH');WT=Path('/home/man_shan_ji/wt/codex-path-tail-fix-20261021');OUT=ROOT/'scratch/path-tail-fix-20261021'
+if '--inside' not in sys.argv:
+ p=subprocess.run(['unshare','-Urm','--',sys.executable,__file__,'--inside']);sys.exit(p.returncode)
+subprocess.run(['mount','--make-rprivate','/'],check=True)
+empty=OUT/'empty-env';empty.write_bytes(b'');hidden=[]
+for p in [ROOT/'.env',ROOT/'quant/.env',ROOT/'quant/.env.dashboard',Path('/opt/xnlh/.env'),Path('/opt/xnlh/.env.dashboard'),WT/'.env',WT/'quant/.env',WT/'quant/.env.dashboard',WT.parent/'.env',Path('/home/man_shan_ji/.env')]:
+ if p.is_file():
+  subprocess.run(['mount','--bind',str(empty),str(p)],check=True);hidden.append(str(p))
+sha=subprocess.check_output(['git','-C',str(WT),'rev-parse','HEAD'],text=True).strip()
+assert subprocess.check_output(['git','-C',str(WT),'status','--porcelain'],text=True).strip()==''
+manifest=json.loads((OUT/'gate-inputs.json').read_text())
+env={k:v for k,v in os.environ.items() if not re.search(r'PRIVATE_KEY|API_KEY|API_SECRET|TOKEN|PASSWORD|DASHBOARD_PASS|MASTER_ADDRESS|ACCOUNT_ADDRESS',k,re.I)}
+env.update(XNLH_DATA_DIR=manifest['private_data_dir'],PYTHON_DOTENV_DISABLED='1',PYTHONDONTWRITEBYTECODE='1',GOPROXY='off',GOSUMDB='off')
+cmd=['/home/man_shan_ji/xnlh-venv/bin/python','quant/scripts/code_check.py','--full']
+wrapper=['setpriv','--bounding-set=-dac_override,-dac_read_search','--',*cmd]
+log=OUT/'full-gate.log';assert not log.exists()
+tick=time.monotonic();stamp=datetime.datetime.now(datetime.timezone.utc).isoformat()
+with log.open('w') as f:p=subprocess.run(wrapper,cwd=WT,env=env,stdout=f,stderr=subprocess.STDOUT)
+r={'source_sha':sha,'tracked_diff_empty_before':True,'tracked_diff_empty_after':not subprocess.check_output(['git','-C',str(WT),'status','--porcelain'],text=True).strip(),'command':cmd,'wrapper':wrapper[:3],'started_utc':stamp,'finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'seconds':round(time.monotonic()-tick,3),'proc_returncode':p.returncode,'log_sha256':hashlib.sha256(log.read_bytes()).hexdigest(),'credential_paths_hidden':hidden,'network_namespace':False,'private_inputs':manifest,'original_mainfile_hashes_after':[]}
+for item in manifest['inputs']:
+ actual=hashlib.sha256(Path(item['source']).read_bytes()).hexdigest();r['original_mainfile_hashes_after'].append({'source':item['source'],'sha256':actual,'unchanged':actual==item['source_sha256']})
+(OUT/'full-gate.json').write_text(json.dumps(r,indent=2)+chr(10))
+print(log.read_text());print(json.dumps(r,indent=2));sys.exit(p.returncode)
 ```
