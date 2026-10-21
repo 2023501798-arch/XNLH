@@ -19,6 +19,7 @@
   - 本模块只写配置, 不下单; 下单时机由引擎信号决定
 """
 import os
+from pathlib import Path
 
 _SYMBOLS_TABLE_HINT = 'quant/universe/universe.db'
 
@@ -37,7 +38,8 @@ def _cfg_from_universe_table(symbol):
     try:
         import sqlite3
         # T-OPS-41: 配置 30s 繁忙等待与 PRAGMA busy_timeout
-        conn = sqlite3.connect(_universe_db_path(), timeout=30.0)
+        uri = Path(_universe_db_path()).absolute().as_uri() + "?mode=ro"
+        conn = sqlite3.connect(uri, uri=True, timeout=30.0)
         conn.execute("PRAGMA busy_timeout = 5000;")
         try:
             row = conn.execute(

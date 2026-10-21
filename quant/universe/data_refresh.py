@@ -168,6 +168,8 @@ def refresh_stock_perp(interval='1h', verbose=True, db_path=None,
         finally:
             conn.close()
         return total_new, failed
+    if not db_path:
+        os.makedirs(os.path.dirname(os.path.abspath(target_db)), exist_ok=True)
     conn = sqlite3.connect(target_db, timeout=30)
     try:
         conn.execute("PRAGMA journal_mode=WAL")
@@ -395,7 +397,11 @@ def refresh_alpha_os(interval='1h', verbose=True, db_path=None,
     **不改变任何控制流与成功率口径**: 失败仍计入 failed, 仍只 WARN 不 abort
     (T-FIX-15 的 fail-closed 只覆盖生产池标的), 落库仍单事务, 分页逻辑不变。
     """
-    conn = sqlite3.connect(db_path or _alpha_os_db_path(), timeout=30)
+    target_db = db_path or _alpha_os_db_path()
+    # Preserve default first-use creation at the writer, not config import time.
+    if not db_path:
+        os.makedirs(os.path.dirname(os.path.abspath(target_db)), exist_ok=True)
+    conn = sqlite3.connect(target_db, timeout=30)
     _fetch = fetch_page or _fetch_page
     iv_ms = _interval_ms(interval)
     total_new, failed = 0, []

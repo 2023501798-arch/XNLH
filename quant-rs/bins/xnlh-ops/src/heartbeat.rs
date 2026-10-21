@@ -2,7 +2,6 @@ use anyhow::{Context, Result};
 use chrono::{DateTime, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use rusqlite::{Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -300,71 +299,70 @@ fn telegram_html(text: &str) -> String {
         .replace('>', "&gt;")
 }
 
-/// 活跃交易池动态解析 (三级回退):
-/// 1. trading_log.db pool_symbols 表 (config JSON 的 active 字段过滤)
-/// 2. universe.db symbols WHERE state='PRODUCTION' (base_asset 列)
-/// 3. 代码默认 ['SNDK', 'SPCX']
-pub fn resolve_pool_symbols(data_dir: &Path) -> (Vec<String>, &'static str) {
-    let trading_db = data_dir.join("trading_log.db");
-    if trading_db.exists() {
-        if let Ok(conn) = Connection::open(&trading_db) {
-            if let Ok(mut stmt) = conn.prepare("SELECT symbol, config FROM pool_symbols") {
-                if let Ok(rows) = stmt.query_map([], |r| {
-                    let sym: String = r.get(0)?;
-                    let cfg: Option<String> = r.get(1)?;
-                    Ok((sym, cfg))
-                }) {
-                    let mut syms = Vec::new();
-                    let mut seen = HashSet::new();
-                    for item in rows.flatten() {
-                        let (s, cfg) = item;
-                        let active = cfg
-                            .as_deref()
-                            .and_then(|c| serde_json::from_str::<serde_json::Value>(c).ok())
-                            .and_then(|v| v.get("active").and_then(|a| a.as_bool()))
-                            .unwrap_or(true);
-                        if active && seen.insert(s.clone()) {
-                            syms.push(s);
-                        }
-                    }
-                    if !syms.is_empty() {
-                        return (syms, "pool_symbols");
+/// Only a valid execution-pool table proves which symbols this ledger monitors.
+/// Universe candidates and code defaults cannot certify an unavailable execution pool.
+pub fn resolve_pool_symbols(data_dir: &Path) -> Result<(Vec<String>, &'static str)> {
+    resolve_pool_symbols_in_db(&data_dir.join("trading_log.db"))
+}
+
+/// The explicit signals ledger override must also determine the monitored pool.
+pub fn resolve_pool_symbols_in_db(trading_db: &Path) -> Result<(Vec<String>, &'static str)> {
+    let read_pool = || -> Result<Vec<String>> {
+        let conn =
+            Connection::open_with_flags(trading_db, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+                .with_context(|| {
+                    format!("cannot read execution ledger {}", trading_db.display())
+                })?;
+        let mut stmt = conn.prepare("SELECT symbol, config FROM pool_symbols")?;
+        let mut rows = stmt.query([])?;
+        let mut symbols = Vec::new();
+        let mut seen = std::collections::HashMap::new();
+        while let Some(row) = rows.next()? {
+            let symbol: String = row.get(0)?;
+            anyhow::ensure!(
+                !symbol.trim().is_empty()
+                    && symbol.trim() == symbol
+                    && !symbol.chars().any(char::is_control),
+                "invalid execution-pool symbol"
+            );
+            let config: Option<String> = row.get(1)?;
+            // NULL and objects without active are legal legacy rows. An explicit
+            // active value must be boolean; invalid JSON is evidence failure.
+            let active = match config {
+                None => true,
+                Some(raw) => {
+                    let value: serde_json::Value =
+                        serde_json::from_str(&raw).context("invalid execution-pool config JSON")?;
+                    let object = value
+                        .as_object()
+                        .context("execution-pool config must be an object")?;
+                    match object.get("active") {
+                        None => true,
+                        Some(serde_json::Value::Bool(active)) => *active,
+                        Some(_) => anyhow::bail!("execution-pool active must be boolean"),
                     }
                 }
+            };
+            if let Some(previous) = seen.insert(symbol.clone(), active) {
+                anyhow::ensure!(
+                    previous == active,
+                    "conflicting execution-pool active flags"
+                );
+                continue;
+            }
+            if active {
+                symbols.push(symbol);
             }
         }
-    }
-
-    let udb_candidates = [
-        data_dir.join("universe.db"),
-        data_dir.join("universe_hl.db"),
-        PathBuf::from("quant/universe/universe.db"),
-        PathBuf::from("../quant/universe/universe.db"),
-    ];
-    for udb in &udb_candidates {
-        if udb.exists() {
-            if let Ok(conn) = Connection::open(udb) {
-                if let Ok(mut stmt) =
-                    conn.prepare("SELECT base_asset FROM symbols WHERE state = 'PRODUCTION'")
-                {
-                    if let Ok(rows) = stmt.query_map([], |r| r.get::<_, String>(0)) {
-                        let mut syms = Vec::new();
-                        let mut seen = HashSet::new();
-                        for s in rows.flatten() {
-                            if !s.is_empty() && seen.insert(s.clone()) {
-                                syms.push(s);
-                            }
-                        }
-                        if !syms.is_empty() {
-                            return (syms, "PRODUCTION");
-                        }
-                    }
-                }
-            }
-        }
-    }
-
-    (vec!["SNDK".to_string(), "SPCX".to_string()], "code-default")
+        anyhow::ensure!(
+            !symbols.is_empty(),
+            "execution pool is empty or fully inactive"
+        );
+        Ok(symbols)
+    };
+    read_pool()
+        .map(|symbols| (symbols, "pool_symbols"))
+        .context("执行池不可确认 (pool_symbols)")
 }
 
 /// 双信号存活与新鲜度判定:
@@ -606,10 +604,14 @@ where
             return Err(err);
         }
     };
-    let (symbols, pool_src) = resolve_pool_symbols(data_dir);
+    let (symbols, pool_src, mut problems) = match resolve_pool_symbols(data_dir) {
+        Ok((symbols, source)) => (symbols, source, Vec::new()),
+        Err(error) => (Vec::new(), "unknown", vec![format!("{:#}", error)]),
+    };
     println!("[heartbeat] 监控池 ({}): {:?}", pool_src, symbols);
 
-    let problems = check_signals(alpha_db, trading_db, &symbols, now);
+    // Keep unknown-pool failures inside the existing persist/retry/cooldown flow.
+    problems.extend(check_signals(alpha_db, trading_db, &symbols, now));
 
     if problems.is_empty() {
         state.fail_count = 0;
@@ -1053,18 +1055,98 @@ mod tests {
         p
     }
 
+    #[tokio::test]
+    async fn test_unknown_pool_preserves_failure_delivery_retry_and_recovery() {
+        let fixture = DeliveryFixture::new("SNDK");
+        let now = Utc::now();
+        fixture.healthy("SNDK", now);
+        Connection::open(&fixture.trading)
+            .unwrap()
+            .execute("DELETE FROM pool_symbols", [])
+            .unwrap();
+        let calls = Arc::new(AtomicUsize::new(0));
+        for n in 1..=4 {
+            let counter = calls.clone();
+            let problems = run_heartbeat_internal(
+                &fixture.dir,
+                &fixture.state,
+                &fixture.alpha,
+                &fixture.trading,
+                3,
+                now,
+                now.timestamp() as f64,
+                move |_| {
+                    counter.fetch_add(1, Ordering::SeqCst);
+                    async move { n == 4 }
+                },
+            )
+            .await
+            .unwrap();
+            assert!(problems.iter().any(|p| p.contains("执行池不可确认")));
+            let state = load_state(&fixture.state).unwrap();
+            assert_eq!(state.fail_count, n);
+            if n < 4 {
+                assert_eq!(state.last_alert, 0.0);
+            }
+        }
+        assert_eq!(
+            calls.load(Ordering::SeqCst),
+            2,
+            "third send fails; fourth retries"
+        );
+        let alert = load_state(&fixture.state).unwrap().last_alert;
+        let problems = run_heartbeat_internal(
+            &fixture.dir,
+            &fixture.state,
+            &fixture.alpha,
+            &fixture.trading,
+            3,
+            now + chrono::Duration::seconds(60),
+            now.timestamp() as f64 + 60.0,
+            |_| async {
+                panic!("cooldown must suppress duplicate delivery");
+            },
+        )
+        .await
+        .unwrap();
+        assert!(!problems.is_empty());
+        assert_eq!(load_state(&fixture.state).unwrap().last_alert, alert);
+        Connection::open(&fixture.trading)
+            .unwrap()
+            .execute(
+                "INSERT INTO pool_symbols VALUES('SNDK','{}','2026-10-21')",
+                [],
+            )
+            .unwrap();
+        let problems = run_heartbeat_internal(
+            &fixture.dir,
+            &fixture.state,
+            &fixture.alpha,
+            &fixture.trading,
+            3,
+            now + chrono::Duration::seconds(61),
+            now.timestamp() as f64 + 61.0,
+            |_| async { true },
+        )
+        .await
+        .unwrap();
+        assert!(problems.is_empty());
+        let state = load_state(&fixture.state).unwrap();
+        assert_eq!(state.fail_count, 0);
+        assert_eq!(state.last_alert, alert);
+    }
+
     #[test]
-    fn test_pool_symbols_fallback() {
+    fn test_pool_symbols_requires_execution_evidence() {
         let temp_dir = std::env::temp_dir().join(format!(
             "xnlh_hb_test_{}",
             Utc::now().timestamp_nanos_opt().unwrap_or(0)
         ));
         std::fs::create_dir_all(&temp_dir).unwrap();
 
-        // 1. 空目录 -> code-default
-        let (syms, src) = resolve_pool_symbols(&temp_dir);
-        assert_eq!(src, "code-default");
-        assert_eq!(syms, vec!["SNDK", "SPCX"]);
+        // Missing evidence is unknown, and a readonly probe must not create a DB.
+        assert!(resolve_pool_symbols(&temp_dir).is_err());
+        assert!(!temp_dir.join("trading_log.db").exists());
 
         // 2. trading_log.db pool_symbols 存在
         let trading_db = mk_trading_db(&temp_dir);
@@ -1080,7 +1162,7 @@ mod tests {
         )
         .unwrap();
 
-        let (syms2, src2) = resolve_pool_symbols(&temp_dir);
+        let (syms2, src2) = resolve_pool_symbols(&temp_dir).unwrap();
         assert_eq!(src2, "pool_symbols");
         assert_eq!(syms2, vec!["NVDA"], "active=false 必须被过滤");
 
@@ -1284,6 +1366,13 @@ mod tests {
         let state_file = temp_dir.join("real_heartbeat_state.json");
         let alpha_db = mk_alpha_db(&temp_dir);
         let trading_db = mk_trading_db(&temp_dir);
+        Connection::open(&trading_db)
+            .unwrap()
+            .execute_batch(
+                "INSERT INTO pool_symbols VALUES('SNDK','{}','2026-09-17');
+             INSERT INTO pool_symbols VALUES('SPCX','{}','2026-09-17');",
+            )
+            .unwrap();
 
         // 插入新鲜数据
         let a_conn = Connection::open(&alpha_db).unwrap();

@@ -1188,7 +1188,7 @@ async fn run_preflight(push: bool) -> Result<usize> {
     let data_dir = detect_data_dir()?;
     let trading_db = get_db_path("trading_log.db", None)?;
     let alpha_db = get_db_path("alpha_os.db", None)?;
-    let (symbols, _src) = heartbeat::resolve_pool_symbols(&data_dir);
+    let (symbols, _src) = heartbeat::resolve_pool_symbols(&data_dir)?;
     let now = Utc::now();
 
     let mut checks = preflight::static_checks(&data_dir, &trading_db, &alpha_db, &symbols, now);
@@ -1215,14 +1215,13 @@ async fn run_signals(
 ) -> Result<()> {
     heartbeat::load_dotenv();
     let db_path = get_db_path("trading_log.db", db_trading_opt)?;
-    let data_dir = detect_data_dir()?;
+    let (symbols, pool_src) = heartbeat::resolve_pool_symbols_in_db(&db_path)?;
     let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let since_day = (Utc::now() - chrono::Duration::days(days))
         .format("%Y-%m-%d")
         .to_string();
     let rows = signals::fetch_daily_counts(&conn, &since_day)?;
 
-    let (symbols, pool_src) = heartbeat::resolve_pool_symbols(&data_dir);
     let mut health = signals::build(&rows, &symbols, days);
     health.pool_src = pool_src.to_string();
 

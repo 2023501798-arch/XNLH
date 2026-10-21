@@ -1,0 +1,38 @@
+{
+  "python_independent_initial_block_and_original_candidate_contrast": [
+    {
+      "action": "state",
+      "variant": "baseline_paths",
+      "proc_returncode": 0,
+      "stdout": "{\"value\": \"review_value\", \"dbs\": [\"selected/trading_log.db\"]}\n",
+      "stderr": ""
+    },
+    {
+      "action": "state",
+      "variant": "candidate_paths",
+      "proc_returncode": 0,
+      "stdout": "{\"error\": \"OperationalError: unable to open database file\", \"dbs\": []}\n",
+      "stderr": ""
+    },
+    {
+      "action": "stock_perp",
+      "variant": "baseline_paths",
+      "proc_returncode": 0,
+      "stdout": "{\"stock_perp_path\": \"/mnt/d/XNLH/scratch/path-tail-fix-20261021/review-closure-yb9t01is/stock_perp-baseline_paths/src/data/hyperliquid_1h.db\", \"result\": [0, []], \"dbs\": [\"src/data/hyperliquid_1h.db\"]}\n",
+      "stderr": ""
+    },
+    {
+      "action": "stock_perp",
+      "variant": "candidate_paths",
+      "proc_returncode": 0,
+      "stdout": "{\"stock_perp_path\": \"/mnt/d/XNLH/scratch/path-tail-fix-20261021/review-closure-yb9t01is/stock_perp-candidate_paths/src/data/hyperliquid_1h.db\", \"error\": \"OperationalError: unable to open database file\", \"dbs\": []}\n",
+      "stderr": ""
+    }
+  ],
+  "python_reviewed_source_sha256": {
+    "quant/trading/state.py": "ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56",
+    "quant/universe/data_refresh.py": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467",
+    "quant/tests/test_path_tail_readonly.py": "84677c8040663aed2e6ddc8850f4c5fad62a08056266a3714b5b3f84d1c4eca3"
+  },
+  "final_review": "Rust and Python independent reviewers approve current scope; full gate still pending"
+}
