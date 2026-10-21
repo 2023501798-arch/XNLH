@@ -1,0 +1,886 @@
+{
+  "recorded_utc": "2026-10-21 06:59:56",
+  "baseline_main": "1635bf98e626a7fcc704685bd7bc326e5b5e3c1f",
+  "runtime": {
+    "source_sha": "20242c0358952ef7dc3f68e4a546da8c0eb2945f",
+    "main_baseline": "1635bf98e626a7fcc704685bd7bc326e5b5e3c1f",
+    "source_sha256": {
+      "quant/config/paths.py": "4adc288f4b6acf2e605cf5201c0b302973e872f3d6ebd2e7972505ea23886028",
+      "quant/config/settings.py": "c01f0a2b4659f1f8d925cfb7c9f342598e73a97a4893d37700d70f9d96d0d649",
+      "quant/trading/db.py": "cc31ed92287aae21575f8fb1140716555927f3723db1ec813b1a32e28d937ede",
+      "quant/trading/pool_bridge.py": "c94569fbc83253368ccf18d9d0685d3d00548b8e24b1bb1e273d2a6e473da45c",
+      "quant/universe/config.py": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6",
+      "quant-go/pkg/config/paths.go": "d421fcd918f66e913647d1c7aeb6d211aa7d77e138ded9ce20eb4ba4511c008f",
+      "quant-rs/bins/xnlh-ops/src/heartbeat.rs": "ff643302fbea7007c973f5eda2fd092cf8833f0312b23b0b44fc5893ce5acca8"
+    },
+    "ops_binary_sha256": "82b92561b4a2fb83de65399d5e5be6870a3ec9e72308393bd1e4da6d2a60e791",
+    "cases": [
+      {
+        "started_utc": "2026-10-21T06:50:33.026119+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"paths_missing\", \"selected_existed_before\": false, \"data_dir\": \"selected\", \"resolved_db\": \"selected/alpha_os.db\", \"selected_exists_after\": true, \"connections\": [], \"db_files\": []}\n",
+        "stderr": "",
+        "case": "paths_missing",
+        "before_db_files": {},
+        "after_db_files": {},
+        "parsed": {
+          "case": "paths_missing",
+          "selected_existed_before": false,
+          "data_dir": "selected",
+          "resolved_db": "selected/alpha_os.db",
+          "selected_exists_after": true,
+          "connections": [],
+          "db_files": []
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:50:42.510115+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"paths_existing\", \"selected_existed_before\": true, \"data_dir\": \"selected\", \"resolved_db\": \"selected/alpha_os.db\", \"selected_exists_after\": true, \"connections\": [], \"db_files\": []}\n",
+        "stderr": "",
+        "case": "paths_existing",
+        "before_db_files": {},
+        "after_db_files": {},
+        "parsed": {
+          "case": "paths_existing",
+          "selected_existed_before": true,
+          "data_dir": "selected",
+          "resolved_db": "selected/alpha_os.db",
+          "selected_exists_after": true,
+          "connections": [],
+          "db_files": []
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:50:51.897388+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"paths_file\", \"selected_existed_before\": true, \"error\": \"FileExistsError: [Errno 17] File exists: '/mnt/d/XNLH/scratch/path-tail-20261021/fixtures-v1ln3sa2/paths_file/selected'\", \"selected_exists_after\": true, \"connections\": [], \"db_files\": []}\n",
+        "stderr": "",
+        "case": "paths_file",
+        "before_db_files": {},
+        "after_db_files": {},
+        "parsed": {
+          "case": "paths_file",
+          "selected_existed_before": true,
+          "error": "FileExistsError: [Errno 17] File exists: '/mnt/d/XNLH/scratch/path-tail-20261021/fixtures-v1ln3sa2/paths_file/selected'",
+          "selected_exists_after": true,
+          "connections": [],
+          "db_files": []
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:01.379984+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"paths_blank\", \"selected_existed_before\": false, \"data_dir\": \"   \", \"resolved_db\": \"   /alpha_os.db\", \"selected_exists_after\": false, \"connections\": [], \"db_files\": [\"src/data/alpha_os.db\"]}\n",
+        "stderr": "",
+        "case": "paths_blank",
+        "before_db_files": {
+          "src/data/alpha_os.db": "912b21ca9b8a888a6971280122e383780c5f65089fec3319856eb33e2c1dcc3b"
+        },
+        "after_db_files": {
+          "src/data/alpha_os.db": "912b21ca9b8a888a6971280122e383780c5f65089fec3319856eb33e2c1dcc3b"
+        },
+        "parsed": {
+          "case": "paths_blank",
+          "selected_existed_before": false,
+          "data_dir": "   ",
+          "resolved_db": "   /alpha_os.db",
+          "selected_exists_after": false,
+          "connections": [],
+          "db_files": [
+            "src/data/alpha_os.db"
+          ]
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:06.796584+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"paths_empty\", \"selected_existed_before\": false, \"data_dir\": \"src/data\", \"resolved_db\": \"src/data/alpha_os.db\", \"selected_exists_after\": false, \"connections\": [], \"db_files\": [\"src/data/alpha_os.db\"]}\n",
+        "stderr": "",
+        "case": "paths_empty",
+        "before_db_files": {
+          "src/data/alpha_os.db": "912b21ca9b8a888a6971280122e383780c5f65089fec3319856eb33e2c1dcc3b"
+        },
+        "after_db_files": {
+          "src/data/alpha_os.db": "912b21ca9b8a888a6971280122e383780c5f65089fec3319856eb33e2c1dcc3b"
+        },
+        "parsed": {
+          "case": "paths_empty",
+          "selected_existed_before": false,
+          "data_dir": "src/data",
+          "resolved_db": "src/data/alpha_os.db",
+          "selected_exists_after": false,
+          "connections": [],
+          "db_files": [
+            "src/data/alpha_os.db"
+          ]
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:13.498377+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"universe_import\", \"selected_existed_before\": false, \"history\": \"selected/hyperliquid_1h.db\", \"universe\": \"src/quant/universe/universe.db\", \"selected_exists_after\": false, \"connections\": [], \"db_files\": []}\n",
+        "stderr": "",
+        "case": "universe_import",
+        "before_db_files": {},
+        "after_db_files": {},
+        "parsed": {
+          "case": "universe_import",
+          "selected_existed_before": false,
+          "history": "selected/hyperliquid_1h.db",
+          "universe": "src/quant/universe/universe.db",
+          "selected_exists_after": false,
+          "connections": [],
+          "db_files": []
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:24.284306+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"trading_resolver\", \"selected_existed_before\": false, \"trading_db\": \"selected/trading_log.db\", \"selected_exists_after\": true, \"connections\": [], \"db_files\": []}\n",
+        "stderr": "",
+        "case": "trading_resolver",
+        "before_db_files": {},
+        "after_db_files": {},
+        "parsed": {
+          "case": "trading_resolver",
+          "selected_existed_before": false,
+          "trading_db": "selected/trading_log.db",
+          "selected_exists_after": true,
+          "connections": [],
+          "db_files": []
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:34.363438+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"bridge_missing\", \"selected_existed_before\": false, \"universe\": \"src/quant/universe/universe.db\", \"precision\": null, \"selected_exists_after\": false, \"connections\": [\"src/quant/universe/universe.db\"], \"db_files\": [\"src/quant/universe/universe.db\"]}\n",
+        "stderr": "",
+        "case": "bridge_missing",
+        "before_db_files": {},
+        "after_db_files": {
+          "src/quant/universe/universe.db": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        "parsed": {
+          "case": "bridge_missing",
+          "selected_existed_before": false,
+          "universe": "src/quant/universe/universe.db",
+          "precision": null,
+          "selected_exists_after": false,
+          "connections": [
+            "src/quant/universe/universe.db"
+          ],
+          "db_files": [
+            "src/quant/universe/universe.db"
+          ]
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:45.054720+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"bridge_selected_vs_project\", \"selected_existed_before\": true, \"universe\": \"src/quant/universe/universe.db\", \"precision\": {\"step_size\": 0.01, \"min_qty\": 0.01, \"min_cost\": 10.0, \"price_precision\": 2}, \"selected_exists_after\": true, \"connections\": [\"src/quant/universe/universe.db\"], \"db_files\": [\"selected/universe.db\", \"src/quant/universe/universe.db\"]}\n",
+        "stderr": "",
+        "case": "bridge_selected_vs_project",
+        "before_db_files": {
+          "selected/universe.db": "168b022a5de58fc3bd681c09f6982b15c951f18269b71d15700f670b9456d7a2",
+          "src/quant/universe/universe.db": "768e1cc77ca28d18e28e24bfa0ea49738104a2c01d336bda4b0e2cb8467cdde3"
+        },
+        "after_db_files": {
+          "selected/universe.db": "168b022a5de58fc3bd681c09f6982b15c951f18269b71d15700f670b9456d7a2",
+          "src/quant/universe/universe.db": "768e1cc77ca28d18e28e24bfa0ea49738104a2c01d336bda4b0e2cb8467cdde3"
+        },
+        "parsed": {
+          "case": "bridge_selected_vs_project",
+          "selected_existed_before": true,
+          "universe": "src/quant/universe/universe.db",
+          "precision": {
+            "step_size": 0.01,
+            "min_qty": 0.01,
+            "min_cost": 10.0,
+            "price_precision": 2
+          },
+          "selected_exists_after": true,
+          "connections": [
+            "src/quant/universe/universe.db"
+          ],
+          "db_files": [
+            "selected/universe.db",
+            "src/quant/universe/universe.db"
+          ]
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:52.134118+00:00",
+        "proc_returncode": 0,
+        "stdout": "{\"case\": \"bridge_present\", \"selected_existed_before\": true, \"universe\": \"src/quant/universe/universe.db\", \"precision\": {\"step_size\": 0.01, \"min_qty\": 0.01, \"min_cost\": 10.0, \"price_precision\": 2}, \"selected_exists_after\": true, \"connections\": [\"src/quant/universe/universe.db\"], \"db_files\": [\"selected/universe.db\", \"src/quant/universe/universe.db\"]}\n",
+        "stderr": "",
+        "case": "bridge_present",
+        "before_db_files": {
+          "selected/universe.db": "168b022a5de58fc3bd681c09f6982b15c951f18269b71d15700f670b9456d7a2",
+          "src/quant/universe/universe.db": "768e1cc77ca28d18e28e24bfa0ea49738104a2c01d336bda4b0e2cb8467cdde3"
+        },
+        "after_db_files": {
+          "selected/universe.db": "168b022a5de58fc3bd681c09f6982b15c951f18269b71d15700f670b9456d7a2",
+          "src/quant/universe/universe.db": "768e1cc77ca28d18e28e24bfa0ea49738104a2c01d336bda4b0e2cb8467cdde3"
+        },
+        "parsed": {
+          "case": "bridge_present",
+          "selected_existed_before": true,
+          "universe": "src/quant/universe/universe.db",
+          "precision": {
+            "step_size": 0.01,
+            "min_qty": 0.01,
+            "min_cost": 10.0,
+            "price_precision": 2
+          },
+          "selected_exists_after": true,
+          "connections": [
+            "src/quant/universe/universe.db"
+          ],
+          "db_files": [
+            "selected/universe.db",
+            "src/quant/universe/universe.db"
+          ]
+        }
+      },
+      {
+        "started_utc": "2026-10-21T06:51:52.983514+00:00",
+        "proc_returncode": 1,
+        "stdout": "[heartbeat] 监控池 (pool_symbols): [\"REAL_NO_BAR\"]\n[FAIL 1] REAL_NO_BAR: no bars\n",
+        "stderr": "Error: heartbeat check failed (1 problems): REAL_NO_BAR: no bars\n",
+        "case": "valid_pool",
+        "before_db_files": {
+          "selected/alpha_os.db": "5307144ef1b3eda60304173344e8c1d2d44997e420faa7dbfdf6997dd6561502",
+          "selected/trading_log.db": "31f05175e26bb08d332561062676fcad96206ff64d96db0662d41f9b6f2074a3",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "5307144ef1b3eda60304173344e8c1d2d44997e420faa7dbfdf6997dd6561502",
+          "selected/trading_log.db": "31f05175e26bb08d332561062676fcad96206ff64d96db0662d41f9b6f2074a3",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:53.252982+00:00",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (PRODUCTION): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:51:53\n",
+        "stderr": "",
+        "case": "missing_pool_legacy",
+        "before_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "87aaaaa58b381dad092139d6ea5f77a3160255c0a097b3706fedeac9ed848f22",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "87aaaaa58b381dad092139d6ea5f77a3160255c0a097b3706fedeac9ed848f22",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:53.546453+00:00",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (PRODUCTION): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:51:53\n",
+        "stderr": "",
+        "case": "inactive_pool_legacy",
+        "before_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "b66680818888f1fb8c16af7b457e3278655f796d54c9d3b8074ee3f69a312dff",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "b66680818888f1fb8c16af7b457e3278655f796d54c9d3b8074ee3f69a312dff",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:53.835079+00:00",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (PRODUCTION): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:51:53\n",
+        "stderr": "",
+        "case": "broken_pool_legacy",
+        "before_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "f67d839e236dd8de30176b2dc9d290144d2d7a682ae71ecf6a54a7383ae6a13d",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "f67d839e236dd8de30176b2dc9d290144d2d7a682ae71ecf6a54a7383ae6a13d",
+          "quant/universe/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:54.041103+00:00",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (pool_symbols): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:51:54\n",
+        "stderr": "",
+        "case": "invalid_config",
+        "before_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "4bfffd8e5eb7a29d3ea8034ad8c5339296ca31dbf15666dba84a291f0caf0050"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8de5b1f864e171f2a9498c4ed47bd53e509a2cf0ec32a4b5c144c5b024ed0c0f",
+          "selected/trading_log.db": "4bfffd8e5eb7a29d3ea8034ad8c5339296ca31dbf15666dba84a291f0caf0050"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:54.200962+00:00",
+        "proc_returncode": 1,
+        "stdout": "[heartbeat] 监控池 (code-default): [\"SNDK\", \"SPCX\"]\n[FAIL 1] SNDK: no bars; SPCX: no bars\n",
+        "stderr": "Error: heartbeat check failed (2 problems): SNDK: no bars; SPCX: no bars\n",
+        "case": "no_pool_anywhere",
+        "before_db_files": {
+          "selected/alpha_os.db": "8e6a259a5adc025f0945163976aedc2f9c429220cf7ae8b4ae91a1491d923a24",
+          "selected/trading_log.db": "7ffdbab89d651ece64109b48bf93f6cc706b45f23d54ba9578871af970afd57a"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8e6a259a5adc025f0945163976aedc2f9c429220cf7ae8b4ae91a1491d923a24",
+          "selected/trading_log.db": "7ffdbab89d651ece64109b48bf93f6cc706b45f23d54ba9578871af970afd57a"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      },
+      {
+        "started_utc": "2026-10-21T06:51:54.330918+00:00",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (PRODUCTION): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:51:54\n",
+        "stderr": "",
+        "case": "local_universe_fallback",
+        "before_db_files": {
+          "selected/alpha_os.db": "8e6a259a5adc025f0945163976aedc2f9c429220cf7ae8b4ae91a1491d923a24",
+          "selected/trading_log.db": "7ffdbab89d651ece64109b48bf93f6cc706b45f23d54ba9578871af970afd57a",
+          "selected/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "after_db_files": {
+          "selected/alpha_os.db": "8e6a259a5adc025f0945163976aedc2f9c429220cf7ae8b4ae91a1491d923a24",
+          "selected/trading_log.db": "7ffdbab89d651ece64109b48bf93f6cc706b45f23d54ba9578871af970afd57a",
+          "selected/universe.db": "5dfa5af12c946b145d6692039827a8be02957021bd182515a6885216d5afb3df"
+        },
+        "state_paths": [
+          "selected/real_heartbeat_state.json"
+        ]
+      }
+    ],
+    "local_physical_metadata_only": [
+      {
+        "path": "data",
+        "exists": true,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/data",
+        "size": 4096,
+        "device": 70,
+        "inode": 5910974511101050
+      },
+      {
+        "path": "quant/data",
+        "exists": true,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/quant/data",
+        "size": 4096,
+        "device": 70,
+        "inode": 1970324837153487
+      },
+      {
+        "path": "data/alpha_os.db",
+        "exists": true,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/data/alpha_os.db",
+        "size": 111247360,
+        "device": 70,
+        "inode": 2814749767279569
+      },
+      {
+        "path": "data/hyperliquid_1h.db",
+        "exists": true,
+        "symlink": true,
+        "link_text": "alpha_os.db",
+        "resolved": "/mnt/d/XNLH/data/alpha_os.db",
+        "size": 111247360,
+        "device": 70,
+        "inode": 2814749767279569
+      },
+      {
+        "path": "data/trading_log.db",
+        "exists": true,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/data/trading_log.db",
+        "size": 11333632,
+        "device": 70,
+        "inode": 5910974511102557
+      },
+      {
+        "path": "data/universe.db",
+        "exists": false,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/data/universe.db"
+      },
+      {
+        "path": "quant/data/alpha_os.db",
+        "exists": true,
+        "symlink": true,
+        "link_text": "../../data/alpha_os.db",
+        "resolved": "/mnt/d/XNLH/data/alpha_os.db",
+        "size": 111247360,
+        "device": 70,
+        "inode": 2814749767279569
+      },
+      {
+        "path": "quant/data/hyperliquid_1h.db",
+        "exists": true,
+        "symlink": true,
+        "link_text": "../../data/hyperliquid_1h.db",
+        "resolved": "/mnt/d/XNLH/data/alpha_os.db",
+        "size": 111247360,
+        "device": 70,
+        "inode": 2814749767279569
+      },
+      {
+        "path": "quant/data/stock_perp.db",
+        "exists": false,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/quant/data/stock_perp.db"
+      },
+      {
+        "path": "quant/data/trading_log.db",
+        "exists": false,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/quant/data/trading_log.db"
+      },
+      {
+        "path": "quant/universe/universe.db",
+        "exists": true,
+        "symlink": false,
+        "resolved": "/mnt/d/XNLH/quant/universe/universe.db",
+        "size": 4673536,
+        "device": 70,
+        "inode": 13510798882126753
+      }
+    ],
+    "scope": "private Git-export Python sources and synthetic SQLite only; private env/HOME, disabled dotenv, network namespace, sqlite path guard; real pinned Rust CLI; local DB metadata only; no production; state output private; no business changes"
+  },
+  "cold_start_diagnostic": {
+    "source_baseline": "1635bf9",
+    "private_diagnostic_mutation_only": true,
+    "cases": [
+      {
+        "owner": "trading",
+        "variant": "original",
+        "proc_returncode": 0,
+        "stdout": "{\"result\": \"write succeeded\", \"selected_exists\": true, \"files\": [\"selected/trading_log.db\"]}\n",
+        "stderr": ""
+      },
+      {
+        "owner": "trading",
+        "variant": "private_remove_import_mkdir",
+        "proc_returncode": 0,
+        "stdout": "{\"error\": \"OperationalError: unable to open database file\", \"selected_exists\": false, \"files\": []}\n",
+        "stderr": ""
+      },
+      {
+        "owner": "alpha",
+        "variant": "original",
+        "proc_returncode": 0,
+        "stdout": "{\"result\": [0, []], \"selected_exists\": true, \"files\": [\"selected/alpha_os.db\"]}\n",
+        "stderr": ""
+      },
+      {
+        "owner": "alpha",
+        "variant": "private_remove_import_mkdir",
+        "proc_returncode": 0,
+        "stdout": "{\"error\": \"OperationalError: unable to open database file\", \"selected_exists\": false, \"files\": []}\n",
+        "stderr": ""
+      },
+      {
+        "case": "default_pool_fresh",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (code-default): [\"SNDK\", \"SPCX\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:57:20\n",
+        "stderr": ""
+      },
+      {
+        "case": "active_string_false",
+        "proc_returncode": 0,
+        "stdout": "[heartbeat] 监控池 (pool_symbols): [\"LEGACY_ONLY\"]\n[WARN] telegram not configured, alert skipped\n[OK] 2026-10-21 06:57:21\n",
+        "stderr": ""
+      }
+    ]
+  },
+  "static_import_navigation": {
+    "source_baseline": "1635bf9",
+    "module_aliases_normalized": [
+      "config",
+      "trading",
+      "universe",
+      "hl",
+      "backtest"
+    ],
+    "closure": {
+      "quant.config.paths": {
+        "direct_importers": [
+          "quant/backtest/adapter/duckdb_catalog.py",
+          "quant/backtest/pipeline/base.py",
+          "quant/backtest/pipeline/engine.py",
+          "quant/backtest/pipeline/storage.py",
+          "quant/config/session_detect.py",
+          "quant/hl/client.py",
+          "quant/hl/rotation_driver.py",
+          "quant/scripts/backfill_hl_history.py",
+          "quant/scripts/backtest_hl_baseline.py",
+          "quant/scripts/check_breadth.py",
+          "quant/scripts/code_check.py",
+          "quant/scripts/compare_rust_py.py",
+          "quant/scripts/compare_trades.py",
+          "quant/scripts/export_to_parquet.py",
+          "quant/scripts/verify_integration.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/trading/db.py",
+          "quant/universe/asset_score_v2.py",
+          "quant/universe/config.py",
+          "quant/universe/data_refresh.py",
+          "quant/universe/hyperliquid_selector.py",
+          "quant/universe/rolling_backtest.py"
+        ],
+        "transitive_static_importers": [
+          "quant/backtest/adapter/__init__.py",
+          "quant/backtest/adapter/duckdb_catalog.py",
+          "quant/backtest/pipeline/__init__.py",
+          "quant/backtest/pipeline/base.py",
+          "quant/backtest/pipeline/engine.py",
+          "quant/backtest/pipeline/operators/__init__.py",
+          "quant/backtest/pipeline/operators/exit.py",
+          "quant/backtest/pipeline/operators/gate.py",
+          "quant/backtest/pipeline/operators/signal.py",
+          "quant/backtest/pipeline/operators/universe.py",
+          "quant/backtest/pipeline/storage.py",
+          "quant/backtest/portfolio_engine.py",
+          "quant/config/__init__.py",
+          "quant/config/market_calendar.py",
+          "quant/config/session_detect.py",
+          "quant/config/settings.py",
+          "quant/core/rust_accel.py",
+          "quant/dashboard/app.py",
+          "quant/hl/client.py",
+          "quant/hl/feed_watch.py",
+          "quant/hl/rotation_driver.py",
+          "quant/hl/signal_auditor.py",
+          "quant/research/factor_lab.py",
+          "quant/research/regime_profiler.py",
+          "quant/scripts/audit_hl_account.py",
+          "quant/scripts/audit_hl_liquidity.py",
+          "quant/scripts/backfill_hl_history.py",
+          "quant/scripts/backtest_hl_baseline.py",
+          "quant/scripts/check_breadth.py",
+          "quant/scripts/code_check.py",
+          "quant/scripts/compare_rust_py.py",
+          "quant/scripts/compare_trades.py",
+          "quant/scripts/export_to_parquet.py",
+          "quant/scripts/market_collector.py",
+          "quant/scripts/param_audit.py",
+          "quant/scripts/run_modular_backtest.py",
+          "quant/scripts/sync_market_data.py",
+          "quant/scripts/verify_integration.py",
+          "quant/scripts/verify_ops_parity.py",
+          "quant/tests/test_alpha_refresh.py",
+          "quant/tests/test_backtest_audit_regressions.py",
+          "quant/tests/test_backtest_entry_readonly.py",
+          "quant/tests/test_backtest_fixes.py",
+          "quant/tests/test_backtest_legacy_db_readonly.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/tests/test_breadth_engine_gate.py",
+          "quant/tests/test_breakeven_exit.py",
+          "quant/tests/test_crypto_session_decouple.py",
+          "quant/tests/test_custom_factor_acceptance.py",
+          "quant/tests/test_data_refresh.py",
+          "quant/tests/test_duckdb_parquet_pipeline.py",
+          "quant/tests/test_engine_exchange_switch.py",
+          "quant/tests/test_engine_fixes_20260816.py",
+          "quant/tests/test_exit_rules_and_chaos.py",
+          "quant/tests/test_factor_pluggable.py",
+          "quant/tests/test_fill_path_finalize.py",
+          "quant/tests/test_hl_infra_hardening.py",
+          "quant/tests/test_hl_signal_auditor.py",
+          "quant/tests/test_market_calendar.py",
+          "quant/tests/test_max_positions_gate.py",
+          "quant/tests/test_model_dispatch_regressions.py",
+          "quant/tests/test_modular_backtest_pipeline.py",
+          "quant/tests/test_parquet_input_identity.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/tests/test_pyo3_acceleration.py",
+          "quant/tests/test_risk_review_regressions.py",
+          "quant/tests/test_rotation_freeze.py",
+          "quant/tests/test_session_detect.py",
+          "quant/tests/test_signal_builder_contract.py",
+          "quant/tests/test_signal_unification.py",
+          "quant/tests/test_strategy_profile.py",
+          "quant/tests/test_submit_confirm_chain.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/tests/test_template_factor.py",
+          "quant/tests/test_volume_gate_keys.py",
+          "quant/trading/alpha_engine.py",
+          "quant/trading/db.py",
+          "quant/trading/engine.py",
+          "quant/trading/factors/__init__.py",
+          "quant/trading/factors/breakout.py",
+          "quant/trading/health.py",
+          "quant/trading/pool_bridge.py",
+          "quant/trading/risk.py",
+          "quant/trading/signal_builder.py",
+          "quant/trading/state.py",
+          "quant/trading/strategy_config.py",
+          "quant/universe/asset_score_v2.py",
+          "quant/universe/config.py",
+          "quant/universe/context_features.py",
+          "quant/universe/data_refresh.py",
+          "quant/universe/db.py",
+          "quant/universe/hyperliquid_selector.py",
+          "quant/universe/momentum_selector.py",
+          "quant/universe/quality_scorer.py",
+          "quant/universe/registry.py",
+          "quant/universe/report.py",
+          "quant/universe/rolling_backtest.py",
+          "quant/universe/rolling_engine.py",
+          "quant/universe/run_daily.py"
+        ]
+      },
+      "quant.config.settings": {
+        "direct_importers": [
+          "quant/config/__init__.py",
+          "quant/trading/db.py"
+        ],
+        "transitive_static_importers": [
+          "quant/backtest/pipeline/__init__.py",
+          "quant/backtest/pipeline/engine.py",
+          "quant/backtest/pipeline/operators/__init__.py",
+          "quant/backtest/pipeline/operators/gate.py",
+          "quant/backtest/pipeline/operators/universe.py",
+          "quant/backtest/portfolio_engine.py",
+          "quant/config/__init__.py",
+          "quant/core/rust_accel.py",
+          "quant/dashboard/app.py",
+          "quant/scripts/backtest_hl_baseline.py",
+          "quant/scripts/check_breadth.py",
+          "quant/scripts/compare_rust_py.py",
+          "quant/scripts/compare_trades.py",
+          "quant/scripts/param_audit.py",
+          "quant/scripts/run_modular_backtest.py",
+          "quant/scripts/verify_integration.py",
+          "quant/scripts/verify_ops_parity.py",
+          "quant/tests/test_backtest_audit_regressions.py",
+          "quant/tests/test_backtest_fixes.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/tests/test_breadth_engine_gate.py",
+          "quant/tests/test_breakeven_exit.py",
+          "quant/tests/test_crypto_session_decouple.py",
+          "quant/tests/test_custom_factor_acceptance.py",
+          "quant/tests/test_duckdb_parquet_pipeline.py",
+          "quant/tests/test_engine_exchange_switch.py",
+          "quant/tests/test_engine_fixes_20260816.py",
+          "quant/tests/test_exit_rules_and_chaos.py",
+          "quant/tests/test_factor_pluggable.py",
+          "quant/tests/test_fill_path_finalize.py",
+          "quant/tests/test_max_positions_gate.py",
+          "quant/tests/test_model_dispatch_regressions.py",
+          "quant/tests/test_modular_backtest_pipeline.py",
+          "quant/tests/test_parquet_input_identity.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/tests/test_pyo3_acceleration.py",
+          "quant/tests/test_risk_review_regressions.py",
+          "quant/tests/test_strategy_profile.py",
+          "quant/tests/test_submit_confirm_chain.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/tests/test_template_factor.py",
+          "quant/trading/alpha_engine.py",
+          "quant/trading/db.py",
+          "quant/trading/engine.py",
+          "quant/trading/health.py",
+          "quant/trading/pool_bridge.py",
+          "quant/trading/risk.py",
+          "quant/trading/state.py",
+          "quant/trading/strategy_config.py",
+          "quant/universe/rolling_backtest.py",
+          "quant/universe/run_daily.py"
+        ]
+      },
+      "quant.trading.db": {
+        "direct_importers": [
+          "quant/tests/test_engine_fixes_20260816.py",
+          "quant/tests/test_fill_path_finalize.py",
+          "quant/tests/test_max_positions_gate.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/tests/test_submit_confirm_chain.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/trading/alpha_engine.py",
+          "quant/trading/engine.py",
+          "quant/trading/health.py",
+          "quant/trading/pool_bridge.py",
+          "quant/trading/risk.py",
+          "quant/trading/state.py",
+          "quant/trading/strategy_config.py",
+          "quant/universe/run_daily.py"
+        ],
+        "transitive_static_importers": [
+          "quant/backtest/pipeline/__init__.py",
+          "quant/backtest/pipeline/engine.py",
+          "quant/backtest/pipeline/operators/__init__.py",
+          "quant/backtest/pipeline/operators/gate.py",
+          "quant/backtest/pipeline/operators/universe.py",
+          "quant/backtest/portfolio_engine.py",
+          "quant/config/__init__.py",
+          "quant/config/settings.py",
+          "quant/core/rust_accel.py",
+          "quant/dashboard/app.py",
+          "quant/scripts/backtest_hl_baseline.py",
+          "quant/scripts/check_breadth.py",
+          "quant/scripts/compare_rust_py.py",
+          "quant/scripts/compare_trades.py",
+          "quant/scripts/param_audit.py",
+          "quant/scripts/run_modular_backtest.py",
+          "quant/scripts/verify_integration.py",
+          "quant/scripts/verify_ops_parity.py",
+          "quant/tests/test_backtest_audit_regressions.py",
+          "quant/tests/test_backtest_fixes.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/tests/test_breadth_engine_gate.py",
+          "quant/tests/test_breakeven_exit.py",
+          "quant/tests/test_crypto_session_decouple.py",
+          "quant/tests/test_custom_factor_acceptance.py",
+          "quant/tests/test_duckdb_parquet_pipeline.py",
+          "quant/tests/test_engine_exchange_switch.py",
+          "quant/tests/test_engine_fixes_20260816.py",
+          "quant/tests/test_exit_rules_and_chaos.py",
+          "quant/tests/test_factor_pluggable.py",
+          "quant/tests/test_fill_path_finalize.py",
+          "quant/tests/test_max_positions_gate.py",
+          "quant/tests/test_model_dispatch_regressions.py",
+          "quant/tests/test_modular_backtest_pipeline.py",
+          "quant/tests/test_parquet_input_identity.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/tests/test_pyo3_acceleration.py",
+          "quant/tests/test_risk_review_regressions.py",
+          "quant/tests/test_strategy_profile.py",
+          "quant/tests/test_submit_confirm_chain.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/tests/test_template_factor.py",
+          "quant/trading/alpha_engine.py",
+          "quant/trading/engine.py",
+          "quant/trading/health.py",
+          "quant/trading/pool_bridge.py",
+          "quant/trading/risk.py",
+          "quant/trading/state.py",
+          "quant/trading/strategy_config.py",
+          "quant/universe/rolling_backtest.py",
+          "quant/universe/run_daily.py"
+        ]
+      },
+      "quant.trading.pool_bridge": {
+        "direct_importers": [
+          "quant/scripts/verify_integration.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/universe/run_daily.py"
+        ],
+        "transitive_static_importers": [
+          "quant/scripts/verify_integration.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/universe/run_daily.py"
+        ]
+      },
+      "quant.universe.config": {
+        "direct_importers": [
+          "quant/backtest/pipeline/base.py",
+          "quant/scripts/verify_integration.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/tests/test_rotation_freeze.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/tests/test_volume_gate_keys.py",
+          "quant/trading/pool_bridge.py",
+          "quant/universe/asset_score_v2.py",
+          "quant/universe/context_features.py",
+          "quant/universe/data_refresh.py",
+          "quant/universe/db.py",
+          "quant/universe/momentum_selector.py",
+          "quant/universe/quality_scorer.py",
+          "quant/universe/registry.py",
+          "quant/universe/report.py",
+          "quant/universe/rolling_backtest.py",
+          "quant/universe/rolling_engine.py",
+          "quant/universe/run_daily.py"
+        ],
+        "transitive_static_importers": [
+          "quant/backtest/pipeline/__init__.py",
+          "quant/backtest/pipeline/base.py",
+          "quant/backtest/pipeline/engine.py",
+          "quant/backtest/pipeline/operators/__init__.py",
+          "quant/backtest/pipeline/operators/exit.py",
+          "quant/backtest/pipeline/operators/gate.py",
+          "quant/backtest/pipeline/operators/signal.py",
+          "quant/backtest/pipeline/operators/universe.py",
+          "quant/core/rust_accel.py",
+          "quant/scripts/backtest_hl_baseline.py",
+          "quant/scripts/check_breadth.py",
+          "quant/scripts/compare_rust_py.py",
+          "quant/scripts/compare_trades.py",
+          "quant/scripts/export_to_parquet.py",
+          "quant/scripts/run_modular_backtest.py",
+          "quant/scripts/verify_integration.py",
+          "quant/scripts/verify_ops_parity.py",
+          "quant/tests/test_alpha_refresh.py",
+          "quant/tests/test_backtest_audit_regressions.py",
+          "quant/tests/test_backtest_source_boundary.py",
+          "quant/tests/test_custom_factor_acceptance.py",
+          "quant/tests/test_data_refresh.py",
+          "quant/tests/test_duckdb_parquet_pipeline.py",
+          "quant/tests/test_model_dispatch_regressions.py",
+          "quant/tests/test_modular_backtest_pipeline.py",
+          "quant/tests/test_parquet_input_identity.py",
+          "quant/tests/test_pool_bridge.py",
+          "quant/tests/test_pool_rotation_roundtrip.py",
+          "quant/tests/test_pyo3_acceleration.py",
+          "quant/tests/test_risk_review_regressions.py",
+          "quant/tests/test_rotation_freeze.py",
+          "quant/tests/test_task_board_regressions.py",
+          "quant/tests/test_volume_gate_keys.py",
+          "quant/trading/pool_bridge.py",
+          "quant/universe/asset_score_v2.py",
+          "quant/universe/context_features.py",
+          "quant/universe/data_refresh.py",
+          "quant/universe/db.py",
+          "quant/universe/momentum_selector.py",
+          "quant/universe/quality_scorer.py",
+          "quant/universe/registry.py",
+          "quant/universe/report.py",
+          "quant/universe/rolling_backtest.py",
+          "quant/universe/rolling_engine.py",
+          "quant/universe/run_daily.py"
+        ]
+      }
+    },
+    "limitation": "AST imports only, excludes dynamic __import__/importlib and non-Python launch scripts; transitive dependency is not proof of executed runtime path"
+  },
+  "additional_source_sha256": {
+    "quant/universe/data_refresh.py": "d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade",
+    "quant/backtest/pipeline/storage.py": "2d9cae7748471cf551b40585769a44d07ccda7344af1a96fba750519d06919c8"
+  }
+}
