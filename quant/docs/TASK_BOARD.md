@@ -2,7 +2,7 @@
 
 - [x] **T-AUD-20261021-EXIT-STATE**（codex）：`audit_complete_one_p1_confirmed`。本地真实引擎/SQLite与禁网Broker夹具：原126项通过；24换池/门禁/熔断退出变体、两侧429重试及重启超时通过；部分减仓完整风险周期4个数量边界反例证实P1。业务未改、生产未连接。见[组合核查与最小修复工单](../../archive/docs/EXIT_STATE_COMBINATIONS_CODEX_20261021.md)。部署收据已纳入本后继候选，旧分支不重复合。
 
-- [ ] **T-FIX-20261021-EXIT-RESIDUAL**（codex）：`fixed_self_reviewed_pending_full_gate`。原仓2、部分成交0.5后实际/cache1.5，外层仍用旧positions2补SL，记录权益拍还把最终仓位快照/敞口写回旧量；多空、record_equity两值复现。最小范围engine.rs + position_protection_tests.rs，仅对齐已确认剩仓与后续消费者，不改模型/阈值；用户明确“修复”，已授权两文件实施；正式反例旧实现8失败/4通过，新实现交易引擎204通过；仅13行业务插入对齐本轮已确认剩仓，保留缓存缺失标的和已有足额保护；生产目标clippy/fmt通过，额外all-targets14条旧测试lint与基线相同。本轮用户明确不启用子Agent，自审不冒称独立审阅；核心合入/生产仍另批。
+- [ ] **T-FIX-20261021-EXIT-RESIDUAL**（codex）：`verified_pending_core_merge_approval`。用户明确“修复”，两文件候选业务87427ac；engine仅13行插入将确认剩仓传给补SL/快照/敞口，正式12回归旧引擎8失败/4通过，修复后xnlh-real204通过；生产clippy/fmt通过，额外all-targets14条旧lint与基线相同/新增0。最终全量13/13、450pass/6skip、数字退出0/148.774s，原3输入主文件SHA不变；用户明确不启用子Agent，本轮自审。未合main/生产，见[修复与完整收据](../../archive/docs/EXIT_RESIDUAL_FIX_CODEX_20261021.md)。本候选同时承接部署/核查文档，旧分支不重复合。
 
 
 > **当前部署接力（codex；2026-10-21 10:59:03 UTC）**：统一候选cc8e36f已按用户批准合main；本批云端9 Python+ops及本地Go已部署核验，面板PID2637525，real2581079/collector1755712未重启。下方旧时间块为历史，不覆盖本条当前状态。
