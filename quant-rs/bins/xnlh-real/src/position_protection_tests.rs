@@ -1796,3 +1796,730 @@ async fn test_stop01_unknown_state_residual_position_reconcile_and_reduce_only_r
     drop(engine);
     let _ = std::fs::remove_file(path);
 }
+
+// Full-cycle regressions: reuse real engine orchestration and SQLite; only Broker IO is synthetic.
+// AuditMockBroker is supplied by the existing open_lifecycle_audit_tests.rs include.
+struct ExitResidualDir(std::path::PathBuf);
+impl Drop for ExitResidualDir {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+#[derive(Clone)]
+struct ExitResidualBroker {
+    inner: AuditMockBroker,
+    partial_first: bool,
+    fail_first: bool,
+    closes: Arc<std::sync::atomic::AtomicUsize>,
+    reject_remaining: Arc<std::sync::Mutex<Option<f64>>>,
+    zero_fill: Arc<AtomicBool>,
+    _fixture: Arc<ExitResidualDir>,
+}
+impl ExitResidualBroker {
+    fn fresh(partial_first: bool, fail_first: bool, fixture: Arc<ExitResidualDir>) -> Self {
+        Self {
+            inner: AuditMockBroker::new(),
+            partial_first,
+            fail_first,
+            closes: Arc::new(std::sync::atomic::AtomicUsize::new(0)),
+            reject_remaining: Arc::new(std::sync::Mutex::new(None)),
+            zero_fill: Arc::new(AtomicBool::new(false)),
+            _fixture: fixture,
+        }
+    }
+}
+impl Broker for ExitResidualBroker {
+    async fn get_positions(&self) -> Result<Vec<HlPosition>> {
+        self.inner.get_positions().await
+    }
+    async fn get_equity(&self) -> Result<HlEquity> {
+        self.inner.get_equity().await
+    }
+    async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {
+        self.inner.get_all_mids().await
+    }
+    async fn get_candles(&self, s: &Symbol, _i: &str, _a: i64, b: i64) -> Result<Vec<Bar>> {
+        Ok(taud01_bars(
+            s.as_str(),
+            DateTime::<Utc>::from_timestamp_millis(b).unwrap(),
+        ))
+    }
+    async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {
+        Ok(["XYZ-ARM", "XYZ-NBIS"]
+            .into_iter()
+            .map(|s| (s.to_string(), AssetMeta::new(3, 2, 1.0)))
+            .collect())
+    }
+    async fn place_order(&self, i: OrderIntent) -> Result<OrderExecutionResult> {
+        self.inner.placed_orders.lock().unwrap().push(i.clone());
+        if let OrderKind::Trigger { trigger_px, .. } = &i.kind {
+            let order = HlOpenOrder {
+                symbol: i.symbol.clone(),
+                oid: 9000,
+                limit_px: i.price.unwrap(),
+                quantity: i.quantity,
+                side: if i.is_buy { "B".into() } else { "A".into() },
+                timestamp_ms: 0,
+                is_trigger: true,
+                trigger_condition: Some(format!(
+                    "Price {} {}",
+                    if i.is_buy { "above" } else { "below" },
+                    trigger_px.as_f64()
+                )),
+                cloid: Some(i.client_order_id.to_hex()),
+                reduce_only: i.reduce_only,
+            };
+            let mut orders = self.inner.open_orders.lock().unwrap();
+            if let Ok(ref mut v) = *orders {
+                v.push(order);
+            }
+            return Ok(OrderExecutionResult {
+                symbol: i.symbol,
+                client_order_id: i.client_order_id,
+                outcome: OrderOutcome::Resting { oid: 9000 },
+            });
+        }
+        assert!(
+            i.reduce_only,
+            "No new entries permitted in closed-gate/breaker fixture"
+        );
+
+        let index = self.closes.fetch_add(1, Ordering::SeqCst);
+        if let Some(remaining) = self.reject_remaining.lock().unwrap().take() {
+            if let Ok(ref mut v) = *self.inner.positions.lock().unwrap() {
+                for p in v.iter_mut().filter(|p| p.symbol == i.symbol) {
+                    p.size = p.size.signum() * remaining;
+                }
+            }
+            anyhow::bail!("reduce-only: exchange already reduced part of this position");
+        }
+        if self.zero_fill.load(Ordering::SeqCst) {
+            return Ok(OrderExecutionResult {
+                symbol: i.symbol,
+                client_order_id: i.client_order_id,
+                outcome: OrderOutcome::Success,
+            });
+        }
+
+        if self.fail_first && index == 0 {
+            anyhow::bail!("HTTP 429 simulated reduce-only placement unavailable");
+        }
+        let fill = if self.partial_first && index == 0 {
+            0.5
+        } else {
+            i.quantity.as_f64()
+        };
+        let px = self.inner.mids.lock().unwrap()[i.symbol.as_str()].as_f64();
+        let mut state = self.inner.positions.lock().unwrap();
+        if let Ok(ref mut v) = *state {
+            for p in v.iter_mut().filter(|p| p.symbol == i.symbol) {
+                let remaining = (p.size.abs() - fill).max(0.0);
+                p.size = p.size.signum() * remaining;
+            }
+            v.retain(|p| p.size.abs() > 1e-8);
+        }
+        Ok(OrderExecutionResult {
+            symbol: i.symbol,
+            client_order_id: i.client_order_id,
+            outcome: OrderOutcome::Filled {
+                oid: 7000 + index as u64,
+                avg_px: px.to_string(),
+                total_sz: fill.to_string(),
+            },
+        })
+    }
+    async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {
+        self.inner.get_open_orders().await
+    }
+    async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {
+        if let Ok(ref mut v) = *self.inner.open_orders.lock().unwrap() {
+            v.retain(|o| o.cloid.as_deref() != Some(c.to_hex().as_str()));
+        }
+        self.inner.cancel_by_cloid(s, c).await
+    }
+    async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {
+        self.inner.cancel_by_oid(s, o).await
+    }
+    async fn query_order_by_cloid(
+        &self,
+        s: &Symbol,
+        c: ClientOrderId,
+        e: Option<hl_client::OrderQueryExpectation>,
+    ) -> Result<OrderStatusQuery> {
+        self.inner.query_order_by_cloid(s, c, e).await
+    }
+    fn positions_degraded(&self) -> bool {
+        self.inner.positions_degraded()
+    }
+    async fn update_leverage(&self, _s: &Symbol, _l: u32, _c: bool) -> Result<()> {
+        Ok(())
+    }
+}
+type ExitResidualEngine = RealTradingEngine<
+    ExitResidualBroker,
+    signal_builder::BreakoutFactor,
+    crate::pool::SqliteUniversePool,
+>;
+fn exit_residual_now() -> DateTime<Utc> {
+    Utc.with_ymd_and_hms(2026, 10, 21, 15, 0, 0).unwrap()
+}
+fn exit_residual_factor() -> signal_builder::BreakoutFactor {
+    signal_builder::BreakoutFactor {
+        hold_hours: MAX_HOLD_HOURS,
+        wick_threshold: WICK_THRESHOLD,
+        body_threshold: BODY_THRESHOLD,
+        enable_sweep: ENABLE_SWEEP,
+    }
+}
+async fn exit_residual_engine(
+    case: &str,
+    side: f64,
+    partial: bool,
+    fail: bool,
+    gate: bool,
+    kill: bool,
+) -> (
+    ExitResidualEngine,
+    ExitResidualBroker,
+    std::path::PathBuf,
+    AppConfig,
+) {
+    let root = taud01_db().with_extension(case);
+    let fixture = Arc::new(ExitResidualDir(root.clone()));
+    std::fs::create_dir_all(&root).unwrap();
+    let path = root.join("ledger.db");
+    let conn = db::open_db(&path).unwrap();
+    conn.execute(
+        "INSERT INTO pool_symbols(symbol,config) VALUES('XYZ-ARM','{}')",
+        [],
+    )
+    .unwrap();
+    let broker = ExitResidualBroker::fresh(partial, fail, fixture);
+    broker
+        .inner
+        .set_positions(vec![taud01_pos("XYZ-ARM", side * 2.0)]);
+    broker.inner.mids.lock().unwrap().extend([
+        ("XYZ-ARM".into(), Price::new(100.0).unwrap()),
+        ("XYZ-NBIS".into(), Price::new(103.0).unwrap()),
+    ]);
+    let cfg = AppConfig {
+        data_dir: root.clone(),
+        alpha_db_path: root.join("alpha.db"),
+        poll_interval_secs: 1,
+        allow_default_pool: false,
+        dry_run: false,
+        allow_short: true,
+    };
+    let mut engine = RealTradingEngine::new(
+        Arc::new(broker.clone()),
+        exit_residual_factor(),
+        crate::pool::SqliteUniversePool,
+        conn,
+        &cfg,
+    )
+    .await
+    .unwrap();
+    let now = exit_residual_now();
+    set_shadow_str(&engine.conn,"breadth_gate_state",&json!({"state":if gate {"ON"} else {"OFF"},"day":Utc::now().format("%Y-%m-%d").to_string()}).to_string()).unwrap();
+    for (key, val) in [
+        (k_entry_px("XYZ-ARM"), 100.0),
+        (k_peak("XYZ-ARM"), 100.0),
+        (k_sl_pct("XYZ-ARM"), 0.03),
+    ] {
+        set_shadow_float(&engine.conn, &key, val).unwrap();
+    }
+    set_shadow_str(
+        &engine.conn,
+        &k_entry_time("XYZ-ARM"),
+        &(now - chrono::Duration::hours(1)).to_rfc3339(),
+    )
+    .unwrap();
+    if kill {
+        engine
+            .breaker
+            .trip(&engine.conn, "combination audit trip".into(), now);
+    }
+    assert_eq!(
+        exit_residual_factor()
+            .evaluate("XYZ-NBIS", &taud01_bars("XYZ-NBIS", now))
+            .signal,
+        1,
+        "new pool actually has an entry signal"
+    );
+    let other = Connection::open(&path).unwrap();
+    other.execute_batch("BEGIN; DELETE FROM pool_symbols; INSERT INTO pool_symbols(symbol,config) VALUES('XYZ-NBIS','{}'); COMMIT;").unwrap();
+    engine.sync_candles_and_evaluate_entries(now).await.unwrap();
+    assert_eq!(engine.active_pool, vec!["XYZ-NBIS"]);
+    assert!(
+        broker.inner.placed_orders.lock().unwrap().is_empty(),
+        "entry gate/breaker must reject actual signal"
+    );
+    (engine, broker, path, cfg)
+}
+fn exit_residual_snapshot(engine: &ExitResidualEngine) -> Vec<(String, f64)> {
+    let mut stmt=engine.conn.prepare("SELECT symbol,size FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots) ORDER BY symbol").unwrap();
+    stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+}
+#[tokio::test]
+async fn test_exit_residual_rotated_gate_breaker_exit_matrix() {
+    for side in [1.0, -1.0] {
+        for (guard, gate, kill) in [
+            ("gate", true, false),
+            ("breaker", false, true),
+            ("both", true, true),
+        ] {
+            for kind in ["stop", "timeout", "tp", "eod"] {
+                let case = format!("matrix_{side}_{guard}_{kind}");
+                let (mut e, b, _, _) =
+                    exit_residual_engine(&case, side, false, false, gate, kill).await;
+                let now = exit_residual_now();
+                let (at, px) = match kind {
+                    "stop" => (now, if side > 0.0 { 96.0 } else { 104.0 }),
+                    "timeout" => {
+                        set_shadow_str(
+                            &e.conn,
+                            &k_entry_time("XYZ-ARM"),
+                            &(now - chrono::Duration::hours(3)).to_rfc3339(),
+                        )
+                        .unwrap();
+                        (now, 100.0)
+                    }
+                    "tp" => (now, if side > 0.0 { 109.0 } else { 91.0 }),
+                    _ => (now.with_hour(21).unwrap(), 100.0),
+                };
+                b.inner
+                    .mids
+                    .lock()
+                    .unwrap()
+                    .insert("XYZ-ARM".into(), Price::new(px).unwrap());
+                e.evaluate_exits_and_risk(at, true).await.unwrap();
+                let orders = b.inner.placed_orders.lock().unwrap();
+                assert_eq!(orders.len(), 1, "{case}: only one close, no orphan SL");
+                assert!(orders[0].reduce_only && orders[0].is_buy == (side < 0.0));
+                assert_eq!(orders[0].symbol.as_str(), "XYZ-ARM");
+                assert_eq!(orders[0].quantity.as_f64(), 2.0);
+                assert_eq!(exit_residual_snapshot(&e), vec![("__FLAT__".into(), 0.0)]);
+                let result: String = e
+                    .conn
+                    .query_row("SELECT exit_type FROM trades LIMIT 1", [], |r| r.get(0))
+                    .unwrap();
+                assert_eq!(
+                    result,
+                    match kind {
+                        "stop" => "stop_loss",
+                        "tp" => "take_profit",
+                        x => x,
+                    }
+                );
+                println!("EXIT_RESIDUAL_PASS {case}");
+            }
+        }
+    }
+}
+async fn exit_residual_partial_probe(side: f64, case: &str, record_equity: bool) {
+    let (mut e, b, _, _) = exit_residual_engine(case, side, true, false, true, true).await;
+    b.inner.mids.lock().unwrap().insert(
+        "XYZ-ARM".into(),
+        Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+    );
+    e.evaluate_exits_and_risk(exit_residual_now(), record_equity)
+        .await
+        .unwrap();
+    let live = b.get_positions().await.unwrap()[0].size;
+    let cached = e.cached_positions[0].size;
+    let persisted = exit_residual_snapshot(&e)[0].1;
+    let orders = b.inner.placed_orders.lock().unwrap();
+    let stop_qty = orders
+        .iter()
+        .find(|o| matches!(o.kind, OrderKind::Trigger { .. }))
+        .map(|o| o.quantity.as_f64());
+    let report = json!({"case":case,"record_equity":record_equity,"side":side,"actual_exchange_size":live,"cached_size":cached,
+        "persisted_size":persisted,"new_stop_quantity":stop_qty,
+        "gate_closed":true,"breaker_tripped":true,"active_pool":e.active_pool,
+        "positions":exit_residual_snapshot(&e),"exposure_pct":get_shadow_float(&e.conn,"exposure_pct")});
+    println!("EXIT_RESIDUAL_OBSERVED {report}");
+    assert_eq!(cached, live);
+    assert_eq!(
+        persisted, live,
+        "Full risk cycle must not overwrite actual residual position with the pre-close snapshot"
+    );
+    if record_equity {
+        let mid = b.inner.mids.lock().unwrap()["XYZ-ARM"].as_f64();
+        let expected_exposure = live.abs() * mid / 1000.0 * 100.0;
+        assert!(
+            (get_shadow_float(&e.conn, "exposure_pct").unwrap() - expected_exposure).abs() < 1e-10
+        );
+    }
+
+    assert_eq!(
+        stop_qty,
+        Some(live.abs()),
+        "new protection quantity must follow residual"
+    );
+}
+#[tokio::test]
+async fn test_exit_residual_partial_long_full_risk_snapshot() {
+    exit_residual_partial_probe(1.0, "partial_long", true).await;
+}
+#[tokio::test]
+async fn test_exit_residual_partial_short_full_risk_snapshot() {
+    exit_residual_partial_probe(-1.0, "partial_short", true).await;
+}
+#[tokio::test]
+async fn test_exit_residual_query_and_close_429_retry_preserves_old_position() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, _, _) =
+            exit_residual_engine(&format!("retry_{side}"), side, false, true, true, true).await;
+        *b.inner.open_orders.lock().unwrap() = Err(anyhow::anyhow!("HTTP 429 open orders"));
+        b.inner.mids.lock().unwrap().insert(
+            "XYZ-ARM".into(),
+            Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+        );
+        let now = exit_residual_now();
+        e.evaluate_exits_and_risk(now, false).await.unwrap();
+        assert_eq!(b.get_positions().await.unwrap()[0].size, side * 2.0);
+        assert_eq!(e.cached_positions[0].size, side * 2.0);
+        assert!(get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM")).is_some());
+        let count: i64 = e
+            .conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        assert!(e.orders_query_unknown);
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(1), true)
+            .await
+            .unwrap();
+        assert!(b.get_positions().await.unwrap().is_empty());
+        assert_eq!(exit_residual_snapshot(&e), vec![("__FLAT__".into(), 0.0)]);
+        assert_eq!(b.closes.load(Ordering::SeqCst), 2);
+        let count: i64 = e
+            .conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 1);
+        assert!(b
+            .inner
+            .placed_orders
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|o| o.reduce_only && matches!(o.kind, OrderKind::Limit { .. })));
+        println!("EXIT_RESIDUAL_PASS retry_side_{side}");
+    }
+}
+#[tokio::test]
+async fn test_exit_residual_partial_restart_old_out_of_pool_timeout() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, cfg) =
+            exit_residual_engine(&format!("restart_{side}"), side, true, false, true, true).await;
+        let now = exit_residual_now();
+        let original_entry = get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM")).unwrap();
+        b.inner.mids.lock().unwrap().insert(
+            "XYZ-ARM".into(),
+            Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+        );
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(b.get_positions().await.unwrap()[0].size, side * 1.5);
+        drop(e);
+        let mut restored = RealTradingEngine::new(
+            Arc::new(b.clone()),
+            exit_residual_factor(),
+            crate::pool::SqliteUniversePool,
+            db::open_db(&path).unwrap(),
+            &cfg,
+        )
+        .await
+        .unwrap();
+        assert_eq!(restored.active_pool, vec!["XYZ-NBIS"]);
+        assert_eq!(
+            get_shadow_str(&restored.conn, &k_entry_time("XYZ-ARM")).unwrap(),
+            original_entry
+        );
+        assert_eq!(
+            get_shadow_float(&restored.conn, &k_sl_pct("XYZ-ARM")),
+            Some(0.03)
+        );
+        b.inner
+            .mids
+            .lock()
+            .unwrap()
+            .insert("XYZ-ARM".into(), Price::new(100.0).unwrap());
+        restored
+            .evaluate_exits_and_risk(
+                now + chrono::Duration::hours(2) + chrono::Duration::seconds(1),
+                true,
+            )
+            .await
+            .unwrap();
+        let orders = b.inner.placed_orders.lock().unwrap();
+        let closes: Vec<_> = orders
+            .iter()
+            .filter(|o| matches!(o.kind, OrderKind::Limit { .. }))
+            .collect();
+        assert_eq!(closes.len(), 2);
+        assert_eq!(
+            closes[1].quantity.as_f64(),
+            1.5,
+            "restart close must follow live residual"
+        );
+        assert_eq!(
+            exit_residual_snapshot(&restored),
+            vec![("__FLAT__".into(), 0.0)]
+        );
+        assert!(get_shadow_str(&restored.conn, &k_entry_time("XYZ-ARM")).is_none());
+        let types: Vec<String> = restored
+            .conn
+            .prepare("SELECT exit_type FROM trades ORDER BY rowid")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .map(|r| r.unwrap())
+            .collect();
+        assert_eq!(types, vec!["stop_loss", "timeout"]);
+        println!("EXIT_RESIDUAL_PASS restart_side_{side}");
+    }
+}
+
+#[tokio::test]
+async fn test_exit_residual_partial_long_without_equity_tick() {
+    exit_residual_partial_probe(1.0, "partial_long_no_equity", false).await;
+}
+#[tokio::test]
+async fn test_exit_residual_partial_short_without_equity_tick() {
+    exit_residual_partial_probe(-1.0, "partial_short_no_equity", false).await;
+}
+
+// A trusted complete batch must keep the untouched holding when another one shrinks or closes.
+#[tokio::test]
+async fn test_exit_residual_multi_symbol_preserves_survivor_and_no_orphan() {
+    for side in [1.0, -1.0] {
+        for partial in [true, false] {
+            let (mut e, b, _, _) =
+                exit_residual_engine("multi", side, partial, false, true, true).await;
+            let mut positions = b.get_positions().await.unwrap();
+            positions.push(taud01_pos("XYZ-NBIS", 1.0));
+            b.inner.set_positions(positions);
+            b.inner
+                .mids
+                .lock()
+                .unwrap()
+                .insert("XYZ-NBIS".into(), Price::new(100.0).unwrap());
+            b.inner.mids.lock().unwrap().insert(
+                "XYZ-ARM".into(),
+                Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+            );
+            set_shadow_str(
+                &e.conn,
+                &k_entry_time("XYZ-NBIS"),
+                &exit_residual_now().to_rfc3339(),
+            )
+            .unwrap();
+            e.evaluate_exits_and_risk(exit_residual_now(), true)
+                .await
+                .unwrap();
+            let mut expected = vec![("XYZ-NBIS".into(), 1.0)];
+            if partial {
+                expected.insert(0, ("XYZ-ARM".into(), side * 1.5));
+            }
+            assert_eq!(exit_residual_snapshot(&e), expected);
+            let orders = b.inner.placed_orders.lock().unwrap();
+            let old_stops: Vec<_> = orders
+                .iter()
+                .filter(|i| {
+                    i.symbol.as_str() == "XYZ-ARM" && matches!(i.kind, OrderKind::Trigger { .. })
+                })
+                .collect();
+            if partial {
+                assert_eq!(old_stops.len(), 1);
+                assert_eq!(old_stops[0].quantity.as_f64(), 1.5);
+            } else {
+                assert!(old_stops.is_empty());
+            }
+            let survivor = orders
+                .iter()
+                .find(|i| {
+                    i.symbol.as_str() == "XYZ-NBIS" && matches!(i.kind, OrderKind::Trigger { .. })
+                })
+                .unwrap();
+            assert_eq!(survivor.quantity.as_f64(), 1.0);
+        }
+    }
+}
+
+// Keep an already sufficient owned reduce-only SL: residual alignment is not a quantity-rearm policy.
+#[tokio::test]
+async fn test_exit_residual_existing_sufficient_stop_is_not_replaced() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, _, _) =
+            exit_residual_engine("existing_stop", side, true, false, true, true).await;
+        let now = exit_residual_now();
+        set_shadow_str(
+            &e.conn,
+            &k_entry_time("XYZ-ARM"),
+            &(now - chrono::Duration::hours(3)).to_rfc3339(),
+        )
+        .unwrap();
+        let id = ClientOrderId::derive(
+            &TradeId::new("existing-residual-test"),
+            OrderPurpose::StopLoss,
+            1,
+        );
+        let stop_px = if side > 0.0 { 97.0 } else { 103.0 };
+        set_shadow_str(&e.conn, &k_sl_cloid("XYZ-ARM"), &id.to_hex()).unwrap();
+        set_shadow_float(&e.conn, &k_sl_px("XYZ-ARM"), stop_px).unwrap();
+        *b.inner.open_orders.lock().unwrap() = Ok(vec![HlOpenOrder {
+            symbol: Symbol::new("XYZ-ARM"),
+            oid: 12,
+            limit_px: Price::new(stop_px).unwrap(),
+            quantity: Quantity::new(2.0).unwrap(),
+            side: if side > 0.0 { "A".into() } else { "B".into() },
+            timestamp_ms: 0,
+            is_trigger: true,
+            trigger_condition: Some(format!(
+                "Price {} {stop_px}",
+                if side > 0.0 { "below" } else { "above" }
+            )),
+            cloid: Some(id.to_hex()),
+            reduce_only: true,
+        }]);
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(
+            exit_residual_snapshot(&e),
+            vec![("XYZ-ARM".into(), side * 1.5)]
+        );
+        assert_eq!(
+            get_shadow_str(&e.conn, &k_sl_cloid("XYZ-ARM")),
+            Some(id.to_hex())
+        );
+        let orders = b.inner.placed_orders.lock().unwrap();
+        assert_eq!(
+            orders.len(),
+            1,
+            "sufficient old SL should not produce a replacement"
+        );
+        assert!(matches!(orders[0].kind, OrderKind::Limit { .. }));
+    }
+}
+
+#[tokio::test]
+async fn test_exit_residual_reduce_only_recheck_uses_live_remaining_size() {
+    for side in [1.0, -1.0] {
+        for record in [false, true] {
+            let (mut e, b, _, _) =
+                exit_residual_engine("reject_recheck", side, false, false, true, true).await;
+            *b.reject_remaining.lock().unwrap() = Some(1.5);
+            b.inner.mids.lock().unwrap().insert(
+                "XYZ-ARM".into(),
+                Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+            );
+            e.evaluate_exits_and_risk(exit_residual_now(), record)
+                .await
+                .unwrap();
+            assert_eq!(e.cached_positions[0].size, side * 1.5);
+            let orders = b.inner.placed_orders.lock().unwrap();
+            let stop = orders
+                .iter()
+                .find(|i| matches!(i.kind, OrderKind::Trigger { .. }))
+                .unwrap();
+            assert_eq!(stop.quantity.as_f64(), 1.5);
+            if record {
+                assert_eq!(
+                    exit_residual_snapshot(&e),
+                    vec![("XYZ-ARM".into(), side * 1.5)]
+                );
+            }
+            let count: i64 = e
+                .conn
+                .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0))
+                .unwrap();
+            assert_eq!(
+                count, 0,
+                "a rejected close must not invent an acknowledged fill"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn test_exit_residual_zero_fill_keeps_full_position_and_keys() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, _, _) =
+            exit_residual_engine("zero_fill", side, false, false, true, true).await;
+        b.zero_fill.store(true, Ordering::SeqCst);
+        let entry = get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM"));
+        b.inner.mids.lock().unwrap().insert(
+            "XYZ-ARM".into(),
+            Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+        );
+        e.evaluate_exits_and_risk(exit_residual_now(), true)
+            .await
+            .unwrap();
+        assert_eq!(e.cached_positions[0].size, side * 2.0);
+        assert_eq!(
+            exit_residual_snapshot(&e),
+            vec![("XYZ-ARM".into(), side * 2.0)]
+        );
+        assert_eq!(get_shadow_str(&e.conn, &k_entry_time("XYZ-ARM")), entry);
+        let count: i64 = e
+            .conn
+            .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+}
+
+#[tokio::test]
+async fn test_exit_residual_degraded_view_does_not_promote_cached_only_symbols() {
+    let (mut e, b, _, _) =
+        exit_residual_engine("degraded_subset", 1.0, true, false, true, true).await;
+    let missing = "XYZ-UNOBSERVED";
+    e.cached_positions.push(taud01_pos(missing, 1.0));
+    let id = ClientOrderId::derive(
+        &TradeId::new("unobserved-owned-stop"),
+        OrderPurpose::StopLoss,
+        1,
+    );
+    set_shadow_str(&e.conn, &k_sl_cloid(missing), &id.to_hex()).unwrap();
+    b.inner.set_degraded(true);
+    b.inner
+        .mids
+        .lock()
+        .unwrap()
+        .insert("XYZ-ARM".into(), Price::new(96.0).unwrap());
+    e.evaluate_exits_and_risk(exit_residual_now(), false)
+        .await
+        .unwrap();
+    assert_eq!(
+        e.cached_positions
+            .iter()
+            .find(|p| p.symbol.as_str() == "XYZ-ARM")
+            .unwrap()
+            .size,
+        1.5
+    );
+    assert_eq!(
+        e.cached_positions
+            .iter()
+            .find(|p| p.symbol.as_str() == missing)
+            .unwrap()
+            .size,
+        1.0
+    );
+    assert_eq!(
+        get_shadow_str(&e.conn, &k_sl_cloid(missing)),
+        Some(id.to_hex())
+    );
+    let orders = b.inner.placed_orders.lock().unwrap();
+    assert!(
+        orders.iter().all(|i| i.symbol.as_str() != missing),
+        "cached-only holding is not a newly confirmed SL target"
+    );
+    let stop = orders
+        .iter()
+        .find(|i| matches!(i.kind, OrderKind::Trigger { .. }))
+        .unwrap();
+    assert_eq!(stop.quantity.as_f64(), 1.5);
+}

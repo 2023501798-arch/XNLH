@@ -478,6 +478,19 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             // T-FIX-02: positions 是平仓**前**抓取的快照, 本轮刚平的标的仍在其中 —
             // 不剔除则守卫会给已平仓位补挂孤儿 SL、快照写出幽灵持仓行、计数滞后一拍。
             drop_just_closed(&mut positions, &closed_snapshot, &self.closed_this_cycle);
+            // evaluate_exits 已将实际成交或 reduce-only 后可信复核的剩仓写回缓存。
+            // 后续保护、快照与敞口须使用该剩仓；仅刷新本轮返回的标的，不能把
+            // 降级视图缺失的 cache-only 仓位冒充为本轮完整交易所事实。
+            for position in &mut positions {
+                if let Some(updated) = self
+                    .cached_positions
+                    .iter()
+                    .find(|cached| cached.symbol == position.symbol)
+                {
+                    *position = updated.clone();
+                }
+            }
+
             // 第二层防御: 确保每个持仓都有交易所侧 SL 触发单兜底 (缺则补挂, 错则换防)
             let sl_failed = self
                 .ensure_exchange_sls(&positions, &closed_snapshot, now)
