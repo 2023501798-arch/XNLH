@@ -1,0 +1,124 @@
+{
+  "recorded_utc": "2026-10-21 16:45:15 UTC",
+  "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+  "source_diff_empty_before": true,
+  "authorization": {
+    "user_text": "合入，部署",
+    "main_merge": true,
+    "real_deployment": true,
+    "production_database_backup": false,
+    "rollback": false,
+    "approval_message_exact_time": "not available"
+  },
+  "artifact": {
+    "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+    "binary": {
+      "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
+      "bytes": 8220024,
+      "sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160"
+    },
+    "gzip": {
+      "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real.gz",
+      "bytes": 3889262,
+      "sha256": "0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e"
+    },
+    "build": {
+      "command": [
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--release",
+        "-p",
+        "xnlh-real"
+      ],
+      "returncode": 0,
+      "seconds": 69.40903255,
+      "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+      "diff_empty": true,
+      "finished_utc": "2026-10-21T16:41:52.307850+00:00"
+    }
+  },
+  "site": {
+    "utc": "2026-10-21T16:41:56.334894+00:00",
+    "services": {
+      "xnlh-real": {
+        "MainPID": "2641443",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-dashboard": {
+        "MainPID": "2637525",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-market-collector": {
+        "MainPID": "1755712",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+        "ActiveState": "active",
+        "SubState": "running"
+      }
+    },
+    "disk_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "disk_ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+    "runtime_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "trading_tail": {
+      "returncode": 0,
+      "stdout": "2026-10-21 16:00:02 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:00:02 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:00:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:00:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:19 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:52 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:04:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:12:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:20:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:03 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n",
+      "stderr": ""
+    },
+    "heartbeat_tail": {
+      "returncode": 0,
+      "stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:40:01\n",
+      "stderr": ""
+    },
+    "run_daily": {
+      "returncode": 1,
+      "stdout": "",
+      "stderr": ""
+    },
+    "transport": {
+      "returncode": 0,
+      "seconds": 5.038327107000015,
+      "proxy": "nc -X 5 -x 127.0.0.1:10808 %h %p"
+    }
+  },
+  "release_smoke": {
+    "command": [
+      "unshare",
+      "-Urn",
+      "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
+      "--once",
+      "--dry-run"
+    ],
+    "returncode": 0,
+    "seconds": 0.2201512199999911,
+    "network_isolated": true,
+    "log_sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c"
+  },
+  "raw_build_log": "   Compiling quant-core v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/quant-core)\n   Compiling sltp-engine v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/sltp-engine)\n   Compiling hl-client v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/hl-client)\n   Compiling signal-builder v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/signal-builder)\n   Compiling xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/bins/xnlh-real)\n    Finished `release` profile [optimized] target(s) in 1m 09s\n",
+  "raw_smoke_log": "2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-21 16:43:23 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-21 16:43:23 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)\n2026-10-21 16:43:23 [Lock] Acquired exclusive process lock: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/real_engine.lock\n2026-10-21 16:43:23 [DB] Connecting to database: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/trading_log.db\n2026-10-21 16:43:23 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1\n2026-10-21 16:43:23 [Engine] Loaded 2 active pool symbols: [\"SNDK\", \"SPCX\"]\n2026-10-21 16:43:23 [Engine] 方向范围: 双向 (多 + 空)\n2026-10-21 16:43:23 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {\"SPCX\", \"SNDK\"} — 仅这些标的禁止开仓 (其余不受影响)\n2026-10-21 16:43:23 [Engine] Initial account equity: $500.00\n2026-10-21 16:43:23 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-21 16:43:23 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-21 16:43:23 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-21 16:43:23 UTC\n2026-10-21 16:43:23 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:43:23 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-21 16:43:23 UTC ===\n2026-10-21 16:43:23 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SNDK\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SPCX\n2026-10-21 16:43:23 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Breaker] Trading stopped by circuit breaker. Skip opening entries.\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Signal] Persisted 0 signal records to trading_log.db\n2026-10-21 16:43:23 [Loop] Run-once flag active. Exiting.\n",
+  "operators": {
+    "build_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib,shutil,gzip,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nenv={k:v for k,v in os.environ.items() if k in (\"PATH\",\"HOME\",\"CARGO_HOME\",\"RUSTUP_HOME\",\"LD_LIBRARY_PATH\")}\nenv[\"CARGO_TARGET_DIR\"]=\"/home/man_shan_ji/.cargo_target_cache/xnlh\"\nassert subprocess.check_output([\"git\",\"diff\",\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",\"--\",\"quant-rs\"],cwd=W)==b\"\"\ncmd=[\"cargo\",\"build\",\"--offline\",\"--locked\",\"--release\",\"-p\",\"xnlh-real\"]\nt=time.monotonic()\nwith (O/\"release-build.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=W/\"quant-rs\",env=env,stdout=f,stderr=subprocess.STDOUT)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,source=\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",diff_empty=True,finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())\n(O/\"release-build.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nassert p.returncode==0,(O/\"release-build.log\").read_text()[-2500:]\nbinary=O/\"xnlh-real\";shutil.copy2(Path(env[\"CARGO_TARGET_DIR\"])/\"release/xnlh-real\",binary)\npacked=O/\"xnlh-real.gz\"\nwith binary.open(\"rb\") as a,packed.open(\"wb\") as raw,gzip.GzipFile(filename=\"\",mode=\"wb\",fileobj=raw,mtime=0) as b:shutil.copyfileobj(a,b)\nsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()\nm=dict(source=r[\"source\"],binary=dict(path=str(binary),bytes=binary.stat().st_size,sha256=sha(binary)),gzip=dict(path=str(packed),bytes=packed.stat().st_size,sha256=sha(packed)),build=r)\n(O/\"artifact.json\").write_text(json.dumps(m,indent=2)+\"\\n\")\nprint(json.dumps(m,indent=2))\n",
+    "read_site.py": "from pathlib import Path\nimport importlib.util,subprocess,json,time,hashlib,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nspec=importlib.util.spec_from_file_location(\"transport\",W/\"quant/scripts/deploy_rust_binary.py\");m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nassert m.select_proxy(),\"No available SSH proxy\"\nremote=r\"\"\"\nimport subprocess,json,pathlib,hashlib,datetime\ndef cmd(a):\n p=subprocess.run(a,text=True,capture_output=True);return dict(returncode=p.returncode,stdout=p.stdout,stderr=p.stderr)\ndef sha(p):\n h=hashlib.sha256()\n with open(p,\"rb\") as f:\n  for x in iter(lambda:f.read(1048576),b\"\"):h.update(x)\n return h.hexdigest()\nunits={}\nfor name in [\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\"]:\n d=cmd([\"systemctl\",\"show\",name,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"MainPID\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"])\n fields=dict(x.split(\"=\",1) for x in d[\"stdout\"].splitlines() if \"=\" in x)\n units[name]=fields\npid=int(units[\"xnlh-real\"].get(\"MainPID\",\"0\"))\nd=dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),services=units,\n disk_real_sha=sha(\"/opt/xnlh/bin/xnlh-real\"),\n disk_ops_sha=sha(\"/opt/xnlh/bin/xnlh-ops\"),\n runtime_real_sha=sha(f\"/proc/{pid}/exe\") if pid else None,\n trading_tail=cmd([\"tail\",\"-n\",\"80\",\"/opt/xnlh/data/logs/trading.log\"]),\n heartbeat_tail=cmd([\"tail\",\"-n\",\"10\",\"/opt/xnlh/data/logs/heartbeat.log\"]),\n run_daily=cmd([\"pgrep\",\"-af\",\"[r]un_daily\"]))\nprint(json.dumps(d))\n\"\"\"\ncmd=m.get_ssh_cmd(\"python3 -\");t=time.monotonic()\np=subprocess.run(cmd,input=remote,text=True,capture_output=True,timeout=75)\n(O/\"readonly-site.stdout\").write_text(p.stdout);(O/\"readonly-site.stderr\").write_text(p.stderr)\nassert p.returncode==0,p.stderr\nd=json.loads(p.stdout);d[\"transport\"]=dict(returncode=p.returncode,seconds=time.monotonic()-t,proxy=m.SSH_PROXY)\n(O/\"readonly-site.json\").write_text(json.dumps(d,indent=2)+\"\\n\")\nprint(json.dumps({k:v for k,v in d.items() if k not in (\"trading_tail\",\"heartbeat_tail\")},indent=2))\nprint(d[\"trading_tail\"][\"stdout\"][-2400:]);print(d[\"heartbeat_tail\"][\"stdout\"][-500:])\n",
+    "smoke_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nassert not Path(\"/opt/xnlh/.env\").exists(),\"Local production-style credential file must be hidden before smoke\"\nfor d in [\"smoke-cwd\",\"smoke-home\",\"smoke-tmp\"]:(O/d).mkdir(exist_ok=True)\nenv={\"PATH\":os.environ[\"PATH\"],\"HOME\":str(O/\"smoke-home\"),\"TMPDIR\":str(O/\"smoke-tmp\"),\"XNLH_DATA_DIR\":str(O/\"smoke-tmp\"),\"PYTHON_DOTENV_DISABLED\":\"1\",\"TELEGRAM_BOT_TOKEN\":\"\",\"TELEGRAM_CHAT_ID\":\"\"}\ncmd=[\"unshare\",\"-Urn\",str(O/\"xnlh-real\"),\"--once\",\"--dry-run\"]\nt=time.monotonic()\nwith (O/\"release-smoke.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=O/\"smoke-cwd\",env=env,stdout=f,stderr=subprocess.STDOUT,timeout=90)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,network_isolated=True,log_sha256=hashlib.sha256((O/\"release-smoke.log\").read_bytes()).hexdigest())\n(O/\"release-smoke.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nprint((O/\"release-smoke.log\").read_text()[-3500:]);print(json.dumps(r))\nassert p.returncode==0\n"
+  },
+  "rollback_template": "#!/bin/bash\nset -euo pipefail\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\ntest \"$(sha256sum \"$backup\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\ntest \"$(sha256sum \"$stage\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\nsudo -n systemctl start xnlh-real\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\ntest \"$(sha256sum /proc/$pid/exe | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\n",
+  "raw_fingerprints": {
+    "release-build.log": {
+      "sha256": "e5c2a123b83c53b8cdd7260ee7649be1cf1f7303ed76890f8a54819d178a3496",
+      "bytes": 657
+    },
+    "release-smoke.log": {
+      "sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c",
+      "bytes": 3299
+    }
+  },
+  "remote_writes_executed": false,
+  "production_database_access_executed": false
+}
