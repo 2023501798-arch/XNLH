@@ -1,0 +1,479 @@
+{
+  "release_manifest": {
+    "prepared_utc": "2026-10-21 10:06:46",
+    "verified_business_source": "7561796ad7e1ac4b261a83ce9f9a84444f71605d",
+    "verified_candidate": "0b1cd96af07d95111908ab1c50f1779342450cce",
+    "packaging_snapshot": "968dad7d1a1e9fe6b95825983de8f088dd8d680f",
+    "code_diff_from_verified_source_empty": true,
+    "main_at_preparation": "1635bf98e626a7fcc704685bd7bc326e5b5e3c1f",
+    "main_merge_pending": true,
+    "production_database_baseline": "not authorized or obtained in this task",
+    "cloud_payload": [
+      {
+        "relative_path": "bin/xnlh-ops",
+        "target": "/opt/xnlh/bin/xnlh-ops",
+        "size": 8247032,
+        "sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+        "prior_sha256": "38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33",
+        "prior_size": 8241624,
+        "mode": "0o755",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "relative_path": "quant/universe/config.py",
+        "target": "/opt/xnlh/quant/universe/config.py",
+        "size": 13677,
+        "sha256": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6",
+        "prior_sha256": "759a89cd00efc7e6591805b9856b7dce135487d868d3f0b8e51bb5573a7050f6",
+        "prior_size": 13677,
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000
+      },
+      {
+        "relative_path": "quant/dashboard/app.py",
+        "target": "/opt/xnlh/quant/dashboard/app.py",
+        "size": 77015,
+        "sha256": "526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae",
+        "prior_sha256": "2e4e7d620e985a5587fb44d197982ddd7002a4e00654c098738096e628beb30d",
+        "prior_size": 76516,
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "relative_path": "quant/hl/feed_watch.py",
+        "target": "/opt/xnlh/quant/hl/feed_watch.py",
+        "size": 15086,
+        "sha256": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7",
+        "prior_sha256": "5688ed349fa555d74627494f1ef60b0d77a8dcf68cd232db684f7518e6b894d6",
+        "prior_size": 13644,
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "relative_path": "quant/hl/signal_auditor.py",
+        "target": "/opt/xnlh/quant/hl/signal_auditor.py",
+        "size": 13541,
+        "sha256": "3b70d22623738cd518865a3e9dc789263be1c62ccad55f46f7c42052b81dc28b",
+        "prior_sha256": "0537b0843f2c29ccb935333f1f4c67b091b535e5a4aef949d908d5ee623f6b40",
+        "prior_size": 12376,
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000
+      },
+      {
+        "relative_path": "quant/config/paths.py",
+        "target": "/opt/xnlh/quant/config/paths.py",
+        "size": 2016,
+        "sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+        "prior_sha256": "bbcc28a05aefc9788c5ee2b5233f73537bd8fd4d82f62f7ed8e5ef6fcba7649f",
+        "prior_size": 2041,
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000
+      },
+      {
+        "relative_path": "quant/trading/db.py",
+        "target": "/opt/xnlh/quant/trading/db.py",
+        "size": 1521,
+        "sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+        "prior_sha256": "cc31ed92287aae21575f8fb1140716555927f3723db1ec813b1a32e28d937ede",
+        "prior_size": 1361,
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "relative_path": "quant/trading/state.py",
+        "target": "/opt/xnlh/quant/trading/state.py",
+        "size": 10988,
+        "sha256": "ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56",
+        "prior_sha256": "284439f1499ce4b9513895e6d0a0e408524164ed0fa89707eb22d9524e5a6610",
+        "prior_size": 11135,
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000
+      },
+      {
+        "relative_path": "quant/trading/pool_bridge.py",
+        "target": "/opt/xnlh/quant/trading/pool_bridge.py",
+        "size": 9732,
+        "sha256": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+        "prior_sha256": "c94569fbc83253368ccf18d9d0685d3d00548b8e24b1bb1e273d2a6e473da45c",
+        "prior_size": 9640,
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "relative_path": "quant/universe/data_refresh.py",
+        "target": "/opt/xnlh/quant/universe/data_refresh.py",
+        "size": 27196,
+        "sha256": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467",
+        "prior_sha256": "d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade",
+        "prior_size": 26889,
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0
+      }
+    ],
+    "local_go": {
+      "artifact": "/mnt/d/XNLH/scratch/path-release-prep-20261021/xnlh-ctl",
+      "format": "Linux ELF",
+      "size": 10891524,
+      "sha256": "1c9b4e331a1d3e077ea669d2523d15451545822cdd5b34d8ebe362f5611e3c8c",
+      "component_source": "33d2dd079473b7949b4e8503a5725fae566caba7",
+      "go_tree_diff_to_release_empty": true,
+      "installed_target": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+      "installed_prior_sha256": "8f8b96f751b2047977b68703a5c39680f0523d6ff56d743e71016f00615f4291",
+      "installed": false,
+      "local_prior_backup_prepared": "/mnt/d/XNLH/scratch/path-release-prep-20261021/xnlh-ctl.before-8f8b96f751b2"
+    },
+    "server_actions_proposed_only": [
+      "backup 10 selected files and manifest",
+      "stage/check exact 10 files",
+      "stop xnlh-dashboard only",
+      "replace Python writers before config/paths.py, per-file atomic rename",
+      "replace xnlh-ops without restarting xnlh-real/collector",
+      "start xnlh-dashboard and verify source/binary/service/API versions"
+    ],
+    "preserve_services": [
+      "xnlh-real",
+      "xnlh-market-collector"
+    ],
+    "archive": {
+      "tar": "/mnt/d/XNLH/scratch/path-release-prep-20261021/cloud-paths-7561796.tar",
+      "tar_size": 8427520,
+      "tar_sha256": "68f8e07f9c83121eec352530532f62e815e1a8f7fb10abe26d692d4c30bb4cde",
+      "gzip": "/mnt/d/XNLH/scratch/path-release-prep-20261021/cloud-paths-7561796.tar.gz",
+      "gzip_size": 3999658,
+      "gzip_sha256": "a6bf8789b943a7ca800c7e5ce88dfbfe367748a86bdc35450bf7573086327497",
+      "regular_member_count": 10
+    },
+    "deployment_order": [
+      "quant/trading/db.py",
+      "quant/trading/state.py",
+      "quant/universe/data_refresh.py",
+      "quant/universe/config.py",
+      "quant/hl/feed_watch.py",
+      "quant/hl/signal_auditor.py",
+      "quant/trading/pool_bridge.py",
+      "quant/config/paths.py",
+      "quant/dashboard/app.py",
+      "bin/xnlh-ops"
+    ],
+    "validation": {
+      "gzip_tar_sha_valid": true,
+      "exact_regular_members_verified": 10,
+      "python_ast_verified": 9,
+      "production_write_executed": false,
+      "source_credentials_loaded": false,
+      "rollback_bash_syntax": true
+    },
+    "rollback_backup_root_proposed": "/opt/xnlh/backup/paths-20261021-7561796",
+    "rollback_python_first": "quant/config/paths.py",
+    "rollback_recipe_sha256": "eae982349b0ddf46eca1e62e60a96aea64f5fe6bf86c1373e8cb3d4863285f38"
+  },
+  "service_source_baseline_readonly": {
+    "observed_utc": "2026-10-21 09:57:41",
+    "services": {
+      "xnlh-real": {
+        "query_returncode": 0,
+        "MainPID": "2581079",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+        "entry_paths": [
+          "/opt/xnlh/bin/xnlh-real",
+          "/opt/xnlh/bin/xnlh-real"
+        ],
+        "WorkingDirectory": "/opt/xnlh",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-dashboard": {
+        "query_returncode": 0,
+        "MainPID": "2613783",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Tue 2026-10-20 08:08:37 UTC",
+        "entry_paths": [
+          "/opt/xnlh/quant/dashboard/app.py"
+        ],
+        "WorkingDirectory": "/opt/xnlh/quant",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-market-collector": {
+        "query_returncode": 0,
+        "MainPID": "1755712",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+        "entry_paths": [],
+        "WorkingDirectory": "/opt/xnlh",
+        "ActiveState": "active",
+        "SubState": "running"
+      }
+    },
+    "files": [
+      {
+        "path": "/opt/xnlh/bin/xnlh-ops",
+        "exists": true,
+        "size": 8241624,
+        "sha256": "38756e4a2cc546f3113d6169c00507592696b12e402cdd3f4f9e3a8bb9c82e33",
+        "mode": "0o755",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "path": "/opt/xnlh/bin/xnlh-real",
+        "exists": true,
+        "size": 8140760,
+        "sha256": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+        "mode": "0o755",
+        "uid": 0,
+        "gid": 0
+      },
+      {
+        "path": "/opt/xnlh/quant/universe/config.py",
+        "exists": true,
+        "size": 13677,
+        "sha256": "759a89cd00efc7e6591805b9856b7dce135487d868d3f0b8e51bb5573a7050f6",
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/dashboard/app.py",
+        "exists": true,
+        "size": 76516,
+        "sha256": "2e4e7d620e985a5587fb44d197982ddd7002a4e00654c098738096e628beb30d",
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/hl/feed_watch.py",
+        "exists": true,
+        "size": 13644,
+        "sha256": "5688ed349fa555d74627494f1ef60b0d77a8dcf68cd232db684f7518e6b894d6",
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/hl/signal_auditor.py",
+        "exists": true,
+        "size": 12376,
+        "sha256": "0537b0843f2c29ccb935333f1f4c67b091b535e5a4aef949d908d5ee623f6b40",
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/config/paths.py",
+        "exists": true,
+        "size": 2041,
+        "sha256": "bbcc28a05aefc9788c5ee2b5233f73537bd8fd4d82f62f7ed8e5ef6fcba7649f",
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/trading/db.py",
+        "exists": true,
+        "size": 1361,
+        "sha256": "cc31ed92287aae21575f8fb1140716555927f3723db1ec813b1a32e28d937ede",
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/trading/state.py",
+        "exists": true,
+        "size": 11135,
+        "sha256": "284439f1499ce4b9513895e6d0a0e408524164ed0fa89707eb22d9524e5a6610",
+        "mode": "0o775",
+        "uid": 1000,
+        "gid": 1000,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/trading/pool_bridge.py",
+        "exists": true,
+        "size": 9640,
+        "sha256": "c94569fbc83253368ccf18d9d0685d3d00548b8e24b1bb1e273d2a6e473da45c",
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0,
+        "ast": "ok"
+      },
+      {
+        "path": "/opt/xnlh/quant/universe/data_refresh.py",
+        "exists": true,
+        "size": 26889,
+        "sha256": "d78828bcc5e438fd1c7b27574459a09a6488fb99ad2ecc8f2c73e24f76c7fade",
+        "mode": "0o644",
+        "uid": 0,
+        "gid": 0,
+        "ast": "ok"
+      }
+    ],
+    "real_runtime": {
+      "pid": 2581079,
+      "exe_link": "/opt/xnlh/bin/xnlh-real",
+      "sha256": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "heartbeat_display_only": [
+      {
+        "log_time": "2026-10-21 09:56:20",
+        "equity_display": "785.76",
+        "positions_display": 0
+      },
+      {
+        "log_time": "2026-10-21 09:56:54",
+        "equity_display": "785.76",
+        "positions_display": 0
+      },
+      {
+        "log_time": "2026-10-21 09:57:25",
+        "equity_display": "785.76",
+        "positions_display": 0
+      }
+    ],
+    "boundary": "service/file metadata and source/binary hashes only; no database or credential reads; no server writes/sudo/ops execution/restarts"
+  },
+  "collector_entry_and_log_readonly": {
+    "observed_utc": "2026-10-21 10:02:20",
+    "collector_python_modules": [
+      "quant.scripts.market_collector"
+    ],
+    "collector_script_paths": [],
+    "unchanged_import_source_sha256": {
+      "quant/scripts/market_collector.py": "e266960185080748721184c2e6c2ca49b33912282bd308d41537b1eea6ce4280",
+      "quant/hl/client.py": "50dc4e15d01dc9e17912bf64617ccc45765b8184727b69c2baddb3d1cb24dc68",
+      "quant/trading/signal_builder.py": "6a045d5fb8cd4eb423caf54a5d657f7567e8bda64b98d54d6916b78aa812abf6",
+      "quant/config/market_calendar.py": "3e7dba1d1f8d4bd817e7c3be5e4e48b0382bb1479e35f7287c8456d7e4adec63"
+    },
+    "heartbeat_display_only": [
+      {
+        "time": "2026-10-21 10:01:09",
+        "equity_display": "785.76",
+        "positions_display": 0
+      },
+      {
+        "time": "2026-10-21 10:01:43",
+        "equity_display": "785.76",
+        "positions_display": 0
+      },
+      {
+        "time": "2026-10-21 10:02:14",
+        "equity_display": "785.76",
+        "positions_display": 0
+      }
+    ]
+  },
+  "collector_file_comparison": {
+    "quant/scripts/market_collector.py": {
+      "raw_sha256": "e266960185080748721184c2e6c2ca49b33912282bd308d41537b1eea6ce4280",
+      "lf_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
+      "candidate_raw_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
+      "candidate_lf_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
+      "old99cd4a6_lf_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
+      "cloud_equals_candidate_after_lf_normalization": true,
+      "cloud_equals_old_after_lf_normalization": true
+    },
+    "quant/hl/client.py": {
+      "raw_sha256": "50dc4e15d01dc9e17912bf64617ccc45765b8184727b69c2baddb3d1cb24dc68",
+      "lf_sha256": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+      "candidate_raw_sha256": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+      "candidate_lf_sha256": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+      "old99cd4a6_lf_sha256": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+      "cloud_equals_candidate_after_lf_normalization": true,
+      "cloud_equals_old_after_lf_normalization": true
+    },
+    "quant/trading/signal_builder.py": {
+      "raw_sha256": "6a045d5fb8cd4eb423caf54a5d657f7567e8bda64b98d54d6916b78aa812abf6",
+      "lf_sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "candidate_raw_sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "candidate_lf_sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "old99cd4a6_lf_sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "cloud_equals_candidate_after_lf_normalization": true,
+      "cloud_equals_old_after_lf_normalization": true
+    },
+    "quant/config/market_calendar.py": {
+      "raw_sha256": "3e7dba1d1f8d4bd817e7c3be5e4e48b0382bb1479e35f7287c8456d7e4adec63",
+      "lf_sha256": "df1bd41cf772c451166e700c894fbb0c20a6d0af2389b875e30ebf0a67fce087",
+      "candidate_raw_sha256": "df1bd41cf772c451166e700c894fbb0c20a6d0af2389b875e30ebf0a67fce087",
+      "candidate_lf_sha256": "df1bd41cf772c451166e700c894fbb0c20a6d0af2389b875e30ebf0a67fce087",
+      "old99cd4a6_lf_sha256": "df1bd41cf772c451166e700c894fbb0c20a6d0af2389b875e30ebf0a67fce087",
+      "cloud_equals_candidate_after_lf_normalization": true,
+      "cloud_equals_old_after_lf_normalization": true
+    },
+    "quant/config/paths.py": {
+      "raw_sha256": "bbcc28a05aefc9788c5ee2b5233f73537bd8fd4d82f62f7ed8e5ef6fcba7649f",
+      "lf_sha256": "4adc288f4b6acf2e605cf5201c0b302973e872f3d6ebd2e7972505ea23886028",
+      "candidate_raw_sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "candidate_lf_sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "old99cd4a6_lf_sha256": "4adc288f4b6acf2e605cf5201c0b302973e872f3d6ebd2e7972505ea23886028",
+      "cloud_equals_candidate_after_lf_normalization": false,
+      "cloud_equals_old_after_lf_normalization": true
+    }
+  },
+  "artifact_startup_checks": {
+    "checks": [
+      {
+        "command": [
+          "/mnt/d/XNLH/scratch/path-release-prep-20261021/xnlh-ctl",
+          "help"
+        ],
+        "proc_returncode": 0,
+        "stdout": "XNLH 统一外测与极速运维控制台 (xnlh-ctl)\n\n使用方式:\n  xnlh-ctl [全局选项] <子命令> [选项]\n\n全局选项:\n  --output, -o <FMT>  指定输出格式: table (默认), json, compact, raw\n  --json              快速切换至 JSON 格式输出 (--output json 简写)\n  --quiet, -q         静默模式: 仅输出核心结果，屏蔽过程诊断\n  --verbose           详细调试模式: 输出网络与子命令执行明细\n  --timeout <DUR>     网络/命令超时 (如 5s, 15s)\n  --config, -c <PATH> 指定配置文件或 .env 路径\n  --no-color          禁用终端 ANSI 颜色转义\n\n核心子命令:\n  check               极速本地与状态体检 (替代 healthcheck.py, < 30ms)\n    --remote, --cloud 执行云端生产机远程深度体检 (涵盖服务/断路器/时效)\n    --strict          存在 CRIT 致命项时以退出码 1 退出\n  breadth             面包度见顶拐点门禁即时核验 (< 10ms, 替代 check_breadth.py)\n    --remote, --cloud 直接读取云端生产库最新状态\n  account             全 DEX 链上资产与持仓审计 (零私钥, 自适应代理)\n    --account <ADDR>  指定/覆盖 Master 钱包公钥地址 (0x...)\n  probe               单标的机动秒级穿透探针 (查本地键值 + 链上仓位/挂单)\n    --symbol <SYM>    指定标的代码 (如: KORU, NBIS, BTC) (必选)\n  trades              最近平仓成交快照 (快速查看最近平仓，< 10ms)\n    --limit <N>       查询条数 (默认 15)\n  compare             实盘 vs 回测逐笔同源对账 (毫秒级，替代 compare_trades.py)\n    --limit <N>       核对最近 N 笔平仓成交 (默认 15)\n    --days <N>        回测时间跨度天数 (默认 7)\n    --live-db <PATH>  指定本地实盘库 (默认 data/trading_log.db)\n    --alpha-db <PATH> 指定回测行情库 (默认 data/alpha_os.db)\n    --max-delay <SEC> 入场时间对齐最大容差秒数 (默认 120)\n    --max-slip <F>    进出场价格滑点容差 (默认 0.02, 即 2%)\n    --sync            对账前先自动通过事务快照拉取云端生产库\n  deploy              极速并发代码发布与断链保护工具 (替代 deploy.py)\n    --dry-run         仅打印发布计划与 MD5 预估，不上传执行\n    --binary          同步发布本地编译好的 Rust 二进制并进行自动留底\n    --no-restart-real 割接过渡模式：仅重启 dashboard 等周边，不重启实盘引擎\n    --no-restart      跳过所有服务重启\n  sync                云端生产数据库安全拉取与快照镜像 (消除假对账)\n    --db <TYPE>       指定同步库: trading, alpha, universe, all (默认 trading)\n    --backup          同步替换前备份本地既有数据库\n  logs                生产多服务远程日志穿透与高亮流式跟踪\n    --service <NAME>  目标服务: real (默认), breadth, heartbeat, doctor, signals, preflight, universe, dash\n    --lines <N>       输出最后 N 行日志 (默认 50)\n    --follow, -f      持续流式跟踪输出 (Ctrl+C 退出)\n  halt                远程拉停云端实盘撮合引擎 (带 --confirm 护栏)\n  trip                零私钥注入断路器硬熔断 (带 --confirm 护栏)\n  untrip              复位云端断路器状态 (带 --confirm 护栏)\n  status              查看云端服务与断路器当前状态 (免确认)\n  diff                本地 vs 云端生产数据库状态差分比对\n    --strict          若存在数据漂移或本地落后以退出码 1 退出\n  doctor              全系统端到端自动化综合诊断 (网络/代理/服务/数据库/API)\n  reconcile           链上真实事实 vs 本地 SQLite 账本逐笔只读对账\n  db                  数据库多维只读诊断 (freshness / tables / stats / integrity)\n  config              统一配置查看与诊断\n    show              查看当前生效配置 (敏感信息自动脱敏)\n    check             检查配置文件、数据库与私钥连通性\n  serve               启动单文件轻量无依赖监控面板 (替代 Python Flask app.py)\n    --host <HOST>     监听地址 (默认 127.0.0.1 安全回环)\n    --port <PORT>     监听端口 (默认 8080)\n    --no-auth         禁用 Basic Auth 登录认证 (仅限内网/回环)\n  version             查看版本信息\n  help                查看帮助信息\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "/mnt/d/XNLH/scratch/path-release-prep-20261021/xnlh-ctl",
+          "version"
+        ],
+        "proc_returncode": 0,
+        "stdout": "xnlh-ctl v0.2.0-beta (XNLH 统一外测与日常运维控制台)\n",
+        "stderr": ""
+      },
+      {
+        "command": [
+          "/mnt/d/XNLH/scratch/path-tail-fix-20261021/xnlh-ops",
+          "heartbeat",
+          "--help"
+        ],
+        "proc_returncode": 0,
+        "stdout": "实盘引擎存活与数据新鲜度心跳巡检\n\nUsage: xnlh-ops heartbeat [OPTIONS]\n\nOptions:\n      --fail-threshold <FAIL_THRESHOLD>  连续故障判定阈值 [default: 3]\n      --data-dir <DATA_DIR>              数据路径 (可选, 默认自动探测)\n  -h, --help                             Print help\n",
+        "stderr": ""
+      }
+    ],
+    "isolation": "fresh HOME/env/cwd, network namespace; help/version before configuration loading; no install or business action",
+    "private_working_directory_unchanged": true
+  },
+  "local_runtime_artifacts": [
+    {
+      "path": "/mnt/d/XNLH/scratch/go-config-batch2/xnlh-ctl",
+      "size": 10891524,
+      "sha256": "1c9b4e331a1d3e077ea669d2523d15451545822cdd5b34d8ebe362f5611e3c8c",
+      "format": "ELF"
+    },
+    {
+      "path": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+      "size": 10883332,
+      "sha256": "8f8b96f751b2047977b68703a5c39680f0523d6ff56d743e71016f00615f4291",
+      "format": "ELF",
+      "role": "previous documented local installed target"
+    }
+  ]
+}

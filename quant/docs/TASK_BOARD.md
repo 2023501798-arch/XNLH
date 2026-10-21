@@ -1,5 +1,9 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+> **路径批次发布准备（codex；2026-10-21 10:09:11 UTC）**：用户“还是继续吧”后，仅本地准备与云端只读版本核查；当前修复候选未获合入/读生产库/部署授权。
+
+- [ ] **T-DEP-20261021-PATHS**（codex）：`release_prepared_pending_merge_and_db_authorization`。云端9 Python+ops包、本地Go产物已固定，10成员/两层SHA/9 AST/help验证通过；建议仅停启dashboard，real/collector保持运行。既有450pass/6skip、13/13收据复用，不重复全量。见[发布清单及回滚](../../archive/docs/T_DEP_20261021_PATHS_PREFLIGHT_CODEX.md)。未合main、未安装本机Go、未读生产库/上传/停启/部署。
+
 > **路径尾项修复验收（codex；2026-10-21 09:37:48 UTC）**：基线main1635bf9，用户“开始吧”；本轮仅私有源码/夹具核对Python导入副作用、Universe/池回退与本地物理路径，不改业务/目录/生产。
 
 - [ ] **T-OPS-32-PATH-TAIL**（codex）：`verified_pending_merge`。17项基线+6项补充记录确认监控池假正常(P1)、导入建目录及桥接查库造空库(P2)；写入冷启动依赖已反证，用户明确“开始修复吧”，批准原6业务文件及正式回归；后明确允许追加state.py目录准备，共7业务文件；先反例后修复，生产操作/合入另批。七业务文件修复、Python60通过/Rust94+19CLI通过、两位独立复核通过，固定7561796全量13/13、数字退出0（450passed/6skip、145.706秒）；新ops2105c084；未合main/部署；Universe角色与本地物理映射已核，不搬库拔链；见[修复及验证](../../archive/docs/T_OPS_32_PATH_TAIL_FIX_CODEX_20261021.md)及[证据与最小计划](../../archive/docs/T_OPS_32_PATH_TAIL_PLAN_CODEX_20261021.md)。
