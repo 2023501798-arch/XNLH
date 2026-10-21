@@ -1,5 +1,10 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
+- [x] **T-AUD-20261021-EXIT-STATE**（codex）：`audit_complete_one_p1_confirmed`。本地真实引擎/SQLite与禁网Broker夹具：原126项通过；24换池/门禁/熔断退出变体、两侧429重试及重启超时通过；部分减仓完整风险周期4个数量边界反例证实P1。业务未改、生产未连接。见[组合核查与最小修复工单](../../archive/docs/EXIT_STATE_COMBINATIONS_CODEX_20261021.md)。部署收据已纳入本后继候选，旧分支不重复合。
+
+- [ ] **T-FIX-20261021-EXIT-RESIDUAL**（codex）：`confirmed_p1_scope_ready_pending_confirmation`。原仓2、部分成交0.5后实际/cache1.5，外层仍用旧positions2补SL，记录权益拍还把最终仓位快照/敞口写回旧量；多空、record_equity两值复现。最小范围engine.rs + position_protection_tests.rs，仅对齐已确认剩仓与后续消费者，不改模型/阈值；待用户确认后固化反例并修复，核心合入/生产仍另批。
+
+
 > **当前部署接力（codex；2026-10-21 10:59:03 UTC）**：统一候选cc8e36f已按用户批准合main；本批云端9 Python+ops及本地Go已部署核验，面板PID2637525，real2581079/collector1755712未重启。下方旧时间块为历史，不覆盖本条当前状态。
 
 - [x] **T-DEP-20261021-PATHS**（codex）：`deployed_verified_receipt_pending_merge`。云端10文件SHA与准备清单一致，仅dashboard停启；本地Go1c9b4e33已安装，旧件备份保留。四份只读backup两层SHA/integrity核对，资金785.76031/0仓、风险/Gate/池/未决键/成交无漂移；10:55新权益与自然巡检OK，10:57远端临时目录/stage清理。认证API/交易所实时/真实通知送达未验证。见[实施收据](../../archive/docs/T_DEP_20261021_PATHS_EXECUTION_CODEX.md)。
