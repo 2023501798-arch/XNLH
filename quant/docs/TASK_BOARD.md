@@ -1,3 +1,10 @@
+> **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
+
+- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：`confirmed_p1_plan_ready`。显式A缺库时session_detect仍取旧B，真实classify_session受其KR量能影响；Python源边界，非Rust实盘直接调用。拟session_detect.py+test_session_detect.py，不改模型参数；尚未修。见[总项复核与最小计划](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。
+- [ ] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`confirmed_p1_scope_design_pending`。外部全平无fill仍以SL/entry估值更新真实连亏：私有5→6熔断或5→0；4个Rust test/8场景通过，非生产实发事件。下一批须明确真实成交证据契约、未知期拦入场且继续保护/退出的最小范围；当前未修。见[EF-01工单与实证](../../archive/docs/EXTERNAL_STATE_AUDIT_CODEX_20261021.md)。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_dependent_on_fill_evidence`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；真实fills接入后验幂等/实际量/剩仓保护，不用mid造PnL；是否与EF-01合批先按实际闭包决定，不自动扩改。
+- [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
+
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
 
 - [x] **T-DEP-20261021-EXIT-RESIDUAL**（codex）：`deployed_verified_receipt_pending_merge`。只发布real，禁网release冒烟与源绑定通过，旧版/回滚脚本留底；三份下载backup两层SHA/integrity/关键业务对照一致。见[发布记录](../../archive/docs/T_DEP_20261021_EXIT_RESIDUAL_CODEX.md)。
@@ -611,7 +618,8 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `tail_fix_verified_pending_merge`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `active_repairs_deployed_session_boundary_open_layout_retained`（codex；2026-10-21基线4bcdebe；已修现役子项已发布，SD-01待修，物理布局保留）
+  - **2026-10-21总项复核**：原待合状态已过时，前序子项合入/发布证据齐；真实私有源码发现session_detect显式缺库跨目录取旧源并影响Python分类，登记SESSION-SOURCE。手动/研究默认与软链保留有具体原因，不为勾完搬库；详见[收口与剩余范围](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。下方旧阶段按历史时间阅读。
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
   - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。
   - [具体计划与调用边界](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)：先共用契约用例/现有适配入口，再复核生产、手动CLI、测试及研究的潜在闭包，按角色显式选择物理库；全调用方覆盖后才评估本地拔链，生产两实体不合并。
