@@ -353,28 +353,61 @@ fn has_valid_db(dir: &std::path::Path) -> bool {
     })
 }
 
-fn detect_data_dir() -> PathBuf {
-    if let Ok(dir) = std::env::var("XNLH_DATA_DIR") {
-        let p = PathBuf::from(dir);
-        if p.exists() {
-            return p;
+// A selected directory is a contract even before a writer initializes it.
+// Missing paths are valid selections; invalid paths must not trigger discovery.
+fn validate_selected_dir(path: PathBuf, source: &str) -> Result<PathBuf> {
+    if path.as_os_str().to_string_lossy().trim().is_empty()
+        || path.as_os_str().as_encoded_bytes().contains(&0)
+    {
+        anyhow::bail!("{} 必须为非空且不含 NUL 的目录路径", source);
+    }
+    let path = if path.is_absolute() {
+        path
+    } else {
+        std::env::current_dir()
+            .context("无法获取当前目录")?
+            .join(path)
+    };
+    match std::fs::metadata(&path) {
+        Ok(meta) if !meta.is_dir() => anyhow::bail!("{} 不是目录: {}", source, path.display()),
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+        Err(e) => {
+            return Err(e).with_context(|| format!("无法检查 {}: {}", source, path.display()))
         }
     }
-    if has_valid_db(std::path::Path::new("data")) {
-        return PathBuf::from("data");
-    }
-    if has_valid_db(std::path::Path::new("quant/data")) {
-        return PathBuf::from("quant/data");
-    }
-    PathBuf::from("data")
+    Ok(path)
 }
 
-fn get_db_path(name: &str, override_path: Option<PathBuf>) -> PathBuf {
-    if let Some(p) = override_path {
-        return p;
+fn configured_data_dir() -> Result<Option<PathBuf>> {
+    std::env::var_os("XNLH_DATA_DIR")
+        .map(|value| validate_selected_dir(PathBuf::from(value), "XNLH_DATA_DIR"))
+        .transpose()
+}
+
+fn detect_data_dir() -> Result<PathBuf> {
+    if let Some(path) = configured_data_dir()? {
+        return Ok(path);
     }
-    let data_dir = detect_data_dir();
-    data_dir.join(name)
+    if has_valid_db(std::path::Path::new("data")) {
+        return Ok(PathBuf::from("data"));
+    }
+    if has_valid_db(std::path::Path::new("quant/data")) {
+        return Ok(PathBuf::from("quant/data"));
+    }
+    Ok(PathBuf::from("data"))
+}
+
+fn get_db_path(name: &str, override_path: Option<PathBuf>) -> Result<PathBuf> {
+    if let Some(path) = override_path {
+        if path.as_os_str().to_string_lossy().trim().is_empty()
+            || path.as_os_str().as_encoded_bytes().contains(&0)
+        {
+            anyhow::bail!("{} 的显式数据库路径无效", name);
+        }
+        return Ok(path);
+    }
+    Ok(detect_data_dir()?.join(name))
 }
 
 // ==========================================
@@ -382,8 +415,8 @@ fn get_db_path(name: &str, override_path: Option<PathBuf>) -> PathBuf {
 // ==========================================
 
 async fn run_breadth(args: &BreadthArgs) -> Result<()> {
-    let alpha_db_path = get_db_path("alpha_os.db", args.db_alpha.clone());
-    let trading_db_path = get_db_path("trading_log.db", args.db_trading.clone());
+    let alpha_db_path = get_db_path("alpha_os.db", args.db_alpha.clone())?;
+    let trading_db_path = get_db_path("trading_log.db", args.db_trading.clone())?;
 
     if args.refresh {
         println!("================================================================");
@@ -679,17 +712,126 @@ fn escape_html(s: &str) -> String {
         .replace('>', "&gt;")
 }
 
-fn shadow_val(conn: &Connection, key: &str) -> Option<String> {
+fn report_shadow_value(conn: &Connection, key: &str) -> Result<String> {
     conn.query_row("SELECT value FROM shadow_state WHERE key=?1", [key], |r| {
         r.get(0)
     })
-    .ok()
+    .with_context(|| format!("日报必需字段 {} 缺失或不可读", key))
 }
 
-fn shadow_f64(conn: &Connection, key: &str) -> f64 {
-    shadow_val(conn, key)
-        .and_then(|v| v.parse::<f64>().ok())
-        .unwrap_or(0.0)
+fn report_shadow_number(conn: &Connection, key: &str) -> Result<f64> {
+    let raw = report_shadow_value(conn, key)?;
+    let value: f64 = raw
+        .parse()
+        .with_context(|| format!("日报字段 {} 不是有效数值", key))?;
+    if !value.is_finite() {
+        anyhow::bail!("日报字段 {} 不是有限数值", key);
+    }
+    Ok(value)
+}
+
+enum ReportPositions {
+    Unknown(String),
+    Flat,
+    Held(Vec<String>),
+}
+
+impl ReportPositions {
+    fn render(&self) -> String {
+        match self {
+            Self::Unknown(reason) => format!("持仓: 未知 ({})", reason),
+            Self::Flat => "持仓: 空仓".to_owned(),
+            Self::Held(lines) => format!("持仓 {} 个:\n{}", lines.len(), lines.join("\n")),
+        }
+    }
+}
+
+fn report_positions(conn: &Connection, now: DateTime<Utc>) -> Result<ReportPositions> {
+    let latest: Option<String> = conn
+        .query_row("SELECT MAX(ts) FROM position_snapshots", [], |row| {
+            row.get(0)
+        })
+        .context("日报读取持仓快照失败")?;
+    let Some(ts) = latest else {
+        return Ok(ReportPositions::Unknown("没有快照记录".to_owned()));
+    };
+    // A date-only value must not acquire invented midnight precision.
+    // Position snapshots have one canonical, second-resolution UTC format.
+    let parsed = NaiveDateTime::parse_from_str(&ts, "%Y-%m-%d %H:%M:%S")
+        .ok()
+        .filter(|value| value.format("%Y-%m-%d %H:%M:%S").to_string() == ts);
+    let Some(at) = parsed.map(|value| value.and_utc()) else {
+        return Ok(ReportPositions::Unknown("快照时间格式无效".to_owned()));
+    };
+    if at > now {
+        return Ok(ReportPositions::Unknown("快照时间来自未来".to_owned()));
+    }
+    if now.signed_duration_since(at) >= chrono::Duration::minutes(5) {
+        return Ok(ReportPositions::Unknown("最新快照已过期".to_owned()));
+    }
+    let mut stmt = conn
+        .prepare("SELECT symbol, size, entry_price, mark_price FROM position_snapshots WHERE ts=?1")
+        .context("日报准备持仓快照读取失败")?;
+    let rows = stmt.query_map([ts], |r| {
+        Ok((
+            r.get::<_, String>(0)?,
+            r.get::<_, f64>(1)?,
+            r.get::<_, f64>(2)?,
+            r.get::<_, f64>(3)?,
+        ))
+    })?;
+    let mut lines = Vec::new();
+    let mut flat_count = 0;
+    let mut zero_count = 0;
+    let mut seen = HashSet::new();
+    for row in rows {
+        let (symbol, size, entry, mark) = row.context("日报持仓行损坏")?;
+        if symbol.trim().is_empty() || !size.is_finite() || !entry.is_finite() || !mark.is_finite()
+        {
+            anyhow::bail!("日报持仓 {} 含无效标的或非有限数值", symbol);
+        }
+        if !seen.insert(symbol.clone()) {
+            anyhow::bail!("日报同一批次持仓标的重复: {}", symbol);
+        }
+        if symbol == "__FLAT__" {
+            if size != 0.0 {
+                anyhow::bail!("日报__FLAT__快照数量不为0");
+            }
+            flat_count += 1;
+            continue;
+        }
+        if size.abs() <= 1e-8 {
+            zero_count += 1;
+            continue;
+        }
+        if entry <= 0.0 || mark <= 0.0 {
+            anyhow::bail!("日报持仓 {} 的价格无效", symbol);
+        }
+        let pnl_pct = (mark / entry - 1.0) * 100.0;
+        if !pnl_pct.is_finite() {
+            anyhow::bail!("日报持仓 {} 的价格比例无效", symbol);
+        }
+        lines.push(format!(
+            "  {} {:<6} 开{} 现{} {:+.2}%",
+            if size > 0.0 { "多" } else { "空" },
+            symbol,
+            entry,
+            mark,
+            pnl_pct
+        ));
+    }
+    if flat_count > 0 {
+        if !lines.is_empty() || zero_count > 0 {
+            anyhow::bail!("日报持仓快照同时包含__FLAT__和其他持仓记录");
+        }
+        return Ok(ReportPositions::Flat);
+    }
+    if zero_count > 0 || lines.is_empty() {
+        return Ok(ReportPositions::Unknown(
+            "缺少有效持仓或__FLAT__标记".to_owned(),
+        ));
+    }
+    Ok(ReportPositions::Held(lines))
 }
 
 /// 当日交易报告 — 让每天的交易情况主动找你, 而不是你自己去查库
@@ -700,84 +842,62 @@ async fn run_report(
 ) -> Result<()> {
     heartbeat::load_dotenv();
     let day = date_opt.unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
-    let db_path = get_db_path("trading_log.db", db_trading_opt);
-    let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let db_path = get_db_path("trading_log.db", db_trading_opt)?;
+    let db_conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
+        .with_context(|| format!("无法只读打开日报数据库: {}", db_path.display()))?;
 
-    // ts 有 "Y-m-d H:M:S" 与 ISO 两种格式, 前 10 字符都是日期 — 用 substr 最稳
-    let (n, sum_pnl, wins): (i64, f64, i64) = conn
-        .query_row(
-            "SELECT COUNT(*), COALESCE(SUM(pnl),0), COALESCE(SUM(CASE WHEN pnl>0 THEN 1 ELSE 0 END),0) \
-             FROM trades WHERE substr(ts,1,10)=?1",
-            [&day],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
-        )
-        .unwrap_or((0, 0.0, 0));
+    // All report facts belong to one read snapshot; release it before output
+    // or an optional notification so a network wait never holds the snapshot.
+    let conn = db_conn
+        .unchecked_transaction()
+        .context("无法建立日报只读快照")?;
 
-    let capital = shadow_f64(&conn, "capital");
-    let day_start = shadow_f64(&conn, "day_start_equity");
-    let dd = if shadow_f64(&conn, "peak_equity") > 0.0 {
-        (shadow_f64(&conn, "peak_equity") - capital) / shadow_f64(&conn, "peak_equity") * 100.0
-    } else {
-        0.0
-    };
-    let day_chg = if day_start > 0.0 {
-        (capital - day_start) / day_start * 100.0
-    } else {
-        0.0
-    };
-    let stopped = shadow_val(&conn, "kill_switch_stopped").unwrap_or_default() == "1";
-    let reason = shadow_val(&conn, "kill_switch_reason").unwrap_or_default();
-
-    // 持仓: 最新一批快照 — 必须带时效窗口, 否则空仓时会显示已平仓的幽灵持仓
-    // (引擎空仓时不再写快照, MAX(ts) 会停在有仓的最后一批, 与面板 Bug 1 同源)
-    let mut pos_lines: Vec<String> = Vec::new();
-    if let Ok(max_ts) = conn.query_row(
-        "SELECT MAX(ts) FROM position_snapshots WHERE ts > datetime('now','-5 minutes')",
-        [],
-        |r| r.get::<_, Option<String>>(0),
-    ) {
-        if let Some(ts) = max_ts {
-            let mut st = conn.prepare(
-                "SELECT symbol, size, entry_price, mark_price FROM position_snapshots \
-                 WHERE ts=?1 AND ABS(size)>1e-8",
-            )?;
-            let rows = st.query_map([ts], |r| {
-                Ok((
-                    r.get::<_, String>(0)?,
-                    r.get::<_, f64>(1)?,
-                    r.get::<_, f64>(2)?,
-                    r.get::<_, f64>(3)?,
-                ))
-            })?;
-            for r in rows.flatten() {
-                let (sym, size, ep, mp) = r;
-                let pnl_pct = if ep > 0.0 {
-                    (mp / ep - 1.0) * 100.0
-                } else {
-                    0.0
-                };
-                pos_lines.push(format!(
-                    "  {} {:<6} 开{} 现{} {:+.2}%",
-                    if size > 0.0 { "多" } else { "空" },
-                    sym,
-                    ep,
-                    mp,
-                    pnl_pct
-                ));
-            }
-        }
+    // A successful empty query is different from a failed/malformed query.
+    let (n, sum_pnl, wins, bad_pnl): (i64, f64, i64, i64) = conn.query_row(
+        "SELECT COUNT(*), COALESCE(SUM(pnl),0), COALESCE(SUM(CASE WHEN pnl>0 THEN 1 ELSE 0 END),0), \
+         COALESCE(SUM(CASE WHEN typeof(pnl) IN ('integer','real') THEN 0 ELSE 1 END),0) \
+         FROM trades WHERE substr(ts,1,10)=?1",
+        [&day], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+    ).with_context(|| format!("日报读取成交失败: {}",db_path.display()))?;
+    if bad_pnl > 0 || !sum_pnl.is_finite() {
+        anyhow::bail!("日报成交盈亏包含无效数值");
     }
-
+    let capital = report_shadow_number(&conn, "capital")?;
+    let day_start = report_shadow_number(&conn, "day_start_equity")?;
+    let peak = report_shadow_number(&conn, "peak_equity")?;
+    let stopped = match report_shadow_value(&conn, "kill_switch_stopped")?.as_str() {
+        "0" => false,
+        "1" => true,
+        other => anyhow::bail!("日报熔断状态无效: {}", other),
+    };
+    let reason = if stopped {
+        report_shadow_value(&conn, "kill_switch_reason")?
+    } else {
+        String::new()
+    };
+    let positions = report_positions(&conn, Utc::now())
+        .with_context(|| format!("日报持仓证据无效: {}", db_path.display()))?;
+    conn.commit().context("无法结束日报只读快照")?;
+    let percent = |delta: f64, base: f64| {
+        let value = delta / base * 100.0;
+        if base > 0.0 && value.is_finite() {
+            format!("{:+.2}%", value)
+        } else {
+            "未知(基准不可用)".to_owned()
+        }
+    };
+    let day_change = percent(capital - day_start, day_start);
+    let drawdown = percent(peak - capital, peak);
     let win_rate = if n > 0 {
         wins as f64 / n as f64 * 100.0
     } else {
         0.0
     };
     let equity_line = format!(
-        "权益 {:.2} (当日 {:+.2}% / 回撤 {:.2}%)",
-        capital, day_chg, dd
+        "权益 {:.2} (当日 {} / 回撤 {})",
+        capital, day_change, drawdown
     );
-
+    let position_text = positions.render();
     println!("[Report] {} 交易日", day);
     println!(
         "  成交 {} 笔  胜率 {:.0}%  已实现 {:+.4}",
@@ -789,14 +909,7 @@ async fn run_report(
     } else {
         println!("  风控: 正常");
     }
-    if pos_lines.is_empty() {
-        println!("  持仓: 空仓");
-    } else {
-        println!("  持仓 {} 个:", pos_lines.len());
-        for l in &pos_lines {
-            println!("{}", l);
-        }
-    }
+    println!("  {}", position_text);
 
     if push {
         let mut msg = format!(
@@ -813,10 +926,8 @@ async fn run_report(
             },
             (chrono::Utc::now() + chrono::Duration::hours(8)).format("%m-%d %H:%M")
         );
-        if !pos_lines.is_empty() {
-            msg.push_str("\n持仓:\n");
-            msg.push_str(&escape_html(&pos_lines.join("\n")));
-        }
+        msg.push('\n');
+        msg.push_str(&escape_html(&position_text));
         let http = reqwest::Client::new();
         heartbeat::send_telegram(&http, &msg).await;
     }
@@ -827,6 +938,7 @@ async fn run_report(
 /// heartbeat 只看本地 DB 新鲜度, 本命令补上"两边是否一致"这个真正的风险面。
 async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     heartbeat::load_dotenv();
+    let db_path = get_db_path("trading_log.db", db_trading_opt)?;
     let mut issues: Vec<String> = Vec::new();
     macro_rules! ok {
         ($($arg:tt)*) => { println!("  [OK]   {}", format!($($arg)*)); };
@@ -843,7 +955,6 @@ async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {
     let positions = client.get_positions().await?;
     let orders = client.get_open_orders().await?;
 
-    let db_path = get_db_path("trading_log.db", db_trading_opt);
     let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let keys_with = |prefix: &str| -> HashSet<String> {
         let mut out = HashSet::new();
@@ -1074,9 +1185,9 @@ fn parse_ts_ms(s: &str) -> Option<i64> {
 /// + 账户可达 (鉴权只读), 渲染并可选推送 Telegram。返回红色项数 (0 = 可交易)。
 async fn run_preflight(push: bool) -> Result<usize> {
     heartbeat::load_dotenv();
-    let data_dir = detect_data_dir();
-    let trading_db = get_db_path("trading_log.db", None);
-    let alpha_db = get_db_path("alpha_os.db", None);
+    let data_dir = detect_data_dir()?;
+    let trading_db = get_db_path("trading_log.db", None)?;
+    let alpha_db = get_db_path("alpha_os.db", None)?;
     let (symbols, _src) = heartbeat::resolve_pool_symbols(&data_dir);
     let now = Utc::now();
 
@@ -1103,14 +1214,14 @@ async fn run_signals(
     db_trading_opt: Option<PathBuf>,
 ) -> Result<()> {
     heartbeat::load_dotenv();
-    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let db_path = get_db_path("trading_log.db", db_trading_opt)?;
+    let data_dir = detect_data_dir()?;
     let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let since_day = (Utc::now() - chrono::Duration::days(days))
         .format("%Y-%m-%d")
         .to_string();
     let rows = signals::fetch_daily_counts(&conn, &since_day)?;
 
-    let data_dir = detect_data_dir();
     let (symbols, pool_src) = heartbeat::resolve_pool_symbols(&data_dir);
     let mut health = signals::build(&rows, &symbols, days);
     health.pool_src = pool_src.to_string();
@@ -1149,12 +1260,12 @@ async fn run_signals(
 
 async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {
     heartbeat::load_dotenv();
+    let db_path = get_db_path("trading_log.db", db_trading_opt)?;
     let since_ms = (chrono::Utc::now() - chrono::Duration::days(since_days)).timestamp_millis();
     let client = hl_client::HlClient::from_env().await?;
     let fills = client.get_my_trades(Some(since_ms)).await?;
     println!("[Fills] 近 {} 天交易所成交 {} 笔", since_days, fills.len());
 
-    let db_path = get_db_path("trading_log.db", db_trading_opt);
     let conn = Connection::open_with_flags(&db_path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)?;
     let mut stmt = conn.prepare("SELECT symbol, ts FROM trades")?;
     let booked: Vec<(String, i64)> = stmt
@@ -1234,7 +1345,7 @@ fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> R
     let db_path = match db_opt {
         Some(p) => p,
         None => {
-            let d = detect_data_dir();
+            let d = detect_data_dir()?;
             d.join("hyperliquid_1h.db")
         }
     };
@@ -1316,7 +1427,7 @@ fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> R
 fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Result<()> {
     let db_path = match db_opt {
         Some(p) => p,
-        None => detect_data_dir().join("hyperliquid_1h.db"),
+        None => detect_data_dir()?.join("hyperliquid_1h.db"),
     };
     if !db_path.exists() {
         anyhow::bail!("K 线库不存在: {}", db_path.display());
@@ -1484,7 +1595,7 @@ fn run_features(
     };
     let kline_db = match db_opt {
         Some(p) => p,
-        None => detect_data_dir().join("hyperliquid_1h.db"),
+        None => detect_data_dir()?.join("hyperliquid_1h.db"),
     };
     let uni_db = match db_universe_opt {
         Some(p) => p,
@@ -1738,7 +1849,7 @@ fn run_evaluate(
     };
     let kline_db = match db_opt {
         Some(p) => p,
-        None => detect_data_dir().join("hyperliquid_1h.db"),
+        None => detect_data_dir()?.join("hyperliquid_1h.db"),
     };
     let uni_db = match db_universe_opt {
         Some(p) => p,
@@ -1956,7 +2067,7 @@ fn run_score(
     };
     let kline_db = match db_opt {
         Some(p) => p,
-        None => detect_data_dir().join("hyperliquid_1h.db"),
+        None => detect_data_dir()?.join("hyperliquid_1h.db"),
     };
     let uni_db = match db_universe_opt {
         Some(p) => p,
@@ -2476,7 +2587,7 @@ fn ts_to_date_str(ms: i64) -> String {
 }
 
 async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {
-    let db_path = get_db_path("trading_log.db", db_trading_opt);
+    let db_path = get_db_path("trading_log.db", db_trading_opt)?;
     reconcile::run_reconcile(limit, &db_path).await
 }
 
@@ -2579,23 +2690,26 @@ async fn run_rotate(
     allow_deprecated_algo: bool,
 ) -> Result<()> {
     heartbeat::load_dotenv();
+    let trading_path = get_db_path("trading_log.db", db_trading_opt.clone())?;
+    let kline_path = get_db_path("hyperliquid_1h.db", db_opt.clone())?;
+    let u_path = match db_universe_opt {
+        Some(path) => path,
+        None => {
+            let project = PathBuf::from("quant/universe/universe.db");
+            if project.exists() {
+                project
+            } else {
+                get_db_path("universe.db", None)?
+            }
+        }
+    };
     if full {
         let eval_date = match date_opt.clone() {
             Some(d) => d,
             None => Utc::now().format("%Y-%m-%d").to_string(),
         };
-        let kline_db = match db_opt.clone() {
-            Some(p) => p,
-            None => detect_data_dir().join("hyperliquid_1h.db"),
-        };
-        let uni_db = db_universe_opt.clone().unwrap_or_else(|| {
-            let p1 = PathBuf::from("quant/universe/universe.db");
-            if p1.exists() {
-                p1
-            } else {
-                detect_data_dir().join("universe.db")
-            }
-        });
+        let kline_db = kline_path.clone();
+        let uni_db = u_path.clone();
         println!("[Rotate --full] eval_date={}", eval_date);
         println!("  步骤 1/5 refresh  (K线 → {})", kline_db.display());
         let (n_new, failed) = refresh::refresh_alpha_os(&kline_db, None, true).await?;
@@ -2624,24 +2738,8 @@ async fn run_rotate(
         )?;
         println!("  步骤 5/5 rotate");
     }
-    // ---- 以下为轮换决策本体 (无论是否 --full 都要跑) ----
-    let u_path = if let Some(p) = db_universe_opt {
-        p
-    } else {
-        let p1 = PathBuf::from("quant/universe/universe.db");
-        if p1.exists() {
-            p1
-        } else {
-            detect_data_dir().join("universe.db")
-        }
-    };
     let conn = Connection::open(&u_path)
         .with_context(|| format!("未找到选股数据库: {}", u_path.display()))?;
-    // 门禁镜像 / 告警推送只读打开交易库 (只有 --write 才真正写 pool_symbols)
-    let trading_path = db_trading_opt
-        .clone()
-        .unwrap_or_else(|| detect_data_dir().join("trading_log.db"));
-
     let today_date = match date_opt {
         Some(s) => NaiveDate::parse_from_str(&s, "%Y-%m-%d")
             .with_context(|| format!("非法日期格式: {}", s))?,
@@ -2651,15 +2749,10 @@ async fn run_rotate(
 
     // 2026-09-29: 24H 成交额百分位映射 (与 Python asset_score_v2.run_scoring 同源口径)。
     // 修复前此处传 None, 流动性门禁对全部符号失效 (min_volume_percentile=50 形同虚设)。
-    let kline_db = if let Some(p) = db_opt {
-        Some(p)
+    let kline_db = if db_opt.is_some() || kline_path.exists() {
+        Some(kline_path)
     } else {
-        let p = detect_data_dir().join("hyperliquid_1h.db");
-        if p.exists() {
-            Some(p)
-        } else {
-            None
-        }
+        None
     };
     let mut vol_map = match kline_db.as_ref() {
         Some(p) => {
@@ -2729,12 +2822,8 @@ async fn run_rotate(
                 "  [GUARD] 未携带 --write，已跳过写入 trading_log.db pool_symbols (只读演练模式)。"
             );
         } else {
-            let trading_db = match db_trading_opt {
-                Some(p) => p,
-                None => detect_data_dir().join("trading_log.db"),
-            };
-            let mut tconn = Connection::open(&trading_db)
-                .with_context(|| format!("无法打开交易库: {}", trading_db.display()))?;
+            let mut tconn = Connection::open(&trading_path)
+                .with_context(|| format!("无法打开交易库: {}", trading_path.display()))?;
             sync_pool_symbols(&conn, &mut tconn, &rep.production_after)?;
             println!("  [OK] 已成功同步生产池至 trading_log.db pool_symbols。");
         }
@@ -2866,7 +2955,7 @@ async fn run_universe_report(
         if p1.exists() {
             p1
         } else {
-            detect_data_dir().join("universe.db")
+            detect_data_dir()?.join("universe.db")
         }
     };
     let conn = Connection::open(&u_path)
@@ -3014,7 +3103,7 @@ async fn main() -> Result<()> {
         Commands::Refresh { db, hl_meta } => {
             let db_path = match db {
                 Some(p) => p,
-                None => detect_data_dir().join("hyperliquid_1h.db"),
+                None => detect_data_dir()?.join("hyperliquid_1h.db"),
             };
             println!("[Refresh] 目标库: {}", db_path.display());
             let (n, failed) = refresh::refresh_alpha_os(&db_path, hl_meta.as_deref(), true).await?;
@@ -3170,5 +3259,44 @@ mod pool_sync_tests {
             sync_pool_symbols(&u, &mut t, &[]).is_err(),
             "空池必须 fail-closed, 保留旧池"
         );
+    }
+}
+
+#[cfg(test)]
+mod report_snapshot_time_tests {
+    use super::*;
+
+    #[test]
+    fn incomplete_timestamp_cannot_confirm_flat_near_midnight() {
+        let conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("CREATE TABLE position_snapshots(ts TEXT,symbol TEXT,size REAL,entry_price REAL,mark_price REAL)").unwrap();
+        let now = DateTime::parse_from_rfc3339("2026-10-21T00:01:00Z")
+            .unwrap()
+            .with_timezone(&Utc);
+        for (stamp, flat) in [
+            ("2026-10-21", false),
+            ("2026-10-21 00:00:59", true),
+            ("2026-10-21T00:00:59", false),
+            ("2026-10-21 00:00:59Z", false),
+            ("2026-10-21 00:01:01", false),
+            ("2026-10-20 23:56:00", false),
+            ("2026-13-21 00:00:59", false),
+        ] {
+            conn.execute("DELETE FROM position_snapshots", []).unwrap();
+            conn.execute(
+                "INSERT INTO position_snapshots VALUES(?1,'__FLAT__',0,0,0)",
+                [stamp],
+            )
+            .unwrap();
+            let state = report_positions(&conn, now).unwrap();
+            assert_eq!(
+                matches!(state, ReportPositions::Flat),
+                flat,
+                "timestamp={stamp}"
+            );
+            if !flat {
+                assert!(matches!(state, ReportPositions::Unknown(_)));
+            }
+        }
     }
 }

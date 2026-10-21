@@ -506,21 +506,23 @@ pub fn check_signals(
 pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBuf>) -> Result<()> {
     load_dotenv();
 
-    let data_dir = data_dir_override.unwrap_or_else(|| {
-        if let Ok(dir) = std::env::var("XNLH_DATA_DIR") {
-            let p = PathBuf::from(dir);
-            if p.exists() {
-                return p;
+    let data_dir = match data_dir_override {
+        Some(path) => crate::validate_selected_dir(path, "--data-dir")?,
+        None => match crate::configured_data_dir()? {
+            Some(path) => path,
+            // Keep heartbeat's legacy existence-based discovery independent
+            // from main's valid-database discovery when no directory is set.
+            None => {
+                if PathBuf::from("data").exists() {
+                    PathBuf::from("data")
+                } else if PathBuf::from("quant/data").exists() {
+                    PathBuf::from("quant/data")
+                } else {
+                    PathBuf::from("data")
+                }
             }
-        }
-        if PathBuf::from("data").exists() {
-            return PathBuf::from("data");
-        }
-        if PathBuf::from("quant/data").exists() {
-            return PathBuf::from("quant/data");
-        }
-        PathBuf::from("data")
-    });
+        },
+    };
 
     let state_file = data_dir.join("real_heartbeat_state.json");
     let alpha_db = data_dir.join("alpha_os.db");
