@@ -1,10 +1,13 @@
+> **EF-01修复终验（codex；2026-10-21 16:26:03 UTC）**：业务b78cb7f；未知全平不估值改连亏，持久化待核并拦新入场、继续存量退出保护。16项新增/engine220通过，生产fmt/clippy/契约通过；最终全量13/13、450passed/6skipped、退出0。首轮私有行情别名遗漏12/13与client 8项testnet初始化失败留档。未合main/未连生产；含前批待合发布与核查文档，旧分支不重复合。
+
 > **EF-01修复开工（codex；2026-10-21 15:39:16 UTC）**：用户明确“开始修复”；本批仅engine.rs、Broker只读成交转发与正式Rust测试；利用现有cloid终态与userFills，不改模型/风险阈值、Python/Go、资金流口径或生产。未知成交持久化并拦新开仓，继续保护退出。先旧引擎反例，再最小实现；合main/部署另批。
 
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
 - [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：`confirmed_p1_plan_ready`。显式A缺库时session_detect仍取旧B，真实classify_session受其KR量能影响；Python源边界，非Rust实盘直接调用。拟session_detect.py+test_session_detect.py，不改模型参数；尚未修。见[总项复核与最小计划](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`in_progress_real_execution_evidence`。外部全平无fill仍以SL/entry估值更新真实连亏：私有5→6熔断或5→0；4个Rust test/8场景通过，非生产实发事件。下一批须明确真实成交证据契约、未知期拦入场且继续保护/退出的最小范围；当前未修。见[EF-01工单与实证](../../archive/docs/EXTERNAL_STATE_AUDIT_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_dependent_on_fill_evidence`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；真实fills接入后验幂等/实际量/剩仓保护，不用mid造PnL；是否与EF-01合批先按实际闭包决定，不自动扩改。
+- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：证据缺口待修。已有client.rs的8项HTTP fixture在初始化SDK时仍请求testnet，禁网下退出101；27项通过。本轮client.rs零差分，未改源码迁就；后续仅隔离测试初始化再验真实HTTP解析，见EF-01收据。
+- [ ] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`verified_pending_core_merge_approval`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。核心合main与部署另批。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
