@@ -1,0 +1,882 @@
+{
+  "preflight": {
+    "snapshot": {
+      "utc": "2026-10-21 10:50:22",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2613783",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-10-20 08:08:37 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "prior_files_verified": 10,
+    "backup": {
+      "raw_path": "/tmp/xnlh-paths-20261021-cc8e36f/preflight.db",
+      "raw_size": 17129472,
+      "raw_sha256": "004967e888c3a66c996621b1df9405c2e49ac6c8cca41af00313df548292c74e",
+      "gzip_path": "/tmp/xnlh-paths-20261021-cc8e36f/preflight.db.gz",
+      "gzip_size": 2620041,
+      "gzip_sha256": "1ad2b5f9e03dae9abc8416b237ba5dc8c062b5ce5d1c3965f63ad2862c2642ab"
+    }
+  },
+  "immediate": {
+    "snapshot": {
+      "utc": "2026-10-21 10:53:12",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2613783",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-10-20 08:08:37 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "backup": {
+      "raw_path": "/tmp/xnlh-paths-20261021-cc8e36f/immediate.db",
+      "raw_size": 17129472,
+      "raw_sha256": "ee0e01df9baaf7031f20f356158a1e01b589d0f75243253e862e25f5d2af4a77",
+      "gzip_path": "/tmp/xnlh-paths-20261021-cc8e36f/immediate.db.gz",
+      "gzip_size": 2620161,
+      "gzip_sha256": "27805c335fe8d5c34cd0ad0cf0d46d8ac61b19e4b7211b9a16b4ca48d3e9e854"
+    }
+  },
+  "immediate-approved": {
+    "equity_age_seconds": 45.097059,
+    "risk_equal": true,
+    "pool_equal": true,
+    "trade_count_equal": true,
+    "inflight_empty": true,
+    "account_flat": true,
+    "equity_ts": "2026-10-21 10:53:07",
+    "checked_utc": "2026-10-21 10:53:52"
+  },
+  "stage": {
+    "snapshot": {
+      "utc": "2026-10-21 10:52:41",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2613783",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-10-20 08:08:37 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "backed_up": 10,
+    "staged": 10,
+    "ast": 9,
+    "backup_root": "/opt/xnlh/backup/paths-20261021-7561796",
+    "manifest_sha": "54becd5ef86d07288f4cde9320db7ccdb1767fa4a5d587a7cdfda34e9082b58a",
+    "rollback_sha": "eae982349b0ddf46eca1e62e60a96aea64f5fe6bf86c1373e8cb3d4863285f38",
+    "runtime_exe": {
+      "xnlh-real": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "xnlh-dashboard": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f",
+      "xnlh-market-collector": "e50d468e8b0adfb05733f5b87b3cff34829c4a8c1aea50c865aa8bdfe4bb150f"
+    },
+    "service_stop_executed": false
+  },
+  "source-before-deploy": {
+    "source": "cc8e36fd31d7cbe4586cd7a533e011d4cd800384",
+    "business": "7561796ad7e1ac4b261a83ce9f9a84444f71605d",
+    "worktree_head": "f5904d4eea3adee452432fb46e0f87a0a83677d1",
+    "git_diff_HEAD_empty": true,
+    "business_diff_empty": true
+  },
+  "activation": {
+    "before": {
+      "utc": "2026-10-21 10:54:30",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2613783",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-10-20 08:08:37 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "after": {
+      "utc": "2026-10-21 10:54:31",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "files": [
+      {
+        "relative_path": "bin/xnlh-ops",
+        "sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+      },
+      {
+        "relative_path": "quant/universe/config.py",
+        "sha256": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6"
+      },
+      {
+        "relative_path": "quant/dashboard/app.py",
+        "sha256": "526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae"
+      },
+      {
+        "relative_path": "quant/hl/feed_watch.py",
+        "sha256": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7"
+      },
+      {
+        "relative_path": "quant/hl/signal_auditor.py",
+        "sha256": "3b70d22623738cd518865a3e9dc789263be1c62ccad55f46f7c42052b81dc28b"
+      },
+      {
+        "relative_path": "quant/config/paths.py",
+        "sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d"
+      },
+      {
+        "relative_path": "quant/trading/db.py",
+        "sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b"
+      },
+      {
+        "relative_path": "quant/trading/state.py",
+        "sha256": "ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56"
+      },
+      {
+        "relative_path": "quant/trading/pool_bridge.py",
+        "sha256": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d"
+      },
+      {
+        "relative_path": "quant/universe/data_refresh.py",
+        "sha256": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467"
+      }
+    ],
+    "unauthenticated_http": 401,
+    "backup": {
+      "raw_path": "/tmp/xnlh-paths-20261021-cc8e36f/deployed.db",
+      "raw_size": 17129472,
+      "raw_sha256": "1e9770b07fb1f0a336499c4d86d7f3cbaff5378f12f728fc1ed53ecf0ec3edb5",
+      "gzip_path": "/tmp/xnlh-paths-20261021-cc8e36f/deployed.db.gz",
+      "gzip_size": 2620196,
+      "gzip_sha256": "c3b6ba70b598cdb53a2bd357fef51c3cd939605a731f68b3a9b9f424f51b9243"
+    },
+    "journal": "{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"pre_stop_verified\", \"snapshot\": {\"utc\": \"2026-10-21 10:54:30\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2581079\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sun 2026-10-18 16:35:21 UTC\", \"ActiveState\": \"active\"}, \"xnlh-dashboard\": {\"MainPID\": \"2613783\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-10-20 08:08:37 UTC\", \"ActiveState\": \"active\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\"}}, \"real_runtime_sha\": \"80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471\", \"real_disk_sha\": \"80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471\"}}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"dashboard_stopped\", \"state\": {\"MainPID\": \"0\", \"ActiveState\": \"inactive\"}}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/trading/db.py\", \"sha256\": \"3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/trading/state.py\", \"sha256\": \"ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/universe/data_refresh.py\", \"sha256\": \"1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/universe/config.py\", \"sha256\": \"38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/hl/feed_watch.py\", \"sha256\": \"b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/hl/signal_auditor.py\", \"sha256\": \"3b70d22623738cd518865a3e9dc789263be1c62ccad55f46f7c42052b81dc28b\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/trading/pool_bridge.py\", \"sha256\": \"fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/config/paths.py\", \"sha256\": \"b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"quant/dashboard/app.py\", \"sha256\": \"526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"replaced\", \"relative_path\": \"bin/xnlh-ops\", \"sha256\": \"2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59\"}\n{\"utc\": \"2026-10-21 10:54:30\", \"phase\": \"dashboard_start_returned\"}\n{\"utc\": \"2026-10-21 10:54:31\", \"phase\": \"post_start_verified\", \"snapshot\": {\"utc\": \"2026-10-21 10:54:31\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2581079\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sun 2026-10-18 16:35:21 UTC\", \"ActiveState\": \"active\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\"}}, \"real_runtime_sha\": \"80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471\", \"real_disk_sha\": \"80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471\"}, \"http_unauthenticated\": 401}\n{\"utc\": \"2026-10-21 10:54:33\", \"phase\": \"post_backup_complete\", \"backup\": {\"raw_path\": \"/tmp/xnlh-paths-20261021-cc8e36f/deployed.db\", \"raw_size\": 17129472, \"raw_sha256\": \"1e9770b07fb1f0a336499c4d86d7f3cbaff5378f12f728fc1ed53ecf0ec3edb5\", \"gzip_path\": \"/tmp/xnlh-paths-20261021-cc8e36f/deployed.db.gz\", \"gzip_size\": 2620196, \"gzip_sha256\": \"c3b6ba70b598cdb53a2bd357fef51c3cd939605a731f68b3a9b9f424f51b9243\"}}\n",
+    "preserved_services_verified": true,
+    "credentials_read": false
+  },
+  "post-comparison": {
+    "risk_equal": true,
+    "pool_equal": true,
+    "trade_count_equal": true,
+    "equity_capital_equal": true,
+    "inflight_empty": true,
+    "account_flat": true,
+    "pre_equity_ts": "2026-10-21 10:53:07",
+    "post_equity_ts": "2026-10-21 10:54:10",
+    "preserved_services_equal": true,
+    "payload_verified": 10,
+    "dashboard_http_unauthenticated": 401
+  },
+  "settled": {
+    "snapshot": {
+      "utc": "2026-10-21 10:55:47",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    },
+    "logs": {
+      "heartbeat.log": {
+        "mtime": 1792580101.1205842,
+        "tail": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 07:40:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 07:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 07:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 07:55:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:00:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:05:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:10:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:15:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:40:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 08:55:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:00:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:05:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:10:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:15:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:40:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 09:55:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:00:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:05:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:10:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:15:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:20:02\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:40:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 10:55:01"
+      },
+      "trading.log": {
+        "heartbeats": [
+          "2026-10-21 10:54:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-21 10:54:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-21 10:55:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-21 10:55:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+        ],
+        "recent_panic_count": 0,
+        "recent_error_count": 0
+      }
+    },
+    "dashboard_exception_count": 0,
+    "backup": {
+      "raw_path": "/tmp/xnlh-paths-20261021-cc8e36f/settled.db",
+      "raw_size": 17129472,
+      "raw_sha256": "4e73b47e9be411b5d0fd56d23990758c66a6e565e0c0c49293417158f83a8411",
+      "gzip_path": "/tmp/xnlh-paths-20261021-cc8e36f/settled.db.gz",
+      "gzip_size": 2620260,
+      "gzip_sha256": "97a02b4f8203744dc25017b7da2d7d316cacd5fb877fd6ddc5f7ead3ad2badef"
+    }
+  },
+  "settled-comparison": {
+    "risk_equal": true,
+    "pool_equal": true,
+    "trade_count_equal": true,
+    "equity_capital_equal": true,
+    "inflight_empty": true,
+    "account_flat": true,
+    "post_deployment_equity_ts": "2026-10-21 10:55:47",
+    "equity_age_seconds": 33.313908,
+    "new_equity_tick_verified": true
+  },
+  "cleanup": {
+    "utc": "2026-10-21 10:57:01",
+    "removed": "/tmp/xnlh-paths-20261021-cc8e36f",
+    "payload_sha_verified": 10,
+    "no_stage_residue": true,
+    "old_backups_retained": 10,
+    "rollback_template_retained": true,
+    "snapshot": {
+      "utc": "2026-10-21 10:57:01",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2581079",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Sun 2026-10-18 16:35:21 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_runtime_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471",
+      "real_disk_sha": "80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471"
+    }
+  },
+  "local-go-installed": {
+    "utc": "2026-10-21 10:55:06",
+    "target": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+    "prior_sha256": "8f8b96f751b2047977b68703a5c39680f0523d6ff56d743e71016f00615f4291",
+    "new_sha256": "1c9b4e331a1d3e077ea669d2523d15451545822cdd5b34d8ebe362f5611e3c8c",
+    "size": 10891524,
+    "rollback_backup": "/mnt/d/XNLH/scratch/path-release-prep-20261021/xnlh-ctl.before-8f8b96f751b2",
+    "mode": "0o777",
+    "executed_business_command": false
+  },
+  "preflight-financial": {
+    "equity": [
+      {
+        "ts": "2026-10-21 10:49:52",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:49:21",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:48:48",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:48:18",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:47:44",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "positions_latest_ts": "2026-10-21 10:49:52",
+    "positions": [
+      {
+        "id": 89207,
+        "ts": "2026-10-21 10:49:52",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "capital": "785.76031",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-21",
+      "exposure_pct": "0",
+      "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}"
+    },
+    "pending_keys": {},
+    "pool": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "trade_count": 20,
+    "integrity": "ok"
+  },
+  "immediate-financial": {
+    "equity": [
+      {
+        "ts": "2026-10-21 10:53:07",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:52:34",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:52:01",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:51:31",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:50:58",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "positions_latest_ts": "2026-10-21 10:53:07",
+    "positions": [
+      {
+        "id": 89213,
+        "ts": "2026-10-21 10:53:07",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "capital": "785.76031",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-21",
+      "exposure_pct": "0",
+      "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}"
+    },
+    "pending_keys": {},
+    "pool": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "trade_count": 20,
+    "integrity": "ok"
+  },
+  "deployed-financial": {
+    "equity": [
+      {
+        "ts": "2026-10-21 10:54:10",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:53:40",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:53:07",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:52:34",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:52:01",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "positions_latest_ts": "2026-10-21 10:54:10",
+    "positions": [
+      {
+        "id": 89215,
+        "ts": "2026-10-21 10:54:10",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "capital": "785.76031",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-21",
+      "exposure_pct": "0",
+      "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}"
+    },
+    "pending_keys": {},
+    "pool": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "trade_count": 20,
+    "integrity": "ok"
+  },
+  "settled-financial": {
+    "equity": [
+      {
+        "ts": "2026-10-21 10:55:47",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:55:14",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:54:44",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:54:10",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-21 10:53:40",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "positions_latest_ts": "2026-10-21 10:55:47",
+    "positions": [
+      {
+        "id": 89218,
+        "ts": "2026-10-21 10:55:47",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "peak_equity": "805.651642",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "consecutive_losses": "0",
+      "capital": "785.76031",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-21",
+      "exposure_pct": "0",
+      "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}"
+    },
+    "pending_keys": {},
+    "pool": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "trade_count": 20,
+    "integrity": "ok"
+  },
+  "raw_receipts": {
+    "activation-receipt.json": {
+      "sha256": "29e496d02d1418fcc1251d3990128859f827097680226bd4a49c8b1d6189934d",
+      "bytes": 8339
+    },
+    "activation.json": {
+      "sha256": "b56d9f2844425e8e63b6324b1d161b3bb99f6e6fb63aa9e1881717adff864ddd",
+      "bytes": 7800
+    },
+    "cleanup-receipt.json": {
+      "sha256": "aba9f9e01a7e2341fcba6ad66fd1c88e97f53dc4ca5e5c4b9c33dc16cbf818ea",
+      "bytes": 1055
+    },
+    "cleanup.json": {
+      "sha256": "615979a16dc25e20e7180577894e7674a509be7c68516523adae078185069eff",
+      "bytes": 1035
+    },
+    "deployed-baseline.json": {
+      "sha256": "e8378dec1bfdce90eb69f479e7671cea9571da61c35fdb2fb49790dcb34afb34",
+      "bytes": 8568
+    },
+    "deployed-download-receipt.json": {
+      "sha256": "867d7c7d179d6b48f74853ccc14d2fec50d29dcd15e7c635d28c20ada1477398",
+      "bytes": 119
+    },
+    "immediate-approved.json": {
+      "sha256": "cccc6bed1cd32363c6bc3f36af89e5dda2280d678b76f6bfd81b84258bb973d8",
+      "bytes": 239
+    },
+    "immediate-baseline.json": {
+      "sha256": "6372134e2c490e99c45f3cf938e46093ee1238a441e25a8aa0cb6156e25a7643",
+      "bytes": 8568
+    },
+    "immediate-download-receipt.json": {
+      "sha256": "2d66d1f7b69ac78c57dfb8625a60024f580b4887732c81cc556654ac9e4b85b9",
+      "bytes": 119
+    },
+    "immediate-receipt.json": {
+      "sha256": "725a5e6e899517fad1bae6e48be5f6d3cfd2e1dd777f1d550ddf92a220b3caaa",
+      "bytes": 1219
+    },
+    "immediate.json": {
+      "sha256": "29e8c4d07f919dce7b0f29f18ff76a13504c9d9ff0e94951433674fca416fd4a",
+      "bytes": 1205
+    },
+    "local-go-installed.json": {
+      "sha256": "06212171e394b7d1f14453e7c48392a1897271708753684ad6a840faa25c5f3b",
+      "bytes": 431
+    },
+    "post-comparison.json": {
+      "sha256": "37a50ce843d812c69557dd9b5a7fff0a0c0dcdb5c79939159e6b29e1292b3907",
+      "bytes": 346
+    },
+    "preflight-baseline.json": {
+      "sha256": "c808968a7ca88d96cde1c9920dc8ff064a36fd47343b39d8df6a7040b13e0869",
+      "bytes": 8568
+    },
+    "preflight-download-receipt.json": {
+      "sha256": "720c67577c7d3e7646db630875441be98b9868f51f38a7eefad0176b2b01fa42",
+      "bytes": 118
+    },
+    "preflight-receipt.json": {
+      "sha256": "26542680091b6d092935b5572fa881651366f1d67ad6478826f5de9dc3dfcf6b",
+      "bytes": 1249
+    },
+    "preflight.json": {
+      "sha256": "e54cc724f88f3078e844ed6eb0359a7e8b58b2abffca82757f15f774906f7e73",
+      "bytes": 1235
+    },
+    "settled-baseline.json": {
+      "sha256": "789a195d210396749df791d7b5a8b1bea5ac26a2075ec735fc0907862bb5790e",
+      "bytes": 8568
+    },
+    "settled-comparison.json": {
+      "sha256": "c0ef9f3538ee2d3e67b5497ea7141c5a2dd274b1399770eab35c6d023c394876",
+      "bytes": 283
+    },
+    "settled-download-receipt.json": {
+      "sha256": "ff9f22563093f8efb5ab6f58b492211b12b4fc87c9d6b1abc81b096bba110453",
+      "bytes": 119
+    },
+    "settled-receipt.json": {
+      "sha256": "56c62db712b4b0b64e360905113d99e821e4fb19b2d8952df3e7c3e0df4771e3",
+      "bytes": 7900
+    },
+    "settled.json": {
+      "sha256": "4fd6f305666e7b2dcf76a8d9a61453e812deb6bb2af4332d43b79551c9e1df1c",
+      "bytes": 6598
+    },
+    "source-before-deploy.json": {
+      "sha256": "9e827d39899434b8a8c8ae84c90b6996598df94bf7cfa5dd3a8f515b9692bfa4",
+      "bytes": 242
+    },
+    "stage-receipt.json": {
+      "sha256": "af9444d65c41cc9c792c2025097a4e5fed228a0457179e93d88634a3f5d6e136",
+      "bytes": 1459
+    },
+    "stage.json": {
+      "sha256": "dc484f6b1417829dc1c334954010080f344b42b918693a7e1d445c79f68c6910",
+      "bytes": 1436
+    },
+    "upload-manifest-receipt.json": {
+      "sha256": "da7a72c2110cdf0f6739e521888376192a00ce9a94e261e8ba56d290021488ac",
+      "bytes": 118
+    },
+    "upload-payload-receipt.json": {
+      "sha256": "1f4d4c9577f131ce6d380795dd44bc56dbbea444688223bf6d6ad393b586e6d7",
+      "bytes": 119
+    }
+  },
+  "local_database_evidence": [
+    {
+      "name": "deployed.db",
+      "bytes": 17129472,
+      "sha256": "1e9770b07fb1f0a336499c4d86d7f3cbaff5378f12f728fc1ed53ecf0ec3edb5"
+    },
+    {
+      "name": "deployed.db.gz",
+      "bytes": 2620196,
+      "sha256": "c3b6ba70b598cdb53a2bd357fef51c3cd939605a731f68b3a9b9f424f51b9243"
+    },
+    {
+      "name": "immediate.db",
+      "bytes": 17129472,
+      "sha256": "ee0e01df9baaf7031f20f356158a1e01b589d0f75243253e862e25f5d2af4a77"
+    },
+    {
+      "name": "immediate.db.gz",
+      "bytes": 2620161,
+      "sha256": "27805c335fe8d5c34cd0ad0cf0d46d8ac61b19e4b7211b9a16b4ca48d3e9e854"
+    },
+    {
+      "name": "preflight.db",
+      "bytes": 17129472,
+      "sha256": "004967e888c3a66c996621b1df9405c2e49ac6c8cca41af00313df548292c74e"
+    },
+    {
+      "name": "preflight.db.gz",
+      "bytes": 2620041,
+      "sha256": "1ad2b5f9e03dae9abc8416b237ba5dc8c062b5ce5d1c3965f63ad2862c2642ab"
+    },
+    {
+      "name": "settled.db",
+      "bytes": 17129472,
+      "sha256": "4e73b47e9be411b5d0fd56d23990758c66a6e565e0c0c49293417158f83a8411"
+    },
+    {
+      "name": "settled.db.gz",
+      "bytes": 2620260,
+      "sha256": "97a02b4f8203744dc25017b7da2d7d316cacd5fb877fd6ddc5f7ead3ad2badef"
+    }
+  ],
+  "operator_scripts_archived_before_cleanup": {
+    "activate_paths.py": "from execute_paths import *\nok=json.loads((OUT/\"immediate-approved.json\").read_text())\nstamp=datetime.datetime.strptime(ok[\"checked_utc\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\nassert 0<=(datetime.datetime.now(datetime.timezone.utc)-stamp).total_seconds()<180,\"Immediate baseline expired\"\nstage=json.loads((OUT/\"stage.json\").read_text())\ncode=COMMON+chr(10)+\"expected=\"+repr(stage[\"snapshot\"])+chr(10)+\"exe_before=\"+repr(stage[\"runtime_exe\"])+chr(10)+\"checked_utc=\"+repr(ok[\"checked_utc\"])+chr(10)+r\"\"\"\nimport urllib.request,urllib.error\ntmp=Path(\"/tmp/xnlh-paths-20261021-cc8e36f\")\nm=json.loads((tmp/\"manifest.json\").read_text())\nrows=m[\"cloud_payload\"];by_name={r[\"relative_path\"]:r for r in rows}\nbackup=Path(m[\"rollback_backup_root_proposed\"])\njournal=tmp/\"activation-journal.jsonl\"\ndef event(phase,**kwargs):\n    with journal.open(\"a\") as f:\n        f.write(json.dumps({\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"phase\":phase,**kwargs})+chr(10));f.flush();os.fsync(f.fileno())\nstart=snapshot();writers()\nassert start[\"services\"]==expected[\"services\"] and start[\"real_runtime_sha\"]==start[\"real_disk_sha\"]==expected[\"real_runtime_sha\"]\nage=(datetime.datetime.now(datetime.timezone.utc)-datetime.datetime.strptime(checked_utc,\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)).total_seconds()\nassert 0<=age<180,(\"baseline expired\",age)\nassert digest(backup/\"manifest.json\")==digest(tmp/\"manifest.json\")\nassert digest(backup/\"rollback.sh\")==m[\"rollback_recipe_sha256\"]\nfor r in rows:\n    target=Path(r[\"target\"]);stage=target.parent/(\".\"+target.name+\".stage-paths-7561796\")\n    assert not target.is_symlink() and not stage.is_symlink()\n    assert digest(target)==digest(backup/r[\"relative_path\"])==r[\"prior_sha256\"]\n    assert digest(stage)==r[\"sha256\"]\nevent(\"pre_stop_verified\",snapshot=start)\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"stop\",\"xnlh-dashboard\"],check=True,timeout=45)\nstate=run([\"systemctl\",\"show\",\"xnlh-dashboard\",\"-p\",\"MainPID\",\"-p\",\"ActiveState\"])\nd=dict(line.split(\"=\",1) for line in state.splitlines())\nassert d[\"MainPID\"]==\"0\" and d[\"ActiveState\"]==\"inactive\",d\nevent(\"dashboard_stopped\",state=d)\nwriters()\nfor name in m[\"deployment_order\"]:\n    r=by_name[name];target=Path(r[\"target\"]);stage=target.parent/(\".\"+target.name+\".stage-paths-7561796\")\n    assert digest(target)==r[\"prior_sha256\"] and digest(stage)==r[\"sha256\"]\n    subprocess.run([\"sudo\",\"-n\",\"mv\",\"-T\",\"--\",str(stage),str(target)],check=True)\n    assert digest(target)==r[\"sha256\"]\n    event(\"replaced\",relative_path=name,sha256=r[\"sha256\"])\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"start\",\"xnlh-dashboard\"],check=True,timeout=45)\nevent(\"dashboard_start_returned\")\nfor attempt in range(20):\n    try:\n        urllib.request.urlopen(\"http://127.0.0.1:5002/api/engine_config\",timeout=2)\n        raise AssertionError(\"Unauthenticated API unexpectedly accepted\")\n    except urllib.error.HTTPError as ex:\n        assert ex.code==401,ex.code\n        http_code=ex.code;break\n    except urllib.error.URLError:\n        time.sleep(1)\nelse:raise RuntimeError(\"Dashboard did not bind\")\nafter=snapshot()\nassert after[\"services\"][\"xnlh-dashboard\"][\"MainPID\"]!=start[\"services\"][\"xnlh-dashboard\"][\"MainPID\"]\nfor name in (\"xnlh-real\",\"xnlh-market-collector\"):\n    assert after[\"services\"][name]==start[\"services\"][name],(\"preserved service changed\",name)\n    assert digest(\"/proc/\"+after[\"services\"][name][\"MainPID\"]+\"/exe\")==exe_before[name]\nassert after[\"real_runtime_sha\"]==after[\"real_disk_sha\"]==start[\"real_runtime_sha\"]\nfile_checks=[]\nfor r in rows:\n    target=Path(r[\"target\"]);st=target.stat()\n    assert digest(target)==r[\"sha256\"]\n    assert (st.st_uid,st.st_gid,oct(stat.S_IMODE(st.st_mode)))==(r[\"uid\"],r[\"gid\"],r[\"mode\"])\n    assert not (target.parent/(\".\"+target.name+\".stage-paths-7561796\")).exists()\n    if target.suffix==\".py\":ast.parse(target.read_bytes(),filename=str(target))\n    file_checks.append({\"relative_path\":r[\"relative_path\"],\"sha256\":digest(target)})\nevent(\"post_start_verified\",snapshot=after,http_unauthenticated=http_code)\nb=capture_backup(tmp,\"deployed\")\nevent(\"post_backup_complete\",backup=b)\nprint(json.dumps({\"before\":start,\"after\":after,\"files\":file_checks,\"unauthenticated_http\":http_code,\"backup\":b,\"journal\":journal.read_text(),\"preserved_services_verified\":True,\"credentials_read\":False}))\n\"\"\"\nr=remote(code,\"activation\")\ndb=fetch_backup(r[\"backup\"],\"deployed\")\nb=inspect(db,\"deployed\")\nprior=json.loads((OUT/\"immediate-baseline.json\").read_text())\nassert b[\"risk\"]==prior[\"risk\"] and b[\"pending_keys\"]==prior[\"pending_keys\"]=={}\nassert b[\"pool\"]==prior[\"pool\"] and b[\"trade_count\"]==prior[\"trade_count\"]\nassert b[\"equity\"][0][\"equity\"]==prior[\"equity\"][0][\"equity\"] and b[\"equity\"][0][\"capital\"]==prior[\"equity\"][0][\"capital\"]\nassert b[\"equity\"][0][\"positions\"]==0 and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 for x in b[\"positions\"])\nsave(\"post-comparison\",{\"risk_equal\":True,\"pool_equal\":True,\"trade_count_equal\":True,\"equity_capital_equal\":True,\"inflight_empty\":True,\"account_flat\":True,\"pre_equity_ts\":prior[\"equity\"][0][\"ts\"],\"post_equity_ts\":b[\"equity\"][0][\"ts\"],\"preserved_services_equal\":True,\"payload_verified\":10,\"dashboard_http_unauthenticated\":401})\nprint(json.dumps({\"after\":r[\"after\"],\"post_equity\":b[\"equity\"][0],\"files_verified\":len(r[\"files\"]),\"comparison\":\"all financial/risk/pool/pending fields unchanged\",\"dashboard_http_unauthenticated\":401},ensure_ascii=False))\n",
+    "execute_paths.py": "import ast,datetime,gzip,hashlib,json,os,shutil,sqlite3,subprocess,sys,tarfile,time\nfrom pathlib import Path\nROOT=Path(\"/mnt/d/XNLH\")\nPREP=ROOT/\"scratch/path-release-prep-20261021\"\nOUT=ROOT/\"scratch/path-release-execution-20261021\"\nOUT.mkdir(exist_ok=True)\nMAN=json.loads((PREP/\"release-manifest.json\").read_text())\nTMP=\"/tmp/xnlh-paths-20261021-cc8e36f\"\nWT=Path(\"/home/man_shan_ji/wt/codex-paths-execution-20261021\")\ndef save(name,obj):\n    (OUT/(name+\".json\")).write_text(json.dumps(obj,ensure_ascii=False,indent=2)+\"\\n\")\ndef cmd(args,name,input=None):\n    start=time.monotonic()\n    p=subprocess.run(args,input=input,text=True,capture_output=True,timeout=150)\n    receipt={\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"returncode\":p.returncode,\"seconds\":time.monotonic()-start,\"stdout\":p.stdout,\"stderr\":p.stderr}\n    save(name+\"-receipt\",receipt)\n    if p.returncode: raise RuntimeError(name+\" failed: \"+p.stderr[-1800:]+\" \"+p.stdout[-1000:])\n    return p.stdout\ndef remote(code,name):\n    text=cmd([\"ssh\",\"-o\",\"BatchMode=yes\",\"-o\",\"ConnectTimeout=10\",\"xnlh-aliyun\",\"python3 -\"],name,code)\n    obj=json.loads(text); save(name,obj); return obj\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\nCOMMON=r\"\"\"\nimport ast,base64,datetime,gzip,hashlib,json,os,shutil,sqlite3,stat,subprocess,sys,tarfile,time\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef run(args):\n    return subprocess.check_output(args,text=True).strip()\ndef service(name):\n    text=run([\"systemctl\",\"show\",name,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"])\n    d=dict(line.split(\"=\",1) for line in text.splitlines())\n    assert d[\"ActiveState\"]==\"active\" and int(d[\"MainPID\"])>0,(name,d)\n    return d\ndef snapshot():\n    services={n:service(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n    real=services[\"xnlh-real\"][\"MainPID\"]\n    return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":services,\"real_runtime_sha\":digest(\"/proc/\"+real+\"/exe\"),\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\")}\ndef writers():\n    hits=[]\n    needles=(\"quant.universe.run_daily\",\"quant/universe/run_daily.py\",\"quant.hl.signal_auditor\",\"quant/hl/signal_auditor.py\",\"quant.universe.data_refresh\",\"quant/universe/data_refresh.py\")\n    for proc in Path(\"/proc\").iterdir():\n        if not proc.name.isdigit():continue\n        try:s=(proc/\"cmdline\").read_bytes().replace(bytes([0]),b\" \").decode(errors=\"replace\")\n        except (PermissionError,FileNotFoundError,ProcessLookupError):continue\n        if any(n in s for n in needles):hits.append(int(proc.name))\n    assert not hits,(\"known writers active\",hits)\ndef capture_backup(tmp,label):\n    p=Path(tmp)/(label+\".db\")\n    assert not p.exists()\n    with sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True,timeout=20) as src:\n        with sqlite3.connect(p) as dest:src.backup(dest,pages=256,sleep=0.05)\n    raw=p.read_bytes()\n    gz=Path(str(p)+\".gz\")\n    gz.write_bytes(gzip.compress(raw,compresslevel=9,mtime=0))\n    return {\"raw_path\":str(p),\"raw_size\":p.stat().st_size,\"raw_sha256\":digest(p),\"gzip_path\":str(gz),\"gzip_size\":gz.stat().st_size,\"gzip_sha256\":digest(gz)}\n\"\"\"\ndef fetch_backup(meta,label):\n    gz=OUT/(label+\".db.gz\")\n    cmd([\"scp\",\"-O\",\"-C\",\"xnlh-aliyun:\"+meta[\"gzip_path\"],str(gz)],label+\"-download\")\n    assert digest(gz)==meta[\"gzip_sha256\"] and gz.stat().st_size==meta[\"gzip_size\"]\n    raw=gzip.decompress(gz.read_bytes()); db=OUT/(label+\".db\");db.write_bytes(raw)\n    assert digest(db)==meta[\"raw_sha256\"] and len(raw)==meta[\"raw_size\"]\n    return db\ndef inspect(db,label):\n    con=sqlite3.connect(db.as_uri()+\"?mode=ro&immutable=1\",uri=True)\n    con.row_factory=sqlite3.Row\n    assert con.execute(\"pragma integrity_check\").fetchone()[0]==\"ok\"\n    tables=[r[0] for r in con.execute(\"select name from sqlite_master where type='table'\")]\n    schema={t:[dict(r) for r in con.execute(\"pragma table_info(\"+t+\")\")] for t in (\"equity\",\"position_snapshots\",\"shadow_state\",\"trades\",\"pool_symbols\") if t in tables}\n    shadow=dict(con.execute(\"select key,value from shadow_state\"))\n    keys=(\"peak_equity\",\"kill_switch_stopped\",\"kill_switch_reason\",\"consecutive_losses\",\"capital\",\"day_start_equity\",\"daily_anchor_day\",\"exposure_pct\",\"breadth_gate_state\")\n    equity=[dict(r) for r in con.execute(\"select * from equity order by ts desc limit 5\")]\n    ts=con.execute(\"select max(ts) from position_snapshots\").fetchone()[0]\n    positions=[dict(r) for r in con.execute(\"select * from position_snapshots where ts=?\",(ts,))]\n    inflight={k:v for k,v in shadow.items() if k.startswith((\"entry_inflight_\",\"sl_inflight_\",\"pending_sl_cancel_\",\"sl_cloid_\"))}\n    pool=[dict(r) for r in con.execute(\"select * from pool_symbols order by symbol\")]\n    tradecount=con.execute(\"select count(*) from trades\").fetchone()[0]\n    result={\"schema\":schema,\"equity\":equity,\"positions_latest_ts\":ts,\"positions\":positions,\"risk\":{k:shadow.get(k) for k in keys},\"pending_keys\":inflight,\"pool\":pool,\"trade_count\":tradecount,\"integrity\":\"ok\"}\n    save(label+\"-baseline\",result)\n    con.close()\n    return result\ndef baseline():\n    for args in ([\"git\",\"diff\",\"--exit-code\",\"7561796\",\"HEAD\",\"--\",\"*.py\",\"*.rs\",\"*.go\"],[\"git\",\"diff\",\"--exit-code\",\"HEAD\"],[\"git\",\"diff\",\"--cached\",\"--exit-code\"]):\n        # board status is a documentation-only authorized edit; exact business equality is required.\n        if \"7561796\" in args:subprocess.run(args,cwd=WT,check=True)\n    payload=json.dumps(MAN[\"cloud_payload\"])\n    code=COMMON+chr(10)+\"rows=json.loads(\"+repr(payload)+\")\"+chr(10)+r\"\"\"\ntmp=Path(\"/tmp/xnlh-paths-20261021-cc8e36f\")\ntmp.mkdir(mode=0o700,exist_ok=False)\ns=snapshot();writers()\nassert s[\"real_runtime_sha\"]==s[\"real_disk_sha\"]==\"80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471\"\nfor r in rows:\n    p=Path(r[\"target\"]);st=p.stat()\n    assert not p.is_symlink() and digest(p)==r[\"prior_sha256\"],r[\"relative_path\"]\n    assert (st.st_size,oct(stat.S_IMODE(st.st_mode)),st.st_uid,st.st_gid)==(r[\"prior_size\"],r[\"mode\"],r[\"uid\"],r[\"gid\"])\nmeta=capture_backup(tmp,\"preflight\")\nprint(json.dumps({\"snapshot\":s,\"prior_files_verified\":len(rows),\"backup\":meta}))\n\"\"\"\n    data=remote(code,\"preflight\")\n    db=fetch_backup(data[\"backup\"],\"preflight\")\n    b=inspect(db,\"preflight\")\n    print(json.dumps({\"snapshot\":data[\"snapshot\"],\"equity\":b[\"equity\"][:2],\"positions\":b[\"positions\"],\"risk\":b[\"risk\"],\"pending_keys\":b[\"pending_keys\"],\"pool_count\":len(b[\"pool\"]),\"trade_count\":b[\"trade_count\"]},ensure_ascii=False))\nif __name__==\"__main__\":baseline()\n",
+    "immediate_paths.py": "from execute_paths import *\npre=json.loads((OUT/\"preflight.json\").read_text())\ncode=COMMON+chr(10)+r\"\"\"\ns=snapshot();writers()\nb=capture_backup(\"/tmp/xnlh-paths-20261021-cc8e36f\",\"immediate\")\nprint(json.dumps({\"snapshot\":s,\"backup\":b}))\n\"\"\"\nr=remote(code,\"immediate\")\ndb=fetch_backup(r[\"backup\"],\"immediate\")\nb=inspect(db,\"immediate\")\nprior=json.loads((OUT/\"preflight-baseline.json\").read_text())\nassert r[\"snapshot\"][\"services\"]==pre[\"snapshot\"][\"services\"]\nassert b[\"risk\"]==prior[\"risk\"] and b[\"pending_keys\"]==prior[\"pending_keys\"]=={}\nassert b[\"pool\"]==prior[\"pool\"] and b[\"trade_count\"]==prior[\"trade_count\"]\nassert b[\"equity\"][0][\"equity\"]==prior[\"equity\"][0][\"equity\"] and b[\"equity\"][0][\"capital\"]==prior[\"equity\"][0][\"capital\"]\nassert b[\"equity\"][0][\"positions\"]==0\nassert all(p[\"symbol\"]==\"__FLAT__\" and p[\"size\"]==0 for p in b[\"positions\"])\ndt=datetime.datetime.strptime(b[\"equity\"][0][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\nage=(datetime.datetime.now(datetime.timezone.utc)-dt).total_seconds()\nassert 0<=age<180,age\nsave(\"immediate-approved\",{\"equity_age_seconds\":age,\"risk_equal\":True,\"pool_equal\":True,\"trade_count_equal\":True,\"inflight_empty\":True,\"account_flat\":True,\"equity_ts\":b[\"equity\"][0][\"ts\"],\"checked_utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\")})\nprint(\"Immediate baseline identical; equity age seconds\",round(age,2))\n",
+    "settled_paths.py": "from execute_paths import *\nactivation=json.loads((OUT/\"activation.json\").read_text())\ncode=COMMON+chr(10)+\"expected=\"+repr(activation[\"after\"])+chr(10)+r\"\"\"\ns=snapshot()\nassert s[\"services\"]==expected[\"services\"] and s[\"real_runtime_sha\"]==s[\"real_disk_sha\"]==expected[\"real_runtime_sha\"]\nlogs={}\nfor name in (\"heartbeat.log\",\"trading.log\"):\n    p=Path(\"/opt/xnlh/data/logs\")/name\n    text=run([\"tail\",\"-n\",\"80\",str(p)])\n    if name==\"heartbeat.log\":\n        logs[name]={\"mtime\":p.stat().st_mtime,\"tail\":text[-9000:]}\n    else:\n        lines=[x for x in text.splitlines() if \"Equity:\" in x and \"Positions:\" in x]\n        logs[name]={\"heartbeats\":lines[-4:],\"recent_panic_count\":sum(\"panic\" in x.lower() for x in text.splitlines()),\"recent_error_count\":sum(\"ERROR\" in x for x in text.splitlines())}\njournal=run([\"journalctl\",\"-u\",\"xnlh-dashboard\",\"--since\",\"2026-10-21 10:54:29 UTC\",\"--no-pager\",\"-o\",\"cat\"])\ndashboard_errors=[x for x in journal.splitlines() if any(tag in x for tag in (\"Traceback\",\"ModuleNotFoundError\",\"ImportError\",\"SyntaxError\"))]\nassert not dashboard_errors,\"dashboard exception in journal\"\nb=capture_backup(\"/tmp/xnlh-paths-20261021-cc8e36f\",\"settled\")\nprint(json.dumps({\"snapshot\":s,\"logs\":logs,\"dashboard_exception_count\":len(dashboard_errors),\"backup\":b}))\n\"\"\"\nr=remote(code,\"settled\")\ndb=fetch_backup(r[\"backup\"],\"settled\")\nb=inspect(db,\"settled\")\nprior=json.loads((OUT/\"immediate-baseline.json\").read_text())\nassert b[\"risk\"]==prior[\"risk\"] and b[\"pending_keys\"]==prior[\"pending_keys\"]=={}\nassert b[\"pool\"]==prior[\"pool\"] and b[\"trade_count\"]==prior[\"trade_count\"]\nassert b[\"equity\"][0][\"equity\"]==prior[\"equity\"][0][\"equity\"] and b[\"equity\"][0][\"capital\"]==prior[\"equity\"][0][\"capital\"]\nassert b[\"equity\"][0][\"positions\"]==0 and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 for x in b[\"positions\"])\nassert b[\"equity\"][0][\"ts\"]>activation[\"after\"][\"utc\"],\"Need an equity tick after deployment\"\ndt=datetime.datetime.strptime(b[\"equity\"][0][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\nage=(datetime.datetime.now(datetime.timezone.utc)-dt).total_seconds()\nassert 0<=age<120,age\nsave(\"settled-comparison\",{\"risk_equal\":True,\"pool_equal\":True,\"trade_count_equal\":True,\"equity_capital_equal\":True,\"inflight_empty\":True,\"account_flat\":True,\"post_deployment_equity_ts\":b[\"equity\"][0][\"ts\"],\"equity_age_seconds\":age,\"new_equity_tick_verified\":True})\nprint(json.dumps({\"observed_utc\":r[\"snapshot\"][\"utc\"],\"equity\":b[\"equity\"][0],\"heartbeat\":r[\"logs\"][\"heartbeat.log\"],\"trading\":r[\"logs\"][\"trading.log\"],\"dashboard_exception_count\":0},ensure_ascii=False))\n",
+    "stage_paths.py": "from execute_paths import *\nassert digest(MAN[\"archive\"][\"gzip\"])==MAN[\"archive\"][\"gzip_sha256\"]\nassert digest(MAN[\"archive\"][\"tar\"])==MAN[\"archive\"][\"tar_sha256\"]\nassert not subprocess.check_output([\"git\",\"diff\",\"HEAD\"],cwd=WT)\nsubprocess.run([\"git\",\"diff\",\"--exit-code\",\"7561796\",\"HEAD\",\"--\",\"*.py\",\"*.rs\",\"*.go\"],cwd=WT,check=True)\ndoc=(WT/\"archive/docs/T_DEP_20261021_PATHS_PREFLIGHT_CODEX.md\").read_text()\nfence=chr(96)*3\nrollback=doc.split(fence+\"bash\"+chr(10),1)[1].split(fence,1)[0]\nassert hashlib.sha256(rollback.encode()).hexdigest()==MAN[\"rollback_recipe_sha256\"]\nsave(\"source-before-deploy\",{\"source\":\"cc8e36fd31d7cbe4586cd7a533e011d4cd800384\",\"business\":\"7561796ad7e1ac4b261a83ce9f9a84444f71605d\",\"worktree_head\":subprocess.check_output([\"git\",\"rev-parse\",\"HEAD\"],cwd=WT,text=True).strip(),\"git_diff_HEAD_empty\":True,\"business_diff_empty\":True})\ncmd([\"scp\",\"-O\",\"-C\",MAN[\"archive\"][\"gzip\"],\"xnlh-aliyun:\"+TMP+\"/payload.tar.gz\"],\"upload-payload\")\ncmd([\"scp\",\"-O\",\"-C\",str(PREP/\"release-manifest.json\"),\"xnlh-aliyun:\"+TMP+\"/manifest.json\"],\"upload-manifest\")\npre=json.loads((OUT/\"preflight.json\").read_text())\ncode=COMMON+chr(10)+\"expected=\"+repr(pre[\"snapshot\"])+chr(10)+\"rollback=\"+repr(rollback)+chr(10)+r\"\"\"\ntmp=Path(\"/tmp/xnlh-paths-20261021-cc8e36f\")\nm=json.loads((tmp/\"manifest.json\").read_text())\nrows=m[\"cloud_payload\"];by_name={r[\"relative_path\"]:r for r in rows}\nassert len(rows)==10 and len(by_name)==10\ns=snapshot();writers()\nassert s[\"services\"]==expected[\"services\"] and s[\"real_runtime_sha\"]==s[\"real_disk_sha\"]==expected[\"real_runtime_sha\"],\"service/runtime drift\"\nfor r in rows:\n    p=Path(r[\"target\"]);st=p.stat()\n    assert not p.is_symlink() and digest(p)==r[\"prior_sha256\"],(\"prior drift\",r[\"relative_path\"])\n    assert (st.st_size,oct(stat.S_IMODE(st.st_mode)),st.st_uid,st.st_gid)==(r[\"prior_size\"],r[\"mode\"],r[\"uid\"],r[\"gid\"])\ngz=tmp/\"payload.tar.gz\"\nassert digest(gz)==m[\"archive\"][\"gzip_sha256\"] and gz.stat().st_size==m[\"archive\"][\"gzip_size\"]\ntar=tmp/\"payload.tar\"\ntar.write_bytes(gzip.decompress(gz.read_bytes()))\nassert digest(tar)==m[\"archive\"][\"tar_sha256\"] and tar.stat().st_size==m[\"archive\"][\"tar_size\"]\nextracted=tmp/\"payload\";extracted.mkdir()\nwith tarfile.open(tar,\"r:\") as t:\n    members=t.getmembers()\n    assert len(members)==10 and {x.name for x in members}==set(by_name)\n    assert all(x.isfile() and not x.issym() and not x.islnk() and not Path(x.name).is_absolute() and \"..\" not in Path(x.name).parts for x in members)\n    for member in members:\n        r=by_name[member.name];data=t.extractfile(member).read()\n        assert len(data)==r[\"size\"] and hashlib.sha256(data).hexdigest()==r[\"sha256\"]\n        if member.name.endswith(\".py\"):ast.parse(data,filename=member.name)\n        dest=extracted/member.name;dest.parent.mkdir(parents=True,exist_ok=True);dest.write_bytes(data)\nbackup=Path(m[\"rollback_backup_root_proposed\"])\nassert not backup.exists(),\"backup directory already exists: stop and inspect\"\nsubprocess.run([\"sudo\",\"-n\",\"mkdir\",\"-p\",str(backup)],check=True)\nfor r in rows:\n    old=Path(r[\"target\"]);dest=backup/r[\"relative_path\"]\n    subprocess.run([\"sudo\",\"-n\",\"mkdir\",\"-p\",str(dest.parent)],check=True)\n    subprocess.run([\"sudo\",\"-n\",\"cp\",\"-p\",\"--\",str(old),str(dest)],check=True)\n    assert digest(dest)==r[\"prior_sha256\"]\nsubprocess.run([\"sudo\",\"-n\",\"cp\",\"--\",str(tmp/\"manifest.json\"),str(backup/\"manifest.json\")],check=True)\nrecipe=tmp/\"rollback.sh\";recipe.write_text(rollback)\nsubprocess.run([\"bash\",\"-n\",str(recipe)],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",\"755\",\"-o\",\"0\",\"-g\",\"0\",str(recipe),str(backup/\"rollback.sh\")],check=True)\nassert digest(backup/\"rollback.sh\")==m[\"rollback_recipe_sha256\"]\nfor r in rows:\n    target=Path(r[\"target\"]);stage=target.parent/(\".\"+target.name+\".stage-paths-7561796\")\n    assert not stage.exists()\n    subprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",r[\"mode\"][2:],\"-o\",str(r[\"uid\"]),\"-g\",str(r[\"gid\"]),\"--\",str(extracted/r[\"relative_path\"]),str(stage)],check=True)\n    st=stage.stat()\n    assert digest(stage)==r[\"sha256\"] and st.st_uid==r[\"uid\"] and st.st_gid==r[\"gid\"] and oct(stat.S_IMODE(st.st_mode))==r[\"mode\"]\nruntime_exe={n:digest(\"/proc/\"+v[\"MainPID\"]+\"/exe\") for n,v in s[\"services\"].items()}\nprint(json.dumps({\"snapshot\":s,\"backed_up\":10,\"staged\":10,\"ast\":9,\"backup_root\":str(backup),\"manifest_sha\":digest(backup/\"manifest.json\"),\"rollback_sha\":digest(backup/\"rollback.sh\"),\"runtime_exe\":runtime_exe,\"service_stop_executed\":False}))\n\"\"\"\ndata=remote(code,\"stage\")\nprint(json.dumps(data,ensure_ascii=False))\n"
+  },
+  "authorization": {
+    "user": "允许取生产数据库 .backup 副本，下载核查部署基线并清理远端临时目录，并且部署 跟重启",
+    "message_time": "not exposed by host; not inferred from receipt time",
+    "scope": "cloud nine Python files + ops, local Go independent install, dashboard only stop/start; no rollback"
+  },
+  "boundaries": [
+    "authenticated dashboard APIs not verified; unauthenticated 401 only",
+    "collector keeps already loaded paths module; unchanged functions/constants; next natural process start loads new disk module",
+    "exchange account/open orders not queried; flat is ledger observation",
+    "no live Telegram send/delivery verification",
+    "single-file atomic rename; not a ten-file transaction",
+    "no strategy/threshold/config/cron/Gate edits; no real/collector restart; no rollback"
+  ]
+}
