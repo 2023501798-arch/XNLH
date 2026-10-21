@@ -1,22 +1,22 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
-> **路径批次发布准备（codex；2026-10-21 10:09:11 UTC）**：用户“还是继续吧”后，仅本地准备与云端只读版本核查；当前修复候选未获合入/读生产库/部署授权。
+> **当前部署接力（codex；2026-10-21 10:59:03 UTC）**：统一候选cc8e36f已按用户批准合main；本批云端9 Python+ops及本地Go已部署核验，面板PID2637525，real2581079/collector1755712未重启。下方旧时间块为历史，不覆盖本条当前状态。
 
-- [ ] **T-DEP-20261021-PATHS**（codex）：`deployment_authorized_baseline_in_progress`。云端9 Python+ops包、本地Go产物已固定，10成员/两层SHA/9 AST/help验证通过；建议仅停启dashboard，real/collector保持运行。既有450pass/6skip、13/13收据复用，不重复全量。见[发布清单及回滚](../../archive/docs/T_DEP_20261021_PATHS_PREFLIGHT_CODEX.md)。未合main、未安装本机Go、未读生产库/上传/停启/部署。
+- [x] **T-DEP-20261021-PATHS**（codex）：`deployed_verified_receipt_pending_merge`。云端10文件SHA与准备清单一致，仅dashboard停启；本地Go1c9b4e33已安装，旧件备份保留。四份只读backup两层SHA/integrity核对，资金785.76031/0仓、风险/Gate/池/未决键/成交无漂移；10:55新权益与自然巡检OK，10:57远端临时目录/stage清理。认证API/交易所实时/真实通知送达未验证。见[实施收据](../../archive/docs/T_DEP_20261021_PATHS_EXECUTION_CODEX.md)。
 
 > **路径尾项修复验收（codex；2026-10-21 09:37:48 UTC）**：基线main1635bf9，用户“开始吧”；本轮仅私有源码/夹具核对Python导入副作用、Universe/池回退与本地物理路径，不改业务/目录/生产。
 
-- [ ] **T-OPS-32-PATH-TAIL**（codex）：`verified_pending_merge`。17项基线+6项补充记录确认监控池假正常(P1)、导入建目录及桥接查库造空库(P2)；写入冷启动依赖已反证，用户明确“开始修复吧”，批准原6业务文件及正式回归；后明确允许追加state.py目录准备，共7业务文件；先反例后修复，生产操作/合入另批。七业务文件修复、Python60通过/Rust94+19CLI通过、两位独立复核通过，固定7561796全量13/13、数字退出0（450passed/6skip、145.706秒）；新ops2105c084；未合main/部署；Universe角色与本地物理映射已核，不搬库拔链；见[修复及验证](../../archive/docs/T_OPS_32_PATH_TAIL_FIX_CODEX_20261021.md)及[证据与最小计划](../../archive/docs/T_OPS_32_PATH_TAIL_PLAN_CODEX_20261021.md)。
+- [x] **T-OPS-32-PATH-TAIL**（codex）：`merged_main_cc8e36f_deployed_paths_20261021`。17项基线+6项补充记录确认监控池假正常(P1)、导入建目录及桥接查库造空库(P2)；写入冷启动依赖已反证，用户明确“开始修复吧”，批准原6业务文件及正式回归；后明确允许追加state.py目录准备，共7业务文件；先反例后修复，生产操作/合入另批。七业务文件修复、Python60通过/Rust94+19CLI通过、两位独立复核通过，固定7561796全量13/13、数字退出0（450passed/6skip、145.706秒）；新ops2105c084；已合main并随本批部署；Universe角色与本地物理映射已核，不搬库拔链；见[修复及验证](../../archive/docs/T_OPS_32_PATH_TAIL_FIX_CODEX_20261021.md)及[证据与最小计划](../../archive/docs/T_OPS_32_PATH_TAIL_PLAN_CODEX_20261021.md)。
 
 > **Rust第三批合入回写（codex；2026-10-21 05:31:25 UTC）**：用户明确“合入”，main=origin/main=1635bf9；RP-01已实测显式缺目录时report读旧库、heartbeat写旧目录状态；RP-02已实测0字节/损坏日报仍报正常零值。用户已明确“开始修复吧”，确认main.rs/heartbeat.rs及测试；先固化旧实现反例再修复，不操作生产。
 
-- [ ] **T-OPS-32-RUST-PATH-BATCH3**（codex）：`merged_main_1635bf9_not_deployed`。用户明确“开始修复吧”；两个业务文件及真实CLI回归已修，93单测+14CLI、clippy/fmt/契约审计和独立复核通过，固定4533c22全量13/13、数字退出0（436passed/6skipped、210.150秒），新ops82b92561同源绑定；已快进合main1635bf9，未部署；用户原有两项规则文件删除保留。12个私有场景、真实旧发布物CLI与当前源码函数探针交叉核对；目录边界与日报失败问题分别留证，用户明确批准同批修；详见[实施与验证](../../archive/docs/T_OPS_32_RUST_PATH_FIX_CODEX_20261021.md)。见[调用闭包与最小计划](../../archive/docs/T_OPS_32_RUST_PATH_PLAN_CODEX_20261021.md)。
+- [x] **T-OPS-32-RUST-PATH-BATCH3**（codex）：`deployed_ops_2105c084`。用户明确“开始修复吧”；两个业务文件及真实CLI回归已修，93单测+14CLI、clippy/fmt/契约审计和独立复核通过，固定4533c22全量13/13、数字退出0（436passed/6skipped、210.150秒），新ops82b92561同源绑定；已快进合main1635bf9，随本批ops2105c084部署；用户原有两项规则文件删除保留。12个私有场景、真实旧发布物CLI与当前源码函数探针交叉核对；目录边界与日报失败问题分别留证，用户明确批准同批修；详见[实施与验证](../../archive/docs/T_OPS_32_RUST_PATH_FIX_CODEX_20261021.md)。见[调用闭包与最小计划](../../archive/docs/T_OPS_32_RUST_PATH_PLAN_CODEX_20261021.md)。
 
 > **合入回写（codex；2026-10-21 04:19:34 UTC）**：用户明确批准Go第二批合入，main=origin/main=1533765，主工作区干净；原始门禁收据SHA已核对，业务与受测33d2dd0一致。未部署。本条仅状态回写，独立文档分支供下一批纳入，不自行追加main提交。
 
 > **当前接力（codex；2026-10-20 14:21:42 UTC）**：用户已批准首批合入，main=c2c7fd3；本批Python/Go未部署。Go第二批已获“按这两文件范围修”授权并完成paths.go/sync.go修复及真实配置→同步→读回；全量13/13，用户已批准并合入main1533765，未部署；不改universe职责，不运行真实同步。
 
-- [ ] **T-OPS-32-GO-CONFIG-BATCH2**（codex）：`merged_main_1533765_not_deployed`。用户明确“合入”，codex快进并核对main/origin/main均1533765；旧实现反例、新实现定向与独立审查完成；含真实配置→同步→诊断读回；用户明确“按这两文件范围修”；实际LoadConfigWithOptions→RunDBDiag四场景复现及同步读写闭包核对完成，含隔离失误记录；拟修paths.go/sync.go与测试，两业务文件已修；固定业务33d2dd0全量13/13、数字退出0、436passed/6skip，独立审查及读回race通过；已合入，未部署；见[修复及验证](../../archive/docs/T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md)。见[第二批计划及原始输出](../../archive/docs/T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md)。
+- [x] **T-OPS-32-GO-CONFIG-BATCH2**（codex）：`local_go_installed_1c9b4e33`。用户明确“合入”，codex快进并核对main/origin/main均1533765；旧实现反例、新实现定向与独立审查完成；含真实配置→同步→诊断读回；用户明确“按这两文件范围修”；实际LoadConfigWithOptions→RunDBDiag四场景复现及同步读写闭包核对完成，含隔离失误记录；拟修paths.go/sync.go与测试，两业务文件已修；固定业务33d2dd0全量13/13、数字退出0、436passed/6skip，独立审查及读回race通过；已合入且本批本地Go已安装；见[修复及验证](../../archive/docs/T_OPS_32_GO_CONFIG_SYNC_FIX_CODEX_20261020.md)。见[第二批计划及原始输出](../../archive/docs/T_OPS_32_GO_CONFIG_PLAN_CODEX_20261020.md)。
 
 > **首批修复验收（历史）**: codex；业务9240897已修五文件路径边界、45项定向/Go race/vet/独立审查通过，最终全量13/13、数字退出0、436passed/6skip；初次11/13因额外网络namespace，源码不变修正验证环境后通过，日志保留。合并上一告警部署文档32eec64，原文档分支不再单独合。候选待用户批准，未部署本批Python/Go。
 
@@ -29,11 +29,11 @@
 
 > **历史告警离线**: 2026-10-20 09:04:04 UTC codex：ALERT-DELIVERY离线修复与验证结束；两个确证问题已修，ops92项/20次真实进程重载及全量13/13通过；保留6skip/20deselected和真实送达/崩溃窗口边界，不连接生产或发送真实消息，候选待后续批准合入。
 
-- [x] **T-FIX-20261020-NONBACKTEST-BOUNDARY**（codex）：`merged_main_c2c7fd3_not_deployed`。用户明确“合入”，codex快进合主干；五业务文件按已批准计划修复；最终源码9240897、45项Python定向、Go ops race/vet、独立审查和最终全量13/13（436pass/6skip）通过。生产未改，T-OPS-32后批仍保留。详见[实施与原始收据](../../archive/docs/T_OPS_32_NON_BACKTEST_FIX_CODEX_20261020.md)。
+- [x] **T-FIX-20261020-NONBACKTEST-BOUNDARY**（codex）：`deployed_paths_20261021`。用户明确“合入”，codex快进合主干；五业务文件按已批准计划修复；最终源码9240897、45项Python定向、Go ops race/vet、独立审查和最终全量13/13（436pass/6skip）通过。本批Python/Go路径修复已随20261021限定发布；T-OPS-32总项按剩余具体子项判断，不自动全勾。详见[实施与原始收据](../../archive/docs/T_OPS_32_NON_BACKTEST_FIX_CODEX_20261020.md)。
 - [x] **T-DEP-20261020-ALERT-DELIVERY**（codex）：`deployed_verified_docs_merged_c2c7fd3`。09:28单文件ops38756e4a已上线，前后副本业务一致、三服务未重启、09:30自然cron成功；该部署收据纳入本候选，非本批代码上线。见[部署记录](../../archive/docs/T_DEP_20261020_ALERT_BASELINE_CODEX.md)。
 
 - [x] **T-FIX-20261020-ALERT-DELIVERY**（codex）：`merged_main_2a0ac36_deployed_ops_38756e4a`。基线0193871，业务69b66a1：网络错误诊断去除带token的URL；heartbeat告警/日报动态文本HTML转义；私有共用HTTP实现覆盖200/错误回执/坏JSON/429/500/连接错误/10s超时，真实状态机核验失败不推进冷却、磁盘重载继续重试与成功后冷却。Rust ops整包92通过、相关用例两轮各5通过、20个真实CLI进程计数1→20；clippy/fmt通过；私有数据/固定ops与旧回测后端下全量13/13、直接数字退出0、424passed/6skipped，20deselected保留；无新豁免、不改阈值或恢复通知策略、不连接生产/真实外发。初期夹具不一致与证据边界如实留档。详见[核查、最小修复与原始收据](../../archive/docs/T_FIX_20261020_ALERT_DELIVERY_CODEX.md)。
-> **最后刷新**: 2026-10-20 09:04:04 UTC（codex：新增ALERT-DELIVERY两项修复与完整离线验证，待后续批准合入；上一MONITOR发布文档已合0193871。当前未部署新修复。）
+> **最后刷新**: 2026-10-21 10:59:03 UTC（codex：路径批次限定发布、四组副本及自然巡检核对完成；实施收据待后续批准合main。）
 > **历史刷新**: 2026-10-19 13:55:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中复核 B1/B2 意见并固化反例；B1 生产入口 runRemoteCheck 改传零值时钟，在 SSH 返回后即时采样当前 UTC 时钟，消除因网络延时导致的新心跳误判未来假告警，增加生产包装器回归用例；B2a 按 map 键存在性判断识别新协议，严格 switch 校验状态一致性，拦截 UNKNOWN_STATUS、EMPTY 带载荷、全空键新协议回退，绝不降级至旧 HEARTBEAT 洗白；B2b 生产采集脚本抽取 HeartbeatRemoteScriptSnippet 公共函数与测试同源共用，临时文件安全捕获 base64 stderr 与退出码，失败置 ENCODE_FAILED、记录错误并清空 HB_TAIL_B64，测试补齐受控 base64 失败清空载荷断言；覆盖真实缺陷复现、13 项真实入口场景、R1–R3/B1/B2 预审反例套件、5 项 Bash 同源 fixture 测试及生产 wrapper 回归全 PASS，通过 race 竞争检测（0 race）与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 13:30:00 UTC（agy：落实 T-FIX-20261019-GO-HEARTBEAT 集中预审返工 R1–R3 并固化反例；R1 严格独立终态解析 parseOkLine，感知分块状态，未完成新轮与未知后续文本不报 HEALTHY，支持新成功覆盖旧失败自然恢复；R2 远端采集脚本增强 HB_STATUS/HB_READ_ERR 管道错误检测，新协议解码/载荷损坏判定 CRIT 绝不回退至旧 HEARTBEAT 洗白，真正旧协议双向兼容，补本地受控 fixture 真实 bash 片段回归；R3 移除 60s 未来容差及非法后缀截断，时钟在 SSH 响应后即时采样；覆盖 4 组旧实现真实可执行对照、13 项真实入口场景、R1–R3 预审反例套件及 4 项 Bash fixture 测试全 PASS，通过 race 竞争检测与 go vet；提交推送交付 codex 复核；不跑全量门禁、不合 main、不操作生产。）
 > **历史刷新**: 2026-10-19 11:51:00 UTC（agy：完成 T-FIX-20261019-MONITOR-01-03 集中复核处置与全量发布门禁验证；补齐坏状态备份失败明确诊断并附加到错误上下文，单测 86/86 PASS；清理行尾空白；固定业务候选 ec90225，在独立 worktree 下一次性跑通全量门禁 code_check.py --full 13/13 PASS，数字退出码 0，耗时 207.32s；保留初始失败收据与完整日志；提交推送交 codex 终验；不合 main、不操作生产。）
