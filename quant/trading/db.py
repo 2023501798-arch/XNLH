@@ -22,6 +22,8 @@ def get_db_path(db_name="trading_log.db") -> str:
 def get_connection(db_name="trading_log.db"):
     """Context manager for SQLite connections. Rollbacks on errors and guarantees connection close."""
     db_path = get_db_path(db_name)
+    # This context opens a writable connection; pure get_db_path stays side-effect free.
+    Path(db_path).absolute().parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, timeout=30.0)
     try:
         # T-OPS-41: 显式设置 30s 锁等待与 WAL 模式，杜绝跨语言/跨进程并发锁冲突

@@ -2,7 +2,7 @@
 
 > **路径尾项核查收口（codex；2026-10-21 06:49:05 UTC）**：基线main1635bf9，用户“开始吧”；本轮仅私有源码/夹具核对Python导入副作用、Universe/池回退与本地物理路径，不改业务/目录/生产。
 
-- [ ] **T-OPS-32-PATH-TAIL**（codex）：`audit_complete_plan_pending_confirmation`。17项基线+6项补充记录确认监控池假正常(P1)、导入建目录及桥接查库造空库(P2)；写入冷启动依赖已反证，拟6业务文件一批修，尚待确认。Universe角色与本地物理映射已核，不搬库拔链；见[证据与最小计划](../../archive/docs/T_OPS_32_PATH_TAIL_PLAN_CODEX_20261021.md)。
+- [ ] **T-OPS-32-PATH-TAIL**（codex）：`targeted_reviewed_pending_full_gate`。17项基线+6项补充记录确认监控池假正常(P1)、导入建目录及桥接查库造空库(P2)；写入冷启动依赖已反证，用户明确“开始修复吧”，批准原6业务文件及正式回归；后明确允许追加state.py目录准备，共7业务文件；先反例后修复，生产操作/合入另批。七业务文件修复、Python60通过/Rust94+19CLI通过、两位独立复核通过，最终全量待执行；Universe角色与本地物理映射已核，不搬库拔链；见[修复及验证](../../archive/docs/T_OPS_32_PATH_TAIL_FIX_CODEX_20261021.md)及[证据与最小计划](../../archive/docs/T_OPS_32_PATH_TAIL_PLAN_CODEX_20261021.md)。
 
 > **Rust第三批合入回写（codex；2026-10-21 05:31:25 UTC）**：用户明确“合入”，main=origin/main=1635bf9；RP-01已实测显式缺目录时report读旧库、heartbeat写旧目录状态；RP-02已实测0字节/损坏日报仍报正常零值。用户已明确“开始修复吧”，确认main.rs/heartbeat.rs及测试；先固化旧实现反例再修复，不操作生产。
 
@@ -598,7 +598,7 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `three_batches_merged_tail_plan_pending_confirmation`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**: `tail_fix_targeted_reviewed_pending_gate`（codex；2026-10-20基线2a0ac36；前序符号与回测修复均保留）
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
   - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。
   - [具体计划与调用边界](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)：先共用契约用例/现有适配入口，再复核生产、手动CLI、测试及研究的潜在闭包，按角色显式选择物理库；全调用方覆盖后才评估本地拔链，生产两实体不合并。

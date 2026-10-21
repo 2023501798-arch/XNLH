@@ -11,6 +11,7 @@ Trading State — shadow_state 键名注册表 + 类型化访问器 (Phase 2 架
 """
 import sqlite3
 from typing import Optional
+from pathlib import Path
 
 from trading.db import get_db_path
 
@@ -52,6 +53,13 @@ def last_signal_key(symbol: str) -> str:
 
 # ===== 底层访问器 =====
 
+def _connect_state(db_name: str, timeout: float = 30.0):
+    """Prepare the parent only when opening this existing writable state connection."""
+    db_path = get_db_path(db_name)
+    Path(db_path).absolute().parent.mkdir(parents=True, exist_ok=True)
+    return sqlite3.connect(db_path, timeout=timeout)
+
+
 def _ensure_table(conn) -> None:
     # A7/B7 修复 (2026-08-22 回炉): 底层访问器自身保证 shadow_state 表存在,
     # 引擎/熔断监控/健康报告等调用方才能安全删除各自散落的 CREATE TABLE DDL
@@ -59,7 +67,7 @@ def _ensure_table(conn) -> None:
 
 
 def get_value(db_name: str, key: str) -> Optional[str]:
-    conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
+    conn = _connect_state(db_name)
     try:
         _ensure_table(conn)
         row = conn.execute(
@@ -74,7 +82,7 @@ def get_value(db_name: str, key: str) -> Optional[str]:
 
 
 def set_value(db_name: str, key: str, value) -> None:
-    conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
+    conn = _connect_state(db_name)
     try:
         _ensure_table(conn)  # A7/B7 修复 (2026-08-22 回炉): 写入前保证表存在
         conn.execute(
@@ -85,7 +93,7 @@ def set_value(db_name: str, key: str, value) -> None:
 
 
 def del_value(db_name: str, key: str) -> None:
-    conn = sqlite3.connect(get_db_path(db_name), timeout=30.0)
+    conn = _connect_state(db_name)
     try:
         _ensure_table(conn)  # A7/B7 修复 (2026-08-22 回炉): 删除前保证表存在
         conn.execute("DELETE FROM shadow_state WHERE key=?", (key,))
@@ -150,7 +158,7 @@ def set_stop(symbol: str, price: float) -> None:
 
 def delete_stop(symbol: str) -> None:
     # The confirmed stop and recovery intent belong to the same lifecycle.
-    with sqlite3.connect(get_db_path(_DB), timeout=30.0) as conn:
+    with _connect_state(_DB) as conn:
         _ensure_table(conn)
         conn.execute('DELETE FROM shadow_state WHERE key IN (?, ?)',
                      (stop_key(symbol), f'desired_stop_{symbol}'))
@@ -172,7 +180,7 @@ def get_capital() -> Optional[float]:
     if val is not None and val > 0:
         return val
     try:
-        conn = sqlite3.connect(get_db_path(_DB), timeout=10.0)
+        conn = _connect_state(_DB, timeout=10.0)
         try:
             row = conn.execute("SELECT equity FROM equity ORDER BY ts DESC LIMIT 1").fetchone()
             if row and row[0] is not None:
@@ -212,7 +220,7 @@ def load_peaks(exclude_peak_equity: bool = True):
 
     exclude_peak_equity=True 时排除 'peak_equity' (回撤监控的权益峰值键, 非 per-symbol peak),
     与引擎旧 SQL 条件 LIKE 'peak_%' AND key != 'peak_equity' 等价。"""
-    conn = sqlite3.connect(get_db_path(_DB), timeout=30.0)
+    conn = _connect_state(_DB)
     try:
         _ensure_table(conn)
         sql = ("SELECT key, value FROM shadow_state WHERE key GLOB 'peak_*' "
@@ -227,7 +235,7 @@ def load_peaks(exclude_peak_equity: bool = True):
 def load_last_signal_periods() -> dict:
     """加载全部 last_signal_hour_{symbol} → {symbol: period_str} (引擎重启去重状态恢复)。"""
     prefix_len = len(FMT_LAST_SIGNAL.format(symbol=''))
-    conn = sqlite3.connect(get_db_path(_DB), timeout=30.0)
+    conn = _connect_state(_DB)
     try:
         _ensure_table(conn)
         rows = conn.execute(
