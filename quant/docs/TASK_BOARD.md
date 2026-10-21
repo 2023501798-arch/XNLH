@@ -1,6 +1,8 @@
+> **EF-01部署完成（codex；2026-10-21 16:59:07 UTC）**：main111b761；real16:52:33 UTC启动/PID2645180，运行/磁盘37570f0c一致/NRestarts0；四副本785.76031/0仓及风险/Gate/池/成交一致，16:55:01自然巡检OK；其他服务/ops未动，16:55:51临时目录/stage清理。收据待合，不升级真实成交观察。见[实施收据](../../archive/docs/T_DEP_20261022_EXTERNAL_CLOSE_CODEX.md)。
+
 > **EF-01合入与发布准备（codex；2026-10-21 16:45:15 UTC）**：用户“合入，部署”；main=origin/main=111b761，已构建release37570f0c/离线smoke退出0。只读现场real2641443/736f77fa、三服务active；目前未读生产库、未上传/停服/部署，待本批独立读库授权。部署授权已收到，不等于回滚授权。见[准备清单](../../archive/docs/T_DEP_20261022_EXTERNAL_CLOSE_CODEX.md)。
 
-- [ ] **T-DEP-20261022-EXTERNAL-CLOSE**（codex）：release_ready_pending_database_backup_authorization。仅更新real；产物37570f0c，gzip0cc4a8af；基线副本许可待补，旧件/原子替换/重启/后验/清理按本次部署授权执行。尚未写生产。
+- [x] **T-DEP-20261022-EXTERNAL-CLOSE**（codex）：deployed_verified_receipt_pending_merge。来源111b761、real37570f0c/PID2645180；四副本关键业务一致/自然巡检/心跳正常；仅real停启，旧件/回滚留底，临时目录清理；未回滚。详见[收据](../../archive/docs/T_DEP_20261022_EXTERNAL_CLOSE_CODEX.md)。
 
 > **EF-01修复终验（codex；2026-10-21 16:26:03 UTC）**：业务b78cb7f；未知全平不估值改连亏，持久化待核并拦新入场、继续存量退出保护。16项新增/engine220通过，生产fmt/clippy/契约通过；最终全量13/13、450passed/6skipped、退出0。首轮私有行情别名遗漏12/13与client 8项testnet初始化失败留档。未合main/未连生产；含前批待合发布与核查文档，旧分支不重复合。
 
@@ -10,7 +12,7 @@
 
 - [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：`confirmed_p1_plan_ready`。显式A缺库时session_detect仍取旧B，真实classify_session受其KR量能影响；Python源边界，非Rust实盘直接调用。拟session_detect.py+test_session_detect.py，不改模型参数；尚未修。见[总项复核与最小计划](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。
 - [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：证据缺口待修。已有client.rs的8项HTTP fixture在初始化SDK时仍请求testnet，禁网下退出101；27项通过。本轮client.rs零差分，未改源码迁就；后续仅隔离测试初始化再验真实HTTP解析，见EF-01收据。
-- [ ] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_not_deployed`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。核心合main与部署另批。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
+- [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 

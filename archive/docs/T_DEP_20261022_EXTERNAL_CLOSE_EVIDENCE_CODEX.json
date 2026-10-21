@@ -1,124 +1,1200 @@
 {
-  "recorded_utc": "2026-10-21 16:45:15 UTC",
-  "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
-  "source_diff_empty_before": true,
-  "authorization": {
-    "user_text": "合入，部署",
-    "main_merge": true,
-    "real_deployment": true,
-    "production_database_backup": false,
-    "rollback": false,
-    "approval_message_exact_time": "not available"
-  },
-  "artifact": {
+  "preparation": {
+    "recorded_utc": "2026-10-21 16:45:15 UTC",
     "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
-    "binary": {
-      "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
-      "bytes": 8220024,
-      "sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160"
+    "source_diff_empty_before": true,
+    "authorization": {
+      "user_text": "合入，部署",
+      "main_merge": true,
+      "real_deployment": true,
+      "production_database_backup": false,
+      "rollback": false,
+      "approval_message_exact_time": "not available"
     },
-    "gzip": {
-      "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real.gz",
-      "bytes": 3889262,
-      "sha256": "0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e"
+    "artifact": {
+      "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+      "binary": {
+        "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
+        "bytes": 8220024,
+        "sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160"
+      },
+      "gzip": {
+        "path": "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real.gz",
+        "bytes": 3889262,
+        "sha256": "0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e"
+      },
+      "build": {
+        "command": [
+          "cargo",
+          "build",
+          "--offline",
+          "--locked",
+          "--release",
+          "-p",
+          "xnlh-real"
+        ],
+        "returncode": 0,
+        "seconds": 69.40903255,
+        "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+        "diff_empty": true,
+        "finished_utc": "2026-10-21T16:41:52.307850+00:00"
+      }
     },
-    "build": {
+    "site": {
+      "utc": "2026-10-21T16:41:56.334894+00:00",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2641443",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
+          "ActiveState": "active",
+          "SubState": "running"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active",
+          "SubState": "running"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active",
+          "SubState": "running"
+        }
+      },
+      "disk_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "disk_ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+      "runtime_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "trading_tail": {
+        "returncode": 0,
+        "stdout": "2026-10-21 16:00:02 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:00:02 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:00:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:00:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:19 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:52 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:04:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:12:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:20:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:03 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n",
+        "stderr": ""
+      },
+      "heartbeat_tail": {
+        "returncode": 0,
+        "stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:40:01\n",
+        "stderr": ""
+      },
+      "run_daily": {
+        "returncode": 1,
+        "stdout": "",
+        "stderr": ""
+      },
+      "transport": {
+        "returncode": 0,
+        "seconds": 5.038327107000015,
+        "proxy": "nc -X 5 -x 127.0.0.1:10808 %h %p"
+      }
+    },
+    "release_smoke": {
       "command": [
-        "cargo",
-        "build",
-        "--offline",
-        "--locked",
-        "--release",
-        "-p",
-        "xnlh-real"
+        "unshare",
+        "-Urn",
+        "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
+        "--once",
+        "--dry-run"
       ],
       "returncode": 0,
-      "seconds": 69.40903255,
-      "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
-      "diff_empty": true,
-      "finished_utc": "2026-10-21T16:41:52.307850+00:00"
-    }
+      "seconds": 0.2201512199999911,
+      "network_isolated": true,
+      "log_sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c"
+    },
+    "raw_build_log": "   Compiling quant-core v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/quant-core)\n   Compiling sltp-engine v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/sltp-engine)\n   Compiling hl-client v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/hl-client)\n   Compiling signal-builder v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/signal-builder)\n   Compiling xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/bins/xnlh-real)\n    Finished `release` profile [optimized] target(s) in 1m 09s\n",
+    "raw_smoke_log": "2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-21 16:43:23 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-21 16:43:23 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)\n2026-10-21 16:43:23 [Lock] Acquired exclusive process lock: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/real_engine.lock\n2026-10-21 16:43:23 [DB] Connecting to database: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/trading_log.db\n2026-10-21 16:43:23 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1\n2026-10-21 16:43:23 [Engine] Loaded 2 active pool symbols: [\"SNDK\", \"SPCX\"]\n2026-10-21 16:43:23 [Engine] 方向范围: 双向 (多 + 空)\n2026-10-21 16:43:23 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {\"SPCX\", \"SNDK\"} — 仅这些标的禁止开仓 (其余不受影响)\n2026-10-21 16:43:23 [Engine] Initial account equity: $500.00\n2026-10-21 16:43:23 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-21 16:43:23 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-21 16:43:23 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-21 16:43:23 UTC\n2026-10-21 16:43:23 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:43:23 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-21 16:43:23 UTC ===\n2026-10-21 16:43:23 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SNDK\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SPCX\n2026-10-21 16:43:23 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Breaker] Trading stopped by circuit breaker. Skip opening entries.\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Signal] Persisted 0 signal records to trading_log.db\n2026-10-21 16:43:23 [Loop] Run-once flag active. Exiting.\n",
+    "operators": {
+      "build_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib,shutil,gzip,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nenv={k:v for k,v in os.environ.items() if k in (\"PATH\",\"HOME\",\"CARGO_HOME\",\"RUSTUP_HOME\",\"LD_LIBRARY_PATH\")}\nenv[\"CARGO_TARGET_DIR\"]=\"/home/man_shan_ji/.cargo_target_cache/xnlh\"\nassert subprocess.check_output([\"git\",\"diff\",\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",\"--\",\"quant-rs\"],cwd=W)==b\"\"\ncmd=[\"cargo\",\"build\",\"--offline\",\"--locked\",\"--release\",\"-p\",\"xnlh-real\"]\nt=time.monotonic()\nwith (O/\"release-build.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=W/\"quant-rs\",env=env,stdout=f,stderr=subprocess.STDOUT)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,source=\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",diff_empty=True,finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())\n(O/\"release-build.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nassert p.returncode==0,(O/\"release-build.log\").read_text()[-2500:]\nbinary=O/\"xnlh-real\";shutil.copy2(Path(env[\"CARGO_TARGET_DIR\"])/\"release/xnlh-real\",binary)\npacked=O/\"xnlh-real.gz\"\nwith binary.open(\"rb\") as a,packed.open(\"wb\") as raw,gzip.GzipFile(filename=\"\",mode=\"wb\",fileobj=raw,mtime=0) as b:shutil.copyfileobj(a,b)\nsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()\nm=dict(source=r[\"source\"],binary=dict(path=str(binary),bytes=binary.stat().st_size,sha256=sha(binary)),gzip=dict(path=str(packed),bytes=packed.stat().st_size,sha256=sha(packed)),build=r)\n(O/\"artifact.json\").write_text(json.dumps(m,indent=2)+\"\\n\")\nprint(json.dumps(m,indent=2))\n",
+      "read_site.py": "from pathlib import Path\nimport importlib.util,subprocess,json,time,hashlib,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nspec=importlib.util.spec_from_file_location(\"transport\",W/\"quant/scripts/deploy_rust_binary.py\");m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nassert m.select_proxy(),\"No available SSH proxy\"\nremote=r\"\"\"\nimport subprocess,json,pathlib,hashlib,datetime\ndef cmd(a):\n p=subprocess.run(a,text=True,capture_output=True);return dict(returncode=p.returncode,stdout=p.stdout,stderr=p.stderr)\ndef sha(p):\n h=hashlib.sha256()\n with open(p,\"rb\") as f:\n  for x in iter(lambda:f.read(1048576),b\"\"):h.update(x)\n return h.hexdigest()\nunits={}\nfor name in [\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\"]:\n d=cmd([\"systemctl\",\"show\",name,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"MainPID\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"])\n fields=dict(x.split(\"=\",1) for x in d[\"stdout\"].splitlines() if \"=\" in x)\n units[name]=fields\npid=int(units[\"xnlh-real\"].get(\"MainPID\",\"0\"))\nd=dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),services=units,\n disk_real_sha=sha(\"/opt/xnlh/bin/xnlh-real\"),\n disk_ops_sha=sha(\"/opt/xnlh/bin/xnlh-ops\"),\n runtime_real_sha=sha(f\"/proc/{pid}/exe\") if pid else None,\n trading_tail=cmd([\"tail\",\"-n\",\"80\",\"/opt/xnlh/data/logs/trading.log\"]),\n heartbeat_tail=cmd([\"tail\",\"-n\",\"10\",\"/opt/xnlh/data/logs/heartbeat.log\"]),\n run_daily=cmd([\"pgrep\",\"-af\",\"[r]un_daily\"]))\nprint(json.dumps(d))\n\"\"\"\ncmd=m.get_ssh_cmd(\"python3 -\");t=time.monotonic()\np=subprocess.run(cmd,input=remote,text=True,capture_output=True,timeout=75)\n(O/\"readonly-site.stdout\").write_text(p.stdout);(O/\"readonly-site.stderr\").write_text(p.stderr)\nassert p.returncode==0,p.stderr\nd=json.loads(p.stdout);d[\"transport\"]=dict(returncode=p.returncode,seconds=time.monotonic()-t,proxy=m.SSH_PROXY)\n(O/\"readonly-site.json\").write_text(json.dumps(d,indent=2)+\"\\n\")\nprint(json.dumps({k:v for k,v in d.items() if k not in (\"trading_tail\",\"heartbeat_tail\")},indent=2))\nprint(d[\"trading_tail\"][\"stdout\"][-2400:]);print(d[\"heartbeat_tail\"][\"stdout\"][-500:])\n",
+      "smoke_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nassert not Path(\"/opt/xnlh/.env\").exists(),\"Local production-style credential file must be hidden before smoke\"\nfor d in [\"smoke-cwd\",\"smoke-home\",\"smoke-tmp\"]:(O/d).mkdir(exist_ok=True)\nenv={\"PATH\":os.environ[\"PATH\"],\"HOME\":str(O/\"smoke-home\"),\"TMPDIR\":str(O/\"smoke-tmp\"),\"XNLH_DATA_DIR\":str(O/\"smoke-tmp\"),\"PYTHON_DOTENV_DISABLED\":\"1\",\"TELEGRAM_BOT_TOKEN\":\"\",\"TELEGRAM_CHAT_ID\":\"\"}\ncmd=[\"unshare\",\"-Urn\",str(O/\"xnlh-real\"),\"--once\",\"--dry-run\"]\nt=time.monotonic()\nwith (O/\"release-smoke.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=O/\"smoke-cwd\",env=env,stdout=f,stderr=subprocess.STDOUT,timeout=90)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,network_isolated=True,log_sha256=hashlib.sha256((O/\"release-smoke.log\").read_bytes()).hexdigest())\n(O/\"release-smoke.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nprint((O/\"release-smoke.log\").read_text()[-3500:]);print(json.dumps(r))\nassert p.returncode==0\n"
+    },
+    "rollback_template": "#!/bin/bash\nset -euo pipefail\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\ntest \"$(sha256sum \"$backup\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\ntest \"$(sha256sum \"$stage\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\nsudo -n systemctl start xnlh-real\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\ntest \"$(sha256sum /proc/$pid/exe | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\n",
+    "raw_fingerprints": {
+      "release-build.log": {
+        "sha256": "e5c2a123b83c53b8cdd7260ee7649be1cf1f7303ed76890f8a54819d178a3496",
+        "bytes": 657
+      },
+      "release-smoke.log": {
+        "sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c",
+        "bytes": 3299
+      }
+    },
+    "remote_writes_executed": false,
+    "production_database_access_executed": false
   },
-  "site": {
-    "utc": "2026-10-21T16:41:56.334894+00:00",
+  "authorization": {
+    "main_and_deployment": "合入，部署",
+    "production_copies": "允许本次部署前后取数据库副本核查并清理",
+    "rollback": false,
+    "approval_message_exact_time": "not provided"
+  },
+  "recorded_utc": "2026-10-21 16:59:07 UTC",
+  "source_proof": {
+    "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+    "business_source": "b78cb7fae3b577fa52520d0f71b3a98c97469a33",
+    "business_diff_empty": true
+  },
+  "manifest": {
+    "source": "111b7615f8a39780a928bb5ed455b6f2af7403cb",
+    "business_source": "b78cb7fae3b577fa52520d0f71b3a98c97469a33",
+    "old_sha256": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "new_sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+    "gzip_sha256": "0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e",
+    "backup": "/opt/xnlh/backup/external-close-20261022-111b761",
+    "target": "/opt/xnlh/bin/xnlh-real",
+    "stage": "/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761",
+    "remote_temp": "/tmp/xnlh-deploy-ef01-111b761",
+    "rollback_sha256": "5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c",
+    "rollback": "#!/bin/bash\nset -euo pipefail\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\ntest \"$(sha256sum \"$backup\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\ntest \"$(sha256sum \"$stage\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\nsudo -n systemctl start xnlh-real\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\ntest \"$(sha256sum /proc/$pid/exe | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\n"
+  },
+  "pre": {
+    "utc": "2026-10-21 16:49:54",
     "services": {
       "xnlh-real": {
         "MainPID": "2641443",
         "NRestarts": "0",
         "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
-        "ActiveState": "active",
-        "SubState": "running"
+        "ActiveState": "active"
       },
       "xnlh-dashboard": {
         "MainPID": "2637525",
         "NRestarts": "0",
         "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
-        "ActiveState": "active",
-        "SubState": "running"
+        "ActiveState": "active"
       },
       "xnlh-market-collector": {
         "MainPID": "1755712",
         "NRestarts": "0",
         "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
-        "ActiveState": "active",
-        "SubState": "running"
+        "ActiveState": "active"
       }
     },
-    "disk_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
-    "disk_ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
-    "runtime_real_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
-    "trading_tail": {
-      "returncode": 0,
-      "stdout": "2026-10-21 16:00:02 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:00:02 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:00:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:00:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:01:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:19 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:02:52 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:03:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:04:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:05:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:06:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:07:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:08:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:09:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:10:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:11:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:12:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:13:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:14:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:15:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:16:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:17:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:18:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:19:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:20:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:03 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:21:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:22:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n",
-      "stderr": ""
-    },
-    "heartbeat_tail": {
-      "returncode": 0,
-      "stdout": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:40:01\n",
-      "stderr": ""
-    },
-    "run_daily": {
-      "returncode": 1,
-      "stdout": "",
-      "stderr": ""
-    },
-    "transport": {
-      "returncode": 0,
-      "seconds": 5.038327107000015,
-      "proxy": "nc -X 5 -x 127.0.0.1:10808 %h %p"
-    }
-  },
-  "release_smoke": {
-    "command": [
-      "unshare",
-      "-Urn",
-      "/mnt/d/XNLH/scratch/external-close-deploy-20261022/xnlh-real",
-      "--once",
-      "--dry-run"
+    "real_runtime_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "real_disk_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+    "trading_log_bytes": 1025766,
+    "trading_log_tail": [
+      "2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:41:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:42:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:43:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:43:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:44:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:44:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:45:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:45:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:46:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:46:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:47:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:47:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:48:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:48:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+      "2026-10-21 16:49:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
     ],
-    "returncode": 0,
-    "seconds": 0.2201512199999911,
-    "network_isolated": true,
-    "log_sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c"
-  },
-  "raw_build_log": "   Compiling quant-core v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/quant-core)\n   Compiling sltp-engine v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/sltp-engine)\n   Compiling hl-client v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/hl-client)\n   Compiling signal-builder v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/crates/signal-builder)\n   Compiling xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-external-close-deploy-20261022/quant-rs/bins/xnlh-real)\n    Finished `release` profile [optimized] target(s) in 1m 09s\n",
-  "raw_smoke_log": "2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-21 16:43:23 ============================================================\n2026-10-21 16:43:23 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-21 16:43:23 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-21 16:43:23 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)\n2026-10-21 16:43:23 [Lock] Acquired exclusive process lock: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/real_engine.lock\n2026-10-21 16:43:23 [DB] Connecting to database: /mnt/d/XNLH/scratch/external-close-deploy-20261022/smoke-tmp/xnlh-dry-run-381-1792601003776775714/trading_log.db\n2026-10-21 16:43:23 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1\n2026-10-21 16:43:23 [Engine] Loaded 2 active pool symbols: [\"SNDK\", \"SPCX\"]\n2026-10-21 16:43:23 [Engine] 方向范围: 双向 (多 + 空)\n2026-10-21 16:43:23 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {\"SPCX\", \"SNDK\"} — 仅这些标的禁止开仓 (其余不受影响)\n2026-10-21 16:43:23 [Engine] Initial account equity: $500.00\n2026-10-21 16:43:23 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-21 16:43:23 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-21 16:43:23 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-21 16:43:23 UTC\n2026-10-21 16:43:23 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:43:23 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-21 16:43:23 UTC ===\n2026-10-21 16:43:23 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SNDK\n2026-10-21 16:43:23 [FeedSync] Warning: 0 candles returned for SPCX\n2026-10-21 16:43:23 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.\n2026-10-21 16:43:23 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-21 16:43:23 [Breaker] Trading stopped by circuit breaker. Skip opening entries.\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)\n2026-10-21 16:43:23 [Signal] Persisted 0 signal records to trading_log.db\n2026-10-21 16:43:23 [Loop] Run-once flag active. Exiting.\n",
-  "operators": {
-    "build_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib,shutil,gzip,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nenv={k:v for k,v in os.environ.items() if k in (\"PATH\",\"HOME\",\"CARGO_HOME\",\"RUSTUP_HOME\",\"LD_LIBRARY_PATH\")}\nenv[\"CARGO_TARGET_DIR\"]=\"/home/man_shan_ji/.cargo_target_cache/xnlh\"\nassert subprocess.check_output([\"git\",\"diff\",\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",\"--\",\"quant-rs\"],cwd=W)==b\"\"\ncmd=[\"cargo\",\"build\",\"--offline\",\"--locked\",\"--release\",\"-p\",\"xnlh-real\"]\nt=time.monotonic()\nwith (O/\"release-build.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=W/\"quant-rs\",env=env,stdout=f,stderr=subprocess.STDOUT)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,source=\"111b7615f8a39780a928bb5ed455b6f2af7403cb\",diff_empty=True,finished_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())\n(O/\"release-build.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nassert p.returncode==0,(O/\"release-build.log\").read_text()[-2500:]\nbinary=O/\"xnlh-real\";shutil.copy2(Path(env[\"CARGO_TARGET_DIR\"])/\"release/xnlh-real\",binary)\npacked=O/\"xnlh-real.gz\"\nwith binary.open(\"rb\") as a,packed.open(\"wb\") as raw,gzip.GzipFile(filename=\"\",mode=\"wb\",fileobj=raw,mtime=0) as b:shutil.copyfileobj(a,b)\nsha=lambda p:hashlib.sha256(p.read_bytes()).hexdigest()\nm=dict(source=r[\"source\"],binary=dict(path=str(binary),bytes=binary.stat().st_size,sha256=sha(binary)),gzip=dict(path=str(packed),bytes=packed.stat().st_size,sha256=sha(packed)),build=r)\n(O/\"artifact.json\").write_text(json.dumps(m,indent=2)+\"\\n\")\nprint(json.dumps(m,indent=2))\n",
-    "read_site.py": "from pathlib import Path\nimport importlib.util,subprocess,json,time,hashlib,datetime\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\");O=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nspec=importlib.util.spec_from_file_location(\"transport\",W/\"quant/scripts/deploy_rust_binary.py\");m=importlib.util.module_from_spec(spec);spec.loader.exec_module(m)\nassert m.select_proxy(),\"No available SSH proxy\"\nremote=r\"\"\"\nimport subprocess,json,pathlib,hashlib,datetime\ndef cmd(a):\n p=subprocess.run(a,text=True,capture_output=True);return dict(returncode=p.returncode,stdout=p.stdout,stderr=p.stderr)\ndef sha(p):\n h=hashlib.sha256()\n with open(p,\"rb\") as f:\n  for x in iter(lambda:f.read(1048576),b\"\"):h.update(x)\n return h.hexdigest()\nunits={}\nfor name in [\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\"]:\n d=cmd([\"systemctl\",\"show\",name,\"-p\",\"ActiveState\",\"-p\",\"SubState\",\"-p\",\"MainPID\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"])\n fields=dict(x.split(\"=\",1) for x in d[\"stdout\"].splitlines() if \"=\" in x)\n units[name]=fields\npid=int(units[\"xnlh-real\"].get(\"MainPID\",\"0\"))\nd=dict(utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),services=units,\n disk_real_sha=sha(\"/opt/xnlh/bin/xnlh-real\"),\n disk_ops_sha=sha(\"/opt/xnlh/bin/xnlh-ops\"),\n runtime_real_sha=sha(f\"/proc/{pid}/exe\") if pid else None,\n trading_tail=cmd([\"tail\",\"-n\",\"80\",\"/opt/xnlh/data/logs/trading.log\"]),\n heartbeat_tail=cmd([\"tail\",\"-n\",\"10\",\"/opt/xnlh/data/logs/heartbeat.log\"]),\n run_daily=cmd([\"pgrep\",\"-af\",\"[r]un_daily\"]))\nprint(json.dumps(d))\n\"\"\"\ncmd=m.get_ssh_cmd(\"python3 -\");t=time.monotonic()\np=subprocess.run(cmd,input=remote,text=True,capture_output=True,timeout=75)\n(O/\"readonly-site.stdout\").write_text(p.stdout);(O/\"readonly-site.stderr\").write_text(p.stderr)\nassert p.returncode==0,p.stderr\nd=json.loads(p.stdout);d[\"transport\"]=dict(returncode=p.returncode,seconds=time.monotonic()-t,proxy=m.SSH_PROXY)\n(O/\"readonly-site.json\").write_text(json.dumps(d,indent=2)+\"\\n\")\nprint(json.dumps({k:v for k,v in d.items() if k not in (\"trading_tail\",\"heartbeat_tail\")},indent=2))\nprint(d[\"trading_tail\"][\"stdout\"][-2400:]);print(d[\"heartbeat_tail\"][\"stdout\"][-500:])\n",
-    "smoke_release.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nassert not Path(\"/opt/xnlh/.env\").exists(),\"Local production-style credential file must be hidden before smoke\"\nfor d in [\"smoke-cwd\",\"smoke-home\",\"smoke-tmp\"]:(O/d).mkdir(exist_ok=True)\nenv={\"PATH\":os.environ[\"PATH\"],\"HOME\":str(O/\"smoke-home\"),\"TMPDIR\":str(O/\"smoke-tmp\"),\"XNLH_DATA_DIR\":str(O/\"smoke-tmp\"),\"PYTHON_DOTENV_DISABLED\":\"1\",\"TELEGRAM_BOT_TOKEN\":\"\",\"TELEGRAM_CHAT_ID\":\"\"}\ncmd=[\"unshare\",\"-Urn\",str(O/\"xnlh-real\"),\"--once\",\"--dry-run\"]\nt=time.monotonic()\nwith (O/\"release-smoke.log\").open(\"w\") as f:p=subprocess.run(cmd,cwd=O/\"smoke-cwd\",env=env,stdout=f,stderr=subprocess.STDOUT,timeout=90)\nr=dict(command=cmd,returncode=p.returncode,seconds=time.monotonic()-t,network_isolated=True,log_sha256=hashlib.sha256((O/\"release-smoke.log\").read_bytes()).hexdigest())\n(O/\"release-smoke.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\nprint((O/\"release-smoke.log\").read_text()[-3500:]);print(json.dumps(r))\nassert p.returncode==0\n"
-  },
-  "rollback_template": "#!/bin/bash\nset -euo pipefail\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\ntest \"$(sha256sum \"$backup\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\ntest \"$(sha256sum \"$stage\" | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\nsudo -n systemctl start xnlh-real\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\ntest \"$(sha256sum /proc/$pid/exe | cut -d' ' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\n",
-  "raw_fingerprints": {
-    "release-build.log": {
-      "sha256": "e5c2a123b83c53b8cdd7260ee7649be1cf1f7303ed76890f8a54819d178a3496",
-      "bytes": 657
-    },
-    "release-smoke.log": {
-      "sha256": "3384ae68121825a45e180857578699d16c44c6f58f6b650ab01d46a5276b795c",
-      "bytes": 3299
+    "run_daily_processes": [],
+    "backup": {
+      "raw": {
+        "sha256": "b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb",
+        "bytes": 17207296
+      },
+      "gzip": {
+        "sha256": "e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21",
+        "bytes": 2636223
+      }
     }
   },
-  "remote_writes_executed": false,
-  "production_database_access_executed": false
+  "pre_financial": {
+    "equity": {
+      "ts": "2026-10-21 16:49:29",
+      "equity": 785.76031,
+      "capital": 785.76031,
+      "positions": 0
+    },
+    "positions": [
+      {
+        "id": 89877,
+        "ts": "2026-10-21 16:49:29",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "peak_equity": "805.651642",
+    "kill_switch_stopped": "0",
+    "kill_switch_reason": "",
+    "consecutive_losses": "0",
+    "capital": "785.76031",
+    "day_start_equity": "785.76031",
+    "breadth_gate_state": {
+      "asof": "2026-10-21 06:00:00",
+      "day": "2026-10-21",
+      "n_elig": 70,
+      "b_now": 0.2,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -2.9,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.1143
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "pending": {},
+    "trades_count": 20,
+    "latest_trade_ts": "2026-09-28 06:00:00",
+    "pool": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ]
+  },
+  "stage": {
+    "snapshot": {
+      "utc": "2026-10-21 16:51:52",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2641443",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_disk_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "real_runtime_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+    },
+    "backup": "/opt/xnlh/backup/external-close-20261022-111b761",
+    "stage": "/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761",
+    "stage_sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+    "old_mode": "0o755",
+    "uid": 0,
+    "gid": 0,
+    "service_stopped": false
+  },
+  "activation": {
+    "before": {
+      "utc": "2026-10-21 16:52:30",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2641443",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_disk_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "real_runtime_sha": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+      "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+    },
+    "immediate": {
+      "financial": {
+        "equity": {
+          "ts": "2026-10-21 16:52:07",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "positions": [
+          {
+            "id": 89882,
+            "ts": "2026-10-21 16:52:07",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-21",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "trades_count": 20,
+        "latest_trade_ts": "2026-09-28 06:00:00",
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ]
+      },
+      "raw_sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752",
+      "gzip_sha256": "25e2ba518ea9966b8c131ee60fe45626cbf0f769e95d378a3b32f71dcdd3e880",
+      "raw_bytes": 17207296,
+      "gzip_bytes": 2635359
+    },
+    "stopped": {
+      "MainPID": "0",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Wed 2026-10-21 14:50:22 UTC",
+      "ActiveState": "inactive"
+    },
+    "stopped_backup": {
+      "financial": {
+        "equity": {
+          "ts": "2026-10-21 16:52:07",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "positions": [
+          {
+            "id": 89882,
+            "ts": "2026-10-21 16:52:07",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-21",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "trades_count": 20,
+        "latest_trade_ts": "2026-09-28 06:00:00",
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ]
+      },
+      "raw_sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752",
+      "gzip_sha256": "4c1732d05ef9f89050d41cce47b6f80ece7b079a1de9b1f2951f42d64bb4fb26",
+      "raw_bytes": 17207296,
+      "gzip_bytes": 2635357
+    },
+    "after": {
+      "utc": "2026-10-21 16:52:45",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2645180",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 16:52:33 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_disk_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "real_runtime_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+    },
+    "post": {
+      "financial": {
+        "equity": {
+          "ts": "2026-10-21 16:52:41",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "positions": [
+          {
+            "id": 89883,
+            "ts": "2026-10-21 16:52:41",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-21",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "trades_count": 20,
+        "latest_trade_ts": "2026-09-28 06:00:00",
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ]
+      },
+      "raw_sha256": "24502edd080208f8f46f83d3e6627ea7bb93f1287b2e112890049553b3ef6f6b",
+      "gzip_sha256": "fe796e5008ba7598f7f8fab6c8fa80b53ebc382d2e7c0a50b5a7c416a29e357a",
+      "raw_bytes": 17207296,
+      "gzip_bytes": 2635680
+    },
+    "log_offset": 1026246,
+    "new_logs": "2026-10-21 16:52:33 ============================================================\n2026-10-21 16:52:33   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-21 16:52:33 ============================================================\n2026-10-21 16:52:33 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-21 16:52:33 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-21 16:52:33 [Mode] REAL LIVE PRODUCTION MODE\n2026-10-21 16:52:33 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\n2026-10-21 16:52:33 [DB] Connecting to database: /opt/xnlh/data/trading_log.db\n[HL Client] Merged 137 HIP-2 assets from 'xyz' DEX into ExchangeClient meta\n[HL Client] Corrected 137 xyz asset IDs via builder-dex formula (dex_index=1, e.g. xyz:SNDK -> 110016)\n[HL Client] Resolved 10 HIP-3 DEX(s) for position aggregation: [\"xyz\", \"flx\", \"vntl\", \"hyna\", \"km\", \"abcd\", \"cash\", \"para\", \"mkts\", \"io\"]\n2026-10-21 16:52:33 [Engine] Loaded 5 active pool symbols: [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n2026-10-21 16:52:33 [Engine] 方向范围: 双向 (多 + 空)\n[WS Feed] Connected to Hyperliquid WebSocket (wss://api.hyperliquid.xyz/ws)\n[WS Feed] Subscribed to AllMids (main + xyz DEX)\n2026-10-21 16:52:35 [Engine] CRWV set 2x isolated (cross unsupported)\n2026-10-21 16:52:36 [Engine] GME set 2x isolated (cross unsupported)\n2026-10-21 16:52:38 [Engine] HIMS set 2x isolated (cross unsupported)\n2026-10-21 16:52:39 [Engine] SAMSUNG set 2x isolated (cross unsupported)\n2026-10-21 16:52:41 [Engine] SOXL set 2x isolated (cross unsupported)\n2026-10-21 16:52:41 [Engine] Initial account equity: $785.76\n2026-10-21 16:52:41 [DB] Archived 6 old event_log records (> 30 days)\n2026-10-21 16:52:41 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-21 16:52:41 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-21 16:52:41 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-21 16:52:41 UTC\n2026-10-21 16:52:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:52:44 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-21 16:52:41 UTC ===\n2026-10-21 16:52:45 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n2026-10-21 16:52:45 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:52:45 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:52:45 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.\n",
+    "rollback_executed": false
+  },
+  "local_comparison": {
+    "all_four_business_equal": true,
+    "remote_vs_downloaded_post_equal": true,
+    "copies": {
+      "pre": {
+        "financial": {
+          "equity": {
+            "ts": "2026-10-21 16:49:29",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          "positions": [
+            {
+              "id": 89877,
+              "ts": "2026-10-21 16:49:29",
+              "symbol": "__FLAT__",
+              "size": 0.0,
+              "entry_price": 0.0,
+              "mark_price": 0.0,
+              "notional": 0.0,
+              "notional_pct": 0.0,
+              "equity": 785.76031
+            }
+          ],
+          "shadow": {
+            "last_signal_hour_MRVL": "2026-09-14-d",
+            "last_signal_hour_SNDK": "2026-09-23-d",
+            "last_signal_hour_ARM": "2026-09-24-d",
+            "last_signal_hour_NBIS": "2026-09-25-d",
+            "last_signal_hour_SAMSUNG": "2026-09-28-d",
+            "last_signal_hour_KORU": "2026-09-28-d",
+            "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+            "peak_equity": "805.651642",
+            "consecutive_losses": "0",
+            "kill_switch_stopped": "0",
+            "kill_switch_reason": "",
+            "day_start_equity": "785.76031",
+            "daily_anchor_day": "2026-10-21",
+            "capital": "785.76031",
+            "exposure_pct": "0"
+          },
+          "trades_count": 20,
+          "latest_trade_ts": "2026-09-28 06:00:00",
+          "pool": [
+            {
+              "symbol": "CRWV",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "GME",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "HIMS",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SAMSUNG",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SOXL",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            }
+          ]
+        },
+        "sha256": "b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb",
+        "gzip_sha256": "e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21",
+        "bytes": 17207296,
+        "row_counts": {
+          "equity": 102073,
+          "position_snapshots": 81398,
+          "event_log": 33,
+          "trades": 20,
+          "pool_symbols": 5
+        }
+      },
+      "immediate": {
+        "financial": {
+          "equity": {
+            "ts": "2026-10-21 16:52:07",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          "positions": [
+            {
+              "id": 89882,
+              "ts": "2026-10-21 16:52:07",
+              "symbol": "__FLAT__",
+              "size": 0.0,
+              "entry_price": 0.0,
+              "mark_price": 0.0,
+              "notional": 0.0,
+              "notional_pct": 0.0,
+              "equity": 785.76031
+            }
+          ],
+          "shadow": {
+            "last_signal_hour_MRVL": "2026-09-14-d",
+            "last_signal_hour_SNDK": "2026-09-23-d",
+            "last_signal_hour_ARM": "2026-09-24-d",
+            "last_signal_hour_NBIS": "2026-09-25-d",
+            "last_signal_hour_SAMSUNG": "2026-09-28-d",
+            "last_signal_hour_KORU": "2026-09-28-d",
+            "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+            "peak_equity": "805.651642",
+            "consecutive_losses": "0",
+            "kill_switch_stopped": "0",
+            "kill_switch_reason": "",
+            "day_start_equity": "785.76031",
+            "daily_anchor_day": "2026-10-21",
+            "capital": "785.76031",
+            "exposure_pct": "0"
+          },
+          "trades_count": 20,
+          "latest_trade_ts": "2026-09-28 06:00:00",
+          "pool": [
+            {
+              "symbol": "CRWV",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "GME",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "HIMS",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SAMSUNG",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SOXL",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            }
+          ]
+        },
+        "sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752",
+        "gzip_sha256": "25e2ba518ea9966b8c131ee60fe45626cbf0f769e95d378a3b32f71dcdd3e880",
+        "bytes": 17207296,
+        "row_counts": {
+          "equity": 102078,
+          "position_snapshots": 81403,
+          "event_log": 33,
+          "trades": 20,
+          "pool_symbols": 5
+        }
+      },
+      "stopped": {
+        "financial": {
+          "equity": {
+            "ts": "2026-10-21 16:52:07",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          "positions": [
+            {
+              "id": 89882,
+              "ts": "2026-10-21 16:52:07",
+              "symbol": "__FLAT__",
+              "size": 0.0,
+              "entry_price": 0.0,
+              "mark_price": 0.0,
+              "notional": 0.0,
+              "notional_pct": 0.0,
+              "equity": 785.76031
+            }
+          ],
+          "shadow": {
+            "last_signal_hour_MRVL": "2026-09-14-d",
+            "last_signal_hour_SNDK": "2026-09-23-d",
+            "last_signal_hour_ARM": "2026-09-24-d",
+            "last_signal_hour_NBIS": "2026-09-25-d",
+            "last_signal_hour_SAMSUNG": "2026-09-28-d",
+            "last_signal_hour_KORU": "2026-09-28-d",
+            "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+            "peak_equity": "805.651642",
+            "consecutive_losses": "0",
+            "kill_switch_stopped": "0",
+            "kill_switch_reason": "",
+            "day_start_equity": "785.76031",
+            "daily_anchor_day": "2026-10-21",
+            "capital": "785.76031",
+            "exposure_pct": "0"
+          },
+          "trades_count": 20,
+          "latest_trade_ts": "2026-09-28 06:00:00",
+          "pool": [
+            {
+              "symbol": "CRWV",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "GME",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "HIMS",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SAMSUNG",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SOXL",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            }
+          ]
+        },
+        "sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752",
+        "gzip_sha256": "4c1732d05ef9f89050d41cce47b6f80ece7b079a1de9b1f2951f42d64bb4fb26",
+        "bytes": 17207296,
+        "row_counts": {
+          "equity": 102078,
+          "position_snapshots": 81403,
+          "event_log": 33,
+          "trades": 20,
+          "pool_symbols": 5
+        }
+      },
+      "post": {
+        "financial": {
+          "equity": {
+            "ts": "2026-10-21 16:52:41",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          "positions": [
+            {
+              "id": 89883,
+              "ts": "2026-10-21 16:52:41",
+              "symbol": "__FLAT__",
+              "size": 0.0,
+              "entry_price": 0.0,
+              "mark_price": 0.0,
+              "notional": 0.0,
+              "notional_pct": 0.0,
+              "equity": 785.76031
+            }
+          ],
+          "shadow": {
+            "last_signal_hour_MRVL": "2026-09-14-d",
+            "last_signal_hour_SNDK": "2026-09-23-d",
+            "last_signal_hour_ARM": "2026-09-24-d",
+            "last_signal_hour_NBIS": "2026-09-25-d",
+            "last_signal_hour_SAMSUNG": "2026-09-28-d",
+            "last_signal_hour_KORU": "2026-09-28-d",
+            "breadth_gate_state": "{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}",
+            "peak_equity": "805.651642",
+            "consecutive_losses": "0",
+            "kill_switch_stopped": "0",
+            "kill_switch_reason": "",
+            "day_start_equity": "785.76031",
+            "daily_anchor_day": "2026-10-21",
+            "capital": "785.76031",
+            "exposure_pct": "0"
+          },
+          "trades_count": 20,
+          "latest_trade_ts": "2026-09-28 06:00:00",
+          "pool": [
+            {
+              "symbol": "CRWV",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "GME",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "HIMS",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SAMSUNG",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            },
+            {
+              "symbol": "SOXL",
+              "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+              "updated_at": "2026-10-13 12:17:40"
+            }
+          ]
+        },
+        "sha256": "24502edd080208f8f46f83d3e6627ea7bb93f1287b2e112890049553b3ef6f6b",
+        "gzip_sha256": "fe796e5008ba7598f7f8fab6c8fa80b53ebc382d2e7c0a50b5a7c416a29e357a",
+        "bytes": 17207296,
+        "row_counts": {
+          "equity": 102079,
+          "position_snapshots": 81404,
+          "event_log": 27,
+          "trades": 20,
+          "pool_symbols": 5
+        }
+      }
+    },
+    "exchange_realtime_verified": false
+  },
+  "settled": {
+    "snapshot": {
+      "utc": "2026-10-21 16:55:07",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2645180",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 16:52:33 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_disk_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "real_runtime_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+    },
+    "trading_tail": "2026-10-21 16:52:33 ============================================================\n2026-10-21 16:52:33   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-21 16:52:33 ============================================================\n2026-10-21 16:52:33 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-21 16:52:33 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-21 16:52:33 [Mode] REAL LIVE PRODUCTION MODE\n2026-10-21 16:52:33 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\n2026-10-21 16:52:33 [DB] Connecting to database: /opt/xnlh/data/trading_log.db\n[HL Client] Merged 137 HIP-2 assets from 'xyz' DEX into ExchangeClient meta\n[HL Client] Corrected 137 xyz asset IDs via builder-dex formula (dex_index=1, e.g. xyz:SNDK -> 110016)\n[HL Client] Resolved 10 HIP-3 DEX(s) for position aggregation: [\"xyz\", \"flx\", \"vntl\", \"hyna\", \"km\", \"abcd\", \"cash\", \"para\", \"mkts\", \"io\"]\n2026-10-21 16:52:33 [Engine] Loaded 5 active pool symbols: [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n2026-10-21 16:52:33 [Engine] 方向范围: 双向 (多 + 空)\n[WS Feed] Connected to Hyperliquid WebSocket (wss://api.hyperliquid.xyz/ws)\n[WS Feed] Subscribed to AllMids (main + xyz DEX)\n2026-10-21 16:52:35 [Engine] CRWV set 2x isolated (cross unsupported)\n2026-10-21 16:52:36 [Engine] GME set 2x isolated (cross unsupported)\n2026-10-21 16:52:38 [Engine] HIMS set 2x isolated (cross unsupported)\n2026-10-21 16:52:39 [Engine] SAMSUNG set 2x isolated (cross unsupported)\n2026-10-21 16:52:41 [Engine] SOXL set 2x isolated (cross unsupported)\n2026-10-21 16:52:41 [Engine] Initial account equity: $785.76\n2026-10-21 16:52:41 [DB] Archived 6 old event_log records (> 30 days)\n2026-10-21 16:52:41 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-21 16:52:41 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-21 16:52:41 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-21 16:52:41 UTC\n2026-10-21 16:52:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:52:44 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-21 16:52:41 UTC ===\n2026-10-21 16:52:45 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n2026-10-21 16:52:45 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:52:45 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:52:45 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.\n2026-10-21 16:53:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:53:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:54:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:54:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n",
+    "heartbeat_tail": "[OK] 2026-10-21 16:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:30:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:35:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:40:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:55:01\n",
+    "backup_old_sha256": "736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd",
+    "rollback_sha256": "5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c",
+    "stage_absent": true
+  },
+  "cleanup": {
+    "utc": "2026-10-21 16:55:51",
+    "temp_absent": true,
+    "stage_absent": true,
+    "backup_retained": true,
+    "snapshot": {
+      "utc": "2026-10-21 16:55:51",
+      "services": {
+        "xnlh-real": {
+          "MainPID": "2645180",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 16:52:33 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-dashboard": {
+          "MainPID": "2637525",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+          "ActiveState": "active"
+        },
+        "xnlh-market-collector": {
+          "MainPID": "1755712",
+          "NRestarts": "0",
+          "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+          "ActiveState": "active"
+        }
+      },
+      "real_disk_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "real_runtime_sha": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+      "ops_sha": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59"
+    },
+    "trading_tail": "2026-10-21 16:52:45 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-21, b_now: Some(0.2), drop: Some(-2.9)pp). Skip opening entries.\n2026-10-21 16:52:45 [Signal] Persisted 5 signal records to trading_log.db\n2026-10-21 16:52:45 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.\n2026-10-21 16:53:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:53:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:54:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:54:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-21 16:55:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n",
+    "heartbeat_tail": "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:50:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-21 16:55:01\n"
+  },
+  "observed_heartbeat_times": [
+    "2026-10-21 16:52:44",
+    "2026-10-21 16:53:17",
+    "2026-10-21 16:53:49",
+    "2026-10-21 16:54:21",
+    "2026-10-21 16:54:54"
+  ],
+  "observed_max_heartbeat_gap_seconds": 33.0,
+  "operator_sources": {
+    "activation-remote-source.py": "\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil,time,stat,os\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef svc(n):\n v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n return dict(x.split(\"=\",1) for x in v.strip().splitlines())\ndef snapshot():\n s={n:svc(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\")}\ndef finance(p):\n c=sqlite3.connect(Path(p).resolve().as_uri()+\"?mode=ro&immutable=1\",uri=True);c.row_factory=sqlite3.Row\n assert c.execute(\"PRAGMA integrity_check\").fetchone()[0]==\"ok\"\n e=dict(c.execute(\"SELECT * FROM equity ORDER BY ts DESC LIMIT 1\").fetchone())\n pos=[dict(r) for r in c.execute(\"SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)\")]\n shadow=dict(c.execute(\"SELECT key,value FROM shadow_state\"))\n trades=c.execute(\"SELECT COUNT(*),MAX(ts) FROM trades\").fetchone()\n pool=[dict(r) for r in c.execute(\"SELECT * FROM pool_symbols ORDER BY symbol\")]\n c.close()\n return {\"equity\":e,\"positions\":pos,\"shadow\":shadow,\"trades_count\":trades[0],\"latest_trade_ts\":trades[1],\"pool\":pool}\ndef flat(f):\n assert f[\"equity\"][\"positions\"]==0 and f[\"equity\"][\"equity\"]==785.76031 and f[\"equity\"][\"capital\"]==785.76031\n assert f[\"positions\"] and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 and x[\"notional\"]==0 for x in f[\"positions\"])\n assert f[\"positions\"][0][\"ts\"]==f[\"equity\"][\"ts\"]\n t=datetime.datetime.strptime(f[\"equity\"][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\n age=(datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()\n assert 0<=age<=120,(\"stale equity\",age)\n assert f[\"shadow\"][\"kill_switch_stopped\"]==\"0\" and f[\"shadow\"][\"consecutive_losses\"]==\"0\"\n assert json.loads(f[\"shadow\"][\"breadth_gate_state\"])[\"state\"]==\"ON\"\ndef business(f):\n return {\"capital\":f[\"equity\"][\"capital\"],\"equity\":f[\"equity\"][\"equity\"],\"positions\":f[\"equity\"][\"positions\"],\"shadow\":f[\"shadow\"],\"trades_count\":f[\"trades_count\"],\"latest_trade_ts\":f[\"latest_trade_ts\"],\"pool\":f[\"pool\"]}\ndef backup(name):\n p=Path(M[\"remote_temp\"])/(name+\".db\")\n assert not p.exists()\n a=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True);b=sqlite3.connect(p);a.backup(b);b.close();a.close()\n with p.open(\"rb\") as src,gzip.open(str(p)+\".gz\",\"wb\") as dst:shutil.copyfileobj(src,dst)\n return {\"financial\":finance(p),\"raw_sha256\":digest(p),\"gzip_sha256\":digest(str(p)+\".gz\"),\"raw_bytes\":p.stat().st_size,\"gzip_bytes\":Path(str(p)+\".gz\").stat().st_size}\ndef unchanged_aux(s):\n for n in (\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  assert s[\"services\"][n]==PRE[\"services\"][n],(\"auxiliary service drift\",n)\n assert s[\"ops_sha\"]==PRE[\"ops_sha\"]\ndef old_identity(s):\n assert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"old_sha256\"]\n assert s[\"services\"]==PRE[\"services\"],\"service identity drift\"\n assert not [l for l in subprocess.check_output([\"ps\",\"-eo\",\"args\"],text=True).splitlines() if \"run_daily\" in l]\n unchanged_aux(s)\n\nM={'source': '111b7615f8a39780a928bb5ed455b6f2af7403cb', 'business_source': 'b78cb7fae3b577fa52520d0f71b3a98c97469a33', 'old_sha256': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'new_sha256': '37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160', 'gzip_sha256': '0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e', 'backup': '/opt/xnlh/backup/external-close-20261022-111b761', 'target': '/opt/xnlh/bin/xnlh-real', 'stage': '/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761', 'remote_temp': '/tmp/xnlh-deploy-ef01-111b761', 'rollback_sha256': '5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c', 'rollback': '#!/bin/bash\\nset -euo pipefail\\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\\ntest \"$(sha256sum \"$backup\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\\ntest \"$(sha256sum \"$stage\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n systemctl stop xnlh-real\\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\\nsudo -n systemctl start xnlh-real\\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\\npid=$(systemctl show xnlh-real -p MainPID --value)\\ntest \"$pid\" -gt 0\\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\ntest \"$(sha256sum /proc/$pid/exe | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\n'}\nPRE={'utc': '2026-10-21 16:49:54', 'services': {'xnlh-real': {'MainPID': '2641443', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 14:50:22 UTC', 'ActiveState': 'active'}, 'xnlh-dashboard': {'MainPID': '2637525', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 10:54:30 UTC', 'ActiveState': 'active'}, 'xnlh-market-collector': {'MainPID': '1755712', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Tue 2026-09-22 06:13:47 UTC', 'ActiveState': 'active'}}, 'real_runtime_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'real_disk_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'ops_sha': '2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59', 'trading_log_bytes': 1025766, 'trading_log_tail': ['2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:42:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:49:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%'], 'run_daily_processes': [], 'backup': {'raw': {'sha256': 'b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb', 'bytes': 17207296}, 'gzip': {'sha256': 'e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21', 'bytes': 2636223}}}\nEXPECTED={'capital': 785.76031, 'equity': 785.76031, 'positions': 0, 'shadow': {'last_signal_hour_MRVL': '2026-09-14-d', 'last_signal_hour_SNDK': '2026-09-23-d', 'last_signal_hour_ARM': '2026-09-24-d', 'last_signal_hour_NBIS': '2026-09-25-d', 'last_signal_hour_SAMSUNG': '2026-09-28-d', 'last_signal_hour_KORU': '2026-09-28-d', 'breadth_gate_state': '{\"asof\":\"2026-10-21 06:00:00\",\"day\":\"2026-10-21\",\"n_elig\":70,\"b_now\":0.2,\"b_ref_7d\":0.2286,\"drop_pp\":-2.9,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.1143},\"needs_human\":true,\"reason\":null}', 'peak_equity': '805.651642', 'consecutive_losses': '0', 'kill_switch_stopped': '0', 'kill_switch_reason': '', 'day_start_equity': '785.76031', 'daily_anchor_day': '2026-10-21', 'capital': '785.76031', 'exposure_pct': '0'}, 'trades_count': 20, 'latest_trade_ts': '2026-09-28 06:00:00', 'pool': [{'symbol': 'CRWV', 'config': '{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}', 'updated_at': '2026-10-13 12:17:40'}, {'symbol': 'GME', 'config': '{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}', 'updated_at': '2026-10-13 12:17:40'}, {'symbol': 'HIMS', 'config': '{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}', 'updated_at': '2026-10-13 12:17:40'}, {'symbol': 'SAMSUNG', 'config': '{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}', 'updated_at': '2026-10-13 12:17:40'}, {'symbol': 'SOXL', 'config': '{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}', 'updated_at': '2026-10-13 12:17:40'}]}\n\nbefore=snapshot();old_identity(before)\nassert digest(M[\"stage\"])==M[\"new_sha256\"]\nassert digest(Path(M[\"backup\"])/\"xnlh-real\")==M[\"old_sha256\"]\nfresh=backup(\"immediate\");flat(fresh[\"financial\"])\nassert business(fresh[\"financial\"])==EXPECTED,\"financial baseline drift\"\n# Recheck identity immediately before stopping, independent of old backup existence.\nold_identity(snapshot())\noffset=Path(\"/opt/xnlh/data/logs/trading.log\").stat().st_size\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"stop\",\"xnlh-real\"],check=True,timeout=30)\nstopped=svc(\"xnlh-real\");assert stopped[\"ActiveState\"]==\"inactive\" and stopped[\"MainPID\"]==\"0\"\nassert subprocess.run([\"pgrep\",\"-x\",\"xnlh-real\"],capture_output=True).returncode==1,\"residual engine process remains\"\nstopped_backup=backup(\"stopped\");flat(stopped_backup[\"financial\"])\nassert business(stopped_backup[\"financial\"])==EXPECTED,\"stopped financial drift\"\n# No database restoration or configuration change.\nassert digest(M[\"target\"])==M[\"old_sha256\"] and digest(M[\"stage\"])==M[\"new_sha256\"]\nsubprocess.run([\"sudo\",\"-n\",\"mv\",\"-T\",M[\"stage\"],M[\"target\"]],check=True)\nassert digest(M[\"target\"])==M[\"new_sha256\"]\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"start\",\"xnlh-real\"],check=True,timeout=30)\nlogs=\"\"\nfor attempt in range(45):\n state=svc(\"xnlh-real\")\n if state[\"ActiveState\"]==\"active\" and int(state[\"MainPID\"])>0:\n  assert digest(\"/proc/\"+state[\"MainPID\"]+\"/exe\")==M[\"new_sha256\"]\n  with Path(\"/opt/xnlh/data/logs/trading.log\").open(\"rb\") as f:\n   f.seek(offset);logs=f.read().decode(errors=\"replace\")\n  if \"[Heartbeat]\" in logs:break\n time.sleep(1)\nelse:raise RuntimeError(\"new heartbeat not observed within 45s; no automatic rollback\")\nassert \"[Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\" in logs\nassert \"[Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\" in logs\nassert \"panic\" not in logs.lower() and \"ERROR\" not in logs,logs\nafter=snapshot();unchanged_aux(after)\nassert after[\"real_disk_sha\"]==after[\"real_runtime_sha\"]==M[\"new_sha256\"]\nassert after[\"services\"][\"xnlh-real\"][\"MainPID\"]!=before[\"services\"][\"xnlh-real\"][\"MainPID\"]\npost=backup(\"post\");flat(post[\"financial\"]);assert business(post[\"financial\"])==EXPECTED,\"post-deploy financial drift\"\nprint(json.dumps({\"before\":before,\"immediate\":fresh,\"stopped\":stopped,\"stopped_backup\":stopped_backup,\"after\":after,\"post\":post,\"log_offset\":offset,\"new_logs\":logs,\"rollback_executed\":False}))\n",
+    "cleanup-remote-source.py": "\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil,time,stat,os\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef svc(n):\n v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n return dict(x.split(\"=\",1) for x in v.strip().splitlines())\ndef snapshot():\n s={n:svc(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\")}\ndef finance(p):\n c=sqlite3.connect(Path(p).resolve().as_uri()+\"?mode=ro&immutable=1\",uri=True);c.row_factory=sqlite3.Row\n assert c.execute(\"PRAGMA integrity_check\").fetchone()[0]==\"ok\"\n e=dict(c.execute(\"SELECT * FROM equity ORDER BY ts DESC LIMIT 1\").fetchone())\n pos=[dict(r) for r in c.execute(\"SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)\")]\n shadow=dict(c.execute(\"SELECT key,value FROM shadow_state\"))\n trades=c.execute(\"SELECT COUNT(*),MAX(ts) FROM trades\").fetchone()\n pool=[dict(r) for r in c.execute(\"SELECT * FROM pool_symbols ORDER BY symbol\")]\n c.close()\n return {\"equity\":e,\"positions\":pos,\"shadow\":shadow,\"trades_count\":trades[0],\"latest_trade_ts\":trades[1],\"pool\":pool}\ndef flat(f):\n assert f[\"equity\"][\"positions\"]==0 and f[\"equity\"][\"equity\"]==785.76031 and f[\"equity\"][\"capital\"]==785.76031\n assert f[\"positions\"] and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 and x[\"notional\"]==0 for x in f[\"positions\"])\n assert f[\"positions\"][0][\"ts\"]==f[\"equity\"][\"ts\"]\n t=datetime.datetime.strptime(f[\"equity\"][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\n age=(datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()\n assert 0<=age<=120,(\"stale equity\",age)\n assert f[\"shadow\"][\"kill_switch_stopped\"]==\"0\" and f[\"shadow\"][\"consecutive_losses\"]==\"0\"\n assert json.loads(f[\"shadow\"][\"breadth_gate_state\"])[\"state\"]==\"ON\"\ndef business(f):\n return {\"capital\":f[\"equity\"][\"capital\"],\"equity\":f[\"equity\"][\"equity\"],\"positions\":f[\"equity\"][\"positions\"],\"shadow\":f[\"shadow\"],\"trades_count\":f[\"trades_count\"],\"latest_trade_ts\":f[\"latest_trade_ts\"],\"pool\":f[\"pool\"]}\ndef backup(name):\n p=Path(M[\"remote_temp\"])/(name+\".db\")\n assert not p.exists()\n a=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True);b=sqlite3.connect(p);a.backup(b);b.close();a.close()\n with p.open(\"rb\") as src,gzip.open(str(p)+\".gz\",\"wb\") as dst:shutil.copyfileobj(src,dst)\n return {\"financial\":finance(p),\"raw_sha256\":digest(p),\"gzip_sha256\":digest(str(p)+\".gz\"),\"raw_bytes\":p.stat().st_size,\"gzip_bytes\":Path(str(p)+\".gz\").stat().st_size}\ndef unchanged_aux(s):\n for n in (\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  assert s[\"services\"][n]==PRE[\"services\"][n],(\"auxiliary service drift\",n)\n assert s[\"ops_sha\"]==PRE[\"ops_sha\"]\ndef old_identity(s):\n assert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"old_sha256\"]\n assert s[\"services\"]==PRE[\"services\"],\"service identity drift\"\n assert not [l for l in subprocess.check_output([\"ps\",\"-eo\",\"args\"],text=True).splitlines() if \"run_daily\" in l]\n unchanged_aux(s)\n\nM={'source': '111b7615f8a39780a928bb5ed455b6f2af7403cb', 'business_source': 'b78cb7fae3b577fa52520d0f71b3a98c97469a33', 'old_sha256': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'new_sha256': '37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160', 'gzip_sha256': '0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e', 'backup': '/opt/xnlh/backup/external-close-20261022-111b761', 'target': '/opt/xnlh/bin/xnlh-real', 'stage': '/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761', 'remote_temp': '/tmp/xnlh-deploy-ef01-111b761', 'rollback_sha256': '5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c', 'rollback': '#!/bin/bash\\nset -euo pipefail\\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\\ntest \"$(sha256sum \"$backup\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\\ntest \"$(sha256sum \"$stage\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n systemctl stop xnlh-real\\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\\nsudo -n systemctl start xnlh-real\\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\\npid=$(systemctl show xnlh-real -p MainPID --value)\\ntest \"$pid\" -gt 0\\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\ntest \"$(sha256sum /proc/$pid/exe | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\n'}\nPRE={'utc': '2026-10-21 16:49:54', 'services': {'xnlh-real': {'MainPID': '2641443', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 14:50:22 UTC', 'ActiveState': 'active'}, 'xnlh-dashboard': {'MainPID': '2637525', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 10:54:30 UTC', 'ActiveState': 'active'}, 'xnlh-market-collector': {'MainPID': '1755712', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Tue 2026-09-22 06:13:47 UTC', 'ActiveState': 'active'}}, 'real_runtime_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'real_disk_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'ops_sha': '2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59', 'trading_log_bytes': 1025766, 'trading_log_tail': ['2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:42:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:49:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%'], 'run_daily_processes': [], 'backup': {'raw': {'sha256': 'b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb', 'bytes': 17207296}, 'gzip': {'sha256': 'e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21', 'bytes': 2636223}}}\n\ns=snapshot();unchanged_aux(s)\nassert s[\"real_runtime_sha\"]==s[\"real_disk_sha\"]==M[\"new_sha256\"]\np=Path(M[\"remote_temp\"])\nassert str(p)==\"/tmp/xnlh-deploy-ef01-111b761\" and p.resolve().parent==Path(\"/tmp\")\nassert digest(Path(M[\"backup\"])/\"xnlh-real\")==M[\"old_sha256\"]\nshutil.rmtree(p)\nassert not p.exists() and not Path(M[\"stage\"]).exists()\ntail=subprocess.check_output([\"tail\",\"-n\",\"8\",\"/opt/xnlh/data/logs/trading.log\"],text=True)\nhb=subprocess.check_output([\"tail\",\"-n\",\"4\",\"/opt/xnlh/data/logs/heartbeat.log\"],text=True)\nprint(json.dumps({\"utc\":s[\"utc\"],\"temp_absent\":True,\"stage_absent\":True,\"backup_retained\":True,\"snapshot\":s,\"trading_tail\":tail,\"heartbeat_tail\":hb}))\n",
+    "deploy.py": "import sys,json,subprocess,runpy,hashlib,gzip,shutil,datetime\nfrom pathlib import Path\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\")\nD=runpy.run_path(str(W/\"quant/scripts/deploy_rust_binary.py\"))\nM=json.loads((O/\"manifest.json\").read_text());PRE=json.loads((O/\"pre-remote.json\").read_text())\nCOMMON=r\"\"\"\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil,time,stat,os\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef svc(n):\n v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n return dict(x.split(\"=\",1) for x in v.strip().splitlines())\ndef snapshot():\n s={n:svc(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\")}\ndef finance(p):\n c=sqlite3.connect(Path(p).resolve().as_uri()+\"?mode=ro&immutable=1\",uri=True);c.row_factory=sqlite3.Row\n assert c.execute(\"PRAGMA integrity_check\").fetchone()[0]==\"ok\"\n e=dict(c.execute(\"SELECT * FROM equity ORDER BY ts DESC LIMIT 1\").fetchone())\n pos=[dict(r) for r in c.execute(\"SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)\")]\n shadow=dict(c.execute(\"SELECT key,value FROM shadow_state\"))\n trades=c.execute(\"SELECT COUNT(*),MAX(ts) FROM trades\").fetchone()\n pool=[dict(r) for r in c.execute(\"SELECT * FROM pool_symbols ORDER BY symbol\")]\n c.close()\n return {\"equity\":e,\"positions\":pos,\"shadow\":shadow,\"trades_count\":trades[0],\"latest_trade_ts\":trades[1],\"pool\":pool}\ndef flat(f):\n assert f[\"equity\"][\"positions\"]==0 and f[\"equity\"][\"equity\"]==785.76031 and f[\"equity\"][\"capital\"]==785.76031\n assert f[\"positions\"] and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 and x[\"notional\"]==0 for x in f[\"positions\"])\n assert f[\"positions\"][0][\"ts\"]==f[\"equity\"][\"ts\"]\n t=datetime.datetime.strptime(f[\"equity\"][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\n age=(datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()\n assert 0<=age<=120,(\"stale equity\",age)\n assert f[\"shadow\"][\"kill_switch_stopped\"]==\"0\" and f[\"shadow\"][\"consecutive_losses\"]==\"0\"\n assert json.loads(f[\"shadow\"][\"breadth_gate_state\"])[\"state\"]==\"ON\"\ndef business(f):\n return {\"capital\":f[\"equity\"][\"capital\"],\"equity\":f[\"equity\"][\"equity\"],\"positions\":f[\"equity\"][\"positions\"],\"shadow\":f[\"shadow\"],\"trades_count\":f[\"trades_count\"],\"latest_trade_ts\":f[\"latest_trade_ts\"],\"pool\":f[\"pool\"]}\ndef backup(name):\n p=Path(M[\"remote_temp\"])/(name+\".db\")\n assert not p.exists()\n a=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True);b=sqlite3.connect(p);a.backup(b);b.close();a.close()\n with p.open(\"rb\") as src,gzip.open(str(p)+\".gz\",\"wb\") as dst:shutil.copyfileobj(src,dst)\n return {\"financial\":finance(p),\"raw_sha256\":digest(p),\"gzip_sha256\":digest(str(p)+\".gz\"),\"raw_bytes\":p.stat().st_size,\"gzip_bytes\":Path(str(p)+\".gz\").stat().st_size}\ndef unchanged_aux(s):\n for n in (\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  assert s[\"services\"][n]==PRE[\"services\"][n],(\"auxiliary service drift\",n)\n assert s[\"ops_sha\"]==PRE[\"ops_sha\"]\ndef old_identity(s):\n assert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"old_sha256\"]\n assert s[\"services\"]==PRE[\"services\"],\"service identity drift\"\n assert not [l for l in subprocess.check_output([\"ps\",\"-eo\",\"args\"],text=True).splitlines() if \"run_daily\" in l]\n unchanged_aux(s)\n\"\"\"\ndef connect():\n assert D[\"select_proxy\"](),\"no SSH proxy\"\n return D[\"get_ssh_cmd\"](\"python3 -\")\ndef remote(code,label,timeout=90):\n ssh=connect()\n program=COMMON+\"\\nM=\"+repr(M)+\"\\nPRE=\"+repr(PRE)+\"\\n\"+code\n (O/(label+\"-remote-source.py\")).write_text(program)\n p=subprocess.run(ssh,input=program,text=True,capture_output=True,timeout=timeout)\n (O/(label+\".stdout\")).write_text(p.stdout);(O/(label+\".stderr\")).write_text(p.stderr)\n (O/(label+\"-receipt.json\")).write_text(json.dumps({\"returncode\":p.returncode,\"utc\":datetime.datetime.now(datetime.timezone.utc).isoformat()},indent=2)+\"\\n\")\n assert p.returncode==0,(label,p.returncode,p.stdout[-1500:],p.stderr[-1500:])\n d=json.loads(p.stdout);(O/(label+\".json\")).write_text(json.dumps(d,indent=2)+\"\\n\")\n return d\ndef transfer(src,dst,download=False):\n ssh=connect();proxy=next(x for x in ssh if x.startswith(\"ProxyCommand=\"))\n cmd=[\"scp\",\"-O\",\"-C\",\"-i\",D[\"KEY\"],\"-P\",str(D[\"PORT\"]),\"-o\",\"BatchMode=yes\",\"-o\",\"ConnectTimeout=10\",\"-o\",proxy]\n cmd += [D[\"HOST\"]+\":\"+src,dst] if download else [src,D[\"HOST\"]+\":\"+dst]\n p=subprocess.run(cmd,text=True,capture_output=True,timeout=300)\n assert p.returncode==0,p.stderr\ndef h(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef fetch_backup(name,receipt):\n transfer(M[\"remote_temp\"]+\"/\"+name+\".db.gz\",str(O/(name+\".db.gz\")),True)\n assert h(O/(name+\".db.gz\"))==receipt[\"gzip_sha256\"]\n with gzip.open(O/(name+\".db.gz\"),\"rb\") as src,(O/(name+\".db\")).open(\"wb\") as dst:shutil.copyfileobj(src,dst)\n assert h(O/(name+\".db\"))==receipt[\"raw_sha256\"]\nmode=sys.argv[1]\nif mode==\"stage\":\n transfer(str(O/\"xnlh-real.gz\"),M[\"remote_temp\"]+\"/xnlh-real.gz\")\n transfer(str(O/\"manifest.json\"),M[\"remote_temp\"]+\"/manifest.json\")\n code=r\"\"\"\ns=snapshot();old_identity(s)\nroot=Path(M[\"remote_temp\"]);gz=root/\"xnlh-real.gz\";binary=root/\"xnlh-real\"\nassert digest(gz)==M[\"gzip_sha256\"]\nwith gzip.open(gz,\"rb\") as src,binary.open(\"wb\") as dst:shutil.copyfileobj(src,dst)\nassert digest(binary)==M[\"new_sha256\"]\nassert json.loads((root/\"manifest.json\").read_text())==M\ntarget=Path(M[\"target\"]);oldstat=target.stat();assert stat.S_IMODE(oldstat.st_mode)==0o755\nb=Path(M[\"backup\"]);assert not b.exists(),\"backup exists, inspect before retry\"\nsubprocess.run([\"sudo\",\"-n\",\"mkdir\",str(b)],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"cp\",\"-p\",\"--\",str(target),str(b/\"xnlh-real\")],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"cp\",\"--\",str(root/\"manifest.json\"),str(b/\"manifest.json\")],check=True)\nrollback=root/\"rollback.sh\";rollback.write_text(M[\"rollback\"])\nsubprocess.run([\"bash\",\"-n\",str(rollback)],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",\"755\",str(rollback),str(b/\"rollback.sh\")],check=True)\nassert digest(b/\"xnlh-real\")==M[\"old_sha256\"] and digest(b/\"rollback.sh\")==M[\"rollback_sha256\"]\nstage=Path(M[\"stage\"]);assert not stage.exists()\nsubprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",\"755\",\"-o\",str(oldstat.st_uid),\"-g\",str(oldstat.st_gid),str(binary),str(stage)],check=True)\nassert digest(stage)==M[\"new_sha256\"] and stage.stat().st_uid==oldstat.st_uid and stage.stat().st_gid==oldstat.st_gid\nprint(json.dumps({\"snapshot\":s,\"backup\":str(b),\"stage\":str(stage),\"stage_sha256\":digest(stage),\"old_mode\":oct(stat.S_IMODE(oldstat.st_mode)),\"uid\":oldstat.st_uid,\"gid\":oldstat.st_gid,\"service_stopped\":False}))\n\"\"\"\n print(json.dumps(remote(code,\"stage\"),indent=2))\nelif mode==\"activate\":\n # User has authorized deployment and pre/post backups. Baseline was reported.\n local={}\n exec(COMMON,local)\n baseline=local[\"finance\"](O/\"pre.db\")\n code=\"EXPECTED=\"+repr(local[\"business\"](baseline))+\"\\n\"+r\"\"\"\nbefore=snapshot();old_identity(before)\nassert digest(M[\"stage\"])==M[\"new_sha256\"]\nassert digest(Path(M[\"backup\"])/\"xnlh-real\")==M[\"old_sha256\"]\nfresh=backup(\"immediate\");flat(fresh[\"financial\"])\nassert business(fresh[\"financial\"])==EXPECTED,\"financial baseline drift\"\n# Recheck identity immediately before stopping, independent of old backup existence.\nold_identity(snapshot())\noffset=Path(\"/opt/xnlh/data/logs/trading.log\").stat().st_size\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"stop\",\"xnlh-real\"],check=True,timeout=30)\nstopped=svc(\"xnlh-real\");assert stopped[\"ActiveState\"]==\"inactive\" and stopped[\"MainPID\"]==\"0\"\nassert subprocess.run([\"pgrep\",\"-x\",\"xnlh-real\"],capture_output=True).returncode==1,\"residual engine process remains\"\nstopped_backup=backup(\"stopped\");flat(stopped_backup[\"financial\"])\nassert business(stopped_backup[\"financial\"])==EXPECTED,\"stopped financial drift\"\n# No database restoration or configuration change.\nassert digest(M[\"target\"])==M[\"old_sha256\"] and digest(M[\"stage\"])==M[\"new_sha256\"]\nsubprocess.run([\"sudo\",\"-n\",\"mv\",\"-T\",M[\"stage\"],M[\"target\"]],check=True)\nassert digest(M[\"target\"])==M[\"new_sha256\"]\nsubprocess.run([\"sudo\",\"-n\",\"systemctl\",\"start\",\"xnlh-real\"],check=True,timeout=30)\nlogs=\"\"\nfor attempt in range(45):\n state=svc(\"xnlh-real\")\n if state[\"ActiveState\"]==\"active\" and int(state[\"MainPID\"])>0:\n  assert digest(\"/proc/\"+state[\"MainPID\"]+\"/exe\")==M[\"new_sha256\"]\n  with Path(\"/opt/xnlh/data/logs/trading.log\").open(\"rb\") as f:\n   f.seek(offset);logs=f.read().decode(errors=\"replace\")\n  if \"[Heartbeat]\" in logs:break\n time.sleep(1)\nelse:raise RuntimeError(\"new heartbeat not observed within 45s; no automatic rollback\")\nassert \"[Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\" in logs\nassert \"[Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\" in logs\nassert \"panic\" not in logs.lower() and \"ERROR\" not in logs,logs\nafter=snapshot();unchanged_aux(after)\nassert after[\"real_disk_sha\"]==after[\"real_runtime_sha\"]==M[\"new_sha256\"]\nassert after[\"services\"][\"xnlh-real\"][\"MainPID\"]!=before[\"services\"][\"xnlh-real\"][\"MainPID\"]\npost=backup(\"post\");flat(post[\"financial\"]);assert business(post[\"financial\"])==EXPECTED,\"post-deploy financial drift\"\nprint(json.dumps({\"before\":before,\"immediate\":fresh,\"stopped\":stopped,\"stopped_backup\":stopped_backup,\"after\":after,\"post\":post,\"log_offset\":offset,\"new_logs\":logs,\"rollback_executed\":False}))\n\"\"\"\n result=remote(code,\"activation\",150)\n print(json.dumps({\"after\":result[\"after\"],\"post_financial\":result[\"post\"][\"financial\"],\"new_logs\":result[\"new_logs\"]},indent=2))\n fetch_backup(\"immediate\",result[\"immediate\"]);fetch_backup(\"stopped\",result[\"stopped_backup\"]);fetch_backup(\"post\",result[\"post\"])\nelif mode==\"settle\":\n result=remote(r\"\"\"\ns=snapshot();unchanged_aux(s)\nassert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"new_sha256\"]\ntail=subprocess.check_output([\"tail\",\"-n\",\"35\",\"/opt/xnlh/data/logs/trading.log\"],text=True)\nhb=subprocess.check_output([\"tail\",\"-n\",\"15\",\"/opt/xnlh/data/logs/heartbeat.log\"],text=True)\nprint(json.dumps({\"snapshot\":s,\"trading_tail\":tail,\"heartbeat_tail\":hb,\"backup_old_sha256\":digest(Path(M[\"backup\"])/\"xnlh-real\"),\"rollback_sha256\":digest(Path(M[\"backup\"])/\"rollback.sh\"),\"stage_absent\":not Path(M[\"stage\"]).exists()}))\n\"\"\",\"settled\")\n print(json.dumps(result,indent=2))\nelif mode==\"cleanup\":\n print(json.dumps(remote(r\"\"\"\ns=snapshot();unchanged_aux(s)\nassert s[\"real_runtime_sha\"]==s[\"real_disk_sha\"]==M[\"new_sha256\"]\np=Path(M[\"remote_temp\"])\nassert str(p)==\"/tmp/xnlh-deploy-ef01-111b761\" and p.resolve().parent==Path(\"/tmp\")\nassert digest(Path(M[\"backup\"])/\"xnlh-real\")==M[\"old_sha256\"]\nshutil.rmtree(p)\nassert not p.exists() and not Path(M[\"stage\"]).exists()\ntail=subprocess.check_output([\"tail\",\"-n\",\"8\",\"/opt/xnlh/data/logs/trading.log\"],text=True)\nhb=subprocess.check_output([\"tail\",\"-n\",\"4\",\"/opt/xnlh/data/logs/heartbeat.log\"],text=True)\nprint(json.dumps({\"utc\":s[\"utc\"],\"temp_absent\":True,\"stage_absent\":True,\"backup_retained\":True,\"snapshot\":s,\"trading_tail\":tail,\"heartbeat_tail\":hb}))\n\"\"\",\"cleanup\"),indent=2))\nelse:raise ValueError(mode)\n",
+    "preflight.py": "import subprocess,runpy,json,sys,hashlib,gzip,shutil\nfrom pathlib import Path\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\")\nD=runpy.run_path(str(W/\"quant/scripts/deploy_rust_binary.py\"))\nassert D[\"select_proxy\"](),\"no SSH proxy\"\n# runpy functions retain module globals including selected proxy.\nssh=D[\"get_ssh_cmd\"](\"python3 -\",timeout=60)\ncode=r\"\"\"\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef snapshot():\n s={}\n for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n  s[n]=dict(x.split(\"=\",1) for x in v.strip().splitlines())\n  assert s[n][\"ActiveState\"]==\"active\" and int(s[n][\"MainPID\"])>0\n p=Path(\"/opt/xnlh/data/logs/trading.log\")\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\"),\"trading_log_bytes\":p.stat().st_size,\"trading_log_tail\":p.read_text(errors=\"replace\").splitlines()[-50:],\"run_daily_processes\":[x for x in subprocess.check_output([\"ps\",\"-eo\",\"pid,args\"],text=True).splitlines() if \"run_daily\" in x]}\nr=snapshot()\nroot=Path(\"/tmp/xnlh-deploy-ef01-111b761\")\nassert not root.exists(),\"temp exists, inspect\"\nroot.mkdir()\ndst=root/\"pre.db\"\nsrc=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True)\ntarget=sqlite3.connect(dst);src.backup(target);target.close();src.close()\nwith dst.open(\"rb\") as a,gzip.open(str(dst)+\".gz\",\"wb\") as b:shutil.copyfileobj(a,b)\nr[\"backup\"]={n:{\"sha256\":digest(p),\"bytes\":p.stat().st_size} for n,p in ((\"raw\",dst),(\"gzip\",Path(str(dst)+\".gz\")))}\nprint(json.dumps(r))\n\"\"\"\np=subprocess.run(ssh,input=code,text=True,capture_output=True,timeout=70)\n(O/\"pre-remote.stdout\").write_text(p.stdout);(O/\"pre-remote.stderr\").write_text(p.stderr)\nassert p.returncode==0,(p.returncode,p.stderr)\nr=json.loads(p.stdout);(O/\"pre-remote.json\").write_text(json.dumps(r,indent=2)+\"\\n\")\n# Reuse the selected SSH proxy to fetch the compressed backup.\nsc=[\"scp\",\"-O\",\"-C\",\"-i\",D[\"KEY\"],\"-P\",str(D[\"PORT\"]),\"-o\",\"BatchMode=yes\",\"-o\",\"ConnectTimeout=10\",\"-o\",ssh[ssh.index(\"-o\")+1]]\n# Build ProxyCommand directly from the ssh argv to avoid coupling to runpy globals.\nproxy=next(x for x in ssh if x.startswith(\"ProxyCommand=\"))\nsc=[\"scp\",\"-O\",\"-C\",\"-i\",D[\"KEY\"],\"-P\",str(D[\"PORT\"]),\"-o\",\"BatchMode=yes\",\"-o\",\"ConnectTimeout=10\",\"-o\",proxy,D[\"HOST\"]+\":/tmp/xnlh-deploy-ef01-111b761/pre.db.gz\",str(O/\"pre.db.gz\")]\np=subprocess.run(sc,capture_output=True,text=True,timeout=120)\nassert p.returncode==0,p.stderr\nh=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()\nassert h(O/\"pre.db.gz\")==r[\"backup\"][\"gzip\"][\"sha256\"]\nwith gzip.open(O/\"pre.db.gz\",\"rb\") as a,(O/\"pre.db\").open(\"wb\") as b:shutil.copyfileobj(a,b)\nassert h(O/\"pre.db\")==r[\"backup\"][\"raw\"][\"sha256\"]\nprint(json.dumps({k:v for k,v in r.items() if k!=\"trading_log_tail\"},indent=2))\nprint(\"\\n\".join(r[\"trading_log_tail\"][-8:]))\n",
+    "settled-remote-source.py": "\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil,time,stat,os\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef svc(n):\n v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n return dict(x.split(\"=\",1) for x in v.strip().splitlines())\ndef snapshot():\n s={n:svc(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\")}\ndef finance(p):\n c=sqlite3.connect(Path(p).resolve().as_uri()+\"?mode=ro&immutable=1\",uri=True);c.row_factory=sqlite3.Row\n assert c.execute(\"PRAGMA integrity_check\").fetchone()[0]==\"ok\"\n e=dict(c.execute(\"SELECT * FROM equity ORDER BY ts DESC LIMIT 1\").fetchone())\n pos=[dict(r) for r in c.execute(\"SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)\")]\n shadow=dict(c.execute(\"SELECT key,value FROM shadow_state\"))\n trades=c.execute(\"SELECT COUNT(*),MAX(ts) FROM trades\").fetchone()\n pool=[dict(r) for r in c.execute(\"SELECT * FROM pool_symbols ORDER BY symbol\")]\n c.close()\n return {\"equity\":e,\"positions\":pos,\"shadow\":shadow,\"trades_count\":trades[0],\"latest_trade_ts\":trades[1],\"pool\":pool}\ndef flat(f):\n assert f[\"equity\"][\"positions\"]==0 and f[\"equity\"][\"equity\"]==785.76031 and f[\"equity\"][\"capital\"]==785.76031\n assert f[\"positions\"] and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 and x[\"notional\"]==0 for x in f[\"positions\"])\n assert f[\"positions\"][0][\"ts\"]==f[\"equity\"][\"ts\"]\n t=datetime.datetime.strptime(f[\"equity\"][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\n age=(datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()\n assert 0<=age<=120,(\"stale equity\",age)\n assert f[\"shadow\"][\"kill_switch_stopped\"]==\"0\" and f[\"shadow\"][\"consecutive_losses\"]==\"0\"\n assert json.loads(f[\"shadow\"][\"breadth_gate_state\"])[\"state\"]==\"ON\"\ndef business(f):\n return {\"capital\":f[\"equity\"][\"capital\"],\"equity\":f[\"equity\"][\"equity\"],\"positions\":f[\"equity\"][\"positions\"],\"shadow\":f[\"shadow\"],\"trades_count\":f[\"trades_count\"],\"latest_trade_ts\":f[\"latest_trade_ts\"],\"pool\":f[\"pool\"]}\ndef backup(name):\n p=Path(M[\"remote_temp\"])/(name+\".db\")\n assert not p.exists()\n a=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True);b=sqlite3.connect(p);a.backup(b);b.close();a.close()\n with p.open(\"rb\") as src,gzip.open(str(p)+\".gz\",\"wb\") as dst:shutil.copyfileobj(src,dst)\n return {\"financial\":finance(p),\"raw_sha256\":digest(p),\"gzip_sha256\":digest(str(p)+\".gz\"),\"raw_bytes\":p.stat().st_size,\"gzip_bytes\":Path(str(p)+\".gz\").stat().st_size}\ndef unchanged_aux(s):\n for n in (\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  assert s[\"services\"][n]==PRE[\"services\"][n],(\"auxiliary service drift\",n)\n assert s[\"ops_sha\"]==PRE[\"ops_sha\"]\ndef old_identity(s):\n assert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"old_sha256\"]\n assert s[\"services\"]==PRE[\"services\"],\"service identity drift\"\n assert not [l for l in subprocess.check_output([\"ps\",\"-eo\",\"args\"],text=True).splitlines() if \"run_daily\" in l]\n unchanged_aux(s)\n\nM={'source': '111b7615f8a39780a928bb5ed455b6f2af7403cb', 'business_source': 'b78cb7fae3b577fa52520d0f71b3a98c97469a33', 'old_sha256': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'new_sha256': '37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160', 'gzip_sha256': '0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e', 'backup': '/opt/xnlh/backup/external-close-20261022-111b761', 'target': '/opt/xnlh/bin/xnlh-real', 'stage': '/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761', 'remote_temp': '/tmp/xnlh-deploy-ef01-111b761', 'rollback_sha256': '5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c', 'rollback': '#!/bin/bash\\nset -euo pipefail\\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\\ntest \"$(sha256sum \"$backup\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\\ntest \"$(sha256sum \"$stage\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n systemctl stop xnlh-real\\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\\nsudo -n systemctl start xnlh-real\\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\\npid=$(systemctl show xnlh-real -p MainPID --value)\\ntest \"$pid\" -gt 0\\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\ntest \"$(sha256sum /proc/$pid/exe | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\n'}\nPRE={'utc': '2026-10-21 16:49:54', 'services': {'xnlh-real': {'MainPID': '2641443', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 14:50:22 UTC', 'ActiveState': 'active'}, 'xnlh-dashboard': {'MainPID': '2637525', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 10:54:30 UTC', 'ActiveState': 'active'}, 'xnlh-market-collector': {'MainPID': '1755712', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Tue 2026-09-22 06:13:47 UTC', 'ActiveState': 'active'}}, 'real_runtime_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'real_disk_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'ops_sha': '2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59', 'trading_log_bytes': 1025766, 'trading_log_tail': ['2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:42:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:49:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%'], 'run_daily_processes': [], 'backup': {'raw': {'sha256': 'b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb', 'bytes': 17207296}, 'gzip': {'sha256': 'e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21', 'bytes': 2636223}}}\n\ns=snapshot();unchanged_aux(s)\nassert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"new_sha256\"]\ntail=subprocess.check_output([\"tail\",\"-n\",\"35\",\"/opt/xnlh/data/logs/trading.log\"],text=True)\nhb=subprocess.check_output([\"tail\",\"-n\",\"15\",\"/opt/xnlh/data/logs/heartbeat.log\"],text=True)\nprint(json.dumps({\"snapshot\":s,\"trading_tail\":tail,\"heartbeat_tail\":hb,\"backup_old_sha256\":digest(Path(M[\"backup\"])/\"xnlh-real\"),\"rollback_sha256\":digest(Path(M[\"backup\"])/\"rollback.sh\"),\"stage_absent\":not Path(M[\"stage\"]).exists()}))\n",
+    "stage-remote-source.py": "\nimport subprocess,json,datetime,hashlib,sqlite3,gzip,shutil,time,stat,os\nfrom pathlib import Path\ndef digest(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef svc(n):\n v=subprocess.check_output([\"systemctl\",\"show\",n,\"-p\",\"MainPID\",\"-p\",\"ActiveState\",\"-p\",\"NRestarts\",\"-p\",\"ExecMainStartTimestamp\"],text=True)\n return dict(x.split(\"=\",1) for x in v.strip().splitlines())\ndef snapshot():\n s={n:svc(n) for n in (\"xnlh-real\",\"xnlh-dashboard\",\"xnlh-market-collector\")}\n return {\"utc\":datetime.datetime.now(datetime.timezone.utc).strftime(\"%Y-%m-%d %H:%M:%S\"),\"services\":s,\"real_disk_sha\":digest(\"/opt/xnlh/bin/xnlh-real\"),\"real_runtime_sha\":digest(\"/proc/\"+s[\"xnlh-real\"][\"MainPID\"]+\"/exe\"),\"ops_sha\":digest(\"/opt/xnlh/bin/xnlh-ops\")}\ndef finance(p):\n c=sqlite3.connect(Path(p).resolve().as_uri()+\"?mode=ro&immutable=1\",uri=True);c.row_factory=sqlite3.Row\n assert c.execute(\"PRAGMA integrity_check\").fetchone()[0]==\"ok\"\n e=dict(c.execute(\"SELECT * FROM equity ORDER BY ts DESC LIMIT 1\").fetchone())\n pos=[dict(r) for r in c.execute(\"SELECT * FROM position_snapshots WHERE ts=(SELECT MAX(ts) FROM position_snapshots)\")]\n shadow=dict(c.execute(\"SELECT key,value FROM shadow_state\"))\n trades=c.execute(\"SELECT COUNT(*),MAX(ts) FROM trades\").fetchone()\n pool=[dict(r) for r in c.execute(\"SELECT * FROM pool_symbols ORDER BY symbol\")]\n c.close()\n return {\"equity\":e,\"positions\":pos,\"shadow\":shadow,\"trades_count\":trades[0],\"latest_trade_ts\":trades[1],\"pool\":pool}\ndef flat(f):\n assert f[\"equity\"][\"positions\"]==0 and f[\"equity\"][\"equity\"]==785.76031 and f[\"equity\"][\"capital\"]==785.76031\n assert f[\"positions\"] and all(x[\"symbol\"]==\"__FLAT__\" and x[\"size\"]==0 and x[\"notional\"]==0 for x in f[\"positions\"])\n assert f[\"positions\"][0][\"ts\"]==f[\"equity\"][\"ts\"]\n t=datetime.datetime.strptime(f[\"equity\"][\"ts\"],\"%Y-%m-%d %H:%M:%S\").replace(tzinfo=datetime.timezone.utc)\n age=(datetime.datetime.now(datetime.timezone.utc)-t).total_seconds()\n assert 0<=age<=120,(\"stale equity\",age)\n assert f[\"shadow\"][\"kill_switch_stopped\"]==\"0\" and f[\"shadow\"][\"consecutive_losses\"]==\"0\"\n assert json.loads(f[\"shadow\"][\"breadth_gate_state\"])[\"state\"]==\"ON\"\ndef business(f):\n return {\"capital\":f[\"equity\"][\"capital\"],\"equity\":f[\"equity\"][\"equity\"],\"positions\":f[\"equity\"][\"positions\"],\"shadow\":f[\"shadow\"],\"trades_count\":f[\"trades_count\"],\"latest_trade_ts\":f[\"latest_trade_ts\"],\"pool\":f[\"pool\"]}\ndef backup(name):\n p=Path(M[\"remote_temp\"])/(name+\".db\")\n assert not p.exists()\n a=sqlite3.connect(\"file:/opt/xnlh/data/trading_log.db?mode=ro\",uri=True);b=sqlite3.connect(p);a.backup(b);b.close();a.close()\n with p.open(\"rb\") as src,gzip.open(str(p)+\".gz\",\"wb\") as dst:shutil.copyfileobj(src,dst)\n return {\"financial\":finance(p),\"raw_sha256\":digest(p),\"gzip_sha256\":digest(str(p)+\".gz\"),\"raw_bytes\":p.stat().st_size,\"gzip_bytes\":Path(str(p)+\".gz\").stat().st_size}\ndef unchanged_aux(s):\n for n in (\"xnlh-dashboard\",\"xnlh-market-collector\"):\n  assert s[\"services\"][n]==PRE[\"services\"][n],(\"auxiliary service drift\",n)\n assert s[\"ops_sha\"]==PRE[\"ops_sha\"]\ndef old_identity(s):\n assert s[\"real_disk_sha\"]==s[\"real_runtime_sha\"]==M[\"old_sha256\"]\n assert s[\"services\"]==PRE[\"services\"],\"service identity drift\"\n assert not [l for l in subprocess.check_output([\"ps\",\"-eo\",\"args\"],text=True).splitlines() if \"run_daily\" in l]\n unchanged_aux(s)\n\nM={'source': '111b7615f8a39780a928bb5ed455b6f2af7403cb', 'business_source': 'b78cb7fae3b577fa52520d0f71b3a98c97469a33', 'old_sha256': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'new_sha256': '37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160', 'gzip_sha256': '0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e', 'backup': '/opt/xnlh/backup/external-close-20261022-111b761', 'target': '/opt/xnlh/bin/xnlh-real', 'stage': '/opt/xnlh/bin/.xnlh-real.stage-ef01-111b761', 'remote_temp': '/tmp/xnlh-deploy-ef01-111b761', 'rollback_sha256': '5dbcb6fc5f9944ea50076a50a38e693b890a0ada0a3d6ad1d6c525f6064bd35c', 'rollback': '#!/bin/bash\\nset -euo pipefail\\n# TEMPLATE ONLY: upload with the approved deployment; execute only after separate rollback authorization.\\nbackup=/opt/xnlh/backup/external-close-20261022-111b761/xnlh-real\\nstage=/opt/xnlh/bin/.xnlh-real.rollback-111b761\\ntest \"$(sha256sum \"$backup\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n install -m 755 -o root -g root \"$backup\" \"$stage\"\\ntest \"$(sha256sum \"$stage\" | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\nsudo -n systemctl stop xnlh-real\\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = \"0\"\\ntest \"$(systemctl is-active xnlh-real || true)\" = \"inactive\"\\nsudo -n mv -T \"$stage\" /opt/xnlh/bin/xnlh-real\\nsudo -n systemctl start xnlh-real\\ntest \"$(systemctl is-active xnlh-real)\" = \"active\"\\npid=$(systemctl show xnlh-real -p MainPID --value)\\ntest \"$pid\" -gt 0\\ntest \"$(sha256sum /opt/xnlh/bin/xnlh-real | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\ntest \"$(sha256sum /proc/$pid/exe | cut -d\\' \\' -f1)\" = \"736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd\"\\n'}\nPRE={'utc': '2026-10-21 16:49:54', 'services': {'xnlh-real': {'MainPID': '2641443', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 14:50:22 UTC', 'ActiveState': 'active'}, 'xnlh-dashboard': {'MainPID': '2637525', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Wed 2026-10-21 10:54:30 UTC', 'ActiveState': 'active'}, 'xnlh-market-collector': {'MainPID': '1755712', 'NRestarts': '0', 'ExecMainStartTimestamp': 'Tue 2026-09-22 06:13:47 UTC', 'ActiveState': 'active'}}, 'real_runtime_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'real_disk_sha': '736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd', 'ops_sha': '2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59', 'trading_log_bytes': 1025766, 'trading_log_tail': ['2026-10-21 16:23:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:23:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:24:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:25:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:26:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:27:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:28:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:29:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:30:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:31:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:32:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:33:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:34:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:35:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:36:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:37:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:14 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:38:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:39:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:40:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:41:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:42:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:43:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:44:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:45:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:46:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:47:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:48:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%', '2026-10-21 16:49:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%'], 'run_daily_processes': [], 'backup': {'raw': {'sha256': 'b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb', 'bytes': 17207296}, 'gzip': {'sha256': 'e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21', 'bytes': 2636223}}}\n\ns=snapshot();old_identity(s)\nroot=Path(M[\"remote_temp\"]);gz=root/\"xnlh-real.gz\";binary=root/\"xnlh-real\"\nassert digest(gz)==M[\"gzip_sha256\"]\nwith gzip.open(gz,\"rb\") as src,binary.open(\"wb\") as dst:shutil.copyfileobj(src,dst)\nassert digest(binary)==M[\"new_sha256\"]\nassert json.loads((root/\"manifest.json\").read_text())==M\ntarget=Path(M[\"target\"]);oldstat=target.stat();assert stat.S_IMODE(oldstat.st_mode)==0o755\nb=Path(M[\"backup\"]);assert not b.exists(),\"backup exists, inspect before retry\"\nsubprocess.run([\"sudo\",\"-n\",\"mkdir\",str(b)],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"cp\",\"-p\",\"--\",str(target),str(b/\"xnlh-real\")],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"cp\",\"--\",str(root/\"manifest.json\"),str(b/\"manifest.json\")],check=True)\nrollback=root/\"rollback.sh\";rollback.write_text(M[\"rollback\"])\nsubprocess.run([\"bash\",\"-n\",str(rollback)],check=True)\nsubprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",\"755\",str(rollback),str(b/\"rollback.sh\")],check=True)\nassert digest(b/\"xnlh-real\")==M[\"old_sha256\"] and digest(b/\"rollback.sh\")==M[\"rollback_sha256\"]\nstage=Path(M[\"stage\"]);assert not stage.exists()\nsubprocess.run([\"sudo\",\"-n\",\"install\",\"-m\",\"755\",\"-o\",str(oldstat.st_uid),\"-g\",str(oldstat.st_gid),str(binary),str(stage)],check=True)\nassert digest(stage)==M[\"new_sha256\"] and stage.stat().st_uid==oldstat.st_uid and stage.stat().st_gid==oldstat.st_gid\nprint(json.dumps({\"snapshot\":s,\"backup\":str(b),\"stage\":str(stage),\"stage_sha256\":digest(stage),\"old_mode\":oct(stat.S_IMODE(oldstat.st_mode)),\"uid\":oldstat.st_uid,\"gid\":oldstat.st_gid,\"service_stopped\":False}))\n",
+    "verify_copies.py": "from pathlib import Path\nimport ast,json,sqlite3,hashlib,datetime,subprocess,re\nO=Path(\"/mnt/d/XNLH/scratch/external-close-deploy-20261022\")\nW=Path(\"/home/man_shan_ji/wt/codex-external-close-deploy-20261022\")\ndef h(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ntree=ast.parse((O/\"deploy.py\").read_text())\ncommon=next(ast.literal_eval(n.value) for n in tree.body if isinstance(n,ast.Assign) and any(isinstance(x,ast.Name) and x.id==\"COMMON\" for x in n.targets))\nns={};exec(common,ns)\na=json.loads((O/\"activation.json\").read_text())\npre=json.loads((O/\"pre-remote.json\").read_text())\nexpected=ns[\"business\"](ns[\"finance\"](O/\"pre.db\"))\nsummaries={}\nfor name in (\"pre\",\"immediate\",\"stopped\",\"post\"):\n p=O/(name+\".db\");f=ns[\"finance\"](p)\n assert ns[\"business\"](f)==expected,name\n expected_hash=pre[\"backup\"][\"raw\"][\"sha256\"] if name==\"pre\" else a[\"stopped_backup\" if name==\"stopped\" else name][\"raw_sha256\"]\n assert h(p)==expected_hash\n c=sqlite3.connect(p.as_uri()+\"?mode=ro&immutable=1\",uri=True)\n counts={t:c.execute(\"SELECT COUNT(*) FROM \"+t).fetchone()[0] for t in (\"equity\",\"position_snapshots\",\"event_log\",\"trades\",\"pool_symbols\")}\n c.close()\n summaries[name]={\"financial\":f,\"sha256\":h(p),\"gzip_sha256\":h(O/(name+\".db.gz\")),\"bytes\":p.stat().st_size,\"row_counts\":counts}\nassert summaries[\"post\"][\"financial\"]==a[\"post\"][\"financial\"]\nresult={\"all_four_business_equal\":True,\"remote_vs_downloaded_post_equal\":True,\"copies\":summaries,\"exchange_realtime_verified\":False}\n(O/\"local-comparison.json\").write_text(json.dumps(result,indent=2,ensure_ascii=False)+\"\\n\")\nprint(json.dumps({\"all_four_business_equal\":True,\"latest_post_equity\":summaries[\"post\"][\"financial\"][\"equity\"],\"row_counts\":{n:v[\"row_counts\"] for n,v in summaries.items()}},indent=2))\n"
+  },
+  "raw_files": {
+    "activation-receipt.json": {
+      "bytes": 67,
+      "sha256": "9487a77218640fb9ab111e88e6939fb4dc86f481cced0979e1b54ee729a2b69a"
+    },
+    "activation.json": {
+      "bytes": 13870,
+      "sha256": "2bf409e3671d0961d8072cbff9e2e689b50e426d0745efcb79132b9e228a4e7d"
+    },
+    "activation.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "activation.stdout": {
+      "bytes": 11700,
+      "sha256": "0287c0c1cbb068ae537ce2defd553bda9ff032f32491ab16b83783c6ee20fe15"
+    },
+    "artifact.json": {
+      "bytes": 800,
+      "sha256": "27b3e554d6fa13a6be0a180d93a585561690582d3ce54a856a4a30a22cb10dc6"
+    },
+    "cleanup-receipt.json": {
+      "bytes": 67,
+      "sha256": "77f391a30f2a66d9b9fcfae0793a840d47a23b69b4806ce44a59ff75a84dd26c"
+    },
+    "cleanup.json": {
+      "bytes": 2123,
+      "sha256": "77079d43fe576be2feb24c7c04ea0cc0b1b149f8037d8b378528da603be24000"
+    },
+    "cleanup.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "cleanup.stdout": {
+      "bytes": 1939,
+      "sha256": "9c2818ce16605db2cf1004d75db0e9b7385f066d8c44f4e5dd1e86bf73378707"
+    },
+    "immediate.db": {
+      "bytes": 17207296,
+      "sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752"
+    },
+    "immediate.db.gz": {
+      "bytes": 2635359,
+      "sha256": "25e2ba518ea9966b8c131ee60fe45626cbf0f769e95d378a3b32f71dcdd3e880"
+    },
+    "local-comparison.json": {
+      "bytes": 13165,
+      "sha256": "460392021ea7d874a6b7e860828a1514650b11cf1d873215c4b93003b8c08962"
+    },
+    "manifest.json": {
+      "bytes": 1894,
+      "sha256": "424f677cb4af17b752c3dce793784bbd20e3cf53cf85e58c4e6b6fc84b01d501"
+    },
+    "post.db": {
+      "bytes": 17207296,
+      "sha256": "24502edd080208f8f46f83d3e6627ea7bb93f1287b2e112890049553b3ef6f6b"
+    },
+    "post.db.gz": {
+      "bytes": 2635680,
+      "sha256": "fe796e5008ba7598f7f8fab6c8fa80b53ebc382d2e7c0a50b5a7c416a29e357a"
+    },
+    "pre-financial.json": {
+      "bytes": 2174,
+      "sha256": "2b08dd8ebe8d9ede27bfb4b40691ab701f9589d2cfb62359b3a995b3b9397c5e"
+    },
+    "pre-remote.json": {
+      "bytes": 6356,
+      "sha256": "1d7d040d14e4ee9d40fc0a37d7c58301da423a2e0fd41a97ebfdfd84056875fe"
+    },
+    "pre-remote.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "pre-remote.stdout": {
+      "bytes": 5978,
+      "sha256": "b3cb3baba5ed55580a6b84ff38f2d4f81f07a6f6282f7672de3dfce42c0265ff"
+    },
+    "pre.db": {
+      "bytes": 17207296,
+      "sha256": "b62600cf5b11d73cf2a4d971cc0675e19d05660ce1f808ea7a443b66648dc1fb"
+    },
+    "pre.db.gz": {
+      "bytes": 2636223,
+      "sha256": "e7ebecdd04378d107146602772e73c3cd8df2767f48f7a4139bc641b26219e21"
+    },
+    "readonly-site.json": {
+      "bytes": 9735,
+      "sha256": "b28fe88077b0127a882389841240619598316cc5a6b32d7a2f9ed2907130b82a"
+    },
+    "readonly-site.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "readonly-site.stdout": {
+      "bytes": 9420,
+      "sha256": "9d32b4fab3b7589bdd2da9202e55e4e0c73db2da24dba70713d688eebcc2a657"
+    },
+    "release-build.json": {
+      "bytes": 302,
+      "sha256": "f6f736fa9d3200c18920c28f9622a40c3bc069ad5149b432a0461666dbe50638"
+    },
+    "release-smoke.json": {
+      "bytes": 312,
+      "sha256": "d5cbaac991d2845e2b71867b47f574a374ae0b5d3a89ca1959364c55d35c580b"
+    },
+    "settled-receipt.json": {
+      "bytes": 67,
+      "sha256": "b709a498d8a10c9411a0f674dcb983a830f0077881f6c9362499d76f2c15d4c0"
+    },
+    "settled.json": {
+      "bytes": 5342,
+      "sha256": "1e3ed9a49a261b75141a81e549fd1fda0a627fa0ed26d5818d103289d57bf362"
+    },
+    "settled.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "settled.stdout": {
+      "bytes": 5160,
+      "sha256": "df000113267f8fd68ac4a98440b5bf8ac862595347e0d40490e8fcfab416db2f"
+    },
+    "stage-receipt.json": {
+      "bytes": 67,
+      "sha256": "c26d0e40bcecbfc32d161a8eb073b133b1049c761ac99d7b35e366ea198b0aa4"
+    },
+    "stage.json": {
+      "bytes": 1194,
+      "sha256": "05da7427293be93919c4ea5e7b512eb96d9a98b96ec421c2151b97f00579014c"
+    },
+    "stage.stderr": {
+      "bytes": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "stage.stdout": {
+      "bytes": 1008,
+      "sha256": "96de9db4c43859321b24b7e68e8df4dca903f1dec752088f7f7971a51af53ca0"
+    },
+    "stopped.db": {
+      "bytes": 17207296,
+      "sha256": "d6173a10f4d0264dd92683759c4d4480068261f021a466bf62f42070936a2752"
+    },
+    "stopped.db.gz": {
+      "bytes": 2635357,
+      "sha256": "4c1732d05ef9f89050d41cce47b6f80ece7b079a1de9b1f2951f42d64bb4fb26"
+    },
+    "xnlh-real.gz": {
+      "bytes": 3889262,
+      "sha256": "0cc4a8af96289c4452a6e65e315dca061d7c99a8298526f639c3ce3b1482522e"
+    }
+  },
+  "boundaries": [
+    "Only real binary replaced and real service restarted; ops/auxiliary services/configuration unchanged",
+    "Source DB mode=ro SQLite backup; SQL inspection only on backup copies",
+    "No rollback/manual orders/forced Gate/credentials read",
+    "No observed real external-close fill; offline test boundaries remain",
+    "Fees configured_taker/funding unallocated; EF02/03/SD01 and client fixture isolation remain",
+    "Engine normal boot applies existing leverage/retention, no manual ledger repair"
+  ],
+  "cleanup_plan": "Remote temp/stage absent; preserve backup. Archive then remove own local scripts/worktree."
 }

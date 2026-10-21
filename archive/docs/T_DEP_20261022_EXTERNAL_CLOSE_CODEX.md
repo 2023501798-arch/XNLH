@@ -1,3 +1,37 @@
+# EF-01 生产发布完成（codex；本地日期2026-10-22）
+
+**已部署并限定核验通过**；记录2026-10-21 16:59:07 UTC，技术时间统一UTC。
+
+## 实际授权与来源
+
+用户先明确“合入，部署”，随后单独明确“允许本次部署前后取数据库副本核查并清理”。批准人user，消息精确时刻未提供；记录时间不冒充批准时间。回滚未授权、未执行。
+
+main=origin/main=111b7615f8a39780a928bb5ed455b6f2af7403cb；新real SHA256 37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160，源业务差分为空。构建/冒烟及220引擎测试/13项门禁收据复用前节，不重复全量。本轮仅更新real并停启real；未改其他服务/ops/unit/配置/cron/Gate，不手动试单，不读凭据或恢复原库。
+
+## 前基线、替换与后验
+
+- 16:49:54 UTC现场old real PID2641443，运行/磁盘736f77fa；三服务active、ops2105c084，无run_daily。授权pre副本两层SHA/本地integrity通过，最新16:49:29权益/资金785.76031、__FLAT__/0仓，peak805.651642、kill0/空原因、连亏0、day_start785.76031、Gate ON/asof2026-10-21 06:00/b_now0.2；无未决/外部待核/残余entry_time键，20成交/5标的。不是交易所实时挂单证明。
+- 16:51:52 UTC压缩/解压/stage摘要通过；旧real/manifest/rollback留底/opt/xnlh/backup/external-close-20261022-111b761，stage为0755/root:root。激活前再次刷新即时副本及运行/磁盘/MainPID，旧件存在也不跳过漂移断言；stop确认inactive/MainPID0及无同名残留，另取stopped副本核查后mv -T原子替换、start。
+- **2026-10-21 16:52:33 UTC新启动，PID2645180/NRestarts0**；16:52:45、16:55:07、16:55:51运行exe/磁盘SHA均为37570f0c全值。dashboard2637525、collector1755712及启动时间不变，ops2105c084不变，无daemon-reload。
+- 参数签名bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85符合基准；独占锁/5标的/10DEX/WS/360bars正常，Gate ON拦新入场。既有初始化应用2x，未人工下单。启动限定窗口无panic/ERROR。
+- 四份pre/immediate/stopped/post已下载并核验双SHA、integrity、本地与远端副本一致；资金/权益/全部shadow/成交/池的业务字典四份相同。post完整权益/持仓批次16:52:41为785.76031/0仓。没有新成交。
+- DB字节不是不变：equity和快照正常追加；启动既有保留策略清理6条超过30日event_log（33→27），trades仍20、pool5；未人工修复账本或恢复生产库。
+- 部署后所见心跳最大间隔33.0s，最新清理核对心跳16:55:26，16:55:01自然cron heartbeat OK。平稳空仓与上线身份验证不升格为真实外部全平补账/通知送达/手续费资金费完整结算已在线验收。
+
+## 留底、清理与交付
+
+回滚入口：bash /opt/xnlh/backup/external-close-20261022-111b761/rollback.sh。仅还原旧real SHA 736f77fa28c4ff7c3c5d889685bf099434ac3520e642982b9881ef0bba7ae9cd并停启real，不恢复DB；模板bash -n及摘要校验通过，实际执行须另批，本轮未执行。
+
+16:55:51 UTC精确清理/tmp/xnlh-deploy-ef01-111b761，目录与stage不存在；旧binary/manifest/rollback保留。本地四副本/产物/原始收据保留，操作器归档后删除，收工注销本批worktree。部署记录独立分支待批准合main。
+
+[完整操作器、收据及四副本对照](T_DEP_20261022_EXTERNAL_CLOSE_EVIDENCE_CODEX.json)。EF02/EF03/SD01、费用归集、client离线fixture及其他观察项保留。
+
+---
+
+## 以下为部署前准备的历史快照
+
+下文“待授权/尚未部署”等描述仅对应准备时点；当前以以上执行结果为准。
+
 # EF-01 限定发布准备（codex）
 
 记录 2026-10-21 16:45:15 UTC。本地日期2026-10-22，所有技术时间戳仍为UTC。
