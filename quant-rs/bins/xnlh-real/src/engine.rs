@@ -17,12 +17,232 @@ use quant_core::ledger::{EquityRecord, LiveTradeRecord};
 use quant_core::{
     round_size, AssetMeta, ClientOrderId, OrderPurpose, Price, Quantity, Symbol, TradeId,
 };
-use rusqlite::Connection;
+use rusqlite::{Connection, OptionalExtension};
 use serde_json::json;
 use signal_builder::{classify_session, SessionType, SignalFactor};
 use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+
+/// Durable evidence cursor, not an order intent. All times are UTC.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct PendingExternalClose {
+    symbol: Symbol,
+    entry_time: DateTime<Utc>,
+    detected_at: DateTime<Utc>,
+    direction: i32,
+    quantity: Quantity,
+    entry_price: Price,
+    stop_reference: Option<String>,
+    last_query: Option<DateTime<Utc>>,
+    risk_streak_before: u32,
+    risk_row_before: i64,
+    risk_anchor_id: Option<String>,
+}
+impl PendingExternalClose {
+    fn key(&self) -> String {
+        format!("external_close_pending_{}", self.symbol.as_str())
+    }
+    fn validate(&self) -> Result<()> {
+        anyhow::ensure!(!self.symbol.as_str().is_empty(), "empty external symbol");
+        anyhow::ensure!(
+            matches!(self.direction, -1 | 1),
+            "invalid external direction"
+        );
+        anyhow::ensure!(
+            self.quantity.as_f64().is_finite() && self.quantity.as_f64() > 0.0,
+            "invalid external quantity"
+        );
+        anyhow::ensure!(
+            self.entry_price.as_f64().is_finite() && self.entry_price.as_f64() > 0.0,
+            "invalid external entry price"
+        );
+        anyhow::ensure!(
+            self.entry_time <= self.detected_at,
+            "invalid external time range"
+        );
+        Ok(())
+    }
+}
+struct ConfirmedExternalFill {
+    price: Price,
+    quantity: Quantity,
+    exit_time: DateTime<Utc>,
+    stop_fill: bool,
+}
+
+fn replay_external_risk_tail(conn: &Connection, p: &PendingExternalClose) -> Result<u32> {
+    let mut statement = conn.prepare(
+        "SELECT rowid,exit_time,pnl FROM trades WHERE rowid>?1 ORDER BY exit_time,rowid",
+    )?;
+    let rows = statement.query_map([p.risk_row_before], |r| {
+        Ok((
+            r.get::<_, i64>(0)?,
+            r.get::<_, String>(1)?,
+            r.get::<_, f64>(2)?,
+        ))
+    })?;
+    let mut losses = p.risk_streak_before;
+    for row in rows {
+        let (_, time, pnl) = row?;
+        let parsed = DateTime::parse_from_rfc3339(&format!("{}Z", time.replace(' ', "T")))?;
+        anyhow::ensure!(
+            parsed.format("%Y-%m-%d %H:%M:%S").to_string() == time && pnl.is_finite(),
+            "invalid risk-tail fact"
+        );
+        losses = if pnl < 0.0 {
+            losses
+                .checked_add(1)
+                .ok_or_else(|| anyhow::anyhow!("loss streak overflow"))?
+        } else {
+            0
+        };
+    }
+    Ok(losses)
+}
+
+fn pending_external_exists(conn: &Connection) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM shadow_state WHERE key GLOB 'external_close_pending_*')",
+        [],
+        |r| r.get(0),
+    )?)
+}
+fn load_pending_external(conn: &Connection) -> Result<Vec<PendingExternalClose>> {
+    let mut stmt = conn
+        .prepare("SELECT key,value FROM shadow_state WHERE key GLOB 'external_close_pending_*'")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (key, value) = row?;
+        let p: PendingExternalClose = serde_json::from_str(&value)?;
+        p.validate()?;
+        anyhow::ensure!(key == p.key(), "external evidence key mismatch");
+        out.push(p);
+    }
+    Ok(out)
+}
+fn save_pending_external(conn: &Connection, p: &PendingExternalClose) -> Result<()> {
+    p.validate()?;
+    set_shadow_str(conn, &p.key(), &serde_json::to_string(p)?)
+}
+fn external_quantity_matches(actual: f64, expected: f64) -> bool {
+    actual.is_finite()
+        && expected.is_finite()
+        && actual > 0.0
+        && (actual - expected).abs() <= 1e-8_f64.max(expected.abs() * 1e-8)
+}
+fn validate_external_summary(
+    p: &PendingExternalClose,
+    f: &hl_client::OrderFillSummary,
+) -> Result<ConfirmedExternalFill> {
+    anyhow::ensure!(
+        external_quantity_matches(f.total_sz, p.quantity.as_f64()),
+        "external fill quantity incomplete/conflicting"
+    );
+    anyhow::ensure!(f.fill_count > 0, "external fill has no executions");
+    let first = f
+        .first_fill_time_ms
+        .ok_or_else(|| anyhow::anyhow!("external fill lacks first time"))?;
+    let last = f
+        .last_fill_time_ms
+        .ok_or_else(|| anyhow::anyhow!("external fill lacks last time"))?;
+    anyhow::ensure!(
+        first >= p.entry_time.timestamp_millis()
+            && last >= first
+            && last <= p.detected_at.timestamp_millis(),
+        "external fill time outside observed lifecycle"
+    );
+    Ok(ConfirmedExternalFill {
+        price: Price::new(f.avg_px).ok_or_else(|| anyhow::anyhow!("invalid actual exit price"))?,
+        quantity: Quantity::new(f.total_sz)
+            .ok_or_else(|| anyhow::anyhow!("invalid actual exit quantity"))?,
+        exit_time: DateTime::from_timestamp_millis(last)
+            .ok_or_else(|| anyhow::anyhow!("invalid actual exit time"))?,
+        stop_fill: true,
+    })
+}
+/// No-cloid fallback accepts only a complete, unambiguous open->close lifecycle.
+/// A reduction, extra round trip, flip, missing history, or conflicting duplicate remains unknown.
+fn external_fill_cycle(
+    p: &PendingExternalClose,
+    fills: &[hl_client::HlFill],
+) -> Result<ConfirmedExternalFill> {
+    let mut unique: HashMap<String, hl_client::HlFill> = HashMap::new();
+    for f in fills.iter().filter(|f| {
+        f.symbol == p.symbol
+            && f.time_ms >= p.entry_time.timestamp_millis()
+            && f.time_ms <= p.detected_at.timestamp_millis()
+    }) {
+        anyhow::ensure!(
+            f.px.is_finite()
+                && f.px > 0.0
+                && f.sz.is_finite()
+                && f.sz > 0.0
+                && f.fee.is_finite()
+                && f.closed_pnl.is_finite(),
+            "invalid execution row"
+        );
+        let key = if f.tid > 0 {
+            format!("tid:{}", f.tid)
+        } else {
+            format!(
+                "fallback:{}:{}:{}:{}:{}",
+                f.oid,
+                f.time_ms,
+                f.px.to_bits(),
+                f.sz.to_bits(),
+                f.fee.to_bits()
+            )
+        };
+        if let Some(old) = unique.get(&key) {
+            anyhow::ensure!(old == f, "conflicting duplicate execution");
+        } else {
+            unique.insert(key, f.clone());
+        }
+    }
+    let (open_dir, close_dir, open_side, close_side) = if p.direction == 1 {
+        ("Open Long", "Close Long", "buy", "sell")
+    } else {
+        ("Open Short", "Close Short", "sell", "buy")
+    };
+    let (mut oq, mut cq, mut on, mut cn) = (0.0, 0.0, 0.0, 0.0);
+    let (mut last_open, mut first_close, mut last_close) = (i64::MIN, i64::MAX, i64::MIN);
+    for f in unique.values() {
+        if f.dir == open_dir && f.side == open_side {
+            oq += f.sz;
+            on += f.px * f.sz;
+            last_open = last_open.max(f.time_ms);
+        } else if f.dir == close_dir && f.side == close_side {
+            cq += f.sz;
+            cn += f.px * f.sz;
+            first_close = first_close.min(f.time_ms);
+            last_close = last_close.max(f.time_ms);
+        } else {
+            anyhow::bail!("ambiguous direction or position flip in execution history");
+        }
+    }
+    anyhow::ensure!(
+        external_quantity_matches(oq, p.quantity.as_f64())
+            && external_quantity_matches(cq, p.quantity.as_f64()),
+        "execution history does not prove this whole position"
+    );
+    anyhow::ensure!(
+        last_open < first_close,
+        "interleaved/ambiguous position lifecycle"
+    );
+    anyhow::ensure!(
+        (on / oq - p.entry_price.as_f64()).abs() <= 1e-6_f64.max(p.entry_price.as_f64() * 1e-6),
+        "entry execution price conflicts with tracked position"
+    );
+    Ok(ConfirmedExternalFill {
+        price: Price::new(cn / cq).ok_or_else(|| anyhow::anyhow!("invalid weighted exit price"))?,
+        quantity: p.quantity,
+        exit_time: DateTime::from_timestamp_millis(last_close)
+            .ok_or_else(|| anyhow::anyhow!("invalid exit timestamp"))?,
+        stop_fill: false,
+    })
+}
 
 pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub broker: Arc<B>,
@@ -62,6 +282,9 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pub last_pending_cancel_drain: Option<DateTime<Utc>>,
     /// T-FIX-20261018-OPEN01 / R5: 数据库在途意图损坏或无法识别标的标志，fail-closed 阻止新开仓
     pub entries_blocked_due_to_db_corruption: bool,
+    // Unknown external execution evidence blocks new entries, never existing protection.
+    pending_external_closes: HashMap<String, PendingExternalClose>,
+    external_closes_unknown: bool,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -293,6 +516,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             orders_query_unknown: false,
             last_pending_cancel_drain: None,
             entries_blocked_due_to_db_corruption,
+            pending_external_closes: HashMap::new(),
+            external_closes_unknown: false,
         })
     }
 
@@ -398,7 +623,10 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         } else {
             // 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓) —
             // 在覆写 cached_positions 之前用上一轮快照作最后已知状态补记交易
-            self.reconcile_external_closes(&positions, now).await?;
+            if let Err(e) = self.reconcile_external_closes(&positions, now).await {
+                self.external_closes_unknown = true;
+                ts_eprintln!("[Reconcile] External execution evidence unavailable: {}. Entries blocked; continuing protection and exits.", e);
+            }
             self.update_cached_positions(&positions, false);
         }
         if positions.is_empty() && !degraded {
@@ -1282,6 +1510,50 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Result<()> {
         // T-FIX-20261018-OPEN01: 开仓前对账在途开仓意图，无损恢复持仓/止损/去重或释放终态
         self.reconcile_inflight_entries(now).await?;
+
+        let external_pending = match pending_external_exists(&self.conn) {
+            Ok(value) => value,
+            Err(e) => {
+                ts_eprintln!(
+                    "[Entry] Cannot verify external execution cursor: {}. Entries blocked.",
+                    e
+                );
+                true
+            }
+        };
+        // A failed cursor write must not permit entry after a crash: entry tracking
+        // remains durable until atomic confirmed booking, even if the cursor was not.
+        let unrepresented_tracking = (|| -> Result<bool> {
+            let mut statement = self
+                .conn
+                .prepare("SELECT key FROM shadow_state WHERE key GLOB 'entry_time_*'")?;
+            let rows = statement.query_map([], |r| r.get::<_, String>(0))?;
+            for key in rows {
+                let key = key?;
+                if !current_positions
+                    .iter()
+                    .any(|p| p.symbol.as_str() == &key["entry_time_".len()..])
+                {
+                    return Ok(true);
+                }
+            }
+            Ok(false)
+        })()
+        .unwrap_or_else(|e| {
+            ts_eprintln!(
+                "[Entry] Cannot verify external entry tracking: {}. Entries blocked.",
+                e
+            );
+            true
+        });
+        if self.external_closes_unknown
+            || !self.pending_external_closes.is_empty()
+            || external_pending
+            || unrepresented_tracking
+        {
+            ts_eprintln!("[Entry] External close execution evidence pending; new entries blocked.");
+            return Ok(());
+        }
 
         if self.entries_blocked_due_to_db_corruption {
             ts_eprintln!(
@@ -3454,6 +3726,183 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     /// 对账平仓 (T-40 语义): 仓位在引擎不知情时消失 (交易所触发单成交/人工平仓)
     /// → 用最后已知状态 + 触发价补记交易、更新熔断、告警、清理键。
     /// 必须在覆写 cached_positions 之前调用 (上一轮快照 = 最后已知状态)。
+    async fn resolve_external_execution(
+        &self,
+        p: &PendingExternalClose,
+    ) -> Result<ConfirmedExternalFill> {
+        p.validate()?;
+        if let Some(raw) = &p.stop_reference {
+            let cloid = ClientOrderId::from_hex(raw).map_err(anyhow::Error::msg)?;
+            match self
+                .broker
+                .query_order_by_cloid(
+                    &p.symbol,
+                    cloid,
+                    Some(hl_client::OrderQueryExpectation {
+                        direction: Some(-p.direction),
+                        target_qty: Some(p.quantity.as_f64()),
+                        since_ms: Some(p.entry_time.timestamp_millis()),
+                    }),
+                )
+                .await?
+            {
+                OrderStatusQuery::Filled { fills, .. } => {
+                    return validate_external_summary(p, &fills)
+                }
+                OrderStatusQuery::NotFound | OrderStatusQuery::Cancelled { .. } => {}
+                OrderStatusQuery::Unknown { reason, .. } => {
+                    anyhow::bail!("owned stop status unknown: {}", reason)
+                }
+                OrderStatusQuery::Open { .. } => {
+                    anyhow::bail!("owned stop still open despite missing position")
+                }
+            }
+        }
+        let fills = self
+            .broker
+            .get_my_trades(Some(p.entry_time.timestamp_millis()))
+            .await?;
+        external_fill_cycle(p, &fills)
+    }
+
+    fn book_external_execution(
+        &mut self,
+        p: &PendingExternalClose,
+        f: &ConfirmedExternalFill,
+        now: DateTime<Utc>,
+    ) -> Result<Option<LiveTradeRecord>> {
+        anyhow::ensure!(
+            external_quantity_matches(f.quantity.as_f64(), p.quantity.as_f64()),
+            "external execution quantity mismatch"
+        );
+        let size = f.quantity.as_f64();
+        // Same cost convention as normal engine exits. Only price/quantity are execution facts;
+        // fees use configured FEE_TAKER and funding is unallocated (EF-04, unchanged).
+        let fee_total = (p.entry_price.as_f64() + f.price.as_f64()) * size * FEE_TAKER;
+        let pnl =
+            (f.price.as_f64() - p.entry_price.as_f64()) * size * f64::from(p.direction) - fee_total;
+        anyhow::ensure!(
+            pnl.is_finite() && fee_total.is_finite(),
+            "non-finite external execution arithmetic"
+        );
+        let trade = LiveTradeRecord {
+            ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
+            trade_id: format!(
+                "EXT_{}_{}",
+                p.symbol.as_str(),
+                p.entry_time.format("%Y%m%d_%H%M%S")
+            ),
+            symbol: p.symbol.as_str().to_string(),
+            direction: if p.direction == 1 { "LONG" } else { "SHORT" }.to_string(),
+            alpha_name: self.factor.name().to_string(),
+            entry_price: p.entry_price.as_f64(),
+            exit_price: f.price.as_f64(),
+            entry_time: p.entry_time.format("%Y-%m-%d %H:%M:%S").to_string(),
+            exit_time: f.exit_time.format("%Y-%m-%d %H:%M:%S").to_string(),
+            exit_type: if f.stop_fill {
+                "exchange_sl"
+            } else {
+                "external_close"
+            }
+            .to_string(),
+            pnl,
+            pnl_pct: pnl / (p.entry_price.as_f64() * size),
+            fee_total,
+            score: 1.0,
+            confidence: 1.0,
+            reason: format!(
+                "confirmed {} execution; fees=configured_taker; funding=unallocated",
+                if f.stop_fill {
+                    "owned_stop"
+                } else {
+                    "complete_lifecycle"
+                }
+            ),
+            signal_period: now.format("%Y-%m-%d-%H").to_string(),
+            funding_paid: 0.0,
+            signal_open_price: p.entry_price.as_f64(),
+        };
+
+        let tx = self.conn.transaction()?;
+        let already_saved: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM trades WHERE trade_id=?1)",
+            [&trade.trade_id],
+            |r| r.get(0),
+        )?;
+        if let Some(anchor) = &p.risk_anchor_id {
+            let saved: String = tx.query_row(
+                "SELECT trade_id FROM trades WHERE rowid=?1",
+                [p.risk_row_before],
+                |r| r.get(0),
+            )?;
+            anyhow::ensure!(&saved == anchor, "risk evidence anchor changed");
+            if !already_saved {
+                // Late inserts need not be in execution order. Protect the whole baseline,
+                // not just the last inserted row.
+                let anchor_time: String = tx.query_row(
+                    "SELECT MAX(exit_time) FROM trades WHERE rowid<=?1",
+                    [p.risk_row_before],
+                    |r| r.get(0),
+                )?;
+                let parsed =
+                    DateTime::parse_from_rfc3339(&format!("{}Z", anchor_time.replace(' ', "T")))?
+                        .with_timezone(&Utc);
+                anyhow::ensure!(
+                    parsed.format("%Y-%m-%d %H:%M:%S").to_string() == anchor_time
+                        && trade.exit_time > anchor_time,
+                    "execution predates or ties risk boundary; historical rebase requires review"
+                );
+            }
+        } else {
+            anyhow::ensure!(p.risk_row_before == 0, "invalid risk evidence anchor");
+        }
+        if !already_saved {
+            let tied: bool = tx.query_row(
+                "SELECT EXISTS(SELECT 1 FROM trades WHERE rowid>?1 AND exit_time=?2)",
+                rusqlite::params![p.risk_row_before, &trade.exit_time],
+                |r| r.get(0),
+            )?;
+            anyhow::ensure!(
+                !tied,
+                "same-second execution order uncertain; evidence remains pending"
+            );
+        }
+        // Only the tail since this unknown event is replayed; historical trades/estimates
+        // and explicit later risk resets are never silently reinterpreted.
+        let prior = replay_external_risk_tail(&tx, p)?;
+        anyhow::ensure!(
+            prior == self.breaker.consecutive_losses,
+            "risk baseline changed independently; external evidence remains pending"
+        );
+        let inserted = trade.insert_or_ignore(&tx)?;
+        let next_losses = if inserted {
+            replay_external_risk_tail(&tx, p)?
+        } else {
+            prior
+        };
+        if inserted {
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state(key,value) VALUES('consecutive_losses',?1)",
+                [next_losses.to_string()],
+            )?;
+            db::insert_event(&tx,&now.format("%Y-%m-%d %H:%M:%S").to_string(),"external_close",Some(p.symbol.as_str()),Some(&trade.trade_id),Some(&json!({"exit_px":trade.exit_price,"pnl":pnl,"execution_confirmed":true,"fee_basis":"configured_taker","funding":"unallocated"}).to_string()))?;
+        }
+        db::clear_position_keys(&tx, p.symbol.as_str())?;
+        delete_shadow_key(&tx, &p.key())?;
+        tx.commit()?;
+        // Memory follows a successful atomic trade+streak+cursor commit, never before it.
+        if inserted {
+            self.breaker.consecutive_losses = next_losses;
+        }
+        ts_println!(
+            "[Reconcile] Confirmed external execution {} at {:.4}; inserted={}",
+            p.symbol.as_str(),
+            f.price.as_f64(),
+            inserted
+        );
+        Ok(if inserted { Some(trade) } else { None })
+    }
+
     async fn reconcile_external_closes(
         &mut self,
         current_positions: &[HlPosition],
@@ -3464,191 +3913,159 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             return Ok(());
         }
 
+        for p in load_pending_external(&self.conn)? {
+            if let Some(memory) = self.pending_external_closes.get(p.symbol.as_str()) {
+                anyhow::ensure!(
+                    memory == &p,
+                    "external evidence cursor changed unexpectedly"
+                );
+            } else {
+                self.pending_external_closes
+                    .insert(p.symbol.as_str().to_string(), p);
+            }
+        }
         let mut stmt = self
             .conn
-            .prepare("SELECT key FROM shadow_state WHERE key LIKE 'entry_time_%'")?;
+            .prepare("SELECT key FROM shadow_state WHERE key GLOB 'entry_time_*'")?;
         let known: Vec<String> = stmt
             .query_map([], |r| r.get::<_, String>(0))?
-            .filter_map(|k| k.ok())
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
             .map(|k| k["entry_time_".len()..].to_string())
             .collect();
         drop(stmt);
-
-        let current: std::collections::HashSet<&str> = current_positions
-            .iter()
-            .map(|p| p.symbol.as_str())
-            .collect();
-
         for sym in known {
-            if current.contains(sym.as_str()) {
+            if current_positions.iter().any(|p| p.symbol.as_str() == sym)
+                || self.pending_external_closes.contains_key(&sym)
+            {
                 continue;
             }
-            // P0 防御 (误判事故): 刚开仓的标的跳过外部平仓判定 —
-            // 成交后 clearinghouseState 有数秒 API 缓存延迟, 新仓在下一轮查询中
-            // 暂不可见, 立即 reconcile 会误判"外部平仓"清键 (引擎失明+SL 键丢失)。
-            // 宽限期 120s: 覆盖缓存延迟 + 多 DEX 双查询轮询周期。
-            let (entry_dt, _) = resolve_entry_time(&self.conn, &sym, now);
-            if (now - entry_dt).num_seconds() < 120 {
+            let (entry_time, _) = resolve_entry_time(&self.conn, &sym, now);
+            if (now - entry_time).num_seconds() < 120 {
                 continue;
             }
-            let prev = self
+            self.external_closes_unknown = true;
+            let previous = self
                 .cached_positions
                 .iter()
-                .find(|p| p.symbol.as_str() == sym)
-                .cloned();
-            // 防御: cached_positions 可能为空 (引擎重启后的第一轮, 或
-            // get_positions 暂时看不到该仓)。此时旧实现 size=0 → 走 else 分支
-            // **静默丢弃成交记录** → trades 表断档、收益统计归零。
-            // 回退到 position_snapshots 的最后一条 (引擎每周期都在写, 含 size/entry)。
-            let snap = db::get_last_snapshot(&self.conn, &sym);
-            let entry_px = get_shadow_float(&self.conn, &k_entry_px(&sym))
-                .or_else(|| {
-                    prev.as_ref()
-                        .and_then(|p| p.entry_price.map(|e| e.as_f64()))
-                })
-                .or_else(|| snap.map(|(_, ep)| ep));
-            let size = prev
-                .as_ref()
-                .map(|p| p.size.abs())
-                .or_else(|| snap.map(|(s, _)| s.abs()))
-                .unwrap_or(0.0);
-            let sl_px = get_shadow_float(&self.conn, &k_sl_px(&sym));
-
-            if let (Some(ep), true) = (entry_px, size > 0.0) {
-                // 出场价按交易所触发价估值 (实际市价成交价不可得 — 保守口径, 真实亏损只多不少)
-                let exit_px = sl_px.unwrap_or(ep);
-                let (exit_type, reason) = if sl_px.is_some() {
-                    (
-                        "exchange_sl",
-                        "exchange stop triggered (estimated: trigger_px)",
-                    )
-                } else {
-                    (
-                        "external_close",
-                        "position disappeared externally (estimated: entry_px_fallback)",
-                    )
-                };
-                // T-FIX-01: prev 缺失时回退快照的带符号 size —— 旧实现此处默认 +1,
-                // 消失的若是空头仓, 本笔盈亏符号会反 (见 external_close_direction)。
-                let direction =
-                    external_close_direction(prev.as_ref().map(|p| p.size), snap.map(|(s, _)| s));
-                let actual_size = if direction == 1 { size } else { -size };
-                let gross_pnl = (exit_px - ep) * actual_size;
-                let fee_total = (ep + exit_px) * size * FEE_TAKER;
-                let (entry_time_dt, _) = resolve_entry_time(&self.conn, &sym, now);
-                let entry_notional = ep * size;
-                // 资金费暂记 0.0 —— 与上方正常平仓路径同口径, 理由见该处注释
-                // (估算值会改熔断输入 + hold_hours 无上限 + 污染 funding_paid 列)。
-                let est_funding = 0.0_f64;
-                let net_pnl = gross_pnl - fee_total - est_funding;
-                let net_pnl_pct = if entry_notional > 0.0 {
-                    net_pnl / entry_notional
-                } else {
-                    0.0
-                };
-
-                let trade_id = format!("EXT_{}_{}", sym, entry_time_dt.format("%Y%m%d_%H%M%S"));
-                let trade_rec = LiveTradeRecord {
-                    ts: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                    trade_id,
-                    symbol: sym.clone(),
-                    direction: if direction == 1 {
-                        "LONG".to_string()
-                    } else {
-                        "SHORT".to_string()
-                    },
-                    alpha_name: self.factor.name().to_string(),
-                    entry_price: ep,
-                    exit_price: exit_px,
-                    entry_time: entry_time_dt.format("%Y-%m-%d %H:%M:%S").to_string(),
-                    exit_time: now.format("%Y-%m-%d %H:%M:%S").to_string(),
-                    exit_type: exit_type.to_string(),
-                    pnl: net_pnl,
-                    pnl_pct: net_pnl_pct,
-                    fee_total,
-                    score: 1.0,
-                    confidence: 1.0,
-                    reason: reason.to_string(),
-                    signal_period: now.format("%Y-%m-%d-%H").to_string(),
-                    funding_paid: est_funding,
-                    signal_open_price: ep,
-                };
-
-                let tx = self.conn.transaction()?;
-                let inserted = trade_rec.insert_or_ignore(&tx)?;
-                if !inserted {
-                    ts_eprintln!(
-                        "[Reconcile] External close record for {} ({}) already exists, skipping duplicate insertion",
-                        sym, trade_rec.trade_id
-                    );
-                }
-
-                let _ = db::insert_event(
-                    &tx,
-                    &now.to_rfc3339(),
-                    "external_close",
-                    Some(&sym),
-                    Some(&trade_rec.trade_id),
-                    Some(
-                        &json!({
-                            "exit_px": sl_px.unwrap_or(ep),
-                            "pnl": trade_rec.pnl,
-                            "exit_type": exit_type,
-                        })
+                .find(|p| p.symbol.as_str() == sym);
+            let snapshot = db::get_last_snapshot(&self.conn, &sym);
+            let size = previous.map(|p| p.size).or_else(|| snapshot.map(|p| p.0));
+            let price = get_shadow_float(&self.conn, &k_entry_px(&sym))
+                .or_else(|| previous.and_then(|p| p.entry_price.map(|x| x.as_f64())))
+                .or_else(|| snapshot.map(|x| x.1));
+            let anchors = size.zip(price).and_then(|(sz, px)| {
+                Some((
+                    external_close_direction(Some(sz), None),
+                    Quantity::new(sz.abs())?,
+                    Price::new(px)?,
+                ))
+            });
+            let Some((direction, quantity, entry_price)) = anchors else {
+                // A durable quarantine survives restart even if no usable anchor exists.
+                set_shadow_str(
+                    &self.conn,
+                    &format!("external_close_pending_{sym}"),
+                    &json!({"symbol":sym,"reason":"external position anchor unavailable"})
                         .to_string(),
-                    ),
-                );
-
-                if inserted {
-                    if let Err(e) = self.breaker.record_trade_result(&tx, net_pnl) {
-                        ts_eprintln!(
-                            "[Reconcile] [E01 Warning] Failed to update breaker for {}: {}",
-                            sym,
-                            e
-                        );
-                    }
-                }
-
-                let _ = db::clear_position_keys(&tx, &sym);
-                tx.commit()?;
-
-                ts_println!(
-                    "[Reconcile] External close booked for {}: {} @ {:.4} (PnL {:.2})",
-                    sym,
-                    exit_type,
-                    exit_px,
-                    net_pnl
-                );
-                if inserted {
-                    self.alert
-                        .send(&fmt_external_close_alert(
-                            &sym, exit_type, exit_px, ep, net_pnl, now,
-                        ))
-                        .await;
-                }
-            } else {
-                ts_eprintln!(
-                    "[Reconcile] {} closed externally but entry data unavailable; cleaning keys only",
-                    sym
-                );
-                let tx = self.conn.transaction()?;
-                // 必须留痕: 这笔平仓不会进 trades 表, 事后只能靠这条事件知道它发生过
-                let _ = db::insert_event(
-                    &tx,
-                    &now.to_rfc3339(),
-                    "external_close_unbooked",
-                    Some(&sym),
-                    None,
-                    Some(&json!({ "reason": "entry data unavailable" }).to_string()),
-                );
-                let _ = db::clear_position_keys(&tx, &sym);
-                tx.commit()?;
-            }
-
-            self.cancel_exchange_sl(&sym, now).await;
-            self.cached_positions.retain(|p| p.symbol.as_str() != sym);
-            let _ = self.sl_armed_at.remove(&sym);
+                )?;
+                ts_eprintln!("[Reconcile] External close {} has no valid anchors; quarantined without a fabricated trade.",sym);
+                continue;
+            };
+            let risk_anchor: Option<(i64, String)> = self
+                .conn
+                .query_row(
+                    "SELECT rowid,trade_id FROM trades ORDER BY rowid DESC LIMIT 1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .optional()?;
+            // All overlapping unknown closes share the earliest uncertainty boundary;
+            // a later-discovered cursor cannot treat a still-missing earlier result as known.
+            let cohort = self
+                .pending_external_closes
+                .values()
+                .min_by_key(|p| p.risk_row_before);
+            let (risk_streak_before, risk_row_before, risk_anchor_id) = match cohort {
+                Some(p) => (
+                    p.risk_streak_before,
+                    p.risk_row_before,
+                    p.risk_anchor_id.clone(),
+                ),
+                None => (
+                    self.breaker.consecutive_losses,
+                    risk_anchor.as_ref().map_or(0, |x| x.0),
+                    risk_anchor.map(|x| x.1),
+                ),
+            };
+            self.pending_external_closes.insert(
+                sym.clone(),
+                PendingExternalClose {
+                    symbol: Symbol::new(&sym),
+                    entry_time,
+                    detected_at: now,
+                    direction,
+                    quantity,
+                    entry_price,
+                    stop_reference: get_shadow_str(&self.conn, &k_sl_cloid(&sym)),
+                    last_query: None,
+                    risk_streak_before,
+                    risk_row_before,
+                    risk_anchor_id,
+                },
+            );
         }
+        let pending: Vec<_> = self.pending_external_closes.values().cloned().collect();
+        for mut p in pending {
+            let sym = p.symbol.as_str().to_string();
+            if current_positions.iter().any(|x| x.symbol == p.symbol) {
+                continue;
+            }
+            self.external_closes_unknown = true;
+            // Persistence precedes all network IO and SL identity cleanup.
+            if let Err(e) = save_pending_external(&self.conn, &p) {
+                ts_eprintln!(
+                    "[Reconcile] Cannot persist external cursor for {}: {}. Entries blocked.",
+                    sym,
+                    e
+                );
+                continue;
+            }
+            if p.last_query
+                .is_some_and(|last| (now - last).num_seconds() < 30)
+            {
+                continue;
+            }
+            p.last_query = Some(now);
+            if let Err(e) = save_pending_external(&self.conn, &p) {
+                ts_eprintln!(
+                    "[Reconcile] Cannot persist external retry for {}: {}. Entries blocked.",
+                    sym,
+                    e
+                );
+                continue;
+            }
+            self.pending_external_closes.insert(sym.clone(), p.clone());
+            match self.resolve_external_execution(&p).await {
+                Ok(fill)=>match self.book_external_execution(&p,&fill,now) {
+                    Ok(trade)=>{
+                        self.pending_external_closes.remove(&sym);
+                        if let Some(trade)=trade {
+                            self.alert.send(&fmt_external_close_alert(&sym,&trade.exit_type,trade.exit_price,trade.entry_price,trade.pnl,now)).await;
+                        }
+                    }
+                    Err(e)=>ts_eprintln!("[Reconcile] External evidence commit failed for {}: {}. Cursor retained.",sym,e),
+                },
+                Err(e)=>ts_eprintln!("[Reconcile] External execution for {} remains unknown: {}. No trade/streak update.",sym,e),
+            }
+            // Current complete position view proves flat; cancel only our saved SL identity.
+            // The cursor keeps the reference for subsequent historical order queries.
+            self.cancel_exchange_sl(&sym, now).await;
+            self.cached_positions.retain(|x| x.symbol.as_str() != sym);
+            self.sl_armed_at.remove(&sym);
+        }
+        self.external_closes_unknown =
+            !self.pending_external_closes.is_empty() || pending_external_exists(&self.conn)?;
 
         // 反向清扫: 遍历 sl_cloid_* 孤键 (无对应 entry_time_* 且无活跃持仓)
         // 场景: 引擎崩溃于 entry_time 清除之后、cancel_exchange_sl 调用之前,
@@ -4016,7 +4433,7 @@ fn fmt_external_close_alert(
     now: DateTime<Utc>,
 ) -> String {
     format!(
-        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n估值出场 ${:.4}（入场 ${:.4}）\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n北京时间 {}",
+        "🟠 <b>平仓 · {}（交易所侧/外部）</b>\n成交出场 ${:.4}（入场 ${:.4}）\n盈亏 {:+.2} USDC · 对账补记\n触发 {}\n北京时间 {}",
         sym,
         exit_px,
         entry_px,
@@ -5152,9 +5569,16 @@ mod tests {
     async fn test_tfix07_external_close_idempotency_and_tx() {
         // T-FIX-07 行为验证: 外部平仓使用确定性 trade_id (EXT_{sym}_{entry_time})，
         // 且写入处于原子事务中，重复执行时保证幂等，不报错且不重复插表。
-        let (mut engine, path) = tfix03_test_engine().await;
+        let (mut engine, broker, path, _) = ef_engine(Some(2910.0), 1.0).await;
         let sym = "ETH";
         let now = Utc::now();
+        broker.inner.set_order_status(
+            &ClientOrderId::from_raw(701).to_hex(),
+            Ok(OrderStatusQuery::Filled {
+                oid: 99,
+                fills: ef_summary(now, 2900.0, 1.0),
+            }),
+        );
         let entry_time = now - chrono::Duration::seconds(300);
         let entry_str = entry_time.format("%Y-%m-%d %H:%M:%S").to_string();
 
@@ -5201,6 +5625,14 @@ mod tests {
         set_shadow_str(&engine.conn, &k_entry_time(sym), &entry_str).unwrap();
         set_shadow_float(&engine.conn, &k_entry_px(sym), 3000.0).unwrap();
 
+        // Replay the same confirmed fill identity, not an invented estimate.
+        set_shadow_str(
+            &engine.conn,
+            &k_sl_cloid(sym),
+            &ClientOrderId::from_raw(701).to_hex(),
+        )
+        .unwrap();
+        let prior_streak = engine.breaker.consecutive_losses;
         engine.reconcile_external_closes(&[], now).await.unwrap();
 
         let count2: i64 = engine
@@ -5211,6 +5643,10 @@ mod tests {
             .unwrap();
         assert_eq!(count2, 1, "重复对账时必须幂等，trades 表依然只有 1 条记录");
 
+        assert_eq!(
+            engine.breaker.consecutive_losses, prior_streak,
+            "confirmed replay must not count the loss twice"
+        );
         drop(engine);
         let _ = std::fs::remove_file(&path);
     }
@@ -6243,4 +6679,5 @@ mod tests {
     include!("position_protection_tests.rs");
     include!("stop03_cancel_lifecycle_tests.rs");
     include!("open_lifecycle_audit_tests.rs");
+    include!("external_close_evidence_tests.rs");
 }

@@ -33,6 +33,10 @@ pub trait Broker: Send + Sync {
     ) -> Result<crate::models::OrderStatusQuery> {
         Ok(crate::models::OrderStatusQuery::NotFound)
     }
+    /// Read-only execution history; unsupported/failed history is unknown, never an empty success.
+    async fn get_my_trades(&self, _since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {
+        anyhow::bail!("broker execution history unavailable")
+    }
     /// 持仓视图是否不完整 (有 DEX 查询失败) — 为 true 时应拒绝开仓
     fn positions_degraded(&self) -> bool;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
@@ -89,6 +93,9 @@ impl Broker for crate::client::HlClient {
         expected: Option<crate::models::OrderQueryExpectation>,
     ) -> Result<crate::models::OrderStatusQuery> {
         self.query_order_by_cloid(symbol, cloid, expected).await
+    }
+    async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {
+        crate::client::HlClient::get_my_trades(self, since_ms).await
     }
     fn positions_degraded(&self) -> bool {
         self.positions_degraded()
