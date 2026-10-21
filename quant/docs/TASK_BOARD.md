@@ -1,8 +1,8 @@
 # XNLH 项目任务总看板 (TASK_BOARD)
 
-> **Rust第三批修复验收（codex；2026-10-21 05:02:43 UTC）**：main1533765未变；RP-01已实测显式缺目录时report读旧库、heartbeat写旧目录状态；RP-02已实测0字节/损坏日报仍报正常零值。用户已明确“开始修复吧”，确认main.rs/heartbeat.rs及测试；先固化旧实现反例再修复，不操作生产。
+> **Rust第三批合入回写（codex；2026-10-21 05:31:25 UTC）**：用户明确“合入”，main=origin/main=1635bf9；RP-01已实测显式缺目录时report读旧库、heartbeat写旧目录状态；RP-02已实测0字节/损坏日报仍报正常零值。用户已明确“开始修复吧”，确认main.rs/heartbeat.rs及测试；先固化旧实现反例再修复，不操作生产。
 
-- [ ] **T-OPS-32-RUST-PATH-BATCH3**（codex）：`verified_pending_merge`。用户明确“开始修复吧”；两个业务文件及真实CLI回归已修，93单测+14CLI、clippy/fmt/契约审计和独立复核通过，固定4533c22全量13/13、数字退出0（436passed/6skipped、210.150秒），新ops82b92561同源绑定；候选尚未合main/部署。12个私有场景、真实旧发布物CLI与当前源码函数探针交叉核对；目录边界与日报失败问题分别留证，用户明确批准同批修；详见[实施与验证](../../archive/docs/T_OPS_32_RUST_PATH_FIX_CODEX_20261021.md)。见[调用闭包与最小计划](../../archive/docs/T_OPS_32_RUST_PATH_PLAN_CODEX_20261021.md)。
+- [ ] **T-OPS-32-RUST-PATH-BATCH3**（codex）：`merged_main_1635bf9_not_deployed`。用户明确“开始修复吧”；两个业务文件及真实CLI回归已修，93单测+14CLI、clippy/fmt/契约审计和独立复核通过，固定4533c22全量13/13、数字退出0（436passed/6skipped、210.150秒），新ops82b92561同源绑定；已快进合main1635bf9，未部署；用户原有两项规则文件删除保留。12个私有场景、真实旧发布物CLI与当前源码函数探针交叉核对；目录边界与日报失败问题分别留证，用户明确批准同批修；详见[实施与验证](../../archive/docs/T_OPS_32_RUST_PATH_FIX_CODEX_20261021.md)。见[调用闭包与最小计划](../../archive/docs/T_OPS_32_RUST_PATH_PLAN_CODEX_20261021.md)。
 
 > **合入回写（codex；2026-10-21 04:19:34 UTC）**：用户明确批准Go第二批合入，main=origin/main=1533765，主工作区干净；原始门禁收据SHA已核对，业务与受测33d2dd0一致。未部署。本条仅状态回写，独立文档分支供下一批纳入，不自行追加main提交。
 
