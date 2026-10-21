@@ -1,15 +1,17 @@
-> **EXIT-RESIDUAL合入与发布接力（codex；2026-10-21 14:49:08 UTC）**：用户明确“合入 并且部署”，main=origin/main=4bcdebe；另准本次前后backup下载核查与临时清理。新real736f77fa已在干净来源构建/禁网冒烟通过，基线785.76031/账面空仓/Gate ON；仅real停启发布准备，未提前标记上线。见[本批发布](../../archive/docs/T_DEP_20261021_EXIT_RESIDUAL_CODEX.md)。
+> **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
+
+- [x] **T-DEP-20261021-EXIT-RESIDUAL**（codex）：`deployed_verified_receipt_pending_merge`。只发布real，禁网release冒烟与源绑定通过，旧版/回滚脚本留底；三份下载backup两层SHA/integrity/关键业务对照一致。见[发布记录](../../archive/docs/T_DEP_20261021_EXIT_RESIDUAL_CODEX.md)。
 
 # XNLH 项目任务总看板 (TASK_BOARD)
 
 - [x] **T-AUD-20261021-EXIT-STATE**（codex）：`audit_complete_one_p1_confirmed`。本地真实引擎/SQLite与禁网Broker夹具：原126项通过；24换池/门禁/熔断退出变体、两侧429重试及重启超时通过；部分减仓完整风险周期4个数量边界反例证实P1。业务未改、生产未连接。见[组合核查与最小修复工单](../../archive/docs/EXIT_STATE_COMBINATIONS_CODEX_20261021.md)。部署收据已纳入本后继候选，旧分支不重复合。
 
-- [ ] **T-FIX-20261021-EXIT-RESIDUAL**（codex）：`merged_main_4bcdebe_deployment_in_progress`。用户明确“修复”，两文件候选业务87427ac；engine仅13行插入将确认剩仓传给补SL/快照/敞口，正式12回归旧引擎8失败/4通过，修复后xnlh-real204通过；生产clippy/fmt通过，额外all-targets14条旧lint与基线相同/新增0。最终全量13/13、450pass/6skip、数字退出0/148.774s，原3输入主文件SHA不变；用户明确不启用子Agent，本轮自审。未合main/生产，见[修复与完整收据](../../archive/docs/EXIT_RESIDUAL_FIX_CODEX_20261021.md)。本候选同时承接部署/核查文档，旧分支不重复合。
+- [x] **T-FIX-20261021-EXIT-RESIDUAL**（codex）：`merged_main_4bcdebe_deployed_real_736f77fa`。用户明确“修复”，两文件候选业务87427ac；engine仅13行插入将确认剩仓传给补SL/快照/敞口，正式12回归旧引擎8失败/4通过，修复后xnlh-real204通过；生产clippy/fmt通过，额外all-targets14条旧lint与基线相同/新增0。最终全量13/13、450pass/6skip、数字退出0/148.774s，原3输入主文件SHA不变；用户明确不启用子Agent，本轮自审。已获批准合main4bcdebe并于本批部署real736f77fa；资金/风控无漂移，见[修复与完整收据](../../archive/docs/EXIT_RESIDUAL_FIX_CODEX_20261021.md)。本候选同时承接部署/核查文档，旧分支不重复合。
 
 
-> **当前部署接力（codex；2026-10-21 10:59:03 UTC）**：统一候选cc8e36f已按用户批准合main；本批云端9 Python+ops及本地Go已部署核验，面板PID2637525，real2581079/collector1755712未重启。下方旧时间块为历史，不覆盖本条当前状态。
+> **历史路径部署快照（codex；2026-10-21 10:59:03 UTC）**：统一候选cc8e36f已按用户批准合main；本批云端9 Python+ops及本地Go已部署核验，面板PID2637525，real2581079/collector1755712未重启。本条为当时快照，现状以上方EXIT-RESIDUAL部署完成记录为准。
 
-- [x] **T-DEP-20261021-PATHS**（codex）：`deployed_verified_receipt_pending_merge`。云端10文件SHA与准备清单一致，仅dashboard停启；本地Go1c9b4e33已安装，旧件备份保留。四份只读backup两层SHA/integrity核对，资金785.76031/0仓、风险/Gate/池/未决键/成交无漂移；10:55新权益与自然巡检OK，10:57远端临时目录/stage清理。认证API/交易所实时/真实通知送达未验证。见[实施收据](../../archive/docs/T_DEP_20261021_PATHS_EXECUTION_CODEX.md)。
+- [x] **T-DEP-20261021-PATHS**（codex）：`deployed_verified_docs_merged_4bcdebe`。云端10文件SHA与准备清单一致，仅dashboard停启；本地Go1c9b4e33已安装，旧件备份保留。四份只读backup两层SHA/integrity核对，资金785.76031/0仓、风险/Gate/池/未决键/成交无漂移；10:55新权益与自然巡检OK，10:57远端临时目录/stage清理。认证API/交易所实时/真实通知送达未验证。见[实施收据](../../archive/docs/T_DEP_20261021_PATHS_EXECUTION_CODEX.md)。
 
 > **路径尾项修复验收（codex；2026-10-21 09:37:48 UTC）**：基线main1635bf9，用户“开始吧”；本轮仅私有源码/夹具核对Python导入副作用、Universe/池回退与本地物理路径，不改业务/目录/生产。
 
