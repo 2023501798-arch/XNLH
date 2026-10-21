@@ -13,7 +13,7 @@
 - **决策/授权**：用户明确“允许取生产数据库 .backup 副本，下载核查部署基线并清理远端临时目录，并且部署 跟重启”。承接已报备9 Python+ops、本地Go独立更新、仅dashboard停启；包括备份、同目录stage与必要sudo、校验、专属临时目录清理。real/collector不重启，配置/cron/Gate不改。批准消息精确时刻宿主未提供；记录时间不冒充批准时间。
 - **影响**：按cc8e36f准备清单部署；单文件rename不声称十文件事务。回滚须另批，绝不恢复生产库或自行开门/下单。
 - **验证前基线**：2026-10-21 10:50:22 UTC现场服务/10旧文件核对，副本最新权益10:49:52；785.76031/0仓、peak805.651642、kill0、连亏0、Gate ON(asof06:00)、在途键0、5标的、20成交；源库mode=ro backup，远端/本地gzip与raw两层SHA核对且副本integrity ok。真实交易所挂单未核，账面结论不升格为交易所证明。
-- **部署**：当前阶段待执行。新ops SHA2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59；旧38756e4a。旧文件备份与rollback模板拟保存在/opt/xnlh/backup/paths-20261021-7561796；当批证据scratch/path-release-execution-20261021。执行后追加收据。
+- **部署**：用户授权后已执行；10:54:30仅停启dashboard，新PID2637525；real2581079/collector1755712及运行exe未变，云端10文件新SHA/权限、401拒绝、四组backup前后状态与10:55自然巡检通过；10:57专属临时目录和stage已清。本地Go1c9b4e33已独立安装，旧件保留；认证业务API/交易所实时/通知送达仍未验证，未回滚。完整[实施收据](../../archive/docs/T_DEP_20261021_PATHS_EXECUTION_CODEX.md)。新ops SHA2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59；旧38756e4a。旧文件备份与rollback模板拟保存在/opt/xnlh/backup/paths-20261021-7561796；当批证据scratch/path-release-execution-20261021。本条已追加执行收据；文档待后续批准合main。
 
 ## 2026-10-21（T-OPS-32 发布准备）
 
