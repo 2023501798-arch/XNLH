@@ -1,3 +1,7 @@
+> **TLS部署准备（codex；2026-10-22 07:34:43 UTC）**：用户“部署”授权real+ops发布与real停启；95fb875干净源locked/offline重建、禁网smoke退出0。只读现场real2645180/37570f0c、ops2105c084、三服务active；尚未读库或生产写入，待本批前后.backup单独许可。见[发布清单](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
+
+- [ ] **T-DEP-20261022-TLS**（codex）：deploy_authorized_pending_database_backup_permission。新real85c39680/opsd8df08e5已固定；副本前基线未核查，未上传/替换/重启。用户部署授权不重复索取，读库与回滚依规则另批。
+
 > **TLS主干合入（codex；2026-10-22 07:26:42 UTC）**：用户明确“合”，已报备候选95fb875快进合入；本地main=origin/main=95fb875。原全量13/13，完整audit五项另单保留。未操作生产；本条纯文档回写独立分支保存，随后续批次报批。
 
 > **TLS候选终验（codex；2026-10-22 06:53:30 UTC）**：261ed07全量13/13、138.422s/数字退出0；新release后端参与对账，六目标公告0命中。完整cargo audit仍5项退出1，未合main/未部署；见[最终证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。

@@ -1,0 +1,46 @@
+{
+  "source": {
+    "source_sha": "95fb8752b3d983ad6c781592f973906c9b96256d",
+    "business_sha": "261ed07c73002b3630cbeff460abee8913509b73",
+    "git_diff_source_empty": true,
+    "git_status_empty": true,
+    "command": [
+      "cargo",
+      "build",
+      "--release",
+      "--locked",
+      "--offline",
+      "--bin",
+      "xnlh-real",
+      "--bin",
+      "xnlh-ops"
+    ],
+    "proc_returncode": 0,
+    "build_seconds": 39.242,
+    "artifacts": [
+      {
+        "name": "xnlh-real",
+        "sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+        "bytes": 6839160,
+        "gz_sha256": "c4df483178b0a6860c88e5940927651de53fb43280faf6ef7cf3c69681144fb1",
+        "gz_bytes": 3241212
+      },
+      {
+        "name": "xnlh-ops",
+        "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+        "bytes": 6862776,
+        "gz_sha256": "65bed3f6d282cadbc8aad0a76640dd35545cf24c88e0d3ec70d2fbd7600ceb20",
+        "gz_bytes": 3290828
+      }
+    ],
+    "smoke_returncode": 0
+  },
+  "read_only_live": "2026-10-22 07:30:21 UTC\nMainPID=2645180\nNRestarts=0\nExecMainStartTimestamp=Wed 2026-10-21 16:52:33 UTC\nId=xnlh-real.service\nActiveState=active\n\nMainPID=2637525\nNRestarts=0\nExecMainStartTimestamp=Wed 2026-10-21 10:54:30 UTC\nId=xnlh-dashboard.service\nActiveState=active\n\nMainPID=1755712\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-09-22 06:13:47 UTC\nId=xnlh-market-collector.service\nActiveState=active\n37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160  /proc/2645180/exe\n37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160  /opt/xnlh/bin/xnlh-real\n2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59  /opt/xnlh/bin/xnlh-ops\n/opt/xnlh/bin/xnlh-real 8220024 755 root:root\n/opt/xnlh/bin/xnlh-ops 8247032 755 root:root\n2645180 /opt/xnlh/bin/xnlh-real\n2665319 bash -c set -eu date -u '+%Y-%m-%d %H:%M:%S UTC' systemctl show xnlh-real xnlh-dashboard xnlh-market-collector -p Id -p ActiveState -p MainPID -p NRestarts -p ExecMainStartTimestamp pid=$(systemctl show xnlh-real -p MainPID --value) test \"$pid\" -gt 0 sha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops stat -c '%n %s %a %U:%G' /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops pgrep -af '[r]un_daily|[x]nlh-real|[x]nlh-ops' || true tail -n 24 /opt/xnlh/data/logs/trading.log tail -n 8 /opt/xnlh/data/logs/heartbeat.log \n2026-10-22 07:17:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:18:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:18:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:19:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:19:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:20:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:20:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:21:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:22:02 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:22:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:23:06 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:23:39 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:24:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:24:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:25:15 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:25:48 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:26:19 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:26:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:27:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:27:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:28:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:28:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:29:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:30:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:15:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:30:01\n",
+  "recorded_utc": "2026-10-22 07:34:43 UTC",
+  "authorization": {
+    "deploy": true,
+    "database_backup": false,
+    "rollback": false
+  },
+  "state": "pending_database_backup_permission"
+}
