@@ -1,0 +1,4038 @@
+{
+  "baseline": "c9b7c7f5f7561696d60f25ac3d2a6b73cdfddb6e",
+  "recorded_utc": "2026-10-22 06:31:10 UTC",
+  "lock_sha256": "be5896a8173b4b4af98d3d0fd4e5ddbd13b4b0997f35dd9cffa0ce48662cb300",
+  "versions": [
+    {
+      "name": "rustls",
+      "version": "0.21.12"
+    },
+    {
+      "name": "rustls",
+      "version": "0.23.46"
+    },
+    {
+      "name": "rustls-webpki",
+      "version": "0.101.7"
+    },
+    {
+      "name": "rustls-webpki",
+      "version": "0.103.16"
+    },
+    {
+      "name": "webpki-roots",
+      "version": "0.25.4"
+    },
+    {
+      "name": "webpki-roots",
+      "version": "1.0.10"
+    }
+  ],
+  "audit_summary": {
+    "before": {
+      "total_package_advisory_matches": 23,
+      "target_matches": [
+        {
+          "id": "RUSTSEC-2026-0346",
+          "package": "rustls",
+          "version": "0.21.12"
+        },
+        {
+          "id": "RUSTSEC-2026-0349",
+          "package": "rustls",
+          "version": "0.21.12"
+        },
+        {
+          "id": "RUSTSEC-2026-0346",
+          "package": "rustls",
+          "version": "0.23.43"
+        },
+        {
+          "id": "RUSTSEC-2026-0348",
+          "package": "rustls",
+          "version": "0.23.43"
+        },
+        {
+          "id": "RUSTSEC-2026-0349",
+          "package": "rustls",
+          "version": "0.23.43"
+        },
+        {
+          "id": "RUSTSEC-2026-0382",
+          "package": "rustls-webpki",
+          "version": "0.101.7"
+        },
+        {
+          "id": "RUSTSEC-2026-0382",
+          "package": "rustls-webpki",
+          "version": "0.103.15"
+        },
+        {
+          "id": "RUSTSEC-2026-0381",
+          "package": "webpki-roots",
+          "version": "0.25.4"
+        },
+        {
+          "id": "RUSTSEC-2026-0381",
+          "package": "webpki-roots",
+          "version": "1.0.9"
+        }
+      ]
+    },
+    "after": {
+      "total_package_advisory_matches": 17,
+      "target_matches": [
+        {
+          "id": "RUSTSEC-2026-0346",
+          "package": "rustls",
+          "version": "0.21.12"
+        },
+        {
+          "id": "RUSTSEC-2026-0349",
+          "package": "rustls",
+          "version": "0.21.12"
+        },
+        {
+          "id": "RUSTSEC-2026-0382",
+          "package": "rustls-webpki",
+          "version": "0.101.7"
+        },
+        {
+          "id": "RUSTSEC-2026-0381",
+          "package": "webpki-roots",
+          "version": "0.25.4"
+        }
+      ]
+    }
+  },
+  "audit_database_commit": "4b587f00996ebe5c05a73eaef105ef241e876414",
+  "tool": {
+    "version": "0.22.2",
+    "retained_path": "/home/man_shan_ji/.local/xnlh-tools/bin/cargo-audit-0.22.2",
+    "sha256": "769586b7b3d35abed7c663c260e9ce69269d2a2afd8dab741131838f912973c3"
+  },
+  "receipts": {
+    "update-receipts.json": [
+      {
+        "command": [
+          "cargo",
+          "tree",
+          "--locked",
+          "--offline",
+          "-i",
+          "webpki-roots@0.25.4"
+        ],
+        "returncode": 0,
+        "seconds": 1.014999046000014
+      },
+      {
+        "command": [
+          "cargo",
+          "update",
+          "-p",
+          "rustls@0.23.43",
+          "--precise",
+          "0.23.46"
+        ],
+        "returncode": 0,
+        "seconds": 12.378848387000005
+      },
+      {
+        "command": [
+          "cargo",
+          "update",
+          "-p",
+          "rustls-webpki@0.103.15",
+          "--precise",
+          "0.103.16"
+        ],
+        "returncode": 0,
+        "seconds": 4.538362011999993
+      },
+      {
+        "command": [
+          "cargo",
+          "update",
+          "-p",
+          "webpki-roots@1.0.9",
+          "--precise",
+          "1.0.10"
+        ],
+        "returncode": 0,
+        "seconds": 4.226800708000013
+      }
+    ],
+    "reverted-unrelated-edge.json": [
+      {
+        "package": [
+          "tempfile",
+          "3.27.0"
+        ],
+        "change": "Cargo resolver selected getrandom 0.3.4 instead of original 0.4.3; restored original dependency block to keep security scope exact"
+      }
+    ],
+    "cargo-check-final-receipt.json": {
+      "command": [
+        "cargo",
+        "check",
+        "--locked",
+        "--offline",
+        "--workspace"
+      ],
+      "returncode": 0,
+      "seconds": 3.9799351880000002,
+      "lock_sha256": "be5896a8173b4b4af98d3d0fd4e5ddbd13b4b0997f35dd9cffa0ce48662cb300"
+    },
+    "audit-final-receipt.json": {
+      "command": [
+        "/home/man_shan_ji/wt/codex-tls-security-20261022/scratch/audit-tool/bin/cargo-audit",
+        "audit",
+        "--db",
+        "/home/man_shan_ji/wt/codex-tls-security-20261022/scratch/advisory-db",
+        "--no-fetch",
+        "--no-yanked",
+        "--json",
+        "--file",
+        "/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/Cargo.lock"
+      ],
+      "returncode": 1,
+      "lock_sha256": "be5896a8173b4b4af98d3d0fd4e5ddbd13b4b0997f35dd9cffa0ce48662cb300",
+      "database_sha": "4b587f00996ebe5c05a73eaef105ef241e876414"
+    },
+    "ef02-paused.json": {
+      "branch": "codex/T-FIX-20261022-external-reduction",
+      "head": "72d35ed3cd2b50fa3d7d46e66706cf1d5b020b22",
+      "status": " M quant-rs/bins/xnlh-real/src/engine.rs\n M quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs\n M quant/docs/TASK_BOARD.md\n",
+      "source_sha256": {
+        "quant-rs/bins/xnlh-real/src/engine.rs": "72926e78e7671e4b555acbbbc4b5c9aaab12145ceae61eeb36deaf67fa6f1355",
+        "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs": "fa87fea4ba586f96a3e58b000bc62eb4fe5706a08615600079647c4d0f62848a"
+      },
+      "last_test_receipt": "/mnt/d/XNLH/scratch/external-reduction-fix-20261022/final-targeted-receipt.json",
+      "user_paused": true
+    },
+    "local-ca-package.json": {
+      "returncode": 0,
+      "version": "20260601~24.04.1",
+      "scope": "local WSL only; server not inspected"
+    }
+  },
+  "raw_outputs": {
+    "cargo-check-final.log": "    Checking hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client)\n    Checking xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n    Checking xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n    Finished `dev` profile [unoptimized + debuginfo] target(s) in 3.89s\n",
+    "rustls-webpki-0.101.7-tree.log": "rustls-webpki v0.101.7\n└── rustls v0.21.12\n    ├── hyper-rustls v0.24.2\n    │   └── reqwest v0.11.27\n    │       ├── ethers-etherscan v2.0.14\n    │       │   ├── ethers v2.0.14\n    │       │   │   ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client)\n    │       │   │   │   ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n    │       │   │   │   └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n    │       │   │   └── hyperliquid_rust_sdk v0.6.0\n    │       │   │       └── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n    │       │   └── ethers-middleware v2.0.14\n    │       │       └── ethers v2.0.14 (*)\n    │       ├── ethers-middleware v2.0.14 (*)\n    │       ├── ethers-providers v2.0.14\n    │       │   ├── ethers v2.0.14 (*)\n    │       │   ├── ethers-contract v2.0.14\n    │       │   │   ├── ethers v2.0.14 (*)\n    │       │   │   └── ethers-middleware v2.0.14 (*)\n    │       │   └── ethers-middleware v2.0.14 (*)\n    │       ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n    │       └── hyperliquid_rust_sdk v0.6.0 (*)\n    ├── reqwest v0.11.27 (*)\n    ├── tokio-rustls v0.24.1\n    │   ├── hyper-rustls v0.24.2 (*)\n    │   ├── reqwest v0.11.27 (*)\n    │   └── tokio-tungstenite v0.20.1\n    │       ├── ethers-providers v2.0.14 (*)\n    │       ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n    │       └── hyperliquid_rust_sdk v0.6.0 (*)\n    ├── tokio-tungstenite v0.20.1 (*)\n    └── tungstenite v0.20.1\n        └── tokio-tungstenite v0.20.1 (*)\n",
+    "webpki-roots-0.25.4-tree.log": "webpki-roots v0.25.4\n├── reqwest v0.11.27\n│   ├── ethers-etherscan v2.0.14\n│   │   ├── ethers v2.0.14\n│   │   │   ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client)\n│   │   │   │   ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n│   │   │   │   └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n│   │   │   └── hyperliquid_rust_sdk v0.6.0\n│   │   │       └── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n│   │   └── ethers-middleware v2.0.14\n│   │       └── ethers v2.0.14 (*)\n│   ├── ethers-middleware v2.0.14 (*)\n│   ├── ethers-providers v2.0.14\n│   │   ├── ethers v2.0.14 (*)\n│   │   ├── ethers-contract v2.0.14\n│   │   │   ├── ethers v2.0.14 (*)\n│   │   │   └── ethers-middleware v2.0.14 (*)\n│   │   └── ethers-middleware v2.0.14 (*)\n│   ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n│   └── hyperliquid_rust_sdk v0.6.0 (*)\n└── tokio-tungstenite v0.20.1\n    ├── ethers-providers v2.0.14 (*)\n    ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client) (*)\n    └── hyperliquid_rust_sdk v0.6.0 (*)\n",
+    "rustls-webpki-0.103.16-tree.log": "rustls-webpki v0.103.16\n└── rustls v0.23.46\n    ├── hyper-rustls v0.27.9\n    │   └── reqwest v0.12.28\n    │       ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client)\n    │       │   ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n    │       │   └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n    │       ├── hl-sync v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/hl-sync)\n    │       ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n    │       └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n    ├── reqwest v0.12.28 (*)\n    └── tokio-rustls v0.26.5\n        ├── hyper-rustls v0.27.9 (*)\n        └── reqwest v0.12.28 (*)\n",
+    "webpki-roots-1.0.10-tree.log": "webpki-roots v1.0.10\n├── hyper-rustls v0.27.9\n│   └── reqwest v0.12.28\n│       ├── hl-client v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/crates/hl-client)\n│       │   ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n│       │   └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n│       ├── hl-sync v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/hl-sync)\n│       ├── xnlh-ops v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-ops)\n│       └── xnlh-real v1.0.0 (/home/man_shan_ji/wt/codex-tls-security-20261022/quant-rs/bins/xnlh-real)\n└── reqwest v0.12.28 (*)\n"
+  },
+  "audit_reports": {
+    "before": {
+      "database": {
+        "advisory-count": 1348,
+        "last-commit": null,
+        "last-updated": null
+      },
+      "lockfile": {
+        "dependency-count": 509
+      },
+      "settings": {
+        "target_arch": [],
+        "target_os": [],
+        "severity": null,
+        "ignore": [],
+        "informational_warnings": [
+          "unmaintained",
+          "unsound",
+          "notice"
+        ]
+      },
+      "vulnerabilities": {
+        "found": true,
+        "count": 23,
+        "list": [
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0258",
+              "package": "h2",
+              "title": "h2 unbounded empty DATA frames",
+              "description": "The h2 crate, used internally by hyper, had a flaw that would accept and queue empty DATA frames without limit.\nIf streams were not actively drained, this could lead to unbounded memory usage, or a panic if the length overflows.\n\nLow severity.\n\nPatched in v0.4.16.",
+              "date": "2026-08-17",
+              "aliases": [
+                "GHSA-q83h-524g-xf6h"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "http",
+                "http2",
+                "h2"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/hyperium/h2/pull/935",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.4.16"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "h2",
+              "version": "0.3.27",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0beca50380b1fc32983fc1cb4587bfa4bb9e78fc259aad4a0032d2080309222d",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "fnv",
+                  "version": "1.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-core",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-sink",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-util",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "http",
+                  "version": "0.2.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indexmap",
+                  "version": "2.14.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tokio",
+                  "version": "1.53.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tokio-util",
+                  "version": "0.7.19",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2025-0020",
+              "package": "pyo3",
+              "title": "Risk of buffer overflow in `PyString::from_object`",
+              "description": "`PyString::from_object` took `&str` arguments and forwarded them directly to the Python C API without checking for terminating nul bytes. This could lead the Python interpreter to read beyond the end of the `&str` data and potentially leak contents of the out-of-bounds read (by raising a Python exception containing a copy of the data including the overflow).\n\nIn PyO3 0.24.1 this function will now allocate a `CString` to guarantee a terminating nul bytes. PyO3 0.25 will likely offer an alternative API which takes `&CStr` arguments.",
+              "date": "2025-04-01",
+              "aliases": [
+                "GHSA-pph8-gcv7-4qj5"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "memory-exposure"
+              ],
+              "keywords": [
+                "buffer-overflow"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/PyO3/pyo3/issues/5005",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.24.1"
+              ],
+              "unaffected": []
+            },
+            "affected": {
+              "arch": [],
+              "os": [],
+              "functions": {
+                "pyo3::types::PyString::from_object": [
+                  "<0.24.1"
+                ],
+                "pyo3::types::PyString::from_object_bound": [
+                  "<0.24.1",
+                  ">=0.21.0"
+                ]
+              }
+            },
+            "package": {
+              "name": "pyo3",
+              "version": "0.22.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "f402062616ab18202ae8319da13fa4279883a2b8a9d9f83f20dbade813ce1884",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indoc",
+                  "version": "2.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "memoffset",
+                  "version": "0.9.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "portable-atomic",
+                  "version": "1.15.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-build-config",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-ffi",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-macros",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "unindent",
+                  "version": "0.2.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0177",
+              "package": "pyo3",
+              "title": "Missing `Sync` bound on `PyCFunction::new_closure` closures",
+              "description": "`PyCFunction::new_closure` (and the temporary `new_closure_bound` complement in\nthe 0.21–0.22 series) required the supplied closure to be `Send + 'static` but\nnot `Sync`. The resulting `PyCFunction` is a Python callable that can be\ninvoked from any Python thread, which means the closure may be called\nconcurrently from multiple threads, and needs a `Sync` bound to prevent\npossible data races.\n\nThe problem exists under all Python versions but is particularly vulnerable under\nthe newer free-threaded Python variant, which do not have serial execution\nimposed by the Global Interpreter Lock. Under releases protected by the GIL,\nthe ability to \"detach\" from the Python interpreter temporarily inside the closure\n(e.g. by `Python::detach`) makes it possible for interleaved and/or concurrent\nexecution of various portions of the closure.\n\nPyO3 0.29.0 added a `Sync` bound to close this thread-safety bug.",
+              "date": "2026-06-11",
+              "aliases": [
+                "GHSA-chgr-c6px-7xpp"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "thread-safety"
+              ],
+              "keywords": [
+                "thread-safety",
+                "unsound"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/PyO3/pyo3/pull/6096",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.29.0"
+              ],
+              "unaffected": []
+            },
+            "affected": {
+              "arch": [],
+              "os": [],
+              "functions": {
+                "pyo3::types::PyCFunction::new_closure": [
+                  ">=0.15.0, <0.29.0"
+                ],
+                "pyo3::types::PyCFunction::new_closure_bound": [
+                  ">=0.21.0, <0.23.0"
+                ]
+              }
+            },
+            "package": {
+              "name": "pyo3",
+              "version": "0.22.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "f402062616ab18202ae8319da13fa4279883a2b8a9d9f83f20dbade813ce1884",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indoc",
+                  "version": "2.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "memoffset",
+                  "version": "0.9.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "portable-atomic",
+                  "version": "1.15.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-build-config",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-ffi",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-macros",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "unindent",
+                  "version": "0.2.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0340",
+              "package": "quinn-proto",
+              "title": "Peer minimum ACK delay can panic quinn-proto when ACK_FREQUENCY transmission is enabled",
+              "description": "When sending ACK_FREQUENCY frames is enabled through\n`TransportConfig::ack_frequency_config(Some(..))`, the peer's transport parameters could cause\n`AckFrequencyState::candidate_max_ack_delay` to call `Duration::clamp` with a minimum greater\nthan its maximum, which panics.\n\nFor example, a peer advertising a `min_ack_delay` of 100,000 microseconds and a `max_ack_delay`\nof 100 milliseconds passes transport parameter validation. At a 5 ms RTT, the lower bound of the\nclamp becomes 100 ms while the upper bound is 25 ms, violating the precondition of `clamp` and\npanicking while driving the connection. Both automatically derived and explicitly configured\nmaximum ACK delays use this calculation.\n\nSending ACK_FREQUENCY frames is disabled by default, so only endpoints that opt in are affected.\n\nThe flaw was corrected in 0.11.18 by computing the delay with explicit minimum and maximum bounds\ninstead of `clamp`.\n\nThanks to [@zerox80](https://github.com/zerox80) for reporting this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-3g6h-r5qx-f6hq"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2868",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.11.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.43",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0338",
+              "package": "quinn-proto",
+              "title": "Remote peer can panic quinn-proto with zero-length STREAM frames during unordered reads",
+              "description": "When a stream is read in unordered mode (for example through `RecvStream::read(false)` in\nquinn-proto or `read_unordered` in `quinn`), quinn-proto proactively deduplicates received data\nby recording received ranges in a `RangeSet` through its `replace` method. When an incoming\nSTREAM frame carried an empty payload, the `Drop` implementation of the iterator returned by\n`replace` inserted an empty range into the set, violating the invariant that stored ranges are\nnon-empty. Subsequent frames overlapping that region then caused a panic while processing the\nstream.\n\nA remote peer can trigger this with five small STREAM frames (two of them zero-length) once the\napplication has put the stream in unordered-read mode. The default ordered read path is not\naffected.\n\nThe flaw was corrected in 0.11.18 by ignoring empty ranges in `RangeSet::replace`.\n\nThanks to Otto Hermann ([@ojhermann](https://github.com/ojhermann)) for reporting this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-465w-v9q3-7j98"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2868",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.7.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.43",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0343",
+              "package": "quinn-proto",
+              "title": "Outgoing datagram buffer accounting can panic the sender in quinn-proto",
+              "description": "The limit on memory used to buffer outgoing datagrams, introduced in 0.11.17, subtracted an\nevicted datagram's size from the buffered byte counter twice when `Datagrams::send` was called\nwith `drop = true` (as `Connection::send_datagram` in the `quinn` crate does) while the buffer was\nfull. Under sustained eviction the counter drifts below its true value: debug builds panic with an\ninteger underflow, while release builds wrap the counter, drain the whole queue, and then panic on\na desynchronization check in a later `send` call. In `quinn`, this panic occurs while the\nconnection lock is held, poisoning it and causing a double panic (and thus an abort) when the\nconnection is dropped.\n\nThis can be triggered without a malicious peer, by an application that sends a burst of datagrams\nand then idles. It can also be triggered by a peer that keeps the connection alive with PING frames\nwhile withholding acknowledgements, so that the sender's congestion window stays closed and the\noutgoing queue never drains. Applications that use `send_datagram_wait` are not affected.\n\nOnly 0.11.17 is affected; the flaw was corrected in 0.11.18 by removing the redundant subtraction.\n\nThanks to [@alexpyattaev](https://github.com/alexpyattaev) for reporting and\n[@vcarus](https://github.com/vcarus) for fixing this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-ppcp-v39w-8jq2"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2806",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.11.17"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.43",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2025-0009",
+              "package": "ring",
+              "title": "Some AES functions may panic when overflow checking is enabled.",
+              "description": "`ring::aead::quic::HeaderProtectionKey::new_mask()` may panic when overflow\nchecking is enabled. In the QUIC protocol, an attacker can induce this panic by\nsending a specially-crafted packet. Even unintentionally it is likely to occur\nin 1 out of every 2**32 packets sent and/or received.\n\nOn 64-bit targets operations using `ring::aead::{AES_128_GCM, AES_256_GCM}` may\npanic when overflow checking is enabled, when encrypting/decrypting approximately\n68,719,476,700 bytes (about 64 gigabytes) of data in a single chunk. Protocols\nlike TLS and SSH are not affected by this because those protocols break large\namounts of data into small chunks. Similarly, most applications will not\nattempt to encrypt/decrypt 64GB of data in one chunk.\n\nOverflow checking is not enabled in release mode by default, but\n`RUSTFLAGS=\"-C overflow-checks\"` or `overflow-checks = true` in the Cargo.toml\nprofile can override this. Overflow checking is usually enabled by default in\ndebug mode.",
+              "date": "2025-03-06",
+              "aliases": [
+                "CVE-2025-4432",
+                "GHSA-4p46-pwfr-66x6",
+                "GHSA-c86p-w88r-qvqr"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/briansmith/ring/blob/main/RELEASES.md#version-01712-2025-03-05",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.17.12"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "ring",
+              "version": "0.16.20",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3053cf52e236a3ed746dfc745aa9cacf1b791d846bdaf412f60a8d7d6e17c8fc",
+              "dependencies": [
+                {
+                  "name": "cc",
+                  "version": "1.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "spin",
+                  "version": "0.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-sys",
+                  "version": "0.3.104",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "winapi",
+                  "version": "0.3.9",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0346",
+              "package": "rustls",
+              "title": "`Debug` impls for client session values expose TLS secrets",
+              "description": "The `Debug` implementations of `Tls12ClientSessionValue` and\n`Tls13ClientSessionValue` were derived, and so included the TLS 1.2 master\nsecret or TLS 1.3 resumption PSK in their output.\n\nCustom `ClientSessionStore` implementations that format these values with\n`Debug` (for example, when logging) could disclose these secrets to readers of\nthe logs. This conflicts with rustls's\n[key-material redaction policy](https://github.com/rustls/rustls/blob/99f2358cae2954837dbb866faf6727de75489ab9/SECURITY.md#boundary-public-api).\n\nOrdinary connection and built-in session cache `Debug` output is redacted and\nis not affected.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-c8m5-c952-6cm4"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3299",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": [
+                "<0.21.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.21.12",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3f56a14d1f48b391359b22f731fd4bd7e43c97f3c50eee276f3aa09c94784d3e",
+              "dependencies": [
+                {
+                  "name": "log",
+                  "version": "0.4.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.101.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sct",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0349",
+              "package": "rustls",
+              "title": "Unauthenticated ServerHello can downgrade later connections to classical key exchange",
+              "description": "The client recorded the server-selected key exchange group for each server\nname when processing the ServerHello, before the server was authenticated.\nThis record is used to predict which key share to send in future ClientHellos\nto that server name.\n\nA network attacker can answer one connection attempt with a ServerHello\nselecting X25519, and then close the connection. Later ClientHellos for that\nname carry only an X25519 key share, while `supported_groups` still lists\nX25519MLKEM768 first. If the genuine server accepts that share rather than\nsending a HelloRetryRequest for its preferred hybrid group, the handshake\ncompletes with classical-only key exchange and no error. This persists for as\nlong as the entry stays in the client's session store.\n\nThe impact is loss of post-quantum confidentiality for affected connections\n(\"harvest now, decrypt later\"). There is no key compromise and no\nauthentication bypass.\n\nThe following are not affected:\n\n- connections to servers which send a HelloRetryRequest for their preferred group,\n- clients with resumption disabled (as nothing is stored), and\n- other server names.\n\nThis behaviour is discussed in\n[draft-ietf-tls-key-share-prediction](https://www.ietf.org/archive/id/draft-ietf-tls-key-share-prediction-01.html#name-security-considerations),\nso the practical impact depends largely on server policy.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-w44r-93j7-qv28"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3355",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.21.12",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3f56a14d1f48b391359b22f731fd4bd7e43c97f3c50eee276f3aa09c94784d3e",
+              "dependencies": [
+                {
+                  "name": "log",
+                  "version": "0.4.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.101.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sct",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0346",
+              "package": "rustls",
+              "title": "`Debug` impls for client session values expose TLS secrets",
+              "description": "The `Debug` implementations of `Tls12ClientSessionValue` and\n`Tls13ClientSessionValue` were derived, and so included the TLS 1.2 master\nsecret or TLS 1.3 resumption PSK in their output.\n\nCustom `ClientSessionStore` implementations that format these values with\n`Debug` (for example, when logging) could disclose these secrets to readers of\nthe logs. This conflicts with rustls's\n[key-material redaction policy](https://github.com/rustls/rustls/blob/99f2358cae2954837dbb866faf6727de75489ab9/SECURITY.md#boundary-public-api).\n\nOrdinary connection and built-in session cache `Debug` output is redacted and\nis not affected.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-c8m5-c952-6cm4"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3299",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": [
+                "<0.21.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.23.43",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0283386ce02abc0151e1761d08802dfe86c173b0b494af5cbc086574e453da06",
+              "dependencies": [
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.103.15",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "subtle",
+                  "version": "2.6.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zeroize",
+                  "version": "1.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0348",
+              "package": "rustls",
+              "title": "Brotli certificate decompression can allocate up to 1 GiB before authentication",
+              "description": "The built-in Brotli certificate decompressor (enabled by the non-default\n`brotli` crate feature) bounded the size of the decompressed output, but\naccepted a peer-selected history window. Brotli's large-window extension was\nenabled, so a five-byte header could cause an allocation of 1 GiB. A peer can\nabort a process whose allocator cannot satisfy that request.\n\nNo trusted certificate is required by the attacker. Affected configurations are:\n\n- clients that enable the `brotli` feature and connect to a malicious server, and\n- servers that enable the `brotli` feature and request client certificates.\n\nApplications that do not enable the `brotli` feature are not affected.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-h2v8-394m-p7vv"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:N/I:N/A:L",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3297",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": [
+                "<0.23.9"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.23.43",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0283386ce02abc0151e1761d08802dfe86c173b0b494af5cbc086574e453da06",
+              "dependencies": [
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.103.15",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "subtle",
+                  "version": "2.6.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zeroize",
+                  "version": "1.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0285",
+              "package": "rustls",
+              "title": "TLS 1.3 handshake messages incorrectly accepted across encryption level boundaries",
+              "description": "Rustls accepted TLS 1.3 handshake messages sent at the wrong encryption level\nwhen they followed a key-changing message in the same record. For example,\na plaintext `EncryptedExtensions` message packed into the same record as the\n`ServerHello` was accepted.\n\nRFC 8446 section 5.1 requires that handshake messages do not span key changes,\nand that implementations terminate the connection with an \"unexpected_message\"\nalert if they do.\n\nThe handshake transcript is still authenticated, so a network-position attacker\ncannot use this to alter or complete a handshake; the practical effect is that\na peer could send handshake messages that should be encrypted in plaintext\nwithout rustls rejecting the connection.\n\nThis is functionally the same bug as Go's\n[GO-2026-4340](https://pkg.go.dev/vuln/GO-2026-4340) (CVE-2025-61730).",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-2mjx-qc3c-rqvc"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:L/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3265",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.45"
+              ],
+              "unaffected": [
+                "<0.23.13"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.23.43",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0283386ce02abc0151e1761d08802dfe86c173b0b494af5cbc086574e453da06",
+              "dependencies": [
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.103.15",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "subtle",
+                  "version": "2.6.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zeroize",
+                  "version": "1.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0349",
+              "package": "rustls",
+              "title": "Unauthenticated ServerHello can downgrade later connections to classical key exchange",
+              "description": "The client recorded the server-selected key exchange group for each server\nname when processing the ServerHello, before the server was authenticated.\nThis record is used to predict which key share to send in future ClientHellos\nto that server name.\n\nA network attacker can answer one connection attempt with a ServerHello\nselecting X25519, and then close the connection. Later ClientHellos for that\nname carry only an X25519 key share, while `supported_groups` still lists\nX25519MLKEM768 first. If the genuine server accepts that share rather than\nsending a HelloRetryRequest for its preferred hybrid group, the handshake\ncompletes with classical-only key exchange and no error. This persists for as\nlong as the entry stays in the client's session store.\n\nThe impact is loss of post-quantum confidentiality for affected connections\n(\"harvest now, decrypt later\"). There is no key compromise and no\nauthentication bypass.\n\nThe following are not affected:\n\n- connections to servers which send a HelloRetryRequest for their preferred group,\n- clients with resumption disabled (as nothing is stored), and\n- other server names.\n\nThis behaviour is discussed in\n[draft-ietf-tls-key-share-prediction](https://www.ietf.org/archive/id/draft-ietf-tls-key-share-prediction-01.html#name-security-considerations),\nso the practical impact depends largely on server policy.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-w44r-93j7-qv28"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3355",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.23.43",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0283386ce02abc0151e1761d08802dfe86c173b0b494af5cbc086574e453da06",
+              "dependencies": [
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.103.15",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "subtle",
+                  "version": "2.6.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zeroize",
+                  "version": "1.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0099",
+              "package": "rustls-webpki",
+              "title": "Name constraints were accepted for certificates asserting a wildcard name",
+              "description": "Permitted subtree name constraints for DNS names were accepted for certificates asserting a wildcard name.\n\nThis was incorrect because, given a name constraint of `accept.example.com`, `*.example.com` could feasibly allow a name of `reject.example.com` which is outside the constraint.\nThis is very similar to [CVE-2025-61727](https://go.dev/issue/76442).\n\nSince name constraints are restrictions on otherwise properly-issued certificates, this bug is reachable only after signature verification and requires misissuance to exploit.\n\nThis vulnerability is identified as [GHSA-xgp8-3hg3-c2mh](https://github.com/rustls/webpki/security/advisories/GHSA-xgp8-3hg3-c2mh). Thank you to [@1seal](https://github.com/1seal) for the report.",
+              "date": "2026-04-14",
+              "aliases": [
+                "CVE-2026-93601",
+                "GHSA-xgp8-3hg3-c2mh"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [
+                "name constraints",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.12, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.6"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0098",
+              "package": "rustls-webpki",
+              "title": "Name constraints for URI names were incorrectly accepted",
+              "description": "Name constraints for URI names were ignored and therefore accepted.\n\nNote this library does not provide an API for asserting URI names, and URI name constraints are otherwise not implemented.  URI name constraints are now rejected unconditionally.\n\nSince name constraints are restrictions on otherwise properly-issued certificates, this bug is reachable only after signature verification and requires misissuance to exploit.\n\nThis vulnerability is identified as [GHSA-965h-392x-2mh5](https://github.com/rustls/webpki/security/advisories/GHSA-965h-392x-2mh5). Thank you to [@1seal](https://github.com/1seal) for the report.",
+              "date": "2026-04-14",
+              "aliases": [
+                "CVE-2026-93600",
+                "GHSA-965h-392x-2mh5"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [
+                "name constraints",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.12, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.6"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0382",
+              "package": "rustls-webpki",
+              "title": "Certificate verification may accept distrusted intermediates",
+              "description": "Affected versions may accept certificate paths containing distrusted emSign\nintermediate public keys when the configured trust anchors allow such paths.\nThe private keys corresponding to these intermediates are now well known.\n\nVersions 0.103.16 and 0.104.0-alpha.8 reject paths containing these public keys.",
+              "date": "2026-10-20",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki/pull/546",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.16, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.8"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0104",
+              "package": "rustls-webpki",
+              "title": "Reachable panic in certificate revocation list parsing",
+              "description": "A panic was reachable when parsing certificate revocation lists via [`BorrowedCertRevocationList::from_der`]\nor [`OwnedCertRevocationList::from_der`].  This was the result of mishandling a syntactically valid empty\n`BIT STRING` appearing in the `onlySomeReasons` element of a `IssuingDistributionPoint` CRL extension.\n\nThis panic is reachable prior to a CRL's signature being verified.\n\nApplications that do not use CRLs are not affected.\n\nThank you to [@tynus3](https://github.com/tynus3) for the report.",
+              "date": "2026-04-22",
+              "aliases": [
+                "CVE-2026-93599",
+                "GHSA-82j2-j2ch-gfr8"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "crl",
+                "certificate revocation list",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.13, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.7"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0382",
+              "package": "rustls-webpki",
+              "title": "Certificate verification may accept distrusted intermediates",
+              "description": "Affected versions may accept certificate paths containing distrusted emSign\nintermediate public keys when the configured trust anchors allow such paths.\nThe private keys corresponding to these intermediates are now well known.\n\nVersions 0.103.16 and 0.104.0-alpha.8 reject paths containing these public keys.",
+              "date": "2026-10-20",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki/pull/546",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.16, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.8"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.103.15",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "f3c3cf1d8b1e7d4927e2d154c3fcb02979afb9939629c62cd9048d4f07b60ac2",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0381",
+              "package": "webpki-roots",
+              "title": "Bundled root certificates allow trust in distrusted emSign intermediates",
+              "description": "Affected versions include `emSign ECC Root CA - G3`, which can allow certificate\npaths through distrusted emSign intermediates.\n\nAffected versions may accept certificate paths containing distrusted emSign\nintermediate public keys. The private keys corresponding to these intermediates\nare now well known.\n\nVersion 1.0.10+ removes this root.\n\nThe `webpki-roots` 0.26.11 compatibility package contains no independent trust\nstore and re-exports the roots from its separately resolved 1.x dependency.\nThat parent dependency must resolve to 1.0.10 or newer; an older parent remains\naffected by this advisory.",
+              "date": "2026-10-19",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki-roots/pull/133",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=1.0.10"
+              ],
+              "unaffected": [
+                "=0.26.11"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "webpki-roots",
+              "version": "0.25.4",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "5f20c57d8d7db6d3b86154206ae5d8fba62dd39573114de97c2cb0578251f8e1",
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0381",
+              "package": "webpki-roots",
+              "title": "Bundled root certificates allow trust in distrusted emSign intermediates",
+              "description": "Affected versions include `emSign ECC Root CA - G3`, which can allow certificate\npaths through distrusted emSign intermediates.\n\nAffected versions may accept certificate paths containing distrusted emSign\nintermediate public keys. The private keys corresponding to these intermediates\nare now well known.\n\nVersion 1.0.10+ removes this root.\n\nThe `webpki-roots` 0.26.11 compatibility package contains no independent trust\nstore and re-exports the roots from its separately resolved 1.x dependency.\nThat parent dependency must resolve to 1.0.10 or newer; an older parent remains\naffected by this advisory.",
+              "date": "2026-10-19",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki-roots/pull/133",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=1.0.10"
+              ],
+              "unaffected": [
+                "=0.26.11"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "webpki-roots",
+              "version": "1.0.9",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "7dcd9d09a39985f5344844e66b0c530a33843579125f23e21e9f0f220850f22a",
+              "dependencies": [
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0367",
+              "package": "zip",
+              "title": " Insecure Preservation of SUID/SGID Bits during ZIP Extraction Leading to Potential Privilege Escalation",
+              "description": "The `zip` crate preserves privileged Unix permission bits (SUID, SGID, and sticky bits) from ZIP `external_attributes` during extraction, instead of masking them to safe permission bits. If a privileged process (for example, `root` in an installer, CI/CD pipeline, or container build) extracts an attacker-controlled ZIP archive using `ZipArchive::extract()` or the stream extraction API, files can be created as setuid-root or setgid. This behavior allows the creation of SUID/SGID files during extraction, which can lead to local privilege escalation depending on the execution environment.\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-vv5m-jxxh-4627",
+              "date": "2026-10-09",
+              "aliases": [
+                "GHSA-vv5m-jxxh-4627"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "suid",
+                "sgid"
+              ],
+              "cvss": "CVSS:3.1/AV:L/AC:L/PR:L/UI:R/S:U/C:H/I:H/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0368",
+              "package": "zip",
+              "title": "zip: `ZipArchive::extract` creates symbolic links whose attacker-controlled targets are outside the destination directory",
+              "description": "In `zip` 9.0.0-pre2, `ZipArchive::extract` creates a symbolic link from an archive entry after validating only the output entry path. The link target bytes are passed directly to the platform symlink API, so a malicious archive can create an entry inside the destination that resolves to an attacker-chosen path outside it. This behavior was verified on macOS and Linux. On either platform, a subsequent application read or write through that extracted entry accesses the external target with the extracting process's permissions.\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-4v9h-p7m9-rh26",
+              "date": "2026-10-09",
+              "aliases": [
+                "GHSA-4v9h-p7m9-rh26"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "symlink"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0369",
+              "package": "zip",
+              "title": "ZipStreamReader::extract() and ZipArchive::extract() apply Unix permissions through symlinks without confining the target",
+              "description": "`ZipStreamReader::extract()` applies Unix permissions through extracted symlinks without validating the symlink target stays within the destination\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-4684-h2q9-2vcp",
+              "date": "2026-10-10",
+              "aliases": [
+                "GHSA-4684-h2q9-2vcp"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "symlink",
+                "permissions"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          }
+        ]
+      },
+      "warnings": {
+        "unmaintained": [
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "fxhash",
+              "version": "0.2.1",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "c31b6d751ae2c7f11320402d34e41349dd1016f8d5d45e48c4312bc8625af50c",
+              "dependencies": [
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0057",
+              "package": "fxhash",
+              "title": "fxhash - no longer maintained",
+              "description": "The fxhash crate is no longer maintained.\n\nThe repository is stale and owner is no longer active on GitHub.\n\nPlease take a look at [rustc-hash](https://github.com/rust-lang/rustc-hash) instead.\n```",
+              "date": "2025-09-05",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/cbreeden/fxhash/issues/20",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "instant",
+              "version": "0.1.13",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2024-0384",
+              "package": "instant",
+              "title": "`instant` is unmaintained",
+              "description": "This crate is no longer maintained, and the author recommends using the maintained [`web-time`] crate instead.\n\n[`web-time`]: https://crates.io/crates/web-time",
+              "date": "2024-09-01",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [
+                "https://crates.io/crates/instant/0.1.13",
+                "https://github.com/sebcrozet/instant/issues/52"
+              ],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "ring",
+              "version": "0.16.20",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3053cf52e236a3ed746dfc745aa9cacf1b791d846bdaf412f60a8d7d6e17c8fc",
+              "dependencies": [
+                {
+                  "name": "cc",
+                  "version": "1.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "spin",
+                  "version": "0.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-sys",
+                  "version": "0.3.104",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "winapi",
+                  "version": "0.3.9",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0010",
+              "package": "ring",
+              "title": "Versions of *ring* prior to 0.17 are unmaintained.",
+              "description": "*ring* 0.16.20 was released over 4 years ago and isn't maintained, tested, etc.\n\nAdditionally, the project's general policy is to only patch the latest release,\nwhich is 0.17.12 now. It will be difficult for anybody to backport future fixes\nto versions earlier than 0.17.10 due to license changes.",
+              "date": "2025-03-05",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/briansmith/ring/discussions/2450",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": [
+                ">=0.17"
+              ]
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "rustls-pemfile",
+              "version": "1.0.4",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "1c74cae0a4cf6ccbbf5f359f08efdf8ee7e1dc532573bf0db71968cb56b1448c",
+              "dependencies": [
+                {
+                  "name": "base64",
+                  "version": "0.21.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0134",
+              "package": "rustls-pemfile",
+              "title": "rustls-pemfile is unmaintained",
+              "description": "The rustls-pemfile crate is no longer maintained. The repository has been archived since August\n2025, and users are encouraged to depend directly on the underlying PEM parsing code included\nin rustls-pki-types since 1.9.0. The latest version of rustls-pemfile is in fact a thin wrapper\naround the same code used in rustls-pki-types, so migrating should be straightforward.\n\nThe new API is represented by the [`PemObject`][PemObject] trait, which provides methods for\nreading a single or multiple PEM objects from a file or byte slice.\n\n[PemObject]: https://docs.rs/rustls-pki-types/latest/rustls_pki_types/pem/trait.PemObject.html",
+              "date": "2025-11-28",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/pemfile/issues/61",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          }
+        ]
+      }
+    },
+    "after": {
+      "database": {
+        "advisory-count": 1348,
+        "last-commit": null,
+        "last-updated": null
+      },
+      "lockfile": {
+        "dependency-count": 509
+      },
+      "settings": {
+        "target_arch": [],
+        "target_os": [],
+        "severity": null,
+        "ignore": [],
+        "informational_warnings": [
+          "unmaintained",
+          "unsound",
+          "notice"
+        ]
+      },
+      "vulnerabilities": {
+        "found": true,
+        "count": 17,
+        "list": [
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0258",
+              "package": "h2",
+              "title": "h2 unbounded empty DATA frames",
+              "description": "The h2 crate, used internally by hyper, had a flaw that would accept and queue empty DATA frames without limit.\nIf streams were not actively drained, this could lead to unbounded memory usage, or a panic if the length overflows.\n\nLow severity.\n\nPatched in v0.4.16.",
+              "date": "2026-08-17",
+              "aliases": [
+                "GHSA-q83h-524g-xf6h"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "http",
+                "http2",
+                "h2"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/hyperium/h2/pull/935",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.4.16"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "h2",
+              "version": "0.3.27",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "0beca50380b1fc32983fc1cb4587bfa4bb9e78fc259aad4a0032d2080309222d",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "fnv",
+                  "version": "1.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-core",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-sink",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "futures-util",
+                  "version": "0.3.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "http",
+                  "version": "0.2.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indexmap",
+                  "version": "2.14.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tokio",
+                  "version": "1.53.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tokio-util",
+                  "version": "0.7.19",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2025-0020",
+              "package": "pyo3",
+              "title": "Risk of buffer overflow in `PyString::from_object`",
+              "description": "`PyString::from_object` took `&str` arguments and forwarded them directly to the Python C API without checking for terminating nul bytes. This could lead the Python interpreter to read beyond the end of the `&str` data and potentially leak contents of the out-of-bounds read (by raising a Python exception containing a copy of the data including the overflow).\n\nIn PyO3 0.24.1 this function will now allocate a `CString` to guarantee a terminating nul bytes. PyO3 0.25 will likely offer an alternative API which takes `&CStr` arguments.",
+              "date": "2025-04-01",
+              "aliases": [
+                "GHSA-pph8-gcv7-4qj5"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "memory-exposure"
+              ],
+              "keywords": [
+                "buffer-overflow"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/PyO3/pyo3/issues/5005",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.24.1"
+              ],
+              "unaffected": []
+            },
+            "affected": {
+              "arch": [],
+              "os": [],
+              "functions": {
+                "pyo3::types::PyString::from_object": [
+                  "<0.24.1"
+                ],
+                "pyo3::types::PyString::from_object_bound": [
+                  "<0.24.1",
+                  ">=0.21.0"
+                ]
+              }
+            },
+            "package": {
+              "name": "pyo3",
+              "version": "0.22.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "f402062616ab18202ae8319da13fa4279883a2b8a9d9f83f20dbade813ce1884",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indoc",
+                  "version": "2.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "memoffset",
+                  "version": "0.9.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "portable-atomic",
+                  "version": "1.15.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-build-config",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-ffi",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-macros",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "unindent",
+                  "version": "0.2.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0177",
+              "package": "pyo3",
+              "title": "Missing `Sync` bound on `PyCFunction::new_closure` closures",
+              "description": "`PyCFunction::new_closure` (and the temporary `new_closure_bound` complement in\nthe 0.21–0.22 series) required the supplied closure to be `Send + 'static` but\nnot `Sync`. The resulting `PyCFunction` is a Python callable that can be\ninvoked from any Python thread, which means the closure may be called\nconcurrently from multiple threads, and needs a `Sync` bound to prevent\npossible data races.\n\nThe problem exists under all Python versions but is particularly vulnerable under\nthe newer free-threaded Python variant, which do not have serial execution\nimposed by the Global Interpreter Lock. Under releases protected by the GIL,\nthe ability to \"detach\" from the Python interpreter temporarily inside the closure\n(e.g. by `Python::detach`) makes it possible for interleaved and/or concurrent\nexecution of various portions of the closure.\n\nPyO3 0.29.0 added a `Sync` bound to close this thread-safety bug.",
+              "date": "2026-06-11",
+              "aliases": [
+                "GHSA-chgr-c6px-7xpp"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "thread-safety"
+              ],
+              "keywords": [
+                "thread-safety",
+                "unsound"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/PyO3/pyo3/pull/6096",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.29.0"
+              ],
+              "unaffected": []
+            },
+            "affected": {
+              "arch": [],
+              "os": [],
+              "functions": {
+                "pyo3::types::PyCFunction::new_closure": [
+                  ">=0.15.0, <0.29.0"
+                ],
+                "pyo3::types::PyCFunction::new_closure_bound": [
+                  ">=0.21.0, <0.23.0"
+                ]
+              }
+            },
+            "package": {
+              "name": "pyo3",
+              "version": "0.22.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "f402062616ab18202ae8319da13fa4279883a2b8a9d9f83f20dbade813ce1884",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "indoc",
+                  "version": "2.0.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "memoffset",
+                  "version": "0.9.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "portable-atomic",
+                  "version": "1.15.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-build-config",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-ffi",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pyo3-macros",
+                  "version": "0.22.6",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "unindent",
+                  "version": "0.2.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0340",
+              "package": "quinn-proto",
+              "title": "Peer minimum ACK delay can panic quinn-proto when ACK_FREQUENCY transmission is enabled",
+              "description": "When sending ACK_FREQUENCY frames is enabled through\n`TransportConfig::ack_frequency_config(Some(..))`, the peer's transport parameters could cause\n`AckFrequencyState::candidate_max_ack_delay` to call `Duration::clamp` with a minimum greater\nthan its maximum, which panics.\n\nFor example, a peer advertising a `min_ack_delay` of 100,000 microseconds and a `max_ack_delay`\nof 100 milliseconds passes transport parameter validation. At a 5 ms RTT, the lower bound of the\nclamp becomes 100 ms while the upper bound is 25 ms, violating the precondition of `clamp` and\npanicking while driving the connection. Both automatically derived and explicitly configured\nmaximum ACK delays use this calculation.\n\nSending ACK_FREQUENCY frames is disabled by default, so only endpoints that opt in are affected.\n\nThe flaw was corrected in 0.11.18 by computing the delay with explicit minimum and maximum bounds\ninstead of `clamp`.\n\nThanks to [@zerox80](https://github.com/zerox80) for reporting this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-3g6h-r5qx-f6hq"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2868",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.11.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.46",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0338",
+              "package": "quinn-proto",
+              "title": "Remote peer can panic quinn-proto with zero-length STREAM frames during unordered reads",
+              "description": "When a stream is read in unordered mode (for example through `RecvStream::read(false)` in\nquinn-proto or `read_unordered` in `quinn`), quinn-proto proactively deduplicates received data\nby recording received ranges in a `RangeSet` through its `replace` method. When an incoming\nSTREAM frame carried an empty payload, the `Drop` implementation of the iterator returned by\n`replace` inserted an empty range into the set, violating the invariant that stored ranges are\nnon-empty. Subsequent frames overlapping that region then caused a panic while processing the\nstream.\n\nA remote peer can trigger this with five small STREAM frames (two of them zero-length) once the\napplication has put the stream in unordered-read mode. The default ordered read path is not\naffected.\n\nThe flaw was corrected in 0.11.18 by ignoring empty ranges in `RangeSet::replace`.\n\nThanks to Otto Hermann ([@ojhermann](https://github.com/ojhermann)) for reporting this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-465w-v9q3-7j98"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2868",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.7.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.46",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0343",
+              "package": "quinn-proto",
+              "title": "Outgoing datagram buffer accounting can panic the sender in quinn-proto",
+              "description": "The limit on memory used to buffer outgoing datagrams, introduced in 0.11.17, subtracted an\nevicted datagram's size from the buffered byte counter twice when `Datagrams::send` was called\nwith `drop = true` (as `Connection::send_datagram` in the `quinn` crate does) while the buffer was\nfull. Under sustained eviction the counter drifts below its true value: debug builds panic with an\ninteger underflow, while release builds wrap the counter, drain the whole queue, and then panic on\na desynchronization check in a later `send` call. In `quinn`, this panic occurs while the\nconnection lock is held, poisoning it and causing a double panic (and thus an abort) when the\nconnection is dropped.\n\nThis can be triggered without a malicious peer, by an application that sends a burst of datagrams\nand then idles. It can also be triggered by a peer that keeps the connection alive with PING frames\nwhile withholding acknowledgements, so that the sender's congestion window stays closed and the\noutgoing queue never drains. Applications that use `send_datagram_wait` are not affected.\n\nOnly 0.11.17 is affected; the flaw was corrected in 0.11.18 by removing the redundant subtraction.\n\nThanks to [@alexpyattaev](https://github.com/alexpyattaev) for reporting and\n[@vcarus](https://github.com/vcarus) for fixing this issue.",
+              "date": "2026-09-14",
+              "aliases": [
+                "GHSA-ppcp-v39w-8jq2"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "panic"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:N/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/quinn-rs/quinn/pull/2806",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.11.18"
+              ],
+              "unaffected": [
+                "<0.11.17"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "quinn-proto",
+              "version": "0.11.17",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "04759210543be93709136e28212294a659ef5001836ff4eab4d663e4529bba83",
+              "dependencies": [
+                {
+                  "name": "bytes",
+                  "version": "1.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "getrandom",
+                  "version": "0.4.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "lru-slab",
+                  "version": "0.1.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rand_pcg",
+                  "version": "0.10.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustc-hash",
+                  "version": "2.1.3",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls",
+                  "version": "0.23.46",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-pki-types",
+                  "version": "1.15.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "slab",
+                  "version": "0.4.12",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "thiserror",
+                  "version": "2.0.20",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tinyvec",
+                  "version": "1.13.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "tracing",
+                  "version": "0.1.44",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-time",
+                  "version": "1.1.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2025-0009",
+              "package": "ring",
+              "title": "Some AES functions may panic when overflow checking is enabled.",
+              "description": "`ring::aead::quic::HeaderProtectionKey::new_mask()` may panic when overflow\nchecking is enabled. In the QUIC protocol, an attacker can induce this panic by\nsending a specially-crafted packet. Even unintentionally it is likely to occur\nin 1 out of every 2**32 packets sent and/or received.\n\nOn 64-bit targets operations using `ring::aead::{AES_128_GCM, AES_256_GCM}` may\npanic when overflow checking is enabled, when encrypting/decrypting approximately\n68,719,476,700 bytes (about 64 gigabytes) of data in a single chunk. Protocols\nlike TLS and SSH are not affected by this because those protocols break large\namounts of data into small chunks. Similarly, most applications will not\nattempt to encrypt/decrypt 64GB of data in one chunk.\n\nOverflow checking is not enabled in release mode by default, but\n`RUSTFLAGS=\"-C overflow-checks\"` or `overflow-checks = true` in the Cargo.toml\nprofile can override this. Overflow checking is usually enabled by default in\ndebug mode.",
+              "date": "2025-03-06",
+              "aliases": [
+                "CVE-2025-4432",
+                "GHSA-4p46-pwfr-66x6",
+                "GHSA-c86p-w88r-qvqr"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/briansmith/ring/blob/main/RELEASES.md#version-01712-2025-03-05",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.17.12"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "ring",
+              "version": "0.16.20",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3053cf52e236a3ed746dfc745aa9cacf1b791d846bdaf412f60a8d7d6e17c8fc",
+              "dependencies": [
+                {
+                  "name": "cc",
+                  "version": "1.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "spin",
+                  "version": "0.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-sys",
+                  "version": "0.3.104",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "winapi",
+                  "version": "0.3.9",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0346",
+              "package": "rustls",
+              "title": "`Debug` impls for client session values expose TLS secrets",
+              "description": "The `Debug` implementations of `Tls12ClientSessionValue` and\n`Tls13ClientSessionValue` were derived, and so included the TLS 1.2 master\nsecret or TLS 1.3 resumption PSK in their output.\n\nCustom `ClientSessionStore` implementations that format these values with\n`Debug` (for example, when logging) could disclose these secrets to readers of\nthe logs. This conflicts with rustls's\n[key-material redaction policy](https://github.com/rustls/rustls/blob/99f2358cae2954837dbb866faf6727de75489ab9/SECURITY.md#boundary-public-api).\n\nOrdinary connection and built-in session cache `Debug` output is redacted and\nis not affected.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-c8m5-c952-6cm4"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:L/AC:H/PR:H/UI:R/S:U/C:H/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3299",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": [
+                "<0.21.0"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.21.12",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3f56a14d1f48b391359b22f731fd4bd7e43c97f3c50eee276f3aa09c94784d3e",
+              "dependencies": [
+                {
+                  "name": "log",
+                  "version": "0.4.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.101.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sct",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0349",
+              "package": "rustls",
+              "title": "Unauthenticated ServerHello can downgrade later connections to classical key exchange",
+              "description": "The client recorded the server-selected key exchange group for each server\nname when processing the ServerHello, before the server was authenticated.\nThis record is used to predict which key share to send in future ClientHellos\nto that server name.\n\nA network attacker can answer one connection attempt with a ServerHello\nselecting X25519, and then close the connection. Later ClientHellos for that\nname carry only an X25519 key share, while `supported_groups` still lists\nX25519MLKEM768 first. If the genuine server accepts that share rather than\nsending a HelloRetryRequest for its preferred hybrid group, the handshake\ncompletes with classical-only key exchange and no error. This persists for as\nlong as the entry stays in the client's session store.\n\nThe impact is loss of post-quantum confidentiality for affected connections\n(\"harvest now, decrypt later\"). There is no key compromise and no\nauthentication bypass.\n\nThe following are not affected:\n\n- connections to servers which send a HelloRetryRequest for their preferred group,\n- clients with resumption disabled (as nothing is stored), and\n- other server names.\n\nThis behaviour is discussed in\n[draft-ietf-tls-key-share-prediction](https://www.ietf.org/archive/id/draft-ietf-tls-key-share-prediction-01.html#name-security-considerations),\nso the practical impact depends largely on server policy.",
+              "date": "2026-10-14",
+              "aliases": [
+                "GHSA-w44r-93j7-qv28"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [],
+              "cvss": "CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:L/I:N/A:N",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/rustls/pull/3355",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.23.46"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls",
+              "version": "0.21.12",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3f56a14d1f48b391359b22f731fd4bd7e43c97f3c50eee276f3aa09c94784d3e",
+              "dependencies": [
+                {
+                  "name": "log",
+                  "version": "0.4.34",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "rustls-webpki",
+                  "version": "0.101.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sct",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0099",
+              "package": "rustls-webpki",
+              "title": "Name constraints were accepted for certificates asserting a wildcard name",
+              "description": "Permitted subtree name constraints for DNS names were accepted for certificates asserting a wildcard name.\n\nThis was incorrect because, given a name constraint of `accept.example.com`, `*.example.com` could feasibly allow a name of `reject.example.com` which is outside the constraint.\nThis is very similar to [CVE-2025-61727](https://go.dev/issue/76442).\n\nSince name constraints are restrictions on otherwise properly-issued certificates, this bug is reachable only after signature verification and requires misissuance to exploit.\n\nThis vulnerability is identified as [GHSA-xgp8-3hg3-c2mh](https://github.com/rustls/webpki/security/advisories/GHSA-xgp8-3hg3-c2mh). Thank you to [@1seal](https://github.com/1seal) for the report.",
+              "date": "2026-04-14",
+              "aliases": [
+                "CVE-2026-93601",
+                "GHSA-xgp8-3hg3-c2mh"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [
+                "name constraints",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.12, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.6"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0098",
+              "package": "rustls-webpki",
+              "title": "Name constraints for URI names were incorrectly accepted",
+              "description": "Name constraints for URI names were ignored and therefore accepted.\n\nNote this library does not provide an API for asserting URI names, and URI name constraints are otherwise not implemented.  URI name constraints are now rejected unconditionally.\n\nSince name constraints are restrictions on otherwise properly-issued certificates, this bug is reachable only after signature verification and requires misissuance to exploit.\n\nThis vulnerability is identified as [GHSA-965h-392x-2mh5](https://github.com/rustls/webpki/security/advisories/GHSA-965h-392x-2mh5). Thank you to [@1seal](https://github.com/1seal) for the report.",
+              "date": "2026-04-14",
+              "aliases": [
+                "CVE-2026-93600",
+                "GHSA-965h-392x-2mh5"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [
+                "name constraints",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.12, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.6"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0382",
+              "package": "rustls-webpki",
+              "title": "Certificate verification may accept distrusted intermediates",
+              "description": "Affected versions may accept certificate paths containing distrusted emSign\nintermediate public keys when the configured trust anchors allow such paths.\nThe private keys corresponding to these intermediates are now well known.\n\nVersions 0.103.16 and 0.104.0-alpha.8 reject paths containing these public keys.",
+              "date": "2026-10-20",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki/pull/546",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.16, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.8"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0104",
+              "package": "rustls-webpki",
+              "title": "Reachable panic in certificate revocation list parsing",
+              "description": "A panic was reachable when parsing certificate revocation lists via [`BorrowedCertRevocationList::from_der`]\nor [`OwnedCertRevocationList::from_der`].  This was the result of mishandling a syntactically valid empty\n`BIT STRING` appearing in the `onlySomeReasons` element of a `IssuingDistributionPoint` CRL extension.\n\nThis panic is reachable prior to a CRL's signature being verified.\n\nApplications that do not use CRLs are not affected.\n\nThank you to [@tynus3](https://github.com/tynus3) for the report.",
+              "date": "2026-04-22",
+              "aliases": [
+                "CVE-2026-93599",
+                "GHSA-82j2-j2ch-gfr8"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "denial-of-service"
+              ],
+              "keywords": [
+                "crl",
+                "certificate revocation list",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=0.103.13, <0.104.0-alpha.1",
+                ">=0.104.0-alpha.7"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "rustls-webpki",
+              "version": "0.101.7",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "8b6275d1ee7a1cd780b64aca7726599a1dbc893b1e64144529e55c3c2f745765",
+              "dependencies": [
+                {
+                  "name": "ring",
+                  "version": "0.17.14",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.9.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0381",
+              "package": "webpki-roots",
+              "title": "Bundled root certificates allow trust in distrusted emSign intermediates",
+              "description": "Affected versions include `emSign ECC Root CA - G3`, which can allow certificate\npaths through distrusted emSign intermediates.\n\nAffected versions may accept certificate paths containing distrusted emSign\nintermediate public keys. The private keys corresponding to these intermediates\nare now well known.\n\nVersion 1.0.10+ removes this root.\n\nThe `webpki-roots` 0.26.11 compatibility package contains no independent trust\nstore and re-exports the roots from its separately resolved 1.x dependency.\nThat parent dependency must resolve to 1.0.10 or newer; an older parent remains\naffected by this advisory.",
+              "date": "2026-10-19",
+              "aliases": [
+                "CVE-2026-111943"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "crypto-failure"
+              ],
+              "keywords": [
+                "certificate",
+                "distrust",
+                "x509"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [
+                "https://emudhra.we-have-a-problem.com/",
+                "https://bugzilla.mozilla.org/show_bug.cgi?id=2083449"
+              ],
+              "source": null,
+              "url": "https://github.com/rustls/webpki-roots/pull/133",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=1.0.10"
+              ],
+              "unaffected": [
+                "=0.26.11"
+              ]
+            },
+            "affected": null,
+            "package": {
+              "name": "webpki-roots",
+              "version": "0.25.4",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "5f20c57d8d7db6d3b86154206ae5d8fba62dd39573114de97c2cb0578251f8e1",
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0367",
+              "package": "zip",
+              "title": " Insecure Preservation of SUID/SGID Bits during ZIP Extraction Leading to Potential Privilege Escalation",
+              "description": "The `zip` crate preserves privileged Unix permission bits (SUID, SGID, and sticky bits) from ZIP `external_attributes` during extraction, instead of masking them to safe permission bits. If a privileged process (for example, `root` in an installer, CI/CD pipeline, or container build) extracts an attacker-controlled ZIP archive using `ZipArchive::extract()` or the stream extraction API, files can be created as setuid-root or setgid. This behavior allows the creation of SUID/SGID files during extraction, which can lead to local privilege escalation depending on the execution environment.\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-vv5m-jxxh-4627",
+              "date": "2026-10-09",
+              "aliases": [
+                "GHSA-vv5m-jxxh-4627"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "suid",
+                "sgid"
+              ],
+              "cvss": "CVSS:3.1/AV:L/AC:L/PR:L/UI:R/S:U/C:H/I:H/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0368",
+              "package": "zip",
+              "title": "zip: `ZipArchive::extract` creates symbolic links whose attacker-controlled targets are outside the destination directory",
+              "description": "In `zip` 9.0.0-pre2, `ZipArchive::extract` creates a symbolic link from an archive entry after validating only the output entry path. The link target bytes are passed directly to the platform symlink API, so a malicious archive can create an entry inside the destination that resolves to an attacker-chosen path outside it. This behavior was verified on macOS and Linux. On either platform, a subsequent application read or write through that extracted entry accesses the external target with the extracting process's permissions.\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-4v9h-p7m9-rh26",
+              "date": "2026-10-09",
+              "aliases": [
+                "GHSA-4v9h-p7m9-rh26"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "symlink"
+              ],
+              "cvss": null,
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          },
+          {
+            "advisory": {
+              "id": "RUSTSEC-2026-0369",
+              "package": "zip",
+              "title": "ZipStreamReader::extract() and ZipArchive::extract() apply Unix permissions through symlinks without confining the target",
+              "description": "`ZipStreamReader::extract()` applies Unix permissions through extracted symlinks without validating the symlink target stays within the destination\n\nFor further details see: https://github.com/zip-rs/zip2/security/advisories/GHSA-4684-h2q9-2vcp",
+              "date": "2026-10-10",
+              "aliases": [
+                "GHSA-4684-h2q9-2vcp"
+              ],
+              "related": [],
+              "collection": "crates",
+              "categories": [
+                "privilege-escalation"
+              ],
+              "keywords": [
+                "privilege-escalation",
+                "symlink",
+                "permissions"
+              ],
+              "cvss": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:N/I:H/A:H",
+              "informational": null,
+              "references": [],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "versions": {
+              "patched": [
+                ">=9.0.0"
+              ],
+              "unaffected": []
+            },
+            "affected": null,
+            "package": {
+              "name": "zip",
+              "version": "0.6.6",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "760394e246e4c28189f19d488c058bf16f564016aefac5d32bb1f3b51d5e9261",
+              "dependencies": [
+                {
+                  "name": "aes",
+                  "version": "0.8.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "bzip2",
+                  "version": "0.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "constant_time_eq",
+                  "version": "0.1.5",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crc32fast",
+                  "version": "1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "crossbeam-utils",
+                  "version": "0.8.23",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "flate2",
+                  "version": "1.1.10",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "hmac",
+                  "version": "0.12.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "pbkdf2",
+                  "version": "0.11.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "sha1",
+                  "version": "0.10.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "time",
+                  "version": "0.3.55",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "zstd",
+                  "version": "0.11.2+zstd.1.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            }
+          }
+        ]
+      },
+      "warnings": {
+        "unmaintained": [
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "fxhash",
+              "version": "0.2.1",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "c31b6d751ae2c7f11320402d34e41349dd1016f8d5d45e48c4312bc8625af50c",
+              "dependencies": [
+                {
+                  "name": "byteorder",
+                  "version": "1.5.0",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0057",
+              "package": "fxhash",
+              "title": "fxhash - no longer maintained",
+              "description": "The fxhash crate is no longer maintained.\n\nThe repository is stale and owner is no longer active on GitHub.\n\nPlease take a look at [rustc-hash](https://github.com/rust-lang/rustc-hash) instead.\n```",
+              "date": "2025-09-05",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/cbreeden/fxhash/issues/20",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "instant",
+              "version": "0.1.13",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "e0242819d153cba4b4b05a5a8f2a7e9bbf97b6055b2a002b395c96b5ff3c0222",
+              "dependencies": [
+                {
+                  "name": "cfg-if",
+                  "version": "1.0.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2024-0384",
+              "package": "instant",
+              "title": "`instant` is unmaintained",
+              "description": "This crate is no longer maintained, and the author recommends using the maintained [`web-time`] crate instead.\n\n[`web-time`]: https://crates.io/crates/web-time",
+              "date": "2024-09-01",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [
+                "https://crates.io/crates/instant/0.1.13",
+                "https://github.com/sebcrozet/instant/issues/52"
+              ],
+              "source": null,
+              "url": null,
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "ring",
+              "version": "0.16.20",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "3053cf52e236a3ed746dfc745aa9cacf1b791d846bdaf412f60a8d7d6e17c8fc",
+              "dependencies": [
+                {
+                  "name": "cc",
+                  "version": "1.4.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "libc",
+                  "version": "0.2.189",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "once_cell",
+                  "version": "1.21.4",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "spin",
+                  "version": "0.5.2",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "untrusted",
+                  "version": "0.7.1",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "web-sys",
+                  "version": "0.3.104",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                },
+                {
+                  "name": "winapi",
+                  "version": "0.3.9",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0010",
+              "package": "ring",
+              "title": "Versions of *ring* prior to 0.17 are unmaintained.",
+              "description": "*ring* 0.16.20 was released over 4 years ago and isn't maintained, tested, etc.\n\nAdditionally, the project's general policy is to only patch the latest release,\nwhich is 0.17.12 now. It will be difficult for anybody to backport future fixes\nto versions earlier than 0.17.10 due to license changes.",
+              "date": "2025-03-05",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/briansmith/ring/discussions/2450",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": [
+                ">=0.17"
+              ]
+            }
+          },
+          {
+            "kind": "unmaintained",
+            "package": {
+              "name": "rustls-pemfile",
+              "version": "1.0.4",
+              "source": "registry+https://github.com/rust-lang/crates.io-index",
+              "checksum": "1c74cae0a4cf6ccbbf5f359f08efdf8ee7e1dc532573bf0db71968cb56b1448c",
+              "dependencies": [
+                {
+                  "name": "base64",
+                  "version": "0.21.7",
+                  "source": "registry+https://github.com/rust-lang/crates.io-index"
+                }
+              ],
+              "replace": null
+            },
+            "advisory": {
+              "id": "RUSTSEC-2025-0134",
+              "package": "rustls-pemfile",
+              "title": "rustls-pemfile is unmaintained",
+              "description": "The rustls-pemfile crate is no longer maintained. The repository has been archived since August\n2025, and users are encouraged to depend directly on the underlying PEM parsing code included\nin rustls-pki-types since 1.9.0. The latest version of rustls-pemfile is in fact a thin wrapper\naround the same code used in rustls-pki-types, so migrating should be straightforward.\n\nThe new API is represented by the [`PemObject`][PemObject] trait, which provides methods for\nreading a single or multiple PEM objects from a file or byte slice.\n\n[PemObject]: https://docs.rs/rustls-pki-types/latest/rustls_pki_types/pem/trait.PemObject.html",
+              "date": "2025-11-28",
+              "aliases": [],
+              "related": [],
+              "collection": "crates",
+              "categories": [],
+              "keywords": [],
+              "cvss": null,
+              "informational": "unmaintained",
+              "references": [],
+              "source": null,
+              "url": "https://github.com/rustls/pemfile/issues/61",
+              "withdrawn": null,
+              "license": "CC0-1.0",
+              "expect-deleted": false
+            },
+            "affected": null,
+            "versions": {
+              "patched": [],
+              "unaffected": []
+            }
+          }
+        ]
+      }
+    }
+  },
+  "scope": "Only Cargo.lock production diff; no manifests or application source changes; no ignore rules; no main merge or production connection.",
+  "not_verified": [
+    "No full release gate or release binary build: complete security acceptance is blocked by the permitted lock-only scope",
+    "No production binary/source/CA inspection or deployment",
+    "No Hyperliquid live REST/WS smoke test",
+    "Go/Python/OS/nginx side items not changed"
+  ]
+}

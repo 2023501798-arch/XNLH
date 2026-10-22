@@ -1,3 +1,9 @@
+> **TLS依赖核查结果（codex；2026-10-22 06:31:10 UTC）**：精确三包更新已保存，但旧TLS树令安全验收不通过；不忽略公告、不擅改Cargo.toml/业务。EF02按用户要求继续暂停，独立修复工作树及18项定向结果保留，未终验或合入。
+
+> **TLS安全升级开工（codex；2026-10-22）**：用户紧急工单CVE-2026-111943，基线c9b7c7f。EF02实现暂停并保留原工作树，不并入本批。仅定向升级Cargo.lock，核实旧0.21/0.101/0.25链路残留；有额外范围先明确原因，不擅改业务/生产或系统证书。
+
+- [ ] **T-SEC-20261022-EMUDHRA-TLS**（codex）：partial_lock_upgrade_audit_failed_scope_expansion_needed。三包精确升级0.23.46/0.103.16/1.0.10，全工作区locked check通过；旧0.21.12/0.101.7/0.25.4仍在SDK/ethers/旧HTTP与WS树中。cargo audit固定官方库实际退出1，目标残留0381/0382/0346/0349；未全量门禁/未release/未合/未部署，不能称生产已修复。需用户确认扩大依赖声明/必要适配范围。见[证据与阻塞](../../archive/docs/TLS_SECURITY_SCOPE_CODEX_20261022.md)。
+
 > **批次终验（codex；2026-10-22 05:07:46 UTC）**：SD-01与客户端离线测试初始化修复统一候选；固定2230979全量13/13、数字退出0，客户端禁网36通过。包含前次已授权EF-01部署收据，旧候选不重复合；本轮未连生产，待用户批准合main。
 
 > **客户端离线测试修复开工（codex；2026-10-22）**：用户明确“开始吧”；仅测试初始化与回归，先禁网复现再修，不改生产成交解析/策略/风控。SD-01及前次发布收据已纳入本统一后继候选，旧分支不重复合；未合main/未连生产。
@@ -21,7 +27,7 @@
 - [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
 - [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：paused_by_user_for_tls_security。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户明确暂停，未完成最终验收/合入/部署。源码与收据保留，不并入TLS候选，不沿用旧P2未核实状态。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。

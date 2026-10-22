@@ -9,6 +9,15 @@
 
 
 
+## 2026-10-22（eMudhra TLS依赖紧急核查）
+
+### [DEC-20261022-06] 精确更新三包并保留旧TLS链阻塞（codex）
+
+- **背景/范围**：用户暂停EF02，提交CVE-2026-111943安全工单，限定本批生产改动为Cargo.lock。基线c9b7c7f；本轮未把EF02未完成代码纳入安全候选。
+- **决策/事实**：精确rustls0.23.46、rustls-webpki0.103.16、webpki-roots1.0.10，撤回Cargo解析器附带tempfile/getrandom边变化；未动manifest/API/业务/根存储。旧SDK/ethers/reqwest0.11/WS仍引入rustls0.21.12、webpki0.101.7、roots0.25.4，不能以新分支更新冒充全树安全。
+- **验证/影响**：locked offline workspace check通过；固定官方公告库cargo audit退出1，更新后目标0381/0382/0346/0349仍命中旧包。ECH0347原0.23.43实际不受影响；不忽略公告或放宽验证。详见[原始证据与后续范围](../../archive/docs/TLS_SECURITY_SCOPE_CODEX_20261022.md)，记录2026-10-22 06:31:10 UTC。
+- **授权边界**：仅保存部分修复与失败证据；未跑最终全量门禁/构建release/合main/连接生产/读库/部署/重启/回滚。扩大Cargo.toml及SDK/客户端适配先由用户确认；Go/Python/系统CA/nginx各自处理，不能代替Rust发布。
+
 ## 2026-10-22（客户端测试初始化）
 
 ### [DEC-20261022-04] 本地fixture不隐式访问测试网（codex）
