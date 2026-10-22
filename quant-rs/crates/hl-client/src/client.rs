@@ -6,7 +6,7 @@ use crate::models::{
 };
 use anyhow::{anyhow, Result};
 use chrono::{TimeZone, Utc};
-use ethers::signers::LocalWallet;
+use ethers_signers::LocalWallet;
 use futures_util::{SinkExt, StreamExt};
 use hyperliquid_rust_sdk::{
     BaseUrl, ClientCancelRequest, ClientCancelRequestCloid, ClientLimit, ClientOrder,
@@ -534,7 +534,7 @@ impl HlClient {
             .map_err(|e| anyhow!("Failed to parse agent private key: {}", e))?;
 
         // T-OPS-36: 为底层 SDK 注入带 5s 应用层超时的 HTTP 客户端，避免 /info 与 /exchange 无限挂起
-        let sdk_http = reqwest_011::Client::builder()
+        let sdk_http = reqwest::Client::builder()
             .timeout(Duration::from_secs(5))
             .build()
             .unwrap_or_default();
@@ -623,14 +623,18 @@ impl HlClient {
                             "method": "subscribe",
                             "subscription": {"type": "allMids"}
                         });
-                        let _ = ws_stream.send(WsMessage::Text(sub_main.to_string())).await;
+                        let _ = ws_stream
+                            .send(WsMessage::Text(sub_main.to_string().into()))
+                            .await;
 
                         // 2. 订阅 xyz DEX (HIP-2 股票与 TradFi 资产)
                         let sub_xyz = serde_json::json!({
                             "method": "subscribe",
                             "subscription": {"type": "allMids", "dex": "xyz"}
                         });
-                        let _ = ws_stream.send(WsMessage::Text(sub_xyz.to_string())).await;
+                        let _ = ws_stream
+                            .send(WsMessage::Text(sub_xyz.to_string().into()))
+                            .await;
                         println!("[WS Feed] Subscribed to AllMids (main + xyz DEX)");
 
                         let mut ping_interval = tokio::time::interval(Duration::from_secs(20));
@@ -640,7 +644,7 @@ impl HlClient {
                             tokio::select! {
                                 _ = ping_interval.tick() => {
                                     let ping_msg = serde_json::json!({"method": "ping"});
-                                    if let Err(e) = ws_stream.send(WsMessage::Text(ping_msg.to_string())).await {
+                                    if let Err(e) = ws_stream.send(WsMessage::Text(ping_msg.to_string().into())).await {
                                         eprintln!("[WS Feed] Ping failed: {:?}, reconnecting...", e);
                                         break;
                                     }
@@ -3711,14 +3715,14 @@ mod tests {
     }
 
     async fn create_mock_client(url: &str) -> HlClient {
-        let dummy_wallet: ethers::signers::LocalWallet =
+        let dummy_wallet: ethers_signers::LocalWallet =
             "0000000000000000000000000000000000000000000000000000000000000001"
                 .parse()
                 .unwrap();
         let config = HlConfig {
             agent_private_key: "0000000000000000000000000000000000000000000000000000000000000001"
                 .to_string(),
-            master_address: ethers::types::H160::from_low_u64_be(123456),
+            master_address: ethers_core::types::H160::from_low_u64_be(123456),
             is_testnet: true,
             vault_address: None,
             custom_info_url: Some(url.to_string()),

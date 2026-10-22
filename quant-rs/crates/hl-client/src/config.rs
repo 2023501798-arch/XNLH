@@ -1,5 +1,5 @@
 use anyhow::{anyhow, Context, Result};
-use ethers::types::H160;
+use ethers_core::types::H160;
 use std::env;
 use std::str::FromStr;
 

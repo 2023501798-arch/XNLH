@@ -1,0 +1,90 @@
+--- upstream/Cargo.toml.orig
++++ patched/Cargo.toml
+@@ -2,10 +2,10 @@
+ name = "hyperliquid_rust_sdk"
+ version = "0.6.0"
+ edition = "2021"
++autobins = false
+ license = "MIT"
+ description = "Rust SDK for Hyperliquid"
+ homepage = "https://hyperliquid.xyz/"
+-readme = "README.md"
+ documentation = "https://github.com/hyperliquid-dex/hyperliquid-rust-sdk"
+ repository = "https://github.com/hyperliquid-dex/hyperliquid-rust-sdk"
+ 
+@@ -14,18 +14,20 @@
+ [dependencies]
+ chrono = "0.4.26"
+ env_logger = "0.10.0"
+-ethers = {version = "2.0.14", features = ["eip712", "abigen"]}
++ethers-core = { version = "=2.0.14", default-features = false }
++ethers-signers = { version = "=2.0.14", default-features = false }
++ethers-contract-derive = "=2.0.14"
+ futures-util = "0.3.28"
+ hex = "0.4.3"
+ http = "0.2.9"
+ lazy_static = "1.3"
+ log = "0.4.19"
+ rand = "0.8.5"
+-reqwest = "0.11.18"
++reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls"] }
+ serde = {version = "1.0.175", features = ["derive"]}
+ serde_json = "1.0.103"
+ rmp-serde = "1.0.0"
+ thiserror = "1.0.44"
+ tokio = {version = "1.29.1", features = ["full"]}
+-tokio-tungstenite = {version = "0.20.0", features = ["native-tls"]}
++tokio-tungstenite = { version = "0.28", default-features = false, features = ["connect", "rustls-tls-webpki-roots"] }
+ uuid = {version = "1.6.1", features = ["v4"]}
+--- upstream/src/lib.rs
++++ patched/src/lib.rs
+@@ -1,4 +1,17 @@
+ #![deny(unreachable_pub)]
++extern crate self as ethers;
++// Preserve SDK imports while excluding the unused ethers HTTP/provider dependency tree.
++mod core {
++    pub(crate) use ethers_core::k256;
++}
++mod prelude_compat {
++    pub(crate) use ethers_core::k256;
++}
++mod contract {
++    pub(crate) use ethers_contract_derive::{Eip712, EthAbiType};
++}
++use ethers_core::{abi, types, utils};
++use ethers_signers as signers;
+ mod consts;
+ mod errors;
+ mod exchange;
+--- upstream/src/proxy_digest.rs
++++ patched/src/proxy_digest.rs
+@@ -1,6 +1,6 @@
+ // For synchronous signing.
+ // Needed to duplicate our own copy because it wasn't possible to import from ethers-signers.
+-use ethers::prelude::k256::{
++use crate::prelude_compat::k256::{
+     elliptic_curve::generic_array::GenericArray,
+     sha2::{
+         self,
+--- upstream/src/ws/ws_manager.rs
++++ patched/src/ws/ws_manager.rs
+@@ -188,7 +188,9 @@
+                     match serde_json::to_string(&Ping { method: "ping" }) {
+                         Ok(payload) => {
+                             let mut writer = writer.lock().await;
+-                            if let Err(err) = writer.send(protocol::Message::Text(payload)).await {
++                            if let Err(err) =
++                                writer.send(protocol::Message::Text(payload.into())).await
++                            {
+                                 error!("Error pinging server: {err}")
+                             }
+                         }
+@@ -358,7 +360,7 @@
+         .map_err(|e| Error::JsonParse(e.to_string()))?;
+ 
+         writer
+-            .send(protocol::Message::Text(payload))
++            .send(protocol::Message::Text(payload.into()))
+             .await
+             .map_err(|e| Error::Websocket(e.to_string()))?;
+         Ok(())
