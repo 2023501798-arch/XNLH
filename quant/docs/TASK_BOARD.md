@@ -1,3 +1,7 @@
+> **EF-02核查完成（codex；2026-10-22 05:47:15 UTC）**：确认1项P1补账缺陷及两条后续分支，24项定向测试通过；本轮仅离线证据/两文件修复计划，业务未改、未连生产。前批已合状态同步。
+
+> **EF-02核查开工（codex；2026-10-22）**：基线c9b7c7f。只读本地业务源码，私有scratch副本执行减仓/重启/剩仓保护/重复与乱序证据场景；不改模型/阈值，不连生产。前批SD-01、客户端离线测试及发布收据已合c9b7c7f，本轮同步状态，发现问题给最小修复计划。
+
 > **批次终验（codex；2026-10-22 05:07:46 UTC）**：SD-01与客户端离线测试初始化修复统一候选；固定2230979全量13/13、数字退出0，客户端禁网36通过。包含前次已授权EF-01部署收据，旧候选不重复合；本轮未连生产，待用户批准合main。
 
 > **客户端离线测试修复开工（codex；2026-10-22）**：用户明确“开始吧”；仅测试初始化与回归，先禁网复现再修，不改生产成交解析/策略/风控。SD-01及前次发布收据已纳入本统一后继候选，旧分支不重复合；未合main/未连生产。
@@ -18,10 +22,10 @@
 
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
-- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
-- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
+- [x] **T-FIX-20261021-SESSION-SOURCE**（codex）：merged_main_c9b7c7f_not_deployed。本地Python时段源/缓存修复已合，保持策略原口径；最终合批全量13/13。Python新源码尚无本轮发布证据，不能把仓内完成当已部署。见[原修复](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
+- [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：merged_main_c9b7c7f_no_runtime_change。测试模块初始化修复已合；禁网36通过、生产前缀未变、最终合批全量13/13；无需因测试改动重发实盘二进制。见[收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：confirmed_p1_two_file_plan_ready。基线c9b7c7f；8项私有EF02探针+16项既有EF01控制，共24通过/17条EF02场景事实。外部2→1漏记且无待核；后续手工全平因锚定1而拒绝完整2历史，或引擎全平仅记剩1并清锚。已测足额SL/缺SL修复及429保护正常；未证明真实资损。拟engine.rs+external_close_evidence_tests.rs，修复尚未实施；不改模型/阈值/生产。见[证据与最小计划](../../archive/docs/EXTERNAL_REDUCTION_AUDIT_CODEX_20261022.md)。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
@@ -637,7 +641,7 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：session_source_verified_pending_merge_layout_retained（codex；2026-10-22；已部署子项不重做，SD-01修复已验待合，既有物理布局保留）。
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：session_source_merged_main_c9b7c7f_layout_retained（codex；2026-10-22；已部署子项不重做，SD-01已合c9b7c7f，既有物理布局保留）。
   - **2026-10-22 SD-01验收**：ded414c限定默认源与缓存修复全量13/13，待批准合main；其余手动入口/物理角色按既有决定保留，未搬目录或拔链，观察/历史/独立验证缺口不勾完。
   - **2026-10-21总项复核**：原待合状态已过时，前序子项合入/发布证据齐；真实私有源码发现session_detect显式缺库跨目录取旧源并影响Python分类，登记SESSION-SOURCE。手动/研究默认与软链保留有具体原因，不为勾完搬库；详见[收口与剩余范围](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。下方旧阶段按历史时间阅读。
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
