@@ -1,3 +1,5 @@
+> **TLS候选终验（codex；2026-10-22 06:53:30 UTC）**：261ed07全量13/13、138.422s/数字退出0；新release后端参与对账，六目标公告0命中。完整cargo audit仍5项退出1，未合main/未部署；见[最终证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
+
 > **TLS扩围阶段（codex；2026-10-22 06:50:42 UTC）**：依赖迁移及必要兼容完成，六目标公告0命中；准备最终全量验证。完整audit剩余PyO3两项和可选QUIC三项保留，不改审计门禁、不声称全仓清零。
 
 > **TLS扩围实施（codex；2026-10-22）**：用户明确“允许扩大”，实施依赖声明与必要SDK网络兼容；保留原签名算法/类型，不切换上游Alloy架构，不使用系统CA替代编译根存储，不合入或部署。EF02继续暂停。
@@ -6,7 +8,9 @@
 
 > **TLS安全升级开工（codex；2026-10-22）**：用户紧急工单CVE-2026-111943，基线c9b7c7f。EF02实现暂停并保留原工作树，不并入本批。仅定向升级Cargo.lock，核实旧0.21/0.101/0.25链路残留；有额外范围先明确原因，不擅改业务/生产或系统证书。
 
-- [ ] **T-SEC-20261022-EMUDHRA-TLS**（codex）：expanded_implemented_pending_full_gate。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建，最终全量门禁待执行；未合/未部署，生产尚未修复。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
+- [ ] **T-SEC-20261022-EMUDHRA-TLS**（codex）：verified_13_of_13_pending_user_merge。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；未合/未部署，生产尚未修复。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
+
+- [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：triage_pending。实际cargo audit剩余PyO30.22.6两项（2025-0020/2026-0177）和quinn-proto0.11.17三项（2026-0340/0338/0343）。默认workspace未启用QUIC，PyO3为研究扩展路径；仍需逐项审查可达性与最小兼容升级，不声明漏洞已利用或已修复。与本批六目标TLS公告分开处理。
 
 > **批次终验（codex；2026-10-22 05:07:46 UTC）**：SD-01与客户端离线测试初始化修复统一候选；固定2230979全量13/13、数字退出0，客户端禁网36通过。包含前次已授权EF-01部署收据，旧候选不重复合；本轮未连生产，待用户批准合main。
 
