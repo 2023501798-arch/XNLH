@@ -1,6 +1,8 @@
+> **历史快照保留修复开工（codex；2026-10-22）**：用户明确“开始吧”；只改db.rs保留边界及同文件回归，保留30天政策，不恢复生产数据、不连接生产。先在旧SQL上固化反例，再统一可比较时间口径；TLS验收文档0b9a000已纳入本后继候选，旧文档候选不重复合。
+
 > **TLS部署独立验收（codex；2026-10-22 11:55:30 UTC）**：新real运行/磁盘85c39680、opsd8df08e5、PID2666345/NRestarts0；连续约4小时REST/WS/巡检正常，三份已有副本资金/全shadow/成交/池一致。P2快照截止格式及回滚模板缺口另单，生产未写入。后继候选承接qdr交付3ccaab9，旧部署分支不再单独合。见[验收与修正](../../archive/docs/T_DEP_20261022_TLS_ACCEPTANCE_CODEX.md)。
 
-- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：p2_confirmed_plan_ready。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。需同日截止前/等于/后及两格式回归；当前资金持仓不受此清理影响，业务修复尚未授权。
+- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：implemented_targeted_pass_pending_full_gate。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。用户已授权修复；db.rs按实际时间比较，旧5项4失败→修后5通过，引擎225通过、fmt/clippy/契约通过；只读停服副本复核新谓词保留1872条，原副本未修改。全量待固源；未合/未部署。见[修复与收据](../../archive/docs/SNAPSHOT_RETENTION_FIX_CODEX_20261022.md)。
 - [ ] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：p2_template_gap_recorded。旧件SHA已核；现模板直接install且缺停服/重启后身份硬断言。未来执行前须补同目录stage/rename与PID/SHA硬检查并单独授权；本轮不修改远端、不回滚。
 
 > **TLS生产发布完成（qdr；2026-10-22 07:50:15 UTC）**：用户本会话明确授权real/ops部署、前后trading_log.db .backup、停启real与本批临时目录清理。旧real37570f0c/PID2645180、ops2105c084已留底；新real85c39680/PID2666345、opsd8df08e5，三服务active、NRestarts0、参数签名bd92ed9d、5标的/WS/REST/360bars正常；前/停服/后三份副本资金785.76031、空仓、连亏0、kill0、Gate未变，20笔成交不变。07:50:01自然巡检由新ops完成；未回滚/未改配置/cron/Gate/未合main。见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。

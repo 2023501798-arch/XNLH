@@ -1200,9 +1200,18 @@ pub fn get_last_snapshot(conn: &Connection, sym: &str) -> Option<(f64, f64)> {
 /// 定期清理 position_snapshots 中过旧的历史快照 (如 > days_to_keep 天前)
 pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Result<usize> {
     let cutoff = chrono::Utc::now() - chrono::Duration::days(days_to_keep);
+    cleanup_position_snapshots_before(conn, cutoff)
+}
+
+fn cleanup_position_snapshots_before(
+    conn: &Connection,
+    cutoff: chrono::DateTime<chrono::Utc>,
+) -> Result<usize> {
     let cutoff_str = cutoff.to_rfc3339();
+    // Historical rows use both space-separated UTC and RFC3339. Compare instants,
+    // not text; unparseable timestamps yield NULL and are retained for inspection.
     let deleted = conn.execute(
-        "DELETE FROM position_snapshots WHERE ts < ?",
+        "DELETE FROM position_snapshots WHERE julianday(ts) < julianday(?)",
         params![cutoff_str],
     )?;
     Ok(deleted)
@@ -1211,6 +1220,146 @@ pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn retention_fixture(timestamps: &[&str]) -> Connection {
+        let conn = Connection::open_in_memory().unwrap();
+        open_db_with_conn(&conn).unwrap();
+        for (i, timestamp) in timestamps.iter().enumerate() {
+            conn.execute(
+                "INSERT INTO position_snapshots
+                 (ts, symbol, size, entry_price, mark_price, notional, notional_pct, equity)
+                 VALUES (?, ?, 1.0, 10.0, 10.0, 10.0, 0.02, 500.0)",
+                params![timestamp, format!("RETENTION_{i}")],
+            )
+            .unwrap();
+        }
+        conn
+    }
+
+    fn retained_timestamps(conn: &Connection) -> Vec<String> {
+        conn.prepare("SELECT ts FROM position_snapshots ORDER BY id")
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+    }
+
+    #[test]
+    fn test_snapshot_retention_same_day_newer_snapshot_survives() {
+        let conn = retention_fixture(&[
+            "2026-09-22 07:45:47",
+            "2026-09-22 07:45:49",
+            "2026-09-22 23:59:59",
+        ]);
+        let cutoff = chrono::DateTime::parse_from_rfc3339("2026-09-22T07:45:48Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        assert_eq!(cleanup_position_snapshots_before(&conn, cutoff).unwrap(), 1);
+        assert_eq!(
+            retained_timestamps(&conn),
+            ["2026-09-22 07:45:49", "2026-09-22 23:59:59"]
+        );
+    }
+
+    #[test]
+    fn test_snapshot_retention_exact_cutoff_and_mixed_utc_formats() {
+        let inputs = [
+            "2026-09-22 07:45:47",
+            "2026-09-22 07:45:48",
+            "2026-09-22 07:45:49",
+            "2026-09-22T07:45:47Z",
+            "2026-09-22T07:45:48Z",
+            "2026-09-22T07:45:49Z",
+            "2026-09-22T07:45:47+00:00",
+            "2026-09-22T07:45:48+00:00",
+            "2026-09-22T07:45:49+00:00",
+        ];
+        let conn = retention_fixture(&inputs);
+        let cutoff = chrono::DateTime::parse_from_rfc3339("2026-09-22T07:45:48Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        assert_eq!(cleanup_position_snapshots_before(&conn, cutoff).unwrap(), 3);
+        let expected: Vec<String> = inputs
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| i % 3 != 0)
+            .map(|(_, s)| s.to_string())
+            .collect();
+        assert_eq!(retained_timestamps(&conn), expected);
+        // Repeated startup maintenance must not remove additional retained rows.
+        assert_eq!(cleanup_position_snapshots_before(&conn, cutoff).unwrap(), 0);
+    }
+
+    #[test]
+    fn test_snapshot_retention_millisecond_cutoff_is_strict() {
+        let inputs = [
+            "2026-09-22 07:45:48.124",
+            "2026-09-22 07:45:48.125",
+            "2026-09-22 07:45:48.126",
+            "2026-09-22T07:45:48.124+00:00",
+            "2026-09-22T07:45:48.125+00:00",
+            "2026-09-22T07:45:48.126+00:00",
+        ];
+        let conn = retention_fixture(&inputs);
+        let cutoff = chrono::DateTime::parse_from_rfc3339("2026-09-22T07:45:48.125Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        assert_eq!(cleanup_position_snapshots_before(&conn, cutoff).unwrap(), 2);
+        assert_eq!(
+            retained_timestamps(&conn),
+            [inputs[1], inputs[2], inputs[4], inputs[5]]
+        );
+    }
+
+    #[test]
+    fn test_snapshot_retention_unparseable_and_future_values_are_not_deleted() {
+        let inputs = ["", "not-a-timestamp", "2026-09-23 00:00:00"];
+        let conn = retention_fixture(&inputs);
+        let cutoff = chrono::DateTime::parse_from_rfc3339("2026-09-22T07:45:48Z")
+            .unwrap()
+            .with_timezone(&chrono::Utc);
+        assert_eq!(cleanup_position_snapshots_before(&conn, cutoff).unwrap(), 0);
+        assert_eq!(retained_timestamps(&conn), inputs);
+    }
+
+    #[test]
+    fn test_snapshot_retention_public_entry_honors_custom_days_and_other_tables() {
+        let now = chrono::Utc::now();
+        let old = (now - chrono::Duration::days(2))
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
+        let recent = (now - chrono::Duration::hours(12)).to_rfc3339();
+        let conn = retention_fixture(&[&old, &recent]);
+        conn.execute(
+            "INSERT INTO shadow_state(key, value) VALUES ('retention_sentinel', 'unchanged')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO event_log(event_type, symbol, data, created_at)
+             VALUES ('retention_sentinel', 'TEST', '{}', ?)",
+            [&old],
+        )
+        .unwrap();
+        assert_eq!(cleanup_position_snapshots(&conn, 1).unwrap(), 1);
+        assert_eq!(retained_timestamps(&conn), [recent]);
+        assert_eq!(
+            conn.query_row(
+                "SELECT value FROM shadow_state WHERE key = 'retention_sentinel'",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+            "unchanged"
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM event_log", [], |row| row
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+    }
 
     #[test]
     fn test_position_snapshots_and_archive() {
