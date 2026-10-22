@@ -1,3 +1,5 @@
+> **SD-01修复开工（codex；2026-10-22 04:26:39 UTC）**：用户“继续工作吧”，承接现有P1时段默认源工单；本地两文件session_detect.py/test_session_detect.py，先真实消费者/缺源/缓存反例，再最小修复。不改种子/窗口/阈值或生产；上次EF-01发布收据4610b08/dd20c52已快进纳入本统一候选，旧分支不重复合。
+
 > **EF-01部署完成（codex；2026-10-21 16:59:07 UTC）**：main111b761；real16:52:33 UTC启动/PID2645180，运行/磁盘37570f0c一致/NRestarts0；四副本785.76031/0仓及风险/Gate/池/成交一致，16:55:01自然巡检OK；其他服务/ops未动，16:55:51临时目录/stage清理。收据待合，不升级真实成交观察。见[实施收据](../../archive/docs/T_DEP_20261022_EXTERNAL_CLOSE_CODEX.md)。
 
 > **EF-01合入与发布准备（codex；2026-10-21 16:45:15 UTC）**：用户“合入，部署”；main=origin/main=111b761，已构建release37570f0c/离线smoke退出0。只读现场real2641443/736f77fa、三服务active；目前未读生产库、未上传/停服/部署，待本批独立读库授权。部署授权已收到，不等于回滚授权。见[准备清单](../../archive/docs/T_DEP_20261022_EXTERNAL_CLOSE_CODEX.md)。
@@ -10,7 +12,7 @@
 
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
-- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：`confirmed_p1_plan_ready`。显式A缺库时session_detect仍取旧B，真实classify_session受其KR量能影响；Python源边界，非Rust实盘直接调用。拟session_detect.py+test_session_detect.py，不改模型参数；尚未修。见[总项复核与最小计划](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。
+- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：`in_progress_source_boundary_and_cache`。显式A缺库时session_detect仍取旧B，真实classify_session受其KR量能影响；Python源边界，非Rust实盘直接调用。拟session_detect.py+test_session_detect.py，不改模型参数；尚未修。见[总项复核与最小计划](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。
 - [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：证据缺口待修。已有client.rs的8项HTTP fixture在初始化SDK时仍请求testnet，禁网下退出101；27项通过。本轮client.rs零差分，未改源码迁就；后续仅隔离测试初始化再验真实HTTP解析，见EF-01收据。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。

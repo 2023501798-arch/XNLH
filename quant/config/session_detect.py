@@ -11,11 +11,12 @@
   2. 美盘例外覆盖 (如 EWY: 原生韩盘但 v2.0 实测美盘表现更优, 冻结决策)
   3. 本模块成交量指纹 (新上市标的自动归类)
 
-数据源: quant/data/stock_perp.db ohlcv 1H (只读)。任何异常返回 None,
+数据源: 显式文件 > 显式目录内 hyperliquid_1h/alpha > 兼容默认布局 (只读)。任何异常返回 None,
 由调用方保守回退 — 本模块绝不抛断交易链路。
 """
 import os
 import sqlite3
+from pathlib import Path
 
 _KR_WIN = set(range(0, 7))      # UTC 0-6   (KST 09:00-15:30)
 _US_WIN = set(range(13, 21))    # UTC 13-20 (US regular)
@@ -38,6 +39,16 @@ _cache = {}
 
 
 def _default_db():
+    # An explicit directory is a boundary, including when its preferred files are absent.
+    # Resolve it before config.paths: that module may have been imported under an older env.
+    env = os.environ.get('XNLH_DATA_DIR')
+    if env:
+        directory = os.path.abspath(env)
+        for name in ('hyperliquid_1h.db', 'alpha_os.db'):
+            candidate = os.path.join(directory, name)
+            if os.path.exists(candidate):
+                return candidate
+        return os.path.join(directory, 'hyperliquid_1h.db')
     try:
         from config.paths import DB_ALPHA_OS, get_db_path
         hl_db = get_db_path('hyperliquid_1h.db')
@@ -47,12 +58,6 @@ def _default_db():
             return DB_ALPHA_OS
     except Exception:
         pass
-    env = os.environ.get('XNLH_DATA_DIR')
-    if env:
-        for name in ('hyperliquid_1h.db', 'alpha_os.db'):
-            cand = os.path.join(env, name)
-            if os.path.exists(cand):
-                return cand
     here = os.path.dirname(os.path.abspath(__file__))
     root = os.path.dirname(here)
     for cand in (
@@ -67,22 +72,32 @@ def _default_db():
     return os.path.join(root, 'data', 'alpha_os.db')
 
 
+def _source_version(path):
+    stat = path.stat()
+    return stat.st_dev, stat.st_ino, stat.st_size, stat.st_mtime_ns
+
+
 def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
     """按小时成交量时段指纹判定原生市场。返回 'KR' / 'US' / None(不确定)。
 
     优先查现役行情库 (hyperliquid_1h.db / alpha_os.db 的 ohlcv_1h 表)，
-    兼容旧版测试夹具 (ohlcv 表)。结果按 (标的, 库路径) 进程内缓存。
+    兼容旧版测试夹具 (ohlcv 表)。缓存绑定实际文件、回看参数和主库/WAL版本。
     """
-    key = (base_symbol, db_path)
-    if key in _cache:
-        return _cache[key]
+    try:
+        path = Path(db_path or _default_db()).resolve()
+        wal = Path(str(path) + '-wal')
+        version = (_source_version(path), _source_version(wal) if wal.exists() else None)
+        key = (base_symbol, str(path), lookback_days)
+        cached = _cache.get(key)
+        if cached is not None and cached[0] == version:
+            return cached[1]
+    except Exception:
+        return None
 
     result = None
-    path = db_path or _default_db()
     try:
-        if not os.path.exists(path):
-            raise FileNotFoundError(path)
-        conn = sqlite3.connect(f'file:{path}?mode=ro', uri=True)
+        # Encode URI punctuation in real filenames; mode=ro must remain a query option.
+        conn = sqlite3.connect(path.as_uri() + '?mode=ro', uri=True)
         try:
             tables = [r[0] for r in conn.execute(
                 "SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
@@ -124,7 +139,7 @@ def detect_by_volume(base_symbol, db_path=None, lookback_days=_LOOKBACK_DAYS):
             conn.close()
     except Exception:
         result = None
-    _cache[key] = result
+    _cache[key] = (version, result)
     return result
 
 

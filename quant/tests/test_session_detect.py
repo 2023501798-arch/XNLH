@@ -6,6 +6,7 @@
 import os
 import sqlite3
 import time
+from pathlib import Path
 from datetime import datetime, timezone, timedelta
 
 import pytest
@@ -136,3 +137,179 @@ def test_jp_symbols_classify_kr_window(tmp_path, monkeypatch):
     # 对照: 美股与冻结例外不得被带偏。
     assert sb.classify_session('XYZ-SNDK') == 'US'
 
+
+
+@pytest.fixture
+def session_sources(tmp_path, monkeypatch):
+    """Keep all discovered layouts private while using the real resolver/consumer."""
+    import config.paths as paths
+    import config.session_detect as sd
+
+    selected = tmp_path / 'selected'
+    legacy = tmp_path / 'legacy'
+    (legacy / 'quant' / 'config').mkdir(parents=True)
+    (legacy / 'data').mkdir()
+    monkeypatch.setattr(sd, '__file__', str(legacy / 'quant' / 'config' / 'session_detect.py'))
+    monkeypatch.setattr(paths, 'DATA_DIR', selected)
+    monkeypatch.setattr(paths, 'DB_ALPHA_OS', str(selected / 'alpha_os.db'))
+    monkeypatch.setenv('XNLH_DATA_DIR', str(selected))
+    clear_cache()
+    yield sd, paths, selected, legacy / 'data'
+    clear_cache()
+
+
+def _source_db(directory, name='alpha_os.db', market='KR'):
+    directory.mkdir(parents=True, exist_ok=True)
+    db = Path(_make_db(directory, kr_v=100 if market == 'KR' else 10,
+                       us_v=100 if market == 'US' else 10, sym='SOURCECHECK'))
+    target = directory / name
+    db.rename(target)
+    return target
+
+
+def test_session_explicit_missing_directory_does_not_discover_legacy(session_sources):
+    sd, _, selected, legacy = session_sources
+    old = _source_db(legacy)
+    before = old.read_bytes()
+    assert sd.detect_by_volume('SOURCECHECK') is None
+    assert Path(sd._default_db()).parent == selected
+    assert not selected.exists()
+    assert old.read_bytes() == before
+
+
+def test_session_real_classify_consumer_respects_missing_selected_source(session_sources):
+    sd, _, selected, legacy = session_sources
+    from trading.signal_builder import classify_session
+
+    old = _source_db(legacy)
+    before = old.read_bytes()
+    assert classify_session('XYZ-SOURCECHECK') == 'US'
+    assert sd.detect_by_volume('SOURCECHECK') is None
+    assert not selected.exists()
+    assert old.read_bytes() == before
+
+
+def test_session_current_environment_overrides_previously_imported_paths(session_sources, monkeypatch):
+    sd, paths, selected, legacy = session_sources
+    _source_db(legacy, market='KR')
+    chosen = _source_db(selected, name='hyperliquid_1h.db', market='US')
+    monkeypatch.setattr(paths, 'DATA_DIR', legacy)
+    monkeypatch.setattr(paths, 'DB_ALPHA_OS', str(legacy / 'alpha_os.db'))
+    assert Path(sd._default_db()) == chosen
+    assert sd.detect_by_volume('SOURCECHECK') == 'US'
+
+
+def test_session_default_cache_is_bound_to_resolved_source(session_sources, monkeypatch):
+    sd, _, selected, legacy = session_sources
+    _source_db(selected, name='hyperliquid_1h.db', market='KR')
+    _source_db(legacy, name='hyperliquid_1h.db', market='US')
+    assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+    monkeypatch.setenv('XNLH_DATA_DIR', str(legacy))
+    assert sd.detect_by_volume('SOURCECHECK') == 'US'
+    monkeypatch.setenv('XNLH_DATA_DIR', str(selected))
+    assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+
+
+def test_session_relative_explicit_file_cache_tracks_working_directory(session_sources, monkeypatch):
+    sd, _, selected, legacy = session_sources
+    _source_db(selected, market='KR')
+    _source_db(legacy, market='US')
+    monkeypatch.chdir(selected)
+    assert sd.detect_by_volume('SOURCECHECK', db_path='alpha_os.db') == 'KR'
+    monkeypatch.chdir(legacy)
+    assert sd.detect_by_volume('SOURCECHECK', db_path='alpha_os.db') == 'US'
+
+
+def test_session_explicit_file_precedes_default_and_missing_file_never_falls_back(session_sources):
+    sd, _, selected, legacy = session_sources
+    _source_db(legacy, market='KR')
+    chosen = _source_db(selected, market='US')
+    assert sd.detect_by_volume('SOURCECHECK', db_path=chosen) == 'US'
+    missing = selected / 'absent.db'
+    assert sd.detect_by_volume('SOURCECHECK', db_path=missing) is None
+    assert not missing.exists()
+
+
+@pytest.mark.parametrize('name', ['hyperliquid_1h.db', 'alpha_os.db'])
+def test_session_selected_role_and_legacy_alias_compatibility(session_sources, monkeypatch, name):
+    sd, _, selected, legacy = session_sources
+    _source_db(legacy, market='US')
+    chosen = _source_db(selected, name=name, market='KR')
+    assert Path(sd._default_db()) == chosen
+    assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+    if name == 'alpha_os.db':
+        (selected / 'hyperliquid_1h.db').symlink_to('alpha_os.db')
+        clear_cache()
+        assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+    monkeypatch.delenv('XNLH_DATA_DIR')
+    assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+
+
+@pytest.mark.parametrize('bad_kind', ['empty', 'corrupt', 'directory'])
+def test_session_present_invalid_preferred_role_is_not_replaced(session_sources, bad_kind):
+    sd, _, selected, legacy = session_sources
+    _source_db(legacy, market='KR')
+    _source_db(selected, market='KR')
+    preferred = selected / 'hyperliquid_1h.db'
+    if bad_kind == 'directory':
+        preferred.mkdir()
+    else:
+        preferred.write_bytes(b'' if bad_kind == 'empty' else b'not a SQLite database')
+    before = sorted(str(p.relative_to(selected)) for p in selected.rglob('*'))
+    assert sd.detect_by_volume('SOURCECHECK') is None
+    assert sorted(str(p.relative_to(selected)) for p in selected.rglob('*')) == before
+
+
+def test_session_without_environment_keeps_legacy_discovery(session_sources, monkeypatch):
+    sd, _, selected, legacy = session_sources
+    chosen = _source_db(legacy, market='KR')
+    monkeypatch.delenv('XNLH_DATA_DIR')
+    assert Path(sd._default_db()) == chosen
+    assert sd.detect_by_volume('SOURCECHECK') == 'KR'
+    assert not selected.exists()
+
+
+def test_session_relative_selected_directory_stays_selected(session_sources, monkeypatch):
+    sd, _, selected, legacy = session_sources
+    _source_db(legacy, market='KR')
+    monkeypatch.chdir(selected.parent)
+    monkeypatch.setenv('XNLH_DATA_DIR', selected.name)
+    assert sd.detect_by_volume('SOURCECHECK') is None
+    assert Path(sd._default_db()).parent == selected
+    assert not selected.exists()
+
+
+def test_session_explicit_filename_uri_characters_remain_filename(session_sources):
+    sd, _, selected, _ = session_sources
+    chosen = _source_db(selected, name='market #1?.db', market='KR')
+    before = chosen.read_bytes()
+    assert sd.detect_by_volume('SOURCECHECK', db_path=chosen) == 'KR'
+    assert chosen.read_bytes() == before
+    assert sorted(p.name for p in selected.iterdir()) == ['market #1?.db']
+
+
+def test_session_cache_respects_requested_lookback(session_sources):
+    sd, _, selected, _ = session_sources
+    chosen = _source_db(selected, market='KR')
+    with sqlite3.connect(chosen) as conn:
+        conn.execute('DELETE FROM ohlcv WHERE ts > ?', (int(time.time() * 1000) - 3 * 86400000,))
+    assert sd.detect_by_volume('SOURCECHECK', db_path=chosen, lookback_days=1) is None
+    assert sd.detect_by_volume('SOURCECHECK', db_path=chosen, lookback_days=30) == 'KR'
+
+
+@pytest.mark.parametrize('use_wal', [False, True])
+def test_session_cached_result_tracks_selected_file_changes(session_sources, use_wal):
+    sd, _, selected, _ = session_sources
+    chosen = _source_db(selected, market='KR')
+    with sqlite3.connect(chosen) as writer:
+        if use_wal:
+            assert writer.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal'
+        assert sd.detect_by_volume('SOURCECHECK', db_path=chosen) == 'KR'
+        writer.execute(
+            "UPDATE ohlcv SET volume=CASE "
+            "WHEN CAST(strftime('%H', ts / 1000.0, 'unixepoch') AS INT) BETWEEN 13 AND 20 "
+            "THEN 1000 ELSE 1 END")
+        writer.commit()
+        if use_wal:
+            assert Path(str(chosen) + '-wal').stat().st_size > 0
+        assert sd.detect_by_volume('SOURCECHECK', db_path=chosen) == 'US'
