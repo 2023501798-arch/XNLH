@@ -24,6 +24,368 @@ use sltp_engine::{EngineConfig, ExitKind, RustSLTPEngine};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
+/// Independent of live position keys: an internal full exit must not erase unknown slices.
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct InternalReduction {
+    trade_id: String,
+    quantity: f64,
+    price: f64,
+}
+impl InternalReduction {
+    fn cloid(&self) -> ClientOrderId {
+        ClientOrderId::derive(&TradeId::new(&self.trade_id), OrderPurpose::Reduce, 1)
+    }
+}
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
+struct ReductionCursor {
+    anchor: PendingExternalClose,
+    remaining: f64,
+    internal: Vec<InternalReduction>,
+    booked: Vec<hl_client::HlFill>,
+    quarantined: bool,
+}
+fn quantity_tolerance(q: f64) -> f64 {
+    1e-8_f64.max(q.abs() * 1e-8)
+}
+fn fill_identity(f: &hl_client::HlFill) -> String {
+    if f.tid > 0 {
+        format!("tid:{}", f.tid)
+    } else {
+        format!(
+            "fallback:{}:{}:{}:{}:{}",
+            f.oid,
+            f.time_ms,
+            f.px.to_bits(),
+            f.sz.to_bits(),
+            f.fee.to_bits()
+        )
+    }
+}
+fn valid_execution(f: &hl_client::HlFill) -> Result<()> {
+    anyhow::ensure!(
+        f.px.is_finite()
+            && f.px > 0.0
+            && f.sz.is_finite()
+            && f.sz > 0.0
+            && f.fee.is_finite()
+            && f.closed_pnl.is_finite()
+            && f.time_ms >= 0,
+        "invalid reduction execution"
+    );
+    if let Some(c) = &f.cloid {
+        ClientOrderId::from_hex(c).map_err(anyhow::Error::msg)?;
+    }
+    Ok(())
+}
+impl ReductionCursor {
+    fn key(&self) -> String {
+        format!("external_reduction_{}", self.anchor.symbol.as_str())
+    }
+    fn outstanding(&self) -> f64 {
+        self.anchor.quantity.as_f64()
+            - self.remaining
+            - self.internal.iter().map(|i| i.quantity).sum::<f64>()
+            - self.booked.iter().map(|f| f.sz).sum::<f64>()
+    }
+    fn pending(&self) -> bool {
+        self.quarantined
+            || self.outstanding().abs() > quantity_tolerance(self.anchor.quantity.as_f64())
+    }
+    fn validate(&self) -> Result<()> {
+        self.anchor.validate()?;
+        let q = self.anchor.quantity.as_f64();
+        anyhow::ensure!(
+            self.remaining.is_finite()
+                && self.remaining >= 0.0
+                && self.remaining <= q + quantity_tolerance(q),
+            "invalid reduction remaining"
+        );
+        anyhow::ensure!(
+            self.anchor.risk_row_before >= 0
+                && (self.anchor.risk_row_before == 0) == self.anchor.risk_anchor_id.is_none(),
+            "invalid reduction risk anchor"
+        );
+        let mut ids = HashSet::new();
+        for i in &self.internal {
+            anyhow::ensure!(
+                i.quantity.is_finite()
+                    && i.quantity > 0.0
+                    && i.price.is_finite()
+                    && i.price > 0.0
+                    && i.trade_id.starts_with("TRD_")
+                    && ids.insert(i.trade_id.clone()),
+                "invalid internal reduction identity"
+            );
+        }
+        ids.clear();
+        for f in &self.booked {
+            valid_execution(f)?;
+            let (side, dir) = if self.anchor.direction == 1 {
+                ("sell", "Close Long")
+            } else {
+                ("buy", "Close Short")
+            };
+            anyhow::ensure!(
+                f.symbol == self.anchor.symbol
+                    && ids.insert(fill_identity(f))
+                    && f.side == side
+                    && f.dir == dir
+                    && f.time_ms >= self.anchor.entry_time.timestamp_millis()
+                    && f.time_ms <= self.anchor.detected_at.timestamp_millis(),
+                "invalid consumed reduction execution"
+            );
+        }
+        anyhow::ensure!(
+            self.outstanding().is_finite() && self.outstanding() >= -quantity_tolerance(q),
+            "over-accounted reduction"
+        );
+        Ok(())
+    }
+}
+fn confirm_existing_trade(conn: &Connection, t: &LiveTradeRecord) -> Result<()> {
+    let same:bool=conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM trades WHERE trade_id=?1 AND symbol=?2 AND direction=?3 AND entry_time=?4 AND exit_time=?5 AND entry_price=?6 AND exit_price=?7 AND pnl=?8 AND fee_total=?9 AND exit_type=?10)",
+        rusqlite::params![&t.trade_id,&t.symbol,&t.direction,&t.entry_time,&t.exit_time,t.entry_price,t.exit_price,t.pnl,t.fee_total,&t.exit_type],
+        |r|r.get(0))?;
+    anyhow::ensure!(
+        same,
+        "conflicting existing execution identity: {}",
+        t.trade_id
+    );
+    Ok(())
+}
+fn load_reductions(conn: &Connection) -> Result<Vec<ReductionCursor>> {
+    let mut stmt =
+        conn.prepare("SELECT key,value FROM shadow_state WHERE key GLOB 'external_reduction_*'")?;
+    let rows = stmt.query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (k, v) = row?;
+        let c: ReductionCursor = serde_json::from_str(&v)?;
+        c.validate()?;
+        anyhow::ensure!(k == c.key(), "reduction key mismatch");
+        out.push(c);
+    }
+    Ok(out)
+}
+fn save_reduction(conn: &Connection, c: &ReductionCursor) -> Result<()> {
+    c.validate()?;
+    set_shadow_str(conn, &c.key(), &serde_json::to_string(c)?)
+}
+fn internal_reductions(
+    conn: &Connection,
+    p: &PendingExternalClose,
+) -> Result<Vec<InternalReduction>> {
+    let mut stmt=conn.prepare("SELECT trade_id,exit_price FROM trades WHERE symbol=?1 AND entry_time=?2 AND trade_id GLOB 'TRD_*' ORDER BY rowid")?;
+    let rows = stmt.query_map(
+        rusqlite::params![
+            p.symbol.as_str(),
+            p.entry_time.format("%Y-%m-%d %H:%M:%S").to_string()
+        ],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, f64>(1)?)),
+    )?;
+    let mut out = Vec::new();
+    for row in rows {
+        let (id, price) = row?;
+        let mut events=conn.prepare("SELECT data FROM event_log WHERE trade_id=?1 AND symbol=?2 AND event_type='position_closed'")?;
+        let raw: Vec<String> = events
+            .query_map(rusqlite::params![&id, p.symbol.as_str()], |r| r.get(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?;
+        anyhow::ensure!(
+            raw.len() == 1,
+            "internal execution lacks unique quantity evidence: {}",
+            id
+        );
+        let data: serde_json::Value = serde_json::from_str(&raw[0])?;
+        let quantity = data
+            .get("size")
+            .and_then(|v| v.as_f64())
+            .ok_or_else(|| anyhow::anyhow!("internal size missing"))?;
+        anyhow::ensure!(
+            quantity.is_finite()
+                && quantity > 0.0
+                && price.is_finite()
+                && price > 0.0
+                && data.get("exit_px").and_then(|v| v.as_f64()) == Some(price),
+            "invalid internal execution evidence"
+        );
+        out.push(InternalReduction {
+            trade_id: id,
+            quantity,
+            price,
+        });
+    }
+    Ok(out)
+}
+/// Require the whole observed lifecycle, then exclude proven engine-owned executions.
+fn unbooked_reduction_fills(
+    c: &ReductionCursor,
+    fills: &[hl_client::HlFill],
+) -> Result<Vec<hl_client::HlFill>> {
+    let p = &c.anchor;
+    let mut unique: HashMap<String, hl_client::HlFill> = HashMap::new();
+    for f in fills.iter().filter(|f| {
+        f.symbol == p.symbol
+            && f.time_ms >= p.entry_time.timestamp_millis()
+            && f.time_ms <= p.detected_at.timestamp_millis()
+    }) {
+        valid_execution(f)?;
+        let key = fill_identity(f);
+        if let Some(old) = unique.insert(key, f.clone()) {
+            anyhow::ensure!(old == *f, "conflicting duplicate reduction fill");
+        }
+    }
+    for old in &c.booked {
+        anyhow::ensure!(
+            unique.get(&fill_identity(old)) == Some(old),
+            "consumed execution missing/conflicting"
+        );
+    }
+    let (od, cd, os, cs) = if p.direction == 1 {
+        ("Open Long", "Close Long", "buy", "sell")
+    } else {
+        ("Open Short", "Close Short", "sell", "buy")
+    };
+    let (mut oq, mut cq, mut notional) = (0.0, 0.0, 0.0);
+    let (mut last_open, mut first_close) = (i64::MIN, i64::MAX);
+    let mut internal: HashMap<String, (f64, f64)> = HashMap::new();
+    let mut external = Vec::new();
+    for f in unique.values() {
+        if f.dir == od && f.side == os {
+            oq += f.sz;
+            notional += f.sz * f.px;
+            last_open = last_open.max(f.time_ms);
+        } else if f.dir == cd && f.side == cs {
+            cq += f.sz;
+            first_close = first_close.min(f.time_ms);
+            let owned = c.internal.iter().find(|i| {
+                f.cloid
+                    .as_deref()
+                    .and_then(|s| ClientOrderId::from_hex(s).ok())
+                    == Some(i.cloid())
+            });
+            if let Some(i) = owned {
+                let x = internal.entry(i.trade_id.clone()).or_default();
+                x.0 += f.sz;
+                x.1 += f.sz * f.px;
+            } else {
+                external.push(f.clone());
+            }
+        } else {
+            anyhow::bail!("ambiguous reduction direction/flip");
+        }
+    }
+    anyhow::ensure!(
+        external_quantity_matches(oq, p.quantity.as_f64())
+            && last_open < first_close
+            && notional.is_finite()
+            && (notional / oq - p.entry_price.as_f64()).abs()
+                <= 1e-6_f64.max(p.entry_price.as_f64() * 1e-6),
+        "reduction opening execution conflict/incomplete"
+    );
+    let expected_closed = p.quantity.as_f64() - c.remaining;
+    anyhow::ensure!(
+        external_quantity_matches(cq, expected_closed),
+        "reduction history does not match observed quantity"
+    );
+    for i in &c.internal {
+        let (q, n) = internal
+            .get(&i.trade_id)
+            .copied()
+            .ok_or_else(|| anyhow::anyhow!("internal fill cloid not proven"))?;
+        anyhow::ensure!(
+            external_quantity_matches(q, i.quantity)
+                && n.is_finite()
+                && (n / q - i.price).abs() <= 1e-6_f64.max(i.price * 1e-6),
+            "internal fill conflicts with booked execution"
+        );
+    }
+    let consumed: HashSet<_> = c.booked.iter().map(fill_identity).collect();
+    external.retain(|f| !consumed.contains(&fill_identity(f)));
+    external.sort_by(|a, b| {
+        a.time_ms
+            .cmp(&b.time_ms)
+            .then_with(|| fill_identity(a).cmp(&fill_identity(b)))
+    });
+    let qty = external.iter().map(|f| f.sz).sum::<f64>();
+    anyhow::ensure!(
+        external_quantity_matches(qty, c.outstanding()),
+        "unbooked reduction quantity mismatch"
+    );
+    Ok(external)
+}
+
+fn commit_external_risk(
+    tx: &Connection,
+    p: &PendingExternalClose,
+    trade: &LiveTradeRecord,
+    current_losses: u32,
+) -> Result<(bool, u32)> {
+    let already_saved: bool = tx.query_row(
+        "SELECT EXISTS(SELECT 1 FROM trades WHERE trade_id=?1)",
+        [&trade.trade_id],
+        |r| r.get(0),
+    )?;
+    if let Some(anchor) = &p.risk_anchor_id {
+        let saved: String = tx.query_row(
+            "SELECT trade_id FROM trades WHERE rowid=?1",
+            [p.risk_row_before],
+            |r| r.get(0),
+        )?;
+        anyhow::ensure!(&saved == anchor, "risk evidence anchor changed");
+        if !already_saved {
+            // Late inserts need not be in execution order. Protect the whole baseline,
+            // not just the last inserted row.
+            let anchor_time: String = tx.query_row(
+                "SELECT MAX(exit_time) FROM trades WHERE rowid<=?1",
+                [p.risk_row_before],
+                |r| r.get(0),
+            )?;
+            let parsed =
+                DateTime::parse_from_rfc3339(&format!("{}Z", anchor_time.replace(' ', "T")))?
+                    .with_timezone(&Utc);
+            anyhow::ensure!(
+                parsed.format("%Y-%m-%d %H:%M:%S").to_string() == anchor_time
+                    && trade.exit_time > anchor_time,
+                "execution predates or ties risk boundary; historical rebase requires review"
+            );
+        }
+    } else {
+        anyhow::ensure!(p.risk_row_before == 0, "invalid risk evidence anchor");
+    }
+    if !already_saved {
+        let tied: bool = tx.query_row(
+            "SELECT EXISTS(SELECT 1 FROM trades WHERE rowid>?1 AND exit_time=?2)",
+            rusqlite::params![p.risk_row_before, &trade.exit_time],
+            |r| r.get(0),
+        )?;
+        anyhow::ensure!(
+            !tied,
+            "same-second execution order uncertain; evidence remains pending"
+        );
+    }
+    // Only the tail since this unknown event is replayed; historical trades/estimates
+    // and explicit later risk resets are never silently reinterpreted.
+    let prior = replay_external_risk_tail(tx, p)?;
+    anyhow::ensure!(
+        prior == current_losses,
+        "risk baseline changed independently; external evidence remains pending"
+    );
+    let inserted = trade.insert_or_ignore(tx)?;
+    let next_losses = if inserted {
+        replay_external_risk_tail(tx, p)?
+    } else {
+        prior
+    };
+    if inserted {
+        tx.execute(
+            "INSERT OR REPLACE INTO shadow_state(key,value) VALUES('consecutive_losses',?1)",
+            [next_losses.to_string()],
+        )?;
+    }
+    Ok((inserted, next_losses))
+}
+
 /// Durable evidence cursor, not an order intent. All times are UTC.
 #[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 struct PendingExternalClose {
@@ -102,11 +464,12 @@ fn replay_external_risk_tail(conn: &Connection, p: &PendingExternalClose) -> Res
 }
 
 fn pending_external_exists(conn: &Connection) -> Result<bool> {
-    Ok(conn.query_row(
+    let legacy: bool = conn.query_row(
         "SELECT EXISTS(SELECT 1 FROM shadow_state WHERE key GLOB 'external_close_pending_*')",
         [],
         |r| r.get(0),
-    )?)
+    )?;
+    Ok(legacy || load_reductions(conn)?.iter().any(ReductionCursor::pending))
 }
 fn load_pending_external(conn: &Connection) -> Result<Vec<PendingExternalClose>> {
     let mut stmt = conn
@@ -285,6 +648,7 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     // Unknown external execution evidence blocks new entries, never existing protection.
     pending_external_closes: HashMap<String, PendingExternalClose>,
     external_closes_unknown: bool,
+    external_reductions: HashMap<String, ReductionCursor>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
@@ -518,6 +882,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             entries_blocked_due_to_db_corruption,
             pending_external_closes: HashMap::new(),
             external_closes_unknown: false,
+            external_reductions: HashMap::new(),
         })
     }
 
@@ -616,6 +981,16 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             seen_degrade.push(crate::degrade::DegradeKind::PositionsDegraded);
         }
 
+        let reduction_error = match self
+            .reconcile_external_reductions(&positions, degraded, now)
+            .await
+        {
+            Ok(()) => false,
+            Err(e) => {
+                ts_eprintln!("[Reduction] Tracking unavailable: {}. Entries blocked; continuing exits/protection.",e);
+                true
+            }
+        };
         if degraded {
             ts_eprintln!("[Reconcile] WARN: Broker positions view degraded (one or more DEX queries failed). Skipping external close reconciliation to prevent accidental SL cancellation.");
             // 降级保护: 合并返回的 positions 到 cached_positions，不删除缺失 DEX 标的
@@ -629,6 +1004,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             }
             self.update_cached_positions(&positions, false);
         }
+        self.external_closes_unknown |= reduction_error
+            || self
+                .external_reductions
+                .values()
+                .any(ReductionCursor::pending);
         if positions.is_empty() && !degraded {
             self.live_exchange_sls.clear();
             self.sl_repair_required.clear();
@@ -1365,42 +1745,57 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                     signal_open_price: entry_px.as_f64(),
                 };
 
-                // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
-                if let Err(e) = trade_rec.insert(&self.conn) {
-                    ts_eprintln!(
-                        "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
-                        sym,
-                        e
+                let mut execution_committed = true;
+                if self.external_reductions.contains_key(sym) {
+                    if let Err(e) = self.book_internal_during_reduction(
+                        &trade_rec,
+                        filled_qty,
+                        (req_qty - filled_qty).max(0.0),
+                        now,
+                    ) {
+                        execution_committed = false;
+                        self.external_closes_unknown = true;
+                        ts_eprintln!("[Reduction] Internal execution commit failed for {}: {}. Actual exit retained; entry anchors preserved.",sym,e);
+                    }
+                } else {
+                    // E01: 数据库落库与熔断器更新异常隔离保护 (即使 DB 报错也不中断循环)
+                    if let Err(e) = trade_rec.insert(&self.conn) {
+                        ts_eprintln!(
+                            "[Exit] [E01 Warning] Failed to insert trade record for {}: {}",
+                            sym,
+                            e
+                        );
+                    }
+                    let _ = db::insert_event(
+                        &self.conn,
+                        &now.to_rfc3339(),
+                        "position_closed",
+                        Some(sym),
+                        Some(&trade_rec.trade_id),
+                        Some(
+                            &json!({
+                                "exit_type": exit_kind_str,
+                                "exit_px": trade_rec.exit_price,
+                                "size": filled_qty,
+                                "pnl": trade_rec.pnl,
+                            })
+                            .to_string(),
+                        ),
                     );
+                    if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
+                        ts_eprintln!(
+                            "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
+                            sym,
+                            e
+                        );
+                    }
                 }
-                let _ = db::insert_event(
-                    &self.conn,
-                    &now.to_rfc3339(),
-                    "position_closed",
-                    Some(sym),
-                    Some(&trade_rec.trade_id),
-                    Some(
-                        &json!({
-                            "exit_type": exit_kind_str,
-                            "exit_px": trade_rec.exit_price,
-                            "size": filled_qty,
-                            "pnl": trade_rec.pnl,
-                        })
-                        .to_string(),
-                    ),
-                );
-                if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
-                    ts_eprintln!(
-                        "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
-                        sym,
-                        e
-                    );
-                }
-
                 // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁;
                 // 同时撤销交易所侧 SL 触发单 (残存触发单会威胁未来重新建仓的同一标的)
                 if !is_partial {
-                    let _ = db::clear_position_keys(&self.conn, sym);
+                    if execution_committed {
+                        let _ = db::clear_position_keys(&self.conn, sym);
+                    }
                     self.cancel_exchange_sl(sym, now).await;
                     self.closed_this_cycle.insert(sym.to_string());
                     self.cached_positions.retain(|p| p.symbol.as_str() != sym);
@@ -3765,12 +4160,444 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         external_fill_cycle(p, &fills)
     }
 
-    fn book_external_execution(
+    /// Runs before either complete replacement or degraded positive-view merging.
+    async fn reconcile_external_reductions(
+        &mut self,
+        positions: &[HlPosition],
+        degraded: bool,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        for c in load_reductions(&self.conn)? {
+            let sym = c.anchor.symbol.as_str();
+            if let Some(memory) = self.external_reductions.get(sym) {
+                anyhow::ensure!(
+                    memory == &c,
+                    "reduction cursor changed unexpectedly for {}",
+                    sym
+                );
+            } else {
+                self.external_reductions.insert(sym.to_string(), c);
+            }
+        }
+        let mut stmt = self
+            .conn
+            .prepare("SELECT key FROM shadow_state WHERE key GLOB 'entry_time_*'")?;
+        let mut symbols: HashSet<String> = stmt
+            .query_map([], |r| r.get::<_, String>(0))?
+            .collect::<rusqlite::Result<Vec<_>>>()?
+            .into_iter()
+            .map(|s| s["entry_time_".len()..].to_string())
+            .collect();
+        drop(stmt);
+        symbols.extend(self.external_reductions.keys().cloned());
+        let mut failed = false;
+        // Discover all simultaneous uncertainties before booking any result, so map
+        // iteration order cannot shift another symbol's risk boundary into the future.
+        for discover_only in [true, false] {
+            if !discover_only {
+                anyhow::ensure!(!failed, "reduction discovery could not be persisted");
+                if !degraded {
+                    self.discover_external_closes(positions, now)?;
+                    for p in self.pending_external_closes.values() {
+                        save_pending_external(&self.conn, p)?;
+                    }
+                }
+            }
+            for sym in &symbols {
+                if let Err(e) = self
+                    .reconcile_one_reduction(sym, positions, degraded, now, discover_only)
+                    .await
+                {
+                    failed = true;
+                    ts_eprintln!("[Reduction] {} remains unknown: {}. Entries blocked; protection continues.", sym, e);
+                }
+                if !discover_only
+                    && !degraded
+                    && !positions.iter().any(|p| p.symbol.as_str() == sym)
+                    && self.external_reductions.contains_key(sym)
+                {
+                    // A complete flat view settles protection cleanup even if accounting
+                    // evidence is still unknown; the independent cursor retains identity.
+                    self.cancel_exchange_sl(sym, now).await;
+                    self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+                    self.sl_armed_at.remove(sym);
+                }
+            }
+        }
+        anyhow::ensure!(
+            !failed,
+            "external reduction tracking/verification incomplete"
+        );
+        Ok(())
+    }
+
+    async fn reconcile_one_reduction(
+        &mut self,
+        sym: &str,
+        positions: &[HlPosition],
+        degraded: bool,
+        now: DateTime<Utc>,
+        discover_only: bool,
+    ) -> Result<()> {
+        let current = positions.iter().find(|p| p.symbol.as_str() == sym);
+        // Absence in a partial DEX view is never a flat observation.
+        if current.is_none() && degraded {
+            return Ok(());
+        }
+        if !self.external_reductions.contains_key(sym) {
+            if self.pending_external_closes.contains_key(sym) {
+                return Ok(());
+            }
+            let previous = self
+                .cached_positions
+                .iter()
+                .find(|p| p.symbol.as_str() == sym);
+            let snap = db::get_last_snapshot(&self.conn, sym);
+            let old_size = previous.map(|p| p.size).or_else(|| snap.map(|s| s.0));
+            let Some(old_size) = old_size.filter(|q| q.is_finite() && q.abs() > 1e-8) else {
+                return Ok(());
+            };
+            let (entry_time, _) = resolve_entry_time(&self.conn, sym, now);
+            let px = get_shadow_float(&self.conn, &k_entry_px(sym))
+                .or_else(|| previous.and_then(|p| p.entry_price.map(|p| p.as_f64())))
+                .or_else(|| snap.map(|s| s.1))
+                .and_then(Price::new)
+                .ok_or_else(|| anyhow::anyhow!("reduction entry price missing"))?;
+            let mut anchor = PendingExternalClose {
+                symbol: Symbol::new(sym),
+                entry_time,
+                detected_at: now,
+                direction: if old_size > 0.0 { 1 } else { -1 },
+                quantity: Quantity::new(old_size.abs())
+                    .ok_or_else(|| anyhow::anyhow!("invalid previous size"))?,
+                entry_price: px,
+                stop_reference: get_shadow_str(&self.conn, &k_sl_cloid(sym)),
+                last_query: None,
+                risk_streak_before: self.breaker.consecutive_losses,
+                risk_row_before: 0,
+                risk_anchor_id: None,
+            };
+            let internal = internal_reductions(&self.conn, &anchor)?;
+            let internal_qty = internal.iter().map(|i| i.quantity).sum::<f64>();
+            let original = match get_shadow_str(&self.conn, &db::k_entry_sz(sym)) {
+                Some(raw) => raw.parse::<f64>()?,
+                None => old_size.abs() + internal_qty,
+            };
+            anchor.quantity = Quantity::new(original)
+                .ok_or_else(|| anyhow::anyhow!("invalid original entry quantity"))?;
+            let remaining = current.map_or(0.0, |p| p.size.abs());
+            let changed_side = current.is_some_and(|p| p.size.signum() != old_size.signum());
+            let expanded = current
+                .is_some_and(|p| p.size.abs() > old_size.abs() + quantity_tolerance(old_size));
+            let anchor_conflict =
+                original + quantity_tolerance(original) < old_size.abs() + internal_qty;
+            let reduction = original - internal_qty - remaining > quantity_tolerance(original);
+            // Keep the existing EF-01 full-close route for lifecycles without partial exits.
+            if !changed_side
+                && !expanded
+                && !anchor_conflict
+                && (!reduction || (current.is_none() && internal.is_empty()))
+            {
+                return Ok(());
+            }
+            let cohort = self
+                .pending_external_closes
+                .values()
+                .chain(
+                    self.external_reductions
+                        .values()
+                        .filter(|c| c.pending())
+                        .map(|c| &c.anchor),
+                )
+                .min_by_key(|p| p.risk_row_before);
+            if let Some(p) = cohort {
+                anchor.risk_streak_before = p.risk_streak_before;
+                anchor.risk_row_before = p.risk_row_before;
+                anchor.risk_anchor_id = p.risk_anchor_id.clone();
+            } else {
+                let row: Option<(i64, String)> = self
+                    .conn
+                    .query_row(
+                        "SELECT rowid,trade_id FROM trades ORDER BY rowid DESC LIMIT 1",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .optional()?;
+                anchor.risk_row_before = row.as_ref().map_or(0, |r| r.0);
+                anchor.risk_anchor_id = row.map(|r| r.1);
+            }
+            let c = ReductionCursor {
+                anchor,
+                remaining: remaining.min(original),
+                internal,
+                booked: vec![],
+                quarantined: changed_side || expanded || anchor_conflict,
+            };
+            self.external_reductions.insert(sym.to_string(), c);
+        }
+        if discover_only {
+            // Persist every uncertainty before either route books a risk result.
+            // Failure returns to the caller, which still runs protection and exits.
+            save_reduction(&self.conn, &self.external_reductions[sym])?;
+            return Ok(());
+        }
+        let mut c = self.external_reductions[sym].clone();
+        // Never overwrite a corrupt durable cursor from a surviving in-memory copy.
+        if let Some(raw) = get_shadow_str(&self.conn, &c.key()) {
+            let saved: ReductionCursor = serde_json::from_str(&raw)?;
+            saved.validate()?;
+            anyhow::ensure!(
+                saved == c,
+                "reduction cursor changed before update for {}",
+                sym
+            );
+        }
+        let remaining = current.map_or(0.0, |p| p.size.abs());
+        if now < c.anchor.detected_at
+            || !remaining.is_finite()
+            || remaining > c.remaining + quantity_tolerance(c.anchor.quantity.as_f64())
+            || current.is_some_and(|p| {
+                p.size.signum() != f64::from(c.anchor.direction)
+                    || p.entry_price.is_none_or(|px| {
+                        (px.as_f64() - c.anchor.entry_price.as_f64()).abs()
+                            > 1e-6_f64.max(px.as_f64() * 1e-6)
+                    })
+            })
+        {
+            c.quarantined = true;
+        } else {
+            if (remaining - c.remaining).abs() > quantity_tolerance(c.anchor.quantity.as_f64()) {
+                c.anchor.last_query = None;
+            }
+            c.remaining = remaining;
+        }
+        let internal = match internal_reductions(&self.conn, &c.anchor) {
+            Ok(i) => i,
+            Err(e) => {
+                c.quarantined = true;
+                self.external_reductions.insert(sym.to_string(), c.clone());
+                save_reduction(&self.conn, &c)?;
+                return Err(e);
+            }
+        };
+        if c.internal.iter().any(|old| !internal.contains(old)) {
+            c.quarantined = true;
+        }
+        c.internal = internal;
+        self.external_reductions.insert(sym.to_string(), c.clone());
+        save_reduction(&self.conn, &c)?;
+        if c.quarantined {
+            anyhow::bail!("ambiguous/reversed/expanded or conflicting reduction lifecycle");
+        }
+        if !c.pending() {
+            return Ok(());
+        }
+        if c.anchor
+            .last_query
+            .is_some_and(|last| (now - last).num_seconds() < 30)
+        {
+            return Ok(());
+        }
+        c.anchor.last_query = Some(now);
+        c.anchor.detected_at = now;
+        save_reduction(&self.conn, &c)?;
+        self.external_reductions.insert(sym.to_string(), c.clone());
+        let fills = self
+            .broker
+            .get_my_trades(Some(c.anchor.entry_time.timestamp_millis()))
+            .await?;
+        let new = unbooked_reduction_fills(&c, &fills)?;
+        // Separate execution orders are separate risk results; never net opposite results.
+        // All rows were validated against the complete quantity observation above.
+        let mut groups: Vec<Vec<hl_client::HlFill>> = Vec::new();
+        for fill in new {
+            let key = (fill.oid, fill.cloid.clone());
+            if let Some(group) = groups
+                .iter_mut()
+                .find(|g| (g[0].oid, g[0].cloid.clone()) == key)
+            {
+                group.push(fill);
+            } else {
+                groups.push(vec![fill]);
+            }
+        }
+        groups.sort_by_key(|g| g.iter().map(|f| f.time_ms).max().unwrap_or(i64::MAX));
+        for pair in groups.windows(2) {
+            anyhow::ensure!(
+                pair[0].iter().map(|f| f.time_ms).max() < pair[1].iter().map(|f| f.time_ms).min(),
+                "interleaved external order executions"
+            );
+        }
+        for group in groups {
+            let latest = self.external_reductions[sym].clone();
+            self.book_external_reduction(&latest, &group, now)?;
+        }
+        if remaining == 0.0 {
+            self.cancel_exchange_sl(sym, now).await;
+            self.cached_positions.retain(|p| p.symbol.as_str() != sym);
+            self.sl_armed_at.remove(sym);
+        }
+        Ok(())
+    }
+
+    fn book_external_reduction(
+        &mut self,
+        c: &ReductionCursor,
+        fills: &[hl_client::HlFill],
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        use sha2::{Digest, Sha256};
+        let size = fills.iter().map(|f| f.sz).sum::<f64>();
+        let notional = fills.iter().map(|f| f.sz * f.px).sum::<f64>();
+        anyhow::ensure!(
+            !fills.is_empty() && size.is_finite() && size > 0.0 && notional.is_finite(),
+            "invalid reduction arithmetic"
+        );
+        let mut keys: Vec<_> = fills.iter().map(fill_identity).collect();
+        keys.sort();
+        let digest = format!("{:x}", Sha256::digest(keys.join("|").as_bytes()));
+        let last = fills
+            .iter()
+            .map(|f| f.time_ms)
+            .max()
+            .ok_or_else(|| anyhow::anyhow!("empty reduction"))?;
+        let f = ConfirmedExternalFill {
+            price: Price::new(notional / size)
+                .ok_or_else(|| anyhow::anyhow!("invalid reduction price"))?,
+            quantity: Quantity::new(size)
+                .ok_or_else(|| anyhow::anyhow!("invalid reduction quantity"))?,
+            exit_time: DateTime::from_timestamp_millis(last)
+                .ok_or_else(|| anyhow::anyhow!("invalid reduction time"))?,
+            stop_fill: false,
+        };
+        let mut p = c.anchor.clone();
+        p.quantity = f.quantity;
+        let mut trade = self.external_trade_record(&p, &f, now)?;
+        trade.trade_id = format!(
+            "EXTRED_{}_{}_{}",
+            p.symbol.as_str(),
+            p.entry_time.format("%Y%m%d_%H%M%S"),
+            digest
+        );
+        trade.exit_type = "external_reduction".into();
+        trade.reason =
+            "confirmed observed reduction; fees=configured_taker; funding=unallocated".into();
+        let mut next = c.clone();
+        next.booked.extend_from_slice(fills);
+        next.validate()?;
+        let tx = self.conn.transaction()?;
+        let (inserted, losses) =
+            commit_external_risk(&tx, &c.anchor, &trade, self.breaker.consecutive_losses)?;
+        if !inserted {
+            confirm_existing_trade(&tx, &trade)?;
+        }
+        if inserted {
+            db::insert_event(&tx,&now.format("%Y-%m-%d %H:%M:%S").to_string(),"external_reduction",Some(p.symbol.as_str()),Some(&trade.trade_id),
+                Some(&json!({"size":size,"exit_px":f.price.as_f64(),"execution_ids":keys,"execution_confirmed":true,"fee_basis":"configured_taker","funding":"unallocated"}).to_string()))?;
+        }
+        if next.remaining == 0.0 && !next.pending() {
+            db::clear_position_keys(&tx, p.symbol.as_str())?;
+            delete_shadow_key(&tx, &next.key())?;
+        } else {
+            save_reduction(&tx, &next)?;
+        }
+        tx.commit()?;
+        self.breaker.consecutive_losses = losses;
+        if next.remaining == 0.0 && !next.pending() {
+            self.external_reductions.remove(p.symbol.as_str());
+        } else {
+            self.external_reductions
+                .insert(p.symbol.as_str().to_string(), next);
+        }
+        Ok(())
+    }
+
+    /// Only the already-tracked reduction branch changes normal exit accounting.
+    /// On failure the confirmed physical exit still proceeds, but durable anchors are retained.
+    fn book_internal_during_reduction(
+        &mut self,
+        trade: &LiveTradeRecord,
+        size: f64,
+        remaining: f64,
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        let sym = &trade.symbol;
+        let mut c = self
+            .external_reductions
+            .get(sym)
+            .cloned()
+            .ok_or_else(|| anyhow::anyhow!("missing reduction cursor"))?;
+        if let Some(raw) = get_shadow_str(&self.conn, &c.key()) {
+            let saved: ReductionCursor = serde_json::from_str(&raw)?;
+            saved.validate()?;
+            anyhow::ensure!(
+                saved == c,
+                "reduction cursor changed before update for {}",
+                sym
+            );
+        }
+        let piece = InternalReduction {
+            trade_id: trade.trade_id.clone(),
+            quantity: size,
+            price: trade.exit_price,
+        };
+        if let Some(old) = c.internal.iter().find(|i| i.trade_id == piece.trade_id) {
+            anyhow::ensure!(old == &piece, "conflicting internal execution identity");
+        } else {
+            c.internal.push(piece);
+        }
+        c.remaining = remaining;
+        c.anchor.last_query = None;
+        c.validate()?;
+        let tx = self.conn.transaction()?;
+        let inserted = trade.insert_or_ignore(&tx)?;
+        if !inserted {
+            confirm_existing_trade(&tx, trade)?;
+        }
+        let losses = if inserted {
+            if trade.pnl < 0.0 {
+                self.breaker
+                    .consecutive_losses
+                    .checked_add(1)
+                    .ok_or_else(|| anyhow::anyhow!("loss count overflow"))?
+            } else {
+                0
+            }
+        } else {
+            self.breaker.consecutive_losses
+        };
+        if inserted {
+            tx.execute(
+                "INSERT OR REPLACE INTO shadow_state(key,value) VALUES('consecutive_losses',?1)",
+                [losses.to_string()],
+            )?;
+            db::insert_event(&tx,&now.to_rfc3339(),"position_closed",Some(sym),Some(&trade.trade_id),
+                Some(&json!({"exit_type":trade.exit_type,"exit_px":trade.exit_price,"size":size,"pnl":trade.pnl}).to_string()))?;
+        }
+        if remaining == 0.0 {
+            db::clear_position_keys(&tx, sym)?;
+        }
+        if remaining == 0.0 && !c.pending() {
+            delete_shadow_key(&tx, &c.key())?;
+        } else {
+            save_reduction(&tx, &c)?;
+        }
+        tx.commit()?;
+        self.breaker.consecutive_losses = losses;
+        if remaining == 0.0 && !c.pending() {
+            self.external_reductions.remove(sym);
+        } else {
+            self.external_reductions.insert(sym.clone(), c);
+        }
+        Ok(())
+    }
+
+    fn external_trade_record(
         &mut self,
         p: &PendingExternalClose,
         f: &ConfirmedExternalFill,
         now: DateTime<Utc>,
-    ) -> Result<Option<LiveTradeRecord>> {
+    ) -> Result<LiveTradeRecord> {
         anyhow::ensure!(
             external_quantity_matches(f.quantity.as_f64(), p.quantity.as_f64()),
             "external execution quantity mismatch"
@@ -3823,69 +4650,21 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             signal_open_price: p.entry_price.as_f64(),
         };
 
+        Ok(trade)
+    }
+
+    fn book_external_execution(
+        &mut self,
+        p: &PendingExternalClose,
+        f: &ConfirmedExternalFill,
+        now: DateTime<Utc>,
+    ) -> Result<Option<LiveTradeRecord>> {
+        let trade = self.external_trade_record(p, f, now)?;
         let tx = self.conn.transaction()?;
-        let already_saved: bool = tx.query_row(
-            "SELECT EXISTS(SELECT 1 FROM trades WHERE trade_id=?1)",
-            [&trade.trade_id],
-            |r| r.get(0),
-        )?;
-        if let Some(anchor) = &p.risk_anchor_id {
-            let saved: String = tx.query_row(
-                "SELECT trade_id FROM trades WHERE rowid=?1",
-                [p.risk_row_before],
-                |r| r.get(0),
-            )?;
-            anyhow::ensure!(&saved == anchor, "risk evidence anchor changed");
-            if !already_saved {
-                // Late inserts need not be in execution order. Protect the whole baseline,
-                // not just the last inserted row.
-                let anchor_time: String = tx.query_row(
-                    "SELECT MAX(exit_time) FROM trades WHERE rowid<=?1",
-                    [p.risk_row_before],
-                    |r| r.get(0),
-                )?;
-                let parsed =
-                    DateTime::parse_from_rfc3339(&format!("{}Z", anchor_time.replace(' ', "T")))?
-                        .with_timezone(&Utc);
-                anyhow::ensure!(
-                    parsed.format("%Y-%m-%d %H:%M:%S").to_string() == anchor_time
-                        && trade.exit_time > anchor_time,
-                    "execution predates or ties risk boundary; historical rebase requires review"
-                );
-            }
-        } else {
-            anyhow::ensure!(p.risk_row_before == 0, "invalid risk evidence anchor");
-        }
-        if !already_saved {
-            let tied: bool = tx.query_row(
-                "SELECT EXISTS(SELECT 1 FROM trades WHERE rowid>?1 AND exit_time=?2)",
-                rusqlite::params![p.risk_row_before, &trade.exit_time],
-                |r| r.get(0),
-            )?;
-            anyhow::ensure!(
-                !tied,
-                "same-second execution order uncertain; evidence remains pending"
-            );
-        }
-        // Only the tail since this unknown event is replayed; historical trades/estimates
-        // and explicit later risk resets are never silently reinterpreted.
-        let prior = replay_external_risk_tail(&tx, p)?;
-        anyhow::ensure!(
-            prior == self.breaker.consecutive_losses,
-            "risk baseline changed independently; external evidence remains pending"
-        );
-        let inserted = trade.insert_or_ignore(&tx)?;
-        let next_losses = if inserted {
-            replay_external_risk_tail(&tx, p)?
-        } else {
-            prior
-        };
+        let (inserted, next_losses) =
+            commit_external_risk(&tx, p, &trade, self.breaker.consecutive_losses)?;
         if inserted {
-            tx.execute(
-                "INSERT OR REPLACE INTO shadow_state(key,value) VALUES('consecutive_losses',?1)",
-                [next_losses.to_string()],
-            )?;
-            db::insert_event(&tx,&now.format("%Y-%m-%d %H:%M:%S").to_string(),"external_close",Some(p.symbol.as_str()),Some(&trade.trade_id),Some(&json!({"exit_px":trade.exit_price,"pnl":pnl,"execution_confirmed":true,"fee_basis":"configured_taker","funding":"unallocated"}).to_string()))?;
+            db::insert_event(&tx,&now.format("%Y-%m-%d %H:%M:%S").to_string(),"external_close",Some(p.symbol.as_str()),Some(&trade.trade_id),Some(&json!({"exit_px":trade.exit_price,"pnl":trade.pnl,"execution_confirmed":true,"fee_basis":"configured_taker","funding":"unallocated"}).to_string()))?;
         }
         db::clear_position_keys(&tx, p.symbol.as_str())?;
         delete_shadow_key(&tx, &p.key())?;
@@ -3903,16 +4682,13 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         Ok(if inserted { Some(trade) } else { None })
     }
 
-    async fn reconcile_external_closes(
+    /// Discover and persist all full-close uncertainties before any partial result
+    /// is booked. Both routes must replay from the same pre-execution risk boundary.
+    fn discover_external_closes(
         &mut self,
         current_positions: &[HlPosition],
         now: DateTime<Utc>,
     ) -> Result<()> {
-        if self.broker.positions_degraded() {
-            ts_eprintln!("[Reconcile] WARN: Broker positions view degraded. Skipping external close reconciliation.");
-            return Ok(());
-        }
-
         for p in load_pending_external(&self.conn)? {
             if let Some(memory) = self.pending_external_closes.get(p.symbol.as_str()) {
                 anyhow::ensure!(
@@ -3936,6 +4712,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         drop(stmt);
         for sym in known {
             if current_positions.iter().any(|p| p.symbol.as_str() == sym)
+                || self.external_reductions.contains_key(&sym)
                 || self.pending_external_closes.contains_key(&sym)
             {
                 continue;
@@ -3985,6 +4762,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             let cohort = self
                 .pending_external_closes
                 .values()
+                .chain(
+                    self.external_reductions
+                        .values()
+                        .filter(|c| c.pending())
+                        .map(|c| &c.anchor),
+                )
                 .min_by_key(|p| p.risk_row_before);
             let (risk_streak_before, risk_row_before, risk_anchor_id) = match cohort {
                 Some(p) => (
@@ -4015,6 +4798,20 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 },
             );
         }
+        Ok(())
+    }
+
+    async fn reconcile_external_closes(
+        &mut self,
+        current_positions: &[HlPosition],
+        now: DateTime<Utc>,
+    ) -> Result<()> {
+        if self.broker.positions_degraded() {
+            ts_eprintln!("[Reconcile] WARN: Broker positions view degraded. Skipping external close reconciliation.");
+            return Ok(());
+        }
+
+        self.discover_external_closes(current_positions, now)?;
         let pending: Vec<_> = self.pending_external_closes.values().cloned().collect();
         for mut p in pending {
             let sym = p.symbol.as_str().to_string();
@@ -4064,8 +4861,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             self.cached_positions.retain(|x| x.symbol.as_str() != sym);
             self.sl_armed_at.remove(&sym);
         }
-        self.external_closes_unknown =
-            !self.pending_external_closes.is_empty() || pending_external_exists(&self.conn)?;
+        self.external_closes_unknown = !self.pending_external_closes.is_empty()
+            || self
+                .external_reductions
+                .values()
+                .any(ReductionCursor::pending)
+            || pending_external_exists(&self.conn)?;
 
         // 反向清扫: 遍历 sl_cloid_* 孤键 (无对应 entry_time_* 且无活跃持仓)
         // 场景: 引擎崩溃于 entry_time 清除之后、cancel_exchange_sl 调用之前,

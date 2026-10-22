@@ -1,3 +1,5 @@
+> **EF-02恢复（codex；2026-10-22）**：用户“来”恢复外部部分减仓修复；从最新origin/main4139887建独立后继工作树，仅移入原已批准engine.rs及external_close_evidence_tests.rs实现，旧工作树/补丁保留。重新构建与核对生命周期，不沿用旧测试二进制或旧TLS锁；不合main、不连生产、不部署。
+
 > **回滚保护终验（codex；2026-10-22 13:04:29 UTC）**：固定faacf54全量13/13、数字退出0、496通过/5跳过；原库和暂停EF02保持不变。TLS验收/快照修复/回滚保护统一后继候选，旧分支不重复合；未合main/未部署/未安装远端模板，实际回滚仍需单独审批。
 
 > **回滚保护开工（codex；2026-10-22）**：用户“再来”承接下一项回滚模板保护；本地现有deploy_rust_binary.py与正式隔离测试，复用生成器产出本批TLS安全替换模板。先反例后修，不连接生产、不执行回滚、不安装远端脚本；快照修复daf0fdb及TLS文档纳入本后继候选。
@@ -8,8 +10,8 @@
 
 > **TLS部署独立验收（codex；2026-10-22 11:55:30 UTC）**：新real运行/磁盘85c39680、opsd8df08e5、PID2666345/NRestarts0；连续约4小时REST/WS/巡检正常，三份已有副本资金/全shadow/成交/池一致。P2快照截止格式及回滚模板缺口另单，生产未写入。后继候选承接qdr交付3ccaab9，旧部署分支不再单独合。见[验收与修正](../../archive/docs/T_DEP_20261022_TLS_ACCEPTANCE_CODEX.md)。
 
-- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：verified_13_of_13_pending_merge。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。用户已授权修复；db.rs按实际时间比较，旧5项4失败→修后5通过，引擎225通过、fmt/clippy/契约通过；只读停服副本复核新谓词保留1872条，原副本未修改。固定c4f9ede全量13/13、468pass/5skip、数字退出0，私有行情公开同步/输入与源库SHA不变；未合/未部署。见[修复与收据](../../archive/docs/SNAPSHOT_RETENTION_FIX_CODEX_20261022.md)。
-- [ ] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：verified_13_of_13_pending_merge_remote_template_not_installed。codex修复本地回滚入口/纯模板生成器，先双stage校验再停服并硬断言PID/新旧SHA；旧实现2反例失败→最终54通过/3环境跳过；固定faacf54全量13/13、496通过/5跳过、数字退出0。远端模板未安装、未回滚；详见[本地修复](../../archive/docs/ROLLBACK_GUARDS_FIX_CODEX_20261022.md)。
+- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：merged_main_4139887_not_deployed。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。用户已授权修复；db.rs按实际时间比较，旧5项4失败→修后5通过，引擎225通过、fmt/clippy/契约通过；只读停服副本复核新谓词保留1872条，原副本未修改。固定c4f9ede全量13/13、468pass/5skip、数字退出0，私有行情公开同步/输入与源库SHA不变；未合/未部署。见[修复与收据](../../archive/docs/SNAPSHOT_RETENTION_FIX_CODEX_20261022.md)。
+- [ ] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：merged_main_4139887_remote_template_not_installed。codex修复本地回滚入口/纯模板生成器，先双stage校验再停服并硬断言PID/新旧SHA；旧实现2反例失败→最终54通过/3环境跳过；固定faacf54全量13/13、496通过/5跳过、数字退出0。远端模板未安装、未回滚；详见[本地修复](../../archive/docs/ROLLBACK_GUARDS_FIX_CODEX_20261022.md)。
 
 > **TLS生产发布完成（qdr；2026-10-22 07:50:15 UTC）**：用户本会话明确授权real/ops部署、前后trading_log.db .backup、停启real与本批临时目录清理。旧real37570f0c/PID2645180、ops2105c084已留底；新real85c39680/PID2666345、opsd8df08e5，三服务active、NRestarts0、参数签名bd92ed9d、5标的/WS/REST/360bars正常；前/停服/后三份副本资金785.76031、空仓、连亏0、kill0、Gate未变，20笔成交不变。07:50:01自然巡检由新ops完成；未回滚/未改配置/cron/Gate/未合main。见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
 
@@ -51,10 +53,10 @@
 
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
-- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
-- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
+- [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：merged_main_c9b7c7f。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
+- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：merged_main_c9b7c7f。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：paused_by_user_for_tls_security。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户明确暂停，未完成最终验收/合入/部署。源码与收据保留，不并入TLS候选，不沿用旧P2未核实状态。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：local_fix_verified_pending_full_gate。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户“来”恢复至4139887；业务仍限原两文件，工作区18测试产物通过、引擎246项/含21项减仓回归；三项新反例及原接口回归已修，不改旧断言。新release939351e7已构建，最终全量门禁待执行；未合/未部署。见[修复与收据](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
@@ -670,7 +672,7 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：session_source_verified_pending_merge_layout_retained（codex；2026-10-22；已部署子项不重做，SD-01修复已验待合，既有物理布局保留）。
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：session_source_merged_c9b7c7f_layout_retained（codex；2026-10-22；已部署子项不重做，SD-01修复已验待合，既有物理布局保留）。
   - **2026-10-22 SD-01验收**：ded414c限定默认源与缓存修复全量13/13，待批准合main；其余手动入口/物理角色按既有决定保留，未搬目录或拔链，观察/历史/独立验证缺口不勾完。
   - **2026-10-21总项复核**：原待合状态已过时，前序子项合入/发布证据齐；真实私有源码发现session_detect显式缺库跨目录取旧源并影响Python分类，登记SESSION-SOURCE。手动/研究默认与软链保留有具体原因，不为勾完搬库；详见[收口与剩余范围](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。下方旧阶段按历史时间阅读。
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
