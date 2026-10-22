@@ -1,6 +1,6 @@
-> **TLS部署准备（codex；2026-10-22 07:34:43 UTC）**：用户“部署”授权real+ops发布与real停启；95fb875干净源locked/offline重建、禁网smoke退出0。只读现场real2645180/37570f0c、ops2105c084、三服务active；尚未读库或生产写入，待本批前后.backup单独许可。见[发布清单](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
+> **TLS生产发布完成（qdr；2026-10-22 07:50:15 UTC）**：用户本会话明确授权real/ops部署、前后trading_log.db .backup、停启real与本批临时目录清理。旧real37570f0c/PID2645180、ops2105c084已留底；新real85c39680/PID2666345、opsd8df08e5，三服务active、NRestarts0、参数签名bd92ed9d、5标的/WS/REST/360bars正常；前/停服/后三份副本资金785.76031、空仓、连亏0、kill0、Gate未变，20笔成交不变。07:50:01自然巡检由新ops完成；未回滚/未改配置/cron/Gate/未合main。见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
 
-- [ ] **T-DEP-20261022-TLS**（codex）：deploy_authorized_pending_database_backup_permission。新real85c39680/opsd8df08e5已固定；副本前基线未核查，未上传/替换/重启。用户部署授权不重复索取，读库与回滚依规则另批。
+- [x] **T-DEP-20261022-TLS**（qdr）：deployed_verified_receipt_pending_merge。real85c39680/opsd8df08e5已原子替换并启动，新旧SHA/备份/前后副本/自然巡检均核验；回滚未执行，文档分支待合。
 
 > **TLS主干合入（codex；2026-10-22 07:26:42 UTC）**：用户明确“合”，已报备候选95fb875快进合入；本地main=origin/main=95fb875。原全量13/13，完整audit五项另单保留。未操作生产；本条纯文档回写独立分支保存，随后续批次报批。
 
@@ -14,7 +14,7 @@
 
 > **TLS安全升级开工（codex；2026-10-22）**：用户紧急工单CVE-2026-111943，基线c9b7c7f。EF02实现暂停并保留原工作树，不并入本批。仅定向升级Cargo.lock，核实旧0.21/0.101/0.25链路残留；有额外范围先明确原因，不擅改业务/生产或系统证书。
 
-- [ ] **T-SEC-20261022-EMUDHRA-TLS**（codex）：merged_main_95fb875_pending_production_deploy。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；已按用户“合”快进合入main95fb875，未部署，生产尚未应用本补丁。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
+- [x] **T-SEC-20261022-EMUDHRA-TLS**（codex）：merged_main_95fb875_deployed_verified。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；已按用户“合”快进合入main95fb875；2026-10-22 07:45:39 UTC 已部署real85c39680/opsd8df08e5，前/停服/后副本与自然巡检通过，未回滚。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
 
 - [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：triage_pending。实际cargo audit剩余PyO30.22.6两项（2025-0020/2026-0177）和quinn-proto0.11.17三项（2026-0340/0338/0343）。默认workspace未启用QUIC，PyO3为研究扩展路径；仍需逐项审查可达性与最小兼容升级，不声明漏洞已利用或已修复。与本批六目标TLS公告分开处理。
 

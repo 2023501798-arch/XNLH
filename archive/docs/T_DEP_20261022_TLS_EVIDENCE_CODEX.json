@@ -1,9 +1,289 @@
 {
+  "state": "deployed_verified_receipt_pending_merge",
+  "executor": "qdr",
+  "recorded_utc": "2026-10-22T07:50:15Z",
   "source": {
     "source_sha": "95fb8752b3d983ad6c781592f973906c9b96256d",
     "business_sha": "261ed07c73002b3630cbeff460abee8913509b73",
-    "git_diff_source_empty": true,
-    "git_status_empty": true,
+    "main_origin_main": "95fb8752b3d983ad6c781592f973906c9b96256d",
+    "quant_rs_diff_261ed07_to_95fb875": "empty",
+    "git_diff_source_empty_at_build": true,
+    "git_status_empty_at_build": true,
+    "note": "主树两个预存删除未触碰；构建记录来自干净独立 worktree。"
+  },
+  "authorization": {
+    "deploy_real_ops": true,
+    "backup_and_stage": true,
+    "real_stop_start": true,
+    "pre_and_post_trading_log_backup": true,
+    "download_and_inspect_backup": true,
+    "cleanup_batch_remote_temp": true,
+    "rollback": false,
+    "restore_database": false,
+    "modify_config_cron_gate": false,
+    "manual_orders": false,
+    "update_server_packages": false,
+    "merge_main": false,
+    "approval_note": "用户在本会话明确授权；授权消息精确时刻未提供，执行完成时刻 2026-10-22 07:45:39 UTC。"
+  },
+  "artifacts": {
+    "real": {
+      "bytes": 6839160,
+      "sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+      "gzip_sha256": "c4df483178b0a6860c88e5940927651de53fb43280faf6ef7cf3c69681144fb1",
+      "gzip_bytes": 3241212
+    },
+    "ops": {
+      "bytes": 6862776,
+      "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "gzip_sha256": "65bed3f6d282cadbc8aad0a76640dd35545cf24c88e0d3ec70d2fbd7600ceb20",
+      "gzip_bytes": 3290828
+    },
+    "local_verification": {
+      "sizes_match": true,
+      "binary_sha_match": true,
+      "gzip_sha_match": true,
+      "gzip_decompressed_content_matches_binary": true
+    }
+  },
+  "preflight": {
+    "time_utc": "2026-10-22T07:42:23Z",
+    "services": {
+      "xnlh-real": {
+        "active": true,
+        "sub_state": "running",
+        "main_pid": 2645180,
+        "n_restarts": 0,
+        "exec_main_start": "2026-10-21 16:52:33 UTC"
+      },
+      "xnlh-dashboard": {
+        "active": true,
+        "main_pid": 2637525,
+        "n_restarts": 0,
+        "exec_main_start": "2026-10-21 10:54:30 UTC"
+      },
+      "xnlh-market-collector": {
+        "active": true,
+        "main_pid": 1755712,
+        "n_restarts": 0,
+        "exec_main_start": "2026-09-22 06:13:47 UTC"
+      }
+    },
+    "previous_real_sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+    "previous_ops_sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+    "previous_real_bytes": 8220024,
+    "previous_ops_bytes": 8247032,
+    "active_run_daily_or_ops": false,
+    "latest_engine_heartbeat_utc": "2026-10-22T07:42:22Z",
+    "latest_natural_ops_heartbeat_utc": "2026-10-22T07:40:01Z",
+    "database_backup": {
+      "bytes": 17207296,
+      "db_sha256": "7cb479c54d77498b5d6f142a42702d1290e79f5724308a5d0fc4dc6252ac57f8",
+      "gzip_sha256": "e113cec7419aaf07982020ce15cf864a0cf161e17366562d84fb6c5416ca02a5",
+      "gzip_bytes": 2598392,
+      "integrity_check": "ok",
+      "remote_path_at_capture": "/tmp/xnlh-deploy-tls-95fb875/pre_trading_log.db",
+      "local_copy": "/mnt/d/XNLH/scratch/deploy-tls-20261022-95fb875/pre/pre_trading_log.db.gz"
+    },
+    "business_state": {
+      "equity": 785.76031,
+      "capital": 785.76031,
+      "peak_equity": 805.651642,
+      "day_start_equity": 785.76031,
+      "consecutive_losses": 0,
+      "kill_switch_stopped": 0,
+      "kill_switch_reason": "",
+      "exposure_pct": 0,
+      "latest_position_snapshot": "__FLAT__",
+      "latest_position_size": 0.0,
+      "trades_count": 20,
+      "last_trade_ts": "2026-09-28 06:00:00",
+      "pool_symbols": [
+        "CRWV",
+        "GME",
+        "HIMS",
+        "SAMSUNG",
+        "SOXL"
+      ],
+      "breadth_gate": {
+        "state": "ON",
+        "asof": "2026-10-22 06:00:00",
+        "day": "2026-10-22",
+        "b_now": 0.1286,
+        "b_ref_7d": 0.2286,
+        "drop_pp": -10.0,
+        "needs_human": true,
+        "new_trigger": false,
+        "cycle_trigger": "2026-09-29",
+        "cycle_below_30": "2026-10-08",
+        "cycle_resume": null,
+        "cycle_rise": null,
+        "cycle_min_b": 0.1143
+      }
+    }
+  },
+  "execution": {
+    "stop_time_utc": "2026-10-22T07:44:57Z",
+    "pre_stop_assertions_passed": true,
+    "real_stopped_clean": true,
+    "stopped_backup": {
+      "bytes": 17207296,
+      "db_sha256": "9eb675c75bc29c6781a0eab1fc3602336af4533ea819b509321db4020f8d5386",
+      "gzip_sha256": "a85109ce061120e3397f397866aa84dc753e98893bd81d6510748a913f943ca8",
+      "gzip_bytes": 2598683,
+      "integrity_check": "ok",
+      "business_state_unchanged": true,
+      "remote_path_at_capture": "/tmp/xnlh-deploy-tls-95fb875/stopped_trading_log.db",
+      "local_copy": "/mnt/d/XNLH/scratch/deploy-tls-20261022-95fb875/stopped/stopped_trading_log.db.gz"
+    },
+    "replace_time_utc": "2026-10-22T07:45:39Z",
+    "replacement_order": [
+      "xnlh-ops",
+      "xnlh-real"
+    ],
+    "stage_consumed": true,
+    "new_real_pid": 2666345,
+    "new_exec_main_start": "2026-10-22 07:45:39 UTC",
+    "new_n_restarts": 0,
+    "running_real_sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+    "disk_real_sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+    "disk_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "initial_cycle": {
+      "time_utc": "2026-10-22T07:45:48Z",
+      "param_hash": "bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85",
+      "lock_acquired": "/opt/xnlh/data/real_engine.lock",
+      "pool_symbols": [
+        "CRWV",
+        "GME",
+        "HIMS",
+        "SAMSUNG",
+        "SOXL"
+      ],
+      "ws_connected": true,
+      "ws_subscribed_all_mids": true,
+      "initial_equity": 785.76,
+      "feed_sync_bars": 360,
+      "gate_decision": "CLOSED (ON)",
+      "signals_persisted": 5,
+      "live_stream_active": true
+    },
+    "natural_ops_heartbeat_utc": "2026-10-22T07:50:01Z",
+    "cron_command": "*/5 * * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat >> /opt/xnlh/data/logs/heartbeat.log 2>&1",
+    "dashboard_collector_restarted": false
+  },
+  "postflight": {
+    "time_utc": "2026-10-22T07:50:15Z",
+    "services": {
+      "xnlh-real": {
+        "active": true,
+        "sub_state": "running",
+        "main_pid": 2666345,
+        "n_restarts": 0,
+        "exec_main_start": "2026-10-22 07:45:39 UTC"
+      },
+      "xnlh-dashboard": {
+        "active": true,
+        "main_pid": 2637525,
+        "n_restarts": 0,
+        "exec_main_start": "2026-10-21 10:54:30 UTC"
+      },
+      "xnlh-market-collector": {
+        "active": true,
+        "main_pid": 1755712,
+        "n_restarts": 0,
+        "exec_main_start": "2026-09-22 06:13:47 UTC"
+      }
+    },
+    "database_backup": {
+      "bytes": 17207296,
+      "db_sha256": "355d435c3527f16f2c252ca17a78af42fc1375fb7f0fdc173c857e2f823229fe",
+      "gzip_sha256": "368bc6d5c3874fb7f34596767734bc4d2f865858164d14bd73bbb2458462615b",
+      "gzip_bytes": 2597805,
+      "integrity_check": "ok",
+      "remote_path_at_capture": "/tmp/xnlh-deploy-tls-95fb875/post_trading_log.db",
+      "local_copy": "/mnt/d/XNLH/scratch/deploy-tls-20261022-95fb875/post/post_trading_log.db.gz"
+    },
+    "business_state": {
+      "equity": 785.76031,
+      "capital": 785.76031,
+      "peak_equity": 805.651642,
+      "day_start_equity": 785.76031,
+      "consecutive_losses": 0,
+      "kill_switch_stopped": 0,
+      "kill_switch_reason": "",
+      "exposure_pct": 0,
+      "latest_position_snapshot": "__FLAT__",
+      "latest_position_size": 0.0,
+      "trades_count": 20,
+      "last_trade_ts": "2026-09-28 06:00:00",
+      "pool_symbols": [
+        "CRWV",
+        "GME",
+        "HIMS",
+        "SAMSUNG",
+        "SOXL"
+      ],
+      "breadth_gate": {
+        "state": "ON",
+        "asof": "2026-10-22 06:00:00",
+        "day": "2026-10-22",
+        "b_now": 0.1286,
+        "b_ref_7d": 0.2286,
+        "drop_pp": -10.0,
+        "needs_human": true,
+        "new_trigger": false
+      }
+    },
+    "database_counts": {
+      "event_log": {
+        "stopped": 27,
+        "post": 24
+      },
+      "event_log_archive": {
+        "stopped": 5505,
+        "post": 5508
+      },
+      "position_snapshots": {
+        "stopped": 83069,
+        "post": 80310
+      },
+      "signals": {
+        "stopped": 5085,
+        "post": 5090
+      },
+      "equity": {
+        "stopped": 103744,
+        "post": 103753
+      }
+    },
+    "startup_maintenance_explained": "归档3条旧event_log、清理2768条旧position_snapshots，并新增9条快照与5条信号；非业务数据丢失。",
+    "log_scan_last_200_lines": "no panic/ERROR/WARN"
+  },
+  "rollback": {
+    "executed": false,
+    "backup_dir": "/opt/xnlh/backup/tls-20261022-95fb875",
+    "rollback_command": "bash /opt/xnlh/backup/tls-20261022-95fb875/rollback.sh",
+    "previous_real_sha256": "37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160",
+    "previous_ops_sha256": "2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59",
+    "requires_separate_authorization": true
+  },
+  "boundaries": [
+    "未合 main",
+    "未回滚或恢复数据库",
+    "未修改 unit/配置/cron/Gate",
+    "未手动下单",
+    "未升级服务器软件包",
+    "dashboard 与 collector 未重启",
+    "完整 cargo audit 仍5项退出1；六条目标TLS公告0命中；不声称全仓漏洞清零",
+    "生产 REST/WS 已由新 real 实际连接并同步360 bars；未有自然开仓/成交，执行路径未验证"
+  ],
+  "evidence_locations": {
+    "local": "/mnt/d/XNLH/scratch/deploy-tls-20261022-95fb875/",
+    "remote_backup": "/opt/xnlh/backup/tls-20261022-95fb875/",
+    "deployment_branch": "codex/T-DEP-20261022-tls",
+    "remote_temp_cleaned": true
+  },
+  "build": {
     "command": [
       "cargo",
       "build",
@@ -17,30 +297,29 @@
     ],
     "proc_returncode": 0,
     "build_seconds": 39.242,
-    "artifacts": [
-      {
-        "name": "xnlh-real",
-        "sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
-        "bytes": 6839160,
-        "gz_sha256": "c4df483178b0a6860c88e5940927651de53fb43280faf6ef7cf3c69681144fb1",
-        "gz_bytes": 3241212
-      },
-      {
-        "name": "xnlh-ops",
-        "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
-        "bytes": 6862776,
-        "gz_sha256": "65bed3f6d282cadbc8aad0a76640dd35545cf24c88e0d3ec70d2fbd7600ceb20",
-        "gz_bytes": 3290828
-      }
-    ],
     "smoke_returncode": 0
   },
-  "read_only_live": "2026-10-22 07:30:21 UTC\nMainPID=2645180\nNRestarts=0\nExecMainStartTimestamp=Wed 2026-10-21 16:52:33 UTC\nId=xnlh-real.service\nActiveState=active\n\nMainPID=2637525\nNRestarts=0\nExecMainStartTimestamp=Wed 2026-10-21 10:54:30 UTC\nId=xnlh-dashboard.service\nActiveState=active\n\nMainPID=1755712\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-09-22 06:13:47 UTC\nId=xnlh-market-collector.service\nActiveState=active\n37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160  /proc/2645180/exe\n37570f0c3bc9d6da2a6e6332ff48e04211f7de038dd9d18036895951bb829160  /opt/xnlh/bin/xnlh-real\n2105c0846a38bab52439c10189ca6a0792ad868d098ffccda81ae0dcab083f59  /opt/xnlh/bin/xnlh-ops\n/opt/xnlh/bin/xnlh-real 8220024 755 root:root\n/opt/xnlh/bin/xnlh-ops 8247032 755 root:root\n2645180 /opt/xnlh/bin/xnlh-real\n2665319 bash -c set -eu date -u '+%Y-%m-%d %H:%M:%S UTC' systemctl show xnlh-real xnlh-dashboard xnlh-market-collector -p Id -p ActiveState -p MainPID -p NRestarts -p ExecMainStartTimestamp pid=$(systemctl show xnlh-real -p MainPID --value) test \"$pid\" -gt 0 sha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops stat -c '%n %s %a %U:%G' /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops pgrep -af '[r]un_daily|[x]nlh-real|[x]nlh-ops' || true tail -n 24 /opt/xnlh/data/logs/trading.log tail -n 8 /opt/xnlh/data/logs/heartbeat.log \n2026-10-22 07:17:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:18:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:18:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:19:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:19:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:20:25 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:20:58 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:21:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:22:02 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:22:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:23:06 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:23:39 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:24:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:24:44 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:25:15 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:25:48 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:26:19 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:26:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:27:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:27:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:28:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:28:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:29:31 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-22 07:30:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:15:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:20:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-22 07:30:01\n",
-  "recorded_utc": "2026-10-22 07:34:43 UTC",
-  "authorization": {
-    "deploy": true,
-    "database_backup": false,
-    "rollback": false
+  "full_gate": {
+    "business_sha": "261ed07c73002b3630cbeff460abee8913509b73",
+    "result": "13/13 PASS",
+    "tests_passed": 468,
+    "tests_skipped": 5,
+    "proc_returncode": 0,
+    "elapsed_seconds": 138.422,
+    "target_tls_advisories_hit": 0,
+    "note": "本轮未重复全量门禁；数字来自已归档的受测候选收据。"
   },
-  "state": "pending_database_backup_permission"
+  "audit": {
+    "target_tls_advisories_hit": 0,
+    "remaining_total": 5,
+    "remaining": [
+      "PyO3 0.22.6: 2025-0020",
+      "PyO3 0.22.6: 2026-0177",
+      "quinn-proto 0.11.17: 2026-0340",
+      "quinn-proto 0.11.17: 2026-0338",
+      "quinn-proto 0.11.17: 2026-0343"
+    ],
+    "full_audit_exit_code": 1,
+    "claim": "不声称全仓漏洞清零；Go/Python/系统CA/nginx 不在本批。"
+  }
 }

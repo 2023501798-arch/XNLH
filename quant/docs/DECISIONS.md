@@ -1,7 +1,7 @@
 # DECISIONS.md — 设计决策记录
 
 > 记录"为什么"，而不是"是什么"
-> 最后更新: 2026-10-21（Rust运维目录与日报边界候选验证，codex）
+> 最后更新: 2026-10-22（TLS安全补丁生产发布与前后基线验证，执行人 qdr）
 
 
 
@@ -9,14 +9,16 @@
 
 
 
-## 2026-10-22（TLS安全补丁发布准备）
+## 2026-10-22（TLS安全补丁生产发布与前后基线验证）
 
-### [DEC-20261022-08] 已授权限定real与ops发布，副本许可另待确认（codex）
+### [DEC-20261022-08] 生产发布 95fb875 核心引擎 real 与运维工具 ops（TLS补丁）部署与前后基线验证（执行人 qdr）
 
-- **背景/批准**：用户明确“部署”，承接已合main95fb875的TLS补丁；记录2026-10-22 07:34:43 UTC，不冒充用户消息精确时刻。
-- **决策/影响**：只更新real85c39680/opsd8df08e5，旧件留底与同目录原子替换、停启real；不变更unit/配置/cron、其他服务、Gate、策略或服务器软件包。前后生产库.backup许可按AGENTS另问，回滚另批。
-- **验证/前基线**：干净源locked/offline重建与禁网smoke退出0；现场real2645180/运行磁盘37570f0c、ops2105c084，三服务active；资金/风控/Gate完整新副本待授权后核查，不用日志或历史副本替代。
-- **部署状态**：未读生产库、未上传/替换/停服/重启；已有部署授权不重复索取，只待单独读库许可。见[发布与回滚清单](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
+- **背景/批准**：用户在本会话明确授权本批 real/ops 部署、必要备份/暂存/原子替换、real 停止/启动、部署前后 trading_log.db 只读 .backup 下载核查及本批远端临时目录清理；未授权回滚、恢复数据库、修改配置/cron/Gate、手动下单或更新服务器软件包。授权消息精确时刻未提供；执行完成于 2026-10-22 07:45:39 UTC。
+- **决策/影响**：仅替换并重启 xnlh-real、替换 xnlh-ops；旧件备份至 /opt/xnlh/backup/tls-20261022-95fb875/；同目录 mv -T 原子替换；dashboard/collector 未重启，未改 unit/配置/cron/Gate。
+- **验证/前基线**：源码 95fb875，261ed07→95fb875 的 quant-rs 差分为空；real 85c39680、ops d8df08e5 与 gzip/manifest 逐项一致。部署前 real 37570f0c/PID2645180、ops 2105c084，权益 785.76031、capital 同值、peak 805.651642、连亏 0、kill 0、敞口 0、空仓、20 笔成交、Gate ON/needs_human=true；前/停服副本 integrity ok 且业务值一致。
+- **部署/后验证**：07:44:57 停 real；07:45:39 原子替换并启动，新 MainPID 2666345/NRestarts 0；运行与磁盘 real 85c39680、ops d8df08e5；参数签名 bd92ed9d、锁、5 标的、WS/REST、360 bars、Gate CLOSED、5 信号正常；07:50:01 自然巡检由新 ops 完成；后副本资金/风控/Gate/空仓/20 笔成交与前后一致，日志无 panic/ERROR/WARN。启动归档 3 条旧事件、清理 2768 条旧快照并新增 9 条快照/5 条信号，属既有维护。
+- **回滚/边界**：回滚脚本 /opt/xnlh/backup/tls-20261022-95fb875/rollback.sh 未执行，需单独授权；未合 main；完整 cargo audit 仍 5 项退出 1，六目标 TLS 公告 0 命中；生产 REST/WS 已实际连接，未有自然成交。详见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
+
 
 ## 2026-10-22（eMudhra TLS依赖紧急核查）
 
