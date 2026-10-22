@@ -1,3 +1,5 @@
+> **客户端离线测试修复开工（codex；2026-10-22）**：用户明确“开始吧”；仅测试初始化与回归，先禁网复现再修，不改生产成交解析/策略/风控。SD-01及前次发布收据已纳入本统一后继候选，旧分支不重复合；未合main/未连生产。
+
 > **SD-01修复验收（codex；2026-10-22 04:41:24 UTC）**：业务ded414c，两文件修复显式目录越界/跨源与主库WAL缓存/只读URI；旧源码23项10失败/13通过，修后23通过，关联81通过；固定全量13/13、467passed/6skipped、数字退出0。策略种子/窗口/阈值与signal_builder未动。EF-01发布收据已纳入统一候选，旧分支不重复合；本轮未合main/未连生产。见[修复与证据](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
 
 > **SD-01修复开工（codex；2026-10-22 04:26:39 UTC）**：用户“继续工作吧”，承接现有P1时段默认源工单；本地两文件session_detect.py/test_session_detect.py，先真实消费者/缺源/缓存反例，再最小修复。不改种子/窗口/阈值或生产；上次EF-01发布收据4610b08/dd20c52已快进纳入本统一候选，旧分支不重复合。
@@ -15,7 +17,7 @@
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
 - [ ] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
-- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：证据缺口待修。已有client.rs的8项HTTP fixture在初始化SDK时仍请求testnet，禁网下退出101；27项通过。本轮client.rs零差分，未改源码迁就；后续仅隔离测试初始化再验真实HTTP解析，见EF-01收据。
+- [ ] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：local_tests_fixed_pending_batch_gate。codex测试模块专用初始化绕开SDK隐式spotMeta联网，SDK info/exchange地址均绑定本地fixture；旧禁网27通过/8失败，新禁网36通过（新增初始化零请求/真实SDK本地请求回归）。生产模块逐字节不变，未跳过/弱化既有用例。与SD-01及发布收据统一后继候选，最终全量待执行；未合main/未部署。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：`p2_capability_gap_not_implemented`。EF-02：同标的外部2→1仍被symbol存在分支跳过，无成交补记。未证明保护失效；EF-01只覆盖全平；部分减仓仍须独立验幂等/实际量/剩仓保护，不用mid造PnL，不声称本批已修。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。

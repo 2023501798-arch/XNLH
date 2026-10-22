@@ -3685,6 +3685,31 @@ mod tests {
         (url, handle)
     }
 
+    #[tokio::test]
+    async fn test_mock_client_initialization_is_local_and_request_free() {
+        let requests = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = requests.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            assert_eq!(body["type"], "allMids");
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (200, serde_json::json!({"BTC": "123.5"}))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 0);
+        assert_eq!(client.config.custom_info_url.as_deref(), Some(url.as_str()));
+        let base_url = url.strip_suffix("/info").unwrap();
+        assert_eq!(client.info.http_client.base_url, base_url);
+        assert_eq!(client.exchange.http_client.base_url, base_url);
+        assert!(client.exchange.meta.universe.is_empty());
+        assert!(client.exchange.coin_to_asset.is_empty());
+
+        let mids = client.info.all_mids().await.unwrap();
+        assert_eq!(mids.get("BTC").map(String::as_str), Some("123.5"));
+        assert_eq!(requests.load(std::sync::atomic::Ordering::SeqCst), 1);
+        server.abort();
+    }
+
     async fn create_mock_client(url: &str) -> HlClient {
         let dummy_wallet: ethers::signers::LocalWallet =
             "0000000000000000000000000000000000000000000000000000000000000001"
@@ -3699,24 +3724,32 @@ mod tests {
             custom_info_url: Some(url.to_string()),
         };
         let (tx, _) = tokio::sync::watch::channel(Arc::new(HashMap::new()));
-        let exchange = hyperliquid_rust_sdk::ExchangeClient::new(
+        let base_url = url.strip_suffix("/info").expect("mock info endpoint");
+        // The SDK constructor fetches spot metadata even when perp metadata is supplied.
+        // These HTTP fixtures need empty metadata and must never bootstrap against testnet.
+        let mut exchange_info = hyperliquid_rust_sdk::InfoClient::new(
             None,
-            dummy_wallet,
-            Some(hyperliquid_rust_sdk::BaseUrl::Testnet),
-            Some(hyperliquid_rust_sdk::Meta { universe: vec![] }),
-            None,
+            Some(hyperliquid_rust_sdk::BaseUrl::Localhost),
         )
         .await
         .unwrap();
+        exchange_info.http_client.base_url = base_url.to_string();
+        let exchange = hyperliquid_rust_sdk::ExchangeClient {
+            http_client: exchange_info.http_client,
+            wallet: dummy_wallet,
+            meta: hyperliquid_rust_sdk::Meta { universe: vec![] },
+            vault_address: None,
+            coin_to_asset: HashMap::new(),
+        };
 
-        let info = Arc::new(
-            hyperliquid_rust_sdk::InfoClient::new(
-                None,
-                Some(hyperliquid_rust_sdk::BaseUrl::Testnet),
-            )
-            .await
-            .unwrap(),
-        );
+        let mut info = hyperliquid_rust_sdk::InfoClient::new(
+            None,
+            Some(hyperliquid_rust_sdk::BaseUrl::Localhost),
+        )
+        .await
+        .unwrap();
+        info.http_client.base_url = base_url.to_string();
+        let info = Arc::new(info);
 
         HlClient {
             config,
