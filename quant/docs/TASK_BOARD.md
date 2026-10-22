@@ -1,3 +1,14 @@
+> **TLS部署独立验收（codex；2026-10-22 11:55:30 UTC）**：新real运行/磁盘85c39680、opsd8df08e5、PID2666345/NRestarts0；连续约4小时REST/WS/巡检正常，三份已有副本资金/全shadow/成交/池一致。P2快照截止格式及回滚模板缺口另单，生产未写入。后继候选承接qdr交付3ccaab9，旧部署分支不再单独合。见[验收与修正](../../archive/docs/T_DEP_20261022_TLS_ACCEPTANCE_CODEX.md)。
+
+- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：p2_confirmed_plan_ready。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。需同日截止前/等于/后及两格式回归；当前资金持仓不受此清理影响，业务修复尚未授权。
+- [ ] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：p2_template_gap_recorded。旧件SHA已核；现模板直接install且缺停服/重启后身份硬断言。未来执行前须补同目录stage/rename与PID/SHA硬检查并单独授权；本轮不修改远端、不回滚。
+
+> **TLS生产发布完成（qdr；2026-10-22 07:50:15 UTC）**：用户本会话明确授权real/ops部署、前后trading_log.db .backup、停启real与本批临时目录清理。旧real37570f0c/PID2645180、ops2105c084已留底；新real85c39680/PID2666345、opsd8df08e5，三服务active、NRestarts0、参数签名bd92ed9d、5标的/WS/REST/360bars正常；前/停服/后三份副本资金785.76031、空仓、连亏0、kill0、Gate未变，20笔成交不变。07:50:01自然巡检由新ops完成；未回滚/未改配置/cron/Gate/未合main。见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
+
+- [x] **T-DEP-20261022-TLS**（qdr）：deployed_codex_accepted_receipt_pending_merge。real85c39680/opsd8df08e5已原子替换并启动，新旧SHA/备份/前后副本/自然巡检均核验；回滚未执行，文档分支待合。
+
+> **TLS主干合入（codex；2026-10-22 07:26:42 UTC）**：用户明确“合”，已报备候选95fb875快进合入；本地main=origin/main=95fb875。原全量13/13，完整audit五项另单保留。未操作生产；本条纯文档回写独立分支保存，随后续批次报批。
+
 > **TLS候选终验（codex；2026-10-22 06:53:30 UTC）**：261ed07全量13/13、138.422s/数字退出0；新release后端参与对账，六目标公告0命中。完整cargo audit仍5项退出1，未合main/未部署；见[最终证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
 
 > **TLS扩围阶段（codex；2026-10-22 06:50:42 UTC）**：依赖迁移及必要兼容完成，六目标公告0命中；准备最终全量验证。完整audit剩余PyO3两项和可选QUIC三项保留，不改审计门禁、不声称全仓清零。
@@ -8,7 +19,7 @@
 
 > **TLS安全升级开工（codex；2026-10-22）**：用户紧急工单CVE-2026-111943，基线c9b7c7f。EF02实现暂停并保留原工作树，不并入本批。仅定向升级Cargo.lock，核实旧0.21/0.101/0.25链路残留；有额外范围先明确原因，不擅改业务/生产或系统证书。
 
-- [ ] **T-SEC-20261022-EMUDHRA-TLS**（codex）：verified_13_of_13_pending_user_merge。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；未合/未部署，生产尚未修复。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
+- [x] **T-SEC-20261022-EMUDHRA-TLS**（codex）：merged_main_95fb875_deployed_verified。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；已按用户“合”快进合入main95fb875；2026-10-22 07:45:39 UTC 已部署real85c39680/opsd8df08e5，前/停服/后副本与自然巡检通过，未回滚。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
 
 - [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：triage_pending。实际cargo audit剩余PyO30.22.6两项（2025-0020/2026-0177）和quinn-proto0.11.17三项（2026-0340/0338/0343）。默认workspace未启用QUIC，PyO3为研究扩展路径；仍需逐项审查可达性与最小兼容升级，不声明漏洞已利用或已修复。与本批六目标TLS公告分开处理。
 
