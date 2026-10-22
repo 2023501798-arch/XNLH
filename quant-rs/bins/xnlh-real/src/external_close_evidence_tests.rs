@@ -735,3 +735,785 @@ async fn test_ef_same_second_late_fact_does_not_invent_order() {
     drop(e);
     let _ = std::fs::remove_file(path);
 }
+
+// EF-02: actual engine/SQLite; only the exchange boundary uses the audited fixture.
+// Formal regressions exercise the production engine with a private broker/database.
+async fn ef02_setup(side: f64) -> (EfEngine, EfBroker, std::path::PathBuf, DateTime<Utc>) {
+    let stop = if side > 0.0 { 97.0 } else { 103.0 };
+    let (e, b, path, now) = ef_engine(Some(stop), side * 2.0).await;
+    set_shadow_float(&e.conn, &db::k_entry_sz("ETH"), 2.0).unwrap();
+    b.inner.set_positions(vec![taud01_pos("ETH", side)]);
+    b.inner
+        .mids
+        .lock()
+        .unwrap()
+        .insert("ETH".into(), Price::new(100.0).unwrap());
+    *b.inner.open_orders.lock().unwrap() = Ok(vec![hl_client::HlOpenOrder {
+        symbol: Symbol::new("ETH"),
+        oid: 701,
+        limit_px: Price::new(stop).unwrap(),
+        quantity: Quantity::new(2.0).unwrap(),
+        side: if side > 0.0 { "A" } else { "B" }.into(),
+        timestamp_ms: now.timestamp_millis() as u64,
+        is_trigger: true,
+        trigger_condition: Some(format!(
+            "Price {} {}",
+            if side > 0.0 { "below" } else { "above" },
+            stop
+        )),
+        cloid: Some(ClientOrderId::from_raw(701).to_hex()),
+        reduce_only: true,
+    }]);
+    *b.history.lock().unwrap() = Ok(vec![
+        ef_fill(now, true, side, 100.0, 2.0, 801),
+        ef_fill(
+            now,
+            false,
+            side,
+            if side > 0.0 { 91.0 } else { 109.0 },
+            1.0,
+            802,
+        ),
+    ]);
+    (e, b, path, now)
+}
+
+fn reduction_count(e: &EfEngine) -> i64 {
+    e.conn
+        .query_row(
+            "SELECT COUNT(*) FROM trades WHERE exit_type='external_reduction'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+}
+#[tokio::test]
+async fn test_reduction_actual_execution_and_idempotency() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, now) = ef02_setup(side).await;
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(reduction_count(&e), 1);
+        let (price, pnl, fee): (f64, f64, f64) = e
+            .conn
+            .query_row("SELECT exit_price,pnl,fee_total FROM trades", [], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+            })
+            .unwrap();
+        assert_eq!(price, if side > 0.0 { 91.0 } else { 109.0 });
+        assert!((pnl + fee + 9.0).abs() < 1e-9);
+        assert_eq!(e.breaker.consecutive_losses, 6);
+        let entry = get_shadow_str(&e.conn, &k_entry_time("ETH")).unwrap();
+        for t in [1, 40] {
+            e.evaluate_exits_and_risk(now + chrono::Duration::seconds(t), true)
+                .await
+                .unwrap();
+        }
+        assert_eq!(reduction_count(&e), 1);
+        assert_eq!(e.cached_positions[0].size, side);
+        assert_eq!(
+            get_shadow_str(&e.conn, &k_entry_time("ETH")).unwrap(),
+            entry
+        );
+        assert!(b.inner.cancelled_cloids.lock().unwrap().is_empty());
+        assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_unknown_survives_restart_and_complete_history() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, now) = ef02_setup(side).await;
+        *b.history.lock().unwrap() = Err(anyhow::anyhow!("429 history"));
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert!(pending_external_exists(&e.conn).unwrap());
+        assert_eq!(reduction_count(&e), 0);
+        drop(e);
+        let mut e = RealTradingEngine::new(
+            Arc::new(b.clone()),
+            exit_residual_factor(),
+            crate::pool::SqliteUniversePool,
+            db::open_db(&path).unwrap(),
+            &taud01_cfg(),
+        )
+        .await
+        .unwrap();
+        assert!(pending_external_exists(&e.conn).unwrap());
+        let mut last = ef_fill(
+            now,
+            false,
+            side,
+            if side > 0.0 { 92.0 } else { 108.0 },
+            1.0,
+            803,
+        );
+        last.time_ms = (now + chrono::Duration::seconds(1)).timestamp_millis();
+        *b.history.lock().unwrap() = Ok(vec![
+            ef_fill(now, true, side, 100.0, 2.0, 801),
+            ef_fill(
+                now,
+                false,
+                side,
+                if side > 0.0 { 91.0 } else { 109.0 },
+                1.0,
+                802,
+            ),
+            last,
+        ]);
+        b.inner.set_positions(vec![]);
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), true)
+            .await
+            .unwrap();
+        assert_eq!(reduction_count(&e), 1);
+        let gross: f64 = e
+            .conn
+            .query_row("SELECT SUM(pnl+fee_total) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert!((gross + 17.0).abs() < 1e-9);
+        assert!(!pending_external_exists(&e.conn).unwrap());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_degraded_positive_view_is_tracked() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    b.inner.set_degraded(true);
+    e.evaluate_exits_and_risk(now, true).await.unwrap();
+    assert_eq!(reduction_count(&e), 1);
+    assert_eq!(e.cached_positions[0].size, 1.0);
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+fn reduction_rows(e: &EfEngine) -> i64 {
+    e.conn
+        .query_row("SELECT COUNT(*) FROM trades", [], |r| r.get(0))
+        .unwrap()
+}
+async fn reduction_force_internal(
+    e: &mut EfEngine,
+    b: &EfBroker,
+    now: DateTime<Utc>,
+    side: f64,
+    qty: f64,
+) {
+    *b.inner.open_orders.lock().unwrap() = Ok(vec![]);
+    b.inner.mids.lock().unwrap().insert(
+        "ETH".into(),
+        Price::new(if side > 0.0 { 96.0 } else { 104.0 }).unwrap(),
+    );
+    b.inner.queue_place_result(Ok(OrderExecutionResult {
+        symbol: Symbol::new("ETH"),
+        client_order_id: ClientOrderId::from_raw(901),
+        outcome: OrderOutcome::Filled {
+            oid: 901,
+            avg_px: if side > 0.0 { "91" } else { "109" }.into(),
+            total_sz: qty.to_string(),
+        },
+    }));
+    let positions = b.inner.positions.clone();
+    b.inner.set_place_order_hook(move |intent| {
+        if intent.reduce_only && matches!(intent.kind, OrderKind::Limit { .. }) {
+            let mut lock = positions.lock().unwrap();
+            if let Ok(pos) = lock.as_mut() {
+                for p in pos.iter_mut() {
+                    p.size -= side * qty;
+                }
+                pos.retain(|p| p.size.abs() > 1e-8);
+            }
+        }
+    });
+    e.evaluate_exits_and_risk(now, true).await.unwrap();
+    b.inner
+        .mids
+        .lock()
+        .unwrap()
+        .insert("ETH".into(), Price::new(100.0).unwrap());
+}
+fn reduction_internal_fill(now: DateTime<Utc>, side: f64, qty: f64, tid: u64) -> hl_client::HlFill {
+    let mut f = ef_fill(
+        now,
+        false,
+        side,
+        if side > 0.0 { 91.0 } else { 109.0 },
+        qty,
+        tid,
+    );
+    f.time_ms = now.timestamp_millis();
+    f.cloid = Some(
+        ClientOrderId::derive(
+            &TradeId::new(&format!("TRD_ETH_{}", now.format("%Y%m%d_%H%M%S"))),
+            OrderPurpose::Reduce,
+            1,
+        )
+        .to_hex(),
+    );
+    f.oid = 901;
+    f
+}
+#[tokio::test]
+async fn test_reduction_sequential_slices_duplicates_and_restart() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, now) = ef02_setup(side).await;
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(reduction_count(&e), 1);
+        for (step, remaining) in [(2, 0.5), (4, 0.0)] {
+            let mut rows = b.history.lock().unwrap().as_ref().unwrap().clone();
+            let mut f = ef_fill(
+                now,
+                false,
+                side,
+                if side > 0.0 { 92.0 } else { 108.0 },
+                0.5,
+                810 + step as u64,
+            );
+            f.time_ms = (now + chrono::Duration::seconds(step)).timestamp_millis();
+            rows.push(f.clone());
+            rows.push(f);
+            rows.reverse();
+            *b.history.lock().unwrap() = Ok(rows);
+            b.inner.set_positions(if remaining > 0.0 {
+                vec![taud01_pos("ETH", side * remaining)]
+            } else {
+                vec![]
+            });
+            drop(e);
+            e = RealTradingEngine::new(
+                Arc::new(b.clone()),
+                exit_residual_factor(),
+                crate::pool::SqliteUniversePool,
+                db::open_db(&path).unwrap(),
+                &taud01_cfg(),
+            )
+            .await
+            .unwrap();
+            e.evaluate_exits_and_risk(now + chrono::Duration::seconds(step + 1), true)
+                .await
+                .unwrap();
+            assert_eq!(reduction_count(&e), if step == 2 { 2 } else { 3 });
+            assert!(!pending_external_exists(&e.conn).unwrap());
+        }
+        assert!(get_shadow_str(&e.conn, &k_entry_time("ETH")).is_none());
+        assert!(load_reductions(&e.conn).unwrap().is_empty());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_unknown_external_then_internal_exit_is_not_lost() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, now) = ef02_setup(side).await;
+        *b.history.lock().unwrap() = Err(anyhow::anyhow!("429 history"));
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        let exit_at = now + chrono::Duration::seconds(3);
+        reduction_force_internal(&mut e, &b, exit_at, side, 1.0).await;
+        assert_eq!(reduction_rows(&e), 1);
+        assert!(get_shadow_str(&e.conn, &k_entry_time("ETH")).is_none());
+        assert!(pending_external_exists(&e.conn).unwrap());
+        drop(e);
+        e = RealTradingEngine::new(
+            Arc::new(b.clone()),
+            exit_residual_factor(),
+            crate::pool::SqliteUniversePool,
+            db::open_db(&path).unwrap(),
+            &taud01_cfg(),
+        )
+        .await
+        .unwrap();
+        *b.history.lock().unwrap() = Ok(vec![
+            ef_fill(now, true, side, 100.0, 2.0, 801),
+            ef_fill(
+                now,
+                false,
+                side,
+                if side > 0.0 { 91.0 } else { 109.0 },
+                1.0,
+                802,
+            ),
+            reduction_internal_fill(exit_at, side, 1.0, 803),
+        ]);
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), true)
+            .await
+            .unwrap();
+        assert_eq!(reduction_rows(&e), 2);
+        assert_eq!(reduction_count(&e), 1);
+        assert_eq!(e.breaker.consecutive_losses, 7);
+        let gross: f64 = e
+            .conn
+            .query_row("SELECT SUM(pnl+fee_total) FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert!((gross + 18.0).abs() < 1e-9);
+        assert!(!pending_external_exists(&e.conn).unwrap());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_internal_partial_before_external_is_not_double_booked() {
+    for side in [1.0, -1.0] {
+        let (mut e, b, path, now) = ef02_setup(side).await;
+        b.inner.set_positions(vec![taud01_pos("ETH", side * 2.0)]);
+        *b.history.lock().unwrap() = Ok(vec![ef_fill(now, true, side, 100.0, 2.0, 801)]);
+        reduction_force_internal(&mut e, &b, now, side, 0.5).await;
+        assert_eq!(reduction_rows(&e), 1);
+        assert_eq!(reduction_count(&e), 0);
+        let later = now + chrono::Duration::seconds(3);
+        let mut external = ef_fill(
+            now,
+            false,
+            side,
+            if side > 0.0 { 92.0 } else { 108.0 },
+            0.5,
+            804,
+        );
+        external.time_ms = later.timestamp_millis();
+        *b.history.lock().unwrap() = Ok(vec![
+            ef_fill(now, true, side, 100.0, 2.0, 801),
+            reduction_internal_fill(now, side, 0.5, 803),
+            external,
+        ]);
+        b.inner.set_positions(vec![taud01_pos("ETH", side)]);
+        e.evaluate_exits_and_risk(later + chrono::Duration::seconds(1), true)
+            .await
+            .unwrap();
+        assert_eq!(reduction_rows(&e), 2);
+        assert_eq!(reduction_count(&e), 1);
+        assert!(!pending_external_exists(&e.conn).unwrap());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_corrupt_conflicting_missing_and_dirty_evidence_stays_pending() {
+    for case in [
+        "missing_open",
+        "missing_close",
+        "duplicate_conflict",
+        "nan_price",
+        "inf_size",
+        "negative_fee_nan",
+        "direction",
+        "cloid",
+        "future",
+        "overlap_order",
+    ] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        let mut rows = b.history.lock().unwrap().as_ref().unwrap().clone();
+        match case {
+            "missing_open" => {
+                rows.remove(0);
+            }
+            "missing_close" => {
+                rows.pop();
+            }
+            "duplicate_conflict" => {
+                let mut f = rows[1].clone();
+                f.px = 90.0;
+                rows.push(f);
+            }
+            "nan_price" => rows[1].px = f64::NAN,
+            "inf_size" => rows[1].sz = f64::INFINITY,
+            "negative_fee_nan" => rows[1].fee = f64::NAN,
+            "direction" => rows[1].dir = "Close Short".into(),
+            "cloid" => rows[1].cloid = Some("invalid".into()),
+            "future" => rows[1].time_ms = (now + chrono::Duration::seconds(60)).timestamp_millis(),
+            "overlap_order" => {
+                let mut f = rows[1].clone();
+                rows[1].sz = 0.5;
+                f.sz = 0.5;
+                f.oid += 1;
+                f.tid += 1;
+                rows.push(f);
+            }
+            _ => unreachable!(),
+        }
+        *b.history.lock().unwrap() = Ok(rows);
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(reduction_rows(&e), 0, "case {case}");
+        assert_eq!(e.breaker.consecutive_losses, 5, "case {case}");
+        assert!(pending_external_exists(&e.conn).unwrap(), "case {case}");
+        assert!(e.live_exchange_sls.contains("ETH"));
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_atomic_trade_abort_and_cursor_restart() {
+    for failure in ["trade", "cursor", "risk", "cursor_after_trade"] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        match failure {
+            "trade"=>e.conn.execute_batch("CREATE TRIGGER reject_write BEFORE INSERT ON trades WHEN NEW.exit_type='external_reduction' BEGIN SELECT RAISE(ABORT,'private trade failure'); END;").unwrap(),
+            "cursor"=>e.conn.execute_batch("CREATE TRIGGER reject_write BEFORE INSERT ON shadow_state WHEN NEW.key GLOB 'external_reduction_*' BEGIN SELECT RAISE(ABORT,'private cursor failure'); END;").unwrap(),
+            "risk"=>e.conn.execute_batch("CREATE TRIGGER reject_write BEFORE INSERT ON shadow_state WHEN NEW.key='consecutive_losses' BEGIN SELECT RAISE(ABORT,'private risk failure'); END;").unwrap(),
+            "cursor_after_trade"=>e.conn.execute_batch(r#"CREATE TRIGGER reject_write BEFORE INSERT ON shadow_state WHEN NEW.key GLOB 'external_reduction_*' AND instr(NEW.value,'"tid":')>0 BEGIN SELECT RAISE(ABORT,'private progress failure'); END;"#).unwrap(),
+            _=>unreachable!()
+        }
+        e.evaluate_exits_and_risk(now, false).await.unwrap();
+        assert_eq!(reduction_rows(&e), 0);
+        assert_eq!(e.breaker.consecutive_losses, 5);
+        assert!(e.external_closes_unknown);
+        assert!(get_shadow_str(&e.conn, &k_entry_time("ETH")).is_some());
+        e.conn.execute_batch("DROP TRIGGER reject_write").unwrap();
+        drop(e);
+        e = RealTradingEngine::new(
+            Arc::new(b.clone()),
+            exit_residual_factor(),
+            crate::pool::SqliteUniversePool,
+            db::open_db(&path).unwrap(),
+            &taud01_cfg(),
+        )
+        .await
+        .unwrap();
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), true)
+            .await
+            .unwrap();
+        assert_eq!(reduction_count(&e), 1, "case {failure}");
+        assert_eq!(e.breaker.consecutive_losses, 6);
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_corrupt_state_and_independent_risk_reset_do_not_wash_loss() {
+    for corrupt in [false, true] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        let saved = b.history.lock().unwrap().as_ref().unwrap().clone();
+        *b.history.lock().unwrap() = Err(anyhow::anyhow!("history unknown"));
+        e.evaluate_exits_and_risk(now, false).await.unwrap();
+        if corrupt {
+            set_shadow_str(&e.conn, "external_reduction_ETH", "{broken").unwrap();
+        } else {
+            e.breaker.consecutive_losses = 0;
+            set_shadow_str(&e.conn, "consecutive_losses", "0").unwrap();
+        }
+        *b.history.lock().unwrap() = Ok(saved);
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), false)
+            .await
+            .unwrap();
+        assert_eq!(reduction_rows(&e), 0);
+        assert!(e.external_closes_unknown);
+        assert!(pending_external_exists(&e.conn).unwrap_or(true));
+        assert!(e.live_exchange_sls.contains("ETH"));
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_degraded_missing_is_not_flat_and_order_429_protects() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    *b.history.lock().unwrap() = Err(anyhow::anyhow!("history unknown"));
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    b.inner.set_positions(vec![]);
+    b.inner.set_degraded(true);
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), false)
+        .await
+        .unwrap();
+    assert_eq!(load_reductions(&e.conn).unwrap()[0].remaining, 1.0);
+    assert_eq!(e.cached_positions[0].size, 1.0);
+    b.inner.set_positions(vec![taud01_pos("ETH", 1.0)]);
+    *b.inner.open_orders.lock().unwrap() = Err(anyhow::anyhow!("429 orders"));
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(80), false)
+        .await
+        .unwrap();
+    assert!(e.orders_query_unknown);
+    assert!(b.inner.placed_orders.lock().unwrap().is_empty());
+    assert!(b.inner.cancelled_cloids.lock().unwrap().is_empty());
+    assert!(pending_external_exists(&e.conn).unwrap());
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+#[tokio::test]
+async fn test_reduction_flip_increase_and_conflicting_anchor_quarantine() {
+    for (size, entry) in [(-1.0, 2.0), (3.0, 2.0), (1.0, 1.0)] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        b.inner.set_positions(vec![taud01_pos("ETH", size)]);
+        set_shadow_float(&e.conn, &db::k_entry_sz("ETH"), entry).unwrap();
+        e.evaluate_exits_and_risk(now, false).await.unwrap();
+        assert_eq!(reduction_rows(&e), 0);
+        assert!(pending_external_exists(&e.conn).unwrap());
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[tokio::test]
+async fn test_reduction_same_order_same_time_distinct_fills_and_fallback_dedupe() {
+    for fallback in [false, true] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        let open = ef_fill(now, true, 1.0, 100.0, 2.0, 801);
+        let mut one = ef_fill(now, false, 1.0, 90.0, 0.4, if fallback { 0 } else { 802 });
+        let mut two = ef_fill(now, false, 1.0, 92.0, 0.6, if fallback { 0 } else { 803 });
+        one.fee = 0.01;
+        two.fee = 0.02;
+        *b.history.lock().unwrap() = Ok(vec![two.clone(), one.clone(), open, one, two]);
+        e.evaluate_exits_and_risk(now, true).await.unwrap();
+        assert_eq!(reduction_count(&e), 1);
+        let px: f64 = e
+            .conn
+            .query_row("SELECT exit_price FROM trades", [], |r| r.get(0))
+            .unwrap();
+        assert!((px - 91.2).abs() < 1e-9);
+        assert_eq!(load_reductions(&e.conn).unwrap()[0].booked.len(), 2);
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_consumed_fill_disappearing_or_changing_blocks_new_booking() {
+    for changed in [false, true] {
+        let (mut e, b, path, now) = ef02_setup(1.0).await;
+        e.evaluate_exits_and_risk(now, false).await.unwrap();
+        let mut rows = b.history.lock().unwrap().as_ref().unwrap().clone();
+        if changed {
+            rows[1].px = 90.0;
+        } else {
+            rows.remove(1);
+        }
+        let mut next = ef_fill(now, false, 1.0, 92.0, 0.5, 804);
+        next.time_ms = (now + chrono::Duration::seconds(2)).timestamp_millis();
+        rows.push(next);
+        *b.history.lock().unwrap() = Ok(rows);
+        b.inner.set_positions(vec![taud01_pos("ETH", 0.5)]);
+        e.evaluate_exits_and_risk(now + chrono::Duration::seconds(3), false)
+            .await
+            .unwrap();
+        assert_eq!(reduction_count(&e), 1);
+        assert!(pending_external_exists(&e.conn).unwrap());
+        assert_eq!(e.breaker.consecutive_losses, 6);
+        drop(e);
+        let _ = std::fs::remove_file(path);
+    }
+}
+#[tokio::test]
+async fn test_reduction_internal_commit_abort_retains_physical_exit_and_recovery() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    e.conn.execute_batch("CREATE TRIGGER reject_internal BEFORE INSERT ON trades WHEN NEW.trade_id GLOB 'TRD_*' BEGIN SELECT RAISE(ABORT,'private internal failure'); END;").unwrap();
+    let exit_at = now + chrono::Duration::seconds(3);
+    reduction_force_internal(&mut e, &b, exit_at, 1.0, 1.0).await;
+    assert_eq!(reduction_rows(&e), 1);
+    assert_eq!(e.breaker.consecutive_losses, 6);
+    assert!(get_shadow_str(&e.conn, &k_entry_time("ETH")).is_some());
+    assert!(e.cached_positions.is_empty());
+    assert!(b.get_positions().await.unwrap().is_empty());
+    e.conn
+        .execute_batch("DROP TRIGGER reject_internal")
+        .unwrap();
+    let mut rows = b.history.lock().unwrap().as_ref().unwrap().clone();
+    rows.push(reduction_internal_fill(exit_at, 1.0, 1.0, 803));
+    *b.history.lock().unwrap() = Ok(rows);
+    drop(e);
+    e = RealTradingEngine::new(
+        Arc::new(b.clone()),
+        exit_residual_factor(),
+        crate::pool::SqliteUniversePool,
+        db::open_db(&path).unwrap(),
+        &taud01_cfg(),
+    )
+    .await
+    .unwrap();
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), false)
+        .await
+        .unwrap();
+    assert_eq!(reduction_rows(&e), 2);
+    assert_eq!(e.breaker.consecutive_losses, 7);
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+#[tokio::test]
+async fn test_reduction_distinct_external_orders_keep_separate_risk_results() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    b.inner.set_positions(vec![taud01_pos("ETH", 0.5)]);
+    let mut rows = b.history.lock().unwrap().as_ref().unwrap().clone();
+    let mut next = ef_fill(now, false, 1.0, 110.0, 0.5, 804);
+    next.oid = 3;
+    next.time_ms = now.timestamp_millis();
+    rows.push(next);
+    *b.history.lock().unwrap() = Ok(rows);
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(1), false)
+        .await
+        .unwrap();
+    assert_eq!(reduction_count(&e), 2);
+    assert_eq!(e.breaker.consecutive_losses, 0);
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_reduction_pending_blocks_real_signal_with_positive_control() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    *b.history.lock().unwrap() = Err(anyhow::anyhow!("history unknown"));
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    let entry_now = Utc.with_ymd_and_hms(2026, 10, 22, 15, 0, 0).unwrap();
+    let symbol = "XYZ-ARM";
+    let bars = taud01_bars(symbol, entry_now);
+    assert_eq!(e.factor.evaluate(symbol, &bars).signal, 1);
+    e.active_pool = vec![symbol.into()];
+    e.incomplete_symbols.clear();
+    e.metas.insert(symbol.into(), AssetMeta::new(3, 2, 1.0));
+    let bars = HashMap::from([(symbol.to_string(), bars)]);
+    let mids = HashMap::from([(symbol.to_string(), Price::new(200.0).unwrap())]);
+    let held = b.get_positions().await.unwrap();
+    e.evaluate_entries(
+        &held, &mids, 1000.0, entry_now, &bars, true, "ALLOWED", true, false,
+    )
+    .await
+    .unwrap();
+    assert!(b
+        .inner
+        .placed_orders
+        .lock()
+        .unwrap()
+        .iter()
+        .all(|o| o.reduce_only));
+    // An isolated positive control proves the signal/metadata/other entry guards are usable.
+    delete_shadow_key(&e.conn, "external_reduction_ETH").unwrap();
+    e.external_reductions.clear();
+    e.external_closes_unknown = false;
+    e.evaluate_entries(
+        &held, &mids, 1000.0, entry_now, &bars, true, "ALLOWED", true, false,
+    )
+    .await
+    .unwrap();
+    assert!(b
+        .inner
+        .placed_orders
+        .lock()
+        .unwrap()
+        .iter()
+        .any(|o| !o.reduce_only));
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_reduction_simultaneous_symbols_share_earliest_risk_boundary() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    let entry = get_shadow_str(&e.conn, &k_entry_time("ETH")).unwrap();
+    for (key, value) in [(k_entry_px("BTC"), 100.0), (db::k_entry_sz("BTC"), 2.0)] {
+        set_shadow_float(&e.conn, &key, value).unwrap();
+    }
+    set_shadow_str(&e.conn, &k_entry_time("BTC"), &entry).unwrap();
+    e.cached_positions.push(taud01_pos("BTC", 2.0));
+    b.inner
+        .set_positions(vec![taud01_pos("ETH", 1.0), taud01_pos("BTC", 1.0)]);
+    b.inner
+        .mids
+        .lock()
+        .unwrap()
+        .insert("BTC".into(), Price::new(100.0).unwrap());
+    let mut ep = ef_fill(now, false, 1.0, 110.0, 1.0, 802);
+    ep.time_ms = (now - chrono::Duration::seconds(5)).timestamp_millis();
+    let mut bo = ef_fill(now, true, 1.0, 100.0, 2.0, 811);
+    bo.symbol = Symbol::new("BTC");
+    let mut bc = ef_fill(now, false, 1.0, 90.0, 1.0, 812);
+    bc.symbol = Symbol::new("BTC");
+    bc.oid = 3;
+    *b.history.lock().unwrap() = Ok(vec![ef_fill(now, true, 1.0, 100.0, 2.0, 801), ep, bo, bc]);
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    assert_eq!(reduction_count(&e), 2);
+    assert_eq!(e.breaker.consecutive_losses, 1);
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+#[tokio::test]
+async fn test_reduction_flat_unknown_cancels_only_saved_stop_and_retains_cursor() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    *b.history.lock().unwrap() = Err(anyhow::anyhow!("history unknown"));
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    b.inner.set_positions(vec![]);
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), false)
+        .await
+        .unwrap();
+    assert!(pending_external_exists(&e.conn).unwrap());
+    assert_eq!(reduction_rows(&e), 0);
+    let ids = b.inner.cancelled_cloids.lock().unwrap().clone();
+    assert_eq!(ids, vec![ClientOrderId::from_raw(701).to_hex()]);
+    assert_eq!(load_reductions(&e.conn).unwrap()[0].remaining, 0.0);
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_reduction_mixed_full_and_partial_share_risk_boundary() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    let entry = get_shadow_str(&e.conn, &k_entry_time("ETH")).unwrap();
+    for (key, value) in [(k_entry_px("BTC"), 100.0), (db::k_entry_sz("BTC"), 2.0)] {
+        set_shadow_float(&e.conn, &key, value).unwrap();
+    }
+    set_shadow_str(&e.conn, &k_entry_time("BTC"), &entry).unwrap();
+    e.cached_positions.push(taud01_pos("BTC", 2.0));
+    let mut partial = ef_fill(now, false, 1.0, 110.0, 1.0, 802);
+    partial.time_ms = (now - chrono::Duration::seconds(1)).timestamp_millis();
+    let mut opening = ef_fill(now, true, 1.0, 100.0, 2.0, 811);
+    opening.symbol = Symbol::new("BTC");
+    let mut closing = ef_fill(now, false, 1.0, 90.0, 2.0, 812);
+    closing.symbol = Symbol::new("BTC");
+    closing.oid = 3;
+    closing.time_ms = (now - chrono::Duration::seconds(5)).timestamp_millis();
+    *b.history.lock().unwrap() = Ok(vec![
+        ef_fill(now, true, 1.0, 100.0, 2.0, 801),
+        partial,
+        opening,
+        closing,
+    ]);
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    assert_eq!(reduction_rows(&e), 2);
+    assert_eq!(e.breaker.consecutive_losses, 0);
+    assert!(!pending_external_exists(&e.conn).unwrap());
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_reduction_valid_disk_cursor_conflict_is_not_overwritten() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    let history = b.history.lock().unwrap().as_ref().unwrap().clone();
+    *b.history.lock().unwrap() = Err(anyhow::anyhow!("history unavailable"));
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    let mut changed = load_reductions(&e.conn).unwrap().remove(0);
+    changed.anchor.risk_streak_before = 0;
+    let raw = serde_json::to_string(&changed).unwrap();
+    set_shadow_str(&e.conn, &changed.key(), &raw).unwrap();
+    *b.history.lock().unwrap() = Ok(history);
+    e.evaluate_exits_and_risk(now + chrono::Duration::seconds(40), false)
+        .await
+        .unwrap();
+    assert_eq!(reduction_rows(&e), 0);
+    assert!(e.external_closes_unknown);
+    assert_eq!(get_shadow_str(&e.conn, &changed.key()).unwrap(), raw);
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
+
+#[tokio::test]
+async fn test_reduction_full_cursor_write_failure_blocks_partial_booking() {
+    let (mut e, b, path, now) = ef02_setup(1.0).await;
+    let entry = get_shadow_str(&e.conn, &k_entry_time("ETH")).unwrap();
+    set_shadow_float(&e.conn, &k_entry_px("BTC"), 100.0).unwrap();
+    set_shadow_float(&e.conn, &db::k_entry_sz("BTC"), 2.0).unwrap();
+    set_shadow_str(&e.conn, &k_entry_time("BTC"), &entry).unwrap();
+    e.cached_positions.push(taud01_pos("BTC", 2.0));
+    let mut opening = ef_fill(now, true, 1.0, 100.0, 2.0, 811);
+    opening.symbol = Symbol::new("BTC");
+    let mut closing = ef_fill(now, false, 1.0, 90.0, 2.0, 812);
+    closing.symbol = Symbol::new("BTC");
+    closing.oid = 3;
+    closing.time_ms = (now - chrono::Duration::seconds(5)).timestamp_millis();
+    let mut history = b.history.lock().unwrap().as_ref().unwrap().clone();
+    history.extend([opening, closing]);
+    *b.history.lock().unwrap() = Ok(history);
+    e.conn.execute_batch("CREATE TRIGGER reject_full_cursor BEFORE INSERT ON shadow_state WHEN NEW.key='external_close_pending_BTC' BEGIN SELECT RAISE(ABORT,'private discovery failure'); END;").unwrap();
+    e.evaluate_exits_and_risk(now, false).await.unwrap();
+    assert_eq!(reduction_rows(&e), 0);
+    assert_eq!(e.breaker.consecutive_losses, 5);
+    assert!(e.external_closes_unknown);
+    assert!(get_shadow_str(&e.conn, "external_reduction_ETH").is_some());
+    assert!(e.live_exchange_sls.contains("ETH"));
+    drop(e);
+    let _ = std::fs::remove_file(path);
+}
