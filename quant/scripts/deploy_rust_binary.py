@@ -5,9 +5,10 @@ Deploy Rust Binary — 将生产 xnlh-real.service 热替换为 100% Rust 二进
 用法:
   python quant/scripts/deploy_rust_binary.py --dry-run   # 模拟走查
   python quant/scripts/deploy_rust_binary.py             # 正式割接上线
-  python quant/scripts/deploy_rust_binary.py --rollback  # 瞬间一键回滚切回 Python
+  python quant/scripts/deploy_rust_binary.py --rollback  # 核验双产物后回滚到指定 Rust 备份
 """
 import argparse
+import re
 import hashlib
 import tempfile
 import gzip
@@ -234,56 +235,176 @@ def backup_remote_binaries(dry_run: bool):
     run_ssh(clean_cmd)
 
 
+
+def render_guarded_rollback_script(
+    *,
+    backup_real: str,
+    backup_ops: str,
+    expected_real_sha: str,
+    expected_ops_sha: str,
+    current_real_sha: str,
+    current_ops_sha: str,
+    bin_dir: str = REMOTE_BIN_DIR,
+) -> str:
+    """Render a fixed-identity rollback; rendering never performs remote writes."""
+    values = {
+        'BACKUP_REAL': backup_real, 'BACKUP_OPS': backup_ops,
+        'REAL': os.path.join(bin_dir, 'xnlh-real'),
+        'OPS': os.path.join(bin_dir, 'xnlh-ops'),
+        'OLD_REAL_SHA': expected_real_sha, 'OLD_OPS_SHA': expected_ops_sha,
+        'CURRENT_REAL_SHA': current_real_sha, 'CURRENT_OPS_SHA': current_ops_sha,
+    }
+    for name, value in values.items():
+        if name.endswith('_SHA'):
+            if not re.fullmatch(r'[0-9a-f]{64}', value):
+                raise ValueError(f'{name} must be a complete lowercase SHA256')
+        elif not os.path.isabs(value) or any(c in value for c in '\n\r\0'):
+            raise ValueError(f'{name} must be an absolute single-line path')
+    if len({values[k] for k in ('BACKUP_REAL', 'BACKUP_OPS', 'REAL', 'OPS')}) != 4:
+        raise ValueError('Backup and target paths must all differ')
+    assignments = '\n'.join(f'{k}={shlex.quote(v)}' for k, v in values.items())
+    return '#!/usr/bin/env bash\nset -euo pipefail\n' + assignments + r"""
+
+die() { echo "[FAIL] $*" >&2; exit 1; }
+digest() { sha256sum -- "$1" | awk '{print $1}'; }
+check_file() {
+    test -f "$1" && test ! -L "$1" || die "Missing or symlinked file: $1"
+    test "$(digest "$1")" = "$2" || die "SHA mismatch: $1"
+}
+pid_now() { systemctl show xnlh-real -p MainPID --value; }
+assert_current() {
+    check_file "$REAL" "$CURRENT_REAL_SHA"
+    check_file "$OPS" "$CURRENT_OPS_SHA"
+    test "$(pid_now)" = "$prior_pid" || die "Service PID changed during preflight"
+    if test "$prior_pid" -gt 0; then
+        test "$(digest "/proc/$prior_pid/exe")" = "$CURRENT_REAL_SHA" ||
+            die "Running executable differs from expected current real"
+    fi
+}
+
+prior_pid=$(pid_now)
+case "$prior_pid" in ''|*[!0-9]*) die "Invalid initial MainPID";; esac
+check_file "$BACKUP_REAL" "$OLD_REAL_SHA"
+check_file "$BACKUP_OPS" "$OLD_OPS_SHA"
+assert_current
+
+# Prepare and verify both artifacts before stopping or replacing either target.
+real_stage="$REAL.rollback-stage-$$"
+ops_stage="$OPS.rollback-stage-$$"
+test ! -e "$real_stage" && test ! -L "$real_stage" || die "Real stage already exists"
+test ! -e "$ops_stage" && test ! -L "$ops_stage" || die "Ops stage already exists"
+sudo -n install -m 755 -- "$BACKUP_REAL" "$real_stage"
+sudo -n install -m 755 -- "$BACKUP_OPS" "$ops_stage"
+check_file "$real_stage" "$OLD_REAL_SHA"
+check_file "$ops_stage" "$OLD_OPS_SHA"
+assert_current
+
+sudo -n systemctl stop xnlh-real
+test "$(systemctl show xnlh-real -p ActiveState --value)" = inactive ||
+    die "Service is not inactive after stop"
+test "$(pid_now)" = 0 || die "MainPID is not zero after stop"
+if pgrep -x xnlh-real >/dev/null; then
+    die "Residual xnlh-real process after stop"
+else
+    test "$?" = 1 || die "Residual-process query failed"
+fi
+check_file "$REAL" "$CURRENT_REAL_SHA"
+check_file "$OPS" "$CURRENT_OPS_SHA"
+check_file "$real_stage" "$OLD_REAL_SHA"
+check_file "$ops_stage" "$OLD_OPS_SHA"
+
+# The verified stages and targets share their respective parent directories.
+sudo -n mv -T -- "$ops_stage" "$OPS"
+sudo -n mv -T -- "$real_stage" "$REAL"
+check_file "$OPS" "$OLD_OPS_SHA"
+check_file "$REAL" "$OLD_REAL_SHA"
+sudo -n systemctl start xnlh-real
+sleep 2
+test "$(systemctl show xnlh-real -p ActiveState --value)" = active ||
+    die "Service is not active after start"
+new_pid=$(pid_now)
+case "$new_pid" in ''|*[!0-9]*) die "Invalid new MainPID";; esac
+test "$new_pid" -gt 0 && test "$new_pid" != "$prior_pid" ||
+    die "A new running process was not confirmed"
+test "$(digest "/proc/$new_pid/exe")" = "$OLD_REAL_SHA" ||
+    die "Started executable SHA mismatch"
+check_file "$REAL" "$OLD_REAL_SHA"
+check_file "$OPS" "$OLD_OPS_SHA"
+systemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts
+echo "ROLLBACK_VERIFIED real=$OLD_REAL_SHA ops=$OLD_OPS_SHA pid=$new_pid"
+"""
+
+
+def _rollback_file_digests(paths):
+    command = 'sha256sum -- ' + ' '.join(shlex.quote(path) for path in paths)
+    ok, output, error = run_ssh(command)
+    if not ok:
+        raise RuntimeError(f'Rollback preflight SHA query failed: {error}')
+    digests = {}
+    for line in output.splitlines():
+        fields = line.split(maxsplit=1)
+        if len(fields) != 2 or not re.fullmatch(r'[0-9a-f]{64}', fields[0]):
+            raise RuntimeError('Malformed rollback preflight SHA response')
+        path = fields[1].lstrip('*')
+        if path in digests:
+            raise RuntimeError('Duplicate rollback preflight SHA entry')
+        digests[path] = fields[0]
+    if set(digests) != set(paths):
+        raise RuntimeError('Rollback preflight did not return every required file')
+    return digests
+
+
 def execute_rollback(target_sha: str = None, dry_run: bool = False):
     print("============================================================")
-    print("  一键秒级回滚: 恢复历史稳定版 Rust 二进制")
+    print("  回滚预检: 固定双产物身份，停服后原子还原")
     print("============================================================")
     test_connectivity(dry_run=dry_run)
-
-    # 查询远端可用历史留底备份
-    ok, out, _ = run_ssh(f"ls -t {REMOTE_BIN_PATH}.bak-* 2>/dev/null")
+    ok, out, error = run_ssh(f"ls -t {REMOTE_BIN_PATH}.bak-* 2>/dev/null")
     if not ok or not out.strip():
-        print(f"  [FAIL] 云端未找到任何可用历史备份 ({REMOTE_BIN_PATH}.bak-*)！无法秒级回滚。")
-        sys.exit(1)
-
-    backups = [line.strip() for line in out.strip().splitlines() if line.strip()]
-    print(f"  [INFO] 云端可用历史备份 ({len(backups)} 个):")
-    for b in backups:
-        print(f"    - {os.path.basename(b)}")
-
+        raise RuntimeError(f'No rollback backups available: {error}')
+    backups = [line.strip() for line in out.splitlines() if line.strip()]
+    prefix = REMOTE_BIN_PATH + '.bak-'
+    if any(not path.startswith(prefix) or
+           not re.fullmatch(r'[0-9a-f]{8,64}', path[len(prefix):]) for path in backups):
+        raise RuntimeError('Unexpected rollback backup path')
     if not target_sha or target_sha == 'latest':
         chosen_bak = backups[0]
     else:
-        matched = [b for b in backups if target_sha in b]
-        if not matched:
-            print(f"  [FAIL] 未找到匹配 sha '{target_sha}' 的备份！")
-            sys.exit(1)
+        if not re.fullmatch(r'[0-9a-f]{8,64}', target_sha):
+            raise ValueError('Rollback selector must be a hexadecimal SHA prefix')
+        matched = [path for path in backups if path[len(prefix):].startswith(target_sha)]
+        if len(matched) != 1:
+            raise RuntimeError('Rollback selector must identify exactly one backup')
         chosen_bak = matched[0]
-
-    chosen_sha = chosen_bak.split('.bak-')[-1]
-    chosen_ops = f"{REMOTE_OPS_BIN_PATH}.bak-{chosen_sha}"
-    print(f"  [Target] 选中回滚目标: {os.path.basename(chosen_bak)} (SHA: {chosen_sha})")
-
+    chosen_suffix = chosen_bak[len(prefix):]
+    chosen_ops = f'{REMOTE_OPS_BIN_PATH}.bak-{chosen_suffix}'
+    paths = [chosen_bak, chosen_ops, REMOTE_BIN_PATH, REMOTE_OPS_BIN_PATH]
+    digests = _rollback_file_digests(paths)
+    if not digests[chosen_bak].startswith(chosen_suffix):
+        raise RuntimeError('Real backup SHA differs from its filename identity')
+    script = render_guarded_rollback_script(
+        backup_real=chosen_bak, backup_ops=chosen_ops,
+        expected_real_sha=digests[chosen_bak], expected_ops_sha=digests[chosen_ops],
+        current_real_sha=digests[REMOTE_BIN_PATH],
+        current_ops_sha=digests[REMOTE_OPS_BIN_PATH],
+    )
+    print(f"  [Target] real={digests[chosen_bak]} ops={digests[chosen_ops]}")
     if dry_run:
-        print("  [DRY-RUN] 将执行: 停止服务 -> 替换二进制 -> 重启 xnlh-real -> 校验状态")
+        print("  [DRY-RUN] Both backups checked; no stages, stop, rename or start executed.")
         return
-
-    print("  [1/3] 原子还原 Rust 二进制...")
-    run_ssh(f"cp -f {chosen_bak} {REMOTE_BIN_PATH} && chmod +x {REMOTE_BIN_PATH}")
-    run_ssh(f"test -f {chosen_ops} && cp -f {chosen_ops} {REMOTE_OPS_BIN_PATH} && chmod +x {REMOTE_OPS_BIN_PATH}")
-
-    print("  [2/3] 重启 xnlh-real.service...")
-    run_ssh("sudo systemctl restart xnlh-real")
-
-    print("  [3/3] 验证回滚结果...")
-    time.sleep(2)
-    ok, out, _ = run_ssh("systemctl is-active xnlh-real")
-    if ok and out == 'active':
-        ok_sha, cur_sha, _ = run_ssh(f"sha256sum {REMOTE_BIN_PATH} | cut -d' ' -f1")
-        print(f"  [OK] 回滚成功！xnlh-real 处于 active 状态，当前 SHA256: {cur_sha[:16]}...")
-    else:
-        print(f"  [FAIL] 服务状态异常: {out}")
-        sys.exit(1)
+    ok, output, error = run_ssh(script, timeout=90)
+    if output:
+        print(output)
+    expected_receipt = (
+        r'ROLLBACK_VERIFIED real=' + digests[chosen_bak] +
+        r' ops=' + digests[chosen_ops] + r' pid=[1-9][0-9]*'
+    )
+    final_line = output.splitlines()[-1] if output.splitlines() else ''
+    if not ok or not re.fullmatch(expected_receipt, final_line):
+        raise RuntimeError(
+            f'Rollback not confirmed: {error}; inspect service/files before any retry. '
+            'No automatic recovery or retry was performed.'
+        )
 
 
 def execute_cutover(dry_run: bool, allow_dirty: bool = False):
