@@ -1,3 +1,5 @@
+> **统一候选已合入（codex；2026-10-23 06:30:36 UTC）**：用户明确“合入”，已批准的核心EF-02及剩余安全依赖统一候选abbc64b快进合入；本地main=origin/main=abbc64b，受测业务eaf3031差分为空，原组合13/13、数字退出0及日志摘要已复核。主工作区原有两项删除保留。生产未部署，日常研究扩展未切换，回滚模板未安装；本条状态回写独立分支随下批报批，不自行追加main。
+
 > **统一候选终验（codex；2026-10-23 06:20:09 UTC）**：EF-02与剩余安全依赖统一后继，业务eaf3031组合13/13、直接退出0，504通过/5跳过；引擎246、客户端36、取消DAC绕过后ops94通过。新release939351e7与隔离新扩展cbcfffb1同轮验证；旧扩展未替换。只读云端运行85c39680/三服务active，未读库或写入。仅本分支待核心合入批准，旧候选不重复合；见[组合验收及发布准备](../../archive/docs/RELEASE_INTEGRATION_CODEX_20261023.md)。
 
 > **统一候选整合开工（codex；2026-10-23）**：用户“可以 做吧”；从最新origin/main4139887整合EF-02 dc39f8a与剩余安全依赖a363706，只处理记录冲突，业务逐字保持。执行最终组合构建/隔离扩展/门禁并准备发布材料；不据泛泛同意推断核心合入、生产读库或写入授权。
@@ -41,7 +43,7 @@
 
 - [x] **T-SEC-20261022-EMUDHRA-TLS**（codex）：merged_main_95fb875_deployed_verified。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；已按用户“合”快进合入main95fb875；2026-10-22 07:45:39 UTC 已部署real85c39680/opsd8df08e5，前/停服/后副本与自然巡检通过，未回滚。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
 
-- [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：combined_verified_eaf3031_pending_merge_local_install。PyO3五包0.29.3与quinn-proto0.11.18修复原五告警，固定库审计0；隔离新扩展cbcfffb1通过边界及旧新兼容。现与EF-02共同13/13、504通过/5跳过，待统一候选合入；日常研究venv尚未切换，生产不依赖PyO3。见[组合验收](../../archive/docs/RELEASE_INTEGRATION_CODEX_20261023.md)。
+- [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：merged_main_abbc64b_local_install_pending。PyO3五包0.29.3与quinn-proto0.11.18修复原五告警，固定库审计0；隔离新扩展cbcfffb1通过边界及旧新兼容。现与EF-02共同13/13、504通过/5跳过，统一候选已合main abbc64b；日常研究venv尚未切换，生产不依赖PyO3。见[组合验收](../../archive/docs/RELEASE_INTEGRATION_CODEX_20261023.md)。
 
 > **批次终验（codex；2026-10-22 05:07:46 UTC）**：SD-01与客户端离线测试初始化修复统一候选；固定2230979全量13/13、数字退出0，客户端禁网36通过。包含前次已授权EF-01部署收据，旧候选不重复合；本轮未连生产，待用户批准合main。
 
@@ -66,7 +68,7 @@
 - [x] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
 - [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：combined_verified_eaf3031_pending_user_core_merge。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户“来”恢复至4139887；业务仍限原两文件，工作区18测试产物通过、引擎246项/含21项减仓回归；三项新反例及原接口回归已修，不改旧断言。新release939351e7已构建，固定33c3fd2全量13/13、496通过/5跳过、直接退出0；核心engine候选待用户确认合入，未部署。见[修复与收据](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)。
+- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_not_deployed。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户“来”恢复至4139887；业务仍限原两文件，工作区18测试产物通过、引擎246项/含21项减仓回归；三项新反例及原接口回归已修，不改旧断言。新release939351e7已构建，固定33c3fd2全量13/13、496通过/5跳过、直接退出0；核心engine候选待用户确认合入，未部署。见[修复与收据](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
