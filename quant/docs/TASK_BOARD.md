@@ -1,3 +1,7 @@
+> **EF-02生产前检完成（codex；2026-10-23 07:32:03 UTC取证）**：用户“允许 全部允许”授权本批前后只读.backup/下载核查/目录清理；17MB前副本双层摘要匹配/integrity ok，785.76031/账面0仓/peak805.651642/连亏0/kill0/Gate ON/未决键0；原运行/磁盘85c39680一致、三服务active。新real939351e7与gzip身份/干净源eaf3031/禁网单轮冒烟已核，回滚锚点保留TLS安全版。未上传产物/stage/停服/替换/重启，基线报备后具体部署待批准；见[发布清单](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
+
+- [ ] **T-DEP-20261023-EF02-SNAPSHOT**（codex）：baseline_verified_pending_explicit_deploy。来源eaf3031已合abbc64b，只替换real并停启该服务；ops/unit/参数/Gate不变。前后读库及清理已获授权，不重复索取；未验证交易所实时挂单，执行前即时账本/版本再核；需要明确批准本清单生产替换/重启动作。
+
 > **本地安全扩展已生效（codex；2026-10-23T06:42:57.502047+00:00）**：主干abbc64b已合，旧quant_rs及distribution元数据完整备份；精确wheel已安装到日常venv，新进程实际.so为cbcfffb1，13项定向通过/0跳过，原行情SHA不变。生产未连接/部署/读库，发布前基线待授权；本分支仅文档，承接上一状态回写，见[安装与验证](../../archive/docs/PYO3_LOCAL_ACTIVATION_CODEX_20261023.md)。
 
 > **本地安全扩展切换开工（codex；2026-10-23）**：用户“好 开始下一部分”；基于已合主干abbc64b并承接上一合入状态回写。先留存旧quant_rs及完整distribution元数据，再安装已验精确wheel，验证新进程实际.so与13项定向回归；无业务源码修改，不跑文档全量门禁，不连接生产或读库/部署。
