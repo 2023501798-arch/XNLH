@@ -1,0 +1,806 @@
+{
+  "status": "preflight_verified_pending_execution",
+  "recorded_utc": "2026-10-23 14:57:28 UTC",
+  "manifest": {
+    "source": {
+      "source_commit": "b9a2ba8813cde5dc04d108eba2e1b75c2159920f",
+      "source_diff_empty": true,
+      "quant_rs_diff_tested_empty": true,
+      "git_status": "",
+      "artifacts": [
+        {
+          "path": "/mnt/d/XNLH/scratch/collector-deploy-20261023/release/xnlh-real",
+          "bytes": 7224344,
+          "sha256": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29"
+        },
+        {
+          "path": "/mnt/d/XNLH/scratch/collector-deploy-20261023/release/xnlh-real.gz",
+          "bytes": 3412476,
+          "sha256": "e19001818235921b86d5a7c045bd943356df4fe0df04b51cd1a178d234a0f0f3"
+        }
+      ]
+    },
+    "expected_current_pid": 2699039,
+    "expected_current_real_sha256": "395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1",
+    "unchanged_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "new_real_sha256": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29",
+    "backup_dir": "/opt/xnlh/backup/account-collector-20261023-b9a2ba8",
+    "remote_transfer_dir": "/tmp/xnlh-collector-20261023-b9a2ba8",
+    "rollback_command": "sudo -n bash /opt/xnlh/backup/account-collector-20261023-b9a2ba8/rollback.sh",
+    "rollback_sha256": "091efe44523215f96f9184fd4822c9539da8ab3e889b181316a67a76877d0e7c",
+    "scope": "only real replacement and stop/start; ops backup byte-identical, no ops replacement",
+    "approval": "backup/download/check/cleanup authorized; final cutover pending"
+  },
+  "baseline": {
+    "integrity": [
+      "ok"
+    ],
+    "equity_latest_three": [
+      {
+        "ts": "2026-10-23 14:53:35",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 14:53:02",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 14:52:32",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "snapshot_batch": [
+      {
+        "id": 95036,
+        "ts": "2026-10-23 14:53:35",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "capital": "785.76031",
+      "peak_equity": "805.651642",
+      "consecutive_losses": "0",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-23",
+      "exposure_pct": "0"
+    },
+    "gate": {
+      "asof": "2026-10-23 06:00:00",
+      "day": "2026-10-23",
+      "n_elig": 70,
+      "b_now": 0.0857,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -14.3,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.0857
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "pending_keys": {},
+    "equity_intervals_seconds": [
+      33.0,
+      30.0
+    ],
+    "trade_count": 20,
+    "source_sha256": "2234365990c543555f4de8aea155f7a0011293f6736eeb9f91d042b1450b3025",
+    "shadow_state": [
+      {
+        "key": "last_signal_hour_MRVL",
+        "value": "2026-09-14-d"
+      },
+      {
+        "key": "last_signal_hour_SNDK",
+        "value": "2026-09-23-d"
+      },
+      {
+        "key": "last_signal_hour_ARM",
+        "value": "2026-09-24-d"
+      },
+      {
+        "key": "last_signal_hour_NBIS",
+        "value": "2026-09-25-d"
+      },
+      {
+        "key": "last_signal_hour_SAMSUNG",
+        "value": "2026-09-28-d"
+      },
+      {
+        "key": "last_signal_hour_KORU",
+        "value": "2026-09-28-d"
+      },
+      {
+        "key": "breadth_gate_state",
+        "value": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}"
+      },
+      {
+        "key": "peak_equity",
+        "value": "805.651642"
+      },
+      {
+        "key": "consecutive_losses",
+        "value": "0"
+      },
+      {
+        "key": "kill_switch_stopped",
+        "value": "0"
+      },
+      {
+        "key": "kill_switch_reason",
+        "value": ""
+      },
+      {
+        "key": "day_start_equity",
+        "value": "785.76031"
+      },
+      {
+        "key": "daily_anchor_day",
+        "value": "2026-10-23"
+      },
+      {
+        "key": "capital",
+        "value": "785.76031"
+      },
+      {
+        "key": "exposure_pct",
+        "value": "0"
+      }
+    ],
+    "pool_symbols": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "trades": [
+      {
+        "ts": "2026-09-14T06:00:05.905372+00:00",
+        "trade_id": "T_SAMSUNG_SHORT_20260914_040002_25dcc4",
+        "symbol": "SAMSUNG",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 187.55,
+        "exit_price": 185.424,
+        "entry_time": "2026-09-14T04:00:07+00:00",
+        "exit_time": "2026-09-14T06:00:05.904891+00:00",
+        "exit_type": "eod",
+        "pnl": 3.6189175193240084,
+        "pnl_pct": 0.01129066583008801,
+        "fee_total": 0.05481748067600001,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "eod",
+        "signal_period": "2026-09-14-d",
+        "funding_paid": -0.040401,
+        "signal_open_price": 186.78
+      },
+      {
+        "ts": "2026-09-14T17:20:40.092611+00:00",
+        "trade_id": "T_SNDK_SHORT_20260914_160005_7160b7",
+        "symbol": "SNDK",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 1535.5,
+        "exit_price": 1571.4,
+        "entry_time": "2026-09-14T16:00:10+00:00",
+        "exit_time": "2026-09-14T17:20:32.094000+00:00",
+        "exit_type": "breakeven_sl",
+        "pnl": -7.520885024000019,
+        "pnl_pct": -0.023548095784385003,
+        "fee_total": 0.05570602399999999,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "Exchange exit: breakeven_sl",
+        "signal_period": "2026-09-14-d",
+        "funding_paid": -0.002021,
+        "signal_open_price": 0.0
+      },
+      {
+        "ts": "2026-09-14T17:59:00.932239+00:00",
+        "trade_id": "T_MRVL_SHORT_20260914_150001_721ba4",
+        "symbol": "MRVL",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 218.14,
+        "exit_price": 223.94455782312923,
+        "entry_time": "2026-09-14T15:00:13+00:00",
+        "exit_time": "2026-09-14T17:58:53.079000+00:00",
+        "exit_type": "breakeven_sl",
+        "pnl": -8.58464925879999,
+        "pnl_pct": -0.026771327839763357,
+        "fee_total": 0.0560182588,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "Exchange exit: breakeven_sl",
+        "signal_period": "2026-09-14-d",
+        "funding_paid": -0.004069,
+        "signal_open_price": 0.0
+      },
+      {
+        "ts": "2026-09-14T18:00:08.826028+00:00",
+        "trade_id": "T_ARM_SHORT_20260914_150001_f7783c",
+        "symbol": "ARM",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 240.5575,
+        "exit_price": 242.4636,
+        "entry_time": "2026-09-14T15:00:07+00:00",
+        "exit_time": "2026-09-14T18:00:08.825612+00:00",
+        "exit_type": "signal",
+        "pnl": -2.5675279534180127,
+        "pnl_pct": -0.00802499255033444,
+        "fee_total": 0.05524795341800001,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "signal",
+        "signal_period": "2026-09-14-d",
+        "funding_paid": -0.022833,
+        "signal_open_price": 241.42
+      },
+      {
+        "ts": "2026-09-14T18:23:07.408624+00:00",
+        "trade_id": "T_NBIS_LONG_20260914_170004_1dcf42",
+        "symbol": "NBIS",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 214.0,
+        "exit_price": 215.91,
+        "entry_time": "2026-09-14T17:00:09+00:00",
+        "exit_time": "2026-09-14T18:23:07.408092+00:00",
+        "exit_type": "trailing_sl",
+        "pnl": 2.744862777799995,
+        "pnl_pct": 0.008725484067009966,
+        "fee_total": 0.0543492222,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "trailing_sl",
+        "signal_period": "2026-09-14-d",
+        "funding_paid": 0.008488,
+        "signal_open_price": 218.89
+      },
+      {
+        "ts": "2026-09-18 19:00:01",
+        "trade_id": "TRD_NBIS_20260918_190001",
+        "symbol": "NBIS",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 220.63,
+        "exit_price": 221.5631,
+        "entry_time": "2026-09-18 16:00:01",
+        "exit_time": "2026-09-18 19:00:01",
+        "exit_type": "timeout",
+        "pnl": 1.2799520925619943,
+        "pnl_pct": 0.004056888879118869,
+        "fee_total": 0.054380907438,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-18-19",
+        "funding_paid": 0.0,
+        "signal_open_price": 220.63
+      },
+      {
+        "ts": "2026-09-18 15:52:45",
+        "trade_id": "TRD_SNDK_20260918_154037_BACKFILL",
+        "symbol": "SNDK",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 1723.0,
+        "exit_price": 1723.3,
+        "entry_time": "2026-09-18 15:40:37",
+        "exit_time": "2026-09-18 15:52:45",
+        "exit_type": "unknown_backfill",
+        "pnl": 0.05489999999999168,
+        "pnl_pct": 0.00017411491584443095,
+        "fee_total": 0.054488,
+        "score": 0.0,
+        "confidence": 0.0,
+        "reason": "backfilled from exchange userFills (engine did not book this close)",
+        "signal_period": "2026-09-18-d",
+        "funding_paid": 0.0,
+        "signal_open_price": 0.0
+      },
+      {
+        "ts": "2026-09-21 05:00:02",
+        "trade_id": "TRD_SAMSUNG_20260921_050002",
+        "symbol": "SAMSUNG",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 195.466,
+        "exit_price": 197.6,
+        "entry_time": "2026-09-21 02:00:01",
+        "exit_time": "2026-09-21 05:00:02",
+        "exit_type": "timeout",
+        "pnl": 3.3981176522319774,
+        "pnl_pct": 0.010744560813645268,
+        "fee_total": 0.05469434776800001,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-21-05",
+        "funding_paid": 0.0,
+        "signal_open_price": 195.466
+      },
+      {
+        "ts": "2026-09-21 06:00:00",
+        "trade_id": "TRD_KORU_20260921_060000",
+        "symbol": "KORU",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 20.804,
+        "exit_price": 20.73,
+        "entry_time": "2026-09-21 03:00:02",
+        "exit_time": "2026-09-21 06:00:00",
+        "exit_type": "eod",
+        "pnl": -1.1790932447999705,
+        "pnl_pct": -0.0037287023649297283,
+        "fee_total": 0.054293244799999994,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "eod",
+        "signal_period": "2026-09-21-06",
+        "funding_paid": 0.0,
+        "signal_open_price": 20.804
+      },
+      {
+        "ts": "2026-09-21 18:00:03",
+        "trade_id": "TRD_ARM_20260921_180003",
+        "symbol": "ARM",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 314.04,
+        "exit_price": 318.55,
+        "entry_time": "2026-09-21 15:00:01",
+        "exit_time": "2026-09-21 18:00:03",
+        "exit_type": "timeout",
+        "pnl": 4.500153232599991,
+        "pnl_pct": 0.014187992803464498,
+        "fee_total": 0.054946767400000006,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-21-18",
+        "funding_paid": 0.0,
+        "signal_open_price": 314.04
+      },
+      {
+        "ts": "2026-09-21 19:00:03",
+        "trade_id": "TRD_SNDK_20260921_190003",
+        "symbol": "SNDK",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 1761.5,
+        "exit_price": 1766.2,
+        "entry_time": "2026-09-21 16:00:01",
+        "exit_time": "2026-09-21 19:00:03",
+        "exit_type": "timeout",
+        "pnl": -0.9056121782000083,
+        "pnl_pct": -0.0028404099914845563,
+        "fee_total": 0.0549121782,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-21-19",
+        "funding_paid": 0.0,
+        "signal_open_price": 1761.5
+      },
+      {
+        "ts": "2026-09-21 19:00:03",
+        "trade_id": "TRD_NBIS_20260921_190003",
+        "symbol": "NBIS",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 233.61,
+        "exit_price": 235.37,
+        "entry_time": "2026-09-21 16:00:01",
+        "exit_time": "2026-09-21 19:00:03",
+        "exit_type": "timeout",
+        "pnl": 2.3387480991999876,
+        "pnl_pct": 0.0073612761440006455,
+        "fee_total": 0.054851900800000006,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-21-19",
+        "funding_paid": 0.0,
+        "signal_open_price": 233.61
+      },
+      {
+        "ts": "2026-09-22 15:30:51",
+        "trade_id": "TRD_ARM_20260922_153051",
+        "symbol": "ARM",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 327.78,
+        "exit_price": 328.22,
+        "entry_time": "2026-09-22 15:00:01",
+        "exit_time": "2026-09-22 15:30:51",
+        "exit_type": "breakeven",
+        "pnl": 0.3720764800000529,
+        "pnl_pct": 0.0011702483372995746,
+        "fee_total": 0.05472352,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "breakeven_exit",
+        "signal_period": "2026-09-22-15",
+        "funding_paid": 0.0,
+        "signal_open_price": 327.78
+      },
+      {
+        "ts": "2026-09-23 05:00:01",
+        "trade_id": "TRD_KORU_20260923_050001",
+        "symbol": "KORU",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 22.59134,
+        "exit_price": 22.60432,
+        "entry_time": "2026-09-23 02:00:01",
+        "exit_time": "2026-09-23 05:00:01",
+        "exit_type": "timeout",
+        "pnl": -0.23782225731603432,
+        "pnl_pct": -0.0007466058569346677,
+        "fee_total": 0.054804257316000006,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-23-05",
+        "funding_paid": 0.0,
+        "signal_open_price": 22.59134
+      },
+      {
+        "ts": "2026-09-23 20:00:00",
+        "trade_id": "TRD_SNDK_20260923_200000",
+        "symbol": "SNDK",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 1815.7,
+        "exit_price": 1815.7,
+        "entry_time": "2026-09-23 17:00:01",
+        "exit_time": "2026-09-23 20:00:00",
+        "exit_type": "eod",
+        "pnl": -0.054964870400000004,
+        "pnl_pct": -0.000172,
+        "fee_total": 0.054964870400000004,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "eod",
+        "signal_period": "2026-09-23-20",
+        "funding_paid": 0.0,
+        "signal_open_price": 1815.7
+      },
+      {
+        "ts": "2026-09-24 16:44:16",
+        "trade_id": "TRD_ARM_20260924_164416",
+        "symbol": "ARM",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 307.8271,
+        "exit_price": 317.061913,
+        "entry_time": "2026-09-24 16:00:01",
+        "exit_time": "2026-09-24 16:44:16",
+        "exit_type": "exchange_sl",
+        "pnl": -9.567210058771572,
+        "pnl_pct": -0.0301745800000001,
+        "fee_total": 0.05535266877154,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "exchange stop triggered (estimated at trigger px)",
+        "signal_period": "2026-09-24-16",
+        "funding_paid": 0.0,
+        "signal_open_price": 307.8271
+      },
+      {
+        "ts": "2026-09-24 20:00:00",
+        "trade_id": "TRD_NBIS_20260924_200000",
+        "symbol": "NBIS",
+        "direction": "LONG",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 247.7044,
+        "exit_price": 243.53,
+        "entry_time": "2026-09-24 17:00:01",
+        "exit_time": "2026-09-24 20:00:00",
+        "exit_type": "eod",
+        "pnl": -5.3551406211679895,
+        "pnl_pct": -0.01702289567080759,
+        "fee_total": 0.05365262116800001,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "eod",
+        "signal_period": "2026-09-24-20",
+        "funding_paid": 0.0,
+        "signal_open_price": 247.7044
+      },
+      {
+        "ts": "2026-09-25 18:00:04",
+        "trade_id": "TRD_NBIS_20260925_180004",
+        "symbol": "NBIS",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 236.8631,
+        "exit_price": 238.51,
+        "entry_time": "2026-09-25 15:00:04",
+        "exit_time": "2026-09-25 18:00:04",
+        "exit_type": "timeout",
+        "pnl": -2.2278723543119843,
+        "pnl_pct": -0.007125559391057485,
+        "fee_total": 0.05396435431200001,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-25-18",
+        "funding_paid": 0.0,
+        "signal_open_price": 236.8631
+      },
+      {
+        "ts": "2026-09-28 05:00:01",
+        "trade_id": "TRD_SAMSUNG_20260928_050001",
+        "symbol": "SAMSUNG",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 200.43,
+        "exit_price": 199.19,
+        "entry_time": "2026-09-28 02:00:01",
+        "exit_time": "2026-09-28 05:00:01",
+        "exit_type": "timeout",
+        "pnl": 1.8807869808000144,
+        "pnl_pct": 0.0060152306540937435,
+        "fee_total": 0.0536130192,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "timeout_exit",
+        "signal_period": "2026-09-28-05",
+        "funding_paid": 0.0,
+        "signal_open_price": 200.43
+      },
+      {
+        "ts": "2026-09-28 06:00:00",
+        "trade_id": "TRD_KORU_20260928_060000",
+        "symbol": "KORU",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 20.838,
+        "exit_price": 20.666,
+        "entry_time": "2026-09-28 03:00:01",
+        "exit_time": "2026-09-28 06:00:00",
+        "exit_type": "eod",
+        "pnl": 2.526459840000009,
+        "pnl_pct": 0.008082860927152347,
+        "fee_total": 0.05354016000000001,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "eod",
+        "signal_period": "2026-09-28-06",
+        "funding_paid": 0.0,
+        "signal_open_price": 20.838
+      }
+    ],
+    "account_evidence_tables": []
+  },
+  "backup_transport": {
+    "remote_dir": "/tmp/xnlh-collector-20261023-b9a2ba8-preflight",
+    "proxy_port": 10808,
+    "artifacts": [
+      {
+        "name": "trading_log_preflight.db",
+        "bytes": 17207296,
+        "sha256": "2234365990c543555f4de8aea155f7a0011293f6736eeb9f91d042b1450b3025",
+        "local_path": "/mnt/d/XNLH/scratch/collector-deploy-20261023/baseline/trading_log_preflight.db"
+      },
+      {
+        "name": "trading_log_preflight.db.gz",
+        "bytes": 2600203,
+        "sha256": "2e618d97fb92327a58bebbd6f36a37612b08da9dc49ace34fe3b52594b678b85",
+        "local_path": "/mnt/d/XNLH/scratch/collector-deploy-20261023/baseline/trading_log_preflight.db.gz"
+      }
+    ],
+    "download_returncode": 0,
+    "remote_log_sha256": "f21d1c0c8f74d447aa7ee643f4f03d9e71d55cc09458cf9184fbe5eab2d6d556"
+  },
+  "remote_preflight_log": "2026-10-23 14:53:52 UTC\nMainPID=2699039\nNRestarts=0\nExecMainStartTimestamp=Fri 2026-10-23 10:01:05 UTC\nActiveState=active\nSubState=running\nactive\nactive\n395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1  /proc/2699039/exe\n395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n17207296 /tmp/xnlh-collector-20261023-b9a2ba8-preflight/trading_log_preflight.db\n2600203 /tmp/xnlh-collector-20261023-b9a2ba8-preflight/trading_log_preflight.db.gz\n2234365990c543555f4de8aea155f7a0011293f6736eeb9f91d042b1450b3025  /tmp/xnlh-collector-20261023-b9a2ba8-preflight/trading_log_preflight.db\n2e618d97fb92327a58bebbd6f36a37612b08da9dc49ace34fe3b52594b678b85  /tmp/xnlh-collector-20261023-b9a2ba8-preflight/trading_log_preflight.db.gz\nMainPID=2699039\nNRestarts=0\nActiveState=active\n395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1  /proc/2699039/exe\n395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n2026-10-23 14:43:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:43:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:44:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:45:02 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:45:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:46:06 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:46:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:47:09 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:47:42 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:48:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:48:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:49:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:49:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:50:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:50:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:51:29 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:51:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:52:32 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:53:05 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 14:53:36 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[OK] 2026-10-23 14:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-23 14:50:01\n2026-10-23 14:53:54 UTC\n",
+  "cleanup_log": "CLEAN\n",
+  "local_smoke": {
+    "command": [
+      "/mnt/d/XNLH/scratch/collector-deploy-20261023/release/xnlh-real",
+      "--once",
+      "--dry-run"
+    ],
+    "returncode": 0,
+    "seconds": 0.103,
+    "network_namespace": true,
+    "isolated_data_dir": "/mnt/d/XNLH/scratch/collector-deploy-20261023/smoke-runtime/data",
+    "log_sha256": "bc0b62170e32a441e1f863b9ffda6e01df5abc1ddfa4e82428270dfc5354df02"
+  },
+  "gate": [
+    {
+      "name": "rust-tests",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "unshare",
+        "-Urn",
+        "bash",
+        "-c",
+        "ip link set lo up; exec cargo test --offline --locked --manifest-path quant-rs/Cargo.toml -p hl-client -p xnlh-real"
+      ],
+      "started_utc": "2026-10-23T14:17:27.386621+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 29.912,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-rust-tests.log",
+      "sha256": "3538566092509fae939e25c9b1c82c18acefea1eb37a49b9c3da6649d69da0cb",
+      "backends": {}
+    },
+    {
+      "name": "check",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "cargo",
+        "check",
+        "--offline",
+        "--locked",
+        "--workspace",
+        "--manifest-path",
+        "quant-rs/Cargo.toml"
+      ],
+      "started_utc": "2026-10-23T14:17:57.708582+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 3.572,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-check.log",
+      "sha256": "d6a9958cf9a0db8d893f7e32c2b5ccf59e09de96bffc73c1f7875b0e3a4e1c45",
+      "backends": {}
+    },
+    {
+      "name": "clippy",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "cargo",
+        "clippy",
+        "--offline",
+        "--locked",
+        "--manifest-path",
+        "quant-rs/Cargo.toml",
+        "-p",
+        "xnlh-real",
+        "-p",
+        "hl-client",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "started_utc": "2026-10-23T14:18:01.597595+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 2.235,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-clippy.log",
+      "sha256": "03adae37be1e05c442d0bae34e55335c195771561a3d854622638bc2053f0f88",
+      "backends": {}
+    },
+    {
+      "name": "fmt",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check",
+        "--manifest-path",
+        "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/quant-rs/Cargo.toml"
+      ],
+      "started_utc": "2026-10-23T14:18:04.158559+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 0.549,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "backends": {}
+    },
+    {
+      "name": "contract",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/rust_contract_audit.py"
+      ],
+      "started_utc": "2026-10-23T14:18:05.044873+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 0.673,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-contract.log",
+      "sha256": "6d2e866ea2a3fa17f8de4d74a86c4a191ef767b8a7f37028d94e550d1e08fdeb",
+      "backends": {}
+    },
+    {
+      "name": "release",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "cargo",
+        "build",
+        "--offline",
+        "--locked",
+        "--release",
+        "--manifest-path",
+        "quant-rs/Cargo.toml",
+        "-p",
+        "xnlh-real",
+        "-p",
+        "xnlh-ops"
+      ],
+      "started_utc": "2026-10-23T14:18:06.077160+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 62.915,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-release.log",
+      "sha256": "8a531c0259e12eb4b35e3477dd3208d5efbd1686a31d95d6e6a5602b3d2657c4",
+      "backends": {}
+    },
+    {
+      "name": "full-gate",
+      "source": "a515078f7c3536559b4da842be50af010211995b",
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py",
+        "--full"
+      ],
+      "started_utc": "2026-10-23T14:19:09.266340+00:00",
+      "proc_returncode": 0,
+      "elapsed_s": 188.871,
+      "log": "/home/man_shan_ji/wt/codex-account-collector-fix-20261023/scratch/v2-full-gate.log",
+      "sha256": "388e7fd79031dd010aee23a0059efee3ab0843e2652c58c3a45c261388813e2c",
+      "backends": {
+        "xnlh-real": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-real",
+          "sha256": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29"
+        },
+        "xnlh-ops": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-ops",
+          "sha256": "37e74926c2b8aaa2afaf1bf0de6dce67f2f37e98ff74874344b91cf723285210"
+        },
+        "backtest-cli": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+          "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+        }
+      }
+    }
+  ],
+  "operators": {
+    "backup_fetch.py": "from pathlib import Path\nimport subprocess,json,hashlib,gzip\nO=Path('/mnt/d/XNLH/scratch/collector-deploy-20261023');B=O/'baseline';B.mkdir(exist_ok=True)\nR='/tmp/xnlh-collector-20261023-b9a2ba8-preflight'\nbase=['-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-p','2222']\ndef ssh(port,body):\n return subprocess.run(['ssh',*base,'-o',f'ProxyCommand=nc -X 5 -x 127.0.0.1:{port} %h %p','admin@8.219.7.110','bash','-s'],input=body,text=True,capture_output=True,timeout=50)\ntransport=[];port=None\nfor candidate in [10808,7897]:\n try:p=ssh(candidate,'date -u; systemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\\n')\n except subprocess.TimeoutExpired:transport.append({'proxy':candidate,'error':'timeout'});continue\n transport.append({'proxy':candidate,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})\n if p.returncode==0:port=candidate;break\n(O/'transport.json').write_text(json.dumps(transport,indent=2)+'\\n');assert port\nbody=r'''set -euo pipefail\nr=/tmp/xnlh-collector-20261023-b9a2ba8-preflight\ntest ! -e \"$r\"\nmkdir -m 700 \"$r\"\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\nsystemctl show xnlh-real -p ActiveState -p SubState -p MainPID -p NRestarts -p ExecMainStartTimestamp\nsystemctl is-active xnlh-dashboard xnlh-market-collector\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/trading_log_preflight.db\"\ngzip -c -9 \"$r/trading_log_preflight.db\" > \"$r/trading_log_preflight.db.gz\"\nstat -c '%s %n' \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsha256sum \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\ntail -n 20 /opt/xnlh/data/logs/trading.log\ntail -n 3 /opt/xnlh/data/logs/heartbeat.log\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\n'''\np=ssh(port,body);(O/'backup-remote.log').write_text(p.stdout+p.stderr);(O/'backup-remote-receipt.json').write_text(json.dumps({'proxy_port':port,'remote_dir':R,'returncode':p.returncode,'script':body},indent=2)+'\\n');assert p.returncode==0,(p.stdout,p.stderr)\ncmd=['scp','-O','-C','-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-P','2222','-o',f'ProxyCommand=nc -X 5 -x 127.0.0.1:{port} %h %p',f'admin@8.219.7.110:{R}/trading_log_preflight.db.gz',str(B/'trading_log_preflight.db.gz')]\np2=subprocess.run(cmd,capture_output=True,text=True,timeout=50);(O/'backup-download.log').write_text(p2.stdout+p2.stderr);assert p2.returncode==0,p2.stderr\nwith gzip.open(B/'trading_log_preflight.db.gz','rb') as f:(B/'trading_log_preflight.db').write_bytes(f.read())\nartifacts=[]\nfor name in ['trading_log_preflight.db','trading_log_preflight.db.gz']:\n path=B/name;digest=hashlib.sha256(path.read_bytes()).hexdigest();size=path.stat().st_size\n assert f'{digest}  {R}/{name}' in p.stdout,(name,digest)\n assert f'{size} {R}/{name}' in p.stdout,(name,size)\n artifacts.append({'name':name,'bytes':size,'sha256':digest,'local_path':str(path)})\n(O/'backup-verified.json').write_text(json.dumps({'remote_dir':R,'proxy_port':port,'artifacts':artifacts,'download_returncode':p2.returncode,'remote_log_sha256':hashlib.sha256((O/'backup-remote.log').read_bytes()).hexdigest()},indent=2)+'\\n')\ncleanup=r'''set -euo pipefail\nr=/tmp/xnlh-collector-20261023-b9a2ba8-preflight\ntest \"$(readlink -f -- \"$r\")\" = /tmp/xnlh-collector-20261023-b9a2ba8-preflight\ntest ! -L \"$r\"\nrm -rf -- \"$r\"\ntest ! -e \"$r\"\nprintf 'CLEAN\\n'\n'''\np3=ssh(port,cleanup);(O/'cleanup.log').write_text(p3.stdout+p3.stderr);assert p3.returncode==0 and 'CLEAN' in p3.stdout\nprint(p.stdout);print(json.dumps({'backup_artifacts':artifacts,'remote_cleanup':'CLEAN'},indent=2))\n",
+    "verify_backup.py": "from pathlib import Path\nimport sqlite3,json,hashlib,datetime,sys\np=Path(sys.argv[1]).resolve();digest=hashlib.sha256(p.read_bytes()).hexdigest()\nwith sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n c.row_factory=sqlite3.Row\n def rows(sql,args=()):return [dict(x) for x in c.execute(sql,args)]\n integrity=[x[0] for x in c.execute('PRAGMA integrity_check')];assert integrity==['ok']\n eq=rows('SELECT * FROM equity ORDER BY julianday(ts) DESC LIMIT 3');assert len(eq)==3\n ts=rows('SELECT ts FROM position_snapshots ORDER BY julianday(ts) DESC,id DESC LIMIT 1')[0]['ts'];snap=rows('SELECT * FROM position_snapshots WHERE ts=? ORDER BY symbol',(ts,))\n state={x['key']:x['value'] for x in rows('SELECT key,value FROM shadow_state')}\n risk={key:state.get(key) for key in ['capital','peak_equity','consecutive_losses','kill_switch_stopped','kill_switch_reason','day_start_equity','daily_anchor_day','exposure_pct']}\n prefixes=('entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','external_close_pending_','external_reduction_','sl_px_')\n pending={key:value for key,value in state.items() if key.startswith(prefixes)}\n assert not pending\n assert len(snap)==1 and snap[0]['symbol']=='__FLAT__' and snap[0]['size']==0 and snap[0]['notional']==0\n assert eq[0]['positions']==0 and eq[0]['equity']==785.76031 and eq[0]['capital']==785.76031\n assert risk['capital']=='785.76031' and risk['peak_equity']=='805.651642' and risk['kill_switch_stopped']=='0' and risk['kill_switch_reason']=='' and risk['consecutive_losses']=='0' and risk['exposure_pct']=='0'\n gate=json.loads(state['breadth_gate_state']);assert gate['state']=='ON'\n timestamps=[datetime.datetime.strptime(x['ts'],'%Y-%m-%d %H:%M:%S') for x in eq]\n assert all(0<(a-b).total_seconds()<=60 for a,b in zip(timestamps,timestamps[1:]))\n assert datetime.datetime.strptime(ts,'%Y-%m-%d %H:%M:%S')==timestamps[0]\n result={'integrity':integrity,'equity_latest_three':eq,'snapshot_batch':snap,'risk':risk,'gate':gate,'pending_keys':pending,'equity_intervals_seconds':[(a-b).total_seconds() for a,b in zip(timestamps,timestamps[1:])],'trade_count':c.execute('SELECT COUNT(*) FROM trades').fetchone()[0],'source_sha256':digest}\n assert hashlib.sha256(p.read_bytes()).hexdigest()==digest\n print(json.dumps(result,ensure_ascii=False,indent=2))\n",
+    "local_smoke.py": "from pathlib import Path\nimport subprocess,os,sys,json,time,hashlib\nO=Path('/mnt/d/XNLH/scratch/collector-deploy-20261023');W=Path('/home/man_shan_ji/wt/codex-collector-deploy-20261023');V='/home/man_shan_ji/xnlh-venv/bin/python'\nif '--inside' not in sys.argv:sys.exit(subprocess.run(['unshare','-Urmn','--',V,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'')\nfor p in [Path('/mnt/d/XNLH/.env'),Path('/mnt/d/XNLH/quant/.env'),W/'.env',W/'quant/.env',Path('/opt/xnlh/.env'),Path('/home/man_shan_ji/.env')]:\n if p.is_file():subprocess.run(['mount','--bind',str(empty),str(p)],check=True)\nruntime=O/'smoke-runtime';runtime.mkdir(exist_ok=True);data=runtime/'data';data.mkdir(exist_ok=True)\nenv={k:v for k,v in os.environ.items() if k in ('PATH','LD_LIBRARY_PATH')};env.update(HOME=str(runtime),XNLH_DATA_DIR=str(data),XNLH_ALPHA_DB=str(data/'alpha_os.db'),XNLH_ALLOW_DEFAULT_POOL='1',PYTHON_DOTENV_DISABLED='1')\ncmd=['/mnt/d/XNLH/scratch/collector-deploy-20261023/release/xnlh-real','--once','--dry-run'];start=time.monotonic()\ntry:p=subprocess.run(cmd,cwd=runtime,env=env,capture_output=True,text=True,timeout=40);rc=p.returncode;text=p.stdout+p.stderr\nexcept subprocess.TimeoutExpired as e:rc=124;text=str(e)\n(O/'local-smoke.log').write_text(text);r={'command':cmd,'returncode':rc,'seconds':round(time.monotonic()-start,3),'network_namespace':True,'isolated_data_dir':str(data),'log_sha256':hashlib.sha256((O/'local-smoke.log').read_bytes()).hexdigest()};(O/'local-smoke-receipt.json').write_text(json.dumps(r,indent=2)+'\\n');print(text[-2200:]);print(json.dumps(r,indent=2));sys.exit(rc)\n"
+  },
+  "rollback_script": "#!/usr/bin/env bash\nset -euo pipefail\nBACKUP_REAL=/opt/xnlh/backup/account-collector-20261023-b9a2ba8/xnlh-real\nBACKUP_OPS=/opt/xnlh/backup/account-collector-20261023-b9a2ba8/xnlh-ops\nREAL=/opt/xnlh/bin/xnlh-real\nOPS=/opt/xnlh/bin/xnlh-ops\nOLD_REAL_SHA=395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1\nOLD_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\nCURRENT_REAL_SHA=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nCURRENT_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\n\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck_file() {\n    test -f \"$1\" && test ! -L \"$1\" || die \"Missing or symlinked file: $1\"\n    test \"$(digest \"$1\")\" = \"$2\" || die \"SHA mismatch: $1\"\n}\npid_now() { systemctl show xnlh-real -p MainPID --value; }\nassert_current() {\n    check_file \"$REAL\" \"$CURRENT_REAL_SHA\"\n    check_file \"$OPS\" \"$CURRENT_OPS_SHA\"\n    test \"$(pid_now)\" = \"$prior_pid\" || die \"Service PID changed during preflight\"\n    if test \"$prior_pid\" -gt 0; then\n        test \"$(digest \"/proc/$prior_pid/exe\")\" = \"$CURRENT_REAL_SHA\" ||\n            die \"Running executable differs from expected current real\"\n    fi\n}\n\nprior_pid=$(pid_now)\ncase \"$prior_pid\" in ''|*[!0-9]*) die \"Invalid initial MainPID\";; esac\ncheck_file \"$BACKUP_REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$BACKUP_OPS\" \"$OLD_OPS_SHA\"\nassert_current\n\n# Prepare and verify both artifacts before stopping or replacing either target.\nreal_stage=\"$REAL.rollback-stage-$$\"\nops_stage=\"$OPS.rollback-stage-$$\"\ntest ! -e \"$real_stage\" && test ! -L \"$real_stage\" || die \"Real stage already exists\"\ntest ! -e \"$ops_stage\" && test ! -L \"$ops_stage\" || die \"Ops stage already exists\"\nsudo -n install -m 755 -- \"$BACKUP_REAL\" \"$real_stage\"\nsudo -n install -m 755 -- \"$BACKUP_OPS\" \"$ops_stage\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\nassert_current\n\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive ||\n    die \"Service is not inactive after stop\"\ntest \"$(pid_now)\" = 0 || die \"MainPID is not zero after stop\"\nif pgrep -x xnlh-real >/dev/null; then\n    die \"Residual xnlh-real process after stop\"\nelse\n    test \"$?\" = 1 || die \"Residual-process query failed\"\nfi\ncheck_file \"$REAL\" \"$CURRENT_REAL_SHA\"\ncheck_file \"$OPS\" \"$CURRENT_OPS_SHA\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\n\n# The verified stages and targets share their respective parent directories.\nsudo -n mv -T -- \"$ops_stage\" \"$OPS\"\nsudo -n mv -T -- \"$real_stage\" \"$REAL\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active ||\n    die \"Service is not active after start\"\nnew_pid=$(pid_now)\ncase \"$new_pid\" in ''|*[!0-9]*) die \"Invalid new MainPID\";; esac\ntest \"$new_pid\" -gt 0 && test \"$new_pid\" != \"$prior_pid\" ||\n    die \"A new running process was not confirmed\"\ntest \"$(digest \"/proc/$new_pid/exe\")\" = \"$OLD_REAL_SHA\" ||\n    die \"Started executable SHA mismatch\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\necho \"ROLLBACK_VERIFIED real=$OLD_REAL_SHA ops=$OLD_OPS_SHA pid=$new_pid\"\n"
+}
