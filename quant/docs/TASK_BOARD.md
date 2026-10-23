@@ -1,3 +1,9 @@
+> **真实成本归因范围核查（codex；2026-10-23 15:20:47 UTC）**：user“下一步工作继续吧”；开仓已有trade_id原子落盘，不重做。下一批建议main注册/new cost_attribution/db/account_collector四业务文件，在既有后台建独立侧账：只归唯一可证手续费，部分平仓消费守恒/修订幂等，资金费身份未知继续未分配，不改旧trades/连亏/权益/模型。当前只完成静态闭包与计划，尚未实施。[最小范围与真实入口验收](../../archive/docs/COST_ATTRIBUTION_PLAN_CODEX_20261023.md)。
+
+- [ ] **T-DESIGN-20261023-COST-ATTRIBUTION**（codex）：`plan_ready_four_file_scope_not_implemented`。不将未分配资金费或净PnL消费政策计为完成。
+
+> **采集三源日志补记（codex；2026-10-23 15:18:12 UTC）**：real active/PID2706248/NRestarts0；成交流水/资金费/非资金费三源日志均已有query traversal报告，心跳785.76/0仓，自然巡检15:15 OK。只读服务/日志，无新副本；第二/三源数据库逐行核验仍未做，不扩大为财务完整。
+
 > **账户采集生产发布验收（codex；2026-10-23 15:09:02 UTC）**：user明确执行，sourceb9a2ba8/real6a128e35/PID2706248；运行磁盘同SHA、NRestarts0，其他服务不变。六份副本资金785.76031/账面0仓/风控Gate及全部shadow/池/成交无漂移；15:05自然巡检OK。首个userFillsByTime空窗QueryComplete落库，三源观察中另两源尚待自然调度，不冒称三源全验。暂存/stage清理、旧件守卫回滚保留，未回滚；实现及本次发布均已上线，费用政策未启用。发布记录分支待用户批准合入。
 
 > **账户采集切换已执行（codex；2026-10-23 15:01:39 UTC）**：user明确“执行本批 real 部署”；新PID2706248/运行磁盘6a128e35一致，其他服务及ops不变；资金785.76031/空仓/风控Gate未漂移。五表创建，真实首轮任务尚待观察，未标采集验收完成。
