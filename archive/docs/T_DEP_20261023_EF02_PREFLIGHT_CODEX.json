@@ -1,0 +1,308 @@
+{
+  "source_and_release": {
+    "main": "abbc64b714b79b8fcc9a5bed94acd237170b3192",
+    "source_commit": "eaf303139840ff55a40a148db8604684a5544450",
+    "source_clean_proof": {
+      "recorded_full_diff_empty_before_and_after_gate": true,
+      "quant_rs_diff_to_current_checkout_empty": true,
+      "source_is_merged_ancestor": true
+    },
+    "real": {
+      "path": "/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-real",
+      "bytes": 7010296,
+      "sha256": "939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5",
+      "gzip_path": "/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-real.gz",
+      "gzip_bytes": 3314635,
+      "gzip_sha256": "da37eddb0f41a725f1a3cdf57be11c24117781a6316b7f352a8ec6c655a63984"
+    },
+    "expected_current_real_sha256": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+    "unchanged_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "backup_dir": "/opt/xnlh/backup/ef02-20261023-abbc64b",
+    "rollback_command": "bash /opt/xnlh/backup/ef02-20261023-abbc64b/rollback.sh",
+    "rollback_sha256": "5392dd6ef57f28a67656074706f32a13498e25dca03969ad527d9cd6e066ed49",
+    "rollback_uploaded_or_executed": false,
+    "production_replace_allowed_yet": false,
+    "backup_authorization": "user: 允许 全部允许; 本批部署前后副本/下载核查/清理",
+    "remote_transfer_dir": "/tmp/xnlh-ef02-20261023-abbc64b"
+  },
+  "baseline": {
+    "db_sha256": "814b1c46f16e683a717a96a1fa109c967e3bf51bbde0bc342b65102fc280c451",
+    "integrity_check": [
+      "ok"
+    ],
+    "equity_latest_three": [
+      {
+        "ts": "2026-10-23 07:31:54",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 07:31:24",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 07:30:51",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "latest_complete_position_batch_ts": "2026-10-23 07:31:54",
+    "latest_position_batch": [
+      {
+        "id": 94213,
+        "ts": "2026-10-23 07:31:54",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "capital": "785.76031",
+      "peak_equity": "805.651642",
+      "consecutive_losses": "0",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-23",
+      "exposure_pct": "0"
+    },
+    "breadth_gate_state": {
+      "asof": "2026-10-23 06:00:00",
+      "day": "2026-10-23",
+      "n_elig": 70,
+      "b_now": 0.0857,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -14.3,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.0857
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "pending_shadow_entries": {},
+    "pending_tables": {},
+    "trade_count": 20,
+    "last_trade": [
+      {
+        "ts": "2026-09-28 06:00:00",
+        "trade_id": "TRD_KORU_20260928_060000",
+        "symbol": "KORU",
+        "direction": "SHORT",
+        "alpha_name": "dual_mode_1h",
+        "entry_price": 20.838,
+        "exit_price": 20.666,
+        "entry_time": "2026-09-28 03:00:01",
+        "exit_time": "2026-09-28 06:00:00",
+        "exit_type": "eod",
+        "pnl": 2.526459840000009,
+        "pnl_pct": 0.008082860927152347,
+        "fee_total": 0.05354016000000001,
+        "score": 1.0,
+        "confidence": 1.0,
+        "reason": "eod",
+        "signal_period": "2026-09-28-06",
+        "funding_paid": 0.0,
+        "signal_open_price": 20.838
+      }
+    ],
+    "pool_symbols": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "latest_events": [
+      {
+        "id": 5532,
+        "timestamp": "2026-09-28T06:00:00.878272941+00:00",
+        "event_type": "position_closed",
+        "trade_id": "TRD_KORU_20260928_060000",
+        "symbol": "KORU",
+        "data": "{\"exit_px\":20.666,\"exit_type\":\"eod\",\"pnl\":2.526459840000009,\"size\":15.0}",
+        "created_at": "2026-09-28 06:00:01"
+      },
+      {
+        "id": 5531,
+        "timestamp": "2026-09-28T05:00:01.878517573+00:00",
+        "event_type": "position_closed",
+        "trade_id": "TRD_SAMSUNG_20260928_050001",
+        "symbol": "SAMSUNG",
+        "data": "{\"exit_px\":199.19,\"exit_type\":\"timeout\",\"pnl\":1.8807869808000144,\"size\":1.56}",
+        "created_at": "2026-09-28 05:00:02"
+      },
+      {
+        "id": 5530,
+        "timestamp": "2026-09-28T03:00:01.878157138+00:00",
+        "event_type": "sl_armed",
+        "trade_id": null,
+        "symbol": "KORU",
+        "data": "{\"qty\":15.0,\"trigger_px\":21.462193999999997}",
+        "created_at": "2026-09-28 03:00:08"
+      }
+    ],
+    "exchange_live_positions_or_orders_verified": false,
+    "source_connection": "local downloaded backup: mode=ro&immutable=1"
+  },
+  "backup_transport": {
+    "remote_dir": "/tmp/xnlh-release-20261023-abbc64b-preflight",
+    "proxy_port": 10808,
+    "artifacts": [
+      {
+        "name": "trading_log_preflight.db",
+        "bytes": 17207296,
+        "sha256": "814b1c46f16e683a717a96a1fa109c967e3bf51bbde0bc342b65102fc280c451",
+        "local_path": "/mnt/d/XNLH/scratch/ef02-deploy-20261023/baseline/trading_log_preflight.db"
+      },
+      {
+        "name": "trading_log_preflight.db.gz",
+        "bytes": 2601867,
+        "sha256": "2bd57da687929d1f54449c626c5f6d8c137bcb788a4abde4cd9baccc521dce60",
+        "local_path": "/mnt/d/XNLH/scratch/ef02-deploy-20261023/baseline/trading_log_preflight.db.gz"
+      }
+    ],
+    "download_returncode": 0,
+    "remote_log_sha256": "4d9fd2ba491fb6b4b401b6739509a592572361389c6ff3235a9ff9e6d3efee62"
+  },
+  "remote_backup_receipt": {
+    "proxy_port": 10808,
+    "remote_dir": "/tmp/xnlh-release-20261023-abbc64b-preflight",
+    "returncode": 0,
+    "script": "set -euo pipefail\nr=/tmp/xnlh-release-20261023-abbc64b-preflight\ntest ! -e \"$r\"\nmkdir -m 700 \"$r\"\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\nsystemctl show xnlh-real -p ActiveState -p SubState -p MainPID -p NRestarts -p ExecMainStartTimestamp\nsystemctl is-active xnlh-dashboard xnlh-market-collector\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/trading_log_preflight.db\"\ngzip -c -9 \"$r/trading_log_preflight.db\" > \"$r/trading_log_preflight.db.gz\"\nstat -c '%s %n' \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsha256sum \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\ntail -n 20 /opt/xnlh/data/logs/trading.log\ntail -n 3 /opt/xnlh/data/logs/heartbeat.log\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\n"
+  },
+  "baseline_reproduced": {
+    "integrity": [
+      "ok"
+    ],
+    "equity_latest_three": [
+      {
+        "ts": "2026-10-23 07:31:54",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 07:31:24",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 07:30:51",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "snapshot_batch": [
+      {
+        "id": 94213,
+        "ts": "2026-10-23 07:31:54",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "capital": "785.76031",
+      "peak_equity": "805.651642",
+      "consecutive_losses": "0",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-23",
+      "exposure_pct": "0"
+    },
+    "gate": {
+      "asof": "2026-10-23 06:00:00",
+      "day": "2026-10-23",
+      "n_elig": 70,
+      "b_now": 0.0857,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -14.3,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.0857
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "pending_keys": {},
+    "equity_intervals_seconds": [
+      30.0,
+      33.0
+    ],
+    "trade_count": 20,
+    "source_sha256": "814b1c46f16e683a717a96a1fa109c967e3bf51bbde0bc342b65102fc280c451"
+  },
+  "local_smoke": {
+    "command": [
+      "/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-real",
+      "--once",
+      "--dry-run"
+    ],
+    "returncode": 0,
+    "seconds": 0.078,
+    "network_namespace": true,
+    "isolated_data_dir": "/mnt/d/XNLH/scratch/ef02-deploy-20261023/smoke-runtime/data",
+    "log_sha256": "09b679740343a6a73edb3dd4c52b63cbde13dd11cc0538cf52cfc41c4f5433ea"
+  },
+  "raw_smoke_log": "2026-10-23 07:36:58 ============================================================\n2026-10-23 07:36:58   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-23 07:36:58 ============================================================\n2026-10-23 07:36:58 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-23 07:36:58 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-23 07:36:58 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)\n2026-10-23 07:36:58 [Lock] Acquired exclusive process lock: /tmp/xnlh-dry-run-375-1792741018686141426/real_engine.lock\n2026-10-23 07:36:58 [DB] Connecting to database: /tmp/xnlh-dry-run-375-1792741018686141426/trading_log.db\n2026-10-23 07:36:58 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1\n2026-10-23 07:36:58 [Engine] Loaded 2 active pool symbols: [\"SNDK\", \"SPCX\"]\n2026-10-23 07:36:58 [Engine] 方向范围: 双向 (多 + 空)\n2026-10-23 07:36:58 [Engine] Initial account equity: $500.00\n2026-10-23 07:36:58 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-23 07:36:58 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-23 07:36:58 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-23 07:36:58 UTC\n2026-10-23 07:36:58 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:36:58 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-23 07:36:58 UTC ===\n2026-10-23 07:36:58 [Breaker] Trading stopped by circuit breaker. Skip opening entries.\n2026-10-23 07:36:58 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)\n2026-10-23 07:36:58 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)\n2026-10-23 07:36:58 [Signal] Persisted 0 signal records to trading_log.db\n2026-10-23 07:36:58 [Loop] Run-once flag active. Exiting.\n2026-10-23 07:36:58 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {\"SPCX\", \"SNDK\"} — 仅这些标的禁止开仓 (其余不受影响)\n2026-10-23 07:36:58 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键\n2026-10-23 07:36:58 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-23 07:36:58 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)\n2026-10-23 07:36:58 [FeedSync] Warning: 0 candles returned for SNDK\n2026-10-23 07:36:58 [FeedSync] Warning: 0 candles returned for SPCX\n2026-10-23 07:36:58 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.\n2026-10-23 07:36:58 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n",
+  "raw_remote_log": "2026-10-23 07:32:02 UTC\nMainPID=2666345\nNRestarts=0\nExecMainStartTimestamp=Thu 2026-10-22 07:45:39 UTC\nActiveState=active\nSubState=running\nactive\nactive\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /proc/2666345/exe\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n17207296 /tmp/xnlh-release-20261023-abbc64b-preflight/trading_log_preflight.db\n2601867 /tmp/xnlh-release-20261023-abbc64b-preflight/trading_log_preflight.db.gz\n814b1c46f16e683a717a96a1fa109c967e3bf51bbde0bc342b65102fc280c451  /tmp/xnlh-release-20261023-abbc64b-preflight/trading_log_preflight.db\n2bd57da687929d1f54449c626c5f6d8c137bcb788a4abde4cd9baccc521dce60  /tmp/xnlh-release-20261023-abbc64b-preflight/trading_log_preflight.db.gz\nMainPID=2666345\nNRestarts=0\nActiveState=active\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /proc/2666345/exe\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n2026-10-23 07:21:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:22:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:22:53 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:23:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:23:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:24:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:25:01 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:25:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:26:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:26:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:27:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:27:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:28:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:28:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:29:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:29:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:30:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:30:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:31:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 07:31:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[OK] 2026-10-23 07:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-23 07:30:01\n2026-10-23 07:32:03 UTC\n",
+  "raw_cleanup": "CLEAN\n",
+  "rollback_script": "#!/usr/bin/env bash\nset -euo pipefail\nBACKUP_REAL=/opt/xnlh/backup/ef02-20261023-abbc64b/xnlh-real\nBACKUP_OPS=/opt/xnlh/backup/ef02-20261023-abbc64b/xnlh-ops\nREAL=/opt/xnlh/bin/xnlh-real\nOPS=/opt/xnlh/bin/xnlh-ops\nOLD_REAL_SHA=85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78\nOLD_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\nCURRENT_REAL_SHA=939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5\nCURRENT_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\n\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck_file() {\n    test -f \"$1\" && test ! -L \"$1\" || die \"Missing or symlinked file: $1\"\n    test \"$(digest \"$1\")\" = \"$2\" || die \"SHA mismatch: $1\"\n}\npid_now() { systemctl show xnlh-real -p MainPID --value; }\nassert_current() {\n    check_file \"$REAL\" \"$CURRENT_REAL_SHA\"\n    check_file \"$OPS\" \"$CURRENT_OPS_SHA\"\n    test \"$(pid_now)\" = \"$prior_pid\" || die \"Service PID changed during preflight\"\n    if test \"$prior_pid\" -gt 0; then\n        test \"$(digest \"/proc/$prior_pid/exe\")\" = \"$CURRENT_REAL_SHA\" ||\n            die \"Running executable differs from expected current real\"\n    fi\n}\n\nprior_pid=$(pid_now)\ncase \"$prior_pid\" in ''|*[!0-9]*) die \"Invalid initial MainPID\";; esac\ncheck_file \"$BACKUP_REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$BACKUP_OPS\" \"$OLD_OPS_SHA\"\nassert_current\n\n# Prepare and verify both artifacts before stopping or replacing either target.\nreal_stage=\"$REAL.rollback-stage-$$\"\nops_stage=\"$OPS.rollback-stage-$$\"\ntest ! -e \"$real_stage\" && test ! -L \"$real_stage\" || die \"Real stage already exists\"\ntest ! -e \"$ops_stage\" && test ! -L \"$ops_stage\" || die \"Ops stage already exists\"\nsudo -n install -m 755 -- \"$BACKUP_REAL\" \"$real_stage\"\nsudo -n install -m 755 -- \"$BACKUP_OPS\" \"$ops_stage\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\nassert_current\n\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive ||\n    die \"Service is not inactive after stop\"\ntest \"$(pid_now)\" = 0 || die \"MainPID is not zero after stop\"\nif pgrep -x xnlh-real >/dev/null; then\n    die \"Residual xnlh-real process after stop\"\nelse\n    test \"$?\" = 1 || die \"Residual-process query failed\"\nfi\ncheck_file \"$REAL\" \"$CURRENT_REAL_SHA\"\ncheck_file \"$OPS\" \"$CURRENT_OPS_SHA\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\n\n# The verified stages and targets share their respective parent directories.\nsudo -n mv -T -- \"$ops_stage\" \"$OPS\"\nsudo -n mv -T -- \"$real_stage\" \"$REAL\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active ||\n    die \"Service is not active after start\"\nnew_pid=$(pid_now)\ncase \"$new_pid\" in ''|*[!0-9]*) die \"Invalid new MainPID\";; esac\ntest \"$new_pid\" -gt 0 && test \"$new_pid\" != \"$prior_pid\" ||\n    die \"A new running process was not confirmed\"\ntest \"$(digest \"/proc/$new_pid/exe\")\" = \"$OLD_REAL_SHA\" ||\n    die \"Started executable SHA mismatch\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\necho \"ROLLBACK_VERIFIED real=$OLD_REAL_SHA ops=$OLD_OPS_SHA pid=$new_pid\"\n",
+  "operators": {
+    "backup_fetch.py": "from pathlib import Path\nimport subprocess,json,hashlib,gzip\nO=Path('/mnt/d/XNLH/scratch/ef02-deploy-20261023');B=O/'baseline';B.mkdir(exist_ok=True)\nR='/tmp/xnlh-release-20261023-abbc64b-preflight'\nbase=['-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-p','2222']\ndef ssh(port,body):\n return subprocess.run(['ssh',*base,'-o',f'ProxyCommand=nc -X 5 -x 127.0.0.1:{port} %h %p','admin@8.219.7.110','bash','-s'],input=body,text=True,capture_output=True,timeout=50)\ntransport=[];port=None\nfor candidate in [10808,7897]:\n try:p=ssh(candidate,'date -u; systemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\\n')\n except subprocess.TimeoutExpired:transport.append({'proxy':candidate,'error':'timeout'});continue\n transport.append({'proxy':candidate,'returncode':p.returncode,'stdout':p.stdout,'stderr':p.stderr})\n if p.returncode==0:port=candidate;break\n(O/'transport.json').write_text(json.dumps(transport,indent=2)+'\\n');assert port\nbody=r'''set -euo pipefail\nr=/tmp/xnlh-release-20261023-abbc64b-preflight\ntest ! -e \"$r\"\nmkdir -m 700 \"$r\"\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\nsystemctl show xnlh-real -p ActiveState -p SubState -p MainPID -p NRestarts -p ExecMainStartTimestamp\nsystemctl is-active xnlh-dashboard xnlh-market-collector\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/trading_log_preflight.db\"\ngzip -c -9 \"$r/trading_log_preflight.db\" > \"$r/trading_log_preflight.db.gz\"\nstat -c '%s %n' \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsha256sum \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\ntail -n 20 /opt/xnlh/data/logs/trading.log\ntail -n 3 /opt/xnlh/data/logs/heartbeat.log\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\n'''\np=ssh(port,body);(O/'backup-remote.log').write_text(p.stdout+p.stderr);(O/'backup-remote-receipt.json').write_text(json.dumps({'proxy_port':port,'remote_dir':R,'returncode':p.returncode,'script':body},indent=2)+'\\n');assert p.returncode==0,(p.stdout,p.stderr)\ncmd=['scp','-O','-C','-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-P','2222','-o',f'ProxyCommand=nc -X 5 -x 127.0.0.1:{port} %h %p',f'admin@8.219.7.110:{R}/trading_log_preflight.db.gz',str(B/'trading_log_preflight.db.gz')]\np2=subprocess.run(cmd,capture_output=True,text=True,timeout=50);(O/'backup-download.log').write_text(p2.stdout+p2.stderr);assert p2.returncode==0,p2.stderr\nwith gzip.open(B/'trading_log_preflight.db.gz','rb') as f:(B/'trading_log_preflight.db').write_bytes(f.read())\nartifacts=[]\nfor name in ['trading_log_preflight.db','trading_log_preflight.db.gz']:\n path=B/name;digest=hashlib.sha256(path.read_bytes()).hexdigest();size=path.stat().st_size\n assert f'{digest}  {R}/{name}' in p.stdout,(name,digest)\n assert f'{size} {R}/{name}' in p.stdout,(name,size)\n artifacts.append({'name':name,'bytes':size,'sha256':digest,'local_path':str(path)})\n(O/'backup-verified.json').write_text(json.dumps({'remote_dir':R,'proxy_port':port,'artifacts':artifacts,'download_returncode':p2.returncode,'remote_log_sha256':hashlib.sha256((O/'backup-remote.log').read_bytes()).hexdigest()},indent=2)+'\\n')\ncleanup=r'''set -euo pipefail\nr=/tmp/xnlh-release-20261023-abbc64b-preflight\ntest \"$(readlink -f -- \"$r\")\" = /tmp/xnlh-release-20261023-abbc64b-preflight\ntest ! -L \"$r\"\nrm -rf -- \"$r\"\ntest ! -e \"$r\"\nprintf 'CLEAN\\n'\n'''\np3=ssh(port,cleanup);(O/'cleanup.log').write_text(p3.stdout+p3.stderr);assert p3.returncode==0 and 'CLEAN' in p3.stdout\nprint(p.stdout);print(json.dumps({'backup_artifacts':artifacts,'remote_cleanup':'CLEAN'},indent=2))\n",
+    "local_smoke.py": "from pathlib import Path\nimport subprocess,os,sys,json,time,hashlib\nO=Path('/mnt/d/XNLH/scratch/ef02-deploy-20261023');W=Path('/home/man_shan_ji/wt/codex-ef02-deploy-20261023');V='/home/man_shan_ji/xnlh-venv/bin/python'\nif '--inside' not in sys.argv:sys.exit(subprocess.run(['unshare','-Urmn','--',V,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'')\nfor p in [Path('/mnt/d/XNLH/.env'),Path('/mnt/d/XNLH/quant/.env'),W/'.env',W/'quant/.env',Path('/opt/xnlh/.env'),Path('/home/man_shan_ji/.env')]:\n if p.is_file():subprocess.run(['mount','--bind',str(empty),str(p)],check=True)\nruntime=O/'smoke-runtime';runtime.mkdir(exist_ok=True);data=runtime/'data';data.mkdir(exist_ok=True)\nenv={k:v for k,v in os.environ.items() if k in ('PATH','LD_LIBRARY_PATH')};env.update(HOME=str(runtime),XNLH_DATA_DIR=str(data),XNLH_ALPHA_DB=str(data/'alpha_os.db'),XNLH_ALLOW_DEFAULT_POOL='1',PYTHON_DOTENV_DISABLED='1')\ncmd=['/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-real','--once','--dry-run'];start=time.monotonic()\ntry:p=subprocess.run(cmd,cwd=runtime,env=env,capture_output=True,text=True,timeout=40);rc=p.returncode;text=p.stdout+p.stderr\nexcept subprocess.TimeoutExpired as e:rc=124;text=str(e)\n(O/'local-smoke.log').write_text(text);r={'command':cmd,'returncode':rc,'seconds':round(time.monotonic()-start,3),'network_namespace':True,'isolated_data_dir':str(data),'log_sha256':hashlib.sha256((O/'local-smoke.log').read_bytes()).hexdigest()};(O/'local-smoke-receipt.json').write_text(json.dumps(r,indent=2)+'\\n');print(text[-2200:]);print(json.dumps(r,indent=2));sys.exit(rc)\n",
+    "verify_backup.py": "from pathlib import Path\nimport sqlite3,json,hashlib,datetime,sys\np=Path(sys.argv[1]).resolve();digest=hashlib.sha256(p.read_bytes()).hexdigest()\nwith sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n c.row_factory=sqlite3.Row\n def rows(sql,args=()):return [dict(x) for x in c.execute(sql,args)]\n integrity=[x[0] for x in c.execute('PRAGMA integrity_check')];assert integrity==['ok']\n eq=rows('SELECT * FROM equity ORDER BY julianday(ts) DESC LIMIT 3');assert len(eq)==3\n ts=rows('SELECT ts FROM position_snapshots ORDER BY julianday(ts) DESC,id DESC LIMIT 1')[0]['ts'];snap=rows('SELECT * FROM position_snapshots WHERE ts=? ORDER BY symbol',(ts,))\n state={x['key']:x['value'] for x in rows('SELECT key,value FROM shadow_state')}\n risk={key:state.get(key) for key in ['capital','peak_equity','consecutive_losses','kill_switch_stopped','kill_switch_reason','day_start_equity','daily_anchor_day','exposure_pct']}\n prefixes=('entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','external_close_pending_','external_reduction_','sl_px_')\n pending={key:value for key,value in state.items() if key.startswith(prefixes)}\n assert not pending\n assert len(snap)==1 and snap[0]['symbol']=='__FLAT__' and snap[0]['size']==0 and snap[0]['notional']==0\n assert eq[0]['positions']==0 and eq[0]['equity']==785.76031 and eq[0]['capital']==785.76031\n assert risk['capital']=='785.76031' and risk['peak_equity']=='805.651642' and risk['kill_switch_stopped']=='0' and risk['kill_switch_reason']=='' and risk['consecutive_losses']=='0' and risk['exposure_pct']=='0'\n gate=json.loads(state['breadth_gate_state']);assert gate['state']=='ON'\n timestamps=[datetime.datetime.strptime(x['ts'],'%Y-%m-%d %H:%M:%S') for x in eq]\n assert all(0<(a-b).total_seconds()<=60 for a,b in zip(timestamps,timestamps[1:]))\n assert datetime.datetime.strptime(ts,'%Y-%m-%d %H:%M:%S')==timestamps[0]\n result={'integrity':integrity,'equity_latest_three':eq,'snapshot_batch':snap,'risk':risk,'gate':gate,'pending_keys':pending,'equity_intervals_seconds':[(a-b).total_seconds() for a,b in zip(timestamps,timestamps[1:])],'trade_count':c.execute('SELECT COUNT(*) FROM trades').fetchone()[0],'source_sha256':digest}\n assert hashlib.sha256(p.read_bytes()).hexdigest()==digest\n print(json.dumps(result,ensure_ascii=False,indent=2))\n"
+  },
+  "production_artifact_uploaded": false,
+  "production_service_restarted": false,
+  "production_binary_replaced": false,
+  "production_database_backup_authorized": true,
+  "production_database_business_write": false,
+  "production_deploy_approved_after_baseline": false
+}
