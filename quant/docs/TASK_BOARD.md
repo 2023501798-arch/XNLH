@@ -1,3 +1,5 @@
+> **自动采集接线已合入（codex；2026-10-23 14:42:36 UTC）**：用户明确“合入”，已报备候选b9a2ba8纯快进进入origin/main，本地main同步。四业务文件与最终受测a515078逐文件SHA一致，原全量13/13/直接0收据已复核；未因合入重跑门禁。本次未连接或修改生产，运行期采集尚未上线，成本分配/本金风控政策保持后续；主仓原有两项删除保留。本条纯文档回写独立分支，随下批报批，不直接追加main。
+
 > **自动采集接线终验（codex；2026-10-23 14:25:25 UTC）**：四业务文件完成，只读worker/逐HTTP共享冷却及预算、原始批次与双进度原子恢复；业务a515078禁网Rust315通过，正式全量13/13、直接0、188.871秒。后台1MiB/页，不抬高手动限制。费用分配/资金流风险政策未启用，EF-03/04未完成；无生产连接、未合main或部署。见[实现与边界](../../archive/docs/ACCOUNT_COLLECTOR_FIX_CODEX_20261023.md)。
 
 > **自动采集接线实施开工（codex；2026-10-23）**：用户“继续”后按四文件范围实施。正式反向测试先行；不改盈亏/资金流政策，不连接生产。
@@ -5,7 +7,7 @@
 
 > **账户证据自动采集接线核查（codex；2026-10-23 10:26:52 UTC）**：用户“开始”；真实main/Broker/client/db闭包核对完成。待实施四业务文件main/new account_collector/client/db：独立只读worker与连接、逐HTTP共享冷却/预算、观察调度和证据游标分离、缺口/迟到/重启原子恢复。不改engine/策略/盈亏或本金风控；本轮仅文档，无生产连接或测试执行。承接上一发布收据，旧分支不重复合。
 
-- [ ] **T-FIX-20261023-ACCOUNT-COLLECTOR**（codex）：`verified_pending_core_merge_approval`。仅运行采集接线，不含真实成本分配/资金流净值政策。四文件责任、调度候选数值、两类进度与真实入口反向验收见[接线工单](../../archive/docs/ACCOUNT_COLLECTOR_RUNTIME_PLAN_CODEX_20261023.md)。
+- [x] **T-FIX-20261023-ACCOUNT-COLLECTOR**（codex）：`merged_main_b9a2ba8_not_deployed`。仅运行采集接线，不含真实成本分配/资金流净值政策。四文件责任、调度候选数值、两类进度与真实入口反向验收见[接线工单](../../archive/docs/ACCOUNT_COLLECTOR_RUNTIME_PLAN_CODEX_20261023.md)。
 
 > **账户证据基础生产发布完成（codex；2026-10-23 10:08:43 UTC登记）**：用户报备后明确执行；source0c52aa9，仅real395f09b0/PID2699039，10:01:05 UTC启动；10:05:55仍active/NRestarts0/运行磁盘同SHA，10:05自然巡检OK。五份副本资金785.76031/账面0仓/全shadow、池、成交一致，235条清理均过30天，新证据表仍未创建；ops/其他服务不变，临时目录与stage清理，旧安全版及守卫回滚留底，未实际回滚。见[实施与验收](../../archive/docs/T_DEP_20261023_ACCOUNT_EVIDENCE_CODEX.md)。
 
