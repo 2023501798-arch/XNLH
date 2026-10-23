@@ -1,7 +1,7 @@
 {
   "baseline": "41398875d9c2ebafc63b6546a16bfd9caa8f1939",
   "recorded_utc": "2026-10-23T04:44:30.298873+00:00",
-  "business_sha": "pending",
+  "business_sha": "6ff4c0b606a96593ca3fba90157a6455c10abc4f",
   "audit_before": {
     "database": {
       "advisory-count": 1349,
@@ -7982,7 +7982,8 @@
       "returncode": 0,
       "seconds": 1.909,
       "log_sha256": "501a21f27f9b561b719434b8514f2f8f3a140cb9f1ac2c7305dbd4e5272c1cbf"
-    }
+    },
+    "retained_path": "/mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl"
   },
   "production_graph": {
     "equal": true,
@@ -8021,7 +8022,8 @@
     "update-pyo3.log": "    Updating crates.io index\n    Removing indoc v2.0.7\n    Removing memoffset v0.9.1\n    Updating pyo3 v0.22.6 -> v0.29.3\n    Updating pyo3-build-config v0.22.6 -> v0.29.3\n    Updating pyo3-ffi v0.22.6 -> v0.29.3\n    Updating pyo3-macros v0.22.6 -> v0.29.3\n    Updating pyo3-macros-backend v0.22.6 -> v0.29.3\n    Updating target-lexicon v0.12.16 -> v0.13.5\n    Removing unindent v0.2.4\nnote: pass `--verbose` to see 71 unchanged dependencies behind latest\n",
     "update-quinn.log": "    Updating crates.io index\n    Updating quinn-proto v0.11.17 -> v0.11.18\nnote: pass `--verbose` to see 71 unchanged dependencies behind latest\n",
     "wheel-build.log": "🐍 Found CPython 3.12 at /home/man_shan_ji/xnlh-venv/bin/python\n🔗 Found pyo3 bindings\n    Finished `release` profile [optimized] target(s) in 0.15s\n📦 Built wheel for CPython 3.12 to /home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl\n",
-    "wheel-install.log": "Processing /home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl\nInstalling collected packages: quant-pyo3\nSuccessfully installed quant-pyo3-1.0.0\n"
+    "wheel-install.log": "Processing /home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl\nInstalling collected packages: quant-pyo3\nSuccessfully installed quant-pyo3-1.0.0\n",
+    "full-gate.log": "===========================================================================\n  XNLH Code Check — 全量发布门禁 (13/13 完整验证)\n===========================================================================\n  [PASS] BLIND            ( 4.97s) — Total Return:        +14.55% | U-1 guard ON\n  [PASS] DATA             ( 0.59s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 0.7 天前), 格式统一无重复\n  [PASS] SYNTAX           ( 0.21s) — 148 files\n  [PASS] F821             ( 0.08s) — all clean\n  [PASS] PARAM_AUDIT      ( 0.95s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。\n  [PASS] TESTS            (132.34s) — 504 passed, 5 skipped in 131.60s (0:02:11)\n  [PASS] PARITY_CONTRACT  ( 1.27s) — 2 passed, 20 deselected in 0.90s\n  [PASS] INTEGRATION      ( 1.99s) — RESULT: 6 PASS / 0 FAIL\n  [PASS] RUST_PARITY      ( 2.13s) — RESULT: 0 discrepancies\n  [PASS] RUST_CONTRACT    ( 0.48s) — 汇总: 实盘域 ERROR 0 / WARN 16   ｜   回测域记录 135 处（豁免）\n  [PASS] OPS_PARITY       ( 1.69s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)\n  [PASS] GO               (17.06s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)\n  [PASS] DOCS_AUDIT       ( 0.00s) — README/依赖清单/环境模板 100% 同源无过时残留\n===========================================================================\n  RESULT: 13/13 PASS [总耗时: 163.77s]\n===========================================================================\n"
   },
   "operators": {
     "build_wheel.py": "from pathlib import Path\nimport subprocess,os,json,time,hashlib\nW=Path('/home/man_shan_ji/wt/codex-dependency-remainders-20261023')\nO=Path('/mnt/d/XNLH/scratch/dependency-remainders-20261023')\nenv={k:v for k,v in os.environ.items() if k in ('PATH','HOME','CARGO_HOME','RUSTUP_HOME','LD_LIBRARY_PATH')}\nenv.update(CARGO_TARGET_DIR='/home/man_shan_ji/.cargo_target_cache/xnlh',PYO3_PYTHON='/home/man_shan_ji/xnlh-venv/bin/python')\ncmd=['/home/man_shan_ji/xnlh-venv/bin/maturin','build','--release','--offline','--locked','--interpreter','/home/man_shan_ji/xnlh-venv/bin/python','--out',str(W/'scratch/wheels'),'-m','quant-rs/crates/quant-pyo3/Cargo.toml']\nt=time.monotonic()\nwith (O/'wheel-build.log').open('w') as log:p=subprocess.run(cmd,cwd=W,env=env,stdout=log,stderr=subprocess.STDOUT)\n(O/'wheel-build-receipt.json').write_text(json.dumps({'command':cmd,'returncode':p.returncode,'seconds':round(time.monotonic()-t,3),'log_sha256':hashlib.sha256((O/'wheel-build.log').read_bytes()).hexdigest()},indent=2)+'\\n')\nprint((O/'wheel-build.log').read_text()[-3500:])\nraise SystemExit(p.returncode)\n",
@@ -8090,7 +8092,94 @@
     "independent_agent": false,
     "rust_business_source_unchanged": true
   },
-  "full_gate": "pending",
+  "full_gate": {
+    "source_sha": "6ff4c0b606a96593ca3fba90157a6455c10abc4f",
+    "tracked_diff_empty_before": true,
+    "tracked_diff_empty_after": true,
+    "command": [
+      "/home/man_shan_ji/xnlh-venv/bin/python",
+      "quant/scripts/code_check.py",
+      "--full"
+    ],
+    "wrapper": [
+      "setpriv",
+      "--bounding-set=-dac_override,-dac_read_search",
+      "--"
+    ],
+    "started_utc": "2026-10-23T04:46:23.058031+00:00",
+    "finished_utc": "2026-10-23T04:49:07.140785+00:00",
+    "seconds": 164.083,
+    "proc_returncode": 0,
+    "log_sha256": "5dba473550575536ce866df96d4d074758a014ca1113ecee6c86c10815d938b4",
+    "credential_paths_hidden": [
+      "/mnt/d/XNLH/.env"
+    ],
+    "network_namespace": false,
+    "private_inputs": {
+      "private_data_dir": "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/gate-data",
+      "inputs": [
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+          "source_sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+          "private_copy": "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/gate-data/alpha_os.db",
+          "copy_sha256": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700"
+        },
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+          "source_sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+          "private_copy": "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/gate-data/trading_log.db",
+          "copy_sha256": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+        },
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+          "source_sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+          "private_copy": "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/gate-data/universe.db",
+          "copy_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+        }
+      ],
+      "backends": [
+        {
+          "name": "xnlh-real",
+          "source": "/mnt/d/XNLH/scratch/snapshot-retention-20261022/release/xnlh-real",
+          "sha256": "7cb907e302a6f47ae2cc1d643edbeda95e63c9ec76103298e3e8593516e18fd8"
+        },
+        {
+          "name": "xnlh-ops",
+          "source": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-ops",
+          "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"
+        },
+        {
+          "name": "backtest-cli",
+          "source": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+          "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+        }
+      ],
+      "production_graph_unchanged": true,
+      "candidate_extension_dir": "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/candidate-site",
+      "refreshed_hyper_sha256": "867f997183a121c18089b1ec3ec185eb5695dbbfaf366816c65f09fe98d1e92c",
+      "candidate_extension_sha256": {
+        "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/candidate-site/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85"
+      }
+    },
+    "original_mainfile_hashes_after": [
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+        "sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+        "unchanged": true
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+        "sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+        "unchanged": true
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+        "sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+        "unchanged": true
+      }
+    ],
+    "refreshed_hyper_sha256_after": "867f997183a121c18089b1ec3ec185eb5695dbbfaf366816c65f09fe98d1e92c"
+  },
   "limits": [
     "audit snapshot has no vulnerabilities; no-yanked deliberately excludes yanked registry checks",
     "no project-specific exploit reproduced",
@@ -8098,5 +8187,16 @@
     "installed research extension not replaced",
     "only WSL CPython3.12 tested; no Windows or free-threaded Python claim",
     "EF02 remains separate candidate dc39f8a and is not included"
-  ]
+  ],
+  "extension_loader": {
+    "loaded_artifacts": {
+      "/home/man_shan_ji/wt/codex-dependency-remainders-20261023/scratch/candidate-site/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85"
+    },
+    "matches_candidate": true
+  },
+  "installed_extension_after": {
+    "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "2e4eb8426592dc7868182b0619246c0396d525e6fd7f22b64a233f86b4513f8b"
+  },
+  "audit_tool_cache": "/home/man_shan_ji/.cargo_target_cache/security-audit/release/cargo-audit",
+  "default_production_graph_unchanged": true
 }

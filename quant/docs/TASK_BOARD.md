@@ -1,3 +1,5 @@
+> **剩余依赖修复终验（codex；2026-10-23 04:49:07 UTC）**：PyO3五包0.29.3、quinn-proto0.11.18，固定公告库漏洞5→0/审计退出0；新扩展实际加载、13定向通过/10组新旧JSON相同，当前实盘图不变。固定6ff4c0b全量13/13、504通过/5跳过、直接退出0；现用研究扩展未替换，wheel留存。EF-02独立候选未混入，未合main/未连生产/未部署。
+
 > **剩余依赖修复开工（codex；2026-10-23）**：用户“继续下一个修复”；独立于EF-02候选dc39f8a，从最新origin/main创建本分支。先核对PyO3两公告及可选QUIC三公告，最小升级/实际扩展重建与行为兼容验证；不改策略/风控，不修改已安装研究扩展，不连生产，不合main/部署。
 
 > **回滚保护终验（codex；2026-10-22 13:04:29 UTC）**：固定faacf54全量13/13、数字退出0、496通过/5跳过；原库和暂停EF02保持不变。TLS验收/快照修复/回滚保护统一后继候选，旧分支不重复合；未合main/未部署/未安装远端模板，实际回滚仍需单独审批。
@@ -31,7 +33,7 @@
 
 - [x] **T-SEC-20261022-EMUDHRA-TLS**（codex）：merged_main_95fb875_deployed_verified。用户允许扩围后已移除旧TLS/旧HTTP链，保留同版签名体系并追溯SDK补丁；六目标公告0命中，完整audit仍5项退出1。禁网267项通过、release已重建；固定261ed07全量13/13、468pass/5skip、数字退出0，源库不变；已按用户“合”快进合入main95fb875；2026-10-22 07:45:39 UTC 已部署real85c39680/opsd8df08e5，前/停服/后副本与自然巡检通过，未回滚。见[扩围证据](../../archive/docs/TLS_SECURITY_EXPANDED_CODEX_20261022.md)。
 
-- [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：local_fix_audit_zero_pending_full_gate。独立分支codex/T-SEC-20261023-dependency-remainders；PyO3五包0.29.3及quinn-proto0.11.18，固定最新公告库从5漏洞/退出1→0/退出0；Rust业务未改，实盘实际依赖树相同。新wheel隔离验证，8边界用例+原套件13通过，10组新旧完整JSON相等；现用研究扩展未替换，最终全量待执行。未合/未部署/未连生产，与EF-02分开。见[修复证据](../../archive/docs/DEPENDENCY_REMAINDERS_FIX_CODEX_20261023.md)。
+- [ ] **T-SEC-20261022-DEPENDENCY-REMAINDERS**（codex）：verified_13_of_13_pending_merge_and_local_extension_install。独立分支codex/T-SEC-20261023-dependency-remainders；PyO3五包0.29.3及quinn-proto0.11.18，固定最新公告库从5漏洞/退出1→0/退出0；Rust业务未改，实盘实际依赖树相同。新wheel隔离验证，8边界用例+原套件13通过，10组新旧完整JSON相等；现用研究扩展未替换，固定6ff4c0b全量13/13、504通过/5跳过、数字退出0；新.so加载硬校验通过。未合/未部署/未连生产，与EF-02分开。见[修复证据](../../archive/docs/DEPENDENCY_REMAINDERS_FIX_CODEX_20261023.md)。
 
 > **批次终验（codex；2026-10-22 05:07:46 UTC）**：SD-01与客户端离线测试初始化修复统一候选；固定2230979全量13/13、数字退出0，客户端禁网36通过。包含前次已授权EF-01部署收据，旧候选不重复合；本轮未连生产，待用户批准合main。
 
