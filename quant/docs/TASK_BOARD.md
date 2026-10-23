@@ -1,6 +1,10 @@
+> **账户采集生产发布验收（codex；2026-10-23 15:09:02 UTC）**：user明确执行，sourceb9a2ba8/real6a128e35/PID2706248；运行磁盘同SHA、NRestarts0，其他服务不变。六份副本资金785.76031/账面0仓/风控Gate及全部shadow/池/成交无漂移；15:05自然巡检OK。首个userFillsByTime空窗QueryComplete落库，三源观察中另两源尚待自然调度，不冒称三源全验。暂存/stage清理、旧件守卫回滚保留，未回滚；实现及本次发布均已上线，费用政策未启用。发布记录分支待用户批准合入。
+
+> **账户采集切换已执行（codex；2026-10-23 15:01:39 UTC）**：user明确“执行本批 real 部署”；新PID2706248/运行磁盘6a128e35一致，其他服务及ops不变；资金785.76031/空仓/风控Gate未漂移。五表创建，真实首轮任务尚待观察，未标采集验收完成。
+
 > **账户采集发布前检（codex；2026-10-23 14:57:28 UTC）**：已授权本批副本核查清理；14:53资金785.76031/账面0仓/peak805.651642/kill0/连亏0/Gate ON，real395f09b0/PID2699039未漂移。新6a128e35/来源b9a2ba8同源与禁网冒烟通过；最终切换待执行，未上传/停启。[前检](../../archive/docs/T_DEP_20261023_ACCOUNT_COLLECTOR_CODEX.md)。
 
-- [ ] **T-DEP-20261023-ACCOUNT-COLLECTOR**（codex）：`preflight_verified_pending_execution`，后台真实三源采集尚未验证。
+- [x] **T-DEP-20261023-ACCOUNT-COLLECTOR**（codex）：`deployed_verified_first_source_only`，首路成交流水空窗采集落库通过；Funding/NonFunding尚待自然轮转，非空流水与费用归账不在本批验收。
 
 > **自动采集接线已合入（codex；2026-10-23 14:42:36 UTC）**：用户明确“合入”，已报备候选b9a2ba8纯快进进入origin/main，本地main同步。四业务文件与最终受测a515078逐文件SHA一致，原全量13/13/直接0收据已复核；未因合入重跑门禁。本次未连接或修改生产，运行期采集尚未上线，成本分配/本金风控政策保持后续；主仓原有两项删除保留。本条纯文档回写独立分支，随下批报批，不直接追加main。
 
@@ -11,7 +15,7 @@
 
 > **账户证据自动采集接线核查（codex；2026-10-23 10:26:52 UTC）**：用户“开始”；真实main/Broker/client/db闭包核对完成。待实施四业务文件main/new account_collector/client/db：独立只读worker与连接、逐HTTP共享冷却/预算、观察调度和证据游标分离、缺口/迟到/重启原子恢复。不改engine/策略/盈亏或本金风控；本轮仅文档，无生产连接或测试执行。承接上一发布收据，旧分支不重复合。
 
-- [x] **T-FIX-20261023-ACCOUNT-COLLECTOR**（codex）：`merged_main_b9a2ba8_not_deployed`。仅运行采集接线，不含真实成本分配/资金流净值政策。四文件责任、调度候选数值、两类进度与真实入口反向验收见[接线工单](../../archive/docs/ACCOUNT_COLLECTOR_RUNTIME_PLAN_CODEX_20261023.md)。
+- [x] **T-FIX-20261023-ACCOUNT-COLLECTOR**（codex）：`deployed_real_6a128e35_first_source_verified`。仅运行采集接线，不含真实成本分配/资金流净值政策。四文件责任、调度候选数值、两类进度与真实入口反向验收见[接线工单](../../archive/docs/ACCOUNT_COLLECTOR_RUNTIME_PLAN_CODEX_20261023.md)。
 
 > **账户证据基础生产发布完成（codex；2026-10-23 10:08:43 UTC登记）**：用户报备后明确执行；source0c52aa9，仅real395f09b0/PID2699039，10:01:05 UTC启动；10:05:55仍active/NRestarts0/运行磁盘同SHA，10:05自然巡检OK。五份副本资金785.76031/账面0仓/全shadow、池、成交一致，235条清理均过30天，新证据表仍未创建；ops/其他服务不变，临时目录与stage清理，旧安全版及守卫回滚留底，未实际回滚。见[实施与验收](../../archive/docs/T_DEP_20261023_ACCOUNT_EVIDENCE_CODEX.md)。
 

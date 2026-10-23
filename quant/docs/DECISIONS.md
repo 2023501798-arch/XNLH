@@ -9,6 +9,15 @@
 
 
 
+## 2026-10-23（采集生产发布验收）
+
+### [DEC-20261023-13] real固定身份上线，真实首路采集与财务可信性分开验收（codex）
+
+- **背景/批准**：user报备后明确“执行本批 real 部署”，前后副本核查清理已单独批准；批准人user/记录时刻见本批JSON execution.authorization。
+- **决策/影响**：15:01:39 UTC real395f09b0→6a128e35，新PID2706248；仅real替换停启。后台低频三源证据采集激活，ops/其他服务/配置/Gate不变，不启用费用归账或净值风控政策。
+- **验证**：六份副本两层身份/完整性/只读；资金785.76031、空仓、全shadow/池/成交不变，旧575快照均过30天；新运行/磁盘同SHA、WS/REST/自然巡检及心跳正常。15:06:52首路userFillsByTime空窗QueryComplete及1批次/任务/checkpoint同事务落库。
+- **部署/缺口**：15:09:02 UTC仍active/NRestarts0，暂存/stage清理、旧件与守卫回滚留底；未执行回滚。Funding/NonFunding真实首轮和非空流水/持仓SL延迟未验证，原先费用与资金风险待办不勾完。详见[完整记录](../../archive/docs/T_DEP_20261023_ACCOUNT_COLLECTOR_CODEX.md)。
+
 ## 2026-10-23（采集发布前检）
 
 ### [DEC-20261023-12] real单件切换先核前基线，再报备执行（codex）
