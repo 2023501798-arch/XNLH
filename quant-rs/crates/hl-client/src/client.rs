@@ -957,6 +957,48 @@ impl HlClient {
         Ok(positions)
     }
 
+    /// Optional evidence collection, deliberately not called by the trading loop.
+    pub async fn get_account_evidence(
+        &self,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+    ) -> Result<crate::models::LedgerBatch> {
+        // Vault accounting is a different valuation scope; never silently query master instead.
+        anyhow::ensure!(
+            self.config.vault_address.is_none(),
+            "vault ledger scope unsupported"
+        );
+        {
+            let cooldown = self.rate_limit_cooldown_until.lock().unwrap();
+            anyhow::ensure!(
+                cooldown.is_none_or(|t| t <= std::time::Instant::now()),
+                "ledger shared rate-limit cooldown active"
+            );
+        }
+        let result = read_account_evidence(
+            &self.http,
+            self.config.info_url(),
+            if self.config.is_testnet {
+                "testnet"
+            } else {
+                "mainnet"
+            },
+            &format!("{:#x}", self.config.master_address),
+            source,
+            window,
+        )
+        .await;
+        let limited = match &result {
+            Ok(batch) => batch.failure == Some(crate::models::LedgerFetchFailure::Http(429)),
+            Err(e) => is_rate_limited(e),
+        };
+        if limited {
+            *self.rate_limit_cooldown_until.lock().unwrap() =
+                Some(std::time::Instant::now() + Duration::from_secs(60));
+        }
+        result
+    }
+
     /// 上次持仓查询是否有 DEX 失败 — 为 true 时持仓视图不完整, 不应开仓
     pub fn positions_degraded(&self) -> bool {
         *self.positions_degraded.lock().unwrap()
@@ -1848,6 +1890,113 @@ impl HlClient {
             Err(last_err)
         }
     }
+}
+
+/// Read-only ledger transport: no wallet/signing material, bounded pages/body/time, no auto retry.
+/// Shared by HlClient and offline HTTP-to-SQLite acceptance tests.
+pub async fn read_account_evidence(
+    http: &reqwest::Client,
+    info_url: &str,
+    network: &str,
+    account: &str,
+    source: crate::models::LedgerSource,
+    window: crate::models::LedgerWindow,
+) -> Result<crate::models::LedgerBatch> {
+    use crate::models::{LedgerBatch, LedgerFetchFailure, LedgerPage, LedgerScope};
+    window.validate(Utc::now().timestamp_millis())?;
+    let url = reqwest::Url::parse(info_url)?;
+    anyhow::ensure!(
+        url.username().is_empty()
+            && url.password().is_none()
+            && url.query().is_none()
+            && url.fragment().is_none()
+            && url.path() == "/info",
+        "credential-bearing ledger URL rejected"
+    );
+    let mut scope = LedgerScope {
+        network: network.into(),
+        origin: url.origin().ascii_serialization(),
+        account: account.to_lowercase(),
+        abstraction: serde_json::Value::Null,
+    };
+    scope.validate()?;
+    let (status, body) = request_ledger_page(
+        http,
+        info_url,
+        &serde_json::json!({"type":"userAbstraction", "user":scope.account}),
+    )
+    .await?;
+    if status == 429 {
+        return Err(RateLimited {
+            source: anyhow!("ledger mode HTTP 429"),
+        }
+        .into());
+    }
+    anyhow::ensure!((200..300).contains(&status), "ledger mode HTTP {status}");
+    scope.abstraction = serde_json::from_str(&body)?;
+    let mut batch = LedgerBatch::from_pages(
+        scope.clone(),
+        source,
+        window.clone(),
+        Utc::now().timestamp_millis(),
+        vec![],
+        None,
+    )?;
+    if !scope.supported() {
+        return Ok(batch);
+    }
+    let mut start_ms = window.start_ms;
+    let mut pages = Vec::new();
+    for _ in 0..LedgerBatch::MAX_PAGES {
+        let mut payload = serde_json::json!({"type": source.endpoint_type(), "user": scope.account,
+            "startTime": start_ms, "endTime": window.end_ms});
+        if source == crate::models::LedgerSource::FillFees {
+            payload["aggregateByTime"] = serde_json::json!(false);
+        }
+        let failure = match request_ledger_page(http, info_url, &payload).await {
+            Ok((status, body)) if (200..300).contains(&status) => {
+                pages.push(LedgerPage { start_ms, body });
+                None
+            }
+            Ok((status, _)) => Some(LedgerFetchFailure::Http(status)),
+            Err(e) => Some(LedgerFetchFailure::Request(format!("{e:#}"))),
+        };
+        batch = LedgerBatch::from_pages(
+            scope.clone(),
+            source,
+            window.clone(),
+            Utc::now().timestamp_millis(),
+            pages.clone(),
+            failure,
+        )?;
+        match batch.next_page_start_ms {
+            Some(next) => start_ms = next,
+            None => break,
+        }
+    }
+    Ok(batch)
+}
+
+async fn request_ledger_page(
+    http: &reqwest::Client,
+    url: &str,
+    payload: &serde_json::Value,
+) -> Result<(u16, String)> {
+    tokio::time::timeout(Duration::from_secs(8), async {
+        let mut response = http.post(url).json(payload).send().await?;
+        let status = response.status().as_u16();
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            anyhow::ensure!(
+                bytes.len() + chunk.len() <= 8 * 1024 * 1024,
+                "ledger response exceeds 8MiB"
+            );
+            bytes.extend_from_slice(&chunk);
+        }
+        Ok((status, String::from_utf8(bytes)?))
+    })
+    .await
+    .map_err(|_| anyhow!("ledger request exceeded 8s"))?
 }
 
 /// T-OBS-21 (2026-10-06): HL 限流 (HTTP 429) 错误。
@@ -3657,15 +3806,34 @@ mod tests {
                 let handler = handler.clone();
                 tokio::spawn(async move {
                     use tokio::io::{AsyncReadExt, AsyncWriteExt};
-                    let mut buf = vec![0u8; 131072];
-                    let n = match socket.read(&mut buf).await {
-                        Ok(n) if n > 0 => n,
-                        _ => return,
+                    let mut request = Vec::new();
+                    let (body_start, length) = loop {
+                        let mut chunk = [0u8; 4096];
+                        let n = socket.read(&mut chunk).await.unwrap();
+                        assert!(n > 0, "incomplete HTTP headers");
+                        request.extend_from_slice(&chunk[..n]);
+                        if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                            let headers = String::from_utf8_lossy(&request[..end]);
+                            let length = headers
+                                .lines()
+                                .find_map(|line| {
+                                    let (key, value) = line.split_once(':')?;
+                                    key.eq_ignore_ascii_case("content-length")
+                                        .then(|| value.trim().parse::<usize>().unwrap())
+                                })
+                                .expect("mock request content length");
+                            break (end + 4, length);
+                        }
+                        assert!(request.len() < 131072);
                     };
-                    let req_str = String::from_utf8_lossy(&buf[..n]);
-                    let body_str = req_str.split("\r\n\r\n").nth(1).unwrap_or("{}");
+                    while request.len() < body_start + length {
+                        let mut chunk = [0u8; 4096];
+                        let n = socket.read(&mut chunk).await.unwrap();
+                        assert!(n > 0, "incomplete HTTP body");
+                        request.extend_from_slice(&chunk[..n]);
+                    }
                     let body_json: serde_json::Value =
-                        serde_json::from_str(body_str).unwrap_or(serde_json::json!({}));
+                        serde_json::from_slice(&request[body_start..body_start + length]).unwrap();
                     let (status_code, resp_json) = handler(body_json);
                     let resp_body = resp_json.to_string();
                     let status_line = match status_code {
@@ -4070,5 +4238,282 @@ mod tests {
                 err_msg
             );
         }
+    }
+
+    fn ledger_fill(tid: u64, time: i64) -> serde_json::Value {
+        serde_json::json!({"coin":"xyz:SMSN", "side":"B", "px":"100.00", "sz":"2.0",
+            "oid":100, "tid":tid, "time":time, "fee":"-0.025", "feeToken":"USDC",
+            "builderFee":"0.010", "closedPnl":"0"})
+    }
+
+    #[tokio::test]
+    async fn ledger_real_http_fee_text_mode_and_namespaces() {
+        let (url, server) = run_mock_info_server(|body| {
+            assert_eq!(body["user"], "0x000000000000000000000000000000000001e240");
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            assert_eq!(body["type"], "userFillsByTime");
+            assert_eq!(body["startTime"], 100);
+            assert_eq!(body["endTime"], 1000);
+            (200, serde_json::json!([ledger_fill(1, 500)]))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let batch = crate::broker::Broker::get_account_evidence(
+            &client,
+            crate::models::LedgerSource::FillFees,
+            crate::models::LedgerWindow {
+                start_ms: 100,
+                end_ms: 1000,
+            },
+        )
+        .await
+        .unwrap();
+        assert!(batch.cursor_eligible());
+        assert_eq!(batch.records.len(), 1);
+        assert_eq!(batch.records[0].amount.as_ref().unwrap().raw(), "-0.025");
+        assert_eq!(batch.records[0].coin.as_deref(), Some("xyz:SMSN"));
+        assert_eq!(batch.records[0].raw["builderFee"], "0.010");
+        batch.validate().unwrap();
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ledger_mode_and_429_never_become_empty_success() {
+        use crate::models::*;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            (429, serde_json::json!({"error":"limited"}))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let batch = client
+            .get_account_evidence(
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 0,
+                    end_ms: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(batch.failure, Some(LedgerFetchFailure::Http(429)));
+        assert!(!batch.cursor_eligible());
+        assert!(client
+            .get_account_evidence(
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 0,
+                    end_ms: 1000
+                }
+            )
+            .await
+            .is_err());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        server.abort();
+        for mode in [
+            serde_json::json!("default"),
+            serde_json::json!("new-mode"),
+            serde_json::Value::Null,
+        ] {
+            let (url, server) = run_mock_info_server(move |body| {
+                assert_eq!(body["type"], "userAbstraction");
+                (200, mode.clone())
+            })
+            .await;
+            let client = create_mock_client(&url).await;
+            let batch = client
+                .get_account_evidence(
+                    LedgerSource::NonFunding,
+                    LedgerWindow {
+                        start_ms: 0,
+                        end_ms: 1000,
+                    },
+                )
+                .await
+                .unwrap();
+            assert!(batch.issues.contains(&LedgerIssue::UnsupportedMode));
+            assert!(batch.pages.is_empty());
+            assert!(!batch.cursor_eligible());
+            server.abort();
+        }
+        assert!(crate::broker::Broker::get_account_evidence(
+            &crate::broker::NullBroker,
+            LedgerSource::Funding,
+            LedgerWindow {
+                start_ms: 0,
+                end_ms: 1000
+            }
+        )
+        .await
+        .is_err());
+    }
+
+    #[tokio::test]
+    async fn ledger_overlap_and_saturation_use_actual_http_reader() {
+        use crate::models::*;
+        let (url, server) = run_mock_info_server(|body| {
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            if body["startTime"] == 100 {
+                let mut fills: Vec<_> = (1..=1999).map(|i| ledger_fill(i, 500)).collect();
+                fills.push(ledger_fill(2000, 600));
+                (200, serde_json::json!(fills))
+            } else {
+                assert_eq!(body["startTime"], 600);
+                (
+                    200,
+                    serde_json::json!([ledger_fill(2000, 600), ledger_fill(2001, 600)]),
+                )
+            }
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let batch = client
+            .get_account_evidence(
+                LedgerSource::FillFees,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(batch.pages.len(), 2, "{batch:?}");
+        assert_eq!(batch.records.len(), 2001);
+        assert!(batch.cursor_eligible());
+        server.abort();
+        let (url,server)=run_mock_info_server(|body| {
+            if body["type"]=="userAbstraction" {return (200,serde_json::json!("unifiedAccount"));}
+            (200,serde_json::json!((1..=500).map(|i|serde_json::json!({"time":100,"hash":format!("h{i}"),
+                "delta":{"type":"funding","coin":"xyz:SMSN","usdc":"-0.1","szi":"2","fundingRate":"0.001"}})).collect::<Vec<_>>()))
+        }).await;
+        let client = create_mock_client(&url).await;
+        let batch = client
+            .get_account_evidence(
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(batch.pages.len(), 1);
+        assert!(!batch.cursor_eligible());
+        assert!(matches!(batch.traversal, LedgerTraversal::Incomplete(_)));
+        assert_eq!(batch.records[0].coin.as_deref(), Some("xyz:SMSN"));
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ledger_partial_429_preserves_prior_page_and_has_no_retry() {
+        use crate::models::*;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let seen = calls.clone();
+        let (url, server) = run_mock_info_server(move |body| {
+            seen.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            if body["startTime"] == 100 {
+                (
+                    200,
+                    serde_json::json!((1..=2000).map(|i| ledger_fill(i, 500)).collect::<Vec<_>>()),
+                )
+            } else {
+                (429, serde_json::json!({"error":"rate limited"}))
+            }
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let b = client
+            .get_account_evidence(
+                LedgerSource::FillFees,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(b.pages.len(), 1, "{b:?}");
+        assert_eq!(b.records.len(), 2000);
+        assert_eq!(b.failure, Some(LedgerFetchFailure::Http(429)));
+        assert!(!b.cursor_eligible());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 3);
+        server.abort();
+    }
+
+    #[tokio::test]
+    async fn ledger_funding_nonfunding_and_unavailable_http_contracts() {
+        use crate::models::*;
+        for source in [LedgerSource::Funding, LedgerSource::NonFunding] {
+            let (url,server)=run_mock_info_server(move |body| {
+                if body["type"]=="userAbstraction" {return (200,serde_json::json!("unifiedAccount"));}
+                assert_eq!(body["type"],source.endpoint_type());
+                assert!(body.get("aggregateByTime").is_none());
+                let delta=if source==LedgerSource::Funding {
+                    serde_json::json!({"type":"funding","coin":"io:SMSN","usdc":"-1.2","szi":"-2.0","fundingRate":"0.00001"})
+                } else {serde_json::json!({"type":"withdraw","usdc":"50","fee":"1"})};
+                (200,serde_json::json!([{"time":500,"hash":"h","delta":delta}]))
+            }).await;
+            let client = create_mock_client(&url).await;
+            let b = client
+                .get_account_evidence(
+                    source,
+                    LedgerWindow {
+                        start_ms: 100,
+                        end_ms: 1000,
+                    },
+                )
+                .await
+                .unwrap();
+            assert_eq!(b.records.len(), 1, "{b:?}");
+            assert_eq!(b.traversal, LedgerTraversal::QueryComplete);
+            assert!(!b.cursor_eligible());
+            assert!(b.issues.contains(&LedgerIssue::UnprovenIdentity));
+            server.abort();
+        }
+        let (url, server) = run_mock_info_server(|body| {
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            (500, serde_json::json!({"error":"unavailable"}))
+        })
+        .await;
+        let client = create_mock_client(&url).await;
+        let b = client
+            .get_account_evidence(
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000,
+                },
+            )
+            .await
+            .unwrap();
+        assert_eq!(b.failure, Some(LedgerFetchFailure::Http(500)));
+        assert!(!b.cursor_eligible());
+        let mut vault = create_mock_client(&url).await;
+        vault.config.vault_address = Some(ethers_core::types::H160::from_low_u64_be(1));
+        assert!(vault
+            .get_account_evidence(
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 100,
+                    end_ms: 1000
+                }
+            )
+            .await
+            .is_err());
+        server.abort();
     }
 }

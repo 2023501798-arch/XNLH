@@ -212,3 +212,660 @@ impl OrderStatusQuery {
         }
     }
 }
+
+/// Signed finite decimal evidence. Keep the exchange text; never coerce missing cost to zero.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct LedgerAmount(String);
+
+impl TryFrom<String> for LedgerAmount {
+    type Error = anyhow::Error;
+
+    fn try_from(raw: String) -> anyhow::Result<Self> {
+        let text = raw.trim();
+        let unsigned = text.strip_prefix(['-', '+']).unwrap_or(text);
+        let mut parts = unsigned.split('.');
+        let whole = parts.next().unwrap_or("");
+        let fraction = parts.next();
+        anyhow::ensure!(
+            !whole.is_empty()
+                && whole.bytes().all(|c| c.is_ascii_digit())
+                && fraction.is_none_or(|s| !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit()))
+                && parts.next().is_none(),
+            "cost is not a decimal string"
+        );
+        let n: f64 = text.parse()?;
+        anyhow::ensure!(n.is_finite(), "non-finite cost");
+        anyhow::ensure!(
+            n != 0.0 || !unsigned.bytes().any(|c| matches!(c, b'1'..=b'9')),
+            "cost underflow"
+        );
+        Ok(Self(raw))
+    }
+}
+
+impl From<LedgerAmount> for String {
+    fn from(value: LedgerAmount) -> Self {
+        value.0
+    }
+}
+
+impl LedgerAmount {
+    pub fn raw(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LedgerSource {
+    FillFees,
+    Funding,
+    NonFunding,
+}
+
+impl LedgerSource {
+    pub fn endpoint_type(self) -> &'static str {
+        match self {
+            Self::FillFees => "userFillsByTime",
+            Self::Funding => "userFunding",
+            Self::NonFunding => "userNonFundingLedgerUpdates",
+        }
+    }
+
+    pub fn page_limit(self) -> usize {
+        match self {
+            Self::FillFees => 2000,
+            Self::Funding | Self::NonFunding => 500,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerScope {
+    pub network: String,
+    /// Origin only: never credentials, path, query or agent private key.
+    pub origin: String,
+    pub account: String,
+    /// Raw userAbstraction response; unsupported/new modes remain visible.
+    pub abstraction: serde_json::Value,
+}
+
+impl LedgerScope {
+    pub fn validate(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            matches!(self.network.as_str(), "mainnet" | "testnet"),
+            "unknown network"
+        );
+        anyhow::ensure!(
+            self.account.len() == 42
+                && self.account.starts_with("0x")
+                && self.account[2..].bytes().all(|c| c.is_ascii_hexdigit())
+                && self.account == self.account.to_ascii_lowercase(),
+            "invalid account scope"
+        );
+        let url = reqwest::Url::parse(&self.origin)?;
+        anyhow::ensure!(
+            url.origin().ascii_serialization() == self.origin
+                && url.username().is_empty()
+                && url.password().is_none(),
+            "invalid origin scope"
+        );
+        Ok(())
+    }
+
+    pub fn supported(&self) -> bool {
+        self.abstraction.as_str() == Some("unifiedAccount")
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerWindow {
+    pub start_ms: i64,
+    pub end_ms: i64,
+}
+
+impl LedgerWindow {
+    pub fn validate(&self, collected_at_ms: i64) -> anyhow::Result<()> {
+        anyhow::ensure!(
+            self.start_ms >= 0
+                && self.end_ms >= self.start_ms
+                && collected_at_ms >= self.end_ms
+                && chrono::DateTime::from_timestamp_millis(collected_at_ms).is_some(),
+            "invalid/future ledger window"
+        );
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LedgerIssue {
+    UnsupportedMode,
+    MissingCost,
+    MissingCurrency,
+    UnprovenIdentity,
+    UnclassifiedDelta,
+    IdentityConflict,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LedgerTraversal {
+    /// Only the requested window was traversed. Not proof of historical retention or finality.
+    QueryComplete,
+    Incomplete(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum LedgerFetchFailure {
+    Http(u16),
+    Request(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerPage {
+    pub start_ms: i64,
+    /// Exact successful HTTP response text, including repeated observations and unknown fields.
+    pub body: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerRecord {
+    /// Only exchange fill tid is accepted as a stable identity in this first batch.
+    pub event_id: Option<String>,
+    pub time_ms: i64,
+    /// Full wire name, preserving DEX/spot namespaces; never the engine's alias mapping.
+    pub coin: Option<String>,
+    pub amount: Option<LedgerAmount>,
+    pub currency: Option<String>,
+    pub issues: Vec<LedgerIssue>,
+    pub raw: serde_json::Value,
+}
+
+impl LedgerRecord {
+    fn parse(source: LedgerSource, raw: &serde_json::Value) -> anyhow::Result<Self> {
+        use anyhow::{anyhow, ensure};
+        let time_ms = raw
+            .get("time")
+            .and_then(|v| v.as_i64())
+            .ok_or_else(|| anyhow!("missing event time"))?;
+        ensure!(time_ms >= 0, "negative event time");
+        let mut issues = Vec::new();
+        let text = |v: Option<&serde_json::Value>| -> Option<String> {
+            v.and_then(|v| v.as_str())
+                .filter(|s| !s.trim().is_empty())
+                .map(str::to_owned)
+        };
+        let (event_id, coin, amount_raw, currency) = match source {
+            LedgerSource::FillFees => {
+                let coin = text(raw.get("coin")).ok_or_else(|| anyhow!("missing fill coin"))?;
+                ensure!(
+                    matches!(raw.get("side").and_then(|v| v.as_str()), Some("B" | "A")),
+                    "invalid fill side"
+                );
+                for field in ["px", "sz"] {
+                    let n: LedgerAmount = serde_json::from_value(
+                        raw.get(field)
+                            .cloned()
+                            .ok_or_else(|| anyhow!("missing {field}"))?,
+                    )?;
+                    ensure!(
+                        n.raw().trim().parse::<f64>()? > 0.0,
+                        "non-positive fill {field}"
+                    );
+                }
+                ensure!(
+                    raw.get("oid")
+                        .and_then(|v| v.as_u64())
+                        .is_some_and(|id| id > 0),
+                    "invalid fill oid"
+                );
+                let id = raw
+                    .get("tid")
+                    .and_then(|v| v.as_u64())
+                    .filter(|id| *id > 0)
+                    .map(|id| format!("tid:{id}"));
+                (id, Some(coin), raw.get("fee"), text(raw.get("feeToken")))
+            }
+            LedgerSource::Funding | LedgerSource::NonFunding => {
+                let delta = raw
+                    .get("delta")
+                    .and_then(|v| v.as_object())
+                    .ok_or_else(|| anyhow!("missing delta"))?;
+                let kind = text(delta.get("type")).ok_or_else(|| anyhow!("missing delta type"))?;
+                if source == LedgerSource::Funding {
+                    ensure!(kind == "funding", "non-funding event in funding response");
+                    ensure!(text(delta.get("coin")).is_some(), "missing funding coin");
+                    for field in ["szi", "fundingRate"] {
+                        let _: LedgerAmount = serde_json::from_value(
+                            delta
+                                .get(field)
+                                .cloned()
+                                .ok_or_else(|| anyhow!("missing {field}"))?,
+                        )?;
+                    }
+                } else {
+                    // Do not infer principal/sign/fee semantics from an unverified delta type.
+                    issues.push(LedgerIssue::UnclassifiedDelta);
+                }
+                ensure!(text(raw.get("hash")).is_some(), "missing ledger hash");
+                (
+                    None,
+                    text(delta.get("coin")),
+                    delta.get("usdc"),
+                    Some("USDC".to_string()),
+                )
+            }
+        };
+        if event_id.is_none() {
+            issues.push(LedgerIssue::UnprovenIdentity);
+        }
+        let amount = match amount_raw {
+            None | Some(serde_json::Value::Null) => {
+                issues.push(LedgerIssue::MissingCost);
+                None
+            }
+            Some(value) => Some(serde_json::from_value(value.clone())?),
+        };
+        if currency.is_none() {
+            issues.push(LedgerIssue::MissingCurrency);
+        }
+        Ok(Self {
+            event_id,
+            time_ms,
+            coin,
+            amount,
+            currency,
+            issues,
+            raw: raw.clone(),
+        })
+    }
+}
+
+/// Immutable evidence DTO. It is not a capital adjustment, trade PnL or a risk decision.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LedgerBatch {
+    pub version: u32,
+    pub scope: LedgerScope,
+    pub source: LedgerSource,
+    pub window: LedgerWindow,
+    pub collected_at_ms: i64,
+    pub pages: Vec<LedgerPage>,
+    pub records: Vec<LedgerRecord>,
+    pub issues: Vec<LedgerIssue>,
+    pub traversal: LedgerTraversal,
+    /// Transport/HTTP/parse failures preserve any earlier successful pages.
+    pub failure: Option<LedgerFetchFailure>,
+    pub next_page_start_ms: Option<i64>,
+}
+
+impl LedgerBatch {
+    pub const MAX_PAGES: usize = 5;
+
+    pub fn from_pages(
+        scope: LedgerScope,
+        source: LedgerSource,
+        window: LedgerWindow,
+        collected_at_ms: i64,
+        pages: Vec<LedgerPage>,
+        failure: Option<LedgerFetchFailure>,
+    ) -> anyhow::Result<Self> {
+        scope.validate()?;
+        window.validate(collected_at_ms)?;
+        anyhow::ensure!(pages.len() <= Self::MAX_PAGES, "too many ledger pages");
+        let mut records = Vec::new();
+        let mut issues = Vec::new();
+        let mut expected_start = window.start_ms;
+        let mut finished = false;
+        let mut problem = failure
+            .as_ref()
+            .map(|reason| format!("ledger request failed: {reason:?}"));
+        let mut stable: std::collections::HashMap<String, serde_json::Value> =
+            std::collections::HashMap::new();
+        if !scope.supported() {
+            issues.push(LedgerIssue::UnsupportedMode);
+        }
+        for page in &pages {
+            anyhow::ensure!(
+                !finished && page.start_ms == expected_start,
+                "invalid ledger page chain"
+            );
+            anyhow::ensure!(
+                page.body.len() <= 8 * 1024 * 1024,
+                "oversized ledger response"
+            );
+            let raw: serde_json::Value = match serde_json::from_str(&page.body) {
+                Ok(value) => value,
+                Err(e) => {
+                    problem = Some(format!("invalid ledger JSON: {e}"));
+                    break;
+                }
+            };
+            let Some(items) = raw.as_array() else {
+                problem = Some("ledger response is not an array".into());
+                break;
+            };
+            let mut max_time = expected_start;
+            let mut last_time = expected_start;
+            let mut invalid = false;
+            for item in items {
+                let record = match LedgerRecord::parse(source, item) {
+                    Ok(record) => record,
+                    Err(e) => {
+                        problem = Some(format!("invalid ledger record: {e}"));
+                        invalid = true;
+                        continue;
+                    }
+                };
+                if record.time_ms < page.start_ms || record.time_ms > window.end_ms {
+                    problem = Some("ledger event outside requested window".into());
+                    invalid = true;
+                    continue;
+                }
+                if record.time_ms < last_time {
+                    problem = Some("ledger response is not ordered by time".into());
+                    invalid = true;
+                }
+                last_time = record.time_ms;
+                max_time = max_time.max(record.time_ms);
+                issues.extend(record.issues.iter().cloned());
+                if let Some(id) = &record.event_id {
+                    if let Some(previous) = stable.get(id) {
+                        if previous != &record.raw {
+                            issues.push(LedgerIssue::IdentityConflict);
+                        }
+                        // Pages retain every observation; canonical records consume a tid only once.
+                        continue;
+                    }
+                    stable.insert(id.clone(), record.raw.clone());
+                }
+                records.push(record);
+            }
+            if invalid {
+                break;
+            }
+            if items.len() < source.page_limit() {
+                finished = true;
+            } else if max_time <= expected_start {
+                problem = Some("ledger boundary saturated / no time progress".into());
+                break;
+            } else {
+                expected_start = max_time;
+            }
+        }
+        if !scope.supported() {
+            problem = Some("unsupported account abstraction".into());
+        }
+        let traversal = match (problem.as_ref(), finished) {
+            (None, true) => LedgerTraversal::QueryComplete,
+            (Some(reason), _) => LedgerTraversal::Incomplete(reason.clone()),
+            (None, false) => {
+                LedgerTraversal::Incomplete("ledger page limit or missing response".into())
+            }
+        };
+        issues.sort_by_key(|v| format!("{v:?}"));
+        issues.dedup();
+        let next_page_start_ms = if !finished && problem.is_none() && pages.len() < Self::MAX_PAGES
+        {
+            Some(expected_start)
+        } else {
+            None
+        };
+        Ok(Self {
+            version: 1,
+            scope,
+            source,
+            window,
+            collected_at_ms,
+            pages,
+            records,
+            issues,
+            traversal,
+            failure,
+            next_page_start_ms,
+        })
+    }
+
+    /// Safe to advance this finite query-window cursor, never evidence of financial finality.
+    pub fn cursor_eligible(&self) -> bool {
+        self.traversal == LedgerTraversal::QueryComplete && self.issues.is_empty()
+    }
+
+    /// Rebuild from raw responses before persistence; serialized caller flags cannot grant coverage.
+    pub fn validate(&self) -> anyhow::Result<()> {
+        let rebuilt = Self::from_pages(
+            self.scope.clone(),
+            self.source,
+            self.window.clone(),
+            self.collected_at_ms,
+            self.pages.clone(),
+            self.failure.clone(),
+        )?;
+        anyhow::ensure!(
+            *self == rebuilt,
+            "ledger evidence metadata does not match raw responses"
+        );
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod ledger_amount_tests {
+    use super::*;
+
+    #[test]
+    fn ledger_amount_missing_is_not_zero_and_signed_text_survives() {
+        for raw in ["0", "-0.0005", " 1.25 ", "+2.5"] {
+            let amount = LedgerAmount::try_from(raw.to_string()).unwrap();
+            assert_eq!(amount.raw(), raw);
+            assert_eq!(
+                serde_json::from_str::<LedgerAmount>(&serde_json::to_string(&amount).unwrap())
+                    .unwrap(),
+                amount
+            );
+        }
+        for raw in [
+            "",
+            " ",
+            "NaN",
+            "inf",
+            "-Infinity",
+            "1e309",
+            "1.",
+            ".1",
+            "0x12",
+            "--1",
+        ] {
+            assert!(LedgerAmount::try_from(raw.to_string()).is_err(), "{raw}");
+        }
+        assert!(serde_json::from_str::<LedgerAmount>("0").is_err());
+        let tiny = format!("0.{}1", "0".repeat(400));
+        assert!(LedgerAmount::try_from(tiny).is_err());
+    }
+
+    fn scope() -> LedgerScope {
+        LedgerScope {
+            network: "testnet".into(),
+            origin: "http://127.0.0.1:12345".into(),
+            account: "0x0000000000000000000000000000000000000001".into(),
+            abstraction: serde_json::json!("unifiedAccount"),
+        }
+    }
+
+    fn fill() -> serde_json::Value {
+        serde_json::json!({"time":500,"coin":"flx:SMSN","side":"A","px":"100.1","sz":"1.0",
+            "oid":1,"tid":10,"fee":"0","feeToken":"USDC"})
+    }
+
+    fn batch(source: LedgerSource, items: Vec<serde_json::Value>) -> LedgerBatch {
+        LedgerBatch::from_pages(
+            scope(),
+            source,
+            LedgerWindow {
+                start_ms: 100,
+                end_ms: 1000,
+            },
+            2000,
+            vec![LedgerPage {
+                start_ms: 100,
+                body: serde_json::to_string(&items).unwrap(),
+            }],
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn ledger_bad_or_missing_evidence_never_grants_cursor() {
+        let zero = batch(LedgerSource::FillFees, vec![fill()]);
+        assert!(zero.cursor_eligible());
+        assert_eq!(zero.records[0].amount.as_ref().unwrap().raw(), "0");
+        for field in ["fee", "feeToken", "tid"] {
+            let mut raw = fill();
+            raw.as_object_mut().unwrap().remove(field);
+            let b = batch(LedgerSource::FillFees, vec![raw]);
+            assert!(!b.cursor_eligible(), "missing {field}");
+            b.validate().unwrap();
+        }
+        for field in ["coin", "side", "px", "sz", "oid", "time"] {
+            let mut raw = fill();
+            raw.as_object_mut().unwrap().remove(field);
+            let b = batch(LedgerSource::FillFees, vec![fill(), raw]);
+            assert!(
+                matches!(b.traversal, LedgerTraversal::Incomplete(_)),
+                "missing {field}"
+            );
+            assert!(!b.cursor_eligible());
+        }
+        for value in [
+            serde_json::json!(""),
+            serde_json::json!("NaN"),
+            serde_json::json!("inf"),
+            serde_json::json!(0),
+        ] {
+            let mut raw = fill();
+            raw["fee"] = value;
+            let b = batch(LedgerSource::FillFees, vec![raw]);
+            assert!(!b.cursor_eligible());
+        }
+        for time in [99, 1001, -1] {
+            let mut raw = fill();
+            raw["time"] = serde_json::json!(time);
+            assert!(!batch(LedgerSource::FillFees, vec![raw]).cursor_eligible());
+        }
+        let mut no_fee = fill();
+        no_fee["fee"] = serde_json::Value::Null;
+        assert!(batch(LedgerSource::FillFees, vec![no_fee]).records[0]
+            .amount
+            .is_none());
+        let mut token = fill();
+        token["feeToken"] = serde_json::json!("HYPE");
+        let token = batch(LedgerSource::FillFees, vec![token]);
+        assert_eq!(token.records[0].currency.as_deref(), Some("HYPE")); // never relabel as USD
+    }
+
+    #[test]
+    fn ledger_identity_conflicts_and_unknown_deltas_remain_observations() {
+        let b = batch(LedgerSource::FillFees, vec![fill(), fill()]);
+        assert_eq!(b.records.len(), 1);
+        assert!(b.cursor_eligible());
+        let mut changed = fill();
+        changed["fee"] = serde_json::json!("-0.5");
+        let b = batch(LedgerSource::FillFees, vec![fill(), changed]);
+        assert!(b.issues.contains(&LedgerIssue::IdentityConflict));
+        assert!(!b.cursor_eligible());
+        let funding = serde_json::json!({"time":500,"hash":"same-transaction",
+            "delta":{"type":"funding","coin":"xyz:SMSN","szi":"-2","usdc":"0.1","fundingRate":"-0.001"}});
+        let b = batch(LedgerSource::Funding, vec![funding.clone(), funding]);
+        assert_eq!(b.records.len(), 2); // same hash and raw text must not merge two real ledger events
+        assert!(b.issues.contains(&LedgerIssue::UnprovenIdentity));
+        assert!(!b.cursor_eligible());
+        for kind in [
+            "deposit",
+            "withdraw",
+            "internalTransfer",
+            "subAccountTransfer",
+            "vaultDeposit",
+            "brandNewType",
+        ] {
+            let raw = serde_json::json!({"time":500,"hash":"h","delta":{"type":kind,"usdc":"50","fee":"1"}});
+            let b = batch(LedgerSource::NonFunding, vec![raw]);
+            assert!(b.issues.contains(&LedgerIssue::UnclassifiedDelta));
+            assert!(!b.cursor_eligible());
+            assert_eq!(b.records[0].amount.as_ref().unwrap().raw(), "50");
+        }
+    }
+
+    #[test]
+    fn ledger_corruption_truncation_future_and_metadata_forgery_blocked() {
+        for body in ["", "{", "{}", "null"] {
+            let b = LedgerBatch::from_pages(
+                scope(),
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 0,
+                    end_ms: 1000,
+                },
+                2000,
+                vec![LedgerPage {
+                    start_ms: 0,
+                    body: body.into(),
+                }],
+                None,
+            )
+            .unwrap();
+            assert!(!b.cursor_eligible());
+            b.validate().unwrap();
+        }
+        let mut b = batch(LedgerSource::FillFees, vec![fill()]);
+        b.records[0].amount = Some(LedgerAmount::try_from("99".to_string()).unwrap());
+        assert!(b.validate().is_err());
+        let mut b = batch(LedgerSource::FillFees, vec![fill()]);
+        b.version = 2;
+        assert!(b.validate().is_err());
+        assert!(LedgerWindow {
+            start_ms: 100,
+            end_ms: 99
+        }
+        .validate(2000)
+        .is_err());
+        assert!(LedgerWindow {
+            start_ms: 0,
+            end_ms: 2001
+        }
+        .validate(2000)
+        .is_err());
+        let mut pages = Vec::new();
+        for page in 0..LedgerBatch::MAX_PAGES {
+            let start = 100 + page as i64 * 100;
+            let body = serde_json::to_string(
+                &(1..=2000)
+                    .map(|i| {
+                        let mut f = fill();
+                        f["tid"] = serde_json::json!(page * 2000 + i);
+                        f["time"] = serde_json::json!(start + 100);
+                        f
+                    })
+                    .collect::<Vec<_>>(),
+            )
+            .unwrap();
+            pages.push(LedgerPage {
+                start_ms: start,
+                body,
+            });
+        }
+        let b = LedgerBatch::from_pages(
+            scope(),
+            LedgerSource::FillFees,
+            LedgerWindow {
+                start_ms: 100,
+                end_ms: 1000,
+            },
+            2000,
+            pages,
+            None,
+        )
+        .unwrap();
+        assert_eq!(b.records.len(), 10000);
+        assert!(b.next_page_start_ms.is_none());
+        assert!(!b.cursor_eligible());
+    }
+}

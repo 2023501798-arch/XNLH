@@ -95,6 +95,235 @@ pub fn open_db(path: &std::path::Path) -> Result<Connection> {
     Ok(conn)
 }
 
+/// Evidence-only storage is opt-in: open_db and the trading loop do not create/use these tables.
+/// Kept together with its CAS checkpoint so a failed commit cannot claim a completed query.
+#[allow(dead_code)] // First-batch API, intentionally not activated by the trading loop.
+fn create_account_evidence_tables(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS account_evidence_batches (
+            scope TEXT NOT NULL, source TEXT NOT NULL, digest TEXT NOT NULL,
+            payload TEXT NOT NULL, receipt TEXT NOT NULL, collected_at TEXT NOT NULL,
+            PRIMARY KEY(scope, source, digest)
+        );
+        CREATE TABLE IF NOT EXISTS account_evidence_events (
+            scope TEXT NOT NULL, source TEXT NOT NULL, event_id TEXT NOT NULL,
+            event_time_ms INTEGER NOT NULL, payload TEXT NOT NULL, first_batch TEXT NOT NULL,
+            PRIMARY KEY(scope, source, event_id)
+        );
+        CREATE TABLE IF NOT EXISTS account_evidence_checkpoints (
+            scope TEXT NOT NULL, source TEXT NOT NULL, revision INTEGER NOT NULL,
+            anchor_start_ms INTEGER NOT NULL, query_end_ms INTEGER,
+            needs_revalidation INTEGER NOT NULL,
+            PRIMARY KEY(scope, source)
+        );",
+    )?;
+    Ok(())
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountEvidenceCheckpoint {
+    pub revision: u64,
+    pub anchor_start_ms: i64,
+    /// Finite queried window only, not proof of historical completeness or settlement finality.
+    pub query_end_ms: Option<i64>,
+    pub needs_revalidation: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountEvidenceReceipt {
+    pub revision: u64,
+    pub inserted_events: usize,
+    pub conflicting_ids: Vec<String>,
+    pub cursor_advanced: bool,
+    pub cursor_blocked_reason: Option<String>,
+}
+
+#[allow(dead_code)]
+pub fn load_account_evidence_checkpoint(
+    conn: &Connection,
+    scope: &hl_client::models::LedgerScope,
+    source: hl_client::models::LedgerSource,
+) -> Result<Option<AccountEvidenceCheckpoint>> {
+    use rusqlite::OptionalExtension;
+    scope.validate()?;
+    let exists: bool = conn.query_row(
+        "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='account_evidence_checkpoints')",
+        [], |r| r.get(0),
+    )?;
+    if !exists {
+        return Ok(None);
+    }
+    let key = serde_json::to_string(scope)?;
+    let row: Option<(i64,i64,Option<i64>,bool)> = conn.query_row(
+        "SELECT revision, anchor_start_ms, query_end_ms, needs_revalidation FROM account_evidence_checkpoints WHERE scope=?1 AND source=?2",
+        params![key,source.endpoint_type()], |r| Ok((r.get(0)?,r.get(1)?,r.get(2)?,r.get(3)?)),
+    ).optional()?;
+    row.map(
+        |(revision, anchor_start_ms, query_end_ms, needs_revalidation)| {
+            anyhow::ensure!(
+                revision > 0
+                    && anchor_start_ms >= 0
+                    && anchor_start_ms <= Utc::now().timestamp_millis()
+                    && query_end_ms.is_none_or(
+                        |end| end >= anchor_start_ms && end <= Utc::now().timestamp_millis()
+                    ),
+                "corrupt account evidence checkpoint"
+            );
+            Ok(AccountEvidenceCheckpoint {
+                revision: revision as u64,
+                anchor_start_ms,
+                query_end_ms,
+                needs_revalidation,
+            })
+        },
+    )
+    .transpose()
+}
+
+/// No trade/peak/capital/kill/entry keys are touched. Caller must explicitly own a write connection.
+#[allow(dead_code)]
+pub fn store_account_evidence_batch(
+    conn: &mut Connection,
+    batch: &hl_client::models::LedgerBatch,
+    expected_revision: Option<u64>,
+) -> Result<AccountEvidenceReceipt> {
+    use rusqlite::{OptionalExtension, TransactionBehavior};
+    use sha2::{Digest, Sha256};
+    batch.validate()?;
+    anyhow::ensure!(
+        batch.collected_at_ms <= Utc::now().timestamp_millis(),
+        "future collection time"
+    );
+    let scope = serde_json::to_string(&batch.scope)?;
+    let source = batch.source.endpoint_type();
+    let payload = serde_json::to_string(batch)?;
+    let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
+    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    create_account_evidence_tables(&tx)?;
+    let previous: Option<(String,String)> = tx.query_row(
+        "SELECT payload,receipt FROM account_evidence_batches WHERE scope=?1 AND source=?2 AND digest=?3",
+        params![scope,source,digest], |r| Ok((r.get(0)?,r.get(1)?)),
+    ).optional()?;
+    if let Some((original, receipt)) = previous {
+        anyhow::ensure!(original == payload, "account evidence digest conflict");
+        return Ok(serde_json::from_str(&receipt)?);
+    }
+    let checkpoint = load_account_evidence_checkpoint(&tx, &batch.scope, batch.source)?;
+    anyhow::ensure!(
+        checkpoint.as_ref().map(|c| c.revision) == expected_revision,
+        "stale account evidence checkpoint: expected {expected_revision:?}"
+    );
+    let revision = expected_revision
+        .unwrap_or(0)
+        .checked_add(1)
+        .filter(|v| *v <= i64::MAX as u64)
+        .ok_or_else(|| anyhow::anyhow!("ledger revision overflow"))?;
+    let mut inserted_events = 0;
+    let mut conflicting_ids = Vec::new();
+    for record in &batch.records {
+        let Some(id) = &record.event_id else {
+            continue;
+        };
+        let event = serde_json::to_string(record)?;
+        let prior: Option<String> = tx.query_row(
+            "SELECT payload FROM account_evidence_events WHERE scope=?1 AND source=?2 AND event_id=?3",
+            params![scope,source,id], |r|r.get(0),
+        ).optional()?;
+        match prior {
+            Some(original) if original != event => conflicting_ids.push(id.clone()),
+            Some(_) => {}
+            None => {
+                tx.execute("INSERT INTO account_evidence_events (scope,source,event_id,event_time_ms,payload,first_batch) VALUES (?1,?2,?3,?4,?5,?6)",
+                    params![scope,source,id,record.time_ms,event,digest])?;
+                inserted_events += 1;
+            }
+        }
+    }
+    // A later empty/truncated response cannot erase an execution already seen in this window.
+    if batch.cursor_eligible() && conflicting_ids.is_empty() {
+        let ids: std::collections::HashSet<&str> = batch
+            .records
+            .iter()
+            .filter_map(|record| record.event_id.as_deref())
+            .collect();
+        let mut stmt = tx.prepare("SELECT event_id FROM account_evidence_events WHERE scope=?1 AND source=?2 AND event_time_ms>=?3 AND event_time_ms<=?4 ORDER BY event_id")?;
+        let known = stmt.query_map(
+            params![scope, source, batch.window.start_ms, batch.window.end_ms],
+            |row| row.get::<_, String>(0),
+        )?;
+        for id in known {
+            let id = id?;
+            if !ids.contains(id.as_str()) {
+                conflicting_ids.push(id);
+            }
+        }
+    }
+    let anchor_start_ms = checkpoint
+        .as_ref()
+        .map_or(batch.window.start_ms, |c| c.anchor_start_ms);
+    let old_end = checkpoint.as_ref().and_then(|c| c.query_end_ms);
+    let boundary = old_end.unwrap_or(anchor_start_ms);
+    let connected = batch.window.start_ms <= boundary && batch.window.end_ms >= boundary;
+    let was_unverified = checkpoint.as_ref().is_some_and(|c| c.needs_revalidation);
+    let covers_prior_window = batch.window.start_ms <= anchor_start_ms
+        && old_end.is_none_or(|end| batch.window.end_ms >= end);
+    let cursor_blocked_reason = if !batch.cursor_eligible() {
+        Some(format!(
+            "unverified window: {:?}; issues={:?}",
+            batch.traversal, batch.issues
+        ))
+    } else if !conflicting_ids.is_empty() {
+        Some("stable event conflict or previously observed execution missing".into())
+    } else if !connected {
+        Some("query gap or historical-only window; checkpoint not advanced".into())
+    } else if was_unverified && !covers_prior_window {
+        Some("prior query coverage requires revalidation from its anchor".into())
+    } else {
+        None
+    };
+    let new_end = if cursor_blocked_reason.is_none() {
+        Some(batch.window.end_ms)
+    } else {
+        old_end
+    };
+    // Preserve the old high-water mark as history, but never expose it as currently verified
+    // after overlapping damaged/contradictory evidence. A narrow later window cannot wash it clean.
+    let damages_prior = old_end
+        .is_some_and(|end| batch.window.start_ms <= end && batch.window.end_ms >= anchor_start_ms)
+        && (!batch.cursor_eligible() || !conflicting_ids.is_empty());
+    let needs_revalidation = if cursor_blocked_reason.is_none() {
+        false
+    } else {
+        was_unverified || damages_prior
+    };
+    let receipt = AccountEvidenceReceipt {
+        revision,
+        inserted_events,
+        conflicting_ids,
+        cursor_advanced: new_end != old_end,
+        cursor_blocked_reason,
+    };
+    let collected_at = DateTime::from_timestamp_millis(batch.collected_at_ms)
+        .ok_or_else(|| anyhow::anyhow!("invalid collection time"))?
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    tx.execute("INSERT INTO account_evidence_batches (scope,source,digest,payload,receipt,collected_at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![scope,source,digest,payload,serde_json::to_string(&receipt)?,collected_at])?;
+    if let Some(expected) = expected_revision {
+        let changed=tx.execute("UPDATE account_evidence_checkpoints SET revision=?1,query_end_ms=?2,needs_revalidation=?6 WHERE scope=?3 AND source=?4 AND revision=?5",
+            params![revision as i64,new_end,scope,source,expected as i64,needs_revalidation])?;
+        anyhow::ensure!(
+            changed == 1,
+            "concurrent account evidence checkpoint changed"
+        );
+    } else {
+        tx.execute("INSERT INTO account_evidence_checkpoints (scope,source,revision,anchor_start_ms,query_end_ms,needs_revalidation) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![scope,source,revision as i64,anchor_start_ms,new_end,needs_revalidation])?;
+    }
+    tx.commit()?;
+    Ok(receipt)
+}
+
 #[derive(Debug, Clone)]
 pub struct SignalLogRecord {
     pub ts: String,
@@ -1748,5 +1977,382 @@ mod key_registry_tests {
 
         drop(conn);
         let _ = std::fs::remove_file(&db_path);
+    }
+}
+
+#[cfg(test)]
+mod account_evidence_tests {
+    use super::*;
+    use hl_client::models::*;
+
+    fn scope() -> LedgerScope {
+        LedgerScope {
+            network: "testnet".into(),
+            origin: "http://127.0.0.1:12345".into(),
+            account: "0x0000000000000000000000000000000000000001".into(),
+            abstraction: serde_json::json!("unifiedAccount"),
+        }
+    }
+    fn fill(tid: u64, time_ms: i64) -> serde_json::Value {
+        serde_json::json!({"coin":"xyz:SMSN","side":"B","px":"100","sz":"0.35",
+            "time":time_ms,"oid":123,"tid":tid,"fee":"-0.001","feeToken":"USDC","builderFee":"0.0005"})
+    }
+    fn batch(start_ms: i64, end_ms: i64, rows: Vec<serde_json::Value>) -> LedgerBatch {
+        LedgerBatch::from_pages(
+            scope(),
+            LedgerSource::FillFees,
+            LedgerWindow { start_ms, end_ms },
+            10000,
+            vec![LedgerPage {
+                start_ms,
+                body: serde_json::to_string(&rows).unwrap(),
+            }],
+            None,
+        )
+        .unwrap()
+    }
+
+    #[test]
+    fn ledger_db_atomic_commit_restart_idempotency_cas_and_legacy_state() {
+        let mut conn = open_db(std::path::Path::new(":memory:")).unwrap();
+        conn.execute(
+            "INSERT INTO shadow_state VALUES ('peak_equity','805.651642')",
+            [],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO trades(trade_id,pnl) VALUES ('existing',123.0)",
+            [],
+        )
+        .unwrap();
+        let b = batch(100, 1000, vec![fill(1, 500)]);
+        let first = store_account_evidence_batch(&mut conn, &b, None).unwrap();
+        assert_eq!(first.revision, 1);
+        assert_eq!(first.inserted_events, 1);
+        assert!(first.cursor_advanced);
+        let saved = serde_json::to_string(&b).unwrap();
+        let restart: LedgerBatch = serde_json::from_str(&saved).unwrap();
+        assert_eq!(
+            store_account_evidence_batch(&mut conn, &restart, None).unwrap(),
+            first
+        );
+        let next = batch(1000, 2000, vec![fill(2, 1500)]);
+        assert!(store_account_evidence_batch(&mut conn, &next, None).is_err());
+        assert!(store_account_evidence_batch(&mut conn, &next, Some(0)).is_err());
+        let second = store_account_evidence_batch(&mut conn, &next, Some(1)).unwrap();
+        assert_eq!(second.revision, 2);
+        assert_eq!(
+            load_account_evidence_checkpoint(&conn, &b.scope, b.source)
+                .unwrap()
+                .unwrap()
+                .query_end_ms,
+            Some(2000)
+        );
+        let peak: String = conn
+            .query_row(
+                "SELECT value FROM shadow_state WHERE key='peak_equity'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(peak, "805.651642");
+        assert_eq!(
+            conn.query_row(
+                "SELECT pnl FROM trades WHERE trade_id='existing'",
+                [],
+                |r| r.get::<_, f64>(0)
+            )
+            .unwrap(),
+            123.0
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM account_evidence_events", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            2
+        );
+    }
+
+    #[test]
+    fn ledger_db_failure_rolls_back_events_receipts_and_checkpoint() {
+        let mut conn = open_db(std::path::Path::new(":memory:")).unwrap();
+        let first = batch(100, 1000, vec![fill(1, 500)]);
+        store_account_evidence_batch(&mut conn, &first, None).unwrap();
+        conn.execute_batch("CREATE TRIGGER fail_ledger_checkpoint BEFORE UPDATE ON account_evidence_checkpoints BEGIN SELECT RAISE(ABORT,'private injected disk write failure'); END;").unwrap();
+        let next = batch(1000, 2000, vec![fill(2, 1500), fill(3, 1600)]);
+        assert!(store_account_evidence_batch(&mut conn, &next, Some(1)).is_err());
+        for table in ["account_evidence_events", "account_evidence_batches"] {
+            assert_eq!(
+                conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r
+                    .get::<_, i64>(0))
+                    .unwrap(),
+                1
+            );
+        }
+        assert_eq!(
+            load_account_evidence_checkpoint(&conn, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .revision,
+            1
+        );
+        conn.execute_batch("DROP TRIGGER fail_ledger_checkpoint;")
+            .unwrap();
+        assert_eq!(
+            store_account_evidence_batch(&mut conn, &next, Some(1))
+                .unwrap()
+                .inserted_events,
+            2
+        );
+    }
+
+    #[test]
+    fn ledger_db_incomplete_gap_conflict_and_forged_coverage_never_advance() {
+        let mut conn = open_db(std::path::Path::new(":memory:")).unwrap();
+        let first = batch(100, 1000, vec![fill(1, 500)]);
+        store_account_evidence_batch(&mut conn, &first, None).unwrap();
+        let mut missing = fill(2, 1500);
+        missing.as_object_mut().unwrap().remove("fee");
+        let incomplete = batch(1000, 2000, vec![missing]);
+        assert!(
+            !store_account_evidence_batch(&mut conn, &incomplete, Some(1))
+                .unwrap()
+                .cursor_advanced
+        );
+        let gap = batch(2001, 3000, vec![fill(3, 2500)]);
+        assert!(
+            !store_account_evidence_batch(&mut conn, &gap, Some(2))
+                .unwrap()
+                .cursor_advanced
+        );
+        let mut conflict = fill(1, 500);
+        conflict["fee"] = serde_json::json!("99");
+        let bad = batch(100, 4000, vec![conflict]);
+        let receipt = store_account_evidence_batch(&mut conn, &bad, Some(3)).unwrap();
+        assert_eq!(receipt.conflicting_ids, vec!["tid:1"]);
+        assert!(!receipt.cursor_advanced);
+        let stored: String = conn
+            .query_row(
+                "SELECT payload FROM account_evidence_events WHERE event_id='tid:1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<LedgerRecord>(&stored)
+                .unwrap()
+                .amount
+                .unwrap()
+                .raw(),
+            "-0.001"
+        );
+        let mut forged = incomplete;
+        forged.issues.clear();
+        assert!(store_account_evidence_batch(&mut conn, &forged, Some(4)).is_err());
+        assert_eq!(
+            load_account_evidence_checkpoint(&conn, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .query_end_ms,
+            Some(1000)
+        );
+    }
+
+    #[tokio::test]
+    async fn ledger_http_to_sqlite_real_pipeline_survives_reopen() {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let url = format!("http://{}/info", listener.local_addr().unwrap());
+        let server = tokio::spawn(async move {
+            for index in 0..2 {
+                let (mut socket, _) = listener.accept().await.unwrap();
+                let mut request = Vec::new();
+                let (offset, length) = loop {
+                    let mut bytes = [0u8; 2048];
+                    let n = socket.read(&mut bytes).await.unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&bytes[..n]);
+                    if let Some(end) = request.windows(4).position(|w| w == b"\r\n\r\n") {
+                        let headers = String::from_utf8_lossy(&request[..end]);
+                        let length = headers
+                            .lines()
+                            .find_map(|line| {
+                                let (key, value) = line.split_once(':')?;
+                                key.eq_ignore_ascii_case("content-length")
+                                    .then(|| value.trim().parse::<usize>().unwrap())
+                            })
+                            .unwrap();
+                        break (end + 4, length);
+                    }
+                };
+                while request.len() < offset + length {
+                    let mut bytes = [0u8; 2048];
+                    let n = socket.read(&mut bytes).await.unwrap();
+                    assert!(n > 0);
+                    request.extend_from_slice(&bytes[..n]);
+                }
+                let input: serde_json::Value =
+                    serde_json::from_slice(&request[offset..offset + length]).unwrap();
+                assert_eq!(input["user"], "0x0000000000000000000000000000000000000001");
+                let body = if index == 0 {
+                    assert_eq!(input["type"], "userAbstraction");
+                    serde_json::json!("unifiedAccount")
+                } else {
+                    assert_eq!(input["type"], "userFillsByTime");
+                    assert_eq!(input["endTime"], 1000);
+                    serde_json::json!([fill(22, 500)])
+                }
+                .to_string();
+                let output=format!("HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",body.len(),body);
+                socket.write_all(output.as_bytes()).await.unwrap();
+            }
+        });
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let batch = hl_client::client::read_account_evidence(
+            &client,
+            &url,
+            "testnet",
+            "0x0000000000000000000000000000000000000001",
+            LedgerSource::FillFees,
+            LedgerWindow {
+                start_ms: 100,
+                end_ms: 1000,
+            },
+        )
+        .await
+        .unwrap();
+        server.await.unwrap();
+        assert!(batch.cursor_eligible(), "{:?}", batch.traversal);
+        let root = std::env::temp_dir().join(format!("xnlh-ledger-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("ledger.db");
+        let mut conn = open_db(&path).unwrap();
+        let receipt = store_account_evidence_batch(&mut conn, &batch, None).unwrap();
+        drop(conn);
+        let mut conn = open_db(&path).unwrap();
+        let checkpoint = load_account_evidence_checkpoint(&conn, &batch.scope, batch.source)
+            .unwrap()
+            .unwrap();
+        assert_eq!(checkpoint.revision, 1);
+        assert_eq!(checkpoint.query_end_ms, Some(1000));
+        assert_eq!(
+            store_account_evidence_batch(&mut conn, &batch, None).unwrap(),
+            receipt
+        );
+        assert_eq!(
+            conn.query_row("SELECT COUNT(*) FROM account_evidence_events", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        drop(conn);
+        std::fs::remove_file(&path).unwrap();
+        std::fs::remove_dir(&root).unwrap();
+    }
+
+    #[test]
+    fn ledger_db_real_connection_lock_and_stale_writer_do_not_commit() {
+        let root = std::env::temp_dir().join(format!("xnlh-ledger-lock-{}", std::process::id()));
+        std::fs::create_dir_all(&root).unwrap();
+        let path = root.join("private.db");
+        let mut a = open_db(&path).unwrap();
+        let first = batch(100, 1000, vec![fill(1, 500)]);
+        store_account_evidence_batch(&mut a, &first, None).unwrap();
+        let mut b = open_db(&path).unwrap();
+        b.busy_timeout(std::time::Duration::ZERO).unwrap();
+        let lock = a
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .unwrap();
+        let next = batch(1000, 2000, vec![fill(2, 1500)]);
+        assert!(store_account_evidence_batch(&mut b, &next, Some(1)).is_err());
+        lock.commit().unwrap();
+        store_account_evidence_batch(&mut a, &next, Some(1)).unwrap();
+        let late = batch(2000, 3000, vec![fill(3, 2500)]);
+        assert!(store_account_evidence_batch(&mut b, &late, Some(1)).is_err());
+        assert_eq!(
+            load_account_evidence_checkpoint(&b, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .revision,
+            2
+        );
+        drop(a);
+        drop(b);
+        std::fs::remove_file(path).unwrap();
+        std::fs::remove_dir(root).unwrap();
+    }
+
+    #[test]
+    fn ledger_db_late_damage_requires_full_revalidation_and_scope_isolation() {
+        let mut c = open_db(std::path::Path::new(":memory:")).unwrap();
+        let first = batch(100, 1000, vec![fill(1, 500)]);
+        store_account_evidence_batch(&mut c, &first, None).unwrap();
+        let mut raw = fill(2, 700);
+        raw["fee"] = serde_json::json!("NaN");
+        let damaged = batch(500, 900, vec![raw]);
+        store_account_evidence_batch(&mut c, &damaged, Some(1)).unwrap();
+        let state = load_account_evidence_checkpoint(&c, &first.scope, first.source)
+            .unwrap()
+            .unwrap();
+        assert_eq!(state.query_end_ms, Some(1000));
+        assert!(state.needs_revalidation);
+        let next = batch(1000, 2000, vec![fill(3, 1500)]);
+        let receipt = store_account_evidence_batch(&mut c, &next, Some(2)).unwrap();
+        assert!(!receipt.cursor_advanced);
+        assert!(receipt
+            .cursor_blocked_reason
+            .unwrap()
+            .contains("requires revalidation"));
+        let full = batch(100, 2000, vec![fill(1, 500), fill(3, 1500)]);
+        assert!(
+            store_account_evidence_batch(&mut c, &full, Some(3))
+                .unwrap()
+                .cursor_advanced
+        );
+        assert!(
+            !load_account_evidence_checkpoint(&c, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .needs_revalidation
+        );
+        let mut other = first.clone();
+        other.scope.account = "0x0000000000000000000000000000000000000002".into();
+        store_account_evidence_batch(&mut c, &other, None).unwrap();
+        assert_eq!(
+            load_account_evidence_checkpoint(&c, &other.scope, other.source)
+                .unwrap()
+                .unwrap()
+                .revision,
+            1
+        );
+        let mut unsupported = other.clone();
+        unsupported.scope.abstraction = serde_json::json!("new-mode");
+        assert!(store_account_evidence_batch(&mut c, &unsupported, None).is_err());
+        // cannot forge derived status
+    }
+
+    #[test]
+    fn ledger_db_later_empty_response_cannot_erase_known_execution() {
+        let mut c = open_db(std::path::Path::new(":memory:")).unwrap();
+        let first = batch(100, 1000, vec![fill(1, 500)]);
+        store_account_evidence_batch(&mut c, &first, None).unwrap();
+        let empty = batch(100, 1000, vec![]);
+        let receipt = store_account_evidence_batch(&mut c, &empty, Some(1)).unwrap();
+        assert_eq!(receipt.conflicting_ids, vec!["tid:1"]);
+        assert!(receipt.cursor_blocked_reason.is_some());
+        assert!(
+            load_account_evidence_checkpoint(&c, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .needs_revalidation
+        );
+        let restored = store_account_evidence_batch(&mut c, &first, None).unwrap();
+        assert_eq!(restored.revision, 1); // historical replay receipt is not a new successful reconciliation
+        assert!(
+            load_account_evidence_checkpoint(&c, &first.scope, first.source)
+                .unwrap()
+                .unwrap()
+                .needs_revalidation
+        );
     }
 }

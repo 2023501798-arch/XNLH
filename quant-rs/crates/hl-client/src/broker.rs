@@ -37,6 +37,14 @@ pub trait Broker: Send + Sync {
     async fn get_my_trades(&self, _since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {
         anyhow::bail!("broker execution history unavailable")
     }
+    /// Finite-window account evidence; unsupported backends must not return an empty success.
+    async fn get_account_evidence(
+        &self,
+        _source: crate::models::LedgerSource,
+        _window: crate::models::LedgerWindow,
+    ) -> Result<crate::models::LedgerBatch> {
+        anyhow::bail!("broker account evidence unavailable")
+    }
     /// 持仓视图是否不完整 (有 DEX 查询失败) — 为 true 时应拒绝开仓
     fn positions_degraded(&self) -> bool;
     async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;
@@ -96,6 +104,13 @@ impl Broker for crate::client::HlClient {
     }
     async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {
         crate::client::HlClient::get_my_trades(self, since_ms).await
+    }
+    async fn get_account_evidence(
+        &self,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+    ) -> Result<crate::models::LedgerBatch> {
+        crate::client::HlClient::get_account_evidence(self, source, window).await
     }
     fn positions_degraded(&self) -> bool {
         self.positions_degraded()
