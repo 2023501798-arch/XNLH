@@ -1,0 +1,294 @@
+{
+  "baseline": "41398875d9c2ebafc63b6546a16bfd9caa8f1939",
+  "business_sha": "eaf303139840ff55a40a148db8604684a5544450",
+  "prior_candidates": [
+    "dc39f8a65392ed08dd784539302a03120bbb3439",
+    "a363706b649aef6d45892a4a71bd94fc449fc217"
+  ],
+  "gate": {
+    "source_sha": "eaf303139840ff55a40a148db8604684a5544450",
+    "tracked_diff_empty_before": true,
+    "tracked_diff_empty_after": true,
+    "command": [
+      "/home/man_shan_ji/xnlh-venv/bin/python",
+      "quant/scripts/code_check.py",
+      "--full"
+    ],
+    "wrapper": [
+      "setpriv",
+      "--bounding-set=-dac_override,-dac_read_search",
+      "--"
+    ],
+    "started_utc": "2026-10-23T06:13:33.061956+00:00",
+    "finished_utc": "2026-10-23T06:20:09.617374+00:00",
+    "seconds": 396.555,
+    "proc_returncode": 0,
+    "log_sha256": "ae7f0e9c544de7f65cb656ff3a092a45eae811c30d9829887873c09e8dbd9716",
+    "credential_paths_hidden": [
+      "/mnt/d/XNLH/.env"
+    ],
+    "network_namespace": false,
+    "private_inputs": {
+      "private_data_dir": "/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/scratch/gate-data",
+      "inputs": [
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+          "source_sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+          "private_copy": "/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/scratch/gate-data/alpha_os.db",
+          "copy_sha256": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700"
+        },
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+          "source_sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+          "private_copy": "/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/scratch/gate-data/trading_log.db",
+          "copy_sha256": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+        },
+        {
+          "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+          "source_sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+          "private_copy": "/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/scratch/gate-data/universe.db",
+          "copy_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+        }
+      ],
+      "refreshed_hyper_sha256": "867f997183a121c18089b1ec3ec185eb5695dbbfaf366816c65f09fe98d1e92c",
+      "candidate_extension_sha256": {
+        "/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/scratch/candidate-site/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85"
+      },
+      "backends": [
+        {
+          "name": "xnlh-real",
+          "source": "/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-real",
+          "sha256": "939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5"
+        },
+        {
+          "name": "xnlh-ops",
+          "source": "/mnt/d/XNLH/scratch/release-integration-20261023/release/xnlh-ops",
+          "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"
+        },
+        {
+          "name": "backtest-cli",
+          "source": "/mnt/d/XNLH/scratch/release-integration-20261023/release/backtest-cli",
+          "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+        }
+      ]
+    },
+    "original_mainfile_hashes_after": [
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/alpha_os.db",
+        "sha256": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+        "unchanged": true
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/trading_log.db",
+        "sha256": "f1b41c216ff692a7230b1834ebe87fa54c4a2d977c36abada43d1db1089558c7",
+        "unchanged": true
+      },
+      {
+        "source": "/mnt/d/XNLH/scratch/fresh_data/universe.db",
+        "sha256": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d",
+        "unchanged": true
+      }
+    ],
+    "refreshed_hyper_sha256_after": "867f997183a121c18089b1ec3ec185eb5695dbbfaf366816c65f09fe98d1e92c"
+  },
+  "build_and_tests": [
+    {
+      "name": "build",
+      "command": [
+        "cargo",
+        "build",
+        "--release",
+        "--offline",
+        "--locked",
+        "-p",
+        "xnlh-real",
+        "-p",
+        "xnlh-ops",
+        "-p",
+        "backtest-cli"
+      ],
+      "returncode": 0,
+      "seconds": 52.861,
+      "log_sha256": "da385b729e59a2743196f6237aa1e319983b15fe05118740e40bebef2ac7c22e"
+    },
+    {
+      "name": "check",
+      "command": [
+        "cargo",
+        "check",
+        "--workspace",
+        "--offline",
+        "--locked"
+      ],
+      "returncode": 0,
+      "seconds": 6.441,
+      "log_sha256": "b1a1ba94c584d64468455e3a7b33e61f5b4380335f66aefa7bf60f5ee7bd3336"
+    },
+    {
+      "name": "clippy",
+      "command": [
+        "cargo",
+        "clippy",
+        "--workspace",
+        "--offline",
+        "--locked",
+        "--",
+        "-D",
+        "warnings"
+      ],
+      "returncode": 0,
+      "seconds": 6.464,
+      "log_sha256": "0be7b6288aa44fd6d46a8c9cfcb980827a4cea6a6a8818b86628f25f0c06eeb0"
+    },
+    {
+      "name": "fmt",
+      "command": [
+        "cargo",
+        "fmt",
+        "--all",
+        "--check"
+      ],
+      "returncode": 0,
+      "seconds": 2.121,
+      "log_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    {
+      "name": "engine-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "xnlh-real"
+      ],
+      "returncode": 0,
+      "seconds": 30.257,
+      "log_sha256": "e3a4c8b5dae12fbb5ac09fd6ad3c3b5762ecca343a154e748cb12a649338ee69"
+    },
+    {
+      "name": "client-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "hl-client"
+      ],
+      "returncode": 0,
+      "seconds": 4.429,
+      "log_sha256": "7f72df13ed0f1c9b452aa6317c6bcec022366d28a2c1606aafbf182905eed9a1"
+    },
+    {
+      "name": "ops-tests",
+      "command": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "xnlh-ops"
+      ],
+      "returncode": 101,
+      "seconds": 17.805,
+      "log_sha256": "17ea71ffaf987bb5f465ad579a519bd9019346dbda37933a2de111adfb785131"
+    }
+  ],
+  "ops_without_dac_override": [
+    {
+      "name": "ops-tests-unprivileged",
+      "command": [
+        "setpriv",
+        "--bounding-set=-dac_override,-dac_read_search",
+        "--",
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "xnlh-ops"
+      ],
+      "returncode": 0,
+      "seconds": 19.267,
+      "log_sha256": "1721e55f648d6e411d100f8edc68ff3b54cd83f7d26239955e6a1b85aaade23c"
+    }
+  ],
+  "self_review": {
+    "quant-rs/bins/xnlh-real/src/engine.rs": {
+      "source": "dc39f8a",
+      "sha256": "9174b813261b392b0948801b820017f643bf95cc07b6171a7cc5f39ed934d455",
+      "identical": true
+    },
+    "quant-rs/bins/xnlh-real/src/external_close_evidence_tests.rs": {
+      "source": "dc39f8a",
+      "sha256": "88ec93b595c4f74ad5cdcf11b128c056df2a5493335bedd0129cf71442b10163",
+      "identical": true
+    },
+    "quant-rs/Cargo.lock": {
+      "source": "a363706",
+      "sha256": "068e88626c6f5f6fc925117174162476b73293c38fb55c439a1c275833a8dfef",
+      "identical": true
+    },
+    "quant-rs/crates/quant-pyo3/Cargo.toml": {
+      "source": "a363706",
+      "sha256": "9517c8349fba3ff982c836521c641d4bbb6b21affd1e383a65d3423af860abac",
+      "identical": true
+    },
+    "quant/tests/test_pyo3_boundary_contract.py": {
+      "source": "a363706",
+      "sha256": "09a1ef54b572acbb78c10c04e41057ab04f56a8e19cc303e77f0618876cdf235",
+      "identical": true
+    },
+    "history_identifiers_preserved": true,
+    "installed_extension_unchanged": "2e4eb8426592dc7868182b0619246c0396d525e6fd7f22b64a233f86b4513f8b",
+    "release_gzip": {
+      "xnlh-ops.gz": "9327b7c5d1b75d0a172ab3abf5674189df5fb39da313c6129c685a3825b03f33",
+      "xnlh-real.gz": "da37eddb0f41a725f1a3cdf57be11c24117781a6316b7f352a8ec6c655a63984"
+    }
+  },
+  "production_readonly": [
+    {
+      "proxy_port": 7897,
+      "returncode": 255,
+      "stdout": "",
+      "stderr": "Connection timed out during banner exchange\nConnection to UNKNOWN port 65535 timed out\n"
+    },
+    {
+      "proxy_port": 10808,
+      "returncode": 0,
+      "stdout": "2026-10-23 06:14:33 UTC\nMainPID=2666345\nNRestarts=0\nExecMainStartTimestamp=Thu 2026-10-22 07:45:39 UTC\nActiveState=active\nSubState=running\nactive\nactive\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /proc/2666345/exe\n85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n2026-10-23 06:05:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:05:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:06:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:06:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:07:28 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:07:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:08:32 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:09:02 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:09:35 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:10:08 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:10:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:11:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:11:43 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:12:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:12:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:13:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:13:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 06:14:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[OK] 2026-10-23 06:05:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-23 06:10:01\n",
+      "stderr": ""
+    }
+  ],
+  "rollback_draft": {
+    "parameters": {
+      "backup_real": "/opt/xnlh/backup/release-20261023-eaf3031/xnlh-real",
+      "backup_ops": "/opt/xnlh/backup/release-20261023-eaf3031/xnlh-ops",
+      "expected_real_sha": "85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78",
+      "expected_ops_sha": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "current_real_sha": "939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5",
+      "current_ops_sha": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"
+    },
+    "script": "#!/usr/bin/env bash\nset -euo pipefail\nBACKUP_REAL=/opt/xnlh/backup/release-20261023-eaf3031/xnlh-real\nBACKUP_OPS=/opt/xnlh/backup/release-20261023-eaf3031/xnlh-ops\nREAL=/opt/xnlh/bin/xnlh-real\nOPS=/opt/xnlh/bin/xnlh-ops\nOLD_REAL_SHA=85c39680b48d3d006fb90a80065ef055300251eafd4035978996dcde6a09dd78\nOLD_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\nCURRENT_REAL_SHA=939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5\nCURRENT_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\n\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck_file() {\n    test -f \"$1\" && test ! -L \"$1\" || die \"Missing or symlinked file: $1\"\n    test \"$(digest \"$1\")\" = \"$2\" || die \"SHA mismatch: $1\"\n}\npid_now() { systemctl show xnlh-real -p MainPID --value; }\nassert_current() {\n    check_file \"$REAL\" \"$CURRENT_REAL_SHA\"\n    check_file \"$OPS\" \"$CURRENT_OPS_SHA\"\n    test \"$(pid_now)\" = \"$prior_pid\" || die \"Service PID changed during preflight\"\n    if test \"$prior_pid\" -gt 0; then\n        test \"$(digest \"/proc/$prior_pid/exe\")\" = \"$CURRENT_REAL_SHA\" ||\n            die \"Running executable differs from expected current real\"\n    fi\n}\n\nprior_pid=$(pid_now)\ncase \"$prior_pid\" in ''|*[!0-9]*) die \"Invalid initial MainPID\";; esac\ncheck_file \"$BACKUP_REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$BACKUP_OPS\" \"$OLD_OPS_SHA\"\nassert_current\n\n# Prepare and verify both artifacts before stopping or replacing either target.\nreal_stage=\"$REAL.rollback-stage-$$\"\nops_stage=\"$OPS.rollback-stage-$$\"\ntest ! -e \"$real_stage\" && test ! -L \"$real_stage\" || die \"Real stage already exists\"\ntest ! -e \"$ops_stage\" && test ! -L \"$ops_stage\" || die \"Ops stage already exists\"\nsudo -n install -m 755 -- \"$BACKUP_REAL\" \"$real_stage\"\nsudo -n install -m 755 -- \"$BACKUP_OPS\" \"$ops_stage\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\nassert_current\n\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive ||\n    die \"Service is not inactive after stop\"\ntest \"$(pid_now)\" = 0 || die \"MainPID is not zero after stop\"\nif pgrep -x xnlh-real >/dev/null; then\n    die \"Residual xnlh-real process after stop\"\nelse\n    test \"$?\" = 1 || die \"Residual-process query failed\"\nfi\ncheck_file \"$REAL\" \"$CURRENT_REAL_SHA\"\ncheck_file \"$OPS\" \"$CURRENT_OPS_SHA\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\n\n# The verified stages and targets share their respective parent directories.\nsudo -n mv -T -- \"$ops_stage\" \"$OPS\"\nsudo -n mv -T -- \"$real_stage\" \"$REAL\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active ||\n    die \"Service is not active after start\"\nnew_pid=$(pid_now)\ncase \"$new_pid\" in ''|*[!0-9]*) die \"Invalid new MainPID\";; esac\ntest \"$new_pid\" -gt 0 && test \"$new_pid\" != \"$prior_pid\" ||\n    die \"A new running process was not confirmed\"\ntest \"$(digest \"/proc/$new_pid/exe\")\" = \"$OLD_REAL_SHA\" ||\n    die \"Started executable SHA mismatch\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\necho \"ROLLBACK_VERIFIED real=$OLD_REAL_SHA ops=$OLD_OPS_SHA pid=$new_pid\"\n",
+    "sha256": "584ee476a52f0e15d06a66c05756e2de9727d9ffb916e11df35ae6643c53ad7f",
+    "syntax_returncode": 0,
+    "remote_installed": false,
+    "remote_backup_exists_verified": false,
+    "executed": false,
+    "requires_live_baseline_before_install": true
+  },
+  "operators": {
+    "build_and_test.py": "from pathlib import Path\nimport subprocess,os,json,time,sys,hashlib\nW=Path('/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security');O=Path('/mnt/d/XNLH/scratch/release-integration-20261023')\nif '--inside' not in sys.argv:\n sys.exit(subprocess.run(['unshare','-Urm','--',sys.executable,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'')\nfor p in [Path('/mnt/d/XNLH/.env'),W/'.env',W/'quant/.env',Path('/opt/xnlh/.env')]:\n if p.is_file():subprocess.run(['mount','--bind',str(empty),str(p)],check=True)\nenv={k:v for k,v in os.environ.items() if k in ('PATH','HOME','CARGO_HOME','RUSTUP_HOME','LD_LIBRARY_PATH')}\nenv.update(CARGO_TARGET_DIR='/home/man_shan_ji/.cargo_target_cache/xnlh',PYO3_PYTHON='/home/man_shan_ji/xnlh-venv/bin/python',PYTHON_DOTENV_DISABLED='1',XNLH_DATA_DIR=str(W/'scratch/gate-data'))\ncommands=[('build',['cargo','build','--release','--offline','--locked','-p','xnlh-real','-p','xnlh-ops','-p','backtest-cli']),('check',['cargo','check','--workspace','--offline','--locked']),('clippy',['cargo','clippy','--workspace','--offline','--locked','--','-D','warnings']),('fmt',['cargo','fmt','--all','--check']),('engine-tests',['cargo','test','--offline','--locked','-p','xnlh-real']),('client-tests',['cargo','test','--offline','--locked','-p','hl-client']),('ops-tests',['cargo','test','--offline','--locked','-p','xnlh-ops'])]\nreceipts=[]\nfor name,cmd in commands:\n t=time.monotonic();log=O/(name+'.log')\n with log.open('w') as f:p=subprocess.run(cmd,cwd=W/'quant-rs',env=env,stdout=f,stderr=subprocess.STDOUT)\n receipt={'name':name,'command':cmd,'returncode':p.returncode,'seconds':round(time.monotonic()-t,3),'log_sha256':hashlib.sha256(log.read_bytes()).hexdigest()};receipts.append(receipt)\n (O/'build-test-receipts.json').write_text(json.dumps(receipts,indent=2)+'\\n');print(json.dumps(receipt),flush=True)\n if p.returncode:\n  print(log.read_text()[-5000:],flush=True);sys.exit(p.returncode)\nimport shutil\nmanifest=json.loads((O/'gate-inputs.json').read_text());manifest['backends']=[]\nrelease=O/'release';release.mkdir(exist_ok=True)\nfor name in ['xnlh-real','xnlh-ops','backtest-cli']:\n src=Path(env['CARGO_TARGET_DIR'])/'release'/name;dest=release/name;shutil.copy2(src,dest);shutil.copy2(src,W/'scratch/gate-target/release'/name)\n manifest['backends'].append({'name':name,'source':str(dest),'sha256':hashlib.sha256(dest.read_bytes()).hexdigest()})\n(O/'gate-inputs.json').write_text(json.dumps(manifest,indent=2)+'\\n')\n",
+    "run_full_gate.py": "from pathlib import Path\nimport subprocess,os,json,time,datetime,hashlib,re,sys\nROOT=Path('/mnt/d/XNLH');WT=Path('/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security');OUT=ROOT/'scratch/release-integration-20261023'\nif '--inside' not in sys.argv:\n p=subprocess.run(['unshare','-Urm','--',sys.executable,__file__,'--inside']);sys.exit(p.returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=OUT/'empty-env';empty.write_bytes(b'');hidden=[]\nfor p in [ROOT/'.env',ROOT/'quant/.env',ROOT/'quant/.env.dashboard',Path('/opt/xnlh/.env'),Path('/opt/xnlh/.env.dashboard'),WT/'.env',WT/'quant/.env',WT/'quant/.env.dashboard',WT.parent/'.env',Path('/home/man_shan_ji/.env')]:\n if p.is_file():\n  subprocess.run(['mount','--bind',str(empty),str(p)],check=True);hidden.append(str(p))\nsha=subprocess.check_output(['git','-C',str(WT),'rev-parse','HEAD'],text=True).strip()\nassert subprocess.check_output(['git','-C',str(WT),'status','--porcelain'],text=True).strip()==''\nmanifest=json.loads((OUT/'gate-inputs.json').read_text())\nenv={k:v for k,v in os.environ.items() if not re.search(r'PRIVATE_KEY|API_KEY|API_SECRET|TOKEN|PASSWORD|DASHBOARD_PASS|MASTER_ADDRESS|ACCOUNT_ADDRESS',k,re.I)}\nenv={k:v for k,v in env.items() if 'PROXY' not in k.upper()}\nenv.update(PYTHONPATH=str(WT/'scratch/candidate-site')+':'+str(WT)+':'+str(WT/'quant'),XNLH_DATA_DIR=manifest['private_data_dir'],PYTHON_DOTENV_DISABLED='1',PYTHONDONTWRITEBYTECODE='1',GOPROXY='off',GOSUMDB='off')\nprobe = \"import quant_rs,json,hashlib;from pathlib import Path;p=Path(quant_rs.__file__);print(json.dumps({str(q):hashlib.sha256(q.read_bytes()).hexdigest() for q in p.parent.glob('*.so')}))\"\nloaded=subprocess.check_output(['/home/man_shan_ji/xnlh-venv/bin/python','-c',probe],cwd=WT,env=env,text=True)\nactual_extension=json.loads(loaded)\nassert actual_extension==manifest['candidate_extension_sha256'],actual_extension\n(OUT/'extension-loader.json').write_text(json.dumps({'loaded_artifacts':actual_extension,'matches_candidate':True},indent=2)+'\\n')\ncmd=['/home/man_shan_ji/xnlh-venv/bin/python','quant/scripts/code_check.py','--full']\nwrapper=['setpriv','--bounding-set=-dac_override,-dac_read_search','--',*cmd]\nlog=OUT/'full-gate.log';assert not log.exists()\ntick=time.monotonic();stamp=datetime.datetime.now(datetime.timezone.utc).isoformat()\nwith log.open('w') as f:p=subprocess.run(wrapper,cwd=WT,env=env,stdout=f,stderr=subprocess.STDOUT)\nr={'source_sha':sha,'tracked_diff_empty_before':True,'tracked_diff_empty_after':not subprocess.check_output(['git','-C',str(WT),'status','--porcelain'],text=True).strip(),'command':cmd,'wrapper':wrapper[:3],'started_utc':stamp,'finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'seconds':round(time.monotonic()-tick,3),'proc_returncode':p.returncode,'log_sha256':hashlib.sha256(log.read_bytes()).hexdigest(),'credential_paths_hidden':hidden,'network_namespace':False,'private_inputs':manifest,'original_mainfile_hashes_after':[],'refreshed_hyper_sha256_after':hashlib.sha256((Path(manifest['private_data_dir'])/'hyperliquid_1h.db').read_bytes()).hexdigest()}\nfor item in manifest['inputs']:\n actual=hashlib.sha256(Path(item['source']).read_bytes()).hexdigest();r['original_mainfile_hashes_after'].append({'source':item['source'],'sha256':actual,'unchanged':actual==item['source_sha256']})\n(OUT/'full-gate.json').write_text(json.dumps(r,indent=2)+chr(10))\nprint(log.read_text());print(json.dumps(r,indent=2));sys.exit(p.returncode)\n",
+    "verify_ops.py": "from pathlib import Path\nimport subprocess,os,json,time,sys,hashlib\nW=Path('/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security');O=Path('/mnt/d/XNLH/scratch/release-integration-20261023')\nif '--inside' not in sys.argv:\n sys.exit(subprocess.run(['unshare','-Urm','--',sys.executable,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'')\nfor p in [Path('/mnt/d/XNLH/.env'),W/'.env',W/'quant/.env',Path('/opt/xnlh/.env')]:\n if p.is_file():subprocess.run(['mount','--bind',str(empty),str(p)],check=True)\nenv={k:v for k,v in os.environ.items() if k in ('PATH','HOME','CARGO_HOME','RUSTUP_HOME','LD_LIBRARY_PATH')}\nenv.update(CARGO_TARGET_DIR='/home/man_shan_ji/.cargo_target_cache/xnlh',PYO3_PYTHON='/home/man_shan_ji/xnlh-venv/bin/python',PYTHON_DOTENV_DISABLED='1',XNLH_DATA_DIR=str(W/'scratch/gate-data'))\ncommands=[('ops-tests-unprivileged',['setpriv','--bounding-set=-dac_override,-dac_read_search','--','cargo','test','--offline','--locked','-p','xnlh-ops'])]\nreceipts=[]\nfor name,cmd in commands:\n t=time.monotonic();log=O/(name+'.log')\n with log.open('w') as f:p=subprocess.run(cmd,cwd=W/'quant-rs',env=env,stdout=f,stderr=subprocess.STDOUT)\n receipt={'name':name,'command':cmd,'returncode':p.returncode,'seconds':round(time.monotonic()-t,3),'log_sha256':hashlib.sha256(log.read_bytes()).hexdigest()};receipts.append(receipt)\n (O/'ops-unprivileged-receipts.json').write_text(json.dumps(receipts,indent=2)+'\\n');print(json.dumps(receipt),flush=True)\n if p.returncode:\n  print(log.read_text()[-5000:],flush=True);sys.exit(p.returncode)\nimport shutil\nmanifest=json.loads((O/'gate-inputs.json').read_text());manifest['backends']=[]\nrelease=O/'release';release.mkdir(exist_ok=True)\nfor name in ['xnlh-real','xnlh-ops','backtest-cli']:\n src=Path(env['CARGO_TARGET_DIR'])/'release'/name;dest=release/name;shutil.copy2(src,dest);shutil.copy2(src,W/'scratch/gate-target/release'/name)\n manifest['backends'].append({'name':name,'source':str(dest),'sha256':hashlib.sha256(dest.read_bytes()).hexdigest()})\n(O/'gate-inputs.json').write_text(json.dumps(manifest,indent=2)+'\\n')\n"
+  },
+  "raw_gate_log": "===========================================================================\n  XNLH Code Check — 全量发布门禁 (13/13 完整验证)\n===========================================================================\n  [PASS] BLIND            (43.05s) — Total Return:        +14.55% | U-1 guard ON\n  [PASS] DATA             ( 4.63s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 0.8 天前), 格式统一无重复\n  [PASS] SYNTAX           ( 0.95s) — 148 files\n  [PASS] F821             ( 0.23s) — all clean\n  [PASS] PARAM_AUDIT      ( 2.92s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。\n  [PASS] TESTS            (284.46s) — 504 passed, 5 skipped in 283.16s (0:04:43)\n  [PASS] PARITY_CONTRACT  ( 3.02s) — 2 passed, 20 deselected in 2.21s\n  [PASS] INTEGRATION      (14.67s) — RESULT: 6 PASS / 0 FAIL\n  [PASS] RUST_PARITY      ( 4.03s) — RESULT: 0 discrepancies\n  [PASS] RUST_CONTRACT    ( 1.36s) — 汇总: 实盘域 ERROR 0 / WARN 16   ｜   回测域记录 135 处（豁免）\n  [PASS] OPS_PARITY       (13.06s) — 🎉 [PASS] ALL OPS PARITY CHECKS PASSED (100% Match)\n  [PASS] GO               (22.20s) — 静态同源 / vet / test / build 全通 (Go 1.22 确定性可复现构建)\n  [PASS] DOCS_AUDIT       ( 0.27s) — README/依赖清单/环境模板 100% 同源无过时残留\n===========================================================================\n  RESULT: 13/13 PASS [总耗时: 394.86s]\n===========================================================================\n",
+  "raw_initial_ops_failure": "   Compiling universe-engine v1.0.0 (/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/quant-rs/crates/universe-engine)\n   Compiling xnlh-ops v1.0.0 (/mnt/d/XNLH-wt/codex-T-REL-20261023-ef02-security/quant-rs/bins/xnlh-ops)\n    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.72s\n     Running unittests src/main.rs (/home/man_shan_ji/.cargo_target_cache/xnlh/debug/deps/xnlh_ops-5d043ae82c2848c5)\n\nrunning 94 tests\ntest breadth::tests::test_deep_channel_cycle_and_merge ... ok\ntest breadth::tests::test_format_breadth_flip_message_needs_human_and_fail_escapes ... ok\ntest breadth::tests::test_deep_channel_first_day_prev_is_b0 ... ok\ntest breadth::tests::test_format_breadth_flip_message_on_to_off ... ok\ntest breadth::tests::test_format_breadth_flip_message_off_to_on ... ok\ntest breadth::tests::test_no_crash_channel_recovery ... ok\ntest breadth::tests::test_no_recovery_needs_human ... ok\ntest breadth::tests::test_should_alert_breadth_flip ... ok\ntest breadth::tests::test_trigger_boundaries ... ok\ntest heartbeat::tests::test_delivery_transport_does_not_expose_bot_token ... ok\ntest heartbeat::tests::test_atomic_save_state_failures_and_cleanup ... FAILED\ntest heartbeat::tests::test_corrupt_state_handling_and_backup ... FAILED\ntest heartbeat::tests::test_alert_threshold_and_cooldown ... ok\ntest heartbeat::tests::test_delivery_http_response_contract ... ok\ntest heartbeat::tests::test_pool_symbols_requires_execution_evidence ... ok\ntest pool_sync_tests::test_sync_pool_converts_xyz_symbol_to_base_asset ... ok\ntest heartbeat::tests::test_double_signal_evaluation ... ok\ntest pool_sync_tests::test_sync_pool_rejects_empty_pool ... ok\ntest pool_sync_tests::test_sync_pool_rewrite_leaves_no_residue ... ok\ntest pool_sync_tests::test_sync_pool_writes_all_with_equal_weights ... ok\ntest preflight::tests::test_parse_asof_and_freshness ... ok\ntest preflight::tests::test_parse_b_now_and_render ... ok\ntest preflight::tests::test_plan_smoke_far_from_market ... ok\ntest preflight::tests::test_plan_smoke_notional_guard ... ok\ntest preflight::tests::test_plan_smoke_rejects_dirty_mid ... ok\ntest preflight::tests::test_plan_smoke_tiny_qty_rejected ... ok\ntest preflight::tests::test_render_all_green_is_compact ... ok\ntest reconcile::tests::test_audit_protection_alias_and_namespace_matching ... ok\ntest reconcile::tests::test_audit_protection_cloid_mismatch_unknown_attribution ... ok\ntest reconcile::tests::test_audit_protection_long_owned_match ... ok\ntest reconcile::tests::test_audit_protection_missing_orders ... ok\ntest reconcile::tests::test_audit_protection_nan_inf_rejected ... ok\ntest reconcile::tests::test_audit_protection_oversized_accepted ... ok\ntest reconcile::tests::test_audit_protection_price_drift_exceeded ... ok\ntest reconcile::tests::test_audit_protection_same_cloid_bad_side_or_cond_fails ... ok\ntest reconcile::tests::test_audit_protection_short_missing_orders ... ok\ntest reconcile::tests::test_audit_protection_short_owned_match ... ok\ntest reconcile::tests::test_audit_protection_short_wrong_condition ... ok\ntest reconcile::tests::test_audit_protection_short_wrong_side ... ok\ntest heartbeat::tests::test_daily_ping_and_fail_reset ... ok\ntest reconcile::tests::test_audit_protection_tiny_position ... ok\ntest reconcile::tests::test_audit_protection_undercovered ... ok\ntest reconcile::tests::test_audit_protection_wrong_condition ... ok\ntest reconcile::tests::test_audit_protection_wrong_side ... ok\ntest reconcile::tests::test_classify_open_orders_compat ... ok\ntest reconcile::tests::test_evaluate_reconcile_result_behavior ... ok\ntest reconcile::tests::test_missing_trades_table_does_not_mask_error ... ok\ntest reconcile::tests::test_normalize_symbol ... ok\ntest reconcile::tests::test_open_trading_db_readonly_non_existent_fails ... ok\ntest reconcile::tests::test_degraded_during_fetch_and_recovery ... ok\ntest heartbeat::tests::test_delivery_heartbeat_escapes_dynamic_html ... ok\ntest heartbeat::tests::test_run_heartbeat_internal_mock_sender ... ok\ntest reconcile::tests::test_orchestration_flat_clean_passes ... ok\ntest reconcile::tests::test_orchestration_degraded_fails ... ok\ntest reconcile::tests::test_orchestration_chain_has_pos_local_flat_fails ... ok\ntest reconcile::tests::test_orchestration_missing_sl_fails ... ok\ntest reconcile::tests::test_orchestration_orders_query_err_fails ... ok\ntest reconcile::tests::test_orchestration_orphan_orders_fails ... ok\ntest reconcile::tests::test_parse_cloid_hex_valid_and_invalid ... ok\ntest reconcile::tests::test_query_local_positions_corrupted_row_fails ... ok\ntest reconcile::tests::test_query_local_positions_uses_latest_batch ... ok\ntest reconcile::tests::test_reconcile_positions_diff_matching ... ok\ntest reconcile::tests::test_reconcile_positions_diff_nan_inf_unparsable ... ok\ntest reconcile::tests::test_reconcile_positions_direction_mismatch ... ok\ntest reconcile::tests::test_reconcile_positions_entry_price_mismatch ... ok\ntest reconcile::tests::test_reconcile_positions_residual_and_ghost ... ok\ntest reconcile::tests::test_orchestration_query_err_fails ... ok\ntest reconcile::tests::test_orchestration_owned_matches_passes ... ok\ntest reconcile::tests::test_orchestration_recovery_after_failure ... ok\ntest refresh::tests::test_parse_tradifi_meta ... ok\ntest heartbeat::tests::test_delivery_daily_failure_retry_and_existing_recovery_policy ... ok\ntest heartbeat::tests::test_delivery_failed_http_retries_after_disk_reload_without_false_cooldown ... ok\ntest refresh::tests::test_200h_lower_bound ... ok\ntest report_snapshot_time_tests::incomplete_timestamp_cannot_confirm_flat_near_midnight ... ok\ntest signals::tests::test_all_silent_flagged ... ok\ntest signals::tests::test_dedup_violation_flagged ... ok\ntest signals::tests::test_normal_distribution_no_problems ... ok\ntest signals::tests::test_fetch_from_sqlite_roundtrip ... ok\ntest signals::tests::test_one_sided_direction_flagged ... ok\ntest signals::tests::test_small_sample_one_sided_not_flagged ... ok\ntest heartbeat::tests::test_cli_heartbeat_exit_codes_and_symlinks ... ok\ntest heartbeat::tests::test_future_and_boundary_timestamps_per_source ... ok\ntest refresh::tests::test_forming_bar_exclusion ... ok\ntest refresh::tests::test_tradifi_whitelist_filter_and_empty_skip ... ok\ntest reconcile::tests::test_missing_or_bad_stop_price_rejects_owned_match ... ok\ntest refresh::tests::test_true_new_counting ... ok\ntest refresh::tests::test_failed_symbol_rollback ... ok\ntest heartbeat::tests::test_unknown_pool_preserves_failure_delivery_retry_and_recovery ... ok\ntest breadth::tests::test_min_bars_raw_row_filter ... ok\ntest breadth::tests::test_universe_alignment_and_fail_closed ... ok\ntest breadth::tests::test_coverage_numerator_includes_young ... ok\ntest breadth::tests::test_low_vol_insufficient_kept ... ok\ntest breadth::tests::test_ma20_calendar_window_gap ... ok\ntest heartbeat::tests::test_delivery_http_timeout_is_failure ... ok\n\nfailures:\n\n---- heartbeat::tests::test_atomic_save_state_failures_and_cleanup stdout ----\n\nthread 'heartbeat::tests::test_atomic_save_state_failures_and_cleanup' (3209) panicked at bins/xnlh-ops/src/heartbeat.rs:1955:13:\n只读目录写入必须返回 Err\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n---- heartbeat::tests::test_corrupt_state_handling_and_backup stdout ----\n[FAIL] 状态文件损坏或不可读: 状态文件反序列化失败: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/real_heartbeat_state.json: EOF while parsing a value at line 1 column 15\n[FAIL] 状态文件损坏或不可读: 状态文件反序列化失败: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/real_heartbeat_state.json: EOF while parsing a value at line 1 column 15\n[FAIL] 状态文件损坏或不可读: 状态文件为空: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/real_heartbeat_state.json\n[FAIL] 状态文件损坏或不可读: 状态文件反序列化失败: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/ro_sub_corrupt/real_heartbeat_state.json: expected value at line 1 column 1\n\nthread 'heartbeat::tests::test_corrupt_state_handling_and_backup' (3212) panicked at bins/xnlh-ops/src/heartbeat.rs:1861:13:\n备份失败时错误上下文必须明确包含备份失败诊断: 状态文件不可用: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/ro_sub_corrupt/real_heartbeat_state.json: 状态文件反序列化失败: /tmp/xnlh_hb_corrupt_suite_1792735943137485463/ro_sub_corrupt/real_heartbeat_state.json: expected value at line 1 column 1\n\n\nfailures:\n    heartbeat::tests::test_atomic_save_state_failures_and_cleanup\n    heartbeat::tests::test_corrupt_state_handling_and_backup\n\ntest result: FAILED. 92 passed; 2 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.03s\n\nerror: test failed, to rerun pass `-p xnlh-ops --bin xnlh-ops`\n",
+  "raw_ops_retest": "    Finished `test` profile [unoptimized + debuginfo] target(s) in 1.74s\n     Running unittests src/main.rs (/home/man_shan_ji/.cargo_target_cache/xnlh/debug/deps/xnlh_ops-5d043ae82c2848c5)\n\nrunning 94 tests\ntest breadth::tests::test_should_alert_breadth_flip ... ok\ntest breadth::tests::test_format_breadth_flip_message_off_to_on ... ok\ntest breadth::tests::test_format_breadth_flip_message_on_to_off ... ok\ntest breadth::tests::test_deep_channel_first_day_prev_is_b0 ... ok\ntest breadth::tests::test_deep_channel_cycle_and_merge ... ok\ntest breadth::tests::test_trigger_boundaries ... ok\ntest breadth::tests::test_no_crash_channel_recovery ... ok\ntest breadth::tests::test_no_recovery_needs_human ... ok\ntest breadth::tests::test_format_breadth_flip_message_needs_human_and_fail_escapes ... ok\ntest heartbeat::tests::test_atomic_save_state_failures_and_cleanup ... ok\ntest heartbeat::tests::test_delivery_transport_does_not_expose_bot_token ... ok\ntest heartbeat::tests::test_corrupt_state_handling_and_backup ... ok\ntest heartbeat::tests::test_alert_threshold_and_cooldown ... ok\ntest heartbeat::tests::test_delivery_http_response_contract ... ok\ntest heartbeat::tests::test_double_signal_evaluation ... ok\ntest pool_sync_tests::test_sync_pool_converts_xyz_symbol_to_base_asset ... ok\ntest heartbeat::tests::test_pool_symbols_requires_execution_evidence ... ok\ntest pool_sync_tests::test_sync_pool_rejects_empty_pool ... ok\ntest pool_sync_tests::test_sync_pool_rewrite_leaves_no_residue ... ok\ntest preflight::tests::test_parse_asof_and_freshness ... ok\ntest pool_sync_tests::test_sync_pool_writes_all_with_equal_weights ... ok\ntest preflight::tests::test_parse_b_now_and_render ... ok\ntest preflight::tests::test_plan_smoke_far_from_market ... ok\ntest preflight::tests::test_plan_smoke_notional_guard ... ok\ntest preflight::tests::test_plan_smoke_rejects_dirty_mid ... ok\ntest preflight::tests::test_plan_smoke_tiny_qty_rejected ... ok\ntest preflight::tests::test_render_all_green_is_compact ... ok\ntest reconcile::tests::test_audit_protection_alias_and_namespace_matching ... ok\ntest reconcile::tests::test_audit_protection_cloid_mismatch_unknown_attribution ... ok\ntest reconcile::tests::test_audit_protection_long_owned_match ... ok\ntest reconcile::tests::test_audit_protection_missing_orders ... ok\ntest reconcile::tests::test_audit_protection_nan_inf_rejected ... ok\ntest reconcile::tests::test_audit_protection_oversized_accepted ... ok\ntest reconcile::tests::test_audit_protection_price_drift_exceeded ... ok\ntest reconcile::tests::test_audit_protection_same_cloid_bad_side_or_cond_fails ... ok\ntest reconcile::tests::test_audit_protection_short_missing_orders ... ok\ntest reconcile::tests::test_audit_protection_short_owned_match ... ok\ntest reconcile::tests::test_audit_protection_short_wrong_condition ... ok\ntest reconcile::tests::test_audit_protection_short_wrong_side ... ok\ntest reconcile::tests::test_audit_protection_tiny_position ... ok\ntest reconcile::tests::test_audit_protection_undercovered ... ok\ntest reconcile::tests::test_audit_protection_wrong_condition ... ok\ntest reconcile::tests::test_audit_protection_wrong_side ... ok\ntest reconcile::tests::test_classify_open_orders_compat ... ok\ntest reconcile::tests::test_evaluate_reconcile_result_behavior ... ok\ntest heartbeat::tests::test_daily_ping_and_fail_reset ... ok\ntest reconcile::tests::test_degraded_during_fetch_and_recovery ... ok\ntest reconcile::tests::test_normalize_symbol ... ok\ntest reconcile::tests::test_open_trading_db_readonly_non_existent_fails ... ok\ntest reconcile::tests::test_missing_trades_table_does_not_mask_error ... ok\ntest heartbeat::tests::test_delivery_heartbeat_escapes_dynamic_html ... ok\ntest heartbeat::tests::test_run_heartbeat_internal_mock_sender ... ok\ntest reconcile::tests::test_orchestration_degraded_fails ... ok\ntest reconcile::tests::test_orchestration_chain_has_pos_local_flat_fails ... ok\ntest reconcile::tests::test_orchestration_flat_clean_passes ... ok\ntest reconcile::tests::test_orchestration_missing_sl_fails ... ok\ntest reconcile::tests::test_orchestration_orders_query_err_fails ... ok\ntest reconcile::tests::test_orchestration_orphan_orders_fails ... ok\ntest reconcile::tests::test_parse_cloid_hex_valid_and_invalid ... ok\ntest reconcile::tests::test_query_local_positions_corrupted_row_fails ... ok\ntest reconcile::tests::test_query_local_positions_uses_latest_batch ... ok\ntest reconcile::tests::test_reconcile_positions_diff_matching ... ok\ntest reconcile::tests::test_reconcile_positions_diff_nan_inf_unparsable ... ok\ntest reconcile::tests::test_reconcile_positions_direction_mismatch ... ok\ntest reconcile::tests::test_reconcile_positions_entry_price_mismatch ... ok\ntest reconcile::tests::test_reconcile_positions_residual_and_ghost ... ok\ntest reconcile::tests::test_orchestration_query_err_fails ... ok\ntest reconcile::tests::test_orchestration_owned_matches_passes ... ok\ntest reconcile::tests::test_orchestration_recovery_after_failure ... ok\ntest refresh::tests::test_parse_tradifi_meta ... ok\ntest heartbeat::tests::test_delivery_daily_failure_retry_and_existing_recovery_policy ... ok\ntest refresh::tests::test_200h_lower_bound ... ok\ntest heartbeat::tests::test_delivery_failed_http_retries_after_disk_reload_without_false_cooldown ... ok\ntest report_snapshot_time_tests::incomplete_timestamp_cannot_confirm_flat_near_midnight ... ok\ntest signals::tests::test_all_silent_flagged ... ok\ntest signals::tests::test_dedup_violation_flagged ... ok\ntest signals::tests::test_normal_distribution_no_problems ... ok\ntest signals::tests::test_fetch_from_sqlite_roundtrip ... ok\ntest signals::tests::test_one_sided_direction_flagged ... ok\ntest signals::tests::test_small_sample_one_sided_not_flagged ... ok\ntest heartbeat::tests::test_future_and_boundary_timestamps_per_source ... ok\ntest refresh::tests::test_forming_bar_exclusion ... ok\ntest heartbeat::tests::test_cli_heartbeat_exit_codes_and_symlinks ... ok\ntest refresh::tests::test_tradifi_whitelist_filter_and_empty_skip ... ok\ntest reconcile::tests::test_missing_or_bad_stop_price_rejects_owned_match ... ok\ntest refresh::tests::test_true_new_counting ... ok\ntest heartbeat::tests::test_unknown_pool_preserves_failure_delivery_retry_and_recovery ... ok\ntest refresh::tests::test_failed_symbol_rollback ... ok\ntest breadth::tests::test_universe_alignment_and_fail_closed ... ok\ntest breadth::tests::test_min_bars_raw_row_filter ... ok\ntest breadth::tests::test_coverage_numerator_includes_young ... ok\ntest breadth::tests::test_low_vol_insufficient_kept ... ok\ntest breadth::tests::test_ma20_calendar_window_gap ... ok\ntest heartbeat::tests::test_delivery_http_timeout_is_failure ... ok\n\ntest result: ok. 94 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 10.03s\n\n     Running tests/data_boundary.rs (/home/man_shan_ji/.cargo_target_cache/xnlh/debug/deps/data_boundary-4d2fcc92228833f0)\n\nrunning 14 tests\ntest explicit_missing_directory_never_reads_legacy_or_creates_target ... ok\ntest real_zero_equity_and_fresh_flat_snapshot_remain_valid ... ok\ntest heartbeat_cli_directory_wins_and_empty_cli_is_rejected ... ok\ntest heartbeat_missing_environment_directory_writes_only_selected_state ... ok\ntest nonzero_positions_and_conflicting_flat_batch_are_distinguished ... ok\ntest relative_explicit_directory_stays_relative_to_private_cwd ... ok\ntest unset_environment_preserves_data_then_quant_data_discovery ... ok\ntest invalid_explicit_directories_fail_without_legacy_fallback ... ok\ntest selected_database_and_cli_override_are_independent ... ok\ntest selected_missing_zero_and_corrupt_database_never_render_healthy ... ok\ntest malformed_position_values_never_become_flat_or_healthy ... ok\ntest absent_stale_future_and_malformed_snapshots_are_unknown_not_flat ... ok\ntest report_missing_tables_and_bad_required_fields_fail_closed ... ok\ntest all_default_path_consumers_reject_invalid_directory_before_side_effects ... ok\n\ntest result: ok. 14 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 4.53s\n\n     Running tests/pool_boundary.rs (/home/man_shan_ji/.cargo_target_cache/xnlh/debug/deps/pool_boundary-5fc70004c7a68029)\n\nrunning 5 tests\ntest signals_override_uses_pool_from_the_same_explicit_ledger ... ok\ntest repaired_pool_recovers_from_persisted_failure ... ok\ntest non_heartbeat_consumers_reject_unknown_pool_before_other_work ... ok\ntest legitimate_legacy_configs_and_duplicates_remain_supported ... ok\ntest uncertain_pool_never_becomes_healthy_using_legacy_or_default_bars ... ok\n\ntest result: ok. 5 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 2.83s\n\n",
+  "local_install_executed": false,
+  "production_db_read": false,
+  "production_write": false,
+  "merged_main": false,
+  "independent_reviewer": false
+}
