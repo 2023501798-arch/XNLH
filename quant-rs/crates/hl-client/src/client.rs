@@ -1930,11 +1930,36 @@ impl ReadonlyLedgerContext {
         window: crate::models::LedgerWindow,
         cancel: Arc<std::sync::atomic::AtomicBool>,
     ) -> Result<crate::models::LedgerBatch> {
+        self.collect_with_limit(http, source, window, cancel, 8 * 1024 * 1024)
+            .await
+    }
+
+    /// Background shares process memory with the protection engine: at most 5 x 1MiB raw pages.
+    pub async fn collect_background(
+        &self,
+        http: &reqwest::Client,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+        cancel: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<crate::models::LedgerBatch> {
+        self.collect_with_limit(http, source, window, cancel, 1024 * 1024)
+            .await
+    }
+
+    async fn collect_with_limit(
+        &self,
+        http: &reqwest::Client,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+        cancel: Arc<std::sync::atomic::AtomicBool>,
+        response_limit_bytes: usize,
+    ) -> Result<crate::models::LedgerBatch> {
         let mut control = LedgerReadControl {
             cooldown: self.cooldown.clone(),
             cancel,
             deadline: std::time::Instant::now() + Duration::from_secs(50),
             remaining: 6,
+            response_limit_bytes,
         };
         read_account_evidence_controlled(
             http,
@@ -1954,6 +1979,7 @@ struct LedgerReadControl {
     cancel: Arc<std::sync::atomic::AtomicBool>,
     deadline: std::time::Instant,
     remaining: usize,
+    response_limit_bytes: usize,
 }
 impl LedgerReadControl {
     fn before_request(&mut self) -> Result<()> {
@@ -1988,7 +2014,7 @@ async fn request_controlled_ledger_page(
     };
     control.before_request()?;
     let result = tokio::select! {
-        result=request_ledger_page(http,url,payload)=>result,
+        result=request_ledger_page_with_limit(http,url,payload,control.response_limit_bytes)=>result,
         _=tokio::time::sleep_until(tokio::time::Instant::from_std(control.deadline))=>Err(anyhow!("ledger task budget exceeded")),
         _=async { loop {
             if control.cancel.load(std::sync::atomic::Ordering::Acquire) { break; }
@@ -2112,14 +2138,23 @@ async fn request_ledger_page(
     url: &str,
     payload: &serde_json::Value,
 ) -> Result<(u16, String)> {
+    request_ledger_page_with_limit(http, url, payload, 8 * 1024 * 1024).await
+}
+
+async fn request_ledger_page_with_limit(
+    http: &reqwest::Client,
+    url: &str,
+    payload: &serde_json::Value,
+    limit: usize,
+) -> Result<(u16, String)> {
     tokio::time::timeout(Duration::from_secs(8), async {
         let mut response = http.post(url).json(payload).send().await?;
         let status = response.status().as_u16();
         let mut bytes = Vec::new();
         while let Some(chunk) = response.chunk().await? {
             anyhow::ensure!(
-                bytes.len() + chunk.len() <= 8 * 1024 * 1024,
-                "ledger response exceeds 8MiB"
+                bytes.len() + chunk.len() <= limit,
+                "ledger response exceeds {limit} bytes"
             );
             bytes.extend_from_slice(&chunk);
         }
@@ -4723,6 +4758,7 @@ mod tests {
             cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
             deadline: std::time::Instant::now() + Duration::from_secs(10),
             remaining: 1,
+            response_limit_bytes: 8 * 1024 * 1024,
         };
         let b = read_account_evidence_controlled(
             &http,
@@ -4741,6 +4777,55 @@ mod tests {
         assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
         assert!(b.pages.is_empty());
         assert!(!b.cursor_eligible());
+        server.abort();
+    }
+    #[tokio::test]
+    async fn collector_background_response_budget_does_not_change_manual_api_limit() {
+        use crate::models::*;
+        let (url, server) = run_mock_info_server(|body| {
+            if body["type"] == "userAbstraction" {
+                return (200, serde_json::json!("unifiedAccount"));
+            }
+            (200, serde_json::json!("x".repeat(1024 * 1024 + 1)))
+        })
+        .await;
+        let ctx = ReadonlyLedgerContext::new(
+            &url,
+            "testnet",
+            "0x0000000000000000000000000000000000000001",
+            Arc::new(std::sync::Mutex::new(None)),
+        )
+        .unwrap();
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        let window = LedgerWindow {
+            start_ms: 0,
+            end_ms: 1000,
+        };
+        let b = ctx
+            .collect_background(
+                &http,
+                LedgerSource::Funding,
+                window.clone(),
+                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(&b.failure,Some(LedgerFetchFailure::Request(message)) if message.contains("exceeds 1048576 bytes"))
+        );
+        assert!(b.pages.is_empty());
+        assert!(!b.cursor_eligible());
+        let manual = ctx
+            .collect(
+                &http,
+                LedgerSource::Funding,
+                window,
+                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            )
+            .await
+            .unwrap();
+        assert!(manual.failure.is_none());
+        assert_eq!(manual.pages.len(), 1);
         server.abort();
     }
 }

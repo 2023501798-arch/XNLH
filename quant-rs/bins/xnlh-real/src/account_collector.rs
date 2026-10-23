@@ -266,7 +266,7 @@ fn run_worker_with_interval(
         let state = &states[0];
         let retry = crate::db::oldest_collection_retry(&conn, &scope, state.source)?;
         let plan = state.plan(now, retry)?;
-        let fetched = runtime.block_on(context.collect(
+        let fetched = runtime.block_on(context.collect_background(
             &http,
             state.source,
             plan.window.clone(),
