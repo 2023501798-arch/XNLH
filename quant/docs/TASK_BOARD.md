@@ -1,3 +1,8 @@
+
+> **账户证据自动采集接线核查（codex；2026-10-23 10:26:52 UTC）**：用户“开始”；真实main/Broker/client/db闭包核对完成。待实施四业务文件main/new account_collector/client/db：独立只读worker与连接、逐HTTP共享冷却/预算、观察调度和证据游标分离、缺口/迟到/重启原子恢复。不改engine/策略/盈亏或本金风控；本轮仅文档，无生产连接或测试执行。承接上一发布收据，旧分支不重复合。
+
+- [ ] **T-FIX-20261023-ACCOUNT-COLLECTOR**（codex）：`runtime_scope_defined_implementation_pending`。仅运行采集接线，不含真实成本分配/资金流净值政策。四文件责任、调度候选数值、两类进度与真实入口反向验收见[接线工单](../../archive/docs/ACCOUNT_COLLECTOR_RUNTIME_PLAN_CODEX_20261023.md)。
+
 > **账户证据基础生产发布完成（codex；2026-10-23 10:08:43 UTC登记）**：用户报备后明确执行；source0c52aa9，仅real395f09b0/PID2699039，10:01:05 UTC启动；10:05:55仍active/NRestarts0/运行磁盘同SHA，10:05自然巡检OK。五份副本资金785.76031/账面0仓/全shadow、池、成交一致，235条清理均过30天，新证据表仍未创建；ops/其他服务不变，临时目录与stage清理，旧安全版及守卫回滚留底，未实际回滚。见[实施与验收](../../archive/docs/T_DEP_20261023_ACCOUNT_EVIDENCE_CODEX.md)。
 
 > **账户证据基础已合/发布前检（codex；2026-10-23 09:56:03 UTC）**：用户“合 并且部署”，main=origin/main=0c52aa9；独立批准本批前后只读副本与清理。09:52前基线785.76031/账面0仓/peak805.651642/连亏0/kill0/Gate ON/未决0，原real939351e7未漂移；新395f09b0身份及禁网冒烟通过。实际替换前最终报备待执行确认，未上传/停服/替换/重启。见[清单](../../archive/docs/T_DEP_20261023_ACCOUNT_EVIDENCE_CODEX.md)。
@@ -95,7 +100,7 @@
 - [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [x] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_deployed_real_939351e7。两业务文件修复实际减仓切片/幂等/重启及共用风险边界，原21回归/引擎246、组合13/13；2026-10-23按本批部署，账本/运行验收通过。真实自然减仓成交未发生，不标为真实事件验收。见[修复](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)与[部署](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
-- [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`design_ready_core_scope_and_policy_pending_approval`。EF-03/04共同设计已完成：先四文件只读真实流水/成本证据与原子入库，再运行采集/成本分配，最后独立批准资金流净值政策。当前原始权益/配置费率与funding未归集机制不变，未开始业务修复；不以余额差洗亏、不重复扣费或自动解熔断。见[范围、未知边界与验收](../../archive/docs/CASHFLOW_COST_POLICY_CODEX_20261023.md)。
+- [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`design_ready_core_scope_and_policy_pending_approval`。EF-03/04共同设计已完成：先四文件只读真实流水/成本证据与原子入库，再运行采集/成本分配，最后独立批准资金流净值政策。原始权益/配置费率口径不变；四文件证据基础已合0c52aa9并部署395f09b0，运行采集接线工单已登记，真实成本分配和资金流风险切换仍未实施；不以余额差洗亏、不重复扣费或自动解熔断。见[范围、未知边界与验收](../../archive/docs/CASHFLOW_COST_POLICY_CODEX_20261023.md)。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
 
