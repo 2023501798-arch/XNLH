@@ -787,4 +787,19 @@ pub(crate) mod tests {
         i.batches = vec![batch(&i, rows, 1)];
         assert!(matches!(evaluate(&i), FeeConclusion::Unallocated { .. }));
     }
+    #[test]
+    fn cost_documented_fill_shape_without_cloid_requires_independent_order_binding() {
+        let mut input = complete();
+        let mut raw: Vec<Value> =
+            serde_json::from_str(&input.batches[0].batch.pages[0].body).unwrap();
+        for record in &mut raw {
+            record.as_object_mut().unwrap().remove("cloid");
+        }
+        input.batches = vec![batch(&input, raw, 1)];
+        let conclusion = evaluate(&input);
+        assert!(
+            matches!(conclusion,FeeConclusion::Unallocated{ref reason} if reason.contains("owned opening execution absent")),
+            "no matching order binding means unknown: {conclusion:?}"
+        );
+    }
 }

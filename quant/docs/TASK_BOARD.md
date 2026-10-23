@@ -1,4 +1,6 @@
-- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`implemented_final_validation_pending`；四业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
+> **真实成本归因草稿/范围缺口（codex；2026-10-23 16:46:30 UTC）**：四业务文件实现及337项Rust整包、check/clippy/fmt/契约/构建通过；无cloid真实形态正式反例已固化。官方未保证fill带cloid，当前缺oid→本地持仓归属持久化，四文件方案因此不能算实际归因全覆盖。已请求追加engine及main只读scope绑定，尚未动该扩项；最终全量未跑、不请求合main/部署。见[草稿、证据与待批范围](../../archive/docs/COST_ATTRIBUTION_FIX_CODEX_20261023.md)。
+
+- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`draft_identity_binding_gap_pending_scope`；四业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
 
 > **真实成本归因实现待终验（codex）**：user“继续”批准四文件范围；已实现有界后台手续费侧账/部分退出守恒/版本修订/原子恢复，旧trade/风控/信号不变。价格数量使用领域类型、UTC边界收紧；测试与静态审查后已冻结业务候选，正式最终门禁待执行。未连接生产、未合main或部署。
 
