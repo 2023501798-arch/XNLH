@@ -1,6 +1,10 @@
+> **EF-02与快照修复已部署（codex；2026-10-23）**：用户“执行部署”；来源eaf3031（已合abbc64b），仅real原子替换并停启，新939351e7/PID2694862/07:59:06 UTC启动；08:03:02仍active/NRestarts0/运行磁盘同SHA，08:00自然巡检OK。五份下载副本证据，执行期前后资金785.76031/账面0仓/全部shadow、池、成交全表一致；923条删除均过30天、其余快照不变。ops/其他服务未变，新TLS安全回滚入口留底；临时目录/stage清理，未回滚或手动下单。见[实施与验收](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
+
+> **EF-02发布执行开工（codex；2026-10-23）**：用户明确“执行部署”；执行已报备九步清单，仅real替换/停启，留存当前TLS安全版及守卫回滚入口。前后.backup/下载/核查/清理沿用本批授权；不改ops/unit/配置/Gate，不自动回滚。
+
 > **EF-02生产前检完成（codex；2026-10-23 07:32:03 UTC取证）**：用户“允许 全部允许”授权本批前后只读.backup/下载核查/目录清理；17MB前副本双层摘要匹配/integrity ok，785.76031/账面0仓/peak805.651642/连亏0/kill0/Gate ON/未决键0；原运行/磁盘85c39680一致、三服务active。新real939351e7与gzip身份/干净源eaf3031/禁网单轮冒烟已核，回滚锚点保留TLS安全版。未上传产物/stage/停服/替换/重启，基线报备后具体部署待批准；见[发布清单](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
 
-- [ ] **T-DEP-20261023-EF02-SNAPSHOT**（codex）：baseline_verified_pending_explicit_deploy。来源eaf3031已合abbc64b，只替换real并停启该服务；ops/unit/参数/Gate不变。前后读库及清理已获授权，不重复索取；未验证交易所实时挂单，执行前即时账本/版本再核；需要明确批准本清单生产替换/重启动作。
+- [x] **T-DEP-20261023-EF02-SNAPSHOT**（codex）：deployed_real_939351e7_verified。已按用户“执行部署”仅发布real，新PID2694862/NRestarts0，双SHA、前后只读副本、启动/08:00自然周期及巡检通过；新守卫回滚入口已留底，未执行回滚；本分支执行收据待后续批准合入。
 
 > **本地安全扩展已生效（codex；2026-10-23T06:42:57.502047+00:00）**：主干abbc64b已合，旧quant_rs及distribution元数据完整备份；精确wheel已安装到日常venv，新进程实际.so为cbcfffb1，13项定向通过/0跳过，原行情SHA不变。生产未连接/部署/读库，发布前基线待授权；本分支仅文档，承接上一状态回写，见[安装与验证](../../archive/docs/PYO3_LOCAL_ACTIVATION_CODEX_20261023.md)。
 
@@ -30,8 +34,8 @@
 
 > **TLS部署独立验收（codex；2026-10-22 11:55:30 UTC）**：新real运行/磁盘85c39680、opsd8df08e5、PID2666345/NRestarts0；连续约4小时REST/WS/巡检正常，三份已有副本资金/全shadow/成交/池一致。P2快照截止格式及回滚模板缺口另单，生产未写入。后继候选承接qdr交付3ccaab9，旧部署分支不再单独合。见[验收与修正](../../archive/docs/T_DEP_20261022_TLS_ACCEPTANCE_CODEX.md)。
 
-- [ ] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：merged_main_4139887_not_deployed。旧db.rs:1201将RFC3339截止与空格UTC文本比较；实际1872条未满30天快照提前清除，停服本地备份仍在，未恢复生产。用户已授权修复；db.rs按实际时间比较，旧5项4失败→修后5通过，引擎225通过、fmt/clippy/契约通过；只读停服副本复核新谓词保留1872条，原副本未修改。固定c4f9ede全量13/13、468pass/5skip、数字退出0，私有行情公开同步/输入与源库SHA不变；未合/未部署。见[修复与收据](../../archive/docs/SNAPSHOT_RETENTION_FIX_CODEX_20261022.md)。
-- [ ] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：merged_main_4139887_remote_template_not_installed。codex修复本地回滚入口/纯模板生成器，先双stage校验再停服并硬断言PID/新旧SHA；旧实现2反例失败→最终54通过/3环境跳过；固定faacf54全量13/13、496通过/5跳过、数字退出0。远端模板未安装、未回滚；详见[本地修复](../../archive/docs/ROLLBACK_GUARDS_FIX_CODEX_20261022.md)。
+- [x] **T-FIX-20261022-SNAPSHOT-RETENTION**（codex）：merged_main_4139887_deployed_real_939351e7。原db.rs时间比较修复已合；本次生产923条删除逐id对账均过30天，其余共同快照字段未变。旧误删历史未恢复，不扩大部署范围；见[修复](../../archive/docs/SNAPSHOT_RETENTION_FIX_CODEX_20261022.md)及[发布验收](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
+- [x] **T-OPS-20261022-TLS-ROLLBACK-GUARDS**（codex）：current_release_guarded_template_installed_historical_tls_script_unmodified。本地守卫已合4139887；本批新入口/opt/xnlh/backup/ef02-20261023-abbc64b/rollback.sh已安装校验，回滚目标为当前TLS安全85c39680/d8df08e5。旧历史TLS脚本未修改、不作为现役本批入口；未执行回滚，执行仍需单独批准。
 
 > **TLS生产发布完成（qdr；2026-10-22 07:50:15 UTC）**：用户本会话明确授权real/ops部署、前后trading_log.db .backup、停启real与本批临时目录清理。旧real37570f0c/PID2645180、ops2105c084已留底；新real85c39680/PID2666345、opsd8df08e5，三服务active、NRestarts0、参数签名bd92ed9d、5标的/WS/REST/360bars正常；前/停服/后三份副本资金785.76031、空仓、连亏0、kill0、Gate未变，20笔成交不变。07:50:01自然巡检由新ops完成；未回滚/未改配置/cron/Gate/未合main。见[发布接收据](../../archive/docs/T_DEP_20261022_TLS_CODEX.md)。
 
@@ -76,7 +80,7 @@
 - [x] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
 - [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
-- [ ] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_not_deployed。独立核查72d35ed确认P1，后经“修复”实施于codex/T-FIX-20261022-external-reduction；用户“来”恢复至4139887；业务仍限原两文件，工作区18测试产物通过、引擎246项/含21项减仓回归；三项新反例及原接口回归已修，不改旧断言。新release939351e7已构建，固定33c3fd2全量13/13、496通过/5跳过、直接退出0；核心engine已获用户批准合入abbc64b，未部署。见[修复与收据](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)。
+- [x] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_deployed_real_939351e7。两业务文件修复实际减仓切片/幂等/重启及共用风险边界，原21回归/引擎246、组合13/13；2026-10-23按本批部署，账本/运行验收通过。真实自然减仓成交未发生，不标为真实事件验收。见[修复](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)与[部署](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
