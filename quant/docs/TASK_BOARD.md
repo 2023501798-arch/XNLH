@@ -1,6 +1,10 @@
+> **账户证据基础已合/发布前检（codex；2026-10-23 09:56:03 UTC）**：用户“合 并且部署”，main=origin/main=0c52aa9；独立批准本批前后只读副本与清理。09:52前基线785.76031/账面0仓/peak805.651642/连亏0/kill0/Gate ON/未决0，原real939351e7未漂移；新395f09b0身份及禁网冒烟通过。实际替换前最终报备待执行确认，未上传/停服/替换/重启。见[清单](../../archive/docs/T_DEP_20261023_ACCOUNT_EVIDENCE_CODEX.md)。
+
+- [ ] **T-DEP-20261023-ACCOUNT-EVIDENCE**（codex）：`preflight_ready_pending_final_execution_confirmation`。仅real发布，ops/其他服务保持；新证据接口未接运行，不改风险或盈亏；旧TLS安全备份与守卫回滚留底计划，不执行回滚。
+
 > **账户证据基础终验（codex；2026-10-23 09:42:27 UTC）**：四业务文件已实现并完成本地自审/全量；核心合入待用户明确批准。当前仍只提供证据接口和原子入库，真实成本分配与资金流风险政策尚未启用。承接此前自有文档，旧候选不重复合。
 
-- [ ] **T-FIX-20261023-ACCOUNT-EVIDENCE**（codex）：`verified_pending_core_merge_approval`。业务dcdf5fd，仅models/client/broker/db：只读三类流水/费用证据、缺失不变零、原始响应/覆盖分级，SQLite事务/CAS/重启及迟到冲突再核查。Rust301项回归通过（客户端45+类型3+引擎253，含16项新增test）；生产clippy/workspace check/契约通过；固定候选最终13/13、直捕0、155.285s，504 Python通过/5跳过。初轮数据过期12/13原样保留，仅公开刷新私有行情副本后复核；原源库不变。不接运行循环、不改盈亏/本金风控，EF-03/04总项未完成，未合main/未连接或部署生产。见[实现及完整证据](../../archive/docs/ACCOUNT_EVIDENCE_FIX_CODEX_20261023.md)。
+- [ ] **T-FIX-20261023-ACCOUNT-EVIDENCE**（codex）：`merged_main_0c52aa9_deployment_pending`。业务dcdf5fd，仅models/client/broker/db：只读三类流水/费用证据、缺失不变零、原始响应/覆盖分级，SQLite事务/CAS/重启及迟到冲突再核查。Rust301项回归通过（客户端45+类型3+引擎253，含16项新增test）；生产clippy/workspace check/契约通过；固定候选最终13/13、直捕0、155.285s，504 Python通过/5跳过。初轮数据过期12/13原样保留，仅公开刷新私有行情副本后复核；原源库不变。不接运行循环、不改盈亏/本金风控，EF-03/04总项未完成，未合main/未连接或部署生产。见[实现及完整证据](../../archive/docs/ACCOUNT_EVIDENCE_FIX_CODEX_20261023.md)。
 
 > **账户证据基础开工（codex；2026-10-23）**：用户对四文件方案回复“可以！”，开始models/client/broker/db只读流水、真实费用证据与原子入库；不接运行循环、不改熔断/资金预算/盈亏。正式测试置现有模块，不连接生产、不合main、不部署；上一设计及发布文档由本候选统一承接。
 
