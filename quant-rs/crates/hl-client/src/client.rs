@@ -509,7 +509,7 @@ pub struct HlClient {
     active_dexs: std::sync::Mutex<Vec<String>>,
     last_full_dex_scan: std::sync::Mutex<Option<std::time::Instant>>,
     /// T-OPS-36: 429 限流静默退避冷却截止时刻 (退避期内停止向 CloudFront 发送试探请求)
-    pub rate_limit_cooldown_until: std::sync::Mutex<Option<std::time::Instant>>,
+    pub rate_limit_cooldown_until: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
     /// 持仓缓存 (读取时刻, 结果) — 避免 1s 主循环把 API 打满
     position_cache: std::sync::Mutex<Option<(std::time::Instant, Vec<HlPosition>)>>,
     equity_cache: std::sync::Mutex<Option<(std::time::Instant, HlEquity)>>,
@@ -722,7 +722,7 @@ impl HlClient {
             perp_dex_names,
             active_dexs: std::sync::Mutex::new(Vec::new()),
             last_full_dex_scan: std::sync::Mutex::new(None),
-            rate_limit_cooldown_until: std::sync::Mutex::new(None),
+            rate_limit_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
@@ -957,26 +957,13 @@ impl HlClient {
         Ok(positions)
     }
 
-    /// Optional evidence collection, deliberately not called by the trading loop.
-    pub async fn get_account_evidence(
-        &self,
-        source: crate::models::LedgerSource,
-        window: crate::models::LedgerWindow,
-    ) -> Result<crate::models::LedgerBatch> {
-        // Vault accounting is a different valuation scope; never silently query master instead.
+    /// Export only public query identity + cooldown; never clone the wallet/config private key.
+    pub fn readonly_ledger_context(&self) -> Result<ReadonlyLedgerContext> {
         anyhow::ensure!(
             self.config.vault_address.is_none(),
             "vault ledger scope unsupported"
         );
-        {
-            let cooldown = self.rate_limit_cooldown_until.lock().unwrap();
-            anyhow::ensure!(
-                cooldown.is_none_or(|t| t <= std::time::Instant::now()),
-                "ledger shared rate-limit cooldown active"
-            );
-        }
-        let result = read_account_evidence(
-            &self.http,
+        ReadonlyLedgerContext::new(
             self.config.info_url(),
             if self.config.is_testnet {
                 "testnet"
@@ -984,19 +971,23 @@ impl HlClient {
                 "mainnet"
             },
             &format!("{:#x}", self.config.master_address),
-            source,
-            window,
+            self.rate_limit_cooldown_until.clone(),
         )
-        .await;
-        let limited = match &result {
-            Ok(batch) => batch.failure == Some(crate::models::LedgerFetchFailure::Http(429)),
-            Err(e) => is_rate_limited(e),
-        };
-        if limited {
-            *self.rate_limit_cooldown_until.lock().unwrap() =
-                Some(std::time::Instant::now() + Duration::from_secs(60));
-        }
-        result
+    }
+
+    pub async fn get_account_evidence(
+        &self,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+    ) -> Result<crate::models::LedgerBatch> {
+        self.readonly_ledger_context()?
+            .collect(
+                &self.http,
+                source,
+                window,
+                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            )
+            .await
     }
 
     /// 上次持仓查询是否有 DEX 失败 — 为 true 时持仓视图不完整, 不应开仓
@@ -1892,6 +1883,129 @@ impl HlClient {
     }
 }
 
+/// No signing client, agent key or SDK mutable trading state is owned by this context.
+#[derive(Clone)]
+pub struct ReadonlyLedgerContext {
+    info_url: String,
+    scope: crate::models::LedgerScope,
+    cooldown: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+}
+impl ReadonlyLedgerContext {
+    pub fn new(
+        info_url: &str,
+        network: &str,
+        account: &str,
+        cooldown: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    ) -> Result<Self> {
+        let url = reqwest::Url::parse(info_url)?;
+        anyhow::ensure!(
+            url.username().is_empty()
+                && url.password().is_none()
+                && url.query().is_none()
+                && url.fragment().is_none()
+                && url.path() == "/info",
+            "invalid readonly ledger URL"
+        );
+        let scope = crate::models::LedgerScope {
+            network: network.into(),
+            origin: url.origin().ascii_serialization(),
+            account: account.to_ascii_lowercase(),
+            abstraction: serde_json::json!("unifiedAccount"),
+        };
+        scope.validate()?;
+        Ok(Self {
+            info_url: info_url.into(),
+            scope,
+            cooldown,
+        })
+    }
+    /// Expected supported valuation scope; every response is checked separately and may be unsupported.
+    pub fn scope(&self) -> crate::models::LedgerScope {
+        self.scope.clone()
+    }
+    pub async fn collect(
+        &self,
+        http: &reqwest::Client,
+        source: crate::models::LedgerSource,
+        window: crate::models::LedgerWindow,
+        cancel: Arc<std::sync::atomic::AtomicBool>,
+    ) -> Result<crate::models::LedgerBatch> {
+        let mut control = LedgerReadControl {
+            cooldown: self.cooldown.clone(),
+            cancel,
+            deadline: std::time::Instant::now() + Duration::from_secs(50),
+            remaining: 6,
+        };
+        read_account_evidence_controlled(
+            http,
+            &self.info_url,
+            &self.scope.network,
+            &self.scope.account,
+            source,
+            window,
+            Some(&mut control),
+        )
+        .await
+    }
+}
+
+struct LedgerReadControl {
+    cooldown: Arc<std::sync::Mutex<Option<std::time::Instant>>>,
+    cancel: Arc<std::sync::atomic::AtomicBool>,
+    deadline: std::time::Instant,
+    remaining: usize,
+}
+impl LedgerReadControl {
+    fn before_request(&mut self) -> Result<()> {
+        anyhow::ensure!(
+            !self.cancel.load(std::sync::atomic::Ordering::Acquire),
+            "ledger collection cancelled"
+        );
+        anyhow::ensure!(
+            std::time::Instant::now() < self.deadline && self.remaining > 0,
+            "ledger task budget exceeded"
+        );
+        let until = self
+            .cooldown
+            .lock()
+            .map_err(|_| anyhow!("ledger shared cooldown poisoned"))?;
+        anyhow::ensure!(
+            until.is_none_or(|t| t <= std::time::Instant::now()),
+            "ledger shared rate-limit cooldown active"
+        );
+        self.remaining -= 1;
+        Ok(())
+    }
+}
+async fn request_controlled_ledger_page(
+    http: &reqwest::Client,
+    url: &str,
+    payload: &serde_json::Value,
+    control: Option<&mut LedgerReadControl>,
+) -> Result<(u16, String)> {
+    let Some(control) = control else {
+        return request_ledger_page(http, url, payload).await;
+    };
+    control.before_request()?;
+    let result = tokio::select! {
+        result=request_ledger_page(http,url,payload)=>result,
+        _=tokio::time::sleep_until(tokio::time::Instant::from_std(control.deadline))=>Err(anyhow!("ledger task budget exceeded")),
+        _=async { loop {
+            if control.cancel.load(std::sync::atomic::Ordering::Acquire) { break; }
+            tokio::time::sleep(Duration::from_millis(25)).await;
+        }}=>Err(anyhow!("ledger collection cancelled")),
+    };
+    if matches!(&result, Ok((429, _))) {
+        let mut until = control
+            .cooldown
+            .lock()
+            .map_err(|_| anyhow!("ledger shared cooldown poisoned"))?;
+        let deadline = std::time::Instant::now() + Duration::from_secs(60);
+        *until = Some(until.map_or(deadline, |old| old.max(deadline)));
+    }
+    result
+}
+
 /// Read-only ledger transport: no wallet/signing material, bounded pages/body/time, no auto retry.
 /// Shared by HlClient and offline HTTP-to-SQLite acceptance tests.
 pub async fn read_account_evidence(
@@ -1901,6 +2015,18 @@ pub async fn read_account_evidence(
     account: &str,
     source: crate::models::LedgerSource,
     window: crate::models::LedgerWindow,
+) -> Result<crate::models::LedgerBatch> {
+    read_account_evidence_controlled(http, info_url, network, account, source, window, None).await
+}
+
+async fn read_account_evidence_controlled(
+    http: &reqwest::Client,
+    info_url: &str,
+    network: &str,
+    account: &str,
+    source: crate::models::LedgerSource,
+    window: crate::models::LedgerWindow,
+    mut control: Option<&mut LedgerReadControl>,
 ) -> Result<crate::models::LedgerBatch> {
     use crate::models::{LedgerBatch, LedgerFetchFailure, LedgerPage, LedgerScope};
     window.validate(Utc::now().timestamp_millis())?;
@@ -1920,10 +2046,11 @@ pub async fn read_account_evidence(
         abstraction: serde_json::Value::Null,
     };
     scope.validate()?;
-    let (status, body) = request_ledger_page(
+    let (status, body) = request_controlled_ledger_page(
         http,
         info_url,
         &serde_json::json!({"type":"userAbstraction", "user":scope.account}),
+        control.as_deref_mut(),
     )
     .await?;
     if status == 429 {
@@ -1953,14 +2080,17 @@ pub async fn read_account_evidence(
         if source == crate::models::LedgerSource::FillFees {
             payload["aggregateByTime"] = serde_json::json!(false);
         }
-        let failure = match request_ledger_page(http, info_url, &payload).await {
-            Ok((status, body)) if (200..300).contains(&status) => {
-                pages.push(LedgerPage { start_ms, body });
-                None
-            }
-            Ok((status, _)) => Some(LedgerFetchFailure::Http(status)),
-            Err(e) => Some(LedgerFetchFailure::Request(format!("{e:#}"))),
-        };
+        let failure =
+            match request_controlled_ledger_page(http, info_url, &payload, control.as_deref_mut())
+                .await
+            {
+                Ok((status, body)) if (200..300).contains(&status) => {
+                    pages.push(LedgerPage { start_ms, body });
+                    None
+                }
+                Ok((status, _)) => Some(LedgerFetchFailure::Http(status)),
+                Err(e) => Some(LedgerFetchFailure::Request(format!("{e:#}"))),
+            };
         batch = LedgerBatch::from_pages(
             scope.clone(),
             source,
@@ -3937,7 +4067,7 @@ mod tests {
             perp_dex_names: vec![],
             active_dexs: std::sync::Mutex::new(vec![]),
             last_full_dex_scan: std::sync::Mutex::new(None),
-            rate_limit_cooldown_until: std::sync::Mutex::new(None),
+            rate_limit_cooldown_until: Arc::new(std::sync::Mutex::new(None)),
             position_cache: std::sync::Mutex::new(None),
             equity_cache: std::sync::Mutex::new(None),
             positions_degraded: std::sync::Mutex::new(false),
@@ -4514,6 +4644,103 @@ mod tests {
             )
             .await
             .is_err());
+        server.abort();
+    }
+    #[tokio::test]
+    async fn collector_http_page_boundary_observes_new_shared_cooldown_and_keeps_prior_page() {
+        use crate::models::*;
+        let cooldown = Arc::new(std::sync::Mutex::new(None));
+        let changed = cooldown.clone();
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let (url,server)=run_mock_info_server(move |body| {
+            count.fetch_add(1,std::sync::atomic::Ordering::SeqCst);
+            if body["type"]=="userAbstraction" {return (200,serde_json::json!("unifiedAccount"));}
+            *changed.lock().unwrap()=Some(std::time::Instant::now()+Duration::from_secs(60));
+            let rows:Vec<_>=(1..=500).map(|i|serde_json::json!({"time":i,"hash":format!("h{i}"),"delta":{"type":"funding","coin":"xyz:SMSN","usdc":"0.01","szi":"1","fundingRate":"0.001"}})).collect();
+            (200,serde_json::json!(rows))
+        }).await;
+        let context = ReadonlyLedgerContext::new(
+            &url,
+            "testnet",
+            "0x0000000000000000000000000000000000000001",
+            cooldown,
+        )
+        .unwrap();
+        let b = context
+            .collect(
+                &reqwest::Client::builder().no_proxy().build().unwrap(),
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 0,
+                    end_ms: 1000,
+                },
+                Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            )
+            .await
+            .unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 2);
+        assert_eq!(b.pages.len(), 1);
+        assert_eq!(b.records.len(), 500);
+        assert!(matches!(b.failure, Some(LedgerFetchFailure::Request(_))));
+        assert!(!b.cursor_eligible());
+        server.abort();
+    }
+    #[tokio::test]
+    async fn collector_http_pre_cancel_and_exhausted_budget_send_no_extra_requests() {
+        use crate::models::*;
+        let calls = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = calls.clone();
+        let (url, server) = run_mock_info_server(move |_| {
+            count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            (200, serde_json::json!("unifiedAccount"))
+        })
+        .await;
+        let cooldown = Arc::new(std::sync::Mutex::new(None));
+        let ctx = ReadonlyLedgerContext::new(
+            &url,
+            "testnet",
+            "0x0000000000000000000000000000000000000001",
+            cooldown.clone(),
+        )
+        .unwrap();
+        let http = reqwest::Client::builder().no_proxy().build().unwrap();
+        assert!(ctx
+            .collect(
+                &http,
+                LedgerSource::Funding,
+                LedgerWindow {
+                    start_ms: 0,
+                    end_ms: 1000
+                },
+                Arc::new(std::sync::atomic::AtomicBool::new(true))
+            )
+            .await
+            .is_err());
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 0);
+        let mut control = LedgerReadControl {
+            cooldown,
+            cancel: Arc::new(std::sync::atomic::AtomicBool::new(false)),
+            deadline: std::time::Instant::now() + Duration::from_secs(10),
+            remaining: 1,
+        };
+        let b = read_account_evidence_controlled(
+            &http,
+            &url,
+            "testnet",
+            &ctx.scope().account,
+            LedgerSource::Funding,
+            LedgerWindow {
+                start_ms: 0,
+                end_ms: 1000,
+            },
+            Some(&mut control),
+        )
+        .await
+        .unwrap();
+        assert_eq!(calls.load(std::sync::atomic::Ordering::SeqCst), 1);
+        assert!(b.pages.is_empty());
+        assert!(!b.cursor_eligible());
         server.abort();
     }
 }

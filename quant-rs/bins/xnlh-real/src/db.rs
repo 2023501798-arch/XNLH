@@ -187,7 +187,22 @@ pub fn store_account_evidence_batch(
     batch: &hl_client::models::LedgerBatch,
     expected_revision: Option<u64>,
 ) -> Result<AccountEvidenceReceipt> {
-    use rusqlite::{OptionalExtension, TransactionBehavior};
+    let prepared = prepare_account_evidence(batch)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let receipt = store_account_evidence_in_tx(&tx, batch, expected_revision, &prepared)?;
+    tx.commit()?;
+    Ok(receipt)
+}
+
+struct PreparedAccountEvidence {
+    scope: String,
+    payload: String,
+    digest: String,
+    events: Vec<(String, i64, String)>,
+}
+fn prepare_account_evidence(
+    batch: &hl_client::models::LedgerBatch,
+) -> Result<PreparedAccountEvidence> {
     use sha2::{Digest, Sha256};
     batch.validate()?;
     anyhow::ensure!(
@@ -195,20 +210,42 @@ pub fn store_account_evidence_batch(
         "future collection time"
     );
     let scope = serde_json::to_string(&batch.scope)?;
-    let source = batch.source.endpoint_type();
     let payload = serde_json::to_string(batch)?;
     let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
-    let tx = conn.transaction_with_behavior(TransactionBehavior::Immediate)?;
-    create_account_evidence_tables(&tx)?;
+    let events = batch
+        .records
+        .iter()
+        .filter_map(|r| r.event_id.as_ref().map(|id| (id, r)))
+        .map(|(id, r)| Ok((id.clone(), r.time_ms, serde_json::to_string(r)?)))
+        .collect::<Result<Vec<_>>>()?;
+    Ok(PreparedAccountEvidence {
+        scope,
+        payload,
+        digest,
+        events,
+    })
+}
+fn store_account_evidence_in_tx(
+    tx: &Connection,
+    batch: &hl_client::models::LedgerBatch,
+    expected_revision: Option<u64>,
+    prepared: &PreparedAccountEvidence,
+) -> Result<AccountEvidenceReceipt> {
+    use rusqlite::OptionalExtension;
+    let scope = &prepared.scope;
+    let source = batch.source.endpoint_type();
+    let payload = &prepared.payload;
+    let digest = &prepared.digest;
+    create_account_evidence_tables(tx)?;
     let previous: Option<(String,String)> = tx.query_row(
         "SELECT payload,receipt FROM account_evidence_batches WHERE scope=?1 AND source=?2 AND digest=?3",
         params![scope,source,digest], |r| Ok((r.get(0)?,r.get(1)?)),
     ).optional()?;
     if let Some((original, receipt)) = previous {
-        anyhow::ensure!(original == payload, "account evidence digest conflict");
+        anyhow::ensure!(original == *payload, "account evidence digest conflict");
         return Ok(serde_json::from_str(&receipt)?);
     }
-    let checkpoint = load_account_evidence_checkpoint(&tx, &batch.scope, batch.source)?;
+    let checkpoint = load_account_evidence_checkpoint(tx, &batch.scope, batch.source)?;
     anyhow::ensure!(
         checkpoint.as_ref().map(|c| c.revision) == expected_revision,
         "stale account evidence checkpoint: expected {expected_revision:?}"
@@ -220,21 +257,17 @@ pub fn store_account_evidence_batch(
         .ok_or_else(|| anyhow::anyhow!("ledger revision overflow"))?;
     let mut inserted_events = 0;
     let mut conflicting_ids = Vec::new();
-    for record in &batch.records {
-        let Some(id) = &record.event_id else {
-            continue;
-        };
-        let event = serde_json::to_string(record)?;
+    for (id, time_ms, event) in &prepared.events {
         let prior: Option<String> = tx.query_row(
             "SELECT payload FROM account_evidence_events WHERE scope=?1 AND source=?2 AND event_id=?3",
             params![scope,source,id], |r|r.get(0),
         ).optional()?;
         match prior {
-            Some(original) if original != event => conflicting_ids.push(id.clone()),
+            Some(original) if original != *event => conflicting_ids.push(id.clone()),
             Some(_) => {}
             None => {
                 tx.execute("INSERT INTO account_evidence_events (scope,source,event_id,event_time_ms,payload,first_batch) VALUES (?1,?2,?3,?4,?5,?6)",
-                    params![scope,source,id,record.time_ms,event,digest])?;
+                    params![scope,source,id,time_ms,event,digest])?;
                 inserted_events += 1;
             }
         }
@@ -320,8 +353,205 @@ pub fn store_account_evidence_batch(
         tx.execute("INSERT INTO account_evidence_checkpoints (scope,source,revision,anchor_start_ms,query_end_ms,needs_revalidation) VALUES (?1,?2,?3,?4,?5,?6)",
             params![scope,source,revision as i64,anchor_start_ms,new_end,needs_revalidation])?;
     }
-    tx.commit()?;
     Ok(receipt)
+}
+
+// Collection scheduling describes query traversal only. Never read these rows as cost/risk coverage.
+pub(crate) fn initialize_collection(
+    conn: &mut Connection,
+    scope: &hl_client::models::LedgerScope,
+    now: i64,
+) -> Result<()> {
+    use crate::account_collector::CollectionState;
+    scope.validate()?;
+    anyhow::ensure!(scope.supported(), "unsupported collector scope");
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    create_account_evidence_tables(&tx)?;
+    tx.execute_batch(
+        "CREATE TABLE IF NOT EXISTS account_evidence_collection_state (
+        scope TEXT NOT NULL, source TEXT NOT NULL, payload TEXT NOT NULL,
+        PRIMARY KEY(scope,source));
+        CREATE TABLE IF NOT EXISTS account_evidence_collection_jobs (
+        scope TEXT NOT NULL, source TEXT NOT NULL, lane TEXT NOT NULL,
+        start_ms INTEGER NOT NULL,end_ms INTEGER NOT NULL,
+        traversed INTEGER NOT NULL, latest_complete INTEGER NOT NULL,
+        last_attempt_ms INTEGER NOT NULL, attempts INTEGER NOT NULL, batch_digest TEXT NOT NULL,
+        PRIMARY KEY(scope,source,lane,start_ms,end_ms));",
+    )?;
+    let key = serde_json::to_string(scope)?;
+    for source in [
+        hl_client::models::LedgerSource::FillFees,
+        hl_client::models::LedgerSource::Funding,
+        hl_client::models::LedgerSource::NonFunding,
+    ] {
+        let state = CollectionState::initial(scope.clone(), source, now)?;
+        tx.execute("INSERT OR IGNORE INTO account_evidence_collection_state(scope,source,payload) VALUES (?1,?2,?3)",
+            params![key,source.endpoint_type(),serde_json::to_string(&state)?])?;
+        load_collection_state(&tx, scope, source, now)?;
+    }
+    tx.commit()?;
+    Ok(())
+}
+pub(crate) fn load_collection_state(
+    conn: &Connection,
+    scope: &hl_client::models::LedgerScope,
+    source: hl_client::models::LedgerSource,
+    now: i64,
+) -> Result<crate::account_collector::CollectionState> {
+    let raw: String = conn.query_row(
+        "SELECT payload FROM account_evidence_collection_state WHERE scope=?1 AND source=?2",
+        params![serde_json::to_string(scope)?, source.endpoint_type()],
+        |r| r.get(0),
+    )?;
+    let state: crate::account_collector::CollectionState = serde_json::from_str(&raw)?;
+    anyhow::ensure!(
+        state.scope == *scope && state.source == source,
+        "collector row scope mismatch"
+    );
+    state.validate(now)?;
+    Ok(state)
+}
+pub(crate) fn oldest_collection_retry(
+    conn: &Connection,
+    scope: &hl_client::models::LedgerScope,
+    source: hl_client::models::LedgerSource,
+) -> Result<Option<hl_client::models::LedgerWindow>> {
+    use rusqlite::OptionalExtension;
+    Ok(conn.query_row("SELECT start_ms,end_ms FROM account_evidence_collection_jobs WHERE scope=?1 AND source=?2 AND latest_complete=0 ORDER BY last_attempt_ms,start_ms LIMIT 1",
+        params![serde_json::to_string(scope)?,source.endpoint_type()],|r|Ok(hl_client::models::LedgerWindow{start_ms:r.get(0)?,end_ms:r.get(1)?})).optional()?)
+}
+pub(crate) fn commit_collection_attempt(
+    conn: &mut Connection,
+    state: &crate::account_collector::CollectionState,
+    plan: &crate::account_collector::CollectionPlan,
+    batch: Option<&hl_client::models::LedgerBatch>,
+    error: Option<&str>,
+) -> Result<crate::account_collector::CollectionState> {
+    use crate::account_collector::{CollectionLane, DAY_MS};
+    use hl_client::models::{LedgerBatch, LedgerFetchFailure, LedgerTraversal};
+    use sha2::{Digest, Sha256};
+    anyhow::ensure!(
+        batch.is_some() != error.is_some(),
+        "collection requires one batch or request error"
+    );
+    let failed;
+    let b = match batch {
+        Some(b) => b,
+        None => {
+            failed = LedgerBatch::from_pages(
+                state.scope.clone(),
+                state.source,
+                plan.window.clone(),
+                Utc::now().timestamp_millis(),
+                vec![],
+                Some(LedgerFetchFailure::Request(
+                    error.unwrap_or("request unavailable").to_string(),
+                )),
+            )?;
+            &failed
+        }
+    };
+    let prepared = prepare_account_evidence(b)?;
+    anyhow::ensure!(
+        b.source == state.source
+            && b.window == plan.window
+            && b.scope.network == state.scope.network
+            && b.scope.origin == state.scope.origin
+            && b.scope.account == state.scope.account,
+        "collection batch source/account/window mismatch"
+    );
+    anyhow::ensure!(
+        plan.planned_at_ms <= b.collected_at_ms,
+        "collection precedes plan"
+    );
+    let token = format!(
+        "{:x}",
+        Sha256::digest(serde_json::to_vec(&(state, plan, batch, error))?)
+    );
+    let digest = &prepared.digest;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    let current = load_collection_state(
+        &tx,
+        &state.scope,
+        state.source,
+        Utc::now().timestamp_millis(),
+    )?;
+    if current.last_commit_token == token {
+        return Ok(current);
+    }
+    anyhow::ensure!(current == *state, "collector scheduling state changed");
+    let retry = oldest_collection_retry(&tx, &state.scope, state.source)?;
+    anyhow::ensure!(
+        state.plan(plan.planned_at_ms, retry)? == *plan,
+        "collector plan differs from persisted scheduling state"
+    );
+    let prior = load_account_evidence_checkpoint(&tx, &b.scope, b.source)?;
+    store_account_evidence_in_tx(&tx, b, prior.map(|c| c.revision), &prepared)?;
+    let complete = b.scope == state.scope && b.traversal == LedgerTraversal::QueryComplete;
+    let key = serde_json::to_string(&state.scope)?;
+    let source = state.source.endpoint_type();
+    tx.execute("INSERT INTO account_evidence_collection_jobs(scope,source,lane,start_ms,end_ms,traversed,latest_complete,last_attempt_ms,attempts,batch_digest)
+        VALUES (?1,?2,?3,?4,?5,?6,?6,?7,1,?8)
+        ON CONFLICT(scope,source,lane,start_ms,end_ms) DO UPDATE SET
+        traversed=MAX(traversed,excluded.traversed),latest_complete=excluded.latest_complete,
+        last_attempt_ms=excluded.last_attempt_ms,attempts=attempts+1,batch_digest=excluded.batch_digest",
+        params![key,source,format!("{:?}",plan.lane),plan.window.start_ms,plan.window.end_ms,complete,plan.planned_at_ms,digest])?;
+    // A successful retry of an exact window resolves its pending scheduling jobs in every lane.
+    // Previous raw failed batches remain append-only evidence; financial checkpoint rules still apply.
+    if complete {
+        tx.execute("UPDATE account_evidence_collection_jobs SET latest_complete=1,traversed=1 WHERE scope=?1 AND source=?2 AND start_ms=?3 AND end_ms=?4",
+            params![key,source,plan.window.start_ms,plan.window.end_ms])?;
+    }
+    let mut next = state.clone();
+    next.revision = state
+        .revision
+        .checked_add(1)
+        .filter(|v| *v <= i64::MAX as u64)
+        .ok_or_else(|| anyhow::anyhow!("collector revision overflow"))?;
+    next.turn = state
+        .turn
+        .checked_add(1)
+        .filter(|v| *v <= i64::MAX as u64)
+        .ok_or_else(|| anyhow::anyhow!("collector turn overflow"))?;
+    next.last_attempt_ms = plan.planned_at_ms;
+    next.last_commit_token = token;
+    if plan.lane == CollectionLane::Fresh {
+        next.next_start_ms = plan.window.end_ms;
+    }
+    if plan.lane == CollectionLane::Replay {
+        next.replay_start_ms = if plan.window.end_ms >= plan.planned_at_ms - 60_000 {
+            state.anchor_ms.max(plan.planned_at_ms - 60_000 - DAY_MS)
+        } else {
+            plan.window.end_ms
+        };
+    }
+    let mut observed = state.anchor_ms;
+    {
+        let mut stmt=tx.prepare("SELECT start_ms,end_ms FROM account_evidence_collection_jobs WHERE scope=?1 AND source=?2 AND traversed=1 ORDER BY start_ms,end_ms")?;
+        let rows = stmt.query_map(params![key, source], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, i64>(1)?))
+        })?;
+        for row in rows {
+            let (start, end) = row?;
+            anyhow::ensure!(
+                start >= state.anchor_ms && start <= end && end <= plan.planned_at_ms,
+                "corrupt collector job"
+            );
+            if start > observed {
+                break;
+            }
+            observed = observed.max(end);
+        }
+    }
+    // A recent lane can connect farther ahead; this is query history, never verified financial coverage.
+    next.observed_through_ms = observed;
+    next.next_start_ms = next.next_start_ms.max(observed);
+    next.validate(Utc::now().timestamp_millis())?;
+    let changed=tx.execute("UPDATE account_evidence_collection_state SET payload=?1 WHERE scope=?2 AND source=?3 AND payload=?4",
+        params![serde_json::to_string(&next)?,key,source,serde_json::to_string(state)?])?;
+    anyhow::ensure!(changed == 1, "collector state CAS failed");
+    tx.commit()?;
+    Ok(next)
 }
 
 #[derive(Debug, Clone)]

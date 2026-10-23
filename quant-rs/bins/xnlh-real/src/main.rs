@@ -1,3 +1,4 @@
+mod account_collector;
 mod alert;
 mod breaker;
 mod config;
@@ -116,11 +117,22 @@ async fn main() -> anyhow::Result<()> {
         // Offline means no credential lookup, HTTP/WS client, or exchange mutations.
         let engine =
             RealTradingEngine::new(Arc::new(NullBroker), factor, pool, conn, &app_cfg).await?;
-        run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
+        run_loop(engine, cli.once, app_cfg.poll_interval_secs, None).await?;
     } else {
         let hl = HlClient::from_env().await?;
+        let collector = if account_collector::should_collect(app_cfg.dry_run, cli.once) {
+            match hl.readonly_ledger_context() {
+                Ok(context) => Some((context, db_path.clone())),
+                Err(_) => {
+                    ts_eprintln!("[Collector] unavailable: account scope unsupported");
+                    None
+                }
+            }
+        } else {
+            None
+        };
         let engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
-        run_loop(engine, cli.once, app_cfg.poll_interval_secs).await?;
+        run_loop(engine, cli.once, app_cfg.poll_interval_secs, collector).await?;
     }
 
     Ok(())
@@ -147,6 +159,7 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
     // 注意: 这是 1s REST 轨的周期, 而该轨是 WS 失活时出场的**兜底**轨,
     // 把它调大会直接放大出场延迟, 故仅允许 >=1s 并对过大值告警。
     poll_interval_secs: u64,
+    collector: Option<(hl_client::client::ReadonlyLedgerContext, std::path::PathBuf)>,
 ) -> anyhow::Result<()> {
     let poll_interval_secs = poll_interval_secs.max(1);
     ts_println!("[Loop] Engine successfully initialized. Entering event-driven dual-track loop.");
@@ -177,6 +190,15 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
         return Ok(());
     }
 
+    let mut collector = collector.and_then(|(context, path)| {
+        match account_collector::AccountCollector::start(context, path) {
+            Ok(worker) => Some(worker),
+            Err(e) => {
+                ts_eprintln!("[Collector] ERROR: cannot start collection: {}", e);
+                None
+            }
+        }
+    });
     let mut last_hour_synced = boot_time.hour();
     let mut last_hourly_attempt: Option<Instant> = None;
     let mut last_reconcile = Instant::now();
@@ -235,6 +257,9 @@ async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>(
             _ = sync_interval.tick() => {
                 let now = Utc::now();
                 let need_record_equity = last_equity_record.elapsed() >= Duration::from_secs(30);
+                if need_record_equity {
+                    if let Some(worker)=collector.as_mut() { worker.observe(); }
+                }
                 let has_pos = engine.has_active_positions();
                 let need_reconcile = need_record_equity
                     || (has_pos && last_reconcile.elapsed() >= Duration::from_secs(5))
