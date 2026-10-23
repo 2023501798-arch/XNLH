@@ -296,8 +296,17 @@ fn run_worker_with_interval(
                         b.traversal != hl_client::models::LedgerTraversal::QueryComplete
                     });
                     let issues = batch.as_ref().map_or(0, |b| b.issues.len());
+                    let cost_status = if stop.load(Ordering::Acquire) {
+                        "cancelled; costs unallocated".to_string()
+                    } else {
+                        crate::db::run_cost_attribution(
+                            &mut conn,
+                            &scope,
+                            chrono::Utc::now().timestamp_millis(),
+                        )
+                    };
                     *health.lock().map_err(|_|anyhow::anyhow!("collector health lock poisoned"))?=
-                        format!("source={} observed_ms={} incomplete={} issues={} (query traversal only; costs unallocated)",state.source.endpoint_type(),next.observed_through_ms,incomplete,issues);
+                        format!("source={} observed_ms={} incomplete={} issues={} (query traversal only); cost={}",state.source.endpoint_type(),next.observed_through_ms,incomplete,issues,cost_status);
                     break;
                 }
                 Err(e) if sqlite_busy(&e) => {
@@ -838,5 +847,62 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(server.calls.load(Ordering::SeqCst), 0);
+    }
+    #[test]
+    fn collector_cost_failure_does_not_stop_three_source_http_and_evidence_commits() {
+        let dir = PrivateDir::new();
+        let path = dir.0.join("trading.db");
+        let mut c = crate::db::open_db(&path).unwrap();
+        let server = InfoFixture::new(false);
+        let ctx = server.context();
+        let scope = ctx.scope();
+        crate::db::run_cost_attribution(&mut c, &scope, chrono::Utc::now().timestamp_millis());
+        c.execute_batch("CREATE TRIGGER fail_cost BEFORE INSERT ON account_cost_revisions BEGIN SELECT RAISE(ABORT,'sidecar fail'); END;").unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let quit = stop.clone();
+        let health = Arc::new(Mutex::new(String::new()));
+        let status = health.clone();
+        let worker = std::thread::spawn(move || {
+            run_worker_with_interval(ctx, path, quit, &status, Duration::from_millis(5))
+        });
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            let sources: i64 = c
+                .query_row(
+                    "SELECT COUNT(DISTINCT source) FROM account_evidence_batches",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap_or(0);
+            if sources == 3 && health.lock().unwrap().contains("cost=unavailable/retry") {
+                break;
+            }
+            assert!(Instant::now() < deadline, "{}", health.lock().unwrap());
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        let observed_failure = health.lock().unwrap().clone();
+        stop.store(true, Ordering::Release);
+        worker.join().unwrap().unwrap();
+        // Cancellation may legitimately publish "cancelled" after the failure was observed.
+        assert!(observed_failure.contains("cost=unavailable/retry"));
+        let receipts: i64 = c
+            .query_row("SELECT COUNT(*) FROM account_evidence_batches", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert!(receipts >= 3);
+        assert!(
+            server.calls.load(Ordering::SeqCst) <= 2 * (receipts as usize + 1),
+            "sidecar must add no HTTP calls"
+        );
+        let revisions: i64 = c
+            .query_row("SELECT COUNT(*) FROM account_cost_revisions", [], |r| {
+                r.get(0)
+            })
+            .unwrap();
+        assert_eq!(
+            revisions, 1,
+            "failing sidecar must not consume revision/checkpoint"
+        );
     }
 }

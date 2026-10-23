@@ -554,6 +554,459 @@ pub(crate) fn commit_collection_attempt(
     Ok(next)
 }
 
+// Optional cost sidecar: heads are the current conclusion; revisions are immutable audit history.
+// Neither table is an equity/trade result and funding remains unallocated.
+fn initialize_cost_tables(conn: &Connection) -> Result<()> {
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS account_cost_heads(
+            scope TEXT NOT NULL,lifecycle_id TEXT NOT NULL,revision INTEGER NOT NULL,
+            input_digest TEXT NOT NULL,payload TEXT NOT NULL,last_attempt_ms INTEGER NOT NULL,
+            PRIMARY KEY(scope,lifecycle_id));
+         CREATE TABLE IF NOT EXISTS account_cost_revisions(
+            scope TEXT NOT NULL,lifecycle_id TEXT NOT NULL,revision INTEGER NOT NULL,
+            input_digest TEXT NOT NULL,payload TEXT NOT NULL,created_at TEXT NOT NULL,
+            PRIMARY KEY(scope,lifecycle_id,revision));
+         CREATE TABLE IF NOT EXISTS account_cost_claims(
+            scope TEXT NOT NULL,event_id TEXT NOT NULL,lifecycle_id TEXT NOT NULL,
+            PRIMARY KEY(scope,event_id));",
+    )?;
+    Ok(())
+}
+struct CostWork {
+    input: crate::cost_attribution::CostInput,
+    expected_revision: i64,
+    data_version: i64,
+    digest: String,
+    attempted_at_ms: i64,
+}
+/// Bound the bytes fetched from SQLite as well as the number of context rows.
+fn cost_rows(
+    conn: &Connection,
+    sql: &str,
+    args: &[&dyn rusqlite::ToSql],
+    budget: &mut usize,
+) -> Result<Vec<Vec<String>>> {
+    use crate::cost_attribution::{MAX_CONTEXT_BYTES, MAX_LIFECYCLE_ROWS};
+    let mut stmt = conn.prepare(sql)?;
+    let count = stmt.column_count();
+    let mut rows = stmt.query(args)?;
+    let mut out = Vec::new();
+    while let Some(row) = rows.next()? {
+        anyhow::ensure!(
+            out.len() < MAX_LIFECYCLE_ROWS,
+            "cost context row limit; deferred"
+        );
+        let mut item = Vec::new();
+        for col in 0..count {
+            let value = row.get_ref(col)?;
+            let text = value
+                .as_str()
+                .map_err(|_| anyhow::anyhow!("missing/oversized cost context field; deferred"))?;
+            *budget = budget
+                .checked_add(text.len())
+                .ok_or_else(|| anyhow::anyhow!("cost byte overflow"))?;
+            anyhow::ensure!(
+                *budget <= MAX_CONTEXT_BYTES,
+                "cost context byte limit; deferred"
+            );
+            item.push(text.to_owned());
+        }
+        out.push(item);
+    }
+    Ok(out)
+}
+const COST_JOURNAL: &str = "SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log
+    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive";
+fn data_version(conn: &Connection) -> Result<i64> {
+    Ok(conn.query_row("PRAGMA data_version", [], |r| r.get(0))?)
+}
+fn prepare_cost_work(
+    conn: &mut Connection,
+    scope: &hl_client::models::LedgerScope,
+    now: i64,
+) -> Result<CostWork> {
+    use crate::cost_attribution::*;
+    use hl_client::models::{LedgerBatch, LedgerSource};
+    use rusqlite::OptionalExtension;
+    use sha2::{Digest, Sha256};
+    scope.validate()?;
+    anyhow::ensure!(
+        scope.supported() && now > 86_400_000,
+        "invalid cost scope/clock"
+    );
+    initialize_cost_tables(conn)?;
+    let key = serde_json::to_string(scope)?;
+    let before = data_version(conn)?;
+    let tx = conn.transaction()?;
+    // Fair scheduling: an unresolved lifecycle cannot starve other recent engine lifecycles.
+    let candidate:Option<(String,i64)>=tx.query_row(
+        &format!("SELECT e.trade_id,COALESCE(h.revision,0) FROM ({COST_JOURNAL}) e
+            LEFT JOIN account_cost_heads h ON h.scope=?1 AND h.lifecycle_id=e.trade_id
+            WHERE e.event_type='position_opened' AND e.trade_id IS NOT NULL AND length(e.trade_id)<=256
+            AND (h.lifecycle_id IS NOT NULL OR julianday(e.timestamp)>=julianday(?2/1000.0,'unixepoch') OR julianday(e.timestamp) IS NULL)
+            ORDER BY COALESCE(h.last_attempt_ms,0),e.id LIMIT 1"),
+        params![key,now-86_400_000],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
+    let (lifecycle_id, expected_revision) = if let Some(pair) = candidate {
+        pair
+    } else {
+        let revision=tx.query_row("SELECT revision FROM account_cost_heads WHERE scope=?1 AND lifecycle_id='$account_unallocated'",
+            [&key],|r|r.get(0)).optional()?.unwrap_or(0);
+        ("$account_unallocated".into(), revision)
+    };
+    anyhow::ensure!(expected_revision >= 0, "corrupt cost revision");
+    let mut input = CostInput {
+        scope: scope.clone(),
+        lifecycle_id: lifecycle_id.clone(),
+        symbol: String::new(),
+        direction: 0,
+        entry_time_ms: 0,
+        open_quantity: 0.,
+        through_ms: now - 60_000,
+        exits: vec![],
+        batches: vec![],
+        unavailable: None,
+    };
+    let result = (|| -> Result<()> {
+        anyhow::ensure!(
+            lifecycle_id != "$account_unallocated",
+            "no uniquely owned lifecycle; account costs/funding unallocated"
+        );
+        let cap = MAX_CONTEXT_BYTES as i64;
+        let mut budget = 0;
+        let rows=cost_rows(&tx,&format!(
+            "SELECT timestamp,symbol,event_type,CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END
+             FROM ({COST_JOURNAL}) WHERE trade_id=?1 AND event_type IN ('position_opened','position_fill_increment') ORDER BY id"),
+             &[&lifecycle_id,&cap],&mut budget)?;
+        anyhow::ensure!(!rows.is_empty(), "opening lifecycle journal absent");
+        let first = &rows[0];
+        anyhow::ensure!(
+            first[2] == "position_opened",
+            "opening journal starts with increment"
+        );
+        input.entry_time_ms = timestamp_ms(&first[0])?;
+        input.symbol = first[1].clone();
+        anyhow::ensure!(
+            input.entry_time_ms <= input.through_ms,
+            "opening still within evidence safety lag"
+        );
+        let mut opened = false;
+        for row in rows {
+            anyhow::ensure!(
+                row[1] == input.symbol && timestamp_ms(&row[0])? == input.entry_time_ms,
+                "conflicting lifecycle time/symbol"
+            );
+            let value: serde_json::Value = serde_json::from_str(&row[3])?;
+            let direction = value
+                .get("direction")
+                .and_then(|x| x.as_i64())
+                .filter(|x| matches!(x, -1 | 1))
+                .ok_or_else(|| anyhow::anyhow!("invalid opening direction"))?
+                as i32;
+            anyhow::ensure!(
+                input.direction == 0 || input.direction == direction,
+                "conflicting opening direction"
+            );
+            input.direction = direction;
+            let field = if row[2] == "position_opened" {
+                anyhow::ensure!(!opened, "ambiguous duplicate opening lifecycle");
+                opened = true;
+                "size"
+            } else {
+                "cum_size"
+            };
+            let size = value
+                .get(field)
+                .and_then(|x| x.as_f64())
+                .filter(|x| x.is_finite() && *x > 0.)
+                .ok_or_else(|| anyhow::anyhow!("invalid committed opening quantity"))?;
+            anyhow::ensure!(
+                size >= input.open_quantity,
+                "opening cumulative quantity regressed"
+            );
+            input.open_quantity = size;
+        }
+        let sec = chrono::DateTime::from_timestamp_millis(input.entry_time_ms)
+            .ok_or_else(|| anyhow::anyhow!("invalid entry timestamp"))?
+            .format("%Y-%m-%d %H:%M:%S")
+            .to_string();
+        let twins:i64=tx.query_row(&format!("SELECT COUNT(DISTINCT trade_id) FROM ({COST_JOURNAL})
+            WHERE event_type='position_opened' AND symbol=?1 AND strftime('%Y-%m-%d %H:%M:%S',timestamp)=?2"),
+            params![input.symbol,sec],|r|r.get(0))?;
+        anyhow::ensure!(twins == 1, "same-second lifecycle ownership is ambiguous");
+        let exits=cost_rows(&tx,
+            "SELECT trade_id,entry_time,exit_time,direction,CAST(exit_price AS TEXT)
+             FROM trades WHERE symbol=?1 AND strftime('%Y-%m-%d %H:%M:%S',entry_time)=?2 ORDER BY rowid",
+            &[&input.symbol,&sec],&mut budget)?;
+        for row in exits {
+            let exit_time_ms = timestamp_ms(&row[2])?;
+            if exit_time_ms > input.through_ms {
+                continue;
+            }
+            let evidence=cost_rows(&tx,&format!("SELECT CASE WHEN length(CAST(data AS BLOB))<=?3 THEN data END
+                FROM ({COST_JOURNAL}) WHERE event_type='position_closed' AND trade_id=?1 AND symbol=?2 ORDER BY id"),
+                &[&row[0],&input.symbol,&cap],&mut budget)?;
+            anyhow::ensure!(
+                evidence.len() == 1,
+                "exit has no unique engine quantity evidence; external/legacy cost unallocated"
+            );
+            let value: serde_json::Value = serde_json::from_str(&evidence[0][0])?;
+            let quantity = value
+                .get("size")
+                .and_then(|x| x.as_f64())
+                .filter(|x| x.is_finite() && *x > 0.)
+                .ok_or_else(|| anyhow::anyhow!("exit quantity absent"))?;
+            let price: f64 = row[4].parse()?;
+            anyhow::ensure!(
+                value.get("exit_px").and_then(|x| x.as_f64()) == Some(price),
+                "exit event/trade price mismatch"
+            );
+            input.exits.push(ExitEvidence {
+                trade_id: row[0].clone(),
+                entry_time_ms: timestamp_ms(&row[1])?,
+                exit_time_ms,
+                quantity: quant_core::Quantity::new(quantity)
+                    .ok_or_else(|| anyhow::anyhow!("invalid cost exit quantity"))?,
+                price: quant_core::Price::new(price)
+                    .ok_or_else(|| anyhow::anyhow!("invalid cost exit price"))?,
+                direction: match row[3].as_str() {
+                    "LONG" => 1,
+                    "SHORT" => -1,
+                    _ => anyhow::bail!("invalid exit direction"),
+                },
+            });
+        }
+        // Retained jobs remain eligible after discovery's 24h horizon. A proven-flat head
+        // bounds rechecks to that lifecycle; later unrelated account traffic is not its input.
+        let old_payload: Option<String> = tx
+            .query_row(
+                "SELECT payload FROM account_cost_heads WHERE scope=?1 AND lifecycle_id=?2",
+                params![key, lifecycle_id],
+                |r| r.get(0),
+            )
+            .optional()?;
+        if let Some(payload) = old_payload {
+            if let FeeConclusion::FeesOnly {
+                opened_quantity,
+                remaining_quantity: 0.,
+                through_ms,
+                ..
+            } = serde_json::from_str::<FeeConclusion>(&payload)?
+            {
+                if opened_quantity.is_finite()
+                    && opened_quantity > 0.
+                    && (opened_quantity - input.open_quantity).abs() <= opened_quantity * 1e-12
+                    && through_ms >= input.entry_time_ms
+                    && through_ms <= input.through_ms
+                    && input.exits.iter().all(|e| e.exit_time_ms <= through_ms)
+                {
+                    input.through_ms = through_ms;
+                }
+            }
+        }
+        let mut stmt=tx.prepare("SELECT rowid,digest,
+            CASE WHEN length(CAST(payload AS BLOB))<=?4 THEN payload END,
+            CASE WHEN length(CAST(receipt AS BLOB))<=?4 THEN receipt END
+            FROM account_evidence_batches WHERE scope=?1 AND source=?2
+            AND (NOT json_valid(payload) OR
+                (json_extract(payload,'$.window.end_ms')>=?3 AND json_extract(payload,'$.window.start_ms')<=?5))
+            ORDER BY rowid LIMIT 129")?;
+        let mut rows = stmt.query(params![
+            key,
+            LedgerSource::FillFees.endpoint_type(),
+            input.entry_time_ms,
+            cap,
+            input.through_ms
+        ])?;
+        let mut record_count = 0usize;
+        while let Some(row) = rows.next()? {
+            anyhow::ensure!(
+                input.batches.len() < MAX_BATCHES,
+                "cost batch limit; deferred lifecycle"
+            );
+            let payload: String = row
+                .get(2)
+                .map_err(|_| anyhow::anyhow!("oversized evidence payload; deferred lifecycle"))?;
+            let receipt: String = row
+                .get(3)
+                .map_err(|_| anyhow::anyhow!("oversized evidence receipt; deferred lifecycle"))?;
+            budget = budget
+                .checked_add(payload.len() + receipt.len())
+                .ok_or_else(|| anyhow::anyhow!("cost input overflow"))?;
+            anyhow::ensure!(
+                budget <= MAX_CONTEXT_BYTES,
+                "cost evidence byte limit; deferred lifecycle"
+            );
+            let digest: String = row.get(1)?;
+            anyhow::ensure!(
+                format!("{:x}", Sha256::digest(payload.as_bytes())) == digest,
+                "cost source digest mismatch"
+            );
+            let batch: LedgerBatch = serde_json::from_str(&payload)?;
+            anyhow::ensure!(
+                batch.collected_at_ms <= now,
+                "future cost evidence collection time"
+            );
+            let receipt: AccountEvidenceReceipt = serde_json::from_str(&receipt)?;
+            record_count = record_count
+                .checked_add(batch.records.len())
+                .ok_or_else(|| anyhow::anyhow!("cost record count overflow"))?;
+            anyhow::ensure!(
+                record_count <= MAX_RECORDS,
+                "cost record limit; deferred lifecycle"
+            );
+            input.batches.push(ObservedBatch {
+                order: row.get(0)?,
+                batch,
+                conflicting_ids: receipt.conflicting_ids,
+            });
+        }
+        Ok(())
+    })();
+    if let Err(error) = result {
+        input.unavailable = Some(error.to_string().chars().take(512).collect());
+        input.batches.clear(); // Unknown context never retains an oversized working set.
+    }
+    if input.unavailable.is_none() {
+        if let FeeConclusion::FeesOnly {
+            remaining_quantity: 0.,
+            through_ms,
+            ..
+        } = evaluate(&input)
+        {
+            input.through_ms = through_ms;
+            input
+                .batches
+                .retain(|b| b.batch.window.start_ms <= through_ms);
+        }
+    }
+    tx.commit()?;
+    let after = data_version(conn)?;
+    anyhow::ensure!(
+        before == after,
+        "cost source changed during read; retry without consuming"
+    );
+    let digest = format!("{:x}", Sha256::digest(serde_json::to_vec(&input)?));
+    Ok(CostWork {
+        input,
+        expected_revision,
+        data_version: after,
+        digest,
+        attempted_at_ms: now,
+    })
+}
+fn commit_cost_work(
+    conn: &mut Connection,
+    work: &CostWork,
+    mut result: crate::cost_attribution::FeeConclusion,
+) -> Result<String> {
+    use crate::cost_attribution::FeeConclusion;
+    use rusqlite::OptionalExtension;
+    let key = serde_json::to_string(&work.input.scope)?;
+    let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+    anyhow::ensure!(
+        data_version(&tx)? == work.data_version,
+        "cost source changed before commit; retry without consuming"
+    );
+    let prior:Option<(i64,String,String)>=tx.query_row(
+        "SELECT revision,input_digest,payload FROM account_cost_heads WHERE scope=?1 AND lifecycle_id=?2",
+        params![key,work.input.lifecycle_id],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).optional()?;
+    anyhow::ensure!(
+        prior.as_ref().map_or(0, |p| p.0) == work.expected_revision,
+        "stale cost revision"
+    );
+    if let Some((_, digest, payload)) = &prior {
+        if digest == &work.digest {
+            tx.execute("UPDATE account_cost_heads SET last_attempt_ms=?3 WHERE scope=?1 AND lifecycle_id=?2",
+                params![key,work.input.lifecycle_id,work.attempted_at_ms])?;
+            let old: FeeConclusion = serde_json::from_str(payload)?;
+            tx.commit()?;
+            return Ok(cost_summary(&old));
+        }
+    }
+    // Claims are lifecycle ownership tombstones, not additive fee ledger rows.
+    // A partial close consumes a fraction inside one head, never the same event in another head.
+    if let FeeConclusion::FeesOnly {
+        claimed_fill_ids, ..
+    } = &result
+    {
+        for event in claimed_fill_ids {
+            let owner: Option<String> = tx
+                .query_row(
+                    "SELECT lifecycle_id FROM account_cost_claims WHERE scope=?1 AND event_id=?2",
+                    params![key, event],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if owner
+                .as_ref()
+                .is_some_and(|id| id != &work.input.lifecycle_id)
+            {
+                result = FeeConclusion::Unallocated {
+                    reason: "fill identity already owned by another lifecycle".into(),
+                };
+                break;
+            }
+        }
+    }
+    let payload = serde_json::to_string(&result)?;
+    let revision = work
+        .expected_revision
+        .checked_add(1)
+        .ok_or_else(|| anyhow::anyhow!("cost revision overflow"))?;
+    let created = DateTime::from_timestamp_millis(work.attempted_at_ms)
+        .ok_or_else(|| anyhow::anyhow!("invalid cost commit clock"))?
+        .format("%Y-%m-%d %H:%M:%S")
+        .to_string();
+    if let FeeConclusion::FeesOnly {
+        claimed_fill_ids, ..
+    } = &result
+    {
+        for event in claimed_fill_ids {
+            tx.execute("INSERT OR IGNORE INTO account_cost_claims(scope,event_id,lifecycle_id) VALUES (?1,?2,?3)",
+                params![key,event,work.input.lifecycle_id])?;
+        }
+    }
+    tx.execute("INSERT INTO account_cost_revisions(scope,lifecycle_id,revision,input_digest,payload,created_at) VALUES (?1,?2,?3,?4,?5,?6)",
+        params![key,work.input.lifecycle_id,revision,work.digest,payload,created])?;
+    tx.execute("INSERT INTO account_cost_heads(scope,lifecycle_id,revision,input_digest,payload,last_attempt_ms) VALUES (?1,?2,?3,?4,?5,?6)
+        ON CONFLICT(scope,lifecycle_id) DO UPDATE SET revision=excluded.revision,input_digest=excluded.input_digest,
+        payload=excluded.payload,last_attempt_ms=excluded.last_attempt_ms",
+        params![key,work.input.lifecycle_id,revision,work.digest,payload,work.attempted_at_ms])?;
+    tx.commit()?;
+    Ok(cost_summary(&result))
+}
+fn cost_summary(result: &crate::cost_attribution::FeeConclusion) -> String {
+    match result {
+        crate::cost_attribution::FeeConclusion::Unallocated { reason } => {
+            format!("unallocated: {reason}; funding unallocated; old PnL/risk unchanged")
+        }
+        crate::cost_attribution::FeeConclusion::FeesOnly {
+            slices, through_ms, ..
+        } => format!(
+            "fees-only slices={} through_ms={}; funding unallocated; old PnL/risk unchanged",
+            slices.len(),
+            through_ms
+        ),
+    }
+}
+/// A sidecar failure is visible but cannot abort evidence collection or a trading protection cycle.
+pub(crate) fn run_cost_attribution(
+    conn: &mut Connection,
+    scope: &hl_client::models::LedgerScope,
+    now: i64,
+) -> String {
+    match prepare_cost_work(conn, scope, now).and_then(|work| {
+        let result = crate::cost_attribution::evaluate(&work.input);
+        commit_cost_work(conn, &work, result)
+    }) {
+        Ok(status) => status,
+        Err(error) => format!(
+            "unavailable/retry: {}; funding unallocated; old PnL/risk unchanged",
+            error.to_string().chars().take(240).collect::<String>()
+        ),
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct SignalLogRecord {
     pub ts: String,
@@ -2584,5 +3037,482 @@ mod account_evidence_tests {
                 .unwrap()
                 .needs_revalidation
         );
+    }
+}
+
+#[cfg(test)]
+mod cost_sidecar_tests {
+    use super::*;
+    use crate::cost_attribution::{self, CostInput, FeeConclusion, ObservedBatch};
+    use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};
+    use serde_json::{json, Value};
+
+    fn fixture(conn: &mut Connection) -> (CostInput, i64) {
+        let now = Utc::now().timestamp_millis();
+        let base = (now - 120_000) / 1000 * 1000;
+        let mut input = cost_attribution::tests::complete();
+        input.entry_time_ms += base;
+        input.through_ms += base;
+        for e in &mut input.exits {
+            e.entry_time_ms += base;
+            e.exit_time_ms += base;
+        }
+        let mut raw: Vec<Value> =
+            serde_json::from_str(&input.batches[0].batch.pages[0].body).unwrap();
+        for fill in &mut raw {
+            fill["time"] = json!(fill["time"].as_i64().unwrap() + base);
+        }
+        input.batches = vec![ObservedBatch {
+            order: 1,
+            batch: LedgerBatch::from_pages(
+                input.scope.clone(),
+                LedgerSource::FillFees,
+                LedgerWindow {
+                    start_ms: base + 1000,
+                    end_ms: base + 9000,
+                },
+                base + 10000,
+                vec![LedgerPage {
+                    start_ms: base + 1000,
+                    body: serde_json::to_string(&raw).unwrap(),
+                }],
+                None,
+            )
+            .unwrap(),
+            conflicting_ids: vec![],
+        }];
+        let time = DateTime::from_timestamp_millis(input.entry_time_ms)
+            .unwrap()
+            .to_rfc3339();
+        commit_entry_fill_tx(
+            conn,
+            &EntryFillCommit {
+                symbol: "CRWV",
+                trade_id: &input.lifecycle_id,
+                direction: 1,
+                fill_sz: 2.,
+                fill_px: 100.,
+                sl_pct: 0.02,
+                entry_time: &time,
+                today_period: "test",
+                last_sig_key: "signal_test",
+                delete_inflight: true,
+            },
+        )
+        .unwrap();
+        for exit in &input.exits {
+            let entry = DateTime::from_timestamp_millis(exit.entry_time_ms)
+                .unwrap()
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string();
+            let end = DateTime::from_timestamp_millis(exit.exit_time_ms)
+                .unwrap()
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string();
+            quant_core::ledger::LiveTradeRecord {
+                ts: end.clone(),
+                trade_id: exit.trade_id.clone(),
+                symbol: "CRWV".into(),
+                direction: "LONG".into(),
+                alpha_name: "fixture".into(),
+                entry_price: 100.,
+                exit_price: exit.price.as_f64(),
+                entry_time: entry,
+                exit_time: end.clone(),
+                exit_type: "timeout".into(),
+                pnl: 1.,
+                pnl_pct: 0.01,
+                fee_total: 999.,
+                score: 1.,
+                confidence: 1.,
+                reason: "legacy fee must not change".into(),
+                signal_period: "test".into(),
+                funding_paid: 0.,
+                signal_open_price: 100.,
+            }
+            .insert(conn)
+            .unwrap();
+            insert_event(
+                conn,
+                &end,
+                "position_closed",
+                Some("CRWV"),
+                Some(&exit.trade_id),
+                Some(&json!({"size":exit.quantity,"exit_px":exit.price}).to_string()),
+            )
+            .unwrap();
+        }
+        store_account_evidence_batch(conn, &input.batches[0].batch, None).unwrap();
+        (input, now)
+    }
+    fn conn() -> Connection {
+        open_db(std::path::Path::new(":memory:")).unwrap()
+    }
+    fn head(c: &Connection) -> FeeConclusion {
+        let raw: String = c
+            .query_row(
+                "SELECT payload FROM account_cost_heads WHERE lifecycle_id='TRD_OPEN'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        serde_json::from_str(&raw).unwrap()
+    }
+    fn count(c: &Connection, table: &str) -> i64 {
+        c.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0))
+            .unwrap()
+    }
+    fn business(c: &Connection) -> String {
+        let mut all = Vec::new();
+        for table in [
+            "shadow_state",
+            "trades",
+            "event_log",
+            "pool_symbols",
+            "equity",
+            "position_snapshots",
+        ] {
+            let mut q = c
+                .prepare(&format!("SELECT * FROM {table} ORDER BY rowid"))
+                .unwrap();
+            let n = q.column_count();
+            all.push(
+                q.query_map([], |r| {
+                    Ok((0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect::<Vec<_>>())
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap(),
+            );
+        }
+        serde_json::to_string(&all).unwrap()
+    }
+    #[test]
+    fn cost_sqlite_real_entry_trade_evidence_to_head_and_replay() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        let before = business(&c);
+        let work = prepare_cost_work(&mut c, &input.scope, now).unwrap();
+        assert!(
+            work.input.unavailable.is_none(),
+            "{:?}",
+            work.input.unavailable
+        );
+        let result = cost_attribution::evaluate(&work.input);
+        assert!(
+            matches!(result, FeeConclusion::FeesOnly { .. }),
+            "{result:?}"
+        );
+        assert!(commit_cost_work(&mut c, &work, result.clone())
+            .unwrap()
+            .contains("fees-only"));
+        assert_eq!(head(&c), result);
+        assert_eq!(count(&c, "account_cost_claims"), 3);
+        // Lost reply: same source snapshot can be retried only with its current CAS revision.
+        let mut replay = prepare_cost_work(&mut c, &input.scope, now).unwrap();
+        assert_eq!(replay.digest, work.digest);
+        assert!(
+            commit_cost_work(&mut c, &replay, cost_attribution::evaluate(&replay.input)).is_ok()
+        );
+        assert_eq!(count(&c, "account_cost_revisions"), 1);
+        assert_eq!(business(&c), before);
+        replay.expected_revision = 0;
+        assert!(commit_cost_work(&mut c, &replay, result).is_err());
+    }
+    #[test]
+    fn cost_sqlite_failed_sidecar_keeps_raw_evidence_and_rolls_back_all_cost_writes() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        let before = business(&c);
+        initialize_cost_tables(&c).unwrap();
+        c.execute_batch("CREATE TRIGGER fail_cost BEFORE INSERT ON account_cost_revisions BEGIN SELECT RAISE(ABORT,'cost failure'); END;").unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("unavailable/retry"));
+        assert_eq!(count(&c, "account_evidence_batches"), 1);
+        assert_eq!(count(&c, "account_cost_claims"), 0);
+        assert_eq!(count(&c, "account_cost_heads"), 0);
+        assert_eq!(count(&c, "account_cost_revisions"), 0);
+        assert_eq!(business(&c), before);
+        c.execute_batch("DROP TRIGGER fail_cost").unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("fees-only"));
+    }
+    #[test]
+    fn cost_sqlite_conflicting_fee_retracts_current_conclusion_without_erasing_audit() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("fees-only"));
+        let old = head(&c);
+        let b = &input.batches[0].batch;
+        let mut raw: Vec<Value> = serde_json::from_str(&b.pages[0].body).unwrap();
+        raw[1]["fee"] = json!("0.99");
+        let changed = LedgerBatch::from_pages(
+            input.scope.clone(),
+            LedgerSource::FillFees,
+            b.window.clone(),
+            b.collected_at_ms + 1000,
+            vec![LedgerPage {
+                start_ms: b.window.start_ms,
+                body: serde_json::to_string(&raw).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        store_account_evidence_batch(&mut c, &changed, Some(1)).unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, now + 1).contains("unallocated"));
+        assert!(matches!(head(&c), FeeConclusion::Unallocated { .. }));
+        assert_eq!(count(&c, "account_cost_revisions"), 2);
+        let previous: String = c
+            .query_row(
+                "SELECT payload FROM account_cost_revisions WHERE revision=1",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            serde_json::from_str::<FeeConclusion>(&previous).unwrap(),
+            old
+        );
+        assert_eq!(count(&c, "account_cost_claims"), 3); // ownership tombstones survive loss of trust
+    }
+    #[test]
+    fn cost_sqlite_missing_quantity_and_same_second_reopen_are_not_guessed() {
+        for twins in [false, true] {
+            let mut c = conn();
+            let (input, now) = fixture(&mut c);
+            if twins {
+                let row: (String, String) = c
+                    .query_row(
+                        "SELECT timestamp,data FROM event_log WHERE event_type='position_opened'",
+                        [],
+                        |r| Ok((r.get(0)?, r.get(1)?)),
+                    )
+                    .unwrap();
+                insert_event(
+                    &c,
+                    &row.0,
+                    "position_opened",
+                    Some("CRWV"),
+                    Some("TRD_SECOND"),
+                    Some(&row.1),
+                )
+                .unwrap();
+            } else {
+                c.execute(
+                    "DELETE FROM event_log WHERE event_type='position_closed'",
+                    [],
+                )
+                .unwrap();
+            }
+            assert!(run_cost_attribution(&mut c, &input.scope, now).contains("unallocated"));
+            assert_eq!(count(&c, "account_cost_claims"), 0);
+        }
+    }
+    #[test]
+    fn cost_sqlite_overlarge_context_is_deferred_not_zero_or_consumed() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        c.execute(
+            "UPDATE event_log SET data=?1 WHERE event_type='position_opened'",
+            ["x".repeat(cost_attribution::MAX_CONTEXT_BYTES + 1)],
+        )
+        .unwrap();
+        let message = run_cost_attribution(&mut c, &input.scope, now);
+        assert!(
+            message.contains("unallocated") && message.contains("deferred"),
+            "{message}"
+        );
+        assert_eq!(count(&c, "account_cost_claims"), 0);
+    }
+    #[test]
+    fn cost_sqlite_fair_scheduler_keeps_unknown_lifecycle_from_starving_next() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        c.execute(
+            "UPDATE event_log SET data='{}' WHERE event_type='position_opened'",
+            [],
+        )
+        .unwrap();
+        let timestamp = DateTime::from_timestamp_millis(input.entry_time_ms + 1000)
+            .unwrap()
+            .to_rfc3339();
+        insert_event(
+            &c,
+            &timestamp,
+            "position_opened",
+            Some("BTC"),
+            Some("TRD_NEXT"),
+            Some("{}"),
+        )
+        .unwrap();
+        run_cost_attribution(&mut c, &input.scope, now);
+        run_cost_attribution(&mut c, &input.scope, now + 1);
+        assert_eq!(count(&c, "account_cost_heads"), 2);
+    }
+    #[test]
+    fn cost_sqlite_account_without_owned_lifecycle_stays_unknown() {
+        let mut c = conn();
+        let input = cost_attribution::tests::input();
+        let message = run_cost_attribution(&mut c, &input.scope, Utc::now().timestamp_millis());
+        assert!(
+            message.contains("no uniquely owned lifecycle")
+                && message.contains("funding unallocated")
+        );
+        assert_eq!(count(&c, "account_cost_claims"), 0);
+    }
+    #[test]
+    fn cost_sqlite_late_close_adds_revision_and_conserves_remaining_opening_fee() {
+        let mut c = conn();
+        let (input, _) = fixture(&mut c);
+        let full = &input.batches[0].batch;
+        let raw: Vec<Value> = serde_json::from_str(&full.pages[0].body).unwrap();
+        c.execute_batch("DELETE FROM account_evidence_batches; DELETE FROM account_evidence_events; DELETE FROM account_evidence_checkpoints;").unwrap();
+        let first = LedgerBatch::from_pages(
+            input.scope.clone(),
+            LedgerSource::FillFees,
+            LedgerWindow {
+                start_ms: full.window.start_ms,
+                end_ms: full.window.start_ms + 4000,
+            },
+            full.collected_at_ms,
+            vec![LedgerPage {
+                start_ms: full.window.start_ms,
+                body: serde_json::to_string(&raw[..2]).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        store_account_evidence_batch(&mut c, &first, None).unwrap();
+        let first_now = full.window.start_ms + 64_000;
+        assert!(run_cost_attribution(&mut c, &input.scope, first_now).contains("fees-only"));
+        let FeeConclusion::FeesOnly {
+            remaining_quantity,
+            remaining_opening_fee,
+            ..
+        } = head(&c)
+        else {
+            panic!("partial lifecycle");
+        };
+        assert_eq!(remaining_quantity, 1.5);
+        assert!((remaining_opening_fee - 0.15).abs() < 1e-12);
+        store_account_evidence_batch(&mut c, full, Some(1)).unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, first_now + 5000).contains("fees-only"));
+        let FeeConclusion::FeesOnly {
+            remaining_quantity,
+            remaining_opening_fee,
+            slices,
+            ..
+        } = head(&c)
+        else {
+            panic!("late close");
+        };
+        assert_eq!(remaining_quantity, 0.);
+        assert_eq!(remaining_opening_fee, 0.);
+        assert_eq!(slices.len(), 2);
+        assert_eq!(count(&c, "account_cost_revisions"), 2);
+    }
+    struct DiskCost(std::path::PathBuf);
+    impl DiskCost {
+        fn new() -> Self {
+            static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+            loop {
+                let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                let p = std::env::temp_dir()
+                    .join(format!("xnlh-cost-restart-{}-{n}", std::process::id()));
+                match std::fs::create_dir(&p) {
+                    Ok(()) => return Self(p),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("private cost fixture directory: {e}"),
+                }
+            }
+        }
+    }
+    impl Drop for DiskCost {
+        fn drop(&mut self) {
+            std::fs::remove_dir_all(&self.0).unwrap();
+        }
+    }
+    #[test]
+    fn cost_sqlite_restart_replays_idempotently_and_concurrent_source_write_invalidates_work() {
+        let dir = DiskCost::new();
+        let path = dir.0.join("private.db");
+        let mut c = open_db(&path).unwrap();
+        let (input, now) = fixture(&mut c);
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("fees-only"));
+        let expected = head(&c);
+        drop(c);
+        let mut c = open_db(&path).unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("fees-only"));
+        assert_eq!(head(&c), expected);
+        assert_eq!(count(&c, "account_cost_revisions"), 1);
+        let work = prepare_cost_work(&mut c, &input.scope, now).unwrap();
+        let other = Connection::open(&path).unwrap();
+        other
+            .execute(
+                "INSERT INTO shadow_state VALUES ('source_changed','yes')",
+                [],
+            )
+            .unwrap();
+        let result = cost_attribution::evaluate(&work.input);
+        assert!(commit_cost_work(&mut c, &work, result).is_err());
+        assert_eq!(count(&c, "account_cost_revisions"), 1);
+        drop(other);
+        drop(c);
+    }
+    #[test]
+    fn cost_sqlite_cross_lifecycle_claim_conflict_is_unknown_and_does_not_steal() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        initialize_cost_tables(&c).unwrap();
+        let key = serde_json::to_string(&input.scope).unwrap();
+        c.execute(
+            "INSERT INTO account_cost_claims VALUES (?1,'tid:1','TRD_OTHER')",
+            [&key],
+        )
+        .unwrap();
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("already owned"));
+        assert!(matches!(head(&c), FeeConclusion::Unallocated { .. }));
+        assert_eq!(count(&c, "account_cost_claims"), 1);
+        let owner: String = c
+            .query_row(
+                "SELECT lifecycle_id FROM account_cost_claims WHERE event_id='tid:1'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(owner, "TRD_OTHER");
+    }
+
+    #[test]
+    fn cost_sqlite_retained_closed_job_still_revalidates_after_discovery_horizon() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        assert!(run_cost_attribution(&mut c, &input.scope, now).contains("fees-only"));
+        let original = head(&c);
+        assert!(
+            run_cost_attribution(&mut c, &input.scope, now + 25 * 3_600_000).contains("fees-only")
+        );
+        assert_eq!(head(&c), original);
+        assert_eq!(count(&c, "account_cost_revisions"), 1);
+    }
+    #[test]
+    fn cost_sqlite_future_collection_time_is_not_accepted_after_clock_regression() {
+        use sha2::{Digest, Sha256};
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        let mut future = input.batches[0].batch.clone();
+        future.collected_at_ms = now + 86_400_000;
+        assert!(store_account_evidence_batch(&mut c, &future, Some(1)).is_err());
+        // Simulate a previously valid collection becoming future after a wall-clock regression.
+        let payload = serde_json::to_string(&future).unwrap();
+        let digest = format!("{:x}", Sha256::digest(payload.as_bytes()));
+        c.execute(
+            "UPDATE account_evidence_batches SET payload=?1,digest=?2",
+            params![payload, digest],
+        )
+        .unwrap();
+        let message = run_cost_attribution(&mut c, &input.scope, now);
+        assert!(message.contains("future cost evidence"), "{message}");
+        assert_eq!(count(&c, "account_cost_claims"), 0);
     }
 }

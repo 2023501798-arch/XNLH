@@ -1,3 +1,7 @@
+- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`implemented_final_validation_pending`；四业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
+
+> **真实成本归因实现待终验（codex）**：user“继续”批准四文件范围；已实现有界后台手续费侧账/部分退出守恒/版本修订/原子恢复，旧trade/风控/信号不变。价格数量使用领域类型、UTC边界收紧；测试与静态审查后已冻结业务候选，正式最终门禁待执行。未连接生产、未合main或部署。
+
 > **真实成本归因范围核查（codex；2026-10-23 15:20:47 UTC）**：user“下一步工作继续吧”；开仓已有trade_id原子落盘，不重做。下一批建议main注册/new cost_attribution/db/account_collector四业务文件，在既有后台建独立侧账：只归唯一可证手续费，部分平仓消费守恒/修订幂等，资金费身份未知继续未分配，不改旧trades/连亏/权益/模型。当前只完成静态闭包与计划，尚未实施。[最小范围与真实入口验收](../../archive/docs/COST_ATTRIBUTION_PLAN_CODEX_20261023.md)。
 
 - [ ] **T-DESIGN-20261023-COST-ATTRIBUTION**（codex）：`plan_ready_four_file_scope_not_implemented`。不将未分配资金费或净PnL消费政策计为完成。

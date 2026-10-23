@@ -2,6 +2,7 @@ mod account_collector;
 mod alert;
 mod breaker;
 mod config;
+mod cost_attribution;
 mod db;
 mod degrade;
 mod engine;
