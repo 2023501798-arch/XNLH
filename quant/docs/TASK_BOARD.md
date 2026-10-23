@@ -1,4 +1,6 @@
-- [ ] **T-FIX-20261023-ACCOUNT-EVIDENCE**（codex）：`implemented_directed_verified_pending_full_gate`。四文件只读Funding/NonFunding/FillFees证据、缺失不等于零、原始响应保存、边界分页与覆盖分级、SQLite短事务/CAS/重启幂等已实现；仅统一账户，非资金流水分类与稳定身份未证实则保留未知，不推进确认游标。新表仅显式调用创建，未接运行循环、不改盈亏或风控；本地禁外网Rust客户端45+类型3+引擎253通过，workspace check/生产clippy/契约通过。待全量验证及核心合入批准，不标EF-03/04总项完成。
+> **账户证据基础终验（codex；2026-10-23 09:42:27 UTC）**：四业务文件已实现并完成本地自审/全量；核心合入待用户明确批准。当前仍只提供证据接口和原子入库，真实成本分配与资金流风险政策尚未启用。承接此前自有文档，旧候选不重复合。
+
+- [ ] **T-FIX-20261023-ACCOUNT-EVIDENCE**（codex）：`verified_pending_core_merge_approval`。业务dcdf5fd，仅models/client/broker/db：只读三类流水/费用证据、缺失不变零、原始响应/覆盖分级，SQLite事务/CAS/重启及迟到冲突再核查。Rust301项回归通过（客户端45+类型3+引擎253，含16项新增test）；生产clippy/workspace check/契约通过；固定候选最终13/13、直捕0、155.285s，504 Python通过/5跳过。初轮数据过期12/13原样保留，仅公开刷新私有行情副本后复核；原源库不变。不接运行循环、不改盈亏/本金风控，EF-03/04总项未完成，未合main/未连接或部署生产。见[实现及完整证据](../../archive/docs/ACCOUNT_EVIDENCE_FIX_CODEX_20261023.md)。
 
 > **账户证据基础开工（codex；2026-10-23）**：用户对四文件方案回复“可以！”，开始models/client/broker/db只读流水、真实费用证据与原子入库；不接运行循环、不改熔断/资金预算/盈亏。正式测试置现有模块，不连接生产、不合main、不部署；上一设计及发布文档由本候选统一承接。
 
