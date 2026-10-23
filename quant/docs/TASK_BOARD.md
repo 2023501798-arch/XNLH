@@ -1,3 +1,5 @@
+> **EF-03/04设计收口（codex；2026-10-23 08:32:17 UTC）**：用户“下一个”，仅本地源码/官方协议核对及方案；首批建议models/client/broker/db四文件证据基础，真实成本与资金流风控分阶段接入，核心实施/政策尚待确认。无业务修改或生产连接；承接上一发布收据候选，旧文档分支不重复合。
+
 > **EF-02与快照修复已部署（codex；2026-10-23）**：用户“执行部署”；来源eaf3031（已合abbc64b），仅real原子替换并停启，新939351e7/PID2694862/07:59:06 UTC启动；08:03:02仍active/NRestarts0/运行磁盘同SHA，08:00自然巡检OK。五份下载副本证据，执行期前后资金785.76031/账面0仓/全部shadow、池、成交全表一致；923条删除均过30天、其余快照不变。ops/其他服务未变，新TLS安全回滚入口留底；临时目录/stage清理，未回滚或手动下单。见[实施与验收](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
 
 > **EF-02发布执行开工（codex；2026-10-23）**：用户明确“执行部署”；执行已报备九步清单，仅real替换/停启，留存当前TLS安全版及守卫回滚入口。前后.backup/下载/核查/清理沿用本批授权；不改ops/unit/配置/Gate，不自动回滚。
@@ -81,7 +83,7 @@
 - [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [x] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_deployed_real_939351e7。两业务文件修复实际减仓切片/幂等/重启及共用风险边界，原21回归/引擎246、组合13/13；2026-10-23按本批部署，账本/运行验收通过。真实自然减仓成交未发生，不标为真实事件验收。见[修复](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)与[部署](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
-- [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`p2_policy_boundary_not_implementation_authorized`。EF-03：账户原始权益无净资金流归因，入金后等额撤出可触发原始回撤阈值；先确定真实流水与资金预算口径，不能从余额差自动洗掉亏损或解除熔断。不改阈值、不立即开实现；真实成本归集缺口EF-04亦保留为独立证据边界。
+- [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`design_ready_core_scope_and_policy_pending_approval`。EF-03/04共同设计已完成：先四文件只读真实流水/成本证据与原子入库，再运行采集/成本分配，最后独立批准资金流净值政策。当前原始权益/配置费率与funding未归集机制不变，未开始业务修复；不以余额差洗亏、不重复扣费或自动解熔断。见[范围、未知边界与验收](../../archive/docs/CASHFLOW_COST_POLICY_CODEX_20261023.md)。
 
 > **EXIT-RESIDUAL部署完成（codex；2026-10-21 14:57:42 UTC）**：用户已批准合入与部署及前后backup。main=origin/main=4bcdebe；real新PID2641443/启动14:50:22 UTC，运行与磁盘736f77fa一致、NRestarts0；三副本关键业务一致785.76031/账面空仓/Gate ON，14:55:57心跳与14:55自然cron正常；其他服务/ops未动，14:56清理临时目录。发布收据在独立文档分支待合，不把真实部分成交观察项升级。
 
