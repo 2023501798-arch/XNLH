@@ -1,0 +1,283 @@
+{
+  "status": "preflight_ready_pending_final_execution_confirmation",
+  "recorded_utc": "2026-10-23 09:56:03 UTC",
+  "authorization": {
+    "merge_and_deploy": "user: 合 并且部署",
+    "database_backup": "user: 允许本批前后取副本核查并清理",
+    "actual_rollback": "not authorized / not executed"
+  },
+  "manifest": {
+    "source_commit": "0c52aa94ecb400f5090542d48c0aa7a22d731ce5",
+    "business_commit": "dcdf5fd347daeb2b29bfc90018d2cd9e8e18c9ed",
+    "diff_source_empty": true,
+    "quant_rs_diff_tested_business_empty": true,
+    "gate_receipt": {
+      "source_commit": "dcdf5fd347daeb2b29bfc90018d2cd9e8e18c9ed",
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py",
+        "--full"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-ledger-evidence-20261023",
+      "started_utc": "2026-10-23T09:37:08.515539+00:00",
+      "finished_utc": "2026-10-23T09:39:43.800868+00:00",
+      "elapsed_s": 155.2853628690001,
+      "proc_returncode": 0,
+      "backends": {
+        "xnlh-real": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-real",
+          "sha256": "395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1"
+        },
+        "xnlh-ops": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-ops",
+          "sha256": "572696608ffd03ceac4a5083b4d2277c417ba09af8db7f0c02edff03e344d408"
+        },
+        "backtest-cli": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+          "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+        }
+      },
+      "data_root": "/home/man_shan_ji/wt/codex-ledger-evidence-20261023/scratch/verification_data",
+      "log_sha256": "61335288df787b45d5180b812a2fe03ceb0d489f2c86858310d2eb0c566629ac"
+    },
+    "real": {
+      "path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/release/xnlh-real",
+      "sha256": "395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1",
+      "bytes": 7009400,
+      "gzip_path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/release/xnlh-real.gz",
+      "gzip_sha256": "5ea167fe4c5cbf5e2d14584d76295dd2a71428a68bfed762df4bc2c82fc6cd9f",
+      "gzip_bytes": 3314240
+    },
+    "remote_transfer_dir": "/tmp/xnlh-ledger-20261023-0c52aa9",
+    "backup_dir": "/opt/xnlh/backup/account-evidence-20261023-0c52aa9",
+    "expected_current_pid": 2694862,
+    "expected_current_real_sha256": "939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5",
+    "unchanged_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "ssh_proxy_port": 10808,
+    "rollback_sha256": "4ace5352ffefef2000f3a3b8c3bf317e358967687a4dd0fef30ea87ae31e0dde",
+    "rollback_command": "bash /opt/xnlh/backup/account-evidence-20261023-0c52aa9/rollback.sh",
+    "normal_write_scope": "replace real only; restart real only; retain guarded backup; no rollback executed",
+    "authorization": "user: 合 并且部署; separate user backup approval received; final replacement awaits baseline report confirmation per AGENTS"
+  },
+  "baseline": {
+    "integrity": [
+      "ok"
+    ],
+    "equity_latest_three": [
+      {
+        "ts": "2026-10-23 09:51:41",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 09:51:07",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      },
+      {
+        "ts": "2026-10-23 09:50:37",
+        "equity": 785.76031,
+        "capital": 785.76031,
+        "positions": 0
+      }
+    ],
+    "snapshot_batch": [
+      {
+        "id": 94474,
+        "ts": "2026-10-23 09:51:41",
+        "symbol": "__FLAT__",
+        "size": 0.0,
+        "entry_price": 0.0,
+        "mark_price": 0.0,
+        "notional": 0.0,
+        "notional_pct": 0.0,
+        "equity": 785.76031
+      }
+    ],
+    "risk": {
+      "capital": "785.76031",
+      "peak_equity": "805.651642",
+      "consecutive_losses": "0",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-23",
+      "exposure_pct": "0"
+    },
+    "gate": {
+      "asof": "2026-10-23 06:00:00",
+      "day": "2026-10-23",
+      "n_elig": 70,
+      "b_now": 0.0857,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -14.3,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.0857
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "pending_keys": {},
+    "equity_intervals_seconds": [
+      34.0,
+      30.0
+    ],
+    "trade_count": 20,
+    "source_sha256": "f7f01228f8bd5f48d6da351b6938b97b65a8d343b019e2ba70fa365e1a6cb948",
+    "pool_symbols": [
+      {
+        "symbol": "CRWV",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "GME",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "HIMS",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SAMSUNG",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      },
+      {
+        "symbol": "SOXL",
+        "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+        "updated_at": "2026-10-13 12:17:40"
+      }
+    ],
+    "all_shadow": {
+      "last_signal_hour_MRVL": "2026-09-14-d",
+      "last_signal_hour_SNDK": "2026-09-23-d",
+      "last_signal_hour_ARM": "2026-09-24-d",
+      "last_signal_hour_NBIS": "2026-09-25-d",
+      "last_signal_hour_SAMSUNG": "2026-09-28-d",
+      "last_signal_hour_KORU": "2026-09-28-d",
+      "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+      "peak_equity": "805.651642",
+      "consecutive_losses": "0",
+      "kill_switch_stopped": "0",
+      "kill_switch_reason": "",
+      "day_start_equity": "785.76031",
+      "daily_anchor_day": "2026-10-23",
+      "capital": "785.76031",
+      "exposure_pct": "0"
+    },
+    "breadth_gate_state": {
+      "asof": "2026-10-23 06:00:00",
+      "day": "2026-10-23",
+      "n_elig": 70,
+      "b_now": 0.0857,
+      "b_ref_7d": 0.2286,
+      "drop_pp": -14.3,
+      "new_trigger": false,
+      "state": "ON",
+      "cycle": {
+        "trigger": "2026-09-29",
+        "below_30": "2026-10-08",
+        "rise": null,
+        "resume": null,
+        "min_b": 0.0857
+      },
+      "needs_human": true,
+      "reason": null
+    },
+    "account_evidence_tables": []
+  },
+  "backup_transport": {
+    "remote_dir": "/tmp/xnlh-ledger-20261023-0c52aa9-preflight",
+    "proxy_port": 10808,
+    "artifacts": [
+      {
+        "name": "trading_log_preflight.db",
+        "bytes": 17207296,
+        "sha256": "f7f01228f8bd5f48d6da351b6938b97b65a8d343b019e2ba70fa365e1a6cb948",
+        "local_path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/baseline/trading_log_preflight.db"
+      },
+      {
+        "name": "trading_log_preflight.db.gz",
+        "bytes": 2604351,
+        "sha256": "b5d8c67f2076d42adc63bfab52d2abe636586e788578b724e8817508102d73cb",
+        "local_path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/baseline/trading_log_preflight.db.gz"
+      }
+    ],
+    "download_returncode": 0,
+    "remote_log_sha256": "9e75a2447855b25550bd9e1ea401b694a794200578e6565249da44a3b7d2c30f"
+  },
+  "local_smoke": {
+    "command": [
+      "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/release/xnlh-real",
+      "--once",
+      "--dry-run"
+    ],
+    "returncode": 0,
+    "seconds": 0.068,
+    "network_namespace": true,
+    "isolated_data_dir": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/smoke-runtime/data",
+    "log_sha256": "240a3372924981491431dca6a1cec2e08a0cbb88070b187e746d1728db1c05b2"
+  },
+  "remote_preflight_log": "2026-10-23 09:52:08 UTC\nMainPID=2694862\nNRestarts=0\nExecMainStartTimestamp=Fri 2026-10-23 07:59:06 UTC\nActiveState=active\nSubState=running\nactive\nactive\n939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5  /proc/2694862/exe\n939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n17207296 /tmp/xnlh-ledger-20261023-0c52aa9-preflight/trading_log_preflight.db\n2604351 /tmp/xnlh-ledger-20261023-0c52aa9-preflight/trading_log_preflight.db.gz\nf7f01228f8bd5f48d6da351b6938b97b65a8d343b019e2ba70fa365e1a6cb948  /tmp/xnlh-ledger-20261023-0c52aa9-preflight/trading_log_preflight.db\nb5d8c67f2076d42adc63bfab52d2abe636586e788578b724e8817508102d73cb  /tmp/xnlh-ledger-20261023-0c52aa9-preflight/trading_log_preflight.db.gz\nMainPID=2694862\nNRestarts=0\nActiveState=active\n939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5  /proc/2694862/exe\n939351e78e96b88d2d602d06e58aa06ba99e0d21b7aa0c45838e1491e0c22ed5  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\n2026-10-23 09:41:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:42:04 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:42:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:43:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:43:40 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:44:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:44:46 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:45:17 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:45:50 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:46:21 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:46:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:47:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:47:57 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:48:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:49:00 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:49:33 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:50:06 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:50:37 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:51:10 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-23 09:51:41 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[OK] 2026-10-23 09:45:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-23 09:50:01\n2026-10-23 09:52:09 UTC\n",
+  "backup_remote_receipt": {
+    "proxy_port": 10808,
+    "remote_dir": "/tmp/xnlh-ledger-20261023-0c52aa9-preflight",
+    "returncode": 0,
+    "script": "set -euo pipefail\nr=/tmp/xnlh-ledger-20261023-0c52aa9-preflight\ntest ! -e \"$r\"\nmkdir -m 700 \"$r\"\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\nsystemctl show xnlh-real -p ActiveState -p SubState -p MainPID -p NRestarts -p ExecMainStartTimestamp\nsystemctl is-active xnlh-dashboard xnlh-market-collector\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/trading_log_preflight.db\"\ngzip -c -9 \"$r/trading_log_preflight.db\" > \"$r/trading_log_preflight.db.gz\"\nstat -c '%s %n' \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsha256sum \"$r/trading_log_preflight.db\" \"$r/trading_log_preflight.db.gz\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\nsha256sum \"/proc/$pid/exe\" /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops\ntail -n 20 /opt/xnlh/data/logs/trading.log\ntail -n 3 /opt/xnlh/data/logs/heartbeat.log\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\n"
+  },
+  "cleanup_log": "CLEAN\n",
+  "source_proof": {
+    "source_commit": "0c52aa94ecb400f5090542d48c0aa7a22d731ce5",
+    "business_commit": "dcdf5fd347daeb2b29bfc90018d2cd9e8e18c9ed",
+    "diff_source_empty": true,
+    "quant_rs_diff_tested_business_empty": true,
+    "gate_receipt": {
+      "source_commit": "dcdf5fd347daeb2b29bfc90018d2cd9e8e18c9ed",
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py",
+        "--full"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-ledger-evidence-20261023",
+      "started_utc": "2026-10-23T09:37:08.515539+00:00",
+      "finished_utc": "2026-10-23T09:39:43.800868+00:00",
+      "elapsed_s": 155.2853628690001,
+      "proc_returncode": 0,
+      "backends": {
+        "xnlh-real": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-real",
+          "sha256": "395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1"
+        },
+        "xnlh-ops": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-ops",
+          "sha256": "572696608ffd03ceac4a5083b4d2277c417ba09af8db7f0c02edff03e344d408"
+        },
+        "backtest-cli": {
+          "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+          "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+        }
+      },
+      "data_root": "/home/man_shan_ji/wt/codex-ledger-evidence-20261023/scratch/verification_data",
+      "log_sha256": "61335288df787b45d5180b812a2fe03ceb0d489f2c86858310d2eb0c566629ac"
+    },
+    "real": {
+      "path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/release/xnlh-real",
+      "sha256": "395f09b0ea4b6abd7758b54fb0ee76264d5f4d904c4ca5d17610eb382c82fea1",
+      "bytes": 7009400,
+      "gzip_path": "/mnt/d/XNLH/scratch/account-evidence-deploy-20261023/release/xnlh-real.gz",
+      "gzip_sha256": "5ea167fe4c5cbf5e2d14584d76295dd2a71428a68bfed762df4bc2c82fc6cd9f",
+      "gzip_bytes": 3314240
+    }
+  }
+}
