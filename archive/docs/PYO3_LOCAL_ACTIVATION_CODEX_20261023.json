@@ -1,0 +1,139 @@
+{
+  "source_main": "abbc64b714b79b8fcc9a5bed94acd237170b3192",
+  "authorization": "user: 好 开始下一部分",
+  "before": {
+    "python": "/home/man_shan_ji/xnlh-venv/bin/python",
+    "site": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages",
+    "package": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs",
+    "metadata": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_pyo3-1.0.0.dist-info",
+    "before_so_sha256": "2e4eb8426592dc7868182b0619246c0396d525e6fd7f22b64a233f86b4513f8b",
+    "direct_url_before": "{\"dir_info\": {\"editable\": true}, \"url\": \"file:///mnt/d/XNLH/quant-rs/crates/quant-pyo3\"}",
+    "roots": [
+      "quant_rs",
+      "quant_pyo3-1.0.0.dist-info"
+    ],
+    "files": [
+      {
+        "relative_path": "quant_rs/__init__.py",
+        "sha256": "36ba6e16646d8762c8c8a21de7bda76eea660575ff2158a6500fd6357bc16e52",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_rs/__pycache__/__init__.cpython-312.pyc",
+        "sha256": "7a7a71eff63baf76d408f8363e3aa32a4b8fd65471d23df8752ad896c9d5a6f5",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so",
+        "sha256": "2e4eb8426592dc7868182b0619246c0396d525e6fd7f22b64a233f86b4513f8b",
+        "mode": 493
+      },
+      {
+        "relative_path": "quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so.bak-20260913",
+        "sha256": "2c84224f8305477b12bacf0972515d463839a21ae001c0b6825521f19ba8438b",
+        "mode": 493
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/INSTALLER",
+        "sha256": "ceebae7b8927a3227e5303cf5e0f1f7b34bb542ad7250ac03fbcde36ec2f1508",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/METADATA",
+        "sha256": "92870d485650ecb43293a49eef0c467596495c2f85eca8e0b461dcd270ee93f5",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/RECORD",
+        "sha256": "a7df062719daada48893e1b6454d9ac15a0db9182e239a6642ee69b90dc97d53",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/REQUESTED",
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/WHEEL",
+        "sha256": "bac9d1585ba89ae0062864f3aa5af50c92a0458236556be1eb9596c4d9c40ea7",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/direct_url.json",
+        "sha256": "74c0f0da29ef9f0af64146892bec3998a9dff294bbb48b74cab5cf2e49d3f890",
+        "mode": 420
+      },
+      {
+        "relative_path": "quant_pyo3-1.0.0.dist-info/sboms/quant-pyo3.cyclonedx.json",
+        "sha256": "35ca36f16bec48ed13a89aebda5edf8ebdf73f6cca97b989d39cd9e67a8e12a6",
+        "mode": 420
+      }
+    ],
+    "backup": "/mnt/d/XNLH/scratch/pyo3-activation-20261023/quant-pyo3-before.tar.gz",
+    "backup_sha256": "be1a3288b9e1a3532b6d64804a64e742976bb2f3f24cbc3e73dbf5d424295d61",
+    "wheel": "/mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl",
+    "wheel_sha256": "5bc5c6eebe3b16f57fb128dc69f1c7ba5a248d46348ff72019bbfa69c116ebf0",
+    "recorded_utc": "2026-10-23T06:41:46.378640+00:00"
+  },
+  "install": {
+    "command": [
+      "/home/man_shan_ji/xnlh-venv/bin/python",
+      "-m",
+      "pip",
+      "install",
+      "--no-index",
+      "--no-deps",
+      "--force-reinstall",
+      "/mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl"
+    ],
+    "returncode": 0,
+    "log_sha256": "319d1e39b74d3c8fd86bb631a369231f2d333cacb351f1d2348364423cadcc16"
+  },
+  "installed": {
+    "module": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/__init__.py",
+    "extension_sha256": {
+      "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85"
+    },
+    "direct_url_after": "{\"archive_info\": {\"hash\": \"sha256=5bc5c6eebe3b16f57fb128dc69f1c7ba5a248d46348ff72019bbfa69c116ebf0\", \"hashes\": {\"sha256\": \"5bc5c6eebe3b16f57fb128dc69f1c7ba5a248d46348ff72019bbfa69c116ebf0\"}}, \"url\": \"file:///mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl\"}"
+  },
+  "targeted": {
+    "command": [
+      "/home/man_shan_ji/xnlh-venv/bin/python",
+      "-m",
+      "pytest",
+      "-q",
+      "-rs",
+      "-p",
+      "no:cacheprovider",
+      "quant/tests/test_pyo3_boundary_contract.py",
+      "quant/tests/test_pyo3_acceleration.py"
+    ],
+    "proc_returncode": 0,
+    "seconds": 11.726,
+    "loaded_extension": {
+      "module": "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/__init__.py",
+      "extensions": {
+        "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/quant_rs.cpython-312-x86_64-linux-gnu.so": "cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85"
+      }
+    },
+    "source_data_unchanged": true,
+    "source_sha256_after": "401c50b8503f9c512a4f0fc456e4326f64b7a1c77cd7eebc882e2455c7db4a3e",
+    "credential_paths_hidden": [
+      "/mnt/d/XNLH/.env"
+    ],
+    "network_namespace": true,
+    "log_sha256": "78a736bcdd9c32e9777f9927662d6a63eb06232a9e01d52d9369e09b27ca9a55",
+    "finished_utc": "2026-10-23T06:42:57.502047+00:00"
+  },
+  "raw_test_log": ".............                                                            [100%]\n13 passed in 10.48s\n",
+  "raw_install_log": "Processing /mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl\nInstalling collected packages: quant-pyo3\n  Attempting uninstall: quant-pyo3\n    Found existing installation: quant-pyo3 1.0.0\n    Uninstalling quant-pyo3-1.0.0:\n      Successfully uninstalled quant-pyo3-1.0.0\nSuccessfully installed quant-pyo3-1.0.0\n",
+  "operators": {
+    "activate.py": "from pathlib import Path\nimport importlib.metadata as md,sysconfig,hashlib,tarfile,json,subprocess,os,datetime\nO=Path('/mnt/d/XNLH/scratch/pyo3-activation-20261023');V=Path('/home/man_shan_ji/xnlh-venv/bin/python');site=Path(sysconfig.get_path('purelib'))\nsha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()\nwheel=Path('/mnt/d/XNLH/scratch/dependency-remainders-20261023/wheels/quant_pyo3-1.0.0-cp312-cp312-manylinux_2_34_x86_64.whl')\nassert sha(wheel)=='5bc5c6eebe3b16f57fb128dc69f1c7ba5a248d46348ff72019bbfa69c116ebf0'\ndist=md.distribution('quant-pyo3');metadata=Path(dist._path);package=site/'quant_rs'\nassert metadata.parent==package.parent==site and not metadata.is_symlink() and not package.is_symlink()\nso=package/'quant_rs.cpython-312-x86_64-linux-gnu.so';assert sha(so)=='2e4eb8426592dc7868182b0619246c0396d525e6fd7f22b64a233f86b4513f8b'\nmanifest={'python':str(V),'site':str(site),'package':str(package),'metadata':str(metadata),'before_so_sha256':sha(so),'direct_url_before':dist.read_text('direct_url.json'),'roots':[package.name,metadata.name],'files':[]}\nfor root in [package,metadata]:\n for path in sorted(root.rglob('*')):\n  assert not path.is_symlink(),str(path)\n  if path.is_file():manifest['files'].append({'relative_path':str(path.relative_to(site)),'sha256':sha(path),'mode':path.stat().st_mode & 0o777})\nbackup=O/'quant-pyo3-before.tar.gz';assert not backup.exists()\nwith tarfile.open(backup,'w:gz') as tar:\n for root in [package,metadata]:tar.add(root,arcname=root.name)\nwith tarfile.open(backup,'r:gz') as tar:\n for row in manifest['files']:\n  f=tar.extractfile(row['relative_path']);assert f is not None and hashlib.sha256(f.read()).hexdigest()==row['sha256']\nmanifest.update(backup=str(backup),backup_sha256=sha(backup),wheel=str(wheel),wheel_sha256=sha(wheel),recorded_utc=datetime.datetime.now(datetime.timezone.utc).isoformat())\n(O/'before-manifest.json').write_text(json.dumps(manifest,indent=2)+'\\n')\nenv={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LD_LIBRARY_PATH')};env.update(PYTHONDONTWRITEBYTECODE='1',PYTHON_DOTENV_DISABLED='1',PIP_DISABLE_PIP_VERSION_CHECK='1')\ncmd=[str(V),'-m','pip','install','--no-index','--no-deps','--force-reinstall',str(wheel)]\nwith (O/'install.log').open('w') as f:p=subprocess.run(cmd,env=env,cwd=O,stdout=f,stderr=subprocess.STDOUT)\n(O/'install-receipt.json').write_text(json.dumps({'command':cmd,'returncode':p.returncode,'log_sha256':sha(O/'install.log')},indent=2)+'\\n')\nassert p.returncode==0,(O/'install.log').read_text()\nprobe=\"import quant_rs,json,hashlib;from pathlib import Path;p=Path(quant_rs.__file__);print(json.dumps({'module':str(p),'extension_sha256':{str(q):hashlib.sha256(q.read_bytes()).hexdigest() for q in p.parent.glob('*.so')}}))\"\nloaded=json.loads(subprocess.check_output([str(V),'-c',probe],env=env,cwd=O,text=True));assert loaded['module']==str(package/'__init__.py')\nassert list(loaded['extension_sha256'].values())==['cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85']\nloaded.update(direct_url_after=md.distribution('quant-pyo3').read_text('direct_url.json'))\n(O/'installed-loader.json').write_text(json.dumps(loaded,indent=2)+'\\n')\nprint('backup verified; exact wheel installed; fresh process loads expected patched extension')\n",
+    "verify.py": "from pathlib import Path\nimport subprocess,os,sys,json,time,hashlib,datetime\nW=Path('/home/man_shan_ji/wt/codex-pyo3-activation-20261023');O=Path('/mnt/d/XNLH/scratch/pyo3-activation-20261023');V='/home/man_shan_ji/xnlh-venv/bin/python'\nif '--inside' not in sys.argv:sys.exit(subprocess.run(['unshare','-Urmn','--',V,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'');hidden=[]\nfor path in [Path('/mnt/d/XNLH/.env'),Path('/mnt/d/XNLH/quant/.env'),W/'.env',W/'quant/.env',W.parent/'.env',Path('/home/man_shan_ji/.env')]:\n if path.is_file():subprocess.run(['mount','--bind',str(empty),str(path)],check=True);hidden.append(str(path))\nenv={k:v for k,v in os.environ.items() if k in ('PATH','HOME','LD_LIBRARY_PATH')};env.update(PYTHONPATH=str(W)+':'+str(W/'quant'),XNLH_DATA_DIR=str(W/'scratch/test-data'),PYTHONDONTWRITEBYTECODE='1',PYTHON_DOTENV_DISABLED='1')\nprobe=\"import quant_rs,hashlib,json;from pathlib import Path;p=Path(quant_rs.__file__);print(json.dumps({'module':str(p),'extensions':{str(q):hashlib.sha256(q.read_bytes()).hexdigest() for q in p.parent.glob('*.so')}}))\"\nloaded=json.loads(subprocess.check_output([V,'-c',probe],env=env,cwd=W,text=True));assert loaded['module'].startswith('/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/quant_rs/')\nassert list(loaded['extensions'].values())==['cbcfffb182475bf23fd9532ad3eddefe54fa0a7fa25cb46a66ad1dfc33a2fb85']\ncmd=[V,'-m','pytest','-q','-rs','-p','no:cacheprovider','quant/tests/test_pyo3_boundary_contract.py','quant/tests/test_pyo3_acceleration.py']\nstart=time.monotonic()\nwith (O/'targeted-tests.log').open('w') as f:p=subprocess.run(cmd,cwd=W,env=env,stdout=f,stderr=subprocess.STDOUT)\nsource=json.loads((O/'test-input.json').read_text());nowhash=hashlib.sha256(Path(source['source']).read_bytes()).hexdigest();assert nowhash==source['source_sha256']\nr={'command':cmd,'proc_returncode':p.returncode,'seconds':round(time.monotonic()-start,3),'loaded_extension':loaded,'source_data_unchanged':True,'source_sha256_after':nowhash,'credential_paths_hidden':hidden,'network_namespace':True,'log_sha256':hashlib.sha256((O/'targeted-tests.log').read_bytes()).hexdigest(),'finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat()}\n(O/'targeted-tests-receipt.json').write_text(json.dumps(r,indent=2)+'\\n');print((O/'targeted-tests.log').read_text());print(json.dumps(r,indent=2));sys.exit(p.returncode)\n"
+  },
+  "business_source_changed": false,
+  "production_connection": false,
+  "production_db_read": false,
+  "production_write": false,
+  "existing_long_lived_processes_restarted": false
+}
