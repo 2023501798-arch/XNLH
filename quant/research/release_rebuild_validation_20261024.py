@@ -63,8 +63,10 @@ def fixture(path):
     start = datetime.datetime(2026, 9, 1, tzinfo=datetime.timezone.utc)
     for symbol, sign in (("UP", 1), ("DOWN", -1)):
         for i in range(240):
-            o = 100 + sign * (i % 12) * 0.7
-            close = o + sign * 1.4
+            hour = i % 24
+            step = min(max(hour - 13, 0), 3)
+            o = 100 + sign * (0 if step <= 1 else step + 1)
+            close = 100 + sign * (0 if step == 0 else step + 2)
             c.execute(
                 "INSERT INTO ohlcv_1h VALUES(?,?,?,?,?,?,?)",
                 (
@@ -238,6 +240,17 @@ chroot "$root" /usr/bin/env -i HOME=/root PATH=/opt/rust/bin:/usr/bin:/bin CARGO
             shutil.copy2(root / "input" / side / name, out / (side + "-" + name))
     curve = json.loads((root / "input/a/equity.json").read_text())
     directions = {t["direction"] for c in curve.values() for t in c["trades"]}
+    (out / "coverage.json").write_text(
+        json.dumps(
+            {
+                "directions": sorted(directions),
+                "artifacts": artifacts,
+                "comparisons": comparisons,
+            },
+            indent=2,
+        )
+        + "\n"
+    )
     assert directions == {1, -1}, directions
 
     def normalize(text):
