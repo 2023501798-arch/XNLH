@@ -1,6 +1,8 @@
+> **旧归档兼容修复开工（codex；2026-10-24 UTC）**：按既定db.rs单业务文件范围继续；先真实旧DDL反例，再只读兼容。缺原事件时间保持未知，保留旧head失证据撤回/claims与重启幂等；不修改生产、schema或旧盈亏政策。
+
 > **手续费侧账生产执行结果（codex；2026-10-24 03:10:49 UTC）**：user明确执行，real a172ce8f/PID2815171/02:58:01 UTC启动；截至03:08 active/NRestarts0，其他服务/ops不变，资金785.76031/空仓及全shadow、池、成交一致，暂存/stage已清。核心运行通过，但首个自然后台周期证实旧archive无timestamp致费用SQL失败，三张cost表空；费用侧账验收未通过，另立P1，不标总项完成。未回滚。[执行证据与后继范围](../../archive/docs/T_DEP_20261024_COST_ATTRIBUTION_CODEX.md)。
 
-- [ ] **T-FIX-20261024-COST-LEGACY-ARCHIVE**（codex）：`confirmed_p1_pending_repair`。仅db.rs建议范围；兼容真实旧归档schema，缺原时间不猜，补真实旧DDL/新生命周期/重启及旧head失证据反例；尚未改业务代码。
+- [ ] **T-FIX-20261024-COST-LEGACY-ARCHIVE**（codex）：`in_progress_single_file_legacy_archive_compat`。仅db.rs建议范围；兼容真实旧归档schema，缺原时间不猜，补真实旧DDL/新生命周期/重启及旧head失证据反例；尚未改业务代码。
 
 > **手续费侧账生产执行开工（codex；2026-10-24 UTC）**：user明确“执行本批 real 部署”；仅real按已报备固定清单替换停启，前后backup授权沿用本批。执行前即时基线刷新与旧SHA守卫，异常停止报告，不自行回滚。
 

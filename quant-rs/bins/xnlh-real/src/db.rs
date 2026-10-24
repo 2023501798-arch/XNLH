@@ -615,8 +615,22 @@ fn cost_rows(
     }
     Ok(out)
 }
-const COST_JOURNAL: &str = "SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log
-    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive";
+/// Do not migrate legacy archives or treat insertion time as execution time.
+fn cost_journal_sql(conn: &Connection) -> Result<String> {
+    let mut stmt = conn.prepare("PRAGMA table_info(event_log_archive)")?;
+    let columns = stmt
+        .query_map([], |row| row.get::<_, String>(1))?
+        .collect::<rusqlite::Result<Vec<_>>>()?;
+    let has_timestamp = columns.iter().any(|c| c.eq_ignore_ascii_case("timestamp"));
+    let event_time = if has_timestamp { "timestamp" } else { "NULL" };
+    // created_at is only a discovery hint. It never enters CostInput as an event time.
+    Ok(format!(
+        "SELECT id,timestamp,event_type,symbol,trade_id,data,
+        COALESCE(timestamp,created_at) AS discovery_time FROM event_log
+        UNION ALL SELECT id,{event_time} AS timestamp,event_type,symbol,trade_id,data,
+        COALESCE({event_time},created_at) AS discovery_time FROM event_log_archive"
+    ))
+}
 fn data_version(conn: &Connection) -> Result<i64> {
     Ok(conn.query_row("PRAGMA data_version", [], |r| r.get(0))?)
 }
@@ -638,12 +652,13 @@ fn prepare_cost_work(
     let key = serde_json::to_string(scope)?;
     let before = data_version(conn)?;
     let tx = conn.transaction()?;
+    let journal = cost_journal_sql(&tx)?;
     // Fair scheduling: an unresolved lifecycle cannot starve other recent engine lifecycles.
     let candidate:Option<(String,i64)>=tx.query_row(
-        &format!("SELECT e.trade_id,COALESCE(h.revision,0) FROM ({COST_JOURNAL}) e
+        &format!("SELECT e.trade_id,COALESCE(h.revision,0) FROM ({journal}) e
             LEFT JOIN account_cost_heads h ON h.scope=?1 AND h.lifecycle_id=e.trade_id
             WHERE e.event_type='position_opened' AND e.trade_id IS NOT NULL AND length(e.trade_id)<=256
-            AND (h.lifecycle_id IS NOT NULL OR julianday(e.timestamp)>=julianday(?2/1000.0,'unixepoch') OR julianday(e.timestamp) IS NULL)
+            AND (h.lifecycle_id IS NOT NULL OR julianday(e.discovery_time)>=julianday(?2/1000.0,'unixepoch') OR julianday(e.discovery_time) IS NULL)
             ORDER BY COALESCE(h.last_attempt_ms,0),e.id LIMIT 1"),
         params![key,now-86_400_000],|r|Ok((r.get(0)?,r.get(1)?))).optional()?;
     let (lifecycle_id, expected_revision) = if let Some(pair) = candidate {
@@ -675,14 +690,18 @@ fn prepare_cost_work(
         let cap = MAX_CONTEXT_BYTES as i64;
         let mut budget = 0;
         let rows=cost_rows(&tx,&format!(
-            "SELECT timestamp,symbol,event_type,CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END
-             FROM ({COST_JOURNAL}) WHERE trade_id=?1 AND event_type IN ('position_opened','position_fill_increment') ORDER BY id"),
+            "SELECT COALESCE(timestamp,''),symbol,event_type,CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END
+             FROM ({journal}) WHERE trade_id=?1 AND event_type IN ('position_opened','position_fill_increment') ORDER BY id"),
              &[&lifecycle_id,&cap],&mut budget)?;
         anyhow::ensure!(!rows.is_empty(), "opening lifecycle journal absent");
         let first = &rows[0];
         anyhow::ensure!(
             first[2] == "position_opened",
             "opening journal starts with increment"
+        );
+        anyhow::ensure!(
+            !first[0].is_empty(),
+            "original event timestamp unavailable; legacy archive time unknown"
         );
         input.entry_time_ms = timestamp_ms(&first[0])?;
         input.symbol = first[1].clone();
@@ -692,6 +711,10 @@ fn prepare_cost_work(
         );
         let mut opened = false;
         for row in rows {
+            anyhow::ensure!(
+                !row[0].is_empty(),
+                "original event timestamp unavailable; legacy archive time unknown"
+            );
             anyhow::ensure!(
                 row[1] == input.symbol && timestamp_ms(&row[0])? == input.entry_time_ms,
                 "conflicting lifecycle time/symbol"
@@ -738,8 +761,9 @@ fn prepare_cost_work(
         let confirmations = cost_rows(
             &tx,
             &format!(
-            "SELECT CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END FROM ({COST_JOURNAL})
-             WHERE trade_id=?1 AND event_type='entry_order_confirmed' ORDER BY id"),
+                "SELECT CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END FROM ({journal})
+             WHERE trade_id=?1 AND event_type='entry_order_confirmed' ORDER BY id"
+            ),
             &[&lifecycle_id, &cap],
             &mut budget,
         )?;
@@ -757,7 +781,7 @@ fn prepare_cost_work(
             .ok_or_else(|| anyhow::anyhow!("invalid entry timestamp"))?
             .format("%Y-%m-%d %H:%M:%S")
             .to_string();
-        let twins:i64=tx.query_row(&format!("SELECT COUNT(DISTINCT trade_id) FROM ({COST_JOURNAL})
+        let twins:i64=tx.query_row(&format!("SELECT COUNT(DISTINCT trade_id) FROM ({journal})
             WHERE event_type='position_opened' AND symbol=?1 AND strftime('%Y-%m-%d %H:%M:%S',timestamp)=?2"),
             params![input.symbol,sec],|r|r.get(0))?;
         anyhow::ensure!(twins == 1, "same-second lifecycle ownership is ambiguous");
@@ -771,7 +795,7 @@ fn prepare_cost_work(
                 continue;
             }
             let evidence=cost_rows(&tx,&format!("SELECT CASE WHEN length(CAST(data AS BLOB))<=?3 THEN data END
-                FROM ({COST_JOURNAL}) WHERE event_type='position_closed' AND trade_id=?1 AND symbol=?2 ORDER BY id"),
+                FROM ({journal}) WHERE event_type='position_closed' AND trade_id=?1 AND symbol=?2 ORDER BY id"),
                 &[&row[0],&input.symbol,&cap],&mut budget)?;
             anyhow::ensure!(
                 evidence.len() == 1,
@@ -3675,5 +3699,107 @@ mod cost_sidecar_tests {
         .is_err());
         assert_eq!(count(&c, "shadow_state"), 0);
         assert_eq!(count(&c, "event_log"), 0);
+    }
+    // Actual production archive DDL: deliberately no event timestamp column.
+    fn legacy_archive(c: &Connection) {
+        c.execute_batch("DROP TABLE event_log_archive;
+            CREATE TABLE event_log_archive(id INTEGER,event_type TEXT,symbol TEXT,trade_id TEXT,data TEXT,created_at TEXT);").unwrap();
+    }
+    #[test]
+    fn cost_legacy_archive_does_not_poison_current_lifecycle_or_rewrite_old_schema() {
+        let mut c = conn();
+        legacy_archive(&c);
+        c.execute("INSERT INTO event_log_archive VALUES(5515,'position_opened','CRWV','OLD_ARCHIVED',?1,'2020-01-01 00:00:00')",
+            [json!({"entry_px":100.,"size":2.,"direction":1}).to_string()]).unwrap();
+        let old: Vec<String> = c
+            .prepare("PRAGMA table_info(event_log_archive)")
+            .unwrap()
+            .query_map([], |r| r.get(1))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        let (i, now) = fixture(&mut c);
+        let message = run_cost_attribution(&mut c, &i.scope, now);
+        assert!(message.contains("fees-only"), "{message}");
+        assert!(
+            matches!(head(&c),FeeConclusion::FeesOnly {remaining_quantity,..} if remaining_quantity==0.)
+        );
+        let columns: Vec<String> = c
+            .prepare("PRAGMA table_info(event_log_archive)")
+            .unwrap()
+            .query_map([], |r| r.get(1))
+            .unwrap()
+            .collect::<rusqlite::Result<_>>()
+            .unwrap();
+        assert_eq!(
+            old, columns,
+            "legacy table must not be migrated by a read adapter"
+        );
+        assert_eq!(count(&c, "event_log_archive"), 1);
+        assert_eq!(
+            count(&c, "account_cost_heads"),
+            1,
+            "old archive rows must not become new discovery jobs"
+        );
+        assert_eq!(count(&c, "account_cost_claims"), 3);
+    }
+    #[test]
+    fn cost_legacy_archive_empty_account_records_unknown_instead_of_query_failure() {
+        let mut c = conn();
+        legacy_archive(&c);
+        let scope = cost_attribution::tests::input().scope;
+        let message = run_cost_attribution(&mut c, &scope, Utc::now().timestamp_millis());
+        assert!(message.starts_with("unallocated:"), "{message}");
+        assert_eq!(count(&c, "account_cost_heads"), 1);
+        assert_eq!(count(&c, "account_cost_claims"), 0);
+    }
+    #[test]
+    fn cost_legacy_archive_missing_event_time_retracts_head_without_using_created_at() {
+        let mut c = conn();
+        let (i, now) = fixture(&mut c);
+        assert!(run_cost_attribution(&mut c, &i.scope, now).contains("fees-only"));
+        let claims = count(&c, "account_cost_claims");
+        legacy_archive(&c);
+        c.execute("INSERT INTO event_log_archive(id,event_type,symbol,trade_id,data,created_at)
+            SELECT id,event_type,symbol,trade_id,data,'2020-01-01 00:00:00' FROM event_log WHERE event_type='position_opened'",[]).unwrap();
+        c.execute(
+            "DELETE FROM event_log WHERE event_type='position_opened'",
+            [],
+        )
+        .unwrap();
+        let message = run_cost_attribution(&mut c, &i.scope, now + 1);
+        assert!(message.starts_with("unallocated:"), "{message}");
+        assert!(
+            matches!(head(&c),FeeConclusion::Unallocated {reason} if reason.contains("original event timestamp"))
+        );
+        assert_eq!(
+            count(&c, "account_cost_claims"),
+            claims,
+            "retraction must retain ownership tombstones"
+        );
+        assert_eq!(count(&c, "account_cost_revisions"), 2);
+        assert!(run_cost_attribution(&mut c, &i.scope, now + 1).contains("unallocated"));
+        assert_eq!(
+            count(&c, "account_cost_revisions"),
+            2,
+            "same missing evidence must replay idempotently"
+        );
+    }
+    #[test]
+    fn cost_modern_archive_with_exact_time_preserves_valid_attribution() {
+        let mut c = conn();
+        let (i, now) = fixture(&mut c);
+        c.execute(
+            "INSERT INTO event_log_archive(id,timestamp,event_type,symbol,trade_id,data,created_at)
+            SELECT id,timestamp,event_type,symbol,trade_id,data,created_at FROM event_log",
+            [],
+        )
+        .unwrap();
+        c.execute("DELETE FROM event_log", []).unwrap();
+        let message = run_cost_attribution(&mut c, &i.scope, now);
+        assert!(message.contains("fees-only"), "{message}");
+        assert!(
+            matches!(head(&c),FeeConclusion::FeesOnly {remaining_quantity,..} if remaining_quantity==0.)
+        );
     }
 }
