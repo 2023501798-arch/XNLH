@@ -1,3 +1,7 @@
+> **净盈亏/连亏政策规格准备（codex；北京时间任务日2026-10-25）**：user明确“继续”；静态核对普通/部分退出、外部成交有限尾重放及成本修订/可信读取。建议本阶段保留现行计数与即时风险净额，迟到费用先做只读差异，不改历史/连亏/kill；真实净PnL仍未放行。下一候选限db.rs/cost_attribution.rs接现有后台摘要，政策与实施范围待用户明确确认；本轮只文档，无生产动作。见[具体规格和反向验收](../../archive/docs/PNL_LOSS_POLICY_SPEC_CODEX_20261025.md)。
+
+- [ ] **T-DESIGN-20261025-PNL-LOSS-POLICY**（codex）：`recommended_policy_and_two_file_readonly_scope_pending_confirmation`。没有切换政策或实施消费者；资金费与NAV仍另项。
+
 > **资金费身份/归属核查收口（codex；任务日2026-10-25）**：基点699001f；本地既有post副本98个Funding响应均raw空，不能验非空身份。官方REST/SDK未在本轮证明子事件唯一性、更正终止及同毫秒归属；节点带区块上下文是补证路线，未搭平台。原19项证据源码/日志校核复用，不重跑全量门禁。当前任务保持未完成/待外部契约及非空样本；不改业务、不连生产、不请求真实账户。见[闭环条件与验收规范](../../archive/docs/FUNDING_IDENTITY_CLOSURE_CODEX_20261025.md)。
 
 - [ ] **T-AUD-20261025-FUNDING-IDENTITY**（codex）：`evidence_packet_complete_attribution_waiting_contract_and_nonempty_sample`。身份/支付次序/唯一持仓归属/修订三组补证与验收已列清；功能不打勾，缺证据保留Unallocated，首笔真实平仓审计另待观察。
