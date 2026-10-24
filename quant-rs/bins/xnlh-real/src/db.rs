@@ -981,11 +981,7 @@ fn commit_cost_work(
                 params![key,work.input.lifecycle_id,work.attempted_at_ms])?;
             let _: FeeConclusion = serde_json::from_str(payload)?;
             tx.commit()?;
-            return Ok(cost_summary(&read_cost_evidence(
-                conn,
-                &work.input.scope,
-                &work.input.lifecycle_id,
-            )));
+            return Ok(cost_report_summary(conn, &work.input));
         }
     }
     // Claims are lifecycle ownership tombstones, not additive fee ledger rows.
@@ -1038,11 +1034,7 @@ fn commit_cost_work(
         payload=excluded.payload,last_attempt_ms=excluded.last_attempt_ms",
         params![key,work.input.lifecycle_id,revision,work.digest,payload,work.attempted_at_ms])?;
     tx.commit()?;
-    Ok(cost_summary(&read_cost_evidence(
-        conn,
-        &work.input.scope,
-        &work.input.lifecycle_id,
-    )))
+    Ok(cost_report_summary(conn, &work.input))
 }
 
 /// One SELECT binds the head and immutable audit revision in the same SQLite snapshot.
@@ -1101,6 +1093,104 @@ pub(crate) fn read_cost_evidence(
         },
     }
 }
+/// Read both projections in one snapshot, without DDL, rebooking or risk writes.
+fn read_cost_comparison(
+    conn: &Connection,
+    input: &crate::cost_attribution::CostInput,
+) -> (
+    crate::cost_attribution::CostEvidenceRead,
+    crate::cost_attribution::RiskFeeComparisonRead,
+) {
+    use crate::cost_attribution::{
+        CostEvidenceRead, DecisionFeeComparisonItem, FeeComparisonContext, RiskFeeComparisonRead,
+        MAX_CONTEXT_BYTES,
+    };
+    let read = |conn: &Connection| {
+        let cost = read_cost_evidence(conn, &input.scope, &input.lifecycle_id);
+        let compare = || -> Result<RiskFeeComparisonRead> {
+            let CostEvidenceRead::Recorded(snapshot) = &cost else {
+                anyhow::bail!("cost evidence missing or unverifiable")
+            };
+            let context = FeeComparisonContext::new(input, snapshot)?;
+            let mut bytes = 0usize;
+            let mut items = Vec::new();
+            let table: bool = conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='risk_decision_audit')", [], |r| r.get(0))?;
+            for slice in context.slices() {
+                let outcome = (|| -> Result<_> {
+                    if table {
+                        let mut query = conn.prepare("SELECT length(CAST(payload AS BLOB)) FROM risk_decision_audit WHERE trade_id=?1 LIMIT 2")?;
+                        let mut rows = query.query([&slice.exit_trade_id])?;
+                        let len = rows.next()?.map(|row| row.get::<_, i64>(0)).transpose()?;
+                        anyhow::ensure!(rows.next()?.is_none(), "ambiguous risk decision rows");
+                        if let Some(len) = len {
+                            let len = usize::try_from(len)?;
+                            bytes = bytes
+                                .checked_add(len)
+                                .ok_or_else(|| anyhow::anyhow!("comparison byte overflow"))?;
+                            anyhow::ensure!(
+                                bytes <= MAX_CONTEXT_BYTES,
+                                "comparison audit byte budget exceeded"
+                            );
+                        }
+                    }
+                    let audit = load_risk_decision(conn, &slice.exit_trade_id)?
+                        .ok_or_else(|| anyhow::anyhow!("missing risk decision"))?;
+                    anyhow::ensure!(
+                        bind_risk_trade(conn, &audit.trade) == RiskTradeBinding::Matched,
+                        "comparison current trade binding mismatch"
+                    );
+                    context.compare(&audit)
+                })();
+                items.push(match outcome {
+                    Ok(value) => DecisionFeeComparisonItem::Compared(Box::new(value)),
+                    Err(error) => DecisionFeeComparisonItem::Unavailable {
+                        exit_trade_id: slice.exit_trade_id.clone(),
+                        reason: error.to_string().chars().take(512).collect(),
+                    },
+                });
+            }
+            Ok(RiskFeeComparisonRead::Recorded {
+                identity: snapshot.identity().clone(),
+                items,
+            })
+        };
+        let comparison = compare().unwrap_or_else(RiskFeeComparisonRead::unavailable);
+        (cost, comparison)
+    };
+    if !conn.is_autocommit() {
+        return read(conn);
+    }
+    let unavailable = |error: anyhow::Error| {
+        (
+            CostEvidenceRead::Unverifiable {
+                reason: format!("comparison read snapshot: {error}")
+                    .chars()
+                    .take(512)
+                    .collect(),
+            },
+            RiskFeeComparisonRead::unavailable(error),
+        )
+    };
+    match conn.unchecked_transaction() {
+        Ok(tx) => {
+            let result = read(&tx);
+            match tx.commit() {
+                Ok(()) => result,
+                Err(error) => unavailable(error.into()),
+            }
+        }
+        Err(error) => unavailable(error.into()),
+    }
+}
+fn cost_report_summary(conn: &Connection, input: &crate::cost_attribution::CostInput) -> String {
+    let (cost, comparison) = read_cost_comparison(conn, input);
+    format!(
+        "{}; {}",
+        cost_summary(&cost),
+        crate::cost_attribution::risk_fee_comparison_summary(&comparison)
+    )
+}
+
 fn cost_summary(result: &crate::cost_attribution::CostEvidenceRead) -> String {
     use crate::cost_attribution::{CostEvidenceRead, FeeConclusion};
     match result {
@@ -3353,6 +3443,687 @@ mod cost_sidecar_tests {
         }
         serde_json::to_string(&all).unwrap()
     }
+    fn pnl_fixture_in(mut c: Connection, rebate: bool, short: bool) -> (Connection, CostWork, i64) {
+        let (mut input, now) = fixture(&mut c);
+        input.direction = if short { -1 } else { 1 };
+        input.exits[0].price =
+            quant_core::Price::new(100. + 0.05 * f64::from(input.direction)).unwrap();
+        let b = &input.batches[0].batch;
+        let mut raw: Vec<Value> = serde_json::from_str(&b.pages[0].body).unwrap();
+        raw[0]["fee"] = json!(if rebate { "-0.20" } else { "0.20" });
+        for (index, fill) in raw.iter_mut().enumerate() {
+            let opening = index == 0;
+            fill["side"] = json!(if opening == !short { "B" } else { "A" });
+            fill["dir"] = json!(match (opening, short) {
+                (true, false) => "Open Long",
+                (true, true) => "Open Short",
+                (false, false) => "Close Long",
+                (false, true) => "Close Short",
+            });
+            fill["startPosition"] = json!(format!(
+                "{}",
+                [0., 2., 1.5][index] * f64::from(input.direction)
+            ));
+            if !opening {
+                fill["px"] = json!(input.exits[index - 1].price.as_f64().to_string());
+            }
+        }
+        let batch = LedgerBatch::from_pages(
+            input.scope.clone(),
+            LedgerSource::FillFees,
+            b.window.clone(),
+            b.collected_at_ms,
+            vec![LedgerPage {
+                start_ms: b.window.start_ms,
+                body: serde_json::to_string(&raw).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        // Finish construction of this private source before any head/decision is created.
+        c.execute_batch("DELETE FROM account_evidence_batches;DELETE FROM account_evidence_events;DELETE FROM account_evidence_checkpoints;").unwrap();
+        store_account_evidence_batch(&mut c, &batch, None).unwrap();
+        let opened: String = c
+            .query_row(
+                "SELECT data FROM event_log WHERE event_type='position_opened'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let mut opened: Value = serde_json::from_str(&opened).unwrap();
+        opened["direction"] = json!(input.direction);
+        c.execute(
+            "UPDATE event_log SET data=?1 WHERE event_type='position_opened'",
+            [opened.to_string()],
+        )
+        .unwrap();
+        let mut losses = 0;
+        for exit in &input.exits {
+            let entry = DateTime::from_timestamp_millis(exit.entry_time_ms)
+                .unwrap()
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string();
+            let end = DateTime::from_timestamp_millis(exit.exit_time_ms)
+                .unwrap()
+                .format("%Y-%m-%d %H:%M:%S")
+                .to_string();
+            let gross =
+                (exit.price.as_f64() - 100.) * exit.quantity.as_f64() * f64::from(input.direction);
+            let fee =
+                (100. + exit.price.as_f64()) * exit.quantity.as_f64() * crate::config::FEE_TAKER;
+            let net = gross - fee;
+            let trade = quant_core::ledger::LiveTradeRecord {
+                ts: end.clone(),
+                trade_id: exit.trade_id.clone(),
+                symbol: "CRWV".into(),
+                direction: if short { "SHORT" } else { "LONG" }.into(),
+                alpha_name: "fixture".into(),
+                entry_price: 100.,
+                exit_price: exit.price.as_f64(),
+                entry_time: entry,
+                exit_time: end,
+                exit_type: "timeout".into(),
+                pnl: net,
+                pnl_pct: net / (100. * exit.quantity.as_f64()),
+                fee_total: fee,
+                score: 1.,
+                confidence: 1.,
+                reason: "legacy fee must not change".into(),
+                signal_period: "test".into(),
+                funding_paid: 0.,
+                signal_open_price: 100.,
+            };
+            c.execute("UPDATE trades SET direction=?2,exit_price=?3,pnl=?4,pnl_pct=?5,fee_total=?6 WHERE trade_id=?1",
+                params![trade.trade_id,trade.direction,trade.exit_price,trade.pnl,trade.pnl_pct,trade.fee_total]).unwrap();
+            c.execute(
+                "UPDATE event_log SET data=?2 WHERE event_type='position_closed' AND trade_id=?1",
+                params![
+                    trade.trade_id,
+                    json!({"size":exit.quantity,"exit_px":exit.price}).to_string()
+                ],
+            )
+            .unwrap();
+            let next = if net < 0. { losses + 1 } else { 0 };
+            set_shadow_str(&c, "consecutive_losses", &next.to_string()).unwrap();
+            let audit = RiskDecisionAudit::new(
+                &trade,
+                exit.quantity,
+                RiskAuditScope::Bound(input.scope.clone()),
+                RiskTransition {
+                    before: losses,
+                    after: next,
+                    write: RiskStateWrite::Persisted,
+                },
+                RiskDecisionMode::Immediate,
+                RiskCommitMode::LegacySeparateWrites,
+                DateTime::from_timestamp_millis(now).unwrap(),
+            )
+            .unwrap();
+            store_risk_decision(&c, &audit).unwrap();
+            losses = next;
+        }
+        let work = prepare_cost_work(&mut c, &input.scope, now).unwrap();
+        assert!(
+            work.input.unavailable.is_none(),
+            "{:?}",
+            work.input.unavailable
+        );
+        (c, work, now)
+    }
+    fn pnl_items(
+        conn: &Connection,
+        input: &crate::cost_attribution::CostInput,
+    ) -> Vec<crate::cost_attribution::DecisionFeeComparisonItem> {
+        let (_, report) = read_cost_comparison(conn, input);
+        match report {
+            crate::cost_attribution::RiskFeeComparisonRead::Recorded { items, .. } => items,
+            other => panic!("{other:?}"),
+        }
+    }
+    fn pnl_all_tables(c: &Connection) -> String {
+        let names = c
+            .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
+            .unwrap()
+            .query_map([], |r| r.get::<_, String>(0))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap();
+        let mut all = Vec::new();
+        for name in names {
+            let mut q = c
+                .prepare(&format!(
+                    "SELECT * FROM \"{}\" ORDER BY rowid",
+                    name.replace('"', "\"\"")
+                ))
+                .unwrap();
+            let n = q.column_count();
+            let rows = q
+                .query_map([], |r| {
+                    Ok((0..n)
+                        .map(|i| format!("{:?}", r.get_ref(i).unwrap()))
+                        .collect::<Vec<_>>())
+                })
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap();
+            all.push((name, rows));
+        }
+        serde_json::to_string(&all).unwrap()
+    }
+    #[test]
+    fn pnl_comparison_real_producer_handles_partial_long_short_and_rebates() {
+        use crate::cost_attribution::DecisionFeeComparisonItem;
+        for (rebate, short) in [(false, false), (true, false), (false, true), (true, true)] {
+            let (mut c, work, _) = pnl_fixture_in(conn(), rebate, short);
+            let original = business(&c);
+            let summary = commit_cost_work(
+                &mut c,
+                &work,
+                crate::cost_attribution::evaluate(&work.input),
+            )
+            .unwrap();
+            assert!(
+                summary.contains("risk comparison")
+                    && summary.contains("compared=2")
+                    && summary.contains("loss_sign_changes=1"),
+                "{summary}"
+            );
+            assert!(
+                summary.contains("decision_net")
+                    && summary.contains("fee_adjusted_pnl_excluding_funding"),
+                "{summary}"
+            );
+            let before = pnl_all_tables(&c);
+            let result = pnl_items(&c, &work.input);
+            assert_eq!(result.len(), 2);
+            for (index, item) in result.into_iter().enumerate() {
+                let DecisionFeeComparisonItem::Compared(v) = item else {
+                    panic!("{item:?}")
+                };
+                assert_eq!(v.quantity.as_f64(), [0.5, 1.5][index]);
+                assert!(
+                    (f64::from(v.allocated_opening_fee)
+                        - [0.05, 0.15][index] * if rebate { -1. } else { 1. })
+                    .abs()
+                        < 1e-12
+                );
+                assert_eq!(
+                    v.loss_sign_changed,
+                    if rebate { index == 1 } else { index == 0 }
+                );
+                assert_eq!(v.risk_use, crate::cost_attribution::CostRiskUse::Ineligible);
+                assert_eq!(
+                    v.funding,
+                    crate::cost_attribution::FundingEvidence::NotAttributed
+                );
+                assert_eq!(
+                    v.settlement,
+                    crate::cost_attribution::SettlementEvidence::Unproven
+                );
+            }
+            assert_eq!(business(&c), original);
+            assert_eq!(pnl_all_tables(&c), before);
+            let retry =
+                prepare_cost_work(&mut c, &work.input.scope, work.attempted_at_ms + 1).unwrap();
+            let summary = commit_cost_work(
+                &mut c,
+                &retry,
+                crate::cost_attribution::evaluate(&retry.input),
+            )
+            .unwrap();
+            assert!(summary.contains("compared=2"), "{summary}");
+            assert_eq!(count(&c, "account_cost_revisions"), 1);
+        }
+    }
+    #[test]
+    fn pnl_comparison_context_and_current_trade_mismatch_never_pass() {
+        use crate::cost_attribution::{DecisionFeeComparisonItem, RiskFeeComparisonRead};
+        let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        for mutation in [
+            "scope",
+            "lifecycle",
+            "direction",
+            "quantity",
+            "price",
+            "time",
+        ] {
+            let mut input = work.input.clone();
+            match mutation {
+                "scope" => {
+                    input.scope.account = "0x0000000000000000000000000000000000000002".into()
+                }
+                "lifecycle" => input.lifecycle_id = "OTHER".into(),
+                "direction" => input.direction = -1,
+                "quantity" => input.open_quantity = 9.,
+                "price" => input.exits[0].price = quant_core::Price::new(999.).unwrap(),
+                _ => input.entry_time_ms += 1000,
+            }
+            assert!(
+                matches!(
+                    read_cost_comparison(&c, &input).1,
+                    RiskFeeComparisonRead::Unavailable { .. }
+                ),
+                "{mutation}"
+            );
+        }
+        c.execute(
+            "UPDATE trades SET reason='later edit' WHERE trade_id='TRD_CLOSE1'",
+            [],
+        )
+        .unwrap();
+        let items = pnl_items(&c, &work.input);
+        assert!(
+            matches!(&items[0],DecisionFeeComparisonItem::Unavailable{reason,..} if reason.contains("current trade binding"))
+        );
+        assert!(matches!(&items[1], DecisionFeeComparisonItem::Compared(_)));
+    }
+    #[test]
+    fn pnl_comparison_revision_retraction_does_not_reuse_old_results() {
+        use crate::cost_attribution::RiskFeeComparisonRead;
+        let (mut c, work, now) = pnl_fixture_in(conn(), false, false);
+        run_cost_attribution(&mut c, &work.input.scope, now);
+        assert_eq!(pnl_items(&c, &work.input).len(), 2);
+        let old = business(&c);
+        let b = &work.input.batches[0].batch;
+        let mut raw: Vec<Value> = serde_json::from_str(&b.pages[0].body).unwrap();
+        raw[0]["fee"] = json!("0.99");
+        let changed = LedgerBatch::from_pages(
+            work.input.scope.clone(),
+            LedgerSource::FillFees,
+            b.window.clone(),
+            b.collected_at_ms + 1000,
+            vec![LedgerPage {
+                start_ms: b.window.start_ms,
+                body: serde_json::to_string(&raw).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        store_account_evidence_batch(&mut c, &changed, Some(1)).unwrap();
+        let summary = run_cost_attribution(&mut c, &work.input.scope, now + 1);
+        assert!(summary.contains("risk comparison unavailable"), "{summary}");
+        assert!(matches!(
+            read_cost_comparison(&c, &work.input).1,
+            RiskFeeComparisonRead::Unavailable { .. }
+        ));
+        assert_eq!(business(&c), old);
+        assert_eq!(count(&c, "account_cost_revisions"), 2);
+    }
+    fn pnl_replace_audit(c: &Connection, id: &str, mutate: impl FnOnce(&mut Value)) {
+        use sha2::Digest;
+        let raw: String = c
+            .query_row(
+                "SELECT payload FROM risk_decision_audit WHERE trade_id=?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let mut value: Value = serde_json::from_str(&raw).unwrap();
+        mutate(&mut value);
+        let raw = value.to_string();
+        let digest = format!("{:x}", sha2::Sha256::digest(raw.as_bytes()));
+        c.execute(
+            "UPDATE risk_decision_audit SET payload=?2,sha256=?3 WHERE trade_id=?1",
+            params![id, raw, digest],
+        )
+        .unwrap();
+    }
+    #[test]
+    fn pnl_comparison_preserves_memory_only_and_replayed_decision_metadata() {
+        use crate::cost_attribution::{ComparisonDecisionMode, DecisionFeeComparisonItem};
+        let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        pnl_replace_audit(&c, "TRD_CLOSE2", |v| {
+            v["transition"]["write"] = json!({"MemoryOnly":{"error":"private failure fixture"}});
+            v["risk_store"] = json!({"Different":{"raw":"0"}});
+        });
+        let items = pnl_items(&c, &work.input);
+        let DecisionFeeComparisonItem::Compared(v) = &items[1] else {
+            panic!("{:?}", items[1])
+        };
+        assert!(matches!(
+            v.transition.write,
+            RiskStateWrite::MemoryOnly { .. }
+        ));
+        assert!(!v.risk_store_matched_at_decision);
+        assert_eq!(v.transition.after, 1);
+        assert_eq!(v.decision_mode, ComparisonDecisionMode::Immediate);
+        let original = load_risk_decision(&c, "TRD_CLOSE1").unwrap().unwrap();
+        let net = original.trade.pnl;
+        let time = original.trade.exit_time;
+        pnl_replace_audit(&c, "TRD_CLOSE1", |v| {
+            v["mode"] = json!({"ExecutionTailReplay":{
+            "anchor_row":0,"anchor_id":null,"anchor_losses":0,"before":[],
+            "after":[{"row_id":1,"trade_id":"TRD_CLOSE1","exit_time_utc":time,"net_pnl":net}]}})
+        });
+        let items = pnl_items(&c, &work.input);
+        let DecisionFeeComparisonItem::Compared(v) = &items[0] else {
+            panic!("{:?}", items[0])
+        };
+        assert!(matches!(
+            v.decision_mode,
+            ComparisonDecisionMode::ExecutionTailReplay {
+                before_rows: 0,
+                after_rows: 1,
+                ..
+            }
+        ));
+    }
+    #[test]
+    fn pnl_comparison_corrupt_unbound_and_mismatched_decisions_remain_unknown() {
+        use crate::cost_attribution::DecisionFeeComparisonItem;
+        for kind in [
+            "unbound",
+            "other_scope",
+            "other_dex",
+            "direction",
+            "quantity",
+            "price",
+            "time",
+            "nan",
+            "version",
+            "digest",
+            "missing",
+        ] {
+            let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+            commit_cost_work(
+                &mut c,
+                &work,
+                crate::cost_attribution::evaluate(&work.input),
+            )
+            .unwrap();
+            if kind == "missing" {
+                c.execute(
+                    "DELETE FROM risk_decision_audit WHERE trade_id='TRD_CLOSE1'",
+                    [],
+                )
+                .unwrap();
+            } else if kind == "digest" {
+                c.execute(
+                    "UPDATE risk_decision_audit SET sha256='bad' WHERE trade_id='TRD_CLOSE1'",
+                    [],
+                )
+                .unwrap();
+            } else {
+                pnl_replace_audit(&c, "TRD_CLOSE1", |v| match kind {
+                    "unbound" => v["scope"] = json!("Unbound"),
+                    "other_scope" => {
+                        v["scope"]["Bound"]["account"] =
+                            json!("0x0000000000000000000000000000000000000002")
+                    }
+                    "other_dex" => v["trade"]["symbol"] = json!("flx:CRWV"),
+                    "direction" => v["trade"]["direction"] = json!("SHORT"),
+                    "quantity" => v["quantity"] = json!(99),
+                    "price" => v["trade"]["entry_price"] = json!(999),
+                    "time" => v["trade"]["exit_time"] = json!("2000-01-01 00:00:00"),
+                    "nan" => v["gross_pnl"] = json!("NaN"),
+                    _ => v["version"] = json!(99),
+                });
+            }
+            let before = pnl_all_tables(&c);
+            let items = pnl_items(&c, &work.input);
+            assert!(
+                matches!(&items[0], DecisionFeeComparisonItem::Unavailable { .. }),
+                "{kind}"
+            );
+            assert!(
+                matches!(&items[1], DecisionFeeComparisonItem::Compared(_)),
+                "{kind}"
+            );
+            assert_eq!(pnl_all_tables(&c), before);
+        }
+    }
+    #[test]
+    fn pnl_comparison_valid_but_wrong_execution_cannot_borrow_a_fee_slice() {
+        use crate::cost_attribution::DecisionFeeComparisonItem;
+        for kind in [
+            "quantity",
+            "opening_price",
+            "exit_price",
+            "direction",
+            "dex",
+            "entry_time",
+            "exit_time",
+        ] {
+            let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+            commit_cost_work(
+                &mut c,
+                &work,
+                crate::cost_attribution::evaluate(&work.input),
+            )
+            .unwrap();
+            let old = load_risk_decision(&c, "TRD_CLOSE1").unwrap().unwrap();
+            let mut trade = old.trade;
+            let mut qty = old.quantity;
+            match kind {
+                "quantity" => qty = quant_core::Quantity::new(0.25).unwrap(),
+                "opening_price" => trade.entry_price = 99.,
+                "exit_price" => trade.exit_price = 101.,
+                "direction" => trade.direction = "SHORT".into(),
+                "dex" => trade.symbol = "flx:CRWV".into(),
+                "entry_time" => {
+                    trade.entry_time = (old.decided_at - chrono::Duration::hours(1))
+                        .format("%Y-%m-%d %H:%M:%S")
+                        .to_string()
+                }
+                _ => {
+                    trade.exit_time =
+                        DateTime::from_timestamp_millis(work.input.exits[0].exit_time_ms - 1000)
+                            .unwrap()
+                            .format("%Y-%m-%d %H:%M:%S")
+                            .to_string()
+                }
+            }
+            let gross = (trade.exit_price - trade.entry_price)
+                * qty.as_f64()
+                * if trade.direction == "LONG" { 1. } else { -1. };
+            trade.fee_total =
+                (trade.entry_price + trade.exit_price) * qty.as_f64() * crate::config::FEE_TAKER;
+            trade.pnl = gross - trade.fee_total;
+            trade.pnl_pct = trade.pnl / (trade.entry_price * qty.as_f64());
+            c.execute("DELETE FROM trades WHERE trade_id=?1", [&trade.trade_id])
+                .unwrap();
+            trade.insert(&c).unwrap();
+            c.execute(
+                "DELETE FROM risk_decision_audit WHERE trade_id=?1",
+                [&trade.trade_id],
+            )
+            .unwrap();
+            let after = if trade.pnl < 0. { 1 } else { 0 };
+            set_shadow_str(&c, "consecutive_losses", &after.to_string()).unwrap();
+            let audit = RiskDecisionAudit::new(
+                &trade,
+                qty,
+                old.scope,
+                RiskTransition {
+                    before: 0,
+                    after,
+                    write: RiskStateWrite::Persisted,
+                },
+                RiskDecisionMode::Immediate,
+                RiskCommitMode::LegacySeparateWrites,
+                old.decided_at,
+            )
+            .unwrap();
+            store_risk_decision(&c, &audit).unwrap();
+            assert_eq!(bind_risk_trade(&c, &trade), RiskTradeBinding::Matched);
+            let items = pnl_items(&c, &work.input);
+            assert!(
+                matches!(&items[0],DecisionFeeComparisonItem::Unavailable{reason,..} if reason.contains("comparison")),
+                "{kind}: {:?}",
+                items[0]
+            );
+        }
+    }
+    #[test]
+    fn pnl_comparison_valid_head_payload_still_needs_exact_evaluated_input() {
+        use crate::cost_attribution::RiskFeeComparisonRead;
+        let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        let mut raw: Value = serde_json::to_value(head(&c)).unwrap();
+        raw["opening_fee"] = json!(0.4);
+        raw["slices"][0]["opening_fee"] = json!(0.1);
+        raw["slices"][1]["opening_fee"] = json!(0.3);
+        let raw = raw.to_string();
+        c.execute("UPDATE account_cost_heads SET payload=?1", [&raw])
+            .unwrap();
+        c.execute("UPDATE account_cost_revisions SET payload=?1", [&raw])
+            .unwrap();
+        assert!(matches!(
+            read_cost_evidence(&c, &work.input.scope, &work.input.lifecycle_id),
+            crate::cost_attribution::CostEvidenceRead::Recorded(_)
+        ));
+        assert!(
+            matches!(read_cost_comparison(&c,&work.input).1,RiskFeeComparisonRead::Unavailable{reason} if reason.contains("evaluated input"))
+        );
+    }
+    #[test]
+    fn pnl_comparison_readonly_wal_snapshot_and_restart_preserve_versions() {
+        use crate::cost_attribution::{DecisionFeeComparisonItem, RiskFeeComparisonRead};
+        let path = std::env::temp_dir().join(format!(
+            "pnl_comparison_{}_{}.db",
+            std::process::id(),
+            Utc::now().timestamp_nanos_opt().unwrap()
+        ));
+        let (mut c, work, _) = pnl_fixture_in(open_db(&path).unwrap(), false, false);
+        c.pragma_update(None, "journal_mode", "WAL").unwrap();
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        drop(c);
+        let c =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let tx = c.unchecked_transaction().unwrap();
+        tx.query_row("SELECT COUNT(*) FROM account_cost_heads", [], |r| {
+            r.get::<_, i64>(0)
+        })
+        .unwrap();
+        let writer = Connection::open(&path).unwrap();
+        writer.execute_batch("BEGIN IMMEDIATE;INSERT INTO account_cost_revisions(scope,lifecycle_id,revision,input_digest,payload,created_at) SELECT scope,lifecycle_id,2,input_digest,payload,'2026-10-25 00:00:00' FROM account_cost_heads;UPDATE account_cost_heads SET revision=2;UPDATE trades SET reason='concurrent change' WHERE trade_id='TRD_CLOSE1';COMMIT;").unwrap();
+        let (_, old) = read_cost_comparison(&tx, &work.input);
+        let RiskFeeComparisonRead::Recorded { identity, items } = old else {
+            panic!("{old:?}")
+        };
+        assert_eq!(identity.revision, 1);
+        assert!(items
+            .iter()
+            .all(|v| matches!(v, DecisionFeeComparisonItem::Compared(_))));
+        assert!(!c.is_autocommit(), "reader must not end caller transaction");
+        tx.commit().unwrap();
+        let before = pnl_all_tables(&c);
+        let bytes = std::fs::read(&path).unwrap();
+        let (_, new) = read_cost_comparison(&c, &work.input);
+        let RiskFeeComparisonRead::Recorded { identity, items } = new else {
+            panic!("{new:?}")
+        };
+        assert_eq!(identity.revision, 2);
+        assert!(matches!(
+            &items[0],
+            DecisionFeeComparisonItem::Unavailable { .. }
+        ));
+        assert!(matches!(&items[1], DecisionFeeComparisonItem::Compared(_)));
+        assert!(c.is_autocommit());
+        assert_eq!(pnl_all_tables(&c), before);
+        assert_eq!(std::fs::read(&path).unwrap(), bytes);
+        drop(writer);
+        drop(c);
+        let _ = std::fs::remove_file(&path);
+        for suffix in ["-wal", "-shm"] {
+            let _ = std::fs::remove_file(format!("{}{suffix}", path.display()));
+        }
+    }
+    #[test]
+    fn pnl_comparison_oversized_audits_fail_before_payload_materialization() {
+        use crate::cost_attribution::DecisionFeeComparisonItem;
+        let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        c.execute("UPDATE risk_decision_audit SET payload=zeroblob(9*1024*1024) WHERE trade_id='TRD_CLOSE1'",[]).unwrap();
+        let items = pnl_items(&c, &work.input);
+        assert!(items.iter().all(|v|matches!(v,DecisionFeeComparisonItem::Unavailable{reason,..} if reason.contains("budget"))));
+    }
+
+    #[test]
+    fn pnl_comparison_damaged_audit_schema_rejects_duplicate_decisions() {
+        use crate::cost_attribution::DecisionFeeComparisonItem;
+        let (mut c, work, _) = pnl_fixture_in(conn(), false, false);
+        commit_cost_work(
+            &mut c,
+            &work,
+            crate::cost_attribution::evaluate(&work.input),
+        )
+        .unwrap();
+        c.execute_batch("CREATE TABLE audit_copy AS SELECT * FROM risk_decision_audit;DROP TABLE risk_decision_audit;ALTER TABLE audit_copy RENAME TO risk_decision_audit;INSERT INTO risk_decision_audit SELECT * FROM risk_decision_audit WHERE trade_id='TRD_CLOSE1';").unwrap();
+        let items = pnl_items(&c, &work.input);
+        assert!(
+            matches!(&items[0],DecisionFeeComparisonItem::Unavailable{reason,..} if reason.contains("ambiguous")),
+            "{:?}",
+            items[0]
+        );
+        assert!(matches!(&items[1], DecisionFeeComparisonItem::Compared(_)));
+    }
+
+    #[test]
+    fn pnl_comparison_absent_legacy_tables_stay_absent_and_readonly() {
+        let c = conn();
+        let input = crate::cost_attribution::tests::input();
+        let before = pnl_all_tables(&c);
+        let text = cost_report_summary(&c, &input);
+        assert!(text.contains("risk comparison unavailable"));
+        assert_eq!(pnl_all_tables(&c), before);
+        assert!(c.is_autocommit());
+        assert_eq!(
+            c.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE name='risk_decision_audit'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn pnl_comparison_real_summary_exposes_missing_original_decision() {
+        let mut c = conn();
+        let (input, now) = fixture(&mut c);
+        let before = business(&c);
+        let summary = run_cost_attribution(&mut c, &input.scope, now);
+        assert!(summary.contains("fees-only"), "{summary}");
+        assert!(
+            summary.contains("risk comparison") && summary.contains("missing risk decision"),
+            "{summary}"
+        );
+        assert_eq!(business(&c), before);
+        let after = business(&c);
+        let summary = run_cost_attribution(&mut c, &input.scope, now + 1);
+        assert!(summary.contains("risk comparison"), "{summary}");
+        assert_eq!(business(&c), after);
+    }
+
     #[test]
     fn cost_sqlite_real_entry_trade_evidence_to_head_and_replay() {
         let mut c = conn();

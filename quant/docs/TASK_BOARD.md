@@ -1,3 +1,7 @@
+- [ ] **T-FIX-20261025-PNL-COST-COMPARISON**（codex）：`implemented_directed_verified_pending_final_gate`。仅db.rs/cost_attribution.rs，现有摘要只读对比原决定与核实手续费后的损益；真实资金费/最终性/风险消费仍不启用。见[实现与收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
+
+> **退出风险/费用只读差异实施开工（codex；北京时间2026-10-25）**：user明确“就按这个范围修”；基点699001f，承接待合文档a2a388a。仅db.rs/cost_attribution.rs及文件内正式测试，先真实入口反例；保持计数/阈值/旧决定/资金费未分配，接既有后台摘要，无生产动作。
+
 > **净盈亏/连亏政策规格准备（codex；北京时间任务日2026-10-25）**：user明确“继续”；静态核对普通/部分退出、外部成交有限尾重放及成本修订/可信读取。建议本阶段保留现行计数与即时风险净额，迟到费用先做只读差异，不改历史/连亏/kill；真实净PnL仍未放行。下一候选限db.rs/cost_attribution.rs接现有后台摘要，政策与实施范围待用户明确确认；本轮只文档，无生产动作。见[具体规格和反向验收](../../archive/docs/PNL_LOSS_POLICY_SPEC_CODEX_20261025.md)。
 
 - [ ] **T-DESIGN-20261025-PNL-LOSS-POLICY**（codex）：`recommended_policy_and_two_file_readonly_scope_pending_confirmation`。没有切换政策或实施消费者；资金费与NAV仍另项。

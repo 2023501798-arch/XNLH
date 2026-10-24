@@ -251,6 +251,283 @@ impl CostEvidenceSnapshot {
         "funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged"
     }
 }
+/// Read-only contrast, never a new risk input or a claim that funding is settled.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct DecisionFeeComparison {
+    pub exit_trade_id: String,
+    pub decided_at_utc: String,
+    pub parameter_hash: String,
+    pub risk_audit_version: u32,
+    pub decision_cost_basis: crate::db::RiskCostInput,
+    pub quantity: quant_core::Quantity,
+    pub gross_pnl: crate::db::RiskAuditAmount,
+    pub decision_fee: crate::db::RiskAuditAmount,
+    pub decision_net: crate::db::RiskAuditAmount,
+    pub allocated_opening_fee: crate::db::RiskAuditAmount,
+    pub allocated_closing_fee: crate::db::RiskAuditAmount,
+    pub fee_adjusted_pnl_excluding_funding: crate::db::RiskAuditAmount,
+    pub difference_from_decision: crate::db::RiskAuditAmount,
+    pub loss_sign_changed: bool,
+    pub transition: crate::db::RiskTransition,
+    pub commit_mode: crate::db::RiskCommitMode,
+    pub decision_mode: ComparisonDecisionMode,
+    pub risk_store_matched_at_decision: bool,
+    pub funding: FundingEvidence,
+    pub settlement: SettlementEvidence,
+    pub risk_use: CostRiskUse,
+}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) enum ComparisonDecisionMode {
+    Immediate,
+    ExecutionTailReplay {
+        anchor_row: i64,
+        before_rows: usize,
+        after_rows: usize,
+    },
+}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) enum DecisionFeeComparisonItem {
+    Unavailable {
+        exit_trade_id: String,
+        reason: String,
+    },
+    Compared(Box<DecisionFeeComparison>),
+}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) enum RiskFeeComparisonRead {
+    Unavailable {
+        reason: String,
+    },
+    Recorded {
+        identity: CostHeadIdentity,
+        items: Vec<DecisionFeeComparisonItem>,
+    },
+}
+impl RiskFeeComparisonRead {
+    pub(crate) fn unavailable(error: impl std::fmt::Display) -> Self {
+        Self::Unavailable {
+            reason: error.to_string().chars().take(512).collect(),
+        }
+    }
+}
+/// Bind the immutable conclusion to the exact evaluated input before reading decisions.
+/// The input is the existing collector's work, not a new HTTP request or guessed journal.
+pub(crate) struct FeeComparisonContext<'a> {
+    input: &'a CostInput,
+    snapshot: &'a CostEvidenceSnapshot,
+    opening_price: quant_core::Price,
+}
+impl<'a> FeeComparisonContext<'a> {
+    pub(crate) fn new(input: &'a CostInput, snapshot: &'a CostEvidenceSnapshot) -> Result<Self> {
+        use sha2::Digest;
+        ensure!(
+            input.scope == snapshot.identity.scope
+                && input.lifecycle_id == snapshot.identity.lifecycle_id,
+            "comparison account/lifecycle mismatch"
+        );
+        let digest = format!("{:x}", sha2::Sha256::digest(serde_json::to_vec(input)?));
+        ensure!(
+            digest == snapshot.identity.input_digest,
+            "comparison input/head digest mismatch"
+        );
+        let computed = evaluate_checked(input)?;
+        ensure!(
+            computed == snapshot.fees,
+            "comparison conclusion does not match evaluated input"
+        );
+        let FeeConclusion::FeesOnly {
+            slices,
+            claimed_fill_ids,
+            ..
+        } = &snapshot.fees
+        else {
+            anyhow::bail!("costs unallocated")
+        };
+        // Reuse the canonical claimed fill identities, excluding all closing slices.
+        // This extra arithmetic cannot change the existing fee conclusion on failure.
+        let closing: std::collections::HashSet<_> = slices
+            .iter()
+            .flat_map(|s| s.close_fill_ids.iter())
+            .collect();
+        let mut seen = std::collections::HashSet::new();
+        let mut quantity = 0.;
+        let mut notional = 0.;
+        for batch in &input.batches {
+            if batch.batch.source != hl_client::models::LedgerSource::FillFees {
+                continue;
+            }
+            for record in &batch.batch.records {
+                let Some(id) = &record.event_id else {
+                    continue;
+                };
+                if closing.contains(id) || !claimed_fill_ids.contains(id) || !seen.insert(id) {
+                    continue;
+                }
+                let qty = decimal(&record.raw, "sz")?;
+                quantity = finite(quantity + qty)?;
+                notional = finite(notional + product(qty, decimal(&record.raw, "px")?)?)?;
+            }
+        }
+        ensure!(
+            near(quantity, input.open_quantity),
+            "comparison opening quantity mismatch"
+        );
+        let opening_price = quant_core::Price::new(finite(notional / quantity)?)
+            .ok_or_else(|| anyhow::anyhow!("comparison opening price invalid"))?;
+        Ok(Self {
+            input,
+            snapshot,
+            opening_price,
+        })
+    }
+    pub(crate) fn slices(&self) -> &[FeeSlice] {
+        match &self.snapshot.fees {
+            FeeConclusion::FeesOnly { slices, .. } => slices,
+            FeeConclusion::Unallocated { .. } => &[],
+        }
+    }
+    pub(crate) fn compare(
+        &self,
+        audit: &crate::db::RiskDecisionAudit,
+    ) -> Result<DecisionFeeComparison> {
+        use crate::db::{
+            RiskAuditAmount, RiskAuditScope, RiskDecisionMode, RiskStateWrite,
+            RiskStoreObservation, RiskTradeBinding,
+        };
+        audit.validate()?;
+        ensure!(
+            matches!(&audit.scope, RiskAuditScope::Bound(scope) if scope == &self.input.scope),
+            "comparison decision account unbound or mismatched"
+        );
+        ensure!(
+            audit.trade_binding == RiskTradeBinding::Matched,
+            "comparison original trade binding unavailable"
+        );
+        ensure!(
+            hl_client::client::resolve_hl_api_coin(&audit.trade.symbol)
+                == hl_client::client::resolve_hl_api_coin(&self.input.symbol),
+            "comparison DEX symbol mismatch"
+        );
+        let direction = if audit.trade.direction == "LONG" {
+            1
+        } else {
+            -1
+        };
+        ensure!(
+            direction == self.input.direction,
+            "comparison direction mismatch"
+        );
+        let slice = self
+            .slices()
+            .iter()
+            .find(|s| s.exit_trade_id == audit.trade.trade_id)
+            .ok_or_else(|| anyhow::anyhow!("comparison exit absent from fee slices"))?;
+        let exit = self
+            .input
+            .exits
+            .iter()
+            .find(|e| e.trade_id == slice.exit_trade_id)
+            .ok_or_else(|| anyhow::anyhow!("comparison exit evidence absent"))?;
+        ensure!(
+            near(audit.quantity.as_f64(), slice.quantity.as_f64())
+                && near(audit.quantity.as_f64(), exit.quantity.as_f64())
+                && near(audit.trade.entry_price, self.opening_price.as_f64())
+                && near(audit.trade.exit_price, exit.price.as_f64())
+                && timestamp_ms(&audit.trade.entry_time)? / 1000 == self.input.entry_time_ms / 1000
+                && timestamp_ms(&audit.trade.exit_time)? / 1000 == exit.exit_time_ms / 1000,
+            "comparison execution quantity/price/time mismatch"
+        );
+        if let RiskStateWrite::MemoryOnly { error } = &audit.transition.write {
+            ensure!(
+                error.len() <= 2048,
+                "oversized comparison persistence diagnostic"
+            );
+        }
+        let gross = f64::from(audit.gross_pnl);
+        let fee = finite(slice.opening_fee + slice.closing_fee)?;
+        let adjusted = finite(gross - fee)?;
+        let difference = finite(adjusted - audit.trade.pnl)?;
+        let decision_mode = match &audit.mode {
+            RiskDecisionMode::Immediate => ComparisonDecisionMode::Immediate,
+            RiskDecisionMode::ExecutionTailReplay {
+                anchor_row,
+                before,
+                after,
+                ..
+            } => ComparisonDecisionMode::ExecutionTailReplay {
+                anchor_row: *anchor_row,
+                before_rows: before.len(),
+                after_rows: after.len(),
+            },
+        };
+        Ok(DecisionFeeComparison {
+            exit_trade_id: audit.trade.trade_id.clone(),
+            decided_at_utc: audit.decided_at.format("%Y-%m-%d %H:%M:%S").to_string(),
+            parameter_hash: audit.parameter_hash.clone(),
+            risk_audit_version: audit.version,
+            decision_cost_basis: audit.cost_input,
+            quantity: audit.quantity,
+            gross_pnl: audit.gross_pnl,
+            decision_fee: RiskAuditAmount::try_from(audit.trade.fee_total)?,
+            decision_net: RiskAuditAmount::try_from(audit.trade.pnl)?,
+            allocated_opening_fee: RiskAuditAmount::try_from(slice.opening_fee)?,
+            allocated_closing_fee: RiskAuditAmount::try_from(slice.closing_fee)?,
+            fee_adjusted_pnl_excluding_funding: RiskAuditAmount::try_from(adjusted)?,
+            difference_from_decision: RiskAuditAmount::try_from(difference)?,
+            loss_sign_changed: (adjusted < 0.) != (audit.trade.pnl < 0.),
+            transition: audit.transition.clone(),
+            commit_mode: audit.commit_mode.clone(),
+            decision_mode,
+            risk_store_matched_at_decision: audit.risk_store == RiskStoreObservation::Matched,
+            funding: FundingEvidence::NotAttributed,
+            settlement: SettlementEvidence::Unproven,
+            risk_use: CostRiskUse::Ineligible,
+        })
+    }
+}
+pub(crate) fn risk_fee_comparison_summary(value: &RiskFeeComparisonRead) -> String {
+    match value {
+        RiskFeeComparisonRead::Unavailable { reason } => {
+            format!(
+                "risk comparison unavailable: {}",
+                serde_json::to_string(reason)
+                    .unwrap_or_else(|e| format!("diagnostic serialization failed: {e}"))
+            )
+        }
+        RiskFeeComparisonRead::Recorded { identity, items } => {
+            let compared = items
+                .iter()
+                .filter(|v| matches!(v, DecisionFeeComparisonItem::Compared(_)))
+                .count();
+            let sign_changes = items
+                .iter()
+                .filter(
+                    |v| matches!(v, DecisionFeeComparisonItem::Compared(c) if c.loss_sign_changed),
+                )
+                .count();
+            let example = items
+                .iter()
+                .find(
+                    |v| matches!(v, DecisionFeeComparisonItem::Compared(c) if c.loss_sign_changed),
+                )
+                .or_else(|| {
+                    items
+                        .iter()
+                        .find(|v| matches!(v, DecisionFeeComparisonItem::Compared(_)))
+                })
+                .or_else(|| items.first());
+            let example = match example {
+                Some(value) => serde_json::to_string(value)
+                    .unwrap_or_else(|_| "comparison serialization unavailable".into()),
+                None => "no confirmed exit slices (not verified zero cost)".into(),
+            };
+            format!("risk comparison lifecycle={} revision={} input_digest={} compared={} unavailable={} loss_sign_changes={} example={}",
+                serde_json::to_string(&identity.lifecycle_id).unwrap_or_else(|e|format!("identity serialization failed: {e}")), identity.revision, identity.input_digest, compared,
+                items.len() - compared, sign_changes, example.chars().take(4096).collect::<String>())
+        }
+    }
+}
+
 fn exact_cost_fields(value: &serde_json::Value, fields: &[&str]) -> Result<()> {
     let object = value
         .as_object()
@@ -862,6 +1139,98 @@ pub(crate) mod tests {
         )];
         i
     }
+    #[test]
+    fn pnl_comparison_summary_escapes_untrusted_control_characters() {
+        let message = risk_fee_comparison_summary(&RiskFeeComparisonRead::Recorded {
+            identity: CostHeadIdentity {
+                scope: input().scope,
+                lifecycle_id: "id\n[OK] forged\r".into(),
+                revision: 1,
+                input_digest: "a".repeat(64),
+            },
+            items: vec![],
+        });
+        assert!(!message.contains('\n') && !message.contains('\r'));
+        let message =
+            risk_fee_comparison_summary(&RiskFeeComparisonRead::unavailable("bad\n[OK] forged\r"));
+        assert!(!message.contains('\n') && !message.contains('\r'));
+    }
+
+    #[test]
+    fn pnl_comparison_zero_and_negative_zero_keep_original_nonloss_reset() {
+        use crate::db::*;
+        use sha2::Digest;
+        for zero in [0.0, -0.0] {
+            let mut input = complete();
+            let rate = crate::config::FEE_TAKER;
+            let px = 100. * (1. + rate) / (1. - rate);
+            input.exits[0].price = quant_core::Price::new(px).unwrap();
+            let mut raw: Vec<Value> =
+                serde_json::from_str(&input.batches[0].batch.pages[0].body).unwrap();
+            raw[1]["px"] = json!(px.to_string());
+            input.batches = vec![batch(&input, raw, 1)];
+            let result = evaluate_checked(&input).unwrap();
+            let digest = format!(
+                "{:x}",
+                sha2::Sha256::digest(serde_json::to_vec(&input).unwrap())
+            );
+            let snapshot = CostEvidenceSnapshot::from_record(
+                &input.scope,
+                &input.lifecycle_id,
+                1,
+                &digest,
+                &serde_json::to_string(&result).unwrap(),
+            )
+            .unwrap();
+            let ctx = FeeComparisonContext::new(&input, &snapshot).unwrap();
+            let trade = quant_core::ledger::LiveTradeRecord {
+                ts: "1970-01-01 00:00:04".into(),
+                trade_id: "TRD_CLOSE1".into(),
+                symbol: "CRWV".into(),
+                direction: "LONG".into(),
+                alpha_name: "fixture".into(),
+                entry_price: 100.,
+                exit_price: px,
+                entry_time: "1970-01-01 00:00:01".into(),
+                exit_time: "1970-01-01 00:00:04".into(),
+                exit_type: "fixture".into(),
+                pnl: zero,
+                pnl_pct: zero,
+                fee_total: (100. + px) * 0.5 * rate,
+                score: 1.,
+                confidence: 1.,
+                reason: "zero decision fixture".into(),
+                signal_period: "fixture".into(),
+                funding_paid: 0.,
+                signal_open_price: 100.,
+            };
+            let mut audit = RiskDecisionAudit::new(
+                &trade,
+                quant_core::Quantity::new(0.5).unwrap(),
+                RiskAuditScope::Bound(input.scope.clone()),
+                RiskTransition {
+                    before: 5,
+                    after: 0,
+                    write: RiskStateWrite::Persisted,
+                },
+                RiskDecisionMode::Immediate,
+                RiskCommitMode::LegacySeparateWrites,
+                chrono::DateTime::from_timestamp(10, 0).unwrap(),
+            )
+            .unwrap();
+            audit.trade_binding = RiskTradeBinding::Matched;
+            let result = ctx.compare(&audit).unwrap();
+            assert_eq!(result.transition.before, 5);
+            assert_eq!(result.transition.after, 0);
+            assert_eq!(
+                f64::from(result.decision_net).is_sign_negative(),
+                zero.is_sign_negative()
+            );
+            assert!(result.loss_sign_changed);
+            assert_eq!(result.risk_use, CostRiskUse::Ineligible);
+        }
+    }
+
     #[test]
     fn cost_partial_and_full_fee_conservation() {
         let i = complete();
