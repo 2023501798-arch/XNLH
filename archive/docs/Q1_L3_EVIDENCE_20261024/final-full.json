@@ -1,0 +1,15 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+  "started_utc": "2026-10-24T11:33:11.342242+00:00",
+  "elapsed_s": 165.99443286699994,
+  "proc_returncode": 0,
+  "timed_out": false,
+  "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/final-full.log",
+  "log_sha256": "d68231dbb5490a5eaebd2d3d12d39620072c8f3d995c11dfaaf4c8067747a786",
+  "source": "98a1a8ed238cf0182b6b4f81f47b837ad974c429"
+}

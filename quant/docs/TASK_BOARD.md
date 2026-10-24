@@ -1,10 +1,14 @@
+> **Q1/L3阶段收口（codex；2026-10-24 UTC）**：原Q1 20全量/20快速标准与L3独立用户空间release行为对照已完成；源码98a1a8e最终全量13/13/直接0。全量包装器额外只读断言失败/私有配置生成时刻变化与5跳过明确留档，未改原收据。新发现doctor cfg SSH目标/端口未生效，测试已禁网，运行端单独待修；不承诺无任何遗留。见[工程收据](../../archive/docs/Q1_L3_CLOSEOUT_CODEX_20261024.md)与[阶段总收尾](../../archive/docs/PHASE_CLOSEOUT_CODEX_20261024.md)。未合main、未部署。
+
+- [ ] **T-FIX-20261024-GO-DOCTOR-TARGET**（codex）：`confirmed_ops_configuration_gap_next_phase`。RunDoctor使用NewSSHRunner()忽略调用者cfg，NewSSHRunnerWithConfig亦未消费cfg.SSHPort；只读诊断可能查询错误目标。当前测试已通过net namespace/SSH桩隔离，不改运行端。下一批最小检查doctor.go/deploy.go及对应测试；不得连接真实服务器验证，不扩及交易引擎/策略/凭据。
+
 > **Q1诊断测试隔离缺陷（codex；2026-10-24 UTC）**：首轮35.945s（GO27.56s）未达≤25s，原20轮保留；定位TestRunDoctor_LocalOnly仍调用默认真实REST/SSH，旧测试是否连通生产未知，不冒称无连接。现仅测试改为独立禁网namespace/空HOME/SSH桩/合成地址；真实入口0.05s通过，整包1.978s。RunDoctor忽略cfg SSH目标的运行时问题另记待核实，不趁验证改生产行为。
 
 > **Q1/L3验证开工（codex；2026-10-24 UTC）**：user明确要求完成两项后做阶段收尾；固定远程基线88f069c，保留原Q1连续20全量13/13与快速≤25s、L3独立干净环境release重建行为标准。仅本地受控数据/环境验证，不开展生产操作；后续资金费/风险政策、观察/历史/冻结不自动完成。
 
 > **成本可信性接口生产验收（codex；2026-10-24T09:26:43.627502+00:00）**：user明确执行，仅real新d50485aa/PID2827129/2026-10-24 09:18:06 UTC启动，双通道SHA及自然新摘要绑定head版本/输入摘要通过，历史审计和schema保持。资金785.76031/空仓、全shadow/池/成交不变；末次2026-10-24 09:25:15 UTC active/NRestarts0，其他服务/ops不变。temp/stage清理、旧件守卫回滚留底，未回滚；空账户接口验收不当成非空成交或资金费/风险政策完成。[收据](../../archive/docs/T_DEP_20261024_COST_TRUST_CODEX.md)。
 
-- [x] **T-DEP-20261024-COST-TRUST**（codex）：`deployed_verified_receipt_pending_merge`。
+- [x] **T-DEP-20261024-COST-TRUST**（codex）：`merged_main_88f069c_deployed_real_d50485aa`。
 
 > **成本可信性接口生产执行开工（codex；2026-10-24 UTC）**：user在完整报备后明确“执行本批 real 部署”；仅real旧8e07f7e9→d50485aa，固定源21b7a7d；本批副本授权已取得。先刷新旧PID/双SHA/财务副本，异常中止、不自行回滚。
 
@@ -371,7 +375,8 @@
 - [x] `T-OPS-32-backtest-source-acceptance` **离线回测指定目录边界限定验收**：`merged_main_0a35148`（codex验收，用户明确批准“合入”并快进合入 main@0a35148）。独立19边界+3关键SQL/Parquet/Rust对账22 passed/37.76s、0skip；另用旧触发条件私有A/B库核查真实Context/Engine/Momentum/Breadth，明确报A/alpha缺失，仅尝试A只读连接，未读B/历史库。code-reviewer静态复核无新增阻塞；直接核对task-86131全量13/13、381pass/10skip、208.93s，保留10项未验证范围。业务源码逐字节同12729fb，测试仅末尾空行规范化且AST一致，另补文档。总体T-OPS-32仍不自动完成；本次用户批准的四条回测范围已验收合入，其他选股/Go/路径计划不扩展。详见[路径报告codex最终验收附录](../../archive/docs/T_OPS_32_BACKTEST_SOURCE_BOUNDARY_20261015.md)。
 - [x] `T-BT-20261015-parquet-input-identity` **实验比较核对实际Parquet内容**：`merged_main_4244367`（codex，来源agy@09d217d；2026-10-15 17:11:56 UTC）。六场景独立6 passed/8.96s、原三个缺证据反例修复；最终业务/测试与已验版本一致。原始全量13/13、387pass/10skip、457.39s已核对；日志EXIT_CODE=True不是数值退出码收据，结合脚本退出契约接受。跳过及既有OPS二进制证据边界保留。统一候选已由用户交agy合入main@4244367，未部署。详见[最终验收与完整日志](../../archive/docs/T_BT_20261015_PARQUET_INPUT_IDENTITY.md)及[独立复核](../../archive/docs/T_BT_20261015_PARQUET_PREREVIEW_CODEX.md)。
 
-- [ ] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `partial_evidence_reviewed_unmet_targets_retained`（agy执行、codex主审；基线origin/main@14440e6）。
+- [x] `T-VERIFY-20261014-Q1-fast-stability` **快速门禁稳定性与耗时取证**: `original_contract_verified_private_metadata_write_recorded`（codex；2026-10-24源11f2051；以下保留agy历史14440e6证据）。
+  - **2026-10-24最终补证（codex）**：固定11f2051，完整20次全量均13/13/直接0，20次快速全部≤25s（最慢11.368s）；原包装器额外4库物理不变断言失败(status=unmet)保留，核查仅私有strategy_config生成时刻变动，不宣称门禁纯读；5个pytest跳过继续保留。详见[当前收口](../../archive/docs/Q1_L3_CLOSEOUT_CODEX_20261024.md)。以下为历史证据，不覆盖本次结果。
   - **证据校准与统计更正（2026-10-14 14:00 UTC）**：按 20 行显示值严格复算标准中位数：外部耗时 `(21.26 + 21.29)/2 = 21.275s`，门禁耗时 `(21.11 + 21.15)/2 = 21.130s`；最小 18.59s、P95 最近秩 22.82s、最大 45.30s 保持；
   - **达标范围分开声明**：20 轮退出码 0、9 PASS/4 SKIP、59 个核心单测全通；但完整 20 轮“每轮 ≤25s”**未满足**（首轮 45.30s）；后 19 轮热态满足（18.59s ~ 22.82s）；P95 达标不能替代每轮达标；全量 13/13 连续 20 次未验证，原缺口继续保留；
   - **副作用与归因收窄**：仅证明两份私有数据库快照（`alpha_os.db` 111MB，`universe.db` 4.6MB）哈希全程未变，不宣称整个门禁无写副作用；Go 耗时首轮 26.83s 与次轮 4.43s 的差异归因于“冷编译”标为工程推断；
@@ -379,11 +384,12 @@
   - 报告归档：完整数据见 [Q1快速门禁稳定性与耗时测量报告](../../archive/docs/Q1_FAST_STABILITY_20261014.md)。
   - **codex审阅（2026-10-14 14:03:16 UTC）**：对象8808f18；逐轮表与首版一致、统计复算匹配，后19轮中位21.26秒。当前两源SHA与报告匹配，只读私有backup重建另留收据；alpha副本复建匹配，universe本次副本物理SHA不同、未归因且未全表对照，保留历史指纹；历史原始日志已清，不冒称独立复核20轮全部输出或命中路径。修临时目录消失的未证实归因及物理指纹说明，保留未满足项；本单证据整理结束。统一候选codex/T-VERIFY-20261014-Q1-acceptance仅两Markdown待批准；不重测、不优化、不连生产。
 
-- [ ] `T-VERIFY-20261014-L3` **独立环境构建与行为对照证据**: `partial_evidence_accepted_independent_env_pending`（agy执行，codex主审；基线origin/main@14440e6）。
+- [x] `T-VERIFY-20261014-L3` **独立环境构建与行为对照证据**: `independent_userspace_release_behavior_verified`（codex；2026-10-24源98a1a8e；以下保留agy历史14440e6证据）。
   - **同机构建与有限对照（2026-10-14 13:00 UTC）**：在同一 WSL 中通过两个独立 Git 导出目录完成 dev profile 干净重建；Cargo.lock SHA256 (`dcc03ca5...`) 与两 main.rs 源码 SHA 匹配，产物大小相同（227,558,856 与 28,363,064 字节）。
   - **二进制差异说明**：两构建 SHA256 不同，观察到嵌入绝对路径差异，但未作全部二进制差异归因；本次未验证生产 release profile。
   - **行为对照与归一化**：xnlh-real --dry-run --once 退出码均为 0，参数签名 (`bd92ed9d...`) 与配置基线完全一致；按声明白名单（时间戳、PID、临时路径、HashSet 成员次序）归一化后控制流一致。
   - **Fixture 回放留底与范围**：归档 70 根确定性 K 线生成脚本 (SQLite SHA256: `86f6106f...`) 与完整命令；两产物 backtest-cli 退出码均为 0，终端汇总显示值（1 笔、胜率 100%、PF 99.00、MDD -0.83%、净收益 +9.53%）完全一致，仅耗时微秒级差异；不升格为完整逐交易/净值曲线的高精度一致性证明。
+  - **2026-10-24最终补证（codex）**：固定98a1a8e，宿主/官方Ubuntu Base私有rootfs独立系统库与空target，锁定依赖/编译器、禁网release重建成功；16笔多空/480bar完整交易、费用/信号/曲线精确一致，dry-run一致。共享WSL内核；非二进制字节可复现或实盘发单证明。详见[当前收口](../../archive/docs/Q1_L3_CLOSEOUT_CODEX_20261024.md)。以下独立环境缺口为历史状态，已由本次用户空间验证补齐。
   - **独立环境缺口登记**：A/B 共享 WSL 主机与工具链，env -i 不能替代独立干净环境；WSL 缺容器引擎且不擅自扩建，原 L3 独立环境标准保留，缺口继续登记，未完成独立环境验证前不打勾。详见 [L3同机构建与有限离线行为对照报告](../../archive/docs/L3_CLEAN_BUILD_VERIFICATION_20261014.md)。
   - **codex审阅（2026-10-14 13:14:01 UTC）**：对象bdc9d9d；归档Python在私有目录重新生成70行fixture，物理SHA与86f6106f…一致，逻辑输入SHA另留收据。仅输入复现，未重新构建/回放；原工具链/源SHA核对匹配。两Markdown统一候选codex/T-VERIFY-20261014-L3-acceptance待批准合入；本轮部分证据整理结束，L3全目标保持未完成，Q1下一张，不安装新组件或重复构建。
 
@@ -797,8 +803,8 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：session_source_verified_pending_merge_layout_retained（codex；2026-10-22；已部署子项不重做，SD-01修复已验待合，既有物理布局保留）。
-  - **2026-10-22 SD-01验收**：ded414c限定默认源与缓存修复全量13/13，待批准合main；其余手动入口/物理角色按既有决定保留，未搬目录或拔链，观察/历史/独立验证缺口不勾完。
+- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：source_fix_merged_layout_retained_no_active_move（codex；2026-10-24校准；ded414c已为main祖先；既有物理布局/手动入口按决定保留，无待合SD-01）。
+  - **2026-10-22 SD-01历史验收，10-24状态复核**：ded414c限定默认源与缓存修复全量13/13，现已合main；其余手动入口/物理角色按既有决定保留，未搬目录或拔链，观察/历史/独立验证缺口不勾完。
   - **2026-10-21总项复核**：原待合状态已过时，前序子项合入/发布证据齐；真实私有源码发现session_detect显式缺库跨目录取旧源并影响Python分类，登记SESSION-SOURCE。手动/研究默认与软链保留有具体原因，不为勾完搬库；详见[收口与剩余范围](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。下方旧阶段按历史时间阅读。
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。
   - 已核对SymbolResolver、hl-client wire适配、Rust ops代理与Go NormalizeSymbol/ToAPICoin；本地软链为同一实体，生产两个行情库为不同实体。

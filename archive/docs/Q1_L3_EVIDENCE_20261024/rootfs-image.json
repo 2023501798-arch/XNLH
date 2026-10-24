@@ -1,0 +1,57 @@
+{
+  "url": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz",
+  "sha256": "e77b6f10c2590cef872b33ee9f635a0e3fd1f57fb074c0e52b5c7f56147a0c86",
+  "bytes": 30028293,
+  "checksum_source": "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/SHA256SUMS",
+  "verified_via": "HTTPS-published SHA256; not a detached GPG signature assertion",
+  "receipts": [
+    {
+      "argv": [
+        "curl",
+        "-q",
+        "--fail",
+        "--location",
+        "--silent",
+        "--show-error",
+        "--proxy",
+        "http://127.0.0.1:10808",
+        "--connect-timeout",
+        "10",
+        "--max-time",
+        "300",
+        "--retry",
+        "2",
+        "--output",
+        "/mnt/d/XNLH/scratch/q1-l3-20261024/inputs/SHA256SUMS.part",
+        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/SHA256SUMS"
+      ],
+      "started_utc": "2026-10-24T09:58:50.214463+00:00",
+      "proc_returncode": 0,
+      "stderr": ""
+    },
+    {
+      "argv": [
+        "curl",
+        "-q",
+        "--fail",
+        "--location",
+        "--silent",
+        "--show-error",
+        "--proxy",
+        "http://127.0.0.1:10808",
+        "--connect-timeout",
+        "10",
+        "--max-time",
+        "300",
+        "--retry",
+        "2",
+        "--output",
+        "/mnt/d/XNLH/scratch/q1-l3-20261024/inputs/ubuntu-base-24.04.5-base-amd64.tar.gz.part",
+        "https://cdimage.ubuntu.com/ubuntu-base/releases/24.04/release/ubuntu-base-24.04.5-base-amd64.tar.gz"
+      ],
+      "started_utc": "2026-10-24T09:58:51.768929+00:00",
+      "proc_returncode": 0,
+      "stderr": ""
+    }
+  ]
+}

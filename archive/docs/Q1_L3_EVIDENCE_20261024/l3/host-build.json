@@ -1,0 +1,25 @@
+{
+  "argv": [
+    "nice",
+    "-n",
+    "10",
+    "unshare",
+    "-Urn",
+    "--",
+    "cargo",
+    "build",
+    "--release",
+    "--offline",
+    "--locked",
+    "--bin",
+    "xnlh-real",
+    "--bin",
+    "xnlh-ops",
+    "--bin",
+    "backtest-cli"
+  ],
+  "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024/scratch/l3-host/source/quant-rs",
+  "elapsed_s": 158.46465309699988,
+  "proc_returncode": 0,
+  "log_sha256": "adf275e39cafaae3499a16c37d54faa13094be4474d97531a5e8173a810a50b2"
+}

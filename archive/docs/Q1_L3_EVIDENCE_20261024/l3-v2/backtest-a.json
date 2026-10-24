@@ -1,0 +1,16 @@
+{
+  "argv": [
+    "nice",
+    "-n",
+    "10",
+    "unshare",
+    "-Urmpfn",
+    "bash",
+    "-s",
+    "/home/man_shan_ji/wt/codex-q1-l3-20261024/scratch/l3-rootfs"
+  ],
+  "cwd": "None",
+  "elapsed_s": 0.039332284000010986,
+  "proc_returncode": 0,
+  "log_sha256": "121ee18e017eb5a3d8babd21367d32d416ea6a24389855cb3a4df27e7de3c449"
+}

@@ -1,0 +1,756 @@
+{
+  "source": "cbb4f169b8c765a51c0110e3f05dab347b50c685",
+  "mode": "fast",
+  "requested_rounds": 20,
+  "inputs_before": {
+    "alpha_os.db": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700",
+    "hyperliquid_1h.db": "ca82df6dc297f2b1c6f392b09248474f1f8af23d3d6a24b4370e8d3721ac03e0",
+    "universe.db": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b",
+    "trading_log.db": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+  },
+  "data": "/home/man_shan_ji/wt/codex-q1-l3-20261024/scratch/validation-data",
+  "rounds": [
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:58:09.931290+00:00",
+      "elapsed_s": 35.94517427599999,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-01.log",
+      "log_sha256": "2bccf031b561fbf7b44a90aef31b9a0a1245a0002482ff863e0a37abecdbb25b",
+      "round": 1,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": false
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:58:46.160420+00:00",
+      "elapsed_s": 8.760154976999956,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-02.log",
+      "log_sha256": "7c2b87988020fb893c5dd5bc6900a3d373eb60d65d6f42c0a2c4d2d3720c9d36",
+      "round": 2,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:58:55.174609+00:00",
+      "elapsed_s": 7.90223846400005,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-03.log",
+      "log_sha256": "62c1a2ef2ade38ab35d0dbff322a131030bcf04605435b1b361c73ee1bccf75a",
+      "round": 3,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:03.328338+00:00",
+      "elapsed_s": 8.41073987499999,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-04.log",
+      "log_sha256": "4fd94b3d34bd597bb88cf512e880c3a7818ffc89b3cf3bdb2220e00a382ad128",
+      "round": 4,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:12.106493+00:00",
+      "elapsed_s": 8.002440501000024,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-05.log",
+      "log_sha256": "9898c36e0e74482cff2c06e92419baa7dd61591b16b5c0cceec0b92c870d39df",
+      "round": 5,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:20.431940+00:00",
+      "elapsed_s": 8.355921937000005,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-06.log",
+      "log_sha256": "107555eb11459778ec919349b3766f87c64e5dcfd150ec46c79591c29098b987",
+      "round": 6,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:29.121647+00:00",
+      "elapsed_s": 8.20568140499995,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-07.log",
+      "log_sha256": "862779b5b2ddbfa1eb72c4b55b7b4db486115047a923f586f682580d45af347e",
+      "round": 7,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:37.637808+00:00",
+      "elapsed_s": 8.207829726,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-08.log",
+      "log_sha256": "9fd33c3680887c1a3ef9764c019c023d74686a15821fe809e86ad47da25ba342",
+      "round": 8,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:46.182910+00:00",
+      "elapsed_s": 8.460355365999987,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-09.log",
+      "log_sha256": "189ccf7c41fcb53dcd75b2948f6c8a42f4f4579cd96731b7355341b40da94447",
+      "round": 9,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T09:59:54.981420+00:00",
+      "elapsed_s": 8.40288141100001,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-10.log",
+      "log_sha256": "7fca191f0c4b54b4f168b7196a2d5a31668f77b48d906cf7ea6f8227f844abf9",
+      "round": 10,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:03.700806+00:00",
+      "elapsed_s": 8.461399842999981,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-11.log",
+      "log_sha256": "39b76247e63b45c950c95323b7a76e284058c8e05ac028ce45e8a64995dd1774",
+      "round": 11,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:12.498617+00:00",
+      "elapsed_s": 8.606698048999988,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-12.log",
+      "log_sha256": "3bdd265c5092dfb0c217eeb8df84a965875f40b085d91d56cc6448a0d750ffb9",
+      "round": 12,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:21.535530+00:00",
+      "elapsed_s": 9.460990354999979,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-13.log",
+      "log_sha256": "537feec513a5fb1115fbb09977bd07138fb8c28c47643173050e7b7988174b96",
+      "round": 13,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:31.322245+00:00",
+      "elapsed_s": 8.710241016999987,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-14.log",
+      "log_sha256": "2463457b24c9932adaade7d02f7c97329aa399a4178cb92cba50f7a10ba58160",
+      "round": 14,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:40.419595+00:00",
+      "elapsed_s": 8.561754279000013,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-15.log",
+      "log_sha256": "d3e9e80ccbf408251ba65dd1e1a507e2fa08fdf75cdd7a5613b8db8de3a2268f",
+      "round": 15,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:49.344454+00:00",
+      "elapsed_s": 8.355559792000008,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-16.log",
+      "log_sha256": "8a752e9fab118176991717de1aa8ee2ee6336b5da12e938456ef2a5653ae6bfc",
+      "round": 16,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:00:58.006589+00:00",
+      "elapsed_s": 8.858101121999994,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-17.log",
+      "log_sha256": "1b78058f3b76215e5c44b303678a329d0fb4ee8bfdc8eddec0d83b15d043bd1d",
+      "round": 17,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:01:07.220550+00:00",
+      "elapsed_s": 7.854296018000014,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-18.log",
+      "log_sha256": "be4d802e9e40c68ff0b49e7563298a20f1a767a3289a875d3cebd4e9f94fb5a4",
+      "round": 18,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:01:15.377036+00:00",
+      "elapsed_s": 7.652667087999987,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-19.log",
+      "log_sha256": "c6f4f93b8c3bf372c77cc2232c1d1cc249cfeb50e0601a5d88c9a862a48beb11",
+      "round": 19,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    },
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "quant/scripts/code_check.py"
+      ],
+      "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+      "started_utc": "2026-10-24T10:01:23.468669+00:00",
+      "elapsed_s": 8.755769864000001,
+      "proc_returncode": 0,
+      "timed_out": false,
+      "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-fast/round-20.log",
+      "log_sha256": "530dca1df0fb727420e68e0f210fa2852ef58a6468774b1d330d357b1f0d417c",
+      "round": 20,
+      "passed_items": [
+        "DATA",
+        "SYNTAX",
+        "F821",
+        "PARAM_AUDIT",
+        "TESTS",
+        "PARITY_CONTRACT",
+        "RUST_CONTRACT",
+        "GO",
+        "DOCS_AUDIT"
+      ],
+      "skipped_items": [
+        "BLIND",
+        "INTEGRATION",
+        "RUST_PARITY",
+        "OPS_PARITY"
+      ],
+      "failed_items": [],
+      "source_clean_after": true,
+      "source_unchanged": true,
+      "expected_checks": true,
+      "under_25s": true
+    }
+  ],
+  "status": "unmet",
+  "cache_note": "Existing default Go/compiler caches; no warmup or cache purge inside measured series. Not a claim of fully cold toolchain.",
+  "go_env": [
+    "/home/man_shan_ji/.cache/go-build",
+    "/home/man_shan_ji/go/pkg/mod",
+    "go1.22.2"
+  ],
+  "inputs_after": {
+    "alpha_os.db": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700",
+    "hyperliquid_1h.db": "ca82df6dc297f2b1c6f392b09248474f1f8af23d3d6a24b4370e8d3721ac03e0",
+    "universe.db": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b",
+    "trading_log.db": "49483f91799c68c0be15aebabe363ade353133754fdd6640add4ce18cc48f0d7"
+  },
+  "database_files_unchanged": false,
+  "timing": {
+    "samples": 20,
+    "min_s": 7.652667087999987,
+    "median_s": 8.435547620499989,
+    "p95_nearest_rank_s": 9.460990354999979,
+    "max_s": 35.94517427599999
+  },
+  "all_fast_rounds_under_25s": false
+}

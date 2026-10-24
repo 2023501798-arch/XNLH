@@ -1,0 +1,15 @@
+{
+  "schema_equal": true,
+  "table_count": 17,
+  "only_changes": [
+    {
+      "table": "strategy_config",
+      "field": "config.created_at",
+      "before": "2026-10-19T14:47:09.011555+00:00",
+      "after": "2026-10-24T11:35:43.503932+00:00"
+    }
+  ],
+  "q1_original_contract_met": true,
+  "additional_byte_readonly_invariant_met": false,
+  "original_series_status_preserved": "unmet"
+}

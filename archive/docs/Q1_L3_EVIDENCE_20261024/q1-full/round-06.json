@@ -1,0 +1,36 @@
+{
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "cwd": "/home/man_shan_ji/wt/codex-q1-l3-20261024",
+  "started_utc": "2026-10-24T10:32:21.772435+00:00",
+  "elapsed_s": 160.70335928199984,
+  "proc_returncode": 0,
+  "timed_out": false,
+  "log": "/mnt/d/XNLH/scratch/q1-l3-20261024/q1-full/round-06.log",
+  "log_sha256": "de69483de8c42b8f8b32f4fff42b3fa4f6dab8e946140c24582b22ed0ebe2eb0",
+  "round": 6,
+  "passed_items": [
+    "BLIND",
+    "DATA",
+    "SYNTAX",
+    "F821",
+    "PARAM_AUDIT",
+    "TESTS",
+    "PARITY_CONTRACT",
+    "INTEGRATION",
+    "RUST_PARITY",
+    "RUST_CONTRACT",
+    "OPS_PARITY",
+    "GO",
+    "DOCS_AUDIT"
+  ],
+  "skipped_items": [],
+  "failed_items": [],
+  "source_clean_after": true,
+  "source_unchanged": true,
+  "expected_checks": true,
+  "under_25s": false
+}
