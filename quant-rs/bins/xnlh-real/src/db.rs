@@ -979,9 +979,13 @@ fn commit_cost_work(
         if digest == &work.digest {
             tx.execute("UPDATE account_cost_heads SET last_attempt_ms=?3 WHERE scope=?1 AND lifecycle_id=?2",
                 params![key,work.input.lifecycle_id,work.attempted_at_ms])?;
-            let old: FeeConclusion = serde_json::from_str(payload)?;
+            let _: FeeConclusion = serde_json::from_str(payload)?;
             tx.commit()?;
-            return Ok(cost_summary(&old));
+            return Ok(cost_summary(&read_cost_evidence(
+                conn,
+                &work.input.scope,
+                &work.input.lifecycle_id,
+            )));
         }
     }
     // Claims are lifecycle ownership tombstones, not additive fee ledger rows.
@@ -1034,20 +1038,82 @@ fn commit_cost_work(
         payload=excluded.payload,last_attempt_ms=excluded.last_attempt_ms",
         params![key,work.input.lifecycle_id,revision,work.digest,payload,work.attempted_at_ms])?;
     tx.commit()?;
-    Ok(cost_summary(&result))
+    Ok(cost_summary(&read_cost_evidence(
+        conn,
+        &work.input.scope,
+        &work.input.lifecycle_id,
+    )))
 }
-fn cost_summary(result: &crate::cost_attribution::FeeConclusion) -> String {
-    match result {
-        crate::cost_attribution::FeeConclusion::Unallocated { reason } => {
-            format!("unallocated: {reason}; funding unallocated; old PnL/risk unchanged")
+
+/// One SELECT binds the head and immutable audit revision in the same SQLite snapshot.
+/// Never initialize tables, alter a cursor or re-evaluate the caller's stored conclusion here.
+pub(crate) fn read_cost_evidence(
+    conn: &Connection,
+    scope: &hl_client::models::LedgerScope,
+    lifecycle_id: &str,
+) -> crate::cost_attribution::CostEvidenceRead {
+    use crate::cost_attribution::{
+        CostEvidenceMissing, CostEvidenceRead, CostEvidenceSnapshot, MAX_CONTEXT_BYTES,
+    };
+    let read = || -> anyhow::Result<CostEvidenceRead> {
+        scope.validate()?;
+        anyhow::ensure!(
+            scope.supported() && !lifecycle_id.trim().is_empty() && lifecycle_id.len() <= 256,
+            "invalid cost evidence query scope/lifecycle"
+        );
+        let tables:i64=conn.query_row("SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('account_cost_heads','account_cost_revisions')",[],|r|r.get(0))?;
+        if tables == 0 {
+            return Ok(CostEvidenceRead::Missing(CostEvidenceMissing::TablesAbsent));
         }
-        crate::cost_attribution::FeeConclusion::FeesOnly {
-            slices, through_ms, ..
-        } => format!(
-            "fees-only slices={} through_ms={}; funding unallocated; old PnL/risk unchanged",
-            slices.len(),
-            through_ms
-        ),
+        anyhow::ensure!(tables == 2, "incomplete cost evidence schema");
+        let key = serde_json::to_string(scope)?;
+        let mut stmt=conn.prepare(
+            "SELECT h.revision,CASE WHEN length(CAST(h.input_digest AS BLOB))=64 THEN h.input_digest END,
+            CASE WHEN length(CAST(h.payload AS BLOB))<=?3 THEN h.payload END,
+            CASE WHEN r.input_digest=h.input_digest AND r.payload=h.payload THEN 1 ELSE 0 END
+            FROM account_cost_heads h LEFT JOIN account_cost_revisions r
+            ON r.scope=h.scope AND r.lifecycle_id=h.lifecycle_id AND r.revision=h.revision
+            WHERE h.scope=?1 AND h.lifecycle_id=?2 LIMIT 2")?;
+        let mut rows = stmt.query(params![key, lifecycle_id, MAX_CONTEXT_BYTES as i64])?;
+        let Some(row) = rows.next()? else {
+            return Ok(CostEvidenceRead::Missing(CostEvidenceMissing::HeadAbsent));
+        };
+        let revision: i64 = row.get(0)?;
+        let digest: String = row.get(1)?;
+        let payload: String = row.get(2)?;
+        let matched: i64 = row.get(3)?;
+        anyhow::ensure!(rows.next()?.is_none(), "ambiguous cost head/audit revision");
+        anyhow::ensure!(
+            matched == 1,
+            "head has no identical immutable audit revision"
+        );
+        Ok(CostEvidenceRead::Recorded(Box::new(
+            CostEvidenceSnapshot::from_record(scope, lifecycle_id, revision, &digest, &payload)?,
+        )))
+    };
+    match read() {
+        Ok(value) => value,
+        Err(error) => CostEvidenceRead::Unverifiable {
+            reason: format!("cost evidence read: {error}")
+                .chars()
+                .take(512)
+                .collect(),
+        },
+    }
+}
+fn cost_summary(result: &crate::cost_attribution::CostEvidenceRead) -> String {
+    use crate::cost_attribution::{CostEvidenceRead, FeeConclusion};
+    match result {
+        CostEvidenceRead::Missing(reason)=>format!("cost evidence missing: {reason:?}; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged"),
+        CostEvidenceRead::Unverifiable{reason}=>format!("cost evidence unverifiable: {reason}; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged"),
+        CostEvidenceRead::Recorded(snapshot)=>{
+            let id=snapshot.identity();
+            let evidence=match snapshot.fees(){
+                FeeConclusion::Unallocated{reason}=>format!("unallocated: {reason}"),
+                FeeConclusion::FeesOnly{slices,through_ms,..}=>format!("fees-only slices={} through_ms={through_ms}",slices.len()),
+            };
+            format!("{evidence}; revision={} input_digest={}; as-recorded only; {}",id.revision,id.input_digest,snapshot.limits_summary())
+        }
     }
 }
 /// A sidecar failure is visible but cannot abort evidence collection or a trading protection cycle.
@@ -3801,5 +3867,318 @@ mod cost_sidecar_tests {
         assert!(
             matches!(head(&c),FeeConclusion::FeesOnly {remaining_quantity,..} if remaining_quantity==0.)
         );
+    }
+    // Read the real persisted head, never a second hand-written fee evaluator.
+    fn trust_snapshot(
+        c: &Connection,
+        i: &CostInput,
+    ) -> crate::cost_attribution::CostEvidenceSnapshot {
+        match read_cost_evidence(c, &i.scope, &i.lifecycle_id) {
+            crate::cost_attribution::CostEvidenceRead::Recorded(snapshot) => *snapshot,
+            other => panic!("expected recorded cost evidence: {other:?}"),
+        }
+    }
+    #[test]
+    fn cost_trust_missing_schema_and_head_are_read_only_and_never_zero_cost() {
+        use crate::cost_attribution::{CostEvidenceMissing, CostEvidenceRead};
+        let c = Connection::open_in_memory().unwrap();
+        let scope = cost_attribution::tests::complete().scope;
+        let tables = |c: &Connection| {
+            c.query_row("SELECT COUNT(*) FROM sqlite_master", [], |r| {
+                r.get::<_, i64>(0)
+            })
+            .unwrap()
+        };
+        let before = tables(&c);
+        assert_eq!(
+            read_cost_evidence(&c, &scope, "missing"),
+            CostEvidenceRead::Missing(CostEvidenceMissing::TablesAbsent)
+        );
+        assert_eq!(tables(&c), before);
+        initialize_cost_tables(&c).unwrap();
+        assert_eq!(
+            read_cost_evidence(&c, &scope, "missing"),
+            CostEvidenceRead::Missing(CostEvidenceMissing::HeadAbsent)
+        );
+        assert_eq!(count(&c, "account_cost_heads"), 0);
+        let mut unsupported = scope;
+        unsupported.abstraction = json!("new-account-mode");
+        assert!(matches!(
+            read_cost_evidence(&c, &unsupported, "missing"),
+            CostEvidenceRead::Unverifiable { .. }
+        ));
+    }
+    #[test]
+    fn cost_trust_real_head_is_version_bound_fee_only_and_never_risk_eligible() {
+        use crate::cost_attribution::{
+            CostEvidenceMissing, CostEvidenceRead, CostRiskUse, FundingEvidence, SettlementEvidence,
+        };
+        let mut c = conn();
+        let (i, now) = fixture(&mut c);
+        let message = run_cost_attribution(&mut c, &i.scope, now);
+        assert!(
+            message.contains("fees-only")
+                && message.contains("settlement unproven")
+                && message.contains("risk-ineligible"),
+            "{message}"
+        );
+        let before = business(&c);
+        let revisions = count(&c, "account_cost_revisions");
+        let s = trust_snapshot(&c, &i);
+        assert_eq!(s.identity().scope, i.scope);
+        assert_eq!(s.identity().lifecycle_id, i.lifecycle_id);
+        assert_eq!(s.identity().revision, 1);
+        assert_eq!(s.identity().input_digest.len(), 64);
+        assert_eq!(s.fees(), &head(&c));
+        assert_eq!(s.funding(), FundingEvidence::NotAttributed);
+        assert_eq!(s.settlement(), SettlementEvidence::Unproven);
+        assert_eq!(s.risk_use(), CostRiskUse::Ineligible);
+        assert_eq!(
+            read_cost_evidence(&c, &i.scope, "another-lifecycle"),
+            CostEvidenceRead::Missing(CostEvidenceMissing::HeadAbsent)
+        );
+        let mut other = i.scope.clone();
+        other.account = "0x0000000000000000000000000000000000000002".into();
+        assert_eq!(
+            read_cost_evidence(&c, &other, &i.lifecycle_id),
+            CostEvidenceRead::Missing(CostEvidenceMissing::HeadAbsent)
+        );
+        assert_eq!(business(&c), before);
+        assert_eq!(count(&c, "account_cost_revisions"), revisions);
+    }
+    #[test]
+    fn cost_trust_unallocated_retraction_replaces_read_result_without_erasing_history() {
+        let mut c = conn();
+        let (i, now) = fixture(&mut c);
+        run_cost_attribution(&mut c, &i.scope, now);
+        assert!(matches!(
+            trust_snapshot(&c, &i).fees(),
+            FeeConclusion::FeesOnly { .. }
+        ));
+        let b = &i.batches[0].batch;
+        let mut raw: Vec<Value> = serde_json::from_str(&b.pages[0].body).unwrap();
+        raw[1]["fee"] = json!("0.99");
+        let changed = LedgerBatch::from_pages(
+            i.scope.clone(),
+            LedgerSource::FillFees,
+            b.window.clone(),
+            b.collected_at_ms + 1000,
+            vec![LedgerPage {
+                start_ms: b.window.start_ms,
+                body: serde_json::to_string(&raw).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        store_account_evidence_batch(&mut c, &changed, Some(1)).unwrap();
+        run_cost_attribution(&mut c, &i.scope, now + 1);
+        let s = trust_snapshot(&c, &i);
+        assert_eq!(s.identity().revision, 2);
+        assert!(matches!(s.fees(), FeeConclusion::Unallocated { .. }));
+        assert_eq!(count(&c, "account_cost_revisions"), 2);
+        assert_eq!(count(&c, "account_cost_claims"), 3);
+    }
+    #[test]
+    fn cost_trust_rejects_corrupt_payload_metadata_and_unmatched_audit_revision() {
+        use crate::cost_attribution::CostEvidenceRead;
+        for kind in [
+            "bad_json",
+            "unknown_status",
+            "unknown_version",
+            "extra_trust_field",
+            "negative_quantity",
+            "bad_conservation",
+            "duplicate_claim",
+            "bad_digest",
+            "zero_revision",
+            "audit_mismatch",
+            "missing_audit",
+            "nonfinite",
+            "blank_reason",
+            "duplicate_json_field",
+            "noncanonical_claim",
+            "invalid_time_range",
+        ] {
+            let mut c = conn();
+            let (i, now) = fixture(&mut c);
+            run_cost_attribution(&mut c, &i.scope, now);
+            let raw: String = c
+                .query_row("SELECT payload FROM account_cost_heads", [], |r| r.get(0))
+                .unwrap();
+            let mut v: Value = serde_json::from_str(&raw).unwrap();
+            match kind {
+                "bad_json" => {}
+                "unknown_status" => v["status"] = json!("Settled"),
+                "unknown_version" => v["version"] = json!(2),
+                "extra_trust_field" => v["risk_eligible"] = json!(true),
+                "negative_quantity" => v["remaining_quantity"] = json!(-1.0),
+                "bad_conservation" => v["remaining_opening_fee"] = json!(999.0),
+                "duplicate_claim" => {
+                    let id = v["claimed_fill_ids"][0].clone();
+                    v["claimed_fill_ids"].as_array_mut().unwrap().push(id);
+                }
+                "blank_reason" => v = json!({"status":"Unallocated","reason":" "}),
+                "noncanonical_claim" => v["claimed_fill_ids"][0] = json!("tid:01"),
+                "invalid_time_range" => v["through_ms"] = json!(i64::MAX),
+                _ => {}
+            }
+            let payload = match kind {
+                "bad_json" => "{".to_string(),
+                "nonfinite" => {
+                    let finite = v["opening_fee"].to_string();
+                    raw.replacen(
+                        &format!("\"opening_fee\":{finite}"),
+                        "\"opening_fee\":1e999",
+                        1,
+                    )
+                }
+                "duplicate_json_field" => raw.replacen("{", "{\"status\":\"FeesOnly\",", 1),
+                _ => v.to_string(),
+            };
+            c.execute("UPDATE account_cost_heads SET payload=?1", [&payload])
+                .unwrap();
+            c.execute("UPDATE account_cost_revisions SET payload=?1", [&payload])
+                .unwrap();
+            match kind {
+                "bad_digest" => {
+                    c.execute_batch("UPDATE account_cost_heads SET input_digest='bad';UPDATE account_cost_revisions SET input_digest='bad';").unwrap();
+                }
+                "zero_revision" => {
+                    c.execute_batch("UPDATE account_cost_heads SET revision=0;UPDATE account_cost_revisions SET revision=0;").unwrap();
+                }
+                "audit_mismatch" => {
+                    c.execute("UPDATE account_cost_revisions SET payload='{}'", [])
+                        .unwrap();
+                }
+                "missing_audit" => {
+                    c.execute("DELETE FROM account_cost_revisions", []).unwrap();
+                }
+                _ => {}
+            }
+            let before = business(&c);
+            let n = count(&c, "account_cost_claims");
+            assert!(
+                matches!(
+                    read_cost_evidence(&c, &i.scope, &i.lifecycle_id),
+                    CostEvidenceRead::Unverifiable { .. }
+                ),
+                "{kind}"
+            );
+            assert_eq!(business(&c), before);
+            assert_eq!(count(&c, "account_cost_claims"), n);
+        }
+    }
+    #[test]
+    fn cost_trust_disk_read_preserves_file_and_honors_existing_sqlite_snapshot() {
+        let dir = DiskCost::new();
+        let path = dir.0.join("cost.db");
+        let mut c = open_db(&path).unwrap();
+        let (i, now) = fixture(&mut c);
+        run_cost_attribution(&mut c, &i.scope, now);
+        drop(c);
+        use sha2::{Digest, Sha256};
+        let before = Sha256::digest(std::fs::read(&path).unwrap());
+        let ro =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert_eq!(trust_snapshot(&ro, &i).identity().revision, 1);
+        drop(ro);
+        assert_eq!(Sha256::digest(std::fs::read(&path).unwrap()), before);
+        let c = Connection::open(&path).unwrap();
+        c.pragma_update(None, "journal_mode", "WAL").unwrap();
+        let reader =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        reader.execute_batch("BEGIN").unwrap();
+        let old = trust_snapshot(&reader, &i);
+        c.execute_batch("BEGIN IMMEDIATE;INSERT INTO account_cost_revisions SELECT scope,lifecycle_id,2,input_digest,'{\"status\":\"Unallocated\",\"reason\":\"new revision\"}',created_at FROM account_cost_revisions WHERE revision=1;UPDATE account_cost_heads SET revision=2,payload='{\"status\":\"Unallocated\",\"reason\":\"new revision\"}';COMMIT;").unwrap();
+        assert_eq!(trust_snapshot(&reader, &i), old);
+        reader.execute_batch("COMMIT").unwrap();
+        let new = trust_snapshot(&reader, &i);
+        assert_eq!(new.identity().revision, 2);
+        assert!(matches!(new.fees(), FeeConclusion::Unallocated { .. }));
+    }
+    #[test]
+    fn cost_trust_legacy_zero_fees_and_rebates_remain_observations() {
+        use crate::cost_attribution::{CostRiskUse, FundingEvidence, SettlementEvidence};
+        for fee in [0.0, -0.25] {
+            let mut c = conn();
+            let (i, now) = fixture(&mut c);
+            run_cost_attribution(&mut c, &i.scope, now);
+            let mut old = head(&c);
+            if let FeeConclusion::FeesOnly {
+                opened_quantity,
+                remaining_quantity,
+                opening_fee,
+                remaining_opening_fee,
+                slices,
+                ..
+            } = &mut old
+            {
+                *opening_fee = fee;
+                *remaining_opening_fee = fee * (*remaining_quantity / *opened_quantity);
+                for slice in slices {
+                    slice.opening_fee = fee * (slice.quantity.as_f64() / *opened_quantity);
+                    slice.closing_fee = fee;
+                }
+            } else {
+                panic!("fixture did not produce fees");
+            }
+            let payload = serde_json::to_string(&old).unwrap(); // No new version/flags in legacy payload.
+            c.execute("UPDATE account_cost_heads SET payload=?1", [&payload])
+                .unwrap();
+            c.execute("UPDATE account_cost_revisions SET payload=?1", [&payload])
+                .unwrap();
+            let snapshot = trust_snapshot(&c, &i);
+            assert_eq!(snapshot.fees(), &old);
+            assert_eq!(snapshot.risk_use(), CostRiskUse::Ineligible);
+            assert_eq!(snapshot.settlement(), SettlementEvidence::Unproven);
+            assert_eq!(snapshot.funding(), FundingEvidence::NotAttributed);
+        }
+    }
+    #[test]
+    fn cost_trust_incomplete_schema_oversized_payload_and_bad_view_are_explicit() {
+        use crate::cost_attribution::{CostEvidenceRead, MAX_CONTEXT_BYTES};
+        let c = Connection::open_in_memory().unwrap();
+        let scope = cost_attribution::tests::complete().scope;
+        c.execute_batch("CREATE TABLE account_cost_heads(scope TEXT)")
+            .unwrap();
+        assert!(matches!(
+            read_cost_evidence(&c, &scope, "id"),
+            CostEvidenceRead::Unverifiable { .. }
+        ));
+        let mut c = conn();
+        let (i, now) = fixture(&mut c);
+        run_cost_attribution(&mut c, &i.scope, now);
+        let payload = " ".repeat(MAX_CONTEXT_BYTES + 1);
+        c.execute("UPDATE account_cost_heads SET payload=?1", [&payload])
+            .unwrap();
+        c.execute("UPDATE account_cost_revisions SET payload=?1", [&payload])
+            .unwrap();
+        assert!(matches!(
+            read_cost_evidence(&c, &i.scope, &i.lifecycle_id),
+            CostEvidenceRead::Unverifiable { .. }
+        ));
+        // A replaced/corrupt schema must not turn into a zero-cost or normal head.
+        c.execute_batch("DROP TABLE account_cost_heads; CREATE VIEW account_cost_heads AS SELECT * FROM no_such_source;").unwrap();
+        assert!(matches!(
+            read_cost_evidence(&c, &i.scope, &i.lifecycle_id),
+            CostEvidenceRead::Unverifiable { .. }
+        ));
+    }
+    #[test]
+    fn cost_trust_duplicate_rows_in_damaged_schema_never_pick_first() {
+        use crate::cost_attribution::CostEvidenceRead;
+        for table in ["account_cost_heads", "account_cost_revisions"] {
+            let mut c = conn();
+            let (i, now) = fixture(&mut c);
+            run_cost_attribution(&mut c, &i.scope, now);
+            c.execute_batch(&format!("CREATE TABLE broken_copy AS SELECT * FROM {table};DROP TABLE {table};ALTER TABLE broken_copy RENAME TO {table};INSERT INTO {table} SELECT * FROM {table};")).unwrap();
+            assert!(
+                matches!(
+                    read_cost_evidence(&c, &i.scope, &i.lifecycle_id),
+                    CostEvidenceRead::Unverifiable { .. }
+                ),
+                "ambiguous {table}"
+            );
+        }
     }
 }

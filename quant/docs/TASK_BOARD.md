@@ -1,3 +1,7 @@
+> **成本可信性接口实施开工（codex；2026-10-24 UTC）**：user明确“开始”，按已报备cost_attribution.rs/db.rs两业务文件推进。先反向用例，再强类型只读投影/真实摘要消费；不新增表或HTTP、不改旧盈亏/风控/策略；无生产连接。
+
+- [ ] **T-FIX-20261024-COST-TRUST**（codex）：`implemented_pending_final_verification`。
+
 > **资金费/成本可信性核查结论（codex；2026-10-24 UTC）**：真实models禁网探针确认非空资金费身份仍未知、重复原样保留/缺失不变零；同源正式日志复用证实迟到手续费revision/撤回/重启已覆盖，不重复修。下一批建议cost_attribution.rs与db.rs两文件只读可信性投影，资金费归属/最终性证据与净PnL/资金流风险政策不自动放行；本轮未改业务或连生产。[范围和证据](../../archive/docs/FUNDING_FINALITY_SCOPE_CODEX_20261024.md)。
 
 > **资金费与成本最终性核查开工（codex；2026-10-24 UTC）**：user批准合入发布记录并开启下一项，main已快进b361abe。现按本地真实解析/侧账/覆盖与官方接口核查稳定身份、归属和迟到结算边界；只读设计，不切换旧PnL/连亏/回撤/本金政策，不连接生产。

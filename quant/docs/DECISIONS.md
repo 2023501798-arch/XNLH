@@ -1313,3 +1313,11 @@ db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac  xnlh-real.bak-
 - **结论/影响**：手续费迟到/撤回/恢复已有证据；Funding仍缺稳定子事件身份/归属及最终性证明。下一批建议cost_attribution.rs与db.rs两文件只读可信性投影，复用既有侧账、不增表/HTTP/平台，不改旧PnL或风险。
 - **验证**：直接包含当前models.rs禁网探针，源码/命令/原始输出归档；同源正式Rust通过日志核SHA复用，不重复全量。外部保证未找到记证据缺口，不伪称实际bug或已分配。
 - **交付/部署**：仅文档，业务未改、未连接生产；精确funding与净PnL/现金流净值政策各自保留范围与批准边界。见[核查与两文件范围](../../archive/docs/FUNDING_FINALITY_SCOPE_CODEX_20261024.md)。
+
+
+### [DEC-20261024-07] 绑定侧账与审计版本的成本只读可信性接口（codex）
+
+- **背景/批准**：user在两业务文件范围报备后明确“开始”；只实施cost_attribution.rs/db.rs，非主干合入或生产授权。
+- **影响**：结构化Missing/Unverifiable/Recorded；Recorded明确AsRecorded、FundingNotAttributed/SettlementUnproven/RiskIneligible。单SQL核对head/revision/digest/payload，拒绝损坏、重复键、超限与未知版本；现有后台摘要实际消费，不新增表或改变旧费用写入/风险。
+- **验证**：测试先行的缺API编译失败保留；首轮定向通过后自审追加损坏schema重复head/audit反例，实测7通过1失败再修为LIMIT2拒绝歧义。已确认只读原文件SHA、真实WAL快照隔离、旧零费/返佣兼容及撤回更新；clippy大枚举警告改Box后通过。正式干净源终检在本提交后执行，不提前宣称全量通过。
+- **交付/边界**：无生产连接/DB读取/部署，不改engine/client/main、原trades/资金/风控；本轮codex自审，不冒称独立审阅。资金费分配与净PnL/现金流政策仍后续。

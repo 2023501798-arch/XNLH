@@ -119,6 +119,258 @@ pub(crate) enum FeeConclusion {
     },
 }
 
+/// A stored fee conclusion is an observation at one revision, never a risk input.
+/// These types deliberately have no Deserialize: wire flags cannot grant trust.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct CostHeadIdentity {
+    pub scope: LedgerScope,
+    pub lifecycle_id: String,
+    pub revision: i64,
+    pub input_digest: String,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub(crate) enum CostEvidenceMissing {
+    TablesAbsent,
+    HeadAbsent,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) enum FundingEvidence {
+    NotAttributed,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) enum SettlementEvidence {
+    Unproven,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub(crate) enum CostRiskUse {
+    Ineligible,
+}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "evidence", content = "details")]
+pub(crate) enum CostEvidenceRead {
+    Missing(CostEvidenceMissing),
+    Unverifiable { reason: String },
+    Recorded(Box<CostEvidenceSnapshot>),
+}
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct CostEvidenceSnapshot {
+    identity: CostHeadIdentity,
+    fees: FeeConclusion,
+    funding: FundingEvidence,
+    settlement: SettlementEvidence,
+    risk_use: CostRiskUse,
+}
+impl CostEvidenceSnapshot {
+    pub(crate) fn from_record(
+        scope: &LedgerScope,
+        lifecycle_id: &str,
+        revision: i64,
+        input_digest: &str,
+        payload: &str,
+    ) -> Result<Self> {
+        scope.validate()?;
+        ensure!(scope.supported(), "unsupported cost evidence scope");
+        ensure!(
+            !lifecycle_id.trim().is_empty() && lifecycle_id.len() <= 256,
+            "invalid cost evidence lifecycle"
+        );
+        ensure!(
+            revision > 0
+                && input_digest.len() == 64
+                && input_digest.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid cost evidence revision/digest"
+        );
+        ensure!(
+            payload.len() <= MAX_CONTEXT_BYTES,
+            "oversized cost evidence payload"
+        );
+        let value: serde_json::Value = serde_json::from_str(payload)?;
+        let keys: &[&str] = match value.get("status").and_then(|x| x.as_str()) {
+            Some("Unallocated") => &["status", "reason"],
+            Some("FeesOnly") => &[
+                "status",
+                "opened_quantity",
+                "remaining_quantity",
+                "opening_fee",
+                "remaining_opening_fee",
+                "slices",
+                "claimed_fill_ids",
+                "through_ms",
+            ],
+            _ => anyhow::bail!("unknown cost evidence status/version"),
+        };
+        exact_cost_fields(&value, keys)?;
+        if let Some(slices) = value.get("slices").and_then(|x| x.as_array()) {
+            for slice in slices {
+                exact_cost_fields(
+                    slice,
+                    &[
+                        "exit_trade_id",
+                        "quantity",
+                        "opening_fee",
+                        "closing_fee",
+                        "close_fill_ids",
+                    ],
+                )?;
+            }
+        }
+        // Parse the original text too: Value alone would silently discard duplicate JSON keys.
+        let fees: FeeConclusion = serde_json::from_str(payload)?;
+        validate_stored_fees(&fees)?;
+        Ok(Self {
+            identity: CostHeadIdentity {
+                scope: scope.clone(),
+                lifecycle_id: lifecycle_id.to_owned(),
+                revision,
+                input_digest: input_digest.to_owned(),
+            },
+            fees,
+            funding: FundingEvidence::NotAttributed,
+            settlement: SettlementEvidence::Unproven,
+            risk_use: CostRiskUse::Ineligible,
+        })
+    }
+    pub(crate) fn identity(&self) -> &CostHeadIdentity {
+        &self.identity
+    }
+    pub(crate) fn fees(&self) -> &FeeConclusion {
+        &self.fees
+    }
+    pub(crate) fn funding(&self) -> FundingEvidence {
+        self.funding
+    }
+    pub(crate) fn settlement(&self) -> SettlementEvidence {
+        self.settlement
+    }
+    pub(crate) fn risk_use(&self) -> CostRiskUse {
+        self.risk_use
+    }
+    pub(crate) fn limits_summary(&self) -> &'static str {
+        let (FundingEvidence::NotAttributed, SettlementEvidence::Unproven, CostRiskUse::Ineligible) =
+            (self.funding(), self.settlement(), self.risk_use());
+        "funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged"
+    }
+}
+fn exact_cost_fields(value: &serde_json::Value, fields: &[&str]) -> Result<()> {
+    let object = value
+        .as_object()
+        .ok_or_else(|| anyhow::anyhow!("cost evidence is not an object"))?;
+    ensure!(
+        object.len() == fields.len() && object.keys().all(|k| fields.contains(&k.as_str())),
+        "unknown/missing cost evidence fields"
+    );
+    Ok(())
+}
+fn validate_stored_fees(fees: &FeeConclusion) -> Result<()> {
+    use std::collections::HashSet;
+    let (
+        opened_quantity,
+        remaining_quantity,
+        opening_fee,
+        remaining_opening_fee,
+        slices,
+        claimed_fill_ids,
+        through_ms,
+    ) = match fees {
+        FeeConclusion::Unallocated { reason } => {
+            ensure!(
+                !reason.trim().is_empty() && reason.len() <= 2048 && reason.chars().count() <= 512,
+                "invalid unallocated reason"
+            );
+            return Ok(());
+        }
+        FeeConclusion::FeesOnly {
+            opened_quantity,
+            remaining_quantity,
+            opening_fee,
+            remaining_opening_fee,
+            slices,
+            claimed_fill_ids,
+            through_ms,
+        } => (
+            opened_quantity,
+            remaining_quantity,
+            opening_fee,
+            remaining_opening_fee,
+            slices,
+            claimed_fill_ids,
+            through_ms,
+        ),
+    };
+    ensure!(
+        opened_quantity.is_finite()
+            && *opened_quantity > 0.
+            && remaining_quantity.is_finite()
+            && *remaining_quantity >= 0.
+            && remaining_quantity <= opened_quantity
+            && *through_ms >= 0
+            && chrono::DateTime::from_timestamp_millis(*through_ms).is_some(),
+        "invalid stored cost quantity/time"
+    );
+    finite(*opening_fee)?;
+    finite(*remaining_opening_fee)?;
+    ensure!(
+        slices.len() <= MAX_LIFECYCLE_ROWS
+            && !claimed_fill_ids.is_empty()
+            && claimed_fill_ids.len() <= MAX_RECORDS,
+        "invalid stored cost evidence limits"
+    );
+    let mut claimed = HashSet::new();
+    for id in claimed_fill_ids {
+        ensure!(
+            id.len() <= 64
+                && id
+                    .strip_prefix("tid:")
+                    .and_then(|x| x.parse::<u64>().ok())
+                    .is_some_and(|x| x > 0 && id == &format!("tid:{x}"))
+                && claimed.insert(id),
+            "invalid/duplicate claimed fill identity"
+        );
+    }
+    let mut exits = HashSet::new();
+    let mut closed = HashSet::new();
+    let mut quantity = *remaining_quantity;
+    let mut fee = *remaining_opening_fee;
+    let mut scale = remaining_opening_fee.abs();
+    for slice in slices {
+        ensure!(
+            !slice.exit_trade_id.trim().is_empty()
+                && slice.exit_trade_id.len() <= 256
+                && exits.insert(&slice.exit_trade_id),
+            "invalid/duplicate fee slice identity"
+        );
+        ensure!(
+            slice.quantity.as_f64() > 0. && slice.quantity.as_f64().is_finite(),
+            "invalid stored fee slice quantity"
+        );
+        finite(slice.opening_fee)?;
+        finite(slice.closing_fee)?;
+        ensure!(
+            !slice.close_fill_ids.is_empty() && slice.close_fill_ids.len() <= MAX_RECORDS,
+            "missing/oversized fee slice fills"
+        );
+        for id in &slice.close_fill_ids {
+            ensure!(
+                claimed.contains(id) && closed.insert(id),
+                "unclaimed/duplicate closing fill identity"
+            );
+        }
+        quantity = finite(quantity + slice.quantity.as_f64())?;
+        fee = finite(fee + slice.opening_fee)?;
+        scale = finite(scale + slice.opening_fee.abs())?;
+    }
+    ensure!(
+        near(quantity, *opened_quantity)
+            && near_scaled(fee, *opening_fee, scale.max(opening_fee.abs())),
+        "stored cost shares do not conserve quantity/fee"
+    );
+    ensure!(
+        *remaining_quantity != 0. || *remaining_opening_fee == 0.,
+        "closed lifecycle retains opening fee"
+    );
+    Ok(())
+}
+
 pub(crate) fn evaluate(input: &CostInput) -> FeeConclusion {
     match evaluate_checked(input) {
         Ok(conclusion) => conclusion,
