@@ -1,10 +1,12 @@
-- [ ] **T-FIX-20261025-PNL-COST-COMPARISON**（codex）：`implemented_directed_verified_pending_final_gate`。仅db.rs/cost_attribution.rs，现有摘要只读对比原决定与核实手续费后的损益；真实资金费/最终性/风险消费仍不启用。见[实现与收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
+> **退出风险/费用只读差异终验（codex；北京时间任务日2026-10-25）**：固定6d0b06a，仅db.rs/cost_attribution.rs；既有后台实际显示原决定与版本化手续费后的损益、差异和未知边界。14定向、571全Rust通过；最终13/13/直接0，Python507/5跳过边界留档。多空/部分/返佣、WAL/重启、撤回/重复损坏与旧缺审计覆盖；旧连亏/阈值/历史决定不改。承接前序待合文档，候选待用户合入，无本批生产动作。见[收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
+
+- [x] **T-FIX-20261025-PNL-COST-COMPARISON**（codex）：`verified_pending_merge_not_deployed`。仅db.rs/cost_attribution.rs，现有摘要只读对比原决定与核实手续费后的损益；真实资金费/最终性/风险消费仍不启用。见[实现与收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
 
 > **退出风险/费用只读差异实施开工（codex；北京时间2026-10-25）**：user明确“就按这个范围修”；基点699001f，承接待合文档a2a388a。仅db.rs/cost_attribution.rs及文件内正式测试，先真实入口反例；保持计数/阈值/旧决定/资金费未分配，接既有后台摘要，无生产动作。
 
 > **净盈亏/连亏政策规格准备（codex；北京时间任务日2026-10-25）**：user明确“继续”；静态核对普通/部分退出、外部成交有限尾重放及成本修订/可信读取。建议本阶段保留现行计数与即时风险净额，迟到费用先做只读差异，不改历史/连亏/kill；真实净PnL仍未放行。下一候选限db.rs/cost_attribution.rs接现有后台摘要，政策与实施范围待用户明确确认；本轮只文档，无生产动作。见[具体规格和反向验收](../../archive/docs/PNL_LOSS_POLICY_SPEC_CODEX_20261025.md)。
 
-- [ ] **T-DESIGN-20261025-PNL-LOSS-POLICY**（codex）：`recommended_policy_and_two_file_readonly_scope_pending_confirmation`。没有切换政策或实施消费者；资金费与NAV仍另项。
+- [x] **T-DESIGN-20261025-PNL-LOSS-POLICY**（codex）：`phase_scope_confirmed_two_file_comparison_implemented`。user明确按两文件范围修，已实施只读摘要消费者；不切换真实净PnL/连亏规则，资金费与NAV仍另项。
 
 > **资金费身份/归属核查收口（codex；任务日2026-10-25）**：基点699001f；本地既有post副本98个Funding响应均raw空，不能验非空身份。官方REST/SDK未在本轮证明子事件唯一性、更正终止及同毫秒归属；节点带区块上下文是补证路线，未搭平台。原19项证据源码/日志校核复用，不重跑全量门禁。当前任务保持未完成/待外部契约及非空样本；不改业务、不连生产、不请求真实账户。见[闭环条件与验收规范](../../archive/docs/FUNDING_IDENTITY_CLOSURE_CODEX_20261025.md)。
 

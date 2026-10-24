@@ -30,3 +30,19 @@ user明确“就按这个范围修”；基点699001f，承接待合的资金费
 没有真实平仓/非空资金费线上验收。资金费身份/归属/最终性和本金分类、NAV仍后续；原普通分步落盘崩溃窗口保留。只读摘要的经济数字是某一版本的手续费后损益，不能接入当前断路器，也不证明历史决策错误。
 
 本候选需要用户批准合入；生产部署另批。新只读接口不建表/修数据；旧记录缺审计不补造。未来如果要改变连亏单位、零PnL处理、真实成本消费或新增未来入场限制，另定政策。
+
+## 固定源码最终收据
+
+业务固定 `6d0b06a7d83cb1e803effd8f821ad68bd0089e32`，门禁前后干净、两业务文件摘要不变；后继仅文档/收据。全量`python quant/scripts/code_check.py --full`为13/13，子进程直接数字0，单调247.209s；Python507 passed/5 skipped。五项定向提取原因为旧Python种子/已归档模块三项、WSL无Node两项，保持未验证；未重复全套pytest。PARITY_CONTRACT 2通过/20 deselected，INTEGRATION6/0，RUST_PARITY0 discrepancies，OPS_PARITY及Go vet/test/build均通过，参数52/52。
+
+完整Rust工作区571通过/0失败/0忽略（xnlh-real327，含本批14项），check/clippy `-D warnings`/fmt通过。契约实盘ERROR0/WARN34；新增一个C-08警告位于WAL测试的私有临时文件名时间戳，不参与业务幂等键，人工核对保留原警告，不加豁免或放宽扫描。其他C-03/07/08警告为既有记录，未当成修复完成。
+
+新release real本地SHA256 `5b25d037754ac2f2b8130f21c39e01df0a3295e72e9dfb8586be4affb0bd3d0c`，7583288字节；gzip `e66610b2e03510e3629ccf8f081c06475b20e9d3be95a65709ae64f7b06c4804`。只构建/留存，不上传或启动生产。Ops/backtest-cli复用既有缓存，实际SHA及工具链见verification-summary；不冒称所有产物本次重建。新代码不涉及策略/信号/出场判定/精度或组合层；技能所引compare_rolling_rust_py.py当前不存在，不把该命令标通过，双引擎证据以实际全量RUST_PARITY为限。
+
+[原始日志/直接退出码收据](PNL_COST_COMPARISON_20261025/receipts.tar.gz)与[逐文件摘要](PNL_COST_COMPARISON_20261025/index.json)保留旧入口缺失、初稿重复审计反例和最终通过输出；不覆盖/修改失败日志。复现入口使用已提交engineering_validation_20261024.py的command/save；完整argv、源摘要、私有loopback/环境遮罩/撤DAC越权与数字退出码均在JSON内。最终门禁采用临时离线hosts供既有DNS前置校验，不代表真实DNS/交易所连接验证。
+
+四份私有数据前后摘要见verification-summary：仅trading_log.db内strategy_config.config JSON的created_at生成时间变化，其他表内容与该行其余数据相等；不把全量门禁概括成纯读。新只读投影则单独验证了全部私有业务/成本/审计表不变、WAL一致读取和主库文件字节不变。SQLite读锁/共享内存不是持久化业务写入证明，未声称系统全部临时文件不变。
+
+直接逐文件审阅（非独立子Agent）：C-01/02/03出场/门/发单未动；C-04无risk状态写入或新增门控；C-05新展示UTC；C-06不新增取整；C-07强类型有限值/缺损不变零；C-08复用已有决定/退出/生命周期身份并拒绝重复；C-09引用原审计口径/参数；C-10明确缺口且新字段转义。未发现本批新增阻塞缺陷；不是确认整个系统无问题。
+
+本候选承接前两批待合的资金费证据与政策规格，旧分支不重复合。当前只读对账实现完成，不代表Funding/最终净PnL、计数政策改造或NAV任务完成；真实生产退出验证仍在发布后自然事件范围，不试单造证据。
