@@ -12,6 +12,7 @@
 | `factor_lab.py` | 因子计算、IC/IR 分析、前向收益衰减检验 | `python quant/research/factor_lab.py` |
 | `regime_profiler.py` | 市场波动率与截面离散度画像分析 | `python quant/research/regime_profiler.py` |
 | `engineering_validation_20261024.py` | Q1 工程验证的逐轮原始日志、数字退出码和统计收据（不做策略研究） | `python quant/research/engineering_validation_20261024.py --help` |
+| `release_rebuild_validation_20261024.py` | L3 禁网 release 双环境重建和逐笔/逐 bar 对照 | `python quant/research/release_rebuild_validation_20261024.py --help` |
 | `REGISTRY.md` | 因子候选与淘汰登记册 | 只读台账 |
 | `ALPHA_CANDIDATES_SPEC.md` | 独立 Alpha 候选模型规格书 (H1~H4 冻结规格) | 规格文档 |
 
