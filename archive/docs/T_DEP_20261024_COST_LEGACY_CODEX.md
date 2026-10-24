@@ -34,3 +34,15 @@ user明确“允许本批前后取副本核查并清理”。原库mode=ro .back
 回滚命令：`sudo -n bash /opt/xnlh/backup/cost-legacy-20261024-4cfc2ba/rollback.sh`，恢复本批旧a172ce8f/byte-identical ops并仅重启real、不恢复数据库；回滚尚未授权，脚本仅本地渲染/语法检查，SHA097ce9c1b4649947151b9b857d578e763319835fca1b98f45d75af5e0b3ed728。
 
 当前前基线与固定清单齐备；待用户“执行本批 real 部署”才上传/stage/停启/替换。执行时仍强制复查即时基线，不能把本条较早副本当实时保证。
+
+## 生产切换与验收完成（2026-10-24T06:55:03.381583+00:00）
+
+user在完整报备后明确“执行本批 real 部署”，授权按固定源4cfc2ba/新real8e07f7e9执行；批准记录见JSON，回滚未获批亦未执行。切换前即时pre/ready/stopped副本/旧PID/运行磁盘SHA/unit/cmdline复核通过，gzip+scp载荷两层校验、三普通成员/逐件SHA、旧real及byte-identical ops备份、守卫rollback与同目录stage验证后，仅停止real并确认MainPID0及无残进程，再mv -T替换与启动。
+
+- 新real启动 **2026-10-24 06:47:25 UTC**，PID **2822659**；运行与磁盘SHA均为`8e07f7e930d2402642ed456d98f828f67d4966cfdbd9fcfc8251c71173db0601`。末次核验2026-10-24 06:54:23 UTC active/NRestarts0，ops/其他两服务PID与启动状态未变。
+- 参数签名bd92ed9d不变，独占锁、5标的、REST360 bars、WebSocket与785.76/0仓心跳正常，Gate仍ON拦新开仓；启动后自然cron已见OK。严格UTC前缀日志筛选无panic/ERROR，不把旧日志算新验收。
+- 原始账户证据增至 **189批**，事件仍0；自然后台写入 **1个head / 1个revision**，当前空账户明确Unallocated。旧`no such column: timestamp`和cost unavailable/retry错误在新启动后的日志中未再出现。旧六列archive schema未迁移或补造时间。
+- 前/停服/后/自然侧账副本两层摘要及integrity通过。资金785.76031/空仓/峰值805.651642/kill0/连亏0/Gate ON及全shadow、池、成交逐行一致；启动清理440条快照，逐条均过30天，共同快照未变，归档新增0。
+- 暂存目录和stage精确清理，旧real a172ce8f/ops d8df08e5及manifest/守卫rollback保留在`/opt/xnlh/backup/cost-legacy-20261024-4cfc2ba`。未下测试单、未开Gate、未改参数/配置，不回滚数据库。
+
+这是费用侧账旧结构阻塞的上线修复验收；无真实非空成交，不能写成实际成交手续费全流程已验。资金费、迟到最终性、净PnL消费与现金流风险政策保持后续，EF-03/04总项不自动勾完。最初本地可选查询误用trades.id已纠正，预检/验证日志保留；本轮无业务改动，无需重复全量门禁。操作器与收据全文归档后删除临时脚本。
