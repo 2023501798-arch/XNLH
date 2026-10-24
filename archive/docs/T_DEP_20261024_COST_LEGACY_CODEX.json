@@ -1,0 +1,67 @@
+{
+  "status": "merged_local_release_ready_pending_database_authorization",
+  "recorded_utc": "2026-10-24T06:36:43.441542+00:00",
+  "user_instruction": "合入，并且发布",
+  "merge_commit": "4cfc2babd09cd31ce71e0717b8902cb6bf181463",
+  "local_preflight": {
+    "source": "4cfc2babd09cd31ce71e0717b8902cb6bf181463",
+    "tested_business": "06c8080e58e16a16102040593d4ded70b244c4de",
+    "source_diff_empty": true,
+    "quant_rs_diff_tested_empty": true,
+    "artifacts": {
+      "xnlh-real": {
+        "sha256": "8e07f7e930d2402642ed456d98f828f67d4966cfdbd9fcfc8251c71173db0601",
+        "bytes": 7429624
+      },
+      "xnlh-real.gz": {
+        "sha256": "317c74b1b6af08dc31a2113f7565eb6302be3592db3810383c4cc360d0956eab",
+        "bytes": 3500993
+      }
+    },
+    "local_smoke_operator": "from pathlib import Path\nimport subprocess,os,sys,json,time,hashlib\nO=Path('/mnt/d/XNLH/scratch/deploy-cost-legacy-20261024');W=Path('/mnt/d/XNLH/scratch/deploy-cost-legacy-20261024/source');V='/home/man_shan_ji/xnlh-venv/bin/python'\nif '--inside' not in sys.argv:sys.exit(subprocess.run(['unshare','-Urmn','--',V,__file__,'--inside']).returncode)\nsubprocess.run(['mount','--make-rprivate','/'],check=True)\nempty=O/'empty-env';empty.write_bytes(b'')\nfor p in [Path('/mnt/d/XNLH/.env'),Path('/mnt/d/XNLH/quant/.env'),W/'.env',W/'quant/.env',Path('/opt/xnlh/.env'),Path('/home/man_shan_ji/.env')]:\n if p.is_file():subprocess.run(['mount','--bind',str(empty),str(p)],check=True)\nruntime=O/'smoke-runtime';runtime.mkdir(exist_ok=True);data=runtime/'data';data.mkdir(exist_ok=True)\nenv={k:v for k,v in os.environ.items() if k in ('PATH','LD_LIBRARY_PATH')};env.update(HOME=str(runtime),XNLH_DATA_DIR=str(data),XNLH_ALPHA_DB=str(data/'alpha_os.db'),XNLH_ALLOW_DEFAULT_POOL='1',PYTHON_DOTENV_DISABLED='1')\ncmd=['/mnt/d/XNLH/scratch/deploy-cost-legacy-20261024/release/xnlh-real','--once','--dry-run'];start=time.monotonic()\ntry:p=subprocess.run(cmd,cwd=runtime,env=env,capture_output=True,text=True,timeout=40);rc=p.returncode;text=p.stdout+p.stderr\nexcept subprocess.TimeoutExpired as e:rc=124;text=str(e)\n(O/'local-smoke.log').write_text(text);r={'command':cmd,'returncode':rc,'seconds':round(time.monotonic()-start,3),'network_namespace':True,'isolated_data_dir':str(data),'log_sha256':hashlib.sha256((O/'local-smoke.log').read_bytes()).hexdigest()};(O/'local-smoke-receipt.json').write_text(json.dumps(r,indent=2)+'\\n');print(text[-2200:]);print(json.dumps(r,indent=2));sys.exit(rc)\n"
+  },
+  "smoke": {
+    "command": [
+      "/mnt/d/XNLH/scratch/deploy-cost-legacy-20261024/release/xnlh-real",
+      "--once",
+      "--dry-run"
+    ],
+    "returncode": 0,
+    "seconds": 0.064,
+    "network_namespace": true,
+    "isolated_data_dir": "/mnt/d/XNLH/scratch/deploy-cost-legacy-20261024/smoke-runtime/data",
+    "log_sha256": "df73c6954a89c9c6e0f09daa282cd07472ba6f3d3d8389c38ac88e019e720fc5"
+  },
+  "smoke_log": "2026-10-24 06:35:22 ============================================================\n2026-10-24 06:35:22   XNLH Real Trading Engine (Rust Production Binary)\n2026-10-24 06:35:22 ============================================================\n2026-10-24 06:35:22 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\n2026-10-24 06:35:22 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\n2026-10-24 06:35:22 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)\n2026-10-24 06:35:22 [Lock] Acquired exclusive process lock: /tmp/xnlh-dry-run-385-1792823722126997599/real_engine.lock\n2026-10-24 06:35:22 [DB] Connecting to database: /tmp/xnlh-dry-run-385-1792823722126997599/trading_log.db\n2026-10-24 06:35:22 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1\n2026-10-24 06:35:22 [Engine] Loaded 2 active pool symbols: [\"SNDK\", \"SPCX\"]\n2026-10-24 06:35:22 [Engine] 方向范围: 双向 (多 + 空)\n2026-10-24 06:35:22 [Engine] Initial account equity: $500.00\n2026-10-24 06:35:22 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\n2026-10-24 06:35:22 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)\n2026-10-24 06:35:22 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 06:35:22 UTC\n2026-10-24 06:35:22 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-24 06:35:22 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 06:35:22 UTC ===\n2026-10-24 06:35:22 [Breaker] Trading stopped by circuit breaker. Skip opening entries.\n2026-10-24 06:35:22 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)\n2026-10-24 06:35:22 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)\n2026-10-24 06:35:22 [Signal] Persisted 0 signal records to trading_log.db\n2026-10-24 06:35:22 [Loop] Run-once flag active. Exiting.\n2026-10-24 06:35:22 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {\"SNDK\", \"SPCX\"} — 仅这些标的禁止开仓 (其余不受影响)\n2026-10-24 06:35:22 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键\n2026-10-24 06:35:22 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n2026-10-24 06:35:22 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)\n2026-10-24 06:35:22 [FeedSync] Warning: 0 candles returned for SNDK\n2026-10-24 06:35:22 [FeedSync] Warning: 0 candles returned for SPCX\n2026-10-24 06:35:22 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.\n2026-10-24 06:35:22 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准\n",
+  "production_readonly": {
+    "argv": [
+      "ssh",
+      "-i",
+      "/home/man_shan_ji/.ssh/xnlh-new",
+      "-p",
+      "2222",
+      "-o",
+      "BatchMode=yes",
+      "-o",
+      "ConnectTimeout=8",
+      "-o",
+      "ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p",
+      "admin@8.219.7.110",
+      "bash",
+      "-s"
+    ],
+    "script": "set -eu\ndate -u '+%Y-%m-%d %H:%M:%S UTC'\nsystemctl show xnlh-real xnlh-dashboard xnlh-market-collector -p Id -p ActiveState -p SubState -p MainPID -p NRestarts -p ExecMainStartTimestamp\np=$(systemctl show xnlh-real -p MainPID --value)\nsha256sum /proc/$p/exe /opt/xnlh/bin/xnlh-real /opt/xnlh/bin/xnlh-ops /etc/systemd/system/xnlh-real.service\nsha256sum /proc/$p/cmdline\ntail -n 20 /opt/xnlh/data/logs/trading.log\ntail -n 3 /opt/xnlh/data/logs/heartbeat.log\n",
+    "returncode": 0,
+    "stdout": "2026-10-24 06:33:52 UTC\nMainPID=2815171\nNRestarts=0\nExecMainStartTimestamp=Sat 2026-10-24 02:58:01 UTC\nId=xnlh-real.service\nActiveState=active\nSubState=running\n\nMainPID=2637525\nNRestarts=0\nExecMainStartTimestamp=Wed 2026-10-21 10:54:30 UTC\nId=xnlh-dashboard.service\nActiveState=active\nSubState=running\n\nMainPID=1755712\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-09-22 06:13:47 UTC\nId=xnlh-market-collector.service\nActiveState=active\nSubState=running\na172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf  /proc/2815171/exe\na172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf  /opt/xnlh/bin/xnlh-real\nd8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f  /opt/xnlh/bin/xnlh-ops\nec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee  /etc/systemd/system/xnlh-real.service\n208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d  /proc/2815171/cmdline\n2026-10-24 06:31:38 [Collector] source=userFunding observed_ms=1792794352927 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\n    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive) e\n     ; funding unallocated; old PnL/risk unchanged\n2026-10-24 06:31:39 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-24 06:32:11 [Collector] source=userFunding observed_ms=1792794352927 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\n    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive) e\n     ; funding unallocated; old PnL/risk unchanged\n2026-10-24 06:32:11 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-24 06:32:41 [Collector] source=userFunding observed_ms=1792794352927 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\n    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive) e\n     ; funding unallocated; old PnL/risk unchanged\n2026-10-24 06:32:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-24 06:33:15 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792794652944 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\n    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive) e\n     ; funding unallocated; old PnL/risk unchanged\n2026-10-24 06:33:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-24 06:33:46 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792794652944 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\n    UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive) e\n     ; funding unallocated; old PnL/risk unchanged\n2026-10-24 06:33:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n[OK] 2026-10-24 06:25:01\n[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]\n[OK] 2026-10-24 06:30:01\n",
+    "stderr": ""
+  },
+  "database_authorization": "pending explicit user reply for new batch",
+  "switch_authorization": "pending fresh financial baseline report and execution confirmation",
+  "remote_writes_performed": false,
+  "rollback_planned": "sudo -n bash /opt/xnlh/backup/cost-legacy-20261024-4cfc2ba/rollback.sh (not installed, not executed; target current a172ce8f)",
+  "limitations": [
+    "No fresh production database reads performed",
+    "Production fee sidecar still blocked until new release",
+    "Historical snapshots are not current financial baseline"
+  ]
+}
