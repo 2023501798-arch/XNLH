@@ -1323,3 +1323,11 @@ db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac  xnlh-real.bak-
 - **交付/边界**：无生产连接/DB读取/部署，不改engine/client/main、原trades/资金/风控；本轮codex自审，不冒称独立审阅。资金费分配与净PnL/现金流政策仍后续。
 
 - **DEC-20261024-07终验补记（codex）**：固定业务02168c9，354 Rust通过/0跳过、check/clippy/fmt/契约与release构建通过，最终全量13/13/直接0；8项新增SQLite测试及历史授权副本只读真实模块探针通过。候选只做版本化AsRecorded可信性，不放行funding/finality/risk；无生产连接或部署，待user批准合main。详细失败/通过收据见[终验](../../archive/docs/COST_TRUST_FIX_CODEX_20261024.md)。
+
+
+### [DEC-20261024-08] 可信性接口单件发布，旧侧账审计与风险口径保持（codex）
+
+- **批准/背景**：user明确“合入 部署”，21b7a7d快进已合；另明确允许本批前后只读副本下载核查清理，时刻按JSON记录，不伪造精确发言时间。
+- **决策/影响**：仅real8e07f7e9→d50485aa；旧PnL/风控/模型/配置/ops不变，后台只读可信性投影启用。
+- **验证**：固定源空差分、原13/13复核、双层产物SHA/禁网启动0；09:09生产副本两层SHA/integrity与785.76031/空仓/peak805.651642/连亏0/kill0/Gate ON核验通过，旧运行磁盘身份一致，head1/rev28审计匹配。
+- **部署**：尚未上传/stage/停启/替换，完整报备后待user明确执行；旧8e07f7e9及守卫回滚计划留底，不自动回滚。见[固定清单与前基线](../../archive/docs/T_DEP_20261024_COST_TRUST_CODEX.md)。
