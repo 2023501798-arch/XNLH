@@ -1,0 +1,26 @@
+[
+  {
+    "argv": [
+      "unshare",
+      "-Urn",
+      "--",
+      "/home/man_shan_ji/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+      "test",
+      "--offline",
+      "--locked",
+      "-p",
+      "hl-client",
+      "ledger_",
+      "--",
+      "--nocapture"
+    ],
+    "cwd": "/home/man_shan_ji/wt/codex-funding-risk-evidence-20261024/quant-rs",
+    "started_utc": "2026-10-24T13:29:19.071126+00:00",
+    "elapsed_s": 10.510887693999962,
+    "proc_returncode": 101,
+    "timed_out": false,
+    "log": "/mnt/d/XNLH/scratch/funding-risk-evidence-20261024/ledger.log",
+    "log_sha256": "14d724d763bf292204e00f1d8a7417e9972a2d1216aeb63f084360d96049b04b",
+    "source": "9b638851cb2390757d2ced7d6a19a4c6cfc7e17e"
+  }
+]

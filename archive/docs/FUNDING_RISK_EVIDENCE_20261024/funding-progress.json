@@ -1,0 +1,28 @@
+{
+  "argv": [
+    "unshare",
+    "-Urn",
+    "--",
+    "/bin/bash",
+    "-c",
+    "/usr/sbin/ip link set lo up && exec \"$@\"",
+    "local-fixtures",
+    "/home/man_shan_ji/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/cargo",
+    "test",
+    "--offline",
+    "--locked",
+    "-p",
+    "xnlh-real",
+    "collector_unknown_funding_moves_observation_not_evidence",
+    "--",
+    "--nocapture"
+  ],
+  "cwd": "/home/man_shan_ji/wt/codex-funding-risk-evidence-20261024/quant-rs",
+  "started_utc": "2026-10-24T13:32:29.932696+00:00",
+  "elapsed_s": 15.123288897000009,
+  "proc_returncode": 0,
+  "timed_out": false,
+  "log": "/mnt/d/XNLH/scratch/funding-risk-evidence-20261024/offline-v2/funding-progress.log",
+  "log_sha256": "d4e3b0fff8db22d86aa8b8dcd6d5e2b00485c4c9c0b56e98a7574f0627b8dbeb",
+  "source": "9b638851cb2390757d2ced7d6a19a4c6cfc7e17e"
+}
