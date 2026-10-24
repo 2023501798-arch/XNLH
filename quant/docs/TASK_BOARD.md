@@ -1,12 +1,14 @@
+> **成本可信性接口终验（codex；2026-10-24 UTC）**：两业务文件/固定02168c9；只读版本绑定与审计匹配、缺损/歧义/超限拒绝、WAL快照和原文件不变及旧零费/返佣兼容通过，原后台摘要实际消费。354 Rust通过/0跳过、最终13/13/数字0；历史授权副本真实模块只读验证通过。资金费/结算未证明，风险仍不可消费；无生产连接，候选待合。[实现与收据](../../archive/docs/COST_TRUST_FIX_CODEX_20261024.md)。
+
 > **成本可信性接口实施开工（codex；2026-10-24 UTC）**：user明确“开始”，按已报备cost_attribution.rs/db.rs两业务文件推进。先反向用例，再强类型只读投影/真实摘要消费；不新增表或HTTP、不改旧盈亏/风控/策略；无生产连接。
 
-- [ ] **T-FIX-20261024-COST-TRUST**（codex）：`implemented_pending_final_verification`。
+- [ ] **T-FIX-20261024-COST-TRUST**（codex）：`verified_pending_user_merge`。
 
 > **资金费/成本可信性核查结论（codex；2026-10-24 UTC）**：真实models禁网探针确认非空资金费身份仍未知、重复原样保留/缺失不变零；同源正式日志复用证实迟到手续费revision/撤回/重启已覆盖，不重复修。下一批建议cost_attribution.rs与db.rs两文件只读可信性投影，资金费归属/最终性证据与净PnL/资金流风险政策不自动放行；本轮未改业务或连生产。[范围和证据](../../archive/docs/FUNDING_FINALITY_SCOPE_CODEX_20261024.md)。
 
 > **资金费与成本最终性核查开工（codex；2026-10-24 UTC）**：user批准合入发布记录并开启下一项，main已快进b361abe。现按本地真实解析/侧账/覆盖与官方接口核查稳定身份、归属和迟到结算边界；只读设计，不切换旧PnL/连亏/回撤/本金政策，不连接生产。
 
-- [ ] **T-DESIGN-20261024-FUNDING-FINALITY**（codex）：`review_complete_two_file_scope_ready`。
+- [x] **T-DESIGN-20261024-FUNDING-FINALITY**（codex）：`cost_trust_implemented_funding_finality_evidence_still_open`。
 
 > **旧归档兼容补发布验收（codex；2026-10-24T06:55:03.381583+00:00）**：user明确执行，新real8e07f7e9/PID2822659/2026-10-24 06:47:25 UTC启动；双SHA/自然后台费用head及revision落库/无旧SQL错误、原schema与财务风控全表不变。末次2026-10-24 06:54:23 UTC active/NRestarts0，其他服务/ops不变，temp/stage清理、旧安全版与守卫回滚留底；未回滚。仅空账户Unallocated验收，非空成交/资金费/净PnL消费政策仍后续；发布记录分支待合。
 

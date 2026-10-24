@@ -1321,3 +1321,5 @@ db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac  xnlh-real.bak-
 - **影响**：结构化Missing/Unverifiable/Recorded；Recorded明确AsRecorded、FundingNotAttributed/SettlementUnproven/RiskIneligible。单SQL核对head/revision/digest/payload，拒绝损坏、重复键、超限与未知版本；现有后台摘要实际消费，不新增表或改变旧费用写入/风险。
 - **验证**：测试先行的缺API编译失败保留；首轮定向通过后自审追加损坏schema重复head/audit反例，实测7通过1失败再修为LIMIT2拒绝歧义。已确认只读原文件SHA、真实WAL快照隔离、旧零费/返佣兼容及撤回更新；clippy大枚举警告改Box后通过。正式干净源终检在本提交后执行，不提前宣称全量通过。
 - **交付/边界**：无生产连接/DB读取/部署，不改engine/client/main、原trades/资金/风控；本轮codex自审，不冒称独立审阅。资金费分配与净PnL/现金流政策仍后续。
+
+- **DEC-20261024-07终验补记（codex）**：固定业务02168c9，354 Rust通过/0跳过、check/clippy/fmt/契约与release构建通过，最终全量13/13/直接0；8项新增SQLite测试及历史授权副本只读真实模块探针通过。候选只做版本化AsRecorded可信性，不放行funding/finality/risk；无生产连接或部署，待user批准合main。详细失败/通过收据见[终验](../../archive/docs/COST_TRUST_FIX_CODEX_20261024.md)。
