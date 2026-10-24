@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -14,7 +15,41 @@ import (
 	"xnlh/ops/pkg/output"
 )
 
+// Run the real diagnostic in a private network namespace. Config overrides alone
+// do not isolate its default SSH runner or its real HTTP client.
 func TestRunDoctor_LocalOnly(t *testing.T) {
+	if os.Getenv("XNLH_DOCTOR_OFFLINE_CHILD") != "1" {
+		private := t.TempDir()
+		parentNet, err := os.Readlink("/proc/self/ns/net")
+		if err != nil {
+			t.Fatal(err)
+		}
+		fakeSSH := filepath.Join(private, "ssh")
+		if err := os.WriteFile(fakeSSH, []byte("#!/bin/sh\nprintf 'blocked\\n' >> \"$HOME/ssh-attempts\"\nexit 1\n"), 0700); err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "unshare", "-Urnm", "--", os.Args[0], "-test.run=^TestRunDoctor_LocalOnly$", "-test.v")
+		cmd.Dir = private
+		cmd.Env = []string{"PATH=" + private + ":/usr/bin:/bin", "HOME=" + private, "XNLH_DOCTOR_OFFLINE_CHILD=1", "XNLH_DOCTOR_PARENT_NET=" + parentNet}
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("offline doctor failed (no unsafe fallback): %v\n%s", err, out)
+		}
+		attempts, err := os.ReadFile(filepath.Join(private, "ssh-attempts"))
+		if err != nil || !strings.Contains(string(attempts), "blocked") {
+			t.Fatalf("SSH stub was not exercised: %s %v", attempts, err)
+		}
+		t.Log(string(out))
+		return
+	}
+	parentNet := os.Getenv("XNLH_DOCTOR_PARENT_NET")
+	childNet, err := os.Readlink("/proc/self/ns/net")
+	if err != nil || parentNet == "" || parentNet == childNet {
+		t.Fatalf("network namespace not isolated: %s %s %v", parentNet, childNet, err)
+	}
+
 	tmpDir := t.TempDir()
 	dbPath := filepath.Join(tmpDir, "trading_log.db")
 
@@ -26,9 +61,9 @@ func TestRunDoctor_LocalOnly(t *testing.T) {
 		DataDir:        tmpDir,
 		TradingDBPath:  dbPath,
 		CloudHost:      "127.0.0.1",
-		SSHPort:        "9999", // 故意写不可达端口，验证 doctor 具备容错能力
+		SSHPort:        "9999", // Namespace and SSH stub enforce isolation; config alone does not.
 		SSHKeyPath:     filepath.Join(tmpDir, "dummy_key"),
-		AccountAddress: "0x48DD016824F6977211e894ca89AAbFfEB529dD46",
+		AccountAddress: "0x0000000000000000000000000000000000000001",
 	}
 
 	var stdout, stderr bytes.Buffer
@@ -37,7 +72,7 @@ func TestRunDoctor_LocalOnly(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
 
-	err := RunDoctor(ctx, cfg, p)
+	err = RunDoctor(ctx, cfg, p)
 	if err != nil {
 		t.Fatalf("RunDoctor 应该容错完成全部检查，得到错误: %v", err)
 	}
