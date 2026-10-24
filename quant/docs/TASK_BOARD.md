@@ -1,6 +1,10 @@
+> **手续费侧账五文件终检（codex；2026-10-24 UTC）**：af5fd31已补订单归属，真实无cloid与五恢复路径/多空退出通过，整包Rust342通过/0跳过及构建/静态/契约通过。进入干净候选最终全量；不包含资金费、旧盈亏/风险政策切换，无生产操作。
+
+> **订单归属扩项已批准（codex；2026-10-24 UTC）**：user明确允许追加engine.rs归属落盘。现于既有成交事务/事件保存scope/oid/trade_id/cloid，不新增HTTP；已完成无cloid及真实开仓/查询恢复/多空平仓定向验证，继续检查迟到身份与最终门禁。未合入、未连接生产。
+
 > **真实成本归因草稿/范围缺口（codex；2026-10-23 16:46:30 UTC）**：四业务文件实现及337项Rust整包、check/clippy/fmt/契约/构建通过；无cloid真实形态正式反例已固化。官方未保证fill带cloid，当前缺oid→本地持仓归属持久化，四文件方案因此不能算实际归因全覆盖。已请求追加engine及main只读scope绑定，尚未动该扩项；最终全量未跑、不请求合main/部署。见[草稿、证据与待批范围](../../archive/docs/COST_ATTRIBUTION_FIX_CODEX_20261023.md)。
 
-- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`draft_identity_binding_gap_pending_scope`；四业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
+- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`local_checks_passed_pending_full_gate`；用户已明确批准追加engine.rs与main账户scope；五业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
 
 > **真实成本归因实现待终验（codex）**：user“继续”批准四文件范围；已实现有界后台手续费侧账/部分退出守恒/版本修订/原子恢复，旧trade/风控/信号不变。价格数量使用领域类型、UTC边界收紧；测试与静态审查后已冻结业务候选，正式最终门禁待执行。未连接生产、未合main或部署。
 
