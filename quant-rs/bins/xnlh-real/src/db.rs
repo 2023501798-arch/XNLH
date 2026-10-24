@@ -663,6 +663,7 @@ fn prepare_cost_work(
         open_quantity: 0.,
         through_ms: now - 60_000,
         exits: vec![],
+        ownership: vec![],
         batches: vec![],
         unavailable: None,
     };
@@ -696,6 +697,15 @@ fn prepare_cost_work(
                 "conflicting lifecycle time/symbol"
             );
             let value: serde_json::Value = serde_json::from_str(&row[3])?;
+            if let Some(proof) = value.get("order_ownership").filter(|v| !v.is_null()) {
+                let proof: crate::cost_attribution::OrderOwnership =
+                    serde_json::from_value(proof.clone())?;
+                anyhow::ensure!(
+                    proof.opening && proof.trade_id == lifecycle_id,
+                    "opening journal ownership mismatch"
+                );
+                input.ownership.push(proof);
+            }
             let direction = value
                 .get("direction")
                 .and_then(|x| x.as_i64())
@@ -725,6 +735,24 @@ fn prepare_cost_work(
             );
             input.open_quantity = size;
         }
+        let confirmations = cost_rows(
+            &tx,
+            &format!(
+            "SELECT CASE WHEN length(CAST(data AS BLOB))<=?2 THEN data END FROM ({COST_JOURNAL})
+             WHERE trade_id=?1 AND event_type='entry_order_confirmed' ORDER BY id"),
+            &[&lifecycle_id, &cap],
+            &mut budget,
+        )?;
+        for row in confirmations {
+            let value: serde_json::Value = serde_json::from_str(&row[0])?;
+            let proof: crate::cost_attribution::OrderOwnership =
+                serde_json::from_value(value["order_ownership"].clone())?;
+            anyhow::ensure!(
+                proof.opening && proof.trade_id == lifecycle_id,
+                "late opening ownership mismatch"
+            );
+            input.ownership.push(proof);
+        }
         let sec = chrono::DateTime::from_timestamp_millis(input.entry_time_ms)
             .ok_or_else(|| anyhow::anyhow!("invalid entry timestamp"))?
             .format("%Y-%m-%d %H:%M:%S")
@@ -750,6 +778,15 @@ fn prepare_cost_work(
                 "exit has no unique engine quantity evidence; external/legacy cost unallocated"
             );
             let value: serde_json::Value = serde_json::from_str(&evidence[0][0])?;
+            if let Some(proof) = value.get("order_ownership").filter(|v| !v.is_null()) {
+                let proof: crate::cost_attribution::OrderOwnership =
+                    serde_json::from_value(proof.clone())?;
+                anyhow::ensure!(
+                    !proof.opening && proof.trade_id == row[0],
+                    "exit journal ownership mismatch"
+                );
+                input.ownership.push(proof);
+            }
             let quantity = value
                 .get("size")
                 .and_then(|x| x.as_f64())
@@ -1596,6 +1633,14 @@ pub struct EntryFillCommit<'a> {
 /// 7. 根据 delete_inflight 决定是否删除在途意图（部分成交保留意图）；
 /// 8. 幂等插入 event_log 中的 position_opened 事件（相同 trade_id 不重复，错误严谨传播）。
 pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Result<()> {
+    commit_entry_fill_with_order_tx(conn, commit, None)
+}
+
+pub(crate) fn commit_entry_fill_with_order_tx(
+    conn: &Connection,
+    commit: &EntryFillCommit,
+    ownership: Option<&crate::cost_attribution::OrderOwnership>,
+) -> Result<()> {
     conn.execute_batch("BEGIN IMMEDIATE;")?;
 
     let res = (|| -> Result<()> {
@@ -1689,6 +1734,7 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 "entry_px": commit.fill_px,
                 "size": commit.fill_sz,
                 "direction": commit.direction,
+                "order_ownership": ownership,
             });
             insert_event(
                 conn,
@@ -1703,6 +1749,7 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 "cum_entry_px": commit.fill_px,
                 "cum_size": commit.fill_sz,
                 "direction": commit.direction,
+                "order_ownership": ownership,
             });
             insert_event(
                 conn,
@@ -1712,6 +1759,33 @@ pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Resu
                 Some(commit.trade_id),
                 Some(&payload.to_string()),
             )?;
+        }
+        if exists > 0 && commit.fill_sz <= prev_fill_sz + 1e-7 {
+            if let Some(proof) = ownership {
+                let proof_value = serde_json::to_value(proof)?;
+                let mut stmt=conn.prepare("SELECT data FROM event_log WHERE trade_id=?1 AND event_type IN
+                    ('position_opened','position_fill_increment','entry_order_confirmed') ORDER BY id LIMIT 257")?;
+                let previous = stmt
+                    .query_map([commit.trade_id], |r| r.get::<_, Option<String>>(0))?
+                    .collect::<rusqlite::Result<Vec<_>>>()?;
+                let already_saved = previous.iter().flatten().any(|raw| {
+                    serde_json::from_str::<serde_json::Value>(raw)
+                        .ok()
+                        .and_then(|v| v.get("order_ownership").cloned())
+                        .as_ref()
+                        == Some(&proof_value)
+                });
+                if !already_saved && previous.len() <= crate::cost_attribution::MAX_LIFECYCLE_ROWS {
+                    insert_event(
+                        conn,
+                        commit.entry_time,
+                        "entry_order_confirmed",
+                        Some(commit.symbol),
+                        Some(commit.trade_id),
+                        Some(&serde_json::json!({"order_ownership":proof}).to_string()),
+                    )?;
+                }
+            }
         }
         Ok(())
     })();
@@ -3514,5 +3588,92 @@ mod cost_sidecar_tests {
         let message = run_cost_attribution(&mut c, &input.scope, now);
         assert!(message.contains("future cost evidence"), "{message}");
         assert_eq!(count(&c, "account_cost_claims"), 0);
+    }
+    #[test]
+    fn cost_oid_journal_roundtrip_replay_and_atomic_rollback() {
+        let mut c = conn();
+        let (mut i, now) = fixture(&mut c);
+        // Replace only the private fixture with official no-cloid payloads and journal proofs.
+        let mut raw: Vec<Value> = serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
+        for r in &mut raw {
+            let opening = r["dir"] == "Open Long";
+            let id = if opening {
+                i.lifecycle_id.clone()
+            } else if r["tid"] == 2 {
+                "TRD_CLOSE1".into()
+            } else {
+                "TRD_CLOSE2".into()
+            };
+            let proof = cost_attribution::OrderOwnership::confirmed(
+                &i.scope,
+                r["oid"].as_u64().unwrap(),
+                r["cloid"].as_str().unwrap(),
+                &id,
+                &i.symbol,
+                1,
+                opening,
+            )
+            .unwrap();
+            let data: String = c
+                .query_row("SELECT data FROM event_log WHERE trade_id=?1", [&id], |r| {
+                    r.get(0)
+                })
+                .unwrap();
+            let mut data: Value = serde_json::from_str(&data).unwrap();
+            data["order_ownership"] = serde_json::to_value(proof).unwrap();
+            c.execute(
+                "UPDATE event_log SET data=?1 WHERE trade_id=?2",
+                params![data.to_string(), id],
+            )
+            .unwrap();
+            r.as_object_mut().unwrap().remove("cloid");
+        }
+        c.execute_batch("DELETE FROM account_evidence_events; DELETE FROM account_evidence_batches; DELETE FROM account_evidence_checkpoints;").unwrap();
+        let b = &i.batches[0].batch;
+        i.batches[0].batch = LedgerBatch::from_pages(
+            i.scope.clone(),
+            b.source,
+            b.window.clone(),
+            b.collected_at_ms,
+            vec![LedgerPage {
+                start_ms: b.window.start_ms,
+                body: serde_json::to_string(&raw).unwrap(),
+            }],
+            None,
+        )
+        .unwrap();
+        store_account_evidence_batch(&mut c, &i.batches[0].batch, None).unwrap();
+        assert!(run_cost_attribution(&mut c, &i.scope, now).contains("fees-only"));
+        let first = head(&c);
+        assert!(run_cost_attribution(&mut c, &i.scope, now + 1).contains("fees-only"));
+        assert_eq!(head(&c), first);
+        assert_eq!(count(&c, "account_cost_revisions"), 1);
+        // The extra identity is part of the existing entry transaction, never a later write.
+        c.execute_batch("DELETE FROM event_log; DELETE FROM shadow_state;
+            CREATE TRIGGER fail_owned_event BEFORE INSERT ON event_log BEGIN SELECT RAISE(ABORT,'injected journal failure'); END;").unwrap();
+        let cloid = cost_attribution::tests::cloid("rollback", quant_core::OrderPurpose::Entry);
+        let proof = cost_attribution::OrderOwnership::confirmed(
+            &i.scope, 99, &cloid, "rollback", "CRWV", 1, true,
+        )
+        .unwrap();
+        assert!(commit_entry_fill_with_order_tx(
+            &c,
+            &EntryFillCommit {
+                symbol: "CRWV",
+                trade_id: "rollback",
+                direction: 1,
+                fill_sz: 2.,
+                fill_px: 100.,
+                sl_pct: 0.02,
+                entry_time: "2026-10-24T00:00:00Z",
+                today_period: "test",
+                last_sig_key: "signal_test",
+                delete_inflight: true,
+            },
+            Some(&proof)
+        )
+        .is_err());
+        assert_eq!(count(&c, "shadow_state"), 0);
+        assert_eq!(count(&c, "event_log"), 0);
     }
 }

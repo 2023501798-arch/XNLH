@@ -132,7 +132,10 @@ async fn main() -> anyhow::Result<()> {
         } else {
             None
         };
-        let engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
+        let mut engine = RealTradingEngine::new(Arc::new(hl), factor, pool, conn, &app_cfg).await?;
+        if let Some((context, _)) = &collector {
+            engine.bind_cost_scope(context.scope().clone());
+        }
         run_loop(engine, cli.once, app_cfg.poll_interval_secs, collector).await?;
     }
 

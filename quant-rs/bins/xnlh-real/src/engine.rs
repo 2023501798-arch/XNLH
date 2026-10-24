@@ -649,9 +649,53 @@ pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {
     pending_external_closes: HashMap<String, PendingExternalClose>,
     external_closes_unknown: bool,
     external_reductions: HashMap<String, ReductionCursor>,
+    cost_scope: Option<hl_client::models::LedgerScope>,
 }
 
 impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
+    pub(crate) fn bind_cost_scope(&mut self, scope: hl_client::models::LedgerScope) {
+        if !self.dry_run && scope.validate().is_ok() && scope.supported() {
+            self.cost_scope = Some(scope);
+        }
+    }
+    fn cost_order(
+        &self,
+        oid: u64,
+        cloid: &str,
+        trade_id: &str,
+        symbol: &str,
+        direction: i32,
+        opening: bool,
+    ) -> Option<crate::cost_attribution::OrderOwnership> {
+        if self.dry_run {
+            return None;
+        }
+        crate::cost_attribution::OrderOwnership::confirmed(
+            self.cost_scope.as_ref()?,
+            oid,
+            cloid,
+            trade_id,
+            symbol,
+            direction,
+            opening,
+        )
+    }
+    fn commit_owned_entry(
+        &self,
+        commit: &db::EntryFillCommit,
+        oid: u64,
+        cloid: &str,
+    ) -> Result<()> {
+        let proof = self.cost_order(
+            oid,
+            cloid,
+            commit.trade_id,
+            commit.symbol,
+            commit.direction,
+            true,
+        );
+        db::commit_entry_fill_with_order_tx(&self.conn, commit, proof.as_ref())
+    }
     pub async fn new(
         broker: Arc<B>,
         factor: F,
@@ -883,6 +927,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             pending_external_closes: HashMap::new(),
             external_closes_unknown: false,
             external_reductions: HashMap::new(),
+            cost_scope: None,
         })
     }
 
@@ -1577,10 +1622,23 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 };
 
                 let req_qty = pos.size.abs();
+                let mut close_ownership = None;
                 let (filled_qty, fill_px) = if !self.dry_run {
                     match self.broker.place_order(order_intent).await {
                         Ok(outcome) => {
                             ts_println!("[Exit] Close order executed for {}: {:?}", sym, outcome);
+                            if let OrderOutcome::Filled { oid, .. } = &outcome.outcome {
+                                if outcome.symbol == pos.symbol {
+                                    close_ownership = self.cost_order(
+                                        *oid,
+                                        &outcome.client_order_id.to_hex(),
+                                        &trade_id,
+                                        sym,
+                                        if pos.size > 0. { 1 } else { -1 },
+                                        false,
+                                    );
+                                }
+                            }
                             parse_exit_fill(&outcome.outcome, cur_px.as_f64())
                         }
                         Err(e) => {
@@ -1752,6 +1810,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                         filled_qty,
                         (req_qty - filled_qty).max(0.0),
                         now,
+                        close_ownership.as_ref(),
                     ) {
                         execution_committed = false;
                         self.external_closes_unknown = true;
@@ -1778,6 +1837,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 "exit_px": trade_rec.exit_price,
                                 "size": filled_qty,
                                 "pnl": trade_rec.pnl,
+                                "order_ownership": close_ownership,
                             })
                             .to_string(),
                         ),
@@ -2339,6 +2399,14 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 })
             };
 
+            let entry_order = place_res
+                .as_ref()
+                .ok()
+                .filter(|r| r.symbol == symbol)
+                .and_then(|r| match &r.outcome {
+                    OrderOutcome::Filled { oid, .. } => Some((*oid, r.client_order_id.to_hex())),
+                    _ => None,
+                });
             let (actual_fill_sz, entry_fill_px) = match place_res {
                 Ok(outcome) => match outcome.outcome {
                     OrderOutcome::Filled {
@@ -2520,7 +2588,12 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 delete_inflight: true,
             };
 
-            if let Err(e) = db::commit_entry_fill_tx(&self.conn, &commit) {
+            let entry_proof = entry_order
+                .as_ref()
+                .and_then(|(oid, c)| self.cost_order(*oid, c, &trade_id, sym, sl_dir, true));
+            if let Err(e) =
+                db::commit_entry_fill_with_order_tx(&self.conn, &commit, entry_proof.as_ref())
+            {
                 ts_eprintln!(
                     "[Entry] [E01 Warning] Failed to commit fill transaction for {}: {}. Retaining inflight entry.",
                     sym,
@@ -3560,7 +3633,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                 delete_inflight: true,
                             };
 
-                            let commit_res = db::commit_entry_fill_tx(&self.conn, &commit);
+                            let commit_res =
+                                self.commit_owned_entry(&commit, oid, &intent.cloid_hex);
                             if let Err(ref e) = commit_res {
                                 ts_eprintln!(
                                     "[EntryReconcile] [E01 Warning] Failed to commit fill transaction for {}: {}. Retaining inflight entry.",
@@ -3714,7 +3788,8 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                     delete_inflight: true,
                                 };
 
-                                let commit_res = db::commit_entry_fill_tx(&self.conn, &commit);
+                                let commit_res =
+                                    self.commit_owned_entry(&commit, oid, &intent.cloid_hex);
                                 if let Err(ref e) = commit_res {
                                     ts_eprintln!(
                                         "[EntryReconcile] [E01 Warning] Failed to commit partial fill transaction for {}: {}. Retaining inflight entry.",
@@ -3855,8 +3930,11 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                                             last_sig_key: &last_sig_key,
                                             delete_inflight: false,
                                         };
-                                        let commit_res =
-                                            db::commit_entry_fill_tx(&self.conn, &commit);
+                                        let commit_res = self.commit_owned_entry(
+                                            &commit,
+                                            oid,
+                                            &intent.cloid_hex,
+                                        );
                                         if let Err(ref e) = commit_res {
                                             ts_eprintln!(
                                                 "[EntryReconcile] [E01 Warning] Failed to commit partial fill transaction for {}: {}. Retaining inflight entry.",
@@ -4520,6 +4598,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         size: f64,
         remaining: f64,
         now: DateTime<Utc>,
+        ownership: Option<&crate::cost_attribution::OrderOwnership>,
     ) -> Result<()> {
         let sym = &trade.symbol;
         let mut c = self
@@ -4572,7 +4651,7 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                 [losses.to_string()],
             )?;
             db::insert_event(&tx,&now.to_rfc3339(),"position_closed",Some(sym),Some(&trade.trade_id),
-                Some(&json!({"exit_type":trade.exit_type,"exit_px":trade.exit_price,"size":size,"pnl":trade.pnl}).to_string()))?;
+                Some(&json!({"exit_type":trade.exit_type,"exit_px":trade.exit_price,"size":size,"pnl":trade.pnl,"order_ownership":ownership}).to_string()))?;
         }
         if remaining == 0.0 {
             db::clear_position_keys(&tx, sym)?;
@@ -7481,4 +7560,342 @@ mod tests {
     include!("stop03_cancel_lifecycle_tests.rs");
     include!("open_lifecycle_audit_tests.rs");
     include!("external_close_evidence_tests.rs");
+    #[tokio::test]
+    async fn cost_real_entry_ack_and_recovery_persist_oid_then_attribute_without_cloid() {
+        use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};
+        for mode in 0..5 {
+            let path = taud01_db();
+            let broker = Arc::new(AuditMockBroker::new());
+            let factor = signal_builder::BreakoutFactor {
+                hold_hours: MAX_HOLD_HOURS,
+                wick_threshold: WICK_THRESHOLD,
+                body_threshold: BODY_THRESHOLD,
+                enable_sweep: ENABLE_SWEEP,
+            };
+            let mut engine = RealTradingEngine::new(
+                broker.clone(),
+                factor,
+                crate::pool::SqliteUniversePool,
+                db::open_db(&path).unwrap(),
+                &taud01_cfg(),
+            )
+            .await
+            .unwrap();
+            let scope = crate::cost_attribution::tests::input().scope;
+            let probe = ClientOrderId::derive(&TradeId::new("scope_probe"), OrderPurpose::Entry, 1)
+                .to_hex();
+            assert!(engine
+                .cost_order(1, &probe, "scope_probe", "ETH", 1, true)
+                .is_none());
+            engine.bind_cost_scope(scope.clone());
+            engine.dry_run = true;
+            assert!(engine
+                .cost_order(1, &probe, "scope_probe", "ETH", 1, true)
+                .is_none());
+            engine.dry_run = false;
+            assert!(engine
+                .cost_order(0, &probe, "scope_probe", "ETH", 1, true)
+                .is_none());
+            assert!(engine
+                .cost_order(1, &probe, "other_trade", "ETH", 1, true)
+                .is_none());
+            let sym = "XYZ-PERSIST";
+            engine.active_pool = vec![sym.into()];
+            engine.incomplete_symbols.clear();
+            engine.metas.insert(sym.into(), AssetMeta::new(2, 4, 10.));
+            let now = Utc.with_ymd_and_hms(2026, 10, 23, 15, 0, 0).unwrap();
+            let bars = HashMap::from([(sym.into(), taud01_bars(sym, now))]);
+            let mids = HashMap::from([(sym.into(), Price::new(200.).unwrap())]);
+            if mode > 0 {
+                broker.queue_place_result(Err(anyhow::anyhow!("timeout")));
+            }
+            engine
+                .evaluate_entries(&[], &mids, 1000., now, &bars, true, "ALLOWED", true, false)
+                .await
+                .unwrap();
+            if mode > 0 {
+                let intents = db::list_inflight_entries(&engine.conn).unwrap();
+                let intent = &intents.valid_entries[0];
+                let fills = hl_client::OrderFillSummary {
+                    total_sz: 0.35,
+                    avg_px: 200.,
+                    first_fill_time_ms: Some(now.timestamp_millis()),
+                    last_fill_time_ms: Some(now.timestamp_millis()),
+                    fill_count: 1,
+                };
+                let status = match mode {
+                    1 => OrderStatusQuery::Filled { oid: 1001, fills },
+                    2 => OrderStatusQuery::Cancelled {
+                        oid: 1001,
+                        orig_sz: 1.,
+                        remaining_sz: 0.65,
+                        fills: Some(fills),
+                    },
+                    3 => OrderStatusQuery::Open {
+                        limit_px: 200.,
+                        oid: 1001,
+                        orig_sz: 1.,
+                        remaining_sz: 0.65,
+                        fills: Some(fills),
+                    },
+                    _ => OrderStatusQuery::Filled { oid: 1001, fills },
+                };
+                let confirmed_cloid = intent.cloid_hex.clone();
+                let status = if mode == 4 {
+                    OrderStatusQuery::Unknown {
+                        reason: "known fills but no confirmed oid".into(),
+                        fills: Some(hl_client::OrderFillSummary {
+                            total_sz: 0.35,
+                            avg_px: 200.,
+                            first_fill_time_ms: Some(now.timestamp_millis()),
+                            last_fill_time_ms: Some(now.timestamp_millis()),
+                            fill_count: 1,
+                        }),
+                    }
+                } else {
+                    status
+                };
+                broker.set_order_status(&intent.cloid_hex, Ok(status));
+                broker.set_positions(vec![HlPosition {
+                    symbol: Symbol::new(sym),
+                    size: 0.35,
+                    entry_price: Price::new(200.),
+                    unrealized_pnl: 0.,
+                    return_on_equity: 0.,
+                    liquidation_price: None,
+                    margin_used: 35.,
+                    max_leverage: 2,
+                }]);
+                engine
+                    .reconcile_inflight_entries(now + chrono::Duration::seconds(30))
+                    .await
+                    .unwrap();
+                if mode == 4 {
+                    let prior: String = engine
+                        .conn
+                        .query_row(
+                            "SELECT data FROM event_log WHERE event_type='position_opened'",
+                            [],
+                            |r| r.get(0),
+                        )
+                        .unwrap();
+                    assert!(serde_json::from_str::<serde_json::Value>(&prior).unwrap()
+                        ["order_ownership"]
+                        .is_null());
+                    broker.set_order_status(
+                        &confirmed_cloid,
+                        Ok(OrderStatusQuery::Filled {
+                            oid: 1001,
+                            fills: hl_client::OrderFillSummary {
+                                total_sz: 0.35,
+                                avg_px: 200.,
+                                first_fill_time_ms: Some(now.timestamp_millis()),
+                                last_fill_time_ms: Some(now.timestamp_millis()),
+                                fill_count: 1,
+                            },
+                        }),
+                    );
+                    engine
+                        .reconcile_inflight_entries(now + chrono::Duration::seconds(31))
+                        .await
+                        .unwrap();
+                    engine
+                        .reconcile_inflight_entries(now + chrono::Duration::seconds(32))
+                        .await
+                        .unwrap();
+                    let count:i64=engine.conn.query_row("SELECT COUNT(*) FROM event_log WHERE event_type='entry_order_confirmed'",[],|r|r.get(0)).unwrap();
+                    assert_eq!(
+                        count, 1,
+                        "late identity must append once without fake quantity increments"
+                    );
+                }
+            }
+            let (id, raw): (String, String) = engine
+                .conn
+                .query_row(
+                    "SELECT trade_id,data FROM event_log WHERE event_type='position_opened'",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?)),
+                )
+                .unwrap();
+            let data: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            if mode != 4 {
+                assert_eq!(data["order_ownership"]["oid"], 1001, "mode {mode}");
+                assert_eq!(data["order_ownership"]["trade_id"], id);
+            }
+            assert!(
+                get_shadow_str(&engine.conn, &k_sl_cloid(sym)).is_some(),
+                "SL must remain armed"
+            );
+            // Reopen the actual engine journal before the consumer runs.
+            drop(engine);
+            let mut conn = db::open_db(&path).unwrap();
+            let start = now.timestamp_millis();
+            let fill = json!({"coin":"xyz:PERSIST","side":"B","px":data["entry_px"].as_f64().unwrap().to_string(),
+                "sz":data["size"].as_f64().unwrap().to_string(),"startPosition":"0","dir":"Open Long",
+                "oid":1001,"tid":77,"time":start+1000,"fee":"0.20","feeToken":"USDC"});
+            let batch = LedgerBatch::from_pages(
+                scope.clone(),
+                LedgerSource::FillFees,
+                LedgerWindow {
+                    start_ms: start,
+                    end_ms: start + 60_000,
+                },
+                start + 120_000,
+                vec![LedgerPage {
+                    start_ms: start,
+                    body: json!([fill]).to_string(),
+                }],
+                None,
+            )
+            .unwrap();
+            db::store_account_evidence_batch(&mut conn, &batch, None).unwrap();
+            let message = db::run_cost_attribution(&mut conn, &scope, start + 120_000);
+            assert!(message.contains("fees-only"), "mode {mode}: {message}");
+            let result: String = conn
+                .query_row(
+                    "SELECT payload FROM account_cost_heads WHERE lifecycle_id=?1",
+                    [&id],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let result: crate::cost_attribution::FeeConclusion =
+                serde_json::from_str(&result).unwrap();
+            assert!(
+                matches!(result,crate::cost_attribution::FeeConclusion::FeesOnly {opening_fee,..} if opening_fee==0.2)
+            );
+            drop(conn);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
+    #[tokio::test]
+    async fn cost_actual_long_short_exit_oid_roundtrip_preserves_legacy_pnl() {
+        use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};
+        for direction in [1, -1] {
+            let path = taud01_db();
+            let broker = Arc::new(AuditMockBroker::new());
+            let factor = signal_builder::BreakoutFactor {
+                hold_hours: MAX_HOLD_HOURS,
+                wick_threshold: WICK_THRESHOLD,
+                body_threshold: BODY_THRESHOLD,
+                enable_sweep: ENABLE_SWEEP,
+            };
+            let mut engine = RealTradingEngine::new(
+                broker,
+                factor,
+                crate::pool::SqliteUniversePool,
+                db::open_db(&path).unwrap(),
+                &taud01_cfg(),
+            )
+            .await
+            .unwrap();
+            let scope = crate::cost_attribution::tests::input().scope;
+            engine.bind_cost_scope(scope.clone());
+            let now = Utc.with_ymd_and_hms(2026, 10, 23, 19, 0, 0).unwrap();
+            let entry = now - chrono::Duration::hours(4);
+            let entry_time = entry.to_rfc3339();
+            let sym = "ETH";
+            let cloid =
+                ClientOrderId::derive(&TradeId::new("cost_entry"), OrderPurpose::Entry, 1).to_hex();
+            engine
+                .commit_owned_entry(
+                    &db::EntryFillCommit {
+                        symbol: sym,
+                        trade_id: "cost_entry",
+                        direction,
+                        fill_sz: 1.,
+                        fill_px: 200.,
+                        sl_pct: 0.02,
+                        entry_time: &entry_time,
+                        today_period: "test",
+                        last_sig_key: "signal_test",
+                        delete_inflight: true,
+                    },
+                    1000,
+                    &cloid,
+                )
+                .unwrap();
+            let position = HlPosition {
+                symbol: Symbol::new(sym),
+                size: f64::from(direction),
+                entry_price: Price::new(200.),
+                unrealized_pnl: 0.,
+                return_on_equity: 0.,
+                liquidation_price: None,
+                margin_used: 100.,
+                max_leverage: 2,
+            };
+            engine
+                .evaluate_exits(
+                    &[position],
+                    &HashMap::from([(sym.into(), Price::new(200.).unwrap())]),
+                    now,
+                )
+                .await
+                .unwrap();
+            let data: String = engine
+                .conn
+                .query_row(
+                    "SELECT data FROM event_log WHERE event_type='position_closed'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            let value: serde_json::Value = serde_json::from_str(&data).unwrap();
+            assert_eq!(value["order_ownership"]["oid"], 1001);
+            assert_eq!(value["order_ownership"]["direction"], direction);
+            assert_eq!(value["order_ownership"]["opening"], false);
+            let before: (f64, f64) = engine
+                .conn
+                .query_row("SELECT pnl,fee_total FROM trades", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .unwrap();
+            let start = entry.timestamp_millis();
+            let end = now.timestamp_millis();
+            let fills = json!([
+                {"coin":"ETH","side":if direction==1 {"B"} else {"A"},"px":"200","sz":"1","startPosition":"0",
+                    "dir":if direction==1 {"Open Long"} else {"Open Short"},"oid":1000,"tid":81,"time":start+1,"fee":"0.20","feeToken":"USDC"},
+                {"coin":"ETH","side":if direction==1 {"A"} else {"B"},"px":value["exit_px"].as_f64().unwrap().to_string(),"sz":"1",
+                    "startPosition":direction.to_string(),"dir":if direction==1 {"Close Long"} else {"Close Short"},
+                    "oid":1001,"tid":82,"time":end+1,"fee":"0.10","feeToken":"USDC"}]);
+            let batch = LedgerBatch::from_pages(
+                scope.clone(),
+                LedgerSource::FillFees,
+                LedgerWindow {
+                    start_ms: start,
+                    end_ms: end + 60_000,
+                },
+                end + 120_000,
+                vec![LedgerPage {
+                    start_ms: start,
+                    body: fills.to_string(),
+                }],
+                None,
+            )
+            .unwrap();
+            db::store_account_evidence_batch(&mut engine.conn, &batch, None).unwrap();
+            let message = db::run_cost_attribution(&mut engine.conn, &scope, end + 120_000);
+            assert!(message.contains("fees-only"), "{direction}: {message}");
+            let after: (f64, f64) = engine
+                .conn
+                .query_row("SELECT pnl,fee_total FROM trades", [], |r| {
+                    Ok((r.get(0)?, r.get(1)?))
+                })
+                .unwrap();
+            assert_eq!(before, after);
+            let raw: String = engine
+                .conn
+                .query_row("SELECT payload FROM account_cost_heads", [], |r| r.get(0))
+                .unwrap();
+            let result: crate::cost_attribution::FeeConclusion =
+                serde_json::from_str(&raw).unwrap();
+            assert!(
+                matches!(result,crate::cost_attribution::FeeConclusion::FeesOnly {remaining_quantity,slices,..}
+                if remaining_quantity==0. && slices.len()==1 && slices[0].opening_fee==0.2 && slices[0].closing_fee==0.1)
+            );
+            drop(engine);
+            std::fs::remove_file(path).unwrap();
+        }
+    }
 }

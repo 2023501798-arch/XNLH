@@ -8,6 +8,62 @@ pub(crate) const MAX_RECORDS: usize = 2048;
 pub(crate) const MAX_CONTEXT_BYTES: usize = 8 * 1024 * 1024;
 pub(crate) const MAX_LIFECYCLE_ROWS: usize = 256;
 
+/// Local acknowledgement evidence, persisted with the original lifecycle event.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub(crate) struct OrderOwnership {
+    pub scope: LedgerScope,
+    pub oid: u64,
+    pub cloid: String,
+    pub trade_id: String,
+    pub symbol: String,
+    pub direction: i32,
+    pub opening: bool,
+}
+impl OrderOwnership {
+    pub(crate) fn confirmed(
+        scope: &LedgerScope,
+        oid: u64,
+        cloid: &str,
+        trade_id: &str,
+        symbol: &str,
+        direction: i32,
+        opening: bool,
+    ) -> Option<Self> {
+        let proof = Self {
+            scope: scope.clone(),
+            oid,
+            cloid: cloid.into(),
+            trade_id: trade_id.into(),
+            symbol: hl_client::client::resolve_hl_api_coin(symbol),
+            direction,
+            opening,
+        };
+        proof.validate().ok()?;
+        Some(proof)
+    }
+    fn validate(&self) -> Result<()> {
+        self.scope.validate()?;
+        ensure!(
+            self.scope.supported()
+                && self.oid > 0
+                && !self.trade_id.is_empty()
+                && !self.symbol.is_empty()
+                && matches!(self.direction, -1 | 1),
+            "invalid order ownership"
+        );
+        let purpose = if self.opening {
+            quant_core::OrderPurpose::Entry
+        } else {
+            quant_core::OrderPurpose::Reduce
+        };
+        ensure!(
+            self.cloid == owned_cloid(&self.trade_id, purpose),
+            "order ownership cloid mismatch"
+        );
+        Ok(())
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct ObservedBatch {
     pub order: i64,
@@ -33,6 +89,8 @@ pub(crate) struct CostInput {
     pub open_quantity: f64,
     pub through_ms: i64,
     pub exits: Vec<ExitEvidence>,
+    #[serde(default)]
+    pub ownership: Vec<OrderOwnership>,
     pub batches: Vec<ObservedBatch>,
     pub unavailable: Option<String>,
 }
@@ -159,6 +217,69 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
     );
     let entry_cloid = owned_cloid(&input.lifecycle_id, OrderPurpose::Entry);
     let wire = hl_client::client::resolve_hl_api_coin(&input.symbol);
+    ensure!(
+        input.ownership.len() <= MAX_LIFECYCLE_ROWS,
+        "order ownership limit"
+    );
+    let mut oid_map = HashMap::new();
+    for proof in &input.ownership {
+        proof.validate()?;
+        ensure!(
+            proof.scope == input.scope
+                && proof.symbol == wire
+                && proof.direction == input.direction,
+            "order ownership scope/symbol/direction mismatch"
+        );
+        ensure!(
+            if proof.opening {
+                proof.trade_id == input.lifecycle_id
+            } else {
+                input.exits.iter().any(|e| e.trade_id == proof.trade_id)
+            },
+            "order ownership lifecycle mismatch"
+        );
+        if let Some(old) = oid_map.insert(proof.oid, proof) {
+            ensure!(old == proof, "conflicting order ownership");
+        }
+    }
+    let mut cloid_oids = HashMap::new();
+    for proof in &input.ownership {
+        if let Some(oid) = cloid_oids.insert(&proof.cloid, proof.oid) {
+            ensure!(
+                oid == proof.oid,
+                "one client order has conflicting exchange order identities"
+            );
+        }
+    }
+    let execution_cloid = |raw: &serde_json::Value| -> Result<String> {
+        let binding = raw
+            .get("oid")
+            .and_then(|v| v.as_u64())
+            .and_then(|oid| oid_map.get(&oid));
+        let reported = match raw.get("cloid") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(v) => Some(
+                v.as_str()
+                    .ok_or_else(|| anyhow::anyhow!("invalid execution cloid"))?,
+            ),
+        };
+        if let Some(proof) = binding {
+            ensure!(
+                reported.is_none() || reported == Some(proof.cloid.as_str()),
+                "execution oid/cloid conflict"
+            );
+            return Ok(proof.cloid.clone());
+        }
+        let cloid =
+            reported.ok_or_else(|| anyhow::anyhow!("unowned/manual execution in lifecycle"))?;
+        quant_core::ClientOrderId::from_hex(cloid).map_err(anyhow::Error::msg)?;
+        // A known cloid cannot contradict a persisted oid for that order.
+        ensure!(
+            !input.ownership.iter().any(|p| p.cloid == cloid),
+            "execution oid missing or conflicts with ownership"
+        );
+        Ok(cloid.into())
+    };
     let mut records = BTreeMap::new();
     let mut bytes = 0usize;
     let mut orders = HashSet::new();
@@ -207,9 +328,7 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
     records.sort_by_key(|(_, record)| record.time_ms);
     let first = records
         .iter()
-        .position(|(_, r)| {
-            r.raw.get("cloid").and_then(|v| v.as_str()) == Some(entry_cloid.as_str())
-        })
+        .position(|(_, r)| execution_cloid(&r.raw).ok().as_deref() == Some(entry_cloid.as_str()))
         .ok_or_else(|| anyhow::anyhow!("owned opening execution absent"))?;
     ensure!(
         first == 0 || records[first - 1].1.time_ms != records[first].1.time_ms,
@@ -252,11 +371,7 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
             "unknown fee or non-USDC currency"
         );
         let raw = &record.raw;
-        let cloid = raw
-            .get("cloid")
-            .and_then(|v| v.as_str())
-            .ok_or_else(|| anyhow::anyhow!("unowned/manual execution in lifecycle"))?;
-        quant_core::ClientOrderId::from_hex(cloid).map_err(anyhow::Error::msg)?;
+        let cloid = execution_cloid(raw)?;
         let qty = decimal(raw, "sz")?;
         let px = decimal(raw, "px")?;
         let start = decimal(raw, "startPosition")?;
@@ -300,7 +415,7 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
             );
         } else {
             closed_started = true;
-            let exit = exit_map.get(cloid).ok_or_else(|| {
+            let exit = exit_map.get(&cloid).ok_or_else(|| {
                 anyhow::anyhow!("closing execution lacks unique engine order/quantity evidence")
             })?;
             ensure!(
@@ -422,6 +537,7 @@ pub(crate) mod tests {
             open_quantity: 2.,
             through_ms: 9000,
             exits: vec![],
+            ownership: vec![],
             batches: vec![],
             unavailable: None,
         }
@@ -801,5 +917,68 @@ pub(crate) mod tests {
             matches!(conclusion,FeeConclusion::Unallocated{ref reason} if reason.contains("owned opening execution absent")),
             "no matching order binding means unknown: {conclusion:?}"
         );
+    }
+    pub(crate) fn bind_documented_fills(i: &mut CostInput) {
+        let mut raw: Vec<Value> = serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
+        for r in &mut raw {
+            let opening = r["dir"] == "Open Long";
+            let id = if opening {
+                i.lifecycle_id.clone()
+            } else if r["tid"] == 2 {
+                "TRD_CLOSE1".into()
+            } else {
+                "TRD_CLOSE2".into()
+            };
+            i.ownership.push(
+                OrderOwnership::confirmed(
+                    &i.scope,
+                    r["oid"].as_u64().unwrap(),
+                    r["cloid"].as_str().unwrap(),
+                    &id,
+                    &i.symbol,
+                    i.direction,
+                    opening,
+                )
+                .unwrap(),
+            );
+            r.as_object_mut().unwrap().remove("cloid");
+        }
+        i.batches = vec![batch(i, raw, 1)];
+    }
+    #[test]
+    fn cost_oid_binding_without_cloid_conserves_fees_and_rejects_conflicts() {
+        let mut i = complete();
+        let expected = evaluate(&i);
+        bind_documented_fills(&mut i);
+        assert_eq!(evaluate(&i), expected);
+        for case in 0..9 {
+            let mut bad = i.clone();
+            match case {
+                0 => {
+                    bad.ownership[0].scope.account =
+                        "0x0000000000000000000000000000000000000002".into()
+                }
+                1 => bad.ownership[0].scope.network = "mainnet".into(),
+                2 => bad.ownership[0].symbol = "flx:CRWV".into(),
+                3 => bad.ownership[0].direction = -1,
+                4 => bad.ownership[0].oid = 9999,
+                5 => bad.ownership[0].cloid = bad.ownership[1].cloid.clone(),
+                6 => {
+                    let mut p = bad.ownership[1].clone();
+                    p.oid = bad.ownership[0].oid;
+                    bad.ownership.push(p);
+                }
+                7 => bad.ownership[0].trade_id = "OTHER_LIFE".into(),
+                _ => bad.ownership[0].oid = 0,
+            }
+            assert!(
+                matches!(evaluate(&bad), FeeConclusion::Unallocated { .. }),
+                "case {case}"
+            );
+        }
+        let mut raw: Vec<Value> = serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
+        raw[0]["cloid"] = json!(i.ownership[1].cloid);
+        i.batches = vec![batch(&i, raw, 1)];
+        assert!(matches!(evaluate(&i), FeeConclusion::Unallocated { .. }));
     }
 }
