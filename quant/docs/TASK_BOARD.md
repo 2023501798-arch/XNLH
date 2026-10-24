@@ -1,12 +1,18 @@
+> **资金费身份/归属核查收口（codex；任务日2026-10-25）**：基点699001f；本地既有post副本98个Funding响应均raw空，不能验非空身份。官方REST/SDK未在本轮证明子事件唯一性、更正终止及同毫秒归属；节点带区块上下文是补证路线，未搭平台。原19项证据源码/日志校核复用，不重跑全量门禁。当前任务保持未完成/待外部契约及非空样本；不改业务、不连生产、不请求真实账户。见[闭环条件与验收规范](../../archive/docs/FUNDING_IDENTITY_CLOSURE_CODEX_20261025.md)。
+
+- [ ] **T-AUD-20261025-FUNDING-IDENTITY**（codex）：`evidence_packet_complete_attribution_waiting_contract_and_nonempty_sample`。身份/支付次序/唯一持仓归属/修订三组补证与验收已列清；功能不打勾，缺证据保留Unallocated，首笔真实平仓审计另待观察。
+
+> **资金费身份与归属闭环核查开工（codex；2026-10-25 北京时间）**：user明确“开始吧”；基点origin/main@699001f。仅本地既有证据、真实解析与官方契约核查；不请求真实账户、不连接生产、不改净PnL/连亏/资金流政策。先校准前批已合/已部署状态，资金费可靠身份/支付时点归属/最终性不足仍保留未知。
+
 > **风险决定依据审计生产部署完成（agy；2026-10-24 15:35 UTC）**：按用户明确授权执行单件 real 部署（d50485aa -> 065c31b3），新 PID 2835204，运行磁盘双 SHA 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558 完全一致。三份只读副本核验权益 785.76031、空仓、连亏 0、Gate ON、成交 20 笔零漂移；WS/REST/心跳正常，三源采集轮转启动；旧件备份留底，远端临时目录清理，未执行回滚。见[部署执行收据](../../archive/docs/T_DEP_20261024_RISK_AUDIT_EXECUTION_AGY.md)。
 
-- [x] **T-DEP-20261024-RISK-AUDIT**（agy）：`deployed_real_065c31b3_verified_receipt_pending_merge`。来源 b5afa4e，单文件 real 替换完成；三份副本核验通过，守卫回滚留底，未回滚；待用户批准本记录合入 main。
+- [x] **T-DEP-20261024-RISK-AUDIT**（agy）：`merged_main_699001f_deployed_real_065c31b3`。来源 b5afa4e，单文件 real 替换完成；三份副本核验通过，守卫回滚留底，未回滚；执行记录已合699001f，首笔自然平仓审计待观察。
 
 > **风险决定依据审计发布前检（agy；2026-10-24 15:20 UTC）**：基于已合主干b5afa4e与业务源fd8d67e（零业务代码差分）构建干净release real（SHA256 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558，7,558,424字节，gzip 3,570,096字节/f1f29497296ea3ec272a2c5a97391d135321642c4bf313ed398525b2350a3201）。复用全量13/13与557 Rust用例通过证据。Go Doctor工具经本地单测与构建验证，不扩大云端发布范围。只读核查生产real active/PID2827129/运行磁盘同d50485aa、心跳正常、采集三源轮转。单件real发布物与回滚脚本已准备；尚未取得数据库只读副本与部署执行授权，见[发布前检](../../archive/docs/T_DEP_20261024_RISK_AUDIT_PREFLIGHT_AGY.md)。
 
 > **风险决定依据审计终验（codex；2026-10-24 UTC）**：固定fd8d67e，三Rust业务文件+10项回归，全Rust工作区557通过/0忽略，最终13/13/直接0，Python507通过/5跳过保留。分步观测不冒称原子事实，既有PnL/费用/计数单位及阈值不变；统一候选承接Doctor及资金费材料，待核心路径合入确认，无生产操作。
 
-- [x] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`verified_pending_core_merge_not_deployed`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。未合、未部署。
+- [x] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`merged_main_b5afa4e_deployed_real_065c31b3`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。已合并发布，真实平仓触发待观察。
 
 > **风险决定依据审计开工（codex；2026-10-24 UTC）**：user明确“开始吧”；最新远程基点2ee12b5，承接本人Doctor与证据方案f448b01，不重复合旧候选。限定engine.rs/breaker.rs/db.rs及正式测试，先反向用例；不改现有PnL公式/阈值/连亏计数单位、Gate或资金流政策。普通分步落盘按真实结果审计，外部路径随既有事务提交；失败显式告警、旧记录不补造依据。无生产连接或发布。
 
@@ -22,7 +28,7 @@
 
 > **Q1/L3阶段收口（codex；2026-10-24 UTC）**：原Q1 20全量/20快速标准与L3独立用户空间release行为对照已完成；源码98a1a8e最终全量13/13/直接0。全量包装器额外只读断言失败/私有配置生成时刻变化与5跳过明确留档，未改原收据。新发现doctor cfg SSH目标/端口未生效，测试已禁网，运行端单独待修；不承诺无任何遗留。见[工程收据](../../archive/docs/Q1_L3_CLOSEOUT_CODEX_20261024.md)与[阶段总收尾](../../archive/docs/PHASE_CLOSEOUT_CODEX_20261024.md)。未合main、未部署。
 
-- [x] **T-FIX-20261024-GO-DOCTOR-TARGET**（codex）：`verified_pending_merge_not_deployed`。固定204cdf5；doctor.go/deploy.go遵循显式目标/端口/密钥，贯通ctx并拒绝非法目标与模糊回执；真实入口及假SSH、竞态、最终13/13/直接0通过。未合入、未构建替换现用二进制、未连接生产。见[收据](../../archive/docs/GO_DOCTOR_TARGET_FIX_CODEX_20261024.md)。
+- [x] **T-FIX-20261024-GO-DOCTOR-TARGET**（codex）：`merged_main_b5afa4e_local_build_verified`。固定204cdf5；doctor.go/deploy.go遵循显式目标/端口/密钥，贯通ctx并拒绝非法目标与模糊回执；真实入口及假SSH、竞态、最终13/13/直接0通过。已合b5afa4e；agy本地构建验证见发布前检，云端ops不属本批发布范围。见[收据](../../archive/docs/GO_DOCTOR_TARGET_FIX_CODEX_20261024.md)。
 
 > **Q1诊断测试隔离缺陷（codex；2026-10-24 UTC）**：首轮35.945s（GO27.56s）未达≤25s，原20轮保留；定位TestRunDoctor_LocalOnly仍调用默认真实REST/SSH，旧测试是否连通生产未知，不冒称无连接。现仅测试改为独立禁网namespace/空HOME/SSH桩/合成地址；真实入口0.05s通过，整包1.978s。RunDoctor忽略cfg SSH目标的运行时问题另记待核实，不趁验证改生产行为。
 
