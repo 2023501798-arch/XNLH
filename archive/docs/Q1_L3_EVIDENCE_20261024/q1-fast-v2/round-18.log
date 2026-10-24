@@ -1,0 +1,20 @@
+===========================================================================
+  XNLH Code Check — 日常快速门禁 (≤25s 极速回归, --full 可切全量)
+===========================================================================
+  [SKIP] BLIND            ( 0.00s) — 跳过 14 天滚动盲测 (快速模式; 提 PR/合主干请跑 --full)
+  [PASS] DATA             ( 0.14s) — 核心 [('SNDK', 4584), ('SPCX', 3537)], universe 175 标的, hyperliquid_1h 212 标的 (最新 1.1 天前), 格式统一无重复
+  [PASS] SYNTAX           ( 0.22s) — 151 files
+  [PASS] F821             ( 0.02s) — all clean
+  [PASS] PARAM_AUDIT      ( 0.68s) — 🎉 审计全部通过: 52/52 项参数 100% 吻合！实盘与回测无断链。
+  [PASS] TESTS            ( 3.33s) — [core] 59 passed in 2.71s
+  [PASS] PARITY_CONTRACT  ( 1.20s) — 2 passed, 20 deselected in 0.85s
+  [SKIP] INTEGRATION      ( 0.00s) — 跳过选股全链集成仿真 (快速模式; --full 启用)
+  [SKIP] RUST_PARITY      ( 0.00s) — 跳过双引擎逐笔物理对账 (快速模式; --full 启用)
+  [PASS] RUST_CONTRACT    ( 0.53s) — 汇总: 实盘域 ERROR 0 / WARN 33   ｜   回测域记录 135 处（豁免）
+  [SKIP] OPS_PARITY       ( 0.00s) — 跳过 Ops 双端长周期对账 (快速模式; --full 启用)
+  [PASS] GO               ( 0.66s) — 静态同源 / vet / test 全通 (快速模式; --full 跑完整构建)
+  [PASS] DOCS_AUDIT       ( 0.00s) — README/依赖清单/环境模板 100% 同源无过时残留
+===========================================================================
+  RESULT: 9/13 PASS [总耗时: 6.78s] (4 SKIPPED: ['BLIND', 'INTEGRATION', 'RUST_PARITY', 'OPS_PARITY'])
+  💡 提示: 日常快速门禁已全通。提 PR 或合入 main 前请跑 python quant/scripts/code_check.py --full
+===========================================================================

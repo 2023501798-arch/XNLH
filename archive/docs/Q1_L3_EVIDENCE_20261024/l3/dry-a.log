@@ -1,0 +1,30 @@
+2026-10-24 10:25:16 ============================================================
+2026-10-24 10:25:16   XNLH Real Trading Engine (Rust Production Binary)
+2026-10-24 10:25:16 ============================================================
+2026-10-24 10:25:16 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85
+2026-10-24 10:25:16 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h
+2026-10-24 10:25:16 [Mode] DRY RUN MODE ACTIVE (No orders will be placed)
+2026-10-24 10:25:16 [Lock] Acquired exclusive process lock: /tmp/xnlh-dry-run-8-1792837516384041286/real_engine.lock
+2026-10-24 10:25:16 [DB] Connecting to database: /tmp/xnlh-dry-run-8-1792837516384041286/trading_log.db
+2026-10-24 10:25:16 [Pool] Warning: pool_symbols table is empty. Fallback to default pool [SNDK, SPCX] due to XNLH_ALLOW_DEFAULT_POOL=1
+2026-10-24 10:25:16 [Engine] Loaded 2 active pool symbols: ["SNDK", "SPCX"]
+2026-10-24 10:25:16 [Engine] 方向范围: 双向 (多 + 空)
+2026-10-24 10:25:16 [Engine] T-FIX-25: asset meta missing for 2 pool symbol(s): {"SPCX", "SNDK"} — 仅这些标的禁止开仓 (其余不受影响)
+2026-10-24 10:25:16 [Engine] Initial account equity: $500.00
+2026-10-24 10:25:16 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.
+2026-10-24 10:25:16 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)
+2026-10-24 10:25:16 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 10:25:16 UTC
+2026-10-24 10:25:16 [Equity] WARN: equity $500.00 untrusted (主 DEX 字段解析失败或现货 USDC 查询失败) — fail-closed: 不落 equity 表, 不覆写 capital 影子键
+2026-10-24 10:25:16 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准
+2026-10-24 10:25:16 [Heartbeat] Equity: $500.00 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%
+2026-10-24 10:25:16 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 10:25:16 UTC ===
+2026-10-24 10:25:16 [Engine] Pool reload failed, keeping current pool: pool_symbols table is empty and XNLH_ALLOW_DEFAULT_POOL!=1! Refusing to start (fail-closed)
+2026-10-24 10:25:16 [FeedSync] Warning: 0 candles returned for SNDK
+2026-10-24 10:25:16 [FeedSync] Warning: 0 candles returned for SPCX
+2026-10-24 10:25:16 [Gate] Breadth gate check ERROR: gate state unavailable: breadth_gate_state key missing from shadow_state. Fail-closed active.
+2026-10-24 10:25:16 [Breaker] Equity 500.00 not trusted (取数降级) — fail-closed: 禁止开仓, 不做回撤/归零判定, 保持既有风控基准
+2026-10-24 10:25:16 [Breaker] Trading stopped by circuit breaker. Skip opening entries.
+2026-10-24 10:25:16 [Entry] T-FIX-25: meta missing for SNDK — skip opening this cycle (exits/reconcile unaffected)
+2026-10-24 10:25:16 [Entry] T-FIX-25: meta missing for SPCX — skip opening this cycle (exits/reconcile unaffected)
+2026-10-24 10:25:16 [Signal] Persisted 0 signal records to trading_log.db
+2026-10-24 10:25:16 [Loop] Run-once flag active. Exiting.

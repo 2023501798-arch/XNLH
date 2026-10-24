@@ -1,0 +1,27 @@
+XNLH — 纯 Rust 生产运维、门禁与系统体检工具
+
+Usage: xnlh-ops <COMMAND>
+
+Commands:
+  breadth          判定大盘面包度门禁 (Breadth Gate: 与 check_breadth.py 逐比特同源)
+  heartbeat        实盘引擎存活与数据新鲜度心跳巡检
+  reconcile        实盘最近交易与已平仓盈亏对账
+  rotate           评估选股状态机与 Top-5 慢速轮换 (AssetScore v2 + 14D)
+  cancel-all       列出交易所上的全部挂单; 加 --execute 才真撤 (紧急清场用)
+  doctor           全面体检: 交易所实况 vs 引擎状态交叉比对 (只读, 不修改任何东西)
+  report           生成当日交易报告 (成交/盈亏/持仓/权益/风控), 加 --push 发 Telegram
+  universe-report  选股日报 (生命周期分组 + 池状态 + 当日状态变化) — Python run_daily.step5 同源, 加 --push 发 Telegram 摘要 (全文约 50KB 超 Telegram 上限, 推送走摘要版)
+  fills            拉取交易所成交回报, 与 DB trades 表对账 (找漏记的平仓)
+  signals          信号健康观测: 频次/日桶去重/方向分布/静默与单边检测 (T-OBS-1/2)
+  preflight        盘前自检门禁 (T-OBS-4): 时钟/磁盘/服务/引擎活性/日志/门禁/信号链路/账户可达。 任一红 → 退出码 1; `--push` 时推 Telegram。开盘前跑 (建议 00:45 与 12:45 UTC)。
+  smoke-order      主网空放冒烟 (T-OBS-5): 远端 post-only 限价单 + 远端触发单, 挂后立即撤销 —— 用与引擎完全相同的 HlClient 路径证明下单/SL 挂单链路可用 (零成交风险)。
+  signal-parity    Phase 0: 信号双端对账 — 用 Rust 实现跑 v2.0 开盘突破信号, 逐 bar 输出 {ts, signal, sl} 供与 Python 侧实现比对。 参数固定取生产口径 (hold_hours=3, wick=0.38, body=0.55, sweep=false)。
+  features         Phase 1: 计算并写入 context_features (ATR / EMA / 方向效率等上下文特征)。 与 Python quant/universe/context_features.py 同口径 (无前视, 30 天窗口)。
+  sltp-parity      出场引擎双端对账: 用 Rust 信号 + Rust SLTPEngine 跑一遍回测, 连同「输入(bars/信号/止损价)」与「输出(逐笔交易)」一起写 JSON, 供 Python 侧以**完全相同的输入**跑 SLTPEngine 后逐笔比对。 目的: 隔离验证「出场引擎」是否同源 (信号同源已由 signal-parity 证明)。
+  score            Phase 1: 质量评分 → 写 asset_scores (6 因子 + 趋势 + 生命周期 + 置信度)。 输入依赖 rolling_eval (需先跑 evaluate) 与 K 线库 (相关性用)。
+  evaluate         Phase 1: 滚动回测评估 → 写 rolling_eval (30D/60D/90D)。 输入: hyperliquid_1h.db 的 1H K 线; 信号用 signal-builder; 出场用 sltp-engine (两者均已通过对账门禁)。
+  refresh          Phase 1: 增量拉新选股用的 K 线库 (hyperliquid_1h.db)。 复用 refresh 模块的 candleSnapshot 拉取与增量写入逻辑 (与 Python quant/universe/data_refresh.py 同数据源同口径)。
+  help             Print this message or the help of the given subcommand(s)
+
+Options:
+  -h, --help  Print help
