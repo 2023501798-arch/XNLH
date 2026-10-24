@@ -1,6 +1,6 @@
 # 手续费侧账生产发布前检
 
-codex；2026-10-24 02:44:51 UTC。`preflight_verified_pending_explicit_execution`；本批副本/下载核查/清理已获user明确批准，实际上传发布物/备份stage/停启/替换尚待执行授权。
+codex；2026-10-24 UTC。`deployed_core_verified_cost_sidecar_blocked`：user明确执行后，real切换与核心运行验证完成；费用侧账因旧schema缺列未通过验收。下文来源/前基线/拟批准清单保留执行前记录，最新执行结果与P1工单见末节。
 
 ## 固定来源与产物
 
@@ -44,3 +44,24 @@ sudo -n bash /opt/xnlh/backup/cost-attribution-20261024-b8e366e/rollback.sh
 固定执行驱动增加缺少本批明确批准即在SSH前退出的守卫，实测返回非0且未产生远端阶段日志；AST与rollback语法检查通过。不会调用通用helper完整cutover（其额外ops/unit/主库查询副作用超本批），仅复用纯回滚生成器与已审分段驱动。
 
 本轮未上传发布物、未stage、未停服/替换/重启、未合main或执行回滚。初始文档差分/冒烟路径及可选查询字段更正的真实边界写入JSON，不改业务代码迁就。完整脚本、manifest、双层副本身份、只读实测、原始日志和烟测收据见同名JSON；本地留存 `/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/`。
+
+## 已授权执行与结果（2026-10-24 UTC）
+
+- user明确“执行本批 real 部署”，批准登记时刻见JSON execution.authorization；同批前后只读副本已单独授权，未获回滚授权也未执行回滚。
+- 即时pre/readiness/停服副本核查后，仅real按固定清单替换停启；2026-10-24 02:58:01 UTC启动，新PID2815171/NRestarts0。运行/proc与磁盘均a172ce8f全SHA（见清单/JSON）；截至03:08:00仍active。ops d8df08e5、dashboard PID2637525、collector PID1755712未变。
+- 首轮启动锁、参数bd92ed9d、五标的、REST360 bars与WS连接及连续785.76/0仓心跳正常；自然巡检03:00/03:05观察记录留存，严格按JSON实际heartbeat_tail判定，不把时间戳缺席行当新的成功证据。
+- 执行期pre、pre-recheck、ready、stopped、post、sidecar六份只读副本均gzip/原件两层SHA/大小核对。资金785.76031/账面0仓、peak805.651642/kill0/连亏0/Gate ON/未决0；stopped→sidecar的trades、pool_symbols、全shadow逐行一致。
+- 启动维护删除1379条快照，全部超过30天，共同快照未改；3条老事件在归档共享列逐字段完整保留。旧archive表原本没有timestamp，不能声称原事件时间完整归档；前版比较脚本直接SELECT *比较两表不同列集而失败，改为明确共享字段投影核验，不抹去旧表缺失信息。
+- 本地pre比较最初被Gate对象/字符串适配差异拦住；实际Gate与前基线完全相同，修正类型后重新取pre-recheck再继续，服务当时未停止/发布物未上传。初始观察脚本转义语法错误发生在执行SSH前，修正后才采样；相关日志和脚本边界保留。
+- 远端本批临时目录与stage于03:08:00确认清理；旧件、manifest、固定SHA守卫回滚脚本留底。没有在服务器手改代码/迁移schema，没有自动回滚。
+
+## 已确认P1：费用侧账不兼容生产历史归档表
+
+- **状态**：部署物已切换、核心运行验收通过；费用侧账功能验收失败，不标本批全通过。
+- **触发/影响版本**：生产event_log_archive旧DDL无timestamp列；新建库夹具有该列。新cost模块COST_JOURNAL无条件在archive查询timestamp，导致每个成本任务SQL解析失败。影响仓内main b8e366e/成本实现793964c起及新生产real a172ce8f；旧real6a128e35没有该成本消费者。
+- **位置/证据**：db.rs的COST_JOURNAL（约617–619行）及prepare_cost_work候选查询；授权副本sidecar.db精确执行同一UNION SQL得到no such column: timestamp。03:03:34起自然后台日志明确cost=unavailable/retry。新三表已创建，但heads/revisions/claims全0；不能把空表当零手续费或侧账成功。
+- **隔离效果**：原始证据仍成功提交，费用计算失败未阻断心跳与核心账本；资金/风控未漂移。已验证当时空仓，未声称新真实持仓/退出已经生产验收。
+- **漏测原因**：现有回归使用新建库结构，没有将实际旧archive DDL纳入真实入口回归；这是本轮codex验收遗漏。后续发布前检必须核对消费者涉及的历史schema，不能仅看table counts与完整性ok。
+- **最小后继范围**：建议仅db.rs（含同文件正式测试），按实际schema构造兼容的只读journal；缺真实原事件时刻的归档记录保持未知，不能拿created_at伪造成交时间。当前完整新生命周期仍应能归因；旧记录/旧head的缺证据重核不能被跳过而保留假可信结论。不在生产直接ALTER TABLE或补造历史时间。
+- **验收用例**：原生产旧DDL＋新开仓/平仓流水可正常归因；旧归档缺原时间明确未分配；旧可信head移入缺时间归档后应撤回可信结论并保留claims/审计；新建schema原有正反例保持；原始流水/风控/旧PnL仍不变。旧实现先复现失败，再修复与最终门禁。
+- **审批动作**：后继代码合入及新产物重新部署仍须明确批准；本批授权固定为当前a172ce8f，不扩成任意修复发布。当前仅取证与登记，业务代码未再修改。

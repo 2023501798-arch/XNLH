@@ -1,6 +1,12 @@
+> **手续费侧账生产执行结果（codex；2026-10-24 03:10:49 UTC）**：user明确执行，real a172ce8f/PID2815171/02:58:01 UTC启动；截至03:08 active/NRestarts0，其他服务/ops不变，资金785.76031/空仓及全shadow、池、成交一致，暂存/stage已清。核心运行通过，但首个自然后台周期证实旧archive无timestamp致费用SQL失败，三张cost表空；费用侧账验收未通过，另立P1，不标总项完成。未回滚。[执行证据与后继范围](../../archive/docs/T_DEP_20261024_COST_ATTRIBUTION_CODEX.md)。
+
+- [ ] **T-FIX-20261024-COST-LEGACY-ARCHIVE**（codex）：`confirmed_p1_pending_repair`。仅db.rs建议范围；兼容真实旧归档schema，缺原时间不猜，补真实旧DDL/新生命周期/重启及旧head失证据反例；尚未改业务代码。
+
+> **手续费侧账生产执行开工（codex；2026-10-24 UTC）**：user明确“执行本批 real 部署”；仅real按已报备固定清单替换停启，前后backup授权沿用本批。执行前即时基线刷新与旧SHA守卫，异常停止报告，不自行回滚。
+
 > **手续费侧账发布前检（codex；2026-10-24 02:44:51 UTC）**：来源b8e366e/new real a172ce8f；固定来源无差分、13/13复用、禁网冒烟0。授权只读副本已核785.76031/账面空仓/peak805.651642/kill0/连亏0/Gate ON，旧运行6a128e35/PID2706248未漂移；前检暂存已清。固定real单件切换、原件/守卫回滚留底与后验清单待user明确执行，尚未上传/停启/替换。[清单与基线](../../archive/docs/T_DEP_20261024_COST_ATTRIBUTION_CODEX.md)。
 
-- [ ] **T-DEP-20261024-COST-ATTRIBUTION**（codex）：`preflight_verified_pending_explicit_execution`。本批前后只读副本核查清理已授权；实际生产切换待明确执行，资金费/旧PnL与风险消费保持后续。
+- [ ] **T-DEP-20261024-COST-ATTRIBUTION**（codex）：`deployed_core_verified_cost_sidecar_blocked`。本批前后只读副本核查清理已授权；实际生产切换待明确执行，资金费/旧PnL与风险消费保持后续。
 
 > **手续费侧账已合入（codex；2026-10-24 02:08:37 UTC）**：user明确“合入”；已报备候选b8e366e纯快进进入origin/main，本地main同步。五业务文件与71cd09d最终受测源码逐文件一致，13/13/直接0收据及日志摘要已复核，未因合入重复门禁。手续费侧账代码已合但未部署，资金费/旧盈亏与风险消费仍是后续；无生产连接。本条状态回写独立分支，随下批报批。
 
@@ -12,7 +18,7 @@
 
 > **真实成本归因草稿/范围缺口（codex；2026-10-23 16:46:30 UTC）**：四业务文件实现及337项Rust整包、check/clippy/fmt/契约/构建通过；无cloid真实形态正式反例已固化。官方未保证fill带cloid，当前缺oid→本地持仓归属持久化，四文件方案因此不能算实际归因全覆盖。已请求追加engine及main只读scope绑定，尚未动该扩项；最终全量未跑、不请求合main/部署。见[草稿、证据与待批范围](../../archive/docs/COST_ATTRIBUTION_FIX_CODEX_20261023.md)。
 
-- [x] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`merged_main_b8e366e_not_deployed`；用户已明确批准追加engine.rs与main账户scope；五业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
+- [x] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`deployed_real_a172ce8f_cost_blocked_legacy_archive`；用户已明确批准追加engine.rs与main账户scope；五业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
 
 > **真实成本归因实现待终验（codex）**：user“继续”批准四文件范围；已实现有界后台手续费侧账/部分退出守恒/版本修订/原子恢复，旧trade/风控/信号不变。价格数量使用领域类型、UTC边界收紧；测试与静态审查后已冻结业务候选，正式最终门禁待执行。未连接生产、未合main或部署。
 

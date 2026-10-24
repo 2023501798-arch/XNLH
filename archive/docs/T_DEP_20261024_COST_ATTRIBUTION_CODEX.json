@@ -1,5 +1,5 @@
 {
-  "status": "preflight_verified_pending_explicit_execution",
+  "status": "deployed_core_verified_cost_sidecar_blocked",
   "recorded_utc": "2026-10-24 02:44:51 UTC",
   "manifest": {
     "source": {
@@ -55,7 +55,14 @@
     "rollback_command": "sudo -n bash /opt/xnlh/backup/cost-attribution-20261024-b8e366e/rollback.sh",
     "scope": "forward: only real replacement/stop/start; ops backup only; rollback separately approved and byte-identical ops guard included",
     "database_authorization": "user: 允许本批前后取副本核查并清理",
-    "execution_authorization": "pending explicit execution after baseline report"
+    "execution_authorization": {
+      "user_text": "执行本批 real 部署",
+      "recorded_utc": "2026-10-24T02:53:37.309887+00:00",
+      "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+      "new_real_sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+      "database_authorization": "user: 允许本批前后取副本核查并清理",
+      "rollback_authorization": false
+    }
   },
   "baseline": {
     "integrity": [
@@ -462,8 +469,15 @@
   "rollback_script": "#!/usr/bin/env bash\nset -euo pipefail\nBACKUP_REAL=/opt/xnlh/backup/cost-attribution-20261024-b8e366e/xnlh-real\nBACKUP_OPS=/opt/xnlh/backup/cost-attribution-20261024-b8e366e/xnlh-ops\nREAL=/opt/xnlh/bin/xnlh-real\nOPS=/opt/xnlh/bin/xnlh-ops\nOLD_REAL_SHA=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nOLD_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\nCURRENT_REAL_SHA=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nCURRENT_OPS_SHA=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\n\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck_file() {\n    test -f \"$1\" && test ! -L \"$1\" || die \"Missing or symlinked file: $1\"\n    test \"$(digest \"$1\")\" = \"$2\" || die \"SHA mismatch: $1\"\n}\npid_now() { systemctl show xnlh-real -p MainPID --value; }\nassert_current() {\n    check_file \"$REAL\" \"$CURRENT_REAL_SHA\"\n    check_file \"$OPS\" \"$CURRENT_OPS_SHA\"\n    test \"$(pid_now)\" = \"$prior_pid\" || die \"Service PID changed during preflight\"\n    if test \"$prior_pid\" -gt 0; then\n        test \"$(digest \"/proc/$prior_pid/exe\")\" = \"$CURRENT_REAL_SHA\" ||\n            die \"Running executable differs from expected current real\"\n    fi\n}\n\nprior_pid=$(pid_now)\ncase \"$prior_pid\" in ''|*[!0-9]*) die \"Invalid initial MainPID\";; esac\ncheck_file \"$BACKUP_REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$BACKUP_OPS\" \"$OLD_OPS_SHA\"\nassert_current\n\n# Prepare and verify both artifacts before stopping or replacing either target.\nreal_stage=\"$REAL.rollback-stage-$$\"\nops_stage=\"$OPS.rollback-stage-$$\"\ntest ! -e \"$real_stage\" && test ! -L \"$real_stage\" || die \"Real stage already exists\"\ntest ! -e \"$ops_stage\" && test ! -L \"$ops_stage\" || die \"Ops stage already exists\"\nsudo -n install -m 755 -- \"$BACKUP_REAL\" \"$real_stage\"\nsudo -n install -m 755 -- \"$BACKUP_OPS\" \"$ops_stage\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\nassert_current\n\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive ||\n    die \"Service is not inactive after stop\"\ntest \"$(pid_now)\" = 0 || die \"MainPID is not zero after stop\"\nif pgrep -x xnlh-real >/dev/null; then\n    die \"Residual xnlh-real process after stop\"\nelse\n    test \"$?\" = 1 || die \"Residual-process query failed\"\nfi\ncheck_file \"$REAL\" \"$CURRENT_REAL_SHA\"\ncheck_file \"$OPS\" \"$CURRENT_OPS_SHA\"\ncheck_file \"$real_stage\" \"$OLD_REAL_SHA\"\ncheck_file \"$ops_stage\" \"$OLD_OPS_SHA\"\n\n# The verified stages and targets share their respective parent directories.\nsudo -n mv -T -- \"$ops_stage\" \"$OPS\"\nsudo -n mv -T -- \"$real_stage\" \"$REAL\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active ||\n    die \"Service is not active after start\"\nnew_pid=$(pid_now)\ncase \"$new_pid\" in ''|*[!0-9]*) die \"Invalid new MainPID\";; esac\ntest \"$new_pid\" -gt 0 && test \"$new_pid\" != \"$prior_pid\" ||\n    die \"A new running process was not confirmed\"\ntest \"$(digest \"/proc/$new_pid/exe\")\" = \"$OLD_REAL_SHA\" ||\n    die \"Started executable SHA mismatch\"\ncheck_file \"$REAL\" \"$OLD_REAL_SHA\"\ncheck_file \"$OPS\" \"$OLD_OPS_SHA\"\nsystemctl show xnlh-real -p ActiveState -p MainPID -p NRestarts\necho \"ROLLBACK_VERIFIED real=$OLD_REAL_SHA ops=$OLD_OPS_SHA pid=$new_pid\"\n",
   "authorization": {
     "database": "user: 允许本批前后取副本核查并清理",
-    "cutover": "not yet authorized; user execution confirmation after this report required",
-    "rollback": "not authorized"
+    "cutover": {
+      "user_text": "执行本批 real 部署",
+      "recorded_utc": "2026-10-24T02:53:37.309887+00:00",
+      "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+      "new_real_sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+      "database_authorization": "user: 允许本批前后取副本核查并清理",
+      "rollback_authorization": false
+    },
+    "rollback": "not authorized; not executed"
   },
   "source_checks": {
     "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
@@ -482,5 +496,1439 @@
     "actual production fee attribution not yet deployed/validated",
     "dry-run once disables collector and is not a live sidecar test",
     "funding and old PnL/risk policy not enabled"
-  ]
+  ],
+  "execution": {
+    "authorization": {
+      "user_text": "执行本批 real 部署",
+      "recorded_utc": "2026-10-24T02:53:37.309887+00:00",
+      "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+      "new_real_sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+      "database_authorization": "user: 允许本批前后取副本核查并清理",
+      "rollback_authorization": false
+    },
+    "recorded_utc": "2026-10-24 03:10:49 UTC",
+    "records": {
+      "activate-info.json": {
+        "utc": "2026-10-24 02:58:04",
+        "services": {
+          "xnlh-real": {
+            "MainPID": "2815171",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Sat 2026-10-24 02:58:01 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-dashboard": {
+            "MainPID": "2637525",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-market-collector": {
+            "MainPID": "1755712",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          }
+        },
+        "hashes": {
+          "/opt/xnlh/bin/xnlh-real": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+          "/opt/xnlh/bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+          "/proc/2815171/exe": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf"
+        },
+        "log_inode": 1060564,
+        "log_size": 1906290
+      },
+      "activate.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:58:04.587739+00:00",
+        "finished_utc": "2026-10-24T02:58:13.556148+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 0\nif pgrep -x xnlh-real >/dev/null; then die 'residual process'; else test \"$?\" = 1; fi\ncheck \"$real\" \"$old\"; check \"$stage\" \"$new\"; check \"$ops\" \"$opsha\"\nsudo -n mv -T -- \"$stage\" \"$real\"\ncheck \"$real\" \"$new\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0 && test \"$pid\" != 2706248\ntest \"$(digest \"/proc/$pid/exe\")\" = \"$new\"\ntest \"$(digest /proc/$pid/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d\ncheck \"$real\" \"$new\";check \"$ops\" \"$opsha\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "d5b9ad51c9cc2bc1cf4a86fea504cf229b3958075783cef78e9fe48224203653"
+      },
+      "boot-checks.json": {
+        "parameter_signature": true,
+        "five_pool_symbols": true,
+        "websocket_connected": true,
+        "fresh_account_heartbeat": true,
+        "gate_closed": true,
+        "panic_error_absent": true,
+        "new_pid": "2815171",
+        "boot_utc": "2026-10-24 02:58:01"
+      },
+      "boot-observation-result.json": {
+        "utc": "2026-10-24 03:00:01",
+        "boot_utc": "2026-10-24 02:58:01",
+        "new_log_lines": [
+          "2026-10-24 02:58:01 ============================================================",
+          "2026-10-24 02:58:01   XNLH Real Trading Engine (Rust Production Binary)",
+          "2026-10-24 02:58:01 ============================================================",
+          "2026-10-24 02:58:01 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85",
+          "2026-10-24 02:58:01 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h",
+          "2026-10-24 02:58:01 [Mode] REAL LIVE PRODUCTION MODE",
+          "2026-10-24 02:58:01 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock",
+          "2026-10-24 02:58:01 [DB] Connecting to database: /opt/xnlh/data/trading_log.db",
+          "[HL Client] Merged 138 HIP-2 assets from 'xyz' DEX into ExchangeClient meta",
+          "[HL Client] Corrected 138 xyz asset IDs via builder-dex formula (dex_index=1, e.g. xyz:SNDK -> 110016)",
+          "[HL Client] Resolved 10 HIP-3 DEX(s) for position aggregation: [\"xyz\", \"flx\", \"vntl\", \"hyna\", \"km\", \"abcd\", \"cash\", \"para\", \"mkts\", \"io\"]",
+          "2026-10-24 02:58:02 [Engine] Loaded 5 active pool symbols: [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "2026-10-24 02:58:02 [Engine] 方向范围: 双向 (多 + 空)",
+          "[WS Feed] Connected to Hyperliquid WebSocket (wss://api.hyperliquid.xyz/ws)",
+          "[WS Feed] Subscribed to AllMids (main + xyz DEX)",
+          "2026-10-24 02:58:04 [Engine] CRWV set 2x isolated (cross unsupported)",
+          "2026-10-24 02:58:05 [Engine] GME set 2x isolated (cross unsupported)",
+          "2026-10-24 02:58:07 [Engine] HIMS set 2x isolated (cross unsupported)",
+          "2026-10-24 02:58:09 [Engine] SAMSUNG set 2x isolated (cross unsupported)",
+          "2026-10-24 02:58:11 [Engine] SOXL set 2x isolated (cross unsupported)",
+          "2026-10-24 02:58:11 [Engine] Initial account equity: $785.76",
+          "2026-10-24 02:58:11 [DB] Archived 3 old event_log records (> 30 days)",
+          "2026-10-24 02:58:11 [DB] Cleaned 1379 old position snapshots (> 30 days)",
+          "2026-10-24 02:58:11 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.",
+          "2026-10-24 02:58:11 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)",
+          "2026-10-24 02:58:11 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 02:58:11 UTC",
+          "2026-10-24 02:58:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-24 02:58:13 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 02:58:11 UTC ===",
+          "2026-10-24 02:58:14 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "2026-10-24 02:58:14 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.",
+          "2026-10-24 02:58:14 [Signal] Persisted 5 signal records to trading_log.db",
+          "2026-10-24 02:58:14 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.",
+          "2026-10-24 02:58:44 [Collector] starting",
+          "2026-10-24 02:58:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-24 02:59:18 [Collector] starting",
+          "2026-10-24 02:59:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+          "2026-10-24 02:59:48 [Collector] starting",
+          "2026-10-24 02:59:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+        ],
+        "heartbeat_tail": [
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 01:50:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 01:55:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:00:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:05:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:10:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:15:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:20:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:25:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:30:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:35:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:40:02",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:45:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:50:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 02:55:01",
+          "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+          "[OK] 2026-10-24 03:00:01"
+        ]
+      },
+      "boot-observation.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T03:00:05.104100+00:00",
+        "finished_utc": "2026-10-24T03:00:11.177743+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\npython3 - <<'PY'\nfrom pathlib import Path\nimport json,datetime\np=Path('/opt/xnlh/data/logs/trading.log')\nassert p.stat().st_ino==1060564\nwith p.open() as f:f.seek(1904442);raw=f.read()\nlines=[line for line in raw.splitlines() if len(line)>=19 and line[:19]>='2026-10-24 02:58:01']\nhb=Path('/opt/xnlh/data/logs/heartbeat.log').read_text().splitlines()[-30:]\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'boot_utc':'2026-10-24 02:58:01','new_log_lines':lines,'heartbeat_tail':hb}))\nPY\n",
+        "log_sha256": "9f2255253dcec443d63aea81c4ce3a1f552474b5615cf82783e6903dd084e00b"
+      },
+      "business-comparison.json": {
+        "unchanged_common_snapshots": true,
+        "removed_snapshots": 1379,
+        "all_removed_older_than_30_days": true,
+        "cleanup_timestamp_utc": "2026-10-24 02:58:11",
+        "cutoff_utc": "2026-09-24 02:58:11",
+        "new_snapshots": 1,
+        "full_business_tables_equal": {
+          "trades": true,
+          "trades_sha256": "820e0d4711e54e7802ab5bbd88b4904b7aea250d7d579cee24434557b54b2c91",
+          "pool_symbols": true,
+          "pool_symbols_sha256": "15f354680bdeb60150e2055e1f3f77410c8023a6cce55aa722f0bddd164ad966",
+          "shadow_state": true,
+          "shadow_state_sha256": "9f1fb90c1d7369843db31beb39f20853107fd93c0f009097ae279700e532f930"
+        },
+        "archived_events_added": 3,
+        "comparison": "downloaded immutable stopped/post backups; all shared archive columns exactly conserved; legacy archive lacks original timestamp so timestamp preservation is not proven"
+      },
+      "cleanup.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T03:08:04.345931+00:00",
+        "finished_utc": "2026-10-24T03:08:09.786014+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 2815171\ncheck \"$real\" \"$new\";test \"$(digest /proc/2815171/exe)\" = \"$new\"\ncheck \"$ops\" \"$opsha\";check \"$b/xnlh-real\" \"$old\";check \"$b/xnlh-ops\" \"$opsha\"\ncheck \"$b/rollback.sh\" 17c7088f945c541e1c33b9031947cd6f1f411f5c491429661624d1cc445d5eac\ncheck \"$b/manifest.json\" 518d4ee2d6b51c56596cc25334f98490232c402eaf447a835fa9eb132c9d040b\nbash -n \"$b/rollback.sh\"\ntest ! -e \"$stage\" && test ! -L \"$stage\"\ntest -d \"$r\" && test ! -L \"$r\"\ntest \"$(readlink -f -- \"$r\")\" = /tmp/xnlh-cost-20261024-b8e366e\nrm -rf -- \"$r\"\ntest ! -e \"$r\" && test ! -L \"$r\"\nprintf 'CLEAN_TRANSFER_AND_STAGE_BACKUP_RETAINED\n'\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "3667721f0344087f8a9794c377dfa2f0e5ac40a8dadcbae8ca4c38576143be6c"
+      },
+      "manifest.json": {
+        "source": {
+          "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+          "tested_business_commit": "71cd09d661d1a9f3669b907bb893b5fd980e22d1",
+          "source_diff_empty": true,
+          "clean_source_worktree": "/home/man_shan_ji/wt/codex-cost-source-20261024",
+          "quant_rs_diff_tested_empty": true,
+          "gate": {
+            "tag": "full-gate",
+            "started_utc": "2026-10-24T01:54:19.115914+00:00",
+            "argv": [
+              "/home/man_shan_ji/xnlh-venv/bin/python",
+              "quant/scripts/code_check.py",
+              "--full"
+            ],
+            "proc_returncode": 0,
+            "elapsed_s": 156.8,
+            "log": "/home/man_shan_ji/wt/codex-cost-attribution-fix-20261023/scratch/full-gate-015419.log",
+            "sha256": "4485d8f5e242c4e3ec5990bf89a23b8db4dfec583a41f1fa78d77451e48b3423",
+            "source": "71cd09d661d1a9f3669b907bb893b5fd980e22d1",
+            "source_dirty": false
+          },
+          "artifacts": [
+            {
+              "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real",
+              "bytes": 7427384,
+              "sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf"
+            },
+            {
+              "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real.gz",
+              "bytes": 3499791,
+              "sha256": "dc216941d2687034e0e7f72f80eca8fbcc201aa878ea21bc425fb43d0064f0bb"
+            }
+          ],
+          "scope": "only real; no ops, services, config, cron or risk inputs changes",
+          "database_authorization": "user: 允许本批前后取副本核查并清理",
+          "production_switch_authorization": "pending complete baseline and user execution confirmation"
+        },
+        "expected_current_pid": 2706248,
+        "expected_current_real_sha256": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29",
+        "unchanged_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+        "real": {
+          "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real",
+          "sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+          "bytes": 7427384,
+          "gzip_path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real.gz",
+          "gzip_sha256": "dc216941d2687034e0e7f72f80eca8fbcc201aa878ea21bc425fb43d0064f0bb"
+        },
+        "remote_transfer_dir": "/tmp/xnlh-cost-20261024-b8e366e",
+        "backup_dir": "/opt/xnlh/backup/cost-attribution-20261024-b8e366e",
+        "rollback_sha256": "17c7088f945c541e1c33b9031947cd6f1f411f5c491429661624d1cc445d5eac",
+        "rollback_command": "sudo -n bash /opt/xnlh/backup/cost-attribution-20261024-b8e366e/rollback.sh",
+        "scope": "forward: only real replacement/stop/start; ops backup only; rollback separately approved and byte-identical ops guard included",
+        "database_authorization": "user: 允许本批前后取副本核查并清理",
+        "execution_authorization": {
+          "user_text": "执行本批 real 部署",
+          "recorded_utc": "2026-10-24T02:53:37.309887+00:00",
+          "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+          "new_real_sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+          "database_authorization": "user: 允许本批前后取副本核查并清理",
+          "rollback_authorization": false
+        }
+      },
+      "payload-manifest.json": {
+        "tar_sha256": "48cf87f0b2a42edeade44bd361a2ccc2b31997147f33a814bd4bdaa994f7cb8c",
+        "gzip_sha256": "802c72cc089a5101ac55e395e32aa74d82c3c4d5f37eb370953e33152369def0",
+        "members": [
+          "xnlh-real.gz",
+          "manifest.json",
+          "rollback.sh"
+        ]
+      },
+      "post-info.json": {
+        "utc": "2026-10-24 02:58:31",
+        "services": {
+          "xnlh-real": {
+            "MainPID": "2815171",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Sat 2026-10-24 02:58:01 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-dashboard": {
+            "MainPID": "2637525",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-market-collector": {
+            "MainPID": "1755712",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          }
+        },
+        "hashes": {
+          "/opt/xnlh/bin/xnlh-real": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+          "/opt/xnlh/bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+          "/proc/2815171/exe": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf"
+        },
+        "log_inode": 1060564,
+        "log_size": 1907769
+      },
+      "post-verified.json": {
+        "label": "post",
+        "sha256": "be41d0658e1f69e7d8581189a278b865d710070f9815503aec5ff3e579bfa025",
+        "gzip_sha256": "633d844f2afa9a2cfe99888ed6aa9164bcbb5827eca9503b9826bdc64773502b",
+        "latest_equity": {
+          "ts": "2026-10-24 02:58:11",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "equity_recent": [
+          {
+            "ts": "2026-10-24 02:58:11",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:57:29",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:56:55",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          }
+        ],
+        "snapshot": [
+          {
+            "id": 96389,
+            "ts": "2026-10-24 02:58:11",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "risk": {
+          "capital": "785.76031",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "exposure_pct": "0"
+        },
+        "gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "pending": {},
+        "trade_count": 20,
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ],
+        "all_shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "events_count": 15,
+        "snapshots_count": 82030,
+        "verified_utc": "2026-10-24T02:58:53.047313+00:00",
+        "evidence_tables": [
+          "account_evidence_batches",
+          "account_evidence_events",
+          "account_evidence_checkpoints",
+          "account_evidence_collection_state",
+          "account_evidence_collection_jobs"
+        ]
+      },
+      "post.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:58:34.452263+00:00",
+        "finished_utc": "2026-10-24T02:58:40.629885+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$(digest \"/proc/$pid/exe\")\" = \"$new\"\ntest \"$(digest /proc/$pid/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d\ncheck \"$real\" \"$new\";check \"$ops\" \"$opsha\"\ntest ! -e \"$r/post.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/post.db\"\ngzip -c -9 \"$r/post.db\" > \"$r/post.db.gz\"\nsha256sum \"$r/post.db\" \"$r/post.db.gz\"\nstat -c '%s %n' \"$r/post.db\" \"$r/post.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "7c8f331f19bae40545f7220b47e05a19eb1ea3128c98e3c4d0e632b90d30eebf"
+      },
+      "pre-gate-adapter-error.json": {
+        "issue": "Local baseline adapter serialized the gate object as a JSON string; comparison expected object",
+        "original_gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "actual_gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "production_stopped": false,
+        "payload_uploaded": false
+      },
+      "pre-info.json": {
+        "utc": "2026-10-24 02:56:29",
+        "services": {
+          "xnlh-real": {
+            "MainPID": "2706248",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Fri 2026-10-23 15:01:39 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-dashboard": {
+            "MainPID": "2637525",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-market-collector": {
+            "MainPID": "1755712",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          }
+        },
+        "hashes": {
+          "/opt/xnlh/bin/xnlh-real": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29",
+          "/opt/xnlh/bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+          "/proc/2706248/exe": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29"
+        },
+        "log_inode": 1060564,
+        "log_size": 1904442
+      },
+      "pre-recheck.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:56:31.961074+00:00",
+        "finished_utc": "2026-10-24T02:56:39.359768+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\nold_running; no_daily\ntest -d \"$r\" && test ! -L \"$r\"\ntest ! -e \"$r/pre-recheck.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/pre-recheck.db\"\ngzip -c -9 \"$r/pre-recheck.db\" > \"$r/pre-recheck.db.gz\"\nsha256sum \"$r/pre-recheck.db\" \"$r/pre-recheck.db.gz\"\nstat -c '%s %n' \"$r/pre-recheck.db\" \"$r/pre-recheck.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "b3eb4ffb6ca02e59f06854fd84ea38a6d07e1b880d6933f4d0c27fa10ed0faf8"
+      },
+      "pre-verified.json": {
+        "label": "pre",
+        "sha256": "043aa2549cdc4b29d05cc71b207637b0dbf3152f647c31c7bf8c28d6ac5408c6",
+        "gzip_sha256": "77e4b047a0ef7363fa4a39a76a5fd917ec5707c0e6aa74db9517e89cb9063423",
+        "latest_equity": {
+          "ts": "2026-10-24 02:56:24",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "equity_recent": [
+          {
+            "ts": "2026-10-24 02:56:24",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:55:51",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:55:20",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          }
+        ],
+        "snapshot": [
+          {
+            "id": 96386,
+            "ts": "2026-10-24 02:56:24",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "risk": {
+          "capital": "785.76031",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "exposure_pct": "0"
+        },
+        "gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "pending": {},
+        "trade_count": 20,
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ],
+        "all_shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "events_count": 18,
+        "snapshots_count": 83406,
+        "verified_utc": "2026-10-24T02:56:49.748882+00:00",
+        "evidence_tables": [
+          "account_evidence_batches",
+          "account_evidence_events",
+          "account_evidence_checkpoints",
+          "account_evidence_collection_state",
+          "account_evidence_collection_jobs"
+        ]
+      },
+      "pre.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:54:02.718642+00:00",
+        "finished_utc": "2026-10-24T02:54:10.269560+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\nold_running; no_daily\ntest ! -e \"$r\" && test ! -L \"$r\"\nmkdir -m 700 \"$r\"\ntest ! -e \"$r/pre.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/pre.db\"\ngzip -c -9 \"$r/pre.db\" > \"$r/pre.db.gz\"\nsha256sum \"$r/pre.db\" \"$r/pre.db.gz\"\nstat -c '%s %n' \"$r/pre.db\" \"$r/pre.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "8303b930d6774fb57c34643705c4b7bda3ba670d01ec4a18a1aa133c15e47ba9"
+      },
+      "ready-verified.json": {
+        "label": "ready",
+        "sha256": "bb329553d35e555246d7d6d0f85e841539a8e6a34f86fd0eb1601313a74a960c",
+        "gzip_sha256": "eab8e1a6803a9e8ec65291b72166bf5e56c1abead5ae996e37eabce239af40eb",
+        "latest_equity": {
+          "ts": "2026-10-24 02:56:24",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "equity_recent": [
+          {
+            "ts": "2026-10-24 02:56:24",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:55:51",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:55:20",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          }
+        ],
+        "snapshot": [
+          {
+            "id": 96386,
+            "ts": "2026-10-24 02:56:24",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "risk": {
+          "capital": "785.76031",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "exposure_pct": "0"
+        },
+        "gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "pending": {},
+        "trade_count": 20,
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ],
+        "all_shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "events_count": 18,
+        "snapshots_count": 83406,
+        "verified_utc": "2026-10-24T02:57:19.663184+00:00",
+        "evidence_tables": [
+          "account_evidence_batches",
+          "account_evidence_events",
+          "account_evidence_checkpoints",
+          "account_evidence_collection_state",
+          "account_evidence_collection_jobs"
+        ]
+      },
+      "sidecar-logs.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T03:06:56.735118+00:00",
+        "finished_utc": "2026-10-24T03:07:01.515097+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\npython3 - <<'PY'\nfrom pathlib import Path\nimport json,re\np=Path('/opt/xnlh/data/logs/trading.log')\nassert p.stat().st_ino==1060564\nwith p.open() as f:f.seek(1904442);raw=f.read()\nlines=[x for x in raw.splitlines() if re.match(r'^\\d{4}-\\d{2}-\\d{2} \\d{2}:\\d{2}:\\d{2} ',x) and x[:19]>='2026-10-24 02:58:01']\nprint(json.dumps({'timestamped_new_lines':lines,'heartbeat_tail':Path('/opt/xnlh/data/logs/heartbeat.log').read_text().splitlines()[-12:]}))\nPY\n",
+        "log_sha256": "c2f5a623af0bb5208ecce61dc5225bbb535795e8e4bb55013eb9119087015ec2"
+      },
+      "sidecar-observation-result.json": {
+        "info": {
+          "utc": "2026-10-24 03:06:34",
+          "services": {
+            "xnlh-real": {
+              "MainPID": "2815171",
+              "NRestarts": "0",
+              "ExecMainStartTimestamp": "Sat 2026-10-24 02:58:01 UTC",
+              "ActiveState": "active",
+              "SubState": "running"
+            },
+            "xnlh-dashboard": {
+              "MainPID": "2637525",
+              "NRestarts": "0",
+              "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+              "ActiveState": "active",
+              "SubState": "running"
+            },
+            "xnlh-market-collector": {
+              "MainPID": "1755712",
+              "NRestarts": "0",
+              "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+              "ActiveState": "active",
+              "SubState": "running"
+            }
+          },
+          "hashes": {
+            "/opt/xnlh/bin/xnlh-real": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+            "/opt/xnlh/bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+            "/proc/2815171/exe": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf"
+          },
+          "log_inode": 1060564,
+          "log_size": 1912861
+        },
+        "backup_sha256": "35a408d267a26539eaa59f105466c13d11f358ceb6a2bb150cbbb98675bc2bc0",
+        "table_counts": {
+          "account_evidence_batches": 144,
+          "account_evidence_events": 0,
+          "account_evidence_checkpoints": 3,
+          "account_evidence_collection_state": 3,
+          "account_evidence_collection_jobs": 144,
+          "account_cost_heads": 0,
+          "account_cost_revisions": 0,
+          "account_cost_claims": 0
+        },
+        "heads": [],
+        "archive_columns": [
+          "id",
+          "event_type",
+          "symbol",
+          "trade_id",
+          "data",
+          "created_at"
+        ],
+        "exact_cost_journal_query": "no such column: timestamp",
+        "logs": {
+          "timestamped_new_lines": [
+            "2026-10-24 02:58:01 ============================================================",
+            "2026-10-24 02:58:01   XNLH Real Trading Engine (Rust Production Binary)",
+            "2026-10-24 02:58:01 ============================================================",
+            "2026-10-24 02:58:01 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85",
+            "2026-10-24 02:58:01 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h",
+            "2026-10-24 02:58:01 [Mode] REAL LIVE PRODUCTION MODE",
+            "2026-10-24 02:58:01 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock",
+            "2026-10-24 02:58:01 [DB] Connecting to database: /opt/xnlh/data/trading_log.db",
+            "2026-10-24 02:58:02 [Engine] Loaded 5 active pool symbols: [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "2026-10-24 02:58:02 [Engine] 方向范围: 双向 (多 + 空)",
+            "2026-10-24 02:58:04 [Engine] CRWV set 2x isolated (cross unsupported)",
+            "2026-10-24 02:58:05 [Engine] GME set 2x isolated (cross unsupported)",
+            "2026-10-24 02:58:07 [Engine] HIMS set 2x isolated (cross unsupported)",
+            "2026-10-24 02:58:09 [Engine] SAMSUNG set 2x isolated (cross unsupported)",
+            "2026-10-24 02:58:11 [Engine] SOXL set 2x isolated (cross unsupported)",
+            "2026-10-24 02:58:11 [Engine] Initial account equity: $785.76",
+            "2026-10-24 02:58:11 [DB] Archived 3 old event_log records (> 30 days)",
+            "2026-10-24 02:58:11 [DB] Cleaned 1379 old position snapshots (> 30 days)",
+            "2026-10-24 02:58:11 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.",
+            "2026-10-24 02:58:11 [Loop] REST 兜底轨周期: 1s (POLL_INTERVAL_SECS)",
+            "2026-10-24 02:58:11 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 02:58:11 UTC",
+            "2026-10-24 02:58:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 02:58:13 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 02:58:11 UTC ===",
+            "2026-10-24 02:58:14 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "2026-10-24 02:58:14 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.",
+            "2026-10-24 02:58:14 [Signal] Persisted 5 signal records to trading_log.db",
+            "2026-10-24 02:58:14 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.",
+            "2026-10-24 02:58:44 [Collector] starting",
+            "2026-10-24 02:58:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 02:59:18 [Collector] starting",
+            "2026-10-24 02:59:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 02:59:48 [Collector] starting",
+            "2026-10-24 02:59:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:00:01 ",
+            "2026-10-24 03:00:01 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 03:00:01 UTC ===",
+            "2026-10-24 03:00:02 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "2026-10-24 03:00:02 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.",
+            "2026-10-24 03:00:03 [Signal] Persisted 5 signal records to trading_log.db",
+            "2026-10-24 03:00:21 [Collector] starting",
+            "2026-10-24 03:00:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:00:52 [Collector] starting",
+            "2026-10-24 03:00:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:01:26 [Collector] starting",
+            "2026-10-24 03:01:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:01:56 [Collector] starting",
+            "2026-10-24 03:01:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:02:30 [Collector] starting",
+            "2026-10-24 03:02:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:03:00 [Collector] starting",
+            "2026-10-24 03:03:03 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:03:34 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:03:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:04:04 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:04:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:04:38 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:04:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:05:11 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:05:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:05:42 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:05:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:06:16 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:06:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+            "2026-10-24 03:06:46 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log",
+            "2026-10-24 03:06:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+          ],
+          "heartbeat_tail": [
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 02:40:02",
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 02:45:01",
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 02:50:01",
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 02:55:01",
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 03:00:01",
+            "[heartbeat] 监控池 (pool_symbols): [\"CRWV\", \"GME\", \"HIMS\", \"SAMSUNG\", \"SOXL\"]",
+            "[OK] 2026-10-24 03:05:01"
+          ]
+        }
+      },
+      "sidecar-verified.json": {
+        "label": "sidecar",
+        "sha256": "35a408d267a26539eaa59f105466c13d11f358ceb6a2bb150cbbb98675bc2bc0",
+        "gzip_sha256": "149e9fd445f0feea4b688a66416d06bf84cbaa675696dc32526151aafb3f8390",
+        "latest_equity": {
+          "ts": "2026-10-24 03:06:16",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "equity_recent": [
+          {
+            "ts": "2026-10-24 03:06:16",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 03:05:42",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 03:05:11",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          }
+        ],
+        "snapshot": [
+          {
+            "id": 96404,
+            "ts": "2026-10-24 03:06:16",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "risk": {
+          "capital": "785.76031",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "exposure_pct": "0"
+        },
+        "gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "pending": {},
+        "trade_count": 20,
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ],
+        "all_shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "events_count": 15,
+        "snapshots_count": 82045,
+        "verified_utc": "2026-10-24T03:06:55.874774+00:00",
+        "evidence_tables": [
+          "account_evidence_batches",
+          "account_evidence_events",
+          "account_evidence_checkpoints",
+          "account_evidence_collection_state",
+          "account_evidence_collection_jobs"
+        ]
+      },
+      "sidecar.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T03:06:36.333004+00:00",
+        "finished_utc": "2026-10-24T03:06:43.698433+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 2815171\ncheck \"$real\" \"$new\"; test \"$(digest /proc/2815171/exe)\" = \"$new\"; check \"$ops\" \"$opsha\"\ntest ! -e \"$r/sidecar.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/sidecar.db\"\ngzip -c -9 \"$r/sidecar.db\" > \"$r/sidecar.db.gz\"\nsha256sum \"$r/sidecar.db\" \"$r/sidecar.db.gz\"\nstat -c '%s %n' \"$r/sidecar.db\" \"$r/sidecar.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "55dd96934ee9d4f95519d707f63a815594bf8a98016f588fbf63201c25a7cd11"
+      },
+      "stage-info.json": {
+        "utc": "2026-10-24 02:56:56",
+        "services": {
+          "xnlh-real": {
+            "MainPID": "2706248",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Fri 2026-10-23 15:01:39 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-dashboard": {
+            "MainPID": "2637525",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Wed 2026-10-21 10:54:30 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          },
+          "xnlh-market-collector": {
+            "MainPID": "1755712",
+            "NRestarts": "0",
+            "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+            "ActiveState": "active",
+            "SubState": "running"
+          }
+        },
+        "hashes": {
+          "/opt/xnlh/bin/xnlh-real": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29",
+          "/opt/xnlh/bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+          "/proc/2706248/exe": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29"
+        },
+        "log_inode": 1060564,
+        "log_size": 1904587
+      },
+      "stage.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:56:58.668537+00:00",
+        "finished_utc": "2026-10-24T02:57:05.808164+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\nold_running; no_daily\ncheck \"$r/payload.tar.gz\" 802c72cc089a5101ac55e395e32aa74d82c3c4d5f37eb370953e33152369def0\ngzip -dc \"$r/payload.tar.gz\" > \"$r/payload.tar\"\ncheck \"$r/payload.tar\" 48cf87f0b2a42edeade44bd361a2ccc2b31997147f33a814bd4bdaa994f7cb8c\npython3 - <<'PY'\nfrom pathlib import Path\nimport tarfile\nr=Path('/tmp/xnlh-cost-20261024-b8e366e')\nwith tarfile.open(r/'payload.tar') as tar:\n members=tar.getmembers();assert len(members)==3 and {x.name for x in members}=={'xnlh-real.gz','manifest.json','rollback.sh'}\n for m in members:\n  assert m.isfile() and not m.issym() and not m.islnk()\n  p=r/m.name;assert not p.exists();p.write_bytes(tar.extractfile(m).read())\nPY\ncheck \"$r/xnlh-real.gz\" dc216941d2687034e0e7f72f80eca8fbcc201aa878ea21bc425fb43d0064f0bb\ncheck \"$r/rollback.sh\" 17c7088f945c541e1c33b9031947cd6f1f411f5c491429661624d1cc445d5eac\ncheck \"$r/manifest.json\" 518d4ee2d6b51c56596cc25334f98490232c402eaf447a835fa9eb132c9d040b\ngzip -dc \"$r/xnlh-real.gz\" > \"$r/xnlh-real\"\ncheck \"$r/xnlh-real\" \"$new\"\ntest \"$(stat -c %s \"$r/xnlh-real\")\" = 7427384\nbash -n \"$r/rollback.sh\"\ntest ! -e \"$b\" && test ! -L \"$b\"\nsudo -n install -d -m 755 -o root -g root \"$b\"\nsudo -n install -m 755 -o root -g root \"$real\" \"$b/xnlh-real\"\nsudo -n install -m 755 -o root -g root \"$ops\" \"$b/xnlh-ops\"\nsudo -n install -m 644 -o root -g root \"$r/manifest.json\" \"$b/manifest.json\"\nsudo -n install -m 755 -o root -g root \"$r/rollback.sh\" \"$b/rollback.sh\"\ncheck \"$b/xnlh-real\" \"$old\"; check \"$b/xnlh-ops\" \"$opsha\"; check \"$b/rollback.sh\" 17c7088f945c541e1c33b9031947cd6f1f411f5c491429661624d1cc445d5eac\ntest ! -e \"$stage\" && test ! -L \"$stage\"\nsudo -n install -m 755 -o root -g root \"$r/xnlh-real\" \"$stage\"\ncheck \"$stage\" \"$new\"\nold_running\ntest ! -e \"$r/ready.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/ready.db\"\ngzip -c -9 \"$r/ready.db\" > \"$r/ready.db.gz\"\nsha256sum \"$r/ready.db\" \"$r/ready.db.gz\"\nstat -c '%s %n' \"$r/ready.db\" \"$r/ready.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "5f792d90afcb70ff0d865faeadd29f4fd0bf1581f781e7a90989c835441e6ef4"
+      },
+      "stop.json": {
+        "returncode": 0,
+        "started_utc": "2026-10-24T02:57:41.598485+00:00",
+        "finished_utc": "2026-10-24T02:57:49.966702+00:00",
+        "script": "set -euo pipefail\nr=/tmp/xnlh-cost-20261024-b8e366e\nb=/opt/xnlh/backup/cost-attribution-20261024-b8e366e\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold=6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\nnew=a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\nopsha=d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\ndie() { echo \"[FAIL] $*\" >&2; exit 1; }\ndigest() { sha256sum -- \"$1\" | awk '{print $1}'; }\ncheck() { test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = 2706248 || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/2706248/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/2706248/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}\nno_daily() { if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }\nold_running; no_daily\ncheck \"$stage\" \"$new\";check \"$b/xnlh-real\" \"$old\";check \"$b/xnlh-ops\" \"$opsha\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 0\nif pgrep -x xnlh-real >/dev/null; then die 'residual process'; else test \"$?\" = 1; fi\ncheck \"$real\" \"$old\"; check \"$stage\" \"$new\"\ntest ! -e \"$r/stopped.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/stopped.db\"\ngzip -c -9 \"$r/stopped.db\" > \"$r/stopped.db.gz\"\nsha256sum \"$r/stopped.db\" \"$r/stopped.db.gz\"\nstat -c '%s %n' \"$r/stopped.db\" \"$r/stopped.db.gz\"\npython3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n",
+        "log_sha256": "f1c9b8b6449fbc2aebaab4f291e6d2b11ac5a90cfa811d019660d8c66440f8b0"
+      },
+      "stopped-verified.json": {
+        "label": "stopped",
+        "sha256": "770d9490578094164548dc7e83ce2c150e3baa7a91be68bbb33291c6df697089",
+        "gzip_sha256": "451de1c16b1ccd90a94a124d553f10a2e3c2eb3950759db00170039277370c18",
+        "latest_equity": {
+          "ts": "2026-10-24 02:57:29",
+          "equity": 785.76031,
+          "capital": 785.76031,
+          "positions": 0
+        },
+        "equity_recent": [
+          {
+            "ts": "2026-10-24 02:57:29",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:56:55",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          },
+          {
+            "ts": "2026-10-24 02:56:24",
+            "equity": 785.76031,
+            "capital": 785.76031,
+            "positions": 0
+          }
+        ],
+        "snapshot": [
+          {
+            "id": 96388,
+            "ts": "2026-10-24 02:57:29",
+            "symbol": "__FLAT__",
+            "size": 0.0,
+            "entry_price": 0.0,
+            "mark_price": 0.0,
+            "notional": 0.0,
+            "notional_pct": 0.0,
+            "equity": 785.76031
+          }
+        ],
+        "risk": {
+          "capital": "785.76031",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "exposure_pct": "0"
+        },
+        "gate": {
+          "asof": "2026-10-23 06:00:00",
+          "day": "2026-10-23",
+          "n_elig": 70,
+          "b_now": 0.0857,
+          "b_ref_7d": 0.2286,
+          "drop_pp": -14.3,
+          "new_trigger": false,
+          "state": "ON",
+          "cycle": {
+            "trigger": "2026-09-29",
+            "below_30": "2026-10-08",
+            "rise": null,
+            "resume": null,
+            "min_b": 0.0857
+          },
+          "needs_human": true,
+          "reason": null
+        },
+        "pending": {},
+        "trade_count": 20,
+        "pool": [
+          {
+            "symbol": "CRWV",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "GME",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "HIMS",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SAMSUNG",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.001, \"price_precision\": 3, \"step_size\": 0.001, \"szDecimals\": 3, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          },
+          {
+            "symbol": "SOXL",
+            "config": "{\"min_cost\": 10.0, \"min_qty\": 0.01, \"price_precision\": 4, \"step_size\": 0.01, \"szDecimals\": 2, \"weight\": 0.2}",
+            "updated_at": "2026-10-13 12:17:40"
+          }
+        ],
+        "all_shadow": {
+          "last_signal_hour_MRVL": "2026-09-14-d",
+          "last_signal_hour_SNDK": "2026-09-23-d",
+          "last_signal_hour_ARM": "2026-09-24-d",
+          "last_signal_hour_NBIS": "2026-09-25-d",
+          "last_signal_hour_SAMSUNG": "2026-09-28-d",
+          "last_signal_hour_KORU": "2026-09-28-d",
+          "breadth_gate_state": "{\"asof\":\"2026-10-23 06:00:00\",\"day\":\"2026-10-23\",\"n_elig\":70,\"b_now\":0.0857,\"b_ref_7d\":0.2286,\"drop_pp\":-14.3,\"new_trigger\":false,\"state\":\"ON\",\"cycle\":{\"trigger\":\"2026-09-29\",\"below_30\":\"2026-10-08\",\"rise\":null,\"resume\":null,\"min_b\":0.0857},\"needs_human\":true,\"reason\":null}",
+          "peak_equity": "805.651642",
+          "consecutive_losses": "0",
+          "kill_switch_stopped": "0",
+          "kill_switch_reason": "",
+          "day_start_equity": "785.76031",
+          "daily_anchor_day": "2026-10-24",
+          "capital": "785.76031",
+          "exposure_pct": "0"
+        },
+        "events_count": 18,
+        "snapshots_count": 83408,
+        "verified_utc": "2026-10-24T02:58:04.093511+00:00",
+        "evidence_tables": [
+          "account_evidence_batches",
+          "account_evidence_events",
+          "account_evidence_checkpoints",
+          "account_evidence_collection_state",
+          "account_evidence_collection_jobs"
+        ]
+      },
+      "user-execution-approval.json": {
+        "user_text": "执行本批 real 部署",
+        "recorded_utc": "2026-10-24T02:53:37.309887+00:00",
+        "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+        "new_real_sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+        "database_authorization": "user: 允许本批前后取副本核查并清理",
+        "rollback_authorization": false
+      },
+      "final-financial-checks.json": {
+        "stopped_to_sidecar_full_business_tables_equal": {
+          "trades": true,
+          "pool_symbols": true,
+          "shadow_state": true
+        },
+        "old_evidence_batches": 143,
+        "new_evidence_batches": 144,
+        "legacy_archive_ddl": "CREATE TABLE event_log_archive (\n             id INTEGER,\n             event_type TEXT,\n             symbol TEXT,\n             trade_id TEXT,\n             data TEXT,\n             created_at TEXT\n         )"
+      }
+    },
+    "logs": {
+      "activate.log": {
+        "sha256": "d5b9ad51c9cc2bc1cf4a86fea504cf229b3958075783cef78e9fe48224203653",
+        "text": "{\"utc\": \"2026-10-24 02:58:04\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2815171\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sat 2026-10-24 02:58:01 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2815171/exe\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\"}, \"log_inode\": 1060564, \"log_size\": 1906290}\n"
+      },
+      "boot-observation.log": {
+        "sha256": "9f2255253dcec443d63aea81c4ce3a1f552474b5615cf82783e6903dd084e00b",
+        "text": "{\"utc\": \"2026-10-24 03:00:01\", \"boot_utc\": \"2026-10-24 02:58:01\", \"new_log_lines\": [\"2026-10-24 02:58:01 ============================================================\", \"2026-10-24 02:58:01   XNLH Real Trading Engine (Rust Production Binary)\", \"2026-10-24 02:58:01 ============================================================\", \"2026-10-24 02:58:01 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\", \"2026-10-24 02:58:01 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\", \"2026-10-24 02:58:01 [Mode] REAL LIVE PRODUCTION MODE\", \"2026-10-24 02:58:01 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\", \"2026-10-24 02:58:01 [DB] Connecting to database: /opt/xnlh/data/trading_log.db\", \"[HL Client] Merged 138 HIP-2 assets from 'xyz' DEX into ExchangeClient meta\", \"[HL Client] Corrected 138 xyz asset IDs via builder-dex formula (dex_index=1, e.g. xyz:SNDK -> 110016)\", \"[HL Client] Resolved 10 HIP-3 DEX(s) for position aggregation: [\\\"xyz\\\", \\\"flx\\\", \\\"vntl\\\", \\\"hyna\\\", \\\"km\\\", \\\"abcd\\\", \\\"cash\\\", \\\"para\\\", \\\"mkts\\\", \\\"io\\\"]\", \"2026-10-24 02:58:02 [Engine] Loaded 5 active pool symbols: [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"2026-10-24 02:58:02 [Engine] \\u65b9\\u5411\\u8303\\u56f4: \\u53cc\\u5411 (\\u591a + \\u7a7a)\", \"[WS Feed] Connected to Hyperliquid WebSocket (wss://api.hyperliquid.xyz/ws)\", \"[WS Feed] Subscribed to AllMids (main + xyz DEX)\", \"2026-10-24 02:58:04 [Engine] CRWV set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:05 [Engine] GME set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:07 [Engine] HIMS set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:09 [Engine] SAMSUNG set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:11 [Engine] SOXL set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:11 [Engine] Initial account equity: $785.76\", \"2026-10-24 02:58:11 [DB] Archived 3 old event_log records (> 30 days)\", \"2026-10-24 02:58:11 [DB] Cleaned 1379 old position snapshots (> 30 days)\", \"2026-10-24 02:58:11 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\", \"2026-10-24 02:58:11 [Loop] REST \\u515c\\u5e95\\u8f68\\u5468\\u671f: 1s (POLL_INTERVAL_SECS)\", \"2026-10-24 02:58:11 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 02:58:11 UTC\", \"2026-10-24 02:58:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:58:13 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 02:58:11 UTC ===\", \"2026-10-24 02:58:14 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"2026-10-24 02:58:14 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.\", \"2026-10-24 02:58:14 [Signal] Persisted 5 signal records to trading_log.db\", \"2026-10-24 02:58:14 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.\", \"2026-10-24 02:58:44 [Collector] starting\", \"2026-10-24 02:58:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:59:18 [Collector] starting\", \"2026-10-24 02:59:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:59:48 [Collector] starting\", \"2026-10-24 02:59:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\"], \"heartbeat_tail\": [\"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 01:50:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 01:55:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:00:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:05:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:10:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:15:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:20:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:25:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:30:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:35:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:40:02\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:45:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:50:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:55:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 03:00:01\"]}\n"
+      },
+      "cleanup.log": {
+        "sha256": "3667721f0344087f8a9794c377dfa2f0e5ac40a8dadcbae8ca4c38576143be6c",
+        "text": "CLEAN_TRANSFER_AND_STAGE_BACKUP_RETAINED\n{\"utc\": \"2026-10-24 03:08:00\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2815171\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sat 2026-10-24 02:58:01 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2815171/exe\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\"}, \"log_inode\": 1060564, \"log_size\": 1914508}\n"
+      },
+      "post-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "post.log": {
+        "sha256": "7c8f331f19bae40545f7220b47e05a19eb1ea3128c98e3c4d0e632b90d30eebf",
+        "text": "be41d0658e1f69e7d8581189a278b865d710070f9815503aec5ff3e579bfa025  /tmp/xnlh-cost-20261024-b8e366e/post.db\n633d844f2afa9a2cfe99888ed6aa9164bcbb5827eca9503b9826bdc64773502b  /tmp/xnlh-cost-20261024-b8e366e/post.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/post.db\n2650555 /tmp/xnlh-cost-20261024-b8e366e/post.db.gz\n{\"utc\": \"2026-10-24 02:58:31\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2815171\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sat 2026-10-24 02:58:01 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2815171/exe\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\"}, \"log_inode\": 1060564, \"log_size\": 1907769}\n"
+      },
+      "pre-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "pre-recheck-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "pre-recheck.log": {
+        "sha256": "b3eb4ffb6ca02e59f06854fd84ea38a6d07e1b880d6933f4d0c27fa10ed0faf8",
+        "text": "043aa2549cdc4b29d05cc71b207637b0dbf3152f647c31c7bf8c28d6ac5408c6  /tmp/xnlh-cost-20261024-b8e366e/pre-recheck.db\n77e4b047a0ef7363fa4a39a76a5fd917ec5707c0e6aa74db9517e89cb9063423  /tmp/xnlh-cost-20261024-b8e366e/pre-recheck.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/pre-recheck.db\n2650121 /tmp/xnlh-cost-20261024-b8e366e/pre-recheck.db.gz\n{\"utc\": \"2026-10-24 02:56:29\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2706248\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Fri 2026-10-23 15:01:39 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2706248/exe\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\"}, \"log_inode\": 1060564, \"log_size\": 1904442}\n"
+      },
+      "pre.log": {
+        "sha256": "8303b930d6774fb57c34643705c4b7bda3ba670d01ec4a18a1aa133c15e47ba9",
+        "text": "2793d8cc16f5bcb14d84a0b3df96588f458830f906e7de5a8bc0101efe6bae4b  /tmp/xnlh-cost-20261024-b8e366e/pre.db\n2c557c97eab02a6f5b1d9dd98f24e49195952df541fb463464a61c0b7d36784b  /tmp/xnlh-cost-20261024-b8e366e/pre.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/pre.db\n2649969 /tmp/xnlh-cost-20261024-b8e366e/pre.db.gz\n{\"utc\": \"2026-10-24 02:54:00\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2706248\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Fri 2026-10-23 15:01:39 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2706248/exe\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\"}, \"log_inode\": 1060564, \"log_size\": 1903217}\n"
+      },
+      "ready-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "sidecar-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "sidecar-logs.log": {
+        "sha256": "c2f5a623af0bb5208ecce61dc5225bbb535795e8e4bb55013eb9119087015ec2",
+        "text": "{\"timestamped_new_lines\": [\"2026-10-24 02:58:01 ============================================================\", \"2026-10-24 02:58:01   XNLH Real Trading Engine (Rust Production Binary)\", \"2026-10-24 02:58:01 ============================================================\", \"2026-10-24 02:58:01 [Config] Single Source of Truth Param Hash: bd92ed9d062647a5378230f8a985a10e8258b5046cae61c376a9bca2f5211b85\", \"2026-10-24 02:58:01 [Config] Baseline: body=0.55, wick=0.38, hold=3h | sl=3.0%, be=1.5%(buf=0.200%), trail=1.5%, tp=8.0% | fee=0.000086 | mdd=10%, dl=5%, consec=6, cool=12h\", \"2026-10-24 02:58:01 [Mode] REAL LIVE PRODUCTION MODE\", \"2026-10-24 02:58:01 [Lock] Acquired exclusive process lock: /opt/xnlh/data/real_engine.lock\", \"2026-10-24 02:58:01 [DB] Connecting to database: /opt/xnlh/data/trading_log.db\", \"2026-10-24 02:58:02 [Engine] Loaded 5 active pool symbols: [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"2026-10-24 02:58:02 [Engine] \\u65b9\\u5411\\u8303\\u56f4: \\u53cc\\u5411 (\\u591a + \\u7a7a)\", \"2026-10-24 02:58:04 [Engine] CRWV set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:05 [Engine] GME set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:07 [Engine] HIMS set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:09 [Engine] SAMSUNG set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:11 [Engine] SOXL set 2x isolated (cross unsupported)\", \"2026-10-24 02:58:11 [Engine] Initial account equity: $785.76\", \"2026-10-24 02:58:11 [DB] Archived 3 old event_log records (> 30 days)\", \"2026-10-24 02:58:11 [DB] Cleaned 1379 old position snapshots (> 30 days)\", \"2026-10-24 02:58:11 [Loop] Engine successfully initialized. Entering event-driven dual-track loop.\", \"2026-10-24 02:58:11 [Loop] REST \\u515c\\u5e95\\u8f68\\u5468\\u671f: 1s (POLL_INTERVAL_SECS)\", \"2026-10-24 02:58:11 [Boot] Running initial cycle to synchronize candles and check state at 2026-10-24 02:58:11 UTC\", \"2026-10-24 02:58:13 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:58:13 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 02:58:11 UTC ===\", \"2026-10-24 02:58:14 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"2026-10-24 02:58:14 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.\", \"2026-10-24 02:58:14 [Signal] Persisted 5 signal records to trading_log.db\", \"2026-10-24 02:58:14 [Loop] WebSocket live stream connected. Event-driven 0ms exit monitoring ACTIVE.\", \"2026-10-24 02:58:44 [Collector] starting\", \"2026-10-24 02:58:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:59:18 [Collector] starting\", \"2026-10-24 02:59:18 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 02:59:48 [Collector] starting\", \"2026-10-24 02:59:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:00:01 \", \"2026-10-24 03:00:01 [Hourly Cycle] === Hour Boundary & Feed Sync at 2026-10-24 03:00:01 UTC ===\", \"2026-10-24 03:00:02 [FeedSync] Successfully synced 360 bars to alpha_os.db for [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"2026-10-24 03:00:02 [Gate] Breadth gate CLOSED: breadth gate ON (day: 2026-10-23, b_now: Some(0.0857), drop: Some(-14.3)pp). Skip opening entries.\", \"2026-10-24 03:00:03 [Signal] Persisted 5 signal records to trading_log.db\", \"2026-10-24 03:00:21 [Collector] starting\", \"2026-10-24 03:00:22 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:00:52 [Collector] starting\", \"2026-10-24 03:00:56 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:01:26 [Collector] starting\", \"2026-10-24 03:01:26 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:01:56 [Collector] starting\", \"2026-10-24 03:01:59 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:02:30 [Collector] starting\", \"2026-10-24 03:02:30 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:03:00 [Collector] starting\", \"2026-10-24 03:03:03 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:03:34 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:03:34 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:04:04 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:04:07 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:04:38 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:04:38 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:05:11 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:05:12 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:05:42 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:05:45 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:06:16 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:06:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\", \"2026-10-24 03:06:46 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792769451997 incomplete=false issues=0 (query traversal only); cost=unavailable/retry: no such column: timestamp in SELECT e.trade_id,COALESCE(h.revision,0) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log\", \"2026-10-24 03:06:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\"], \"heartbeat_tail\": [\"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:40:02\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:45:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:50:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 02:55:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 03:00:01\", \"[heartbeat] \\u76d1\\u63a7\\u6c60 (pool_symbols): [\\\"CRWV\\\", \\\"GME\\\", \\\"HIMS\\\", \\\"SAMSUNG\\\", \\\"SOXL\\\"]\", \"[OK] 2026-10-24 03:05:01\"]}\n"
+      },
+      "sidecar.log": {
+        "sha256": "55dd96934ee9d4f95519d707f63a815594bf8a98016f588fbf63201c25a7cd11",
+        "text": "35a408d267a26539eaa59f105466c13d11f358ceb6a2bb150cbbb98675bc2bc0  /tmp/xnlh-cost-20261024-b8e366e/sidecar.db\n149e9fd445f0feea4b688a66416d06bf84cbaa675696dc32526151aafb3f8390  /tmp/xnlh-cost-20261024-b8e366e/sidecar.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/sidecar.db\n2644891 /tmp/xnlh-cost-20261024-b8e366e/sidecar.db.gz\n{\"utc\": \"2026-10-24 03:06:34\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2815171\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Sat 2026-10-24 02:58:01 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2815171/exe\": \"a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf\"}, \"log_inode\": 1060564, \"log_size\": 1912861}\n"
+      },
+      "stage.log": {
+        "sha256": "5f792d90afcb70ff0d865faeadd29f4fd0bf1581f781e7a90989c835441e6ef4",
+        "text": "bb329553d35e555246d7d6d0f85e841539a8e6a34f86fd0eb1601313a74a960c  /tmp/xnlh-cost-20261024-b8e366e/ready.db\neab8e1a6803a9e8ec65291b72166bf5e56c1abead5ae996e37eabce239af40eb  /tmp/xnlh-cost-20261024-b8e366e/ready.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/ready.db\n2650216 /tmp/xnlh-cost-20261024-b8e366e/ready.db.gz\n{\"utc\": \"2026-10-24 02:56:56\", \"services\": {\"xnlh-real\": {\"MainPID\": \"2706248\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Fri 2026-10-23 15:01:39 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\", \"/proc/2706248/exe\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\"}, \"log_inode\": 1060564, \"log_size\": 1904587}\n"
+      },
+      "stop.log": {
+        "sha256": "f1c9b8b6449fbc2aebaab4f291e6d2b11ac5a90cfa811d019660d8c66440f8b0",
+        "text": "770d9490578094164548dc7e83ce2c150e3baa7a91be68bbb33291c6df697089  /tmp/xnlh-cost-20261024-b8e366e/stopped.db\n451de1c16b1ccd90a94a124d553f10a2e3c2eb3950759db00170039277370c18  /tmp/xnlh-cost-20261024-b8e366e/stopped.db.gz\n17530880 /tmp/xnlh-cost-20261024-b8e366e/stopped.db\n2650271 /tmp/xnlh-cost-20261024-b8e366e/stopped.db.gz\n{\"utc\": \"2026-10-24 02:57:40\", \"services\": {\"xnlh-real\": {\"MainPID\": \"0\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Fri 2026-10-23 15:01:39 UTC\", \"ActiveState\": \"inactive\", \"SubState\": \"dead\"}, \"xnlh-dashboard\": {\"MainPID\": \"2637525\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Wed 2026-10-21 10:54:30 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}, \"xnlh-market-collector\": {\"MainPID\": \"1755712\", \"NRestarts\": \"0\", \"ExecMainStartTimestamp\": \"Tue 2026-09-22 06:13:47 UTC\", \"ActiveState\": \"active\", \"SubState\": \"running\"}}, \"hashes\": {\"/opt/xnlh/bin/xnlh-real\": \"6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29\", \"/opt/xnlh/bin/xnlh-ops\": \"d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f\"}, \"log_inode\": 1060564, \"log_size\": 1904924}\n"
+      },
+      "stopped-download.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      },
+      "upload.log": {
+        "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "text": ""
+      }
+    },
+    "operators": {
+      "verify_backup.py": "from pathlib import Path\nimport sqlite3,json,hashlib,datetime,sys\np=Path(sys.argv[1]).resolve();digest=hashlib.sha256(p.read_bytes()).hexdigest()\nwith sqlite3.connect(p.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n c.row_factory=sqlite3.Row\n def rows(sql,args=()):return [dict(x) for x in c.execute(sql,args)]\n integrity=[x[0] for x in c.execute('PRAGMA integrity_check')];assert integrity==['ok']\n eq=rows('SELECT * FROM equity ORDER BY julianday(ts) DESC LIMIT 3');assert len(eq)==3\n ts=rows('SELECT ts FROM position_snapshots ORDER BY julianday(ts) DESC,id DESC LIMIT 1')[0]['ts'];snap=rows('SELECT * FROM position_snapshots WHERE ts=? ORDER BY symbol',(ts,))\n state={x['key']:x['value'] for x in rows('SELECT key,value FROM shadow_state')}\n risk={key:state.get(key) for key in ['capital','peak_equity','consecutive_losses','kill_switch_stopped','kill_switch_reason','day_start_equity','daily_anchor_day','exposure_pct']}\n prefixes=('entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','external_close_pending_','external_reduction_','sl_px_')\n pending={key:value for key,value in state.items() if key.startswith(prefixes)}\n assert not pending\n assert len(snap)==1 and snap[0]['symbol']=='__FLAT__' and snap[0]['size']==0 and snap[0]['notional']==0\n assert eq[0]['positions']==0 and eq[0]['equity']==785.76031 and eq[0]['capital']==785.76031\n assert risk['capital']=='785.76031' and risk['peak_equity']=='805.651642' and risk['kill_switch_stopped']=='0' and risk['kill_switch_reason']=='' and risk['consecutive_losses']=='0' and risk['exposure_pct']=='0'\n gate=json.loads(state['breadth_gate_state']);assert gate['state']=='ON'\n timestamps=[datetime.datetime.strptime(x['ts'],'%Y-%m-%d %H:%M:%S') for x in eq]\n assert all(0<(a-b).total_seconds()<=60 for a,b in zip(timestamps,timestamps[1:]))\n assert datetime.datetime.strptime(ts,'%Y-%m-%d %H:%M:%S')==timestamps[0]\n result={'integrity':integrity,'equity_latest_three':eq,'snapshot_batch':snap,'risk':risk,'gate':gate,'pending_keys':pending,'equity_intervals_seconds':[(a-b).total_seconds() for a,b in zip(timestamps,timestamps[1:])],'trade_count':c.execute('SELECT COUNT(*) FROM trades').fetchone()[0],'source_sha256':digest}\n assert hashlib.sha256(p.read_bytes()).hexdigest()==digest\n print(json.dumps(result,ensure_ascii=False,indent=2))\n",
+      "compare_backups.py": "from pathlib import Path\nimport sqlite3,json,datetime,hashlib,re\nO=Path('/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/execution');before=O/'databases/stopped.db';after=O/'databases/post.db'\nwith sqlite3.connect(before.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n c.execute('ATTACH DATABASE ? AS after',(after.as_uri()+'?mode=ro&immutable=1',))\n removed=c.execute('SELECT id,ts FROM main.position_snapshots p WHERE NOT EXISTS(SELECT 1 FROM after.position_snapshots a WHERE a.id=p.id) ORDER BY id').fetchall()\n added=c.execute('SELECT COUNT(*) FROM after.position_snapshots a WHERE NOT EXISTS(SELECT 1 FROM main.position_snapshots p WHERE p.id=a.id)').fetchone()[0]\n columns=[x[1] for x in c.execute('PRAGMA main.table_info(position_snapshots)')]\n a=','.join('p.'+x for x in columns);b=','.join('a.'+x for x in columns)\n changed=c.execute('SELECT COUNT(*) FROM main.position_snapshots p JOIN after.position_snapshots a ON a.id=p.id WHERE ('+a+') IS NOT ('+b+')').fetchone()[0];assert changed==0\n lines=json.loads((O/'boot-observation-result.json').read_text())['new_log_lines'];line=next((x for x in lines if '[DB] Cleaned' in x and 'old position snapshots' in x),None)\n if not line:\n  assert not removed\n  line=json.loads((O/'boot-checks.json').read_text())['boot_utc']+' [DB] Cleaned 0 old position snapshots'\n cleanup=datetime.datetime.strptime(line[:19],'%Y-%m-%d %H:%M:%S');cutoff=cleanup-datetime.timedelta(days=30);expected=int(re.search(r'Cleaned (\\d+)',line).group(1));assert len(removed)==expected\n assert all(datetime.datetime.fromisoformat(ts.replace('Z','+00:00')).replace(tzinfo=None)<cutoff for _,ts in removed)\n same={}\n for table in ['trades','pool_symbols','shadow_state']:\n  a=c.execute('SELECT * FROM main.'+table+' ORDER BY rowid').fetchall();b=c.execute('SELECT * FROM after.'+table+' ORDER BY rowid').fetchall();same[table]=a==b;assert same[table]\n  same[table+'_sha256']=hashlib.sha256(json.dumps(a,ensure_ascii=False,default=str).encode()).hexdigest()\n archive_before=c.execute('SELECT COUNT(*) FROM main.event_log_archive').fetchone()[0];archive_after=c.execute('SELECT COUNT(*) FROM after.event_log_archive').fetchone()[0]\n archived_count=archive_after-archive_before\n assert archived_count>=0\n from collections import Counter\n old_events=Counter(c.execute('SELECT id,event_type,symbol,trade_id,data,created_at FROM main.event_log').fetchall())\n new_events=Counter(c.execute('SELECT id,event_type,symbol,trade_id,data,created_at FROM after.event_log').fetchall())\n old_archive=Counter(c.execute('SELECT * FROM main.event_log_archive').fetchall())\n new_archive=Counter(c.execute('SELECT * FROM after.event_log_archive').fetchall())\n assert not (old_archive-new_archive), 'archived events disappeared'\n moved=new_archive-old_archive\n assert moved==old_events-new_events, 'event history removed without exact archival'\n assert sum(moved.values())==archived_count\n result={'unchanged_common_snapshots':True,'removed_snapshots':len(removed),'all_removed_older_than_30_days':True,'cleanup_timestamp_utc':cleanup.strftime('%Y-%m-%d %H:%M:%S'),'cutoff_utc':cutoff.strftime('%Y-%m-%d %H:%M:%S'),'new_snapshots':added,'full_business_tables_equal':same,'archived_events_added':archived_count,'comparison':'downloaded immutable stopped/post backups; all shared archive columns exactly conserved; legacy archive lacks original timestamp so timestamp preservation is not proven'}\n (O/'business-comparison.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\\n');print(json.dumps(result,ensure_ascii=False,indent=2))\n",
+      "observe_boot.py": "from pathlib import Path\nimport runpy,json,datetime,subprocess,re,hashlib\nO=Path('/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/execution');m=runpy.run_path(str(Path(__file__).with_name('deploy_driver.py')))\npre=json.loads((O/'pre-info.json').read_text());act=json.loads((O/'activate-info.json').read_text());boot=datetime.datetime.strptime(act['services']['xnlh-real']['ExecMainStartTimestamp'],'%a %Y-%m-%d %H:%M:%S UTC').strftime('%Y-%m-%d %H:%M:%S')\nbody=f\"\"\"python3 - <<'PY'\nfrom pathlib import Path\nimport json,datetime\np=Path('/opt/xnlh/data/logs/trading.log')\nassert p.stat().st_ino=={pre['log_inode']}\nwith p.open() as f:f.seek({pre['log_size']});raw=f.read()\nlines=[line for line in raw.splitlines() if len(line)>=19 and line[:19]>='{boot}']\nhb=Path('/opt/xnlh/data/logs/heartbeat.log').read_text().splitlines()[-30:]\nprint(json.dumps({{'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'boot_utc':'{boot}','new_log_lines':lines,'heartbeat_tail':hb}}))\nPY\n\"\"\"\nout=m['record']('boot-observation',body);data=json.loads(out);text='\\n'.join(data['new_log_lines'])\n(O/'boot-observation-result.json').write_text(json.dumps(data,ensure_ascii=False,indent=2)+'\\n')\nprint(text[-11000:])\nprint('\\nHEARTBEAT\\n'+'\\n'.join(data['heartbeat_tail'][-6:]))\nassert 'panic' not in text.lower()\nassert not re.search(r'\\bERROR\\b|certificate.*(error|fail)',text,re.I)\nassert 'bd92ed9d' in text\nassert 'Loaded 5 active pool symbols' in text\nassert 'WebSocket live stream connected' in text\nassert 'Equity: $785.76' in text and 'Positions: 0' in text\nassert 'Breadth gate CLOSED' in text\nchecks={'parameter_signature':True,'five_pool_symbols':True,'websocket_connected':True,'fresh_account_heartbeat':True,'gate_closed':True,'panic_error_absent':True,'new_pid':act['services']['xnlh-real']['MainPID'],'boot_utc':boot}\n(O/'boot-checks.json').write_text(json.dumps(checks,indent=2)+'\\n')\n",
+      "observe_sidecar.py": "from pathlib import Path\nimport importlib.util,json,sqlite3,re,hashlib\nW=Path(__file__).resolve().parents[1]\nspec=importlib.util.spec_from_file_location('fixed_driver',W/'scratch/deploy_driver.py');d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)\nO=d.O;a=json.loads((O/'activate-info.json').read_text());pid=a['services']['xnlh-real']['MainPID']\npre=json.loads((O/'pre-info.json').read_text());boot=a['services']['xnlh-real']['ExecMainStartTimestamp']\nbody=f\"\"\"test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = {pid}\ncheck \"$real\" \"$new\"; test \"$(digest /proc/{pid}/exe)\" = \"$new\"; check \"$ops\" \"$opsha\"\n\"\"\"+d.snapshot_script('sidecar')+d.INFO\ntext=d.record('sidecar',body);path=d.download('sidecar',text);d.verify('sidecar',path)\nresult={'info':json.loads(text.splitlines()[-1]),'backup_sha256':d.sha(path)}\nwith sqlite3.connect(path.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n c.row_factory=sqlite3.Row\n tables=[x[0] for x in c.execute(\"SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'account_%'\")]\n result['table_counts']={t:c.execute('SELECT COUNT(*) FROM \"'+t+'\"').fetchone()[0] for t in tables}\n result['heads']=[dict(x) for x in c.execute('SELECT lifecycle_id,revision,input_digest,payload,last_attempt_ms FROM account_cost_heads')] if 'account_cost_heads' in tables else []\n result['archive_columns']=[x[1] for x in c.execute('PRAGMA table_info(event_log_archive)')]\n try:\n  c.execute(\"SELECT COUNT(*) FROM (SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log UNION ALL SELECT id,timestamp,event_type,symbol,trade_id,data FROM event_log_archive)\").fetchone()\n  result['exact_cost_journal_query']='ok'\n except sqlite3.Error as error:result['exact_cost_journal_query']=str(error)\nlog_script=f\"\"\"python3 - <<'PY'\nfrom pathlib import Path\nimport json,re\np=Path('/opt/xnlh/data/logs/trading.log')\nassert p.stat().st_ino=={pre['log_inode']}\nwith p.open() as f:f.seek({pre['log_size']});raw=f.read()\nlines=[x for x in raw.splitlines() if re.match(r'^\\d{{4}}-\\d{{2}}-\\d{{2}} \\d{{2}}:\\d{{2}}:\\d{{2}} ',x) and x[:19]>='2026-10-24 02:58:01']\nprint(json.dumps({{'timestamped_new_lines':lines,'heartbeat_tail':Path('/opt/xnlh/data/logs/heartbeat.log').read_text().splitlines()[-12:]}}))\nPY\n\"\"\"\nlogs=json.loads(d.record('sidecar-logs',log_script));result['logs']=logs\n(O/'sidecar-observation-result.json').write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\\n')\nprint(json.dumps({k:v for k,v in result.items() if k!='logs'},ensure_ascii=False,indent=2))\nprint('\\n'.join(logs['timestamped_new_lines'][-22:]))\n",
+      "resume_pre.py": "from pathlib import Path\nimport json,importlib.util,tarfile,gzip,subprocess\nW=Path(__file__).resolve().parents[1]\nspec=importlib.util.spec_from_file_location('fixed_driver',W/'scratch/deploy_driver.py');d=importlib.util.module_from_spec(spec);spec.loader.exec_module(d)\nO=d.O\ntext=d.record('pre-recheck','old_running; no_daily\\ntest -d \"$r\" && test ! -L \"$r\"\\n'+d.snapshot_script('pre-recheck')+d.INFO)\nd.verify('pre',d.download('pre-recheck',text))\ninfo=json.loads(text.splitlines()[-1])\nfor name,s in info['services'].items():assert s['ActiveState']=='active' and int(s['MainPID'])>0\nassert info['services']['xnlh-dashboard']['MainPID']=='2637525'\nassert info['services']['xnlh-market-collector']['MainPID']=='1755712'\n(O/'pre-info.json').write_text(json.dumps(info,indent=2)+'\\n')\n# Explicit approval is already recorded; update only its descriptive manifest metadata.\nM=d.M;M['execution_authorization']=json.loads((O/'user-execution-approval.json').read_text())\n(O/'manifest.json').write_text(json.dumps(M,ensure_ascii=False,indent=2)+'\\n')\ntar=O/'payload.tar';z=O/'payload.tar.gz'\nassert not tar.exists() and not z.exists()\nwith tarfile.open(tar,'w') as t:\n for source,name in [(Path(M['real']['gzip_path']),'xnlh-real.gz'),(O/'manifest.json','manifest.json'),(O/'rollback.sh','rollback.sh')]:t.add(source,arcname=name,recursive=False)\nwith tar.open('rb') as a,gzip.GzipFile(filename=str(z),mode='wb',mtime=0) as b:b.write(a.read())\n(O/'payload-manifest.json').write_text(json.dumps({'tar_sha256':d.sha(tar),'gzip_sha256':d.sha(z),'members':['xnlh-real.gz','manifest.json','rollback.sh']},indent=2)+'\\n')\ncmd=['scp','-O','-C','-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-P','2222','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p',str(z),f'admin@8.219.7.110:{d.TMP}/payload.tar.gz']\np=subprocess.run(cmd,capture_output=True,text=True,timeout=50);(O/'upload.log').write_text(p.stdout+p.stderr);assert p.returncode==0,p.stderr\nprint('fresh baseline verified, fixed payload uploaded; old service remains running')\n",
+      "deploy_driver.py": "from pathlib import Path\nimport subprocess,json,hashlib,gzip,tarfile,io,sys,datetime,sqlite3,math\nO=Path('/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/execution');M=json.loads((O/'manifest.json').read_text())\napproval=O/'user-execution-approval.json'\nif not approval.is_file():\n raise SystemExit('DENIED: explicit user execution approval for this fixed batch has not been recorded')\napproval_data=json.loads(approval.read_text())\nassert approval_data.get('source_commit')==M['source']['source_commit'] and approval_data.get('new_real_sha256')==M['real']['sha256']\nassert approval_data.get('user_text')=='执行本批 real 部署'\nTMP=M['remote_transfer_dir'];BAK=M['backup_dir'];NEW=M['real']['sha256'];OLD=M['expected_current_real_sha256'];OPS=M['unchanged_ops_sha256'];PID=str(M['expected_current_pid'])\nsha=lambda p:hashlib.sha256(Path(p).read_bytes()).hexdigest()\nBASE=['-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-p','2222','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p']\nCOMMON=f'''set -euo pipefail\nr={TMP}\nb={BAK}\nreal=/opt/xnlh/bin/xnlh-real\nops=/opt/xnlh/bin/xnlh-ops\nstage=/opt/xnlh/bin/xnlh-real.stage-cost-b8e366e\nold={OLD}\nnew={NEW}\nopsha={OPS}\ndie() {{ echo \"[FAIL] $*\" >&2; exit 1; }}\ndigest() {{ sha256sum -- \"$1\" | awk '{{print $1}}'; }}\ncheck() {{ test -f \"$1\" && test ! -L \"$1\" && test \"$(digest \"$1\")\" = \"$2\" || die \"Identity mismatch $1\"; }}\n# /proc/PID/exe is intentionally a kernel symlink; validate its content independently.\nold_running() {{\n test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active || die 'old service not active'\n test \"$(systemctl show xnlh-real -p MainPID --value)\" = {PID} || die 'old PID drift'\n check \"$real\" \"$old\"; test \"$(digest /proc/{PID}/exe)\" = \"$old\" || die 'old running SHA drift'; check \"$ops\" \"$opsha\"\n test \"$(digest /etc/systemd/system/xnlh-real.service)\" = ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee || die 'unit drift'\n test \"$(digest /proc/{PID}/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d || die 'arguments drift'\n}}\nno_daily() {{ if pgrep -f '[r]un_daily.py' >/dev/null; then die 'run_daily active'; else test \"$?\" = 1 || die 'process query failed'; fi; }}\n'''\nINFO=r'''python3 - <<'PY'\nimport subprocess,json,hashlib,os,datetime\nfrom pathlib import Path\nservices={}\nfor name in ['xnlh-real','xnlh-dashboard','xnlh-market-collector']:\n out=subprocess.check_output(['systemctl','show',name,'-p','ActiveState','-p','SubState','-p','MainPID','-p','NRestarts','-p','ExecMainStartTimestamp'],text=True)\n services[name]=dict(line.split('=',1) for line in out.splitlines() if '=' in line)\npid=services['xnlh-real']['MainPID']; hashes={}\nfor p in ['/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']+(['/proc/'+pid+'/exe'] if pid!='0' else []):hashes[p]=hashlib.sha256(Path(p).read_bytes()).hexdigest()\nlog=Path('/opt/xnlh/data/logs/trading.log');stat=log.stat()\nprint(json.dumps({'utc':datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),'services':services,'hashes':hashes,'log_inode':stat.st_ino,'log_size':stat.st_size}))\nPY\n'''\ndef record(name,body):\n path=O/(name+'.log');assert not path.exists(), 'Refusing ambiguous phase retry: '+name\n start=datetime.datetime.now(datetime.timezone.utc).isoformat()\n try:p=subprocess.run(['ssh',*BASE,'admin@8.219.7.110','bash','-s'],input=COMMON+body,text=True,capture_output=True,timeout=55)\n except subprocess.TimeoutExpired as e:\n  path.write_text(str(e));(O/(name+'.json')).write_text(json.dumps({'error':'timeout: inspect remote read-only before any retry','started':start,'script':COMMON+body},indent=2)+'\\n');raise\n path.write_text(p.stdout+p.stderr);(O/(name+'.json')).write_text(json.dumps({'returncode':p.returncode,'started_utc':start,'finished_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'script':COMMON+body,'log_sha256':sha(path)},indent=2)+'\\n')\n assert p.returncode==0,(name,p.stdout,p.stderr)\n return p.stdout\n\ndef snapshot_script(label):\n return f'''test ! -e \"$r/{label}.db\"\nsqlite3 'file:/opt/xnlh/data/trading_log.db?mode=ro' \".backup $r/{label}.db\"\ngzip -c -9 \"$r/{label}.db\" > \"$r/{label}.db.gz\"\nsha256sum \"$r/{label}.db\" \"$r/{label}.db.gz\"\nstat -c '%s %n' \"$r/{label}.db\" \"$r/{label}.db.gz\"\n'''\n\ndef download(label,remote_output):\n directory=O/'databases';directory.mkdir(exist_ok=True);z=directory/(label+'.db.gz');db=directory/(label+'.db');assert not z.exists()\n # Use explicit SCP options; SSH's lowercase -p must never be reused as SCP preserve-mode.\n cmd=['scp','-O','-C','-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-P','2222','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p',f'admin@8.219.7.110:{TMP}/{label}.db.gz',str(z)]\n p=subprocess.run(cmd,capture_output=True,text=True,timeout=50);(O/(label+'-download.log')).write_text(p.stdout+p.stderr);assert p.returncode==0,p.stderr\n with gzip.open(z,'rb') as f:db.write_bytes(f.read())\n for x in [db,z]:assert f'{sha(x)}  {TMP}/{x.name}' in remote_output and f'{x.stat().st_size} {TMP}/{x.name}' in remote_output\n return db\n\ndef verify(label,db):\n digest=sha(db)\n with sqlite3.connect(db.as_uri()+'?mode=ro&immutable=1',uri=True) as c:\n  c.row_factory=sqlite3.Row\n  def rows(q,p=()):return [dict(x) for x in c.execute(q,p)]\n  assert [x[0] for x in c.execute('PRAGMA integrity_check')]==['ok']\n  eq=rows('SELECT * FROM equity ORDER BY julianday(ts) DESC LIMIT 3'); assert len(eq)==3\n  ts=rows('SELECT ts FROM position_snapshots ORDER BY julianday(ts) DESC,id DESC LIMIT 1')[0]['ts'];pos=rows('SELECT * FROM position_snapshots WHERE ts=? ORDER BY symbol',(ts,))\n  state={x['key']:x['value'] for x in rows('SELECT key,value FROM shadow_state')}\n  risk={k:state.get(k) for k in ['capital','peak_equity','consecutive_losses','kill_switch_stopped','kill_switch_reason','day_start_equity','daily_anchor_day','exposure_pct']}\n  gate=json.loads(state['breadth_gate_state']);pending={k:v for k,v in state.items() if k.startswith(('entry_inflight_','sl_inflight_','pending_sl_cancel_','sl_cloid_','sl_px_','external_close_pending_','external_reduction_'))}\n  assert not pending\n  evidence_tables=[x[0] for x in c.execute(\"SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'account_evidence_%'\")]\n  assert eq[0]['equity']==eq[0]['capital']==785.76031 and eq[0]['positions']==0\n  assert len(pos)==1 and pos[0]['symbol']=='__FLAT__' and pos[0]['size']==0 and pos[0]['notional']==0\n  assert risk=={'capital':'785.76031','peak_equity':'805.651642','consecutive_losses':'0','kill_switch_stopped':'0','kill_switch_reason':'','day_start_equity':'785.76031','daily_anchor_day':'2026-10-24','exposure_pct':'0'}\n  assert gate['state']=='ON';assert gate==json.loads((O.parent/'baseline-verified.json').read_text())['breadth_gate_state']\n  now=datetime.datetime.now(datetime.timezone.utc)\n  for timestamp in [eq[0]['ts'],ts]:\n   t=datetime.datetime.strptime(timestamp,'%Y-%m-%d %H:%M:%S').replace(tzinfo=datetime.timezone.utc);assert 0<=(now-t).total_seconds()<120,(label,'stale/future snapshot',timestamp,now.isoformat())\n  if label=='post':\n   info=json.loads((O/'activate-info.json').read_text());boot=datetime.datetime.strptime(info['services']['xnlh-real']['ExecMainStartTimestamp'],'%a %Y-%m-%d %H:%M:%S UTC')\n   assert datetime.datetime.strptime(eq[0]['ts'],'%Y-%m-%d %H:%M:%S')>=boot\n   assert datetime.datetime.strptime(ts,'%Y-%m-%d %H:%M:%S')>=boot\n  count=c.execute('SELECT COUNT(*) FROM trades').fetchone()[0];assert count==20\n  pool=rows('SELECT * FROM pool_symbols ORDER BY symbol');assert pool==json.loads((O.parent/'baseline-verified.json').read_text())['pool_symbols']\n  result={'label':label,'sha256':digest,'gzip_sha256':sha(db.with_suffix('.db.gz')),'latest_equity':eq[0],'equity_recent':eq,'snapshot':pos,'risk':risk,'gate':gate,'pending':pending,'trade_count':count,'pool':pool,'all_shadow':state,'events_count':c.execute('SELECT COUNT(*) FROM event_log').fetchone()[0],'snapshots_count':c.execute('SELECT COUNT(*) FROM position_snapshots').fetchone()[0],'verified_utc':now.isoformat(),'evidence_tables':evidence_tables}\n assert sha(db)==digest\n (O/(label+'-verified.json')).write_text(json.dumps(result,ensure_ascii=False,indent=2)+'\\n');print(label,'backup verified: equity/risks/Gate/pool/flat/pending',flush=True)\n return result\n\ndef pre():\n assert sha(M['real']['path'])==NEW and sha(M['real']['gzip_path'])==M['real']['gzip_sha256']\n text=record('pre',f'''old_running; no_daily\ntest ! -e \"$r\" && test ! -L \"$r\"\nmkdir -m 700 \"$r\"\n'''+snapshot_script('pre')+INFO)\n verify('pre',download('pre',text));info=json.loads(text.splitlines()[-1]);(O/'pre-info.json').write_text(json.dumps(info,indent=2)+'\\n')\n for name,s in info['services'].items():assert s['ActiveState']=='active' and int(s['MainPID'])>0\n # Bundle only fixed regular members. The existing per-binary gzip stays byte-identical.\n tar=O/'payload.tar';z=O/'payload.tar.gz'\n with tarfile.open(tar,'w') as t:\n  for source,name in [(Path(M['real']['gzip_path']),'xnlh-real.gz'),(O/'manifest.json','manifest.json'),(O/'rollback.sh','rollback.sh')]:t.add(source,arcname=name,recursive=False)\n with tar.open('rb') as a,gzip.GzipFile(filename=str(z),mode='wb',mtime=0) as b:b.write(a.read())\n (O/'payload-manifest.json').write_text(json.dumps({'tar_sha256':sha(tar),'gzip_sha256':sha(z),'members':['xnlh-real.gz','manifest.json','rollback.sh']},indent=2)+'\\n')\n cmd=['scp','-O','-C','-i',str(Path.home()/'.ssh/xnlh-new'),'-o','BatchMode=yes','-o','ConnectTimeout=8','-P','2222','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p',str(z),f'admin@8.219.7.110:{TMP}/payload.tar.gz']\n p=subprocess.run(cmd,capture_output=True,text=True,timeout=50);(O/'upload.log').write_text(p.stdout+p.stderr);assert p.returncode==0,p.stderr\n print('fixed payload uploaded; production binary/service not changed',flush=True)\n\ndef stage():\n pack=json.loads((O/'payload-manifest.json').read_text())\n body=f'''old_running; no_daily\ncheck \"$r/payload.tar.gz\" {pack['gzip_sha256']}\ngzip -dc \"$r/payload.tar.gz\" > \"$r/payload.tar\"\ncheck \"$r/payload.tar\" {pack['tar_sha256']}\npython3 - <<'PY'\nfrom pathlib import Path\nimport tarfile\nr=Path('{TMP}')\nwith tarfile.open(r/'payload.tar') as tar:\n members=tar.getmembers();assert len(members)==3 and {{x.name for x in members}}=={{'xnlh-real.gz','manifest.json','rollback.sh'}}\n for m in members:\n  assert m.isfile() and not m.issym() and not m.islnk()\n  p=r/m.name;assert not p.exists();p.write_bytes(tar.extractfile(m).read())\nPY\ncheck \"$r/xnlh-real.gz\" {M['real']['gzip_sha256']}\ncheck \"$r/rollback.sh\" {M['rollback_sha256']}\ncheck \"$r/manifest.json\" {sha(O/'manifest.json')}\ngzip -dc \"$r/xnlh-real.gz\" > \"$r/xnlh-real\"\ncheck \"$r/xnlh-real\" \"$new\"\ntest \"$(stat -c %s \"$r/xnlh-real\")\" = {M['real']['bytes']}\nbash -n \"$r/rollback.sh\"\ntest ! -e \"$b\" && test ! -L \"$b\"\nsudo -n install -d -m 755 -o root -g root \"$b\"\nsudo -n install -m 755 -o root -g root \"$real\" \"$b/xnlh-real\"\nsudo -n install -m 755 -o root -g root \"$ops\" \"$b/xnlh-ops\"\nsudo -n install -m 644 -o root -g root \"$r/manifest.json\" \"$b/manifest.json\"\nsudo -n install -m 755 -o root -g root \"$r/rollback.sh\" \"$b/rollback.sh\"\ncheck \"$b/xnlh-real\" \"$old\"; check \"$b/xnlh-ops\" \"$opsha\"; check \"$b/rollback.sh\" {M['rollback_sha256']}\ntest ! -e \"$stage\" && test ! -L \"$stage\"\nsudo -n install -m 755 -o root -g root \"$r/xnlh-real\" \"$stage\"\ncheck \"$stage\" \"$new\"\nold_running\n'''+snapshot_script('ready')+INFO\n text=record('stage',body);verify('ready',download('ready',text));(O/'stage-info.json').write_text(json.dumps(json.loads(text.splitlines()[-1]),indent=2)+'\\n');print('backup and stage verified; old service still running',flush=True)\n\ndef stop():\n assert (O/'ready-verified.json').exists()\n text=record('stop',f'''old_running; no_daily\ncheck \"$stage\" \"$new\";check \"$b/xnlh-real\" \"$old\";check \"$b/xnlh-ops\" \"$opsha\"\nsudo -n systemctl stop xnlh-real\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 0\nif pgrep -x xnlh-real >/dev/null; then die 'residual process'; else test \"$?\" = 1; fi\ncheck \"$real\" \"$old\"; check \"$stage\" \"$new\"\n'''+snapshot_script('stopped')+INFO)\n verify('stopped',download('stopped',text));print('service stopped; stopped backup verified; ready for atomic replacement',flush=True)\n\ndef activate():\n assert (O/'stopped-verified.json').exists()\n text=record('activate',f'''test \"$(systemctl show xnlh-real -p ActiveState --value)\" = inactive\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = 0\nif pgrep -x xnlh-real >/dev/null; then die 'residual process'; else test \"$?\" = 1; fi\ncheck \"$real\" \"$old\"; check \"$stage\" \"$new\"; check \"$ops\" \"$opsha\"\nsudo -n mv -T -- \"$stage\" \"$real\"\ncheck \"$real\" \"$new\"\nsudo -n systemctl start xnlh-real\nsleep 2\ntest \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$pid\" -gt 0 && test \"$pid\" != {PID}\ntest \"$(digest \"/proc/$pid/exe\")\" = \"$new\"\ntest \"$(digest /proc/$pid/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d\ncheck \"$real\" \"$new\";check \"$ops\" \"$opsha\"\n'''+INFO)\n info=json.loads(text.splitlines()[-1]);assert info['hashes']['/opt/xnlh/bin/xnlh-real']==NEW\n pre=json.loads((O/'pre-info.json').read_text())\n for name in ['xnlh-dashboard','xnlh-market-collector']:assert info['services'][name]==pre['services'][name],name\n (O/'activate-info.json').write_text(json.dumps(info,indent=2)+'\\n');print(json.dumps(info,indent=2),flush=True)\n\ndef post():\n assert (O/'activate-info.json').exists()\n body='''test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\npid=$(systemctl show xnlh-real -p MainPID --value)\ntest \"$(digest \"/proc/$pid/exe\")\" = \"$new\"\ntest \"$(digest /proc/$pid/cmdline)\" = 208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d\ncheck \"$real\" \"$new\";check \"$ops\" \"$opsha\"\n'''+snapshot_script('post')+INFO\n text=record('post',body);verify('post',download('post',text));(O/'post-info.json').write_text(json.dumps(json.loads(text.splitlines()[-1]),indent=2)+'\\n');print('post-deploy backup verified; no financial/risk/Gate/pool drift',flush=True)\n\ndef cutover():\n stop()\n activate()\n\nif __name__=='__main__':\n action=sys.argv[1];assert action in ('pre','stage','stop','activate','post','cutover');globals()[action]()\n",
+      "cleanup_remote.py": "from pathlib import Path\nimport runpy,json,hashlib\nO=Path('/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/execution');d=runpy.run_path(str(Path(__file__).with_name('deploy_driver.py')));M=json.loads((O/'manifest.json').read_text());a=json.loads((O/'activate-info.json').read_text());pid=a['services']['xnlh-real']['MainPID']\nassert (O/'sidecar-observation-result.json').is_file() and (O/'business-comparison.json').is_file()\nbody=f'''test \"$(systemctl show xnlh-real -p ActiveState --value)\" = active\ntest \"$(systemctl show xnlh-real -p MainPID --value)\" = {pid}\ncheck \"$real\" \"$new\";test \"$(digest /proc/{pid}/exe)\" = \"$new\"\ncheck \"$ops\" \"$opsha\";check \"$b/xnlh-real\" \"$old\";check \"$b/xnlh-ops\" \"$opsha\"\ncheck \"$b/rollback.sh\" {M['rollback_sha256']}\ncheck \"$b/manifest.json\" {hashlib.sha256((O/'manifest.json').read_bytes()).hexdigest()}\nbash -n \"$b/rollback.sh\"\ntest ! -e \"$stage\" && test ! -L \"$stage\"\ntest -d \"$r\" && test ! -L \"$r\"\ntest \"$(readlink -f -- \"$r\")\" = {M['remote_transfer_dir']}\nrm -rf -- \"$r\"\ntest ! -e \"$r\" && test ! -L \"$r\"\nprintf 'CLEAN_TRANSFER_AND_STAGE_BACKUP_RETAINED\\n'\n'''+d['INFO']\nprint(d['record']('cleanup',body))\n"
+    },
+    "databases": {
+      "post.db": {
+        "sha256": "be41d0658e1f69e7d8581189a278b865d710070f9815503aec5ff3e579bfa025",
+        "bytes": 17530880
+      },
+      "post.db.gz": {
+        "sha256": "633d844f2afa9a2cfe99888ed6aa9164bcbb5827eca9503b9826bdc64773502b",
+        "bytes": 2650555
+      },
+      "pre-recheck.db": {
+        "sha256": "043aa2549cdc4b29d05cc71b207637b0dbf3152f647c31c7bf8c28d6ac5408c6",
+        "bytes": 17530880
+      },
+      "pre-recheck.db.gz": {
+        "sha256": "77e4b047a0ef7363fa4a39a76a5fd917ec5707c0e6aa74db9517e89cb9063423",
+        "bytes": 2650121
+      },
+      "pre.db": {
+        "sha256": "2793d8cc16f5bcb14d84a0b3df96588f458830f906e7de5a8bc0101efe6bae4b",
+        "bytes": 17530880
+      },
+      "pre.db.gz": {
+        "sha256": "2c557c97eab02a6f5b1d9dd98f24e49195952df541fb463464a61c0b7d36784b",
+        "bytes": 2649969
+      },
+      "ready.db": {
+        "sha256": "bb329553d35e555246d7d6d0f85e841539a8e6a34f86fd0eb1601313a74a960c",
+        "bytes": 17530880
+      },
+      "ready.db.gz": {
+        "sha256": "eab8e1a6803a9e8ec65291b72166bf5e56c1abead5ae996e37eabce239af40eb",
+        "bytes": 2650216
+      },
+      "sidecar.db": {
+        "sha256": "35a408d267a26539eaa59f105466c13d11f358ceb6a2bb150cbbb98675bc2bc0",
+        "bytes": 17530880
+      },
+      "sidecar.db.gz": {
+        "sha256": "149e9fd445f0feea4b688a66416d06bf84cbaa675696dc32526151aafb3f8390",
+        "bytes": 2644891
+      },
+      "stopped.db": {
+        "sha256": "770d9490578094164548dc7e83ce2c150e3baa7a91be68bbb33291c6df697089",
+        "bytes": 17530880
+      },
+      "stopped.db.gz": {
+        "sha256": "451de1c16b1ccd90a94a124d553f10a2e3c2eb3950759db00170039277370c18",
+        "bytes": 2650271
+      }
+    },
+    "core_checks": "new running/disk SHA and PID verified; original financial/risk/pool/trades unchanged; other services unchanged; startup/REST/WS/lock and natural heartbeat verified",
+    "cost_checks": "failed: legacy archive has no timestamp; exact SQL fails on immutable production backup and new runtime logs; cost tables exist but no heads/revisions/claims",
+    "cleanup": "transfer/stage removed; fixed-identity backups retained; no rollback executed",
+    "rollback_authorized": false,
+    "unverified": [
+      "fee attribution correctness in production",
+      "real fills/SL events after gate recovery",
+      "funding and old PnL/risk policy not enabled"
+    ]
+  },
+  "preflight_authorization_snapshot": {
+    "database": "user: 允许本批前后取副本核查并清理",
+    "cutover": "not yet authorized; user execution confirmation after this report required",
+    "rollback": "not authorized"
+  },
+  "preflight_manifest_snapshot": {
+    "source": {
+      "source_commit": "b8e366e5a5f364bcdd3e87628668fd247dcb9e93",
+      "tested_business_commit": "71cd09d661d1a9f3669b907bb893b5fd980e22d1",
+      "source_diff_empty": true,
+      "clean_source_worktree": "/home/man_shan_ji/wt/codex-cost-source-20261024",
+      "quant_rs_diff_tested_empty": true,
+      "gate": {
+        "tag": "full-gate",
+        "started_utc": "2026-10-24T01:54:19.115914+00:00",
+        "argv": [
+          "/home/man_shan_ji/xnlh-venv/bin/python",
+          "quant/scripts/code_check.py",
+          "--full"
+        ],
+        "proc_returncode": 0,
+        "elapsed_s": 156.8,
+        "log": "/home/man_shan_ji/wt/codex-cost-attribution-fix-20261023/scratch/full-gate-015419.log",
+        "sha256": "4485d8f5e242c4e3ec5990bf89a23b8db4dfec583a41f1fa78d77451e48b3423",
+        "source": "71cd09d661d1a9f3669b907bb893b5fd980e22d1",
+        "source_dirty": false
+      },
+      "artifacts": [
+        {
+          "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real",
+          "bytes": 7427384,
+          "sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf"
+        },
+        {
+          "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real.gz",
+          "bytes": 3499791,
+          "sha256": "dc216941d2687034e0e7f72f80eca8fbcc201aa878ea21bc425fb43d0064f0bb"
+        }
+      ],
+      "scope": "only real; no ops, services, config, cron or risk inputs changes",
+      "database_authorization": "user: 允许本批前后取副本核查并清理",
+      "production_switch_authorization": "pending complete baseline and user execution confirmation"
+    },
+    "expected_current_pid": 2706248,
+    "expected_current_real_sha256": "6a128e35a20e68ce78320f83b67535ed61d344149cd95398b4c215af2b7a8a29",
+    "unchanged_ops_sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "real": {
+      "path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real",
+      "sha256": "a172ce8ffceaab77a76931c23ef4b43e19c774339a8cfeca11bd2df1e5b774bf",
+      "bytes": 7427384,
+      "gzip_path": "/mnt/d/XNLH/scratch/deploy-cost-attribution-20261024/release/xnlh-real.gz",
+      "gzip_sha256": "dc216941d2687034e0e7f72f80eca8fbcc201aa878ea21bc425fb43d0064f0bb"
+    },
+    "remote_transfer_dir": "/tmp/xnlh-cost-20261024-b8e366e",
+    "backup_dir": "/opt/xnlh/backup/cost-attribution-20261024-b8e366e",
+    "rollback_sha256": "17c7088f945c541e1c33b9031947cd6f1f411f5c491429661624d1cc445d5eac",
+    "rollback_command": "sudo -n bash /opt/xnlh/backup/cost-attribution-20261024-b8e366e/rollback.sh",
+    "scope": "forward: only real replacement/stop/start; ops backup only; rollback separately approved and byte-identical ops guard included",
+    "database_authorization": "user: 允许本批前后取副本核查并清理",
+    "execution_authorization": "pending explicit execution after baseline report"
+  }
 }
