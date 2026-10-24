@@ -210,5 +210,10 @@
       "sha256": "608bdc593f081abaeca96582364ca373f3c48dcd69c91aaffa5597136c2667c0",
       "bytes": 12175
     }
+  },
+  "extra_files": {
+    "private-input-change-detail.json": {
+      "sha256": "2e6c2d2e4df9b321f622760f4783cb99216d0d85678a0d5266153d37c569fab5"
+    }
   }
 }

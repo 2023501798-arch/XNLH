@@ -35,3 +35,5 @@ user明确“开始吧”，本地实现风险决定当时的依据快照。远�
 直接逐文件复核（非独立Agent验收）：C-01/02出场判定/门不改；C-03/08沿用订单身份，审计用已有trade_id拒冲突；C-04沿用计数及原内存保护/尾重放；C-05新快照UTC；C-06/07取整不改、数量强类型/金额有限/未知不变零；C-09记录已有参数hash不改常量；C-10单独告警不遮蔽关键持久化告警。未发现新增阻塞缺陷；普通分步崩溃窗口、长尾超限及旧证据缺失仍保留。技能中compare_rolling_rust_py.py当前不存在，未将其写为通过；不改组合/信号/出场判定，实际双引擎证据以全量RUST_PARITY为限。
 
 统一候选承接前序Doctor修复及资金费方案，旧候选不重复合。资金费身份/归属/最终性、净PnL与计数政策、现金流中性NAV仍未完成；本轮未合main、未部署。
+
+私有库副作用最终核对：仅trading_log.db中的strategy_config.config JSON内created_at生成时间变化，其他表内容及该行其余JSON/列不变；alpha_os、hyperliquid_1h、universe文件摘要不变。逐表对照见[独立明细](RISK_DECISION_AUDIT_20261024/private-input-change-detail.json)。这是私有验证输入，不是生产库；不将物理哈希变化隐去。
