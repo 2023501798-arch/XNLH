@@ -358,11 +358,16 @@ fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {
     let mut claims = Vec::new();
     let mut closes: BTreeMap<String, (f64, f64, f64, Vec<String>)> = BTreeMap::new();
     let mut closed_started = false;
+    // Full-close short-circuit must not hide another execution at the same millisecond.
+    let mut times = HashMap::new();
+    for (_, record) in &records {
+        *times.entry(record.time_ms).or_insert(0usize) += 1;
+    }
     let mut previous_time = None;
     let mut end = input.through_ms;
     for (id, record) in records.into_iter().skip(first) {
         ensure!(
-            previous_time != Some(record.time_ms),
+            previous_time != Some(record.time_ms) && times.get(&record.time_ms) == Some(&1),
             "ambiguous same-millisecond fill ordering"
         );
         previous_time = Some(record.time_ms);
@@ -820,7 +825,13 @@ pub(crate) mod tests {
     }
     #[test]
     fn cost_closing_quantity_price_and_raw_identity_conflicts_do_not_allocate() {
-        for kind in ["quantity", "price", "fee_conflict", "same_ms_before_open"] {
+        for kind in [
+            "quantity",
+            "price",
+            "fee_conflict",
+            "same_ms_before_open",
+            "same_ms_after_flat",
+        ] {
             let mut i = complete();
             match kind {
                 "quantity" => i.exits[0].quantity = quant_core::Quantity::new(0.6).unwrap(),
@@ -830,6 +841,15 @@ pub(crate) mod tests {
                         serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
                     raw[1]["fee"] = json!("0.99");
                     i.batches.push(batch(&i, raw, 2));
+                }
+                "same_ms_after_flat" => {
+                    let mut raw: Vec<Value> =
+                        serde_json::from_str(&i.batches[0].batch.pages[0].body).unwrap();
+                    let mut extra = raw[2].clone();
+                    extra["tid"] = json!(4);
+                    extra["oid"] = json!(9999);
+                    raw.push(extra);
+                    i.batches = vec![batch(&i, raw, 1)];
                 }
                 "same_ms_before_open" => {
                     let mut raw: Vec<Value> =
