@@ -170,9 +170,9 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 
 	// 6. 云端生产机 SSH 与服务健康
 	sshStart := time.Now()
-	runner := NewSSHRunner()
-	if runner.PickProxy() {
-		checkOut, errSSH := runner.RunSSH(`
+	runner := NewSSHRunnerWithConfig(cfg)
+	if runner.PickProxyContext(ctx) {
+		checkOut, errSSH := runner.RunSSHContext(ctx, `
 			REAL=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
 			DASH=$(systemctl is-active xnlh-dashboard.service 2>/dev/null || echo "inactive")
 			BREAKER=$(sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null || echo 0)
@@ -250,11 +250,15 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 			})
 		}
 	} else {
+		detail := "SSH 代理探针失败或目标配置无效"
+		if ctx.Err() != nil {
+			detail = "SSH 代理探测中止: " + ctx.Err().Error()
+		}
 		results = append(results, DoctorResult{
 			Category: "CLOUD",
 			Name:     "云端 SSH 传输链路",
 			Status:   "FAIL",
-			Detail:   "SSH 代理探针失败",
+			Detail:   detail,
 		})
 	}
 

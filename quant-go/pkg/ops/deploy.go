@@ -3,6 +3,7 @@ package ops
 import (
 	"archive/tar"
 	"compress/gzip"
+	"context"
 	"crypto/md5"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,7 +13,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
+	"time"
+	"unicode"
 
 	"xnlh/ops/pkg/config"
 )
@@ -42,13 +46,13 @@ const (
 var (
 	DefaultServices = []string{"xnlh-real", "xnlh-dashboard"}
 
-	CronSelection = "15 12 * * 2 cd /opt/xnlh && .venv/bin/python -m quant.universe.run_daily >> /opt/xnlh/data/logs/universe.log 2>&1"
-	CronHeartbeat = "*/5 * * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat >> /opt/xnlh/data/logs/heartbeat.log 2>&1"
-	CronBreadth   = "15 7 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write >> /opt/xnlh/data/logs/breadth_gate.log 2>&1"
-	CronDoctor    = "30 * * * * cd /opt/xnlh && ./bin/xnlh-ops doctor >> /opt/xnlh/data/logs/doctor.log 2>&1"
-	CronFills     = "0 13 * * * cd /opt/xnlh && ./bin/xnlh-ops fills --since-days 2 >> /opt/xnlh/data/logs/fills.log 2>&1"
-	CronReport    = "0 21 * * * cd /opt/xnlh && ./bin/xnlh-ops report --push >> /opt/xnlh/data/logs/report.log 2>&1"
-	CronSignals   = "10 21 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops signals --push >> /opt/xnlh/data/logs/signals.log 2>&1"
+	CronSelection   = "15 12 * * 2 cd /opt/xnlh && .venv/bin/python -m quant.universe.run_daily >> /opt/xnlh/data/logs/universe.log 2>&1"
+	CronHeartbeat   = "*/5 * * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops heartbeat >> /opt/xnlh/data/logs/heartbeat.log 2>&1"
+	CronBreadth     = "15 7 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data /opt/xnlh/bin/xnlh-ops breadth --refresh --write >> /opt/xnlh/data/logs/breadth_gate.log 2>&1"
+	CronDoctor      = "30 * * * * cd /opt/xnlh && ./bin/xnlh-ops doctor >> /opt/xnlh/data/logs/doctor.log 2>&1"
+	CronFills       = "0 13 * * * cd /opt/xnlh && ./bin/xnlh-ops fills --since-days 2 >> /opt/xnlh/data/logs/fills.log 2>&1"
+	CronReport      = "0 21 * * * cd /opt/xnlh && ./bin/xnlh-ops report --push >> /opt/xnlh/data/logs/report.log 2>&1"
+	CronSignals     = "10 21 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops signals --push >> /opt/xnlh/data/logs/signals.log 2>&1"
 	CronPreflightAM = "45 0 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push >> /opt/xnlh/data/logs/preflight.log 2>&1"
 	CronPreflightPM = "45 12 * * * cd /opt/xnlh && XNLH_DATA_DIR=/opt/xnlh/data ./bin/xnlh-ops preflight --push >> /opt/xnlh/data/logs/preflight.log 2>&1"
 
@@ -274,9 +278,11 @@ func NewSSHRunner() *SSHRunner {
 func NewSSHRunnerWithConfig(cfg *config.Config) *SSHRunner {
 	host := ""
 	key := ""
+	port := ""
 	if cfg != nil {
 		host = cfg.CloudHost
 		key = cfg.SSHKeyPath
+		port = cfg.SSHPort
 	}
 	if host == "" {
 		host = os.Getenv("XNLH_SSH_HOST")
@@ -284,7 +290,9 @@ func NewSSHRunnerWithConfig(cfg *config.Config) *SSHRunner {
 	if host == "" {
 		host = DefaultHost
 	}
-	port := os.Getenv("XNLH_SSH_PORT")
+	if port == "" {
+		port = os.Getenv("XNLH_SSH_PORT")
+	}
 	if port == "" {
 		port = DefaultPort
 	}
@@ -305,6 +313,34 @@ func NewSSHRunnerWithConfig(cfg *config.Config) *SSHRunner {
 
 // PickProxy 探测 7897 / 10808 等代理端口并返回有效命令
 func (r *SSHRunner) PickProxy() bool {
+	return r.PickProxyContext(context.Background())
+}
+
+// Reject malformed explicit targets rather than silently probing a default host.
+func (r *SSHRunner) validateTarget() error {
+	if r.Host == "" || strings.HasPrefix(r.Host, "-") || strings.IndexFunc(r.Host, func(c rune) bool { return unicode.IsSpace(c) || unicode.IsControl(c) }) >= 0 {
+		return fmt.Errorf("invalid SSH host %q", r.Host)
+	}
+	port, err := strconv.Atoi(r.Port)
+	if err != nil || port < 1 || port > 65535 || strings.IndexFunc(r.Port, func(c rune) bool { return c < '0' || c > '9' }) >= 0 {
+		return fmt.Errorf("invalid SSH port %q for %q", r.Port, r.Host)
+	}
+	if r.KeyPath == "" || strings.IndexFunc(r.KeyPath, unicode.IsControl) >= 0 {
+		return fmt.Errorf("invalid SSH key path for %q", r.Host)
+	}
+	return nil
+}
+
+// A diagnostic deadline must also bound proxy selection, not just HTTP requests.
+func (r *SSHRunner) PickProxyContext(ctx context.Context) bool {
+	r.ProxyCmd = ""
+	if ctx.Err() != nil {
+		return false
+	}
+	if err := r.validateTarget(); err != nil {
+		fmt.Printf("SSH target rejected: %v\n", err)
+		return false
+	}
 	var candidates []string
 	if envProxy := os.Getenv("XNLH_SSH_PROXY"); envProxy != "" {
 		candidates = append(candidates, envProxy)
@@ -312,6 +348,9 @@ func (r *SSHRunner) PickProxy() bool {
 	candidates = append(candidates, ProxyCandidates...)
 
 	for _, cand := range candidates {
+		if ctx.Err() != nil {
+			return false
+		}
 		if cand == "" {
 			continue
 		}
@@ -326,9 +365,13 @@ func (r *SSHRunner) PickProxy() bool {
 			r.Host,
 			"echo pong",
 		}
-		cmd := exec.Command("ssh", cmdArgs...)
-		out, err := cmd.CombinedOutput()
-		if err == nil && strings.Contains(string(out), "pong") {
+		cmd := exec.CommandContext(ctx, "ssh", cmdArgs...)
+		cmd.WaitDelay = 250 * time.Millisecond
+		out, err := cmd.Output()
+		if ctx.Err() != nil {
+			return false
+		}
+		if err == nil && strings.TrimSpace(string(out)) == "pong" {
 			r.ProxyCmd = cand
 			fmt.Printf("  [proxy] SSH 代理探测命中: %s\n", cand)
 			return true
@@ -340,6 +383,16 @@ func (r *SSHRunner) PickProxy() bool {
 }
 
 func (r *SSHRunner) RunSSH(remoteCmd string) (string, error) {
+	return r.RunSSHContext(context.Background(), remoteCmd)
+}
+
+func (r *SSHRunner) RunSSHContext(ctx context.Context, remoteCmd string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", fmt.Errorf("ssh %s:%s: %w", r.Host, r.Port, err)
+	}
+	if err := r.validateTarget(); err != nil {
+		return "", err
+	}
 	args := []string{
 		"-i", r.KeyPath,
 		"-p", r.Port,
@@ -352,10 +405,14 @@ func (r *SSHRunner) RunSSH(remoteCmd string) (string, error) {
 	}
 	args = append(args, r.Host, remoteCmd)
 
-	cmd := exec.Command("ssh", args...)
+	cmd := exec.CommandContext(ctx, "ssh", args...)
+	cmd.WaitDelay = 250 * time.Millisecond
 	out, err := cmd.CombinedOutput()
+	if ctx.Err() != nil {
+		return string(out), fmt.Errorf("ssh %s:%s: %w", r.Host, r.Port, ctx.Err())
+	}
 	if err != nil {
-		return string(out), fmt.Errorf("ssh exit %v: %s", err, strings.TrimSpace(string(out)))
+		return string(out), fmt.Errorf("ssh %s:%s exit %w: %s", r.Host, r.Port, err, strings.TrimSpace(string(out)))
 	}
 	return strings.TrimSpace(string(out)), nil
 }
