@@ -1,3 +1,7 @@
+> **风险决定依据审计发布前检（agy；2026-10-24 15:20 UTC）**：基于已合主干b5afa4e与业务源fd8d67e（零业务代码差分）构建干净release real（SHA256 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558，7,558,424字节，gzip 3,570,096字节/f1f29497296ea3ec272a2c5a97391d135321642c4bf313ed398525b2350a3201）。复用全量13/13与557 Rust用例通过证据。Go Doctor工具经本地单测与构建验证，不扩大云端发布范围。只读核查生产real active/PID2827129/运行磁盘同d50485aa、心跳正常、采集三源轮转。单件real发布物与回滚脚本已准备；尚未取得数据库只读副本与部署执行授权，见[发布前检](../../archive/docs/T_DEP_20261024_RISK_AUDIT_PREFLIGHT_AGY.md)。
+
+- [ ] **T-DEP-20261024-RISK-AUDIT-PREFLIGHT**（agy）：`preflight_verified_pending_execution`；来源b5afa4e，单文件real替换，回滚脚本及前检完成；待用户批准数据库基线核查与部署执行。
+
 > **风险决定依据审计终验（codex；2026-10-24 UTC）**：固定fd8d67e，三Rust业务文件+10项回归，全Rust工作区557通过/0忽略，最终13/13/直接0，Python507通过/5跳过保留。分步观测不冒称原子事实，既有PnL/费用/计数单位及阈值不变；统一候选承接Doctor及资金费材料，待核心路径合入确认，无生产操作。
 
 - [x] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`verified_pending_core_merge_not_deployed`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。未合、未部署。
