@@ -1,4 +1,6 @@
-- [ ] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`implemented_pending_final_gate`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。未合、未部署。
+> **风险决定依据审计终验（codex；2026-10-24 UTC）**：固定fd8d67e，三Rust业务文件+10项回归，全Rust工作区557通过/0忽略，最终13/13/直接0，Python507通过/5跳过保留。分步观测不冒称原子事实，既有PnL/费用/计数单位及阈值不变；统一候选承接Doctor及资金费材料，待核心路径合入确认，无生产操作。
+
+- [x] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`verified_pending_core_merge_not_deployed`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。未合、未部署。
 
 > **风险决定依据审计开工（codex；2026-10-24 UTC）**：user明确“开始吧”；最新远程基点2ee12b5，承接本人Doctor与证据方案f448b01，不重复合旧候选。限定engine.rs/breaker.rs/db.rs及正式测试，先反向用例；不改现有PnL公式/阈值/连亏计数单位、Gate或资金流政策。普通分步落盘按真实结果审计，外部路径随既有事务提交；失败显式告警、旧记录不补造依据。无生产连接或发布。
 

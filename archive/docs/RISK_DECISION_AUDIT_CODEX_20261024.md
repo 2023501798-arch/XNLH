@@ -21,3 +21,17 @@ user明确“开始吧”，本地实现风险决定当时的依据快照。远�
 - 旧历史不回填；当前正常退出的已有交易ID/计算仍沿用，不把快照当交易所真实成交证明。费用侧账与真实资金费不进入连亏判定。
 - 审计单条上限1MiB；异常长重放或证据不合规会使外部既有事务保留待处理。真实磁盘满、系统断电与Telegram送达没有生产演练。
 - 资金费身份/归属/最终性、净PnL与计数政策、入出金中性NAV仍未完成；本单不替用户批准新政策。无新部署，运行产物未替换。
+
+## 固定源码终验与审阅
+
+受测源码：`fd8d67e8863fa951b6c4c551d2869a5404792f1b`，门禁前后工作树干净、源码未变。后续仅记录文档和收据。
+
+- Rust全工作区：557 passed / 0 failed / 0 ignored；xnlh-real 313（包含本批10项真实入口回归）。check、clippy `-D warnings`、fmt及include测试文件格式检查通过。契约实盘ERROR 0/WARN 33，没有新增豁免隐藏警告。
+- 最终全量13/13 PASS，子进程直接0，外部单调142.232s。Python 507 passed/5 skipped；单独提取确认三项既有旧Python种子/归档模块依赖、两项WSL缺Node，保持未验证。PARITY_CONTRACT 2通过/20 deselected，INTEGRATION 6/0，RUST_PARITY 0 discrepancies，OPS_PARITY、Go vet/test/build及参数52/52通过。
+- 新release real仅本地构建：SHA256 `065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558`，7558424字节，gzip留存scratch。Ops/backtest-cli是既有缓存，实际摘要见verification-summary，不冒称本次全部重建。未运行生产服务。
+- TDD旧实现两项失败、编译修正、clippy工具链/旧包装器告警、隔离代理和DAC权限失败、初次全量12/13及DNS两个失败详情均保留。修正验证环境后同一业务源码通过：空HOME、遮罩.env、无代理、仅私有loopback、撤DAC越权、临时离线hosts映射。两项DNS原断言实测恢复，再全量13/13；不是修改测试或真实DNS/TLS验收。
+- 原始日志/JSON：[receipts.tar.gz](RISK_DECISION_AUDIT_20261024/receipts.tar.gz)，逐件摘要[index.json](RISK_DECISION_AUDIT_20261024/index.json)。不覆盖失败、不手改数字退出码。四份私有库前后摘要见verification-summary；不把缓存/临时文件/配置生成时间写入等门禁副作用说成全程纯读。
+
+直接逐文件复核（非独立Agent验收）：C-01/02出场判定/门不改；C-03/08沿用订单身份，审计用已有trade_id拒冲突；C-04沿用计数及原内存保护/尾重放；C-05新快照UTC；C-06/07取整不改、数量强类型/金额有限/未知不变零；C-09记录已有参数hash不改常量；C-10单独告警不遮蔽关键持久化告警。未发现新增阻塞缺陷；普通分步崩溃窗口、长尾超限及旧证据缺失仍保留。技能中compare_rolling_rust_py.py当前不存在，未将其写为通过；不改组合/信号/出场判定，实际双引擎证据以全量RUST_PARITY为限。
+
+统一候选承接前序Doctor修复及资金费方案，旧候选不重复合。资金费身份/归属/最终性、净PnL与计数政策、现金流中性NAV仍未完成；本轮未合main、未部署。
