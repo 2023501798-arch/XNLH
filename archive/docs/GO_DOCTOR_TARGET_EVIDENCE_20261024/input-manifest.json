@@ -1,0 +1,22 @@
+{
+  "alpha_os.db": {
+    "source": "/mnt/d/XNLH/scratch/account-collector-fix-20261023/validation-inputs/alpha_os.db.gz",
+    "source_sha256": "a97c34d19bdb9eb035660ac61ad3f9f514251ebac43a16b60d3cdbc903600dc3",
+    "private_sha256": "b0a08258cc85df1a334c0f5c65a773d6680a632875261f255aed39f7b5ab5700"
+  },
+  "hyperliquid_1h.db": {
+    "source": "/mnt/d/XNLH/scratch/account-collector-fix-20261023/validation-inputs/hyperliquid_1h.db.gz",
+    "source_sha256": "6c6e0c48d48d6b28baf7098d801224433ad1a4ca5b00816f85ef760a994823f5",
+    "private_sha256": "ca82df6dc297f2b1c6f392b09248474f1f8af23d3d6a24b4370e8d3721ac03e0"
+  },
+  "universe.db": {
+    "source": "/mnt/d/XNLH/scratch/account-collector-fix-20261023/validation-inputs/universe.db.gz",
+    "source_sha256": "bb90dde3a36f4ddcacedef045cb9b0f7cca0d0b91bec698bebcb1bf93b8004ef",
+    "private_sha256": "ca9f3688bb373751b7fb475284559497b6fb98e48906ca0ed5ecb309136d0c0b"
+  },
+  "trading_log.db": {
+    "source": "/mnt/d/XNLH/scratch/account-collector-fix-20261023/validation-inputs/trading_log.db.gz",
+    "source_sha256": "777fbe8c003238be9ed60fd502bdf9cabf8c3e310fbf5dbfd6002ef210dc8c21",
+    "private_sha256": "b52e85538f696f1a7b86be68df92ac9a4438b1298a7fe43146ceae49391c8c21"
+  }
+}

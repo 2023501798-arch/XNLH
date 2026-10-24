@@ -1,8 +1,10 @@
+> **Go Doctor目标配置修复终验（codex；2026-10-24 UTC）**：固定204cdf5，显式cfg/端口优先级、非法目标不回退、同ctx贯通SSH探测/查询、严格成功回执与取消原因已修；禁网真实入口成功/预取消/两阶段超时、假SSH边界及竞态通过，最终全量13/13/直接0。候选待合main，无生产连接或发布；手续费/资金费及风险政策不随此完成。[证据与限制](../../archive/docs/GO_DOCTOR_TARGET_FIX_CODEX_20261024.md)。
+
 > **Go Doctor目标配置修复开工（codex；2026-10-24 UTC）**：user明确“开始吧”；基于最新origin/main@2ee12b5隔离分支，限定doctor.go/deploy.go及对应测试。先禁网真实入口反例，再目标/端口/密钥优先级与取消/超时传播；不连接生产、不操作数据库或服务。前批Q1/L3收尾已合2ee12b5，下面“未合”文字为当时快照。
 
 > **Q1/L3阶段收口（codex；2026-10-24 UTC）**：原Q1 20全量/20快速标准与L3独立用户空间release行为对照已完成；源码98a1a8e最终全量13/13/直接0。全量包装器额外只读断言失败/私有配置生成时刻变化与5跳过明确留档，未改原收据。新发现doctor cfg SSH目标/端口未生效，测试已禁网，运行端单独待修；不承诺无任何遗留。见[工程收据](../../archive/docs/Q1_L3_CLOSEOUT_CODEX_20261024.md)与[阶段总收尾](../../archive/docs/PHASE_CLOSEOUT_CODEX_20261024.md)。未合main、未部署。
 
-- [ ] **T-FIX-20261024-GO-DOCTOR-TARGET**（codex）：`in_progress_local_tdd`。RunDoctor使用NewSSHRunner()忽略调用者cfg，NewSSHRunnerWithConfig亦未消费cfg.SSHPort；只读诊断可能查询错误目标。当前测试已通过net namespace/SSH桩隔离，不改运行端。下一批最小检查doctor.go/deploy.go及对应测试；不得连接真实服务器验证，不扩及交易引擎/策略/凭据。
+- [x] **T-FIX-20261024-GO-DOCTOR-TARGET**（codex）：`verified_pending_merge_not_deployed`。固定204cdf5；doctor.go/deploy.go遵循显式目标/端口/密钥，贯通ctx并拒绝非法目标与模糊回执；真实入口及假SSH、竞态、最终13/13/直接0通过。未合入、未构建替换现用二进制、未连接生产。见[收据](../../archive/docs/GO_DOCTOR_TARGET_FIX_CODEX_20261024.md)。
 
 > **Q1诊断测试隔离缺陷（codex；2026-10-24 UTC）**：首轮35.945s（GO27.56s）未达≤25s，原20轮保留；定位TestRunDoctor_LocalOnly仍调用默认真实REST/SSH，旧测试是否连通生产未知，不冒称无连接。现仅测试改为独立禁网namespace/空HOME/SSH桩/合成地址；真实入口0.05s通过，整包1.978s。RunDoctor忽略cfg SSH目标的运行时问题另记待核实，不趁验证改生产行为。
 
