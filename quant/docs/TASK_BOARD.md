@@ -1,6 +1,10 @@
+> **退出风险/费用只读差异发布开工（codex；北京时间2026-10-25）**：user明确“部署”；基点origin/main@156e2fa。固化real 5b25d037及两层摘要，隔离启动直接0；线上只读20:29:25 UTC real active/PID2835204/运行磁盘同065c31b3，心跳正常。仅单件real，尚未本批生产读库/上传/停服；精确财务基线及最终执行待授权。见[发布前检](../../archive/docs/T_DEP_20261025_PNL_COST_COMPARISON_PREFLIGHT_CODEX.md)。
+
+- [ ] **T-DEP-20261025-PNL-COST-COMPARISON**（codex）：`preflight_ready_pending_batch_database_authorization`。只发布real，不动ops/服务配置/策略；真实退出差异仍待自然事件。
+
 > **退出风险/费用只读差异终验（codex；北京时间任务日2026-10-25）**：固定6d0b06a，仅db.rs/cost_attribution.rs；既有后台实际显示原决定与版本化手续费后的损益、差异和未知边界。14定向、571全Rust通过；最终13/13/直接0，Python507/5跳过边界留档。多空/部分/返佣、WAL/重启、撤回/重复损坏与旧缺审计覆盖；旧连亏/阈值/历史决定不改。承接前序待合文档，候选待用户合入，无本批生产动作。见[收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
 
-- [x] **T-FIX-20261025-PNL-COST-COMPARISON**（codex）：`verified_pending_merge_not_deployed`。仅db.rs/cost_attribution.rs，现有摘要只读对比原决定与核实手续费后的损益；真实资金费/最终性/风险消费仍不启用。见[实现与收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
+- [x] **T-FIX-20261025-PNL-COST-COMPARISON**（codex）：`merged_main_156e2fa_pending_deploy`。仅db.rs/cost_attribution.rs，现有摘要只读对比原决定与核实手续费后的损益；真实资金费/最终性/风险消费仍不启用。见[实现与收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
 
 > **退出风险/费用只读差异实施开工（codex；北京时间2026-10-25）**：user明确“就按这个范围修”；基点699001f，承接待合文档a2a388a。仅db.rs/cost_attribution.rs及文件内正式测试，先真实入口反例；保持计数/阈值/旧决定/资金费未分配，接既有后台摘要，无生产动作。
 
