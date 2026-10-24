@@ -1,3 +1,9 @@
+> **成本可信性接口生产验收（codex；2026-10-24T09:26:43.627502+00:00）**：user明确执行，仅real新d50485aa/PID2827129/2026-10-24 09:18:06 UTC启动，双通道SHA及自然新摘要绑定head版本/输入摘要通过，历史审计和schema保持。资金785.76031/空仓、全shadow/池/成交不变；末次2026-10-24 09:25:15 UTC active/NRestarts0，其他服务/ops不变。temp/stage清理、旧件守卫回滚留底，未回滚；空账户接口验收不当成非空成交或资金费/风险政策完成。[收据](../../archive/docs/T_DEP_20261024_COST_TRUST_CODEX.md)。
+
+- [x] **T-DEP-20261024-COST-TRUST**（codex）：`deployed_verified_receipt_pending_merge`。
+
+> **成本可信性接口生产执行开工（codex；2026-10-24 UTC）**：user在完整报备后明确“执行本批 real 部署”；仅real旧8e07f7e9→d50485aa，固定源21b7a7d；本批副本授权已取得。先刷新旧PID/双SHA/财务副本，异常中止、不自行回滚。
+
 > **成本可信性接口发布前检（codex；2026-10-24 UTC）**：user批准合入部署及本批副本，main21b7a7d；09:09副本资金785.76031/账面0仓/风险Gate ON未漂移，旧real8e07f7e9/PID2822659。新reald50485aa来源一致/两层SHA/禁网冒烟通过，固定清单与回滚锚点齐；实际上传/切换待报备后执行。无本批停启/替换。[前检](../../archive/docs/T_DEP_20261024_COST_TRUST_CODEX.md)。
 
 > **成本可信性接口发布准备（codex；2026-10-24 UTC）**：user明确“合入 部署”，main已快进21b7a7d；本批前后副本/下载/核查/清理已获明确回复。新real d50485aa，准备干净源/禁网冒烟及最新前基线；尚未上传/停启/替换，报备后待执行确认。
@@ -6,7 +12,7 @@
 
 > **成本可信性接口实施开工（codex；2026-10-24 UTC）**：user明确“开始”，按已报备cost_attribution.rs/db.rs两业务文件推进。先反向用例，再强类型只读投影/真实摘要消费；不新增表或HTTP、不改旧盈亏/风控/策略；无生产连接。
 
-- [ ] **T-FIX-20261024-COST-TRUST**（codex）：`verified_pending_user_merge`。
+- [x] **T-FIX-20261024-COST-TRUST**（codex）：`merged_main_21b7a7d_deployed_real_d50485aa`。自然后台实际消费AsRecorded只读投影，版本与审计一致；资金费/最终性/风险消费不放行。
 
 > **资金费/成本可信性核查结论（codex；2026-10-24 UTC）**：真实models禁网探针确认非空资金费身份仍未知、重复原样保留/缺失不变零；同源正式日志复用证实迟到手续费revision/撤回/重启已覆盖，不重复修。下一批建议cost_attribution.rs与db.rs两文件只读可信性投影，资金费归属/最终性证据与净PnL/资金流风险政策不自动放行；本轮未改业务或连生产。[范围和证据](../../archive/docs/FUNDING_FINALITY_SCOPE_CODEX_20261024.md)。
 

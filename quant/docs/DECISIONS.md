@@ -1331,3 +1331,5 @@ db013f03541847f2f45401e4fd0d99820baff7e1f06dcf0ffbec823332cb93ac  xnlh-real.bak-
 - **决策/影响**：仅real8e07f7e9→d50485aa；旧PnL/风控/模型/配置/ops不变，后台只读可信性投影启用。
 - **验证**：固定源空差分、原13/13复核、双层产物SHA/禁网启动0；09:09生产副本两层SHA/integrity与785.76031/空仓/peak805.651642/连亏0/kill0/Gate ON核验通过，旧运行磁盘身份一致，head1/rev28审计匹配。
 - **部署**：尚未上传/stage/停启/替换，完整报备后待user明确执行；旧8e07f7e9及守卫回滚计划留底，不自动回滚。见[固定清单与前基线](../../archive/docs/T_DEP_20261024_COST_TRUST_CODEX.md)。
+
+- **DEC-20261024-08部署验收补记（2026-10-24T09:26:43.627502+00:00，codex）**：user报备后明确“执行本批 real 部署”，副本另批已获；仅real8e07f7e9→d50485aa/PID2827129，2026-10-24 09:18:06 UTC启动，末次active/NRestarts0。实际自然日志AsRecorded/revision/digest/SettlementUnproven/RiskIneligible与head对应，历史审计与schema保持，财务/风险/池/成交逐行一致。temp/stage清理、旧安全版及守卫回滚留底，未执行回滚；不启用funding/净PnL/现金流风险。发布文档分支独立待合。

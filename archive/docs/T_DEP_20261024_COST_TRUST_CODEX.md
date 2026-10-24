@@ -29,3 +29,16 @@ codex；2026-10-24 UTC。user明确“合入 部署”，指定21b7a7d已快进�
 回滚命令（尚未安装或执行）：`sudo -n bash /opt/xnlh/backup/cost-trust-20261024-21b7a7d/rollback.sh`。恢复当前8e07f7e9与byte-identical ops/只重启real，不覆盖数据库；回滚单独授权。脚本由现役helper渲染，bash语法通过，SHA d78838ffd1ac383295c48226ef071b9337aa36a44460b98c50511acd65ad5f10。
 
 本批不改ops、unit、其他服务、配置、Gate、模型、原PnL或风控输入；不手动试单，不把空账户验证当非空真实手续费已归因。收到报备后的“执行本批 real 部署”才执行上传/替换/重启。
+
+## 生产实施与验收（2026-10-24T09:26:43.627502+00:00）
+
+user在完整前基线/来源/产物/回滚报备后明确“执行本批 real 部署”；已授权副本范围不变，执行批准记录时刻见JSON，不冒充消息精确时间；回滚未批准且未执行。即时pre/ready/stopped副本与旧PID/运行磁盘SHA/unit/cmdline、无run_daily复核后，gzip+scp固定载荷上传、两层SHA/三个普通成员和逐件SHA校验，旧real与byte-identical ops/manifest/守卫rollback备份及同目录stage完成；仅stop real，确认inactive/MainPID0无残进程后mv -T替换并start。
+
+- 新real **2026-10-24 09:18:06 UTC** 启动，PID **2827129**，运行/磁盘均为`d50485aa9cf4952a5b3fd43d75001c924cab235e8298f58a78911d6e4be0252b`；末次2026-10-24 09:25:15 UTC仍active/NRestarts0。其他服务原PID/启动时间及ops d8df08e5未变。
+- 既有参数签名bd92ed9d、独占锁、5标的、REST360 bars、WebSocket/新鲜资金心跳通过；Gate仍ON/b_now0.1429，启动后自然巡检OK。未改配置/模型/风险阈值或手动试单。
+- 首个自然后台周期实际输出as-recorded only、revision/input_digest、settlement unproven、risk-ineligible，日志版本/摘要与下载head一致，无cost evidence missing/unverifiable或旧SQL失败。真实费用head仍Unallocated；本批只读投影不是资金费归属或最终净PnL启用。
+- 资金785.76031/账面0仓/peak805.651642/kill0/连亏0/Gate ON及全shadow、池、成交逐行相同。启动维护删除290快照，逐条均过30天，共同快照未变，归档新增0。
+- 三张cost表及旧event_log_archive schema保持。停服前30条历史revision全部原样留存；自然周期后31条，head与最新audit匹配，既有Unallocated payload/claims不变，未新建表/列或覆盖旧财务结果。原始证据当前219批/0events。
+- 专属temp目录与stage精确清理；旧real8e07f7e9、byte-identical ops、manifest/守卫rollback保留于`/opt/xnlh/backup/cost-trust-20261024-21b7a7d`。未执行回滚，不恢复/覆盖生产数据库。
+
+本批完成成本可信性接口真实空账户上线验收；非空真实成交仍待自然观察。资金费身份/归属及最终性、净PnL连亏、入出金净值政策继续独立待办。纯文档收据更新不重跑已验证同源全量；操作器全文和阶段日志先归档再清理，本候选记录分支尚未合main。
