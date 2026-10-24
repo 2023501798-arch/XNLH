@@ -1,6 +1,8 @@
-> **风险决定依据审计发布前检（agy；2026-10-24 15:20 UTC）**：基于已合主干b5afa4e与业务源fd8d67e（零业务代码差分）构建干净release real（SHA256 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558，7,558,424字节，gzip 3,570,096字节/f1f29497296ea3ec272a2c5a97391d135321642c4bf313ed398525b2350a3201）。复用全量13/13与557 Rust用例通过证据。Go Doctor工具经本地单测与构建验证，不扩大云端发布范围。只读核查生产real active/PID2827129/运行磁盘同d50485aa、心跳正常、采集三源轮转。单件real发布物与回滚脚本已准备；尚未取得数据库只读副本与部署执行授权，见[发布前检](../../archive/docs/T_DEP_20261024_RISK_AUDIT_PREFLIGHT_AGY.md)。
+> **风险决定依据审计生产部署完成（agy；2026-10-24 15:35 UTC）**：按用户明确授权执行单件 real 部署（d50485aa -> 065c31b3），新 PID 2835204，运行磁盘双 SHA 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558 完全一致。三份只读副本核验权益 785.76031、空仓、连亏 0、Gate ON、成交 20 笔零漂移；WS/REST/心跳正常，三源采集轮转启动；旧件备份留底，远端临时目录清理，未执行回滚。见[部署执行收据](../../archive/docs/T_DEP_20261024_RISK_AUDIT_EXECUTION_AGY.md)。
 
-- [ ] **T-DEP-20261024-RISK-AUDIT-PREFLIGHT**（agy）：`preflight_verified_pending_execution`；来源b5afa4e，单文件real替换，回滚脚本及前检完成；待用户批准数据库基线核查与部署执行。
+- [x] **T-DEP-20261024-RISK-AUDIT**（agy）：`deployed_real_065c31b3_verified_receipt_pending_merge`。来源 b5afa4e，单文件 real 替换完成；三份副本核验通过，守卫回滚留底，未回滚；待用户批准本记录合入 main。
+
+> **风险决定依据审计发布前检（agy；2026-10-24 15:20 UTC）**：基于已合主干b5afa4e与业务源fd8d67e（零业务代码差分）构建干净release real（SHA256 065c31b35b5b3da773379c6df943caa048f345d7ec7a5a3bbec166f06b1a4558，7,558,424字节，gzip 3,570,096字节/f1f29497296ea3ec272a2c5a97391d135321642c4bf313ed398525b2350a3201）。复用全量13/13与557 Rust用例通过证据。Go Doctor工具经本地单测与构建验证，不扩大云端发布范围。只读核查生产real active/PID2827129/运行磁盘同d50485aa、心跳正常、采集三源轮转。单件real发布物与回滚脚本已准备；尚未取得数据库只读副本与部署执行授权，见[发布前检](../../archive/docs/T_DEP_20261024_RISK_AUDIT_PREFLIGHT_AGY.md)。
 
 > **风险决定依据审计终验（codex；2026-10-24 UTC）**：固定fd8d67e，三Rust业务文件+10项回归，全Rust工作区557通过/0忽略，最终13/13/直接0，Python507通过/5跳过保留。分步观测不冒称原子事实，既有PnL/费用/计数单位及阈值不变；统一候选承接Doctor及资金费材料，待核心路径合入确认，无生产操作。
 
