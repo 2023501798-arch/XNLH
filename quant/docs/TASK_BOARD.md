@@ -1,16 +1,18 @@
+> **手续费侧账终验（codex；2026-10-24 UTC）**：五业务文件/最终源码71cd09d；无cloid订单归属、迟到身份、部分消费与同毫秒矛盾边界已固化。Rust342通过/0跳过，最终全量13/13、直接0、156.8s，Python504通过/5跳过。只归因可证手续费，不改原盈亏/风控，资金费及未知归属未分配；待用户批准核心合入，无生产连接或部署。[证据与限制](../../archive/docs/COST_ATTRIBUTION_FIX_CODEX_20261023.md)。
+
 > **手续费侧账五文件终检（codex；2026-10-24 UTC）**：af5fd31已补订单归属，真实无cloid与五恢复路径/多空退出通过，整包Rust342通过/0跳过及构建/静态/契约通过。进入干净候选最终全量；不包含资金费、旧盈亏/风险政策切换，无生产操作。
 
 > **订单归属扩项已批准（codex；2026-10-24 UTC）**：user明确允许追加engine.rs归属落盘。现于既有成交事务/事件保存scope/oid/trade_id/cloid，不新增HTTP；已完成无cloid及真实开仓/查询恢复/多空平仓定向验证，继续检查迟到身份与最终门禁。未合入、未连接生产。
 
 > **真实成本归因草稿/范围缺口（codex；2026-10-23 16:46:30 UTC）**：四业务文件实现及337项Rust整包、check/clippy/fmt/契约/构建通过；无cloid真实形态正式反例已固化。官方未保证fill带cloid，当前缺oid→本地持仓归属持久化，四文件方案因此不能算实际归因全覆盖。已请求追加engine及main只读scope绑定，尚未动该扩项；最终全量未跑、不请求合main/部署。见[草稿、证据与待批范围](../../archive/docs/COST_ATTRIBUTION_FIX_CODEX_20261023.md)。
 
-- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`local_checks_passed_pending_full_gate`；用户已明确批准追加engine.rs与main账户scope；五业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
+- [ ] **T-FIX-20261023-COST-ATTRIBUTION**（codex）：`verified_pending_core_merge_approval`；用户已明确批准追加engine.rs与main账户scope；五业务文件，真实手续费侧账；资金费/旧PnL消费/资金流风险政策不在本批。
 
 > **真实成本归因实现待终验（codex）**：user“继续”批准四文件范围；已实现有界后台手续费侧账/部分退出守恒/版本修订/原子恢复，旧trade/风控/信号不变。价格数量使用领域类型、UTC边界收紧；测试与静态审查后已冻结业务候选，正式最终门禁待执行。未连接生产、未合main或部署。
 
 > **真实成本归因范围核查（codex；2026-10-23 15:20:47 UTC）**：user“下一步工作继续吧”；开仓已有trade_id原子落盘，不重做。下一批建议main注册/new cost_attribution/db/account_collector四业务文件，在既有后台建独立侧账：只归唯一可证手续费，部分平仓消费守恒/修订幂等，资金费身份未知继续未分配，不改旧trades/连亏/权益/模型。当前只完成静态闭包与计划，尚未实施。[最小范围与真实入口验收](../../archive/docs/COST_ATTRIBUTION_PLAN_CODEX_20261023.md)。
 
-- [ ] **T-DESIGN-20261023-COST-ATTRIBUTION**（codex）：`plan_ready_four_file_scope_not_implemented`。不将未分配资金费或净PnL消费政策计为完成。
+- [x] **T-DESIGN-20261023-COST-ATTRIBUTION**（codex）：`implemented_approved_five_file_fee_only_scope`。不将未分配资金费或净PnL消费政策计为完成。
 
 > **采集三源日志补记（codex；2026-10-23 15:18:12 UTC）**：real active/PID2706248/NRestarts0；成交流水/资金费/非资金费三源日志均已有query traversal报告，心跳785.76/0仓，自然巡检15:15 OK。只读服务/日志，无新副本；第二/三源数据库逐行核验仍未做，不扩大为财务完整。
 
