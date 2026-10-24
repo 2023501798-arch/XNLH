@@ -1,3 +1,7 @@
+- [ ] **T-FIX-20261024-RISK-DECISION-AUDIT**（codex）：`implemented_pending_final_gate`。三业务文件及正式测试，分步写入如实观测/外部原事务绑定，PnL/费用/连亏政策不改；见[审计说明](../../archive/docs/RISK_DECISION_AUDIT_CODEX_20261024.md)。未合、未部署。
+
+> **风险决定依据审计开工（codex；2026-10-24 UTC）**：user明确“开始吧”；最新远程基点2ee12b5，承接本人Doctor与证据方案f448b01，不重复合旧候选。限定engine.rs/breaker.rs/db.rs及正式测试，先反向用例；不改现有PnL公式/阈值/连亏计数单位、Gate或资金流政策。普通分步落盘按真实结果审计，外部路径随既有事务提交；失败显式告警、旧记录不补造依据。无生产连接或发布。
+
 > **任务2/3/4证据与政策草案（codex；2026-10-24 UTC）**：核对官方支付时点/接口契约及实际三层状态，定向9+1+1+8通过/0忽略/数字0；首轮私有lo未启动导致HTTP夹具失败101保留。资金费身份/最终性与本金分类尚缺外部证明，原三项不勾完成；连亏还需确认部分退出计数粒度。给出迟到成本处理、风险决定依据审计、NAV时点/迁移/全额出金的具体选项，均未批准切换。统一候选承接已验Doctor@9b63885，旧分支不重复合；本轮新增仅文档/收据，不改业务或连生产。[核查与阻塞清单](../../archive/docs/FUNDING_RISK_EVIDENCE_CODEX_20261024.md)｜[政策及最小后继范围](../../archive/docs/FUNDING_RISK_POLICY_OPTIONS_CODEX_20261024.md)。
 
 - [x] **T-DESIGN-20261024-FUNDING-RISK-EVIDENCE**（codex）：`evidence_reviewed_policy_options_ready_no_runtime_switch`。只是本轮证据/方案完成；Funding分配、净PnL连亏政策与资金流风险切换仍未完成。建议下一批先报engine.rs/breaker.rs/db.rs的风险决定依据审计闭包，须确认核心实施范围，不直接切换旧公式/阈值。

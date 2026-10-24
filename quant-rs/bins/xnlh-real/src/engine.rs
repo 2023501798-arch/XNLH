@@ -320,6 +320,9 @@ fn commit_external_risk(
     p: &PendingExternalClose,
     trade: &LiveTradeRecord,
     current_losses: u32,
+    audit_scope: db::RiskAuditScope,
+    quantity: Quantity,
+    decided_at: DateTime<Utc>,
 ) -> Result<(bool, u32)> {
     let already_saved: bool = tx.query_row(
         "SELECT EXISTS(SELECT 1 FROM trades WHERE trade_id=?1)",
@@ -366,22 +369,42 @@ fn commit_external_risk(
     }
     // Only the tail since this unknown event is replayed; historical trades/estimates
     // and explicit later risk resets are never silently reinterpreted.
-    let prior = replay_external_risk_tail(tx, p)?;
+    let (prior, before_steps) = replay_external_risk_tail(tx, p)?;
     anyhow::ensure!(
         prior == current_losses,
         "risk baseline changed independently; external evidence remains pending"
     );
     let inserted = trade.insert_or_ignore(tx)?;
-    let next_losses = if inserted {
+    let (next_losses, after_steps) = if inserted {
         replay_external_risk_tail(tx, p)?
     } else {
-        prior
+        (prior, before_steps.clone())
     };
     if inserted {
         tx.execute(
             "INSERT OR REPLACE INTO shadow_state(key,value) VALUES('consecutive_losses',?1)",
             [next_losses.to_string()],
         )?;
+        let audit = db::RiskDecisionAudit::new(
+            trade,
+            quantity,
+            audit_scope,
+            db::RiskTransition {
+                before: current_losses,
+                after: next_losses,
+                write: db::RiskStateWrite::Persisted,
+            },
+            db::RiskDecisionMode::ExecutionTailReplay {
+                anchor_row: p.risk_row_before,
+                anchor_id: p.risk_anchor_id.clone(),
+                anchor_losses: p.risk_streak_before,
+                before: before_steps,
+                after: after_steps,
+            },
+            db::RiskCommitMode::SameExecutionTransaction,
+            decided_at,
+        )?;
+        db::append_risk_decision(tx, &audit)?;
     }
     Ok((inserted, next_losses))
 }
@@ -433,20 +456,31 @@ struct ConfirmedExternalFill {
     stop_fill: bool,
 }
 
-fn replay_external_risk_tail(conn: &Connection, p: &PendingExternalClose) -> Result<u32> {
+fn replay_external_risk_tail(
+    conn: &Connection,
+    p: &PendingExternalClose,
+) -> Result<(u32, Vec<db::RiskReplayStep>)> {
     let mut statement = conn.prepare(
-        "SELECT rowid,exit_time,pnl FROM trades WHERE rowid>?1 ORDER BY exit_time,rowid",
+        "SELECT rowid,exit_time,pnl,trade_id FROM trades WHERE rowid>?1 ORDER BY exit_time,rowid",
     )?;
     let rows = statement.query_map([p.risk_row_before], |r| {
         Ok((
             r.get::<_, i64>(0)?,
             r.get::<_, String>(1)?,
             r.get::<_, f64>(2)?,
+            r.get::<_, String>(3)?,
         ))
     })?;
     let mut losses = p.risk_streak_before;
+    let mut steps = Vec::new();
     for row in rows {
-        let (_, time, pnl) = row?;
+        let (row_id, time, pnl, trade_id) = row?;
+        steps.push(db::RiskReplayStep {
+            row_id,
+            trade_id,
+            exit_time_utc: time.clone(),
+            net_pnl: db::RiskAuditAmount::try_from(pnl)?,
+        });
         let parsed = DateTime::parse_from_rfc3339(&format!("{}Z", time.replace(' ', "T")))?;
         anyhow::ensure!(
             parsed.format("%Y-%m-%d %H:%M:%S").to_string() == time && pnl.is_finite(),
@@ -460,7 +494,7 @@ fn replay_external_risk_tail(conn: &Connection, p: &PendingExternalClose) -> Res
             0
         };
     }
-    Ok(losses)
+    Ok((losses, steps))
 }
 
 fn pending_external_exists(conn: &Connection) -> Result<bool> {
@@ -1842,12 +1876,41 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
                             .to_string(),
                         ),
                     );
-                    if let Err(e) = self.breaker.record_trade_result(&self.conn, net_pnl) {
-                        ts_eprintln!(
+                    match self
+                        .breaker
+                        .record_trade_result_with_basis(&self.conn, net_pnl)
+                    {
+                        Ok(transition) => {
+                            // Preserve the existing memory-first risk policy. This is an
+                            // observation of separate writes, never a claim of atomic booking.
+                            let recorded = (|| -> Result<()> {
+                                let quantity = Quantity::new(filled_qty).ok_or_else(|| {
+                                    anyhow::anyhow!("invalid audited exit quantity")
+                                })?;
+                                let scope = self
+                                    .cost_scope
+                                    .clone()
+                                    .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound);
+                                let audit = db::RiskDecisionAudit::new(
+                                    &trade_rec,
+                                    quantity,
+                                    scope,
+                                    transition,
+                                    db::RiskDecisionMode::Immediate,
+                                    db::RiskCommitMode::LegacySeparateWrites,
+                                    now,
+                                )?;
+                                db::store_risk_decision(&self.conn, &audit)
+                            })();
+                            if let Err(e) = recorded {
+                                self.breaker.report_risk_audit_failure(e);
+                            }
+                        }
+                        Err(e) => ts_eprintln!(
                             "[Exit] [E01 Warning] Failed to update circuit breaker for {}: {}",
                             sym,
                             e
-                        );
+                        ),
                     }
                 }
                 // 只有全部平仓时才清空 peak 和 entry_time 跟踪与 pending_fill 锁;
@@ -4564,8 +4627,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
         next.booked.extend_from_slice(fills);
         next.validate()?;
         let tx = self.conn.transaction()?;
-        let (inserted, losses) =
-            commit_external_risk(&tx, &c.anchor, &trade, self.breaker.consecutive_losses)?;
+        let (inserted, losses) = commit_external_risk(
+            &tx,
+            &c.anchor,
+            &trade,
+            self.breaker.consecutive_losses,
+            self.cost_scope
+                .clone()
+                .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound),
+            f.quantity,
+            now,
+        )?;
         if !inserted {
             confirm_existing_trade(&tx, &trade)?;
         }
@@ -4652,6 +4724,26 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
             )?;
             db::insert_event(&tx,&now.to_rfc3339(),"position_closed",Some(sym),Some(&trade.trade_id),
                 Some(&json!({"exit_type":trade.exit_type,"exit_px":trade.exit_price,"size":size,"pnl":trade.pnl,"order_ownership":ownership}).to_string()))?;
+            let scope = self
+                .cost_scope
+                .clone()
+                .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound);
+            let quantity = Quantity::new(size)
+                .ok_or_else(|| anyhow::anyhow!("invalid internal audited quantity"))?;
+            let audit = db::RiskDecisionAudit::new(
+                trade,
+                quantity,
+                scope,
+                db::RiskTransition {
+                    before: self.breaker.consecutive_losses,
+                    after: losses,
+                    write: db::RiskStateWrite::Persisted,
+                },
+                db::RiskDecisionMode::Immediate,
+                db::RiskCommitMode::SameExecutionTransaction,
+                now,
+            )?;
+            db::append_risk_decision(&tx, &audit)?;
         }
         if remaining == 0.0 {
             db::clear_position_keys(&tx, sym)?;
@@ -4740,8 +4832,17 @@ impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {
     ) -> Result<Option<LiveTradeRecord>> {
         let trade = self.external_trade_record(p, f, now)?;
         let tx = self.conn.transaction()?;
-        let (inserted, next_losses) =
-            commit_external_risk(&tx, p, &trade, self.breaker.consecutive_losses)?;
+        let (inserted, next_losses) = commit_external_risk(
+            &tx,
+            p,
+            &trade,
+            self.breaker.consecutive_losses,
+            self.cost_scope
+                .clone()
+                .map_or(db::RiskAuditScope::Unbound, db::RiskAuditScope::Bound),
+            f.quantity,
+            now,
+        )?;
         if inserted {
             db::insert_event(&tx,&now.format("%Y-%m-%d %H:%M:%S").to_string(),"external_close",Some(p.symbol.as_str()),Some(&trade.trade_id),Some(&json!({"exit_px":trade.exit_price,"pnl":trade.pnl,"execution_confirmed":true,"fee_basis":"configured_taker","funding":"unallocated"}).to_string()))?;
         }
@@ -7560,6 +7661,7 @@ mod tests {
     include!("stop03_cancel_lifecycle_tests.rs");
     include!("open_lifecycle_audit_tests.rs");
     include!("external_close_evidence_tests.rs");
+    include!("risk_decision_audit_tests.rs");
     #[tokio::test]
     async fn cost_real_entry_ack_and_recovery_persist_oid_then_attribute_without_cloid() {
         use hl_client::models::{LedgerBatch, LedgerPage, LedgerSource, LedgerWindow};

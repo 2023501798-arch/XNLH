@@ -1,5 +1,5 @@
 use anyhow::Result;
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, Timelike, Utc};
 use quant_core::ClientOrderId;
 use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
@@ -4181,4 +4181,427 @@ mod cost_sidecar_tests {
             );
         }
     }
+}
+
+/// Signed finite money used only in an immutable decision DTO, never a new risk input.
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(try_from = "f64", into = "f64")]
+pub(crate) struct RiskAuditAmount(f64);
+impl TryFrom<f64> for RiskAuditAmount {
+    type Error = anyhow::Error;
+    fn try_from(value: f64) -> Result<Self> {
+        anyhow::ensure!(value.is_finite(), "non-finite risk audit amount");
+        Ok(Self(value))
+    }
+}
+impl From<RiskAuditAmount> for f64 {
+    fn from(v: RiskAuditAmount) -> Self {
+        v.0
+    }
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskAuditScope {
+    Bound(hl_client::models::LedgerScope),
+    Unbound,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskStateWrite {
+    Persisted,
+    MemoryOnly { error: String },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RiskTransition {
+    pub before: u32,
+    pub after: u32,
+    pub write: RiskStateWrite,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RiskReplayStep {
+    pub row_id: i64,
+    pub trade_id: String,
+    pub exit_time_utc: String,
+    pub net_pnl: RiskAuditAmount,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskDecisionMode {
+    Immediate,
+    ExecutionTailReplay {
+        anchor_row: i64,
+        anchor_id: Option<String>,
+        anchor_losses: u32,
+        before: Vec<RiskReplayStep>,
+        after: Vec<RiskReplayStep>,
+    },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskCommitMode {
+    LegacySeparateWrites,
+    SameExecutionTransaction,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskCostInput {
+    ConfiguredTakerFundingUnallocatedV1,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskTradeBinding {
+    NotChecked,
+    Matched,
+    Unavailable { reason: String },
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub(crate) enum RiskStoreObservation {
+    Matched,
+    Different { raw: String },
+    Missing,
+}
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct RiskDecisionAudit {
+    pub version: u32,
+    #[serde(
+        serialize_with = "serialize_risk_audit_utc",
+        deserialize_with = "deserialize_risk_audit_utc"
+    )]
+    pub decided_at: DateTime<Utc>,
+    pub scope: RiskAuditScope,
+    pub trade: quant_core::ledger::LiveTradeRecord,
+    pub quantity: quant_core::Quantity,
+    pub gross_pnl: RiskAuditAmount,
+    pub configured_fee_rate: RiskAuditAmount,
+    pub parameter_hash: String,
+    pub cost_input: RiskCostInput,
+    pub transition: RiskTransition,
+    pub mode: RiskDecisionMode,
+    pub commit_mode: RiskCommitMode,
+    pub trade_binding: RiskTradeBinding,
+    pub risk_store: RiskStoreObservation,
+}
+fn serialize_risk_audit_utc<S: serde::Serializer>(
+    t: &DateTime<Utc>,
+    s: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    s.serialize_str(&t.format("%Y-%m-%d %H:%M:%S").to_string())
+}
+fn deserialize_risk_audit_utc<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> std::result::Result<DateTime<Utc>, D::Error> {
+    let raw = String::deserialize(d)?;
+    risk_audit_time(&raw).map_err(serde::de::Error::custom)
+}
+fn risk_audit_time(raw: &str) -> Result<DateTime<Utc>> {
+    let t =
+        DateTime::parse_from_rfc3339(&format!("{}Z", raw.replace(' ', "T")))?.with_timezone(&Utc);
+    anyhow::ensure!(
+        t.format("%Y-%m-%d %H:%M:%S").to_string() == raw,
+        "risk audit time is not canonical UTC"
+    );
+    Ok(t)
+}
+impl RiskDecisionAudit {
+    pub(crate) fn new(
+        trade: &quant_core::ledger::LiveTradeRecord,
+        quantity: quant_core::Quantity,
+        scope: RiskAuditScope,
+        transition: RiskTransition,
+        mode: RiskDecisionMode,
+        commit_mode: RiskCommitMode,
+        now: DateTime<Utc>,
+    ) -> Result<Self> {
+        let direction = match trade.direction.as_str() {
+            "LONG" => 1.0,
+            "SHORT" => -1.0,
+            _ => anyhow::bail!("unknown risk direction"),
+        };
+        let value = Self {
+            version: 1,
+            decided_at: now
+                .with_nanosecond(0)
+                .ok_or_else(|| anyhow::anyhow!("invalid decision time"))?,
+            scope,
+            trade: trade.clone(),
+            quantity,
+            gross_pnl: RiskAuditAmount::try_from(
+                (trade.exit_price - trade.entry_price) * quantity.as_f64() * direction,
+            )?,
+            configured_fee_rate: RiskAuditAmount::try_from(crate::config::FEE_TAKER)?,
+            parameter_hash: crate::config::calculate_params_hash(),
+            cost_input: RiskCostInput::ConfiguredTakerFundingUnallocatedV1,
+            transition,
+            mode,
+            commit_mode,
+            trade_binding: RiskTradeBinding::NotChecked,
+            risk_store: RiskStoreObservation::Missing,
+        };
+        value.validate()?;
+        Ok(value)
+    }
+    pub(crate) fn validate(&self) -> Result<()> {
+        anyhow::ensure!(self.version == 1, "unsupported risk audit version");
+        anyhow::ensure!(
+            !self.trade.trade_id.trim().is_empty() && !self.trade.symbol.trim().is_empty(),
+            "missing risk execution identity"
+        );
+        anyhow::ensure!(
+            self.parameter_hash.len() == 64
+                && self.parameter_hash.bytes().all(|b| b.is_ascii_hexdigit()),
+            "invalid risk parameter hash"
+        );
+        anyhow::ensure!(
+            quant_core::Quantity::new(self.quantity.as_f64()).is_some(),
+            "invalid risk quantity"
+        );
+        anyhow::ensure!(
+            quant_core::Price::new(self.trade.entry_price).is_some()
+                && quant_core::Price::new(self.trade.exit_price).is_some(),
+            "invalid risk execution price"
+        );
+        for n in [
+            self.trade.pnl,
+            self.trade.pnl_pct,
+            self.trade.fee_total,
+            self.trade.funding_paid,
+            self.trade.score,
+            self.trade.confidence,
+            self.trade.signal_open_price,
+        ] {
+            anyhow::ensure!(n.is_finite(), "non-finite risk trade snapshot")
+        }
+        anyhow::ensure!(
+            self.trade.funding_paid == 0.0,
+            "unsupported non-legacy funding input"
+        );
+        anyhow::ensure!(self.configured_fee_rate.0 > 0.0, "invalid risk fee rate");
+        for t in [
+            &self.trade.ts,
+            &self.trade.entry_time,
+            &self.trade.exit_time,
+        ] {
+            risk_audit_time(t)?;
+        }
+        anyhow::ensure!(
+            self.trade.entry_time <= self.trade.exit_time,
+            "risk trade time order"
+        );
+        if let RiskAuditScope::Bound(scope) = &self.scope {
+            scope.validate()?;
+            anyhow::ensure!(scope.supported(), "unsupported risk scope")
+        }
+        anyhow::ensure!(
+            risk_audit_time(&self.trade.exit_time)? <= self.decided_at,
+            "decision predates execution"
+        );
+        let direction = match self.trade.direction.as_str() {
+            "LONG" => 1.0,
+            "SHORT" => -1.0,
+            _ => anyhow::bail!("invalid audited direction"),
+        };
+        let gross = self.gross_pnl.0;
+        let actual_gross =
+            (self.trade.exit_price - self.trade.entry_price) * self.quantity.as_f64() * direction;
+        let expected_fee = (self.trade.entry_price + self.trade.exit_price)
+            * self.quantity.as_f64()
+            * self.configured_fee_rate.0;
+        let tolerance =
+            64.0 * f64::EPSILON * 1.0_f64.max(gross.abs()).max(self.trade.fee_total.abs());
+        anyhow::ensure!(
+            (gross - actual_gross).abs() <= tolerance
+                && (self.trade.fee_total - expected_fee).abs() <= tolerance,
+            "audited quantity/price/fee basis mismatch"
+        );
+        if self.mode == RiskDecisionMode::Immediate {
+            let expected = if self.trade.pnl < 0.0 {
+                self.transition
+                    .before
+                    .checked_add(1)
+                    .ok_or_else(|| anyhow::anyhow!("audited loss overflow"))?
+            } else {
+                0
+            };
+            anyhow::ensure!(
+                self.transition.after == expected,
+                "audited immediate transition mismatch"
+            );
+        }
+        let expected = gross - self.trade.fee_total;
+        anyhow::ensure!(
+            (expected - self.trade.pnl).abs()
+                <= 64.0 * f64::EPSILON * 1.0_f64.max(gross.abs()).max(self.trade.fee_total.abs()),
+            "risk net does not match captured cost basis"
+        );
+        if let RiskDecisionMode::ExecutionTailReplay {
+            anchor_row,
+            anchor_id,
+            anchor_losses,
+            before,
+            after,
+        } = &self.mode
+        {
+            anyhow::ensure!(
+                *anchor_row >= 0 && ((*anchor_row == 0) == anchor_id.is_none()),
+                "invalid risk replay anchor"
+            );
+            for step in before.iter().chain(after) {
+                anyhow::ensure!(
+                    step.row_id > *anchor_row && !step.trade_id.trim().is_empty(),
+                    "invalid risk replay step"
+                );
+                risk_audit_time(&step.exit_time_utc)?;
+            }
+            anyhow::ensure!(
+                after
+                    .iter()
+                    .filter(|s| s.trade_id == self.trade.trade_id)
+                    .count()
+                    == 1
+                    && after.iter().any(|s| s.trade_id == self.trade.trade_id
+                        && s.exit_time_utc == self.trade.exit_time
+                        && s.net_pnl.0 == self.trade.pnl),
+                "new execution missing or mismatched in risk replay"
+            );
+            let replay = |steps: &[RiskReplayStep]| -> Result<u32> {
+                let mut losses = *anchor_losses;
+                let mut ids = std::collections::HashSet::new();
+                let mut previous = None;
+                for step in steps {
+                    anyhow::ensure!(ids.insert(step.row_id), "duplicate audited replay row");
+                    let ordering = (&step.exit_time_utc, step.row_id);
+                    anyhow::ensure!(
+                        previous.is_none_or(|p| p < ordering),
+                        "unordered audited replay"
+                    );
+                    previous = Some(ordering);
+                    losses = if step.net_pnl.0 < 0.0 {
+                        losses
+                            .checked_add(1)
+                            .ok_or_else(|| anyhow::anyhow!("audited replay overflow"))?
+                    } else {
+                        0
+                    };
+                }
+                Ok(losses)
+            };
+            anyhow::ensure!(
+                replay(before)? == self.transition.before
+                    && replay(after)? == self.transition.after,
+                "audited replay transition mismatch"
+            );
+            anyhow::ensure!(
+                after.len() == before.len() + 1 && before.iter().all(|b| after.contains(b)),
+                "audited replay changed prior facts"
+            );
+        }
+        Ok(())
+    }
+}
+/// Read-only lookup; old trades have no reconstructed decision evidence.
+pub(crate) fn load_risk_decision(
+    conn: &Connection,
+    trade_id: &str,
+) -> Result<Option<RiskDecisionAudit>> {
+    use rusqlite::OptionalExtension;
+    let present:bool=conn.query_row("SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table' AND name='risk_decision_audit')",[],|r|r.get(0))?;
+    if !present {
+        return Ok(None);
+    }
+    let raw: Option<(Option<String>, String)> = conn
+        .query_row(
+            "SELECT CASE WHEN length(CAST(payload AS BLOB))<=1048576 THEN payload END,sha256 FROM risk_decision_audit WHERE trade_id=?1",
+            [trade_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()?;
+    let Some((payload, digest)) = raw else {
+        return Ok(None);
+    };
+    let payload =
+        payload.ok_or_else(|| anyhow::anyhow!("oversized or null risk audit snapshot"))?;
+    anyhow::ensure!(
+        payload.len() <= 1024 * 1024,
+        "oversized risk audit snapshot"
+    );
+    use sha2::Digest;
+    anyhow::ensure!(
+        format!("{:x}", sha2::Sha256::digest(payload.as_bytes())) == digest,
+        "risk audit digest mismatch"
+    );
+    let audit: RiskDecisionAudit = serde_json::from_str(&payload)?;
+    audit.validate()?;
+    anyhow::ensure!(
+        audit.trade.trade_id == trade_id,
+        "risk audit key/payload mismatch"
+    );
+    Ok(Some(audit))
+}
+fn bind_risk_trade(conn: &Connection, t: &quant_core::ledger::LiveTradeRecord) -> RiskTradeBinding {
+    let result:rusqlite::Result<(i64,i64)>=conn.query_row("SELECT COUNT(*),COALESCE(SUM(ts=?2 AND symbol=?3 AND direction=?4 AND alpha_name=?5 AND entry_price=?6 AND exit_price=?7 AND entry_time=?8 AND exit_time=?9 AND exit_type=?10 AND pnl=?11 AND pnl_pct=?12 AND fee_total=?13 AND score=?14 AND confidence=?15 AND reason=?16 AND signal_period=?17 AND funding_paid=?18 AND signal_open_price=?19),0) FROM trades WHERE trade_id=?1",
+ params![t.trade_id,t.ts,t.symbol,t.direction,t.alpha_name,t.entry_price,t.exit_price,t.entry_time,t.exit_time,t.exit_type,t.pnl,t.pnl_pct,t.fee_total,t.score,t.confidence,t.reason,t.signal_period,t.funding_paid,t.signal_open_price],|r|Ok((r.get(0)?,r.get(1)?)));
+    match result {
+        Ok((1, 1)) => RiskTradeBinding::Matched,
+        Ok((count, matched)) => RiskTradeBinding::Unavailable {
+            reason: format!("trade rows={count}, exact matches={matched}"),
+        },
+        Err(e) => RiskTradeBinding::Unavailable {
+            reason: e.to_string(),
+        },
+    }
+}
+/// Caller owns the transaction; external rollback also removes the audit.
+pub(crate) fn append_risk_decision(tx: &Connection, audit: &RiskDecisionAudit) -> Result<()> {
+    use rusqlite::OptionalExtension;
+    use sha2::Digest;
+    anyhow::ensure!(!tx.is_autocommit(), "risk audit requires a transaction");
+    let mut snapshot = audit.clone();
+    snapshot.validate()?;
+    if let Some(existing) = load_risk_decision(tx, &snapshot.trade.trade_id)? {
+        snapshot.trade_binding = existing.trade_binding.clone();
+        snapshot.risk_store = existing.risk_store.clone();
+        anyhow::ensure!(existing == snapshot, "conflicting immutable risk decision");
+        return Ok(());
+    }
+    snapshot.trade_binding = bind_risk_trade(tx, &snapshot.trade);
+    let raw: Option<String> = tx
+        .query_row(
+            "SELECT value FROM shadow_state WHERE key='consecutive_losses'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    snapshot.risk_store = match raw {
+        Some(s) if s.parse::<u32>().ok() == Some(snapshot.transition.after) => {
+            RiskStoreObservation::Matched
+        }
+        Some(raw) => RiskStoreObservation::Different { raw },
+        None => RiskStoreObservation::Missing,
+    };
+    if snapshot.commit_mode == RiskCommitMode::SameExecutionTransaction {
+        anyhow::ensure!(
+            snapshot.trade_binding == RiskTradeBinding::Matched
+                && snapshot.risk_store == RiskStoreObservation::Matched,
+            "atomic risk audit binding mismatch"
+        )
+    }
+    let payload = serde_json::to_string(&snapshot)?;
+    anyhow::ensure!(
+        payload.len() <= 1024 * 1024,
+        "oversized risk decision audit"
+    );
+    tx.execute_batch("CREATE TABLE IF NOT EXISTS risk_decision_audit(trade_id TEXT PRIMARY KEY NOT NULL,payload TEXT NOT NULL,sha256 TEXT NOT NULL)")?;
+
+    tx.execute(
+        "INSERT INTO risk_decision_audit(trade_id,payload,sha256) VALUES(?1,?2,?3)",
+        params![
+            snapshot.trade.trade_id,
+            payload,
+            format!("{:x}", sha2::Sha256::digest(payload.as_bytes()))
+        ],
+    )?;
+    Ok(())
+}
+pub(crate) fn store_risk_decision(conn: &Connection, audit: &RiskDecisionAudit) -> Result<()> {
+    let tx = conn.unchecked_transaction()?;
+    append_risk_decision(&tx, audit)?;
+    tx.commit()?;
+    Ok(())
 }

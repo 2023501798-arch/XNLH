@@ -741,13 +741,18 @@ impl BreakerMonitor {
         Ok(true)
     }
 
-    pub fn record_trade_result(&mut self, conn: &Connection, pnl: f64) -> Result<()> {
+    pub(crate) fn record_trade_result_with_basis(
+        &mut self,
+        conn: &Connection,
+        pnl: f64,
+    ) -> Result<crate::db::RiskTransition> {
+        let before = self.consecutive_losses;
         if pnl < 0.0 {
             self.consecutive_losses += 1;
         } else {
             self.consecutive_losses = 0;
         }
-        if let Err(e) = conn.execute(
+        let write = if let Err(e) = conn.execute(
             "INSERT OR REPLACE INTO shadow_state (key, value) VALUES ('consecutive_losses', ?)",
             params![self.consecutive_losses.to_string()],
         ) {
@@ -757,8 +762,37 @@ impl BreakerMonitor {
                 e
             );
             self.alert_persist_failure("consecutive_losses", &e);
+            crate::db::RiskStateWrite::MemoryOnly {
+                error: e.to_string(),
+            }
+        } else {
+            crate::db::RiskStateWrite::Persisted
+        };
+        Ok(crate::db::RiskTransition {
+            before,
+            after: self.consecutive_losses,
+            write,
+        })
+    }
+    #[cfg(test)]
+    pub fn record_trade_result(&mut self, conn: &Connection, pnl: f64) -> Result<()> {
+        self.record_trade_result_with_basis(conn, pnl).map(|_| ())
+    }
+    pub(crate) fn report_risk_audit_failure(&self, err: impl std::fmt::Display) {
+        ts_eprintln!("[RiskAudit] decision evidence unavailable: {}", err);
+        if let Some(alert) = self.alert.clone() {
+            let reason = err
+                .to_string()
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            let msg=format!("⚠️ <b>风险决定依据未留存</b>\n错误: {}\n现有风险处理保持原路径；不能据此推断成交或连亏落盘成功/失败，请核查SQLite。",reason);
+            if tokio::runtime::Handle::try_current().is_ok() {
+                tokio::spawn(async move {
+                    alert.send(&msg).await;
+                });
+            }
         }
-        Ok(())
     }
 }
 
