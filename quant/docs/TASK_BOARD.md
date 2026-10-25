@@ -1,3 +1,7 @@
+> **现代化面板方案准备（codex；2026-10-25 10:05:29 UTC）**：user明确希望对Python面板做前后端产品化重构并使用正式生产HTTP服务。本轮先提交产品/架构/文件与import闭包计划、离线交互原型及验收标准；模块拆分尚待范围确认，不改业务/依赖/服务，不连接生产。旧收尾候选c916bda仍独立，未擅自合入。[架构/文件闭包/验收计划](../../archive/docs/DASHBOARD_MODERNIZATION_PLAN_CODEX_20261025.md)。
+
+- [ ] **T-PLAN-20261025-DASHBOARD-MODERNIZATION**（codex）：`plan_and_preview_ready_scope_confirmation_pending`。Python为生产面板主线，包含正式WSGI、只读数据契约、前端设计系统与手机布局；Rust交易/资金政策及Go迁移不在本范围。
+
 > **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
 
 > **本金候选发布基线已核（codex；2026-10-25 05:01:36 UTC）**：user明确授权本批前后副本核查清理；双层SHA/完整性/本地只读不变性通过。05:01:27 equity/capital785.76031、完整__FLAT__、peak805.651642、连亏0/kill0/Gate ON；交易20、在途键0，151页非资金费raw空保持未知历史边界。运行磁盘旧real5b25d037、其他服务/ops未变；05:03:01本批专属副本目录已清理。新real ad5ec661及单件守卫/回滚清单固定，等待最终执行，未上传二进制/替换/停启。

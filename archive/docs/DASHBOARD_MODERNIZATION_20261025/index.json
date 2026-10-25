@@ -1,0 +1,38 @@
+{
+  "baseline": "99e7e0b8a66bed3c3966c358322eb980b22ad74b",
+  "created_utc": "2026-10-25T10:10:46.549134+00:00",
+  "kind": "architecture plan and synthetic offline UI prototype; no business implementation",
+  "local_interactive_artifact": "D:/XNLH/scratch/dashboard-modernization-20261025/preview.html",
+  "preferences": "professional dark and full mobile are provisional; async response pending",
+  "scope_authorization": "module split and production changes not approved",
+  "files": {
+    "closure-before.json": {
+      "sha256": "c8946b5f8be4462abbb20c38eba78c4d06ff277860bf8ff6815beb1d655406b8",
+      "bytes": 4268
+    },
+    "prototype-source.txt": {
+      "sha256": "b633717ec91ea4cc525cef8f25a5c8781e14b7fb19618ccf1f8ed20eace7b5a2",
+      "bytes": 25700
+    },
+    "preview-mobile390.png": {
+      "sha256": "1462ddf5b5bdb51fd22543603146789eff718e895be64ebb4641d7200aba4edc",
+      "bytes": 75380
+    },
+    "preview-desktop.png": {
+      "sha256": "4655858e90e6dd20983892b85519d1d3dc1dec88e2617353bac05233da8b6860",
+      "bytes": 139645
+    },
+    "preview-costs.png": {
+      "sha256": "1b09affc61d07a6d096f264706b5a5c264ab3aaab12332396de13b01576d568a",
+      "bytes": 78098
+    },
+    "preview-unavailable.png": {
+      "sha256": "062d3814a0125e06e453b11e1d274f3462c9f6a252fe50efa657634b6ef3d491",
+      "bytes": 141306
+    },
+    "preview-validation.json": {
+      "sha256": "a7d58498bc3996716249300f0e47555aee1961d00c1aacccbbedcebb3176c4d7",
+      "bytes": 1322
+    }
+  }
+}

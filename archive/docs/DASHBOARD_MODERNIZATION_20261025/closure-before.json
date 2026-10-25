@@ -1,0 +1,199 @@
+{
+  "base": "99e7e0b",
+  "direct_imports": {
+    "quant/dashboard/app.py": [
+      {
+        "line": 7,
+        "module": "sys,os,sqlite3,subprocess,shutil,time,json"
+      },
+      {
+        "line": 8,
+        "module": "datetime"
+      },
+      {
+        "line": 9,
+        "module": "pathlib"
+      },
+      {
+        "line": 10,
+        "module": "flask"
+      },
+      {
+        "line": 11,
+        "module": "pandas"
+      },
+      {
+        "line": 12,
+        "module": "numpy"
+      },
+      {
+        "line": 26,
+        "module": "trading.strategy_config"
+      },
+      {
+        "line": 27,
+        "module": "trading.signal_builder"
+      },
+      {
+        "line": 28,
+        "module": "trading.factor_base"
+      },
+      {
+        "line": 29,
+        "module": "trading.factors"
+      },
+      {
+        "line": 39,
+        "module": "dotenv"
+      },
+      {
+        "line": 83,
+        "module": "gzip"
+      },
+      {
+        "line": 785,
+        "module": "threading"
+      },
+      {
+        "line": 71,
+        "module": "hmac"
+      },
+      {
+        "line": 635,
+        "module": "asyncio,aiohttp,json"
+      },
+      {
+        "line": 750,
+        "module": "time,ccxt"
+      },
+      {
+        "line": 1002,
+        "module": "trading.health"
+      },
+      {
+        "line": 1010,
+        "module": "trading.signal_builder"
+      },
+      {
+        "line": 1121,
+        "module": "psutil"
+      },
+      {
+        "line": 1530,
+        "module": "json"
+      },
+      {
+        "line": 1531,
+        "module": "datetime"
+      },
+      {
+        "line": 1727,
+        "module": "re"
+      },
+      {
+        "line": 167,
+        "module": "datetime"
+      },
+      {
+        "line": 497,
+        "module": "json,time"
+      },
+      {
+        "line": 1130,
+        "module": "data.market_calendar"
+      },
+      {
+        "line": 1131,
+        "module": "datetime"
+      },
+      {
+        "line": 1167,
+        "module": "trading"
+      },
+      {
+        "line": 1415,
+        "module": "backtest.presets"
+      },
+      {
+        "line": 296,
+        "module": "datetime"
+      },
+      {
+        "line": 1596,
+        "module": "quant.hl.symbols"
+      }
+    ],
+    "quant/trading/health.py": [
+      {
+        "line": 12,
+        "module": "os"
+      },
+      {
+        "line": 13,
+        "module": "sqlite3"
+      },
+      {
+        "line": 14,
+        "module": "pandas"
+      },
+      {
+        "line": 15,
+        "module": "numpy"
+      },
+      {
+        "line": 16,
+        "module": "datetime"
+      },
+      {
+        "line": 17,
+        "module": "typing"
+      },
+      {
+        "line": 18,
+        "module": "trading.db"
+      },
+      {
+        "line": 19,
+        "module": "trading.strategy_config"
+      }
+    ],
+    "quant/trading/db.py": [
+      {
+        "line": 1,
+        "module": "sqlite3"
+      },
+      {
+        "line": 2,
+        "module": "os"
+      },
+      {
+        "line": 3,
+        "module": "contextlib"
+      },
+      {
+        "line": 4,
+        "module": "pathlib"
+      },
+      {
+        "line": 9,
+        "module": "config.paths"
+      },
+      {
+        "line": 14,
+        "module": "config.settings"
+      }
+    ]
+  },
+  "references": [
+    "quant/tests/test_system_audit_remaining.py:38:    functions_from_source(\"quant/dashboard/app.py\",",
+    "quant/tests/test_system_audit_remaining.py:237:ns = runpy.run_path('quant/dashboard/app.py')",
+    "quant/hl/__init__.py:24:  - 生产三个入口 (quant/universe/run_daily.py, quant/dashboard/app.py,",
+    "quant/scripts/check_breadth.py:48:# env 覆盖 > 本地布局 quant/data > 服务器布局 <root>/data (与 dashboard app.py 同款回退)",
+    "quant/scripts/deploy.py:95:    ('quant/dashboard/app.py',           'quant/dashboard/'),",
+    "quant/tests/test_risk_review_regressions.py:120:    import dashboard.app as module",
+    "quant/tests/test_risk_review_regressions.py:142:    import dashboard.app as module",
+    "quant/tests/test_dashboard_readonly.py:16:import dashboard.app as dash_app",
+    "quant/tests/test_engine_fixes_20260816.py:839:    import dashboard.app as dash_app"
+  ],
+  "coverage_note": "source/test/deploy and shared-asset consumers; dynamic imports need recheck before each implementation batch"
+}

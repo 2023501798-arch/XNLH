@@ -1,0 +1,66 @@
+[
+  {
+    "name": "desktop",
+    "returncode": 0,
+    "screenshot": true,
+    "result": {
+      "viewport": [
+        1578,
+        1096
+      ],
+      "width": 1578,
+      "navPass": true,
+      "drawerOpened": true,
+      "drawerClosed": true,
+      "invalidCleared": true,
+      "errors": [],
+      "equity": "12,840.50"
+    }
+  },
+  {
+    "name": "mobile-390",
+    "returncode": 0,
+    "screenshot": true,
+    "result": {
+      "width": 390,
+      "scroll": 390,
+      "inner": "{\"viewport\":[390,1130],\"width\":390,\"navPass\":true,\"drawerOpened\":true,\"drawerClosed\":true,\"invalidCleared\":true,\"errors\":[],\"equity\":\"12,840.50\"}"
+    }
+  },
+  {
+    "name": "unavailable",
+    "returncode": 0,
+    "screenshot": true,
+    "result": {
+      "viewport": [
+        1578,
+        1096
+      ],
+      "width": 1578,
+      "navPass": true,
+      "drawerOpened": true,
+      "drawerClosed": true,
+      "invalidCleared": true,
+      "errors": [],
+      "equity": "—"
+    }
+  },
+  {
+    "name": "costs",
+    "returncode": 0,
+    "screenshot": true,
+    "result": {
+      "viewport": [
+        1578,
+        1096
+      ],
+      "width": 1578,
+      "navPass": true,
+      "drawerOpened": true,
+      "drawerClosed": true,
+      "invalidCleared": true,
+      "errors": [],
+      "equity": "12,840.50"
+    }
+  }
+]
