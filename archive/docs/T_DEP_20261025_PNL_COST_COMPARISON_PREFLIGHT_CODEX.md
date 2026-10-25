@@ -1,7 +1,7 @@
 # 退出风险与费用只读差异：单件 real 发布前检
 
 - 负责人：codex；北京时间任务日 2026-10-25。
-- 状态：`baseline_verified_pending_final_execute`。用户已明确“部署”；本批数据库副本与完整基线后的最终执行尚待授权，未上传、停服或替换。
+- 状态：`deployed_verified_pending_docs_merge`。用户已明确“部署”；本批数据库副本与完整基线后的最终执行尚待授权，未上传、停服或替换。
 - 已合主干：`156e2fa5d3ff5621341602cec5e8b5cf6d1769cc`。
 - 业务构建源：`6d0b06a7d83cb1e803effd8f821ad68bd0089e32`。本工作树干净，与已合主干在 quant-rs、quant-go、quant/scripts、quant/services 的差分为空。复用该源最终全量 13/13、直接退出码0与571 Rust测试证据，不重复门禁。
 
@@ -64,3 +64,7 @@
 - **已本地固化、bash -n通过但未执行的守卫回滚命令**：`wsl -d Ubuntu-24.04 bash /mnt/d/XNLH/scratch/deploy-pnl-comparison-20261025/rollback-real.sh --execute-approved`。仅在本批已生成旧备份、且线上仍为本批新SHA时恢复旧real并停启该服务；无数据库/ops恢复。回滚另需明确授权。脚本全文随本节证据归档，远端尚未放脚本。
 
 原始收据及回滚模板归档：[索引](PNL_COMPARISON_DEPLOY_20261025/index.json)、[收据包](PNL_COMPARISON_DEPLOY_20261025/preflight-receipts.tar.gz)。数据库副本只在本地scratch留存，不进Git。本轮只有副本核查和既定临时清理，没有生产二进制上传、替换或重启。
+
+## 执行状态更新
+
+user已明确“执行本批 real 部署”；本批已单件替换并重启real，PID2852486/新5b25d037，财务风控无漂移，后台首轮摘要真实输出不可用边界，专属暂存已清理。前文待授权描述是当时前检快照；实际见[执行收据](T_DEP_20261025_PNL_COST_COMPARISON_EXECUTION_CODEX.md)。
