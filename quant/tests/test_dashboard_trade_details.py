@@ -75,7 +75,18 @@ def test_real_js_costs_logs_and_escaping(relative):
     assert.equal(ctx.evalInContext("ledgerTotalMoney('0x10')"),'记录不全');
     ctx.evalInContext(`DATA.trades=[{symbol:'CRWV',direction:'LONG',entry_price:100,exit_price:101,pnl:-0.1234,pnl_pct:-0.001234,fee_total:0.0535,funding_paid:0,exit_type:'timeout'}]; renderTrades();`);
     let html=ctx.getEl('trades-body').innerHTML;
-    assert(html.includes('0.0535')); assert(html.includes('-$0.1234'));
+    assert(html.includes('$0.05')); assert(html.includes('-$0.12'));
+    assert(!html.includes('FUNDING'));
+    assert(!ctx.getEl('trades-cards').innerHTML.includes('FUNDING'));
+    assert.equal((html.match(/<td[ >]/g)||[]).length,9);
+    for(const id of ['stat-trades','stat-winrate','stat-pf','stat-avgwin','stat-avgloss','stat-fees']) ctx.getEl(id).nextElementSibling={textContent:''};
+    ctx.document.querySelector=(selector)=>selector.startsWith('#stat-') ? ctx.getEl(selector.slice(1)) : null;
+    ctx.evalInContext(`DATA.stats={total_trades:1,wins:1,losses:0,avg_win:1,avg_loss:0,ledger_costs:{total:'99.999',fees:{valid:true,total:'0.0535',records:1}}};renderStats();`);
+    assert.equal(ctx.getEl('stat-fees').textContent,'$0.05');
+    assert(!ctx.getEl('stat-fees-coverage').textContent.includes('资金费'));
+    assert.equal(ctx.evalInContext('DATA.trades[0].pnl'),-0.1234);
+    assert.equal(ctx.evalInContext("ledgerMoney(2.52645984)"),'$2.53');
+    assert.equal(ctx.evalInContext("ledgerTotalMoney('9007199254740993.105')"),'$9,007,199,254,740,993.11');
     assert(!html.includes('0.1769')); assert(ctx.getEl('trades-cards').innerHTML.includes('FEE'));
     ctx.evalInContext(`DATA.signals=[{symbol:'<img src=x>',direction:'FLAT',confidence:.8,score:0,status:'FLAT',display_date:'10-25',display_ts:'13:00:03',reason:'dual_mode_1h'}]; renderSignals();`);
     html=ctx.getEl('siglog').innerHTML;
@@ -102,3 +113,4 @@ def test_existing_opacity_is_preserved_and_mobile_cost_cards_are_mounted():
         assert 'id="trades-cards"' in html
         assert 'audit-tab-evidence' not in html
         assert 'audit-tab-declog' not in html
+        assert '<th>FUNDING</th>' not in html

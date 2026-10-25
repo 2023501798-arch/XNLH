@@ -120,14 +120,17 @@ function acceptPositionMonitor(d) {
 function ledgerMoney(value) {
   if (value == null) return '—';
   if (typeof value !== 'number' || !Number.isFinite(value)) return '记录异常';
-  return (value < 0 ? '-$' : '$') + Math.abs(value).toLocaleString('en-US', {minimumFractionDigits:4,maximumFractionDigits:8});
+  return (value < 0 ? '-$' : '$') + Math.abs(value).toLocaleString('en-US', {minimumFractionDigits:2,maximumFractionDigits:2});
 }
 
 function ledgerTotalMoney(value) {
   if (typeof value !== 'string' || !/^-?\d+(?:\.\d+)?$/.test(value)) return '记录不全';
   const negative=value.startsWith('-');
-  const parts=(negative ? value.slice(1) : value).split('.');
-  return (negative ? '-$' : '$')+parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',')+'.'+(parts[1] || '').padEnd(4,'0');
+  const [whole,fraction='']=(negative ? value.slice(1) : value).split('.');
+  let cents=BigInt(whole)*100n+BigInt((fraction+'00').slice(0,2));
+  if ((fraction[2] || '0') >= '5') cents+=1n;
+  const dollars=(cents/100n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',');
+  return (negative && cents>0n ? '-$' : '$')+dollars+'.'+(cents%100n).toString().padStart(2,'0');
 }
 
 async function fetchPositionMonitor() {
@@ -1061,9 +1064,9 @@ function renderStats() {
   }
   const fees=s.ledger_costs && s.ledger_costs.fees;
   const feeEl=document.getElementById('stat-fees');
-  if(feeEl)feeEl.textContent=s.ledger_costs ? ledgerTotalMoney(s.ledger_costs.total) : '记录不全';
+  if(feeEl)feeEl.textContent=fees && fees.valid === true ? ledgerTotalMoney(fees.total) : '记录不全';
   const coverage=document.getElementById('stat-fees-coverage');
-  if(coverage)coverage.textContent=fees && fees.valid === true ? '手续费 + 资金费 · '+fees.records+' 笔' : '待检查账本费用记录';
+  if(coverage)coverage.textContent=fees && fees.valid === true ? '手续费 · '+fees.records+' 笔' : '待检查账本费用记录';
   const winRate = s.total_trades > 0 ? (s.wins / s.total_trades * 100) : 0;
 
   document.getElementById('stat-trades').textContent = s.total_trades;
@@ -1202,7 +1205,7 @@ function renderTrades() {
       <td>--</td>
       <td>--</td>
       <td>--</td>
-      <td>未结算</td><td>未结算</td>
+      <td>未结算</td>
       <td><span class="tag-open">OPEN</span></td>
     </tr>`;
     cards += `<div class="trade-card">
@@ -1221,7 +1224,7 @@ function renderTrades() {
     const pnlPct=typeof t.pnl_pct === 'number' && Number.isFinite(t.pnl_pct) ? t.pnl_pct*100 : null;
     const isPnlPos=typeof t.pnl === 'number' && t.pnl >= 0;
     const pctText=pnlPct == null ? '—' : (pnlPct >= 0 ? '+' : '')+fmt(pnlPct,2)+'%';
-    const pnlUsd = typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? (t.pnl >= 0 ? '+$' : '-$') + Math.abs(t.pnl).toLocaleString('en-US',{minimumFractionDigits:4,maximumFractionDigits:8}) : '缺记录';
+    const pnlUsd = typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? (t.pnl >= 0 ? '+$' : '-$') + Math.abs(t.pnl).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '缺记录';
     html += `<tr>
       <td>${time}</td>
       <td>${t.symbol || '--'}</td>
@@ -1231,7 +1234,6 @@ function renderTrades() {
       <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pctText}</td>
       <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pnlUsd}</td>
       <td>${ledgerMoney(t.fee_total)}</td>
-      <td>${ledgerMoney(t.funding_paid)}</td>
       <td>${exitBadge(t)}</td>
     </tr>`;
     cards += `<div class="trade-card">
@@ -1241,10 +1243,10 @@ function renderTrades() {
         <span class="tc-time">${time}</span></div>
       <div class="tc-bottom"><span>${fmtPrice(entry)} → ${fmtPrice(exit)}</span>
         <span class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pnlUsd} (${pctText})</span></div>
-      <div class="trade-costs"><span>FEE ${ledgerMoney(t.fee_total)}</span><span>FUNDING ${ledgerMoney(t.funding_paid)}</span></div>
+      <div class="trade-costs"><span>FEE ${ledgerMoney(t.fee_total)}</span></div>
     </div>`;
   });
-  document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="10" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
+  document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="9" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
   const cardsEl = document.getElementById('trades-cards');
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
 }

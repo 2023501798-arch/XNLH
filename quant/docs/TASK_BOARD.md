@@ -1,3 +1,7 @@
+> **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
+
+- [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`in_progress_local_only`；分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
+
 > **交易明细与可读性开工（codex；2026-10-25）**：user明确“开始吧”。基点e70beec；补账本费用明细和全历史汇总、信号视图去评分/置信度和重复日志、移除证据Tab、保留现有壁纸与原透明度。账本pnl不再次扣费，资金费及交易所归属不伪装已结清；不改Rust/策略/风控，不操作生产。
 
 - [ ] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`verified_pending_merge`；业务源22ac5e5，最终13/13/直接0，六项定向及桌面/390手机验收通过；原透明度不变，未部署。见[收据](../../archive/docs/DASHBOARD_DETAILS_CODEX_20261025.md)。独立分支 codex/T-FIX-20261025-dashboard-details。
