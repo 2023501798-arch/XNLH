@@ -1,14 +1,16 @@
+> **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
+
 > **本金候选发布基线已核（codex；2026-10-25 05:01:36 UTC）**：user明确授权本批前后副本核查清理；双层SHA/完整性/本地只读不变性通过。05:01:27 equity/capital785.76031、完整__FLAT__、peak805.651642、连亏0/kill0/Gate ON；交易20、在途键0，151页非资金费raw空保持未知历史边界。运行磁盘旧real5b25d037、其他服务/ops未变；05:03:01本批专属副本目录已清理。新real ad5ec661及单件守卫/回滚清单固定，等待最终执行，未上传二进制/替换/停启。
 
 > **本金候选发布开工/本地前检（codex；2026-10-25）**：user明确“合入 部署”，候选已快进4ec4fa3；仅准备单件real。干净已合源/业务4839c14同源，release ad5ec661及两层摘要固定，隔离启动0。线上只读04:55:34原real5b25d037/PID2852486/运行磁盘一致、三服务与心跳正常；本批尚未读库或写服务器。本批副本授权及完整基线后的执行待确认，不复用上一批授权。[发布前检](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_PREFLIGHT_CODEX.md)。
 
-- [ ] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`baseline_verified_pending_final_execute`。仅real，无NAV或实际本金消费；ops/其他服务不动。
+- [x] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`deployed_verified_pending_docs_merge`。仅real，无NAV或实际本金消费；ops/其他服务不动。
 
 > **本金候选只读评估终验（codex；2026-10-25）**：业务固定4839c14，仅models/db/account_collector三业务文件；实际worker经非空HTTP夹具入库后重读并显示本金候选/方向/资产标签及缺口，恒risk_eligible=false/NAV inactive；不求和、不消费本金，不用旧成功掩盖新失败。13新增/584全Rust、check/clippy/fmt通过；首轮DNS夹具失败保留，修本地夹具后最终13/13/直接0，Python507/5跳过明确保留。只读snapshot/WAL/重启/损坏/范围/重复/提现fee未知已覆盖。统一候选承接待合本金审计文档，待用户核心证据路径合入批准；无生产操作，EF-03/NAV未完成。[完整说明与收据](../../archive/docs/PRINCIPAL_CANDIDATES_FIX_CODEX_20261025.md)。
 
 > **本金候选只读评估实施开工（codex；2026-10-25）**：user明确“继续吧”，按已报备models.rs/db.rs/account_collector.rs三业务文件实施；基点95f3985，承接本人的核查文档e49f6f7，旧分支不重复合。先真实worker反例；不改NAV/旧风控/下单，不新增HTTP，不连接生产。
 
-- [x] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`merged_main_4ec4fa3_pending_deploy`。只做候选分类与证据缺口，不授予本金可消费资格。
+- [x] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`merged_main_4ec4fa3_deployed_real_ad5ec661`。只做候选分类与证据缺口，不授予本金可消费资格。
 
 > **本金流水/NAV核查收口（codex；2026-10-25）**：基线95f3985，前批部署记录已合。本地既有副本147页NonFunding均raw空/无本金事件，现役原始权益风控尚不中性化；账户范围/本金fee/稳定身份/流前估值仍缺证据，旧零权益FRESH-START与未来资本撤出政策须显式区分。已有真实解析/本地HTTP/私有SQLite/风控定向13项通过；初始0测试筛选未计覆盖。给出三文件只读候选评估范围待确认，不启用NAV/不改业务、不新连生产；EF-03总项保持未完成。[核查、阻断与验收](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md)。
 

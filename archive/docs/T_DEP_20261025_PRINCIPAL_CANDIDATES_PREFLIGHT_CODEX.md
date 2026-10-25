@@ -2,7 +2,7 @@
 
 ## 当前状态与来源
 
-状态 `baseline_verified_pending_final_execute`。user已明确“合入 部署”；候选已纯快进合入，本地main=origin/main=`4ec4fa36bf0a6a233aa3db2084d3d896dc030c77`。保留main中用户原有CLAUDE.md/.claude/settings.json删除，不恢复或提交它们。
+状态 `deployed_verified_pending_docs_merge`。user已明确“合入 部署”；候选已纯快进合入，本地main=origin/main=`4ec4fa36bf0a6a233aa3db2084d3d896dc030c77`。保留main中用户原有CLAUDE.md/.claude/settings.json删除，不恢复或提交它们。
 
 本批发布分支codex/T-DEP-20261025-PRINCIPAL-CANDIDATES基于该最新远程主干。业务门禁源`4839c14376ba862c34db20fda4e1f365c1e5454f`与已合来源在quant-rs/quant-go/quant/scripts/quant/services差分为空，构建前后干净。复用同源最终13/13/数字0、584 Rust、13项新增实际worker/SQLite/解析用例，不为部署重复全量门禁。
 
@@ -67,3 +67,7 @@
 - **本地守卫回滚命令**：`wsl -d Ubuntu-24.04 bash /mnt/d/XNLH/scratch/deploy-principal-candidates-20261025/rollback-real.sh --execute-approved`。bash -n已通过，未执行；只在已生成本批旧备份且当前仍为本批新SHA时，恢复旧real并停启该服务，不恢复数据库/ops。回滚另需授权，目前远端尚未生成本批二进制备份。
 
 [本批副本收据索引](PRINCIPAL_DEPLOY_20261025/baseline-index.json)｜[原始收据与回滚模板](PRINCIPAL_DEPLOY_20261025/baseline-receipts.tar.gz)。本批副本授权已取得，无需重复；实际切换仍需完整前基线报备后的最终“执行”。
+
+## 最新执行结果
+
+user已明确“执行本批 real 部署”；05:09:37 UTC单件real替换启动PID2855416/新ad5ec661双SHA一致，前后财务风控不变，首轮自然NonFunding已真实输出空观察及不可消费边界；05:17:19旧备份复核、专属暂存清理完成。前文待授权为当时前检快照，当前见[执行收据](T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
