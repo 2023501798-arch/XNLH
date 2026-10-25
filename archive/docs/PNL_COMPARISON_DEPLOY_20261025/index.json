@@ -1,0 +1,43 @@
+{
+  "purpose": "Authorized read-only backup baseline and single-real preflight; no production cutover",
+  "files": {
+    "baseline-receipt.json": {
+      "size": 586,
+      "sha256": "dad91163aae3a3f350504f06f7b2b0874b622d129462ef70b9f5d131a1b535a7"
+    },
+    "baseline-analysis.json": {
+      "size": 2974,
+      "sha256": "6a97c41dcc3ea22f19b9424a89dba636b3966148a5b9c25ac50301fc2997c44c"
+    },
+    "baseline-fetch.log": {
+      "size": 2050,
+      "sha256": "87fa9d35f0da712e4bfc5937ed947c3103fb29d8b7906cc37c4d9d04352cbf5d"
+    },
+    "baseline-cleanup.log": {
+      "size": 6,
+      "sha256": "0b98843240a0b1a2384483206c02be8968dd809eb73838820be24cb7d6d6aeb9"
+    },
+    "remote-readonly.json": {
+      "size": 900,
+      "sha256": "259eaf77e47dfaadbc2fec98b60dfc9b722ee1f27d25674d4d1c8df2af4359d2"
+    },
+    "remote-readonly.log": {
+      "size": 3675,
+      "sha256": "b03ed72101587aba3d31a3f1421799accd837a913e91681550e69a7550d99979"
+    },
+    "offline-smoke.json": {
+      "size": 1284,
+      "sha256": "1bb92f5a11231f6c5073ba55fbe8188b3b2ac6eeb7161633dd6ccfa43f376cab"
+    },
+    "offline-smoke.log": {
+      "size": 3329,
+      "sha256": "c56205569f3d202aac7374a6c59d6a422e1af3fa7dbc0505e3c4e7682ad6a4be"
+    },
+    "rollback-real.sh": {
+      "size": 1550,
+      "sha256": "7780546f4034d3d9a1bc291a936f1e2394ce88749c01f5a03e3dc6ca555b2ee8"
+    }
+  },
+  "bundle_sha256": "96064c87c47cc7ac78b644a5ae6c373575c381698e9ae5b4d1a170edf72d8135",
+  "excludes": "No database, credentials or raw account payloads included"
+}

@@ -1,6 +1,8 @@
+> **只读差异发布基线已验（codex；2026-10-25 03:48:58 UTC）**：user明确授权本批前后副本核查清理。两级SHA吻合/完整性ok；03:48:52权益资金785.76031、同批__FLAT__、峰值805.651642、连亏0/kill0、Gate ON（实际asof10-24 06:00）；成交20/在途键0。real运行磁盘同065c31b3，原服务未重启；远端专属副本目录已清理。固化新real5b25d037、单件切换与守卫回滚，等待最终“执行本批 real 部署”；无本批二进制上传/替换。副本账面不替代交易所实时挂单证明。
+
 > **退出风险/费用只读差异发布开工（codex；北京时间2026-10-25）**：user明确“部署”；基点origin/main@156e2fa。固化real 5b25d037及两层摘要，隔离启动直接0；线上只读20:29:25 UTC real active/PID2835204/运行磁盘同065c31b3，心跳正常。仅单件real，尚未本批生产读库/上传/停服；精确财务基线及最终执行待授权。见[发布前检](../../archive/docs/T_DEP_20261025_PNL_COST_COMPARISON_PREFLIGHT_CODEX.md)。
 
-- [ ] **T-DEP-20261025-PNL-COST-COMPARISON**（codex）：`preflight_ready_pending_batch_database_authorization`。只发布real，不动ops/服务配置/策略；真实退出差异仍待自然事件。
+- [ ] **T-DEP-20261025-PNL-COST-COMPARISON**（codex）：`baseline_verified_pending_final_execute`。只发布real，不动ops/服务配置/策略；真实退出差异仍待自然事件。
 
 > **退出风险/费用只读差异终验（codex；北京时间任务日2026-10-25）**：固定6d0b06a，仅db.rs/cost_attribution.rs；既有后台实际显示原决定与版本化手续费后的损益、差异和未知边界。14定向、571全Rust通过；最终13/13/直接0，Python507/5跳过边界留档。多空/部分/返佣、WAL/重启、撤回/重复损坏与旧缺审计覆盖；旧连亏/阈值/历史决定不改。承接前序待合文档，候选待用户合入，无本批生产动作。见[收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
 
