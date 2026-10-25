@@ -2,7 +2,7 @@
 
 ## 当前状态与来源
 
-状态 `local_release_verified_pending_batch_database_authorization`。user已明确“合入 部署”；候选已纯快进合入，本地main=origin/main=`4ec4fa36bf0a6a233aa3db2084d3d896dc030c77`。保留main中用户原有CLAUDE.md/.claude/settings.json删除，不恢复或提交它们。
+状态 `baseline_verified_pending_final_execute`。user已明确“合入 部署”；候选已纯快进合入，本地main=origin/main=`4ec4fa36bf0a6a233aa3db2084d3d896dc030c77`。保留main中用户原有CLAUDE.md/.claude/settings.json删除，不恢复或提交它们。
 
 本批发布分支codex/T-DEP-20261025-PRINCIPAL-CANDIDATES基于该最新远程主干。业务门禁源`4839c14376ba862c34db20fda4e1f365c1e5454f`与已合来源在quant-rs/quant-go/quant/scripts/quant/services差分为空，构建前后干净。复用同源最终13/13/数字0、584 Rust、13项新增实际worker/SQLite/解析用例，不为部署重复全量门禁。
 
@@ -37,3 +37,33 @@
 本地守卫回滚模板已固化、bash -n通过但未执行，命令：`wsl -d Ubuntu-24.04 bash /mnt/d/XNLH/scratch/deploy-principal-candidates-20261025/rollback-real.sh --execute-approved`。只有本批备份存在且核对为旧SHA、线上仍为本批新SHA时才恢复旧real并停启该服务；不改数据库/ops。回滚另需明确授权，此时服务器尚无本批备份或脚本。
 
 [原始收据索引](PRINCIPAL_DEPLOY_20261025/index.json)｜[收据与守卫模板](PRINCIPAL_DEPLOY_20261025/preflight-receipts.tar.gz)。本轮未上传任何生产文件、未创建远端暂存/备份、未替换、未重启或操作Gate。
+
+## 本批授权副本与前基线：2026-10-25 05:01:36 UTC
+
+用户明确“允许本批前后取副本核查并清理”。源库只执行mode=ro的SQLite backup，压缩后scp下载，两级SHA相符；本地mode=ro&immutable=1核对，检查前后原副本SHA一致，完整性ok。05:03:01 UTC仅删除本批两个远端副本文件并rmdir，返回CLEAN；无上传发布物、备份二进制、stage、替换或服务停启。
+
+| 项目 | 本批已核实 |
+|---|---|
+| 原始副本 | 18,485,248字节；SHA256 `40e27bef6979dc8faa846cba9c0a15774aaab509ef885d6c72fce17770bff123` |
+| gzip | 2,792,832字节；SHA256 `c4a1fa95795371e7ecf9c131b3beab66a28e59ec909ca5c72b9e216a6deb11f8` |
+| 最新资金/权益/持仓 | 2026-10-25 05:01:27 UTC；capital=equity=785.76031，positions0；完整同批快照唯一__FLAT__且size/notional0 |
+| 权益节拍 | 04:59:49、05:00:23、05:00:54、05:01:27 UTC，均785.76031/0仓；间隔31–34秒 |
+| 峰值/日初 | peak_equity805.651642；day_start_equity785.76031；daily_anchor_day2026-10-25 |
+| 熔断/连亏/敞口 | kill_switch_stopped0、reason空，consecutive_losses0，shadow exposure_pct0 |
+| Gate | ON/拦新仓；实际asof2026-10-24 06:00:00 UTC，b_now0.1429、drop_pp-8.6、needs_human=true；未冒称本日实时重算 |
+| 在途与历史成交 | entry_inflight_、sl_inflight_、pending_sl_cancel_、sl_cloid_匹配0；trades20笔，最新仍09-28 KORU/eod。只证明账本/影子键，不证明交易所实时挂单绝对为空 |
+| 本金/费用证据 | 各来源151批，共453；events0、checkpoints3、cost_heads1/revisions265/claims0；151页NonFunding实际raw空、records0，不能推定无限历史全无本金流 |
+| NAV/风险决定审计 | 当前未见nav_/cashflow_/peak_nav/day_start_nav键；risk_decision_audit表仍不存在，无真实退出，不补造决定或本金样本 |
+| 旧服务与运行身份 | real active/PID2852486/NRestarts0，运行磁盘同5b25d037完整SHA如上；ops仍d8df08e5、dashboard2637525/collector1755712未变 |
+
+## 固定最终切换清单（等待用户执行）
+
+- 来源已合`4ec4fa36bf0a6a233aa3db2084d3d896dc030c77`；业务测试源`4839c14376ba862c34db20fda4e1f365c1e5454f`。构建时完整工作树干净；来源与业务测试源在相关业务目录差分为空，当前交接分支只追加文档/收据。最终13/13/数字0与release隔离启动0保持有效，不重新构建或换包。
+- **只替换并停启real**：旧SHA `5b25d037754ac2f2b8130f21c39e01df0a3295e72e9dfb8586be4affb0bd3d0c` → 新SHA `ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e`，新件7,606,840字节；gzip `79a0e1cc85fdb2acf3065b4f3ec9c56bb725cd6014dbd01d4310f0e251665c0c`。仍保持admin:admin/775。
+- 实际执行前再次刷新运行/磁盘旧SHA、最新副本资金/完整持仓/风控、其他服务和无run_daily。任何版本或资金/持仓异常停止切换；已有备份不豁免旧SHA核对。不用本节时点越过即时守卫。
+- gzip+scp -O -C，两级校验；旧件留底 `/opt/xnlh/backup/principal-candidates-20261025-4ec4fa3/xnlh-real`；同目录stage校验后，stop确认MainPID0，再mv -T替换，仅start real。
+- 核运行/磁盘新SHA、原参数、WS/REST/行情、连续心跳、前后副本；自然后台轮转验证principal摘要，未到NonFunding轮转则保留相应未验证，不改调度或转账制造事件。ops、其他服务、配置、cron、Gate、阈值与旧资金/盈亏不改。
+- 专属暂存目录 `/tmp/xnlh-deploy-principal-candidates-4ec4fa3`；核验后只清本批目录，旧二进制备份保留。异常保留现场，不自动回滚。
+- **本地守卫回滚命令**：`wsl -d Ubuntu-24.04 bash /mnt/d/XNLH/scratch/deploy-principal-candidates-20261025/rollback-real.sh --execute-approved`。bash -n已通过，未执行；只在已生成本批旧备份且当前仍为本批新SHA时，恢复旧real并停启该服务，不恢复数据库/ops。回滚另需授权，目前远端尚未生成本批二进制备份。
+
+[本批副本收据索引](PRINCIPAL_DEPLOY_20261025/baseline-index.json)｜[原始收据与回滚模板](PRINCIPAL_DEPLOY_20261025/baseline-receipts.tar.gz)。本批副本授权已取得，无需重复；实际切换仍需完整前基线报备后的最终“执行”。

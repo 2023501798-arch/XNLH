@@ -1,6 +1,8 @@
+> **本金候选发布基线已核（codex；2026-10-25 05:01:36 UTC）**：user明确授权本批前后副本核查清理；双层SHA/完整性/本地只读不变性通过。05:01:27 equity/capital785.76031、完整__FLAT__、peak805.651642、连亏0/kill0/Gate ON；交易20、在途键0，151页非资金费raw空保持未知历史边界。运行磁盘旧real5b25d037、其他服务/ops未变；05:03:01本批专属副本目录已清理。新real ad5ec661及单件守卫/回滚清单固定，等待最终执行，未上传二进制/替换/停启。
+
 > **本金候选发布开工/本地前检（codex；2026-10-25）**：user明确“合入 部署”，候选已快进4ec4fa3；仅准备单件real。干净已合源/业务4839c14同源，release ad5ec661及两层摘要固定，隔离启动0。线上只读04:55:34原real5b25d037/PID2852486/运行磁盘一致、三服务与心跳正常；本批尚未读库或写服务器。本批副本授权及完整基线后的执行待确认，不复用上一批授权。[发布前检](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_PREFLIGHT_CODEX.md)。
 
-- [ ] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`local_release_verified_pending_batch_database_authorization`。仅real，无NAV或实际本金消费；ops/其他服务不动。
+- [ ] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`baseline_verified_pending_final_execute`。仅real，无NAV或实际本金消费；ops/其他服务不动。
 
 > **本金候选只读评估终验（codex；2026-10-25）**：业务固定4839c14，仅models/db/account_collector三业务文件；实际worker经非空HTTP夹具入库后重读并显示本金候选/方向/资产标签及缺口，恒risk_eligible=false/NAV inactive；不求和、不消费本金，不用旧成功掩盖新失败。13新增/584全Rust、check/clippy/fmt通过；首轮DNS夹具失败保留，修本地夹具后最终13/13/直接0，Python507/5跳过明确保留。只读snapshot/WAL/重启/损坏/范围/重复/提现fee未知已覆盖。统一候选承接待合本金审计文档，待用户核心证据路径合入批准；无生产操作，EF-03/NAV未完成。[完整说明与收据](../../archive/docs/PRINCIPAL_CANDIDATES_FIX_CODEX_20261025.md)。
 
