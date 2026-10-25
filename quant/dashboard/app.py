@@ -514,7 +514,6 @@ def _get_trades_data():
     return query_db(DB_TRADING, f"""
         SELECT * FROM trades
         WHERE exit_price IS NOT NULL
-          AND pnl IS NOT NULL
           AND symbol IN ({universe_list})
         ORDER BY rowid DESC LIMIT 100
     """)
@@ -890,6 +889,55 @@ def api_position_monitor():
     return jsonify(data), 200 if data.get('valid') else 503
 
 
+def _get_ledger_cost_totals(symbols):
+    """Sum stored closed-trade columns, not the capped trade list or exchange evidence.
+
+    Missing/invalid records invalidate the total; a known subtotal stays separate.
+    Decimal accumulation preserves the decimal representation of SQLite values.
+    """
+    from decimal import Decimal, localcontext
+    result = {'exchange_reconciled': False, 'scope': 'closed_trades'}
+    conn = None
+    try:
+        conn = _open_readonly_db(DB_TRADING)
+        conn.execute('BEGIN')
+        columns = {r[1] for r in conn.execute('PRAGMA table_info(trades)')}
+        fields = ('fee_total', 'funding_paid')
+        expressions = [field if field in columns else 'NULL' for field in fields]
+        placeholders = ','.join('?' for _ in symbols)
+        rows = conn.execute(f"SELECT {','.join(expressions)} FROM trades WHERE exit_price IS NOT NULL AND symbol IN ({placeholders})", symbols)
+        buckets = [{'sum': Decimal(0), 'records': 0, 'missing': 0, 'invalid': 0} for _ in fields]
+        with localcontext() as context:
+            context.prec = 800
+            for row in rows:
+                for value, bucket in zip(row, buckets):
+                    if value is None:
+                        bucket['missing'] += 1
+                    elif type(value) not in (int, float) or not math.isfinite(value):
+                        bucket['invalid'] += 1
+                    else:
+                        bucket['records'] += 1
+                        bucket['sum'] += Decimal(str(value))
+        for name, field, bucket in zip(('fees', 'funding'), fields, buckets):
+            valid = field in columns and not bucket['missing'] and not bucket['invalid']
+            amount = format(bucket.pop('sum'), 'f')
+            if '.' in amount:
+                amount = amount.rstrip('0').rstrip('.')
+            result[name] = {**bucket, 'valid': valid, 'total': amount if valid else None,
+                            'known_total': amount, 'column_present': field in columns}
+        complete = result['fees']['valid'] and result['funding']['valid']
+        with localcontext() as context:
+            context.prec = 800
+            result['total'] = format(Decimal(result['fees']['total']) + Decimal(result['funding']['total']), 'f') if complete else None
+        return result
+    except sqlite3.Error:
+        return {'exchange_reconciled': False, 'fees': {'valid': False, 'total': None},
+                'funding': {'valid': False, 'total': None}}
+    finally:
+        if conn is not None:
+            conn.close()
+
+
 def _get_trade_stats_data():
     """聚合交易统计提取器 (带缓存)。"""
     try:
@@ -940,6 +988,7 @@ def _get_trade_stats_data():
             'avg_win': round(r.get('avg_win', 0), 2),
             'avg_loss': round(r.get('avg_loss', 0), 2),
             'since_date': '08-15',
+            'ledger_costs': _get_ledger_cost_totals(trade_symbols()),
         }
     except Exception as e:
         return {'valid': False, 'error': str(e)}

@@ -94,6 +94,11 @@
       <span class="stat-cell-val neutral" id="stat-avgloss">--</span>
       <span class="stat-cell-sub">--</span>
     </div>
+    <div class="stat-cell">
+      <span class="stat-cell-label">TOTAL FEES</span>
+      <span class="stat-cell-val neutral" id="stat-fees">--</span>
+      <span class="stat-cell-sub" id="stat-fees-coverage">尚未读取</span>
+    </div>
   </div>
 </div>
 
@@ -101,7 +106,7 @@
 <div class="grid row1">
   <!-- EQUITY -->
   <div class="panel" id="pnl-equity" style="position:relative">
-    <div class="panel-title">EQUITY <span class="sub">账本权益与行情估值（非最终收益）</span></div>
+    <div class="panel-title">EQUITY <span class="sub">当前权益估值</span></div>
     <div class="equity-main">
       <span class="equity-val" id="eq-val">$ --</span>
       <span class="equity-pct" id="eq-pct">--</span>
@@ -145,12 +150,13 @@
 <div class="grid row-full">
   <div class="panel">
     <div class="panel-title">TRADE HISTORY <span class="sub" id="trades-sub">--</span></div>
-    <div class="table-wrap">
+    <div class="table-wrap desktop-only">
       <table class="trades-table">
-        <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>IN</th><th>OUT</th><th>PNL%</th><th>PNL$</th><th>EXIT</th></tr></thead>
+        <thead><tr><th>TIME</th><th>SYM</th><th>SIDE</th><th>IN</th><th>OUT</th><th>PNL%</th><th>NET PNL</th><th>FEE</th><th>FUNDING</th><th>EXIT</th></tr></thead>
         <tbody id="trades-body"></tbody>
       </table>
     </div>
+    <div class="trades-cards mobile-only" id="trades-cards"></div>
   </div>
 </div>
 
@@ -162,10 +168,8 @@
       <div class="audit-tabs">
         <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
         <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="evidence">账户与费用证据</button>
         <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">--</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
-        <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
+        <button class="audit-tab-btn" data-audit-tab="siglog">信号与执行 (<span id="siglog-count">0</span>)</button>
       </div>
       <span class="audit-meta" id="params-ver-sub">运行配置未同步 (待加载)</span>
     </div>
@@ -174,34 +178,34 @@
     <div class="audit-tab-content active" id="audit-tab-specs">
       <div class="panel-section-title mobile-only">策略执行规范</div>
       <div class="specs-grid">
-        <div class="spec-card">
+        <div class="spec-card" hidden>
           <div class="spec-label">核心策略模型</div>
           <div class="spec-val highlight" id="spec-factor">momentum_breakout (1H 开盘动量突破系统)</div>
           <div class="spec-desc" id="spec-factor-desc">持仓捕捉窗口待从运行配置同步</div>
         </div>
-        <div class="spec-card">
+        <div class="spec-card" hidden>
           <div class="spec-label">开盘入场窗口</div>
           <div class="spec-val" id="spec-entry-windows">美股 14:00~16:59 UTC / 韩股 01:00~03:59 UTC</div>
           <div class="spec-desc" id="session-detail">计算首根形成 Bar，次小时 00 分确认入场</div>
         </div>
-        <div class="spec-card">
+        <div class="spec-card" hidden>
           <div class="spec-label">突破触发规则</div>
           <div class="spec-val" id="spec-trigger-rules">顺势动量真突破 (运行阈值待同步)</div>
           <div class="spec-desc" id="spec-trigger-desc">停用插针扫荡，严格放量真突破，假突破回踩过滤 (静态规范)</div>
         </div>
-        <div class="spec-card">
+        <div class="spec-card" hidden>
           <div class="spec-label">出场与止盈止损</div>
           <div class="spec-val" id="spec-exit-rules">动态SL与风控退出规则 (运行阈值待同步)</div>
           <div class="spec-desc" id="spec-exit-desc">保本损与移动止损阈值待从运行配置同步</div>
         </div>
-        <div class="spec-card">
+        <div class="spec-card" hidden>
           <div class="spec-label">资金管理与杠杆</div>
           <div class="spec-val highlight" id="spec-leverage-rules">保证金模式未知 (运行杠杆与标的上限待同步)</div>
           <div class="spec-desc" id="spec-leverage-desc">持仓上限与动态熔断阈值待从运行配置同步</div>
         </div>
       </div>
       <div class="params-box" style="display:none">
-        <div id="param-hash-line"></div>
+        <div id="param-hash-line" hidden></div>
         <div id="params-text"></div>
       </div>
     </div>
@@ -225,11 +229,6 @@
       </div>
     </div>
 
-    <div class="audit-tab-content" id="audit-tab-evidence">
-      <div class="panel-section-title mobile-only">账户与费用证据</div>
-      <div id="account-evidence-body" aria-live="polite">尚未取得账户证据</div>
-    </div>
-
     <!-- 3. 14D 轮换池 -->
     <div class="audit-tab-content" id="audit-tab-pool">
       <div class="panel-section-title mobile-only">14D 轮换池</div>
@@ -244,20 +243,16 @@
 
     <!-- 4. 信号流水 -->
     <div class="audit-tab-content" id="audit-tab-siglog">
-      <div class="panel-section-title mobile-only">信号流水</div>
+      <div class="panel-section-title mobile-only">信号与执行</div>
       <div class="log-box" id="siglog"></div>
     </div>
 
-    <!-- 5. 决策日志 -->
-    <div class="audit-tab-content" id="audit-tab-declog">
-      <div class="panel-section-title mobile-only">决策日志</div>
-      <div class="log-box" id="declog"></div>
-    </div>
+
   </div>
 </div>
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20261025_evidence"></script>
+<script src="/static/js/panel.js?v=20261025_details"></script>
 </body>
 </html>

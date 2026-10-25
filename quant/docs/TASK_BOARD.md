@@ -1,3 +1,7 @@
+> **交易明细与可读性开工（codex；2026-10-25）**：user明确“开始吧”。基点e70beec；补账本费用明细和全历史汇总、信号视图去评分/置信度和重复日志、对账状态简明展示、现有壁纸上加深内容底色。账本pnl不再次扣费，资金费及交易所归属不伪装已结清；不改Rust/策略/风控，不操作生产。
+
+- [ ] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`in_progress`；独立分支 codex/T-FIX-20261025-dashboard-details。
+
 > **面板现役补齐收尾验证（agy 接替 codex；2026-10-25）**：user 明确由 agy 接手跑完收尾。补齐 deploy 清单 Go/Python 同源、修复 ast 动态提取下的 math 缺失、编译 release xnlh-ops 并跑通全量门禁（13/13 PASS）；现役面板真实性、可见证据和生产 WSGI 候选完成；不改交易/风控政策，不操作生产。独立分支 `agy/T-FIX-20261025-dashboard-completion` 基于 99e7e0b。
 
 - [ ] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`ready_for_review`。现役面板真实性、可见证据和生产 WSGI 候选；全量门禁 13/13 PASS；未合入/未部署。

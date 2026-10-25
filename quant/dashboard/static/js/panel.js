@@ -117,34 +117,17 @@ function acceptPositionMonitor(d) {
   return valid;
 }
 
-async function fetchAccountEvidence() {
-  const d = await api('/api/account_evidence');
-  const el = document.getElementById('account-evidence-body');
-  if (!el) return;
-  if (!d || d.valid !== true) {
-    el.textContent = '账户证据不可用；不能据此判定无费用、无本金流水或风控正常。';
-    return;
-  }
-  const names = { userFillsByTime: '成交手续费', userFunding: '资金费', userNonFundingLedgerUpdates: '本金流水候选' };
-  function item(label, value) { return '<div class="fresh-row"><span>' + esc(label) + '</span><span>' + esc(value == null ? '未知' : value) + '</span></div>'; }
-  el.innerHTML = '<p>只读账本 · 查询时间 ' + esc(d.queried_at) + ' UTC</p>' +
-    '<p>资金费归属未知 · 成本最终性未证明 · NAV 未启用。采集进度不等于财务完整；以下记录不会改写风控。</p>' +
-    d.sections.map(section => '<div class="sys-sub-panel"><b>' + esc(section.label) + '</b>' +
-      (!section.available ? '<p>未知：表缺失或记录不能安全解释</p>' :
-        (section.total_heads != null ? item('生命周期 / 修订条数', section.total_heads + ' / ' + section.total_revisions) : '') +
-        (section.total_records != null ? item('已记录决定条数', section.total_records) : '') +
-        (section.records.length ? section.records.map(r =>
-          '<div style="padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere">' +
-          (r.source ? item('来源 / 账户范围', (names[r.source] || r.source) + ' · ' + r.scope_id) +
-            item('批次 / 已识别事件', r.stored_batches + ' / ' + r.identified_events) +
-            item('采集版本 / 最近批次 UTC', r.revision + ' / ' + (r.last_batch_at || '未知')) +
-            item('连续查询遍历至 UTC', new Date(r.observed_through_ms).toISOString().replace('T',' ').slice(0,19)) :
-          r.lifecycle_id ? item('生命周期 / 修订', r.lifecycle_id + ' / ' + r.revision) +
-            item('侧账状态', r.stored_status === 'Unallocated' ? '未分配' : '仅手续费证据') +
-            item('原因', r.reason || '仍非最终全成本') +
-            item('已记录开仓费 / 未摊销费', (r.opening_fee ?? '未知') + ' / ' + (r.remaining_opening_fee ?? '未知')) :
-            item('交易 / 决定时间 UTC', r.trade_id + ' / ' + r.decided_at)) + '</div>').join('') :
-          '<p>当前无记录；不代表完整历史为零。</p>')) + '</div>').join('');
+function ledgerMoney(value) {
+  if (value == null) return '—';
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '记录异常';
+  return (value < 0 ? '-$' : '$') + Math.abs(value).toLocaleString('en-US', {minimumFractionDigits:4,maximumFractionDigits:8});
+}
+
+function ledgerTotalMoney(value) {
+  if (typeof value !== 'string' || !/^-?\d+(?:\.\d+)?$/.test(value)) return '记录不全';
+  const negative=value.startsWith('-');
+  const parts=(negative ? value.slice(1) : value).split('.');
+  return (negative ? '-$' : '$')+parts[0].replace(/\B(?=(\d{3})+(?!\d))/g, ',')+'.'+(parts[1] || '').padEnd(4,'0');
 }
 
 async function fetchPositionMonitor() {
@@ -343,11 +326,6 @@ function renderPool() {
   }
 }
 
-async function fetchDecisions() {
-  const d = await api('/api/decisions');
-  if (d && Array.isArray(d)) DATA.decisions = d;
-}
-
 // =====================
 // POOL HELPERS (v6.2: 全面板随池轮换 — 标的唯一来源 DATA.pool, 轮换后自动生效)
 // =====================
@@ -459,6 +437,7 @@ function renderParams() {
   const el = document.getElementById('params-text');
   if (!el) return;
   const cfg = parseTrustedConfig(DATA.config);
+  document.querySelectorAll('.spec-card').forEach(card => { card.hidden = !cfg; });
   const pct = function(v) { return isFinitePositiveNumber(v) ? (Math.round(v * 1000) / 10 + '%') : '--'; };
 
   let mode = '信号模式未知 (无可信运行配置 · 待同步)';
@@ -488,7 +467,7 @@ function renderParams() {
     // 安全渲染: version 与 factor 采用 esc 转义，防止 HTML 标签与 XSS 注入
     const verSafe = esc(cfg.version);
     const factorPart = (cfg.factor_display || cfg.factor) ? ' · ' + esc(cfg.factor_display || cfg.factor) : '';
-    versionLine = '<br><span style="opacity:.55">' + (DATA.config.configuration_source === 'repository_preset' ? '仓库预设 · 生产运行值未核实 · ' : 'config ') + verSafe + factorPart + '</span>';
+    versionLine = '<br><span style="opacity:.75">策略配置 ' + verSafe + factorPart + '</span>';
 
     verSubText = cfg.version + ((cfg.factor_display || cfg.factor) ? ' · ' + (cfg.factor_display || cfg.factor) : '');
 
@@ -556,7 +535,7 @@ function renderParams() {
   if (levRulesEl) {
     if (cfg) {
       const eachPct = Math.round(100 / cfg.max_positions);
-      levRulesEl.textContent = `${levTxt} 杠杆 · 保证金模式未核实 · ${cfg.max_positions} 标的均分 (各 ${eachPct}%)`;
+      levRulesEl.textContent = `${levTxt} 杠杆 · ${cfg.max_positions} 标的均分 · 各 ${eachPct}%`;
     } else {
       levRulesEl.textContent = '杠杆与分配规则未知 (无可信配置)';
     }
@@ -1073,13 +1052,18 @@ function renderStats() {
   const s = DATA.stats;
   // v6.4 复审: 接口失败一轮会返回 {} — 不设防则渲染 undefined/NaN
   if (!s || typeof s.total_trades !== 'number') {
-    for (const id of ['stat-trades', 'stat-winrate', 'stat-pf', 'stat-avgwin', 'stat-avgloss']) {
+    for (const id of ['stat-trades', 'stat-winrate', 'stat-pf', 'stat-avgwin', 'stat-avgloss', 'stat-fees']) {
       const el = document.getElementById(id);
       el.textContent = '未知';
       if (el.nextElementSibling) el.nextElementSibling.textContent = '统计不可用';
     }
     return;
   }
+  const fees=s.ledger_costs && s.ledger_costs.fees;
+  const feeEl=document.getElementById('stat-fees');
+  if(feeEl)feeEl.textContent=s.ledger_costs ? ledgerTotalMoney(s.ledger_costs.total) : '记录不全';
+  const coverage=document.getElementById('stat-fees-coverage');
+  if(coverage)coverage.textContent=fees && fees.valid === true ? '手续费 + 资金费 · '+fees.records+' 笔' : '待检查账本费用记录';
   const winRate = s.total_trades > 0 ? (s.wins / s.total_trades * 100) : 0;
 
   document.getElementById('stat-trades').textContent = s.total_trades;
@@ -1218,6 +1202,7 @@ function renderTrades() {
       <td>--</td>
       <td>--</td>
       <td>--</td>
+      <td>未结算</td><td>未结算</td>
       <td><span class="tag-open">OPEN</span></td>
     </tr>`;
     cards += `<div class="trade-card">
@@ -1233,24 +1218,20 @@ function renderTrades() {
     const isLong = t.direction === '1' || t.direction === 'LONG' || t.direction === 'long';
     const entry = t.entry_price || 0;
     const exit = t.exit_price || 0;
-    let pnlPct = 0;
-    if (t.pnl_pct != null && t.exit_type) {
-      pnlPct = t.pnl_pct * 100;
-    } else if (entry > 0 && exit > 0) {
-      pnlPct = isLong ? ((exit / entry - 1) * 100) : ((1 - exit / entry) * 100);
-    } else if (t.pnl_pct != null) {
-      pnlPct = t.pnl_pct * 100;
-    }
-    const isPnlPos = pnlPct >= 0;
-    const pnlUsd = t.pnl != null ? (isPnlPos ? '+$' : '-$') + fmt(Math.abs(t.pnl), 2) : '--';
+    const pnlPct=typeof t.pnl_pct === 'number' && Number.isFinite(t.pnl_pct) ? t.pnl_pct*100 : null;
+    const isPnlPos=typeof t.pnl === 'number' && t.pnl >= 0;
+    const pctText=pnlPct == null ? '—' : (pnlPct >= 0 ? '+' : '')+fmt(pnlPct,2)+'%';
+    const pnlUsd = typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? (t.pnl >= 0 ? '+$' : '-$') + Math.abs(t.pnl).toLocaleString('en-US',{minimumFractionDigits:4,maximumFractionDigits:8}) : '缺记录';
     html += `<tr>
       <td>${time}</td>
       <td>${t.symbol || '--'}</td>
       <td class="${isLong ? 'side-long' : 'side-short'}">${isLong ? 'LONG' : 'SHORT'}</td>
       <td>${fmtPrice(entry)}</td>
       <td>${fmtPrice(exit)}</td>
-      <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${isPnlPos ? '+' : ''}${fmt(pnlPct, 2)}%</td>
+      <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pctText}</td>
       <td class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pnlUsd}</td>
+      <td>${ledgerMoney(t.fee_total)}</td>
+      <td>${ledgerMoney(t.funding_paid)}</td>
       <td>${exitBadge(t)}</td>
     </tr>`;
     cards += `<div class="trade-card">
@@ -1259,10 +1240,11 @@ function renderTrades() {
         ${exitBadge(t)}
         <span class="tc-time">${time}</span></div>
       <div class="tc-bottom"><span>${fmtPrice(entry)} → ${fmtPrice(exit)}</span>
-        <span class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pnlUsd} (${isPnlPos ? '+' : ''}${fmt(pnlPct, 2)}%)</span></div>
+        <span class="${isPnlPos ? 'pnl-pos' : 'pnl-neg'}">${pnlUsd} (${pctText})</span></div>
+      <div class="trade-costs"><span>FEE ${ledgerMoney(t.fee_total)}</span><span>FUNDING ${ledgerMoney(t.funding_paid)}</span></div>
     </div>`;
   });
-  document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="8" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
+  document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="10" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
   const cardsEl = document.getElementById('trades-cards');
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
 }
@@ -1407,65 +1389,29 @@ function renderRisk() {
 // =====================
 let prevLatestSigKey = null;
 function renderSignals() {
-  let html = '';
-  const sigs = (DATA.signals || []).slice(0, 12);
-  const latestKey = sigs.length > 0 ? (sigs[0].display_date + sigs[0].display_ts) : null;
-  const hasNew = prevLatestSigKey !== null && latestKey !== prevLatestSigKey;
-  sigs.forEach((s, idx) => {
-    const dir = s.direction;
-    let dirName = 'FLAT', dirClass = 'log-flat';
-    if (dir === '1' || dir === 'LONG' || dir === 'long') { dirName = 'LONG'; dirClass = 'log-long'; }
-    else if (dir === '-1' || dir === 'SHORT' || dir === 'short' || dir === '2') { dirName = 'SHORT'; dirClass = 'log-short'; }
-    const status = s.status;
-    let statusLabel = '';
-    if (status === 'EXECUTED') statusLabel = '<span class="log-status EXECUTED">EXECUTED</span>';
-    else if (status === 'BLOCKED') statusLabel = '<span class="log-status BLOCKED">BLOCKED</span>';
-    else if (status === 'REVERSAL') statusLabel = '<span class="log-status REVERSAL">REVERSAL</span>';
-    else if (status === 'HOLDING') statusLabel = '<span class="log-status HOLDING">HOLDING</span>';
-    else if (status === 'FLAT') statusLabel = '<span class="log-status FLAT">STANDBY</span>';
-
-    const isTrigger = dirName !== 'FLAT';
-    // Highlight the newest batch (same timestamp as latestKey) when they first appear
-    const sigKey = s.display_date + s.display_ts;
-    const newCls = (hasNew && sigKey === latestKey) ? 'sig-new' : '';
-    html += `<div class="log-line ${newCls}">
-      <span class="log-ts">&gt; ${s.display_date} ${s.display_ts}</span>
-      <span class="log-sym"> [${s.symbol}]</span>
-      <span class="${dirClass}"> ${dirName.padEnd(5)}</span>
-      <span class="log-ts"> score=${fmt(s.score, 4)}  conf=${fmt(s.confidence, 2)}</span>
-      ${statusLabel}
-      ${isTrigger && status === 'EXECUTED' ? '<span class="log-trigger">&larr; TRIGGER</span>' : ''}
-      ${isTrigger && status === 'REVERSAL' ? '<span class="log-trigger short">&larr; REVERSAL</span>' : ''}
-    </div>`;
-  });
-  prevLatestSigKey = latestKey;
-  document.getElementById('siglog').innerHTML = html || emptyHTML('暂无信号 — 非交易时段待命');
-  const sigCnt = document.getElementById('siglog-count');
-  if (sigCnt) sigCnt.textContent = sigs.length + ' 条';
+  const sigs=(DATA.signals || []).slice(0,12);
+  const latestKey=sigs.length ? sigs[0].display_date+sigs[0].display_ts : null;
+  const hasNew=prevLatestSigKey !== null && latestKey !== prevLatestSigKey;
+  const statuses={EXECUTED:'已执行',BLOCKED:'已拦截',REVERSAL:'反向信号',HOLDING:'持仓管理',FLAT:'无入场信号',SIGNAL:'已触发'};
+  const html=sigs.map(s=>{
+    const direction=['1','LONG','long'].includes(String(s.direction)) ? '做多' : ['-1','2','SHORT','short'].includes(String(s.direction)) ? '做空' : '无入场信号';
+    const state=statuses[s.status] || '状态待核对';
+    const reason=typeof s.reason === 'string' && !/^dual_mode_1h(?:\s|$)/.test(s.reason) && s.reason !== 'none' ? s.reason : '';
+    const cls=direction==='做多' ? 'log-long' : direction==='做空' ? 'log-short' : 'log-flat';
+    return '<div class="log-line'+(hasNew && s.display_date+s.display_ts===latestKey ? ' sig-new':'')+'">'+
+      '<span class="log-ts">'+esc(s.display_date)+' '+esc(s.display_ts)+' UTC</span> '+
+      '<span class="log-sym">'+esc(s.symbol)+'</span> <span class="'+cls+'">'+direction+'</span> '+
+      '<span>'+esc(direction==='无入场信号' && state==='无入场信号' ? '' : state)+'</span>'+
+      (reason ? '<span class="signal-reason">'+esc(reason)+'</span>':'')+'</div>';
+  }).join('');
+  prevLatestSigKey=latestKey;
+  document.getElementById('siglog').innerHTML=html || emptyHTML('暂无信号记录');
+  const count=document.getElementById('siglog-count'); if(count)count.textContent=sigs.length+' 条';
 }
 
 // =====================
 // RENDER: Decision Log
 // =====================
-function renderDecisions() {
-  let html = '';
-  (DATA.decisions || []).slice(0, 10).forEach(x => {
-    const ts = x.ts ? x.ts.slice(11, 19) : '--:--:--';
-    const isPass = x.risk === 'PASS';
-    const scoreVal = x.score != null ? fmt(x.score, 4) : '--';
-    const confVal = x.confidence != null ? fmt(x.confidence * 100, 0) + '%' : '--';
-    html += `<div class="log-line">
-      <span class="log-ts">&gt; ${ts}</span>
-      <span class="log-sym"> [${x.portfolio}]</span>
-      <span class="${isPass ? 'log-long' : 'log-short'}"> ${x.risk}</span>
-      <span class="log-ts"> score=${scoreVal} conf=${confVal} reason=${esc(x.reason || '--')}</span>
-    </div>`;
-  });
-  document.getElementById('declog').innerHTML = html || emptyHTML('暂无决策记录 — 下单后自动生成');
-  const decCnt = document.getElementById('declog-count');
-  if (decCnt) decCnt.textContent = (DATA.decisions || []).length + ' 条';
-}
-
 // =====================
 // RENDER: Data Freshness
 // =====================
@@ -1599,8 +1545,7 @@ function setTab(name) {
     renderParams();
     renderPool();
     renderSignals();
-    renderDecisions();
-  } else if (name === 'desk') {
+    } else if (name === 'desk') {
     renderEquity();
     renderPositions();
     renderRisk();
@@ -2149,18 +2094,15 @@ async function pollSlow() {
   await Promise.all([
     fetchRisk(),
     fetchFreshness(),
-    fetchDecisions(),
     fetchPriceHistory(),
     fetchDataCenter(),
     fetchSystemStatus(),
     fetchPool(),
     fetchConfig(),
-    fetchAccountEvidence(),
   ]);
   renderPool();
   renderParams();
   renderMarkets();
-  renderDecisions();
   renderRisk();
   renderFreshness();
   renderDataCenter();
@@ -2182,14 +2124,12 @@ async function init() {
     fetchStats(),
     fetchRisk(),
     fetchFreshness(),
-    fetchDecisions(),
     fetchPriceHistory(),
     fetchDataCenter(),
     fetchSystemStatus(),
     fetchMarketRadar(),
     fetchPool(),
     fetchConfig(),
-    fetchAccountEvidence(),
   ]);
 
   renderStats();
@@ -2198,7 +2138,6 @@ async function init() {
   renderTrades();
   renderRisk();
   renderSignals();
-  renderDecisions();
   renderFreshness();
   renderDataCenter();
   renderSystemInfo();

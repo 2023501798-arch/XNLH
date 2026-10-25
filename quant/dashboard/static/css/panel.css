@@ -4,8 +4,8 @@
 * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 :root {
   --bg-page: #040812;
-  --glass: rgba(10, 16, 28, 0.10);
-  --glass-strong: rgba(8, 14, 24, 0.22);
+  --glass: rgba(10, 16, 28, 0.78);
+  --glass-strong: rgba(8, 14, 24, 0.88);
   --glass-inner: rgba(255, 255, 255, 0.03);
   --glass-border: rgba(255, 255, 255, 0.07);
   --glass-border-bright: rgba(255, 255, 255, 0.18);
@@ -228,7 +228,7 @@ body::before {
 }
 .stats-bar {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
   width: 100%;
 }
@@ -840,4 +840,17 @@ body::before {
   font-size: 11px;
   color: var(--text2);
   line-height: 1.4;
+}
+
+/* Existing wallpaper stays; dense financial data gets a stable readable surface. */
+.trade-costs { display:flex; flex-wrap:wrap; gap:8px 18px; color:var(--text2); padding-top:8px; font-size:12px; }
+.signal-reason { color:var(--text2); overflow-wrap:anywhere; }
+.log-line { font-size:12px; line-height:1.8; }
+.audit-tabs { flex-wrap:wrap; }
+
+[hidden] { display:none !important; }
+@media (max-width:768px) {
+  .trades-cards.mobile-only { display:grid !important; gap:10px; }
+  .trade-card { background:var(--glass-strong); padding:12px; border:1px solid var(--glass-border-bright); border-radius:8px; }
+  .tc-top, .tc-bottom { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:space-between; margin-bottom:6px; }
 }
