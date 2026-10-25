@@ -90,3 +90,15 @@ def test_real_js_costs_logs_and_escaping(relative):
     p=subprocess.run([node,'-',target,'trade_details'],input=NODE_HARNESS_JS.replace("  if (scenario === 'codex_cases') {",branch+"  if (scenario === 'codex_cases') {"),capture_output=True,text=True,timeout=30)
     assert p.returncode==0,p.stderr
     assert json.loads(p.stdout)['pnl']=='unchanged'
+
+
+def test_existing_opacity_is_preserved_and_mobile_cost_cards_are_mounted():
+    root=Path(__file__).resolve().parents[2]
+    for folder in ('quant/dashboard','quant-go/pkg/serve/assets'):
+        css=(root/folder/'static/css/panel.css').read_text()
+        assert '--glass: rgba(10, 16, 28, 0.10);' in css
+        assert '--glass-strong: rgba(8, 14, 24, 0.22);' in css
+        html=(root/folder/'templates/terminal_v6.html').read_text()
+        assert 'id="trades-cards"' in html
+        assert 'audit-tab-evidence' not in html
+        assert 'audit-tab-declog' not in html
