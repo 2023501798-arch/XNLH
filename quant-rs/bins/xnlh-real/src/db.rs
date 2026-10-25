@@ -5376,3 +5376,252 @@ pub(crate) fn store_risk_decision(conn: &Connection, audit: &RiskDecisionAudit) 
     tx.commit()?;
     Ok(())
 }
+
+/// Exact-batch observation projection; deliberately has no principal total or NAV fields.
+#[derive(Debug)]
+pub(crate) struct PrincipalBatchAssessment {
+    pub batch_digest: String,
+    pub window: hl_client::models::LedgerWindow,
+    pub collected_at_ms: i64,
+    pub candidates: Vec<hl_client::models::PrincipalCandidate>,
+}
+pub(crate) fn read_principal_candidates(
+    conn: &Connection,
+    scope: &hl_client::models::LedgerScope,
+    expected: &hl_client::models::LedgerBatch,
+    now: i64,
+) -> Result<PrincipalBatchAssessment> {
+    use hl_client::models::{LedgerBatch, LedgerSource};
+    use sha2::{Digest, Sha256};
+    scope.validate()?;
+    anyhow::ensure!(scope.supported(), "principal scope unsupported");
+    expected.validate()?;
+    anyhow::ensure!(
+        expected.scope == *scope && expected.source == LedgerSource::NonFunding,
+        "principal scope/source mismatch"
+    );
+    anyhow::ensure!(
+        expected.collected_at_ms <= now,
+        "future principal observation"
+    );
+    let encoded = serde_json::to_string(expected)?;
+    anyhow::ensure!(
+        encoded.len() <= 8 * 1024 * 1024,
+        "principal batch byte budget exceeded"
+    );
+    let digest = format!("{:x}", Sha256::digest(encoded.as_bytes()));
+    let read = |conn: &Connection| -> Result<PrincipalBatchAssessment> {
+        let mut query = conn.prepare(
+            "SELECT CASE WHEN length(CAST(payload AS BLOB))<=8388608 THEN payload END,
+            CASE WHEN length(CAST(receipt AS BLOB))<=65536 THEN receipt END
+            FROM account_evidence_batches WHERE scope=?1 AND source=?2 AND digest=?3 LIMIT 2",
+        )?;
+        let mut rows = query.query(params![
+            serde_json::to_string(scope)?,
+            LedgerSource::NonFunding.endpoint_type(),
+            digest
+        ])?;
+        let row = rows
+            .next()?
+            .ok_or_else(|| anyhow::anyhow!("principal committed batch missing"))?;
+        let payload: String = row
+            .get(0)
+            .map_err(|_| anyhow::anyhow!("principal stored payload invalid/oversized"))?;
+        let raw_receipt: String = row
+            .get(1)
+            .map_err(|_| anyhow::anyhow!("principal receipt invalid/oversized"))?;
+        anyhow::ensure!(rows.next()?.is_none(), "ambiguous principal batch rows");
+        anyhow::ensure!(
+            payload == encoded && format!("{:x}", Sha256::digest(payload.as_bytes())) == digest,
+            "principal batch digest/content mismatch"
+        );
+        let batch: LedgerBatch = serde_json::from_str(&payload)?;
+        let receipt: AccountEvidenceReceipt = serde_json::from_str(&raw_receipt)?;
+        anyhow::ensure!(
+            receipt.revision > 0
+                && receipt.revision <= i64::MAX as u64
+                && receipt.conflicting_ids.is_empty(),
+            "principal receipt conflict/invalid revision"
+        );
+        anyhow::ensure!(
+            receipt.inserted_events == 0 && (!receipt.cursor_advanced || batch.cursor_eligible()),
+            "principal receipt contradicts observation-only evidence"
+        );
+        let candidates = batch.principal_candidates()?;
+        Ok(PrincipalBatchAssessment {
+            batch_digest: digest.clone(),
+            window: batch.window,
+            collected_at_ms: batch.collected_at_ms,
+            candidates,
+        })
+    };
+    if !conn.is_autocommit() {
+        return read(conn);
+    }
+    let tx = conn.unchecked_transaction()?;
+    let result = read(&tx);
+    // Own only this read snapshot; never commit/rollback the caller's transaction.
+    tx.commit()?;
+    result
+}
+
+#[cfg(test)]
+mod principal_projection_tests {
+    use super::*;
+    use hl_client::models::*;
+    use serde_json::json;
+    fn scope() -> LedgerScope {
+        LedgerScope {
+            network: "testnet".into(),
+            origin: "http://127.0.0.1:1".into(),
+            account: "0x0000000000000000000000000000000000000001".into(),
+            abstraction: json!("unifiedAccount"),
+        }
+    }
+    fn batch() -> LedgerBatch {
+        LedgerBatch::from_pages(scope(),LedgerSource::NonFunding,LedgerWindow {start_ms:0,end_ms:1000},2000,vec![LedgerPage {start_ms:0,body:json!([{"time":500,"hash":"h","delta":{"type":"withdraw","usdc":"100","fee":"1"}}]).to_string()}],None).unwrap()
+    }
+    fn setup() -> (Connection, LedgerBatch) {
+        let mut c = Connection::open_in_memory().unwrap();
+        let b = batch();
+        store_account_evidence_batch(&mut c, &b, None).unwrap();
+        c.execute_batch("CREATE TABLE shadow_state(key TEXT PRIMARY KEY,value TEXT);INSERT INTO shadow_state VALUES('kill_switch_stopped','1'),('consecutive_losses','5'),('capital','785');").unwrap();
+        (c, b)
+    }
+    #[test]
+    fn principal_projection_real_store_read_retry_never_writes_risk_or_event() {
+        let (mut c, b) = setup();
+        let before = c
+            .query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0))
+            .unwrap();
+        let r = read_principal_candidates(&c, &scope(), &b, 3000).unwrap();
+        assert_eq!(r.candidates.len(), 1);
+        assert_eq!(r.candidates[0].kind, PrincipalCandidateKind::Withdrawal);
+        assert!(!r.candidates[0].risk_eligible());
+        assert_eq!(r.candidates[0].fee.as_ref().unwrap().raw(), "1");
+        assert_eq!(
+            c.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            before
+        );
+        assert!(c.is_autocommit());
+        assert_eq!(
+            read_principal_candidates(&c, &scope(), &b, 3000)
+                .unwrap()
+                .batch_digest,
+            r.batch_digest
+        );
+        assert_eq!(
+            c.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            before
+        );
+        let receipt = store_account_evidence_batch(&mut c, &b, None).unwrap();
+        assert_eq!(receipt.inserted_events, 0);
+        assert_eq!(
+            c.query_row("SELECT COUNT(*) FROM account_evidence_batches", [], |r| r
+                .get::<_, i64>(
+                0
+            ))
+            .unwrap(),
+            1
+        );
+        assert_eq!(
+            c.query_row("SELECT COUNT(*) FROM account_evidence_events", [], |r| r
+                .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            get_shadow_str(&c, "kill_switch_stopped").as_deref(),
+            Some("1")
+        );
+        assert_eq!(
+            get_shadow_str(&c, "consecutive_losses").as_deref(),
+            Some("5")
+        );
+        assert_eq!(get_shadow_str(&c, "capital").as_deref(), Some("785"));
+    }
+    #[test]
+    fn principal_projection_rejects_scope_future_missing_and_corrupt_evidence() {
+        let (c, b) = setup();
+        let mut other = scope();
+        other.account = "0x0000000000000000000000000000000000000002".into();
+        assert!(read_principal_candidates(&c, &other, &b, 3000).is_err());
+        assert!(read_principal_candidates(&c, &scope(), &b, 1999).is_err());
+        for update in ["UPDATE account_evidence_batches SET digest='wrong'","UPDATE account_evidence_batches SET payload='{}'","UPDATE account_evidence_batches SET receipt='{}'","UPDATE account_evidence_batches SET receipt=json_set(receipt,'$.cursor_advanced',json('true'))","UPDATE account_evidence_batches SET receipt=json_set(receipt,'$.conflicting_ids',json('[\"conflict\"]'))"] {
+            let (c,b)=setup();c.execute_batch(update).unwrap();assert!(read_principal_candidates(&c,&scope(),&b,3000).is_err(),"{update}");
+        }
+    }
+    #[test]
+    fn principal_projection_missing_or_oversized_tables_never_fallback_or_create() {
+        let c = Connection::open_in_memory().unwrap();
+        let b = batch();
+        assert!(read_principal_candidates(&c, &scope(), &b, 3000).is_err());
+        assert_eq!(
+            c.query_row(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table'",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            0
+        );
+        let (c, b) = setup();
+        c.execute_batch("UPDATE account_evidence_batches SET payload=zeroblob(8388609)")
+            .unwrap();
+        assert!(read_principal_candidates(&c, &scope(), &b, 3000).is_err());
+        let (c, b) = setup();
+        c.execute_batch("UPDATE account_evidence_batches SET receipt=zeroblob(65537)")
+            .unwrap();
+        assert!(read_principal_candidates(&c, &scope(), &b, 3000).is_err());
+    }
+    #[test]
+    fn principal_projection_duplicate_rows_and_caller_transactions_preserved() {
+        let (c, b) = setup();
+        let tx = c.unchecked_transaction().unwrap();
+        assert!(read_principal_candidates(&tx, &scope(), &b, 3000).is_ok());
+        assert!(!c.is_autocommit());
+        tx.execute_batch("UPDATE account_evidence_batches SET receipt='{}'")
+            .unwrap();
+        assert!(read_principal_candidates(&tx, &scope(), &b, 3000).is_err());
+        assert!(!c.is_autocommit());
+        tx.rollback().unwrap();
+        assert!(read_principal_candidates(&c, &scope(), &b, 3000).is_ok());
+        c.execute_batch("ALTER TABLE account_evidence_batches RENAME TO evidence_saved;CREATE TABLE account_evidence_batches AS SELECT * FROM evidence_saved;INSERT INTO account_evidence_batches SELECT * FROM evidence_saved;").unwrap();
+        assert!(read_principal_candidates(&c, &scope(), &b, 3000).is_err());
+    }
+    #[test]
+    fn principal_projection_readonly_restart_and_wal_keep_exact_snapshot() {
+        let path =
+            std::env::temp_dir().join(format!("principal-candidate-wal-{}.db", std::process::id()));
+        let mut writer = Connection::open(&path).unwrap();
+        writer.execute_batch("PRAGMA journal_mode=WAL;").unwrap();
+        let b = batch();
+        store_account_evidence_batch(&mut writer, &b, None).unwrap();
+        let reader =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        let tx = reader.unchecked_transaction().unwrap();
+        let old = read_principal_candidates(&tx, &scope(), &b, 3000)
+            .unwrap()
+            .batch_digest;
+        writer
+            .execute_batch("UPDATE account_evidence_batches SET receipt='{}'")
+            .unwrap();
+        assert_eq!(
+            read_principal_candidates(&tx, &scope(), &b, 3000)
+                .unwrap()
+                .batch_digest,
+            old
+        );
+        tx.commit().unwrap();
+        assert!(read_principal_candidates(&reader, &scope(), &b, 3000).is_err());
+        drop(reader);
+        drop(writer);
+        let reopened =
+            Connection::open_with_flags(&path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
+        assert!(read_principal_candidates(&reopened, &scope(), &b, 3000).is_err());
+        drop(reopened);
+        std::fs::remove_file(path).unwrap();
+    }
+}

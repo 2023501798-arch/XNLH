@@ -647,6 +647,226 @@ impl LedgerBatch {
     }
 }
 
+/// Observation categories only: none of these grants a principal adjustment or a NAV value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub enum PrincipalCandidateKind {
+    Deposit,
+    Withdrawal,
+    AccountTransfer,
+    AccountClassTransfer,
+    SpotTransfer,
+    Vault,
+    Liquidation,
+    Rewards,
+    Genesis,
+    Unknown,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PrincipalCandidateDirection {
+    Incoming,
+    Outgoing,
+    SameAccount,
+    Undetermined,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PrincipalCandidateAsset {
+    UsdcLabel,
+    OtherToken,
+    Unproven,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub enum PrincipalEvidenceGap {
+    StableIdentityUnproven,
+    PreFlowValuationUnproven,
+    SettlementUnproven,
+    AmountMissingOrInvalid,
+    FeeMissingOrInvalid,
+    WithdrawalAmountFeeRelationUnproven,
+    EndpointsMissingOrInvalid,
+    AccountScopeMismatch,
+    AccountBoundaryUnproven,
+    AssetMappingOrValuationUnproven,
+    NotAnApprovedPrincipalType,
+}
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PrincipalCandidate {
+    pub time_ms: i64,
+    pub kind: PrincipalCandidateKind,
+    pub direction: PrincipalCandidateDirection,
+    pub asset: PrincipalCandidateAsset,
+    /// Original finite decimal text, never signed/relabelled/summed as verified principal.
+    pub amount: Option<LedgerAmount>,
+    pub fee: Option<LedgerAmount>,
+    pub gaps: Vec<PrincipalEvidenceGap>,
+}
+impl PrincipalCandidate {
+    /// Intentionally no VerifiedPrincipal state in this observation-only API.
+    pub fn risk_eligible(&self) -> bool {
+        false
+    }
+}
+
+fn principal_decimal(value: Option<&serde_json::Value>) -> Option<LedgerAmount> {
+    let text = value?.as_str()?;
+    if text.len() > 128 {
+        return None;
+    }
+    let amount = LedgerAmount::try_from(text.to_owned()).ok()?;
+    // A negative field is not silently reinterpreted as an opposite-direction principal flow.
+    if amount.raw().trim().parse::<f64>().ok()? < 0.0 {
+        return None;
+    }
+    Some(amount)
+}
+fn principal_address(value: Option<&serde_json::Value>) -> Option<String> {
+    let text = value?.as_str()?;
+    (text.len() == 42 && text.starts_with("0x") && text[2..].bytes().all(|b| b.is_ascii_hexdigit()))
+        .then(|| text.to_ascii_lowercase())
+}
+impl LedgerBatch {
+    /// Reconstruct first; callers cannot grant eligibility by editing serialized record flags.
+    /// Duplicated observations remain duplicated; there is no money total or event consumption.
+    pub fn principal_candidates(&self) -> anyhow::Result<Vec<PrincipalCandidate>> {
+        self.validate()?;
+        anyhow::ensure!(
+            self.source == LedgerSource::NonFunding,
+            "principal requires non-funding evidence"
+        );
+        anyhow::ensure!(self.scope.supported(), "principal account mode unsupported");
+        anyhow::ensure!(
+            self.traversal == LedgerTraversal::QueryComplete,
+            "principal batch incomplete"
+        );
+        anyhow::ensure!(
+            self.records.len() <= 2500,
+            "principal observation budget exceeded"
+        );
+        self.records
+            .iter()
+            .map(|record| {
+                use PrincipalCandidateAsset as A;
+                use PrincipalCandidateDirection as D;
+                use PrincipalCandidateKind as K;
+                use PrincipalEvidenceGap as G;
+                let delta = record
+                    .raw
+                    .get("delta")
+                    .and_then(|v| v.as_object())
+                    .ok_or_else(|| anyhow::anyhow!("principal delta missing"))?;
+                let kind = match delta.get("type").and_then(|v| v.as_str()) {
+                    Some("deposit") => K::Deposit,
+                    Some("withdraw") => K::Withdrawal,
+                    Some("internalTransfer" | "subAccountTransfer") => K::AccountTransfer,
+                    Some("accountClassTransfer") => K::AccountClassTransfer,
+                    Some("spotTransfer") => K::SpotTransfer,
+                    Some(
+                        "vaultCreate"
+                        | "vaultDeposit"
+                        | "vaultWithdraw"
+                        | "vaultDistribution"
+                        | "vaultLeaderCommission",
+                    ) => K::Vault,
+                    Some("liquidation") => K::Liquidation,
+                    Some("rewardsClaim") => K::Rewards,
+                    Some("spotGenesis") => K::Genesis,
+                    _ => K::Unknown,
+                };
+                let mut gaps = vec![
+                    G::StableIdentityUnproven,
+                    G::PreFlowValuationUnproven,
+                    G::SettlementUnproven,
+                ];
+                let mut direction = match kind {
+                    K::Deposit => D::Incoming,
+                    K::Withdrawal => D::Outgoing,
+                    _ => D::Undetermined,
+                };
+                let mut asset = match kind {
+                    K::Deposit | K::Withdrawal | K::AccountTransfer | K::AccountClassTransfer => {
+                        A::UsdcLabel
+                    }
+                    _ => A::Unproven,
+                };
+                if matches!(kind, K::AccountTransfer | K::SpotTransfer) {
+                    let from = principal_address(delta.get("user"));
+                    let to = principal_address(delta.get("destination"));
+                    match (from, to) {
+                        (Some(from), Some(to)) => {
+                            let src = from == self.scope.account;
+                            let dst = to == self.scope.account;
+                            direction = match (src, dst) {
+                                (true, false) => D::Outgoing,
+                                (false, true) => D::Incoming,
+                                (true, true) => D::SameAccount,
+                                _ => D::Undetermined,
+                            };
+                            if !src && !dst {
+                                gaps.push(G::AccountScopeMismatch);
+                            }
+                        }
+                        _ => gaps.push(G::EndpointsMissingOrInvalid),
+                    }
+                }
+                if kind == K::AccountClassTransfer {
+                    gaps.push(G::AccountBoundaryUnproven);
+                    if !delta.get("toPerp").is_some_and(|v| v.is_boolean()) {
+                        gaps.push(G::EndpointsMissingOrInvalid);
+                    }
+                }
+                if kind == K::SpotTransfer {
+                    asset = match delta.get("token").and_then(|v| v.as_str()) {
+                        Some("USDC") => A::UsdcLabel,
+                        Some(s) if !s.is_empty() => A::OtherToken,
+                        _ => A::Unproven,
+                    };
+                    gaps.push(G::AssetMappingOrValuationUnproven);
+                } else if asset == A::UsdcLabel
+                    && ["token", "coin"]
+                        .iter()
+                        .any(|k| delta.get(*k).is_some_and(|v| v.as_str() != Some("USDC")))
+                {
+                    asset = A::Unproven;
+                    gaps.push(G::AssetMappingOrValuationUnproven);
+                }
+                let amount_field = if kind == K::SpotTransfer {
+                    "amount"
+                } else {
+                    "usdc"
+                };
+                let amount = principal_decimal(delta.get(amount_field));
+                if amount.is_none() {
+                    gaps.push(G::AmountMissingOrInvalid);
+                }
+                let fee = principal_decimal(delta.get("fee"));
+                let fee_required = kind == K::Withdrawal
+                    || kind == K::SpotTransfer
+                    || delta.get("type").and_then(|v| v.as_str()) == Some("internalTransfer");
+                if (fee_required || delta.contains_key("fee")) && fee.is_none() {
+                    gaps.push(G::FeeMissingOrInvalid);
+                }
+                if kind == K::Withdrawal {
+                    gaps.push(G::WithdrawalAmountFeeRelationUnproven);
+                }
+                if matches!(
+                    kind,
+                    K::Vault | K::Liquidation | K::Rewards | K::Genesis | K::Unknown
+                ) {
+                    gaps.push(G::NotAnApprovedPrincipalType);
+                }
+                Ok(PrincipalCandidate {
+                    time_ms: record.time_ms,
+                    kind,
+                    direction,
+                    asset,
+                    amount,
+                    fee,
+                    gaps,
+                })
+            })
+            .collect()
+    }
+}
+
 #[cfg(test)]
 mod ledger_amount_tests {
     use super::*;
@@ -867,5 +1087,244 @@ mod ledger_amount_tests {
         assert_eq!(b.records.len(), 10000);
         assert!(b.next_page_start_ms.is_none());
         assert!(!b.cursor_eligible());
+    }
+}
+
+#[cfg(test)]
+mod principal_candidate_tests {
+    use super::*;
+    use serde_json::json;
+    fn batch(delta: serde_json::Value) -> LedgerBatch {
+        LedgerBatch::from_pages(
+            LedgerScope {
+                network: "testnet".into(),
+                origin: "http://127.0.0.1:1".into(),
+                account: "0x0000000000000000000000000000000000000001".into(),
+                abstraction: json!("unifiedAccount"),
+            },
+            LedgerSource::NonFunding,
+            LedgerWindow {
+                start_ms: 0,
+                end_ms: 1000,
+            },
+            2000,
+            vec![LedgerPage {
+                start_ms: 0,
+                body: json!([{"time":500,"hash":"same-hash","delta":delta}]).to_string(),
+            }],
+            None,
+        )
+        .unwrap()
+    }
+    #[test]
+    fn principal_deposit_withdrawal_and_fee_are_only_candidates() {
+        for (kind, direction, delta) in [
+            (
+                PrincipalCandidateKind::Deposit,
+                PrincipalCandidateDirection::Incoming,
+                json!({"type":"deposit","usdc":"100"}),
+            ),
+            (
+                PrincipalCandidateKind::Withdrawal,
+                PrincipalCandidateDirection::Outgoing,
+                json!({"type":"withdraw","usdc":"100","fee":"1"}),
+            ),
+        ] {
+            let b = batch(delta);
+            let c = b.principal_candidates().unwrap().remove(0);
+            assert_eq!(c.kind, kind);
+            assert_eq!(c.direction, direction);
+            assert_eq!(c.amount.unwrap().raw(), "100");
+            assert!(c
+                .gaps
+                .contains(&PrincipalEvidenceGap::StableIdentityUnproven));
+            assert!(c
+                .gaps
+                .contains(&PrincipalEvidenceGap::PreFlowValuationUnproven));
+            assert!(!b.cursor_eligible());
+            if kind == PrincipalCandidateKind::Withdrawal {
+                assert_eq!(c.fee.unwrap().raw(), "1");
+                assert!(c
+                    .gaps
+                    .contains(&PrincipalEvidenceGap::WithdrawalAmountFeeRelationUnproven));
+            }
+        }
+    }
+    #[test]
+    fn principal_transfer_endpoints_and_scopes_are_not_owner_aliases() {
+        let own = "0x0000000000000000000000000000000000000001";
+        let other = "0x0000000000000000000000000000000000000002";
+        for kind in ["internalTransfer", "subAccountTransfer"] {
+            for (from, to, expected) in [
+                (own, other, PrincipalCandidateDirection::Outgoing),
+                (other, own, PrincipalCandidateDirection::Incoming),
+                (own, own, PrincipalCandidateDirection::SameAccount),
+                (other, other, PrincipalCandidateDirection::Undetermined),
+            ] {
+                let c =
+                    batch(json!({"type":kind,"usdc":"50","fee":"0","user":from,"destination":to}))
+                        .principal_candidates()
+                        .unwrap()
+                        .remove(0);
+                assert_eq!(c.direction, expected);
+                assert!(!c.risk_eligible());
+                if from == other && to == other {
+                    assert!(c.gaps.contains(&PrincipalEvidenceGap::AccountScopeMismatch));
+                }
+            }
+        }
+        for from in [json!("not-an-address"), json!(null), json!(1)] {
+            let c=batch(json!({"type":"internalTransfer","usdc":"50","fee":"0","user":from,"destination":own})).principal_candidates().unwrap().remove(0);
+            assert!(c
+                .gaps
+                .contains(&PrincipalEvidenceGap::EndpointsMissingOrInvalid));
+            assert_eq!(c.direction, PrincipalCandidateDirection::Undetermined);
+        }
+    }
+    #[test]
+    fn principal_non_usdc_vault_rewards_and_unknown_do_not_become_capital() {
+        for (kind, delta) in [
+            (
+                PrincipalCandidateKind::SpotTransfer,
+                json!({"type":"spotTransfer","token":"HYPE","amount":"2","usdcValue":"999","fee":"0"}),
+            ),
+            (
+                PrincipalCandidateKind::Vault,
+                json!({"type":"vaultWithdraw","requestedUsd":"100","netWithdrawnUsd":"90"}),
+            ),
+            (
+                PrincipalCandidateKind::Liquidation,
+                json!({"type":"liquidation","accountValue":"100"}),
+            ),
+            (
+                PrincipalCandidateKind::Rewards,
+                json!({"type":"rewardsClaim","amount":"10"}),
+            ),
+            (
+                PrincipalCandidateKind::Genesis,
+                json!({"type":"spotGenesis","token":"USDC","amount":"10"}),
+            ),
+            (
+                PrincipalCandidateKind::Unknown,
+                json!({"type":"new\nTYPE","usdc":"100"}),
+            ),
+        ] {
+            let c = batch(delta).principal_candidates().unwrap().remove(0);
+            assert_eq!(c.kind, kind);
+            assert!(!c.risk_eligible());
+            if kind == PrincipalCandidateKind::SpotTransfer {
+                assert_eq!(c.amount.unwrap().raw(), "2");
+                assert_eq!(c.asset, PrincipalCandidateAsset::OtherToken);
+                assert!(c
+                    .gaps
+                    .contains(&PrincipalEvidenceGap::AssetMappingOrValuationUnproven));
+            } else {
+                assert!(c
+                    .gaps
+                    .contains(&PrincipalEvidenceGap::NotAnApprovedPrincipalType));
+            }
+        }
+        let c = batch(json!({"type":"deposit","usdc":"20","token":"BTC"}))
+            .principal_candidates()
+            .unwrap()
+            .remove(0);
+        assert_eq!(c.asset, PrincipalCandidateAsset::Unproven);
+    }
+    #[test]
+    fn principal_missing_bad_signed_or_numeric_fields_never_grant_eligibility() {
+        for value in [
+            json!(null),
+            json!(-1),
+            json!(1),
+            json!("NaN"),
+            json!("inf"),
+            json!("-1"),
+            json!("1e3"),
+        ] {
+            let b = batch(json!({"type":"withdraw","usdc":"100","fee":value}));
+            let c = b.principal_candidates().unwrap().remove(0);
+            assert!(c.gaps.contains(&PrincipalEvidenceGap::FeeMissingOrInvalid));
+            assert!(c.fee.is_none());
+            assert!(!c.risk_eligible());
+        }
+        let c = batch(json!({"type":"deposit"}))
+            .principal_candidates()
+            .unwrap()
+            .remove(0);
+        assert!(c.amount.is_none());
+        assert!(c
+            .gaps
+            .contains(&PrincipalEvidenceGap::AmountMissingOrInvalid));
+        let b = batch(json!({"type":"deposit","usdc":"-1"}));
+        let c = b.principal_candidates().unwrap().remove(0);
+        assert!(c.amount.is_none());
+        assert!(!c.risk_eligible());
+        let c = batch(json!({"type":"accountClassTransfer","usdc":"10","toPerp":"true"}))
+            .principal_candidates()
+            .unwrap()
+            .remove(0);
+        assert_eq!(c.direction, PrincipalCandidateDirection::Undetermined);
+        assert!(c
+            .gaps
+            .contains(&PrincipalEvidenceGap::AccountBoundaryUnproven));
+    }
+    #[test]
+    fn principal_duplicate_observations_and_empty_windows_are_not_money_totals() {
+        let mut b = batch(json!({"type":"deposit","usdc":"10"}));
+        let mut raw: serde_json::Value = serde_json::from_str(&b.pages[0].body).unwrap();
+        let item = raw[0].clone();
+        raw.as_array_mut().unwrap().push(item);
+        b = LedgerBatch::from_pages(
+            b.scope.clone(),
+            b.source,
+            b.window.clone(),
+            b.collected_at_ms,
+            vec![LedgerPage {
+                start_ms: 0,
+                body: raw.to_string(),
+            }],
+            None,
+        )
+        .unwrap();
+        let c = b.principal_candidates().unwrap();
+        assert_eq!(c.len(), 2);
+        assert!(c.iter().all(|v| !v.risk_eligible()));
+        assert!(!b.cursor_eligible());
+        let empty = LedgerBatch::from_pages(
+            b.scope,
+            b.source,
+            b.window,
+            b.collected_at_ms,
+            vec![LedgerPage {
+                start_ms: 0,
+                body: "[]".into(),
+            }],
+            None,
+        )
+        .unwrap();
+        assert!(empty.principal_candidates().unwrap().is_empty());
+    }
+    #[test]
+    fn principal_forged_batch_mode_and_incomplete_evidence_are_rejected() {
+        let b = batch(json!({"type":"deposit","usdc":"10"}));
+        let mut forged = b.clone();
+        forged.records[0].event_id = Some("forged".into());
+        assert!(forged.principal_candidates().is_err());
+        let mut forged = b.clone();
+        forged.scope.abstraction = json!("unknown-mode");
+        assert!(forged.principal_candidates().is_err());
+        let mut forged = b.clone();
+        forged.source = LedgerSource::Funding;
+        assert!(forged.principal_candidates().is_err());
+        let failed = LedgerBatch::from_pages(
+            b.scope,
+            b.source,
+            b.window,
+            b.collected_at_ms,
+            vec![],
+            Some(LedgerFetchFailure::Http(429)),
+        )
+        .unwrap();
+        assert!(failed.principal_candidates().is_err());
     }
 }

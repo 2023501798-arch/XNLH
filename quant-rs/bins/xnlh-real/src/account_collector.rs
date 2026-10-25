@@ -305,8 +305,14 @@ fn run_worker_with_interval(
                             chrono::Utc::now().timestamp_millis(),
                         )
                     };
+                    let principal_status = principal_observation_summary(
+                        &conn,
+                        &scope,
+                        batch.as_ref(),
+                        chrono::Utc::now().timestamp_millis(),
+                    );
                     *health.lock().map_err(|_|anyhow::anyhow!("collector health lock poisoned"))?=
-                        format!("source={} observed_ms={} incomplete={} issues={} (query traversal only); cost={}",state.source.endpoint_type(),next.observed_through_ms,incomplete,issues,cost_status);
+                        format!("source={} observed_ms={} incomplete={} issues={} (query traversal only); cost={}; principal={}",state.source.endpoint_type(),next.observed_through_ms,incomplete,issues,cost_status,principal_status);
                     break;
                 }
                 Err(e) if sqlite_busy(&e) => {
@@ -327,6 +333,51 @@ fn run_worker_with_interval(
         }
     }
 }
+
+fn principal_observation_summary(
+    conn: &rusqlite::Connection,
+    scope: &LedgerScope,
+    batch: Option<&hl_client::models::LedgerBatch>,
+    now: i64,
+) -> String {
+    let Some(batch) = batch else {
+        return "unavailable: current collection failed; risk_eligible=false; NAV inactive".into();
+    };
+    if batch.source != LedgerSource::NonFunding {
+        return "not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive"
+            .into();
+    }
+    match crate::db::read_principal_candidates(conn, scope, batch, now) {
+        Ok(assessment) => {
+            let mut kinds = std::collections::BTreeMap::new();
+            let mut directions = std::collections::BTreeMap::new();
+            let mut assets = std::collections::BTreeMap::new();
+            let mut gaps = std::collections::BTreeSet::new();
+            for candidate in &assessment.candidates {
+                *kinds
+                    .entry(format!("{:?}", candidate.kind))
+                    .or_insert(0usize) += 1;
+                *directions
+                    .entry(format!("{:?}", candidate.direction))
+                    .or_insert(0usize) += 1;
+                *assets
+                    .entry(format!("{:?}", candidate.asset))
+                    .or_insert(0usize) += 1;
+                for gap in &candidate.gaps {
+                    gaps.insert(format!("{gap:?}"));
+                }
+                debug_assert!(!candidate.risk_eligible());
+            }
+            format!("observations={} kinds={} directions={} assets={} gaps={} batch={} window={}..{} collected_ms={}; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive",
+                assessment.candidates.len(),serde_json::json!(kinds),serde_json::json!(directions),serde_json::json!(assets),serde_json::json!(gaps),assessment.batch_digest,assessment.window.start_ms,assessment.window.end_ms,assessment.collected_at_ms)
+        }
+        Err(error) => format!(
+            "unavailable: {}; risk_eligible=false; NAV inactive",
+            serde_json::json!(error.to_string().chars().take(256).collect::<String>())
+        ),
+    }
+}
+
 fn sqlite_busy(error: &anyhow::Error) -> bool {
     error.chain().any(|e| matches!(e.downcast_ref::<rusqlite::Error>(),
         Some(rusqlite::Error::SqliteFailure(f,_)) if matches!(f.code,rusqlite::ErrorCode::DatabaseBusy|rusqlite::ErrorCode::DatabaseLocked)))
@@ -567,6 +618,9 @@ mod tests {
     }
     impl InfoFixture {
         fn new(slow: bool) -> Self {
+            Self::with_nonfunding(slow, false)
+        }
+        fn with_nonfunding(slow: bool, nonempty: bool) -> Self {
             use std::io::{Read, Write};
             let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             listener.set_nonblocking(true).unwrap();
@@ -623,6 +677,10 @@ mod tests {
                     }
                     let out = if body["type"] == "userAbstraction" {
                         "\"unifiedAccount\"".to_string()
+                    } else if nonempty && body["type"] == "userNonFundingLedgerUpdates" {
+                        serde_json::json!([{"time":body["startTime"],"hash":"principal-fixture",
+                            "delta":{"type":"withdraw","usdc":"100","fee":"1"}}])
+                        .to_string()
                     } else {
                         "[]".to_string()
                     };
@@ -904,5 +962,104 @@ mod tests {
             revisions, 1,
             "failing sidecar must not consume revision/checkpoint"
         );
+    }
+    #[test]
+    fn principal_real_worker_reports_candidate_boundary() {
+        let dir = PrivateDir::new();
+        let path = dir.0.join("principal.db");
+        let c = crate::db::open_db(&path).unwrap();
+        let server = InfoFixture::with_nonfunding(false, true);
+        let ctx = server.context();
+        let stop = Arc::new(AtomicBool::new(false));
+        let quit = stop.clone();
+        let health = Arc::new(Mutex::new(String::new()));
+        let status = health.clone();
+        let worker = std::thread::spawn(move || {
+            run_worker_with_interval(ctx, path, quit, &status, Duration::from_millis(20))
+        });
+        let until = Instant::now() + Duration::from_secs(5);
+        let mut observed = String::new();
+        while Instant::now() < until {
+            observed = health.lock().unwrap().clone();
+            if observed.contains("source=userNonFundingLedgerUpdates") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        stop.store(true, Ordering::Release);
+        worker.join().unwrap().unwrap();
+        assert!(
+            observed.contains("source=userNonFundingLedgerUpdates"),
+            "{observed}"
+        );
+        assert!(
+            observed.contains("principal="),
+            "missing principal boundary: {observed}"
+        );
+        assert!(observed.contains("risk_eligible=false"), "{observed}");
+        assert!(observed.contains("NAV inactive"), "{observed}");
+        assert!(observed.contains("observations=1"), "{observed}");
+        assert!(
+            observed.contains("WithdrawalAmountFeeRelationUnproven"),
+            "{observed}"
+        );
+        assert_eq!(
+            c.query_row("SELECT COUNT(*) FROM trades", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+    }
+
+    #[test]
+    fn principal_summary_uses_exact_persisted_batch_and_never_masks_new_failures() {
+        let mut c = setup();
+        let state =
+            crate::db::load_collection_state(&c, &scope(), LedgerSource::NonFunding, 200_000_000)
+                .unwrap();
+        let plan = state.plan(200_000_000, None).unwrap();
+        let b = batch(
+            state.source,
+            plan.window.start_ms,
+            plan.window.end_ms,
+            serde_json::json!([
+                {"time":plan.window.start_ms+1,"hash":"same","delta":{"type":"withdraw","usdc":"100","fee":"1"}}
+            ]),
+        );
+        let _ =
+            crate::db::commit_collection_attempt(&mut c, &state, &plan, Some(&b), None).unwrap();
+        let before = c
+            .query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0))
+            .unwrap();
+        let summary = principal_observation_summary(&c, &scope(), Some(&b), 200_000_000);
+        assert!(summary.contains("observations=1"), "{summary}");
+        assert!(summary.contains("WithdrawalAmountFeeRelationUnproven"));
+        assert!(summary.contains("risk_eligible=false"));
+        assert_eq!(
+            c.query_row("SELECT total_changes()", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            before
+        );
+        let failed = LedgerBatch::from_pages(
+            scope(),
+            state.source,
+            plan.window.clone(),
+            200_000_000,
+            vec![],
+            Some(LedgerFetchFailure::Http(429)),
+        )
+        .unwrap();
+        let summary = principal_observation_summary(&c, &scope(), Some(&failed), 200_000_000);
+        assert!(summary.contains("unavailable"));
+        assert!(!summary.contains("observations=1"));
+        assert!(
+            principal_observation_summary(&c, &scope(), None, 200_000_000)
+                .contains("current collection failed")
+        );
+        c.execute_batch("UPDATE account_evidence_batches SET receipt='{}'")
+            .unwrap();
+        let summary = principal_observation_summary(&c, &scope(), Some(&b), 200_000_000);
+        assert!(summary.contains("unavailable"));
+        assert!(!summary.contains('\n'));
+        assert!(!summary.contains("observations=1"));
     }
 }
