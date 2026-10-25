@@ -1,0 +1,30 @@
+[
+  {
+    "label": "desktop",
+    "returncode": 0,
+    "measurement": {
+      "width": 1418,
+      "scroll": 1418,
+      "fees": "$0.0570",
+      "table": "\n      10-25 14:35\n      CRWV\n      LONG\n      100.000\n      101.000\n      +0.94%\n      +$0.9430\n      $0.0535\n      $0.0035\n      TMO\n    ",
+      "cards": "\n      CRWV\n        LONG\n        TMO\n        10-25 14:35\n      100.000 → 101.000\n        +$0.9430 (+0.94%)\n      FEE $0.0535FUNDING $0.0035\n    ",
+      "cardDisplay": "none",
+      "glass": "rgba(10, 16, 28, 0.10)",
+      "evidence": false
+    }
+  },
+  {
+    "label": "mobile",
+    "returncode": 0,
+    "measurement": {
+      "width": 390,
+      "scroll": 390,
+      "fees": "$0.0570",
+      "table": "\n      10-25 14:35\n      CRWV\n      LONG\n      100.000\n      101.000\n      +0.94%\n      +$0.9430\n      $0.0535\n      $0.0035\n      TMO\n    ",
+      "cards": "\n      CRWV\n        LONG\n        TMO\n        10-25 14:35\n      100.000 → 101.000\n        +$0.9430 (+0.94%)\n      FEE $0.0535FUNDING $0.0035\n    ",
+      "cardDisplay": "grid",
+      "glass": "rgba(10, 16, 28, 0.10)",
+      "evidence": false
+    }
+  }
+]

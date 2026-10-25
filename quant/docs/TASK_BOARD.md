@@ -1,10 +1,10 @@
 > **交易明细与可读性开工（codex；2026-10-25）**：user明确“开始吧”。基点e70beec；补账本费用明细和全历史汇总、信号视图去评分/置信度和重复日志、移除证据Tab、保留现有壁纸与原透明度。账本pnl不再次扣费，资金费及交易所归属不伪装已结清；不改Rust/策略/风控，不操作生产。
 
-- [ ] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`verification_in_progress`；独立分支 codex/T-FIX-20261025-dashboard-details。
+- [ ] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`verified_pending_merge`；业务源22ac5e5，最终13/13/直接0，六项定向及桌面/390手机验收通过；原透明度不变，未部署。见[收据](../../archive/docs/DASHBOARD_DETAILS_CODEX_20261025.md)。独立分支 codex/T-FIX-20261025-dashboard-details。
 
 > **面板现役补齐收尾验证（agy 接替 codex；2026-10-25）**：user 明确由 agy 接手跑完收尾。补齐 deploy 清单 Go/Python 同源、修复 ast 动态提取下的 math 缺失、编译 release xnlh-ops 并跑通全量门禁（13/13 PASS）；现役面板真实性、可见证据和生产 WSGI 候选完成；不改交易/风控政策，不操作生产。独立分支 `agy/T-FIX-20261025-dashboard-completion` 基于 99e7e0b。
 
-- [ ] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`ready_for_review`。现役面板真实性、可见证据和生产 WSGI 候选；全量门禁 13/13 PASS；未合入/未部署。
+- [ ] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`merged_main_e70beec`。主干可达已核；生产发布由agy在用户交接中报告，本批未复核生产。
 
 > **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
 
