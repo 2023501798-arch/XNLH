@@ -1,10 +1,31 @@
+## 当前阶段索引（codex；2026-10-25，基点99e7e0b）
+
+user要求最后工程收尾后转面板适配。**既定修复按限定验收范围收尾；当前主线转向现有面板的数据展示。** 下文大量“待合/未部署”为各批历史过程，不再按关键字计未完任务。当前索引优先，历史证据不删除。
+
+| 分类 | 当前安排 |
+|---|---|
+| 工程收尾 | 文档与证据候选已准备；最新real ad5ec661已上线、执行记录已合99e7e0b。本轮未改代码或生产。 |
+| 一项本地工具交付尾项 | Doctor修复204cdf5已合，常用Go二进制仍1c9b4e33；后续独立重建/定向验证/安装，不等于线上交易缺陷。 |
+| 下一阶段 | **T-UI-20261025-PANEL-ADAPTATION**（codex）：`plan_ready_not_implemented`。先现役Python/共用页面概览与账户采集证据，再费用/风险依据展开、本金候选；新接口尚未实现。 |
+| 未来能力/补证依赖 | Funding身份归属/最终性、NAV、完整成本风险消费继续未完成；不混入当前修复欠账，不作为面板适配前置。 |
+| 自然观察 | 首笔成交/止损、Gate恢复、滑点、真实非空成本/本金；等待自然事件。 |
+| 历史/冻结 | T-BT-02历史证据阻塞；T-SEC01/02及原挂起项沿原决定；T-OPS-32源修复完成、既定布局保留。 |
+
+[交付核对、原13项准则与面板可执行范围](../../archive/docs/ENGINEERING_CLOSEOUT_CODEX_20261025.md)。本索引不批准新政策、main合入、生产读库、部署/重启或回滚。
+
+---
+
+> **工程收尾开工（codex；2026-10-25 09:01:34 UTC）**：user明确“开始吧”，仅核对已交付代码/生产身份/记录、校准现有看板与整理面板数据接线；不新增资金政策、不改业务、不部署、不新取生产数据库副本。基点99e7e0b；现有主树两项用户删除保留。
+
+- [x] **T-CLOSE-20261025-ENGINEERING**（codex）：`documentation_ready_pending_user_merge`。交付/任务/现役面板数据接线清单已完成；本轮纯文档候选，不扩大为新一轮全仓审核。
+
 > **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
 
 > **本金候选发布基线已核（codex；2026-10-25 05:01:36 UTC）**：user明确授权本批前后副本核查清理；双层SHA/完整性/本地只读不变性通过。05:01:27 equity/capital785.76031、完整__FLAT__、peak805.651642、连亏0/kill0/Gate ON；交易20、在途键0，151页非资金费raw空保持未知历史边界。运行磁盘旧real5b25d037、其他服务/ops未变；05:03:01本批专属副本目录已清理。新real ad5ec661及单件守卫/回滚清单固定，等待最终执行，未上传二进制/替换/停启。
 
 > **本金候选发布开工/本地前检（codex；2026-10-25）**：user明确“合入 部署”，候选已快进4ec4fa3；仅准备单件real。干净已合源/业务4839c14同源，release ad5ec661及两层摘要固定，隔离启动0。线上只读04:55:34原real5b25d037/PID2852486/运行磁盘一致、三服务与心跳正常；本批尚未读库或写服务器。本批副本授权及完整基线后的执行待确认，不复用上一批授权。[发布前检](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_PREFLIGHT_CODEX.md)。
 
-- [x] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`deployed_verified_pending_docs_merge`。仅real，无NAV或实际本金消费；ops/其他服务不动。
+- [x] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`merged_main_99e7e0b_deployed_real_ad5ec661`。执行与前检记录已合99e7e0b；仅real，无NAV或实际本金消费；ops/其他服务不动。
 
 > **本金候选只读评估终验（codex；2026-10-25）**：业务固定4839c14，仅models/db/account_collector三业务文件；实际worker经非空HTTP夹具入库后重读并显示本金候选/方向/资产标签及缺口，恒risk_eligible=false/NAV inactive；不求和、不消费本金，不用旧成功掩盖新失败。13新增/584全Rust、check/clippy/fmt通过；首轮DNS夹具失败保留，修本地夹具后最终13/13/直接0，Python507/5跳过明确保留。只读snapshot/WAL/重启/损坏/范围/重复/提现fee未知已覆盖。统一候选承接待合本金审计文档，待用户核心证据路径合入批准；无生产操作，EF-03/NAV未完成。[完整说明与收据](../../archive/docs/PRINCIPAL_CANDIDATES_FIX_CODEX_20261025.md)。
 
@@ -248,8 +269,8 @@
 
 > **总项收口与外部资金核查（codex；2026-10-21 15:19:08 UTC）**：用户“按顺序开始吧”，本轮仅本地文档/隔离探针；main仍4bcdebe，无新的生产连接或业务修改。前次发布文档已纳入本统一后继候选，旧分支不重复合。T-OPS-32已有修复不重做，但SD-01时段默认源越界仍待修；EF-01外部平仓估值污染连亏另立P1，不与能力缺口混记。
 
-- [x] **T-FIX-20261021-SESSION-SOURCE**（codex）：verified_pending_merge。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
-- [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：verified_pending_batch_merge。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选，未合main/未部署。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
+- [x] **T-FIX-20261021-SESSION-SOURCE**（codex）：merged_main_abbc64b。业务ded414c；显式A缺库不取B，真实classify_session沿原未知/US回退；缓存按解析路径/lookback/主库与WAL版本隔离，只读URI编码真实文件名。17新增场景/23通过、关联81通过、全量13/13（467pass/6skip）；不改策略/目录/生产。见[修复终验](../../archive/docs/SESSION_SOURCE_FIX_CODEX_20261022.md)。
+- [x] **T-VERIFY-20261021-HL-CLIENT-OFFLINE**（codex）：merged_main_abbc64b。仅cfg(test)初始化；旧禁网27通过/8失败，修后36通过/0跳过；新增零初始化请求与真实SDK本地路由断言，生产前缀与Cargo.lock未变。固定2230979最终全量13/13、数字退出0；与SD-01及EF-01发布收据统一候选后已合abbc64b，cfg(test)初始化不需要单独生产发布。见[修复与收据](../../archive/docs/HL_CLIENT_OFFLINE_FIX_CODEX_20261022.md)。
 - [x] **T-FIX-20261021-EXTERNAL-CLOSE-EVIDENCE**（codex）：`merged_main_111b761_deployed_37570f0c`。业务b78cb7f；真实SL/完整手工成交取证，未知持久化拦新入场不阻存量退出；原子记账/连亏、重启与乱序边界；16新增/engine220通过、全量13/13。手续费配置/funding未归集，不回写历史估值或自动解熔断。已合111b761并部署real37570f0c；真实外部成交自然观察保留。见[修复终验](../../archive/docs/EXTERNAL_CLOSE_FIX_CODEX_20261021.md)。
 - [x] **T-FIX-20261021-EXTERNAL-REDUCTION**（codex）：merged_main_abbc64b_deployed_real_939351e7。两业务文件修复实际减仓切片/幂等/重启及共用风险边界，原21回归/引擎246、组合13/13；2026-10-23按本批部署，账本/运行验收通过。真实自然减仓成交未发生，不标为真实事件验收。见[修复](../../archive/docs/EXTERNAL_REDUCTION_FIX_CODEX_20261022.md)与[部署](../../archive/docs/T_DEP_20261023_EF02_PREFLIGHT_CODEX.md)。
 - [ ] **T-DESIGN-20261021-CASHFLOW-POLICY**（codex）：`design_ready_core_scope_and_policy_pending_approval`。EF-03/04共同设计已完成：先四文件只读真实流水/成本证据与原子入库，再运行采集/成本分配，最后独立批准资金流净值政策。原始权益/配置费率口径不变；四文件证据基础已合0c52aa9并部署395f09b0，运行采集与手续费侧账已上线并完成空账户验证，真实非空费用事件仍待观察；资金费分配/最终性及资金流风险切换尚未启用；不以余额差洗亏、不重复扣费或自动解熔断。见[范围、未知边界与验收](../../archive/docs/CASHFLOW_COST_POLICY_CODEX_20261023.md)。
@@ -328,7 +349,7 @@
 - **执行与审阅顺序**：agy先复现旧实现失败→最小修复→定向单测及真实入口验证→提交/推送草稿交codex审关键差分→问题处理后再跑最终全量门禁→codex最终验收。过程中用提交SHA、实际输入/后端和原始日志交接；预审不是用户批准或最终验收，也不替代AGENTS要求的含代码主干候选全量门禁13/13。
 - **减少无效往返**：定向阶段尽早发现调用链遗漏；失败按证据定位，有新增改动/失败或未解决疑点再追加验证，避免多轮完整门禁后才发现同类问题。关键用例实际执行与skip原因分开核对；主审发现问题时区分补丁回归与主干继承缺陷，后者单列工单，不自动塞入当前任务（紧迫资金/执行风险优先处置）。目标是减少返工及用户转发负担，同时保留独立核查深度；审批边界仍按AGENTS执行。
 - **交流**：温和、直接、理性；用户情绪表达时先听，不用赚钱或系统安全的保证安慰。协作约定不改变 AGENTS 的任何审批边界。
-- **当前接力**：主干4244367；本批统一候选codex/T-CLOSE-20261016-batch已汇总模型分派修复、两项限定核查与此前方向/经验文档，待用户明确批准合main，旧候选不再分别合入。Go显示缺陷延期、路径例外及总项T-OPS-32未完成；Q1/L3与观察/冻结项保留。用户确认突破模型冻结，接下来只检查执行与异常发现，不改信号/参数。合入后下一场景是仓位止损保护离线核查，目前未开工。
+- **历史接力（2026-10-16，已由本页顶部当前索引替代）**：主干4244367；本批统一候选codex/T-CLOSE-20261016-batch已汇总模型分派修复、两项限定核查与此前方向/经验文档，待用户明确批准合main，旧候选不再分别合入。Go显示缺陷延期、路径例外及总项T-OPS-32未完成；Q1/L3与观察/冻结项保留。用户确认突破模型冻结，接下来只检查执行与异常发现，不改信号/参数。合入后下一场景是仓位止损保护离线核查，目前未开工。
 - **持久化状态**：详见 [DEC-20261014-04](DECISIONS.md#dec-20261014-04-固定-codex-主审外部-agent-执行及任务停止条件)。本约定已按用户批准合入main@2e94b09；新会话先读本节、DECISIONS与任务实际证据。
 
 ---
@@ -366,14 +387,13 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
-- **证据时点**：生产文件/服务由 agy 于 2026-10-18 16:38:00 UTC 部署验证完毕，运行日志至 16:38:46 UTC；账本副本截至 16:35:30 UTC。两类证据分别记录。
-- **来源 / SHA**：生产业务来源 99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c；运行与磁盘 xnlh-real 均 80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471（大小 8,140,760 字节）；xnlh-ops 为 03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d（8,211,032 字节）；本次发布 xnlh-real 与 xnlh-ops 双产物。
-- **服务**：xnlh-real active/MainPID2581079/NRestarts0，启动 2026-10-18 16:35:21 UTC；xnlh-dashboard active；collector active。
-- **资金 / 风控**：16:35:30 副本权益/capital 785.76031、peak 805.651642、连亏 0、kill 0、day_start_equity 785.76031、空仓 __FLAT__；20 笔历史成交（最新 2026-09-28 KORU），副本范围无新成交。
-- **运行窗口**：本次所读心跳 2026-10-18 16:38:46 UTC（$785.76 / 0 仓 / 0.0% 敞口），五标的 360 bars 同步，广度门禁 CLOSED (ON)，未见 panic/ERROR。
-- **换池 / Gate**：CRWV/GME/HIMS/SAMSUNG/SOXL 各 20%；广度门禁 ON/CLOSED（day 2026-10-18、asof 06:00:00 UTC、b_now 11.43%、drop -11.4pp），拦截新入场。交易所实时挂单/持仓未核查（记为未知）。
-- **回滚资产**：/opt/xnlh/backup/deploy-open01-20261018-99cd4a6/xnlh-real.bak-20b9bf18（SHA: 20b9bf18e7a173c8def40f623376430703ed40622912bdf5911a5906f5cf0a60，大小 7,972,888 字节）与 xnlh-ops.bak-ff912e77（SHA: ff912e777f2e73d97aaee8cc93ba205490de247ecd501c9e25e889e994682e14，大小 8,209,048 字节，manifest 校验通过）。回滚须用户另行明确授权，同目录 stage 原子恢复，不触碰数据库。
-- **历史锚点**：原 10-18 批次部署 20b9bf18/PID2572245 记录保留在 DEC-20261018-02 与 Git 历史；本节采用上述 10-18 OPEN-01 新时点与新 MainPID 2581079。
+- **最新只读服务/文件/日志证据**：2026-10-25 09:02:03 UTC；real active/running/PID2855416/NRestarts0，05:09:37启动；dashboard2637525（Python Flask）与collector1755712均active/running/NRestarts0。只核服务、文件与日志，未新读生产库。
+- **来源/运行身份**：real来源4ec4fa36bf0a6a233aa3db2084d3d896dc030c77（业务4839c14），内存与磁盘SHA均ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e；ops磁盘d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f。main的99e7e0b为包含本批部署文档的提交，不冒充新的业务构建源。
+- **实时日志窗口**：09:01:53心跳$785.76/0仓/敞口0%；09:00:02同步360bars、Gate CLOSED（day10-25、b_now0.1143、drop-11.4pp）；09:00:01巡检[OK]。09:00:13本金观察0、risk_eligible=false/NAV inactive、成本未分配/无唯一生命周期。只代表有限窗口，不能当完整财务覆盖。
+- **精确账本风控证据**：沿用上一已授权collector-post副本截至05:15:06 UTC：equity/capital785.76031、peak805.651642、day_start785.76031/anchor10-25、连亏0/kill0、__FLAT__空仓、20笔trades；当时Gate ON/asof10-24 06:00。这些不是09:02新读库结果；后续日志day10-25为新时点，不混写。
+- **面板/本地工具**：现役Python app.py/HTML/JS等本轮7文件核对中6份逐字同main；CSS只差CRLF/LF，不能称字节同SHA。常用本地Go仍1c9b4e33，Doctor修复204cdf5已合但未安装新件，作为本地交付尾项。
+- **回滚留底**：旧real5b25d037位于/opt/xnlh/backup/principal-candidates-20261025-4ec4fa3/xnlh-real；回滚命令与守卫见[执行收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)，回滚另需明确批准，不覆盖数据库。10-18等旧生产锚点见Git历史和各批收据。
+- **边界**：无交易所实时挂单/持仓核验，无本批数据库读取/重启/写服务器；不凭本次日志推断新版本首笔成交、资金费归属或NAV已启用。完整[工程收尾与面板地图](../../archive/docs/ENGINEERING_CLOSEOUT_CODEX_20261025.md)。
 
 ### 2. 回测基准状态: 正式基线 (已锁定)
 - **正式基准**: `+28.58%` (76 笔 / MDD -4.12% / 胜率 63.2% / 获利因子 2.38 / 期末 $642.88)
@@ -398,7 +418,7 @@
 ## 🎯 任务全景与聚焦调度
 
 
-### 2026-10-16 当前收尾清单（codex）
+### 2026-10-16 历史收尾清单（当前结论以顶部索引及各项最新补记为准）
 
 - [x] `T-CLOSE-20261016-batch` **本批修复与核查统一候选**：`merged_main_0d83c21`（codex汇总，用户批准合入 main@0d83c21；2026-10-16）。汇总efeb5cb模型分派、e212538 Go核查、47b5138路径核查、c50028c方向与经验；统一看板，旧候选无需重复合。模型信号/参数/风控冻结，不修改生产。详见[批次清单与验证](../../archive/docs/SYSTEM_BATCH_20261016.md)。
 - [x] `T-CLOSE-20261016-stop-and-gate-combined` **STOP-01与门禁修复统一汇总候选**：`merged_main_e23f5db`（用户已明确批准合入，主干已核实 main@e23f5db；详见[统一验收](../../archive/docs/STOP_GATE_ACCEPTANCE_CODEX_20261016.md)）。按序选入STOP-01（1ef9860/f07a69b/ec38b1d/3a3f2b5/4495734）与门禁修复（07e43e1/a6b3962）；全量门禁 code_check.py --full 实测 13/13 PASS（耗时292.66s，REAL_EXIT_CODE=0），TESTS 403 passed, 6 skipped。
@@ -424,7 +444,7 @@
 - **核对基线**：main=origin/main=4244367，工作区干净，昨晚Parquet身份修复已合；本次未查询生产。仅分类已知事项，后续发现的新风险另立项，不不断追加到旧任务的完成条件中。
 - **本批三项处理结果**：未知模型分派已修并验收、待本候选合入；Go配置来源核查已结束，已知手动面板显示缺陷延期；非回测路径限定核查结束，回退/硬编码例外及T-OPS-32总项保留。后两项是有边界的处置结论，不称业务缺陷已修或全系统无风险。本批没有新增待实施的模型/目录重构工单。
 - **文档收尾1批**：此前未合方向与经验c50028c已纳入本统一候选，原文档来源可追溯，不再分开合。用户批准后才合main；并非已经合入。
-- **证据保留2项**：Q1完整20轮每轮≤25s及全量20次未满足；L3独立环境/release重建未验证。原标准不删，当前不自动开长耗时重跑或安装环境任务。
+- **历史证据保留2项（10-16快照，10-24已补证）**：当时Q1完整20轮与L3独立环境/release未满足；当前按下文10-24最终补证与Q1_L3_CLOSEOUT收口，不重开工单。原标准和历史失败证据均保留。
 - **运行观察4组（5个编号）**：OBS16首笔保护、OBS17自然Gate翻转、OBS18成交执行质量、OBS19/24健康降级。不是4个等待修复的bug，按新事件取证；数据库另获授权后仅取backup。
 - **历史阻塞1项**：BT02缺历史快照，不拼造证据。**冻结/挂起5组（7个编号）**：SEC01、SEC02、OPS07/06、OPS14、TEST04；不重新启动。
 - **后续方向**：本批批准合入后，以仓位止损保护能否发现/处理异常作为下一单，仅离线复用现有测试与模拟交易所；其后才查订单结果不确定及重启恢复。先核查，发现问题另给最小方案，不自动扩成新平台。上方11项是方向库，不是11个已知bug；13项准则继续保留。
@@ -869,7 +889,7 @@
   - 代码已在役5s缓存；miss查询两个账户API，未扫描SQLite或遍历11 DEX。旧动因不成立；当前证据无可重复瓶颈，不改资金路径、不增加遥测框架。
   - 单调用耗时、命中率、持仓期请求数量仍未实测；本状态只结束现有证据核查与是否追加优化的决策，不声称量化性能验收已达标。真实异常出现后再针对性取证；详见[收尾报告](../../archive/docs/SYSTEM_CLOSEOUT_20261014.md)。
 
-- [ ] `T-OPS-32` **三端符号契约与物理历史库路径整理**：source_fix_merged_layout_retained_no_active_move（codex；2026-10-24校准；ded414c已为main祖先；既有物理布局/手动入口按决定保留，无待合SD-01）。
+- [x] `T-OPS-32` **三端符号契约与物理历史库路径整理**：source_fix_merged_layout_retained_no_active_move（codex；2026-10-24校准；ded414c已为main祖先；既有物理布局/手动入口按决定保留，无待合SD-01）。
   - **2026-10-22 SD-01历史验收，10-24状态复核**：ded414c限定默认源与缓存修复全量13/13，现已合main；其余手动入口/物理角色按既有决定保留，未搬目录或拔链，观察/历史/独立验证缺口不勾完。
   - **2026-10-21总项复核**：原待合状态已过时，前序子项合入/发布证据齐；真实私有源码发现session_detect显式缺库跨目录取旧源并影响Python分类，登记SESSION-SOURCE。手动/研究默认与软链保留有具体原因，不为勾完搬库；详见[收口与剩余范围](../../archive/docs/OPS32_CLOSEOUT_CODEX_20261021.md)。下方旧阶段按历史时间阅读。
   - **2026-10-20最小实施计划**：Universe/Flask显式目录缺库不跨目录、Feed/Auditor默认尊重显式目录、Go诊断HL角色使用cfg.DataDir，共5个业务文件及回归；universe实体/桥接、Go配置与Rust入口后批处理，不搬库拔链。实际私有反例、导入入边与验收见[具体计划](../../archive/docs/T_OPS_32_NON_BACKTEST_PLAN_CODEX_20261020.md)。用户已明确“按这个范围修”，首批实施中；合入和部署仍另批。

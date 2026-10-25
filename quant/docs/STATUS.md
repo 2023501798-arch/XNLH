@@ -1,4 +1,16 @@
 # Production Status
+
+## 当前快照：2026-10-25（codex工程收尾）
+
+服务/文件/日志只读取证时间09:02:03 UTC，账本证据另截至05:15:06 UTC；两类时点分开。real运行/磁盘SHA `ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e`、PID2855416、active/NRestarts0；来源4ec4fa3。dashboard为Python Flask（PID2637525），collector PID1755712，均运行。ops仍d8df08e5。
+
+09:01:53心跳$785.76/0仓；09:00:02行情360bars同步、Gate CLOSED（day10-25/b_now0.1143/drop-11.4pp）。后台本金候选是空观察且不可消费，成本无唯一生命周期保持未分配，NAV未启用。不能用日志证明完整资金覆盖或全部业务正确。
+
+既定工程修复按范围收尾，最新发布记录已合main99e7e0b；转入现有面板适配准备。本地常用Go工具未包含已合Doctor修复，后续需重建安装；不是生产交易引擎漏发。详见[当前看板](TASK_BOARD.md)与[收尾及面板地图](../../archive/docs/ENGINEERING_CLOSEOUT_CODEX_20261025.md)。
+
+**以下均为有日期的历史记录，不作为当前生产锚点。**
+
+
  
 +## 2026-10-09 架构瘦身、去杂归档与治理现状 (T-CLEAN-01 / T-CLEAN-02 / T-OPS-28)
 +- **全仓环境瘦身与去杂闭环**:

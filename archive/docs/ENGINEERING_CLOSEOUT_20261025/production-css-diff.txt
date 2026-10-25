@@ -1,0 +1,14 @@
+Production CSS versus main (raw bytes captured without newline conversion)
+{
+  "returncode": 0,
+  "production_sha256": "e1b44b8b27c7960a74344bde8726a02874673c6609516e0567fc0540bb403e1f",
+  "production_bytes": 25779,
+  "main_bytes": 24936,
+  "production_CRLF": 843,
+  "main_CRLF": 0,
+  "equal_after_line_ending_normalization": true,
+  "diff_file": "production-css-diff.txt",
+  "initial_probe_note": "initial text=True hash assertion failed due to universal newline conversion; rechecked raw bytes against remote SHA; no deployed content change"
+}
+Normalized content diff: empty; replacing CRLF with LF makes all bytes identical.
+Raw hashes are intentionally not treated as equal. Full stylesheet diff omitted because every changed byte is a line ending.

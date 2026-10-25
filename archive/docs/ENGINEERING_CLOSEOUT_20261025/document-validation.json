@@ -1,0 +1,10 @@
+{
+  "checked_at_utc": "2026-10-25T09:12:03.094552+00:00",
+  "diff_check_returncode": 0,
+  "json_parse": "passed",
+  "new_relative_links": "passed",
+  "markdown_fences": "passed",
+  "evidence_sha256": "passed",
+  "code_tests": "not run; docs only",
+  "scope": "3 existing docs plus archived closeout report/receipts; no rules or business changes"
+}

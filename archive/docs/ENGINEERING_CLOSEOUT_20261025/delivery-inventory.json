@@ -1,0 +1,77 @@
+{
+  "base": "99e7e0b8a66bed3c3966c358322eb980b22ad74b",
+  "ancestry": [
+    {
+      "commit": "4ec4fa36bf0a6a233aa3db2084d3d896dc030c77",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "4839c14376ba862c34db20fda4e1f365c1e5454f",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "6d0b06a7d83cb1e803effd8f821ad68bd0089e32",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "11f205129c213b448e06630a2640dc3736cdee6c",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "98a1a8ed238cf0182b6b4f81f47b837ad974c429",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "204cdf51abc836f060799e2ca7ec9baeb2271312",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "ded414c9d8c4397f3cbbf3b5e09340cdd7e175a0",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "83a74d6675e3511a37d8cbf30be0bce506eaa57f",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "ab3693ab4ed3e2dc33bd74a7ba2793634cc9b632",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "bca404a8e5a778af7d835b2db8c3d98f0ed7039e",
+      "ancestor_of_baseline": true
+    },
+    {
+      "commit": "22309791209b4bf10595498de4e744417865c3d8",
+      "ancestor_of_baseline": true
+    }
+  ],
+  "changed_since_deployed_source": [
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/baseline-index.json",
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/baseline-receipts.tar.gz",
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/execution-index.json",
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/execution-receipts.tar.gz",
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/index.json",
+    "archive/docs/PRINCIPAL_DEPLOY_20261025/preflight-receipts.tar.gz",
+    "archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md",
+    "archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_PREFLIGHT_CODEX.md",
+    "quant/docs/DECISIONS.md",
+    "quant/docs/TASK_BOARD.md"
+  ],
+  "local_go": {
+    "path": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+    "sha256": "1c9b4e331a1d3e077ea669d2523d15451545822cdd5b34d8ebe362f5611e3c8c",
+    "doctor_fix_is_in_main_not_installed": "204cdf51abc836f060799e2ca7ec9baeb2271312"
+  },
+  "css_probe": {
+    "returncode": 0,
+    "production_sha256": "e1b44b8b27c7960a74344bde8726a02874673c6609516e0567fc0540bb403e1f",
+    "production_bytes": 25779,
+    "main_bytes": 24936,
+    "production_CRLF": 843,
+    "main_CRLF": 0,
+    "equal_after_line_ending_normalization": true,
+    "diff_file": "production-css-diff.txt",
+    "initial_probe_note": "initial text=True hash assertion failed due to universal newline conversion; rechecked raw bytes against remote SHA; no deployed content change"
+  }
+}

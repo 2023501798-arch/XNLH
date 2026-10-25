@@ -1,0 +1,44 @@
+[
+  {
+    "path": "quant/dashboard/app.py",
+    "production_sha256": "526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae",
+    "main_sha256": "526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae",
+    "match": true
+  },
+  {
+    "path": "quant/dashboard/templates/terminal_v6.html",
+    "production_sha256": "5bdc9b9ac3da5691e20d165b455ac1332347a17b5c1f98b485562f06894b4a96",
+    "main_sha256": "5bdc9b9ac3da5691e20d165b455ac1332347a17b5c1f98b485562f06894b4a96",
+    "match": true
+  },
+  {
+    "path": "quant/dashboard/static/js/panel.js",
+    "production_sha256": "95e7296f8d89d1ce39392480a1d9ec752258867231ba9cece0fc628a9df90e15",
+    "main_sha256": "95e7296f8d89d1ce39392480a1d9ec752258867231ba9cece0fc628a9df90e15",
+    "match": true
+  },
+  {
+    "path": "quant/dashboard/static/css/panel.css",
+    "production_sha256": "e1b44b8b27c7960a74344bde8726a02874673c6609516e0567fc0540bb403e1f",
+    "main_sha256": "b2260d8f33e110460e455083377e7254f77b05dd01a0896632c272f91219c860",
+    "match": false
+  },
+  {
+    "path": "quant/hl/feed_watch.py",
+    "production_sha256": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7",
+    "main_sha256": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7",
+    "match": true
+  },
+  {
+    "path": "quant/trading/db.py",
+    "production_sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+    "main_sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+    "match": true
+  },
+  {
+    "path": "quant/trading/pool_bridge.py",
+    "production_sha256": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+    "main_sha256": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+    "match": true
+  }
+]

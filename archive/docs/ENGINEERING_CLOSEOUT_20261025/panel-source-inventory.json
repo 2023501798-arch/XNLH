@@ -1,0 +1,564 @@
+{
+  "baseline": "99e7e0b8a66bed3c3966c358322eb980b22ad74b",
+  "files": {
+    "quant/dashboard/app.py": {
+      "sha256": "526a4760ab77699d854c60d825b61ae0d2a98ce20cf559f25947b730895b41ae",
+      "pointers": [
+        {
+          "line": 419,
+          "text": "def api_overview():"
+        },
+        {
+          "line": 460,
+          "text": "def api_fast_poll():"
+        },
+        {
+          "line": 494,
+          "text": "def api_stream():"
+        },
+        {
+          "line": 542,
+          "text": "def api_signals():"
+        },
+        {
+          "line": 548,
+          "text": "def api_orders():"
+        },
+        {
+          "line": 565,
+          "text": "def api_trades():"
+        },
+        {
+          "line": 570,
+          "text": "def api_equity():"
+        },
+        {
+          "line": 586,
+          "text": "def api_decisions():"
+        },
+        {
+          "line": 607,
+          "text": "def api_positions():"
+        },
+        {
+          "line": 616,
+          "text": "def api_intents():"
+        },
+        {
+          "line": 622,
+          "text": "def api_data_status():"
+        },
+        {
+          "line": 925,
+          "text": "def api_position_monitor():"
+        },
+        {
+          "line": 993,
+          "text": "def api_trade_stats():"
+        },
+        {
+          "line": 999,
+          "text": "def api_health():"
+        },
+        {
+          "line": 1085,
+          "text": "def api_factors():"
+        },
+        {
+          "line": 1091,
+          "text": "def api_price_history():"
+        },
+        {
+          "line": 1105,
+          "text": "def api_system():"
+        },
+        {
+          "line": 1119,
+          "text": "def api_system_status():"
+        },
+        {
+          "line": 1193,
+          "text": "def api_reconciliation():"
+        },
+        {
+          "line": 1221,
+          "text": "def api_research():"
+        },
+        {
+          "line": 1241,
+          "text": "def api_data_center():"
+        },
+        {
+          "line": 1343,
+          "text": "def api_market_radar():"
+        },
+        {
+          "line": 1367,
+          "text": "@app.route('/api/risk_status')"
+        },
+        {
+          "line": 1368,
+          "text": "def api_risk_status():"
+        },
+        {
+          "line": 1404,
+          "text": "@app.route('/api/engine_config')"
+        },
+        {
+          "line": 1405,
+          "text": "def api_engine_config():"
+        },
+        {
+          "line": 1528,
+          "text": "def api_pool():"
+        }
+      ]
+    },
+    "quant/dashboard/static/js/panel.js": {
+      "sha256": "95e7296f8d89d1ce39392480a1d9ec752258867231ba9cece0fc628a9df90e15",
+      "pointers": [
+        {
+          "line": 152,
+          "text": "const d = await api('/api/risk_status');"
+        },
+        {
+          "line": 181,
+          "text": "const d = await api('/api/engine_config');"
+        },
+        {
+          "line": 325,
+          "text": "// FROZEN PARAMS — v6.3 面板适配: 策略参数从 /api/engine_config 动态渲染"
+        }
+      ]
+    },
+    "quant/dashboard/templates/terminal_v6.html": {
+      "sha256": "5bdc9b9ac3da5691e20d165b455ac1332347a17b5c1f98b485562f06894b4a96",
+      "pointers": []
+    },
+    "quant-go/pkg/serve/server.go": {
+      "sha256": "52c96ec47e4f812ae566ee85f0c015f4e2ade30aee79e7204504aa8743b9071d",
+      "pointers": [
+        {
+          "line": 54,
+          "text": "mux.HandleFunc(\"/\", func(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 63,
+          "text": "mux.HandleFunc(\"/api/equity\", api.HandleEquity)"
+        },
+        {
+          "line": 64,
+          "text": "mux.HandleFunc(\"/api/trades\", api.HandleTrades)"
+        },
+        {
+          "line": 65,
+          "text": "mux.HandleFunc(\"/api/positions\", api.HandlePositions)"
+        },
+        {
+          "line": 66,
+          "text": "mux.HandleFunc(\"/api/signals\", api.HandleSignals)"
+        },
+        {
+          "line": 67,
+          "text": "mux.HandleFunc(\"/api/trade_stats\", api.HandleTradeStats)"
+        },
+        {
+          "line": 68,
+          "text": "mux.HandleFunc(\"/api/risk_status\", api.HandleRiskStatus)"
+        },
+        {
+          "line": 69,
+          "text": "mux.HandleFunc(\"/api/engine_config\", api.HandleEngineConfig)"
+        },
+        {
+          "line": 70,
+          "text": "mux.HandleFunc(\"/api/system_status\", api.HandleSystemStatus)"
+        },
+        {
+          "line": 71,
+          "text": "mux.HandleFunc(\"/api/system\", api.HandleSystemStatus)"
+        },
+        {
+          "line": 72,
+          "text": "mux.HandleFunc(\"/api/pool\", api.HandlePool)"
+        },
+        {
+          "line": 73,
+          "text": "mux.HandleFunc(\"/api/position_monitor\", api.HandlePositionMonitor)"
+        },
+        {
+          "line": 74,
+          "text": "mux.HandleFunc(\"/api/fast_poll\", api.HandleFastPoll)"
+        },
+        {
+          "line": 75,
+          "text": "mux.HandleFunc(\"/api/decisions\", api.HandleDecisions)"
+        },
+        {
+          "line": 76,
+          "text": "mux.HandleFunc(\"/api/orders\", api.HandleOrders)"
+        },
+        {
+          "line": 77,
+          "text": "mux.HandleFunc(\"/api/intents\", api.HandleIntents)"
+        },
+        {
+          "line": 78,
+          "text": "mux.HandleFunc(\"/api/data_status\", api.HandleDataStatus)"
+        },
+        {
+          "line": 79,
+          "text": "mux.HandleFunc(\"/api/price_history\", api.HandlePriceHistory)"
+        },
+        {
+          "line": 80,
+          "text": "mux.HandleFunc(\"/api/market_radar\", api.HandleMarketRadar)"
+        },
+        {
+          "line": 81,
+          "text": "mux.HandleFunc(\"/api/data_center\", api.HandleDataCenter)"
+        },
+        {
+          "line": 82,
+          "text": "mux.HandleFunc(\"/api/factors\", api.HandleFactors)"
+        }
+      ]
+    },
+    "quant-go/pkg/serve/api.go": {
+      "sha256": "96e75030de5cca346a34505b1c0b95b42717c2c7d5a6997ea2a164a9a2586982",
+      "pointers": [
+        {
+          "line": 90,
+          "text": "func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 100,
+          "text": "func (h *APIHandler) HandleEquity(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 150,
+          "text": "func (h *APIHandler) HandleTrades(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 178,
+          "text": "func (h *APIHandler) HandlePositions(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 232,
+          "text": "func (h *APIHandler) HandleSignals(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 288,
+          "text": "func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 338,
+          "text": "func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 404,
+          "text": "func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 430,
+          "text": "func (h *APIHandler) HandleSystemStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 441,
+          "text": "func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 590,
+          "text": "func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 606,
+          "text": "func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 667,
+          "text": "func (h *APIHandler) HandleDecisions(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 706,
+          "text": "func (h *APIHandler) HandleOrders(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 710,
+          "text": "func (h *APIHandler) HandleIntents(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 714,
+          "text": "func (h *APIHandler) HandleDataStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 727,
+          "text": "func (h *APIHandler) HandlePriceHistory(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 923,
+          "text": "func (h *APIHandler) HandleMarketRadar(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 939,
+          "text": "func (h *APIHandler) HandleDataCenter(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 1061,
+          "text": "func (h *APIHandler) HandleFactors(w http.ResponseWriter, r *http.Request) {"
+        }
+      ]
+    },
+    "quant-go/pkg/serve/system.go": {
+      "sha256": "0289087db6f962ecaafa7e6874d95a66036c40720273654739396631f07e41e0",
+      "pointers": []
+    },
+    "quant-rs/bins/xnlh-real/src/account_collector.rs": {
+      "sha256": "f09484d7bb1142247277965815f476e8119e5e7af79d098daeba46f18ebc38db",
+      "pointers": [
+        {
+          "line": 337,
+          "text": "fn principal_observation_summary("
+        }
+      ]
+    },
+    "quant-rs/bins/xnlh-real/src/cost_attribution.rs": {
+      "sha256": "6acf89a3e062c4f4a54b2127346f193a68f35ed6c45edbcaac32f5f92ac4cec5",
+      "pointers": [
+        {
+          "line": 488,
+          "text": "pub(crate) fn risk_fee_comparison_summary(value: &RiskFeeComparisonRead) -> String {"
+        }
+      ]
+    },
+    "quant-rs/bins/xnlh-real/src/db.rs": {
+      "sha256": "45a70f4db92402cbca18dcb52256a9d93968bd2c2103423e51bd872a00715b13",
+      "pointers": [
+        {
+          "line": 103,
+          "text": "\"CREATE TABLE IF NOT EXISTS account_evidence_batches ("
+        },
+        {
+          "line": 108,
+          "text": "CREATE TABLE IF NOT EXISTS account_evidence_events ("
+        },
+        {
+          "line": 113,
+          "text": "CREATE TABLE IF NOT EXISTS account_evidence_checkpoints ("
+        },
+        {
+          "line": 371,
+          "text": "\"CREATE TABLE IF NOT EXISTS account_evidence_collection_state ("
+        },
+        {
+          "line": 374,
+          "text": "CREATE TABLE IF NOT EXISTS account_evidence_collection_jobs ("
+        },
+        {
+          "line": 561,
+          "text": "\"CREATE TABLE IF NOT EXISTS account_cost_heads("
+        },
+        {
+          "line": 565,
+          "text": "CREATE TABLE IF NOT EXISTS account_cost_revisions("
+        },
+        {
+          "line": 569,
+          "text": "CREATE TABLE IF NOT EXISTS account_cost_claims("
+        },
+        {
+          "line": 1042,
+          "text": "pub(crate) fn read_cost_evidence("
+        },
+        {
+          "line": 1097,
+          "text": "fn read_cost_comparison("
+        },
+        {
+          "line": 1185,
+          "text": "fn cost_report_summary(conn: &Connection, input: &crate::cost_attribution::CostInput) -> String {"
+        },
+        {
+          "line": 5361,
+          "text": "tx.execute_batch(\"CREATE TABLE IF NOT EXISTS risk_decision_audit(trade_id TEXT PRIMARY KEY NOT NULL,payload TEXT NOT NULL,sha256 TEXT NOT NULL)\")?;"
+        },
+        {
+          "line": 5388,
+          "text": "pub(crate) fn read_principal_candidates("
+        }
+      ]
+    },
+    "quant-rs/crates/hl-client/src/models.rs": {
+      "sha256": "8a39f4c80ed6a2d9d5617c16689821364f0d64ed51f3138d12082759c7e699de",
+      "pointers": []
+    }
+  },
+  "python_routes": [
+    {
+      "path": "/",
+      "function": "index",
+      "line": 413
+    },
+    {
+      "path": "/api/overview",
+      "function": "api_overview",
+      "line": 419
+    },
+    {
+      "path": "/api/fast_poll",
+      "function": "api_fast_poll",
+      "line": 460
+    },
+    {
+      "path": "/api/stream",
+      "function": "api_stream",
+      "line": 494
+    },
+    {
+      "path": "/api/signals",
+      "function": "api_signals",
+      "line": 542
+    },
+    {
+      "path": "/api/orders",
+      "function": "api_orders",
+      "line": 548
+    },
+    {
+      "path": "/api/trades",
+      "function": "api_trades",
+      "line": 565
+    },
+    {
+      "path": "/api/equity",
+      "function": "api_equity",
+      "line": 570
+    },
+    {
+      "path": "/api/decisions",
+      "function": "api_decisions",
+      "line": 586
+    },
+    {
+      "path": "/api/positions",
+      "function": "api_positions",
+      "line": 607
+    },
+    {
+      "path": "/api/intents",
+      "function": "api_intents",
+      "line": 616
+    },
+    {
+      "path": "/api/data_status",
+      "function": "api_data_status",
+      "line": 622
+    },
+    {
+      "path": "/api/position_monitor",
+      "function": "api_position_monitor",
+      "line": 925
+    },
+    {
+      "path": "/api/trade_stats",
+      "function": "api_trade_stats",
+      "line": 993
+    },
+    {
+      "path": "/api/health",
+      "function": "api_health",
+      "line": 999
+    },
+    {
+      "path": "/api/factors",
+      "function": "api_factors",
+      "line": 1085
+    },
+    {
+      "path": "/api/price_history",
+      "function": "api_price_history",
+      "line": 1091
+    },
+    {
+      "path": "/api/system",
+      "function": "api_system",
+      "line": 1105
+    },
+    {
+      "path": "/api/system_status",
+      "function": "api_system_status",
+      "line": 1119
+    },
+    {
+      "path": "/api/reconciliation",
+      "function": "api_reconciliation",
+      "line": 1193
+    },
+    {
+      "path": "/api/research",
+      "function": "api_research",
+      "line": 1221
+    },
+    {
+      "path": "/api/data_center",
+      "function": "api_data_center",
+      "line": 1241
+    },
+    {
+      "path": "/api/market_radar",
+      "function": "api_market_radar",
+      "line": 1343
+    },
+    {
+      "path": "/api/risk_status",
+      "function": "api_risk_status",
+      "line": 1368
+    },
+    {
+      "path": "/api/engine_config",
+      "function": "api_engine_config",
+      "line": 1405
+    },
+    {
+      "path": "/api/pool",
+      "function": "api_pool",
+      "line": 1528
+    }
+  ],
+  "go_routes": [
+    "/",
+    "/api/equity",
+    "/api/trades",
+    "/api/positions",
+    "/api/signals",
+    "/api/trade_stats",
+    "/api/risk_status",
+    "/api/engine_config",
+    "/api/system_status",
+    "/api/system",
+    "/api/pool",
+    "/api/position_monitor",
+    "/api/fast_poll",
+    "/api/decisions",
+    "/api/orders",
+    "/api/intents",
+    "/api/data_status",
+    "/api/price_history",
+    "/api/market_radar",
+    "/api/data_center",
+    "/api/factors"
+  ],
+  "ledger_symbol_scan": {
+    "command": [
+      "rg",
+      "-n",
+      "account_evidence|account_cost|risk_decision_audit|principal_candidates",
+      "quant/dashboard",
+      "quant-go/pkg/serve",
+      "quant-go/pkg/db"
+    ],
+    "returncode": 1,
+    "stdout": "",
+    "scope": "only these web/db directories; does not claim no consumer elsewhere"
+  }
+}

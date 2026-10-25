@@ -1,0 +1,35 @@
+{
+  "base": "99e7e0b8a66bed3c3966c358322eb980b22ad74b",
+  "created_utc": "2026-10-25T09:10:59.065571+00:00",
+  "scope": "documentation, Git identities, static routing and read-only production files/services/logs; no new DB read",
+  "files": {
+    "delivery-inventory.json": {
+      "sha256": "b398f293444f2959a1963b3d4a3aa28d8d374191466889e21f24dca2e95f2ee5",
+      "bytes": 2669
+    },
+    "local-go-build-info.json": {
+      "sha256": "d9db2d9151e92c58d1324de67190eee746e1602297721dc0f54fedaf0f7b49b8",
+      "bytes": 1225
+    },
+    "panel-source-inventory.json": {
+      "sha256": "6a29382699c0b514155eb50706e265dc58605e630699e45766a9fb1999beee97",
+      "bytes": 15042
+    },
+    "production-css-diff.txt": {
+      "sha256": "b4456d30d1fe8136537d8627e613564136f0d1c71f073f2d99762c3e418d2bb5",
+      "bytes": 753
+    },
+    "readonly-production.json": {
+      "sha256": "ac10a105a7cfdfd494528848c8ed6690bf78fe2abea923d536330ee57b90eed4",
+      "bytes": 12108
+    },
+    "source-asset-comparison.json": {
+      "sha256": "07acb11475cb637df4b98259d061c0a62561e37f07a0f44b0e24326dae30871c",
+      "bytes": 1768
+    },
+    "document-validation.json": {
+      "sha256": "7591531ffc912b436426614ee18c76b67665b928d19955929dd9a0392b9f7709",
+      "bytes": 348
+    }
+  }
+}
