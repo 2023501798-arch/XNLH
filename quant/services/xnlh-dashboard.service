@@ -1,5 +1,5 @@
 [Unit]
-Description=XNLH Flask Web Dashboard Console
+Description=XNLH Read-only Dashboard (Gunicorn WSGI)
 After=network.target
 
 [Service]
@@ -7,7 +7,10 @@ Type=simple
 User=admin
 WorkingDirectory=/opt/xnlh/quant
 Environment=XNLH_DATA_DIR=/opt/xnlh/data
-ExecStart=/opt/xnlh/.venv/bin/python -u /opt/xnlh/quant/dashboard/app.py
+Environment=PYTHONUNBUFFERED=1
+Environment=TZ=UTC
+ExecStart=/opt/xnlh/.venv/bin/python -m gunicorn --config /opt/xnlh/quant/dashboard/gunicorn.conf.py dashboard.app:create_production_app()
+TimeoutStopSec=40
 Restart=always
 RestartSec=10
 MemoryMax=512M
@@ -23,9 +26,7 @@ StandardError=append:/opt/xnlh/data/logs/dashboard.log
 #      admin 运行、且需读主 .env 后**已回退**; 现状仍为 admin:admin 0600
 #      (见 quant/docs/TASK_BOARD.md T-OPS-14)。要真正落实须同步为 engine 提供
 #      提权读取路径, 未确认前不得单独改动面板侧属主。
-# 刻意**不用** InaccessiblePaths 兜底: Flask 自带 cli.load_dotenv() 在 app.run()
-# 时读取 .env, 屏蔽后它抛 PermissionError 直接让进程退出 (实测 status=1/FAILURE),
-# 会形成 systemd restart 死循环。故 filesystem 层只靠 ① + ②, 不加 InaccessiblePaths。
+# WSGI 工厂复用 app.py 的启动凭据检查；本批不改变文件权限隔离边界。
 
 [Install]
 WantedBy=multi-user.target

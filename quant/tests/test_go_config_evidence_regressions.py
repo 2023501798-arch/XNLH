@@ -59,7 +59,7 @@ def test_clean_initial_templates_and_assets_parity():
         assert "持仓 3H · 动态SL 前2根极值±0.3% · 硬止损 3.0% · 止盈 8.0%" not in html
         assert "动态SL与风控退出规则 (运行阈值待同步)" in html
         assert "2.0x 杠杆 · CROSS 全仓保证金 · 5 标的均分" not in html
-        assert "全仓保证金 (运行杠杆与标的上限待同步)" in html
+        assert "保证金模式未知 (运行杠杆与标的上限待同步)" in html
 
 
 def _get_node_runtime():

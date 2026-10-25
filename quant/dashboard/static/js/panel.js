@@ -3,7 +3,7 @@
 // DATA — live from server APIs
 // =====================
 let DATA = {
-  equity: 0, baseCapital: 1000.00, equityHistory: [],
+  equity: null, baseCapital: null, equityHistory: [], positionValid: false,
   prices: {}, positions: {}, factors: [],
   trades: [], signals: [], decisions: [],
   risk: {}, freshness: [],
@@ -95,9 +95,61 @@ function esc(s) {
 // =====================
 // FETCH FUNCTIONS
 // =====================
+
+// A partial aggregate response never proves a flat account or refreshes equity.
+function acceptPositionMonitor(d) {
+  const valid = !!(d && d.valid === true && Number.isFinite(d.equity)
+    && Number.isFinite(d.base_capital) && d.details && typeof d.details === 'object'
+    && !Array.isArray(d.details) && Number.isInteger(d.position_count)
+    && d.position_count === Object.keys(d.details).length
+    && Object.values(d.details).every(p => p && ['long', 'short'].includes(p.side)
+      && ['quantity', 'entry_price', 'current_price'].every(k => Number.isFinite(p[k]) && p[k] > 0)
+      && ['pnl', 'pnl_pct'].every(k => Number.isFinite(p[k]))));
+  DATA.positionValid = valid;
+  if (!valid) {
+    DATA.equity = null;
+    DATA.baseCapital = null;
+    DATA.positions = {};
+    DATA.price_age_s = null;
+    const indicator = document.getElementById('updated-ago');
+    if (indicator) indicator.textContent = '账户数据未知 / 未同步';
+  }
+  return valid;
+}
+
+async function fetchAccountEvidence() {
+  const d = await api('/api/account_evidence');
+  const el = document.getElementById('account-evidence-body');
+  if (!el) return;
+  if (!d || d.valid !== true) {
+    el.textContent = '账户证据不可用；不能据此判定无费用、无本金流水或风控正常。';
+    return;
+  }
+  const names = { userFillsByTime: '成交手续费', userFunding: '资金费', userNonFundingLedgerUpdates: '本金流水候选' };
+  function item(label, value) { return '<div class="fresh-row"><span>' + esc(label) + '</span><span>' + esc(value == null ? '未知' : value) + '</span></div>'; }
+  el.innerHTML = '<p>只读账本 · 查询时间 ' + esc(d.queried_at) + ' UTC</p>' +
+    '<p>资金费归属未知 · 成本最终性未证明 · NAV 未启用。采集进度不等于财务完整；以下记录不会改写风控。</p>' +
+    d.sections.map(section => '<div class="sys-sub-panel"><b>' + esc(section.label) + '</b>' +
+      (!section.available ? '<p>未知：表缺失或记录不能安全解释</p>' :
+        (section.total_heads != null ? item('生命周期 / 修订条数', section.total_heads + ' / ' + section.total_revisions) : '') +
+        (section.total_records != null ? item('已记录决定条数', section.total_records) : '') +
+        (section.records.length ? section.records.map(r =>
+          '<div style="padding:8px 0;border-bottom:1px solid var(--border);overflow-wrap:anywhere">' +
+          (r.source ? item('来源 / 账户范围', (names[r.source] || r.source) + ' · ' + r.scope_id) +
+            item('批次 / 已识别事件', r.stored_batches + ' / ' + r.identified_events) +
+            item('采集版本 / 最近批次 UTC', r.revision + ' / ' + (r.last_batch_at || '未知')) +
+            item('连续查询遍历至 UTC', new Date(r.observed_through_ms).toISOString().replace('T',' ').slice(0,19)) :
+          r.lifecycle_id ? item('生命周期 / 修订', r.lifecycle_id + ' / ' + r.revision) +
+            item('侧账状态', r.stored_status === 'Unallocated' ? '未分配' : '仅手续费证据') +
+            item('原因', r.reason || '仍非最终全成本') +
+            item('已记录开仓费 / 未摊销费', (r.opening_fee ?? '未知') + ' / ' + (r.remaining_opening_fee ?? '未知')) :
+            item('交易 / 决定时间 UTC', r.trade_id + ' / ' + r.decided_at)) + '</div>').join('') :
+          '<p>当前无记录；不代表完整历史为零。</p>')) + '</div>').join('');
+}
+
 async function fetchPositionMonitor() {
   const d = await api('/api/position_monitor');
-  if (!d) return false; // P7 修复 (2026-08-22 回炉): 失败返回 false, 供新鲜度指示聚合判断
+  if (!acceptPositionMonitor(d)) return false; // P7 修复 (2026-08-22 回炉): 失败返回 false, 供新鲜度指示聚合判断
   DATA.equity = (d.equity != null) ? d.equity : DATA.equity;
   DATA.baseCapital = (d.base_capital != null) ? d.base_capital : DATA.baseCapital;
   DATA.prices = d.prices || {};
@@ -126,6 +178,7 @@ async function fetchFactors() {
   const d = await api('/api/factors');
   // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
   if (d && Array.isArray(d)) { DATA.factors = d; return true; }
+  DATA.factors = [];
   return false;
 }
 
@@ -145,7 +198,7 @@ async function fetchTrades() {
 
 async function fetchStats() {
   const d = await api('/api/trade_stats');
-  if (d && !d.error) DATA.stats = d;
+  DATA.stats = (d && d.valid !== false && !d.error) ? d : {};
 }
 
 async function fetchRisk() {
@@ -156,7 +209,7 @@ async function fetchRisk() {
 // v6.1 (2026-08-23): 选股桥接/轮换/双库新鲜度
 async function fetchPool() {
   const d = await api('/api/pool');
-  if (d && !d.error) DATA.pool = d;
+  DATA.pool = (d && !d.error && Array.isArray(d.pool) && d.pool.length) ? d : null;
 }
 
 let _hlWebDataSubscribed = false;
@@ -204,7 +257,11 @@ async function fetchConfig() {
 
 function renderPool() {
   const d = DATA.pool;
-  if (!d) return;
+  if (!d) {
+    document.getElementById('pool-body').innerHTML = '<tr><td colspan=8>交易池未知 / 未同步</td></tr>';
+    document.getElementById('pool-meta-grid').textContent = '未取得当前交易池证据';
+    return;
+  }
   const score = {};
   (d.production || []).forEach(p => { score[p.sym] = p; });
   const tb = document.getElementById('pool-body');
@@ -297,7 +354,7 @@ async function fetchDecisions() {
 const PALETTE = ['#00E5FF', '#B388FF', '#2EBD85', '#F0B90B', '#F6465D', '#7E57C2', '#FF7043'];
 function poolList() { // [{symbol, weight_pct, session}]
   const p = (DATA.pool && Array.isArray(DATA.pool.pool)) ? DATA.pool.pool : [];
-  return p.length ? p : [{ symbol: 'SNDK' }, { symbol: 'SPCX' }]; // 与后端同回退 (未桥接)
+  return p; // 与后端同回退 (未桥接)
 }
 function poolSyms() { return poolList().map(x => x.symbol); }
 function poolWeight(sym) {
@@ -431,7 +488,7 @@ function renderParams() {
     // 安全渲染: version 与 factor 采用 esc 转义，防止 HTML 标签与 XSS 注入
     const verSafe = esc(cfg.version);
     const factorPart = (cfg.factor_display || cfg.factor) ? ' · ' + esc(cfg.factor_display || cfg.factor) : '';
-    versionLine = '<br><span style="opacity:.55">config ' + verSafe + factorPart + '</span>';
+    versionLine = '<br><span style="opacity:.55">' + (DATA.config.configuration_source === 'repository_preset' ? '仓库预设 · 生产运行值未核实 · ' : 'config ') + verSafe + factorPart + '</span>';
 
     verSubText = cfg.version + ((cfg.factor_display || cfg.factor) ? ' · ' + (cfg.factor_display || cfg.factor) : '');
 
@@ -499,7 +556,7 @@ function renderParams() {
   if (levRulesEl) {
     if (cfg) {
       const eachPct = Math.round(100 / cfg.max_positions);
-      levRulesEl.textContent = `${levTxt} 杠杆 · CROSS 全仓保证金 · ${cfg.max_positions} 标的均分 (各 ${eachPct}%)`;
+      levRulesEl.textContent = `${levTxt} 杠杆 · 保证金模式未核实 · ${cfg.max_positions} 标的均分 (各 ${eachPct}%)`;
     } else {
       levRulesEl.textContent = '杠杆与分配规则未知 (无可信配置)';
     }
@@ -514,7 +571,7 @@ function renderParams() {
 
 async function fetchFreshness() {
   const d = await api('/api/data_status');
-  if (d) DATA.freshness = d.ohlcv_1h || [];
+  DATA.freshness = d ? (d.ohlcv_1h || []) : [];
 }
 
 async function fetchPriceHistory() {
@@ -529,7 +586,7 @@ async function fetchDataCenter() {
 
 async function fetchSystemStatus() {
   const d = await api('/api/system_status');
-  if (d) DATA.system = d;
+  DATA.system = d || {};
 }
 
 let marketRadarData = [];
@@ -641,7 +698,7 @@ function renderMarkets() {
           <div class="mkt-card-row2">
             <div class="mkt-card-spark-box" style="width:90px;height:24px"><div class="matrix-spark"></div></div>
             <div style="display:flex;align-items:center;gap:6px">
-              <span class="matrix-signal-pill flat">⚪ FLAT (待命)</span>
+              <span class="matrix-signal-pill flat">信号未知</span>
               <span class="mkt-sl-box" style="font-size:9px;color:var(--text4)">--</span>
             </div>
           </div>
@@ -664,7 +721,7 @@ function renderMarkets() {
     const live = DATA.prices[sym];
     const rad = marketRadarData.find(r => r.symbol === sym) || {};
     const price = (live && live.last) || rad.price || 0;
-    const chg24 = live && live.change_24h != null ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : 0);
+    const chg24 = live && live.change_24h != null ? live.change_24h : (rad.ret_24h != null ? rad.ret_24h : null);
     const quoteLabel = live && live.source === 'persisted_1h_candle'
       ? ((live.venue || '未知来源') + ' · 1H参考' + (live.stale ? ' · 陈旧' : ''))
       : (live && live.venue ? live.venue : '来源待核');
@@ -683,19 +740,19 @@ function renderMarkets() {
 
     // Factor / Signal
     const factor = (DATA.factors || []).find(f => f.symbol === sym) || {};
-    const sig = factor.signal || 'FLAT';
-    let sigPillCls = 'flat', sigText = '⚪ FLAT (待命)';
+    const sig = factor.signal || 'UNKNOWN';
+    let sigPillCls = 'flat', sigText = sig === 'FLAT' ? '⚪ FLAT (待命)' : '信号未知';
     if (sig === 'LONG') { sigPillCls = 'long'; sigText = '🟢 LONG (多头)'; }
     else if (sig === 'SHORT') { sigPillCls = 'short'; sigText = '🔴 SHORT (空头)'; }
 
     const barTime = factor.bar ? String(factor.bar).replace('T', ' ').slice(5, 16) : '--';
     const slText = factor.sl_price ? fmtPrice(factor.sl_price) : '--';
 
-    const badge = rad.badge || 'neutral';
+    const badge = rad.badge || 'unknown';
     const surgeHTML = rad.vol_surge ? `<span class="matrix-surge">${fmt(rad.vol_surge, 1)}x VOL</span>` : '';
 
     const priceFormatted = price > 0 ? fmtPrice(price) : '--';
-    const chgFormatted = (chg24 >= 0 ? '+' : '') + fmt(chg24, 2) + '%';
+    const chgFormatted = Number.isFinite(chg24) ? (chg24 >= 0 ? '+' : '') + fmt(chg24, 2) + '%' : '未知';
     const chgCls = 'matrix-chg ' + (chg24 >= 0 ? 'pos' : 'neg');
 
     // 1. 更新电脑端表格行
@@ -717,7 +774,7 @@ function renderMarkets() {
       }
       const volCell = row.querySelector('.mkt-col-vol');
       if (volCell) {
-        const volHTML = `${surgeHTML}<span class="matrix-badge ${badge}">${MKT_STATE[badge]}</span>`;
+        const volHTML = `${surgeHTML}<span class="matrix-badge ${badge}">${MKT_STATE[badge] || '未知'}</span>`;
         if (volCell.innerHTML !== volHTML) volCell.innerHTML = volHTML;
       }
       const sparkCell = row.querySelector('.mkt-col-spark');
@@ -1015,7 +1072,14 @@ function renderEquityChart() {
 function renderStats() {
   const s = DATA.stats;
   // v6.4 复审: 接口失败一轮会返回 {} — 不设防则渲染 undefined/NaN
-  if (!s || typeof s.total_trades !== 'number') return;
+  if (!s || typeof s.total_trades !== 'number') {
+    for (const id of ['stat-trades', 'stat-winrate', 'stat-pf', 'stat-avgwin', 'stat-avgloss']) {
+      const el = document.getElementById(id);
+      el.textContent = '未知';
+      if (el.nextElementSibling) el.nextElementSibling.textContent = '统计不可用';
+    }
+    return;
+  }
   const winRate = s.total_trades > 0 ? (s.wins / s.total_trades * 100) : 0;
 
   document.getElementById('stat-trades').textContent = s.total_trades;
@@ -1078,7 +1142,12 @@ function computeLiveDynamicEquity() {
 function renderEquity() {
   const eq = computeLiveDynamicEquity();
   const base = DATA.baseCapital;
-  if (eq == null || base == null) return;
+  if (eq == null || base == null || !Number.isFinite(eq) || !Number.isFinite(base)) {
+    for (const id of ['eq-val', 'eq-pct', 'eq-base-val', 'eq-pos-count']) document.getElementById(id).textContent = '未知 / 待同步';
+    const pill = document.getElementById('eq-base-pill');
+    if (pill) { pill.textContent = '未知'; pill.className = 'pill'; }
+    return;
+  }
   const pnlPct = base > 0 ? ((eq / base - 1) * 100) : 0;
   const isPos = pnlPct >= 0;
 
@@ -1198,10 +1267,14 @@ function renderTrades() {
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
 }
 function renderPositions() {
+  if (!DATA.positionValid) {
+    document.getElementById('pos-body').innerHTML = emptyHTML('持仓状态未知 / 账本不可用');
+    return;
+  }
   const symbols = [...new Set([...poolSyms(), ...Object.keys(DATA.positions || {})])];
   let html = '<div class="pos-container">';
   symbols.forEach(sym => {
-    const p = DATA.positions[sym];
+    const p = DATA.positions[sym] ? { ...DATA.positions[sym] } : null;
     const live = DATA.prices[sym];
     const curPrice = (live && live.last) || (p && p.current_price) || 0;
 
@@ -1223,10 +1296,10 @@ function renderPositions() {
       prevPnl[sym] = p.pnl;
 
       let tpslHTML = '';
-      if (p.tp_price && p.sl_price) {
+      if (p.tp_price || p.sl_price) {
         tpslHTML = `<div style="display:flex;justify-content:space-between;font-size:9px;color:var(--text3);margin-top:2px;white-space:nowrap">
-          <span>SL: ${fmtPrice(p.sl_price)}</span>
-          <span>TP: ${fmtPrice(p.tp_price)}</span>
+          <span>SL: ${p.sl_price ? fmtPrice(p.sl_price) : '未知'}</span>
+          <span>TP: ${p.tp_price ? fmtPrice(p.tp_price) : '引擎规则'}</span>
         </div>`;
       }
 
@@ -1407,6 +1480,7 @@ function renderFreshness() {
     return /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(s.slice(10)) ? new Date(s).getTime() : new Date(s + 'Z').getTime();
   };
   (DATA.freshness || []).forEach(item => {
+    if (!item || item.error || !item.symbol) return;
     const lastTs = parseUtc(item.last_ts);
     if (isNaN(lastTs)) {
       html += `<div class="fresh-row">
@@ -1431,7 +1505,7 @@ function renderFreshness() {
       <span class="fresh-dot ${cls}"></span>
     </div>`;
   });
-  document.getElementById('fresh-body').innerHTML = html;
+  document.getElementById('fresh-body').innerHTML = html || emptyHTML('行情新鲜度未知 / 未同步');
 }
 
 // =====================
@@ -1477,12 +1551,12 @@ function renderSystemInfo() {
     if (s.name === 'breadth-gate') {
       const gateOn = s.status === 'on';
       const mid = s.gate_b ? ('B ' + s.gate_b + ' · 判定 ' + s.gate_day) : '无状态';
-      const lbl = s.status === 'none' ? 'N/A' : (gateOn ? 'ON' : 'OFF');
+      const lbl = s.status === 'none' ? '未知' : (gateOn ? 'ON · 禁止新仓' : 'OFF · 仅此门禁放行');
       html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:140px">breadth-gate</span>
       <span class="fresh-ts">${mid}</span>
-      <span class="fresh-lag ${gateOn ? 'stale' : 'ok'}">${lbl}</span>
-      <span class="fresh-dot ${gateOn ? 'stale' : 'ok'}"></span>
+      <span class="fresh-lag ${gateOn || s.status === 'none' ? 'stale' : 'ok'}">${lbl}</span>
+      <span class="fresh-dot ${gateOn || s.status === 'none' ? 'stale' : 'ok'}"></span>
     </div>`;
       return;
     }
@@ -1556,6 +1630,12 @@ function markUpdated() {
 function tickUpdatedAgo() {
   const el = document.getElementById('updated-ago');
   if (!el) return;
+  if (!DATA.positionValid || (lastOkTs && Date.now() - lastOkTs > 90000)) {
+    acceptPositionMonitor(null);
+    el.textContent = '账户数据未知 / 未同步';
+    renderEquity(); renderPositions();
+    return;
+  }
   if (!lastOkTs) { el.innerHTML = '<span class="updot"></span>--'; return; }
   const sec = Math.floor((Date.now() - lastOkTs) / 1000);
   const txt = sec < 60 ? sec + 's' : Math.floor(sec / 60) + 'm' + (sec % 60 ? ' ' + (sec % 60) + 's' : '');
@@ -1779,8 +1859,9 @@ function startLiveWS() {
           if (cs && cs.marginSummary && cs.marginSummary.accountValue) {
             const accVal = parseFloat(cs.marginSummary.accountValue);
             if (Number.isFinite(accVal) && accVal > 0) {
-              DATA.equity = accVal;
-              renderEquity();
+              // Account WS has its own mark/time basis; do not double-apply the
+              // server snapshot's unrealized PnL adjustment to accountValue.
+              DATA.exchangeEquity = { value: accVal, receivedAt: Date.now() };
             }
           }
           return;
@@ -1878,8 +1959,11 @@ function checkPositionChanges(newPositions) {
 // TOPBAR SERVICE STATUS
 // =====================
 function updateTopbar() {
-  const sys = DATA.system;
-  if (!sys) return;
+  const sys = DATA.system || {};
+  for (const id of ['svc-dash', 'svc-real', 'svc-opt', 'svc-data', 'svc-ws']) {
+    document.getElementById(id).className = 'svc-dot off';
+  }
+  for (const id of ['sys-cpu', 'sys-mem', 'sys-disk']) document.getElementById(id).textContent = '未知';
   if (sys.cpu_pct != null) document.getElementById('sys-cpu').textContent = Math.round(sys.cpu_pct) + '%';
   if (sys.mem_pct != null) document.getElementById('sys-mem').textContent = Math.round(sys.mem_pct) + '%';
   if (sys.disk_pct != null) document.getElementById('sys-disk').textContent = Math.round(sys.disk_pct) + '%';
@@ -1910,7 +1994,7 @@ function updateTopbar() {
       const t = parseUtc(item.last_ts);
       return isNaN(t) ? Infinity : (Date.now() - t) / 60000 - 60;
     }));
-    dataEl.className = 'svc-dot ' + (worstLag <= 30 ? 'on' : 'off');
+    dataEl.className = 'svc-dot ' + (worstLag >= -60 && worstLag <= 30 ? 'on' : 'off');
   }
 
   // WS LIVE 状态灯驱动: 浏览器直接推流或后端 WS 缓存有效 (<15s) 即视为实时常驻
@@ -1928,7 +2012,10 @@ function updateTopbar() {
 function updateTodayPnl() {
   const s = DATA.stats;
   // v6.4 复审: {} / NaN 防御 — stats 接口失败一轮不再显示 +$NaN
-  if (!s || typeof s.today_pnl !== 'number' || isNaN(s.today_pnl)) return;
+  if (!s || typeof s.today_pnl !== 'number' || !Number.isFinite(s.today_pnl)) {
+    document.getElementById('today-pnl').textContent = 'TODAY: 未知';
+    return;
+  }
   const todayPnl = s.today_pnl;
   const todayEl = document.getElementById('today-pnl');
   todayEl.textContent = 'TODAY: ' + (todayPnl >= 0 ? '+' : '-') + '$' + fmt(Math.abs(todayPnl), 2);
@@ -1992,6 +2079,8 @@ async function pollFast() {
   if (d && !d.error) {
     if (d.position_monitor) {
       const pm = d.position_monitor;
+      acceptPositionMonitor(pm);
+      if (DATA.positionValid) {
       DATA.equity = (pm.equity != null) ? pm.equity : DATA.equity;
       DATA.baseCapital = (pm.base_capital != null) ? pm.base_capital : DATA.baseCapital;
       DATA.prices = pm.prices || {};
@@ -2007,7 +2096,8 @@ async function pollFast() {
         }
       }
       checkPositionChanges(DATA.positions);
-    }
+      }
+    } else { acceptPositionMonitor(null); }
     if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
     if (d.signals && Array.isArray(d.signals)) DATA.signals = d.signals;
     if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
@@ -2021,7 +2111,7 @@ async function pollFast() {
     renderSessionPanel();
     checkPositionAlert();
 
-    markUpdated();
+    if (DATA.positionValid) markUpdated();
   } else {
     // 兼容回退: 若聚合接口异常则回退到独立接口
     const okFast = await Promise.all([
@@ -2037,7 +2127,7 @@ async function pollFast() {
     renderMarkets();
     renderSessionPanel();
     checkPositionAlert();
-    if (okFast.some(Boolean)) markUpdated();
+    if (DATA.positionValid && okFast[0]) markUpdated();
   }
 }
 
@@ -2065,6 +2155,7 @@ async function pollSlow() {
     fetchSystemStatus(),
     fetchPool(),
     fetchConfig(),
+    fetchAccountEvidence(),
   ]);
   renderPool();
   renderParams();
@@ -2098,6 +2189,7 @@ async function init() {
     fetchMarketRadar(),
     fetchPool(),
     fetchConfig(),
+    fetchAccountEvidence(),
   ]);
 
   renderStats();
@@ -2117,7 +2209,7 @@ async function init() {
   renderParams();
   updateTodayPnl();
   updateTopbar();
-  markUpdated();
+  if (DATA.positionValid) markUpdated();
   // Slight delay for SVG sizing
   setTimeout(() => { renderEquityChart(); }, 50);
 }

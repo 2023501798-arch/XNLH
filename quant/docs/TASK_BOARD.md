@@ -1,3 +1,7 @@
+> **面板现役补齐收尾验证（agy 接替 codex；2026-10-25）**：user 明确由 agy 接手跑完收尾。补齐 deploy 清单 Go/Python 同源、修复 ast 动态提取下的 math 缺失、编译 release xnlh-ops 并跑通全量门禁（13/13 PASS）；现役面板真实性、可见证据和生产 WSGI 候选完成；不改交易/风控政策，不操作生产。独立分支 `agy/T-FIX-20261025-dashboard-completion` 基于 99e7e0b。
+
+- [ ] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`ready_for_review`。现役面板真实性、可见证据和生产 WSGI 候选；全量门禁 13/13 PASS；未合入/未部署。
+
 > **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
 
 > **本金候选发布基线已核（codex；2026-10-25 05:01:36 UTC）**：user明确授权本批前后副本核查清理；双层SHA/完整性/本地只读不变性通过。05:01:27 equity/capital785.76031、完整__FLAT__、peak805.651642、连亏0/kill0/Gate ON；交易20、在途键0，151页非资金费raw空保持未知历史边界。运行磁盘旧real5b25d037、其他服务/ops未变；05:03:01本批专属副本目录已清理。新real ad5ec661及单件守卫/回滚清单固定，等待最终执行，未上传二进制/替换/停启。

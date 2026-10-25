@@ -10,6 +10,7 @@ from pathlib import Path
 from flask import Flask, render_template, jsonify, request, Response
 import pandas as pd
 import numpy as np
+import math
 
 # Add project root to sys.path so trading modules are importable
 # 注意: 此处 _project_root 实际指向 quant/ (trading.* 的父包), 不是仓库根。
@@ -83,6 +84,12 @@ def check_authentication():
 import gzip as _gzip
 @app.after_request
 def compress_response(response):
+    if response.is_json and 200 <= response.status_code < 300:
+        try:
+            json.dumps(response.get_json(), allow_nan=False)
+        except (ValueError, TypeError, RecursionError):
+            response = jsonify(valid=False, status='unavailable', error='响应包含无效数值')
+            response.status_code = 503
     if response.status_code < 200 or response.status_code >= 300:
         return response
     if response.direct_passthrough:
@@ -159,6 +166,7 @@ def engine_positions():
     引擎平仓后不再写 position_snapshots, MAX(ts) 停在有仓的最后一刻 —
     加 5 分钟时效窗口: 超出则标记数据不可用；过期不能证明清仓。
     """
+    import math
     # 先查最新快照的时间戳, 超过 5 分钟视为过期
     ts_rows = query_db(DB_TRADING, "SELECT MAX(ts) AS max_ts FROM position_snapshots")
     if not ts_rows or 'error' in ts_rows[0] or not ts_rows[0]['max_ts']:
@@ -176,7 +184,6 @@ def engine_positions():
         SELECT symbol, size, entry_price, mark_price
         FROM position_snapshots
         WHERE ts = (SELECT MAX(ts) FROM position_snapshots)
-          AND ABS(size) > 1e-8
     """)
     if rows and 'error' in rows[0]:
         raise ValueError('Position snapshot query failed')
@@ -189,16 +196,30 @@ def engine_positions():
             continue
         times[r['key'][len('entry_time_'):]] = r['value']
     out = []
+    seen = set()
     for r in rows:
         sym = r['symbol']
-        size = r['size'] or 0.0
-        entry = r['entry_price'] or 0.0
-        mark = r['mark_price'] or 0.0
+        if not isinstance(sym, str) or not sym or sym in seen:
+            raise ValueError('Position snapshot identity invalid or duplicated')
+        seen.add(sym)
+        values = [r[k] for k in ('size', 'entry_price', 'mark_price')]
+        if any(isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) for v in values):
+            raise ValueError('Position snapshot contains invalid numbers')
+        size, entry, mark = values
+        if sym == '__FLAT__' and (len(rows) != 1 or size != 0):
+            raise ValueError('Flat sentinel contradicts snapshot batch')
+        if abs(size) <= 1e-8:
+            continue
+        if sym == '__FLAT__' or '__FLAT__' in seen:
+            raise ValueError('Position snapshot flat sentinel contradicts positions')
+        if entry <= 0 or mark <= 0:
+            raise ValueError('Position snapshot contains invalid prices')
         out.append({
             'symbol': sym,
             'side': 'long' if size > 0 else 'short',
             'quantity': abs(size),
             'entry_price': entry,
+            'mark_price': mark,
             'entry_time': times.get(sym),
             'unrealized_pnl': (mark - entry) * size,
         })
@@ -221,7 +242,9 @@ def engine_stop_prices():
             continue
         sym = r['key'][len('sl_px_'):]
         try:
-            out.setdefault(sym, {})['sl_price'] = float(r['value'])
+            value = float(r['value'])
+            if math.isfinite(value) and value > 0:
+                out.setdefault(sym, {})['sl_price'] = value
         except (TypeError, ValueError):
             continue
     return out
@@ -249,8 +272,6 @@ def active_pool():
         except Exception:
             pass
         rows.append({'symbol': r['symbol'], 'weight_pct': w})
-    if not rows:
-        rows = [{'symbol': s, 'weight_pct': None} for s in UNIVERSE]
     _POOL_CACHE.update(ts=now, rows=rows)
     return rows
 
@@ -269,33 +290,13 @@ def trade_symbols():
 
 
 def _normalize_ts_to_utc(ts_str):
-    """P0-20: 将各种格式的时间戳统一归一化为 UTC datetime。
-    
-    处理以下格式:
-    - '2026-08-02T08:00:02.708744'       (CST 本地时间，无时区后缀 — 旧引擎写入)
-    - '2026-08-02T06:00:00+00:00'        (UTC ISO 带时区 — 新引擎写入)
-    - '2026-08-02 07:48:00'              (空格分隔，CST 本地时间)
-    - '2026-08-02T12:00:08.953885+00:00' (UTC ISO 带微秒和时区)
-    """
+    """现役账本无偏移时间为 UTC；历史无来源时不猜测 CST，不改写原记录。"""
     if not ts_str:
         return None
     s = str(ts_str).strip().replace(' ', 'T')
-    # Remove trailing 'Z' (treat as UTC)
-    if s.endswith('Z'):
-        s = s[:-1]
-    # Check if timezone info is present (P2: 兼容负偏移 '-05:00', 原实现只认 '+')
-    tail = s[10:]  # 跳过日期部分 '2026-08-15'
-    has_tz = ('+' in tail) or ('-' in tail)
     try:
-        if has_tz:
-            dt = datetime.fromisoformat(s)
-            return dt.astimezone(timezone.utc)
-        else:
-            # No timezone — assume CST (UTC+8), convert to UTC
-            dt = datetime.fromisoformat(s)
-            from datetime import timedelta as _td
-            dt = dt.replace(tzinfo=timezone(_td(hours=8)))
-            return dt.astimezone(timezone.utc)
+        dt = datetime.fromisoformat(s.replace('Z', '+00:00'))
+        return (dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)).astimezone(timezone.utc)
     except Exception:
         return None
 
@@ -492,50 +493,8 @@ def api_fast_poll():
 
 @app.route('/api/stream')
 def api_stream():
-    """SSE 实时流式推流通道: 替代浏览器端 2s/10s setInterval 轮询, 实现毫秒级无感流式刷新"""
-    def event_stream():
-        import json as _json, time as _time
-        last_sig_count = -1
-        last_equity = None
-        last_heartbeat = 0
-        while True:
-            try:
-                now_sec = _time.time()
-                sigs = _get_signals_deduped()
-                sig_cnt = len(sigs)
-                pm = _get_position_monitor_data()
-                cur_eq = pm.get('equity')
-
-                # 发生变动(信号增加/权益变动)或到达 1 秒心跳节奏即推流
-                changed = (sig_cnt != last_sig_count) or (cur_eq != last_equity)
-                if changed or (now_sec - last_heartbeat >= 1.0):
-                    last_sig_count = sig_cnt
-                    last_equity = cur_eq
-                    last_heartbeat = now_sec
-
-                    payload = {
-                        'type': 'fast_update' if changed else 'heartbeat',
-                        'position_monitor': pm,
-                        'signals': sigs[:20],
-                        'factors': _get_factors_data(),
-                        'market_radar': _get_market_radar_data(),
-                        'utc_time': datetime.now(timezone.utc).strftime('%H:%M:%S UTC'),
-                        'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC'),
-                    }
-                    yield f"data: {_json.dumps(payload)}\n\n"
-
-                _time.sleep(0.5)
-            except GeneratorExit:
-                break
-            except Exception:
-                _time.sleep(1.0)
-
-    res = Response(event_stream(), mimetype="text/event-stream")
-    res.headers['Cache-Control'] = 'no-cache'
-    res.headers['X-Accel-Buffering'] = 'no'
-    res.headers['Connection'] = 'keep-alive'
-    res.direct_passthrough = True
-    return res
+    """Legacy unused streaming endpoint is retired to bound WSGI thread lifetime."""
+    return jsonify(valid=False, error='请使用有限时轮询接口 /api/fast_poll'), 410
 
 
 @app.route('/api/signals')
@@ -784,14 +743,17 @@ def _bg_price_fetcher():
 
 import threading
 _price_thread_started = False
+_price_thread_lock = threading.Lock()
 
 def _ensure_price_thread():
     """D-4: 懒加载背景价格线程，不在 import 时启动。"""
     global _price_thread_started
-    if not _price_thread_started:
-        _price_thread_started = True
+    with _price_thread_lock:
+        if _price_thread_started:
+            return
         t = threading.Thread(target=_bg_price_fetcher, daemon=True)
         t.start()
+        _price_thread_started = True
 
 def get_realtime_prices():
     global PRICE_CACHE
@@ -851,10 +813,11 @@ def _get_position_monitor_data():
         side = pos['side']
         qty = pos['quantity']
         entry_price = pos['entry_price']
-        current_price = (prices.get(sym) or {}).get('last')
+        current_price = (prices.get(sym) or {}).get('last') or pos.get('mark_price')
 
-        if not current_price or current_price <= 0 or not entry_price or entry_price <= 0:
-            continue
+        if (not isinstance(current_price, (int, float)) or not math.isfinite(current_price)
+                or current_price <= 0 or not entry_price or entry_price <= 0):
+            return {'valid': False, 'error': '持仓估值价格无效', 'equity': None, 'position_count': None}
 
         if side == 'long':
             pnl = (current_price - entry_price) * qty
@@ -866,19 +829,15 @@ def _get_position_monitor_data():
         entry_value = entry_price * qty
         current_value = current_price * qty
 
-        real_entry_row = query_db(DB_TRADING,
-            "SELECT timestamp FROM event_log WHERE symbol=? AND event_type='position_opened' ORDER BY timestamp DESC LIMIT 1",
-            params=(sym,))
-        if real_entry_row and real_entry_row[0].get('timestamp'):
-            entry_time_str = real_entry_row[0]['timestamp']
-        else:
-            entry_time_str = pos.get('entry_time', '')
+        # A symbol's latest historical event need not belong to this lifecycle.
+        # Only the current position's persisted entry key proves its holding age.
+        entry_time_str = pos.get('entry_time', '')
 
         hold_str = '--'
         if entry_time_str:
             entry_dt = _normalize_ts_to_utc(entry_time_str)
-            if entry_dt:
-                diff_secs = max(0, (datetime.now(timezone.utc) - entry_dt).total_seconds())
+            if entry_dt and entry_dt <= datetime.now(timezone.utc):
+                diff_secs = (datetime.now(timezone.utc) - entry_dt).total_seconds()
                 h = int(diff_secs // 3600)
                 m = int((diff_secs % 3600) // 60)
                 hold_str = f"{h}h {m}m"
@@ -909,11 +868,14 @@ def _get_position_monitor_data():
 
     return {
         'valid': True,
+        'asof': latest['ts'],
         'position_count': len(valid_positions),
         'base_capital': total_deposits,
         'total_pnl': round(dynamic_equity - base_capital, 2),
         'total_value': round(total_value, 2),
         'equity': round(dynamic_equity, 4),
+        'ledger_equity': current_equity,
+        'valuation_source': '账本权益 + 行情估值调整（非最终收益）',
         'details': details,
         'prices': prices,
         'price_age_s': int(time.time() - PRICE_CACHE.get('last_updated', 0))
@@ -947,12 +909,7 @@ def _get_trade_stats_data():
         """)
         
         if not rows or 'error' in rows[0]:
-            return {
-                'total_trades': 0, 'wins': 0, 'losses': 0,
-                'realized_pnl': 0, 'today_pnl': 0,
-                'avg_win': 0, 'avg_loss': 0,
-                'since_date': '08-15',
-            }
+            raise ValueError('Trade statistics unavailable')
 
         r = rows[0]
         total = r.get('total_trades', 0) or 0
@@ -967,9 +924,14 @@ def _get_trade_stats_data():
               AND symbol IN ({universe_list})
               AND DATE(exit_time) = DATE('now')
         """)
-        today_pnl = today_rows[0].get('today_pnl', 0) if today_rows and 'error' not in today_rows[0] else 0
+        if not today_rows or 'error' in today_rows[0]:
+            raise ValueError('Today statistics unavailable')
+        today_pnl = today_rows[0].get('today_pnl', 0)
+        if any(not math.isfinite(float(v)) for v in [today_pnl, *r.values()] if v is not None):
+            raise ValueError('Trade statistics contain nonfinite numbers')
         
         return {
+            'valid': True,
             'total_trades': total,
             'wins': wins,
             'losses': losses,
@@ -980,29 +942,170 @@ def _get_trade_stats_data():
             'since_date': '08-15',
         }
     except Exception as e:
-        return {
-            'error': str(e),
-            'total_trades': 0, 'wins': 0, 'losses': 0,
-            'realized_pnl': 0, 'today_pnl': 0,
-            'avg_win': 0, 'avg_loss': 0,
-            'since_date': '08-15',
-        }
+        return {'valid': False, 'error': str(e)}
 
 
 @app.route('/api/trade_stats')
 def api_trade_stats():
     """聚合交易统计 (内存微缓存 3.0s)。"""
-    return jsonify(get_cached('trade_stats', 3.0, _get_trade_stats_data))
+    data = get_cached('trade_stats', 3.0, _get_trade_stats_data)
+    return jsonify(data), 200 if data.get('valid') else 503
 
 
 @app.route('/api/health')
 def api_health():
-    """系统健康状态。"""
-    # P3 修复 (2026-08-22 回炉): 删除本机不存在的 '/opt/xnlh' 注入(每请求重复插入膨胀), 顶部已有 project root
-    from trading.health import AlphaHealthCenter
+    """只读账本心跳；不再实例化会建表的历史 Python 引擎健康对象。"""
+    rows = query_db(DB_TRADING, 'SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1')
+    if not rows or 'error' in rows[0]:
+        return jsonify(valid=False, status='unavailable'), 503
+    row = rows[0]
+    dt = _normalize_ts_to_utc(row.get('ts'))
+    age = (datetime.now(timezone.utc) - dt).total_seconds() if dt else None
+    valid = (age is not None and 0 <= age <= 90
+             and isinstance(row.get('equity'), (float, int))
+             and math.isfinite(row['equity']) and row['equity'] >= 0)
+    return jsonify(valid=valid, status='available' if valid else 'unavailable',
+                   asof=row.get('ts'), source='equity ledger heartbeat'), 200 if valid else 503
 
-    health = AlphaHealthCenter(db_path=DB_ALPHA)
-    return jsonify(health.get_system_health())
+
+def _evidence_json(raw):
+    """Display only bounded strict JSON; duplicate/nonfinite values are corruption."""
+    if not isinstance(raw, str) or len(raw.encode('utf-8')) > 1024 * 1024:
+        raise ValueError('记录超出面板读取上限')
+    def pairs(items):
+        result = {}
+        for key, value in items:
+            if key in result:
+                raise ValueError('重复 JSON 键')
+            result[key] = value
+        return result
+    def reject(value):
+        raise ValueError('非法 JSON 数值: ' + value)
+    data = json.loads(raw, object_pairs_hook=pairs, parse_constant=reject)
+    def finite(value):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError('非有限 JSON 数值')
+        if isinstance(value, dict):
+            for child in value.values():
+                finite(child)
+        elif isinstance(value, list):
+            for child in value:
+                finite(child)
+    finite(data)
+    if not isinstance(data, dict):
+        raise ValueError('记录不是 JSON 对象')
+    return data
+
+
+@app.route('/api/account_evidence')
+def api_account_evidence():
+    """Bounded, single-snapshot ledger navigation, never a financial verifier.
+
+    No external request, fallback scope, DDL, amount aggregation or risk mutation.
+    Separate scopes remain separate and account addresses are not returned.
+    """
+    import hashlib
+    import re
+    now_ms = int(time.time() * 1000)
+    sections = []
+    conn = None
+    try:
+        conn = _open_readonly_db(DB_TRADING)
+        conn.row_factory = sqlite3.Row
+        conn.execute('BEGIN')
+        labels = {
+            'collector': '三源账户采集（查询遍历不代表财务完整）',
+            'costs': '手续费侧账（未分配与版本修订）',
+            'risk': '退出当时的风险决定依据（不追溯改写）',
+        }
+        source_names = {'userFillsByTime': 'FillFees', 'userFunding': 'Funding',
+                        'userNonFundingLedgerUpdates': 'NonFunding'}
+        for name, label in labels.items():
+            section = {'label': label, 'available': False, 'records': []}
+            try:
+                if name == 'collector':
+                    rows = conn.execute('SELECT scope,source,CASE WHEN length(CAST(payload AS BLOB))<=1048576 THEN payload END AS payload FROM account_evidence_collection_state ORDER BY scope,source LIMIT 31').fetchall()
+                    if len(rows) > 30:
+                        raise ValueError('账户范围数量超出显示上限')
+                    for row in rows:
+                        data = _evidence_json(row['payload'])
+                        scope = _evidence_json(row['scope'])
+                        if (data.get('scope') != scope or data.get('source') != source_names.get(row['source'])
+                                or row['source'] not in source_names
+                                or scope.get('network') not in ('mainnet', 'testnet')
+                                or scope.get('abstraction') != 'unifiedAccount'):
+                            raise ValueError('采集状态与账户范围不一致')
+                        times = {key: data.get(key) for key in ('anchor_ms', 'observed_through_ms', 'next_start_ms', 'last_attempt_ms')}
+                        if any(type(v) is not int or not 0 <= v <= now_ms for v in times.values()):
+                            raise ValueError('采集状态时间无效或来自未来')
+                        if not times['anchor_ms'] <= times['observed_through_ms'] <= times['next_start_ms']:
+                            raise ValueError('采集遍历时间顺序无效')
+                        if type(data.get('revision')) is not int or data['revision'] < 0:
+                            raise ValueError('采集版本无效')
+                        batches = conn.execute('SELECT COUNT(*),MAX(collected_at) FROM account_evidence_batches WHERE scope=? AND source=?', (row['scope'], row['source'])).fetchone()
+                        events = conn.execute('SELECT COUNT(*) FROM account_evidence_events WHERE scope=? AND source=?', (row['scope'], row['source'])).fetchone()[0]
+                        section['records'].append({'scope_id': hashlib.sha256(row['scope'].encode()).hexdigest()[:16],
+                            'source': row['source'], 'revision': data['revision'], **times,
+                            'stored_batches': batches[0], 'last_batch_at': batches[1], 'identified_events': events,
+                            'financial_coverage': '未证明', 'principal_consumption': '未启用' if row['source'] == 'userNonFundingLedgerUpdates' else '不适用'})
+                elif name == 'costs':
+                    section['total_heads'] = conn.execute('SELECT COUNT(*) FROM account_cost_heads').fetchone()[0]
+                    section['total_revisions'] = conn.execute('SELECT COUNT(*) FROM account_cost_revisions').fetchone()[0]
+                    rows = conn.execute('SELECT h.scope,h.lifecycle_id,h.revision,h.input_digest,h.last_attempt_ms,CASE WHEN length(CAST(h.payload AS BLOB))<=1048576 THEN h.payload END AS payload,CASE WHEN length(CAST(r.payload AS BLOB))<=1048576 THEN r.payload END AS revision_payload,r.input_digest AS revision_digest FROM account_cost_heads h LEFT JOIN account_cost_revisions r ON h.scope=r.scope AND h.lifecycle_id=r.lifecycle_id AND h.revision=r.revision ORDER BY h.last_attempt_ms DESC,h.scope,h.lifecycle_id LIMIT 20').fetchall()
+                    for row in rows:
+                        if (not isinstance(row['scope'], str) or len(row['scope']) > 4096
+                                or not isinstance(row['lifecycle_id'], str) or not 1 <= len(row['lifecycle_id']) <= 256):
+                            raise ValueError('成本身份无效')
+                        if row['payload'] != row['revision_payload'] or row['input_digest'] != row['revision_digest'] or not re.fullmatch('[0-9a-fA-F]{64}', row['input_digest'] or ''):
+                            raise ValueError('成本当前头与历史修订不一致')
+                        data = _evidence_json(row['payload'])
+                        if data.get('status') not in ('Unallocated', 'FeesOnly') or type(row['revision']) is not int or row['revision'] <= 0:
+                            raise ValueError('不支持的成本状态或版本')
+                        if data['status'] == 'FeesOnly':
+                            if (not isinstance(data.get('slices'), list)
+                                    or any(type(data.get(k)) not in (float, int) for k in ('opening_fee', 'remaining_opening_fee'))):
+                                raise ValueError('成本金额或切片结构无效')
+                        elif not isinstance(data.get('reason'), str) or not data['reason'].strip():
+                            raise ValueError('缺少未分配原因')
+                        section['records'].append({'scope_id': hashlib.sha256(row['scope'].encode()).hexdigest()[:16],
+                            'lifecycle_id': row['lifecycle_id'], 'revision': row['revision'],
+                            'stored_status': data['status'], 'reason': data.get('reason'),
+                            'opening_fee': data.get('opening_fee'), 'remaining_opening_fee': data.get('remaining_opening_fee'),
+                            'exit_slices': len(data.get('slices', [])), 'last_attempt_ms': row['last_attempt_ms'],
+                            'verification': '仅核对存储头与修订一致，未独立复验财务归属'})
+                    section['limit'] = 20
+                else:
+                    section['total_records'] = conn.execute('SELECT COUNT(*) FROM risk_decision_audit').fetchone()[0]
+                    rows = conn.execute('SELECT trade_id,CASE WHEN length(CAST(payload AS BLOB))<=1048576 THEN payload END AS payload,sha256 FROM risk_decision_audit ORDER BY rowid DESC LIMIT 20').fetchall()
+                    for row in rows:
+                        if not isinstance(row['trade_id'], str) or not 1 <= len(row['trade_id']) <= 256:
+                            raise ValueError('风险交易身份无效')
+                        if not isinstance(row['payload'], str) or hashlib.sha256(row['payload'].encode()).hexdigest() != row['sha256']:
+                            raise ValueError('风险依据摘要不一致')
+                        data = _evidence_json(row['payload'])
+                        trade = data.get('trade')
+                        if (type(data.get('version')) is not int or data['version'] != 1
+                                or not isinstance(trade, dict) or trade.get('trade_id') != row['trade_id']):
+                            raise ValueError('不支持的风险依据版本')
+                        section['records'].append({'trade_id': row['trade_id'], 'version': data['version'],
+                            'decided_at': data.get('decided_at'), 'gross_pnl': data.get('gross_pnl'),
+                            'cost_input': data.get('cost_input'), 'transition': data.get('transition'),
+                            'mode': data.get('mode'), 'verification': '仅核对存储摘要，保留原决定'})
+                    section['limit'] = 20
+                section['available'] = True
+                if not section['records']:
+                    section['note'] = '当前无记录，不代表已核实完整历史或零费用'
+            except (sqlite3.Error, ValueError, TypeError, KeyError, RecursionError):
+                section['records'] = []
+                section['error'] = '表缺失、记录损坏或结构不受支持；本项未知'
+            sections.append(section)
+        return jsonify(valid=True, queried_at=datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),
+                       sections=sections, risk_eligible=False, nav_active=False)
+    except sqlite3.Error:
+        return jsonify(valid=False, error='账户证据数据库不可用'), 503
+    finally:
+        if conn is not None:
+            conn.close()
 
 
 def _get_factors_data():
@@ -1022,6 +1125,12 @@ def _get_factors_data():
             ohlcv_raw = pd.read_sql_query(
                 "SELECT ts, symbol, open, high, low, close FROM ohlcv_1h "
                 "WHERE symbol=? ORDER BY ts DESC LIMIT 200", conn, params=(symbol,))
+
+            latest_time = _normalize_ts_to_utc(ohlcv_raw.iloc[0]['ts']) if not ohlcv_raw.empty else None
+            latest_age = (now_utc - latest_time).total_seconds() if latest_time else None
+            if latest_age is None or not 0 <= latest_age <= 150 * 60:
+                results.append({'symbol': symbol, 'signal': 'UNKNOWN', 'valid': False, 'bar': '--'})
+                continue
 
             if factor:
                 if ohlcv_raw is not None and not ohlcv_raw.empty:
@@ -1073,7 +1182,7 @@ def _get_factors_data():
             pass
         results.clear()
         for symbol in pool_symbols():
-            results.append({'symbol': symbol, 'signal': 'FLAT', 'sl_price': 0, 'bar': '--'})
+            results.append({'symbol': symbol, 'signal': 'UNKNOWN', 'valid': False, 'bar': '--'})
     finally:
         if conn is not None:
             conn.close()
@@ -1162,18 +1271,26 @@ def api_system_status():
                 pass
         services.append({'name': svc, 'status': status, 'memory_mb': mem_mb})
 
-    # Breadth gate 状态行 (读引擎同一镜像键 — 面板显示 = 引擎实际执行)
+    # Read the mirror directly: the historical state getter creates SQLite tables.
     try:
-        from trading import state as _tst
-        _bg = _tst.get_breadth_gate()
-        if _bg is not None:
+        gate_rows = query_db(DB_TRADING, "SELECT value FROM shadow_state WHERE key='breadth_gate_state'")
+        _bg = _evidence_json(gate_rows[0]['value']) if gate_rows and 'error' not in gate_rows[0] else None
+        if _bg is not None and _bg.get('state') in ('ON', 'OFF'):
+            gate_time = _normalize_ts_to_utc(_bg.get('asof'))
+            gate_age = (datetime.now(timezone.utc) - gate_time).total_seconds() if gate_time else None
+            if gate_age is None or not 0 <= gate_age <= 36 * 3600:
+                raise ValueError('Gate mirror stale or invalid')
             _b_pct = _bg.get('b_now')
+            if type(_b_pct) not in (int, float) or not math.isfinite(_b_pct) or not 0 <= _b_pct <= 1:
+                raise ValueError('Invalid gate breadth')
             services.append({
                 'name': 'breadth-gate',
                 'status': 'on' if _bg.get('state') == 'ON' else 'off',
                 'memory_mb': 0,
                 'gate_b': f"{_b_pct * 100:.0f}%" if isinstance(_b_pct, (int, float)) else '',
                 'gate_day': str(_bg.get('day', '')),
+                'gate_asof': _bg['asof'],
+                'needs_human': _bg.get('needs_human') is True,
             })
         else:
             services.append({'name': 'breadth-gate', 'status': 'none', 'memory_mb': 0})
@@ -1432,12 +1549,23 @@ def api_engine_config():
     except Exception as e:
         return jsonify({'error': f'presets 读取失败: {e}'}), 500
     try:
-        breaker_state = _get_breaker_state()
+        try:
+            breaker_state = _get_breaker_state()
+            breaker_config = {
+                'max_consecutive_losses': breaker_state['max_consecutive_losses'],
+                'cooldown_hours': breaker_state['cooldown_hours'],
+                'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
+                'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
+            }
+        except (ValueError, KeyError, TypeError):
+            breaker_config = {'valid': False}
         exchange_type = os.getenv('EXCHANGE_TYPE', 'binance').lower()
         exchange_label = 'Hyperliquid L1' if exchange_type in ('hyperliquid', 'hl') else 'Binance Futures'
         account_address = os.getenv('HL_MASTER_ADDRESS') or os.getenv('HL_ACCOUNT_ADDRESS') or ''
         return jsonify({
             'version': 'BREAKOUT_V20',
+            'configuration_source': 'repository_preset',
+            'runtime_verified': False,
             'factor': 'dual_mode_1h',
             'factor_display': 'momentum_breakout',
             'exchange': exchange_type,
@@ -1446,12 +1574,7 @@ def api_engine_config():
             'factor_params': factor_params,
             'risk_params': risk_params,
             'leverage': leverage,
-            'breaker': {
-                'max_consecutive_losses': breaker_state['max_consecutive_losses'],
-                'cooldown_hours': breaker_state['cooldown_hours'],
-                'max_drawdown_pct': round(breaker_state['max_drawdown_pct'] * 100, 2),
-                'max_daily_loss_pct': round(breaker_state['max_daily_loss_pct'] * 100, 2),
-            },
+            'breaker': breaker_config,
         })
     except Exception as e:
         return jsonify({'error': str(e)}), 500
@@ -1549,7 +1672,7 @@ def api_pool():
         except Exception:
             continue
     out['pool'] = pool
-    out['pool_source'] = f'bridge v2 Top{len(pool)}' if pool else 'default SNDK/SPCX (未桥接)'
+    out['pool_source'] = f'bridge v2 Top{len(pool)}' if pool else '未知 / 未桥接'
 
     # 2. 引擎上次重启时点 (= 池装载时点)
     try:
@@ -1703,7 +1826,8 @@ def api_pool():
     return jsonify(out)
 
 
-if __name__ == '__main__':
+def validate_dashboard_environment():
+    """Both WSGI and development entrypoints enforce the same credential boundary."""
     if not os.environ.get('DASHBOARD_USER') or not os.environ.get('DASHBOARD_PASS'):
         raise SystemExit('Refusing to start dashboard without explicit credentials')
     # 2026-09-30 运行时护栏: 面板是只读渲染进程, 绝不该持有任何交易凭钥。
@@ -1746,6 +1870,20 @@ if __name__ == '__main__':
             + ' — 面板只读渲染, 不得持有私钥/token。请检查 app.py 的 load_dotenv 调用'
               '与 systemd unit 的 Environment/EnvironmentFile, 确认只加载 .env.dashboard。'
         )
+
+
+def create_production_app():
+    try:
+        validate_dashboard_environment()
+    except SystemExit as error:
+        # Gunicorn treats SystemExit(1) as a restartable worker exit. A failed
+        # application load must instead terminate boot rather than loop forever.
+        raise RuntimeError(str(error)) from None
+    return app
+
+
+if __name__ == '__main__':
+    validate_dashboard_environment()
     # 2026-09-30: Flask 的 app.run() 内部会调 flask.cli.load_dotenv(), 默认读取
     # 当前工作目录的 .env (即 /opt/xnlh/.env, 含 HL_AGENT_PRIVATE_KEY)。这会绕过
     # app.py 只为面板加载 .env.dashboard 的设计, 把私钥重新读进面板进程内存。

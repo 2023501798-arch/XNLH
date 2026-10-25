@@ -101,15 +101,15 @@
 <div class="grid row1">
   <!-- EQUITY -->
   <div class="panel" id="pnl-equity" style="position:relative">
-    <div class="panel-title">EQUITY <span class="sub">实盘总资产</span></div>
+    <div class="panel-title">EQUITY <span class="sub">账本权益与行情估值（非最终收益）</span></div>
     <div class="equity-main">
       <span class="equity-val" id="eq-val">$ --</span>
       <span class="equity-pct" id="eq-pct">--</span>
     </div>
     <div class="equity-base">
       <span id="eq-base-val">Base: --</span>
-      <span class="pill">--</span>
-      <span id="eq-pos-count">Pos: 0</span>
+      <span class="pill" id="eq-base-pill">--</span>
+      <span id="eq-pos-count">Pos: 未知</span>
     </div>
     <svg class="svg-chart" id="eq-chart" height="48" style="margin-top:4px"></svg>
     <div id="eq-tooltip"></div>
@@ -162,7 +162,8 @@
       <div class="audit-tabs">
         <button class="audit-tab-btn active" data-audit-tab="specs">策略执行规范</button>
         <button class="audit-tab-btn" data-audit-tab="system">系统与存储监控</button>
-        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">5</span>)</button>
+        <button class="audit-tab-btn" data-audit-tab="evidence">账户与费用证据</button>
+        <button class="audit-tab-btn" data-audit-tab="pool">14D 轮换池 (<span id="audit-pool-count">--</span>)</button>
         <button class="audit-tab-btn" data-audit-tab="siglog">信号流水 (<span id="siglog-count">0</span>)</button>
         <button class="audit-tab-btn" data-audit-tab="declog">决策日志 (<span id="declog-count">0</span>)</button>
       </div>
@@ -195,7 +196,7 @@
         </div>
         <div class="spec-card">
           <div class="spec-label">资金管理与杠杆</div>
-          <div class="spec-val highlight" id="spec-leverage-rules">全仓保证金 (运行杠杆与标的上限待同步)</div>
+          <div class="spec-val highlight" id="spec-leverage-rules">保证金模式未知 (运行杠杆与标的上限待同步)</div>
           <div class="spec-desc" id="spec-leverage-desc">持仓上限与动态熔断阈值待从运行配置同步</div>
         </div>
       </div>
@@ -222,6 +223,11 @@
           <div id="dc-body"></div>
         </div>
       </div>
+    </div>
+
+    <div class="audit-tab-content" id="audit-tab-evidence">
+      <div class="panel-section-title mobile-only">账户与费用证据</div>
+      <div id="account-evidence-body" aria-live="polite">尚未取得账户证据</div>
     </div>
 
     <!-- 3. 14D 轮换池 -->
@@ -252,6 +258,6 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20260923_exit_map"></script>
+<script src="/static/js/panel.js?v=20261025_evidence"></script>
 </body>
 </html>
