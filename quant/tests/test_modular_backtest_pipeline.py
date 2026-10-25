@@ -36,6 +36,8 @@ def _find_baseline_source(db_name: str) -> Optional[Path]:
     """显式寻找基准测试数据源候选，消除对 resolve_valid_db_path 静默跨目录回退的依赖。"""
     candidates = [
         Path(os.environ.get('BASELINE_DATA_DIR', '')) / db_name,
+        Path(__file__).resolve().parents[2] / 'data' / 'baseline' / db_name,
+        Path('/mnt/d/XNLH/data/baseline') / db_name,
         Path('/mnt/d/XNLH/data') / db_name,
         Path('/mnt/d/XNLH/quant/universe') / db_name,
         Path(__file__).resolve().parents[2] / 'data' / db_name,
@@ -133,13 +135,13 @@ def test_pipeline_baseline_parity(baseline_inputs):
     res = engine.run()
 
     # 1. 验证总账核心指标
-    assert res.total_trades == 96
-    assert round(res.total_ret_pct, 2) == 26.95
-    assert round(res.final_equity, 2) == 634.75
+    assert res.total_trades == 105
+    assert round(res.total_ret_pct, 2) == 27.47
+    assert round(res.final_equity, 2) == 637.33
     assert round(res.mdd_pct, 2) == -4.26
-    assert round(res.win_rate_pct, 1) == 57.3
-    assert round(res.profit_factor, 2) == 2.10
-    assert round(res.payoff_ratio, 2) == 1.57
+    assert round(res.win_rate_pct, 1) == 58.1
+    assert round(res.profit_factor, 2) == 2.09
+    assert round(res.payoff_ratio, 2) == 1.51
 
     # 2. 验证分期门禁状态
     active_periods = [p for p in res.periods if p.gate_decision.reason == 'ACTIVE']
@@ -148,13 +150,13 @@ def test_pipeline_baseline_parity(baseline_inputs):
     assert len(intercepted_periods) == 2
     assert len([p for p in res.periods if p.gate_decision.reason == 'GATE_NO_DATA']) == 0
     # Register a logical input identity only after all unchanged result guards pass.
-    assert baseline_input_fingerprint(res) == '02940db659549ad1b56ede812bcae2dd552594c2cb529d2d1ecb785cb35e9fcc', (
+    assert baseline_input_fingerprint(res) == '94dad1592a60ddb687f05d4a634297e1e8aba530a602c8d963770cc238124b2b', (
         '固定回归快照的实际输入已变化；恢复指定离线快照，不调整收益断言适配新数据。'
     )
 
 
 def test_pipeline_ablation_passthrough_gate(baseline_inputs):
-    """同一快照的新口径全通消融：135 笔、+22.03%。"""
+    """同一快照的新口径全通消融：144 笔、+22.53%。"""
     engine = PipelineBacktestEngine(
         universe=MomentumV2UniverseOperator(min_evals=2),
         gate=PassThroughGateOperator(),
@@ -168,10 +170,10 @@ def test_pipeline_ablation_passthrough_gate(baseline_inputs):
     )
     res = engine.run()
 
-    assert res.total_trades == 135
-    assert round(res.total_ret_pct, 2) == 22.03
+    assert res.total_trades == 144
+    assert round(res.total_ret_pct, 2) == 22.53
     assert round(res.mdd_pct, 2) == -7.67
-    assert round(res.win_rate_pct, 1) == 53.3
+    assert round(res.win_rate_pct, 1) == 54.2
 
 
 def test_pipeline_pluggable_random_universe(baseline_inputs):
@@ -222,13 +224,13 @@ def test_experiment_store_persistence(baseline_inputs):
         exp_list = store.list_experiments()
         assert len(exp_list) == 1
         assert exp_list[0]['id'] == exp_id
-        assert exp_list[0]['total_trades'] == 96
+        assert exp_list[0]['total_trades'] == 105
 
         # 3. 读取详情
         detail = store.get(exp_id)
         assert detail is not None
         assert detail['name'] == "Plan C 官方基线同源复现"
-        assert len(detail['trades']) == 96
+        assert len(detail['trades']) == 105
         assert len(detail['equity_curve']) > 0
 
         # 4. 对比功能

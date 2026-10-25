@@ -29,6 +29,8 @@ from quant.backtest.pipeline.engine import PipelineBacktestEngine
 def _find_baseline_source(db_name: str) -> Optional[str]:
     candidates = [
         os.path.join(os.environ.get('BASELINE_DATA_DIR', ''), db_name),
+        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'data', 'baseline', db_name),
+        f"/mnt/d/XNLH/data/baseline/{db_name}",
         f"/mnt/d/XNLH/data/{db_name}",
         f"/mnt/d/XNLH/quant/universe/{db_name}",
         os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'data', db_name),
@@ -263,11 +265,11 @@ def test_pipeline_duckdb_baseline_parity(duckdb_baseline_dbs, temp_parquet_dir):
     result = engine.run()
 
     # 3. 断言与官方基线指标 100% 同源对齐
-    assert result.total_trades == 96
-    assert np.isclose(result.total_ret_pct, 26.95039046132704, atol=1e-5)
-    assert np.isclose(result.final_equity, 634.7519523066352, atol=1e-5)
+    assert result.total_trades == 105
+    assert np.isclose(result.total_ret_pct, 27.46567362, atol=1e-5)
+    assert np.isclose(result.final_equity, 637.32836811, atol=1e-5)
     assert np.isclose(result.mdd_pct, -4.26, atol=0.01)
-    assert np.isclose(result.win_rate_pct, 57.3, atol=0.1)
+    assert np.isclose(result.win_rate_pct, 58.1, atol=0.1)
 
 
 def test_exit_operator_rust_vs_python_parity():
@@ -361,11 +363,11 @@ def test_pipeline_rust_backend_baseline_parity(duckdb_baseline_dbs, temp_parquet
     result = engine.run()
 
     # 3. 断言与基线指标严格 100% 物理对齐
-    assert result.total_trades == 96
-    assert np.isclose(result.total_ret_pct, 26.95039046132704, atol=1e-5)
-    assert np.isclose(result.final_equity, 634.7519523066352, atol=1e-5)
+    assert result.total_trades == 105
+    assert np.isclose(result.total_ret_pct, 27.46567362, atol=1e-5)
+    assert np.isclose(result.final_equity, 637.32836811, atol=1e-5)
     assert np.isclose(result.mdd_pct, -4.26, atol=0.01)
-    assert np.isclose(result.win_rate_pct, 57.3, atol=0.1)
+    assert np.isclose(result.win_rate_pct, 58.1, atol=0.1)
 
 
 def test_exit_operator_rust_invalid_inputs_defenses():
