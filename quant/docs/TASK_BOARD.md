@@ -1,12 +1,14 @@
+> **本金候选只读评估终验（codex；2026-10-25）**：业务固定4839c14，仅models/db/account_collector三业务文件；实际worker经非空HTTP夹具入库后重读并显示本金候选/方向/资产标签及缺口，恒risk_eligible=false/NAV inactive；不求和、不消费本金，不用旧成功掩盖新失败。13新增/584全Rust、check/clippy/fmt通过；首轮DNS夹具失败保留，修本地夹具后最终13/13/直接0，Python507/5跳过明确保留。只读snapshot/WAL/重启/损坏/范围/重复/提现fee未知已覆盖。统一候选承接待合本金审计文档，待用户核心证据路径合入批准；无生产操作，EF-03/NAV未完成。[完整说明与收据](../../archive/docs/PRINCIPAL_CANDIDATES_FIX_CODEX_20261025.md)。
+
 > **本金候选只读评估实施开工（codex；2026-10-25）**：user明确“继续吧”，按已报备models.rs/db.rs/account_collector.rs三业务文件实施；基点95f3985，承接本人的核查文档e49f6f7，旧分支不重复合。先真实worker反例；不改NAV/旧风控/下单，不新增HTTP，不连接生产。
 
-- [ ] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`in_progress_three_file_readonly_assessment`。只做候选分类与证据缺口，不授予本金可消费资格。
+- [x] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`verified_pending_merge_not_deployed`。只做候选分类与证据缺口，不授予本金可消费资格。
 
 > **本金流水/NAV核查收口（codex；2026-10-25）**：基线95f3985，前批部署记录已合。本地既有副本147页NonFunding均raw空/无本金事件，现役原始权益风控尚不中性化；账户范围/本金fee/稳定身份/流前估值仍缺证据，旧零权益FRESH-START与未来资本撤出政策须显式区分。已有真实解析/本地HTTP/私有SQLite/风控定向13项通过；初始0测试筛选未计覆盖。给出三文件只读候选评估范围待确认，不启用NAV/不改业务、不新连生产；EF-03总项保持未完成。[核查、阻断与验收](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md)。
 
 > **本金流水/资金流中性风控核查开工（codex；北京时间2026-10-25）**：user明确“合入部署记录 → 本金流水与资金流中性风控核查，开始”；前批记录已快进95f3985。仅本地现役源码、既有副本与官方协议，核对本金分类/身份/时点、旧风控与净值迁移边界；不修改业务或启用NAV，不新连生产、不真实转账。
 
-- [x] **T-AUD-20261025-CASHFLOW-NAV**（codex）：`audit_complete_classification_scope_pending_nav_evidence_and_policy_open`。核查与范围材料完成；本金风险政策与NAV功能未实现，EF-03总项仍未完成，实施另需确认。
+- [x] **T-AUD-20261025-CASHFLOW-NAV**（codex）：`scope_confirmed_candidates_implemented_nav_evidence_and_policy_open`。核查与范围材料完成；本金风险政策与NAV功能未实现，EF-03总项仍未完成，实施另需确认。
 
 > **退出风险/费用只读差异发布完成（codex；2026-10-25 04:05:42 UTC核验）**：user明确执行单件real部署；旧065c31b3→新5b25d037，03:58:10启动PID2852486/双SHA一致/NRestarts0。多份只读副本权益资金785.76031、空仓、峰值805.651642、连亏0/kill0/Gate ON/20笔成交保持；ops与其他服务未动。04:00自然整点、持续心跳及04:03首轮采集正常，真实摘要保留risk comparison unavailable；无真实退出不冒称成交差异验收。旧备份留底、专属暂存已清，执行文档待合。[完整收据](../../archive/docs/T_DEP_20261025_PNL_COST_COMPARISON_EXECUTION_CODEX.md)。
 

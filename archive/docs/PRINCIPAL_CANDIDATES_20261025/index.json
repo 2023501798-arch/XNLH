@@ -1,0 +1,152 @@
+{
+  "business_source": "4839c14376ba862c34db20fda4e1f365c1e5454f",
+  "base": "95f39852668cf3116d462e770344debab2c0d9b4",
+  "files": {
+    "contract.log": {
+      "size": 39653,
+      "sha256": "4ab5213c72822b34eeccacd997af5513d94b7f8fce04f3206adde8107eb32b8c"
+    },
+    "dns-fixture-after.json": {
+      "size": 1166,
+      "sha256": "de4ce49ce767f321fb23e64881e174160a7481329d29e76a906fd74577dd0339"
+    },
+    "dns-fixture-after.log": {
+      "size": 98,
+      "sha256": "e4dc4cee472aba3bc64915fe7ce65f0b6cf7f3dd87b3fa70f6abb4316c90385f"
+    },
+    "dns-fixture-before.json": {
+      "size": 1166,
+      "sha256": "09f31eb672a490ae6ae871f46fe978d2036dbc0b5804866f2d840a6b1785d7db"
+    },
+    "dns-fixture-before.log": {
+      "size": 2425,
+      "sha256": "eb4f594ffa6432b598a8eb9650ca9cf6d55872abad255b08f067e5e810a1fdc8"
+    },
+    "full-final.json": {
+      "size": 1800,
+      "sha256": "0edcf6ee1694771fc6ee664f1d1393be4d2da27a37017a59b6c1ecb34551d182"
+    },
+    "full-final.log": {
+      "size": 1617,
+      "sha256": "9cd97d8ff186bbb91bc0447dce38ffeeb9e23819f69b6ca37dc3095c9186ac9b"
+    },
+    "full-pass.json": {
+      "size": 1923,
+      "sha256": "7d7e436dab0fb09e39da6a2ac29d2fda7f3b8ec79573519346d6b4e89a1b12aa"
+    },
+    "full-pass.log": {
+      "size": 1588,
+      "sha256": "39a2599fe3c1f82a059318702d2e5199ee0805f811b2372efa72fa591fcfb36b"
+    },
+    "gate-backends.json": {
+      "size": 425,
+      "sha256": "43b516b3b030e4d3bf2997f670530c89cc0a5b4022e58a5edfa01a92c8ee50eb"
+    },
+    "gate-inputs-before.json": {
+      "size": 1199,
+      "sha256": "94d7538accd36ee4231ecb998747b643f748808ed7b990ade2a2586b39dcfeb1"
+    },
+    "initial-0.json": {
+      "size": 151,
+      "sha256": "e7a8b9532d574627ac80274117e2c2e189deab6440e89cf65ef148558ec15ee0"
+    },
+    "initial-0.log": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "initial-1.json": {
+      "size": 259,
+      "sha256": "503ab9c99af610190f0deea3a3cbcd1ae92c68f90d04db57cd39bc8602935f9a"
+    },
+    "initial-1.log": {
+      "size": 3592,
+      "sha256": "a6e5848479708db38bf0e6059bbcd1703665f7652aedfa2ce2ceae0919617429"
+    },
+    "local-review.json": {
+      "size": 1014,
+      "sha256": "cb49cc3099496bd16d0ece0190c4f4f2799fa2dca80a321da7bbb8bded29fc77"
+    },
+    "old-worker.json": {
+      "size": 304,
+      "sha256": "528111d5fd2d1eac7bb016ddb3f8f312f418cf0c5876fb364b0f4187274df2b2"
+    },
+    "old-worker.log": {
+      "size": 2070,
+      "sha256": "ffd7cf4acad010befc6774f0da66d29375d71ff7cd4d6ddb7c78184c769cb3bf"
+    },
+    "public-candles.json": {
+      "size": 6784,
+      "sha256": "d940df84b0d8f663b1b05ab8f80750f148585deae52a3fa5beae2f6160cc4808"
+    },
+    "skip-reasons.json": {
+      "size": 1256,
+      "sha256": "b3b17905188c505d8be2dfa5ed4fb8da194f848c16f619c48d9e9b16d5125fe3"
+    },
+    "skip-reasons.log": {
+      "size": 760,
+      "sha256": "d2ac32fc3bb64ea1f5b7dda6094af8025552a613c2eb33d3d51af5edf94d09ae"
+    },
+    "targeted-0.json": {
+      "size": 186,
+      "sha256": "3d54244919db8a6ca4514d2c0d3e59fe5a2034c82d17548b1210fe8bb39e01a3"
+    },
+    "targeted-0.log": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "targeted-1.json": {
+      "size": 291,
+      "sha256": "8bc82bf68ba8c9515786fc5cac37ed1a4c4cb2aab9ebee46ec8517d18a52509b"
+    },
+    "targeted-1.log": {
+      "size": 2332,
+      "sha256": "4c1e677756b7f0ae891a0c0c2370e5a50f5656baec7fd37af7718c2d097afb4e"
+    },
+    "validation-0.json": {
+      "size": 186,
+      "sha256": "f0787420bd8b90b8a4df87c0a47a1469faf4cfb9a8d5a3e1e75af99cc06345f4"
+    },
+    "validation-0.log": {
+      "size": 0,
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    },
+    "validation-1.json": {
+      "size": 291,
+      "sha256": "c606fdb6cd831d1b2014cbfaaadf57a9f8cd22bf4b85783e5313235a22fac927"
+    },
+    "validation-1.log": {
+      "size": 2332,
+      "sha256": "809810e422cec9c87ef43f03ffb5167844de6cbae802222584f81182da263b66"
+    },
+    "validation-2.json": {
+      "size": 210,
+      "sha256": "9755e72b72f4d46faeda933eff2a68d89b2bc67e1f9c7ed154674fdb7d5dad1d"
+    },
+    "validation-2.log": {
+      "size": 1804,
+      "sha256": "f802fb1ac8a0fe144f69acedf2d67b40282cb9fb970cc30c1c435e2bbb85b6e4"
+    },
+    "validation-3.json": {
+      "size": 247,
+      "sha256": "56d69936ff53b2c5dc8d55267d0b10c4a4b74951954e3e2a4c713d3da14b6e1d"
+    },
+    "validation-3.log": {
+      "size": 1748,
+      "sha256": "de0d1f126c5ec137322a51e98dc96039b59e775daf0808b3234235da786200ac"
+    },
+    "validation-4.json": {
+      "size": 209,
+      "sha256": "43e9da9721b8d320f7bec00efc245426609b89bef1ca7e41ccbc56c31231f906"
+    },
+    "validation-4.log": {
+      "size": 349407,
+      "sha256": "6b6078c2199023fdd374b94bbae6aeb155a355f998efdffb7a1bb14ad3026dc3"
+    },
+    "verification-summary.json": {
+      "size": 2625,
+      "sha256": "c99a5b2234b09fa7cfb8a5b0d27ce9968e38f432af079272c6053b3aeb90cc68"
+    }
+  },
+  "bundle_sha256": "47de7923bc5148aed6d7ff45528ad6f0451facd851a69286ac67630cd1a86de3",
+  "scope": "No production copy/account records/credentials bundled; public BTC candle response and request metadata included"
+}
