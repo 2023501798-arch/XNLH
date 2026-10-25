@@ -1,6 +1,6 @@
 > **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
 
-- [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`in_progress_local_only`；分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
+- [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`verified_pending_merge`；六项定向/29相关、源审、完整13/13/直接0通过；只改展示，未发布。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
 
 
 > **面板明细发布完成（codex；2026-10-25 15:13:39 UTC）**：user明确“部署”，仅四件源码/资源定点替换并停启dashboard；MainPID2875893/Worker2875895、四SHA一致/401，unit/config/Gunicorn版本不变。real2855416及collector1755712持续运行，15:13:23心跳785.76/0仓。未读生产DB/凭据，未回滚；旧备份保留、临时目录已清。执行文档待合。
