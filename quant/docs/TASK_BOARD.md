@@ -1,6 +1,12 @@
+> **资金费列移除与两位显示发布完成（codex；2026-10-25 15:44:10 UTC）**：user明确合入部署；main7d8a6ad，仅HTML/JS两件，15:42:24 dashboard master2877280/worker2877282运行/401，新旧摘要校验通过，原透明度及app/CSS/unit/config不变。real2855416/collector1755712持续运行，15:43:51心跳正常。无读库/凭据/回滚，备份保留/临时CLEAN。见[收据](../../archive/docs/T_DEP_20261025_DASHBOARD_FEE_FORMAT_CODEX.md)。
+
+> **两位手续费发布开工（codex；2026-10-25）**：user明确“合入 部署 发布”，已快进7d8a6ad。线上15:38:52旧HTML/JS与f458756一致；仅备份并替换两件、停启dashboard，原app/CSS/config/unit/依赖和交易服务不改。不读库或凭据，不自动回滚。
+
+- [x] **T-DEP-20261025-DASHBOARD-FEE-FORMAT**（codex）：`deployed_verified_pending_docs_merge`；来源7d8a6ad，独立分支 codex/T-DEP-20261025-dashboard-fee-format。
+
 > **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
 
-- [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`verified_pending_merge`；六项定向/29相关、源审、完整13/13/直接0通过；只改展示，未发布。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
+- [x] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`merged_main_7d8a6ad_deployed_dashboard`；六项定向/29相关、源审、完整13/13/直接0通过；只改展示，已发布两前端件。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
 
 
 > **面板明细发布完成（codex；2026-10-25 15:13:39 UTC）**：user明确“部署”，仅四件源码/资源定点替换并停启dashboard；MainPID2875893/Worker2875895、四SHA一致/401，unit/config/Gunicorn版本不变。real2855416及collector1755712持续运行，15:13:23心跳785.76/0仓。未读生产DB/凭据，未回滚；旧备份保留、临时目录已清。执行文档待合。
