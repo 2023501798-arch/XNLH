@@ -1,8 +1,12 @@
+> **本金候选发布开工/本地前检（codex；2026-10-25）**：user明确“合入 部署”，候选已快进4ec4fa3；仅准备单件real。干净已合源/业务4839c14同源，release ad5ec661及两层摘要固定，隔离启动0。线上只读04:55:34原real5b25d037/PID2852486/运行磁盘一致、三服务与心跳正常；本批尚未读库或写服务器。本批副本授权及完整基线后的执行待确认，不复用上一批授权。[发布前检](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_PREFLIGHT_CODEX.md)。
+
+- [ ] **T-DEP-20261025-PRINCIPAL-CANDIDATES**（codex）：`local_release_verified_pending_batch_database_authorization`。仅real，无NAV或实际本金消费；ops/其他服务不动。
+
 > **本金候选只读评估终验（codex；2026-10-25）**：业务固定4839c14，仅models/db/account_collector三业务文件；实际worker经非空HTTP夹具入库后重读并显示本金候选/方向/资产标签及缺口，恒risk_eligible=false/NAV inactive；不求和、不消费本金，不用旧成功掩盖新失败。13新增/584全Rust、check/clippy/fmt通过；首轮DNS夹具失败保留，修本地夹具后最终13/13/直接0，Python507/5跳过明确保留。只读snapshot/WAL/重启/损坏/范围/重复/提现fee未知已覆盖。统一候选承接待合本金审计文档，待用户核心证据路径合入批准；无生产操作，EF-03/NAV未完成。[完整说明与收据](../../archive/docs/PRINCIPAL_CANDIDATES_FIX_CODEX_20261025.md)。
 
 > **本金候选只读评估实施开工（codex；2026-10-25）**：user明确“继续吧”，按已报备models.rs/db.rs/account_collector.rs三业务文件实施；基点95f3985，承接本人的核查文档e49f6f7，旧分支不重复合。先真实worker反例；不改NAV/旧风控/下单，不新增HTTP，不连接生产。
 
-- [x] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`verified_pending_merge_not_deployed`。只做候选分类与证据缺口，不授予本金可消费资格。
+- [x] **T-FIX-20261025-PRINCIPAL-CANDIDATES**（codex）：`merged_main_4ec4fa3_pending_deploy`。只做候选分类与证据缺口，不授予本金可消费资格。
 
 > **本金流水/NAV核查收口（codex；2026-10-25）**：基线95f3985，前批部署记录已合。本地既有副本147页NonFunding均raw空/无本金事件，现役原始权益风控尚不中性化；账户范围/本金fee/稳定身份/流前估值仍缺证据，旧零权益FRESH-START与未来资本撤出政策须显式区分。已有真实解析/本地HTTP/私有SQLite/风控定向13项通过；初始0测试筛选未计覆盖。给出三文件只读候选评估范围待确认，不启用NAV/不改业务、不新连生产；EF-03总项保持未完成。[核查、阻断与验收](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md)。
 
