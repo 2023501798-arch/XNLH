@@ -1,10 +1,16 @@
+> **本金流水/NAV核查收口（codex；2026-10-25）**：基线95f3985，前批部署记录已合。本地既有副本147页NonFunding均raw空/无本金事件，现役原始权益风控尚不中性化；账户范围/本金fee/稳定身份/流前估值仍缺证据，旧零权益FRESH-START与未来资本撤出政策须显式区分。已有真实解析/本地HTTP/私有SQLite/风控定向13项通过；初始0测试筛选未计覆盖。给出三文件只读候选评估范围待确认，不启用NAV/不改业务、不新连生产；EF-03总项保持未完成。[核查、阻断与验收](../../archive/docs/CASHFLOW_NAV_AUDIT_CODEX_20261025.md)。
+
+> **本金流水/资金流中性风控核查开工（codex；北京时间2026-10-25）**：user明确“合入部署记录 → 本金流水与资金流中性风控核查，开始”；前批记录已快进95f3985。仅本地现役源码、既有副本与官方协议，核对本金分类/身份/时点、旧风控与净值迁移边界；不修改业务或启用NAV，不新连生产、不真实转账。
+
+- [x] **T-AUD-20261025-CASHFLOW-NAV**（codex）：`audit_complete_classification_scope_pending_nav_evidence_and_policy_open`。核查与范围材料完成；本金风险政策与NAV功能未实现，EF-03总项仍未完成，实施另需确认。
+
 > **退出风险/费用只读差异发布完成（codex；2026-10-25 04:05:42 UTC核验）**：user明确执行单件real部署；旧065c31b3→新5b25d037，03:58:10启动PID2852486/双SHA一致/NRestarts0。多份只读副本权益资金785.76031、空仓、峰值805.651642、连亏0/kill0/Gate ON/20笔成交保持；ops与其他服务未动。04:00自然整点、持续心跳及04:03首轮采集正常，真实摘要保留risk comparison unavailable；无真实退出不冒称成交差异验收。旧备份留底、专属暂存已清，执行文档待合。[完整收据](../../archive/docs/T_DEP_20261025_PNL_COST_COMPARISON_EXECUTION_CODEX.md)。
 
 > **只读差异发布基线已验（codex；2026-10-25 03:48:58 UTC）**：user明确授权本批前后副本核查清理。两级SHA吻合/完整性ok；03:48:52权益资金785.76031、同批__FLAT__、峰值805.651642、连亏0/kill0、Gate ON（实际asof10-24 06:00）；成交20/在途键0。real运行磁盘同065c31b3，原服务未重启；远端专属副本目录已清理。固化新real5b25d037、单件切换与守卫回滚，等待最终“执行本批 real 部署”；无本批二进制上传/替换。副本账面不替代交易所实时挂单证明。
 
 > **退出风险/费用只读差异发布开工（codex；北京时间2026-10-25）**：user明确“部署”；基点origin/main@156e2fa。固化real 5b25d037及两层摘要，隔离启动直接0；线上只读20:29:25 UTC real active/PID2835204/运行磁盘同065c31b3，心跳正常。仅单件real，尚未本批生产读库/上传/停服；精确财务基线及最终执行待授权。见[发布前检](../../archive/docs/T_DEP_20261025_PNL_COST_COMPARISON_PREFLIGHT_CODEX.md)。
 
-- [x] **T-DEP-20261025-PNL-COST-COMPARISON**（codex）：`deployed_verified_pending_docs_merge`。只发布real，不动ops/服务配置/策略；真实退出差异仍待自然事件。
+- [x] **T-DEP-20261025-PNL-COST-COMPARISON**（codex）：`merged_main_95f3985_deployed_verified`。只发布real，不动ops/服务配置/策略；真实退出差异仍待自然事件。
 
 > **退出风险/费用只读差异终验（codex；北京时间任务日2026-10-25）**：固定6d0b06a，仅db.rs/cost_attribution.rs；既有后台实际显示原决定与版本化手续费后的损益、差异和未知边界。14定向、571全Rust通过；最终13/13/直接0，Python507/5跳过边界留档。多空/部分/返佣、WAL/重启、撤回/重复损坏与旧缺审计覆盖；旧连亏/阈值/历史决定不改。承接前序待合文档，候选待用户合入，无本批生产动作。见[收据](../../archive/docs/PNL_COST_COMPARISON_FIX_CODEX_20261025.md)。
 
