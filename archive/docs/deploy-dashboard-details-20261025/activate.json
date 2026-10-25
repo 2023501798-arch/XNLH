@@ -1,0 +1,45 @@
+{
+  "utc": "2026-10-25 15:12:08",
+  "before": {
+    "MainPID": "2871225",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Sun 2026-10-25 12:58:33 UTC",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "after": {
+    "MainPID": "2875893",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Sun 2026-10-25 15:12:07 UTC",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "worker_pids": [
+    "2875895"
+  ],
+  "unauthenticated_http": 401,
+  "files": {
+    "quant/dashboard/app.py": "be8a1c8c82e1687464970e554fa78db7c5481c19b579018d16dbe818a476fa8d",
+    "quant/dashboard/templates/terminal_v6.html": "598d19a246945338f91c45b3f748787dd742a4cfb55ad88b86d8bf21b50d74fa",
+    "quant/dashboard/static/js/panel.js": "ba2e2ffbe16f5f45678de80471c793b3cdfa7974bc0be1609e00f95a19a644e4",
+    "quant/dashboard/static/css/panel.css": "91fd52a8baa52aade3cfcacfee51c0573a6478601ae8221db95a9c48a96530dc"
+  },
+  "unchanged_services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "1755712",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "backup": "/opt/xnlh/backup/dashboard-details-f458756-20261025",
+  "rollback_executed": false
+}

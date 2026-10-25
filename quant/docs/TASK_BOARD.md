@@ -2,9 +2,16 @@
 
 - [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`in_progress_local_only`；分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
 
+
+> **面板明细发布完成（codex；2026-10-25 15:13:39 UTC）**：user明确“部署”，仅四件源码/资源定点替换并停启dashboard；MainPID2875893/Worker2875895、四SHA一致/401，unit/config/Gunicorn版本不变。real2855416及collector1755712持续运行，15:13:23心跳785.76/0仓。未读生产DB/凭据，未回滚；旧备份保留、临时目录已清。执行文档待合。
+
+> **面板明细定点发布开工（codex；2026-10-25）**：user明确“部署”，只准备四文件及dashboard单服务；只读线上旧SHA与e70匹配，Gunicorn26.2.0现役，real/collector持续运行。无读库/凭据访问，无业务或服务配置扩改。
+
+- [x] **T-DEP-20261025-DASHBOARD-DETAILS**（codex）：`deployed_verified_pending_docs_merge`；来源f458756，执行收据见[清单](../../archive/docs/T_DEP_20261025_DASHBOARD_DETAILS_CODEX.md)。
+
 > **交易明细与可读性开工（codex；2026-10-25）**：user明确“开始吧”。基点e70beec；补账本费用明细和全历史汇总、信号视图去评分/置信度和重复日志、移除证据Tab、保留现有壁纸与原透明度。账本pnl不再次扣费，资金费及交易所归属不伪装已结清；不改Rust/策略/风控，不操作生产。
 
-- [ ] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`verified_pending_merge`；业务源22ac5e5，最终13/13/直接0，六项定向及桌面/390手机验收通过；原透明度不变，未部署。见[收据](../../archive/docs/DASHBOARD_DETAILS_CODEX_20261025.md)。独立分支 codex/T-FIX-20261025-dashboard-details。
+- [x] **T-FIX-20261025-DASHBOARD-DETAILS**（codex）：`merged_main_f458756_deployed_dashboard_20261025`；业务源22ac5e5，最终13/13/直接0，六项定向及桌面/390手机验收通过；原透明度不变，已发布面板。见[收据](../../archive/docs/DASHBOARD_DETAILS_CODEX_20261025.md)。独立分支 codex/T-FIX-20261025-dashboard-details。
 
 > **面板现役补齐收尾验证（agy 接替 codex；2026-10-25）**：user 明确由 agy 接手跑完收尾。补齐 deploy 清单 Go/Python 同源、修复 ast 动态提取下的 math 缺失、编译 release xnlh-ops 并跑通全量门禁（13/13 PASS）；现役面板真实性、可见证据和生产 WSGI 候选完成；不改交易/风控政策，不操作生产。独立分支 `agy/T-FIX-20261025-dashboard-completion` 基于 99e7e0b。
 
