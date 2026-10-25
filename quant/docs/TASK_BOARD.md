@@ -1,3 +1,7 @@
+> **信号执行时间线与移动端背景统一（agy；2026-10-26）**：user明确开始。解除后端每日单条去重，保留同一天状态演变；补齐订单待确认/下单失败/持仓管理/风控熔断映射，消除无入场信号与持仓管理冲突；移动端成交详情剔除黑底色块，统一为通透面板细线；单测与Go端静态对齐。独立分支 `agy/T-FIX-20261026-timeline-and-card-style` 基于 7d8a6ad。
+
+- [ ] **T-FIX-20261026-TIMELINE-AND-CARDS**（agy）：`ready_for_review`。时间线全生命周期保留、状态映射补全、手机成交背景统一；单测全通。
+
 > **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
 
 - [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`verified_pending_merge`；六项定向/29相关、源审、完整13/13/直接0通过；只改展示，未发布。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。

@@ -170,8 +170,15 @@ async function fetchFactors() {
 
 async function fetchSignals() {
   const d = await api('/api/signals');
-  // P7 修复 (2026-08-22 回炉): 返回成功标志供新鲜度聚合判断
-  if (d && Array.isArray(d)) { DATA.signals = d; return true; }
+  if (d && Array.isArray(d)) {
+    DATA.signals = d;
+    DATA.signalsValid = true;
+    DATA.signalsStatus = 'ready';
+    return true;
+  }
+  DATA.signals = [];
+  DATA.signalsValid = false;
+  DATA.signalsStatus = 'error';
   return false;
 }
 
@@ -1390,25 +1397,83 @@ function renderRisk() {
 // RENDER: Signal Log
 // =====================
 let prevLatestSigKey = null;
+let signalPageLimit = 25;
+function showMoreSignals() {
+  signalPageLimit += 25;
+  renderSignals();
+}
+if (typeof window !== 'undefined') {
+  window.showMoreSignals = showMoreSignals;
+}
+
 function renderSignals() {
-  const sigs=(DATA.signals || []).slice(0,12);
-  const latestKey=sigs.length ? sigs[0].display_date+sigs[0].display_ts : null;
-  const hasNew=prevLatestSigKey !== null && latestKey !== prevLatestSigKey;
-  const statuses={EXECUTED:'已执行',BLOCKED:'已拦截',REVERSAL:'反向信号',HOLDING:'持仓管理',FLAT:'无入场信号',SIGNAL:'已触发'};
-  const html=sigs.map(s=>{
-    const direction=['1','LONG','long'].includes(String(s.direction)) ? '做多' : ['-1','2','SHORT','short'].includes(String(s.direction)) ? '做空' : '无入场信号';
-    const state=statuses[s.status] || '状态待核对';
-    const reason=typeof s.reason === 'string' && !/^dual_mode_1h(?:\s|$)/.test(s.reason) && s.reason !== 'none' ? s.reason : '';
-    const cls=direction==='做多' ? 'log-long' : direction==='做空' ? 'log-short' : 'log-flat';
-    return '<div class="log-line'+(hasNew && s.display_date+s.display_ts===latestKey ? ' sig-new':'')+'">'+
-      '<span class="log-ts">'+esc(s.display_date)+' '+esc(s.display_ts)+' UTC</span> '+
-      '<span class="log-sym">'+esc(s.symbol)+'</span> <span class="'+cls+'">'+direction+'</span> '+
-      '<span>'+esc(direction==='无入场信号' && state==='无入场信号' ? '' : state)+'</span>'+
-      (reason ? '<span class="signal-reason">'+esc(reason)+'</span>':'')+'</div>';
+  const container = document.getElementById('siglog');
+  if (!container) return;
+  if ((DATA.signalsStatus === 'error' || DATA.signalsValid === false) && (!DATA.signals || DATA.signals.length === 0)) {
+    container.innerHTML = emptyHTML('读取失败');
+    const count = document.getElementById('siglog-count');
+    if (count) count.textContent = '0 条';
+    return;
+  }
+  const allSigs = DATA.signals || [];
+  const sigs = allSigs.slice(0, signalPageLimit);
+  const latestKey = sigs.length ? (sigs[0].display_date + sigs[0].display_ts) : null;
+  const hasNew = prevLatestSigKey !== null && latestKey !== prevLatestSigKey;
+  const statuses = {
+    EXECUTED: '已成交',
+    BLOCKED: '已拦截',
+    REVERSAL: '反向信号',
+    HOLDING: '持仓管理',
+    FLAT: '无入场信号',
+    SIGNAL: '已触发',
+    PENDING: '订单待确认',
+    FAILED: '下单失败'
+  };
+
+  const html = sigs.map(s => {
+    const dirRaw = String(s.direction || '').toUpperCase();
+    let direction = '';
+    let cls = 'log-flat';
+    if (['1', 'LONG'].includes(dirRaw)) {
+      direction = '做多';
+      cls = 'log-long';
+    } else if (['-1', '2', 'SHORT'].includes(dirRaw)) {
+      direction = '做空';
+      cls = 'log-short';
+    } else if (dirRaw === 'FLAT') {
+      direction = '无入场信号';
+      cls = 'log-flat';
+    } else if (dirRaw === 'HOLDING') {
+      direction = '';
+      cls = 'log-flat';
+    }
+
+    const rawReason = typeof s.reason === 'string' ? s.reason : '';
+    const isBreaker = rawReason.includes('Circuit breaker') || rawReason.includes('熔断');
+    const state = isBreaker ? '风控熔断' : (statuses[s.status] || (s.status ? s.status : ''));
+    const cleanReason = rawReason
+      .replace(/^dual_mode_1h(?:\s+bar=[^\s|]+)?\s*(?:\|\s*)?/, '')
+      .replace(/^none$/, '')
+      .trim();
+
+    const displayDate = s.display_date ? esc(s.display_date) : '';
+    const displayTs = s.display_ts ? esc(s.display_ts) : '';
+    const timeLabel = (displayDate && displayTs) ? `${displayDate} ${displayTs} UTC` : (s.ts ? esc(s.ts) : '--');
+    const stateLabel = (direction === '无入场信号' && state === '无入场信号') ? '' : state;
+
+    return '<div class="log-line' + (hasNew && (s.display_date + s.display_ts) === latestKey ? ' sig-new' : '') + '">' +
+      '<span class="log-ts">' + timeLabel + '</span> ' +
+      '<span class="log-sym">' + esc(s.symbol) + '</span> ' +
+      (direction ? '<span class="' + cls + '">' + direction + '</span> ' : '') +
+      '<span>' + esc(stateLabel) + '</span>' +
+      (cleanReason ? ' <span class="signal-reason">' + esc(cleanReason) + '</span>' : '') +
+      '</div>';
   }).join('');
-  prevLatestSigKey=latestKey;
-  document.getElementById('siglog').innerHTML=html || emptyHTML('暂无信号记录');
-  const count=document.getElementById('siglog-count'); if(count)count.textContent=sigs.length+' 条';
+
+  prevLatestSigKey = latestKey;
+  container.innerHTML = html || emptyHTML('暂无信号记录');
+  const count = document.getElementById('siglog-count');
+  if (count) count.textContent = allSigs.length + ' 条';
 }
 
 // =====================
@@ -2046,7 +2111,20 @@ async function pollFast() {
       }
     } else { acceptPositionMonitor(null); }
     if (d.factors && Array.isArray(d.factors)) DATA.factors = d.factors;
-    if (d.signals && Array.isArray(d.signals)) DATA.signals = d.signals;
+    if (d.signals_valid !== undefined) {
+      DATA.signalsValid = Boolean(d.signals_valid);
+      if (DATA.signalsValid && Array.isArray(d.signals)) {
+        DATA.signals = d.signals;
+        DATA.signalsStatus = 'ready';
+      } else {
+        DATA.signals = [];
+        DATA.signalsStatus = 'error';
+      }
+    } else if (d.signals && Array.isArray(d.signals)) {
+      DATA.signals = d.signals;
+      DATA.signalsValid = true;
+      DATA.signalsStatus = 'ready';
+    }
     if (d.market_radar && Array.isArray(d.market_radar)) marketRadarData = d.market_radar;
 
     // 核心作战区渲染

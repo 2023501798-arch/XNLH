@@ -320,45 +320,39 @@ def _factor_display(name):
     return name
 
 
-def _get_signals_deduped():
-    """获取去重+归一化的信号列表。
+def _get_signals_data():
+    """获取归一化的信号流水列表与可用性状态。
 
     规则:
     1. 所有时间戳归一化为 UTC
-    2. 同一 (日桶, symbol) 只保留最新一条 (不论 direction) — momentum_breakout 每标的每日一笔
-    3. 按归一化时间戳 DESC 排序
+    2. 保留完整的状态演变历史 (无入场信号 -> 订单待确认 -> 已成交 -> 持仓管理), 不做单日截断
+    3. 按 (utc_ts DESC, rowid DESC) 排序, UTC 时间相同时保持新插入记录在最前
+    4. 赋予唯一 record_id, 保证前端稳定渲染
     """
     rows = query_db(DB_TRADING, 'SELECT rowid, ts, symbol, direction, score, confidence, reason, alpha_name, status FROM signals ORDER BY rowid DESC LIMIT 500')
-    if not rows or 'error' in rows[0]:
-        return []
+    if rows and 'error' in rows[0]:
+        return [], False
 
-    seen = set()
     result = []
     for r in rows:
         dt = _normalize_ts_to_utc(r.get('ts'))
         if dt is None:
             continue
-        # 日桶 key (UTC) — momentum_breakout 语义
-        period_key = dt.strftime('%Y-%m-%d')
-        # 每个 symbol 每天只保留一条 (不管是 FLAT 还是 LONG/SHORT)
-        dedup_key = (period_key, r['symbol'])
-        if dedup_key in seen:
-            continue
-        seen.add(dedup_key)
-        # Add normalized fields for frontend
         r['display_ts'] = dt.strftime('%H:%M:%S')
         r['display_date'] = dt.strftime('%m-%d')
         r['utc_ts'] = dt.isoformat()
-        # T-57: 契约 ID → 显示名 (面板信号流水统一展示 momentum_breakout)
+        r['record_id'] = str(r.get('rowid') or f"{r.get('symbol')}_{dt.isoformat()}_{r.get('status')}")
         r['alpha_name'] = _factor_display(r.get('alpha_name'))
-        # 确保 status 有值
-        if not r.get('status'):
-            r['status'] = 'SIGNAL'
+        r['status'] = r.get('status') or ''
         result.append(r)
-    
-    # Sort by utc_ts DESC
-    result.sort(key=lambda x: x['utc_ts'], reverse=True)
-    return result
+
+    # Sort by (utc_ts, rowid) DESC
+    result.sort(key=lambda x: (x['utc_ts'], x.get('rowid') or 0), reverse=True)
+    return result, True
+
+
+def _get_signals_deduped():
+    return _get_signals_data()[0]
 
 
 def get_service_status(name):
@@ -472,8 +466,9 @@ def api_fast_poll():
         except Exception as e:
             print(f"[fast_poll] factors error: {e}")
         signals = []
+        signals_valid = False
         try:
-            signals = _get_signals_deduped()
+            signals, signals_valid = _get_signals_data()
         except Exception as e:
             print(f"[fast_poll] signals error: {e}")
         radar = []
@@ -485,6 +480,7 @@ def api_fast_poll():
             'position_monitor': pm,
             'factors': factors,
             'signals': signals,
+            'signals_valid': signals_valid,
             'market_radar': radar,
             'timestamp': datetime.now(timezone.utc).strftime('%Y-%m-%d %H:%M UTC')
         }
@@ -499,8 +495,10 @@ def api_stream():
 
 @app.route('/api/signals')
 def api_signals():
-    # P0-20: Normalize timestamps to UTC + deduplicate same-period signals + sort chronologically
-    return jsonify(get_cached('signals', 1.5, _get_signals_deduped))
+    data, valid = _get_signals_data()
+    if not valid:
+        return jsonify({'valid': False, 'error': 'Database unavailable'}), 503
+    return jsonify(data)
 
 
 @app.route('/api/orders')

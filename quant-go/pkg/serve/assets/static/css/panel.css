@@ -850,7 +850,14 @@ body::before {
 
 [hidden] { display:none !important; }
 @media (max-width:768px) {
-  .trades-cards.mobile-only { display:grid !important; gap:10px; }
-  .trade-card { background:var(--glass-strong); padding:12px; border:1px solid var(--glass-border-bright); border-radius:8px; }
-  .tc-top, .tc-bottom { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:space-between; margin-bottom:6px; }
+  .trades-cards.mobile-only { display:grid !important; gap:0; }
+  .trade-card {
+    background: transparent;
+    padding: 10px 4px;
+    border: none;
+    border-bottom: 1px solid var(--glass-line);
+    border-radius: 0;
+  }
+  .trade-card:last-child { border-bottom: none; }
+  .tc-top, .tc-bottom { display:flex; flex-wrap:wrap; gap:8px 14px; justify-content:space-between; margin-bottom:4px; }
 }
