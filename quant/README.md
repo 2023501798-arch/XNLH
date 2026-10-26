@@ -5,7 +5,7 @@
 
 ---
 
-## 🏛️ 一、平台定位与现实架构（2026-09-21）
+## 🏛️ 一、平台定位与现实架构（目录职责校准：2026-10-26）
 
 ```
                     ┌──────────────────────────────┐
@@ -25,7 +25,7 @@
                    │                               │
    ┌───────────────▼───────────────┐ ┌─────────────▼─────────────┐
    │ [冻结基准 — Python 对照镜像]   │ │ [研究 / 回测]              │
-   │  quant/trading/ (禁生产运行)   │ │  quant/research/ (沙盒)    │
+   │  reference/trading/ (禁生产)   │ │  quant/research/ (沙盒)    │
    │  - 对账蓝本 + 243 项单测目标   │ │  quant/backtest/ (SLTPEngine)│
    │                               │ │  quant-rs 回测内核 (50x+)  │
    └───────────────────────────────┘ └───────────────────────────┘
@@ -43,7 +43,8 @@
 | 子系统目录 | 核心职责 | 对应模块文档 |
 |:---|:---|:---|
 | **`quant-rs/`** | **生产核心**：Rust 实盘引擎 (`xnlh-real`) 与运维工具链 (`xnlh-ops`)、回测内核 | [../quant-rs/README.md](../quant-rs/README.md) |
-| **`quant/trading/`** | **冻结基准** (Python 对照镜像，禁生产) + 选股/面板在役依赖 (`pool_bridge`/`alert`/`signal_builder` 等) | [trading/README.md](trading/README.md) |
+| **`quant/trading/`** | **现役共享模块**：选股/面板/采集使用的桥接、告警、信号、模型与状态；旧导入兼容入口 | [trading/README.md](trading/README.md) |
+| **`quant/reference/trading/`** | **冻结执行参考，禁生产运行**：十六个原样实现，供参数审计、集成验证与历史测试；导入沿用 `trading.*` | [trading/README.md](trading/README.md) |
 | **`quant/trading/factors/`** | 可插拔 Alpha 因子框架 (`BaseFactor` / `FactorRegistry`) | [trading/factors/README.md](trading/factors/README.md) |
 | **`quant/universe/`** | 选股生产链路：`AssetScore v2`、七态状态机、14D 轮换、面包度门禁 | [universe/README.md](universe/README.md) |
 | **`quant/backtest/`** | 永续合约高保真仿真回测 (`SLTPEngine` Python 蓝本)、冻结预设与同源对账 | [backtest/README.md](backtest/README.md) |
@@ -51,7 +52,7 @@
 | **`quant/data/`** | 数据管理与时序存储（SQLite 存储与清洗契约）| [data/README.md](data/README.md) |
 | **`quant/dashboard/`** | 只读作战监控面板（Flask :5002 + WS 跳价 + 状态雷达） | [dashboard/README.md](dashboard/README.md) |
 | **`quant/hl/`** | Hyperliquid L1 接入、Agent 签名与协议网关 | [hl/README.md](hl/README.md) |
-| **`quant/scripts/`** | 门禁判官、生产发布与对照组工具集（现役 18 脚本职责矩阵） | [scripts/README.md](scripts/README.md) |
+| **`quant/scripts/`** | 门禁判官、生产发布与对照组工具集（现役、手动维护与对照脚本职责矩阵） | [scripts/README.md](scripts/README.md) |
 | **`quant/services/`** | 生产系统服务单元配置模板 (systemd / logrotate) | `quant/services/` |
 
 ---

@@ -114,6 +114,7 @@ FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/fac
     ('quant/universe/context_features.py', 'quant/universe/'),
     ('quant/universe/quality_scorer.py', 'quant/universe/'),
     ('quant/universe/registry.py',       'quant/universe/'),
+    ('quant/universe/momentum_selector.py', 'quant/universe/'),  # registry 的现役导入依赖
     ('quant/universe/models.py',         'quant/universe/'),
     ('quant/universe/report.py',         'quant/universe/'),
     # 选股 rolling_engine 最小同源依赖 (排除纯回测研究脚本，彻底解除 core/ 上传)

@@ -1,0 +1,82 @@
+[
+  {
+    "old": "quant/trading/alpha_engine.py",
+    "new": "quant/reference/trading/alpha_engine.py",
+    "sha256": "58570c6d543bf5dda93bded337b6ee5000dc035bc51deab1fadcf04f91347e29"
+  },
+  {
+    "old": "quant/trading/engine.py",
+    "new": "quant/reference/trading/engine.py",
+    "sha256": "8dcfafe6443275a31abd91474597c47365e591a23301b722bec89a0aed592410"
+  },
+  {
+    "old": "quant/trading/risk.py",
+    "new": "quant/reference/trading/risk.py",
+    "sha256": "8c2fffb6dc4afbbaf7abd98c7e5809545dd11b635268b73217bc4613bde99889"
+  },
+  {
+    "old": "quant/trading/health.py",
+    "new": "quant/reference/trading/health.py",
+    "sha256": "9b2b3f2f2f1c0f986ba642a9bea725077c91093d65c15bdb69292f34f8df4f73"
+  },
+  {
+    "old": "archive/legacy/trading/bar_watch.py",
+    "new": "quant/reference/trading/bar_watch.py",
+    "sha256": "3eccc2763bdd06294cae556afb128765a01c8986555394b7de7069be70824c93"
+  },
+  {
+    "old": "archive/legacy/trading/daily_report.py",
+    "new": "quant/reference/trading/daily_report.py",
+    "sha256": "fff20c436ba7693bf7563b138e9df5a7a7905092bfff2de1b96da4971b3411e0"
+  },
+  {
+    "old": "archive/legacy/trading/drawdown_monitor.py",
+    "new": "quant/reference/trading/drawdown_monitor.py",
+    "sha256": "ecab5fdfc3b27647029d802a5a275c4ed6d1c1d2c312493ff18f65674755973b"
+  },
+  {
+    "old": "archive/legacy/trading/event_log.py",
+    "new": "quant/reference/trading/event_log.py",
+    "sha256": "2ccc1c11da33ad0a951270b4a470020b38a4e6260c513e4341fb2a9b0a9ba362"
+  },
+  {
+    "old": "archive/legacy/trading/exchange.py",
+    "new": "quant/reference/trading/exchange.py",
+    "sha256": "b682cd8f6cc29d1a5661e48cd4929a18f4ec59ea4237c8acad3090c294b81ed2"
+  },
+  {
+    "old": "archive/legacy/trading/exit_rules.py",
+    "new": "quant/reference/trading/exit_rules.py",
+    "sha256": "e4f460d17830ff4944477d1761b65abf5a18f5e9fd75a31764238e824911e04a"
+  },
+  {
+    "old": "archive/legacy/trading/monitor.py",
+    "new": "quant/reference/trading/monitor.py",
+    "sha256": "04a527c2b2021d17bd0f8dedb1b344de9716949dfef16ac1a40e11ec1c197dd7"
+  },
+  {
+    "old": "archive/legacy/trading/order_manager.py",
+    "new": "quant/reference/trading/order_manager.py",
+    "sha256": "bbb56e30adc1827ae96a777bbe8f9d5e8323454052b5e787806db96975645beb"
+  },
+  {
+    "old": "archive/legacy/trading/portfolio.py",
+    "new": "quant/reference/trading/portfolio.py",
+    "sha256": "0c21d852b38696128379a34a3aa5249480781fe0a8b2498426d71b861b39cc5e"
+  },
+  {
+    "old": "archive/legacy/trading/portfolio_manager.py",
+    "new": "quant/reference/trading/portfolio_manager.py",
+    "sha256": "b4bbc0c244e5aaa6af52458c28f8eb7c6f77f3ddb462eacb2208faca40d1b9f6"
+  },
+  {
+    "old": "archive/legacy/trading/shadow_exchange.py",
+    "new": "quant/reference/trading/shadow_exchange.py",
+    "sha256": "e6f3d3c0e1055106d5416643daf48f533e4bd5f22102fb0e5c96ca2aef663956"
+  },
+  {
+    "old": "archive/legacy/trading/snapshot.py",
+    "new": "quant/reference/trading/snapshot.py",
+    "sha256": "3a200f521d49139d188ed560f859050c0548614702f0572c1599fdea5fce8d95"
+  }
+]

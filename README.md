@@ -50,7 +50,7 @@ flowchart TB
 | 12 | 量化投研 | [`quant/research/README.md`](quant/research/README.md) | 离线因子研发与画像分析定位说明 |
 | 13 | 量化投研 | [`quant/research/REGISTRY.md`](quant/research/REGISTRY.md) | Alpha 因子候选与淘汰登记册 |
 | 14 | 选股引擎 | [`quant/universe/README.md`](quant/universe/README.md) | 选股池引擎：AssetScore v2 评分体系、双周轮换状态机与硬门禁 |
-| 15 | 交易核心 | [`quant/trading/README.md`](quant/trading/README.md) | 在役选股/面板依赖、对账蓝本与退役模块归档挂载规范 |
+| 15 | 交易核心 | [`quant/trading/README.md`](quant/trading/README.md) | 现役共享模块、冻结参考职责与兼容导入边界 |
 | 16 | 因子框架 | [`quant/trading/factors/README.md`](quant/trading/factors/README.md) | 插件化 Alpha 因子框架接口契约与开发规范 |
 | 17 | 数据存储 | [`quant/data/README.md`](quant/data/README.md) | 数据存储分层、清洗契约与根目录单一事实源拓扑 |
 | 18 | 回测系统 | [`quant/backtest/README.md`](quant/backtest/README.md) | SLTP 高保真回测引擎使用说明与预设冻结参数 |
@@ -68,9 +68,11 @@ flowchart TB
 ```
 XNLH/
 ├── quant/          # Python 投研：因子、选股、只读看盘
+│   ├── trading/    # 现役共享模块与旧导入兼容入口
+│   ├── reference/  # 冻结执行参考，仅供本地审计与回归
+│   └── docs/       # 业务事实源：STATUS、TASK_BOARD、DECISIONS
 ├── quant-rs/       # Rust 生产：xnlh-real 实盘引擎、xnlh-ops 运维
 ├── quant-go/       # Go 管控：xnlh-ctl 工具箱
-├── quant/docs/     # 业务事实源：STATUS、TASK_BOARD、DECISIONS
 ├── archive/        # 历史沉淀：已归档文档、研报、报告与脚本
 ├── AGENTS.md       # Agent 执行铁律
 ├── CLAUDE.md       # 平台宪法

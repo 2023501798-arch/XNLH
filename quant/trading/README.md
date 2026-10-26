@@ -1,12 +1,13 @@
 # quant/trading/ — 交易域模块：冻结基准与在役依赖
 
-> **现状（2026-09-21）**：生产实盘执行已由纯 Rust 引擎承担 —— `quant-rs` 的 `xnlh-real`
-> （双轨：WS 毫秒级出场 + REST 1s 兜底、UTC 整点入场）与 `xnlh-ops`（运维工具链）。
+> **目录职责（2026-10-26）**：本目录保留面板、选股、采集、研究共用的信号、模型、数据库门面、状态、桥接、告警与因子框架。
 >
-> 本目录 = **冻结基准（Python 对照镜像）**：保留用于双端同源物理对账与单测，
-> **严禁作为生产进程运行**（归档声明见 `archive/README.md`；旧入口 `quant/run_real.py` 已退役）。
-> 引擎期模块（`engine.py` / `risk.py` / `order_manager.py` / `alpha_engine.py` …）不再驱动生产；
-> 生产执行与风控的权威描述见 `CLAUDE.md` 与 `quant-rs/README.md`。
+> 冻结执行参考已集中到 [`../reference/trading/`](../reference/trading/)；
+> **严禁作为生产进程运行**。Python 实盘旧入口 `quant/run_real.py` 保持退役，生产执行仍由 Rust `xnlh-real` 承担。
+>
+> 旧 `trading.*` 导入接口保留：包内唯一兼容搜索路径指向参考目录，不再指向历史归档。
+> `alpha_engine.py` / `engine.py` / `risk.py` / `health.py` 的实现文件位于参考目录；
+> 其类名、参数、单例和测试 monkeypatch 路径保持不变。
 
 ---
 
@@ -21,15 +22,22 @@
 | `alert.py` | Telegram 告警（Python 侧：选股/桥接/门禁周报）| run_daily 各步 |
 | `signal_builder.py` | 信号函数 **Python 蓝本**（与 Rust `signal-builder` 物理同源）| 面板重算 / 对账 / 研究 / `config/market_calendar` |
 | `factor_base.py` + `factors/` | 因子框架与注册表（面板展示与研究用）| 面板 `/api/*` |
-| `health.py` | 面板健康检查（只读）| 面板 `/api/health` |
 | `models.py` | 订单/信号数据结构（工具链与测试共用）| `quant/hl` / 审计工具 |
-| `risk.py` / `engine.py` / `alpha_engine.py` | 参数交叉审计对象与集成验证蓝本 | `param_audit.py` / `verify_integration.py` |
 
-## 二、历史退役归档（`T-OPS-28` 归档至 `archive/legacy/trading/`）
+## 二、冻结执行参考与历史材料
 
-以下 12 个早期 Python 实盘时代的执行层、订单流与仓位监控模块已于 2026-10-09 完整归档至 [`archive/legacy/trading/`](../../archive/legacy/trading/README.md)，并通过 `quant/trading/__init__.py` 透明兼容挂载供历史单测寻址：
+[`../reference/trading/`](../reference/trading/) 存放十六个仍供本地验证的实现：
 
-`exchange.py` / `shadow_exchange.py` / `order_manager.py` / `portfolio.py` / `portfolio_manager.py` / `drawdown_monitor.py` / `bar_watch.py` / `event_log.py` / `exit_rules.py` / `monitor.py` / `snapshot.py` / `daily_report.py`。
+- 原本混放在本目录的四个模块：`alpha_engine`、`engine`、`risk`、`health`。
+- 原 `archive/legacy/trading/` 挂载的十二个模块：`bar_watch`、`daily_report`、`drawdown_monitor`、`event_log`、`exchange`、`exit_rules`、`monitor`、`order_manager`、`portfolio`、`portfolio_manager`、`shadow_exchange`、`snapshot`。
+
+四个冻结引擎模块用于参数审计、集成验证和回归测试；其中 health 只由冻结引擎引用，不是现役面板健康接口。
+这些文件原样迁移，不修改交易计算；调用仍使用 `trading.*`，不增加 `quant.reference.*` 公共接口。
+历史归档位置只保留迁移说明，不保留第二份实现。其他历史入口与证据继续留在归档区。
+
+默认生产清单排除参考目录；只有本目录的现役共享模块随原有清单发布。
+打包后的真实入口导入测试验证面板、选股和采集链不依赖参考目录或历史归档。
+迁移清单与验证见[整理记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
 
 ## 三、纪律
 

@@ -152,6 +152,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/universe/context_features.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/quality_scorer.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/registry.py", RemoteDir: "quant/universe/"},
+		{LocalPath: "quant/universe/momentum_selector.py", RemoteDir: "quant/universe/"}, // registry runtime dependency
 		{LocalPath: "quant/universe/models.py", RemoteDir: "quant/universe/"},
 		{LocalPath: "quant/universe/report.py", RemoteDir: "quant/universe/"},
 		// 选股 rolling_engine 最小同源依赖 (排除纯回测研究脚本，彻底解除 core/ 上传)

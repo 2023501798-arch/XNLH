@@ -1,3 +1,7 @@
+> **目录职责整理开工（codex；2026-10-26）**：user明确“Implement the proposed plan.”；基于origin/main@0b43c76，迁移四个冻结引擎模块及十二个归档兼容模块到quant/reference/trading，保留trading.*兼容接口、现役路径与生产边界；先反向测试，之后原样迁移、发布包导入验证与全量门禁。不自动合入、部署或搬库，不触动agy工作树。
+
+- [ ] **T-OPS-20261026-DIRECTORY-CLARITY**（codex）：`in_progress`；十六模块原样迁移、5布局/闭包与99相关通过、52/52参数及Go清单race通过；补齐原清单缺失的momentum_selector依赖。完整门禁/独立审阅待完成。见[记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
+
 > **面板五项一致性发布开工（codex；2026-10-26）**：user明确“合入 部署”；候选已快进f70b9b4，仅准备app.py与共享panel.js、dashboard单服务；本批只读线上文件/服务/日志，无读库/凭据访问。来源干净、旧件与758f8f9一致，备份/原子替换/重启/只读后检及精确清理按本批授权执行，不含交易二进制或其他服务。
 
 - [x] **T-DEP-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`deployed_verified_pending_docs_merge`；f70b9b4已合main并发布Python app.py/共享JS两件。05:57:58 UTC master2895539/worker2895541，05:58:27独立后检SHA/401/旁路不变，05:58:25 real心跳785.76/0仓；05:59:06专属暂存清理。未读生产DB/凭据、未操作real/采集器、未回滚。见[发布记录](../../archive/docs/T_DEP_20261026_DASHBOARD_DATA_CONSISTENCY_CODEX.md)。
