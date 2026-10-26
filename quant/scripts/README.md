@@ -16,7 +16,7 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 
 | 脚本 | 核心职责 | 调用路径 |
 | :--- | :--- | :--- |
-| `code_check.py` | 全系统聚合门禁 (AST/参数/物理撮合/Ops/Go单测) | 日常默认快速模式；提 PR 合入前必跑 `python quant/scripts/code_check.py --full`；纯文档见 AGENTS `1 |
+| `code_check.py` | 全系统聚合门禁 (AST/参数/物理撮合/Ops/Go单测) | 日常默认快速模式；提 PR 合入前必跑 `python quant/scripts/code_check.py --full`；纯文档见 AGENTS §1 |
 | `param_audit.py` | 白盒参数 50/50 项跨端同源审计 | 由 `code_check.py` 调度 |
 | `verify_integration.py` | 选股输出到撮合装载全链集成门禁 | 由 `code_check.py` 调度 |
 | `compare_rust_py.py` | Python 回测 vs Rust 引擎逐笔物理撮合对账 | 由 `code_check.py` 调度 |
@@ -45,7 +45,7 @@ Python 脚本仅保留异构对账判官、生产基础环境工具与回归对�
 | `backtest_hl_baseline.py` | 单体基准脚本，正式基线 +28.58% / 76 笔的来源 | 活跃基准，单测依赖；日常已被主入口覆盖，复现基线锚点时用 |
 
 > 查询模式（`--list` / `--compare` / `--compare-baseline`）以**只读**方式打开 `experiments.db`；
-> 台账不存在时明确报错并退出（退出码 2），不会凭空建库。完整参数表见回测 README `4。
+> 台账不存在时明确报错并退出（退出码 2），不会凭空建库。完整参数表见回测 README §4。
 
 ---
 

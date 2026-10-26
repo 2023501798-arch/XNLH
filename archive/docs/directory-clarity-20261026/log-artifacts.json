@@ -68,5 +68,12 @@
     "raw_bytes": 99,
     "artifact": "wiring-final.log.gz",
     "artifact_sha256": "bbc8c048ebbe3bc6622f7847d67b082c4d90139fd106b8c03509d6e49acd852e"
+  },
+  {
+    "raw_name": "full-final.log",
+    "raw_sha256": "83b6f3b9c70fba702f6a55a16b49dffa05bdf863229a986b5a192ca35347f97f",
+    "raw_bytes": 1705,
+    "artifact": "full-final.log.gz",
+    "artifact_sha256": "0025e491d483a3021adec3f0e320fbf8f263ef4714b7601631f3847d35718c38"
   }
 ]

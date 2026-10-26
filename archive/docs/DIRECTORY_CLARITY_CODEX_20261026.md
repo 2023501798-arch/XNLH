@@ -45,3 +45,22 @@ quant/trading/__init__.py只将唯一兼容路径改指参考目录，不再挂�
 
 改为importlib.util.find_spec("trading.engine").origin定位真实冻结源，不执行引擎实例，不改原守卫存在性、时序或模式断言；另外断言spec及origin有效。
 两项测试的原assert语法树逐条保留；15项相关布局/日历/广度用例通过。修正后固定新提交再跑全量，前两次失败收据原样保留。
+
+## 最终验收
+
+固定实现与测试提交94ab8b0252890969e2a4d02b824c480feab39068，受测时tracked diff为空。
+最终完整门禁13/13、直接子进程退出0，单调40.34秒；TESTS 578通过/5既有跳过，跳过不算本批验证。
+日志原文SHA256为83b6f3b9c70fba702f6a55a16b49dffa05bdf863229a986b5a192ca35347f97f；原始两次12/13记录和错误堆栈均保留，不改门禁或断言迁就。
+
+user明确允许本批一个只读审阅Agent；审阅结果通过、无阻塞，十六文件逐字节、旧接口/发布包边界、清单漏项、九条原守卫assert及全量收据已独立核实。
+审阅指出两处README节号被误写为反引号，已恢复原§并复核；不涉及代码或权限变更。
+后续仅补证据和文档：STATUS加目录导航及旧快照标识，不改历史资金/版本数字；README独立diff留存，规则段未动。
+
+[最终直接收据](directory-clarity-20261026/full-final.json) · [最终原始日志gzip](directory-clarity-20261026/full-final.log.gz) · [只读审阅](directory-clarity-20261026/readonly-review.txt) · [根README独立diff](directory-clarity-20261026/README-navigation.diff)。
+
+复现说明：归档verify.py是当次运行原文，先复制到仓库scratch/verify.py，再按收据argv执行相应模式。
+它依赖先准备scratch/isolated-data及私有软链；准备步骤复用已归档的dashboard-data-consistency-20261026/integration/run_full_integrated.py中argv定义之前的本地隔离设置（同样从scratch运行），dotenv/SSH空覆盖目录见收据。
+这些是本地验收助手，不是生产发布脚本；运行前确保日志名不存在，失败输出不覆盖。
+
+状态：verified_pending_merge。仅本地整理，未合入main、未部署、未连接生产或读取生产数据库。
+原主工作树及agy候选保持原样；测试数据、构建链接与临时脚本在收据归档后清理，共享缓存不删除。

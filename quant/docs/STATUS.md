@@ -1,4 +1,7 @@
 # Production Status
+
+> 目录导航：现役共享模块见 [trading/README.md](../trading/README.md)，冻结执行参考见 [reference/trading/](../reference/trading/)。本批候选与验收状态见 [TASK_BOARD.md](TASK_BOARD.md)。下方 2026-10-09 的归档挂载、版本及运行数值为历史快照，保留当时记录。
+
  
 +## 2026-10-09 架构瘦身、去杂归档与治理现状 (T-CLEAN-01 / T-CLEAN-02 / T-OPS-28)
 +- **全仓环境瘦身与去杂闭环**:
