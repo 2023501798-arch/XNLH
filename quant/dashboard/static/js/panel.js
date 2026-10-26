@@ -9,7 +9,6 @@ let DATA = {
   risk: {}, freshness: [],
   priceHistory: {},
   stats: {}, system: {}, dataCenter: [],
-  openPositions: [],
 };
 
 // 状态缓存 (涨跌动画与局部 diff)
@@ -184,9 +183,11 @@ async function fetchSignals() {
 
 async function fetchTrades() {
   const d = await api('/api/trades');
-  if (d && Array.isArray(d)) DATA.trades = d;
-  const p = await api('/api/positions');
-  if (p && Array.isArray(p)) DATA.openPositions = p;
+  const valid = Array.isArray(d) && d.every(row => row && typeof row === 'object' &&
+    !Array.isArray(row) && !Object.prototype.hasOwnProperty.call(row, 'error'));
+  if (valid) DATA.trades = d;
+  DATA.tradesStatus = valid ? 'ready' : 'error';
+  if (DATA.tradesStatus === 'error') DATA.trades = [];
 }
 
 async function fetchStats() {
@@ -265,7 +266,7 @@ function renderPool() {
       const exp = u.exp != null ? (u.exp >= 0 ? '+' : '') + Number(u.exp).toFixed(2) + '%' : '--';
       const expCol = u.exp != null ? (u.exp >= 0 ? 'var(--green-soft)' : 'var(--red-soft)') : '';
       return `<tr>
-        <td><b style="color:var(--text)">${p.symbol}</b></td>
+        <td><b style="color:var(--text)">${esc(p.symbol)}</b></td>
         <td><span style="color:var(--cyan)">${w}</span></td>
         <td>${p.step_size || '--'}</td>
         <td>${p.min_qty || '--'}</td>
@@ -1194,19 +1195,22 @@ function exitBadge(t) {
   return code ? `<span class="exit-badge exit-${code}">${code}</span>` : '<span style="color:var(--text3)">--</span>';
 }
 function renderTrades() {
-  // v6.5: 副标随数据走 — open 持仓数与展示的 closed 条数自动更新
+  // All current-position displays share the validated account snapshot.
+  const open = DATA.positionValid === true
+    ? Object.entries(DATA.positions || {}).map(([symbol, position]) => ({ ...position, symbol })) : [];
+  const closedFailed = DATA.tradesStatus === 'error';
   const subEl = document.getElementById('trades-sub');
-  if (subEl) subEl.textContent = (DATA.openPositions || []).length + ' OPEN · recent ' +
-    Math.min(8, (DATA.trades || []).length) + ' CLOSED';
+  if (subEl) subEl.textContent = (DATA.positionValid ? open.length + ' OPEN' : '持仓未同步') +
+    (closedFailed ? ' · 成交记录读取失败' : ' · recent ' + Math.min(8, (DATA.trades || []).length) + ' CLOSED');
   let html = '';
   let cards = '';
   // Open positions first
-  (DATA.openPositions || []).forEach(p => {
+  open.forEach(p => {
     const isLong = p.side === 'long';
-    const t = p.entry_time ? p.entry_time.slice(5, 16).replace('T', ' ') : '--';
+    const t = p.entry_time ? esc(p.entry_time.slice(5, 16).replace('T', ' ')) : '--';
     html += `<tr>
       <td>${t}</td>
-      <td>${p.symbol}</td>
+      <td>${esc(p.symbol)}</td>
       <td class="${isLong ? 'side-long' : 'side-short'}">${p.side.toUpperCase()}</td>
       <td>${fmtPrice(p.entry_price)}</td>
       <td>--</td>
@@ -1216,7 +1220,7 @@ function renderTrades() {
       <td><span class="tag-open">OPEN</span></td>
     </tr>`;
     cards += `<div class="trade-card">
-      <div class="tc-top"><span class="tc-sym">${p.symbol}</span>
+      <div class="tc-top"><span class="tc-sym">${esc(p.symbol)}</span>
         <span class="${isLong ? 'side-long' : 'side-short'}">${p.side.toUpperCase()}</span>
         <span class="tc-time">${t}</span></div>
       <div class="tc-bottom"><span>入场 ${fmtPrice(p.entry_price)}</span><span class="tag-open">OPEN</span></div>
@@ -1224,7 +1228,7 @@ function renderTrades() {
   });
   // Recent closed trades
   (DATA.trades || []).slice(0, 8).forEach(t => {
-    const time = t.ts ? t.ts.slice(5, 16).replace('T', ' ') : '--';
+    const time = t.ts ? esc(t.ts.slice(5, 16).replace('T', ' ')) : '--';
     const isLong = t.direction === '1' || t.direction === 'LONG' || t.direction === 'long';
     const entry = t.entry_price || 0;
     const exit = t.exit_price || 0;
@@ -1234,7 +1238,7 @@ function renderTrades() {
     const pnlUsd = typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? (t.pnl >= 0 ? '+$' : '-$') + Math.abs(t.pnl).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2}) : '缺记录';
     html += `<tr>
       <td>${time}</td>
-      <td>${t.symbol || '--'}</td>
+      <td>${esc(t.symbol || '--')}</td>
       <td class="${isLong ? 'side-long' : 'side-short'}">${isLong ? 'LONG' : 'SHORT'}</td>
       <td>${fmtPrice(entry)}</td>
       <td>${fmtPrice(exit)}</td>
@@ -1244,7 +1248,7 @@ function renderTrades() {
       <td>${exitBadge(t)}</td>
     </tr>`;
     cards += `<div class="trade-card">
-      <div class="tc-top"><span class="tc-sym">${t.symbol || '--'}</span>
+      <div class="tc-top"><span class="tc-sym">${esc(t.symbol || '--')}</span>
         <span class="${isLong ? 'side-long' : 'side-short'}">${isLong ? 'LONG' : 'SHORT'}</span>
         ${exitBadge(t)}
         <span class="tc-time">${time}</span></div>
@@ -1253,6 +1257,10 @@ function renderTrades() {
       <div class="trade-costs"><span>FEE ${ledgerMoney(t.fee_total)}</span></div>
     </div>`;
   });
+  if (closedFailed) {
+    html += '<tr><td colspan="9">' + emptyHTML('成交记录读取失败') + '</td></tr>';
+    cards += emptyHTML('成交记录读取失败');
+  }
   document.getElementById('trades-body').innerHTML = html || `<tr><td colspan="9" style="text-align:center;border:none">${emptyHTML('暂无交易记录 — 系统待命')}</td></tr>`;
   const cardsEl = document.getElementById('trades-cards');
   if (cardsEl) cardsEl.innerHTML = cards || emptyHTML('暂无交易记录 — 系统待命');
@@ -1267,7 +1275,7 @@ function renderPositions() {
   symbols.forEach(sym => {
     const p = DATA.positions[sym] ? { ...DATA.positions[sym] } : null;
     const live = DATA.prices[sym];
-    const curPrice = (live && live.last) || (p && p.current_price) || 0;
+    const curPrice = p ? p.current_price : (live && live.last) || 0;
 
     if (p && p.quantity > 0) {
       if (curPrice > 0 && p.entry_price > 0) {
@@ -1467,7 +1475,7 @@ function renderSignals() {
 
     const displayDate = s.display_date ? esc(s.display_date) : '';
     const displayTs = s.display_ts ? esc(s.display_ts) : '';
-    const timeLabel = (displayDate && displayTs) ? `${displayDate} ${displayTs} UTC` : (s.ts ? esc(s.ts) : '--');
+    const timeLabel = s.time_valid === false ? '时间异常' : (displayDate && displayTs) ? `${displayDate} ${displayTs} UTC` : (s.ts ? esc(s.ts) : '--');
     const stateLabel = (direction === '无入场信号' && state === '无入场信号') ? '' : state;
 
     return '<div class="log-line' + (hasNew && (s.record_id || s.display_date + s.display_ts) === latestKey ? ' sig-new' : '') + '">' +
@@ -1482,7 +1490,9 @@ function renderSignals() {
   prevLatestSigKey = latestKey;
   container.innerHTML = html || emptyHTML('暂无信号记录');
   const count = document.getElementById('siglog-count');
-  if (count) count.textContent = sigs.length + ' / ' + allSigs.length + ' 条';
+  const badTimes = allSigs.filter(s => s.time_valid === false).length;
+  if (count) count.textContent = sigs.length + ' / ' + allSigs.length + ' 条' +
+    (badTimes ? ' · ' + badTimes + ' 条时间异常' : '');
   if (signalMoreButton) signalMoreButton.hidden = sigs.length >= allSigs.length;
 }
 
@@ -1655,7 +1665,7 @@ function tickUpdatedAgo() {
   if (!DATA.positionValid || (lastOkTs && Date.now() - lastOkTs > 90000)) {
     acceptPositionMonitor(null);
     el.textContent = '账户数据未知 / 未同步';
-    renderEquity(); renderPositions();
+    renderEquity(); renderPositions(); renderTrades();
     return;
   }
   if (!lastOkTs) { el.innerHTML = '<span class="updot"></span>--'; return; }
@@ -2140,6 +2150,7 @@ async function pollFast() {
     // 核心作战区渲染
     renderEquity();
     renderPositions();
+    renderTrades();
     renderFactorGauges();
     renderMarkets();
     renderSignals();
@@ -2157,6 +2168,7 @@ async function pollFast() {
     ]);
     renderEquity();
     renderPositions();
+    renderTrades();
     renderFactorGauges();
     renderSignals();
     renderMarkets();
@@ -2246,10 +2258,10 @@ async function init() {
 // Start
 
   // Audit Center Tabs
-  document.querySelectorAll('.audit-tab-btn').forEach(btn => {
+  document.querySelectorAll('.audit-tab-btn[data-audit-tab]').forEach(btn => {
     btn.addEventListener('click', () => {
       const tabName = btn.dataset.auditTab;
-      document.querySelectorAll('.audit-tab-btn').forEach(b => b.classList.toggle('active', b === btn));
+      document.querySelectorAll('.audit-tab-btn[data-audit-tab]').forEach(b => b.classList.toggle('active', b === btn));
       document.querySelectorAll('.audit-tab-content').forEach(c => {
         c.classList.toggle('active', c.id === 'audit-tab-' + tabName);
       });

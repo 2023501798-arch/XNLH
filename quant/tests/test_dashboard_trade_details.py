@@ -73,7 +73,7 @@ def test_real_js_costs_logs_and_escaping(relative):
     const assert=require('assert'); const ctx=await createDOMContext();
     assert.equal(ctx.evalInContext("ledgerMoney('0x10')"),'记录异常');
     assert.equal(ctx.evalInContext("ledgerTotalMoney('0x10')"),'记录不全');
-    ctx.evalInContext(`DATA.trades=[{symbol:'CRWV',direction:'LONG',entry_price:100,exit_price:101,pnl:-0.1234,pnl_pct:-0.001234,fee_total:0.0535,funding_paid:0,exit_type:'timeout'}]; renderTrades();`);
+    ctx.evalInContext(`DATA.tradesStatus='ready';DATA.trades=[{symbol:'CRWV',direction:'LONG',entry_price:100,exit_price:101,pnl:-0.1234,pnl_pct:-0.001234,fee_total:0.0535,funding_paid:0,exit_type:'timeout'}]; renderTrades();`);
     let html=ctx.getEl('trades-body').innerHTML;
     assert(html.includes('$0.05')); assert(html.includes('-$0.12'));
     assert(!html.includes('FUNDING'));
