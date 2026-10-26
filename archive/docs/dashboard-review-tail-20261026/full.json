@@ -1,0 +1,20 @@
+{
+  "source": "433f6455cb11343ca1ff985069c4ce0ca61f97eb",
+  "started_utc": "2026-10-26T00:08:13.906781+00:00",
+  "elapsed_s": 312.44183480600003,
+  "proc_returncode": 0,
+  "log_sha256": "66b99365e9630e2b7f0c4ed38ad72887373815876f41881edd682dce2273579d",
+  "argv": [
+    "unshare",
+    "-Urnm",
+    "--",
+    "/bin/bash",
+    "-c",
+    "mount --make-rprivate /; for f in /mnt/d/XNLH/.env /opt/xnlh/.env; do if test -e \"$f\"; then mount --bind \"$AUDIT_EMPTY\" \"$f\" || exit; fi; done; mount --bind \"$AUDIT_HOSTS\" /etc/hosts || exit; /usr/sbin/ip link set lo up && exec setpriv --bounding-set=-dac_override,-dac_read_search \"$@\"",
+    "isolated-dashboard-gate",
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "scope": "private source copies and separately pinned baseline; loopback only; no production"
+}

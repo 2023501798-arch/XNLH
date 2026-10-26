@@ -1,10 +1,10 @@
 > **面板复核尾项开工（codex；2026-10-26）**：user明确“开始吧”。补实际“显示更多”按钮、清理完整旧前缀、保持状态与拦截原因分开；核查96→105回测快照依据，不改策略/风控，不连接生产。基点010e8e1。
 
-- [ ] **T-FIX-20261026-DASHBOARD-REVIEW-TAIL**（codex）：`in_progress`；独立分支codex/T-FIX-20261026-dashboard-review-tail。
+- [ ] **T-FIX-20261026-DASHBOARD-REVIEW-TAIL**（codex）：`verified_pending_merge`；真实按钮/原因/状态修复与固定快照边界已验，完整13/13、直接退出0；旧96快照未重验明确保留。见[说明与收据](../../archive/docs/DASHBOARD_REVIEW_TAIL_CODEX_20261026.md)。独立分支codex/T-FIX-20261026-dashboard-review-tail，未发布。
 
 > **信号执行时间线与移动端背景统一（agy；2026-10-26）**：user明确开始。解除后端每日单条去重，保留同一天状态演变；补齐订单待确认/下单失败/持仓管理/风控熔断映射，消除无入场信号与持仓管理冲突；移动端成交详情剔除黑底色块，统一为通透面板细线；单测与Go端静态对齐。独立分支 `agy/T-FIX-20261026-timeline-and-card-style` 基于 7d8a6ad。
 
-- [ ] **T-FIX-20261026-TIMELINE-AND-CARDS**（agy）：`ready_for_review`。时间线全生命周期保留、状态映射补全、手机成交背景统一；单测全通。
+- [ ] **T-FIX-20261026-TIMELINE-AND-CARDS**（agy）：`merged_main_6cf81ee`。现有信号记录保留、状态映射与手机成交背景已合；后续codex复核补按钮/原因/状态尾项见T-FIX-20261026-DASHBOARD-REVIEW-TAIL，不冒称未落盘订单生命周期也已完整。
 
 > **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
 
