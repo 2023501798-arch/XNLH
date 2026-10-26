@@ -1,0 +1,17 @@
+{
+  "utc": "2026-10-26 13:46:43",
+  "dashboard_pid": "2900248",
+  "dashboard_comm": "python",
+  "assets": {
+    "quant/dashboard/static/js/panel.js": "712a7497f8939b018a14fda55462631ac87cf1e3764a7f8216384516b6e56f47",
+    "quant/dashboard/static/css/panel.css": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+    "quant/dashboard/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+    "quant/dashboard/gunicorn.conf.py": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af"
+  },
+  "matches_current_source": {
+    "quant/dashboard/static/js/panel.js": true,
+    "quant/dashboard/static/css/panel.css": true,
+    "quant/dashboard/templates/terminal_v6.html": true,
+    "quant/dashboard/gunicorn.conf.py": true
+  }
+}

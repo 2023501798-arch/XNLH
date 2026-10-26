@@ -1,0 +1,79 @@
+[
+  {
+    "case": "distinct_role_sources",
+    "alpha_source": [
+      [
+        "LIVE_ALPHA"
+      ]
+    ],
+    "hl_source": [
+      [
+        "HISTORY_HL"
+      ]
+    ],
+    "mirrored_hl": [
+      [
+        "LIVE_ALPHA"
+      ]
+    ],
+    "role_preserved": false
+  },
+  {
+    "case": "explicit_pinned_baseline",
+    "expected": [
+      [
+        "PINNED_BASELINE"
+      ]
+    ],
+    "actual": [
+      [
+        "LIVE_ALPHA"
+      ]
+    ],
+    "configured_baseline_respected": false,
+    "universe_expected": [
+      [
+        "PINNED_UNIVERSE"
+      ]
+    ],
+    "universe_actual": [
+      [
+        "REPO_UNIVERSE"
+      ]
+    ]
+  },
+  {
+    "case": "advertised_readonly_mirror",
+    "write_accepted": true,
+    "original_unchanged": true,
+    "shared_paths_redirects": true
+  },
+  {
+    "case": "committed_wal_data",
+    "source_rows": [
+      [
+        "COMMITTED_IN_WAL"
+      ]
+    ],
+    "mirror_rows": [],
+    "wal_bytes": 4152,
+    "equivalent_snapshot": false
+  },
+  {
+    "case": "disabled_cache_restores_environment",
+    "baseline_after": null,
+    "shm_after": null,
+    "preserved": false
+  },
+  {
+    "case": "permission_error_must_not_be_absence",
+    "error_propagated": false,
+    "signature": {
+      "/home/man_shan_ji/wt/codex-closeout-review/scratch/closeout-review/probe-djxi_n93/input/alpha_os.db": [
+        8192,
+        1793021846490993099
+      ],
+      "/home/man_shan_ji/wt/codex-closeout-review/scratch/closeout-review/probe-djxi_n93/input/alpha_os.db-wal": null
+    }
+  }
+]

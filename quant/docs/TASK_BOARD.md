@@ -1,8 +1,13 @@
-- [x] **T-OPS-20261026-GATE-SHM-ACCEL**（agy）：`verified_ready_for_merge`；落地 Phase 1 门禁内存镜像加速：通过 WSL `/dev/shm` 内存镜像消除 9P/drvfs 跨盘高延迟 I/O 争用，自动映射只读数据库与 baseline 快照；全量门禁 13/13 PASS，总耗时从 147.25s 暴降至 67.93s（BLIND: 71s→12.8s，INTEGRATION: 37s→9.5s，TESTS: 135s→51.3s）；零测试降级、断言与用例 100% 留存。
+> **阶段收尾核对完成（codex；2026-10-26）**：user明确“可以 核对吧”。主干已为6cf8458，不再称agy待合；仅业务只读审阅与私有反例，生产只读SHA/服务。5原测试/20assert AST保留；G1角色/固定基线、G2漏WAL、G3环境恢复三类已证实，集中一批返修。未修业务、不发布、不读生产DB；全量门禁未重复运行。[核对与复现](../../archive/docs/ENGINEERING_CLOSEOUT_REVIEW_CODEX_20261026.md)。
 
-- [x] **T-OPS-20261026-PYO3-TEST-DECOUPLE**（agy）：`verified_ready_for_merge`；解耦 PyO3 回测长尾单测为 4 个独立模块（baseline / breadth_gate / hyperliquid_fee / source_isolation），消除单 worker 串行 113s 瓶颈；修复 `provenance.py` 中 SQLite WAL 文件瞬消的 TOCTOU 竞争；物理清理 7 个历史僵尸 worktree；全量门禁 13/13 PASS，全量单测用时从 149s 降至 115s，全量门禁总耗时从 196s 压至 147s。
+- [x] **T-AUD-20261026-ENGINEERING-CLOSEOUT**（codex）：`completed_review_rework_required`。版本/看板/真实文件服务与候选核对完成，当前阶段仍有一批本地门禁返修，不能称整体工程已完。
+- [ ] **T-FIX-20261026-GATE-SHM-EQUIVALENCE**（codex/agy）：`confirmed_batch_pending_scope_confirmation`，P1本地门禁输入。拟限code_check.py、paths.py及正式回归：分别取角色与固定baseline；带WAL一致快照；恢复原环境且未启用不改环境；限制通用路径重定向的写入边界。不得改变策略、原断言/基准或借此发布生产；具体实施待用户确认。见同一核对报告。
 
-- [x] **T-DEP-20261026-COLLECTOR-SHUTDOWN**（codex）：`deployed_verified_pending_docs_merge`。来源6860c98，仅collector源aff6→5e07，备份留底/暂存已清；按具体授权完成旧timeout状态续行及新版本正常停启。最终PID2903448、0.173秒正常退出/757笔排空、两类文件持续增长；real2855416/dashboard2900248未重启，无读库/凭据/回滚。[收据](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md)。
+- [ ] **T-OPS-20261026-GATE-SHM-ACCEL**（agy/codex）：`merged_main_6cf8458_independent_review_requires_rework`；落地 Phase 1 门禁内存镜像加速：通过 WSL `/dev/shm` 内存镜像消除 9P/drvfs 跨盘高延迟 I/O 争用，自动映射只读数据库与 baseline 快照；全量门禁 13/13 PASS，总耗时从 147.25s 暴降至 67.93s（BLIND: 71s→12.8s，INTEGRATION: 37s→9.5s，TESTS: 135s→51.3s）；零测试降级、断言与用例 100% 留存。
+
+- [x] **T-OPS-20261026-PYO3-TEST-DECOUPLE**（agy/codex）：`merged_main_8d55918_split_assertions_retained`；解耦 PyO3 回测长尾单测为 4 个独立模块（baseline / breadth_gate / hyperliquid_fee / source_isolation），消除单 worker 串行 113s 瓶颈；修复 `provenance.py` 中 SQLite WAL 文件瞬消的 TOCTOU 竞争；物理清理 7 个历史僵尸 worktree；全量门禁 13/13 PASS，全量单测用时从 149s 降至 115s，全量门禁总耗时从 196s 压至 147s。
+
+- [x] **T-DEP-20261026-COLLECTOR-SHUTDOWN**（codex）：`merged_main_37f5504_deployed_verified`。来源6860c98，仅collector源aff6→5e07，备份留底/暂存已清；按具体授权完成旧timeout状态续行及新版本正常停启。最终PID2903448、0.173秒正常退出/757笔排空、两类文件持续增长；real2855416/dashboard2900248未重启，无读库/凭据/回滚。[收据](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md)。
 
 > **采集器单件发布开工（codex；2026-10-26）**：user明确“合入 部署”，main已快进6860c98；具体清单后明确“执行本批采集器部署及停启验收”。仅collector源文件、旧版本既有限时停止、限定timeout状态经PID0/空cgroup与双SHA守卫后前向切换，再验新版本正常停启。无手动kill/自动回滚，不改Rust/面板/配置，不读生产DB/凭据。
 
@@ -65,7 +70,7 @@
 
 > **面板现役补齐收尾验证（agy 接替 codex；2026-10-25）**：user 明确由 agy 接手跑完收尾。补齐 deploy 清单 Go/Python 同源、修复 ast 动态提取下的 math 缺失、编译 release xnlh-ops 并跑通全量门禁（13/13 PASS）；现役面板真实性、可见证据和生产 WSGI 候选完成；不改交易/风控政策，不操作生产。独立分支 `agy/T-FIX-20261025-dashboard-completion` 基于 99e7e0b。
 
-- [ ] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`merged_main_e70beec`。主干可达已核；生产发布由agy在用户交接中报告，本批未复核生产。
+- [x] **T-FIX-20261025-DASHBOARD-COMPLETION**（agy/codex）：`source_merged_cloud_files_and_service_verified_20261026`。e70beec及后续补齐已合；13:41/13:46 UTC只读核对app/JS/CSS/HTML/Gunicorn配置与当前主干对应文件同SHA、dashboard active/PID2900248。本次不读生产DB，不宣称所有认证后财务API已重新验收。
 
 > **本金候选real发布完成（codex；2026-10-25 05:17:19 UTC最终核验）**：用户最终明确执行，单件real旧5b25d037→新ad5ec661，05:09:37启动PID2855416/运行磁盘同SHA/NRestarts0。多份只读副本equity/capital785.76031、空仓、peak805.651642、连亏0/kill0/Gate ON、20笔成交不变；旧267条费用revision完整保留，后台自然追加268。05:15:06首轮NonFunding真实输出principal observations0/no financial coverage/risk_eligible=false/NAV inactive，batch与已存副本一致；不冒称非空本金或资金流风控验收。ops/其他服务未动，旧件留底/专属暂存CLEAN，未回滚；执行文档待合。[收据](../../archive/docs/T_DEP_20261025_PRINCIPAL_CANDIDATES_EXECUTION_CODEX.md)。
 
@@ -435,6 +440,11 @@
 ## 🧭 当前生产与基准状态锚点 (System State Anchors)
 
 ### 1. 线上生产实盘 (`xnlh-aliyun`)
+
+> **最新文件/服务锚点（codex；2026-10-26 13:41:04 UTC）**：real ad5ec661/PID2855416、ops d8df08e5、dashboard PID2900248、collector5e0768b2/PID2903448；三服务active/Resultsuccess/NRestarts0。13:46:43面板共享资源与配置同主干SHA。仅只读文件与服务，不读生产DB；金融字段不得据此更新。新SHM门禁代码未部署到所查现役路径。完整[收尾核对](../../archive/docs/ENGINEERING_CLOSEOUT_REVIEW_CODEX_20261026.md)。
+
+**以下10-18 OPEN01为历史部署锚点，不代表当前运行版本、池或账户状态。**
+
 - **证据时点**：生产文件/服务由 agy 于 2026-10-18 16:38:00 UTC 部署验证完毕，运行日志至 16:38:46 UTC；账本副本截至 16:35:30 UTC。两类证据分别记录。
 - **来源 / SHA**：生产业务来源 99cd4a6f41bf0718b912aa6b79e1d4cbd75f3e9c；运行与磁盘 xnlh-real 均 80fb4cf155b9025840d9d0d94783d7be205f20be2d5b6edf40796a378e584471（大小 8,140,760 字节）；xnlh-ops 为 03370ad06f88799d7173b72a9044581ee5cb51b05ba48748b11ac19e01765e2d（8,211,032 字节）；本次发布 xnlh-real 与 xnlh-ops 双产物。
 - **服务**：xnlh-real active/MainPID2581079/NRestarts0，启动 2026-10-18 16:35:21 UTC；xnlh-dashboard active；collector active。
