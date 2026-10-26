@@ -1,0 +1,65 @@
+{
+  "utc": "2026-10-26 13:41:04",
+  "files": {
+    "quant/config/paths.py": {
+      "sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "size": 2016,
+      "pre_agy_sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "reviewed_main_sha256": "d8b45efee7b53f812910fbb3086d7c5bceb8b720b7cead31768722163caaceac",
+      "matches_reviewed_main": false
+    },
+    "quant/scripts/code_check.py": {
+      "exists": false
+    },
+    "quant/backtest/pipeline/provenance.py": {
+      "exists": false
+    },
+    "quant/scripts/market_collector.py": {
+      "sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+      "size": 34956,
+      "pre_agy_sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+      "reviewed_main_sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+      "matches_reviewed_main": true
+    },
+    "quant/dashboard/app.py": {
+      "sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+      "size": 93206,
+      "pre_agy_sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+      "reviewed_main_sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+      "matches_reviewed_main": true
+    },
+    "bin/xnlh-real": {
+      "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+      "size": 7606840,
+      "comparison_note": "production binary hash; no tracked binary blob in Git source tree"
+    },
+    "bin/xnlh-ops": {
+      "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "size": 6862776,
+      "comparison_note": "production binary hash; no tracked binary blob in Git source tree"
+    }
+  },
+  "services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "2900248",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 10:04:36 UTC",
+      "ActiveState": "active"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2903448",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 12:16:07 UTC",
+      "ActiveState": "active"
+    }
+  }
+}
