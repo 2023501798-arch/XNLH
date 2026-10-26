@@ -1,6 +1,6 @@
 > **采集器停止修复开工（codex；2026-10-26）**：user明确“可以 修复”；基于origin/main@1b08ae8，仅采集器停止/flush/锁释放与发布等待预算及正式回归；先核线上版本并离线复现，不停止生产、不读库、不发布。
 
-- [ ] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`targeted_verified_pending_full_gate`。本批部署在旧源码仍未替换时，collector收到SIGTERM后90秒未退出，systemd Result=timeout/ExecMainStatus9；源与stage/时间线证据见[发布记录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。已恢复服务和持续采集，不代表退出缺陷修复。先核现场collector版本，再离线复现WS/REST停止/flush/锁释放；验收应在短时限内正常退出并保留缓冲，禁止依赖强杀或忽略停服失败；另修发布驱动等待窗口大于停止与启动上限。修复范围需另定，本批不动collector逻辑。Rust交易始终持续运行，不是资金/执行故障。
+- [ ] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`verified_pending_merge_not_deployed`。user批准修复并允许一个只读Python审阅；仅采集器停止/排空与deploy.py服务等待两业务文件，固定5b39a8b。20项退出回归、真实loopback WS/SIGTERM/gzip/锁释放与独立审阅通过；最终完整13/13/直接0，611通过/5既有跳过。初始缺副本、DNS隔离及旧回测比较失败原样留档；私有hosts与硬编码数据映射修正，不改门禁或收益断言。线上源码核对同原基线，生产未停服/未发布；Rust交易不动。候选codex/T-FIX-20261026-collector-shutdown待用户合入，[完整记录](../../archive/docs/COLLECTOR_SHUTDOWN_FIX_CODEX_20261026.md)。
 
 > **目录职责定点发布开工（codex；2026-10-26）**：user明确“合入 部署”；已快进c10077f。实际仅替换trading/__init__.py并停启dashboard/collector，使公共包初始化生效；不上传reference、不删除旧模块、不改Rust/ops/数据库/配置。momentum_selector现场与仓内仅CRLF/LF差异，保持原件。Go清单候选已在隔离环境构建和dry-run验证，主工作树由agy占用，不覆盖其本地bin。
 
