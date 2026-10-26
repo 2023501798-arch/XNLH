@@ -1,0 +1,13 @@
+{
+  "utc": "2026-10-26T10:22:31.871903+00:00",
+  "root_head": "1c0169570bd53a02ccc94b604c002a1c5cb35827",
+  "current_main_go_source_matches_c10077f": true,
+  "before_sha256": "824eb127697faad0b61e6397eac318c54458503882deb50e6e9bcaa84447fe30",
+  "after_sha256": "05d9d3404939d836600496ba6f5dfe3d646f97da85063eb2c76ea30cda21515c",
+  "target": "/mnt/d/XNLH/quant-go/bin/xnlh-ctl",
+  "backup": "/mnt/d/XNLH/scratch/directory-release-c10077f-20261026/xnlh-ctl-before-c10077f",
+  "mode_preserved": 511,
+  "source_control_clean": true,
+  "installed": true,
+  "cloud_binary_changed": false
+}

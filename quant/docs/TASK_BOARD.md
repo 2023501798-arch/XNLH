@@ -2,11 +2,11 @@
 
 > **目录职责定点发布开工（codex；2026-10-26）**：user明确“合入 部署”；已快进c10077f。实际仅替换trading/__init__.py并停启dashboard/collector，使公共包初始化生效；不上传reference、不删除旧模块、不改Rust/ops/数据库/配置。momentum_selector现场与仓内仅CRLF/LF差异，保持原件。Go清单候选已在隔离环境构建和dry-run验证，主工作树由agy占用，不覆盖其本地bin。
 
-- [x] **T-DEP-20261026-DIRECTORY-CLARITY**（codex）：`deployed_verified_pending_docs_merge`；已发布init102dff08；10:04:36 UTC dashboard2900248/collector2900249启动，10:09:53稳定active/NRestarts0、采样文件增长、real2855416不变；临时目录清理。停服超时后先核旧源未替换，再按原授权前向续行；未回滚/未读库。Go候选仅本地构建，保留agy主仓bin。见[清单](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。
+- [x] **T-DEP-20261026-DIRECTORY-CLARITY**（codex）：`deployed_verified_pending_docs_merge`；已发布init102dff08；10:04:36 UTC dashboard2900248/collector2900249启动，10:09:53稳定active/NRestarts0、采样文件增长、real2855416不变；临时目录清理。停服超时后先核旧源未替换，再按原授权前向续行；未回滚/未读库。Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[清单](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。
 
 > **目录职责整理开工（codex；2026-10-26）**：user明确“Implement the proposed plan.”；基于origin/main@0b43c76，迁移四个冻结引擎模块及十二个归档兼容模块到quant/reference/trading，保留trading.*兼容接口、现役路径与生产边界；先反向测试，之后原样迁移、发布包导入验证与全量门禁。不自动合入、部署或搬库，不触动agy工作树。
 
-- [ ] **T-OPS-20261026-DIRECTORY-CLARITY**（codex）：`merged_main_c10077f`；十六模块原样迁移、5布局/闭包与99相关通过、52/52参数及Go清单race通过；补齐原清单缺失的momentum_selector依赖。固定94ab8b0最终13/13、直接退出0、578通过/5既有跳过；一个已授权只读审阅通过。两次完整失败为静态测试硬编码旧源路径，修寻址后原九条assert保留。已合main c10077f并完成init单件及双Python服务发布；Go候选仅本地构建，保留agy工作区产物。见[记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
+- [ ] **T-OPS-20261026-DIRECTORY-CLARITY**（codex）：`merged_main_c10077f`；十六模块原样迁移、5布局/闭包与99相关通过、52/52参数及Go清单race通过；补齐原清单缺失的momentum_selector依赖。固定94ab8b0最终13/13、直接退出0、578通过/5既有跳过；一个已授权只读审阅通过。两次完整失败为静态测试硬编码旧源路径，修寻址后原九条assert保留。已合main c10077f并完成init单件及双Python服务发布；Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
 
 > **面板五项一致性发布开工（codex；2026-10-26）**：user明确“合入 部署”；候选已快进f70b9b4，仅准备app.py与共享panel.js、dashboard单服务；本批只读线上文件/服务/日志，无读库/凭据访问。来源干净、旧件与758f8f9一致，备份/原子替换/重启/只读后检及精确清理按本批授权执行，不含交易二进制或其他服务。
 

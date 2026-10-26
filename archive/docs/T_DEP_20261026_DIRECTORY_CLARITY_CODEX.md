@@ -54,3 +54,11 @@ c10077f候选已从quant-go模块目录构建，沿用本地既有Go1.22.2工具
 状态：deployed_verified_pending_docs_merge。云端一件init与两Python服务发布完成；参考目录只在仓内，不上传/不删除远端旧模块。
 本地Go候选已构建验证但未覆盖仍在agy工作分支的主仓bin，避免冲掉其构建；不是云端Go二进制发布。原Go1.22.2工具链在本批未升级，不把本次称为依赖安全升级。
 确认的新运维缺陷T-OPS-20261026-COLLECTOR-SHUTDOWN另登记P2，尚未修复；原始证据不覆盖。
+
+## 主仓回到main后的本地工具安装与记录集成
+
+记录整理期间，agy将同步工具加固合入主干1c01695并将主仓切回main。确认工作树干净、quant-go源码与本批c10077f一致后，才将已验证候选原子安装至主仓quant-go/bin/xnlh-ctl，保留旧824eb127备份；新05d9d340与隔离dry-run受测产物逐字节一致。没有覆盖agy工作分支或修改Git受控源码，也没有向云端上传Go二进制。
+[本地安装收据](deploy-directory-clarity-20261026/go-install.json)。前文“仅构建/保留agy现场”是安装前的阶段状态，此段为最新状态。
+
+发布记录重新基于1c01695承接，仅文档与收据，不回退其code_check/sync_assets/tests改动。
+最终记录分支为codex/T-DEP-20261026-directory-clarity-sync；原8757965记录分支由此替代，不重复合入。云端发布来源仍为c10077f。
