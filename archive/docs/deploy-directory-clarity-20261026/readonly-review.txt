@@ -1,0 +1,8 @@
+Authorized /root/directory_review: initial helpers and forward resume approved.
+Initial review: package only manifest+init, all embedded manifests consistent, exact source and double SHA;
+two Python service guards/stop confirmations/start identities; real/config guards; no automatic rollback.
+Resume review: same manifest and shared guards; only PID0+inactive/failed+empty cgroup and all target/backup/stage SHA
+allow replacing the same init then starting the original two services; no extra stop/kill/config/payload/rollback.
+Boundaries: static read only, no execution/production; local helper tests only checked existing receipts.
+Post-checks separately performed by parent: services stable, new subscriptions, sample metadata growth;
+growth cannot establish pre-SIGKILL buffer flush completeness.

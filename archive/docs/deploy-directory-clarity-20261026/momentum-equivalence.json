@@ -1,0 +1,7 @@
+{
+  "remote_sha256": "48610aa9ac386fc2b0193be20c9bd11d90e6a5ae7d3fa310e6e6876965ad8e2d",
+  "source_sha256": "71c4c7c54ee9639f62ab0d9ab80b94ffe457f17e7e4543928844403a381dab2a",
+  "only_crlf_lf_difference": true,
+  "ast_equal": true,
+  "deployment_action": "leave existing file unchanged as guard"
+}
