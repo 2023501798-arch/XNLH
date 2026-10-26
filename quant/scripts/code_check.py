@@ -104,7 +104,19 @@ def check_tests(full=False):
         # 日常核心测试套件: 覆盖预设冻结断言、风控回归守卫、工单防腐守卫
         cmd = f'"{sys.executable}" -m pytest tests/test_backtest_presets.py tests/test_risk_review_regressions.py tests/test_task_board_regressions.py -q --tb=no'
     else:
-        cmd = f'"{sys.executable}" -m pytest tests -q --tb=no'
+        # 全量模式: 检测 pytest-xdist，若可用则启用多核文件级并发调度 (--dist=loadfile)
+        xdist_avail = False
+        try:
+            import xdist  # noqa: F401
+            xdist_avail = True
+        except ImportError:
+            pass
+
+        if xdist_avail:
+            workers = min(os.cpu_count() or 4, 8)
+            cmd = f'"{sys.executable}" -m pytest tests -n {workers} --dist=loadfile -q --tb=no'
+        else:
+            cmd = f'"{sys.executable}" -m pytest tests -q --tb=no'
     ok, out = sh(cmd, cwd=QUANT)
     tail = [l for l in out.splitlines() if l.strip()][-1:] or ['?']
     prefix = "" if full else "[core] "
@@ -304,7 +316,7 @@ def check_go(full=False):
                 h_py = hashlib.sha256(fp.read()).hexdigest()
                 h_go = hashlib.sha256(fg.read()).hexdigest()
                 if h_py != h_go:
-                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致', elapsed=time.monotonic() - t0)
+                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致 (可运行 python quant/scripts/sync_assets.py 一键同步)', elapsed=time.monotonic() - t0)
                     return
 
     ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
@@ -451,6 +463,13 @@ if __name__ == '__main__':
     if failed:
         summary += f"  FAILED: {failed}"
     print(summary)
+
+    # 打印耗时最高的 Top 3 检查项，便于持续监控瓶颈
+    timed_results = [(name, el) for name, _, _, el in RESULTS if el is not None]
+    timed_results.sort(key=lambda x: x[1], reverse=True)
+    if timed_results and full_mode:
+        top_str = ', '.join([f"{n}: {t:.1f}s" for n, t in timed_results[:3]])
+        print(f"  ⏱ 耗时前三: {top_str}")
 
     if not full_mode and not failed:
         print("  💡 提示: 日常快速门禁已全通。提 PR 或合入 main 前请跑 python quant/scripts/code_check.py --full")
