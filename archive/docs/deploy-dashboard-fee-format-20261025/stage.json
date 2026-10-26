@@ -1,0 +1,6 @@
+{
+  "utc": "2026-10-25 15:41:08",
+  "stage": "two files verified",
+  "backup": "/opt/xnlh/backup/dashboard-fee2-7d8a6ad-20261025",
+  "rollback": "python3 -B /opt/xnlh/backup/dashboard-fee2-7d8a6ad-20261025/rollback.py"
+}

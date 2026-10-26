@@ -1,0 +1,10 @@
+{
+  "stage": "staged",
+  "utc": "2026-10-26 00:27:52",
+  "backup": "/opt/xnlh/backup/dashboard-timeline-758f8f9-20261026",
+  "source": "758f8f942ed8afac5a5ffe701c8651639d0e7514",
+  "payload": {
+    "quant/dashboard/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+    "quant/dashboard/static/js/panel.js": "4626d532d58597ba6054efa08036c83f0b0d3d5c964e173e2baee0318a4d78e8"
+  }
+}

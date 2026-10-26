@@ -1,14 +1,30 @@
+> **面板改动全面评估开工（codex；2026-10-26）**：user要求梳理昨晚以来的功能、接口、验证与发布。固定主干758f8f9，核对99e7e0b之后面板差分及独立部署记录。仅本地只读代码/私有夹具，不修改业务、不连接生产，不运行无差别全量门禁。
+
+- [x] **T-AUD-20261026-DASHBOARD-CONSOLIDATION**（codex）：`assessment_complete_pending_docs_merge`；功能/服务/发布与源码逐项梳理；59定向通过，真实桌面/390手机及私有反例确认5项面板问题，未修复。承接cff5b107/dc2ae07部署记录，原分支不重复合。见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。分支codex/T-AUD-20261026-dashboard-consolidation。
+
+- [ ] **T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`scope_proposed_not_started`；同一批R1更多按钮隐藏Tab、R2陈旧价参与估值、R3基线失败填零、R4OPEN缓存未失效、R5坏时间信号静默遗漏；建议app.py及两端panel.js三个业务文件加测试，不动Rust/策略/样式/生产。触发证据、验收与界限见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。待用户确认范围，不把审计完成标成修复完成。
+
+> **面板时间线定点发布开工（codex；2026-10-26）**：user明确“合入，并且部署”；已快进758f8f9。00:23:26 UTC只读基线核对现役app/CSS已与来源一致，仅替换HTML/JS并停启dashboard，real/collector不动；不读数据库或凭据，固定旧件备份与回滚守卫。
+
+- [x] **T-DEP-20261026-DASHBOARD-TIMELINE**（codex）：`deployed_verified_pending_docs_merge`；两件资源与来源758f8f9一致，dashboard2889378/2889380、401，real/collector未重启；00:31:45 UTC暂存清理。见[收据](../../archive/docs/T_DEP_20261026_DASHBOARD_TIMELINE_CODEX.md)。独立分支codex/T-DEP-20261026-dashboard-timeline。
+
+> **资金费列移除与两位显示发布完成（codex；2026-10-25 15:44:10 UTC）**：user明确合入部署；main7d8a6ad，仅HTML/JS两件，15:42:24 dashboard master2877280/worker2877282运行/401，新旧摘要校验通过，原透明度及app/CSS/unit/config不变。real2855416/collector1755712持续运行，15:43:51心跳正常。无读库/凭据/回滚，备份保留/临时CLEAN。见[收据](../../archive/docs/T_DEP_20261025_DASHBOARD_FEE_FORMAT_CODEX.md)。
+
+> **两位手续费发布开工（codex；2026-10-25）**：user明确“合入 部署 发布”，已快进7d8a6ad。线上15:38:52旧HTML/JS与f458756一致；仅备份并替换两件、停启dashboard，原app/CSS/config/unit/依赖和交易服务不改。不读库或凭据，不自动回滚。
+
+- [x] **T-DEP-20261025-DASHBOARD-FEE-FORMAT**（codex）：`deployed_verified_pending_docs_merge`；来源7d8a6ad，独立分支 codex/T-DEP-20261025-dashboard-fee-format。
+
 > **面板复核尾项开工（codex；2026-10-26）**：user明确“开始吧”。补实际“显示更多”按钮、清理完整旧前缀、保持状态与拦截原因分开；核查96→105回测快照依据，不改策略/风控，不连接生产。基点010e8e1。
 
-- [ ] **T-FIX-20261026-DASHBOARD-REVIEW-TAIL**（codex）：`verified_pending_merge`；真实按钮/原因/状态修复与固定快照边界已验，完整13/13、直接退出0；旧96快照未重验明确保留。见[说明与收据](../../archive/docs/DASHBOARD_REVIEW_TAIL_CODEX_20261026.md)。独立分支codex/T-FIX-20261026-dashboard-review-tail，未发布。
+- [x] **T-FIX-20261026-DASHBOARD-REVIEW-TAIL**（codex）：`merged_main_758f8f9_deployed_dashboard_20261026`；真实按钮/原因/状态修复与固定快照边界已验，完整13/13、直接退出0；旧96快照未重验明确保留。见[说明与收据](../../archive/docs/DASHBOARD_REVIEW_TAIL_CODEX_20261026.md)。原分支codex/T-FIX-20261026-dashboard-review-tail已合，现役资源已发布。
 
 > **信号执行时间线与移动端背景统一（agy；2026-10-26）**：user明确开始。解除后端每日单条去重，保留同一天状态演变；补齐订单待确认/下单失败/持仓管理/风控熔断映射，消除无入场信号与持仓管理冲突；移动端成交详情剔除黑底色块，统一为通透面板细线；单测与Go端静态对齐。独立分支 `agy/T-FIX-20261026-timeline-and-card-style` 基于 7d8a6ad。
 
-- [ ] **T-FIX-20261026-TIMELINE-AND-CARDS**（agy）：`merged_main_6cf81ee`。现有信号记录保留、状态映射与手机成交背景已合；后续codex复核补按钮/原因/状态尾项见T-FIX-20261026-DASHBOARD-REVIEW-TAIL，不冒称未落盘订单生命周期也已完整。
+- [x] **T-FIX-20261026-TIMELINE-AND-CARDS**（agy）：`merged_main_6cf81ee`。现有信号记录保留、状态映射与手机成交背景已合；后续codex复核补按钮/原因/状态尾项见T-FIX-20261026-DASHBOARD-REVIEW-TAIL，不冒称未落盘订单生命周期也已完整。
 
 > **费用格式收口开工（codex；2026-10-25）**：user明确去掉资金费、只保留手续费并显示两位小数。仅改双端共享JS/模板：FUNDING列和手机资金费行移除，FEE/NET PNL/顶部手续费两位显示；顶部只取手续费合计，不混入资金费。原记录、后台金额精度、Rust和原透明度不改。
 
-- [ ] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`verified_pending_merge`；六项定向/29相关、源审、完整13/13/直接0通过；只改展示，未发布。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
+- [x] **T-FIX-20261025-DASHBOARD-FEE-FORMAT**（codex）：`merged_main_7d8a6ad`；六项定向/29相关、源审、完整13/13/直接0通过；已合入且现役页面包含两位费用展示。承接8d122d9旧部署记录，原分支不重复合。见[收据](../../archive/docs/DASHBOARD_FEE_FORMAT_CODEX_20261025.md)。分支 codex/T-FIX-20261025-dashboard-fee-format，基点f458756。
 
 
 > **面板明细发布完成（codex；2026-10-25 15:13:39 UTC）**：user明确“部署”，仅四件源码/资源定点替换并停启dashboard；MainPID2875893/Worker2875895、四SHA一致/401，unit/config/Gunicorn版本不变。real2855416及collector1755712持续运行，15:13:23心跳785.76/0仓。未读生产DB/凭据，未回滚；旧备份保留、临时目录已清。执行文档待合。
