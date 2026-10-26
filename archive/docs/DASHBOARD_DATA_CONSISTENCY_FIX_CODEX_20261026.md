@@ -21,3 +21,13 @@ user明确“开始修复吧”。基点758f8f9，承接003c023纯评估及两�
 - 固定候选后的完整门禁及直接退出码随后据实归档；本轮未合入、未发布。
 
 历史评估与损坏输入反例见DASHBOARD_CONSOLIDATION_CODEX_20261026.md。旧96回测快照未重验仍按原登记；本批不变更回测基准或门禁断言。
+
+## 最终验收
+
+固定业务源890ee5565bab2e53353e68c3693c445348a13c47。完整门禁13/13，子进程直接捕获退出码0，单调耗时139.80秒；TESTS 573通过/5跳过，既有跳过不算本批已验证。原模型、参数核对52/52，既有Rust/Python与Ops对账、Go静态同源/构建均通过；本批不重建Rust生产二进制。
+
+源审最终确认无剩余阻塞。最终真实浏览器：桌面1418/scroll1418、CDP手机390/scroll390，无JS错误；25→50→61行、更多末页隐藏、Tab始终active，1条坏时间记录可见并计数。金额/原透明度不变。完整门禁一次执行通过，未修改门禁或回测断言。
+
+[完整原始日志](dashboard-data-consistency-20261026/full.log) · [直接退出码](dashboard-data-consistency-20261026/full.json) · [最终定向](dashboard-data-consistency-20261026/targeted-final3.log) · [首轮反例](dashboard-data-consistency-20261026/red.log) · [桌面](dashboard-data-consistency-20261026/desktop.png) · [390手机](dashboard-data-consistency-20261026/mobile-390.png) · [390交互收据](dashboard-data-consistency-20261026/mobile-390.json)。
+
+正式候选承接评估及先前两次发布记录，不重复合原文档分支。临时本地副本/脚本和软链清理；源数据库与生产均未改。本轮停在待用户合入，未部署。

@@ -1,0 +1,156 @@
+F.FFFFFFF.FFFFFF.FFFFF                                                   [100%]
+=================================== FAILURES ===================================
+_________________ test_stale_candle_never_changes_fresh_ledger _________________
+quant/tests/test_dashboard_data_consistency.py:44: in test_stale_candle_never_changes_fresh_ledger
+    assert pm['equity']==pm['ledger_equity']==1000
+E   assert 970.0 == 1000.0
+___________ test_quote_freshness_is_per_symbol_and_numeric[expired] ____________
+quant/tests/test_dashboard_data_consistency.py:62: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['equity']==(1010 if kind=='fresh' else 1000)
+E   assert 1010.0 == 1000
+____________ test_quote_freshness_is_per_symbol_and_numeric[future] ____________
+quant/tests/test_dashboard_data_consistency.py:62: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['equity']==(1010 if kind=='fresh' else 1000)
+E   assert 1010.0 == 1000
+___________ test_quote_freshness_is_per_symbol_and_numeric[no_clock] ___________
+quant/tests/test_dashboard_data_consistency.py:62: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['equity']==(1010 if kind=='fresh' else 1000)
+E   assert 970.0 == 1000
+__________ test_quote_freshness_is_per_symbol_and_numeric[bad_clock] ___________
+quant/tests/test_dashboard_data_consistency.py:61: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['valid'] is True
+           ^^^^^^^^^^^
+E   TypeError: 'NoneType' object is not subscriptable
+------------------------------ Captured log call -------------------------------
+ERROR    dashboard.app:app.py:875 Exception on /api/position_monitor [GET]
+Traceback (most recent call last):
+  File "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/flask/app.py", line 1511, in wsgi_app
+    response = self.full_dispatch_request()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/flask/app.py", line 919, in full_dispatch_request
+    rv = self.handle_user_exception(e)
+         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/flask/app.py", line 917, in full_dispatch_request
+    rv = self.dispatch_request()
+         ^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/xnlh-venv/lib/python3.12/site-packages/flask/app.py", line 902, in dispatch_request
+    return self.ensure_sync(self.view_functions[rule.endpoint])(**view_args)  # type: ignore[no-any-return]
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/wt/codex-dashboard-data-consistency/quant/dashboard/app.py", line 886, in api_position_monitor
+    data = get_cached('position_monitor', 1.5, _get_position_monitor_data)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/wt/codex-dashboard-data-consistency/quant/dashboard/app.py", line 132, in get_cached
+    data = fetcher_func()
+           ^^^^^^^^^^^^^^
+  File "/home/man_shan_ji/wt/codex-dashboard-data-consistency/quant/dashboard/app.py", line 878, in _get_position_monitor_data
+    'price_age_s': int(time.time() - PRICE_CACHE.get('last_updated', 0))
+                   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+ValueError: cannot convert float NaN to integer
+__________ test_quote_freshness_is_per_symbol_and_numeric[bad_event] ___________
+quant/tests/test_dashboard_data_consistency.py:62: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['equity']==(1010 if kind=='fresh' else 1000)
+E   assert 1010.0 == 1000
+__________ test_quote_freshness_is_per_symbol_and_numeric[stale_flag] __________
+quant/tests/test_dashboard_data_consistency.py:62: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['equity']==(1010 if kind=='fresh' else 1000)
+E   assert 1010.0 == 1000
+__________ test_quote_freshness_is_per_symbol_and_numeric[bad_number] __________
+quant/tests/test_dashboard_data_consistency.py:61: in test_quote_freshness_is_per_symbol_and_numeric
+    assert pm['valid'] is True
+E   assert False is True
+______ test_unreadable_baseline_never_becomes_zero_profit[missing_table] _______
+quant/tests/test_dashboard_data_consistency.py:78: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.status_code==503 and response.json['valid'] is False
+E   assert (200 == 503)
+E    +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+__________ test_unreadable_baseline_never_becomes_zero_profit[broken] __________
+quant/tests/test_dashboard_data_consistency.py:78: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.status_code==503 and response.json['valid'] is False
+E   assert (200 == 503)
+E    +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+_________ test_unreadable_baseline_never_becomes_zero_profit[negative] _________
+quant/tests/test_dashboard_data_consistency.py:78: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.status_code==503 and response.json['valid'] is False
+E   assert (200 == 503)
+E    +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+___________ test_unreadable_baseline_never_becomes_zero_profit[nan] ____________
+quant/tests/test_dashboard_data_consistency.py:79: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.json['equity'] is None
+           ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'equity'
+___________ test_unreadable_baseline_never_becomes_zero_profit[inf] ____________
+quant/tests/test_dashboard_data_consistency.py:79: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.json['equity'] is None
+           ^^^^^^^^^^^^^^^^^^^^^^^
+E   KeyError: 'equity'
+__________ test_unreadable_baseline_never_becomes_zero_profit[blank] ___________
+quant/tests/test_dashboard_data_consistency.py:78: in test_unreadable_baseline_never_becomes_zero_profit
+    assert response.status_code==503 and response.json['valid'] is False
+E   assert (200 == 503)
+E    +  where 200 = <WrapperTestResponse streamed [200 OK]>.status_code
+_ test_damaged_signal_times_stay_visible_without_invented_timestamps[invalid-time] _
+quant/tests/test_dashboard_data_consistency.py:102: in test_damaged_signal_times_stay_visible_without_invented_timestamps
+    assert len(rows)==2 and rows[0]['time_valid'] is True
+E   AssertionError: assert (1 == 2)
+E    +  where 1 = len([{'alpha_name': '', 'confidence': None, 'direction': 'LONG', 'display_date': '10-26', ...}])
+___ test_damaged_signal_times_stay_visible_without_invented_timestamps[None] ___
+quant/tests/test_dashboard_data_consistency.py:102: in test_damaged_signal_times_stay_visible_without_invented_timestamps
+    assert len(rows)==2 and rows[0]['time_valid'] is True
+E   AssertionError: assert (1 == 2)
+E    +  where 1 = len([{'alpha_name': '', 'confidence': None, 'direction': 'LONG', 'display_date': '10-26', ...}])
+___ test_damaged_signal_times_stay_visible_without_invented_timestamps[inf] ____
+quant/tests/test_dashboard_data_consistency.py:102: in test_damaged_signal_times_stay_visible_without_invented_timestamps
+    assert len(rows)==2 and rows[0]['time_valid'] is True
+E   AssertionError: assert (1 == 2)
+E    +  where 1 = len([{'alpha_name': '', 'confidence': None, 'direction': 'LONG', 'display_date': '10-26', ...}])
+__ test_real_init_navigation_and_open_state_failure_recovery[quant/dashboard] __
+quant/tests/test_dashboard_data_consistency.py:167: in test_real_init_navigation_and_open_state_failure_recovery
+    assert proc.returncode==0,proc.stderr
+E   AssertionError: AssertionError [ERR_ASSERTION]: More must not close the tab
+E         at runScenario ([stdin]:128:5) {
+E       generatedMessage: false,
+E       code: 'ERR_ASSERTION',
+E       actual: false,
+E       expected: true,
+E       operator: '==',
+E       diff: 'simple'
+E     }
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/mnt/c/Program Files/nodejs/node.exe', '-', '\\\\wsl.localhost\\Ubuntu-24.04\\home\\man_shan_j...sage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '==',\n  diff: 'simple'\n}\n").returncode
+_ test_real_init_navigation_and_open_state_failure_recovery[quant-go/pkg/serve/assets] _
+quant/tests/test_dashboard_data_consistency.py:167: in test_real_init_navigation_and_open_state_failure_recovery
+    assert proc.returncode==0,proc.stderr
+E   AssertionError: AssertionError [ERR_ASSERTION]: More must not close the tab
+E         at runScenario ([stdin]:128:5) {
+E       generatedMessage: false,
+E       code: 'ERR_ASSERTION',
+E       actual: false,
+E       expected: true,
+E       operator: '==',
+E       diff: 'simple'
+E     }
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/mnt/c/Program Files/nodejs/node.exe', '-', '\\\\wsl.localhost\\Ubuntu-24.04\\home\\man_shan_j...sage: false,\n  code: 'ERR_ASSERTION',\n  actual: false,\n  expected: true,\n  operator: '==',\n  diff: 'simple'\n}\n").returncode
+=========================== short test summary info ============================
+FAILED quant/tests/test_dashboard_data_consistency.py::test_stale_candle_never_changes_fresh_ledger
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[expired]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[future]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[no_clock]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[bad_clock]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[bad_event]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[stale_flag]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_quote_freshness_is_per_symbol_and_numeric[bad_number]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[missing_table]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[broken]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[negative]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[nan]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[inf]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_unreadable_baseline_never_becomes_zero_profit[blank]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_damaged_signal_times_stay_visible_without_invented_timestamps[invalid-time]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_damaged_signal_times_stay_visible_without_invented_timestamps[None]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_damaged_signal_times_stay_visible_without_invented_timestamps[inf]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_real_init_navigation_and_open_state_failure_recovery[quant/dashboard]
+FAILED quant/tests/test_dashboard_data_consistency.py::test_real_init_navigation_and_open_state_failure_recovery[quant-go/pkg/serve/assets]
+19 failed, 3 passed in 4.12s
