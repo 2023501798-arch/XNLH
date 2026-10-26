@@ -1,12 +1,14 @@
-- [ ] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`confirmed_stop_timeout_pending_fix`。本批部署在旧源码仍未替换时，collector收到SIGTERM后90秒未退出，systemd Result=timeout/ExecMainStatus9；源与stage/时间线证据见[发布记录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。已恢复服务和持续采集，不代表退出缺陷修复。先核现场collector版本，再离线复现WS/REST停止/flush/锁释放；验收应在短时限内正常退出并保留缓冲，禁止依赖强杀或忽略停服失败；另修发布驱动等待窗口大于停止与启动上限。修复范围需另定，本批不动collector逻辑。Rust交易始终持续运行，不是资金/执行故障。
+> **采集器停止修复开工（codex；2026-10-26）**：user明确“可以 修复”；基于origin/main@1b08ae8，仅采集器停止/flush/锁释放与发布等待预算及正式回归；先核线上版本并离线复现，不停止生产、不读库、不发布。
+
+- [ ] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`targeted_verified_pending_full_gate`。本批部署在旧源码仍未替换时，collector收到SIGTERM后90秒未退出，systemd Result=timeout/ExecMainStatus9；源与stage/时间线证据见[发布记录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。已恢复服务和持续采集，不代表退出缺陷修复。先核现场collector版本，再离线复现WS/REST停止/flush/锁释放；验收应在短时限内正常退出并保留缓冲，禁止依赖强杀或忽略停服失败；另修发布驱动等待窗口大于停止与启动上限。修复范围需另定，本批不动collector逻辑。Rust交易始终持续运行，不是资金/执行故障。
 
 > **目录职责定点发布开工（codex；2026-10-26）**：user明确“合入 部署”；已快进c10077f。实际仅替换trading/__init__.py并停启dashboard/collector，使公共包初始化生效；不上传reference、不删除旧模块、不改Rust/ops/数据库/配置。momentum_selector现场与仓内仅CRLF/LF差异，保持原件。Go清单候选已在隔离环境构建和dry-run验证，主工作树由agy占用，不覆盖其本地bin。
 
-- [x] **T-DEP-20261026-DIRECTORY-CLARITY**（codex）：`deployed_verified_pending_docs_merge`；已发布init102dff08；10:04:36 UTC dashboard2900248/collector2900249启动，10:09:53稳定active/NRestarts0、采样文件增长、real2855416不变；临时目录清理。停服超时后先核旧源未替换，再按原授权前向续行；未回滚/未读库。Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[清单](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。
+- [x] **T-DEP-20261026-DIRECTORY-CLARITY**（codex）：`merged_main_1b08ae8_deployed_verified`；已发布init102dff08；10:04:36 UTC dashboard2900248/collector2900249启动，10:09:53稳定active/NRestarts0、采样文件增长、real2855416不变；临时目录清理。停服超时后先核旧源未替换，再按原授权前向续行；未回滚/未读库。Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[清单](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md)。
 
 > **目录职责整理开工（codex；2026-10-26）**：user明确“Implement the proposed plan.”；基于origin/main@0b43c76，迁移四个冻结引擎模块及十二个归档兼容模块到quant/reference/trading，保留trading.*兼容接口、现役路径与生产边界；先反向测试，之后原样迁移、发布包导入验证与全量门禁。不自动合入、部署或搬库，不触动agy工作树。
 
-- [ ] **T-OPS-20261026-DIRECTORY-CLARITY**（codex）：`merged_main_c10077f`；十六模块原样迁移、5布局/闭包与99相关通过、52/52参数及Go清单race通过；补齐原清单缺失的momentum_selector依赖。固定94ab8b0最终13/13、直接退出0、578通过/5既有跳过；一个已授权只读审阅通过。两次完整失败为静态测试硬编码旧源路径，修寻址后原九条assert保留。已合main c10077f并完成init单件及双Python服务发布；Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
+- [x] **T-OPS-20261026-DIRECTORY-CLARITY**（codex）：`merged_main_c10077f`；十六模块原样迁移、5布局/闭包与99相关通过、52/52参数及Go清单race通过；补齐原清单缺失的momentum_selector依赖。固定94ab8b0最终13/13、直接退出0、578通过/5既有跳过；一个已授权只读审阅通过。两次完整失败为静态测试硬编码旧源路径，修寻址后原九条assert保留。已合main c10077f并完成init单件及双Python服务发布；Go05d9d340已在主仓回到干净main后原子安装，旧件留底。见[记录](../../archive/docs/DIRECTORY_CLARITY_CODEX_20261026.md)。
 
 > **面板五项一致性发布开工（codex；2026-10-26）**：user明确“合入 部署”；候选已快进f70b9b4，仅准备app.py与共享panel.js、dashboard单服务；本批只读线上文件/服务/日志，无读库/凭据访问。来源干净、旧件与758f8f9一致，备份/原子替换/重启/只读后检及精确清理按本批授权执行，不含交易二进制或其他服务。
 

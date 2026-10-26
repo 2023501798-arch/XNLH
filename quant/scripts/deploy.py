@@ -20,6 +20,7 @@ Deploy — 本地→云端 一键部署 (Phase 4, 固化 SYSTEM_MANUAL §11 流�
 import argparse
 import base64
 import hashlib
+import shlex
 import subprocess
 import sys
 import os
@@ -231,6 +232,28 @@ def ssh(cmd_remote):
     return sh(f'ssh {SSH_OPTS} {HOST} "{cmd_remote}"')
 
 
+# Existing units allow 90s to stop and 90s to start. Leave another 30s for
+# readiness and 30s for transport; a 90s client deadline races systemd itself.
+SERVICE_ACTION_TIMEOUT_S = 240
+
+
+def service_action(action, services):
+    if action not in ('stop', 'start', 'restart') or not services:
+        raise ValueError('A service action and nonempty service list are required')
+    remote = shlex.join(['sudo', 'systemctl', action, *services])
+    command = ['ssh', *shlex.split(SSH_OPTS), HOST, remote]
+    try:
+        result = subprocess.run(command, capture_output=True, text=True,
+                                timeout=SERVICE_ACTION_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        print('!! 服务SSH等待超时；远端结果未确认，请只读核查服务与日志，不自动重试或回滚')
+        return False
+    if result.returncode != 0:
+        print('!! 服务操作失败:', (result.stderr or result.stdout)[:300])
+        return False
+    return True
+
+
 def md5sum(path):
     h = hashlib.md5()
     with open(path, 'rb') as f:
@@ -292,7 +315,7 @@ def main():
     ok = True
     if args.full:
         print('  [--full] 停止服务...')
-        if not ssh('sudo systemctl stop ' + ' '.join(SERVICES)):
+        if not service_action('stop', SERVICES):
             print('!! 停服失败 — 中止清空')
             return 1
         # 打回项修复 (2026-08-23 验收): 清空前必须先备份下行服务器权威账本/K线库 —
@@ -500,7 +523,7 @@ def main():
         print('  [--no-restart-real] 仅重启除 xnlh-real 外的服务: ' + ', '.join(services_to_restart))
 
     if services_to_restart:
-        ok &= ssh('sudo systemctl restart ' + ' '.join(services_to_restart))
+        ok &= service_action('restart', services_to_restart)
 
     # 冒烟: 引擎起来后 equity 循环应在 2 分钟内刷新 (人工确认日志亦可)
     print('=== 完成 ===')

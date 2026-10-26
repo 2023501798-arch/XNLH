@@ -155,21 +155,34 @@ class MarketDataWriter:
         self.last_flush = time.time()
 
     def close_all(self):
-        self.flush()
+        # A stopped collector must not report success with unwritten samples.
+        errors = []
+        for symbol in list(self.buffers):
+            try:
+                self.flush_symbol(symbol)
+            except Exception as exc:
+                errors.append(f"{symbol}: {exc}")
+            if self.buffers.get(symbol):
+                errors.append(f"{symbol}: {len(self.buffers[symbol])} records not flushed")
+        if errors:
+            raise OSError("Collector final flush failed: " + "; ".join(errors))
 
 
 class RequestBudget:
     """Thread-safe rolling-minute research budget, including every retry."""
-    def __init__(self, limit=480, clock=time.monotonic, sleep=time.sleep):
+    def __init__(self, limit=480, clock=time.monotonic, sleep=time.sleep, stop_requested=None):
         from collections import deque
         import threading
         self.limit, self.clock, self.sleep = limit, clock, sleep
         self.calls, self.lock = deque(), threading.Lock()
+        self.stop_requested = stop_requested
 
     def acquire(self, weight=2):
         if weight <= 0 or weight > self.limit:
             raise ValueError('invalid request weight')
         while True:
+            if self.stop_requested is not None and self.stop_requested():
+                raise CollectorStopped("Collector stopped before REST request")
             with self.lock:
                 now = self.clock()
                 while self.calls and self.calls[0][0] <= now - 60:
@@ -178,7 +191,13 @@ class RequestBudget:
                     self.calls.append((now, weight))
                     return
                 delay = max(0.01, self.calls[0][0] + 60 - now)
-            self.sleep(delay)
+            # Signal handlers only change a boolean; no Event/Condition lock
+            # can be re-entered by a SIGTERM on the main thread.
+            self.sleep(min(delay, 0.1) if self.stop_requested is not None else delay)
+
+
+class CollectorStopped(Exception):
+    """A local stop request, not an exchange/network failure."""
 
 
 class WsMarketCollector:
@@ -186,6 +205,7 @@ class WsMarketCollector:
     WS_URL = 'wss://api.hyperliquid.xyz/ws'
     PING_S = 20
     STALL_S = 30
+    CLOSE_TIMEOUT_S = 2
 
     def __init__(
         self,
@@ -231,6 +251,13 @@ class WsMarketCollector:
         self.last_msg_time = time.time()
         self._last_ttl = 0.0
         self.running = True
+        self._loop = None
+        self._stop_event = None
+
+    def request_stop(self):
+        self.running = False
+        if self._loop is not None and self._stop_event is not None:
+            self._loop.call_soon_threadsafe(self._stop_event.set)
 
     def prune_old_files(self):
         if self.dry_run:
@@ -323,7 +350,7 @@ class WsMarketCollector:
             'feed': 'ws',
         }
 
-    def flush_tick(self):
+    def _sample_books(self):
         now_ms = int(time.time() * 1000)
         hour_str = datetime.now(timezone.utc).strftime('%Y%m%d_%H')
         for api_name, entry in list(self.books.items()):
@@ -345,26 +372,35 @@ class WsMarketCollector:
             self.last_written[api_name] = sig
             self.stats['written'] += 1
 
-        # Flush trades
+    def _drain_trades(self):
         if self.with_trades and self.trades_buf:
             for sym, recs in list(self.trades_buf.items()):
                 if not recs:
                     continue
-                for r in recs:
-                    h_str = datetime.fromtimestamp(r['ts'] / 1000.0, tz=timezone.utc).strftime('%Y%m%d_%H')
-                    if self.dry_run:
-                        logger.info(f"[DRY-RUN] [TRADE] {sym} {r['side']} px={r['px']} sz={r['sz']}")
-                    elif self.trades_writer:
-                        self.trades_writer.write_record(sym, r, h_str)
-                self.stats['trades_written'] += len(recs)
-                recs.clear()
+                consumed = 0
+                try:
+                    for r in recs:
+                        h_str = datetime.fromtimestamp(r['ts'] / 1000.0, tz=timezone.utc).strftime('%Y%m%d_%H')
+                        if self.dry_run:
+                            logger.info(f"[DRY-RUN] [TRADE] {sym} {r['side']} px={r['px']} sz={r['sz']}")
+                        elif self.trades_writer:
+                            self.trades_writer.write_record(sym, r, h_str)
+                        consumed += 1
+                finally:
+                    # On a later write failure, already transferred records
+                    # belong to the writer buffer, not to the retry queue.
+                    del recs[:consumed]
+                    self.stats['trades_written'] += consumed
             self.trades_buf.clear()
 
+    def flush_tick(self, *, prune=True):
+        self._sample_books()
+        self._drain_trades()
         if self.writer and (time.time() - self.writer.last_flush >= 10.0):
             self.writer.flush()
         if self.trades_writer and (time.time() - self.trades_writer.last_flush >= 10.0):
             self.trades_writer.flush()
-        if time.time() - self._last_ttl > 3600:
+        if prune and time.time() - self._last_ttl > 3600:
             self.prune_old_files()
 
     async def _consume(self, ws):
@@ -433,28 +469,42 @@ class WsMarketCollector:
         if self.with_trades:
             subs.extend([{'method': 'subscribe', 'subscription': {'type': 'trades', 'coin': self.sym_to_api[s]}} for s in self.symbols])
 
-        async with websockets.connect(self.WS_URL, ping_interval=None, open_timeout=15) as ws:
-            for s in subs:
-                await ws.send(json.dumps(s))
-            self.last_msg_time = time.time()
-            logger.info(f'已通过 WebSocket 订阅 {len(self.symbols)} 个标的 (l2Book + trades={self.with_trades}) (零 REST 权重) | '
-                        f'L2: {self.data_dir} | Trades: {self.trades_dir}')
-            tasks = [
-                asyncio.create_task(self._consume(ws)),
-                asyncio.create_task(self._pinger(ws)),
-                asyncio.create_task(self._flusher()),
-                asyncio.create_task(self._watchdog()),
-            ]
-            if max_duration is not None and max_duration > 0:
-                tasks.append(asyncio.create_task(self._duration_timer(max_duration)))
+        # Cancellation must also reach connection/subscription waits, not only recv.
+        tasks = []
+        try:
+            async with websockets.connect(
+                self.WS_URL, ping_interval=None, open_timeout=15,
+                close_timeout=self.CLOSE_TIMEOUT_S,
+            ) as ws:
+                for subscription in subs:
+                    await ws.send(json.dumps(subscription))
+                self.last_msg_time = time.time()
+                logger.info(f'已通过 WebSocket 订阅 {len(self.symbols)} 个标的 (l2Book + trades={self.with_trades}) (零 REST 权重) | '
+                            f'L2: {self.data_dir} | Trades: {self.trades_dir}')
+                tasks = [
+                    asyncio.create_task(self._consume(ws)),
+                    asyncio.create_task(self._pinger(ws)),
+                    asyncio.create_task(self._flusher()),
+                    asyncio.create_task(self._watchdog()),
+                ]
+                if max_duration is not None and max_duration > 0:
+                    tasks.append(asyncio.create_task(self._duration_timer(max_duration)))
+                try:
+                    done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+                    for task in done:
+                        task.result()
+                finally:
+                    for task in tasks:
+                        task.cancel()
+                    await asyncio.gather(*tasks, return_exceptions=True)
+        finally:
+            # All producers are joined before any caller drains shared buffers.
+            for task in tasks:
+                if not task.done():
+                    task.cancel()
+            await asyncio.gather(*tasks, return_exceptions=True)
 
-            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
-            for task in pending:
-                task.cancel()
-            for task in done:
-                task.result()
-
-    async def run_async(self, duration_s: int = 0):
+    async def _run_sessions(self, duration_s: int = 0):
         started = time.time()
         backoff = 2.0
         self.prune_old_files()
@@ -483,12 +533,45 @@ class WsMarketCollector:
             await asyncio.sleep(min(backoff, remaining if remaining else backoff))
             backoff = min(backoff * 2, 60.0)
 
-        if self.writer:
-            self.writer.flush()
-            self.writer.close_all()
-        if self.trades_writer:
-            self.trades_writer.flush()
-            self.trades_writer.close_all()
+    def _finish_writers(self):
+        errors = []
+        # Independently drain both streams even when one output path fails.
+        for drain in (self._sample_books, self._drain_trades):
+            try:
+                drain()
+            except Exception as exc:
+                errors.append(f"pending records: {exc}")
+        for writer in (self.writer, self.trades_writer):
+            if writer is None:
+                continue
+            try:
+                writer.close_all()
+            except Exception as exc:
+                errors.append(str(exc))
+        if errors:
+            raise OSError("WS collector shutdown: " + "; ".join(errors))
+
+    async def run_async(self, duration_s: int = 0):
+        self._loop = asyncio.get_running_loop()
+        self._stop_event = asyncio.Event()
+        runner = stop_waiter = None
+        try:
+            if not self.running:
+                return
+            runner = asyncio.create_task(self._run_sessions(duration_s))
+            stop_waiter = asyncio.create_task(self._stop_event.wait())
+            done, _ = await asyncio.wait((runner, stop_waiter), return_when=asyncio.FIRST_COMPLETED)
+            if runner in done:
+                runner.result()
+        finally:
+            for task in (runner, stop_waiter):
+                if task is not None and not task.done():
+                    task.cancel()
+            await asyncio.gather(*(t for t in (runner, stop_waiter) if t is not None),
+                                 return_exceptions=True)
+            self._loop = None
+            self._stop_event = None
+            self._finish_writers()
         logger.info(f"WS 采集器停止 | 累计统计: {self.stats}")
 
     def run(self, duration_s: int = 0):
@@ -511,7 +594,7 @@ class MarketCollector:
         self.symbols = symbols or DEFAULT_TARGET_SYMBOLS
         self.levels = levels
         self.interval_s = max(5.0, interval_s)
-        self.request_budget = RequestBudget(480)
+        self.request_budget = RequestBudget(480, stop_requested=lambda: not self.running)
         self.fetch_errors = 0
         self.data_dir = data_dir or get_default_data_dir()
         self.ttl_days = ttl_days
@@ -533,6 +616,18 @@ class MarketCollector:
             self.target_meta[s] = {'market': market, 'api_name': api_name}
 
         self.last_prune_time = 0.0
+
+    def request_stop(self):
+        # Called directly by Python signal handlers: never take a thread lock.
+        self.running = False
+
+    def _wait_interval(self, seconds):
+        deadline = time.monotonic() + seconds
+        while self.running:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return
+            time.sleep(min(remaining, 0.1))
 
     def prune_old_files(self):
         if self.dry_run or not self.data_dir.exists():
@@ -567,6 +662,8 @@ class MarketCollector:
         in_sess = is_in_session(market, now)
 
         try:
+            if not self.running:
+                return None
             book = self.client.get_l2_book(api_name, depth_levels=self.levels)
             recv_ms = int(time.time() * 1000)
             bids = book.get('bids', [])
@@ -594,6 +691,8 @@ class MarketCollector:
                 'bids': [(round(p, 4), round(s, 2)) for p, s in bids[:self.levels]],
                 'asks': [(round(p, 4), round(s, 2)) for p, s in asks[:self.levels]]
             }
+        except CollectorStopped:
+            return None
         except Exception as e:
             self.fetch_errors += 1
             logger.warning('L2 fetch failed for %s: %s (errors=%s, http429=%s)',
@@ -604,6 +703,12 @@ class MarketCollector:
         futures = {executor.submit(self._fetch_single_book, s): s for s in self.symbols}
         saved_count = 0
         for f in futures:
+            if not self.running:
+                # Join already-running bounded HTTP requests; do not start queued ones.
+                for pending in futures:
+                    pending.cancel()
+            if f.cancelled():
+                continue
             res = f.result()
             if res:
                 saved_count += 1
@@ -624,39 +729,40 @@ class MarketCollector:
         cycle_count = 0
         total_records = 0
 
-        with ThreadPoolExecutor(max_workers=min(5, len(self.symbols))) as executor:
-            while self.running:
-                t0 = time.time()
-                now_utc = datetime.now(timezone.utc)
-                hour_str = now_utc.strftime('%Y%m%d_%H')
+        try:
+            with ThreadPoolExecutor(max_workers=min(5, len(self.symbols))) as executor:
+                while self.running:
+                    t0 = time.time()
+                    now_utc = datetime.now(timezone.utc)
+                    hour_str = now_utc.strftime('%Y%m%d_%H')
 
-                if t0 - self.last_prune_time > 3600:
-                    self.prune_old_files()
+                    if t0 - self.last_prune_time > 3600:
+                        self.prune_old_files()
 
-                saved = self.run_cycle(executor, hour_str)
-                cycle_count += 1
-                total_records += saved
+                    saved = self.run_cycle(executor, hour_str)
+                    cycle_count += 1
+                    total_records += saved
 
-                if self.writer and (time.time() - self.writer.last_flush > 10.0):
-                    self.writer.flush()
+                    if self.writer and (time.time() - self.writer.last_flush > 10.0):
+                        self.writer.flush()
 
-                if cycle_count % 30 == 0:
-                    elapsed = time.time() - start_time
-                    logger.info(f"[采样心跳] 已运行 {elapsed:.0f}s ({cycle_count} 轮), "
-                                f"累计入库快照 {total_records} 条, "
-                                f"当前轮捕获 {saved}/{len(self.symbols)} 只标的")
+                    if cycle_count % 30 == 0:
+                        elapsed = time.time() - start_time
+                        logger.info(f"[采样心跳] 已运行 {elapsed:.0f}s ({cycle_count} 轮), "
+                                    f"累计入库快照 {total_records} 条, "
+                                    f"当前轮捕获 {saved}/{len(self.symbols)} 只标的")
 
-                if duration_s > 0 and (time.time() - start_time) >= duration_s:
-                    logger.info(f"已达到预定运行时间 {duration_s} 秒, 正常退出循环")
-                    break
+                    if duration_s > 0 and (time.time() - start_time) >= duration_s:
+                        logger.info(f"已达到预定运行时间 {duration_s} 秒, 正常退出循环")
+                        break
 
-                spent = time.time() - t0
-                sleep_s = max(0.05, self.interval_s - spent)
-                time.sleep(sleep_s)
+                    spent = time.time() - t0
+                    sleep_s = max(0.05, self.interval_s - spent)
+                    self._wait_interval(sleep_s)
 
-        if self.writer:
-            self.writer.flush()
-            self.writer.close_all()
+        finally:
+            if self.writer:
+                self.writer.close_all()
         logger.info(f"REST 采集器安全停止, 共采集 {total_records} 根 L2 快照")
 
 
@@ -731,8 +837,7 @@ def main():
     )
 
     def handle_signal(sig, frame):
-        logger.info(f"接收到停止信号 ({sig}), 正在优雅关闭并 flush 数据...")
-        collector.running = False
+        collector.request_stop()
 
     signal.signal(signal.SIGINT, handle_signal)
     signal.signal(signal.SIGTERM, handle_signal)
