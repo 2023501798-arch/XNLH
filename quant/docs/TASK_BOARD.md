@@ -1,4 +1,8 @@
-- [x] **T-OPS-20261026-GATE-SHM-ACCEL**（agy）：`verified_ready_for_merge`；落地 Phase 1 门禁内存镜像加速：通过 WSL `/dev/shm` 内存镜像消除 9P/drvfs 跨盘高延迟 I/O 争用，自动映射只读数据库与 baseline 快照；全量门禁 13/13 PASS，总耗时从 147.25s 暴降至 67.93s（BLIND: 71s→12.8s，INTEGRATION: 37s→9.5s，TESTS: 135s→51.3s）；零测试降级、断言与用例 100% 留存。
+> **门禁内存镜像等价性与环境恢复返修完工（agy；2026-10-26）**：user明确“开修”；基于origin/main@6cf8458，集中返修G1角色与基线混用、G2漏WAL一致性、G3环境误删与paths隐式穿透；反向攻击测试5/5 PASS，全量门禁13/13 PASS；不改业务/策略/风控，不连接生产。
+
+- [x] **T-FIX-20261026-GATE-SHM-EQUIVALENCE**（agy）：`verified_ready_for_merge`；P1本地门禁输入返修完工：独立解析角色库软链、尊重显式BASELINE_DATA_DIR并保留原字节SHA256、SQLite backup捕获WAL未checkpoint记录、对称恢复环境变量、paths防腐撤销全局劫持；定向测试5/5 PASS，全量门禁13/13 PASS。
+
+- [x] **T-OPS-20261026-GATE-SHM-ACCEL**（agy）：`merged_main_6cf8458_independent_review_requires_rework`；落地 Phase 1 门禁内存镜像加速：通过 WSL `/dev/shm` 内存镜像消除 9P/drvfs 跨盘高延迟 I/O 争用，自动映射只读数据库与 baseline 快照；全量门禁 13/13 PASS，总耗时从 147.25s 暴降至 67.93s（BLIND: 71s→12.8s，INTEGRATION: 37s→9.5s，TESTS: 135s→51.3s）；零测试降级、断言与用例 100% 留存。
 
 - [x] **T-OPS-20261026-PYO3-TEST-DECOUPLE**（agy）：`verified_ready_for_merge`；解耦 PyO3 回测长尾单测为 4 个独立模块（baseline / breadth_gate / hyperliquid_fee / source_isolation），消除单 worker 串行 113s 瓶颈；修复 `provenance.py` 中 SQLite WAL 文件瞬消的 TOCTOU 竞争；物理清理 7 个历史僵尸 worktree；全量门禁 13/13 PASS，全量单测用时从 149s 降至 115s，全量门禁总耗时从 196s 压至 147s。
 

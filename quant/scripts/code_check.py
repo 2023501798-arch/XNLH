@@ -42,9 +42,10 @@ def record(name, ok, detail='', elapsed=None):
         print(f"  [{status_str}] {name:<16}{t_str}" + (f" — {detail}" if detail else ''), flush=True)
 
 
-def sh(cmd, cwd=None):
+def sh(cmd, cwd=None, env=None):
     r = subprocess.run(cmd, shell=True, capture_output=True, text=True,
-                       encoding='utf-8', errors='replace', cwd=cwd or ROOT)
+                       encoding='utf-8', errors='replace', cwd=cwd or ROOT,
+                       env=env if env is not None else os.environ)
     return r.returncode == 0, (r.stdout or '') + (r.stderr or '')
 
 
@@ -139,12 +140,13 @@ def check_parity_contract():
     record('PARITY_CONTRACT', ok and 'passed' in out, out.strip().splitlines()[-1] if out.strip() else 'no output', elapsed=time.monotonic() - t0)
 
 
-def check_integration(full=False):
+def check_integration(full=False, data_dir=None):
     t0 = time.monotonic()
     if not full:
         record('INTEGRATION', 'SKIP', '跳过选股全链集成仿真 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
         return
-    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_integration.py')
+    env = dict(os.environ, XNLH_DATA_DIR=data_dir) if data_dir else None
+    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_integration.py', env=env)
     line = [l for l in out.splitlines() if 'RESULT' in l]
     record('INTEGRATION', ok and '0 FAIL' in out, line[0].strip() if line else out[-80:], elapsed=time.monotonic() - t0)
 
@@ -210,54 +212,98 @@ def _resolve_db(name):
     return None
 
 
-class ShmGateCache:
-    """WSL/Linux 内存镜像加速器:
-    在 /dev/shm 建立只读数据库副本，规避 Windows NTFS 跨盘 9P/drvfs 高延迟 I/O 争用。
-    门禁 Phase 2 期间为重型并发任务提供物理只读 RAM 吞吐，结束后安全自毁。
+def _snapshot_sqlite(src_path: str, dst_path: str):
+    """通过 SQLite 原生 backup API 创建物理一致性只读快照。
+    确保即便源库存在未 checkpoint 的已提交 WAL 事务，快照也包含完整一致数据。
+    若源非有效 SQLite 数据库则回退为安全普通复制。
     """
-    def __init__(self, enabled=True):
+    dst_parent = os.path.dirname(dst_path)
+    if dst_parent and not os.path.exists(dst_parent):
+        os.makedirs(dst_parent, exist_ok=True)
+    try:
+        src_uri = f"file:{os.path.realpath(src_path)}?mode=ro"
+        with sqlite3.connect(src_uri, uri=True) as src_conn:
+            with sqlite3.connect(dst_path) as dst_conn:
+                src_conn.backup(dst_conn)
+    except Exception:
+        shutil.copyfile(src_path, dst_path)
+
+
+class ShmGateCache:
+    """WSL/Linux 内存镜像加速器 (T-FIX-20261026-GATE-SHM-EQUIVALENCE):
+    在 /dev/shm 建立只读数据库副本，规避 Windows NTFS 跨盘 9P/drvfs 高延迟 I/O 争用。
+    严格满足四项等价性与恢复不变量：
+    1. 角色独立：alpha_os.db 与 hyperliquid_1h.db 分别解析来源，仅在底层文件同一（samefile）时复用软链，严禁实体混用；
+    2. 显式基线：优先尊重调用者显式传入的 BASELINE_DATA_DIR，按快照原件复制/镜像，绝不以实时库替代固定快照；
+    3. WAL 一致性：使用 SQLite 原生 backup API 捕获源库已提交未 checkpoint 的 WAL 记录，确保快照 100% 数据等价；
+    4. 环境恢复：精确追踪并还原自身注入的环境变量，未启用（enabled=False）或初始化失败时绝对不修改/不删除调用者已有环境。
+    """
+    def __init__(self, enabled=True, base_dir=None):
         self.enabled = enabled
+        self.base_dir = base_dir
         self.temp_dir = None
-        self.orig_env = None
-        self.orig_baseline_env = None
+        self._applied_env = {}
+
+    def _set_env(self, key: str, value: str):
+        if key not in self._applied_env:
+            self._applied_env[key] = (key in os.environ, os.environ.get(key))
+        os.environ[key] = value
 
     def __enter__(self):
         if not self.enabled:
             return self
-        shm_path = Path('/dev/shm')
-        if not shm_path.exists() or not os.access('/dev/shm', os.W_OK):
+
+        target_base = Path(self.base_dir) if self.base_dir else Path('/dev/shm')
+        if not target_base.exists() or not os.access(str(target_base), os.W_OK):
             return self
-        source_db = _resolve_db('alpha_os.db')
-        if not source_db or not os.path.exists(source_db):
+
+        alpha_src = _resolve_db('alpha_os.db')
+        if not alpha_src or not os.path.exists(alpha_src):
             return self
+
         try:
-            self.temp_dir = tempfile.mkdtemp(prefix='xnlh_gate_shm_', dir='/dev/shm')
-            target_db = os.path.join(self.temp_dir, 'alpha_os.db')
-            shutil.copyfile(source_db, target_db)
-            target_hl = os.path.join(self.temp_dir, 'hyperliquid_1h.db')
-            try:
-                os.symlink('alpha_os.db', target_hl)
-            except OSError:
-                shutil.copyfile(source_db, target_hl)
+            self.temp_dir = tempfile.mkdtemp(prefix='xnlh_gate_shm_', dir=str(target_base))
+            target_alpha = os.path.join(self.temp_dir, 'alpha_os.db')
+            _snapshot_sqlite(alpha_src, target_alpha)
 
-            # 同时镜像 data/baseline 固定快照库 (alpha_os.db, hyperliquid_1h.db, universe.db)
-            baseline_dir = os.path.join(self.temp_dir, 'baseline')
-            os.makedirs(baseline_dir, exist_ok=True)
-            try:
-                os.symlink(target_db, os.path.join(baseline_dir, 'alpha_os.db'))
-                os.symlink(target_db, os.path.join(baseline_dir, 'hyperliquid_1h.db'))
-            except OSError:
-                shutil.copyfile(target_db, os.path.join(baseline_dir, 'alpha_os.db'))
-                shutil.copyfile(target_db, os.path.join(baseline_dir, 'hyperliquid_1h.db'))
+            # 1. 独立解析 hyperliquid_1h.db (G1 修复: 角色独立)
+            hl_src = _resolve_db('hyperliquid_1h.db')
+            if hl_src and os.path.exists(hl_src):
+                target_hl = os.path.join(self.temp_dir, 'hyperliquid_1h.db')
+                is_same = False
+                try:
+                    is_same = os.path.samefile(alpha_src, hl_src)
+                except OSError:
+                    is_same = os.path.realpath(alpha_src) == os.path.realpath(hl_src)
+                if is_same:
+                    try:
+                        os.symlink('alpha_os.db', target_hl)
+                    except OSError:
+                        _snapshot_sqlite(hl_src, target_hl)
+                else:
+                    _snapshot_sqlite(hl_src, target_hl)
 
-            src_univ = os.path.join(ROOT, 'data', 'baseline', 'universe.db')
-            if os.path.exists(src_univ):
-                shutil.copyfile(src_univ, os.path.join(baseline_dir, 'universe.db'))
+            # 2. 显式固定 BASELINE_DATA_DIR 处理 (G1 修复: 尊重显式基线)
+            caller_baseline = os.environ.get('BASELINE_DATA_DIR')
+            baseline_source_dir = Path(caller_baseline) if caller_baseline else Path(ROOT) / 'data' / 'baseline'
+            if baseline_source_dir.exists() and baseline_source_dir.is_dir():
+                mirrored_baseline = os.path.join(self.temp_dir, 'baseline')
+                os.makedirs(mirrored_baseline, exist_ok=True)
+                for item in baseline_source_dir.iterdir():
+                    if item.is_file() and not item.name.endswith(('-wal', '-shm')):
+                        target_file = os.path.join(mirrored_baseline, item.name)
+                        try:
+                            if item.is_symlink():
+                                link_target = os.readlink(str(item))
+                                os.symlink(link_target, target_file)
+                            else:
+                                shutil.copyfile(str(item), target_file)
+                        except OSError:
+                            shutil.copyfile(str(item), target_file)
+                self._set_env('BASELINE_DATA_DIR', mirrored_baseline)
 
-            self.orig_env = os.environ.get('XNLH_SHM_DATA_DIR')
-            self.orig_baseline_env = os.environ.get('BASELINE_DATA_DIR')
-            os.environ['XNLH_SHM_DATA_DIR'] = self.temp_dir
-            os.environ['BASELINE_DATA_DIR'] = baseline_dir
+            # 3. 注册只读内存镜像路径环境变量
+            self._set_env('XNLH_SHM_DATA_DIR', self.temp_dir)
         except Exception:
             self.cleanup()
         return self
@@ -269,14 +315,13 @@ class ShmGateCache:
             except Exception:
                 pass
             self.temp_dir = None
-        if self.orig_env is not None:
-            os.environ['XNLH_SHM_DATA_DIR'] = self.orig_env
-        else:
-            os.environ.pop('XNLH_SHM_DATA_DIR', None)
-        if self.orig_baseline_env is not None:
-            os.environ['BASELINE_DATA_DIR'] = self.orig_baseline_env
-        else:
-            os.environ.pop('BASELINE_DATA_DIR', None)
+
+        for key, (was_set, orig_val) in self._applied_env.items():
+            if was_set:
+                os.environ[key] = orig_val
+            else:
+                os.environ.pop(key, None)
+        self._applied_env.clear()
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         self.cleanup()
@@ -346,7 +391,7 @@ def check_data():
            elapsed=time.monotonic() - t0)
 
 
-def check_blind(full=False, skip=False):
+def check_blind(full=False, skip=False, data_dir=None):
     t0 = time.monotonic()
     if not full:
         record('BLIND', 'SKIP', '跳过 14 天滚动盲测 (快速模式; 提 PR/合主干请跑 --full)', elapsed=time.monotonic() - t0)
@@ -354,8 +399,9 @@ def check_blind(full=False, skip=False):
     if skip:
         record('BLIND', 'SKIP', 'skipped (--skip-blind)', elapsed=time.monotonic() - t0)
         return
+    env = dict(os.environ, XNLH_DATA_DIR=data_dir) if data_dir else None
     ok, out = sh(f'"{sys.executable}" -m quant.universe.rolling_backtest '
-                 f'--mode v2 --pool 5 --days 14 --capital 500')
+                 f'--mode v2 --pool 5 --days 14 --capital 500', env=env)
     line = [l for l in out.splitlines() if 'Total Return' in l]
     overlap_free = '[U-1] overlap guard' in out
     record('BLIND', ok and overlap_free,
@@ -363,13 +409,14 @@ def check_blind(full=False, skip=False):
            elapsed=time.monotonic() - t0)
 
 
-def check_ops_parity(full=False):
+def check_ops_parity(full=False, data_dir=None):
     """Ops 生产双端 (Python vs Rust) 100% 对账门禁 verify_ops_parity.py。"""
     t0 = time.monotonic()
     if not full:
         record('OPS_PARITY', 'SKIP', '跳过 Ops 双端长周期对账 (快速模式; --full 启用)', elapsed=time.monotonic() - t0)
         return
-    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_ops_parity.py')
+    env = dict(os.environ, XNLH_DATA_DIR=data_dir) if data_dir else None
+    ok, out = sh(f'"{sys.executable}" quant/scripts/verify_ops_parity.py', env=env)
     line = [l for l in out.splitlines() if 'ALL OPS PARITY' in l]
     detail = line[0].strip() if line else out[-80:]
     record('OPS_PARITY', ok and 'ALL OPS PARITY CHECKS PASSED' in out, detail, elapsed=time.monotonic() - t0)
@@ -546,13 +593,14 @@ if __name__ == '__main__':
     # ── Phase 2: 重型任务并发执行 (充分利用 16 核并发, 消除单进程死等) ──
     from concurrent.futures import ThreadPoolExecutor
 
-    with ShmGateCache(enabled=full_mode):
+    with ShmGateCache(enabled=full_mode) as shm:
+        shm_data_dir = shm.temp_dir
         heavy_tasks = [
-            lambda: check_blind(full=full_mode, skip=skip_blind),
+            lambda: check_blind(full=full_mode, skip=skip_blind, data_dir=shm_data_dir),
             lambda: check_tests(full=full_mode),
-            lambda: check_integration(full=full_mode),
+            lambda: check_integration(full=full_mode, data_dir=shm_data_dir),
             lambda: check_rust_parity(full=full_mode),
-            lambda: check_ops_parity(full=full_mode),
+            lambda: check_ops_parity(full=full_mode, data_dir=shm_data_dir),
             lambda: check_go(full=full_mode),
         ]
 

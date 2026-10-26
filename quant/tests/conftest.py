@@ -12,7 +12,6 @@ import tempfile
 # not in a fixture (fixtures run after those module-level side effects).
 _TEST_DATA = tempfile.TemporaryDirectory(prefix='xnlh-pytest-')
 os.environ['XNLH_DATA_DIR'] = _TEST_DATA.name
-os.environ['XNLH_TEST_ISOLATION'] = '1'
 os.environ['PYTHON_DOTENV_DISABLED'] = '1'
 for _name in ('HL_AGENT_PRIVATE_KEY', 'HL_MASTER_ADDRESS', 'HL_ACCOUNT_ADDRESS',
               'TELEGRAM_BOT_TOKEN', 'TELEGRAM_CHAT_ID', 'TG_BOT_TOKEN', 'TG_CHAT_ID'):
