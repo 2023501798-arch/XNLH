@@ -1,0 +1,30 @@
+[
+  {
+    "stage": "stopped",
+    "utc": "2026-10-26 00:29:48"
+  },
+  {
+    "stage": "replaced",
+    "utc": "2026-10-26 00:29:48",
+    "files": {
+      "quant/dashboard/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+      "quant/dashboard/static/js/panel.js": "4626d532d58597ba6054efa08036c83f0b0d3d5c964e173e2baee0318a4d78e8"
+    }
+  },
+  {
+    "stage": "started",
+    "utc": "2026-10-26 00:29:49",
+    "service": {
+      "MainPID": "2889378",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 00:29:48 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service"
+    },
+    "workers": [
+      "2889380"
+    ],
+    "unauth_http": 401
+  }
+]

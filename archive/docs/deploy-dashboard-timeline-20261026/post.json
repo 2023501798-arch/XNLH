@@ -1,0 +1,99 @@
+{
+  "utc": "2026-10-26 00:30:39",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-real.service",
+      "cmdline_sha256": "208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d",
+      "running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+      "unit_sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "2889378",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 00:29:48 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service",
+      "cmdline_sha256": "ada66e1222de189672b51f87fbe3515b24aa2ca90d53595cce1d0c85f957ae40",
+      "children": [
+        "2889380"
+      ],
+      "unit_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "1755712",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-market-collector.service",
+      "cmdline_sha256": "714a3f58f4c3a04ddbb8d2f67de2c08590721a667844662e8b269b81c62b7014",
+      "unit_sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50"
+    }
+  },
+  "files": {
+    "quant/dashboard/app.py": {
+      "sha256": "52e2b223f8ece658dd2bbc2511e330050ebc34553cdd1fcf29fbc9c0f43ab8b4",
+      "size": 90708,
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/templates/terminal_v6.html": {
+      "sha256": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+      "size": 11845,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/static/js/panel.js": {
+      "sha256": "4626d532d58597ba6054efa08036c83f0b0d3d5c964e173e2baee0318a4d78e8",
+      "size": 96883,
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/static/css/panel.css": {
+      "sha256": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+      "size": 25735,
+      "mode": 420,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/gunicorn.conf.py": {
+      "sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+      "size": 1098,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "bin/xnlh-real": {
+      "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+      "size": 7606840,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "bin/xnlh-ops": {
+      "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "size": 6862776,
+      "mode": 493,
+      "uid": 0,
+      "gid": 0,
+      "symlink": false
+    }
+  },
+  "unauth_http": 401,
+  "trading_tail": "2026-10-26 00:27:14 [Collector] source=userFunding observed_ms=1792974231841 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=498 input_digest=22c2f264f844be13dbb01cfeb8e9ad7cc4059b25b3c38b2479542c5cb4dd5e1a; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-26 00:27:15 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:27:47 [Collector] source=userFunding observed_ms=1792974231841 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=498 input_digest=22c2f264f844be13dbb01cfeb8e9ad7cc4059b25b3c38b2479542c5cb4dd5e1a; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-26 00:27:47 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:28:17 [Collector] source=userFunding observed_ms=1792974231841 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=498 input_digest=22c2f264f844be13dbb01cfeb8e9ad7cc4059b25b3c38b2479542c5cb4dd5e1a; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-26 00:28:20 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:28:50 [Collector] source=userFunding observed_ms=1792974231841 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=498 input_digest=22c2f264f844be13dbb01cfeb8e9ad7cc4059b25b3c38b2479542c5cb4dd5e1a; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-26 00:28:51 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:29:21 [Collector] source=userFunding observed_ms=1792974231841 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=498 input_digest=22c2f264f844be13dbb01cfeb8e9ad7cc4059b25b3c38b2479542c5cb4dd5e1a; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-26 00:29:24 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:29:54 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792974531861 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=499 input_digest=889249da028ca84df99fbac7051e9eb2bf82c1375cb829ff8094f7d4de1de8a3; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=1e9323fb8aa93818973f37555902f2e1fb1b85974afd897db4037624a3502da0 window=1792972731799..1792974531861 collected_ms=1792974592030; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive\n2026-10-26 00:29:55 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 00:30:27 [Collector] source=userNonFundingLedgerUpdates observed_ms=1792974531861 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=499 input_digest=889249da028ca84df99fbac7051e9eb2bf82c1375cb829ff8094f7d4de1de8a3; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=1e9323fb8aa93818973f37555902f2e1fb1b85974afd897db4037624a3502da0 window=1792972731799..1792974531861 collected_ms=1792974592030; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive\n2026-10-26 00:30:27 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%"
+}

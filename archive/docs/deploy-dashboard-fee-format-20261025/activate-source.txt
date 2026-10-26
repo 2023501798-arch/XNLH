@@ -1,0 +1,58 @@
+
+import os,sys,json,hashlib,subprocess,stat,time,datetime,gzip,tarfile,io,shutil,urllib.request,urllib.error
+from pathlib import Path
+def sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()
+def service(name):
+    p=subprocess.run(['systemctl','show',name,'--property=ActiveState,SubState,MainPID,NRestarts,ExecMainStartTimestamp'],capture_output=True,text=True,timeout=8,check=True)
+    return dict(line.split('=',1) for line in p.stdout.splitlines() if '=' in line)
+def guard_unchanged():
+    for name,digest in manifest['unchanged'].items():assert sha(Path('/opt/xnlh')/name)==digest,'Unrelated file drift: '+name
+    assert sha('/etc/systemd/system/xnlh-dashboard.service')==manifest['unit_sha256'],'Service definition drift'
+    for name in ('xnlh-real','xnlh-market-collector'):
+        actual=service(name);prior=manifest['services'][name]
+        assert all(actual[k]==prior[k] for k in ('MainPID','NRestarts','ExecMainStartTimestamp')) and actual['ActiveState']=='active','Unrelated service drift: '+name
+def old_files():
+    for name,item in manifest['files'].items():
+        p=Path('/opt/xnlh')/name
+        assert p.is_file() and not p.is_symlink() and sha(p)==item['prior']['sha256'],'Old source drift: '+name
+        assert p.stat().st_uid==os.geteuid()==item['prior']['uid'],'File owner changed: '+name
+def new_files():
+    for name,item in manifest['files'].items():assert sha(Path('/opt/xnlh')/name)==item['sha256'],'New source mismatch: '+name
+def stage_path(name):
+    p=Path('/opt/xnlh')/name
+    return p.with_name(p.name+'.stage-fee2-7d8a6ad')
+def control(action):subprocess.run(['sudo','-n','systemctl',action,'xnlh-dashboard.service'],check=True,timeout=55)
+def utc():return datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+manifest=json.loads('{"source": "7d8a6ad216bfd01a13a81e61736d2e6c61f4f699", "old_source": "f458756d57c557c416dfb61becc1c4bdc64c5e9b", "services": {"xnlh-real": {"MainPID": "2855416", "NRestarts": "0", "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC", "ActiveState": "active", "SubState": "running", "running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e"}, "xnlh-dashboard": {"MainPID": "2875893", "NRestarts": "0", "ExecMainStartTimestamp": "Sun 2026-10-25 15:12:07 UTC", "ActiveState": "active", "SubState": "running"}, "xnlh-market-collector": {"MainPID": "1755712", "NRestarts": "0", "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC", "ActiveState": "active", "SubState": "running"}}, "unit_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b", "files": {"quant/dashboard/templates/terminal_v6.html": {"sha256": "9fe1040bbe522559b5a35d173e3b1631dadc47ad808bdfbaa3a191bd3747a27d", "size": 11745, "prior": {"sha256": "598d19a246945338f91c45b3f748787dd742a4cfb55ad88b86d8bf21b50d74fa", "size": 11764, "mode": 509, "uid": 1000, "gid": 1000, "symlink": false}}, "quant/dashboard/static/js/panel.js": {"sha256": "4a8909bb4576084edd9abe4ec4b75583375ef6374476ad7b0e7de67090797696", "size": 94190, "prior": {"sha256": "ba2e2ffbe16f5f45678de80471c793b3cdfa7974bc0be1609e00f95a19a644e4", "size": 94127, "mode": 509, "uid": 1000, "gid": 1000, "symlink": false}}}, "unchanged": {"quant/dashboard/app.py": "be8a1c8c82e1687464970e554fa78db7c5481c19b579018d16dbe818a476fa8d", "bin/xnlh-real": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e", "quant/dashboard/gunicorn.conf.py": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af", "quant/dashboard/static/css/panel.css": "91fd52a8baa52aade3cfcacfee51c0573a6478601ae8221db95a9c48a96530dc", "bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"}, "tar_sha256": "df1e38918e2ab20739bd474b550a92c64620f67def096b3a24a6ff02bb985177", "gzip_sha256": "eb2e15e712d24f866faa9a65f42f12a944588d8d66c3fc466e5f4c89f12a19e4"}')
+tmp='/tmp/xnlh-dashboard-fee2-7d8a6ad'
+backup='/opt/xnlh/backup/dashboard-fee2-7d8a6ad-20261025'
+rollback_source='\nimport os,sys,json,hashlib,subprocess,stat,time,datetime,gzip,tarfile,io,shutil,urllib.request,urllib.error\nfrom pathlib import Path\ndef sha(p):return hashlib.sha256(Path(p).read_bytes()).hexdigest()\ndef service(name):\n    p=subprocess.run([\'systemctl\',\'show\',name,\'--property=ActiveState,SubState,MainPID,NRestarts,ExecMainStartTimestamp\'],capture_output=True,text=True,timeout=8,check=True)\n    return dict(line.split(\'=\',1) for line in p.stdout.splitlines() if \'=\' in line)\ndef guard_unchanged():\n    for name,digest in manifest[\'unchanged\'].items():assert sha(Path(\'/opt/xnlh\')/name)==digest,\'Unrelated file drift: \'+name\n    assert sha(\'/etc/systemd/system/xnlh-dashboard.service\')==manifest[\'unit_sha256\'],\'Service definition drift\'\n    for name in (\'xnlh-real\',\'xnlh-market-collector\'):\n        actual=service(name);prior=manifest[\'services\'][name]\n        assert all(actual[k]==prior[k] for k in (\'MainPID\',\'NRestarts\',\'ExecMainStartTimestamp\')) and actual[\'ActiveState\']==\'active\',\'Unrelated service drift: \'+name\ndef old_files():\n    for name,item in manifest[\'files\'].items():\n        p=Path(\'/opt/xnlh\')/name\n        assert p.is_file() and not p.is_symlink() and sha(p)==item[\'prior\'][\'sha256\'],\'Old source drift: \'+name\n        assert p.stat().st_uid==os.geteuid()==item[\'prior\'][\'uid\'],\'File owner changed: \'+name\ndef new_files():\n    for name,item in manifest[\'files\'].items():assert sha(Path(\'/opt/xnlh\')/name)==item[\'sha256\'],\'New source mismatch: \'+name\ndef stage_path(name):\n    p=Path(\'/opt/xnlh\')/name\n    return p.with_name(p.name+\'.stage-fee2-7d8a6ad\')\ndef control(action):subprocess.run([\'sudo\',\'-n\',\'systemctl\',action,\'xnlh-dashboard.service\'],check=True,timeout=55)\ndef utc():return datetime.datetime.now(datetime.timezone.utc).strftime(\'%Y-%m-%d %H:%M:%S\')\nmanifest=json.loads(\'{"source": "7d8a6ad216bfd01a13a81e61736d2e6c61f4f699", "old_source": "f458756d57c557c416dfb61becc1c4bdc64c5e9b", "services": {"xnlh-real": {"MainPID": "2855416", "NRestarts": "0", "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC", "ActiveState": "active", "SubState": "running", "running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e"}, "xnlh-dashboard": {"MainPID": "2875893", "NRestarts": "0", "ExecMainStartTimestamp": "Sun 2026-10-25 15:12:07 UTC", "ActiveState": "active", "SubState": "running"}, "xnlh-market-collector": {"MainPID": "1755712", "NRestarts": "0", "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC", "ActiveState": "active", "SubState": "running"}}, "unit_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b", "files": {"quant/dashboard/templates/terminal_v6.html": {"sha256": "9fe1040bbe522559b5a35d173e3b1631dadc47ad808bdfbaa3a191bd3747a27d", "size": 11745, "prior": {"sha256": "598d19a246945338f91c45b3f748787dd742a4cfb55ad88b86d8bf21b50d74fa", "size": 11764, "mode": 509, "uid": 1000, "gid": 1000, "symlink": false}}, "quant/dashboard/static/js/panel.js": {"sha256": "4a8909bb4576084edd9abe4ec4b75583375ef6374476ad7b0e7de67090797696", "size": 94190, "prior": {"sha256": "ba2e2ffbe16f5f45678de80471c793b3cdfa7974bc0be1609e00f95a19a644e4", "size": 94127, "mode": 509, "uid": 1000, "gid": 1000, "symlink": false}}}, "unchanged": {"quant/dashboard/app.py": "be8a1c8c82e1687464970e554fa78db7c5481c19b579018d16dbe818a476fa8d", "bin/xnlh-real": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e", "quant/dashboard/gunicorn.conf.py": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af", "quant/dashboard/static/css/panel.css": "91fd52a8baa52aade3cfcacfee51c0573a6478601ae8221db95a9c48a96530dc", "bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"}, "tar_sha256": "df1e38918e2ab20739bd474b550a92c64620f67def096b3a24a6ff02bb985177", "gzip_sha256": "eb2e15e712d24f866faa9a65f42f12a944588d8d66c3fc466e5f4c89f12a19e4"}\')\ntmp=\'/tmp/xnlh-dashboard-fee2-7d8a6ad\'\nbackup=\'/opt/xnlh/backup/dashboard-fee2-7d8a6ad-20261025\'\n\ndef rollback():\n    # Refuse to restore over a later deployment. User approval is required to run.\n    guard_unchanged()\n    for name,item in manifest[\'files\'].items():\n        target=Path(\'/opt/xnlh\')/name\n        assert target.is_file() and not target.is_symlink()\n        assert sha(target) in (item[\'sha256\'],item[\'prior\'][\'sha256\']),\'Unrecognized source; refuse rollback: \'+name\n    for name,item in manifest[\'files\'].items():assert sha(Path(backup)/name)==item[\'prior\'][\'sha256\']\n    for name,item in manifest[\'files\'].items():\n        original=Path(\'/opt/xnlh\')/name\n        target=original.with_name(original.name+\'.rollback-stage-fee2-7d8a6ad\')\n        if target.exists():assert not target.is_symlink() and sha(target)==item[\'prior\'][\'sha256\']\n        else:shutil.copyfile(Path(backup)/name,target)\n        os.chmod(target,item[\'prior\'][\'mode\'])\n    control(\'stop\')\n    state=service(\'xnlh-dashboard\');assert state[\'MainPID\']==\'0\' and state[\'ActiveState\']==\'inactive\'\n    for name in manifest[\'files\']:\n        original=Path(\'/opt/xnlh\')/name\n        os.replace(original.with_name(original.name+\'.rollback-stage-fee2-7d8a6ad\'),original)\n    old_files();control(\'start\')\n    print(json.dumps({\'utc\':utc(),\'rollback\':\'two files restored\',\'dashboard\':service(\'xnlh-dashboard\')}))\nrollback()\n'
+
+guard_unchanged();old_files()
+for name,item in manifest['files'].items():
+    assert sha(stage_path(name))==item['sha256']
+    assert sha(Path(backup)/name)==item['prior']['sha256']
+before=service('xnlh-dashboard')
+assert before['MainPID']==manifest['services']['xnlh-dashboard']['MainPID'] and before['ActiveState']=='active'
+control('stop')
+stopped=service('xnlh-dashboard');assert stopped['MainPID']=='0' and stopped['ActiveState']=='inactive'
+guard_unchanged();old_files()
+for name in manifest['files']:os.replace(stage_path(name),Path('/opt/xnlh')/name)
+new_files();control('start')
+deadline=time.monotonic()+35
+while True:
+    after=service('xnlh-dashboard')
+    status=None
+    try:
+        opener=urllib.request.build_opener(urllib.request.ProxyHandler({}))
+        with opener.open('http://127.0.0.1:5002/api/health',timeout=3) as response:status=response.status
+    except urllib.error.HTTPError as error:status=error.code
+    except OSError:pass
+    if after['ActiveState']=='active' and after['MainPID']!='0' and after['MainPID']!=before['MainPID'] and status==401:break
+    if time.monotonic()>deadline:raise RuntimeError('New dashboard did not become ready; preserve evidence, no automatic rollback')
+    time.sleep(.5)
+workers=subprocess.run(['pgrep','-P',after['MainPID']],capture_output=True,text=True,timeout=5)
+assert workers.returncode==0 and workers.stdout.strip(),'No Gunicorn worker'
+guard_unchanged();new_files()
+assert not any(stage_path(name).exists() for name in manifest['files'])
+print(json.dumps({'utc':utc(),'before':before,'after':after,'worker_pids':workers.stdout.split(),'unauthenticated_http':status,'files':{name:sha(Path('/opt/xnlh')/name) for name in manifest['files']},'unchanged_services':{name:service(name) for name in ('xnlh-real','xnlh-market-collector')},'backup':backup,'rollback_executed':False}))

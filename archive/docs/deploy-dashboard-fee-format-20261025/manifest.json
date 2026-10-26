@@ -1,0 +1,64 @@
+{
+  "source": "7d8a6ad216bfd01a13a81e61736d2e6c61f4f699",
+  "old_source": "f458756d57c557c416dfb61becc1c4bdc64c5e9b",
+  "services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "2875893",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 15:12:07 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "1755712",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "unit_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",
+  "files": {
+    "quant/dashboard/templates/terminal_v6.html": {
+      "sha256": "9fe1040bbe522559b5a35d173e3b1631dadc47ad808bdfbaa3a191bd3747a27d",
+      "size": 11745,
+      "prior": {
+        "sha256": "598d19a246945338f91c45b3f748787dd742a4cfb55ad88b86d8bf21b50d74fa",
+        "size": 11764,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000,
+        "symlink": false
+      }
+    },
+    "quant/dashboard/static/js/panel.js": {
+      "sha256": "4a8909bb4576084edd9abe4ec4b75583375ef6374476ad7b0e7de67090797696",
+      "size": 94190,
+      "prior": {
+        "sha256": "ba2e2ffbe16f5f45678de80471c793b3cdfa7974bc0be1609e00f95a19a644e4",
+        "size": 94127,
+        "mode": 509,
+        "uid": 1000,
+        "gid": 1000,
+        "symlink": false
+      }
+    }
+  },
+  "unchanged": {
+    "quant/dashboard/app.py": "be8a1c8c82e1687464970e554fa78db7c5481c19b579018d16dbe818a476fa8d",
+    "bin/xnlh-real": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+    "quant/dashboard/gunicorn.conf.py": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+    "quant/dashboard/static/css/panel.css": "91fd52a8baa52aade3cfcacfee51c0573a6478601ae8221db95a9c48a96530dc",
+    "bin/xnlh-ops": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f"
+  },
+  "tar_sha256": "df1e38918e2ab20739bd474b550a92c64620f67def096b3a24a6ff02bb985177",
+  "gzip_sha256": "eb2e15e712d24f866faa9a65f42f12a944588d8d66c3fc466e5f4c89f12a19e4"
+}
