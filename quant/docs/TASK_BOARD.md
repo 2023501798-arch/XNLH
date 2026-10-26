@@ -4,7 +4,7 @@
 
 - [x] **T-AUD-20261026-DASHBOARD-CONSOLIDATION**（codex）：`assessment_complete_pending_docs_merge`；功能/服务/发布与源码逐项梳理；59定向通过，真实桌面/390手机及私有反例确认5项面板问题，未修复。承接cff5b107/dc2ae07部署记录，原分支不重复合。见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。分支codex/T-AUD-20261026-dashboard-consolidation。
 
-- [ ] **T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`targeted_verified_running_full_gate`；同一批R1更多按钮隐藏Tab、R2陈旧价参与估值、R3基线失败填零、R4OPEN缓存未失效、R5坏时间信号静默遗漏；建议app.py及两端panel.js三个业务文件加测试，不动Rust/策略/样式/生产。触发证据、验收与界限见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。user明确“开始修复吧”；五项及消费链边界已修，89定向通过/只读审阅通过，真实桌面与390手机更多交互已验；完整门禁在固定候选后运行。见[修复记录](../../archive/docs/DASHBOARD_DATA_CONSISTENCY_FIX_CODEX_20261026.md)。
+- [ ] **T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`verified_pending_merge`；同一批R1更多按钮隐藏Tab、R2陈旧价参与估值、R3基线失败填零、R4OPEN缓存未失效、R5坏时间信号静默遗漏；建议app.py及两端panel.js三个业务文件加测试，不动Rust/策略/样式/生产。触发证据、验收与界限见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。user明确“开始修复吧”；五项及消费链边界已修，89定向通过/只读审阅通过，真实桌面与390手机更多交互已验；固定业务890ee55最终13/13、直接退出0、573通过/5跳过；三业务文件、89相关定向、真实桌面/390手机交互及只读审阅通过。未合入/未部署。见[修复记录](../../archive/docs/DASHBOARD_DATA_CONSISTENCY_FIX_CODEX_20261026.md)。
 
 > **面板时间线定点发布开工（codex；2026-10-26）**：user明确“合入，并且部署”；已快进758f8f9。00:23:26 UTC只读基线核对现役app/CSS已与来源一致，仅替换HTML/JS并停启dashboard，real/collector不动；不读数据库或凭据，固定旧件备份与回滚守卫。
 

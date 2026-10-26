@@ -1,5 +1,7 @@
 # 昨晚以来面板改动总评与收尾清单（codex，2026-10-26）
 
+> 后续修复：本批五项已在T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY候选实现并通过13/13，尚未合入/部署；见[修复与验收](DASHBOARD_DATA_CONSISTENCY_FIX_CODEX_20261026.md)。下文保留修复前评估和原始反例。
+
 ## 结论
 
 继续维护现役 Python/Flask 面板与 Gunicorn 服务合适，当前评估没有提出重写框架、另建平台或更换服务器的依据。功能、只读边界和日常可读性有实际改善；异常数据一致性及一个真实按钮交互仍需收尾。
@@ -45,7 +47,7 @@
 ### R1 / P1：显示更多同时触发选项卡切换，隐藏信号列表
 
 - **触发**：信号多于25条，点击实际页面上的“显示更多”。
-- **代码**：[模板按钮](../../quant/dashboard/templates/terminal_v6.html#L248)、[通用监听](../../quant/dashboard/static/js/panel.js#L2249)；Go共享副本相同。
+- **代码**：[模板按钮](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/templates/terminal_v6.html#L248)、[通用监听](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/static/js/panel.js#L2249)；Go共享副本相同。
 - **根因**：按钮复用了 audit-tab-btn 样式类，却没有 data-audit-tab。init对所有该类绑定切换监听，得到undefined，把所有选项卡内容设为inactive。
 - **证据**：真实 Chrome 桌面、500宽以及 CDP 真390手机均测得 beforeMoreTabActive=true、afterMoreTabActive=false，行数已增到50，JavaScript错误数组为空。
 - **影响**：更多记录已经加载但用户看不到；点击“信号与执行”Tab可以恢复。属于展示交互，不影响订单。
@@ -55,7 +57,7 @@
 ### R2 / P1：陈旧参考K线仍被用于修正新鲜账本权益
 
 - **触发**：价格缓存失效，数据库价格回退带stale=true，账户权益与持仓快照仍新鲜且有仓。
-- **代码**：[价格回退](../../quant/dashboard/app.py#L755)、[估值输入](../../quant/dashboard/app.py#L813)、[权益调整](../../quant/dashboard/app.py#L862)。
+- **代码**：[价格回退](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L755)、[估值输入](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L813)、[权益调整](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L862)。
 - **证据**：私有夹具中账本权益1000、1份多仓入场100/快照标记价110、两日前参考价80。接口仍HTTP200/valid=true，ledger_equity=1000，显示equity=970；真实共享JS显示$970.0000。
 - **影响**：行情卡可标陈旧，但权益数值已使用该价；用户看到的账户估值可能偏离新鲜账本。没有回写原权益或风控。
 - **漏检原因**：已有测试关注价格缺失、NaN/Inf和账户心跳失败，未覆盖“合法数字+显式陈旧标记+新鲜持仓”的组合。
@@ -64,7 +66,7 @@
 ### R3 / P1：资金基线读取失败被折叠成零，显示虚假累计盈亏
 
 - **触发**：最新equity与空仓快照有效，但基线读取出错，例如shadow_state表缺失。
-- **代码**：[基线异常回退](../../quant/dashboard/app.py#L395)、[基线消费](../../quant/dashboard/app.py#L778)。
+- **代码**：[基线异常回退](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L395)、[基线消费](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L778)。
 - **证据**：私有库删除shadow_state，保留equity1000与新鲜__FLAT__。接口HTTP200/valid=true、base_capital=0、total_pnl=1000。
 - **影响**：整笔权益可被当作盈利；收益比例又可能因base=0显示0%。只影响面板，不改实际风控基线。
 - **漏检原因/归因**：except返回零是早期遗留，非昨晚新加；旧测试覆盖整库缺失，没有覆盖“账户仍可读但基线查询失败”。
@@ -73,7 +75,7 @@
 ### R4 / P1：交易区OPEN行在刷新失败后保留，能与新鲜空仓卡矛盾
 
 - **触发**：交易区先成功读取有仓；随后账户监控证明空仓，而/api/positions或交易列表刷新失败。
-- **代码**：[fetchTrades](../../quant/dashboard/static/js/panel.js#L185)、[OPEN渲染](../../quant/dashboard/static/js/panel.js#L1196)。
+- **代码**：[fetchTrades](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/static/js/panel.js#L185)、[OPEN渲染](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/static/js/panel.js#L1196)。
 - **证据**：双端真实共享JS均复现：账户positions=0，交易区失败前后副标仍“1 OPEN”，原OPEN行保留。
 - **影响**：同屏给出相互矛盾的仓位状态。历史成交可以有缓存，但未验证OPEN不能继续冒充当前仓位。
 - **漏检原因**：已有失败测试覆盖权益/风险/配置/信号，未覆盖交易区独立openPositions缓存的失败失效。
@@ -82,7 +84,7 @@
 ### R5 / P2：损坏时间戳的信号被静默丢弃，空结果仍返回成功
 
 - **触发**：signals存在记录，但ts无法解析；混合好坏记录也会静默丢弃坏行。
-- **代码**：[信号归一化](../../quant/dashboard/app.py#L336)。
+- **代码**：[信号归一化](https://github.com/2023501798-arch/XNLH/blob/758f8f942ed8afac5a5ffe701c8651639d0e7514/quant/dashboard/app.py#L336)。
 - **证据**：私有signals表有1条EXECUTED、ts=invalid-time，/api/signals返回200及空数组。
 - **影响**：已有记录被表现为“暂无信号”，完整性损失不可见。损坏数据条件未在生产核查。
 - **漏检原因/归因**：原有continue行为遗留；最近测试只检查有效UTC、同日状态、缺库和排序。

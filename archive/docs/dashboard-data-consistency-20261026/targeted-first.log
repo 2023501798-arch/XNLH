@@ -1,0 +1,36 @@
+................................FF.                                      [100%]
+=================================== FAILURES ===================================
+____________ test_real_js_costs_logs_and_escaping[quant/dashboard] _____________
+quant/tests/test_dashboard_trade_details.py:102: in test_real_js_costs_logs_and_escaping
+    assert p.returncode==0,p.stderr
+E   AssertionError: AssertionError [ERR_ASSERTION]: 10 == 9
+E         at runScenario ([stdin]:126:12) {
+E       generatedMessage: true,
+E       code: 'ERR_ASSERTION',
+E       actual: 10,
+E       expected: 9,
+E       operator: '==',
+E       diff: 'simple'
+E     }
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/mnt/c/Program Files/nodejs/node.exe', '-', '\\\\wsl.localhost\\Ubuntu-24.04\\home\\man_shan_j...atedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 10,\n  expected: 9,\n  operator: '==',\n  diff: 'simple'\n}\n").returncode
+_______ test_real_js_costs_logs_and_escaping[quant-go/pkg/serve/assets] ________
+quant/tests/test_dashboard_trade_details.py:102: in test_real_js_costs_logs_and_escaping
+    assert p.returncode==0,p.stderr
+E   AssertionError: AssertionError [ERR_ASSERTION]: 10 == 9
+E         at runScenario ([stdin]:126:12) {
+E       generatedMessage: true,
+E       code: 'ERR_ASSERTION',
+E       actual: 10,
+E       expected: 9,
+E       operator: '==',
+E       diff: 'simple'
+E     }
+E     
+E   assert 1 == 0
+E    +  where 1 = CompletedProcess(args=['/mnt/c/Program Files/nodejs/node.exe', '-', '\\\\wsl.localhost\\Ubuntu-24.04\\home\\man_shan_j...atedMessage: true,\n  code: 'ERR_ASSERTION',\n  actual: 10,\n  expected: 9,\n  operator: '==',\n  diff: 'simple'\n}\n").returncode
+=========================== short test summary info ============================
+FAILED quant/tests/test_dashboard_trade_details.py::test_real_js_costs_logs_and_escaping[quant/dashboard]
+FAILED quant/tests/test_dashboard_trade_details.py::test_real_js_costs_logs_and_escaping[quant-go/pkg/serve/assets]
+2 failed, 33 passed in 4.54s

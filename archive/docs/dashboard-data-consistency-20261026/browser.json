@@ -1,0 +1,44 @@
+[
+  {
+    "label": "desktop",
+    "returncode": 0,
+    "measurement": {
+      "width": 1418,
+      "scroll": 1418,
+      "equity": "$ 1000.0000",
+      "feeTotal": "$1.09",
+      "tradeText": "\n      10-26 05:09\n      CRWV\n      LONG\n      100.000\n      101.000\n      +0.94%\n      +$0.94\n      $0.05\n      TMO\n    ",
+      "cardDisplay": "none",
+      "glass": "rgba(10, 16, 28, 0.10)",
+      "beforeMoreTabActive": true,
+      "afterMoreTabActive": true,
+      "signalRowsAfterClick": 50,
+      "finalRows": 61,
+      "finalTabActive": true,
+      "moreHidden": true,
+      "timeIssueCount": "61 / 61 条 · 1 条时间异常",
+      "errors": []
+    }
+  },
+  {
+    "label": "mobile",
+    "returncode": 0,
+    "measurement": {
+      "width": 500,
+      "scroll": 500,
+      "equity": "$ 1000.0000",
+      "feeTotal": "$1.09",
+      "tradeText": "\n      10-26 05:09\n      CRWV\n      LONG\n      100.000\n      101.000\n      +0.94%\n      +$0.94\n      $0.05\n      TMO\n    ",
+      "cardDisplay": "grid",
+      "glass": "rgba(10, 16, 28, 0.10)",
+      "beforeMoreTabActive": true,
+      "afterMoreTabActive": true,
+      "signalRowsAfterClick": 50,
+      "finalRows": 61,
+      "finalTabActive": true,
+      "moreHidden": true,
+      "timeIssueCount": "61 / 61 条 · 1 条时间异常",
+      "errors": []
+    }
+  }
+]
