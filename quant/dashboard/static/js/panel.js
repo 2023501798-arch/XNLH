@@ -1402,13 +1402,13 @@ function showMoreSignals() {
   signalPageLimit += 25;
   renderSignals();
 }
-if (typeof window !== 'undefined') {
-  window.showMoreSignals = showMoreSignals;
-}
+const signalMoreButton = document.getElementById('signal-more');
+if (signalMoreButton) signalMoreButton.addEventListener('click', showMoreSignals);
 
 function renderSignals() {
   const container = document.getElementById('siglog');
   if (!container) return;
+  if (signalMoreButton) signalMoreButton.hidden = true;
   if ((DATA.signalsStatus === 'error' || DATA.signalsValid === false) && (!DATA.signals || DATA.signals.length === 0)) {
     container.innerHTML = emptyHTML('读取失败');
     const count = document.getElementById('siglog-count');
@@ -1417,7 +1417,7 @@ function renderSignals() {
   }
   const allSigs = DATA.signals || [];
   const sigs = allSigs.slice(0, signalPageLimit);
-  const latestKey = sigs.length ? (sigs[0].display_date + sigs[0].display_ts) : null;
+  const latestKey = sigs.length ? (sigs[0].record_id || sigs[0].display_date + sigs[0].display_ts) : null;
   const hasNew = prevLatestSigKey !== null && latestKey !== prevLatestSigKey;
   const statuses = {
     EXECUTED: '已成交',
@@ -1434,7 +1434,10 @@ function renderSignals() {
     const dirRaw = String(s.direction || '').toUpperCase();
     let direction = '';
     let cls = 'log-flat';
-    if (['1', 'LONG'].includes(dirRaw)) {
+    if (s.status === 'HOLDING') {
+      // Signal direction is not proof of the side of an existing position.
+      direction = '';
+    } else if (['1', 'LONG'].includes(dirRaw)) {
       direction = '做多';
       cls = 'log-long';
     } else if (['-1', '2', 'SHORT'].includes(dirRaw)) {
@@ -1449,19 +1452,25 @@ function renderSignals() {
     }
 
     const rawReason = typeof s.reason === 'string' ? s.reason : '';
-    const isBreaker = rawReason.includes('Circuit breaker') || rawReason.includes('熔断');
-    const state = isBreaker ? '风控熔断' : (statuses[s.status] || (s.status ? s.status : ''));
-    const cleanReason = rawReason
-      .replace(/^dual_mode_1h(?:\s+bar=[^\s|]+)?\s*(?:\|\s*)?/, '')
-      .replace(/^none$/, '')
-      .trim();
+    const state = statuses[s.status] || s.status || '状态未记录';
+    // Remove the complete legacy strategy/bar prefix, keeping the actual outcome.
+    const detail = rawReason
+      .replace(/^dual_mode_1h(?:\s+bar=\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})?)?\s*(?:\|\s*)?/, '')
+      .replace(/^none$/, '').trim();
+    const reasons = {
+      'Circuit breaker stopped': '风控熔断，暂停开仓',
+      'Daily dedup block': '当日已开过仓',
+      'EOD session block': '已到日终，禁止开仓',
+      'Max positions reached': '持仓名额已满'
+    };
+    const cleanReason = reasons[detail] || detail;
 
     const displayDate = s.display_date ? esc(s.display_date) : '';
     const displayTs = s.display_ts ? esc(s.display_ts) : '';
     const timeLabel = (displayDate && displayTs) ? `${displayDate} ${displayTs} UTC` : (s.ts ? esc(s.ts) : '--');
     const stateLabel = (direction === '无入场信号' && state === '无入场信号') ? '' : state;
 
-    return '<div class="log-line' + (hasNew && (s.display_date + s.display_ts) === latestKey ? ' sig-new' : '') + '">' +
+    return '<div class="log-line' + (hasNew && (s.record_id || s.display_date + s.display_ts) === latestKey ? ' sig-new' : '') + '">' +
       '<span class="log-ts">' + timeLabel + '</span> ' +
       '<span class="log-sym">' + esc(s.symbol) + '</span> ' +
       (direction ? '<span class="' + cls + '">' + direction + '</span> ' : '') +
@@ -1473,7 +1482,8 @@ function renderSignals() {
   prevLatestSigKey = latestKey;
   container.innerHTML = html || emptyHTML('暂无信号记录');
   const count = document.getElementById('siglog-count');
-  if (count) count.textContent = allSigs.length + ' 条';
+  if (count) count.textContent = sigs.length + ' / ' + allSigs.length + ' 条';
+  if (signalMoreButton) signalMoreButton.hidden = sigs.length >= allSigs.length;
 }
 
 // =====================

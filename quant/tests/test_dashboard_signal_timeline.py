@@ -95,3 +95,66 @@ def test_real_api_payload_state_render_and_more(client,folder):
     r=subprocess.run([node,'-',target,'timeline'],input=script,text=True,capture_output=True,timeout=30)
     assert r.returncode==0,r.stderr
     assert json.loads(r.stdout)['timeline']=='retained'
+
+
+@pytest.mark.parametrize('folder', ['quant/dashboard', 'quant-go/pkg/serve/assets'])
+def test_signal_timeline_real_button_and_reason_edges(folder):
+    root = Path(__file__).resolve().parents[2]
+    template = (root / folder / 'templates/terminal_v6.html').read_text()
+    assert 'id="signal-more"' in template, 'Show-more must be reachable from the page'
+    node = _get_node_runtime()
+    if not node:
+        pytest.skip('Node unavailable: timeline button not verified')
+    target = str(root / folder / 'static/js/panel.js')
+    if node.endswith('.exe'):
+        target = subprocess.check_output(['wslpath', '-w', target], text=True).strip()
+    # Exercise the registered click handler; calling showMoreSignals directly misses missing wiring.
+    harness = NODE_HARNESS_JS.replace(
+        "addEventListener: () => {},",
+        "addEventListener: function(event, fn) { this.handlers = this.handlers || {}; this.handlers[event] = fn; },",
+        1,
+    )
+    scenario = r"""
+  if(scenario==='timeline_edges') {
+    const assert = require('assert');
+    const ctx = await createDOMContext();
+    ctx.evalInContext("DATA.signals=Array.from({length:60},(_,i)=>({record_id:String(i),symbol:'CRWV',direction:'LONG',status:'PENDING',display_date:'10-26',display_ts:'01:00:00'}));DATA.signalsStatus='ready';renderSignals();");
+    const button=ctx.getEl('signal-more');
+    assert.equal(button.hidden,false);
+    assert.equal((ctx.getEl('siglog').innerHTML.match(/class="log-line/g)||[]).length,25);
+    assert.equal(typeof button.handlers.click,'function');
+    button.handlers.click();
+    assert.equal((ctx.getEl('siglog').innerHTML.match(/class="log-line/g)||[]).length,50);
+    button.handlers.click();
+    assert.equal((ctx.getEl('siglog').innerHTML.match(/class="log-line/g)||[]).length,60);
+    assert.equal(button.hidden,true);
+    assert(ctx.getEl('siglog-count').textContent.includes('60'));
+    for(const reason of [
+      'dual_mode_1h bar=2026-10-25 09:00:00 | Circuit breaker stopped',
+      'dual_mode_1h bar=2026-10-25T09:00:00Z | Circuit breaker stopped'
+    ]) {
+      ctx.evalInContext("DATA.signals=[{record_id:'hold',symbol:'CRWV',direction:'LONG',status:'HOLDING',reason:"+JSON.stringify(reason)+"}];renderSignals();");
+      const html=ctx.getEl('siglog').innerHTML;
+      assert(html.includes('持仓管理'));
+      assert(html.includes('风控熔断'));
+      assert(!html.includes('09:00:00'));
+      assert(!html.includes('做多'));
+      assert(!html.includes('dual_mode_1h'));
+    }
+    ctx.evalInContext("DATA.signals=[{record_id:'blocked',symbol:'CRWV',direction:'LONG',status:'BLOCKED',reason:'dual_mode_1h bar=2026-10-25 09:00:00 | Daily dedup block'}];renderSignals();");
+    assert(ctx.getEl('siglog').innerHTML.includes('已拦截'));
+    assert(ctx.getEl('siglog').innerHTML.includes('当日已开过仓'));
+    ctx.evalInContext("DATA.signals=[{record_id:'plain',symbol:'CRWV',direction:'FLAT',status:'FLAT',reason:'dual_mode_1h bar=2026-10-25 09:00:00'}];renderSignals();");
+    assert(!ctx.getEl('siglog').innerHTML.includes('09:00:00'));
+    ctx.evalInContext("DATA.signals=[{record_id:'hostile',symbol:'CRWV',direction:'LONG',status:'FAILED',reason:'dual_mode_1h bar=2026-10-25 09:00:00 | <img src=x onerror=alert(1)>'}];renderSignals();");
+    assert(ctx.getEl('siglog').innerHTML.includes('下单失败'));
+    assert(!ctx.getEl('siglog').innerHTML.includes('<img'));
+    ctx.evalInContext("DATA.signals=[];DATA.signalsStatus='error';renderSignals();");
+    assert.equal(button.hidden,true);
+    console.log(JSON.stringify({button:'wired',reason:'separate'}));return;
+  }
+"""
+    script=harness.replace("  if (scenario === 'codex_cases') {",scenario+"  if (scenario === 'codex_cases') {")
+    result=subprocess.run([node,'-',target,'timeline_edges'],input=script,text=True,capture_output=True,timeout=30)
+    assert result.returncode==0,result.stderr
+    assert json.loads(result.stdout)['button']=='wired'

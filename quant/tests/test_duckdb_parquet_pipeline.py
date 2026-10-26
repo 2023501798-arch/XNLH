@@ -6,7 +6,7 @@ DuckDB + Parquet 列存底座与统一信号契约回归测试
 2. SignalEvent 强类型契约结构完整性;
 3. BacktestContext 优先命中 DuckDB 与向后兼容平滑降级;
 4. 真实数据下通过 DuckDB/Parquet 底座运行 PipelineBacktestEngine
-   与官方基线 76 笔 / +28.58% 收益 100% 物理同源逐笔对齐。
+   验证已登记离线快照的回归指标，不以动态行情更新固定断言。
 """
 import os
 import shutil
@@ -15,10 +15,6 @@ import pytest
 import numpy as np
 import pandas as pd
 
-from pathlib import Path
-import sqlite3
-from contextlib import closing
-from typing import Optional
 
 from quant.backtest.adapter.duckdb_catalog import DuckDBCatalog
 from quant.backtest.pipeline.types import SignalEvent
@@ -26,45 +22,17 @@ from quant.backtest.pipeline.base import BacktestContext, resolve_valid_db_path
 from quant.backtest.pipeline.engine import PipelineBacktestEngine
 
 
-def _find_baseline_source(db_name: str) -> Optional[str]:
-    candidates = [
-        os.path.join(os.environ.get('BASELINE_DATA_DIR', ''), db_name),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'data', 'baseline', db_name),
-        f"/mnt/d/XNLH/data/baseline/{db_name}",
-        f"/mnt/d/XNLH/data/{db_name}",
-        f"/mnt/d/XNLH/quant/universe/{db_name}",
-        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'data', db_name),
-        os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), 'quant', 'universe', db_name),
-    ]
-    for c in candidates:
-        if os.path.isfile(c) and os.path.getsize(c) > 1024:
-            return os.path.abspath(c)
-    return None
+from baseline_snapshot import copy_baseline_snapshot
 
 
 @pytest.fixture(scope='module')
 def duckdb_baseline_dbs(tmp_path_factory):
-    """为 DuckDB 对账回归提供私有独立镜像库，消除对全局路径/软链的依赖并恢复关键对账。"""
-    src_ohlcv = _find_baseline_source("hyperliquid_1h.db")
-    src_alpha = _find_baseline_source("alpha_os.db")
-    src_univ = _find_baseline_source("universe.db")
-    if not src_ohlcv or not src_alpha:
-        pytest.skip("基准数据源 hyperliquid_1h.db / alpha_os.db 不可用，跳过集成对账")
-
+    """Use the same pinned, private snapshot as SQLite regression tests."""
     d = tmp_path_factory.mktemp("duckdb-baseline")
-    target_ohlcv = str(d / "hyperliquid_1h.db")
-    target_alpha = str(d / "alpha_os.db")
-    for src, dst in [(src_ohlcv, target_ohlcv), (src_alpha, target_alpha)]:
-        with closing(sqlite3.connect(f"file:{src}?mode=ro", uri=True)) as r:
-            with closing(sqlite3.connect(dst)) as w:
-                r.backup(w)
-
-    target_univ = None
-    if src_univ:
-        target_univ = str(d / "universe.db")
-        with closing(sqlite3.connect(f"file:{src_univ}?mode=ro", uri=True)) as r:
-            with closing(sqlite3.connect(target_univ)) as w:
-                r.backup(w)
+    files = copy_baseline_snapshot(d)
+    target_ohlcv = files['hyperliquid_1h.db']
+    target_alpha = files['alpha_os.db']
+    target_univ = files['universe.db']
 
     old_env = os.environ.get('XNLH_DATA_DIR')
     os.environ['XNLH_DATA_DIR'] = str(d)
@@ -260,6 +228,7 @@ def test_pipeline_duckdb_baseline_parity(duckdb_baseline_dbs, temp_parquet_dir):
         db_path_ohlcv=db_ohlcv,
         db_path_alpha=db_alpha,
         catalog=catalog,
+        db_path_universe=db_univ,
     )
 
     result = engine.run()

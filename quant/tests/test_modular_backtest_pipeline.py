@@ -8,13 +8,9 @@
   4. 实验持久化台账 (ExperimentStore) 完整落库与比对。
 """
 import os
-from contextlib import closing
 from copy import deepcopy
-from pathlib import Path
-import sqlite3
 import tempfile
 from types import SimpleNamespace
-from typing import Optional
 import pytest
 import numpy as np
 
@@ -32,52 +28,19 @@ from quant.backtest.pipeline.base import BacktestContext
 from quant.backtest.pipeline.provenance import fingerprint
 
 
-def _find_baseline_source(db_name: str) -> Optional[Path]:
-    """显式寻找基准测试数据源候选，消除对 resolve_valid_db_path 静默跨目录回退的依赖。"""
-    candidates = [
-        Path(os.environ.get('BASELINE_DATA_DIR', '')) / db_name,
-        Path(__file__).resolve().parents[2] / 'data' / 'baseline' / db_name,
-        Path('/mnt/d/XNLH/data/baseline') / db_name,
-        Path('/mnt/d/XNLH/data') / db_name,
-        Path('/mnt/d/XNLH/quant/universe') / db_name,
-        Path(__file__).resolve().parents[2] / 'data' / db_name,
-        Path(__file__).resolve().parents[1] / 'universe' / db_name,
-    ]
-    for cand in candidates:
-        if cand.is_file() and cand.stat().st_size > 1024:
-            return cand
-    return None
+from baseline_snapshot import copy_baseline_snapshot
 
 
 @pytest.fixture(scope='module')
 def baseline_inputs(tmp_path_factory):
-    """Private snapshots prevent other tests or local tools from changing an input mid-run."""
-    roles = [
-        ('ohlcv', 'hyperliquid_1h.db'),
-        ('alpha', 'alpha_os.db'),
-        ('universe', 'universe.db'),
-    ]
-    sources = {}
-    for role, db_name in roles:
-        src = _find_baseline_source(db_name)
-        if not src:
-            pytest.skip(f"基线数据源 {db_name} 不存在或不可用，跳过基线回归测试")
-        sources[role] = src.resolve(strict=True)
-
+    """A versioned offline snapshot, copied privately before any engine access."""
     directory = tmp_path_factory.mktemp('pipeline-baseline')
-    paths = {}
-    std_files = {
-        'ohlcv': 'hyperliquid_1h.db',
-        'alpha': 'alpha_os.db',
-        'universe': 'universe.db',
+    files = copy_baseline_snapshot(directory)
+    paths = {
+        'db_path_ohlcv': files['hyperliquid_1h.db'],
+        'db_path_alpha': files['alpha_os.db'],
+        'db_path_universe': files['universe.db'],
     }
-    for role, original in sources.items():
-        target = directory / std_files[role]
-        if not target.exists():
-            with closing(sqlite3.connect(original.as_uri() + '?mode=ro', uri=True)) as reader:
-                with closing(sqlite3.connect(target)) as writer:
-                    reader.backup(writer)
-        paths[f'db_path_{role}'] = str(target)
 
     old_env = os.environ.get('XNLH_DATA_DIR')
     os.environ['XNLH_DATA_DIR'] = str(directory)
@@ -149,7 +112,7 @@ def test_pipeline_baseline_parity(baseline_inputs):
     assert len(active_periods) == 5, f"预期 5 个活跃放行期, 实际: {len(active_periods)}"
     assert len(intercepted_periods) == 2
     assert len([p for p in res.periods if p.gate_decision.reason == 'GATE_NO_DATA']) == 0
-    # Register a logical input identity only after all unchanged result guards pass.
+    # This is the new pinned offline snapshot, not a revalidation of the historical 96-trade input.
     assert baseline_input_fingerprint(res) == '94dad1592a60ddb687f05d4a634297e1e8aba530a602c8d963770cc238124b2b', (
         '固定回归快照的实际输入已变化；恢复指定离线快照，不调整收益断言适配新数据。'
     )

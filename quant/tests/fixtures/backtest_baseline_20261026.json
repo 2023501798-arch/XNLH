@@ -1,0 +1,18 @@
+{
+  "snapshot_id": "offline-20261026-105",
+  "files": {
+    "hyperliquid_1h.db": "2effe5ef36fa4b5bf516864a7deb951b9b7eab5f83dc8ca3f2e20dfcb69ac30f",
+    "alpha_os.db": "2effe5ef36fa4b5bf516864a7deb951b9b7eab5f83dc8ca3f2e20dfcb69ac30f",
+    "universe.db": "1144edec028341a0b01461b72fbadc699af5022f069c759133233482f612966d"
+  },
+  "evaluated_input_sha256": "94dad1592a60ddb687f05d4a634297e1e8aba530a602c8d963770cc238124b2b",
+  "trades": 105,
+  "previous_snapshot": {
+    "evaluated_input_sha256": "02940db659549ad1b56ede812bcae2dd552594c2cb529d2d1ecb785cb35e9fcc",
+    "trades": 96,
+    "total_return_pct": 26.95039046132704,
+    "final_equity": 634.7519523066352,
+    "status": "historical_input_not_available_not_revalidated"
+  },
+  "provenance": "Local data/baseline copied by agy on 2026-10-26. This pins a new snapshot; it does not validate the previous 96-trade snapshot."
+}
