@@ -6,10 +6,14 @@ env.update(XNLH_DATA_DIR=str(lab),BASELINE_DATA_DIR=str(lab/"baseline"),PYTHON_D
 prefix=json.loads((r/"archive/docs/dashboard-data-consistency-20261026/integration/full-integrated-final.json").read_text())["argv"][:-3]
 prefix[5]=prefix[5].replace('mount --bind "$AUDIT_HOSTS"', 'if test -d "$HOME/.ssh"; then mount --bind "$AUDIT_SSH_EMPTY" "$HOME/.ssh" || exit; fi; mount --bind "$AUDIT_HOSTS"')
 mode=sys.argv[1]
+if mode in ("full-observed","full-final"):
+    env.update(PYTEST_PLUGINS="failure_observer",PYTHONPATH=str(r/"scratch"),AUDIT_FAILURE_DIR=str(r/("scratch/failure-details-final" if mode=="full-final" else "scratch/failure-details")))
 commands={
     "params":["/home/man_shan_ji/xnlh-venv/bin/python","quant/scripts/param_audit.py"],
     "go":["go","test","-race","-count=1","./pkg/ops","-run","TestCollectManifest|TestPackManifest"],
     "full":["/home/man_shan_ji/xnlh-venv/bin/python","quant/scripts/code_check.py","--full"],
+    "full-observed":["/home/man_shan_ji/xnlh-venv/bin/python","quant/scripts/code_check.py","--full"],
+    "full-final":["/home/man_shan_ji/xnlh-venv/bin/python","quant/scripts/code_check.py","--full"],
 }
 argv=prefix+commands[mode];cwd=r/"quant-go" if mode=="go" else r
 log=r/("scratch/"+mode+".log");assert not log.exists()

@@ -50,8 +50,10 @@ def test_regular_trading_day():
 
 def test_engine_holiday_guard_wiring():
     """断言: Holiday Guard 守卫代码已正确编织到 engine.py 的信号处理管线中"""
-    here = os.path.dirname(os.path.abspath(__file__))
-    engine_path = os.path.join(here, '..', 'trading', 'engine.py')
+    import importlib.util
+    spec = importlib.util.find_spec('trading.engine')
+    assert spec is not None and spec.origin is not None
+    engine_path = spec.origin
     with open(engine_path, 'r', encoding='utf-8') as f:
         src = f.read()
 

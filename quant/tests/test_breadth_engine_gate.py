@@ -49,7 +49,11 @@ def test_bg_corrupt(tmp_path, monkeypatch):
 
 def test_engine_guard_wiring():
     """静态断言: 守卫块存在于 run_cycle 内、fail-open 告警齐全。"""
-    src = open(os.path.join(_HERE, '..', 'trading', 'engine.py'), encoding='utf-8').read()
+    import importlib.util
+    spec = importlib.util.find_spec('trading.engine')
+    assert spec is not None and spec.origin is not None
+    with open(spec.origin, encoding='utf-8') as source:
+        src = source.read()
     assert 'get_breadth_gate' in src
     assert "breadth gate ON" in src
     assert "breadth gate read failed" in src

@@ -36,3 +36,12 @@ quant/trading/__init__.py只将唯一兼容路径改指参考目录，不再挂�
 [迁移SHA与路径](directory-clarity-20261026/migration.json) · [迁移前反例](directory-clarity-20261026/red.log.gz) · [相关测试](directory-clarity-20261026/targeted.log.gz) · [静态闭包](directory-clarity-20261026/closure-final.log.gz) · [参数审计](directory-clarity-20261026/params.json) · [Go清单/race](directory-clarity-20261026/go.json)。
 
 原始输出保持逐字节原样，以gzip归档，避免pytest错误报告中的原生行末空白被改写；压缩前后摘要与长度见directory-clarity-20261026/log-artifacts.json。
+
+## 完整门禁首次失败及定位
+
+固定28772b3首轮12/13、退出1，TESTS两失败/576通过/5跳过；加入只读堆栈观察器后同源复现12/13。
+实际失败为test_market_calendar.test_engine_holiday_guard_wiring及test_breadth_engine_gate.test_engine_guard_wiring：两项通过os.path.join硬编码旧trading/engine.py位置，迁移后FileNotFoundError。
+这两项是本次迁移造成的静态测试寻址失效，不归咎于既有并行不稳定。
+
+改为importlib.util.find_spec("trading.engine").origin定位真实冻结源，不执行引擎实例，不改原守卫存在性、时序或模式断言；另外断言spec及origin有效。
+两项测试的原assert语法树逐条保留；15项相关布局/日历/广度用例通过。修正后固定新提交再跑全量，前两次失败收据原样保留。

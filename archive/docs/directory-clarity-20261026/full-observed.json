@@ -1,0 +1,22 @@
+{
+  "source": "28772b3e91637f0e36e55979b759ab6e2c201e30",
+  "tracked_diff_empty": true,
+  "mode": "full-observed",
+  "utc": "2026-10-26T08:54:10.149540+00:00",
+  "elapsed_s": 40.338286299,
+  "proc_returncode": 1,
+  "log_sha256": "b4ca28e2049f246c93e8c0d2391c650a0d627dd3bfe4874291d9f94c55d126f8",
+  "argv": [
+    "unshare",
+    "-Urnm",
+    "--",
+    "/bin/bash",
+    "-c",
+    "mount --make-rprivate /; for f in /mnt/d/XNLH/.env /opt/xnlh/.env; do if test -e \"$f\"; then mount --bind \"$AUDIT_EMPTY\" \"$f\" || exit; fi; done; if test -d \"$HOME/.ssh\"; then mount --bind \"$AUDIT_SSH_EMPTY\" \"$HOME/.ssh\" || exit; fi; mount --bind \"$AUDIT_HOSTS\" /etc/hosts || exit; /usr/sbin/ip link set lo up && exec setpriv --bounding-set=-dac_override,-dac_read_search \"$@\"",
+    "isolated-dashboard-gate",
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "scope": "private SQLite copies; pinned baseline; loopback-only namespace; dotenv and SSH keys masked"
+}

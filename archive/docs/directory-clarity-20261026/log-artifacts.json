@@ -47,5 +47,26 @@
     "raw_bytes": 4253,
     "artifact": "red.log.gz",
     "artifact_sha256": "0d08e10eeb4c09a2ff0cb3d9d17a31dcc8941c6455cbaaa0ef38251986154cdd"
+  },
+  {
+    "raw_name": "full.log",
+    "raw_sha256": "f0492236d55ada21610a6736cacac593e4bcb271631acc27be72b8e8a5d61bc2",
+    "raw_bytes": 1726,
+    "artifact": "full.log.gz",
+    "artifact_sha256": "b2150a2ae83d5b39a4c5f9cbfbce80dbe9d708f644b4ba494abab4206a9ab583"
+  },
+  {
+    "raw_name": "full-observed.log",
+    "raw_sha256": "b4ca28e2049f246c93e8c0d2391c650a0d627dd3bfe4874291d9f94c55d126f8",
+    "raw_bytes": 1734,
+    "artifact": "full-observed.log.gz",
+    "artifact_sha256": "12a7816b0eeebe41a47a6cffc1739ad6661f4148f73fe66b44941b5a6f5e3d8e"
+  },
+  {
+    "raw_name": "wiring-final.log",
+    "raw_sha256": "f183a4cbd072b74d57f094f15c91df226435e04c9e225f9ac3637b633b69ed29",
+    "raw_bytes": 99,
+    "artifact": "wiring-final.log.gz",
+    "artifact_sha256": "bbc8c048ebbe3bc6622f7847d67b082c4d90139fd106b8c03509d6e49acd852e"
   }
 ]
