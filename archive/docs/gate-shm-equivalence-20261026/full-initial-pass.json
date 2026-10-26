@@ -1,0 +1,32 @@
+{
+  "source_sha": "702d2799558edbb309e61a741216c3f94cb7caf8",
+  "tracked_diff_empty": true,
+  "started_utc": "2026-10-26T14:28:49.610397+00:00",
+  "elapsed_monotonic_s": 52.31629934600005,
+  "proc_returncode": 0,
+  "log_sha256": "fc53666b4fff15fa75b5420e20e134f8e77accc92f31b8ed6b42ee186aa201ff",
+  "command": [
+    "unshare",
+    "-Urnm",
+    "--",
+    "/bin/bash",
+    "-c",
+    "\nset -eu\nmount --make-rprivate /\nmount --bind \"$AUDIT_DATA\" /mnt/d/XNLH/data\nmount --bind \"$AUDIT_UNIVERSE\" /mnt/d/XNLH/quant/universe/universe.db\nfor f in /mnt/d/XNLH/.env /opt/xnlh/.env; do\n if test -e \"$f\"; then mount --bind \"$AUDIT_EMPTY\" \"$f\"; fi\ndone\nif test -d \"$HOME/.ssh\"; then mount --bind \"$AUDIT_SSH_EMPTY\" \"$HOME/.ssh\"; fi\nmount --bind \"$AUDIT_HOSTS\" /etc/hosts\n/usr/sbin/ip link set lo up\nexec setpriv --bounding-set=-dac_override,-dac_read_search \"$@\"\n",
+    "isolated-gate",
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "data_dir": "/home/man_shan_ji/wt/codex-gate-shm-equivalence/scratch/gate-shm/full-inputs/hardcoded-data",
+  "baseline_dir": "/home/man_shan_ji/wt/codex-gate-shm-equivalence/scratch/gate-shm/full-inputs/baseline",
+  "binaries": {
+    "xnlh-ops": {
+      "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/xnlh-ops",
+      "sha256": "37e74926c2b8aaa2afaf1bf0de6dce67f2f37e98ff74874344b91cf723285210"
+    },
+    "backtest-cli": {
+      "path": "/home/man_shan_ji/.cargo_target_cache/xnlh/release/backtest-cli",
+      "sha256": "742dd7743d2998707f760e6c635938043d8787927ef3765a885feb83a39024cf"
+    }
+  }
+}

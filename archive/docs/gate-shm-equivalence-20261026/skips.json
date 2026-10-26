@@ -1,0 +1,7 @@
+{
+  "tests/test_engine_fixes_20260816.py::test_r6_equity_cleanup_preserves_daily_baseline": "('/home/man_shan_ji/wt/codex-gate-shm-equivalence/quant/tests/test_engine_fixes_20260816.py', 187, 'Skipped: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x')",
+  "tests/test_engine_fixes_20260816.py::test_r8_full_cycle_entry_and_sl_exit_integration": "('/home/man_shan_ji/wt/codex-gate-shm-equivalence/quant/tests/test_engine_fixes_20260816.py', 322, 'Skipped: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x')",
+  "tests/test_engine_fixes_20260816.py::test_r9_eod_force_close": "('/home/man_shan_ji/wt/codex-gate-shm-equivalence/quant/tests/test_engine_fixes_20260816.py', 431, 'Skipped: 环境依赖: 需K线种子/已归档db_cleanup — 本地不可复现, 见DECISIONS V22.x')",
+  "tests/test_system_audit_remaining.py::test_panel_risk_render_clears_old_normal_state_when_data_unavailable[quant/dashboard/static/js/panel.js]": "('/home/man_shan_ji/wt/codex-gate-shm-equivalence/quant/tests/test_system_audit_remaining.py', 255, 'Skipped: Node unavailable: frontend behaviour not verified in this environment')",
+  "tests/test_system_audit_remaining.py::test_panel_risk_render_clears_old_normal_state_when_data_unavailable[quant-go/pkg/serve/assets/static/js/panel.js]": "('/home/man_shan_ji/wt/codex-gate-shm-equivalence/quant/tests/test_system_audit_remaining.py', 255, 'Skipped: Node unavailable: frontend behaviour not verified in this environment')"
+}

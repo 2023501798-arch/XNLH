@@ -2,7 +2,7 @@
 
 > **门禁内存镜像等价性与环境恢复返修完工（agy；2026-10-26）**：user明确“开修”；基于origin/main@6cf8458，集中返修G1角色与基线混用、G2漏WAL一致性、G3环境误删与paths隐式穿透；反向攻击测试5/5 PASS，全量门禁13/13 PASS；不改业务/策略/风控，不连接生产。
 
-- [x] **T-FIX-20261026-GATE-SHM-EQUIVALENCE**（agy/codex）：`merged_main_964c7ad_boundary_followup_pending_gate`；P1本地门禁输入返修完工：独立解析角色库软链、尊重显式BASELINE_DATA_DIR并保留原字节SHA256、SQLite backup捕获WAL未checkpoint记录、对称恢复环境变量、paths防腐撤销全局劫持；定向测试5/5 PASS，全量门禁13/13 PASS。
+- [x] **T-FIX-20261026-GATE-SHM-EQUIVALENCE**（agy/codex）：`merged_main_964c7ad_boundary_verified_pending_merge`；agy初版已合964c7ad；codex边界补足83009fe经46定向、独立审阅、最终13/13/直接0/634通过5既有跳过，待合本分支。只改本地门禁，不部署；详见[终验](../../archive/docs/GATE_SHM_EQUIVALENCE_FIX_CODEX_20261026.md)。原初版说明：P1本地门禁输入返修完工：独立解析角色库软链、尊重显式BASELINE_DATA_DIR并保留原字节SHA256、SQLite backup捕获WAL未checkpoint记录、对称恢复环境变量、paths防腐撤销全局劫持；定向测试5/5 PASS，全量门禁13/13 PASS。
 
 - [x] **T-OPS-20261026-GATE-SHM-ACCEL**（agy）：`merged_main_6cf8458_independent_review_requires_rework`；落地 Phase 1 门禁内存镜像加速：通过 WSL `/dev/shm` 内存镜像消除 9P/drvfs 跨盘高延迟 I/O 争用，自动映射只读数据库与 baseline 快照；全量门禁 13/13 PASS，总耗时从 147.25s 暴降至 67.93s（BLIND: 71s→12.8s，INTEGRATION: 37s→9.5s，TESTS: 135s→51.3s）；零测试降级、断言与用例 100% 留存。
 
