@@ -19,11 +19,14 @@ Code Check — 一键代码检验门禁 (分级加速版)
 import ast
 import hashlib
 import os
+import shutil
 import sqlite3
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from pathlib import Path
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 QUANT = os.path.join(ROOT, 'quant')
@@ -205,6 +208,78 @@ def _resolve_db(name):
         except OSError:
             pass
     return None
+
+
+class ShmGateCache:
+    """WSL/Linux 内存镜像加速器:
+    在 /dev/shm 建立只读数据库副本，规避 Windows NTFS 跨盘 9P/drvfs 高延迟 I/O 争用。
+    门禁 Phase 2 期间为重型并发任务提供物理只读 RAM 吞吐，结束后安全自毁。
+    """
+    def __init__(self, enabled=True):
+        self.enabled = enabled
+        self.temp_dir = None
+        self.orig_env = None
+        self.orig_baseline_env = None
+
+    def __enter__(self):
+        if not self.enabled:
+            return self
+        shm_path = Path('/dev/shm')
+        if not shm_path.exists() or not os.access('/dev/shm', os.W_OK):
+            return self
+        source_db = _resolve_db('alpha_os.db')
+        if not source_db or not os.path.exists(source_db):
+            return self
+        try:
+            self.temp_dir = tempfile.mkdtemp(prefix='xnlh_gate_shm_', dir='/dev/shm')
+            target_db = os.path.join(self.temp_dir, 'alpha_os.db')
+            shutil.copyfile(source_db, target_db)
+            target_hl = os.path.join(self.temp_dir, 'hyperliquid_1h.db')
+            try:
+                os.symlink('alpha_os.db', target_hl)
+            except OSError:
+                shutil.copyfile(source_db, target_hl)
+
+            # 同时镜像 data/baseline 固定快照库 (alpha_os.db, hyperliquid_1h.db, universe.db)
+            baseline_dir = os.path.join(self.temp_dir, 'baseline')
+            os.makedirs(baseline_dir, exist_ok=True)
+            try:
+                os.symlink(target_db, os.path.join(baseline_dir, 'alpha_os.db'))
+                os.symlink(target_db, os.path.join(baseline_dir, 'hyperliquid_1h.db'))
+            except OSError:
+                shutil.copyfile(target_db, os.path.join(baseline_dir, 'alpha_os.db'))
+                shutil.copyfile(target_db, os.path.join(baseline_dir, 'hyperliquid_1h.db'))
+
+            src_univ = os.path.join(ROOT, 'data', 'baseline', 'universe.db')
+            if os.path.exists(src_univ):
+                shutil.copyfile(src_univ, os.path.join(baseline_dir, 'universe.db'))
+
+            self.orig_env = os.environ.get('XNLH_SHM_DATA_DIR')
+            self.orig_baseline_env = os.environ.get('BASELINE_DATA_DIR')
+            os.environ['XNLH_SHM_DATA_DIR'] = self.temp_dir
+            os.environ['BASELINE_DATA_DIR'] = baseline_dir
+        except Exception:
+            self.cleanup()
+        return self
+
+    def cleanup(self):
+        if self.temp_dir and os.path.exists(self.temp_dir):
+            try:
+                shutil.rmtree(self.temp_dir, ignore_errors=True)
+            except Exception:
+                pass
+            self.temp_dir = None
+        if self.orig_env is not None:
+            os.environ['XNLH_SHM_DATA_DIR'] = self.orig_env
+        else:
+            os.environ.pop('XNLH_SHM_DATA_DIR', None)
+        if self.orig_baseline_env is not None:
+            os.environ['BASELINE_DATA_DIR'] = self.orig_baseline_env
+        else:
+            os.environ.pop('BASELINE_DATA_DIR', None)
+
+    def __exit__(self, exc_type, exc_val, exc_tb):
+        self.cleanup()
 
 
 def check_data():
@@ -471,19 +546,20 @@ if __name__ == '__main__':
     # ── Phase 2: 重型任务并发执行 (充分利用 16 核并发, 消除单进程死等) ──
     from concurrent.futures import ThreadPoolExecutor
 
-    heavy_tasks = [
-        lambda: check_blind(full=full_mode, skip=skip_blind),
-        lambda: check_tests(full=full_mode),
-        lambda: check_integration(full=full_mode),
-        lambda: check_rust_parity(full=full_mode),
-        lambda: check_ops_parity(full=full_mode),
-        lambda: check_go(full=full_mode),
-    ]
+    with ShmGateCache(enabled=full_mode):
+        heavy_tasks = [
+            lambda: check_blind(full=full_mode, skip=skip_blind),
+            lambda: check_tests(full=full_mode),
+            lambda: check_integration(full=full_mode),
+            lambda: check_rust_parity(full=full_mode),
+            lambda: check_ops_parity(full=full_mode),
+            lambda: check_go(full=full_mode),
+        ]
 
-    with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
-        futures = [executor.submit(fn) for fn in heavy_tasks]
-        for f in futures:
-            f.result()
+        with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
+            futures = [executor.submit(fn) for fn in heavy_tasks]
+            for f in futures:
+                f.result()
 
     total_elapsed = time.monotonic() - t_start
     print('=' * 75)

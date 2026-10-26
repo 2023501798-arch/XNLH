@@ -18,7 +18,16 @@ from quant.core.rust_accel import (
 def _real_alpha_db():
     """真实 alpha_os.db 路径 —— 刻意不读 XNLH_DATA_DIR: conftest 会将其指向
     临时隔离目录 (防测试写副作用), 而本测试需要真实历史数据。
+    若配置了 XNLH_SHM_DATA_DIR 内存镜像，优先使用内存镜像以避免磁盘 I/O 争用。
     按仓库布局探测 (根 data/ 优先), 0 字节桩库不视为有效; 全无返回 None。"""
+    shm_dir = os.environ.get('XNLH_SHM_DATA_DIR')
+    if shm_dir:
+        p = Path(shm_dir) / 'alpha_os.db'
+        try:
+            if p.exists() and p.stat().st_size > 1024:
+                return p
+        except OSError:
+            pass
     root = Path(__file__).resolve().parents[2]
     for p in (root / 'data' / 'alpha_os.db', root / 'quant' / 'data' / 'alpha_os.db'):
         if p.exists() and p.stat().st_size > 1024:

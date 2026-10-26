@@ -30,7 +30,20 @@ from quant.backtest.pipeline import (  # noqa: E402
 )
 from quant.backtest.pipeline.base import BacktestContext  # noqa: E402
 
-SRC_ALPHA = '/mnt/d/XNLH/data/alpha_os.db'
+
+def _resolve_src_alpha():
+    shm_dir = os.environ.get('XNLH_SHM_DATA_DIR')
+    if shm_dir:
+        p = os.path.join(shm_dir, 'alpha_os.db')
+        try:
+            if os.path.exists(p) and os.path.getsize(p) > 1024:
+                return p
+        except OSError:
+            pass
+    return '/mnt/d/XNLH/data/alpha_os.db'
+
+
+SRC_ALPHA = _resolve_src_alpha()
 SRC_UNIVERSE = '/mnt/d/XNLH/quant/universe/universe.db'
 
 LOOKBACK = 12          # 因子回看根数 (刻意小, 便于手工核算)

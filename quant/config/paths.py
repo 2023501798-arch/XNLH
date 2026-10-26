@@ -31,7 +31,19 @@ else:
     DATA_DIR = (PROJECT_ROOT / 'data').resolve()
 
 # 3. 核心数据库与存储路径 (Single Source of Truth)
-DB_ALPHA_OS = str(DATA_DIR / 'alpha_os.db')
+def _resolve_db_alpha_os() -> str:
+    # 测试隔离期间不使用全局内存镜像，保持测试私有目录不变量
+    shm_dir = os.environ.get('XNLH_SHM_DATA_DIR')
+    if shm_dir and not os.environ.get('XNLH_TEST_ISOLATION'):
+        shm_p = Path(shm_dir) / 'alpha_os.db'
+        try:
+            if shm_p.exists() and shm_p.stat().st_size > 1024:
+                return str(shm_p)
+        except OSError:
+            pass
+    return str(DATA_DIR / 'alpha_os.db')
+
+DB_ALPHA_OS = _resolve_db_alpha_os()
 DB_MARKET_DUCKDB = str(DATA_DIR / 'market_data.duckdb')
 
 # 4. 日志、报告与锁文件路径
@@ -43,7 +55,15 @@ LOCKS_DIR = str(QUANT_DIR)
 
 
 def get_db_path(db_name: str = 'alpha_os.db') -> str:
-    """获取指定数据库的绝对路径"""
+    """获取指定数据库的绝对路径。若配置了只读内存镜像且非测试隔离模式，优先返回内存镜像路径。"""
+    shm_dir = os.environ.get('XNLH_SHM_DATA_DIR')
+    if shm_dir and not os.environ.get('XNLH_TEST_ISOLATION'):
+        shm_p = Path(shm_dir) / db_name
+        try:
+            if shm_p.exists() and shm_p.stat().st_size > 1024:
+                return str(shm_p)
+        except OSError:
+            pass
     return str(DATA_DIR / db_name)
 
 
