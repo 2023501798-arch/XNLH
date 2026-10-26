@@ -22,18 +22,21 @@ import os
 import sqlite3
 import subprocess
 import sys
+import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 QUANT = os.path.join(ROOT, 'quant')
 RESULTS = []
+_RECORD_LOCK = threading.Lock()
 
 
 def record(name, ok, detail='', elapsed=None):
-    RESULTS.append((name, ok, detail, elapsed))
-    status_str = 'PASS' if ok is True else ('SKIP' if ok == 'SKIP' else 'FAIL')
-    t_str = f" ({max(0.0, elapsed):5.2f}s)" if elapsed is not None else ""
-    print(f"  [{status_str}] {name:<16}{t_str}" + (f" — {detail}" if detail else ''), flush=True)
+    with _RECORD_LOCK:
+        RESULTS.append((name, ok, detail, elapsed))
+        status_str = 'PASS' if ok is True else ('SKIP' if ok == 'SKIP' else 'FAIL')
+        t_str = f" ({max(0.0, elapsed):5.2f}s)" if elapsed is not None else ""
+        print(f"  [{status_str}] {name:<16}{t_str}" + (f" — {detail}" if detail else ''), flush=True)
 
 
 def sh(cmd, cwd=None):
@@ -225,7 +228,7 @@ def check_data():
         problems.append(f'{dup} 组重复 (ts,symbol)')
     core = _q(a_db, "SELECT symbol, COUNT(*) FROM ohlcv_1h WHERE symbol IN ('SNDK','SPCX') GROUP BY symbol")
     if len(core) < 2 or any(r[1] < 100 for r in core):
-        problems.append(f'核心标的数据不足: {core}')
+        problems.append(f'长周期哨兵标的数据不足: {core}')
     u_db = os.path.join(QUANT, 'universe', 'universe.db')
     if os.path.exists(u_db):
         n_pool = _q(u_db, "SELECT COUNT(DISTINCT symbol) FROM asset_scores")[0][0]
@@ -253,8 +256,18 @@ def check_data():
             if age_d > 7:
                 problems.append(f'hyperliquid_1h 1H 过期 {age_d:.1f} 天 (>7) — '
                                 f'跑 python -m quant.universe.data_refresh')
+
+    # 读取当前实盘轮换池 (区分实盘池与历史深度哨兵标的，消除歧义)
+    live_pool = []
+    t_db = _resolve_db('trading_log.db')
+    if t_db:
+        try:
+            live_pool = [r[0] for r in _q(t_db, "SELECT symbol FROM pool_symbols ORDER BY symbol")]
+        except Exception:
+            pass
+    pool_desc = f"实盘池 {live_pool}, " if live_pool else ""
     record('DATA', not problems, '; '.join(problems) if problems else
-           f"核心 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的{sp_note}, 格式统一无重复",
+           f"{pool_desc}长周期哨兵 {[(r[0], r[1]) for r in core]}, universe {n_pool} 标的{sp_note}, 格式统一无重复",
            elapsed=time.monotonic() - t0)
 
 
@@ -437,19 +450,38 @@ if __name__ == '__main__':
     print('=' * 75)
     print(f'  XNLH Code Check — {mode_desc}')
     print('=' * 75)
-    check_blind(full=full_mode, skip=skip_blind)
-    check_data()
+    # ── Phase 1: 轻量与静态检查 (秒级完成, 快速拦截语法/参数/数据错误) ──
     check_syntax()
     check_f821()
-    check_param_audit()
-    check_tests(full=full_mode)
-    check_parity_contract()
-    check_integration(full=full_mode)
-    check_rust_parity(full=full_mode)
-    check_rust_contract()
-    check_ops_parity(full=full_mode)
-    check_go(full=full_mode)
     check_docs_audit()
+    check_param_audit()
+    check_rust_contract()
+    check_data()
+    check_parity_contract()
+
+    # 快速失败守卫: 若 Phase 1 已经有 FAIL，立刻阻断退出，避免无谓跑重型回测
+    phase1_failed = [n for n, ok, _, _ in RESULTS if ok is False]
+    if phase1_failed:
+        print('=' * 75)
+        print(f"  🚨 快速静态门禁发现失败项: {phase1_failed}，已阻断后续重型测试。")
+        sys.exit(1)
+
+    # ── Phase 2: 重型任务并发执行 (充分利用 16 核并发, 消除单进程死等) ──
+    from concurrent.futures import ThreadPoolExecutor
+
+    heavy_tasks = [
+        lambda: check_blind(full=full_mode, skip=skip_blind),
+        lambda: check_tests(full=full_mode),
+        lambda: check_integration(full=full_mode),
+        lambda: check_rust_parity(full=full_mode),
+        lambda: check_ops_parity(full=full_mode),
+        lambda: check_go(full=full_mode),
+    ]
+
+    with ThreadPoolExecutor(max_workers=len(heavy_tasks)) as executor:
+        futures = [executor.submit(fn) for fn in heavy_tasks]
+        for f in futures:
+            f.result()
 
     total_elapsed = time.monotonic() - t_start
     print('=' * 75)
