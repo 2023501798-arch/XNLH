@@ -324,13 +324,15 @@ def check_go(full=False):
     for rel_py, rel_go in asset_pairs:
         f_py = os.path.join(py_assets, rel_py)
         f_go = os.path.join(go_assets, rel_go)
-        if os.path.exists(f_py) and os.path.exists(f_go):
-            with open(f_py, 'rb') as fp, open(f_go, 'rb') as fg:
-                h_py = hashlib.sha256(fp.read()).hexdigest()
-                h_go = hashlib.sha256(fg.read()).hexdigest()
-                if h_py != h_go:
-                    record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致 (可运行 python quant/scripts/sync_assets.py 一键同步)', elapsed=time.monotonic() - t0)
-                    return
+        if not (os.path.exists(f_py) and os.path.exists(f_go)):
+            record('GO', False, f'面板静态资源缺失: py_exists={os.path.exists(f_py)}, go_exists={os.path.exists(f_go)} ({rel_py})', elapsed=time.monotonic() - t0)
+            return
+        with open(f_py, 'rb') as fp, open(f_go, 'rb') as fg:
+            h_py = hashlib.sha256(fp.read()).hexdigest()
+            h_go = hashlib.sha256(fg.read()).hexdigest()
+            if h_py != h_go:
+                record('GO', False, f'面板静态资源同源漂移: {rel_py} 与 Go 副本哈希不一致 (可运行 python quant/scripts/sync_assets.py --to-go 同步)', elapsed=time.monotonic() - t0)
+                return
 
     ok_vet, out_vet = sh('go vet ./...', cwd=go_dir)
     if not ok_vet:
