@@ -58,8 +58,8 @@ user明确允许本批一个只读审阅Agent；审阅结果通过、无阻塞�
 
 [最终直接收据](directory-clarity-20261026/full-final.json) · [最终原始日志gzip](directory-clarity-20261026/full-final.log.gz) · [只读审阅](directory-clarity-20261026/readonly-review.txt) · [根README独立diff](directory-clarity-20261026/README-navigation.diff)。
 
-复现说明：归档verify.py是当次运行原文，先复制到仓库scratch/verify.py，再按收据argv执行相应模式。
-它依赖先准备scratch/isolated-data及私有软链；准备步骤复用已归档的dashboard-data-consistency-20261026/integration/run_full_integrated.py中argv定义之前的本地隔离设置（同样从scratch运行），dotenv/SSH空覆盖目录见收据。
+复现说明：归档verify.py是当次运行原文，先复制到仓库scratch/verify.py，并将同目录failure_observer.py复制到scratch/failure_observer.py，再按收据argv执行相应模式。
+它依赖先准备scratch/isolated-data及私有软链；准备步骤复用已归档的dashboard-data-consistency-20261026/integration/run_full_integrated.py中argv定义之前的本地隔离设置（同样从scratch运行），既有准备段执行后额外创建空目录scratch/isolated-data/empty-ssh，dotenv/SSH空覆盖参数见收据。
 这些是本地验收助手，不是生产发布脚本；运行前确保日志名不存在，失败输出不覆盖。
 
 状态：verified_pending_merge。仅本地整理，未合入main、未部署、未连接生产或读取生产数据库。
