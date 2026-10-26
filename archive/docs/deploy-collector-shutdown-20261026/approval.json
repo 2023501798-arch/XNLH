@@ -1,0 +1,14 @@
+{
+  "approved_by": "user",
+  "explicit_text": "执行本批采集器部署及停启验收",
+  "message_time": "not independently supplied; no invented message timestamp",
+  "recorded_utc": "2026-10-26T12:12:12.118380+00:00",
+  "scope": {
+    "replace_source_only": true,
+    "initial_old_stop_may_hit_existing_systemd_timeout": true,
+    "additional_new_version_normal_stop_start_acceptance": true,
+    "allow_manual_kill": false,
+    "allow_automatic_rollback": false,
+    "initial_timeout_forward_switch_requires_explicit_user_confirmation": true
+  }
+}

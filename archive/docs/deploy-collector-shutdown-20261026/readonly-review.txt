@@ -1,0 +1,10 @@
+Authorized same-batch reviewer /root/collector_shutdown_review, Python reviewer.
+Single-source stage/activate/rollback reviewed; embedded manifest and rollback match; package/target size/hash checked.
+No code blockers; no manual kill or automatic rollback; confirmation flag before first stop.
+Local helper receipt was checked, not independently rerun.
+Observed activation stop returncode0 with unit timeout/status9 and PID0; raw failed activation retained.
+Guarded resume.py reviewed against interruption receipt: source/stage/backup, PID0/empty cgroup, timeout9, real/dashboard/files/units unchanged.
+Resume stays in approved one-source collector scope; no repeat old stop; normal new stop/start was specifically approved.
+Returned receipt: new normal stop ~0.17s status0; received/written trades757; restarted and both streams update.
+Reviewer did not connect to production or execute deployment/rollback.
+Cannot infer old pre-SIGKILL buffers were fully saved.

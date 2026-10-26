@@ -1,0 +1,147 @@
+{
+  "utc": "2026-10-26 12:15:48",
+  "services": {
+    "xnlh-real": {
+      "TimeoutStartUSec": "1min 30s",
+      "TimeoutStopUSec": "1min 30s",
+      "MainPID": "2855416",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ExecMainStatus": "0",
+      "ControlGroup": "/system.slice/xnlh-real.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-real.service",
+      "unit_sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee",
+      "cmdline_sha256": "208b67044d4cec9a75f7aa75e76d2be61f46fe22f962791c808ec6ca9d535c5d",
+      "running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e"
+    },
+    "xnlh-dashboard": {
+      "TimeoutStartUSec": "1min 30s",
+      "TimeoutStopUSec": "40s",
+      "MainPID": "2900248",
+      "Result": "success",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 10:04:36 UTC",
+      "ExecMainStatus": "0",
+      "ControlGroup": "/system.slice/xnlh-dashboard.service",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service",
+      "unit_sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",
+      "cmdline_sha256": "ada66e1222de189672b51f87fbe3515b24aa2ca90d53595cce1d0c85f957ae40"
+    },
+    "xnlh-market-collector": {
+      "TimeoutStartUSec": "1min 30s",
+      "TimeoutStopUSec": "1min 30s",
+      "MainPID": "0",
+      "Result": "timeout",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 10:04:36 UTC",
+      "ExecMainStatus": "9",
+      "ControlGroup": "",
+      "ActiveState": "failed",
+      "SubState": "failed",
+      "FragmentPath": "/etc/systemd/system/xnlh-market-collector.service",
+      "unit_sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50"
+    }
+  },
+  "files": {
+    "quant/scripts/market_collector.py": {
+      "sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc",
+      "size": 30313,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/trading/__init__.py": {
+      "sha256": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455",
+      "size": 580,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/app.py": {
+      "sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+      "size": 93206,
+      "mode": 493,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "quant/dashboard/gunicorn.conf.py": {
+      "sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+      "size": 1098,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "bin/xnlh-real": {
+      "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+      "size": 7606840,
+      "mode": 509,
+      "uid": 1000,
+      "gid": 1000,
+      "symlink": false
+    },
+    "bin/xnlh-ops": {
+      "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "size": 6862776,
+      "mode": 493,
+      "uid": 0,
+      "gid": 0,
+      "symlink": false
+    }
+  },
+  "trading_tail": "2026-10-26 12:14:54 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-26 12:15:24 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793015933457 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=640 input_digest=c6d4a60acd946a5b3be009ef6c5f0ea7edba8d0a861188ffc1e33e6554efab5e; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=07ea0f9609d0cb2b1f13b9a4f5499f07340196ed595c66f77d638f7d555164b4 window=1792930433494..1792934033494 collected_ms=1793016893668; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive\n2026-10-26 12:15:27 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%",
+  "collector_journal": "2026-10-26T11:04:37+00:00 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 11:04:37 [INFO] [TTL 清理] [trades] 删除超期文件 20 个 (释放 2217.9 KB) | 当前保留数据总量: 1339.0 MB (上限 14 天)\n2026-10-26T12:04:37+00:00 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 12:04:37 [INFO] [TTL 清理] [market_data] 删除超期文件 20 个 (释放 3959.7 KB) | 当前保留数据总量: 1264.6 MB (上限 14 天)\n2026-10-26T12:04:37+00:00 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 12:04:37 [INFO] [TTL 清理] [trades] 删除超期文件 20 个 (释放 2770.1 KB) | 当前保留数据总量: 1341.1 MB (上限 14 天)\n2026-10-26T12:13:02+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: Stopping xnlh-market-collector.service - XNLH Market Collector (panel-facing, budget 480/1200 weight per min)...\n2026-10-26T12:13:02+00:00 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 12:13:02 [INFO] 接收到停止信号 (15), 正在优雅关闭并 flush 数据...\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: State 'stop-sigterm' timed out. Killing.\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: Killing process 2900249 (python) with signal SIGKILL.\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: Failed to kill control group /system.slice/xnlh-market-collector.service, ignoring: Invalid argument\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: Main process exited, code=killed, status=9/KILL\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: Failed with result 'timeout'.\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: Stopped xnlh-market-collector.service - XNLH Market Collector (panel-facing, budget 480/1200 weight per min).\n2026-10-26T12:14:33+00:00 iZt4ng39paveju1oh3nvg0Z systemd[1]: xnlh-market-collector.service: Consumed 26.292s CPU time, 86.3M memory peak, 0B memory swap peak.",
+  "samples": [
+    {
+      "path": "/opt/xnlh/data/market_data/MRVL/20261026_12.jsonl.gz",
+      "size": 50175,
+      "mtime_ns": 1793016868730242728
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/AMD/20261026_12.jsonl.gz",
+      "size": 49037,
+      "mtime_ns": 1793016868730242728
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/INTC/20261026_12.jsonl.gz",
+      "size": 50388,
+      "mtime_ns": 1793016868730242728
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/EWY/20261026_12.jsonl.gz",
+      "size": 51322,
+      "mtime_ns": 1793016868730242728
+    },
+    {
+      "path": "/opt/xnlh/data/trades/MSTR/20261026_12.jsonl.gz",
+      "size": 15205,
+      "mtime_ns": 1793016868732242744
+    },
+    {
+      "path": "/opt/xnlh/data/trades/NBIS/20261026_12.jsonl.gz",
+      "size": 75437,
+      "mtime_ns": 1793016868732242744
+    },
+    {
+      "path": "/opt/xnlh/data/trades/SPCX/20261026_12.jsonl.gz",
+      "size": 79412,
+      "mtime_ns": 1793016868732242744
+    },
+    {
+      "path": "/opt/xnlh/data/trades/SOXL/20261026_12.jsonl.gz",
+      "size": 95994,
+      "mtime_ns": 1793016868732242744
+    }
+  ],
+  "websockets_version": "17.1",
+  "stage_sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+  "backup_sha256": "aff6e6b37e31e276e3be37dcb8571f3460fa1c3721a38c55fce6eb718b4c8edc"
+}

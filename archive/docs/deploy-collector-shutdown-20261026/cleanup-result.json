@@ -1,0 +1,5 @@
+{
+  "returncode": 0,
+  "stdout": "{\"utc\": \"2026-10-26 12:17:44\", \"temp_removed\": true, \"stage_absent\": true, \"backup_retained\": true, \"rollback_executed\": false}\n",
+  "stderr": ""
+}

@@ -1,6 +1,10 @@
+- [x] **T-DEP-20261026-COLLECTOR-SHUTDOWN**（codex）：`deployed_verified_pending_docs_merge`。来源6860c98，仅collector源aff6→5e07，备份留底/暂存已清；按具体授权完成旧timeout状态续行及新版本正常停启。最终PID2903448、0.173秒正常退出/757笔排空、两类文件持续增长；real2855416/dashboard2900248未重启，无读库/凭据/回滚。[收据](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md)。
+
+> **采集器单件发布开工（codex；2026-10-26）**：user明确“合入 部署”，main已快进6860c98；具体清单后明确“执行本批采集器部署及停启验收”。仅collector源文件、旧版本既有限时停止、限定timeout状态经PID0/空cgroup与双SHA守卫后前向切换，再验新版本正常停启。无手动kill/自动回滚，不改Rust/面板/配置，不读生产DB/凭据。
+
 > **采集器停止修复开工（codex；2026-10-26）**：user明确“可以 修复”；基于origin/main@1b08ae8，仅采集器停止/flush/锁释放与发布等待预算及正式回归；先核线上版本并离线复现，不停止生产、不读库、不发布。
 
-- [ ] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`verified_pending_merge_not_deployed`。user批准修复并允许一个只读Python审阅；仅采集器停止/排空与deploy.py服务等待两业务文件，固定5b39a8b。20项退出回归、真实loopback WS/SIGTERM/gzip/锁释放与独立审阅通过；最终完整13/13/直接0，611通过/5既有跳过。初始缺副本、DNS隔离及旧回测比较失败原样留档；私有hosts与硬编码数据映射修正，不改门禁或收益断言。线上源码核对同原基线，生产未停服/未发布；Rust交易不动。候选codex/T-FIX-20261026-collector-shutdown待用户合入，[完整记录](../../archive/docs/COLLECTOR_SHUTDOWN_FIX_CODEX_20261026.md)。
+- [x] **T-OPS-20261026-COLLECTOR-SHUTDOWN**（codex，P2）：`merged_main_6860c98_deployed_collector_5e0768b2`。两业务文件停止/缓冲/本地SSH预算已修；20退出回归与独立审阅、完整13/13通过。12:16:07线上新版本正常停止0.173秒、Resultsuccess/status0、757笔接收/写出一致；最终PID2903448恢复20标的与两类持续采集。首次旧版本90秒超时原样留档，不当成正常停止；无手动kill/自动回滚/读生产DB。real与面板未重启；[修复记录](../../archive/docs/COLLECTOR_SHUTDOWN_FIX_CODEX_20261026.md)｜[实际发布](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md)。
 
 > **目录职责定点发布开工（codex；2026-10-26）**：user明确“合入 部署”；已快进c10077f。实际仅替换trading/__init__.py并停启dashboard/collector，使公共包初始化生效；不上传reference、不删除旧模块、不改Rust/ops/数据库/配置。momentum_selector现场与仓内仅CRLF/LF差异，保持原件。Go清单候选已在隔离环境构建和dry-run验证，主工作树由agy占用，不覆盖其本地bin。
 

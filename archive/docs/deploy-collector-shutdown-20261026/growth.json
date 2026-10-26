@@ -1,0 +1,69 @@
+{
+  "utc": "2026-10-26 12:19:30",
+  "samples": [
+    {
+      "path": "/opt/xnlh/data/market_data/MRVL/20261026_12.jsonl.gz",
+      "size": 51260,
+      "mtime_ns": 1793016978094155515,
+      "kind": "market_data",
+      "after_size": 62032,
+      "after_mtime_ns": 1793017168345743435
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/AMD/20261026_12.jsonl.gz",
+      "size": 50177,
+      "mtime_ns": 1793016978094155515,
+      "kind": "market_data",
+      "after_size": 60744,
+      "after_mtime_ns": 1793017168345743435
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/MU/20261026_12.jsonl.gz",
+      "size": 51869,
+      "mtime_ns": 1793016978094155515,
+      "kind": "market_data",
+      "after_size": 62810,
+      "after_mtime_ns": 1793017168345743435
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/INTC/20261026_12.jsonl.gz",
+      "size": 51560,
+      "mtime_ns": 1793016978094155515,
+      "kind": "market_data",
+      "after_size": 62413,
+      "after_mtime_ns": 1793017168345743435
+    },
+    {
+      "path": "/opt/xnlh/data/trades/MRVL/20261026_12.jsonl.gz",
+      "size": 64437,
+      "mtime_ns": 1793016978098155548,
+      "kind": "trades",
+      "after_size": 70603,
+      "after_mtime_ns": 1793017158332659864
+    },
+    {
+      "path": "/opt/xnlh/data/trades/AMD/20261026_12.jsonl.gz",
+      "size": 61589,
+      "mtime_ns": 1793016978098155548,
+      "kind": "trades",
+      "after_size": 67443,
+      "after_mtime_ns": 1793017138304492703
+    },
+    {
+      "path": "/opt/xnlh/data/trades/MU/20261026_12.jsonl.gz",
+      "size": 99415,
+      "mtime_ns": 1793016978097155540,
+      "kind": "trades",
+      "after_size": 113622,
+      "after_mtime_ns": 1793017168347743452
+    },
+    {
+      "path": "/opt/xnlh/data/trades/INTC/20261026_12.jsonl.gz",
+      "size": 60738,
+      "mtime_ns": 1793016978097155540,
+      "kind": "trades",
+      "after_size": 66788,
+      "after_mtime_ns": 1793017158332659864
+    }
+  ]
+}
