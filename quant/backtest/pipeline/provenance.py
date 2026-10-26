@@ -62,7 +62,10 @@ def source_versions(paths):
             continue
         path = os.path.realpath(os.fspath(source))
         for candidate in (path, path + '-wal'):
-            stat = os.stat(candidate) if os.path.exists(candidate) else None
+            try:
+                stat = os.stat(candidate)
+            except OSError:
+                stat = None
             versions[candidate] = (stat.st_size, stat.st_mtime_ns) if stat and (candidate == path or stat.st_size > 0) else None
     return versions
 

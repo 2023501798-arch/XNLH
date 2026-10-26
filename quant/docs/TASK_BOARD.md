@@ -1,3 +1,5 @@
+- [x] **T-OPS-20261026-PYO3-TEST-DECOUPLE**（agy）：`verified_ready_for_merge`；解耦 PyO3 回测长尾单测为 4 个独立模块（baseline / breadth_gate / hyperliquid_fee / source_isolation），消除单 worker 串行 113s 瓶颈；修复 `provenance.py` 中 SQLite WAL 文件瞬消的 TOCTOU 竞争；物理清理 7 个历史僵尸 worktree；全量门禁 13/13 PASS，全量单测用时从 149s 降至 115s，全量门禁总耗时从 196s 压至 147s。
+
 - [x] **T-DEP-20261026-COLLECTOR-SHUTDOWN**（codex）：`deployed_verified_pending_docs_merge`。来源6860c98，仅collector源aff6→5e07，备份留底/暂存已清；按具体授权完成旧timeout状态续行及新版本正常停启。最终PID2903448、0.173秒正常退出/757笔排空、两类文件持续增长；real2855416/dashboard2900248未重启，无读库/凭据/回滚。[收据](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md)。
 
 > **采集器单件发布开工（codex；2026-10-26）**：user明确“合入 部署”，main已快进6860c98；具体清单后明确“执行本批采集器部署及停启验收”。仅collector源文件、旧版本既有限时停止、限定timeout状态经PID0/空cgroup与双SHA守卫后前向切换，再验新版本正常停启。无手动kill/自动回滚，不改Rust/面板/配置，不读生产DB/凭据。
