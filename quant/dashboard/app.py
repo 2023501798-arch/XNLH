@@ -329,25 +329,26 @@ def _get_signals_data():
     3. 按 (utc_ts DESC, rowid DESC) 排序, UTC 时间相同时保持新插入记录在最前
     4. 赋予唯一 record_id, 保证前端稳定渲染
     """
-    rows = query_db(DB_TRADING, 'SELECT rowid, ts, symbol, direction, score, confidence, reason, alpha_name, status FROM signals ORDER BY rowid DESC LIMIT 500')
+    rows = query_db(DB_TRADING, 'SELECT rowid AS rowid, ts, symbol, direction, score, confidence, reason, alpha_name, status FROM signals ORDER BY rowid DESC LIMIT 500')
     if rows and 'error' in rows[0]:
         return [], False
 
     result = []
     for r in rows:
         dt = _normalize_ts_to_utc(r.get('ts'))
-        if dt is None:
-            continue
-        r['display_ts'] = dt.strftime('%H:%M:%S')
-        r['display_date'] = dt.strftime('%m-%d')
-        r['utc_ts'] = dt.isoformat()
-        r['record_id'] = str(r.get('rowid') or f"{r.get('symbol')}_{dt.isoformat()}_{r.get('status')}")
+        r['time_valid'] = dt is not None
+        r['display_ts'] = dt.strftime('%H:%M:%S') if dt else '时间异常'
+        r['display_date'] = dt.strftime('%m-%d') if dt else ''
+        r['utc_ts'] = dt.isoformat() if dt else None
+        if dt is None and r.get('ts') is not None:
+            r['ts'] = str(r['ts'])
+        r['record_id'] = str(r['rowid'])
         r['alpha_name'] = _factor_display(r.get('alpha_name'))
         r['status'] = r.get('status') or ''
         result.append(r)
 
     # Sort by (utc_ts, rowid) DESC
-    result.sort(key=lambda x: (x['utc_ts'], x.get('rowid') or 0), reverse=True)
+    result.sort(key=lambda x: (x['time_valid'], x['utc_ts'] or '', x['rowid']), reverse=True)
     return result, True
 
 
@@ -364,36 +365,41 @@ def get_service_status(name):
         return 'unknown'
 
 
+def _ledger_amount(value, label):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
+        raise ValueError(f'{label} is not a numeric ledger value')
+    amount = float(value)
+    if not math.isfinite(amount) or amount < 0:
+        raise ValueError(f'{label} must be finite and nonnegative')
+    return amount
+
+
 def _get_ledger_base_and_peak():
-    """账本感知的基准资金与峰值 (实盘口径)。
-    base 优先读取 shadow_state 中的 base_capital (支持动态/追加入金配置);
-    未配置时回退账本首条 >0 的权益 (即入金时刻的实际余额);
-    未注资 (账本为空或全零) → base=0, 显示中性状态, 不虚构 1000 基线。
-    无权益记录或读取失败不虚构资金基线。"""
+    """Use an explicit baseline or proven first positive equity, never an error as zero."""
     conn = None
     try:
         conn = _open_readonly_db(DB_TRADING, timeout=10)
         conn.execute("PRAGMA query_only = ON")
-        custom_base = conn.execute(
-            "SELECT value FROM shadow_state WHERE key='base_capital'").fetchone()
-        peak = conn.execute("SELECT MAX(equity) FROM equity").fetchone()
-        peak_val = float(peak[0]) if (peak and peak[0] is not None) else 0.0
-        if custom_base and custom_base[0]:
-            conn.close()
-            base = float(custom_base[0])
-            return base, max(base, peak_val)
-        first = conn.execute(
-            "SELECT equity FROM equity WHERE equity > 0 ORDER BY rowid ASC LIMIT 1").fetchone()
-        conn.close()
-        if first and first[0] is not None:
-            base = float(first[0])
-        elif peak and peak[0] is None:
-            base = 0.0  # No ledger evidence means no invented capital baseline
+        conn.execute("BEGIN")
+        custom = conn.execute("SELECT value FROM shadow_state WHERE key='base_capital'").fetchone()
+        peak = conn.execute("SELECT COUNT(*), MAX(equity) FROM equity").fetchone()
+        if not peak or not peak[0] or peak[1] is None:
+            raise ValueError('No equity evidence for capital baseline')
+        peak_value = _ledger_amount(peak[1], 'Peak equity')
+        if custom is not None:
+            base = _ledger_amount(custom[0], 'Capital baseline')
+            return base, max(base, peak_value)
+        first = conn.execute("SELECT equity FROM equity WHERE equity > 0 ORDER BY rowid ASC LIMIT 1").fetchone()
+        if first:
+            base = _ledger_amount(first[0], 'First positive equity')
         else:
-            base = 0.0  # 有记录但全零 → 实盘未注资
-        return base, max(base, peak_val)
-    except Exception:
-        return 0.0, 0.0
+            known = conn.execute("SELECT MIN(equity), COUNT(equity) FROM equity").fetchone()
+            if known[1] != peak[0] or _ledger_amount(known[0], 'Zero-equity history') != 0:
+                raise ValueError('Equity history does not prove a zero baseline')
+            base = 0.0
+        return base, max(base, peak_value)
+    except (sqlite3.Error, TypeError, ValueError, OverflowError) as error:
+        raise ValueError(f'Capital baseline unavailable: {error}') from error
     finally:
         if conn is not None:
             conn.close()
@@ -509,17 +515,23 @@ def api_orders():
 
 def _get_trades_data():
     universe_list = ','.join(repr(s) for s in trade_symbols())
-    return query_db(DB_TRADING, f"""
+    rows = query_db(DB_TRADING, f"""
         SELECT * FROM trades
         WHERE exit_price IS NOT NULL
           AND symbol IN ({universe_list})
         ORDER BY rowid DESC LIMIT 100
     """)
+    if rows and 'error' in rows[0]:
+        raise ValueError('成交记录读取失败')
+    return rows
 
 
 @app.route('/api/trades')
 def api_trades():
-    return jsonify(get_cached('trades', 3.0, _get_trades_data))
+    try:
+        return jsonify(get_cached('trades', 3.0, _get_trades_data))
+    except ValueError as error:
+        return jsonify(valid=False, error=str(error)), 503
 
 
 @app.route('/api/equity')
@@ -727,7 +739,17 @@ def _bg_price_fetcher():
                     continue
                 open_val = ticker.get('open')
                 pct_val = ticker.get('percentage') or 0.0
-                prices[sym] = {'last': last_val, 'change_24h': pct_val}
+                observed = time.time()
+                event_time = None
+                stamp = ticker.get('timestamp')
+                if type(stamp) in (int, float) and math.isfinite(stamp):
+                    try:
+                        event_time = datetime.fromtimestamp(stamp / 1000, timezone.utc).isoformat()
+                    except (ValueError, OverflowError, OSError):
+                        pass
+                prices[sym] = {'last': last_val, 'change_24h': pct_val,
+                               'venue': 'binance', 'source': 'binance_rest',
+                               'recv_time': observed, 'event_time': event_time, 'stale': False}
             if len(prices) >= 1:
                 PRICE_CACHE['data'] = prices
                 PRICE_CACHE['last_updated'] = time.time()
@@ -756,7 +778,9 @@ def get_realtime_prices():
     global PRICE_CACHE
     _ensure_price_thread()  # D-4: 首次调用时启动背景线程
     venue = os.getenv('EXCHANGE_TYPE', 'hyperliquid').lower()
-    if PRICE_CACHE['data'] and 0 <= time.time() - PRICE_CACHE['last_updated'] <= 15:
+    stamp = PRICE_CACHE.get('last_updated')
+    if (PRICE_CACHE['data'] and type(stamp) in (int, float)
+            and math.isfinite(stamp) and 0 <= time.time() - stamp <= 15):
         return PRICE_CACHE['data']
     # P3-3: 缓存为空时从数据库获取最新价格，不再用硬编码假价格
     prices = {}
@@ -775,13 +799,31 @@ def get_realtime_prices():
     return prices
 
 
+def _fresh_valuation_price(quote, now, cache_time):
+    """Only a received live quote may revise fresh ledger/snapshot valuation."""
+    if (not isinstance(quote, dict) or quote.get('source') == 'persisted_1h_candle'
+            or quote.get('stale', False) is not False):
+        return None
+    if (type(cache_time) not in (int, float) or not math.isfinite(cache_time)
+            or not 0 <= now - cache_time <= 15):
+        return None
+    recv = quote.get('recv_time')
+    if type(recv) not in (int, float) or not math.isfinite(recv) or not 0 <= now - recv <= 15:
+        return None
+    event = _normalize_ts_to_utc(quote.get('event_time'))
+    if event is None or not 0 <= now - event.timestamp() <= 15:
+        return None
+    value = quote.get('last')
+    if type(value) not in (int, float) or not math.isfinite(value) or value <= 0:
+        return None
+    return value
+
+
 def _get_position_monitor_data():
     """实时仓位监控数据提取器 (带缓存)。"""
-    base_capital = _get_base_capital()
-    total_deposits = base_capital
-    current_equity = base_capital
-    
     try:
+        base_capital = _get_base_capital()
+        total_deposits = base_capital
         rows = query_db(DB_TRADING, "SELECT ts, equity FROM equity ORDER BY ts DESC LIMIT 1")
         if not rows or 'error' in rows[0]:
             raise ValueError('Latest equity unavailable')
@@ -796,6 +838,9 @@ def _get_position_monitor_data():
         return {'valid': False, 'status': 'unavailable', 'error': str(e),
                 'equity': None, 'position_count': None}
     prices = get_realtime_prices()
+    quote_now = time.time()
+    cache_time = PRICE_CACHE.get('last_updated')
+    owns_live_cache = prices is PRICE_CACHE.get('data')
     stop_map = engine_stop_prices()
 
     # Calculate PnL
@@ -810,7 +855,8 @@ def _get_position_monitor_data():
         side = pos['side']
         qty = pos['quantity']
         entry_price = pos['entry_price']
-        current_price = (prices.get(sym) or {}).get('last') or pos.get('mark_price')
+        live_price = _fresh_valuation_price(prices.get(sym), quote_now, cache_time) if owns_live_cache else None
+        current_price = live_price if live_price is not None else pos.get('mark_price')
 
         if (not isinstance(current_price, (int, float)) or not math.isfinite(current_price)
                 or current_price <= 0 or not entry_price or entry_price <= 0):
@@ -875,8 +921,9 @@ def _get_position_monitor_data():
         'valuation_source': '账本权益 + 行情估值调整（非最终收益）',
         'details': details,
         'prices': prices,
-        'price_age_s': int(time.time() - PRICE_CACHE.get('last_updated', 0))
-                       if PRICE_CACHE.get('last_updated') else None,
+        'price_age_s': int(quote_now - cache_time)
+                       if type(cache_time) in (int, float) and math.isfinite(cache_time)
+                       and 0 < cache_time <= quote_now else None,
     }
 
 

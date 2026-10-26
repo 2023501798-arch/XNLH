@@ -338,6 +338,7 @@ async function runScenario() {
       DATA.openPositions = [
         { symbol: "BTC", side: "long", entry_price: 60000, quantity: 1.0, entry_time: "2026-10-19T10:00:00" }
       ];
+      DATA.positionValid = true; DATA.tradesStatus = 'ready';
       DATA.equity = 785.76;
     `);
     ctx.setConfigHandler(async () => ({ ok: false, status: 503 }));
@@ -345,7 +346,7 @@ async function runScenario() {
     ctx.evalInContext('renderTrades()');
 
     const pos = ctx.evalInContext('DATA.positions');
-    const openPos = ctx.evalInContext('DATA.openPositions');
+    const openPos = ctx.evalInContext('Object.entries(DATA.positions).map(([symbol,p])=>({...p,symbol}))');
     const eq = ctx.evalInContext('DATA.equity');
     const cfg = ctx.evalInContext('DATA.config');
     const tradesSub = ctx.getEl('trades-sub').textContent;
@@ -721,6 +722,7 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
 
     // 设置持仓与权益
     ctx.evalInContext(`
+      DATA.positionValid = true; DATA.tradesStatus = 'ready';
       DATA.equity = 785.76;
       DATA.openPositions = [{ symbol: 'BTC', side: 'long', entry_price: 60000, quantity: 1.0, entry_time: '2026-10-19T10:00:00' }];
       DATA.positions = { 'BTC': { symbol: 'BTC', size: 1.0, quantity: 1.0, side: 'long' } };
@@ -738,7 +740,7 @@ with tempfile.TemporaryDirectory(dir=root / 'scratch', prefix='compat-runner-') 
       leverage: ctx.getEl('pos-lev-sub').textContent,
       configIsNull: ctx.evalInContext('DATA.config === null'),
       equity: ctx.evalInContext('DATA.equity'),
-      openPositionsLen: ctx.evalInContext('DATA.openPositions.length'),
+      openPositionsLen: ctx.evalInContext('Object.keys(DATA.positions).length'),
       tradesSub: ctx.getEl('trades-sub').textContent,
     };
 
