@@ -1,0 +1,16 @@
+{
+  "quant/dashboard": {
+    "stale_quote_equity": "$ 970.0000",
+    "stale_quote_valid": true,
+    "trades_before": "1 OPEN · recent 0 CLOSED",
+    "trades_after_failed_refresh": "1 OPEN · recent 0 CLOSED",
+    "account_positions": 0
+  },
+  "quant-go/pkg/serve/assets": {
+    "stale_quote_equity": "$ 970.0000",
+    "stale_quote_valid": true,
+    "trades_before": "1 OPEN · recent 0 CLOSED",
+    "trades_after_failed_refresh": "1 OPEN · recent 0 CLOSED",
+    "account_positions": 0
+  }
+}

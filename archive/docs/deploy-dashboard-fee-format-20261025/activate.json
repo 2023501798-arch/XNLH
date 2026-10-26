@@ -1,0 +1,43 @@
+{
+  "utc": "2026-10-25 15:42:24",
+  "before": {
+    "MainPID": "2875893",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Sun 2026-10-25 15:12:07 UTC",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "after": {
+    "MainPID": "2877280",
+    "NRestarts": "0",
+    "ExecMainStartTimestamp": "Sun 2026-10-25 15:42:24 UTC",
+    "ActiveState": "active",
+    "SubState": "running"
+  },
+  "worker_pids": [
+    "2877282"
+  ],
+  "unauthenticated_http": 401,
+  "files": {
+    "quant/dashboard/templates/terminal_v6.html": "9fe1040bbe522559b5a35d173e3b1631dadc47ad808bdfbaa3a191bd3747a27d",
+    "quant/dashboard/static/js/panel.js": "4a8909bb4576084edd9abe4ec4b75583375ef6374476ad7b0e7de67090797696"
+  },
+  "unchanged_services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "1755712",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Tue 2026-09-22 06:13:47 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "backup": "/opt/xnlh/backup/dashboard-fee2-7d8a6ad-20261025",
+  "rollback_executed": false
+}

@@ -1,0 +1,156 @@
+{
+  "source": "758f8f942ed8afac5a5ffe701c8651639d0e7514",
+  "before_dashboard": "99e7e0b",
+  "audit_utc": "2026-10-26 04:31:38",
+  "source_sha256": {
+    "quant/dashboard/app.py": "52e2b223f8ece658dd2bbc2511e330050ebc34553cdd1fcf29fbc9c0f43ab8b4",
+    "quant/dashboard/static/js/panel.js": "4626d532d58597ba6054efa08036c83f0b0d3d5c964e173e2baee0318a4d78e8",
+    "quant/dashboard/static/css/panel.css": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+    "quant/dashboard/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+    "quant/dashboard/gunicorn.conf.py": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+    "quant/services/xnlh-dashboard.service": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",
+    "quant/requirements.txt": "efb4d54a07821f00fae319cb5d4e30ad78be31c192141c3c8aeadd5a1c4752e9",
+    "quant-go/pkg/ops/deploy.go": "b7fc44b681c9f441ea0749186577d8d1ad64cd0a7e8e983b893e19dd8b11ab76",
+    "quant/scripts/deploy.py": "2cfca8b6a991ec4e3d4198167e778294dc6830f2c0dd007f9e301afe5921c801"
+  },
+  "targeted": {
+    "tool_exit_code": 0,
+    "result": "59 passed in 33.23s",
+    "log_sha256": "bb06fc51088e364c2b0d213aad1f9e1e348168135f0af3e8535db6699c7cf20e"
+  },
+  "prior_full_gate": "archive/docs/dashboard-review-tail-20261026/full.json; source433f645,13/13,543 passed/5 skipped; not rerun in this audit",
+  "production": "No production connection or database read during this audit. Last prior postcheck dc2ae07 at 2026-10-26 00:30:39 UTC.",
+  "carried_deployment_docs": [
+    {
+      "path": "archive/docs/T_DEP_20261025_DASHBOARD_FEE_FORMAT_CODEX.md",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "12819525ce2663ba73f9196df3e1421994e13dda4f7ebad98647b5489d873b99"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/activate-source.txt",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "a1b4de5ac19dcd0812105845feb5a1dd4a3b4105e1fa95d27a1c39e848a57e56"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/activate.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "0e5f332152cf0cd27092ce5727aef39273023ff2a035fdb594acc4a8994ec75e"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/baseline.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "312f98f9f95ddbacfaa3c41277fa2cc4741ad27fc8517c0d86a1f077e4c56a5b"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/cleanup.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "0b3ad47ac496038075a53964a50285cd2932abfabd1d56b0fc33ca78e00ad4be"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/deployment-helper-source.txt",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "fe951eba97a0a46cd0bf12e542fa0aa24e154007b555bd31f268b1b1c01407cb"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/manifest.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "e9d48c4638f2a6be3afbd2d535240e20de9e07cd3bd290c6ddd6743f74782590"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/post.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "b2bd2cc15054058fefbb614db6c0e936fbc5175bf72de14508e1a3a5ad2fad77"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/stage-source.txt",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "92d6f25a04d17eb3bd2354dcfc45e16a7848c7185430533bb2edd71dd0b2b433"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-fee-format-20261025/stage.json",
+      "from": "cff5b107c7aec9edc5eb56bd82e93435f7277d05",
+      "sha256": "ab7511cacc407c911dd09ec297a2eccf7372de0f40ae7c09b9e1f482e563ad48"
+    },
+    {
+      "path": "archive/docs/T_DEP_20261026_DASHBOARD_TIMELINE_CODEX.md",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "326bd084e22cb9c4202338b6e25b28a9c66e0b9bfede1e085db9751643651402"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/activate.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "14385f464a8a487a591e66b2c6009427a12cf698e1556ec1dceced1a925a2fb2"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/activate.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "d2d2b79553f0c161b684b27e4591a775c164c32f1652d67fb507ee5a7ad04254"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/baseline.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "c4959d4beb0303b4d09983a8bb4c4b43980492a5ff4aeea55b6eb1bb3b586296"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/cleanup.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "abeb75f755c27219b17bd37128a0417315f3e724fb23083b00b4081b9f04cc0b"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/cleanup.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "4f798dd0a266effafcbfc58892f2f118d466a7e7be901782f5f038a56a3836cf"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/manifest.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "4d9f698849bde300be7b7dc82d3202a5bf3271534c2d8698d6c6e1cf5eb4c166"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/package.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "40041162c7d755cc892259ae90dba3707b8a45118c5b39aca7980ed71fc2a9c5"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/post.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "ac3ba926eb8f89622a1356445e21aaa8dec0a48ca5381d6f96e6c6c6216cfe9c"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/proxy-probes.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "21c8347b9d83dff65ff4eb3bcae043fb6c6cf682b621d72b8f0136875d732a63"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/read_state.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "a730a7fa2231501e8c64ad6002d2c8841d0c423eb83ac4e27295ddaf36b43283"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/rollback-local-tests.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "bca03e1cedc354ca8672457989a83b1a4fe7cf573c11537b9e1e576b1583ee35"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/rollback.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "0d602d815056a9f85cdc986f12cc9d507250f07d8ec26b2636a87748883675df"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/stage.json",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "5636b6c1431a361366eed0c2197e2ae0c3382b39163bdc4b48414d3a30b4a5bf"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/stage.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "c0d5e0a5dc21391c43ead1abdcd31753368940f5a2c5558ca22a55fda4ed9488"
+    },
+    {
+      "path": "archive/docs/deploy-dashboard-timeline-20261026/test_rollback_local.py",
+      "from": "4fbe135a66064d28a4e438047c0f38a15da98ddc",
+      "sha256": "a2e52558861e0d43d5af77dd05c5ed31df4f67db5a7dd7c8561ba683c5085e92"
+    }
+  ],
+  "browser_fixture_note": "Synthetic loopback data only. CLI mobile width was 500; supplemental CDP Emulation.setDeviceMetricsOverride measured real390. First fixture lacked fees.records and used uppercase exit_type; these placeholder effects are not production defects. Raw first receipts retained; fixture corrected before final captures."
+}
