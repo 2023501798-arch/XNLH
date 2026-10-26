@@ -1,0 +1,22 @@
+{
+  "utc": "2026-10-26T09:58:10.146207+00:00",
+  "source": "c10077f08751ba5c4ea9d67eda10229064c9b591",
+  "build_command": [
+    "go",
+    "build",
+    "-trimpath",
+    "-buildvcs=false",
+    "-o",
+    "../scratch/xnlh-ctl",
+    "./cmd/xnlh-ctl"
+  ],
+  "module_cwd": "/home/man_shan_ji/wt/codex-directory-release/quant-go",
+  "go_version": "go version go1.22.2 linux/amd64",
+  "sha256": "05d9d3404939d836600496ba6f5dfe3d646f97da85063eb2c76ea30cda21515c",
+  "bytes": 16106020,
+  "dry_run_exit": 0,
+  "manifest_has_selector": true,
+  "manifest_excludes_reference": true,
+  "host_binary_replaced": false,
+  "reason": "main checkout is owned by active agy task; rebuilt candidate retained without overwriting its binary"
+}

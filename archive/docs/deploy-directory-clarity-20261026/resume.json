@@ -1,0 +1,37 @@
+[
+  {
+    "stage": "resume-prechecked-stopped",
+    "utc": "2026-10-26 10:04:36"
+  },
+  {
+    "stage": "replaced",
+    "utc": "2026-10-26 10:04:36",
+    "files": {
+      "quant/trading/__init__.py": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455"
+    }
+  },
+  {
+    "stage": "started",
+    "utc": "2026-10-26 10:04:37",
+    "service": {
+      "MainPID": "2900248",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 10:04:36 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-dashboard.service"
+    },
+    "workers": [
+      "2900251"
+    ],
+    "unauth_http": 401,
+    "collector": {
+      "MainPID": "2900249",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Mon 2026-10-26 10:04:36 UTC",
+      "ActiveState": "active",
+      "SubState": "running",
+      "FragmentPath": "/etc/systemd/system/xnlh-market-collector.service"
+    }
+  }
+]

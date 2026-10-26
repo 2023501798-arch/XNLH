@@ -1,0 +1,47 @@
+{
+  "utc": "2026-10-26T10:07:09.266491+00:00",
+  "collector_journal": "Oct 26 10:04:37 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 10:04:37 [INFO] [TTL 清理] [market_data] 删除超期文件 20 个 (释放 3921.7 KB) | 当前保留数据总量: 1264.5 MB (上限 14 天)\nOct 26 10:04:37 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 10:04:37 [INFO] [TTL 清理] [trades] 删除超期文件 20 个 (释放 2773.2 KB) | 当前保留数据总量: 1337.4 MB (上限 14 天)\nOct 26 10:04:37 iZt4ng39paveju1oh3nvg0Z python[2900249]: 2026-10-26 10:04:37 [INFO] 已通过 WebSocket 订阅 20 个标的 (l2Book + trades=True) (零 REST 权重) | L2: /opt/xnlh/data/market_data | Trades: /opt/xnlh/data/trades\n",
+  "journal_exit": 0,
+  "latest_sample_file_metadata": [
+    {
+      "path": "/opt/xnlh/data/market_data/MRVL/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6145482,
+      "bytes": 15566
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/AMD/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6145482,
+      "bytes": 15331
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/MU/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6145482,
+      "bytes": 16098
+    },
+    {
+      "path": "/opt/xnlh/data/market_data/INTC/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6145482,
+      "bytes": 16130
+    },
+    {
+      "path": "/opt/xnlh/data/trades/EWY/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6165483,
+      "bytes": 7836
+    },
+    {
+      "path": "/opt/xnlh/data/trades/SPCX/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6165483,
+      "bytes": 20460
+    },
+    {
+      "path": "/opt/xnlh/data/trades/MU/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6155481,
+      "bytes": 20610
+    },
+    {
+      "path": "/opt/xnlh/data/trades/SKHX/20261026_10.jsonl.gz",
+      "mtime": 1793009227.6155481,
+      "bytes": 80254
+    }
+  ]
+}
