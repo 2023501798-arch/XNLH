@@ -31,3 +31,18 @@ user明确“开始修复吧”。基点758f8f9，承接003c023纯评估及两�
 [完整原始日志](dashboard-data-consistency-20261026/full.log) · [直接退出码](dashboard-data-consistency-20261026/full.json) · [最终定向](dashboard-data-consistency-20261026/targeted-final3.log) · [首轮反例](dashboard-data-consistency-20261026/red.log) · [桌面](dashboard-data-consistency-20261026/desktop.png) · [390手机](dashboard-data-consistency-20261026/mobile-390.png) · [390交互收据](dashboard-data-consistency-20261026/mobile-390.json)。
 
 正式候选承接评估及先前两次发布记录，不重复合原文档分支。临时本地副本/脚本和软链清理；源数据库与生产均未改。本轮停在待用户合入，未部署。
+
+## 最新主干集成复核
+
+推送前发现远程主干已由758f8f9前进到1fa9d63（他人的pytest-xdist并行加速及sync_assets工具）。保留其三文件原样，从最新主干创建codex/T-FIX-20261026-dashboard-data-consistency-sync并顺序承接本批三个自有提交；原2241f41分支由本集成分支替代，不重复合入，不强推。
+
+组合候选d3d73c61983f15ae644355c874b0be773b00127d与原候选的面板业务及测试差分为空，requirements.txt/code_check.py/sync_assets.py与新主干差分为空。
+
+- 首次组合全量12/13，直接退出1；TESTS中test_engine_exchange_switch.py的两项失败（571通过/5跳过），失败原始输出保留。原门禁使用--tb=no，此轮未保存堆栈，不能认定具体原因。
+- 两项单独执行2通过；全套相同并行参数573通过/5跳过；将engine_fixes模块排在exchange_switch模块前执行22通过/3跳过，均未复现。未改这些测试、断言或调度参数，不把推测的环境/顺序原因当作事实。
+- 增加仅保存失败堆栈的只读pytest observer后执行最终完整门禁，13/13，直接退出0，单调89.87秒，TESTS 573通过/5跳过，无失败堆栈产生。旧间歇失败原因仍未确认；保留为测试稳定性观察，未宣称已修复。
+- 最终完整日志SHA256：00d5b0c763823ed3069a94fd57d6cfaa342680dcde8974f58f86d4ba346fffc7。observer不修改测试、断言、跳过或调度；源码随收据归档。
+
+[组合首轮日志](dashboard-data-consistency-20261026/integration/full-integrated.log) · [组合最终日志](dashboard-data-consistency-20261026/integration/full-integrated-final.log) · [组合最终直接收据](dashboard-data-consistency-20261026/integration/full-integrated-final.json) · [并行诊断](dashboard-data-consistency-20261026/integration/parallel-detail.log) · [顺序探针](dashboard-data-consistency-20261026/integration/order-probe.log)。
+
+本轮只提交、推送候选，未合入main、未连接生产或部署。后续合入只使用带-sync的最终候选分支。
