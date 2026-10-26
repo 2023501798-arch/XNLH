@@ -1,10 +1,14 @@
+> **面板五项一致性发布开工（codex；2026-10-26）**：user明确“合入 部署”；候选已快进f70b9b4，仅准备app.py与共享panel.js、dashboard单服务；本批只读线上文件/服务/日志，无读库/凭据访问。来源干净、旧件与758f8f9一致，备份/原子替换/重启/只读后检及精确清理按本批授权执行，不含交易二进制或其他服务。
+
+- [x] **T-DEP-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`deployed_verified_pending_docs_merge`；f70b9b4已合main并发布Python app.py/共享JS两件。05:57:58 UTC master2895539/worker2895541，05:58:27独立后检SHA/401/旁路不变，05:58:25 real心跳785.76/0仓；05:59:06专属暂存清理。未读生产DB/凭据、未操作real/采集器、未回滚。见[发布记录](../../archive/docs/T_DEP_20261026_DASHBOARD_DATA_CONSISTENCY_CODEX.md)。
+
 > **面板一致性五项修复开工（codex；2026-10-26）**：仅app.py与两端panel.js及测试；承接003c023文档，原分支不重复合。先反向测试，不改样式/模型/风控，不连接生产。
 
 > **面板改动全面评估开工（codex；2026-10-26）**：user要求梳理昨晚以来的功能、接口、验证与发布。固定主干758f8f9，核对99e7e0b之后面板差分及独立部署记录。仅本地只读代码/私有夹具，不修改业务、不连接生产，不运行无差别全量门禁。
 
 - [x] **T-AUD-20261026-DASHBOARD-CONSOLIDATION**（codex）：`assessment_complete_pending_docs_merge`；功能/服务/发布与源码逐项梳理；59定向通过，真实桌面/390手机及私有反例确认5项面板问题，未修复。承接cff5b107/dc2ae07部署记录，原分支不重复合。见[总评](../../archive/docs/DASHBOARD_CONSOLIDATION_CODEX_20261026.md)。分支codex/T-AUD-20261026-dashboard-consolidation。
 
-- [ ] **T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`verified_pending_merge`；五项及消费链边界已修：更多按钮误关Tab、陈旧价参与估值、基线失败填零、OPEN缓存未失效、坏时间信号遗漏。三个业务文件app.py与两端panel.js，不改Rust/策略/样式/生产。89定向通过、只读审阅通过、真实桌面及390手机交互通过。候选codex/T-FIX-20261026-dashboard-data-consistency-sync基于最新主干1fa9d63，保留其并行门禁与同步工具原样；组合源d3d73c6最终13/13、直接退出0、573通过/5既有跳过。首次组合两项旧exchange测试间歇失败未复现，原因未确认，原始失败及诊断保留。原2241f41候选由本sync分支替代。未合入/未部署。见[修复记录](../../archive/docs/DASHBOARD_DATA_CONSISTENCY_FIX_CODEX_20261026.md)。
+- [x] **T-FIX-20261026-DASHBOARD-DATA-CONSISTENCY**（codex）：`merged_main_f70b9b4_deployed_dashboard_20261026`；五项及消费链边界已修：更多按钮误关Tab、陈旧价参与估值、基线失败填零、OPEN缓存未失效、坏时间信号遗漏。三个业务文件app.py与两端panel.js，不改Rust/策略/样式/生产。89定向通过、只读审阅通过、真实桌面及390手机交互通过。候选codex/T-FIX-20261026-dashboard-data-consistency-sync基于最新主干1fa9d63，保留其并行门禁与同步工具原样；组合源d3d73c6最终13/13、直接退出0、573通过/5既有跳过。首次组合两项旧exchange测试间歇失败未复现，原因未确认，原始失败及诊断保留。原2241f41候选由本sync分支替代。已合入并完成dashboard两件定点发布；记录见T-DEP-20261026-DASHBOARD-DATA-CONSISTENCY。见[修复记录](../../archive/docs/DASHBOARD_DATA_CONSISTENCY_FIX_CODEX_20261026.md)。
 
 > **面板时间线定点发布开工（codex；2026-10-26）**：user明确“合入，并且部署”；已快进758f8f9。00:23:26 UTC只读基线核对现役app/CSS已与来源一致，仅替换HTML/JS并停启dashboard，real/collector不动；不读数据库或凭据，固定旧件备份与回滚守卫。
 
