@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-FIX-20261027-DASHBOARD-RUNTIME | candidate_verified_pending_merge；codex 独立 | [B 批说明](../../archive/docs/DASHBOARD_RUNTIME_CODEX_20261027.md)：运行链/计划登记逐项显示来源、时间和结果，移除 dca；F4 输入边界有离线记录 | 定向114通过；固定0e01c60完整13/13、659通过/5跳过、直接0；未合/未部署，模型未改；分支承接A候选 |
+| T-FIX-20261027-DASHBOARD-RUNTIME | frontend_restored_pending_verification；codex 独立 | 按用户要求撤回 B 批全部前端接线与样式，恢复原面板；保留后端状态接口与 A 批巡检修复 | 六项共享资产恢复到31b4eb4；移除随已撤回功能新增的浏览器用例；后端/策略/风控未改；待本候选验证，旧截图不代表当前方案 |
 | T-FIX-20261027-GO-INSPECTION | candidate_verified_pending_merge；codex 独立 | [Go 修复](../../archive/docs/GO_INSPECTION_FIX_CODEX_20261027.md)：服务/日志与本地副本分离，读错不转正常，diff 不自动备份 | 真实入口/只读/竞态通过，最终完整13/13；首轮回测测试失败留档、原因未明；未安装候选工具、不动生产 |
 | T-AUD-20261027-SYSTEM-SURVEY | 调查完成；A/B整改候选待合；C未开始；codex 独立执行 | [正式报告](../../archive/docs/SYSTEM_SURVEY_20261027.md)、入口/调用索引、六条数据链、八类防护及三个有限候选批次 | 全部现役入口和六条数据链有覆盖，结论区分源码/现场/未核实，整改有范围与验收；不修代码或清理生产 |
 
