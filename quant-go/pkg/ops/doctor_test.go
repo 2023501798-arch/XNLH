@@ -37,7 +37,7 @@ case "$*" in
   printf 'pong\n';;
  *)
   if [ "$DOCTOR_MODE" = command_timeout ]; then exec sleep 30; fi
-  printf 'REAL:active,DASH:active,BREAKER:0,SL_ALERTS:\n';;
+  printf 'SVC_REAL:active\nSVC_DASH:active\nSVC_MKT:active\n';;
 esac
 `
 				if err := os.WriteFile(filepath.Join(private, "ssh"), []byte(script), 0700); err != nil {
@@ -61,6 +61,9 @@ esac
 				}
 				if err != nil || !strings.Contains(string(attempts), "ARG:doctor-fixture.invalid") || !strings.Contains(string(attempts), "ARG:9999") || !strings.Contains(string(attempts), "dummy_key") {
 					t.Fatalf("configured target not used: %s %v", attempts, err)
+				}
+				if strings.Contains(string(attempts), "sqlite3") || strings.Contains(string(attempts), ".backup") {
+					t.Fatalf("doctor remote probe accessed database: %s", attempts)
 				}
 				expected := 2
 				if mode == "probe_timeout" {
@@ -111,11 +114,25 @@ esac
 	}
 
 	err = RunDoctor(ctx, cfg, p)
-	if err != nil {
-		t.Fatalf("RunDoctor 应该容错完成全部检查，得到错误: %v", err)
+	if err == nil {
+		t.Fatal("离线 API/不完整数据库诊断失败必须返回非零，仍须完成报告")
 	}
 
 	outStr := stdout.String()
+	if mode == "success" {
+		for _, name := range []string{"xnlh-real", "xnlh-dashboard", "xnlh-market-collector"} {
+			found := false
+			for _, line := range strings.Split(outStr, "\n") {
+				if strings.Contains(line, name) && strings.Contains(line, "PASS") {
+					found = true
+				}
+			}
+			if !found {
+				t.Fatalf("service fixture lost successful state for %s: %s", name, outStr)
+			}
+		}
+	}
+
 	if mode == "success" && !strings.Contains(outStr, "doctor-fixture.invalid:9999") {
 		t.Errorf("diagnostic did not use configured SSH target: %s", outStr)
 	}

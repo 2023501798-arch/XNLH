@@ -3,6 +3,8 @@ package db
 import (
 	"database/sql"
 	"fmt"
+	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -52,7 +54,15 @@ type DB struct {
 
 // OpenReadOnly 以只读模式安全打开数据库
 func OpenReadOnly(dbPath string) (*DB, error) {
-	dsn := fmt.Sprintf("file:%s?mode=ro", dbPath)
+	if strings.TrimSpace(dbPath) == "" {
+		return nil, fmt.Errorf("数据库路径为空")
+	}
+	absolute, err := filepath.Abs(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("解析数据库路径: %w", err)
+	}
+	uri := url.URL{Scheme: "file", Path: absolute, RawQuery: "mode=ro"}
+	dsn := uri.String()
 	conn, err := sql.Open("sqlite", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("打开 SQLite 失败 (%s): %w", dbPath, err)
@@ -129,7 +139,7 @@ func (d *DB) GetLatestPositions() ([]PositionSnapshot, error) {
 			Timestamp:  ts,
 		})
 	}
-	return list, nil
+	return list, rows.Err()
 }
 
 // GetLatestEquity 获取最新一条 equity 记录
@@ -280,7 +290,7 @@ func (d *DB) GetAllShadowKeys(prefix string) ([]string, error) {
 		}
 		keys = append(keys, k)
 	}
-	return keys, nil
+	return keys, rows.Err()
 }
 
 // IsBreakerTripped 检查断路器 (兼容 kill_switch_stopped 与 breaker_tripped 双键名)
@@ -322,21 +332,22 @@ type SlAlertItem struct {
 
 // GetActiveSlAlerts 查询当前处于挂设硬止损连续失败告警中的标的列表 (sl_alert_*)
 func (d *DB) GetActiveSlAlerts() ([]SlAlertItem, error) {
-	keys, err := d.GetAllShadowKeys("sl_alert_")
+	rows, err := d.conn.Query("SELECT key,value FROM shadow_state WHERE substr(key,1,9)='sl_alert_' ORDER BY key")
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("查询止损告警: %w", err)
 	}
+	defer rows.Close()
 	var alerts []SlAlertItem
-	for _, k := range keys {
-		sym := strings.TrimPrefix(k, "sl_alert_")
-		if val, ok := d.GetShadowStateKey(k); ok && val != "" && val != "0" && strings.ToLower(val) != "false" {
-			alerts = append(alerts, SlAlertItem{
-				Symbol:    sym,
-				AlertTime: val,
-			})
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return nil, fmt.Errorf("读取止损告警字段: %w", err)
+		}
+		if value != "" && value != "0" && strings.ToLower(value) != "false" {
+			alerts = append(alerts, SlAlertItem{Symbol: strings.TrimPrefix(key, "sl_alert_"), AlertTime: value})
 		}
 	}
-	return alerts, nil
+	return alerts, rows.Err()
 }
 
 // GetSlSettings 读取标的的硬止损配置信息 (sl_px_{sym}, sl_pct_{sym}, sl_cloid_{sym})
@@ -400,4 +411,54 @@ func ParseDBTime(tsStr string) (time.Time, error) {
 		}
 	}
 	return time.Time{}, fmt.Errorf("无法解析时间格式: %s", tsStr)
+}
+
+// ReadBreakerState preserves missing/query/invalid states instead of interpreting them as false.
+func (d *DB) ReadBreakerState() (bool, string, error) {
+	rows, err := d.conn.Query("SELECT key, value FROM shadow_state WHERE key IN ('kill_switch_stopped','kill_switch_reason','breaker_tripped','breaker_reason')")
+	if err != nil {
+		return false, "", fmt.Errorf("读取断路器状态: %w", err)
+	}
+	defer rows.Close()
+	values := map[string]string{}
+	for rows.Next() {
+		var key, value string
+		if err := rows.Scan(&key, &value); err != nil {
+			return false, "", fmt.Errorf("读取断路器字段: %w", err)
+		}
+		if _, exists := values[key]; exists {
+			return false, "", fmt.Errorf("断路器状态键重复: %s", key)
+		}
+		values[key] = value
+	}
+	if err := rows.Err(); err != nil {
+		return false, "", err
+	}
+	found, tripped := false, false
+	reason := ""
+	for _, key := range []string{"kill_switch_stopped", "breaker_tripped"} {
+		value, ok := values[key]
+		if !ok {
+			continue
+		}
+		found = true
+		switch strings.ToLower(strings.TrimSpace(value)) {
+		case "0", "false":
+		case "1", "true":
+			tripped = true
+			reasonKey := "kill_switch_reason"
+			if key == "breaker_tripped" {
+				reasonKey = "breaker_reason"
+			}
+			if reason == "" {
+				reason = values[reasonKey]
+			}
+		default:
+			return false, "", fmt.Errorf("断路器字段 %s 非法: %q", key, value)
+		}
+	}
+	if !found {
+		return false, "", fmt.Errorf("缺少断路器状态键")
+	}
+	return tripped, reason, nil
 }

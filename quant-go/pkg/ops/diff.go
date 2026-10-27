@@ -57,13 +57,15 @@ type KeyValueDiff struct {
 
 // DiffReport 综合对账报告
 type DiffReport struct {
-	Timestamp      string         `json:"timestamp"`
-	IsSynchronized bool           `json:"is_synchronized"` // 表行数、持仓、断路器全部一致
-	TableDiffs     []TableDiff    `json:"table_diffs"`
-	EquityDiff     EquityDiff     `json:"equity_diff"`
-	BreakerDiff    BreakerDiff    `json:"breaker_diff"`
-	PositionDiffs  []PositionDiff `json:"position_diffs"`
-	KeyDiffs       []KeyValueDiff `json:"key_diffs"`
+	ComparisonSource string         `json:"comparison_source"`
+	Scope            string         `json:"scope"`
+	Timestamp        string         `json:"timestamp"`
+	IsSynchronized   bool           `json:"is_synchronized"` // 表行数、持仓、断路器全部一致
+	TableDiffs       []TableDiff    `json:"table_diffs"`
+	EquityDiff       EquityDiff     `json:"equity_diff"`
+	BreakerDiff      BreakerDiff    `json:"breaker_diff"`
+	PositionDiffs    []PositionDiff `json:"position_diffs"`
+	KeyDiffs         []KeyValueDiff `json:"key_diffs"`
 }
 
 // DBDataSnapshot 数据库状态快照 (解耦纯计算与 IO)
@@ -78,15 +80,19 @@ type DBDataSnapshot struct {
 
 // DiffOptions 对账运行选项
 type DiffOptions struct {
-	AsJSON  bool
-	Strict  bool // 若存在非同步则以退出码 1 退出
-	Verbose bool // 输出全部 shadow_state 匹配行
+	AsJSON       bool
+	Strict       bool // 若存在非同步则以退出码 1 退出
+	Verbose      bool // 输出全部 shadow_state 匹配行
+	SnapshotPath string
 }
 
-// RunDiff 执行本地与云端生产数据库对账 (T-OPS-03)
+// RunDiff 执行本地数据库与指定本地副本对账 (T-OPS-03)
 func RunDiff(cfg *config.Config, opts DiffOptions) (int, error) {
-	// 1. 读取本地数据库快照
-	localDB, err := db.OpenReadOnly(cfg.TradingDBPath)
+	if strings.TrimSpace(opts.SnapshotPath) == "" {
+		return 1, fmt.Errorf("diff 需要 --snapshot 指定已获批下载的本地副本；不会自动读取云端或创建备份")
+	}
+	// Both inputs are local. Remote backup and transfer require separate authorization outside this command.
+	localDB, err := openInspectionDB(cfg.TradingDBPath)
 	if err != nil {
 		return 1, fmt.Errorf("打开本地数据库失败 (%s): %w", cfg.TradingDBPath, err)
 	}
@@ -97,24 +103,20 @@ func RunDiff(cfg *config.Config, opts DiffOptions) (int, error) {
 		return 1, fmt.Errorf("收集本地数据库快照失败: %w", err)
 	}
 
-	// 2. 远端收集数据库快照
-	runner := NewSSHRunner()
-	if !runner.PickProxy() {
-		return 2, fmt.Errorf("SSH 代理探测失败")
-	}
-
-	remoteRaw, err := fetchRemoteRawSnapshot(runner)
+	reference, err := openInspectionDB(opts.SnapshotPath)
 	if err != nil {
-		return 1, fmt.Errorf("获取云端数据库数据失败: %w", err)
+		return 1, fmt.Errorf("打开对照副本: %w", err)
 	}
-
-	remoteSnap, err := ParseRemoteSnapshot(remoteRaw)
+	defer reference.Close()
+	remoteSnap, err := collectLocalSnapshot(reference)
 	if err != nil {
-		return 1, fmt.Errorf("解析云端快照数据失败: %w", err)
+		return 1, fmt.Errorf("读取对照副本: %w", err)
 	}
 
 	// 3. 纯计算对账报告
 	report := ComputeDiff(localSnap, remoteSnap)
+	report.ComparisonSource = reference.Path()
+	report.Scope = "local_snapshot_comparison"
 
 	// 4. 格式化输出
 	if opts.AsJSON {
@@ -124,6 +126,7 @@ func RunDiff(cfg *config.Config, opts DiffOptions) (int, error) {
 		}
 		fmt.Println(string(b))
 	} else {
+		fmt.Printf("对照副本: %s（按副本时间比较，不代表云端当前状态）\n", reference.Path())
 		printDiffReport(report, opts.Verbose)
 	}
 
@@ -134,12 +137,18 @@ func RunDiff(cfg *config.Config, opts DiffOptions) (int, error) {
 }
 
 func collectLocalSnapshot(d *db.DB) (DBDataSnapshot, error) {
-	counts := d.TableStats()
+	_, counts, invalid := inspectDatabase(d, time.Now().UTC())
+	if invalid {
+		return DBDataSnapshot{}, fmt.Errorf("副本表/风险/权益/持仓存在读取或校验错误 (%s)", d.Path())
+	}
 	eq, err := d.GetLatestEquity()
 	if err != nil {
 		return DBDataSnapshot{}, err
 	}
-	stopped, reason := d.IsBreakerTripped()
+	stopped, reason, err := d.ReadBreakerState()
+	if err != nil {
+		return DBDataSnapshot{}, err
+	}
 
 	posList, err := d.GetLatestPositions()
 	if err != nil {
@@ -157,7 +166,10 @@ func collectLocalSnapshot(d *db.DB) (DBDataSnapshot, error) {
 			shadow[k] = val
 		}
 	}
-	allocKeys, _ := d.GetAllShadowKeys("alloc_")
+	allocKeys, err := d.GetAllShadowKeys("alloc_")
+	if err != nil {
+		return DBDataSnapshot{}, err
+	}
 	for _, k := range allocKeys {
 		if val, ok := d.GetShadowStateKey(k); ok {
 			shadow[k] = val
@@ -172,44 +184,6 @@ func collectLocalSnapshot(d *db.DB) (DBDataSnapshot, error) {
 		Positions:      positions,
 		ShadowKeys:     shadow,
 	}, nil
-}
-
-func fetchRemoteRawSnapshot(runner *SSHRunner) (string, error) {
-	remoteScript := `
-		DB="/opt/xnlh/data/trading_log.db"
-		if [ ! -f "$DB" ]; then
-			echo "ERR:DB_NOT_FOUND"
-			exit 0
-		fi
-		TMP_BAK="/tmp/xnlh_diff_$$.db"
-		sqlite3 "$DB" ".backup $TMP_BAK"
-		TARGET="$TMP_BAK"
-		if [ ! -f "$TARGET" ]; then
-			TARGET="$DB"
-		fi
-		echo "---TABLES---"
-		for t in trades equity position_snapshots signals event_log shadow_state; do
-			cnt=$(sqlite3 "$TARGET" "SELECT count(*) FROM $t;" 2>/dev/null || echo -1)
-			echo "$t:$cnt"
-		done
-		echo "---EQUITY---"
-		sqlite3 -separator '|' "$TARGET" "SELECT ts, equity, capital, positions FROM equity ORDER BY ts DESC LIMIT 1;" 2>/dev/null
-		echo "---BREAKER---"
-		sqlite3 -separator '|' "$TARGET" "SELECT (SELECT value FROM shadow_state WHERE key='kill_switch_stopped'), (SELECT value FROM shadow_state WHERE key='kill_switch_reason');" 2>/dev/null
-		echo "---POSITIONS---"
-		sqlite3 -separator '|' "$TARGET" "SELECT symbol, size FROM position_snapshots WHERE ts = (SELECT MAX(ts) FROM position_snapshots) AND symbol != '__FLAT__' AND size != 0;" 2>/dev/null
-		echo "---SHADOW---"
-		sqlite3 -separator '|' "$TARGET" "SELECT key, value FROM shadow_state WHERE key IN ('peak_equity', 'day_start_equity', 'daily_anchor_day', 'consecutive_losses') OR key LIKE 'alloc_%' ORDER BY key;" 2>/dev/null
-		rm -f "$TMP_BAK"
-	`
-	out, err := runner.RunSSH(remoteScript)
-	if err != nil {
-		return "", err
-	}
-	if strings.Contains(out, "ERR:DB_NOT_FOUND") {
-		return "", fmt.Errorf("云端未找到 /opt/xnlh/data/trading_log.db")
-	}
-	return out, nil
 }
 
 // ParseRemoteSnapshot 纯函数：解析云端轻量对账格式

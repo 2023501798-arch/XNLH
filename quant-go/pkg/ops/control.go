@@ -22,10 +22,12 @@ const (
 
 // ControlOptions 包含拉停与熔断参数
 type ControlOptions struct {
-	Action  ControlAction
-	Confirm bool
-	Reason  string
-	Status  bool // 仅查看状态
+	Action       ControlAction
+	Confirm      bool
+	Reason       string
+	Status       bool // 仅查看状态
+	SnapshotPath string
+	JSON         bool
 }
 
 // Commands and acknowledgements are separate from mirror state keys. An older engine
@@ -80,14 +82,19 @@ func RunControl(cfg *config.Config, opts ControlOptions) (int, error) {
 		return 1, nil
 	}
 
+	if opts.Status || opts.Action == ActionStatus {
+		if opts.SnapshotPath != "" {
+			return RunCheckWithOptions(cfg, CheckOptions{SnapshotPath: opts.SnapshotPath, Strict: true, JSON: opts.JSON})
+		}
+		runner := NewSSHRunnerWithConfig(cfg)
+		if !runner.PickProxy() {
+			return 2, fmt.Errorf("SSH 代理探测失败")
+		}
+		return queryControlStatus(runner, CheckOptions{Strict: true, JSON: opts.JSON})
+	}
 	runner := NewSSHRunner()
 	if !runner.PickProxy() {
 		return 2, fmt.Errorf("SSH 代理探测失败")
-	}
-
-	// 2. 状态查询
-	if opts.Status || opts.Action == ActionStatus {
-		return queryControlStatus(runner)
 	}
 
 	switch opts.Action {
@@ -129,119 +136,8 @@ func printControlConfirmationWarning(opts ControlOptions) {
 	fmt.Println()
 }
 
-func queryControlStatus(runner *SSHRunner) (int, error) {
-	fmt.Println("[status] 查询云端实盘服务与风控全景状态...")
-
-	remoteCmd := `
-		SERVICE_STATE=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
-		DB="/opt/xnlh/data/trading_log.db"
-		if [ -f "$DB" ]; then
-			IS_STOPPED=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null)
-			REASON=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='kill_switch_reason';" 2>/dev/null)
-			STOPPED_AT=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='stopped_at';" 2>/dev/null)
-			CONSEC=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='consecutive_losses';" 2>/dev/null || echo 0)
-			PEAK=$(sqlite3 "$DB" "SELECT value FROM shadow_state WHERE key='peak_equity';" 2>/dev/null || echo 0)
-			EQ_INFO=$(sqlite3 "$DB" "SELECT equity || '|' || positions || '|' || ts FROM equity ORDER BY ts DESC LIMIT 1;" 2>/dev/null || echo "")
-			SL_ALERTS=$(sqlite3 "$DB" "SELECT group_concat(replace(key, 'sl_alert_', '')) FROM shadow_state WHERE key LIKE 'sl_alert_%';" 2>/dev/null || echo "")
-		else
-			IS_STOPPED="DB_NOT_FOUND"
-		fi
-		echo "SERVICE:$SERVICE_STATE"
-		echo "BREAKER:$IS_STOPPED"
-		echo "REASON:$REASON"
-		echo "STOPPED_AT:$STOPPED_AT"
-		echo "CONSEC:$CONSEC"
-		echo "PEAK:$PEAK"
-		echo "EQ_INFO:$EQ_INFO"
-		echo "SL_ALERTS:$SL_ALERTS"
-	`
-	out, err := runner.RunSSH(remoteCmd)
-	if err != nil {
-		return 1, fmt.Errorf("查询云端控制状态失败: %w", err)
-	}
-
-	lines := strings.Split(out, "\n")
-	var svc, brk, reason, stoppedAt, consec, peak, eqInfo, slAlerts string
-	for _, l := range lines {
-		l = strings.TrimSpace(l)
-		if strings.HasPrefix(l, "SERVICE:") {
-			svc = strings.TrimPrefix(l, "SERVICE:")
-		} else if strings.HasPrefix(l, "BREAKER:") {
-			brk = strings.TrimPrefix(l, "BREAKER:")
-		} else if strings.HasPrefix(l, "REASON:") {
-			reason = strings.TrimPrefix(l, "REASON:")
-		} else if strings.HasPrefix(l, "STOPPED_AT:") {
-			stoppedAt = strings.TrimPrefix(l, "STOPPED_AT:")
-		} else if strings.HasPrefix(l, "CONSEC:") {
-			consec = strings.TrimPrefix(l, "CONSEC:")
-		} else if strings.HasPrefix(l, "PEAK:") {
-			peak = strings.TrimPrefix(l, "PEAK:")
-		} else if strings.HasPrefix(l, "EQ_INFO:") {
-			eqInfo = strings.TrimPrefix(l, "EQ_INFO:")
-		} else if strings.HasPrefix(l, "SL_ALERTS:") {
-			slAlerts = strings.TrimPrefix(l, "SL_ALERTS:")
-		}
-	}
-
-	fmt.Println("----------------------------------------------------------------------")
-	if svc == "active" {
-		fmt.Printf("  实盘服务 (xnlh-real):   \033[32m[RUNNING (active)]\033[0m\n")
-	} else {
-		fmt.Printf("  实盘服务 (xnlh-real):   \033[31m[STOPPED (%s)]\033[0m\n", svc)
-	}
-
-	if brk == "1" {
-		fmt.Printf("  断路器状态:             \033[31m[TRIPPED (已熔断)]\033[0m\n")
-		fmt.Printf("  熔断原因:               %s\n", reason)
-		fmt.Printf("  触发时间:               %s\n", stoppedAt)
-	} else {
-		fmt.Printf("  断路器状态:             \033[32m[NORMAL (正常运行)]\033[0m\n")
-	}
-
-	consecInt := 0
-	if consec != "" {
-		_, _ = fmt.Sscanf(consec, "%d", &consecInt)
-	}
-	consecTag := "\033[32m安全\033[0m"
-	if consecInt >= 4 && consecInt < 6 {
-		consecTag = "\033[33m预警 (接近熔断)\033[0m"
-	} else if consecInt >= 6 {
-		consecTag = "\033[31m已达上限 (熔断)\033[0m"
-	}
-	fmt.Printf("  连续亏损计数:           %d / 6 (%s)\n", consecInt, consecTag)
-
-	peakVal := 0.0
-	if peak != "" {
-		_, _ = fmt.Sscanf(peak, "%f", &peakVal)
-	}
-	if peakVal > 0 {
-		fmt.Printf("  历史权益峰值:           $%.2f USDC\n", peakVal)
-	}
-
-	if eqInfo != "" {
-		parts := strings.Split(eqInfo, "|")
-		if len(parts) >= 3 {
-			currEq := 0.0
-			posNum := 0
-			_, _ = fmt.Sscanf(parts[0], "%f", &currEq)
-			_, _ = fmt.Sscanf(parts[1], "%d", &posNum)
-			tsStr := parts[2]
-			ddPct := 0.0
-			if peakVal > 0 && currEq > 0 {
-				ddPct = (currEq - peakVal) / peakVal * 100.0
-			}
-			fmt.Printf("  最新账户权益:           $%.2f USDC (回撤 %+.2f%% | 门禁 -10.0%%) [时间: %s]\n",
-				currEq, ddPct, tsStr)
-			fmt.Printf("  存量持仓标的:           %d 只\n", posNum)
-		}
-	}
-
-	if slAlerts != "" {
-		fmt.Printf("  🚨 交易所止损报警:      \033[31m标的 [%s] 连续 3 次挂设失败，持仓无硬止损！\033[0m\n", slAlerts)
-	}
-
-	fmt.Println("----------------------------------------------------------------------")
-	return 0, nil
+func queryControlStatus(runner sshCommandRunner, opts CheckOptions) (int, error) {
+	return runRemoteCheckWithRunner(&config.Config{}, opts, runner, time.Time{})
 }
 
 func executeHalt(runner *SSHRunner) (int, error) {

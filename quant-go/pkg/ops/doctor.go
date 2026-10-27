@@ -3,12 +3,10 @@ package ops
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 	"time"
 
 	"xnlh/ops/pkg/config"
-	"xnlh/ops/pkg/db"
 	"xnlh/ops/pkg/hyperliquid"
 	"xnlh/ops/pkg/output"
 )
@@ -24,13 +22,16 @@ type DoctorResult struct {
 
 // DoctorReport 综合诊断报告
 type DoctorReport struct {
-	Timestamp      string         `json:"timestamp"`
-	DurationMs     int64          `json:"duration_ms"`
-	Overall        string         `json:"overall"` // "HEALTHY", "DEGRADED", "CRITICAL"
-	Results        []DoctorResult `json:"results"`
-	Summary        string         `json:"summary"`
-	MostLikely     string         `json:"most_likely_issue,omitempty"`
-	Recommendation string         `json:"recommendation,omitempty"`
+	Scope                 string         `json:"scope"`
+	RemoteDatabaseChecked bool           `json:"remote_database_checked"`
+	FinancialSource       string         `json:"financial_source"`
+	Timestamp             string         `json:"timestamp"`
+	DurationMs            int64          `json:"duration_ms"`
+	Overall               string         `json:"overall"` // "HEALTHY", "DEGRADED", "CRITICAL"
+	Results               []DoctorResult `json:"results"`
+	Summary               string         `json:"summary"`
+	MostLikely            string         `json:"most_likely_issue,omitempty"`
+	Recommendation        string         `json:"recommendation,omitempty"`
 }
 
 // RunDoctor 执行全系统自动化综合诊断 (第十一轮: 只读诊断，绝不自动修复)
@@ -55,49 +56,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 		})
 	}
 
-	// 2. 本地数据库只读检查
-	if _, err := os.Stat(cfg.TradingDBPath); err == nil {
-		dbStart := time.Now()
-		d, errDB := db.OpenReadOnly(cfg.TradingDBPath)
-		if errDB == nil {
-			stats := d.TableStats()
-			alerts, _ := d.GetActiveSlAlerts()
-			_ = d.Close()
-			results = append(results, DoctorResult{
-				Category: "DATABASE",
-				Name:     "本地 trading_log.db",
-				Status:   "PASS",
-				Latency:  output.FormatDuration(time.Since(dbStart)),
-				Detail:   fmt.Sprintf("只读可达 (trades: %d, equity: %d)", stats["trades"], stats["equity"]),
-			})
-			if len(alerts) > 0 {
-				var alertSyms []string
-				for _, a := range alerts {
-					alertSyms = append(alertSyms, a.Symbol)
-				}
-				results = append(results, DoctorResult{
-					Category: "RISK",
-					Name:     "交易所硬止损挂设状态",
-					Status:   "WARN",
-					Detail:   fmt.Sprintf("检出 %d 个标的挂 SL 连续重试失败报警: %s", len(alerts), strings.Join(alertSyms, ", ")),
-				})
-			}
-		} else {
-			results = append(results, DoctorResult{
-				Category: "DATABASE",
-				Name:     "本地 trading_log.db",
-				Status:   "WARN",
-				Detail:   "文件存在但只读打开异常: " + errDB.Error(),
-			})
-		}
-	} else {
-		results = append(results, DoctorResult{
-			Category: "DATABASE",
-			Name:     "本地 trading_log.db",
-			Status:   "WARN",
-			Detail:   "本地库文件不存在 (可执行: xnlh-ctl sync)",
-		})
-	}
+	results = append(results, doctorDatabaseResults(cfg.TradingDBPath, time.Now().UTC())...)
 
 	// 3. 网络代理探测
 	proxy := hyperliquid.DetectProxy()
@@ -172,13 +131,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 	sshStart := time.Now()
 	runner := NewSSHRunnerWithConfig(cfg)
 	if runner.PickProxyContext(ctx) {
-		checkOut, errSSH := runner.RunSSHContext(ctx, `
-			REAL=$(systemctl is-active xnlh-real.service 2>/dev/null || echo "inactive")
-			DASH=$(systemctl is-active xnlh-dashboard.service 2>/dev/null || echo "inactive")
-			BREAKER=$(sqlite3 /opt/xnlh/data/trading_log.db "SELECT value FROM shadow_state WHERE key='kill_switch_stopped';" 2>/dev/null || echo 0)
-			SL_ALERTS=$(sqlite3 /opt/xnlh/data/trading_log.db "SELECT group_concat(replace(key, 'sl_alert_', '')) FROM shadow_state WHERE key LIKE 'sl_alert_%';" 2>/dev/null || echo "")
-			echo "REAL:$REAL,DASH:$DASH,BREAKER:$BREAKER,SL_ALERTS:$SL_ALERTS"
-		`)
+		checkOut, errSSH := runner.RunSSHContext(ctx, ServiceStatusScript)
 		sshLatency := time.Since(sshStart)
 		if errSSH == nil {
 			results = append(results, DoctorResult{
@@ -189,57 +142,8 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 				Detail:   fmt.Sprintf("连接目标: %s:%s", runner.Host, runner.Port),
 			})
 
-			// 检查服务
-			realActive := strings.Contains(checkOut, "REAL:active")
-			breakerTripped := strings.Contains(checkOut, "BREAKER:1")
+			results = append(results, doctorServiceResults(checkOut)...)
 
-			if realActive {
-				results = append(results, DoctorResult{
-					Category: "SERVICE",
-					Name:     "实盘撮合引擎 (xnlh-real)",
-					Status:   "PASS",
-					Detail:   "运行中 (active)",
-				})
-			} else {
-				results = append(results, DoctorResult{
-					Category: "SERVICE",
-					Name:     "实盘撮合引擎 (xnlh-real)",
-					Status:   "FAIL",
-					Detail:   "未运行或异常停机！",
-				})
-			}
-
-			if breakerTripped {
-				results = append(results, DoctorResult{
-					Category: "RISK",
-					Name:     "风控断路器",
-					Status:   "FAIL",
-					Detail:   "硬熔断已注入拦截开仓！",
-				})
-			} else {
-				results = append(results, DoctorResult{
-					Category: "RISK",
-					Name:     "风控断路器",
-					Status:   "PASS",
-					Detail:   "正常放行 (未熔断)",
-				})
-			}
-
-			if idx := strings.Index(checkOut, "SL_ALERTS:"); idx >= 0 {
-				tail := checkOut[idx+len("SL_ALERTS:"):]
-				if nl := strings.Index(tail, "\n"); nl >= 0 {
-					tail = tail[:nl]
-				}
-				tail = strings.TrimSpace(tail)
-				if tail != "" {
-					results = append(results, DoctorResult{
-						Category: "RISK",
-						Name:     "云端交易所硬止损状态",
-						Status:   "WARN",
-						Detail:   fmt.Sprintf("标的 [%s] 连续挂 SL 失败正在限频报警中！", tail),
-					})
-				}
-			}
 		} else {
 			results = append(results, DoctorResult{
 				Category: "CLOUD",
@@ -289,6 +193,7 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 	}
 
 	report := DoctorReport{
+		Scope: "local_database_exchange_api_remote_services", RemoteDatabaseChecked: false, FinancialSource: cfg.TradingDBPath,
 		Timestamp:      time.Now().UTC().Format(time.RFC3339),
 		DurationMs:     duration,
 		Overall:        overall,
@@ -299,10 +204,15 @@ func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error
 	}
 
 	if p.Format() == output.FormatJSON {
-		return p.PrintJSON(report)
+		if err := p.PrintJSON(report); err != nil {
+			return err
+		}
+	} else {
+		printDoctorReport(report, p)
 	}
-
-	printDoctorReport(report, p)
+	if hasFail {
+		return fmt.Errorf("诊断存在失败项；详见上述结果")
+	}
 	return nil
 }
 

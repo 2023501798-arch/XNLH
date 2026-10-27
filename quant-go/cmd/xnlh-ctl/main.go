@@ -194,8 +194,9 @@ func printUsage(w io.Writer) {
   --no-color          禁用终端 ANSI 颜色转义
 
 核心子命令:
-  check               极速本地与状态体检 (替代 healthcheck.py, < 30ms)
-    --remote, --cloud 执行云端生产机远程深度体检 (涵盖服务/断路器/时效)
+  check               本地数据库/副本与服务状态核查
+    --remote, --cloud 只查云端服务/资源/日志（不读库）
+    --snapshot <PATH> 核查已获批下载的本地副本（不自动获取生产库）
     --strict          存在 CRIT 致命项时以退出码 1 退出
   breadth             面包度见顶拐点门禁即时核验 (< 10ms, 替代 check_breadth.py)
     --remote, --cloud 直接读取云端生产库最新状态
@@ -228,10 +229,13 @@ func printUsage(w io.Writer) {
   halt                远程拉停云端实盘撮合引擎 (带 --confirm 护栏)
   trip                零私钥注入断路器硬熔断 (带 --confirm 护栏)
   untrip              复位云端断路器状态 (带 --confirm 护栏)
-  status              查看云端服务与断路器当前状态 (免确认)
-  diff                本地 vs 云端生产数据库状态差分比对
+  status              查看云端服务/日志（不查询生产财务）
+    --snapshot <PATH> 只核查指定本地副本，不发起 SSH
+  diff                本地数据库 vs 指定本地副本的状态差分
+    --snapshot <PATH> 必填；不会自动创建或下载远端备份
     --strict          若存在数据漂移或本地落后以退出码 1 退出
-  doctor              全系统端到端自动化综合诊断 (网络/代理/服务/数据库/API)
+  doctor              本地输入/API/云端服务诊断（远端不读库）
+    --snapshot <PATH> 替换本地数据库检查输入
   reconcile           链上真实事实 vs 本地 SQLite 账本逐笔只读对账
   db                  数据库多维只读诊断 (freshness / tables / stats / integrity)
   config              统一配置查看与诊断
@@ -250,17 +254,33 @@ func runCheckCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	fs.SetOutput(p.Stderr())
 	strict := fs.Bool("strict", false, "遇到致命异常时退出码非零")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
-	remote := fs.Bool("remote", false, "执行云端生产机远程深度体检")
-	cloud := fs.Bool("cloud", false, "别名：执行云端生产机远程深度体检")
+	snapshot := fs.String("snapshot", "", "已获批下载的本地 SQLite 副本（不自动取生产库）")
+	remote := fs.Bool("remote", false, "只检查云端服务/资源/日志，不读生产数据库")
+	cloud := fs.Bool("cloud", false, "别名：只查云端服务/资源/日志（不读库）")
 	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	explicitSnapshot := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "snapshot" {
+			explicitSnapshot = true
+		}
+	})
+	if explicitSnapshot && strings.TrimSpace(*snapshot) == "" {
+		p.PrintError("--snapshot 需要非空的本地副本路径")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		p.PrintError("不支持的位置参数: %v", fs.Args())
 		return 2
 	}
 
 	jsonOutput := *asJSON || p.Format() == output.FormatJSON
 	exitCode, err := ops.RunCheckWithOptions(cfg, ops.CheckOptions{
-		Strict: *strict,
-		JSON:   jsonOutput,
-		Remote: *remote || *cloud,
+		Strict:       *strict,
+		JSON:         jsonOutput,
+		Remote:       *remote || *cloud,
+		SnapshotPath: *snapshot,
 	})
 	if err != nil {
 		p.PrintError("体检执行异常: %v", err)
@@ -608,16 +628,33 @@ func runUntripCmd(args []string, cfg *config.Config, p *output.Printer) int {
 }
 
 func runStatusCmd(args []string, cfg *config.Config, p *output.Printer) int {
-	opts := ops.ControlOptions{
-		Action: ops.ActionStatus,
-		Status: true,
+	fs := flag.NewFlagSet("status", flag.ContinueOnError)
+	fs.SetOutput(p.Stderr())
+	snapshot := fs.String("snapshot", "", "只读核查指定本地副本；未指定则仅查云端服务/日志")
+	asJSON := fs.Bool("json", false, "输出JSON")
+	if err := fs.Parse(args); err != nil {
+		return 2
 	}
-	exitCode, err := ops.RunControl(cfg, opts)
+	explicitSnapshot := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "snapshot" {
+			explicitSnapshot = true
+		}
+	})
+	if explicitSnapshot && strings.TrimSpace(*snapshot) == "" {
+		p.PrintError("--snapshot 需要非空的本地副本路径")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		p.PrintError("不支持的位置参数: %v", fs.Args())
+		return 2
+	}
+
+	code, err := ops.RunControl(cfg, ops.ControlOptions{Action: ops.ActionStatus, Status: true, SnapshotPath: *snapshot, JSON: *asJSON || p.Format() == output.FormatJSON})
 	if err != nil {
 		p.PrintError("状态查询异常: %v", err)
-		return exitCode
 	}
-	return exitCode
+	return code
 }
 
 func runDiffCmd(args []string, cfg *config.Config, p *output.Printer) int {
@@ -626,12 +663,13 @@ func runDiffCmd(args []string, cfg *config.Config, p *output.Printer) int {
 	strict := fs.Bool("strict", false, "存在差异或本地落后时退出码非零")
 	verbose := fs.Bool("verbose", false, "显示所有匹配的参数详情")
 	fs.BoolVar(verbose, "v", false, "显示所有匹配的参数详情 (简写)")
+	snapshot := fs.String("snapshot", "", "已获批下载的本地对照副本；不自动连接云端")
 	asJSON := fs.Bool("json", false, "以 JSON 格式输出")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
 
-	opts := ops.DiffOptions{
+	opts := ops.DiffOptions{SnapshotPath: *snapshot,
 		AsJSON:  *asJSON || p.Format() == output.FormatJSON,
 		Strict:  *strict,
 		Verbose: *verbose || p.IsVerbose(),
@@ -745,6 +783,32 @@ func runConfigCmd(args []string, cfg *config.Config, p *output.Printer) int {
 }
 
 func runDoctorCmd(args []string, cfg *config.Config, p *output.Printer) int {
+	fs := flag.NewFlagSet("doctor", flag.ContinueOnError)
+	fs.SetOutput(p.Stderr())
+	snapshot := fs.String("snapshot", "", "本地副本输入（默认本地配置数据库）；远端部分不读生产库")
+	if err := fs.Parse(args); err != nil {
+		return 2
+	}
+	explicitSnapshot := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "snapshot" {
+			explicitSnapshot = true
+		}
+	})
+	if explicitSnapshot && strings.TrimSpace(*snapshot) == "" {
+		p.PrintError("--snapshot 需要非空的本地副本路径")
+		return 2
+	}
+	if fs.NArg() != 0 {
+		p.PrintError("不支持的位置参数: %v", fs.Args())
+		return 2
+	}
+
+	if *snapshot != "" {
+		copyConfig := *cfg
+		copyConfig.TradingDBPath = *snapshot
+		cfg = &copyConfig
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), cfg.Timeout)
 	defer cancel()
 

@@ -340,7 +340,7 @@ func (r *SSHRunner) PickProxyContext(ctx context.Context) bool {
 		return false
 	}
 	if err := r.validateTarget(); err != nil {
-		fmt.Printf("SSH target rejected: %v\n", err)
+		fmt.Fprintf(os.Stderr, "SSH target rejected: %v\n", err)
 		return false
 	}
 	var candidates []string
@@ -375,12 +375,12 @@ func (r *SSHRunner) PickProxyContext(ctx context.Context) bool {
 		}
 		if err == nil && strings.TrimSpace(string(out)) == "pong" {
 			r.ProxyCmd = cand
-			fmt.Printf("  [proxy] SSH 代理探测命中: %s\n", cand)
+			fmt.Fprintf(os.Stderr, "  [proxy] SSH 代理探测命中: %s\n", cand)
 			return true
 		}
 	}
 
-	fmt.Println("!! SSH 代理候选 (7897/10808) 全部探测失败 — 中止")
+	fmt.Fprintln(os.Stderr, "!! SSH 代理候选 (7897/10808) 全部探测失败 — 中止")
 	return false
 }
 
