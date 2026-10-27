@@ -1,0 +1,45 @@
+{
+  "observed_utc": "2026-10-27T15:01:07.568213+00:00",
+  "source_baseline": "8fb3231",
+  "scope": "C read-only retention/disposition preparation; no cleanup execution",
+  "local_entries_classified": 130,
+  "local_decisions": {
+    "keep_handoff_external_memory_navigation": 2,
+    "keep_historical_material_archive_coverage_unproven": 50,
+    "keep_referenced_evidence": 77,
+    "keep_explicit_offline_test_input": 1
+  },
+  "production_counts": {
+    "bin": 23,
+    "release_backup": 47,
+    "data_backup": 18
+  },
+  "covered_paths_complete": true,
+  "candidate_exact_duplicates": 3,
+  "candidate_total_bytes": 23127240,
+  "candidates_have_distinct_kept_paths": true,
+  "protected_directories_unopened": 6,
+  "real_rollback_template_matches_tracked_archive": true,
+  "backup_contents_or_restore_tested": false,
+  "original_task_count": 206,
+  "thirteen_criteria_retained": true,
+  "document_link_errors": [],
+  "business_source_unchanged": true,
+  "restored_frontend_unchanged": true,
+  "local_cli_unchanged": true,
+  "new_active_markdown": [],
+  "rule_files_changed": [],
+  "subagents_used": false,
+  "full_gate_run": false,
+  "production_read_only_metadata": true,
+  "production_database_or_credentials_read": false,
+  "production_writes": false,
+  "retention_assets_moved_or_deleted": false,
+  "evidence_sha256": {
+    "local.json": "808ddcd69b93e6002ab74cef4cbe348793b8863203e3ee2c5814e2f0e0aab640",
+    "production.json": "1b557c326c640ef55fc465a455d258d55a3c0d386d994439f89643886f6fed4a",
+    "disposition.json": "b8951403624cb5d50ac3163b4402f3333223514c0e3b32c5234a30ea6f51ccde"
+  },
+  "own_temporary_probes_removed": true,
+  "asset_records_formatted_one_per_line_without_content_change": true
+}
