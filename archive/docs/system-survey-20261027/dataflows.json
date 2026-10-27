@@ -1,0 +1,204 @@
+{
+  "flows": [
+    {
+      "id": "D1",
+      "name": "行情—信号—订单—成交与持仓",
+      "trigger": "启动初始周期、整点入场；WS事件/REST兜底退出与对账",
+      "acquisition": "HlClient candleSnapshot + AllMids + 账户持仓/权益/订单/成交请求",
+      "calls": [
+        "real main -> ProcessLock -> db::open_db -> RealTradingEngine::new -> run_loop",
+        "sync_candles_and_evaluate_entries -> pool.load_symbols -> broker.get_candles -> save_candles_to_alpha_os -> gate/breaker -> evaluate_entries",
+        "WS/REST -> evaluate_exits_and_risk -> in-flight/external-reduction/external-close/SL reconciliation -> accounting"
+      ],
+      "data_contract": "内部Symbol经wire映射；数量/价格强类型；UTC；Rust get_candles 过滤 t+interval>end 的未收盘bar；下单必须携带cloid，成交/撤单有Unknown状态",
+      "writes": [
+        "alpha_os.db: ohlcv_1h",
+        "trading_log.db: signals/signal_context/trades/equity/position_snapshots/event_log/shadow_state",
+        "交易所下单/撤单/杠杆请求"
+      ],
+      "consumers": [
+        "引擎下一周期/重启恢复",
+        "面板只读账本",
+        "账户费用归属与退出审计"
+      ],
+      "failure": "各标的取行情失败留痕；本轮bars与入场条件分别核对；持仓degraded阻止将缺仓视为外部平仓；未知发单/撤单持久化并追踪；退出与新入场保护分开",
+      "authority": "实际订单/持仓以对应交易所账户事实为准；账本保存本地已确认处理及当时风险决定",
+      "evidence": [
+        "quant-rs/bins/xnlh-real/src/main.rs",
+        "quant-rs/bins/xnlh-real/src/engine.rs",
+        "quant-rs/bins/xnlh-real/src/db.rs",
+        "quant-rs/crates/hl-client/src/client.rs"
+      ],
+      "not_verified": [
+        "本轮无真实新订单/止损/平仓事件",
+        "未查询交易所账户或生产数据库"
+      ]
+    },
+    {
+      "id": "D2",
+      "name": "历史获取—评估评分—轮换—桥接—引擎装载",
+      "trigger": "云端周二12:15 UTC的Python run_daily；CLI还存在扫描/评估/data-only/force等手动变体",
+      "acquisition": "hl_meta在市元数据 + FeedWatcher HTTP candleSnapshot；历史落hyperliquid角色，alpha有独立刷新路径",
+      "calls": [
+        "run_daily -> scan -> data_refresh -> rolling_engine -> SLTPEngine + shared signal_builder",
+        "quality_scorer -> context_features -> asset_score_v2 -> registry/rotation check",
+        "目标收敛 -> rotation_bridge_pending -> pool_bridge.sync_pool -> _finish_rotation_bridge -> breadth mirror/report"
+      ],
+      "data_contract": "库内名/内部名/wire名经SymbolResolver；评估窗口及截止时点由调用方截断；Python历史获取层与Rust闭合过滤不是同一个实现；不能按一个函数存在宣称所有消费者等价",
+      "writes": [
+        "universe.db: symbols/rolling_eval/asset_scores/context_features/state_log/daily_reports/kv",
+        "hyperliquid_1h.db及alpha_os角色行情",
+        "trading_log.db: pool_symbols及指定shadow_state门禁键"
+      ],
+      "consumers": [
+        "评分/轮换",
+        "Rust整点重读pool_symbols",
+        "面板池信息"
+      ],
+      "failure": "生产池拉新失败应中断；轮换未到期不改池；目标未收敛不盖完成戳；桥接失败非0并保留pending供重试；引擎读池失败保留旧池并记录",
+      "authority": "评分结果不是生效池，生效运行池须看桥接已提交的pool_symbols与引擎实际加载",
+      "evidence": [
+        "quant/universe/run_daily.py",
+        "quant/universe/data_refresh.py",
+        "quant/universe/rolling_engine.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/trading/pool_bridge.py"
+      ],
+      "not_verified": [
+        "未执行今天的选股/换池",
+        "未重建当时全部历史数据覆盖",
+        "未将整段回测目录按离线废弃处理"
+      ]
+    },
+    {
+      "id": "D3",
+      "name": "L2/逐笔采样—缓冲—小时文件—保留",
+      "trigger": "market-collector unit，内部REST/WS路径按CLI默认及参数选择",
+      "acquisition": "公开盘口/逐笔行情；使用请求预算、超时、重连与停止信号",
+      "calls": [
+        "market_collector main -> Collector -> public client -> MarketDataWriter buffers -> flush_symbol",
+        "停止 -> 取消/等待在途工作 -> 独立排空 -> close_all；定时TTL处理文件"
+      ],
+      "data_contract": "按标的与小时组织jsonl.gz，多gzip member追加；接收量和成功落盘量是不同指标",
+      "writes": [
+        "data/market_data/<symbol>/<hour>.jsonl.gz",
+        "data/trades/<symbol>/<hour>.jsonl.gz",
+        "collector lock/日志；TTL删除超期样本"
+      ],
+      "consumers": [
+        "面板/后续离线样本分析"
+      ],
+      "failure": "停止时缓冲未排完须报错；网络错误按路径退避；TTL是写/删除副作用，不是只读检查",
+      "authority": "这是采样文件，不是trading_log.db的trades表，也不证明引擎OHLCV更新",
+      "evidence": [
+        "quant/scripts/market_collector.py",
+        "quant/hl/client.py",
+        "quant/services/xnlh-market-collector.service"
+      ],
+      "not_verified": [
+        "本轮未逐文件解压统计采样完整率",
+        "未重新停启采集器，复用已有停止验收边界"
+      ]
+    },
+    {
+      "id": "D4",
+      "name": "账户流水—原始证据—检查点—费用/本金候选",
+      "trigger": "real启动账户采集后台；dry-run/once不会启动",
+      "acquisition": "ReadonlyLedgerContext轮询fill fees、funding、non-funding三类只读账户流水",
+      "calls": [
+        "main -> bind_cost_scope -> AccountCollector dedicated worker",
+        "source window plan -> parse LedgerBatch -> db transaction/CAS -> account evidence",
+        "cost attribution -> heads/revisions/claims -> AsRecorded只读对比；nonfunding -> principal candidates"
+      ],
+      "data_contract": "account/venue/source/window/raw digest/解析问题/稳定身份分开；遍历完成不等于财务覆盖；同批检查点原子推进，失败/迟到/冲突保留重试边界",
+      "writes": [
+        "trading_log.db: account_evidence_*",
+        "account_collection状态/重试",
+        "account_cost_heads/revisions/claims",
+        "退出当时风险审计/已有订单归属"
+      ],
+      "consumers": [
+        "费用/原决定差异摘要",
+        "面板已有证据接口的受限字段",
+        "后续经批准的资金费/NAV能力，当前未启用"
+      ],
+      "failure": "数据库忙或事务失败保留批次/检查点，不以晚一次成功抹掉缺口；新的采集失败不复用旧成功伪装当前可用",
+      "authority": "实际事件属于交易所账户；侧账是有scope、版本与缺口的归属记录；不自动回写历史连亏",
+      "evidence": [
+        "quant-rs/bins/xnlh-real/src/account_collector.rs",
+        "quant-rs/bins/xnlh-real/src/db.rs",
+        "quant-rs/bins/xnlh-real/src/cost_attribution.rs",
+        "quant-rs/crates/hl-client/src/models.rs"
+      ],
+      "not_verified": [
+        "没有新的生产库副本或非空事件验收",
+        "资金费唯一归属/最终性及资金流中性NAV未启用"
+      ]
+    },
+    {
+      "id": "D5",
+      "name": "数据库/系统/报价—API—浏览器展示",
+      "trigger": "Python Gunicorn服务；浏览器2s/10s/30s轮询及独立WebSocket",
+      "acquisition": "面板mode=ro读账本、行情/选股信息；systemctl/系统资源；后台行情与浏览器直连AllMids/webData2",
+      "calls": [
+        "Gunicorn create_production_app -> authentication -> API/read-only query -> JSON",
+        "API -> panel.js pollFast/pollMedium/pollSlow -> 各视图",
+        "独立浏览器WS -> price/account display；不可据此证明引擎输入正常"
+      ],
+      "data_contract": "数据值、来源/时间、valid/status与失败语义分别处理；行情估值不是账户结算；展示参数标签不是生产PARAM_HASH",
+      "writes": [
+        "内存缓存与HTTP/应用日志；面板不写业务数据库"
+      ],
+      "consumers": [
+        "操作人员的交易与运行判断"
+      ],
+      "failure": "认证缺失503/未认证401；持仓快照陈旧不可当空仓；部分接口仍存在老身份/默认值或错误返回各异的情况，不能由单个绿灯代表全链正常",
+      "authority": "当前访问的服务器和对应数据源；Go serve是另一个可选入口，不是开发工作台或已部署替代者",
+      "evidence": [
+        "quant/dashboard/app.py",
+        "quant/dashboard/gunicorn.conf.py",
+        "quant/dashboard/static/js/panel.js",
+        "quant-go/pkg/serve/server.go",
+        "quant-go/pkg/serve/api.go"
+      ],
+      "not_verified": [
+        "未提供认证凭据访问生产财务API",
+        "未测外部公网TLS终止/防火墙",
+        "API仍列dca而现场unit not-found已确认；显示影响需定向用例"
+      ]
+    },
+    {
+      "id": "D6",
+      "name": "快照/配置—回测对账—实验/收据—发布",
+      "trigger": "本地手动CLI/代码门禁；发布必须单独批准",
+      "acquisition": "显式SQLite/Parquet、固定baseline、算子参数、native CLI/PyO3与源码身份",
+      "calls": [
+        "run_modular_backtest -> BacktestContext -> Universe/Gate/Signal/Exit -> store/reporter",
+        "code_check -> param/contract/Python/Rust/Go等既有门禁",
+        "批准发布 -> manifest/两层摘要 -> 备份/stage/替换/启动核验；固定身份回退另批"
+      ],
+      "data_contract": "显式文件/目录边界，实际消费输入指纹与代码/评估口径；native扩展与工作区不自动同版本；query模式不创建实验台账",
+      "writes": [
+        "本地实验台账/报告/缓存/构建产物",
+        "获批发布才写服务器或重启；本调查没有执行"
+      ],
+      "consumers": [
+        "研究比较、代码验收、实际发布与回溯"
+      ],
+      "failure": "缺输入/指纹或不等价不能当可比；编译/传输一致不自动证明业务正确；运维parity不是生产财务核账",
+      "authority": "具体执行的源码SHA、载入产物与实际输入；历史报告保持原时点",
+      "evidence": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/provenance.py",
+        "quant/backtest/pipeline/storage.py",
+        "quant/scripts/code_check.py",
+        "quant/scripts/deploy_rust_binary.py",
+        "quant-go/pkg/ops/deploy.go"
+      ],
+      "not_verified": [
+        "未重新构建/运行全量门禁",
+        "未发布、回滚或重放真实资金事件"
+      ]
+    }
+  ]
+}

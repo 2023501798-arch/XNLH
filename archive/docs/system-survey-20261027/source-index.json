@@ -1,0 +1,5840 @@
+{
+  "business_baseline": "586320a9246d2a9eb084ef4fd8727b5e0a57f569",
+  "note": "Navigation and source fingerprints; number of indexed files is not a code-audit completeness score. Not all lines individually audited.",
+  "files": [
+    {
+      "file": "quant-go/cmd/xnlh-ctl/main.go",
+      "sha256": "f49e7240fc7fec6f5c280a9de0d5c9f4d8c89b5b701b43af57c337390c0f3635",
+      "lines": 816,
+      "definitions": [
+        {
+          "line": 31,
+          "definition": "func main() {"
+        },
+        {
+          "line": 35,
+          "definition": "func runApp(args []string, stdout, stderr io.Writer) int {"
+        },
+        {
+          "line": 124,
+          "definition": "func parseGlobalFlags(args []string) (GlobalFlags, string, []string) {"
+        },
+        {
+          "line": 181,
+          "definition": "func printUsage(w io.Writer) {"
+        },
+        {
+          "line": 248,
+          "definition": "func runCheckCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 272,
+          "definition": "func runBreadthCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 294,
+          "definition": "func runAccountCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 346,
+          "definition": "func runProbeCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 374,
+          "definition": "func runTradesCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 391,
+          "definition": "func runCompareCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 427,
+          "definition": "func runDeployCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 457,
+          "definition": "func runSyncCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 479,
+          "definition": "func runLogsCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 506,
+          "definition": "func runLiquidityCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 543,
+          "definition": "func runHaltCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 566,
+          "definition": "func runTripCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 589,
+          "definition": "func runUntripCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 610,
+          "definition": "func runStatusCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 623,
+          "definition": "func runDiffCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 648,
+          "definition": "func runServeCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 685,
+          "definition": "func runConfigCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 747,
+          "definition": "func runDoctorCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 760,
+          "definition": "func runReconcileCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        },
+        {
+          "line": 782,
+          "definition": "func runDBCmd(args []string, cfg *config.Config, p *output.Printer) int {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/go.mod",
+      "sha256": "5319e9770b18f87a7bda58b3e598d9d528c4bb53fd15e51dc8bb4368f893ecaa",
+      "lines": 21,
+      "definitions": []
+    },
+    {
+      "file": "quant-go/pkg/config/paths.go",
+      "sha256": "d421fcd918f66e913647d1c7aeb6d211aa7d77e138ded9ce20eb4ba4511c008f",
+      "lines": 407,
+      "definitions": [
+        {
+          "line": 62,
+          "definition": "func LoadConfig() (*Config, error) {"
+        },
+        {
+          "line": 67,
+          "definition": "func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {"
+        },
+        {
+          "line": 174,
+          "definition": "func (c *Config) Masked() *Config {"
+        },
+        {
+          "line": 183,
+          "definition": "func (c *Config) Validate() []ConfigIssue {"
+        },
+        {
+          "line": 262,
+          "definition": "func getEnvOrMap(key string, envMap map[string]string, defaultVal string) string {"
+        },
+        {
+          "line": 272,
+          "definition": "func resolveDefaultSSHKey() string {"
+        },
+        {
+          "line": 287,
+          "definition": "func expandHome(path string) string {"
+        },
+        {
+          "line": 297,
+          "definition": "func resolveAccountAddress(envMap map[string]string) string {"
+        },
+        {
+          "line": 317,
+          "definition": "func resolveConfiguredDataDir(envMap map[string]string) (string, bool, error) {"
+        },
+        {
+          "line": 343,
+          "definition": "func resolveDataDir() string {"
+        },
+        {
+          "line": 364,
+          "definition": "func loadEnvFile(filePath string, envMap map[string]string) {"
+        },
+        {
+          "line": 387,
+          "definition": "func resolveProjectRoot() string {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/check.go",
+      "sha256": "e0ce71bd79bbe0947e8555c9e018cbd17047a92c80e0b4fbbe4c92a1db117242",
+      "lines": 931,
+      "definitions": [
+        {
+          "line": 46,
+          "definition": "func RunCheck(cfg *config.Config, strict bool, asJSON bool) (int, error) {"
+        },
+        {
+          "line": 51,
+          "definition": "func RunCheckWithOptions(cfg *config.Config, opts CheckOptions) (int, error) {"
+        },
+        {
+          "line": 58,
+          "definition": "func runLocalCheck(cfg *config.Config, opts CheckOptions) (int, error) {"
+        },
+        {
+          "line": 239,
+          "definition": "func HeartbeatRemoteScriptSnippet(logPath string) string {"
+        },
+        {
+          "line": 288,
+          "definition": "func runRemoteCheck(cfg *config.Config, opts CheckOptions) (int, error) {"
+        },
+        {
+          "line": 297,
+          "definition": "func runRemoteCheckWithRunner(cfg *config.Config, opts CheckOptions, runner sshCommandRunner, clockNow time.Time) (int, error) {"
+        },
+        {
+          "line": 664,
+          "definition": "func printCheckReport(r CheckReport, title string) {"
+        },
+        {
+          "line": 710,
+          "definition": "func EvaluateHeartbeatStatus(in HeartbeatEvaluationInput) CheckItem {"
+        },
+        {
+          "line": 890,
+          "definition": "func parseOkLine(line string) (time.Time, bool) {"
+        },
+        {
+          "line": 906,
+          "definition": "func isFailureLine(line string) bool {"
+        },
+        {
+          "line": 926,
+          "definition": "func truncateString(s string, maxLen int) string {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/control.go",
+      "sha256": "67feef6528a904be5bfbd21f48228f6fa4c16d7f7b729c55c3d09d39bead6653",
+      "lines": 264,
+      "definitions": [
+        {
+          "line": 33,
+          "definition": "func buildBreakerRequestSQL(action, reason string, now time.Time) (string, string) {"
+        },
+        {
+          "line": 43,
+          "definition": "func BuildTripSQL(reason string, now time.Time) string {"
+        },
+        {
+          "line": 48,
+          "definition": "func BuildUntripSQL() string {"
+        },
+        {
+          "line": 55,
+          "definition": "func submitBreakerRequest(runner controlRunner, action, reason string) (int, error) {"
+        },
+        {
+          "line": 76,
+          "definition": "func RunControl(cfg *config.Config, opts ControlOptions) (int, error) {"
+        },
+        {
+          "line": 105,
+          "definition": "func printControlConfirmationWarning(opts ControlOptions) {"
+        },
+        {
+          "line": 132,
+          "definition": "func queryControlStatus(runner *SSHRunner) (int, error) {"
+        },
+        {
+          "line": 247,
+          "definition": "func executeHalt(runner *SSHRunner) (int, error) {"
+        },
+        {
+          "line": 258,
+          "definition": "func executeTrip(runner *SSHRunner, reason string) (int, error) {"
+        },
+        {
+          "line": 262,
+          "definition": "func executeUntrip(runner *SSHRunner) (int, error) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/deploy.go",
+      "sha256": "b3646faac0df6b15c858187e55d2e8772cfc7eed6f2979a9e3950c4ade059b3e",
+      "lines": 786,
+      "definitions": [
+        {
+          "line": 78,
+          "definition": "func CollectManifest(projectRoot string) ([]DeployItem, error) {"
+        },
+        {
+          "line": 192,
+          "definition": "func globPyFiles(dir string) ([]string, error) {"
+        },
+        {
+          "line": 216,
+          "definition": "func CheckDirtyInputs(root string, allowDirty bool, checkPaths ...string) error {"
+        },
+        {
+          "line": 276,
+          "definition": "func NewSSHRunner() *SSHRunner {"
+        },
+        {
+          "line": 280,
+          "definition": "func NewSSHRunnerWithConfig(cfg *config.Config) *SSHRunner {"
+        },
+        {
+          "line": 317,
+          "definition": "func (r *SSHRunner) PickProxy() bool {"
+        },
+        {
+          "line": 322,
+          "definition": "func (r *SSHRunner) validateTarget() error {"
+        },
+        {
+          "line": 337,
+          "definition": "func (r *SSHRunner) PickProxyContext(ctx context.Context) bool {"
+        },
+        {
+          "line": 387,
+          "definition": "func (r *SSHRunner) RunSSH(remoteCmd string) (string, error) {"
+        },
+        {
+          "line": 391,
+          "definition": "func (r *SSHRunner) RunSSHContext(ctx context.Context, remoteCmd string) (string, error) {"
+        },
+        {
+          "line": 422,
+          "definition": "func (r *SSHRunner) RunSCP(localPath, remoteDest string) error {"
+        },
+        {
+          "line": 446,
+          "definition": "func ComputeMD5(path string) (string, error) {"
+        },
+        {
+          "line": 461,
+          "definition": "func ComputeSHA256(path string) (string, error) {"
+        },
+        {
+          "line": 476,
+          "definition": "func PackManifestTarGz(projectRoot string, plan []DeployItem) (string, error) {"
+        },
+        {
+          "line": 521,
+          "definition": "func DeployBinary(projectRoot string, runner *SSHRunner, opts DeployOptions) error {"
+        },
+        {
+          "line": 609,
+          "definition": "func RunDeploy(cfg *config.Config, opts DeployOptions) (int, error) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/diff.go",
+      "sha256": "2a626dd12c2a94021c976835c602855587a4b3135ac06f58eb4e82d09dc8d0cd",
+      "lines": 500,
+      "definitions": [
+        {
+          "line": 87,
+          "definition": "func RunDiff(cfg *config.Config, opts DiffOptions) (int, error) {"
+        },
+        {
+          "line": 136,
+          "definition": "func collectLocalSnapshot(d *db.DB) (DBDataSnapshot, error) {"
+        },
+        {
+          "line": 177,
+          "definition": "func fetchRemoteRawSnapshot(runner *SSHRunner) (string, error) {"
+        },
+        {
+          "line": 216,
+          "definition": "func ParseRemoteSnapshot(raw string) (DBDataSnapshot, error) {"
+        },
+        {
+          "line": 288,
+          "definition": "func ComputeDiff(local, remote DBDataSnapshot) DiffReport {"
+        },
+        {
+          "line": 399,
+          "definition": "func printDiffReport(report DiffReport, verbose bool) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/doctor.go",
+      "sha256": "7be301a81939c2465713830c2538c2390d234a71abc2997a4296af5f814bce89",
+      "lines": 350,
+      "definitions": [
+        {
+          "line": 37,
+          "definition": "func RunDoctor(ctx context.Context, cfg *config.Config, p *output.Printer) error {"
+        },
+        {
+          "line": 309,
+          "definition": "func printDoctorReport(r DoctorReport, p *output.Printer) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/logs.go",
+      "sha256": "cbf5acc54c507f51bd5e8d9e1d49d2f8070e6d36957064852afcca8f30d41ce8",
+      "lines": 192,
+      "definitions": [
+        {
+          "line": 38,
+          "definition": "func RunLogs(cfg *config.Config, opts LogsOptions) (int, error) {"
+        },
+        {
+          "line": 150,
+          "definition": "func followDesc(follow bool) string {"
+        },
+        {
+          "line": 157,
+          "definition": "func escapeShellArg(s string) string {"
+        },
+        {
+          "line": 161,
+          "definition": "func formatAndPrintLogs(output string) {"
+        },
+        {
+          "line": 179,
+          "definition": "func printColorLine(line string) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/ops/reconcile.go",
+      "sha256": "45cca350ca3dbe4cbdc7b6311608ab4c2398d04541a4efd0a0a17e70d4cb51fc",
+      "lines": 499,
+      "definitions": [
+        {
+          "line": 47,
+          "definition": "func (r *ReconcileReport) HasMissingProtection() bool {"
+        },
+        {
+          "line": 62,
+          "definition": "func RunReconcile(ctx context.Context, cfg *config.Config, p *output.Printer) (*ReconcileReport, error) {"
+        },
+        {
+          "line": 67,
+          "definition": "func RunReconcileWithReader(ctx context.Context, cfg *config.Config, p *output.Printer, reader AccountSummaryReader) (*ReconcileReport, error) {"
+        },
+        {
+          "line": 75,
+          "definition": "func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, reader AccountSummaryReader) (*ReconcileReport, error) {"
+        },
+        {
+          "line": 410,
+          "definition": "func isQualifyingStopLoss(pos hyperliquid.OnchainPosition, o hyperliquid.TriggerOrder) (bool, string) {"
+        },
+        {
+          "line": 468,
+          "definition": "func printReconcileReport(r ReconcileReport, p *output.Printer) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/serve/api.go",
+      "sha256": "96e75030de5cca346a34505b1c0b95b42717c2c7d5a6997ea2a164a9a2586982",
+      "lines": 1068,
+      "definitions": [
+        {
+          "line": 25,
+          "definition": "func NewAPIHandler(cfg *config.Config) *APIHandler {"
+        },
+        {
+          "line": 29,
+          "definition": "func (h *APIHandler) openDB() (*db.DB, error) {"
+        },
+        {
+          "line": 33,
+          "definition": "func openReadOnlyDB(dbPath string) (*sql.DB, error) {"
+        },
+        {
+          "line": 50,
+          "definition": "func (h *APIHandler) getPoolSymbols() []string {"
+        },
+        {
+          "line": 60,
+          "definition": "func symbolQueryCandidates(sym string) []string {"
+        },
+        {
+          "line": 90,
+          "definition": "func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 100,
+          "definition": "func (h *APIHandler) HandleEquity(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 150,
+          "definition": "func (h *APIHandler) HandleTrades(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 166,
+          "definition": "func validateSnapshot(database *db.DB) error {"
+        },
+        {
+          "line": 178,
+          "definition": "func (h *APIHandler) HandlePositions(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 232,
+          "definition": "func (h *APIHandler) HandleSignals(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 288,
+          "definition": "func (h *APIHandler) HandleTradeStats(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 338,
+          "definition": "func (h *APIHandler) HandleRiskStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 404,
+          "definition": "func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 430,
+          "definition": "func (h *APIHandler) HandleSystemStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 441,
+          "definition": "func (h *APIHandler) HandlePool(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 459,
+          "definition": "func (h *APIHandler) getPositionMonitorData(database *db.DB) map[string]interface{} {"
+        },
+        {
+          "line": 590,
+          "definition": "func (h *APIHandler) HandlePositionMonitor(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 606,
+          "definition": "func (h *APIHandler) HandleFastPoll(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 667,
+          "definition": "func (h *APIHandler) HandleDecisions(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 706,
+          "definition": "func (h *APIHandler) HandleOrders(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 710,
+          "definition": "func (h *APIHandler) HandleIntents(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 714,
+          "definition": "func (h *APIHandler) HandleDataStatus(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 721,
+          "definition": "func writeJSON(w http.ResponseWriter, code int, data interface{}) {"
+        },
+        {
+          "line": 727,
+          "definition": "func (h *APIHandler) HandlePriceHistory(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 782,
+          "definition": "func (h *APIHandler) getMarketRadarData() []MarketRadarItem {"
+        },
+        {
+          "line": 923,
+          "definition": "func (h *APIHandler) HandleMarketRadar(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 939,
+          "definition": "func (h *APIHandler) HandleDataCenter(w http.ResponseWriter, r *http.Request) {"
+        },
+        {
+          "line": 1001,
+          "definition": "func (h *APIHandler) getFactorsData(database *db.DB) []FactorItem {"
+        },
+        {
+          "line": 1061,
+          "definition": "func (h *APIHandler) HandleFactors(w http.ResponseWriter, r *http.Request) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-go/pkg/serve/server.go",
+      "sha256": "52c96ec47e4f812ae566ee85f0c015f4e2ade30aee79e7204504aa8743b9071d",
+      "lines": 220,
+      "definitions": [
+        {
+          "line": 29,
+          "definition": "func BuildHandler(cfg *config.Config, opts ServerOptions) http.Handler {"
+        },
+        {
+          "line": 93,
+          "definition": "func RunServer(cfg *config.Config, opts ServerOptions) error {"
+        },
+        {
+          "line": 164,
+          "definition": "func authMiddleware(next http.Handler, noAuth bool) http.Handler {"
+        },
+        {
+          "line": 196,
+          "definition": "func (w gzipResponseWriter) Write(b []byte) (int, error) {"
+        },
+        {
+          "line": 200,
+          "definition": "func gzipMiddleware(next http.Handler) http.Handler {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/Cargo.lock",
+      "sha256": "068e88626c6f5f6fc925117174162476b73293c38fb55c439a1c275833a8dfef",
+      "lines": 3715,
+      "definitions": []
+    },
+    {
+      "file": "quant-rs/Cargo.toml",
+      "sha256": "80519c3fb44dc3fc458b9bbbd1889f95e1a82d59ff51acc18ad314edc486b184",
+      "lines": 44,
+      "definitions": []
+    },
+    {
+      "file": "quant-rs/bins/xnlh-ops/src/heartbeat.rs",
+      "sha256": "c6706af2acd6718d4a9b8d1095ff3c579910f73af2d8bc6bea37020badcb9bea",
+      "lines": 2339,
+      "definitions": [
+        {
+          "line": 31,
+          "definition": "fn default() -> Self {"
+        },
+        {
+          "line": 41,
+          "definition": "pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {"
+        },
+        {
+          "line": 59,
+          "definition": "pub fn age_minutes(ts_str: &str, now: DateTime<Utc>) -> Option<f64> {"
+        },
+        {
+          "line": 64,
+          "definition": "pub fn load_state(path: &Path) -> Result<HeartbeatState> {"
+        },
+        {
+          "line": 126,
+          "definition": "pub fn save_state(path: &Path, state: &HeartbeatState) -> Result<()> {"
+        },
+        {
+          "line": 130,
+          "definition": "pub fn save_state_with_renamer<F>(path: &Path, state: &HeartbeatState, renamer: F) -> Result<()>"
+        },
+        {
+          "line": 208,
+          "definition": "pub fn load_dotenv() {"
+        },
+        {
+          "line": 242,
+          "definition": "pub async fn send_telegram(client: &reqwest::Client, text: &str) -> bool {"
+        },
+        {
+          "line": 260,
+          "definition": "async fn send_telegram_request("
+        },
+        {
+          "line": 296,
+          "definition": "fn telegram_html(text: &str) -> String {"
+        },
+        {
+          "line": 304,
+          "definition": "pub fn resolve_pool_symbols(data_dir: &Path) -> Result<(Vec<String>, &'static str)> {"
+        },
+        {
+          "line": 309,
+          "definition": "pub fn resolve_pool_symbols_in_db(trading_db: &Path) -> Result<(Vec<String>, &'static str)> {"
+        },
+        {
+          "line": 371,
+          "definition": "pub fn check_signals("
+        },
+        {
+          "line": 504,
+          "definition": "pub async fn run_heartbeat(fail_threshold: u32, data_dir_override: Option<PathBuf>) -> Result<()> {"
+        },
+        {
+          "line": 564,
+          "definition": "pub async fn run_heartbeat_internal<F, Fut>("
+        },
+        {
+          "line": 679,
+          "definition": "fn new(symbol: &str) -> Self {"
+        },
+        {
+          "line": 712,
+          "definition": "fn healthy(&self, symbol: &str, now: DateTime<Utc>) {"
+        },
+        {
+          "line": 736,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 742,
+          "definition": "async fn delivery_http_fixture("
+        },
+        {
+          "line": 1023,
+          "definition": "fn mk_alpha_db(dir: &Path) -> PathBuf {"
+        },
+        {
+          "line": 1036,
+          "definition": "fn mk_trading_db(dir: &Path) -> PathBuf {"
+        },
+        {
+          "line": 1977,
+          "definition": "fn mk_healthy_dbs(dir: &Path) {"
+        },
+        {
+          "line": 2026,
+          "definition": "fn get_xnlh_ops_bin() -> PathBuf {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-ops/src/main.rs",
+      "sha256": "8e72ae1fd1314fc029eba1d936dab6655217bcedad491268c593586aa3ed13be",
+      "lines": 3301,
+      "definitions": [
+        {
+          "line": 344,
+          "definition": "fn has_valid_db(dir: &std::path::Path) -> bool {"
+        },
+        {
+          "line": 358,
+          "definition": "fn validate_selected_dir(path: PathBuf, source: &str) -> Result<PathBuf> {"
+        },
+        {
+          "line": 382,
+          "definition": "fn configured_data_dir() -> Result<Option<PathBuf>> {"
+        },
+        {
+          "line": 388,
+          "definition": "fn detect_data_dir() -> Result<PathBuf> {"
+        },
+        {
+          "line": 401,
+          "definition": "fn get_db_path(name: &str, override_path: Option<PathBuf>) -> Result<PathBuf> {"
+        },
+        {
+          "line": 417,
+          "definition": "async fn run_breadth(args: &BreadthArgs) -> Result<()> {"
+        },
+        {
+          "line": 664,
+          "definition": "async fn run_heartbeat(fail_threshold: u32, data_dir_opt: Option<PathBuf>) -> Result<()> {"
+        },
+        {
+          "line": 672,
+          "definition": "async fn run_cancel_all(execute: bool) -> Result<()> {"
+        },
+        {
+          "line": 709,
+          "definition": "fn escape_html(s: &str) -> String {"
+        },
+        {
+          "line": 715,
+          "definition": "fn report_shadow_value(conn: &Connection, key: &str) -> Result<String> {"
+        },
+        {
+          "line": 722,
+          "definition": "fn report_shadow_number(conn: &Connection, key: &str) -> Result<f64> {"
+        },
+        {
+          "line": 740,
+          "definition": "fn render(&self) -> String {"
+        },
+        {
+          "line": 749,
+          "definition": "fn report_positions(conn: &Connection, now: DateTime<Utc>) -> Result<ReportPositions> {"
+        },
+        {
+          "line": 838,
+          "definition": "async fn run_report("
+        },
+        {
+          "line": 939,
+          "definition": "async fn run_doctor(db_trading_opt: Option<PathBuf>) -> Result<usize> {"
+        },
+        {
+          "line": 1171,
+          "definition": "fn parse_ts_ms(s: &str) -> Option<i64> {"
+        },
+        {
+          "line": 1186,
+          "definition": "async fn run_preflight(push: bool) -> Result<usize> {"
+        },
+        {
+          "line": 1210,
+          "definition": "async fn run_signals("
+        },
+        {
+          "line": 1260,
+          "definition": "async fn run_fills(since_days: i64, tolerance: i64, db_trading_opt: Option<PathBuf>) -> Result<()> {"
+        },
+        {
+          "line": 1343,
+          "definition": "fn run_signal_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Result<()> {"
+        },
+        {
+          "line": 1426,
+          "definition": "fn run_sltp_parity(db_opt: Option<PathBuf>, symbols: &str, out: &PathBuf) -> Result<()> {"
+        },
+        {
+          "line": 1566,
+          "definition": "fn parse_bar_ts(s: &str) -> Option<DateTime<Utc>> {"
+        },
+        {
+          "line": 1586,
+          "definition": "fn run_features("
+        },
+        {
+          "line": 1840,
+          "definition": "fn run_evaluate("
+        },
+        {
+          "line": 2058,
+          "definition": "fn run_score("
+        },
+        {
+          "line": 2374,
+          "definition": "fn norm100(v: f64, low: f64, high: f64) -> f64 {"
+        },
+        {
+          "line": 2383,
+          "definition": "fn linear_slope(y: &[f64]) -> f64 {"
+        },
+        {
+          "line": 2406,
+          "definition": "fn classify_lifecycle(q: f64, g: f64, n_evals: usize) -> (&'static str, String) {"
+        },
+        {
+          "line": 2453,
+          "definition": "fn calc_confidence(n_trades: i64, pf: f64) -> (f64, String) {"
+        },
+        {
+          "line": 2484,
+          "definition": "fn load_close_series(conn: &Connection, sym: &str) -> Result<Vec<(i64, f64)>> {"
+        },
+        {
+          "line": 2511,
+          "definition": "fn pct_change(series: &[(i64, f64)]) -> Vec<(i64, f64)> {"
+        },
+        {
+          "line": 2522,
+          "definition": "fn pearson_on_common(a: &[(i64, f64)], b: &[(i64, f64)]) -> Option<f64> {"
+        },
+        {
+          "line": 2568,
+          "definition": "fn symbol_candidates(sym: &str) -> Vec<String> {"
+        },
+        {
+          "line": 2582,
+          "definition": "fn ts_to_date_str(ms: i64) -> String {"
+        },
+        {
+          "line": 2588,
+          "definition": "async fn run_reconcile(limit: usize, db_trading_opt: Option<PathBuf>) -> Result<()> {"
+        },
+        {
+          "line": 2605,
+          "definition": "fn sync_pool_symbols("
+        },
+        {
+          "line": 2681,
+          "definition": "async fn run_rotate("
+        },
+        {
+          "line": 2842,
+          "definition": "async fn finalize_rotation("
+        },
+        {
+          "line": 2943,
+          "definition": "async fn run_universe_report("
+        },
+        {
+          "line": 2981,
+          "definition": "async fn main() -> Result<()> {"
+        },
+        {
+          "line": 3143,
+          "definition": "fn setup(universe_rows: &[(&str, &str, f64, f64, f64, i64)]) -> (Connection, Connection) {"
+        },
+        {
+          "line": 3269,
+          "definition": "fn incomplete_timestamp_cannot_confirm_flat_near_midnight() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-ops/src/refresh.rs",
+      "sha256": "945cbc30b16c0e69fee7bf877aeb0560f045f92ef8a2ef430d7c58ab071a53f6",
+      "lines": 928,
+      "definitions": [
+        {
+          "line": 83,
+          "definition": "pub fn to_hl_symbol(sym: &str) -> String {"
+        },
+        {
+          "line": 97,
+          "definition": "pub fn is_tradifi_listed(sym: &str, tradifi: &BTreeSet<String>) -> bool {"
+        },
+        {
+          "line": 110,
+          "definition": "pub fn resolve_api_coin(sym: &str, api_name_map: &HashMap<String, String>) -> String {"
+        },
+        {
+          "line": 126,
+          "definition": "pub fn parse_tradifi_meta(content: &str) -> Result<(BTreeSet<String>, HashMap<String, String>)> {"
+        },
+        {
+          "line": 195,
+          "definition": "pub fn resolve_hl_meta_path(db_path: &Path, hl_meta_override: Option<&Path>) -> Option<PathBuf> {"
+        },
+        {
+          "line": 219,
+          "definition": "pub async fn fetch_candles_hl("
+        },
+        {
+          "line": 333,
+          "definition": "pub async fn refresh_alpha_os("
+        },
+        {
+          "line": 375,
+          "definition": "pub async fn refresh_alpha_os_on_conn<F, Fut>("
+        },
+        {
+          "line": 488,
+          "definition": "async fn process_one_symbol<F, Fut>("
+        },
+        {
+          "line": 586,
+          "definition": "fn init_test_db() -> Connection {"
+        },
+        {
+          "line": 599,
+          "definition": "fn make_candle(ot: i64, price: f64) -> RawCandle {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/account_collector.rs",
+      "sha256": "f09484d7bb1142247277965815f476e8119e5e7af79d098daeba46f18ebc38db",
+      "lines": 1065,
+      "definitions": [
+        {
+          "line": 18,
+          "definition": "pub(crate) fn should_collect(dry_run: bool, once: bool) -> bool {"
+        },
+        {
+          "line": 51,
+          "definition": "pub(crate) fn initial(scope: LedgerScope, source: LedgerSource, now: i64) -> Result<Self> {"
+        },
+        {
+          "line": 70,
+          "definition": "pub(crate) fn validate(&self, now: i64) -> Result<()> {"
+        },
+        {
+          "line": 103,
+          "definition": "pub(crate) fn plan(&self, now: i64, retry: Option<LedgerWindow>) -> Result<CollectionPlan> {"
+        },
+        {
+          "line": 173,
+          "definition": "pub(crate) fn start(context: ReadonlyLedgerContext, db_path: PathBuf) -> Result<Self> {"
+        },
+        {
+          "line": 200,
+          "definition": "pub(crate) fn observe(&mut self) {"
+        },
+        {
+          "line": 213,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 218,
+          "definition": "fn run_worker("
+        },
+        {
+          "line": 227,
+          "definition": "fn run_worker_with_interval("
+        },
+        {
+          "line": 337,
+          "definition": "fn principal_observation_summary("
+        },
+        {
+          "line": 381,
+          "definition": "fn sqlite_busy(error: &anyhow::Error) -> bool {"
+        },
+        {
+          "line": 392,
+          "definition": "fn scope() -> LedgerScope {"
+        },
+        {
+          "line": 400,
+          "definition": "fn batch(source: LedgerSource, start: i64, end: i64, raw: serde_json::Value) -> LedgerBatch {"
+        },
+        {
+          "line": 417,
+          "definition": "fn setup() -> Connection {"
+        },
+        {
+          "line": 423,
+          "definition": "fn collector_unknown_funding_moves_observation_not_evidence() {"
+        },
+        {
+          "line": 448,
+          "definition": "fn collector_transaction_failure_does_not_advance_or_lose_batch() {"
+        },
+        {
+          "line": 481,
+          "definition": "fn collector_failure_gap_cannot_be_washed_by_later_window() {"
+        },
+        {
+          "line": 495,
+          "definition": "fn collector_plan_rejects_future_state_and_disables_dry_or_once() {"
+        },
+        {
+          "line": 505,
+          "definition": "fn collector_real_gap_then_retry_preserves_unknown_cost_boundary() {"
+        },
+        {
+          "line": 534,
+          "definition": "fn collector_scope_and_corrupt_state_are_not_silently_reset() {"
+        },
+        {
+          "line": 554,
+          "definition": "fn collector_nonfunding_and_mode_changes_never_grant_financial_coverage() {"
+        },
+        {
+          "line": 593,
+          "definition": "fn new() -> Self {"
+        },
+        {
+          "line": 605,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 620,
+          "definition": "fn new(slow: bool) -> Self {"
+        },
+        {
+          "line": 623,
+          "definition": "fn with_nonfunding(slow: bool, nonempty: bool) -> Self {"
+        },
+        {
+          "line": 704,
+          "definition": "fn context(&self) -> ReadonlyLedgerContext {"
+        },
+        {
+          "line": 715,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 725,
+          "definition": "async fn collector_real_worker_slow_http_does_not_occupy_trading_executor_or_db_lock() {"
+        },
+        {
+          "line": 787,
+          "definition": "fn collector_real_worker_busy_db_retains_batch_and_stops_network_until_release() {"
+        },
+        {
+          "line": 839,
+          "definition": "fn collector_restart_preserves_anchor_and_cas_rejects_old_writer() {"
+        },
+        {
+          "line": 877,
+          "definition": "async fn collector_run_once_real_loop_never_starts_a_supplied_collector() {"
+        },
+        {
+          "line": 910,
+          "definition": "fn collector_cost_failure_does_not_stop_three_source_http_and_evidence_commits() {"
+        },
+        {
+          "line": 967,
+          "definition": "fn principal_real_worker_reports_candidate_boundary() {"
+        },
+        {
+          "line": 1014,
+          "definition": "fn principal_summary_uses_exact_persisted_batch_and_never_masks_new_failures() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/alert.rs",
+      "sha256": "689ea06454b13a27ec44e04d49e736211066ba95c3f01dec73730d02008a02f8",
+      "lines": 90,
+      "definitions": [
+        {
+          "line": 12,
+          "definition": "pub fn from_env() -> Self {"
+        },
+        {
+          "line": 28,
+          "definition": "pub async fn send(&self, text: &str) {"
+        },
+        {
+          "line": 39,
+          "definition": "async fn send_internal(&self, text: &str) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/breaker.rs",
+      "sha256": "97b6ee4bb6bf39bb6a3e03f0d05dfa3c365fab1a1fcc78e11551b9fc73a8653e",
+      "lines": 1739,
+      "definitions": [
+        {
+          "line": 85,
+          "definition": "pub fn load_or_init("
+        },
+        {
+          "line": 249,
+          "definition": "pub fn apply_fresh_start(&mut self, conn: &Connection, reason: &str) -> Result<bool> {"
+        },
+        {
+          "line": 309,
+          "definition": "pub fn check_and_update("
+        },
+        {
+          "line": 494,
+          "definition": "pub fn trip(&mut self, conn: &Connection, reason: String, now: DateTime<Utc>) {"
+        },
+        {
+          "line": 549,
+          "definition": "fn alert_persist_failure(&mut self, what: &str, err: impl std::fmt::Display) {"
+        },
+        {
+          "line": 590,
+          "definition": "pub fn retry_pending_persist(&mut self, conn: &Connection) {"
+        },
+        {
+          "line": 618,
+          "definition": "fn persist_breaker_state(&self, conn: &Connection) -> Result<()> {"
+        },
+        {
+          "line": 622,
+          "definition": "fn persist_state_and_ack(&self, conn: &Connection, ack: Option<&str>) -> Result<()> {"
+        },
+        {
+          "line": 682,
+          "definition": "fn consume_control_request(&mut self, conn: &Connection, now: DateTime<Utc>) -> Result<bool> {"
+        },
+        {
+          "line": 744,
+          "definition": "pub(crate) fn record_trade_result_with_basis("
+        },
+        {
+          "line": 778,
+          "definition": "pub fn record_trade_result(&mut self, conn: &Connection, pnl: f64) -> Result<()> {"
+        },
+        {
+          "line": 781,
+          "definition": "pub(crate) fn report_risk_audit_failure(&self, err: impl std::fmt::Display) {"
+        },
+        {
+          "line": 804,
+          "definition": "fn mkconn() -> Connection {"
+        },
+        {
+          "line": 812,
+          "definition": "fn audit_daily_loss_after_profitable_previous_day() {"
+        },
+        {
+          "line": 824,
+          "definition": "fn audit_prior_day_anchor_after_untrusted_restart() {"
+        },
+        {
+          "line": 851,
+          "definition": "fn audit_fresh_start_redeposit_same_day() {"
+        },
+        {
+          "line": 868,
+          "definition": "fn audit_ops_trip_write_lock_retains_request_and_retries_ack_atomically() {"
+        },
+        {
+          "line": 915,
+          "definition": "fn ops_request(conn: &Connection, id: &str, action: &str) {"
+        },
+        {
+          "line": 925,
+          "definition": "fn audit_ops_control_is_adopted_and_not_replayed_on_restart() {"
+        },
+        {
+          "line": 951,
+          "definition": "fn audit_ops_untrip_cannot_bypass_real_loss_or_pending_trip() {"
+        },
+        {
+          "line": 983,
+          "definition": "fn audit_malformed_control_blocks_entries_without_breaker_error() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/cost_attribution.rs",
+      "sha256": "6acf89a3e062c4f4a54b2127346f193a68f35ed6c45edbcaac32f5f92ac4cec5",
+      "lines": 1625,
+      "definitions": [
+        {
+          "line": 23,
+          "definition": "pub(crate) fn confirmed("
+        },
+        {
+          "line": 44,
+          "definition": "fn validate(&self) -> Result<()> {"
+        },
+        {
+          "line": 164,
+          "definition": "pub(crate) fn from_record("
+        },
+        {
+          "line": 233,
+          "definition": "pub(crate) fn identity(&self) -> &CostHeadIdentity {"
+        },
+        {
+          "line": 236,
+          "definition": "pub(crate) fn fees(&self) -> &FeeConclusion {"
+        },
+        {
+          "line": 239,
+          "definition": "pub(crate) fn funding(&self) -> FundingEvidence {"
+        },
+        {
+          "line": 242,
+          "definition": "pub(crate) fn settlement(&self) -> SettlementEvidence {"
+        },
+        {
+          "line": 245,
+          "definition": "pub(crate) fn risk_use(&self) -> CostRiskUse {"
+        },
+        {
+          "line": 248,
+          "definition": "pub(crate) fn limits_summary(&self) -> &'static str {"
+        },
+        {
+          "line": 307,
+          "definition": "pub(crate) fn unavailable(error: impl std::fmt::Display) -> Self {"
+        },
+        {
+          "line": 321,
+          "definition": "pub(crate) fn new(input: &'a CostInput, snapshot: &'a CostEvidenceSnapshot) -> Result<Self> {"
+        },
+        {
+          "line": 383,
+          "definition": "pub(crate) fn slices(&self) -> &[FeeSlice] {"
+        },
+        {
+          "line": 389,
+          "definition": "pub(crate) fn compare("
+        },
+        {
+          "line": 488,
+          "definition": "pub(crate) fn risk_fee_comparison_summary(value: &RiskFeeComparisonRead) -> String {"
+        },
+        {
+          "line": 531,
+          "definition": "fn exact_cost_fields(value: &serde_json::Value, fields: &[&str]) -> Result<()> {"
+        },
+        {
+          "line": 541,
+          "definition": "fn validate_stored_fees(fees: &FeeConclusion) -> Result<()> {"
+        },
+        {
+          "line": 651,
+          "definition": "pub(crate) fn evaluate(input: &CostInput) -> FeeConclusion {"
+        },
+        {
+          "line": 659,
+          "definition": "fn finite(value: f64) -> Result<f64> {"
+        },
+        {
+          "line": 663,
+          "definition": "fn near(a: f64, b: f64) -> bool {"
+        },
+        {
+          "line": 666,
+          "definition": "fn near_scaled(a: f64, b: f64, scale: f64) -> bool {"
+        },
+        {
+          "line": 669,
+          "definition": "fn product(a: f64, b: f64) -> Result<f64> {"
+        },
+        {
+          "line": 677,
+          "definition": "fn decimal(raw: &serde_json::Value, key: &str) -> Result<f64> {"
+        },
+        {
+          "line": 685,
+          "definition": "fn owned_cloid(id: &str, purpose: quant_core::OrderPurpose) -> String {"
+        },
+        {
+          "line": 688,
+          "definition": "fn covered(input: &CostInput, start: i64, end: i64) -> Result<()> {"
+        },
+        {
+          "line": 722,
+          "definition": "fn evaluate_checked(input: &CostInput) -> Result<FeeConclusion> {"
+        },
+        {
+          "line": 1036,
+          "definition": "pub(crate) fn timestamp_ms(text: &str) -> Result<i64> {"
+        },
+        {
+          "line": 1055,
+          "definition": "pub(crate) fn cloid(id: &str, purpose: OrderPurpose) -> String {"
+        },
+        {
+          "line": 1058,
+          "definition": "pub(crate) fn input() -> CostInput {"
+        },
+        {
+          "line": 1079,
+          "definition": "pub(crate) fn fill("
+        },
+        {
+          "line": 1090,
+          "definition": "pub(crate) fn batch(i: &CostInput, items: Vec<Value>, order: i64) -> ObservedBatch {"
+        },
+        {
+          "line": 1111,
+          "definition": "pub(crate) fn complete() -> CostInput {"
+        },
+        {
+          "line": 1143,
+          "definition": "fn pnl_comparison_summary_escapes_untrusted_control_characters() {"
+        },
+        {
+          "line": 1160,
+          "definition": "fn pnl_comparison_zero_and_negative_zero_keep_original_nonloss_reset() {"
+        },
+        {
+          "line": 1235,
+          "definition": "fn cost_partial_and_full_fee_conservation() {"
+        },
+        {
+          "line": 1257,
+          "definition": "fn cost_opening_rebate_and_partial_reserve() {"
+        },
+        {
+          "line": 1278,
+          "definition": "fn cost_duplicate_batch_not_duplicate_consumption() {"
+        },
+        {
+          "line": 1295,
+          "definition": "fn cost_unknown_never_zero_or_uses_builder_fee() {"
+        },
+        {
+          "line": 1359,
+          "definition": "fn cost_cumulative_opening_fills_and_short_side_are_real_quantities() {"
+        },
+        {
+          "line": 1397,
+          "definition": "fn cost_later_failed_window_cannot_borrow_old_complete_coverage() {"
+        },
+        {
+          "line": 1420,
+          "definition": "fn cost_scope_zero_fee_and_invalid_context_limits() {"
+        },
+        {
+          "line": 1448,
+          "definition": "fn cost_closing_quantity_price_and_raw_identity_conflicts_do_not_allocate() {"
+        },
+        {
+          "line": 1494,
+          "definition": "fn cost_tiny_quantities_cannot_overconsume_and_nonzero_fees_cannot_underflow_to_zero() {"
+        },
+        {
+          "line": 1548,
+          "definition": "fn cost_documented_fill_shape_without_cloid_requires_independent_order_binding() {"
+        },
+        {
+          "line": 1562,
+          "definition": "pub(crate) fn bind_documented_fills(i: &mut CostInput) {"
+        },
+        {
+          "line": 1590,
+          "definition": "fn cost_oid_binding_without_cloid_conserves_fees_and_rejects_conflicts() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/db.rs",
+      "sha256": "45a70f4db92402cbca18dcb52256a9d93968bd2c2103423e51bd872a00715b13",
+      "lines": 5627,
+      "definitions": [
+        {
+          "line": 22,
+          "definition": "pub fn open_with_busy_timeout(conn: Connection) -> Result<Connection> {"
+        },
+        {
+          "line": 31,
+          "definition": "pub fn open_db(path: &std::path::Path) -> Result<Connection> {"
+        },
+        {
+          "line": 101,
+          "definition": "fn create_account_evidence_tables(conn: &Connection) -> Result<()> {"
+        },
+        {
+          "line": 142,
+          "definition": "pub fn load_account_evidence_checkpoint("
+        },
+        {
+          "line": 185,
+          "definition": "pub fn store_account_evidence_batch("
+        },
+        {
+          "line": 203,
+          "definition": "fn prepare_account_evidence("
+        },
+        {
+          "line": 228,
+          "definition": "fn store_account_evidence_in_tx("
+        },
+        {
+          "line": 360,
+          "definition": "pub(crate) fn initialize_collection("
+        },
+        {
+          "line": 395,
+          "definition": "pub(crate) fn load_collection_state("
+        },
+        {
+          "line": 414,
+          "definition": "pub(crate) fn oldest_collection_retry("
+        },
+        {
+          "line": 423,
+          "definition": "pub(crate) fn commit_collection_attempt("
+        },
+        {
+          "line": 559,
+          "definition": "fn initialize_cost_tables(conn: &Connection) -> Result<()> {"
+        },
+        {
+          "line": 583,
+          "definition": "fn cost_rows("
+        },
+        {
+          "line": 619,
+          "definition": "fn cost_journal_sql(conn: &Connection) -> Result<String> {"
+        },
+        {
+          "line": 634,
+          "definition": "fn data_version(conn: &Connection) -> Result<i64> {"
+        },
+        {
+          "line": 637,
+          "definition": "fn prepare_cost_work("
+        },
+        {
+          "line": 958,
+          "definition": "fn commit_cost_work("
+        },
+        {
+          "line": 1042,
+          "definition": "pub(crate) fn read_cost_evidence("
+        },
+        {
+          "line": 1097,
+          "definition": "fn read_cost_comparison("
+        },
+        {
+          "line": 1185,
+          "definition": "fn cost_report_summary(conn: &Connection, input: &crate::cost_attribution::CostInput) -> String {"
+        },
+        {
+          "line": 1194,
+          "definition": "fn cost_summary(result: &crate::cost_attribution::CostEvidenceRead) -> String {"
+        },
+        {
+          "line": 1210,
+          "definition": "pub(crate) fn run_cost_attribution("
+        },
+        {
+          "line": 1257,
+          "definition": "pub fn insert_signal_contexts(conn: &Connection, records: &[SignalContextRecord]) -> Result<()> {"
+        },
+        {
+          "line": 1273,
+          "definition": "pub fn insert_signal_records(conn: &Connection, records: &[SignalLogRecord]) -> Result<()> {"
+        },
+        {
+          "line": 1301,
+          "definition": "pub fn k_sl_px(sym: &str) -> String {"
+        },
+        {
+          "line": 1304,
+          "definition": "pub fn k_sl_cloid(sym: &str) -> String {"
+        },
+        {
+          "line": 1308,
+          "definition": "pub fn k_sl_inflight(sym: &str) -> String {"
+        },
+        {
+          "line": 1312,
+          "definition": "pub fn k_pending_sl_cancel(sym: &str, cloid_hex: &str) -> String {"
+        },
+        {
+          "line": 1316,
+          "definition": "pub fn k_sl_alert(sym: &str) -> String {"
+        },
+        {
+          "line": 1319,
+          "definition": "pub fn k_entry_time(sym: &str) -> String {"
+        },
+        {
+          "line": 1322,
+          "definition": "pub fn k_entry_px(sym: &str) -> String {"
+        },
+        {
+          "line": 1329,
+          "definition": "pub fn k_sl_pct(sym: &str) -> String {"
+        },
+        {
+          "line": 1332,
+          "definition": "pub fn k_pending_fill(sym: &str) -> String {"
+        },
+        {
+          "line": 1335,
+          "definition": "pub fn k_peak(sym: &str) -> String {"
+        },
+        {
+          "line": 1338,
+          "definition": "pub fn k_last_signal_hour(sym: &str) -> String {"
+        },
+        {
+          "line": 1341,
+          "definition": "pub fn k_entry_trade_id(sym: &str) -> String {"
+        },
+        {
+          "line": 1344,
+          "definition": "pub fn k_entry_sz(sym: &str) -> String {"
+        },
+        {
+          "line": 1349,
+          "definition": "pub fn clear_position_keys(conn: &Connection, sym: &str) -> Result<()> {"
+        },
+        {
+          "line": 1365,
+          "definition": "pub fn clear_sl_keys(conn: &Connection, sym: &str) -> Result<()> {"
+        },
+        {
+          "line": 1373,
+          "definition": "pub fn record_pending_sl_cancel("
+        },
+        {
+          "line": 1393,
+          "definition": "pub fn record_pending_sl_cancel_tx("
+        },
+        {
+          "line": 1422,
+          "definition": "pub fn commit_sl_replacement_tx("
+        },
+        {
+          "line": 1482,
+          "definition": "pub fn supersede_inflight_sl_tx("
+        },
+        {
+          "line": 1524,
+          "definition": "pub fn transfer_inflight_to_pending_tx("
+        },
+        {
+          "line": 1560,
+          "definition": "pub fn list_inflight_sls(conn: &Connection) -> Result<Vec<(String, String)>> {"
+        },
+        {
+          "line": 1579,
+          "definition": "pub fn has_inflight_sls(conn: &Connection) -> bool {"
+        },
+        {
+          "line": 1589,
+          "definition": "pub fn update_pending_sl_cancel_attempt("
+        },
+        {
+          "line": 1619,
+          "definition": "pub fn delete_pending_sl_cancel(conn: &Connection, sym: &str, cloid_hex: &str) -> Result<()> {"
+        },
+        {
+          "line": 1641,
+          "definition": "pub fn validate(&self) -> Result<()> {"
+        },
+        {
+          "line": 1676,
+          "definition": "pub fn k_entry_inflight(sym: &str) -> String {"
+        },
+        {
+          "line": 1681,
+          "definition": "pub fn record_entry_intent(conn: &Connection, intent: &InflightEntryIntent) -> Result<()> {"
+        },
+        {
+          "line": 1690,
+          "definition": "pub fn get_inflight_entry(conn: &Connection, sym: &str) -> Result<Option<InflightEntryIntent>> {"
+        },
+        {
+          "line": 1716,
+          "definition": "pub fn list_inflight_entries(conn: &Connection) -> Result<InflightScanResult> {"
+        },
+        {
+          "line": 1787,
+          "definition": "pub fn delete_inflight_entry(conn: &Connection, sym: &str) -> Result<()> {"
+        },
+        {
+          "line": 1815,
+          "definition": "pub fn commit_entry_fill_tx(conn: &Connection, commit: &EntryFillCommit) -> Result<()> {"
+        },
+        {
+          "line": 1819,
+          "definition": "pub(crate) fn commit_entry_fill_with_order_tx("
+        },
+        {
+          "line": 2001,
+          "definition": "pub fn commit_inflight_closed_fill_tx(conn: &Connection, commit: &ClosedFillCommit) -> Result<()> {"
+        },
+        {
+          "line": 2081,
+          "definition": "pub fn commit_inflight_cancelled_tx(conn: &Connection, commit: &CancelledCommit) -> Result<()> {"
+        },
+        {
+          "line": 2144,
+          "definition": "pub fn has_closed_trade_for_id(conn: &Connection, trade_id: &str) -> bool {"
+        },
+        {
+          "line": 2164,
+          "definition": "pub fn list_pending_sl_cancels(conn: &Connection) -> Result<Vec<(String, String)>> {"
+        },
+        {
+          "line": 2225,
+          "definition": "pub fn has_pending_sl_cancels(conn: &Connection) -> bool {"
+        },
+        {
+          "line": 2235,
+          "definition": "pub fn insert_event("
+        },
+        {
+          "line": 2250,
+          "definition": "pub fn get_shadow_float(conn: &Connection, key: &str) -> Option<f64> {"
+        },
+        {
+          "line": 2260,
+          "definition": "pub fn set_shadow_float(conn: &Connection, key: &str, val: f64) -> Result<()> {"
+        },
+        {
+          "line": 2268,
+          "definition": "pub fn delete_shadow_key(conn: &Connection, key: &str) -> Result<()> {"
+        },
+        {
+          "line": 2273,
+          "definition": "pub fn get_shadow_str(conn: &Connection, key: &str) -> Option<String> {"
+        },
+        {
+          "line": 2282,
+          "definition": "pub fn set_shadow_str(conn: &Connection, key: &str, val: &str) -> Result<()> {"
+        },
+        {
+          "line": 2302,
+          "definition": "pub fn insert_position_snapshots(conn: &Connection, snapshots: &[PositionSnapshot]) -> Result<()> {"
+        },
+        {
+          "line": 2334,
+          "definition": "pub fn archive_event_log(conn: &Connection, days_to_keep: i64) -> Result<usize> {"
+        },
+        {
+          "line": 2356,
+          "definition": "pub fn get_last_snapshot(conn: &Connection, sym: &str) -> Option<(f64, f64)> {"
+        },
+        {
+          "line": 2367,
+          "definition": "pub fn cleanup_position_snapshots(conn: &Connection, days_to_keep: i64) -> Result<usize> {"
+        },
+        {
+          "line": 2372,
+          "definition": "fn cleanup_position_snapshots_before("
+        },
+        {
+          "line": 2390,
+          "definition": "fn retention_fixture(timestamps: &[&str]) -> Connection {"
+        },
+        {
+          "line": 2405,
+          "definition": "fn retained_timestamps(conn: &Connection) -> Vec<String> {"
+        },
+        {
+          "line": 2651,
+          "definition": "fn open_db_with_conn(conn: &Connection) -> Result<()> {"
+        },
+        {
+          "line": 2697,
+          "definition": "pub fn save_candles_to_alpha_os("
+        },
+        {
+          "line": 2769,
+          "definition": "fn ctx_conn() -> Connection {"
+        },
+        {
+          "line": 2925,
+          "definition": "fn scope() -> LedgerScope {"
+        },
+        {
+          "line": 2933,
+          "definition": "fn fill(tid: u64, time_ms: i64) -> serde_json::Value {"
+        },
+        {
+          "line": 2937,
+          "definition": "fn batch(start_ms: i64, end_ms: i64, rows: Vec<serde_json::Value>) -> LedgerBatch {"
+        },
+        {
+          "line": 2953,
+          "definition": "fn ledger_db_atomic_commit_restart_idempotency_cas_and_legacy_state() {"
+        },
+        {
+          "line": 3014,
+          "definition": "fn ledger_db_failure_rolls_back_events_receipts_and_checkpoint() {"
+        },
+        {
+          "line": 3047,
+          "definition": "fn ledger_db_incomplete_gap_conflict_and_forged_coverage_never_advance() {"
+        },
+        {
+          "line": 3099,
+          "definition": "async fn ledger_http_to_sqlite_real_pipeline_survives_reopen() {"
+        },
+        {
+          "line": 3191,
+          "definition": "fn ledger_db_real_connection_lock_and_stale_writer_do_not_commit() {"
+        },
+        {
+          "line": 3223,
+          "definition": "fn ledger_db_late_damage_requires_full_revalidation_and_scope_isolation() {"
+        },
+        {
+          "line": 3272,
+          "definition": "fn ledger_db_later_empty_response_cannot_erase_known_execution() {"
+        },
+        {
+          "line": 3304,
+          "definition": "fn fixture(conn: &mut Connection) -> (CostInput, i64) {"
+        },
+        {
+          "line": 3402,
+          "definition": "fn conn() -> Connection {"
+        },
+        {
+          "line": 3405,
+          "definition": "fn head(c: &Connection) -> FeeConclusion {"
+        },
+        {
+          "line": 3415,
+          "definition": "fn count(c: &Connection, table: &str) -> i64 {"
+        },
+        {
+          "line": 3419,
+          "definition": "fn business(c: &Connection) -> String {"
+        },
+        {
+          "line": 3446,
+          "definition": "fn pnl_fixture_in(mut c: Connection, rebate: bool, short: bool) -> (Connection, CostWork, i64) {"
+        },
+        {
+          "line": 3573,
+          "definition": "fn pnl_items("
+        },
+        {
+          "line": 3583,
+          "definition": "fn pnl_all_tables(c: &Connection) -> String {"
+        },
+        {
+          "line": 3614,
+          "definition": "fn pnl_comparison_real_producer_handles_partial_long_short_and_rebates() {"
+        },
+        {
+          "line": 3679,
+          "definition": "fn pnl_comparison_context_and_current_trade_mismatch_never_pass() {"
+        },
+        {
+          "line": 3727,
+          "definition": "fn pnl_comparison_revision_retraction_does_not_reuse_old_results() {"
+        },
+        {
+          "line": 3758,
+          "definition": "fn pnl_replace_audit(c: &Connection, id: &str, mutate: impl FnOnce(&mut Value)) {"
+        },
+        {
+          "line": 3778,
+          "definition": "fn pnl_comparison_preserves_memory_only_and_replayed_decision_metadata() {"
+        },
+        {
+          "line": 3824,
+          "definition": "fn pnl_comparison_corrupt_unbound_and_mismatched_decisions_remain_unknown() {"
+        },
+        {
+          "line": 3888,
+          "definition": "fn pnl_comparison_valid_but_wrong_execution_cannot_borrow_a_fee_slice() {"
+        },
+        {
+          "line": 3970,
+          "definition": "fn pnl_comparison_valid_head_payload_still_needs_exact_evaluated_input() {"
+        },
+        {
+          "line": 3997,
+          "definition": "fn pnl_comparison_readonly_wal_snapshot_and_restart_preserve_versions() {"
+        },
+        {
+          "line": 4055,
+          "definition": "fn pnl_comparison_oversized_audits_fail_before_payload_materialization() {"
+        },
+        {
+          "line": 4070,
+          "definition": "fn pnl_comparison_damaged_audit_schema_rejects_duplicate_decisions() {"
+        },
+        {
+          "line": 4090,
+          "definition": "fn pnl_comparison_absent_legacy_tables_stay_absent_and_readonly() {"
+        },
+        {
+          "line": 4110,
+          "definition": "fn pnl_comparison_real_summary_exposes_missing_original_decision() {"
+        },
+        {
+          "line": 4128,
+          "definition": "fn cost_sqlite_real_entry_trade_evidence_to_head_and_replay() {"
+        },
+        {
+          "line": 4160,
+          "definition": "fn cost_sqlite_failed_sidecar_keeps_raw_evidence_and_rolls_back_all_cost_writes() {"
+        },
+        {
+          "line": 4176,
+          "definition": "fn cost_sqlite_conflicting_fee_retracts_current_conclusion_without_erasing_audit() {"
+        },
+        {
+          "line": 4214,
+          "definition": "fn cost_sqlite_missing_quantity_and_same_second_reopen_are_not_guessed() {"
+        },
+        {
+          "line": 4247,
+          "definition": "fn cost_sqlite_overlarge_context_is_deferred_not_zero_or_consumed() {"
+        },
+        {
+          "line": 4263,
+          "definition": "fn cost_sqlite_fair_scheduler_keeps_unknown_lifecycle_from_starving_next() {"
+        },
+        {
+          "line": 4288,
+          "definition": "fn cost_sqlite_account_without_owned_lifecycle_stays_unknown() {"
+        },
+        {
+          "line": 4299,
+          "definition": "fn cost_sqlite_late_close_adds_revision_and_conserves_remaining_opening_fee() {"
+        },
+        {
+          "line": 4351,
+          "definition": "fn new() -> Self {"
+        },
+        {
+          "line": 4366,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 4371,
+          "definition": "fn cost_sqlite_restart_replays_idempotently_and_concurrent_source_write_invalidates_work() {"
+        },
+        {
+          "line": 4398,
+          "definition": "fn cost_sqlite_cross_lifecycle_claim_conflict_is_unknown_and_does_not_steal() {"
+        },
+        {
+          "line": 4422,
+          "definition": "fn cost_sqlite_retained_closed_job_still_revalidates_after_discovery_horizon() {"
+        },
+        {
+          "line": 4434,
+          "definition": "fn cost_sqlite_future_collection_time_is_not_accepted_after_clock_regression() {"
+        },
+        {
+          "line": 4454,
+          "definition": "fn cost_oid_journal_roundtrip_replay_and_atomic_rollback() {"
+        },
+        {
+          "line": 4541,
+          "definition": "fn legacy_archive(c: &Connection) {"
+        },
+        {
+          "line": 4546,
+          "definition": "fn cost_legacy_archive_does_not_poison_current_lifecycle_or_rewrite_old_schema() {"
+        },
+        {
+          "line": 4584,
+          "definition": "fn cost_legacy_archive_empty_account_records_unknown_instead_of_query_failure() {"
+        },
+        {
+          "line": 4594,
+          "definition": "fn cost_legacy_archive_missing_event_time_retracts_head_without_using_created_at() {"
+        },
+        {
+          "line": 4626,
+          "definition": "fn cost_modern_archive_with_exact_time_preserves_valid_attribution() {"
+        },
+        {
+          "line": 4643,
+          "definition": "fn trust_snapshot("
+        },
+        {
+          "line": 4653,
+          "definition": "fn cost_trust_missing_schema_and_head_are_read_only_and_never_zero_cost() {"
+        },
+        {
+          "line": 4683,
+          "definition": "fn cost_trust_real_head_is_version_bound_fee_only_and_never_risk_eligible() {"
+        },
+        {
+          "line": 4721,
+          "definition": "fn cost_trust_unallocated_retraction_replaces_read_result_without_erasing_history() {"
+        },
+        {
+          "line": 4753,
+          "definition": "fn cost_trust_rejects_corrupt_payload_metadata_and_unmatched_audit_revision() {"
+        },
+        {
+          "line": 4843,
+          "definition": "fn cost_trust_disk_read_preserves_file_and_honors_existing_sqlite_snapshot() {"
+        },
+        {
+          "line": 4871,
+          "definition": "fn cost_trust_legacy_zero_fees_and_rebates_remain_observations() {"
+        },
+        {
+          "line": 4909,
+          "definition": "fn cost_trust_incomplete_schema_oversized_payload_and_bad_view_are_explicit() {"
+        },
+        {
+          "line": 4939,
+          "definition": "fn cost_trust_duplicate_rows_in_damaged_schema_never_pick_first() {"
+        },
+        {
+          "line": 4963,
+          "definition": "fn try_from(value: f64) -> Result<Self> {"
+        },
+        {
+          "line": 4969,
+          "definition": "fn from(v: RiskAuditAmount) -> Self {"
+        },
+        {
+          "line": 5052,
+          "definition": "fn serialize_risk_audit_utc<S: serde::Serializer>("
+        },
+        {
+          "line": 5058,
+          "definition": "fn deserialize_risk_audit_utc<'de, D: serde::Deserializer<'de>>("
+        },
+        {
+          "line": 5064,
+          "definition": "fn risk_audit_time(raw: &str) -> Result<DateTime<Utc>> {"
+        },
+        {
+          "line": 5074,
+          "definition": "pub(crate) fn new("
+        },
+        {
+          "line": 5111,
+          "definition": "pub(crate) fn validate(&self) -> Result<()> {"
+        },
+        {
+          "line": 5270,
+          "definition": "pub(crate) fn load_risk_decision("
+        },
+        {
+          "line": 5308,
+          "definition": "fn bind_risk_trade(conn: &Connection, t: &quant_core::ledger::LiveTradeRecord) -> RiskTradeBinding {"
+        },
+        {
+          "line": 5322,
+          "definition": "pub(crate) fn append_risk_decision(tx: &Connection, audit: &RiskDecisionAudit) -> Result<()> {"
+        },
+        {
+          "line": 5373,
+          "definition": "pub(crate) fn store_risk_decision(conn: &Connection, audit: &RiskDecisionAudit) -> Result<()> {"
+        },
+        {
+          "line": 5388,
+          "definition": "pub(crate) fn read_principal_candidates("
+        },
+        {
+          "line": 5473,
+          "definition": "fn scope() -> LedgerScope {"
+        },
+        {
+          "line": 5481,
+          "definition": "fn batch() -> LedgerBatch {"
+        },
+        {
+          "line": 5484,
+          "definition": "fn setup() -> (Connection, LedgerBatch) {"
+        },
+        {
+          "line": 5492,
+          "definition": "fn principal_projection_real_store_read_retry_never_writes_risk_or_event() {"
+        },
+        {
+          "line": 5546,
+          "definition": "fn principal_projection_rejects_scope_future_missing_and_corrupt_evidence() {"
+        },
+        {
+          "line": 5557,
+          "definition": "fn principal_projection_missing_or_oversized_tables_never_fallback_or_create() {"
+        },
+        {
+          "line": 5580,
+          "definition": "fn principal_projection_duplicate_rows_and_caller_transactions_preserved() {"
+        },
+        {
+          "line": 5595,
+          "definition": "fn principal_projection_readonly_restart_and_wal_keep_exact_snapshot() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/engine.rs",
+      "sha256": "9c0905618ae0c3763309c1d47f18ea3da4c7ccf45006f2f30c7833538ac2dda8",
+      "lines": 8003,
+      "definitions": [
+        {
+          "line": 35,
+          "definition": "fn cloid(&self) -> ClientOrderId {"
+        },
+        {
+          "line": 47,
+          "definition": "fn quantity_tolerance(q: f64) -> f64 {"
+        },
+        {
+          "line": 50,
+          "definition": "fn fill_identity(f: &hl_client::HlFill) -> String {"
+        },
+        {
+          "line": 64,
+          "definition": "fn valid_execution(f: &hl_client::HlFill) -> Result<()> {"
+        },
+        {
+          "line": 81,
+          "definition": "fn key(&self) -> String {"
+        },
+        {
+          "line": 84,
+          "definition": "fn outstanding(&self) -> f64 {"
+        },
+        {
+          "line": 90,
+          "definition": "fn pending(&self) -> bool {"
+        },
+        {
+          "line": 94,
+          "definition": "fn validate(&self) -> Result<()> {"
+        },
+        {
+          "line": 145,
+          "definition": "fn confirm_existing_trade(conn: &Connection, t: &LiveTradeRecord) -> Result<()> {"
+        },
+        {
+          "line": 157,
+          "definition": "fn load_reductions(conn: &Connection) -> Result<Vec<ReductionCursor>> {"
+        },
+        {
+          "line": 171,
+          "definition": "fn save_reduction(conn: &Connection, c: &ReductionCursor) -> Result<()> {"
+        },
+        {
+          "line": 175,
+          "definition": "fn internal_reductions("
+        },
+        {
+          "line": 221,
+          "definition": "fn unbooked_reduction_fills("
+        },
+        {
+          "line": 318,
+          "definition": "fn commit_external_risk("
+        },
+        {
+          "line": 428,
+          "definition": "fn key(&self) -> String {"
+        },
+        {
+          "line": 431,
+          "definition": "fn validate(&self) -> Result<()> {"
+        },
+        {
+          "line": 459,
+          "definition": "fn replay_external_risk_tail("
+        },
+        {
+          "line": 500,
+          "definition": "fn pending_external_exists(conn: &Connection) -> Result<bool> {"
+        },
+        {
+          "line": 508,
+          "definition": "fn load_pending_external(conn: &Connection) -> Result<Vec<PendingExternalClose>> {"
+        },
+        {
+          "line": 522,
+          "definition": "fn save_pending_external(conn: &Connection, p: &PendingExternalClose) -> Result<()> {"
+        },
+        {
+          "line": 526,
+          "definition": "fn external_quantity_matches(actual: f64, expected: f64) -> bool {"
+        },
+        {
+          "line": 532,
+          "definition": "fn validate_external_summary("
+        },
+        {
+          "line": 564,
+          "definition": "fn external_fill_cycle("
+        },
+        {
+          "line": 690,
+          "definition": "pub(crate) fn bind_cost_scope(&mut self, scope: hl_client::models::LedgerScope) {"
+        },
+        {
+          "line": 695,
+          "definition": "fn cost_order("
+        },
+        {
+          "line": 717,
+          "definition": "fn commit_owned_entry("
+        },
+        {
+          "line": 733,
+          "definition": "pub async fn new("
+        },
+        {
+          "line": 968,
+          "definition": "pub async fn run_cycle(&mut self) -> Result<()> {"
+        },
+        {
+          "line": 975,
+          "definition": "pub fn has_active_positions(&self) -> bool {"
+        },
+        {
+          "line": 985,
+          "definition": "pub fn report_exit_risk_failure(&mut self) {"
+        },
+        {
+          "line": 996,
+          "definition": "pub async fn refresh_asset_metas(&mut self) -> Result<()> {"
+        },
+        {
+          "line": 1015,
+          "definition": "pub async fn evaluate_exits_fast("
+        },
+        {
+          "line": 1027,
+          "definition": "pub async fn evaluate_exits_and_risk("
+        },
+        {
+          "line": 1344,
+          "definition": "pub async fn sync_candles_and_evaluate_entries(&mut self, now: DateTime<Utc>) -> Result<()> {"
+        },
+        {
+          "line": 1480,
+          "definition": "async fn evaluate_exits("
+        },
+        {
+          "line": 1964,
+          "definition": "fn publish_cached_position_snapshot("
+        },
+        {
+          "line": 2017,
+          "definition": "async fn evaluate_entries("
+        },
+        {
+          "line": 2731,
+          "definition": "fn update_cached_positions(&mut self, positions: &[HlPosition], degraded: bool) {"
+        },
+        {
+          "line": 2764,
+          "definition": "fn update_single_cached_position(&mut self, pos: &HlPosition) {"
+        },
+        {
+          "line": 2794,
+          "definition": "async fn arm_exchange_sl("
+        },
+        {
+          "line": 3056,
+          "definition": "pub fn validate_order_protective_stop("
+        },
+        {
+          "line": 3064,
+          "definition": "pub fn reconcile_inflight_sls("
+        },
+        {
+          "line": 3196,
+          "definition": "async fn cancel_single_old_sl(&self, sym: &str, old_hex: &str, now: DateTime<Utc>) {"
+        },
+        {
+          "line": 3221,
+          "definition": "pub async fn cancel_exchange_sl(&mut self, sym: &str, now: DateTime<Utc>) {"
+        },
+        {
+          "line": 3294,
+          "definition": "pub fn is_pending_cancel_drain_due(&self, now: DateTime<Utc>) -> bool {"
+        },
+        {
+          "line": 3302,
+          "definition": "async fn drain_pending_sl_cancels_internal("
+        },
+        {
+          "line": 3429,
+          "definition": "pub async fn drain_pending_sl_cancels("
+        },
+        {
+          "line": 3439,
+          "definition": "pub async fn drain_pending_sl_cancels_forced("
+        },
+        {
+          "line": 3449,
+          "definition": "pub async fn reconcile_inflight_entries(&mut self, now: DateTime<Utc>) -> Result<()> {"
+        },
+        {
+          "line": 3465,
+          "definition": "pub async fn reconcile_inflight_entries_with_positions("
+        },
+        {
+          "line": 4148,
+          "definition": "async fn cancel_sl_cloid_hex(&self, sym: &str, hex: &str) -> Result<()> {"
+        },
+        {
+          "line": 4170,
+          "definition": "async fn ensure_exchange_sls("
+        },
+        {
+          "line": 4265,
+          "definition": "async fn resolve_external_execution("
+        },
+        {
+          "line": 4305,
+          "definition": "async fn reconcile_external_reductions("
+        },
+        {
+          "line": 4375,
+          "definition": "async fn reconcile_one_reduction("
+        },
+        {
+          "line": 4584,
+          "definition": "fn book_external_reduction("
+        },
+        {
+          "line": 4667,
+          "definition": "fn book_internal_during_reduction("
+        },
+        {
+          "line": 4766,
+          "definition": "fn external_trade_record("
+        },
+        {
+          "line": 4827,
+          "definition": "fn book_external_execution("
+        },
+        {
+          "line": 4867,
+          "definition": "fn discover_external_closes("
+        },
+        {
+          "line": 4984,
+          "definition": "async fn reconcile_external_closes("
+        },
+        {
+          "line": 5102,
+          "definition": "pub fn parse_any_datetime(s: &str) -> Option<DateTime<Utc>> {"
+        },
+        {
+          "line": 5121,
+          "definition": "fn parse_exit_fill(outcome: &OrderOutcome, decision_px: f64) -> (f64, f64) {"
+        },
+        {
+          "line": 5137,
+          "definition": "fn sl_limit_px(trigger_px: f64, direction: i32) -> f64 {"
+        },
+        {
+          "line": 5152,
+          "definition": "fn sl_trigger_price(entry_px: f64, direction: i32, sl_pct: f64) -> f64 {"
+        },
+        {
+          "line": 5162,
+          "definition": "pub fn be_trigger_price(entry_px: f64, direction: i32) -> f64 {"
+        },
+        {
+          "line": 5174,
+          "definition": "pub fn calculate_expected_sl("
+        },
+        {
+          "line": 5195,
+          "definition": "fn effective_sl_pct(structured_stop: Option<f64>, ref_px: f64) -> f64 {"
+        },
+        {
+          "line": 5212,
+          "definition": "fn crossed_structural_stop(cur_px: f64, entry_px: f64, direction: i32, sl_pct: f64) -> bool {"
+        },
+        {
+          "line": 5231,
+          "definition": "fn external_close_direction(prev_size: Option<f64>, snap_size: Option<f64>) -> i32 {"
+        },
+        {
+          "line": 5243,
+          "definition": "fn drop_just_closed("
+        },
+        {
+          "line": 5259,
+          "definition": "fn strategy_display(name: &str) -> &str {"
+        },
+        {
+          "line": 5267,
+          "definition": "fn entry_logic_zh(reason: &str) -> &'static str {"
+        },
+        {
+          "line": 5278,
+          "definition": "fn exit_kind_zh(kind: &str, reason: &str) -> String {"
+        },
+        {
+          "line": 5298,
+          "definition": "fn beijing_time(now: DateTime<Utc>) -> String {"
+        },
+        {
+          "line": 5305,
+          "definition": "fn fmt_hold(entry: DateTime<Utc>, now: DateTime<Utc>) -> String {"
+        },
+        {
+          "line": 5311,
+          "definition": "fn fmt_entry_alert("
+        },
+        {
+          "line": 5374,
+          "definition": "fn fmt_exit_alert("
+        },
+        {
+          "line": 5408,
+          "definition": "fn fmt_external_close_alert("
+        },
+        {
+          "line": 5428,
+          "definition": "fn fmt_sl_critical_alert("
+        },
+        {
+          "line": 5458,
+          "definition": "fn parse_cloid_hex(hex: &str) -> Option<ClientOrderId> {"
+        },
+        {
+          "line": 5474,
+          "definition": "pub fn resolve_entry_time("
+        },
+        {
+          "line": 5524,
+          "definition": "pub fn is_eod(sym: &str, now: DateTime<Utc>) -> bool {"
+        },
+        {
+          "line": 5544,
+          "definition": "pub fn validate_order_protective_stop("
+        },
+        {
+          "line": 5580,
+          "definition": "fn confirms_owned_stop("
+        },
+        {
+          "line": 6141,
+          "definition": "fn pos(sym: &str, size: f64) -> HlPosition {"
+        },
+        {
+          "line": 6195,
+          "definition": "fn tfix03_test_db_path() -> std::path::PathBuf {"
+        },
+        {
+          "line": 6203,
+          "definition": "async fn tfix03_test_engine() -> ("
+        },
+        {
+          "line": 6239,
+          "definition": "fn tfix03_long_position(sym: &str) -> HlPosition {"
+        },
+        {
+          "line": 6252,
+          "definition": "fn sl_armed_count(conn: &Connection, sym: &str) -> i64 {"
+        },
+        {
+          "line": 6343,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 6346,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 6349,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 6352,
+          "definition": "async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {"
+        },
+        {
+          "line": 6355,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 6358,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 6361,
+          "definition": "async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6364,
+          "definition": "async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6367,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 6370,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 6373,
+          "definition": "async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {"
+        },
+        {
+          "line": 6383,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 6386,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 6389,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 6392,
+          "definition": "async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {"
+        },
+        {
+          "line": 6395,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 6398,
+          "definition": "async fn place_order(&self, _intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 6401,
+          "definition": "async fn cancel_by_cloid(&self, _s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6405,
+          "definition": "async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6408,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 6411,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 6414,
+          "definition": "async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {"
+        },
+        {
+          "line": 6675,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 6678,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 6681,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 6684,
+          "definition": "async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {"
+        },
+        {
+          "line": 6687,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 6690,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 6704,
+          "definition": "async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6707,
+          "definition": "async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6710,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 6713,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 6716,
+          "definition": "async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {"
+        },
+        {
+          "line": 6860,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 6867,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 6870,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 6873,
+          "definition": "async fn get_candles(&self, s: &Symbol, i: &str, st: i64, et: i64) -> Result<Vec<Bar>> {"
+        },
+        {
+          "line": 6876,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 6879,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 6900,
+          "definition": "async fn cancel_by_cloid(&self, s: &Symbol, c: ClientOrderId) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6903,
+          "definition": "async fn cancel_by_oid(&self, s: &Symbol, o: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 6906,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 6913,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 6916,
+          "definition": "async fn update_leverage(&self, s: &Symbol, l: u32, c: bool) -> Result<()> {"
+        },
+        {
+          "line": 7666,
+          "definition": "async fn cost_real_entry_ack_and_recovery_persist_oid_then_attribute_without_cloid() {"
+        },
+        {
+          "line": 7874,
+          "definition": "async fn cost_actual_long_short_exit_oid_roundtrip_preserves_legacy_pnl() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/gate.rs",
+      "sha256": "03a2f6217bf00fa4fa032c8c955da46f1be177e4dd7f9551f6118831549582ef",
+      "lines": 314,
+      "definitions": [
+        {
+          "line": 25,
+          "definition": "pub fn check_breadth_gate(conn: &Connection) -> Result<GateDecision, GateError> {"
+        },
+        {
+          "line": 135,
+          "definition": "fn setup_test_db() -> Connection {"
+        },
+        {
+          "line": 206,
+          "definition": "fn payload_with_day(offset_days: i64) -> String {"
+        },
+        {
+          "line": 216,
+          "definition": "fn insert_payload(conn: &Connection, payload: &str) {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/lock.rs",
+      "sha256": "31c71e8cc38117cccd33a3add372b79e0ea46cef52aba060d9da15a681f72605",
+      "lines": 29,
+      "definitions": [
+        {
+          "line": 10,
+          "definition": "pub fn acquire(path: &Path) -> Result<Self> {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/bins/xnlh-real/src/main.rs",
+      "sha256": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b",
+      "lines": 336,
+      "definitions": [
+        {
+          "line": 41,
+          "definition": "async fn main() -> anyhow::Result<()> {"
+        },
+        {
+          "line": 147,
+          "definition": "fn drop(&mut self) {"
+        },
+        {
+          "line": 158,
+          "definition": "async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>("
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/crates/hl-client/src/broker.rs",
+      "sha256": "f961458b0091aad987d357b1cbec23d135bda74394432d4f2cb03996aea0b778",
+      "lines": 228,
+      "definitions": [
+        {
+          "line": 11,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity>;"
+        },
+        {
+          "line": 12,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>>;"
+        },
+        {
+          "line": 13,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>>;"
+        },
+        {
+          "line": 14,
+          "definition": "async fn get_candles("
+        },
+        {
+          "line": 21,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>>;"
+        },
+        {
+          "line": 22,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;"
+        },
+        {
+          "line": 23,
+          "definition": "async fn cancel_by_cloid(&self, symbol: &Symbol, cloid: ClientOrderId)"
+        },
+        {
+          "line": 25,
+          "definition": "async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome>;"
+        },
+        {
+          "line": 26,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>>;"
+        },
+        {
+          "line": 28,
+          "definition": "async fn query_order_by_cloid("
+        },
+        {
+          "line": 37,
+          "definition": "async fn get_my_trades(&self, _since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {"
+        },
+        {
+          "line": 41,
+          "definition": "async fn get_account_evidence("
+        },
+        {
+          "line": 49,
+          "definition": "fn positions_degraded(&self) -> bool;"
+        },
+        {
+          "line": 50,
+          "definition": "async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()>;"
+        },
+        {
+          "line": 51,
+          "definition": "fn subscribe_mids("
+        },
+        {
+          "line": 59,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 62,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 65,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 68,
+          "definition": "async fn get_candles("
+        },
+        {
+          "line": 78,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 81,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 84,
+          "definition": "async fn cancel_by_cloid("
+        },
+        {
+          "line": 91,
+          "definition": "async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 94,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 97,
+          "definition": "async fn query_order_by_cloid("
+        },
+        {
+          "line": 105,
+          "definition": "async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<crate::models::HlFill>> {"
+        },
+        {
+          "line": 108,
+          "definition": "async fn get_account_evidence("
+        },
+        {
+          "line": 115,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 118,
+          "definition": "async fn update_leverage(&self, symbol: &Symbol, leverage: u32, is_cross: bool) -> Result<()> {"
+        },
+        {
+          "line": 121,
+          "definition": "fn subscribe_mids("
+        },
+        {
+          "line": 133,
+          "definition": "async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 146,
+          "definition": "async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 150,
+          "definition": "async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 160,
+          "definition": "async fn get_candles("
+        },
+        {
+          "line": 170,
+          "definition": "async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 174,
+          "definition": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 191,
+          "definition": "async fn cancel_by_cloid("
+        },
+        {
+          "line": 199,
+          "definition": "async fn cancel_by_oid(&self, _symbol: &Symbol, _oid: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 203,
+          "definition": "async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 207,
+          "definition": "async fn query_order_by_cloid("
+        },
+        {
+          "line": 216,
+          "definition": "fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 220,
+          "definition": "async fn update_leverage("
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/crates/hl-client/src/client.rs",
+      "sha256": "e430f4515fef72b586d07e731cbc986243f3deb638657e914ff9f202b1599c64",
+      "lines": 4831,
+      "definitions": [
+        {
+          "line": 109,
+          "definition": "pub fn resolve_hl_api_coin(sym: &str) -> String {"
+        },
+        {
+          "line": 130,
+          "definition": "pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, price: Price) {"
+        },
+        {
+          "line": 153,
+          "definition": "pub fn from_hl_api_coin(api_coin: &str) -> String {"
+        },
+        {
+          "line": 172,
+          "definition": "async fn resolve_perp_dex_names(http: &reqwest::Client, info_url: &str) -> Vec<String> {"
+        },
+        {
+          "line": 190,
+          "definition": "pub fn apply_builder_dex_asset_ids("
+        },
+        {
+          "line": 211,
+          "definition": "pub(crate) fn should_short_circuit_429(limited_count: usize) -> bool {"
+        },
+        {
+          "line": 222,
+          "definition": "pub(crate) fn on_dex_429("
+        },
+        {
+          "line": 245,
+          "definition": "pub fn sync_active_dexs(act: &mut Vec<String>, hit_dexs: &[String], empty_success_dexs: &[String]) {"
+        },
+        {
+          "line": 273,
+          "definition": "pub(crate) fn parse_clearinghouse_positions("
+        },
+        {
+          "line": 336,
+          "definition": "pub(crate) fn mark_dex_pending(pending: &mut Vec<String>, dex: &str) {"
+        },
+        {
+          "line": 344,
+          "definition": "pub(crate) fn resolve_dex_pending(pending: &mut Vec<String>, dex: &str) {"
+        },
+        {
+          "line": 351,
+          "definition": "pub(crate) fn build_dex_scan_list<'a>("
+        },
+        {
+          "line": 384,
+          "definition": "pub(crate) fn new() -> Self {"
+        },
+        {
+          "line": 389,
+          "definition": "pub(crate) fn record_failure(&mut self, dex: Option<&str>) {"
+        },
+        {
+          "line": 397,
+          "definition": "pub(crate) fn record_parsed(&mut self, dex: Option<&str>, parsed: &ParsedPositions) {"
+        },
+        {
+          "line": 425,
+          "definition": "pub(crate) fn record_short_circuit_skipped<'a, I>(&mut self, remaining_dexs: I)"
+        },
+        {
+          "line": 436,
+          "definition": "pub(crate) fn commit("
+        },
+        {
+          "line": 460,
+          "definition": "async fn resolve_perp_dex_index(http: &reqwest::Client, info_url: &str, dex_name: &str) -> u32 {"
+        },
+        {
+          "line": 488,
+          "definition": "pub fn round_px_5_sig_figs(px: f64) -> f64 {"
+        },
+        {
+          "line": 524,
+          "definition": "pub async fn new(config: HlConfig) -> Result<Self> {"
+        },
+        {
+          "line": 733,
+          "definition": "pub async fn from_env() -> Result<Self> {"
+        },
+        {
+          "line": 738,
+          "definition": "pub async fn get_equity(&self) -> Result<HlEquity> {"
+        },
+        {
+          "line": 822,
+          "definition": "pub async fn get_positions(&self) -> Result<Vec<HlPosition>> {"
+        },
+        {
+          "line": 961,
+          "definition": "pub fn readonly_ledger_context(&self) -> Result<ReadonlyLedgerContext> {"
+        },
+        {
+          "line": 978,
+          "definition": "pub async fn get_account_evidence("
+        },
+        {
+          "line": 994,
+          "definition": "pub fn positions_degraded(&self) -> bool {"
+        },
+        {
+          "line": 1002,
+          "definition": "pub async fn get_my_trades(&self, since_ms: Option<i64>) -> Result<Vec<HlFill>> {"
+        },
+        {
+          "line": 1217,
+          "definition": "pub async fn cancel_all_orders(&self) -> Result<(usize, usize)> {"
+        },
+        {
+          "line": 1239,
+          "definition": "pub async fn get_open_orders(&self) -> Result<Vec<HlOpenOrder>> {"
+        },
+        {
+          "line": 1346,
+          "definition": "pub async fn get_all_mids(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 1360,
+          "definition": "pub async fn get_all_mids_rest(&self) -> Result<HashMap<String, Price>> {"
+        },
+        {
+          "line": 1394,
+          "definition": "pub fn subscribe_mids_watch("
+        },
+        {
+          "line": 1401,
+          "definition": "pub async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+        },
+        {
+          "line": 1519,
+          "definition": "pub async fn cancel_by_cloid("
+        },
+        {
+          "line": 1568,
+          "definition": "pub async fn cancel_by_oid(&self, symbol: &Symbol, oid: u64) -> Result<CancelOutcome> {"
+        },
+        {
+          "line": 1613,
+          "definition": "pub async fn query_order_by_cloid("
+        },
+        {
+          "line": 1650,
+          "definition": "pub async fn update_leverage("
+        },
+        {
+          "line": 1687,
+          "definition": "pub async fn get_candles("
+        },
+        {
+          "line": 1778,
+          "definition": "pub async fn get_asset_metas(&self) -> Result<HashMap<String, AssetMeta>> {"
+        },
+        {
+          "line": 1837,
+          "definition": "async fn post_with_retry<T: Serialize + ?Sized>(&self, body: &T) -> Result<reqwest::Response> {"
+        },
+        {
+          "line": 1894,
+          "definition": "pub fn new("
+        },
+        {
+          "line": 1923,
+          "definition": "pub fn scope(&self) -> crate::models::LedgerScope {"
+        },
+        {
+          "line": 1926,
+          "definition": "pub async fn collect("
+        },
+        {
+          "line": 1938,
+          "definition": "pub async fn collect_background("
+        },
+        {
+          "line": 1949,
+          "definition": "async fn collect_with_limit("
+        },
+        {
+          "line": 1985,
+          "definition": "fn before_request(&mut self) -> Result<()> {"
+        },
+        {
+          "line": 2006,
+          "definition": "async fn request_controlled_ledger_page("
+        },
+        {
+          "line": 2037,
+          "definition": "pub async fn read_account_evidence("
+        },
+        {
+          "line": 2048,
+          "definition": "async fn read_account_evidence_controlled("
+        },
+        {
+          "line": 2136,
+          "definition": "async fn request_ledger_page("
+        },
+        {
+          "line": 2144,
+          "definition": "async fn request_ledger_page_with_limit("
+        },
+        {
+          "line": 2180,
+          "definition": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {"
+        },
+        {
+          "line": 2186,
+          "definition": "fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {"
+        },
+        {
+          "line": 2194,
+          "definition": "pub fn is_rate_limited(err: &anyhow::Error) -> bool {"
+        },
+        {
+          "line": 2217,
+          "definition": "pub fn resolve_spot_equity("
+        },
+        {
+          "line": 2268,
+          "definition": "fn aggregate_matched_fills("
+        },
+        {
+          "line": 2433,
+          "definition": "pub fn parse_order_status_and_fills("
+        },
+        {
+          "line": 2823,
+          "definition": "pub fn parse_order_status_response("
+        },
+        {
+          "line": 2957,
+          "definition": "fn bal(coin: &str, total: &str) -> hyperliquid_rust_sdk::UserTokenBalance {"
+        },
+        {
+          "line": 2966,
+          "definition": "fn resp("
+        },
+        {
+          "line": 3018,
+          "definition": "fn meta(name: &str) -> hyperliquid_rust_sdk::AssetMeta {"
+        },
+        {
+          "line": 3129,
+          "definition": "fn make_asset_pos(coin: &str, szi: &str) -> hyperliquid_rust_sdk::AssetPosition {"
+        },
+        {
+          "line": 3651,
+          "definition": "fn probe_order() -> serde_json::Value {"
+        },
+        {
+          "line": 3658,
+          "definition": "fn probe_fill(oid: u64, cloid: &str, sz: f64) -> HlFill {"
+        },
+        {
+          "line": 3877,
+          "definition": "fn probe_fill_recheck4() -> HlFill {"
+        },
+        {
+          "line": 3894,
+          "definition": "fn codex_recheck4_cancel_contradiction_must_not_be_terminal() {"
+        },
+        {
+          "line": 3932,
+          "definition": "fn codex_recheck4_unknown_oid_fills_must_deduplicate() {"
+        },
+        {
+          "line": 3956,
+          "definition": "async fn run_mock_info_server<F>(handler: F) -> (String, tokio::task::JoinHandle<()>)"
+        },
+        {
+          "line": 4050,
+          "definition": "async fn create_mock_client(url: &str) -> HlClient {"
+        },
+        {
+          "line": 4274,
+          "definition": "async fn codex_signed_fill_values_must_survive_http_parsing() {"
+        },
+        {
+          "line": 4408,
+          "definition": "fn ledger_fill(tid: u64, time: i64) -> serde_json::Value {"
+        },
+        {
+          "line": 4415,
+          "definition": "async fn ledger_real_http_fee_text_mode_and_namespaces() {"
+        },
+        {
+          "line": 4448,
+          "definition": "async fn ledger_mode_and_429_never_become_empty_success() {"
+        },
+        {
+          "line": 4524,
+          "definition": "async fn ledger_overlap_and_saturation_use_actual_http_reader() {"
+        },
+        {
+          "line": 4582,
+          "definition": "async fn ledger_partial_429_preserves_prior_page_and_has_no_retry() {"
+        },
+        {
+          "line": 4621,
+          "definition": "async fn ledger_funding_nonfunding_and_unavailable_http_contracts() {"
+        },
+        {
+          "line": 4685,
+          "definition": "async fn collector_http_page_boundary_observes_new_shared_cooldown_and_keeps_prior_page() {"
+        },
+        {
+          "line": 4725,
+          "definition": "async fn collector_http_pre_cancel_and_exhausted_budget_send_no_extra_requests() {"
+        },
+        {
+          "line": 4783,
+          "definition": "async fn collector_background_response_budget_does_not_change_manual_api_limit() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/crates/hl-client/src/config.rs",
+      "sha256": "05b97de653a58059c8f88e88abd015abdc0ebb5e6a4cc081e2cd3c14b46f8a25",
+      "lines": 86,
+      "definitions": [
+        {
+          "line": 16,
+          "definition": "pub fn from_env() -> Result<Self> {"
+        },
+        {
+          "line": 63,
+          "definition": "pub fn with_custom_info_url(mut self, url: impl Into<String>) -> Self {"
+        },
+        {
+          "line": 68,
+          "definition": "pub fn info_url(&self) -> &str {"
+        },
+        {
+          "line": 79,
+          "definition": "pub fn ws_url(&self) -> &'static str {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/crates/hl-client/src/models.rs",
+      "sha256": "8a39f4c80ed6a2d9d5617c16689821364f0d64ed51f3138d12082759c7e699de",
+      "lines": 1330,
+      "definitions": [
+        {
+          "line": 9,
+          "definition": "fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {"
+        },
+        {
+          "line": 69,
+          "definition": "pub fn is_protective_trigger(&self) -> bool {"
+        },
+        {
+          "line": 205,
+          "definition": "pub fn fills(&self) -> Option<&OrderFillSummary> {"
+        },
+        {
+          "line": 224,
+          "definition": "fn try_from(raw: String) -> anyhow::Result<Self> {"
+        },
+        {
+          "line": 248,
+          "definition": "fn from(value: LedgerAmount) -> Self {"
+        },
+        {
+          "line": 254,
+          "definition": "pub fn raw(&self) -> &str {"
+        },
+        {
+          "line": 267,
+          "definition": "pub fn endpoint_type(self) -> &'static str {"
+        },
+        {
+          "line": 275,
+          "definition": "pub fn page_limit(self) -> usize {"
+        },
+        {
+          "line": 294,
+          "definition": "pub fn validate(&self) -> anyhow::Result<()> {"
+        },
+        {
+          "line": 316,
+          "definition": "pub fn supported(&self) -> bool {"
+        },
+        {
+          "line": 328,
+          "definition": "pub fn validate(&self, collected_at_ms: i64) -> anyhow::Result<()> {"
+        },
+        {
+          "line": 384,
+          "definition": "fn parse(source: LedgerSource, raw: &serde_json::Value) -> anyhow::Result<Self> {"
+        },
+        {
+          "line": 503,
+          "definition": "pub fn from_pages("
+        },
+        {
+          "line": 628,
+          "definition": "pub fn cursor_eligible(&self) -> bool {"
+        },
+        {
+          "line": 633,
+          "definition": "pub fn validate(&self) -> anyhow::Result<()> {"
+        },
+        {
+          "line": 704,
+          "definition": "pub fn risk_eligible(&self) -> bool {"
+        },
+        {
+          "line": 709,
+          "definition": "fn principal_decimal(value: Option<&serde_json::Value>) -> Option<LedgerAmount> {"
+        },
+        {
+          "line": 721,
+          "definition": "fn principal_address(value: Option<&serde_json::Value>) -> Option<String> {"
+        },
+        {
+          "line": 729,
+          "definition": "pub fn principal_candidates(&self) -> anyhow::Result<Vec<PrincipalCandidate>> {"
+        },
+        {
+          "line": 875,
+          "definition": "fn ledger_amount_missing_is_not_zero_and_signed_text_survives() {"
+        },
+        {
+          "line": 904,
+          "definition": "fn scope() -> LedgerScope {"
+        },
+        {
+          "line": 913,
+          "definition": "fn fill() -> serde_json::Value {"
+        },
+        {
+          "line": 918,
+          "definition": "fn batch(source: LedgerSource, items: Vec<serde_json::Value>) -> LedgerBatch {"
+        },
+        {
+          "line": 937,
+          "definition": "fn ledger_bad_or_missing_evidence_never_grants_cursor() {"
+        },
+        {
+          "line": 986,
+          "definition": "fn ledger_identity_conflicts_and_unknown_deltas_remain_observations() {"
+        },
+        {
+          "line": 1018,
+          "definition": "fn ledger_corruption_truncation_future_and_metadata_forgery_blocked() {"
+        },
+        {
+          "line": 1097,
+          "definition": "fn batch(delta: serde_json::Value) -> LedgerBatch {"
+        },
+        {
+          "line": 1120,
+          "definition": "fn principal_deposit_withdrawal_and_fee_are_only_candidates() {"
+        },
+        {
+          "line": 1154,
+          "definition": "fn principal_transfer_endpoints_and_scopes_are_not_owner_aliases() {"
+        },
+        {
+          "line": 1185,
+          "definition": "fn principal_non_usdc_vault_rewards_and_unknown_do_not_become_capital() {"
+        },
+        {
+          "line": 1234,
+          "definition": "fn principal_missing_bad_signed_or_numeric_fields_never_grant_eligibility() {"
+        },
+        {
+          "line": 1272,
+          "definition": "fn principal_duplicate_observations_and_empty_windows_are_not_money_totals() {"
+        },
+        {
+          "line": 1308,
+          "definition": "fn principal_forged_batch_mode_and_incomplete_evidence_are_rejected() {"
+        }
+      ]
+    },
+    {
+      "file": "quant-rs/crates/signal-builder/src/lib.rs",
+      "sha256": "4dbf2686b43d9b9f0f1986b18f7f0c792422ca6cd940fc38cbab04df48ae7622",
+      "lines": 1032,
+      "definitions": [
+        {
+          "line": 54,
+          "definition": "pub fn classify_session(sym: &str) -> SessionType {"
+        },
+        {
+          "line": 89,
+          "definition": "pub fn detect_session_by_volume(bars: &[Bar]) -> Option<SessionType> {"
+        },
+        {
+          "line": 135,
+          "definition": "pub fn signal_session_is_kr(sym: &str, bars: &[Bar]) -> bool {"
+        },
+        {
+          "line": 157,
+          "definition": "pub fn is_korean_symbol(sym: &str) -> bool {"
+        },
+        {
+          "line": 162,
+          "definition": "pub fn calc_pandas_ewm(values: &[f64], span: usize) -> Vec<f64> {"
+        },
+        {
+          "line": 186,
+          "definition": "pub fn dedup_bars_keep_last(bars: &[Bar]) -> Vec<Bar> {"
+        },
+        {
+          "line": 223,
+          "definition": "pub fn build_breakout_opening_signal("
+        },
+        {
+          "line": 297,
+          "definition": "fn build_breakout_opening_signal_inner("
+        },
+        {
+          "line": 474,
+          "definition": "fn name(&self) -> &'static str;"
+        },
+        {
+          "line": 475,
+          "definition": "fn evaluate(&self, symbol: &str, bars: &[Bar]) -> FactorOutput;"
+        },
+        {
+          "line": 487,
+          "definition": "fn default() -> Self {"
+        },
+        {
+          "line": 498,
+          "definition": "fn name(&self) -> &'static str {"
+        },
+        {
+          "line": 502,
+          "definition": "fn evaluate(&self, symbol: &str, bars: &[Bar]) -> FactorOutput {"
+        },
+        {
+          "line": 843,
+          "definition": "fn ttest01_day() -> chrono::NaiveDate {"
+        },
+        {
+          "line": 847,
+          "definition": "fn ttest01_dt(day: chrono::NaiveDate, h: u32) -> chrono::DateTime<chrono::Utc> {"
+        },
+        {
+          "line": 851,
+          "definition": "fn ttest01_bar("
+        }
+      ]
+    },
+    {
+      "file": "quant/backtest/engine.py",
+      "sha256": "fbcdfbe106651eac01edc2b2ffaf87071c31fe823d336bd36c89d03bcba29426",
+      "lines": 970,
+      "definitions": [
+        {
+          "line": 46,
+          "definition": "def __init__(self, fixed_sl=0.04, trailing_sl=0.02, take_profit=0.08,"
+        },
+        {
+          "line": 94,
+          "definition": "def run(self, df, signal, sl_prices=None, pos_weights=None, sl_column=None,"
+        },
+        {
+          "line": 578,
+          "definition": "def generate_report(stats, trades, equity, strategy_name='unknown',"
+        },
+        {
+          "line": 640,
+          "definition": "def _funding_count(self, bar_ts) -> int:"
+        },
+        {
+          "line": 656,
+          "definition": "def _exit_fee(self, exit_type: str) -> float:"
+        },
+        {
+          "line": 662,
+          "definition": "def _make_trade_dict(self, entry_idx, exit_idx, pos, entry_price, exit_price, exit_type, bars_held, cur_pos_size, mae=0.0, mfe=0.0, initial_stop=0.0, funding_paid=0.0):"
+        },
+        {
+          "line": 689,
+          "definition": "def _calc_trade_return(self, pos, entry_price, exit_price):"
+        },
+        {
+          "line": 696,
+          "definition": "def trades_to_df(trades):"
+        },
+        {
+          "line": 710,
+          "definition": "def _calc_stats(self, eq, trades):"
+        },
+        {
+          "line": 769,
+          "definition": "def _verify_dual_ledger(self, trades, cost_events, equity, df, n, bar_pos=None, recon=None):"
+        },
+        {
+          "line": 802,
+          "definition": "def check_signal_causality(signal_func, df, probe_frac=0.10, scale=1.5):"
+        },
+        {
+          "line": 831,
+          "definition": "def walk_forward(df, signal_func, engine_params=None,"
+        },
+        {
+          "line": 932,
+          "definition": "def print_wf_results(results, global_stats=None, title=\"Walk-Forward Results\"):"
+        }
+      ]
+    },
+    {
+      "file": "quant/backtest/pipeline/base.py",
+      "sha256": "1578344a65fc1e734e44e5f109b29f477a614884d8cc3d23bfd0d3cf31672233",
+      "lines": 297,
+      "definitions": [
+        {
+          "line": 25,
+          "definition": "def resolve_valid_db_path("
+        },
+        {
+          "line": 100,
+          "definition": "def __init__("
+        },
+        {
+          "line": 161,
+          "definition": "def get_ohlcv(self, symbol: str, freq: str = \"1h\") -> pd.DataFrame:"
+        },
+        {
+          "line": 225,
+          "definition": "def name(self) -> str:"
+        },
+        {
+          "line": 230,
+          "definition": "def select("
+        },
+        {
+          "line": 245,
+          "definition": "def name(self) -> str:"
+        },
+        {
+          "line": 250,
+          "definition": "def evaluate("
+        },
+        {
+          "line": 265,
+          "definition": "def name(self) -> str:"
+        },
+        {
+          "line": 270,
+          "definition": "def generate("
+        },
+        {
+          "line": 285,
+          "definition": "def name(self) -> str:"
+        },
+        {
+          "line": 290,
+          "definition": "def simulate("
+        }
+      ]
+    },
+    {
+      "file": "quant/backtest/pipeline/engine.py",
+      "sha256": "94cb5cc08433f3c29d481a43444a1f522629fba46f3758d4b0fdec4e9a0556cc",
+      "lines": 486,
+      "definitions": [
+        {
+          "line": 35,
+          "definition": "def __init__("
+        },
+        {
+          "line": 91,
+          "definition": "def run(self) -> BacktestResult:"
+        },
+        {
+          "line": 453,
+          "definition": "def _dict_to_trade(self, t: Dict[str, Any]) -> BacktestTrade:"
+        }
+      ]
+    },
+    {
+      "file": "quant/backtest/pipeline/provenance.py",
+      "sha256": "7badde725ecce37397a27c16185f1083f7129f6f3d658ce62e74edc8ce44a2e8",
+      "lines": 108,
+      "definitions": [
+        {
+          "line": 13,
+          "definition": "def fingerprint(payload):"
+        },
+        {
+          "line": 18,
+          "definition": "def operator_config(operator):"
+        },
+        {
+          "line": 37,
+          "definition": "def frame_manifest(frame):"
+        },
+        {
+          "line": 43,
+          "definition": "def file_manifest(path):"
+        },
+        {
+          "line": 58,
+          "definition": "def source_versions(paths):"
+        },
+        {
+          "line": 73,
+          "definition": "def code_manifest():"
+        },
+        {
+          "line": 92,
+          "definition": "def input_manifest(paths):"
+        },
+        {
+          "line": 106,
+          "definition": "def verify_input_manifest(paths, recorded):"
+        }
+      ]
+    },
+    {
+      "file": "quant/backtest/pipeline/storage.py",
+      "sha256": "2d9cae7748471cf551b40585769a44d07ccda7344af1a96fba750519d06919c8",
+      "lines": 509,
+      "definitions": [
+        {
+          "line": 19,
+          "definition": "def _json_timestamp(value):"
+        },
+        {
+          "line": 33,
+          "definition": "def __init__(self, db_path: Optional[str] = None, read_only: bool = False):"
+        },
+        {
+          "line": 43,
+          "definition": "def _reject_if_read_only(self, operation: str):"
+        },
+        {
+          "line": 56,
+          "definition": "def _connect(self):"
+        },
+        {
+          "line": 62,
+          "definition": "def _init_db(self):"
+        },
+        {
+          "line": 131,
+          "definition": "def save("
+        },
+        {
+          "line": 244,
+          "definition": "def list_experiments(self, tag: Optional[str] = None, limit: int = 50) -> List[Dict[str, Any]]:"
+        },
+        {
+          "line": 272,
+          "definition": "def get(self, experiment_id: str) -> Optional[Dict[str, Any]]:"
+        },
+        {
+          "line": 297,
+          "definition": "def compare(self, exp_id_1: str, exp_id_2: str) -> Dict[str, Any]:"
+        },
+        {
+          "line": 304,
+          "definition": "def identity(experiment):"
+        },
+        {
+          "line": 472,
+          "definition": "def compare_to_baseline(self, exp_id: str) -> Dict[str, Any]:"
+        }
+      ]
+    },
+    {
+      "file": "quant/config/paths.py",
+      "sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "lines": 55,
+      "definitions": [
+        {
+          "line": 16,
+          "definition": "def _has_valid_db(p: Path) -> bool:"
+        },
+        {
+          "line": 45,
+          "definition": "def get_db_path(db_name: str = 'alpha_os.db') -> str:"
+        }
+      ]
+    },
+    {
+      "file": "quant/config/settings.py",
+      "sha256": "c01f0a2b4659f1f8d925cfb7c9f342598e73a97a4893d37700d70f9d96d0d649",
+      "lines": 194,
+      "definitions": [
+        {
+          "line": 29,
+          "definition": "def _has_valid_db(p: Path) -> bool:"
+        },
+        {
+          "line": 150,
+          "definition": "def get_db_path(db_name: str) -> Path:"
+        },
+        {
+          "line": 155,
+          "definition": "def get_server_path(local_path: str) -> str:"
+        },
+        {
+          "line": 161,
+          "definition": "def ensure_dir(path: Path) -> Path:"
+        }
+      ]
+    },
+    {
+      "file": "quant/core/rust_accel.py",
+      "sha256": "419b7859bd71f1f6cb030318dca15f81e1829d64d4f54f4002f8ccabcea48f0c",
+      "lines": 216,
+      "definitions": [
+        {
+          "line": 25,
+          "definition": "def is_rust_available() -> bool:"
+        },
+        {
+          "line": 36,
+          "definition": "def get_rust_version() -> str:"
+        },
+        {
+          "line": 46,
+          "definition": "def load_runtime_breadth_windows(db_path: str, eval_dates: Optional[Any] = None):"
+        },
+        {
+          "line": 86,
+          "definition": "def run_rust_rolling_backtest("
+        }
+      ]
+    },
+    {
+      "file": "quant/dashboard/app.py",
+      "sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+      "lines": 1990,
+      "definitions": [
+        {
+          "line": 61,
+          "definition": "def check_authentication():"
+        },
+        {
+          "line": 86,
+          "definition": "def compress_response(response):"
+        },
+        {
+          "line": 126,
+          "definition": "def get_cached(key, ttl_seconds, fetcher_func):"
+        },
+        {
+          "line": 137,
+          "definition": "def _open_readonly_db(db_path, timeout=5):"
+        },
+        {
+          "line": 144,
+          "definition": "def query_db(db_path, sql, params=()):"
+        },
+        {
+          "line": 160,
+          "definition": "def engine_positions():"
+        },
+        {
+          "line": 230,
+          "definition": "def engine_stop_prices():"
+        },
+        {
+          "line": 260,
+          "definition": "def active_pool():"
+        },
+        {
+          "line": 279,
+          "definition": "def pool_symbols():"
+        },
+        {
+          "line": 283,
+          "definition": "def trade_symbols():"
+        },
+        {
+          "line": 292,
+          "definition": "def _normalize_ts_to_utc(ts_str):"
+        },
+        {
+          "line": 304,
+          "definition": "def _factor_display(name):"
+        },
+        {
+          "line": 323,
+          "definition": "def _get_signals_data():"
+        },
+        {
+          "line": 355,
+          "definition": "def _get_signals_deduped():"
+        },
+        {
+          "line": 359,
+          "definition": "def get_service_status(name):"
+        },
+        {
+          "line": 368,
+          "definition": "def _ledger_amount(value, label):"
+        },
+        {
+          "line": 377,
+          "definition": "def _get_ledger_base_and_peak():"
+        },
+        {
+          "line": 408,
+          "definition": "def _get_base_capital():"
+        },
+        {
+          "line": 414,
+          "definition": "def index():"
+        },
+        {
+          "line": 420,
+          "definition": "def api_overview():"
+        },
+        {
+          "line": 461,
+          "definition": "def api_fast_poll():"
+        },
+        {
+          "line": 463,
+          "definition": "def _fetch_all():"
+        },
+        {
+          "line": 497,
+          "definition": "def api_stream():"
+        },
+        {
+          "line": 503,
+          "definition": "def api_signals():"
+        },
+        {
+          "line": 511,
+          "definition": "def api_orders():"
+        },
+        {
+          "line": 516,
+          "definition": "def _get_trades_data():"
+        },
+        {
+          "line": 530,
+          "definition": "def api_trades():"
+        },
+        {
+          "line": 538,
+          "definition": "def api_equity():"
+        },
+        {
+          "line": 554,
+          "definition": "def api_decisions():"
+        },
+        {
+          "line": 575,
+          "definition": "def api_positions():"
+        },
+        {
+          "line": 584,
+          "definition": "def api_intents():"
+        },
+        {
+          "line": 590,
+          "definition": "def api_data_status():"
+        },
+        {
+          "line": 602,
+          "definition": "def _run_hl_price_fetcher():"
+        },
+        {
+          "line": 609,
+          "definition": "async def _hl_meta_ctx_loop():"
+        },
+        {
+          "line": 640,
+          "definition": "async def _hl_ws_loop():"
+        },
+        {
+          "line": 651,
+          "definition": "async def _pinger():"
+        },
+        {
+          "line": 705,
+          "definition": "async def _hl_main():"
+        },
+        {
+          "line": 713,
+          "definition": "def _bg_price_fetcher():"
+        },
+        {
+          "line": 767,
+          "definition": "def _ensure_price_thread():"
+        },
+        {
+          "line": 777,
+          "definition": "def get_realtime_prices():"
+        },
+        {
+          "line": 802,
+          "definition": "def _fresh_valuation_price(quote, now, cache_time):"
+        },
+        {
+          "line": 822,
+          "definition": "def _get_position_monitor_data():"
+        },
+        {
+          "line": 931,
+          "definition": "def api_position_monitor():"
+        },
+        {
+          "line": 937,
+          "definition": "def _get_ledger_cost_totals(symbols):"
+        },
+        {
+          "line": 986,
+          "definition": "def _get_trade_stats_data():"
+        },
+        {
+          "line": 1043,
+          "definition": "def api_trade_stats():"
+        },
+        {
+          "line": 1050,
+          "definition": "def api_health():"
+        },
+        {
+          "line": 1065,
+          "definition": "def _evidence_json(raw):"
+        },
+        {
+          "line": 1069,
+          "definition": "def pairs(items):"
+        },
+        {
+          "line": 1076,
+          "definition": "def reject(value):"
+        },
+        {
+          "line": 1079,
+          "definition": "def finite(value):"
+        },
+        {
+          "line": 1095,
+          "definition": "def api_account_evidence():"
+        },
+        {
+          "line": 1205,
+          "definition": "def _get_factors_data():"
+        },
+        {
+          "line": 1288,
+          "definition": "def api_factors():"
+        },
+        {
+          "line": 1294,
+          "definition": "def api_price_history():"
+        },
+        {
+          "line": 1308,
+          "definition": "def api_system():"
+        },
+        {
+          "line": 1322,
+          "definition": "def api_system_status():"
+        },
+        {
+          "line": 1404,
+          "definition": "def api_reconciliation():"
+        },
+        {
+          "line": 1432,
+          "definition": "def api_research():"
+        },
+        {
+          "line": 1452,
+          "definition": "def api_data_center():"
+        },
+        {
+          "line": 1493,
+          "definition": "def _get_market_radar_data():"
+        },
+        {
+          "line": 1554,
+          "definition": "def api_market_radar():"
+        },
+        {
+          "line": 1559,
+          "definition": "def _get_breaker_state():"
+        },
+        {
+          "line": 1579,
+          "definition": "def api_risk_status():"
+        },
+        {
+          "line": 1616,
+          "definition": "def api_engine_config():"
+        },
+        {
+          "line": 1686,
+          "definition": "def _age_hours(ts_str):"
+        },
+        {
+          "line": 1696,
+          "definition": "def _age_hours_ms(ts_ms):"
+        },
+        {
+          "line": 1703,
+          "definition": "def _candle_update_info(ts_str, synced_at=None):"
+        },
+        {
+          "line": 1745,
+          "definition": "def api_pool():"
+        },
+        {
+          "line": 1923,
+          "definition": "def validate_dashboard_environment():"
+        },
+        {
+          "line": 1969,
+          "definition": "def create_production_app():"
+        }
+      ]
+    },
+    {
+      "file": "quant/dashboard/gunicorn.conf.py",
+      "sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+      "lines": 31,
+      "definitions": [
+        {
+          "line": 29,
+          "definition": "def on_starting(server):"
+        }
+      ]
+    },
+    {
+      "file": "quant/dashboard/static/js/panel.js",
+      "sha256": "712a7497f8939b018a14fda55462631ac87cf1e3764a7f8216384516b6e56f47",
+      "lines": 2402,
+      "definitions": []
+    },
+    {
+      "file": "quant/hl/client.py",
+      "sha256": "fbe258ad97a8d3a3ede5cf50ef2f7fb2584063c06bd692fc85a7e1a923b99859",
+      "lines": 505,
+      "definitions": [
+        {
+          "line": 76,
+          "definition": "def _is_forbidden_ip(ip: ipaddress._BaseAddress) -> bool:"
+        },
+        {
+          "line": 85,
+          "definition": "def validate_url(url: str) -> str:"
+        },
+        {
+          "line": 116,
+          "definition": "def _ms_to_utc(ms: int) -> str:"
+        },
+        {
+          "line": 121,
+          "definition": "def _now_utc() -> str:"
+        },
+        {
+          "line": 125,
+          "definition": "def _f(value, default=0.0) -> float:"
+        },
+        {
+          "line": 136,
+          "definition": "def __init__(self, base_url: str = DEFAULT_BASE_URL,"
+        },
+        {
+          "line": 149,
+          "definition": "def _post_info(self, payload: dict):"
+        },
+        {
+          "line": 182,
+          "definition": "def get_perp_dexs(self) -> list:"
+        },
+        {
+          "line": 191,
+          "definition": "def dex_names(raw_dexs: list) -> list:"
+        },
+        {
+          "line": 196,
+          "definition": "def get_meta(self, dex: str = None) -> dict:"
+        },
+        {
+          "line": 203,
+          "definition": "def get_meta_and_asset_ctxs(self, dex: str = None) -> tuple:"
+        },
+        {
+          "line": 219,
+          "definition": "def internal_symbol(dex: str, api_name: str) -> str:"
+        },
+        {
+          "line": 230,
+          "definition": "def build_meta_records(dex_universes: list, oi_caps: dict = None) -> list:"
+        },
+        {
+          "line": 267,
+          "definition": "def build_full_meta(self) -> tuple:"
+        },
+        {
+          "line": 291,
+          "definition": "def save_meta_snapshot(self, output_path: Path) -> dict:"
+        },
+        {
+          "line": 310,
+          "definition": "def get_clearinghouse_state(self, user: str, dex: str = None) -> dict:"
+        },
+        {
+          "line": 353,
+          "definition": "def get_spot_clearinghouse_state(self, user: str) -> dict:"
+        },
+        {
+          "line": 360,
+          "definition": "def get_funding_history(self, coin: str, start_time_ms: int,"
+        },
+        {
+          "line": 376,
+          "definition": "def get_l2_book(self, coin: str, depth_levels: int = 10) -> dict:"
+        },
+        {
+          "line": 404,
+          "definition": "def _require_address(addr: str) -> str:"
+        },
+        {
+          "line": 412,
+          "definition": "def check_agent_approval(self, master_address: str,"
+        },
+        {
+          "line": 435,
+          "definition": "def _demo() -> int:"
+        },
+        {
+          "line": 493,
+          "definition": "def main() -> int:"
+        }
+      ]
+    },
+    {
+      "file": "quant/hl/feed_watch.py",
+      "sha256": "b45d8e0e723639ba0373b11e75ab644c7cc4272bda3e81e0d3b05602fd5719e7",
+      "lines": 317,
+      "definitions": [
+        {
+          "line": 50,
+          "definition": "def _resolve_host_cached(hostname: str) -> str:"
+        },
+        {
+          "line": 59,
+          "definition": "def _resolve_db_path(value, default_path: str) -> str:"
+        },
+        {
+          "line": 77,
+          "definition": "def __init__(self, api_url: str = _DEFAULT_API_URL, db_path: Optional[str] = None):"
+        },
+        {
+          "line": 87,
+          "definition": "def fetch_candles(self, symbol: str, hours: int = 72) -> List[Dict[str, Any]]:"
+        },
+        {
+          "line": 176,
+          "definition": "def sync_candles_to_db(self, symbols: List[str], hours: int = 72, target_db: Optional[str] = None) -> int:"
+        },
+        {
+          "line": 227,
+          "definition": "def check_candles_freshness("
+        },
+        {
+          "line": 286,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/hl/signer.py",
+      "sha256": "941a4445eef4df6d23044621bb729f6db84afc88f7fbb3e346d1173efad5ad6b",
+      "lines": 282,
+      "definitions": [
+        {
+          "line": 51,
+          "definition": "def __init__("
+        },
+        {
+          "line": 95,
+          "definition": "def account(self) -> LocalAccount:"
+        },
+        {
+          "line": 100,
+          "definition": "def address(self) -> str:"
+        },
+        {
+          "line": 105,
+          "definition": "def generate_cloid() -> str:"
+        },
+        {
+          "line": 109,
+          "definition": "def build_order_wire("
+        },
+        {
+          "line": 148,
+          "definition": "def sign_l1_action_payload("
+        },
+        {
+          "line": 178,
+          "definition": "def sign_order("
+        },
+        {
+          "line": 213,
+          "definition": "def sign_cancel("
+        },
+        {
+          "line": 236,
+          "definition": "def sign_cancel_by_cloid("
+        },
+        {
+          "line": 260,
+          "definition": "def verify_action_signature("
+        }
+      ]
+    },
+    {
+      "file": "quant/hl/symbols.py",
+      "sha256": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0",
+      "lines": 291,
+      "definitions": [
+        {
+          "line": 53,
+          "definition": "def __init__(self, meta_path: Optional[str] = None):"
+        },
+        {
+          "line": 59,
+          "definition": "def load_meta(self, path: Optional[str] = None) -> bool:"
+        },
+        {
+          "line": 128,
+          "definition": "def has_symbol(self, symbol: str) -> bool:"
+        },
+        {
+          "line": 136,
+          "definition": "def to_hl_symbol(self, symbol: str) -> str:"
+        },
+        {
+          "line": 150,
+          "definition": "def from_hl_symbol(self, hl_symbol: str) -> str:"
+        },
+        {
+          "line": 180,
+          "definition": "def to_api_name(self, symbol: str) -> str:"
+        },
+        {
+          "line": 185,
+          "definition": "def get_info(self, symbol: str) -> Dict[str, Any]:"
+        },
+        {
+          "line": 206,
+          "definition": "def get_category(self, symbol: str) -> str:"
+        },
+        {
+          "line": 214,
+          "definition": "def list_hip2_symbols(self) -> List[str]:"
+        },
+        {
+          "line": 226,
+          "definition": "def is_stock(self, symbol: str) -> bool:"
+        },
+        {
+          "line": 230,
+          "definition": "def is_crypto(self, symbol: str) -> bool:"
+        },
+        {
+          "line": 234,
+          "definition": "def filter_symbols(self, symbols: List[str], category: str = 'stock') -> List[str]:"
+        },
+        {
+          "line": 239,
+          "definition": "def round_sz(self, symbol: str, sz: float) -> float:"
+        },
+        {
+          "line": 252,
+          "definition": "def round_px(self, symbol: str, px: float) -> float:"
+        },
+        {
+          "line": 268,
+          "definition": "def format_sz(self, symbol: str, sz: float) -> str:"
+        },
+        {
+          "line": 277,
+          "definition": "def format_px(self, symbol: str, px: float) -> str:"
+        },
+        {
+          "line": 290,
+          "definition": "def get_symbol_resolver() -> SymbolResolver:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/audit_hl_account.py",
+      "sha256": "5add2ae9169625d6d9781183ecee314893be6ee2fd52c741a65b7641dd27fa61",
+      "lines": 472,
+      "definitions": [
+        {
+          "line": 73,
+          "definition": "def _now_utc() -> str:"
+        },
+        {
+          "line": 77,
+          "definition": "def mask_address(addr: str) -> str:"
+        },
+        {
+          "line": 84,
+          "definition": "def _f(value, default=None):"
+        },
+        {
+          "line": 92,
+          "definition": "def normalize_coin(coin: str, resolver) -> str:"
+        },
+        {
+          "line": 101,
+          "definition": "def derive_agent_address() -> str:"
+        },
+        {
+          "line": 123,
+          "definition": "def fetch_mark_prices(client: HyperliquidClient, positions: list) -> dict:"
+        },
+        {
+          "line": 149,
+          "definition": "def build_position_rows(state: dict, mark_prices: dict, resolver) -> list:"
+        },
+        {
+          "line": 186,
+          "definition": "def fetch_open_orders(base_url: str, master: str,"
+        },
+        {
+          "line": 208,
+          "definition": "def build_order_rows(orders: list, resolver) -> list:"
+        },
+        {
+          "line": 244,
+          "definition": "def render_table(headers: list, rows: list) -> str:"
+        },
+        {
+          "line": 262,
+          "definition": "def fmt_px(v):"
+        },
+        {
+          "line": 266,
+          "definition": "def fmt_pnl(v):"
+        },
+        {
+          "line": 274,
+          "definition": "def run_audit(master: str, testnet: bool) -> dict:"
+        },
+        {
+          "line": 350,
+          "definition": "def print_report(audit: dict) -> None:"
+        },
+        {
+          "line": 417,
+          "definition": "def main() -> int:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/audit_hl_liquidity.py",
+      "sha256": "83ed770f0f76cc6552d65b021105284c8936e22ea8ee9f1deaa2075899a5c08b",
+      "lines": 332,
+      "definitions": [
+        {
+          "line": 62,
+          "definition": "def _now_utc() -> str:"
+        },
+        {
+          "line": 66,
+          "definition": "def load_pool_symbols(db_path: str) -> list:"
+        },
+        {
+          "line": 80,
+          "definition": "def top_notional(levels: list, n: int) -> float:"
+        },
+        {
+          "line": 85,
+          "definition": "def estimate_slippage_pct(asks: list, best_ask: float, taker_usd: float):"
+        },
+        {
+          "line": 109,
+          "definition": "def audit_symbol(client: HyperliquidClient, resolver, symbol: str,"
+        },
+        {
+          "line": 163,
+          "definition": "def _fmt(v, spec, dash='--'):"
+        },
+        {
+          "line": 167,
+          "definition": "def print_table(results: list, args) -> None:"
+        },
+        {
+          "line": 194,
+          "definition": "def write_whitelist(results: list, resolver, args, out_path: str) -> int:"
+        },
+        {
+          "line": 229,
+          "definition": "def main() -> int:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/backfill_hl_history.py",
+      "sha256": "8b462d844a99feaecde72296c92d1102b82565ec6a22536d10c126526dbc7e15",
+      "lines": 303,
+      "definitions": [
+        {
+          "line": 66,
+          "definition": "def load_pool_symbols(source: str, resolver) -> List[str]:"
+        },
+        {
+          "line": 98,
+          "definition": "def detect_hour_gaps(ts_list: List[str]) -> Tuple[List[Tuple[str, str, int]], int]:"
+        },
+        {
+          "line": 120,
+          "definition": "def build_integrity_report(db_path: str, symbols: List[str]) -> List[Dict]:"
+        },
+        {
+          "line": 124,
+          "definition": "def _empty_entry(sym: str, error: str) -> Dict:"
+        },
+        {
+          "line": 174,
+          "definition": "def print_report(entries: List[Dict]) -> None:"
+        },
+        {
+          "line": 199,
+          "definition": "def backfill_symbol(watcher: FeedWatcher, symbol: str, hours: int, db_path: str) -> int:"
+        },
+        {
+          "line": 218,
+          "definition": "def main() -> int:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/backtest_hl_baseline.py",
+      "sha256": "ffe6f6c2bafc72901f0536fb7beb061cd57e5fac658022c497533e1ca451b51f",
+      "lines": 280,
+      "definitions": [
+        {
+          "line": 43,
+          "definition": "def get_hl_symbol(sym):"
+        },
+        {
+          "line": 48,
+          "definition": "def load_hl_ohlcv(symbol, conn):"
+        },
+        {
+          "line": 71,
+          "definition": "def run_hl_twin_backtest(breadth_gate=True, be_threshold=0.015, be_buffer=0.002, trailing_sl=0.015, fee_taker=0.000086):"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/check_breadth.py",
+      "sha256": "ede64edc3530f9dd0d29cc9bd6b189442da0f82b6febb766bcc0163e6c5c8344",
+      "lines": 506,
+      "definitions": [
+        {
+          "line": 51,
+          "definition": "def _find_db():"
+        },
+        {
+          "line": 109,
+          "definition": "def load_breadth(db_path=DB_PATH, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,"
+        },
+        {
+          "line": 208,
+          "definition": "def _resolve(post):"
+        },
+        {
+          "line": 280,
+          "definition": "def scan_cycles(b, ref):"
+        },
+        {
+          "line": 310,
+          "definition": "def state_asof(cycles, day):"
+        },
+        {
+          "line": 316,
+          "definition": "def judge(db_path=None, day=None, exclude_low_vol_pct=EXCLUDE_LOW_VOL_PCT, exclude_crypto=True,"
+        },
+        {
+          "line": 371,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/code_check.py",
+      "sha256": "c210f98a4a962668049e4e6d7e960ae669756b225cba123226f4f6a66712b003",
+      "lines": 668,
+      "definitions": [
+        {
+          "line": 37,
+          "definition": "def record(name, ok, detail='', elapsed=None):"
+        },
+        {
+          "line": 45,
+          "definition": "def sh(cmd, cwd=None):"
+        },
+        {
+          "line": 51,
+          "definition": "def check_syntax():"
+        },
+        {
+          "line": 68,
+          "definition": "def check_f821():"
+        },
+        {
+          "line": 98,
+          "definition": "def check_param_audit():"
+        },
+        {
+          "line": 107,
+          "definition": "def check_tests(full=False):"
+        },
+        {
+          "line": 132,
+          "definition": "def check_parity_contract():"
+        },
+        {
+          "line": 142,
+          "definition": "def check_integration(full=False):"
+        },
+        {
+          "line": 152,
+          "definition": "def check_rust_parity(full=False):"
+        },
+        {
+          "line": 170,
+          "definition": "def check_rust_contract():"
+        },
+        {
+          "line": 183,
+          "definition": "def _q(db, sql, params=()):"
+        },
+        {
+          "line": 191,
+          "definition": "def _resolve_db(name):"
+        },
+        {
+          "line": 219,
+          "definition": "def _snapshot_sqlite(source, target):"
+        },
+        {
+          "line": 225,
+          "definition": "def progress(status, remaining, total):"
+        },
+        {
+          "line": 243,
+          "definition": "def _file_digest(path):"
+        },
+        {
+          "line": 251,
+          "definition": "def _copy_sealed_baseline(source, destination):"
+        },
+        {
+          "line": 297,
+          "definition": "def __init__(self, enabled=True, base_dir=None):"
+        },
+        {
+          "line": 303,
+          "definition": "def _set_env(self, key, value):"
+        },
+        {
+          "line": 307,
+          "definition": "def __enter__(self):"
+        },
+        {
+          "line": 349,
+          "definition": "def cleanup(self):"
+        },
+        {
+          "line": 362,
+          "definition": "def __exit__(self, exc_type, exc_val, exc_tb):"
+        },
+        {
+          "line": 366,
+          "definition": "def check_data():"
+        },
+        {
+          "line": 430,
+          "definition": "def check_blind(full=False, skip=False):"
+        },
+        {
+          "line": 447,
+          "definition": "def check_ops_parity(full=False):"
+        },
+        {
+          "line": 459,
+          "definition": "def check_go(full=False):"
+        },
+        {
+          "line": 515,
+          "definition": "def check_docs_audit():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/compare_rust_py.py",
+      "sha256": "c166a22c2ae8bbb94afe6767245ec50ef9a2534a26db4720a555db04b74ccacb",
+      "lines": 254,
+      "definitions": [
+        {
+          "line": 33,
+          "definition": "def run_py_engine(conn, sym, cfg):"
+        },
+        {
+          "line": 84,
+          "definition": "def run_rust_engine(db_path, sym, cfg):"
+        },
+        {
+          "line": 127,
+          "definition": "def compare_trade_sequences(py_trades, rust_trades, tolerance=1e-6):"
+        },
+        {
+          "line": 162,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/compare_trades.py",
+      "sha256": "39395e57c8a54deae6d1cad5645ce2b12d88e4544c87badcd30e4db4ca29e6b1",
+      "lines": 187,
+      "definitions": [
+        {
+          "line": 37,
+          "definition": "def fetch_remote_trades(limit=15):"
+        },
+        {
+          "line": 62,
+          "definition": "def run_matching_backtest(pool_symbols, start_dt, end_dt):"
+        },
+        {
+          "line": 87,
+          "definition": "def compare_live_to_backtest(live, backtest, max_entry_delay_s=120, max_price_deviation=0.02):"
+        },
+        {
+          "line": 125,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/deploy.py",
+      "sha256": "d36286165d8eafa1b642b88ce05bafae46348397ccf6a46bbdc02da24c4d9a08",
+      "lines": 536,
+      "definitions": [
+        {
+          "line": 48,
+          "definition": "def pick_proxy():"
+        },
+        {
+          "line": 71,
+          "definition": "def _source_files(folder):"
+        },
+        {
+          "line": 219,
+          "definition": "def sh(cmd):"
+        },
+        {
+          "line": 231,
+          "definition": "def ssh(cmd_remote):"
+        },
+        {
+          "line": 240,
+          "definition": "def service_action(action, services):"
+        },
+        {
+          "line": 257,
+          "definition": "def md5sum(path):"
+        },
+        {
+          "line": 265,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/deploy_rust_binary.py",
+      "sha256": "7068d764043a26a1de41eb1a48e359fc973051421def24dbbd352da28932cb00",
+      "lines": 532,
+      "definitions": [
+        {
+          "line": 47,
+          "definition": "def get_ssh_cmd(remote_cmd: str, timeout: int = 30):"
+        },
+        {
+          "line": 59,
+          "definition": "def select_proxy() -> str:"
+        },
+        {
+          "line": 70,
+          "definition": "def run_ssh(remote_cmd: str, timeout: int = 30):"
+        },
+        {
+          "line": 79,
+          "definition": "def run_scp_upload(local_file: str, remote_dest: str, timeout: int = 600):"
+        },
+        {
+          "line": 94,
+          "definition": "def compute_sha256(filepath: str) -> str:"
+        },
+        {
+          "line": 102,
+          "definition": "def check_dirty_inputs(allow_dirty: bool = False, dry_run: bool = False) -> None:"
+        },
+        {
+          "line": 124,
+          "definition": "def check_local_binary():"
+        },
+        {
+          "line": 179,
+          "definition": "def check_remote_safety(dry_run: bool = False):"
+        },
+        {
+          "line": 214,
+          "definition": "def backup_remote_binaries(dry_run: bool):"
+        },
+        {
+          "line": 239,
+          "definition": "def render_guarded_rollback_script("
+        },
+        {
+          "line": 338,
+          "definition": "def _rollback_file_digests(paths):"
+        },
+        {
+          "line": 357,
+          "definition": "def execute_rollback(target_sha: str = None, dry_run: bool = False):"
+        },
+        {
+          "line": 410,
+          "definition": "def execute_cutover(dry_run: bool, allow_dirty: bool = False):"
+        },
+        {
+          "line": 508,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/export_to_parquet.py",
+      "sha256": "cea0ee8937cb0825032e58bbf784a5b0f5a4636fc29315bff5f85fb598fb5a1a",
+      "lines": 122,
+      "definitions": [
+        {
+          "line": 31,
+          "definition": "def export_sqlite_to_parquet("
+        },
+        {
+          "line": 110,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/healthcheck.py",
+      "sha256": "b29ec632ae185464de149d231a6a70adfc48fbee018edf90005199b4f2ea5926",
+      "lines": 423,
+      "definitions": [
+        {
+          "line": 48,
+          "definition": "def record(name, ok, detail='', warn=False):"
+        },
+        {
+          "line": 61,
+          "definition": "def pick_proxy():"
+        },
+        {
+          "line": 81,
+          "definition": "def ssh(cmd, input_data=None, timeout=60):"
+        },
+        {
+          "line": 224,
+          "definition": "def _age_hours(ts_str):"
+        },
+        {
+          "line": 231,
+          "definition": "def _iso_age_minutes(iso_str):"
+        },
+        {
+          "line": 238,
+          "definition": "def check_cloud():"
+        },
+        {
+          "line": 277,
+          "definition": "def check_pool(data):"
+        },
+        {
+          "line": 299,
+          "definition": "def check_data(data):"
+        },
+        {
+          "line": 317,
+          "definition": "def check_engine_alive(data):"
+        },
+        {
+          "line": 334,
+          "definition": "def check_log_errors(data):"
+        },
+        {
+          "line": 340,
+          "definition": "def check_parity(data):"
+        },
+        {
+          "line": 357,
+          "definition": "def check_rust_ops_bin():"
+        },
+        {
+          "line": 368,
+          "definition": "def check_local(quick):"
+        },
+        {
+          "line": 385,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/init_trading_db.py",
+      "sha256": "74920c74edc46b768acbc41b2a5afc519eecdac58b3eff3b3a00aa0f5285c78c",
+      "lines": 272,
+      "definitions": [
+        {
+          "line": 137,
+          "definition": "def init_trading_db(db_path: str, capital: float, clean: bool = False,"
+        },
+        {
+          "line": 246,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/market_collector.py",
+      "sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+      "lines": 857,
+      "definitions": [
+        {
+          "line": 88,
+          "definition": "def get_default_data_dir() -> Path:"
+        },
+        {
+          "line": 95,
+          "definition": "def get_default_trades_dir() -> Path:"
+        },
+        {
+          "line": 102,
+          "definition": "def is_in_session(market: str, dt_utc: datetime) -> bool:"
+        },
+        {
+          "line": 112,
+          "definition": "def __init__(self, base_dir: Path):"
+        },
+        {
+          "line": 118,
+          "definition": "def write_record(self, symbol: str, record: dict, hour_str: str):"
+        },
+        {
+          "line": 130,
+          "definition": "def flush_symbol(self, symbol: str):"
+        },
+        {
+          "line": 152,
+          "definition": "def flush(self):"
+        },
+        {
+          "line": 157,
+          "definition": "def close_all(self):"
+        },
+        {
+          "line": 173,
+          "definition": "def __init__(self, limit=480, clock=time.monotonic, sleep=time.sleep, stop_requested=None):"
+        },
+        {
+          "line": 180,
+          "definition": "def acquire(self, weight=2):"
+        },
+        {
+          "line": 210,
+          "definition": "def __init__("
+        },
+        {
+          "line": 257,
+          "definition": "def request_stop(self):"
+        },
+        {
+          "line": 262,
+          "definition": "def prune_old_files(self):"
+        },
+        {
+          "line": 291,
+          "definition": "def _snapshot_record(self, api_name: str, sym: str, book, ts_ms: int) -> dict:"
+        },
+        {
+          "line": 323,
+          "definition": "def _trade_record(self, sym: str, t: dict, recv_ms: int) -> dict | None:"
+        },
+        {
+          "line": 353,
+          "definition": "def _sample_books(self):"
+        },
+        {
+          "line": 375,
+          "definition": "def _drain_trades(self):"
+        },
+        {
+          "line": 396,
+          "definition": "def flush_tick(self, *, prune=True):"
+        },
+        {
+          "line": 406,
+          "definition": "async def _consume(self, ws):"
+        },
+        {
+          "line": 439,
+          "definition": "async def _pinger(self, ws):"
+        },
+        {
+          "line": 447,
+          "definition": "async def _flusher(self):"
+        },
+        {
+          "line": 455,
+          "definition": "async def _watchdog(self):"
+        },
+        {
+          "line": 462,
+          "definition": "async def _duration_timer(self, remaining: float):"
+        },
+        {
+          "line": 465,
+          "definition": "async def session(self, max_duration: float = None):"
+        },
+        {
+          "line": 507,
+          "definition": "async def _run_sessions(self, duration_s: int = 0):"
+        },
+        {
+          "line": 536,
+          "definition": "def _finish_writers(self):"
+        },
+        {
+          "line": 554,
+          "definition": "async def run_async(self, duration_s: int = 0):"
+        },
+        {
+          "line": 577,
+          "definition": "def run(self, duration_s: int = 0):"
+        },
+        {
+          "line": 584,
+          "definition": "def __init__("
+        },
+        {
+          "line": 620,
+          "definition": "def request_stop(self):"
+        },
+        {
+          "line": 624,
+          "definition": "def _wait_interval(self, seconds):"
+        },
+        {
+          "line": 632,
+          "definition": "def prune_old_files(self):"
+        },
+        {
+          "line": 655,
+          "definition": "def _fetch_single_book(self, symbol: str) -> dict:"
+        },
+        {
+          "line": 702,
+          "definition": "def run_cycle(self, executor: ThreadPoolExecutor, hour_str: str) -> int:"
+        },
+        {
+          "line": 720,
+          "definition": "def run(self, duration_s: int = 0):"
+        },
+        {
+          "line": 769,
+          "definition": "def acquire_process_lock(lock_file_path: Path):"
+        },
+        {
+          "line": 783,
+          "definition": "def main():"
+        },
+        {
+          "line": 839,
+          "definition": "def handle_signal(sig, frame):"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/param_audit.py",
+      "sha256": "cb38688d2fbe87f11304afb2839bb01505827ca2abeb6e46ed6048a882c552aa",
+      "lines": 302,
+      "definitions": [
+        {
+          "line": 41,
+          "definition": "def record(check_name: str, passed: bool, detail: str = \"\"):"
+        },
+        {
+          "line": 47,
+          "definition": "def _audit_rust_config():"
+        },
+        {
+          "line": 162,
+          "definition": "def run_audit() -> bool:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/run_modular_backtest.py",
+      "sha256": "8fc1e94d57bd36fec5e451b97336fdeada0ed4b39802b6a2e056a7e7ea79a023",
+      "lines": 232,
+      "definitions": [
+        {
+          "line": 40,
+          "definition": "def parse_args():"
+        },
+        {
+          "line": 91,
+          "definition": "def _query_store(experiment_db):"
+        },
+        {
+          "line": 106,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/rust_contract_audit.py",
+      "sha256": "efce26022828548fbf9077334d0ce1605cb5c42a3ca850a4312bd4fc5b22ff2c",
+      "lines": 232,
+      "definitions": [
+        {
+          "line": 45,
+          "definition": "def _ts_field_named_without_unit(m: re.Match) -> bool:"
+        },
+        {
+          "line": 131,
+          "definition": "def scope_of(rel_path: str) -> str:"
+        },
+        {
+          "line": 148,
+          "definition": "def iter_rust_files():"
+        },
+        {
+          "line": 156,
+          "definition": "def _print_group(title, findings, note):"
+        },
+        {
+          "line": 175,
+          "definition": "def audit(strict=False):"
+        },
+        {
+          "line": 224,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/sync_assets.py",
+      "sha256": "2ca41f6bd8f8a9742de00886bc4d6276261292c55c3a514f40a64f6fd561183c",
+      "lines": 258,
+      "definitions": [
+        {
+          "line": 43,
+          "definition": "def sha256_file(path: Path) -> str:"
+        },
+        {
+          "line": 49,
+          "definition": "def check_assets(py_dir: Path = PY_DIR, go_dir: Path = GO_DIR, verbose: bool = True) -> bool:"
+        },
+        {
+          "line": 89,
+          "definition": "def sync_assets("
+        },
+        {
+          "line": 183,
+          "definition": "def parse_args(argv: list[str] | None = None) -> argparse.Namespace:"
+        },
+        {
+          "line": 245,
+          "definition": "def main(argv: list[str] | None = None) -> int:"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/sync_market_data.py",
+      "sha256": "5b8bc3fbd3e7debefd3196122e306e92562e77d46a8afabbdea99346529fc85b",
+      "lines": 444,
+      "definitions": [
+        {
+          "line": 53,
+          "definition": "def get_db_connection(db_path: Path) -> sqlite3.Connection:"
+        },
+        {
+          "line": 105,
+          "definition": "def pull_from_remote("
+        },
+        {
+          "line": 142,
+          "definition": "def check_session(market: str, dt_utc: datetime) -> int:"
+        },
+        {
+          "line": 150,
+          "definition": "def ingest_file(gz_file: Path, conn: sqlite3.Connection) -> int:"
+        },
+        {
+          "line": 274,
+          "definition": "def ingest_all("
+        },
+        {
+          "line": 344,
+          "definition": "def show_summary(db_path: Path = DEFAULT_LOCAL_DB_PATH, symbol: str = None):"
+        },
+        {
+          "line": 392,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/verify_integration.py",
+      "sha256": "301b3735f624f87bea8acd51d4b7857495befbbdcc3d2470bd8a88deef694dbc",
+      "lines": 284,
+      "definitions": [
+        {
+          "line": 40,
+          "definition": "def check(name, fn):"
+        },
+        {
+          "line": 51,
+          "definition": "def a_select_pool():"
+        },
+        {
+          "line": 84,
+          "definition": "def _load_bars(symbol, n=400):"
+        },
+        {
+          "line": 121,
+          "definition": "def b_data_layer():"
+        },
+        {
+          "line": 152,
+          "definition": "def c_signal_layer():"
+        },
+        {
+          "line": 178,
+          "definition": "def d_execution_layer():"
+        },
+        {
+          "line": 248,
+          "definition": "def e_state_layer():"
+        },
+        {
+          "line": 265,
+          "definition": "def f_engine_import():"
+        }
+      ]
+    },
+    {
+      "file": "quant/scripts/verify_ops_parity.py",
+      "sha256": "90f5fa1756f11b88e39b241162e317e31f78b2bec26184b59312e37428bbd312",
+      "lines": 465,
+      "definitions": [
+        {
+          "line": 43,
+          "definition": "def find_rust_ops_bin():"
+        },
+        {
+          "line": 57,
+          "definition": "def run_cmd(cmd, cwd=_ROOT):"
+        },
+        {
+          "line": 70,
+          "definition": "def check_breadth_parity(rust_bin):"
+        },
+        {
+          "line": 155,
+          "definition": "def check_heartbeat_parity(rust_bin):"
+        },
+        {
+          "line": 188,
+          "definition": "def evaluate_isolated_reconcile_outcome(code, stdout, stderr, env):"
+        },
+        {
+          "line": 215,
+          "definition": "def check_reconcile_parity(rust_bin):"
+        },
+        {
+          "line": 291,
+          "definition": "def check_refresh_parity(rust_bin):"
+        },
+        {
+          "line": 323,
+          "definition": "def _copy_db_snapshot(src, dst):"
+        },
+        {
+          "line": 334,
+          "definition": "def check_refresh_full_parity(rust_bin):"
+        },
+        {
+          "line": 373,
+          "definition": "def _wait_rust():"
+        },
+        {
+          "line": 429,
+          "definition": "def main():"
+        }
+      ]
+    },
+    {
+      "file": "quant/services/xnlh-dashboard.service",
+      "sha256": "8f94aea77ab127229ee3f050782a0ef18b2c65c1bf68b01195aeecd305f13e2b",
+      "lines": 32,
+      "definitions": []
+    },
+    {
+      "file": "quant/services/xnlh-market-collector.service",
+      "sha256": "7dff8ef3a465556f6a5e1da89fd7c92a91d7ec787bc859d61b3dcaeec4a41f50",
+      "lines": 17,
+      "definitions": []
+    },
+    {
+      "file": "quant/services/xnlh-real.service",
+      "sha256": "ec96015e224ab61d97c823bcc2977c17d05bb336416f7d94b37e7debac21eeee",
+      "lines": 26,
+      "definitions": []
+    },
+    {
+      "file": "quant/trading/__init__.py",
+      "sha256": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455",
+      "lines": 13,
+      "definitions": []
+    },
+    {
+      "file": "quant/trading/alert.py",
+      "sha256": "56e60e715a0d771c7d3bc6f4c73dcc70f568a8e33c3c9c5272c7c798b1a45f60",
+      "lines": 142,
+      "definitions": [
+        {
+          "line": 13,
+          "definition": "def __init__(self):"
+        },
+        {
+          "line": 18,
+          "definition": "def send(self, message: str, parse_mode: str = 'HTML') -> bool:"
+        },
+        {
+          "line": 38,
+          "definition": "def signal(self, symbol, direction, score, confidence, reason):"
+        },
+        {
+          "line": 53,
+          "definition": "def trade_open(self, symbol, direction, price, quantity):"
+        },
+        {
+          "line": 67,
+          "definition": "def trade_close(self, symbol, pnl, pnl_pct, reason):"
+        },
+        {
+          "line": 92,
+          "definition": "def daily_report(self, equity, pnl_pct, positions, trades_today):"
+        },
+        {
+          "line": 104,
+          "definition": "def error(self, message):"
+        },
+        {
+          "line": 135,
+          "definition": "def translate_exchange_error(message):"
+        }
+      ]
+    },
+    {
+      "file": "quant/trading/db.py",
+      "sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+      "lines": 39,
+      "definitions": [
+        {
+          "line": 6,
+          "definition": "def get_db_path(db_name=\"trading_log.db\") -> str:"
+        },
+        {
+          "line": 22,
+          "definition": "def get_connection(db_name=\"trading_log.db\"):"
+        }
+      ]
+    },
+    {
+      "file": "quant/trading/pool_bridge.py",
+      "sha256": "fc29b588a72159ec07615f3ab984da5048ecba80f558d6eee08cba08b6a31c7d",
+      "lines": 226,
+      "definitions": [
+        {
+          "line": 27,
+          "definition": "def _universe_db_path():"
+        },
+        {
+          "line": 36,
+          "definition": "def _cfg_from_universe_table(symbol):"
+        },
+        {
+          "line": 63,
+          "definition": "def _cfg_from_hl_resolver(symbol, only_known=False):"
+        },
+        {
+          "line": 87,
+          "definition": "def _safe_default_cfg(price, min_cost=5.0):"
+        },
+        {
+          "line": 108,
+          "definition": "def provision_symbol(symbol, price_hint=None):"
+        },
+        {
+          "line": 144,
+          "definition": "def sync_pool(pool_symbols, prices=None, persist=True):"
+        },
+        {
+          "line": 217,
+          "definition": "def current_trading_pool():"
+        },
+        {
+          "line": 223,
+          "definition": "def to_base(symbol):"
+        }
+      ]
+    },
+    {
+      "file": "quant/trading/signal_builder.py",
+      "sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "lines": 205,
+      "definitions": [
+        {
+          "line": 35,
+          "definition": "def classify_session(sym: str) -> str:"
+        },
+        {
+          "line": 64,
+          "definition": "def _is_korean_symbol(sym: str) -> bool:"
+        },
+        {
+          "line": 69,
+          "definition": "def is_crypto_symbol(sym: str) -> bool:"
+        },
+        {
+          "line": 74,
+          "definition": "def build_breakout_opening_signal("
+        }
+      ]
+    },
+    {
+      "file": "quant/trading/state.py",
+      "sha256": "ba32e54eb2ecc2682abf86be19fa030e640854fdabec04874baee736c86add56",
+      "lines": 304,
+      "definitions": [
+        {
+          "line": 38,
+          "definition": "def peak_key(symbol: str) -> str:"
+        },
+        {
+          "line": 42,
+          "definition": "def peak_bar_key(symbol: str) -> str:"
+        },
+        {
+          "line": 46,
+          "definition": "def stop_key(symbol: str) -> str:"
+        },
+        {
+          "line": 50,
+          "definition": "def last_signal_key(symbol: str) -> str:"
+        },
+        {
+          "line": 56,
+          "definition": "def _connect_state(db_name: str, timeout: float = 30.0):"
+        },
+        {
+          "line": 63,
+          "definition": "def _ensure_table(conn) -> None:"
+        },
+        {
+          "line": 69,
+          "definition": "def get_value(db_name: str, key: str) -> Optional[str]:"
+        },
+        {
+          "line": 84,
+          "definition": "def set_value(db_name: str, key: str, value) -> None:"
+        },
+        {
+          "line": 95,
+          "definition": "def del_value(db_name: str, key: str) -> None:"
+        },
+        {
+          "line": 110,
+          "definition": "def get_float(key: str, default: Optional[float] = None) -> Optional[float]:"
+        },
+        {
+          "line": 120,
+          "definition": "def set_float(key: str, value: float) -> None:"
+        },
+        {
+          "line": 125,
+          "definition": "def get_peak(symbol: str) -> Optional[float]:"
+        },
+        {
+          "line": 129,
+          "definition": "def set_peak(symbol: str, price: float) -> None:"
+        },
+        {
+          "line": 133,
+          "definition": "def delete_peak(symbol: str) -> None:"
+        },
+        {
+          "line": 138,
+          "definition": "def get_peak_bar(symbol: str) -> Optional[str]:"
+        },
+        {
+          "line": 142,
+          "definition": "def set_peak_bar(symbol: str, bar_ts: str) -> None:"
+        },
+        {
+          "line": 146,
+          "definition": "def delete_peak_bar(symbol: str) -> None:"
+        },
+        {
+          "line": 151,
+          "definition": "def get_stop(symbol: str) -> Optional[float]:"
+        },
+        {
+          "line": 155,
+          "definition": "def set_stop(symbol: str, price: float) -> None:"
+        },
+        {
+          "line": 159,
+          "definition": "def delete_stop(symbol: str) -> None:"
+        },
+        {
+          "line": 168,
+          "definition": "def get_last_signal_period(symbol: str) -> Optional[str]:"
+        },
+        {
+          "line": 172,
+          "definition": "def set_last_signal_period(symbol: str, period: str) -> None:"
+        },
+        {
+          "line": 177,
+          "definition": "def get_capital() -> Optional[float]:"
+        },
+        {
+          "line": 197,
+          "definition": "def set_capital(value: float) -> None:"
+        },
+        {
+          "line": 204,
+          "definition": "def get_breadth_gate() -> Optional[dict]:"
+        },
+        {
+          "line": 218,
+          "definition": "def load_peaks(exclude_peak_equity: bool = True):"
+        },
+        {
+          "line": 235,
+          "definition": "def load_last_signal_periods() -> dict:"
+        },
+        {
+          "line": 248,
+          "definition": "def delete_last_signal_period(symbol: str) -> None:"
+        },
+        {
+          "line": 254,
+          "definition": "def _ensure_stop_orders(conn):"
+        },
+        {
+          "line": 260,
+          "definition": "def save_active_stop_order(symbol, order_type, order_id, price, created_at):"
+        },
+        {
+          "line": 269,
+          "definition": "def delete_active_stop_order(symbol, order_type=None):"
+        },
+        {
+          "line": 280,
+          "definition": "def load_active_stop_orders():"
+        },
+        {
+          "line": 291,
+          "definition": "def is_trade_closed(trade_id: str, symbol: str) -> bool:"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/asset_score_v2.py",
+      "sha256": "4a247a28794142a7b9928ef0d8a74f3362094ffcee8eb9c51bb3a7cd17a0d411",
+      "lines": 737,
+      "definitions": [
+        {
+          "line": 46,
+          "definition": "def _percentile_rank(values: np.ndarray) -> np.ndarray:"
+        },
+        {
+          "line": 67,
+          "definition": "def _compute_long_term_raw(symbol: str, eval_date: str, conn) -> Optional[dict]:"
+        },
+        {
+          "line": 138,
+          "definition": "def _compute_long_term_rank(raw_list: List[dict], cfg: dict) -> List[float]:"
+        },
+        {
+          "line": 183,
+          "definition": "def _vol_key_variants(symbol: str) -> list:"
+        },
+        {
+          "line": 203,
+          "definition": "def _extend_vol_map_with_aliases(vol_percentile_map: dict, alias_rows) -> None:"
+        },
+        {
+          "line": 227,
+          "definition": "def _lookup_vol_pct(vol_percentile_map: dict, symbol: str):"
+        },
+        {
+          "line": 237,
+          "definition": "def build_vol_percentile_map(eval_date: str = None, conn=None, *, asof=None,"
+        },
+        {
+          "line": 362,
+          "definition": "def _check_recent_health(symbol: str, eval_date: str, conn, cfg: dict,"
+        },
+        {
+          "line": 480,
+          "definition": "def _get_atr_info(symbol: str, eval_date: str, conn,"
+        },
+        {
+          "line": 509,
+          "definition": "def compute_asset_scores(eval_date: str,"
+        },
+        {
+          "line": 681,
+          "definition": "def select_pool(eval_date: str, pool_size: int = None,"
+        },
+        {
+          "line": 698,
+          "definition": "def run_selection(eval_date: str = None, db_path: str = None):"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/config.py",
+      "sha256": "38c1498685f142d11c1b5ad013a5a07bf7a9e1fffd0d76d998e6d07b8ca555e6",
+      "lines": 315,
+      "definitions": [
+        {
+          "line": 17,
+          "definition": "def _valid_db(p):"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/context_features.py",
+      "sha256": "3a7567e5a5c1b37111abb4d78de976022304e20da1f525f1814af28346233e34",
+      "lines": 339,
+      "definitions": [
+        {
+          "line": 27,
+          "definition": "def init_context_table(db_path: str = None):"
+        },
+        {
+          "line": 69,
+          "definition": "def _load_ohlcv(symbol: str, eval_date_ts: int, lookback_days: int = 30) -> pd.DataFrame:"
+        },
+        {
+          "line": 120,
+          "definition": "def compute_context_features(symbol: str, eval_date: str) -> Optional[dict]:"
+        },
+        {
+          "line": 216,
+          "definition": "def save_context_features(features: dict, db_path: str = None):"
+        },
+        {
+          "line": 239,
+          "definition": "def get_context_features(symbol: str, eval_date: str, db_path: str = None) -> Optional[dict]:"
+        },
+        {
+          "line": 251,
+          "definition": "def get_all_context_for_date(eval_date: str, db_path: str = None) -> list:"
+        },
+        {
+          "line": 265,
+          "definition": "def compute_and_save_for_date(eval_date: str, symbols: list = None, db_path: str = None):"
+        },
+        {
+          "line": 284,
+          "definition": "def backfill_context_features(eval_dates: list = None, db_path: str = None):"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/data_refresh.py",
+      "sha256": "1d947bca529815e658605acc240979691acad2c90500283dc14ed5b264cd1467",
+      "lines": 551,
+      "definitions": [
+        {
+          "line": 69,
+          "definition": "def _interval_ms(interval):"
+        },
+        {
+          "line": 77,
+          "definition": "def _fetch_listed_symbols(timeout=30):"
+        },
+        {
+          "line": 106,
+          "definition": "def refresh_stock_perp(interval='1h', verbose=True, db_path=None,"
+        },
+        {
+          "line": 210,
+          "definition": "def _pull_one(sym):"
+        },
+        {
+          "line": 257,
+          "definition": "def audit_hourly_grid(timestamps, start, end):"
+        },
+        {
+          "line": 284,
+          "definition": "def assert_fresh(max_age_hours=36, db_path=None, listed=None, interval='1h'):"
+        },
+        {
+          "line": 346,
+          "definition": "def main():"
+        },
+        {
+          "line": 371,
+          "definition": "def _alpha_os_db_path():"
+        },
+        {
+          "line": 379,
+          "definition": "def refresh_alpha_os(interval='1h', verbose=True, db_path=None,"
+        },
+        {
+          "line": 448,
+          "definition": "def _is_listed(s):"
+        },
+        {
+          "line": 527,
+          "definition": "def _fetch_page(symbol_full, interval, start_ms=None):"
+        },
+        {
+          "line": 545,
+          "definition": "def get_tradifi_listed(timeout=30):"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/db.py",
+      "sha256": "509ee3a97d102c39acc0a5fbd08662e57f1143d7e02a72715f4e351bd1d63ac7",
+      "lines": 339,
+      "definitions": [
+        {
+          "line": 19,
+          "definition": "def get_conn(db_path: str = None) -> sqlite3.Connection:"
+        },
+        {
+          "line": 28,
+          "definition": "def init_db(db_path: str = None):"
+        },
+        {
+          "line": 133,
+          "definition": "def upsert_symbol(info: SymbolInfo, db_path: str = None):"
+        },
+        {
+          "line": 153,
+          "definition": "def update_symbol_state(symbol: str, new_state: str, reason: str = '', db_path: str = None):"
+        },
+        {
+          "line": 172,
+          "definition": "def get_all_symbols(db_path: str = None) -> list:"
+        },
+        {
+          "line": 179,
+          "definition": "def get_symbols_by_state(state: str, db_path: str = None) -> list:"
+        },
+        {
+          "line": 186,
+          "definition": "def get_symbol_info(symbol: str, db_path: str = None) -> Optional[dict]:"
+        },
+        {
+          "line": 200,
+          "definition": "def save_rolling_eval(eval: RollingEval, db_path: str = None, *, strategy_id='dual_mode_1h'):"
+        },
+        {
+          "line": 221,
+          "definition": "def get_latest_eval(symbol: str, db_path: str = None) -> list:"
+        },
+        {
+          "line": 234,
+          "definition": "def get_eval_history(symbol: str, limit: int = 10, db_path: str = None) -> list:"
+        },
+        {
+          "line": 248,
+          "definition": "def save_quality_score(score: AssetQualityScore, db_path: str = None, *, strategy_id='dual_mode_1h'):"
+        },
+        {
+          "line": 283,
+          "definition": "def get_latest_scores(db_path: str = None) -> list:"
+        },
+        {
+          "line": 297,
+          "definition": "def get_latest_score(symbol: str, db_path: str = None) -> Optional[dict]:"
+        },
+        {
+          "line": 307,
+          "definition": "def get_score_history(symbol: str, limit: int = 10, db_path: str = None) -> list:"
+        },
+        {
+          "line": 320,
+          "definition": "def save_daily_report(date: str, content: str, counts: dict, db_path: str = None):"
+        },
+        {
+          "line": 333,
+          "definition": "def get_state_history(symbol: str, db_path: str = None) -> list:"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/quality_scorer.py",
+      "sha256": "fc7aa17301d67953174b9fce8a0b50d2e969bbb1321291309b9a503bf4923310",
+      "lines": 491,
+      "definitions": [
+        {
+          "line": 34,
+          "definition": "def _normalize(value: float, low: float, high: float) -> float:"
+        },
+        {
+          "line": 42,
+          "definition": "def _calc_stability(evals: list) -> float:"
+        },
+        {
+          "line": 67,
+          "definition": "def _calc_correlation(symbol: str, production_symbols: list) -> float:"
+        },
+        {
+          "line": 86,
+          "definition": "def _get_sym_rows(s):"
+        },
+        {
+          "line": 147,
+          "definition": "def _calc_quality_trend(symbol: str, current_score: float, eval_date: str) -> tuple:"
+        },
+        {
+          "line": 187,
+          "definition": "def _classify_lifecycle(quality_score: float, quality_trend: float,"
+        },
+        {
+          "line": 258,
+          "definition": "def _calc_confidence(symbol: str, evals: list) -> tuple:"
+        },
+        {
+          "line": 324,
+          "definition": "def compute_quality_score("
+        },
+        {
+          "line": 445,
+          "definition": "def run_scoring(eval_date: str = None):"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/registry.py",
+      "sha256": "42fdf6b8b5d625a9c408d9abf168f031d7c53d7dac0361196045ad3a7df80de2",
+      "lines": 380,
+      "definitions": [
+        {
+          "line": 30,
+          "definition": "def _days_since(state_since: str) -> int:"
+        },
+        {
+          "line": 40,
+          "definition": "def _check_consecutive_scores(symbol: str, min_score: float, n: int) -> bool:"
+        },
+        {
+          "line": 48,
+          "definition": "def _check_consecutive_low(symbol: str, max_score: float, n: int) -> bool:"
+        },
+        {
+          "line": 62,
+          "definition": "def _count_1h_bars(symbol: str) -> int:"
+        },
+        {
+          "line": 96,
+          "definition": "def _check_unseen_to_qualified(symbol: str, evals: list) -> Optional[tuple]:"
+        },
+        {
+          "line": 112,
+          "definition": "def _check_qualified_to_shadow(symbol: str) -> Optional[tuple]:"
+        },
+        {
+          "line": 122,
+          "definition": "def _check_shadow_to_production(symbol: str) -> Optional[tuple]:"
+        },
+        {
+          "line": 137,
+          "definition": "def _check_production_to_decay(symbol: str) -> Optional[tuple]:"
+        },
+        {
+          "line": 166,
+          "definition": "def _check_decay_to_quarantine(symbol: str) -> Optional[tuple]:"
+        },
+        {
+          "line": 180,
+          "definition": "def _check_quarantine_to_qualified(symbol: str) -> Optional[tuple]:"
+        },
+        {
+          "line": 214,
+          "definition": "def _check_rotation():"
+        },
+        {
+          "line": 274,
+          "definition": "def evaluate_transitions(allow_rotation: bool = True):"
+        },
+        {
+          "line": 359,
+          "definition": "def get_production_symbols() -> list:"
+        },
+        {
+          "line": 363,
+          "definition": "def get_shadow_symbols() -> list:"
+        },
+        {
+          "line": 367,
+          "definition": "def get_state_summary() -> dict:"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/report.py",
+      "sha256": "f5c40195b35b5a3ad82ee9a1e24297e150f58cdf298c2d95b9f4c3a2845c1f9f",
+      "lines": 166,
+      "definitions": [
+        {
+          "line": 21,
+          "definition": "def _format_symbol_line(symbol: str, score: dict, evals: list) -> str:"
+        },
+        {
+          "line": 40,
+          "definition": "def generate_daily_report():"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/rolling_engine.py",
+      "sha256": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377",
+      "lines": 286,
+      "definitions": [
+        {
+          "line": 32,
+          "definition": "def _load_1h_data(symbol: str) -> pd.DataFrame:"
+        },
+        {
+          "line": 83,
+          "definition": "def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional[pd.DataFrame]:"
+        },
+        {
+          "line": 100,
+          "definition": "def _run_backtest(df: pd.DataFrame) -> dict:"
+        },
+        {
+          "line": 164,
+          "definition": "def _empty_stats() -> dict:"
+        },
+        {
+          "line": 172,
+          "definition": "def evaluate_symbol(symbol: str, stock_code: str, eval_date: str = None,"
+        },
+        {
+          "line": 236,
+          "definition": "def run_daily_evaluation():"
+        }
+      ]
+    },
+    {
+      "file": "quant/universe/run_daily.py",
+      "sha256": "4b027fd20ff5b72cd138c2e773ffc15f486b7b9adcd2f1744b07e60bcd672d9f",
+      "lines": 590,
+      "definitions": [
+        {
+          "line": 39,
+          "definition": "def step1_scan():"
+        },
+        {
+          "line": 106,
+          "definition": "def step15_refresh_data():"
+        },
+        {
+          "line": 172,
+          "definition": "def step2_evaluate():"
+        },
+        {
+          "line": 180,
+          "definition": "def step3_score():"
+        },
+        {
+          "line": 188,
+          "definition": "def step35_v2_pipeline():"
+        },
+        {
+          "line": 207,
+          "definition": "def step4_rotate(force=False):"
+        },
+        {
+          "line": 297,
+          "definition": "def _finish_rotation_bridge():"
+        },
+        {
+          "line": 313,
+          "definition": "def step45_bridge():"
+        },
+        {
+          "line": 374,
+          "definition": "def _alert_bridge_fail(reason):"
+        },
+        {
+          "line": 384,
+          "definition": "def _load_env_for_alert():"
+        },
+        {
+          "line": 406,
+          "definition": "def step46_breadth_gate():"
+        },
+        {
+          "line": 499,
+          "definition": "def step5_report():"
+        },
+        {
+          "line": 507,
+          "definition": "def main():"
+        }
+      ]
+    }
+  ]
+}

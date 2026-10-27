@@ -1,0 +1,9 @@
+{
+  "business_baseline": "586320a9246d2a9eb084ef4fd8727b5e0a57f569",
+  "survey_branch": "codex/T-AUD-20261027-system-survey",
+  "carried_documentation_head": "8b4be54c0b7e17c6d19ffdaf489b694ad098c3d6",
+  "started_utc": "2026-10-27T06:48:35.333698+00:00",
+  "scope": "active_runtime_deep_manual_research_test_archive_identity_only",
+  "no_subagents": true,
+  "no_production_db_or_credentials": true
+}

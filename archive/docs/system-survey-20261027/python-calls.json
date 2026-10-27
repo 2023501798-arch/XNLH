@@ -1,0 +1,2356 @@
+{
+  "method": "AST potential imports, including function-local and optional imports; not runtime frequency or proof of dead code; subprocess/dynamic strings separately reviewed",
+  "files": [
+    {
+      "file": "quant/__init__.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/__init__.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 32,
+          "operation": "import_module"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/adapter/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/adapter/duckdb_catalog.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/engine.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 891,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/engine.py",
+        "quant/backtest/pipeline/operators/__init__.py",
+        "quant/backtest/pipeline/reporter.py",
+        "quant/backtest/pipeline/storage.py",
+        "quant/backtest/pipeline/types.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/base.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/config/paths.py",
+        "quant/hl/symbols.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/engine.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/provenance.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/config/paths.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/operators/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/operators/exit.py",
+        "quant/backtest/pipeline/operators/gate.py",
+        "quant/backtest/pipeline/operators/signal.py",
+        "quant/backtest/pipeline/operators/universe.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/operators/exit.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/presets.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 56,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/operators/gate.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/scripts/check_breadth.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/operators/signal.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/presets.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/operators/universe.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/provenance.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/reporter.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/types.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/storage.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/types.py",
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/pipeline/types.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/backtest/portfolio_engine.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 366,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/backtest/presets.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/config/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/settings.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/config/market_calendar.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/config/paths.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/config/session_detect.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/config/settings.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/config/symbol_pool.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/core/rust_accel.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/operators/gate.py",
+        "quant/backtest/pipeline/provenance.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/scripts/check_breadth.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/dashboard/app.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/presets.py",
+        "quant/data/market_calendar.py",
+        "quant/hl/symbols.py",
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 1989,
+          "operation": "run"
+        },
+        {
+          "line": 361,
+          "operation": "run"
+        },
+        {
+          "line": 709,
+          "operation": "run"
+        },
+        {
+          "line": 1773,
+          "operation": "run"
+        },
+        {
+          "line": 1358,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/dashboard/gunicorn.conf.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/data/__init__.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/data/data_cleaner.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/data/market_store.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/data/fetch_crypto_perp.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/data/market_calendar.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/data/market_store.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/hl/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/hl/broker.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/signer.py",
+        "quant/hl/symbols.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/hl/client.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/hl/feed_watch.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/client.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/hl/rotation_driver.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/universe/hyperliquid_selector.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/hl/signal_auditor.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/broker.py",
+        "quant/hl/symbols.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/hl/signer.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/hl/symbols.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/alpha_engine.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/models.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/bar_watch.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/reference/trading/daily_report.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/drawdown_monitor.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/engine.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/config/market_calendar.py",
+        "quant/data/market_store.py",
+        "quant/hl/broker.py",
+        "quant/trading/__init__.py",
+        "quant/trading/alert.py",
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/state.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/event_log.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/exchange.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/exit_rules.py",
+      "role": "frozen_reference",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/health.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/monitor.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/order_manager.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/portfolio.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/portfolio_manager.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/risk.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/shadow_exchange.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/reference/trading/snapshot.py",
+      "role": "frozen_reference",
+      "imports": [
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/research/engineering_validation_20261024.py",
+      "role": "research_identity_only",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 47,
+          "operation": "Popen"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/research/factor_lab.py",
+      "role": "research_identity_only",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/research/regime_profiler.py",
+      "role": "research_identity_only",
+      "imports": [
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/research/release_rebuild_validation_20261024.py",
+      "role": "research_identity_only",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 34,
+          "operation": "run"
+        },
+        {
+          "line": 113,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/audit_hl_account.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/client.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/audit_hl_liquidity.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/client.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/backfill_hl_history.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/hl/feed_watch.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/backtest_hl_baseline.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/backtest/presets.py",
+        "quant/config/paths.py",
+        "quant/hl/symbols.py",
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/signal_builder.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 160,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/check_breadth.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/hl/symbols.py",
+        "quant/trading/__init__.py",
+        "quant/trading/state.py",
+        "quant/universe/data_refresh.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/code_check.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 46,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/compare_rust_py.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/backtest/presets.py",
+        "quant/config/paths.py",
+        "quant/trading/signal_builder.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 77,
+          "operation": "run"
+        },
+        {
+          "line": 122,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/compare_trades.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 54,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/deploy.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 221,
+          "operation": "run"
+        },
+        {
+          "line": 53,
+          "operation": "run"
+        },
+        {
+          "line": 246,
+          "operation": "run"
+        },
+        {
+          "line": 440,
+          "operation": "run"
+        },
+        {
+          "line": 329,
+          "operation": "run"
+        },
+        {
+          "line": 454,
+          "operation": "run"
+        },
+        {
+          "line": 371,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/deploy_rust_binary.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 105,
+          "operation": "run"
+        },
+        {
+          "line": 129,
+          "operation": "run"
+        },
+        {
+          "line": 73,
+          "operation": "run"
+        },
+        {
+          "line": 88,
+          "operation": "run"
+        },
+        {
+          "line": 145,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/export_to_parquet.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/healthcheck.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/scripts/deploy.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 376,
+          "operation": "run"
+        },
+        {
+          "line": 90,
+          "operation": "run"
+        },
+        {
+          "line": 70,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/init_trading_db.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/market_collector.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/market_calendar.py",
+        "quant/hl/client.py",
+        "quant/hl/symbols.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 578,
+          "operation": "run"
+        },
+        {
+          "line": 846,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/param_audit.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/presets.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/run_modular_backtest.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/pipeline/__init__.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 205,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/rust_contract_audit.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/sync_assets.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/sync_market_data.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/market_calendar.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 127,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/verify_integration.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/presets.py",
+        "quant/config/paths.py",
+        "quant/data/__init__.py",
+        "quant/data/market_store.py",
+        "quant/hl/symbols.py",
+        "quant/trading/__init__.py",
+        "quant/trading/models.py",
+        "quant/trading/pool_bridge.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/state.py",
+        "quant/trading/strategy_config.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/scripts/verify_ops_parity.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/scripts/check_breadth.py",
+        "quant/universe/data_refresh.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 58,
+          "operation": "run"
+        },
+        {
+          "line": 366,
+          "operation": "Popen"
+        },
+        {
+          "line": 261,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/tests/baseline_snapshot.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/conftest.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_alpha_refresh.py",
+      "role": "test",
+      "imports": [
+        "quant/universe/data_refresh.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_audit_regressions.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/engine.py",
+        "quant/backtest/pipeline/operators/exit.py",
+        "quant/backtest/pipeline/operators/gate.py",
+        "quant/backtest/pipeline/operators/signal.py",
+        "quant/backtest/pipeline/operators/universe.py",
+        "quant/backtest/pipeline/reporter.py",
+        "quant/backtest/pipeline/storage.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/core/rust_accel.py",
+        "quant/scripts/check_breadth.py",
+        "quant/scripts/run_modular_backtest.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 206,
+          "operation": "run"
+        },
+        {
+          "line": 208,
+          "operation": "run"
+        },
+        {
+          "line": 433,
+          "operation": "run"
+        },
+        {
+          "line": 449,
+          "operation": "run"
+        },
+        {
+          "line": 458,
+          "operation": "run"
+        },
+        {
+          "line": 470,
+          "operation": "run"
+        },
+        {
+          "line": 527,
+          "operation": "run"
+        },
+        {
+          "line": 533,
+          "operation": "run"
+        },
+        {
+          "line": 234,
+          "operation": "run"
+        },
+        {
+          "line": 467,
+          "operation": "run"
+        },
+        {
+          "line": 570,
+          "operation": "run"
+        },
+        {
+          "line": 570,
+          "operation": "run"
+        },
+        {
+          "line": 201,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_entry_readonly.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/pipeline/storage.py",
+        "quant/backtest/pipeline/types.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 32,
+          "operation": "run"
+        },
+        {
+          "line": 63,
+          "operation": "run"
+        },
+        {
+          "line": 76,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_fixes.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/backtest/portfolio_engine.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 70,
+          "operation": "run"
+        },
+        {
+          "line": 81,
+          "operation": "run"
+        },
+        {
+          "line": 95,
+          "operation": "run"
+        },
+        {
+          "line": 105,
+          "operation": "run"
+        },
+        {
+          "line": 192,
+          "operation": "run"
+        },
+        {
+          "line": 211,
+          "operation": "run"
+        },
+        {
+          "line": 235,
+          "operation": "run"
+        },
+        {
+          "line": 260,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_legacy_db_readonly.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/pipeline/storage.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 74,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_presets.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/__init__.py",
+        "quant/backtest/presets.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_source_boundary.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py",
+        "quant/backtest/pipeline/__init__.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/engine.py",
+        "quant/backtest/pipeline/operators/__init__.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/config/paths.py",
+        "quant/universe/__init__.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 218,
+          "operation": "run"
+        },
+        {
+          "line": 389,
+          "operation": "run"
+        },
+        {
+          "line": 508,
+          "operation": "run"
+        },
+        {
+          "line": 527,
+          "operation": "run"
+        },
+        {
+          "line": 248,
+          "operation": "run"
+        },
+        {
+          "line": 162,
+          "operation": "run"
+        },
+        {
+          "line": 446,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_backtest_traps.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/engine.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 47,
+          "operation": "run"
+        },
+        {
+          "line": 61,
+          "operation": "run"
+        },
+        {
+          "line": 73,
+          "operation": "run"
+        },
+        {
+          "line": 85,
+          "operation": "run"
+        },
+        {
+          "line": 104,
+          "operation": "run"
+        },
+        {
+          "line": 119,
+          "operation": "run"
+        },
+        {
+          "line": 132,
+          "operation": "run"
+        },
+        {
+          "line": 145,
+          "operation": "run"
+        },
+        {
+          "line": 166,
+          "operation": "run"
+        },
+        {
+          "line": 180,
+          "operation": "run"
+        },
+        {
+          "line": 193,
+          "operation": "run"
+        },
+        {
+          "line": 204,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_bar_watch.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_baseline_snapshot_boundary.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_breadth_engine_gate.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/__init__.py",
+        "quant/trading/state.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_breadth_judge.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_breakeven_exit.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_crypto_session_decouple.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/models.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_custom_factor_acceptance.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/pipeline/__init__.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/operators/exit.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 188,
+          "operation": "run"
+        },
+        {
+          "line": 335,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_completion.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py",
+        "quant/trading/state.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_completion_browser.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 64,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_data_consistency.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 195,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_env_isolation.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 42,
+          "operation": "run"
+        },
+        {
+          "line": 86,
+          "operation": "run"
+        },
+        {
+          "line": 111,
+          "operation": "run"
+        },
+        {
+          "line": 137,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/tests/test_dashboard_readonly.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_signal_timeline.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 95,
+          "operation": "run"
+        },
+        {
+          "line": 158,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_trade_details.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 101,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_dashboard_wsgi.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 65,
+          "operation": "run"
+        },
+        {
+          "line": 44,
+          "operation": "Popen"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_data_refresh.py",
+      "role": "test",
+      "imports": [
+        "quant/universe/__init__.py",
+        "quant/universe/data_refresh.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_duckdb_parquet_pipeline.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/engine.py",
+        "quant/backtest/pipeline/operators/__init__.py",
+        "quant/backtest/pipeline/reporter.py",
+        "quant/backtest/pipeline/storage.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/config/session_detect.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 234,
+          "operation": "run"
+        },
+        {
+          "line": 332,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_engine_exchange_switch.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_engine_fixes_20260816.py",
+      "role": "test",
+      "imports": [
+        "quant/dashboard/app.py",
+        "quant/trading/__init__.py",
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/state.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_engineering_validation_receipts.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_exit_rules_and_chaos.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_factor_pluggable.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/breakout.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_fill_path_finalize.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/__init__.py",
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/state.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_gate_shm_equivalence.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_go_config_evidence_regressions.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 486,
+          "operation": "run"
+        },
+        {
+          "line": 774,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_hl_infra_hardening.py",
+      "role": "test",
+      "imports": [
+        "quant/hl/broker.py",
+        "quant/hl/client.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_hl_signal_auditor.py",
+      "role": "test",
+      "imports": [
+        "quant/hl/feed_watch.py",
+        "quant/hl/rotation_driver.py",
+        "quant/hl/signal_auditor.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_hyperliquid_broker.py",
+      "role": "test",
+      "imports": [
+        "quant/hl/broker.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_hyperliquid_signer.py",
+      "role": "test",
+      "imports": [
+        "quant/hl/signer.py",
+        "quant/hl/symbols.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_init_trading_db.py",
+      "role": "test",
+      "imports": [
+        "quant/scripts/init_trading_db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_market_calendar.py",
+      "role": "test",
+      "imports": [
+        "quant/config/market_calendar.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_market_collector_shutdown.py",
+      "role": "test",
+      "imports": [
+        "quant/scripts/deploy.py",
+        "quant/scripts/market_collector.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 94,
+          "operation": "run"
+        },
+        {
+          "line": 119,
+          "operation": "run"
+        },
+        {
+          "line": 212,
+          "operation": "Popen"
+        },
+        {
+          "line": 262,
+          "operation": "run"
+        },
+        {
+          "line": 418,
+          "operation": "Popen"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_max_positions_gate.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_model_dispatch_regressions.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/universe/__init__.py",
+        "quant/universe/rolling_backtest.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_modular_backtest_pipeline.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/pipeline/__init__.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/provenance.py",
+        "quant/config/session_detect.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 98,
+          "operation": "run"
+        },
+        {
+          "line": 134,
+          "operation": "run"
+        },
+        {
+          "line": 155,
+          "operation": "run"
+        },
+        {
+          "line": 180,
+          "operation": "run"
+        },
+        {
+          "line": 209,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_nonbacktest_data_boundary.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 196,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_parquet_input_identity.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/adapter/duckdb_catalog.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/engine.py",
+        "quant/backtest/pipeline/operators/__init__.py",
+        "quant/backtest/pipeline/storage.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 81,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_path_tail_readonly.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 117,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pool_bridge.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/pool_bridge.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pool_rotation_roundtrip.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/db.py",
+        "quant/trading/pool_bridge.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pyo3_baseline.py",
+      "role": "test",
+      "imports": [
+        "quant/core/rust_accel.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pyo3_boundary_contract.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pyo3_breadth_gate.py",
+      "role": "test",
+      "imports": [
+        "quant/core/rust_accel.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pyo3_hyperliquid_fee.py",
+      "role": "test",
+      "imports": [
+        "quant/core/rust_accel.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_pyo3_source_isolation.py",
+      "role": "test",
+      "imports": [
+        "quant/core/rust_accel.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_reference_layout.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 102,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_risk_review_regressions.py",
+      "role": "test",
+      "imports": [
+        "quant/config/market_calendar.py",
+        "quant/core/rust_accel.py",
+        "quant/dashboard/app.py",
+        "quant/hl/broker.py",
+        "quant/hl/client.py",
+        "quant/scripts/check_breadth.py",
+        "quant/scripts/compare_rust_py.py",
+        "quant/scripts/compare_trades.py",
+        "quant/scripts/deploy.py",
+        "quant/scripts/healthcheck.py",
+        "quant/scripts/market_collector.py",
+        "quant/scripts/sync_market_data.py",
+        "quant/universe/__init__.py",
+        "quant/universe/data_refresh.py",
+        "quant/universe/db.py",
+        "quant/universe/models.py",
+        "quant/universe/rolling_backtest.py",
+        "quant/universe/rolling_engine.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_rollback_guards.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [
+        {
+          "line": 208,
+          "operation": "run"
+        },
+        {
+          "line": 210,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_rotation_freeze.py",
+      "role": "test",
+      "imports": [
+        "quant/universe/config.py",
+        "quant/universe/db.py",
+        "quant/universe/registry.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_run_real_hl.py",
+      "role": "test",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_session_detect.py",
+      "role": "test",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/config/session_detect.py",
+        "quant/trading/__init__.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_shm_gate_cache.py",
+      "role": "test",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/scripts/code_check.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_signal_builder_contract.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_signal_unification.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/presets.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_strategy_profile.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/signal_builder.py",
+        "quant/trading/strategy_config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_submit_confirm_chain.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/__init__.py",
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/state.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_sync_assets.py",
+      "role": "test",
+      "imports": [
+        "quant/scripts/sync_assets.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_system_audit_remaining.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/engine.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 243,
+          "operation": "run"
+        },
+        {
+          "line": 257,
+          "operation": "run"
+        },
+        {
+          "line": 281,
+          "operation": "run"
+        },
+        {
+          "line": 348,
+          "operation": "run"
+        }
+      ],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_task_board_regressions.py",
+      "role": "test",
+      "imports": [
+        "quant/backtest/__init__.py",
+        "quant/backtest/presets.py",
+        "quant/config/symbol_pool.py",
+        "quant/hl/broker.py",
+        "quant/hl/feed_watch.py",
+        "quant/hl/signal_auditor.py",
+        "quant/trading/__init__.py",
+        "quant/trading/db.py",
+        "quant/trading/models.py",
+        "quant/trading/signal_builder.py",
+        "quant/trading/state.py",
+        "quant/universe/__init__.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_template_factor.py",
+      "role": "test",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/factors/template_factor.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/tests/test_volume_gate_keys.py",
+      "role": "test",
+      "imports": [
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/__init__.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/alert.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/db.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/config/settings.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/factor_base.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/factors/__init__.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/breakout.py",
+        "quant/trading/factors/template_factor.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/factors/breakout.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/models.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/factors/template_factor.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/factor_base.py",
+        "quant/trading/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/models.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/pool_bridge.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py",
+        "quant/trading/db.py",
+        "quant/trading/strategy_config.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/signal_builder.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/session_detect.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/state.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/trading/strategy_config.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/trading/alert.py",
+        "quant/trading/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/universe/__init__.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/universe/asset_score_v2.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/trading/alert.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/config.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/presets.py",
+        "quant/config/paths.py",
+        "quant/trading/signal_builder.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/universe/context_features.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/data_refresh.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py",
+        "quant/hl/feed_watch.py",
+        "quant/hl/symbols.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/db.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/universe/config.py",
+        "quant/universe/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/universe/hyperliquid_selector.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/config/paths.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/models.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": false
+    },
+    {
+      "file": "quant/universe/momentum_selector.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/universe/config.py",
+        "quant/universe/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/quality_scorer.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py",
+        "quant/universe/config.py",
+        "quant/universe/db.py",
+        "quant/universe/models.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/registry.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/config.py",
+        "quant/universe/db.py",
+        "quant/universe/momentum_selector.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/report.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/universe/config.py",
+        "quant/universe/db.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/rolling_backtest.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/backtest/pipeline/base.py",
+        "quant/backtest/pipeline/operators/gate.py",
+        "quant/backtest/pipeline/types.py",
+        "quant/backtest/presets.py",
+        "quant/config/paths.py",
+        "quant/core/rust_accel.py",
+        "quant/hl/symbols.py",
+        "quant/trading/factor_base.py",
+        "quant/trading/factors/__init__.py",
+        "quant/trading/signal_builder.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/config.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 496,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/rolling_engine.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/backtest/engine.py",
+        "quant/hl/symbols.py",
+        "quant/trading/signal_builder.py",
+        "quant/universe/config.py",
+        "quant/universe/db.py",
+        "quant/universe/models.py"
+      ],
+      "dynamic_or_process_locations": [
+        {
+          "line": 120,
+          "operation": "run"
+        }
+      ],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/run_daily.py",
+      "role": "module_or_manual",
+      "imports": [
+        "quant/hl/symbols.py",
+        "quant/trading/__init__.py",
+        "quant/trading/alert.py",
+        "quant/trading/db.py",
+        "quant/trading/pool_bridge.py",
+        "quant/trading/state.py",
+        "quant/universe/asset_score_v2.py",
+        "quant/universe/config.py",
+        "quant/universe/context_features.py",
+        "quant/universe/data_refresh.py",
+        "quant/universe/db.py",
+        "quant/universe/models.py",
+        "quant/universe/quality_scorer.py",
+        "quant/universe/registry.py",
+        "quant/universe/report.py",
+        "quant/universe/rolling_engine.py"
+      ],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    },
+    {
+      "file": "quant/universe/taxonomy.py",
+      "role": "module_or_manual",
+      "imports": [],
+      "dynamic_or_process_locations": [],
+      "main_guard": true
+    }
+  ]
+}

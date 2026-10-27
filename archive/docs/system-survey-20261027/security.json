@@ -1,0 +1,96 @@
+{
+  "verification_policy": "Existing source + dated read-only runtime observations. No vulnerability exploitation, credential inspection, live order or blanket safe declaration.",
+  "controls": [
+    {
+      "id": "S1",
+      "boundary": "配置/密钥/进程身份",
+      "observed": "独立dashboard配置加载；real/collector/dashboard实际均admin",
+      "limit": "专用env加载不等于OS用户隔离；实际Agent授权权限未用凭据/API核实",
+      "evidence": [
+        "quant/dashboard/gunicorn.conf.py",
+        "quant/dashboard/app.py",
+        "quant-rs/crates/hl-client/src/config.rs"
+      ]
+    },
+    {
+      "id": "S2",
+      "boundary": "HTTP认证和监听",
+      "observed": "Python启动认证缺失拒绝，未认证请求实际401；Go serve有本地默认及显式no-auth路径",
+      "limit": "5002监听0.0.0.0；上游TLS/防火墙未验，不把BasicAuth等同传输加密",
+      "evidence": [
+        "quant/dashboard/app.py",
+        "quant/dashboard/gunicorn.conf.py",
+        "quant-go/pkg/serve/server.go"
+      ]
+    },
+    {
+      "id": "S3",
+      "boundary": "出站HTTP/WS",
+      "observed": "客户端白名单/IP检查、默认HTTPS/WSS、超时退避与重连，reqwest使用rustls路径",
+      "limit": "没有实测恶意重定向/DNS变化、实际吊销校验或全依赖漏洞扫描",
+      "evidence": [
+        "quant/hl/client.py",
+        "quant/hl/feed_watch.py",
+        "quant-rs/crates/hl-client/src/client.rs",
+        "quant-rs/Cargo.lock"
+      ]
+    },
+    {
+      "id": "S4",
+      "boundary": "数据持久化",
+      "observed": "面板mode=ro；引擎WAL/busy timeout；池和证据的受控事务；显式源边界",
+      "limit": "Go部分检查直接主库且失败echo0；schema由源码核对，未读生产主库",
+      "evidence": [
+        "quant/dashboard/app.py",
+        "quant/trading/db.py",
+        "quant-rs/bins/xnlh-real/src/db.rs",
+        "quant-go/pkg/ops/check.go",
+        "quant-go/pkg/ops/control.go"
+      ]
+    },
+    {
+      "id": "S5",
+      "boundary": "交易与恢复",
+      "observed": "flock、强类型、cloid、pending、degraded、SL及即时落盘路径存在；既有对应回归",
+      "limit": "本轮没有自然成交验证，不以编译/空仓/源码存在证明所有组合安全",
+      "evidence": [
+        "quant-rs/bins/xnlh-real/src/lock.rs",
+        "quant-rs/bins/xnlh-real/src/engine.rs",
+        "quant-rs/crates/hl-client/src/client.rs"
+      ]
+    },
+    {
+      "id": "S6",
+      "boundary": "风险与门禁",
+      "observed": "权益可信度、日损/峰值/连亏持久化、Gate缺失/陈旧拦新入场，退出独立",
+      "limit": "资金流中性NAV未启用；阈值不是保证最大实际损失的硬上限",
+      "evidence": [
+        "quant-rs/bins/xnlh-real/src/breaker.rs",
+        "quant-rs/bins/xnlh-real/src/gate.rs"
+      ]
+    },
+    {
+      "id": "S7",
+      "boundary": "监控/告警",
+      "observed": "ops heartbeat、Go消费者、Rust/Python Telegram发送和失败记录",
+      "limit": "发送、收件、检查任务执行、新鲜度各不同；未实发告警；无告警不证明健康",
+      "evidence": [
+        "quant-rs/bins/xnlh-ops/src/heartbeat.rs",
+        "quant-rs/bins/xnlh-real/src/alert.rs",
+        "quant/trading/alert.py",
+        "quant-go/pkg/ops/check.go"
+      ]
+    },
+    {
+      "id": "S8",
+      "boundary": "发布/回退/备份",
+      "observed": "来源/摘要/stage/运行核验和回退守卫有现有入口；每日两种SQLite备份作业实际存在",
+      "limit": "未执行回退/恢复；四个保护目录未读，旧包可回退性/保留政策未重新验证",
+      "evidence": [
+        "quant/scripts/deploy_rust_binary.py",
+        "quant-go/pkg/ops/deploy.go",
+        "quant-go/pkg/ops/diff.go"
+      ]
+    }
+  ]
+}

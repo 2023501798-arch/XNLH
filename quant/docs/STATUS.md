@@ -38,6 +38,14 @@
 Go logs 可读取日志；check --remote/status/doctor 部分路径直接读生产主库，
 不能绕过 AGENTS 的副本与授权要求。今天日志获取用了临时本地 SSH 适配，未改生产配置。
 
+## 调查补充（不更新为实时财务验收）
+
+- 现役调用和六条数据链已梳理，见[调查报告](../../archive/docs/SYSTEM_SURVEY_20261027.md)；后续候选 A/B/C 见 TASK_BOARD。
+- 两条 03:00/03:10 UTC 计划已辨明为账本/选股库备份，不再是未归属任务；恢复能力未验。
+- 面板已由 Gunicorn 提供；仍列 dca，但现场 unit not-found。页面报价、引擎输入与采样文件不能合用一个健康结论。
+- 服务用户均为 admin；5002 全 IPv4 监听、未认证请求 401。未核公网 TLS/防火墙与实际钱包授权。
+- 这组补充来自本会话只读返回，完整独立原始转录未留存；[证据分级](../../archive/docs/system-survey-20261027/runtime.json)。
+
 ## 当前功能状态
 
 - 实盘为 Rust xnlh-real；Python 承担选股、行情采集、只读面板，Go 为运维工具。

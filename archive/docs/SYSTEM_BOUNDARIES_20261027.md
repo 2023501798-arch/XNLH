@@ -3,6 +3,7 @@
 本图固定于仓内基点 586320a9246d2a9eb084ef4fd8727b5e0a57f569。
 阶段一（4f696bb）只读本地源码、模板与已有材料；阶段二随后只读核对云端元数据/服务/产物，见[实物清单](SYSTEM_PHYSICAL_INVENTORY_20261027.md)。全程不读数据库内容或凭据。
 用户目标是职责、入口、数据、状态和变更影响清楚；不是新增平台、自动重构或证明全部代码无缺陷。
+正式调用、六条数据链及有限整改计划见[调查报告](SYSTEM_SURVEY_20261027.md)。
 当前工作入口为 [任务面板](../../quant/docs/TASK_BOARD.md)，带时间的运行事实为 [STATUS](../../quant/docs/STATUS.md)。
 
 ## 1. 系统身份与环境
@@ -16,7 +17,7 @@
 | scratch/ | 当次探针、临时副本和交付副本 | 单次任务生命周期 | 不能充当正式源码或永久文档入口 |
 | 日常面板 | 解释运行和交易事实 | API 对应的数据、时间与来源 | 页面价格跳动不证明引擎数据链正常；它也不是开发任务管理器 |
 
-云端根层、bin、backup、data及主要服务已做只读实物清单；四个受保护目录和两条cron入口仍未核实。本图不宣称已清理服务器或穷尽所有备份/配置。
+云端根层、bin、backup、data及主要服务已做只读实物清单；四个受保护目录未读；两条cron已在正式调查辨明为每日备份。本图不宣称已清理服务器或穷尽所有备份/配置。
 本轮未将本地和云端面板互联，也未选择新增本地开发平台。
 
 ## 2. 运行主线
@@ -62,7 +63,7 @@ market_collector 的存活或 TTL 日志，不能证明 alpha_os 的 K 线新鲜
 | M08 运维控制台 | [Go CLI](../../quant-go/cmd/xnlh-ctl/main.go)、pkg/ops | 参数、配置、SSH/API → 状态/日志、发布或控制 | logs 是日志读取；check/status/doctor 可能读主库；deploy/trip/kill 等有写副作用 | 本地手动工具；不能因工具名是“检查”就推断无副作用 |
 | M09 运行面板 | [app.py](../../quant/dashboard/app.py)、[Gunicorn](../../quant/dashboard/gunicorn.conf.py)、共享 HTML/JS | 只读数据库、服务探针、服务端/浏览器价格 → 展示 API/UI | .env.dashboard 认证、行情线程；数据库只读 | 云端现役 Python/Gunicorn；本地启动按本地配置解析数据，浏览器看到的是所访问服务器的数据 |
 | M10 Go serve | [serve/server.go](../../quant-go/pkg/serve/server.go) | 本地配置/数据/行情 → Go HTTP API 与内嵌页面 | 部分资源与 Python 共享并由门禁核对 | 存在的可选手动入口；不是已部署云端面板或开发工作台 |
-| M11 回测与实验 | [主 CLI](../../quant/scripts/run_modular_backtest.py)、[pipeline](../../quant/backtest/pipeline/)、sltp-engine | 明确的数据/时间/算子 → 交易、曲线、实验台账 | 实际运行会写实验输出；list/compare 保持只读 | 现役离线研究；不会向生产下单 |
+| M11 回测与实验 | [主 CLI](../../quant/scripts/run_modular_backtest.py)、[pipeline](../../quant/backtest/pipeline/)、sltp-engine | 明确的数据/时间/算子 → 交易、曲线、实验台账 | 实际运行会写实验输出；list/compare 保持只读 | 研究入口在役；SLTPEngine 另被现役选股调用，不向生产下单 |
 | M12 Rust 计算扩展及其他 CLI | quant-pyo3、backtest-cli/rolling-cli/portfolio-cli/hl-sync | Python/CLI 数据与参数 → 计算结果或行情同步 | 已安装 quant_rs 扩展与源码 workspace 不自动同步；hl-sync 不是纯计算 | 本地计算/手动工具；不是额外实盘进程 |
 | M13 共享 Python 与冻结参考 | [trading/__init__](../../quant/trading/__init__.py)、[参考目录](../../quant/reference/trading/) | 共享状态/信号或测试输入 → 对应输出 | trading.* 保留兼容搜索；生产清单排除十六个冻结实现 | 共享模块在役，冻结执行仅对照/测试；不能把整个 trading 判死或判实盘 |
 | M14 研究与验证交付 | [研究规范](../../quant/research/README.md)、[code_check](../../quant/scripts/code_check.py)、deploy_rust_binary、Go deploy | 研究输入/固定源/清单 → 研究结论、验证收据、发布物 | 研究和构建可写本地；实际发布须既有授权；verify_ops_parity 为运维行为对账 | 本地开发/交付工具，不是生产资金逐笔核账 |
@@ -105,6 +106,7 @@ market_collector 的存活或 TTL 日志，不能证明 alpha_os 的 K 线新鲜
 | 构建范围 | quant-rs/Cargo.toml workspace；锁文件、native 二进制和已安装扩展分别核对 |
 | 新旧门禁 | [镜像终验](GATE_SHM_EQUIVALENCE_FIX_CODEX_20261026.md)与对应完整收据；是本地输入正确性，不是实盘事件证明 |
 
+后续正式调查补齐选股经 rolling_engine 调用 SLTPEngine 的关系，详见调查报告。
 这是边界核对，不是全量代码质量审计；没有逐行重审所有源码或新增性能/形式化要求。
 
 ## 6. 本轮优化与停止条件
@@ -119,7 +121,7 @@ market_collector 的存活或 TTL 日志，不能证明 alpha_os 的 K 线新鲜
 已有事实不冒充新核查；活跃文档数不增加。只做文档级检查，不跑全量门禁。
 没有删库、清云端备份、修改 unit/cron、移动实现目录或重写调用关系。
 
-## 7. 后续整理的具体顺序（候选，未实施）
+## 7. 原后续顺序（被正式调查计划细化，未实施）
 
 | 顺序 | 小范围 | 产物 / 验收 | 需另定的动作 |
 |---|---|---|---|
@@ -127,6 +129,7 @@ market_collector 的存活或 TTL 日志，不能证明 alpha_os 的 K 线新鲜
 | 2 | 沿现役输入→处理→落盘→执行→观测检查可见性 | 对每条链给当前入口、最近成功/失败的证据及有限缺项；复用现有页面能力 | 实现页面/状态接口前确认有限改动，避免新增平行工作台 |
 | 3 | 仅处理已确认的边界冲突 | 一项实际冲突、一组真实入口回归、一个明确结束点 | 不因文件旧或名字不整齐就重构；核心/目录/生产仍按现有规则 |
 
+当前后续顺序以[正式调查第7节](SYSTEM_SURVEY_20261027.md#7-有限后续计划与验收)为准，以下保留阶段一提议的来源。
 本轮确认的文档漂移已通过状态入口和历史分离处理。
 其余 README 的历史描述、Go 某些检查直接读主库等登记为后续核对关注点，不在本批偷偷改规则或运维行为。
 用户的情绪与精力负担不自动变成新增工单；没有新事实时不继续扩大扫描。

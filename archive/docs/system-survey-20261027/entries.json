@@ -1,0 +1,168 @@
+{
+  "python_scripts": [
+    {
+      "file": "quant/scripts/audit_hl_account.py",
+      "kind": "manual_compatibility",
+      "why_retained": "Go account replaces daily usage; retained tests/compatibility",
+      "side_effect_boundary": "external account API, config and account address"
+    },
+    {
+      "file": "quant/scripts/audit_hl_liquidity.py",
+      "kind": "manual_compatibility",
+      "why_retained": "Go liquidity is current manual entry; deploy manifest retains source",
+      "side_effect_boundary": "public network orderbook; no order execution"
+    },
+    {
+      "file": "quant/scripts/backfill_hl_history.py",
+      "kind": "manual_data_maintenance",
+      "why_retained": "Explicit historical backfill; not resident service",
+      "side_effect_boundary": "network and writable candle database"
+    },
+    {
+      "file": "quant/scripts/backtest_hl_baseline.py",
+      "kind": "offline_baseline",
+      "why_retained": "Legacy benchmark source retained",
+      "side_effect_boundary": "explicit data and offline computation"
+    },
+    {
+      "file": "quant/scripts/check_breadth.py",
+      "kind": "shared_validation",
+      "why_retained": "Python parity/reference and conditional run_daily gate computation",
+      "side_effect_boundary": "reads data; callers may mirror state"
+    },
+    {
+      "file": "quant/scripts/code_check.py",
+      "kind": "local_validation",
+      "why_retained": "Fast/full checks; not routine production inspection",
+      "side_effect_boundary": "subprocesses, caches and optional private SHM snapshots"
+    },
+    {
+      "file": "quant/scripts/compare_rust_py.py",
+      "kind": "local_validation",
+      "why_retained": "Full gate calls it",
+      "side_effect_boundary": "native CLI and local data"
+    },
+    {
+      "file": "quant/scripts/compare_trades.py",
+      "kind": "manual_compatibility",
+      "why_retained": "Go trades preferred for normal use",
+      "side_effect_boundary": "local ledger reads"
+    },
+    {
+      "file": "quant/scripts/deploy.py",
+      "kind": "delivery_compatibility",
+      "why_retained": "Go manifest parity/reference plus authorized maintenance entry",
+      "side_effect_boundary": "remote writes and service restarts when executed"
+    },
+    {
+      "file": "quant/scripts/deploy_rust_binary.py",
+      "kind": "delivery",
+      "why_retained": "Authorized Rust build/release/guarded rollback",
+      "side_effect_boundary": "build outputs, upload, backup, replace and service lifecycle"
+    },
+    {
+      "file": "quant/scripts/export_to_parquet.py",
+      "kind": "manual_data_maintenance",
+      "why_retained": "SQLite read-only to Parquet export for research catalog",
+      "side_effect_boundary": "writes chosen output; no missing import implies retirement"
+    },
+    {
+      "file": "quant/scripts/healthcheck.py",
+      "kind": "manual_compatibility",
+      "why_retained": "Reference regression; Go check is daily entry with actual permissions reviewed",
+      "side_effect_boundary": "local data/process/network checks depend on flags"
+    },
+    {
+      "file": "quant/scripts/init_trading_db.py",
+      "kind": "setup",
+      "why_retained": "Empty database schema initialization/deploy/tests",
+      "side_effect_boundary": "database creation and schema writes"
+    },
+    {
+      "file": "quant/scripts/market_collector.py",
+      "kind": "resident",
+      "why_retained": "xnlh-market-collector unit",
+      "side_effect_boundary": "public network, gzip append, locks and TTL file deletion"
+    },
+    {
+      "file": "quant/scripts/param_audit.py",
+      "kind": "local_validation",
+      "why_retained": "Full gate calls it",
+      "side_effect_boundary": "source parameter parsing"
+    },
+    {
+      "file": "quant/scripts/run_modular_backtest.py",
+      "kind": "offline_main",
+      "why_retained": "Main research CLI; query mode read-only",
+      "side_effect_boundary": "normal runs write experiments/report, query modes do not"
+    },
+    {
+      "file": "quant/scripts/rust_contract_audit.py",
+      "kind": "local_validation",
+      "why_retained": "Full gate calls it",
+      "side_effect_boundary": "static Rust source scan"
+    },
+    {
+      "file": "quant/scripts/sync_assets.py",
+      "kind": "local_maintenance",
+      "why_retained": "Shared Python/Go resource check/sync",
+      "side_effect_boundary": "--check read-only; explicit sync writes local assets"
+    },
+    {
+      "file": "quant/scripts/sync_market_data.py",
+      "kind": "manual_compatibility",
+      "why_retained": "Retained regression target",
+      "side_effect_boundary": "network/data write paths depend on flags"
+    },
+    {
+      "file": "quant/scripts/verify_integration.py",
+      "kind": "local_validation",
+      "why_retained": "Full gate calls it; frozen references involved",
+      "side_effect_boundary": "isolated simulation and explicit input selection"
+    },
+    {
+      "file": "quant/scripts/verify_ops_parity.py",
+      "kind": "local_validation",
+      "why_retained": "Python/Rust ops behavior comparison, not live financial audit",
+      "side_effect_boundary": "default isolated/parity; refresh-full intentionally copies DBs and refreshes data"
+    }
+  ],
+  "go_root_commands": [
+    "version",
+    "-v",
+    "--version",
+    "help",
+    "-h",
+    "--help",
+    "check",
+    "breadth",
+    "account",
+    "probe",
+    "trades",
+    "compare",
+    "deploy",
+    "sync",
+    "logs",
+    "liquidity",
+    "halt",
+    "trip",
+    "untrip",
+    "status",
+    "diff",
+    "serve",
+    "config",
+    "doctor",
+    "reconcile",
+    "db"
+  ],
+  "rust_production_binaries": [
+    "xnlh-real",
+    "xnlh-ops"
+  ],
+  "resident_units": [
+    "xnlh-real",
+    "xnlh-dashboard",
+    "xnlh-market-collector"
+  ],
+  "research_and_archive_rule": "Only active consumers are traced deeply; manual CLI and tests are not dead code by absence of imports."
+}
