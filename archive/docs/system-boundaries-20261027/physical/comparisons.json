@@ -1,0 +1,32 @@
+{
+  "quant/scripts/market_collector.py": {
+    "local_sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+    "production_sha256": "5e0768b2101ece337fb47de1b7594481cee0085964eaa77edd840a4f0c524068",
+    "byte_equal": true
+  },
+  "quant/dashboard/app.py": {
+    "local_sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+    "production_sha256": "7851f552c9081e493ec18b6d5051cd60db5a8248321f6428fd78df2981024844",
+    "byte_equal": true
+  },
+  "quant/dashboard/gunicorn.conf.py": {
+    "local_sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+    "production_sha256": "ef4100a58d955bdfb41a2322dc83da55260546f2b3a087e845c9d3752e26c8af",
+    "byte_equal": true
+  },
+  "quant/config/paths.py": {
+    "local_sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+    "production_sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+    "byte_equal": true
+  },
+  "quant/trading/__init__.py": {
+    "local_sha256": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455",
+    "production_sha256": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455",
+    "byte_equal": true
+  },
+  "rust_ops_artifact": {
+    "local": "37e74926c2b8aaa2afaf1bf0de6dce67f2f37e98ff74874344b91cf723285210",
+    "production": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+    "meaning": "Different artifacts, not automatic deployment authorization or drift diagnosis."
+  }
+}

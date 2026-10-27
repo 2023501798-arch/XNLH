@@ -17,5 +17,7 @@
     "subagents_used": false
   },
   "new_link_errors": [],
-  "incoming_anchor_links": []
+  "incoming_anchor_links": [],
+  "scope": "phase_1_document_checks_at_4f696bb",
+  "later_physical_scope": "physical/verification.json"
 }
