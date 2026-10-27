@@ -1,0 +1,15 @@
+{
+  "business_candidate": "9f65d6b467ebc8f1ee6f5147d5fba9dda1861250",
+  "source_manifest_unchanged": true,
+  "new_document_link_errors": [],
+  "rule_files_unchanged": true,
+  "python_and_rust_business_sources_unchanged": true,
+  "historical_task_entries_retained": 206,
+  "old_originals_lossless": true,
+  "full_gate_passed": true,
+  "first_failed_gate_retained": true,
+  "first_python_failure_cause": "not established; isolated and final full reruns passed",
+  "local_tool_restored": true,
+  "production_access": false,
+  "subagents_used": false
+}
