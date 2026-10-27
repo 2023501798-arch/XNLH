@@ -9,7 +9,7 @@
 |---|---|---|
 | 本轮整理基点 | origin/main 586320a9246d2a9eb084ef4fd8727b5e0a57f569 | 2026-10-27 本地 fetch，本批尚未合 |
 | 门禁镜像补足 | b92e684 已为主干祖先，本地工具无需生产部署 | [最终业务源 83009fe 收据](../../archive/docs/gate-shm-equivalence-20261026/full.json) |
-| 最近完整代码门禁 | 83009fe：13/13，634 passed / 5 skipped，直接退出 0 | 2026-10-26 14:37:02 UTC 开始；本批未重跑 |
+| 最近完整代码门禁 | B候选0e01c60：13/13，659 passed / 5 skipped，直接退出 0 | 2026-10-27 12:11:57 UTC 开始；87.18秒，尚未合/发布 |
 | real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-27 05:20:55 UTC 再核文件及运行进程摘要一致 |
 | ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-27 05:20:55 UTC 再核磁盘摘要；不是 Go xnlh-ctl |
 | Python 现役交付 | 面板 f70b9b4 发布、目录兼容 c10077f 发布、collector 6860c98 发布均有收据 | [面板](../../archive/docs/T_DEP_20261026_DASHBOARD_DATA_CONSISTENCY_CODEX.md) / [目录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md) / [采集器](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md) |
@@ -52,6 +52,13 @@ Go logs 可读取日志；check --remote/status/doctor 部分路径直接读生�
 - 最终完整检查13/13、直接0；首轮一条合成回测重复一致性测试失败，单独复跑和最终整轮通过，原因未明，记录未撤回。
 - 本地现用 xnlh-ctl 仍保持原 SHA 25f20fdc；门禁临时构建后已恢复。没有改变云端工具/服务/数据。
 - [修复及完整记录](../../archive/docs/GO_INSPECTION_FIX_CODEX_20261027.md)。本分支待合，不把候选能力当现用工具行为。
+
+## 面板运行说明候选（未发布）
+
+- B 批在现有系统页逐链显示引擎落盘、闭合 K 线、两类样本、池配置、门禁、巡检与告警回执；计划登记和浏览器报价另列。
+- 固定业务0e01c60：定向114通过、完整13/13；电脑/手机私有数据页面已查看。缺失、过期、失败不会续用旧成功。
+- 云端仍是上方带时点记录的现役面板，候选未发布；这不是一次新生产核查。F4 仅作输入边界观察，选股/突破逻辑未改。
+- [实现、截图与收据](../../archive/docs/DASHBOARD_RUNTIME_CODEX_20261027.md)。当前分支包含A与B；C资产处置未开始。
 
 ## 当前功能状态
 

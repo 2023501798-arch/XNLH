@@ -1,0 +1,36 @@
+FFFF                                                                     [100%]
+=================================== FAILURES ===================================
+______ test_system_runtime_missing_sources_are_explicit_without_creating _______
+quant/tests/test_dashboard_runtime.py:70: in test_system_runtime_missing_sources_are_explicit_without_creating
+    assert 'dca' not in [s['name'] for s in data['services']]
+E   AssertionError: assert 'dca' not in ['xnlh-real', 'xnlh-dashboard', 'xnlh-market-collector', 'dca', 'breadth-gate']
+_________ test_system_runtime_keeps_independent_facts_and_is_readonly __________
+quant/tests/test_dashboard_runtime.py:86: in test_system_runtime_keeps_independent_facts_and_is_readonly
+    assert check(data,'engine_heartbeat')['status']=='ok'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quant/tests/test_dashboard_runtime.py:41: in check
+    return next(row for row in payload['runtime']['checks'] if row['id']==name)
+                               ^^^^^^^^^^^^^^^^^^
+E   KeyError: 'runtime'
+_____________ test_runtime_latest_failure_is_not_hidden_by_old_ok ______________
+quant/tests/test_dashboard_runtime.py:105: in test_runtime_latest_failure_is_not_hidden_by_old_ok
+    assert check(data,'heartbeat_job')['status']=='error'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quant/tests/test_dashboard_runtime.py:41: in check
+    return next(row for row in payload['runtime']['checks'] if row['id']==name)
+                               ^^^^^^^^^^^^^^^^^^
+E   KeyError: 'runtime'
+____________ test_runtime_fetch_failure_does_not_reuse_old_success _____________
+quant/tests/test_dashboard_runtime.py:111: in test_runtime_fetch_failure_does_not_reuse_old_success
+    assert check(client.get('/api/system_status').json,'engine_heartbeat')['status']=='ok'
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+quant/tests/test_dashboard_runtime.py:41: in check
+    return next(row for row in payload['runtime']['checks'] if row['id']==name)
+                               ^^^^^^^^^^^^^^^^^^
+E   KeyError: 'runtime'
+=========================== short test summary info ============================
+FAILED quant/tests/test_dashboard_runtime.py::test_system_runtime_missing_sources_are_explicit_without_creating
+FAILED quant/tests/test_dashboard_runtime.py::test_system_runtime_keeps_independent_facts_and_is_readonly
+FAILED quant/tests/test_dashboard_runtime.py::test_runtime_latest_failure_is_not_hidden_by_old_ok
+FAILED quant/tests/test_dashboard_runtime.py::test_runtime_fetch_failure_does_not_reuse_old_success
+4 failed in 2.28s
