@@ -10,8 +10,8 @@
 | 本轮整理基点 | origin/main 586320a9246d2a9eb084ef4fd8727b5e0a57f569 | 2026-10-27 本地 fetch，本批尚未合 |
 | 门禁镜像补足 | b92e684 已为主干祖先，本地工具无需生产部署 | [最终业务源 83009fe 收据](../../archive/docs/gate-shm-equivalence-20261026/full.json) |
 | 最近完整代码门禁 | 83009fe：13/13，634 passed / 5 skipped，直接退出 0 | 2026-10-26 14:37:02 UTC 开始；本批未重跑 |
-| real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-25 发布、10-26 13:41 UTC 文件复核；今天未重读二进制 |
-| ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-26 13:41 UTC 文件复核；不是 Go xnlh-ctl |
+| real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-27 05:20:55 UTC 再核文件及运行进程摘要一致 |
+| ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-27 05:20:55 UTC 再核磁盘摘要；不是 Go xnlh-ctl |
 | Python 现役交付 | 面板 f70b9b4 发布、目录兼容 c10077f 发布、collector 6860c98 发布均有收据 | [面板](../../archive/docs/T_DEP_20261026_DASHBOARD_DATA_CONSISTENCY_CODEX.md) / [目录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md) / [采集器](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md) |
 
 源码、磁盘产物、进程载入版本和事件验收是不同事实；本地主干更新不意味云端自动升级。
@@ -20,7 +20,7 @@
 ## 最近的生产运行观察
 
 取自本会话 2026-10-27 04:24–04:30 UTC 只读服务/日志输出（北京时间 12:24–12:30）。
-本轮文档整理没有再次连接生产；以下不是新数据库副本财务验收。
+阶段二另于05:20:55 UTC复核文件/服务，三个PID与下表相同；[实物清单](../../archive/docs/SYSTEM_PHYSICAL_INVENTORY_20261027.md)。以下04:24–04:30账户/门禁数值仍只来自当时日志，不是新数据库副本财务验收。
 
 | 项目 | 当时观察 |
 |---|---|
