@@ -1,0 +1,25 @@
+{
+  "source_commit": "3c74b633d29cb60650b5fe0696b8230c4e181f95",
+  "frontend_files_equal_to_baseline": true,
+  "backend_unchanged_from": "34501cb",
+  "final_full_gate": "13/13",
+  "final_returncode": 0,
+  "final_tests": "657 passed, 5 skipped",
+  "targeted_tests": "112 passed",
+  "first_full_failure_retained": true,
+  "first_failure_cause": "not established",
+  "original_B_sources_retained_in_ancestors": [
+    "0e01c60",
+    "34501cb"
+  ],
+  "original_task_count": 206,
+  "thirteen_criteria_retained": true,
+  "document_link_errors": [],
+  "local_cli_restored": true,
+  "rule_strategy_risk_ledger_changes": false,
+  "production_connected": false,
+  "subagents_used": false,
+  "main_merged": false,
+  "deployed": false,
+  "own_scratch_removed": true
+}

@@ -1,0 +1,24 @@
+{
+  "ui_baseline": "31b4eb437879eda75bcbf0cf69bd20444fe3b6b1",
+  "frontend_files_equal_to_baseline": {
+    "quant/dashboard/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+    "quant/dashboard/static/js/panel.js": "712a7497f8939b018a14fda55462631ac87cf1e3764a7f8216384516b6e56f47",
+    "quant/dashboard/static/css/panel.css": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449",
+    "quant-go/pkg/serve/assets/templates/terminal_v6.html": "7c27d047f2952335bcc67ab992f60d294b55237b3513b1d749590fc60180c827",
+    "quant-go/pkg/serve/assets/static/js/panel.js": "712a7497f8939b018a14fda55462631ac87cf1e3764a7f8216384516b6e56f47",
+    "quant-go/pkg/serve/assets/static/css/panel.css": "a8028b82a311ccfac489e7c73b991bc1370e8b80f2b5c1eddc2e68097c19e449"
+  },
+  "changed_paths": [
+    "quant-go/pkg/serve/assets/static/css/panel.css",
+    "quant-go/pkg/serve/assets/static/js/panel.js",
+    "quant-go/pkg/serve/assets/templates/terminal_v6.html",
+    "quant/dashboard/static/css/panel.css",
+    "quant/dashboard/static/js/panel.js",
+    "quant/dashboard/templates/terminal_v6.html",
+    "quant/docs/TASK_BOARD.md",
+    "quant/tests/test_dashboard_runtime_browser.py"
+  ],
+  "backend_unchanged_from": "34501cb37ff5a354e9f879cd5cf45e1c2c83d7da",
+  "strategy_risk_ledger_unchanged": true,
+  "production_connected": false
+}
