@@ -89,6 +89,7 @@ func TestCollectManifest(t *testing.T) {
 		"quant/backtest/engine.py",
 		"quant/backtest/presets.py",
 		"quant/dashboard/app.py",
+		"quant/dashboard/runtime_status.py",
 		"quant/dashboard/static/manifest.json",
 		"quant/requirements.txt",
 		"quant/data/hl_meta.json",

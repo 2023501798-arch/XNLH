@@ -561,7 +561,7 @@ function renderParams() {
 
 async function fetchFreshness() {
   const d = await api('/api/data_status');
-  DATA.freshness = d ? (d.ohlcv_1h || []) : [];
+  DATA.freshness = d && Array.isArray(d.ohlcv_1h) ? d.ohlcv_1h : [];
 }
 
 async function fetchPriceHistory() {
@@ -576,7 +576,8 @@ async function fetchDataCenter() {
 
 async function fetchSystemStatus() {
   const d = await api('/api/system_status');
-  DATA.system = d || {};
+  DATA.system = d && typeof d === 'object' && Array.isArray(d.services) ? d : {};
+  DATA.systemReceivedAt = Object.keys(DATA.system).length ? Date.now() : 0;
 }
 
 let marketRadarData = [];
@@ -1517,11 +1518,15 @@ function renderFreshness() {
     const lastTs = parseUtc(item.last_ts);
     if (isNaN(lastTs)) {
       html += `<div class="fresh-row">
-        <span class="fresh-sym">${item.symbol}</span>
+        <span class="fresh-sym">${esc(item.symbol)}</span>
         <span class="fresh-ts">--:--:-- (${item.cnt} rows)</span>
         <span class="fresh-lag stale">N/A</span>
         <span class="fresh-dot stale"></span>
       </div>`;
+      return;
+    }
+    if (lastTs + 3600000 > now) {
+      html += `<div class="fresh-row"><span class="fresh-sym">${esc(item.symbol)}</span><span class="fresh-ts">未闭合或时间在未来</span><span class="fresh-lag stale">未核实</span></div>`;
       return;
     }
     const lagMin = Math.floor((now - lastTs) / 60000);
@@ -1529,10 +1534,10 @@ function renderFreshness() {
     const effLag = Math.max(0, lagMin - 60);
     let lagStr = effLag + 'm前';
     if (effLag >= 60) lagStr = Math.floor(effLag / 60) + 'h ' + (effLag % 60) + 'm前';
-    let cls = effLag <= 30 ? 'ok' : effLag <= 90 ? 'warn' : 'stale';
+    let cls = now - lastTs <= 150*60000 ? 'ok' : now - lastTs <= 180*60000 ? 'warn' : 'stale';
     const closeTimeStr = new Date(lastTs + 3600000).toISOString().slice(11, 16);
     html += `<div class="fresh-row">
-      <span class="fresh-sym">${item.symbol}</span>
+      <span class="fresh-sym">${esc(item.symbol)}</span>
       <span class="fresh-ts">${closeTimeStr} 更新 (${item.cnt} rows)</span>
       <span class="fresh-lag ${cls}">${lagStr}</span>
       <span class="fresh-dot ${cls}"></span>
@@ -1575,38 +1580,100 @@ function renderDataCenter() {
 // =====================
 // RENDER: System Info (v6: 服务 + 资源并入 SYSTEM 面板, 原来散在 topbar sys-mini)
 // =====================
+function tickRuntime() {
+  const age = Date.now() - DATA.systemReceivedAt;
+  if (DATA.systemReceivedAt && (!Number.isFinite(age) || age < 0 || age > 90000)) {
+    DATA.system = {};
+    DATA.systemReceivedAt = 0;
+  }
+  renderSystemInfo();
+  updateTopbar();
+}
+function serviceRows(sys) {
+  return Array.isArray(sys.services) ? sys.services.filter(s => s && typeof s === 'object' && typeof s.name === 'string') : [];
+}
+function currentSystemView() {
+  const age = Date.now() - DATA.systemReceivedAt;
+  return Number.isFinite(age) && age >= 0 && age <= 90000 ? (DATA.system || {}) : {};
+}
+function runtimeStamp(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/.test(value)) return NaN;
+  const t = Date.parse(value.replace(' ', 'T') + 'Z');
+  return Number.isFinite(t) && new Date(t).toISOString().slice(0,19).replace('T',' ') === value ? t : NaN;
+}
+function renderRuntime() {
+  const body = document.getElementById('runtime-body');
+  const jobs = document.getElementById('runtime-jobs');
+  const host = document.getElementById('runtime-host');
+  if (!body || !jobs || !host) return;
+  const rt = currentSystemView().runtime;
+  const age = rt ? Date.now() - runtimeStamp(rt.observed_at) : NaN;
+  const valid = !!rt && rt.valid === true && rt.scope === 'dashboard_host' &&
+    Number.isFinite(age) && age >= 0 && age <= 90000 && Array.isArray(rt.checks);
+  const labels = {ok:'已核实',warn:'需关注',error:'检查异常',unknown:'未核实',blocked:'拦截新仓',idle:'暂无新样本',recorded:'有发送回执',configured:'已登记'};
+  function card(title, status, detail, source, at) {
+    status = Object.prototype.hasOwnProperty.call(labels,status) ? status : 'unknown';
+    const time = Number.isFinite(runtimeStamp(at)) ? at+' UTC' : '时间未提供';
+    return `<div class="runtime-row"><span class="runtime-title">${esc(title)}</span><span class="runtime-state ${status}">${labels[status]}</span><div class="runtime-detail">${esc(detail)}</div><div class="runtime-source">${esc(source)} · ${esc(time)}</div></div>`;
+  }
+  host.textContent = valid ? '当前面板主机 '+String(rt.host||'未提供')+' · 数据目录 '+String(rt.data_root||'未提供')+' · 检查 '+rt.observed_at+' UTC' : '运行检查尚未取得或已过期';
+  body.innerHTML = valid && rt.checks.length ? rt.checks.map(c => {
+    if (!c || typeof c !== 'object') return card('运行来源','unknown','响应格式无效','','');
+    const sourceValid = typeof c.source === 'string' && c.source.length > 0;
+    const timeValid = Number.isFinite(runtimeStamp(c.at)) && runtimeStamp(c.at) <= Date.now();
+    const status = c.status === 'ok' && (!sourceValid || !timeValid) ? 'unknown' : c.status;
+    return card(c.title||'运行来源',status,c.detail||'结果未提供',c.source||'来源未提供',c.at);
+  }).join('') : card('服务器运行链','unknown','未取得有效的运行检查结果','当前面板接口',null);
+  const socketOpen = _liveWsObj && _liveWsObj.readyState === WebSocket.OPEN;
+  const quoteKeys = freshLivePriceKeys();
+  const live = socketOpen && quoteKeys.length > 0;
+  const quoteAt = live ? new Date(Math.max(...quoteKeys.map(k => LIVE_WS_PRICES[k].recv_time))).toISOString().slice(0,19).replace('T',' ') : null;
+  body.innerHTML += card('浏览器报价流',live?'ok':'unknown',live?'浏览器正在接收报价':'尚无有效的浏览器报价',
+    '浏览器直连行情；与引擎 K 线、采样文件分开',quoteAt);
+  jobs.innerHTML = valid && Array.isArray(rt.jobs) && rt.jobs.length ? rt.jobs.map(j => {
+    if (!j || typeof j !== 'object') return card('计划任务','unknown','登记格式无效','','');
+    const configured = j.status === 'configured' && Array.isArray(j.schedules) && j.schedules.length && j.schedules.every(x => typeof x === 'string');
+    return card(j.title||'计划任务',configured?'configured':'unknown',
+      configured?j.schedules.join(' / ')+' UTC · 已登记，执行结果看运行记录':'未核实任务登记',
+      j.source||'登记来源未提供',rt.observed_at);
+  }).join('') : card('计划任务','unknown','未取得当前主机的计划登记','当前面板用户',null);
+}
+
 function renderSystemInfo() {
-  const sys = DATA.system;
+  renderRuntime();
+  const sys = currentSystemView();
   const el = document.getElementById('sysinfo-body');
   if (!sys || !el) return;
   let html = '';
-  (sys.services || []).forEach(s => {
+  serviceRows(sys).forEach(s => {
     if (s.name === 'breadth-gate') {
       const gateOn = s.status === 'on';
+      const gateKnown = gateOn || s.status === 'off';
       const mid = s.gate_b ? ('B ' + s.gate_b + ' · 判定 ' + s.gate_day) : '无状态';
-      const lbl = s.status === 'none' ? '未知' : (gateOn ? 'ON · 禁止新仓' : 'OFF · 仅此门禁放行');
+      const lbl = !gateKnown ? '未知' : (gateOn ? 'ON · 禁止新仓' : 'OFF · 仅此门禁放行');
       html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:140px">breadth-gate</span>
-      <span class="fresh-ts">${mid}</span>
-      <span class="fresh-lag ${gateOn || s.status === 'none' ? 'stale' : 'ok'}">${lbl}</span>
-      <span class="fresh-dot ${gateOn || s.status === 'none' ? 'stale' : 'ok'}"></span>
+      <span class="fresh-ts">${esc(mid)}</span>
+      <span class="fresh-lag ${gateOn || !gateKnown ? 'stale' : 'ok'}">${lbl}</span>
+      <span class="fresh-dot ${gateOn || !gateKnown ? 'stale' : 'ok'}"></span>
     </div>`;
       return;
     }
-    const on = s.status === 'active';
+    const state = typeof s.status === 'string' ? s.status : 'unknown';
+    const on = state === 'active';
     html += `<div class="fresh-row">
-      <span class="fresh-sym" style="width:140px">${s.name}</span>
-      <span class="fresh-ts">${s.memory_mb ? s.memory_mb + ' MB' : ''}</span>
-      <span class="fresh-lag ${on ? 'ok' : 'stale'}">${s.status.toUpperCase()}</span>
+      <span class="fresh-sym" style="width:140px">${esc(s.name)}</span>
+      <span class="fresh-ts">${Number.isFinite(s.memory_mb) && s.memory_mb >= 0 ? s.memory_mb + ' MB' : '内存未核实'}</span>
+      <span class="fresh-lag ${on ? 'ok' : 'stale'}">${esc(state.toUpperCase())}</span>
       <span class="fresh-dot ${on ? 'ok' : 'stale'}"></span>
     </div>`;
   });
-  if (sys.cpu_pct != null) {
+  if (Number.isFinite(sys.cpu_pct)) {
     html += `<div class="fresh-row">
       <span class="fresh-sym" style="width:140px">HOST</span>
       <span class="fresh-ts">cpu / mem / disk</span>
-      <span class="fresh-lag">${Math.round(sys.cpu_pct)}% / ${Math.round(sys.mem_pct)}% / ${Math.round(sys.disk_pct)}%</span>
-      <span class="fresh-dot ${sys.disk_pct > 85 ? 'stale' : 'ok'}"></span>
+      <span class="fresh-lag">${Math.round(sys.cpu_pct)}% / ${Number.isFinite(sys.mem_pct)?Math.round(sys.mem_pct)+'%':'未知'} / ${Number.isFinite(sys.disk_pct)?Math.round(sys.disk_pct)+'%':'未知'}</span>
+      <span class="fresh-dot ${Number.isFinite(sys.disk_pct) && Number.isFinite(sys.mem_pct) && sys.disk_pct >= 0 && sys.disk_pct <= 85 ? 'ok' : 'stale'}"></span>
     </div>`;
   }
   el.innerHTML = html || emptyHTML('系统信息待接入');
@@ -1676,6 +1743,7 @@ function tickUpdatedAgo() {
   el.classList.toggle('stale', sec >= 300);
 }
 setInterval(tickUpdatedAgo, 1000);
+setInterval(tickRuntime, 1000);
 
 // =====================
 // CLOCK
@@ -1991,22 +2059,22 @@ function checkPositionChanges(newPositions) {
 // TOPBAR SERVICE STATUS
 // =====================
 function updateTopbar() {
-  const sys = DATA.system || {};
+  const sys = currentSystemView();
   for (const id of ['svc-dash', 'svc-real', 'svc-opt', 'svc-data', 'svc-ws']) {
     document.getElementById(id).className = 'svc-dot off';
   }
   for (const id of ['sys-cpu', 'sys-mem', 'sys-disk']) document.getElementById(id).textContent = '未知';
-  if (sys.cpu_pct != null) document.getElementById('sys-cpu').textContent = Math.round(sys.cpu_pct) + '%';
-  if (sys.mem_pct != null) document.getElementById('sys-mem').textContent = Math.round(sys.mem_pct) + '%';
-  if (sys.disk_pct != null) document.getElementById('sys-disk').textContent = Math.round(sys.disk_pct) + '%';
-  if (sys.services) {
+  if (Number.isFinite(sys.cpu_pct)) document.getElementById('sys-cpu').textContent = Math.round(sys.cpu_pct) + '%';
+  if (Number.isFinite(sys.mem_pct)) document.getElementById('sys-mem').textContent = Math.round(sys.mem_pct) + '%';
+  if (Number.isFinite(sys.disk_pct)) document.getElementById('sys-disk').textContent = Math.round(sys.disk_pct) + '%';
+  if (Array.isArray(sys.services)) {
     // P0-1: svc 灯全部由真实数据驱动 (原来硬编码 on)
     const map = {
       'xnlh-dashboard': 'svc-dash',
       'xnlh-real': 'svc-real',
       'xnlh-market-collector': 'svc-opt'
     };
-    sys.services.forEach(s => {
+    serviceRows(sys).forEach(s => {
       const el = document.getElementById(map[s.name]);
       if (el) el.className = 'svc-dot ' + (s.status === 'active' ? 'on' : 'off');
     });
@@ -2023,17 +2091,20 @@ function updateTopbar() {
       return /[zZ]$|[+\-]\d{2}:?\d{2}$/.test(s.slice(10)) ? new Date(s).getTime() : new Date(s + 'Z').getTime();
     };
     const worstLag = Math.max(...DATA.freshness.map(item => {
-      const t = parseUtc(item.last_ts);
-      return isNaN(t) ? Infinity : (Date.now() - t) / 60000 - 60;
+      const t = item && typeof item === 'object' ? parseUtc(item.last_ts) : NaN;
+      return !Number.isFinite(t) || t + 3600000 > Date.now() ? Infinity : (Date.now() - t) / 60000 - 60;
     }));
-    dataEl.className = 'svc-dot ' + (worstLag >= -60 && worstLag <= 30 ? 'on' : 'off');
+    const runtime = sys.runtime;
+    const chain = runtime && Array.isArray(runtime.checks) ? runtime.checks.find(c => c && c.id === 'engine_candles') : null;
+    const confirmed = !runtime || (runtime.valid === true && chain && chain.status === 'ok');
+    dataEl.className = 'svc-dot ' + (confirmed && worstLag >= 0 && worstLag <= 90 ? 'on' : 'off');
   }
 
   // WS LIVE 状态灯驱动: 浏览器直接推流或后端 WS 缓存有效 (<15s) 即视为实时常驻
   const wsEl = document.getElementById('svc-ws');
   if (wsEl) {
     const isLive = freshLivePriceKeys().length > 0 ||
-      (DATA.price_age_s != null && DATA.price_age_s <= 15);
+      (Number.isFinite(DATA.price_age_s) && DATA.price_age_s >= 0 && DATA.price_age_s <= 15);
     wsEl.className = 'svc-dot ' + (isLive ? 'on' : 'off');
   }
 }

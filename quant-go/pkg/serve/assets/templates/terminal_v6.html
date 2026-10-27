@@ -12,7 +12,7 @@
 <link rel="manifest" href="/static/manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@300;400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/static/css/panel.css?v=20260917_live_xyz">
+<link rel="stylesheet" href="/static/css/panel.css?v=20261027_runtime_20260917_live_xyz">
 </head>
 <body>
 
@@ -38,7 +38,7 @@
       <span class="svc-dot" id="svc-real"><span class="dot"></span> <span class="svc-txt">REAL</span></span>
       <span class="svc-dot" id="svc-opt"><span class="dot"></span> <span class="svc-txt">MKT</span></span>
       <span class="svc-dot" id="svc-dash"><span class="dot"></span> <span class="svc-txt">DASH</span></span>
-      <span class="svc-dot on" id="svc-ws"><span class="dot"></span> <span class="svc-txt">HL-WS</span></span>
+      <span class="svc-dot" id="svc-ws"><span class="dot"></span> <span class="svc-txt" title="面板可用报价，浏览器与服务器报价均可提供">QUOTES</span></span>
     </div>
     <div class="sys-mini">
       <div class="sys-mini-item">CPU <span id="sys-cpu">--</span></div>
@@ -219,13 +219,20 @@
           <div id="sysinfo-body"></div>
         </div>
         <div class="sys-sub-panel">
-          <div class="sys-sub-title">K线数据新鲜度 (DATA FRESHNESS · alpha_os.db)</div>
+          <div class="sys-sub-title">已闭合 K 线 (DATA FRESHNESS · alpha_os.db)</div>
           <div id="fresh-body"></div>
         </div>
         <div class="sys-sub-panel">
           <div class="sys-sub-title">SQLite 数据库资产 (STORAGE)</div>
           <div id="dc-body"></div>
         </div>
+      </div>
+      <div class="sys-sub-panel runtime-panel">
+        <div class="sys-sub-title">运行链路 (RUNTIME)</div>
+        <div id="runtime-host" class="runtime-source">运行检查待加载</div>
+        <div id="runtime-body" class="runtime-grid"></div>
+        <div class="sys-sub-title runtime-jobs-title">计划任务登记 (UTC)</div>
+        <div id="runtime-jobs" class="runtime-grid"></div>
       </div>
     </div>
 
@@ -254,6 +261,6 @@
 
 <div class="preview-banner" style="display:none"></div>
 
-<script src="/static/js/panel.js?v=20261026_timeline"></script>
+<script src="/static/js/panel.js?v=20261027_runtime"></script>
 </body>
 </html>

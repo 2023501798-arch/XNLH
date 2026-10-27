@@ -135,6 +135,7 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 		{LocalPath: "quant/scripts/backfill_hl_history.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/scripts/market_collector.py", RemoteDir: "quant/scripts/"},
 		{LocalPath: "quant/dashboard/app.py", RemoteDir: "quant/dashboard/"},
+		{LocalPath: "quant/dashboard/runtime_status.py", RemoteDir: "quant/dashboard/"},
 		{LocalPath: "quant/dashboard/gunicorn.conf.py", RemoteDir: "quant/dashboard/"},
 		{LocalPath: "quant/dashboard/templates/terminal_v6.html", RemoteDir: "quant/dashboard/templates/"},
 		{LocalPath: "quant/dashboard/static/css/panel.css", RemoteDir: "quant/dashboard/static/css/"},

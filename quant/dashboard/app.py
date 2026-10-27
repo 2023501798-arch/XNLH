@@ -29,6 +29,8 @@ from trading.signal_builder import _is_korean_symbol  # v6.2: KR/US 会话分组
 from trading.factor_base import FactorRegistry
 import trading.factors  # 确保自动注册因子库
 
+from quant.dashboard.runtime_status import build_runtime_status, collect_services
+
 app = Flask(__name__)
 
 # Load dotenv to read credentials
@@ -590,7 +592,8 @@ def api_intents():
 def api_data_status():
     syms = pool_symbols()
     placeholders = ','.join('?' for _ in syms)
-    ohlcv = query_db(DB_ALPHA, f'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h WHERE symbol IN ({placeholders}) GROUP BY symbol', syms)
+    cutoff = (datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)-timedelta(hours=1)).strftime('%Y-%m-%d %H:%M:%S')
+    ohlcv = query_db(DB_ALPHA, f'SELECT symbol, COUNT(*) as cnt, MAX(ts) as last_ts FROM ohlcv_1h WHERE symbol IN ({placeholders}) AND ts<=? GROUP BY symbol', [*syms, cutoff])
     return jsonify({'ohlcv_1h': ohlcv})
 
 
@@ -1321,11 +1324,15 @@ def api_system():
 @app.route('/api/system_status')
 def api_system_status():
     """Hardware and environment status."""
-    import psutil
-    cpu = psutil.cpu_percent()
-    mem = psutil.virtual_memory().percent
-    total, used, free = shutil.disk_usage('/')
-    disk_pct = round(used / total * 100, 1)
+    cpu = mem = disk_pct = None
+    try:
+        import psutil
+        cpu = psutil.cpu_percent()
+        mem = psutil.virtual_memory().percent
+        total, used, _ = shutil.disk_usage('/')
+        disk_pct = round(used / total * 100, 1)
+    except (ImportError, OSError, RuntimeError, ValueError):
+        pass
 
     # P2 修复 (2026-08-22): 用 market_calendar 的 DST 自适应时段, 不再硬编码北京时间窗。
     # 旧实现固定 21:30-04:00 BJT, 冬令时实际为 22:30-05:00 BJT, 错 1 小时。
@@ -1348,55 +1355,28 @@ def api_system_status():
         _close_fb = _now_fb.replace(hour=20 if _is_dst else 21, minute=0, second=0, microsecond=0)
         us_market = 'OPEN' if (_open_fb <= _now_fb < _close_fb) else 'CLOSED'
 
-    # Services status — real + dashboard + market-collector + dca
-    services = []
-    for svc in ['xnlh-real', 'xnlh-dashboard', 'xnlh-market-collector', 'dca']:
-        status = get_service_status(f'{svc}.service')
-        mem_mb = 0
-        if status == 'active':
-            try:
-                r = subprocess.run(['systemctl', 'show', '-p', 'MemoryCurrent', f'{svc}.service'],
-                                   capture_output=True, text=True, timeout=2)
-                out = r.stdout.strip()
-                if out.startswith('MemoryCurrent='):
-                    bytes_val = int(out.split('=')[1])
-                    mem_mb = round(bytes_val / 1024 / 1024, 1)
-            except:
-                pass
-        services.append({'name': svc, 'status': status, 'memory_mb': mem_mb})
+    # One bounded metadata request; there is no dca service in the active runtime.
+    services = collect_services()
 
-    # Read the mirror directly: the historical state getter creates SQLite tables.
-    try:
-        gate_rows = query_db(DB_TRADING, "SELECT value FROM shadow_state WHERE key='breadth_gate_state'")
-        _bg = _evidence_json(gate_rows[0]['value']) if gate_rows and 'error' not in gate_rows[0] else None
-        if _bg is not None and _bg.get('state') in ('ON', 'OFF'):
-            gate_time = _normalize_ts_to_utc(_bg.get('asof'))
-            gate_age = (datetime.now(timezone.utc) - gate_time).total_seconds() if gate_time else None
-            if gate_age is None or not 0 <= gate_age <= 36 * 3600:
-                raise ValueError('Gate mirror stale or invalid')
-            _b_pct = _bg.get('b_now')
-            if type(_b_pct) not in (int, float) or not math.isfinite(_b_pct) or not 0 <= _b_pct <= 1:
-                raise ValueError('Invalid gate breadth')
-            services.append({
-                'name': 'breadth-gate',
-                'status': 'on' if _bg.get('state') == 'ON' else 'off',
-                'memory_mb': 0,
-                'gate_b': f"{_b_pct * 100:.0f}%" if isinstance(_b_pct, (int, float)) else '',
-                'gate_day': str(_bg.get('day', '')),
-                'gate_asof': _bg['asof'],
-                'needs_human': _bg.get('needs_human') is True,
-            })
-        else:
-            services.append({'name': 'breadth-gate', 'status': 'none', 'memory_mb': 0})
-    except Exception:
-        services.append({'name': 'breadth-gate', 'status': 'none', 'memory_mb': 0})
+    runtime = build_runtime_status(_DATA_DIR, DB_TRADING, DB_ALPHA, UNIVERSE_DB)
+    gate = next(row for row in runtime['checks'] if row['id'] == 'gate')
+    services.append({
+        'name': 'breadth-gate',
+        'status': 'on' if gate['status'] == 'blocked' else 'off' if gate['status'] == 'ok' else 'none',
+        'memory_mb': None,
+        'gate_b': f"{gate['breadth'] * 100:.0f}%" if 'breadth' in gate else '',
+        'gate_day': gate.get('day', ''),
+        'gate_asof': gate.get('at'),
+        'needs_human': gate.get('needs_human', False),
+    })
 
     return jsonify({
         'cpu_pct': cpu,
         'mem_pct': mem,
         'disk_pct': disk_pct,
         'us_market': us_market,
-        'services': services
+        'services': services,
+        'runtime': runtime
     })
 
 
