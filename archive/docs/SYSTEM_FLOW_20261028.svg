@@ -1,0 +1,108 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1500" viewBox="0 0 1600 1500">
+<defs><marker id="arrow" markerWidth="9" markerHeight="9" refX="8" refY="4.5" orient="auto-start-reverse"><path d="M0,0 L9,4.5 L0,9 Z" fill="context-stroke"/></marker></defs>
+<style>text{font-family:"Microsoft YaHei","Noto Sans CJK SC",Arial,sans-serif;fill:#172b4d}.note{fill:#52637a}.label{paint-order:stroke;stroke:#fff;stroke-width:7;stroke-linejoin:round}</style>
+<rect width="1600" height="1500" fill="#f7f9fc"/>
+<text x="60" y="67" font-size="44" font-weight="700" text-anchor="start" class="">XNLH 当前运行关系</text>
+<text x="60" y="111" font-size="25" font-weight="400" text-anchor="start" class="note">交易在云端独立运行 · 本地负责开发和运维 · 面板只读</text>
+<rect x="555" y="155" width="490" height="100" rx="18" fill="#eaf2ff" stroke="#4d78b7" stroke-width="2"/>
+<text x="800" y="195" font-size="29" font-weight="700" text-anchor="middle" class="">Hyperliquid 交易所</text>
+<text x="800" y="232" font-size="21" font-weight="400" text-anchor="middle" class="note">公共行情 / 账户 / 订单与成交回报</text>
+<rect x="60" y="310" width="1480" height="805" rx="24" fill="#eef3f9" stroke="#afc0d5" stroke-width="2"/>
+<text x="90" y="354" font-size="26" font-weight="700" text-anchor="start" class="">云端 / 自动运行</text>
+<polyline points="555,193 310,193 310,400" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="445" y="181" font-size="18" font-weight="400" text-anchor="middle" class="label">历史 / 公共行情</text>
+<polyline points="800,255 800,400" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="820" y="296" font-size="18" font-weight="400" text-anchor="start" class="label">行情 / 账户 / 订单</text>
+<polyline points="1045,193 1290,193 1290,400" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1168" y="181" font-size="18" font-weight="400" text-anchor="middle" class="label">公共盘口 / 逐笔</text>
+<polyline points="1045,231 1565,231 1565,965 1500,965" fill="none" stroke="#8b72a9" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="9 7"/>
+<text x="1370" y="255" font-size="18" font-weight="400" text-anchor="middle" class="label">浏览器独立报价</text>
+<polyline points="310,590 310,675" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="330" y="637" font-size="18" font-weight="400" text-anchor="start" class="label">读历史 / 写评估</text>
+<polyline points="800,590 800,675" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" marker-start="url(#arrow)"/>
+<text x="820" y="637" font-size="18" font-weight="400" text-anchor="start" class="label">行情、池与状态读写</text>
+<polyline points="1290,590 1290,675" fill="none" stroke="#0f766e" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1310" y="637" font-size="18" font-weight="400" text-anchor="start" class="label">样本落盘</text>
+<polyline points="520,548 555,548 555,720 590,720" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="549" y="655" font-size="17" font-weight="400" text-anchor="start" class="label">桥接提交池配置</text>
+<rect x="100" y="400" width="420" height="190" rx="18" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+<rect x="101" y="418" width="5" height="154" rx="2" fill="#1d4ed8"/>
+<text x="122" y="438" font-size="26" font-weight="700" text-anchor="start" class="">Python 选股与换池</text>
+<text x="122" y="472" font-size="20" font-weight="400" text-anchor="start" class="note">run_daily · 周二 12:15 UTC</text>
+<text x="122" y="505" font-size="20" font-weight="400" text-anchor="start" class="">历史行情 → 评估 / 评分</text>
+<text x="122" y="536" font-size="20" font-weight="400" text-anchor="start" class="">满足轮换条件 → 桥接生效池</text>
+<text x="122" y="567" font-size="18" font-weight="400" text-anchor="start" class="note">定时运行；不直接下单</text>
+<rect x="590" y="400" width="420" height="190" rx="18" fill="#fff" stroke="#0f766e" stroke-width="2"/>
+<rect x="591" y="418" width="5" height="154" rx="2" fill="#0f766e"/>
+<text x="612" y="438" font-size="26" font-weight="700" text-anchor="start" class="">Rust 交易引擎</text>
+<text x="612" y="472" font-size="20" font-weight="400" text-anchor="start" class="note">xnlh-real · systemd 常驻</text>
+<text x="612" y="505" font-size="20" font-weight="400" text-anchor="start" class="">同源信号 → 风控 → 下单</text>
+<text x="612" y="536" font-size="20" font-weight="400" text-anchor="start" class="">成交确认 → 止损 / 保护 / 退出</text>
+<text x="612" y="567" font-size="18" font-weight="400" text-anchor="start" class="note">独占锁；关键状态即时落盘</text>
+<rect x="1080" y="400" width="420" height="190" rx="18" fill="#fff" stroke="#54738f" stroke-width="2"/>
+<rect x="1081" y="418" width="5" height="154" rx="2" fill="#54738f"/>
+<text x="1102" y="438" font-size="26" font-weight="700" text-anchor="start" class="">Python 独立采集器</text>
+<text x="1102" y="472" font-size="20" font-weight="400" text-anchor="start" class="note">market_collector · systemd 常驻</text>
+<text x="1102" y="505" font-size="20" font-weight="400" text-anchor="start" class="">公共盘口 / 逐笔 → 缓冲</text>
+<text x="1102" y="536" font-size="20" font-weight="400" text-anchor="start" class="">按标的 / 小时追加 gzip</text>
+<text x="1102" y="567" font-size="18" font-weight="400" text-anchor="start" class="note">独立采样；不参与策略下单</text>
+<rect x="100" y="675" width="420" height="150" rx="18" fill="#fff" stroke="#a9bad0" stroke-width="2"/>
+<text x="122" y="713" font-size="24" font-weight="700" text-anchor="start" class="">选股与历史数据</text>
+<text x="122" y="751" font-size="20" font-weight="400" text-anchor="start" class="">hyperliquid_1h.db · 历史行情</text>
+<text x="122" y="783" font-size="20" font-weight="400" text-anchor="start" class="">universe.db · 评分 / 轮换状态</text>
+<rect x="590" y="675" width="420" height="150" rx="18" fill="#fff" stroke="#a9bad0" stroke-width="2"/>
+<text x="612" y="713" font-size="24" font-weight="700" text-anchor="start" class="">交易账本与引擎行情</text>
+<text x="612" y="751" font-size="20" font-weight="400" text-anchor="start" class="">trading_log.db · 交易 / 权益 / 池</text>
+<text x="612" y="783" font-size="20" font-weight="400" text-anchor="start" class="">alpha_os.db · 引擎 / 广度 K 线</text>
+<rect x="1080" y="675" width="420" height="150" rx="18" fill="#fff" stroke="#a9bad0" stroke-width="2"/>
+<text x="1102" y="713" font-size="24" font-weight="700" text-anchor="start" class="">原始样本文件</text>
+<text x="1102" y="751" font-size="20" font-weight="400" text-anchor="start" class="">market_data / *.jsonl.gz</text>
+<text x="1102" y="783" font-size="20" font-weight="400" text-anchor="start" class="">trades / *.jsonl.gz</text>
+<text x="612" y="809" font-size="17" font-weight="400" text-anchor="start" class="note">含风控状态 / 账户证据 / 费用侧账</text>
+<text x="1102" y="809" font-size="17" font-weight="400" text-anchor="start" class="note">这里的 trades 文件不是成交账本</text>
+<polyline points="520,961 555,961 555,790 590,790" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="540" y="868" font-size="17" font-weight="400" text-anchor="start" class="label">读行情 / 更新 Gate</text>
+<polyline points="800,825 800,900" fill="none" stroke="#5276a5" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="820" y="869" font-size="18" font-weight="400" text-anchor="start" class="label">只读查询</text>
+<polyline points="1080,790 1045,790 1045,951 1010,951" fill="none" stroke="#54738f" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1060" y="868" font-size="17" font-weight="400" text-anchor="start" class="label">文件元数据</text>
+<polyline points="1010,993 1080,993" fill="none" stroke="#54738f" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)"/>
+<text x="1045" y="980" font-size="17" font-weight="400" text-anchor="middle" class="label">展示</text>
+<rect x="100" y="900" width="420" height="135" rx="18" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+<rect x="101" y="918" width="5" height="99" rx="2" fill="#1d4ed8"/>
+<text x="122" y="938" font-size="26" font-weight="700" text-anchor="start" class="">Rust 定时运维</text>
+<text x="122" y="972" font-size="20" font-weight="400" text-anchor="start" class="note">xnlh-ops · 由 cron 调度</text>
+<text x="122" y="1005" font-size="20" font-weight="400" text-anchor="start" class="">巡检 / 广度-Gate / 报表 / 告警</text>
+<rect x="590" y="900" width="420" height="135" rx="18" fill="#fff" stroke="#1d4ed8" stroke-width="2"/>
+<rect x="591" y="918" width="5" height="99" rx="2" fill="#1d4ed8"/>
+<text x="612" y="938" font-size="26" font-weight="700" text-anchor="start" class="">只读面板后端 · Python</text>
+<text x="612" y="972" font-size="20" font-weight="400" text-anchor="start" class="note">Gunicorn + Flask / 认证 API</text>
+<text x="612" y="1005" font-size="20" font-weight="400" text-anchor="start" class="">后端状态接口保留；原页面不加新区</text>
+<rect x="1080" y="900" width="420" height="135" rx="18" fill="#fff" stroke="#54738f" stroke-width="2"/>
+<rect x="1081" y="918" width="5" height="99" rx="2" fill="#54738f"/>
+<text x="1102" y="938" font-size="26" font-weight="700" text-anchor="start" class="">你看到的原面板</text>
+<text x="1102" y="972" font-size="20" font-weight="400" text-anchor="start" class="note">持仓 / 信号 / 成交 / 手续费</text>
+<text x="1102" y="1005" font-size="20" font-weight="400" text-anchor="start" class="">页面只读，不参与交易决策</text>
+<text x="90" y="1072" font-size="19" font-weight="400" text-anchor="start" class="note">UTC 定时：巡检每 5 分钟 · 广度 07:15 · 选股周二 12:15 · 备份 03:00 / 03:10</text>
+<text x="90" y="1100" font-size="19" font-weight="400" text-anchor="start" class="note">Gate 管新开仓；已有仓位的保护与退出继续独立运行。调度存在不等于每次执行成功。</text>
+<rect x="60" y="1170" width="1480" height="210" rx="24" fill="#fff" stroke="#aebbcf" stroke-width="2" stroke-dasharray="9 6"/>
+<text x="90" y="1211" font-size="26" font-weight="700" text-anchor="start" class="">本地 / 开发与运维（与云端面板分开）</text>
+<polyline points="800,1170 800,1115" fill="none" stroke="#8b72a9" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="9 7"/>
+<text x="780" y="1150" font-size="18" font-weight="400" text-anchor="end" class="label">按授权访问</text>
+<polyline points="1450,1170 1450,1115" fill="none" stroke="#8b72a9" stroke-width="3" stroke-linejoin="round" marker-end="url(#arrow)" stroke-dasharray="9 7"/>
+<text x="1430" y="1150" font-size="18" font-weight="400" text-anchor="end" class="label">明确批准后发布</text>
+<rect x="100" y="1232" width="420" height="125" rx="14" fill="#f8fafc" stroke="#d1dae5" stroke-width="2"/>
+<text x="120" y="1268" font-size="24" font-weight="700" text-anchor="start" class="">源码 / 研究 / 验证</text>
+<text x="120" y="1304" font-size="19" font-weight="400" text-anchor="start" class="">代码、测试、回测与任务记录</text>
+<text x="120" y="1334" font-size="17" font-weight="400" text-anchor="start" class="note">本地修改不会自动改变云端</text>
+<rect x="590" y="1232" width="420" height="125" rx="14" fill="#f8fafc" stroke="#d1dae5" stroke-width="2"/>
+<text x="610" y="1268" font-size="24" font-weight="700" text-anchor="start" class="">Go 运维工具 · xnlh-ctl</text>
+<text x="610" y="1304" font-size="19" font-weight="400" text-anchor="start" class="">SSH 查服务/日志；财务读本地副本</text>
+<text x="610" y="1334" font-size="17" font-weight="400" text-anchor="start" class="note">与云端 Rust xnlh-ops 是不同工具</text>
+<rect x="1080" y="1232" width="420" height="125" rx="14" fill="#f8fafc" stroke="#d1dae5" stroke-width="2"/>
+<text x="1100" y="1268" font-size="24" font-weight="700" text-anchor="start" class="">固定版本的发布</text>
+<text x="1100" y="1304" font-size="19" font-weight="400" text-anchor="start" class="">核对来源 → 校验产物 → 服务切换</text>
+<text x="1100" y="1334" font-size="17" font-weight="400" text-anchor="start" class="note">不自动同步，不自动回滚</text>
+<text x="70" y="1430" font-size="21" font-weight="700" text-anchor="start" class="">分清三条数据链：引擎 K 线、采样文件、浏览器报价，各自核验来源和时间。</text>
+<text x="70" y="1470" font-size="18" font-weight="400" text-anchor="start" class="note">基于已合入源 c9e818c 绘制；这是结构示意图，不是实时监控。逻辑库角色不代表本地与云端自动同步。</text>
+</svg>

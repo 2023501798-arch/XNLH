@@ -1,6 +1,6 @@
 # XNLH 任务面板
 
-> 更新：2026-10-27；维护者 codex。本页显示当前工作，不作为实时生产监控。
+> 更新：2026-10-28；维护者 codex。本页显示当前工作，不作为实时生产监控。
 > 运行与版本见 [STATUS](STATUS.md)，职责与入口见 [系统边界图](../../archive/docs/SYSTEM_BOUNDARIES_20261027.md)。
 > 操作权限与验证要求仍以 [AGENTS](../../AGENTS.md) 为准。
 
@@ -8,10 +8,11 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-OPS-20261027-ASSET-RETENTION | disposition_ready_pending_cleanup_approval；codex 独立 | [C批处置清单](../../archive/docs/ASSET_RETENTION_CODEX_20261027.md)：P01–P06已逐项裁定保留；仅3件云端同摘要副本列删除候选 | 130项本地历史、23项bin、47项发布备份、18项数据备份有记录；6个0700目录保留未读；不删除/搬迁、未合/未部署，B成果与原面板不动 |
-| T-FIX-20261027-DASHBOARD-RUNTIME | backend_retained_frontend_restored_pending_merge；codex 独立 | [成果保留与面板恢复](../../archive/docs/DASHBOARD_BACKEND_ONLY_CODEX_20261027.md)：六份前端逐字节恢复原版，B后端/测试/证据及A巡检成果保留，原展示源在Git历史 | 固定3c74b63：定向112通过，最终完整13/13、657通过/5跳过、直接0；首轮两条初始化失败留档、原因未明；未合/未部署，旧黑底截图不是当前方案 |
-| T-FIX-20261027-GO-INSPECTION | candidate_verified_pending_merge；codex 独立 | [Go 修复](../../archive/docs/GO_INSPECTION_FIX_CODEX_20261027.md)：服务/日志与本地副本分离，读错不转正常，diff 不自动备份 | 真实入口/只读/竞态通过，最终完整13/13；首轮回测测试失败留档、原因未明；未安装候选工具、不动生产 |
-| T-AUD-20261027-SYSTEM-SURVEY | 调查和A/B候选完成；C处置准备完成；均待合；codex 独立执行 | [正式报告](../../archive/docs/SYSTEM_SURVEY_20261027.md)、入口/调用索引、六条数据链、八类防护及A/B/C有限交付 | B后端保留而不展示；C仅3项去重提案未执行，其余明确保留；不把缺少生产事件或未读备份勾成已验收 |
+| T-DEP-20261027-DASHBOARD-BACKEND | deployed_verified_pending_docs_merge；codex 独立 | [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)、[独立示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)；c9e818c已合，Go本地已采用，两个Python后端文件已发布 | dashboard新PID2934780；原前端/real/collector保持；末项动态ExecStart校验误报保留，独立后检通过且未再停启；未读生产库/凭据、未回滚/执行C删除；本次记录待合 |
+| T-OPS-20261027-ASSET-RETENTION | merged_main_c9e818c_cleanup_not_executed；codex 独立 | [C批处置清单](../../archive/docs/ASSET_RETENTION_CODEX_20261027.md)：P01–P06已逐项裁定保留；仅3件云端同摘要副本列删除候选 | 原观察时点130项本地历史、23项bin、47项发布备份、18项数据备份有记录；6个0700目录保留未读；没有执行候选删除，本次面板发布另增回退留底 |
+| T-FIX-20261027-DASHBOARD-RUNTIME | merged_main_c9e818c_backend_deployed；codex 独立 | [成果保留与面板恢复](../../archive/docs/DASHBOARD_BACKEND_ONLY_CODEX_20261027.md)：B后端接口/检查保留并发布，原面板不加运行区；原展示源在Git历史 | 沿用3c74b63最终完整验证；app085bd52e/runtime274bae7f已发布，仅停启dashboard；主机元数据与认证边界已核，认证财务API/数据库未核 |
+| T-FIX-20261027-GO-INSPECTION | merged_main_c9e818c_local_cli_adopted；codex 独立 | [Go 修复](../../archive/docs/GO_INSPECTION_FIX_CODEX_20261027.md)：服务/日志与本地副本分离，读错不转正常，diff不自动备份；现用CLI为ea914351 | 构建与既有门禁产物摘要相同，version/help通过；旧25f20fdc留本地bin备份；没有替换云端Rust ops或部署Go serve |
+| T-AUD-20261027-SYSTEM-SURVEY | merged_main_c9e818c；codex 独立执行 | [正式报告](../../archive/docs/SYSTEM_SURVEY_20261027.md)、六条数据链、八类防护与A/B/C有限交付已合；A本地采用/B后端发布/C清单保留 | B前端不新增展示；C三件可选清理尚未批准执行；自然成交、未启用政策与未读备份不升级为已验收 |
 
 用户已确认《现役系统调用、数据与安全边界调查计划》并要求执行；现役深查，其余按调用关系定身份。本次不启用子代理。
 阶段一整理文档，阶段二核对实物，本次正式调查沿现役调用追踪并校准前两阶段结论。
@@ -20,7 +21,7 @@
 
 ## 后续处置与候选
 
-A/B成果保留，组合候选待合；B新增内容仅在后端保留、不在原面板展示。C核查和点名清单已完成，生产删除尚未批准或执行。新C分支承接原候选，旧分支不另合。未部署。
+A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用，B两个后端文件已发布，原面板不新增展示。C三件删除提案未执行，其余按清单保留。本次发布回执/示意图在独立记录分支待文档合入，旧候选不再另合。
 具体证据、范围及停止条件见[调查报告第7节](../../archive/docs/SYSTEM_SURVEY_20261027.md#7-有限后续计划与验收)。
 
 | 顺序 / 范围 | 已有事实 | 完成边界 |
@@ -29,7 +30,7 @@ A/B成果保留，组合候选待合；B新增内容仅在后端保留、不在�
 | B 现有面板运行说明补齐 | 三条行情链独立，dca 身份残留；Python/Rust 完结 bar 的拦截层不同 | 逐链显示来源/时间/结果；定向裁决截断差异，不凭静态差异改策略；不新建平台或重做样式 |
 | C 本地/云端资产保留与处置 | P01–P06 已点名；03:00/03:10 现已辨明是两种备份 | 逐项保留/归档/可移除清单；有效回退和引用不受损；生产清理另批，受保护目录保留未查即可 |
 
-调查已结束；A的Go整改、B的后端接口和原面板恢复、C的保留与去重清单均已交付，候选待合。C仅3件同内容文件可提议去重，其他明确保留，不将历史材料自动变成新待办。B展示待用户新方案。F4只确认默认选股入口收到未闭合bar，尚未证明结果影响，未改模型或自动追加修复。没有新证据时不追加理论缺陷队列。
+调查已结束；A的Go整改、B的后端接口和原面板恢复、C的保留与去重清单均已合入，A采用/B后端发布已完成。C仅3件同内容文件可提议去重，其他明确保留，不将历史材料自动变成新待办。B展示待用户新方案。F4只确认默认选股入口收到未闭合bar，尚未证明结果影响，未改模型或自动追加修复。没有新证据时不追加理论缺陷队列。
 本轮不支持“全系统需重写”，也不以条目清晰宣称代码质量已全面证明。
 
 ## 已交付的近期工程
