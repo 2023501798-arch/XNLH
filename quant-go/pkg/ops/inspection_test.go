@@ -400,3 +400,27 @@ func TestInspectionUnreadableSLAlertIsNotDropped(t *testing.T) {
 		t.Fatal(out)
 	}
 }
+
+func TestInspectionDiffRejectsMissingCoreStateEvenOnBothSides(t *testing.T) {
+	for _, key := range []string{"peak_equity", "day_start_equity", "daily_anchor_day", "consecutive_losses"} {
+		for _, mode := range []string{"missing", "null"} {
+			t.Run(key+"/"+mode, func(t *testing.T) {
+				path := inspectionDB(t)
+				if mode == "missing" {
+					inspectionExec(t, path, "DELETE FROM shadow_state WHERE key=?", key)
+				} else {
+					inspectionExec(t, path, "UPDATE shadow_state SET value=NULL WHERE key=?", key)
+				}
+				out := captureStdout(func() {
+					code, err := RunDiff(&config.Config{TradingDBPath: path}, DiffOptions{SnapshotPath: path, AsJSON: true})
+					if code == 0 || err == nil {
+						t.Error("two incomplete inputs must not compare successfully")
+					}
+				})
+				if strings.Contains(out, "is_synchronized") {
+					t.Fatal("comparison published for incomplete evidence", out)
+				}
+			})
+		}
+	}
+}

@@ -162,18 +162,22 @@ func collectLocalSnapshot(d *db.DB) (DBDataSnapshot, error) {
 	shadow := make(map[string]string)
 	coreKeys := []string{"peak_equity", "day_start_equity", "daily_anchor_day", "consecutive_losses"}
 	for _, k := range coreKeys {
-		if val, ok := d.GetShadowStateKey(k); ok {
-			shadow[k] = val
+		value, ok := d.GetShadowStateKey(k)
+		if !ok || strings.TrimSpace(value) == "" {
+			return DBDataSnapshot{}, fmt.Errorf("副本关键状态 %s 缺失或读取失败 (%s)", k, d.Path())
 		}
+		shadow[k] = value
 	}
 	allocKeys, err := d.GetAllShadowKeys("alloc_")
 	if err != nil {
 		return DBDataSnapshot{}, err
 	}
 	for _, k := range allocKeys {
-		if val, ok := d.GetShadowStateKey(k); ok {
-			shadow[k] = val
+		value, ok := d.GetShadowStateKey(k)
+		if !ok || strings.TrimSpace(value) == "" {
+			return DBDataSnapshot{}, fmt.Errorf("副本关键状态 %s 缺失或读取失败 (%s)", k, d.Path())
 		}
+		shadow[k] = value
 	}
 
 	return DBDataSnapshot{
