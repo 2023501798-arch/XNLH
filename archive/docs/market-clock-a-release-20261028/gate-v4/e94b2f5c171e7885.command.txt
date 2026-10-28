@@ -1,0 +1,1 @@
+"/home/man_shan_ji/xnlh-venv/bin/python" -m pytest quant/tests/test_risk_review_regressions.py -k r02 -q --tb=short

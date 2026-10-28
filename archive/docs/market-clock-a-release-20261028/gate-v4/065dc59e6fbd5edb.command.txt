@@ -1,0 +1,1 @@
+"/home/man_shan_ji/xnlh-venv/bin/python" quant/scripts/verify_integration.py

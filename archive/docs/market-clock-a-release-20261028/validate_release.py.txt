@@ -1,0 +1,116 @@
+import ast
+import gzip
+import hashlib
+import importlib.util
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import tarfile
+import tempfile
+
+out = Path(__file__).resolve().parent
+root = Path('/mnt/d/XNLH')
+spec = importlib.util.spec_from_file_location('calendar_release', out/'release.py')
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+manifest = json.loads((out/'manifest.json').read_text())
+rows = module.entries(manifest)
+old = {}
+for row in rows:
+    if 'sha256' in row['prior']:
+        raw = subprocess.check_output(['git', 'show', 'ed3de3447fecc0413bb365d179e52d60ccc720a0:'+row['path']], cwd=root)
+        assert hashlib.sha256(raw).hexdigest() == row['prior']['sha256']
+        old[row['path']] = raw
+results = {}
+for case in ('old', 'new', 'mixed', 'unexpected_old_target', 'unexpected_new_target', 'bad_backup', 'symlink_target'):
+    with tempfile.TemporaryDirectory(prefix='rollback-', dir=out) as work:
+        target = Path(work)/'root'
+        saved = Path(work)/'backup'
+        for index, row in enumerate(rows):
+            path = target/row['path']
+            path.parent.mkdir(parents=True, exist_ok=True)
+            if row['path'] in old:
+                backup = saved/row['path']
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                backup.write_bytes(old[row['path']])
+            use_old = case == 'old' or (case == 'mixed' and index % 2 == 0)
+            if use_old:
+                if row['path'] in old:
+                    path.write_bytes(old[row['path']])
+            else:
+                path.write_bytes((root/row['path']).read_bytes())
+        if case == 'unexpected_old_target':
+            (target/rows[0]['path']).write_bytes(b'foreign edit')
+        if case == 'unexpected_new_target':
+            (target/'quant/config/market_calendar.rules.json').write_bytes(b'foreign json')
+        if case == 'bad_backup':
+            (saved/rows[0]['path']).write_bytes(b'corrupt backup')
+        if case == 'symlink_target':
+            path = target/rows[0]['path']
+            path.unlink()
+            path.symlink_to(saved/rows[0]['path'])
+        before = {str(p.relative_to(target)):p.read_bytes() for p in target.rglob('*') if p.is_file()}
+        rejected = False
+        try:
+            module.restore(target, saved, rows)
+        except AssertionError:
+            rejected = True
+        if case in ('old', 'new', 'mixed'):
+            assert not rejected
+            for row in rows:
+                path = target/row['path']
+                assert path.read_bytes() == old[row['path']] if row['path'] in old else not path.exists()
+            results[case] = 'restored old files and original JSON absence'
+        else:
+            assert rejected
+            after = {str(p.relative_to(target)):p.read_bytes() for p in target.rglob('*') if p.is_file()}
+            assert before == after
+            results[case] = 'rejected before target writes'
+
+# Exercise the real stop guard with controlled systemd responses, without SSH.
+original_run = module.subprocess.run
+try:
+    module.subprocess.run = lambda *args, **kwargs: None
+    for case, state in [('nonzero_pid', dict(ActiveState='inactive', MainPID='2', Result='success')),
+                        ('timeout_result', dict(ActiveState='inactive', MainPID='0', Result='timeout')),
+                        ('still_active', dict(ActiveState='active', MainPID='0', Result='success'))]:
+        module.services = lambda state=state: {name:state for name in module.CHANGED_UNITS}
+        rejected = False
+        try:
+            module.stop()
+        except AssertionError:
+            rejected = True
+        assert rejected
+        results[case] = 'abnormal stop rejected before replacements'
+finally:
+    module.subprocess.run = original_run
+
+# The self-contained calendar import avoids config package/DB initialization.
+module.ROOT = root
+results['calendar_smoke'] = module.calendar_smoke()
+(out/'rollback-local-tests.json').write_text(json.dumps(results, ensure_ascii=False, indent=2)+'\n')
+ast.parse((out/'release.py').read_bytes())
+
+# Repack with the reviewed execution script; all contents remain fixed Git blobs except release metadata.
+contents = {r['path']:(root/r['path']).read_bytes() for r in rows}
+contents['manifest.json'] = (out/'manifest.json').read_bytes()
+contents['release.py'] = (out/'release.py').read_bytes()
+buf = io.BytesIO()
+with tarfile.open(fileobj=buf, mode='w') as archive:
+    for name, raw in contents.items():
+        info = tarfile.TarInfo(name)
+        info.size = len(raw)
+        info.mode = 0o644
+        info.mtime = 0
+        archive.addfile(info, io.BytesIO(raw))
+raw = buf.getvalue()
+compressed = gzip.compress(raw, compresslevel=9, mtime=0)
+(out/'payload.tar.gz').write_bytes(compressed)
+package = json.loads((out/'package.json').read_text())
+package.update(tar_sha256=hashlib.sha256(raw).hexdigest(), gzip_sha256=hashlib.sha256(compressed).hexdigest(),
+               gzip_bytes=len(compressed), tar_bytes=len(raw), release_script_sha256=hashlib.sha256(contents['release.py']).hexdigest(),
+               members=sorted(contents), rollback_local_cases=len(results))
+(out/'package.json').write_text(json.dumps(package, ensure_ascii=False, indent=2)+'\n')
+print(json.dumps(dict(validation_cases=list(results), package=package), ensure_ascii=False, indent=2))

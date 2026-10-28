@@ -1,0 +1,49 @@
+{
+  "observed_utc": "2026-10-28T10:20:12.136496+00:00",
+  "scope": "service/file metadata and log only; no database/credentials",
+  "files": {
+    "/opt/xnlh/quant/dashboard/app.py": {
+      "sha256": "085bd52e45de2aa9fcd9d4ff3984c34f935b613ff4cadbd65a7dac534f4c1f4c",
+      "bytes": 91974,
+      "mode": "0o755",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/opt/xnlh/quant/config/market_calendar.py": {
+      "sha256": "df1bd41cf772c451166e700c894fbb0c20a6d0af2389b875e30ebf0a67fce087",
+      "bytes": 6372,
+      "mode": "0o775",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/opt/xnlh/quant/config/market_calendar.rules.json": {
+      "exists": false
+    },
+    "/opt/xnlh/quant/config/market_calendar.sessions.json": {
+      "exists": false
+    },
+    "/opt/xnlh/quant/dashboard/static/js/panel.js": {
+      "sha256": "712a7497f8939b018a14fda55462631ac87cf1e3764a7f8216384516b6e56f47",
+      "bytes": 97727,
+      "mode": "0o644",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/opt/xnlh/bin/xnlh-real": {
+      "sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+      "bytes": 7606840,
+      "mode": "0o775",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "/opt/xnlh/bin/xnlh-ops": {
+      "sha256": "d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f",
+      "bytes": 6862776,
+      "mode": "0o755",
+      "uid": 0,
+      "gid": 0
+    }
+  },
+  "services": "TimeoutStopUSec=1min 30s\nMainPID=2855416\nNRestarts=0\nExecMainStartTimestamp=Sun 2026-10-25 05:09:37 UTC\nId=xnlh-real.service\nActiveState=active\nSubState=running\n\nTimeoutStopUSec=40s\nMainPID=2934780\nNRestarts=0\nExecMainStartTimestamp=Tue 2026-10-27 16:49:44 UTC\nId=xnlh-dashboard.service\nActiveState=active\nSubState=running\n\nTimeoutStopUSec=1min 30s\nMainPID=2903448\nNRestarts=0\nExecMainStartTimestamp=Mon 2026-10-26 12:16:07 UTC\nId=xnlh-market-collector.service\nActiveState=active\nSubState=running\n",
+  "last_log": "2026-10-28 10:19:16 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793181540705 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=1192 input_digest=0e67e3adec9fc263f27bd97cf2b3c541fe5f317c7373d2e0c61ea05aa2833ff8; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=2438f4992b0cb4b49af1a55119adee26448af324f764888508601a9d61b25bae window=1793096040762..1793099640762 collected_ms=1793182500931; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive\n2026-10-28 10:19:16 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-28 10:19:46 [Collector] source=userNonFundingLedgerUpdates observed_ms=1793181540705 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=1192 input_digest=0e67e3adec9fc263f27bd97cf2b3c541fe5f317c7373d2e0c61ea05aa2833ff8; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=observations=0 kinds={} directions={} assets={} gaps=[] batch=2438f4992b0cb4b49af1a55119adee26448af324f764888508601a9d61b25bae window=1793096040762..1793099640762 collected_ms=1793182500931; counts are observations, not unique events; no financial coverage/totals; risk_eligible=false; NAV inactive\n2026-10-28 10:19:49 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n"
+}

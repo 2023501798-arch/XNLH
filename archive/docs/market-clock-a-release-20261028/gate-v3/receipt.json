@@ -1,0 +1,38 @@
+{
+  "source_commit": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+  "started_utc": "2026-10-28T10:01:37.999182+00:00",
+  "argv": [
+    "/home/man_shan_ji/xnlh-venv/bin/python",
+    "quant/scripts/code_check.py",
+    "--full"
+  ],
+  "environment": {
+    "XNLH_DATA_DIR": "/mnt/d/XNLH/data",
+    "BASELINE_DATA_DIR": null,
+    "PYTHONDONTWRITEBYTECODE": "1"
+  },
+  "go_prior_sha256": "ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39",
+  "proc_returncode": 1,
+  "elapsed_monotonic_seconds": 87.89356678299998,
+  "go_gate_sha256": "a8a0c0f27a476e4e6423b23e47bb2efffbcbf5f5d678873bb7e77e70b80737f4",
+  "go_restored_sha256": "ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39",
+  "log_sha256": "75b50e5b100740223ec86a2096066f4c3dcaaa476f6738d41ee7fa687a5964a8",
+  "pass_records": [
+    "SYNTAX",
+    "F821",
+    "DOCS_AUDIT",
+    "PARAM_AUDIT",
+    "RUST_CONTRACT",
+    "DATA",
+    "PARITY_CONTRACT",
+    "RUST_PARITY",
+    "GO",
+    "INTEGRATION",
+    "OPS_PARITY",
+    "ALL",
+    "BLIND"
+  ],
+  "fail_records": [
+    "TESTS"
+  ]
+}

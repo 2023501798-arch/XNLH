@@ -1,0 +1,40 @@
+import ast,hashlib,io,json,gzip,subprocess,tarfile
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+OUT=Path(__file__).resolve().parent
+SOURCE='9513ef0474e20558fa184e92b8cc6f00469abcc1'
+PROBE="import json,hashlib,os,subprocess,datetime\npaths=['/opt/xnlh/quant/dashboard/app.py','/opt/xnlh/quant/config/market_calendar.py','/opt/xnlh/quant/config/market_calendar.rules.json','/opt/xnlh/quant/config/market_calendar.sessions.json','/opt/xnlh/quant/dashboard/static/js/panel.js','/opt/xnlh/bin/xnlh-real','/opt/xnlh/bin/xnlh-ops']\nr={'observed_utc':datetime.datetime.now(datetime.timezone.utc).isoformat(),'scope':'service/file metadata and log only; no database/credentials','files':{}}\nfor p in paths:\n if os.path.isfile(p):\n  s=os.stat(p);r['files'][p]={'sha256':hashlib.sha256(open(p,'rb').read()).hexdigest(),'bytes':s.st_size,'mode':oct(s.st_mode&0o777),'uid':s.st_uid,'gid':s.st_gid}\n else:r['files'][p]={'exists':False}\nr['services']=subprocess.run(['systemctl','show','xnlh-real','xnlh-dashboard','xnlh-market-collector','--property=Id,ActiveState,SubState,MainPID,NRestarts,ExecMainStartTimestamp,TimeoutStopUSec'],capture_output=True,text=True,timeout=10).stdout\nr['last_log']=subprocess.run(['tail','-n','4','/opt/xnlh/data/logs/trading.log'],capture_output=True,text=True,timeout=5).stdout\nprint(json.dumps(r,ensure_ascii=False,indent=2))\n"
+def sha(raw):return hashlib.sha256(raw).hexdigest()
+assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()==SOURCE
+assert not subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True)
+command=['ssh','-o','BatchMode=yes','-o','ConnectTimeout=12','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p','xnlh-aliyun','python3 -B -']
+r=subprocess.run(command,input=PROBE,text=True,capture_output=True,timeout=45)
+(OUT/'preflight.stdout').write_text(r.stdout)
+(OUT/'preflight.stderr').write_text(r.stderr)
+assert r.returncode==0,r.stderr
+baseline=json.loads(r.stdout)
+(OUT/'baseline.json').write_text(json.dumps(baseline,ensure_ascii=False,indent=2)+'\n')
+paths=['quant/dashboard/app.py','quant/config/market_calendar.py','quant/config/market_calendar.rules.json','quant/config/market_calendar.sessions.json','quant/dashboard/static/js/panel.js']
+entries=[];contents={}
+for path in paths:
+ raw=subprocess.check_output(['git','show',SOURCE+':'+path],cwd=ROOT)
+ assert (ROOT/path).read_bytes()==raw
+ if path.endswith('.py'):ast.parse(raw)
+ if path.endswith('.json'):json.loads(raw)
+ old=baseline['files']['/opt/xnlh/'+path]
+ entries.append(dict(path=path,sha256=sha(raw),size=len(raw),prior=old,mode=old.get('mode','0o644')))
+ contents[path]=raw
+manifest=dict(source_commit=SOURCE,scope='five Python/dashboard/calendar files only; no Rust binary/config/cron/database changes',files=entries,baseline=baseline,backup='/opt/xnlh/backup/calendar-a-9513ef0-20261028',temporary='/tmp/xnlh-calendar-a-9513ef0-20261028')
+mraw=(json.dumps(manifest,ensure_ascii=False,sort_keys=True,indent=2)+'\n').encode()
+(OUT/'manifest.json').write_bytes(mraw)
+contents['manifest.json']=mraw
+buf=io.BytesIO()
+with tarfile.open(fileobj=buf,mode='w') as archive:
+ for name,raw in contents.items():
+  info=tarfile.TarInfo(name);info.size=len(raw);info.mode=0o644;info.mtime=0
+  archive.addfile(info,io.BytesIO(raw))
+tar=buf.getvalue();gz=gzip.compress(tar,compresslevel=9,mtime=0)
+(OUT/'payload.tar.gz').write_bytes(gz)
+receipt=dict(source_commit=SOURCE,source_diff_empty=True,tar_sha256=sha(tar),gzip_sha256=sha(gz),manifest_sha256=sha(mraw),files=entries,remote_writes=False)
+(OUT/'package.json').write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(receipt,ensure_ascii=False,indent=2))
