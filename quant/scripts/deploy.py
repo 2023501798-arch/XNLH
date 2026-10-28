@@ -81,6 +81,8 @@ _HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.p
 #   是第一代选股器 (成交额+波动率双榜), 已被 asset_score_v2 取代、不在 universe 部署白名单。
 #   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
+    ('quant/config/market_calendar.rules.json', 'quant/config/'),
+    ('quant/config/market_calendar.sessions.json', 'quant/config/'),
     # T-OPS-18 (2026-10-06): run_real.py 已退役 — Python 实盘引擎入口, 生产由 Rust
     # xnlh-real 承担, 全仓 import 引用 = 0。已归档至 archive/legacy/run_real.py,
     # 不再随部署上云。防复活断言见 code_check.py。

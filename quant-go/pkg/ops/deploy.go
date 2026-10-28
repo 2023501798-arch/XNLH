@@ -127,6 +127,8 @@ func CollectManifest(projectRoot string) ([]DeployItem, error) {
 	// 该条目未同步移除曾导致 GO 门禁红 (TestPackManifestTarGz stat 失败) 与
 	// `xnlh-ctl deploy --dry-run` 的 "[MISSING] quant/run_real.py"。
 	staticEntries := []DeployItem{
+		{LocalPath: "quant/config/market_calendar.rules.json", RemoteDir: "quant/config/"},
+		{LocalPath: "quant/config/market_calendar.sessions.json", RemoteDir: "quant/config/"},
 		{LocalPath: "quant/data/market_store.py", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/hl_meta.json", RemoteDir: "quant/data/"},
 		{LocalPath: "quant/data/market_calendar.py", RemoteDir: "quant/data/"},

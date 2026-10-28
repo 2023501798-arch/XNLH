@@ -1,6 +1,8 @@
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
+pub mod market_clock;
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Bar {
     pub symbol: String,

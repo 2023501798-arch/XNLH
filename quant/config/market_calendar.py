@@ -12,99 +12,68 @@ from datetime import date, datetime, timezone, timedelta, time
 from typing import Tuple, Optional
 
 
-# === 2026 年度美股休市日历 (NYSE / NASDAQ 官方全日休市) ===
-US_HOLIDAYS_2026 = {
-    date(2026, 1, 1): "New Year's Day (元旦)",
-    date(2026, 1, 19): "Martin Luther King Jr. Day (马丁·路德·金日)",
-    date(2026, 2, 16): "Presidents' Day / Washington's Birthday (总统日)",
-    date(2026, 4, 3): "Good Friday (耶稣受难日)",
-    date(2026, 5, 25): "Memorial Day (阵亡将士纪念日)",
-    date(2026, 6, 19): "Juneteenth National Independence Day (六月节独立日)",
-    date(2026, 7, 3): "Independence Day observed (独立日补休)",
-    date(2026, 9, 7): "Labor Day (劳动节)",
-    date(2026, 11, 26): "Thanksgiving Day (感恩节)",
-    date(2026, 12, 25): "Christmas Day (圣诞节)",
-}
+import hashlib
+import json
+from functools import lru_cache
+from pathlib import Path
 
-# === 2026 年度韩股休市日历 (KRX 韩国交易所官方全日休市) ===
-KR_HOLIDAYS_2026 = {
-    date(2026, 1, 1): "New Year's Day (元旦)",
-    date(2026, 2, 16): "Seollal Eve (农历除夕)",
-    date(2026, 2, 17): "Seollal (农历春节)",
-    date(2026, 2, 18): "Seollal (农历初二)",
-    date(2026, 3, 2): "Independence Movement Day observed (三一节补休)",
-    date(2026, 5, 5): "Children's Day (儿童节)",
-    date(2026, 5, 25): "Buddha's Birthday (佛诞节)",
-    date(2026, 9, 24): "Chuseok Eve (中秋节前夕)",
-    date(2026, 9, 25): "Chuseok (中秋节正日)",
-    date(2026, 9, 26): "Chuseok (中秋节翌日)",
-    date(2026, 10, 9): "Hangul Day (韩文节)",
-    date(2026, 12, 25): "Christmas Day (圣诞节)",
-    date(2026, 12, 31): "Year-end Market Closing (年终休市日)",
-}
+RULES_PATH = Path(__file__).with_name('market_calendar.rules.json')
+SESSIONS_PATH = Path(__file__).with_name('market_calendar.sessions.json')
 
+def _unique(pairs):
+    result = {}
+    for key,value in pairs:
+        if key in result:
+            raise ValueError('duplicate calendar key: '+key)
+        result[key] = value
+    return result
 
-# === 2027 年度美股休市日历 (NYSE / NASDAQ 官方全日休市) (T-DOC-06) ===
-US_HOLIDAYS_2027 = {
-    date(2027, 1, 1): "New Year's Day (元旦)",
-    date(2027, 1, 18): "Martin Luther King Jr. Day (马丁·路德·金日)",
-    date(2027, 2, 15): "Presidents' Day / Washington's Birthday (总统日)",
-    date(2027, 3, 26): "Good Friday (耶稣受难日)",
-    date(2027, 5, 31): "Memorial Day (阵亡将士纪念日)",
-    date(2027, 6, 18): "Juneteenth observed (六月节独立日补休)",
-    date(2027, 7, 5): "Independence Day observed (独立日补休)",
-    date(2027, 9, 6): "Labor Day (劳动节)",
-    date(2027, 11, 25): "Thanksgiving Day (感恩节)",
-    date(2027, 12, 24): "Christmas Day observed (圣诞节补休)",
-}
+_RULES = json.loads(RULES_PATH.read_bytes(), object_pairs_hook=_unique)
+CALENDAR_VERSION = _RULES['version']
 
-# === 2027 年度韩股休市日历 (KRX 韩国交易所官方全日休市) (T-DOC-06) ===
-KR_HOLIDAYS_2027 = {
-    date(2027, 1, 1): "New Year's Day (元旦)",
-    date(2027, 2, 8): "Seollal (农历春节)",
-    date(2027, 2, 9): "Seollal Substitute Holiday (农历春节补休)",
-    date(2027, 3, 1): "Independence Movement Day (三一节)",
-    date(2027, 5, 5): "Children's Day (儿童节)",
-    date(2027, 5, 13): "Buddha's Birthday (佛诞节)",
-    date(2027, 8, 16): "Liberation Day observed (光复节补休)",
-    date(2027, 9, 14): "Chuseok Eve (中秋节前夕)",
-    date(2027, 9, 15): "Chuseok (中秋节正日)",
-    date(2027, 9, 16): "Chuseok翌日 (中秋节翌日)",
-    date(2027, 10, 4): "National Foundation Day observed (开天节补休)",
-    date(2027, 10, 11): "Hangul Day observed (韩文节补休)",
-    date(2027, 12, 31): "Year-end Market Closing (年终休市日)",
-}
+# Compatibility names remain for real importers, derived from the sole rule source.
+def _holiday_alias(market, year):
+    return {date.fromisoformat(day): reason for day,reason in _RULES['markets'][market]['holidays'].items()
+            if date.fromisoformat(day).year == year}
 
+US_HOLIDAYS_2026 = _holiday_alias('US',2026)
+US_HOLIDAYS_2027 = _holiday_alias('US',2027)
+KR_HOLIDAYS_2026 = _holiday_alias('KR',2026)
+KR_HOLIDAYS_2027 = _holiday_alias('KR',2027)
+US_EARLY_CLOSES = {date.fromisoformat(day) for day in _RULES['markets']['US']['early_closes']}
 
-CALENDAR_VERSION = 'exchange-2026-2027-v1'
-# NYSE official 2026-2028 holiday/early-close calendar, published 2025-12-23.
-# https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/
-US_EARLY_CLOSES = {date(2026, 11, 27), date(2026, 12, 24), date(2027, 11, 26)}
-
+@lru_cache(maxsize=1)
+def _calendar():
+    raw = SESSIONS_PATH.read_bytes()
+    table = json.loads(raw,object_pairs_hook=_unique)
+    if (table.get('schema') != 1 or table.get('version') != CALENDAR_VERSION
+            or table.get('rules_sha256') != hashlib.sha256(RULES_PATH.read_bytes()).hexdigest()
+            or table.get('start') != _RULES['start'] or table.get('end') != _RULES['end']):
+        raise ValueError('calendar artifact/rules identity mismatch')
+    return table, hashlib.sha256(raw).hexdigest()
 
 def session_schedule(market: str, day: date) -> dict:
-    """Regular cash-market calendar only; never changes strategy/engine rules."""
-    from zoneinfo import ZoneInfo
-    result = dict(market=market, date=day.isoformat(), version=CALENDAR_VERSION,
-                  valid=False, trading_day=False, reason='unsupported_calendar',
-                  open_utc=None, close_utc=None, engine_eod_utc=None)
-    if market not in ('US', 'KR') or day.year not in (2026, 2027):
+    """Query the generated cash calendar; never changes strategy/engine rules."""
+    result = dict(market=market,date=day.isoformat(),version=CALENDAR_VERSION,
+                  valid=False,trading_day=False,reason='unsupported_calendar',
+                  open_utc=None,close_utc=None,engine_eod_utc=None)
+    if market not in _RULES['markets']:
         return result
-    zone = ZoneInfo('America/New_York' if market == 'US' else 'Asia/Seoul')
-    holidays = ({2026: US_HOLIDAYS_2026, 2027: US_HOLIDAYS_2027} if market == 'US'
-                else {2026: KR_HOLIDAYS_2026, 2027: KR_HOLIDAYS_2027})[day.year]
-    result.update(valid=True, reason=holidays.get(day, 'weekend' if day.weekday() >= 5 else 'regular'))
-    if day.weekday() >= 5 or day in holidays:
+    table, digest = _calendar()
+    if not table['start'] <= day.isoformat() <= table['end']:
         return result
-    early = market == 'US' and day in US_EARLY_CLOSES
-    opening = datetime.combine(day, time(9, 30) if market == 'US' else time(9), zone)
-    closing = datetime.combine(day, time(13) if early else time(16) if market == 'US' else time(15, 30), zone)
-    # Mirror existing engine EOD for display; early cash closes do not change it.
-    engine_close = datetime.combine(day, time(16), zone) if market == 'US' else datetime.combine(day, time(6), timezone.utc)
-    stamp = lambda dt: dt.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
-    result.update(trading_day=True, reason='early_close' if early else 'regular',
-                  timezone=str(zone), open_utc=stamp(opening), close_utc=stamp(closing),
-                  engine_eod_utc=stamp(engine_close))
+    row = table['days'][market].get(day.isoformat())
+    if row is None or type(row.get('trading_day')) is not bool or not row.get('reason'):
+        raise ValueError('missing or invalid calendar row')
+    if row['trading_day']:
+        times = [datetime.strptime(row[k],'%Y-%m-%d %H:%M:%S') for k in ('open_utc','close_utc','regular_close_utc')]
+        if not times[0] < times[1] <= times[2] or any(t.date()!=day for t in times):
+            raise ValueError('invalid calendar interval')
+    elif any(row.get(k) is not None for k in ('open_utc','close_utc','regular_close_utc')):
+        raise ValueError('closed calendar row carries session')
+    result.update(row,valid=True,timezone=_RULES['markets'][market]['timezone'],calendar_sha256=digest)
+    # Current engine policy is unchanged until batch B; never confuse it with an early cash close.
+    result['engine_eod_utc'] = (row['regular_close_utc'] if market=='US' else day.isoformat()+' 06:00:00') if row['trading_day'] else None
     return result
 
 
@@ -125,7 +94,10 @@ def market_clock(now: datetime) -> dict:
             b = datetime.fromisoformat(today['close_utc']).replace(tzinfo=timezone.utc)
             state = 'OPEN' if a <= now < b else 'PRE' if now < a else 'CLOSED'
         markets[market] = dict(today, state=state, sessions=[r for r in rows if r['trading_day']])
+    table, digest = _calendar()
     return dict(asof=now.strftime('%Y-%m-%d %H:%M:%S'), version=CALENDAR_VERSION,
+                calendar_sha256=digest, rules_sha256=table['rules_sha256'],
+                coverage=dict(start=table['start'],end=table['end']),
                 strategy_clock='fixed_utc', markets=markets)
 
 

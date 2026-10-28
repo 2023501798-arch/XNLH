@@ -1,0 +1,78 @@
+{
+  "end": "2027-12-31",
+  "markets": {
+    "KR": {
+      "closing": "15:30",
+      "early_closes": {},
+      "holidays": {
+        "2026-01-01": "New Year's Day (元旦)",
+        "2026-02-16": "Seollal Eve (农历除夕)",
+        "2026-02-17": "Seollal (农历春节)",
+        "2026-02-18": "Seollal (农历初二)",
+        "2026-03-02": "Independence Movement Day observed (三一节补休)",
+        "2026-05-05": "Children's Day (儿童节)",
+        "2026-05-25": "Buddha's Birthday (佛诞节)",
+        "2026-09-24": "Chuseok Eve (中秋节前夕)",
+        "2026-09-25": "Chuseok (中秋节正日)",
+        "2026-09-26": "Chuseok (中秋节翌日)",
+        "2026-10-09": "Hangul Day (韩文节)",
+        "2026-12-25": "Christmas Day (圣诞节)",
+        "2026-12-31": "Year-end Market Closing (年终休市日)",
+        "2027-01-01": "New Year's Day (元旦)",
+        "2027-02-08": "Seollal (农历春节)",
+        "2027-02-09": "Seollal Substitute Holiday (农历春节补休)",
+        "2027-03-01": "Independence Movement Day (三一节)",
+        "2027-05-05": "Children's Day (儿童节)",
+        "2027-05-13": "Buddha's Birthday (佛诞节)",
+        "2027-08-16": "Liberation Day observed (光复节补休)",
+        "2027-09-14": "Chuseok Eve (中秋节前夕)",
+        "2027-09-15": "Chuseok (中秋节正日)",
+        "2027-09-16": "Chuseok翌日 (中秋节翌日)",
+        "2027-10-04": "National Foundation Day observed (开天节补休)",
+        "2027-10-11": "Hangul Day observed (韩文节补休)",
+        "2027-12-31": "Year-end Market Closing (年终休市日)"
+      },
+      "opening": "09:00",
+      "timezone": "Asia/Seoul"
+    },
+    "US": {
+      "closing": "16:00",
+      "early_closes": {
+        "2026-11-27": "13:00",
+        "2026-12-24": "13:00",
+        "2027-11-26": "13:00"
+      },
+      "holidays": {
+        "2026-01-01": "New Year's Day (元旦)",
+        "2026-01-19": "Martin Luther King Jr. Day (马丁·路德·金日)",
+        "2026-02-16": "Presidents' Day / Washington's Birthday (总统日)",
+        "2026-04-03": "Good Friday (耶稣受难日)",
+        "2026-05-25": "Memorial Day (阵亡将士纪念日)",
+        "2026-06-19": "Juneteenth National Independence Day (六月节独立日)",
+        "2026-07-03": "Independence Day observed (独立日补休)",
+        "2026-09-07": "Labor Day (劳动节)",
+        "2026-11-26": "Thanksgiving Day (感恩节)",
+        "2026-12-25": "Christmas Day (圣诞节)",
+        "2027-01-01": "New Year's Day (元旦)",
+        "2027-01-18": "Martin Luther King Jr. Day (马丁·路德·金日)",
+        "2027-02-15": "Presidents' Day / Washington's Birthday (总统日)",
+        "2027-03-26": "Good Friday (耶稣受难日)",
+        "2027-05-31": "Memorial Day (阵亡将士纪念日)",
+        "2027-06-18": "Juneteenth observed (六月节独立日补休)",
+        "2027-07-05": "Independence Day observed (独立日补休)",
+        "2027-09-06": "Labor Day (劳动节)",
+        "2027-11-25": "Thanksgiving Day (感恩节)",
+        "2027-12-24": "Christmas Day observed (圣诞节补休)"
+      },
+      "opening": "09:30",
+      "timezone": "America/New_York"
+    }
+  },
+  "schema": 1,
+  "sources": {
+    "KR": "Migrated unchanged from repository c23c688 KR_HOLIDAYS_2026/2027; no new certification of holiday accuracy",
+    "US": "https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/"
+  },
+  "start": "2026-01-01",
+  "version": "exchange-2026-2027-v2"
+}

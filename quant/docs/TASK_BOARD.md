@@ -8,7 +8,8 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-AUD-20261028-MARKET-CLOCK-DESIGN | investigation_complete_proposal_pending_confirmation；codex 独立 | [调查与实施建议](../../archive/docs/MARKET_CLOCK_INVESTIGATION_CODEX_20261028.md)、[原计划](../../archive/docs/MARKET_CLOCK_INVESTIGATION_PLAN_CODEX_20261028.md)：已追踪live/两端信号/回测/选股/PyO3/ops/发布；建议一份规则生成共用UTC日程 | 时间契约草案、参数身份、半日市/缺bar/重启保护、文件和退役清单、A底座/B接线/C验证发布均已列；仅文档，未读行情盲测/生产数据，未实施新模型 |
+| T-FIX-20261028-MARKET-CLOCK-A | local_verified_pending_review；codex 独立 | [A批底座](../../archive/docs/MARKET_CLOCK_FOUNDATION_CODEX_20261028.md)：唯一规则/确定性UTC生成表、Python查询、Rust quant-core查询、Go只读calendar、两端发布清单 | Python103通过/1未选；Rust2通过+Clippy；Go三包/vet/实际CLI通过，三端摘要一致；B模型/执行接线尚未做，未全量门禁/合入/上线；全项目统一接口延期 |
+| T-AUD-20261028-MARKET-CLOCK-DESIGN | scope_confirmed_A_implemented_B_pending；codex 独立 | [调查与实施建议](../../archive/docs/MARKET_CLOCK_INVESTIGATION_CODEX_20261028.md)、[原计划](../../archive/docs/MARKET_CLOCK_INVESTIGATION_PLAN_CODEX_20261028.md)：用户要求先执行已查明时钟整改，全项目统一契约目录后置 | A底座候选已实现；B模型/执行接线、C研究验证与受控发布仍待推进；未读行情盲测/生产数据，未切换新模型 |
 | T-FIX-20261028-MARKET-CALENDAR | local_verified_held_for_full_clock_design；codex 独立 | [市场日历与时钟修复](../../archive/docs/MARKET_CALENDAR_FIX_CODEX_20261028.md)：a45cfab保留，Python共享日历/提前收盘/2027支持、现有面板与只读日期预览 | 最终定向93通过/1未选，独立CLI退出0；用户后续扩大目标至完整交易时钟，暂不单独上线；尚未全量门禁/合入/部署 |
 | T-DEP-20261027-DASHBOARD-BACKEND | deployed_verified_pending_docs_merge；codex 独立 | [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)、[独立示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)；c9e818c已合，Go本地已采用，两个Python后端文件已发布 | dashboard新PID2934780；原前端/real/collector保持；末项动态ExecStart校验误报保留，独立后检通过且未再停启；未读生产库/凭据、未回滚/执行C删除；本次记录待合 |
 | T-OPS-20261027-ASSET-RETENTION | merged_main_c9e818c_cleanup_not_executed；codex 独立 | [C批处置清单](../../archive/docs/ASSET_RETENTION_CODEX_20261027.md)：P01–P06已逐项裁定保留；仅3件云端同摘要副本列删除候选 | 原观察时点130项本地历史、23项bin、47项发布备份、18项数据备份有记录；6个0700目录保留未读；没有执行候选删除，本次面板发布另增回退留底 |
