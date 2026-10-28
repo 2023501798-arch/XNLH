@@ -10,5 +10,23 @@
   "full_release_gate_run": false,
   "merged_main": false,
   "production_operations": false,
-  "note": "targeted implementation complete; full gate remains mandatory before code merge"
+  "note": "targeted implementation complete; full gate remains mandatory before code merge",
+  "logs": {
+    "before-tests": {
+      "path": "archive/docs/calendar-contracts-u1-20261028/before-tests.log.gz",
+      "decompressed_sha256": "915547e692c87ebb85c0ae4b0f75f30dfef1aac5b2c00fb3e0d94a54fc5bf6f3"
+    },
+    "python": {
+      "path": "archive/docs/calendar-contracts-u1-20261028/python.log.gz",
+      "decompressed_sha256": "35d0efc2424258f548a9e29ae382a42f74e663ef47af12be4414f82d1b189326"
+    },
+    "rust": {
+      "path": "archive/docs/calendar-contracts-u1-20261028/rust.log.gz",
+      "decompressed_sha256": "6ac32ce4aad8a35addeb50ce88cfb9a59ae6c786dc6b8f123fcf361bd4520fce"
+    },
+    "go": {
+      "path": "archive/docs/calendar-contracts-u1-20261028/go.log.gz",
+      "decompressed_sha256": "8f03ccd0e882244d25b7de587ba945d71723111f2a865f130fc6bc49782366b7"
+    }
+  }
 }
