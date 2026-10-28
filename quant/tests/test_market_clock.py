@@ -3,6 +3,8 @@ import ast
 import json
 import shutil
 import subprocess
+import os
+import sys
 from datetime import date, datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
@@ -51,6 +53,17 @@ def test_local_cli_no_runtime_dependencies(capsys):
     assert main(['--at', '2028-01-04 15:00:00']) == 1
     with pytest.raises(SystemExit):
         main(['--at', 'not-a-date'])
+
+
+def test_standalone_cli_without_pytest_path(tmp_path):
+    env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHON_DOTENV_DISABLED='1')
+    env.pop('PYTHONPATH', None)
+    script = ROOT / 'quant/scripts/check_market_calendar.py'
+    proc = subprocess.run([sys.executable, str(script), '--at', '2026-11-02 14:30:00'],
+                          cwd=tmp_path, env=env, text=True, capture_output=True, timeout=15)
+    assert proc.returncode == 0, proc.stderr
+    assert json.loads(proc.stdout)['markets']['US']['state'] == 'OPEN'
+    assert not list(tmp_path.iterdir())
 
 
 def test_real_system_handler_without_financial_io():

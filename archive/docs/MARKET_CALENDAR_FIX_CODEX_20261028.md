@@ -29,7 +29,9 @@ python -m quant.scripts.check_market_calendar --at '2026-11-02 14:30:00'
 python -m pytest -q -p no:cacheprovider quant/tests/test_market_clock.py quant/tests/test_market_calendar.py quant/tests/test_go_config_evidence_regressions.py quant/tests/test_dashboard_runtime.py quant/tests/test_risk_review_regressions.py -k 'not native_gate'
 ```
 
-最终92 passed,1 deselected（23.45s）；被排除的是本批无关native_gate测试，未声称全量门禁。已有2027“必须无效”断言随覆盖范围扩至2027明确改为支持2027、拒绝2028，并增加新的假期/跨年反例，不改交易基线。
+最终93 passed,1 deselected（22.70s）；被排除的是本批无关native_gate测试，未声称全量门禁。已有2027“必须无效”断言随覆盖范围扩至2027明确改为支持2027、拒绝2028，并增加新的假期/跨年反例，不改交易基线。
+
+首轮92项通过后，独立命令冒烟暴露旧config包初始化依赖pytest路径的问题（ModuleNotFoundError: config）。已改为从固定仓内路径直接加载同一纯日历文件，不加载旧settings或扫描数据库，并新增空目录、无PYTHONPATH的真实子进程用例。最终上述93项及独立`python -B -m quant.scripts.check_market_calendar --at '2026-11-02 14:30:00'`均返回0。不将前轮测试通过冒充独立命令已通过。
 
 新增测试执行真实共享JS函数（冻结时钟、最小DOM，非完整浏览器截图）、真实Flask函数AST（隔离财务IO，另有现有认证路由回归）、本地CLI、日历开闭边界。覆盖10-30、11-02、10-31周末、11-27和12-24提前收盘、2027/2028、17点延续评估、冬季20:30、假期后的倒计时。
 
