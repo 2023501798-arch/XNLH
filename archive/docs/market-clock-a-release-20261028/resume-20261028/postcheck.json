@@ -1,0 +1,197 @@
+{
+  "observed_utc": "2026-10-28T11:44:46.528883+00:00",
+  "source_commit": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+  "files": {
+    "quant/dashboard/app.py": {
+      "sha256": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9",
+      "bytes": 90994,
+      "mode": "0o755",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "quant/config/market_calendar.py": {
+      "sha256": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4",
+      "bytes": 7499,
+      "mode": "0o775",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "quant/config/market_calendar.rules.json": {
+      "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+      "bytes": 3548,
+      "mode": "0o644",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "quant/config/market_calendar.sessions.json": {
+      "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
+      "bytes": 231158,
+      "mode": "0o644",
+      "uid": 1000,
+      "gid": 1000
+    },
+    "quant/dashboard/static/js/panel.js": {
+      "sha256": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",
+      "bytes": 95990,
+      "mode": "0o644",
+      "uid": 1000,
+      "gid": 1000
+    }
+  },
+  "services": {
+    "xnlh-real": {
+      "MainPID": "2855416",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-dashboard": {
+      "MainPID": "2955182",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    },
+    "xnlh-market-collector": {
+      "MainPID": "2955183",
+      "NRestarts": "0",
+      "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+      "ActiveState": "active",
+      "SubState": "running"
+    }
+  },
+  "real_running_sha256": "ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e",
+  "gunicorn_worker_count": 1,
+  "unauthenticated_status": 401,
+  "logs": {
+    "/opt/xnlh/data/logs/dashboard.log": "[2026-10-28 11:42:39 +0000] [2934780] [INFO] Handling signal: term\n[2026-10-28 11:42:39 +0000] [2934782] [INFO] Worker exiting (pid: 2934782)\n[2026-10-28 11:42:39 +0000] [2934780] [INFO] Worker (pid:2934782) was sent SIGTERM!\n[2026-10-28 11:42:39 +0000] [2934780] [INFO] Shutting down: Master\n[2026-10-28 11:42:40 +0000] [2955182] [INFO] Starting gunicorn 26.2.0\n[2026-10-28 11:42:40 +0000] [2955182] [INFO] Listening at: http://0.0.0.0:5002 (2955182)\n[2026-10-28 11:42:40 +0000] [2955182] [INFO] Using worker: gthread\n[2026-10-28 11:42:40 +0000] [2955187] [INFO] Booting worker with pid: 2955187\n[2026-10-28 11:42:40 +0000] [2955182] [INFO] Control socket listening at /home/admin/.gunicorn/gunicorn.ctl\n127.0.0.1 - - [28/Oct/2026:11:42:41 +0000] \"GET /api/system_status HTTP/1.1\" 401 34 \"-\" \"Python-urllib/3.12\"\n127.0.0.1 - - [28/Oct/2026:11:44:46 +0000] \"GET /api/system_status HTTP/1.1\" 401 34 \"-\" \"Python-urllib/3.12\"\n",
+    "/opt/xnlh/data/logs/trading.log": "2026-10-28 11:43:49 [Collector] source=userFunding observed_ms=1793187540958 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=1209 input_digest=b05d440cdcb36b26fcffd20fbde9b945a8e65145762bd6f0703ba0c8409fd8ed; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-28 11:43:52 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n2026-10-28 11:44:23 [Collector] source=userFunding observed_ms=1793187540958 incomplete=false issues=0 (query traversal only); cost=unallocated: context unavailable: no uniquely owned lifecycle; account costs/funding unallocated; revision=1209 input_digest=b05d440cdcb36b26fcffd20fbde9b945a8e65145762bd6f0703ba0c8409fd8ed; as-recorded only; funding unallocated; settlement unproven; risk-ineligible; old PnL/risk unchanged; risk comparison unavailable: \"context unavailable: no uniquely owned lifecycle; account costs/funding unallocated\"; principal=not evaluated: this tick is not non-funding; risk_eligible=false; NAV inactive\n2026-10-28 11:44:23 [Heartbeat] Equity: $785.76 | Margin: $0.00 | Positions: 0 | Exposure: 0.0%\n"
+  },
+  "sample_metadata": {
+    "market_data": [
+      {
+        "path": "/opt/xnlh/data/market_data/EWY/20261028_11.jsonl.gz",
+        "bytes": 152657,
+        "mtime_utc": "2026-10-28T11:44:41.537141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/market_data/MSTR/20261028_11.jsonl.gz",
+        "bytes": 152362,
+        "mtime_utc": "2026-10-28T11:44:41.537141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/market_data/NBIS/20261028_11.jsonl.gz",
+        "bytes": 155286,
+        "mtime_utc": "2026-10-28T11:44:41.537141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/market_data/SPCX/20261028_11.jsonl.gz",
+        "bytes": 159069,
+        "mtime_utc": "2026-10-28T11:44:41.537141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/market_data/SOXL/20261028_11.jsonl.gz",
+        "bytes": 173533,
+        "mtime_utc": "2026-10-28T11:44:41.537141+00:00"
+      }
+    ],
+    "trades": [
+      {
+        "path": "/opt/xnlh/data/trades/EWY/20261028_11.jsonl.gz",
+        "bytes": 66799,
+        "mtime_utc": "2026-10-28T11:44:41.539141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/trades/MU/20261028_11.jsonl.gz",
+        "bytes": 153444,
+        "mtime_utc": "2026-10-28T11:44:41.538141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/trades/TSLA/20261028_11.jsonl.gz",
+        "bytes": 101865,
+        "mtime_utc": "2026-10-28T11:44:41.538141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/trades/SKHY/20261028_11.jsonl.gz",
+        "bytes": 258050,
+        "mtime_utc": "2026-10-28T11:44:41.538141+00:00"
+      },
+      {
+        "path": "/opt/xnlh/data/trades/GOOGL/20261028_11.jsonl.gz",
+        "bytes": 228767,
+        "mtime_utc": "2026-10-28T11:44:41.538141+00:00"
+      }
+    ]
+  },
+  "deployed_receipt": {
+    "phase": "deployed",
+    "observed_utc": "2026-10-28T11:42:41.231444+00:00",
+    "source": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+    "services": {
+      "xnlh-real": {
+        "MainPID": "2855416",
+        "Result": "success",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Sun 2026-10-25 05:09:37 UTC",
+        "ControlGroup": "/system.slice/xnlh-real.service",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-dashboard": {
+        "MainPID": "2955182",
+        "Result": "success",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+        "ControlGroup": "/system.slice/xnlh-dashboard.service",
+        "ActiveState": "active",
+        "SubState": "running"
+      },
+      "xnlh-market-collector": {
+        "MainPID": "2955183",
+        "Result": "success",
+        "NRestarts": "0",
+        "ExecMainStartTimestamp": "Wed 2026-10-28 11:42:39 UTC",
+        "ControlGroup": "/system.slice/xnlh-market-collector.service",
+        "ActiveState": "active",
+        "SubState": "running"
+      }
+    },
+    "calendar": {
+      "winter": {
+        "market": "US",
+        "date": "2026-11-02",
+        "version": "exchange-2026-2027-v2",
+        "valid": true,
+        "trading_day": true,
+        "reason": "regular",
+        "open_utc": "2026-11-02 14:30:00",
+        "close_utc": "2026-11-02 21:00:00",
+        "engine_eod_utc": "2026-11-02 21:00:00",
+        "regular_close_utc": "2026-11-02 21:00:00",
+        "timezone": "America/New_York",
+        "calendar_sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3"
+      },
+      "halfday": {
+        "market": "US",
+        "date": "2026-11-27",
+        "version": "exchange-2026-2027-v2",
+        "valid": true,
+        "trading_day": true,
+        "reason": "early_close",
+        "open_utc": "2026-11-27 14:30:00",
+        "close_utc": "2026-11-27 18:00:00",
+        "engine_eod_utc": "2026-11-27 21:00:00",
+        "regular_close_utc": "2026-11-27 21:00:00",
+        "timezone": "America/New_York",
+        "calendar_sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3"
+      }
+    },
+    "unauthenticated_status": 401,
+    "production_database_read": false
+  },
+  "production_database_read": false,
+  "credentials_read": false,
+  "original_stdout_sha256": "995b70e92acae9388cf1bcc7a2ff4b9a63e35343bf649480a214cf9817ccc453",
+  "logs_scope": "post-start excerpts; full local stdout is not committed"
+}

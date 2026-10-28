@@ -1,6 +1,6 @@
 # 日历A批：合入与五件Python发布准备
 
-codex独立执行，2026-10-28；当前状态 **merged_main_deploy_transfer_blocked**。
+codex独立执行，2026-10-28；当前状态 **python_deployed_verified_records_pending_merge**。此前传输中断记录保留，恢复后的执行收据见末节。
 
 ## 来源与合入
 
@@ -76,7 +76,7 @@ python3 -B /opt/xnlh/backup/calendar-a-9513ef0-20261028/release.py rollback --ex
 
 上述为执行前固定清单，实际执行断点见下节。后续B模型/执行接线与研究验证继续按已批准调查顺序单独推进。
 
-## 已授权执行及传输中断
+## 已授权执行及传输中断（历史断点，本次已恢复）
 
 用户随后明确文字回复“执行本批面板与采集器部署”。相同五件/两服务/清理范围已经授权，无需以后重复询问；实际回滚仍不在授权内。
 
@@ -89,3 +89,30 @@ python3 -B /opt/xnlh/backup/calendar-a-9513ef0-20261028/release.py rollback --ex
 **本次没有执行解包、备份、同目录stage、目标替换、stop/start或回滚。** 仅专属/tmp目录已创建；可能存在部分压缩包，未能核实或清理。没有新的生产服务健康结论，前文状态只对应前检时点。
 
 续行先恢复连接、核对临时目录内容与压缩/解压两层SHA，若需重传仅覆盖本批未采用压缩包，再重新核对旧五件/服务/real进程身份。不得跳过校验或把超时写成成功。`resume-upload`入口仅允许目录中至多有payload.tar.gz且备份不存在，不能拿它覆盖已stage的现场。生产授权保留，本次不因网络失败扩大范围。
+
+## 本次恢复与发布完成
+
+用户本次再次明确“部署”，延续已经逐项批准的五件文件、两个Python服务和本批清理范围。codex独立执行，没有启用子代理。此段更新早前断点，不覆盖任何失败输出。
+
+### 恢复前核对与发布
+
+- 2026-10-28 **11:38:59 UTC**，10808 SOCKS路由读取成功：[当前前检](market-clock-a-release-20261028/resume-20261028/current.json)。五个目标路径仍为已报备旧状态；三服务PID/NRestarts不变；real进程与磁盘ad5ec661一致。临时目录仅有0字节payload.tar.gz，backup不存在。另两条路由的失败结果一并保留，不将其解释为服务器宕机。
+- 从固定9513ef0再次逐件核对Git blob与本地源码，再重传同一gzip；gzip/tar完整SHA保持前表。严格七普通成员、AST/JSON和载荷SHA通过，[解包收据](market-clock-a-release-20261028/resume-20261028/unpack.stdout)。
+- 备份三件原文件、manifest、执行/回退脚本与服务守卫到既定backup目录；五件同目录stage摘要通过。旁路源码/二进制守卫和服务基线见[stage](market-clock-a-release-20261028/resume-20261028/stage.stdout)。
+- 两Python服务停止返回success，MainPID0、cgroup为空后，五件逐文件原子rename；没有强杀、换unit、改cron或自动回滚。**2026-10-28 11:42:39 UTC（北京时间19:42:39）** 两服务启动。
+- [切换结果](market-clock-a-release-20261028/resume-20261028/activate.stdout)：dashboard新PID**2955182**、collector新PID**2955183**；均active/running/NRestarts0。real仍PID**2855416**、启动时点10-25 05:09:37 UTC；运行/磁盘SHA和ops摘要保持。
+
+### 后检、清理和未覆盖内容
+
+[11:44:46 UTC后检](market-clock-a-release-20261028/resume-20261028/postcheck.json)：
+
+- 五件目标SHA、字节数、权限与属主符合manifest，无同名stage残留；旁路文件保持原摘要。
+- Gunicorn有1个worker，5002未认证/api/system_status返回401；新进程启动日志无本次Python导入错误。历史浏览器访问行不入归档，只保留本次启动/本地401相关日志摘录；原始stdout留本地临时证据，不把摘录标成完整日志。
+- `/opt/xnlh/data/market_data`与`trades`最近样本文件在**11:44:41 UTC**有新mtime且非零字节，晚于新进程启动，确认两类文件恢复更新。只读文件元数据，不读取采样内容或生产数据库；这不代表完整行情覆盖/无丢包证明。
+- 直接按文件加载新日历模块，11-02开盘14:30/收盘21:00 UTC；11-27正股提前18:00收盘，但旧引擎EOD仍21:00。`strategy_clock=fixed_utc`，没有把B模型接线或交易时窗变更写成完成。
+- 引擎日志11:44:23记录权益785.76、0仓；仅作日志观察，未读库核验资金/持仓/Gate，不将其升级为交易所/财务完整核验。
+- [清理收据](market-clock-a-release-20261028/resume-20261028/cleanup.stdout)：专属/tmp目录已删除，既定backup保留；未执行真实回滚。源文件/Python服务更新已完成，不再停在早前传输断点。
+
+三个阶段的客户端真实完成收据：[续传/stage](market-clock-a-release-20261028/resume-20261028/resume-upload-receipt.json)、[切换](market-clock-a-release-20261028/resume-20261028/activate-receipt.json)、[清理](market-clock-a-release-20261028/resume-20261028/cleanup-receipt.json)，均returncode0。实际命令路由/显式2222选项见同目录resume.py.txt，未改持久SSH/代理配置。没有新业务源码改动，沿用固定9513ef0已通过的13项完整门禁；发布记录只做文档/收据检查，不重复跑耗时门禁。
+
+生产日历/Python发布已经完成；本次记录仍在codex/T-DEP-20261028-calendar-a，未自行合入main。Rust/Go生产二进制未更换，本地Go工具仍ea914351；B模型/执行接线及后续研究验证待独立推进。

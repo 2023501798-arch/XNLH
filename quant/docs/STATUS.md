@@ -7,12 +7,12 @@
 
 | 项目 | 最近可引用事实 | 来源 / 时间 |
 |---|---|---|
-| A/B/C合入版本 | origin/main c9e818c8e60826cad0b5a38fcdac49a70b86afbf | 本会话批准后快进；发布回执/示意图另分支待合 |
+| 最近合入业务版本 | origin/main 9513ef0474e20558fa184e92b8cc6f00469abcc1，含c9e818c及日历A底座 | 按用户批准快进；本次发布记录另分支待合 |
 | 门禁镜像补足 | b92e684 已为主干祖先，本地工具无需生产部署 | [最终业务源 83009fe 收据](../../archive/docs/gate-shm-equivalence-20261026/full.json) |
-| 最近完整代码门禁 | 原面板恢复、后端保留候选3c74b63：最终13/13，657 passed / 5 skipped，直接退出0 | 2026-10-27，88.04秒；首轮12/13另保留，尚未合/发布 |
-| real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-27 05:20:55 UTC 再核文件及运行进程摘要一致 |
-| ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-27 05:20:55 UTC 再核磁盘摘要；不是 Go xnlh-ctl |
-| Python 现役交付 | 面板后端c9e818c两件已发布；前端保留原版；目录兼容c10077f与collector6860c98保持 | [面板](../../archive/docs/T_DEP_20261026_DASHBOARD_DATA_CONSISTENCY_CODEX.md) / [目录](../../archive/docs/T_DEP_20261026_DIRECTORY_CLARITY_CODEX.md) / [采集器](../../archive/docs/T_DEP_20261026_COLLECTOR_SHUTDOWN_CODEX.md) |
+| 最近完整代码门禁 | 日历A底座9513ef0：标准原命令最终13/13，691 passed / 5 skipped，直接退出0 | 2026-10-28，外部单调95.58秒；早前失败/诊断轮保留，偶发测试根因未明；[完整收据](../../archive/docs/market-clock-a-release-20261028/gate-v5/receipt.json) |
+| real 最近已核文件摘要 | ad5ec6610f6e684fc397c45a1c9a8e7f188a1e8431cf9be819b0fc5b46b9910e | 10-28 11:44:46 UTC 再核文件及运行进程摘要一致；PID2855416未重启 |
+| ops 最近已核文件摘要 | d8df08e5fd652ae2bf1d9a7bfd07aaff2c0245a6dc004c06a1abac4872aaea1f | 10-28 11:44:46 UTC 再核磁盘摘要；不是 Go xnlh-ctl |
+| Python 现役交付 | 日历A的app.py、market_calendar.py、两份JSON、panel.js已从9513ef0发布；runtime_status.py/collector源码保持 | [本次发布](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)；面板无新增运行区，Rust模型/执行时窗未切换 |
 
 源码、磁盘产物、进程载入版本和事件验收是不同事实；本地主干更新不意味云端自动升级。
 文件/服务原始材料见 [10-26 核对](../../archive/docs/ENGINEERING_CLOSEOUT_REVIEW_CODEX_20261026.md)。
@@ -51,12 +51,21 @@
 - 本次修过的check/status/doctor/diff将远端服务/日志与明确本地副本分开，读错不填正常，diff不自动创建生产备份；其他入口按各自实际目标授权。
 - [采用及发布收据](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)。没有替换云端Rust ops或部署Go serve。
 
-## 后端状态接口已发布（原面板保留）
+## 后端状态接口已发布（c9e818c历史批次）
 
 - 按用户要求保留B后端成果，原面板不加运行区。c9e818c的app.py/runtime_status.py已发布；前端、Rust和collector未随本批替换。
 - dashboard现为PID2934780，2026-10-27 16:49:44 UTC启动；独立后检和暂存清理后active/running/NRestarts0，real2855416/collector2903448保持。
 - 新源SHA、401认证边界、三个服务/十种任务登记结构已核对；没有读生产数据库或认证财务API，不更新资金/持仓/Gate数值。首次末项动态ExecStart校验误报及只读补证完整保留。
 - [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md) / [系统示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)。[原黑底方案截图](../../archive/docs/DASHBOARD_RUNTIME_CODEX_20261027.md)是已撤回的历史方案。
+
+## 日历A发布完成（10-28 11:44:46 UTC快照）
+
+- 来源9513ef0，五件Python日历/面板文件已发布；前述c9批次dashboard PID2934780是历史记录，已由本次新进程替代。
+- dashboard PID2955182、collector PID2955183，11:42:39 UTC启动；active/running/NRestarts0，Gunicorn有worker、未认证API401。两类采样文件11:44:41 UTC继续更新，只查元数据，不代表完整行情覆盖。
+- real PID2855416与运行/磁盘摘要保持，ops未替换；原HTML/CSS、unit/cron、collector源码保持。日历规则与UTC生成表摘要、五件源码/权限/属主后检通过。
+- 正股冬夏令时、假期/提前收盘在共享日历显示与查询中生效；Rust突破模型/执行仍为旧fixed_utc，本次没有完成B批模型切换。
+- 早前SSH/SCP失败保留；本次/tmp专属目录已清理，backup/calendar-a-9513ef0-20261028留底。没有读生产库/凭据、取副本、执行认证财务API或真实回滚，不更新资金/Gate财务核验状态。
+- [发布记录](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md) / [后检](../../archive/docs/market-clock-a-release-20261028/resume-20261028/postcheck.json)。业务已经发布，本次记录尚待用户批准合入。
 
 ## 资产保留核对（C批，未删除）
 

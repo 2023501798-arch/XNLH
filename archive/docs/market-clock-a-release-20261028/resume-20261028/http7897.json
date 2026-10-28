@@ -1,0 +1,6 @@
+{
+  "route": "nc -X connect -x 127.0.0.1:7897 %h %p",
+  "returncode": 255,
+  "stdout": "",
+  "stderr": "Connection timed out during banner exchange\nConnection to UNKNOWN port 65535 timed out\n"
+}

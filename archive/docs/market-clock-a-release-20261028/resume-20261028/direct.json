@@ -1,0 +1,6 @@
+{
+  "route": "none",
+  "returncode": 255,
+  "stdout": "",
+  "stderr": "ssh: connect to host 8.219.7.110 port 2222: Connection timed out\n"
+}

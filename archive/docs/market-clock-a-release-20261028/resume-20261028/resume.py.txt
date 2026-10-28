@@ -1,0 +1,35 @@
+import datetime,gzip,hashlib,json,runpy,shutil,subprocess,sys
+from pathlib import Path
+
+ROOT=Path('/mnt/d/XNLH')
+HERE=Path(__file__).resolve().parent
+SOURCE=ROOT/'archive/docs/market-clock-a-release-20261028'
+WORK=HERE/'release'
+WORK.mkdir(exist_ok=True)
+for name in ('package.json','manifest.json','payload.tar.gz','create-temp.stdout','run_release.py.txt'):
+ if not (WORK/name).exists():shutil.copy2(SOURCE/name,WORK/name)
+package=json.loads((WORK/'package.json').read_text())
+assert package['source_commit']=='9513ef0474e20558fa184e92b8cc6f00469abcc1'
+assert hashlib.sha256((WORK/'payload.tar.gz').read_bytes()).hexdigest()==package['gzip_sha256']
+assert hashlib.sha256(gzip.decompress((WORK/'payload.tar.gz').read_bytes())).hexdigest()==package['tar_sha256']
+for row in package['files']:
+ raw=subprocess.check_output(['git','show',package['source_commit']+':'+row['path']],cwd=ROOT)
+ assert (ROOT/row['path']).read_bytes()==raw and hashlib.sha256(raw).hexdigest()==row['sha256']
+controller=runpy.run_path(str(WORK/'run_release.py.txt'),run_name='approved_resume')
+options=['-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ServerAliveInterval=10','-o','ServerAliveCountMax=2','-o','ProxyCommand=nc -X 5 -x 127.0.0.1:10808 %h %p']
+controller['main'].__globals__['SSH']=['ssh',*options,'-p','2222','xnlh-aliyun']
+controller['main'].__globals__['SCP']=['scp','-O','-C',*options,'-P','2222']
+phase=sys.argv[1]
+assert phase in ('resume-upload','activate','cleanup')
+receipt=dict(phase=phase,started_utc=datetime.datetime.now(datetime.timezone.utc).isoformat(),source_commit=package['source_commit'],authorization='user: 执行本批面板与采集器部署; 部署')
+sys.argv=['run_release.py.txt',phase,'--execute-approved']
+try:
+ controller['main']()
+ receipt['returncode']=0
+except BaseException as error:
+ receipt['error']=str(error)
+ receipt['returncode']=1
+ raise
+finally:
+ receipt['finished_utc']=datetime.datetime.now(datetime.timezone.utc).isoformat()
+ (WORK/(phase+'-receipt.json')).write_text(json.dumps(receipt,ensure_ascii=False,indent=2)+'\n')
