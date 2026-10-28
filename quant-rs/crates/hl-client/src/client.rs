@@ -106,13 +106,25 @@ struct HlAssetMetaItem {
     sz_decimals: u8,
 }
 
+include!("asset_identity_generated.rs");
+
+fn asset_alias_pair(symbol: &str) -> Option<(&'static str, &'static str)> {
+    ASSET_ALIAS_RULES
+        .iter()
+        .find_map(|(canonical, native, aliases)| {
+            aliases.contains(&symbol).then_some((*canonical, *native))
+        })
+}
+
 pub fn resolve_hl_api_coin(sym: &str) -> String {
     let upper = sym.trim().to_uppercase();
-    if upper == "SAMSUNG" || upper == "SMSN" || upper == "XYZ-SMSN" {
-        return "xyz:SMSN".to_string();
-    }
-    if upper == "SKHYNIX" || upper == "SKHX" || upper == "XYZ-SKHX" {
-        return "xyz:SKHX".to_string();
+    for (canonical, native, _) in ASSET_ALIAS_RULES {
+        if upper == *canonical
+            || upper == *native
+            || upper == format!("{ASSET_LEGACY_PREFIX}{native}")
+        {
+            return format!("{ASSET_DEFAULT_DEX}:{native}");
+        }
     }
     if upper.starts_with("XYZ-") {
         let tail = upper.trim_start_matches("XYZ-");
@@ -121,7 +133,7 @@ pub fn resolve_hl_api_coin(sym: &str) -> String {
     if upper.starts_with("xyz:") || upper.starts_with("io:") || upper.contains(':') {
         return sym.to_string();
     }
-    if upper == "BTC" || upper == "ETH" || upper == "SOL" {
+    if ASSET_MAIN_ROUTES.contains(&upper.as_str()) {
         return upper;
     }
     format!("xyz:{}", upper)
@@ -132,35 +144,51 @@ pub fn insert_mid_with_aliases(map: &mut HashMap<String, Price>, sym: &str, pric
     let clean = sym.trim_start_matches("xyz:");
     map.insert(clean.to_string(), price);
     map.insert(format!("XYZ-{}", clean), price);
-    if clean == "SMSN" {
-        map.insert("SAMSUNG".to_string(), price);
-        map.insert("XYZ-SAMSUNG".to_string(), price);
-    } else if clean == "SAMSUNG" {
-        map.insert("SMSN".to_string(), price);
-        map.insert("XYZ-SMSN".to_string(), price);
-    } else if clean == "SKHX" {
-        map.insert("SKHYNIX".to_string(), price);
-        map.insert("XYZ-SKHYNIX".to_string(), price);
-    } else if clean == "SKHYNIX" {
-        map.insert("SKHX".to_string(), price);
-        map.insert("XYZ-SKHX".to_string(), price);
+    for (canonical, native, _) in ASSET_ALIAS_RULES {
+        if clean == *native {
+            map.insert((*canonical).to_string(), price);
+            map.insert(format!("{ASSET_LEGACY_PREFIX}{canonical}"), price);
+        } else if clean == *canonical {
+            map.insert((*native).to_string(), price);
+            map.insert(format!("{ASSET_LEGACY_PREFIX}{native}"), price);
+        }
     }
 }
 
 /// HL API coin (如 "xyz:SNDK"/"xyz:SMSN"/"BTC") → 引擎内部符号 ("SNDK"/"SAMSUNG"/"BTC")。
-/// 与 Python 侧 broker._from_api_name 同源: 剥 dex 前缀 + 跨所别名归一
+/// 静态别名来自共享契约；仅 xyz 支持兼容裸名，其他 DEX 保留命名空间。
 /// (池内韩股用长名 SAMSUNG/SKHYNIX, xyz DEX 用 SMSN/SKHX)。
 pub fn from_hl_api_coin(api_coin: &str) -> String {
-    let clean = api_coin
-        .trim()
-        .trim_start_matches("xyz:")
-        .trim_start_matches("XYZ-");
-    let upper = clean.trim().to_uppercase();
-    match upper.as_str() {
-        "SMSN" => "SAMSUNG".to_string(),
-        "SKHX" => "SKHYNIX".to_string(),
-        _ => upper,
+    let upper = api_coin.trim().to_uppercase();
+    let mut current = upper.as_str();
+    let mut explicit_xyz = upper.starts_with(ASSET_LEGACY_PREFIX);
+    let mut literal_native = false;
+    if let Some((dex, native)) = upper.split_once(':') {
+        if native == ASSET_QUOTE_SUFFIX
+            && (ASSET_MAIN_ROUTES.contains(&dex) || dex.starts_with(ASSET_LEGACY_PREFIX))
+        {
+            return from_hl_api_coin(dex);
+        }
+        if dex != ASSET_DEFAULT_DEX.to_uppercase() || native.contains(':') {
+            return upper;
+        }
+        current = native;
+        explicit_xyz = true;
+        literal_native = true;
     }
+    if !literal_native {
+        current = current.strip_prefix(ASSET_LEGACY_PREFIX).unwrap_or(current);
+        current = current.strip_suffix(ASSET_QUOTE_SUFFIX).unwrap_or(current);
+    }
+    let canonical = asset_alias_pair(current).map_or(current, |(canonical, _)| canonical);
+    if explicit_xyz
+        && (ASSET_MAIN_ROUTES.contains(&canonical)
+            || canonical.starts_with(ASSET_LEGACY_PREFIX)
+            || canonical.ends_with(ASSET_QUOTE_SUFFIX))
+    {
+        return format!("{}:{canonical}", ASSET_DEFAULT_DEX.to_uppercase());
+    }
+    canonical.to_string()
 }
 
 /// HIP-3 builder-deployed perp 的 L1 Asset ID 官方公式 (docs: Asset IDs):
@@ -4093,6 +4121,10 @@ mod tests {
             info,
             exchange: Arc::new(exchange),
             http: reqwest::Client::builder()
+                // Each fixture response closes its socket. Never involve a host
+                // proxy or recycle an idle connection across these local requests.
+                .no_proxy()
+                .pool_max_idle_per_host(0)
                 .timeout(Duration::from_secs(2))
                 .build()
                 .unwrap(),
@@ -4827,5 +4859,66 @@ mod tests {
         assert!(manual.failure.is_none());
         assert_eq!(manual.pages.len(), 1);
         server.abort();
+    }
+}
+
+#[cfg(test)]
+mod asset_identity_contract_tests {
+    use super::*;
+    #[test]
+    fn shared_native_normalization_cases() {
+        let cases: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/asset-identity.cases.json"
+        ))
+        .unwrap();
+        assert_eq!(cases["schema"], 1);
+        assert_eq!(ASSET_IDENTITY_RULES_SHA256.len(), 64);
+        for case in cases["normalization"].as_array().unwrap() {
+            let input = case["input"].as_str().unwrap();
+            assert_eq!(
+                from_hl_api_coin(input),
+                case["canonical"].as_str().unwrap(),
+                "input={input:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn generated_aliases_match_author_rules() {
+        let rules: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/asset-identity.rules.json"
+        ))
+        .unwrap();
+        let groups = rules["alias_groups"].as_array().unwrap();
+        assert_eq!(groups.len(), ASSET_ALIAS_RULES.len());
+        for group in groups {
+            for alias in group["aliases"].as_array().unwrap() {
+                assert_eq!(
+                    asset_alias_pair(alias.as_str().unwrap()),
+                    Some((
+                        group["canonical"].as_str().unwrap(),
+                        group["native"].as_str().unwrap()
+                    ))
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn existing_forward_routes_are_unchanged() {
+        let payload: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../contracts/asset-identity.cases.json"
+        ))
+        .unwrap();
+        let cases = payload["forward_compatibility"].as_array().unwrap();
+        assert_eq!(cases.len(), 23);
+        for case in cases {
+            let input = case["input"].as_str().unwrap();
+            assert_eq!(
+                resolve_hl_api_coin(input),
+                case["rust"].as_str().unwrap(),
+                "input={input:?}"
+            );
+        }
     }
 }

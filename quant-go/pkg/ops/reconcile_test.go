@@ -114,7 +114,7 @@ func TestRunReconcile_STOP02_Fixed_MissingProtectionWhenHoldingPosition(t *testi
 		value: &hyperliquid.AccountSummary{
 			AccountValue: 789.64,
 			Positions: []hyperliquid.OnchainPosition{
-				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+				{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 			},
 			OpenOrders: []hyperliquid.TriggerOrder{}, // 链上无保护单
 		},
@@ -264,12 +264,12 @@ func TestRunReconcile_QualifyingSL_ExactAndExcessSize(t *testing.T) {
 			value: &hyperliquid.AccountSummary{
 				AccountValue: 789.64,
 				Positions: []hyperliquid.OnchainPosition{
-					{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+					{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 				},
 				OpenOrders: []hyperliquid.TriggerOrder{
 					{
 						Symbol:           "NBIS",
-						DEX:              "",
+						DEX:              "xyz",
 						Side:             "SELL",
 						Size:             1.27,
 						OID:              1001,
@@ -299,12 +299,12 @@ func TestRunReconcile_QualifyingSL_ExactAndExcessSize(t *testing.T) {
 			value: &hyperliquid.AccountSummary{
 				AccountValue: 789.64,
 				Positions: []hyperliquid.OnchainPosition{
-					{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+					{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 				},
 				OpenOrders: []hyperliquid.TriggerOrder{
 					{
 						Symbol:           "NBIS",
-						DEX:              "",
+						DEX:              "xyz",
 						Side:             "SELL",
 						Size:             1.50, // 偏大覆盖
 						OID:              1002,
@@ -334,12 +334,12 @@ func TestRunReconcile_QualifyingSL_ExactAndExcessSize(t *testing.T) {
 			value: &hyperliquid.AccountSummary{
 				AccountValue: 789.64,
 				Positions: []hyperliquid.OnchainPosition{
-					{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+					{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 				},
 				OpenOrders: []hyperliquid.TriggerOrder{
 					{
 						Symbol:           "NBIS",
-						DEX:              "",
+						DEX:              "xyz",
 						Side:             "SELL",
 						Size:             0.80, // 不足
 						OID:              1003,
@@ -397,28 +397,28 @@ func TestRunReconcile_DisqualifiedOrders(t *testing.T) {
 		{
 			name: "多头持仓但挂买单 (错 side)",
 			order: hyperliquid.TriggerOrder{
-				Symbol: "NBIS", DEX: "", Side: "BUY", Size: 1.27, OID: 2001,
+				Symbol: "NBIS", DEX: "xyz", Side: "BUY", Size: 1.27, OID: 2001,
 				TriggerCondition: "<= 240.0", TriggerPx: 240.0, IsReduceOnly: true,
 			},
 		},
 		{
 			name: "非 Reduce-Only 挂单",
 			order: hyperliquid.TriggerOrder{
-				Symbol: "NBIS", DEX: "", Side: "SELL", Size: 1.27, OID: 2002,
+				Symbol: "NBIS", DEX: "xyz", Side: "SELL", Size: 1.27, OID: 2002,
 				TriggerCondition: "<= 240.0", TriggerPx: 240.0, IsReduceOnly: false,
 			},
 		},
 		{
 			name: "止盈单充当止损 (向上触发 >=)",
 			order: hyperliquid.TriggerOrder{
-				Symbol: "NBIS", DEX: "", Side: "SELL", Size: 1.27, OID: 2003,
+				Symbol: "NBIS", DEX: "xyz", Side: "SELL", Size: 1.27, OID: 2003,
 				TriggerCondition: "Trigger: >= 260.0", TriggerPx: 260.0, IsReduceOnly: true,
 			},
 		},
 		{
 			name: "止盈单充当止损 (带 take profit 关键词)",
 			order: hyperliquid.TriggerOrder{
-				Symbol: "NBIS", DEX: "", Side: "SELL", Size: 1.27, OID: 2004,
+				Symbol: "NBIS", DEX: "xyz", Side: "SELL", Size: 1.27, OID: 2004,
 				TriggerCondition: "Take Profit Market", TriggerPx: 260.0, IsReduceOnly: true,
 			},
 		},
@@ -439,7 +439,7 @@ func TestRunReconcile_DisqualifiedOrders(t *testing.T) {
 		{
 			name: "无效价格 (NaN 或 <= 0)",
 			order: hyperliquid.TriggerOrder{
-				Symbol: "NBIS", DEX: "", Side: "SELL", Size: 1.27, OID: 2007,
+				Symbol: "NBIS", DEX: "xyz", Side: "SELL", Size: 1.27, OID: 2007,
 				TriggerCondition: "<= 0.0", TriggerPx: 0.0, IsReduceOnly: true,
 			},
 		},
@@ -453,7 +453,7 @@ func TestRunReconcile_DisqualifiedOrders(t *testing.T) {
 				value: &hyperliquid.AccountSummary{
 					AccountValue: 789.64,
 					Positions: []hyperliquid.OnchainPosition{
-						{Symbol: "NBIS", DEX: "", Size: 1.27, EntryPx: 247.70},
+						{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 					},
 					OpenOrders: []hyperliquid.TriggerOrder{tc.order},
 				},
@@ -480,12 +480,12 @@ func TestRunReconcile_DisqualifiedOrders(t *testing.T) {
 			value: &hyperliquid.AccountSummary{
 				AccountValue: 789.64,
 				Positions: []hyperliquid.OnchainPosition{
-					{Symbol: "NBIS", DEX: "", Size: 1.27, EntryPx: 247.70},
+					{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 				},
 				OpenOrders: []hyperliquid.TriggerOrder{
 					{
 						Symbol:           "NBIS",
-						DEX:              "",
+						DEX:              "xyz",
 						Side:             "SELL",
 						Size:             1.27,
 						OID:              2008,
@@ -538,12 +538,12 @@ func TestRunReconcile_UnattributedOrder(t *testing.T) {
 		value: &hyperliquid.AccountSummary{
 			AccountValue: 789.64,
 			Positions: []hyperliquid.OnchainPosition{
-				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+				{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 			},
 			OpenOrders: []hyperliquid.TriggerOrder{
 				{
 					Symbol:           "NBIS",
-					DEX:              "",
+					DEX:              "xyz",
 					Side:             "SELL",
 					Size:             1.27,
 					OID:              3001,
@@ -825,8 +825,8 @@ func TestRunReconcile_HTTPTest_ClientToSummaryToReconcile(t *testing.T) {
 
 		switch req.Type {
 		case "clearinghouseState":
-			if req.DEX == "" {
-				// 主 DEX 返回 NBIS 持仓与权益
+			if req.DEX == "xyz" {
+				// xyz DEX 返回 NBIS 持仓；主账户权益独立返回
 				resp := `{
 					"marginSummary": {
 						"accountValue": "789.64",
@@ -849,11 +849,11 @@ func TestRunReconcile_HTTPTest_ClientToSummaryToReconcile(t *testing.T) {
 				_, _ = w.Write([]byte(resp))
 			} else {
 				// 其他 DEX 空持仓
-				_, _ = w.Write([]byte(`{"assetPositions": []}`))
+				_, _ = w.Write([]byte(`{"marginSummary":{"accountValue":"789.64","totalMarginUsed":"0"},"withdrawable":"789.64","assetPositions":[]}`))
 			}
 		case "frontendOpenOrders":
-			if req.DEX == "" {
-				// 主 DEX 挂单
+			if req.DEX == "xyz" {
+				// xyz DEX 挂单
 				resp := `[
 					{
 						"coin": "NBIS",
@@ -1000,10 +1000,10 @@ func TestRunReconcile_STOP02_BoundaryRegressions(t *testing.T) {
 			if _, err := d.Exec("INSERT INTO shadow_state VALUES ('sl_cloid_NBIS','0xabc123'),('sl_px_NBIS','240')"); err != nil {
 				t.Fatal(err)
 			}
-			pos := hyperliquid.OnchainPosition{Symbol: "NBIS", DEX: "", Size: 1.27, EntryPx: 247.70}
+			pos := hyperliquid.OnchainPosition{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70}
 			order := hyperliquid.TriggerOrder{
 				Symbol:           "NBIS",
-				DEX:              "",
+				DEX:              "xyz",
 				Side:             "SELL",
 				Size:             1.27,
 				OID:              8888,
@@ -1106,8 +1106,8 @@ func TestRunReconcile_STOP02_MultiPriceScales(t *testing.T) {
 		{"BTC_within_tolerance", "BTC", 0.1, 60000.0, 60050.0, true},   // +50 (0.0833% <= 0.1%)
 		{"BTC_exceeds_tolerance", "BTC", 0.1, 60000.0, 60100.0, false}, // +100 (0.1667% > 0.1%)
 		// 低价标的 DOGE: 期望 0.12, 0.1% 容差为 0.00012
-		{"DOGE_within_tolerance", "DOGE", 1000.0, 0.12, 0.1201, true},   // +0.0001 (0.0833% <= 0.1%)
-		{"DOGE_exceeds_tolerance", "DOGE", 1000.0, 0.12, 0.1203, false}, // +0.0003 (0.25% > 0.1%)
+		{"DOGE_within_tolerance", "MAIN:DOGE", 1000.0, 0.12, 0.1201, true},   // +0.0001 (0.0833% <= 0.1%)
+		{"DOGE_exceeds_tolerance", "MAIN:DOGE", 1000.0, 0.12, 0.1203, false}, // +0.0003 (0.25% > 0.1%)
 	}
 
 	for _, tc := range cases {
@@ -1302,8 +1302,8 @@ func TestRunReconcile_HTTPTest_ScopedDEXAndPositionValidation(t *testing.T) {
 				switch req.Type {
 				case "clearinghouseState":
 					positions := []any{}
-					// 仅目标主 DEX ("") 返回 NBIS，其余所有 Builder DEX 返回空切片
-					if req.DEX == "" {
+					// 仅目标 xyz DEX 返回 NBIS，其余所有 Builder DEX 返回空切片
+					if req.DEX == "xyz" {
 						positions = append(positions, map[string]any{
 							"position": map[string]any{
 								"coin":          "NBIS",
@@ -1324,8 +1324,8 @@ func TestRunReconcile_HTTPTest_ScopedDEXAndPositionValidation(t *testing.T) {
 					})
 				case "frontendOpenOrders":
 					orders := []any{}
-					// 仅目标主 DEX ("") 在有挂单测试时返回挂单，其余所有 Builder DEX 返回空切片
-					if req.DEX == "" && tc.orderSide != "" {
+					// 仅目标 xyz DEX 在有挂单测试时返回挂单，其余所有 Builder DEX 返回空切片
+					if req.DEX == "xyz" && tc.orderSide != "" {
 						orders = append(orders, map[string]any{
 							"coin":             "NBIS",
 							"oid":              8888,

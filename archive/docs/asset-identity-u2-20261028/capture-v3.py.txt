@@ -1,0 +1,51 @@
+from pathlib import Path
+import concurrent.futures
+import gzip
+import hashlib
+import json
+import os
+import subprocess
+import time
+
+ROOT = Path('/mnt/d/XNLH')
+OUT = ROOT / 'archive/docs/asset-identity-u2-20261028'
+PY = '/home/man_shan_ji/xnlh-venv/bin/python'
+JOBS = {
+ 'python': (ROOT, [[PY, '-m', 'pytest', '-q', '-p', 'no:cacheprovider',
+ 'quant/tests/test_asset_identity_contract.py','quant/tests/test_hl_infra_hardening.py',
+ 'quant/tests/test_hl_signal_auditor.py','quant/tests/test_calendar_contract_layout.py',
+ 'quant/tests/test_hyperliquid_broker.py','quant/tests/test_hyperliquid_signer.py']]),
+ 'go': (ROOT / 'quant-go', [['go', 'test', '-count=1', './...'],
+                          ['go','test','-race','-count=1','./pkg/hyperliquid','./pkg/ops','./pkg/serve'],
+                          ['go','vet','./...']]),
+ 'rust': (ROOT / 'quant-rs', [['cargo','test','--offline','--locked','-p','hl-client','ledger_funding_nonfunding_and_unavailable_http_contracts','--','--nocapture'],['cargo','test','--offline','--locked','-p','hl-client','-p','xnlh-real','-p','xnlh-ops'],
+                            ['cargo','clippy','--offline','--locked','-p','hl-client','-p','xnlh-real','-p','xnlh-ops','--','-D','warnings'],
+                            ['cargo','fmt','--check'],[PY,str(ROOT/'quant/scripts/rust_contract_audit.py')]]),
+}
+
+def check(name):
+ cwd, commands = JOBS[name]
+ env = dict(os.environ, PYTHONDONTWRITEBYTECODE='1', PYTHON_DOTENV_DISABLED='1')
+ result = []
+ raw = bytearray()
+ for argv in commands:
+  started = time.monotonic()
+  p = subprocess.run(argv, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+  result.append({'argv':argv,'proc_returncode':p.returncode,'elapsed_monotonic_seconds':time.monotonic()-started})
+  raw.extend(('COMMAND '+json.dumps(argv)+'\n').encode())
+  raw.extend(p.stdout)
+  if p.returncode:
+   break
+ (OUT/(name+'-v3.log.gz')).write_bytes(gzip.compress(raw,mtime=0))
+ (OUT/(name+'-v3.json')).write_text(json.dumps({'cwd':str(cwd),'commands':result,'log_sha256':hashlib.sha256(raw).hexdigest()},indent=2)+'\n')
+ text=raw.decode(errors='replace')
+ print(name, json.dumps(result), flush=True)
+ for line in text.splitlines():
+  if any(word in line for word in ['FAILED','FAIL:','error:','passed','test result:', 'FAIL\t','ok  \t']):
+   print(line,flush=True)
+ return all(item['proc_returncode']==0 for item in result)
+
+if __name__=='__main__':
+ with concurrent.futures.ThreadPoolExecutor(max_workers=3) as pool:
+  results=list(pool.map(check,JOBS))
+ raise SystemExit(0 if all(results) else 1)

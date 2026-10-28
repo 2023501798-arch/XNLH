@@ -1,0 +1,50 @@
+{
+  "base_commit": "56edb2fe60b8d7bd152679809182838c7ed58109",
+  "files": {
+    "contracts/asset-identity.cases.json": "58f82ef57d5e5c7167a76c50596af0072ecc2bcaae73fb0748e7c9b2a78c408d",
+    "contracts/asset-identity.rules.json": "3634ff77d31c209f245afdf24bace2713fbfae8a9650dc608671453df2ecfcab",
+    "contracts/manifest.json": "f1e4250d35f72f6b08939858c0b54750b1b2898629ac4d9163da61d32c586a68",
+    "quant-go/cmd/xnlh-ctl/main_test.go": "80c8f73781bae48af2d82676584c86409eba701be5d8ffb0238e26f7077e0bc7",
+    "quant-go/pkg/hyperliquid/asset_identity.go": "a1132971e2b8246b3d34585737247e2ad1a663311aa7270d78060daa19ee8b69",
+    "quant-go/pkg/hyperliquid/asset_identity_generated.go": "1bf7c15ed31b99a9869f2733ec99c8ea3b56deaa1206617e313a30e7626a77d6",
+    "quant-go/pkg/hyperliquid/asset_identity_test.go": "b15651a7e0d3064f7ccc6c895c5ce7378e4420edc8436ee7becf63e51f68e066",
+    "quant-go/pkg/hyperliquid/client.go": "304e7030d4c15d9b07785c334581e3513f2e8be66309c6acc04dbadeab6432f8",
+    "quant-go/pkg/hyperliquid/client_test.go": "63a8980cb0b685ec8518a59977b6d97e47a8def8fcfd25d823e77f21404306e0",
+    "quant-go/pkg/hyperliquid/symbols.go": "b6c99d04852951af780d447d1e3e9d35c687f11be72831e27cf56c87ca772054",
+    "quant-go/pkg/ops/asset_identity_test.go": "716485554c682d154abd4c315f4d1219d0095068497c0f41bc77b7e55749444f",
+    "quant-go/pkg/ops/compare_test.go": "bc4ed7d280df3be2fce41028fa772976e0881a278498e617282e37f5bfb909b1",
+    "quant-go/pkg/ops/deploy.go": "3f18300ed8bae8793d16639d6a94c1121d5aa46635ba12b9e150f3b2b042fd11",
+    "quant-go/pkg/ops/probe.go": "cafb519ccc488a56a12d2d1e984a6102fa23fba0a1ee758359ed0d9292ac3064",
+    "quant-go/pkg/ops/reconcile.go": "8aa2685eb516fdafe4e7dc635315d5c5b483c60ecfe0520941ab250b86d37525",
+    "quant-go/pkg/ops/reconcile_test.go": "2dd06cc53909fa77c8562f8c51349ff1a53168aa959a368389d57d192a98f88d",
+    "quant-go/pkg/serve/api.go": "26d96d801f4387fe9604a3d7ca67603ba147bab5ef316727c19a4cdea780b3ef",
+    "quant-rs/crates/hl-client/src/asset_identity_generated.rs": "c302c1bc436ebe66904fe19fa10e219d029ada379122f8caa0d2791e03e4cf91",
+    "quant-rs/crates/hl-client/src/client.rs": "56346bb3d17f28140e73700f0525b7cdcd126a57c39724732d824ee018c0a93d",
+    "quant/hl/symbols.py": "5d5cd1fa35470d180aa1991ba92438a46642a5c3b13c91d3966888359fbbc255",
+    "quant/scripts/deploy.py": "91867e6cda72c3eff928bf22640358fddfbbabb04acb7e16d9be6c5cc91ff4d5",
+    "quant/scripts/generate_asset_identity.py": "747376961b950b15f2057b6393936251ca9e25df6ba5d8c018610edb4eb5335d",
+    "quant/tests/test_asset_identity_contract.py": "b49a1427bf0554f7f41c63eb95ed9a2047b8f92d11bde84bad8bffedc6638b7d",
+    "quant/tests/test_calendar_contract_layout.py": "e0d32f79d24839b858badf5abf92147ab9a3abc3f199b55992844be432989a57"
+  },
+  "python_method_change": [
+    "from_hl_symbol"
+  ],
+  "unchanged_python_methods": [
+    "__init__",
+    "filter_symbols",
+    "format_px",
+    "format_sz",
+    "get_category",
+    "get_info",
+    "has_symbol",
+    "is_crypto",
+    "is_stock",
+    "list_hip2_symbols",
+    "load_meta",
+    "round_px",
+    "round_sz",
+    "to_api_name",
+    "to_hl_symbol"
+  ],
+  "adopted_go_sha256": "ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39"
+}

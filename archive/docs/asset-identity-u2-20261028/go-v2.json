@@ -1,0 +1,38 @@
+{
+  "cwd": "/mnt/d/XNLH/quant-go",
+  "commands": [
+    {
+      "argv": [
+        "go",
+        "test",
+        "-count=1",
+        "./..."
+      ],
+      "proc_returncode": 0,
+      "elapsed_monotonic_seconds": 16.536881076999975
+    },
+    {
+      "argv": [
+        "go",
+        "test",
+        "-race",
+        "-count=1",
+        "./pkg/hyperliquid",
+        "./pkg/ops",
+        "./pkg/serve"
+      ],
+      "proc_returncode": 0,
+      "elapsed_monotonic_seconds": 28.016046713000037
+    },
+    {
+      "argv": [
+        "go",
+        "vet",
+        "./..."
+      ],
+      "proc_returncode": 0,
+      "elapsed_monotonic_seconds": 2.3768688750000138
+    }
+  ],
+  "log_sha256": "907e73b296904bd6874709fee53275584465293204f9f251c88a889debb02fae"
+}

@@ -58,33 +58,7 @@ func (h *APIHandler) getPoolSymbols() []string {
 }
 
 func symbolQueryCandidates(sym string) []string {
-	norm := hyperliquid.NormalizeSymbol(sym)
-	candidates := []string{sym}
-	if norm != sym {
-		candidates = append(candidates, norm)
-	}
-	if !strings.HasPrefix(sym, "XYZ-") {
-		candidates = append(candidates, "XYZ-"+sym)
-		if norm != sym {
-			candidates = append(candidates, "XYZ-"+norm)
-		}
-	} else {
-		naked := strings.TrimPrefix(sym, "XYZ-")
-		candidates = append(candidates, naked)
-		normNaked := hyperliquid.NormalizeSymbol(naked)
-		if normNaked != naked {
-			candidates = append(candidates, normNaked)
-		}
-	}
-	seen := make(map[string]bool)
-	var list []string
-	for _, c := range candidates {
-		if !seen[c] {
-			seen[c] = true
-			list = append(list, c)
-		}
-	}
-	return list
+	return hyperliquid.SymbolCandidates(sym)
 }
 
 func (h *APIHandler) HandleIndex(w http.ResponseWriter, r *http.Request) {

@@ -1,0 +1,24 @@
+{
+  "cwd": "/mnt/d/XNLH",
+  "commands": [
+    {
+      "argv": [
+        "/home/man_shan_ji/xnlh-venv/bin/python",
+        "-m",
+        "pytest",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "quant/tests/test_asset_identity_contract.py",
+        "quant/tests/test_hl_infra_hardening.py",
+        "quant/tests/test_hl_signal_auditor.py",
+        "quant/tests/test_calendar_contract_layout.py",
+        "quant/tests/test_hyperliquid_broker.py",
+        "quant/tests/test_hyperliquid_signer.py"
+      ],
+      "proc_returncode": 0,
+      "elapsed_monotonic_seconds": 31.397099466000014
+    }
+  ],
+  "log_sha256": "310bdcb87defd630e0f495dfe313680b227540e84af29e7b0d07aaba0fc101a1"
+}

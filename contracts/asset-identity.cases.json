@@ -1,0 +1,266 @@
+{
+  "schema": 1,
+  "normalization": [
+    {
+      "input": "BTC",
+      "canonical": "BTC"
+    },
+    {
+      "input": "btc",
+      "canonical": "BTC"
+    },
+    {
+      "input": " BTCUSDT ",
+      "canonical": "BTC"
+    },
+    {
+      "input": "BTC:USDT",
+      "canonical": "BTC"
+    },
+    {
+      "input": "ETH",
+      "canonical": "ETH"
+    },
+    {
+      "input": "SOL",
+      "canonical": "SOL"
+    },
+    {
+      "input": "CRWV",
+      "canonical": "CRWV"
+    },
+    {
+      "input": "XYZ-CRWV",
+      "canonical": "CRWV"
+    },
+    {
+      "input": "xyz:CRWV",
+      "canonical": "CRWV"
+    },
+    {
+      "input": "XYZ:crwv",
+      "canonical": "CRWV"
+    },
+    {
+      "input": " xyz:smsn ",
+      "canonical": "SAMSUNG"
+    },
+    {
+      "input": "SAMSUNGUSDT",
+      "canonical": "SAMSUNG"
+    },
+    {
+      "input": "SMSNUSDT",
+      "canonical": "SAMSUNG"
+    },
+    {
+      "input": "XYZ-SMSN",
+      "canonical": "SAMSUNG"
+    },
+    {
+      "input": "XYZ-SAMSUNG",
+      "canonical": "SAMSUNG"
+    },
+    {
+      "input": "skhx",
+      "canonical": "SKHYNIX"
+    },
+    {
+      "input": "xyz:SKHX",
+      "canonical": "SKHYNIX"
+    },
+    {
+      "input": "SKHYNIXUSDT",
+      "canonical": "SKHYNIX"
+    },
+    {
+      "input": "flx:CRWV",
+      "canonical": "FLX:CRWV"
+    },
+    {
+      "input": "flx:SMSN",
+      "canonical": "FLX:SMSN"
+    },
+    {
+      "input": "io:CRCL",
+      "canonical": "IO:CRCL"
+    },
+    {
+      "input": "vntl:PURR",
+      "canonical": "VNTL:PURR"
+    },
+    {
+      "input": "newdex:SMSN",
+      "canonical": "NEWDEX:SMSN"
+    },
+    {
+      "input": "flx:xyz-TSLA",
+      "canonical": "FLX:XYZ-TSLA"
+    },
+    {
+      "input": "FLX:BTCUSDT",
+      "canonical": "FLX:BTCUSDT"
+    },
+    {
+      "input": "TUSDTX",
+      "canonical": "TUSDTX"
+    },
+    {
+      "input": "XYZ:BTC",
+      "canonical": "XYZ:BTC"
+    },
+    {
+      "input": "",
+      "canonical": ""
+    },
+    {
+      "input": "  ",
+      "canonical": ""
+    },
+    {
+      "input": "XYZ-KORU:USDT",
+      "canonical": "KORU"
+    },
+    {
+      "input": "para:CRWV",
+      "canonical": "PARA:CRWV"
+    },
+    {
+      "input": "mkts:CRWV",
+      "canonical": "MKTS:CRWV"
+    },
+    {
+      "input": "io:CRWV",
+      "canonical": "IO:CRWV"
+    },
+    {
+      "input": "XYZ-BTC",
+      "canonical": "XYZ:BTC"
+    },
+    {
+      "input": "xyz:TUSDT",
+      "canonical": "XYZ:TUSDT"
+    },
+    {
+      "input": "xyz:XYZ-TSLA",
+      "canonical": "XYZ:XYZ-TSLA"
+    }
+  ],
+  "forward_compatibility": [
+    {
+      "input": "",
+      "go": "xyz:",
+      "rust": "xyz:"
+    },
+    {
+      "input": " ",
+      "go": "xyz:",
+      "rust": "xyz:"
+    },
+    {
+      "input": "BTC",
+      "go": "BTC",
+      "rust": "BTC"
+    },
+    {
+      "input": "btc",
+      "go": "BTC",
+      "rust": "BTC"
+    },
+    {
+      "input": "ETH",
+      "go": "ETH",
+      "rust": "ETH"
+    },
+    {
+      "input": "SOL",
+      "go": "SOL",
+      "rust": "SOL"
+    },
+    {
+      "input": "BTCUSDT",
+      "go": "xyz:BTCUSDT",
+      "rust": "xyz:BTCUSDT"
+    },
+    {
+      "input": "SAMSUNG",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "smsn",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": " SMSN ",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "SKHYNIX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "SKHX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "XYZ-SMSN",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "XYZ-SKHX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "XYZ-CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "xyz:CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "XYZ:SMSN",
+      "go": "XYZ:SMSN",
+      "rust": "XYZ:SMSN"
+    },
+    {
+      "input": "para:CRWV",
+      "go": "para:CRWV",
+      "rust": "para:CRWV"
+    },
+    {
+      "input": "mkts:CRWV",
+      "go": "mkts:CRWV",
+      "rust": "mkts:CRWV"
+    },
+    {
+      "input": "io:CRWV",
+      "go": "io:CRWV",
+      "rust": "io:CRWV"
+    },
+    {
+      "input": " flx:CRWV ",
+      "go": "flx:CRWV",
+      "rust": " flx:CRWV "
+    },
+    {
+      "input": "XYZ-XYZ-SMSN",
+      "go": "xyz:XYZ-SMSN",
+      "rust": "xyz:SMSN"
+    }
+  ]
+}

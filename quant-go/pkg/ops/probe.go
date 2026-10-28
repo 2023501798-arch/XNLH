@@ -26,8 +26,7 @@ func RunProbe(ctx context.Context, cfg *config.Config, targetSymbol string) erro
 	if err == nil {
 		defer database.Close()
 		fmt.Println("[本地引擎记录]")
-		normSym := hyperliquid.NormalizeSymbol(targetSymbol)
-		cands := []string{targetSymbol, normSym, "XYZ-" + normSym}
+		cands := hyperliquid.SymbolCandidates(targetSymbol)
 
 		var entryTime, cloid, slAlert string
 		var slPx, peak, slPct float64

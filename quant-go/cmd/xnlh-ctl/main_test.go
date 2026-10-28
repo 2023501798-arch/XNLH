@@ -207,7 +207,7 @@ func TestRunApp_ReconcileCLI_MissingProtection_Exit1(t *testing.T) {
 		summary: &hyperliquid.AccountSummary{
 			AccountValue: 789.64,
 			Positions: []hyperliquid.OnchainPosition{
-				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+				{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 			},
 			OpenOrders: []hyperliquid.TriggerOrder{}, // 缺止损挂单
 		},
@@ -257,12 +257,12 @@ func TestRunApp_ReconcileCLI_Matched_Exit0(t *testing.T) {
 		summary: &hyperliquid.AccountSummary{
 			AccountValue: 789.64,
 			Positions: []hyperliquid.OnchainPosition{
-				{Symbol: "NBIS", Size: 1.27, EntryPx: 247.70},
+				{Symbol: "NBIS", DEX: "xyz", Size: 1.27, EntryPx: 247.70},
 			},
 			OpenOrders: []hyperliquid.TriggerOrder{
 				{
 					Symbol:           "NBIS",
-					DEX:              "",
+					DEX:              "xyz",
 					Side:             "SELL",
 					Size:             1.27,
 					OID:              999,
@@ -355,7 +355,7 @@ func TestRunApp_ReconcileCLI_BadPositionSize_Exit2(t *testing.T) {
 		summary: &hyperliquid.AccountSummary{
 			AccountValue: 789.64,
 			Positions: []hyperliquid.OnchainPosition{
-				{Symbol: "NBIS", Size: math.NaN(), EntryPx: 247.70},
+				{Symbol: "NBIS", DEX: "xyz", Size: math.NaN(), EntryPx: 247.70},
 			},
 		},
 	}

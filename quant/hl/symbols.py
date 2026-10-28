@@ -24,27 +24,89 @@ _HERE = os.path.dirname(os.path.abspath(__file__))
 _QUANT_DIR = os.path.dirname(_HERE)
 _DEFAULT_META_PATH = os.path.join(_QUANT_DIR, 'data', 'hl_meta.json')
 
-# 跨交易所标的代码权威映射表:
-# 币安等 CEX 代码 -> Hyperliquid HIP-2 / Builder DEX 原生代码
-# 例如: 三星电子在币安代币化合约为 SAMSUNG / SAMSUNGUSDT, 在 HL HIP-2 官方代号为 XYZ-SMSN (xyz:SMSN, 伦敦股票交易所 GDR 代码)
+# Static aliases have one author; metadata still owns dynamic precision.
+_IDENTITY_RULES_PATH = Path(__file__).resolve().parents[2] / 'contracts/asset-identity.rules.json'
+
+
+def _load_identity_rules():
+    def unique(pairs):
+        result = {}
+        for key, value in pairs:
+            if key in result:
+                raise ValueError(f'duplicate asset identity key: {key}')
+            result[key] = value
+        return result
+    rules = json.loads(_IDENTITY_RULES_PATH.read_bytes(), object_pairs_hook=unique)
+    if type(rules.get('schema')) is not int or rules['schema'] != 1:
+        raise ValueError('unsupported asset identity schema')
+    if rules.get('venue') != 'hyperliquid' or rules.get('default_dex') != 'xyz':
+        raise ValueError('unsupported asset identity venue/default DEX')
+    if rules.get('main_dex') != 'main' or rules.get('legacy_prefix') != 'XYZ-' or rules.get('quote_suffix') != 'USDT':
+        raise ValueError('unsupported asset identity syntax')
+    routes = rules.get('main_route_symbols')
+    if not isinstance(routes, list) or not routes or any(not isinstance(v, str) or not v for v in routes):
+        raise ValueError('invalid main route symbols')
+    if len(set(routes)) != len(routes):
+        raise ValueError('duplicate main route symbols')
+    groups = rules.get('alias_groups')
+    if not isinstance(groups, list) or not groups:
+        raise ValueError('alias groups required')
+    seen, natives, canonicals = set(), set(), set()
+    for group in groups:
+        if not isinstance(group, dict) or group.get('dex') != rules['default_dex']:
+            raise ValueError('aliases must be scoped to xyz')
+        canonical, native, aliases = group.get('canonical'), group.get('native'), group.get('aliases')
+        if not isinstance(canonical, str) or not canonical or not isinstance(native, str) or not native:
+            raise ValueError('invalid native/canonical asset name')
+        if canonical in canonicals or native in natives:
+            raise ValueError('duplicate native/canonical asset')
+        canonicals.add(canonical)
+        natives.add(native)
+        if not isinstance(aliases, list) or canonical not in aliases or native not in aliases:
+            raise ValueError('missing canonical/native aliases')
+        for alias in aliases:
+            if not isinstance(alias, str) or not alias or alias != alias.upper() or alias in seen or alias in routes:
+                raise ValueError('invalid or ambiguous asset alias')
+            seen.add(alias)
+    return rules
+
+
+_IDENTITY_RULES = _load_identity_rules()
 KNOWN_CROSS_ALIASES = {
-    'SAMSUNG': 'XYZ-SMSN',
-    'SAMSUNGUSDT': 'XYZ-SMSN',
-    'SMSN': 'XYZ-SMSN',
-    'SMSNUSDT': 'XYZ-SMSN',
-    'SKHYNIX': 'XYZ-SKHX',
-    'SKHYNIXUSDT': 'XYZ-SKHX',
-    'SKHX': 'XYZ-SKHX',
+    alias: _IDENTITY_RULES['legacy_prefix'] + group['native']
+    for group in _IDENTITY_RULES['alias_groups'] for alias in group['aliases']
+}
+REVERSE_CROSS_ALIASES = {
+    alias: group['canonical']
+    for group in _IDENTITY_RULES['alias_groups']
+    for alias in [*group['aliases'], _IDENTITY_RULES['legacy_prefix'] + group['native'],
+                  _IDENTITY_RULES['default_dex'].upper() + ':' + group['native']]
 }
 
-REVERSE_CROSS_ALIASES = {
-    'XYZ-SMSN': 'SAMSUNG',
-    'XYZ:SMSN': 'SAMSUNG',
-    'SMSN': 'SAMSUNG',
-    'XYZ-SKHX': 'SKHYNIX',
-    'XYZ:SKHX': 'SKHYNIX',
-    'SKHX': 'SKHYNIX',
-}
+
+_CANONICAL_ALIASES = {alias: group['canonical'] for group in _IDENTITY_RULES['alias_groups'] for alias in group['aliases']}
+
+def _canonical_symbol(symbol):
+    s = symbol.strip().upper()
+    prefix = _IDENTITY_RULES['legacy_prefix']
+    quote = _IDENTITY_RULES['quote_suffix']
+    namespace = _IDENTITY_RULES['default_dex'].upper()
+    routes = _IDENTITY_RULES['main_route_symbols']
+    head, separator, tail = s.partition(':')
+    if separator:
+        if tail == quote and (head in routes or head.startswith(prefix)):
+            return _canonical_symbol(head)
+        if head != namespace or ':' in tail:
+            return s
+        value = _CANONICAL_ALIASES.get(tail, tail)
+        if value in routes or value.startswith(prefix) or value.endswith(quote):
+            return namespace + ':' + value
+        return value
+    value = s.removeprefix(prefix).removesuffix(quote)
+    value = _CANONICAL_ALIASES.get(value, value)
+    if s.startswith(prefix) and (value in routes or value.startswith(prefix) or value.endswith(quote)):
+        return namespace + ':' + value
+    return value
 
 
 class SymbolResolver:
@@ -151,31 +213,12 @@ class SymbolResolver:
         """Hyperliquid 官方标的代码 -> 内部统一清洁代码。
 
         契约与转换规则:
-        1. 权威别名优先: 如 'SMSN', 'XYZ-SMSN', 'XYZ:SMSN' 映射为 'SAMSUNG'。
-        2. 仅剥离明确的前导 'xyz:' (交易所 wire 前缀, 大小写无关)。
-        3. 保留非 xyz DEX 命名空间 (如 'flx:TSLA', 'io:CRCL', 'flx:xyz-TSLA'), 严禁无条件 split 冒号,
-           防止多 DEX 架构下跨命名空间同名标的发生资产混淆 (遵循 HIP-2 隔离约束)。
-        4. 保持既有行为: 剥离 'XYZ-' 与 'USDT' 后缀并转大写。
+        1. 静态别名来自 contracts/asset-identity.rules.json，仅适用于 xyz。
+        2. 非 xyz 命名空间完整保留；不以显示名判断两个 DEX 合约相同。
+        3. XYZ-/USDT 仅用于旧调用标签兼容；显式 wire 原生名字不随意删前后缀。
+        4. 可能与主 DEX 或旧标签歧义的 xyz 名称保留显式命名空间。
         """
-        if not hl_symbol:
-            return ""
-
-        s = hl_symbol.strip()
-        if not s:
-            return ""
-
-        clean_raw = s.upper()
-        if clean_raw in REVERSE_CROSS_ALIASES:
-            return REVERSE_CROSS_ALIASES[clean_raw]
-
-        curr = s
-        if clean_raw.startswith('XYZ:'):
-            curr = curr[4:].strip()
-
-        clean = curr.replace('XYZ-', '').replace('USDT', '').strip().upper()
-        if clean in REVERSE_CROSS_ALIASES:
-            return REVERSE_CROSS_ALIASES[clean]
-        return clean
+        return _canonical_symbol(hl_symbol) if hl_symbol else ""
 
     def to_api_name(self, symbol: str) -> str:
         """获取 Hyperliquid SDK / API 识别的 coin 名称 (如 xyz:AAPL 或 BTC)"""

@@ -1,0 +1,16 @@
+{
+  "cwd": "/mnt/d/XNLH/quant-go",
+  "commands": [
+    {
+      "argv": [
+        "go",
+        "test",
+        "-count=1",
+        "./..."
+      ],
+      "proc_returncode": 1,
+      "elapsed_monotonic_seconds": 73.09718199900001
+    }
+  ],
+  "log_sha256": "31517019bca410a62aa3ae0f2f699c2ef2408fba4f541244b80f17e4b5e86d0e"
+}

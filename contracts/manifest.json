@@ -34,7 +34,9 @@
           "quant/scripts/market_collector.py",
           "quant/scripts/sync_market_data.py"
         ],
-        "compatibility": ["quant/reference/trading/engine.py"],
+        "compatibility": [
+          "quant/reference/trading/engine.py"
+        ],
         "tools": [
           "quant/scripts/check_market_calendar.py",
           "quant-go/cmd/xnlh-ctl/calendar.go"
@@ -49,6 +51,59 @@
         "quant-go/cmd/xnlh-ctl/calendar_test.go"
       ],
       "release_directory": "contracts/",
+      "release_manifests": [
+        "quant/scripts/deploy.py",
+        "quant-go/pkg/ops/deploy.go"
+      ]
+    },
+    "asset-identity": {
+      "schema": 1,
+      "scope": "Static aliases and instrument identity; precision and account scope remain external.",
+      "files": {
+        "rules": "contracts/asset-identity.rules.json",
+        "cases": "contracts/asset-identity.cases.json"
+      },
+      "generator": "quant/scripts/generate_asset_identity.py",
+      "write_option": "--write",
+      "verification_option": "--check",
+      "readers": {
+        "python": {
+          "source": "quant/hl/symbols.py",
+          "entry": "SymbolResolver.from_hl_symbol",
+          "loading": "rules relative to project root"
+        },
+        "rust": {
+          "source": "quant-rs/crates/hl-client/src/client.rs",
+          "entry": "from_hl_api_coin / resolve_hl_api_coin",
+          "loading": "generated static alias constants"
+        },
+        "go": {
+          "source": "quant-go/pkg/hyperliquid/asset_identity.go",
+          "entry": "NormalizeSymbol / ResolveInstrument / IsSameAsset",
+          "loading": "generated static alias constants"
+        }
+      },
+      "generated": [
+        "quant-go/pkg/hyperliquid/asset_identity_generated.go",
+        "quant-rs/crates/hl-client/src/asset_identity_generated.rs"
+      ],
+      "consumers": {
+        "query": [
+          "quant-go/pkg/ops/reconcile.go",
+          "quant-go/pkg/ops/probe.go",
+          "quant-go/pkg/serve/api.go"
+        ],
+        "exchange": [
+          "quant-go/pkg/hyperliquid/client.go",
+          "quant/hl/symbols.py",
+          "quant-rs/crates/hl-client/src/client.rs"
+        ]
+      },
+      "tests": [
+        "quant/tests/test_asset_identity_contract.py",
+        "quant-go/pkg/hyperliquid/asset_identity_test.go",
+        "quant-go/pkg/ops/asset_identity_test.go"
+      ],
       "release_manifests": [
         "quant/scripts/deploy.py",
         "quant-go/pkg/ops/deploy.go"

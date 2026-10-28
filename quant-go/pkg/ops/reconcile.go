@@ -137,25 +137,33 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 		})
 	}
 
-	// 4. 比对持仓 (Positions, 使用 NormalizeSymbol 规范化对齐别名)
-	remotePosMap := make(map[string]hyperliquid.OnchainPosition)
+	// 4. Compare positions by venue/DEX/native identity; labels are only for output.
+	remotePosMap := make(map[hyperliquid.InstrumentID]hyperliquid.OnchainPosition)
 	for _, p := range onchain.Positions {
-		norm := hyperliquid.NormalizeSymbol(p.Symbol)
-		if norm != "" {
-			remotePosMap[norm] = p
+		id, err := hyperliquid.ResolveInstrument(p.Symbol, &p.DEX)
+		if err != nil {
+			return nil, fmt.Errorf("remote position identity: %w", err)
 		}
+		if _, duplicate := remotePosMap[id]; duplicate {
+			return nil, fmt.Errorf("duplicate remote instrument: %+v", id)
+		}
+		remotePosMap[id] = p
 	}
 
-	localPosMap := make(map[string]db.PositionSnapshot)
+	localPosMap := make(map[hyperliquid.InstrumentID]db.PositionSnapshot)
 	for _, lp := range localPositions {
-		norm := hyperliquid.NormalizeSymbol(lp.Symbol)
-		if norm != "" {
-			localPosMap[norm] = lp
+		id, err := hyperliquid.ResolveInstrument(lp.Symbol, nil)
+		if err != nil {
+			return nil, fmt.Errorf("local position identity: %w", err)
 		}
+		if _, duplicate := localPosMap[id]; duplicate {
+			return nil, fmt.Errorf("duplicate local instrument: %+v", id)
+		}
+		localPosMap[id] = lp
 	}
 
 	// 扫描所有标的并集
-	allSymbols := make(map[string]bool)
+	allSymbols := make(map[hyperliquid.InstrumentID]bool)
 	for s := range remotePosMap {
 		allSymbols[s] = true
 	}
@@ -163,9 +171,10 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 		allSymbols[s] = true
 	}
 
-	for sym := range allSymbols {
-		rem, hasRem := remotePosMap[sym]
-		loc, hasLoc := localPosMap[sym]
+	for identity := range allSymbols {
+		sym := identity.Symbol()
+		rem, hasRem := remotePosMap[identity]
+		loc, hasLoc := localPosMap[identity]
 
 		if hasRem && hasLoc {
 			deltaSz := rem.Size - loc.Size
@@ -220,8 +229,12 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 		if math.Abs(p.Size) <= 1e-8 {
 			continue
 		}
-		normSym := hyperliquid.NormalizeSymbol(p.Symbol)
-		cands := []string{normSym, p.Symbol, "XYZ-" + normSym}
+		identity, err := hyperliquid.ResolveInstrument(p.Symbol, &p.DEX)
+		if err != nil {
+			return nil, fmt.Errorf("protection position identity: %w", err)
+		}
+		normSym := identity.Symbol()
+		cands := identity.LedgerSymbols()
 		var dbCloid string
 		var dbSlPx float64
 		var hasSlPx bool
@@ -338,11 +351,15 @@ func runReconcile(ctx context.Context, cfg *config.Config, p *output.Printer, re
 		if matchedOrderOIDs[o.OID] {
 			continue
 		}
-		normSym := hyperliquid.NormalizeSymbol(o.Symbol)
+		identity, err := hyperliquid.ResolveInstrument(o.Symbol, &o.DEX)
+		if err != nil {
+			return nil, fmt.Errorf("orphan order identity: %w", err)
+		}
+		normSym := identity.Symbol()
 		var dbCloid string
 		var dbSlPx float64
 		var hasSlPx bool
-		cands := []string{normSym, o.Symbol, "XYZ-" + normSym}
+		cands := identity.LedgerSymbols()
 		for _, cand := range cands {
 			if dbCloid == "" {
 				dbCloid, _ = localDB.GetShadowStateKey("sl_cloid_" + cand)
@@ -428,8 +445,10 @@ func isQualifyingStopLoss(pos hyperliquid.OnchainPosition, o hyperliquid.Trigger
 	if !strings.EqualFold(strings.TrimSpace(pos.DEX), strings.TrimSpace(o.DEX)) {
 		return false, "DEX 市场不一致"
 	}
-	if hyperliquid.NormalizeSymbol(pos.Symbol) != hyperliquid.NormalizeSymbol(o.Symbol) {
-		return false, "标的不一致"
+	posID, posErr := hyperliquid.ResolveInstrument(pos.Symbol, &pos.DEX)
+	orderID, orderErr := hyperliquid.ResolveInstrument(o.Symbol, &o.DEX)
+	if posErr != nil || orderErr != nil || posID != orderID {
+		return false, "标的身份不一致"
 	}
 
 	// 4. 方向与触发条件判断 (必须正向证明有效平仓方向与触发条件，严禁将止盈单充当止损)

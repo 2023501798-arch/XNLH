@@ -82,6 +82,8 @@ _HL_GLOB = [p for p in _source_files('hl') if not p.endswith('/rotation_driver.p
 #   被 glob 一并带上云端后形成悬空 import。此处排除, 云端副本已归档。
 FILES = [(p, 'quant/trading/') for p in _TRADING_GLOB] + [(p, 'quant/trading/factors/') for p in _FACTORS_GLOB] + [(p, 'quant/config/') for p in _CONFIG_GLOB] + [(p, 'quant/hl/') for p in _HL_GLOB] + [
     ('contracts/manifest.json', 'contracts/'),
+    ('contracts/asset-identity.rules.json', 'contracts/'),
+    ('contracts/asset-identity.cases.json', 'contracts/'),
     ('contracts/market-calendar.rules.json', 'contracts/'),
     ('contracts/market-calendar.sessions.json', 'contracts/'),
     # T-OPS-18 (2026-10-06): run_real.py 已退役 — Python 实盘引擎入口, 生产由 Rust

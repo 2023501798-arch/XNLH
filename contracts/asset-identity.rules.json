@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "venue": "hyperliquid",
+  "default_dex": "xyz",
+  "main_dex": "main",
+  "legacy_prefix": "XYZ-",
+  "main_route_symbols": [
+    "BTC",
+    "ETH",
+    "SOL"
+  ],
+  "quote_suffix": "USDT",
+  "alias_groups": [
+    {
+      "canonical": "SAMSUNG",
+      "native": "SMSN",
+      "dex": "xyz",
+      "aliases": [
+        "SAMSUNG",
+        "SAMSUNGUSDT",
+        "SMSN",
+        "SMSNUSDT"
+      ]
+    },
+    {
+      "canonical": "SKHYNIX",
+      "native": "SKHX",
+      "dex": "xyz",
+      "aliases": [
+        "SKHYNIX",
+        "SKHYNIXUSDT",
+        "SKHX"
+      ]
+    }
+  ],
+  "policy": {
+    "namespace": "Explicit DEX is retained; aliases apply only in xyz. A source DEX must agree with an explicit symbol namespace.",
+    "bare_symbol": "Preserve legacy routing: BTC/ETH/SOL main; other bare symbols xyz. This is a compatibility rule, not an exhaustive asset universe.",
+    "native_precision": "Exchange metadata remains authoritative; no quantities, ticks, sessions or model parameters here."
+  }
+}

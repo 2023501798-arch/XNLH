@@ -1,0 +1,37 @@
+{
+  "cwd": "/mnt/d/XNLH/quant-rs",
+  "commands": [
+    {
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "hl-client",
+        "ledger_funding_nonfunding_and_unavailable_http_contracts",
+        "--",
+        "--nocapture"
+      ],
+      "proc_returncode": 0,
+      "elapsed_monotonic_seconds": 19.64565581400001
+    },
+    {
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "hl-client",
+        "-p",
+        "xnlh-real",
+        "-p",
+        "xnlh-ops"
+      ],
+      "proc_returncode": 101,
+      "elapsed_monotonic_seconds": 17.018587870000005
+    }
+  ],
+  "log_sha256": "56a3cb038a2f544c7c1c57d62c4b27020632c16a6649ede99e752e4fe4377ef8"
+}

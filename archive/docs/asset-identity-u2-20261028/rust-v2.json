@@ -1,0 +1,22 @@
+{
+  "cwd": "/mnt/d/XNLH/quant-rs",
+  "commands": [
+    {
+      "argv": [
+        "cargo",
+        "test",
+        "--offline",
+        "--locked",
+        "-p",
+        "hl-client",
+        "-p",
+        "xnlh-real",
+        "-p",
+        "xnlh-ops"
+      ],
+      "proc_returncode": 101,
+      "elapsed_monotonic_seconds": 34.60626493699999
+    }
+  ],
+  "log_sha256": "b2c53530c79f8f8a315720ef83f80234b76c39ec0ba01a683ec7e7ee7adcc879"
+}

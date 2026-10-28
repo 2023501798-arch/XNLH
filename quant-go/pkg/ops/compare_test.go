@@ -17,7 +17,7 @@ func TestNormalizeSymbol(t *testing.T) {
 		{"XYZ-NBISUSDT", "NBIS"},
 		{"XYZ-KORU:USDT", "KORU"},
 		{"  sndk  ", "SNDK"},
-		{"binance:BTCUSDT", "BTC"},
+		{"binance:BTCUSDT", "BINANCE:BTCUSDT"},
 	}
 
 	for _, c := range cases {

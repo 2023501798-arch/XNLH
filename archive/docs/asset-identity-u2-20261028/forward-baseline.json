@@ -1,0 +1,123 @@
+{
+  "source_commit": "56edb2fe60b8d7bd152679809182838c7ed58109",
+  "go_source_sha256": "0aa76c63483d916c2f4beb0b2893a9c010b8f66f8bdd66f1e33f8bf92a54b340",
+  "rust_source_sha256": "e430f4515fef72b586d07e731cbc986243f3deb638657e914ff9f202b1599c64",
+  "method": "Go original symbols source compiled standalone; Rust original pure forward function extracted and compiled. New actual package functions consume the captured expectations.",
+  "cases": [
+    {
+      "input": "",
+      "go": "xyz:",
+      "rust": "xyz:"
+    },
+    {
+      "input": " ",
+      "go": "xyz:",
+      "rust": "xyz:"
+    },
+    {
+      "input": "BTC",
+      "go": "BTC",
+      "rust": "BTC"
+    },
+    {
+      "input": "btc",
+      "go": "BTC",
+      "rust": "BTC"
+    },
+    {
+      "input": "ETH",
+      "go": "ETH",
+      "rust": "ETH"
+    },
+    {
+      "input": "SOL",
+      "go": "SOL",
+      "rust": "SOL"
+    },
+    {
+      "input": "BTCUSDT",
+      "go": "xyz:BTCUSDT",
+      "rust": "xyz:BTCUSDT"
+    },
+    {
+      "input": "SAMSUNG",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "smsn",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": " SMSN ",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "SKHYNIX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "SKHX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "XYZ-SMSN",
+      "go": "xyz:SMSN",
+      "rust": "xyz:SMSN"
+    },
+    {
+      "input": "XYZ-SKHX",
+      "go": "xyz:SKHX",
+      "rust": "xyz:SKHX"
+    },
+    {
+      "input": "XYZ-CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "xyz:CRWV",
+      "go": "xyz:CRWV",
+      "rust": "xyz:CRWV"
+    },
+    {
+      "input": "XYZ:SMSN",
+      "go": "XYZ:SMSN",
+      "rust": "XYZ:SMSN"
+    },
+    {
+      "input": "para:CRWV",
+      "go": "para:CRWV",
+      "rust": "para:CRWV"
+    },
+    {
+      "input": "mkts:CRWV",
+      "go": "mkts:CRWV",
+      "rust": "mkts:CRWV"
+    },
+    {
+      "input": "io:CRWV",
+      "go": "io:CRWV",
+      "rust": "io:CRWV"
+    },
+    {
+      "input": " flx:CRWV ",
+      "go": "flx:CRWV",
+      "rust": " flx:CRWV "
+    },
+    {
+      "input": "XYZ-XYZ-SMSN",
+      "go": "xyz:XYZ-SMSN",
+      "rust": "xyz:SMSN"
+    }
+  ]
+}

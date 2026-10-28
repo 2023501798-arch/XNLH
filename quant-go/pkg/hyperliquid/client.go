@@ -280,7 +280,11 @@ func (c *Client) fetchPositionsForDEX(ctx context.Context, userAddress, dex stri
 		entryPx, _ := strconv.ParseFloat(p.EntryPx, 64)
 		pnl, _ := strconv.ParseFloat(p.UnrealizedPnl, 64)
 		liqPx, _ := strconv.ParseFloat(p.LiquidationPx, 64)
-		sym := normalizeCoin(p.Coin)
+		identity, identityErr := resolveWireInstrument(p.Coin, dex)
+		if identityErr != nil {
+			return nil, fmt.Errorf("invalid DEX instrument: %w", identityErr)
+		}
+		sym := identity.Symbol()
 		side := "LONG"
 		if sz < 0 {
 			side = "SHORT"
@@ -393,7 +397,11 @@ func (c *Client) fetchOrdersForDEX(ctx context.Context, userAddress, dex string)
 		trigPx, _ := strconv.ParseFloat(o.TriggerPx, 64)
 		limPx, _ := strconv.ParseFloat(o.LimitPx, 64)
 		sz, _ := strconv.ParseFloat(o.Sz, 64)
-		sym := normalizeCoin(o.Coin)
+		identity, identityErr := resolveWireInstrument(o.Coin, dex)
+		if identityErr != nil {
+			return nil, fmt.Errorf("invalid DEX instrument: %w", identityErr)
+		}
+		sym := identity.Symbol()
 		rawSide := strings.ToUpper(strings.TrimSpace(o.Side))
 		side := rawSide
 		if rawSide == "B" || rawSide == "BUY" {

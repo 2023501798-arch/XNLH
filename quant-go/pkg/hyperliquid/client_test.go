@@ -17,7 +17,7 @@ func TestNormalizeCoin(t *testing.T) {
 	}{
 		{"BTC", "BTC"},
 		{"xyz:SMSN", "SAMSUNG"},
-		{"flx:NVDA", "NVDA"},
+		{"flx:NVDA", "FLX:NVDA"},
 		{"ETH", "ETH"},
 	}
 	for _, c := range cases {
@@ -177,7 +177,11 @@ func TestFetchAllOpenTriggerOrders(t *testing.T) {
 		t.Fatal("期望匹配到符合条件的触发止损单，但得到 0 条")
 	}
 	for _, o := range orders {
-		if o.Symbol != "BTC" || o.OID != 1001 || !o.IsReduceOnly || o.TriggerPx != 58000.0 || o.Cloid != "cloid_123" {
+		expected := "BTC"
+		if o.DEX != "" {
+			expected = strings.ToUpper(o.DEX) + ":BTC"
+		}
+		if o.Symbol != expected || o.OID != 1001 || !o.IsReduceOnly || o.TriggerPx != 58000.0 || o.Cloid != "cloid_123" {
 			t.Errorf("订单字段解析异常: %+v", o)
 		}
 	}
@@ -397,4 +401,3 @@ func TestFetchUserFills(t *testing.T) {
 		t.Errorf("fill 解析字段异常: %+v", f)
 	}
 }
-
