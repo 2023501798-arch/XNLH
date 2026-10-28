@@ -1,0 +1,2060 @@
+{
+  "calendar": [
+    {
+      "path": "quant-go/cmd/xnlh-ctl/calendar.go",
+      "matches": [
+        {
+          "line": 8,
+          "text": "\"xnlh/ops/pkg/marketclock\""
+        },
+        {
+          "line": 27,
+          "text": "c, err := marketclock.Load(*file)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/cmd/xnlh-ctl/calendar_test.go",
+      "matches": [
+        {
+          "line": 11,
+          "text": "code := runApp([]string{\"--config\", \"/missing/config.json\", \"calendar\", \"--file\", \"../../../quant/config/market_calendar.sessions.json\", \"--date\", \"2026-11-02\"}, &out, &errOut)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/marketclock/calendar.go",
+      "matches": [
+        {
+          "line": 1,
+          "text": "// Package marketclock reads the shared generated calendar without network or database access."
+        },
+        {
+          "line": 2,
+          "text": "package marketclock"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/marketclock/calendar_test.go",
+      "matches": [
+        {
+          "line": 1,
+          "text": "package marketclock"
+        },
+        {
+          "line": 11,
+          "text": "c, err := Load(\"../../../quant/config/market_calendar.sessions.json\")"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/ops/deploy.go",
+      "matches": [
+        {
+          "line": 130,
+          "text": "{LocalPath: \"quant/config/market_calendar.rules.json\", RemoteDir: \"quant/config/\"},"
+        },
+        {
+          "line": 131,
+          "text": "{LocalPath: \"quant/config/market_calendar.sessions.json\", RemoteDir: \"quant/config/\"},"
+        },
+        {
+          "line": 134,
+          "text": "{LocalPath: \"quant/data/market_calendar.py\", RemoteDir: \"quant/data/\"},"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+      "matches": [
+        {
+          "line": 7,
+          "text": "use crate::market_calendar;"
+        },
+        {
+          "line": 2209,
+          "text": "market_calendar::closed_reason(classify_session(sym), now.date_naive());"
+        },
+        {
+          "line": 5530,
+          "text": "SessionType::Us => !market_calendar::us_trading_hours_utc(now.date_naive()).contains(&hour),"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/main.rs",
+      "matches": [
+        {
+          "line": 11,
+          "text": "mod market_calendar;"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/market_calendar.rs",
+      "matches": [
+        {
+          "line": 3,
+          "text": "//! 对齐 Python 蓝本: `quant/config/market_calendar.py`(假日表) +"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/crates/quant-core/src/lib.rs",
+      "matches": [
+        {
+          "line": 4,
+          "text": "pub mod market_clock;"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/crates/quant-core/src/market_clock.rs",
+      "matches": [
+        {
+          "line": 7,
+          "text": "const RAW: &str = include_str!(\"../../../../quant/config/market_calendar.sessions.json\");"
+        },
+        {
+          "line": 91,
+          "text": "\"/../../../quant/config/market_calendar.sessions.json\""
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/config/market_calendar.py",
+      "matches": [
+        {
+          "line": 20,
+          "text": "RULES_PATH = Path(__file__).with_name('market_calendar.rules.json')"
+        },
+        {
+          "line": 21,
+          "text": "SESSIONS_PATH = Path(__file__).with_name('market_calendar.sessions.json')"
+        },
+        {
+          "line": 80,
+          "text": "def market_clock(now: datetime) -> dict:"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/dashboard/app.py",
+      "matches": [
+        {
+          "line": 1339,
+          "text": "from config.market_calendar import market_clock"
+        },
+        {
+          "line": 1340,
+          "text": "calendar = market_clock(datetime.now(timezone.utc))"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/reference/trading/engine.py",
+      "matches": [
+        {
+          "line": 1098,
+          "text": "from config.market_calendar import is_market_holiday"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/check_market_calendar.py",
+      "matches": [
+        {
+          "line": 11,
+          "text": "'xnlh_calendar_preview', Path(__file__).resolve().parents[1] / 'config' / 'market_calendar.py')"
+        },
+        {
+          "line": 14,
+          "text": "market_clock = _calendar.market_clock"
+        },
+        {
+          "line": 25,
+          "text": "report = market_clock(now)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/deploy.py",
+      "matches": [
+        {
+          "line": 84,
+          "text": "('quant/config/market_calendar.rules.json', 'quant/config/'),"
+        },
+        {
+          "line": 85,
+          "text": "('quant/config/market_calendar.sessions.json', 'quant/config/'),"
+        },
+        {
+          "line": 91,
+          "text": "# 2026-09-21: 面板 (app.py:1100 `from data.market_calendar import MarketCalendar`) 与"
+        },
+        {
+          "line": 93,
+          "text": "('quant/data/market_calendar.py',    'quant/data/'),"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/generate_market_calendar.py",
+      "matches": [
+        {
+          "line": 10,
+          "text": "RULES = ROOT/'quant/config/market_calendar.rules.json'"
+        },
+        {
+          "line": 11,
+          "text": "OUTPUT = ROOT/'quant/config/market_calendar.sessions.json'"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/market_collector.py",
+      "matches": [
+        {
+          "line": 105,
+          "text": "from quant.config.market_calendar import is_regular_session"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/sync_market_data.py",
+      "matches": [
+        {
+          "line": 146,
+          "text": "from quant.config.market_calendar import is_regular_session"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_calendar_artifact.py",
+      "matches": [
+        {
+          "line": 9,
+          "text": "import quant.config.market_calendar as calendar"
+        },
+        {
+          "line": 15,
+          "text": "spec=importlib.util.spec_from_file_location('calendar_generator',ROOT/'quant/scripts/generate_market_calendar.py')"
+        },
+        {
+          "line": 72,
+          "text": "for name in ['market_calendar.rules.json','market_calendar.sessions.json']:"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_market_calendar.py",
+      "matches": [
+        {
+          "line": 7,
+          "text": "from config.market_calendar import is_market_holiday, US_HOLIDAYS_2026, KR_HOLIDAYS_2026"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_market_clock.py",
+      "matches": [
+        {
+          "line": 13,
+          "text": "from quant.config.market_calendar import session_schedule, market_clock, is_regular_session"
+        },
+        {
+          "line": 44,
+          "text": "preview = market_clock(datetime(2026, 12, 31, 23, tzinfo=timezone.utc))"
+        },
+        {
+          "line": 50,
+          "text": "from quant.scripts.check_market_calendar import main"
+        },
+        {
+          "line": 61,
+          "text": "script = ROOT / 'quant/scripts/check_market_calendar.py'"
+        },
+        {
+          "line": 82,
+          "text": "with patch('config.market_calendar.market_clock', side_effect=ValueError('bad calendar')):"
+        },
+        {
+          "line": 103,
+          "text": "payload = market_clock(datetime.fromisoformat(stamp.replace('Z','+00:00')))"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_risk_review_regressions.py",
+      "matches": [
+        {
+          "line": 209,
+          "text": "from quant.config.market_calendar import is_regular_session"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    }
+  ],
+  "symbol_identity": [
+    {
+      "path": "quant-go/pkg/hyperliquid/client.go",
+      "matches": [
+        {
+          "line": 622,
+          "text": "return NormalizeSymbol(coin)"
+        },
+        {
+          "line": 644,
+          "text": "apiCoin := ToAPICoin(coin)"
+        },
+        {
+          "line": 671,
+          "text": "normCoin = NormalizeSymbol(coin)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/hyperliquid/symbols.go",
+      "matches": [
+        {
+          "line": 20,
+          "text": "// NormalizeSymbol 将任意外部/内部标的代码归一化为规范资产名称"
+        },
+        {
+          "line": 27,
+          "text": "func NormalizeSymbol(sym string) string {"
+        },
+        {
+          "line": 55,
+          "text": "// IsSameAsset 判定两个标的代号是否代表同一种底层资产"
+        },
+        {
+          "line": 56,
+          "text": "func IsSameAsset(symA, symB string) bool {"
+        },
+        {
+          "line": 57,
+          "text": "return NormalizeSymbol(symA) == NormalizeSymbol(symB)"
+        },
+        {
+          "line": 60,
+          "text": "// ToAPICoin 将内部标的转换为 Hyperliquid 交易所 Info/Exchange API 期望的 coin 字段"
+        },
+        {
+          "line": 61,
+          "text": "// 规则对齐 Rust hl-client/src/client.rs 中的 resolve_hl_api_coin:"
+        },
+        {
+          "line": 66,
+          "text": "func ToAPICoin(sym string) string {"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/hyperliquid/symbols_test.go",
+      "matches": [
+        {
+          "line": 7,
+          "text": "func TestNormalizeSymbol(t *testing.T) {"
+        },
+        {
+          "line": 31,
+          "text": "actual := NormalizeSymbol(c.input)"
+        },
+        {
+          "line": 33,
+          "text": "t.Errorf(\"NormalizeSymbol(%q) = %q, 期望 %q\", c.input, actual, c.expected)"
+        },
+        {
+          "line": 38,
+          "text": "func TestIsSameAsset(t *testing.T) {"
+        },
+        {
+          "line": 39,
+          "text": "if !IsSameAsset(\"XYZ-SMSN\", \"SAMSUNG\") {"
+        },
+        {
+          "line": 42,
+          "text": "if !IsSameAsset(\"xyz:SMSN\", \"SMSN\") {"
+        },
+        {
+          "line": 45,
+          "text": "if !IsSameAsset(\"XYZ-AMD\", \"amd\") {"
+        },
+        {
+          "line": 48,
+          "text": "if IsSameAsset(\"AMD\", \"INTC\") {"
+        },
+        {
+          "line": 53,
+          "text": "func TestToAPICoin(t *testing.T) {"
+        },
+        {
+          "line": 72,
+          "text": "actual := ToAPICoin(c.input)"
+        },
+        {
+          "line": 74,
+          "text": "t.Errorf(\"ToAPICoin(%q) = %q, 期望 %q\", c.input, actual, c.expected)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/ops/compare.go",
+      "matches": [
+        {
+          "line": 101,
+          "text": "// NormalizeSymbol 标准化标的代码 (代理至统一权威 hyperliquid.NormalizeSymbol)"
+        },
+        {
+          "line": 102,
+          "text": "func NormalizeSymbol(s string) string {"
+        },
+        {
+          "line": 103,
+          "text": "return hyperliquid.NormalizeSymbol(s)"
+        },
+        {
+          "line": 183,
+          "text": "normLiveSym := NormalizeSymbol(l.Symbol)"
+        },
+        {
+          "line": 198,
+          "text": "if NormalizeSymbol(b.Symbol) != normLiveSym {"
+        },
+        {
+          "line": 424,
+          "text": "norm := NormalizeSymbol(t.Symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/ops/compare_test.go",
+      "matches": [
+        {
+          "line": 9,
+          "text": "func TestNormalizeSymbol(t *testing.T) {"
+        },
+        {
+          "line": 24,
+          "text": "got := NormalizeSymbol(c.input)"
+        },
+        {
+          "line": 26,
+          "text": "t.Errorf(\"NormalizeSymbol(%q) = %q, expected %q\", c.input, got, c.expected)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/ops/probe.go",
+      "matches": [
+        {
+          "line": 29,
+          "text": "normSym := hyperliquid.NormalizeSymbol(targetSymbol)"
+        },
+        {
+          "line": 85,
+          "text": "if hyperliquid.IsSameAsset(s.Symbol, targetSymbol) {"
+        },
+        {
+          "line": 131,
+          "text": "if hyperliquid.IsSameAsset(p.Symbol, targetSymbol) {"
+        },
+        {
+          "line": 152,
+          "text": "if hyperliquid.IsSameAsset(o.Symbol, targetSymbol) {"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/ops/reconcile.go",
+      "matches": [
+        {
+          "line": 140,
+          "text": "// 4. 比对持仓 (Positions, 使用 NormalizeSymbol 规范化对齐别名)"
+        },
+        {
+          "line": 143,
+          "text": "norm := hyperliquid.NormalizeSymbol(p.Symbol)"
+        },
+        {
+          "line": 151,
+          "text": "norm := hyperliquid.NormalizeSymbol(lp.Symbol)"
+        },
+        {
+          "line": 223,
+          "text": "normSym := hyperliquid.NormalizeSymbol(p.Symbol)"
+        },
+        {
+          "line": 341,
+          "text": "normSym := hyperliquid.NormalizeSymbol(o.Symbol)"
+        },
+        {
+          "line": 431,
+          "text": "if hyperliquid.NormalizeSymbol(pos.Symbol) != hyperliquid.NormalizeSymbol(o.Symbol) {"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-go/pkg/serve/api.go",
+      "matches": [
+        {
+          "line": 61,
+          "text": "norm := hyperliquid.NormalizeSymbol(sym)"
+        },
+        {
+          "line": 74,
+          "text": "normNaked := hyperliquid.NormalizeSymbol(naked)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-ops/src/main.rs",
+      "matches": [
+        {
+          "line": 2574,
+          "text": "let base = hl_client::client::from_hl_api_coin(&hl);"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-ops/src/refresh.rs",
+      "matches": [
+        {
+          "line": 123,
+          "text": "hl_client::client::resolve_hl_api_coin(&upper)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/cost_attribution.rs",
+      "matches": [
+        {
+          "line": 37,
+          "text": "symbol: hl_client::client::resolve_hl_api_coin(symbol),"
+        },
+        {
+          "line": 407,
+          "text": "hl_client::client::resolve_hl_api_coin(&audit.trade.symbol)"
+        },
+        {
+          "line": 408,
+          "text": "== hl_client::client::resolve_hl_api_coin(&self.input.symbol),"
+        },
+        {
+          "line": 748,
+          "text": "let wire = hl_client::client::resolve_hl_api_coin(&input.symbol);"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/crates/hl-client/src/client.rs",
+      "matches": [
+        {
+          "line": 109,
+          "text": "pub fn resolve_hl_api_coin(sym: &str) -> String {"
+        },
+        {
+          "line": 153,
+          "text": "pub fn from_hl_api_coin(api_coin: &str) -> String {"
+        },
+        {
+          "line": 316,
+          "text": "symbol: Symbol::new(from_hl_api_coin(&pos.coin)),"
+        },
+        {
+          "line": 1149,
+          "text": "symbol: Symbol::new(from_hl_api_coin(coin)),"
+        },
+        {
+          "line": 1306,
+          "text": "symbol: Symbol::new(from_hl_api_coin(coin)),"
+        },
+        {
+          "line": 1438,
+          "text": "let api_name = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 1496,
+          "text": "let api_coin = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 1524,
+          "text": "let api_name = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 1569,
+          "text": "let api_name = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 1656,
+          "text": "let api_name = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 1694,
+          "text": "let api_coin = resolve_hl_api_coin(symbol.as_str());"
+        },
+        {
+          "line": 2511,
+          "text": "let parsed_sym = from_hl_api_coin(coin);"
+        },
+        {
+          "line": 3091,
+          "text": "fn test_from_hl_api_coin() {"
+        },
+        {
+          "line": 3092,
+          "text": "assert_eq!(from_hl_api_coin(\"xyz:SNDK\"), \"SNDK\");"
+        },
+        {
+          "line": 3093,
+          "text": "assert_eq!(from_hl_api_coin(\"xyz:SMSN\"), \"SAMSUNG\", \"池内韩股长名归一\");"
+        },
+        {
+          "line": 3094,
+          "text": "assert_eq!(from_hl_api_coin(\"xyz:SKHX\"), \"SKHYNIX\");"
+        },
+        {
+          "line": 3095,
+          "text": "assert_eq!(from_hl_api_coin(\"BTC\"), \"BTC\", \"主 DEX 裸名原样\");"
+        },
+        {
+          "line": 3096,
+          "text": "assert_eq!(from_hl_api_coin(\"xyz:AAPL\"), \"AAPL\");"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/adapter/duckdb_catalog.py",
+      "matches": [
+        {
+          "line": 42,
+          "text": "return resolver.from_hl_symbol(s)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/base.py",
+      "matches": [
+        {
+          "line": 182,
+          "text": "hl_sym = resolver.from_hl_symbol(symbol.replace('USDT', '').strip().upper())"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/dashboard/app.py",
+      "matches": [
+        {
+          "line": 1812,
+          "text": "clean_sym = _res.from_hl_symbol(raw)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/hl/broker.py",
+      "matches": [
+        {
+          "line": 191,
+          "text": "return self.resolver.from_hl_symbol(clean)"
+        },
+        {
+          "line": 386,
+          "text": "if self._from_api_name(k) == self.resolver.from_hl_symbol(symbol):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/hl/feed_watch.py",
+      "matches": [
+        {
+          "line": 96,
+          "text": "clean_symbol = self.resolver.from_hl_symbol(symbol)"
+        },
+        {
+          "line": 249,
+          "text": "clean_sym = self.resolver.from_hl_symbol(sym)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/hl/signal_auditor.py",
+      "matches": [
+        {
+          "line": 113,
+          "text": "clean_sym = self.resolver.from_hl_symbol(symbol)"
+        },
+        {
+          "line": 148,
+          "text": "clean_sym = self.resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/hl/symbols.py",
+      "matches": [
+        {
+          "line": 150,
+          "text": "def from_hl_symbol(self, hl_symbol: str) -> str:"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/audit_hl_account.py",
+      "matches": [
+        {
+          "line": 96,
+          "text": "return resolver.from_hl_symbol(clean)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/backfill_hl_history.py",
+      "matches": [
+        {
+          "line": 91,
+          "text": "# resolver.from_hl_symbol: 'DRAMUSDT'->'DRAM', 'XYZ-AAPL'->'AAPL', 清洁代码幂等"
+        },
+        {
+          "line": 92,
+          "text": "clean = resolver.from_hl_symbol(str(raw))"
+        },
+        {
+          "line": 250,
+          "text": "clean = watcher.resolver.from_hl_symbol(s)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/backtest_hl_baseline.py",
+      "matches": [
+        {
+          "line": 45,
+          "text": "bare = resolver.from_hl_symbol(sym.replace('USDT', '').strip().upper())"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/verify_integration.py",
+      "matches": [
+        {
+          "line": 92,
+          "text": "clean = resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_hl_infra_hardening.py",
+      "matches": [
+        {
+          "line": 239,
+          "text": "def test_from_hl_symbol_xyz_wire_and_namespace_isolation():"
+        },
+        {
+          "line": 240,
+          "text": "\"\"\"T-OPS-32: 验证 from_hl_symbol 规范化解析 wire 名、保留非 xyz 命名空间及别名兼容\"\"\""
+        },
+        {
+          "line": 245,
+          "text": "assert resolver.from_hl_symbol(sym) == sym"
+        },
+        {
+          "line": 246,
+          "text": "assert resolver.from_hl_symbol(f\"XYZ-{sym}\") == sym"
+        },
+        {
+          "line": 247,
+          "text": "assert resolver.from_hl_symbol(f\"xyz:{sym}\") == sym"
+        },
+        {
+          "line": 248,
+          "text": "assert resolver.from_hl_symbol(f\"XYZ:{sym}\") == sym"
+        },
+        {
+          "line": 249,
+          "text": "assert resolver.from_hl_symbol(f\"  xyz:{sym.lower()}  \") == sym"
+        },
+        {
+          "line": 252,
+          "text": "assert resolver.from_hl_symbol(crypto) == crypto"
+        },
+        {
+          "line": 253,
+          "text": "assert resolver.from_hl_symbol(f\"  {crypto.lower()}  \") == crypto"
+        },
+        {
+          "line": 257,
+          "text": "assert resolver.from_hl_symbol(samsung_variant) == \"SAMSUNG\""
+        },
+        {
+          "line": 260,
+          "text": "assert resolver.from_hl_symbol(skhynix_variant) == \"SKHYNIX\""
+        },
+        {
+          "line": 263,
+          "text": "assert resolver.from_hl_symbol(\"flx:TSLA\") == \"FLX:TSLA\""
+        },
+        {
+          "line": 264,
+          "text": "assert resolver.from_hl_symbol(\"io:CRCL\") == \"IO:CRCL\""
+        },
+        {
+          "line": 265,
+          "text": "assert resolver.from_hl_symbol(\"vntl:PURR\") == \"VNTL:PURR\""
+        },
+        {
+          "line": 266,
+          "text": "assert resolver.from_hl_symbol(\"FLX-TSLA\") == \"FLX-TSLA\""
+        },
+        {
+          "line": 269,
+          "text": "assert resolver.from_hl_symbol(\"flx:xyz-TSLA\") == \"FLX:XYZ-TSLA\""
+        },
+        {
+          "line": 270,
+          "text": "assert resolver.from_hl_symbol(\"io:xyz-CRCL\") == \"IO:XYZ-CRCL\""
+        },
+        {
+          "line": 273,
+          "text": "assert resolver.from_hl_symbol(\"BTCUSDT\") == \"BTC\""
+        },
+        {
+          "line": 274,
+          "text": "assert resolver.from_hl_symbol(\"AAPLUSDT\") == \"AAPL\""
+        },
+        {
+          "line": 275,
+          "text": "assert resolver.from_hl_symbol(\"XYZ-AAPLUSDT\") == \"AAPL\""
+        },
+        {
+          "line": 276,
+          "text": "assert resolver.from_hl_symbol(\"\") == \"\""
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/context_features.py",
+      "matches": [
+        {
+          "line": 77,
+          "text": "clean_sym = resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/data_refresh.py",
+      "matches": [
+        {
+          "line": 235,
+          "text": "clean_sym = resolver.from_hl_symbol(sym)"
+        },
+        {
+          "line": 303,
+          "text": "clean_sym = resolver.from_hl_symbol(sym)"
+        },
+        {
+          "line": 532,
+          "text": "clean = resolver.from_hl_symbol(symbol_full.replace('USDT', ''))"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/quality_scorer.py",
+      "matches": [
+        {
+          "line": 88,
+          "text": "cl_s = resolver.from_hl_symbol(s)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/registry.py",
+      "matches": [
+        {
+          "line": 72,
+          "text": "clean_sym = resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/rolling_backtest.py",
+      "matches": [
+        {
+          "line": 326,
+          "text": "clean = resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/rolling_engine.py",
+      "matches": [
+        {
+          "line": 41,
+          "text": "clean_sym = resolver.from_hl_symbol(symbol)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/run_daily.py",
+      "matches": [
+        {
+          "line": 69,
+          "text": "clean = resolver.from_hl_symbol(name)"
+        },
+        {
+          "line": 143,
+          "text": "norm_prod.add(resolver.from_hl_symbol(s))"
+        },
+        {
+          "line": 146,
+          "text": "failed_pool = [sym for sym, err in failed if sym in norm_prod or resolver.from_hl_symbol(sym) in norm_prod]"
+        },
+        {
+          "line": 338,
+          "text": "pool = sorted(dict.fromkeys(resolver.from_hl_symbol(r[0]) for r in rows))"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    }
+  ],
+  "factor_interfaces": [
+    {
+      "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+      "matches": [
+        {
+          "line": 22,
+          "text": "use signal_builder::{classify_session, SessionType, SignalFactor};"
+        },
+        {
+          "line": 644,
+          "text": "pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {"
+        },
+        {
+          "line": 689,
+          "text": "impl<B: Broker, F: SignalFactor, P: UniversePool> RealTradingEngine<B, F, P> {"
+        },
+        {
+          "line": 2121,
+          "text": "// 调用 SignalFactor 接口判定信号"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/main.rs",
+      "matches": [
+        {
+          "line": 22,
+          "text": "use signal_builder::{BreakoutFactor, SignalFactor};"
+        },
+        {
+          "line": 158,
+          "text": "async fn run_loop<B: Broker, F: SignalFactor, P: pool::UniversePool>("
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/crates/signal-builder/src/lib.rs",
+      "matches": [
+        {
+          "line": 473,
+          "text": "pub trait SignalFactor: Send + Sync {"
+        },
+        {
+          "line": 497,
+          "text": "impl SignalFactor for BreakoutFactor {"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/__init__.py",
+      "matches": [
+        {
+          "line": 20,
+          "text": "BaseUniverseOperator,"
+        },
+        {
+          "line": 21,
+          "text": "BaseGateOperator,"
+        },
+        {
+          "line": 23,
+          "text": "BaseExitOperator,"
+        },
+        {
+          "line": 36,
+          "text": "CustomSignalOperator,"
+        },
+        {
+          "line": 51,
+          "text": "'BaseUniverseOperator',"
+        },
+        {
+          "line": 52,
+          "text": "'BaseGateOperator',"
+        },
+        {
+          "line": 54,
+          "text": "'BaseExitOperator',"
+        },
+        {
+          "line": 66,
+          "text": "'CustomSignalOperator',"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/base.py",
+      "matches": [
+        {
+          "line": 220,
+          "text": "class BaseUniverseOperator(ABC):"
+        },
+        {
+          "line": 240,
+          "text": "class BaseGateOperator(ABC):"
+        },
+        {
+          "line": 280,
+          "text": "class BaseExitOperator(ABC):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/engine.py",
+      "matches": [
+        {
+          "line": 23,
+          "text": "BaseUniverseOperator,"
+        },
+        {
+          "line": 24,
+          "text": "BaseGateOperator,"
+        },
+        {
+          "line": 26,
+          "text": "BaseExitOperator,"
+        },
+        {
+          "line": 37,
+          "text": "universe: BaseUniverseOperator,"
+        },
+        {
+          "line": 38,
+          "text": "gate: BaseGateOperator,"
+        },
+        {
+          "line": 40,
+          "text": "exit: BaseExitOperator,"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/__init__.py",
+      "matches": [
+        {
+          "line": 16,
+          "text": "CustomSignalOperator,"
+        },
+        {
+          "line": 33,
+          "text": "'CustomSignalOperator',"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/exit.py",
+      "matches": [
+        {
+          "line": 14,
+          "text": "from quant.backtest.pipeline.base import BaseExitOperator"
+        },
+        {
+          "line": 144,
+          "text": "class PlanCExitOperator(BaseExitOperator):"
+        },
+        {
+          "line": 207,
+          "text": "class GenericSLTPExitOperator(BaseExitOperator):"
+        },
+        {
+          "line": 327,
+          "text": "class DualResolutionExitOperator(BaseExitOperator):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/gate.py",
+      "matches": [
+        {
+          "line": 10,
+          "text": "from quant.backtest.pipeline.base import BaseGateOperator, BacktestContext"
+        },
+        {
+          "line": 14,
+          "text": "class BreadthGateOperator(BaseGateOperator):"
+        },
+        {
+          "line": 82,
+          "text": "class PassThroughGateOperator(BaseGateOperator):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/signal.py",
+      "matches": [
+        {
+          "line": 54,
+          "text": "class CustomSignalOperator(BaseSignalOperator):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/universe.py",
+      "matches": [
+        {
+          "line": 11,
+          "text": "from quant.backtest.pipeline.base import BaseUniverseOperator, BacktestContext"
+        },
+        {
+          "line": 16,
+          "text": "class MomentumV2UniverseOperator(BaseUniverseOperator):"
+        },
+        {
+          "line": 79,
+          "text": "class RandomUniverseOperator(BaseUniverseOperator):"
+        },
+        {
+          "line": 117,
+          "text": "class StaticUniverseOperator(BaseUniverseOperator):"
+        },
+        {
+          "line": 147,
+          "text": "class AtrUniverseOperator(BaseUniverseOperator):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/dashboard/app.py",
+      "matches": [
+        {
+          "line": 29,
+          "text": "from trading.factor_base import FactorRegistry"
+        },
+        {
+          "line": 1220,
+          "text": "factor = FactorRegistry.get(CURRENT_VERSION.factor)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/reference/trading/alpha_engine.py",
+      "matches": [
+        {
+          "line": 17,
+          "text": "from trading.factor_base import FactorRegistry"
+        },
+        {
+          "line": 42,
+          "text": "factor = FactorRegistry.get(self.factor_name)"
+        },
+        {
+          "line": 70,
+          "text": "factor = FactorRegistry.get(self.factor_name)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/research/factor_lab.py",
+      "matches": [
+        {
+          "line": 9,
+          "text": "2. 因子值序列计算 (支持 FactorRegistry 动态因子及内置经典 Alpha 因子)"
+        },
+        {
+          "line": 55,
+          "text": "# 统一加载 FactorRegistry 与已有因子"
+        },
+        {
+          "line": 57,
+          "text": "from trading.factor_base import BaseFactor, FactorRegistry"
+        },
+        {
+          "line": 236,
+          "text": "# 1. 检查是否在 FactorRegistry 中"
+        },
+        {
+          "line": 238,
+          "text": "factor_obj = FactorRegistry.get(factor_name)"
+        },
+        {
+          "line": 272,
+          "text": "f\"未找到因子 '{factor_name}'！已注册因子: {FactorRegistry.list_factors() if HAVE_FACTOR_REGISTRY else []}；\""
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/backtest_hl_baseline.py",
+      "matches": [
+        {
+          "line": 24,
+          "text": "from quant.trading.factor_base import FactorRegistry"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_backtest_audit_regressions.py",
+      "matches": [
+        {
+          "line": 13,
+          "text": "from quant.backtest.pipeline.operators.signal import CustomSignalOperator"
+        },
+        {
+          "line": 196,
+          "text": "CustomSignalOperator(signal), ControlledExit(), pool_size=2, context=context)"
+        },
+        {
+          "line": 394,
+          "text": "from quant.backtest.pipeline.base import BaseGateOperator"
+        },
+        {
+          "line": 405,
+          "text": "class ScheduledGate(BaseGateOperator):"
+        },
+        {
+          "line": 422,
+          "text": "engine.signal = CustomSignalOperator(signal)"
+        },
+        {
+          "line": 565,
+          "text": "engine.signal = CustomSignalOperator(signal)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_crypto_session_decouple.py",
+      "matches": [
+        {
+          "line": 2,
+          "text": "Unit Tests for Crypto & Session Decoupling, Dynamic Fees, and FactorRegistry Backtest"
+        },
+        {
+          "line": 9,
+          "text": "5. FactorRegistry 接入回测与 compute_signals_df 契约验证"
+        },
+        {
+          "line": 27,
+          "text": "from trading.factor_base import FactorRegistry, BaseFactor"
+        },
+        {
+          "line": 152,
+          "text": "\"\"\"验证 FactorRegistry 中 dual_mode_1h 的 compute_signals_df 契约与同源性\"\"\""
+        },
+        {
+          "line": 153,
+          "text": "factor = FactorRegistry.get('dual_mode_1h')"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_custom_factor_acceptance.py",
+      "matches": [
+        {
+          "line": 29,
+          "text": "GenericSLTPExitOperator, CustomSignalOperator, PassThroughGateOperator,"
+        },
+        {
+          "line": 179,
+          "text": "signal=CustomSignalOperator(factor_func, name='SynthMA'),"
+        },
+        {
+          "line": 327,
+          "text": "signal=CustomSignalOperator(_ma_factor, name='SimpleMA(l=%d)' % LOOKBACK),"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_factor_pluggable.py",
+      "matches": [
+        {
+          "line": 5,
+          "text": "1. BaseFactor / FactorRegistry 动态注册与获取机制"
+        },
+        {
+          "line": 8,
+          "text": "4. AlphaEngine 对 FactorRegistry 的无缝托管与优雅回退"
+        },
+        {
+          "line": 17,
+          "text": "from trading.factor_base import BaseFactor, FactorRegistry"
+        },
+        {
+          "line": 22,
+          "text": "class DummyTrendFactor(BaseFactor):"
+        },
+        {
+          "line": 70,
+          "text": "saved = dict(FactorRegistry._registry)"
+        },
+        {
+          "line": 72,
+          "text": "FactorRegistry.clear()"
+        },
+        {
+          "line": 73,
+          "text": "assert FactorRegistry.list_factors() == []"
+        },
+        {
+          "line": 76,
+          "text": "FactorRegistry.register(dual)"
+        },
+        {
+          "line": 77,
+          "text": "assert 'dual_mode_1h' in FactorRegistry.list_factors()"
+        },
+        {
+          "line": 78,
+          "text": "assert FactorRegistry.get('dual_mode_1h') is dual"
+        },
+        {
+          "line": 79,
+          "text": "assert FactorRegistry.get('non_existent') is None"
+        },
+        {
+          "line": 81,
+          "text": "FactorRegistry._registry.update(saved)"
+        },
+        {
+          "line": 87,
+          "text": "FactorRegistry.register(custom)"
+        },
+        {
+          "line": 89,
+          "text": "assert FactorRegistry.get('dummy_trend_test') is custom"
+        },
+        {
+          "line": 110,
+          "text": "\"\"\"验证 AlphaEngine 优先委托 FactorRegistry 并且支持自定义因子\"\"\""
+        },
+        {
+          "line": 124,
+          "text": "FactorRegistry.register(DummyTrendFactor())"
+        },
+        {
+          "line": 154,
+          "text": "old_factor = FactorRegistry._registry.pop('dual_mode_1h', None)"
+        },
+        {
+          "line": 160,
+          "text": "FactorRegistry.register(old_factor)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_model_dispatch_regressions.py",
+      "matches": [
+        {
+          "line": 39,
+          "text": "LegacyRegistry = legacy_fb.FactorRegistry"
+        },
+        {
+          "line": 40,
+          "text": "PublicRegistry = public_fb.FactorRegistry"
+        },
+        {
+          "line": 41,
+          "text": "LegacyBase = legacy_fb.BaseFactor"
+        },
+        {
+          "line": 42,
+          "text": "PublicBase = public_fb.BaseFactor"
+        },
+        {
+          "line": 47,
+          "text": "\"\"\"测试前后严格隔离所有 FactorRegistry 命名空间注册表状态\"\"\""
+        },
+        {
+          "line": 102,
+          "text": "\"\"\"测试桩: 继承 BaseFactor 但未重写 compute_signals_df\"\"\""
+        },
+        {
+          "line": 123,
+          "text": "assert 'FactorRegistry' in str(excinfo.value)"
+        },
+        {
+          "line": 294,
+          "text": "\"\"\"测试桩: 同时继承两个命名空间的 BaseFactor，允许在两端标准 register\"\"\""
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_template_factor.py",
+      "matches": [
+        {
+          "line": 5,
+          "text": "1. TemplateMomentumFactor 自动注册到 FactorRegistry。"
+        },
+        {
+          "line": 16,
+          "text": "from trading.factor_base import FactorRegistry"
+        },
+        {
+          "line": 51,
+          "text": "factor = FactorRegistry.get(\"template_momentum\")"
+        },
+        {
+          "line": 55,
+          "text": "assert \"template_momentum\" in FactorRegistry.list_factors()"
+        },
+        {
+          "line": 60,
+          "text": "factor = FactorRegistry.get(\"template_momentum\")"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/factor_base.py",
+      "matches": [
+        {
+          "line": 14,
+          "text": "class BaseFactor(ABC):"
+        },
+        {
+          "line": 60,
+          "text": "class FactorRegistry:"
+        },
+        {
+          "line": 63,
+          "text": "_registry: Dict[str, BaseFactor] = {}"
+        },
+        {
+          "line": 69,
+          "text": "用法 1 (实例): FactorRegistry.register(MyFactor())"
+        },
+        {
+          "line": 71,
+          "text": "@FactorRegistry.register"
+        },
+        {
+          "line": 72,
+          "text": "class MyFactor(BaseFactor):"
+        },
+        {
+          "line": 75,
+          "text": "if isinstance(factor_or_cls, type) and issubclass(factor_or_cls, BaseFactor):"
+        },
+        {
+          "line": 79,
+          "text": "elif isinstance(factor_or_cls, BaseFactor):"
+        },
+        {
+          "line": 83,
+          "text": "raise TypeError(f\"Cannot register {factor_or_cls}: must be BaseFactor subclass or instance\")"
+        },
+        {
+          "line": 86,
+          "text": "def get(cls, name: str) -> Optional[BaseFactor]:"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/factors/__init__.py",
+      "matches": [
+        {
+          "line": 7,
+          "text": "from trading.factor_base import FactorRegistry"
+        },
+        {
+          "line": 10,
+          "text": "FactorRegistry.register(BreakoutFactor())"
+        },
+        {
+          "line": 11,
+          "text": "FactorRegistry.register(TemplateMomentumFactor())"
+        },
+        {
+          "line": 13,
+          "text": "__all__ = ['BreakoutFactor', 'TemplateMomentumFactor', 'FactorRegistry']"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/factors/breakout.py",
+      "matches": [
+        {
+          "line": 4,
+          "text": "实现 BaseFactor 契约，直接委托底层 build_breakout_opening_signal，"
+        },
+        {
+          "line": 13,
+          "text": "from trading.factor_base import BaseFactor"
+        },
+        {
+          "line": 17,
+          "text": "class BreakoutFactor(BaseFactor):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/factors/template_factor.py",
+      "matches": [
+        {
+          "line": 8,
+          "text": "1. 继承 BaseFactor，并在类前加上 @FactorRegistry.register 装饰器。"
+        },
+        {
+          "line": 23,
+          "text": "from trading.factor_base import BaseFactor, FactorRegistry"
+        },
+        {
+          "line": 26,
+          "text": "@FactorRegistry.register"
+        },
+        {
+          "line": 27,
+          "text": "class TemplateMomentumFactor(BaseFactor):"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/strategy_config.py",
+      "matches": [
+        {
+          "line": 215,
+          "text": "# 契约 ID: FactorRegistry 注册名 + universe.db 主键 + trades.alpha_name。"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/universe/rolling_backtest.py",
+      "matches": [
+        {
+          "line": 53,
+          "text": "from trading.factor_base import FactorRegistry, BaseFactor"
+        },
+        {
+          "line": 55,
+          "text": "from quant.trading.factor_base import FactorRegistry, BaseFactor"
+        },
+        {
+          "line": 368,
+          "text": "# BaseFactor 基类定义了默认桩实现 (返回 None)，未显式重写时视为不支持批量接口"
+        },
+        {
+          "line": 370,
+          "text": "if getattr(cls, 'compute_signals_df', None) is BaseFactor.compute_signals_df:"
+        },
+        {
+          "line": 373,
+          "text": "from quant.trading.factor_base import BaseFactor as _AltBase"
+        },
+        {
+          "line": 382,
+          "text": "\"\"\"从已加载的 FactorRegistry 空间获取因子实例，兼顾 trading 与 quant.trading 导入。"
+        },
+        {
+          "line": 395,
+          "text": "if mod and hasattr(mod, 'FactorRegistry'):"
+        },
+        {
+          "line": 396,
+          "text": "reg = mod.FactorRegistry"
+        },
+        {
+          "line": 401,
+          "text": "if id(FactorRegistry) not in seen_reg_ids:"
+        },
+        {
+          "line": 402,
+          "text": "seen_reg_ids.add(id(FactorRegistry))"
+        },
+        {
+          "line": 403,
+          "text": "registries.append(('current_scope', FactorRegistry))"
+        },
+        {
+          "line": 439,
+          "text": "raise ValueError(f\"未知的策略因子模型: '{factor_name}'，未在 FactorRegistry 中注册\")"
+        },
+        {
+          "line": 453,
+          "text": "- build_breakout_opening_signal / FactorRegistry: 只用当前 bar 及历史数据"
+        },
+        {
+          "line": 920,
+          "text": "help='Alpha factor name (registered in FactorRegistry, default: dual_mode_1h)')"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    }
+  ],
+  "configuration": [
+    {
+      "path": "quant-rs/bins/xnlh-real/src/config.rs",
+      "matches": [
+        {
+          "line": 51,
+          "text": "pub fn calculate_params_hash() -> String {"
+        },
+        {
+          "line": 69,
+          "text": "pub const EXPECTED_PARAM_HASH: &str ="
+        },
+        {
+          "line": 74,
+          "text": "let actual = calculate_params_hash();"
+        },
+        {
+          "line": 75,
+          "text": "if actual == EXPECTED_PARAM_HASH {"
+        },
+        {
+          "line": 79,
+          "text": "\"参数哈希不匹配 — 拒绝启动 (C-09 fail-closed)\\n  期望: {}\\n  实际: {}\\n  若为有意变更: 同步更新 config.rs EXPECTED_PARAM_HASH 后重建部署; 否则回退参数改动。\","
+        },
+        {
+          "line": 80,
+          "text": "EXPECTED_PARAM_HASH, actual"
+        },
+        {
+          "line": 191,
+          "text": "/// C-09 守护: 任何参数有意/无意的变更, 若未同步更新 EXPECTED_PARAM_HASH,"
+        },
+        {
+          "line": 196,
+          "text": "calculate_params_hash(),"
+        },
+        {
+          "line": 197,
+          "text": "EXPECTED_PARAM_HASH,"
+        },
+        {
+          "line": 198,
+          "text": "\"参数已变更 — 请同步更新 config.rs 的 EXPECTED_PARAM_HASH (C-09)\""
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/db.rs",
+      "matches": [
+        {
+          "line": 5100,
+          "text": "parameter_hash: crate::config::calculate_params_hash(),"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/main.rs",
+      "matches": [
+        {
+          "line": 17,
+          "text": "use config::{calculate_params_hash, AppConfig};"
+        },
+        {
+          "line": 46,
+          "text": "let param_hash = calculate_params_hash();"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/__init__.py",
+      "matches": [
+        {
+          "line": 19,
+          "text": "'calculate_real_params_hash': ('.presets', 'calculate_real_params_hash'),"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/backtest/presets.py",
+      "matches": [
+        {
+          "line": 79,
+          "text": "# C-09 / L-02 跨端参数统合: 与 Rust 生产引擎 config.rs::EXPECTED_PARAM_HASH 逐位同源"
+        },
+        {
+          "line": 85,
+          "text": "def calculate_real_params_hash("
+        },
+        {
+          "line": 102,
+          "text": "\"\"\"与 Rust 生产引擎 bins/xnlh-real/src/config.rs::calculate_params_hash 逐字节同源的 15 字段 SHA256 签名。"
+        },
+        {
+          "line": 119,
+          "text": "REAL_PARAM_HASH = calculate_real_params_hash("
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/config/settings.py",
+      "matches": [
+        {
+          "line": 9,
+          "text": "- 策略参数权威源: trading/strategy_config.py (v1.1, CURRENT_VERSION)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/dashboard/app.py",
+      "matches": [
+        {
+          "line": 27,
+          "text": "from trading.strategy_config import UNIVERSE, SYMBOL_CONFIG, CURRENT_VERSION"
+        },
+        {
+          "line": 311,
+          "text": "(`momentum_breakout`, 来自 `CURRENT_VERSION.factor_display`)。"
+        },
+        {
+          "line": 318,
+          "text": "if name == getattr(CURRENT_VERSION, 'factor', None):"
+        },
+        {
+          "line": 319,
+          "text": "return (getattr(CURRENT_VERSION, 'factor_display', '') or name)"
+        },
+        {
+          "line": 455,
+          "text": "'factor': getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h'),"
+        },
+        {
+          "line": 456,
+          "text": "'factor_display': (getattr(CURRENT_VERSION, 'factor_display', '')"
+        },
+        {
+          "line": 457,
+          "text": "or getattr(CURRENT_VERSION, 'factor', 'momentum_breakout')),"
+        },
+        {
+          "line": 1220,
+          "text": "factor = FactorRegistry.get(CURRENT_VERSION.factor)"
+        },
+        {
+          "line": 1235,
+          "text": "sig = factor.compute_signal(symbol, ohlcv_raw, params=CURRENT_VERSION.factor_params)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/reference/trading/alpha_engine.py",
+      "matches": [
+        {
+          "line": 31,
+          "text": "from trading.strategy_config import CURRENT_VERSION"
+        },
+        {
+          "line": 32,
+          "text": "self.factor_name = factor_name or getattr(CURRENT_VERSION, 'factor', 'dual_mode_1h')"
+        },
+        {
+          "line": 33,
+          "text": "self.factor_params = factor_params or getattr(CURRENT_VERSION, 'factor_params', {})"
+        },
+        {
+          "line": 46,
+          "text": "self.min_history_bars = CURRENT_VERSION.behavior_params.get('min_history_bars', 72)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/reference/trading/engine.py",
+      "matches": [
+        {
+          "line": 296,
+          "text": "\"\"\"读取策略执行行为协议参数 (优先 active_config.behavior_params -> DEFAULT_BEHAVIOR_PARAMS -> default)\"\"\""
+        },
+        {
+          "line": 300,
+          "text": "from trading.strategy_config import DEFAULT_BEHAVIOR_PARAMS"
+        },
+        {
+          "line": 301,
+          "text": "return DEFAULT_BEHAVIOR_PARAMS.get(key, default)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/scripts/param_audit.py",
+      "matches": [
+        {
+          "line": 11,
+          "text": "3. 审计 strategy_config.CURRENT_VERSION 冻结参数完整性"
+        },
+        {
+          "line": 149,
+          "text": "rust_hash_match = re.search(r'pub const EXPECTED_PARAM_HASH\\s*:\\s*&str\\s*=\\s*\"([^\"]+)\";', src)"
+        },
+        {
+          "line": 153,
+          "text": "record(\"PARITY_RUST_EXPECTED_PARAM_HASH\", ok_rust_py_expected,"
+        },
+        {
+          "line": 154,
+          "text": "f\"Rust EXPECTED_PARAM_HASH ({rust_expected_hash}) == Python ({EXPECTED_REAL_PARAM_HASH})\")"
+        },
+        {
+          "line": 159,
+          "text": "record(\"PARITY_RUST_EXPECTED_PARAM_HASH\", False, \"未在 config.rs 解析到 EXPECTED_PARAM_HASH\")"
+        },
+        {
+          "line": 171,
+          "text": "from trading.strategy_config import CURRENT_VERSION"
+        },
+        {
+          "line": 245,
+          "text": "rp = CURRENT_VERSION.risk_params"
+        },
+        {
+          "line": 246,
+          "text": "fp = CURRENT_VERSION.factor_params"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_backtest_presets.py",
+      "matches": [
+        {
+          "line": 78,
+          "text": "calculate_real_params_hash,"
+        },
+        {
+          "line": 90,
+          "text": "mutated = calculate_real_params_hash(fixed_sl=0.031)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_crypto_session_decouple.py",
+      "matches": [
+        {
+          "line": 24,
+          "text": "from trading.strategy_config import DEFAULT_BEHAVIOR_PARAMS, StrategyVersion"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/tests/test_strategy_profile.py",
+      "matches": [
+        {
+          "line": 5,
+          "text": "- DEFAULT_BEHAVIOR_PARAMS integrity and frozen defaults"
+        },
+        {
+          "line": 20,
+          "text": "DEFAULT_BEHAVIOR_PARAMS,"
+        },
+        {
+          "line": 22,
+          "text": "CURRENT_VERSION,"
+        },
+        {
+          "line": 38,
+          "text": "assert set(DEFAULT_BEHAVIOR_PARAMS.keys()) == expected_keys"
+        },
+        {
+          "line": 41,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['dedup_bucket'] == 'day'"
+        },
+        {
+          "line": 42,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['reversal_mode'] == 'close_only'"
+        },
+        {
+          "line": 43,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['late_entry_max_min'] == 65"
+        },
+        {
+          "line": 44,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['eod'] == {'US': 20, 'KR': 6}"
+        },
+        {
+          "line": 45,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['session_start'] == {'US': 13, 'KR': 0}"
+        },
+        {
+          "line": 46,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['holiday_guard'] is True"
+        },
+        {
+          "line": 47,
+          "text": "assert DEFAULT_BEHAVIOR_PARAMS['min_history_bars'] == 72"
+        },
+        {
+          "line": 60,
+          "text": "assert sv.behavior_params == DEFAULT_BEHAVIOR_PARAMS"
+        },
+        {
+          "line": 81,
+          "text": "\"\"\"Verify CURRENT_VERSION matches DEFAULT_BEHAVIOR_PARAMS.\"\"\""
+        },
+        {
+          "line": 82,
+          "text": "assert CURRENT_VERSION.behavior_params == DEFAULT_BEHAVIOR_PARAMS"
+        },
+        {
+          "line": 114,
+          "text": "eod = DEFAULT_BEHAVIOR_PARAMS['eod']"
+        },
+        {
+          "line": 121,
+          "text": "start = DEFAULT_BEHAVIOR_PARAMS['session_start']"
+        },
+        {
+          "line": 141,
+          "text": "assert engine._behavior('late_entry_max_min') == 65  # falls back to DEFAULT_BEHAVIOR_PARAMS"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/signal_builder.py",
+      "matches": [
+        {
+          "line": 94,
+          "text": "- 日内硬清仓: EOD Hard Exit (与 strategy_config.DEFAULT_BEHAVIOR_PARAMS['eod'] 保持双源同源)"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    },
+    {
+      "path": "quant/trading/strategy_config.py",
+      "matches": [
+        {
+          "line": 170,
+          "text": "DEFAULT_BEHAVIOR_PARAMS = {"
+        },
+        {
+          "line": 190,
+          "text": "behavior_params: Dict[str, Any] = field(default_factory=lambda: dict(DEFAULT_BEHAVIOR_PARAMS))"
+        },
+        {
+          "line": 213,
+          "text": "CURRENT_VERSION = StrategyVersion("
+        },
+        {
+          "line": 220,
+          "text": "behavior_params=dict(DEFAULT_BEHAVIOR_PARAMS),"
+        },
+        {
+          "line": 285,
+          "text": "config_dict = CURRENT_VERSION.to_dict()"
+        },
+        {
+          "line": 293,
+          "text": "(CURRENT_VERSION.version,)"
+        },
+        {
+          "line": 302,
+          "text": "(CURRENT_VERSION.version, json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True))"
+        },
+        {
+          "line": 316,
+          "text": "(json.dumps(CURRENT_VERSION.to_dict(), sort_keys=True), CURRENT_VERSION.version)"
+        },
+        {
+          "line": 318,
+          "text": "print(f\"  [StrategyConfig] Updated config for version {CURRENT_VERSION.version} (content changed)\")"
+        },
+        {
+          "line": 322,
+          "text": "(CURRENT_VERSION.version,)"
+        },
+        {
+          "line": 339,
+          "text": "return CURRENT_VERSION"
+        }
+      ],
+      "classification": "static text matches; includes definitions, comments, compatibility and tests"
+    }
+  ]
+}

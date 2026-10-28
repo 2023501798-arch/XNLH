@@ -1,0 +1,117 @@
+import datetime,hashlib,json,re,shutil,subprocess
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+HERE=Path(__file__).resolve().parent
+OUT=ROOT/'archive/docs/shared-interfaces-survey-20261028'
+assert not OUT.exists()
+source=json.loads((HERE/'source.json').read_text())
+assert subprocess.check_output(['git','rev-parse','HEAD'],cwd=ROOT,text=True).strip()==source['source_head']
+groups={
+ 'plugins':{
+  'quant/trading/factor_base.py':['class BaseFactor','class FactorRegistry'],
+  'quant/trading/factors/__init__.py':['FactorRegistry.register'],
+  'quant/trading/factors/breakout.py':['class BreakoutFactor'],
+  'quant/trading/__init__.py':['__path__.append'],
+  'quant/reference/trading/alpha_engine.py':['FactorRegistry.get'],
+  'quant/universe/registry.py':['def evaluate_transitions'],
+  'quant/universe/rolling_backtest.py':['def resolve_backtest_factor','def _get_factor_from_registry'],
+  'quant/universe/rolling_engine.py':['def _generate_signal',"'fee_taker': 0.000086"],
+  'quant/universe/run_daily.py':['from .rolling_engine import run_daily_evaluation'],
+  'quant/backtest/pipeline/base.py':['class BaseUniverseOperator','class BaseGateOperator','class BaseSignalOperator','class BaseExitOperator'],
+  'quant/backtest/pipeline/engine.py':['self.universe.select','self.gate.evaluate','self.signal.generate','self.exit.simulate'],
+  'quant/backtest/pipeline/operators/signal.py':['class CustomSignalOperator'],
+  'quant/scripts/run_modular_backtest.py':['choices=["breakout"]','choices=["planc"]'],
+  'quant-rs/crates/signal-builder/src/lib.rs':['pub trait SignalFactor','pub struct FactorOutput','pub fn classify_session'],
+  'quant-rs/bins/xnlh-real/src/main.rs':['let factor = BreakoutFactor'],
+  'quant-rs/bins/xnlh-real/src/engine.rs':['pub struct RealTradingEngine','self.factor.evaluate'],
+  'quant-rs/bins/xnlh-real/src/pool.rs':['trait UniversePool'],
+  'quant-rs/crates/hl-client/src/broker.rs':['pub trait Broker','async fn place_order','fn positions_degraded']},
+ 'calendar':{
+  'quant/config/market_calendar.py':['RULES_PATH =','SESSIONS_PATH =','def session_schedule'],
+  'quant/scripts/generate_market_calendar.py':[],
+  'quant/scripts/check_market_calendar.py':[],
+  'quant/config/market_calendar.rules.json':[],
+  'quant/config/market_calendar.sessions.json':[],
+  'quant-rs/crates/quant-core/src/market_clock.rs':['include_str!','pub fn lookup'],
+  'quant-go/pkg/marketclock/calendar.go':['func Load','func (c *Calendar) Lookup'],
+  'quant-go/cmd/xnlh-ctl/calendar.go':['marketclock.Load']},
+ 'asset_identity':{
+  'quant/hl/symbols.py':['KNOWN_CROSS_ALIASES','def from_hl_symbol'],
+  'quant/trading/signal_builder.py':['def classify_session'],
+  'quant-rs/crates/hl-client/src/client.rs':['pub fn from_hl_api_coin','pub fn resolve_hl_api_coin'],
+  'quant-go/pkg/hyperliquid/symbols.go':['func NormalizeSymbol','func IsSameAsset'],
+  'quant-go/pkg/ops/reconcile.go':['remotePosMap[norm] = p','localPosMap[norm] = lp','strings.EqualFold(strings.TrimSpace(pos.DEX), strings.TrimSpace(o.DEX))']},
+ 'parameters':{
+  'quant/backtest/presets.py':['def calculate_real_params_hash','PARAM_HASH = build_param_hash','fee_taker=0.0005'],
+  'quant/trading/strategy_config.py':['class StrategyVersion','CURRENT_VERSION ='],
+  'quant-rs/bins/xnlh-real/src/config.rs':['pub fn calculate_params_hash','pub const EXPECTED_PARAM_HASH'],
+  'quant/scripts/param_audit.py':['def _audit_rust_config']},
+ 'runtime_dto':{
+  'quant/dashboard/app.py':['def api_engine_config',"'configuration_source': 'repository_preset'","'runtime_verified': False"],
+  'quant/dashboard/runtime_status.py':['def build_runtime_status'],
+  'quant-go/pkg/serve/api.go':['func (h *APIHandler) HandleEngineConfig','no_trusted_runtime_config_source'],
+  'quant/dashboard/static/js/panel.js':['parseTrustedConfig'],
+  'quant-go/pkg/serve/assets/static/js/panel.js':['parseTrustedConfig']},
+ 'paths':{
+  'quant/config/__init__.py':['from config.settings import *'],
+  'quant/config/settings.py':['本文件是历史配置入口'],
+  'quant/config/paths.py':['def get_db_path'],
+  'quant-go/pkg/config/paths.go':['func LoadConfigWithOptions'],
+  'quant/trading/db.py':['def get_connection']},
+ 'records':{
+  'quant/trading/models.py':['class AlphaSignal','class TradeIntent'],
+  'quant/backtest/pipeline/types.py':['class BacktestTrade','class SignalEvent'],
+  'quant/backtest/adapter/duckdb_catalog.py':['class DuckDBCatalog'],
+  'quant-rs/crates/quant-core/src/types.rs':['pub struct Price','pub struct Quantity','pub struct Symbol'],
+  'quant-rs/crates/quant-core/src/ledger.rs':['pub struct LiveTradeRecord'],
+  'quant-rs/bins/xnlh-real/src/db.rs':['CREATE TABLE IF NOT EXISTS trades']},
+ 'release_identity':{
+  'quant/scripts/deploy.py':['quant/config/market_calendar.sessions.json'],
+  'quant-go/pkg/ops/deploy.go':['quant/config/market_calendar.sessions.json'],
+  'quant/backtest/pipeline/provenance.py':['def operator_config','def frame_manifest'],
+  'quant/scripts/code_check.py':['def check_param_audit','def check_go'],
+  'quant/tests/test_pyo3_boundary_contract.py':[]}
+}
+files={}
+for group,members in groups.items():
+ for name,needles in members.items():
+  path=ROOT/name
+  raw=path.read_bytes();lines=raw.decode().splitlines()
+  item=files.setdefault(name,dict(path=name,sha256=hashlib.sha256(raw).hexdigest(),bytes=len(raw),groups=[],anchors=[]))
+  item['groups'].append(group)
+  for needle in needles:
+   matches=[dict(line=index,text=line.strip()) for index,line in enumerate(lines,1) if needle in line]
+   assert matches,(name,needle)
+   item['anchors'].append(dict(needle=needle,matches=matches))
+
+patterns={
+ 'calendar':r'market_calendar|marketclock|market_clock',
+ 'symbol_identity':r'from_hl_symbol|from_hl_api_coin|NormalizeSymbol|IsSameAsset|ToAPICoin|resolve_hl_api_coin',
+ 'factor_interfaces':r'FactorRegistry|BaseFactor|SignalFactor|CustomSignalOperator|BaseUniverseOperator|BaseGateOperator|BaseExitOperator',
+ 'configuration':r'calculate_real_params_hash|calculate_params_hash|EXPECTED_PARAM_HASH|DEFAULT_BEHAVIOR_PARAMS|CURRENT_VERSION',
+}
+consumers={key:[] for key in patterns}
+for name in subprocess.check_output(['git','ls-files'],cwd=ROOT,text=True).splitlines():
+ if not name.startswith(('quant/','quant-rs/','quant-go/')) or not name.endswith(('.py','.rs','.go')):
+  continue
+ lines=(ROOT/name).read_text(errors='replace').splitlines()
+ for group,pattern in patterns.items():
+  matched=[dict(line=i,text=line.strip()) for i,line in enumerate(lines,1) if re.search(pattern,line)]
+  if matched:
+   consumers[group].append(dict(path=name,matches=matched,classification='static text matches; includes definitions, comments, compatibility and tests'))
+OUT.mkdir()
+(OUT/'consumers.json').write_text(json.dumps(consumers,ensure_ascii=False,indent=2)+'\n')
+shutil.copy2(HERE/'source.json',OUT/'source.json')
+for name in ('probe-results.json','go-symbols.stdout','go-symbols.stderr','rust-symbols.stdout','rust-symbols.stderr','rust-symbols-build.stdout','rust-symbols-build.stderr'):
+ shutil.copy2(HERE/name,OUT/name)
+for name in ('interface_probes.py','symbol_probe.go','symbol_probe.rs','start_audit.py'):
+ shutil.copy2(HERE/name,OUT/(name+'.txt'))
+probe=json.loads((OUT/'probe-results.json').read_text())
+assert probe['python']['flx:CRWV']=='FLX:CRWV' and probe['go']['normalized']['flx:CRWV']=='CRWV'
+assert probe['rust']['flx:CRWV']['canonical']=='FLX:CRWV'
+assert probe['go']['same_asset_xyz_vs_flx'] is True
+assert probe['parameter_check']['derived']==probe['parameter_check']['expected']
+evidence=dict(observed_utc=datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%d %H:%M:%S'),source=source,scope='eight interface domains; source inspection and bounded synthetic probes; no production/database/credentials/research data',files=list(files.values()),groups=list(groups),contracts_root_exists=(ROOT/'contracts').exists(),no_business_edits=True,coverage_limit='static string matches do not prove a complete executable import/deployment closure')
+assert not evidence['contracts_root_exists']
+(OUT/'evidence.json').write_text(json.dumps(evidence,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(dict(groups=list(groups),files=len(files),contracts_root_exists=False,probe_verified=True),ensure_ascii=False))

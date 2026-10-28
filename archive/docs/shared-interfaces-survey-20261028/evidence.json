@@ -1,0 +1,1433 @@
+{
+  "observed_utc": "2026-10-28 12:22:01",
+  "source": {
+    "source_head": "d87e32fe2dec045e44ebe14a04834d4f770669f0",
+    "remote_main": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+    "branch": "codex/T-AUD-20261028-shared-interfaces",
+    "carried_own_record_commits": "d87e32f docs(deploy): 登记日历A批五件发布及两服务后检 — 保留传输断点并区分模型待接线\nd3cb284 docs(deploy): 记录日历发布传输中断与续行边界 — 避免把已合入当作已上线\n9a11b43 docs(deploy): 归档日历A批合入收据与五件发布清单 — 保留失败记录并限定Python停启范围",
+    "scope": "local source/document investigation only; no business code or production operations"
+  },
+  "scope": "eight interface domains; source inspection and bounded synthetic probes; no production/database/credentials/research data",
+  "files": [
+    {
+      "path": "quant/trading/factor_base.py",
+      "sha256": "b0ca7082c15812bd6b7beaa64b88ffa3195c2c7560bb126c1ec3413ef8c0bb4b",
+      "bytes": 3381,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "class BaseFactor",
+          "matches": [
+            {
+              "line": 14,
+              "text": "class BaseFactor(ABC):"
+            }
+          ]
+        },
+        {
+          "needle": "class FactorRegistry",
+          "matches": [
+            {
+              "line": 60,
+              "text": "class FactorRegistry:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/factors/__init__.py",
+      "sha256": "f05a0d76b88a7ecf53961b051caf16a883dfaa992dffd0f52cf99f9efddd318c",
+      "bytes": 426,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "FactorRegistry.register",
+          "matches": [
+            {
+              "line": 10,
+              "text": "FactorRegistry.register(BreakoutFactor())"
+            },
+            {
+              "line": 11,
+              "text": "FactorRegistry.register(TemplateMomentumFactor())"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/factors/breakout.py",
+      "sha256": "dfa170136499fa586d866628f57fdc3df34ca53a387c4cbeeaf0313314c110dc",
+      "bytes": 3875,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "class BreakoutFactor",
+          "matches": [
+            {
+              "line": 17,
+              "text": "class BreakoutFactor(BaseFactor):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/__init__.py",
+      "sha256": "102dff08ba6bae16e3fbffcc4e510bbe4cdc772af960cecca70551aec82ad455",
+      "bytes": 580,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "__path__.append",
+          "matches": [
+            {
+              "line": 13,
+              "text": "__path__.append(_reference_trading)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/reference/trading/alpha_engine.py",
+      "sha256": "58570c6d543bf5dda93bded337b6ee5000dc035bc51deab1fadcf04f91347e29",
+      "bytes": 5975,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "FactorRegistry.get",
+          "matches": [
+            {
+              "line": 42,
+              "text": "factor = FactorRegistry.get(self.factor_name)"
+            },
+            {
+              "line": 70,
+              "text": "factor = FactorRegistry.get(self.factor_name)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/universe/registry.py",
+      "sha256": "42fdf6b8b5d625a9c408d9abf168f031d7c53d7dac0361196045ad3a7df80de2",
+      "bytes": 15047,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "def evaluate_transitions",
+          "matches": [
+            {
+              "line": 274,
+              "text": "def evaluate_transitions(allow_rotation: bool = True):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/universe/rolling_backtest.py",
+      "sha256": "04f97724f9657b8bfc8b46f0ee43db7631c8eaba919b1468b11f098c6c2c9c29",
+      "bytes": 44749,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "def resolve_backtest_factor",
+          "matches": [
+            {
+              "line": 432,
+              "text": "def resolve_backtest_factor(factor_name: str):"
+            }
+          ]
+        },
+        {
+          "needle": "def _get_factor_from_registry",
+          "matches": [
+            {
+              "line": 381,
+              "text": "def _get_factor_from_registry(name: str):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/universe/rolling_engine.py",
+      "sha256": "3c55f5646e1e67b222fe612e494f4e9f7b547fb6e18c55627748b7c95db64377",
+      "bytes": 10590,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "def _generate_signal",
+          "matches": [
+            {
+              "line": 83,
+              "text": "def _generate_signal(symbol: str, stock_code: str, df: pd.DataFrame) -> Optional[pd.DataFrame]:"
+            }
+          ]
+        },
+        {
+          "needle": "'fee_taker': 0.000086",
+          "matches": [
+            {
+              "line": 115,
+              "text": "'fee_taker': 0.000086,   # Hyperliquid VIP0 Taker 0.0086% (4% referral discount)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/universe/run_daily.py",
+      "sha256": "4b027fd20ff5b72cd138c2e773ffc15f486b7b9adcd2f1744b07e60bcd672d9f",
+      "bytes": 24996,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "from .rolling_engine import run_daily_evaluation",
+          "matches": [
+            {
+              "line": 32,
+              "text": "from .rolling_engine import run_daily_evaluation"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/pipeline/base.py",
+      "sha256": "1578344a65fc1e734e44e5f109b29f477a614884d8cc3d23bfd0d3cf31672233",
+      "bytes": 11801,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "class BaseUniverseOperator",
+          "matches": [
+            {
+              "line": 220,
+              "text": "class BaseUniverseOperator(ABC):"
+            }
+          ]
+        },
+        {
+          "needle": "class BaseGateOperator",
+          "matches": [
+            {
+              "line": 240,
+              "text": "class BaseGateOperator(ABC):"
+            }
+          ]
+        },
+        {
+          "needle": "class BaseSignalOperator",
+          "matches": [
+            {
+              "line": 260,
+              "text": "class BaseSignalOperator(ABC):"
+            }
+          ]
+        },
+        {
+          "needle": "class BaseExitOperator",
+          "matches": [
+            {
+              "line": 280,
+              "text": "class BaseExitOperator(ABC):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/pipeline/engine.py",
+      "sha256": "94cb5cc08433f3c29d481a43444a1f522629fba46f3758d4b0fdec4e9a0556cc",
+      "bytes": 23645,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "self.universe.select",
+          "matches": [
+            {
+              "line": 168,
+              "text": "pool = self.universe.select(eval_date=ed, context=context, pool_size=self.pool_size)"
+            }
+          ]
+        },
+        {
+          "needle": "self.gate.evaluate",
+          "matches": [
+            {
+              "line": 178,
+              "text": "decision = self.gate.evaluate(eval_date=ed, universe=pool, context=context)"
+            },
+            {
+              "line": 192,
+              "text": "state = self.gate.evaluate(tick, pool, context)"
+            }
+          ]
+        },
+        {
+          "needle": "self.signal.generate",
+          "matches": [
+            {
+              "line": 247,
+              "text": "sig_df = self.signal.generate(symbol=sym, ohlcv_window=full, context=context)"
+            }
+          ]
+        },
+        {
+          "needle": "self.exit.simulate",
+          "matches": [
+            {
+              "line": 267,
+              "text": "stats, trades, eq = self.exit.simulate("
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/pipeline/operators/signal.py",
+      "sha256": "bd95b30fc160a9fd984ecaec305170fec32f0b262300653be9e3e89a12928b89",
+      "bytes": 2388,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "class CustomSignalOperator",
+          "matches": [
+            {
+              "line": 54,
+              "text": "class CustomSignalOperator(BaseSignalOperator):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/scripts/run_modular_backtest.py",
+      "sha256": "8fc1e94d57bd36fec5e451b97336fdeada0ed4b39802b6a2e056a7e7ea79a023",
+      "bytes": 11690,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "choices=[\"breakout\"]",
+          "matches": [
+            {
+              "line": 46,
+              "text": "parser.add_argument(\"--signal\", choices=[\"breakout\"], default=\"breakout\","
+            }
+          ]
+        },
+        {
+          "needle": "choices=[\"planc\"]",
+          "matches": [
+            {
+              "line": 48,
+              "text": "parser.add_argument(\"--exit\", choices=[\"planc\"], default=\"planc\","
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/crates/signal-builder/src/lib.rs",
+      "sha256": "4dbf2686b43d9b9f0f1986b18f7f0c792422ca6cd940fc38cbab04df48ae7622",
+      "bytes": 38423,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "pub trait SignalFactor",
+          "matches": [
+            {
+              "line": 473,
+              "text": "pub trait SignalFactor: Send + Sync {"
+            }
+          ]
+        },
+        {
+          "needle": "pub struct FactorOutput",
+          "matches": [
+            {
+              "line": 465,
+              "text": "pub struct FactorOutput {"
+            }
+          ]
+        },
+        {
+          "needle": "pub fn classify_session",
+          "matches": [
+            {
+              "line": 54,
+              "text": "pub fn classify_session(sym: &str) -> SessionType {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/main.rs",
+      "sha256": "60e704ac237ab6ffb0382fae3b8d1a6c13332423271f3a199ded78cfb5b7727b",
+      "bytes": 14482,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "let factor = BreakoutFactor",
+          "matches": [
+            {
+              "line": 109,
+              "text": "let factor = BreakoutFactor {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/engine.rs",
+      "sha256": "9c0905618ae0c3763309c1d47f18ea3da4c7ccf45006f2f30c7833538ac2dda8",
+      "bytes": 341967,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "pub struct RealTradingEngine",
+          "matches": [
+            {
+              "line": 644,
+              "text": "pub struct RealTradingEngine<B: Broker, F: SignalFactor, P: UniversePool> {"
+            }
+          ]
+        },
+        {
+          "needle": "self.factor.evaluate",
+          "matches": [
+            {
+              "line": 2122,
+              "text": "let factor_out = self.factor.evaluate(sym, bars);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/pool.rs",
+      "sha256": "931ec53e47760b2f3f44314f7c936d0c9af4e1788fd32ae813d908a47f8b004e",
+      "bytes": 3119,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "trait UniversePool",
+          "matches": [
+            {
+              "line": 6,
+              "text": "pub trait UniversePool: Send + Sync {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/crates/hl-client/src/broker.rs",
+      "sha256": "f961458b0091aad987d357b1cbec23d135bda74394432d4f2cb03996aea0b778",
+      "bytes": 7884,
+      "groups": [
+        "plugins"
+      ],
+      "anchors": [
+        {
+          "needle": "pub trait Broker",
+          "matches": [
+            {
+              "line": 10,
+              "text": "pub trait Broker: Send + Sync {"
+            }
+          ]
+        },
+        {
+          "needle": "async fn place_order",
+          "matches": [
+            {
+              "line": 22,
+              "text": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult>;"
+            },
+            {
+              "line": 81,
+              "text": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+            },
+            {
+              "line": 174,
+              "text": "async fn place_order(&self, intent: OrderIntent) -> Result<OrderExecutionResult> {"
+            }
+          ]
+        },
+        {
+          "needle": "fn positions_degraded",
+          "matches": [
+            {
+              "line": 49,
+              "text": "fn positions_degraded(&self) -> bool;"
+            },
+            {
+              "line": 115,
+              "text": "fn positions_degraded(&self) -> bool {"
+            },
+            {
+              "line": 216,
+              "text": "fn positions_degraded(&self) -> bool {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/config/market_calendar.py",
+      "sha256": "c4f5ba00eb2435ed83d2c17c890c82bb014aeaa6807a3fd70b6c5f9b662a86a4",
+      "bytes": 7499,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": [
+        {
+          "needle": "RULES_PATH =",
+          "matches": [
+            {
+              "line": 20,
+              "text": "RULES_PATH = Path(__file__).with_name('market_calendar.rules.json')"
+            }
+          ]
+        },
+        {
+          "needle": "SESSIONS_PATH =",
+          "matches": [
+            {
+              "line": 21,
+              "text": "SESSIONS_PATH = Path(__file__).with_name('market_calendar.sessions.json')"
+            }
+          ]
+        },
+        {
+          "needle": "def session_schedule",
+          "matches": [
+            {
+              "line": 55,
+              "text": "def session_schedule(market: str, day: date) -> dict:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/scripts/generate_market_calendar.py",
+      "sha256": "48bf324e53a53656691716ea46dfe2d6b62701100d92a186dc131a51a4ea02e5",
+      "bytes": 4260,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": []
+    },
+    {
+      "path": "quant/scripts/check_market_calendar.py",
+      "sha256": "7b066d83350d25dc3b97cd48a8a15af956a232218db5c45ebc38260981d0fc6d",
+      "bytes": 1282,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": []
+    },
+    {
+      "path": "quant/config/market_calendar.rules.json",
+      "sha256": "ccd6b2b2e70f40969bd2bb841bc987916e35c67f703843f9c01c1b12d337110b",
+      "bytes": 3548,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": []
+    },
+    {
+      "path": "quant/config/market_calendar.sessions.json",
+      "sha256": "82e316fe2bf21585ff47f8cf418725dba4df79633529debb12b7a32cc74c0ee3",
+      "bytes": 231158,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": []
+    },
+    {
+      "path": "quant-rs/crates/quant-core/src/market_clock.rs",
+      "sha256": "2a6fcb5df79c90fb982eead612c1ab6c63929f46545246483b8b7fb12937fb17",
+      "bytes": 4428,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": [
+        {
+          "needle": "include_str!",
+          "matches": [
+            {
+              "line": 7,
+              "text": "const RAW: &str = include_str!(\"../../../../quant/config/market_calendar.sessions.json\");"
+            }
+          ]
+        },
+        {
+          "needle": "pub fn lookup",
+          "matches": [
+            {
+              "line": 53,
+              "text": "pub fn lookup(market: &str, day: NaiveDate) -> Result<&'static Session, String> {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/marketclock/calendar.go",
+      "sha256": "a06b6542301f7a9f7065b50939a30f7ee1e90274fee64c13d6b26e59fff09139",
+      "bytes": 2663,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": [
+        {
+          "needle": "func Load",
+          "matches": [
+            {
+              "line": 30,
+              "text": "func Load(path string) (*Calendar, error) {"
+            }
+          ]
+        },
+        {
+          "needle": "func (c *Calendar) Lookup",
+          "matches": [
+            {
+              "line": 51,
+              "text": "func (c *Calendar) Lookup(market, day string) (Session, error) {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/cmd/xnlh-ctl/calendar.go",
+      "sha256": "53298656891c70ab04e8aafb16ab8dd8b444803eacc97a238df20e89ce886b73",
+      "bytes": 1128,
+      "groups": [
+        "calendar"
+      ],
+      "anchors": [
+        {
+          "needle": "marketclock.Load",
+          "matches": [
+            {
+              "line": 27,
+              "text": "c, err := marketclock.Load(*file)"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/hl/symbols.py",
+      "sha256": "d3b4610b321eac729ca9da38f5173c430429c2e30abb91e2a00c341e4ae5aca0",
+      "bytes": 11807,
+      "groups": [
+        "asset_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "KNOWN_CROSS_ALIASES",
+          "matches": [
+            {
+              "line": 30,
+              "text": "KNOWN_CROSS_ALIASES = {"
+            },
+            {
+              "line": 116,
+              "text": "for alias, target in KNOWN_CROSS_ALIASES.items():"
+            },
+            {
+              "line": 141,
+              "text": "if sym_clean in KNOWN_CROSS_ALIASES:"
+            },
+            {
+              "line": 142,
+              "text": "target = KNOWN_CROSS_ALIASES[sym_clean]"
+            }
+          ]
+        },
+        {
+          "needle": "def from_hl_symbol",
+          "matches": [
+            {
+              "line": 150,
+              "text": "def from_hl_symbol(self, hl_symbol: str) -> str:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/signal_builder.py",
+      "sha256": "7cb8237d6e1bf469f55039e69ed76da2d304ddc4b2bc280b7061a1c01e7b5490",
+      "bytes": 9616,
+      "groups": [
+        "asset_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "def classify_session",
+          "matches": [
+            {
+              "line": 35,
+              "text": "def classify_session(sym: str) -> str:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/crates/hl-client/src/client.rs",
+      "sha256": "e430f4515fef72b586d07e731cbc986243f3deb638657e914ff9f202b1599c64",
+      "bytes": 194503,
+      "groups": [
+        "asset_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "pub fn from_hl_api_coin",
+          "matches": [
+            {
+              "line": 153,
+              "text": "pub fn from_hl_api_coin(api_coin: &str) -> String {"
+            }
+          ]
+        },
+        {
+          "needle": "pub fn resolve_hl_api_coin",
+          "matches": [
+            {
+              "line": 109,
+              "text": "pub fn resolve_hl_api_coin(sym: &str) -> String {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/hyperliquid/symbols.go",
+      "sha256": "0aa76c63483d916c2f4beb0b2893a9c010b8f66f8bdd66f1e33f8bf92a54b340",
+      "bytes": 2805,
+      "groups": [
+        "asset_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "func NormalizeSymbol",
+          "matches": [
+            {
+              "line": 27,
+              "text": "func NormalizeSymbol(sym string) string {"
+            }
+          ]
+        },
+        {
+          "needle": "func IsSameAsset",
+          "matches": [
+            {
+              "line": 56,
+              "text": "func IsSameAsset(symA, symB string) bool {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/ops/reconcile.go",
+      "sha256": "45cca350ca3dbe4cbdc7b6311608ab4c2398d04541a4efd0a0a17e70d4cb51fc",
+      "bytes": 17056,
+      "groups": [
+        "asset_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "remotePosMap[norm] = p",
+          "matches": [
+            {
+              "line": 145,
+              "text": "remotePosMap[norm] = p"
+            }
+          ]
+        },
+        {
+          "needle": "localPosMap[norm] = lp",
+          "matches": [
+            {
+              "line": 153,
+              "text": "localPosMap[norm] = lp"
+            }
+          ]
+        },
+        {
+          "needle": "strings.EqualFold(strings.TrimSpace(pos.DEX), strings.TrimSpace(o.DEX))",
+          "matches": [
+            {
+              "line": 428,
+              "text": "if !strings.EqualFold(strings.TrimSpace(pos.DEX), strings.TrimSpace(o.DEX)) {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/presets.py",
+      "sha256": "dc4e44af0b0d1603e70a898c43fc64b58b6ae3033e3901d190077183b6376661",
+      "bytes": 6651,
+      "groups": [
+        "parameters"
+      ],
+      "anchors": [
+        {
+          "needle": "def calculate_real_params_hash",
+          "matches": [
+            {
+              "line": 85,
+              "text": "def calculate_real_params_hash("
+            }
+          ]
+        },
+        {
+          "needle": "PARAM_HASH = build_param_hash",
+          "matches": [
+            {
+              "line": 77,
+              "text": "PARAM_HASH = build_param_hash()"
+            }
+          ]
+        },
+        {
+          "needle": "fee_taker=0.0005",
+          "matches": [
+            {
+              "line": 27,
+              "text": "fee_taker=0.0005,         # 市价单 taker 0.05%"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/strategy_config.py",
+      "sha256": "28202e882caecc2cc8d912cc530d41ec3225f6857b12b452bab7c71e29f34373",
+      "bytes": 17572,
+      "groups": [
+        "parameters"
+      ],
+      "anchors": [
+        {
+          "needle": "class StrategyVersion",
+          "matches": [
+            {
+              "line": 182,
+              "text": "class StrategyVersion:"
+            }
+          ]
+        },
+        {
+          "needle": "CURRENT_VERSION =",
+          "matches": [
+            {
+              "line": 213,
+              "text": "CURRENT_VERSION = StrategyVersion("
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/config.rs",
+      "sha256": "fde602f65826036dcec7daaef4b84cbadf3f006b284376a66a14d16cb70ee3a1",
+      "bytes": 7949,
+      "groups": [
+        "parameters"
+      ],
+      "anchors": [
+        {
+          "needle": "pub fn calculate_params_hash",
+          "matches": [
+            {
+              "line": 51,
+              "text": "pub fn calculate_params_hash() -> String {"
+            }
+          ]
+        },
+        {
+          "needle": "pub const EXPECTED_PARAM_HASH",
+          "matches": [
+            {
+              "line": 69,
+              "text": "pub const EXPECTED_PARAM_HASH: &str ="
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/scripts/param_audit.py",
+      "sha256": "cb38688d2fbe87f11304afb2839bb01505827ca2abeb6e46ed6048a882c552aa",
+      "bytes": 15598,
+      "groups": [
+        "parameters"
+      ],
+      "anchors": [
+        {
+          "needle": "def _audit_rust_config",
+          "matches": [
+            {
+              "line": 47,
+              "text": "def _audit_rust_config():"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/dashboard/app.py",
+      "sha256": "2f230ad2e92e9d0d7462827ebc27480794e290faac3e43c6391d6c9b5b854fa9",
+      "bytes": 90994,
+      "groups": [
+        "runtime_dto"
+      ],
+      "anchors": [
+        {
+          "needle": "def api_engine_config",
+          "matches": [
+            {
+              "line": 1586,
+              "text": "def api_engine_config():"
+            }
+          ]
+        },
+        {
+          "needle": "'configuration_source': 'repository_preset'",
+          "matches": [
+            {
+              "line": 1631,
+              "text": "'configuration_source': 'repository_preset',"
+            }
+          ]
+        },
+        {
+          "needle": "'runtime_verified': False",
+          "matches": [
+            {
+              "line": 1632,
+              "text": "'runtime_verified': False,"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/dashboard/runtime_status.py",
+      "sha256": "274bae7f5278ae52ac9d00d4e5fd3393059a185bcf5567d2c5c3f34677c37710",
+      "bytes": 17268,
+      "groups": [
+        "runtime_dto"
+      ],
+      "anchors": [
+        {
+          "needle": "def build_runtime_status",
+          "matches": [
+            {
+              "line": 300,
+              "text": "def build_runtime_status(data_dir, trading, alpha, universe, now=None):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/serve/api.go",
+      "sha256": "96e75030de5cca346a34505b1c0b95b42717c2c7d5a6997ea2a164a9a2586982",
+      "bytes": 28622,
+      "groups": [
+        "runtime_dto"
+      ],
+      "anchors": [
+        {
+          "needle": "func (h *APIHandler) HandleEngineConfig",
+          "matches": [
+            {
+              "line": 404,
+              "text": "func (h *APIHandler) HandleEngineConfig(w http.ResponseWriter, r *http.Request) {"
+            }
+          ]
+        },
+        {
+          "needle": "no_trusted_runtime_config_source",
+          "matches": [
+            {
+              "line": 416,
+              "text": "\"status_reason\":   \"no_trusted_runtime_config_source\","
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/dashboard/static/js/panel.js",
+      "sha256": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",
+      "bytes": 95990,
+      "groups": [
+        "runtime_dto"
+      ],
+      "anchors": [
+        {
+          "needle": "parseTrustedConfig",
+          "matches": [
+            {
+              "line": 378,
+              "text": "function parseTrustedConfig(c) {"
+            },
+            {
+              "line": 450,
+              "text": "const cfg = parseTrustedConfig(DATA.config);"
+            },
+            {
+              "line": 852,
+              "text": "const cfg = parseTrustedConfig(DATA.config);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/serve/assets/static/js/panel.js",
+      "sha256": "57def7d201f1b1becbde5e0700b6a29e68f1e90c1754f893a98e0b1ef6f8a952",
+      "bytes": 95990,
+      "groups": [
+        "runtime_dto"
+      ],
+      "anchors": [
+        {
+          "needle": "parseTrustedConfig",
+          "matches": [
+            {
+              "line": 378,
+              "text": "function parseTrustedConfig(c) {"
+            },
+            {
+              "line": 450,
+              "text": "const cfg = parseTrustedConfig(DATA.config);"
+            },
+            {
+              "line": 852,
+              "text": "const cfg = parseTrustedConfig(DATA.config);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/config/__init__.py",
+      "sha256": "88ea064a6e62fb932d416fb495baddf9416e16d928ccc5e1dc4cd7214ae4d0ff",
+      "bytes": 59,
+      "groups": [
+        "paths"
+      ],
+      "anchors": [
+        {
+          "needle": "from config.settings import *",
+          "matches": [
+            {
+              "line": 2,
+              "text": "from config.settings import *"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/config/settings.py",
+      "sha256": "c01f0a2b4659f1f8d925cfb7c9f342598e73a97a4893d37700d70f9d96d0d649",
+      "bytes": 6176,
+      "groups": [
+        "paths"
+      ],
+      "anchors": [
+        {
+          "needle": "本文件是历史配置入口",
+          "matches": [
+            {
+              "line": 8,
+              "text": "本文件是历史配置入口, 部分值与生产权威源存在差异:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/config/paths.py",
+      "sha256": "b639f22bc62f03dd0a8f59d5cde2b76f7e0966818e369f2347dafc375c97e44d",
+      "bytes": 2016,
+      "groups": [
+        "paths"
+      ],
+      "anchors": [
+        {
+          "needle": "def get_db_path",
+          "matches": [
+            {
+              "line": 45,
+              "text": "def get_db_path(db_name: str = 'alpha_os.db') -> str:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/config/paths.go",
+      "sha256": "d421fcd918f66e913647d1c7aeb6d211aa7d77e138ded9ce20eb4ba4511c008f",
+      "bytes": 10913,
+      "groups": [
+        "paths"
+      ],
+      "anchors": [
+        {
+          "needle": "func LoadConfigWithOptions",
+          "matches": [
+            {
+              "line": 67,
+              "text": "func LoadConfigWithOptions(opts LoadOptions) (*Config, error) {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/db.py",
+      "sha256": "3372fdf9fd6d40cd2b9012d76ddfdf542daf1f6671d7a3fbb7bd11d7a913ec6b",
+      "bytes": 1521,
+      "groups": [
+        "paths"
+      ],
+      "anchors": [
+        {
+          "needle": "def get_connection",
+          "matches": [
+            {
+              "line": 22,
+              "text": "def get_connection(db_name=\"trading_log.db\"):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/trading/models.py",
+      "sha256": "adb5e87c0866c36d2b206f761ee1a10e69ad0bd59473f33a1c127bd79f2d3873",
+      "bytes": 9515,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "class AlphaSignal",
+          "matches": [
+            {
+              "line": 53,
+              "text": "class AlphaSignal:"
+            }
+          ]
+        },
+        {
+          "needle": "class TradeIntent",
+          "matches": [
+            {
+              "line": 98,
+              "text": "class TradeIntent:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/pipeline/types.py",
+      "sha256": "891c1f386bb5929ae47e4cd1498d95d049f1738ed88a32526dc95026c469d0b4",
+      "bytes": 10436,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "class BacktestTrade",
+          "matches": [
+            {
+              "line": 101,
+              "text": "class BacktestTrade:"
+            }
+          ]
+        },
+        {
+          "needle": "class SignalEvent",
+          "matches": [
+            {
+              "line": 30,
+              "text": "class SignalEvent:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/adapter/duckdb_catalog.py",
+      "sha256": "74ae5e4bbbc0b8c3e7bf46651899792920301662ab12a35cb73d7d0a18bf3250",
+      "bytes": 6357,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "class DuckDBCatalog",
+          "matches": [
+            {
+              "line": 16,
+              "text": "class DuckDBCatalog:"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/crates/quant-core/src/types.rs",
+      "sha256": "f0d6d3ecef7f1b934171c23097a679d96ee03f4ec47da0fdd5747db8ca1d3230",
+      "bytes": 7511,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "pub struct Price",
+          "matches": [
+            {
+              "line": 20,
+              "text": "pub struct Price(f64);"
+            }
+          ]
+        },
+        {
+          "needle": "pub struct Quantity",
+          "matches": [
+            {
+              "line": 41,
+              "text": "pub struct Quantity(f64);"
+            }
+          ]
+        },
+        {
+          "needle": "pub struct Symbol",
+          "matches": [
+            {
+              "line": 62,
+              "text": "pub struct Symbol(String);"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/crates/quant-core/src/ledger.rs",
+      "sha256": "536ee786b032907cb90660081623439e7cdc7b63e022e1b4846f0afae90d3075",
+      "bytes": 8581,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "pub struct LiveTradeRecord",
+          "matches": [
+            {
+              "line": 6,
+              "text": "pub struct LiveTradeRecord {"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-rs/bins/xnlh-real/src/db.rs",
+      "sha256": "45a70f4db92402cbca18dcb52256a9d93968bd2c2103423e51bd872a00715b13",
+      "bytes": 227912,
+      "groups": [
+        "records"
+      ],
+      "anchors": [
+        {
+          "needle": "CREATE TABLE IF NOT EXISTS trades",
+          "matches": [
+            {
+              "line": 38,
+              "text": "CREATE TABLE IF NOT EXISTS trades ("
+            },
+            {
+              "line": 2655,
+              "text": "CREATE TABLE IF NOT EXISTS trades ("
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/scripts/deploy.py",
+      "sha256": "be1d129e1a3ac14dde50f0ec1a7117c3fb25f7c3c904411fdc935f0e278688a8",
+      "bytes": 30983,
+      "groups": [
+        "release_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "quant/config/market_calendar.sessions.json",
+          "matches": [
+            {
+              "line": 85,
+              "text": "('quant/config/market_calendar.sessions.json', 'quant/config/'),"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant-go/pkg/ops/deploy.go",
+      "sha256": "9c37f4aa09a205aad4173253db125c565313cccc4a8a8961a4adec007a42b8b2",
+      "bytes": 26009,
+      "groups": [
+        "release_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "quant/config/market_calendar.sessions.json",
+          "matches": [
+            {
+              "line": 131,
+              "text": "{LocalPath: \"quant/config/market_calendar.sessions.json\", RemoteDir: \"quant/config/\"},"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/backtest/pipeline/provenance.py",
+      "sha256": "7badde725ecce37397a27c16185f1083f7129f6f3d658ce62e74edc8ce44a2e8",
+      "bytes": 4267,
+      "groups": [
+        "release_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "def operator_config",
+          "matches": [
+            {
+              "line": 18,
+              "text": "def operator_config(operator):"
+            }
+          ]
+        },
+        {
+          "needle": "def frame_manifest",
+          "matches": [
+            {
+              "line": 37,
+              "text": "def frame_manifest(frame):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/scripts/code_check.py",
+      "sha256": "c210f98a4a962668049e4e6d7e960ae669756b225cba123226f4f6a66712b003",
+      "bytes": 31094,
+      "groups": [
+        "release_identity"
+      ],
+      "anchors": [
+        {
+          "needle": "def check_param_audit",
+          "matches": [
+            {
+              "line": 98,
+              "text": "def check_param_audit():"
+            }
+          ]
+        },
+        {
+          "needle": "def check_go",
+          "matches": [
+            {
+              "line": 459,
+              "text": "def check_go(full=False):"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "path": "quant/tests/test_pyo3_boundary_contract.py",
+      "sha256": "09a1ef54b572acbb78c10c04e41057ab04f56a8e19cc303e77f0618876cdf235",
+      "bytes": 2874,
+      "groups": [
+        "release_identity"
+      ],
+      "anchors": []
+    }
+  ],
+  "groups": [
+    "plugins",
+    "calendar",
+    "asset_identity",
+    "parameters",
+    "runtime_dto",
+    "paths",
+    "records",
+    "release_identity"
+  ],
+  "contracts_root_exists": false,
+  "no_business_edits": true,
+  "coverage_limit": "static string matches do not prove a complete executable import/deployment closure"
+}

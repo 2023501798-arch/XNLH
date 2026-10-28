@@ -1,0 +1,33 @@
+pub fn resolve_hl_api_coin(sym: &str) -> String {
+    let upper = sym.trim().to_uppercase();
+    if upper == "SAMSUNG" || upper == "SMSN" || upper == "XYZ-SMSN" {
+        return "xyz:SMSN".to_string();
+    }
+    if upper == "SKHYNIX" || upper == "SKHX" || upper == "XYZ-SKHX" {
+        return "xyz:SKHX".to_string();
+    }
+    if upper.starts_with("XYZ-") {
+        let tail = upper.trim_start_matches("XYZ-");
+        return format!("xyz:{}", tail);
+    }
+    if upper.starts_with("xyz:") || upper.starts_with("io:") || upper.contains(':') {
+        return sym.to_string();
+    }
+    if upper == "BTC" || upper == "ETH" || upper == "SOL" {
+        return upper;
+    }
+    format!("xyz:{}", upper)
+}
+pub fn from_hl_api_coin(api_coin: &str) -> String {
+    let clean = api_coin
+        .trim()
+        .trim_start_matches("xyz:")
+        .trim_start_matches("XYZ-");
+    let upper = clean.trim().to_uppercase();
+    match upper.as_str() {
+        "SMSN" => "SAMSUNG".to_string(),
+        "SKHX" => "SKHYNIX".to_string(),
+        _ => upper,
+    }
+}
+fn main(){for coin in ["SAMSUNG","XYZ-SMSN","xyz:SMSN","xyz:CRWV","flx:CRWV","io:CRCL","CRWV","XYZ:SMSN"] { println!("{}\t{}\t{}",coin,from_hl_api_coin(coin),resolve_hl_api_coin(coin));}}

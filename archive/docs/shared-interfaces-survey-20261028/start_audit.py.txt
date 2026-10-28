@@ -1,0 +1,23 @@
+import json,os,subprocess
+from pathlib import Path
+ROOT=Path('/mnt/d/XNLH')
+HERE=Path(__file__).resolve().parent
+env=dict(os.environ,GIT_SSH_COMMAND='ssh -o BatchMode=yes -o ConnectTimeout=25 -o ProxyCommand=none')
+def git(*args,check=True):
+ result=subprocess.run(['git',*args],cwd=ROOT,env=env,capture_output=True,text=True,timeout=70)
+ if check:assert result.returncode==0,result.stderr
+ return result
+assert not git('status','--porcelain').stdout
+prior=git('rev-parse','HEAD').stdout.strip()
+git('fetch','origin')
+main=git('rev-parse','origin/main').stdout.strip()
+if git('merge-base','--is-ancestor','origin/main',prior,check=False).returncode==0:
+ git('switch','-c','codex/T-AUD-20261028-shared-interfaces','origin/main')
+ git('merge','--ff-only',prior)
+elif git('merge-base','--is-ancestor',prior,'origin/main',check=False).returncode==0:
+ git('switch','-c','codex/T-AUD-20261028-shared-interfaces','origin/main')
+else:
+ raise RuntimeError('remote/main and prior record branch diverged; preserve checkout')
+info=dict(source_head=git('rev-parse','HEAD').stdout.strip(),remote_main=main,branch='codex/T-AUD-20261028-shared-interfaces',carried_own_record_commits=git('log','--oneline','origin/main..HEAD').stdout.strip(),scope='local source/document investigation only; no business code or production operations')
+(HERE/'source.json').write_text(json.dumps(info,ensure_ascii=False,indent=2)+'\n')
+print(json.dumps(info,ensure_ascii=False,indent=2))

@@ -1,0 +1,42 @@
+{
+  "scope": "investigation only",
+  "requirements": [
+    {
+      "id": "existing_interfaces",
+      "status": "verified",
+      "evidence": "56 source fingerprints/anchors; factor/operator/SignalFactor/Broker/UniversePool and actual assembly inspected"
+    },
+    {
+      "id": "shared_rule_boundaries",
+      "status": "verified",
+      "evidence": "8 source groups and report section 3"
+    },
+    {
+      "id": "semantic_examples",
+      "status": "verified",
+      "evidence": "8 synthetic symbols; actual Python/Go functions and extracted Rust pure functions; parameter literals check"
+    },
+    {
+      "id": "maintenance_proposal",
+      "status": "verified",
+      "evidence": "report section 5: sole authoring position, native readers, versions, permissions, import boundaries"
+    },
+    {
+      "id": "phased_implementation",
+      "status": "verified",
+      "evidence": "section 6 U1-U4, named current calendar closure, future approvals/acceptance stated"
+    },
+    {
+      "id": "scope_preserved",
+      "status": "verified",
+      "evidence": "business diff empty; contracts absent; command history local source/synthetic inputs, no production operations"
+    }
+  ],
+  "limitations": [
+    "static text matches are not an exhaustive dynamic dependency proof",
+    "no full hl-client or trading-engine runtime tested",
+    "no new model or production defect/incident proven"
+  ],
+  "full_gate_run": false,
+  "reason": "documentation-only investigation"
+}

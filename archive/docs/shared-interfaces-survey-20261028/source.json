@@ -1,0 +1,7 @@
+{
+  "source_head": "d87e32fe2dec045e44ebe14a04834d4f770669f0",
+  "remote_main": "9513ef0474e20558fa184e92b8cc6f00469abcc1",
+  "branch": "codex/T-AUD-20261028-shared-interfaces",
+  "carried_own_record_commits": "d87e32f docs(deploy): 登记日历A批五件发布及两服务后检 — 保留传输断点并区分模型待接线\nd3cb284 docs(deploy): 记录日历发布传输中断与续行边界 — 避免把已合入当作已上线\n9a11b43 docs(deploy): 归档日历A批合入收据与五件发布清单 — 保留失败记录并限定Python停启范围",
+  "scope": "local source/document investigation only; no business code or production operations"
+}
