@@ -1,6 +1,6 @@
 # U1：日历共享契约归位
 
-codex，2026-10-28。状态：**local_verified_pending_full_gate_and_merge**。
+codex，2026-10-28。状态：**full_gate_passed_pending_user_merge**。
 
 ## 批准与范围
 
@@ -40,7 +40,15 @@ codex，2026-10-28。状态：**local_verified_pending_full_gate_and_merge**。
 - 实际Python独立CLI、Go源码CLI返回同一完整calendar_sha256；Python仍`strategy_clock=fixed_utc`，冬令时/提前收盘与独立引擎EOD语义保持。
 - 生成检查返回既有SHA；F821检查通过。追加静态检查来自本会话直接工具输出，没有单独完整日志，不补造原始日志摘要。
 
-原始基线、旧布局失败、定向测试的真实返回码/日志SHA和闭包/CLI结果见[验证目录](calendar-contracts-u1-20261028/verification.json)。本轮按局部改动运行定向验证，**尚未执行含代码主干合入所需的13道全量门禁**；得到后续合入指令后仍须通过完整门禁才能推main。
+原始基线、旧布局失败、定向测试的真实返回码/日志SHA和闭包/CLI结果见[验证目录](calendar-contracts-u1-20261028/verification.json)。局部验证后已完成下节完整门禁，主干合入仍需用户批准。
+
+## 合入前完整验证（2026-10-28）
+
+固定候选 `1a3ea30a76eacf45c494b1436afa94b517c3146c` 执行原入口 `python quant/scripts/code_check.py --full`，使用本地 `/mnt/d/XNLH/data`，未修改门禁源码、测试选择或断言。结果 **13/13 PASS**，TESTS **698 passed, 5 skipped**；子进程直接退出码 **0**，外部单调耗时 **101.60秒**。跳过项保持跳过，本轮未新增生产核查。
+
+原始日志SHA256为 `e90de8195860df50f35b5dfd571beaa899dc6cf2f83d12167036f4f768344606`；[直捕收据](calendar-contracts-u1-20261028/full-gate/receipt.json)、[压缩原始日志](calendar-contracts-u1-20261028/full-gate/full.log.gz)、[独立检查项提取](calendar-contracts-u1-20261028/full-gate/verification.json)及实际包装器源码已归档。压缩回环核对原字节摘要。原收据提取正则遗漏行首空格，其 `pass_records` 为空；原收据未改写，另按真实日志提取13个命名项并核对最终RESULT。
+
+门禁GO阶段构建工具后，包装器恢复原采用版本；前后SHA256同为 `ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39`。未采用新工具、未合入main、未部署。归档与看板提交只记录结果，不改变受测业务源码。
 
 ## 维护方式
 

@@ -1,0 +1,24 @@
+{
+  "source_commit": "1a3ea30a76eacf45c494b1436afa94b517c3146c",
+  "proc_returncode": 0,
+  "pass_records": [
+    "SYNTAX",
+    "F821",
+    "DOCS_AUDIT",
+    "PARAM_AUDIT",
+    "RUST_CONTRACT",
+    "DATA",
+    "PARITY_CONTRACT",
+    "RUST_PARITY",
+    "GO",
+    "INTEGRATION",
+    "OPS_PARITY",
+    "TESTS",
+    "BLIND"
+  ],
+  "test_summary": "698 passed, 5 skipped",
+  "log_sha256": "e90de8195860df50f35b5dfd571beaa899dc6cf2f83d12167036f4f768344606",
+  "raw_receipt_unchanged": true,
+  "extraction_note": "Original extraction omitted leading spaces; independent parser verifies the 13 named checks and final RESULT.",
+  "go_adopted_sha256": "ea914351794e03d6266299437149baf842fb95675d07442da8edb1ed0aef7a39"
+}
