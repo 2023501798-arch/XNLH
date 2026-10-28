@@ -1,0 +1,14 @@
+import json,sys
+from pathlib import Path
+import pandas as pd
+sys.path.insert(0,str(Path('quant').resolve()))
+from quant.trading.signal_builder import build_breakout_opening_signal
+for day in ['2026-10-30','2026-11-02']:
+ for trigger in [14,16]:
+  rows=[]
+  for hour in range(13,22):
+   hit=hour==trigger
+   rows.append({'ts':pd.Timestamp(day,tz='UTC')+pd.Timedelta(hours=hour),'symbol':'EWY','open':100.0 if hour<=trigger else 110.0,'high':111.0 if hour>=trigger else 101.0,'low':99.0 if hour<=trigger else 109.0,'close':110.0 if hour>=trigger else 100.0,'volume':1000.0})
+  out=build_breakout_opening_signal('EWY',pd.DataFrame(rows),enable_sweep=False)
+  bars=[int(x.hour) for x in out.loc[out.signal!=0,'ts']]
+  print(json.dumps({'day':day,'breakout_bar':trigger,'nonzero_bar_hours_utc':bars,'earliest_closed_bar_evaluation_hours_utc':[h+1 for h in bars]}))

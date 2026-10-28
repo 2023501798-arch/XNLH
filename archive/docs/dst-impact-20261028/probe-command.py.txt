@@ -1,0 +1,40 @@
+import ast,json,shutil,subprocess,sys
+from datetime import datetime,timezone,timedelta
+from pathlib import Path
+from unittest.mock import patch
+sys.path.insert(0,str(Path('quant').resolve()))
+from quant.config.market_calendar import is_regular_session
+from quant.scripts.market_collector import is_in_session
+from quant.data.market_calendar import MarketCalendar
+print('CALENDAR')
+for stamp in ['2026-10-30T13:29:00+00:00','2026-10-30T13:30:00+00:00','2026-11-02T14:29:00+00:00','2026-11-02T14:30:00+00:00','2026-11-02T20:30:00+00:00','2026-11-02T21:00:00+00:00']:
+ dt=datetime.fromisoformat(stamp)
+ print(json.dumps({'utc':stamp,'regular':is_regular_session('US',dt),'collector':is_in_session('US',dt)}))
+tree=ast.parse(Path('quant/dashboard/app.py').read_text())
+f=next(x for x in tree.body if isinstance(x,ast.FunctionDef) and x.name=='api_system_status');f.decorator_list=[]
+class Frozen(datetime):
+ fixed=None
+ @classmethod
+ def now(cls,tz=None):return cls.fixed.astimezone(tz) if tz else cls.fixed.replace(tzinfo=None)
+ns={'shutil':shutil,'datetime':Frozen,'timezone':timezone,'timedelta':timedelta,'collect_services':lambda:[],'build_runtime_status':lambda *a:{'checks':[{'id':'gate','status':'unknown'}]},'_DATA_DIR':'unused','DB_TRADING':'unused','DB_ALPHA':'unused','UNIVERSE_DB':'unused','jsonify':lambda x:x}
+exec(compile(ast.Module(body=[f],type_ignores=[]),'actual-api-system-status','exec'),ns)
+print('ACTUAL_FLASK_HANDLER_WITH_IO_STUBS')
+for stamp in ['2026-10-30T13:30:00+00:00','2026-11-02T14:29:00+00:00','2026-11-02T14:30:00+00:00','2026-11-02T20:30:00+00:00','2026-10-31T15:00:00+00:00']:
+ Frozen.fixed=datetime.fromisoformat(stamp)
+ with patch('datetime.datetime',Frozen):res=ns['api_system_status']()
+ print(json.dumps({'utc':stamp,'us_market':res['us_market'],'regular':is_regular_session('US',Frozen.fixed)}))
+src=Path('quant/dashboard/static/js/panel.js').read_text()
+session=src[src.index('const SESSIONS = {'):src.index('function poolGroups()')]
+fun=src[src.index('function renderSessionPanel()'):src.index('// HELPERS',src.index('function renderSessionPanel()'))]
+fun=fun[:fun.rfind('// =====================')]
+node=shutil.which('node') or shutil.which('node.exe') or '/mnt/c/Program Files/nodejs/node.exe'
+js=r"""const vm=require('vm'); const S=__SESSION__,F=__FUN__;
+for(const stamp of ['2026-10-30T13:00:00Z','2026-11-02T14:00:00Z','2026-11-02T20:30:00Z','2026-11-02T16:30:00Z','2026-11-02T17:00:00Z']){
+ const RealDate=Date;class Frozen extends RealDate{constructor(...args){super(...(args.length?args:[stamp]));}static now(){return new RealDate(stamp).getTime();}}
+ const els={};const ctx={Date:Frozen,Intl,document:{getElementById:(id)=>els[id]||(els[id]={})},poolGroups:()=>({KR:[],US:['NVDA']})};
+ vm.createContext(ctx);vm.runInContext(S+F+';renderSessionPanel();',ctx);
+ console.log(JSON.stringify({utc:stamp,pill:els['phase-pill'].textContent,detail:els['session-detail'].innerHTML}));
+}"""
+js=js.replace('__SESSION__',json.dumps(session)).replace('__FUN__',json.dumps(fun))
+p=subprocess.run([node,'-'],input=js,text=True,capture_output=True,timeout=20)
+print('REAL_PANEL_FUNCTION');print(p.stdout);print(p.stderr);assert p.returncode==0

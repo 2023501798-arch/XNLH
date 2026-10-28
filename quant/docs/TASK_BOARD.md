@@ -8,7 +8,8 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-DEP-20261027-DASHBOARD-BACKEND | deployed_verified_pending_docs_merge；codex 独立 | [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)、[独立示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)；c9e818c已合，Go本地已采用，两个Python后端文件已发布 | dashboard新PID2934780；原前端/real/collector保持；末项动态ExecStart校验误报保留，独立后检通过且未再停启；未读生产库/凭据、未回滚/执行C删除；本次记录待合 |
+| T-AUD-20261028-DST-IMPACT | audit_complete_pending_scope_confirmation；codex 独立 | [冬令时专项影响核查](../../archive/docs/DST_IMPACT_AUDIT_CODEX_20261028.md)：覆盖信号/执行/选股/回测/采集/面板/Go/调度；D1–D4四组显示与日历问题已复现 | Python定向16通过、Rust DST 2通过/信号12通过；固定UTC策略不改，分钟守卫/报告时序与评分影响分列；未连接生产、未修复/合入/部署，建议先修现有面板显示 |
+| T-DEP-20261027-DASHBOARD-BACKEND | deployed_verified_docs_merged_ed3de34；codex 独立 | [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)、[独立示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)；c9e818c已合，Go本地已采用，两个Python后端文件已发布，记录已合ed3de34 | 发布时dashboard新PID2934780；原前端/real/collector保持；末项动态ExecStart校验误报保留，独立后检通过且未再停启；未读生产库/凭据、未回滚/执行C删除；本轮未刷新生产状态 |
 | T-OPS-20261027-ASSET-RETENTION | merged_main_c9e818c_cleanup_not_executed；codex 独立 | [C批处置清单](../../archive/docs/ASSET_RETENTION_CODEX_20261027.md)：P01–P06已逐项裁定保留；仅3件云端同摘要副本列删除候选 | 原观察时点130项本地历史、23项bin、47项发布备份、18项数据备份有记录；6个0700目录保留未读；没有执行候选删除，本次面板发布另增回退留底 |
 | T-FIX-20261027-DASHBOARD-RUNTIME | merged_main_c9e818c_backend_deployed；codex 独立 | [成果保留与面板恢复](../../archive/docs/DASHBOARD_BACKEND_ONLY_CODEX_20261027.md)：B后端接口/检查保留并发布，原面板不加运行区；原展示源在Git历史 | 沿用3c74b63最终完整验证；app085bd52e/runtime274bae7f已发布，仅停启dashboard；主机元数据与认证边界已核，认证财务API/数据库未核 |
 | T-FIX-20261027-GO-INSPECTION | merged_main_c9e818c_local_cli_adopted；codex 独立 | [Go 修复](../../archive/docs/GO_INSPECTION_FIX_CODEX_20261027.md)：服务/日志与本地副本分离，读错不转正常，diff不自动备份；现用CLI为ea914351 | 构建与既有门禁产物摘要相同，version/help通过；旧25f20fdc留本地bin备份；没有替换云端Rust ops或部署Go serve |
@@ -21,7 +22,7 @@
 
 ## 后续处置与候选
 
-A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用，B两个后端文件已发布，原面板不新增展示。C三件删除提案未执行，其余按清单保留。本次发布回执/示意图在独立记录分支待文档合入，旧候选不再另合。
+A/B/C源与准备记录已按用户批准合入c9e818c；A本地工具已采用，B两个后端文件已发布，原面板不新增展示。C三件删除提案未执行，其余按清单保留。发布回执/示意图已合ed3de34，旧候选不再另合。冬令时专项为用户后续明确要求的新核查，范围及问题见当前工作，不重开全系统审计。
 具体证据、范围及停止条件见[调查报告第7节](../../archive/docs/SYSTEM_SURVEY_20261027.md#7-有限后续计划与验收)。
 
 | 顺序 / 范围 | 已有事实 | 完成边界 |
