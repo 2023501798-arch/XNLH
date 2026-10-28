@@ -1,6 +1,6 @@
 # 日历A批：合入与五件Python发布准备
 
-codex独立执行，2026-10-28；当前状态 **merged_main_deploy_prepared_pending_execution**。
+codex独立执行，2026-10-28；当前状态 **merged_main_deploy_transfer_blocked**。
 
 ## 来源与合入
 
@@ -74,4 +74,18 @@ python3 -B /opt/xnlh/backup/calendar-a-9513ef0-20261028/release.py rollback --ex
 
 只停启两Python服务、恢复原三件文件并删除内容仍匹配本次目标SHA的新增JSON；所有目标/备份先整体校验，不恢复数据库、不触碰real/ops。
 
-**当前没有创建远端目录、上传、备份、stage、替换、停启、清理或回滚；生产仍为前检版本。** 后续B模型/执行接线与研究验证继续按已批准调查顺序单独推进。
+上述为执行前固定清单，实际执行断点见下节。后续B模型/执行接线与研究验证继续按已批准调查顺序单独推进。
+
+## 已授权执行及传输中断
+
+用户随后明确文字回复“执行本批面板与采集器部署”。相同五件/两服务/清理范围已经授权，无需以后重复询问；实际回滚仍不在授权内。
+
+1. 固定临时目录创建成功：[原始输出](market-clock-a-release-20261028/create-temp.stdout)。
+2. 第一轮SCP失败，控制器直接退出1，错误为banner exchange超时；保留[原始stderr](market-clock-a-release-20261028/upload-attempt1.stderr)。没有继续解包或执行stage。
+3. 通过SSH仅核对临时目录隔离条件（0700/属主1000、至多有payload.tar.gz、备份尚不存在），[恢复前守卫](market-clock-a-release-20261028/resume-upload-guard.stdout)通过。仅将客户端连接超时从12秒改为45秒；未改系统/SSH/代理配置，不涉及业务代码或发布包变化。
+4. 第二轮SCP仍超时（server not responding），控制器直接退出1；[stderr](market-clock-a-release-20261028/upload.stderr)。后续10808只读包核对、7897 HTTP代理核对及直连2222均超时，不能证明包完整，不能继续解包/切换。
+5. GitHub默认/代理路径也出现超时；单次命令绕过代理后GitHub SSH443直连成功，发布准备分支9a11b43已推送。这不代表生产2222也恢复，不改持久配置。
+
+**本次没有执行解包、备份、同目录stage、目标替换、stop/start或回滚。** 仅专属/tmp目录已创建；可能存在部分压缩包，未能核实或清理。没有新的生产服务健康结论，前文状态只对应前检时点。
+
+续行先恢复连接、核对临时目录内容与压缩/解压两层SHA，若需重传仅覆盖本批未采用压缩包，再重新核对旧五件/服务/real进程身份。不得跳过校验或把超时写成成功。`resume-upload`入口仅允许目录中至多有payload.tar.gz且备份不存在，不能拿它覆盖已stage的现场。生产授权保留，本次不因网络失败扩大范围。

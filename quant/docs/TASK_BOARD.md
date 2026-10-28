@@ -8,7 +8,7 @@
 
 | 任务 | 状态 | 本批交付 | 完成边界 |
 |---|---|---|---|
-| T-FIX-20261028-MARKET-CLOCK-A | merged_main_9513ef0_deploy_prepared；codex 独立 | [A批底座](../../archive/docs/MARKET_CLOCK_FOUNDATION_CODEX_20261028.md)、[合入与发布清单](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)：三端日历底座已合；五件Python发布物和两服务停启/回退脚本已备 | 标准完整门禁13/13、691通过/5跳过、直接0；保留两轮偶发初始化失败及原因未明边界；尚未写生产，等具体执行确认；B模型/执行接线、全项目统一接口仍未实施 |
+| T-FIX-20261028-MARKET-CLOCK-A | merged_main_9513ef0_deploy_transfer_blocked；codex 独立 | [A批底座](../../archive/docs/MARKET_CLOCK_FOUNDATION_CODEX_20261028.md)、[合入与发布清单](../../archive/docs/T_DEP_20261028_CALENDAR_A_CODEX.md)：三端日历底座已合；具体五件发布/两服务停启已获用户文字授权 | 标准完整门禁13/13、691通过/5跳过、直接0；保留偶发测试失败边界。仅创建远端本批临时目录，SCP/后续只读核对因SSH超时中断；压缩包是否部分落地未核实，未备份/stage/替换/停启，待连接恢复；B仍未实施 |
 | T-AUD-20261028-MARKET-CLOCK-DESIGN | scope_confirmed_A_implemented_B_pending；codex 独立 | [调查与实施建议](../../archive/docs/MARKET_CLOCK_INVESTIGATION_CODEX_20261028.md)、[原计划](../../archive/docs/MARKET_CLOCK_INVESTIGATION_PLAN_CODEX_20261028.md)：用户要求先执行已查明时钟整改，全项目统一契约目录后置 | A底座候选已实现；B模型/执行接线、C研究验证与受控发布仍待推进；未读行情盲测/生产数据，未切换新模型 |
 | T-FIX-20261028-MARKET-CALENDAR | merged_with_clock_A_9513ef0_not_deployed；codex 独立 | [市场日历与时钟修复](../../archive/docs/MARKET_CALENDAR_FIX_CODEX_20261028.md)：a45cfab与A底座一起合入；现有面板/Python日历发布准备见上行 | 最终完整验证随A完成；五件发布物不改变Rust信号时窗；实际上传、替换和停启尚未执行 |
 | T-DEP-20261027-DASHBOARD-BACKEND | deployed_verified_pending_docs_merge；codex 独立 | [执行记录](../../archive/docs/T_DEP_20261028_DASHBOARD_BACKEND_CODEX.md)、[独立示意图](../../archive/docs/SYSTEM_FLOW_20261028.md)；c9e818c已合，Go本地已采用，两个Python后端文件已发布 | dashboard新PID2934780；原前端/real/collector保持；末项动态ExecStart校验误报保留，独立后检通过且未再停启；未读生产库/凭据、未回滚/执行C删除；本次记录待合 |

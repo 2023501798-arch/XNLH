@@ -1,0 +1,21 @@
+import runpy,subprocess,sys,shutil
+from pathlib import Path
+out=Path('/mnt/d/XNLH/archive/docs/market-clock-a-release-20261028')
+module=runpy.run_path(str(out/'run_release.py.txt'),run_name='http_route')
+options=['-o','BatchMode=yes','-o','ConnectTimeout=25','-o','ProxyCommand=nc -X connect -x 127.0.0.1:7897 %h %p']
+ssh=['ssh',*options,'xnlh-aliyun']
+if sys.argv[1:] == ['probe']:
+    code="from pathlib import Path; import hashlib,json; p=Path('/tmp/xnlh-calendar-a-9513ef0-20261028/payload.tar.gz'); print(json.dumps(dict(exists=p.is_file(),bytes=p.stat().st_size if p.is_file() else None,sha256=hashlib.sha256(p.read_bytes()).hexdigest() if p.is_file() else None)))"
+    proc=subprocess.run(ssh+['python3 -B -'],input=code,capture_output=True,text=True,timeout=70)
+    (out/'http-route-probe.stdout').write_text(proc.stdout)
+    (out/'http-route-probe.stderr').write_text(proc.stderr)
+    print(proc.returncode,proc.stdout,proc.stderr,flush=True)
+    sys.exit(proc.returncode)
+assert sys.argv[1:] in (['resume-upload'],['activate'],['cleanup'])
+if sys.argv[1:] == ['resume-upload']:
+    for suffix in ('stdout','stderr'):
+        shutil.copy2(out/('upload.'+suffix),out/('upload-attempt2.'+suffix))
+module['main'].__globals__['SSH']=ssh
+module['main'].__globals__['SCP']=['scp','-O','-C',*options]
+sys.argv=['run_release.py.txt',sys.argv[1],'--execute-approved']
+module['main']()
