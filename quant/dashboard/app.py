@@ -1334,26 +1334,15 @@ def api_system_status():
     except (ImportError, OSError, RuntimeError, ValueError):
         pass
 
-    # P2 修复 (2026-08-22): 用 market_calendar 的 DST 自适应时段, 不再硬编码北京时间窗。
-    # 旧实现固定 21:30-04:00 BJT, 冬令时实际为 22:30-05:00 BJT, 错 1 小时。
+    # Shared cash-market calendar; independent of frozen strategy windows.
     try:
-        from data.market_calendar import MarketCalendar as _MC
-        from datetime import datetime as _dt, timezone as _tz, timedelta as _td
-        _sess = _MC.get_session_times_utc(_dt.now(_tz.utc).date())
-        _now = datetime.now(timezone.utc)
-        _close = _sess['utc_open'] + _td(hours=6, minutes=30)  # NYSE 常规时段 6.5h
-        us_market = 'OPEN' if (_sess['utc_open'] <= _now < _close) else 'CLOSED'
-    except Exception:
-        # P4 修复 (2026-08-22 回炉): fallback 内联美国 DST 判定(3月第2个周日~11月第1个周日), 替换固定北京时间窗
-        _now_fb = datetime.now(timezone.utc)
-        _mar1 = datetime(_now_fb.year, 3, 1, tzinfo=timezone.utc)
-        _dst_start = _mar1 + timedelta(days=(6 - _mar1.weekday()) % 7 + 7)
-        _nov1 = datetime(_now_fb.year, 11, 1, tzinfo=timezone.utc)
-        _dst_end = _nov1 + timedelta(days=(6 - _nov1.weekday()) % 7)
-        _is_dst = _dst_start <= _now_fb < _dst_end
-        _open_fb = _now_fb.replace(hour=13 if _is_dst else 14, minute=30, second=0, microsecond=0)
-        _close_fb = _now_fb.replace(hour=20 if _is_dst else 21, minute=0, second=0, microsecond=0)
-        us_market = 'OPEN' if (_open_fb <= _now_fb < _close_fb) else 'CLOSED'
+        from config.market_calendar import market_clock
+        calendar = market_clock(datetime.now(timezone.utc))
+        us_market = calendar['markets']['US']['state']
+        us_market = 'CLOSED' if us_market == 'PRE' else us_market
+    except (ValueError, KeyError, ImportError, OSError):
+        calendar = None
+        us_market = 'UNKNOWN'
 
     # One bounded metadata request; there is no dca service in the active runtime.
     services = collect_services()
@@ -1375,6 +1364,7 @@ def api_system_status():
         'mem_pct': mem,
         'disk_pct': disk_pct,
         'us_market': us_market,
+        'calendar': calendar,
         'services': services,
         'runtime': runtime
     })

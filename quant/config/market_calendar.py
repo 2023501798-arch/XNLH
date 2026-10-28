@@ -8,7 +8,7 @@
   2. 市场物理隔离: 标的按市场分别判定, 美股休市不影响韩股, 反之亦然。
   3. 宁缺毋滥防御: 在正股法定休市日拦截开仓, 规避加密股票永续合约在死水无量期的假信号与滑点。
 """
-from datetime import date, datetime, timezone
+from datetime import date, datetime, timezone, timedelta, time
 from typing import Tuple, Optional
 
 
@@ -76,27 +76,76 @@ KR_HOLIDAYS_2027 = {
 }
 
 
-def is_regular_session(market: str, now: datetime) -> bool:
-    """Research-session tag, separate from the strategy's frozen UTC windows.
+CALENDAR_VERSION = 'exchange-2026-2027-v1'
+# NYSE official 2026-2028 holiday/early-close calendar, published 2025-12-23.
+# https://ir.theice.com/press/news-details/2025/NYSE-Group-Announces-2026-2027-and-2028-Holiday-and-Early-Closings-Calendar/
+US_EARLY_CLOSES = {date(2026, 11, 27), date(2026, 12, 24), date(2027, 11, 26)}
 
-    Unsupported calendar years fail closed rather than claiming full coverage.
-    The bundled calendar covers full-day holidays, not early closes.
-    """
+
+def session_schedule(market: str, day: date) -> dict:
+    """Regular cash-market calendar only; never changes strategy/engine rules."""
     from zoneinfo import ZoneInfo
+    result = dict(market=market, date=day.isoformat(), version=CALENDAR_VERSION,
+                  valid=False, trading_day=False, reason='unsupported_calendar',
+                  open_utc=None, close_utc=None, engine_eod_utc=None)
+    if market not in ('US', 'KR') or day.year not in (2026, 2027):
+        return result
+    zone = ZoneInfo('America/New_York' if market == 'US' else 'Asia/Seoul')
+    holidays = ({2026: US_HOLIDAYS_2026, 2027: US_HOLIDAYS_2027} if market == 'US'
+                else {2026: KR_HOLIDAYS_2026, 2027: KR_HOLIDAYS_2027})[day.year]
+    result.update(valid=True, reason=holidays.get(day, 'weekend' if day.weekday() >= 5 else 'regular'))
+    if day.weekday() >= 5 or day in holidays:
+        return result
+    early = market == 'US' and day in US_EARLY_CLOSES
+    opening = datetime.combine(day, time(9, 30) if market == 'US' else time(9), zone)
+    closing = datetime.combine(day, time(13) if early else time(16) if market == 'US' else time(15, 30), zone)
+    # Mirror existing engine EOD for display; early cash closes do not change it.
+    engine_close = datetime.combine(day, time(16), zone) if market == 'US' else datetime.combine(day, time(6), timezone.utc)
+    stamp = lambda dt: dt.astimezone(timezone.utc).strftime('%Y-%m-%d %H:%M:%S')
+    result.update(trading_day=True, reason='early_close' if early else 'regular',
+                  timezone=str(zone), open_utc=stamp(opening), close_utc=stamp(closing),
+                  engine_eod_utc=stamp(engine_close))
+    return result
+
+
+def market_clock(now: datetime) -> dict:
+    """Bounded read-only preview shared by dashboard and local operations."""
     if now.tzinfo is None:
         now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
+    markets = {}
+    from zoneinfo import ZoneInfo
+    for market, zone in [('US', 'America/New_York'), ('KR', 'Asia/Seoul')]:
+        day = now.astimezone(ZoneInfo(zone)).date()
+        rows = [session_schedule(market, day + timedelta(days=i)) for i in range(14)]
+        today = rows[0]
+        state = 'UNKNOWN' if not today['valid'] else 'CLOSED'
+        if today['trading_day']:
+            a = datetime.fromisoformat(today['open_utc']).replace(tzinfo=timezone.utc)
+            b = datetime.fromisoformat(today['close_utc']).replace(tzinfo=timezone.utc)
+            state = 'OPEN' if a <= now < b else 'PRE' if now < a else 'CLOSED'
+        markets[market] = dict(today, state=state, sessions=[r for r in rows if r['trading_day']])
+    return dict(asof=now.strftime('%Y-%m-%d %H:%M:%S'), version=CALENDAR_VERSION,
+                strategy_clock='fixed_utc', markets=markets)
+
+
+def is_regular_session(market: str, now: datetime) -> bool:
+    """Cash-market tag; independent of frozen signal and live EOD rules."""
     if market in ('24_7', 'CRYPTO'):
         return True
     if market not in ('US', 'KR'):
         return False
-    local = now.astimezone(ZoneInfo('America/New_York' if market == 'US' else 'Asia/Seoul'))
-    if local.year != 2026 or local.weekday() >= 5:
+    from zoneinfo import ZoneInfo
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    now = now.astimezone(timezone.utc)
+    day = now.astimezone(ZoneInfo('America/New_York' if market == 'US' else 'Asia/Seoul')).date()
+    row = session_schedule(market, day)
+    if not row['trading_day']:
         return False
-    holidays = US_HOLIDAYS_2026 if market == 'US' else KR_HOLIDAYS_2026
-    if local.date() in holidays:
-        return False
-    minute = local.hour * 60 + local.minute
-    return 570 <= minute < 960 if market == 'US' else 540 <= minute < 930
+    opening = datetime.fromisoformat(row['open_utc']).replace(tzinfo=timezone.utc)
+    closing = datetime.fromisoformat(row['close_utc']).replace(tzinfo=timezone.utc)
+    return opening <= now < closing
 
 
 def _is_kr_symbol(symbol: str) -> bool:

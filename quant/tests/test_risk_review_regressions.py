@@ -212,7 +212,8 @@ def test_r10_regular_session_dst_and_holiday_separate_from_strategy():
     assert is_regular_session('US', datetime(2026, 12, 10, 14, 30, tzinfo=timezone.utc))
     assert not is_regular_session('KR', datetime(2026, 9, 24, 1, tzinfo=timezone.utc))
     assert not is_regular_session('KR', datetime(2026, 9, 10, 6, 30, tzinfo=timezone.utc))
-    assert not is_regular_session('US', datetime(2027, 1, 4, 15, tzinfo=timezone.utc))
+    assert is_regular_session('US', datetime(2027, 1, 4, 15, tzinfo=timezone.utc))
+    assert not is_regular_session('US', datetime(2028, 1, 4, 15, tzinfo=timezone.utc))
 
 
 def test_r10_runtime_breadth_open_end_and_exclusive_resume(monkeypatch):

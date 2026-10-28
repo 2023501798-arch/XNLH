@@ -494,7 +494,7 @@ function renderParams() {
   const g = poolGroups();
   const wtxt = poolSyms().map(s => s + ' ' + poolWeight(s)).join(' / ');
   const sess = ['US', 'KR'].filter(k => g[k].length)
-    .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · EOD ' + SESSIONS[k].eodText + ' hard flat')
+    .map(k => k + ' entry ' + SESSIONS[k].entryText + ' UTC · 信号截止 ' + SESSIONS[k].eodText + ' UTC')
     .join(' · ');
 
   el.innerHTML =
@@ -837,100 +837,55 @@ function renderFactorGauges() {
 }
 
 // v6: 阶段条 + SESSION 详情 (原 SESSION & PARAMS 面板的状态逻辑, 输出到 phase bar)
+// Calendar is read-only server data. Never infer a valid market from missing data.
+function calendarView(market, now = new Date()) {
+  const calendar = DATA.system && DATA.system.calendar;
+  if (!calendar || !calendar.markets || typeof calendar.asof !== 'string') return null;
+  const at = Date.parse(calendar.asof.replace(' ', 'T') + 'Z');
+  if (!Number.isFinite(at) || now.getTime() < at || now.getTime() - at > 120000) return null;
+  const row = calendar.markets[market];
+  return row && row.valid === true ? row : null;
+}
+function utcTime(stamp) { return stamp ? stamp.slice(11, 16) + ' UTC' : '--'; }
+function utcMillis(stamp) { return Date.parse(stamp.replace(' ', 'T') + 'Z'); }
+function evaluationHours(market) {
+  const cfg = parseTrustedConfig(DATA.config);
+  if (!cfg || !Number.isInteger(cfg.hold_hours) || cfg.hold_hours > 24) return [];
+  const S = SESSIONS[market];
+  return Array.from({length: S.entryHours.at(-1) + cfg.hold_hours - S.entryHours[0]},
+    (_, i) => S.entryHours[0] + 1 + i);
+}
 function renderSessionPanel() {
-  const pillEl = document.getElementById('phase-pill');
-  const nyEl = document.getElementById('phase-ny');
-  const detailEl = document.getElementById('session-detail');
-  const now = new Date();
-  const h = now.getUTCHours(), m = now.getUTCMinutes();
-
-  // 美东时间 + 夏令时自适应 (仅显示层; 入场窗仍按冻结 UTC 小时 14/15/16)
-  let nyOffsetH = -4;
-  let nyH = 0, nyM = 0;
-  try {
-    const tzParts = new Intl.DateTimeFormat('en-US', {timeZone: 'America/New_York', timeZoneName: 'shortOffset'}).formatToParts(now);
-    const tzName = (tzParts.find(p => p.type === 'timeZoneName') || {}).value || 'GMT-4';
-    const off = parseInt(tzName.replace('GMT', ''), 10);
-    if (!isNaN(off)) nyOffsetH = off;
-    const nyParts = new Intl.DateTimeFormat('en-GB', {timeZone: 'America/New_York', hour: '2-digit', minute: '2-digit', hour12: false}).formatToParts(now);
-    nyH = parseInt((nyParts.find(p => p.type === 'hour') || {}).value || '0', 10);
-    nyM = parseInt((nyParts.find(p => p.type === 'minute') || {}).value || '0', 10);
-  } catch (e) {}
-  const isDst = nyOffsetH === -4;
-  const openH = 9 + Math.abs(nyOffsetH) + 1;   // 9:30 ET -> 13:30 UTC 夏令时 / 14:30 UTC 冬令时
-
-  let state, pillClass, detail;
-
-  // 顶部会话微胶囊更新 (KR / US 状态自适应)
+  const now = new Date(), h = now.getUTCHours();
+  const groups = poolGroups(), lines = [], states = [];
   ['KR', 'US'].forEach(k => {
-    const S = SESSIONS[k];
-    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
-    let badgeCls = 'closed';
-    let badgeText = `${k}: 休市`;
-    if (h >= e0 && h <= e1) {
-      badgeCls = 'open';
-      badgeText = `${k}: 入场窗`;
-    } else if (h > e1 && h < S.eodH) {
-      badgeCls = 'manage';
-      badgeText = `${k}: 持仓管理`;
-    } else if (h === (e0 > 0 ? e0 - 1 : 23)) {
-      badgeCls = 'pre';
-      badgeText = `${k}: 盘前准备`;
-    } else {
-      badgeCls = 'closed';
-      badgeText = `${k}: 休市`;
+    const row = calendarView(k, now), badge = document.getElementById(k === 'KR' ? 'sess-kr' : 'sess-us');
+    let state = '日历未同步', cls = 'dim';
+    if (row) {
+      if (!row.trading_day) state = '休市';
+      else if (now.getTime() < utcMillis(row.open_utc)) state = '盘前';
+      else if (now.getTime() >= utcMillis(row.engine_eod_utc)) state = '已过引擎收盘时点';
+      else {
+        state = !evaluationHours(k).length ? '策略参数未同步' : evaluationHours(k).includes(h) ? '信号评估时段' : '持仓管理时段';
+        cls = 'amber';
+      }
     }
-
-    const badgeEl = document.getElementById(k === 'KR' ? 'sess-kr' : 'sess-us');
-    if (badgeEl) {
-      badgeEl.className = `sess-badge ${badgeCls}`;
-      badgeEl.textContent = badgeText;
-    }
+    if (badge) { badge.className = 'sess-badge ' + (row && row.state === 'OPEN' ? 'open' : 'closed');
+      badge.textContent = k + ': ' + (!row ? '日历未同步' : row.state === 'OPEN' ? '正股交易中' : row.state === 'PRE' ? '盘前' : '正股休市'); }
+    if (!groups[k].length) return;
+    states.push({state, cls});
+    lines.push('<b>' + k + '</b>: ' + state + ' · 信号K线 ' + SESSIONS[k].entryText + ' UTC（固定）');
+    if (row && row.trading_day) lines.push('正股 ' + utcTime(row.open_utc) + '—' + utcTime(row.close_utc) +
+      (row.reason === 'early_close' ? '（提前收盘）' : '') + ' · 引擎收盘规则 ' + utcTime(row.engine_eod_utc));
   });
-
-  // v6.2: 双会话 — 每组独立判定 (KR 入场 01-03 时 EOD 06:00 / US 入场 14-16 时 EOD 20:00)
-  // 状态优先级: 入场窗 > 管理 > 盘前 > EOD (pill 取最活跃组)
-  const g = poolGroups();
-  const rank = { 'ENTRY WINDOW': 0, 'MANAGE ONLY': 1, 'PRE-SESSION': 2, 'EOD FLAT': 3 };
-  const lines = [];
-  let best = null;
-  ['KR', 'US'].forEach(k => {
-    if (!g[k].length) return;
-    const S = SESSIONS[k];
-    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
-    let st, pc;
-    if (h < e0) {
-      st = 'PRE-SESSION'; pc = 'dim';
-      detail = `未到入场窗 — ${S.entryText} UTC 开启。`;
-    } else if (h <= e1) {
-      st = 'ENTRY WINDOW'; pc = 'green';
-      detail = `入场窗进行中 — ${String(h).padStart(2, '0')}:00 bar 信号评估中${h === e1 ? ' (最后一根)' : ''}。`;
-    } else if (h < S.eodH) {
-      st = 'MANAGE ONLY'; pc = 'amber';
-      detail = `入场窗已关闭 — 仅持仓管理 (SL/TP/移动止损)。`;
-    } else {
-      st = 'EOD FLAT'; pc = 'dim';
-      detail = `${S.eodText}:00 UTC 硬平仓线已过 — 等待下轮 ${S.entryText} 入场窗。`;
-    }
-    lines.push(`<b>${k}</b> <span style="opacity:.6">(${g[k].join(' ')})</span>: ${detail}`);
-    if (!best || rank[st] < rank[best.state]) best = { state: st, pillClass: pc };
-  });
-  if (!lines.length) lines.push('池为空 — 未桥接');
-
-  // US 组附加显示层信息: 美东开盘换算 + 冬令时口径提醒 (仅显示, 不改冻结窗口)
-  if (g.US.length) {
-    if (h < openH || (h === openH && m < 30)) {
-      lines.push(`<span style="opacity:.65">美股 9:30 ET = ${openH}:30 UTC (${isDst ? '夏令时' : '冬令时'})</span>`);
-    } else if (!isDst && h >= 14 && h < 17) {
-      lines.push('<span style="color:#f0b90b">⚠ 冬令时: 开盘为 14:30 UTC, 14:00 bar 即开盘 bar — 口径与夏令时回测不同</span>');
-    }
-  }
-  state = best ? best.state : 'STANDBY';
-  pillClass = best ? best.pillClass : 'dim';
-
-  if (pillEl) { pillEl.className = `phase-pill ${pillClass}`; pillEl.textContent = state; }
-  if (nyEl) nyEl.textContent = `NY ${String(nyH).padStart(2, '0')}:${String(nyM).padStart(2, '0')}`;
-  if (detailEl) detailEl.innerHTML = lines.join('<br>');
+  const best = states.find(x => x.cls === 'amber') || states[0] || {state:'池为空',cls:'dim'};
+  const pill = document.getElementById('phase-pill');
+  if (pill) { pill.textContent = best.state; pill.className = 'phase-pill ' + best.cls; }
+  const ny = document.getElementById('phase-ny');
+  if (ny) { try { ny.textContent = 'NY ' + new Intl.DateTimeFormat('en-GB', {timeZone:'America/New_York', hour:'2-digit', minute:'2-digit', hour12:false}).format(now); }
+    catch (_) { ny.textContent = 'NY --:--'; } }
+  const detail = document.getElementById('session-detail');
+  if (detail) detail.innerHTML = lines.join('<br>');
 }
 
 // =====================
@@ -1691,45 +1646,26 @@ updateClock();
 // ENTRY WINDOW COUNTDOWN (v6.2: 双会话 — 池内各组最近时点: 窗内→bar 闭合, 窗外→下次开启)
 // =====================
 function updateCountdown() {
-  const now = new Date();
-  const utcH = now.getUTCHours();
-  const el = document.getElementById('countdown');
-  const subEl = document.getElementById('countdown-sub');
-  const labelEl = document.getElementById('countdown-label');
-
-  const g = poolGroups();
-  const cands = [];
+  const now = new Date(), groups = poolGroups(), candidates = [];
   ['KR', 'US'].forEach(k => {
-    if (!g[k].length) return;
-    const S = SESSIONS[k];
-    const e0 = S.entryHours[0], e1 = S.entryHours[S.entryHours.length - 1];
-    if (utcH >= e0 && utcH <= e1) {
-      cands.push({
-        t: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), utcH + 1, 0, 0),
-        label: `${k} bar ${String(utcH).padStart(2, '0')}:00 闭合确认`,
-        head: `ENTRY WINDOW ACTIVE (${k}) — BAR CLOSE IN`,
-      });
-    } else {
-      const passed = utcH > e1;
-      cands.push({
-        t: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (passed ? 1 : 0), e0, 0, 0),
-        label: `${k} 入场窗开启`,
-        head: `NEXT ENTRY WINDOW (${k} ${String(e0).padStart(2, '0')}:00 UTC)`,
-      });
-    }
+    if (!groups[k].length) return;
+    const row = calendarView(k, now);
+    if (!row) return;
+    (row.sessions || []).forEach(day => evaluationHours(k).forEach(hour => {
+      const t = Date.parse(day.date + 'T00:00:00Z') + hour * 3600000;
+      if (t > now.getTime() && t < utcMillis(day.engine_eod_utc)) candidates.push({t, market:k});
+    }));
   });
-  if (!cands.length || !el) { if (labelEl) labelEl.textContent = 'NEXT ENTRY WINDOW'; return; }
-  cands.sort((a, b) => a.t - b.t);
-  const target = cands[0];
-
-  const diff = Math.max(0, target.t - now.getTime());
-  const h = Math.floor(diff / 3600000);
-  const m = Math.floor((diff % 3600000) / 60000);
-  const s = Math.floor((diff % 60000) / 1000);
-  el.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
-  el.className = 'countdown-val' + (h === 0 && m < 10 ? ' urgent' : '');
-  if (labelEl) labelEl.textContent = target.head;
-  if (subEl) subEl.textContent = target.label;
+  candidates.sort((a,b) => a.t-b.t);
+  const next = candidates[0];
+  const el = document.getElementById('countdown');
+  const head = document.getElementById('countdown-label');
+  const sub = document.getElementById('countdown-sub');
+  if (!next) { if (el) el.textContent = '--:--:--'; if (head) head.textContent = '评估时钟未同步'; if (sub) sub.textContent = ''; return; }
+  const seconds = Math.floor((next.t-now.getTime())/1000);
+  if (el) el.textContent = [Math.floor(seconds/3600), Math.floor(seconds/60)%60, seconds%60].map(x=>String(x).padStart(2,'0')).join(':');
+  if (head) head.textContent = next.market + ' 下一闭合K线评估';
+  if (sub) sub.textContent = new Date(next.t).toISOString().slice(0,16).replace('T',' ') + ' UTC · 开仓结果见执行记录';
 }
 setInterval(updateCountdown, 1000);
 updateCountdown();
